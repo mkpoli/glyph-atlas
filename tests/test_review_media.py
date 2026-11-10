@@ -36,6 +36,22 @@ def test_cache_survives_restart_and_does_not_reopen_source(media, monkeypatch):
     assert restarted.materialize(key(url)).read_bytes() == first
 
 
+def test_descriptors_live_in_one_store(media):
+    cache, source = media
+    url = cache.local(source, (10, 20, 30, 50))
+    directory = images.cache_root() / "display-crops"
+    assert (directory / "descriptors.sqlite").is_file()
+    assert not list(directory.rglob("*.json"))
+    assert cache.materialize(key(url)).is_file()
+
+
+def test_counting_a_key_does_not_persist_it(media):
+    cache, source = media
+    url = cache.local(source, (10, 20, 30, 50), write=False)
+    with pytest.raises(FileNotFoundError):
+        MediaCache().materialize(key(url))
+
+
 def test_geometry_and_source_changes_have_distinct_urls(media):
     cache, source = media
     first = cache.local(source, (10, 20, 30, 50))
