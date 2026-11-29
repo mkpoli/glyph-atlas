@@ -669,6 +669,8 @@
   "quiz.shapeToggle.dealt": "◧ 以次",
   "quiz.suspectToggle.all": "◇ 盡列",
   "quiz.suspectToggle.only": "◆ 唯列可疑",
+  "quiz.sealToggle.all": "含篆",
+  "quiz.sealToggle.excluded": "除篆",
   "quiz.suspect.readsAs": "疑作{character}",
   "quiz.suspect.doubtful": "疑",
   "quiz.suspect.none": "此無可疑",

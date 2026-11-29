@@ -2156,3 +2156,30 @@ def test_group_stats_count_each_script_group_and_review_state(dataset):
     after = {entry['group']: entry for entry in client.get('/atlas/groups/stats').json()['groups']}
     assert after['all']['need_fixing'] == by_group['all']['need_fixing'] + 1
     assert after['all']['reviewed'] == by_group['all']['reviewed'] + 1
+
+
+def test_review_round_can_exclude_seal_script(dataset):
+    from glyph_atlas.schema import Box, Classification, ReviewState, Script, Unit
+
+    units = list(tables.read(dataset / "units.parquet", Unit))
+    page = units[0].page_id
+    line = units[0].line_id
+    doc = units[0].document_id
+    # 大 (U+5927) and its small seal character 𾶱 (U+3EDB1) share a grapheme.
+    units += [
+        Unit(id="seal-test:han", document_id=doc, page_id=page, line_id=line, seq=900,
+             box=Box(x=0, y=0, w=20, h=20), text_source="大", unicode="U+5927",
+             classification=Classification.IDENTIFIED, script=Script.HAN, review=ReviewState.MACHINE),
+        Unit(id="seal-test:seal", document_id=doc, page_id=page, line_id=line, seq=901,
+             box=Box(x=20, y=0, w=20, h=20), text_source="\U0003EDB1", unicode="U+3EDB1",
+             classification=Classification.IDENTIFIED, script=Script.SEAL, style="seal", review=ReviewState.MACHINE),
+    ]
+    tables.write(dataset / "units.parquet", units, Unit)
+    client = TestClient(create_app(dataset))
+    whole = client.get('/atlas', params={"purpose": "review", "grapheme": "U+5927", "state": "pending", "production": "all"}).json()
+    no_seal = client.get('/atlas', params={"purpose": "review", "grapheme": "U+5927", "state": "pending", "production": "all", "group": "not:seal"}).json()
+    assert {item["id"] for item in whole["items"]} == {"seal-test:han", "seal-test:seal"}
+    assert "\U0003EDB1" in whole["grapheme"]["members"]
+    assert {item["id"] for item in no_seal["items"]} == {"seal-test:han"}
+    assert "\U0003EDB1" not in no_seal["grapheme"]["members"]
+    assert not any(c["label"] == "\U0003EDB1" for c in no_seal["categories"])
