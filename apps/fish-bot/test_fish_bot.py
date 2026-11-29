@@ -4543,3 +4543,53 @@ def test_compendium_writes_stamp_bot_agent_and_hide_it_from_model(tmp_path, monk
     assert bot.lookup.compendium.agent == {"harness": "大肥魚", "model": "Gemini 4 Hydrogen"}
 
 
+def test_deepseek_gates_quiet_visit_and_follow_turns_before_calling_gemini(tmp_path):
+    class FakeGateDeepSeek(fish_bot.DeepSeek):
+        def __init__(self, answers):
+            super().__init__("key")
+            self.answers = list(answers)
+            self.calls = []
+
+        def _ask(self, system, text, pictures, *, kind, timeout):
+            self.calls.append((kind, len(pictures)))
+            reply = self.answers.pop(0)
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+
+    deepseek = FakeGateDeepSeek([
+        '{"interest": 1, "feedback": true}',
+        '{"interest": 3, "feedback": false}',
+        '{"reply": false, "feedback": false}',
+        fish_bot.ModelError("timeout"),
+    ])
+    bot, _, store = make_bot(tmp_path)
+    bot.deepseek = deepseek
+    start = fish_bot.now_ms() - 60_000
+    store.add_event("$e1", ROOM, "@alice:example", start, "隨便聊聊", "m.text", backfilled=False)
+    store.add_event("$e2", ROOM, "@bob:example", start + 1, "好呀", "m.text", backfilled=False)
+
+    # Visit gated as quiet (interest=1) skips Gemini while preserving interest and feedback.
+    act1 = bot.turn(ROOM, "$e1", task="visit")
+    assert act1 is not None and not act1.say and act1.interest == 1 and act1.feedback is True
+    assert len(bot.gemini.turns) == 0
+
+    # Visit gated as interested (interest=3) proceeds to Gemini.
+    act2 = bot.turn(ROOM, "$e1", task="visit")
+    assert act2 is not None and len(bot.gemini.turns) == 1
+
+    # Follow gated as reply=false skips Gemini.
+    act3 = bot.turn(ROOM, "$e2", task="follow")
+    assert act3 is not None and not act3.say and act3.feedback is False
+    assert len(bot.gemini.turns) == 1
+
+    # DeepSeek failure falls back to Gemini without dropping the turn.
+    act4 = bot.turn(ROOM, "$e2", task="follow")
+    assert act4 is not None and len(bot.gemini.turns) == 2
+
+    # Direct calls never hit the gate.
+    bot.turn(ROOM, "$e2", task="called")
+    assert len(deepseek.calls) == 4 and len(bot.gemini.turns) == 3
+
+
+
