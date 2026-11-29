@@ -467,6 +467,7 @@ def test_ktb_seal_records_are_unencoded_seal_forms() -> None:
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
     import cut_hdic_headwords
+
     from glyph_atlas.schema import Line, Page, Script, Unit
 
     page = Page(id="hdic-ktb:1:p0019", document_id="hdic-ktb:1", seq=0, image="https://dl.ndl.go.jp/api/iiif/1/R0000019",
