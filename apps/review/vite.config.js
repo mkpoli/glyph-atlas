@@ -23,12 +23,16 @@ const externalWasm = {
 // palette parts, custom forms, and Unicode fallback shards): emitted as static assets in the client
 // build and served under `/composer-data/` in dev, then passed to the worker via `loaders`.
 const COMPOSER_DATA = fileURLToPath(new URL('./node_modules/han-compose/data/', import.meta.url))
+const HOST_OUTLINES_PATH = fileURLToPath(new URL('./src/lib/hostOutlines.json.gz', import.meta.url))
+const HOST_OUTLINES_KEY = 'host/outlines.json.gz'
 const COMPOSER_OUTLINES = [
   ...['tangut', 'bopomofo', 'new-korean', 'small-seal', 'shuishu', 'jurchen', 'palette'].map(name => `sources/${name}/outlines.json.gz`),
   'numbered-sans-outlines.json.gz',
   'custom-forms.json.gz',
+  HOST_OUTLINES_KEY,
   ...readdirSync(join(COMPOSER_DATA, 'unicode/outlines')).map(file => `unicode/outlines/${file}`),
 ]
+const outlineFile = name => name === HOST_OUTLINES_KEY ? HOST_OUTLINES_PATH : join(COMPOSER_DATA, name)
 const COMPOSER_SET = new Set(COMPOSER_OUTLINES)
 const COMPOSER_MODULE = '\0composer-outlines'
 const COMPOSER_PREFIX = '/composer-data/'
@@ -45,7 +49,7 @@ function composerOutlines() {
         const name = path.slice(COMPOSER_PREFIX.length)
         if (!COMPOSER_SET.has(name)) return next()
         response.setHeader('content-type', 'application/octet-stream')
-        response.end(readFileSync(join(COMPOSER_DATA, name)))
+        response.end(readFileSync(outlineFile(name)))
       })
     },
     load(id) {
@@ -53,7 +57,7 @@ function composerOutlines() {
       if (!emitted && this.environment?.name === 'client' && this.meta && !this.meta.watchMode) {
         emitted = true
         for (const path of COMPOSER_OUTLINES) {
-          this.emitFile({ type: 'asset', fileName: `composer-data/${path}`, source: readFileSync(join(COMPOSER_DATA, path)) })
+          this.emitFile({ type: 'asset', fileName: `composer-data/${path}`, source: readFileSync(outlineFile(path)) })
         }
       }
       return `export default ${JSON.stringify(Object.fromEntries(COMPOSER_OUTLINES.map(path => [path, `${COMPOSER_PREFIX}${path}`])))}`

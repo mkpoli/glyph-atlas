@@ -6,7 +6,7 @@ import { scriptParts } from '../src/lib/identity.js'
 import { lookupChar, tokens } from '../src/lib/decompose.js'
 import { parseDescription, tooLarge } from 'han-compose'
 import { composerText } from '../src/lib/composer/parts.js'
-import drawings from '../src/lib/customPartDrawings.js'
+import drawings, { characters } from '../src/lib/customPartDrawings.js'
 
 describe('a saved form holding a part no code point names', () => {
   it('reads the part as one component', () => {
@@ -46,12 +46,12 @@ describe('a saved form holding a part no code point names', () => {
     // A part with no drawing of its own draws inside the character it describes.
     expect(await composerText('⿱一⿻&X-00783;口')).toBe('𬻇')
     expect(await composerText('⿰亻⿹&X-00028;止')).toBe('⿰亻武')
-    // Regional variants that differ from the font's glyph are composed from their parts instead of shortcutted.
-    expect(await composerText('⿱⿰&X-00067;犬灬')).toBe('⿱⿰&CDP-88D4;犬灬')
-    expect(await composerText('⿰亻⿱⿰&X-00067;犬灬')).toBe('⿰亻⿱⿰&CDP-88D4;犬灬')
-    expect(await composerText('⿱&X-00087;龴')).toBe('⿱亼龴')
+    // Regional variants that differ from the JP font glyph resolve to host outlines (native regional Noto CJK or host swap).
+    expect(await composerText('⿱⿰&X-00067;犬灬')).toBe('&R-9ED9-M;')
+    expect(await composerText('⿰亻⿱⿰&X-00067;犬灬')).toBe('⿰亻&R-9ED9-M;')
+    expect(await composerText('⿱&X-00087;龴')).toBe('&R-4EE4-H;')
     expect(await composerText('⿱&X-00087;𰆊')).toBe('令')
-    expect(await composerText('⿰日⿱&X-00002;儿')).toBe('⿰日免')
+    expect(await composerText('⿰日⿱&X-00002;儿')).toBe('&R-6669-K;')
     expect(await composerText('⿰亻⿱&X-00783;一')).toBe('⿰亻⿱⬚一')
   })
   it('measures a description as the composer is given it', async () => {
@@ -66,6 +66,10 @@ describe('a saved form holding a part no code point names', () => {
     for (const drawing of Object.values(drawings)) {
       expect(drawing).not.toMatch(/[？{]/u)
       if (/^&[^;]+;$|^#\(|^[\uE000-\uF8FF]$/u.test(drawing)) expect(held.has(drawing)).toBe(true)
+    }
+    const hostRecords = new Set(Object.keys(JSON.parse(gunzipSync(readFileSync(new URL('../src/lib/hostOutlines.json.gz', import.meta.url))).toString('utf8')).records))
+    for (const target of Object.values(characters)) {
+      if (target.startsWith('&')) expect(hostRecords.has(target)).toBe(true)
     }
   })
 })

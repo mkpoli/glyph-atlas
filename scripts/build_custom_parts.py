@@ -291,7 +291,12 @@ def characters() -> dict[str, str]:
             if not all_agree and form not in {written.spelt(d) for d in descs if not written.unknown(d)}:
                 continue
         found[form].add(char)
-    return {form: next(iter(chars)) for form, chars in sorted(found.items()) if len(chars) == 1}
+    result = {form: next(iter(chars)) for form, chars in sorted(found.items()) if len(chars) == 1}
+    import build_regional_outlines
+
+    for form, entity in build_regional_outlines.build_host_outlines(bundled(TABLES["babelstone"])).items():
+        result.setdefault(form, entity)
+    return dict(sorted(result.items()))
 
 
 def donors() -> dict[str, str]:
