@@ -236,24 +236,61 @@ def descriptions() -> list[tuple[str, str, str]]:
     return found
 
 
+REGIONAL = set("GHTJKPVMSU")
+
+
+def _babelstone_allowed() -> dict[str, tuple[set[str], bool]]:
+    """Per-character BabelStone descriptions that match the site font's glyph (Noto Sans CJK JP where a J form
+    exists, or any character whose regions agree on one shape), with whether all regional forms agree."""
+    by_char: dict[str, list[tuple[str, str]]] = defaultdict(list)
+    for line in gzip.decompress(bundled(TABLES["babelstone"])).decode().splitlines():
+        if line.startswith("#"):
+            continue
+        char, _, rest = line.partition("\t")
+        for token in rest.split():
+            match = re.fullmatch(r"([^(]+)(?:\(([^)]*)\))?", token)
+            if not match:
+                continue
+            region = re.sub(r"\[[^\]]*\]", "", match.group(2) or "")
+            if any(flag in REGIONAL for flag in region):
+                by_char[char].append((match.group(1), region))
+    allowed: dict[str, tuple[set[str], bool]] = {}
+    for char, entries in by_char.items():
+        j_forms = {desc for desc, region in entries if "J" in region}
+        if j_forms:
+            allowed[char] = (j_forms, len(j_forms) == len(entries))
+        elif len(entries) == 1:
+            allowed[char] = ({entries[0][0]}, True)
+        else:
+            allowed[char] = (set(), False)
+    return allowed
+
+
 def characters() -> dict[str, str]:
-    """Each saved form that is exactly how BabelStone IDS or CHISE IDS describe one character, with that character:
-    `⿱⿰&X-00067;犬灬` is 黙. The site draws such a form, or such a piece of a form, as the character's own glyph,
-    as the composer draws ⿰女子 as 好. A form two characters share is left out. Reads the table just written."""
+    """Each saved form that is exactly how BabelStone IDS or CHISE IDS describe one character whose font glyph
+    has that shape: `⿱&X-00067;灬` is 黑, while regional variants that differ from the font's glyph (such as
+    `⿱⿰&X-00067;犬灬`, the MT form of 黙) are left out so the composer draws the saved parts. A form two
+    characters share is also left out. Reads the table just written."""
     from glyph_atlas import custom_parts
 
     custom_parts.table.cache_clear()
     written = custom_parts.table()
+    allowed = _babelstone_allowed()
     found: dict[str, set[str]] = defaultdict(set)
     for char, text, _ in descriptions():
         if len(char) != 1 or not custom_parts.TOKEN.search(text) or written.unknown(text):
             continue
         form = written.spelt(text)
         # Only operators, encoded characters and identifiers: a part spelt otherwise, a private-use glyph or ？ is none.
-        if (custom_parts.IDENTIFIER.search(form) and custom_parts._arity(form[0])
+        if not (custom_parts.IDENTIFIER.search(form) and custom_parts._arity(form[0])
                 and all(custom_parts.IDENTIFIER.fullmatch(token) for token in custom_parts.TOKEN.findall(form))
                 and not custom_parts.PRIVATE.search(form) and custom_parts.UNWRITTEN not in form):
-            found[form].add(char)
+            continue
+        if char in allowed:
+            descs, all_agree = allowed[char]
+            if not all_agree and form not in {written.spelt(d) for d in descs if not written.unknown(d)}:
+                continue
+        found[form].add(char)
     return {form: next(iter(chars)) for form, chars in sorted(found.items()) if len(chars) == 1}
 
 

@@ -42,10 +42,16 @@ describe('a saved form holding a part no code point names', () => {
   })
   it('gives a form, or a piece of one, that is exactly a character\'s description as that character', async () => {
     expect(await composerText('⿹&X-00028;止')).toBe('武')
-    expect(await composerText('⿱⿰&X-00067;犬灬')).toBe('黙')
+    expect(await composerText('⿱&X-00067;灬')).toBe('黑')
     // A part with no drawing of its own draws inside the character it describes.
     expect(await composerText('⿱一⿻&X-00783;口')).toBe('𬻇')
-    expect(await composerText('⿰亻⿱⿰&X-00067;犬灬')).toBe('⿰亻黙')
+    expect(await composerText('⿰亻⿹&X-00028;止')).toBe('⿰亻武')
+    // Regional variants that differ from the font's glyph are composed from their parts instead of shortcutted.
+    expect(await composerText('⿱⿰&X-00067;犬灬')).toBe('⿱⿰&CDP-88D4;犬灬')
+    expect(await composerText('⿰亻⿱⿰&X-00067;犬灬')).toBe('⿰亻⿱⿰&CDP-88D4;犬灬')
+    expect(await composerText('⿱&X-00087;龴')).toBe('⿱亼龴')
+    expect(await composerText('⿱&X-00087;𰆊')).toBe('令')
+    expect(await composerText('⿰日⿱&X-00002;儿')).toBe('⿰日免')
     expect(await composerText('⿰亻⿱&X-00783;一')).toBe('⿰亻⿱⬚一')
   })
   it('measures a description as the composer is given it', async () => {
