@@ -4543,6 +4543,14 @@ def test_compendium_writes_stamp_bot_agent_and_hide_it_from_model(tmp_path, monk
     assert bot.lookup.compendium.agent == {"harness": "大肥魚", "model": "Gemini 4 Hydrogen"}
 
 
+
+
+def test_wecombot_is_ignored_by_default():
+    assert "@wecombot:glyphatlas.org" in fish_bot.Config().ignored_senders
+    example = fish_bot.Config.load(fish_bot.Path(__file__).with_name("config.example.toml"))
+    assert "@wecombot:glyphatlas.org" in example.ignored_senders
+
+
 def test_deepseek_gates_quiet_visit_and_follow_turns_before_calling_gemini(tmp_path):
     class FakeGateDeepSeek(fish_bot.DeepSeek):
         def __init__(self, answers):
