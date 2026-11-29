@@ -137,9 +137,9 @@ export const STAGES = [
   ] },
   { key: 'calligraphy', works: [
     { title: '高野切', by: '伝紀貫之', lang: 'ja', editions: [
-      { edition: '第一種（清雅堂、1944）', holder: NDL, href: ndl(1139769), status: 'planned' },
-      { edition: '第二種（清雅堂、1944）', holder: NDL, href: ndl(1139775), status: 'planned' },
-      { edition: '第三種（清雅堂、1944）', holder: NDL, href: ndl(1139783), status: 'planned' },
+      { edition: '第一種（清雅堂、1944）', holder: NDL, href: ndl(1139769), status: 'underway' },
+      { edition: '第二種（清雅堂、1944）', holder: NDL, href: ndl(1139775), status: 'underway' },
+      { edition: '第三種（清雅堂、1944）', holder: NDL, href: ndl(1139783), status: 'underway' },
       { edition: '古今和歌集巻十九断簡（高野切）', holder: TNM, href: colbase('tnm/B-2983'), status: 'planned' },
       { edition: '手鑑「藻塩草」 古今和歌集巻第二断簡（高野切）', holder: KNM, href: colbase('kyohaku/B%E7%94%B2414-125'), status: 'planned' }] },
     { title: '風信帖', by: '空海', lang: 'ja', editions: [

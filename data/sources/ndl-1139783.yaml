@@ -1,0 +1,20 @@
+# 伝紀貫之筆 高野切 第3種 (清雅堂, 1944), a facsimile of the oldest extant Kokin Wakashū manuscript,
+# digitised by the National Diet Library. Read on 2026-11-30 from
+# https://dl.ndl.go.jp/api/iiif/1139783/manifest.json: 23 images, publisher 清雅堂, 昭和19, PDM.
+id: ndl-1139783
+name: 高野切 第3種
+publisher: 清雅堂
+holder: 国立国会図書館
+kind: image-collection
+url: https://dl.ndl.go.jp/pid/1139783
+licence: PDM-1.0
+licence_evidence: https://dl.ndl.go.jp/ja/iiif_license.html
+attribution: 国立国会図書館デジタルコレクション（https://dl.ndl.go.jp/pid/1139783）
+books:
+  - id: ndl:1139783
+    title: 高野切 第3種
+    manifest: https://dl.ndl.go.jp/api/iiif/1139783/manifest.json
+    source_url: https://dl.ndl.go.jp/pid/1139783
+notes:
+  - 伝紀貫之書、清雅堂、昭和19年（1944）刊、23画像。
+  - NDL Lab の fulltext-json OCR は未提供（空応答）。IIIF 画像から切り出す。
