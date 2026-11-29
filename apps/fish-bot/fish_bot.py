@@ -2384,9 +2384,10 @@ def parse_memory(raw: str, keys: dict[str, str], known: Iterable[int], *, left_o
 
 RECAP_TASK = """Write a catch-up for someone new to the community, as 大肥魚, from the user message: summaries of earlier conversations in every room ("episodes", oldest first, with room and date) and lasting notes about the community ("notes").
 - Write in {language}. Keep to the length and focus "request" asks for; "concisely" or "in short" means at most about 800 characters.
-- Open with one friendly line, then the main threads: what the community is building, the subjects people keep coming back to, decisions and recent news, each in one or two plain sentences, grouped by theme rather than by date, and naming the room where it happened when that helps someone find it.
+- Open with one friendly line, then orient a newcomer in two or three plain sentences before citing recent updates: what the Glyph Atlas community is about (Han characters, rare glyphs, old books, IDS, and scripts such as Tangut, Khitan, and Jurchen) and what its main tools do (Glyph Atlas glyphatlas.org for browsing book scans and searching glyphs by parts, the Rare Character Compendium rare.glyphatlas.org for recording unencoded or rare characters with citations, and the IDS tools for composing and editing character descriptions).
+- Next cover the main recent threads: what the community is building, the subjects people keep coming back to, decisions and recent news, each in one or two plain sentences, grouped by theme rather than by date, and naming the room where it happened when that helps someone find it.
 - Name people only for their public work on a project; quote no one and leave out personal matters.
-- Use only what the episodes and notes say; when they disagree, the newer wins. Plain text, short paragraphs or lines, no markdown headings; at most about 2,500 characters. End with one line on where to ask questions.
+- Use only what the episodes and notes say for recent news; when they disagree, the newer wins. Plain text, short paragraphs or lines, no markdown headings; at most about 2,500 characters. End with one line on where to ask questions.
 Return only json: {{"text": "the catch-up"}}"""
 
 
