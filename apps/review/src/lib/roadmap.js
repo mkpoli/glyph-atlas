@@ -7,17 +7,23 @@
 //
 // Status: 'published' (crops are on the site), 'underway' (pages collected or being cut), 'planned'.
 //
-// Editions were checked against each holder's catalogue record or manifest on 2026-11-20.
+// Editions were checked against each holder's catalogue record or manifest on 2026-11-20
+// (calligraphy entries on 2026-11-30).
 
 const ndl = pid => `https://dl.ndl.go.jp/pid/${pid}`
 const naj = file => `https://www.digital.archives.go.jp/file/${file}`
 const commons = title => `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(title.replaceAll(' ', '_'))}`
 const archive = id => `https://archive.org/details/${id}`
 const harvard = urn => `https://nrs.lib.harvard.edu/URN-3:FHCL:${urn}`
+const colbase = path => `https://colbase.nich.go.jp/collection_items/${path}`
 
 const NDL = '国立国会図書館'
 const NAJ = '国立公文書館（内閣文庫）'
+const TNM = '東京国立博物館'
+const KNM = '京都国立博物館'
+const NNM = '奈良国立博物館'
 const NCL = '國家圖書館（臺北）'
+const NPM = '國立故宮博物院'
 const NLC = '中國國家圖書館'
 const HYL = 'Harvard-Yenching Library'
 const PKU = '北京大學圖書館'
@@ -128,6 +134,77 @@ export const STAGES = [
     { title: '字彙補', by: '吳任臣', editions: [] },
     { title: '康熙字典', by: '張玉書等', editions: [] },
   ] },
+  { key: 'calligraphy', works: [
+    { title: '高野切', by: '伝紀貫之', lang: 'ja', editions: [
+      { edition: '第一種（清雅堂、1944）', holder: NDL, href: ndl(1139769), status: 'planned' },
+      { edition: '第二種（清雅堂、1944）', holder: NDL, href: ndl(1139775), status: 'planned' },
+      { edition: '第三種（清雅堂、1944）', holder: NDL, href: ndl(1139783), status: 'planned' },
+      { edition: '古今和歌集巻十九断簡（高野切）', holder: TNM, href: colbase('tnm/B-2983'), status: 'planned' },
+      { edition: '手鑑「藻塩草」 古今和歌集巻第二断簡（高野切）', holder: KNM, href: colbase('kyohaku/B%E7%94%B2414-125'), status: 'planned' }] },
+    { title: '風信帖', by: '空海', lang: 'ja', editions: [
+      { edition: '弘法大師風信帖・灌頂記（日本書道学院、1944）', holder: NDL, href: ndl(1139763), status: 'planned' }] },
+    { title: '久隔帖', by: '最澄', lang: 'ja', editions: [
+      { edition: '最澄筆 尺牘（久隔帖）', holder: NNM, href: colbase('narahaku/648-0'), status: 'planned' }] },
+    { title: '智証大師諡号勅書', by: '小野道風', lang: 'ja', editions: [
+      { edition: '円珍贈法印大和尚位並智証大師諡号勅書', holder: TNM, href: colbase('tnm/B-2405-1'), status: 'planned' }] },
+    { title: '秋萩帖', by: '伝小野道風・伝藤原行成', lang: 'ja', editions: [
+      { edition: '秋萩帖', holder: TNM, href: colbase('tnm/B-2532-1'), status: 'planned' }] },
+    { title: '白氏詩巻', by: '藤原行成', lang: 'ja', editions: [
+      { edition: '白氏詩巻（寛仁2年、1018）', holder: TNM, href: colbase('tnm/B-2533'), status: 'planned' }] },
+    { title: '寸松庵色紙', by: '伝紀貫之', lang: 'ja', editions: [
+      { edition: '寸松庵色紙「秋のつき」', holder: TNM, href: colbase('tnm/B-2750'), status: 'planned' },
+      { edition: '寸松庵色紙（清雅堂、1943）', holder: NDL, href: ndl(1140623), status: 'planned' }] },
+    { title: '継色紙', by: '伝小野道風', lang: 'ja', editions: [
+      { edition: '継色紙', holder: TNM, href: colbase('tnm/B-3256'), status: 'planned' }] },
+    { title: '升色紙', by: '伝藤原行成', lang: 'ja', editions: [
+      { edition: '升色紙', holder: TNM, href: colbase('tnm/B-1325'), status: 'planned' }] },
+    { title: '関戸本古今和歌集', by: '伝藤原行成', lang: 'ja', editions: [
+      { edition: '古今和歌集巻第一断簡（関戸本）', holder: TNM, href: colbase('tnm/B-3448'), status: 'planned' }] },
+    { title: '屏風土代', by: '小野道風', lang: 'ja', editions: [] },
+    { title: '離洛帖', by: '藤原佐理', lang: 'ja', editions: [] },
+    { title: '本願寺本三十六人家集', lang: 'ja', editions: [] },
+    { title: '平復帖', by: '陸機', editions: [
+      { edition: '墨跡本', holder: '故宮博物院', status: 'planned' }] },
+    { title: '蘭亭序', by: '王羲之', editions: [
+      { edition: '定武蘭亭序（独孤本）', holder: TNM, href: colbase('tnm/TB-1351'), status: 'planned' },
+      { edition: '馮承素摹本（神龍本）', holder: '故宮博物院', status: 'planned' }] },
+    { title: '快雪時晴帖', by: '王羲之', editions: [
+      { edition: '晉王羲之快雪時晴帖 冊', holder: NPM, href: commons('NPM-故書000141 晉王羲之快雪時晴帖 冊.pdf'), status: 'planned' }] },
+    { title: '十七帖', by: '王羲之', editions: [
+      { edition: '舊榻十七帖 冊', holder: NPM, href: commons('NPM-故帖000062 舊榻十七帖 冊.pdf'), status: 'planned' },
+      { edition: '十七帖（宋拓）', holder: KNM, href: colbase('kyohaku/B%E7%94%B2336'), status: 'planned' }] },
+    { title: '喪亂帖', by: '王羲之', editions: [] },
+    { title: '中秋帖', by: '王獻之', editions: [
+      { edition: '墨跡本', holder: '故宮博物院', status: 'planned' }] },
+    { title: '孔子廟堂碑', by: '虞世南', editions: [
+      { edition: '宋搨夫子廟堂碑 冊', holder: NPM, href: commons('NPM-故帖000041 宋搨夫子廟堂碑 冊.pdf'), status: 'planned' },
+      { edition: '虞世南孔子廟堂碑（日本書道学院、1944）', holder: NDL, href: ndl(1139431), status: 'planned' }] },
+    { title: '九成宮醴泉銘', by: '歐陽詢', editions: [
+      { edition: '九成宮醴泉銘 冊', holder: NPM, href: commons('NPM-故帖000075 九成宮醴泉銘 冊.pdf'), status: 'planned' },
+      { edition: '九成宮醴泉銘', holder: TNM, href: colbase('tnm/TB-75'), status: 'planned' }] },
+    { title: '雁塔聖教序', by: '褚遂良', editions: [
+      { edition: '雁塔聖教序', holder: TNM, href: colbase('tnm/TB-354'), status: 'planned' },
+      { edition: '雁塔聖教序（書学院、1941）', holder: NDL, href: ndl(1139205), status: 'planned' }] },
+    { title: '書譜', by: '孫過庭', editions: [
+      { edition: '唐孫過庭書譜 卷', holder: NPM, href: commons('NPM-故書000058 唐孫過庭書譜 卷.pdf'), status: 'planned' }] },
+    { title: '祭姪文稿', by: '顏真卿', editions: [
+      { edition: '唐顏真卿祭姪文稿 卷', holder: NPM, href: commons('NPM-故書000060 唐顏真卿祭姪文稿 卷.pdf'), status: 'planned' }] },
+    { title: '多寶塔碑', by: '顏真卿', editions: [
+      { edition: '宋拓多寶佛塔碑 冊', holder: NPM, href: commons('NPM-故帖000019 宋拓多寶佛塔碑 冊.pdf'), status: 'planned' },
+      { edition: '顔真卿多宝塔碑（日本書道学院、1944）', holder: NDL, href: ndl(1139185), status: 'planned' }] },
+    { title: '自敘帖', by: '懷素', editions: [
+      { edition: '唐懷素自敘帖 卷', holder: NPM, href: commons('NPM-故書000381 唐懷素自敘帖 卷.pdf'), status: 'planned' }] },
+    { title: '玄秘塔碑', by: '柳公權', editions: [
+      { edition: '玄秘塔碑', holder: TNM, href: colbase('tnm/TB-205'), status: 'planned' },
+      { edition: '玄秘塔碑（小林久兵衛、1879）', holder: NDL, href: ndl(852279), status: 'planned' }] },
+    { title: '寒食帖', by: '蘇軾', editions: [
+      { edition: '北宋蘇東坡書黃州寒食詩 卷', holder: NPM, href: commons('NPM-購書001001 北宋蘇東坡書黃州寒食詩 卷.pdf'), status: 'planned' }] },
+    { title: '松風閣詩卷', by: '黃庭堅', editions: [
+      { edition: '宋黃庭堅自書松風閣詩 卷', holder: NPM, href: commons('NPM-故書000069 宋黃庭堅自書松風閣詩 卷.pdf'), status: 'planned' }] },
+    { title: '蜀素帖', by: '米芾', editions: [
+      { edition: '宋米芾蜀素帖 卷', holder: NPM, href: commons('NPM-故書000071 宋米芾蜀素帖 卷.pdf'), status: 'planned' }] },
+    { title: '洛神賦卷', by: '趙孟頫', editions: [] },
+  ] },
   { key: 'collections', works: [] },
   { key: 'miscellanies', works: [] },
   { key: 'technical', works: [] },
@@ -135,7 +212,7 @@ export const STAGES = [
 ]
 
 /** The language a holder's name is written in, where it is not Chinese. */
-export const HOLDER_LANG = { [NDL]: 'ja', [NAJ]: 'ja', '京都大学附属図書館': 'ja', [HYL]: 'en', [IOM]: 'en', [BL]: 'en', [BNF]: 'fr', '東京大學東洋文化研究所': 'ja' }
+export const HOLDER_LANG = { [NDL]: 'ja', [NAJ]: 'ja', [TNM]: 'ja', [KNM]: 'ja', [NNM]: 'ja', '京都大学附属図書館': 'ja', [HYL]: 'en', [IOM]: 'en', [BL]: 'en', [BNF]: 'fr', '東京大學東洋文化研究所': 'ja' }
 
 /** How many rows stand at each status; a work with no edition chosen is one planned row. */
 export function tally(stages = STAGES) {
