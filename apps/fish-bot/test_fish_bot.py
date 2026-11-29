@@ -4551,6 +4551,77 @@ def test_wecombot_is_ignored_by_default():
     assert "@wecombot:glyphatlas.org" in example.ignored_senders
 
 
+def test_deepseek_gates_quiet_visit_and_follow_turns_before_calling_gemini(tmp_path):
+    class FakeGateDeepSeek(fish_bot.DeepSeek):
+        def __init__(self, answers):
+            super().__init__("key")
+            self.answers = list(answers)
+            self.calls = []
+
+        def _ask(self, system, text, pictures, *, kind, timeout):
+            self.calls.append((kind, len(pictures)))
+            reply = self.answers.pop(0)
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+
+    deepseek = FakeGateDeepSeek([
+        '{"interest": 1, "feedback": true}',
+        '{"interest": 3, "feedback": false}',
+        '{"reply": false, "feedback": false}',
+        '{"reply": true, "feedback": false}',
+        '{"interest": Infinity, "feedback": false}',
+        fish_bot.ModelError("timeout"),
+        fish_bot.SpendError("out of budget"),
+    ])
+    bot, _, store = make_bot(tmp_path)
+    bot.deepseek = deepseek
+    start = fish_bot.now_ms() - 60_000
+    store.add_event("$e1", ROOM, "@alice:example", start, "隨便聊聊", "m.text", backfilled=False)
+    store.add_event("$e2", ROOM, "@bob:example", start + 1, "好呀", "m.text", backfilled=False)
+
+    # Visit gated as quiet (interest=1) skips Gemini while preserving interest and feedback.
+    act1 = bot.turn(ROOM, "$e1", task="visit")
+    assert act1 is not None and not act1.say and act1.interest == 1 and act1.feedback is True
+    assert len(bot.gemini.turns) == 0
+
+    # Visit gated as interested (interest=3) proceeds to Gemini.
+    act2 = bot.turn(ROOM, "$e1", task="visit")
+    assert act2 is not None and len(bot.gemini.turns) == 1
+
+    # Follow gated as reply=false skips Gemini.
+    act3 = bot.turn(ROOM, "$e2", task="follow")
+    assert act3 is not None and not act3.say and act3.feedback is False
+    assert len(bot.gemini.turns) == 1
+
+    # Follow gated as reply=true proceeds to Gemini.
+    act4 = bot.turn(ROOM, "$e2", task="follow")
+    assert act4 is not None and len(bot.gemini.turns) == 2
+
+    # Non-finite interest falls back to Gemini without crashing.
+    act5 = bot.turn(ROOM, "$e1", task="visit")
+    assert act5 is not None and len(bot.gemini.turns) == 3
+
+    # DeepSeek failure falls back to Gemini without dropping the turn.
+    act6 = bot.turn(ROOM, "$e2", task="follow")
+    assert act6 is not None and len(bot.gemini.turns) == 4
+
+    # SpendError from the gate propagates without calling Gemini.
+    with pytest.raises(fish_bot.SpendError):
+        bot.turn(ROOM, "$e1", task="visit")
+    assert len(bot.gemini.turns) == 4
+
+    # Direct calls never hit the gate.
+    bot.turn(ROOM, "$e2", task="called")
+    assert len(deepseek.calls) == 7 and len(bot.gemini.turns) == 5
+
+    # Picture refusal retries once without pictures.
+    pic_gate = FakeGateDeepSeek([fish_bot.ModelError("bad image"), '{"interest": 1, "feedback": false}'])
+    assert pic_gate.gate("Test", "", store.context(ROOM, start + 10, 5), {}, task="visit", trigger=0,
+                         bot_user_id=USER, images=[(0, "data:image/png;base64,AA==")]) == (False, 1, False)
+    assert pic_gate.calls == [("gate", 1), ("gate", 0)]
+
+
 
 
 def test_recap_prompt_includes_community_and_tools_orientation():
