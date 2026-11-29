@@ -4543,6 +4543,14 @@ def test_compendium_writes_stamp_bot_agent_and_hide_it_from_model(tmp_path, monk
     assert bot.lookup.compendium.agent == {"harness": "大肥魚", "model": "Gemini 4 Hydrogen"}
 
 
+
+
+def test_wecombot_is_ignored_by_default():
+    assert "@wecombot:glyphatlas.org" in fish_bot.Config().ignored_senders
+    example = fish_bot.Config.load(fish_bot.Path(__file__).with_name("config.example.toml"))
+    assert "@wecombot:glyphatlas.org" in example.ignored_senders
+
+
 def test_recap_prompt_includes_community_and_tools_orientation():
     prompt = fish_bot.RECAP_TASK.format(language="Chinese")
     for token in ("glyphatlas.org", "rare.glyphatlas.org", "IDS", "orient a newcomer"):

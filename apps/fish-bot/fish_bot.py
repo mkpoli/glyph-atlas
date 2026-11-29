@@ -633,6 +633,7 @@ class Config:
         "@telegrambot:glyphatlas.org",
         "@heisenbridge:glyphatlas.org",
         "@qqbot:glyphatlas.org",
+        "@wecombot:glyphatlas.org",
     )
     max_rooms: int = 200
     context_messages: int = 120
