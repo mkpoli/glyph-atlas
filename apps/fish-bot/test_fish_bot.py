@@ -4561,7 +4561,10 @@ def test_deepseek_gates_quiet_visit_and_follow_turns_before_calling_gemini(tmp_p
         '{"interest": 1, "feedback": true}',
         '{"interest": 3, "feedback": false}',
         '{"reply": false, "feedback": false}',
+        '{"reply": true, "feedback": false}',
+        '{"interest": Infinity, "feedback": false}',
         fish_bot.ModelError("timeout"),
+        fish_bot.SpendError("out of budget"),
     ])
     bot, _, store = make_bot(tmp_path)
     bot.deepseek = deepseek
@@ -4583,13 +4586,32 @@ def test_deepseek_gates_quiet_visit_and_follow_turns_before_calling_gemini(tmp_p
     assert act3 is not None and not act3.say and act3.feedback is False
     assert len(bot.gemini.turns) == 1
 
-    # DeepSeek failure falls back to Gemini without dropping the turn.
+    # Follow gated as reply=true proceeds to Gemini.
     act4 = bot.turn(ROOM, "$e2", task="follow")
     assert act4 is not None and len(bot.gemini.turns) == 2
 
+    # Non-finite interest falls back to Gemini without crashing.
+    act5 = bot.turn(ROOM, "$e1", task="visit")
+    assert act5 is not None and len(bot.gemini.turns) == 3
+
+    # DeepSeek failure falls back to Gemini without dropping the turn.
+    act6 = bot.turn(ROOM, "$e2", task="follow")
+    assert act6 is not None and len(bot.gemini.turns) == 4
+
+    # SpendError from the gate propagates without calling Gemini.
+    with pytest.raises(fish_bot.SpendError):
+        bot.turn(ROOM, "$e1", task="visit")
+    assert len(bot.gemini.turns) == 4
+
     # Direct calls never hit the gate.
     bot.turn(ROOM, "$e2", task="called")
-    assert len(deepseek.calls) == 4 and len(bot.gemini.turns) == 3
+    assert len(deepseek.calls) == 7 and len(bot.gemini.turns) == 5
+
+    # Picture refusal retries once without pictures.
+    pic_gate = FakeGateDeepSeek([fish_bot.ModelError("bad image"), '{"interest": 1, "feedback": false}'])
+    assert pic_gate.gate("Test", "", store.context(ROOM, start + 10, 5), {}, task="visit", trigger=0,
+                         bot_user_id=USER, images=[(0, "data:image/png;base64,AA==")]) == (False, 1, False)
+    assert pic_gate.calls == [("gate", 1), ("gate", 0)]
 
 
 
