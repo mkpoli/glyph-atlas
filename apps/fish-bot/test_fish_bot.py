@@ -4551,10 +4551,17 @@ def test_wecombot_is_ignored_by_default():
     assert "@wecombot:glyphatlas.org" in example.ignored_senders
 
 
+
+
 def test_recap_prompt_includes_community_and_tools_orientation():
     prompt = fish_bot.RECAP_TASK.format(language="Chinese")
     for token in ("glyphatlas.org", "rare.glyphatlas.org", "IDS", "orient a newcomer"):
         assert token in prompt
+
+
+def test_chat_system_instructs_fallback_compendium_lookups():
+    assert "alternative IDS decomposition" in fish_bot.PERSONA_PROMPT
+    assert "rare_find_similar_records" in fish_bot.PERSONA_PROMPT
 
 
 
