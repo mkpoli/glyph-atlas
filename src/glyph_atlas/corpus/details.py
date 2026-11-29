@@ -391,6 +391,7 @@ class DetailResolver:
             extra={
                 "kind": "sequence" if unit_scope(row)["needs_segmentation"] else joined.get("kind"),
                 **unit_scope(row),
+                **({"script": row["script"]} if row.get("script") else {}),
                 **({"source_label_scope": scope} if (scope := label_scope(row)) else {}),
                 "method": joined.get("method"),
                 "basis": "upstream_bbox" if box else "upstream_crop",
@@ -538,6 +539,7 @@ class DetailResolver:
                     "granularity",
                     "text_source",
                     "unicode",
+                    "script",
                     "method",
                     "review",
                     "active",

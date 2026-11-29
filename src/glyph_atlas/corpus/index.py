@@ -1467,6 +1467,7 @@ def located_units(
                 "granularity",
                 "text_source",
                 "unicode",
+                "script",
                 "method",
                 "review",
                 "active",

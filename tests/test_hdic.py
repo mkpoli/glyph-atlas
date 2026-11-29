@@ -461,3 +461,20 @@ def test_a_known_pitch_fits_a_page_whose_own_pitch_came_out_wrong() -> None:
     grid = hdic.page_grids(boxes, UNIT, TSJ, pitch=250.0)["right"]
     assert abs(grid.pitch - 250) <= 250 * hdic.PITCH_SLACK
     assert [round(x) for x in grid.columns] == columns
+
+
+def test_ktb_seal_records_are_unencoded_seal_forms() -> None:
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import cut_hdic_headwords
+    from glyph_atlas.schema import Line, Page, Script, Unit
+
+    page = Page(id="hdic-ktb:1:p0019", document_id="hdic-ktb:1", seq=0, image="https://dl.ndl.go.jp/api/iiif/1/R0000019",
+                width=1000, height=1000)
+    seals = [hdic.Seal(seal_id="1_016_B31", entry_id="1_016_B31", pid="1245837", frame=19,
+                       box=Box(x=10, y=20, w=30, h=40), entry="祉")]
+    lines: list[Line] = []
+    units: list[Unit] = []
+    assert cut_hdic_headwords.seal_records(seals, page, lines, units) == 1
+    assert (units[0].unicode, units[0].script, units[0].style, units[0].meta["label_scope"]) == (
+        "U+7949", Script.SEAL, "seal", "grapheme")
