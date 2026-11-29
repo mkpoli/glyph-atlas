@@ -633,10 +633,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   if (facetsKey && !hit) ctx.waitUntil(caches.default.put(facetsKey, Response.json(facets, { headers: { 'cache-control': `public, max-age=${FACETS_TTL}` } })));
 
   // The listing.
-  const inScript = scoped && (category !== null || excludeGroup !== null)
-    ? new Set(members!.ids.filter((_, i) => excludeGroup !== null ? categoryOf(members!.texts[i]) !== excludeGroup : categoryOf(members!.texts[i]) === groupParam))
-    : null;
-  const filter: Filter = { chars: inScript ?? named, book, category, excludeCategory, state: wantedState, withheld, productions, named: review };
+  const filter: Filter = { chars: named, book, category, excludeCategory, state: wantedState, withheld, productions, named: review };
   const listedCount = (f: Filter) => cells.reduce((n, c) => n + (matches(f, c) ? c.n : 0), 0);
   // A page reads past the crops it leaves out, so a round's are those of its own characters.
   const inRound = members && new Set(members.ids);
@@ -667,6 +664,9 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
     // glyphs belong to no book of the collection, so a round narrowed to one deals none. A corpus glyph
     // has no category of its own, so a round narrowed to a script deals those of the members it holds: a
     // kanji round of 春 (or one excluding seal) leaves out its small seal character.
+    const inScript = scoped && (category !== null || excludeGroup !== null)
+      ? new Set(members!.ids.filter((_, i) => excludeGroup !== null ? categoryOf(members!.texts[i]) !== excludeGroup : categoryOf(members!.texts[i]) === groupParam))
+      : null;
     const corpus = scoped && !character && book === null && (wantedState === null || wantedState === 0) && !searched && inScript?.size !== 0;
     const corpusFilter: Filter = { ...filter, state: 0, category: null, excludeCategory: null, ...(inScript ? { chars: inScript } : {}) };
     // A round deals what another reviewer skipped first, then the collected crops, then the corpus

@@ -285,8 +285,8 @@
           ...suspectsParam(only), ...sealParam(noSeal), ...(cursor ? { cursor } : {}) }), away), () => closed || id !== requestId)
       if (closed || id !== requestId) return
       const { chosen, result } = round
-      // Opened on suspects alone, or taken to a material, with none to deal, a round deals the rest.
-      if (!chosen && only && (!grapheme || scope !== production)) return await load({ target, replace, scope, seed: dealt, how, only: false, noSeal })
+      // Opened on suspects alone, or taken to a material/script filter, with none to deal, a round deals the rest.
+      if (!chosen && only && (!grapheme || scope !== production || noSeal !== excludeSeal)) return await load({ target, replace, scope, seed: dealt, how, only: false, noSeal })
       if (!chosen) {
         if (scope !== production || noSeal !== excludeSeal) {
           restoreRound({ grapheme: '', members: [], items: [], choices: {}, selected: {}, skipped: {}, suggestions: {},
