@@ -62,7 +62,7 @@ def seal_records(seals: list[hdic.Seal], page: Page, lines: list[Line], units: l
             classification=Classification.IDENTIFIED if code else Classification.UNIDENTIFIED,
             script=Script.SEAL, style="seal", method="import", review=ReviewState.TRANSCRIBER,
             upstream={"source": "hdic-ktb", "entry_id": seal.entry_id, "seal_id": f"T{seal.seal_id}"},
-            meta={"classifier_agrees": None, **({"label_scope": "grapheme"} if code else {})}))
+            meta={"classifier_agrees": None, "label_scope": "grapheme"}))
     return len(seals)
 
 
