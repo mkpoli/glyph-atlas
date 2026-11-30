@@ -135,4 +135,10 @@ describe('search indexing', () => {
     }
     expect(body).toContain('Sitemap: https://atlas.test/sitemap.xml')
   })
+  it('keeps SEO link crawlers out of crop media', async () => {
+    const body = await robots({ url: new URL('https://atlas.test/robots.txt') }).text()
+    for (const bot of ['AhrefsBot', 'SemrushBot', 'MJ12bot']) {
+      expect(body).toContain(`User-agent: ${bot}\nDisallow: /atlas/media/`)
+    }
+  })
 })

@@ -152,7 +152,7 @@ export async function cropItems(env: Env, ids: number[], { given = new Map(), kn
   const entries = new Map(ids.map(id => [id, !byId.has(id) ? undefined : given.get(id) ?? read.get(id)] as const));
   const pointer = (entry: Entry) => ({ object: entry.record_place[0], offset: entry.record_place[1], size: entry.record_place[2] });
   const wanted = [...entries.values()].filter(entry => entry?.record_place).map(entry => pointer(entry!));
-  const records = await timed('records', readRecords(env, wanted));
+  const records = await timed('records', readRecords(env, wanted, ctx));
   const keys = rows.flatMap(row => [`state:${row.state}`, `style:${row.style}`, `category:${row.category}`]).filter(key => !key.endsWith(':null'));
   let names = await codeNames(env);
   if (keys.some(key => !names.has(key))) names = await codeNames(env, true);

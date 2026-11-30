@@ -8,7 +8,7 @@ import { StorageUnavailable } from './busy';
 // since it was read: a key it lacks may send one read straight to R2 before the answer is 404.
 type Shard = { objects: string[]; keys: Record<string, [number, number, number, string?]> };
 export type Place = { object: string; offset: number; size: number; type: string };
-const SHARD_SECONDS = 300, SHARDS_HELD = 32, RECHECK_SECONDS = 30;
+const SHARD_SECONDS = 300, MEDIA_SHARD_SECONDS = 86400, SHARDS_HELD = 32, RECHECK_SECONDS = 30;
 // Reads straight to R2 for keys a held shard lacks: REREADS a second per isolate, REREAD_BURST at once.
 const REREADS = 2, REREAD_BURST = 4;
 // A mapped image whose pack is not in R2: the publication stopped between pack and map.
@@ -39,7 +39,7 @@ const settle = (put: Promise<unknown>, ctx?: ExecutionContext) => ctx ? (ctx.wai
 
 // A shard from the edge copy, or from R2 when there is none, it has expired or it does not decode, or
 // when `direct`. A copy read from R2 is decoded before it replaces the edge copy.
-async function readShard<T>(env: Env, name: string, now: number, direct: boolean, ctx?: ExecutionContext): Promise<Read<T>> {
+async function readShard<T>(env: Env, name: string, now: number, direct: boolean, ctx?: ExecutionContext, ttl = SHARD_SECONDS): Promise<Read<T>> {
   const cacheKey = edgeKey(name);
   if (!direct) {
     const cached = await caches.default.match(cacheKey);
@@ -52,13 +52,13 @@ async function readShard<T>(env: Env, name: string, now: number, direct: boolean
   let bytes: ArrayBuffer | null;
   try { bytes = await (await env.MEDIA.get(name))?.arrayBuffer() ?? null; }
   catch (error) { throw new StorageUnavailable(`${name} could not be read`, { cause: error }); }
-  const expires = now + SHARD_SECONDS * 1000;
+  const expires = now + ttl * 1000;
   if (!bytes) return { shard: null, expires };
   let shard: T;
   try { shard = await decoded<T>(bytes); }
   catch (error) { throw new StorageUnavailable(`${name} does not decode`, { cause: error }); }
   await settle(caches.default.put(cacheKey, new Response(bytes, { headers: {
-    'cache-control': `public, max-age=${SHARD_SECONDS}`, [EXPIRES]: String(expires) } })), ctx);
+    'cache-control': `public, max-age=${ttl}`, [EXPIRES]: String(expires) } })), ctx);
   return { shard: dated(shard, expires), expires };
 }
 
@@ -80,7 +80,7 @@ const rereads = rereadBudget();
 // When `find` finds nothing in a copy read from R2 at least RECHECK_SECONDS ago, the shard is read once
 // more straight from R2 if `budget` allows; requests that miss meanwhile wait for that read. Its copy
 // replaces both held ones; when it fails, every waiter gets StorageUnavailable and nothing is kept.
-export function heldShards<T>(size = SHARDS_HELD, budget = rereads) {
+export function heldShards<T>(size = SHARDS_HELD, budget = rereads, ttl = SHARD_SECONDS) {
   type Held = { expires: number; read: Promise<Read<T>> };
   const held = new Map<string, Held>();
   const rereading = new Map<string, Promise<Read<T>>>();
@@ -90,13 +90,13 @@ export function heldShards<T>(size = SHARDS_HELD, budget = rereads) {
     while (held.size > size) held.delete(held.keys().next().value!);
   };
   const hold = (env: Env, name: string, now: number, ctx?: ExecutionContext) => {
-    const entry: Held = { expires: Infinity, read: readShard<T>(env, name, now, false, ctx) };
+    const entry: Held = { expires: Infinity, read: readShard<T>(env, name, now, false, ctx, ttl) };
     entry.read.then(read => { entry.expires = read.expires; }, () => { if (held.get(name) === entry) held.delete(name); });
     keep(name, entry);
     return entry;
   };
   const reread = (env: Env, name: string, now: number, ctx?: ExecutionContext) => {
-    const read = readShard<T>(env, name, now, true, ctx);
+    const read = readShard<T>(env, name, now, true, ctx, ttl);
     rereading.set(name, read);
     read.then(fresh => keep(name, { expires: fresh.expires, read: Promise.resolve(fresh) }), () => {})
       .finally(() => rereading.delete(name));
@@ -112,7 +112,7 @@ export function heldShards<T>(size = SHARDS_HELD, budget = rereads) {
     if (found !== undefined) return found;
     let fresh = rereading.get(name);
     if (!fresh) {
-      const age = now - (read.expires - SHARD_SECONDS * 1000);
+      const age = now - (read.expires - ttl * 1000);
       if (age < RECHECK_SECONDS * 1000 || !budget(now)) return null;
       fresh = reread(env, name, now, ctx);
     }
@@ -127,7 +127,8 @@ export function heldObjects<T>(size = SHARDS_HELD, budget = rereads) {
   const read = heldShards<T>(size, budget);
   return (env: Env, name: string, ctx?: ExecutionContext, now = Date.now()) => read(env, name, object => object, ctx, now);
 }
-const mediaShard = heldShards<Shard>();
+// Media shards only append new keys and reread on misses, so the edge keeps them a full day.
+const mediaShard = heldShards<Shard>(SHARDS_HELD, rereads, MEDIA_SHARD_SECONDS);
 
 export async function mediaPlace(env: Env, key: string, ctx?: ExecutionContext, now = Date.now()): Promise<Place | null> {
   if (!/^[a-f0-9]{64}$/.test(key)) return null;
@@ -142,8 +143,12 @@ export async function mediaPlace(env: Env, key: string, ctx?: ExecutionContext, 
 // The image as the live route answers it: immutable under its key, with its key as the ETag. Null
 // when the map does not hold the key.
 export async function mediaResponse(env: Env, request: Request, key: string, ctx: ExecutionContext): Promise<Response | null> {
-  const cached = await caches.default.match(request);
-  if (cached) return cached;
+  const cacheKey = new Request(`${new URL(request.url).origin}/atlas/media/${key}.webp`);
+  const cached = await caches.default.match(cacheKey);
+  if (cached) {
+    if (request.headers.get('if-none-match') === `"${key}"`) return new Response(null, { status: 304 });
+    return cached;
+  }
   const place = await mediaPlace(env, key, ctx);
   if (!place) return null;
   if (request.headers.get('if-none-match') === `"${key}"`) return new Response(null, { status: 304 });
@@ -153,6 +158,6 @@ export async function mediaResponse(env: Env, request: Request, key: string, ctx
   if (!object) throw new MediaIncomplete(`${place.object} is missing`);
   const response = new Response(object.body, { headers: { 'content-type': place.type, 'content-length': String(place.size),
     'cache-control': 'public, max-age=31536000, immutable', 'etag': `"${key}"`, 'x-content-type-options': 'nosniff' } });
-  ctx.waitUntil(caches.default.put(request, response.clone()));
+  ctx.waitUntil(caches.default.put(cacheKey, response.clone()));
   return response;
 }
