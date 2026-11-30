@@ -168,6 +168,7 @@ git -C cache/tshet-uinh-images sparse-checkout set --no-cone '/廣韻/澤存堂�
 git -C cache/tshet-uinh-images checkout 54ebf944fb7cb73eaafe563a68fc77f2d6740b24
 uv run scripts/cut_guangyun_headwords.py photographs work/guangyun-photographs --table cache/tshet-uinh-data --images cache/tshet-uinh-images --report work/guangyun-photographs.report.json
 uv run scripts/cut_guangyun_headwords.py ioc work/guangyun-ioc --table cache/tshet-uinh-data --images cache/commons/guangyun-ioc --report work/guangyun-ioc.report.json
+uv run scripts/cut_guangyun_headwords.py song work/guangyun-song --table cache/tshet-uinh-data --report work/guangyun-song.report.json
 ```
 
 龍龕手鏡's headwords are cut from the 宋刻本 and 新修絫音引證群籍玉篇's from the 金刻本 (both 中國國家圖書館藏, 中華再造善本影印,

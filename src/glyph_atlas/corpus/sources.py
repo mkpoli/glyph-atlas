@@ -138,6 +138,7 @@ UNIT_ID_PREFIXES = {
     "tsj:": "hdic-tsj",
     "gy-photographs:": "guangyun-photographs",
     "gy-ioc:": "guangyun-ioc",
+    "gy-song:": "guangyun-song",
     "lk-song:": "longkan-song",
     "yp-jin:": "yupian-jin",
 }
@@ -165,6 +166,7 @@ ID_FAMILIES = {
     "hdic-tsj": "hdic-tsj",
     "guangyun-photographs": "guangyun-photographs",
     "guangyun-ioc": "guangyun-ioc",
+    "guangyun-song": "guangyun-song",
     "longkan-song": "longkan-song",
     "yupian-jin": "yupian-jin",
     "codh-tensho": "codh-tensho",
@@ -247,6 +249,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "name": "guangyun-ioc",
         "note": "澤存堂本廣韻 headwords on 東京大學東洋文化研究所's scanned copy (倉石文庫), labelled from nk2028's 廣韻 "
                 "tables (scripts/cut_guangyun_headwords.py).",
+    },
+    {
+        "name": "guangyun-song",
+        "note": "大宋重修廣韻（宋刊本）headwords on the National Diet Library's Song print (WA35-3), labelled from nk2028's "
+                "廣韻 tables (scripts/cut_guangyun_headwords.py). A label is the 澤存堂本 table's headword; the Song print may show a variant of it.",
     },
     {
         "name": "longkan-song",
