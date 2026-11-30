@@ -120,12 +120,12 @@ def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[t
                 continue
             canvas_id, url, _, _ = canvas_page(canvas)
             try:
-                path = images.path_for(url)
+                path = images.held(url)
                 if path is None:
                     images.fetch(url)
-                    path = images.path_for(url)
+                    path = images.held(url)
                 image = Image.open(path).convert("RGB")
-            except (DownloadError, images.ImageError) as exc:
+            except (DownloadError, images.ImageError, OSError) as exc:
                 print(json.dumps({"leaf": index, "error": str(exc)}, ensure_ascii=False), flush=True)
                 yield index, url, canvas_id, None
                 continue
