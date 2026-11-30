@@ -8,7 +8,7 @@
 // Status: 'published' (crops are on the site), 'underway' (pages collected or being cut), 'planned'.
 //
 // Editions were checked against each holder's catalogue record or manifest on 2026-11-20
-// (calligraphy entries on 2026-11-30).
+// (calligraphy entries on 2026-11-30 and 2026-12-01).
 
 const ndl = pid => `https://dl.ndl.go.jp/pid/${pid}`
 const naj = file => `https://www.digital.archives.go.jp/file/${file}`
@@ -179,12 +179,34 @@ export const STAGES = [
     { title: '石峯千字文', by: '韓濩', editions: [
       { edition: '筆寫本（三中堂書店，1943）', holder: NLK, href: commons('CNTS-00047985113 千字文.pdf'), status: 'planned' }] },
     { title: '歲寒圖', by: '金正喜', editions: [] },
+    { title: '石鼓文', editions: [
+      { edition: '石鼓文拓本', holder: TNM, href: colbase('tnm/TB-851'), status: 'planned' }] },
+    { title: '散氏盤', editions: [
+      { edition: '周散氏盤 冊', holder: NPM, href: commons('NPM-故書000967 周散氏盤 冊.pdf'), status: 'planned' }] },
+    { title: '泰山刻石', by: '李斯', editions: [
+      { edition: '泰山刻石', holder: TNM, href: colbase('tnm/TB-764'), status: 'planned' }] },
+    { title: '嶧山刻石', by: '李斯', editions: [
+      { edition: '嶧山刻石', holder: TNM, href: colbase('tnm/TB-60'), status: 'planned' }] },
+    { title: '琅邪臺刻石', by: '李斯', editions: [] },
     { title: '石門頌', editions: [
       { edition: '石門頌', holder: TNM, href: colbase('tnm/TB-233'), status: 'planned' }] },
+    { title: '乙瑛碑', editions: [
+      { edition: '漢乙瑛碑 軸', holder: NPM, href: commons('NPM-故帖000111 漢乙瑛碑 軸.pdf'), status: 'planned' },
+      { edition: '乙瑛碑', holder: TNM, href: colbase('tnm/TB-1349'), status: 'planned' }] },
     { title: '禮器碑', editions: [
       { edition: '禮器碑', holder: TNM, href: colbase('tnm/TB-882'), status: 'planned' }] },
+    { title: '史晨碑', editions: [
+      { edition: '漢史晨碑 冊', holder: NPM, href: commons('NPM-故帖000069 漢史晨碑 冊.pdf'), status: 'planned' },
+      { edition: '史晨碑', holder: TNM, href: colbase('tnm/TB-886'), status: 'planned' }] },
+    { title: '西狹頌', editions: [] },
     { title: '曹全碑', editions: [
       { edition: '曹全碑', holder: TNM, href: colbase('tnm/TB-880'), status: 'planned' }] },
+    { title: '張遷碑', editions: [
+      { edition: '張遷碑', holder: TNM, href: colbase('tnm/TB-236'), status: 'planned' }] },
+    { title: '宣示表', by: '鍾繇', editions: [
+      { edition: '魏鍾繇宣示表', holder: KNM, href: colbase('kyohaku/B%E4%B9%99275'), status: 'planned' }] },
+    { title: '天發神讖碑', editions: [
+      { edition: '天發神讖碑', holder: TNM, href: colbase('tnm/TB-1375'), status: 'planned' }] },
     { title: '平復帖', by: '陸機', editions: [
       { edition: '平復帖卷', holder: PM, status: 'planned' }] },
     { title: '蘭亭序', by: '王羲之', editions: [
@@ -196,28 +218,52 @@ export const STAGES = [
       { edition: '舊榻十七帖 冊', holder: NPM, href: commons('NPM-故帖000062 舊榻十七帖 冊.pdf'), status: 'planned' },
       { edition: '十七帖（宋拓）', holder: KNM, href: colbase('kyohaku/B%E7%94%B2336'), status: 'planned' }] },
     { title: '喪亂帖', by: '王羲之', editions: [] },
+    { title: '樂毅論', by: '王羲之', editions: [
+      { edition: '樂毅論', holder: KNM, href: colbase('kyohaku/B%E4%B9%99277'), status: 'planned' }] },
+    { title: '黃庭經', by: '王羲之', editions: [
+      { edition: '黃庭經', holder: TNM, href: colbase('tnm/TB-1361'), status: 'planned' }] },
     { title: '中秋帖', by: '傳王獻之', editions: [
       { edition: '中秋帖卷', holder: PM, status: 'planned' }] },
+    { title: '洛神賦十三行', by: '王獻之', editions: [
+      { edition: '洛神賦十三行', holder: TNM, href: colbase('tnm/TB-1360'), status: 'planned' }] },
+    { title: '爨寶子碑', editions: [
+      { edition: '爨寶子碑', holder: TNM, href: colbase('tnm/TB-626'), status: 'planned' }] },
+    { title: '爨龍顏碑', editions: [
+      { edition: '劉宋爨龍顏碑拓本', holder: KNM, href: colbase('kyohaku/B%E4%B9%99305'), status: 'planned' }] },
+    { title: '龍門二十品', editions: [] },
     { title: '鄭文公碑', by: '鄭道昭', editions: [
       { edition: '滎陽鄭文公碑（明拓）', holder: KNM, href: colbase('kyohaku/B%E7%94%B2409'), status: 'planned' }] },
     { title: '張猛龍碑', editions: [
       { edition: '張猛龍碑', holder: TNM, href: colbase('tnm/TB-453'), status: 'planned' }] },
     { title: '瘞鶴銘', editions: [
       { edition: '瘞鶴銘', holder: TNM, href: colbase('tnm/TB-65'), status: 'planned' }] },
+    { title: '真草千字文', by: '智永', editions: [
+      { edition: '墨拓智永書真草千文 冊', holder: NPM, href: commons('NPM-故帖000004 墨拓智永書真草千文 冊.pdf'), status: 'planned' },
+      { edition: '宋拓智永真草千字文', holder: KNM, href: colbase('kyohaku/B%E7%94%B2338'), status: 'planned' }] },
     { title: '孔子廟堂碑', by: '虞世南', editions: [
       { edition: '宋搨夫子廟堂碑 冊', holder: NPM, href: commons('NPM-故帖000041 宋搨夫子廟堂碑 冊.pdf'), status: 'planned' },
       { edition: '虞世南孔子廟堂碑（日本書道學院，1944）', holder: NDL, href: ndl(1139431), status: 'planned' }] },
     { title: '九成宮醴泉銘', by: '歐陽詢', editions: [
       { edition: '九成宮醴泉銘 冊', holder: NPM, href: commons('NPM-故帖000075 九成宮醴泉銘 冊.pdf'), status: 'planned' },
       { edition: '九成宮醴泉銘', holder: TNM, href: colbase('tnm/TB-75'), status: 'planned' }] },
+    { title: '皇甫誕碑', by: '歐陽詢', editions: [
+      { edition: '唐歐陽詢書皇甫誕府君碑墨拓本 冊', holder: NPM, href: commons('NPM-贈拓000302 唐歐陽詢書皇甫誕府君碑墨拓本 冊.pdf'), status: 'planned' },
+      { edition: '皇甫誕碑', holder: TNM, href: colbase('tnm/TB-351'), status: 'planned' }] },
+    { title: '化度寺碑', by: '歐陽詢', editions: [
+      { edition: '宋拓化度寺碑 冊', holder: NPM, href: commons('NPM-故帖000020 宋拓化度寺碑 冊.pdf'), status: 'planned' },
+      { edition: '化度寺碑', holder: TNM, href: colbase('tnm/TB-74'), status: 'planned' }] },
     { title: '雁塔聖教序', by: '褚遂良', editions: [
       { edition: '雁塔聖教序', holder: TNM, href: colbase('tnm/TB-354'), status: 'planned' },
       { edition: '雁塔聖教序（書學院，1941）', holder: NDL, href: ndl(1184056), status: 'planned' }] },
+    { title: '孟法師碑', by: '褚遂良', editions: [] },
     { title: '集王聖教序', by: '王羲之集字、懷仁', editions: [
       { edition: '宋拓聖教序 冊', holder: NPM, href: commons('NPM-故帖000013 宋拓聖教序 冊.pdf'), status: 'planned' },
       { edition: '集王聖教序', holder: TNM, href: colbase('tnm/TB-1633'), status: 'planned' }] },
     { title: '書譜', by: '孫過庭', editions: [
       { edition: '唐孫過庭書譜 卷', holder: NPM, href: commons('NPM-故書000058 唐孫過庭書譜 卷.pdf'), status: 'planned' }] },
+    { title: '古詩四帖', by: '張旭', editions: [] },
+    { title: '三墳記', by: '李陽冰', editions: [
+      { edition: '三墳記拓本', holder: TNM, href: colbase('tnm/TB-113'), status: 'planned' }] },
     { title: '祭姪文稿', by: '顏真卿', editions: [
       { edition: '唐顏真卿祭姪文稿 卷', holder: NPM, href: commons('NPM-故書000060 唐顏真卿祭姪文稿 卷.pdf'), status: 'planned' }] },
     { title: '爭座位稿', by: '顏真卿', editions: [
@@ -225,11 +271,20 @@ export const STAGES = [
     { title: '多寶塔碑', by: '顏真卿', editions: [
       { edition: '宋拓多寶佛塔碑 冊', holder: NPM, href: commons('NPM-故帖000019 宋拓多寶佛塔碑 冊.pdf'), status: 'planned' },
       { edition: '顏真卿多寶塔碑（日本書道學院，1944）', holder: NDL, href: ndl(1139185), status: 'planned' }] },
+    { title: '麻姑仙壇記', by: '顏真卿', editions: [
+      { edition: '唐搨顏真卿麻姑仙壇記 卷', holder: NPM, href: commons('NPM-故帖000003 唐搨顏真卿麻姑仙壇記 卷.pdf'), status: 'planned' },
+      { edition: '麻姑仙壇記', holder: TNM, href: colbase('tnm/TB-1372'), status: 'planned' }] },
+    { title: '顏勤禮碑', by: '顏真卿', editions: [] },
+    { title: '顏氏家廟碑', by: '顏真卿', editions: [
+      { edition: '顏氏家廟碑 一 冊', holder: NPM, href: commons('NPM-故帖000072 顏氏家廟碑 一 冊.pdf'), status: 'planned' },
+      { edition: '顏氏家廟碑', holder: TNM, href: colbase('tnm/TB-366'), status: 'planned' }] },
     { title: '自敘帖', by: '懷素', editions: [
       { edition: '唐懷素自敘帖 卷', holder: NPM, href: commons('NPM-故書000381 唐懷素自敘帖 卷.pdf'), status: 'planned' }] },
     { title: '玄秘塔碑', by: '柳公權', editions: [
       { edition: '玄秘塔碑', holder: TNM, href: colbase('tnm/TB-205'), status: 'planned' },
       { edition: '玄秘塔碑（小林久兵衛，1879）', holder: NDL, href: ndl(852279), status: 'planned' }] },
+    { title: '神策軍碑', by: '柳公權', editions: [] },
+    { title: '韭花帖', by: '楊凝式', editions: [] },
     { title: '寒食帖', by: '蘇軾', editions: [
       { edition: '北宋蘇東坡書黃州寒食詩 卷', holder: NPM, href: commons('NPM-購書001001 北宋蘇東坡書黃州寒食詩 卷.pdf'), status: 'planned' }] },
     { title: '前赤壁賦', by: '蘇軾', editions: [
@@ -238,9 +293,15 @@ export const STAGES = [
       { edition: '宋黃庭堅自書松風閣詩 卷', holder: NPM, href: commons('NPM-故書000069 宋黃庭堅自書松風閣詩 卷.pdf'), status: 'planned' }] },
     { title: '蜀素帖', by: '米芾', editions: [
       { edition: '宋米芾蜀素帖 卷', holder: NPM, href: commons('NPM-故書000071 宋米芾蜀素帖 卷.pdf'), status: 'planned' }] },
+    { title: '苕溪詩卷', by: '米芾', editions: [
+      { edition: '苕溪詩卷', holder: PM, status: 'planned' }] },
     { title: '虹縣詩卷', by: '米芾', editions: [
       { edition: '行書虹縣詩卷', holder: TNM, href: colbase('tnm/TB-1459'), status: 'planned' }] },
     { title: '洛神賦卷', by: '趙孟頫', editions: [] },
+    { title: '玄妙觀重修三門記', by: '趙孟頫', editions: [
+      { edition: '楷書玄妙觀重修三門記卷', holder: TNM, href: colbase('tnm/TB-1461'), status: 'planned' }] },
+    { title: '膽巴碑', by: '趙孟頫', editions: [
+      { edition: '膽巴碑卷', holder: PM, status: 'planned' }] },
   ] },
   { key: 'collections', works: [] },
   { key: 'miscellanies', works: [] },
