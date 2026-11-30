@@ -145,7 +145,7 @@ export const STAGES = [
       { edition: '古今和歌集巻十九断簡（高野切）', holder: TNM, href: colbase('tnm/B-2983'), status: 'planned' },
       { edition: '手鑑「藻塩草」 古今和歌集巻第二断簡（高野切）', holder: KNM, href: colbase('kyohaku/B%E7%94%B2414-125'), status: 'planned' }] },
     { title: '風信帖', by: '空海', lang: 'ja', editions: [
-      { edition: '弘法大師風信帖・灌頂記（日本書道学院、1944）', holder: NDL, href: ndl(1139763), status: 'planned' }] },
+      { edition: '弘法大師風信帖・灌頂記（日本書道学院、1944）', holder: NDL, href: ndl(1139763), status: 'underway' }] },
     { title: '久隔帖', by: '最澄', lang: 'ja', editions: [
       { edition: '最澄筆 尺牘（久隔帖）', holder: NNM, href: colbase('narahaku/648-0'), status: 'planned' }] },
     { title: '智証大師諡号勅書', by: '小野道風', lang: 'ja', editions: [
@@ -156,7 +156,7 @@ export const STAGES = [
       { edition: '白氏詩巻（寛仁2年、1018）', holder: TNM, href: colbase('tnm/B-2533'), status: 'planned' }] },
     { title: '寸松庵色紙', by: '伝紀貫之', lang: 'ja', editions: [
       { edition: '寸松庵色紙「秋のつき」', holder: TNM, href: colbase('tnm/B-2750'), status: 'planned' },
-      { edition: '寸松庵色紙（清雅堂、1943）', holder: NDL, href: ndl(1140623), status: 'planned' }] },
+      { edition: '寸松庵色紙（清雅堂、1943）', holder: NDL, href: ndl(1140623), status: 'underway' }] },
     { title: '継色紙', by: '伝小野道風', lang: 'ja', editions: [
       { edition: '継色紙', holder: TNM, href: colbase('tnm/B-3256'), status: 'planned' }] },
     { title: '升色紙', by: '伝藤原行成', lang: 'ja', editions: [
@@ -260,7 +260,7 @@ export const STAGES = [
       { edition: '宋拓聖教序 冊', holder: NPM, href: commons('NPM-故帖000013 宋拓聖教序 冊.pdf'), status: 'planned' },
       { edition: '集王聖教序', holder: TNM, href: colbase('tnm/TB-1633'), status: 'planned' }] },
     { title: '書譜', by: '孫過庭', editions: [
-      { edition: '唐孫過庭書譜 卷', holder: NPM, href: commons('NPM-故書000058 唐孫過庭書譜 卷.pdf'), status: 'planned' }] },
+      { edition: '唐孫過庭書譜 卷', holder: NPM, href: commons('NPM-故書000058 唐孫過庭書譜 卷.pdf'), status: 'underway' }] },
     { title: '古詩四帖', by: '張旭', editions: [] },
     { title: '三墳記', by: '李陽冰', editions: [
       { edition: '三墳記拓本', holder: TNM, href: colbase('tnm/TB-113'), status: 'planned' }] },
