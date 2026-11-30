@@ -711,6 +711,8 @@
   "quiz.shapeToggle.dealt": "◧ Dealt order",
   "quiz.suspectToggle.all": "◇ All crops",
   "quiz.suspectToggle.only": "◆ Suspects only",
+  "quiz.sealToggle.all": "Include seal",
+  "quiz.sealToggle.excluded": "Seal excluded",
   "quiz.suspect.readsAs": "Reads as {character}",
   "quiz.suspect.doubtful": "Doubtful",
   "quiz.suspect.none": "No suspects are left here.",

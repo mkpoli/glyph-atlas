@@ -698,6 +698,8 @@
   "quiz.shapeToggle.dealt": "◧ 提示 順序",
   "quiz.suspectToggle.all": "◇ 모두 보기",
   "quiz.suspectToggle.only": "◆ 疑心스러운 것만",
+  "quiz.sealToggle.all": "篆書 包含",
+  "quiz.sealToggle.excluded": "篆書 除外",
   "quiz.suspect.readsAs": "{character}처럼 보임",
   "quiz.suspect.doubtful": "確認 必要",
   "quiz.suspect.none": "疑心스러운 크롭이 더 없습니다.",

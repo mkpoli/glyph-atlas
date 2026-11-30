@@ -613,6 +613,12 @@ describe('review rounds', () => {
     expect((await get(env, '/atlas?purpose=review&grapheme=U%2B6240&state=pending&seed=11&limit=0&production=handwritten&group=kanji')).total).toBe(1 + 1);
     expect((await get(env, '/atlas?purpose=review&grapheme=U%2B6240&state=pending&seed=11&limit=0&production=handwritten&group=seal')).total).toBe(1);
     expect((await get(env, '/atlas?purpose=review&grapheme=U%2B6240&state=pending&seed=11&limit=0&production=handwritten&group=kana')).total).toBe(0);
+    // Excluding seal drops the small seal member from the round, its members list, and pending category counts.
+    const noSeal = await get(env, '/atlas?purpose=review&grapheme=U%2B6240&state=pending&seed=11&limit=0&production=handwritten&group=not:seal');
+    expect([noSeal.grapheme.members, noSeal.total]).toEqual([['所', MEMBER], 1 + 1]);
+    const noSealCounts = await get(env, '/atlas?purpose=review&limit=0&state=pending&production=handwritten&group=not:seal');
+    expect(noSealCounts.categories.find((x: any) => x.label === SEAL)).toBeUndefined();
+    expect(noSealCounts.categories.find((x: any) => x.label === '所')).toMatchObject({ grapheme: 'U+6240', pending: 2 });
     // Asked for by its small seal character, a round is that character's.
     const asked = await get(env, `/atlas?purpose=review&grapheme=U%2B3FA6A&state=pending&seed=11&limit=0&production=handwritten`);
     expect([asked.grapheme, asked.total]).toEqual([{ code_point: 'U+3FA6A', char: SEAL, members: [SEAL] }, 1]);

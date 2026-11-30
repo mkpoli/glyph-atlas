@@ -683,6 +683,8 @@
   "quiz.shapeToggle.dealt": "◧ 依發放順序",
   "quiz.suspectToggle.all": "◇ 顯示全部",
   "quiz.suspectToggle.only": "◆ 只看可疑項",
+  "quiz.sealToggle.all": "含篆字",
+  "quiz.sealToggle.excluded": "已排除篆字",
   "quiz.suspect.readsAs": "疑爲{character}",
   "quiz.suspect.doubtful": "存疑",
   "quiz.suspect.none": "這裡沒有可疑項了。",
