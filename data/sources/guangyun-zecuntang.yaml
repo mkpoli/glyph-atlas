@@ -77,6 +77,37 @@ copies:
       - {volume: "3", label: 上聲卷第三, files: "IOC.UTokyo-000148 廣韻五卷康熙四十三年序張氏澤存堂刊本 卷三.pdf", offset: 4}
       - {volume: "4", label: 去聲卷第四, files: "IOC.UTokyo-000149 廣韻五卷康熙四十三年序張氏澤存堂刊本 卷四.pdf", offset: 2}
       - {volume: "5", label: 入聲卷第五, files: "IOC.UTokyo-000150 廣韻五卷康熙四十三年序張氏澤存堂刊本 卷五.pdf", offset: 2}
+  - id: song
+    of: 國立國會圖書館藏
+    printing: 宋刊本
+    title: 大宋重修廣韻 五卷（宋刊本）
+    kind: ndl-iiif
+    repository: https://dl.ndl.go.jp/pid/2545272
+    holder: 国立国会図書館
+    shelfmark: WA35-3
+    attribution: 国立国会図書館デジタルコレクション（大宋重修廣韻 宋刊本，WA35-3）
+    licence: PDM-1.0
+    licence_evidence: https://dl.ndl.go.jp/ja/iiif_license.html
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 0.3
+    fit: 0.45
+    anchored: true
+    search: 3
+    # Exclude the colour-bar ruler and library label photographed below the book.
+    bottom_cut: 0.87
+    dating:
+      - literal: 宋刊
+        start: 1008
+        end: 1279
+        kind: publication
+        evidence: https://dl.ndl.go.jp/pid/2545272
+    volumes:
+      - {volume: "1", label: 上平聲卷第一, pid: "2545272", url: "https://dl.ndl.go.jp/pid/2545272", offset: 3}
+      - {volume: "2", label: 下平聲卷第二, pid: "2545273", url: "https://dl.ndl.go.jp/pid/2545273", offset: 3}
+      - {volume: "3", label: 上聲卷第三, pid: "2545274", url: "https://dl.ndl.go.jp/pid/2545274", offset: 3}
+      - {volume: "4", label: 去聲卷第四, pid: "2545275", url: "https://dl.ndl.go.jp/pid/2545275", offset: 3}
+      - {volume: "5", label: 入聲卷第五, pid: "2545276", url: "https://dl.ndl.go.jp/pid/2545276", offset: 3}
 dating:
   - literal: 大中祥符元年六月五日勅
     start: 1008
@@ -90,3 +121,4 @@ notes:
   - The photographs carry only the work's date: nothing states which impression of the 澤存堂 printing that copy is.
   - The photographs' volume offsets were found by fitting (2026-11-20), each confirmed by the readers on six openings of its volume.
   - The 東文研 copy is a bitonal scan at 1415 px an opening, with a reader's handwritten notes; Commons marks the files public domain. Its pages run off the leaf count in places (volume 2 opens one leaf from where its middle stands), so each volume's offset is where the search starts: those of volumes 1, 2, 3 and 5 were found on one or two openings each (2026-11-20), and volume 4's on four openings (2026-11-23).
+  - "The NDL Song print (大宋重修廣韻 5卷, WA35-3, pids 2545272–2545276, PDM) is photographed flat under glass at 6649×5666 px an opening with a colour-bar ruler and library label in the bottom 13% (`bottom_cut: 0.87`). All five volumes share the 澤存堂本 leaf and column layout at `offset: 3` (checked on frames 10 and 30 of each volume, 2026-11-29). The manifest states Publication Date `宋刊` (recorded as 1008–1279 publication alongside the 1008 composition date). Labels come from nk2028's 澤存堂本 table; the Song print may show a graphic variant of a table headword. On a 72-crop stratified sample across all five volumes (2026-11-30), 67 of 72 were right overall and 31 of 32 in reader-anchored columns (4 of 5 errors were in unanchored columns), so `anchored: true` is set (3,798 headwords kept)."

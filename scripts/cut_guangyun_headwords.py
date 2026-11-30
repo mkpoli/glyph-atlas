@@ -39,7 +39,7 @@ import io
 import json
 import sys
 from collections import defaultdict
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from urllib.parse import quote
 
@@ -50,7 +50,8 @@ from glyph_atlas import align, guangyun, images, leaf_text, refs, tables
 from glyph_atlas.classify import Classifier
 from glyph_atlas.detect import Detector
 from glyph_atlas.glossary import Glyph, agrees
-from glyph_atlas.importers.honkoku_data import clone_revision
+from glyph_atlas.importers.honkoku_data import canvas_page, canvases, clone_revision, fetch_manifest
+from glyph_atlas.net import DownloadError
 from glyph_atlas.registry import SOURCES
 from glyph_atlas.review.suggestions import Recognizer, classifier_path, decode, preprocess
 from glyph_atlas.schema import (
@@ -152,10 +153,11 @@ def shrunk(box: Box, times: int) -> Box:
 
 
 def document_of(source: dict, copy: dict, volume: dict) -> Document:
+    printing = copy.get("printing", source["printing"])
     return Document(
         id=f"{CORPUS}-{copy['id']}:{volume['volume']}",
-        title=f"{source['work']}{source['volumes'][volume['volume']]}（{source['printing']}，{copy['of']}）",
-        source_refs={SOURCE: volume["label"], "images": copy["repository"]},
+        title=f"{source['work']}{source['volumes'][volume['volume']]}（{printing}，{copy['of']}）",
+        source_refs={SOURCE: volume["label"], "images": volume.get("url", copy["repository"])},
         holder=copy["holder"],
         shelfmark=copy.get("shelfmark"),
         production="printed/woodblock",
@@ -173,20 +175,40 @@ def document_of(source: dict, copy: dict, volume: dict) -> Document:
     )
 
 
-def openings(copy: dict, volume: dict, root: Path) -> Iterator[tuple[int, str, Image.Image]]:
-    """A volume's openings in order: its number, the URL its image is cached under, and the image.
+def openings(copy: dict, volume: dict, root: Path | None) -> Iterator[tuple[int, str, str | None, Callable[[], Image.Image]]]:
+    """A volume's openings in order: its number, the URL its image is cached under, its IIIF canvas
+    id (if any), and a loader returning the image.
 
     A directory copy holds one photograph an opening, `p<number>.jpg`. A PDF copy holds one opening
     a page; the page's embedded scan is taken as it is and cached under the file's Commons URL with
-    `#page=<number>`.
+    `#page=<number>`. An `ndl-iiif` copy reads the National Diet Library IIIF manifest for the
+    volume's `pid` and fetches each needed frame into the image cache.
     """
+    if copy["kind"] == "ndl-iiif":
+        manifest = fetch_manifest(f"https://dl.ndl.go.jp/api/iiif/{volume['pid']}/manifest.json")
+        for index, canvas in enumerate(canvases(manifest), 1):
+            canvas_id, url, _, _ = canvas_page(canvas)
+
+            def _load_ndl(url: str = url) -> Image.Image:
+                if images.path_for(url) is None:
+                    images.fetch(url)
+                return Image.open(images.path_for(url)).convert("RGB")
+
+            yield index, url, canvas_id, _load_ndl
+        return
+    if root is None:
+        raise SystemExit(f"--images is required for {copy['kind']!r} copies")
     if copy["kind"] == "directory":
         for path in sorted((root / copy["path"] / volume["files"]).glob("p*.jpg"), key=lambda path: int(path.stem[1:])):
             relative = path.relative_to(root).as_posix()
             url = f"{copy['repository'].replace('github.com', 'raw.githubusercontent.com')}/{copy['revision']}/{quote(relative)}"
-            if images.path_for(url) is None:
-                images.register(path, url)
-            yield int(path.stem[1:]), url, Image.open(path).convert("RGB")
+
+            def _load_dir(path: Path = path, url: str = url) -> Image.Image:
+                if images.path_for(url) is None:
+                    images.register(path, url)
+                return Image.open(path).convert("RGB")
+
+            yield int(path.stem[1:]), url, None, _load_dir
         return
     import fitz
 
@@ -197,14 +219,17 @@ def openings(copy: dict, volume: dict, root: Path) -> Iterator[tuple[int, str, I
         embedded = document[index].get_images(full=True)
         if len(embedded) != 1:
             continue
-        data = document.extract_image(embedded[0][0])
-        cached = images.path_for(url)
-        if cached is None:
-            scratch = root / f".{index + 1}.{data['ext']}"
-            scratch.write_bytes(data["image"])
-            images.register(scratch, url)
-            scratch.unlink()
-        yield index + 1, url, Image.open(io.BytesIO(data["image"])).convert("RGB")
+
+        def _load_pdf(index: int = index, xref: int = embedded[0][0], url: str = url) -> Image.Image:
+            data = document.extract_image(xref)
+            if images.path_for(url) is None:
+                scratch = root / f".{index + 1}.{data['ext']}"
+                scratch.write_bytes(data["image"])
+                images.register(scratch, url)
+                scratch.unlink()
+            return Image.open(io.BytesIO(data["image"])).convert("RGB")
+
+        yield index + 1, url, None, _load_pdf
 
 
 def main() -> int:
@@ -212,7 +237,7 @@ def main() -> int:
     parser.add_argument("copy")
     parser.add_argument("output", type=Path)
     parser.add_argument("--table", type=Path, required=True)
-    parser.add_argument("--images", type=Path, required=True)
+    parser.add_argument("--images", type=Path)
     parser.add_argument("--volumes", help="comma-separated volume numbers")
     parser.add_argument("--openings", help="comma-separated image numbers within the volumes")
     parser.add_argument("--enlarge", type=int, help="enlarge the openings this many times instead of the copy's own setting")
@@ -225,6 +250,8 @@ def main() -> int:
     copy = next((c for c in source["copies"] if c["id"] == args.copy), None)
     if copy is None:
         raise SystemExit(f"{SOURCE}.yaml lists no copy {args.copy!r}")
+    if copy["kind"] != "ndl-iiif" and args.images is None:
+        raise SystemExit(f"--images is required for {copy['kind']!r} copies")
     pins = [(args.table, source["revision"])] + ([(args.images, copy["revision"])] if copy["kind"] == "directory" else [])
     for clone, pinned in pins:
         found = clone_revision(clone)
@@ -252,6 +279,7 @@ def main() -> int:
     anchored = bool(copy.get("anchored"))
     confirm = int(copy.get("confirm", CONFIRM))
     search = int(copy.get("search", 0))
+    bottom_cut = float(copy["bottom_cut"]) if copy.get("bottom_cut") else None
     prefix = f"{CORPUS}-{copy['id']}"
     for volume in copy["volumes"]:
         number = volume["volume"]
@@ -260,7 +288,7 @@ def main() -> int:
         document = document_of(source, copy, volume)
         kept_in_volume = 0
         drift = 0  # how far the volume's leaves have run from its offset, as the openings so far showed
-        for opening, url, image in openings(copy, volume, args.images):
+        for opening, url, canvas, load_image in openings(copy, volume, args.images):
             if only is not None and opening not in only:
                 continue
             base = opening - volume["offset"] + drift
@@ -268,11 +296,20 @@ def main() -> int:
             leaves = [base, *(base + sign * step for step in range(1, search + 1) for sign in (1, -1))]
             if not any(entries.get((number, leaf + turn, side)) for leaf in leaves for turn, side in ((0, "b"), (1, "a"))):
                 continue
+            try:
+                image = load_image()
+            except DownloadError as exc:
+                report[f"{prefix}:{number}:{opening}"] = {"skipped": f"download failed: {exc}"}
+                print(json.dumps({"page": f"{prefix}:{number}:{opening}", "leaf": base, "kept": 0, "error": str(exc)}, ensure_ascii=False), flush=True)
+                continue
             width, height = image.width, image.height
             # The detector and the readers see the opening enlarged; a kept box is written at the image's own size.
             if enlarge != 1:
                 image = image.resize((image.width * enlarge, image.height * enlarge), Image.Resampling.LANCZOS)
             boxes = [box for box, _ in detector.boxes_at(image, scale)]
+            if bottom_cut is not None:
+                limit = image.height * bottom_cut
+                boxes = [b for b in boxes if b.y + b.h <= limit]
             unit = leaf_text.side(boxes)
             found = leaf_text.axes(leaf_text.big(boxes, unit), unit) if boxes else []
             even = leaf_text.flat(found, COLUMNS, image.width) if copy.get("comb") else None
@@ -313,8 +350,8 @@ def main() -> int:
 
             leaf, sides = settled(attempt, leaves)
             drift += leaf - base
-            page = Page(id=f"{prefix}:{number}:{opening}", document_id=document.id, seq=opening - 1, image=url,
-                        width=width, height=height, image_kind=copy["image_kind"],
+            page = Page(id=f"{prefix}:{number}:{opening}", document_id=document.id, seq=opening - 1, canvas=canvas,
+                        image=url, width=width, height=height, image_kind=copy["image_kind"],
                         transcription={"source": SOURCE, "entry": f"{number}:{leaf}b,{leaf + 1}a", "revision": source["revision"]})
             kept_here = 0
             report[page.id] = {}
