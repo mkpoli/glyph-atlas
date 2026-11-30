@@ -4635,4 +4635,77 @@ def test_chat_system_instructs_fallback_compendium_lookups():
     assert "rare_find_similar_records" in fish_bot.PERSONA_PROMPT
 
 
+def test_http_402_raises_spend_error_without_retries_and_clears_typing(tmp_path, monkeypatch):
+    monkeypatch.setattr(fish_bot, "in_service", lambda: True)
+    calls = 0
+
+    def fail_402(*_, **__):
+        nonlocal calls
+        calls += 1
+        raise fish_bot.urllib.error.HTTPError(
+            "https://example/api", 402, "Payment Required", {}, io.BytesIO(b'{"error":{"code":"payment_required"}}')
+        )
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", fail_402)
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    model = fish_bot.Gemini("key")
+    model.purse = fish_bot.Purse(store, 1.0)
+    with pytest.raises(fish_bot.SpendError) as info:
+        model.act("Room", "", [message_row("大肥魚")], {}, task="called", trigger=0, bot_user_id=USER)
+    assert info.value.status == 402
+    assert calls == 1
+    assert model.purse.spent() == 0.0
+
+    # On failure during a shown turn, typing indicator is cleared.
+    bot, matrix, _ = make_bot(tmp_path)
+    bot.gemini.error = fish_bot.SpendError("Gemini answered 402", status=402)
+    bot.store.add_event("$c1", ROOM, "@alice:example", fish_bot.now_ms(), "大肥魚", "m.text", backfilled=False)
+    with pytest.raises(fish_bot.SpendError):
+        bot.turn(ROOM, "$c1", task="called")
+    assert matrix.stopped == [ROOM]
+
+    # A follow turn that shows typing via on_step also clears typing on error.
+    matrix.stopped.clear()
+
+    def step_then_fail(*_, on_step=None, **__):
+        if on_step is not None:
+            on_step()
+        raise fish_bot.SpendError("Gemini answered 402", status=402)
+
+    bot.gemini.act = step_then_fail
+    with pytest.raises(fish_bot.SpendError):
+        bot.turn(ROOM, "$c1", task="follow")
+    assert matrix.stopped == [ROOM]
+
+
+def test_deepseek_http_402_falls_back_to_gemini_while_local_spend_error_raises(tmp_path):
+    class FailingDeepSeek:
+        def __init__(self, error):
+            self.error = error
+
+        def gate(self, *_, **__):
+            raise self.error
+
+        def remember(self, *_, **__):
+            raise self.error
+
+    bot, _, store = make_bot(tmp_path)
+    store.add_event("$e1", ROOM, "@alice:example", fish_bot.now_ms(), "聊聊", "m.text", backfilled=False)
+
+    # Upstream 402 from DeepSeek falls back to Gemini in both _gate and _remember.
+    bot.deepseek = FailingDeepSeek(fish_bot.SpendError("DeepSeek answered 402", status=402))
+    assert bot.turn(ROOM, "$e1", task="visit") is not None
+    assert len(bot.gemini.turns) == 1
+    assert bot._remember("Test", [], {}, [], bot_user_id=USER) is not None
+
+    # Local Purse SpendError (status=None) still aborts without calling Gemini.
+    bot.deepseek = FailingDeepSeek(fish_bot.SpendError("out of budget"))
+    with pytest.raises(fish_bot.SpendError):
+        bot.turn(ROOM, "$e1", task="visit")
+    with pytest.raises(fish_bot.SpendError):
+        bot._remember("Test", [], {}, [], bot_user_id=USER)
+    assert len(bot.gemini.turns) == 1
+
+
+
 

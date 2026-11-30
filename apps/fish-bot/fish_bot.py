@@ -1023,7 +1023,7 @@ class ModelError(Exception):
 
 
 class SpendError(ModelError):
-    """The day's money is spent, or the caller has none: nothing was sent."""
+    """The day's money is spent, or the upstream provider refused payment (HTTP 402)."""
 
 
 class GitHubError(Exception):
@@ -2938,7 +2938,8 @@ class Model:
                 payload = (error.read() or b"").decode(errors="replace")[:500]
             except OSError:
                 pass
-            raise ModelError(f"{self.name} answered {error.code}: {payload or error.reason}", status=error.code) from None
+            err_cls = SpendError if error.code == 402 else ModelError
+            raise err_cls(f"{self.name} answered {error.code}: {payload or error.reason}", status=error.code) from None
         except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as error:
             raise ModelError(f"{self.name} could not be reached: {getattr(error, 'reason', error)}") from None
         except ValueError as error:
@@ -5247,8 +5248,10 @@ class Bot:
         if self.deepseek is not None:
             try:
                 return self.deepseek.remember(*args, **kwargs)
-            except SpendError:
-                raise
+            except SpendError as error:
+                if error.status != 402:
+                    raise
+                log.warning("DeepSeek could not remember, asking Gemini: %s", error)
             except ModelError as error:
                 log.warning("DeepSeek could not remember, asking Gemini: %s", error)
         return self.gemini.remember(*args, **kwargs)
@@ -5474,8 +5477,11 @@ class Bot:
                 room_name, room_topic, events, names, task=task, trigger=trigger,
                 bot_user_id=self.user_id, images=images if task == "visit" else (),
             )
-        except SpendError:
-            raise
+        except SpendError as error:
+            if error.status != 402:
+                raise
+            log.warning("DeepSeek could not gate %s, asking Gemini: %s", task, error)
+            return None
         except ModelError as error:
             log.warning("DeepSeek could not gate %s, asking Gemini: %s", task, error)
             return None
@@ -5496,94 +5502,104 @@ class Bot:
         self.deliver(room_id, everything=True)
         started = time.monotonic()
         shown = task not in ("visit", "follow", "welcome", "catchup")
-        if shown:
+        typing_shown = False
+
+        def show_typing() -> None:
+            nonlocal typing_shown
+            typing_shown = True
             self.matrix.typing(room_id, self.user_id)
-        room_name, room_topic = self._room(room_id)
+
+        if shown:
+            show_typing()
         try:
-            self.refresh(room_id, limit=CHAT_CONTEXT)
-        except MatrixError as error:
-            log.warning("refreshing %s: %s", room_id, error)
-        short = self.gemini.purse.short()
-        lines = THRIFT_CONTEXT if short else VISIT_CONTEXT if task == "visit" else CHAT_CONTEXT
-        events = self.store.context(room_id, now_ms() + 60_000, lines)
-        trigger = next((index for index, row in enumerate(events) if row["event_id"] == event_id), None)
-        if trigger is None and task not in ("visit", "welcome"):
-            # The line she answers is read even when many have followed it.
-            events = self.store.context(room_id, now_ms() + 60_000, CALL_CONTEXT)
+            room_name, room_topic = self._room(room_id)
+            try:
+                self.refresh(room_id, limit=CHAT_CONTEXT)
+            except MatrixError as error:
+                log.warning("refreshing %s: %s", room_id, error)
+            short = self.gemini.purse.short()
+            lines = THRIFT_CONTEXT if short else VISIT_CONTEXT if task == "visit" else CHAT_CONTEXT
+            events = self.store.context(room_id, now_ms() + 60_000, lines)
             trigger = next((index for index, row in enumerate(events) if row["event_id"] == event_id), None)
-        if trigger is None and task == "visit":
-            trigger = 0
-        names = self._names(room_id, [str(row["sender"]) for row in events])
-        try:
-            facts = self.community.summary(room_id)
-        except MatrixError as error:
-            log.warning("reading %s: %s", room_id, error)
-            facts = {}
-        if self.lookup is not None:
-            self.lookup.here = room_id
-            direct = task in ("called", "follow", "catchup") and trigger is not None
-            if asked is None:
-                asked = [(str(row["sender"]), str(row["body"])) for row in events[max(0, (trigger or 0) - 3):(trigger or 0) + 1]
-                         if direct and row["sender"] == events[trigger]["sender"]]
-            # What the callers sent after the call belongs to it: it can open the compendium, and a line
-            # among it that says not to add shuts the tools, whatever they wrote next.
-            callers = {sender for sender, _ in asked}
-            after = [(str(row["sender"]), str(row["body"])) for row in events[(trigger or 0) + 1:]
-                     if direct and row["sender"] in callers]
-            withdrawn = {sender for sender, line in after if COMPENDIUM_NOT.search(line)}
-            # A call opens the compendium when the callers' lines, the line they answer or the talk just
-            # before speak of it or of adding. Whether an addition was asked for is hers to read from the
-            # callers' words; the tools to add stay shut only for a caller whose newest line says not to.
-            around = ([str(row["body"]) for row in events[max(0, (trigger or 0) - COMPENDIUM_RECENT):(trigger or 0)]]
-                      + [_column(events[trigger], "reply_body")] if direct else [])
-            newest = dict(asked)
-            willing = [sender for sender, line in newest.items() if not COMPENDIUM_NOT.search(line) and sender not in withdrawn]
-            asking = [sender for sender in willing if any(COMPENDIUM_ADD.search(line) for who, line in [*asked, *after] if who == sender)]
-            self.lookup.offer_compendium = direct and bool(COMPENDIUM_WORDS.search("\n".join([*(line for _, line in [*asked, *after]), *around])))
-            self.lookup.may_write = self.lookup.offer_compendium and bool(willing)
-            self.lookup.caller = (asking[:1] or willing[-1:] or list(newest)[-1:] or [""])[0]
-            self.lookup.told = False
-        images = self.pictures(events, 1 if short else IMAGES_VISIT if task == "visit" else IMAGES_CALLED,
-                               lines=min(IMAGE_LINES, len(events) - (trigger or 0)) if task == "visit" else IMAGE_LINES)
-        gated = self._gate(task, room_name, room_topic, events, names, trigger=trigger, images=images)
-        if gated is not None:
-            return gated
-        offered = self._stickers_now(room_id)
-        act = self.gemini.act(room_name, room_topic, events, names, task=task, trigger=trigger,
-                              bot_user_id=self.user_id, stickers=offered,
-                              sticker_mood=self._random() < STICKER_MOOD, rooms=rooms,
-                              memory=self.recall(room_id, events, names), room_facts=facts,
-                              images=images,
-                              lookup=self.lookup if task in ("called", "follow", "visit", "catchup") else None,
-                              on_step=(lambda: None) if task == "visit" else (lambda: self.matrix.typing(room_id, self.user_id)))
-        if task == "visit":
-            act = dataclasses.replace(act, issue=False, recap=False,
-                                      say=act.say if act.interest >= SAY_INTEREST else (),
-                                      react=act.react if act.interest >= REACT_INTEREST else "",
-                                      sticker=act.sticker if act.interest >= REACT_INTEREST else "")
-        if act.sticker and act.sticker not in offered:
-            act = dataclasses.replace(act, sticker="")
-        if act.remember:
-            self._remember_now.add(room_id)
-        sender = "" if trigger is None or task == "visit" else str(events[trigger]["sender"])
-        if act.recap and task in ("called", "follow", "catchup") and self.store.recap_material(self.active_rooms)[0]:
-            self.post_recap(room_id, reply_to=event_id, request=self._request(events, trigger))
-            self._spoke_at[room_id] = time.monotonic()
-            self._listen(room_id, sender)
+            if trigger is None and task not in ("visit", "welcome"):
+                # The line she answers is read even when many have followed it.
+                events = self.store.context(room_id, now_ms() + 60_000, CALL_CONTEXT)
+                trigger = next((index for index, row in enumerate(events) if row["event_id"] == event_id), None)
+            if trigger is None and task == "visit":
+                trigger = 0
+            names = self._names(room_id, [str(row["sender"]) for row in events])
+            try:
+                facts = self.community.summary(room_id)
+            except MatrixError as error:
+                log.warning("reading %s: %s", room_id, error)
+                facts = {}
+            if self.lookup is not None:
+                self.lookup.here = room_id
+                direct = task in ("called", "follow", "catchup") and trigger is not None
+                if asked is None:
+                    asked = [(str(row["sender"]), str(row["body"])) for row in events[max(0, (trigger or 0) - 3):(trigger or 0) + 1]
+                             if direct and row["sender"] == events[trigger]["sender"]]
+                # What the callers sent after the call belongs to it: it can open the compendium, and a line
+                # among it that says not to add shuts the tools, whatever they wrote next.
+                callers = {sender for sender, _ in asked}
+                after = [(str(row["sender"]), str(row["body"])) for row in events[(trigger or 0) + 1:]
+                         if direct and row["sender"] in callers]
+                withdrawn = {sender for sender, line in after if COMPENDIUM_NOT.search(line)}
+                # A call opens the compendium when the callers' lines, the line they answer or the talk just
+                # before speak of it or of adding. Whether an addition was asked for is hers to read from the
+                # callers' words; the tools to add stay shut only for a caller whose newest line says not to.
+                around = ([str(row["body"]) for row in events[max(0, (trigger or 0) - COMPENDIUM_RECENT):(trigger or 0)]]
+                          + [_column(events[trigger], "reply_body")] if direct else [])
+                newest = dict(asked)
+                willing = [sender for sender, line in newest.items() if not COMPENDIUM_NOT.search(line) and sender not in withdrawn]
+                asking = [sender for sender in willing if any(COMPENDIUM_ADD.search(line) for who, line in [*asked, *after] if who == sender)]
+                self.lookup.offer_compendium = direct and bool(COMPENDIUM_WORDS.search("\n".join([*(line for _, line in [*asked, *after]), *around])))
+                self.lookup.may_write = self.lookup.offer_compendium and bool(willing)
+                self.lookup.caller = (asking[:1] or willing[-1:] or list(newest)[-1:] or [""])[0]
+                self.lookup.told = False
+            images = self.pictures(events, 1 if short else IMAGES_VISIT if task == "visit" else IMAGES_CALLED,
+                                   lines=min(IMAGE_LINES, len(events) - (trigger or 0)) if task == "visit" else IMAGE_LINES)
+            gated = self._gate(task, room_name, room_topic, events, names, trigger=trigger, images=images)
+            if gated is not None:
+                return gated
+            offered = self._stickers_now(room_id)
+            act = self.gemini.act(room_name, room_topic, events, names, task=task, trigger=trigger,
+                                  bot_user_id=self.user_id, stickers=offered,
+                                  sticker_mood=self._random() < STICKER_MOOD, rooms=rooms,
+                                  memory=self.recall(room_id, events, names), room_facts=facts,
+                                  images=images,
+                                  lookup=self.lookup if task in ("called", "follow", "visit", "catchup") else None,
+                                  on_step=(lambda: None) if task == "visit" else show_typing)
+            if task == "visit":
+                act = dataclasses.replace(act, issue=False, recap=False,
+                                          say=act.say if act.interest >= SAY_INTEREST else (),
+                                          react=act.react if act.interest >= REACT_INTEREST else "",
+                                          sticker=act.sticker if act.interest >= REACT_INTEREST else "")
+            if act.sticker and act.sticker not in offered:
+                act = dataclasses.replace(act, sticker="")
+            if act.remember:
+                self._remember_now.add(room_id)
+            sender = "" if trigger is None or task == "visit" else str(events[trigger]["sender"])
+            if act.recap and task in ("called", "follow", "catchup") and self.store.recap_material(self.active_rooms)[0]:
+                self.post_recap(room_id, reply_to=event_id, request=self._request(events, trigger))
+                self._spoke_at[room_id] = time.monotonic()
+                self._listen(room_id, sender)
+                return act
+            if act.recap and not act.say and task in ("called", "follow", "catchup"):
+                act = dataclasses.replace(act, say=(EMPTY_RECAP,))
+            if task == "follow" and any(row["sender"] != self.user_id for row in events[(trigger or 0) + 1:]):
+                # Others spoke after the line she answers, so the answer says which line it is for.
+                reply_to = event_id
+            self.perform(room_id, event_id, act, events, task=task, reply_to=reply_to, typed=time.monotonic() - started if shown else 0.0)
+            if act.say or act.react or act.sticker:
+                self._spoke_at[room_id] = time.monotonic()
+            if act.say or act.sticker:
+                self._listen(room_id, sender)
             return act
-        if act.recap and not act.say and task in ("called", "follow", "catchup"):
-            act = dataclasses.replace(act, say=(EMPTY_RECAP,))
-        if task == "follow" and any(row["sender"] != self.user_id for row in events[(trigger or 0) + 1:]):
-            # Others spoke after the line she answers, so the answer says which line it is for.
-            reply_to = event_id
-        self.perform(room_id, event_id, act, events, task=task, reply_to=reply_to, typed=time.monotonic() - started if shown else 0.0)
-        if shown and room_id not in self._outbox:
-            self.matrix.typing(room_id, self.user_id, timeout_ms=0)
-        if act.say or act.react or act.sticker:
-            self._spoke_at[room_id] = time.monotonic()
-        if act.say or act.sticker:
-            self._listen(room_id, sender)
-        return act
+        finally:
+            if typing_shown and room_id not in self._outbox:
+                with contextlib.suppress(MatrixError):
+                    self.matrix.typing(room_id, self.user_id, timeout_ms=0)
 
     def pictures(self, events: list[sqlite3.Row], count: int, *, lines: int = IMAGE_LINES,
                  fetches: int = IMAGE_LINES) -> list[tuple[int, str]]:
