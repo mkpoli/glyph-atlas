@@ -190,9 +190,11 @@ def openings(copy: dict, volume: dict, root: Path | None) -> Iterator[tuple[int,
             canvas_id, url, _, _ = canvas_page(canvas)
 
             def _load_ndl(url: str = url) -> Image.Image:
-                if images.path_for(url) is None:
+                path = images.path_for(url)
+                if path is None:
                     images.fetch(url)
-                return Image.open(images.path_for(url)).convert("RGB")
+                    path = images.path_for(url)
+                return Image.open(path).convert("RGB")
 
             yield index, url, canvas_id, _load_ndl
         return
@@ -298,7 +300,7 @@ def main() -> int:
                 continue
             try:
                 image = load_image()
-            except DownloadError as exc:
+            except (DownloadError, images.ImageError) as exc:
                 report[f"{prefix}:{number}:{opening}"] = {"skipped": f"download failed: {exc}"}
                 print(json.dumps({"page": f"{prefix}:{number}:{opening}", "leaf": base, "kept": 0, "error": str(exc)}, ensure_ascii=False), flush=True)
                 continue
