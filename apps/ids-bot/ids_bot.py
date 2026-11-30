@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import html
+import http.client
 import json
 import logging
 import os
@@ -28,6 +29,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from bisect import bisect_right
+from collections import OrderedDict
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, TypeVar
@@ -37,6 +39,7 @@ T = TypeVar("T")
 WORKSHOP = "https://ids.mkpo.li/"
 CARD_TIMEOUT = 20.0
 MAX_CARD_BYTES = 10 * 1024 * 1024
+CARD_CACHE_SIZE = 256
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 # Cloudflare in front of the homeserver refuses the default urllib agent, so the bot names itself.
 USER_AGENT = "glyph-atlas-ids-bot/1 (+https://glyphatlas.org)"
@@ -505,7 +508,7 @@ def fetch_card(sequence: str, *, timeout: float = CARD_TIMEOUT) -> bytes:
             data = response.read(MAX_CARD_BYTES + 1)
     except urllib.error.HTTPError as error:
         raise CardError(f"{error.code}: {error.reason}") from None
-    except (urllib.error.URLError, TimeoutError, OSError) as error:
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as error:
         raise CardError(str(getattr(error, "reason", error))) from None
     if len(data) > MAX_CARD_BYTES:
         raise CardError(f"card exceeds {MAX_CARD_BYTES} bytes")
@@ -597,7 +600,7 @@ class Matrix:
                               code if isinstance(code, str) else None) from None
         except ValueError as error:
             raise MatrixError(None, f"the homeserver answered with JSON that could not be read: {error}") from None
-        except (urllib.error.URLError, TimeoutError, OSError) as error:
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as error:
             raise MatrixError(None, str(getattr(error, "reason", error))) from None
 
     def call(self, method: str, path: str, *, params: dict[str, str] | None = None,
@@ -676,6 +679,7 @@ class Bot:
         self.state = state
         self.refresh_seconds = refresh_seconds
         self._fetch_card = fetch_card
+        self._card_cache: OrderedDict[str, tuple[str, int, int, int]] = OrderedDict()
         self.user_id = ""
         self._joined_at = 0.0
 
@@ -769,6 +773,21 @@ class Bot:
                     # stop the stream or replay it after a restart.
                     log.exception("answering in %s", room_id)
 
+    def _card_media(self, sequence: str) -> tuple[str, int, int, int]:
+        """Return `(mxc_uri, size, width, height)` for `sequence`, reusing cached uploads."""
+        cached = self._card_cache.get(sequence)
+        if cached is not None:
+            self._card_cache.move_to_end(sequence)
+            return cached
+        data = self._fetch_card(sequence)
+        width, height = png_dimensions(data)
+        mxc_uri = self.upload(data, "image/png", card_filename(sequence))
+        entry = (mxc_uri, len(data), width, height)
+        self._card_cache[sequence] = entry
+        if len(self._card_cache) > CARD_CACHE_SIZE:
+            self._card_cache.popitem(last=False)
+        return entry
+
     def answer(self, room_id: str, event: dict[str, Any]) -> None:
         descriptions = wanted(event, self.user_id)
         event_id = event.get("event_id")
@@ -777,9 +796,7 @@ class Bot:
         fallback: list[str] = []
         for index, sequence in enumerate(descriptions):
             try:
-                data = self._fetch_card(sequence)
-                width, height = png_dimensions(data)
-                mxc_uri = self.upload(data, "image/png", card_filename(sequence))
+                mxc_uri, size, width, height = self._card_media(sequence)
             except (CardError, MatrixError) as error:
                 log.warning("card for %s in %s: %s; falling back to link", sequence, room_id, error)
                 fallback.append(sequence)
@@ -789,7 +806,7 @@ class Bot:
             content = image_reply_content(
                 sequence,
                 mxc_uri,
-                size=len(data),
+                size=size,
                 width=width,
                 height=height,
                 event_id=event_id,
@@ -806,11 +823,11 @@ class Bot:
             except MatrixError as error:
                 log.warning("fallback reply in %s: %s", room_id, error)
 
-    def upload(self, data: bytes, content_type: str, filename: str) -> str:
-        """Upload one media file, waiting out a rate limit instead of losing the card to it."""
+    def _with_rate_limit(self, fn: Callable[[], T]) -> T:
+        """Run one Matrix write, waiting out up to two 429 rate-limit responses."""
         for attempt in range(3):
             try:
-                return self.matrix.upload(data, content_type, filename)
+                return fn()
             except MatrixError as error:
                 if error.status == 429 and attempt < 2:
                     wait = error.retry_after_ms if error.retry_after_ms is not None else 1000
@@ -819,18 +836,13 @@ class Bot:
                 raise
         raise AssertionError("unreachable")
 
+    def upload(self, data: bytes, content_type: str, filename: str) -> str:
+        """Upload one media file, waiting out a rate limit instead of losing the card to it."""
+        return self._with_rate_limit(lambda: self.matrix.upload(data, content_type, filename))
+
     def send(self, path: str, content: dict[str, Any]) -> None:
         """Send one message, waiting out a rate limit instead of losing the answer to it."""
-        for attempt in range(3):
-            try:
-                self.matrix.call("PUT", path, body=content)
-                return
-            except MatrixError as error:
-                if error.status == 429 and attempt < 2:
-                    wait = error.retry_after_ms if error.retry_after_ms is not None else 1000
-                    time.sleep(wait / 1000)
-                    continue
-                raise
+        self._with_rate_limit(lambda: self.matrix.call("PUT", path, body=content))
 
     def join_public_rooms(self) -> None:
         """Join every public room on the bot's homeserver, so a room added later is covered too.
@@ -876,7 +888,7 @@ def read_token(path: str | Path) -> str:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="Answer a description in the community chat with its IDS Workshop page.")
+    parser = argparse.ArgumentParser(description="Answer a description in the community chat with its rendered IDS Workshop card.")
     parser.add_argument("--homeserver", default=os.environ.get("MATRIX_HOMESERVER", HOMESERVER))
     parser.add_argument("--token", default=os.environ.get("MATRIX_ACCESS_TOKEN"),
                         help="the bot's access token; or give --token-file")

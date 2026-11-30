@@ -508,3 +508,45 @@ def test_raises_auth_errors_on_startup():
         assert error.status == 401
     else:
         raise AssertionError("auth error during startup should not be retried")
+
+
+def test_fetch_card_wraps_incomplete_read_as_card_error(monkeypatch):
+    import http.client
+
+    class BrokenResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            return False
+
+        def read(self, _limit):
+            raise http.client.IncompleteRead(b"partial", 100)
+
+    monkeypatch.setattr(ids_bot.urllib.request, "urlopen", lambda *_a, **_kw: BrokenResponse())
+    try:
+        ids_bot.fetch_card("⿰木木")
+    except ids_bot.CardError:
+        pass
+    else:
+        raise AssertionError("IncompleteRead should be wrapped as CardError")
+
+
+def test_reuses_uploaded_card_for_repeated_descriptions():
+    fetches = 0
+
+    def fetch(_seq: str) -> bytes:
+        nonlocal fetches
+        fetches += 1
+        return SAMPLE_PNG
+
+    matrix = Fake("mxc://example/card0", {"event_id": "$a1"}, {"event_id": "$a2"})
+    bot = ids_bot.Bot(matrix, ids_bot.State(), fetch_card=fetch)
+    bot.user_id = USER
+    bot.answer(ROOM, message("⿰木木"))
+    second = message("⿰木木")
+    second["event_id"] = "$event2"
+    bot.answer(ROOM, second)
+    assert fetches == 1
+    assert len(matrix.uploads) == 1
+    assert [call[3]["url"] for call in matrix.calls] == ["mxc://example/card0", "mxc://example/card0"]
