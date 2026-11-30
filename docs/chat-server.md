@@ -42,7 +42,7 @@ The server's Tailscale key is set never to expire (Tailscale admin console → M
 | `mautrix-telegram` | Telegram bridge | `/var/lib/mautrix-telegram` |
 | `heisenbridge` | IRC bridge to Libera.Chat | `/var/lib/heisenbridge` (Python venv, registration); its state lives in Matrix account data |
 | `qq-bridge` | QQ bridge: the official QQ bot, one group | `/var/lib/qq-bridge` (config, registration, state); program in `/opt/qq-bridge` (source, venv) |
-| `ids-bot` | Answers a description with its IDS Workshop page | `/opt/ids-bot/ids_bot.py`; token in `/etc/ids-bot/token`, sync position in `/var/lib/ids-bot/state.json` |
+| `ids-bot` | Renders each description as an IDS Workshop image card | `/opt/ids-bot/ids_bot.py`; token in `/etc/ids-bot/token`, sync position in `/var/lib/ids-bot/state.json` |
 | `fish-bot` | 大肥魚, the community's chat character; files an issue when asked | `/opt/fish-bot/fish_bot.py`; config and secrets in `/etc/fish-bot`, database in `/var/lib/fish-bot` |
 | `cloudflared` | The tunnel `glyphatlas-matrix` | `/etc/cloudflared/config.yml` and the tunnel's credential file beside it |
 | `tailscaled` | Tailscale | — |
@@ -206,11 +206,12 @@ systemctl start qq-bridge
 ## IDS bot
 
 `@idsbot:glyphatlas.org` joins every room in the server's public directory and answers a message that
-carries an ideographic description with the IDS Workshop page for it: `⿱⿻韦丷吋` gets
-https://ids.mkpo.li/⿱⿻韦丷吋. A description must stand between spaces or punctuation, so a sentence
-that merely uses the operator (用⿰表示) is left alone. Its answers follow the sync stream, so they
-reach the bridged rooms too. Its own messages, edits and messages that already link the Workshop get
-no answer.
+carries an ideographic description by downloading its rendered PNG card from
+`https://ids.mkpo.li/og/<description>.png`, uploading it to the homeserver, and replying with a
+Matrix image (`m.image`, falling back to a percent-encoded Workshop link if card rendering or upload
+fails). A description must stand between spaces or punctuation, so a sentence that merely uses the
+operator (用⿰表示) is left alone. Its answers follow the sync stream, so they reach the bridged
+rooms too. Its own messages, edits and messages that already link the Workshop get no answer.
 
 The program is `apps/ids-bot/ids_bot.py`, standard library only. On the server, make its account and
 directory:

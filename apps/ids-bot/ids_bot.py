@@ -1,9 +1,10 @@
-"""The IDS bot: every ideographic description in the community chat gets its IDS Workshop page.
+"""The IDS bot: every ideographic description in the community chat gets its rendered IDS Workshop card.
 
 The bot is the Matrix account @idsbot:glyphatlas.org. It joins every public room of its homeserver
 and follows the homeserver's sync stream; a message holding a description (⿱⿻韦丷吋) is
-answered with one https://ids.mkpo.li/<description> line per description. Edits, its own messages and
-messages that already link the Workshop are left alone.
+answered with the rendered PNG card from https://ids.mkpo.li/og/<description>.png uploaded as a
+Matrix image (falling back to a link only if rendering or upload fails). Edits, its own messages
+and messages that already link the Workshop are left alone.
 
 The file uses the standard library only, so a copy of it runs on the chat server without the
 project's environment:
@@ -16,20 +17,30 @@ from __future__ import annotations
 import argparse
 import hashlib
 import html
+import http.client
 import json
 import logging
 import os
 import re
+import struct
 import time
 import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
 from bisect import bisect_right
+from collections import OrderedDict
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
+
+T = TypeVar("T")
 
 WORKSHOP = "https://ids.mkpo.li/"
+CARD_TIMEOUT = 20.0
+MAX_CARD_BYTES = 10 * 1024 * 1024
+CARD_CACHE_SIZE = 256
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 # Cloudflare in front of the homeserver refuses the default urllib agent, so the bot names itself.
 USER_AGENT = "glyph-atlas-ids-bot/1 (+https://glyphatlas.org)"
 HOMESERVER = "https://matrix.glyphatlas.org"
@@ -458,15 +469,84 @@ def wanted(event: dict[str, Any], user_id: str) -> list[str]:
 
 
 def link(sequence: str) -> str:
-    """The Workshop page a description opens, as written in a message."""
-    return WORKSHOP + sequence
+    """The Workshop page a description opens, percent-encoded so plain-text clients keep it clickable."""
+    return WORKSHOP + urllib.parse.quote(sequence, safe="")
+
+
+def card_url(sequence: str) -> str:
+    """The rendered PNG card URL the IDS Workshop serves for a description."""
+    return f"{WORKSHOP}og/{urllib.parse.quote(sequence, safe='')}.png"
+
+
+def card_filename(sequence: str) -> str:
+    """An ASCII PNG filename for a description, safe across Matrix bridges and clients."""
+    return f"ids-{hashlib.sha256(sequence.encode()).hexdigest()[:12]}.png"
+
+
+class CardError(Exception):
+    """Fetching or reading a rendered Workshop card failed."""
+
+
+def png_dimensions(data: bytes) -> tuple[int, int]:
+    """Return `(width, height)` from a PNG's IHDR chunk, or raise `CardError` if not a valid PNG."""
+    if len(data) < 24 or data[:8] != PNG_MAGIC or data[12:16] != b"IHDR":
+        raise CardError("card response is not a valid PNG")
+    width, height = struct.unpack(">II", data[16:24])
+    if width <= 0 or height <= 0:
+        raise CardError("PNG header carries non-positive dimensions")
+    return width, height
+
+
+def fetch_card(sequence: str, *, timeout: float = CARD_TIMEOUT) -> bytes:
+    """Download the rendered PNG card for `sequence` from the IDS Workshop."""
+    request = urllib.request.Request(card_url(sequence), headers={
+        "User-Agent": USER_AGENT,
+        "Accept": "image/png",
+    })
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            data = response.read(MAX_CARD_BYTES + 1)
+    except urllib.error.HTTPError as error:
+        raise CardError(f"{error.code}: {error.reason}") from None
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as error:
+        raise CardError(str(getattr(error, "reason", error))) from None
+    if len(data) > MAX_CARD_BYTES:
+        raise CardError(f"card exceeds {MAX_CARD_BYTES} bytes")
+    return data
+
+
+def image_reply_content(
+    sequence: str,
+    mxc_uri: str,
+    *,
+    size: int,
+    width: int,
+    height: int,
+    event_id: str,
+) -> dict[str, Any]:
+    """The image message that answers `event_id` with a rendered Workshop card."""
+    return {
+        "msgtype": "m.image",
+        "body": sequence,
+        "filename": card_filename(sequence),
+        "format": "org.matrix.custom.html",
+        "formatted_body": f'<a href="{link(sequence)}">{html.escape(sequence)}</a>',
+        "url": mxc_uri,
+        "info": {
+            "mimetype": "image/png",
+            "size": size,
+            "w": width,
+            "h": height,
+        },
+        "m.relates_to": {"rel_type": "m.in_reply_to", "event_id": event_id},
+    }
 
 
 def reply_content(descriptions: list[str], event_id: str) -> dict[str, Any]:
-    """The message that answers `event_id` with one page per description."""
+    """Fallback text message when a description's card could not be rendered or uploaded."""
     body = "\n".join(link(sequence) for sequence in descriptions)
     formatted = "<br />".join(
-        f'<a href="{WORKSHOP}{urllib.parse.quote(sequence, safe="")}">{html.escape(link(sequence))}</a>'
+        f'<a href="{link(sequence)}">{html.escape(sequence)}</a>'
         for sequence in descriptions
     )
     return {
@@ -478,9 +558,10 @@ def reply_content(descriptions: list[str], event_id: str) -> dict[str, Any]:
     }
 
 
-def transaction_id(event_id: str) -> str:
+def transaction_id(event_id: str, part: int | str | None = None) -> str:
     """The send transaction that answers `event_id`: the same answer is sent once, even across restarts."""
-    return "ids-" + hashlib.sha256(event_id.encode()).hexdigest()[:48]
+    key = event_id if part is None else f"{event_id}\0{part}"
+    return "ids-" + hashlib.sha256(key.encode()).hexdigest()[:48]
 
 
 class MatrixError(Exception):
@@ -502,17 +583,7 @@ class Matrix:
         self.token = token
         self.timeout = timeout
 
-    def call(self, method: str, path: str, *, params: dict[str, str] | None = None,
-             body: dict[str, Any] | None = None, timeout: float | None = None) -> dict[str, Any]:
-        url = self.homeserver + path
-        if params:
-            url += "?" + urllib.parse.urlencode(params)
-        data = None if body is None else json.dumps(body).encode()
-        request = urllib.request.Request(url, data=data, method=method, headers={
-            "Authorization": f"Bearer {self.token}",
-            "User-Agent": USER_AGENT,
-            "Content-Type": "application/json",
-        })
+    def _request_json(self, request: urllib.request.Request, *, timeout: float | None = None) -> dict[str, Any]:
         try:
             with urllib.request.urlopen(request, timeout=timeout or self.timeout) as response:
                 return json.loads(response.read() or b"{}")
@@ -529,8 +600,35 @@ class Matrix:
                               code if isinstance(code, str) else None) from None
         except ValueError as error:
             raise MatrixError(None, f"the homeserver answered with JSON that could not be read: {error}") from None
-        except (urllib.error.URLError, TimeoutError, OSError) as error:
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as error:
             raise MatrixError(None, str(getattr(error, "reason", error))) from None
+
+    def call(self, method: str, path: str, *, params: dict[str, str] | None = None,
+             body: dict[str, Any] | None = None, timeout: float | None = None) -> dict[str, Any]:
+        url = self.homeserver + path
+        if params:
+            url += "?" + urllib.parse.urlencode(params)
+        data = None if body is None else json.dumps(body).encode()
+        request = urllib.request.Request(url, data=data, method=method, headers={
+            "Authorization": f"Bearer {self.token}",
+            "User-Agent": USER_AGENT,
+            "Content-Type": "application/json",
+        })
+        return self._request_json(request, timeout=timeout)
+
+    def upload(self, data: bytes, content_type: str, filename: str, *, timeout: float | None = None) -> str:
+        """Upload raw media bytes to the homeserver and return its `mxc://` content URI."""
+        url = f"{self.homeserver}/_matrix/media/v3/upload?" + urllib.parse.urlencode({"filename": filename})
+        request = urllib.request.Request(url, data=data, method="POST", headers={
+            "Authorization": f"Bearer {self.token}",
+            "User-Agent": USER_AGENT,
+            "Content-Type": content_type,
+        })
+        answer = self._request_json(request, timeout=timeout)
+        uri = answer.get("content_uri")
+        if not isinstance(uri, str) or not uri.startswith("mxc://"):
+            raise MatrixError(None, "the upload answer carries no content_uri")
+        return uri
 
 
 class State:
@@ -569,20 +667,44 @@ def _room(room_id: str) -> str:
 class Bot:
     """The account, the rooms it answers in, and the sync loop that carries their messages to it."""
 
-    def __init__(self, matrix: Matrix, state: State, *, refresh_seconds: float = REFRESH_SECONDS):
+    def __init__(
+        self,
+        matrix: Matrix,
+        state: State,
+        *,
+        refresh_seconds: float = REFRESH_SECONDS,
+        fetch_card: Callable[[str], bytes] = fetch_card,
+    ):
         self.matrix = matrix
         self.state = state
         self.refresh_seconds = refresh_seconds
+        self._fetch_card = fetch_card
+        self._card_cache: OrderedDict[str, tuple[str, int, int, int]] = OrderedDict()
         self.user_id = ""
         self._joined_at = 0.0
 
+    def _retry(self, label: str, fn: Callable[[], T]) -> T:
+        """Retry transient homeserver failures with capped exponential backoff until `fn` answers."""
+        wait = 1
+        while True:
+            try:
+                return fn()
+            except MatrixError as error:
+                if error.status in (401, 403):
+                    raise
+                log.warning("%s: %s", label, error)
+                time.sleep(wait)
+                wait = min(wait * 2, 60)
+
     def run(self) -> None:
-        self.user_id = self.matrix.call("GET", "/_matrix/client/v3/account/whoami")["user_id"]
+        self.user_id = self._retry(
+            "whoami", lambda: self.matrix.call("GET", "/_matrix/client/v3/account/whoami")
+        )["user_id"]
         log.info("signed in as %s", self.user_id)
         self.join_public_rooms()
         since = self.state.load()
         if since is None:
-            since = self.initial_sync()
+            since = self._retry("initial sync", self.initial_sync)
         wait = 1
         while True:
             try:
@@ -594,7 +716,7 @@ class Bot:
                 if error.status == 400 and error.code in ("M_UNKNOWN_POS", "M_UNKNOWN"):
                     log.warning("sync position refused: %s; reading the rooms again", error)
                     self.state.forget()
-                    since = self.initial_sync()
+                    since = self._retry("initial sync", self.initial_sync)
                     wait = 1
                     continue
                 log.warning("sync: %s", error)
@@ -651,29 +773,76 @@ class Bot:
                     # stop the stream or replay it after a restart.
                     log.exception("answering in %s", room_id)
 
+    def _card_media(self, sequence: str) -> tuple[str, int, int, int]:
+        """Return `(mxc_uri, size, width, height)` for `sequence`, reusing cached uploads."""
+        cached = self._card_cache.get(sequence)
+        if cached is not None:
+            self._card_cache.move_to_end(sequence)
+            return cached
+        data = self._fetch_card(sequence)
+        width, height = png_dimensions(data)
+        mxc_uri = self.upload(data, "image/png", card_filename(sequence))
+        entry = (mxc_uri, len(data), width, height)
+        self._card_cache[sequence] = entry
+        if len(self._card_cache) > CARD_CACHE_SIZE:
+            self._card_cache.popitem(last=False)
+        return entry
+
     def answer(self, room_id: str, event: dict[str, Any]) -> None:
         descriptions = wanted(event, self.user_id)
         event_id = event.get("event_id")
         if not descriptions or not isinstance(event_id, str):
             return
-        path = f"/_matrix/client/v3/rooms/{_room(room_id)}/send/m.room.message/{transaction_id(event_id)}"
-        try:
-            self.send(path, reply_content(descriptions, event_id))
-        except MatrixError as error:
-            log.warning("reply in %s: %s", room_id, error)
+        fallback: list[str] = []
+        for index, sequence in enumerate(descriptions):
+            try:
+                mxc_uri, size, width, height = self._card_media(sequence)
+            except (CardError, MatrixError) as error:
+                log.warning("card for %s in %s: %s; falling back to link", sequence, room_id, error)
+                fallback.append(sequence)
+                continue
+            txn = transaction_id(event_id, index)
+            path = f"/_matrix/client/v3/rooms/{_room(room_id)}/send/m.room.message/{txn}"
+            content = image_reply_content(
+                sequence,
+                mxc_uri,
+                size=size,
+                width=width,
+                height=height,
+                event_id=event_id,
+            )
+            try:
+                self.send(path, content)
+            except MatrixError as error:
+                log.warning("reply in %s: %s", room_id, error)
+        if fallback:
+            txn = transaction_id(event_id, "fallback")
+            path = f"/_matrix/client/v3/rooms/{_room(room_id)}/send/m.room.message/{txn}"
+            try:
+                self.send(path, reply_content(fallback, event_id))
+            except MatrixError as error:
+                log.warning("fallback reply in %s: %s", room_id, error)
 
-    def send(self, path: str, content: dict[str, Any]) -> None:
-        """Send one message, waiting out a rate limit instead of losing the answer to it."""
+    def _with_rate_limit(self, fn: Callable[[], T]) -> T:
+        """Run one Matrix write, waiting out up to two 429 rate-limit responses."""
         for attempt in range(3):
             try:
-                self.matrix.call("PUT", path, body=content)
-                return
+                return fn()
             except MatrixError as error:
                 if error.status == 429 and attempt < 2:
                     wait = error.retry_after_ms if error.retry_after_ms is not None else 1000
                     time.sleep(wait / 1000)
                     continue
                 raise
+        raise AssertionError("unreachable")
+
+    def upload(self, data: bytes, content_type: str, filename: str) -> str:
+        """Upload one media file, waiting out a rate limit instead of losing the card to it."""
+        return self._with_rate_limit(lambda: self.matrix.upload(data, content_type, filename))
+
+    def send(self, path: str, content: dict[str, Any]) -> None:
+        """Send one message, waiting out a rate limit instead of losing the answer to it."""
+        self._with_rate_limit(lambda: self.matrix.call("PUT", path, body=content))
 
     def join_public_rooms(self) -> None:
         """Join every public room on the bot's homeserver, so a room added later is covered too.
@@ -719,7 +888,7 @@ def read_token(path: str | Path) -> str:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="Answer a description in the community chat with its IDS Workshop page.")
+    parser = argparse.ArgumentParser(description="Answer a description in the community chat with its rendered IDS Workshop card.")
     parser.add_argument("--homeserver", default=os.environ.get("MATRIX_HOMESERVER", HOMESERVER))
     parser.add_argument("--token", default=os.environ.get("MATRIX_ACCESS_TOKEN"),
                         help="the bot's access token; or give --token-file")
