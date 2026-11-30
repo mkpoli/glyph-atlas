@@ -47,6 +47,8 @@ from PIL import Image
 from glyph_atlas import align, images, longkan, tables, tape
 from glyph_atlas.classify import Classifier
 from glyph_atlas.detect import Detector
+from glyph_atlas.importers.honkoku_data import canvas_page, canvases, fetch_manifest
+from glyph_atlas.net import DownloadError
 from glyph_atlas.registry import SOURCES
 from glyph_atlas.review.suggestions import classifier_path
 from glyph_atlas.schema import (
@@ -86,17 +88,20 @@ GAIN = 0.35
 
 
 def document_of(source: dict, copy: dict, volume: str) -> Document:
+    printing = copy.get("printing", source["printing"])
     return Document(
         id=f"{source['corpus']}-{copy['id']}:{volume}",
-        title=f"{source['work']}{source['volumes'][volume]}（{source['printing']}，{copy['of']}）",
+        title=f"{source['work']}{source['volumes'][volume]}（{printing}，{copy['of']}）",
         source_refs={source["id"]: source["volumes"][volume], "images": copy["repository"]},
         holder=copy["holder"],
+        shelfmark=copy.get("shelfmark"),
         production="printed/woodblock",
-        origin="china",
+        origin=copy.get("origin", "china"),
         genre=["dictionary"],
         text_register=Register(source["register"]),
         image_kind=copy["image_kind"],
-        dating=[Dating(literal=str(d["literal"]), start=d["start"], end=d["end"], kind=d["kind"], evidence=d["evidence"]) for d in source["dating"]],
+        dating=[Dating(literal=str(d["literal"]), start=d["start"], end=d["end"], kind=d["kind"], evidence=d["evidence"])
+                for d in [*copy.get("dating", []), *source["dating"]]],
         image_rights=Rights(licence=Licence(copy["licence"]), holder=copy["holder"], attribution=copy["attribution"],
                             evidence=copy["licence_evidence"]),
         text_rights=Rights(licence=Licence(source["licence"]), holder=source["publisher"], attribution=source["attribution"],
@@ -105,8 +110,29 @@ def document_of(source: dict, copy: dict, volume: str) -> Document:
     )
 
 
-def leaves(copy: dict, folder: Path, only: set[int] | None) -> Iterator[tuple[int, str, Image.Image]]:
-    """The scan's pages in order: the number of the PDF page, the URL its image is cached under, and the embedded image."""
+def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[tuple[int, str, str | None, Image.Image | None]]:
+    """The scan's pages in order: the page number, the URL its image is cached under, its IIIF canvas id
+    (if any), and the image (or None when a remote fetch fails)."""
+    if copy.get("kind") == "ndl-iiif":
+        manifest = fetch_manifest(f"https://dl.ndl.go.jp/api/iiif/{copy['pid']}/manifest.json")
+        for index, canvas in enumerate(canvases(manifest), 1):
+            if only is not None and index not in only:
+                continue
+            canvas_id, url, _, _ = canvas_page(canvas)
+            try:
+                path = images.path_for(url)
+                if path is None:
+                    images.fetch(url)
+                    path = images.path_for(url)
+                image = Image.open(path).convert("RGB")
+            except (DownloadError, images.ImageError) as exc:
+                print(json.dumps({"leaf": index, "error": str(exc)}, ensure_ascii=False), flush=True)
+                yield index, url, canvas_id, None
+                continue
+            yield index, url, canvas_id, image
+        return
+    if folder is None:
+        raise SystemExit("--pdf is required for PDF copies")
     import pymupdf
 
     path = folder / copy["file"]
@@ -126,7 +152,7 @@ def leaves(copy: dict, folder: Path, only: set[int] | None) -> Iterator[tuple[in
             scratch.write_bytes(data["image"])
             images.register(scratch, url)
             scratch.unlink()
-        yield index + 1, url, Image.open(io.BytesIO(data["image"])).convert("RGB")
+        yield index + 1, url, None, Image.open(io.BytesIO(data["image"])).convert("RGB")
 
 
 def halves(image: Image.Image, boxes: list[Box]) -> list[tuple[str, list[Box]]]:
@@ -179,7 +205,7 @@ def main() -> int:
     parser.add_argument("copy")
     parser.add_argument("output", type=Path)
     parser.add_argument("--table", type=Path, required=True)
-    parser.add_argument("--pdf", type=Path, required=True)
+    parser.add_argument("--pdf", type=Path)
     parser.add_argument("--fonts", required=True, help="comma-separated font files that draw the headwords, the first that has one used")
     parser.add_argument("--leaves", help="comma-separated PDF page numbers")
     parser.add_argument("--report", type=Path)
@@ -191,7 +217,11 @@ def main() -> int:
     reader = importlib.import_module(f"glyph_atlas.{source['format']['reader']}")
     name = source["format"]["file"]
     table = args.table / name if (args.table / name).exists() else args.table / Path(name).name
-    entries = reader.read(table, source["format"]["edition"])
+    entries = reader.read(table, copy.get("edition", source["format"]["edition"]))
+    if copy.get("volumes"):
+        allowed = {str(v) for v in copy["volumes"]}
+        entries = {p: [e for e in rows if e.volume in allowed] for p, rows in entries.items()}
+        entries = {p: rows for p, rows in entries.items() if rows}
     only = {int(n) for n in args.leaves.split(",")} if args.leaves else None
     run = align.load_run(RUN)
     detector = Detector(run.detector, score=run.score, nms=run.nms, providers=["CUDAExecutionProvider"])
@@ -204,14 +234,26 @@ def main() -> int:
     kin = reader.kin(entries)
     first_head, first_row = copy["first"]
 
+    top_cut = float(copy["top_cut"]) if copy.get("top_cut") else None
+    bottom_cut = float(copy["bottom_cut"]) if copy.get("bottom_cut") else None
     found, last = [], None  # `last`: the half-leaf last borne out, as its index in the book (two to a scan page), and its table page
-    for leaf, url, image in leaves(copy, args.pdf, only):
-        big = image.resize((image.width * copy["enlarge"], image.height * copy["enlarge"]), Image.Resampling.LANCZOS)
+    for leaf, url, canvas, image in leaves(copy, args.pdf, only):
+        if image is None:
+            found.append({"leaf": leaf, "side": "both", "url": url, "skipped": "download failed"})
+            continue
+        enlarge = int(copy["enlarge"])
+        big = image if enlarge == 1 else image.resize((image.width * enlarge, image.height * enlarge), Image.Resampling.LANCZOS)
         boxes = [box for box, _ in detector.boxes_at(big, float(copy["scale"]))]
+        if top_cut is not None:
+            lo = big.height * top_cut
+            boxes = [b for b in boxes if b.y >= lo]
+        if bottom_cut is not None:
+            hi = big.height * bottom_cut
+            boxes = [b for b in boxes if b.y + b.h <= hi]
         for side, part in halves(big, boxes):
             page = tape.half(part, *copy["pitch"])
             if page is None or len(page.candidates) < 10:
-                found.append({"leaf": leaf, "side": side, "url": url, "size": image.size, "skipped": "no grid"})
+                found.append({"leaf": leaf, "side": side, "url": url, "canvas": canvas, "size": image.size, "skipped": "no grid"})
                 continue
             page.candidates = tape.recut(big, page)
             crops = np.stack([classifier.features(big.crop((b.x, b.y, b.x + b.w, b.y + b.h))) for _, _, b in page.candidates])
@@ -248,7 +290,7 @@ def main() -> int:
             # An unfitted page is as good as its first cost less the most it may gain.
             others = [sized[n][0] for n in sized if n != number] + [v - GAIN for n, v in costs.items() if n not in sized]
             margin = min(others) - cost if others else 0.0
-            found.append({"leaf": leaf, "side": side, "url": url, "size": image.size, "table_page": number, "cost": cost, "margin": margin,
+            found.append({"leaf": leaf, "side": side, "url": url, "canvas": canvas, "size": image.size, "table_page": number, "cost": cost, "margin": margin,
                           "page": page, "head": head, "row": row, "alike": alike, "good": cost <= COST and (not others or margin >= MARGIN)})
             if found[-1]["good"]:
                 last = (index, number)
@@ -272,7 +314,7 @@ def main() -> int:
         if f["leaf"] in pages and pages[f["leaf"]].document_id != documents[volume].id:
             return False  # a scan page that a volume ends on belongs to the first of its two volumes
         if f["leaf"] not in pages:
-            pages[f["leaf"]] = Page(id=page_id, document_id=documents[volume].id, seq=f["leaf"] - 1, image=f["url"],
+            pages[f["leaf"]] = Page(id=page_id, document_id=documents[volume].id, seq=f["leaf"] - 1, canvas=f.get("canvas"), image=f["url"],
                                     width=f["size"][0], height=f["size"][1], image_kind=copy["image_kind"],
                                     transcription={"source": source["id"], "entry": str(f["table_page"]), "revision": source["revision"]})
         char = slot.char
