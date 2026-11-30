@@ -290,7 +290,16 @@ def main() -> int:
         document = document_of(source, copy, volume)
         kept_in_volume = 0
         drift = 0  # how far the volume's leaves have run from its offset, as the openings so far showed
-        for opening, url, canvas, load_image in openings(copy, volume, args.images):
+        stream = openings(copy, volume, args.images)
+        while True:
+            try:
+                opening, url, canvas, load_image = next(stream)
+            except StopIteration:
+                break
+            except DownloadError as exc:
+                report[f"{prefix}:{number}"] = {"skipped": f"manifest download failed: {exc}"}
+                print(json.dumps({"document": document.id, "kept": 0, "error": str(exc)}, ensure_ascii=False), flush=True)
+                break
             if only is not None and opening not in only:
                 continue
             base = opening - volume["offset"] + drift
