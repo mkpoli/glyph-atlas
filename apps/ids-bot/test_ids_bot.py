@@ -251,14 +251,16 @@ def test_reads_text_and_emotes_but_not_notices():
 def test_answers_with_percent_encoded_fallback_links():
     content = ids_bot.reply_content(["⿰木木", "⿱日曰"], "$event")
     assert content["body"] == (
-        "https://ids.mkpo.li/%E2%BF%B0%E6%9C%A8%E6%9C%A8\n"
-        "https://ids.mkpo.li/%E2%BF%B1%E6%97%A5%E6%9B%B0"
+        "⿰木木 https://ids.mkpo.li/%E2%BF%B0%E6%9C%A8%E6%9C%A8\n"
+        "⿱日曰 https://ids.mkpo.li/%E2%BF%B1%E6%97%A5%E6%9B%B0"
     )
     assert content["formatted_body"] == (
-        '<a href="https://ids.mkpo.li/%E2%BF%B0%E6%9C%A8%E6%9C%A8">⿰木木</a>'
-        '<br /><a href="https://ids.mkpo.li/%E2%BF%B1%E6%97%A5%E6%9B%B0">⿱日曰</a>'
+        '⿰木木 <a href="https://ids.mkpo.li/%E2%BF%B0%E6%9C%A8%E6%9C%A8">'
+        "https://ids.mkpo.li/%E2%BF%B0%E6%9C%A8%E6%9C%A8</a>"
+        '<br />⿱日曰 <a href="https://ids.mkpo.li/%E2%BF%B1%E6%97%A5%E6%9B%B0">'
+        "https://ids.mkpo.li/%E2%BF%B1%E6%97%A5%E6%9B%B0</a>"
     )
-    assert content["m.relates_to"] == {"rel_type": "m.in_reply_to", "event_id": "$event"}
+    assert content["m.relates_to"] == {"m.in_reply_to": {"event_id": "$event"}}
 
 
 def test_builds_image_reply_with_sequence_caption_and_dimensions():
@@ -270,16 +272,15 @@ def test_builds_image_reply_with_sequence_caption_and_dimensions():
         height=630,
         event_id="$event",
     )
+    url = "https://ids.mkpo.li/%E2%BF%B3%E5%AE%80%E5%A4%A7%E5%AF%B8"
     assert content["msgtype"] == "m.image"
-    assert content["body"] == "⿳宀大寸"
+    assert content["body"] == f"⿳宀大寸\n{url}"
     assert content["filename"] == ids_bot.card_filename("⿳宀大寸")
     assert content["filename"].isascii() and content["filename"].endswith(".png")
-    assert content["formatted_body"] == (
-        '<a href="https://ids.mkpo.li/%E2%BF%B3%E5%AE%80%E5%A4%A7%E5%AF%B8">⿳宀大寸</a>'
-    )
+    assert content["formatted_body"] == f'⿳宀大寸<br /><a href="{url}">{url}</a>'
     assert content["url"] == "mxc://example/card1"
     assert content["info"] == {"mimetype": "image/png", "size": len(SAMPLE_PNG), "w": 1200, "h": 630}
-    assert content["m.relates_to"] == {"rel_type": "m.in_reply_to", "event_id": "$event"}
+    assert content["m.relates_to"] == {"m.in_reply_to": {"event_id": "$event"}}
 
 
 def test_reads_png_dimensions_and_rejects_invalid_bytes():
@@ -340,7 +341,7 @@ def test_sends_rendered_card_images_for_each_description():
             f"/_matrix/client/v3/rooms/%21room%3Aexample/send/m.room.message/{ids_bot.transaction_id('$event', idx)}"
         )
         assert body["msgtype"] == "m.image"
-        assert body["body"] == seq
+        assert body["body"] == f"{seq}\n{ids_bot.link(seq)}"
         assert body["url"] == f"mxc://example/card{idx}"
 
 
@@ -360,9 +361,9 @@ def test_falls_back_to_link_when_card_fetch_or_upload_fails():
     bot.answer(ROOM, message("⿰木木 ⿱日曰"))
     assert len(matrix.calls) == 2
     assert matrix.calls[0][3]["msgtype"] == "m.image"
-    assert matrix.calls[0][3]["body"] == "⿰木木"
+    assert matrix.calls[0][3]["body"] == f"⿰木木\n{ids_bot.link('⿰木木')}"
     assert matrix.calls[1][3]["msgtype"] == "m.text"
-    assert matrix.calls[1][3]["body"] == "https://ids.mkpo.li/%E2%BF%B1%E6%97%A5%E6%9B%B0"
+    assert matrix.calls[1][3]["body"] == "⿱日曰 https://ids.mkpo.li/%E2%BF%B1%E6%97%A5%E6%9B%B0"
     assert matrix.calls[1][1].endswith(f"/{ids_bot.transaction_id('$event', 'fallback')}")
 
 

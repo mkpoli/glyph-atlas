@@ -524,13 +524,14 @@ def image_reply_content(
     height: int,
     event_id: str,
 ) -> dict[str, Any]:
-    """The image message that answers `event_id` with a rendered Workshop card."""
+    """The image message that answers `event_id` with a rendered Workshop card and encoded link."""
+    url = link(sequence)
     return {
         "msgtype": "m.image",
-        "body": sequence,
+        "body": f"{sequence}\n{url}",
         "filename": card_filename(sequence),
         "format": "org.matrix.custom.html",
-        "formatted_body": f'<a href="{link(sequence)}">{html.escape(sequence)}</a>',
+        "formatted_body": f'{html.escape(sequence)}<br /><a href="{url}">{url}</a>',
         "url": mxc_uri,
         "info": {
             "mimetype": "image/png",
@@ -538,15 +539,15 @@ def image_reply_content(
             "w": width,
             "h": height,
         },
-        "m.relates_to": {"rel_type": "m.in_reply_to", "event_id": event_id},
+        "m.relates_to": {"m.in_reply_to": {"event_id": event_id}},
     }
 
 
 def reply_content(descriptions: list[str], event_id: str) -> dict[str, Any]:
     """Fallback text message when a description's card could not be rendered or uploaded."""
-    body = "\n".join(link(sequence) for sequence in descriptions)
+    body = "\n".join(f"{sequence} {link(sequence)}" for sequence in descriptions)
     formatted = "<br />".join(
-        f'<a href="{link(sequence)}">{html.escape(sequence)}</a>'
+        f'{html.escape(sequence)} <a href="{link(sequence)}">{link(sequence)}</a>'
         for sequence in descriptions
     )
     return {
@@ -554,7 +555,7 @@ def reply_content(descriptions: list[str], event_id: str) -> dict[str, Any]:
         "body": body,
         "format": "org.matrix.custom.html",
         "formatted_body": formatted,
-        "m.relates_to": {"rel_type": "m.in_reply_to", "event_id": event_id},
+        "m.relates_to": {"m.in_reply_to": {"event_id": event_id}},
     }
 
 
