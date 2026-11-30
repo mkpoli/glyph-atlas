@@ -221,3 +221,20 @@ def test_a_label_that_names_only_the_character_leaves_the_written_form_open():
 def test_an_unencoded_label_left_open_still_names_its_grapheme():
     fields = identity_fields({"text_source": "⿰舟公", "source_label_scope": "grapheme"}, "longkan-song")
     assert fields["written_character"] is None and fields["grapheme"] == "U+2FF0 U+821F U+516C"
+
+
+def test_an_unencoded_seal_form_stays_unassigned_and_keeps_seal_family_members():
+    from glyph_atlas import refs
+    from glyph_atlas.review.atlas import character_group
+    from glyph_atlas.schema import Box, Classification, ReviewState, Script, Unit
+
+    # A seal form without a Unicode small seal code point is filed under its Han 親字's grapheme as an unknown seal form.
+    fields = identity_fields({"unicode": "U+5927", "text_source": "大", "script": "seal",
+                              "meta": '{"label_scope": "grapheme"}'}, "codh-tensho")
+    assert (fields["written_character"], fields["identity_status"], fields["grapheme"]) == (None, "unassigned", "U+5927")
+    assert any(refs.is_small_seal(member["char"]) for member in fields["family_members"])
+    unit = Unit(id="codh-tensho:TE00024:00002", document_id="codh-tensho:TE00024", page_id="codh-tensho:TE00024:p0003",
+                line_id="codh-tensho:TE00024:p0003:c01", box=Box(x=0, y=0, w=10, h=10), text_source="大",
+                unicode="U+5927", classification=Classification.IDENTIFIED, script=Script.SEAL, style="seal",
+                review=ReviewState.TRANSCRIBER, meta={"label_scope": "grapheme"})
+    assert character_group(unit) == "seal"

@@ -1268,7 +1268,7 @@ def import_tensho(
     typer.echo(f"lines         {summary['lines']:>10}")
     typer.echo(f"units         {summary['units']:>10}")
     typer.echo(f"  seal        {summary['seal']:>10}")
-    typer.echo(f"  on the 親字 {summary['han']:>10}")
+    typer.echo(f"  on the 親字 {summary['parent']:>10}")
     typer.echo(f"not placed    {summary['left_out']:>10}")
     typer.echo(f"page replaced {summary['replaced']:>10}")
     typer.echo(f"-> {out}")

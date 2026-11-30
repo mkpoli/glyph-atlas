@@ -201,6 +201,8 @@ def character_group(unit: Unit) -> str:
     shown = written_identity(unit) or transcription(unit)
     if not shown:
         return SCRIPT_GROUPS.get(unit.script, "other")
+    if unit.script is Script.SEAL and unit.meta.get("label_scope") == "grapheme":
+        return "seal"
     # A drawn form is of the category of the grapheme it writes.
     char = drawn.written_for if (drawn := drawn_forms.drawn(shown)) else shown[0]
     name = unicodedata.name(char, "") if char else ""
@@ -923,6 +925,8 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
         return {"id": unit.id, "label": shown(unit),
                 **production,
                 "script": unit.script, "jibo": refs.jibo_of_unit(unit.unicode), "revision": revision,
+                **({"source_label_scope": "grapheme", "written_character": None, "identity_status": "unassigned"}
+                   if unit.meta.get("label_scope") == "grapheme" and unit.review not in CONFIRMED else {}),
                 "state": state, "page_id": unit.page_id, "line_id": unit.line_id,
                 # A mended alignment is an uncertainty about the crop, so it travels with the item
                 # rather than staying in the table: `None` for a unit the pass never touched, so a

@@ -372,7 +372,7 @@ def export(output, *, resume=False, published=None, corpora=None, skip=frozenset
         counts["stale-order-dropped"] += drop_stale(db, stale)
         db.commit()
         columns = [c for c in ("id", "document_id", "page_id", "line_id", "seq", "box", "crop", "crop_sha256",
-                   "kind", "granularity", "text_source", "unicode", "method", "review", "active", "upstream",
+                   "kind", "granularity", "text_source", "unicode", "script", "method", "review", "active", "upstream",
                    "style", "meta")
                    if c in dataset.schema.names]
         for batch in dataset.scanner(columns=columns, batch_size=2048, use_threads=False).to_batches():
@@ -444,6 +444,7 @@ def export(output, *, resume=False, published=None, corpora=None, skip=frozenset
                     context_basis="derived_viewport" if context_box else None, crop_box=box,
                     record_url=resolver._record_url(corpus, joined, box),
                     extra={"kind": "char", "method": joined.get("method"), "basis": "upstream_bbox" if box else "upstream_crop",
+                    **({"script": row["script"]} if row.get("script") else {}),
                     **({"source_label_scope": scope} if (scope := label_scope(row)) else {}),
                         "review": joined.get("review") or "machine", "confirmed_by_human": False,
                         "render_available": True, "attribution": attribution(joined),

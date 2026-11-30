@@ -23,12 +23,12 @@ IDENTITY_FIELDS = (
 )
 
 
-def members_for(family: dict[str, Any] | None, char: str | None) -> list[dict[str, Any]]:
+def members_for(family: dict[str, Any] | None, char: str | None, *, script: str | None = None) -> list[dict[str, Any]]:
     """The members of a family a glyph labelled `char` may be written as: its small seal characters
-    only where the label is one."""
+    only where the label is one or the unit's script is seal."""
     if not family:
         return []
-    return family["members"] if refs.is_small_seal(char or "") else refs.transcribed(family["members"])
+    return family["members"] if script == "seal" or refs.is_small_seal(char or "") else refs.transcribed(family["members"])
 
 
 @lru_cache(maxsize=8192)
@@ -91,13 +91,15 @@ def identity_fields(
     if figure:
         encoded = unicodedata.normalize("NFC", encoded or source_label)
     family = family_of(" ".join(refs.to_code_points(encoded)) if figure else cp)
+    script = str(row.get("script") or "") or None
     # A source may say of one glyph that its label names the character and not the form it is printed in: the
-    # table of 龍龕手鏡 writes a 俗 form and its 正 form beside it with one character.
+    # table of 龍龕手鏡 writes a 俗 form and its 正 form beside it with one character, and an unencoded seal
+    # form is filed under its Han 親字's grapheme as an unknown seal form.
     scoped = label_scope(row) == "grapheme"
     normalized = corpus in NORMALIZED_CORPORA or scoped
     # No corpus writes a small seal character for its Han character, so a label that is one names it.
     ambiguous = scoped or (normalized and not figure and not refs.is_small_seal(encoded or source_label or "")
-                           and len(members_for(family, encoded or source_label)) > 1)
+                           and len(members_for(family, encoded or source_label, script=script)) > 1)
     basis = "normalized_transcription" if normalized else "source_transcription"
     written = None if ambiguous else encoded or source_label
     assignment = None
@@ -135,7 +137,7 @@ def identity_fields(
             assignment = assignment_for(identity, source_revision, source_label=source_label,
                                         crop_sha256=row.get("crop_sha256"), source_signature=signature)
             candidate = (assignment or {}).get("written_character")
-            members = [member["char"] for member in members_for(family, encoded or source_label)] if family else [encoded]
+            members = [member["char"] for member in members_for(family, encoded or source_label, script=script)] if family else [encoded]
             if assignment is not None and (candidate is None or candidate in members):
                 # A provenance-bound visual inspection can also leave conflicting
                 # source labels unresolved; retain that result until reviewed.
@@ -153,7 +155,7 @@ def identity_fields(
         # A character with no family (one Unicode lacks, written as an IDS) is its own grapheme, as the
         # Worker files it.
         "grapheme": family["code_point"] if family else cp or (" ".join(refs.to_code_points(named)) if named else None),
-        "family_members": members_for(family, written or encoded or source_label),
+        "family_members": members_for(family, written or encoded or source_label, script=script),
         "requires_family_scope": ambiguous,
         "visual_assignment": assignment,
         "visual_group": (assignment or {}).get("visual_group"),

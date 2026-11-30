@@ -60,9 +60,9 @@ def seal_records(seals: list[hdic.Seal], page: Page, lines: list[Line], units: l
             id=f"ktb:{seal.seal_id}:seal", document_id=page.document_id, page_id=page.id, line_id=line_id, seq=0,
             box=seal.box, text_source=seal.entry, unicode=code,
             classification=Classification.IDENTIFIED if code else Classification.UNIDENTIFIED,
-            script=Script.HAN, style="seal", method="import", review=ReviewState.TRANSCRIBER,
+            script=Script.SEAL, style="seal", method="import", review=ReviewState.TRANSCRIBER,
             upstream={"source": "hdic-ktb", "entry_id": seal.entry_id, "seal_id": f"T{seal.seal_id}"},
-            meta={"classifier_agrees": None}))
+            meta={"classifier_agrees": None, "label_scope": "grapheme"}))
     return len(seals)
 
 
