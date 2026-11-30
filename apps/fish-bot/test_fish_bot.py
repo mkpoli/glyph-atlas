@@ -4635,4 +4635,34 @@ def test_chat_system_instructs_fallback_compendium_lookups():
     assert "rare_find_similar_records" in fish_bot.PERSONA_PROMPT
 
 
+def test_http_402_raises_spend_error_without_retries_and_clears_typing(tmp_path, monkeypatch):
+    monkeypatch.setattr(fish_bot, "in_service", lambda: True)
+    calls = 0
+
+    def fail_402(*_, **__):
+        nonlocal calls
+        calls += 1
+        raise fish_bot.urllib.error.HTTPError(
+            "https://example/api", 402, "Payment Required", {}, io.BytesIO(b'{"error":{"code":"payment_required"}}')
+        )
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", fail_402)
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    model = fish_bot.Gemini("key")
+    model.purse = fish_bot.Purse(store, 1.0)
+    with pytest.raises(fish_bot.SpendError) as info:
+        model.act("Room", "", [message_row("大肥魚")], {}, task="called", trigger=0, bot_user_id=USER)
+    assert info.value.status == 402
+    assert calls == 1
+
+    # On failure during a shown turn, typing indicator is cleared.
+    bot, matrix, _ = make_bot(tmp_path)
+    bot.gemini.error = fish_bot.SpendError("Gemini answered 402", status=402)
+    bot.store.add_event("$c1", ROOM, "@alice:example", fish_bot.now_ms(), "大肥魚", "m.text", backfilled=False)
+    with pytest.raises(fish_bot.SpendError):
+        bot.turn(ROOM, "$c1", task="called")
+    assert matrix.stopped == [ROOM]
+
+
+
 
