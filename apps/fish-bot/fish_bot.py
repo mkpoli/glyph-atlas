@@ -1023,7 +1023,7 @@ class ModelError(Exception):
 
 
 class SpendError(ModelError):
-    """The day's money is spent, or the caller has none: nothing was sent."""
+    """The day's money is spent, or the upstream provider refused payment (HTTP 402)."""
 
 
 class GitHubError(Exception):
@@ -5248,8 +5248,10 @@ class Bot:
         if self.deepseek is not None:
             try:
                 return self.deepseek.remember(*args, **kwargs)
-            except SpendError:
-                raise
+            except SpendError as error:
+                if error.status != 402:
+                    raise
+                log.warning("DeepSeek could not remember, asking Gemini: %s", error)
             except ModelError as error:
                 log.warning("DeepSeek could not remember, asking Gemini: %s", error)
         return self.gemini.remember(*args, **kwargs)
@@ -5475,8 +5477,11 @@ class Bot:
                 room_name, room_topic, events, names, task=task, trigger=trigger,
                 bot_user_id=self.user_id, images=images if task == "visit" else (),
             )
-        except SpendError:
-            raise
+        except SpendError as error:
+            if error.status != 402:
+                raise
+            log.warning("DeepSeek could not gate %s, asking Gemini: %s", task, error)
+            return None
         except ModelError as error:
             log.warning("DeepSeek could not gate %s, asking Gemini: %s", task, error)
             return None
