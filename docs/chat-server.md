@@ -208,8 +208,8 @@ systemctl start qq-bridge
 `@idsbot:glyphatlas.org` joins every room in the server's public directory and answers a message that
 carries an ideographic description by downloading its rendered PNG card from
 `https://ids.mkpo.li/og/<description>.png`, uploading it to the homeserver, and replying with a
-Matrix image (`m.image`, falling back to a percent-encoded Workshop link if card rendering or upload
-fails). A description must stand between spaces or punctuation, so a sentence that merely uses the
+Matrix image (`m.image`) captioned with the sequence and its percent-encoded Workshop link (falling
+back to a text reply with the encoded link if card rendering or upload fails). A description must stand between spaces or punctuation, so a sentence that merely uses the
 operator (用⿰表示) is left alone. Its answers follow the sync stream, so they reach the bridged
 rooms too. Its own messages, edits and messages that already link the Workshop get no answer.
 
