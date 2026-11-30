@@ -4635,4 +4635,9 @@ def test_chat_system_instructs_fallback_compendium_lookups():
     assert "rare_find_similar_records" in fish_bot.PERSONA_PROMPT
 
 
+def test_persona_prompt_pins_korean_self_name():
+    assert "대비어" in fish_bot.PERSONA_PROMPT
+
+
+
 
