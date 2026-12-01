@@ -2188,7 +2188,7 @@ def test_a_called_turn_looks_something_up_before_it_answers(tmp_path, monkeypatc
     act = model.act("Room", "", [message_row("what is Tangut?")], {}, task="called", trigger=0,
                     bot_user_id=USER, lookup=lookup, on_step=lambda: steps.append(1))
     assert act.say == ("It is a script.",) and steps == [1] and web.queries == ["Tangut script"]
-    assert [tool["name"] for tool in bodies[0]["tools"]] == ["web_search", "read_page", "characters", "unicode", "recall"]
+    assert [tool["name"] for tool in bodies[0]["tools"]] == ["web_search", "read_page", "characters", "unicode", "search_chat", "recall"]
     assert bodies[1]["previous_interaction_id"] == "v1_r1"
     assert bodies[1]["input"][0]["type"] == "function_result"
     assert bodies[1]["input"][0]["call_id"] == "call_0"
@@ -4732,6 +4732,72 @@ def test_playful_nicknames_call_the_bot():
         "日本鯨類研究所の発表", "這本魚類圖鑑很好看", "那隻鯨魚好大", "死魚眼", "臭魚爛蝦",
     ):
         assert fish_bot.call_of(event(prose), USER, "大肥魚", (), fish_bot.DEFAULT_ALIASES) is None, prose
+
+
+def test_search_chat_finds_earlier_images_and_compendium_inlines_mxc(tmp_path):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    t0 = fish_bot.now_ms() - 8 * 3_600_000
+    mxc = "mxc://glyphatlas.org/scan123"
+    store.add_event("$img1", ROOM, "@alice:example", t0, "[image] scan.jpg", "m.image", backfilled=False, media=mxc)
+    store.add_event("$txt1", ROOM, "@alice:example", t0 + 47_000, "⿰立咸\n人名用字，见《东临江俞氏宗系表》", "m.text", backfilled=False)
+
+    # format_chat exposes the mxc:// media URI on image rows.
+    payload = json.loads(fish_bot.format_chat("中文", "", store.context(ROOM, t0 + 60_000, 5), {},
+                                              task="called", trigger=1, bot_user_id=USER))
+    assert payload["messages"][0]["media"] == mxc
+
+    # search_chat finds the older message and automatically attaches the nearby posted image.
+    class FakeCompendium:
+        instructions = ""
+        agent = None
+
+        def __init__(self):
+            self.calls = []
+
+        def tools(self):
+            return [{"name": "add_record", "description": "Add", "inputSchema": {"type": "object", "properties": {}}}]
+
+        def writes(self, name):
+            return True
+
+        def takes_agent(self, name):
+            return False
+
+        def call(self, name, args):
+            self.calls.append((name, args))
+            return {"result": {"id": 99}}
+
+    png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+    matrix = FakeMatrix()
+    matrix.download = lambda uri: png if uri == mxc else b""
+    compendium = FakeCompendium()
+    lookup = fish_bot.Lookup(FakeGemini(), None, store, owner="mkpoli", compendium=compendium, matrix=matrix)
+    lookup.here = ROOM
+    lookup.offer_compendium = True
+    lookup.may_write = True
+    lookup.caller = "@asker:example"
+
+    found = lookup.run("search_chat", {"query": "俞氏"})
+    assert any(m.get("media") == mxc for m in found["messages"])
+    recent_imgs = lookup.run("search_chat", {"query": ""})
+    assert [m["media"] for m in recent_imgs["messages"]] == [mxc]
+
+    # rare_add_record resolves mxc:// in pictures to a base64 data URL before calling Compendium.
+    res = lookup.run("rare_add_record", {
+        "ids": ["⿰立咸"],
+        "sightings": [{"place": "東臨江俞氏宗系表", "pictures": [{"url": mxc}]}],
+    })
+    assert res == {"result": {"id": 99}}
+    sent_url = compendium.calls[0][1]["sightings"][0]["pictures"][0]["url"]
+    assert sent_url.startswith("data:image/png;base64,")
+    assert base64.b64decode(sent_url.split(",", 1)[1]) == png
+
+    # An mxc:// not posted in this room is refused (no cross-room media exfiltration).
+    blocked = lookup.run("rare_add_record", {
+        "ids": ["⿰立咸"],
+        "sightings": [{"place": "Other", "pictures": [{"url": "mxc://glyphatlas.org/private_dm"}]}],
+    })
+    assert "error" in blocked and "not posted in this room" in blocked["error"]
 
 
 
