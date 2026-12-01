@@ -1,6 +1,16 @@
-// API answers are data for the interface; the crop images under /atlas/media stay open to image search.
+// API answers are data for the interface; the crop images under /atlas/media stay open to image search,
+// while SEO link crawlers stay out of crop media.
 // A run of characters has a page for every run in the corpus and none is indexed, so crawlers stay out.
-export const GET = ({ url }) => new Response(`User-agent: *
+export const GET = ({ url }) => new Response(`User-agent: AhrefsBot
+Disallow: /atlas/media/
+
+User-agent: SemrushBot
+Disallow: /atlas/media/
+
+User-agent: MJ12bot
+Disallow: /atlas/media/
+
+User-agent: *
 Allow: /atlas/media/
 Disallow: /atlas
 Disallow: /layers

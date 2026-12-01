@@ -176,7 +176,7 @@ const routes = {
       }
       const cropped=await cropRoute(env,ctx,url);
       if(cropped)return cropped;
-      const books=await booksRoute(env,url);
+      const books=await booksRoute(env,url,ctx);
       if(books)return books;
       if(path==='/atlas/collection/status')return json(await browse.siteValue(env,'collection'));
       if(path==='/atlas/dates/stats')return json(await browse.dateStats(env,ctx,url));
@@ -221,8 +221,8 @@ const routes = {
       if(path==='/layers/search'){const found=await suggest(env,q,ctx);return json({...found,results:found.items,match:found.items[0]||null})}
       const layer=path.match(/^\/layers\/characters\/([^/]+)$/);
       if(layer)return json(await characterPage(env,ctx,url,decodeURIComponent(layer[1]),characterTools));
-      if(path==='/layers/occurrences')return json(await occurrences(env,await characterCard(env,q.get('code_point')||'',characterTools,ctx),q));
-      if(path==='/layers/candidates'){const found=await corpusOccurrences(env,await characterCard(env,q.get('code_point')||'',characterTools,ctx),q);
+      if(path==='/layers/occurrences')return json(await occurrences(env,await characterCard(env,q.get('code_point')||'',characterTools,ctx),q,ctx));
+      if(path==='/layers/candidates'){const found=await corpusOccurrences(env,await characterCard(env,q.get('code_point')||'',characterTools,ctx),q,ctx);
         return json({...found,glyphs:found.total,glyph_items:found.items,retry:false})}
       if(path==='/layers/gallery'){const timing=new Timing();const body=await browse.gallery(env,ctx,q,timing);return json(body,200,{'server-timing':timing.header()})}
       if(path==='/layers/decades')return json(await decades(env,ctx,url,characterTools));
