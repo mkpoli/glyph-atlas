@@ -1,0 +1,98 @@
+id: pianhai
+name: 改併五音類聚四聲篇海字頭索引（騰訊文檔）
+publisher: 篇海字頭索引協作組
+kind: transcription-corpus
+url: https://docs.qq.com/sheet/DQm5tZUJtdEJST2ta?tab=BB08J2
+revision: "2026-12-02"
+licence: unknown
+licence_evidence: https://docs.qq.com/sheet/DQm5tZUJtdEJST2ta?tab=BB08J2
+attribution: "《篇海字头索引》（騰訊文檔 DQm5tZUJtdEJST2ta，2026-12-02）"
+access:
+  sheet: https://docs.qq.com/sheet/DQm5tZUJtdEJST2ta?tab=BB08J2
+  collector: scripts/collect_pianhai_index.py
+format:
+  entries: "headwords.csv: one row per headword in printed order (currently 卷二, 5,813 rows): 字头, 直音/反切, 义项, 卷目, 部首, 笔画数, 笔画字序, 异文, 引书符号, 关联字, 备注, and edition-page-index coordinates (成/至/日)"
+title: 改併五音類聚四聲篇海
+work: 改併五音類聚四聲篇海
+printing: 元至元重刊本
+volumes:
+  "1": 卷一
+  "2": 卷二
+  "3": 卷三
+  "4": 卷四
+  "5": 卷五
+  "6": 卷六
+  "7": 卷七
+  "8": 卷八
+  "9": 卷九
+  "10": 卷十
+  "11": 卷十一
+  "12": 卷十二
+  "13": 卷十三
+  "14": 卷十四
+  "15": 卷十五
+register: kanbun
+corpus: pianhai
+prefix: ph
+copies:
+  - id: zhiyuan
+    of: 中國國家圖書館藏
+    printing: 元至元重刊本
+    title: 至元重刊五音篇（中國國家圖書館藏，SBGJ15875）
+    kind: local-pdf
+    edition: 至
+    file: 至元重刊五音篇_SBGJ15875_00001.pdf
+    sha1: f90fb974faf32b3b9698d552643f1f96047e264e
+    repository: https://guji.nlc.cn/resource/resourceDetail?id=1398279&type=ziyuan
+    holder: 中國國家圖書館
+    shelfmark: SBGJ15875
+    attribution: 中國國家圖書館藏元至元重刊五音篇（SBGJ15875）
+    licence: PD
+    licence_evidence: https://guji.nlc.cn/resource/resourceDetail?id=1398279&type=ziyuan
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 0.4
+    pitch: [55, 115]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15]
+    dating:
+      - literal: 元至元間重刊
+        start: 1264
+        end: 1294
+        kind: publication
+        evidence: 中國國家圖書館藏《至元重刊五音篇》（SBGJ15875）書題
+  - id: taihe
+    of: 國家圖書館（臺北）藏
+    printing: 金泰和荊國器刊本
+    title: 泰和五音新改併類聚四聲篇 卷一至三（金泰和荊國器刊本，晉府圖書）
+    kind: local-pdf
+    edition: 泰
+    file: 泰和五音新改併類聚四聲篇.荊國器刊本.晉府圖書.1-3.pdf
+    sha1: 99cbb100714ecae35a4cb2006ba37ab192852e1c
+    repository: https://rbook.ncl.edu.tw/
+    holder: 國家圖書館（臺北）
+    attribution: 國家圖書館（臺北）藏金泰和荊國器刊本《泰和五音新改併類聚四聲篇》（晉府圖書）
+    licence: PD
+    licence_evidence: https://rbook.ncl.edu.tw/
+    image_kind: flat-reproduction
+    enlarge: 2
+    scale: 0.5
+    pitch: [55, 115]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15]
+    dating:
+      - literal: 金泰和間荊國器刊
+        start: 1201
+        end: 1208
+        kind: publication
+        evidence: 臺北國家圖書館藏《泰和五音新改併類聚四聲篇》荊國器刊本
+dating:
+  - literal: 金泰和戊辰（1208）韓道昭改併序
+    start: 1208
+    end: 1208
+    kind: composition
+    evidence: 韓道昭《改併五音類聚四聲篇海》序（泰和八年戊辰）
+notes:
+  - The Tencent Docs table has no explicit licence statement; it places and labels crops locally and is not republished.
+  - As of 2026-12-02 the sheet indexes 卷二 (5,813 rows: 金部 through 口部 and opening of 可部/犬部), with 419 glosses transcribed and the remainder headword-only; unannotated rows use the median gloss length (6) for tape spacing.
+  - Both local PDF copies (`zhiyuan` and `taihe`) have different pagination from the 成化 edition that dominates the sheet's coordinate column, so they are aligned as an ordered headword stream (`scripts/cut_stream_headwords.py --reader pianhai`).

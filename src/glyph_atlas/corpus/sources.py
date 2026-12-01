@@ -144,6 +144,8 @@ UNIT_ID_PREFIXES = {
     "lk-goryeo:": "longkan-goryeo",
     "lk-koten:": "longkan-koten",
     "yp-jin:": "yupian-jin",
+    "ph-zhiyuan:": "pianhai-zhiyuan",
+    "ph-taihe:": "pianhai-taihe",
 }
 
 #: Which page/line numbering convention a corpus publishes under. Two records are only
@@ -175,6 +177,8 @@ ID_FAMILIES = {
     "longkan-goryeo": "longkan-goryeo",
     "longkan-koten": "longkan-koten",
     "yupian-jin": "yupian-jin",
+    "pianhai-zhiyuan": "pianhai-zhiyuan",
+    "pianhai-taihe": "pianhai-taihe",
     "codh-tensho": "codh-tensho",
     "nogeoldae-eonhae": "nogeoldae-eonhae",
     "wikisource-ko-glyphs": "wikisource-ko-glyphs",
@@ -280,6 +284,16 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "name": "longkan-koten",
         "note": "龍龕手鏡 headwords on the 1934 日本古典全集 reprint of the 續古逸叢書本 Song edition (National Diet Library), labelled "
                 "from 青雀古籍's table of the book (scripts/cut_table_headwords.py). A label is the table's headword; the print may show a variant of it.",
+    },
+    {
+        "name": "pianhai-zhiyuan",
+        "note": "改併五音類聚四聲篇海（元至元重刊本，中國國家圖書館藏 SBGJ15875）headwords aligned against 《篇海字头索引》 "
+                "(scripts/cut_stream_headwords.py --reader pianhai). A label is the index's headword; the print may show a variant of it.",
+    },
+    {
+        "name": "pianhai-taihe",
+        "note": "泰和五音新改併類聚四聲篇（金泰和荊國器刊本，國家圖書館（臺北）藏）headwords aligned against 《篇海字头索引》 "
+                "(scripts/cut_stream_headwords.py --reader pianhai). A label is the index's headword; the print may show a variant of it.",
     },
     {
         "name": "yupian-jin",
