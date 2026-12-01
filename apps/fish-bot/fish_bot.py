@@ -177,6 +177,13 @@ INTRO = re.compile(r"(?:請|请|please\s+)?" + INTRO_WORD
                    re.IGNORECASE)
 NOT_ADDRESS = "头頭尾肉汤湯片油排块塊骨皮刺丸粥鳞鱗鳍鰭腩柳干乾罐"
 NOT_BEFORE = "减減"
+# Playful and teasing nicknames (某魚, 笨魚, 壊魚, 臭魚, 胖鯨, 뚱고래, デブ魚, etc.) also call her,
+# while still respecting NOT_BEFORE, NOT_ADDRESS, and common non-bot compounds (類/眼/爛).
+PLAYFUL_NICKNAME = re.compile(
+    rf"(?<![{NOT_BEFORE}])"
+    r"(?:[某笨傻蠢呆憨壞坏壊臭懶懒死胖饞馋乖萌][魚鱼鯨鲸]|뚱고래|뚱뚱이\s?물고기|(?:デブ|でぶ)(?:魚|クジラ|くじら))"
+    rf"(?![A-Za-z0-9{NOT_ADDRESS}類类眼爛烂])"
+)
 # What asks for a catch-up on everything discussed so far: again a call that is the request alone,
 # and only in words that mean "fill me in". 總結一下, まとめて and 요약해 줘 usually ask for the talk
 # just now, which an ordinary chat turn answers from the room's last lines.
@@ -4292,6 +4299,8 @@ def _mentions_me(body: str, content: dict[str, Any], user_id: str, display_name:
     for name in _names_of(display_name, aliases):
         if re.search(_name_pattern(name), body, re.IGNORECASE):
             return True
+    if PLAYFUL_NICKNAME.search(body):
+        return True
     return bool(re.search(COMMAND + r"(?![\w-])", body, re.IGNORECASE))
 
 
@@ -4308,6 +4317,7 @@ def _prompt(body: str, user_id: str, display_name: str, aliases: Iterable[str] =
     text = re.sub(rf"@{re.escape(_localpart(user_id))}(?::[A-Za-z0-9.-]+)?", "", body, flags=re.IGNORECASE)
     for name in _names_of(display_name, aliases):
         text = re.sub(_name_pattern(name), " ", text, flags=re.IGNORECASE)
+    text = re.sub(r"^\s*" + PLAYFUL_NICKNAME.pattern, " ", text)
     text = re.sub(COMMAND + r"\b", " ", text, flags=re.IGNORECASE)
     text = re.sub(r"^[\s,，、:：]*(?:さん|ちゃん|さま|様|님|씨|醬|酱)", " ", text)
     text = re.sub(r"^\s*(?:review|issue|file)\b", " ", text, flags=re.IGNORECASE)
