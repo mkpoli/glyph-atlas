@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
 from pathlib import Path
 
 import yaml
@@ -37,3 +38,18 @@ def test_every_volume_of_every_copy_has_a_title_of_its_own():
     assert "廣韻卷五　入聲（澤存堂本，東京大學藏）" in titles
     assert "廣韻卷一　上平聲（宋刊本，國立國會圖書館藏）" in titles
     assert "廣韻卷一　上平聲（宋乾道五年刻本，上海圖書館藏）" in titles
+
+
+def test_jusong_vol4_carries_yuan_replacement_printing_and_dating():
+    spec = importlib.util.spec_from_file_location("cut_stream_headwords", ROOT / "scripts" / "cut_stream_headwords.py")
+    cut = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = cut
+    spec.loader.exec_module(cut)
+    source = yaml.safe_load((ROOT / "data" / "sources" / "guangyun-zecuntang.yaml").read_text(encoding="utf-8"))
+    jusong = next(c for c in source["copies"] if c["id"] == "jusong")
+    vol1 = cut.document_of(source, jusong, "1")
+    vol4 = cut.document_of(source, jusong, "4")
+    assert vol1.title == "廣韻卷一　上平聲（宋乾道五年刻本，上海圖書館藏）"
+    assert [(d.start, d.end, d.kind) for d in vol1.dating] == [(1169, 1169, "publication"), (1008, 1008, "composition")]
+    assert vol4.title == "廣韻卷四　去聲（元刻配補本，上海圖書館藏）"
+    assert [(d.start, d.end, d.kind) for d in vol4.dating] == [(1271, 1368, "publication"), (1008, 1008, "composition")]

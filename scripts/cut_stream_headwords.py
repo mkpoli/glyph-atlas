@@ -107,7 +107,7 @@ def read_stream(kind: str, table: Path) -> list[StreamEntry]:
 
 
 def document_of(source: dict, copy: dict, volume: str) -> Document:
-    vol_cfg = next((v for v in copy.get("volumes", []) if str(v["volume"]) == str(volume)), {})
+    vol_cfg = next((v for v in copy.get("volumes", []) if isinstance(v, dict) and str(v["volume"]) == str(volume)), {})
     printing = vol_cfg.get("printing", copy.get("printing", source["printing"]))
     copy_dating = vol_cfg["dating"] if "dating" in vol_cfg else copy.get("dating", [])
     corpus = source.get("corpus", "guangyun")
@@ -406,7 +406,9 @@ def main() -> int:
                 score = float(post[n, j]) * sim_val
                 prev_best = best_for_entry.get(entry.entry_id)
                 if prev_best is None or score > prev_best[0]:
-                    best_for_entry[entry.entry_id] = (score, f, slot, j, float(post[n, j]), sim_val)
+                    if prev_best is not None:
+                        prev_best[6]["kept"] -= 1
+                    best_for_entry[entry.entry_id] = (score, f, slot, j, float(post[n, j]), sim_val, row)
                     row["kept"] += 1
         else:
             row.setdefault("skipped", "page not borne out" if not f.get("good") else "out of order")
@@ -414,14 +416,15 @@ def main() -> int:
 
     lines: list[Line] = []
     units: list[Unit] = []
-    for _, f, slot, j, chance, sim_val in sorted(best_for_entry.values(), key=lambda x: x[2].entry):
+    for _, f, slot, j, chance, sim_val, _ in sorted(best_for_entry.values(), key=lambda x: x[2].entry):
         entry = stream[slot.entry]
         box = native(f["page"].candidates[j][2], enlarge)
         volume = entry.volume
-        documents.setdefault(volume, document_of(source, copy, volume))
+        doc_id = f"{corpus}-{copy['id']}:{volume}"
         page_id = f"{corpus}-{copy['id']}:{f['leaf']}"
-        if f["leaf"] in pages and pages[f["leaf"]].document_id != documents[volume].id:
+        if f["leaf"] in pages and pages[f["leaf"]].document_id != doc_id:
             continue
+        documents.setdefault(volume, document_of(source, copy, volume))
         if f["leaf"] not in pages:
             pages[f["leaf"]] = Page(
                 id=page_id, document_id=documents[volume].id, seq=f["leaf"] - 1, canvas=f.get("canvas"),
