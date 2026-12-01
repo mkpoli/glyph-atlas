@@ -922,6 +922,7 @@ class TestLookupIsRoutedNotBudgeted:
         assert UNIT_ID_PREFIXES["tsj:"] == "hdic-tsj"
         assert UNIT_ID_PREFIXES["gy-ioc:"] == "guangyun-ioc"
         assert UNIT_ID_PREFIXES["gy-song:"] == "guangyun-song"
+        assert UNIT_ID_PREFIXES["gy-jusong:"] == "guangyun-jusong"
         assert UNIT_ID_PREFIXES["lk-song:"] == "longkan-song"
         assert UNIT_ID_PREFIXES["lk-goryeo:"] == "longkan-goryeo"
         assert UNIT_ID_PREFIXES["lk-koten:"] == "longkan-koten"
