@@ -103,6 +103,44 @@ def read_stream(kind: str, table: Path) -> list[StreamEntry]:
                         meta=meta,
                     ))
         return out
+    if kind == "syp":
+        import re
+
+        tsv = table / "SYP.tsv" if table.is_dir() else table
+        out = []
+        header: list[str] | None = None
+        for line in tsv.read_text(encoding="utf-8").splitlines():
+            if not line.strip() or line.startswith("#"):
+                continue
+            parts = line.split("\t")
+            if header is None:
+                header = parts
+                continue
+            row = dict(zip(header, parts, strict=False))
+            entry_id = row.get("SYID", "").strip()
+            char = row.get("Entry", "").strip()
+            if not entry_id or not char:
+                continue
+            m = re.match(r"v(\d+)#", row.get("SY_vol_radical", ""))
+            vol = m.group(1) if m else "1"
+            one = len(char) == 1
+            cp = ord(char) if one else 0
+            pua = (0xE000 <= cp <= 0xF8FF) or (0xF0000 <= cp <= 0xFFFFD) or (0x100000 <= cp <= 0x10FFFD)
+            gloss = len(re.sub(r"[^\u3400-\u9FFF\uF900-\uFAFF\U00020000-\U0003FFFF]", "", row.get("SY_def", "")))
+            out.append(StreamEntry(
+                entry_id=entry_id,
+                volume=vol,
+                char=char,
+                gloss=gloss,
+                encoded=one and not pua,
+                meta={
+                    "entry_id": entry_id,
+                    "volume": vol,
+                    "vol_radical": row.get("SY_vol_radical", ""),
+                    "radical": row.get("SY_radical", ""),
+                },
+            ))
+        return out
     raise SystemExit(f"unknown stream reader {kind!r}")
 
 
@@ -135,22 +173,33 @@ def document_of(source: dict, copy: dict, volume: str) -> Document:
 def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[tuple[int, str, str | None, Image.Image | None]]:
     """Yield `(leaf_number, url, canvas_id, image)` in scan order."""
     if copy.get("kind") == "ndl-iiif":
-        manifest = fetch_manifest(f"https://dl.ndl.go.jp/api/iiif/{copy['pid']}/manifest.json")
-        for index, canvas in enumerate(canvases(manifest), 1):
-            if only is not None and index not in only:
-                continue
-            canvas_id, url, _, _ = canvas_page(canvas)
+        pids = [str(p) for p in copy["pids"]] if copy.get("pids") else [str(copy["pid"])]
+        cache = images.images_root()
+        cached_rows = {r.url: r for r in images._read_index(cache) if r.superseded_by is None}
+        index = 0
+        for pid in pids:
             try:
-                path = images.held(url)
-                if path is None:
-                    images.fetch(url)
-                    path = images.held(url)
-                image = Image.open(path).convert("RGB")
-            except (DownloadError, images.ImageError, OSError) as exc:
-                print(json.dumps({"leaf": index, "error": str(exc)}, ensure_ascii=False), flush=True)
-                yield index, url, canvas_id, None
+                manifest = fetch_manifest(f"https://dl.ndl.go.jp/api/iiif/{pid}/manifest.json")
+            except DownloadError as exc:
+                print(json.dumps({"pid": pid, "error": str(exc)}, ensure_ascii=False), flush=True)
                 continue
-            yield index, url, canvas_id, image
+            for canvas in canvases(manifest):
+                index += 1
+                if only is not None and index not in only:
+                    continue
+                canvas_id, url, _, _ = canvas_page(canvas)
+                try:
+                    row = cached_rows.get(url)
+                    path = images._file_for(cache, row) if row is not None else None
+                    if path is None or not path.is_file():
+                        images.fetch(url)
+                        path = images.path_for(url)
+                    image = Image.open(path).convert("RGB")
+                except (DownloadError, images.ImageError, OSError) as exc:
+                    print(json.dumps({"leaf": index, "error": str(exc)}, ensure_ascii=False), flush=True)
+                    yield index, url, canvas_id, None
+                    continue
+                yield index, url, canvas_id, image
         return
     if folder is None:
         raise SystemExit("--pdf is required for PDF copies")
@@ -307,6 +356,7 @@ def main() -> int:
     last_end: int | None = None
     misses = 0
 
+    pad = int(copy.get("pad", PAD))
     for leaf, url, canvas, image in leaves(copy, args.pdf, only):
         if image is None:
             found.append({"leaf": leaf, "side": "both", "url": url, "skipped": "download failed"})
@@ -343,8 +393,8 @@ def main() -> int:
                 continue
 
             raw_s, raw_e, chain_len, chain_score = loc
-            s = max(0, raw_s - PAD)
-            e = min(len(stream), raw_e + PAD)
+            s = max(0, raw_s - pad)
+            e = min(len(stream), raw_e + pad)
             slots = [
                 tape.Slot(char=x.char if len(x.char) == 1 else None, gloss=x.gloss, entry=idx)
                 for idx, x in enumerate(stream[s:e], s)

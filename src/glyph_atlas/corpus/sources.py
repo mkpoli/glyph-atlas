@@ -143,6 +143,8 @@ UNIT_ID_PREFIXES = {
     "lk-song:": "longkan-song",
     "lk-goryeo:": "longkan-goryeo",
     "lk-koten:": "longkan-koten",
+    "yp-yuan:": "yupian-yuan",
+    "yp-ming:": "yupian-ming",
     "yp-jin:": "yupian-jin",
 }
 
@@ -174,6 +176,8 @@ ID_FAMILIES = {
     "longkan-song": "longkan-song",
     "longkan-goryeo": "longkan-goryeo",
     "longkan-koten": "longkan-koten",
+    "yupian-yuan": "yupian-yuan",
+    "yupian-ming": "yupian-ming",
     "yupian-jin": "yupian-jin",
     "codh-tensho": "codh-tensho",
     "nogeoldae-eonhae": "nogeoldae-eonhae",
@@ -265,6 +269,16 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "name": "guangyun-jusong",
         "note": "鉅宋廣韻（宋乾道五年 1169 建寧府黃三八郎刻本，上海圖書館藏・中華再造善本影印）headwords aligned against nk2028's "
                 "廣韻 tables (scripts/cut_stream_headwords.py). A label is the 澤存堂本 table's headword; the Song print may show a variant of it.",
+    },
+    {
+        "name": "yupian-yuan",
+        "note": "大廣益會玉篇（元延祐二年 1315 圓沙書院刻本，中國國家圖書館藏・中華再造善本影印）headwords aligned against HDIC's "
+                "Songben Yupian table (scripts/cut_stream_headwords.py).",
+    },
+    {
+        "name": "yupian-ming",
+        "note": "大廣益會玉篇（明宣德六年 1431 清江書堂刊本，國立國會圖書館藏 寄別5-8-1-4）headwords aligned against HDIC's "
+                "Songben Yupian table (scripts/cut_stream_headwords.py).",
     },
     {
         "name": "longkan-song",
