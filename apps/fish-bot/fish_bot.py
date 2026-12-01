@@ -1227,7 +1227,7 @@ class Matrix:
                 return data
         raise MatrixError(None, "the image is too large")
 
-    def download(self, mxc: str, limit: int = 8_000_000) -> bytes:
+    def download(self, mxc: str, limit: int = 6_000_000) -> bytes:
         """The original media bytes from the homeserver's authenticated media API, or a scaled
         thumbnail when the original exceeds `limit` bytes."""
         match = re.fullmatch(r"mxc://([A-Za-z0-9.:-]+)/([A-Za-z0-9_-]+)", mxc)
@@ -1609,14 +1609,23 @@ class Store:
         ).fetchall()
         return list(reversed(rows))
 
+    def room_has_media(self, room_id: str, mxc: str) -> bool:
+        """Whether an mxc:// image was logged in this room (blocks cross-room media access)."""
+        row = self.db.execute(
+            "SELECT 1 FROM events WHERE room_id=? AND media=? AND msgtype='m.image' LIMIT 1",
+            (room_id, mxc),
+        ).fetchone()
+        return row is not None
+
     def search_events(self, room_id: str, query: str, *, limit: int = 8) -> list[sqlite3.Row]:
         """Search a room's logged messages by keyword(s), returning matches plus nearby posted
-        images (within 3 minutes) in chronological order. An empty query returns recent images."""
+        images (within 3 minutes, preferring same sender and nearest timestamp) in chronological
+        order. An empty query returns recent images."""
         terms = [t for t in query.split() if t][:4]
         if not terms:
             rows = self.db.execute(
                 "SELECT event_id, sender, ts, body, media FROM events "
-                "WHERE room_id=? AND media<>'' ORDER BY ts DESC LIMIT ?",
+                "WHERE room_id=? AND media<>'' AND msgtype='m.image' ORDER BY ts DESC LIMIT ?",
                 (room_id, limit),
             ).fetchall()
             return list(reversed(rows))
@@ -1630,10 +1639,12 @@ class Store:
         found: dict[str, sqlite3.Row] = {str(r["event_id"]): r for r in matches}
         for r in matches:
             ts = int(r["ts"])
+            sender = str(r["sender"])
             nearby = self.db.execute(
                 "SELECT event_id, sender, ts, body, media FROM events "
-                "WHERE room_id=? AND media<>'' AND ts BETWEEN ? AND ? ORDER BY ts ASC LIMIT 6",
-                (room_id, ts - 180_000, ts + 180_000),
+                "WHERE room_id=? AND media<>'' AND msgtype='m.image' AND ts BETWEEN ? AND ? "
+                "ORDER BY (sender != ?), ABS(ts - ?) ASC LIMIT 6",
+                (room_id, ts - 180_000, ts + 180_000, sender, ts),
             ).fetchall()
             for img in nearby:
                 found.setdefault(str(img["event_id"]), img)
@@ -4183,11 +4194,11 @@ class Lookup:
             if (self.store.compendium_writes(hour_ago) >= self.compendium_writes[0]
                     or self.store.compendium_writes(hour_ago, self.caller) >= self.compendium_writes[1]):
                 return {"error": "enough has been added to or changed in 珍字集覽 this hour; say so and offer to do it later"}
+            call_args = self._inline_mxc(args)
             row = self.store.log_compendium(self.here, self.caller, name, key, written)
             try:
-                call_args = self._inline_mxc(args)
                 answer = self.compendium.call(name, call_args)
-            except (CompendiumError, MatrixError) as error:
+            except CompendiumError as error:
                 self.store.compendium_outcome(row, f"lost: {error}")
                 raise
             self.store.compendium_outcome(row, json.dumps(answer, ensure_ascii=False))
@@ -4200,16 +4211,22 @@ class Lookup:
         return answer
 
     def _mxc_data_url(self, mxc: str) -> str:
-        """Download a Matrix mxc:// image and encode it as a base64 data URL for 珍字集覽."""
+        """Download a Matrix mxc:// image logged in the current room and encode as a base64 data URL."""
         if self.matrix is None:
             raise CompendiumError("Matrix media download is not available in this turn")
-        data = self.matrix.download(mxc) if hasattr(self.matrix, "download") else self.matrix.thumbnail(mxc)
+        if not self.here or not self.store.room_has_media(self.here, mxc):
+            raise CompendiumError(f"picture {mxc} was not posted in this room")
+        data = self.matrix.download(mxc)
         if data.startswith(b"GIF8"):
             try:
                 data = gif_still(data)
             except ValueError as error:
                 raise CompendiumError(f"could not read GIF image {mxc}: {error}") from None
         kind = next((mime for magic, mime in IMAGE_TYPES.items() if data.startswith(magic)), None)
+        if kind is None or (kind == "image/webp" and data[8:12] != b"WEBP"):
+            # Fall back to homeserver-rendered thumbnail for formats like HEIC/AVIF.
+            data = self.matrix.thumbnail(mxc)
+            kind = next((mime for magic, mime in IMAGE_TYPES.items() if data.startswith(magic)), None)
         if kind is None or (kind == "image/webp" and data[8:12] != b"WEBP"):
             raise CompendiumError(f"unsupported image format for {mxc}")
         return f"data:{kind};base64,{base64.b64encode(data).decode()}"
@@ -4221,15 +4238,10 @@ class Lookup:
         if isinstance(value, list):
             return [self._inline_mxc(item, in_pictures=in_pictures) for item in value]
         if isinstance(value, dict):
-            out: dict[str, Any] = {}
-            for k, v in value.items():
-                if k == "pictures":
-                    out[k] = self._inline_mxc(v, in_pictures=True)
-                elif in_pictures and k == "url" and isinstance(v, str) and v.startswith("mxc://"):
-                    out[k] = self._mxc_data_url(v)
-                else:
-                    out[k] = self._inline_mxc(v, in_pictures=in_pictures)
-            return out
+            return {
+                k: self._inline_mxc(v, in_pictures=True if k == "pictures" else in_pictures)
+                for k, v in value.items()
+            }
         return value
 
     def _run(self, name: str, args: dict[str, Any]) -> dict[str, Any]:

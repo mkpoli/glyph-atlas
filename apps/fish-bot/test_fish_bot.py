@@ -4792,6 +4792,13 @@ def test_search_chat_finds_earlier_images_and_compendium_inlines_mxc(tmp_path):
     assert sent_url.startswith("data:image/png;base64,")
     assert base64.b64decode(sent_url.split(",", 1)[1]) == png
 
+    # An mxc:// not posted in this room is refused (no cross-room media exfiltration).
+    blocked = lookup.run("rare_add_record", {
+        "ids": ["⿰立咸"],
+        "sightings": [{"place": "Other", "pictures": [{"url": "mxc://glyphatlas.org/private_dm"}]}],
+    })
+    assert "error" in blocked and "not posted in this room" in blocked["error"]
+
 
 
 
