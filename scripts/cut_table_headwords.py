@@ -114,22 +114,33 @@ def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[t
     """The scan's pages in order: the page number, the URL its image is cached under, its IIIF canvas id
     (if any), and the image (or None when a remote fetch fails)."""
     if copy.get("kind") == "ndl-iiif":
-        manifest = fetch_manifest(f"https://dl.ndl.go.jp/api/iiif/{copy['pid']}/manifest.json")
-        for index, canvas in enumerate(canvases(manifest), 1):
-            if only is not None and index not in only:
-                continue
-            canvas_id, url, _, _ = canvas_page(canvas)
+        pids = [str(p) for p in copy["pids"]] if copy.get("pids") else [str(copy["pid"])]
+        cache = images.images_root()
+        cached_rows = {r.url: r for r in images._read_index(cache) if r.superseded_by is None}
+        index = 0
+        for pid in pids:
             try:
-                path = images.held(url)
-                if path is None:
-                    images.fetch(url)
-                    path = images.held(url)
-                image = Image.open(path).convert("RGB")
-            except (DownloadError, images.ImageError, OSError) as exc:
-                print(json.dumps({"leaf": index, "error": str(exc)}, ensure_ascii=False), flush=True)
-                yield index, url, canvas_id, None
+                manifest = fetch_manifest(f"https://dl.ndl.go.jp/api/iiif/{pid}/manifest.json")
+            except DownloadError as exc:
+                print(json.dumps({"pid": pid, "error": str(exc)}, ensure_ascii=False), flush=True)
                 continue
-            yield index, url, canvas_id, image
+            for canvas in canvases(manifest):
+                index += 1
+                if only is not None and index not in only:
+                    continue
+                canvas_id, url, _, _ = canvas_page(canvas)
+                try:
+                    row = cached_rows.get(url)
+                    path = images._file_for(cache, row) if row is not None else None
+                    if path is None or not path.is_file():
+                        images.fetch(url)
+                        path = images.path_for(url)
+                    image = Image.open(path).convert("RGB")
+                except (DownloadError, images.ImageError, OSError) as exc:
+                    print(json.dumps({"leaf": index, "error": str(exc)}, ensure_ascii=False), flush=True)
+                    yield index, url, canvas_id, None
+                    continue
+                yield index, url, canvas_id, image
         return
     if folder is None:
         raise SystemExit("--pdf is required for PDF copies")
@@ -222,7 +233,15 @@ def main() -> int:
         allowed = {str(v) for v in copy["volumes"]}
         entries = {p: [e for e in rows if e.volume in allowed] for p, rows in entries.items()}
         entries = {p: rows for p, rows in entries.items() if rows}
-    only = {int(n) for n in args.leaves.split(",")} if args.leaves else None
+    only: set[int] | None = None
+    if args.leaves:
+        only = set()
+        for part in args.leaves.split(","):
+            if "-" in part:
+                lo, hi = (int(x) for x in part.split("-", 1))
+                only.update(range(lo, hi + 1))
+            else:
+                only.add(int(part))
     run = align.load_run(RUN)
     detector = Detector(run.detector, score=run.score, nms=run.nms, providers=["CUDAExecutionProvider"])
     classifier = Classifier(classifier_path(), providers=["CUDAExecutionProvider"])
