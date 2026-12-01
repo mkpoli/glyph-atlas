@@ -4720,12 +4720,17 @@ def test_korean_self_name_and_call_aliases():
 def test_playful_nicknames_call_the_bot():
     for line in (
         "臭肥魚起床了", "小肥魚在嗎", "某魚又不見了", "笨魚幫我看這個字", "壊魚！", "壞魚出來",
-        "坏鱼怎么不说话", "臭魚吃飯了嗎", "懶魚還在睡", "死魚快起來", "胖鯨安安", "那隻魚去哪了",
+        "坏鱼怎么不说话", "臭魚吃飯了嗎", "懶魚還在睡", "死魚快起來", "胖鯨安安",
         "뚱고래 뭐해?", "デブ魚おはよう",
     ):
         assert fish_bot.call_of(event(line), USER, "大肥魚", (), fish_bot.DEFAULT_ALIASES) is not None, line
     assert fish_bot.call_of(event("笨魚，自我介紹一下"), USER, "大肥魚", (), fish_bot.DEFAULT_ALIASES).mode == "intro"
-    for prose in ("今天吃鯨魚", "減肥魚", "紅燒肥魚塊", "今晚吃了个大肥鱼头", "大肥鱼V4发布了"):
+    # A playful nickname inside the prompt is preserved when called by canonical name.
+    assert "笨魚" in fish_bot.call_of(event("大肥魚，笨魚是誰？"), USER, "大肥魚", (), fish_bot.DEFAULT_ALIASES).prompt
+    for prose in (
+        "今天吃鯨魚", "減肥魚", "紅燒肥魚塊", "今晚吃了个大肥鱼头", "大肥鱼V4发布了",
+        "日本鯨類研究所の発表", "這本魚類圖鑑很好看", "那隻鯨魚好大", "死魚眼", "臭魚爛蝦",
+    ):
         assert fish_bot.call_of(event(prose), USER, "大肥魚", (), fish_bot.DEFAULT_ALIASES) is None, prose
 
 
