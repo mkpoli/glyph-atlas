@@ -138,7 +138,7 @@ def document_of(source: dict, copy: dict, volume: str) -> Document:
     )
 
 
-def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[tuple[int, str, str | None, Image.Image | None]]:
+def leaves(copy: dict, folder: Path | None, only: set[int] | None, start_leaf: int = 1) -> Iterator[tuple[int, str, str | None, Image.Image | None]]:
     if copy.get("kind") == "ndl-iiif":
         pids = [str(p) for p in copy["pids"]] if copy.get("pids") else [str(copy["pid"])]
         cache = images.images_root()
@@ -148,7 +148,7 @@ def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[t
             manifest = fetch_manifest(f"https://dl.ndl.go.jp/api/iiif/{pid}/manifest.json")
             for canvas in canvases(manifest):
                 index += 1
-                if only is not None and index not in only:
+                if (only is not None and index not in only) or (only is None and index < start_leaf):
                     continue
                 canvas_id, url, _, _ = canvas_page(canvas)
                 try:
@@ -157,6 +157,8 @@ def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[t
                     if path is None or not path.is_file():
                         images.fetch(url)
                         path = images.path_for(url)
+                    if path is None:
+                        raise images.ImageError(f"cached image missing for {url}")
                     image = Image.open(path).convert("RGB")
                 except (DownloadError, images.ImageError, OSError) as exc:
                     print(json.dumps({"leaf": index, "error": str(exc)}, ensure_ascii=False), flush=True)
@@ -173,7 +175,7 @@ def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[t
         raise SystemExit(f"{path} is not the file its source pins")
     document = pymupdf.open(path)
     for index in range(len(document)):
-        if only is not None and index + 1 not in only:
+        if (only is not None and index + 1 not in only) or (only is None and index + 1 < start_leaf):
             continue
         embedded = document[index].get_images(full=True)
         if len(embedded) != 1:
@@ -286,9 +288,7 @@ def main() -> int:
     best_for_entry: dict[str, tuple[float, int, str, str | None, tuple[int, int], Box, RadEntry, float]] = {}
     report: list[dict] = []
 
-    for leaf, url, canvas, image in leaves(copy, args.pdf, only):
-        if only is None and leaf < start_leaf:
-            continue
+    for leaf, url, canvas, image in leaves(copy, args.pdf, only, start_leaf=start_leaf):
         if image is None:
             report.append({"leaf": leaf, "side": "both", "skipped": "download failed"})
             continue

@@ -272,13 +272,13 @@ KNOWN: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "yupian-yuan",
-        "note": "大廣益會玉篇（元延祐二年 1315 圓沙書院刻本，中國國家圖書館藏・中華再造善本影印）headwords aligned against HDIC's "
-                "Songben Yupian table (scripts/cut_stream_headwords.py).",
+        "note": "大廣益會玉篇（元延祐二年 1315 圓沙書院刻本，中國國家圖書館藏・中華再造善本影印）headwords matched against HDIC's "
+                "Songben Yupian radicals (scripts/cut_radical_headwords.py).",
     },
     {
         "name": "yupian-ming",
-        "note": "大廣益會玉篇（明宣德六年 1431 清江書堂刊本，國立國會圖書館藏 寄別5-8-1-4）headwords aligned against HDIC's "
-                "Songben Yupian table (scripts/cut_stream_headwords.py).",
+        "note": "大廣益會玉篇（明宣德六年 1431 清江書堂刊本，國立國會圖書館藏 寄別5-8-1-4）headwords matched against HDIC's "
+                "Songben Yupian radicals (scripts/cut_radical_headwords.py).",
     },
     {
         "name": "longkan-song",

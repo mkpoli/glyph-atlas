@@ -178,11 +178,7 @@ def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[t
         cached_rows = {r.url: r for r in images._read_index(cache) if r.superseded_by is None}
         index = 0
         for pid in pids:
-            try:
-                manifest = fetch_manifest(f"https://dl.ndl.go.jp/api/iiif/{pid}/manifest.json")
-            except DownloadError as exc:
-                print(json.dumps({"pid": pid, "error": str(exc)}, ensure_ascii=False), flush=True)
-                continue
+            manifest = fetch_manifest(f"https://dl.ndl.go.jp/api/iiif/{pid}/manifest.json")
             for canvas in canvases(manifest):
                 index += 1
                 if only is not None and index not in only:
@@ -194,6 +190,8 @@ def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[t
                     if path is None or not path.is_file():
                         images.fetch(url)
                         path = images.path_for(url)
+                    if path is None:
+                        raise images.ImageError(f"cached image missing for {url}")
                     image = Image.open(path).convert("RGB")
                 except (DownloadError, images.ImageError, OSError) as exc:
                     print(json.dumps({"leaf": index, "error": str(exc)}, ensure_ascii=False), flush=True)
