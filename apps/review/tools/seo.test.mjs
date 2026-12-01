@@ -135,10 +135,16 @@ describe('search indexing', () => {
     }
     expect(body).toContain('Sitemap: https://atlas.test/sitemap.xml')
   })
-  it('keeps SEO link crawlers out of crop media', async () => {
+  it('keeps SEO link crawlers out of crop media while preserving all other disallows', async () => {
     const body = await robots({ url: new URL('https://atlas.test/robots.txt') }).text()
+    const [seoGroup] = body.split('\n\n')
     for (const bot of ['AhrefsBot', 'SemrushBot', 'MJ12bot']) {
-      expect(body).toContain(`User-agent: ${bot}\nDisallow: /atlas/media/`)
+      expect(seoGroup).toContain(`User-agent: ${bot}`)
     }
+    expect(seoGroup).toContain('Disallow: /atlas/media/')
+    expect(seoGroup).toContain('Disallow: /atlas\n')
+    expect(seoGroup).toContain('Disallow: /sequence/\n')
+    expect(seoGroup).toContain('Disallow: /*/sequence/')
+    expect(seoGroup).not.toContain('Allow: /atlas/media/')
   })
 })

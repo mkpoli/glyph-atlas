@@ -140,18 +140,29 @@ export async function mediaPlace(env: Env, key: string, ctx?: ExecutionContext, 
   }, ctx, now);
 }
 
+function etagMatches(header: string | null, key: string): boolean {
+  if (!header) return false;
+  if (header.trim() === '*') return true;
+  // RFC 9110 weak comparison: scan quoted entity-tags so commas inside quotes stay intact.
+  for (const match of header.matchAll(/(?:^|,)\s*(?:W\/)?"([^"]*)"(?=\s*(?:,|$))/g)) {
+    if (match[1] === key) return true;
+  }
+  return false;
+}
+
 // The image as the live route answers it: immutable under its key, with its key as the ETag. Null
 // when the map does not hold the key.
 export async function mediaResponse(env: Env, request: Request, key: string, ctx: ExecutionContext): Promise<Response | null> {
   const cacheKey = new Request(`${new URL(request.url).origin}/atlas/media/${key}.webp`);
+  const ifNoneMatch = request.headers.get('if-none-match');
   const cached = await caches.default.match(cacheKey);
   if (cached) {
-    if (request.headers.get('if-none-match') === `"${key}"`) return new Response(null, { status: 304 });
+    if (etagMatches(ifNoneMatch, key)) return new Response(null, { status: 304 });
     return cached;
   }
   const place = await mediaPlace(env, key, ctx);
   if (!place) return null;
-  if (request.headers.get('if-none-match') === `"${key}"`) return new Response(null, { status: 304 });
+  if (etagMatches(ifNoneMatch, key)) return new Response(null, { status: 304 });
   let object: R2ObjectBody | null;
   try { object = await env.MEDIA.get(place.object, { range: { offset: place.offset, length: place.size } }); }
   catch (error) { throw new StorageUnavailable(`${place.object} could not be read`, { cause: error }); }

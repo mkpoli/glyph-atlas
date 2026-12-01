@@ -82,6 +82,12 @@ describe('new-layout images', () => {
     expect(reads.filter(name => name === 'packs/p.bin')).toHaveLength(1);
     const notModified = (await mediaResponse(env, new Request(url, { headers: { 'if-none-match': `"${key}"` } }), key, ctx))!;
     expect(notModified.status).toBe(304);
+    const listMatch = (await mediaResponse(env, new Request(url, { headers: { 'if-none-match': `"other,with,comma", W/"${key}"` } }), key, ctx))!;
+    expect(listMatch.status).toBe(304);
+    const starMatch = (await mediaResponse(env, new Request(url, { headers: { 'if-none-match': '*' } }), key, ctx))!;
+    expect(starMatch.status).toBe(304);
+    const mismatch = (await mediaResponse(env, new Request(url, { headers: { 'if-none-match': `"other", "${key}x"` } }), key, ctx))!;
+    expect(mismatch.status).toBe(200);
   });
 
   it('serve a key published after the shard was read, from one read straight to R2', async () => {
