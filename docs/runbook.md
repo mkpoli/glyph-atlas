@@ -187,6 +187,10 @@ for t in 龙龛手镜 新修玉篇; do mkdir -p cache/qingque-data/data/古辞�
 F=<serif CJK font>,cache/fonts/PlangothicP1-Regular.ttf,cache/fonts/PlangothicP2-Regular.ttf
 uv run scripts/cut_table_headwords.py longkan-shoujing song work/longkan-song --table cache/qingque-data --pdf <folder of the Commons PDF> \
   --fonts "$F" --report work/longkan-song.report.json
+uv run scripts/cut_table_headwords.py longkan-shoujing goryeo work/longkan-goryeo --table cache/qingque-data \
+  --fonts "$F" --report work/longkan-goryeo.report.json
+uv run scripts/cut_table_headwords.py longkan-shoujing koten work/longkan-koten --table cache/qingque-data \
+  --fonts "$F" --report work/longkan-koten.report.json
 uv run scripts/cut_table_headwords.py xinxiu-yupian jin work/yupian-jin --table cache/qingque-data --pdf <folder of the Commons PDF> \
   --fonts "$F" --report work/yupian-jin.report.json
 ```

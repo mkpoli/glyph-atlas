@@ -54,12 +54,20 @@ export function bookSays(book: Json, word: string): boolean {
   return false;
 }
 
-// A book never changes between publications, so an isolate builds the list once per publication: the
-// root layout asks whether books exist on every page, and that probe must not read the catalogue again.
+// A book never changes between publications, so an isolate and the edge keep the list once per
+// publication: the root layout asks whether books exist on every page, and cold isolates across PoPs
+// must read the edge copy rather than scanning `pages` in D1.
 type Index = { pub: string; books: Json[] };
+const BOOKS_EDGE_SECONDS = 86400;
+const booksEdge = (pub: string) => new Request(`https://glyphatlas.org/_books/${encodeURIComponent(pub)}`);
 let held: { pub: string; read: Promise<Index> } | null = null;
 
-async function build(env: Env, pub: string, counts: Map<number, [number, number]>): Promise<Index> {
+async function build(env: Env, pub: string, counts: Map<number, [number, number]>, ctx?: ExecutionContext): Promise<Index> {
+  const edge = booksEdge(pub);
+  const cached = typeof caches !== 'undefined'
+    ? await caches.default.match(edge).then(hit => hit ? hit.json() as Promise<Json[]> : null).catch(() => null)
+    : null;
+  if (Array.isArray(cached)) return { pub, books: cached };
   const [rows, pages, dates] = await env.ATLAS.batch([
     env.ATLAS.prepare('SELECT id,key,title FROM books'),
     env.ATLAS.prepare("SELECT book,count(*) AS n,sum(substr(key,1,7)='corpus:') AS corpus FROM pages GROUP BY book"),
@@ -81,13 +89,20 @@ async function build(env: Env, pub: string, counts: Map<number, [number, number]
     const x = String(a.title ?? a.id).toLowerCase(), y = String(b.title ?? b.id).toLowerCase();
     return x < y ? -1 : x > y ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   });
+  if (typeof caches !== 'undefined') {
+    const put = caches.default.put(edge, Response.json(books, {
+      headers: { 'cache-control': `public, max-age=${BOOKS_EDGE_SECONDS}, immutable` },
+    })).catch(() => {});
+    if (ctx) ctx.waitUntil(put);
+    else await put;
+  }
   return { pub, books };
 }
 
-async function index(env: Env): Promise<Index> {
+async function index(env: Env, ctx?: ExecutionContext): Promise<Index> {
   const { pub, books } = await bookCounts(env);
   if (held?.pub === pub) return held.read;
-  const read = build(env, pub, books);
+  const read = build(env, pub, books, ctx);
   held = { pub, read };
   read.catch(() => { if (held?.read === read) held = null; });
   return read;
@@ -127,9 +142,9 @@ const json = (value: unknown, status = 200) => Response.json(value, { status,
   headers: { 'cache-control': 'public, max-age=60', 'x-content-type-options': 'nosniff' } });
 
 /** `/atlas/books` and `/atlas/books/{key}`, or null for another path. */
-export async function booksRoute(env: Env, url: URL): Promise<Response | null> {
+export async function booksRoute(env: Env, url: URL, ctx?: ExecutionContext): Promise<Response | null> {
   if (url.pathname === '/atlas/books' || url.pathname === '/atlas/books/') {
-    const { books } = await index(env);
+    const { books } = await index(env, ctx);
     return json(list(books, url.searchParams));
   }
   if (!url.pathname.startsWith('/atlas/books/')) return null;

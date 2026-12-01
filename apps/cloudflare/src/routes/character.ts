@@ -564,7 +564,7 @@ function galleryQuery(kind: 0 | 1, g: Gallery, dated: YearOptions | null, compos
 }
 
 /** The collection's crops of a character, its family or its variants (`/layers/occurrences`). */
-export async function occurrences(env: Env, card: Card, q: URLSearchParams) {
+export async function occurrences(env: Env, card: Card, q: URLSearchParams, ctx?: ExecutionContext) {
   const { data } = card, limit = integer(q, 'limit', 24, 200), after = paging(q), group = styleGroup(q);
   if (q.get('visual_group')) throw new Problem(422, 'Filter the corpus gallery by visual group.');
   const state = await stateCode(env, q.get('state')), withheld = q.get('withheld') === 'show';
@@ -574,7 +574,7 @@ export async function occurrences(env: Env, card: Card, q: URLSearchParams) {
   const g = await galleryOf(env, card, scope);
   const query = galleryQuery(0, g, dated, dated?.axis === 'composed' ? await composedYears(env) : undefined, { group, state, withheld, after, limit });
   const [cells, page] = await Promise.all([cellsOf(env, g, 0), paged(() => galleryPage(env, query))]);
-  const items = await listingItems(env, page.ids);
+  const items = await listingItems(env, page.ids, { ctx });
   const head = { ...data.candidates, query: data.code_point, code_point: data.code_point };
   const c = counted(cells, cell => state === null || cell.state === state);
   if (widened) {
@@ -627,7 +627,7 @@ async function visualPage(env: Env, g: Gallery, q: GalleryQuery, code: number) {
 }
 
 /** The corpus glyphs of a character, its family or its variants (`/layers/candidates`). */
-export async function corpusOccurrences(env: Env, card: Card, q: URLSearchParams) {
+export async function corpusOccurrences(env: Env, card: Card, q: URLSearchParams, ctx?: ExecutionContext) {
   const { data, detail } = card, limit = integer(q, 'limit', 24, 200), after = paging(q), group = styleGroup(q);
   const scope: Scope = q.get('scope') === 'grapheme' ? 'grapheme' : q.get('scope') === 'variants' ? 'variants' : 'character';
   const widened = scope === 'variants', dated = widened ? null : yearOptions(q, fail), visual = q.get('visual_group');
@@ -643,7 +643,7 @@ export async function corpusOccurrences(env: Env, card: Card, q: URLSearchParams
     const c = dated ? await datedCounts(env, g, query, cells) : counted(cells, () => true);
     styles = plus(c.styles, c.withheld);
   }
-  const [items, members, filed] = await Promise.all([listingItems(env, page.ids), characterCounts(env, family.chars), filedCounts(env, family.filed)]);
+  const [items, members, filed] = await Promise.all([listingItems(env, page.ids, { ctx }), characterCounts(env, family.chars), filedCounts(env, family.filed)]);
   const glyphs = (cells: Cell[]) => cells.filter(c => c.kind === 1).reduce((n, c) => n + c.n, 0);
   // The family's glyphs with no character, and with them those a grapheme claim files in or out.
   const claimed = (char: boolean) => [...family.away.filter(r => (r.char !== null) === char).map(r => filedCell(r, -1)),
@@ -840,7 +840,7 @@ export async function bookGallery(env: Env, ctx: ExecutionContext, url: URL, too
     .forEach((result, i) => { for (const row of result.results) rows.get(bookOf.get(row.book)!)!.push({ ...row, kind: reads[i].kind }) });
   for (const list of rows.values()) list.sort((a, b) => a.kind - b.kind || a.shuffle - b.shuffle || a.id - b.id);
   const shown = [...rows.values()].flatMap(list => list.slice(0, per));
-  const items = new Map((await listingItems(env, shown.map(row => row.id))).map(item => [item.id, item]));
+  const items = new Map((await listingItems(env, shown.map(row => row.id), { ctx })).map(item => [item.id, item]));
   const last = page[page.length - 1];
   return { code_point: data.code_point, scope, per, total: found.length, styles, listed, style_groups: STYLE_NAMES, withheld: withheld ? null : back,
     groups: page.map(book => {
@@ -968,7 +968,7 @@ export async function chronology(env: Env, ctx: ExecutionContext, url: URL, tool
     const own = fewer(lists[0]), shown = new Map<number | null, number>();
     for (const row of own) shown.set(row.decade, (shown.get(row.decade) ?? 0) + 1);
     const glyphs = fewer(lists[1]).filter(row => row.r <= per - (shown.get(row.decade) ?? 0));
-    const [local, corpus] = await Promise.all([listingItems(env, own.map(r => r.id)), listingItems(env, glyphs.map(r => r.id))]);
+    const [local, corpus] = await Promise.all([listingItems(env, own.map(r => r.id), { ctx }), listingItems(env, glyphs.map(r => r.id), { ctx })]);
     const decadeOfCrop = new Map([...own, ...glyphs].map(r => [r.id, r.decade]));
     for (const item of local) bucketOf(decadeOfCrop.get(cropOf(item.id)!) ?? null).items.push({ ...item, origin: 'collection' });
     for (const item of corpus) bucketOf(decadeOfCrop.get(cropOf(item.id)!) ?? null).items.push({ ...item, origin: 'corpus' });

@@ -174,4 +174,25 @@ describe('new-layout listing items', () => {
     expect(reads.filter(key => key === bundleKey(page, 3))).toHaveLength(1);
     expect((await bundle(env, page, 3))?.bySlot.get(1)?.id).toBe('hk:b');
   });
+
+  it('keep corpus pack records at the edge and skip R2 on subsequent reads', async () => {
+    const before = (globalThis as any).caches, edge = new Map<string, Response>();
+    (globalThis as any).caches = { default: {
+      match: async (request: Request) => edge.get(request.url)?.clone(),
+      put: async (request: Request, response: Response) => { edge.set(request.url, response.clone()); },
+    } };
+    try {
+      const { env, reads, g } = setup();
+      const waited: Promise<unknown>[] = [];
+      const ctx = { waitUntil: (work: Promise<unknown>) => { waited.push(work); } } as unknown as ExecutionContext;
+      const first = await cropItems(env, [g], { ctx });
+      await Promise.all(waited);
+      expect(first).toHaveLength(1);
+      expect(reads.filter(key => key === 'packs/p.bin')).toHaveLength(1);
+      expect([...edge.keys()].some(url => url.includes('/_records/'))).toBe(true);
+      const second = await cropItems(env, [g], { ctx });
+      expect(second[0].source_id).toBe(first[0].source_id);
+      expect(reads.filter(key => key === 'packs/p.bin')).toHaveLength(1);
+    } finally { (globalThis as any).caches = before; }
+  });
 });

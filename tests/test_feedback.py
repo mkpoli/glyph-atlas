@@ -705,6 +705,8 @@ class TestShape:
         assert source_corpus_of("gy-ioc:w107b0601:0") == "guangyun-ioc"
         assert source_corpus_of("gy-song:w107b0601:0") == "guangyun-song"
         assert source_corpus_of("lk-song:2611-0:0") == "longkan-song"
+        assert source_corpus_of("lk-goryeo:2611-0:0") == "longkan-goryeo"
+        assert source_corpus_of("lk-koten:2611-0:0") == "longkan-koten"
         assert source_corpus_of("gy-photographs:w107b0601:0") == "guangyun-photographs"
         assert source_corpus_of("eo:0123456789abcdef0123") == "nogeoldae-eonhae"
         assert source_corpus_of("ks:0123456789abcdef0123") == "wikisource-ko-glyphs"
