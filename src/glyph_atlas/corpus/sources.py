@@ -141,6 +141,7 @@ UNIT_ID_PREFIXES = {
     "gy-song:": "guangyun-song",
     "lk-song:": "longkan-song",
     "lk-goryeo:": "longkan-goryeo",
+    "lk-koten:": "longkan-koten",
     "yp-jin:": "yupian-jin",
 }
 
@@ -170,6 +171,7 @@ ID_FAMILIES = {
     "guangyun-song": "guangyun-song",
     "longkan-song": "longkan-song",
     "longkan-goryeo": "longkan-goryeo",
+    "longkan-koten": "longkan-koten",
     "yupian-jin": "yupian-jin",
     "codh-tensho": "codh-tensho",
     "nogeoldae-eonhae": "nogeoldae-eonhae",
@@ -265,6 +267,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
     {
         "name": "longkan-goryeo",
         "note": "龍龕手鏡卷一 headwords on the 高麗本 facsimile (京城帝國大學法文學部影印, 1929, National Diet Library), labelled "
+                "from 青雀古籍's table of the book (scripts/cut_table_headwords.py). A label is the table's headword; the print may show a variant of it.",
+    },
+    {
+        "name": "longkan-koten",
+        "note": "龍龕手鏡 headwords on the 1934 日本古典全集 reprint of the 續古逸叢書本 Song edition (National Diet Library), labelled "
                 "from 青雀古籍's table of the book (scripts/cut_table_headwords.py). A label is the table's headword; the print may show a variant of it.",
     },
     {
