@@ -116,14 +116,11 @@ def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[t
     if copy.get("kind") == "ndl-iiif":
         pids = [str(p) for p in copy["pids"]] if copy.get("pids") else [str(copy["pid"])]
         cache = images.images_root()
+        # Direct index lookup avoids _held_files()'s per-row glob over all cached images.
         cached_rows = {r.url: r for r in images._read_index(cache) if r.superseded_by is None}
         index = 0
         for pid in pids:
-            try:
-                manifest = fetch_manifest(f"https://dl.ndl.go.jp/api/iiif/{pid}/manifest.json")
-            except DownloadError as exc:
-                print(json.dumps({"pid": pid, "error": str(exc)}, ensure_ascii=False), flush=True)
-                continue
+            manifest = fetch_manifest(f"https://dl.ndl.go.jp/api/iiif/{pid}/manifest.json")
             for canvas in canvases(manifest):
                 index += 1
                 if only is not None and index not in only:
@@ -218,7 +215,7 @@ def main() -> int:
     parser.add_argument("--table", type=Path, required=True)
     parser.add_argument("--pdf", type=Path)
     parser.add_argument("--fonts", required=True, help="comma-separated font files that draw the headwords, the first that has one used")
-    parser.add_argument("--leaves", help="comma-separated PDF page numbers")
+    parser.add_argument("--leaves", help="comma-separated page numbers or ranges (e.g. 107-217)")
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     source = yaml.safe_load((SOURCES / f"{args.source}.yaml").read_text(encoding="utf-8"))
