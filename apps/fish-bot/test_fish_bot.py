@@ -4707,5 +4707,15 @@ def test_deepseek_http_402_falls_back_to_gemini_while_local_spend_error_raises(t
     assert len(bot.gemini.turns) == 1
 
 
+def test_korean_self_name_and_call_aliases():
+    assert "대비어" in fish_bot.PERSONA_PROMPT
+    example = fish_bot.Config.load(fish_bot.Path(__file__).with_name("config.example.toml"))
+    for alias in ("대비어", "딥식이", "딥식아"):
+        assert alias in fish_bot.DEFAULT_ALIASES
+        assert alias in example.aliases
+    for line in ("대비어야 뭐해?", "딥식이 안녕", "딥식아 이 한자 알아?"):
+        assert fish_bot.call_of(event(line), USER, "大肥魚", (), fish_bot.DEFAULT_ALIASES) is not None, line
+
+
 
 
