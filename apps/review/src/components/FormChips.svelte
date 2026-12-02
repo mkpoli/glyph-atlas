@@ -9,15 +9,17 @@
   import FormText from './FormText.svelte'
   import { chipsOf } from '../lib/formOffers.js'
   import IdsLabel from './IdsLabel.svelte'
-  let { forms = [], groups = null, chosen = null, current = null, disabled = false, label = '', title = form => form, onchoose, open = new Map(), onopen = () => {}, children = null } = $props()
+  let { forms = [], groups = null, chosen = null, current = null, likely = [], disabled = false, label = '', title = form => form, onchoose, open = new Map(), onopen = () => {}, children = null } = $props()
   const KEYS = '1234567890'
   const charOf = form => typeof form === 'string' ? form : form.char
   const place = $derived(new Map((groups ? chipsOf(groups) : forms).map((form, i) => [charOf(form), i])))
+  const likelyRank = $derived(new Map(likely.map((char, i) => [char, i + 1])))
 </script>
 
 {#snippet chip(form)}
   {@const char = charOf(form)}
-  <button type="button" class="form-chip" class:chosen={chosen === char} class:current={current === char && chosen == null} {disabled}
+  {@const rank = likelyRank.get(char)}
+  <button type="button" class="form-chip" class:chosen={chosen === char} class:current={current === char && chosen == null} class:likely={Boolean(rank)} class:likely-top={rank === 1} data-likely={rank ?? undefined} {disabled}
     aria-pressed={chosen === char || (current === char && chosen == null)} onclick={() => onchoose(char)} title={title(char)} aria-label={title(char)}>
     <FormText text={char} script={typeof form === 'string' ? '' : form.script} lang={typeof form === 'string' ? '' : form.lang} />{#if form.proposed}<sup aria-hidden="true">*</sup>{/if}{#if place.get(char) < KEYS.length}<kbd>{KEYS[place.get(char)]}</kbd>{/if}
   </button>
@@ -59,6 +61,10 @@
   .form-chip:not(:disabled):hover{border-color:var(--accent)}
   .form-chip.form-open{border-style:dashed;color:var(--muted)}
   .form-chip.current{border-color:var(--line-strong)}
+  .form-chip.likely{border-color:color-mix(in srgb,var(--proposed) 50%,var(--line));background:color-mix(in srgb,var(--proposed) 7%,var(--surface))}
+  .form-chip.likely::before{content:'';position:absolute;top:4px;left:4px;width:5px;height:5px;border-radius:50%;background:color-mix(in srgb,var(--proposed) 65%,transparent);pointer-events:none}
+  .form-chip.likely-top{border-color:var(--proposed);background:color-mix(in srgb,var(--proposed) 13%,var(--surface))}
+  .form-chip.likely-top::before{width:6px;height:6px;background:var(--proposed)}
   .form-chip.chosen{border:2px solid var(--accent);padding:3px 9px;background:var(--accent-light)}
   .form-chip sup{position:absolute;top:4px;right:4px;font-size:11px;line-height:1;color:var(--muted)}
   .form-chip kbd{font-family:ui-monospace,monospace;font-size:9px;color:var(--muted)}

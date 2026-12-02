@@ -84,6 +84,7 @@ export function listForms(char) {
       const seen = new Set(members.map(m => m.char))
       const fresh = list => list.filter(item => !seen.has(item.char) && seen.add(item.char))
       return { members, variants: fresh(variants), related: fresh(related), derived: fresh(derived),
+        head: card?.grapheme?.char ?? null,
         family: family.map(v => v.char),
         alike: [...alike.figures.map(figureEntry), ...alike.shapes.map(shapeEntry),
           ...[...family, ...found.items ?? [], ...found.related ?? []].filter(twin)

@@ -28,6 +28,8 @@
   import IdsComposer from './IdsComposer.svelte'
   import StructureDialog from './StructureDialog.svelte'
   import { baseOf, builtAs, listForms, listGrapheme, formOf } from '../lib/cropForms.js'
+  import { similar } from '../lib/client.js'
+  import { needsFormHint, similarForms } from '../lib/lookAlikes.js'
   import { proposed, standing, structureTarget } from '../lib/structures.js'
   import { chipsOf, groupForms } from '../lib/formOffers.js'
   import { NO_FORMS, barKey, foldGroups, listedOf } from '../lib/graphemeBar.js'
@@ -122,10 +124,20 @@
   // The 構形 named under the bar: what the crop is built as, and the reader's own word while a form stands.
   const builtShown = $derived(built.length ? built : mineBuilt ? [mineBuilt] : [])
   const open = $derived(chosen && typeof chosen === 'object' ? chosen : null)
+  // Visually similar neighbours point to likely forms when the crop has no specific form of its grapheme yet.
+  const hinted = $derived(Boolean(crop?.id && ready && bar.length > 1
+    && needsFormHint(crop, listed.head ?? listed.of ?? graphemeChar(crop), { unformed: Boolean(subject || (claimed && apart)) })))
+  let alikeResult = $state({ id: null, result: null })
+  $effect(() => {
+    const id = crop?.id
+    if (!hinted || !id || alikeResult.id === id) return
+    similar(id).then(result => { if (crop?.id === id) alikeResult = { id, result } }, () => {})
+  })
+  const likely = $derived(hinted && alikeResult.id === crop?.id ? similarForms(alikeResult.result, bar.map(chip => chip.char), { alike: listed.alike }) : [])
   const barGroups = $derived(groupForms(bar, { structureOf, related: relatedChars, own: (ownStructure?.part ?? ownStructure)?.id ?? built[0]?.structure, proposed }))
   // What a whole grapheme's bar folds away: never a form or a 構形 the crop has or the reader chose, nor a
-  // form its source names.
-  const folded = $derived(listed.chips ? foldGroups(barGroups, { keep: new Set([...listed.focal, current, typeof chosen === 'string' ? chosen : '', ...added.map(form => form.char)]),
+  // form its source names, nor a form similarity points to.
+  const folded = $derived(listed.chips ? foldGroups(barGroups, { keep: new Set([...listed.focal, current, typeof chosen === 'string' ? chosen : '', ...added.map(form => form.char), ...likely]),
     structures: new Set([open?.structure, ...builtShown.map(value => value.structure)]) }) : { shown: barGroups, hidden: [] })
   const shownGroups = $derived(expanded ? barGroups : folded.shown)
   const hidden = $derived(chipsOf(folded.hidden).length)
@@ -194,7 +206,7 @@
 <div class="crop-form" bind:this={root} style:min-height={held.height ? held.height + 'px' : null}>
   <div class="form-row copyable" class:captioned>
     {#if !ready && failed}<p class="form-unread" role="alert">{t('layers.readError')}<button type="button" class="quiet-link" onclick={() => attempt++}>{t('common.retry')}</button></p>{/if}
-    <FormChips groups={shownGroups} open={shapes} onopen={leaveOpen} {chosen} {current} {disabled} label={whole && !current ? t('corpus.assign.label') : t('quiz.forms.label', { char: written })} title={chipTitle} onchoose={choose}>
+    <FormChips groups={shownGroups} open={shapes} onopen={leaveOpen} {chosen} {current} {likely} {disabled} label={whole && !current ? t('corpus.assign.label') : t('quiz.forms.label', { char: written })} title={chipTitle} onchoose={choose}>
       {#if !others}<CopyValue value={open ? open.label ?? written : chosen ?? (current || (unassigned ? '' : subject ?? written))} />{/if}
       {#if hidden}<button type="button" class="form-more" aria-expanded={expanded} onclick={() => expanded = !expanded}>{expanded ? '−' : '+'}{hidden}<small>· {t('chips.structure')} {folded.hidden.length}</small></button>{/if}
     </FormChips>
