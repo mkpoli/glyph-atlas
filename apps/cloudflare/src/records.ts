@@ -25,17 +25,42 @@ export function recordRanges(pointers: RecordPointer[]): { object: string; offse
   return ranges;
 }
 export const recordKey = (p: RecordPointer) => `${p.object}:${p.offset}:${p.size}`;
-// The records behind many pointers, by recordKey, read RECORD_STREAMS ranges at a time.
-export async function readRecords(env: Env, pointers: RecordPointer[]): Promise<Map<string, Json>> {
+const RECORD_EDGE_SECONDS = 86400;
+const recordEdge = (p: RecordPointer) =>
+  new Request(`https://glyphatlas.org/_records/${encodeURIComponent(p.object)}/${p.offset}/${p.size}`);
+// The records behind many pointers, by recordKey: read from the edge when kept, with misses fetched in
+// coalesced ranges RECORD_STREAMS at a time. Pack slices are immutable under their pointer.
+export async function readRecords(env: Env, pointers: RecordPointer[], ctx?: ExecutionContext): Promise<Map<string, Json>> {
   const raw = new Map<string, Json>(), decoder = new TextDecoder();
-  const ranges = recordRanges(pointers);
+  const unique = new Map<string, RecordPointer>();
+  for (const p of pointers) if (p.size <= RECORD_MAX) unique.set(recordKey(p), p);
+  if (!unique.size) return raw;
+  const missed: RecordPointer[] = [];
+  if (typeof caches !== 'undefined') {
+    await Promise.all([...unique].map(async ([key, p]) => {
+      const hit = await caches.default.match(recordEdge(p)).then(r => r ? r.json() : null).catch(() => null);
+      if (hit !== null) raw.set(key, hit);
+      else missed.push(p);
+    }));
+  } else {
+    missed.push(...unique.values());
+  }
+  const ranges = recordRanges(missed);
   for (let start = 0; start < ranges.length; start += RECORD_STREAMS)
     await Promise.all(ranges.slice(start, start + RECORD_STREAMS).map(async range => {
       const object = await env.MEDIA.get(range.object, { range: { offset: range.offset, length: range.end - range.offset } });
       if (!object) return;
       const bytes = new Uint8Array(await object.arrayBuffer());
       for (const p of range.members) {
-        try { raw.set(recordKey(p), JSON.parse(decoder.decode(bytes.subarray(p.offset - range.offset, p.offset - range.offset + p.size)))) } catch { /* left out */ }
+        try {
+          const parsed = JSON.parse(decoder.decode(bytes.subarray(p.offset - range.offset, p.offset - range.offset + p.size)));
+          raw.set(recordKey(p), parsed);
+          if (ctx && typeof caches !== 'undefined') {
+            ctx.waitUntil(caches.default.put(recordEdge(p), Response.json(parsed, {
+              headers: { 'cache-control': `public, max-age=${RECORD_EDGE_SECONDS}, immutable` },
+            })).catch(() => {}));
+          }
+        } catch { /* left out */ }
       }
     }));
   return raw;

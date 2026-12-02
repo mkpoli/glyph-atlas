@@ -473,12 +473,12 @@ export const formCropsQuery = () => `SELECT c.crop FROM current_claims c JOIN cr
     AND c.status IN ('asserted','accepted','adjudicated') AND c.cut=k.cut+(r.x IS NOT NULL)
   GROUP BY c.crop ORDER BY c.crop LIMIT 500`;
 
-async function formGlyphs(env: Env, id: string, tools: FormTools) {
+async function formGlyphs(env: Env, id: string, tools: FormTools, ctx?: ExecutionContext) {
   const found = await env.ATLAS.prepare('SELECT f.id,r.scheme,r.value FROM forms f JOIN representations r ON r.id=f.anchor WHERE f.id=?')
     .bind(id).first<{ id: string; scheme: string; value: string }>();
   if (!found) tools.fail(404, 'No such form.');
   const rows = await env.ATLAS.prepare(formCropsQuery()).bind(id).all<{ crop: number }>();
-  const items = await listingItems(env, rows.results.map(row => row.crop));
+  const items = await listingItems(env, rows.results.map(row => row.crop), { ctx });
   return { id: found.id, scheme: found.scheme, form: found.value, count: items.length, items };
 }
 
@@ -508,7 +508,7 @@ export async function formsRoute(env: Env, request: Request, path: string, q: UR
   }
   if (path === '/atlas/forms/decisions.jsonl') return decisionLog(env);
   const formPath = path.match(/^\/atlas\/forms\/form\/([^/]+)$/);
-  if (formPath) return formGlyphs(env, decoded(formPath[1], tools), tools);
+  if (formPath) return formGlyphs(env, decoded(formPath[1], tools), tools, ctx);
   const familyPath = path.match(/^\/atlas\/forms\/families\/([^/]+)$/);
   if (familyPath) {
     const code = decoded(familyPath[1], tools), order = q.get('order') === 'size' ? 'size' : 'shape';

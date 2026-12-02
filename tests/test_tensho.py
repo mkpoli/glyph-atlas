@@ -210,7 +210,7 @@ def test_a_box_over_the_edge_is_cut_back_to_the_page(fixture, tmp_path):
 def test_a_volume_on_iiif_pages_names_the_service_and_reads_no_image(fixture, tmp_path):
     summary = collect_volume(fixture, tmp_path)
 
-    assert (summary["pages"], summary["units"], summary["seal"], summary["han"], summary["left_out"]) == (1, 2, 1, 1, 1)
+    assert (summary["pages"], summary["units"], summary["seal"], summary["parent"], summary["left_out"]) == (1, 2, 1, 1, 1)
     page = next(iter(tables.read(tmp_path / "out" / "pages.parquet", Page)))
     assert (page.id, page.image, page.width, page.height, page.sha256) == (
         "codh-tensho:TE00024:p0003", NDL_SERVICE, 5199, 3979, None)
@@ -233,7 +233,8 @@ def test_a_form_takes_the_one_seal_character_of_its_parent_or_stays_on_it(fixtur
         "source": "codh-tensho", "ref": "U+4E00_TE00024_0001_1_X2161_Y1330", "parent": "一", "equivalent": "一",
         "placed": "equivalent", "box": "2161,1330,148,245"}
     assert (kept.unicode, kept.text_source, kept.script, kept.style, kept.review) == (
-        "U+8331", "茱", Script.HAN, "seal", ReviewState.TRANSCRIBER)
+        "U+8331", "茱", Script.SEAL, "seal", ReviewState.TRANSCRIBER)
+    assert kept.meta == {"label_scope": "grapheme"}
     assert kept.upstream == {
         "source": "codh-tensho", "ref": "U+8331_TE00024_0001_1_X2165_Y1700", "parent": "茱", "placed": "parent",
         "box": "2165,1700,150,240"}

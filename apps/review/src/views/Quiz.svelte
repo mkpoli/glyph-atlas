@@ -14,7 +14,7 @@
   import Glyph from '../components/Glyph.svelte'
   import CropReview from '../components/CropReview.svelte'
   import CropForm from '../components/CropForm.svelte'
-  import { markForms, unmarkForms } from '../lib/cropForms.js'
+  import { listGrapheme, markForms, unmarkForms } from '../lib/cropForms.js'
   import { styleCrops, styleOf, unstyleCrops } from '../lib/cropStyle.js'
   import QuizFocus from '../components/QuizFocus.svelte'
   import CopyId from '../components/CopyId.svelte'
@@ -129,6 +129,9 @@
   // it was dealt, since its cursor goes on in the same list. A visit that names no round takes the last choice.
   let onlySuspects = $state(false)
   const suspectsParam = only => only ? { suspects: 'only' } : {}
+  // Leave seal-script crops out of Quick Review when the reader asks (`group=not:seal`).
+  let excludeSeal = $state(false)
+  const sealParam = noSeal => noSeal ? { group: 'not:seal' } : {}
   // Turning the choice leaves the round as any way out does, its crops recorded; Back returns to it.
   async function toggleSuspects() {
     if (saving || loading || selection.length || step !== 'select') return
@@ -136,6 +139,13 @@
     const only = !onlySuspects
     await load({ target: grapheme || null, only })
     if (onlySuspects === only) remember('atlas.quiz.suspects-only', only)
+  }
+  async function toggleExcludeSeal() {
+    if (saving || loading || selection.length || step !== 'select') return
+    if (!(await record())) return
+    const noSeal = !excludeSeal
+    await load({ target: grapheme || null, noSeal })
+    if (excludeSeal === noSeal) remember('atlas.quiz.exclude-seal', noSeal)
   }
   const selection = $derived(Object.keys(selected).filter(id => selected[id]))
   // A crop skipped in the review step stays selected so the reader can go back to it, but it is no
@@ -174,7 +184,7 @@
   const canNext = $derived(rounds.some(c => c.pending > 0 && c.label !== grapheme))
   function snapshot() {
     return $state.snapshot({ grapheme, members, items, choices, selected, skipped, recorded, keptHere, markedAs, suggestions, contextSuggestions,
-      roundId, roundSeed, hasMore, nextCursor, onlySuspects, production, summary: data, entry })
+      roundId, roundSeed, hasMore, nextCursor, onlySuspects, excludeSeal, production, summary: data, entry })
   }
   function checkpoint() {
     if (historyIndex >= 0) history[historyIndex] = snapshot()
@@ -183,7 +193,7 @@
     production = round.production; data = round.summary
     grapheme = round.grapheme; members = round.members; items = round.items; choices = round.choices; selected = round.selected
     skipped = round.skipped; recorded = round.recorded ?? {}; keptHere = round.keptHere ?? {}; markedAs = round.markedAs ?? {}; suggestions = round.suggestions; contextSuggestions = round.contextSuggestions
-    roundId = round.roundId; roundSeed = round.roundSeed; hasMore = round.hasMore; nextCursor = round.nextCursor ?? null; onlySuspects = round.onlySuspects ?? false
+    roundId = round.roundId; roundSeed = round.roundSeed; hasMore = round.hasMore; nextCursor = round.nextCursor ?? null; onlySuspects = round.onlySuspects ?? false; excludeSeal = round.excludeSeal ?? false
     entry = round.entry ?? null
     loaded = {}; failed = {}; viewed = {}; step = 'select'; at = 0; error = ''; errorStatus = 0; categoryOpen = false
     anchor = null; formDone = null; formError = ''
@@ -206,9 +216,9 @@
   function address(how) {
     // Back or Forward came while this round was being dealt or saved: the page follows that entry instead.
     if (page.state !== followedState) return
-    const state = { round: { entry, grapheme, production, suspects: onlySuspects } }
+    const state = { round: { entry, grapheme, production, suspects: onlySuspects, excludeSeal } }
     followedState = state
-    ;(how === 'push' && addressed ? pushState : replaceState)(localize(roundAddress(grapheme, production, onlySuspects)), state)
+    ;(how === 'push' && addressed ? pushState : replaceState)(localize(roundAddress(grapheme, production, onlySuspects, excludeSeal)), state)
     addressed = true
   }
   // Back and Forward bring the entry's round back, once nothing is being dealt or saved: from this page's
@@ -224,28 +234,29 @@
     const { path } = delocalize(location.pathname), key = path.startsWith('/review/') ? unslug(path.slice(8)) : null
     const query = new URLSearchParams(location.search)
     return { entry: null, grapheme: key ?? '', production: query.get('production') ?? '',
-      suspects: query.get('suspects') === 'only' || !key && stored('atlas.quiz.suspects-only', false) === true }
+      suspects: query.get('suspects') === 'only' || !key && stored('atlas.quiz.suspects-only', false) === true,
+      excludeSeal: query.get('group') === 'not:seal' || (!key && !query.has('group') && stored('atlas.quiz.exclude-seal', false) === true) }
   }
   function follow(round) {
     if (round.entry && round.entry === entry) return
     const index = round.entry ? history.findIndex(each => each.entry === round.entry)
       : history.findLastIndex(each => each.grapheme === round.grapheme && each.production === materialOf(round.production)
-        && each.onlySuspects === Boolean(round.suspects))
+        && each.onlySuspects === Boolean(round.suspects) && each.excludeSeal === Boolean(round.excludeSeal))
     if (index >= 0 && index === historyIndex) address('replace')
     else if (index >= 0) visit(index, { followed: true })
-    else load({ target: round.grapheme || null, scope: materialOf(round.production), how: 'replace', only: Boolean(round.suspects) })
+    else load({ target: round.grapheme || null, scope: materialOf(round.production), how: 'replace', only: Boolean(round.suspects), noSeal: Boolean(round.excludeSeal) })
   }
   async function chooseCategory(target) {
     categoryOpen = false
     if (target === grapheme || saving) return
     if (!(await record())) return
-    const previous = history.findLastIndex(round => round.grapheme === target && round.production === production && round.onlySuspects === onlySuspects)
+    const previous = history.findLastIndex(round => round.grapheme === target && round.production === production && round.onlySuspects === onlySuspects && round.excludeSeal === excludeSeal)
     if (previous >= 0) visit(previous)
     else load({ target })
   }
   /** Deals a round: of `target`, or the next. A target's key may have been a grapheme's and be a member's since
    *  (one an address or a kept round names): its grapheme's round is dealt. */
-  async function load({ target = null, replace = false, scope = production, seed: dealt = null, how = replace ? 'replace' : 'push', only = onlySuspects } = {}) {
+  async function load({ target = null, replace = false, scope = production, seed: dealt = null, how = replace ? 'replace' : 'push', only = onlySuspects, noSeal = excludeSeal } = {}) {
     checkpoint()
     // A round dealt again in place keeps its history entry.
     const kept = replace ? entry : null
@@ -253,7 +264,7 @@
     loading = true; loadingMore = false; error = ''; errorStatus = 0; categoryOpen = false
     try {
       const [summary, named] = await Promise.all([
-        catalogue({ purpose: 'review', production: scope, limit: 0, state: 'pending', ...suspectsParam(only) }),
+        catalogue({ purpose: 'review', production: scope, limit: 0, state: 'pending', ...suspectsParam(only), ...sealParam(noSeal) }),
         target ? layerCharacter(target, 'none').then(ledTo).catch(() => target) : target])
       if (closed || id !== requestId) return
       // A summary of suspects alone counts for a round it deals, and not for the one on screen.
@@ -271,16 +282,16 @@
       const round = await dealtRound(available, named,
         left => nextGrapheme(left, scope === production ? grapheme : '', history.filter(r => r.production === scope), randomSeed()),
         key => firstCrops(cursor => catalogue({ purpose: 'review', production: scope, grapheme: key, state: 'pending', limit: ROUND_BATCH, seed,
-          ...suspectsParam(only), ...(cursor ? { cursor } : {}) }), away), () => closed || id !== requestId)
+          ...suspectsParam(only), ...sealParam(noSeal), ...(cursor ? { cursor } : {}) }), away), () => closed || id !== requestId)
       if (closed || id !== requestId) return
       const { chosen, result } = round
-      // Opened on suspects alone, or taken to a material, with none to deal, a round deals the rest.
-      if (!chosen && only && (!grapheme || scope !== production)) return await load({ target, replace, scope, seed: dealt, how, only: false })
+      // Opened on suspects alone, or taken to a material/script filter, with none to deal, a round deals the rest.
+      if (!chosen && only && (!grapheme || scope !== production || noSeal !== excludeSeal)) return await load({ target, replace, scope, seed: dealt, how, only: false, noSeal })
       if (!chosen) {
-        if (scope !== production) {
+        if (scope !== production || noSeal !== excludeSeal) {
           restoreRound({ grapheme: '', members: [], items: [], choices: {}, selected: {}, skipped: {}, suggestions: {},
             contextSuggestions: {}, roundId: crypto.randomUUID(), roundSeed: randomSeed(), hasMore: false,
-            onlySuspects: only, production: scope, summary })
+            onlySuspects: only, excludeSeal: noSeal, production: scope, summary })
           historyIndex = -1
           address(how)
         } else {
@@ -293,7 +304,7 @@
       }
       restoreRound({ grapheme: chosen, members: result.grapheme?.members ?? [graphemeText(chosen)], items: arranged(numbered(unique(result.items), 0, graphemeText(chosen))), choices: {}, selected: {}, skipped: {},
         suggestions: {}, contextSuggestions: {}, roundId: crypto.randomUUID(), roundSeed: seed,
-        hasMore: Boolean(result.next), nextCursor: result.next ?? null, onlySuspects: only,
+        hasMore: Boolean(result.next), nextCursor: result.next ?? null, onlySuspects: only, excludeSeal: noSeal,
         production: scope, summary })
       entry = kept ?? crypto.randomUUID()
       address(how)
@@ -320,7 +331,7 @@
       // A page asks for no more than the batch has room for, since the cursor moves past every crop dealt.
       while (additions.length < batchLimit && cursor) {
         const room = batchLimit - additions.length
-        const result = await catalogue({ purpose: 'review', production, grapheme, state: 'pending', limit: room, cursor, seed: roundSeed, ...suspectsParam(onlySuspects) })
+        const result = await catalogue({ purpose: 'review', production, grapheme, state: 'pending', limit: room, cursor, seed: roundSeed, ...suspectsParam(onlySuspects), ...sealParam(excludeSeal) })
         if (closed || id !== requestId || round !== roundId) return
         const fresh = unique(result.items).filter(item => !seen.has(item.id))
         additions.push(...fresh)
@@ -343,8 +354,8 @@
     if (!target) { references = []; return }
     try {
       const [checked, seen] = await Promise.all([
-        catalogue({ purpose: 'review', production: scope, grapheme: target, state: 'checked', limit: REFERENCE_LIMIT, seed: roundSeed }),
-        catalogue({ purpose: 'review', production: scope, grapheme: target, state: 'seen', limit: REFERENCE_LIMIT, seed: roundSeed }),
+        catalogue({ purpose: 'review', production: scope, grapheme: target, state: 'checked', limit: REFERENCE_LIMIT, seed: roundSeed, ...sealParam(excludeSeal) }),
+        catalogue({ purpose: 'review', production: scope, grapheme: target, state: 'seen', limit: REFERENCE_LIMIT, seed: roundSeed, ...sealParam(excludeSeal) }),
       ])
       if (closed || round !== roundId) return
       references = mergeReferences(checked.items ?? [], seen.items ?? [])
@@ -410,6 +421,18 @@
   let formError = $state(''), formDone = $state(null)
   // The style chosen in the selection bar: given with the next form, or alone.
   let formStyle = $state(null)
+  // The forms the bar offers a selection: those the inspector offers a crop of the round's grapheme
+  // (`listGrapheme`), its members until they are read and where they cannot be, with the character each names.
+  let barRead = $state({ of: '', chips: [], bases: null })
+  $effect(() => {
+    const char = graphemeChar
+    if (!char) return
+    let live = true
+    listGrapheme(char, [char]).then(found => { if (live) barRead = { of: char, chips: found.chips ?? [], bases: found.bases ?? null } }, () => {})
+    return () => { live = false }
+  })
+  const barForms = $derived(barRead.of === graphemeChar && barRead.chips.length ? barRead.chips : members)
+  const barNames = $derived(barRead.of === graphemeChar ? barRead.bases : null)
   /** Give `chosen` the style, after what the same press gave them (`done`); the crops keep their place in the round
    *  and take the revision the style left. Crops just corrected are styled as they stand. */
   async function styleChosen(chosen, style, done = null) {
@@ -432,10 +455,11 @@
     return styleChosen(markable.map(id => items.find(i => i.id === id)).filter(i => i && selectable(i.id)), formStyle)
   }
   const CORRECTION_BATCH = 144
-  async function assignForm(form, chosen, claims = {}, relabel = false) {
+  async function assignForm(form, chosen, claims = {}, relabel = false, named = undefined) {
     if (!chosen.length) return
-    const namesCharacter = relabel || (members.includes(form) && !isFigure(form) && !isDescription(form))
-    const characterOf = i => namesCharacter ? form : i.written_character || i.label
+    // `named` is the character the form names, given where the bar knows it (null: none, each crop keeps its own).
+    const namesCharacter = named !== undefined ? named !== null : relabel || (members.includes(form) && !isFigure(form) && !isDescription(form))
+    const characterOf = i => namesCharacter ? named ?? form : i.written_character || i.label
     const crops = chosen.filter(i => !((i.written_character || i.label) === characterOf(i) && i.state === 'checked'))
     // One run of batches for each character the crops are corrected to.
     const byCharacter = new Map()
@@ -490,7 +514,7 @@
    * crop's claim back, so the crop stands as it was. A crop whose claim is kept while writes are paused
    * leaves the selection, and the claim goes once they resume. Answers the error a claim stopped with.
    */
-  async function markClaimed(form, chosen) {
+  async function markClaimed(form, chosen, named = undefined) {
     if (!chosen.length) return null
     let marked = [], kept = [], failure = null
     saving = true
@@ -501,7 +525,7 @@
       const before = chosen.find(i => i.id === crop.id)
       return [crop.id, { form, replaced, before, crop: { ...before, ...crop } }]
     }))
-    await assignForm(form, Object.values(claims).map(claim => claim.crop), claims)
+    await assignForm(form, Object.values(claims).map(claim => claim.crop), claims, false, named)
     const lost = Object.values(claims).filter(claim => !markedAs[claim.crop.id])
     if (lost.length) await unmarkForms(lost).catch(() => {})
     const waited = kept.map(crop => crop.id)
@@ -510,11 +534,17 @@
     return failure
   }
   /** Mark the selection as `form`: a character by correction alone, a description claimed on each
-   *  crop first. */
+   *  crop first. A form of the bar names the character its chip stands for (`barNames`): a member itself,
+   *  a member's figure or regional shape that member, a variant outside the grapheme none, which is
+   *  claimed with the crops' own character kept. */
   async function markSelection(form) {
     if (saving || loading || step !== 'select') return
     const chosen = markable.map(id => items.find(i => i.id === id)).filter(i => i && selectable(i.id)), style = formStyle
-    if (isDescription(form) || isFigure(form)) {
+    const named = barNames?.has(form) ? barNames.get(form) : undefined
+    if (named !== undefined && !(named === form && !isDescription(form) && !isFigure(form))) {
+      const failure = await markClaimed(form, chosen, named)
+      if (failure) formError = failure.status === 429 ? t('bulk.tooMany') : failure.status === 409 ? t('bulk.changed') : failure.message
+    } else if (isDescription(form) || isFigure(form)) {
       const failure = await markClaimed(form, chosen)
       if (failure) formError = failure.status === 429 ? t('bulk.tooMany') : failure.status === 409 ? t('bulk.changed') : failure.message
     } else await assignForm(form, chosen, {}, true)
@@ -875,7 +905,7 @@
   const CARRIED = 'atlas.quiz.carried'
   function reloadKeepingRound() {
     try {
-      sessionStorage.setItem(CARRIED, JSON.stringify({ at: Date.now(), grapheme, production, suspects: onlySuspects, seed: roundSeed,
+      sessionStorage.setItem(CARRIED, JSON.stringify({ at: Date.now(), grapheme, production, suspects: onlySuspects, excludeSeal, seed: roundSeed,
         ...$state.snapshot({ choices, selected, skipped }) }))
     } catch { /* The page reloads without the choices. */ }
     location.reload()
@@ -887,7 +917,7 @@
     catch { return null }
   }
   async function resume(round) {
-    await load({ target: round.grapheme || null, scope: materialOf(round.production), seed: round.seed, how: 'replace', only: Boolean(round.suspects) })
+    await load({ target: round.grapheme || null, scope: materialOf(round.production), seed: round.seed, how: 'replace', only: Boolean(round.suspects), noSeal: Boolean(round.excludeSeal) })
     // Only the crops dealt again: a crop decided elsewhere meanwhile has left the round.
     const dealt = new Set(items.map(item => item.id))
     const here = map => Object.fromEntries(Object.entries(map ?? {}).filter(([id]) => dealt.has(id)))
@@ -921,7 +951,7 @@
     saving = true; error = ''; errorStatus = 0
     try {
       const kept = await keptWhilePaused(request('/atlas/rounds', { id: roundId, grapheme, answers, seen, skipped: passed }))
-      last = { id: roundId, count: answers.length, grapheme, production, suspects: onlySuspects }
+      last = { id: roundId, count: answers.length, grapheme, production, suspects: onlySuspects, excludeSeal }
       remember('atlas.last-round', last); completed += answers.length
       if (!kept) announceSaved(answers.length + seen.length + passed.length, graphemeName)
       markRecorded(answers, 'flagged'); markRecorded(seen, 'seen'); markRecorded(passed, 'skip')
@@ -943,7 +973,7 @@
     saving = true; error = ''; errorStatus = 0
     try {
       const kept = await keptWhilePaused(request('/atlas/rounds', { id: roundId, grapheme, seen, skipped: passed }))
-      last = { id: roundId, count: 0, grapheme, production, suspects: onlySuspects }
+      last = { id: roundId, count: 0, grapheme, production, suspects: onlySuspects, excludeSeal }
       remember('atlas.last-round', last)
       if (!kept) announceSaved(seen.length + passed.length, graphemeName)
       markRecorded(seen, 'seen'); markRecorded(passed, 'skip')
@@ -966,9 +996,9 @@
       // Crops a publication changed since stay as published; the round keeps its count for them.
       const { refused } = kept ? { refused: 0 } : undoOutcome(await sent)
       // A round stored by an older version may name a scope the menu no longer offers.
-      const target = last.grapheme, only = Boolean(last.suspects), scope = MATERIALS.some(([value]) => value === last.production) ? last.production : production
+      const target = last.grapheme, only = Boolean(last.suspects), noSeal = Boolean(last.excludeSeal), scope = MATERIALS.some(([value]) => value === last.production) ? last.production : production
       completed = Math.max(0, completed - Math.max(0, last.count - refused)); last = null
-      remember('atlas.last-round', null); await load({ target, scope, only })
+      remember('atlas.last-round', null); await load({ target, scope, only, noSeal })
       if (refused) error = t('review.undoRefused', { count: refused })
     } catch (e) { error = e.message; errorStatus = e.status ?? 0 }
     finally { saving = false }
@@ -1016,7 +1046,7 @@
       const index = keys.indexOf(e.key.toLowerCase())
       if (index >= 0 && ordered[index] && !control) { e.preventDefault(); toggle(ordered[index].id) }
       // 1–0 mark the selection as the grapheme's forms, in the bar's order.
-      const form = members['1234567890'.indexOf(e.key)]
+      const pick = barForms['1234567890'.indexOf(e.key)], form = typeof pick === 'string' ? pick : pick?.char
       if (/^[0-9]$/.test(e.key) && form && markable.length) { e.preventDefault(); markSelection(form) }
       if (e.key === 'Escape') clearSelection()
       return
@@ -1113,8 +1143,8 @@
     groupByForm = stored('atlas.quiz.group-by-form', true) !== false
     const kept = carried(), round = page.state.round
     if (kept) resume(kept)
-    else load(round ? { target: round.grapheme || null, scope: materialOf(round.production), how: 'replace', only: Boolean(round.suspects) }
-      : { target: initialGrapheme || null, how: 'replace', only: locationRound().suspects })
+    else if (round) load({ target: round.grapheme || null, scope: materialOf(round.production), how: 'replace', only: Boolean(round.suspects), noSeal: Boolean(round.excludeSeal) })
+    else { const at = locationRound(); load({ target: initialGrapheme || null, how: 'replace', only: at.suspects, noSeal: at.excludeSeal }) }
     return () => { closed = true }
   })
 </script>
@@ -1132,7 +1162,7 @@
   </div>
 {/snippet}
 <section class="quiz-workspace">
-  <div class="quiz-topline"><a href={localize('/')} class="quiet-link">{t('quiz.backToCollection')}</a>{#if grapheme}<a href={localize(graphemeAddress(grapheme, graphemeChar))} class="quiet-link open-explore"><ScriptLine line={{ ...withText('quiz.openInExplore', 'grapheme', { grapheme: graphemeName }), ...labelParts(graphemeChar) }} /></a>{/if}<div class="round-count"><span class="live-dot"></span>{t('quiz.issuesSavedSession', { count: completed })}</div><button class="undo-round shape-toggle" aria-pressed={byShape} onclick={toggleShape}>{byShape ? t('quiz.shapeToggle.byShape') : t('quiz.shapeToggle.dealt')}</button><button class="undo-round suspect-toggle" aria-pressed={onlySuspects} disabled={saving || loading || selection.length > 0 || step !== 'select'} onclick={toggleSuspects}>{onlySuspects ? t('quiz.suspectToggle.only') : t('quiz.suspectToggle.all')}</button>{#if last}<button class="undo-round" disabled={saving} onclick={undo}>{t('quiz.undoLastRound')}</button>{/if}</div>
+  <div class="quiz-topline"><a href={localize('/')} class="quiet-link">{t('quiz.backToCollection')}</a>{#if grapheme}<a href={localize(graphemeAddress(grapheme, graphemeChar))} class="quiet-link open-explore"><ScriptLine line={{ ...withText('quiz.openInExplore', 'grapheme', { grapheme: graphemeName }), ...labelParts(graphemeChar) }} /></a>{/if}<div class="round-count"><span class="live-dot"></span>{t('quiz.issuesSavedSession', { count: completed })}</div><button class="undo-round shape-toggle" aria-pressed={byShape} onclick={toggleShape}>{byShape ? t('quiz.shapeToggle.byShape') : t('quiz.shapeToggle.dealt')}</button><button class="undo-round suspect-toggle" aria-pressed={onlySuspects} disabled={saving || loading || selection.length > 0 || step !== 'select'} onclick={toggleSuspects}>{onlySuspects ? t('quiz.suspectToggle.only') : t('quiz.suspectToggle.all')}</button><button class="undo-round seal-toggle" aria-pressed={excludeSeal} disabled={saving || loading || selection.length > 0 || step !== 'select'} onclick={toggleExcludeSeal}>{excludeSeal ? t('quiz.sealToggle.excluded') : t('quiz.sealToggle.all')}</button>{#if last}<button class="undo-round" disabled={saving} onclick={undo}>{t('quiz.undoLastRound')}</button>{/if}</div>
   <div class="quiz-heading"><div class="target-character" class:pair={labelSize(graphemeChar) === 2} class:trio={labelSize(graphemeChar) === 3} aria-label={t('quiz.targetGrapheme', { grapheme: graphemeName })}>{#if graphemeChar}<ScriptText {...labelParts(graphemeChar)} />{:else}<span lang="ja">字</span>{/if}</div><div class="quiz-title"><div class="quiz-heading-row"><h1>{step === 'select' ? t('quiz.heading.select') : t('quiz.heading.issue')}</h1>{#if step === 'select'}<QuizGuide />{/if}</div>{#if step === 'select'}<p>{around('quiz.selectHint', 'grapheme')[0]}<b>{#if graphemeChar}<ScriptText {...labelParts(graphemeChar)} />{:else}…{/if}</b>{around('quiz.selectHint', 'grapheme')[1]}</p>{/if}{#if members.length > 1}<p class="round-members">{#each members as member, i (i)}{#if i}{' '}{/if}<ScriptText text={member} />{/each}</p>{/if}</div><div class="round-switch"><button class="category-toggle" disabled={saving || loading} onclick={() => categoryOpen = !categoryOpen}>{t('quiz.changeCharacter')}</button><button class="quiet-link" disabled={saving || loading || (!canNext && !recordable)} onclick={pass}>{t('quiz.nextCharacterArrow')}</button></div></div>
   {#if categoryOpen}<div class="round-categories"><input aria-label={t('quiz.findCategory.aria')} placeholder={t('quiz.findCategory.placeholder')} bind:value={search}/><div class="category-options">{#each categories as c (c.label)}<button disabled={saving} onclick={() => chooseCategory(c.label)}><span class:pair={labelSize(c.char) === 2} class:trio={labelSize(c.char) === 3}><ScriptText {...labelParts(c.char)} /></span>{#if c.members.length > 1}<small class="category-members"><ScriptText text={c.members.map(m => m.label).join('')} /></small>{/if}<small>{c.pending}</small></button>{/each}</div></div>{/if}
   <label class="review-material">{t('quiz.material.label')}
@@ -1239,7 +1269,7 @@
   {/if}
 
   {#if step === 'select' && !loading && !items.length}<div class="empty"><span class="empty-mark">字</span><h2>{categories.length ? t('quiz.empty.chooseCharacter') : t('quiz.empty.allCaughtUp')}</h2>{#if categories.length}<button class="primary" onclick={() => categoryOpen = true}>{t('quiz.chooseCharacterButton')}</button>{:else}<a href={localize('/flagged')} class="primary">{t('quiz.reviewFlagged')}</a>{/if}</div>
-  {:else}<div class="quiz-actionbar">{#if step === 'select' && (markable.length || formDone || formError)}<FormBar count={markable.length} forms={members} grapheme={graphemeChar} busy={saving} error={formError} done={formDone} bind:style={formStyle}
+  {:else}<div class="quiz-actionbar">{#if step === 'select' && (markable.length || formDone || formError)}<FormBar count={markable.length} forms={barForms} grapheme={graphemeChar} busy={saving} error={formError} done={formDone} bind:style={formStyle}
     onconfirm={confirmSelection} onassign={markSelection} onstyle={styleSelection} onclear={clearSelection} onundo={undoForm} ondismiss={() => { formDone = null; formError = '' }} />{/if}<div class="round-selection"><span class="selection-dot" class:has-flags={decided > 0}></span><strong>{t('quiz.decided', { count: decided })}</strong>{#if undecided}<span>{t('quiz.undecided', { count: undecided })}</span>{/if}{#if Object.keys(skipped).length}<small>{t('quiz.skippedNotSaved', { count: Object.keys(skipped).length })}</small>{/if}{#if Object.keys(failed).length}<small>{t('quiz.unavailableCount', { count: Object.keys(failed).length })}</small>{/if}</div><div class="quiz-submit">
     <span class="keyboard-hint">{step === 'select' ? t('quiz.keyboardHint.select') : t('quiz.keyboardHint.forms') + ' · ' + (offersSuggestions(currentIssue) ? t('quiz.keyboardHint.correct') + ' · ' + t('quiz.keyboardHint.issues') : t('quiz.keyboardHint.issues'))}</span>
     {#if step === 'select'}<button class="quiet-link skip-selected" disabled={loading || saving || exhausted || (!decidable.length && !selection.length)} onclick={() => skip(selection.length ? selection : decidable.map(i => i.id))} title={skipHint()}>{selection.length ? t('quiz.skipSelected', { skip: skipLabel() }) : skipLabel()}</button>{/if}
@@ -1396,6 +1426,7 @@
   /* A narrow tile keeps the reading on a line of its own, chosen or not. */
   @media(max-width:740px) { .quiz-tile-tools:has(.reading-choice) { flex-wrap:wrap; height:auto; } .quiz-tile-tools .reading-choice { order:-1; flex:1 0 100%; } }
   .suspect-toggle[aria-pressed="true"] { color:var(--wrong); }
+  .seal-toggle[aria-pressed="true"] { color:var(--accent); }
   .quiz-tile.recorded .quiz-choice { opacity:.72; }
   .quiz-tile.assigned { border-color:var(--good); }
   /* The form bar sits over the actions, on a row of its own. */

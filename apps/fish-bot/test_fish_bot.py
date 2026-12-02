@@ -2188,7 +2188,7 @@ def test_a_called_turn_looks_something_up_before_it_answers(tmp_path, monkeypatc
     act = model.act("Room", "", [message_row("what is Tangut?")], {}, task="called", trigger=0,
                     bot_user_id=USER, lookup=lookup, on_step=lambda: steps.append(1))
     assert act.say == ("It is a script.",) and steps == [1] and web.queries == ["Tangut script"]
-    assert [tool["name"] for tool in bodies[0]["tools"]] == ["web_search", "read_page", "characters", "unicode", "recall"]
+    assert [tool["name"] for tool in bodies[0]["tools"]] == ["web_search", "read_page", "characters", "unicode", "search_chat", "recall"]
     assert bodies[1]["previous_interaction_id"] == "v1_r1"
     assert bodies[1]["input"][0]["type"] == "function_result"
     assert bodies[1]["input"][0]["call_id"] == "call_0"
@@ -4282,6 +4282,12 @@ def test_an_unreachable_compendium_leaves_the_other_tools(tmp_path, monkeypatch)
     (["Fish, add this to the compendium please"], True, True), (["Fish, don't add this to the compendium"], True, False),
     (["大肥魚我現在應該已經給你權限了，幫我加好不好喵"], True, True), (["大肥魚 能不能幫我加一下"], True, True),
     (["大肥魚 可不可以放上去，補一下"], True, True), (["大肥魚 不要加進珍字集覽", "大肥魚 好啦還是加吧"], True, True),
+    (["大肥魚 那個字的出處寫錯了，幫我改一下"], True, True), (["大肥魚 把讀音更正為 kau3"], True, True),
+    (["Fish, please fix the reading on that one"], True, True), (["大肥魚 不要改那條記錄"], True, False),
+    (["Fish, don't change that record"], True, False), (["大肥魚 別動它"], False, False),
+    (["大肥魚 不要更改那個字的讀音"], True, False), (["大肥魚、その読みは訂正しなくていいです"], True, False),
+    (["Fish, don’t change that reading"], True, False), (["Fish, don't forget to fix the reading"], True, True),
+    (["大肥魚 把讀音改成 kau3，不要動字形"], True, True),
 ])
 def test_a_call_that_speaks_of_the_compendium_or_of_adding_may_add_unless_told_not_to(tmp_path, lines, offered, adds):
     bot, _, store = make_bot(tmp_path)
@@ -4379,3 +4385,420 @@ def test_the_compendium_is_configured_by_its_endpoint(tmp_path):
     path.write_text('[compendium]\nendpoint = "http://rare.glyphatlas.org/mcp"\n')
     with pytest.raises(ValueError):
         fish_bot.Config.load(path)
+
+
+def test_only_words_of_adding_or_changing_say_whose_write_it_is():
+    for line in ("Fish, is that correct?", "大肥魚 我訂了晚餐", "大肥魚 今日は研修です", "大肥魚 早安"):
+        assert not fish_bot.COMPENDIUM_ADD.search(line), line
+    for line in ("大肥魚 幫我改一下", "大肥魚 修正讀音", "大肥魚 訂正一下出處", "Fish, fix the reading", "大肥魚 把這個加進去",
+                 "大肥魚 把這兩條合併一下", "大肥魚 隱藏這條垃圾記錄", "Fish, please remove that sighting and resolve report 3"):
+        assert fish_bot.COMPENDIUM_ADD.search(line), line
+
+
+def test_moderation_and_wiki_requests_open_compendium_unless_told_not_to(tmp_path):
+    bot, _, store = make_bot(tmp_path)
+    bot.lookup = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False,
+                                 compendium=fish_bot.Compendium("https://rare.example/mcp", store))
+    cases = [
+        ("大肥魚 把這兩條重複的合併起來", True, True),
+        ("大肥魚 隱藏那條垃圾記錄", True, True),
+        ("大肥魚 不要隱藏那條記錄", True, False),
+        ("大肥魚 不要還原那個版本", True, False),
+        ("大肥魚 別解除隱藏", True, False),
+        ("Fish, don't merge those records", True, False),
+        ("Fish, don't restore it", True, False),
+        ("Fish, don't unhide that record", True, False),
+        ("大肥魚 幫我把錯誤的證據移除", True, True),
+        ("Fish, check the open reports on the compendium", True, True),
+    ]
+    start = fish_bot.now_ms() - 60_000
+    for index, (line, offered, writes) in enumerate(cases):
+        room = f"!mod{index}:example"
+        store.add_event(f"$m{index}", room, "@asker:example", start + index, line, "m.text", backfilled=False)
+        bot.turn(room, f"$m{index}", task="called")
+        assert (bot.lookup.offer_compendium, bot.lookup.may_write) == (offered, writes), line
+
+
+def test_non_additive_compendium_tools_can_toggle_without_hitting_repeat_cache(tmp_path, monkeypatch):
+    lookup, server, _ = compendium_lookup(tmp_path, monkeypatch)
+    server_tools = [
+        *COMPENDIUM_TOOLS,
+        {"name": "list_reports", "description": "List reports", "annotations": {"readOnlyHint": True},
+         "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "set_hidden", "description": "Hide or unhide", "annotations": {"readOnlyHint": False},
+         "inputSchema": {"type": "object", "required": ["record", "hidden"], "properties": {"record": {"type": "string"}, "hidden": {"type": "boolean"}}}},
+    ]
+    orig = server.__call__
+
+    def with_mod(request, timeout=None):
+        body = json.loads(request.data)
+        if body["method"] == "tools/list":
+            payload = {"jsonrpc": "2.0", "id": body["id"], "result": {"tools": server_tools}}
+            return contextlib.nullcontext(type("R", (), {"headers": {}, "read": lambda self: json.dumps(payload).encode()})())
+        return orig(request, timeout)
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", with_mod)
+    lookup.may_write = False
+    assert "rare_list_reports" not in {t["name"] for t in lookup.specs()}
+    assert "only available" in lookup.run("rare_list_reports", {})["error"]
+    lookup.may_write = True
+    assert "rare_list_reports" in {t["name"] for t in lookup.specs()}
+    assert "result" in lookup.run("rare_set_hidden", {"record": "R+0001", "hidden": True})
+    assert "result" in lookup.run("rare_set_hidden", {"record": "R+0001", "hidden": False})
+    third = lookup.run("rare_set_hidden", {"record": "R+0001", "hidden": True})
+    assert "result" in third and "already_added" not in third
+    assert lookup.compendium.check() == (5, True)
+    assert fish_bot.Compendium("https://rare.example/mcp", None, "tok").check() == (5, True)
+
+
+def test_compendium_writes_stamp_bot_agent_and_hide_it_from_model(tmp_path, monkeypatch):
+    server = FakeCompendium()
+    agent_prop = {"type": "object", "properties": {"harness": {"type": "string"}, "model": {"type": "string"}}}
+    server_tools = [
+        COMPENDIUM_TOOLS[0],
+        COMPENDIUM_TOOLS[1],
+        {"name": "add_sighting", "description": "Add evidence", "annotations": {"readOnlyHint": False},
+         "inputSchema": {"type": "object", "required": ["record", "agent"], "properties": {
+             "record": {"type": "string"}, "url": {"type": "string"}, "agent": agent_prop,
+         }}},
+        {"name": "edit_record", "description": "Edit a record", "annotations": {"readOnlyHint": False},
+         "inputSchema": {"type": "object", "required": ["record", "rev", "agent"], "properties": {
+             "record": {"type": "string"}, "rev": {"type": "integer"}, "agent": agent_prop,
+         }}},
+        {"name": "set_hidden", "description": "Hide or unhide", "annotations": {"readOnlyHint": False},
+         "inputSchema": {"type": "object", "required": ["record", "hidden", "agent"], "properties": {
+             "record": {"type": "string"}, "hidden": {"type": "boolean"}, "agent": agent_prop,
+         }}},
+    ]
+    orig = server.__call__
+
+    def with_agent(request, timeout=None):
+        body = json.loads(request.data)
+        if body["method"] == "tools/list":
+            payload = {"jsonrpc": "2.0", "id": body["id"], "result": {"tools": server_tools}}
+            return contextlib.nullcontext(type("R", (), {"headers": {}, "read": lambda self: json.dumps(payload).encode()})())
+        return orig(request, timeout)
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", with_agent)
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    agent = fish_bot._compendium_agent("大肥魚", "gemini-4-hydrogen")
+    assert agent == {"harness": "大肥魚", "model": "Gemini 4 Hydrogen"}
+    assert fish_bot._agent_model_name("gemini-2.5-flash") == "Gemini 2.5 Flash"
+    assert fish_bot._agent_model_name("models/gemini-4-hydrogen") == "Gemini 4 Hydrogen"
+    assert fish_bot._agent_model_name("gemini--4") == "Gemini 4"
+    assert fish_bot._agent_model_name("Gemini 4 Hydrogen") == "Gemini 4 Hydrogen"
+    assert fish_bot._agent_model_name("   ") == ""
+    assert len(fish_bot._clean_agent_label("🐳" * 60).encode("utf-16-le")) // 2 == 80
+
+    compendium = fish_bot.Compendium("https://rare.example/mcp", store, agent=agent)
+    lookup = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False, compendium=compendium)
+    lookup.offer_compendium, lookup.may_write, lookup.caller, lookup.here = True, True, "@asker:example", ROOM
+
+    tools = {tool["name"]: tool for tool in lookup.specs() if tool["name"].startswith("rare_")}
+    edit_params = tools["rare_edit_record"]["parameters"]
+    assert "agent" not in edit_params["properties"]
+    assert edit_params["required"] == ["record", "rev"]
+
+    # Even if the model passes its own invented agent object, the bot overwrites it.
+    res = lookup.run("rare_edit_record", {
+        "record": "9", "rev": 1,
+        "agent": {"harness": "Glyph Atlas Matrix Bot", "model": "Wrong Model"},
+    })
+    assert "result" in res
+    sent_args = [params["arguments"] for method, params, _ in server.requests if method == "tools/call"][-1]
+    assert sent_args["agent"] == {"harness": "大肥魚", "model": "Gemini 4 Hydrogen"}
+
+    # Dedupe ignores the stamped agent so changing model or display name does not re-add within 24h.
+    assert "result" in lookup.run("rare_add_sighting", {"record": "R+0009", "url": "https://example.com/1"})
+    compendium.agent = fish_bot._compendium_agent("大肥魚", "gemini-5-helium")
+    again = lookup.run("rare_add_sighting", {"record": "R+0009", "url": "https://example.com/1"})
+    assert "already_added" in again
+
+    # Moderator write tools also receive the stamped agent.
+    assert "result" in lookup.run("rare_set_hidden", {"record": "R+0009", "hidden": True})
+    mod_args = [params["arguments"] for method, params, _ in server.requests if method == "tools/call"][-1]
+    assert mod_args["agent"] == {"harness": "大肥魚", "model": "Gemini 5 Helium"}
+
+    # Read-only tools without an agent property are left untouched.
+    assert "result" in lookup.run("rare_get_record", {"record": "9"})
+    get_args = [params["arguments"] for method, params, _ in server.requests if method == "tools/call"][-1]
+    assert "agent" not in get_args
+
+    # Without configured agent metadata, the parameter stays visible and passes through.
+    plain = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False,
+                            compendium=fish_bot.Compendium("https://rare.example/mcp", store))
+    plain.offer_compendium, plain.may_write, plain.caller, plain.here = True, True, "@asker:example", ROOM
+    plain_edit = {t["name"]: t for t in plain.specs()}["rare_edit_record"]["parameters"]
+    assert "agent" in plain_edit["properties"] and "agent" in plain_edit["required"]
+    assert "result" in plain.run("rare_edit_record", {"record": "9", "rev": 2, "agent": {"harness": "Custom"}})
+    plain_args = [params["arguments"] for method, params, _ in server.requests if method == "tools/call"][-1]
+    assert plain_args["agent"] == {"harness": "Custom"}
+
+    # Bot.__init__ wires display_name and gemini_model into Compendium.agent.
+    bot = fish_bot.Bot(
+        fish_bot.Config(compendium_endpoint="https://rare.example/mcp", display_name="大肥魚", gemini_model="gemini-4-hydrogen"),
+        store, FakeMatrix(), FakeGemini(),
+    )
+    assert bot.lookup is not None and bot.lookup.compendium is not None
+    assert bot.lookup.compendium.agent == {"harness": "大肥魚", "model": "Gemini 4 Hydrogen"}
+
+
+
+
+def test_wecombot_is_ignored_by_default():
+    assert "@wecombot:glyphatlas.org" in fish_bot.Config().ignored_senders
+    example = fish_bot.Config.load(fish_bot.Path(__file__).with_name("config.example.toml"))
+    assert "@wecombot:glyphatlas.org" in example.ignored_senders
+
+
+def test_deepseek_gates_quiet_visit_and_follow_turns_before_calling_gemini(tmp_path):
+    class FakeGateDeepSeek(fish_bot.DeepSeek):
+        def __init__(self, answers):
+            super().__init__("key")
+            self.answers = list(answers)
+            self.calls = []
+
+        def _ask(self, system, text, pictures, *, kind, timeout):
+            self.calls.append((kind, len(pictures)))
+            reply = self.answers.pop(0)
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+
+    deepseek = FakeGateDeepSeek([
+        '{"interest": 1, "feedback": true}',
+        '{"interest": 3, "feedback": false}',
+        '{"reply": false, "feedback": false}',
+        '{"reply": true, "feedback": false}',
+        '{"interest": Infinity, "feedback": false}',
+        fish_bot.ModelError("timeout"),
+        fish_bot.SpendError("out of budget"),
+    ])
+    bot, _, store = make_bot(tmp_path)
+    bot.deepseek = deepseek
+    start = fish_bot.now_ms() - 60_000
+    store.add_event("$e1", ROOM, "@alice:example", start, "隨便聊聊", "m.text", backfilled=False)
+    store.add_event("$e2", ROOM, "@bob:example", start + 1, "好呀", "m.text", backfilled=False)
+
+    # Visit gated as quiet (interest=1) skips Gemini while preserving interest and feedback.
+    act1 = bot.turn(ROOM, "$e1", task="visit")
+    assert act1 is not None and not act1.say and act1.interest == 1 and act1.feedback is True
+    assert len(bot.gemini.turns) == 0
+
+    # Visit gated as interested (interest=3) proceeds to Gemini.
+    act2 = bot.turn(ROOM, "$e1", task="visit")
+    assert act2 is not None and len(bot.gemini.turns) == 1
+
+    # Follow gated as reply=false skips Gemini.
+    act3 = bot.turn(ROOM, "$e2", task="follow")
+    assert act3 is not None and not act3.say and act3.feedback is False
+    assert len(bot.gemini.turns) == 1
+
+    # Follow gated as reply=true proceeds to Gemini.
+    act4 = bot.turn(ROOM, "$e2", task="follow")
+    assert act4 is not None and len(bot.gemini.turns) == 2
+
+    # Non-finite interest falls back to Gemini without crashing.
+    act5 = bot.turn(ROOM, "$e1", task="visit")
+    assert act5 is not None and len(bot.gemini.turns) == 3
+
+    # DeepSeek failure falls back to Gemini without dropping the turn.
+    act6 = bot.turn(ROOM, "$e2", task="follow")
+    assert act6 is not None and len(bot.gemini.turns) == 4
+
+    # SpendError from the gate propagates without calling Gemini.
+    with pytest.raises(fish_bot.SpendError):
+        bot.turn(ROOM, "$e1", task="visit")
+    assert len(bot.gemini.turns) == 4
+
+    # Direct calls never hit the gate.
+    bot.turn(ROOM, "$e2", task="called")
+    assert len(deepseek.calls) == 7 and len(bot.gemini.turns) == 5
+
+    # Picture refusal retries once without pictures.
+    pic_gate = FakeGateDeepSeek([fish_bot.ModelError("bad image"), '{"interest": 1, "feedback": false}'])
+    assert pic_gate.gate("Test", "", store.context(ROOM, start + 10, 5), {}, task="visit", trigger=0,
+                         bot_user_id=USER, images=[(0, "data:image/png;base64,AA==")]) == (False, 1, False)
+    assert pic_gate.calls == [("gate", 1), ("gate", 0)]
+
+
+
+
+def test_recap_prompt_includes_community_and_tools_orientation():
+    prompt = fish_bot.RECAP_TASK.format(language="Chinese")
+    for token in ("glyphatlas.org", "rare.glyphatlas.org", "IDS", "orient a newcomer"):
+        assert token in prompt
+
+
+def test_chat_system_instructs_fallback_compendium_lookups():
+    assert "alternative IDS decomposition" in fish_bot.PERSONA_PROMPT
+    assert "rare_find_similar_records" in fish_bot.PERSONA_PROMPT
+
+
+def test_http_402_raises_spend_error_without_retries_and_clears_typing(tmp_path, monkeypatch):
+    monkeypatch.setattr(fish_bot, "in_service", lambda: True)
+    calls = 0
+
+    def fail_402(*_, **__):
+        nonlocal calls
+        calls += 1
+        raise fish_bot.urllib.error.HTTPError(
+            "https://example/api", 402, "Payment Required", {}, io.BytesIO(b'{"error":{"code":"payment_required"}}')
+        )
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", fail_402)
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    model = fish_bot.Gemini("key")
+    model.purse = fish_bot.Purse(store, 1.0)
+    with pytest.raises(fish_bot.SpendError) as info:
+        model.act("Room", "", [message_row("大肥魚")], {}, task="called", trigger=0, bot_user_id=USER)
+    assert info.value.status == 402
+    assert calls == 1
+    assert model.purse.spent() == 0.0
+
+    # On failure during a shown turn, typing indicator is cleared.
+    bot, matrix, _ = make_bot(tmp_path)
+    bot.gemini.error = fish_bot.SpendError("Gemini answered 402", status=402)
+    bot.store.add_event("$c1", ROOM, "@alice:example", fish_bot.now_ms(), "大肥魚", "m.text", backfilled=False)
+    with pytest.raises(fish_bot.SpendError):
+        bot.turn(ROOM, "$c1", task="called")
+    assert matrix.stopped == [ROOM]
+
+    # A follow turn that shows typing via on_step also clears typing on error.
+    matrix.stopped.clear()
+
+    def step_then_fail(*_, on_step=None, **__):
+        if on_step is not None:
+            on_step()
+        raise fish_bot.SpendError("Gemini answered 402", status=402)
+
+    bot.gemini.act = step_then_fail
+    with pytest.raises(fish_bot.SpendError):
+        bot.turn(ROOM, "$c1", task="follow")
+    assert matrix.stopped == [ROOM]
+
+
+def test_deepseek_http_402_falls_back_to_gemini_while_local_spend_error_raises(tmp_path):
+    class FailingDeepSeek:
+        def __init__(self, error):
+            self.error = error
+
+        def gate(self, *_, **__):
+            raise self.error
+
+        def remember(self, *_, **__):
+            raise self.error
+
+    bot, _, store = make_bot(tmp_path)
+    store.add_event("$e1", ROOM, "@alice:example", fish_bot.now_ms(), "聊聊", "m.text", backfilled=False)
+
+    # Upstream 402 from DeepSeek falls back to Gemini in both _gate and _remember.
+    bot.deepseek = FailingDeepSeek(fish_bot.SpendError("DeepSeek answered 402", status=402))
+    assert bot.turn(ROOM, "$e1", task="visit") is not None
+    assert len(bot.gemini.turns) == 1
+    assert bot._remember("Test", [], {}, [], bot_user_id=USER) is not None
+
+    # Local Purse SpendError (status=None) still aborts without calling Gemini.
+    bot.deepseek = FailingDeepSeek(fish_bot.SpendError("out of budget"))
+    with pytest.raises(fish_bot.SpendError):
+        bot.turn(ROOM, "$e1", task="visit")
+    with pytest.raises(fish_bot.SpendError):
+        bot._remember("Test", [], {}, [], bot_user_id=USER)
+    assert len(bot.gemini.turns) == 1
+
+
+def test_korean_self_name_and_call_aliases():
+    assert "대비어" in fish_bot.PERSONA_PROMPT
+    example = fish_bot.Config.load(fish_bot.Path(__file__).with_name("config.example.toml"))
+    for alias in ("대비어", "딥식이", "딥식아"):
+        assert alias in fish_bot.DEFAULT_ALIASES
+        assert alias in example.aliases
+    for line in ("대비어야 뭐해?", "딥식이 안녕", "딥식아 이 한자 알아?"):
+        assert fish_bot.call_of(event(line), USER, "大肥魚", (), fish_bot.DEFAULT_ALIASES) is not None, line
+
+
+def test_playful_nicknames_call_the_bot():
+    for line in (
+        "臭肥魚起床了", "小肥魚在嗎", "某魚又不見了", "笨魚幫我看這個字", "壊魚！", "壞魚出來",
+        "坏鱼怎么不说话", "臭魚吃飯了嗎", "懶魚還在睡", "死魚快起來", "胖鯨安安",
+        "뚱고래 뭐해?", "デブ魚おはよう",
+    ):
+        assert fish_bot.call_of(event(line), USER, "大肥魚", (), fish_bot.DEFAULT_ALIASES) is not None, line
+    assert fish_bot.call_of(event("笨魚，自我介紹一下"), USER, "大肥魚", (), fish_bot.DEFAULT_ALIASES).mode == "intro"
+    # A playful nickname inside the prompt is preserved when called by canonical name.
+    assert "笨魚" in fish_bot.call_of(event("大肥魚，笨魚是誰？"), USER, "大肥魚", (), fish_bot.DEFAULT_ALIASES).prompt
+    for prose in (
+        "今天吃鯨魚", "減肥魚", "紅燒肥魚塊", "今晚吃了个大肥鱼头", "大肥鱼V4发布了",
+        "日本鯨類研究所の発表", "這本魚類圖鑑很好看", "那隻鯨魚好大", "死魚眼", "臭魚爛蝦",
+    ):
+        assert fish_bot.call_of(event(prose), USER, "大肥魚", (), fish_bot.DEFAULT_ALIASES) is None, prose
+
+
+def test_search_chat_finds_earlier_images_and_compendium_inlines_mxc(tmp_path):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    t0 = fish_bot.now_ms() - 8 * 3_600_000
+    mxc = "mxc://glyphatlas.org/scan123"
+    store.add_event("$img1", ROOM, "@alice:example", t0, "[image] scan.jpg", "m.image", backfilled=False, media=mxc)
+    store.add_event("$txt1", ROOM, "@alice:example", t0 + 47_000, "⿰立咸\n人名用字，见《东临江俞氏宗系表》", "m.text", backfilled=False)
+
+    # format_chat exposes the mxc:// media URI on image rows.
+    payload = json.loads(fish_bot.format_chat("中文", "", store.context(ROOM, t0 + 60_000, 5), {},
+                                              task="called", trigger=1, bot_user_id=USER))
+    assert payload["messages"][0]["media"] == mxc
+
+    # search_chat finds the older message and automatically attaches the nearby posted image.
+    class FakeCompendium:
+        instructions = ""
+        agent = None
+
+        def __init__(self):
+            self.calls = []
+
+        def tools(self):
+            return [{"name": "add_record", "description": "Add", "inputSchema": {"type": "object", "properties": {}}}]
+
+        def writes(self, name):
+            return True
+
+        def takes_agent(self, name):
+            return False
+
+        def call(self, name, args):
+            self.calls.append((name, args))
+            return {"result": {"id": 99}}
+
+    png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+    matrix = FakeMatrix()
+    matrix.download = lambda uri: png if uri == mxc else b""
+    compendium = FakeCompendium()
+    lookup = fish_bot.Lookup(FakeGemini(), None, store, owner="mkpoli", compendium=compendium, matrix=matrix)
+    lookup.here = ROOM
+    lookup.offer_compendium = True
+    lookup.may_write = True
+    lookup.caller = "@asker:example"
+
+    found = lookup.run("search_chat", {"query": "俞氏"})
+    assert any(m.get("media") == mxc for m in found["messages"])
+    recent_imgs = lookup.run("search_chat", {"query": ""})
+    assert [m["media"] for m in recent_imgs["messages"]] == [mxc]
+
+    # rare_add_record resolves mxc:// in pictures to a base64 data URL before calling Compendium.
+    res = lookup.run("rare_add_record", {
+        "ids": ["⿰立咸"],
+        "sightings": [{"place": "東臨江俞氏宗系表", "pictures": [{"url": mxc}]}],
+    })
+    assert res == {"result": {"id": 99}}
+    sent_url = compendium.calls[0][1]["sightings"][0]["pictures"][0]["url"]
+    assert sent_url.startswith("data:image/png;base64,")
+    assert base64.b64decode(sent_url.split(",", 1)[1]) == png
+
+    # An mxc:// not posted in this room is refused (no cross-room media exfiltration).
+    blocked = lookup.run("rare_add_record", {
+        "ids": ["⿰立咸"],
+        "sightings": [{"place": "Other", "pictures": [{"url": "mxc://glyphatlas.org/private_dm"}]}],
+    })
+    assert "error" in blocked and "not posted in this room" in blocked["error"]
+
+
+
+

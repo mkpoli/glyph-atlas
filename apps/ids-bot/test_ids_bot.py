@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import json
 import logging
+import struct
 
 import ids_bot
 
 USER = "@idsbot:example"
 ROOM = "!room:example"
+SAMPLE_PNG = ids_bot.PNG_MAGIC + struct.pack(">I4sII", 13, b"IHDR", 1200, 630) + b"\x08\x06\x00\x00\x00"
 
 
 def message(body: str, sender: str = "@reader:example", msgtype: str = "m.text", **content):
@@ -22,6 +24,7 @@ class Fake:
     def __init__(self, *answers):
         self.answers = list(answers)
         self.calls = []
+        self.uploads = []
 
     def call(self, method, path, *, params=None, body=None, timeout=None):
         self.calls.append((method, path, params, body))
@@ -31,6 +34,19 @@ class Fake:
         if isinstance(answer, Exception):
             raise answer
         return answer
+
+    def upload(self, data, content_type, filename, *, timeout=None):
+        self.uploads.append((data, content_type, filename))
+        if not self.answers:
+            raise AssertionError(f"no answer left for upload {filename}")
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+def fake_card(_sequence: str) -> bytes:
+    return SAMPLE_PNG
 
 
 def test_reads_each_description_in_a_message():
@@ -232,53 +248,137 @@ def test_reads_text_and_emotes_but_not_notices():
                            "content": {"msgtype": "m.text", "body": 3}}, USER) == []
 
 
-def test_answers_with_the_page_of_every_description():
+def test_answers_with_percent_encoded_fallback_links():
     content = ids_bot.reply_content(["⿰木木", "⿱日曰"], "$event")
-    assert content["body"] == "https://ids.mkpo.li/⿰木木\nhttps://ids.mkpo.li/⿱日曰"
-    assert content["formatted_body"] == (
-        '<a href="https://ids.mkpo.li/%E2%BF%B0%E6%9C%A8%E6%9C%A8">https://ids.mkpo.li/⿰木木</a>'
-        '<br /><a href="https://ids.mkpo.li/%E2%BF%B1%E6%97%A5%E6%9B%B0">https://ids.mkpo.li/⿱日曰</a>'
+    assert content["body"] == (
+        "⿰木木 https://ids.mkpo.li/%E2%BF%B0%E6%9C%A8%E6%9C%A8\n"
+        "⿱日曰 https://ids.mkpo.li/%E2%BF%B1%E6%97%A5%E6%9B%B0"
     )
-    assert content["m.relates_to"] == {"rel_type": "m.in_reply_to", "event_id": "$event"}
+    assert content["formatted_body"] == (
+        '⿰木木 <a href="https://ids.mkpo.li/%E2%BF%B0%E6%9C%A8%E6%9C%A8">'
+        "https://ids.mkpo.li/%E2%BF%B0%E6%9C%A8%E6%9C%A8</a>"
+        '<br />⿱日曰 <a href="https://ids.mkpo.li/%E2%BF%B1%E6%97%A5%E6%9B%B0">'
+        "https://ids.mkpo.li/%E2%BF%B1%E6%97%A5%E6%9B%B0</a>"
+    )
+    assert content["m.relates_to"] == {"m.in_reply_to": {"event_id": "$event"}}
+
+
+def test_builds_image_reply_with_sequence_caption_and_dimensions():
+    content = ids_bot.image_reply_content(
+        "⿳宀大寸",
+        "mxc://example/card1",
+        size=len(SAMPLE_PNG),
+        width=1200,
+        height=630,
+        event_id="$event",
+    )
+    url = "https://ids.mkpo.li/%E2%BF%B3%E5%AE%80%E5%A4%A7%E5%AF%B8"
+    assert content["msgtype"] == "m.image"
+    assert content["body"] == f"⿳宀大寸\n{url}"
+    assert content["filename"] == ids_bot.card_filename("⿳宀大寸")
+    assert content["filename"].isascii() and content["filename"].endswith(".png")
+    assert content["formatted_body"] == f'⿳宀大寸<br /><a href="{url}">{url}</a>'
+    assert content["url"] == "mxc://example/card1"
+    assert content["info"] == {"mimetype": "image/png", "size": len(SAMPLE_PNG), "w": 1200, "h": 630}
+    assert content["m.relates_to"] == {"m.in_reply_to": {"event_id": "$event"}}
+
+
+def test_reads_png_dimensions_and_rejects_invalid_bytes():
+    assert ids_bot.png_dimensions(SAMPLE_PNG) == (1200, 630)
+    for bad in (b"", b"not a png", ids_bot.PNG_MAGIC + b"\x00" * 16):
+        try:
+            ids_bot.png_dimensions(bad)
+        except ids_bot.CardError:
+            pass
+        else:
+            raise AssertionError(f"accepted invalid PNG bytes: {bad!r}")
 
 
 def test_names_the_same_transaction_for_the_same_message():
     assert ids_bot.transaction_id("$event") == ids_bot.transaction_id("$event")
     assert ids_bot.transaction_id("$event") != ids_bot.transaction_id("$other")
+    assert ids_bot.transaction_id("$event", 0) != ids_bot.transaction_id("$event", 1)
+    assert ids_bot.transaction_id("$event", 0) != ids_bot.transaction_id("$event", "fallback")
 
 
-def test_waits_out_a_rate_limit_and_sends_once():
-    matrix = Fake(ids_bot.MatrixError(429, "slow down", 0), {"event_id": "$answer"})
-    bot = ids_bot.Bot(matrix, ids_bot.State())
+def test_waits_out_a_rate_limit_on_upload_and_send():
+    matrix = Fake(
+        ids_bot.MatrixError(429, "slow upload", 0),
+        "mxc://example/card1",
+        ids_bot.MatrixError(429, "slow send", 0),
+        {"event_id": "$answer"},
+    )
+    bot = ids_bot.Bot(matrix, ids_bot.State(), fetch_card=fake_card)
     bot.user_id = USER
     bot.answer(ROOM, message("⿰木木"))
+    assert len(matrix.uploads) == 2
     assert [call[0] for call in matrix.calls] == ["PUT", "PUT"]
 
 
-def test_sends_one_reply_to_the_message_it_reads():
-    matrix = Fake({"event_id": "$answer"})
-    bot = ids_bot.Bot(matrix, ids_bot.State())
+def test_sends_rendered_card_images_for_each_description():
+    fetched = []
+
+    def fetch(seq: str) -> bytes:
+        fetched.append(seq)
+        return SAMPLE_PNG
+
+    matrix = Fake(
+        "mxc://example/card0",
+        {"event_id": "$answer0"},
+        "mxc://example/card1",
+        {"event_id": "$answer1"},
+    )
+    bot = ids_bot.Bot(matrix, ids_bot.State(), fetch_card=fetch)
     bot.user_id = USER
     bot.answer(ROOM, message("⿱⿻韦丷吋 ⿳⿻韦丷一吋"))
-    method, path, _, body = matrix.calls[0]
-    assert method == "PUT"
-    assert path == (
-        f"/_matrix/client/v3/rooms/%21room%3Aexample/send/m.room.message/{ids_bot.transaction_id('$event')}"
+    assert fetched == ["⿱⿻韦丷吋", "⿳⿻韦丷一吋"]
+    assert len(matrix.uploads) == 2
+    assert len(matrix.calls) == 2
+    for idx, seq in enumerate(("⿱⿻韦丷吋", "⿳⿻韦丷一吋")):
+        method, path, _, body = matrix.calls[idx]
+        assert method == "PUT"
+        assert path == (
+            f"/_matrix/client/v3/rooms/%21room%3Aexample/send/m.room.message/{ids_bot.transaction_id('$event', idx)}"
+        )
+        assert body["msgtype"] == "m.image"
+        assert body["body"] == f"{seq}\n{ids_bot.link(seq)}"
+        assert body["url"] == f"mxc://example/card{idx}"
+
+
+def test_falls_back_to_link_when_card_fetch_or_upload_fails():
+    def fetch(seq: str) -> bytes:
+        if seq == "⿱日曰":
+            raise ids_bot.CardError("502: bad gateway")
+        return SAMPLE_PNG
+
+    matrix = Fake(
+        "mxc://example/card0",
+        {"event_id": "$answer0"},
+        {"event_id": "$fallback"},
     )
-    assert body["body"] == "https://ids.mkpo.li/⿱⿻韦丷吋\nhttps://ids.mkpo.li/⿳⿻韦丷一吋"
+    bot = ids_bot.Bot(matrix, ids_bot.State(), fetch_card=fetch)
+    bot.user_id = USER
+    bot.answer(ROOM, message("⿰木木 ⿱日曰"))
+    assert len(matrix.calls) == 2
+    assert matrix.calls[0][3]["msgtype"] == "m.image"
+    assert matrix.calls[0][3]["body"] == f"⿰木木\n{ids_bot.link('⿰木木')}"
+    assert matrix.calls[1][3]["msgtype"] == "m.text"
+    assert matrix.calls[1][3]["body"] == "⿱日曰 https://ids.mkpo.li/%E2%BF%B1%E6%97%A5%E6%9B%B0"
+    assert matrix.calls[1][1].endswith(f"/{ids_bot.transaction_id('$event', 'fallback')}")
 
 
 def test_answers_nothing_to_a_message_without_a_description():
     matrix = Fake()
-    bot = ids_bot.Bot(matrix, ids_bot.State())
+    bot = ids_bot.Bot(matrix, ids_bot.State(), fetch_card=fake_card)
     bot.user_id = USER
     bot.answer(ROOM, message("nothing here"))
     assert matrix.calls == []
+    assert matrix.uploads == []
 
 
 def test_one_malformed_event_does_not_stop_the_batch():
-    matrix = Fake({"event_id": "$answer"})
-    bot = ids_bot.Bot(matrix, ids_bot.State())
+    matrix = Fake("mxc://example/card0", {"event_id": "$answer"})
+    bot = ids_bot.Bot(matrix, ids_bot.State(), fetch_card=fake_card)
     bot.user_id = USER
     events = [{"type": "m.room.message", "sender": "@reader:example", "content": []}, message("⿰木木")]
     bot.process({"rooms": {"join": {ROOM: {"timeline": {"events": events}}}}})
@@ -287,7 +387,7 @@ def test_one_malformed_event_does_not_stop_the_batch():
 
 def test_warns_when_a_timeline_is_cut(caplog):
     matrix = Fake()
-    bot = ids_bot.Bot(matrix, ids_bot.State())
+    bot = ids_bot.Bot(matrix, ids_bot.State(), fetch_card=fake_card)
     bot.user_id = USER
     with caplog.at_level(logging.WARNING, logger="ids-bot"):
         bot.process({"rooms": {"join": {ROOM: {"timeline": {"limited": True, "events": []}}}}})
@@ -296,9 +396,12 @@ def test_warns_when_a_timeline_is_cut(caplog):
 
 def test_cycle_answers_the_batch_and_keeps_its_token(tmp_path):
     state = ids_bot.State(tmp_path / "state.json")
-    matrix = Fake({"next_batch": "s1", "rooms": {"join": {ROOM: {"timeline": {"events": [message("⿰木木")]}}}}},
-                  {"event_id": "$answer"})
-    bot = ids_bot.Bot(matrix, state)
+    matrix = Fake(
+        {"next_batch": "s1", "rooms": {"join": {ROOM: {"timeline": {"events": [message("⿰木木")]}}}}},
+        "mxc://example/card0",
+        {"event_id": "$answer"},
+    )
+    bot = ids_bot.Bot(matrix, state, fetch_card=fake_card)
     bot.user_id = USER
     assert bot.cycle("s0") == "s1"
     method, path, params, _ = matrix.calls[0]
@@ -369,3 +472,82 @@ def test_reads_the_token_from_its_file(tmp_path):
     path = tmp_path / "token"
     path.write_text("secret\n", encoding="utf-8")
     assert ids_bot.read_token(path) == "secret"
+
+
+def test_retries_transient_startup_errors_before_initial_sync(tmp_path, monkeypatch):
+    sleeps = []
+    monkeypatch.setattr(ids_bot.time, "sleep", sleeps.append)
+
+    class StopLoop(Exception):
+        pass
+
+    matrix = Fake(
+        ids_bot.MatrixError(None, "[Errno 111] Connection refused"),
+        {"user_id": USER},
+        {"joined_rooms": []},
+        {"chunk": []},
+        ids_bot.MatrixError(502, "bad gateway"),
+        {"next_batch": "s1"},
+        StopLoop(),
+    )
+    bot = ids_bot.Bot(matrix, ids_bot.State(tmp_path / "state.json"), fetch_card=fake_card)
+    try:
+        bot.run()
+    except StopLoop:
+        pass
+    assert bot.user_id == USER
+    assert sleeps == [1, 1]
+    assert json.loads((tmp_path / "state.json").read_text(encoding="utf-8")) == {"since": "s1"}
+
+
+def test_raises_auth_errors_on_startup():
+    matrix = Fake(ids_bot.MatrixError(401, "unauthorized"))
+    bot = ids_bot.Bot(matrix, ids_bot.State(), fetch_card=fake_card)
+    try:
+        bot.run()
+    except ids_bot.MatrixError as error:
+        assert error.status == 401
+    else:
+        raise AssertionError("auth error during startup should not be retried")
+
+
+def test_fetch_card_wraps_incomplete_read_as_card_error(monkeypatch):
+    import http.client
+
+    class BrokenResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            return False
+
+        def read(self, _limit):
+            raise http.client.IncompleteRead(b"partial", 100)
+
+    monkeypatch.setattr(ids_bot.urllib.request, "urlopen", lambda *_a, **_kw: BrokenResponse())
+    try:
+        ids_bot.fetch_card("⿰木木")
+    except ids_bot.CardError:
+        pass
+    else:
+        raise AssertionError("IncompleteRead should be wrapped as CardError")
+
+
+def test_reuses_uploaded_card_for_repeated_descriptions():
+    fetches = 0
+
+    def fetch(_seq: str) -> bytes:
+        nonlocal fetches
+        fetches += 1
+        return SAMPLE_PNG
+
+    matrix = Fake("mxc://example/card0", {"event_id": "$a1"}, {"event_id": "$a2"})
+    bot = ids_bot.Bot(matrix, ids_bot.State(), fetch_card=fetch)
+    bot.user_id = USER
+    bot.answer(ROOM, message("⿰木木"))
+    second = message("⿰木木")
+    second["event_id"] = "$event2"
+    bot.answer(ROOM, second)
+    assert fetches == 1
+    assert len(matrix.uploads) == 1
+    assert [call[3]["url"] for call in matrix.calls] == ["mxc://example/card0", "mxc://example/card0"]

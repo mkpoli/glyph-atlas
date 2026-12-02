@@ -22,14 +22,13 @@ from glyph_atlas.corpus.crops import _hng_crop_prefix
 from glyph_atlas.corpus.details import (
     DETAIL_EDGE,
     UNIT_CORPORA,
-    UNIT_ID_PREFIXES,
     DetailResolver,
     detail,
     resolver_for,
 )
 from glyph_atlas.corpus.glyphs import GLYPHS_FILE
 from glyph_atlas.corpus.glyphs import build as build_registry
-from glyph_atlas.corpus.sources import ID_FAMILIES
+from glyph_atlas.corpus.sources import ID_FAMILIES, UNIT_ID_PREFIXES
 from glyph_atlas.schema import Box, Document, Line, Page, Unit
 
 #: The HNG mirror's real crop path (relative to a local clone) for one test unit.
@@ -922,7 +921,14 @@ class TestLookupIsRoutedNotBudgeted:
         assert UNIT_ID_PREFIXES["ktb:"] == "hdic-ktb"
         assert UNIT_ID_PREFIXES["tsj:"] == "hdic-tsj"
         assert UNIT_ID_PREFIXES["gy-ioc:"] == "guangyun-ioc"
+        assert UNIT_ID_PREFIXES["gy-song:"] == "guangyun-song"
+        assert UNIT_ID_PREFIXES["gy-jusong:"] == "guangyun-jusong"
+        assert UNIT_ID_PREFIXES["gy-naj:"] == "guangyun-naj"
         assert UNIT_ID_PREFIXES["lk-song:"] == "longkan-song"
+        assert UNIT_ID_PREFIXES["lk-goryeo:"] == "longkan-goryeo"
+        assert UNIT_ID_PREFIXES["lk-koten:"] == "longkan-koten"
+        assert UNIT_ID_PREFIXES["yp-yuan:"] == "yupian-yuan"
+        assert UNIT_ID_PREFIXES["yp-ming:"] == "yupian-ming"
         assert UNIT_ID_PREFIXES["gy-photographs:"] == "guangyun-photographs"
         assert UNIT_ID_PREFIXES["eo:"] == "nogeoldae-eonhae"
         assert UNIT_ID_PREFIXES["ks:"] == "wikisource-ko-glyphs"

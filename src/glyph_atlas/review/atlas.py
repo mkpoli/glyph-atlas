@@ -201,6 +201,8 @@ def character_group(unit: Unit) -> str:
     shown = written_identity(unit) or transcription(unit)
     if not shown:
         return SCRIPT_GROUPS.get(unit.script, "other")
+    if unit.script is Script.SEAL and unit.meta.get("label_scope") == "grapheme":
+        return "seal"
     # A drawn form is of the category of the grapheme it writes.
     char = drawn.written_for if (drawn := drawn_forms.drawn(shown)) else shown[0]
     name = unicodedata.name(char, "") if char else ""
@@ -923,6 +925,8 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
         return {"id": unit.id, "label": shown(unit),
                 **production,
                 "script": unit.script, "jibo": refs.jibo_of_unit(unit.unicode), "revision": revision,
+                **({"source_label_scope": "grapheme", "written_character": None, "identity_status": "unassigned"}
+                   if unit.meta.get("label_scope") == "grapheme" and unit.review not in CONFIRMED else {}),
                 "state": state, "page_id": unit.page_id, "line_id": unit.line_id,
                 # A mended alignment is an uncertainty about the crop, so it travels with the item
                 # rather than staying in the table: `None` for a unit the pass never touched, so a
@@ -1003,7 +1007,7 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
     def catalogue(
         character: str | None = None,
         q: str | None = None,
-        group: Literal["all", "kana", "kanji", "hangul", "gugyeol", "tangut", "seal"] = "all",
+        group: Literal["all", "kana", "kanji", "hangul", "gugyeol", "tangut", "seal", "not:seal"] = "all",
         state: Literal["all", "pending", "seen", "checked", "flagged", "hard", "skipped", "attention"] = "all",
         reviewer: str | None = Query(default=None, max_length=128),
         purpose: Literal["browse", "review"] = "browse",
@@ -1042,10 +1046,14 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
         # A listing under a member's key is its grapheme's, and a small seal character's is its own, as on the hosted site.
         if grapheme and purpose != "review" and not refs.is_small_seal(refs.from_code_points(grapheme.split(" "))):
             grapheme = refs.grapheme(grapheme) or grapheme
+        exclude_group = group[4:] if group.startswith("not:") else None
         # A round names its grapheme, and deals every character the character table files under it.
         members = grapheme_members(grapheme) if purpose == "review" and grapheme else None
+        if members is not None and exclude_group == "seal":
+            members = [m for m in members if not refs.is_small_seal(m)]
         records = [(u, rev) for u, rev in units
-                   if production_metadata.in_scope(kinds[u.id], scope) and considered(u)]
+                   if production_metadata.in_scope(kinds[u.id], scope) and considered(u)
+                   and (not (purpose == "review" and exclude_group) or character_group(u) != exclude_group)]
         states = {u.id: all_states[u.id] for u, _ in records}
         if reviewer:
             # A crop this reviewer skipped lately is `skipped` for them: it is not dealt back yet.
@@ -1073,7 +1081,7 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
         selected = [(u, rev) for u, rev in searched if (character is None or shown(u) == character)
                     and (grapheme is None or (" ".join(refs.to_code_points(shown(u))) == alone if alone else families.get(shown(u)) == grapheme))
                     and (document is None or books[u.id] == document)
-                    and (group == "all" or character_group(u) == group)
+                    and (group == "all" or (character_group(u) != exclude_group if exclude_group else character_group(u) == group))
                     and (state == "all" or states[u.id] == state
                          # The Flagged view: every crop waiting for a person, flagged or hard to read.
                          or (state == "attention" and states[u.id] in ("flagged", "hard")))]

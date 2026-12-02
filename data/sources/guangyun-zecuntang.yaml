@@ -77,6 +77,111 @@ copies:
       - {volume: "3", label: 上聲卷第三, files: "IOC.UTokyo-000148 廣韻五卷康熙四十三年序張氏澤存堂刊本 卷三.pdf", offset: 4}
       - {volume: "4", label: 去聲卷第四, files: "IOC.UTokyo-000149 廣韻五卷康熙四十三年序張氏澤存堂刊本 卷四.pdf", offset: 2}
       - {volume: "5", label: 入聲卷第五, files: "IOC.UTokyo-000150 廣韻五卷康熙四十三年序張氏澤存堂刊本 卷五.pdf", offset: 2}
+  - id: song
+    of: 國立國會圖書館藏
+    printing: 宋刊本
+    title: 大宋重修廣韻 五卷（宋刊本）
+    kind: ndl-iiif
+    repository: https://dl.ndl.go.jp/pid/2545272
+    holder: 国立国会図書館
+    shelfmark: WA35-3
+    attribution: 国立国会図書館デジタルコレクション（大宋重修廣韻 宋刊本，WA35-3）
+    licence: PDM-1.0
+    licence_evidence: https://dl.ndl.go.jp/ja/iiif_license.html
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 0.3
+    fit: 0.45
+    anchored: true
+    search: 3
+    # Exclude the colour-bar ruler and library label photographed below the book.
+    bottom_cut: 0.87
+    dating:
+      - literal: 宋刊
+        start: 1008
+        end: 1279
+        kind: publication
+        evidence: https://dl.ndl.go.jp/pid/2545272
+    volumes:
+      - {volume: "1", label: 上平聲卷第一, pid: "2545272", url: "https://dl.ndl.go.jp/pid/2545272", offset: 3}
+      - {volume: "2", label: 下平聲卷第二, pid: "2545273", url: "https://dl.ndl.go.jp/pid/2545273", offset: 3}
+      - {volume: "3", label: 上聲卷第三, pid: "2545274", url: "https://dl.ndl.go.jp/pid/2545274", offset: 3}
+      - {volume: "4", label: 去聲卷第四, pid: "2545275", url: "https://dl.ndl.go.jp/pid/2545275", offset: 3}
+      - {volume: "5", label: 入聲卷第五, pid: "2545276", url: "https://dl.ndl.go.jp/pid/2545276", offset: 3}
+  - id: jusong
+    of: 上海圖書館藏
+    printing: 宋乾道五年刻本
+    title: 鉅宋廣韻 五卷 宋乾道五年（1169）建寧府黃三八郎刻本（中華再造善本影印）
+    kind: commons-pdf
+    file: ZHSY000074 鉅宋廣韻五卷 (宋)陳彭年等 撰 宋乾道五年建寧府黃三八郎刻本.pdf
+    sha1: 10bcf88759c51f15f39269b6331dc444a0f01429
+    repository: https://commons.wikimedia.org/wiki/File:ZHSY000074_鉅宋廣韻五卷_(宋)陳彭年等_撰_宋乾道五年建寧府黃三八郎刻本.pdf
+    holder: 上海圖書館
+    attribution: 上海圖書館藏宋乾道五年（1169）建寧府黃三八郎刻本，中華再造善本影印（Wikimedia Commons ZHSY000074）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:ZHSY000074_鉅宋廣韻五卷_(宋)陳彭年等_撰_宋乾道五年建寧府黃三八郎刻本.pdf
+    image_kind: flat-reproduction
+    enlarge: 2
+    scale: 0.6
+    pitch: [55, 115]
+    heads: [1.4, 1.6, 1.8, 2.0, 2.2]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 宋乾道五年建寧府黃三八郎刻本
+        start: 1169
+        end: 1169
+        kind: publication
+        evidence: 鉅宋廣韻卷首影印說明（上海圖書館藏，ZHSY000074 PDF第2頁）
+    volumes:
+      - {volume: "1", label: 上平聲卷第一}
+      - {volume: "2", label: 下平聲卷第二}
+      - {volume: "3", label: 上聲卷第三}
+      - volume: "4"
+        label: 去聲卷第四
+        printing: 元刻配補本
+        title: 鉅宋廣韻 卷四（元刻配補本，上海圖書館藏・中華再造善本影印）
+        dating:
+          - literal: 元刻配補本
+            start: 1271
+            end: 1368
+            kind: publication
+            evidence: 上海圖書館藏宋乾道五年刻本鉅宋廣韻原闕卷四，以元刻本配補
+      - {volume: "5", label: 入聲卷第五}
+  - id: naj
+    of: 國立公文書館（內閣文庫）藏
+    printing: 宋乾道五年刻本
+    title: 鉅宋廣韻 五卷 宋乾道五年（1169）建寧府黃三八郎刻本（內閣文庫藏完本）
+    kind: iiif-manifests
+    manifests:
+      - https://www.digital.archives.go.jp/api/iiif/2324015/manifest.json
+      - https://www.digital.archives.go.jp/api/iiif/2324017/manifest.json
+      - https://www.digital.archives.go.jp/api/iiif/2324016/manifest.json
+      - https://www.digital.archives.go.jp/api/iiif/2324019/manifest.json
+      - https://www.digital.archives.go.jp/api/iiif/2324018/manifest.json
+    repository: https://www.digital.archives.go.jp/file/2324014
+    holder: 国立公文書館（内閣文庫）
+    shelfmark: 重００３－０００３
+    attribution: 国立公文書館デジタルアーカイブ（鉅宋広韻，重003-0003，宋乾道五年建寧府黃三八郎刻本）
+    licence: PD
+    licence_evidence: https://www.digital.archives.go.jp/secondary-use
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 0.9
+    pitch: [40, 95]
+    heads: [1.4, 1.6, 1.8, 2.0, 2.2]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 宋乾道五年建寧府黃三八郎刻本
+        start: 1169
+        end: 1169
+        kind: publication
+        evidence: https://www.digital.archives.go.jp/file/2324014
+    volumes:
+      - {volume: "1", label: 上平聲卷第一}
+      - {volume: "2", label: 下平聲卷第二}
+      - {volume: "3", label: 上聲卷第三}
+      - {volume: "4", label: 去聲卷第四}
+      - {volume: "5", label: 入聲卷第五}
 dating:
   - literal: 大中祥符元年六月五日勅
     start: 1008
@@ -90,3 +195,6 @@ notes:
   - The photographs carry only the work's date: nothing states which impression of the 澤存堂 printing that copy is.
   - The photographs' volume offsets were found by fitting (2026-11-20), each confirmed by the readers on six openings of its volume.
   - The 東文研 copy is a bitonal scan at 1415 px an opening, with a reader's handwritten notes; Commons marks the files public domain. Its pages run off the leaf count in places (volume 2 opens one leaf from where its middle stands), so each volume's offset is where the search starts: those of volumes 1, 2, 3 and 5 were found on one or two openings each (2026-11-20), and volume 4's on four openings (2026-11-23).
+  - "The NDL Song print (大宋重修廣韻 5卷, WA35-3, pids 2545272–2545276, PDM) is photographed flat under glass at 6649×5666 px an opening with a colour-bar ruler and library label in the bottom 13% (`bottom_cut: 0.87`). All five volumes share the 澤存堂本 leaf and column layout at `offset: 3` (checked on frames 10 and 30 of each volume, 2026-11-29). The manifest states Publication Date `宋刊` (recorded as 1008–1279 publication alongside the 1008 composition date). Labels come from nk2028's 澤存堂本 table; the Song print may show a graphic variant of a table headword. On a 72-crop stratified sample across all five volumes (2026-11-30), 67 of 72 were right overall and 31 of 32 in reader-anchored columns (4 of 5 errors were in unanchored columns), so `anchored: true` is set (3,798 headwords kept)."
+  - "The Shanghai Library 1169 Song print (鉅宋廣韻 五卷, 乾道五年建寧府黃三八郎刻本, ZHSY000074, 222 pages) has different pagination from the 澤存堂本 and is aligned as an ordered headword stream (`scripts/cut_stream_headwords.py`). Volume 4 (去聲) of this copy is historically missing and replaced by a worn Yuan woodblock print (`元刻配補本`, dated 1271–1368 rather than 1169); volume 3 leaf 18 is manuscript-supplied. Across 222 pages (2026-12-01), 266 of 434 half-leaves matched and 7,121 headwords were kept (1,866/1,753/1,469/5/2,028 across volumes 1–5; the worn Yuan replacement blocks in volume 4 are largely filtered out by the tape-cost gate). On a 36-crop stratified sample across all five volumes (including all 5 volume-4 crops), 36 of 36 were right by eye."
+  - "The National Archives of Japan (内閣文庫) complete 1169 Song print (鉅宋廣韻 五卷, 重003-0003, IIIF manifests 2324015/2324017/2324016/2324019/2324018, 215 full-colour 3000×2300 px openings) retains the original 1169 Song carving across all five volumes including volume 4. Across 215 openings (2026-12-02), 337 of 430 half-leaves matched and 11,241 headwords were kept (2,179/1,915/2,242/2,360/2,545 across volumes 1–5). On a 36-crop stratified sample across all five volumes, 36 of 36 were right by eye."

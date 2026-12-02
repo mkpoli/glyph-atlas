@@ -42,7 +42,7 @@ The server's Tailscale key is set never to expire (Tailscale admin console → M
 | `mautrix-telegram` | Telegram bridge | `/var/lib/mautrix-telegram` |
 | `heisenbridge` | IRC bridge to Libera.Chat | `/var/lib/heisenbridge` (Python venv, registration); its state lives in Matrix account data |
 | `qq-bridge` | QQ bridge: the official QQ bot, one group | `/var/lib/qq-bridge` (config, registration, state); program in `/opt/qq-bridge` (source, venv) |
-| `ids-bot` | Answers a description with its IDS Workshop page | `/opt/ids-bot/ids_bot.py`; token in `/etc/ids-bot/token`, sync position in `/var/lib/ids-bot/state.json` |
+| `ids-bot` | Renders each description as an IDS Workshop image card | `/opt/ids-bot/ids_bot.py`; token in `/etc/ids-bot/token`, sync position in `/var/lib/ids-bot/state.json` |
 | `fish-bot` | 大肥魚, the community's chat character; files an issue when asked | `/opt/fish-bot/fish_bot.py`; config and secrets in `/etc/fish-bot`, database in `/var/lib/fish-bot` |
 | `cloudflared` | The tunnel `glyphatlas-matrix` | `/etc/cloudflared/config.yml` and the tunnel's credential file beside it |
 | `tailscaled` | Tailscale | — |
@@ -206,11 +206,12 @@ systemctl start qq-bridge
 ## IDS bot
 
 `@idsbot:glyphatlas.org` joins every room in the server's public directory and answers a message that
-carries an ideographic description with the IDS Workshop page for it: `⿱⿻韦丷吋` gets
-https://ids.mkpo.li/⿱⿻韦丷吋. A description must stand between spaces or punctuation, so a sentence
-that merely uses the operator (用⿰表示) is left alone. Its answers follow the sync stream, so they
-reach the bridged rooms too. Its own messages, edits and messages that already link the Workshop get
-no answer.
+carries an ideographic description by downloading its rendered PNG card from
+`https://ids.mkpo.li/og/<description>.png`, uploading it to the homeserver, and replying with a
+Matrix image (`m.image`) captioned with the sequence and its percent-encoded Workshop link (falling
+back to a text reply with the encoded link if card rendering or upload fails). A description must stand between spaces or punctuation, so a sentence that merely uses the
+operator (用⿰表示) is left alone. Its answers follow the sync stream, so they reach the bridged
+rooms too. Its own messages, edits and messages that already link the Workshop get no answer.
 
 The program is `apps/ids-bot/ids_bot.py`, standard library only. On the server, make its account and
 directory:
@@ -372,15 +373,20 @@ answers with a brief of everything she remembers from every room she reads: what
 building, the subjects that keep coming back, decisions and recent news, in the language of the
 request.
 
-She adds to 珍字集覽 (rare.glyphatlas.org) when someone asks her to, through its MCP endpoint
+She edits and moderates 珍字集覽 (rare.glyphatlas.org) when someone asks her to, through its MCP endpoint
 (`[compendium]`). A call gets its tools when the caller's lines, the line they answer or the six lines
-before speak of the compendium or of adding; the match is wide, since without the tools she can only ask
-to be called again. Whether an addition was asked for is hers to read from the caller's words, and the
-tools that add stay shut for a caller whose newest line says not to. She adds a record or a sighting, at
-most ten an hour and four for one person, and never the same one twice in a day. She cites the asker's message as a via, and every addition is written down in the table
-`compendium_writes`. Pictures go by public address, so a picture posted only in the chat needs a link.
-She cannot change or remove what is there. Without a token she writes under the one anonymous name the
-endpoint hands her, kept in the table `settings`.
+before speak of the compendium or of adding, editing or moderating; the match is wide, since without the tools she can only ask
+to be called again. Whether a write was asked for is hers to read from the caller's words, and the
+tools that write stay shut for a caller whose newest line says not to. She uses whichever tools the
+endpoint advertises for her token (adding, editing, removing sightings, merging/unmerging duplicates,
+commenting, restoring revisions, and moderator actions such as hiding content, resolving reports and
+redacting revisions when her bearer token belongs to a moderator account), at most ten writes an hour
+and four for one person, and never repeating the same addition within a day. Changes are kept in the
+record's history on the site, and every write is noted in the table `compendium_writes`. Pictures go
+by public address, so a picture posted only in the chat needs a link. Without a token she writes
+under the one anonymous name the endpoint hands her, kept in the table `settings`; with a token file
+(`token_file` minted with `--moderator` from the compendium's `scripts/issue-agent-token.ts`), she
+writes and moderates as that named account.
 
 She knows Unicode from `unicode-18.0.0.json.gz`, built by `make_unicode.py` from the Unicode Character
 Database: the block, version and name of every character and the size of every block. Her instructions
@@ -461,6 +467,18 @@ Install: copy `pr_worker.py` to `~/.local/share/fish-pr/`, write `~/.config/fish
 `pr-worker.example.toml`, run `pr_worker.py --labels` once, and enable `fish-pr.timer` with
 `fish-pr.service` in `~/.config/systemd/user/`. `journalctl --user -u fish-pr` shows each run; what the
 agent printed is under `logs/` in the state directory.
+
+The agent has no network, so it can run only the test tools already on the machine. To give it some,
+fill a directory once and name it as `tools` in the configuration:
+
+```sh
+uv pip install --python /usr/bin/python3 --target ~/.local/share/fish-pr/tools pytest ruff
+```
+
+Install with the system's Python, as above, so that no file in the directory names a home directory.
+The agent sees the directory read-only at `/opt/tools`, with its `bin` on `PATH` and its packages
+importable, and is told to try `python3 -m pytest` and `ruff check`. Add what a repository's tests
+import in the same way.
 
 The program is `apps/fish-bot/fish_bot.py`, standard library only. On the server, make its account
 and directories:

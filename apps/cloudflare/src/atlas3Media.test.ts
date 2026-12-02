@@ -64,10 +64,30 @@ describe('new-layout images', () => {
     await mediaPlace(env, key);
     expect(reads.filter(name => name === shardKey(key))).toHaveLength(1);
     expect(edge.has(`https://glyphatlas.org/_shards/${shardKey(key)}`)).toBe(true);
-    // Five minutes on, the isolate reads it again, from the edge.
+    // A day on, the isolate reads it again, from the edge.
     edge.clear();
-    await mediaPlace(env, key, undefined, Date.now() + 301_000);
+    await mediaPlace(env, key, undefined, Date.now() + 86_401_000);
     expect(reads.filter(name => name === shardKey(key))).toHaveLength(2);
+  });
+
+  it('normalizes the image cache key across query strings and headers, and answers 304 from cache', async () => {
+    const { env, key, reads, ctx, waits } = setup();
+    const url = `https://glyphatlas.org/atlas/media/${key}.webp`;
+    const first = (await mediaResponse(env, new Request(`${url}?v=1`, { headers: { cookie: 'a=1' } }), key, ctx))!;
+    expect(first.status).toBe(200);
+    await Promise.all(waits);
+    expect(edge.has(url)).toBe(true);
+    const second = (await mediaResponse(env, new Request(`${url}?v=2`, { headers: { cookie: 'b=2' } }), key, ctx))!;
+    expect(second.status).toBe(200);
+    expect(reads.filter(name => name === 'packs/p.bin')).toHaveLength(1);
+    const notModified = (await mediaResponse(env, new Request(url, { headers: { 'if-none-match': `"${key}"` } }), key, ctx))!;
+    expect(notModified.status).toBe(304);
+    const listMatch = (await mediaResponse(env, new Request(url, { headers: { 'if-none-match': `"other,with,comma", W/"${key}"` } }), key, ctx))!;
+    expect(listMatch.status).toBe(304);
+    const starMatch = (await mediaResponse(env, new Request(url, { headers: { 'if-none-match': '*' } }), key, ctx))!;
+    expect(starMatch.status).toBe(304);
+    const mismatch = (await mediaResponse(env, new Request(url, { headers: { 'if-none-match': `"other", "${key}x"` } }), key, ctx))!;
+    expect(mismatch.status).toBe(200);
   });
 
   it('serve a key published after the shard was read, from one read straight to R2', async () => {
