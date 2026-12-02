@@ -17,8 +17,8 @@
 <div class="form-bar" role="region" aria-label={t('bulk.label')}>
   {#if done}
     <span class="form-done" role="status">{#if done.kind === 'confirm'}{t('bulk.confirmed', { count: done.count })}{:else if done.kind !== 'style'}{t('bulk.done', { count: done.count, char: done.char })}{#if done.kept}{' · '}{t('bulk.kept', { count: done.kept })}{/if}{/if}{#if done.styled?.length}{done.kind !== 'style' ? ' · ' : ''}{t('bulk.styled', { count: done.styled.length, style: t(`style.kind.${done.style}`) })}{/if}</span>
-    <button class="quiet" disabled={busy} onclick={onundo}>{t('bulk.undo')}</button>
-    {#if !count}<button class="quiet" onclick={ondismiss} aria-label={t('bulk.dismiss')}>×</button>{/if}
+    <button type="button" class="form-undo" disabled={busy} title={t('forms.undo.title')} onclick={onundo}><span aria-hidden="true">↶</span> {t('bulk.undo')}</button>
+    {#if !count}<button type="button" class="quiet" onclick={ondismiss} aria-label={t('bulk.dismiss')}>×</button>{/if}
   {/if}
   {#if count}
     <b class="selection-count">{t('bulk.selected', { count })}</b>
@@ -53,6 +53,8 @@
   .form-style{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;flex-basis:100%;min-width:0}
   .form-style-label{flex:none;font-size:12px;color:var(--muted)}
   .form-style button:not(.style-option){white-space:nowrap}
+  .form-undo{display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:4px 10px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface-sunken);color:var(--ink);font-size:12px;font-weight:500;white-space:nowrap}
+  .form-undo:hover:not(:disabled){border-color:var(--accent-solid);color:var(--accent)}
   .quiet{border:0;background:transparent;color:var(--muted);text-decoration:underline;text-underline-offset:3px;padding:6px 4px;font-size:12px}
   .form-error{flex-basis:100%;margin:0;color:var(--wrong)}
   .form-hint{flex-basis:100%;color:var(--muted);font-size:11px}

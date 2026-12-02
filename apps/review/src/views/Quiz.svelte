@@ -183,7 +183,7 @@
   const stale = $derived(Boolean(error) && errorStatus === 409)
   const canNext = $derived(rounds.some(c => c.pending > 0 && c.label !== grapheme))
   function snapshot() {
-    return $state.snapshot({ grapheme, members, items, choices, selected, skipped, recorded, keptHere, markedAs, suggestions, contextSuggestions,
+    return $state.snapshot({ grapheme, members, items, choices, selected, skipped, recorded, keptHere, markedAs, formStack, suggestions, contextSuggestions,
       roundId, roundSeed, hasMore, nextCursor, onlySuspects, excludeSeal, production, summary: data, entry })
   }
   function checkpoint() {
@@ -196,7 +196,7 @@
     roundId = round.roundId; roundSeed = round.roundSeed; hasMore = round.hasMore; nextCursor = round.nextCursor ?? null; onlySuspects = round.onlySuspects ?? false; excludeSeal = round.excludeSeal ?? false
     entry = round.entry ?? null
     loaded = {}; failed = {}; viewed = {}; step = 'select'; at = 0; error = ''; errorStatus = 0; categoryOpen = false
-    anchor = null; formDone = null; formError = ''
+    anchor = null; formStack = round.formStack ?? []; formDismissed = false; formError = ''
   }
   function visit(index, { followed = false } = {}) {
     if (saving || loading || index < 0 || index >= history.length || index === historyIndex) return
@@ -418,7 +418,28 @@
    * leaves the round, which deals it again as it now stands.
    */
   // A marking and its undo hold the round as a save does: nothing moves to another round meanwhile.
-  let formError = $state(''), formDone = $state(null)
+  // Each batch marking, confirmation, or style pushes onto `formStack`, so earlier steps remain
+  // undoable via Ctrl/⌘+Z, the bar, or each tile's own undo button even after newer markings or dismissal.
+  let formError = $state(''), formStack = $state([]), formDismissed = $state(false)
+  const formDone = $derived(formDismissed ? null : formStack.at(-1) ?? null)
+  function pushFormDone(entry) {
+    const stamped = { id: crypto.randomUUID(), ...entry }
+    formStack = [...formStack, stamped]
+    formDismissed = false
+    return stamped
+  }
+  function replaceFormDone(prev, next) {
+    formStack = next ? formStack.map(e => e.id === prev.id ? { ...next, id: prev.id } : e) : formStack.filter(e => e.id !== prev.id)
+  }
+  function entryHas(entry, id) {
+    return Boolean(entry.batches?.some(b => b.ids.includes(id))
+      || entry.claims?.[id]
+      || entry.styled?.some(s => s.after?.id === id))
+  }
+  function undoEntryFor(id) {
+    for (let i = formStack.length - 1; i >= 0; i--) if (entryHas(formStack[i], id)) return formStack[i]
+    return null
+  }
   // The style chosen in the selection bar: given with the next form, or alone.
   let formStyle = $state(null)
   // The forms the bar offers a selection: those the inspector offers a crop of the round's grapheme
@@ -446,7 +467,10 @@
     if (kept.length && !formError) formError = t('client.pausedKept')
     const now = Object.fromEntries(styled.map(({ after }) => [after.id, styleOf(after)]))
     items = items.map(i => now[i.id] ? { ...i, ...now[i.id] } : i)
-    if (styled.length) formDone = done ? { ...done, styled, style } : { kind: 'style', styled, style, count: styled.length }
+    if (styled.length) {
+      if (done) replaceFormDone(done, { ...done, styled, style })
+      else pushFormDone({ kind: 'style', styled, style, count: styled.length })
+    }
   }
   /** The style chosen in the bar, given to the selection alone. */
   function styleSelection() {
@@ -502,8 +526,8 @@
     if (saved.length || claimed.length) {
       items = items.map(i => after[i.id] ?? i)
       markRecorded([...Object.values(after), ...claimed], 'assigned'); markAs([...Object.values(after), ...claimed], form)
-      formDone = { batches: saved, count: Object.keys(after).length + claimed.length, char: form, before, kept,
-        claims: Object.fromEntries([...Object.keys(after), ...claimed.map(i => i.id)].filter(id => claims[id]).map(id => [id, claims[id]])) }
+      pushFormDone({ batches: saved, count: Object.keys(after).length + claimed.length, char: form, before, kept,
+        claims: Object.fromEntries([...Object.keys(after), ...claimed.map(i => i.id)].filter(id => claims[id]).map(id => [id, claims[id]])) })
     }
     selected = without(selected, handled); choices = without(choices, handled); anchor = null
     for (const id of refused) drop(id)
@@ -541,6 +565,7 @@
     if (saving || loading || step !== 'select') return
     const chosen = markable.map(id => items.find(i => i.id === id)).filter(i => i && selectable(i.id)), style = formStyle
     const named = barNames?.has(form) ? barNames.get(form) : undefined
+    const beforeCount = formStack.length
     if (named !== undefined && !(named === form && !isDescription(form) && !isFigure(form))) {
       const failure = await markClaimed(form, chosen, named)
       if (failure) formError = failure.status === 429 ? t('bulk.tooMany') : failure.status === 409 ? t('bulk.changed') : failure.message
@@ -550,7 +575,8 @@
     } else await assignForm(form, chosen, {}, true)
     // The style goes to the crops the form was given, as they now stand.
     const marked = chosen.filter(i => markedAs[i.id] === form).map(i => ({ ...i, revision: null }))
-    if (style && !formError) await styleChosen(marked, style, formDone)
+    const created = formStack.length > beforeCount ? formStack.at(-1) : null
+    if (style && !formError) await styleChosen(marked, style, created)
   }
   /** Confirm every selected crop as the character it is labelled with ("Looks right"), matching Explore's BulkBar. */
   async function confirmSelection() {
@@ -596,19 +622,20 @@
       for (const batch of waiting) markKept(batch.crops, keyOf('/atlas/corrections', batch))
       if (!formError) formError = t('client.pausedKept')
     }
+    let created = null
     if (saved.length) {
       items = items.map(i => after[i.id] ?? i)
       markRecorded(Object.values(after), 'assigned')
-      formDone = { kind: 'confirm', batches: saved, count: Object.keys(after).length, before, kept, claims: {} }
+      created = pushFormDone({ kind: 'confirm', batches: saved, count: Object.keys(after).length, before, kept, claims: {} })
     }
     const unchanged = answered.flatMap(({ result }) => result.unchanged ?? [])
     const handled = [...Object.keys(after), ...waited.map(i => i.id), ...plan.report.map(e => e.id), ...unchanged, ...refused]
     selected = without(selected, handled); choices = without(choices, handled); anchor = null
     for (const id of refused) drop(id)
-    if (style && !formError && saved.length) await styleChosen(Object.values(after).map(i => ({ ...i, revision: null })), style, formDone)
+    if (style && !formError && saved.length && created) await styleChosen(Object.values(after).map(i => ({ ...i, revision: null })), style, created)
   }
-  async function undoForm() {
-    let done = formDone
+  async function undoForm(target = formStack.at(-1)) {
+    let done = target
     if (!done || saving) return
     // The style given last goes first, each crop back to its own style or the one it inherits.
     if (done.styled?.length) {
@@ -621,9 +648,11 @@
       const now = Object.fromEntries(back.styled.map(({ after }) => [after.id, styleOf(after)]))
       items = items.map(i => now[i.id] ? { ...i, ...now[i.id] } : i)
       const left = done.styled.filter(({ after }) => !now[after.id])
-      if (left.length) { formDone = { ...done, styled: left }; formError = failed ? failed.message : back.kept.length ? t('client.pausedKept') : t('bulk.refused', { count: left.length }); return }
-      if (done.kind === 'style') { formDone = null; return }
-      done = formDone = { ...done, styled: [] }
+      if (left.length) { replaceFormDone(done, { ...done, styled: left }); formError = failed ? failed.message : back.kept.length ? t('client.pausedKept') : t('bulk.refused', { count: left.length }); return }
+      if (done.kind === 'style') { replaceFormDone(done, null); return }
+      const updated = { ...done, styled: [] }
+      replaceFormDone(done, updated)
+      done = updated
     }
     saving = true; formError = ''
     const left = [...done.batches], claims = { ...done.claims }
@@ -663,7 +692,7 @@
     finally {
       saving = false
       const count = left.reduce((n, batch) => n + batch.ids.length, 0) || Object.keys(claims).length
-      formDone = left.length || Object.keys(claims).length ? { ...done, batches: left, claims, count } : null
+      replaceFormDone(done, left.length || Object.keys(claims).length ? { ...done, batches: left, claims, count } : null)
     }
   }
   /** A marking taken back: the crops are undecided again and back among the selected problems. */
@@ -1004,10 +1033,13 @@
     finally { saving = false }
   }
   function keydown(e) {
-    if (document.querySelector('dialog[open]') || ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return
+    if (document.querySelector('dialog[open]') || ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) || e.target.isContentEditable) return
     // The save is explicit: Ctrl/Cmd+Enter is the shortcut, and a bare Enter belongs to whatever
     // control has focus — choosing a crop or a suggestion must never post the round.
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); primary(); return }
+    if (!e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z' && (e.metaKey || e.ctrlKey)) {
+      if (formStack.length) { e.preventDefault(); undoForm(); return }
+    }
     if (e.metaKey || e.ctrlKey || e.altKey) return
     // The character search's list and the IDS editor are their own: their keys never reach the round.
     if (e.target.closest?.('.character-search, .ids-composer')) return
@@ -1152,13 +1184,14 @@
 <svelte:window onkeydown={keydown} />
 
 {#snippet quizTile(item, i)}
+  {@const undoable = undoEntryFor(item.id)}
   <div class="quiz-tile" use:watchSeen={item.id} data-unit={item.id} class:selected={selected[item.id]} class:wrong={choices[item.id]?.verdict === 'wrong' || recorded[item.id] === 'flagged'} class:assigned={recorded[item.id] === 'assigned'} class:unavailable={failed[item.id]} class:skipped={skipped[item.id]} class:recorded={recorded[item.id]}>
     <button class="quiz-choice" aria-label={t('quiz.selectCharacter', { number: i + 1 })} aria-pressed={!!selected[item.id]} title={compact ? compactTitle(item) : undefined} disabled={saving || !loaded[item.id] || decidedHere(item.id)} onclick={event => toggle(item.id, event)}><Glyph {item} eager onload={id => loaded = { ...loaded, [id]: true }} onerror={id => { failed = { ...failed, [id]: true }; if (selected[id]) skip([id]) }} /><span class="choice-mark">{selected[item.id] ? '✓' : choices[item.id]?.verdict === 'wrong' ? '×' : ''}</span></button>
     <span class="tile-details quiz-tile-details" aria-hidden="true">{#each cropDetails(item) as line}<span><ScriptLine {line} /></span>{/each}<CopyId id={item.id} inline /></span>
     {#if compact && (markedAs[item.id] || choices[item.id]?.character || (!sectioned && item.label !== graphemeChar) || recorded[item.id] || failed[item.id] || skipped[item.id])}
       <span class="compact-tag" aria-hidden="true">{#if markedAs[item.id]}<span class="quiz-written">→ <ScriptText text={markedAs[item.id]} /></span>{:else if choices[item.id]?.character}<span class="quiz-written" class:wrong-read={taken(item)}>→ <ScriptText text={choices[item.id].character} /></span>{:else if failed[item.id]}<span class="compact-status">{t('quiz.choiceLabel.unavailable')}</span>{:else if skipped[item.id]}<span class="compact-status">{t('quiz.choiceLabel.skipped')}</span>{:else if recorded[item.id]}<span class="recorded-badge" class:refused={keptHere[item.id] && keptState(keptHere[item.id]) === 'refused'}>{recordedLabel(item.id)}</span>{:else if !sectioned && item.label !== graphemeChar}<span class="quiz-written"><ScriptText text={item.label} /></span>{/if}</span>
     {/if}
-    <div class="quiz-production">{#if markedAs[item.id]}<span class="quiz-written">→ <ScriptText text={markedAs[item.id]} /></span>{:else if item.label !== graphemeChar}<span class="quiz-written"><ScriptText text={item.label} /></span>{/if}<ProductionBadge {item} hideUnknown />{#if choices[item.id]?.character && !taken(item)}<span class="quiz-written">→ <ScriptText text={choices[item.id].character} /></span>{/if}{#if onlySuspects && item.suspect && !reading(item)}<span class="suspect-badge">{t('quiz.suspect.doubtful')}</span>{/if}{#if recorded[item.id]}<span class="recorded-badge" class:refused={keptHere[item.id] && keptState(keptHere[item.id]) === 'refused'}>{recordedLabel(item.id)}</span>{/if}{#if item.origin === 'corpus'}<span class="quiz-source" lang={item.source?.title ? 'ja' : undefined} title={item.source?.title}>{item.source?.title ?? t('quiz.corpusSource')}</span>{/if}</div><div class="quiz-tile-tools">{#if keys[i]}<kbd>{keys[i]}</kbd>{/if}{#if reading(item) && (onlySuspects || selected[item.id]) && !failed[item.id] && !skipped[item.id]}<button class="reading-choice" aria-pressed={taken(item)} aria-label={t('quiz.suspect.readsAs', { character: reading(item) }) + ' · ' + (i + 1)} disabled={saving || !selectable(item.id)} title={t('quiz.suspect.readsAs', { character: reading(item) })} onclick={event => takeReading(item, event.currentTarget)}>{#if selected[item.id] || compact}{taken(item) ? '→ ' : ''}<span lang="ja">{reading(item)}</span>{taken(item) ? '' : '?'}{:else}{@const [before, after] = around('quiz.suspect.readsAs', 'character')}{before}<span lang="ja">{reading(item)}</span>{after}{/if}</button>{/if}<span class="choice-label">{failed[item.id] ? t('quiz.choiceLabel.unavailable') : skipped[item.id] ? t('quiz.choiceLabel.skipped') : ''}</span>{#if selected[item.id] && !skipped[item.id] && !failed[item.id]}<button class="correct-choice" aria-label={t('quiz.correctCharacter', { number: i + 1 })} title={t('quiz.correct')} disabled={saving} onclick={() => correctOne(item)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4l3.5 3.5L8.5 19z" /></svg></button>{/if}<button class="inspect-choice" aria-label={t('quiz.inspectCharacter', { number: i + 1 })} disabled={saving} onclick={() => inspectChoice(item)}>↗</button>{#if skipped[item.id]}<button class="restore-choice" aria-label={t('quiz.restoreCharacter', { number: i + 1 })} disabled={saving} onclick={() => restore(item.id)}>{t('quiz.restore')}</button>{:else}<button class="skip-choice" aria-label={t('quiz.skipCharacter', { number: i + 1 })} title={skipHint()} disabled={saving} onclick={() => skip([item.id])}>–</button>{/if}</div>
+    <div class="quiz-production">{#if markedAs[item.id]}<span class="quiz-written">→ <ScriptText text={markedAs[item.id]} /></span>{:else if item.label !== graphemeChar}<span class="quiz-written"><ScriptText text={item.label} /></span>{/if}<ProductionBadge {item} hideUnknown />{#if choices[item.id]?.character && !taken(item)}<span class="quiz-written">→ <ScriptText text={choices[item.id].character} /></span>{/if}{#if onlySuspects && item.suspect && !reading(item)}<span class="suspect-badge">{t('quiz.suspect.doubtful')}</span>{/if}{#if recorded[item.id]}<span class="recorded-badge" class:refused={keptHere[item.id] && keptState(keptHere[item.id]) === 'refused'}>{recordedLabel(item.id)}</span>{/if}{#if item.origin === 'corpus'}<span class="quiz-source" lang={item.source?.title ? 'ja' : undefined} title={item.source?.title}>{item.source?.title ?? t('quiz.corpusSource')}</span>{/if}</div><div class="quiz-tile-tools">{#if keys[i]}<kbd>{keys[i]}</kbd>{/if}{#if reading(item) && (onlySuspects || selected[item.id]) && !failed[item.id] && !skipped[item.id]}<button class="reading-choice" aria-pressed={taken(item)} aria-label={t('quiz.suspect.readsAs', { character: reading(item) }) + ' · ' + (i + 1)} disabled={saving || !selectable(item.id)} title={t('quiz.suspect.readsAs', { character: reading(item) })} onclick={event => takeReading(item, event.currentTarget)}>{#if selected[item.id] || compact}{taken(item) ? '→ ' : ''}<span lang="ja">{reading(item)}</span>{taken(item) ? '' : '?'}{:else}{@const [before, after] = around('quiz.suspect.readsAs', 'character')}{before}<span lang="ja">{reading(item)}</span>{after}{/if}</button>{/if}<span class="choice-label">{failed[item.id] ? t('quiz.choiceLabel.unavailable') : skipped[item.id] ? t('quiz.choiceLabel.skipped') : ''}</span>{#if selected[item.id] && !skipped[item.id] && !failed[item.id]}<button class="correct-choice" aria-label={t('quiz.correctCharacter', { number: i + 1 })} title={t('quiz.correct')} disabled={saving} onclick={() => correctOne(item)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4l3.5 3.5L8.5 19z" /></svg></button>{/if}{#if undoable}<button type="button" class="undo-choice" aria-label={`${t('bulk.undo')} · ${i + 1}`} title={t('forms.undo.title')} disabled={saving} onclick={() => undoForm(undoable)}>↶</button>{/if}<button class="inspect-choice" aria-label={t('quiz.inspectCharacter', { number: i + 1 })} disabled={saving} onclick={() => inspectChoice(item)}>↗</button>{#if skipped[item.id]}<button class="restore-choice" aria-label={t('quiz.restoreCharacter', { number: i + 1 })} disabled={saving} onclick={() => restore(item.id)}>{t('quiz.restore')}</button>{:else if !decidedHere(item.id)}<button class="skip-choice" aria-label={t('quiz.skipCharacter', { number: i + 1 })} title={skipHint()} disabled={saving} onclick={() => skip([item.id])}>–</button>{/if}</div>
   </div>
 {/snippet}
 <section class="quiz-workspace">
@@ -1259,7 +1292,7 @@
     <QuizFocus items={queue} {skipped} index={focusIndex} label={t('quiz.focus.chooseProblem')} disabled={saving} onback={back} onjump={jump} onprev={() => move(-1)} onnext={() => move(1)}>
       <!-- One panel per crop, so a search begun for one crop never shows in the next one's. -->
       {#snippet formBar()}<CropForm crop={current} others onchoose={markCurrent} disabled={saving || loading} />
-        {#if formDone}<p class="mark-done" role="status">{formDone.kind === 'style' ? t('bulk.styled', { count: formDone.count, style: t(`style.kind.${formDone.style}`) }) : formDone.kind === 'confirm' ? t('bulk.confirmed', { count: formDone.count }) : t('bulk.done', { count: formDone.count, char: formDone.char })}<button class="quiet-link" disabled={saving} onclick={undoForm}>{t('bulk.undo')}</button></p>{/if}{#if formError}<p class="mark-done mark-error" role="alert">{formError}</p>{/if}{/snippet}
+        {#if formDone}<p class="mark-done" role="status">{formDone.kind === 'style' ? t('bulk.styled', { count: formDone.count, style: t(`style.kind.${formDone.style}`) }) : formDone.kind === 'confirm' ? t('bulk.confirmed', { count: formDone.count }) : t('bulk.done', { count: formDone.count, char: formDone.char })}<button type="button" class="quiet-link" disabled={saving} title={t('forms.undo.title')} onclick={() => undoForm()}>↶ {t('bulk.undo')}</button></p>{/if}{#if formError}<p class="mark-done mark-error" role="alert">{formError}</p>{/if}{/snippet}
       {#key current.id}<CropReview forms={formBar} issues={currentIssues} onissue={assignCurrent} disabled={saving}
         onskip={() => skip([current.id])} skipped={!!skipped[current.id]}
         targetId={current.id} bind:element={suggestionsElement} result={suggestions[current.id]} loading={!suggestions[current.id]} contextResult={contextSuggestions[current.id] ?? null} contextLoading={!contextSuggestions[current.id]} label={current.label} value={choices[current.id]?.character || choices[current.id]?.correction} noneSelected={choices[current.id]?.noneSelected ?? false} onchoose={(value, none) => chooseSuggestion(current.id, value, none)} />{/key}
@@ -1270,7 +1303,7 @@
 
   {#if step === 'select' && !loading && !items.length}<div class="empty"><span class="empty-mark">字</span><h2>{categories.length ? t('quiz.empty.chooseCharacter') : t('quiz.empty.allCaughtUp')}</h2>{#if categories.length}<button class="primary" onclick={() => categoryOpen = true}>{t('quiz.chooseCharacterButton')}</button>{:else}<a href={localize('/flagged')} class="primary">{t('quiz.reviewFlagged')}</a>{/if}</div>
   {:else}<div class="quiz-actionbar">{#if step === 'select' && (markable.length || formDone || formError)}<FormBar count={markable.length} forms={barForms} grapheme={graphemeChar} busy={saving} error={formError} done={formDone} bind:style={formStyle}
-    onconfirm={confirmSelection} onassign={markSelection} onstyle={styleSelection} onclear={clearSelection} onundo={undoForm} ondismiss={() => { formDone = null; formError = '' }} />{/if}<div class="round-selection"><span class="selection-dot" class:has-flags={decided > 0}></span><strong>{t('quiz.decided', { count: decided })}</strong>{#if undecided}<span>{t('quiz.undecided', { count: undecided })}</span>{/if}{#if Object.keys(skipped).length}<small>{t('quiz.skippedNotSaved', { count: Object.keys(skipped).length })}</small>{/if}{#if Object.keys(failed).length}<small>{t('quiz.unavailableCount', { count: Object.keys(failed).length })}</small>{/if}</div><div class="quiz-submit">
+    onconfirm={confirmSelection} onassign={markSelection} onstyle={styleSelection} onclear={clearSelection} onundo={() => undoForm()} ondismiss={() => { formDismissed = true; formError = '' }} />{/if}<div class="round-selection"><span class="selection-dot" class:has-flags={decided > 0}></span><strong>{t('quiz.decided', { count: decided })}</strong>{#if undecided}<span>{t('quiz.undecided', { count: undecided })}</span>{/if}{#if Object.keys(skipped).length}<small>{t('quiz.skippedNotSaved', { count: Object.keys(skipped).length })}</small>{/if}{#if Object.keys(failed).length}<small>{t('quiz.unavailableCount', { count: Object.keys(failed).length })}</small>{/if}</div><div class="quiz-submit">
     <span class="keyboard-hint">{step === 'select' ? t('quiz.keyboardHint.select') : t('quiz.keyboardHint.forms') + ' · ' + (offersSuggestions(currentIssue) ? t('quiz.keyboardHint.correct') + ' · ' + t('quiz.keyboardHint.issues') : t('quiz.keyboardHint.issues'))}</span>
     {#if step === 'select'}<button class="quiet-link skip-selected" disabled={loading || saving || exhausted || (!decidable.length && !selection.length)} onclick={() => skip(selection.length ? selection : decidable.map(i => i.id))} title={skipHint()}>{selection.length ? t('quiz.skipSelected', { skip: skipLabel() }) : skipLabel()}</button>{/if}
     {#if exhausted || !openSelection.length}<button class="primary next-round" disabled={loading || saving || (!canNext && !recordable)} onclick={pass}>{t('quiz.nextCharacterLabel')} <span>→</span></button>
