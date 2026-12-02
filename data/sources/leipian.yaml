@@ -110,6 +110,30 @@ copies:
         end: 1706
         kind: publication
         evidence: 天津圖書館古籍著錄（Wikimedia Commons NLC892-GBZX0301012293-286461）
+  - id: guangxu
+    of: 中國國家圖書館藏
+    printing: 清光緒二年歸安姚覲元川東官舍刻本
+    title: 類篇 十五卷 清光緒二年（1876）歸安姚覲元川東官舍刻本（第1冊）
+    kind: commons-pdf
+    file: NLC892-312002104694-328181 類篇 十五卷 第1冊.pdf
+    sha1: a6f6f58e442f5c25879dd7c4b68de22a13f69cf2
+    repository: https://archive.org/details/nlc-892-312002104694-328181
+    holder: 中國國家圖書館
+    attribution: 中國國家圖書館藏清光緒二年（1876）歸安姚覲元川東官舍刻本（Internet Archive nlc-892-312002104694-328181）
+    licence: PD
+    licence_evidence: https://archive.org/details/nlc-892-312002104694-328181
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 0.6
+    pitch: [90, 260]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 清光緒二年歸安姚覲元川東官舍刻本
+        start: 1876
+        end: 1876
+        kind: publication
+        evidence: 中國國家圖書館古籍著錄（Internet Archive nlc-892-312002104694-328181）
 dating:
   - literal: 寶元二年奏修、治平三年司馬光上進
     start: 1039
