@@ -146,6 +146,7 @@ UNIT_ID_PREFIXES = {
     "lk-koten:": "longkan-koten",
     "yp-yuan:": "yupian-yuan",
     "yp-ming:": "yupian-ming",
+    "jy-song:": "jiyun-song",
     "yp-jin:": "yupian-jin",
 }
 
@@ -180,6 +181,7 @@ ID_FAMILIES = {
     "longkan-koten": "longkan-koten",
     "yupian-yuan": "yupian-yuan",
     "yupian-ming": "yupian-ming",
+    "jiyun-song": "jiyun-song",
     "yupian-jin": "yupian-jin",
     "codh-tensho": "codh-tensho",
     "nogeoldae-eonhae": "nogeoldae-eonhae",
@@ -286,6 +288,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "name": "yupian-ming",
         "note": "大廣益會玉篇（明宣德六年 1431 清江書堂刊本，國立國會圖書館藏 寄別5-8-1-4）headwords matched against HDIC's "
                 "Songben Yupian radicals (scripts/cut_radical_headwords.py).",
+    },
+    {
+        "name": "jiyun-song",
+        "note": "集韻（宋刻本，中國國家圖書館藏・中華再造善本影印 ZHSY000075）headwords aligned against Kanseki Repository "
+                "KR1j0057 (scripts/cut_stream_headwords.py).",
     },
     {
         "name": "longkan-song",

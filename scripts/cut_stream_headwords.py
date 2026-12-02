@@ -141,6 +141,63 @@ def read_stream(kind: str, table: Path) -> list[StreamEntry]:
                 },
             ))
         return out
+    if kind == "kanripo":
+        out = []
+        files = sorted(table.glob("KR*_*.txt"))
+        for fp in files:
+            m_vol = fp.stem.rsplit("_", 1)[-1]
+            if not m_vol.isdigit() or int(m_vol) == 0:
+                continue
+            vol = str(int(m_vol))
+            lines = [ln for ln in fp.read_text(encoding="utf-8").splitlines() if not ln.startswith("#") and not ln.startswith("<pb:")]
+            body = "".join(lines).replace("¶", "").replace(")(", "")
+            start_idx = body.find("○")
+            if start_idx >= 0:
+                body = body[start_idx:]
+            pos = 0
+            seq = 0
+            pending: list[tuple[str, bool]] = []
+            while pos < len(body):
+                if body[pos] == "(":
+                    end = body.find(")", pos)
+                    gloss_len = (end - pos - 1) if end >= 0 else (len(body) - pos - 1)
+                    if pending:
+                        for k_i, (ch, enc) in enumerate(pending):
+                            seq += 1
+                            out.append(StreamEntry(
+                                entry_id=f"v{int(vol):02d}-{seq:05d}",
+                                volume=vol,
+                                char=ch,
+                                gloss=gloss_len if k_i == len(pending) - 1 else 0,
+                                encoded=enc,
+                                meta={"volume": vol, "seq": seq},
+                            ))
+                        pending.clear()
+                    pos = end + 1 if end >= 0 else len(body)
+                elif body.startswith("&KR", pos):
+                    end = body.find(";", pos)
+                    if end > pos:
+                        pending.append((body[pos : end + 1], False))
+                        pos = end + 1
+                    else:
+                        pos += 1
+                else:
+                    ch = body[pos]
+                    cp = ord(ch)
+                    if (0x3400 <= cp <= 0x9FFF) or (0xF900 <= cp <= 0xFAFF) or (0x20000 <= cp <= 0x3FFFF):
+                        pending.append((ch, True))
+                    pos += 1
+            for ch, enc in pending:
+                seq += 1
+                out.append(StreamEntry(
+                    entry_id=f"v{int(vol):02d}-{seq:05d}",
+                    volume=vol,
+                    char=ch,
+                    gloss=0,
+                    encoded=enc,
+                    meta={"volume": vol, "seq": seq},
+                ))
+        return out
     raise SystemExit(f"unknown stream reader {kind!r}")
 
 
@@ -221,6 +278,8 @@ def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[t
     if hashlib.sha1(path.read_bytes()).hexdigest() != copy["sha1"]:
         raise SystemExit(f"{path} is not the file its source pins")
     document = pymupdf.open(path)
+    cache = images.images_root()
+    cached_rows = {r.url: r for r in images._read_index(cache) if r.superseded_by is None}
     for index in range(len(document)):
         if only is not None and index + 1 not in only:
             continue
@@ -229,7 +288,9 @@ def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[t
             continue
         url = f"https://commons.wikimedia.org/wiki/Special:FilePath/{quote(copy['file'].replace(' ', '_'))}#page={index + 1}"
         data = document.extract_image(embedded[0][0])
-        if images.path_for(url) is None:
+        row = cached_rows.get(url)
+        cached_file = images._file_for(cache, row) if row is not None else None
+        if cached_file is None or not cached_file.is_file():
             scratch = folder / f".{index + 1}.{data['ext']}"
             scratch.write_bytes(data["image"])
             images.register(scratch, url)
