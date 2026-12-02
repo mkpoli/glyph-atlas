@@ -665,6 +665,14 @@ class Engine:
         reasons = Counter()
         examined = 0
         from . import detect
+        try:
+            from glyph_cutter import layout as gc_layout
+            from glyph_cutter.schema import Box as GCBox
+        except ImportError:
+            page_layout = None
+            GCBox = None
+        else:
+            page_layout = gc_layout.analyze(image)
         own = self.detector.boxes(image)
         enlarged = detect.enlargement([box for box,_ in own])
         found = own if enlarged == 1.0 else self.detector.boxes_at(image, enlarged, own=own)
@@ -678,19 +686,36 @@ class Engine:
                     continue
                 examined += 1
                 reason = shape_reason(unit, image.size) or (None if placement.accepted else "framing-uncertain")
+                in_page = True
+                in_inner = True
+                if reason is None and page_layout is not None and GCBox is not None and unit.box is not None:
+                    gc_box = GCBox(unit.box.x, unit.box.y, unit.box.w, unit.box.h)
+                    if gc_box.area > 0:
+                        in_page = gc_box.intersection(page_layout.page_box) / gc_box.area >= 0.5
+                    in_inner = page_layout.contains_box(gc_box, min_overlap=0.5)
                 if reason:
                     reasons[reason] += 1
                     continue
                 label = unicodedata.normalize("NFC", unit.text_source)
+                extraction_meta = {
+                    "policy": POLICY, "gate": LATTICE, "cut": placement.kind,
+                    "probability": round(placement.probability, 4), "source_unit_id": unit.id,
+                    "source_page_id": page.id, "source_line_id": line.id, "page_sha256": page.sha256,
+                    "generation": identity, "verified": False, "quiz": True,
+                }
+                if page_layout is not None:
+                    extraction_meta["layout"] = {
+                        "in_page": in_page,
+                        "in_inner": in_inner,
+                        "has_border": page_layout.has_border,
+                        "is_spread": page_layout.is_spread,
+                    }
                 candidates.append(unit.model_copy(update={
                     "id":"ex:"+identity[:16]+":"+digest(unit.id)[:20],
                     "document_id":document.id,"unicode":f"U+{ord(label):04X}",
                     "classification":Classification.IDENTIFIED,"group_id":None,
                     "review":ReviewState.MACHINE,
-                    "meta":{"extraction":{"policy":POLICY,"gate":LATTICE,"cut":placement.kind,
-                        "probability":round(placement.probability, 4),"source_unit_id":unit.id,
-                        "source_page_id":page.id,"source_line_id":line.id,"page_sha256":page.sha256,
-                        "generation":identity,"verified":False,"quiz":True}},
+                    "meta":{"extraction": extraction_meta},
                     "upstream":{**unit.upstream,"source":line.meta.get("source", "honkoku-lines"),
                                 "extraction_policy":POLICY}}))
         accepted, duplicates = unique_units(candidates)
