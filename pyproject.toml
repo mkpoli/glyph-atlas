@@ -27,7 +27,12 @@ text = ["fugashi>=1.5"]
 # The 국립중앙도서관 collector (`atlas` importers `nlk`): reads embedded page images
 # straight out of a PDF, without re-encoding them.
 pdf = ["pymupdf>=1.24"]
-ocr = ["onnxruntime-gpu>=1.22", "numpy>=2", "opencv-python-headless>=4.11"]
+ocr = [
+    "onnxruntime-gpu>=1.22",
+    "numpy>=2",
+    "opencv-python-headless>=4.11",
+    "glyph-cutter>=0.2.0",
+]
 # The interlinear mark proposer (`atlas review propose-marks`)
 marks = ["numpy>=2", "opencv-python-headless>=4.11"]
 # The detector: RT-DETR through transformers, export to ONNX and the parity check. torch 2.14 is the first
@@ -60,6 +65,9 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/glyph_atlas"]
+
+[tool.uv.sources]
+glyph-cutter = { git = "https://github.com/mkpoli/glyph-cutter", rev = "d577a34" }
 
 [tool.ruff]
 line-length = 110

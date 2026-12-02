@@ -310,13 +310,15 @@ def donors() -> dict[str, str]:
 
 
 def composer_cuts() -> set[str]:
-    """The parts the site's composer holds a cut of, from a real glyph, in its sans face: han-compose's custom
-    forms by name (`&CDP-8CB8;`), and its numbered outlines by BabelStone Han PUA character."""
+    """The parts the site's composer holds a cut of, from a real glyph, in its sans face: han-compose's
+    native `&X-NNNNN;` aliases, custom forms by name (`&CDP-8CB8;`), and numbered outlines by BabelStone Han PUA."""
     for path in (COMPOSER_CUTS, COMPOSER_NUMBERED):
         if not path.exists():
             raise SystemExit(f"{path} is missing: run `bun install` in apps/review")
-    return set(json.loads(gzip.decompress(COMPOSER_CUTS.read_bytes()))["forms"]["sans"]) \
-        | set(json.loads(gzip.decompress(COMPOSER_NUMBERED.read_bytes()))["records"])
+    cf = json.loads(gzip.decompress(COMPOSER_CUTS.read_bytes()))
+    sans = set(cf["forms"]["sans"])
+    aliases = {alias for alias, target in cf.get("aliases", {}).items() if target in sans}
+    return sans | aliases | set(json.loads(gzip.decompress(COMPOSER_NUMBERED.read_bytes()))["records"])
 
 
 def composer_names(data: dict) -> dict[str, str]:
@@ -342,7 +344,8 @@ def composer_names(data: dict) -> dict[str, str]:
         if drawing and drawing not in cuts and (custom_parts.TOKEN.search(drawing) or custom_parts.PRIVATE.search(drawing)
                                                 or custom_parts.UNWRITTEN in drawing):
             raise SystemExit(f"{DONORS}: {key} is drawn with {drawing}, which is not in encoded characters only")
-        found = next((name for name in names[key] if name in cuts), None) or drawing
+        entity = f"&{key};"
+        found = (entity if entity in cuts else None) or next((name for name in names[key] if name in cuts), None) or drawing
         if found:
             named[key] = found
     return named
