@@ -85,8 +85,8 @@ export const STAGES = [
       { edition: '鉅宋廣韻 宋乾道五年（1169）建寧府黃三八郎刻本', holder: '国立公文書館（内閣文庫）', href: 'https://www.digital.archives.go.jp/file/2324014', status: 'published' }] },
     { title: '集韻', by: '丁度等', editions: [
       { edition: '宋刻本（中華再造善本影印）', holder: NLC, href: commons('ZHSY000075 集韻十卷 (宋)丁度等 撰 宋刻本.pdf'), status: 'published' },
-      { edition: '清影宋抄本', holder: '天一閣博物院', href: commons('Tianyige-330000-1705-0000003 集韻十卷 宋丁度等脩定 清影宋抄本.pdf'), status: 'underway' },
-      { edition: '清康熙四十五年（1706）揚州使院刊本', holder: WUL, href: commons('WUL-ho04_00021 集韻 01.pdf'), status: 'underway' },
+      { edition: '清影宋抄本', holder: '天一閣博物院', href: commons('Tianyige-330000-1705-0000003 集韻十卷 宋丁度等脩定 清影宋抄本.pdf'), status: 'published' },
+      { edition: '清康熙四十五年（1706）揚州使院刊本', holder: WUL, href: commons('WUL-ho04_00021 集韻 01.pdf'), status: 'published' },
       { edition: '清康熙四十五年（1706）揚州使院刊本', holder: NCL, href: commons('NCL-01074 01 集韻.pdf'), status: 'published' }] },
     { title: '改併五音集韻', by: '韓道昭', editions: [
       { edition: '金崇慶元年（1212）荊珍刻本', holder: NLC, href: commons('NLC892-412004000251-401912 崇慶新雕改併五音集韻 十五卷 第1冊.pdf'), status: 'published' },
