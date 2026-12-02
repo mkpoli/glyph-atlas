@@ -5,7 +5,7 @@ name: 集韻字頭表（漢籍リポジトリ KR1j0057）
 publisher: Kanseki Repository (Kanripo)
 kind: transcription-corpus
 url: https://github.com/kanripo/KR1j0057
-revision: master
+revision: 17674413224bd1fb54efaac2a865d2bf03be7133
 licence: CC-BY-SA-4.0
 licence_evidence: https://www.kanripo.org/
 attribution: Kanseki Repository (Kanripo) KR1j0057『集韻』(CC BY-SA 4.0)
@@ -19,12 +19,12 @@ volumes:
   "2": 卷二　平聲二
   "3": 卷三　平聲三
   "4": 卷四　平聲四
-  "5": 卷五　上聲一
-  "6": 卷六　上聲二
-  "7": 卷七　去聲一
-  "8": 卷八　去聲二
-  "9": 卷九　入聲一
-  "10": 卷十　入聲二
+  "5": 卷五　上聲上
+  "6": 卷六　上聲下
+  "7": 卷七　去聲上
+  "8": 卷八　去聲下
+  "9": 卷九　入聲上
+  "10": 卷十　入聲下
 register: kanbun
 copies:
   - id: song
@@ -52,11 +52,11 @@ copies:
         kind: publication
         evidence: 集韻卷首影印說明（中國國家圖書館藏，ZHSY000075 PDF第2頁）
 dating:
-  - literal: 寶元二年丁度等修定進呈
+  - literal: 景祐四年詔修、寶元二年奏上、治平四年司馬光奏頒
     start: 1039
-    end: 1039
+    end: 1067
     kind: composition
-    evidence: 宋景祐四年詔修、寶元二年（1039）丁度等奉敕修成《集韻》
+    evidence: 四庫全書總目提要（KR1j0057_000.txt）引司馬光《切韻指掌圖序》及《集韻》卷一韻例（景祐四年）
 notes:
   - "The holder is the one stated on PDF page 2: 據中國國家圖書館藏宋刻本影印 原書版框高二十八・一釐米寬二十・五釐米."
   - "Headwords (including unencoded `&KR...;` entities) are parsed from Kanseki Repository KR1j0057 (CC BY-SA 4.0) and aligned as an ordered stream via `scripts/cut_stream_headwords.py --reader kanripo`."

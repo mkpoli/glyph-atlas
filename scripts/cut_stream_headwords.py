@@ -158,22 +158,45 @@ def read_stream(kind: str, table: Path) -> list[StreamEntry]:
             seq = 0
             pending: list[tuple[str, bool]] = []
             while pos < len(body):
-                if body[pos] == "(":
-                    end = body.find(")", pos)
-                    gloss_len = (end - pos - 1) if end >= 0 else (len(body) - pos - 1)
+                ch = body[pos]
+                if ch == "○":
+                    # Rhyme numbers (e.g. 二○冬, 十一○模) precede ○ and are not headwords.
+                    pending.clear()
+                    pos += 1
+                elif ch == "(":
+                    depth = 1
+                    end = pos + 1
+                    while end < len(body) and depth > 0:
+                        if body[end] == "(":
+                            depth += 1
+                        elif body[end] == ")":
+                            depth -= 1
+                        end += 1
+                    gloss_len = max(0, end - pos - 2)
                     if pending:
-                        for k_i, (ch, enc) in enumerate(pending):
+                        for k_i, (head, enc) in enumerate(pending):
                             seq += 1
                             out.append(StreamEntry(
                                 entry_id=f"v{int(vol):02d}-{seq:05d}",
                                 volume=vol,
-                                char=ch,
+                                char=head,
                                 gloss=gloss_len if k_i == len(pending) - 1 else 0,
                                 encoded=enc,
                                 meta={"volume": vol, "seq": seq},
                             ))
                         pending.clear()
-                    pos = end + 1 if end >= 0 else len(body)
+                    pos = end
+                elif ch == "[":
+                    depth = 1
+                    end = pos + 1
+                    while end < len(body) and depth > 0:
+                        if body[end] == "[":
+                            depth += 1
+                        elif body[end] == "]":
+                            depth -= 1
+                        end += 1
+                    pending.append((body[pos:end], False))
+                    pos = end
                 elif body.startswith("&KR", pos):
                     end = body.find(";", pos)
                     if end > pos:
@@ -182,21 +205,10 @@ def read_stream(kind: str, table: Path) -> list[StreamEntry]:
                     else:
                         pos += 1
                 else:
-                    ch = body[pos]
                     cp = ord(ch)
                     if (0x3400 <= cp <= 0x9FFF) or (0xF900 <= cp <= 0xFAFF) or (0x20000 <= cp <= 0x3FFFF):
                         pending.append((ch, True))
                     pos += 1
-            for ch, enc in pending:
-                seq += 1
-                out.append(StreamEntry(
-                    entry_id=f"v{int(vol):02d}-{seq:05d}",
-                    volume=vol,
-                    char=ch,
-                    gloss=0,
-                    encoded=enc,
-                    meta={"volume": vol, "seq": seq},
-                ))
         return out
     raise SystemExit(f"unknown stream reader {kind!r}")
 
@@ -277,25 +289,24 @@ def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[t
     path = folder / copy["file"]
     if hashlib.sha1(path.read_bytes()).hexdigest() != copy["sha1"]:
         raise SystemExit(f"{path} is not the file its source pins")
-    document = pymupdf.open(path)
-    cache = images.images_root()
-    cached_rows = {r.url: r for r in images._read_index(cache) if r.superseded_by is None}
-    for index in range(len(document)):
-        if only is not None and index + 1 not in only:
-            continue
-        embedded = document[index].get_images(full=True)
-        if len(embedded) != 1:
-            continue
-        url = f"https://commons.wikimedia.org/wiki/Special:FilePath/{quote(copy['file'].replace(' ', '_'))}#page={index + 1}"
-        data = document.extract_image(embedded[0][0])
-        row = cached_rows.get(url)
-        cached_file = images._file_for(cache, row) if row is not None else None
-        if cached_file is None or not cached_file.is_file():
-            scratch = folder / f".{index + 1}.{data['ext']}"
-            scratch.write_bytes(data["image"])
-            images.register(scratch, url)
-            scratch.unlink()
-        yield index + 1, url, None, Image.open(io.BytesIO(data["image"])).convert("RGB")
+    resolve = images.resolver()
+    with pymupdf.open(path) as document:
+        for index in range(len(document)):
+            if only is not None and index + 1 not in only:
+                continue
+            embedded = document[index].get_images(full=True)
+            if len(embedded) != 1:
+                continue
+            url = f"https://commons.wikimedia.org/wiki/Special:FilePath/{quote(copy['file'].replace(' ', '_'))}#page={index + 1}"
+            data = document.extract_image(embedded[0][0])
+            if resolve(url) is None:
+                scratch = folder / f".{index + 1}.{data['ext']}"
+                scratch.write_bytes(data["image"])
+                try:
+                    images.register(scratch, url)
+                finally:
+                    scratch.unlink(missing_ok=True)
+            yield index + 1, url, None, Image.open(io.BytesIO(data["image"])).convert("RGB")
 
 
 def halves(image: Image.Image, boxes: list[Box]) -> list[tuple[str, list[Box]]]:
