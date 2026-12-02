@@ -1,0 +1,96 @@
+id: leipian
+corpus: leipian
+prefix: lp
+name: 類篇字頭表（漢籍リポジトリ KR1j0029）
+publisher: Kanseki Repository (Kanripo)
+kind: transcription-corpus
+url: https://github.com/kanripo/KR1j0029
+revision: c147a293ec2025c6ada925fd124741939df646f1
+licence: CC-BY-SA-4.0
+licence_evidence: https://www.kanripo.org/
+attribution: Kanseki Repository (Kanripo) KR1j0029『類篇』(CC BY-SA 4.0)
+format:
+  table: "KR1j0029_001.txt..KR1j0029_045.txt: Kanripo WYG transcription with inline parenthesized double-column glosses"
+title: 類篇
+work: 類篇
+printing: 清初毛氏汲古閣影宋抄本
+volumes:
+  "1": 卷一
+  "2": 卷二
+  "3": 卷三
+  "4": 卷四
+  "5": 卷五
+  "6": 卷六
+  "7": 卷七
+  "8": 卷八
+  "9": 卷九
+  "10": 卷十
+  "11": 卷十一
+  "12": 卷十二
+  "13": 卷十三
+  "14": 卷十四
+  "15": 卷十五
+  "16": 卷十六
+  "17": 卷十七
+  "18": 卷十八
+  "19": 卷十九
+  "20": 卷二十
+  "21": 卷二十一
+  "22": 卷二十二
+  "23": 卷二十三
+  "24": 卷二十四
+  "25": 卷二十五
+  "26": 卷二十六
+  "27": 卷二十七
+  "28": 卷二十八
+  "29": 卷二十九
+  "30": 卷三十
+  "31": 卷三十一
+  "32": 卷三十二
+  "33": 卷三十三
+  "34": 卷三十四
+  "35": 卷三十五
+  "36": 卷三十六
+  "37": 卷三十七
+  "38": 卷三十八
+  "39": 卷三十九
+  "40": 卷四十
+  "41": 卷四十一
+  "42": 卷四十二
+  "43": 卷四十三
+  "44": 卷四十四
+  "45": 卷四十五
+register: kanbun
+copies:
+  - id: zhsy
+    of: 中國國家圖書館藏
+    printing: 清初毛氏汲古閣影宋抄本
+    title: 類篇 四十五卷 清初毛氏汲古閣影宋抄本（中華再造善本影印）
+    kind: commons-pdf
+    file: ZHSY100362 類篇 宋司馬光等撰 清初毛氏汲古閣影宋抄本.pdf
+    sha1: 228cb8e969ef89bce5a926bab67ae0894e3c9b76
+    repository: https://commons.wikimedia.org/wiki/File:ZHSY100362_類篇_宋司馬光等撰_清初毛氏汲古閣影宋抄本.pdf
+    holder: 中國國家圖書館
+    attribution: 中國國家圖書館藏清初毛氏汲古閣影宋抄本，中華再造善本影印（Wikimedia Commons ZHSY100362）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:ZHSY100362_類篇_宋司馬光等撰_清初毛氏汲古閣影宋抄本.pdf
+    image_kind: flat-reproduction
+    enlarge: 2
+    scale: 0.6
+    pitch: [45, 140]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 清初毛氏汲古閣影宋抄本
+        start: 1644
+        end: 1661
+        kind: publication
+        evidence: 中華再造善本著錄（Wikimedia Commons ZHSY100362）
+dating:
+  - literal: 寶元二年奏修、治平三年司馬光上進
+    start: 1039
+    end: 1066
+    kind: composition
+    evidence: 四庫全書總目提要及《類篇》附記（KR1j0029_000.txt、KR1j0029_046.txt）
+notes:
+  - "Headwords (including unencoded `&KR...;` and `[...]` tokens) are parsed from Kanseki Repository KR1j0029 (CC BY-SA 4.0) and aligned as an ordered stream via `scripts/cut_stream_headwords.py --reader kanripo`."
