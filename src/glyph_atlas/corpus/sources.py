@@ -148,6 +148,8 @@ UNIT_ID_PREFIXES = {
     "yp-ming:": "yupian-ming",
     "jy-song:": "jiyun-song",
     "lp-zhsy:": "leipian-zhsy",
+    "wyjy-yuan:": "wuyin-jiyun-yuan",
+    "wyjy-ming:": "wuyin-jiyun-ming",
     "yp-jin:": "yupian-jin",
 }
 
@@ -184,6 +186,8 @@ ID_FAMILIES = {
     "yupian-ming": "yupian-ming",
     "jiyun-song": "jiyun-song",
     "leipian-zhsy": "leipian-zhsy",
+    "wuyin-jiyun-yuan": "wuyin-jiyun-yuan",
+    "wuyin-jiyun-ming": "wuyin-jiyun-ming",
     "yupian-jin": "yupian-jin",
     "codh-tensho": "codh-tensho",
     "nogeoldae-eonhae": "nogeoldae-eonhae",
@@ -300,6 +304,16 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "name": "leipian-zhsy",
         "note": "類篇（清初毛氏汲古閣影宋抄本，中國國家圖書館藏・中華再造善本影印 ZHSY100362）headwords aligned against "
                 "Kanseki Repository KR1j0029 (scripts/cut_stream_headwords.py).",
+    },
+    {
+        "name": "wuyin-jiyun-yuan",
+        "note": "改併五音集韻（元前至元二十六年 1289 琴臺張仁刊本，國家圖書館（臺灣）藏 NCL-01097）headwords aligned against "
+                "Kanseki Repository KR1j0064 (scripts/cut_stream_headwords.py).",
+    },
+    {
+        "name": "wuyin-jiyun-ming",
+        "note": "改併五音集韻（明成化六年至七年 1470–1471 金臺大隆福寺刊本，國家圖書館（臺灣）藏 NCL-01099）headwords aligned against "
+                "Kanseki Repository KR1j0064 (scripts/cut_stream_headwords.py).",
     },
     {
         "name": "longkan-song",
