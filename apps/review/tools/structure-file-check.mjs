@@ -301,6 +301,40 @@ try {
   await shut()
   console.log(`PASS the fold is split off with its × and on the strip, and made from the keyboard`)
 
+  // Mobile touch drag-and-drop: dragging a form on a smartphone moves it to another tray without
+  // triggering selection, while touch-action stays auto on the board itself so scrolling still works.
+  await browser.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true })
+  await browser.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
+  const touch = (type, at) => browser.send('Input.dispatchTouchEvent', {
+    type,
+    touchPoints: type === 'touchEnd' ? [] : [{ x: Math.round(at.x), y: Math.round(at.y), radiusX: 12, radiusY: 12, force: 1, id: 1 }],
+  })
+  await open()
+  assert(await browser.evaluate(`getComputedStyle(${chip(own)}).touchAction === 'none' && getComputedStyle(${handle(to)}).touchAction === 'none' && getComputedStyle(${board}.querySelector('.board')).touchAction !== 'none'`),
+    'touch-action must be none on draggable controls and preserved on the board')
+  await browser.evaluate(`${chip(own)}.scrollIntoView({ block: 'center', behavior: 'instant' })`)
+  const tStart = await centre(chip(own)), tEnd = await centre(tray(to))
+  await touch('touchStart', tStart)
+  for (let step = 1; step <= 10; step += 1) {
+    await touch('touchMove', { x: tStart.x + (tEnd.x - tStart.x) * step / 10, y: tStart.y + (tEnd.y - tStart.y) * step / 10 })
+    await Bun.sleep(20)
+  }
+  assert(await browser.evaluate(`${board}.querySelector('.board').classList.contains('dragging') && ${tray(to)}.classList.contains('over') && !!${tray(to)}.querySelector('.ghost')`),
+    'touch drag did not engage dragging or aim at the target tray')
+  assert(await browser.evaluate(`(window.getSelection()?.toString() ?? '') === ''`), 'touch drag selected text')
+  await shoot('structure-mobile-drag')
+  await touch('touchEnd', tEnd)
+  await browser.waitFor(under(to, own), 20000)
+  assert(JSON.stringify(filed(own)) === JSON.stringify([to]), `touch drag did not file ${own} under ${to}: ${filed(own)}`)
+  assert(await browser.evaluate(`!${board}.querySelector('[aria-pressed="true"]') && !${board}.querySelector('.tray.target')`),
+    'touch drag left the form selected after drop')
+  await browser.evaluate(`${chip(own)}.parentElement.querySelector('.take').click()`)
+  await browser.waitFor(under(from, own), 20000)
+  await shut()
+  await browser.send('Emulation.setTouchEmulationEnabled', { enabled: false })
+  await browser.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false })
+  console.log(`PASS mobile touch drag files ${own} under ${to} without selecting text or leaving it held`)
+
   // The character's page opens the same board from its 構形 row.
   await browser.goto(`${service.base}/en/character/U+6240`, { waitFor: `!!document.querySelector('.character-layers .arrange')`, timeout: 90000 })
   await browser.evaluate(`document.querySelector('.character-layers .arrange').click()`)
