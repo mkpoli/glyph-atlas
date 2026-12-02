@@ -81,7 +81,7 @@ export const STAGES = [
       { edition: '張氏澤存堂刊本（韻典網照片）', holder: '', href: 'https://github.com/nk2028/tshet-uinh-images/tree/54ebf944fb7cb73eaafe563a68fc77f2d6740b24/廣韻/澤存堂本', status: 'published' },
       { edition: '大宋重修廣韻 宋刊本', holder: NDL, href: ndl(2545272), status: 'published' },
       { edition: '鉅宋廣韻 宋乾道五年（1169）建寧府黃三八郎刻本（中華再造善本影印，卷四配元刻本）', holder: '上海圖書館', href: commons('ZHSY000074 鉅宋廣韻五卷 (宋)陳彭年等 撰 宋乾道五年建寧府黃三八郎刻本.pdf'), status: 'published' },
-      { edition: '鉅宋廣韻 宋乾道五年（1169）建寧府黃三八郎刻本', holder: '国立公文書館（内閣文庫）', href: 'https://www.digital.archives.go.jp/file/2324014', status: 'planned' }] },
+      { edition: '鉅宋廣韻 宋乾道五年（1169）建寧府黃三八郎刻本', holder: '国立公文書館（内閣文庫）', href: 'https://www.digital.archives.go.jp/file/2324014', status: 'published' }] },
     { title: '集韻', by: '丁度等', editions: [
       { edition: '宋刻本（中華再造善本影印）', holder: NLC, href: commons('ZHSY000075 集韻十卷 (宋)丁度等 撰 宋刻本.pdf'), status: 'planned' },
       { edition: '清康熙四十五年（1706）揚州使院刊本', holder: NCL, href: commons('NCL-01074 01 集韻.pdf'), status: 'planned' }] },
