@@ -455,7 +455,7 @@ def main() -> int:
             row["kept"] = 0
             for n, slot in enumerate(slots):
                 j = best_map.get(n)
-                if j is None or slot.char is None:
+                if j is None:
                     continue
                 if post[n, j] < POSTERIOR:
                     continue

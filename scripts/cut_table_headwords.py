@@ -362,7 +362,7 @@ def main() -> int:
             row["kept"] = row["unsettled"] = 0
             for n, slot in enumerate(slots):
                 j = best.get(n)
-                if j is None or slot.entry < 0 or slot.char is None:
+                if j is None or slot.entry < 0:
                     continue
                 sim_val = 0.0 if np.isnan(f["alike"][n, j]) else float(f["alike"][n, j])
                 if chance[n, j] < POSTERIOR:
