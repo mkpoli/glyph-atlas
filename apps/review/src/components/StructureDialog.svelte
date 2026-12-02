@@ -9,7 +9,7 @@
   // the end of the board while it is held, and putting a form back on the tray its description gives.
   // A tray stays on the board once shown, emptied or not, and a search adds the 構形 of any other
   // character to it.
-  import { onMount, tick, untrack } from 'svelte'
+  import { onDestroy, onMount, tick, untrack } from 'svelte'
   import { flip } from 'svelte/animate'
   import { crossfade } from 'svelte/transition'
   import { cubicOut } from 'svelte/easing'
@@ -178,7 +178,11 @@
       landed = from
     }, () => setFold({ structure: from }, null))
   }
-  function release() { held = null; lifted = null; over = null; dragging = false }
+  function release() {
+    stopScroll()
+    if (grip) { const { node, moved } = grip; grip = null; if (moved) settle(node) }
+    held = null; lifted = null; over = null; dragging = false
+  }
   const holding = (kind, key) => (kind === 'form' ? held : lifted) === key
   function pick(kind, key) {
     if (busy || !me) return
@@ -195,8 +199,8 @@
     else if (tray && from) fold(from, tray.id)
   }
 
-  // A drag with a mouse or a pen; a touch picks up with a tap, so the board still scrolls.
-  let grip = null, skipClick = false
+  // A drag with a mouse, a pen, or touch; a tap still picks up, and the board scrolls outside handles.
+  let grip = null, skipClick = false, skipTimer = 0, scrollFrame = 0, scrollAt = 0
   // The tray a point or a click aims at. A form goes to the tray it is put in; a tray into the
   // nearest tray around the point that can take it.
   function aim(element) {
@@ -206,23 +210,65 @@
     return null
   }
   const trayAt = (x, y) => aim(document.elementsFromPoint(x, y).find(element => !grip.node.contains(element)))
+  function stopScroll() { if (scrollFrame) { cancelAnimationFrame(scrollFrame); scrollFrame = 0 } scrollAt = 0 }
+  function positionDragged() {
+    if (!grip || !grip.moved) return
+    const dx = (grip.lastX - grip.x) + ((dialog?.scrollLeft ?? 0) - grip.scrollLeft)
+    const dy = (grip.lastY - grip.y) + ((dialog?.scrollTop ?? 0) - grip.scrollTop)
+    grip.node.style.translate = `${dx}px ${dy}px`
+    over = trayAt(grip.lastX, grip.lastY)
+  }
+  function stepScroll(now) {
+    if (!grip || !grip.moved || !dialog) { stopScroll(); return }
+    const dt = scrollAt ? Math.min(64, now - scrollAt) : 16
+    scrollAt = now
+    const box = dialog.getBoundingClientRect()
+    const zone = Math.min(72, box.height / 3)
+    let speed = 0
+    if (grip.lastY < box.top + zone) speed = -Math.min(1.5, (box.top + zone - grip.lastY) / zone)
+    else if (grip.lastY > box.bottom - zone) speed = Math.min(1.5, (grip.lastY - (box.bottom - zone)) / zone)
+    if (speed !== 0) {
+      const prev = dialog.scrollTop
+      dialog.scrollTop += speed * 0.55 * dt
+      if (dialog.scrollTop !== prev) positionDragged()
+    }
+    scrollFrame = requestAnimationFrame(stepScroll)
+  }
   function down(event, kind, key) {
-    if (busy || !me || event.button !== 0 || !event.isPrimary || event.pointerType === 'touch') return
-    grip = { pointer: event.pointerId, x: event.clientX, y: event.clientY, node: event.currentTarget.closest(kind === 'form' ? '.token' : '.tray'), kind, key, moved: false }
-    event.currentTarget.setPointerCapture(event.pointerId)
+    if (grip || busy || !me || event.button !== 0 || !event.isPrimary) return
+    grip = {
+      pointer: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      lastX: event.clientX,
+      lastY: event.clientY,
+      scrollLeft: dialog?.scrollLeft ?? 0,
+      scrollTop: dialog?.scrollTop ?? 0,
+      node: event.currentTarget.closest(kind === 'form' ? '.token' : '.tray'),
+      kind,
+      key,
+      moved: false,
+    }
+    try { event.currentTarget.setPointerCapture(event.pointerId) } catch {}
   }
   function move(event) {
     if (!grip || event.pointerId !== grip.pointer) return
+    grip.lastX = event.clientX
+    grip.lastY = event.clientY
     const dx = event.clientX - grip.x, dy = event.clientY - grip.y
     if (!grip.moved) {
       if (Math.hypot(dx, dy) < 6) return
+      const active = grip
+      grip = null
       release()
+      grip = active
+      window.getSelection?.()?.removeAllRanges()
       grip.moved = true; dragging = true
       if (grip.kind === 'form') held = grip.key
       else lifted = grip.key
+      if (!scrollFrame) scrollFrame = requestAnimationFrame(stepScroll)
     }
-    grip.node.style.translate = `${dx}px ${dy}px`
-    over = trayAt(event.clientX, event.clientY)
+    positionDragged()
   }
   function settle(node) {
     const from = node.style.translate
@@ -233,9 +279,12 @@
     if (!grip || event.pointerId !== grip.pointer) return
     const { node, moved } = grip
     grip = null
+    stopScroll()
     if (!moved) return
     // The click that ends a drag is the drag's, not a pick.
-    skipClick = true; setTimeout(() => { skipClick = false })
+    skipClick = true
+    clearTimeout(skipTimer)
+    skipTimer = setTimeout(() => { skipClick = false }, 400)
     // What is put down leaves from where it was let go; what is let go elsewhere goes back.
     if (!over) { settle(node); release(); return }
     drop(over)
@@ -246,8 +295,11 @@
     if (!grip || event.pointerId !== grip.pointer) return
     const { node, moved } = grip
     grip = null
+    stopScroll()
     if (moved) { settle(node); release() }
   }
+  function blockMenu(event) { if (me && !busy) event.preventDefault() }
+  onDestroy(() => { stopScroll(); clearTimeout(skipTimer) })
   function tap(event, kind, key) {
     if (skipClick) { skipClick = false; event.stopPropagation(); return }
     // With something else held, the click is the board's: what is held is put down or let go.
@@ -318,7 +370,7 @@
   {@const mine = Boolean(mineOf(form.char))}
   <button type="button" class="piece" class:current={form.char === current} data-form={form.char} aria-pressed={held === form.char} aria-busy={busy === form.char}
     aria-disabled={!me || Boolean(busy)} title={titleOf(form)} aria-label={titleOf(form)}
-    onpointerdown={event => down(event, 'form', form.char)} onpointermove={move} onpointerup={up} onpointercancel={lost} onlostpointercapture={lost}
+    onpointerdown={event => down(event, 'form', form.char)} onpointermove={move} onpointerup={up} onpointercancel={lost} onlostpointercapture={lost} oncontextmenu={blockMenu}
     onclick={event => tap(event, 'form', form.char)} onkeydown={event => keys(event, 'form', form.char)}>
     <FormText text={form.char} script={form.script} lang={form.lang} />{#if proposedHere(form.char)}<sup aria-hidden="true">*</sup>{/if}
   </button>{#if mine}<button type="button" class="take" disabled={Boolean(busy)} aria-label={t('structure.take', { form: form.char })} title={t('structure.take', { form: form.char })}
@@ -336,7 +388,7 @@
 {#snippet caption(tray)}
   <h3 lang="zh">
     <button type="button" class="handle" data-handle={tray.id} aria-pressed={lifted === tray.id} aria-busy={busy === tray.id} aria-disabled={!me || Boolean(busy)}
-      onpointerdown={event => down(event, 'tray', tray.id)} onpointermove={move} onpointerup={up} onpointercancel={lost} onlostpointercapture={lost}
+      onpointerdown={event => down(event, 'tray', tray.id)} onpointermove={move} onpointerup={up} onpointercancel={lost} onlostpointercapture={lost} oncontextmenu={blockMenu}
       onclick={event => tap(event, 'tray', tray.id)} onkeydown={event => keys(event, 'tray', tray.id)}><IdsLabel text={tray.label} caption /></button>{#if foldedByMe(tray.id)}<button type="button" class="take" disabled={Boolean(busy)}
       aria-label={t('structure.split', { structure: tray.label })} title={t('structure.split', { structure: tray.label })} onclick={event => { event.stopPropagation(); split(tray.id) }}>×</button>{/if}
   </h3>
@@ -400,12 +452,13 @@
   header{display:flex;align-items:center;justify-content:space-between;gap:12px}
   header h2{font-weight:500}
   .board{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px}
-  .board.dragging,.board.dragging :global(*){cursor:grabbing}
+  .board.dragging,.board.dragging :global(*){cursor:grabbing;-webkit-user-select:none;user-select:none}
   .tray{display:flex;flex-direction:column;gap:8px;min-width:120px;padding:10px 12px 12px;border:1px solid var(--line);border-radius:10px;background:var(--paper);
     transition:border-color .15s,background-color .15s,box-shadow .15s}
   .tray h3{display:flex;align-items:stretch;margin:0;font-size:15px;font-weight:400;line-height:1.3}
   /* A caption is the tray's handle, marked by a grip. */
-  .handle{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:4px;background:transparent;padding:0;font:inherit;color:inherit;text-align:left;cursor:grab;user-select:none;-webkit-user-select:none}
+  .handle{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:4px;background:transparent;padding:0;font:inherit;color:inherit;text-align:left;cursor:grab;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  .handle:not([aria-disabled="true"]){touch-action:none}
   .handle::before{content:"";flex:none;width:6px;height:10px;opacity:.45;background:radial-gradient(circle,currentColor 1px,transparent 1.2px) 0 0/3px 3.34px}
   .handle[aria-disabled="true"]{cursor:default}
   .handle[aria-disabled="true"]::before{display:none}
@@ -430,8 +483,9 @@
   @keyframes landed{from{background:var(--accent-light);box-shadow:0 0 0 2px var(--accent)}}
   .token{display:inline-flex;align-items:stretch;border-radius:7px}
   .piece sup{font-size:11px;line-height:1;color:var(--muted);margin-left:-4px;align-self:flex-start}
-  .piece{display:inline-flex;align-items:baseline;gap:6px;padding:4px 10px;font-size:22px;line-height:1.2;cursor:grab;user-select:none;-webkit-user-select:none;
+  .piece{display:inline-flex;align-items:baseline;gap:6px;padding:4px 10px;font-size:22px;line-height:1.2;cursor:grab;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
     font-family:var(--char-font)}
+  .piece:not([aria-disabled="true"]){touch-action:none}
   .piece[aria-disabled="true"]{cursor:default}
   .piece:not([aria-disabled="true"]):hover{border-color:var(--accent)}
   .piece.current{border-color:var(--line-strong);box-shadow:inset 0 -2px 0 var(--line-strong)}
