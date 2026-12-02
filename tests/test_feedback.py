@@ -715,6 +715,7 @@ class TestShape:
         assert source_corpus_of("lp-zhsy:v01-00001:0") == "leipian-zhsy"
         assert source_corpus_of("wyjy-yuan:v01-00001:0") == "wuyin-jiyun-yuan"
         assert source_corpus_of("wyjy-ming:v01-00001:0") == "wuyin-jiyun-ming"
+        assert source_corpus_of("yh-zhsy:v01-00001:0") == "yunhui-zhsy"
         assert source_corpus_of("gy-photographs:w107b0601:0") == "guangyun-photographs"
         assert source_corpus_of("eo:0123456789abcdef0123") == "nogeoldae-eonhae"
         assert source_corpus_of("ks:0123456789abcdef0123") == "wikisource-ko-glyphs"
