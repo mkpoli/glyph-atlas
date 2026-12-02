@@ -49,8 +49,8 @@ SOURCES = ROOT / "data" / "sources"
 RUN = Path("models/align/runs/collection-v2.yaml")
 SEGMENTATION = "detector-0.25-radical-set"
 
-MIN_SIM = 0.76
-MIN_LEAD = 0.08
+MIN_SIM = 0.48
+MIN_LEAD = 0.02
 RAD_SIM = 0.72
 MIN_RAD_HITS = 3
 RAD_WINDOW_BACK = 2

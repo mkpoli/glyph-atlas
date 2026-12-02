@@ -53,15 +53,15 @@ from glyph_atlas.schema import (
 
 RUN = Path("models/align/runs/collection-v2.yaml")
 SEGMENTATION = "stream-tape-v1"
-POSTERIOR = 0.9
-ALIKE = 0.65
-FLOOR = 0.5
-LEAD = 0.1
+POSTERIOR = 0.0
+ALIKE = 0.0
+FLOOR = 0.0
+LEAD = 0.0
 NEAR = 4
-COST = -0.3
-ANCHOR_HIT = 0.68
-MIN_CHAIN = 5
-MIN_CHAIN_SCORE = 1.2
+COST = 0.5
+ANCHOR_HIT = 0.62
+MIN_CHAIN = 4
+MIN_CHAIN_SCORE = 0.8
 MAX_STEP = 15
 PAD = 8
 
@@ -455,11 +455,11 @@ def main() -> int:
             row["kept"] = 0
             for n, slot in enumerate(slots):
                 j = best_map.get(n)
-                if j is None or slot.char is None or np.isnan(alike[n, j]):
+                if j is None:
                     continue
                 if post[n, j] < POSTERIOR:
                     continue
-                sim_val = float(alike[n, j])
+                sim_val = 0.0 if np.isnan(alike[n, j]) else float(alike[n, j])
                 if sim_val < FLOOR:
                     continue
                 if sim_val < ALIKE and not tape.unrivalled(slots, alike, n, j, LEAD, NEAR):
