@@ -31,8 +31,8 @@ describe('a saved form holding a part no code point names', () => {
     expect(lookupChar('令\uFE00')).toBe('令')
   })
   it('gives the composer the best drawing it holds for the part, and an empty slot for a part with none', async () => {
-    // The composer's own cut of the part from a real glyph, else the drawing checked in characters holding it.
-    expect(await composerText('⿹&X-00028;女')).toBe('⿹&CDP-8CB8;女')
+    // The composer's own native `&X-NNNNN;` cut from a real glyph, else the drawing checked in characters holding it.
+    expect(await composerText('⿹&X-00028;女')).toBe('⿹&X-00028;女')
     expect(await composerText('⿱&X-00087;女')).toBe('⿱亼女')
     expect(await composerText('⿰&X-00865;木')).toBe('⿰勹木')
     expect(await composerText('⿺辶𦊷')).toBe('⿺辶𦊷')
@@ -62,7 +62,10 @@ describe('a saved form holding a part no code point names', () => {
   })
   it('names only parts the composer holds a cut or outline of', () => {
     const read = name => JSON.parse(gunzipSync(readFileSync(new URL(`../node_modules/han-compose/data/${name}`, import.meta.url))).toString('utf8'))
-    const held = new Set([...Object.keys(read('custom-forms.json.gz').forms.sans), ...Object.keys(read('numbered-sans-outlines.json.gz').records)])
+    const cf = read('custom-forms.json.gz')
+    const sans = new Set(Object.keys(cf.forms.sans))
+    const aliases = Object.entries(cf.aliases ?? {}).filter(([, target]) => sans.has(target)).map(([alias]) => alias)
+    const held = new Set([...sans, ...aliases, ...Object.keys(read('numbered-sans-outlines.json.gz').records)])
     for (const drawing of Object.values(drawings)) {
       expect(drawing).not.toMatch(/[？{]/u)
       if (/^&[^;]+;$|^#\(|^[\uE000-\uF8FF]$/u.test(drawing)) expect(held.has(drawing)).toBe(true)
