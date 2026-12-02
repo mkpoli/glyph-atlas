@@ -935,6 +935,7 @@ class TestLookupIsRoutedNotBudgeted:
         assert UNIT_ID_PREFIXES["wyjy-ming:"] == "wuyin-jiyun-ming"
         assert UNIT_ID_PREFIXES["yh-zhsy:"] == "yunhui-zhsy"
         assert UNIT_ID_PREFIXES["jy-qing:"] == "jiyun-qing"
+        assert UNIT_ID_PREFIXES["jy-tianyige:"] == "jiyun-tianyige"
         assert UNIT_ID_PREFIXES["wyjy-jin:"] == "wuyin-jiyun-jin"
         assert UNIT_ID_PREFIXES["lp-qing:"] == "leipian-qing"
         assert UNIT_ID_PREFIXES["lp-guangxu:"] == "leipian-guangxu"
