@@ -5,8 +5,8 @@ state = "~/.local/state/fish-pr"
 
 # The label that asks for a draft. `pr_worker.py --labels` creates it and the four it moves to.
 label = "fish-pr"
-# Attempts a day, declined and failed ones included, and how long one may take.
-per_day = 3
+# Attempts a week, declined and failed ones included, and how long one may take.
+per_week = 21
 minutes = 40
 
 # The agent backends in order of preference (e.g. ["codex", "claude"] or ["claude"]).

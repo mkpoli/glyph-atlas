@@ -2,7 +2,7 @@
 state = "~/.local/state/agent-coord"
 worktrees = "~/projects/Philology/worktrees"
 label = "fish-pr"
-auto_label_per_day = 5
+auto_label_per_week = 35
 trusted_authors = ["mkpoli"]
 herdr_socket = "~/.config/herdr/herdr.sock"
 notify_idle_only = true

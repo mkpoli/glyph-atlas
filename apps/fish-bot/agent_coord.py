@@ -5,7 +5,7 @@ Runs on a systemd user timer. For each newly opened issue by a trusted author th
 tracked by fish-pr or an open pull request:
 - If an unfocused idle/done agent pane in Herdr is already working in that repository, notifies it
   via `herdr agent prompt` with the issue framed as untrusted data.
-- Otherwise, adds the `fish-pr` label (up to a daily cap) so `pr_worker.py` spawns an isolated
+- Otherwise, adds the `fish-pr` label (up to a weekly cap) so `pr_worker.py` spawns an isolated
   sandboxed worker in a fresh worktree and opens a draft PR for human review.
 
 Never merges or deploys; GitHub PRs remain the sole human review interface.
@@ -45,7 +45,7 @@ class Config:
     state: Path
     worktrees: Path | None = None
     label: str = "fish-pr"
-    auto_label_per_day: int = 5
+    auto_label_per_week: int = 35
     trusted_authors: tuple[str, ...] = ("mkpoli",)
     herdr: Path | None = None
     herdr_socket: Path = dataclasses.field(default_factory=lambda: Path("~/.config/herdr/herdr.sock").expanduser())
@@ -70,7 +70,7 @@ class Config:
             state=Path(str(raw.get("state", "~/.local/state/agent-coord"))).expanduser(),
             worktrees=Path(str(raw["worktrees"])).expanduser() if raw.get("worktrees") else None,
             label=label,
-            auto_label_per_day=max(0, min(50, int(raw.get("auto_label_per_day", cls.auto_label_per_day)))),
+            auto_label_per_week=max(0, min(350, int(raw.get("auto_label_per_week", cls.auto_label_per_week)))),
             trusted_authors=tuple(a.strip().lower() for a in authors_raw),
             herdr=Path(str(herdr_raw)).expanduser() if herdr_raw else None,
             herdr_socket=Path(str(raw.get("herdr_socket", "~/.config/herdr/herdr.sock"))).expanduser(),
@@ -80,6 +80,11 @@ class Config:
 
 def today() -> str:
     return datetime.datetime.now().astimezone().date().isoformat()
+
+
+def this_week() -> str:
+    iso = datetime.datetime.now().astimezone().isocalendar()
+    return f"{iso.year}-W{iso.week:02d}"
 
 
 def run(args: list[str], *, env: dict[str, str] | None = None, timeout: float = 60, check: bool = True) -> str:
@@ -254,7 +259,8 @@ class Coordinator:
             seen: dict[str, Any] = state["issues"]
             min_issue: dict[str, int] = state["min_issue"]
             day = today()
-            labelled_today = int(state["labelled"].get(day, 0))
+            week = this_week()
+            labelled_this_week = int(state["labelled"].get(week, 0))
             agents = [] if seed else self.herdr.list_agents()
             used_panes: set[str] = set()
             prefix = self.config.label
@@ -309,17 +315,17 @@ class Coordinator:
                             used_panes.add(pane_id)
                             seen[key] = {"action": "notified", "pane": pane_id, "at": day}
                             counts["notified"] += 1
-                            state["labelled"] = {day: labelled_today}
+                            state["labelled"] = {week: labelled_this_week}
                             self._save_state(state)
                             log.info("notified %s for %s", pane_id, key)
                             continue
-                    if labelled_today >= self.config.auto_label_per_day:
-                        log.info("daily auto-label cap (%s) reached; %s waits", self.config.auto_label_per_day, key)
+                    if labelled_this_week >= self.config.auto_label_per_week:
+                        log.info("weekly auto-label cap (%s) reached; %s waits", self.config.auto_label_per_week, key)
                         counts["skipped"] += 1
                         continue
                     if dry_run:
                         log.info("[dry-run] would label %s with %s", key, prefix)
-                        labelled_today += 1
+                        labelled_this_week += 1
                         counts["labelled"] += 1
                         continue
                     try:
@@ -328,14 +334,14 @@ class Coordinator:
                         log.warning("could not label %s: %s", key, error)
                         counts["skipped"] += 1
                         continue
-                    labelled_today += 1
+                    labelled_this_week += 1
                     seen[key] = {"action": "labelled", "label": prefix, "at": day}
                     counts["labelled"] += 1
-                    state["labelled"] = {day: labelled_today}
+                    state["labelled"] = {week: labelled_this_week}
                     self._save_state(state)
                     log.info("labelled %s with %s for pr_worker", key, prefix)
             if not dry_run:
-                state["labelled"] = {day: labelled_today}
+                state["labelled"] = {week: labelled_this_week}
                 self._save_state(state)
         return counts
 
