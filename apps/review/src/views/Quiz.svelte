@@ -423,11 +423,13 @@
   let formError = $state(''), formStack = $state([]), formDismissed = $state(false)
   const formDone = $derived(formDismissed ? null : formStack.at(-1) ?? null)
   function pushFormDone(entry) {
-    formStack = [...formStack, entry]
+    const stamped = { id: crypto.randomUUID(), ...entry }
+    formStack = [...formStack, stamped]
     formDismissed = false
+    return stamped
   }
   function replaceFormDone(prev, next) {
-    formStack = next ? formStack.map(e => e === prev ? next : e) : formStack.filter(e => e !== prev)
+    formStack = next ? formStack.map(e => e.id === prev.id ? { ...next, id: prev.id } : e) : formStack.filter(e => e.id !== prev.id)
   }
   function entryHas(entry, id) {
     return Boolean(entry.batches?.some(b => b.ids.includes(id))
@@ -624,8 +626,7 @@
     if (saved.length) {
       items = items.map(i => after[i.id] ?? i)
       markRecorded(Object.values(after), 'assigned')
-      created = { kind: 'confirm', batches: saved, count: Object.keys(after).length, before, kept, claims: {} }
-      pushFormDone(created)
+      created = pushFormDone({ kind: 'confirm', batches: saved, count: Object.keys(after).length, before, kept, claims: {} })
     }
     const unchanged = answered.flatMap(({ result }) => result.unchanged ?? [])
     const handled = [...Object.keys(after), ...waited.map(i => i.id), ...plan.report.map(e => e.id), ...unchanged, ...refused]
