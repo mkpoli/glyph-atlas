@@ -335,7 +335,7 @@ def main() -> int:
                                     transcription={"source": source["id"], "entry": str(f["table_page"]), "revision": source["revision"]})
         char = slot.char
         line_id = f"{source['prefix']}-{copy['id']}:{slot.entry}-{slot.sub}"
-        lines.append(Line(id=line_id, page_id=page_id, seq=len(lines), vertical=True, box=box, text_raw=entry.field, text=char, match_method="tape",
+        lines.append(Line(id=line_id, page_id=page_id, seq=len(lines), vertical=True, box=box, text_raw=entry.field, text=char or entry.field, match_method="tape",
                           match_confidence=float(min(chance, 1.0)),
                           meta={"source": source["id"], "row": slot.entry, "table_page": f["table_page"], "leaf": f["leaf"], "side": f["side"],
                                 "section": entry.section, "tone": entry.tone}))
