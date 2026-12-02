@@ -107,8 +107,8 @@ def test_skips_untrusted_authors_existing_prs_and_fish_pr_labels(tmp_path):
     assert hub.labelled == [("mkpoli/glyph-atlas", 4, "fish-pr")]
 
 
-def test_seed_auto_seed_high_water_mark_and_daily_cap(tmp_path):
-    cfg = make_config(tmp_path, auto_label_per_day=1)
+def test_seed_auto_seed_high_water_mark_and_weekly_cap(tmp_path):
+    cfg = make_config(tmp_path, auto_label_per_week=1)
     hub = FakeHub({"mkpoli/glyph-atlas": [make_issue(10), make_issue(20)]})
     herdr = FakeHerdr([])
 

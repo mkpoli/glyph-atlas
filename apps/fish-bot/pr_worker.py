@@ -123,7 +123,7 @@ class Config:
     codex_home: Path
     tools: Path | None = None
     label: str = "fish-pr"
-    per_day: int = 3
+    per_week: int = 21
     minutes: int = 40
     model: str = "gpt-6-astra"
     effort: str = "high"
@@ -154,7 +154,7 @@ class Config:
             codex_home=Path(str(raw.get("codex_home", "~/.codex"))).expanduser(),
             tools=Path(str(raw["tools"])).expanduser() if raw.get("tools") else None,
             label=label,
-            per_day=max(0, min(20, int(raw.get("per_day", cls.per_day)))),
+            per_week=max(0, min(140, int(raw.get("per_week", cls.per_week)))),
             minutes=max(5, min(120, int(raw.get("minutes", cls.minutes)))),
             model=str(raw.get("model", cls.model)),
             effort=str(raw.get("effort", cls.effort)),
@@ -471,9 +471,10 @@ def attributes_changed(worktree: Path) -> bool:
     return now != before
 
 
-def today() -> str:
-    """The day here, by which attempts are counted."""
-    return datetime.datetime.now().astimezone().date().isoformat()
+def this_week() -> str:
+    """The ISO week here (YYYY-Www), by which attempts are counted."""
+    iso = datetime.datetime.now().astimezone().isocalendar()
+    return f"{iso.year}-W{iso.week:02d}"
 
 
 def tidy(text: str, limit: int) -> str:
@@ -497,13 +498,14 @@ class Worker:
         return made if isinstance(made, dict) else {}
 
     def _count(self) -> None:
-        made = {today(): int(self._made().get(today(), 0)) + 1}
+        week = this_week()
+        made = {week: int(self._made().get(week, 0)) + 1}
         fresh = self.config.state / "made.json.new"
         fresh.write_text(json.dumps(made), encoding="utf-8")
         fresh.replace(self.config.state / "made.json")
 
     def once(self) -> int:
-        """Take the labelled issues in turn, oldest first, up to the day's limit. One run at a time."""
+        """Take the labelled issues in turn, oldest first, up to the week's limit. One run at a time."""
         self.config.state.mkdir(parents=True, exist_ok=True)
         (self.config.state / "logs").mkdir(exist_ok=True)
         taken = 0
@@ -524,8 +526,8 @@ class Worker:
                     self.hub.relabel(repo.name, int(stranded["number"]), add=f"{self.config.label}-failed",
                                      remove=f"{self.config.label}-working")
                 for issue in self.hub.labelled(repo.name, self.config.label):
-                    if int(self._made().get(today(), 0)) >= self.config.per_day:
-                        log.info("today's %s drafts are made; the rest wait", self.config.per_day)
+                    if int(self._made().get(this_week(), 0)) >= self.config.per_week:
+                        log.info("this week's %s drafts are made; the rest wait", self.config.per_week)
                         return taken
                     self.take(repo, issue)
                     taken += 1

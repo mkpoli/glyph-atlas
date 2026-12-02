@@ -63,7 +63,7 @@ def site(tmp_path):
     codex_home.mkdir()
     (codex_home / "auth.json").write_text(json.dumps({"tokens": {"access_token": TOKEN}}), encoding="utf-8")
     config = w.Config(repos=(w.Repo("owner/repo", checkout),), worktrees=tmp_path / "worktrees", state=tmp_path / "state",
-                      codex=Path("/usr/lib/codex/bin/codex"), codex_home=codex_home, per_day=2)
+                      codex=Path("/usr/lib/codex/bin/codex"), codex_home=codex_home, per_week=2)
     return config, origin, checkout
 
 
@@ -406,9 +406,9 @@ def test_a_secret_is_known_whole_reversed_encoded_and_in_pieces(tmp_path):
 
 def test_the_configuration_names_checkouts_and_a_plain_label(tmp_path):
     file = tmp_path / "config.toml"
-    file.write_text('worktrees = "~/w"\nper_day = 99\n[[repos]]\nname = "owner/repo"\npath = "~/r"\n', encoding="utf-8")
+    file.write_text('worktrees = "~/w"\nper_week = 999\n[[repos]]\nname = "owner/repo"\npath = "~/r"\n', encoding="utf-8")
     config = w.Config.load(file)
-    assert config.repos == (w.Repo("owner/repo", Path("~/r").expanduser()),) and config.per_day == 20 and config.label == "fish-pr"
+    assert config.repos == (w.Repo("owner/repo", Path("~/r").expanduser()),) and config.per_week == 140 and config.label == "fish-pr"
     file.write_text('worktrees = "~/w"\nlabel = "bug; rm"\n[[repos]]\nname = "owner/repo"\npath = "~/r"\n', encoding="utf-8")
     with pytest.raises(ValueError):
         w.Config.load(file)
