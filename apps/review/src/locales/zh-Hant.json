@@ -1390,5 +1390,18 @@
   "form.ids.grass.head": "草字頭",
   "form.ids.grass.connected": "連寫",
   "form.ids.grass.split": "分寫",
-  "form.ids.grass.inward": "豎畫在內"
+  "form.ids.grass.inward": "豎畫在內",
+  "roadmap.stats.summary": "路線圖進度統計",
+  "roadmap.stats.progressBar": "共{total}個版本，已公開{published}個、進行中{underway}個（{percent}%）",
+  "roadmap.stats.editions": "已公開版本",
+  "roadmap.stats.editionsBreakdown": "已選定{chosen}・待選定{open}",
+  "roadmap.stats.works": "已收錄典籍",
+  "roadmap.stats.worksBreakdown": "進行中{underway}・規劃中{planned}",
+  "roadmap.stats.holders": "典藏機構",
+  "roadmap.stats.publishedCrops": "路線圖公開字形",
+  "roadmap.stats.publishedDetail": "{pages}頁・{volumes}冊",
+  "roadmap.stats.stageProgress": "{published}/{total}版本・{works}部典籍",
+  "roadmap.stats.crops": "字形數",
+  "roadmap.stats.editionPages": "{pages}頁",
+  "roadmap.stats.editionVolumes": "{volumes}冊"
 }

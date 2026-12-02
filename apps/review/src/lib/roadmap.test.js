@@ -1,0 +1,28 @@
+import { describe, expect, test } from 'bun:test'
+import { STAGES, tally, detailedTally, editionStats, publishedTotals } from './roadmap.js'
+
+describe('roadmap stats', () => {
+  test('detailedTally matches tally and tracks works, holders and stages', () => {
+    const basic = tally()
+    const full = detailedTally()
+    expect(full.editions.published).toBe(basic.published)
+    expect(full.editions.underway).toBe(basic.underway)
+    expect(full.editions.planned).toBe(basic.planned)
+    expect(full.editions.chosen + full.editions.open).toBe(full.editions.total)
+    expect(full.works.published + full.works.underway + full.works.planned).toBe(full.works.total)
+    expect(full.holders).toBeGreaterThan(5)
+    expect(full.byStage.dictionaries.editions.published).toBeGreaterThanOrEqual(25)
+  })
+
+  test('editionStats and publishedTotals resolve prefix and per-book counts', () => {
+    const published = {
+      by_prefix: { 'jiyun-song': { books: 10, pages: 134, crops: 32994 } },
+      by_book: { 'ecang-heishuicheng:inv-207': { books: 1, pages: 28, crops: 4263 } },
+    }
+    expect(editionStats({ source: 'jiyun-song' }, published)).toEqual({ books: 10, pages: 134, crops: 32994 })
+    expect(editionStats({ source: 'ecang-heishuicheng:inv-207' }, published)).toEqual({ books: 1, pages: 28, crops: 4263 })
+    expect(editionStats({ source: 'missing' }, published)).toBeNull()
+    const totals = publishedTotals(STAGES, published)
+    expect(totals).toEqual({ editions: 2, books: 11, pages: 162, crops: 37257 })
+  })
+})

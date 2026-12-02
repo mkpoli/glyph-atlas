@@ -35,39 +35,39 @@ const BL = 'British Library'
 const BNF = 'Bibliothèque nationale de France'
 const IOM = 'Institute of Oriental Manuscripts, Russian Academy of Sciences'
 
-/** @typedef {{ edition: string, holder: string, href?: string, book?: string, status: 'published' | 'underway' | 'planned' }} Edition */
+/** @typedef {{ edition: string, holder: string, href?: string, book?: string, source?: string, status: 'published' | 'underway' | 'planned' }} Edition */
 /** @typedef {{ title: string, by?: string, lang?: string, editions: Edition[] }} Work */
 
 /** @type {{ key: string, works: Work[] }[]} */
 export const STAGES = [
   { key: 'dictionaries', works: [
     { title: '類聚名義抄', lang: 'ja', editions: [
-      { edition: '観智院本（貴重図書複製会、1937）', holder: NDL, book: '類聚名義抄', status: 'published' }] },
+      { edition: '観智院本（貴重図書複製会、1937）', holder: NDL, book: '類聚名義抄', source: 'hdic-krm', status: 'published' }] },
     { title: '篆隷萬象名義', by: '空海', lang: 'ja', editions: [
-      { edition: '高山寺本（崇文叢書、1926–1927）', holder: NDL, book: '篆隷萬象名義', status: 'published' }] },
+      { edition: '高山寺本（崇文叢書、1926–1927）', holder: NDL, book: '篆隷萬象名義', source: 'hdic-ktb', status: 'published' }] },
     { title: '新撰字鏡', by: '昌住', lang: 'ja', editions: [
-      { edition: '天治本（六合館、1916）', holder: NDL, book: '新撰字鏡', status: 'published' }] },
+      { edition: '天治本（六合館、1916）', holder: NDL, book: '新撰字鏡', source: 'hdic-tsj', status: 'published' }] },
     { title: '音同', editions: [
-      { edition: '甲種本（Инв. № 207），《俄藏黑水城文獻》第7冊', holder: IOM, book: '音同（甲種本）', status: 'published' },
-      { edition: '乙種本（Инв. № 208, 209, 4775），《俄藏黑水城文獻》第7冊', holder: IOM, book: '音同（乙種本）', status: 'published' }] },
+      { edition: '甲種本（Инв. № 207），《俄藏黑水城文獻》第7冊', holder: IOM, book: '音同（甲種本）', source: 'ecang-heishuicheng:inv-207', status: 'published' },
+      { edition: '乙種本（Инв. № 208, 209, 4775），《俄藏黑水城文獻》第7冊', holder: IOM, book: '音同（乙種本）', source: 'ecang-heishuicheng:inv-208', status: 'published' }] },
     { title: '龍龕手鏡', by: '釋行均', editions: [
-      { edition: '高麗本（京城帝國大學法文學部影印，1929，卷一・三・四）', holder: NDL, href: ndl(1194507), status: 'published' },
-      { edition: '宋刻本（中華再造善本影印）', holder: NLC, href: commons('ZHSY000072 龍龕手鑑四卷 (遼)釋行均 撰 宋刻本.pdf'), status: 'published' },
-      { edition: '宋本（日本古典全集刊行會影印，1934）', holder: NDL, href: ndl(1126592), status: 'published' }] },
+      { edition: '高麗本（京城帝國大學法文學部影印，1929，卷一・三・四）', holder: NDL, href: ndl(1194507), source: 'longkan-goryeo', status: 'published' },
+      { edition: '宋刻本（中華再造善本影印）', holder: NLC, href: commons('ZHSY000072 龍龕手鑑四卷 (遼)釋行均 撰 宋刻本.pdf'), source: 'longkan-song', status: 'published' },
+      { edition: '宋本（日本古典全集刊行會影印，1934）', holder: NDL, href: ndl(1126592), source: 'longkan-koten', status: 'published' }] },
     { title: '改併五音類聚四聲篇海', by: '韓孝彥、韓道昭', editions: [
       { edition: '元前至元間刊本', holder: NCL, href: commons('NCL-01089 改併五音類聚四聲篇.pdf'), status: 'planned' },
       { edition: '明成化丁亥（1467）重刊本', holder: PKU, href: archive('02076727.cn'), status: 'planned' },
       { edition: '明萬曆己丑（1589）重刊本（芝山開元寺）', holder: NDL, href: ndl(2552924), status: 'planned' },
       { edition: '明萬曆十七年（1589）刊本（近衛文庫）', holder: '京都大学附属図書館', href: 'https://rmda.kulib.kyoto-u.ac.jp/item/rb00008716', status: 'planned' }] },
     { title: '新修累音引證群籍玉篇', by: '邢準', editions: [
-      { edition: '金刻本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY000526 新修絫音引證群籍玉篇 十二冊 金邢準撰 金刻本.pdf'), status: 'published' }] },
+      { edition: '金刻本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY000526 新修絫音引證群籍玉篇 十二冊 金邢準撰 金刻本.pdf'), source: 'yupian-jin', status: 'published' }] },
     { title: '大廣益會玉篇', by: '顧野王撰、孫強增字、陳彭年等重修', editions: [
-      { edition: '元延祐二年（1315）圓沙書院刻本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY000524 大廣益會玉篇 六冊 南朝·梁顧野生撰 唐孫強增字 宋陳彭年等重修 元延祐二年圓沙書院刻本.pdf'), status: 'published' },
-      { edition: '明宣德六年（1431）清江書堂刊本', holder: NDL, href: ndl(2592019), status: 'published' }] },
+      { edition: '元延祐二年（1315）圓沙書院刻本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY000524 大廣益會玉篇 六冊 南朝·梁顧野生撰 唐孫強增字 宋陳彭年等重修 元延祐二年圓沙書院刻本.pdf'), source: 'yupian-yuan', status: 'published' },
+      { edition: '明宣德六年（1431）清江書堂刊本', holder: NDL, href: ndl(2592019), source: 'yupian-ming', status: 'published' }] },
     { title: '類篇', by: '司馬光等', editions: [
-      { edition: '清初毛氏汲古閣影宋抄本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY100362 類篇 宋司馬光等撰 清初毛氏汲古閣影宋抄本.pdf'), status: 'published' },
-      { edition: '清康熙四十五年（1706）揚州詩局刻本', holder: '天津圖書館', href: commons('NLC892-GBZX0301012293-286461 類篇四十五卷 十卷 第1冊.pdf'), status: 'published' },
-      { edition: '清光緒二年（1876）歸安姚覲元川東官舍刻本', holder: NLC, href: archive('nlc-892-312002104694-328181'), status: 'published' }] },
+      { edition: '清初毛氏汲古閣影宋抄本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY100362 類篇 宋司馬光等撰 清初毛氏汲古閣影宋抄本.pdf'), source: 'leipian-zhsy', status: 'published' },
+      { edition: '清康熙四十五年（1706）揚州詩局刻本', holder: '天津圖書館', href: commons('NLC892-GBZX0301012293-286461 類篇四十五卷 十卷 第1冊.pdf'), source: 'leipian-qing', status: 'published' },
+      { edition: '清光緒二年（1876）歸安姚覲元川東官舍刻本', holder: NLC, href: archive('nlc-892-312002104694-328181'), source: 'leipian-guangxu', status: 'published' }] },
     { title: '切韻', by: '陸法言', editions: [
       { edition: 'S.2071（切三）', holder: BL, status: 'planned' },
       { edition: 'S.2055（切二）', holder: BL, status: 'planned' },
@@ -77,22 +77,22 @@ export const STAGES = [
       { edition: '裴務齊正字本（王二）', holder: PM, status: 'planned' },
       { edition: '宋濂跋本（王三）', holder: PM, status: 'planned' }] },
     { title: '廣韻', by: '陳彭年、丘雍等', editions: [
-      { edition: '清康熙四十三年（1704）序張氏澤存堂刊本', holder: '東京大學東洋文化研究所', href: commons('IOC.UTokyo-000145 廣韻五卷康熙四十三年序張氏澤存堂刊本 卷首.pdf'), status: 'published' },
-      { edition: '張氏澤存堂刊本（韻典網照片）', holder: '', href: 'https://github.com/nk2028/tshet-uinh-images/tree/54ebf944fb7cb73eaafe563a68fc77f2d6740b24/廣韻/澤存堂本', status: 'published' },
-      { edition: '大宋重修廣韻 宋刊本', holder: NDL, href: ndl(2545272), status: 'published' },
-      { edition: '鉅宋廣韻 宋乾道五年（1169）建寧府黃三八郎刻本（中華再造善本影印，卷四配元刻本）', holder: '上海圖書館', href: commons('ZHSY000074 鉅宋廣韻五卷 (宋)陳彭年等 撰 宋乾道五年建寧府黃三八郎刻本.pdf'), status: 'published' },
-      { edition: '鉅宋廣韻 宋乾道五年（1169）建寧府黃三八郎刻本', holder: '国立公文書館（内閣文庫）', href: 'https://www.digital.archives.go.jp/file/2324014', status: 'published' }] },
+      { edition: '清康熙四十三年（1704）序張氏澤存堂刊本', holder: '東京大學東洋文化研究所', href: commons('IOC.UTokyo-000145 廣韻五卷康熙四十三年序張氏澤存堂刊本 卷首.pdf'), source: 'guangyun-ioc', status: 'published' },
+      { edition: '張氏澤存堂刊本（韻典網照片）', holder: '', href: 'https://github.com/nk2028/tshet-uinh-images/tree/54ebf944fb7cb73eaafe563a68fc77f2d6740b24/廣韻/澤存堂本', source: 'guangyun-photographs', status: 'published' },
+      { edition: '大宋重修廣韻 宋刊本', holder: NDL, href: ndl(2545272), source: 'guangyun-song', status: 'published' },
+      { edition: '鉅宋廣韻 宋乾道五年（1169）建寧府黃三八郎刻本（中華再造善本影印，卷四配元刻本）', holder: '上海圖書館', href: commons('ZHSY000074 鉅宋廣韻五卷 (宋)陳彭年等 撰 宋乾道五年建寧府黃三八郎刻本.pdf'), source: 'guangyun-jusong', status: 'published' },
+      { edition: '鉅宋廣韻 宋乾道五年（1169）建寧府黃三八郎刻本', holder: '国立公文書館（内閣文庫）', href: 'https://www.digital.archives.go.jp/file/2324014', source: 'guangyun-naj', status: 'published' }] },
     { title: '集韻', by: '丁度等', editions: [
-      { edition: '宋刻本（中華再造善本影印）', holder: NLC, href: commons('ZHSY000075 集韻十卷 (宋)丁度等 撰 宋刻本.pdf'), status: 'published' },
+      { edition: '宋刻本（中華再造善本影印）', holder: NLC, href: commons('ZHSY000075 集韻十卷 (宋)丁度等 撰 宋刻本.pdf'), source: 'jiyun-song', status: 'published' },
       { edition: '清影宋抄本', holder: '天一閣博物院', href: commons('Tianyige-330000-1705-0000003 集韻十卷 宋丁度等脩定 清影宋抄本.pdf'), status: 'planned' },
-      { edition: '清康熙四十五年（1706）揚州使院刊本', holder: NCL, href: commons('NCL-01074 01 集韻.pdf'), status: 'published' }] },
+      { edition: '清康熙四十五年（1706）揚州使院刊本', holder: NCL, href: commons('NCL-01074 01 集韻.pdf'), source: 'jiyun-qing', status: 'published' }] },
     { title: '改併五音集韻', by: '韓道昭', editions: [
-      { edition: '金崇慶元年（1212）荊珍刻本', holder: NLC, href: commons('NLC892-412004000251-401912 崇慶新雕改併五音集韻 十五卷 第1冊.pdf'), status: 'published' },
-      { edition: '元前至元二十六年（1289）琴臺張仁刊本', holder: NCL, href: commons('NCL-01097 改併五音集韻.pdf'), status: 'published' },
-      { edition: '明成化六年至七年（1470–1471）金臺大隆福寺刊本', holder: NCL, href: commons('NCL-01099 改併五音集韻.pdf'), status: 'published' }] },
+      { edition: '金崇慶元年（1212）荊珍刻本', holder: NLC, href: commons('NLC892-412004000251-401912 崇慶新雕改併五音集韻 十五卷 第1冊.pdf'), source: 'wuyin-jiyun-jin', status: 'published' },
+      { edition: '元前至元二十六年（1289）琴臺張仁刊本', holder: NCL, href: commons('NCL-01097 改併五音集韻.pdf'), source: 'wuyin-jiyun-yuan', status: 'published' },
+      { edition: '明成化六年至七年（1470–1471）金臺大隆福寺刊本', holder: NCL, href: commons('NCL-01099 改併五音集韻.pdf'), source: 'wuyin-jiyun-ming', status: 'published' }] },
     { title: '古今韻會舉要', by: '黃公紹編、熊忠舉要', editions: [
       { edition: '元刊本', holder: NAJ, href: naj(3003216), status: 'planned' },
-      { edition: '元刻本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY000537 古今韻會舉要 三十二冊 宋黃公紹輯 元熊忠舉要 元刻本.pdf'), status: 'published' }] },
+      { edition: '元刻本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY000537 古今韻會舉要 三十二冊 宋黃公紹輯 元熊忠舉要 元刻本.pdf'), source: 'yunhui-zhsy', status: 'published' }] },
     { title: '新校經史海篇直音', editions: [
       { edition: '明初刊藍印本', holder: NCL, href: commons('NCL-01012 經史海篇直音.pdf'), status: 'planned' },
       { edition: '明刊本', holder: HYL, href: harvard(4006515), status: 'planned' },
@@ -322,4 +322,67 @@ export function tally(stages = STAGES) {
     for (const edition of work.editions) count[edition.status]++
   }
   return count
+}
+
+/** Detailed edition, work, holder and per-stage counts for the roadmap summary. */
+export function detailedTally(stages = STAGES) {
+  const editions = { published: 0, underway: 0, planned: 0, chosen: 0, open: 0, total: 0 }
+  const works = { published: 0, underway: 0, planned: 0, total: 0 }
+  const holders = new Set()
+  /** @type {Record<string, { editions: { published: number, underway: number, planned: number, chosen: number, open: number, total: number }, works: { published: number, underway: number, planned: number, total: number } }>} */
+  const byStage = {}
+
+  for (const stage of stages) {
+    const se = { published: 0, underway: 0, planned: 0, chosen: 0, open: 0, total: 0 }
+    const sw = { published: 0, underway: 0, planned: 0, total: 0 }
+    for (const work of stage.works) {
+      sw.total++
+      works.total++
+      if (!work.editions.length) {
+        se.planned++; se.open++; se.total++
+        editions.planned++; editions.open++; editions.total++
+        sw.planned++; works.planned++
+        continue
+      }
+      let hasPublished = false
+      let hasUnderway = false
+      for (const edition of work.editions) {
+        se[edition.status]++; se.chosen++; se.total++
+        editions[edition.status]++; editions.chosen++; editions.total++
+        if (edition.holder) holders.add(edition.holder)
+        if (edition.status === 'published') hasPublished = true
+        else if (edition.status === 'underway') hasUnderway = true
+      }
+      const wStatus = hasPublished ? 'published' : hasUnderway ? 'underway' : 'planned'
+      sw[wStatus]++
+      works[wStatus]++
+    }
+    byStage[stage.key] = { editions: se, works: sw }
+  }
+  return { editions, works, holders: holders.size, byStage }
+}
+
+/** Look up live published counts (`{ books, pages, crops }`) for one roadmap edition from `/atlas/collection/status`. */
+export function editionStats(edition, published) {
+  if (!edition?.source || !published) return null
+  return published.by_book?.[edition.source] ?? published.by_prefix?.[edition.source] ?? null
+}
+
+/** Aggregate live published volumes, pages and crops across all roadmap editions that have live counts. */
+export function publishedTotals(stages = STAGES, published = null) {
+  const totals = { editions: 0, books: 0, pages: 0, crops: 0 }
+  if (!published) return totals
+  for (const stage of stages) {
+    for (const work of stage.works) {
+      for (const edition of work.editions) {
+        const stats = editionStats(edition, published)
+        if (!stats) continue
+        totals.editions++
+        totals.books += stats.books ?? 0
+        totals.pages += stats.pages ?? 0
+        totals.crops += stats.crops ?? 0
+      }
+    }
+  }
+  return totals
 }

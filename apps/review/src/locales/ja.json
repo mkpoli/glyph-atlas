@@ -1387,5 +1387,18 @@
   "form.ids.grass.head": "くさかんむり",
   "form.ids.grass.connected": "つなげる",
   "form.ids.grass.split": "分ける",
-  "form.ids.grass.inward": "縦画が内側"
+  "form.ids.grass.inward": "縦画が内側",
+  "roadmap.stats.summary": "ロードマップ進捗サマリー",
+  "roadmap.stats.progressBar": "全{total}件中、公開済み{published}件・進行中{underway}件（{percent}%）",
+  "roadmap.stats.editions": "公開済み諸本",
+  "roadmap.stats.editionsBreakdown": "選定済み{chosen}・未選定{open}",
+  "roadmap.stats.works": "収録済み作品",
+  "roadmap.stats.worksBreakdown": "進行中{underway}・予定{planned}",
+  "roadmap.stats.holders": "所蔵機関",
+  "roadmap.stats.publishedCrops": "ロードマップ公開字形",
+  "roadmap.stats.publishedDetail": "{pages}ページ・{volumes}冊",
+  "roadmap.stats.stageProgress": "{published}/{total}諸本・{works}作品",
+  "roadmap.stats.crops": "字形数",
+  "roadmap.stats.editionPages": "{pages}頁",
+  "roadmap.stats.editionVolumes": "{volumes}冊"
 }
