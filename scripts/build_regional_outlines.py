@@ -27,7 +27,8 @@ from fontTools.ttLib import TTCollection
 ROOT = Path(__file__).resolve().parents[1]
 HOST_OUTLINES = ROOT / "apps" / "review" / "src" / "lib" / "hostOutlines.json.gz"
 NOTO_TTC = Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc")
-# Face indices in NotoSansCJK-Regular.ttc: 0=JP, 1=KR, 2=SC, 3=TC, 4=HK
+NOTO_VF_TTC = Path.home() / ".nix-profile/share/fonts/opentype/noto-cjk/NotoSansCJK-VF.otf.ttc"
+# Face indices in NotoSansCJK-Regular.ttc / NotoSansCJK-VF.otf.ttc: 0=JP, 1=KR, 2=SC, 3=TC, 4=HK
 REGION_FACE = {"J": 0, "K": 1, "G": 2, "T": 3, "H": 4}
 FLAG_TO_FACE = {"G": "G", "T": "T", "H": "H", "K": "K", "M": "H"}
 QUANT = 4
@@ -98,8 +99,46 @@ def _encode_record(contours: list[tuple[str, list[tuple[float, float]]]]) -> dic
     }
 
 
+def _reverse_contour(ops: str, pts: list[tuple[float, float]]) -> tuple[str, list[tuple[float, float]]]:
+    """Reverse a closed contour's winding direction while preserving exact curve geometry."""
+    tokens = re.findall(r"Q\d+|[MLC]", ops)
+    if not tokens or tokens[0] != "M" or not pts:
+        return ops, pts
+    segs: list[tuple[str, tuple[float, float], list[tuple[float, float]], tuple[float, float]]] = []
+    cur = pts[0]
+    idx = 1
+    for tok in tokens[1:]:
+        if tok == "L":
+            end = pts[idx]
+            segs.append(("L", cur, [], end))
+            cur = end
+            idx += 1
+        elif tok == "C":
+            c1, c2, end = pts[idx], pts[idx + 1], pts[idx + 2]
+            segs.append(("C", cur, [c1, c2], end))
+            cur = end
+            idx += 3
+        elif tok.startswith("Q"):
+            n = int(tok[1:])
+            ctrl = list(pts[idx : idx + n - 1])
+            end = pts[idx + n - 1]
+            segs.append((tok, cur, ctrl, end))
+            cur = end
+            idx += n
+    if cur != pts[0]:
+        segs.append(("L", cur, [], pts[0]))
+    rev_ops = ["M"]
+    rev_pts = [pts[0]]
+    for kind, start, ctrl, _end in reversed(segs):
+        rev_ops.append(kind)
+        rev_pts.extend(reversed(ctrl))
+        rev_pts.append(start)
+    return "".join(rev_ops), rev_pts
+
+
 def _contours_from_svg_d(d: str) -> list[tuple[str, list[tuple[float, float]]]]:
-    """Parse an SVG path `d` from han-compose (y down, ASCENT=880) into font-unit (y up) contours."""
+    """Parse an SVG path `d` from han-compose (y down, ASCENT=880) into font-unit (y up) contours
+    with CFF winding direction (CCW outer contours, CW holes)."""
     tokens = re.findall(r"[MLQCZ]|[-+]?(?:\d+\.?\d*|\.\d+)", d)
     contours: list[tuple[str, list[tuple[float, float]]]] = []
     ops: list[str] = []
@@ -113,12 +152,12 @@ def _contours_from_svg_d(d: str) -> list[tuple[str, list[tuple[float, float]]]]:
             i += 1
             if cmd == "Z":
                 if ops:
-                    contours.append(("".join(ops), pts))
+                    contours.append(_reverse_contour("".join(ops), pts))
                     ops, pts = [], []
                 continue
         if cmd == "M":
             if ops:
-                contours.append(("".join(ops), pts))
+                contours.append(_reverse_contour("".join(ops), pts))
             ops = ["M"]
             pts = [(float(tokens[i]), 880.0 - float(tokens[i + 1]))]
             i += 2
@@ -141,13 +180,34 @@ def _contours_from_svg_d(d: str) -> list[tuple[str, list[tuple[float, float]]]]:
         else:
             raise ValueError(f"unexpected SVG path command {cmd!r}")
     if ops:
-        contours.append(("".join(ops), pts))
+        contours.append(_reverse_contour("".join(ops), pts))
     return contours
 
 
-def _swap_mo_mt(jp_font: Any) -> dict[str, Any]:
-    """Build 黙 (MT, ⿱⿰{68}犬灬) from Noto Sans CJK JP: keep 黙's native 犬 + 灬 (via han-compose's
-    clean cut `㇯黙里`) and fit 黑's native top into 里's exact bounding box inside 黙."""
+def _vf_weight_for_scale(sx: float, sy: float, base_wght: float = 400.0) -> float:
+    """Compensate optical stroke weight for non-uniform scaling using the Noto CJK VF `wght` axis.
+    Biases toward the tighter axis so compressed vertical stems keep Regular optical weight."""
+    eff = 0.65 * min(sx, sy) + 0.35 * max(sx, sy)
+    return max(100.0, min(900.0, round(base_wght / eff, 1)))
+
+
+def _cut_hei_top_from_tc_mo(tc_font: Any, wght: float | None = None) -> list[tuple[str, list[tuple[float, float]]]]:
+    """Extract &X-00067; (top of 黑) from Noto Sans CJK TC 默 (U+9ED8), where it is natively
+    designed as a narrow left-side component with a flat bottom horizontal and optical stem weight."""
+    gs = tc_font.getGlyphSet(location={"wght": wght}) if wght is not None else tc_font.getGlyphSet()
+    cmap = tc_font.getBestCmap()
+    contours = _contours_from_glyph(gs, cmap[ord("默")])
+    return [
+        (ops, pts)
+        for ops, pts in contours
+        if _contour_box(pts)[2] < 515.0 and _contour_box(pts)[1] > 165.0
+    ]
+
+
+def _swap_mo_mt(tc_font: Any, vf_tc_font: Any | None = None) -> dict[str, Any]:
+    """Build 黙 (MT, ⿱⿰&X-00067;犬灬) keeping 黙's native 犬 + 灬 (via han-compose's clean cut
+    `㇯黙里`) and placing TC 默's native left-side &X-00067; (weight-compensated via Noto Sans CJK
+    VF when available) into 里's bounding box."""
     import subprocess
 
     script = (
@@ -168,10 +228,19 @@ def _swap_mo_mt(jp_font: Any) -> dict[str, Any]:
     lx, ly, lw, lh = data["li"]
     lx0, ly0, lx1, ly1 = lx, 880.0 - (ly + lh), lx + lw, 880.0 - ly
 
-    gs = jp_font.getGlyphSet()
-    cmap = jp_font.getBestCmap()
-    hei_contours = _contours_from_glyph(gs, cmap[ord("黑")])
-    hei_top = [(ops, pts) for ops, pts in hei_contours if _contour_box(pts)[1] > 130]
+    probe = _cut_hei_top_from_tc_mo(vf_tc_font, wght=400.0) if vf_tc_font is not None else _cut_hei_top_from_tc_mo(tc_font)
+    px0 = min(_contour_box(pts)[0] for _, pts in probe)
+    py0 = min(_contour_box(pts)[1] for _, pts in probe)
+    px1 = max(_contour_box(pts)[2] for _, pts in probe)
+    py1 = max(_contour_box(pts)[3] for _, pts in probe)
+
+    sx = (lx1 - lx0) / (px1 - px0)
+    sy = (ly1 - ly0) / (py1 - py0)
+    if vf_tc_font is not None:
+        wght = _vf_weight_for_scale(sx, sy)
+        hei_top = _cut_hei_top_from_tc_mo(vf_tc_font, wght=wght)
+    else:
+        hei_top = probe
 
     hx0 = min(_contour_box(pts)[0] for _, pts in hei_top)
     hy0 = min(_contour_box(pts)[1] for _, pts in hei_top)
@@ -255,10 +324,12 @@ def build_host_outlines(babelstone_bytes: bytes) -> dict[str, str]:
             records[entity] = _encode_record(_contours_from_glyph(glyph_sets[face], cid))
         forms[form] = entity
 
-    # Native-host part swap: 黙 (MT, ⿱⿰&X-00067;犬灬) keeps 黙's 犬+灬 and replaces 里 with 黑's top.
+    # Native-host part swap: 黙 (MT, ⿱⿰&X-00067;犬灬) keeps 黙's 犬+灬 and replaces 里 with TC 默's
+    # native left-side &X-00067; (weight-compensated via Noto Sans CJK VF when available).
+    vf_tc = TTCollection(str(NOTO_VF_TTC)).fonts[REGION_FACE["T"]] if NOTO_VF_TTC.exists() else None
     mo_form = "⿱⿰&X-00067;犬灬"
     mo_entity = "&R-9ED9-M;"
-    records[mo_entity] = _swap_mo_mt(fonts["J"])
+    records[mo_entity] = _swap_mo_mt(fonts["T"], vf_tc)
     forms[mo_form] = mo_entity
 
     payload = {
