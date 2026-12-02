@@ -512,6 +512,7 @@ marks = [
     { name = "opencv-python-headless" },
 ]
 ocr = [
+    { name = "glyph-cutter" },
     { name = "numpy" },
     { name = "onnxruntime-gpu" },
     { name = "opencv-python-headless" },
@@ -540,6 +541,7 @@ dev = [
 requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
     { name = "fugashi", marker = "extra == 'text'", specifier = ">=1.5" },
+    { name = "glyph-cutter", marker = "extra == 'ocr'", git = "https://github.com/mkpoli/glyph-cutter?rev=d577a34" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "numpy", marker = "extra == 'detector'", specifier = ">=2" },
     { name = "numpy", marker = "extra == 'marks'", specifier = ">=2" },
@@ -577,6 +579,18 @@ dev = [
     { name = "pytest", specifier = ">=8" },
     { name = "ruff", specifier = ">=0.12" },
     { name = "scipy", specifier = ">=1.16" },
+]
+
+[[package]]
+name = "glyph-cutter"
+version = "0.2.0"
+source = { git = "https://github.com/mkpoli/glyph-cutter?rev=d577a34#d577a34fcc4d66118bbfe2170fad8652ffcd6998" }
+dependencies = [
+    { name = "numpy" },
+    { name = "opencv-python-headless" },
+    { name = "pillow" },
+    { name = "pymupdf" },
+    { name = "typer" },
 ]
 
 [[package]]
