@@ -24,6 +24,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
 from collections.abc import Callable
 from pathlib import Path
@@ -39,7 +40,7 @@ MAX_ADDED_LINES = 3000
 MAX_FILE_BYTES = 1_000_000
 MAX_COMMENT = 600
 # Paths a change may not touch: what runs with the repository's secrets, and what holds them.
-FORBIDDEN = re.compile(r"(?:^|/)(?:\.github(?:/|$)|\.gitmodules$|\.gitattributes$|\.husky(?:/|$)|\.env(?:\.|$)|\.npmrc$"
+FORBIDDEN = re.compile(r"(?:^|/)(?:\.github(?:/|$)|\.gitmodules$|\.gitattributes$|\.husky(?:/|$)|\.claude(?:/|$)|\.codex(?:/|$)|\.mcp\.json$|CLAUDE\.local\.md$|\.env(?:\.|$)|\.npmrc$"
                        r"|\.pypirc$|id_[a-z0-9]+$)|\.(?:pem|key|p12|pfx)$", re.IGNORECASE)
 # What a secret looks like wherever it came from.
 SECRET = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{30,}"
@@ -58,6 +59,7 @@ TOOLS = ("python3", "rg", "node")
 BOX_HOME = "/home/agent"
 BOX_WORK = "/work"
 BOX_CODEX = "/opt/codex"
+BOX_CLAUDE = "/opt/claude"
 BOX_TOOLS = "/opt/tools"
 # Git run on a worktree the agent has written in never runs a program the worktree names: no hooks, no
 # file monitor, no attributes from outside the repository, and (see `safe_git`) no filters.
@@ -125,6 +127,11 @@ class Config:
     minutes: int = 40
     model: str = "gpt-6-astra"
     effort: str = "high"
+    claude: Path | None = None
+    claude_home: Path = dataclasses.field(default_factory=lambda: Path("~/.claude").expanduser())
+    claude_model: str = "claude-opus-5-5"
+    backends: tuple[str, ...] = ("codex",)
+    notify_room: str = ""
 
     @classmethod
     def load(cls, path: Path) -> Config:
@@ -135,6 +142,10 @@ class Config:
         label = str(raw.get("label", cls.label))
         if not re.fullmatch(r"[a-z][a-z0-9-]{1,30}", label):
             raise ValueError("label must be a short lower-case name")
+        backends_raw = raw.get("backends", list(cls.backends))
+        if not isinstance(backends_raw, list) or not backends_raw or any(b not in ("codex", "claude") for b in backends_raw):
+            raise ValueError("backends must be a non-empty list of 'codex' and/or 'claude'")
+        claude_raw = raw.get("claude", shutil.which("claude") or "")
         return cls(
             repos=repos,
             worktrees=Path(str(raw["worktrees"])).expanduser(),
@@ -147,6 +158,11 @@ class Config:
             minutes=max(5, min(120, int(raw.get("minutes", cls.minutes)))),
             model=str(raw.get("model", cls.model)),
             effort=str(raw.get("effort", cls.effort)),
+            claude=Path(str(claude_raw)).expanduser() if claude_raw else None,
+            claude_home=Path(str(raw.get("claude_home", "~/.claude"))).expanduser(),
+            claude_model=str(raw.get("claude_model", cls.claude_model)),
+            backends=tuple(dict.fromkeys(backends_raw)),
+            notify_room=str(raw.get("notify_room", "")).strip(),
         )
 
 
@@ -249,6 +265,117 @@ def codex_agent(config: Config, repo: Repo, worktree: Path, prompt: str, record:
         raise Refused("the attempt stopped with an error")
 
 
+def claude_box(config: Config, worktree: Path, inner: Path) -> list[str]:
+    """Bubblewrap around Claude Code: only the worktree, system programs, and an ephemeral home."""
+    if config.claude is None or not config.claude.exists():
+        raise Refused("claude backend is not installed")
+    claude = config.claude.resolve()
+    args = ["bwrap", "--clearenv", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--die-with-parent", "--new-session",
+            "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", "/run", "--tmpfs", "/home"]
+    for directory in SYSTEM_DIRS:
+        args += ["--ro-bind-try", directory, directory]
+    for name in SYSTEM_FILES:
+        args += ["--ro-bind-try", f"/etc/{name}", f"/etc/{name}"]
+    args += ["--ro-bind-try", str(Path("/etc/resolv.conf").resolve()), "/etc/resolv.conf"]
+    args += ["--ro-bind", str(claude), f"{BOX_CLAUDE}/bin/claude"]
+    tools = [str(Path(found).resolve().parent) for found in map(shutil.which, TOOLS) if found]
+    path = [f"{BOX_CLAUDE}/bin", *(tool for tool in tools if tool.startswith(SYSTEM_DIRS)), "/usr/local/bin", "/usr/bin", "/bin"]
+    if has_tools(config):
+        args += ["--ro-bind", str(config.tools), BOX_TOOLS, "--setenv", "PYTHONPATH", BOX_TOOLS,
+                 "--setenv", "PYTHONDONTWRITEBYTECODE", "1", "--setenv", "PYTEST_ADDOPTS", "-p no:cacheprovider",
+                 "--setenv", "RUFF_NO_CACHE", "true"]
+        path.insert(1, f"{BOX_TOOLS}/bin")
+    path = list(dict.fromkeys(path))
+    return [*args,
+            "--bind", str(inner), f"{BOX_HOME}/.claude",
+            "--bind", str(config.claude_home / ".credentials.json"), f"{BOX_HOME}/.claude/.credentials.json",
+            "--bind", str(inner / "claude.json"), f"{BOX_HOME}/.claude.json",
+            "--bind", str(worktree), BOX_WORK,
+            "--ro-bind", "/dev/null", f"{BOX_WORK}/.git",
+            "--setenv", "HOME", BOX_HOME,
+            "--setenv", "DISABLE_AUTOUPDATER", "1",
+            "--setenv", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1",
+            "--setenv", "PATH", ":".join(path), "--setenv", "LANG", "C.UTF-8", "--chdir", BOX_WORK]
+
+
+def claude_sandbox(config: Config, worktree: Path, prompt: str, inner: Path) -> list[str]:
+    """Claude Code in the bubblewrap box, non-interactive print mode with web tools disabled."""
+    return [*claude_box(config, worktree, inner), f"{BOX_CLAUDE}/bin/claude", "-p",
+            "--model", config.claude_model, "--permission-mode", "bypassPermissions",
+            "--disallowedTools", "WebFetch,WebSearch",
+            "--no-session-persistence", "--", prompt]
+
+
+def claude_agent(config: Config, repo: Repo, worktree: Path, prompt: str, record: Path) -> None:
+    """Run Claude Code inside bubblewrap with an ephemeral home directory."""
+    config.state.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=config.state, prefix="claude-run-") as tmp_dir:
+        inner = Path(tmp_dir)
+        (inner / ".credentials.json").touch()
+        (inner / "claude.json").write_text('{"hasCompletedOnboarding": true}\n', encoding="utf-8")
+        (inner / "settings.json").write_text(
+            json.dumps({"sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True}}) + "\n",
+            encoding="utf-8",
+        )
+        with record.open("w", encoding="utf-8") as out:
+            try:
+                done = subprocess.run(claude_sandbox(config, worktree, prompt, inner), stdin=subprocess.DEVNULL,
+                                      stdout=out, stderr=subprocess.STDOUT, timeout=config.minutes * 60, check=False)
+            except subprocess.TimeoutExpired:
+                raise Refused(f"it was not finished within {config.minutes} minutes") from None
+    if done.returncode != 0:
+        raise Refused("the attempt stopped with an error")
+
+
+def _reset_worktree(worktree: Path, git: list[str], pointer: bytes) -> None:
+    """Verify the .git pointer is intact before resetting partial edits between backend attempts."""
+    link = worktree / ".git"
+    if link.is_symlink() or not link.is_file() or link.read_bytes() != pointer:
+        raise Refused("the worktree was tampered with")
+    run([*git, "checkout", "--", "."], cwd=worktree, check=False)
+    run([*git, "clean", "-fdx"], cwd=worktree, check=False)
+    (worktree / NOTES).mkdir(exist_ok=True)
+
+
+def multi_agent(config: Config, repo: Repo, worktree: Path, prompt: str, record: Path) -> None:
+    """Try configured backends in order, falling back cleanly if an earlier backend fails."""
+    runners: dict[str, Callable[[Config, Repo, Path, str, Path], None]] = {
+        "codex": codex_agent,
+        "claude": claude_agent,
+    }
+    pointer = (worktree / ".git").read_bytes()
+    last_error: Refused | None = None
+    for index, name in enumerate(config.backends):
+        log_path = record if index == 0 else record.with_name(f"{record.stem}-{name}{record.suffix}")
+        try:
+            runners[name](config, repo, worktree, prompt, log_path)
+            return
+        except Refused as error:
+            last_error = error
+            if index + 1 < len(config.backends):
+                log.warning("%s backend failed (%s); falling back to %s", name, error, config.backends[index + 1])
+                _reset_worktree(worktree, safe_git(repo.path), pointer)
+    assert last_error is not None
+    raise last_error
+
+
+def notify_chat(config: Config, text: str) -> None:
+    """Best-effort notification to the community chat via fish-say when notify_room is configured."""
+    if not config.notify_room:
+        return
+    fish_say = shutil.which("fish-say") or str(Path("~/.local/bin/fish-say").expanduser())
+    if not Path(fish_say).is_file():
+        log.warning("fish-say binary not found; skipping notification to %s", config.notify_room)
+        return
+    try:
+        done = subprocess.run([fish_say, "send", config.notify_room, text], stdin=subprocess.DEVNULL,
+                              capture_output=True, text=True, timeout=30, check=False)
+        if done.returncode != 0:
+            log.warning("fish-say exited %s: %s", done.returncode, (done.stderr or done.stdout).strip()[:200])
+    except (OSError, subprocess.SubprocessError) as error:
+        log.warning("fish-say notification failed: %s", error)
+
+
 def secrets_of(path: Path) -> list[str]:
     """Every long string in a JSON file of credentials, with the forms it would take if copied encoded."""
     found: list[str] = []
@@ -279,9 +406,12 @@ def secrets_of(path: Path) -> list[str]:
 def kept_back(config: Config) -> list[str]:
     """What must never be pushed or posted: the agent's login in its forms, and this machine's own paths.
     The box hides the paths behind other names, but its table of mounts still shows where they lead."""
-    places = [Path.home(), config.worktrees, config.state, config.codex_home, *([config.tools] if config.tools else [])]
+    places = [Path.home(), config.worktrees, config.state, config.codex_home, config.claude_home,
+              *([config.tools] if config.tools else [])]
     paths = {str(place) for found in places for place in (found, found.resolve()) if len(place.parts) > 2}
-    return [*secrets_of(config.codex_home / "auth.json"), *sorted(paths)]
+    return [*secrets_of(config.codex_home / "auth.json"),
+            *secrets_of(config.claude_home / ".credentials.json"),
+            *sorted(paths)]
 
 
 def settings(checkout: Path) -> list[tuple[str, str]]:
@@ -354,7 +484,7 @@ def tidy(text: str, limit: int) -> str:
 
 class Worker:
     def __init__(self, config: Config, hub: Hub | None = None,
-                 agent: Callable[[Config, Repo, Path, str, Path], None] = codex_agent):
+                 agent: Callable[[Config, Repo, Path, str, Path], None] = multi_agent):
         self.config = config
         self.hub = hub or Hub()
         self.agent = agent
@@ -416,6 +546,7 @@ class Worker:
             self.hub.comment(repo.name, number, f"Draft pull request: {url}")
             self.hub.relabel(repo.name, number, add=f"{label}-opened", remove=f"{label}-working")
             log.info("%s#%s: %s", repo.name, number, url)
+            notify_chat(self.config, f"Draft PR opened for {repo.name}#{number}: {url}")
         except Refused as refusal:
             declined = isinstance(refusal, Declined)
             log.info("%s#%s: no draft: %s", repo.name, number, refusal)
@@ -563,8 +694,10 @@ def main(argv: list[str] | None = None) -> int:
         for repo in config.repos:
             Hub().labels(repo.name, config.label)
         return 0
-    if shutil.which("bwrap") is None or not config.codex.exists():
-        log.error("bubblewrap and codex are needed")
+    has_codex = "codex" in config.backends and config.codex.exists()
+    has_claude = "claude" in config.backends and config.claude is not None and config.claude.exists()
+    if shutil.which("bwrap") is None or not (has_codex or has_claude):
+        log.error("bubblewrap and at least one configured backend (%s) are needed", ", ".join(config.backends))
         return 1
     Worker(config).once()
     return 0

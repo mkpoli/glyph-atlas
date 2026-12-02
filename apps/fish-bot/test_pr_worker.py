@@ -488,3 +488,83 @@ def test_a_path_of_this_machine_is_never_pushed_or_posted(site, tmp_path):
     hub = FakeHub([issue(number=8)])
     w.Worker(config, hub, writes({"a.txt": "two\n"}, body=f"Tools were at {config.worktrees}.")).once()
     assert heads(origin) == ["main"] and "secret" in hub.comments[0][1] and str(tmp_path) not in hub.comments[0][1]
+
+
+def test_multi_agent_falls_back_to_claude_and_notifies_chat(site, tmp_path, monkeypatch):
+    config, _, _ = site
+    claude_home = tmp_path / "claude-home"
+    claude_home.mkdir()
+    secret = "sk-ant-oat01-supersecretclaudetoken1234567890"
+    (claude_home / ".credentials.json").write_text(json.dumps({"claudeAiOauth": {"accessToken": secret}}), encoding="utf-8")
+    config = w.dataclasses.replace(
+        config,
+        backends=("codex", "claude"),
+        claude_home=claude_home,
+        notify_room="#zh:glyphatlas.org",
+    )
+    assert secret in w.kept_back(config)
+
+    calls: list[str] = []
+
+    def fail_codex(cfg, repo, worktree, prompt, record):
+        calls.append("codex")
+        (worktree / "partial.txt").write_text("dirty\n", encoding="utf-8")
+        raise w.Refused("quota exceeded")
+
+    def ok_claude(cfg, repo, worktree, prompt, record):
+        calls.append("claude")
+        assert not (worktree / "partial.txt").exists()
+        (worktree / "fix.txt").write_text("fixed\n", encoding="utf-8")
+        (worktree / w.NOTES / "commit.txt").write_text("fix(bot): handle fallback\n", encoding="utf-8")
+        (worktree / w.NOTES / "title.txt").write_text("Fallback: handle issue 7\n", encoding="utf-8")
+        (worktree / w.NOTES / "body.md").write_text("**TL;DR** **Fallback.** Fixed.\n", encoding="utf-8")
+
+    monkeypatch.setattr(w, "codex_agent", fail_codex)
+    monkeypatch.setattr(w, "claude_agent", ok_claude)
+
+    notified: list[list[str]] = []
+    fake_fish_say = tmp_path / "fish-say"
+    fake_fish_say.write_text("#!/bin/sh\n", encoding="utf-8")
+    monkeypatch.setattr(w.shutil, "which", lambda name: str(fake_fish_say) if name == "fish-say" else None)
+    orig_run = w.subprocess.run
+
+    def fake_subproc(args, *a, **kw):
+        if args and str(args[0]).endswith("fish-say"):
+            notified.append(list(args))
+            return w.subprocess.CompletedProcess(args, 0, "", "")
+        return orig_run(args, *a, **kw)
+
+    monkeypatch.setattr(w.subprocess, "run", fake_subproc)
+
+    hub = FakeHub([issue(number=7)])
+    assert w.Worker(config, hub).once() == 1
+    assert calls == ["codex", "claude"]
+    assert len(hub.drafts) == 1
+    assert notified and notified[0][:3] == [str(fake_fish_say), "send", "#zh:glyphatlas.org"]
+    assert "owner/repo#7" in notified[0][3]
+
+
+def test_config_rejects_unknown_backend(tmp_path):
+    cfg = tmp_path / "config.toml"
+    cfg.write_text(
+        f'worktrees = "{tmp_path}/wt"\nbackends = ["unknown"]\n[[repos]]\nname = "mkpoli/example"\npath = "{tmp_path}"\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="backends"):
+        w.Config.load(cfg)
+
+
+def test_claude_sandbox_flags_and_forbidden_agent_configs(site, tmp_path):
+    config, _, _ = site
+    fake_claude = tmp_path / "claude"
+    fake_claude.write_text("#!/bin/sh\n", encoding="utf-8")
+    inner = tmp_path / "run"
+    inner.mkdir()
+    worktree = tmp_path / "wt"
+    worktree.mkdir()
+    cfg = w.dataclasses.replace(config, claude=fake_claude, backends=("claude",))
+    cmd = w.claude_sandbox(cfg, worktree, "hello", inner)
+    assert "--disallowedTools" in cmd and "WebFetch,WebSearch" in cmd
+    assert "DISABLE_AUTOUPDATER" in cmd and "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC" in cmd
+    for path in (".claude/settings.json", ".codex/config.toml", ".mcp.json", "CLAUDE.local.md"):
+        assert w.FORBIDDEN.search(path), path
