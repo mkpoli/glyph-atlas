@@ -1,0 +1,62 @@
+id: jiyun
+corpus: jiyun
+prefix: jy
+name: 集韻字頭表（漢籍リポジトリ KR1j0057）
+publisher: Kanseki Repository (Kanripo)
+kind: transcription-corpus
+url: https://github.com/kanripo/KR1j0057
+revision: 17674413224bd1fb54efaac2a865d2bf03be7133
+licence: CC-BY-SA-4.0
+licence_evidence: https://www.kanripo.org/
+attribution: Kanseki Repository (Kanripo) KR1j0057『集韻』(CC BY-SA 4.0)
+format:
+  table: "KR1j0057_001.txt..KR1j0057_010.txt: Kanripo WYG transcription with inline parenthesized double-column glosses"
+title: 集韻
+work: 集韻
+printing: 宋刻本
+volumes:
+  "1": 卷一　平聲一
+  "2": 卷二　平聲二
+  "3": 卷三　平聲三
+  "4": 卷四　平聲四
+  "5": 卷五　上聲上
+  "6": 卷六　上聲下
+  "7": 卷七　去聲上
+  "8": 卷八　去聲下
+  "9": 卷九　入聲上
+  "10": 卷十　入聲下
+register: kanbun
+copies:
+  - id: song
+    of: 中國國家圖書館藏
+    printing: 宋刻本
+    title: 集韻 十卷 宋刻本（中華再造善本影印）
+    kind: commons-pdf
+    file: ZHSY000075 集韻十卷 (宋)丁度等 撰 宋刻本.pdf
+    sha1: bcef1d28fe25baef4817e81de2a849d70c8fa8f7
+    repository: https://commons.wikimedia.org/wiki/File:ZHSY000075_集韻十卷_(宋)丁度等_撰_宋刻本.pdf
+    holder: 中國國家圖書館
+    attribution: 中國國家圖書館藏宋刻本，中華再造善本影印（Wikimedia Commons ZHSY000075）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:ZHSY000075_集韻十卷_(宋)丁度等_撰_宋刻本.pdf
+    image_kind: flat-reproduction
+    enlarge: 2
+    scale: 0.6
+    pitch: [45, 140]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 宋刻本
+        start: 1039
+        end: 1279
+        kind: publication
+        evidence: 集韻卷首影印說明（中國國家圖書館藏，ZHSY000075 PDF第2頁）
+dating:
+  - literal: 景祐四年詔修、寶元二年奏上、治平四年司馬光奏頒
+    start: 1039
+    end: 1067
+    kind: composition
+    evidence: 四庫全書總目提要（KR1j0057_000.txt）引司馬光《切韻指掌圖序》及《集韻》卷一韻例（景祐四年）
+notes:
+  - "The holder is the one stated on PDF page 2: 據中國國家圖書館藏宋刻本影印 原書版框高二十八・一釐米寬二十・五釐米."
+  - "Headwords (including unencoded `&KR...;` entities) are parsed from Kanseki Repository KR1j0057 (CC BY-SA 4.0) and aligned as an ordered stream via `scripts/cut_stream_headwords.py --reader kanripo`."
