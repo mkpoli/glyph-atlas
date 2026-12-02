@@ -28,6 +28,8 @@
   import IdsComposer from './IdsComposer.svelte'
   import StructureDialog from './StructureDialog.svelte'
   import { baseOf, builtAs, listForms, listGrapheme, formOf } from '../lib/cropForms.js'
+  import { similar } from '../lib/client.js'
+  import { needsFormHint, similarForms } from '../lib/lookAlikes.js'
   import { proposed, standing, structureTarget } from '../lib/structures.js'
   import { chipsOf, groupForms } from '../lib/formOffers.js'
   import { NO_FORMS, barKey, foldGroups, listedOf } from '../lib/graphemeBar.js'
@@ -122,16 +124,31 @@
   // The 構形 named under the bar: what the crop is built as, and the reader's own word while a form stands.
   const builtShown = $derived(built.length ? built : mineBuilt ? [mineBuilt] : [])
   const open = $derived(chosen && typeof chosen === 'object' ? chosen : null)
+  // Visually similar neighbours point to likely forms when the crop has no specific form of its grapheme yet.
+  const graphemeHead = $derived(listed.head ?? listed.of ?? graphemeChar(crop))
+  const hinted = $derived(Boolean(crop?.id && ready && bar.length > 1
+    && needsFormHint(crop, graphemeHead, { unformed: Boolean(subject || (claimed && apart)) })))
+  let alikeResult = $state({ id: null, result: null })
+  let hoveredSimilar = $state(null)
+  $effect(() => {
+    const id = crop?.id
+    if (!hinted || !id || alikeResult.id === id) return
+    similar(id).then(result => { if (crop?.id === id) alikeResult = { id, result } }, () => {})
+  })
+  const likely = $derived(hinted && alikeResult.id === crop?.id
+    ? similarForms(alikeResult.result, bar.map(chip => chip.char), { alike: listed.alike, head: graphemeHead }) : [])
+  const barByChar = $derived(new Map(bar.map(chip => [chip.char, chip])))
   const barGroups = $derived(groupForms(bar, { structureOf, related: relatedChars, own: (ownStructure?.part ?? ownStructure)?.id ?? built[0]?.structure, proposed }))
   // What a whole grapheme's bar folds away: never a form or a 構形 the crop has or the reader chose, nor a
-  // form its source names.
-  const folded = $derived(listed.chips ? foldGroups(barGroups, { keep: new Set([...listed.focal, current, typeof chosen === 'string' ? chosen : '', ...added.map(form => form.char)]),
+  // form its source names, nor a form similarity points to.
+  const folded = $derived(listed.chips ? foldGroups(barGroups, { keep: new Set([...listed.focal, current, typeof chosen === 'string' ? chosen : '', ...added.map(form => form.char), ...likely.map(item => item.char)]),
     structures: new Set([open?.structure, ...builtShown.map(value => value.structure)]) }) : { shown: barGroups, hidden: [] })
   const shownGroups = $derived(expanded ? barGroups : folded.shown)
   const hidden = $derived(chipsOf(folded.hidden).length)
   const captioned = $derived(shownGroups.some(group => group.label))
   // The bar's forms in the order the number keys reach them.
   const ordered = $derived(chipsOf(shownGroups))
+  const keyOf = $derived(new Map(ordered.slice(0, 10).map((form, i) => [form.char, '1234567890'[i]])))
   const q = $derived(query.trim().toUpperCase())
   const matches = item => (!q || item.char.toUpperCase().includes(q) || (item.code_point ?? '').includes(q)) && !bar.some(chip => chip.char === item.char)
   const sections = $derived([
@@ -176,6 +193,13 @@
   // can look like the character itself.
   const chipTitle = char => { const form = bar.find(chip => chip.char === char); return form?.mj ? `${char} ${form.mj}` : form?.regions ? `${char} ${form.regions}`
     : proposed(char, structureOf.get(char)?.by) && structureOf.has(char) ? `${char} · ${t('chips.derived')}` : char }
+  const similarTitle = item => {
+    const structure = structureOf.get(item.char)
+    const parts = [chipTitle(item.char)]
+    if (structure?.label) parts.push((structure.part ?? structure).label)
+    parts.push(`${t('similar.title')} ${item.count}/${item.total} (${item.topScore.toFixed(2)})`)
+    return parts.join(' · ')
+  }
   // 1–0 choose the bar's forms, as Quick Review's form bar does; a key typed into a field is the field's.
   function keydown(event) {
     if (disabled || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
@@ -192,9 +216,26 @@
 <svelte:window onkeydown={keydown} />
 
 <div class="crop-form" bind:this={root} style:min-height={held.height ? held.height + 'px' : null}>
+  {#if likely.length}
+    <div class="form-similar" role="group" aria-label={t('similar.tab.similar')}>
+      <span class="form-similar-label" aria-hidden="true">{t('similar.tab.similar')}</span>
+      {#each likely as item (item.char)}
+        {@const form = barByChar.get(item.char)}
+        {@const shortcut = keyOf.get(item.char)}
+        <button type="button" class="form-similar-chip" class:chosen={chosen === item.char} class:current={current === item.char && chosen == null}
+          {disabled} aria-pressed={chosen === item.char || (current === item.char && chosen == null)}
+          title={similarTitle(item)} aria-label={similarTitle(item)}
+          onclick={() => choose(item.char)}
+          onpointerenter={() => hoveredSimilar = item.char} onpointerleave={() => { if (hoveredSimilar === item.char) hoveredSimilar = null }}
+          onfocus={() => hoveredSimilar = item.char} onblur={() => { if (hoveredSimilar === item.char) hoveredSimilar = null }}>
+          <FormText text={item.char} script={form?.script ?? ''} lang={form?.lang ?? ''} /><small aria-hidden="true">{item.count}/{item.total}</small>{#if shortcut}<kbd aria-hidden="true">{shortcut}</kbd>{/if}
+        </button>
+      {/each}
+    </div>
+  {/if}
   <div class="form-row copyable" class:captioned>
     {#if !ready && failed}<p class="form-unread" role="alert">{t('layers.readError')}<button type="button" class="quiet-link" onclick={() => attempt++}>{t('common.retry')}</button></p>{/if}
-    <FormChips groups={shownGroups} open={shapes} onopen={leaveOpen} {chosen} {current} {disabled} label={whole && !current ? t('corpus.assign.label') : t('quiz.forms.label', { char: written })} title={chipTitle} onchoose={choose}>
+    <FormChips groups={shownGroups} open={shapes} onopen={leaveOpen} {chosen} {current} linked={hoveredSimilar} {disabled} label={whole && !current ? t('corpus.assign.label') : t('quiz.forms.label', { char: written })} title={chipTitle} onchoose={choose}>
       {#if !others}<CopyValue value={open ? open.label ?? written : chosen ?? (current || (unassigned ? '' : subject ?? written))} />{/if}
       {#if hidden}<button type="button" class="form-more" aria-expanded={expanded} onclick={() => expanded = !expanded}>{expanded ? '−' : '+'}{hidden}<small>· {t('chips.structure')} {folded.hidden.length}</small></button>{/if}
     </FormChips>
@@ -254,6 +295,16 @@
 
 <style>
   .crop-form{scroll-margin:180px 0 120px;display:flex;flex-direction:column;gap:10px;margin:0 0 16px}
+  .form-similar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+  .form-similar-label{font-size:11px;color:var(--muted);margin-right:2px}
+  .form-similar-chip{display:inline-flex;align-items:baseline;gap:5px;padding:3px 9px;font-size:19px;line-height:1.2;font-family:var(--char-font);background:var(--surface-subtle)}
+  .form-similar-chip:not(:disabled):hover{border-color:var(--accent)}
+  .form-similar-chip.current{border-color:var(--line-strong);background:var(--surface)}
+  .form-similar-chip.chosen{border:2px solid var(--accent);padding:2px 8px;background:var(--accent-light)}
+  .form-similar-chip small{font-family:ui-monospace,monospace;font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .form-similar-chip kbd{font-family:ui-monospace,monospace;font-size:9px;color:var(--muted)}
+  @media(max-width:700px){.form-similar-chip{font-size:17px;padding:5px 8px}.form-similar-chip.chosen{padding:4px 7px}.form-similar-chip kbd{display:none}}
+  @media(hover:none){.form-similar-chip kbd{display:none}}
   .form-row{display:flex;gap:8px;align-items:flex-start}
   .form-row :global(.copy-value){align-self:center}
   /* A caption stands above each group's chips: the controls beside them keep to the chips' line. */

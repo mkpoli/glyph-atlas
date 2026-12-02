@@ -9,7 +9,7 @@
   import FormText from './FormText.svelte'
   import { chipsOf } from '../lib/formOffers.js'
   import IdsLabel from './IdsLabel.svelte'
-  let { forms = [], groups = null, chosen = null, current = null, disabled = false, label = '', title = form => form, onchoose, open = new Map(), onopen = () => {}, children = null } = $props()
+  let { forms = [], groups = null, chosen = null, current = null, linked = null, disabled = false, label = '', title = form => form, onchoose, open = new Map(), onopen = () => {}, children = null } = $props()
   const KEYS = '1234567890'
   const charOf = form => typeof form === 'string' ? form : form.char
   const place = $derived(new Map((groups ? chipsOf(groups) : forms).map((form, i) => [charOf(form), i])))
@@ -17,7 +17,7 @@
 
 {#snippet chip(form)}
   {@const char = charOf(form)}
-  <button type="button" class="form-chip" class:chosen={chosen === char} class:current={current === char && chosen == null} {disabled}
+  <button type="button" class="form-chip" class:chosen={chosen === char} class:current={current === char && chosen == null} class:linked={linked === char} {disabled}
     aria-pressed={chosen === char || (current === char && chosen == null)} onclick={() => onchoose(char)} title={title(char)} aria-label={title(char)}>
     <FormText text={char} script={typeof form === 'string' ? '' : form.script} lang={typeof form === 'string' ? '' : form.lang} />{#if form.proposed}<sup aria-hidden="true">*</sup>{/if}{#if place.get(char) < KEYS.length}<kbd>{KEYS[place.get(char)]}</kbd>{/if}
   </button>
@@ -59,6 +59,7 @@
   .form-chip:not(:disabled):hover{border-color:var(--accent)}
   .form-chip.form-open{border-style:dashed;color:var(--muted)}
   .form-chip.current{border-color:var(--line-strong)}
+  .form-chip.linked:not(.chosen){outline:1px dashed var(--accent);outline-offset:2px}
   .form-chip.chosen{border:2px solid var(--accent);padding:3px 9px;background:var(--accent-light)}
   .form-chip sup{position:absolute;top:4px;right:4px;font-size:11px;line-height:1;color:var(--muted)}
   .form-chip kbd{font-family:ui-monospace,monospace;font-size:9px;color:var(--muted)}
