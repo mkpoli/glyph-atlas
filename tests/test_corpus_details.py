@@ -930,6 +930,7 @@ class TestLookupIsRoutedNotBudgeted:
         assert UNIT_ID_PREFIXES["yp-yuan:"] == "yupian-yuan"
         assert UNIT_ID_PREFIXES["yp-ming:"] == "yupian-ming"
         assert UNIT_ID_PREFIXES["jy-song:"] == "jiyun-song"
+        assert UNIT_ID_PREFIXES["lp-zhsy:"] == "leipian-zhsy"
         assert UNIT_ID_PREFIXES["gy-photographs:"] == "guangyun-photographs"
         assert UNIT_ID_PREFIXES["eo:"] == "nogeoldae-eonhae"
         assert UNIT_ID_PREFIXES["ks:"] == "wikisource-ko-glyphs"
