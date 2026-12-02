@@ -4,8 +4,9 @@ import { customPart } from '../../../cloudflare/src/customParts.ts'
 // Ideographic description sequences as the form picker reads and writes them, by the rules of the
 // Worker's `representation.ts` and `glyph_atlas.representation`: each operator takes its own number of
 // descriptions, and a component is an ideograph, a radical, a stroke, a katakana letter standing for a
-// component of that shape (コ, マ), a private-use character or ？ for a part no character names, with
-// an optional variation selector.
+// component of that shape (コ, マ), a private-use character or ？ for a part no character names, each
+// with an optional variation selector, or a part no code point names written as its identifier
+// (`&X-00087;`, the top of 合), which takes none.
 
 /** The operators, each with how many descriptions it takes, in the order a keyboard row offers them. */
 export const OPERATORS = [
@@ -43,7 +44,11 @@ const EMPTY_READ = new Set([EMPTY, '＋'])
 
 const namedPart = text => Boolean(text && (yaoSpelling(text) || customPart(text)))
 const isSelector = char => char !== undefined && /^[︀-️\u{E0100}-\u{E01EF}]$/u.test(char)
+/** A part no code point names, as a saved form writes it. */
+export const isPart = unit => /^&X-[0-9]{5};$/.test(unit ?? '')
+export { units }
 export const isComponent = char => {
+  if (isPart(char)) return true
   const point = char?.codePointAt(0)
   return namedPart(char) || point !== undefined && COMPONENTS.some(([low, high]) => point >= low && point <= high)
 }
@@ -105,6 +110,8 @@ export function parse(text, { open = false } = {}) {
     if (!n) {
       if (open && EMPTY_READ.has(char)) return null
       if (!isComponent(char) && !(open && isLetter(char))) throw 'component'
+      // A part no code point names takes no variation selector.
+      if (isPart(char) && isSelector(chars[at])) throw 'component'
       return !namedPart(char) && isSelector(chars[at]) ? char + chars[at++] : char
     }
     return { op: char, parts: Array.from({ length: n }, read) }
@@ -147,9 +154,11 @@ export function descriptionEnd(chars, at = 0) {
   const n = arity(char)
   if (!n && (char === '&' || char === '{')) {
     const first = units(chars.slice(at, at + 48).join(''))[0]
-    return namedPart(first) ? at + first.length : -1
+    if (!namedPart(first) && !isPart(first)) return -1
+    return isSelector(chars[at + first.length]) ? -1 : at + first.length
   }
-  if (!n) return isComponent(char) ? (isSelector(chars[at + 1]) ? at + 2 : at + 1) : -1
+  // A part no code point names takes no variation selector (`parse`).
+  if (!n) return !isComponent(char) ? -1 : !isSelector(chars[at + 1]) ? at + 1 : (isPart(char) || namedPart(char)) ? -1 : at + 2
   let end = at + 1
   for (let k = 0; k < n && end >= 0; k++) end = descriptionEnd(chars, end)
   return end
