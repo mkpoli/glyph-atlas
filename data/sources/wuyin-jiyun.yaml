@@ -69,9 +69,9 @@ copies:
     licence: PD
     licence_evidence: https://commons.wikimedia.org/wiki/File:NCL-01099_改併五音集韻.pdf
     image_kind: flat-reproduction
-    enlarge: 2
+    enlarge: 4
     scale: 0.6
-    pitch: [45, 140]
+    pitch: [35, 160]
     heads: [1.3, 1.5, 1.7, 1.9, 2.1]
     rows: [0.7, 0.85, 1.0, 1.15, 1.3]
     dating:
@@ -80,6 +80,30 @@ copies:
         end: 1471
         kind: publication
         evidence: 國家圖書館（臺灣）古籍善本著錄（Wikimedia Commons NCL-01099）
+  - id: jin
+    of: 中國國家圖書館藏
+    printing: 金崇慶元年荊珍刻本
+    title: 崇慶新雕改併五音集韻 十五卷 金崇慶元年（1212）荊珍刻本（第1冊）
+    kind: commons-pdf
+    file: NLC892-412004000251-401912 崇慶新雕改併五音集韻 十五卷 第1冊.pdf
+    sha1: a24de7cb5adc9a330f69036b446a763a418591c9
+    repository: https://commons.wikimedia.org/wiki/File:NLC892-412004000251-401912_崇慶新雕改併五音集韻_十五卷_第1冊.pdf
+    holder: 中國國家圖書館
+    attribution: 中國國家圖書館藏金崇慶元年（1212）荊珍刻本（Wikimedia Commons NLC892-412004000251-401912）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:NLC892-412004000251-401912_崇慶新雕改併五音集韻_十五卷_第1冊.pdf
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 0.6
+    pitch: [60, 220]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 金崇慶元年荊珍刻本
+        start: 1212
+        end: 1212
+        kind: publication
+        evidence: 中國國家圖書館善本著錄（Wikimedia Commons NLC892-412004000251-401912）
 dating:
   - literal: 金崇慶元年韓道昭改併成書
     start: 1212

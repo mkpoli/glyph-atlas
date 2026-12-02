@@ -151,6 +151,9 @@ UNIT_ID_PREFIXES = {
     "wyjy-yuan:": "wuyin-jiyun-yuan",
     "wyjy-ming:": "wuyin-jiyun-ming",
     "yh-zhsy:": "yunhui-zhsy",
+    "jy-qing:": "jiyun-qing",
+    "wyjy-jin:": "wuyin-jiyun-jin",
+    "lp-qing:": "leipian-qing",
     "yp-jin:": "yupian-jin",
 }
 
@@ -190,6 +193,9 @@ ID_FAMILIES = {
     "wuyin-jiyun-yuan": "wuyin-jiyun-yuan",
     "wuyin-jiyun-ming": "wuyin-jiyun-ming",
     "yunhui-zhsy": "yunhui-zhsy",
+    "jiyun-qing": "jiyun-qing",
+    "wuyin-jiyun-jin": "wuyin-jiyun-jin",
+    "leipian-qing": "leipian-qing",
     "yupian-jin": "yupian-jin",
     "codh-tensho": "codh-tensho",
     "nogeoldae-eonhae": "nogeoldae-eonhae",
@@ -321,6 +327,21 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "name": "yunhui-zhsy",
         "note": "古今韻會舉要（元刻本，中國國家圖書館藏・中華再造善本影印 ZHSY000537）headwords aligned against "
                 "Kanseki Repository KR1j0065 (scripts/cut_stream_headwords.py).",
+    },
+    {
+        "name": "jiyun-qing",
+        "note": "集韻（清康熙四十五年 1706 揚州使院刊本，國家圖書館（臺灣）藏 NCL-01074）headwords aligned against "
+                "Kanseki Repository KR1j0057 (scripts/cut_stream_headwords.py).",
+    },
+    {
+        "name": "wuyin-jiyun-jin",
+        "note": "崇慶新雕改併五音集韻（金崇慶元年 1212 荊珍刻本，中國國家圖書館藏 NLC892-412004000251-401912）headwords "
+                "aligned against Kanseki Repository KR1j0064 (scripts/cut_stream_headwords.py).",
+    },
+    {
+        "name": "leipian-qing",
+        "note": "類篇（清康熙四十五年 1706 揚州詩局刻本，天津圖書館藏 NLC892-GBZX0301012293-286461）headwords aligned "
+                "against Kanseki Repository KR1j0029 (scripts/cut_stream_headwords.py).",
     },
     {
         "name": "longkan-song",

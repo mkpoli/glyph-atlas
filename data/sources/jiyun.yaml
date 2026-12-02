@@ -51,6 +51,46 @@ copies:
         end: 1279
         kind: publication
         evidence: 集韻卷首影印說明（中國國家圖書館藏，ZHSY000075 PDF第2頁）
+  - id: qing
+    of: 國家圖書館（臺灣）藏
+    printing: 清康熙四十五年揚州使院刊本
+    title: 集韻 十卷 清康熙四十五年（1706）揚州使院刊本
+    kind: commons-pdf
+    files:
+      - NCL-01074 01 集韻.pdf
+      - NCL-01074 02 集韻.pdf
+      - NCL-01074 03 集韻.pdf
+      - NCL-01074 04 集韻.pdf
+      - NCL-01074 05 集韻.pdf
+      - NCL-01074 06 集韻.pdf
+      - NCL-01074 07 集韻.pdf
+      - NCL-01074 08 集韻.pdf
+      - NCL-01074 09 集韻.pdf
+      - NCL-01074 10 集韻.pdf
+      - NCL-01074 11 集韻.pdf
+      - NCL-01074 12 集韻.pdf
+      - NCL-01074 13 集韻.pdf
+      - NCL-01074 14 集韻.pdf
+      - NCL-01074 15 集韻.pdf
+      - NCL-01074 16 集韻.pdf
+      - NCL-01074 17 集韻.pdf
+    repository: https://commons.wikimedia.org/wiki/File:NCL-01074_01_集韻.pdf
+    holder: 國家圖書館（臺灣）
+    attribution: 國家圖書館（臺灣）藏清康熙四十五年（1706）揚州使院刊本（Wikimedia Commons NCL-01074）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:NCL-01074_01_集韻.pdf
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 0.6
+    pitch: [45, 160]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 清康熙四十五年揚州使院刊本
+        start: 1706
+        end: 1706
+        kind: publication
+        evidence: 國家圖書館（臺灣）古籍善本著錄（Wikimedia Commons NCL-01074）
 dating:
   - literal: 景祐四年詔修、寶元二年奏上、治平四年司馬光奏頒
     start: 1039
