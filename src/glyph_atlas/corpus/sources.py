@@ -150,6 +150,7 @@ UNIT_ID_PREFIXES = {
     "lp-zhsy:": "leipian-zhsy",
     "wyjy-yuan:": "wuyin-jiyun-yuan",
     "wyjy-ming:": "wuyin-jiyun-ming",
+    "yh-zhsy:": "yunhui-zhsy",
     "yp-jin:": "yupian-jin",
 }
 
@@ -188,6 +189,7 @@ ID_FAMILIES = {
     "leipian-zhsy": "leipian-zhsy",
     "wuyin-jiyun-yuan": "wuyin-jiyun-yuan",
     "wuyin-jiyun-ming": "wuyin-jiyun-ming",
+    "yunhui-zhsy": "yunhui-zhsy",
     "yupian-jin": "yupian-jin",
     "codh-tensho": "codh-tensho",
     "nogeoldae-eonhae": "nogeoldae-eonhae",
@@ -314,6 +316,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "name": "wuyin-jiyun-ming",
         "note": "改併五音集韻（明成化六年至七年 1470–1471 金臺大隆福寺刊本，國家圖書館（臺灣）藏 NCL-01099）headwords aligned against "
                 "Kanseki Repository KR1j0064 (scripts/cut_stream_headwords.py).",
+    },
+    {
+        "name": "yunhui-zhsy",
+        "note": "古今韻會舉要（元刻本，中國國家圖書館藏・中華再造善本影印 ZHSY000537）headwords aligned against "
+                "Kanseki Repository KR1j0065 (scripts/cut_stream_headwords.py).",
     },
     {
         "name": "longkan-song",
