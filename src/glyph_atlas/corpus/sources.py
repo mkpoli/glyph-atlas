@@ -154,6 +154,7 @@ UNIT_ID_PREFIXES = {
     "jy-qing:": "jiyun-qing",
     "wyjy-jin:": "wuyin-jiyun-jin",
     "lp-qing:": "leipian-qing",
+    "lp-guangxu:": "leipian-guangxu",
     "yp-jin:": "yupian-jin",
 }
 
@@ -196,6 +197,7 @@ ID_FAMILIES = {
     "jiyun-qing": "jiyun-qing",
     "wuyin-jiyun-jin": "wuyin-jiyun-jin",
     "leipian-qing": "leipian-qing",
+    "leipian-guangxu": "leipian-guangxu",
     "yupian-jin": "yupian-jin",
     "codh-tensho": "codh-tensho",
     "nogeoldae-eonhae": "nogeoldae-eonhae",
@@ -337,6 +339,10 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "name": "wuyin-jiyun-jin",
         "note": "崇慶新雕改併五音集韻（金崇慶元年 1212 荊珍刻本，中國國家圖書館藏 NLC892-412004000251-401912）headwords "
                 "aligned against Kanseki Repository KR1j0064 (scripts/cut_stream_headwords.py).",
+    },
+    {
+        "name": "leipian-guangxu",
+        "note": "類篇（清光緒二年 1876 歸安姚覲元川東官舍刻本，中國國家圖書館藏）headwords aligned against Kanseki Repository KR1j0029 (scripts/cut_stream_headwords.py).",
     },
     {
         "name": "leipian-qing",
