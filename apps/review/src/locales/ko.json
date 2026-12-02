@@ -1373,5 +1373,11 @@
   "form.ids.grass.head": "초두머리",
   "form.ids.grass.connected": "붙임",
   "form.ids.grass.split": "분리",
-  "form.ids.grass.inward": "세로획이 안쪽"
+  "form.ids.grass.inward": "세로획이 안쪽",
+  "progress.published.pages": "면",
+  "progress.published.graphemes": "고유 문자",
+  "progress.published.agreed.other": "검토 완료 {count}건",
+  "progress.dictionaries.heading": "고자서·운서",
+  "progress.dictionaries.editions": "공개 판본",
+  "progress.dictionaries.volumes": "책·권"
 }

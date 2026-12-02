@@ -1382,5 +1382,11 @@
   "form.ids.grass.head": "艸頭",
   "form.ids.grass.connected": "連書",
   "form.ids.grass.split": "分書",
-  "form.ids.grass.inward": "豎畫在內"
+  "form.ids.grass.inward": "豎畫在內",
+  "progress.published.pages": "葉",
+  "progress.published.graphemes": "字種",
+  "progress.published.agreed.other": "既勘{count}",
+  "progress.dictionaries.heading": "字書韻書",
+  "progress.dictionaries.editions": "既布諸本",
+  "progress.dictionaries.volumes": "卷冊"
 }

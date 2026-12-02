@@ -66,3 +66,44 @@ def test_disk_floor_checks_external_collection_storage(tmp_path, monkeypatch):
         return SimpleNamespace(free=100*1024**3 if path == collection else 1)
     monkeypatch.setattr("glyph_atlas.review.collection.shutil.disk_usage", storage)
     assert status(tmp_path)["sources"][1]["status"] == "idle"
+
+
+def test_published_atlas_updates_totals_and_dictionaries(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    monkeypatch.setattr("glyph_atlas.review.collection.shutil.disk_usage", lambda path: SimpleNamespace(free=10*1024**3))
+    out = tmp_path / "atlas-v3" / "out"
+    out.mkdir(parents=True)
+    with sqlite3.connect(out / "atlas.sqlite") as db:
+        db.executescript("""
+            CREATE TABLE books(id INTEGER PRIMARY KEY, key TEXT, title TEXT);
+            CREATE TABLE pages(id INTEGER PRIMARY KEY, key TEXT, book INTEGER);
+            CREATE TABLE crops(id INTEGER PRIMARY KEY, book INTEGER, char INTEGER);
+            CREATE TABLE graphemes(id INTEGER PRIMARY KEY);
+            CREATE TABLE agreed(id INTEGER PRIMARY KEY);
+            INSERT INTO books VALUES (1, 'hl:1', 'Honkoku Book'),
+                                     (2, 'ws:1', 'Wikisource Book'),
+                                     (3, 'jiyun-song:1', 'Jiyun Vol 1'),
+                                     (4, 'ecang-heishuicheng:inv-207', 'Yintong A'),
+                                     (5, 'ecang-heishuicheng:inv-208', 'Yintong B');
+            INSERT INTO pages VALUES (1, 'hl:1:0', 1), (2, 'ws:1:0', 2), (3, 'jiyun-song:1:0', 3),
+                                     (4, 'ecang-heishuicheng:inv-207:0', 4), (5, 'ecang-heishuicheng:inv-208:0', 5);
+            INSERT INTO crops VALUES (1, 1, 1), (2, 1, 2), (3, 2, 1), (4, 3, 1), (5, 4, 2), (6, 5, 3);
+            INSERT INTO graphemes VALUES (1), (2), (3);
+            INSERT INTO agreed VALUES (1), (2);
+        """)
+    # Manifest without title should be skipped in additions.
+    untitled = tmp_path / "ecang"
+    untitled.mkdir()
+    (untitled / "MANIFEST.json").write_text(json.dumps({"collection": {"source": "ecang-heishuicheng", "pages": 54}}))
+
+    result = status(tmp_path)
+    pub = result["published"]
+    assert pub["books"] == 5 and pub["pages"] == 5 and pub["crops"] == 6
+    assert pub["graphemes"] == 3 and pub["agreed"] == 2
+    assert pub["dictionaries"] == {"editions": 3, "books": 3, "pages": 3, "crops": 3}
+    assert pub["by_prefix"]["jiyun-song"] == {"books": 1, "pages": 1, "crops": 1}
+    assert pub["by_book"]["ecang-heishuicheng:inv-207"] == {"books": 1, "pages": 1, "crops": 1}
+    assert result["sources"][0]["character_crops"] == 2
+    assert result["sources"][1]["character_crops"] == 1
+    assert result["archive"]["character_crops"] == 6
+    assert result["additions"] == []

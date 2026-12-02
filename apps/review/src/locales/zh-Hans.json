@@ -1390,5 +1390,11 @@
   "form.ids.grass.head": "草字头",
   "form.ids.grass.connected": "连写",
   "form.ids.grass.split": "分写",
-  "form.ids.grass.inward": "竖画在内"
+  "form.ids.grass.inward": "竖画在内",
+  "progress.published.pages": "页",
+  "progress.published.graphemes": "不重复字数",
+  "progress.published.agreed.other": "已复核{count}条",
+  "progress.dictionaries.heading": "古字书与韵书",
+  "progress.dictionaries.editions": "已公开版本",
+  "progress.dictionaries.volumes": "册卷"
 }

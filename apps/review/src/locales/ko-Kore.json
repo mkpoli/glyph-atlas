@@ -1366,5 +1366,11 @@
   "form.ids.grass.head": "草頭머리",
   "form.ids.grass.connected": "連書",
   "form.ids.grass.split": "分書",
-  "form.ids.grass.inward": "豎畫이 안쪽"
+  "form.ids.grass.inward": "豎畫이 안쪽",
+  "progress.published.pages": "面",
+  "progress.published.graphemes": "固有文字",
+  "progress.published.agreed.other": "檢討完了 {count}件",
+  "progress.dictionaries.heading": "古字書・韻書",
+  "progress.dictionaries.editions": "公開板本",
+  "progress.dictionaries.volumes": "冊・卷"
 }
