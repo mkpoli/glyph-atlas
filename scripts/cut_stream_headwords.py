@@ -172,18 +172,32 @@ def document_of(source: dict, copy: dict, volume: str) -> Document:
 
 def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[tuple[int, str, str | None, Image.Image | None]]:
     """Yield `(leaf_number, url, canvas_id, image)` in scan order."""
-    if copy.get("kind") == "ndl-iiif":
-        pids = [str(p) for p in copy["pids"]] if copy.get("pids") else [str(copy["pid"])]
+    if copy.get("kind") in ("ndl-iiif", "iiif-manifests"):
+        if copy.get("kind") == "ndl-iiif":
+            pids = [str(p) for p in copy["pids"]] if copy.get("pids") else [str(copy["pid"])]
+            manifest_urls = [f"https://dl.ndl.go.jp/api/iiif/{pid}/manifest.json" for pid in pids]
+        else:
+            manifest_urls = [str(u) for u in copy["manifests"]]
         cache = images.images_root()
         cached_rows = {r.url: r for r in images._read_index(cache) if r.superseded_by is None}
         index = 0
-        for pid in pids:
-            manifest = fetch_manifest(f"https://dl.ndl.go.jp/api/iiif/{pid}/manifest.json")
+        for m_url in manifest_urls:
+            local = None
+            if "digital.archives.go.jp/api/iiif/" in m_url:
+                nid = m_url.rstrip("/").split("/")[-2]
+                cand = Path("cache/naj") / nid / "manifest.json"
+                if cand.is_file():
+                    local = json.loads(cand.read_text(encoding="utf-8"))
+            manifest = local if local is not None else fetch_manifest(m_url)
             for canvas in canvases(manifest):
                 index += 1
                 if only is not None and index not in only:
                     continue
-                canvas_id, url, _, _ = canvas_page(canvas)
+                if copy.get("kind") == "ndl-iiif":
+                    canvas_id, url, _, _ = canvas_page(canvas)
+                else:
+                    canvas_id = canvas.get("@id")
+                    url = canvas["images"][0]["resource"]["@id"]
                 try:
                     row = cached_rows.get(url)
                     path = images._file_for(cache, row) if row is not None else None
