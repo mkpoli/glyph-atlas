@@ -89,13 +89,26 @@ copies:
   - id: qing
     of: 天津圖書館藏
     printing: 清康熙四十五年揚州詩局刻本
-    title: 類篇 四十五卷 清康熙四十五年（1706）揚州詩局刻本（第1冊）
+    title: 類篇 四十五卷 清康熙四十五年（1706）揚州詩局刻本
     kind: commons-pdf
-    file: NLC892-GBZX0301012293-286461 類篇四十五卷 十卷 第1冊.pdf
-    sha1: 5155655046e8f9c728155002e555171ae3d70e7b
+    files:
+      - NLC892-GBZX0301012293-286461 類篇四十五卷 十卷 第1冊.pdf
+      - NLC892-GBZX0301012293-286511 類篇四十五卷 十卷 第2冊.pdf
+      - NLC892-GBZX0301012293-286512 類篇四十五卷 十卷 第3冊.pdf
+      - NLC892-GBZX0301012293-286513 類篇四十五卷 十卷 第4冊.pdf
+      - NLC892-GBZX0301012293-286564 類篇四十五卷 十卷 第5冊.pdf
+      - NLC892-GBZX0301012293-286565 類篇四十五卷 十卷 第6冊.pdf
+      - NLC892-GBZX0301012293-286566 類篇四十五卷 十卷 第7冊.pdf
+      - NLC892-GBZX0301012293-286567 類篇四十五卷 十卷 第8冊.pdf
+      - NLC892-GBZX0301012293-286619 類篇四十五卷 十卷 第9冊.pdf
+      - NLC892-GBZX0301012293-286616 類篇四十五卷 十卷 第10冊.pdf
+      - NLC892-GBZX0301012293-286617 類篇四十五卷 十卷 第11冊.pdf
+      - NLC892-GBZX0301012293-286618 類篇四十五卷 十卷 第12冊.pdf
+      - NLC892-GBZX0301012293-286680 類篇四十五卷 十卷 第13冊.pdf
+      - NLC892-GBZX0301012293-286681 類篇四十五卷 十卷 第14冊.pdf
     repository: https://commons.wikimedia.org/wiki/File:NLC892-GBZX0301012293-286461_類篇四十五卷_十卷_第1冊.pdf
     holder: 天津圖書館
-    attribution: 天津圖書館藏清康熙四十五年（1706）揚州詩局刻本（Wikimedia Commons NLC892-GBZX0301012293-286461）
+    attribution: 天津圖書館藏清康熙四十五年（1706）揚州詩局刻本（Wikimedia Commons NLC892-GBZX0301012293）
     licence: PD
     licence_evidence: https://commons.wikimedia.org/wiki/File:NLC892-GBZX0301012293-286461_類篇四十五卷_十卷_第1冊.pdf
     image_kind: flat-reproduction
@@ -109,19 +122,32 @@ copies:
         start: 1706
         end: 1706
         kind: publication
-        evidence: 天津圖書館古籍著錄（Wikimedia Commons NLC892-GBZX0301012293-286461）
+        evidence: 天津圖書館古籍著錄（Wikimedia Commons NLC892-GBZX0301012293）
   - id: guangxu
     of: 中國國家圖書館藏
     printing: 清光緒二年歸安姚覲元川東官舍刻本
-    title: 類篇 十五卷 清光緒二年（1876）歸安姚覲元川東官舍刻本（第1冊）
+    title: 類篇 十五卷 清光緒二年（1876）歸安姚覲元川東官舍刻本
     kind: commons-pdf
-    file: NLC892-312002104694-328181 類篇 十五卷 第1冊.pdf
-    sha1: a6f6f58e442f5c25879dd7c4b68de22a13f69cf2
-    repository: https://archive.org/details/nlc-892-312002104694-328181
+    files:
+      - NLC892-312002104694-328181 類篇 十五卷 第1冊.pdf
+      - NLC892-312002104694-328182 類篇 十五卷 第2冊.pdf
+      - NLC892-312002104694-328183 類篇 十五卷 第3冊.pdf
+      - NLC892-312002104694-328184 類篇 十五卷 第4冊.pdf
+      - NLC892-312002104694-328185 類篇 十五卷 第5冊.pdf
+      - NLC892-312002104694-328186 類篇 十五卷 第6冊.pdf
+      - NLC892-312002104694-328187 類篇 十五卷 第7冊.pdf
+      - NLC892-312002104694-328188 類篇 十五卷 第8冊.pdf
+      - NLC892-312002104694-328189 類篇 十五卷 第9冊.pdf
+      - NLC892-312002104694-328190 類篇 十五卷 第10冊.pdf
+      - NLC892-312002104694-328191 類篇 十五卷 第11冊.pdf
+      - NLC892-312002104694-328192 類篇 十五卷 第12冊.pdf
+      - NLC892-312002104694-328193 類篇 十五卷 第13冊.pdf
+      - NLC892-312002104694-328194 類篇 十五卷 第14冊.pdf
+    repository: https://commons.wikimedia.org/wiki/File:NLC892-312002104694-328181_類篇_十五卷_第1冊.pdf
     holder: 中國國家圖書館
-    attribution: 中國國家圖書館藏清光緒二年（1876）歸安姚覲元川東官舍刻本（Internet Archive nlc-892-312002104694-328181）
+    attribution: 中國國家圖書館藏清光緒二年（1876）歸安姚覲元川東官舍刻本（Wikimedia Commons NLC892-312002104694）
     licence: PD
-    licence_evidence: https://archive.org/details/nlc-892-312002104694-328181
+    licence_evidence: https://commons.wikimedia.org/wiki/File:NLC892-312002104694-328181_類篇_十五卷_第1冊.pdf
     image_kind: flat-reproduction
     enlarge: 1
     scale: 0.6
@@ -133,7 +159,7 @@ copies:
         start: 1876
         end: 1876
         kind: publication
-        evidence: 中國國家圖書館古籍著錄（Internet Archive nlc-892-312002104694-328181）
+        evidence: 中國國家圖書館古籍著錄（Wikimedia Commons NLC892-312002104694）
 dating:
   - literal: 寶元二年奏修、治平三年司馬光上進
     start: 1039
