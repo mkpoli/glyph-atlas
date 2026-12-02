@@ -66,23 +66,43 @@ describe('similarity form hints', () => {
       filed_differently: [
         crop('n1', '圖', 0.96), // duplicate id, counted once
         crop('n7', '啚', 0.88),
-        crop('n8', '図', 0.87),
+        crop('n8', '図', 0.87, { state: 'checked' }),
       ],
     }
     const offered = ['図', '圖', '图', '啚']
     const alike = [{ char: '圖\u{E0100}', base: '圖', mj: 'MJ000001' }]
-    expect(similarForms(result, offered, { alike })).toEqual(['圖', '图', '啚'])
+    expect(similarForms(result, offered, { alike, head: '図' }).map(({ char, count, total, topScore }) => ({ char, count, total, topScore }))).toEqual([
+      { char: '圖', count: 3, total: 6, topScore: 0.96 },
+      { char: '图', count: 1, total: 6, topScore: 0.9 },
+      { char: '啚', count: 1, total: 6, topScore: 0.88 },
+    ])
+  })
+  it('skip unchecked formless canonical-head neighbours and weak singletons', () => {
+    const result = {
+      similar: [
+        crop('n1', '図', 0.95), // unchecked head without form claim -> skipped
+        crop('n2', '図', 0.92, { state: 'unchecked' }), // unchecked head -> skipped
+        crop('n3', '圖', 0.81), // single neighbour below 0.85 -> filtered out
+        crop('n4', '啚', 0.80),
+        crop('n5', '啚', 0.79), // 2 neighbours >= 0.78 -> kept
+        crop('n6', '图', 0.70), // below 0.78 floor -> skipped
+      ],
+      filed_differently: [],
+    }
+    expect(similarForms(result, ['図', '圖', '啚', '图'], { head: '図' }).map(({ char, count, total }) => ({ char, count, total }))).toEqual([
+      { char: '啚', count: 2, total: 3 },
+    ])
   })
   it('match specific IVD figures and descriptions when offered on the bar', () => {
     const result = {
       similar: [
         crop('n1', '所', 0.95, { form: { status: 'accepted', values: [{ text: '所\u{E0102}' }] } }),
         crop('n2', '所', 0.94, { form: { status: 'asserted', values: [{ text: '所\u{E0102}' }] } }),
-        crop('n3', '所', 0.91, { form: { status: 'disputed', values: [{ text: '所\u{E0103}' }] } }),
+        crop('n3', '所', 0.91, { state: 'checked', form: { status: 'disputed', values: [{ text: '所\u{E0103}' }] } }),
       ],
       filed_differently: [],
     }
-    expect(similarForms(result, ['所', '所\u{E0102}', '所\u{E0103}'])).toEqual(['所\u{E0102}', '所'])
+    expect(similarForms(result, ['所', '所\u{E0102}', '所\u{E0103}'], { head: '所' }).map(item => item.char)).toEqual(['所\u{E0102}', '所'])
   })
   it('return empty when there are no neighbours or no matching offered forms', () => {
     expect(similarForms(null, ['図', '圖'])).toEqual([])

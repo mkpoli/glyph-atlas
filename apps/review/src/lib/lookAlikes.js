@@ -39,9 +39,11 @@ export function needsFormHint(crop, head = null, { unformed = false } = {}) {
  * each scores the sum of its neighbours' scores across `similar` and `filed_differently`.
  * A neighbour's non-disputed form claim takes precedence over its character label; forms set apart
  * in `alike` (e.g. a default IVD figure or J shape drawn as its base character) fold to their base
- * when that base is offered.
+ * when that base is offered. An unconfirmed neighbour carrying only the canonical grapheme `head`
+ * without an explicit form claim is skipped so normalized-corpus crops do not falsely vote for
+ * the lemma. Returns `{ char, count, total, topScore, sumScore }[]`.
  */
-export function similarForms(result, offered, { alike = [], limit = 3 } = {}) {
+export function similarForms(result, offered, { alike = [], head = null, limit = 3, minScore = 0.78, singleMinScore = 0.85 } = {}) {
   const allowed = new Set(offered)
   if (!allowed.size || !result) return []
   const alikeBase = new Map()
@@ -50,16 +52,27 @@ export function similarForms(result, offered, { alike = [], limit = 3 } = {}) {
     if (base && allowed.has(base)) alikeBase.set(form.char, base)
   }
   const resolve = text => !text ? null : allowed.has(text) ? text : alikeBase.get(text) ?? null
-  const seen = new Set(), totals = new Map()
+  const seen = new Set(), stats = new Map()
+  let total = 0
   for (const item of [...(result.similar ?? []), ...(result.filed_differently ?? [])]) {
     if (!item?.id || seen.has(item.id)) continue
     seen.add(item.id)
-    if (typeof item.score !== 'number' || item.score <= 0) continue
+    if (typeof item.score !== 'number' || item.score < minScore) continue
     const claimed = item.form?.status !== 'disputed' ? (item.form?.values ?? []).find(v => v.text)?.text ?? null : null
-    const label = isUnassigned(item) ? null : (item.written_character ?? item.label ?? null)
+    const rawLabel = isUnassigned(item) ? null : (item.written_character ?? item.label ?? null)
+    const label = rawLabel && head && rawLabel === head && item.state !== 'checked' ? null : rawLabel
     const matched = resolve(claimed) ?? resolve(label)
     if (!matched) continue
-    totals.set(matched, (totals.get(matched) ?? 0) + item.score)
+    total++
+    const prev = stats.get(matched) ?? { char: matched, count: 0, topScore: 0, sumScore: 0 }
+    prev.count++
+    prev.sumScore += item.score
+    if (item.score > prev.topScore) prev.topScore = item.score
+    stats.set(matched, prev)
   }
-  return [...totals].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([char]) => char)
+  return [...stats.values()]
+    .filter(entry => entry.count >= 2 || entry.topScore >= singleMinScore)
+    .sort((a, b) => b.sumScore - a.sumScore || b.count - a.count || b.topScore - a.topScore)
+    .slice(0, limit)
+    .map(entry => ({ ...entry, total }))
 }
