@@ -718,6 +718,7 @@ class TestShape:
         assert source_corpus_of("yh-zhsy:v01-00001:0") == "yunhui-zhsy"
         assert source_corpus_of("jy-qing:v01-00001:0") == "jiyun-qing"
         assert source_corpus_of("jy-tianyige:v01-00001:0") == "jiyun-tianyige"
+        assert source_corpus_of("jy-wul:v01-00001:0") == "jiyun-wul"
         assert source_corpus_of("wyjy-jin:v01-00001:0") == "wuyin-jiyun-jin"
         assert source_corpus_of("lp-qing:v01-00001:0") == "leipian-qing"
         assert source_corpus_of("lp-guangxu:v01-00001:0") == "leipian-guangxu"

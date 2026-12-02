@@ -104,7 +104,7 @@ copies:
     licence: PD
     licence_evidence: https://commons.wikimedia.org/wiki/File:Tianyige-330000-1705-0000003_集韻十卷_宋丁度等脩定_清影宋抄本.pdf
     image_kind: flat-reproduction
-    enlarge: 1
+    enlarge: 2
     scale: 0.6
     pitch: [45, 160]
     heads: [1.3, 1.5, 1.7, 1.9, 2.1]
@@ -115,6 +115,39 @@ copies:
         end: 1911
         kind: copying
         evidence: 天一閣博物院古籍著錄（Wikimedia Commons Tianyige-330000-1705-0000003）
+  - id: wul
+    of: 早稲田大学図書館藏
+    printing: 清康熙四十五年揚州使院刊本
+    title: 集韻 十卷 清康熙四十五年（1706）揚州使院刊本（早稲田大学図書館藏）
+    kind: commons-pdf
+    files:
+      - WUL-ho04_00021 集韻 01.pdf
+      - WUL-ho04_00021 集韻 02.pdf
+      - WUL-ho04_00021 集韻 03.pdf
+      - WUL-ho04_00021 集韻 04.pdf
+      - WUL-ho04_00021 集韻 05.pdf
+      - WUL-ho04_00021 集韻 06.pdf
+      - WUL-ho04_00021 集韻 07.pdf
+      - WUL-ho04_00021 集韻 08.pdf
+      - WUL-ho04_00021 集韻 09.pdf
+      - WUL-ho04_00021 集韻 10.pdf
+    repository: https://commons.wikimedia.org/wiki/File:WUL-ho04_00021_集韻_01.pdf
+    holder: 早稲田大学図書館
+    attribution: 早稲田大学図書館藏清康熙四十五年（1706）揚州使院刊本（Wikimedia Commons WUL-ho04_00021）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:WUL-ho04_00021_集韻_01.pdf
+    image_kind: flat-reproduction
+    enlarge: 2
+    scale: 0.6
+    pitch: [45, 160]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 清康熙四十五年揚州使院刊本
+        start: 1706
+        end: 1706
+        kind: publication
+        evidence: 早稲田大学図書館古典籍総合データベース著錄（Wikimedia Commons WUL-ho04_00021）
 dating:
   - literal: 景祐四年詔修、寶元二年奏上、治平四年司馬光奏頒
     start: 1039

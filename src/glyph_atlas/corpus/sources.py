@@ -153,6 +153,7 @@ UNIT_ID_PREFIXES = {
     "yh-zhsy:": "yunhui-zhsy",
     "jy-qing:": "jiyun-qing",
     "jy-tianyige:": "jiyun-tianyige",
+    "jy-wul:": "jiyun-wul",
     "wyjy-jin:": "wuyin-jiyun-jin",
     "lp-qing:": "leipian-qing",
     "lp-guangxu:": "leipian-guangxu",
@@ -197,6 +198,7 @@ ID_FAMILIES = {
     "yunhui-zhsy": "yunhui-zhsy",
     "jiyun-qing": "jiyun-qing",
     "jiyun-tianyige": "jiyun-tianyige",
+    "jiyun-wul": "jiyun-wul",
     "wuyin-jiyun-jin": "wuyin-jiyun-jin",
     "leipian-qing": "leipian-qing",
     "leipian-guangxu": "leipian-guangxu",
@@ -340,6 +342,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
     {
         "name": "jiyun-tianyige",
         "note": "集韻（清影宋抄本，天一閣博物院藏 Tianyige-330000-1705-0000003）headwords aligned against "
+                "Kanseki Repository KR1j0057 (scripts/cut_stream_headwords.py).",
+    },
+    {
+        "name": "jiyun-wul",
+        "note": "集韻（清康熙四十五年 1706 揚州使院刊本，早稲田大学図書館藏 WUL-ho04_00021）headwords aligned against "
                 "Kanseki Repository KR1j0057 (scripts/cut_stream_headwords.py).",
     },
     {
