@@ -37,7 +37,7 @@ copies:
     rows: [0.7, 0.85, 1.0, 1.15, 1.3]
     dating:
       - literal: 江戶或清代刻本
-        start: 1644
+        start: 1603
         end: 1911
         kind: publication
         evidence: 国立国会図書館デジタルコレクション著錄（NDL pid/2539641，Wikimedia Commons NDL2539641）

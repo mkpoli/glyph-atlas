@@ -43,7 +43,7 @@ copies:
     rows: [0.7, 0.85, 1.0, 1.15, 1.3]
     dating:
       - literal: 清代或江戶刻本
-        start: 1644
+        start: 1603
         end: 1911
         kind: publication
         evidence: 早稲田大学図書館古典籍総合データベース著錄（Wikimedia Commons WUL-ro12_00250）
