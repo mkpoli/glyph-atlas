@@ -111,7 +111,9 @@ CALL_CONTEXT = 60
 MAX_BUBBLES = 3
 # A call older than this gets no chat answer: the moment has passed.
 CHAT_WINDOW_SECONDS = 600
-DEFAULT_ALIASES = ("大肥魚", "大肥鱼", "肥魚", "肥鱼", "Big Fat Fish", "대비어", "딥식이", "딥식아")
+DEFAULT_ALIASES = ("大肥魚", "大肥鱼", "肥魚", "肥鱼", "Big Fat Fish", "魚基米", "鱼基米", "대비어", "딥식이", "딥식아")
+GEMINI_DISPLAY_NAME = "魚基米"
+DEEPSEEK_DISPLAY_NAME = "大肥魚"
 # Chat turns answered in one room in an hour, whoever calls.
 CHAT_ROOM_PER_HOUR = 30
 # A conversation stays open this long after she speaks. While it is, she reads each new line after a
@@ -1260,6 +1262,11 @@ class Matrix:
             self.call("PUT", path, body={"typing": True, "timeout": timeout_ms} if timeout_ms else {"typing": False})
         except MatrixError:
             pass
+
+    def set_display_name(self, user_id: str, name: str) -> None:
+        """Update the bot's Matrix profile display name."""
+        path = f"/_matrix/client/v3/profile/{urllib.parse.quote(user_id, safe='')}/displayname"
+        self.call("PUT", path, body={"displayname": name})
 
     def send(self, room_id: str, content: dict[str, Any], transaction_id: str,
              event_type: str = "m.room.message") -> str:
@@ -3115,6 +3122,36 @@ class DeepSeek(Model):
             raise TypeError("the answer has no message content")
         return said
 
+    def act(self, room_name: str, room_topic: str, events: list[sqlite3.Row], names: dict[str, str],
+            *, task: str, trigger: int | None, bot_user_id: str,
+            stickers: Iterable[str] = (), sticker_mood: bool = False, rooms: str = "",
+            memory: dict[str, Any] | None = None, room_facts: dict[str, Any] | None = None,
+            images: Iterable[tuple[int, str]] = ()) -> Act:
+        """Fallback chat turn using DeepSeek when Gemini is unavailable."""
+        stickers = tuple(stickers)
+        images = list(images)
+        user = format_chat(room_name, room_topic, events, names, task=task, trigger=trigger,
+                           bot_user_id=bot_user_id, stickers=stickers, sticker_mood=sticker_mood, rooms=rooms,
+                           memory=memory, room_facts=room_facts, seen=[index for index, _ in images])
+        pictures = [(f"The picture in message {index}:", url) for index, url in images]
+        last: Exception | None = None
+        for _ in range(2):
+            try:
+                text = self._ask(PERSONA_PROMPT, user, pictures, kind="chat", timeout=60.0)
+                return parse_act(text, len(events), stickers)
+            except SpendError:
+                raise
+            except (TypeError, ValueError, ModelError) as error:
+                last = error
+                if pictures:
+                    pictures = []
+                    user = format_chat(room_name, room_topic, events, names, task=task, trigger=trigger,
+                                       bot_user_id=bot_user_id, stickers=stickers, sticker_mood=sticker_mood,
+                                       rooms=rooms, memory=memory, room_facts=room_facts)
+                    continue
+                break
+        raise ModelError(str(last or "no chat answer"))
+
 
 class Gemini(Model):
     """Calls Gemini 4 Hydrogen through the Interactions API."""
@@ -4618,6 +4655,15 @@ class Bot:
         self._pruned_at = 0.0
         self._rooms_known: set[str] = set()
         self.active_rooms: set[str] = set()
+        self._shown_name = ""
+
+    def _set_persona_name(self, name: str) -> None:
+        """Switch the Matrix display name between 魚基米 (Gemini) and 大肥魚 (DeepSeek) only when it changes."""
+        if self._shown_name == name or not hasattr(self.matrix, "set_display_name"):
+            return
+        with contextlib.suppress(MatrixError):
+            self.matrix.set_display_name(self.user_id, name)
+            self._shown_name = name
 
     def _whoami_with_retry(self, attempts: int = 6, delay: float = 2.0) -> str:
         """Wait briefly for the homeserver to finish starting up on transient connection errors."""
@@ -5699,13 +5745,29 @@ class Bot:
             if gated is not None:
                 return gated
             offered = self._stickers_now(room_id)
-            act = self.gemini.act(room_name, room_topic, events, names, task=task, trigger=trigger,
-                                  bot_user_id=self.user_id, stickers=offered,
-                                  sticker_mood=self._random() < STICKER_MOOD, rooms=rooms,
-                                  memory=self.recall(room_id, events, names), room_facts=facts,
-                                  images=images,
-                                  lookup=self.lookup if task in ("called", "follow", "visit", "catchup") else None,
-                                  on_step=(lambda: None) if task == "visit" else show_typing)
+            mood = self._random() < STICKER_MOOD
+            mem = self.recall(room_id, events, names)
+            used_deepseek = False
+            try:
+                act = self.gemini.act(room_name, room_topic, events, names, task=task, trigger=trigger,
+                                      bot_user_id=self.user_id, stickers=offered,
+                                      sticker_mood=mood, rooms=rooms,
+                                      memory=mem, room_facts=facts,
+                                      images=images,
+                                      lookup=self.lookup if task in ("called", "follow", "visit", "catchup") else None,
+                                      on_step=(lambda: None) if task == "visit" else show_typing)
+            except ModelError as error:
+                if self.deepseek is None or (isinstance(error, SpendError) and error.status != 402):
+                    raise
+                log.warning("Gemini could not answer, falling back to DeepSeek: %s", error)
+                act = self.deepseek.act(room_name, room_topic, events, names, task=task, trigger=trigger,
+                                        bot_user_id=self.user_id, stickers=offered,
+                                        sticker_mood=mood, rooms=rooms,
+                                        memory=mem, room_facts=facts,
+                                        images=images)
+                used_deepseek = True
+            if act.say or act.sticker:
+                self._set_persona_name(DEEPSEEK_DISPLAY_NAME if used_deepseek else GEMINI_DISPLAY_NAME)
             if task == "visit":
                 act = dataclasses.replace(act, issue=False, recap=False,
                                           say=act.say if act.interest >= SAY_INTEREST else (),
