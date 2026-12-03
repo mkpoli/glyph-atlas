@@ -136,7 +136,7 @@
     similar(id).then(result => { if (crop?.id === id) alikeResult = { id, result } }, () => {})
   })
   const likely = $derived(hinted && alikeResult.id === crop?.id
-    ? similarForms(alikeResult.result, bar.map(chip => chip.char), { alike: listed.alike, head: graphemeHead }) : [])
+    ? similarForms(alikeResult.result, bar.map(chip => chip.char), { alike: listed.alike }) : [])
   const barByChar = $derived(new Map(bar.map(chip => [chip.char, chip])))
   const barGroups = $derived(groupForms(bar, { structureOf, related: relatedChars, own: (ownStructure?.part ?? ownStructure)?.id ?? built[0]?.structure, proposed }))
   // What a whole grapheme's bar folds away: never a form or a 構形 the crop has or the reader chose, nor a

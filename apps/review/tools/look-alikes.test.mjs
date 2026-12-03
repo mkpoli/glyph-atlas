@@ -77,20 +77,22 @@ describe('similarity form hints', () => {
       { char: '啚', count: 1, total: 6, topScore: 0.88 },
     ])
   })
-  it('skip unchecked formless canonical-head neighbours and weak singletons', () => {
+  it('count pending non-unassigned canonical-head neighbours while still filtering weak singletons and low scores', () => {
     const result = {
       similar: [
-        crop('n1', '図', 0.95), // unchecked head without form claim -> skipped
-        crop('n2', '図', 0.92, { state: 'unchecked' }), // unchecked head -> skipped
+        crop('n1', '図', 0.90, { state: 'pending' }),
+        crop('n2', '図', 0.88, { state: 'pending' }),
         crop('n3', '圖', 0.81), // single neighbour below 0.85 -> filtered out
         crop('n4', '啚', 0.80),
         crop('n5', '啚', 0.79), // 2 neighbours >= 0.78 -> kept
         crop('n6', '图', 0.70), // below 0.78 floor -> skipped
+        crop('n7', '図', 0.96, { identity_status: 'unassigned' }), // unassigned -> skipped
       ],
       filed_differently: [],
     }
-    expect(similarForms(result, ['図', '圖', '啚', '图'], { head: '図' }).map(({ char, count, total }) => ({ char, count, total }))).toEqual([
-      { char: '啚', count: 2, total: 3 },
+    expect(similarForms(result, ['図', '圖', '啚', '图']).map(({ char, count, total }) => ({ char, count, total }))).toEqual([
+      { char: '図', count: 2, total: 5 },
+      { char: '啚', count: 2, total: 5 },
     ])
   })
   it('match specific IVD figures and descriptions when offered on the bar', () => {
