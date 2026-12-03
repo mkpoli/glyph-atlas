@@ -180,7 +180,11 @@ def read_entries(table: Path, edition: str | None = None) -> list[PianhaiEntry]:
             )
 
             if yiwen and yiwen != "a":
-                if edition and edition in ed_map and out:
+                if edition and out and (
+                    edition in ed_map
+                    or f"[{edition}]" in gloss_raw
+                    or f"[{edition}]" in fanqie
+                ):
                     out[-1] = entry
                 continue
             out.append(entry)

@@ -62,6 +62,9 @@ def test_read_entries_handles_edition_variants_and_volume_carryover(tmp_path):
     zhiyuan_entries = pianhai.read_entries(table, edition="至")
     assert [e.char for e in zhiyuan_entries] == ["金", "釻", "⿰金⿱コ十"]
 
+    taihe_entries = pianhai.read_entries(table, edition="泰")
+    assert [e.char for e in taihe_entries] == ["金", "釻", "⿰金⿱コ十"]
+
 
 def test_pianhai_source_and_corpora_are_registered():
     source = yaml.safe_load((SOURCES / "pianhai.yaml").read_text(encoding="utf-8"))
