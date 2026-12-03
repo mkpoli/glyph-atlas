@@ -170,6 +170,7 @@ UNIT_ID_PREFIXES = {
     "zzt-naj:": "zhengzitong-naj",
     "zh-naj:": "zihui-naj",
     "qyws-gugong:": "qieyun-wangsan-gugong",
+    "dnqatv:": "dainam-quac-am-tu-vi",
     "yp-jin:": "yupian-jin",
     "ph-zhiyuan:": "pianhai-zhiyuan",
     "ph-taihe:": "pianhai-taihe",
@@ -230,6 +231,7 @@ ID_FAMILIES = {
     "zhengzitong-naj": "zhengzitong-naj",
     "zihui-naj": "zihui-naj",
     "qieyun-wangsan-gugong": "qieyun-wangsan-gugong",
+    "dainam-quac-am-tu-vi": "dainam-quac-am-tu-vi",
     "yupian-jin": "yupian-jin",
     "pianhai-zhiyuan": "pianhai-zhiyuan",
     "pianhai-taihe": "pianhai-taihe",
@@ -443,6 +445,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "name": "qieyun-wangsan-gugong",
         "note": "刊謬補缺切韻（唐寫本・宋濂跋本・王三，故宮博物院藏）headwords aligned against nk2028/tshet-uinh-data 王三.csv "
                 "(scripts/cut_stream_headwords.py --reader wangsan).",
+    },
+    {
+        "name": "dainam-quac-am-tu-vi",
+        "note": "大南國音字彙（Đại Nam Quấc âm tự vị，1895–1896 西貢鉛印本，Huình-Tịnh Paulus Của）Chữ Nôm / Hán-Nôm headwords "
+                "aligned page-by-page against Vietnamese Wikisource (scripts/cut_dainam_headwords.py).",
     },
     {
         "name": "wuyin-jiyun-jin",
