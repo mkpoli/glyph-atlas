@@ -12,6 +12,7 @@ import { datasetsRoute } from './datasets';
 import { typefaceFile } from './typefaces';
 import { MAX_BODY, QueryError, addressKey, boundedText, modelFile, modelInfo, query as imageQuery } from './reverse';
 import { idsOf, structuresOf, suggest, wordChoices } from './routes/search';
+import { structurePage } from './routes/structure';
 import { auth, claim, providers, viewer } from './auth';
 import { AVATAR_PATH, PICTURE_PATH, avatar, picture, setAvatar } from './avatar';
 import { ranking } from './routes/ranking';
@@ -230,6 +231,8 @@ const routes = {
       if(path==='/layers/suggest')return json(await suggest(env,q,ctx));
       if(path==='/layers/ids')return json(await idsOf(env,ctx,url.origin,q.get('c')||''));
       if(path==='/layers/structures')return json(await structuresOf(env,ctx,url.origin,q.get('c')||'',q.get('of')||''));
+      const structureMatch=path.match(/^\/layers\/structures\/([^/]+)$/);
+      if(structureMatch)return json(await structurePage(env,ctx,url,decodeURIComponent(structureMatch[1]),q.get('grapheme')||null,characterTools));
       if(path==='/layers/search'){const found=await suggest(env,q,ctx);return json({...found,results:found.items,match:found.items[0]||null})}
       const layer=path.match(/^\/layers\/characters\/([^/]+)$/);
       if(layer)return json(await characterPage(env,ctx,url,decodeURIComponent(layer[1]),characterTools));
