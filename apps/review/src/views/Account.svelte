@@ -4,6 +4,7 @@
   import { addPasskey, authClient, deviceName, passkeys } from '../lib/auth.js'
   import { useSession } from '../lib/session.svelte.js'
   import { isPaused } from '../lib/busy.svelte.js'
+  import { availableTimezones, browserTimezone, loadPreferences, preferences, savePreferences } from '../lib/preferences.svelte.js'
   import { t, formatDateTime, localize } from '../lib/i18n.svelte.js'
   import ProviderIcon from '$components/ProviderIcon.svelte'
   import SignIn from '$components/SignIn.svelte'
@@ -12,6 +13,18 @@
   let name = $state(''), accounts = $state([]), keys = $state([]), sessions = $state([]), current = $state('')
   let connected = $state({}), loaded = $state(false), busy = $state(''), error = $state(''), notice = $state(''), canPasskey = $state(false), email = $state('')
   const user = $derived(session.state.user)
+  const prefs = $derived(preferences())
+  const timezones = availableTimezones()
+  const detectedTimezone = $derived(browserTimezone())
+  const PREF_TOGGLES = [
+    ['gamification_ui', 'gamificationUi'],
+    ['public_ranking', 'publicRanking'],
+    ['public_badges', 'publicBadges'],
+    ['notify_awards', 'notifyAwards'],
+    ['notify_work', 'notifyWork'],
+    ['notify_toasts', 'notifyToasts'],
+    ['email_digest', 'emailDigest'],
+  ]
   const linked = $derived(new Set(accounts.map(account => account.providerId)))
   // An account keeps one way in: the last sign-in method cannot be removed. Its address takes a code.
   const methods = $derived(accounts.length + keys.length + (email && !email.endsWith('.invalid') ? 1 : 0))
@@ -19,7 +32,8 @@
   async function load() {
     const client = await authClient()
     const [mine, listed, open, now, who] = await Promise.all([client.listAccounts(), client.passkey.listUserPasskeys(), client.listSessions(), client.getSession(),
-      fetch('/api/account/connections').then(response => response.ok ? response.json() : { items: [] }).catch(() => ({ items: [] }))])
+      fetch('/api/account/connections').then(response => response.ok ? response.json() : { items: [] }).catch(() => ({ items: [] })),
+      loadPreferences(user, true)])
     connected = Object.fromEntries(who.items.map(item => [item.provider, item]))
     accounts = (mine.data ?? []).filter(account => account.providerId !== 'credential')
     keys = listed.data ?? []
@@ -77,6 +91,14 @@
   const dropKey = id => act(id, client => client.passkey.deletePasskey({ id }))
   const revoke = token => act(token, client => client.revokeSession({ token }))
   const revokeOthers = () => act('others', client => client.revokeOtherSessions())
+  async function updatePref(key, value) {
+    busy = `pref:${key}`; error = ''; notice = ''
+    try {
+      await savePreferences(user, { [key]: value })
+      notice = t('account.preferences.saved')
+    } catch (failure) { error = failure?.message || t('signIn.error.other') }
+    finally { busy = '' }
+  }
   async function signOut() {
     error = ''; notice = ''
     try { await session.signOut() } catch (failure) { error = failure.message; return }
@@ -127,6 +149,45 @@
         <input bind:value={name} maxlength="64" aria-label={t('account.name.title')} />
         <button class="primary" disabled={busy === 'name' || !name.trim() || name.trim() === user.name}>{t('account.name.save')}</button>
       </form>
+    </div>
+
+    <div class="account-card">
+      <h2>{t('account.preferences.title')}</h2>
+      <ul class="account-list pref-list">
+        {#each PREF_TOGGLES as [key, label] (key)}
+          <li>
+            <span id={`pref-label-${key}`}>{t(`account.preferences.${label}`)}</span>
+            <button
+              type="button"
+              role="switch"
+              class="pref-switch"
+              aria-checked={Boolean(prefs[key])}
+              aria-labelledby={`pref-label-${key}`}
+              disabled={busy === `pref:${key}`}
+              onclick={() => updatePref(key, !prefs[key])}
+            ><span class="pref-thumb" aria-hidden="true"></span></button>
+          </li>
+        {/each}
+        <li class="pref-tz-row">
+          <label for="pref-timezone">{t('account.preferences.timezone')}</label>
+          <div class="pref-tz-controls">
+            <select
+              id="pref-timezone"
+              value={prefs.timezone}
+              disabled={busy === 'pref:timezone'}
+              onchange={event => updatePref('timezone', event.currentTarget.value)}
+            >
+              {#if !timezones.includes(prefs.timezone)}<option value={prefs.timezone}>{prefs.timezone}</option>{/if}
+              {#each timezones as tz (tz)}<option value={tz}>{tz}</option>{/each}
+            </select>
+            {#if detectedTimezone && detectedTimezone !== prefs.timezone}
+              <button type="button" class="quiet-link" disabled={busy === 'pref:timezone'} onclick={() => updatePref('timezone', detectedTimezone)}>
+                {t('account.preferences.useBrowserTimezone', { timezone: detectedTimezone })}
+              </button>
+            {/if}
+          </div>
+        </li>
+      </ul>
     </div>
 
     <div class="account-card">
@@ -203,4 +264,14 @@
   .account-loading { height: 220px; border-radius: 8px; }
   .session-dot { width: 8px; height: 8px; margin: 0 5px; border-radius: 50%; background: var(--line-strong); flex-shrink: 0; }
   .session-dot.here { background: var(--good); box-shadow: 0 0 0 4px var(--good-light); }
+  .pref-list li { justify-content: space-between; }
+  .pref-list li > span:first-child, .pref-list li > label { flex: 1; min-width: 0; }
+  .pref-switch { width: 40px; height: 22px; padding: 2px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface-badge); display: inline-flex; align-items: center; cursor: pointer; flex-shrink: 0; transition: background .15s, border-color .15s; }
+  .pref-switch[aria-checked='true'] { background: var(--accent); border-color: var(--accent); }
+  .pref-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--surface); transition: transform .15s; }
+  .pref-switch[aria-checked='true'] .pref-thumb { transform: translateX(18px); }
+  @media (prefers-reduced-motion: reduce) { .pref-switch, .pref-thumb { transition: none; } }
+  .pref-tz-row { flex-wrap: wrap; gap: 8px 12px; }
+  .pref-tz-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pref-tz-controls select { font-size: 12px; padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink); max-width: 240px; }
 </style>

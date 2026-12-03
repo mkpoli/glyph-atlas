@@ -16,6 +16,7 @@ import { auth, claim, providers, viewer } from './auth';
 import { AVATAR_PATH, PICTURE_PATH, avatar, picture, setAvatar } from './avatar';
 import { ranking } from './routes/ranking';
 import { connections } from './connections';
+import { PreferencesError, getPreferences, updatePreferences } from './preferences';
 import { flagCorpus, flaggedCorpus, reject, reviewerActors, reviewers, submissions } from './routes/admin';
 import { history } from './routes/history';
 import { reviewsPage } from './routes/reviews';
@@ -122,6 +123,13 @@ const routes = {
           if(origin&&origin!==url.origin)throw new Problem(403,'Use the account page on this site.');
           const {status,body:out}=await setAvatar(env,me,q.get('source')??'',request);return json(out,status);
         }
+        if(path==='/api/account/preferences'){
+          const origin=request.headers.get('origin');
+          if(origin&&origin!==url.origin)throw new Problem(403,'Use the account page on this site.');
+          if(me.anonymous)throw new Problem(401,'Sign in to save preferences.');
+          try{return json(await updatePreferences(env,me.id,await body(request)),200,{'cache-control':'private, no-store'})}
+          catch(error){if(error instanceof PreferencesError)throw new Problem(error.status,error.message);throw error}
+        }
         if(path==='/api/favourites'){
           try{return json(await setFavourite(env,me.id,await body(request),ctx))}
           catch(error){if(error instanceof FavouriteError)throw new Problem(error.status,error.message);if(error instanceof StaleCrop)return staleResponse();throw error}
@@ -149,6 +157,7 @@ const routes = {
       const pictured=path.match(PICTURE_PATH);
       if(pictured)return await picture(env,pictured[1]);
       if(path==='/api/account/connections'){const me=await viewer(env,request,true);if(!me)throw new Problem(401,'Sign in to see your account.');return json(await connections(env,me.id))}
+      if(path==='/api/account/preferences'){const me=await viewer(env,request,true);if(!me||me.anonymous)throw new Problem(401,'Sign in to see your preferences.');return json(await getPreferences(env,me.id),200,{'cache-control':'private, no-store'})}
       if(path==='/api/favourites'||path==='/api/favourites/crops'){
         // A browser that has never signed in has starred nothing, and reading starts no session.
         const me=await viewer(env,request);
