@@ -89,6 +89,14 @@ describe('what "Looks right" confirms', () => {
     expect(plan.crops.map(item => item.id)).toEqual(['a', 'e', 'f'])
     expect(plan.report).toEqual([{ id: 'b', reason: 'checked' }, { id: 'c', reason: 'unlabelled' }, { id: 'd', reason: 'unavailable' }])
   })
+  it('plans zero confirmable crops when every selected tile is unassigned', () => {
+    const plan = confirmationPlan([
+      glyph('u1', { written_character: null, identity_basis: 'normalized_transcription' }),
+      tile('u2', { identity_status: 'unassigned' }),
+    ])
+    expect(plan.crops).toEqual([])
+    expect(plan.report).toEqual([{ id: 'u1', reason: 'unlabelled' }, { id: 'u2', reason: 'unlabelled' }])
+  })
   it('cuts a large selection into batches of at most ROUND_MAX crops, each with its own submission id', () => {
     const crops = Array.from({ length: ROUND_MAX * 2 + 5 }, (_, i) => tile('c' + i))
     const batches = confirmationBatches(crops, ROUND_MAX)
