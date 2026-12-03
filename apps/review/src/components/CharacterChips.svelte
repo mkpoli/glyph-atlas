@@ -158,7 +158,7 @@
         <div class="variant-chips">
           {#each composed as s (s.id)}
             {@const { own, folded } = layouts(s)}
-            <span class="variant structure"><IdsLabel text={s.label} />{@render sharing(own, s)}{#each folded as part (part.id)}<span class="layout"><IdsLabel text={part.label} />{@render sharing(part.chars, s)}</span>{/each}</span>
+            <span class="variant structure"><IdsLabel text={s.label} />{@render sharing(own, s)}<ZiLink character={s.label} compact />{#each folded as part (part.id)}<span class="layout"><IdsLabel text={part.label} />{@render sharing(part.chars, s)}<ZiLink character={part.label} compact /></span>{/each}</span>
           {/each}
           {#if signedInUser()}<button type="button" class="arrange" aria-haspopup="dialog" onclick={() => arranging = true}>{t('structure.arrange')}</button>{/if}
         </div>
@@ -175,11 +175,11 @@
           <a class="variant" href={localize(characterAddress(v.code_point))} title={relationTitle(v)}><ScriptText text={v.char} script={v.script} lang="zh" titled={false} />{#if named(v)}<small class="code">{v.code_point}</small>{/if}{#if sharedWriters.has(v.code_point)}<small class="share">{t('chips.shared')}</small>{/if}<small>{#if !v.widens}{mainRelation(v)}{#if crops(v)}{' · '}{/if}{/if}{#if crops(v)}{formatNumber(crops(v))}{/if}</small></a>
         {/each}
         {#each described as v (v.form ?? v.char)}
-          {#if v.form}
+          <div class="member-choice">{#if v.form}
             <a class="variant" href={localize('/form/' + encodeURIComponent(v.form))} title={crops(v) ? t('explore.meta.glyphs', { count: crops(v) }) : v.char}><FormText text={v.char} />{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</a>
           {:else}
             <span class="variant unencoded" title={crops(v) ? t('explore.meta.glyphs', { count: crops(v) }) : v.char}><FormText text={v.char} />{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</span>
-          {/if}
+          {/if}<ZiLink character={v.char} compact /></div>
         {/each}
         {#each seals as member (member.code_point)}{@render choice(member)}{/each}
         {#if variants.derived.length}
@@ -241,6 +241,7 @@
     <div class="layer-row forms-row">
       <span class="layer-label">{t('chips.glyphs')}</span>
       <span>{#if whole}<ScriptLine line={{ ...withText('cite.label.grapheme', 'char', { char: card.char, codePoint: card.code_point }), ...labelParts(card.char) }} />{:else}<ScriptText text={card.char} script={card.script} />{/if}</span>
+      {#if !whole && !members.some(m => m.code_point === card.code_point) && !seals.some(m => m.code_point === card.code_point)}<ZiLink character={card.char} compact />{/if}
       {#if formsFamily}<a class="forms-link" href={localize('/forms/' + formsFamily)}>{t('nav.forms')} →</a>{/if}
       {#if card.code_point}<a class="forms-link" href={localize(chronologyAddress(card.code_point, { scope: whole ? 'grapheme' : '' }))}>{t('nav.chronology')} →</a>{/if}
       {#if grapheme?.code_point}<a class="forms-link" href={localize(roundAddress(grapheme.code_point))}>{t('nav.quickReview')} →</a>{/if}

@@ -1,13 +1,13 @@
 <script>
-  import { drawnForm } from '../lib/drawnForms.js'
+  import { ziToolsTarget, ziToolsUrl } from '../lib/ziTools.js'
   import { t } from '../lib/i18n.svelte.js'
   let { character = '', compact = false } = $props()
-  // A drawn form's private-use code point names nothing outside the site.
-  const target = $derived(typeof character === 'string' && [...character].length === 1 && !drawnForm(character) ? character : '')
+  const target = $derived(ziToolsTarget(character))
+  const href = $derived(ziToolsUrl(character))
 </script>
 
-{#if target}
-  <a class="zi-link" class:compact href={`https://zi.tools/zi/${encodeURIComponent(target)}`}
+{#if href}
+  <a class="zi-link" class:compact {href}
      target="_blank" rel="noopener noreferrer" aria-label={t('ziLink.aria', { char: target })}
      onclick={event => event.stopPropagation()}>{t('ziLink.text')}</a>
 {/if}
