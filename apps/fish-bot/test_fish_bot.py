@@ -799,7 +799,7 @@ def test_feedback_nobody_asked_to_file_is_filed_and_linked(tmp_path):
     assert store.outcome("$bug")[0] == "chatted"
 
 
-@pytest.mark.parametrize("value", [decision(open=False), decision(confidence=0.8)])
+@pytest.mark.parametrize("value", [decision(open=False), decision(confidence=0.65)])
 def test_feedback_that_is_unclear_is_dropped_without_a_word(tmp_path, value):
     bot, matrix, store, github = noticing_bot(tmp_path, value)
     report(bot)

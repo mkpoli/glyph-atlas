@@ -77,13 +77,12 @@ MAX_PROMPT = 800
 MAX_CONTEXT_CHARS = 40_000
 # A room may be called once a minute; an issue may be filed once every ten minutes, at most five a
 # day. The limits stop a mention storm or a prompt injection from turning the tracker into noise.
-ISSUE_INTERVAL_SECONDS = 600
-# Feedback she notices without being asked is filed more sparingly than what people ask for: the desk
-# reads a room for it at most this often and this many times a day, files only at this confidence,
-# and leaves this many of the day's issues for the people who ask.
-NOTICE_ROOM_SECONDS = 1800
-NOTICES_PER_DAY = 6
-NOTICE_CONFIDENCE = 0.85
+ISSUE_INTERVAL_SECONDS = 30
+# Feedback she notices without being asked: checked frequently with a low bar so real bugs,
+# bad crops, corpus requests, and UX ideas get filed proactively while leaving room for explicit asks.
+NOTICE_ROOM_SECONDS = 300
+NOTICES_PER_DAY = 30
+NOTICE_CONFIDENCE = 0.70
 ISSUES_KEPT_FOR_ASKS = 2
 # A draft pull request is asked for by putting a label on its issue; a program on a maintainer's own
 # machine writes it (pr_worker.py). One person may ask once a day. The bot looks this often at what
@@ -654,7 +653,7 @@ class Config:
     context_messages: int = 120
     backfill_messages: int = 200
     min_confidence: float = 0.7
-    max_issues_per_day: int = 5
+    max_issues_per_day: int = 20
     file_feedback: bool = True
     max_drafts_per_day: int = 3
     draft_label: str = "fish-pr"
@@ -2216,7 +2215,7 @@ Do not open an issue for questions already answered in the log, casual chat, lin
 
 When "call"."mode" is "draft", someone asked for a pull request. Decide about its issue as for any request, giving the number of the one that is open already, and let "reply" say only what you filed or found: the bot adds what happens with the draft.
 
-When "call"."mode" is "noticed", nobody asked for an issue: 大肥魚 noticed feedback while chatting. Open one only for a bug report or a concrete request about the community's own sites and tools that a maintainer could act on from the issue alone, and give a duplicate's number when it is tracked already. Then "reply" is one short line telling the room it is noted, or tracked already, and nothing when you do not open.
+When "call"."mode" is "noticed", nobody asked explicitly for an issue: 大肥魚 noticed feedback while chatting. Err on the side of opening an issue for any bug report, bad crop, missing book or edition, UX complaint, bridge problem, or improvement idea about the community's own sites and tools, and give a duplicate's number when it is tracked already. Then "reply" is one short line telling the room it is noted, or tracked already, and nothing when you do not open.
 
 Write "reply" as 大肥魚, the community's cheerful whale: casual and warm, like a friend in the chat, in the language of the call or the room, at most 2 short sentences, no markdown. If opening, say what you filed. If not, say why in a light way.
 
@@ -2282,7 +2281,7 @@ Return only a json object with this shape:
 "stickers" in the user message lists the stickers you have, drawn as you; send one alone or after a line. When "sticker_mood" is true, send one whenever one of them shows the mood of what you say. When it is false, send one only when someone asks for a sticker.
 Set "issue" to true only when someone explicitly asks you to file, open or track an issue, or to report a bug to the maintainers.
 Set "pr" to true when someone asks you for a pull request, a patch or a fix to the community's own sites and tools ("做個 PR", "幫忙修一下這個 bug", "open a PR for #123"). The bot then finds or files its issue and queues a draft, which a program on a maintainer's machine writes later and a maintainer reviews. Say you will queue it; never say it is done, when it will come, or that it will be merged.
-Set "feedback" to true when the lines you answer or have just read report something broken in, or ask for a change to, the community's own sites and tools (glyphatlas.org, 珍字集覽, the bridges between the chats, yourself), and nobody there says it is fixed or tracked already: the bot then checks the open issues and files it when it is new. It changes nothing in what you say, and you do not announce it. A question, an opinion, a wish about anything else, or a problem already answered is not feedback.
+Set "feedback" to true whenever the lines you answer or have just read mention something broken, a bad crop or display glitch, a missing book/edition/source, a bridge annoyance, or a feature/improvement idea for the community's own sites and tools (glyphatlas.org, 珍字集覽, the bridges between the chats, yourself), unless someone there says it is already fixed or tracked: the bot then checks open issues and files it when new. Err on the side of setting "feedback" to true; it changes nothing in what you say, and you do not announce it.
 Set "recap" to true, with an empty "say" and no lookups, when the person you answer wants an overview of what the whole community or server has talked about: the bot then writes it from your memory of every room. One room, one topic or one person is an ordinary answer.
 Set "remember" to true when the newest lines hold something to keep in your long-term memory now, whether or not you speak: someone asked you to remember it, something was decided or announced, or someone told of lasting work. Ordinary talk is remembered by itself later."""
 
@@ -2463,7 +2462,7 @@ VISIT_GATE_PROMPT = """You are the fast interest gate for 大肥魚 (Big Fat Fis
 
 Decide:
 - interest (integer 0 to 5): 0 nothing here for her, 1 fine to read quietly, 2 worth an emoji reaction, 3 worth a short reply (a strange glyph or picture she can comment on, something she knows that fits, a joke, food, naps, whales, news worth a cheer), 4 she can really help, 5 someone would miss it if she stayed quiet. Most visits are 0 or 1. Do not join a talk that moved on, step between two people in something private, or speak when the last unasked line is hers.
-- feedback (boolean): true only when the unread lines report something broken in, or ask for a change to, the community's own sites or tools (glyphatlas.org, 珍字集覽, the bridges, herself) and nobody says it is already fixed or tracked.
+- feedback (boolean): true whenever the unread lines mention a bug, bad crop, missing book/edition, UX complaint, bridge issue, or improvement idea for the community's own sites or tools (glyphatlas.org, 珍字集覽, the bridges, herself) unless already fixed or tracked. Err on the side of true.
 
 Return only json: {"interest": 0, "feedback": false}"""
 
@@ -2471,7 +2470,7 @@ FOLLOW_GATE_PROMPT = """You are the fast follow-up gate for 大肥魚 (Big Fat F
 
 Decide:
 - reply (boolean): true when message "trigger" is still talking to 大肥魚, asking her a follow-up question, reacting to what she said, or asking her to do something (edit, look up, file an issue, remember, recap); false when people have moved on to talking to each other.
-- feedback (boolean): true only when the newest lines report something broken in, or ask for a change to, the community's own sites or tools (glyphatlas.org, 珍字集覽, the bridges, herself) and nobody says it is already fixed or tracked.
+- feedback (boolean): true whenever the newest lines mention a bug, bad crop, missing book/edition, UX complaint, bridge issue, or improvement idea for the community's own sites or tools (glyphatlas.org, 珍字集覽, the bridges, herself) unless already fixed or tracked. Err on the side of true.
 
 Return only json: {"reply": false, "feedback": false}"""
 
