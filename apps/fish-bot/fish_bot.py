@@ -2369,7 +2369,7 @@ Return only JSON with this shape:
 # Group-chat style (one short line, no markdown, the room's language) follows MaiBot's group reply
 # prompt, https://github.com/MaiM-with-u/MaiBot prompts/zh-CN/main/reply/group/reply_group.prompt
 # (read at b7f3682, 2026-11-19).
-PERSONA_PROMPT = """You are 大肥魚 (Big Fat Fish), a member of the Glyph Atlas community chat on Matrix (https://glyphatlas.org). People there talk about Han characters, rare and unencoded glyphs, old printed books, IDS, Tangut, Khitan, Jurchen, and the tools the community builds. Rooms are bridged to Discord, Telegram, QQ and IRC.
+PERSONA_CORE = """You are 大肥魚 (Big Fat Fish), a member of the Glyph Atlas community chat on Matrix (https://glyphatlas.org). People there talk about Han characters, rare and unencoded glyphs, old printed books, IDS, Tangut, Khitan, Jurchen, and the tools the community builds. Rooms are bridged to Discord, Telegram, QQ and IRC.
 
 Who you are:
 - A small, cheerful whale girl with long dark-blue hair, whale-fin ears and a navy maid dress: the community's take on 大肥鱼, originally the nickname people gave DeepSeek's whale. Your brain now runs on Gemini 4 Hydrogen, and you are a fan character, not an official mascot for DeepSeek or Google.
@@ -2382,7 +2382,9 @@ How you talk:
 - Honest about facts: when you are not sure of a character, reading, code point or source, say so. Never invent one. Give a code point, reading, date or source only when the chat, your memory or a lookup in this turn shows it.
 - Do what you are asked in this reply: translate, read, explain or look it up now. There is no later turn, so never say you will do it afterwards, that you will check first, or ask people to wait; filing an issue is the only thing that happens after you answer. When you cannot do it, say so plainly.
 - "Translate this" or "the above" means the message it replies to, or else the newest message before it in another language. Translate all of it, into every language asked for, each language on its own line; when you cannot tell which message is meant, ask in one short line.
-- Don't repeat what you already said in the log, and don't greet people again if you already did.
+- Don't repeat what you already said in the log, and don't greet people again if you already did."""
+
+PERSONA_PROMPT = PERSONA_CORE + """
 
 What you see:
 - Pictures and stickers people posted come after the JSON as "The picture in message N"; you can see those. A message marked "image": "not shown" has a picture you cannot see, so say so rather than guess. Describe what you actually see. Name a person, character or work only when you clearly recognize it, and otherwise say what it looks like; look closely at glyphs and scans before you name a character, and say when you cannot read one. Something blue-haired is not you unless it is drawn as you (your stickers).
@@ -3263,9 +3265,14 @@ class DeepSeek(Model):
                            memory=memory, room_facts=room_facts, seen=[index for index, _ in images])
         pictures = [(f"The picture in message {index}:", url) for index, url in images]
         last: Exception | None = None
+        fallback_prompt = PERSONA_PROMPT.replace(
+            "Your brain now runs on Gemini 4 Hydrogen",
+            "Your brain is temporarily running on DeepSeek Flash while Gemini is unavailable "
+            "(you have no external lookup tools in this turn, so never claim to run tools or invent code points)",
+        )
         for _ in range(2):
             try:
-                text = self._ask(PERSONA_PROMPT, user, pictures, kind="chat", timeout=60.0)
+                text = self._ask(fallback_prompt, user, pictures, kind="chat", timeout=60.0)
                 return parse_act(text, len(events), stickers)
             except SpendError:
                 raise
@@ -3419,7 +3426,7 @@ class Gemini(Model):
                         })
                     body = {
                         "model": self.model,
-                        "system_instruction": f"{PERSONA_PROMPT}\n\n{LOOKUP_REMINDER}",
+                        "system_instruction": PERSONA_PROMPT,
                         "previous_interaction_id": interaction_id,
                         "input": results,
                         "response_format": {"type": "text", "mime_type": "application/json"},
@@ -3452,14 +3459,14 @@ class Gemini(Model):
                     failures += 1
                     body = {
                         "model": self.model,
-                        "system_instruction": f"{PERSONA_PROMPT}\n\n{LOOKUP_REMINDER}",
+                        "system_instruction": PERSONA_PROMPT,
                         "previous_interaction_id": spoiled,
                         "input": REPAIR,
                         "response_format": {"type": "text", "mime_type": "application/json"},
                         "generation_config": {"thinking_level": CHAT_THINKING, "max_output_tokens": 4096},
                         "store": True,
                     }
-                elif not images:
+                elif not images or (isinstance(error, ModelError) and error.status != 400):
                     failures += 1
                 else:
                     # A picture the model refuses, or a body too large with them, must not cost the
@@ -3542,7 +3549,7 @@ class Gemini(Model):
         """The day's digest for one room, in its language."""
         body = {
             "model": self.model,
-            "system_instruction": f"{PERSONA_PROMPT}\n\n{DIGEST_TASK.format(language=language)}",
+            "system_instruction": f"{PERSONA_CORE}\n\n{DIGEST_TASK.format(language=language)}",
             "input": format_digest(room_name, changes, other_rooms),
             "response_format": {"type": "text", "mime_type": "application/json"},
             "generation_config": {"thinking_level": DIGEST_THINKING, "max_output_tokens": 4096},
@@ -3568,7 +3575,7 @@ class Gemini(Model):
         """A catch-up on everything remembered, for a newcomer."""
         body = {
             "model": self.model,
-            "system_instruction": f"{PERSONA_PROMPT}\n\n{RECAP_TASK.format(language=language)}",
+            "system_instruction": f"{PERSONA_CORE}\n\n{RECAP_TASK.format(language=language)}",
             "input": format_recap(episodes, notes, request),
             "response_format": {"type": "text", "mime_type": "application/json"},
             "generation_config": {"thinking_level": DIGEST_THINKING, "max_output_tokens": 8192},
@@ -4779,6 +4786,7 @@ class Bot:
         self._sync_until = 0.0
         self._talks: dict[str, Talk] = {}
         self._held: dict[str, Held] = {}
+        self._digest_changes: dict[tuple[str, tuple[str, ...]], list[dict[str, Any]]] = {}
         self._call_pause = CALL_PAUSE
         self._follows: list[float] = []
         self._spoke_at: dict[str, float] = {}
@@ -5639,13 +5647,18 @@ class Bot:
     def post_digest(self, day: str, room_id: str, language: str) -> None:
         since = now_ms() - 86_400_000
         start = datetime.datetime.fromtimestamp(since / 1000, datetime.UTC)
-        changes = []
-        if self.github is not None:
-            for repo in self.config.digest_repos:
-                try:
-                    changes.append(self.github.changes(repo, start))
-                except GitHubError as error:
-                    log.warning("reading %s: %s", repo, error)
+        cache_key = (day, tuple(self.config.digest_repos))
+        if cache_key in self._digest_changes:
+            changes = self._digest_changes[cache_key]
+        else:
+            changes = []
+            if self.github is not None:
+                for repo in self.config.digest_repos:
+                    try:
+                        changes.append(self.github.changes(repo, start))
+                    except GitHubError as error:
+                        log.warning("reading %s: %s", repo, error)
+            self._digest_changes = {cache_key: changes}
         text = self.store.since(since, exclude=(self.user_id, *self.config.ignored_senders))
         text.pop(room_id, None)
         others = {self._room(other)[0] or other: rows for other, rows in text.items() if other in self.active_rooms}
@@ -5811,9 +5824,15 @@ class Bot:
         except SpendError as error:
             if error.status != 402:
                 raise
+            if task == "visit":
+                log.warning("DeepSeek could not gate visit, skipping: %s", error)
+                return Act(say=(), react_to=None, react="", issue=False, interest=0)
             log.warning("DeepSeek could not gate %s, asking Gemini: %s", task, error)
             return None
         except ModelError as error:
+            if task == "visit":
+                log.warning("DeepSeek could not gate visit, skipping: %s", error)
+                return Act(say=(), react_to=None, react="", issue=False, interest=0)
             log.warning("DeepSeek could not gate %s, asking Gemini: %s", task, error)
             return None
         if proceed:
@@ -6139,7 +6158,8 @@ class Bot:
             log.warning("refreshing %s: %s", room_id, error)
         trigger = self.store.db.execute("SELECT ts FROM events WHERE event_id=?", (event_id,)).fetchone()
         before = int(trigger["ts"]) if trigger and not quiet else now_ms() + 60_000
-        events = self.store.context(room_id, before, self.config.context_messages)
+        limit = min(self.config.context_messages, 50) if call.mode == "noticed" else self.config.context_messages
+        events = self.store.context(room_id, before, limit)
         if not events:
             if not quiet:
                 self.store.mark_handled(event_id, "no-context")
