@@ -272,6 +272,39 @@ def test_reads_explicit_command_modes():
     assert fish_bot.call_of(event("see ~/.config/fish file"), USER, "大肥魚") is None
 
 
+def test_calls_on_multilingual_wiktionary_fish_and_whale_words():
+    for text in (
+        "kök beliq, köp-kök beliq",
+        "بېلىق",
+        "balık",
+        "balıq",
+        "baliq",
+        "рыба",
+        "кит",
+        "poisson",
+        "baleine",
+        "Fisch",
+        "pesce",
+        "peixe",
+        "pez",
+        "ballena",
+        "ปลา",
+        "วาฬ",
+        "cá voi",
+        "ἰχθύς",
+        "سمكة",
+        "मछली",
+        "🐠",
+        "🦈",
+    ):
+        assert fish_bot.call_of(event(text), USER, "大肥魚") is not None, text
+    for ignored in (
+        "https://github.com/mkpoli/glyph-atlas/blob/main/apps/fish-bot/fish_bot.py",
+        "Kit Tsang posted an API update for kana",
+    ):
+        assert fish_bot.call_of(event(ignored), USER, "大肥魚") is None, ignored
+
+
 def test_leaves_own_messages_bots_and_edits_alone():
     assert fish_bot.call_of(event("@bigfatfish", sender=USER), USER, "Big Fat Fish") is None
     ignored = ("@discordbot:example",)
