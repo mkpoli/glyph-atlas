@@ -399,30 +399,6 @@ def halves(image: Image.Image, boxes: list[Box], *, gutter_x: float | None = Non
     ]
 
 
-def filter_boxes_by_layout(boxes: list[Box], page_layout, *, enlarge: int = 1, min_keep: int = 10) -> list[Box]:
-    """Keep detections inside detected kyokaku inner areas, falling back to `boxes` if too few remain."""
-    if not page_layout.has_border or not page_layout.inner_areas:
-        return boxes
-    kept: list[Box] = []
-    for b in boxes:
-        area = b.w * b.h
-        if area <= 0:
-            continue
-        bx1, by1, bx2, by2 = b.x / enlarge, b.y / enlarge, (b.x + b.w) / enlarge, (b.y + b.h) / enlarge
-        b_area = (bx2 - bx1) * (by2 - by1)
-        if b_area <= 0:
-            continue
-        best = max(
-            max(0.0, min(bx2, inner.x2) - max(bx1, inner.x))
-            * max(0.0, min(by2, inner.y2) - max(by1, inner.y))
-            / b_area
-            for inner in page_layout.inner_areas
-        )
-        if best >= 0.5:
-            kept.append(b)
-    return kept if len(kept) >= min_keep else boxes
-
-
 def native(box: Box, times: int) -> Box:
     x0, y0 = box.x // times, box.y // times
     x1, y1 = -(-(box.x + box.w) // times), -(-(box.y + box.h) // times)
@@ -562,9 +538,8 @@ def main() -> int:
             except ImportError:
                 page_layout = None
             if page_layout is not None:
-                boxes = filter_boxes_by_layout(boxes, page_layout, enlarge=enlarge)
-                if page_layout.is_spread and page_layout.gutter_box is not None:
-                    gutter_x = page_layout.gutter_box.centre[0] * enlarge
+                boxes = layout_profile.filter_boxes_by_layout(boxes, page_layout, enlarge=enlarge)
+                gutter_x = layout_profile.gutter_split_x(page_layout, big.width, enlarge=enlarge)
         if top_cut is not None:
             lo_y = big.height * top_cut
             boxes = [b for b in boxes if b.y >= lo_y]

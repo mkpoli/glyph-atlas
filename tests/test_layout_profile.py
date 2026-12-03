@@ -46,21 +46,28 @@ def test_stream_headwords_gutter_split_and_layout_filter() -> None:
     if scripts_dir not in sys.path:
         sys.path.insert(0, scripts_dir)
     import cut_stream_headwords as csh
+    import cut_table_headwords as cth
 
+    from glyph_atlas.layout_profile import filter_boxes_by_layout, gutter_split_x
     from glyph_atlas.schema import Box as AtlasBox
 
     # Off-center gutter at x=420 on a 1000x700 spread: a box at x=440..480 belongs on the right half.
     img = Image.new("RGB", (1000, 700), (240, 235, 220))
     boxes = [AtlasBox(x=200, y=200, w=40, h=40), AtlasBox(x=440, y=200, w=40, h=40), AtlasBox(x=700, y=200, w=40, h=40)]
-    by_side = dict(csh.halves(img, boxes, gutter_x=420.0))
-    assert len(by_side["right"]) == 2
-    assert len(by_side["left"]) == 1
+    for mod in (csh, cth):
+        by_side = dict(mod.halves(img, boxes, gutter_x=420.0))
+        assert len(by_side["right"]) == 2
+        assert len(by_side["left"]) == 1
 
     # Layout filter drops boxes outside kyokaku inner area when >= min_keep remain.
     inner = gc_schema.Box(100.0, 100.0, 800.0, 500.0)
-    pl = gc_schema.PageLayout(page_size=(1000, 700), page_box=inner, inner_areas=(inner,), has_border=True)
+    gutter = gc_schema.Box(415.0, 0.0, 10.0, 700.0)
+    pl = gc_schema.PageLayout(
+        page_size=(1000, 700), page_box=inner, inner_areas=(inner,), gutter_box=gutter, is_spread=True, has_border=True
+    )
+    assert gutter_split_x(pl, 1000, enlarge=1) == pytest.approx(420.0)
     many_inside = [AtlasBox(x=200 + 30 * i, y=200, w=24, h=24) for i in range(12)]
     outside = AtlasBox(x=10, y=10, w=24, h=24)
-    kept = csh.filter_boxes_by_layout([*many_inside, outside], pl, enlarge=1)
+    kept = filter_boxes_by_layout([*many_inside, outside], pl, enlarge=1)
     assert len(kept) == 12
     assert outside not in kept
