@@ -177,13 +177,8 @@ INTRO = re.compile(r"(?:請|请|please\s+)?" + INTRO_WORD
                    re.IGNORECASE)
 NOT_ADDRESS = "头頭尾肉汤湯片油排块塊骨皮刺丸粥鳞鱗鳍鰭腩柳干乾罐"
 NOT_BEFORE = "减減"
-# Any fish/whale mention (魚, 鱼, 鯨, 鲸, さかな, うお, くじら, 물고기, 고래, 🐟/🐳/🐋, etc.)
-# calls her directly, while still respecting NOT_BEFORE, NOT_ADDRESS, and common non-bot compounds.
-PLAYFUL_NICKNAME = re.compile(
-    rf"(?<![{NOT_BEFORE}吃])(?<!減肥)(?<!减肥)(?<!吃鯨)(?<!吃鲸)"
-    r"(?:[魚鱼鯨鲸]|さかな|サカナ|うお|ウオ|くじら|クジラ|물고기|고래|[🐟🐳🐋])"
-    rf"(?![A-Za-z0-9{NOT_ADDRESS}類类眼爛烂])"
-)
+# Any fish/whale mention calls her directly without compound exclusions.
+PLAYFUL_NICKNAME = re.compile(r"(?:[魚鱼鯨鲸]|さかな|サカナ|うお|ウオ|くじら|クジラ|물고기|고래|[🐟🐳🐋])")
 # What asks for a catch-up on everything discussed so far: again a call that is the request alone,
 # and only in words that mean "fill me in". 總結一下, まとめて and 요약해 줘 usually ask for the talk
 # just now, which an ordinary chat turn answers from the room's last lines.
