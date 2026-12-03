@@ -10,6 +10,7 @@
   import ScriptText from '../components/ScriptText.svelte'
   import Glyph from '../components/Glyph.svelte'
   import SiteLinks from '../components/SiteLinks.svelte'
+  import ZiLink from '../components/ZiLink.svelte'
   import { t, localize, formatNumber, formatYear } from '../lib/i18n.svelte.js'
   import { chronology, chronologyAddress, chronologyName, PRODUCTIONS } from '../lib/chronology.js'
   import { galleryAddress } from '../lib/addresses.js'
@@ -116,7 +117,7 @@
   <div class="page-status"><SiteLinks /></div>
   <header class="heading">
     <a class="quiet-link" href={gallery()}>← {t('chronology.gallery')}</a>
-    <h1><span class="glyph"><ScriptText {...named.parts} script={named.script} /></span><span class="name">{t('nav.chronology')}</span></h1>
+    <h1><span class="glyph"><ScriptText {...named.parts} script={named.script} /></span><span class="name">{t('nav.chronology')}</span><ZiLink character={card.char} /></h1>
     <p class="summary">{t('chronology.dated', { count: dated })}{#if undated}{' · '}{t('chronology.yearless', { count: undated })}{/if}{#if buckets.length}{' · '}{dateLabel({ start: buckets[0].decade, end: buckets.at(-1).decade + 9, precision: 'years' })}{/if}</p>
   </header>
 

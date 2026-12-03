@@ -7,6 +7,7 @@
   import CopyValue from './CopyValue.svelte'
   import OperatorIcon from './OperatorIcon.svelte'
   import ScriptText from './ScriptText.svelte'
+  import ZiLink from './ZiLink.svelte'
   import { OP_NAMES, isNode, write } from '../lib/ids.js'
   import { unencoded } from '../lib/decompose.js'
   import { boxLayout, boxSize, height, readSequence, tint } from '../lib/idsView.js'
@@ -83,7 +84,7 @@
   onpointermove={event => { hovered = event.target.closest('[data-path]')?.dataset.path ?? null }}>
   <div class="line">
     <span class="sequence" role="img" aria-label={text} lang={lang || 'ja'} style:--lanes={height(tree)}>{@render run(tree, [])}</span>
-    <CopyValue value={text} />
+    <span class="line-actions"><ZiLink character={text} compact /><CopyValue value={text} /></span>
   </div>
   <div class="boxes" aria-hidden="true" lang={lang || 'ja'} style:--unit="{unit}px">{@render box(tree, [])}</div>
 </div>
@@ -95,7 +96,8 @@
   .ids-card:popover-open{position:fixed;display:flex;flex-direction:column;gap:10px}
   .ids-card :global(.script-char[data-script]){color:inherit}
   .line{display:flex;align-items:flex-start;gap:8px}
-  .line :global(.copy-value){opacity:1;margin:1px -4px 0 auto}
+  .line-actions{display:inline-flex;align-items:center;gap:6px;margin:1px -4px 0 auto;flex-shrink:0}
+  .line :global(.copy-value){opacity:1}
   /* Each operator draws a line under what it takes, the outer lines lower; a long run wraps. */
   .sequence{min-width:0;font-family:var(--char-font);font-size:20px;line-height:calc(1.4em + var(--lanes) * 8px);line-break:anywhere;overflow-wrap:anywhere;margin-top:calc(var(--lanes) * -4px)}
   .scope{padding-bottom:calc(1px + var(--lane) * 4px);border-bottom:1.5px solid color-mix(in oklab,var(--tint) 60%,var(--ink-soft))}

@@ -4,6 +4,7 @@
   import FormText from '$components/FormText.svelte'
   import ScriptText from '$components/ScriptText.svelte'
   import Glyph from '$components/Glyph.svelte'
+  import ZiLink from '$components/ZiLink.svelte'
   import { cropAddress } from '$lib/inspector.svelte.js'
   import { t } from '$lib/i18n.svelte.js'
   let { data } = $props()
@@ -20,6 +21,7 @@
   </div>
   <header class="form-head">
     <span class="form-mark"><FormText text={form.form} /></span>
+    <ZiLink character={form.form} />
   </header>
   {#if form.items.length}
     <ol class="form-crops">

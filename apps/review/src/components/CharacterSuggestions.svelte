@@ -63,7 +63,7 @@
         {/each}
         {#if picked}
           <span class="suggestion-choice picked"><button type="button" class="chosen" {disabled} aria-pressed="true" title={t('common.clear')}
-            onclick={() => choose(null, false)}><ScriptText text={picked} /><span class="picked-clear" aria-hidden="true">×</span></button>{#if isSingle(picked)}<ZiLink character={picked} compact />{/if}</span>
+            onclick={() => choose(null, false)}><ScriptText text={picked} /><span class="picked-clear" aria-hidden="true">×</span></button><ZiLink character={picked} compact /></span>
         {/if}
       </div>
       <ScriptLegend />
