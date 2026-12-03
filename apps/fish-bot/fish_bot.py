@@ -77,7 +77,7 @@ MAX_PROMPT = 800
 MAX_CONTEXT_CHARS = 40_000
 # A room may be called once a minute; an issue may be filed once every ten minutes, at most five a
 # day. The limits stop a mention storm or a prompt injection from turning the tracker into noise.
-ISSUE_INTERVAL_SECONDS = 120
+ISSUE_INTERVAL_SECONDS = 30
 # Feedback she notices without being asked: checked frequently with a low bar so real bugs,
 # bad crops, corpus requests, and UX ideas get filed proactively while leaving room for explicit asks.
 NOTICE_ROOM_SECONDS = 300
