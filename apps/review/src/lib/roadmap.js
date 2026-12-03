@@ -149,6 +149,8 @@ export const STAGES = [
     { title: '字彙補', by: '吳任臣', editions: [] },
     { title: '康熙字典', by: '張玉書等', editions: [
       { edition: '清道光七年（1827）奉旨重刊本（五雲堂，三十二冊）', holder: WUL, href: commons('WUL-ho04_02491_康熙字典_01.pdf'), source: 'kangxi-zidian-wul', status: 'published' }] },
+    { title: '大南國音字彙', by: 'Huình-Tịnh Paulus Của', lang: 'vi', editions: [
+      { edition: '西貢 Rey, Curiol & Cie 鉛印本（1895–1896，二卷）', holder: '', href: commons('Đại_Nam_quấc_âm_tự_vị_1.pdf'), source: 'dainam-quac-am-tu-vi', status: 'published' }] },
   ] },
   { key: 'calligraphy', works: [
     { title: '高野切', by: '伝紀貫之', lang: 'ja', editions: [
