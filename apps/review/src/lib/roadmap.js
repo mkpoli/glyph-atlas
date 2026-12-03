@@ -128,21 +128,21 @@ export const STAGES = [
     { title: '一切經音義', by: '玄應', editions: [] },
     { title: '一切經音義', by: '慧琳', editions: [] },
     { title: '干祿字書', by: '顏元孫', editions: [
-      { edition: '干祿字書一卷刻本', holder: NDL, href: commons('NDL2539641 干祿字書1卷.pdf'), source: 'ganlu-zishu-ndl', status: 'underway' }] },
+      { edition: '干祿字書一卷刻本', holder: NDL, href: commons('NDL2539641 干祿字書1卷.pdf'), source: 'ganlu-zishu-ndl', status: 'published' }] },
     { title: '五經文字', by: '張參', editions: [
-      { edition: '五經文字三卷刻本', holder: WUL, href: commons('WUL-ro12_00250_五經文字_1.pdf'), source: 'wujing-wenzi-wul', status: 'underway' }] },
+      { edition: '五經文字三卷刻本', holder: WUL, href: commons('WUL-ro12_00250_五經文字_1.pdf'), source: 'wujing-wenzi-wul', status: 'published' }] },
     { title: '九經字樣', by: '唐玄度', editions: [
-      { edition: '新加九經字樣一卷刻本', holder: WUL, href: commons('WUL-i04_01919_0805_新加九經字樣.pdf'), source: 'jiujing-ziyang-wul', status: 'underway' }] },
+      { edition: '新加九經字樣一卷刻本', holder: WUL, href: commons('WUL-i04_01919_0805_新加九經字樣.pdf'), source: 'jiujing-ziyang-wul', status: 'published' }] },
     { title: '佩觿', by: '郭忠恕', editions: [
       { edition: '佩觿三卷刻本', holder: NLC, href: commons('NLC892-411999016491-35201 佩觿.pdf'), source: 'peixi-nlc', status: 'published' }] },
     { title: '汗簡', by: '郭忠恕', editions: [
       { edition: '汗簡七卷刻本', holder: NAJ, href: commons('NAJDA-278-0085 汗簡1.pdf'), status: 'planned' }] },
     { title: '古文四聲韻', by: '夏竦', editions: [
-      { edition: '新集古文四聲韻五卷刻本', holder: WUL, href: commons('WUL-ho04_00037_新集古文四聲韻_1.pdf'), source: 'guwen-sishengyun-wul', status: 'underway' }] },
+      { edition: '新集古文四聲韻五卷刻本', holder: WUL, href: commons('WUL-ho04_00037_新集古文四聲韻_1.pdf'), source: 'guwen-sishengyun-wul', status: 'published' }] },
     { title: '六書故', by: '戴侗', editions: [
       { edition: '六書故三十三卷刻本', holder: NLC, href: commons('NLC892-412004000220-141165 六書故 六書通釋 第1冊.pdf'), status: 'planned' }] },
     { title: '洪武正韻', by: '樂韶鳳等', editions: [
-      { edition: '欽定四庫全書本（清乾隆間寫本影印）', holder: '', href: commons('洪武正韻卷一.pdf'), source: 'hongwu-zhengyun-commons', status: 'underway' }] },
+      { edition: '欽定四庫全書本（清乾隆間寫本影印）', holder: '', href: commons('洪武正韻卷一.pdf'), source: 'hongwu-zhengyun-commons', status: 'published' }] },
     { title: '中原音韻', by: '周德清', editions: [] },
     { title: '蒙古字韻', editions: [] },
     { title: '字彙補', by: '吳任臣', editions: [] },
