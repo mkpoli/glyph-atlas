@@ -1406,5 +1406,21 @@
   "roadmap.stats.stageProgress": "{published}/{total}版本・{works}部典籍",
   "roadmap.stats.crops": "字形數",
   "roadmap.stats.editionPages": "{pages}頁",
-  "roadmap.stats.editionVolumes": "{volumes}冊"
+  "roadmap.stats.editionVolumes": "{volumes}冊",
+  "datasets.title": "開放資料",
+  "datasets.loading": "正在載入資料集…",
+  "datasets.failed": "無法載入資料集。",
+  "datasets.empty": "尚未發佈資料集。",
+  "datasets.huggingface": "Hugging Face",
+  "datasets.crops": "字形",
+  "datasets.characters": "字種",
+  "datasets.books": "文獻",
+  "datasets.checked": "已覆核",
+  "datasets.archive": "下載tar.gz",
+  "datasets.parquet": "Parquet",
+  "datasets.copy": "複製",
+  "datasets.copied": "已複製",
+  "datasets.sources": "來源文獻",
+  "datasets.book": "文獻",
+  "datasets.licence": "授權"
 }

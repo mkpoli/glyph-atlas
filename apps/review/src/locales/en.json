@@ -1449,5 +1449,21 @@
   "roadmap.stats.stageProgress": "{published} / {total} editions · {works} works",
   "roadmap.stats.crops": "Crops",
   "roadmap.stats.editionPages": "{pages} pp.",
-  "roadmap.stats.editionVolumes": "{volumes} vols."
+  "roadmap.stats.editionVolumes": "{volumes} vols.",
+  "datasets.title": "Open Data",
+  "datasets.loading": "Loading datasets…",
+  "datasets.failed": "Could not load datasets.",
+  "datasets.empty": "No datasets published yet.",
+  "datasets.huggingface": "Hugging Face",
+  "datasets.crops": "Crops",
+  "datasets.characters": "Characters",
+  "datasets.books": "Books",
+  "datasets.checked": "Checked",
+  "datasets.archive": "Download tar.gz",
+  "datasets.parquet": "Parquet",
+  "datasets.copy": "Copy",
+  "datasets.copied": "Copied",
+  "datasets.sources": "Sources",
+  "datasets.book": "Book",
+  "datasets.licence": "Licence"
 }

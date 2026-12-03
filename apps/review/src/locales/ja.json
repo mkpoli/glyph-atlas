@@ -1403,5 +1403,21 @@
   "roadmap.stats.stageProgress": "{published}/{total}諸本・{works}作品",
   "roadmap.stats.crops": "字形数",
   "roadmap.stats.editionPages": "{pages}頁",
-  "roadmap.stats.editionVolumes": "{volumes}冊"
+  "roadmap.stats.editionVolumes": "{volumes}冊",
+  "datasets.title": "オープンデータ",
+  "datasets.loading": "データセットを読み込み中…",
+  "datasets.failed": "データセットを読み込めませんでした。",
+  "datasets.empty": "公開中のデータセットはまだありません。",
+  "datasets.huggingface": "Hugging Face",
+  "datasets.crops": "字形数",
+  "datasets.characters": "字種数",
+  "datasets.books": "文献数",
+  "datasets.checked": "確認済",
+  "datasets.archive": "tar.gzをダウンロード",
+  "datasets.parquet": "Parquet",
+  "datasets.copy": "コピー",
+  "datasets.copied": "コピー済",
+  "datasets.sources": "収録文献",
+  "datasets.book": "文献",
+  "datasets.licence": "ライセンス"
 }
