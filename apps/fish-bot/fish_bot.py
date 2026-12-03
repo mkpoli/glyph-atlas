@@ -181,7 +181,7 @@ NOT_BEFORE = "减減"
 # while still respecting NOT_BEFORE, NOT_ADDRESS, and common non-bot compounds (類/眼/爛).
 PLAYFUL_NICKNAME = re.compile(
     rf"(?<![{NOT_BEFORE}])"
-    r"(?:[某笨傻蠢呆憨壞坏壊臭懶懒死胖饞馋乖萌][魚鱼鯨鲸]|뚱고래|뚱뚱이\s?물고기|(?:デブ|でぶ)(?:魚|クジラ|くじら))"
+    r"(?:[某笨傻蠢呆憨壞坏壊臭懶懒死胖饞馋乖萌][魚鱼鯨鲸]|뚱고래|뚱뚱이\s?물고기|(?:デブ|でぶ)(?:魚|クジラ|くじら)|おい魚|魚(?:[🐟🐳🐋]|さん|ちゃん))"
     rf"(?![A-Za-z0-9{NOT_ADDRESS}類类眼爛烂])"
 )
 # What asks for a catch-up on everything discussed so far: again a call that is the request alone,
@@ -3060,7 +3060,8 @@ class Model:
             try:
                 text = self._ask(prompt, user, pictures, kind="gate", timeout=30.0)
                 data = _json_object(text)
-                feedback = data.get("feedback") is True
+                raw_feedback = data.get("feedback")
+                feedback = raw_feedback is True or (isinstance(raw_feedback, str) and raw_feedback.strip().lower() == "true")
                 if task == "visit":
                     raw = data.get("interest", 0)
                     if isinstance(raw, bool) or not isinstance(raw, (int, float)):
@@ -3070,6 +3071,8 @@ class Model:
                     interest = max(0, min(5, int(raw)))
                     return interest >= REACT_INTEREST, interest, feedback
                 reply = data.get("reply")
+                if isinstance(reply, str) and reply.strip().lower() in ("true", "false"):
+                    reply = reply.strip().lower() == "true"
                 if not isinstance(reply, bool):
                     raise TypeError("reply must be a boolean")
                 return reply, 0, feedback
@@ -4626,8 +4629,20 @@ class Bot:
         self._rooms_known: set[str] = set()
         self.active_rooms: set[str] = set()
 
+    def _whoami_with_retry(self, attempts: int = 6, delay: float = 2.0) -> str:
+        """Wait briefly for the homeserver to finish starting up on transient connection errors."""
+        for attempt in range(attempts):
+            try:
+                return self.matrix.whoami()
+            except MatrixError as error:
+                if error.status is not None or attempt == attempts - 1:
+                    raise
+                log.warning("waiting for homeserver (%s/%s): %s", attempt + 1, attempts, error)
+                time.sleep(delay)
+        raise MatrixError(None, "could not reach homeserver")
+
     def run(self) -> None:
-        whoami = self.matrix.whoami()
+        whoami = self._whoami_with_retry()
         if whoami != self.user_id:
             raise SystemExit(f"the token belongs to {whoami}, not {self.user_id}")
         log.info("signed in as %s", whoami)
