@@ -4832,5 +4832,45 @@ def test_jp_fish_nicknames_gate_string_bool_and_whoami_retry(tmp_path):
     assert tries == 3
 
 
+def test_gemini_failure_falls_back_to_deepseek_and_switches_display_name(tmp_path):
+    class FallbackDeepSeek(fish_bot.DeepSeek):
+        def _ask(self, system, text, pictures, *, kind, timeout):
+            return '{"say": "大肥魚代班來啦！"}'
+
+    bot, matrix, store = make_bot(tmp_path, act=act("魚基米在這裡！"))
+    names_set: list[str] = []
+    matrix.set_display_name = lambda uid, name: names_set.append(name)
+    bot.deepseek = FallbackDeepSeek("key")
+    t = fish_bot.now_ms()
+    store.add_event("$m1", ROOM, "@alice:example", t, "魚基米在嗎", "m.text", backfilled=False)
+
+    # Normal Gemini turn sets display name to 魚基米.
+    assert bot.turn(ROOM, "$m1", task="called").say == ("魚基米在這裡！",)
+    assert names_set == ["魚基米"]
+
+    # When Gemini fails (503 or HTTP 402), DeepSeek answers and switches display name to 大肥魚.
+    bot.gemini.error = fish_bot.ModelError("Gemini answered 503", status=503)
+    store.add_event("$m2", ROOM, "@alice:example", t + 1, "大肥魚在嗎", "m.text", backfilled=False)
+    assert bot.turn(ROOM, "$m2", task="called").say == ("大肥魚代班來啦！",)
+    assert names_set == ["魚基米", "大肥魚"]
+
+    # HTTP 402 from Gemini also falls back to DeepSeek without re-calling set_display_name (already 大肥魚).
+    bot.gemini.error = fish_bot.SpendError("Gemini answered 402", status=402)
+    store.add_event("$m3", ROOM, "@alice:example", t + 2, "大肥魚呢", "m.text", backfilled=False)
+    assert bot.turn(ROOM, "$m3", task="called").say == ("大肥魚代班來啦！",)
+    assert names_set == ["魚基米", "大肥魚"]
+
+    # When Gemini recovers, display name switches back to 魚基米.
+    bot.gemini.error = None
+    store.add_event("$m4", ROOM, "@alice:example", t + 3, "魚基米回來了嗎", "m.text", backfilled=False)
+    assert bot.turn(ROOM, "$m4", task="called").say == ("魚基米在這裡！",)
+    assert names_set == ["魚基米", "大肥魚", "魚基米"]
+
+    # Local Purse SpendError (status=None) still aborts without calling DeepSeek.
+    bot.gemini.error = fish_bot.SpendError("the money for model calls is spent")
+    with pytest.raises(fish_bot.SpendError):
+        bot.turn(ROOM, "$m4", task="called")
+
+
 
 
