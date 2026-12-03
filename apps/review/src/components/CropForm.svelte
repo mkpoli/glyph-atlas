@@ -32,6 +32,7 @@
   import { needsFormHint, preselectForm, similarForms } from '../lib/lookAlikes.js'
   import { proposed, standing, structureTarget } from '../lib/structures.js'
   import { chipsOf, groupForms } from '../lib/formOffers.js'
+  import { jiboStructureMap } from '../lib/kanaJibo.js'
   import { NO_FORMS, barKey, foldGroups, listedOf } from '../lib/graphemeBar.js'
   import { graphemeChar, isUnassigned, readAs } from '../lib/identity.js'
   import { signedInUser } from '../lib/session.svelte.js'
@@ -146,7 +147,9 @@
     if (pick) untrack(() => give(pick))
   })
   const barByChar = $derived(new Map(bar.map(chip => [chip.char, chip])))
-  const barGroups = $derived(groupForms(bar, { structureOf, related: relatedChars, own: (ownStructure?.part ?? ownStructure)?.id ?? built[0]?.structure, proposed }))
+  const barStructure = $derived(jiboStructureMap(bar, structureOf))
+  const ownGroup = $derived((ownStructure?.part ?? ownStructure)?.id ?? barStructure.get(current)?.id ?? built[0]?.structure)
+  const barGroups = $derived(groupForms(bar, { structureOf: barStructure, related: relatedChars, own: ownGroup, proposed }))
   // What a whole grapheme's bar folds away: never a form or a 構形 the crop has or the reader chose, nor a
   // form its source names, nor a form similarity points to.
   const folded = $derived(listed.chips ? foldGroups(barGroups, { keep: new Set([...listed.focal, current, typeof chosen === 'string' ? chosen : '', ...added.map(form => form.char), ...likely.map(item => item.char)]),
@@ -166,8 +169,8 @@
   const give = char => onchoose(char, baseOf(char, listed))
   function choose(char) { preselectedFor = crop?.id ?? null; if (char === chosen) onchoose(null); else give(char) }
   function leaveOpen(block) { preselectedFor = crop?.id ?? null; onchoose(open?.structure === block.id ? null : { structure: block.id, label: block.label, target: targets.get(block.id) }) }
-  // The bar's 構形 a save can name, by id.
-  const targets = $derived(new Map(others || subject ? [] : barGroups.flatMap(group => group.blocks.filter(block => block.label).map(block => [block.id, structureTarget(group, block, structureOf, written)])).filter(([, target]) => target)))
+  // The bar's 構形 a save can name, by id (kana 字母 groups are captions only, not editable 構形).
+  const targets = $derived(new Map(others || subject ? [] : barGroups.flatMap(group => group.blocks.filter(block => block.label && !block.id.startsWith('jibo:')).map(block => [block.id, structureTarget(group, block, structureOf, written)])).filter(([, target]) => target)))
   const blocks = $derived(barGroups.flatMap(group => group.blocks).filter(block => targets.has(block.id)))
   const shapes = $derived(new Map(blocks.filter(block => !whole && block.forms.some(form => form.char === written) || built.some(value => value.structure === block.id) || open?.structure === block.id)
     .map(block => [block.id, { title: t('form.structureOnly.title', { structure: block.label }), chosen: open?.structure === block.id, current: !chosen && built.some(value => value.structure === block.id) }])))
