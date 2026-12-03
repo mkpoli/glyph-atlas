@@ -111,13 +111,20 @@ def _cut_page_with_style(dets, image: Image.Image, classifier, framing) -> tuple
 
 
 def reviewer_event_targets(db_path: Path) -> set[str]:
-    """Return every `target_id` that has ever had a `role='reviewer'` event in `review.sqlite`."""
+    """Return every `target_id` with human review history (`events.role='reviewer'` or `cloudflare_imports`)."""
     if not db_path.exists():
         return set()
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
         rows = conn.execute("SELECT DISTINCT target_id FROM events WHERE role = 'reviewer'").fetchall()
-        return {r[0] for r in rows}
+        targets = {r[0] for r in rows}
+        has_cf = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'cloudflare_imports'"
+        ).fetchone()
+        if has_cf:
+            cf_rows = conn.execute("SELECT DISTINCT target_id FROM cloudflare_imports").fetchall()
+            targets.update(r[0] for r in cf_rows)
+        return targets
     finally:
         conn.close()
 
