@@ -1,0 +1,59 @@
+id: guwen-sishengyun
+corpus: guwen-sishengyun
+prefix: gwssy
+name: 古文四聲韻字頭表（漢籍リポジトリ KR1j0028）
+publisher: Kanseki Repository (Kanripo)
+kind: transcription-corpus
+url: https://github.com/kanripo/KR1j0028
+revision: d8a0c33b2132c846a7438a9aff06d113d1a56967
+licence: CC-BY-SA-4.0
+licence_evidence: https://www.kanripo.org/
+attribution: Kanseki Repository (Kanripo) KR1j0028『古文四聲韻』(CC BY-SA 4.0)
+format:
+  table: "KR1j0028_001.txt..KR1j0028_005.txt: Kanripo WYG transcription with inline parenthesized glosses"
+title: 古文四聲韻
+work: 古文四聲韻
+printing: 早稲田大学図書館藏刻本
+volumes:
+  "1": 卷一
+  "2": 卷二
+  "3": 卷三
+  "4": 卷四
+  "5": 卷五
+register: kanbun
+copies:
+  - id: wul
+    of: 早稲田大学図書館藏
+    printing: 新集古文四聲韻五卷刻本
+    title: 新集古文四聲韻 五卷（早稲田大学図書館藏）
+    kind: commons-pdf
+    files:
+      - WUL-ho04_00037_新集古文四聲韻_1.pdf
+      - WUL-ho04_00037_新集古文四聲韻_2.pdf
+      - WUL-ho04_00037_新集古文四聲韻_3.pdf
+      - WUL-ho04_00037_新集古文四聲韻_4.pdf
+    repository: https://commons.wikimedia.org/wiki/File:WUL-ho04_00037_新集古文四聲韻_1.pdf
+    holder: 早稲田大学図書館
+    attribution: 早稲田大学図書館藏《新集古文四聲韻》（Wikimedia Commons WUL-ho04_00037）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:WUL-ho04_00037_新集古文四聲韻_1.pdf
+    image_kind: flat-reproduction
+    enlarge: 2
+    scale: 0.6
+    pitch: [45, 180]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 清代刻本
+        start: 1644
+        end: 1911
+        kind: publication
+        evidence: 早稲田大学図書館古典籍総合データベース著錄（Wikimedia Commons WUL-ho04_00037）
+dating:
+  - literal: 北宋慶曆年間（1041–1048）夏竦撰
+    start: 1041
+    end: 1048
+    kind: composition
+    evidence: 四庫全書總目提要（KR1j0028_000.txt）著錄宋夏竦撰
+notes:
+  - "Headwords are parsed from Kanseki Repository KR1j0028 (CC BY-SA 4.0) and aligned as an ordered stream via `scripts/cut_stream_headwords.py --reader kanripo`."
