@@ -75,14 +75,15 @@ def edge_rows() -> list[tuple]:
 
 
 def substitution_rows() -> list[tuple[str, str, int, str]]:
-    """`component_variants`: each substitution with its count and the pairs behind it."""
+    """`component_variants`: each substitution and layout alternation with its count and the pairs behind it."""
+    combined = {**refs.component_variants(), **refs.layout_variants()}
     return [(left, right, item["count"], json.dumps(item["pairs"], ensure_ascii=False, separators=(",", ":")))
-            for (left, right), item in sorted(refs.component_variants().items())]
+            for (left, right), item in sorted(combined.items())]
 
 
 def citations() -> str:
     """Every source a row of any table may cite, the derived tier's own `derived-ids` included."""
-    return json.dumps({**refs.variant_sources(), **refs.component_variant_sources()},
+    return json.dumps({**refs.variant_sources(), **refs.component_variant_sources(), **refs.layout_variant_sources()},
                       ensure_ascii=False, separators=(",", ":"))
 
 
