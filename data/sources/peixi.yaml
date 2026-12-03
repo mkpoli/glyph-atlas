@@ -1,0 +1,53 @@
+id: peixi
+corpus: peixi
+prefix: px
+name: 佩觿字頭表（漢籍リポジトリ KR1j0027）
+publisher: Kanseki Repository (Kanripo)
+kind: transcription-corpus
+url: https://github.com/kanripo/KR1j0027
+revision: ca929510d9690ff8a7234db5feb96ef449de4c70
+licence: CC-BY-SA-4.0
+licence_evidence: https://www.kanripo.org/
+attribution: Kanseki Repository (Kanripo) KR1j0027『佩觿』(CC BY-SA 4.0)
+format:
+  table: "KR1j0027_001.txt..KR1j0027_003.txt: Kanripo WYG transcription with inline parenthesized glosses"
+title: 佩觿
+work: 佩觿
+printing: 中國國家圖書館藏刻本
+volumes:
+  "1": 卷上
+  "2": 卷中
+  "3": 卷下
+register: kanbun
+copies:
+  - id: nlc
+    of: 中國國家圖書館藏
+    printing: 佩觿三卷刻本
+    title: 佩觿 三卷（中國國家圖書館藏）
+    kind: commons-pdf
+    file: NLC892-411999016491-35201 佩觿.pdf
+    repository: https://commons.wikimedia.org/wiki/File:NLC892-411999016491-35201_佩觿.pdf
+    holder: 中國國家圖書館
+    attribution: 中國國家圖書館藏《佩觿》（Wikimedia Commons NLC892-411999016491-35201）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:NLC892-411999016491-35201_佩觿.pdf
+    image_kind: flat-reproduction
+    enlarge: 2
+    scale: 0.6
+    pitch: [45, 180]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 明清刻本
+        start: 1368
+        end: 1911
+        kind: publication
+        evidence: 中國國家圖書館古籍著錄（Wikimedia Commons NLC892-411999016491-35201）
+dating:
+  - literal: 北宋郭忠恕撰（約十世紀下半葉）
+    start: 960
+    end: 977
+    kind: composition
+    evidence: 四庫全書總目提要（KR1j0027_000.txt）著錄宋郭忠恕撰
+notes:
+  - "Headwords are parsed from Kanseki Repository KR1j0027 (CC BY-SA 4.0) and aligned as an ordered stream via `scripts/cut_stream_headwords.py --reader kanripo`."
