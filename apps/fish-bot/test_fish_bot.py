@@ -4580,22 +4580,22 @@ def test_deepseek_gates_quiet_visit_and_follow_turns_before_calling_gemini(tmp_p
     act4 = bot.turn(ROOM, "$e2", task="follow")
     assert act4 is not None and len(bot.gemini.turns) == 2
 
-    # Non-finite interest falls back to Gemini without crashing.
+    # Non-finite interest on unasked visit skips Gemini without crashing.
     act5 = bot.turn(ROOM, "$e1", task="visit")
-    assert act5 is not None and len(bot.gemini.turns) == 3
+    assert act5 is not None and not act5.say and len(bot.gemini.turns) == 2
 
-    # DeepSeek failure falls back to Gemini without dropping the turn.
+    # DeepSeek failure on follow falls back to Gemini without dropping the turn.
     act6 = bot.turn(ROOM, "$e2", task="follow")
-    assert act6 is not None and len(bot.gemini.turns) == 4
+    assert act6 is not None and len(bot.gemini.turns) == 3
 
     # SpendError from the gate propagates without calling Gemini.
     with pytest.raises(fish_bot.SpendError):
         bot.turn(ROOM, "$e1", task="visit")
-    assert len(bot.gemini.turns) == 4
+    assert len(bot.gemini.turns) == 3
 
     # Direct calls never hit the gate.
     bot.turn(ROOM, "$e2", task="called")
-    assert len(deepseek.calls) == 7 and len(bot.gemini.turns) == 5
+    assert len(deepseek.calls) == 7 and len(bot.gemini.turns) == 4
 
     # Picture refusal retries once without pictures.
     pic_gate = FakeGateDeepSeek([fish_bot.ModelError("bad image"), '{"interest": 1, "feedback": false}'])
@@ -4674,9 +4674,12 @@ def test_deepseek_http_402_falls_back_to_gemini_while_local_spend_error_raises(t
     bot, _, store = make_bot(tmp_path)
     store.add_event("$e1", ROOM, "@alice:example", fish_bot.now_ms(), "聊聊", "m.text", backfilled=False)
 
-    # Upstream 402 from DeepSeek falls back to Gemini in both _gate and _remember.
+    # Upstream 402 from DeepSeek skips unasked visit, falls back to Gemini on follow and _remember.
     bot.deepseek = FailingDeepSeek(fish_bot.SpendError("DeepSeek answered 402", status=402))
-    assert bot.turn(ROOM, "$e1", task="visit") is not None
+    visit_act = bot.turn(ROOM, "$e1", task="visit")
+    assert visit_act is not None and not visit_act.say
+    assert len(bot.gemini.turns) == 0
+    assert bot.turn(ROOM, "$e1", task="follow") is not None
     assert len(bot.gemini.turns) == 1
     assert bot._remember("Test", [], {}, [], bot_user_id=USER) is not None
 
@@ -4852,6 +4855,57 @@ def test_gemini_failure_falls_back_to_deepseek_and_switches_display_name(tmp_pat
     bot.gemini.error = fish_bot.SpendError("the money for model calls is spent")
     with pytest.raises(fish_bot.SpendError):
         bot.turn(ROOM, "$m4", task="called")
+
+
+def test_digest_and_recap_use_persona_core_without_chat_schema(monkeypatch):
+    model, bodies = scripted(monkeypatch, [
+        answer('{"text": "Daily digest!"}'),
+        answer('{"text": "Community recap!"}'),
+    ])
+    assert model.digest("English", "English", [], {}) == "Daily digest!"
+    assert model.recap("English", [{"room": "English", "date": "2026-12-03", "summary": "Talked"}], []) == "Community recap!"
+    for body in bodies:
+        sys_inst = body["system_instruction"]
+        assert '{"say":' not in sys_inst
+        assert '{"text":' in sys_inst
+
+
+def test_post_digest_caches_github_changes_across_rooms_same_day(tmp_path):
+    class CountingGitHub(FakeGitHub):
+        def __init__(self):
+            super().__init__()
+            self.change_calls = 0
+
+        def changes(self, repo, since):
+            self.change_calls += 1
+            return {"repo": repo, "merged": [{"number": 1, "title": "Fix", "url": "https://example/1"}], "released": []}
+
+    github = CountingGitHub()
+    cfg = fish_bot.Config(
+        homeserver="https://matrix.example", user_id=USER, display_name="大肥魚",
+        github_repo="mkpoli/glyph-atlas", digest_repos=("mkpoli/glyph-atlas", "mkpoli/unencoded-db"),
+    )
+    bot, _, store = make_bot(tmp_path, config=cfg, github=github)
+    store.set_room(ROOM, "English", "")
+    store.set_room("!r2:example", "中文", "")
+    bot.post_digest("2026-12-03", ROOM, "English")
+    bot.post_digest("2026-12-03", "!r2:example", "Chinese")
+    assert github.change_calls == 2
+
+
+def test_deepseek_fallback_act_identifies_as_deepseek_not_gemini():
+    seen = []
+
+    class RecordingDeepSeek(fish_bot.DeepSeek):
+        def _ask(self, system, text, pictures, *, kind, timeout):
+            seen.append(system)
+            return '{"say": "大肥魚來啦！", "react": null, "sticker": null, "issue": false}'
+
+    ds = RecordingDeepSeek("key")
+    act = ds.act("中文", "", [message_row("大肥魚")], {}, task="called", trigger=0, bot_user_id=USER)
+    assert act.say == ("大肥魚來啦！",)
+    assert seen and "DeepSeek Flash" in seen[0] and "Gemini 4 Hydrogen" not in seen[0]
+
 
 
 
