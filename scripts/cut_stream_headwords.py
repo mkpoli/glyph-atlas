@@ -17,6 +17,7 @@ import argparse
 import hashlib
 import io
 import json
+import re
 import sys
 from bisect import bisect_left
 from collections import Counter
@@ -104,8 +105,6 @@ def read_stream(kind: str, table: Path) -> list[StreamEntry]:
                     ))
         return out
     if kind == "syp":
-        import re
-
         tsv = table / "SYP.tsv" if table.is_dir() else table
         out = []
         header: list[str] | None = None
@@ -218,7 +217,7 @@ def read_stream(kind: str, table: Path) -> list[StreamEntry]:
         return out
     if kind == "kanripo-spaced":
         out = []
-        tok = re.compile(r"^(&[A-Za-z0-9-]+;|[\u3400-\u9fff\U00020000-\U000323af])\u3000{2,}(.*)")
+        tok = re.compile(r"^(&[A-Za-z0-9-]+;|[\u3400-\u9fff\uf900-\ufaff\U00020000-\U000323af])\u3000{2,}(.*)")
         for fp in sorted(table.glob("KR*_*.txt")):
             m_vol = fp.stem.rsplit("_", 1)[-1]
             if not m_vol.isdigit() or int(m_vol) == 0:
@@ -244,7 +243,7 @@ def read_stream(kind: str, table: Path) -> list[StreamEntry]:
         out = []
         kx_re = re.compile(
             r"(?:[\)\u3000\n]|^)(?:[一二三四五六七八九十廿卅]{1,3}\u3000*)?"
-            r"(&[A-Za-z0-9-]+;|[\u3400-\u9fff\U00020000-\U000323af])"
+            r"(&[A-Za-z0-9-]+;|[\u3400-\u9fff\uf900-\ufaff\U00020000-\U000323af])"
             r"(?:古文[^\(\n]{1,12}\u3000*)?"
             r"\((?:唐韻|廣韻|集韻|韻會|韻㑹|正韻|字彙|字彚|正字通|說文|玉篇|篇海|類篇|龍龕|海篇|五音|改併|切韻|俗|同|補|音|按|註|本|或|古)"
         )
@@ -254,7 +253,7 @@ def read_stream(kind: str, table: Path) -> list[StreamEntry]:
                 continue
             vol = str(int(m_vol))
             lines = [ln for ln in fp.read_text(encoding="utf-8").splitlines() if not ln.startswith("#") and not ln.startswith("<pb:")]
-            body = "".join(lines).replace("¶", "")
+            body = "\n".join(lines).replace("¶", "")
             for seq, m in enumerate(kx_re.finditer(body), start=1):
                 head = m.group(1)
                 out.append(StreamEntry(
