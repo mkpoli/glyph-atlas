@@ -9,6 +9,7 @@ import tarfile
 from pathlib import Path
 
 import pyarrow.parquet as pq
+import pytest
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -217,3 +218,31 @@ def test_export_open_dataset_filters_and_formats(tmp_path: Path) -> None:
     assert idx2["datasets"]["tangut"]["latest"] == "2026-12-03"
     assert idx2["datasets"]["tangut"]["versions"] == ["2026-12-03", "2026-11-01"]
     assert idx2["datasets"]["tangut"]["counts"]["crops"] == 2
+
+
+def test_export_rejects_traversal_and_invalid_version(tmp_path: Path) -> None:
+    atlas3_dir, work_dir = _build_fixture(tmp_path)
+    with pytest.raises(ValueError, match="invalid version"):
+        exporter.export_dataset("tangut", tmp_path / "out", version="../../escape", atlas3_dir=atlas3_dir, work_dir=work_dir, offline=True)
+    with pytest.raises(ValueError, match="invalid script"):
+        exporter.export_dataset("../tangut", tmp_path / "out", version="2026-12-03", atlas3_dir=atlas3_dir, work_dir=work_dir, offline=True)
+
+
+def test_publish_r2_guards_existing_version_and_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    manifest = {"script": "tangut", "version": "2026-12-03", "counts": {"crops": 1}, "books": [], "files": []}
+    existing = {"schema_version": 1, "datasets": {"tangut": {"latest": "2026-12-03", "versions": ["2026-12-03"]}}}
+    monkeypatch.setattr(publisher, "fetch_r2_index", lambda remote, bucket: existing)
+    with pytest.raises(RuntimeError, match="already published"):
+        publisher.publish_r2(tmp_path, manifest, dry_run=True)
+
+    # Non-not-found rclone errors must abort instead of returning an empty index.
+    monkeypatch.undo()
+
+    class _FakeProc:
+        returncode = 1
+        stdout = ""
+        stderr = "network timeout"
+
+    monkeypatch.setattr(publisher.subprocess, "run", lambda *a, **kw: _FakeProc())
+    with pytest.raises(RuntimeError, match="rclone lsjson"):
+        publisher.fetch_r2_index("r2", "glyph-atlas")

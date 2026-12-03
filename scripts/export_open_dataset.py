@@ -27,6 +27,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -47,6 +48,8 @@ SITE_ORIGIN = os.environ.get("GLYPH_ATLAS_ORIGIN", "https://glyphatlas.org").rst
 CROCKFORD = "0123456789abcdefghjkmnpqrstvwxyz"
 PAGE_SHIFT = 24
 SLOT_MASK = (1 << PAGE_SHIFT) - 1
+SCRIPT_RE = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
+VERSION_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}(?:-[a-z0-9]{1,16})?$")
 
 # Licences eligible for open-data redistribution (see docs/licensing.md).
 # Flat reproductions of pre-modern works are recorded as "PD" with holder_terms kept separately;
@@ -589,7 +592,11 @@ def export_dataset(
     live_overlay: dict[int, dict[str, Any]] | None = None,
 ) -> Path:
     """Build a versioned open-data release directory and return its path."""
+    if not SCRIPT_RE.match(script):
+        raise ValueError(f"invalid script name: {script!r}")
     version = version or dt.datetime.now(dt.UTC).strftime("%Y-%m-%d")
+    if not VERSION_RE.match(version):
+        raise ValueError(f"invalid version tag (expected YYYY-MM-DD or YYYY-MM-DD-suffix): {version!r}")
     atlas_db = atlas3_dir / "out" / "atlas.sqlite"
     pages_dir = atlas3_dir / "out" / "pages"
     if not atlas_db.exists():
@@ -619,7 +626,10 @@ def export_dataset(
     if not records:
         raise RuntimeError(f"no eligible crops found for script {script!r} (stats={stats})")
 
-    release_dir = out_root / script / version
+    out_resolved = out_root.resolve()
+    release_dir = (out_resolved / script / version).resolve()
+    if not release_dir.is_relative_to(out_resolved):
+        raise ValueError(f"release path escapes output root: {release_dir}")
     data_dir = release_dir / "data"
     if release_dir.exists():
         shutil.rmtree(release_dir)

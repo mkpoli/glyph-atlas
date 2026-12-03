@@ -73,10 +73,20 @@ def merge_index(existing: dict[str, Any] | None, manifest: dict[str, Any]) -> di
 
 
 def fetch_r2_index(remote: str, bucket: str) -> dict[str, Any] | None:
+    """Read datasets/index.json from R2, returning None only when the object is confirmed absent."""
     target = f"{remote}:{bucket}/{R2_PREFIX}/index.json"
-    proc = subprocess.run(["rclone", "cat", target], capture_output=True, text=True, check=False)
-    if proc.returncode != 0 or not proc.stdout.strip():
+    probe = subprocess.run(["rclone", "lsjson", target], capture_output=True, text=True, check=False)
+    if probe.returncode != 0:
+        err = (probe.stderr or "").lower()
+        if probe.returncode == 3 or "not found" in err or "doesn't exist" in err:
+            return None
+        raise RuntimeError(f"rclone lsjson {target} failed ({probe.returncode}): {probe.stderr.strip()}")
+    entries = json.loads(probe.stdout or "[]")
+    if not entries:
         return None
+    proc = subprocess.run(["rclone", "cat", target], capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+        raise RuntimeError(f"rclone cat {target} failed ({probe.returncode}): {proc.stderr.strip()}")
     return json.loads(proc.stdout)
 
 
@@ -87,11 +97,18 @@ def publish_r2(
     remote: str = R2_REMOTE,
     bucket: str = R2_BUCKET,
     dry_run: bool = False,
+    force: bool = False,
 ) -> dict[str, Any]:
     script = str(manifest["script"])
     version = str(manifest["version"])
     dest = f"{remote}:{bucket}/{R2_PREFIX}/{script}/{version}"
     existing = fetch_r2_index(remote, bucket)
+    existing_versions = (existing or {}).get("datasets", {}).get(script, {}).get("versions") or []
+    if version in existing_versions and not force:
+        raise RuntimeError(
+            f"{script}/{version} is already published in {R2_PREFIX}/index.json (served immutable); "
+            "use a new version tag (e.g. YYYY-MM-DD-r2) or pass --force"
+        )
     merged = merge_index(existing, manifest)
 
     if dry_run:
@@ -135,6 +152,7 @@ def publish_hf(
         repo_id=target_repo,
         repo_type="dataset",
         allow_patterns=allow_patterns,
+        delete_patterns=["data/*.parquet"],
         commit_message=f"Publish {manifest['script']} {manifest['version']} ({manifest['counts']['crops']:,} crops)",
     )
     print(f"Published Hugging Face dataset -> https://huggingface.co/datasets/{target_repo}", flush=True)
@@ -151,6 +169,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--r2-remote", default=R2_REMOTE, help="rclone remote name for R2")
     parser.add_argument("--r2-bucket", default=R2_BUCKET, help="R2 bucket name")
     parser.add_argument("--write-index", type=Path, default=None, help="Write merged index.json to a local path")
+    parser.add_argument("--force", action="store_true", help="Allow overwriting an already-published immutable R2 version")
     parser.add_argument("--dry-run", action="store_true", help="Print planned uploads without writing remotely")
     args = parser.parse_args(argv)
 
@@ -170,7 +189,14 @@ def main(argv: list[str] | None = None) -> None:
         raise SystemExit("Pass at least one of --r2, --hf, or --write-index")
 
     if args.r2:
-        publish_r2(args.release_dir, manifest, remote=args.r2_remote, bucket=args.r2_bucket, dry_run=args.dry_run)
+        publish_r2(
+            args.release_dir,
+            manifest,
+            remote=args.r2_remote,
+            bucket=args.r2_bucket,
+            dry_run=args.dry_run,
+            force=args.force,
+        )
     if args.hf:
         publish_hf(args.release_dir, manifest, repo_id=args.hf_repo, private=args.hf_private, dry_run=args.dry_run)
 
