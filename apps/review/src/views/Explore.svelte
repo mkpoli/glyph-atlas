@@ -1368,19 +1368,20 @@
   // may show are left out. `sheeting` counts the images in while it is painted.
   let sheeting = $state(null), sheetFailed = $state(false), sheetJob = null, sheetFault = null
   const pictured = item => item.origin !== 'run' && Boolean(item.image) && (item.origin !== 'corpus' || item.proxyable)
-  const sheetable = $derived(display.some(pictured))
+  const sheetable = $derived(sections.some(section => section.tiles.some(([item]) => pictured(item))))
   // Whose image a crop is and on what terms: its holder, or its work where the record names no holder.
   const creditOf = item => [holderName(item.attribution || (typeof item.source === 'string' ? item.holder : item.source?.holder ?? item.holder)) || workTitle(item), licenceName(item.licence)].filter(Boolean).join(', ')
   async function saveSheet() {
     const blocks = sections.map(section => ({ heading: section.heading, items: section.tiles.map(([item]) => item).filter(pictured) })).filter(block => block.items.length)
     const crops = blocks.flatMap(block => block.items)
-    if (!crops.length || sheeting) return
+    if (!crops.length || sheeting || !grid) return
     const square = document.documentElement.dataset.gallery === 'grid'
+    const collageBlock = square ? null : grid.querySelector('.collage-block')
     const count = square ? getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length
-      : Number(getComputedStyle(grid.querySelector('.collage-block')).getPropertyValue('--collage-cols'))
+      : collageBlock ? Number(getComputedStyle(collageBlock).getPropertyValue('--collage-cols')) : 1
     const holders = [...new Set(crops.map(creditOf).filter(Boolean))]
     // The page as the reader has it now: the gallery may show another character before the image is done.
-    const char = picked && galleryName(subject ?? picked), file = picked?.char ?? 'collection', site = t('app.name'), day = new Date().toLocaleDateString('sv')
+    const char = picked && galleryName(subject ?? picked), file = (picked?.char ?? 'collection').replace(/[\\/:*?"<>|]/g, '_'), site = t('app.name'), day = new Date().toLocaleDateString('sv')
     let address = location.href
     try { address = decodeURI(address) } catch { /* An address that does not decode is written as it stands. */ }
     // The page's own paper, ink and quiet text, read as the colours the theme resolves them to.
@@ -1388,10 +1389,17 @@
     grid.append(probe)
     for (const [name, value] of [['paper', '--paper'], ['ink', '--ink'], ['quiet', '--muted']]) { probe.style.color = `var(${value})`; tones[name] = getComputedStyle(probe).color }
     probe.remove()
+    // Reuse already-decoded same-origin tile images so visible crops paint without extra network round-trips.
+    const loaded = new Map()
+    for (const img of grid.querySelectorAll('img')) {
+      const attr = img.getAttribute('src')
+      if (!attr || !img.complete || !img.naturalWidth || !img.naturalHeight) continue
+      try { if (new URL(img.currentSrc || img.src, location.href).origin === location.origin) loaded.set(attr, img) } catch {}
+    }
     sheetJob = new AbortController(); sheeting = { done: 0, total: crops.length }; sheetFailed = false; clearTimeout(sheetFault)
     try {
       const { blob, total, missing } = await paint(blocks, { count: Math.max(1, count || 1), square, ...tones, font: getComputedStyle(document.body).fontFamily,
-        filter: ink === 'bw' ? 'grayscale(1) contrast(1.05)' : '', signal: sheetJob.signal,
+        filter: ink === 'bw' ? 'grayscale(1) contrast(1.05)' : '', loaded, signal: sheetJob.signal,
         credit: drawn => [[site, char, t('explore.meta.glyphs', { count: drawn }), address, day].filter(Boolean), holders],
         onprogress: (done, total) => { sheeting = { done, total } } })
       saveFile(blob, `glyph-atlas-${file}-${total - missing}.jpg`)
