@@ -153,9 +153,17 @@ UNIT_ID_PREFIXES = {
     "yh-zhsy:": "yunhui-zhsy",
     "jy-qing:": "jiyun-qing",
     "jy-tianyige:": "jiyun-tianyige",
+    "jy-wul:": "jiyun-wul",
     "wyjy-jin:": "wuyin-jiyun-jin",
     "lp-qing:": "leipian-qing",
     "lp-guangxu:": "leipian-guangxu",
+    "hwzy-commons:": "hongwu-zhengyun-commons",
+    "wjwz-wul:": "wujing-wenzi-wul",
+    "jjzy-wul:": "jiujing-ziyang-wul",
+    "glzs-ndl:": "ganlu-zishu-ndl",
+    "px-nlc:": "peixi-nlc",
+    "hj-naj:": "hanjian-naj",
+    "gwssy-wul:": "guwen-sishengyun-wul",
     "yp-jin:": "yupian-jin",
 }
 
@@ -197,9 +205,17 @@ ID_FAMILIES = {
     "yunhui-zhsy": "yunhui-zhsy",
     "jiyun-qing": "jiyun-qing",
     "jiyun-tianyige": "jiyun-tianyige",
+    "jiyun-wul": "jiyun-wul",
     "wuyin-jiyun-jin": "wuyin-jiyun-jin",
     "leipian-qing": "leipian-qing",
     "leipian-guangxu": "leipian-guangxu",
+    "hongwu-zhengyun-commons": "hongwu-zhengyun-commons",
+    "wujing-wenzi-wul": "wujing-wenzi-wul",
+    "jiujing-ziyang-wul": "jiujing-ziyang-wul",
+    "ganlu-zishu-ndl": "ganlu-zishu-ndl",
+    "peixi-nlc": "peixi-nlc",
+    "hanjian-naj": "hanjian-naj",
+    "guwen-sishengyun-wul": "guwen-sishengyun-wul",
     "yupian-jin": "yupian-jin",
     "codh-tensho": "codh-tensho",
     "nogeoldae-eonhae": "nogeoldae-eonhae",
@@ -341,6 +357,46 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "name": "jiyun-tianyige",
         "note": "集韻（清影宋抄本，天一閣博物院藏 Tianyige-330000-1705-0000003）headwords aligned against "
                 "Kanseki Repository KR1j0057 (scripts/cut_stream_headwords.py).",
+    },
+    {
+        "name": "jiyun-wul",
+        "note": "集韻（清康熙四十五年 1706 揚州使院刊本，早稲田大学図書館藏 WUL-ho04_00021）headwords aligned against "
+                "Kanseki Repository KR1j0057 (scripts/cut_stream_headwords.py).",
+    },
+    {
+        "name": "hongwu-zhengyun-commons",
+        "note": "洪武正韻（十六卷刻本，Wikimedia Commons）headwords aligned against Kanseki Repository KR1j0068 "
+                "(scripts/cut_stream_headwords.py).",
+    },
+    {
+        "name": "wujing-wenzi-wul",
+        "note": "五經文字（三卷刻本，早稲田大学図書館藏 WUL-ro12_00250）headwords aligned against Kanseki Repository KR1j0024 "
+                "(scripts/cut_stream_headwords.py).",
+    },
+    {
+        "name": "jiujing-ziyang-wul",
+        "note": "新加九經字樣（一卷刻本，早稲田大学図書館藏 WUL-i04_01919_0805）headwords aligned against Kanseki Repository KR1j0025 "
+                "(scripts/cut_stream_headwords.py).",
+    },
+    {
+        "name": "ganlu-zishu-ndl",
+        "note": "干祿字書（一卷刻本，国立国会図書館藏 NDL2539641）headwords aligned against Kanseki Repository KR1j0023 "
+                "(scripts/cut_stream_headwords.py).",
+    },
+    {
+        "name": "peixi-nlc",
+        "note": "佩觿（三卷刻本，中國國家圖書館藏 NLC892-411999016491-35201）headwords aligned against Kanseki Repository KR1j0027 "
+                "(scripts/cut_stream_headwords.py).",
+    },
+    {
+        "name": "hanjian-naj",
+        "note": "汗簡（七卷刻本，国立公文書館（内閣文庫）藏 NAJDA-278-0085）headwords aligned against Kanseki Repository KR1j0026 "
+                "(scripts/cut_stream_headwords.py).",
+    },
+    {
+        "name": "guwen-sishengyun-wul",
+        "note": "新集古文四聲韻（五卷刻本，早稲田大学図書館藏 WUL-ho04_00037）headwords aligned against Kanseki Repository KR1j0028 "
+                "(scripts/cut_stream_headwords.py).",
     },
     {
         "name": "wuyin-jiyun-jin",

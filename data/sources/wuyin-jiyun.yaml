@@ -83,13 +83,16 @@ copies:
   - id: jin
     of: 中國國家圖書館藏
     printing: 金崇慶元年荊珍刻本
-    title: 崇慶新雕改併五音集韻 十五卷 金崇慶元年（1212）荊珍刻本（第1冊）
+    title: 崇慶新雕改併五音集韻 十五卷 金崇慶元年（1212）荊珍刻本
     kind: commons-pdf
-    file: NLC892-412004000251-401912 崇慶新雕改併五音集韻 十五卷 第1冊.pdf
-    sha1: a24de7cb5adc9a330f69036b446a763a418591c9
+    files:
+      - NLC892-412004000251-401912 崇慶新雕改併五音集韻 十五卷 第1冊.pdf
+      - NLC892-412004000251-401914 崇慶新雕改併五音集韻 十五卷 第2冊.pdf
+      - NLC892-412004000251-401913 崇慶新雕改併五音集韻 十五卷 第3冊.pdf
+      - NLC892-412004000251-401915 崇慶新雕改併五音集韻 十五卷 第4冊.pdf
     repository: https://commons.wikimedia.org/wiki/File:NLC892-412004000251-401912_崇慶新雕改併五音集韻_十五卷_第1冊.pdf
     holder: 中國國家圖書館
-    attribution: 中國國家圖書館藏金崇慶元年（1212）荊珍刻本（Wikimedia Commons NLC892-412004000251-401912）
+    attribution: 中國國家圖書館藏金崇慶元年（1212）荊珍刻本（Wikimedia Commons NLC892-412004000251）
     licence: PD
     licence_evidence: https://commons.wikimedia.org/wiki/File:NLC892-412004000251-401912_崇慶新雕改併五音集韻_十五卷_第1冊.pdf
     image_kind: flat-reproduction
@@ -103,7 +106,7 @@ copies:
         start: 1212
         end: 1212
         kind: publication
-        evidence: 中國國家圖書館善本著錄（Wikimedia Commons NLC892-412004000251-401912）
+        evidence: 中國國家圖書館善本著錄（Wikimedia Commons NLC892-412004000251）
 dating:
   - literal: 金崇慶元年韓道昭改併成書
     start: 1212

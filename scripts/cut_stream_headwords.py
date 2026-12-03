@@ -144,11 +144,17 @@ def read_stream(kind: str, table: Path) -> list[StreamEntry]:
     if kind == "kanripo":
         out = []
         files = sorted(table.glob("KR*_*.txt"))
+        has_numbered = any(
+            fp.stem.rsplit("_", 1)[-1].isdigit() and int(fp.stem.rsplit("_", 1)[-1]) > 0
+            for fp in files
+        )
         for fp in files:
             m_vol = fp.stem.rsplit("_", 1)[-1]
-            if not m_vol.isdigit() or int(m_vol) == 0:
+            if not m_vol.isdigit():
                 continue
-            vol = str(int(m_vol))
+            if int(m_vol) == 0 and has_numbered:
+                continue
+            vol = "1" if int(m_vol) == 0 else str(int(m_vol))
             lines = [ln for ln in fp.read_text(encoding="utf-8").splitlines() if not ln.startswith("#") and not ln.startswith("<pb:")]
             body = "".join(lines).replace("¶", "").replace(")(", "")
             start_idx = body.find("○")
