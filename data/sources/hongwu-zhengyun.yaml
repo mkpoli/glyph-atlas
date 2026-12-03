@@ -13,7 +13,7 @@ format:
   table: "KR1j0068_001.txt..KR1j0068_016.txt: Kanripo WYG transcription with inline parenthesized double-column glosses"
 title: 洪武正韻
 work: 洪武正韻
-printing: 刻本
+printing: 欽定四庫全書本
 volumes:
   "1": 卷一
   "2": 卷二
@@ -35,8 +35,8 @@ register: kanbun
 copies:
   - id: commons
     of: 影印本
-    printing: 洪武正韻十六卷刻本
-    title: 洪武正韻 十六卷
+    printing: 欽定四庫全書本
+    title: 洪武正韻 十六卷（欽定四庫全書本）
     kind: commons-pdf
     files:
       - 洪武正韻卷一.pdf
@@ -48,21 +48,21 @@ copies:
       - 洪武正韻卷十四~卷十六.pdf
     repository: https://commons.wikimedia.org/wiki/File:洪武正韻卷一.pdf
     holder: Wikimedia Commons
-    attribution: 洪武正韻十六卷（Wikimedia Commons）
+    attribution: 洪武正韻十六卷欽定四庫全書本影印（Wikimedia Commons）
     licence: PD
     licence_evidence: https://commons.wikimedia.org/wiki/File:洪武正韻卷一.pdf
     image_kind: flat-reproduction
-    enlarge: 2
+    enlarge: 1
     scale: 0.6
-    pitch: [45, 160]
+    pitch: [60, 220]
     heads: [1.3, 1.5, 1.7, 1.9, 2.1]
     rows: [0.7, 0.85, 1.0, 1.15, 1.3]
     dating:
-      - literal: 明清刻本
-        start: 1375
-        end: 1911
-        kind: publication
-        evidence: Wikimedia Commons《洪武正韻》十六卷PDF影印本
+      - literal: 清乾隆間欽定四庫全書寫本影印
+        start: 1773
+        end: 1782
+        kind: copying
+        evidence: 封面題「四庫全書」、版心題「欽定四庫全書」（Wikimedia Commons 洪武正韻卷一.pdf）
 dating:
   - literal: 明洪武八年（1375）樂韶鳳、宋濂等奉敕撰成
     start: 1375

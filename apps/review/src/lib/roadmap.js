@@ -79,7 +79,7 @@ export const STAGES = [
       { edition: '宋濂跋本（王三）', holder: PM, status: 'planned' }] },
     { title: '廣韻', by: '陳彭年、丘雍等', editions: [
       { edition: '清康熙四十三年（1704）序張氏澤存堂刊本', holder: '東京大學東洋文化研究所', href: commons('IOC.UTokyo-000145 廣韻五卷康熙四十三年序張氏澤存堂刊本 卷首.pdf'), source: 'guangyun-ioc', status: 'published' },
-      { edition: '張氏澤存堂刊本（韻典網照片）', holder: '', href: 'https://github.com/nk2028/tshet-uinh-images/tree/54ebf944fb7cb73eaafe563a68fc77f2d6740b24/廣韻/澤存堂本', source: 'guangyun-photographs', status: 'published' },
+      { edition: '張氏澤存堂刊本（韻典網照片）', holder: WUL, href: 'https://github.com/nk2028/tshet-uinh-images/tree/54ebf944fb7cb73eaafe563a68fc77f2d6740b24/廣韻/澤存堂本', source: 'guangyun-photographs', status: 'published' },
       { edition: '大宋重修廣韻 宋刊本', holder: NDL, href: ndl(2545272), source: 'guangyun-song', status: 'published' },
       { edition: '鉅宋廣韻 宋乾道五年（1169）建寧府黃三八郎刻本（中華再造善本影印，卷四配元刻本）', holder: '上海圖書館', href: commons('ZHSY000074 鉅宋廣韻五卷 (宋)陳彭年等 撰 宋乾道五年建寧府黃三八郎刻本.pdf'), source: 'guangyun-jusong', status: 'published' },
       { edition: '鉅宋廣韻 宋乾道五年（1169）建寧府黃三八郎刻本', holder: '国立公文書館（内閣文庫）', href: 'https://www.digital.archives.go.jp/file/2324014', source: 'guangyun-naj', status: 'published' }] },
@@ -128,26 +128,26 @@ export const STAGES = [
     { title: '一切經音義', by: '玄應', editions: [] },
     { title: '一切經音義', by: '慧琳', editions: [] },
     { title: '干祿字書', by: '顏元孫', editions: [
-      { edition: '干祿字書一卷刻本', holder: NDL, href: commons('NDL2539641 干祿字書1卷.pdf'), status: 'underway' }] },
+      { edition: '干祿字書一卷刻本', holder: NDL, href: commons('NDL2539641 干祿字書1卷.pdf'), source: 'ganlu-zishu-ndl', status: 'underway' }] },
     { title: '五經文字', by: '張參', editions: [
-      { edition: '五經文字三卷刻本', holder: WUL, href: commons('WUL-ro12_00250_五經文字_1.pdf'), status: 'underway' }] },
+      { edition: '五經文字三卷刻本', holder: WUL, href: commons('WUL-ro12_00250_五經文字_1.pdf'), source: 'wujing-wenzi-wul', status: 'underway' }] },
     { title: '九經字樣', by: '唐玄度', editions: [
-      { edition: '新加九經字樣一卷刻本', holder: WUL, href: commons('WUL-i04_01919_0805_新加九經字樣.pdf'), status: 'underway' }] },
+      { edition: '新加九經字樣一卷刻本', holder: WUL, href: commons('WUL-i04_01919_0805_新加九經字樣.pdf'), source: 'jiujing-ziyang-wul', status: 'underway' }] },
     { title: '佩觿', by: '郭忠恕', editions: [
-      { edition: '佩觿三卷刻本', holder: NLC, href: commons('NLC892-411999016491-35201 佩觿.pdf'), status: 'published' }] },
+      { edition: '佩觿三卷刻本', holder: NLC, href: commons('NLC892-411999016491-35201 佩觿.pdf'), source: 'peixi-nlc', status: 'published' }] },
     { title: '汗簡', by: '郭忠恕', editions: [
-      { edition: '汗簡七卷刻本', holder: NAJ, href: commons('NAJDA-278-0085 汗簡1.pdf'), status: 'underway' }] },
+      { edition: '汗簡七卷刻本', holder: NAJ, href: commons('NAJDA-278-0085 汗簡1.pdf'), status: 'planned' }] },
     { title: '古文四聲韻', by: '夏竦', editions: [
-      { edition: '新集古文四聲韻五卷刻本', holder: WUL, href: commons('WUL-ho04_00037_新集古文四聲韻_1.pdf'), status: 'underway' }] },
+      { edition: '新集古文四聲韻五卷刻本', holder: WUL, href: commons('WUL-ho04_00037_新集古文四聲韻_1.pdf'), source: 'guwen-sishengyun-wul', status: 'underway' }] },
     { title: '六書故', by: '戴侗', editions: [
-      { edition: '六書故三十三卷刻本', holder: NLC, href: commons('NLC892-412004000220-141165 六書故 六書通釋 第1冊.pdf'), status: 'underway' }] },
+      { edition: '六書故三十三卷刻本', holder: NLC, href: commons('NLC892-412004000220-141165 六書故 六書通釋 第1冊.pdf'), status: 'planned' }] },
     { title: '洪武正韻', by: '樂韶鳳等', editions: [
-      { edition: '洪武正韻十六卷刻本', holder: '', href: commons('洪武正韻卷一.pdf'), status: 'underway' }] },
+      { edition: '欽定四庫全書本（清乾隆間寫本影印）', holder: '', href: commons('洪武正韻卷一.pdf'), source: 'hongwu-zhengyun-commons', status: 'underway' }] },
     { title: '中原音韻', by: '周德清', editions: [] },
     { title: '蒙古字韻', editions: [] },
     { title: '字彙補', by: '吳任臣', editions: [] },
     { title: '康熙字典', by: '張玉書等', editions: [
-      { edition: '康熙字典三十二冊刻本', holder: WUL, href: commons('WUL-ho04_02491_康熙字典_01.pdf'), status: 'underway' }] },
+      { edition: '清道光七年（1827）奉旨重刊本（五雲堂，三十二冊）', holder: WUL, href: commons('WUL-ho04_02491_康熙字典_01.pdf'), status: 'planned' }] },
   ] },
   { key: 'calligraphy', works: [
     { title: '高野切', by: '伝紀貫之', lang: 'ja', editions: [
