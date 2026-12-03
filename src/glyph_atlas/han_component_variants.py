@@ -680,9 +680,10 @@ class Maker:
                 for expanded in hlv.expand_once(self.desc, tree):
                     for _, _, was, became, rewritten in hlv.rewrites(expanded, self.layouts):
                         step: Step = (was, became, 1)
-                        yield (step,), self.desc.whole(rewritten), True
+                        shaped = self.desc.whole(rewritten)
+                        yield (step,), shaped, True
                         if self.steps >= 2:
-                            for more, replaced in self.replaced(rewritten, 0, self.steps - 1):
+                            for more, replaced in self.replaced(shaped, 0, self.steps - 1):
                                 yield (step, *more), self.desc.whole(replaced), True
 
     def replaced(self, tree: Tree, depth: int, budget: int) -> list[tuple[tuple[Step, ...], Tree]]:

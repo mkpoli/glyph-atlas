@@ -162,6 +162,41 @@ class AttestedLayout:
         return len(self.pairs) - 1 >= hcv.THRESHOLD
 
 
+def _tree_regions(desc: hcv.Descriptions, char: str) -> list[tuple[hcv.Tree, frozenset[str]]]:
+    own = {hcv.text(t) for t in desc.own.get(char, ())}
+    return [
+        (tree, where)
+        for tree, where in zip(desc.trees.get(char, ()), desc.regions.get(char, ()), strict=True)
+        if hcv.text(tree) in own
+    ]
+
+
+def _attested_in_common_regions(
+    desc: hcv.Descriptions,
+    a: str,
+    b: str,
+    rule: str,
+    anchor: str,
+) -> bool:
+    """Whether `a` and `b` match under `(rule, anchor)` on trees from a common source region (when any overlap)."""
+    ra, rb = _tree_regions(desc, a), _tree_regions(desc, b)
+    common = [(x, y) for x, rx in ra for y, ry in rb if hcv._overlap(rx, ry)]
+    pairs = common or [(x, y) for x, _ in ra for y, _ in rb]
+    allowed = frozenset({(rule, anchor)})
+    for x, y in pairs:
+        fy = desc.folded_text(y)
+        for expanded in expand_once(desc, x):
+            for *_, cand in rewrites(expanded, allowed):
+                if desc.folded_text(desc.whole(cand)) == fy:
+                    return True
+        fx = desc.folded_text(x)
+        for expanded in expand_once(desc, y):
+            for *_, cand in rewrites(expanded, allowed):
+                if desc.folded_text(desc.whole(cand)) == fx:
+                    return True
+    return False
+
+
 def attest(
     desc: hcv.Descriptions,
     pairs: Iterable[tuple[str, str, Iterable[str]]],
@@ -192,6 +227,8 @@ def attest(
             ours = {desc.folded_text(t) for t in desc.trees.get(pair[0], ())}
             theirs = {desc.folded_text(t) for t in desc.trees.get(pair[1], ())}
             if ours & theirs:
+                continue
+            if not _attested_in_common_regions(desc, pair[0], pair[1], rule, anchor):
                 continue
             matched.append((pair[0], pair[1], tuple(sorted(written[pair]))))
         if not matched:

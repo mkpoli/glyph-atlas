@@ -62,3 +62,23 @@ def test_mo_pair_attests_bottom_span_left_for_four_dots():
     row = refs.layout_variants()[key]
     assert (row["rule"], row["anchor"]) == ("bottom_span_l", "灬")
     assert ("默", "黙") in {(p["a"], p["b"]) for p in row["pairs"]}
+
+
+def test_disjoint_regional_trees_do_not_attest_when_common_region_exists():
+    desc = hcv.Descriptions({
+        "甲": ["⿰山木(G)", "⿰火土(J)"], "乙": ["⿱山木(J)"],
+        "丙": ["⿰山水(G)", "⿰火金(J)"], "丁": ["⿱山水(J)"],
+        "戊": ["⿰山口(G)", "⿰火石(J)"], "己": ["⿱山口(J)"],
+    })
+    pairs = [("甲", "乙", ["test"]), ("丙", "丁", ["test"]), ("戊", "己", ["test"])]
+    attested, predicted = hlv.attest(desc, pairs)
+    assert hlv.agreeing(attested, predicted, {(a, b) for a, b, _ in pairs}) == []
+
+
+def test_second_step_substitution_sees_normalized_layout_subtree():
+    # 埾 (⿱⿰耳又土) rotates via bottom_span_r(土) to ⿰耳⿱又土 -> normalized ⿰耳圣,
+    # allowing a second-step substitution on 圣 (e.g. 圣→聖).
+    desc = hcv.Descriptions({"埾": ["⿱⿰耳又土"], "圣": ["⿱又土"], "聖": ["⿱𦔻壬"]})
+    maker = hcv.Maker(desc, {"圣": {"聖"}}, {}, steps=2, layouts=[("bottom_span_r", "土")])
+    derived = {hcv.text(tree) for _, tree, _ in maker.whole("埾")}
+    assert "⿰耳聖" in derived
