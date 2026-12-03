@@ -3,8 +3,10 @@
 import site from '../../review/.svelte-kit/cloudflare/_worker.js';
 import worker from './index.ts';
 import { hourly } from './accounts.ts';
+import { writesPaused } from './freeze.ts';
 import { receiveMail } from './contact.ts';
 import { limited } from './rateLimit.ts';
+import { refreshStandings } from './routes/ranking.ts';
 
 // The OAuth calls another server makes (the Matrix homeserver exchanging a sign-in code) post forms
 // with no Origin, which the site's cross-site form check refuses; they go to the API directly.
@@ -14,6 +16,9 @@ export default {
   // An address that asks too much is refused before the site or the API reads anything (`rateLimit.ts`).
   fetch: async (request, env, ctx) => await limited(request, env)
     ?? (SERVER_TO_SERVER.test(new URL(request.url).pathname) ? worker.fetch(request, env, ctx) : site.fetch(request, env, ctx)),
-  scheduled: (_controller, env) => hourly(env),
+  scheduled: async (_controller, env) => {
+    await hourly(env);
+    if (!writesPaused(env)) await refreshStandings(env);
+  },
   email: (message, env) => receiveMail(message, env),
 };
