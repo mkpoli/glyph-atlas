@@ -246,7 +246,7 @@
       <button type="button" class="zoom-in" aria-label={t('crop.zoomIn')} title={t('crop.zoomIn')} disabled={disabled || !ready || zoom >= 4} onclick={() => magnify(1.25)}>+</button>
     </div>
   </div>
-  {#if data?.text}<div class="context-text"><span>{t('crop.transcription')}</span><p lang="ja">{#if read}{#each read as part}{#if part.value}<ReadingRuby value={part.value} />{:else}{part.text}{/if}{/each}{:else}{data.text}{/if}</p></div>{/if}
+  {#if data?.text?.trim()}<div class="context-text"><span>{t('crop.transcription')}</span><p lang="ja">{#if read}{#each read as part}{#if part.value}<ReadingRuby value={part.value} />{:else}{part.text}{/if}{/each}{:else}{data.text}{/if}</p></div>{/if}
 </div>
 
 <style>
