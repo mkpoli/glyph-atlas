@@ -20,7 +20,7 @@
   import { signedInUser } from '../lib/session.svelte.js'
   import { page } from '$app/state'
   import { t, withText, formatNumber, localize } from '../lib/i18n.svelte.js'
-  import { characterAddress, graphemeAddress } from '../lib/addresses.js'
+  import { characterAddress, graphemeAddress, structureAddress } from '../lib/addresses.js'
   import { roundAddress } from '../lib/reviewRounds.js'
   import { runAddress } from '../lib/ngrams.js'
   import { originTitle } from '../lib/origin.js'
@@ -158,7 +158,7 @@
         <div class="variant-chips">
           {#each composed as s (s.id)}
             {@const { own, folded } = layouts(s)}
-            <span class="variant structure"><IdsLabel text={s.label} />{@render sharing(own, s)}{#each folded as part (part.id)}<span class="layout"><IdsLabel text={part.label} />{@render sharing(part.chars, s)}</span>{/each}</span>
+            <span class="variant structure"><a class="structure-link" href={localize(structureAddress(s.id, grapheme?.code_point))}><IdsLabel text={s.label} /></a>{@render sharing(own, s)}{#each folded as part (part.id)}<span class="layout"><a class="structure-link" href={localize(structureAddress(part.id, grapheme?.code_point))}><IdsLabel text={part.label} /></a>{@render sharing(part.chars, s)}</span>{/each}</span>
           {/each}
           {#if signedInUser()}<button type="button" class="arrange" aria-haspopup="dialog" onclick={() => arranging = true}>{t('structure.arrange')}</button>{/if}
         </div>
@@ -299,6 +299,8 @@
   .derived[open] summary{margin-bottom:6px}
   .variant small{font-size:11px;color:var(--muted)}
   .variant.structure{font-size:15px}
+  .structure-link{color:inherit;text-decoration:none}
+  .structure-link:hover,.structure-link:focus-visible{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
   .layout{display:inline-flex;align-items:baseline;gap:6px;padding-left:8px;border-left:1px solid var(--line)}
   .variant.structure:hover{border-color:var(--line)}
   .arrange{align-self:center;border:0;background:transparent;color:var(--accent);padding:0 4px;font-size:12px;text-decoration:underline;text-underline-offset:3px}
