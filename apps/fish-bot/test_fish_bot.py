@@ -4729,7 +4729,7 @@ def test_playful_nicknames_call_the_bot():
     assert "笨魚" in fish_bot.call_of(event("大肥魚，笨魚是誰？"), USER, "大肥魚", (), fish_bot.DEFAULT_ALIASES).prompt
     for prose in (
         "今天吃鯨魚", "減肥魚", "紅燒肥魚塊", "今晚吃了个大肥鱼头", "大肥鱼V4发布了",
-        "日本鯨類研究所の発表", "這本魚類圖鑑很好看", "那隻鯨魚好大", "死魚眼", "臭魚爛蝦",
+        "日本鯨類研究所の発表", "這本魚類圖鑑很好看", "死魚眼", "臭魚爛蝦",
     ):
         assert fish_bot.call_of(event(prose), USER, "大肥魚", (), fish_bot.DEFAULT_ALIASES) is None, prose
 
@@ -4798,6 +4798,38 @@ def test_search_chat_finds_earlier_images_and_compendium_inlines_mxc(tmp_path):
         "sightings": [{"place": "Other", "pictures": [{"url": "mxc://glyphatlas.org/private_dm"}]}],
     })
     assert "error" in blocked and "not posted in this room" in blocked["error"]
+
+
+def test_jp_fish_nicknames_gate_string_bool_and_whoami_retry(tmp_path):
+    # Broad fish/whale words in CJK, kana, Korean, and emoji call the bot.
+    for line in (
+        "おい魚🐟、改善を！", "バカ魚", "ばかさかな", "馬鹿魚", "馬鹿さかな",
+        "うお", "さかな", "魚", "くじら", "鯨", "물고기", "고래", "🐟",
+    ):
+        assert fish_bot.call_of(event(line), USER, "大肥魚", (), fish_bot.DEFAULT_ALIASES) is not None, line
+
+    # DeepSeek.gate coerces string booleans ("true"/"false").
+    class StringBoolDeepSeek(fish_bot.DeepSeek):
+        def _ask(self, system, text, pictures, *, kind, timeout):
+            return '{"reply": "true", "feedback": "true"}'
+
+    ds = StringBoolDeepSeek("key")
+    assert ds.gate("Room", "", [message_row("hi")], {}, task="follow", trigger=0, bot_user_id=USER) == (True, 0, True)
+
+    # _whoami_with_retry retries transient connection errors (status=None) and succeeds.
+    bot, matrix, _ = make_bot(tmp_path)
+    tries = 0
+
+    def flaky_whoami():
+        nonlocal tries
+        tries += 1
+        if tries < 3:
+            raise fish_bot.MatrixError(None, "[Errno 111] Connection refused")
+        return USER
+
+    matrix.whoami = flaky_whoami
+    assert bot._whoami_with_retry(attempts=4, delay=0.0) == USER
+    assert tries == 3
 
 
 
