@@ -24,6 +24,7 @@ on:
           - seal
           - kana
           - kanji
+          - all
       version:
         description: Release version tag (blank for UTC YYYY-MM-DD)
         type: string
@@ -46,7 +47,7 @@ on:
         default: false
 
 concurrency:
-  group: publish-datasets-${{ inputs.script || 'tangut' }}
+  group: publish-datasets
   cancel-in-progress: false
 
 permissions:
@@ -55,9 +56,9 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     env:
-      SCRIPT: ${{ inputs.script || 'tangut' }}
+      SCRIPT: ${{ github.event_name == 'schedule' && 'all' || (inputs.script || 'tangut') }}
       VERSION_INPUT: ${{ inputs.version || '' }}
       PUBLISH_R2: ${{ github.event_name == 'schedule' && 'true' || inputs.publish_r2 }}
       PUBLISH_HF: ${{ github.event_name == 'schedule' && 'true' || inputs.publish_hf }}
@@ -97,27 +98,33 @@ jobs:
           version="${VERSION_INPUT:-$(date -u +%Y-%m-%d)}"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Export dataset from Cloudflare D1 + R2
+      - name: Export and publish dataset(s)
         run: |
-          uv run python scripts/export_open_dataset.py \
-            --source cloud \
-            --script "$SCRIPT" \
-            --version "${{ steps.meta.outputs.version }}" \
-            --out out/datasets
+          if [ "$SCRIPT" = "all" ]; then
+            scripts=(tangut hangul seal kana kanji)
+          else
+            scripts=("$SCRIPT")
+          fi
+          version="${{ steps.meta.outputs.version }}"
+          for s in "${scripts[@]}"; do
+            echo "::group::Export $s ($version)"
+            uv run --no-dev python scripts/export_open_dataset.py \
+              --source cloud \
+              --script "$s" \
+              --version "$version" \
+              --out out/datasets
+            echo "::endgroup::"
 
-      - name: Publish dataset
-        run: |
-          args=("out/datasets/${SCRIPT}/${{ steps.meta.outputs.version }}")
-          [ "$PUBLISH_R2" = "true" ] && args+=(--r2)
-          [ "$PUBLISH_HF" = "true" ] && args+=(--hf)
-          [ "$SKIP_UNCHANGED" = "true" ] && args+=(--skip-unchanged)
-          [ "$DRY_RUN" = "true" ] && args+=(--dry-run)
-          uv run --with huggingface-hub python scripts/publish_open_dataset.py "${args[@]}"
+            echo "::group::Publish $s ($version)"
+            args=("out/datasets/${s}/${version}")
+            [ "$PUBLISH_R2" = "true" ] && args+=(--r2)
+            [ "$PUBLISH_HF" = "true" ] && args+=(--hf)
+            [ "$SKIP_UNCHANGED" = "true" ] && args+=(--skip-unchanged)
+            [ "$DRY_RUN" = "true" ] && args+=(--dry-run)
+            uv run --no-dev --with huggingface-hub python scripts/publish_open_dataset.py "${args[@]}"
+            echo "::endgroup::"
 
-      - name: Write job summary
-        run: |
-          manifest="out/datasets/${SCRIPT}/${{ steps.meta.outputs.version }}/manifest.json"
-          python3 - "$manifest" <<'PY' >> "$GITHUB_STEP_SUMMARY"
+            python3 - "out/datasets/${s}/${version}/manifest.json" <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json, sys
           m = json.load(open(sys.argv[1], encoding="utf-8"))
           c = m["counts"]
@@ -128,4 +135,7 @@ jobs:
           print(f"- Content SHA-256: `{m.get('content_sha256', '')[:16]}...`")
           for f in m["files"]:
               print(f"- `{f['name']}` ({f['bytes'] / (1024 * 1024):.2f} MiB)")
+          print()
           PY
+            rm -rf "out/datasets/${s}"
+          done

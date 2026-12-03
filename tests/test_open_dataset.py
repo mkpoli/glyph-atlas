@@ -302,6 +302,7 @@ def test_skip_unchanged_and_cloud_mirror(tmp_path: Path, monkeypatch: pytest.Mon
     release = exporter.export_dataset(
         "tangut", tmp_path / "out", version="2026-12-03",
         atlas3_dir=atlas3_dir, work_dir=work_dir, offline=True, live_overlay={},
+        r2_pack_source=("r2", "glyph-atlas"), pack_batch_size=1,
     )
     out_manifest = json.loads((release / "manifest.json").read_text(encoding="utf-8"))
     assert out_manifest["counts"]["crops"] == 1
