@@ -164,6 +164,8 @@ UNIT_ID_PREFIXES = {
     "px-nlc:": "peixi-nlc",
     "hj-naj:": "hanjian-naj",
     "gwssy-wul:": "guwen-sishengyun-wul",
+    "lsg-nlc:": "liushugu-nlc",
+    "kxzd-wul:": "kangxi-zidian-wul",
     "yp-jin:": "yupian-jin",
 }
 
@@ -216,6 +218,8 @@ ID_FAMILIES = {
     "peixi-nlc": "peixi-nlc",
     "hanjian-naj": "hanjian-naj",
     "guwen-sishengyun-wul": "guwen-sishengyun-wul",
+    "liushugu-nlc": "liushugu-nlc",
+    "kangxi-zidian-wul": "kangxi-zidian-wul",
     "yupian-jin": "yupian-jin",
     "codh-tensho": "codh-tensho",
     "nogeoldae-eonhae": "nogeoldae-eonhae",
@@ -396,6 +400,16 @@ KNOWN: tuple[dict[str, Any], ...] = (
     {
         "name": "guwen-sishengyun-wul",
         "note": "新集古文四聲韻（五卷刻本，早稲田大学図書館藏 WUL-ho04_00037）headwords aligned against Kanseki Repository KR1j0028 "
+                "(scripts/cut_stream_headwords.py).",
+    },
+    {
+        "name": "liushugu-nlc",
+        "note": "六書故（三十三卷刻本，中國國家圖書館藏 NLC892-412004000220）headwords aligned against Kanseki Repository KR1j0034 "
+                "(scripts/cut_stream_headwords.py).",
+    },
+    {
+        "name": "kangxi-zidian-wul",
+        "note": "康熙字典（三十二冊刻本，早稲田大学図書館藏 WUL-ho04_02491）headwords aligned against Kanseki Repository KR1j0048 "
                 "(scripts/cut_stream_headwords.py).",
     },
     {
