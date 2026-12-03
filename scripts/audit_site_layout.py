@@ -23,9 +23,10 @@ from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from glyph_cutter import layout
 from glyph_cutter.schema import Box
 from PIL import Image, ImageDraw
+
+from glyph_atlas import layout_profile
 
 
 def _find_image(img_root: Path, sha: str) -> Path | None:
@@ -67,7 +68,7 @@ def _analyze_one(task: tuple[str, str]) -> dict | None:
             with Image.open(img_path) as handle:
                 image = handle.convert("RGB")
                 w, h = image.size
-                pl = layout.analyze(image)
+                pl, profile = layout_profile.analyze_for_source(image, key)
         except (OSError, ValueError):
             counts["unreadable"] += 1
             continue
@@ -87,15 +88,13 @@ def _analyze_one(task: tuple[str, str]) -> dict | None:
             if box.x2 <= 0 or box.y2 <= 0 or box.x >= w or box.y >= h:
                 counts["oob"] += 1
                 continue
-            area = box.area
-            in_page = area > 0 and (box.intersection(pl.page_box) / area >= 0.5)
-            in_inner = pl.contains_box(box, min_overlap=0.5)
+            typed_zone = layout_profile.classify_zone(pl, box, min_overlap=0.5)
             counts["crops"] += 1
-            if not in_page:
+            if typed_zone == "outside":
                 zone = "outside_page"
                 counts["outside_page"] += 1
                 page_out += 1
-            elif not in_inner:
+            elif typed_zone != "inner":
                 zone = "border_margin"
                 counts["border_margin"] += 1
                 page_bm += 1
@@ -111,6 +110,8 @@ def _analyze_one(task: tuple[str, str]) -> dict | None:
                     "source": c.get("source", ""),
                     "label": c.get("label", ""),
                     "zone": zone,
+                    "typed_zone": typed_zone,
+                    "profile": profile,
                     "box": list(box.rounded()),
                     "image_sha256": sha,
                     "page_size": [w, h],
