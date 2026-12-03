@@ -1,0 +1,57 @@
+id: wujing-wenzi
+corpus: wujing-wenzi
+prefix: wjwz
+name: 五經文字字頭表（漢籍リポジトリ KR1j0024）
+publisher: Kanseki Repository (Kanripo)
+kind: transcription-corpus
+url: https://github.com/kanripo/KR1j0024
+revision: 9136d0a2339913ef845edf80e2463dcfbb849f71
+licence: CC-BY-SA-4.0
+licence_evidence: https://www.kanripo.org/
+attribution: Kanseki Repository (Kanripo) KR1j0024『五經文字』(CC BY-SA 4.0)
+format:
+  table: "KR1j0024_001.txt..KR1j0024_003.txt: Kanripo WYG transcription with inline parenthesized glosses"
+title: 五經文字
+work: 五經文字
+printing: 早稲田大学図書館藏刻本
+volumes:
+  "1": 卷上
+  "2": 卷中
+  "3": 卷下
+register: kanbun
+copies:
+  - id: wul
+    of: 早稲田大学図書館藏
+    printing: 五經文字三卷刻本
+    title: 五經文字 三卷（早稲田大学図書館藏）
+    kind: commons-pdf
+    files:
+      - WUL-ro12_00250_五經文字_1.pdf
+      - WUL-ro12_00250_五經文字_2.pdf
+      - WUL-ro12_00250_五經文字_3.pdf
+      - WUL-ro12_00250_五經文字_4.pdf
+    repository: https://commons.wikimedia.org/wiki/File:WUL-ro12_00250_五經文字_1.pdf
+    holder: 早稲田大学図書館
+    attribution: 早稲田大学図書館藏《五經文字》（Wikimedia Commons WUL-ro12_00250）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:WUL-ro12_00250_五經文字_1.pdf
+    image_kind: flat-reproduction
+    enlarge: 2
+    scale: 0.6
+    pitch: [45, 180]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 清代或江戶刻本
+        start: 1603
+        end: 1911
+        kind: publication
+        evidence: 早稲田大学図書館古典籍総合データベース著錄（Wikimedia Commons WUL-ro12_00250）
+dating:
+  - literal: 唐大曆十一年（776）張參撰成
+    start: 776
+    end: 776
+    kind: composition
+    evidence: 《五經文字》張參序（唐大曆十一年六月七日）及四庫全書總目提要（KR1j0024_000.txt）
+notes:
+  - "Headwords are parsed from Kanseki Repository KR1j0024 (CC BY-SA 4.0) and aligned as an ordered stream via `scripts/cut_stream_headwords.py --reader kanripo`."

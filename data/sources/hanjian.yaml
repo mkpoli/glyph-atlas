@@ -1,0 +1,60 @@
+id: hanjian
+corpus: hanjian
+prefix: hj
+name: 汗簡字頭表（漢籍リポジトリ KR1j0026）
+publisher: Kanseki Repository (Kanripo)
+kind: transcription-corpus
+url: https://github.com/kanripo/KR1j0026
+revision: 9ce46291023befbbc46034644a06f9c636952d1c
+licence: CC-BY-SA-4.0
+licence_evidence: https://www.kanripo.org/
+attribution: Kanseki Repository (Kanripo) KR1j0026『汗簡』(CC BY-SA 4.0)
+format:
+  table: "KR1j0026_001.txt..KR1j0026_008.txt: Kanripo WYG transcription with inline parenthesized glosses"
+title: 汗簡
+work: 汗簡
+printing: 国立公文書館（内閣文庫）藏刻本
+volumes:
+  "1": 卷上之一
+  "2": 卷上之二
+  "3": 卷中之一
+  "4": 卷中之二
+  "5": 卷下之一
+  "6": 卷下之二
+  "7": 略敘
+  "8": 目錄
+register: kanbun
+copies:
+  - id: naj
+    of: 国立公文書館（内閣文庫）藏
+    printing: 汗簡七卷刻本
+    title: 汗簡 七卷（国立公文書館（内閣文庫）藏）
+    kind: commons-pdf
+    files:
+      - NAJDA-278-0085 汗簡1.pdf
+      - NAJDA-278-0085 汗簡2.pdf
+    repository: https://commons.wikimedia.org/wiki/File:NAJDA-278-0085_汗簡1.pdf
+    holder: 国立公文書館（内閣文庫）
+    attribution: 国立公文書館（内閣文庫）藏《汗簡》（Wikimedia Commons NAJDA-278-0085）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:NAJDA-278-0085_汗簡1.pdf
+    image_kind: flat-reproduction
+    enlarge: 2
+    scale: 0.6
+    pitch: [45, 180]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 清代刻本
+        start: 1644
+        end: 1911
+        kind: publication
+        evidence: 国立公文書館（内閣文庫）古籍著錄（Wikimedia Commons NAJDA-278-0085）
+dating:
+  - literal: 北宋郭忠恕撰（約十世紀下半葉）
+    start: 960
+    end: 977
+    kind: composition
+    evidence: 四庫全書總目提要（KR1j0026_000.txt）著錄宋郭忠恕撰
+notes:
+  - "Headwords are parsed from Kanseki Repository KR1j0026 (CC BY-SA 4.0) and aligned as an ordered stream via `scripts/cut_stream_headwords.py --reader kanripo`."

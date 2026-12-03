@@ -1,10 +1,8 @@
 [Unit]
-Description=Route new GitHub issues to active Herdr agents or fish-pr
+Description=Route new GitHub issues to fish-pr
 
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/python3 -B %h/.local/share/agent-coord/agent_coord.py
 Environment=PATH=%h/.nix-profile/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
-Environment=HERDR_ENV=1
-Environment=HERDR_SOCKET_PATH=%h/.config/herdr/herdr.sock
 TimeoutStartSec=5m
