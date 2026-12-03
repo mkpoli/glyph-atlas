@@ -966,6 +966,7 @@ class Decision:
     reply: str
     reason: str
     duplicate_of: int | None
+    comment: str = ""
 
 
 @dataclasses.dataclass
@@ -2240,6 +2241,7 @@ def _decision_from_dict(data: dict[str, Any]) -> Decision:
         reply=str(data.get("reply") or ""),
         reason=str(data.get("reason") or ""),
         duplicate_of=data.get("duplicate_of") if isinstance(data.get("duplicate_of"), int) else None,
+        comment=str(data.get("comment") or ""),
     )
 
 
@@ -2252,6 +2254,7 @@ def parse_decision(raw: str, open_issues: Iterable[IssueRef]) -> Decision:
     body = data.get("body") if isinstance(data.get("body"), str) else ""
     reply = data.get("reply") if isinstance(data.get("reply"), str) else ""
     reason = data.get("reason") if isinstance(data.get("reason"), str) else ""
+    comment = data.get("comment") if isinstance(data.get("comment"), str) else ""
     if not reply.strip():
         raise ValueError("reply is empty")
     decision = _decision_from_dict(data)
@@ -2266,6 +2269,7 @@ def parse_decision(raw: str, open_issues: Iterable[IssueRef]) -> Decision:
         reply=reply.strip()[:MAX_REPLY],
         reason=reason.strip()[:300],
         duplicate_of=duplicate,
+        comment=comment.strip()[:MAX_BODY] if duplicate is not None else "",
     )
 
 
@@ -2335,13 +2339,13 @@ Open an issue only when all of these hold:
 - A maintainer or the participants state or clearly imply that someone should act on it. Prefer explicit requests ("we should...", "can you add...", "this is broken", "make a tracking issue").
 - The issue can be described from the log without inventing facts.
 
-Do not open an issue for questions already answered in the log, casual chat, links without a request, something described as already done or planned elsewhere, personal disputes, moderation matters, or a duplicate of an open issue (give its number in duplicate_of). Do not put access tokens, passwords, private contact details, @mentions, HTML or images in the issue; quote only short lines from the log.
+Do not open an issue for questions already answered in the log, casual chat, links without a request, something described as already done or planned elsewhere, personal disputes, moderation matters, or a duplicate of an open issue (give its number in duplicate_of). When an open issue already tracks the topic (duplicate_of is set) AND the discussion adds concrete new requirements, edge cases, repro steps, or explicitly asks to append details to that issue, set "open": false, set "duplicate_of" to that issue number, and put the concise new details in "comment" so the bot posts a follow-up comment on it; leave "comment" empty when nothing new should be appended. Do not put access tokens, passwords, private contact details, @mentions, HTML or images in the issue or comment; quote only short lines from the log.
 
 When "call"."mode" is "draft", someone asked for a pull request. Decide about its issue as for any request, giving the number of the one that is open already, and let "reply" say only what you filed or found: the bot adds what happens with the draft.
 
-When "call"."mode" is "noticed", nobody asked explicitly for an issue: 大肥魚 noticed feedback while chatting. Err on the side of opening an issue for any bug report, bad crop, missing book or edition, UX complaint, bridge problem, or improvement idea about the community's own sites and tools, and give a duplicate's number when it is tracked already. Then "reply" is one short line telling the room it is noted, or tracked already, and nothing when you do not open.
+When "call"."mode" is "noticed", nobody asked explicitly for an issue: 大肥魚 noticed feedback while chatting. Err on the side of opening an issue for any bug report, bad crop, missing book or edition, UX complaint, bridge problem, or improvement idea about the community's own sites and tools, and give a duplicate's number when it is tracked already (with "comment" if the log adds concrete new detail). Then "reply" is one short line telling the room it is noted, or tracked already, and nothing when you do not open.
 
-Write "reply" as 大肥魚, the community's cheerful whale: casual and warm, like a friend in the chat, in the language of the call or the room, at most 2 short sentences, no markdown. If opening, say what you filed. If not, say why in a light way.
+Write "reply" as 大肥魚, the community's cheerful whale: casual and warm, like a friend in the chat, in the language of the call or the room, at most 2 short sentences, no markdown. If opening or commenting, say what you filed or added. If not, say why in a light way.
 
 Return only JSON with this shape:
 {
@@ -2352,7 +2356,8 @@ Return only JSON with this shape:
   "labels": ["bug" or "enhancement" or "documentation" or "question"],
   "reply": "in the discussion language, at most 3 short sentences",
   "reason": "English, at most 200 characters",
-  "duplicate_of": null or an integer issue number
+  "duplicate_of": null or an integer issue number,
+  "comment": "" or "English Markdown follow-up note to append to duplicate_of when the log adds concrete new details"
 }"""
 
 
@@ -3696,6 +3701,16 @@ class GitHub:
     def add_label(self, number: int, label: str) -> None:
         self._call("POST", f"/repos/{self.repo}/issues/{number}/labels", {"labels": [label]})
 
+    def comment_issue(self, number: int, body: str) -> str:
+        """Post a follow-up comment on an existing issue and return its HTML URL."""
+        answer = self._call("POST", f"/repos/{self.repo}/issues/{number}/comments", {
+            "body": body[:MAX_BODY],
+        })
+        if not isinstance(answer, dict):
+            raise GitHubError("GitHub returned no comment")
+        url = answer.get("html_url")
+        return url if isinstance(url, str) and url else f"https://github.com/{self.repo}/issues/{number}"
+
     def changes(self, repo: str, since: datetime.datetime) -> dict[str, Any]:
         """A repository's pull requests merged and releases published since a moment."""
         merged = []
@@ -4688,6 +4703,17 @@ def issue_body(decision: Decision, room_id: str, room_name: str, events: list[sq
     room = f"[#{label}]({_room_link(room_id)})"
     footer = f"\n\n---\nFrom the Matrix discussion in {room} on {day}. Participants: {people}."
     body = decision.body.strip()
+    if footer.strip() not in body:
+        body = body[:max(0, MAX_BODY - len(footer))].rstrip() + footer
+    return body[:MAX_BODY]
+
+
+def comment_body(comment: str, room_id: str, room_name: str, day: str) -> str:
+    """A follow-up comment with room and date provenance."""
+    label = (room_name or "Matrix room").replace("[", "\\[").replace("]", "\\]")
+    room = f"[#{label}]({_room_link(room_id)})"
+    footer = f"\n\n---\nFrom the Matrix discussion in {room} on {day}."
+    body = comment.strip()
     if footer.strip() not in body:
         body = body[:max(0, MAX_BODY - len(footer))].rstrip() + footer
     return body[:MAX_BODY]
@@ -6135,6 +6161,19 @@ class Bot:
         if duplicate is None and decision.open:
             duplicate = find_duplicate(decision.title, open_issues)
         if duplicate is not None:
+            if decision.comment.strip() and self.github is not None:
+                room_name, _ = self._room(room_id)
+                url = self.github.comment_issue(
+                    duplicate.number,
+                    comment_body(decision.comment, room_id, room_name, local_day(now_ms())),
+                )
+                read = self._feedback_read()
+                read["pointed"][f"{room_id}#{duplicate.number}"] = now_ms()
+                self.store.set_setting("feedback-read", json.dumps(read))
+                log.info("commented on #%s from feedback in %s", duplicate.number, room_id)
+                link = f"#{duplicate.number}: {url}"
+                self._tell(room_id, event_id, f"{decision.reply.strip()[:MAX_REPLY - len(link) - 2]}\n\n{link}".strip())
+                return
             read = self._feedback_read()
             if f"{room_id}#{duplicate.number}" not in read["pointed"]:
                 read["pointed"][f"{room_id}#{duplicate.number}"] = now_ms()
@@ -6168,6 +6207,22 @@ class Bot:
         if duplicate is None and decision.open:
             duplicate = find_duplicate(decision.title, open_issues)
         if duplicate is not None:
+            if decision.comment.strip() and self.github is not None and call.mode != "review":
+                room_name, _ = self._room(room_id)
+                url = self.github.comment_issue(
+                    duplicate.number,
+                    comment_body(decision.comment, room_id, room_name, local_day(now_ms())),
+                )
+                log.info("commented on #%s from %s", duplicate.number, room_id)
+                if asker is not None:
+                    self._tell(room_id, event_id, self._queue(room_id, duplicate, asker))
+                else:
+                    link = f"#{duplicate.number}: {url}"
+                    reply = decision.reply.strip()
+                    text = f"{reply[:MAX_REPLY - len(link) - 2]}\n\n{link}".strip() if reply else f"Added to {link}"
+                    self._tell(room_id, event_id, text)
+                self.store.mark_handled(event_id, "commented")
+                return
             self._tell(room_id, event_id, self._queue(room_id, duplicate, asker) if asker is not None
                        else f"That is already open as #{duplicate.number}: {duplicate.url}")
             self.store.mark_handled(event_id, "duplicate")
