@@ -30,7 +30,7 @@ import numpy as np
 import yaml
 from PIL import Image
 
-from glyph_atlas import align, guangyun, images, tables, tape
+from glyph_atlas import align, guangyun, images, pianhai, tables, tape
 from glyph_atlas.classify import Classifier
 from glyph_atlas.detect import Detector
 from glyph_atlas.importers.honkoku_data import canvas_page, canvases, fetch_manifest
@@ -77,7 +77,7 @@ class StreamEntry:
     meta: dict
 
 
-def read_stream(kind: str, table: Path) -> list[StreamEntry]:
+def read_stream(kind: str, table: Path, edition: str | None = None) -> list[StreamEntry]:
     """Read a headword table into one ordered list of `StreamEntry` records."""
     if kind == "guangyun":
         by_leaf = guangyun.read_entries(table)
@@ -104,6 +104,18 @@ def read_stream(kind: str, table: Path) -> list[StreamEntry]:
                         meta=meta,
                     ))
         return out
+    if kind == "pianhai":
+        return [
+            StreamEntry(
+                entry_id=e.entry_id,
+                volume=e.volume,
+                char=e.char,
+                gloss=e.gloss,
+                encoded=e.encoded,
+                meta={"entry_id": e.entry_id, **e.meta},
+            )
+            for e in pianhai.read_entries(table, edition=edition)
+        ]
     if kind == "syp":
         tsv = table / "SYP.tsv" if table.is_dir() else table
         out = []
@@ -356,7 +368,10 @@ def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[t
                 if only is not None and leaf_no not in only:
                     continue
                 embedded = document[index].get_images(full=True)
-                url = f"https://commons.wikimedia.org/wiki/Special:FilePath/{quote(fname.replace(' ', '_'))}#page={index + 1}"
+                if copy.get("kind") == "local-pdf":
+                    url = f"{copy['repository']}#file={quote(fname)}&page={index + 1}"
+                else:
+                    url = f"https://commons.wikimedia.org/wiki/Special:FilePath/{quote(fname.replace(' ', '_'))}#page={index + 1}"
                 if len(embedded) == 1:
                     data = document.extract_image(embedded[0][0])
                 elif len(embedded) > 1:
@@ -475,7 +490,7 @@ def main() -> int:
     copy = next((c for c in source["copies"] if c["id"] == args.copy), None)
     if copy is None:
         raise SystemExit(f"{args.source}.yaml lists no copy {args.copy!r}")
-    stream = read_stream(args.reader, args.table)
+    stream = read_stream(args.reader, args.table, edition=copy.get("edition"))
     only = {int(n) for n in args.leaves.split(",")} if args.leaves else None
 
     run = align.load_run(RUN)

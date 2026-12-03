@@ -949,6 +949,8 @@ class TestLookupIsRoutedNotBudgeted:
         assert UNIT_ID_PREFIXES["gwssy-wul:"] == "guwen-sishengyun-wul"
         assert UNIT_ID_PREFIXES["lsg-nlc:"] == "liushugu-nlc"
         assert UNIT_ID_PREFIXES["kxzd-wul:"] == "kangxi-zidian-wul"
+        assert UNIT_ID_PREFIXES["ph-zhiyuan:"] == "pianhai-zhiyuan"
+        assert UNIT_ID_PREFIXES["ph-taihe:"] == "pianhai-taihe"
         assert UNIT_ID_PREFIXES["gy-photographs:"] == "guangyun-photographs"
         assert UNIT_ID_PREFIXES["eo:"] == "nogeoldae-eonhae"
         assert UNIT_ID_PREFIXES["ks:"] == "wikisource-ko-glyphs"

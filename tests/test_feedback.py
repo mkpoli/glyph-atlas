@@ -731,6 +731,8 @@ class TestShape:
         assert source_corpus_of("gwssy-wul:v01-00001:0") == "guwen-sishengyun-wul"
         assert source_corpus_of("lsg-nlc:v01-00001:0") == "liushugu-nlc"
         assert source_corpus_of("kxzd-wul:v01-00001:0") == "kangxi-zidian-wul"
+        assert source_corpus_of("ph-zhiyuan:r00001:0") == "pianhai-zhiyuan"
+        assert source_corpus_of("ph-taihe:r00001:0") == "pianhai-taihe"
         assert source_corpus_of("gy-photographs:w107b0601:0") == "guangyun-photographs"
         assert source_corpus_of("eo:0123456789abcdef0123") == "nogeoldae-eonhae"
         assert source_corpus_of("ks:0123456789abcdef0123") == "wikisource-ko-glyphs"

@@ -1391,7 +1391,7 @@ def _char_of_codepoint(cp: str | None) -> str | None:
 #: Unit tables that carry a real box, and the corpus that owns each.
 UNIT_CORPORA = ("codh-full", "hilab", "kokatsuji", "honkoku-lines", "ainu-records", "hng", "hng-kiridashi",
                 "glossary-headwords", "hdic-krm", "hdic-ktb", "hdic-tsj", "nogeoldae-eonhae",
-                "wikisource-ko-glyphs", "guangyun-photographs", "guangyun-ioc", "guangyun-song", "guangyun-jusong", "guangyun-naj", "longkan-song", "longkan-goryeo", "longkan-koten", "yupian-jin", "yupian-yuan", "yupian-ming", "jiyun-song", "jiyun-qing", "jiyun-tianyige", "jiyun-wul", "leipian-zhsy", "leipian-qing", "leipian-guangxu", "wuyin-jiyun-jin", "wuyin-jiyun-yuan", "wuyin-jiyun-ming", "yunhui-zhsy", "hongwu-zhengyun-commons", "wujing-wenzi-wul", "jiujing-ziyang-wul", "ganlu-zishu-ndl", "peixi-nlc", "hanjian-naj", "guwen-sishengyun-wul", "liushugu-nlc", "kangxi-zidian-wul")
+                "wikisource-ko-glyphs", "guangyun-photographs", "guangyun-ioc", "guangyun-song", "guangyun-jusong", "guangyun-naj", "longkan-song", "longkan-goryeo", "longkan-koten", "yupian-jin", "yupian-yuan", "yupian-ming", "jiyun-song", "jiyun-qing", "jiyun-tianyige", "jiyun-wul", "leipian-zhsy", "leipian-qing", "leipian-guangxu", "wuyin-jiyun-jin", "wuyin-jiyun-yuan", "wuyin-jiyun-ming", "yunhui-zhsy", "hongwu-zhengyun-commons", "wujing-wenzi-wul", "jiujing-ziyang-wul", "ganlu-zishu-ndl", "peixi-nlc", "hanjian-naj", "guwen-sishengyun-wul", "liushugu-nlc", "kangxi-zidian-wul", "pianhai-zhiyuan", "pianhai-taihe")
 
 #: Rows read per scanner batch. Small enough that a common character's scan stays
 #: flat in memory while still amortising the Arrow round trip.
