@@ -96,7 +96,7 @@ weekly_usd = 5.25
 context_messages = 120
 backfill_messages = 200
 min_confidence = 0.7
-max_issues_per_day = 5
+max_issues_per_day = 20
 # Feedback about the community's sites and tools is filed without anyone asking, at most three of
 # the day's issues.
 file_feedback = true
