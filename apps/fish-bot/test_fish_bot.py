@@ -4729,7 +4729,7 @@ def test_playful_nicknames_call_the_bot():
     assert "笨魚" in fish_bot.call_of(event("大肥魚，笨魚是誰？"), USER, "大肥魚", (), fish_bot.DEFAULT_ALIASES).prompt
     for prose in (
         "今天吃鯨魚", "減肥魚", "紅燒肥魚塊", "今晚吃了个大肥鱼头", "大肥鱼V4发布了",
-        "日本鯨類研究所の発表", "這本魚類圖鑑很好看", "那隻鯨魚好大", "死魚眼", "臭魚爛蝦",
+        "日本鯨類研究所の発表", "這本魚類圖鑑很好看", "死魚眼", "臭魚爛蝦",
     ):
         assert fish_bot.call_of(event(prose), USER, "大肥魚", (), fish_bot.DEFAULT_ALIASES) is None, prose
 
@@ -4801,10 +4801,12 @@ def test_search_chat_finds_earlier_images_and_compendium_inlines_mxc(tmp_path):
 
 
 def test_jp_fish_nicknames_gate_string_bool_and_whoami_retry(tmp_path):
-    # Japanese fish nicknames match while plain food does not.
-    for line in ("おい魚🐟、改善を！", "魚🐟見て", "魚さんおはよう", "魚ちゃんこれなに"):
+    # Broad fish/whale words in CJK, kana, Korean, and emoji call the bot.
+    for line in (
+        "おい魚🐟、改善を！", "バカ魚", "ばかさかな", "馬鹿魚", "馬鹿さかな",
+        "うお", "さかな", "魚", "くじら", "鯨", "물고기", "고래", "🐟",
+    ):
         assert fish_bot.call_of(event(line), USER, "大肥魚", (), fish_bot.DEFAULT_ALIASES) is not None, line
-    assert fish_bot.call_of(event("お魚を食べる"), USER, "大肥魚", (), fish_bot.DEFAULT_ALIASES) is None
 
     # DeepSeek.gate coerces string booleans ("true"/"false").
     class StringBoolDeepSeek(fish_bot.DeepSeek):
