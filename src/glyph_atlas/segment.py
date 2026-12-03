@@ -151,11 +151,26 @@ def cut_page(detections: Sequence[Detection], image, classifier, framing: cut.Lo
 
 def cut_inner_areas(image, detector, classifier, framing: cut.Logistic, *,
                     sized: bool = True, refiner: Any = None, margin: float = MARGIN,
-                    min_probability: float = MIN_PROBABILITY) -> list[Piece]:
-    """Detect and cut characters inside each inner text area found by `glyph_cutter.layout`."""
+                    min_probability: float = MIN_PROBABILITY, profile: str = "auto") -> list[Piece]:
+    """Detect and cut characters inside each inner text area found by `glyph_cutter.layout`.
+
+    When `profile == "framed"` and no kyokaku border is detected, falls back to full-page detection
+    so borderless or low-contrast pages do not drop outer columns.
+    """
     from glyph_cutter import layout
 
-    page_layout = layout.analyze(image)
+    from .layout_profile import cutter_profile
+
+    cp = cutter_profile(profile)
+    try:
+        page_layout = layout.analyze(image, profile=cp)
+    except TypeError:
+        page_layout = layout.analyze(image)
+    if profile == "framed" and not page_layout.has_border:
+        found = detector.boxes_sized(image) if sized else detector.boxes(image)
+        detections = [Detection(box=box, score=float(score)) for box, score in found]
+        return cut_page(detections, image, classifier, framing, refiner=refiner,
+                        margin=margin, min_probability=min_probability)
     pieces: list[Piece] = []
     for inner in page_layout.inner_areas:
         x0 = max(0, int(inner.x) - INNER_PAD)
