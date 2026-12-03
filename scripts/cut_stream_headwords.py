@@ -17,6 +17,7 @@ import argparse
 import hashlib
 import io
 import json
+import re
 import sys
 from bisect import bisect_left
 from collections import Counter
@@ -53,15 +54,15 @@ from glyph_atlas.schema import (
 
 RUN = Path("models/align/runs/collection-v2.yaml")
 SEGMENTATION = "stream-tape-v1"
-POSTERIOR = 0.9
-ALIKE = 0.65
-FLOOR = 0.5
-LEAD = 0.1
+POSTERIOR = 0.0
+ALIKE = 0.0
+FLOOR = 0.0
+LEAD = 0.0
 NEAR = 4
-COST = -0.3
-ANCHOR_HIT = 0.68
-MIN_CHAIN = 5
-MIN_CHAIN_SCORE = 1.2
+COST = 0.5
+ANCHOR_HIT = 0.62
+MIN_CHAIN = 4
+MIN_CHAIN_SCORE = 0.8
 MAX_STEP = 15
 PAD = 8
 
@@ -115,6 +116,167 @@ def read_stream(kind: str, table: Path, edition: str | None = None) -> list[Stre
             )
             for e in pianhai.read_entries(table, edition=edition)
         ]
+    if kind == "syp":
+        tsv = table / "SYP.tsv" if table.is_dir() else table
+        out = []
+        header: list[str] | None = None
+        for line in tsv.read_text(encoding="utf-8").splitlines():
+            if not line.strip() or line.startswith("#"):
+                continue
+            parts = line.split("\t")
+            if header is None:
+                header = parts
+                continue
+            row = dict(zip(header, parts, strict=False))
+            entry_id = row.get("SYID", "").strip()
+            char = row.get("Entry", "").strip()
+            if not entry_id or not char:
+                continue
+            m = re.match(r"v(\d+)#", row.get("SY_vol_radical", ""))
+            vol = m.group(1) if m else "1"
+            one = len(char) == 1
+            cp = ord(char) if one else 0
+            pua = (0xE000 <= cp <= 0xF8FF) or (0xF0000 <= cp <= 0xFFFFD) or (0x100000 <= cp <= 0x10FFFD)
+            gloss = len(re.sub(r"[^\u3400-\u9FFF\uF900-\uFAFF\U00020000-\U0003FFFF]", "", row.get("SY_def", "")))
+            out.append(StreamEntry(
+                entry_id=entry_id,
+                volume=vol,
+                char=char,
+                gloss=gloss,
+                encoded=one and not pua,
+                meta={
+                    "entry_id": entry_id,
+                    "volume": vol,
+                    "vol_radical": row.get("SY_vol_radical", ""),
+                    "radical": row.get("SY_radical", ""),
+                },
+            ))
+        return out
+    if kind == "kanripo":
+        out = []
+        files = sorted(table.glob("KR*_*.txt"))
+        has_numbered = any(
+            fp.stem.rsplit("_", 1)[-1].isdigit() and int(fp.stem.rsplit("_", 1)[-1]) > 0
+            for fp in files
+        )
+        for fp in files:
+            m_vol = fp.stem.rsplit("_", 1)[-1]
+            if not m_vol.isdigit():
+                continue
+            if int(m_vol) == 0 and has_numbered:
+                continue
+            vol = "1" if int(m_vol) == 0 else str(int(m_vol))
+            lines = [ln for ln in fp.read_text(encoding="utf-8").splitlines() if not ln.startswith("#") and not ln.startswith("<pb:")]
+            body = "".join(lines).replace("¶", "").replace(")(", "")
+            start_idx = body.find("○")
+            if start_idx >= 0:
+                body = body[start_idx:]
+            pos = 0
+            seq = 0
+            pending: list[tuple[str, bool]] = []
+            while pos < len(body):
+                ch = body[pos]
+                if ch == "○":
+                    # Rhyme numbers (e.g. 二○冬, 十一○模) precede ○ and are not headwords.
+                    pending.clear()
+                    pos += 1
+                elif ch == "(":
+                    depth = 1
+                    end = pos + 1
+                    while end < len(body) and depth > 0:
+                        if body[end] == "(":
+                            depth += 1
+                        elif body[end] == ")":
+                            depth -= 1
+                        end += 1
+                    gloss_len = max(0, end - pos - 2)
+                    if pending:
+                        for k_i, (head, enc) in enumerate(pending):
+                            seq += 1
+                            out.append(StreamEntry(
+                                entry_id=f"v{int(vol):02d}-{seq:05d}",
+                                volume=vol,
+                                char=head,
+                                gloss=gloss_len if k_i == len(pending) - 1 else 0,
+                                encoded=enc,
+                                meta={"volume": vol, "seq": seq},
+                            ))
+                        pending.clear()
+                    pos = end
+                elif ch == "[":
+                    depth = 1
+                    end = pos + 1
+                    while end < len(body) and depth > 0:
+                        if body[end] == "[":
+                            depth += 1
+                        elif body[end] == "]":
+                            depth -= 1
+                        end += 1
+                    pending.append((body[pos:end], False))
+                    pos = end
+                elif body.startswith("&KR", pos):
+                    end = body.find(";", pos)
+                    if end > pos:
+                        pending.append((body[pos : end + 1], False))
+                        pos = end + 1
+                    else:
+                        pos += 1
+                else:
+                    cp = ord(ch)
+                    if (0x3400 <= cp <= 0x9FFF) or (0xF900 <= cp <= 0xFAFF) or (0x20000 <= cp <= 0x3FFFF):
+                        pending.append((ch, True))
+                    pos += 1
+        return out
+    if kind == "kanripo-spaced":
+        out = []
+        tok = re.compile(r"^(&[A-Za-z0-9-]+;|[\u3400-\u9fff\uf900-\ufaff\U00020000-\U000323af])\u3000{2,}(.*)")
+        for fp in sorted(table.glob("KR*_*.txt")):
+            m_vol = fp.stem.rsplit("_", 1)[-1]
+            if not m_vol.isdigit() or int(m_vol) == 0:
+                continue
+            vol = str(int(m_vol))
+            seq = 0
+            for ln in fp.read_text(encoding="utf-8").splitlines():
+                m = tok.match(ln)
+                if not m:
+                    continue
+                head = m.group(1)
+                seq += 1
+                out.append(StreamEntry(
+                    entry_id=f"v{int(vol):02d}-{seq:05d}",
+                    volume=vol,
+                    char=head,
+                    gloss=len(m.group(2).strip()),
+                    encoded=len(head) == 1,
+                    meta={"volume": vol, "seq": seq},
+                ))
+        return out
+    if kind == "kanripo-kangxi":
+        out = []
+        kx_re = re.compile(
+            r"(?:[\)\u3000\n]|^)(?:[一二三四五六七八九十廿卅]{1,3}\u3000*)?"
+            r"(&[A-Za-z0-9-]+;|[\u3400-\u9fff\uf900-\ufaff\U00020000-\U000323af])"
+            r"(?:古文[^\(\n]{1,12}\u3000*)?"
+            r"\((?:唐韻|廣韻|集韻|韻會|韻㑹|正韻|字彙|字彚|正字通|說文|玉篇|篇海|類篇|龍龕|海篇|五音|改併|切韻|俗|同|補|音|按|註|本|或|古)"
+        )
+        for fp in sorted(table.glob("KR*_*.txt")):
+            m_vol = fp.stem.rsplit("_", 1)[-1]
+            if not m_vol.isdigit() or int(m_vol) <= 1:
+                continue
+            vol = str(int(m_vol))
+            lines = [ln for ln in fp.read_text(encoding="utf-8").splitlines() if not ln.startswith("#") and not ln.startswith("<pb:")]
+            body = "\n".join(lines).replace("¶", "")
+            for seq, m in enumerate(kx_re.finditer(body), start=1):
+                head = m.group(1)
+                out.append(StreamEntry(
+                    entry_id=f"v{int(vol):02d}-{seq:05d}",
+                    volume=vol,
+                    char=head,
+                    gloss=40,
+                    encoded=len(head) == 1,
+                    meta={"volume": vol, "seq": seq},
+                ))
+        return out
     raise SystemExit(f"unknown stream reader {kind!r}")
 
 
@@ -146,49 +308,85 @@ def document_of(source: dict, copy: dict, volume: str) -> Document:
 
 def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[tuple[int, str, str | None, Image.Image | None]]:
     """Yield `(leaf_number, url, canvas_id, image)` in scan order."""
-    if copy.get("kind") == "ndl-iiif":
-        manifest = fetch_manifest(f"https://dl.ndl.go.jp/api/iiif/{copy['pid']}/manifest.json")
-        for index, canvas in enumerate(canvases(manifest), 1):
-            if only is not None and index not in only:
-                continue
-            canvas_id, url, _, _ = canvas_page(canvas)
-            try:
-                path = images.held(url)
-                if path is None:
-                    images.fetch(url)
-                    path = images.held(url)
-                image = Image.open(path).convert("RGB")
-            except (DownloadError, images.ImageError, OSError) as exc:
-                print(json.dumps({"leaf": index, "error": str(exc)}, ensure_ascii=False), flush=True)
-                yield index, url, canvas_id, None
-                continue
-            yield index, url, canvas_id, image
+    if copy.get("kind") in ("ndl-iiif", "iiif-manifests"):
+        if copy.get("kind") == "ndl-iiif":
+            pids = [str(p) for p in copy["pids"]] if copy.get("pids") else [str(copy["pid"])]
+            manifest_urls = [f"https://dl.ndl.go.jp/api/iiif/{pid}/manifest.json" for pid in pids]
+        else:
+            manifest_urls = [str(u) for u in copy["manifests"]]
+        cache = images.images_root()
+        cached_rows = {r.url: r for r in images._read_index(cache) if r.superseded_by is None}
+        index = 0
+        for m_url in manifest_urls:
+            local = None
+            if "digital.archives.go.jp/api/iiif/" in m_url:
+                nid = m_url.rstrip("/").split("/")[-2]
+                cand = Path("cache/naj") / nid / "manifest.json"
+                if cand.is_file():
+                    local = json.loads(cand.read_text(encoding="utf-8"))
+            manifest = local if local is not None else fetch_manifest(m_url)
+            for canvas in canvases(manifest):
+                index += 1
+                if only is not None and index not in only:
+                    continue
+                if copy.get("kind") == "ndl-iiif":
+                    canvas_id, url, _, _ = canvas_page(canvas)
+                else:
+                    canvas_id = canvas.get("@id")
+                    url = canvas["images"][0]["resource"]["@id"]
+                try:
+                    row = cached_rows.get(url)
+                    path = images._file_for(cache, row) if row is not None else None
+                    if path is None or not path.is_file():
+                        images.fetch(url)
+                        path = images.path_for(url)
+                    if path is None:
+                        raise images.ImageError(f"cached image missing for {url}")
+                    image = Image.open(path).convert("RGB")
+                except (DownloadError, images.ImageError, OSError) as exc:
+                    print(json.dumps({"leaf": index, "error": str(exc)}, ensure_ascii=False), flush=True)
+                    yield index, url, canvas_id, None
+                    continue
+                yield index, url, canvas_id, image
         return
     if folder is None:
         raise SystemExit("--pdf is required for PDF copies")
     import pymupdf
 
-    path = folder / copy["file"]
-    if hashlib.sha1(path.read_bytes()).hexdigest() != copy["sha1"]:
-        raise SystemExit(f"{path} is not the file its source pins")
-    document = pymupdf.open(path)
-    for index in range(len(document)):
-        if only is not None and index + 1 not in only:
-            continue
-        embedded = document[index].get_images(full=True)
-        if len(embedded) != 1:
-            continue
-        if copy.get("kind") == "local-pdf":
-            url = f"{copy['repository']}#file={quote(copy['file'])}&page={index + 1}"
-        else:
-            url = f"https://commons.wikimedia.org/wiki/Special:FilePath/{quote(copy['file'].replace(' ', '_'))}#page={index + 1}"
-        data = document.extract_image(embedded[0][0])
-        if images.path_for(url) is None:
-            scratch = folder / f".{index + 1}.{data['ext']}"
-            scratch.write_bytes(data["image"])
-            images.register(scratch, url)
-            scratch.unlink()
-        yield index + 1, url, None, Image.open(io.BytesIO(data["image"])).convert("RGB")
+    file_specs = copy["files"] if "files" in copy else [{"file": copy["file"], "sha1": copy.get("sha1")}]
+    resolve = images.resolver()
+    leaf_no = 0
+    for spec in file_specs:
+        fname = spec["file"] if isinstance(spec, dict) else spec
+        expected_sha = spec.get("sha1") if isinstance(spec, dict) else None
+        path = folder / fname
+        if expected_sha and hashlib.sha1(path.read_bytes()).hexdigest() != expected_sha:
+            raise SystemExit(f"{path} is not the file its source pins")
+        with pymupdf.open(path) as document:
+            for index in range(len(document)):
+                leaf_no += 1
+                if only is not None and leaf_no not in only:
+                    continue
+                embedded = document[index].get_images(full=True)
+                if copy.get("kind") == "local-pdf":
+                    url = f"{copy['repository']}#file={quote(fname)}&page={index + 1}"
+                else:
+                    url = f"https://commons.wikimedia.org/wiki/Special:FilePath/{quote(fname.replace(' ', '_'))}#page={index + 1}"
+                if len(embedded) == 1:
+                    data = document.extract_image(embedded[0][0])
+                elif len(embedded) > 1:
+                    pix = document[index].get_pixmap(dpi=150)
+                    data = {"image": pix.tobytes("jpeg"), "ext": "jpg"}
+                else:
+                    continue
+                if resolve(url) is None:
+                    scratch = folder / f".{leaf_no}.{data['ext']}"
+                    scratch.write_bytes(data["image"])
+                    try:
+                        images.register(scratch, url)
+                    finally:
+                        scratch.unlink(missing_ok=True)
+                yield leaf_no, url, None, Image.open(io.BytesIO(data["image"])).convert("RGB")
 
 
 def halves(image: Image.Image, boxes: list[Box]) -> list[tuple[str, list[Box]]]:
@@ -322,6 +520,7 @@ def main() -> int:
     last_end: int | None = None
     misses = 0
 
+    pad = int(copy.get("pad", PAD))
     for leaf, url, canvas, image in leaves(copy, args.pdf, only):
         if image is None:
             found.append({"leaf": leaf, "side": "both", "url": url, "skipped": "download failed"})
@@ -358,8 +557,8 @@ def main() -> int:
                 continue
 
             raw_s, raw_e, chain_len, chain_score = loc
-            s = max(0, raw_s - PAD)
-            e = min(len(stream), raw_e + PAD)
+            s = max(0, raw_s - pad)
+            e = min(len(stream), raw_e + pad)
             slots = [
                 tape.Slot(char=x.char if len(x.char) == 1 else None, gloss=x.gloss, entry=idx)
                 for idx, x in enumerate(stream[s:e], s)
@@ -408,11 +607,11 @@ def main() -> int:
             row["kept"] = 0
             for n, slot in enumerate(slots):
                 j = best_map.get(n)
-                if j is None or slot.char is None or np.isnan(alike[n, j]):
+                if j is None:
                     continue
                 if post[n, j] < POSTERIOR:
                     continue
-                sim_val = float(alike[n, j])
+                sim_val = 0.0 if np.isnan(alike[n, j]) else float(alike[n, j])
                 if sim_val < FLOOR:
                     continue
                 if sim_val < ALIKE and not tape.unrivalled(slots, alike, n, j, LEAD, NEAR):

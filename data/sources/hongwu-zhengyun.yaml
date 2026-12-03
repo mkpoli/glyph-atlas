@@ -1,0 +1,73 @@
+id: hongwu-zhengyun
+corpus: hongwu-zhengyun
+prefix: hwzy
+name: 洪武正韻字頭表（漢籍リポジトリ KR1j0068）
+publisher: Kanseki Repository (Kanripo)
+kind: transcription-corpus
+url: https://github.com/kanripo/KR1j0068
+revision: 41bc2403115e1a97be99c3a531604ba28f2310d9
+licence: CC-BY-SA-4.0
+licence_evidence: https://www.kanripo.org/
+attribution: Kanseki Repository (Kanripo) KR1j0068『洪武正韻』(CC BY-SA 4.0)
+format:
+  table: "KR1j0068_001.txt..KR1j0068_016.txt: Kanripo WYG transcription with inline parenthesized double-column glosses"
+title: 洪武正韻
+work: 洪武正韻
+printing: 欽定四庫全書本
+volumes:
+  "1": 卷一
+  "2": 卷二
+  "3": 卷三
+  "4": 卷四
+  "5": 卷五
+  "6": 卷六
+  "7": 卷七
+  "8": 卷八
+  "9": 卷九
+  "10": 卷十
+  "11": 卷十一
+  "12": 卷十二
+  "13": 卷十三
+  "14": 卷十四
+  "15": 卷十五
+  "16": 卷十六
+register: kanbun
+copies:
+  - id: commons
+    of: 影印本
+    printing: 欽定四庫全書本
+    title: 洪武正韻 十六卷（欽定四庫全書本）
+    kind: commons-pdf
+    files:
+      - 洪武正韻卷一.pdf
+      - 洪武正韻卷二~卷四.pdf
+      - 洪武正韻卷五~卷七.pdf
+      - 洪武正韻卷八~卷九.pdf
+      - 洪武正韻卷十~卷十一.pdf
+      - 洪武正韻卷十二~卷十三.pdf
+      - 洪武正韻卷十四~卷十六.pdf
+    repository: https://commons.wikimedia.org/wiki/File:洪武正韻卷一.pdf
+    holder: Wikimedia Commons
+    attribution: 洪武正韻十六卷欽定四庫全書本影印（Wikimedia Commons）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:洪武正韻卷一.pdf
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 0.6
+    pitch: [60, 220]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 清乾隆間欽定四庫全書寫本影印
+        start: 1773
+        end: 1782
+        kind: copying
+        evidence: 封面題「四庫全書」、版心題「欽定四庫全書」（Wikimedia Commons 洪武正韻卷一.pdf）
+dating:
+  - literal: 明洪武八年（1375）樂韶鳳、宋濂等奉敕撰成
+    start: 1375
+    end: 1375
+    kind: composition
+    evidence: 《洪武正韻》卷首宋濂序（明洪武八年三月）及四庫全書總目提要（KR1j0068_000.txt）
+notes:
+  - "Headwords are parsed from Kanseki Repository KR1j0068 (CC BY-SA 4.0) and aligned as an ordered stream via `scripts/cut_stream_headwords.py --reader kanripo`."

@@ -42,8 +42,11 @@ CORPORA = {
     "ainu-characters": "ainu-records", "codh-full": "codh-char-shape", "kokatsuji": "codh-kokatsuji",
     "hilab": "hi-lab-kuzushiji", "hng": "hng-basic-data", "hng-kiridashi": "hng-kiridashi-data",
     "hdic-krm": "hdic-krm", "hdic-ktb": "hdic-ktb", "hdic-tsj": "hdic-tsj", "khs": "khs",
-    "guangyun-photographs": "guangyun-zecuntang", "guangyun-ioc": "guangyun-zecuntang", "guangyun-song": "guangyun-zecuntang", "guangyun-jusong": "guangyun-zecuntang",
+    "guangyun-photographs": "guangyun-zecuntang", "guangyun-ioc": "guangyun-zecuntang", "guangyun-song": "guangyun-zecuntang", "guangyun-jusong": "guangyun-zecuntang", "guangyun-naj": "guangyun-zecuntang",
     "longkan-song": "longkan-shoujing", "longkan-goryeo": "longkan-shoujing", "longkan-koten": "longkan-shoujing", "yupian-jin": "xinxiu-yupian",
+    "yupian-yuan": "daguangyi-yupian", "yupian-ming": "daguangyi-yupian", "jiyun-song": "jiyun", "leipian-zhsy": "leipian",
+    "wuyin-jiyun-yuan": "wuyin-jiyun", "wuyin-jiyun-ming": "wuyin-jiyun", "wuyin-jiyun-jin": "wuyin-jiyun", "jiyun-qing": "jiyun", "jiyun-tianyige": "jiyun", "jiyun-wul": "jiyun", "leipian-qing": "leipian", "leipian-guangxu": "leipian", "yunhui-zhsy": "yunhui",
+    "hongwu-zhengyun-commons": "hongwu-zhengyun", "wujing-wenzi-wul": "wujing-wenzi", "jiujing-ziyang-wul": "jiujing-ziyang", "ganlu-zishu-ndl": "ganlu-zishu", "peixi-nlc": "peixi", "hanjian-naj": "hanjian", "guwen-sishengyun-wul": "guwen-sishengyun", "liushugu-nlc": "liushugu", "kangxi-zidian-wul": "kangxi-zidian",
     "pianhai-zhiyuan": "pianhai", "pianhai-taihe": "pianhai",
     "codh-tensho": "codh-tensho", "hangeul-museum": "hangeul-museum", "nlk-sayeogwon": "nlk", "glossary-headwords": "nlk",
     "nogeoldae-eonhae": "nlk",
@@ -57,7 +60,7 @@ CORPORA = {
 #: from, a facsimile among them, so it is not read for these.
 OWN_DATING = frozenset({"hng", "hng-kiridashi", "hdic-krm", "hdic-ktb", "hdic-tsj", "khs", "hangeul-museum",
                         "nlk-sayeogwon", "glossary-headwords", "nogeoldae-eonhae", "guangyun-photographs",
-                        "guangyun-ioc", "guangyun-song", "guangyun-jusong", "longkan-song", "longkan-goryeo", "longkan-koten", "yupian-jin", "pianhai-zhiyuan", "pianhai-taihe"})
+                        "guangyun-ioc", "guangyun-song", "guangyun-jusong", "guangyun-naj", "longkan-song", "longkan-goryeo", "longkan-koten", "yupian-jin", "yupian-yuan", "yupian-ming", "jiyun-song", "jiyun-qing", "jiyun-tianyige", "jiyun-wul", "leipian-zhsy", "leipian-qing", "leipian-guangxu", "wuyin-jiyun-jin", "wuyin-jiyun-yuan", "wuyin-jiyun-ming", "yunhui-zhsy", "hongwu-zhengyun-commons", "wujing-wenzi-wul", "jiujing-ziyang-wul", "ganlu-zishu-ndl", "peixi-nlc", "hanjian-naj", "guwen-sishengyun-wul", "liushugu-nlc", "kangxi-zidian-wul", "pianhai-zhiyuan", "pianhai-taihe"})
 #: Origins whose dates may be written in the Japanese calendar.
 JAPANESE_ORIGINS = frozenset({"japan", "unknown", None})
 #: An importer's `dating.kind` as a claim's kind and scope.

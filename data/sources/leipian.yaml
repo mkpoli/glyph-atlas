@@ -1,0 +1,170 @@
+id: leipian
+corpus: leipian
+prefix: lp
+name: 類篇字頭表（漢籍リポジトリ KR1j0029）
+publisher: Kanseki Repository (Kanripo)
+kind: transcription-corpus
+url: https://github.com/kanripo/KR1j0029
+revision: c147a293ec2025c6ada925fd124741939df646f1
+licence: CC-BY-SA-4.0
+licence_evidence: https://www.kanripo.org/
+attribution: Kanseki Repository (Kanripo) KR1j0029『類篇』(CC BY-SA 4.0)
+format:
+  table: "KR1j0029_001.txt..KR1j0029_045.txt: Kanripo WYG transcription with inline parenthesized double-column glosses"
+title: 類篇
+work: 類篇
+printing: 清初毛氏汲古閣影宋抄本
+volumes:
+  "1": 卷一
+  "2": 卷二
+  "3": 卷三
+  "4": 卷四
+  "5": 卷五
+  "6": 卷六
+  "7": 卷七
+  "8": 卷八
+  "9": 卷九
+  "10": 卷十
+  "11": 卷十一
+  "12": 卷十二
+  "13": 卷十三
+  "14": 卷十四
+  "15": 卷十五
+  "16": 卷十六
+  "17": 卷十七
+  "18": 卷十八
+  "19": 卷十九
+  "20": 卷二十
+  "21": 卷二十一
+  "22": 卷二十二
+  "23": 卷二十三
+  "24": 卷二十四
+  "25": 卷二十五
+  "26": 卷二十六
+  "27": 卷二十七
+  "28": 卷二十八
+  "29": 卷二十九
+  "30": 卷三十
+  "31": 卷三十一
+  "32": 卷三十二
+  "33": 卷三十三
+  "34": 卷三十四
+  "35": 卷三十五
+  "36": 卷三十六
+  "37": 卷三十七
+  "38": 卷三十八
+  "39": 卷三十九
+  "40": 卷四十
+  "41": 卷四十一
+  "42": 卷四十二
+  "43": 卷四十三
+  "44": 卷四十四
+  "45": 卷四十五
+register: kanbun
+copies:
+  - id: zhsy
+    of: 中國國家圖書館藏
+    printing: 清初毛氏汲古閣影宋抄本
+    title: 類篇 四十五卷 清初毛氏汲古閣影宋抄本（中華再造善本影印）
+    kind: commons-pdf
+    file: ZHSY100362 類篇 宋司馬光等撰 清初毛氏汲古閣影宋抄本.pdf
+    sha1: 228cb8e969ef89bce5a926bab67ae0894e3c9b76
+    repository: https://commons.wikimedia.org/wiki/File:ZHSY100362_類篇_宋司馬光等撰_清初毛氏汲古閣影宋抄本.pdf
+    holder: 中國國家圖書館
+    attribution: 中國國家圖書館藏清初毛氏汲古閣影宋抄本，中華再造善本影印（Wikimedia Commons ZHSY100362）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:ZHSY100362_類篇_宋司馬光等撰_清初毛氏汲古閣影宋抄本.pdf
+    image_kind: flat-reproduction
+    enlarge: 2
+    scale: 0.6
+    pitch: [45, 140]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 清初毛氏汲古閣影宋抄本
+        start: 1644
+        end: 1661
+        kind: publication
+        evidence: 中華再造善本著錄（Wikimedia Commons ZHSY100362）
+  - id: qing
+    of: 天津圖書館藏
+    printing: 清康熙四十五年揚州詩局刻本
+    title: 類篇 四十五卷 清康熙四十五年（1706）揚州詩局刻本（全14冊）
+    kind: commons-pdf
+    files:
+      - NLC892-GBZX0301012293-286461 類篇四十五卷 十卷 第1冊.pdf
+      - NLC892-GBZX0301012293-286511 類篇四十五卷 十卷 第2冊.pdf
+      - NLC892-GBZX0301012293-286512 類篇四十五卷 十卷 第3冊.pdf
+      - NLC892-GBZX0301012293-286513 類篇四十五卷 十卷 第4冊.pdf
+      - NLC892-GBZX0301012293-286564 類篇四十五卷 十卷 第5冊.pdf
+      - NLC892-GBZX0301012293-286565 類篇四十五卷 十卷 第6冊.pdf
+      - NLC892-GBZX0301012293-286566 類篇四十五卷 十卷 第7冊.pdf
+      - NLC892-GBZX0301012293-286567 類篇四十五卷 十卷 第8冊.pdf
+      - NLC892-GBZX0301012293-286619 類篇四十五卷 十卷 第9冊.pdf
+      - NLC892-GBZX0301012293-286616 類篇四十五卷 十卷 第10冊.pdf
+      - NLC892-GBZX0301012293-286617 類篇四十五卷 十卷 第11冊.pdf
+      - NLC892-GBZX0301012293-286618 類篇四十五卷 十卷 第12冊.pdf
+      - NLC892-GBZX0301012293-286680 類篇四十五卷 十卷 第13冊.pdf
+      - NLC892-GBZX0301012293-286681 類篇四十五卷 十卷 第14冊.pdf
+    repository: https://commons.wikimedia.org/wiki/File:NLC892-GBZX0301012293-286461_類篇四十五卷_十卷_第1冊.pdf
+    holder: 天津圖書館
+    attribution: 天津圖書館藏清康熙四十五年（1706）揚州詩局刻本（Wikimedia Commons NLC892-GBZX0301012293）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:NLC892-GBZX0301012293-286461_類篇四十五卷_十卷_第1冊.pdf
+    image_kind: flat-reproduction
+    enlarge: 2
+    scale: 0.6
+    pitch: [45, 180]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 清康熙四十五年揚州詩局刻本
+        start: 1706
+        end: 1706
+        kind: publication
+        evidence: 天津圖書館古籍著錄（Wikimedia Commons NLC892-GBZX0301012293）
+  - id: guangxu
+    of: 中國國家圖書館藏
+    printing: 清光緒二年歸安姚覲元川東官舍刻本
+    title: 類篇 十五卷 清光緒二年（1876）歸安姚覲元川東官舍刻本
+    kind: commons-pdf
+    files:
+      - NLC892-312002104694-328181 類篇 十五卷 第1冊.pdf
+      - NLC892-312002104694-328182 類篇 十五卷 第2冊.pdf
+      - NLC892-312002104694-328183 類篇 十五卷 第3冊.pdf
+      - NLC892-312002104694-328184 類篇 十五卷 第4冊.pdf
+      - NLC892-312002104694-328185 類篇 十五卷 第5冊.pdf
+      - NLC892-312002104694-328186 類篇 十五卷 第6冊.pdf
+      - NLC892-312002104694-328187 類篇 十五卷 第7冊.pdf
+      - NLC892-312002104694-328188 類篇 十五卷 第8冊.pdf
+      - NLC892-312002104694-328189 類篇 十五卷 第9冊.pdf
+      - NLC892-312002104694-328190 類篇 十五卷 第10冊.pdf
+      - NLC892-312002104694-328191 類篇 十五卷 第11冊.pdf
+      - NLC892-312002104694-328192 類篇 十五卷 第12冊.pdf
+      - NLC892-312002104694-328193 類篇 十五卷 第13冊.pdf
+      - NLC892-312002104694-328194 類篇 十五卷 第14冊.pdf
+    repository: https://commons.wikimedia.org/wiki/File:NLC892-312002104694-328181_類篇_十五卷_第1冊.pdf
+    holder: 中國國家圖書館
+    attribution: 中國國家圖書館藏清光緒二年（1876）歸安姚覲元川東官舍刻本（Wikimedia Commons NLC892-312002104694）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:NLC892-312002104694-328181_類篇_十五卷_第1冊.pdf
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 0.6
+    pitch: [90, 260]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 清光緒二年歸安姚覲元川東官舍刻本
+        start: 1876
+        end: 1876
+        kind: publication
+        evidence: 中國國家圖書館古籍著錄（Wikimedia Commons NLC892-312002104694）
+dating:
+  - literal: 寶元二年奏修、治平三年司馬光上進
+    start: 1039
+    end: 1066
+    kind: composition
+    evidence: 四庫全書總目提要及《類篇》附記（KR1j0029_000.txt、KR1j0029_046.txt）
+notes:
+  - "Headwords (including unencoded `&KR...;` and `[...]` tokens) are parsed from Kanseki Repository KR1j0029 (CC BY-SA 4.0) and aligned as an ordered stream via `scripts/cut_stream_headwords.py --reader kanripo`."

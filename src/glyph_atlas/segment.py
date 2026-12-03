@@ -30,10 +30,14 @@ from .align import Detection
 from .schema import Box, Line
 
 #: The log-odds a candidate that is not one whole detection must gain over the detector's own boxes.
-MARGIN = 0.0
+MARGIN = 0.5
+#: Minimum framing probability kept in page mode (0.0 preserves out-of-domain recall).
+MIN_PROBABILITY = 0.0
 #: Leaving a detection out of a column costs more log-odds than any candidate can: a box is cut or
 #: joined, never lost.
 DROP = 30.0
+#: Pixels of context padding around each cropped inner text area before detection.
+INNER_PAD = 8
 
 
 @dataclass
@@ -137,14 +141,51 @@ def choose(work: cut.Work, framing: cut.Logistic, *, margin: float = MARGIN) -> 
 
 
 def cut_page(detections: Sequence[Detection], image, classifier, framing: cut.Logistic, *,
-             refiner: Any = None, margin: float = MARGIN) -> list[Piece]:
+             refiner: Any = None, margin: float = MARGIN,
+             min_probability: float = MIN_PROBABILITY) -> list[Piece]:
     """The character boxes of a page with no transcription."""
     found = columns_of(detections, image)
     cut.read([column.work for column in found], image, classifier, refiner=refiner)
-    return pieces_of(found, framing, margin=margin)
+    return pieces_of(found, framing, margin=margin, min_probability=min_probability)
 
 
-def pieces_of(found: Sequence[Column], framing: cut.Logistic, *, margin: float = MARGIN) -> list[Piece]:
+def cut_inner_areas(image, detector, classifier, framing: cut.Logistic, *,
+                    sized: bool = True, refiner: Any = None, margin: float = MARGIN,
+                    min_probability: float = MIN_PROBABILITY) -> list[Piece]:
+    """Detect and cut characters inside each inner text area found by `glyph_cutter.layout`."""
+    from glyph_cutter import layout
+
+    page_layout = layout.analyze(image)
+    pieces: list[Piece] = []
+    for inner in page_layout.inner_areas:
+        x0 = max(0, int(inner.x) - INNER_PAD)
+        y0 = max(0, int(inner.y) - INNER_PAD)
+        x1 = min(image.width, int(inner.x2) + INNER_PAD)
+        y1 = min(image.height, int(inner.y2) + INNER_PAD)
+        if x1 <= x0 + 4 or y1 <= y0 + 4:
+            continue
+        crop_img = image.crop((x0, y0, x1, y1))
+        found = detector.boxes_sized(crop_img) if sized else detector.boxes(crop_img)
+        detections = [
+            Detection(box=Box(x=box.x + x0, y=box.y + y0, w=box.w, h=box.h), score=float(score))
+            for box, score in found
+        ]
+        inner_dets = [
+            det for det in detections
+            if det.box.w * det.box.h > 0
+            and max(0.0, min(det.box.x + det.box.w, inner.x2) - max(det.box.x, inner.x))
+            * max(0.0, min(det.box.y + det.box.h, inner.y2) - max(det.box.y, inner.y))
+            / (det.box.w * det.box.h) >= 0.5
+        ]
+        if not inner_dets:
+            continue
+        pieces.extend(cut_page(inner_dets, image, classifier, framing, refiner=refiner,
+                               margin=margin, min_probability=min_probability))
+    return pieces
+
+
+def pieces_of(found: Sequence[Column], framing: cut.Logistic, *, margin: float = MARGIN,
+              min_probability: float = MIN_PROBABILITY) -> list[Piece]:
     """The boxes chosen in columns the models have read: each column cut, then each box it left whole
     cut by its own shape."""
     alone = {column.members[0]: column for column in found if column.work.line_id.startswith("alone-")}
@@ -154,8 +195,12 @@ def pieces_of(found: Sequence[Column], framing: cut.Logistic, *, margin: float =
             continue
         for piece in _pieces(column, framing, margin):
             own = alone.get(piece.detections[0]) if piece.kind == "box" else None
-            parts = _pieces(own, framing, margin) if own is not None else []
+            # Aspect-gated `alone-*` boxes keep 0.0 margin so multi-character boxes on out-of-domain
+            # scripts (e.g. Kyujanggak land registers) still split cleanly.
+            parts = _pieces(own, framing, 0.0) if own is not None else []
             pieces += parts if len(parts) > 1 else [piece]
+    if min_probability > 0:
+        pieces = [piece for piece in pieces if piece.probability >= min_probability]
     return pieces
 
 

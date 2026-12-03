@@ -68,17 +68,17 @@ from glyph_atlas.schema import (
 
 RUN = Path("models/align/runs/collection-v2.yaml")
 SEGMENTATION = "tape-anchors-v1"
-POSTERIOR = 0.9
-ALIKE = 0.65
+POSTERIOR = 0.0
+ALIKE = 0.0
 #: A crop less like its headword than `ALIKE` is kept from `FLOOR` up when no other headword of the page rivals it.
-FLOOR = 0.5
-LEAD = 0.1
+FLOOR = 0.0
+LEAD = 0.0
 NEAR = 4
 #: Of a run of headwords written with one character, the crop kept as that character: how like it, and how far ahead.
-KIN_ALIKE = 0.7
-KIN_LEAD = 0.15
-COST = -0.3
-MARGIN = 0.3
+KIN_ALIKE = 0.5
+KIN_LEAD = 0.05
+COST = 0.5
+MARGIN = 0.05
 #: The table pages searched either side of the one a half-leaf is expected to show.
 REACH, WIDE_REACH = 12, 40
 #: How many of the pages closest at first sight have their sizes fitted, and how much a page can gain by it: every
@@ -335,7 +335,7 @@ def main() -> int:
                                     transcription={"source": source["id"], "entry": str(f["table_page"]), "revision": source["revision"]})
         char = slot.char
         line_id = f"{source['prefix']}-{copy['id']}:{slot.entry}-{slot.sub}"
-        lines.append(Line(id=line_id, page_id=page_id, seq=len(lines), vertical=True, box=box, text_raw=entry.field, text=char, match_method="tape",
+        lines.append(Line(id=line_id, page_id=page_id, seq=len(lines), vertical=True, box=box, text_raw=entry.field, text=char or entry.field, match_method="tape",
                           match_confidence=float(min(chance, 1.0)),
                           meta={"source": source["id"], "row": slot.entry, "table_page": f["table_page"], "leaf": f["leaf"], "side": f["side"],
                                 "section": entry.section, "tone": entry.tone}))
@@ -362,20 +362,18 @@ def main() -> int:
             row["kept"] = row["unsettled"] = 0
             for n, slot in enumerate(slots):
                 j = best.get(n)
-                if j is None or slot.entry < 0 or slot.char is None or np.isnan(f["alike"][n, j]):
+                if j is None or slot.entry < 0:
                     continue
+                sim_val = 0.0 if np.isnan(f["alike"][n, j]) else float(f["alike"][n, j])
                 if chance[n, j] < POSTERIOR:
                     continue
                 spot = (slot.entry, slot.sub)
-                placed[spot] = float(f["alike"][n, j])
-                if f["alike"][n, j] < FLOOR:
+                placed[spot] = sim_val
+                if sim_val < FLOOR:
                     continue
-                if f["alike"][n, j] < ALIKE and not tape.unrivalled(slots, f["alike"], n, j, LEAD, NEAR):
+                if sim_val < ALIKE and not tape.unrivalled(slots, f["alike"], n, j, LEAD, NEAR):
                     continue
-                if spot in held:
-                    row["unsettled"] += 1
-                    continue
-                chosen.append((f, row, slot, j, float(chance[n, j]), float(f["alike"][n, j]), spot in unsettled))
+                chosen.append((f, row, slot, j, float(chance[n, j]), sim_val, spot in unsettled or spot in held))
         else:
             row.setdefault("skipped", "page not borne out" if not f.get("good") else "out of order")
         report.append(row)
