@@ -983,6 +983,7 @@
   /** Whether every crop of a run's place is confirmed. */
   const runChecked = run => Boolean(run.crops?.length) && run.crops.every(crop => crop.state === 'checked')
   const runsChosen = $derived(runTiles.filter(run => selected.has(run.id) && selectable(run)))
+  const confirmable = $derived(selecting && selected.size ? confirmationPlan(chosenCrops(display, runsChosen, selected)).crops.length : 0)
   function startSelecting() { selecting = true; bulkError = '' }
   function stopSelecting() { selecting = false; clearSelection() }
   /** Toggle the tile at `index`, or with `range` take every tile from the last one toggled to it. */
@@ -1244,9 +1245,9 @@
       runsChanged()
       readGroupStats()
     }
-    // What was sent, kept or reported leaves the selection.
+    // What was sent, kept or reported (except unlabelled crops, which stay selected to be assigned) leaves the selection.
     const handled = new Set([...answered.map(({ item }) => item), ...kept].flatMap(batch => batch.crops).map(item => item.id)
-      .concat(plan.report.map(entry => entry.id)))
+      .concat(plan.report.filter(entry => entry.reason !== 'unlabelled').map(entry => entry.id)))
     for (const run of runs) if (run.crops.every(crop => handled.has(crop.id))) handled.add(run.id)
     // A run chosen whose place is gone, or could not be read, has nothing left to send.
     const gone = id => id.startsWith('run:') && !runs.some(run => run.id === id)
@@ -1660,7 +1661,7 @@
     {:else}{#each sections as section (section.key)}{#if section.heading}{@render sectionHeading(section)}{/if}<div class="collage-block" style={section.block}>{#each section.tiles.filter(([, i]) => i < reach) as [item, i, style] (item.id)}{@render tile(item, i, style)}{/each}</div>{#if section.head?.book?.next}{@render bookMore(section.head)}{/if}{/each}{/if}
   </div>
   {#if !choosing && !loading && !sections.length}<div class="empty"><span class="empty-mark">{picked || (settled && settled.total === 0) ? '∅' : flagged ? '✓' : '∅'}</span><h2>{#if picked}<ScriptLine line={withText(corpusFault ? 'explore.empty.samplesFailed' : 'explore.empty.noOccurrenceOf', 'char', { char: galleryName(subject ?? picked) })} />{:else if settled && settled.total === 0}{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}{@render term()}{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}{:else}{flagged ? t('explore.empty.nothingFlagged') : t('explore.empty.noCharacters')}{/if}</h2>{#if query}<button class="primary" onclick={clearQuery}>{t('explore.clearSearch')}</button>{:else}<a href={localize('/review')} class="primary">{t('explore.startRound')}</a>{/if}</div>{/if}
-  {#if selecting || bulkDone || bulkError || bulkReport.length}<BulkBar {selecting} count={selected.size} runs={runsChosen.length} choices={bulkChoices} bind:target={bulkTarget} bind:style={bulkStyle} busy={bulkBusy} error={bulkError} done={bulkDone} report={bulkReport}
+  {#if selecting || bulkDone || bulkError || bulkReport.length}<BulkBar {selecting} count={selected.size} {confirmable} runs={runsChosen.length} choices={bulkChoices} bind:target={bulkTarget} bind:style={bulkStyle} busy={bulkBusy} error={bulkError} done={bulkDone} report={bulkReport}
     onconfirm={confirmSelected} onapply={applyBulk} onselectall={selectShown} onclear={clearSelection} onleave={stopSelecting} onundo={undoBulk} onopen={openReported}
     ondismiss={() => { bulkDone = null; bulkError = ''; bulkReport = [] }} />{/if}
   <div class="scroll-sentinel" bind:this={sentinel} aria-hidden="true">{#if hasMore && loading && display.length}…{/if}</div>

@@ -15,7 +15,7 @@
   import { isDescription } from '../lib/ids.js'
   import { reportByReason } from '../lib/corrections.js'
   import { t } from '../lib/i18n.svelte.js'
-  let { selecting = false, count = 0, runs = 0, choices = [], target = $bindable(''), style = $bindable(null), busy = false, error = '', done = null, report = [],
+  let { selecting = false, count = 0, confirmable = count, runs = 0, choices = [], target = $bindable(''), style = $bindable(null), busy = false, error = '', done = null, report = [],
     onconfirm, onapply, onselectall, onclear, onleave, onundo, onopen, ondismiss } = $props()
   let query = $state('')
   const groups = $derived(reportByReason(report))
@@ -25,6 +25,9 @@
   // What Apply gives the selection: the character or form chosen, the style chosen, or both.
   const applyLabel = $derived(target && style ? t('bulk.applyBoth', { char: target, style: t(`style.kind.${style}`) })
     : target ? t('bulk.apply', { char: target }) : style ? t('bulk.applyStyle', { style: t(`style.kind.${style}`) }) : t('bulk.chooseFirst'))
+  const hasApply = $derived(Boolean((target || style) && runs === 0))
+  const canConfirm = $derived(count > 0 && confirmable > 0 && !busy)
+  const canApply = $derived(count > 0 && hasApply && !busy)
   const outside = char => { const p = char.codePointAt(0); return p > 0x3000 && !(p >= 0x4e00 && p <= 0x9fff) && !(p >= 0x3040 && p <= 0x30ff) }
 </script>
 
@@ -32,11 +35,11 @@
   {#if selecting}
     <div class="bulk-row">
       <b class="bulk-count" role="status">{t('bulk.selected', { count })}</b>
-      <button class="primary bulk-confirm" disabled={!count || busy} onclick={onconfirm} title={t('bulk.looksRight.about')}><span aria-hidden="true">✓</span> {t('bulk.looksRight')}</button>
+      <button class="bulk-confirm" class:primary={!hasApply && confirmable > 0} disabled={!canConfirm} onclick={onconfirm} title={t('bulk.looksRight.about')}><span aria-hidden="true">✓</span> {t('bulk.looksRight')}</button>
       <div class="bulk-assign">
         <CharacterSearch compact bind:value={query} label={t('bulk.character.label')} placeholder={t('bulk.character.placeholder')}
-          onselect={item => { target = item.char; query = item.char }} />
-        <button disabled={!count || (!target && !style) || busy || runs > 0} title={runs ? t('bulk.apply.runs') : undefined} onclick={onapply}>{applyLabel}</button>
+          oninput={() => target = ''} onselect={item => { target = item.char; query = item.char }} />
+        <button class="bulk-apply" class:primary={hasApply} disabled={!canApply} title={runs ? t('bulk.apply.runs') : undefined} onclick={onapply}>{applyLabel}</button>
       </div>
       <IdsPick char={target} disabled={busy || runs > 0} title={runs ? t('bulk.apply.runs') : undefined} onuse={sequence => { target = sequence; query = sequence }} />
       <span class="bulk-tools">
@@ -49,7 +52,7 @@
       <div class="bulk-choices" role="group" aria-label={t('chips.forms')}>
         {#each choices as choice (choice.char)}
           <button class="bulk-choice" class:active={target === choice.char} aria-pressed={target === choice.char} disabled={busy || runs > 0}
-            title={runs ? t('bulk.apply.runs') : choice.code_point ?? choice.char} onclick={() => { target = choice.char; query = choice.char }}>
+            title={runs ? t('bulk.apply.runs') : choice.code_point ?? choice.char} onclick={() => { if (target === choice.char) { target = ''; query = '' } else { target = choice.char; query = choice.char } }}>
             {#if isDescription(choice.char)}<FormText text={choice.char} />{:else}<ScriptText text={choice.char} script={choice.script} lang="zh" titled={false} />{#if outside(choice.char)}<small class="choice-code">{choice.code_point}</small>{/if}{/if}</button>
         {/each}
       </div>
@@ -88,10 +91,10 @@
     background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 30px var(--shadow-menu);font-size:13px}
   .bulk-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
   .bulk-count{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums;min-width:7ch}
-  .bulk-confirm{white-space:nowrap;min-width:0;gap:8px;justify-content:center;padding:10px 18px}
+  .bulk-confirm{display:inline-flex;align-items:center;white-space:nowrap;min-width:0;gap:8px;justify-content:center;padding:10px 18px}
   .bulk-assign{display:flex;align-items:center;gap:8px;flex:1 1 300px;min-width:0}
   .bulk-assign :global(.character-search){flex:1;min-width:0}
-  .bulk-assign button{white-space:nowrap}
+  .bulk-apply{white-space:nowrap;padding:10px 14px;gap:8px}
   .bulk-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-left:auto}
   .bulk-leave{padding:8px 12px}
   .bulk-style{display:flex;align-items:center;gap:12px;flex-basis:100%;min-width:0}

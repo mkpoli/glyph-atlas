@@ -578,6 +578,8 @@
     const created = formStack.length > beforeCount ? formStack.at(-1) : null
     if (style && !formError) await styleChosen(marked, style, created)
   }
+  const confirmable = $derived(step === 'select' && markable.length
+    ? confirmationPlan(markable.map(id => items.find(i => i.id === id)).filter(i => i && selectable(i.id))).crops.length : 0)
   /** Confirm every selected crop as the character it is labelled with ("Looks right"), matching Explore's BulkBar. */
   async function confirmSelection() {
     if (saving || loading || step !== 'select') return
@@ -629,7 +631,7 @@
       created = pushFormDone({ kind: 'confirm', batches: saved, count: Object.keys(after).length, before, kept, claims: {} })
     }
     const unchanged = answered.flatMap(({ result }) => result.unchanged ?? [])
-    const handled = [...Object.keys(after), ...waited.map(i => i.id), ...plan.report.map(e => e.id), ...unchanged, ...refused]
+    const handled = [...Object.keys(after), ...waited.map(i => i.id), ...plan.report.filter(e => e.reason !== 'unlabelled').map(e => e.id), ...unchanged, ...refused]
     selected = without(selected, handled); choices = without(choices, handled); anchor = null
     for (const id of refused) drop(id)
     if (style && !formError && saved.length && created) await styleChosen(Object.values(after).map(i => ({ ...i, revision: null })), style, created)
@@ -1302,7 +1304,7 @@
   {/if}
 
   {#if step === 'select' && !loading && !items.length}<div class="empty"><span class="empty-mark">字</span><h2>{categories.length ? t('quiz.empty.chooseCharacter') : t('quiz.empty.allCaughtUp')}</h2>{#if categories.length}<button class="primary" onclick={() => categoryOpen = true}>{t('quiz.chooseCharacterButton')}</button>{:else}<a href={localize('/flagged')} class="primary">{t('quiz.reviewFlagged')}</a>{/if}</div>
-  {:else}<div class="quiz-actionbar">{#if step === 'select' && (markable.length || formDone || formError)}<FormBar count={markable.length} forms={barForms} grapheme={graphemeChar} busy={saving} error={formError} done={formDone} bind:style={formStyle}
+  {:else}<div class="quiz-actionbar">{#if step === 'select' && (markable.length || formDone || formError)}<FormBar count={markable.length} {confirmable} forms={barForms} grapheme={graphemeChar} busy={saving} error={formError} done={formDone} bind:style={formStyle}
     onconfirm={confirmSelection} onassign={markSelection} onstyle={styleSelection} onclear={clearSelection} onundo={() => undoForm()} ondismiss={() => { formDismissed = true; formError = '' }} />{/if}<div class="round-selection"><span class="selection-dot" class:has-flags={decided > 0}></span><strong>{t('quiz.decided', { count: decided })}</strong>{#if undecided}<span>{t('quiz.undecided', { count: undecided })}</span>{/if}{#if Object.keys(skipped).length}<small>{t('quiz.skippedNotSaved', { count: Object.keys(skipped).length })}</small>{/if}{#if Object.keys(failed).length}<small>{t('quiz.unavailableCount', { count: Object.keys(failed).length })}</small>{/if}</div><div class="quiz-submit">
     <span class="keyboard-hint">{step === 'select' ? t('quiz.keyboardHint.select') : t('quiz.keyboardHint.forms') + ' · ' + (offersSuggestions(currentIssue) ? t('quiz.keyboardHint.correct') + ' · ' + t('quiz.keyboardHint.issues') : t('quiz.keyboardHint.issues'))}</span>
     {#if step === 'select'}<button class="quiet-link skip-selected" disabled={loading || saving || exhausted || (!decidable.length && !selection.length)} onclick={() => skip(selection.length ? selection : decidable.map(i => i.id))} title={skipHint()}>{selection.length ? t('quiz.skipSelected', { skip: skipLabel() }) : skipLabel()}</button>{/if}
