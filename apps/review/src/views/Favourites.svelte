@@ -2,7 +2,8 @@
   // The crops the signed-in user has starred, newest first. Opening one steps through the page.
   import Glyph from '../components/Glyph.svelte'
   import ScriptText from '../components/ScriptText.svelte'
-  import { request } from '../lib/client.js'
+  import { character, request } from '../lib/client.js'
+  import { savedTile } from '../lib/galleryCounts.js'
   import { isFavourite } from '../lib/favourites.svelte.js'
   import { isUnassigned } from '../lib/identity.js'
   import { t } from '../lib/i18n.svelte.js'
@@ -25,7 +26,14 @@
   }
   // Read again when another user signs in.
   $effect(() => { session.state.user?.id; load() })
-  const open = item => inspector.inspect(item.id, shown)
+  async function updateItem(id, result) {
+    if (!result) return
+    try {
+      const updated = await character(id)
+      items = items.map(item => item.id === id ? savedTile(item, updated) : item)
+    } catch { /* Keep the tile as shown if rereading fails. */ }
+  }
+  const open = item => inspector.inspect(item.id, shown, updateItem)
 </script>
 
 <section class="explore favourites">

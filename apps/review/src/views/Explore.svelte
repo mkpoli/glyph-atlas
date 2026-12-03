@@ -948,11 +948,10 @@
         return (flagged && !waiting(updated.state)) || !fitsGallery(next) ? [] : [next]
       }
       keepPlace(id, () => {
-        if (updated.origin === 'corpus') {
-          if (Array.isArray(corpus)) corpus = corpus.flatMap(replace)
-          if (Array.isArray(sample)) sample = sample.flatMap(replace)
-        } else if (picked) local = local.flatMap(replace)
-        else items = items.flatMap(replace)
+        if (Array.isArray(corpus)) corpus = corpus.flatMap(replace)
+        if (Array.isArray(sample)) sample = sample.flatMap(replace)
+        local = local.flatMap(replace)
+        items = items.flatMap(replace)
       })
       runCrops({ [id]: updated })
       if (updated.origin !== 'corpus') runsChanged()
@@ -1074,10 +1073,14 @@
     }
   }
   const writtenAs = item => item.written_character || item.label
+  /** A tile after a correction, as it now stands. */
+  function correctedRecord(item, result) {
+    return { ...item, label: bulkTarget, char: bulkTarget, written_character: bulkTarget, identity_status: 'assigned',
+      state: result?.state ?? 'checked', revision: result?.revision ?? item.revision + 1 }
+  }
   /** A tile after a correction, or null when the correction takes it out of what this view shows. */
   function corrected(item, result) {
-    const next = { ...item, label: bulkTarget, char: bulkTarget, written_character: bulkTarget, identity_status: 'assigned',
-      state: result?.state ?? 'checked', revision: result?.revision ?? item.revision + 1 }
+    const next = correctedRecord(item, result)
     return (flagged && !waiting(next.state)) || !fitsGallery(next) ? null : next
   }
   /** Tiles changed (`null` takes one out of the gallery); `now` is each crop as it is, which a run's crops take. */
@@ -1177,11 +1180,16 @@
     } finally {
       bulkBusy = false
     }
+    const now = {}
     for (const { item: { id, crops: part }, result } of answered) {
       saved.push(id)
       const byId = Object.fromEntries((result.results ?? []).map(r => [r.target_id, r]))
       kept += (result.unchanged ?? []).length
-      for (const item of part) if (byId[item.id]) { before[item.id] = item; after[item.id] = corrected(item, byId[item.id]) }
+      for (const item of part) if (byId[item.id]) {
+        before[item.id] = item
+        const next = now[item.id] = correctedRecord(item, byId[item.id])
+        after[item.id] = (flagged && !waiting(next.state)) || !fitsGallery(next) ? null : next
+      }
     }
     // Batches kept while writes are paused go once they resume; their tiles change then.
     if (waiting.length && !bulkError) bulkError = t('client.pausedKept')
@@ -1189,7 +1197,7 @@
     const handled = new Set([...answered.map(({ item }) => item), ...waiting].flatMap(batch => batch.crops)
       .concat(chosen.filter(item => !crops.includes(item))).map(item => item.id).concat(refused))
     if (saved.length) {
-      patch(after)
+      patch(after, now)
       bulkDone = { kind: 'correct', batches: saved, count: Object.keys(after).length, char: target, before, kept }
       runsChanged()
       readGroupStats()

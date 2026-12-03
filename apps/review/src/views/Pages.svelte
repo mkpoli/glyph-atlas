@@ -121,7 +121,8 @@
   function choose(unit) {
     if (!unit) return
     if (onPage(unit)) open = unit
-    else inspect(unit.id, data.units.filter(item => item.character && !onPage(item)).map(item => ({ id: item.id })))
+    else inspect(unit.id, data.units.filter(item => item.character && !onPage(item)).map(item => ({ id: item.id })),
+      (_id, result) => { if (result && data) loadPage(data.id, { keepView: true }) })
   }
   function changed(message) {
     notice = message
