@@ -19,6 +19,10 @@
   import CharacterSearch from '../components/CharacterSearch.svelte'
   import ImageSearch from '../components/ImageSearch.svelte'
   import CharacterChips from '../components/CharacterChips.svelte'
+  import IdsLabel from '../components/IdsLabel.svelte'
+  import FormText from '../components/FormText.svelte'
+  import { standing } from '../lib/structures.js'
+  import { cropStructureNames, groupCropsByStructure } from '../lib/structureCrops.js'
   import WorkFilter from '../components/WorkFilter.svelte'
   import GraphemeGrid from '../components/GraphemeGrid.svelte'
   import { charOf, codesOf, countedUnder, cropTotals, gatherGraphemes, rowNamed, tileOpens } from '../lib/graphemeGroups.js'
@@ -133,11 +137,22 @@
   // A gallery placed by its books' dates (`year`, oldest first) instead of by style, and the years it is
   // narrowed to ('1600-1699', `undated`, or '' for all), with each decade's crops for the period filter.
   let dateOrder = $state(opened?.order ?? ''), yearRange = $state(opened?.years ?? ''), decadeCounts = $state(null)
-  const dateParams = () => expand === 'variants' ? {} : { order: dateOrder || undefined, years: yearRange || undefined }
+  const dateParams = () => expand === 'variants' ? {} : { order: dateOrder === 'year' ? 'year' : undefined, years: yearRange || undefined }
   // Grouped by book (`book`), the gallery is its books, the most crops first, each with the crops of
   // it read so far; `booksAfter` is where the next books start and a book's `next` where its own crops do.
   let galleryBooks = $state(opened?.books ?? []), booksAfter = $state(opened?.booksAfter ?? null), growingBook = $state(''), failedBook = $state(''), booksRead = 0
   const byBook = $derived(dateOrder === 'book' && expand !== 'variants')
+  const byStructure = $derived(dateOrder === 'structure' && expand === 'grapheme')
+  let cropStructures = $state(new Map())
+  $effect(() => {
+    if (!picked || !byStructure) return
+    const names = cropStructureNames(baseDisplay)
+    const missing = names.filter(name => !untrack(() => cropStructures).has(name))
+    if (!missing.length) return
+    let live = true
+    standing(missing, untrack(() => cropStructures)).then(found => { if (live) cropStructures = found }, () => {})
+    return () => { live = false }
+  })
   let localStyles = $state(opened?.localStyles ?? null), corpusStyles = $state(opened?.corpusStyles ?? null)
   // Whether the corpus has answered this gallery's first page; a page the server rendered has it.
   let corpusAnswered = $state(Boolean(opened))
@@ -391,8 +406,14 @@
   }
   // Group ids compare by code point: a locale collation would call た and タ equal.
   const byId = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
-  const display = $derived(picked && expand === 'grapheme' && !byBook
-    ? [...baseDisplay].sort((a, b) => groupOrder(a) - groupOrder(b) || byId(visualGroup(a).id, visualGroup(b).id)) : baseDisplay)
+  const structureGroups = $derived(picked && byStructure
+    ? groupCropsByStructure(baseDisplay, cropStructures, (picked?.grapheme?.members ?? []).map(m => m.char))
+    : [])
+  const display = $derived(picked && byStructure
+    ? structureGroups.flatMap(group => group.items)
+    : picked && expand === 'grapheme' && !byBook
+      ? [...baseDisplay].sort((a, b) => groupOrder(a) - groupOrder(b) || byId(visualGroup(a).id, visualGroup(b).id))
+      : baseDisplay)
   // The counts above a listing are of the crops it shows.
   const shownIn = list => list.filter(item => !hidden(item)).length
   // Those above a gallery are of every crop it lists, the withheld it leaves out counted apart.
@@ -414,7 +435,7 @@
     const group = visualGroup(item)
     return { key: group.id, text: groupLabel(group) }
   }
-  const headings = $derived(picked && byBook || display.some(headingOf))
+  const headings = $derived(picked && (byBook || byStructure) || display.some(headingOf))
   // The next page arrives as the reader nears the end of the gallery. While there is one to come, the
   // grid of squares shows whole rows only: the crops of a part-filled last row wait for the page that
   // fills it. The collage has no rows to fill (`columns` is 0).
@@ -463,6 +484,23 @@
   // Each shape group of the grapheme view, and each book of a gallery grouped by book, is a block of
   // its own under its heading; any other gallery is one block. A tile's number counts through the whole gallery.
   const sections = $derived.by(() => {
+    if (picked && byStructure) {
+      let offset = 0
+      return structureGroups.map(group => {
+        const chunk = group.items.slice(0, Math.max(0, target - offset))
+        const indexed = chunk.map((item, j) => [item, offset + j])
+        offset += chunk.length
+        const placed = indexed.length ? collage(indexed.map(([item]) => tileAspect(item))) : { block: '', tiles: [] }
+        const label = [group.structure?.label, group.layout?.label, group.form || t('corpus.unassigned')].filter(Boolean).join(' · ')
+        return {
+          key: group.key,
+          heading: label,
+          head: { structureGroup: true, structure: group.structure, structureStart: group.structureStart, structureCount: group.structureCount, layout: group.layout, form: group.form, count: group.count },
+          block: placed.block,
+          tiles: indexed.map(([item, i], at) => [item, i, placed.tiles[at]]),
+        }
+      }).filter(part => part.tiles.length)
+    }
     const parts = [], shown = display.slice(0, target).map((item, i) => [item, i])
     // The homepage's runs stand among its crops, each before the crop at its place; placed from the
     // last, the places before it still count crops alone.
@@ -1536,9 +1574,19 @@
      crops on the page are chosen. Only a book the collection cut crops from has a page. -->
 {#snippet sectionHeading(section)}
   {@const head = section.head}{@const tiles = sectionTiles(section)}{@const offered = sectionOffered(tiles)}{@const state = sectionChosen(selected, tiles, offered)}
-  <div class="visual-grid-heading section-heading" class:book-heading={head.book}>
+  {#if head?.structureGroup && head.structureStart}
+    <div class="structure-group-heading">
+      {#if head.structure}<span class="structure-group-label"><IdsLabel text={head.structure.label} /></span>{:else}<span class="structure-group-label none">{t('explore.structure.none')}</span>{/if}
+      <span class="structure-group-count">{t('explore.meta.glyphs', { count: head.structureCount })}</span>
+    </div>
+  {/if}
+  <div class="visual-grid-heading section-heading" class:book-heading={head.book} class:form-sub-heading={head?.structureGroup}>
     {#if reviewer && tiles.length}<button class="section-select" role="checkbox" aria-disabled={!offered.length && state === 'none'} aria-checked={state === 'some' ? 'mixed' : state === 'all'} aria-label={`${t('bulk.selectUnreviewed')} · ${section.heading}`} title={t('bulk.selectUnreviewed')} onclick={() => chooseSection(tiles, offered)}><span aria-hidden="true">{state === 'all' ? '✓' : state === 'some' ? '–' : ''}</span></button>{/if}
-    {#if head.book?.page}<a class="book-title" href={localize('/books/' + encodeURIComponent(head.book.page))} lang="ja">{head.text}</a>{:else if head.book}<span class="book-title" lang={head.book.document === 'unrecorded' ? undefined : 'ja'}>{head.text}</span>{:else}<span>{section.heading}</span>{/if}
+    {#if head?.structureGroup}
+      {#if head.layout}<span class="sub-layout"><IdsLabel text={head.layout.label} caption /></span>{/if}
+      {#if head.form}<span class="sub-form"><FormText text={head.form} /></span>{:else}<span class="sub-form unassigned">{t('corpus.unassigned')}</span>{/if}
+      <span>{t('explore.meta.glyphs', { count: head.count })}</span>
+    {:else if head.book?.page}<a class="book-title" href={localize('/books/' + encodeURIComponent(head.book.page))} lang="ja">{head.text}</a>{:else if head.book}<span class="book-title" lang={head.book.document === 'unrecorded' ? undefined : 'ja'}>{head.text}</span>{:else}<span>{section.heading}</span>{/if}
     {#if head.date}<span>{head.date}</span>{/if}{#if head.book}<span>{t('explore.meta.glyphs', { count: head.count })}</span>{/if}
     {#if state !== 'none'}<span class="section-count">{formatNumber(tiles.filter(item => selected.has(item.id)).length)} / {formatNumber(tiles.length)}</span>{/if}
   </div>
@@ -1612,11 +1660,11 @@
   {#if split}<div class="split-term"><span>{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}<ScriptText text={split.term} />{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}</span>
     <div class="split-tabs" role="group" aria-label={t('explore.byCharacter')}>{#each split.parts as part}<button type="button" aria-pressed={split.active === part} onclick={() => openPart(part)}><ScriptText text={part} /></button>{/each}</div></div>{/if}
   {#if picked}
-    <CharacterChips card={picked} bind:expand narrowed={{ style, ...(expand === 'variants' ? {} : { order: dateOrder, years: yearRange }) }} />
+    <CharacterChips card={picked} bind:expand narrowed={{ style, ...(expand === 'variants' ? {} : { order: dateOrder === 'structure' ? '' : dateOrder, years: yearRange }) }} />
     {#if charRuns?.char === picked.char && charRuns.items.length}<RunStrip runs={charRuns.items} heading={t('explore.runs.with', { char: picked.char })} />{/if}
     {#if styled || style}<StyleFilter counts={styles} value={style} onchange={value => { style = value; load() }} />{/if}
-    {#if picked && expand !== 'variants'}<PeriodFilter counts={decadeCounts} value={yearRange} order={dateOrder} onchange={value => { yearRange = value; load() }} onorder={value => { dateOrder = value; if (value === 'book') visual = ''; load() }} />{/if}
-    {#if expand === 'grapheme' && !byBook}<VisualGroups {analysis} count={familyTotal} unassigned={unassignedCount} value={visual} onchange={value => { visual = value; load() }} />{/if}
+    {#if picked && expand !== 'variants'}<PeriodFilter counts={decadeCounts} value={yearRange} order={dateOrder} byStructure={expand === 'grapheme'} onchange={value => { yearRange = value; load() }} onorder={value => { const wasBook = dateOrder === 'book'; dateOrder = value; if (value === 'book' || value === 'structure') visual = ''; if (wasBook || value === 'book' || value === 'year' || !value) load() }} />{/if}
+    {#if expand === 'grapheme' && !byBook && !byStructure}<VisualGroups {analysis} count={familyTotal} unassigned={unassignedCount} value={visual} onchange={value => { visual = value; load() }} />{/if}
     <p class="find-count" role="status">
       {t('explore.meta.glyphs', { count: listedLocal + corpusTotal })}
       {#if listedLocal}<span class="separator">·</span> {t('explore.count.here', { count: listedLocal })}{/if}
@@ -1784,6 +1832,15 @@
   .section-select:not([aria-checked="false"]){background:var(--accent-solid);border-color:var(--accent-solid)}
   .section-count{color:var(--ink)}
   .book-more{grid-column:1/-1;padding:8px 2px;background:var(--paper)}
+  .structure-group-heading{grid-column:1/-1;display:flex;align-items:baseline;gap:10px;padding:18px 2px 6px;border-bottom:1px solid var(--line);background:var(--paper)}
+  .structure-group-heading:first-child{padding-top:6px}
+  .structure-group-label{font-size:16px;color:var(--ink);font-weight:500}
+  .structure-group-label.none{font-size:13px;color:var(--muted);font-weight:400}
+  .structure-group-count{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .form-sub-heading{padding-top:10px}
+  .sub-layout{font-size:12px;color:var(--muted);padding-right:6px;border-right:1px solid var(--line)}
+  .sub-form{font-size:18px;line-height:1.2;color:var(--ink)}
+  .sub-form.unassigned{font-size:12px;color:var(--muted)}
   /* The copy's year, the tile's one date: in the footer's small type, its digits all one width. */
   .tile-year{flex-shrink:0;font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
   /* Long source titles shorten in the caption and remain complete in the hover details;
