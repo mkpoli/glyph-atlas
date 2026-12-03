@@ -640,8 +640,10 @@ class Maker:
     in any place."""
 
     def __init__(self, desc: Descriptions, table: dict[str, set[str]],
-                 places: dict[tuple[str, str], set[Place]], steps: int = 1):
+                 places: dict[tuple[str, str], set[Place]], steps: int = 1,
+                 layouts: Iterable[tuple[str, str]] = ()):
         self.desc, self.table, self.steps, self.places = desc, table, steps, places
+        self.layouts = frozenset(layouts)
         self.parts: dict[tuple[str, int, int], list[tuple[tuple[Step, ...], Tree]]] = {}
         self._fits: dict[tuple[str, str, Place], bool] = {}
         self._nested: dict[tuple[str, str], bool] = {}
@@ -670,8 +672,18 @@ class Maker:
             yield ((char, became, 0),), self.desc.whole(parse(became)), True
         own = {text(tree) for tree in self.desc.own.get(char, ())}
         for tree in self.desc.trees.get(char, ()):
+            is_own = text(tree) in own
             for route, replaced in self.replaced(tree, 0, self.steps):
-                yield route, self.desc.whole(replaced), text(tree) in own
+                yield route, self.desc.whole(replaced), is_own
+            if self.layouts and is_own:
+                from glyph_atlas import han_layout_variants as hlv
+                for expanded in hlv.expand_once(self.desc, tree):
+                    for _, _, was, became, rewritten in hlv.rewrites(expanded, self.layouts):
+                        step: Step = (was, became, 1)
+                        yield (step,), self.desc.whole(rewritten), True
+                        if self.steps >= 2:
+                            for more, replaced in self.replaced(rewritten, 0, self.steps - 1):
+                                yield (step, *more), self.desc.whole(replaced), True
 
     def replaced(self, tree: Tree, depth: int, budget: int) -> list[tuple[tuple[Step, ...], Tree]]:
         """`tree` with one to `budget` substitutions made, each in a different part, at any depth."""

@@ -60,6 +60,7 @@ VARIANTS_TSV = "kanji-variants.tsv"
 FAMILIES_TSV = "grapheme-families.tsv"
 VOICING_TSV = "kana-voicing.tsv"
 COMPONENT_VARIANTS_TSV = "han-component-variants.tsv"
+LAYOUT_VARIANTS_TSV = "han-layout-variants.tsv"
 KANA_ORIGINS_TSV = "kana-origins.tsv"
 SUSPECT_FORMS_TSV = "suspect-forms.tsv"
 KOKATSUJI_FORMS_TSV = "kokatsuji-forms.tsv"
@@ -78,6 +79,7 @@ BUILT_BY = {
     FAMILIES_TSV: "scripts/build_character_table.py",
     VOICING_TSV: "scripts/build_character_table.py",
     COMPONENT_VARIANTS_TSV: "scripts/build_han_component_variants.py",
+    LAYOUT_VARIANTS_TSV: "scripts/build_han_layout_variants.py",
     KANA_ORIGINS_TSV: "scripts/build_kana_origins.py",
     SUSPECT_FORMS_TSV: "nothing: it is kept by hand from reviewers' decisions",
     KOKATSUJI_FORMS_TSV: "nothing: it is kept by hand from the blocks' shapes",
@@ -349,6 +351,13 @@ def component_variant_sources() -> dict[str, str]:
 
 
 @cache
+def layout_variant_sources() -> dict[str, str]:
+    """The citation of each source of han-layout-variants.tsv."""
+    path = VOCAB / LAYOUT_VARIANTS_TSV
+    return _source_citations(LAYOUT_VARIANTS_TSV) if path.exists() else {}
+
+
+@cache
 def _variant_neighbours() -> dict[str, dict[str, set[str]]]:
     """Each ideograph's one-step variants under WRITTEN_FOR, with the sources that state each."""
     neighbours: dict[str, dict[str, set[str]]] = {}
@@ -408,6 +417,28 @@ def component_variants() -> dict[tuple[str, str], dict[str, Any]]:
             left, _, right = shape.partition(":")
             pairs.append({"a": left, "b": right, "sources": stated.split("+")})
         table[_substitution(row["a"], row["b"])] = {"count": int(row["count"]), "pairs": pairs}
+    return table
+
+
+@cache
+def layout_variants() -> dict[tuple[str, str], dict[str, Any]]:
+    """The kept layout alternations of han-layout-variants.tsv, keyed by canonical template pair `(a, b)`."""
+    path = VOCAB / LAYOUT_VARIANTS_TSV
+    if not path.exists():
+        return {}
+    table: dict[tuple[str, str], dict[str, Any]] = {}
+    for row in _read_tsv(LAYOUT_VARIANTS_TSV):
+        pairs = []
+        for token in row["pairs"].split(" "):
+            shape, _, stated = token.partition("=")
+            left, _, right = shape.partition(":")
+            pairs.append({"a": left, "b": right, "sources": stated.split("+")})
+        table[_substitution(row["a"], row["b"])] = {
+            "rule": row["rule"],
+            "anchor": row["anchor"],
+            "count": int(row["count"]),
+            "pairs": pairs,
+        }
     return table
 
 
@@ -661,7 +692,8 @@ def _maker() -> han_component_variants.Maker:
     desc = _descriptions()
     places = han_component_variants.places(desc, {
         sub: [(pair["a"], pair["b"]) for pair in row["pairs"]] for sub, row in component_variants().items()})
-    return han_component_variants.Maker(desc, _substitution_table(), places, han_component_variants.STEPS)
+    layouts = ((row["rule"], row["anchor"]) for row in layout_variants().values())
+    return han_component_variants.Maker(desc, _substitution_table(), places, han_component_variants.STEPS, layouts=layouts)
 
 
 @cache
@@ -676,7 +708,8 @@ def _stated_pairs() -> frozenset[tuple[str, str]]:
 def _evidence(was: str, became: str) -> dict[str, Any]:
     """One substitution as a derived form shows it: as it was made (`was` in the character, `became`
     in the form), with its table row's count and the pairs behind it."""
-    row = component_variants()[_substitution(was, became)]
+    key = _substitution(was, became)
+    row = component_variants().get(key) or layout_variants()[key]
     return {"was": was, "became": became, "count": row["count"], "pairs": row["pairs"]}
 
 
@@ -902,7 +935,9 @@ def clear_cache() -> None:
         _source_citations,
         variant_sources,
         component_variant_sources,
+        layout_variant_sources,
         component_variants,
+        layout_variants,
         _descriptions,
         _substitution_table,
         _maker,
