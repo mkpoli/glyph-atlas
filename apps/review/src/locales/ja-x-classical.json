@@ -1386,5 +1386,18 @@
   "progress.published.agreed.other": "査了{count}件",
   "progress.dictionaries.heading": "古字書・韻書",
   "progress.dictionaries.editions": "公開諸本",
-  "progress.dictionaries.volumes": "巻冊"
+  "progress.dictionaries.volumes": "巻冊",
+  "roadmap.stats.summary": "道程統計",
+  "roadmap.stats.progressBar": "全{total}本中、公開{published}・進行{underway}（{percent}%）",
+  "roadmap.stats.editions": "公開諸本",
+  "roadmap.stats.editionsBreakdown": "選定{chosen}・未定{open}",
+  "roadmap.stats.works": "既収典籍",
+  "roadmap.stats.worksBreakdown": "進行{underway}・予定{planned}",
+  "roadmap.stats.holders": "所蔵",
+  "roadmap.stats.publishedCrops": "公開字形",
+  "roadmap.stats.publishedDetail": "{pages}丁・{volumes}冊",
+  "roadmap.stats.stageProgress": "{published}/{total}本・{works}部",
+  "roadmap.stats.crops": "字形",
+  "roadmap.stats.editionPages": "{pages}丁",
+  "roadmap.stats.editionVolumes": "{volumes}冊"
 }

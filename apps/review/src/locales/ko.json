@@ -1379,5 +1379,18 @@
   "progress.published.agreed.other": "검토 완료 {count}건",
   "progress.dictionaries.heading": "고자서·운서",
   "progress.dictionaries.editions": "공개 판본",
-  "progress.dictionaries.volumes": "책·권"
+  "progress.dictionaries.volumes": "책·권",
+  "roadmap.stats.summary": "로드맵 진행 통계",
+  "roadmap.stats.progressBar": "전체 {total}건 중 공개 {published}건, 진행 중 {underway}건 ({percent}%)",
+  "roadmap.stats.editions": "공개 판본",
+  "roadmap.stats.editionsBreakdown": "선정 {chosen} · 미정 {open}",
+  "roadmap.stats.works": "수록 문헌",
+  "roadmap.stats.worksBreakdown": "진행 중 {underway} · 예정 {planned}",
+  "roadmap.stats.holders": "소장 기관",
+  "roadmap.stats.publishedCrops": "로드맵 공개 자형",
+  "roadmap.stats.publishedDetail": "{pages}면 · {volumes}책",
+  "roadmap.stats.stageProgress": "{published} / {total}판본 · {works}문헌",
+  "roadmap.stats.crops": "자형 수",
+  "roadmap.stats.editionPages": "{pages}면",
+  "roadmap.stats.editionVolumes": "{volumes}책"
 }

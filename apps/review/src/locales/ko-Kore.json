@@ -1372,5 +1372,18 @@
   "progress.published.agreed.other": "檢討完了 {count}件",
   "progress.dictionaries.heading": "古字書・韻書",
   "progress.dictionaries.editions": "公開板本",
-  "progress.dictionaries.volumes": "冊・卷"
+  "progress.dictionaries.volumes": "冊・卷",
+  "roadmap.stats.summary": "行程統計",
+  "roadmap.stats.progressBar": "全體 {total}件中 公開 {published}件・進行 {underway}件 ({percent}%)",
+  "roadmap.stats.editions": "公開板本",
+  "roadmap.stats.editionsBreakdown": "選定 {chosen}・未定 {open}",
+  "roadmap.stats.works": "收錄文獻",
+  "roadmap.stats.worksBreakdown": "進行 {underway}・豫定 {planned}",
+  "roadmap.stats.holders": "所藏機關",
+  "roadmap.stats.publishedCrops": "公開字形",
+  "roadmap.stats.publishedDetail": "{pages}面・{volumes}冊",
+  "roadmap.stats.stageProgress": "{published}/{total}板本・{works}文獻",
+  "roadmap.stats.crops": "字形數",
+  "roadmap.stats.editionPages": "{pages}面",
+  "roadmap.stats.editionVolumes": "{volumes}冊"
 }

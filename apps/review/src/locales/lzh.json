@@ -1388,5 +1388,18 @@
   "progress.published.agreed.other": "既勘{count}",
   "progress.dictionaries.heading": "字書韻書",
   "progress.dictionaries.editions": "既布諸本",
-  "progress.dictionaries.volumes": "卷冊"
+  "progress.dictionaries.volumes": "卷冊",
+  "roadmap.stats.summary": "程圖綜計",
+  "roadmap.stats.progressBar": "凡{total}本，既布{published}、方輯{underway}（{percent}%）",
+  "roadmap.stats.editions": "既布諸本",
+  "roadmap.stats.editionsBreakdown": "既擇{chosen}・未定{open}",
+  "roadmap.stats.works": "既收典籍",
+  "roadmap.stats.worksBreakdown": "方輯{underway}・擬收{planned}",
+  "roadmap.stats.holders": "藏家",
+  "roadmap.stats.publishedCrops": "既布字形",
+  "roadmap.stats.publishedDetail": "{pages}葉・{volumes}冊",
+  "roadmap.stats.stageProgress": "{published}/{total}本・{works}部",
+  "roadmap.stats.crops": "字形",
+  "roadmap.stats.editionPages": "{pages}葉",
+  "roadmap.stats.editionVolumes": "{volumes}冊"
 }
