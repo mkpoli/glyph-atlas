@@ -163,11 +163,12 @@ def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[t
         yield index + 1, url, None, Image.open(io.BytesIO(data["image"])).convert("RGB")
 
 
-def halves(image: Image.Image, boxes: list[Box]) -> list[tuple[str, list[Box]]]:
+def halves(image: Image.Image, boxes: list[Box], *, gutter_x: float | None = None) -> list[tuple[str, list[Box]]]:
     """The boxes of each half-leaf of a scan page, the right half first."""
     if image.width <= image.height:
         return [("single", boxes)]
-    return [("right", [b for b in boxes if b.x + b.w / 2 > image.width / 2]), ("left", [b for b in boxes if b.x + b.w / 2 <= image.width / 2])]
+    split = gutter_x if gutter_x is not None and 0.25 * image.width <= gutter_x <= 0.75 * image.width else image.width / 2
+    return [("right", [b for b in boxes if b.x + b.w / 2 > split]), ("left", [b for b in boxes if b.x + b.w / 2 <= split])]
 
 
 def fitted(page: tape.Half, slots: list[tape.Slot], alike: np.ndarray, copy: dict) -> tuple[float, float, float]:
@@ -216,6 +217,8 @@ def main() -> int:
     parser.add_argument("--pdf", type=Path)
     parser.add_argument("--fonts", required=True, help="comma-separated font files that draw the headwords, the first that has one used")
     parser.add_argument("--leaves", help="comma-separated page numbers or ranges (e.g. 107-217)")
+    parser.add_argument("--layout", action=argparse.BooleanOptionalAction, default=True,
+                        help="use glyph-cutter kyokaku border and gutter layout gating (default: on)")
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     source = yaml.safe_load((SOURCES / f"{args.source}.yaml").read_text(encoding="utf-8"))
@@ -260,13 +263,23 @@ def main() -> int:
         enlarge = int(copy["enlarge"])
         big = image if enlarge == 1 else image.resize((image.width * enlarge, image.height * enlarge), Image.Resampling.LANCZOS)
         boxes = [box for box, _ in detector.boxes_at(big, float(copy["scale"]))]
+        gutter_x: float | None = None
+        if args.layout:
+            try:
+                from glyph_atlas import layout_profile
+                page_layout, _ = layout_profile.analyze_for_source(image, f"{args.source}-{args.copy}")
+            except ImportError:
+                page_layout = None
+            if page_layout is not None:
+                boxes = layout_profile.filter_boxes_by_layout(boxes, page_layout, enlarge=enlarge)
+                gutter_x = layout_profile.gutter_split_x(page_layout, big.width, enlarge=enlarge)
         if top_cut is not None:
             lo = big.height * top_cut
             boxes = [b for b in boxes if b.y >= lo]
         if bottom_cut is not None:
             hi = big.height * bottom_cut
             boxes = [b for b in boxes if b.y + b.h <= hi]
-        for side, part in halves(big, boxes):
+        for side, part in halves(big, boxes, gutter_x=gutter_x):
             page = tape.half(part, *copy["pitch"])
             if page is None or len(page.candidates) < 10:
                 found.append({"leaf": leaf, "side": side, "url": url, "canvas": canvas, "size": image.size, "skipped": "no grid"})

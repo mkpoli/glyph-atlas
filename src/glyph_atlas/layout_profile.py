@@ -131,3 +131,34 @@ def consensus_page_boxes(
             )
             out[key] = replace(lay, page_box=snapped)
     return out
+
+
+def filter_boxes_by_layout(boxes, page_layout: PageLayout, *, enlarge: int = 1, min_keep: int = 10):
+    """Keep detections inside detected kyokaku inner areas, falling back to `boxes` if too few remain."""
+    if not page_layout.has_border or not page_layout.inner_areas:
+        return boxes
+    kept = []
+    for b in boxes:
+        if b.w <= 0 or b.h <= 0:
+            continue
+        bx1, by1, bx2, by2 = b.x / enlarge, b.y / enlarge, (b.x + b.w) / enlarge, (b.y + b.h) / enlarge
+        b_area = (bx2 - bx1) * (by2 - by1)
+        if b_area <= 0:
+            continue
+        best = max(
+            max(0.0, min(bx2, inner.x2) - max(bx1, inner.x))
+            * max(0.0, min(by2, inner.y2) - max(by1, inner.y))
+            / b_area
+            for inner in page_layout.inner_areas
+        )
+        if best >= 0.5:
+            kept.append(b)
+    return kept if len(kept) >= min_keep else boxes
+
+
+def gutter_split_x(page_layout: PageLayout, width: int, *, enlarge: int = 1) -> float | None:
+    """Detected physical fold x-coordinate in enlarged pixels, or None if not a spread / out of range."""
+    if not page_layout.is_spread or page_layout.gutter_box is None:
+        return None
+    gx = page_layout.gutter_box.centre[0] * enlarge
+    return gx if 0.25 * width <= gx <= 0.75 * width else None
