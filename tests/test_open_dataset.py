@@ -246,3 +246,63 @@ def test_publish_r2_guards_existing_version_and_errors(tmp_path: Path, monkeypat
     monkeypatch.setattr(publisher.subprocess, "run", lambda *a, **kw: _FakeProc())
     with pytest.raises(RuntimeError, match="rclone lsjson"):
         publisher.fetch_r2_index("r2", "glyph-atlas")
+
+
+def test_skip_unchanged_and_cloud_mirror(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    manifest = {
+        "script": "tangut",
+        "version": "2026-12-10",
+        "content_sha256": "abc123",
+        "counts": {"crops": 2},
+        "books": [],
+        "files": [],
+    }
+    existing = publisher.merge_index(None, {**manifest, "version": "2026-12-03"})
+    assert publisher.is_unchanged(existing, manifest) is True
+    assert publisher.is_unchanged(existing, {**manifest, "content_sha256": "def456"}) is False
+
+    # Exercise fetch_cloud_mirror with mocked D1 API + R2 rclone fetch.
+    page_base = 7 << 24
+    pack_name = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bin"
+    img = _make_webp_bytes((10, 20, 30))
+
+    def fake_query(sql: str, params=None, **kwargs):
+        if "FROM codes" in sql:
+            return [{"field": "category", "code": 1, "key": "tangut"}, {"field": "state", "code": 0, "key": "pending"}]
+        if "FROM crops" in sql:
+            return [
+                {
+                    "id": page_base + 0, "kind": 0, "book": 10, "char": 1, "char_text": "𗠜",
+                    "production": None, "category": 1, "state": 0, "quiz": 1, "year": 1132, "cut": 0, "flags": 0,
+                }
+            ]
+        if "FROM books" in sql:
+            return [{"id": 10, "key": "ecang-heishuicheng:inv-207", "title": "音同（甲種本）"}]
+        if "FROM pages" in sql:
+            return [{"id": 7, "key": "ecang-heishuicheng:7:p001", "book": 10, "rev": 1}]
+        return []
+
+    def fake_fetch(remote: str, bucket: str, prefix: str, rel_files: list[str], dest: Path) -> None:
+        dest.mkdir(parents=True, exist_ok=True)
+        if prefix == "v3/pages":
+            bundle = {
+                "key": "ecang-heishuicheng:7:p001", "book": 10, "rev": 1,
+                "page": {"licence": "PD", "holder": "IOM RAS", "page_number": 1},
+                "crops": [{"slot": 0, "id": "u0", "licence": "PD", "image_place": [f"packs/{pack_name}", 0, len(img)]}],
+            }
+            (dest / "7-1.json.gz").write_bytes(gzip.compress(json.dumps(bundle).encode("utf-8")))
+        elif prefix == "packs":
+            (dest / pack_name).write_bytes(img)
+
+    monkeypatch.setattr(exporter, "query_d1_api", fake_query)
+    monkeypatch.setattr(exporter, "rclone_fetch_files", fake_fetch)
+    atlas3_dir, work_dir = exporter.fetch_cloud_mirror(
+        "tangut", tmp_path / "staging", account_id="acct", api_token="tok"
+    )
+    release = exporter.export_dataset(
+        "tangut", tmp_path / "out", version="2026-12-03",
+        atlas3_dir=atlas3_dir, work_dir=work_dir, offline=True, live_overlay={},
+    )
+    out_manifest = json.loads((release / "manifest.json").read_text(encoding="utf-8"))
+    assert out_manifest["counts"]["crops"] == 1
+    assert out_manifest["content_sha256"]

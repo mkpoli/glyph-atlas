@@ -32,6 +32,7 @@ import shutil
 import sqlite3
 import subprocess
 import tarfile
+import tempfile
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
@@ -44,6 +45,9 @@ ROOT = Path(__file__).resolve().parents[1]
 CF_DIR = ROOT / "apps" / "cloudflare"
 ATLAS3_DIR = Path(os.environ.get("ATLAS3_DIR", ROOT / "work" / "atlas-v3"))
 SITE_ORIGIN = os.environ.get("GLYPH_ATLAS_ORIGIN", "https://glyphatlas.org").rstrip("/")
+D1_DATABASE_ID = os.environ.get("CLOUDFLARE_D1_DATABASE_ID", "0b475d45-dfe4-49a6-8c44-996289e82995")
+R2_REMOTE = os.environ.get("ATLAS3_R2_REMOTE", "r2")
+R2_BUCKET = os.environ.get("GLYPH_ATLAS_R2_BUCKET", "glyph-atlas")
 
 CROCKFORD = "0123456789abcdefghjkmnpqrstvwxyz"
 PAGE_SHIFT = 24
@@ -166,6 +170,177 @@ def fetch_live_d1_overlay(category_code: int, *, database: str = "glyph-atlas-v3
     payload = json.loads(proc.stdout)
     results = payload[0].get("results", []) if isinstance(payload, list) and payload else []
     return {int(row["id"]): row for row in results}
+
+
+def query_d1_api(
+    sql: str,
+    params: list[Any] | None = None,
+    *,
+    account_id: str,
+    api_token: str,
+    database_id: str = D1_DATABASE_ID,
+    client: httpx.Client | None = None,
+) -> list[dict[str, Any]]:
+    """Execute one parameterized SQL statement against Cloudflare D1 HTTP API."""
+    url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/d1/database/{database_id}/query"
+    headers = {"Authorization": f"Bearer {api_token}", "Content-Type": "application/json"}
+    body: dict[str, Any] = {"sql": sql}
+    if params:
+        body["params"] = params
+    own = client is None
+    http = client or httpx.Client(timeout=60.0)
+    try:
+        resp = http.post(url, headers=headers, json=body)
+        resp.raise_for_status()
+        payload = resp.json()
+    finally:
+        if own:
+            http.close()
+    if not payload.get("success"):
+        raise RuntimeError(f"D1 API query failed: {payload.get('errors')}")
+    result = payload.get("result") or []
+    return list(result[0].get("results") or []) if result else []
+
+
+def rclone_fetch_files(remote: str, bucket: str, prefix: str, rel_files: list[str], dest: Path) -> None:
+    """Download a specific list of keys under `prefix` from R2 into `dest` via `rclone copy --files-from`."""
+    if not rel_files:
+        return
+    dest.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False) as tf:
+        tf.write("\n".join(sorted(set(rel_files))) + "\n")
+        list_path = Path(tf.name)
+    try:
+        src = f"{remote}:{bucket}/{prefix.strip('/')}" if prefix.strip("/") else f"{remote}:{bucket}"
+        subprocess.run(
+            ["rclone", "copy", src, str(dest), "--files-from", str(list_path), "--transfers", "16", "--checkers", "16"],
+            check=True,
+        )
+    finally:
+        list_path.unlink(missing_ok=True)
+
+
+def fetch_cloud_mirror(
+    script: str,
+    staging_dir: Path,
+    *,
+    account_id: str,
+    api_token: str,
+    database_id: str = D1_DATABASE_ID,
+    r2_remote: str = R2_REMOTE,
+    r2_bucket: str = R2_BUCKET,
+    page_size: int = 5_000,
+) -> tuple[Path, Path]:
+    """Populate a minimal atlas-v3 SQLite + page bundles + packs in `staging_dir` directly from D1 + R2."""
+    atlas3_dir = staging_dir / "atlas-v3"
+    out_dir = atlas3_dir / "out"
+    pages_dir = out_dir / "pages"
+    packs_root = staging_dir / "work" / "r2-packs" / "packs"
+    pages_dir.mkdir(parents=True, exist_ok=True)
+    packs_root.mkdir(parents=True, exist_ok=True)
+
+    with httpx.Client(timeout=60.0) as client:
+        q = lambda sql, params=None: query_d1_api(
+            sql, params, account_id=account_id, api_token=api_token, database_id=database_id, client=client
+        )
+        codes = q("SELECT field, code, key FROM codes WHERE field IN ('category', 'state', 'production')")
+        cat_matches = [int(r["code"]) for r in codes if r["field"] == "category" and r["key"] == script]
+        if not cat_matches:
+            available = sorted(r["key"] for r in codes if r["field"] == "category")
+            raise ValueError(f"unknown script category {script!r}; available: {', '.join(available)}")
+        cat_code = cat_matches[0]
+
+        crops: list[dict[str, Any]] = []
+        last_id = -1
+        while True:
+            batch = q(
+                "SELECT c.id, c.kind, c.book, c.char, g.text AS char_text, c.production, "
+                "c.category, c.state, c.quiz, c.year, c.cut, c.flags "
+                "FROM crops c LEFT JOIN graphemes g ON g.id = c.char "
+                "WHERE c.category = ? AND c.id > ? ORDER BY c.id LIMIT ?",
+                [cat_code, last_id, page_size],
+            )
+            if not batch:
+                break
+            crops.extend(batch)
+            last_id = int(batch[-1]["id"])
+            if len(batch) < page_size:
+                break
+
+        book_ids = sorted({int(r["book"]) for r in crops})
+        page_ids = sorted({int(r["id"]) >> PAGE_SHIFT for r in crops})
+        books_rows: list[dict[str, Any]] = []
+        for i in range(0, len(book_ids), 200):
+            chunk = book_ids[i : i + 200]
+            marks = ",".join("?" * len(chunk))
+            books_rows.extend(q(f"SELECT id, key, title FROM books WHERE id IN ({marks})", chunk))
+
+        pages_rows: list[dict[str, Any]] = []
+        for i in range(0, len(page_ids), 200):
+            chunk = page_ids[i : i + 200]
+            marks = ",".join("?" * len(chunk))
+            pages_rows.extend(q(f"SELECT id, key, book, rev FROM pages WHERE id IN ({marks})", chunk))
+
+    db_path = out_dir / "atlas.sqlite"
+    con = sqlite3.connect(db_path)
+    try:
+        con.executescript(
+            """
+            CREATE TABLE codes(field TEXT NOT NULL, code INTEGER NOT NULL, key TEXT NOT NULL);
+            CREATE TABLE books(id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, title TEXT);
+            CREATE TABLE pages(id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, book INTEGER NOT NULL, rev INTEGER NOT NULL);
+            CREATE TABLE graphemes(id INTEGER PRIMARY KEY, text TEXT NOT NULL UNIQUE);
+            CREATE TABLE crops(
+                id INTEGER PRIMARY KEY, kind INTEGER NOT NULL, book INTEGER NOT NULL,
+                char INTEGER, production INTEGER, category INTEGER, state INTEGER NOT NULL,
+                quiz INTEGER NOT NULL, year INTEGER, cut INTEGER NOT NULL DEFAULT 0,
+                flags INTEGER NOT NULL DEFAULT 0
+            );
+            """
+        )
+        con.executemany("INSERT INTO codes VALUES (?,?,?)", [(r["field"], int(r["code"]), r["key"]) for r in codes])
+        con.executemany("INSERT INTO books VALUES (?,?,?)", [(int(r["id"]), r["key"], r["title"]) for r in books_rows])
+        con.executemany(
+            "INSERT INTO pages VALUES (?,?,?,?)",
+            [(int(r["id"]), r["key"], int(r["book"]), int(r["rev"])) for r in pages_rows],
+        )
+        graphemes = {int(r["char"]): r["char_text"] for r in crops if r.get("char") is not None and r.get("char_text") is not None}
+        con.executemany("INSERT INTO graphemes VALUES (?,?)", list(graphemes.items()))
+        con.executemany(
+            "INSERT INTO crops VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            [
+                (
+                    int(r["id"]), int(r["kind"]), int(r["book"]),
+                    int(r["char"]) if r.get("char") is not None else None,
+                    int(r["production"]) if r.get("production") is not None else None,
+                    int(r["category"]), int(r["state"]), int(r["quiz"]),
+                    int(r["year"]) if r.get("year") is not None else None,
+                    int(r["cut"]), int(r["flags"]),
+                )
+                for r in crops
+            ],
+        )
+        con.commit()
+    finally:
+        con.close()
+
+    # Download only the page bundles referenced by this script's crops.
+    bundle_names = [f"{int(r['id'])}-{int(r['rev'])}.json.gz" for r in pages_rows]
+    rclone_fetch_files(r2_remote, r2_bucket, "v3/pages", bundle_names, pages_dir)
+
+    # Scan downloaded bundles for distinct pack files and fetch only those packs from R2.
+    pack_names: set[str] = set()
+    for name in bundle_names:
+        bp = pages_dir / name
+        if not bp.exists():
+            continue
+        bundle = json.loads(gzip.decompress(bp.read_bytes()))
+        for entry in bundle.get("crops", []):
+            place = entry.get("image_place")
+            if isinstance(place, list) and len(place) >= 3:
+                pack_names.add(Path(str(place[0])).name)
+    rclone_fetch_files(r2_remote, r2_bucket, "packs", sorted(pack_names), packs_root)
+    return atlas3_dir, staging_dir / "work"
 
 
 class ImageLoader:
@@ -730,12 +905,14 @@ def export_dataset(
                 })
 
             resolved_hf = hf_repo or SCRIPT_METADATA.get(script, {}).get("hf_repo") or f"mkpoli/glyph-atlas-{script}"
+            content_sha256 = hashlib.sha256(tsv_buf.getvalue().encode("utf-8")).hexdigest()
             manifest: dict[str, Any] = {
                 "schema_version": 1,
                 "script": script,
                 "title": SCRIPT_METADATA.get(script, {}).get("title", script.capitalize()),
                 "version": version,
                 "generated_at": dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "content_sha256": content_sha256,
                 "counts": {
                     "crops": total,
                     "distinct_chars": len(distinct_chars),
@@ -825,6 +1002,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--script", required=True, help="Script category to export (e.g. tangut, kanji, kana, hangul, seal)")
     parser.add_argument("--out", type=Path, default=ROOT / "out" / "datasets", help="Output root directory")
     parser.add_argument("--version", default=None, help="Release version tag (default: UTC YYYY-MM-DD)")
+    parser.add_argument("--source", choices=("local", "cloud"), default="local", help="Read from local work/atlas-v3 mirror or directly from Cloudflare D1 + R2")
+    parser.add_argument("--r2-remote", default=R2_REMOTE, help="rclone remote name for R2 (cloud mode)")
+    parser.add_argument("--r2-bucket", default=R2_BUCKET, help="R2 bucket name (cloud mode)")
     parser.add_argument("--atlas3-dir", type=Path, default=ATLAS3_DIR, help="Path to work/atlas-v3 mirror")
     parser.add_argument("--work-dir", type=Path, default=ROOT / "work", help="Directory searched for local packs/*.bin")
     parser.add_argument("--include-unlabeled", action="store_true", help="Include crops without a character label")
@@ -835,19 +1015,48 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--hf-repo", default=None, help="Override Hugging Face dataset repo ID")
     args = parser.parse_args(argv)
 
-    release_dir = export_dataset(
-        args.script,
-        args.out,
-        version=args.version,
-        atlas3_dir=args.atlas3_dir,
-        work_dir=args.work_dir,
-        labeled_only=not args.include_unlabeled,
-        exclude_flagged=not args.include_flagged,
-        exclude_withheld=not args.include_withheld,
-        offline=args.offline,
-        shard_rows=args.shard_rows,
-        hf_repo=args.hf_repo,
-    )
+    if args.source == "cloud":
+        account_id = os.environ.get("CLOUDFLARE_ACCOUNT_ID") or os.environ.get("R2_ACCOUNT_ID")
+        api_token = os.environ.get("CLOUDFLARE_API_TOKEN")
+        if not account_id or not api_token:
+            raise SystemExit("CLOUDFLARE_ACCOUNT_ID (or R2_ACCOUNT_ID) and CLOUDFLARE_API_TOKEN are required for --source cloud")
+        with tempfile.TemporaryDirectory(prefix=f"atlas-export-{args.script}-") as tmp:
+            atlas3_dir, work_dir = fetch_cloud_mirror(
+                args.script,
+                Path(tmp),
+                account_id=account_id,
+                api_token=api_token,
+                r2_remote=args.r2_remote,
+                r2_bucket=args.r2_bucket,
+            )
+            release_dir = export_dataset(
+                args.script,
+                args.out,
+                version=args.version,
+                atlas3_dir=atlas3_dir,
+                work_dir=work_dir,
+                labeled_only=not args.include_unlabeled,
+                exclude_flagged=not args.include_flagged,
+                exclude_withheld=not args.include_withheld,
+                offline=args.offline,
+                shard_rows=args.shard_rows,
+                hf_repo=args.hf_repo,
+                live_overlay={},
+            )
+    else:
+        release_dir = export_dataset(
+            args.script,
+            args.out,
+            version=args.version,
+            atlas3_dir=args.atlas3_dir,
+            work_dir=args.work_dir,
+            labeled_only=not args.include_unlabeled,
+            exclude_flagged=not args.include_flagged,
+            exclude_withheld=not args.include_withheld,
+            offline=args.offline,
+            shard_rows=args.shard_rows,
+            hf_repo=args.hf_repo,
+        )
     manifest = json.loads((release_dir / "manifest.json").read_text(encoding="utf-8"))
     c = manifest["counts"]
     print(

@@ -62,6 +62,7 @@ def merge_index(existing: dict[str, Any] | None, manifest: dict[str, Any]) -> di
             for b in manifest.get("books", [])
         ],
         "files": manifest.get("files", []),
+        "content_sha256": manifest.get("content_sha256"),
         "generated_at": manifest.get("generated_at"),
     }
     # Preserve the latest version's metadata if publishing an older backfilled version.
@@ -90,6 +91,17 @@ def fetch_r2_index(remote: str, bucket: str) -> dict[str, Any] | None:
     return json.loads(proc.stdout)
 
 
+def is_unchanged(existing: dict[str, Any] | None, manifest: dict[str, Any]) -> bool:
+    """True when `manifest` has the same deterministic content hash as the latest published release."""
+    if not existing:
+        return False
+    prev = (existing.get("datasets") or {}).get(str(manifest["script"]))
+    if not isinstance(prev, dict):
+        return False
+    new_hash = manifest.get("content_sha256")
+    return bool(new_hash) and prev.get("content_sha256") == new_hash
+
+
 def publish_r2(
     release_dir: Path,
     manifest: dict[str, Any],
@@ -98,11 +110,13 @@ def publish_r2(
     bucket: str = R2_BUCKET,
     dry_run: bool = False,
     force: bool = False,
+    existing: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     script = str(manifest["script"])
     version = str(manifest["version"])
     dest = f"{remote}:{bucket}/{R2_PREFIX}/{script}/{version}"
-    existing = fetch_r2_index(remote, bucket)
+    if existing is None:
+        existing = fetch_r2_index(remote, bucket)
     existing_versions = (existing or {}).get("datasets", {}).get(script, {}).get("versions") or []
     if version in existing_versions and not force:
         raise RuntimeError(
@@ -169,6 +183,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--r2-remote", default=R2_REMOTE, help="rclone remote name for R2")
     parser.add_argument("--r2-bucket", default=R2_BUCKET, help="R2 bucket name")
     parser.add_argument("--write-index", type=Path, default=None, help="Write merged index.json to a local path")
+    parser.add_argument("--skip-unchanged", action="store_true", help="Exit 0 without publishing when content_sha256 matches latest R2 release")
     parser.add_argument("--force", action="store_true", help="Allow overwriting an already-published immutable R2 version")
     parser.add_argument("--dry-run", action="store_true", help="Print planned uploads without writing remotely")
     args = parser.parse_args(argv)
@@ -179,14 +194,19 @@ def main(argv: list[str] | None = None) -> None:
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
 
     if args.write_index is not None:
-        existing = json.loads(args.write_index.read_text(encoding="utf-8")) if args.write_index.exists() else None
-        merged = merge_index(existing, manifest)
+        existing_local = json.loads(args.write_index.read_text(encoding="utf-8")) if args.write_index.exists() else None
+        merged = merge_index(existing_local, manifest)
         args.write_index.parent.mkdir(parents=True, exist_ok=True)
         args.write_index.write_text(json.dumps(merged, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print(f"Wrote local index -> {args.write_index}")
 
     if not args.r2 and not args.hf and args.write_index is None:
         raise SystemExit("Pass at least one of --r2, --hf, or --write-index")
+
+    existing_r2 = fetch_r2_index(args.r2_remote, args.r2_bucket) if (args.r2 or args.skip_unchanged) else None
+    if args.skip_unchanged and is_unchanged(existing_r2, manifest):
+        print(f"Skipping {manifest['script']} {manifest['version']}: content_sha256 unchanged from latest published release", flush=True)
+        return
 
     if args.r2:
         publish_r2(
@@ -196,6 +216,7 @@ def main(argv: list[str] | None = None) -> None:
             bucket=args.r2_bucket,
             dry_run=args.dry_run,
             force=args.force,
+            existing=existing_r2,
         )
     if args.hf:
         publish_hf(args.release_dir, manifest, repo_id=args.hf_repo, private=args.hf_private, dry_run=args.dry_run)
