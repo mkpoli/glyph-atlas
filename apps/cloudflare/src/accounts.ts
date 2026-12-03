@@ -92,6 +92,7 @@ export async function finishForgetting(env: Env) {
   const done = [...gone, ...marked.filter(row => live.has(row.user) && row.at < stale).map(row => row.user)];
   if (gone.length) await env.ATLAS.batch(gone.flatMap(user => [
     env.ATLAS.prepare('DELETE FROM favourites WHERE user=?').bind(user),
+    env.ATLAS.prepare('DELETE FROM standings WHERE user=?').bind(user),
     env.ATLAS.prepare('UPDATE actors SET user=NULL WHERE user=?').bind(user),
   ]));
   for (const user of gone) await dropAvatars(env, user);
