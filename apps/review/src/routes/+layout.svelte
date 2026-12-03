@@ -23,6 +23,7 @@
   import { number } from '$lib/client.js'
   import { createSession, provideSession } from '$lib/session.svelte.js'
   import { loadFavourites } from '$lib/favourites.svelte.js'
+  import { loadPreferences } from '$lib/preferences.svelte.js'
   import { THEMES, setTheme, showThemeColor } from '$lib/theme.js'
   import { TYPEFACES, setTypeface } from '$lib/typeface.js'
   import { t, around, LOCALES, locale, localName, setLocale, useLocale, localize, delocalize } from '$lib/i18n.svelte.js'
@@ -65,7 +66,7 @@
   const position = $derived(index >= 0 ? `${number(index + 1)} / ${number(inspector.queue.length)}` : '')
   $effect(() => { document.documentElement.lang = locale() })
   // The inspector's star reads the user's favourites, once the page knows who is signed in.
-  $effect(() => { if (session.state.ready) loadFavourites(session.state.user) })
+  $effect(() => { if (session.state.ready) { loadFavourites(session.state.user); loadPreferences(session.state.user) } })
   // Set on the document so the single image rule in app.css reaches every view.
   $effect(() => { document.documentElement.dataset.ink = session.state.ink })
   function close() {
