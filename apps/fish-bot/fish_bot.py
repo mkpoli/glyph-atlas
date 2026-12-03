@@ -182,9 +182,133 @@ NOT_BEFORE = "减減"
 # calls her directly, while still respecting NOT_BEFORE, NOT_ADDRESS, and common non-bot compounds.
 PLAYFUL_NICKNAME = re.compile(
     rf"(?<![{NOT_BEFORE}吃])(?<!減肥)(?<!减肥)(?<!吃鯨)(?<!吃鲸)"
-    r"(?:[魚鱼鯨鲸]|さかな|サカナ|うお|ウオ|くじら|クジラ|물고기|고래|[🐟🐳🐋])"
+    r"(?:[魚鱼鯨鲸]|さかな|サカナ|うお|ウオ|くじら|クジラ|물고기|고래|[🐟🐳🐋🐠🐡🦈])"
     rf"(?![A-Za-z0-9{NOT_ADDRESS}類类眼爛烂])"
 )
+# Multilingual fish & whale lexicon from English Wiktionary (2026-12-03):
+# https://en.wiktionary.org/wiki/fish/translations (vertebrate animal)
+# https://en.wiktionary.org/wiki/whale (large sea mammal)
+# Native scripts + Wiktionary romanizations (plus diacritic-folded forms),
+# excluding short ASCII stopwords and URLs/paths.
+WIKTIONARY_FISH_WORDS: tuple[str, ...] = (
+    'לווייתן \\ לִוְיָתָן', 'לווייתן \\ לויתן', 'சிலத்திற்கடுகு', 'cilattiṟkaṭuku', 'ziix hapx coom',
+    'cilattirkatuku', 'kung̱aawagan', 'ʿasa näbari', 'vhel māchlī', 'திமிங்கிலம்', 'hueyimichin',
+    'vhel machli', 'meeyl mooar', "ki'rafoting", 'kungaawagan', "eky'enyanja", 'imjiujniuni',
+    'huēyimichin', 'વ્હેલ માછલી', 'cá ông voi', 'iwak gajah', 'ghuraghura', 'bplaa-waan', 'nifotingan',
+    'timinkilam', 'ada balığı', 'ca ong voi', 'boo nimaha', 'timingalam', 'சிலக்குணம்', 'cilakkuṇam',
+    'timiṅgalaṁ', 'ada baligi', 'timinggila', "g̱wa̱'ya̱m", 'nʋni chito', 'cilakkunam', 'timiṅkilam',
+    'tul zağsn', 'vutuukuru', 'kien paos', 'tul zagsn', 'mondɛ́lɛ́', 'phállaina', 'vutukuhlu', 'phallaina',
+    'muc-mhara', 'zhagvasun', 'gĭng-ngṳ̀', 'тул заһсн', 'бяли́къкъ', 'qurxummii', 'ᠪᠣᠣᠨᡳᠮᠠᡥᠠ', 'וואַלפֿיש',
+    'ikan paus', 'aalisagaq', 'اطه بالغی', 'timingila', 'timiṅgila', 'mulskwoki', 'ika moana', 'waulfesch',
+    'ensamaaki', 'nɛswʌlˀʌn', 'آطه بالغی', 'wieloryb', 'timiṅgal', 'xhuiyang', 'banginis', 'giigoonh',
+    'wjelryba', 'مَتْسیَہ', 'paissaon', 'ʔiihtuup', 'morfilod', 'miol mor', 'païssaon', 'be-ti-el',
+    "pirapu'a", 'balenn-a', 'míol mór', 'abaisana', 'dambuala', 'ballainn', 'ikan bam', 'kiang-hî',
+    'sǝˀwéˀwɬ', 'ginghyiz', 'kentsion', 'তিমি মাছ', 'qilximme', 'ʔiiḥtuup', 'inhlanzi', 'balénn-a',
+    'timi mas', 'labalenn', 'lampasot', 'pirawasú', 'tandayag', 'pysgodyn', 'nyangumi', 'taʻoraha',
+    "pirapu'ã", 'ತಿಮಿಂಗಿಲ', 'ging-ngu', 'livyatán', 'pə̏ʼə́na', 'തിമിംഗലം', 'leruarua', 'మత్స్యము',
+    'peissoun', 'φάλλαινα', 'chu srin', 'pirawasu', 'livyatan', 'kinh ngu', 'бяликъкъ', 'తిమింగలం',
+    'matsyamu', 'φαλλαινα', 'łóóʼtsoh', 'ballaînn', 'pɨntɔɔng', 'kiang-hi', 'nil kabe', 'kéntsion',
+    "itii'isi", 'timingal', 'ᠵᠢᠭ᠍ᠠᠰᠤᠨ', 'kình ngư', 'devmasa', 'سَمَكَة', 'baläṅna', 'devmāsā', 'gwarume',
+    'pslaćʷa', 'džejxɛr', "hekwsa'", 'загаһан', 'dzejxɛr', 'baleine', 'velryba', 'кӕсалгӕ', 'sogdata',
+    'balen-a', 'machᵊrī', 'veľryba', 'kæsalgæ', 'ŋə̆ta³¹', 'mpiaxkw', 'gukwami', "gwa'yam", 'देवमासा',
+    'mulgogi', 'fálaina', 'ishkeet', 'a̱ka̱la', 'kinosew', 'مَچْھلی', 'paisson', 'shimaki', 'ikhthús',
+    'mondɛlɛ', 'tofuāʻa', 'ǀʼàmá-à', 'valfish', 'thamaki', 'balanna', 'paîsson', 'ikhthus', 'ˀá·lita',
+    'джеихэр', 'pescado', 'vāl’es’', 'balaine', 'mpiàxkw', "eng'eni", 'пслачва', 'hái-ang', 'чкъаьра',
+    'sehlapi', 'falaina', 'eungkot', 'джейхэр', 'ᠵᠢᠭ᠍ᠠᠰᠤ', 'kaciiki', 'φάλαινα', 'nomaˀne', 'മത്സ്യം',
+    'trondro', 'ishkêet', 'trozona', 'ballena', 'balyena', 'matsyam', 'तिमिंगल', 'zagahan', 'masiə̯k',
+    'نَهَنْگ', 'kalewes', 'kondoli', 'matsyaṁ', 'ва̄лесь', 'wammass', 'challwa', 'walfisk', 'baingwi',
+    'jighasi', 'yawchen', 'val’es’', 'peashti', 'poisson', 'jiɣasun', 'φαλαινα', 'eungkôt', 'וואלפיש',
+    'balaena', 'ǰiɣasun', 'baliena', 'велриба', 'hai-ang', 'согдата', 'velriba', 'kujira', 'kaacɂa',
+    'hangus', 'machli', 'guolle', 'kupati', 'balena', "'aelaw", 'salaka', 'kîn-ǹg', 'rʺėvyt', 'liingu',
+    'калима', 'potkap', 'foting', 'kytyiq', 'fisker', 'mwahmw', 'pax̂at', 'apsedz', 'ikətˀn', 'lemlei',
+    'giangu', 'cá ông', 'buting', 'poison', 'kinaːs', 'masoli', 'iskaan', 'nahang', 'baleia', 'jingyu',
+    'tohorā', 'kohase', 'pa wan', 'kïll’e', 'wapisa', 'ччугӏа', 'مَاهِی', 'наҳанг', 'dzaḷke', 'ufishi',
+    'matsya', 'michin', 'balenë', 'bəlíɢɢ', 'чавахъ', 'morvil', 'macchī', 'валесь', 'swewll', 'kalmax',
+    'nalyin', 'fiisch', 'ᠬᠠᠯᠢᠮᠤ', 'kaboko', 'נוּנָא', 'guzira', 'kiitta', 'ngikel', 'qsurux', 'macchi',
+    'ମତ୍ସ୍ଯ', 'matsja', 'masiek', 'tavuto', 'namesh', 'matshí', 'ᠵᠢᠭᠠᠰᠤ', 'bā lǣn', 'tovuto', 'jalcar',
+    'मासोळि', 'naháng', 'kohola', 'ashima', 'balèna', 'makoro', 'kɨllˈe', 'guelie', 'callwa', 'pische',
+    'ynneen', 'morfil', 'paakiw', 'vešaṗi', 'yalaka', 'baleno', 'maluwa', 'bətəlu', 'qalimu', 'kaluun',
+    'wápisa', 'samaka', 'tafurā', 'kullum', 'ვეშაპი', 'arrain', 'giangû', 'enneen', 'tafura', 'guolli',
+    'nsomba', 'ləluaŋ', 'kill’e', 'ынныын', 'sakana', 'jiɣasu', 'ዓሳ ነባሪ', 'tafolā', 'qcurux', 'nimaha',
+    'pexhon', 'ᠨᡳᠮᠠᡥᠠ', 'atsadi', 'gaguwi', 'samaki', 'seluaŋ', 'welfis', 'ynnėėn', 'iqalok', 'kueˊll',
+    'kalima', 'balenă', 'ръэвыт', 'kagklo', 'machlī', 'mbiauz', 'moliya', 'ḳalmax', 'beliɢɢ', 'балугъ',
+    'čqʼära', 'jangan', 'මාළුවා', 'ŋeta31', 'tohora', 'سَمَكة', 'kin-ng', 'ca ong', 'māsoḷi', 'tovura',
+    'betelu', 'मत्स्य', 'whales', 'fishes', 'ba læn', 'bałéna', 'leluaŋ', 'pescau', 'piscis', 'juŋjuŋ',
+    'ənnəən', 'koholā', 'matshi', "la'mos", 'ыннээн', 'cá voi', 'tlhapi', 'māchlī', 'balina', 'vesapi',
+    'fiskur', 'pwason', 'māḷuwā', 'apsədz', 'basuow', 'péscio', 'чабакъ', 'კალმახ', 'jīngyú', 'альг̧а',
+    'maccha', 'gyorui', 'balene', 'baléna', 'neheng', 'ʔalhaq', "shera'", 'hvalur', 'pescao', 'pā wān',
+    'dzalke', 'ǰiɣasu', 'yeeast', 'pescio', 'pichon', 'tafola', 'maheːk', 'awachi', 'балыкъ', 'watopi',
+    'نەھەنگ', 'nammes', 'balenn', 'walvis', 'səluaŋ', 'mbisi', 'masya', 'xalim', 'whale', 'eeast', 'palix',
+    'č̣arĕ', 'balèn', 'җиниү', 'pésce', 'metuʔ', 'халим', 'piska', 'zagas', 'холто', 'namak', 'ιχθυς',
+    'ipira', 'balén', 'ри̏ба', 'arfeq', 'peste', 'pisci', 'zağsn', 'psári', 'chiin', 'balıq', 'κῆτος',
+    'ह्वेल', 'čʼara', 'аԥсыӡ', 'zuvis', 'mbísi', 'متسیہ', 'bilau', 'чӏара', 'samak', 'tevzi', 'bálna',
+    'kange', 'simac', 'phja¹', 'asrem', 'whaul', 'visch', 'pisce', 'baʒow', 'kæsag', 'matšo', 'medob',
+    'máhíg', 'smlhk', 'rusaw', 'lawid', 'pesch', 'fasch', 'among', 'thewe', 'fiskr', 'кӯлль', 'naoko',
+    'ćoryg', 'saxec', 'faske', 'simič', 'balna', 'калим', 'حوتاي', 'თევზი', 'mətuʔ', 'cawaq', 'ngòuh',
+    'bacow', 'chapa', 'balïq', 'مَڅھی', 'palïx', 'peshk', 'ⱃⱏⰺⰱⰰ', 'jhaṣá', 'җинйү', 'pesce', 'fësch',
+    'yiram', 'ikatn', 'balïk', 'čawaq', 'tilau', 'juŋej', 'بېلىق', 'cabaq', 'bplaa', 'somba', 'valut',
+    'mahig', 'ماہیگ', 'waleń', 'fissh', 'lames', 'kuraw', 'zagsn', 'gidiw', 'namas', 'kull’', 'sómbá',
+    'pauih', 'yikan', 'daqua', 'macha', 'māchā', 'natok', 'fosch', 'valas', 'baǯow', 'pekwi', 'मच्छी',
+    'fusch', 'kaːtn', 'fisho', '𐬨𐬀𐬯𐬫𐬀', 'diing', 'morok', 'кӕсаг', 'lodan', "juku'", 'व्हेल', 'rŷ́ba',
+    'jinyu', 'coryg', 'cxomi', 'науан', 'gorae', 'caasa', 'padut', 'палық', 'kalim', 'ᱦᱟᱹᱠᱩ', 'eoryu',
+    'ketos', 'hūtāy', 'jukoʔ', 'ainsu', 'huuyi', 'जळ्के', 'hales', 'masik', 'poson', 'halës', 'búnyi',
+    'matso', 'bunyi', 'peixe', 'phja1', 'سَمَك', 'kêtos', 'nunum', 'заһсн', 'balık', 'palıq', 'kyeli',
+    'ciqav', 'fisch', 'балыҡ', 'paliq', "isda'", 'roahs', 'balyk', 'ꦲꦸꦭꦩ꧀', "seda'", 'nowoˀ', 'pestg',
+    'ketso', 'к҄итъ', 'олра̇', 'piknu', 'baluġ', 'ngouh', 'yoskʉ', 'ciqaw', 'pește', 'holto', 'beliq',
+    'arfik', 'загас', 'ձուկն', 'inswi', 'juŋəj', 'ꯂꯦꯝꯂꯩ', 'pu·su', 'valüt', 'humpe', 'jhasa', 'مچھلی',
+    'بالنه', 'balum', 'isana', 'ры́ба', 'чаьли', 'hutay', 'kenes', 'fális', 'kẽtsõ', 'chíin', 'čxomi',
+    'simic', 'માછલી', 'nawan', 'saxeč', 'nūnum', 'balug', 'shima', 'kanga', 'macho', 'чорыг', 'балық',
+    'bëliq', 'balik', 'alax̂', 'kʹitŭ', 'ꦲꦶꦮꦏ꧀', 'балык', 'maćho', 'smica', 'ipbay', 'valis', 'fösch',
+    'maham', 'inska', 'žuvis', 'سِمَچ', 'tahub', 'jekan', 'yokai', 'kenah', 'tahüb', 'apous', 'fesch',
+    'dayiŋ', 'jinyü', 'pu·šu', 'balea', 'mãhãm', 'simač', 'kūll’', 'baliq', 'x̱áat', 'psari', 'agviq',
+    'ntses', 'kuphe', 'niyak', 'pescu', 'альга', 'палых', 'çabaq', 'ჭარე̆', 'paxat', 'falis', 'ἰχθύς',
+    'balen', 'fisks', 'baluğ', 'ჩხომი', 'sokan', '𐍆𐌹𐍃𐌺𐍃', 'piská', 'smiča', 'кулль', 'kotip', 'akala',
+    'walen', 'qulih', 'ḱenes', 'ččuʻa', 'ри́ба', 'кылле', 'ikayʔ', 'akaji', 'κητος', 'names', 'fisk',
+    'payr', 'búnì', 'cēpa', 'ʾäsa', 'dzej', 'qēṭā', 'nʋni', 'kalā', 'iwak', 'मछली', 'פֿיש', 'fesk', 'rʺėv',
+    'hóːn', 'ípar', 'ки̏т', 'ψαρι', 'aǯən', 'وہیل', 'sira', 'سمكة', 'kinü', 'олра', 'оло̄', 'pese', 'isda',
+    'मछरी', 'tepe', 'юӈый', 'ciɛn', 'cepa', 'pése', 'peje', 'ocɪn', 'atok', 'kaac', 'thep', 'ψάρι', 'pire',
+    'נונא', 'ماهی', 'waʼi', 'fisc', 'ikan', 'eiya', 'sida', 'ngṳ̂', 'peis', 'läks', 'mīnŭ', 'luaŋ', 'pulă',
+    'моҳи', 'fish', 'woto', 'isra', 'bopi', 'alha', 'ତିମି', 'ishu', 'jukn', 'visc', 'neqa', 'kinu', 'huhú',
+    'fejś', 'pess', 'риба', 'fask', 'jɛgɛ', 'hval', 'ⲣⲁⲙⲓ', 'حوتة', 'himi', 'mīna', 'рꙑба', 'рыба', 'وھیل',
+    'pesk', 'baut', 'pida', 'nuna', 'ⴰⵙⵍⵎ', 'putā', 'kval', 'pira', 'māhī', 'ngaa', 'aslm', 'visk', 'peix',
+    'rami', 'paos', 'łóóʼ', 'китъ', 'gogi', 'čäli', 'حُوت', 'maso', 'джеи', 'pexe', 'masi', 'чери', 'மீன்',
+    'fiso', 'kara', 'ħuta', 'paus', 'pexi', 'ⲧⲉⲃⲧ', 'fisċ', 'kifi', 'nyao', 'təlo', 'तिमि', 'ocɛn', 'piso',
+    'trey', 'ܢܘܢܐ', 'pysk', 'ćeri', 'ᑭᓄᓭᐤ', 'tepi', 'tewk', 'rȉba', 'пулӑ', 'kala', 'ǁaub', 'pasc', 'laks',
+    'telo', 'hoga', 'yokn', 'guya', 'джей', 'ngṳ̀', 'ʿasa', 'ܩܐܛܐ', 'ᐃᖃᓗᒃ', 'ryba', 'ango', 'سمچة', 'જલચર',
+    'txay', 'pait', 'zuks', 'kuya', 'seda', 'whal', 'miin', 'iasc', 'ʿaśa', 'waal', 'mīnu', 'ръэв', 'nūnā',
+    'pula', 'ձուկ', 'huhu', 'kupe', 'č̣ār', 'mâhi', 'íasc', 'zivs', 'gigo', 'ಮೀನು', 'pirá', 'iasg', 'колы',
+    'rëba', 'ਮੱਛੀ', 'kyem', 'asan', 'kien', 'mase', 'докх', 'मासा', 'pirã', 'ماسی', 'laok', 'kitŭ', 'hwam',
+    'ikat', 'ჭა̄რ', 'مڅھی', 'mahi', 'olrȧ', 'liwe', 'łiwe', 'fäsk', 'hwæl', 'ista', 'təwk', 'તિમિ', 'তিমি',
+    'byal', 'riba', 'ḥūta', 'kitu', 'jaus', 'माही', 'пула', 'юӈыи', 'māsā', 'بالق', 'qeta', 'cali', 'karo',
+    'ipar', 'fejs', 'alax', 'džej', 'ᐊᕐᕕᒃ', 'മീന്', 'suda', 'ollo', 'ceri', 'نهنګ', 'koly', 'ماہی', 'masî',
+    'fiŝo', 'vaal', 'окто', 'waan', 'ulam', 'trəy', 'ocen', 'xaat', 'minu', 'ɛnam', 'buni', 'encu', 'tapl',
+    'masa', 'tebt', 'ríba', 'sedo', 'huta', 'reba', 'aʒen', 'lauk', 'моҳӣ', 'káac', 'ماهي', 'psar', 'псар',
+    'олло', 'hvel', 'rech', 'máhí', 'юӈюӈ', 'نهنگ', 'masó', 'timi', 'דָּג', 'kuhe', 'vhel', 'މަސް', 'haré',
+    'mohi', 'yuer', 'yapa', 'माछा', 'thok', 'fisi', 'aļha', 'ಮೀನ್', 'aasj', 'rýba', 'olra', 'kȉt', '물고기',
+    'doq', 'vâl', 'rɛc', 'ᑮᑰᓒ', 'keŋ', 'yúr', 'bya', 'ʔéw', 'хул', 'hae', 'yür', 'tep', 'йүр', 'ngā',
+    'iʻa', 'мој', 'иүр', 'ise', 'mīn', 'ṗaa', 'ḥūt', 'wān', 'хӯл', 'кал', 'móe', 'ମୀନ', 'tpê', 'ẹja',
+    'سمچ', 'juk', 'iyu', 'piś', 'פיש', 'кеӈ', 'afi', 'mīṉ', 'ħut', 'нән', 'pǎa', 'оло', 'peš', 'سمك',
+    'azụ', 'ꠝꠣꠍ', 'pèş', 'ᓇᒣᔅ', 'cep', 'կետ', 'nye', '믌고기', 'মাছ', 'చేప', 'hxe', 'ika', 'кӕф', 'tbê',
+    'وال', 'nän', 'pja', 'kʿy', 'hūl', 'ცუზ', 'pez', 'hūt', 'ǯən', 'wot', 'ԥса', 'मीन', 'nsú', 'iʔa',
+    'sən', '𐭪𐭥𐭩', 'aba', 'hul', 'ngú', 'nga', 'ǯɛn', 'moy', 'ɔlɔ', 'ngu', 'kæf', 'fis', 'dag', 'líď',
+    'kab', 'حوت', 'hla', 'кіт', 'кол', 'لیڈ', 'čay', 'ꭰꮳꮧ', 'кит', 'كىت', 'kyt', 'łóg', 'opi', '고래', 'йү',
+    'דג', 'झष', 'ꮣꮖ', 'ꪜꪱ', 'чо', '𐎄𐎂', 'کب', '어류', 'አሳ', '고기', 'ዓሣ', 'cá', 'иү', 'ᥙᥣ', 'ᦔᦱ', 'ዓሳ',
+)
+WIKTIONARY_FISH_SCRIPTS: tuple[str, ...] = (
+    'ཆུ་སྲིན', 'ปลาวาฬ', 'ဝေလငါး', 'ពិន្ទង', 'ငါးဝန်', 'ບາແລນ', 'ປາວານ', 'ปร๋า', 'ត្រី', 'ວານ', 'มีน',
+    'ปลา', 'วาฬ', 'ปา', 'ປາ',
+)
+_URL_STRIP = re.compile(r"https?://\S+", re.IGNORECASE)
+WIKTIONARY_FISH_RE = re.compile(
+    r"(?<![\w./\\-])(?:" + "|".join(re.escape(w) for w in WIKTIONARY_FISH_WORDS) + r")(?!([\w./\\-]))",
+    re.IGNORECASE,
+)
+WIKTIONARY_FISH_SCRIPT_RE = re.compile("|".join(re.escape(w) for w in WIKTIONARY_FISH_SCRIPTS))
+
+
+def _mentions_fish_word(body: str) -> bool:
+    clean = _URL_STRIP.sub(" ", body)
+    return bool(WIKTIONARY_FISH_RE.search(clean) or WIKTIONARY_FISH_SCRIPT_RE.search(clean))
 # What asks for a catch-up on everything discussed so far: again a call that is the request alone,
 # and only in words that mean "fill me in". 總結一下, まとめて and 요약해 줘 usually ask for the talk
 # just now, which an ordinary chat turn answers from the room's last lines.
@@ -4443,7 +4567,7 @@ def _mentions_me(body: str, content: dict[str, Any], user_id: str, display_name:
     for name in _names_of(display_name, aliases):
         if re.search(_name_pattern(name), body, re.IGNORECASE):
             return True
-    if PLAYFUL_NICKNAME.search(body):
+    if PLAYFUL_NICKNAME.search(body) or _mentions_fish_word(body):
         return True
     return bool(re.search(COMMAND + r"(?![\w-])", body, re.IGNORECASE))
 
