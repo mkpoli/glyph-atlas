@@ -664,15 +664,14 @@ class Engine:
         candidates = []
         reasons = Counter()
         examined = 0
-        from . import detect
+        from . import detect, layout_profile
         try:
-            from glyph_cutter import layout as gc_layout
             from glyph_cutter.schema import Box as GCBox
+            page_layout, profile = layout_profile.analyze_for_source(image, document.id)
         except ImportError:
             page_layout = None
+            profile = "auto"
             GCBox = None
-        else:
-            page_layout = gc_layout.analyze(image)
         own = self.detector.boxes(image)
         enlarged = detect.enlargement([box for box,_ in own])
         found = own if enlarged == 1.0 else self.detector.boxes_at(image, enlarged, own=own)
@@ -688,11 +687,13 @@ class Engine:
                 reason = shape_reason(unit, image.size) or (None if placement.accepted else "framing-uncertain")
                 in_page = True
                 in_inner = True
+                zone = "inner"
                 if reason is None and page_layout is not None and GCBox is not None and unit.box is not None:
                     gc_box = GCBox(unit.box.x, unit.box.y, unit.box.w, unit.box.h)
                     if gc_box.area > 0:
                         in_page = gc_box.intersection(page_layout.page_box) / gc_box.area >= 0.5
                     in_inner = page_layout.contains_box(gc_box, min_overlap=0.5)
+                    zone = layout_profile.classify_zone(page_layout, gc_box, min_overlap=0.5)
                 if reason:
                     reasons[reason] += 1
                     continue
@@ -705,10 +706,13 @@ class Engine:
                 }
                 if page_layout is not None:
                     extraction_meta["layout"] = {
+                        "zone": zone,
+                        "profile": profile,
                         "in_page": in_page,
                         "in_inner": in_inner,
                         "has_border": page_layout.has_border,
                         "is_spread": page_layout.is_spread,
+                        "abstained": bool(getattr(page_layout, "page_abstained", False)),
                     }
                 candidates.append(unit.model_copy(update={
                     "id":"ex:"+identity[:16]+":"+digest(unit.id)[:20],
