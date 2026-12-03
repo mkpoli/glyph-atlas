@@ -1507,10 +1507,13 @@
 <svelte:window onkeydown={selectionKeys} />
 <svelte:head>{@html collageRules}</svelte:head>
 
-<!-- After a listing's count: the withheld crops it leaves out, and the way to show or hide them. -->
-<!-- After the counts: the reviewed crops among those loaded, and the way to leave them out or show them. -->
-{#snippet reviewedToggle()}{#if reviewedCount || hideReviewed && !flagged}<span class="separator">·</span> <button class="quiet-link" onclick={toggleReviewed} title={t('explore.reviewed.about')}>{hideReviewed ? t('explore.reviewed.show', { count: reviewedCount }) : t('explore.reviewed.hide', { count: reviewedCount })}</button>{/if}{/snippet}
-{#snippet withheldToggle(after)}{#if !flagged && (showWithheld || withheldCount)}{#if after}<span class="separator">·</span> {/if}<button class="quiet-link" onclick={toggleWithheld} title={t('explore.withheld.about')}>{showWithheld ? t('explore.withheld.hide') : t('explore.withheld.show', { count: withheldCount })}</button>{/if}{/snippet}
+<!-- Display switches for optional crop groups (withheld, reviewed, and already reported on Flagged). -->
+{#snippet displaySwitch(checked, label, count, onclick, title = undefined)}
+  <button type="button" class="display-switch" role="switch" aria-checked={checked} {title} {onclick}>
+    <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+    <span class="switch-label">{label}</span>{#if count > 0}<small class="switch-count">{formatNumber(count)}</small>{/if}
+  </button>
+{/snippet}
 <!-- A crop's label in its script's colour; an unassigned crop says so instead. -->
 {#snippet tileLabel(item)}{#if isUnassigned(item)}{shownLabel(item)}{:else}<ScriptText text={item.label} />{/if}{/snippet}
 <!-- The collage puts the label and date on the first row, the source on the second. Counts stay in the
@@ -1602,23 +1605,6 @@
         {/each}
       </div>
     </div>
-    <!-- How the gallery below is shown, and what to do with it. -->
-    <div class="toolbar-view">
-      <div class="view-settings">
-        <ImageStyleToggle {ink} onchange={onink} />
-        <div class="layout-toggle" role="group" aria-label={t('explore.layout.label')}>
-          {#each [['collage', () => t('explore.layout.collage')], ['grid', () => t('explore.layout.grid')]] as [value, text]}<button class:active={layout === value} aria-pressed={layout === value} onclick={() => layOut(value)}>{text()}</button>{/each}
-        </div>
-        <TileSizeSlider min={0} max={ZOOMS.length - 1} value={ZOOMS.indexOf(zoom)} label={t('explore.zoom.label')} valuetext={`${zoom}px`} oninput={i => zoomTo(ZOOMS[i])} />
-      </div>
-      <div class="view-actions">
-        <!-- A round asks about one written character, so it is offered only for a grapheme of one form. -->
-        {#if chosenGrapheme && !flagged}<a class="quiet-link" href={localize(roundAddress(chosenGrapheme.key))}><ScriptLine line={{ ...withText('explore.reviewGrapheme', 'grapheme', { grapheme: chosenGrapheme.char }), ...labelParts(chosenGrapheme.char) }} /></a>{/if}
-        {#if flagged && data?.reported_count}<button class="quiet-link" onclick={toggleReported}>{showReported ? t('explore.flagged.hideReported') : t('explore.flagged.showReported', { count: data.reported_count })}</button>{/if}
-        {#if reviewer}<button class="select-toggle" aria-pressed={selecting} aria-keyshortcuts="S" title={t('bulk.mode.about')} onclick={() => selecting ? stopSelecting() : startSelecting()}><span class="select-mark" aria-hidden="true">✓</span>{t('bulk.select')}</button>{/if}
-        <button class="shuffle sheet-save" onclick={saveSheet} disabled={!sheetable} aria-disabled={Boolean(sheeting)} aria-busy={Boolean(sheeting)} title={t('explore.sheet.save')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>{#if sheeting}<span class="sheet-count">{sheeting.done} / {sheeting.total}</span>{:else if sheetFailed}<span role="alert">{t('explore.sheet.failed')}</span>{:else}{t('explore.sheet.save')}{/if}</button>
-      </div>
-    </div>
   </div>
   {#if imaging}<ImageSearch given={imaging} onclose={() => imaging = null} {inspect} />{/if}
   {#if error}<div class="error-message" role="alert">{error}<button onclick={() => load()}>{t('common.retry')}</button></div>{/if}
@@ -1635,8 +1621,6 @@
       {#if listedLocal}<span class="separator">·</span> {t('explore.count.here', { count: listedLocal })}{/if}
       {#if corpusTotal}<span class="separator">·</span> {t('explore.count.fromCorpus', { count: corpusTotal })}{/if}
       {#if corpusFault}<span class="separator">·</span> <span class="corpus-fault" role="status">{t('explore.samplesUnavailable')}</span> <button class="quiet-link" onclick={() => load()}>{t('common.retry')}</button>{/if}
-      {@render withheldToggle(true)}
-      {@render reviewedToggle()}
       {#if loading}<span class="find-pending"> …</span>{/if}
     </p>
   {/if}
@@ -1646,15 +1630,36 @@
       tabs={{ value: runKind, options: Object.entries(runWords), onchange: value => { runKind = value; homeRunsFailed = false } }} />{/if}{/if}
   {#if picked}
   {:else if !query && (items.length || homeCorpus.length || sampleFault)}
-    <p class="find-count" role="status">{#if shownItems}{t('explore.count.here', { count: shownItems })}{/if}{#if shownHomeCorpus}{#if shownItems}<span class="separator">·</span> {/if}{t('explore.count.fromCorpus', { count: shownHomeCorpus })}{/if}{#if sampleFault}{#if shownItems || shownHomeCorpus}<span class="separator">·</span> {/if}<span class="corpus-fault" role="status">{sampleFault === 'error' ? t('explore.corpus.error') : t('explore.corpus.notLoaded')}</span>{/if}{@render withheldToggle(shownItems || shownHomeCorpus || sampleFault)}{@render reviewedToggle()}{#if loading}<span class="find-pending"> …</span>{/if}</p>
-  {:else if !query && withheldCount}
-    <p class="find-count" role="status">{@render withheldToggle(false)}</p>
+    <p class="find-count" role="status">{#if shownItems}{t('explore.count.here', { count: shownItems })}{/if}{#if shownHomeCorpus}{#if shownItems}<span class="separator">·</span> {/if}{t('explore.count.fromCorpus', { count: shownHomeCorpus })}{/if}{#if sampleFault}{#if shownItems || shownHomeCorpus}<span class="separator">·</span> {/if}<span class="corpus-fault" role="status">{sampleFault === 'error' ? t('explore.corpus.error') : t('explore.corpus.notLoaded')}</span>{/if}{#if loading}<span class="find-pending"> …</span>{/if}</p>
   {:else if query && settled}
     <p class="find-count" role="status">{around('explore.occurrencesOf', 'character', { count: settled.total })[0]}<b>{@render term()}</b>{around('explore.occurrencesOf', 'character', { count: settled.total })[1]}{#if loading}<span class="find-pending"> …</span>{/if}</p>
   {:else if !query && loading}
     <!-- The line the counts take once the rows are in, held so the collage does not move down then. -->
     <p class="find-count" aria-hidden="true">&#8203;</p>
   {/if}
+  <!-- Display options and gallery-level actions sit directly above the tiles they control. -->
+  <div class="toolbar-view">
+    <div class="view-settings">
+      <ImageStyleToggle {ink} onchange={onink} />
+      <div class="layout-toggle" role="group" aria-label={t('explore.layout.label')}>
+        {#each [['collage', () => t('explore.layout.collage')], ['grid', () => t('explore.layout.grid')]] as [value, text]}<button class:active={layout === value} aria-pressed={layout === value} onclick={() => layOut(value)}>{text()}</button>{/each}
+      </div>
+      <TileSizeSlider min={0} max={ZOOMS.length - 1} value={ZOOMS.indexOf(zoom)} label={t('explore.zoom.label')} valuetext={`${zoom}px`} oninput={i => zoomTo(ZOOMS[i])} />
+      {#if (!flagged && (showWithheld || withheldCount || reviewedCount || hideReviewed)) || (flagged && data?.reported_count)}
+        <div class="view-toggles">
+          {#if !flagged && (showWithheld || withheldCount)}{@render displaySwitch(showWithheld, t('explore.withheld.label'), withheldCount ?? 0, toggleWithheld, t('explore.withheld.about'))}{/if}
+          {#if !flagged && (reviewedCount || hideReviewed)}{@render displaySwitch(!hideReviewed, t('explore.reviewed.label'), reviewedCount, toggleReviewed, t('explore.reviewed.about'))}{/if}
+          {#if flagged && data?.reported_count}{@render displaySwitch(showReported, t('explore.flagged.reported'), data.reported_count, toggleReported)}{/if}
+        </div>
+      {/if}
+    </div>
+    <div class="view-actions">
+      <!-- A round asks about one written character, so it is offered only for a grapheme of one form. -->
+      {#if chosenGrapheme && !flagged}<a class="quiet-link" href={localize(roundAddress(chosenGrapheme.key))}><ScriptLine line={{ ...withText('explore.reviewGrapheme', 'grapheme', { grapheme: chosenGrapheme.char }), ...labelParts(chosenGrapheme.char) }} /></a>{/if}
+      {#if reviewer}<button type="button" class="select-toggle" aria-pressed={selecting} aria-keyshortcuts="S" title={t('bulk.mode.about')} onclick={() => selecting ? stopSelecting() : startSelecting()}><svg class="select-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="11" height="11" rx="2.5"/><path class="select-check" d="M6.2 8.6l1.9 1.9 3.2-3.4"/><path class="select-stack" d="M8 17h7.5A1.5 1.5 0 0 0 17 15.5V8"/></svg><span>{t('bulk.select')}</span>{#if selecting && selected.size}<small class="select-count">{formatNumber(selected.size)}</small>{/if}</button>{/if}
+      <button class="shuffle sheet-save" onclick={saveSheet} disabled={!sheetable} aria-disabled={Boolean(sheeting)} aria-busy={Boolean(sheeting)} title={t('explore.sheet.save')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>{#if sheeting}<span class="sheet-count">{sheeting.done} / {sheeting.total}</span>{:else if sheetFailed}<span role="alert">{t('explore.sheet.failed')}</span>{:else}{t('explore.sheet.save')}{/if}</button>
+    </div>
+  </div>
   <div class="glyph-grid collage" class:selecting bind:this={grid} aria-label={flagged ? t('explore.heading.flagged') : t('explore.grid.collection')} aria-busy={loading && mounted}>
     {#if loading && !display.length}<noscript><p class="noscript-note">{t('explore.noscript')}</p></noscript><div class="collage-block" style={skeleton.block}>{#each skeleton.tiles as style}<div class="glyph-skeleton collage-cell" {style}></div>{/each}</div>
     {:else}{#each sections as section (section.key)}{#if section.heading}{@render sectionHeading(section)}{/if}<div class="collage-block" style={section.block}>{#each section.tiles.filter(([, i]) => i < reach) as [item, i, style] (item.id)}{@render tile(item, i, style)}{/each}</div>{#if section.head?.book?.next}{@render bookMore(section.head)}{/if}{/each}{/if}
@@ -1692,9 +1697,21 @@
   .toolbar-query :global(.work-toggle){max-width:100%}
   .toolbar-view .quiet-link{white-space:nowrap}
   .collection-toolbar .toolbar-query .filter-tabs{flex-wrap:nowrap;gap:4px;margin-left:auto}
-  .toolbar-view{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:12px 0}
-  .view-settings,.view-actions{display:flex;align-items:center;gap:12px}
+  .explore > .find-count{padding:12px 0 2px}
+  .toolbar-view{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 14px;padding:8px 0 12px}
+  .view-settings,.view-actions,.view-toggles{display:flex;align-items:center;flex-wrap:wrap;gap:10px 12px}
+  .view-toggles{padding-left:12px;border-left:1px solid var(--line)}
   .view-actions{margin-left:auto}
+  .display-switch{display:inline-flex;align-items:center;gap:7px;border:0;border-radius:6px;background:transparent;padding:4px 2px;font-size:12px;color:var(--muted);white-space:nowrap;cursor:pointer}
+  .display-switch:hover{color:var(--ink)}
+  .display-switch:focus-visible{outline:3px solid var(--focus-ring);outline-offset:2px}
+  .switch-track{position:relative;flex-shrink:0;width:30px;height:17px;border-radius:999px;background:var(--surface-sunken);box-shadow:inset 0 0 0 1px light-dark(var(--line), #5a5866);transition:background .18s,box-shadow .18s}
+  .switch-knob{position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:light-dark(var(--surface), #c9c7d2);box-shadow:0 1px 2px var(--shadow);transition:transform .18s cubic-bezier(.3,1.4,.5,1),background .18s}
+  .display-switch[aria-checked="true"]{color:var(--ink)}
+  .display-switch[aria-checked="true"] .switch-track{background:var(--accent-solid);box-shadow:inset 0 0 0 1px var(--accent-solid)}
+  .display-switch[aria-checked="true"] .switch-knob{transform:translateX(13px);background:var(--on-color)}
+  .switch-count{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+  @media(prefers-reduced-motion:reduce){.switch-track,.switch-knob{transition:none}}
   /* A narrower screen stacks each script's count under its name and shows the deal as an icon, so the
      scripts keep the first row. */
   @media(max-width:1240px){
@@ -1706,7 +1723,7 @@
   }
   @media(max-width:900px){.collection-toolbar .toolbar-query :global(.character-search){flex-basis:170px}}
   /* A phone puts the scripts under the search as a grid of three, each count beside its name; the two
-     toggles share a row, the size and the actions take the next, and the deal and the save show as icons;
+     toggles share a row, the size and the actions take the next, visibility switches wrap below, and the deal and the save show as icons;
      how far the image has come, or that it failed, still shows beside its icon. */
   @media(max-width:700px){
     .explore > .collection-toolbar{padding-top:12px}
@@ -1719,12 +1736,18 @@
     .view-settings{display:contents}
     .toolbar-view :global(.ink-toggle),.toolbar-view .layout-toggle{flex:1 1 calc(50% - 4px)}
     .toolbar-view :global(.ink-toggle button),.toolbar-view .layout-toggle button{flex:1}
+    .view-toggles{order:2;flex-basis:100%;padding-left:0;border-left:0;gap:6px 14px}
     .sheet-save span{margin-left:6px;font-size:11px}
   }
-  .select-toggle{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:6px;background:var(--surface);font-size:12px;padding:6px 11px;color:var(--muted)}
+  .select-toggle{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:6px;background:var(--surface);font-size:12px;padding:6px 11px;color:var(--ink);white-space:nowrap}
+  .select-toggle:hover{border-color:var(--line-strong)}
   .select-toggle[aria-pressed="true"]{background:var(--accent-solid);border-color:var(--accent-solid);color:var(--on-color)}
-  .select-mark{display:flex;align-items:center;justify-content:center;width:14px;height:14px;border:1.5px solid currentColor;border-radius:4px;font:600 10px/1 var(--ga-font-ui);color:transparent}
-  .select-toggle[aria-pressed="true"] .select-mark{color:inherit}
+  .select-icon{width:15px;height:15px;flex-shrink:0}
+  .select-check{opacity:.4}
+  .select-stack{opacity:.5}
+  .select-toggle:hover .select-check,.select-toggle[aria-pressed="true"] .select-check{opacity:1}
+  .select-toggle[aria-pressed="true"] .select-stack{opacity:.85}
+  .select-count{font-size:11px;font-variant-numeric:tabular-nums;opacity:.9}
   /* The box that selects a tile shows on hover or focus, and on every tile in select mode or on a touch screen.
      A class on the gallery says the mode is on: a `:has()` there restyled every tile each time tiles were added.
      It sits off the image, so it never hides a stroke or a 濁点: in the collage at the end of the caption's
