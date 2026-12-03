@@ -37,3 +37,61 @@ def test_kanripo_reader_handles_circles_entities_ids_and_colophons(tmp_path: Pat
     assert entries[0].gloss == len("德紅切春方也")
     assert entries[1].gloss == 0
     assert entries[2].gloss == len("都宗切")
+
+
+def test_unihan_kangxi_reader_filters_virtual_and_maps_volumes(tmp_path: Path) -> None:
+    (tmp_path / "Unihan_DictionaryIndices.txt").write_text(
+        "# comment\n"
+        "U+4E00\tkKangXi\t0075.010\n"
+        "U+4E01\tkKangXi\t0075.021\n"
+        "U+4EBA\tkKangXi\t0091.010\n"
+        "U+670D\tkKangXi\t0505.020\n"
+        "U+9FA0\tkKangXi\t1538.250\n"
+        "U+2CE75\tkKangXi\t1631.010\n",
+        encoding="utf-8",
+    )
+    entries = _MOD.read_stream("unihan-kangxi", tmp_path)
+    assert [(e.char, e.volume, e.entry_id) for e in entries] == [
+        ("一", "2", "kx-0075-01"),
+        ("人", "3", "kx-0091-01"),
+        ("服", "14", "kx-0505-02"),
+        ("龠", "37", "kx-1538-25"),
+        ("𬹵", "39", "kx-1631-01"),
+    ]
+
+
+def test_wikisource_zyyy_reader_strips_markup_and_notes(tmp_path: Path) -> None:
+    (tmp_path / "zhengwen.wikitext").write_text(
+        "{{Header|title=中原音韻}}\n"
+        "==東鍾==\n"
+        "===【平聲】===\n"
+        "東冬\n"
+        "凶{{!|兇|囟兒}}胸（人聲）囪[煙突]\n",
+        encoding="utf-8",
+    )
+    entries = _MOD.read_stream("wikisource-zyyy", tmp_path)
+    assert [e.char for e in entries] == ["東", "冬", "凶", "兇", "胸", "囪"]
+    assert all(e.meta["rhyme"] == "東鍾" for e in entries)
+
+
+def test_match_sparse_finds_strictly_increasing_chain() -> None:
+    import numpy as np
+
+    mat = np.eye(6, dtype=np.float32)
+    valid = np.ones(6, dtype=bool)
+    # Candidates match stream slots 1, 3, 4 in order, with a noisy candidate in between.
+    crops = np.array([mat[1], np.zeros(6, dtype=np.float32), mat[3], mat[4]], dtype=np.float32)
+    chain = _MOD.match_sparse(crops, mat, valid, 0, 6, sim_min=0.55)
+    assert [(j, i) for j, i, _ in chain] == [(0, 1), (2, 3), (3, 4)]
+
+
+def test_wangsan_reader_marks_placeholders_unencoded(tmp_path: Path) -> None:
+    csv_path = tmp_path / "王三.csv"
+    csv_path.write_text(
+        "頁號,韻目原貌,字頭,釋義\n"
+        "2,東,東,德紅反\n"
+        "2,東,□,缺字\n",
+        encoding="utf-8",
+    )
+    entries = _MOD.read_stream("wangsan", csv_path)
+    assert [(e.char, e.encoded, e.gloss) for e in entries] == [("東", True, 3), ("□", False, 2)]

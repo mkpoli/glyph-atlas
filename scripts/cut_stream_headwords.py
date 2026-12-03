@@ -23,6 +23,7 @@ from bisect import bisect_left
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 from urllib.parse import quote
 
@@ -277,6 +278,126 @@ def read_stream(kind: str, table: Path, edition: str | None = None) -> list[Stre
                     meta={"volume": vol, "seq": seq},
                 ))
         return out
+    if kind == "unihan-kangxi":
+        idx_file = table / "Unihan_DictionaryIndices.txt" if table.is_dir() else table
+        irg_file = (table / "Unihan_IRGSources.txt") if table.is_dir() else table.with_name("Unihan_IRGSources.txt")
+        by_pos: dict[tuple[int, int], tuple[int, str]] = {}
+        kx_val = re.compile(r"^(\d+)\.(\d{2})0$")
+        for ln in idx_file.read_text(encoding="utf-8").splitlines():
+            if "\tkKangXi\t" not in ln:
+                continue
+            cp, _, val = ln.split("\t", 2)
+            m = kx_val.match(val.strip())
+            if m:
+                code = int(cp.split("+")[1], 16)
+                key = (int(m.group(1)), int(m.group(2)))
+                prev = by_pos.get(key)
+                # Prefer unified ideographs over CJK Compatibility Ideographs (U+F900..U+FAFF) when sharing (pg, idx).
+                if prev is None or (0xF900 <= prev[0] <= 0xFAFF and not (0xF900 <= code <= 0xFAFF)):
+                    by_pos[key] = (code, chr(code))
+        if irg_file.is_file():
+            gkx_val = re.compile(r"^GKX-(\d+)\.(\d{2})$")
+            for ln in irg_file.read_text(encoding="utf-8").splitlines():
+                if "\tkIRG_GSource\tGKX-" not in ln:
+                    continue
+                cp, _, val = ln.split("\t", 2)
+                m = gkx_val.match(val.strip())
+                if m:
+                    code = int(cp.split("+")[1], 16)
+                    key = (int(m.group(1)), int(m.group(2)))
+                    if key not in by_pos:
+                        by_pos[key] = (code, chr(code))
+        # Exact (page, entry) starts of the 36 Kangxi sections + 補遺/備考 (verified against Unihan kKangXi).
+        bounds = [
+            ((75, 1), "2"), ((91, 1), "3"), ((146, 5), "4"),
+            ((171, 1), "5"), ((223, 1), "6"), ((254, 22), "7"),
+            ((281, 11), "8"), ((307, 1), "9"), ((356, 1), "10"),
+            ((375, 1), "11"), ((416, 28), "12"), ((477, 1), "13"),
+            ((489, 1), "14"), ((509, 1), "15"), ((565, 1), "16"),
+            ((603, 1), "17"), ((665, 1), "18"), ((705, 27), "19"),
+            ((725, 1), "20"), ((755, 24), "21"), ((839, 20), "22"),
+            ((877, 1), "23"), ((944, 26), "24"), ((973, 1), "25"),
+            ((1017, 1), "26"), ((1076, 19), "27"), ((1111, 1), "28"),
+            ((1133, 1), "29"), ((1204, 1), "30"), ((1267, 42), "31"),
+            ((1295, 1), "32"), ((1345, 1), "33"), ((1399, 1), "34"),
+            ((1433, 1), "35"), ((1465, 1), "36"), ((1518, 36), "37"),
+            ((1539, 1), "39"),
+        ]
+        keys = [b[0] for b in bounds]
+        out = []
+        for (pg, idx), (_, ch) in sorted(by_pos.items()):
+            pos = bisect_left(keys, (pg, idx + 1)) - 1
+            vol = bounds[max(0, pos)][1]
+            out.append(StreamEntry(
+                entry_id=f"kx-{pg:04d}-{idx:02d}",
+                volume=vol,
+                char=ch,
+                gloss=40,
+                encoded=True,
+                meta={"volume": vol, "kangxi_ref": f"{pg:04d}.{idx:02d}0"},
+            ))
+        return out
+    if kind == "wikisource-zyyy":
+        ws_file = table / "zhengwen.wikitext" if table.is_dir() else table
+        txt = ws_file.read_text(encoding="utf-8")
+        body = re.sub(r"\{\{Header.*?\}\}", "", txt, flags=re.DOTALL)
+        body = re.sub(r"\{\{!\|([^|}]*)\|[^}]*\}\}", r"\1", body)
+        body = re.sub(r"\{\{[^}]*\}\}", "", body)
+        body = re.sub(r"\[[^\]]*\]", "", body)
+        body = re.sub(r"（[^）]*）", "", body)
+        body = re.sub(r"\([^)]*\)", "", body)
+        out = []
+        seq = 0
+        rhyme = ""
+        for ln in body.splitlines():
+            ln = ln.strip()
+            if not ln:
+                continue
+            if ln.startswith("==") and not ln.startswith("==="):
+                rhyme = ln.strip("= ")
+                continue
+            if ln.startswith("="):
+                continue
+            for ch in ln:
+                cp = ord(ch)
+                if (0x3400 <= cp <= 0x9FFF) or (0xF900 <= cp <= 0xFAFF) or (0x20000 <= cp <= 0x3FFFF):
+                    seq += 1
+                    out.append(StreamEntry(
+                        entry_id=f"zyyy-{seq:05d}",
+                        volume="1",
+                        char=ch,
+                        gloss=20,
+                        encoded=True,
+                        meta={"volume": "1", "seq": seq, **({"rhyme": rhyme} if rhyme else {})},
+                    ))
+        return out
+    if kind == "wangsan":
+        import csv
+
+        csv_file = table / "韻書" / "王三.csv" if table.is_dir() else table
+        out = []
+        with csv_file.open(encoding="utf-8", newline="") as fh:
+            for seq, row in enumerate(csv.DictReader(fh), start=1):
+                head = (row.get("字頭") or "").strip()
+                if not head:
+                    continue
+                gloss = len((row.get("釋義") or "").strip())
+                cp = ord(head) if len(head) == 1 else 0
+                is_cjk = (0x3400 <= cp <= 0x9FFF) or (0xF900 <= cp <= 0xFAFF) or (0x20000 <= cp <= 0x3FFFF)
+                out.append(StreamEntry(
+                    entry_id=f"ws-{seq:05d}",
+                    volume="1",
+                    char=head,
+                    gloss=gloss,
+                    encoded=is_cjk,
+                    meta={
+                        "volume": "1",
+                        "seq": seq,
+                        "page": row.get("頁號", ""),
+                        "rhyme": row.get("韻目原貌", ""),
+                    },
+                ))
+        return out
     raise SystemExit(f"unknown stream reader {kind!r}")
 
 
@@ -291,7 +412,7 @@ def document_of(source: dict, copy: dict, volume: str) -> Document:
         source_refs={source["id"]: source["volumes"][volume], "images": copy["repository"]},
         holder=copy["holder"],
         shelfmark=copy.get("shelfmark"),
-        production="printed/woodblock",
+        production=copy.get("production", "printed/woodblock"),
         origin=copy.get("origin", "china"),
         genre=["dictionary"],
         text_register=Register(source["register"]),
@@ -349,6 +470,17 @@ def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[t
                     continue
                 yield index, url, canvas_id, image
         return
+    if copy.get("kind") == "local-images":
+        if folder is None:
+            raise SystemExit("--pdf is required as the image directory for local-images copies")
+        base_url = copy["url_prefix"].rstrip("/")
+        files = sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"})
+        for index, path in enumerate(files, start=1):
+            if only is not None and index not in only:
+                continue
+            url = f"{base_url}/{quote(path.name)}"
+            yield index, url, None, Image.open(path).convert("RGB")
+        return
     if folder is None:
         raise SystemExit("--pdf is required for PDF copies")
     import pymupdf
@@ -403,6 +535,125 @@ def native(box: Box, times: int) -> Box:
     x0, y0 = box.x // times, box.y // times
     x1, y1 = -(-(box.x + box.w) // times), -(-(box.y + box.h) // times)
     return Box(x=x0, y=y0, w=x1 - x0, h=y1 - y0)
+
+
+def sparse_half(
+    boxes: list[Box],
+    lowest: float,
+    highest: float,
+    min_height_ratio: float = tape.LEAST,
+) -> tape.Half | None:
+    """Variant of `tape.half` for long-gloss or narrow-gloss dictionaries with as few as 1 headword per half-leaf."""
+    if len(boxes) < 40:
+        return None
+    strength, pitch, phase, tilt = tape.comb(boxes, lowest, highest)
+    origin = phase / (2 * np.pi) * pitch
+    centres = np.array([(b.x + b.w / 2, b.y + b.h / 2) for b in boxes], float)
+    across = (centres[:, 0] - centres[:, 1] * tilt - origin) / pitch
+    down = centres[:, 1] + centres[:, 0] * tilt
+    gloss = float(np.median([b.h for b in boxes]))
+    tall_ratio = min(tape.TALL, min_height_ratio)
+    tall = [i for i, b in enumerate(boxes) if b.h >= tall_ratio * gloss]
+    wide = [i for i in tall if boxes[i].w >= tape.WIDE * pitch]
+    if len(wide) < 1:
+        return None
+    odd = float(np.angle(np.exp(1j * np.pi * across[wide]).mean()) / np.pi) % 2
+    column = np.round((across - odd) / 2).astype(int)
+    found: list[tuple[int, Box, float]] = []
+    taken: set[int] = set()
+    for i in wide:
+        if boxes[i].h >= min_height_ratio * gloss:
+            found.append((int(column[i]), boxes[i], float(down[i] - boxes[i].h / 2)))
+    parts = [i for i in tall if i not in wide]
+
+    def offset(i: int) -> float:
+        return float(across[i] - odd - 2 * column[i])
+
+    def overlap(i: int, j: int) -> float:
+        a, b = boxes[i], boxes[j]
+        return min(a.y + a.h, b.y + b.h) - max(a.y, b.y)
+
+    for i in parts:
+        if i in taken:
+            continue
+        mates = [
+            j for j in parts
+            if j != i and j not in taken and column[j] == column[i] and offset(i) * offset(j) < 0
+            and overlap(i, j) >= tape.MEETS * min(boxes[i].h, boxes[j].h)
+        ]
+        if mates:
+            j = max(mates, key=lambda m: overlap(i, m))
+            taken |= {i, j}
+            a, b = boxes[i], boxes[j]
+            x1, y1, x2, y2 = min(a.x, b.x), min(a.y, b.y), max(a.x + a.w, b.x + b.w), max(a.y + a.h, b.y + b.h)
+            if y2 - y1 >= min_height_ratio * gloss:
+                found.append((int(column[i]), Box(x=x1, y=y1, w=x2 - x1, h=y2 - y1),
+                              min(float(down[i] - a.h / 2), float(down[j] - b.h / 2))))
+        else:
+            taken.add(i)
+            if boxes[i].h >= min_height_ratio * gloss:
+                found.append((int(column[i]), boxes[i], float(down[i] - boxes[i].h / 2)))
+    heights = np.array([b.h for b in boxes]) / 2
+    top, bottom = float(np.percentile(down - heights, 1)), float(np.percentile(down + heights, 99))
+    used = sorted({int(c) for c in column if (column == c).sum() >= 6}, reverse=True)
+
+    def middle(c: int, y: float) -> float:
+        return origin + (odd + 2 * c) * pitch + y * tilt
+
+    height = bottom - top
+    first = used[0] if used else 0
+    candidates = sorted((((first - c) * height + place - top, c, box) for c, box, place in found if c in used), key=lambda z: z[0])
+    return tape.Half(strength, pitch, tilt, gloss, top, bottom, used, middle, candidates)
+
+
+def match_sparse(
+    crops: np.ndarray,
+    mat: np.ndarray,
+    valid: np.ndarray,
+    lo: int,
+    hi: int,
+    sim_min: float = 0.52,
+    max_step: int = 25,
+    gap_pen: float = 0.015,
+) -> list[tuple[int, int, float]]:
+    """Best strictly increasing `(candidate_idx, stream_idx, similarity)` chain in `stream[lo:hi]`."""
+    if lo >= hi or len(crops) == 0:
+        return []
+    sub = mat[lo:hi]
+    v = valid[lo:hi]
+    sim = crops @ sub.T
+    sim[:, ~v] = -1.0
+    hits: list[tuple[int, int, float]] = []
+    k = min(3, hi - lo)
+    for j in range(len(crops)):
+        top = np.argpartition(sim[j], -k)[-k:] if k < hi - lo else np.arange(hi - lo)
+        for off in top:
+            val = float(sim[j, off])
+            if val >= sim_min:
+                hits.append((j, lo + int(off), val))
+    if not hits:
+        return []
+    hits.sort()
+    dp = [h[2] - 0.50 for h in hits]
+    prev = [-1] * len(hits)
+    for b_idx, (jb, ib, sb) in enumerate(hits):
+        for a_idx in range(b_idx - 1, -1, -1):
+            ja, ia, _ = hits[a_idx]
+            if jb - ja > 12:
+                break
+            if ja < jb and 0 < ib - ia <= max_step:
+                cand = dp[a_idx] + (sb - 0.50) - gap_pen * (ib - ia - 1)
+                if cand > dp[b_idx]:
+                    dp[b_idx] = cand
+                    prev[b_idx] = a_idx
+    best = int(np.argmax(dp))
+    chain: list[tuple[int, int, float]] = []
+    cur = best
+    while cur != -1:
+        chain.append(hits[cur])
+        cur = prev[cur]
+    chain.reverse()
+    return chain
 
 
 def locate(crops: np.ndarray, mat: np.ndarray, valid: np.ndarray, lo: int, hi: int) -> tuple[int, int, int, float] | None:
@@ -483,6 +734,7 @@ def main() -> int:
     parser.add_argument("--pdf", type=Path)
     parser.add_argument("--fonts", required=True)
     parser.add_argument("--reader", default="guangyun", help="stream reader name (default: guangyun)")
+    parser.add_argument("--mode", choices=("tape", "sparse"), default="tape", help="alignment mode: tape (default) or sparse (long-gloss dictionaries)")
     parser.add_argument("--leaves", help="comma-separated page/frame numbers")
     parser.add_argument("--layout", action=argparse.BooleanOptionalAction, default=True,
                         help="use glyph-cutter kyokaku border and gutter layout gating (default: on)")
@@ -521,6 +773,7 @@ def main() -> int:
 
     found: list[dict] = []
     last_end: int | None = None
+    last_group: str | None = None
     misses = 0
 
     pad = int(copy.get("pad", PAD))
@@ -528,6 +781,16 @@ def main() -> int:
         if image is None:
             found.append({"leaf": leaf, "side": "both", "url": url, "skipped": "download failed"})
             continue
+        if "#" in url:
+            base, frag = url.split("#", 1)
+            m_file = re.search(r"(?:^|&)file=([^&]+)", frag)
+            group = f"{base}#{m_file.group(1)}" if m_file else base
+        else:
+            group = ""
+        if args.mode == "sparse" and last_group is not None and group != last_group:
+            last_end = None
+            misses = 0
+        last_group = group
         big = image if enlarge == 1 else image.resize((image.width * enlarge, image.height * enlarge), Image.Resampling.LANCZOS)
         boxes = [box for box, _ in detector.boxes_at(big, float(copy["scale"]))]
         gutter_x: float | None = None
@@ -548,6 +811,49 @@ def main() -> int:
             boxes = [b for b in boxes if b.y + b.h <= hi_y]
 
         for side, part in halves(big, boxes, gutter_x=gutter_x):
+            if args.mode == "sparse":
+                page = sparse_half(part, *copy["pitch"], min_height_ratio=float(copy.get("min_height_ratio", tape.LEAST)))
+                if page is None or not page.candidates:
+                    found.append({"leaf": leaf, "side": side, "url": url, "canvas": canvas, "size": image.size, "group": group, "skipped": "no grid"})
+                    misses += 1
+                    continue
+                page.candidates = tape.recut(big, page)
+                crops = np.stack([classifier.features(big.crop((b.x, b.y, b.x + b.w, b.y + b.h))) for _, _, b in page.candidates])
+                chain: list[tuple[int, int, float]] = []
+                narrow = False
+                if last_end is not None and misses < 5:
+                    chain = match_sparse(crops, mat, valid, max(0, last_end - 5), min(len(stream), last_end + 140), sim_min=0.52)
+                    narrow = bool(chain)
+                if not chain and last_end is not None:
+                    chain = match_sparse(crops, mat, valid, max(0, last_end - 5), min(len(stream), last_end + 600), sim_min=0.60)
+                if not chain:
+                    c_glob = match_sparse(crops, mat, valid, 0, len(stream), sim_min=0.65)
+                    if len(c_glob) >= 3 and sum(s - 0.50 for _, _, s in c_glob) >= 0.80:
+                        chain = c_glob
+                good = bool(chain) and (len(chain) >= 2 or (narrow and chain[0][2] >= 0.72))
+                if good:
+                    raw_s, raw_e = chain[0][1], chain[-1][1] + 1
+                    mean_sim = float(np.mean([s for _, _, s in chain]))
+                    found.append({
+                        "leaf": leaf, "side": side, "url": url, "canvas": canvas, "size": image.size, "group": group,
+                        "start": raw_s, "end": raw_e, "chain": len(chain),
+                        "chain_score": round(sum(s - 0.50 for _, _, s in chain), 2),
+                        "cost": round(1.0 - mean_sim, 4), "page": page, "pairs": chain, "good": True,
+                    })
+                    last_end = raw_e
+                    misses = 0
+                    print(json.dumps({
+                        "leaf": leaf, "side": side, "span": [raw_s, raw_e], "chain": len(chain),
+                        "cost": round(1.0 - mean_sim, 2), "good": True,
+                    }), flush=True)
+                else:
+                    found.append({
+                        "leaf": leaf, "side": side, "url": url, "canvas": canvas, "size": image.size, "group": group,
+                        "page": page, "crops": crops, "skipped": "no anchor chain",
+                    })
+                    misses += 1
+                continue
+
             page = tape.half(part, *copy["pitch"])
             if page is None or len(page.candidates) < 10:
                 found.append({"leaf": leaf, "side": side, "url": url, "canvas": canvas, "size": image.size, "skipped": "no grid"})
@@ -599,44 +905,98 @@ def main() -> int:
                 "cost": round(best_cost, 2), "good": good,
             }), flush=True)
 
-    in_order = ordered([(k, f["start"], f["good"]) for k, f in enumerate(found) if "start" in f])
+    if args.mode == "sparse":
+        # Run monotonic LIS per source file so out-of-order fascicle bindings (e.g. Kangxi PDFs) don't drop volumes.
+        groups: dict[str, list[tuple[int, int, bool]]] = {}
+        for k, f in enumerate(found):
+            if "start" in f:
+                groups.setdefault(f.get("group", ""), []).append((k, f["start"], f["good"]))
+        in_order: set[int] = set()
+        for grp_items in groups.values():
+            in_order |= ordered(grp_items)
+        # Pass 2: bracketed backfill for missed half-leaves sitting between two in-order neighbors in the same file.
+        by_group_idx: dict[str, list[int]] = {}
+        for k, f in enumerate(found):
+            by_group_idx.setdefault(f.get("group", ""), []).append(k)
+        for idxs in by_group_idx.values():
+            kept_pos = [p for p, k in enumerate(idxs) if k in in_order]
+            for a_p, b_p in pairwise(kept_pos):
+                lo = found[idxs[a_p]]["end"]
+                hi = found[idxs[b_p]]["start"]
+                if not (0 < hi - lo <= 150):
+                    continue
+                for p in range(a_p + 1, b_p):
+                    k = idxs[p]
+                    f = found[k]
+                    if "crops" not in f:
+                        continue
+                    chain = match_sparse(f["crops"], mat, valid, lo, hi, sim_min=0.55)
+                    if chain and (len(chain) >= 2 or chain[0][2] >= 0.65):
+                        mean_sim = float(np.mean([s for _, _, s in chain]))
+                        f["start"] = chain[0][1]
+                        f["end"] = chain[-1][1] + 1
+                        f["chain"] = len(chain)
+                        f["chain_score"] = round(sum(s - 0.50 for _, _, s in chain), 2)
+                        f["cost"] = round(1.0 - mean_sim, 4)
+                        f["pairs"] = chain
+                        f["good"] = True
+                        f.pop("skipped", None)
+                        in_order.add(k)
+                        lo = f["end"]
+                    f.pop("crops", None)
+        for f in found:
+            f.pop("crops", None)
+    else:
+        in_order = ordered([(k, f["start"], f["good"]) for k, f in enumerate(found) if "start" in f])
 
     corpus = source.get("corpus", "guangyun")
     prefix = source.get("prefix", "gy")
     documents: dict[str, Document] = {}
     pages: dict[int, Page] = {}
     # Deduplicate overlapping margin entries by highest posterior * similarity.
-    best_for_entry: dict[str, tuple[float, dict, tape.Slot, int, float, float]] = {}
+    best_for_entry: dict[str, tuple[float, dict, tape.Slot, int, float, float, dict]] = {}
     report = []
 
     for k, f in enumerate(found):
         row = {key: f[key] for key in ("leaf", "side", "skipped", "start", "end", "chain", "chain_score", "cost") if key in f}
         if k in in_order:
-            slots = f["slots"]
-            page = f["page"]
-            alike = f["alike"]
-            best_map, _ = tape.solve(slots, page, alike, f["head"] * page.pitch, f["row"] * page.pitch)
-            post = tape.posterior(slots, page, alike, f["head"] * page.pitch, f["row"] * page.pitch)
             row["kept"] = 0
-            for n, slot in enumerate(slots):
-                j = best_map.get(n)
-                if j is None:
-                    continue
-                if post[n, j] < POSTERIOR:
-                    continue
-                sim_val = 0.0 if np.isnan(alike[n, j]) else float(alike[n, j])
-                if sim_val < FLOOR:
-                    continue
-                if sim_val < ALIKE and not tape.unrivalled(slots, alike, n, j, LEAD, NEAR):
-                    continue
-                entry = stream[slot.entry]
-                score = float(post[n, j]) * sim_val
-                prev_best = best_for_entry.get(entry.entry_id)
-                if prev_best is None or score > prev_best[0]:
-                    if prev_best is not None:
-                        prev_best[6]["kept"] -= 1
-                    best_for_entry[entry.entry_id] = (score, f, slot, j, float(post[n, j]), sim_val, row)
-                    row["kept"] += 1
+            if args.mode == "sparse":
+                for j, stream_idx, sim_val in f["pairs"]:
+                    entry = stream[stream_idx]
+                    slot = tape.Slot(char=entry.char if len(entry.char) == 1 else None, gloss=entry.gloss, entry=stream_idx)
+                    score = float(sim_val)
+                    prev_best = best_for_entry.get(entry.entry_id)
+                    if prev_best is None or score > prev_best[0]:
+                        if prev_best is not None:
+                            prev_best[6]["kept"] -= 1
+                        best_for_entry[entry.entry_id] = (score, f, slot, j, float(sim_val), float(sim_val), row)
+                        row["kept"] += 1
+            else:
+                slots = f["slots"]
+                page = f["page"]
+                alike = f["alike"]
+                best_map, _ = tape.solve(slots, page, alike, f["head"] * page.pitch, f["row"] * page.pitch)
+                post = tape.posterior(slots, page, alike, f["head"] * page.pitch, f["row"] * page.pitch)
+                for n, slot in enumerate(slots):
+                    j = best_map.get(n)
+                    if j is None:
+                        continue
+                    if post[n, j] < POSTERIOR:
+                        continue
+                    sim_val = 0.0 if np.isnan(alike[n, j]) else float(alike[n, j])
+                    if sim_val < FLOOR:
+                        continue
+                    if sim_val < ALIKE and not tape.unrivalled(slots, alike, n, j, LEAD, NEAR):
+                        continue
+                    entry = stream[slot.entry]
+                    score = float(post[n, j]) * sim_val
+                    prev_best = best_for_entry.get(entry.entry_id)
+                    if prev_best is None or score > prev_best[0]:
+                        if prev_best is not None:
+                            prev_best[6]["kept"] -= 1
+                        best_for_entry[entry.entry_id] = (score, f, slot, j, float(post[n, j]), sim_val, row)
+                        row["kept"] += 1
         else:
             row.setdefault("skipped", "page not borne out" if not f.get("good") else "out of order")
         report.append(row)

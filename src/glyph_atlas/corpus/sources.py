@@ -166,6 +166,10 @@ UNIT_ID_PREFIXES = {
     "gwssy-wul:": "guwen-sishengyun-wul",
     "lsg-nlc:": "liushugu-nlc",
     "kxzd-wul:": "kangxi-zidian-wul",
+    "zyyy-njlib:": "zhongyuan-yinyun-njlib",
+    "zzt-naj:": "zhengzitong-naj",
+    "zh-naj:": "zihui-naj",
+    "qyws-gugong:": "qieyun-wangsan-gugong",
     "yp-jin:": "yupian-jin",
     "ph-zhiyuan:": "pianhai-zhiyuan",
     "ph-taihe:": "pianhai-taihe",
@@ -222,6 +226,10 @@ ID_FAMILIES = {
     "guwen-sishengyun-wul": "guwen-sishengyun-wul",
     "liushugu-nlc": "liushugu-nlc",
     "kangxi-zidian-wul": "kangxi-zidian-wul",
+    "zhongyuan-yinyun-njlib": "zhongyuan-yinyun-njlib",
+    "zhengzitong-naj": "zhengzitong-naj",
+    "zihui-naj": "zihui-naj",
+    "qieyun-wangsan-gugong": "qieyun-wangsan-gugong",
     "yupian-jin": "yupian-jin",
     "pianhai-zhiyuan": "pianhai-zhiyuan",
     "pianhai-taihe": "pianhai-taihe",
@@ -413,8 +421,28 @@ KNOWN: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "kangxi-zidian-wul",
-        "note": "康熙字典（三十二冊刻本，早稲田大学図書館藏 WUL-ho04_02491）headwords aligned against Kanseki Repository KR1j0048 "
-                "(scripts/cut_stream_headwords.py).",
+        "note": "康熙字典（清道光七年 1827 奉旨重刊本，三十二冊，早稲田大学図書館藏 WUL-ho04_02491）headwords aligned against Unicode Unihan kKangXi "
+                "(scripts/cut_stream_headwords.py --reader unihan-kangxi --mode sparse).",
+    },
+    {
+        "name": "zhongyuan-yinyun-njlib",
+        "note": "中原音韻二卷（明刻本，明王文璧增註，南京圖書館藏 NJlib-0117745）headwords aligned against Wikisource 中原音韻/正文 "
+                "(scripts/cut_stream_headwords.py --reader wikisource-zyyy --mode sparse).",
+    },
+    {
+        "name": "zhengzitong-naj",
+        "note": "正字通（清白鹿書院刊本，国立公文書館内閣文庫藏 NAJDA-278-0124）headwords aligned against Unicode Unihan kKangXi radical-stroke order "
+                "(scripts/cut_stream_headwords.py --reader unihan-kangxi --mode sparse).",
+    },
+    {
+        "name": "zihui-naj",
+        "note": "字彙（明刊清印本，十四冊，国立公文書館内閣文庫藏 NAJDA-278-0100）headwords aligned against Unicode Unihan kKangXi radical-stroke order "
+                "(scripts/cut_stream_headwords.py --reader unihan-kangxi --mode sparse).",
+    },
+    {
+        "name": "qieyun-wangsan-gugong",
+        "note": "刊謬補缺切韻（唐寫本・宋濂跋本・王三，故宮博物院藏）headwords aligned against nk2028/tshet-uinh-data 王三.csv "
+                "(scripts/cut_stream_headwords.py --reader wangsan).",
     },
     {
         "name": "wuyin-jiyun-jin",

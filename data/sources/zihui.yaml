@@ -1,0 +1,102 @@
+id: zihui
+corpus: zihui
+prefix: zh
+name: 字彙字頭表（Unicode Unihan kKangXi 部首筆畫序）
+publisher: Unicode Consortium
+kind: transcription-corpus
+url: https://www.unicode.org/Public/UCD/latest/ucd/Unihan.zip
+revision: unicode-17.0.0
+licence: Unicode-3.0
+licence_evidence: https://www.unicode.org/license.txt
+attribution: Unicode Consortium Unihan Database kKangXi (Unicode-3.0)
+format:
+  table: "Unihan_DictionaryIndices.txt (kKangXi real entries, matching Zihui 214-radical stroke order)"
+title: 字彙
+work: 字彙
+printing: 明刊清印本（十四冊，国立公文書館内閣文庫藏）
+volumes:
+  "2": 子集
+  "3": 子集
+  "4": 子集
+  "5": 丑集
+  "6": 丑集
+  "7": 丑集
+  "8": 寅集
+  "9": 寅集
+  "10": 寅集
+  "11": 卯集
+  "12": 卯集
+  "13": 卯集
+  "14": 辰集
+  "15": 辰集
+  "16": 辰集
+  "17": 巳集
+  "18": 巳集
+  "19": 巳集
+  "20": 午集
+  "21": 午集
+  "22": 午集
+  "23": 未集
+  "24": 未集
+  "25": 未集
+  "26": 申集
+  "27": 申集
+  "28": 申集
+  "29": 酉集
+  "30": 酉集
+  "31": 酉集
+  "32": 戌集
+  "33": 戌集
+  "34": 戌集
+  "35": 亥集
+  "36": 亥集
+  "37": 亥集
+  "39": 卷末
+register: kanbun
+copies:
+  - id: naj
+    of: 国立公文書館（内閣文庫）藏
+    printing: 明刊清印本（十四冊）
+    title: 字彙（明刊清印本，国立公文書館内閣文庫藏）
+    kind: commons-pdf
+    files:
+      - NAJDA-278-0100_字彙1.pdf
+      - NAJDA-278-0100_字彙2.pdf
+      - NAJDA-278-0100_字彙3.pdf
+      - NAJDA-278-0100_字彙4.pdf
+      - NAJDA-278-0100_字彙5.pdf
+      - NAJDA-278-0100_字彙6.pdf
+      - NAJDA-278-0100_字彙7.pdf
+      - NAJDA-278-0100_字彙8.pdf
+      - NAJDA-278-0100_字彙9.pdf
+      - NAJDA-278-0100_字彙10.pdf
+      - NAJDA-278-0100_字彙11.pdf
+      - NAJDA-278-0100_字彙12.pdf
+      - NAJDA-278-0100_字彙13.pdf
+      - NAJDA-278-0100_字彙14.pdf
+    repository: https://commons.wikimedia.org/wiki/File:NAJDA-278-0100_字彙1.pdf
+    holder: 国立公文書館（内閣文庫）
+    shelfmark: "278-0100"
+    attribution: 国立公文書館（内閣文庫）藏《字彙》（明刊清印本，Wikimedia Commons NAJDA-278-0100）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:NAJDA-278-0100_字彙1.pdf
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 1.0
+    pitch: [30, 85]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 明刊本（清印）
+        start: 1615
+        end: 1644
+        kind: publication
+        evidence: 国立公文書館デジタルアーカイブ著錄（278-0100，item 4040173，明刊清印本）
+dating:
+  - literal: 明萬曆四十三年（1615）梅膺祚撰刊
+    start: 1615
+    end: 1615
+    kind: composition
+    evidence: 《字彙》萬曆乙卯（1615）梅膺祚自序
+notes:
+  - "Headwords are aligned via `scripts/cut_stream_headwords.py --reader unihan-kangxi --mode sparse` using the shared 214-radical stroke order originated by Zihui."
