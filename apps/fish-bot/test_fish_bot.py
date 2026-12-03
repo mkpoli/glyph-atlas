@@ -2903,9 +2903,9 @@ def test_a_client_without_a_purse_sends_nothing(monkeypatch):
         model.search("tangut")
 
 
-def test_the_day_ends_when_its_money_is_spent(tmp_path, monkeypatch):
+def test_the_week_ends_when_its_money_is_spent(tmp_path, monkeypatch):
     store = fish_bot.Store(tmp_path / "chat.sqlite3")
-    purse = fish_bot.Purse(store, 0.05)
+    purse = fish_bot.Purse(store, 0.10)
     model = paid_gemini("key", purse=purse)
     sent = []
     # 0.04 a call: 10,000 tokens in and 3,333 out.
@@ -2921,15 +2921,15 @@ def test_the_day_ends_when_its_money_is_spent(tmp_path, monkeypatch):
     with pytest.raises(fish_bot.SpendError):
         call()
     assert len(sent) == 2
-    later = fish_bot.now_ms() + 86_400_000
+    later = fish_bot.now_ms() + 7 * 86_400_000
     monkeypatch.setattr(fish_bot, "now_ms", lambda: later)
     call()
     assert len(sent) == 3
 
 
-def test_two_processes_share_the_days_money(tmp_path):
-    first = fish_bot.Purse(fish_bot.Store(tmp_path / "chat.sqlite3"), 2.25 * fish_bot.CALL_RESERVE)
-    second = fish_bot.Purse(fish_bot.Store(tmp_path / "chat.sqlite3"), 2.25 * fish_bot.CALL_RESERVE)
+def test_two_processes_share_the_weeks_money(tmp_path):
+    first = fish_bot.Purse(fish_bot.Store(tmp_path / "chat.sqlite3"), 4.5 * fish_bot.CALL_RESERVE)
+    second = fish_bot.Purse(fish_bot.Store(tmp_path / "chat.sqlite3"), 4.5 * fish_bot.CALL_RESERVE)
     for purse in (first, second, first, second):
         purse.reserve("chat")
     for purse in (first, second):
@@ -2964,70 +2964,24 @@ def test_the_day_is_read_under_the_lock(tmp_path, monkeypatch):
     assert fish_bot.Purse(store, 1.0).reserve("chat") == fish_bot.local_day(start + 86_400_000)
 
 
-def spent_days(store, now, past, usd=1.0):
-    """Days that each had a budget and cost this much, ending yesterday."""
-    for number, cost in enumerate(past):
-        day = fish_bot.local_day(now - (len(past) - number) * 86_400_000)
-        store.db.execute("INSERT INTO budget(day, usd) VALUES(?,?)", (day, usd))
-        store.count_usage("chat", cost=cost, day=day)
-
-
-@pytest.mark.parametrize(("past", "allowed"), [
-    ([], 2.0),                      # its own dollar and one borrowed
-    ([0.2], 2.8),                   # a quiet day leaves 0.8
-    ([0.0, 0.0, 0.0], 3.0),         # no more than one day is saved
-    ([1.6], 1.4),                   # a busy day took 0.6 ahead
-    ([2.0, 1.0, 1.0], 1.0),         # fully borrowed, every day still has its own
-    ([2.1, 1.0], 0.9),              # what a last call cost beyond the limit is owed too
-    ([2.0, 0.4], 1.6),              # a quiet day pays the loan back
-])
-def test_a_day_may_use_what_was_saved_and_borrow_a_day(tmp_path, past, allowed):
+def test_weekly_budget_sums_current_iso_week_and_resets_on_monday(tmp_path, monkeypatch):
     store = fish_bot.Store(tmp_path / "chat.sqlite3")
-    now = fish_bot.now_ms()
-    spent_days(store, now, past)
-    assert fish_bot.Purse(store, 1.0).allowance(fish_bot.local_day(now)) == pytest.approx(allowed)
+    # Wednesday 2026-12-02 12:00 JST -> Monday is 2026-11-30; previous Sunday 2026-11-29 is excluded.
+    wed = int(fish_bot.datetime.datetime(2026, 12, 2, 12, 0, tzinfo=fish_bot.JST).timestamp() * 1000)
+    monkeypatch.setattr(fish_bot, "now_ms", lambda: wed)
+    store.count_usage("chat", cost=4.0, day="2026-11-29")  # previous week
+    store.count_usage("chat", cost=1.5, day="2026-11-30")  # Monday (this week)
+    store.count_usage("chat", cost=0.5, day="2026-12-02")  # Wednesday (this week)
+    purse = fish_bot.Purse(store, 5.0)
+    assert purse.spent() == pytest.approx(2.0)
+    assert purse.remaining() == pytest.approx(3.0)
+    assert purse.allowance("2026-12-02") == pytest.approx(5.0)
 
-
-def test_days_before_there_was_a_budget_are_neither_saved_nor_owed(tmp_path):
-    store = fish_bot.Store(tmp_path / "chat.sqlite3")
-    now = fish_bot.now_ms()
-    for number, cost in ((3, 0.0), (2, 9.0)):
-        store.count_usage("chat", cost=cost, day=fish_bot.local_day(now - number * 86_400_000))
-    assert fish_bot.Purse(store, 1.0).allowance(fish_bot.local_day(now)) == pytest.approx(2.0)
-
-
-def test_a_day_without_calls_saves_too(tmp_path):
-    store = fish_bot.Store(tmp_path / "chat.sqlite3")
-    now = fish_bot.now_ms()
-    spent_days(store, now - 86_400_000, [2.0])
-    assert fish_bot.Purse(store, 1.0).allowance(fish_bot.local_day(now)) == pytest.approx(2.0)
-
-
-def test_a_day_keeps_the_money_it_had_when_the_budget_changes(tmp_path):
-    store = fish_bot.Store(tmp_path / "chat.sqlite3")
-    now = fish_bot.now_ms()
-    spent_days(store, now, [0.25, 0.25, 0.0], usd=0.25)
-    assert fish_bot.Purse(store, 2.0).allowance(fish_bot.local_day(now)) == pytest.approx(2.0 + 0.25 + 2.0)
-    assert fish_bot.Purse(store, 0.1).allowance(fish_bot.local_day(now)) == pytest.approx(0.1 + 0.25 + 0.1)
-
-
-def test_the_spending_averages_the_daily_amount_however_calls_overshoot(tmp_path, monkeypatch):
-    store = fish_bot.Store(tmp_path / "chat.sqlite3")
-    purse = fish_bot.Purse(store, 1.0)
-    start = fish_bot.now_ms()
-    clock = {"now": start}
-    monkeypatch.setattr(fish_bot, "now_ms", lambda: clock["now"])
-    total = 0.0
-    for day in range(200):
-        clock["now"] = start + day * 86_400_000
-        for _ in range(100):
-            try:
-                booked = purse.reserve("chat")
-            except fish_bot.SpendError:
-                break
-            purse.settle("chat", booked, cost=0.14)
-            total += 0.14
-    assert 198 < total <= 200 + fish_bot.BORROW_DAYS + 0.14
+    # Next Monday (2026-12-07) starts a fresh week with full allowance.
+    next_mon = int(fish_bot.datetime.datetime(2026, 12, 7, 9, 0, tzinfo=fish_bot.JST).timestamp() * 1000)
+    monkeypatch.setattr(fish_bot, "now_ms", lambda: next_mon)
+    assert purse.spent() == pytest.approx(0.0)
+    assert purse.remaining() == pytest.approx(5.0)
 
 
 def test_unreadable_spending_counts_as_all_spent(tmp_path, monkeypatch):
@@ -3036,7 +2990,7 @@ def test_unreadable_spending_counts_as_all_spent(tmp_path, monkeypatch):
     def broken(day):
         raise sqlite3.OperationalError("disk I/O error")
 
-    monkeypatch.setattr(store, "spent", broken)
+    monkeypatch.setattr(store, "spent_since", broken)
     purse = fish_bot.Purse(store, 1.0)
     assert purse.remaining() == 0.0 and purse.short() and not purse.may_visit(1.0)
 
@@ -3419,31 +3373,26 @@ def test_out_of_money_she_says_so_once_a_day_in_a_room(tmp_path):
     assert [content["body"] for _, content, *_ in matrix.sent] == [fish_bot.BROKE["en"]]
 
 
-def test_visits_have_money_of_their_own_let_out_through_the_day(tmp_path):
+def test_visits_have_money_of_their_own_let_out_through_the_week(tmp_path, monkeypatch):
     store = fish_bot.Store(tmp_path / "chat.sqlite3")
-    purse = fish_bot.Purse(store, 1.0)
-    store.count_usage("chat", cost=0.9)
+    mon = int(fish_bot.datetime.datetime(2026, 11, 30, 12, 0, tzinfo=fish_bot.JST).timestamp() * 1000)
+    monkeypatch.setattr(fish_bot, "now_ms", lambda: mon)
+    purse = fish_bot.Purse(store, 2.0)
+    store.count_usage("chat", cost=0.9, day="2026-11-30")
     assert purse.may_visit(0.0)
-    store.count_usage("visit", cost=0.10)
-    assert not purse.may_visit(0.0) and purse.may_visit(0.5)
-    store.count_usage("visit", cost=0.26)
-    assert not purse.may_visit(1.0)
-
-
-def test_visits_shrink_on_a_day_that_starts_in_debt(tmp_path):
-    store = fish_bot.Store(tmp_path / "chat.sqlite3")
-    spent_days(store, fish_bot.now_ms(), [1.2])
-    purse = fish_bot.Purse(store, 1.0)
-    store.count_usage("visit", cost=0.14)
+    store.count_usage("visit", cost=0.20, day="2026-11-30")
+    assert not purse.may_visit(0.0)
+    sun = int(fish_bot.datetime.datetime(2026, 12, 6, 12, 0, tzinfo=fish_bot.JST).timestamp() * 1000)
+    monkeypatch.setattr(fish_bot, "now_ms", lambda: sun)
     assert purse.may_visit(1.0)
-    store.count_usage("visit", cost=0.02)
+    store.count_usage("visit", cost=0.55, day="2026-12-06")
     assert not purse.may_visit(1.0)
 
 
 def test_the_callers_money_is_kept_from_visits(tmp_path):
     store = fish_bot.Store(tmp_path / "chat.sqlite3")
     purse = fish_bot.Purse(store, 1.0)
-    store.count_usage("chat", cost=2.0 - fish_bot.CALLER_FLOOR - 0.01)
+    store.count_usage("chat", cost=1.0 - fish_bot.CALLER_FLOOR - 0.01)
     assert purse.may_visit(1.0) and not purse.short()
     store.count_usage("chat", cost=0.02)
     assert purse.short() and not purse.may_visit(1.0)
@@ -3452,13 +3401,13 @@ def test_the_callers_money_is_kept_from_visits(tmp_path):
 
 def test_a_visit_is_counted_with_its_lookups_and_kept_off_the_callers_money(tmp_path):
     store = fish_bot.Store(tmp_path / "chat.sqlite3")
-    purse = fish_bot.Purse(store, 1.0)
+    purse = fish_bot.Purse(store, 2.0)
     with purse.unasked("visit"):
         for kind in ("chat", "search"):
             purse.settle(kind, purse.reserve(kind), cost=0.06)
     purse.settle("chat", purse.reserve("chat"), cost=0.02)
-    today = fish_bot.local_day(fish_bot.now_ms())
-    assert store.spent_on("visit", today) == pytest.approx(0.12)
+    start = fish_bot.week_start(fish_bot.local_day(fish_bot.now_ms()))
+    assert store.spent_on_since("visit", start) == pytest.approx(0.12)
     assert {row["kind"] for row in store.usage(1)} == {"visit chat", "visit search", "chat"}
     store.count_usage("chat", cost=2.0 - 0.14 - fish_bot.CALLER_FLOOR - 0.02)
     with purse.unasked("visit"), pytest.raises(fish_bot.SpendError):
@@ -3637,9 +3586,9 @@ def test_memory_goes_to_gemini_only_when_deepseek_fails(tmp_path):
 
 def test_deepseek_is_configured_by_its_key_file(tmp_path):
     path = tmp_path / "config.toml"
-    path.write_text('[deepseek]\napi_key_file = "deepseek-key"\n[budget]\ndaily_usd = 0.5\n')
+    path.write_text('[deepseek]\napi_key_file = "deepseek-key"\n[budget]\nweekly_usd = 3.5\n')
     config = fish_bot.Config.load(path)
-    assert config.deepseek_key_file == tmp_path / "deepseek-key" and config.daily_usd == 0.5
+    assert config.deepseek_key_file == tmp_path / "deepseek-key" and config.weekly_usd == 3.5
     path.write_text("")
     assert fish_bot.Config.load(path).deepseek_key_file is None
 
