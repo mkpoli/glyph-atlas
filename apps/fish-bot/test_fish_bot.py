@@ -178,6 +178,7 @@ class FakeGitHub:
         self.issues = issues or []
         self.error = error
         self.created = []
+        self.commented = []
 
     def open_issues(self):
         return self.issues
@@ -186,6 +187,12 @@ class FakeGitHub:
         if self.error is not None:
             raise self.error
         self.labelled = [*getattr(self, "labelled", []), (number, label)]
+
+    def comment_issue(self, number, body):
+        if self.error is not None:
+            raise self.error
+        self.commented.append((number, body))
+        return f"https://github.com/mkpoli/glyph-atlas/issues/{number}#issuecomment-1"
 
     def item(self, repo, number):
         return self.items[number]
@@ -199,10 +206,10 @@ class FakeGitHub:
 
 
 def decision(*, open=True, confidence=0.9, title="Add a test", reply="Test reply",
-             body="## Context\nA test.", labels=("enhancement",), duplicate_of=None):
+             body="## Context\nA test.", labels=("enhancement",), duplicate_of=None, comment=""):
     return fish_bot.Decision(open=open, confidence=confidence, title=title, body=body,
                              labels=labels, reply=reply, reason="Because it is concrete.",
-                             duplicate_of=duplicate_of)
+                             duplicate_of=duplicate_of, comment=comment)
 
 
 in_service = fish_bot.in_service
@@ -4852,6 +4859,48 @@ def test_gemini_failure_falls_back_to_deepseek_and_switches_display_name(tmp_pat
     bot.gemini.error = fish_bot.SpendError("the money for model calls is spent")
     with pytest.raises(fish_bot.SpendError):
         bot.turn(ROOM, "$m4", task="called")
+
+
+def test_parse_decision_keeps_comment_only_for_valid_duplicate():
+    issues = [fish_bot.IssueRef(1220, "Cross-edition linking", (), "https://github.com/mkpoli/glyph-atlas/issues/1220")]
+    raw = json.dumps({
+        "open": False, "confidence": 0.9, "title": "", "body": "", "labels": [],
+        "reply": "已補充到 #1220！", "reason": "Adds rhyme-section disambiguation detail",
+        "duplicate_of": 1220, "comment": "## Additional requirement\nAlign headwords by rhyme section and gloss.",
+    })
+    parsed = fish_bot.parse_decision(raw, issues)
+    assert parsed.duplicate_of == 1220
+    assert "rhyme section" in parsed.comment
+
+    orphan = fish_bot.parse_decision(raw.replace("1220", "9999"), issues)
+    assert orphan.duplicate_of is None
+    assert orphan.comment == ""
+
+
+def test_bot_comments_on_existing_issue_instead_of_dropping_duplicate(tmp_path):
+    existing = fish_bot.IssueRef(1220, "Cross-edition linking", (), "https://github.com/mkpoli/glyph-atlas/issues/1220")
+    github = FakeGitHub(issues=[existing])
+    dec = decision(
+        open=False,
+        title="",
+        body="",
+        reply="已補充到 #1220 裡啦！",
+        duplicate_of=1220,
+        comment="## Additional requirement\nDisambiguate duplicate headwords across rhyme sections using 韻部 + 釋文.",
+    )
+    bot, matrix, store = make_bot(tmp_path, decision_value=dec, github=github)
+    t = fish_bot.now_ms()
+    store.set_room(ROOM, "中文", "")
+    store.add_event("$c1", ROOM, "@alice:example", t, "大肥魚請補充到issue", "m.text", backfilled=False)
+    bot._answer(ROOM, "$c1", fish_bot.Call(mode="auto", prompt="補充到issue"))
+
+    assert len(github.commented) == 1
+    assert github.commented[0][0] == 1220
+    assert "韻部 + 釋文" in github.commented[0][1]
+    assert "From the Matrix discussion in" in github.commented[0][1]
+    assert any("issuecomment-1" in str(item) for item in matrix.sent)
+    assert store.handled("$c1")
+
 
 
 
