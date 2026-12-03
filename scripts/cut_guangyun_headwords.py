@@ -245,6 +245,8 @@ def main() -> int:
     parser.add_argument("--enlarge", type=int, help="enlarge the openings this many times instead of the copy's own setting")
     parser.add_argument("--scale", type=float, help="the size the detector sees the enlarged opening at, instead of the copy's")
     parser.add_argument("--fit", type=float, help="the most a kept column's gaps may be off, in gloss rows, instead of the copy's")
+    parser.add_argument("--layout", action=argparse.BooleanOptionalAction, default=True,
+                        help="use glyph-cutter kyokaku border and gutter layout gating (default: on)")
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
 
@@ -314,17 +316,30 @@ def main() -> int:
                 print(json.dumps({"page": f"{prefix}:{number}:{opening}", "leaf": base, "kept": 0, "error": str(exc)}, ensure_ascii=False), flush=True)
                 continue
             width, height = image.width, image.height
+            raw_image = image
             # The detector and the readers see the opening enlarged; a kept box is written at the image's own size.
             if enlarge != 1:
                 image = image.resize((image.width * enlarge, image.height * enlarge), Image.Resampling.LANCZOS)
             boxes = [box for box, _ in detector.boxes_at(image, scale)]
+            layout_gutter: float | None = None
+            if args.layout:
+                try:
+                    from glyph_atlas import layout_profile
+                    page_layout, _ = layout_profile.analyze_for_source(raw_image, prefix)
+                except ImportError:
+                    page_layout = None
+                if page_layout is not None:
+                    boxes = layout_profile.filter_boxes_by_layout(boxes, page_layout, enlarge=enlarge)
+                    layout_gutter = layout_profile.gutter_split_x(page_layout, image.width, enlarge=enlarge)
             if bottom_cut is not None:
                 limit = image.height * bottom_cut
                 boxes = [b for b in boxes if b.y + b.h <= limit]
             unit = leaf_text.side(boxes)
             found = leaf_text.axes(leaf_text.big(boxes, unit), unit) if boxes else []
             even = leaf_text.flat(found, COLUMNS, image.width) if copy.get("comb") else None
-            middle = even[0] if even else leaf_text.gutter(found, image.width, COLUMNS) if found else None
+            middle = even[0] if even else (leaf_text.gutter(found, image.width, COLUMNS) if found else None)
+            if middle is None and layout_gutter is not None:
+                middle = layout_gutter
             halves = {}
             if middle is not None:
                 for name in ("right", "left"):
