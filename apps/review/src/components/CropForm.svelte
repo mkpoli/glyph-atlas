@@ -157,6 +157,7 @@
   const shownGroups = $derived(expanded ? barGroups : folded.shown)
   const hidden = $derived(chipsOf(folded.hidden).length)
   const captioned = $derived(shownGroups.some(group => group.label))
+  const arrangeable = $derived(shownGroups.some(group => group.label && !group.id.startsWith('jibo:')))
   // The bar's forms in the order the number keys reach them.
   const ordered = $derived(chipsOf(shownGroups))
   const keyOf = $derived(new Map(ordered.slice(0, 10).map((form, i) => [form.char, '1234567890'[i]])))
@@ -205,7 +206,7 @@
   const chipTitle = char => { const form = bar.find(chip => chip.char === char); return form?.mj ? `${char} ${form.mj}` : form?.regions ? `${char} ${form.regions}`
     : proposed(char, structureOf.get(char)?.by) && structureOf.has(char) ? `${char} · ${t('chips.derived')}` : char }
   const similarTitle = item => {
-    const structure = structureOf.get(item.char)
+    const structure = barStructure.get(item.char)
     const parts = [chipTitle(item.char)]
     if (structure?.label) parts.push((structure.part ?? structure).label)
     parts.push(`${t('similar.title')} ${item.count}/${item.total} (${item.topScore.toFixed(2)})`)
@@ -262,7 +263,7 @@
         aria-label={t('form.structureOnly.remove', { structure: mineBuilt.label })} title={t('form.structureOnly.remove', { structure: mineBuilt.label })}>×</button>{/if}
     </div>
   {/if}
-  {#if me && !others && captioned}
+  {#if me && !others && arrangeable}
     <button type="button" class="form-arrange" {disabled} aria-haspopup="dialog" onclick={() => arranging = true}>{t('structure.arrange')}</button>
   {/if}
   {#if arranging}
