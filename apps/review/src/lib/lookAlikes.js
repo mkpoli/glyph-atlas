@@ -39,11 +39,10 @@ export function needsFormHint(crop, head = null, { unformed = false } = {}) {
  * each scores the sum of its neighbours' scores across `similar` and `filed_differently`.
  * A neighbour's non-disputed form claim takes precedence over its character label; forms set apart
  * in `alike` (e.g. a default IVD figure or J shape drawn as its base character) fold to their base
- * when that base is offered. An unconfirmed neighbour carrying only the canonical grapheme `head`
- * without an explicit form claim is skipped so normalized-corpus crops do not falsely vote for
- * the lemma. Returns `{ char, count, total, topScore, sumScore }[]`.
+ * when that base is offered. Unassigned neighbours without an explicit form claim are skipped.
+ * Returns `{ char, count, total, topScore, sumScore }[]`.
  */
-export function similarForms(result, offered, { alike = [], head = null, limit = 3, minScore = 0.78, singleMinScore = 0.85 } = {}) {
+export function similarForms(result, offered, { alike = [], limit = 3, minScore = 0.78, singleMinScore = 0.85 } = {}) {
   const allowed = new Set(offered)
   if (!allowed.size || !result) return []
   const alikeBase = new Map()
@@ -59,8 +58,7 @@ export function similarForms(result, offered, { alike = [], head = null, limit =
     seen.add(item.id)
     if (typeof item.score !== 'number' || item.score < minScore) continue
     const claimed = item.form?.status !== 'disputed' ? (item.form?.values ?? []).find(v => v.text)?.text ?? null : null
-    const rawLabel = isUnassigned(item) ? null : (item.written_character ?? item.label ?? null)
-    const label = rawLabel && head && rawLabel === head && item.state !== 'checked' ? null : rawLabel
+    const label = isUnassigned(item) ? null : (item.written_character ?? item.label ?? null)
     const matched = resolve(claimed) ?? resolve(label)
     if (!matched) continue
     total++
