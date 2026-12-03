@@ -1374,5 +1374,11 @@
   "form.ids.grass.head": "部艹",
   "form.ids.grass.connected": "涅連",
   "form.ids.grass.split": "涅索",
-  "form.ids.grass.inward": "涅邊𥪝"
+  "form.ids.grass.inward": "涅邊𥪝",
+  "progress.published.pages": "頁",
+  "progress.published.graphemes": "字種",
+  "progress.published.agreed.other": "已審{count}",
+  "progress.dictionaries.heading": "古字書・韻書",
+  "progress.dictionaries.editions": "公開板本",
+  "progress.dictionaries.volumes": "卷冊"
 }
