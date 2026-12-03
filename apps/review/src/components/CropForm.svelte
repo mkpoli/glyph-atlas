@@ -29,7 +29,7 @@
   import StructureDialog from './StructureDialog.svelte'
   import { baseOf, builtAs, listForms, listGrapheme, formOf } from '../lib/cropForms.js'
   import { similar } from '../lib/client.js'
-  import { needsFormHint, similarForms } from '../lib/lookAlikes.js'
+  import { needsFormHint, preselectForm, similarForms } from '../lib/lookAlikes.js'
   import { proposed, standing, structureTarget } from '../lib/structures.js'
   import { chipsOf, groupForms } from '../lib/formOffers.js'
   import { NO_FORMS, barKey, foldGroups, listedOf } from '../lib/graphemeBar.js'
@@ -130,6 +130,7 @@
     && needsFormHint(crop, graphemeHead, { unformed: Boolean(subject || (claimed && apart)) })))
   let alikeResult = $state({ id: null, result: null })
   let hoveredSimilar = $state(null)
+  let preselectedFor = null
   $effect(() => {
     const id = crop?.id
     if (!hinted || !id || alikeResult.id === id) return
@@ -137,6 +138,13 @@
   })
   const likely = $derived(hinted && alikeResult.id === crop?.id
     ? similarForms(alikeResult.result, bar.map(chip => chip.char), { alike: listed.alike }) : [])
+  $effect(() => {
+    const id = crop?.id
+    if (others || disabled || subject || !id || preselectedFor === id || chosen != null || !likely.length) return
+    const pick = preselectForm(likely)
+    preselectedFor = id
+    if (pick) untrack(() => give(pick))
+  })
   const barByChar = $derived(new Map(bar.map(chip => [chip.char, chip])))
   const barGroups = $derived(groupForms(bar, { structureOf, related: relatedChars, own: (ownStructure?.part ?? ownStructure)?.id ?? built[0]?.structure, proposed }))
   // What a whole grapheme's bar folds away: never a form or a 構形 the crop has or the reader chose, nor a
@@ -156,8 +164,8 @@
     ['derived', t('chips.derived'), listed.derived],
   ].map(([key, title, items]) => [key, title, items.filter(matches)]).filter(([, , items]) => items.length))
   const give = char => onchoose(char, baseOf(char, listed))
-  function choose(char) { if (char === chosen) onchoose(null); else give(char) }
-  function leaveOpen(block) { onchoose(open?.structure === block.id ? null : { structure: block.id, label: block.label, target: targets.get(block.id) }) }
+  function choose(char) { preselectedFor = crop?.id ?? null; if (char === chosen) onchoose(null); else give(char) }
+  function leaveOpen(block) { preselectedFor = crop?.id ?? null; onchoose(open?.structure === block.id ? null : { structure: block.id, label: block.label, target: targets.get(block.id) }) }
   // The bar's 構形 a save can name, by id.
   const targets = $derived(new Map(others || subject ? [] : barGroups.flatMap(group => group.blocks.filter(block => block.label).map(block => [block.id, structureTarget(group, block, structureOf, written)])).filter(([, target]) => target)))
   const blocks = $derived(barGroups.flatMap(group => group.blocks).filter(block => targets.has(block.id)))
