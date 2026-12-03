@@ -134,18 +134,20 @@ export const STAGES = [
     { title: '九經字樣', by: '唐玄度', editions: [
       { edition: '新加九經字樣一卷刻本', holder: WUL, href: commons('WUL-i04_01919_0805_新加九經字樣.pdf'), status: 'underway' }] },
     { title: '佩觿', by: '郭忠恕', editions: [
-      { edition: '佩觿三卷刻本', holder: NLC, href: commons('NLC892-411999016491-35201 佩觿.pdf'), status: 'underway' }] },
+      { edition: '佩觿三卷刻本', holder: NLC, href: commons('NLC892-411999016491-35201 佩觿.pdf'), status: 'published' }] },
     { title: '汗簡', by: '郭忠恕', editions: [
       { edition: '汗簡七卷刻本', holder: NAJ, href: commons('NAJDA-278-0085 汗簡1.pdf'), status: 'underway' }] },
     { title: '古文四聲韻', by: '夏竦', editions: [
       { edition: '新集古文四聲韻五卷刻本', holder: WUL, href: commons('WUL-ho04_00037_新集古文四聲韻_1.pdf'), status: 'underway' }] },
-    { title: '六書故', by: '戴侗', editions: [] },
+    { title: '六書故', by: '戴侗', editions: [
+      { edition: '六書故三十三卷刻本', holder: NLC, href: commons('NLC892-412004000220-141165 六書故 六書通釋 第1冊.pdf'), status: 'underway' }] },
     { title: '洪武正韻', by: '樂韶鳳等', editions: [
       { edition: '洪武正韻十六卷刻本', holder: '', href: commons('洪武正韻卷一.pdf'), status: 'underway' }] },
     { title: '中原音韻', by: '周德清', editions: [] },
     { title: '蒙古字韻', editions: [] },
     { title: '字彙補', by: '吳任臣', editions: [] },
-    { title: '康熙字典', by: '張玉書等', editions: [] },
+    { title: '康熙字典', by: '張玉書等', editions: [
+      { edition: '康熙字典三十二冊刻本', holder: WUL, href: commons('WUL-ho04_02491_康熙字典_01.pdf'), status: 'underway' }] },
   ] },
   { key: 'calligraphy', works: [
     { title: '高野切', by: '伝紀貫之', lang: 'ja', editions: [

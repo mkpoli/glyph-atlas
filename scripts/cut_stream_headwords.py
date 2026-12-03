@@ -216,6 +216,56 @@ def read_stream(kind: str, table: Path) -> list[StreamEntry]:
                         pending.append((ch, True))
                     pos += 1
         return out
+    if kind == "kanripo-spaced":
+        out = []
+        tok = re.compile(r"^(&[A-Za-z0-9-]+;|[\u3400-\u9fff\U00020000-\U000323af])\u3000{2,}(.*)")
+        for fp in sorted(table.glob("KR*_*.txt")):
+            m_vol = fp.stem.rsplit("_", 1)[-1]
+            if not m_vol.isdigit() or int(m_vol) == 0:
+                continue
+            vol = str(int(m_vol))
+            seq = 0
+            for ln in fp.read_text(encoding="utf-8").splitlines():
+                m = tok.match(ln)
+                if not m:
+                    continue
+                head = m.group(1)
+                seq += 1
+                out.append(StreamEntry(
+                    entry_id=f"v{int(vol):02d}-{seq:05d}",
+                    volume=vol,
+                    char=head,
+                    gloss=len(m.group(2).strip()),
+                    encoded=len(head) == 1,
+                    meta={"volume": vol, "seq": seq},
+                ))
+        return out
+    if kind == "kanripo-kangxi":
+        out = []
+        kx_re = re.compile(
+            r"(?:[\)\u3000\n]|^)(?:[一二三四五六七八九十廿卅]{1,3}\u3000*)?"
+            r"(&[A-Za-z0-9-]+;|[\u3400-\u9fff\U00020000-\U000323af])"
+            r"(?:古文[^\(\n]{1,12}\u3000*)?"
+            r"\((?:唐韻|廣韻|集韻|韻會|韻㑹|正韻|字彙|字彚|正字通|說文|玉篇|篇海|類篇|龍龕|海篇|五音|改併|切韻|俗|同|補|音|按|註|本|或|古)"
+        )
+        for fp in sorted(table.glob("KR*_*.txt")):
+            m_vol = fp.stem.rsplit("_", 1)[-1]
+            if not m_vol.isdigit() or int(m_vol) <= 1:
+                continue
+            vol = str(int(m_vol))
+            lines = [ln for ln in fp.read_text(encoding="utf-8").splitlines() if not ln.startswith("#") and not ln.startswith("<pb:")]
+            body = "".join(lines).replace("¶", "")
+            for seq, m in enumerate(kx_re.finditer(body), start=1):
+                head = m.group(1)
+                out.append(StreamEntry(
+                    entry_id=f"v{int(vol):02d}-{seq:05d}",
+                    volume=vol,
+                    char=head,
+                    gloss=40,
+                    encoded=len(head) == 1,
+                    meta={"volume": vol, "seq": seq},
+                ))
+        return out
     raise SystemExit(f"unknown stream reader {kind!r}")
 
 
@@ -307,10 +357,14 @@ def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[t
                 if only is not None and leaf_no not in only:
                     continue
                 embedded = document[index].get_images(full=True)
-                if len(embedded) != 1:
-                    continue
                 url = f"https://commons.wikimedia.org/wiki/Special:FilePath/{quote(fname.replace(' ', '_'))}#page={index + 1}"
-                data = document.extract_image(embedded[0][0])
+                if len(embedded) == 1:
+                    data = document.extract_image(embedded[0][0])
+                elif len(embedded) > 1:
+                    pix = document[index].get_pixmap(dpi=150)
+                    data = {"image": pix.tobytes("jpeg"), "ext": "jpg"}
+                else:
+                    continue
                 if resolve(url) is None:
                     scratch = folder / f".{leaf_no}.{data['ext']}"
                     scratch.write_bytes(data["image"])
