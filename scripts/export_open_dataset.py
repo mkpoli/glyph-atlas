@@ -1,0 +1,1072 @@
+"""Export a script's labeled glyph crops as an open training dataset.
+
+    python3 scripts/export_open_dataset.py --script tangut --out out/datasets
+    python3 scripts/export_open_dataset.py --script tangut --out out/datasets --offline
+
+Reads the local atlas-v3 mirror (`work/atlas-v3/out/atlas.sqlite` and page bundles
+`work/atlas-v3/out/pages/<page>-<rev>.json.gz`), optionally overlays live D1 review
+states and corrections from `glyph-atlas-v3`, and resolves each crop's WebP bytes from
+local pack files (with optional HTTP fallback to `glyphatlas.org/atlas/media/`).
+
+Outputs a versioned release directory `<out>/<script>/<version>/`:
+  - `data/train-00000-of-0000N.parquet` (Hugging Face Datasets compatible, embedded WebP bytes)
+  - `<script>-<version>.tar.gz` (plain `images/` + `metadata.jsonl` + `metadata.tsv` + docs)
+  - `manifest.json` (counts, books, checksums, sizes)
+  - `README.md` (Hugging Face dataset card and download guide)
+  - `ATTRIBUTION.md` (per-holder attribution and rights statements)
+  - `LICENSE-DATA` (CC BY-SA 4.0 text)
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import datetime as dt
+import gzip
+import hashlib
+import io
+import json
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import tarfile
+import tempfile
+from collections import defaultdict
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+ROOT = Path(__file__).resolve().parents[1]
+CF_DIR = ROOT / "apps" / "cloudflare"
+ATLAS3_DIR = Path(os.environ.get("ATLAS3_DIR", ROOT / "work" / "atlas-v3"))
+SITE_ORIGIN = os.environ.get("GLYPH_ATLAS_ORIGIN", "https://glyphatlas.org").rstrip("/")
+D1_DATABASE_ID = os.environ.get("CLOUDFLARE_D1_DATABASE_ID", "0b475d45-dfe4-49a6-8c44-996289e82995")
+R2_REMOTE = os.environ.get("ATLAS3_R2_REMOTE", "r2")
+R2_BUCKET = os.environ.get("GLYPH_ATLAS_R2_BUCKET", "glyph-atlas")
+
+CROCKFORD = "0123456789abcdefghjkmnpqrstvwxyz"
+PAGE_SHIFT = 24
+SLOT_MASK = (1 << PAGE_SHIFT) - 1
+SCRIPT_RE = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
+VERSION_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}(?:-[a-z0-9]{1,16})?$")
+
+# Licences eligible for open-data redistribution (see docs/licensing.md).
+# Flat reproductions of pre-modern works are recorded as "PD" with holder_terms kept separately;
+# post-1900 restricted works and 3D photographs with unstated/restricted terms are excluded.
+EXCLUDED_LICENCES = {"restricted", "unknown", "all-rights-reserved"}
+
+SCRIPT_METADATA: dict[str, dict[str, Any]] = {
+    "tangut": {
+        "title": "Tangut",
+        "language": ["txg"],
+        "hf_repo": "mkpoli/glyph-atlas-tangut",
+        "description": "Historical Tangut (Western Xia) character crop image-label pairs from Glyph Atlas.",
+    },
+    "kanji": {
+        "title": "Kanji / Han",
+        "language": ["ja", "zh", "lzh", "ko", "vi"],
+        "hf_repo": "mkpoli/glyph-atlas-kanji",
+        "description": "Historical Han character crop image-label pairs from Glyph Atlas.",
+    },
+    "kana": {
+        "title": "Kana",
+        "language": ["ja"],
+        "hf_repo": "mkpoli/glyph-atlas-kana",
+        "description": "Historical Japanese kana and hentaigana crop image-label pairs from Glyph Atlas.",
+    },
+    "hangul": {
+        "title": "Hangul",
+        "language": ["ko"],
+        "hf_repo": "mkpoli/glyph-atlas-hangul",
+        "description": "Historical Hangul character crop image-label pairs from Glyph Atlas.",
+    },
+    "seal": {
+        "title": "Small Seal",
+        "language": ["lzh"],
+        "hf_repo": "mkpoli/glyph-atlas-seal",
+        "description": "Historical Small Seal character crop image-label pairs from Glyph Atlas.",
+    },
+}
+
+
+def public_id(crop_id: int) -> str:
+    """Encode an integer crop id in Crockford base32 (matches apps/cloudflare/src/atlas3.ts)."""
+    if crop_id < 0:
+        raise ValueError(f"negative crop id: {crop_id}")
+    out: list[str] = []
+    n = crop_id
+    while True:
+        out.append(CROCKFORD[n % 32])
+        n //= 32
+        if n == 0:
+            break
+    return "".join(reversed(out))
+
+
+def codepoints_str(text: str) -> str:
+    """Format Unicode code points of a string, e.g. 'U+1781C'."""
+    return " ".join(f"U+{ord(ch):04X}" for ch in text)
+
+
+def size_category(n: int) -> str:
+    """Hugging Face Hub size_categories tag for row count n."""
+    if n < 1_000:
+        return "n<1K"
+    if n < 10_000:
+        return "1K<n<10K"
+    if n < 100_000:
+        return "10K<n<100K"
+    if n < 1_000_000:
+        return "100K<n<1M"
+    return "1M<n<10M"
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def index_local_packs(work_dir: Path) -> dict[str, Path]:
+    """Map pack object names (e.g. 'packs/<sha>.bin' and '<sha>.bin') to local paths."""
+    found: dict[str, Path] = {}
+    if not work_dir.exists():
+        return found
+    for pattern in ("*/packs/*.bin", "*/*/*.bin", "*/*.bin"):
+        for p in work_dir.glob(pattern):
+            if not p.is_file():
+                continue
+            name = p.name
+            if name not in found:
+                found[name] = p
+                found[f"packs/{name}"] = p
+    return found
+
+
+def fetch_live_d1_overlay(category_code: int, *, database: str = "glyph-atlas-v3") -> dict[int, dict[str, Any]]:
+    """Query live D1 for crops in category_code that have been reviewed, recut, or modified."""
+    sql = (
+        "SELECT c.id, g.text AS char, c.state, c.flags, c.quiz, c.cut, c.revision "
+        "FROM crops c LEFT JOIN graphemes g ON g.id = c.char "
+        f"WHERE c.category = {int(category_code)} "
+        "AND (c.revision > 0 OR c.state != 0 OR c.flags != 0 OR c.cut > 0)"
+    )
+    proc = subprocess.run(
+        ["bunx", "wrangler", "d1", "execute", database, "--remote", "--json", "--command", sql],
+        cwd=CF_DIR,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"wrangler d1 execute failed ({proc.returncode}): {proc.stderr.strip() or proc.stdout.strip()}")
+    payload = json.loads(proc.stdout)
+    results = payload[0].get("results", []) if isinstance(payload, list) and payload else []
+    return {int(row["id"]): row for row in results}
+
+
+def query_d1_api(
+    sql: str,
+    params: list[Any] | None = None,
+    *,
+    account_id: str,
+    api_token: str,
+    database_id: str = D1_DATABASE_ID,
+    client: httpx.Client | None = None,
+) -> list[dict[str, Any]]:
+    """Execute one parameterized SQL statement against Cloudflare D1 HTTP API."""
+    url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/d1/database/{database_id}/query"
+    headers = {"Authorization": f"Bearer {api_token}", "Content-Type": "application/json"}
+    body: dict[str, Any] = {"sql": sql}
+    if params:
+        body["params"] = params
+    own = client is None
+    http = client or httpx.Client(timeout=60.0)
+    try:
+        resp = http.post(url, headers=headers, json=body)
+        resp.raise_for_status()
+        payload = resp.json()
+    finally:
+        if own:
+            http.close()
+    if not payload.get("success"):
+        raise RuntimeError(f"D1 API query failed: {payload.get('errors')}")
+    result = payload.get("result") or []
+    return list(result[0].get("results") or []) if result else []
+
+
+def rclone_fetch_files(remote: str, bucket: str, prefix: str, rel_files: list[str], dest: Path) -> None:
+    """Download a specific list of keys under `prefix` from R2 into `dest` via `rclone copy --files-from`."""
+    if not rel_files:
+        return
+    dest.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False) as tf:
+        tf.write("\n".join(sorted(set(rel_files))) + "\n")
+        list_path = Path(tf.name)
+    try:
+        src = f"{remote}:{bucket}/{prefix.strip('/')}" if prefix.strip("/") else f"{remote}:{bucket}"
+        subprocess.run(
+            ["rclone", "copy", src, str(dest), "--files-from", str(list_path), "--transfers", "16", "--checkers", "16"],
+            check=True,
+        )
+    finally:
+        list_path.unlink(missing_ok=True)
+
+
+def fetch_cloud_mirror(
+    script: str,
+    staging_dir: Path,
+    *,
+    account_id: str,
+    api_token: str,
+    database_id: str = D1_DATABASE_ID,
+    r2_remote: str = R2_REMOTE,
+    r2_bucket: str = R2_BUCKET,
+    page_size: int = 5_000,
+) -> tuple[Path, Path]:
+    """Populate a minimal atlas-v3 SQLite + page bundles + packs in `staging_dir` directly from D1 + R2."""
+    atlas3_dir = staging_dir / "atlas-v3"
+    out_dir = atlas3_dir / "out"
+    pages_dir = out_dir / "pages"
+    packs_root = staging_dir / "work" / "r2-packs" / "packs"
+    pages_dir.mkdir(parents=True, exist_ok=True)
+    packs_root.mkdir(parents=True, exist_ok=True)
+
+    with httpx.Client(timeout=60.0) as client:
+        q = lambda sql, params=None: query_d1_api(
+            sql, params, account_id=account_id, api_token=api_token, database_id=database_id, client=client
+        )
+        codes = q("SELECT field, code, key FROM codes WHERE field IN ('category', 'state', 'production')")
+        cat_matches = [int(r["code"]) for r in codes if r["field"] == "category" and r["key"] == script]
+        if not cat_matches:
+            available = sorted(r["key"] for r in codes if r["field"] == "category")
+            raise ValueError(f"unknown script category {script!r}; available: {', '.join(available)}")
+        cat_code = cat_matches[0]
+
+        crops: list[dict[str, Any]] = []
+        last_id = -1
+        while True:
+            batch = q(
+                "SELECT c.id, c.kind, c.book, c.char, g.text AS char_text, c.production, "
+                "c.category, c.state, c.quiz, c.year, c.cut, c.flags "
+                "FROM crops c LEFT JOIN graphemes g ON g.id = c.char "
+                "WHERE c.category = ? AND c.id > ? ORDER BY c.id LIMIT ?",
+                [cat_code, last_id, page_size],
+            )
+            if not batch:
+                break
+            crops.extend(batch)
+            last_id = int(batch[-1]["id"])
+            if len(batch) < page_size:
+                break
+
+        book_ids = sorted({int(r["book"]) for r in crops})
+        page_ids = sorted({int(r["id"]) >> PAGE_SHIFT for r in crops})
+        books_rows: list[dict[str, Any]] = []
+        for i in range(0, len(book_ids), 200):
+            chunk = book_ids[i : i + 200]
+            marks = ",".join("?" * len(chunk))
+            books_rows.extend(q(f"SELECT id, key, title FROM books WHERE id IN ({marks})", chunk))
+
+        pages_rows: list[dict[str, Any]] = []
+        for i in range(0, len(page_ids), 200):
+            chunk = page_ids[i : i + 200]
+            marks = ",".join("?" * len(chunk))
+            pages_rows.extend(q(f"SELECT id, key, book, rev FROM pages WHERE id IN ({marks})", chunk))
+
+    db_path = out_dir / "atlas.sqlite"
+    con = sqlite3.connect(db_path)
+    try:
+        con.executescript(
+            """
+            CREATE TABLE codes(field TEXT NOT NULL, code INTEGER NOT NULL, key TEXT NOT NULL);
+            CREATE TABLE books(id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, title TEXT);
+            CREATE TABLE pages(id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, book INTEGER NOT NULL, rev INTEGER NOT NULL);
+            CREATE TABLE graphemes(id INTEGER PRIMARY KEY, text TEXT NOT NULL UNIQUE);
+            CREATE TABLE crops(
+                id INTEGER PRIMARY KEY, kind INTEGER NOT NULL, book INTEGER NOT NULL,
+                char INTEGER, production INTEGER, category INTEGER, state INTEGER NOT NULL,
+                quiz INTEGER NOT NULL, year INTEGER, cut INTEGER NOT NULL DEFAULT 0,
+                flags INTEGER NOT NULL DEFAULT 0
+            );
+            """
+        )
+        con.executemany("INSERT INTO codes VALUES (?,?,?)", [(r["field"], int(r["code"]), r["key"]) for r in codes])
+        con.executemany("INSERT INTO books VALUES (?,?,?)", [(int(r["id"]), r["key"], r["title"]) for r in books_rows])
+        con.executemany(
+            "INSERT INTO pages VALUES (?,?,?,?)",
+            [(int(r["id"]), r["key"], int(r["book"]), int(r["rev"])) for r in pages_rows],
+        )
+        graphemes = {int(r["char"]): r["char_text"] for r in crops if r.get("char") is not None and r.get("char_text") is not None}
+        con.executemany("INSERT INTO graphemes VALUES (?,?)", list(graphemes.items()))
+        con.executemany(
+            "INSERT INTO crops VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            [
+                (
+                    int(r["id"]), int(r["kind"]), int(r["book"]),
+                    int(r["char"]) if r.get("char") is not None else None,
+                    int(r["production"]) if r.get("production") is not None else None,
+                    int(r["category"]), int(r["state"]), int(r["quiz"]),
+                    int(r["year"]) if r.get("year") is not None else None,
+                    int(r["cut"]), int(r["flags"]),
+                )
+                for r in crops
+            ],
+        )
+        con.commit()
+    finally:
+        con.close()
+
+    # Download only the page bundles referenced by this script's crops.
+    bundle_names = [f"{int(r['id'])}-{int(r['rev'])}.json.gz" for r in pages_rows]
+    rclone_fetch_files(r2_remote, r2_bucket, "v3/pages", bundle_names, pages_dir)
+
+    # Scan downloaded bundles for distinct pack files and fetch only those packs from R2.
+    pack_names: set[str] = set()
+    for name in bundle_names:
+        bp = pages_dir / name
+        if not bp.exists():
+            continue
+        bundle = json.loads(gzip.decompress(bp.read_bytes()))
+        for entry in bundle.get("crops", []):
+            place = entry.get("image_place")
+            if isinstance(place, list) and len(place) >= 3:
+                pack_names.add(Path(str(place[0])).name)
+    rclone_fetch_files(r2_remote, r2_bucket, "packs", sorted(pack_names), packs_root)
+    return atlas3_dir, staging_dir / "work"
+
+
+class ImageLoader:
+    """Resolve crop WebP bytes from local packs, falling back to site media URLs when allowed."""
+
+    def __init__(self, pack_index: dict[str, Path], *, allow_http: bool = True, origin: str = SITE_ORIGIN) -> None:
+        self.pack_index = pack_index
+        self.allow_http = allow_http
+        self.origin = origin
+        self._handles: dict[Path, Any] = {}
+        self._client: httpx.Client | None = None
+        self.from_pack = 0
+        self.from_http = 0
+
+    def close(self) -> None:
+        for f in self._handles.values():
+            f.close()
+        self._handles.clear()
+        if self._client is not None:
+            self._client.close()
+            self._client = None
+
+    def read_crop(self, entry: dict[str, Any], *, recut: bool = False) -> bytes:
+        place = entry.get("image_place")
+        if not recut and isinstance(place, list) and len(place) >= 3:
+            obj_name, offset, size = str(place[0]), int(place[1]), int(place[2])
+            path = self.pack_index.get(obj_name) or self.pack_index.get(Path(obj_name).name)
+            if path is not None:
+                fh = self._handles.get(path)
+                if fh is None:
+                    fh = path.open("rb")
+                    self._handles[path] = fh
+                fh.seek(offset)
+                data = fh.read(size)
+                if len(data) == size:
+                    self.from_pack += 1
+                    return data
+
+        image_url = entry.get("image")
+        if not self.allow_http or not image_url:
+            raise FileNotFoundError(f"crop image unavailable locally for {entry.get('id')} ({place})")
+        if self._client is None:
+            self._client = httpx.Client(timeout=30.0, follow_redirects=True)
+        full_url = image_url if image_url.startswith("http") else f"{self.origin}{image_url}"
+        resp = self._client.get(full_url)
+        resp.raise_for_status()
+        self.from_http += 1
+        return resp.content
+
+
+def parquet_schema() -> pa.Schema:
+    """Arrow schema with Hugging Face `Image` feature metadata on the `image` column."""
+    fields = [
+        pa.field("image", pa.struct([pa.field("bytes", pa.binary()), pa.field("path", pa.string())])),
+        pa.field("id", pa.string()),
+        pa.field("public_id", pa.string()),
+        pa.field("char", pa.string()),
+        pa.field("codepoint", pa.string()),
+        pa.field("script", pa.string()),
+        pa.field("book_id", pa.string()),
+        pa.field("book_title", pa.string()),
+        pa.field("page_id", pa.string()),
+        pa.field("page_number", pa.int32()),
+        pa.field("line_id", pa.string()),
+        pa.field("box_x", pa.int32()),
+        pa.field("box_y", pa.int32()),
+        pa.field("box_w", pa.int32()),
+        pa.field("box_h", pa.int32()),
+        pa.field("image_w", pa.int32()),
+        pa.field("image_h", pa.int32()),
+        pa.field("production", pa.string()),
+        pa.field("year", pa.int32()),
+        pa.field("state", pa.string()),
+        pa.field("licence", pa.string()),
+        pa.field("holder", pa.string()),
+        pa.field("holder_terms", pa.string()),
+        pa.field("attribution", pa.string()),
+        pa.field("rights_url", pa.string()),
+        pa.field("image_sha256", pa.string()),
+        pa.field("url", pa.string()),
+    ]
+    hf_features = {
+        "image": {"_type": "Image"},
+        "id": {"dtype": "string", "_type": "Value"},
+        "public_id": {"dtype": "string", "_type": "Value"},
+        "char": {"dtype": "string", "_type": "Value"},
+        "codepoint": {"dtype": "string", "_type": "Value"},
+        "script": {"dtype": "string", "_type": "Value"},
+        "book_id": {"dtype": "string", "_type": "Value"},
+        "book_title": {"dtype": "string", "_type": "Value"},
+        "page_id": {"dtype": "string", "_type": "Value"},
+        "page_number": {"dtype": "int32", "_type": "Value"},
+        "line_id": {"dtype": "string", "_type": "Value"},
+        "box_x": {"dtype": "int32", "_type": "Value"},
+        "box_y": {"dtype": "int32", "_type": "Value"},
+        "box_w": {"dtype": "int32", "_type": "Value"},
+        "box_h": {"dtype": "int32", "_type": "Value"},
+        "image_w": {"dtype": "int32", "_type": "Value"},
+        "image_h": {"dtype": "int32", "_type": "Value"},
+        "production": {"dtype": "string", "_type": "Value"},
+        "year": {"dtype": "int32", "_type": "Value"},
+        "state": {"dtype": "string", "_type": "Value"},
+        "licence": {"dtype": "string", "_type": "Value"},
+        "holder": {"dtype": "string", "_type": "Value"},
+        "holder_terms": {"dtype": "string", "_type": "Value"},
+        "attribution": {"dtype": "string", "_type": "Value"},
+        "rights_url": {"dtype": "string", "_type": "Value"},
+        "image_sha256": {"dtype": "string", "_type": "Value"},
+        "url": {"dtype": "string", "_type": "Value"},
+    }
+    metadata = {b"huggingface": json.dumps({"info": {"features": hf_features}}).encode("utf-8")}
+    return pa.schema(fields, metadata=metadata)
+
+
+def render_attribution(books_summary: list[dict[str, Any]]) -> str:
+    lines = [
+        "# Attribution and rights",
+        "",
+        "Dataset compilation and annotations: Glyph Atlas (`https://glyphatlas.org`), CC BY-SA 4.0 (`LICENSE-DATA`).",
+        "",
+        "Each crop record carries its source image licence, holder, holder terms, rights URL, and attribution.",
+        "",
+        "| Book | ID | Crops | Image licence | Holder | Attribution | Rights URL |",
+        "| --- | --- | ---: | --- | --- | --- | --- |",
+    ]
+    for b in books_summary:
+        lines.append(
+            f"| {b['title'] or ''} | `{b['id']}` | {b['crops']:,} | `{b['licence']}` | "
+            f"{b['holder'] or ''} | {b['attribution'] or ''} | {b['rights_url'] or ''} |"
+        )
+    lines.append("")
+    return "\n".join(lines)
+
+
+def render_readme(
+    script: str,
+    version: str,
+    manifest: dict[str, Any],
+    origin: str = SITE_ORIGIN,
+) -> str:
+    meta = SCRIPT_METADATA.get(script, {
+        "title": script.capitalize(),
+        "language": [],
+        "hf_repo": f"mkpoli/glyph-atlas-{script}",
+        "description": f"Historical {script} character crop image-label pairs from Glyph Atlas.",
+    })
+    counts = manifest["counts"]
+    hf_repo = manifest["huggingface_repo"]
+    archive_name = f"{script}-{version}.tar.gz"
+    archive_url = f"{origin}/atlas/datasets/{script}/{version}/{archive_name}"
+    lang_yaml = "\n".join(f"  - {code}" for code in meta["language"]) if meta["language"] else "  - mul"
+    books_rows = "\n".join(
+        f"| {b['title'] or ''} | `{b['id']}` | {b['crops']:,} | {b['distinct_chars']:,} | `{b['licence']}` |"
+        for b in manifest["books"]
+    )
+    return f"""---
+license: cc-by-sa-4.0
+task_categories:
+  - image-classification
+  - image-to-text
+language:
+{lang_yaml}
+tags:
+  - ocr
+  - historical-documents
+  - paleography
+  - glyph-atlas
+  - {script}
+size_categories:
+  - {size_category(counts['crops'])}
+pretty_name: Glyph Atlas — {meta['title']} ({version})
+---
+
+# Glyph Atlas — {meta['title']} ({version})
+
+{meta['description']}
+
+- **Version:** `{version}`
+- **Crops:** {counts['crops']:,} ({counts['checked']:,} human-checked, {counts['pending']:,} pending)
+- **Distinct characters:** {counts['distinct_chars']:,}
+- **Books:** {counts['books']:,}
+- **Source:** [{origin}]({origin})
+
+## Quick start
+
+### Hugging Face `datasets`
+
+```python
+from datasets import load_dataset
+
+ds = load_dataset("{hf_repo}", split="train")
+sample = ds[0]
+print(sample["char"], sample["codepoint"], sample["book_title"])
+sample["image"].show()
+```
+
+### Direct download (`tar.gz`)
+
+```bash
+curl -LO {archive_url}
+tar -xzf {archive_name}
+```
+
+The archive contains `images/<public_id>.webp`, `metadata.jsonl`, `metadata.tsv`, `ATTRIBUTION.md`, and `LICENSE-DATA`.
+
+## Books included
+
+| Book | ID | Crops | Distinct chars | Image licence |
+| --- | --- | ---: | ---: | --- |
+{books_rows}
+
+## Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `image` | Image (WebP) | Character crop image |
+| `id` | string | Canonical Glyph Atlas unit ID |
+| `public_id` | string | Short Crockford base32 ID (`{origin}/crop/<public_id>`) |
+| `char` | string | Unicode character label |
+| `codepoint` | string | Unicode code point(s), e.g. `U+1781C` |
+| `script` | string | Script group (`{script}`) |
+| `book_id`, `book_title` | string | Source document ID and title |
+| `page_id`, `page_number` | string / int | Page ID and number |
+| `box_x`, `box_y`, `box_w`, `box_h` | int | Bounding box on the source page image |
+| `image_w`, `image_h` | int | Crop image dimensions in pixels |
+| `production`, `year` | string / int | Production type and witness year (when known) |
+| `state` | string | Review state (`checked`, `pending`, `seen`) |
+| `licence`, `holder`, `holder_terms`, `attribution`, `rights_url` | string | Per-record image rights and credit |
+| `image_sha256` | string | SHA-256 of the crop image |
+| `url` | string | Canonical crop page URL on Glyph Atlas |
+
+## Licensing
+
+Annotations and dataset compilation are released under **CC BY-SA 4.0** (`LICENSE-DATA`).
+Upstream image licences and holder terms are recorded per crop; see `ATTRIBUTION.md` for full credits.
+"""
+
+
+def collect_records(
+    atlas_db: Path,
+    pages_dir: Path,
+    script: str,
+    *,
+    labeled_only: bool = True,
+    exclude_flagged: bool = True,
+    exclude_withheld: bool = True,
+    live_overlay: dict[int, dict[str, Any]] | None = None,
+    origin: str = SITE_ORIGIN,
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Read crop rows and page bundle metadata for `script`, applying filters and optional live overlay."""
+    con = sqlite3.connect(atlas_db)
+    con.row_factory = sqlite3.Row
+    try:
+        cat_row = con.execute(
+            "SELECT code FROM codes WHERE field = 'category' AND key = ?",
+            (script,),
+        ).fetchone()
+        if cat_row is None:
+            available = [r[0] for r in con.execute("SELECT key FROM codes WHERE field = 'category' ORDER BY key")]
+            raise ValueError(f"unknown script category {script!r}; available: {', '.join(available)}")
+        cat_code = int(cat_row["code"])
+
+        state_names = {
+            int(r["code"]): str(r["key"])
+            for r in con.execute("SELECT code, key FROM codes WHERE field = 'state'")
+        }
+        prod_names = {
+            int(r["code"]): str(r["key"])
+            for r in con.execute("SELECT code, key FROM codes WHERE field = 'production'")
+        }
+        books = {
+            int(r["id"]): (str(r["key"]), r["title"])
+            for r in con.execute("SELECT id, key, title FROM books")
+        }
+        pages = {
+            int(r["id"]): (str(r["key"]), int(r["rev"]))
+            for r in con.execute("SELECT id, key, rev FROM pages")
+        }
+
+        query = """
+            SELECT c.id, c.book, g.text AS char, c.production, c.state, c.quiz, c.year, c.cut, c.flags
+            FROM crops c
+            LEFT JOIN graphemes g ON g.id = c.char
+            WHERE c.category = ?
+            ORDER BY c.book, c.id
+        """
+        rows = con.execute(query, (cat_code,)).fetchall()
+    finally:
+        con.close()
+
+    overlay = live_overlay or {}
+    by_page: dict[int, list[dict[str, Any]]] = defaultdict(list)
+    stats = {
+        "scanned": 0,
+        "skipped_unlabeled": 0,
+        "skipped_flagged": 0,
+        "skipped_withheld": 0,
+        "skipped_licence": 0,
+        "skipped_missing_bundle": 0,
+        "overlay_applied": 0,
+    }
+
+    for row in rows:
+        stats["scanned"] += 1
+        cid = int(row["id"])
+        char = row["char"]
+        state_code = int(row["state"])
+        quiz = int(row["quiz"])
+        cut = int(row["cut"])
+        if cid in overlay:
+            ov = overlay[cid]
+            char = ov.get("char", char)
+            if ov.get("state") is not None:
+                state_code = int(ov["state"])
+            if ov.get("quiz") is not None:
+                quiz = int(ov["quiz"])
+            if ov.get("cut") is not None:
+                cut = int(ov["cut"])
+            stats["overlay_applied"] += 1
+
+        state = state_names.get(state_code, str(state_code))
+        if exclude_withheld and quiz == 0:
+            stats["skipped_withheld"] += 1
+            continue
+        if exclude_flagged and state in ("flagged", "hard"):
+            stats["skipped_flagged"] += 1
+            continue
+        if labeled_only and (not char or not str(char).strip()):
+            stats["skipped_unlabeled"] += 1
+            continue
+
+        page_id = cid >> PAGE_SHIFT
+        slot = cid & SLOT_MASK
+        by_page[page_id].append({
+            "crop_id": cid,
+            "slot": slot,
+            "book_num": int(row["book"]),
+            "char": str(char) if char else "",
+            "production": prod_names.get(int(row["production"]), None) if row["production"] is not None else None,
+            "state": state,
+            "year": int(row["year"]) if row["year"] is not None else None,
+            "recut": cut > 0,
+        })
+
+    records: list[dict[str, Any]] = []
+    for page_id, page_crops in sorted(by_page.items()):
+        page_info = pages.get(page_id)
+        if page_info is None:
+            stats["skipped_missing_bundle"] += len(page_crops)
+            continue
+        page_key, page_rev = page_info
+        bundle_path = pages_dir / f"{page_id}-{page_rev}.json.gz"
+        if not bundle_path.exists():
+            stats["skipped_missing_bundle"] += len(page_crops)
+            continue
+        bundle = json.loads(gzip.decompress(bundle_path.read_bytes()))
+        page_meta = bundle.get("page") or {}
+        by_slot = {int(entry["slot"]): entry for entry in bundle.get("crops", []) if "slot" in entry}
+
+        for item in page_crops:
+            entry = by_slot.get(item["slot"])
+            if entry is None:
+                stats["skipped_missing_bundle"] += 1
+                continue
+            licence = str(entry.get("licence") or page_meta.get("licence") or "unknown")
+            if licence.lower() in EXCLUDED_LICENCES:
+                stats["skipped_licence"] += 1
+                continue
+
+            book_key, book_title = books.get(item["book_num"], (str(page_meta.get("document") or ""), entry.get("source") or ""))
+            box = entry.get("box") or {}
+            img_size = entry.get("image_size") or [None, None]
+            pid = public_id(item["crop_id"])
+            char = item["char"]
+            records.append({
+                "id": str(entry.get("id") or pid),
+                "public_id": pid,
+                "char": char,
+                "codepoint": codepoints_str(char) if char else "",
+                "script": script,
+                "book_id": book_key,
+                "book_title": book_title or str(entry.get("source") or ""),
+                "page_id": page_key,
+                "page_number": entry.get("page_number") if entry.get("page_number") is not None else page_meta.get("page_number"),
+                "line_id": entry.get("line_id"),
+                "box_x": int(box["x"]) if "x" in box and box["x"] is not None else None,
+                "box_y": int(box["y"]) if "y" in box and box["y"] is not None else None,
+                "box_w": int(box["w"]) if "w" in box and box["w"] is not None else None,
+                "box_h": int(box["h"]) if "h" in box and box["h"] is not None else None,
+                "image_w": int(img_size[0]) if len(img_size) >= 2 and img_size[0] is not None else None,
+                "image_h": int(img_size[1]) if len(img_size) >= 2 and img_size[1] is not None else None,
+                "production": item["production"] or entry.get("production_label"),
+                "year": item["year"],
+                "state": item["state"],
+                "licence": licence,
+                "holder": entry.get("holder") or page_meta.get("holder"),
+                "holder_terms": entry.get("holder_terms") or page_meta.get("holder_terms"),
+                "attribution": entry.get("attribution") or page_meta.get("attribution"),
+                "rights_url": entry.get("rights_url") or page_meta.get("rights_url"),
+                "image_sha256": entry.get("image_sha256"),
+                "url": f"{origin}/crop/{pid}",
+                "_entry": entry,
+                "_recut": item["recut"],
+            })
+
+    records.sort(key=lambda r: (r["book_id"], r["page_id"], r["id"]))
+    return records, stats
+
+
+def export_dataset(
+    script: str,
+    out_root: Path,
+    *,
+    version: str | None = None,
+    atlas3_dir: Path = ATLAS3_DIR,
+    work_dir: Path = ROOT / "work",
+    labeled_only: bool = True,
+    exclude_flagged: bool = True,
+    exclude_withheld: bool = True,
+    offline: bool = False,
+    shard_rows: int = 50_000,
+    hf_repo: str | None = None,
+    origin: str = SITE_ORIGIN,
+    live_overlay: dict[int, dict[str, Any]] | None = None,
+) -> Path:
+    """Build a versioned open-data release directory and return its path."""
+    if not SCRIPT_RE.match(script):
+        raise ValueError(f"invalid script name: {script!r}")
+    version = version or dt.datetime.now(dt.UTC).strftime("%Y-%m-%d")
+    if not VERSION_RE.match(version):
+        raise ValueError(f"invalid version tag (expected YYYY-MM-DD or YYYY-MM-DD-suffix): {version!r}")
+    atlas_db = atlas3_dir / "out" / "atlas.sqlite"
+    pages_dir = atlas3_dir / "out" / "pages"
+    if not atlas_db.exists():
+        raise FileNotFoundError(f"atlas.sqlite not found at {atlas_db}")
+
+    if live_overlay is None and not offline:
+        con = sqlite3.connect(atlas_db)
+        try:
+            row = con.execute("SELECT code FROM codes WHERE field = 'category' AND key = ?", (script,)).fetchone()
+            if row is None:
+                raise ValueError(f"unknown script category {script!r}")
+            cat_code = int(row[0])
+        finally:
+            con.close()
+        live_overlay = fetch_live_d1_overlay(cat_code)
+
+    records, stats = collect_records(
+        atlas_db,
+        pages_dir,
+        script,
+        labeled_only=labeled_only,
+        exclude_flagged=exclude_flagged,
+        exclude_withheld=exclude_withheld,
+        live_overlay=live_overlay,
+        origin=origin,
+    )
+    if not records:
+        raise RuntimeError(f"no eligible crops found for script {script!r} (stats={stats})")
+
+    out_resolved = out_root.resolve()
+    release_dir = (out_resolved / script / version).resolve()
+    if not release_dir.is_relative_to(out_resolved):
+        raise ValueError(f"release path escapes output root: {release_dir}")
+    data_dir = release_dir / "data"
+    if release_dir.exists():
+        shutil.rmtree(release_dir)
+    data_dir.mkdir(parents=True, exist_ok=True)
+
+    pack_index = index_local_packs(work_dir)
+    loader = ImageLoader(pack_index, allow_http=not offline, origin=origin)
+
+    book_stats: dict[str, dict[str, Any]] = {}
+    state_counts: dict[str, int] = defaultdict(int)
+    distinct_chars: set[str] = set()
+
+    total = len(records)
+    num_shards = max(1, (total + shard_rows - 1) // shard_rows)
+    schema = parquet_schema()
+
+    archive_name = f"{script}-{version}.tar.gz"
+    archive_path = release_dir / archive_name
+
+    jsonl_buf = io.StringIO()
+    tsv_buf = io.StringIO()
+    tsv_columns = [
+        "file_name", "id", "public_id", "char", "codepoint", "script",
+        "book_id", "book_title", "page_id", "page_number", "line_id",
+        "box_x", "box_y", "box_w", "box_h", "image_w", "image_h",
+        "production", "year", "state", "licence", "holder", "holder_terms",
+        "attribution", "rights_url", "image_sha256", "url",
+    ]
+    tsv_writer = csv.DictWriter(tsv_buf, fieldnames=tsv_columns, delimiter="\t", lineterminator="\n")
+    tsv_writer.writeheader()
+
+    parquet_files: list[Path] = []
+    try:
+        with tarfile.open(archive_path, "w:gz") as tar:
+            for shard_idx in range(num_shards):
+                start = shard_idx * shard_rows
+                chunk = records[start : start + shard_rows]
+                cols: dict[str, list[Any]] = {field.name: [] for field in schema}
+
+                for rec in chunk:
+                    entry = rec["_entry"]
+                    img_bytes = loader.read_crop(entry, recut=rec["_recut"])
+                    rel_img = f"images/{rec['public_id']}.webp"
+
+                    ti = tarfile.TarInfo(name=rel_img)
+                    ti.size = len(img_bytes)
+                    ti.mtime = 0
+                    tar.addfile(ti, io.BytesIO(img_bytes))
+
+                    cols["image"].append({"bytes": img_bytes, "path": rel_img})
+                    for key, bucket in cols.items():
+                        if key != "image":
+                            bucket.append(rec[key])
+
+                    row_out = {"file_name": rel_img, **{k: rec[k] for k in tsv_columns if k != "file_name"}}
+                    jsonl_buf.write(json.dumps(row_out, ensure_ascii=False) + "\n")
+                    tsv_writer.writerow({k: ("" if v is None else v) for k, v in row_out.items()})
+
+                    state_counts[rec["state"]] += 1
+                    if rec["char"]:
+                        distinct_chars.add(rec["char"])
+                    b = book_stats.setdefault(
+                        rec["book_id"],
+                        {
+                            "id": rec["book_id"],
+                            "title": rec["book_title"],
+                            "crops": 0,
+                            "_chars": set(),
+                            "licence": rec["licence"],
+                            "holder": rec["holder"],
+                            "holder_terms": rec["holder_terms"],
+                            "attribution": rec["attribution"],
+                            "rights_url": rec["rights_url"],
+                        },
+                    )
+                    b["crops"] += 1
+                    if rec["char"]:
+                        b["_chars"].add(rec["char"])
+
+                shard_path = data_dir / f"train-{shard_idx:05d}-of-{num_shards:05d}.parquet"
+                table = pa.table(cols, schema=schema)
+                pq.write_table(table, shard_path, compression="zstd")
+                parquet_files.append(shard_path)
+
+            # Compute summaries and docs before closing the archive so docs live inside the tarball too.
+            books_summary = []
+            for b in sorted(book_stats.values(), key=lambda x: (-x["crops"], x["id"])):
+                books_summary.append({
+                    "id": b["id"],
+                    "title": b["title"],
+                    "crops": b["crops"],
+                    "distinct_chars": len(b["_chars"]),
+                    "licence": b["licence"],
+                    "holder": b["holder"],
+                    "holder_terms": b["holder_terms"],
+                    "attribution": b["attribution"],
+                    "rights_url": b["rights_url"],
+                })
+
+            resolved_hf = hf_repo or SCRIPT_METADATA.get(script, {}).get("hf_repo") or f"mkpoli/glyph-atlas-{script}"
+            content_sha256 = hashlib.sha256(tsv_buf.getvalue().encode("utf-8")).hexdigest()
+            manifest: dict[str, Any] = {
+                "schema_version": 1,
+                "script": script,
+                "title": SCRIPT_METADATA.get(script, {}).get("title", script.capitalize()),
+                "version": version,
+                "generated_at": dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "content_sha256": content_sha256,
+                "counts": {
+                    "crops": total,
+                    "distinct_chars": len(distinct_chars),
+                    "books": len(books_summary),
+                    "checked": state_counts.get("checked", 0),
+                    "pending": state_counts.get("pending", 0),
+                    "seen": state_counts.get("seen", 0),
+                },
+                "filters": {
+                    "labeled_only": labeled_only,
+                    "exclude_flagged": exclude_flagged,
+                    "exclude_withheld": exclude_withheld,
+                },
+                "huggingface_repo": resolved_hf,
+                "books": books_summary,
+                "files": [],
+            }
+
+            attribution_text = render_attribution(books_summary)
+            readme_text = render_readme(script, version, manifest, origin=origin)
+            (release_dir / "ATTRIBUTION.md").write_text(attribution_text, encoding="utf-8")
+            (release_dir / "README.md").write_text(readme_text, encoding="utf-8")
+            license_src = ROOT / "LICENSE-DATA"
+            if license_src.exists():
+                shutil.copy2(license_src, release_dir / "LICENSE-DATA")
+
+            for name, content in (
+                ("metadata.jsonl", jsonl_buf.getvalue().encode("utf-8")),
+                ("metadata.tsv", tsv_buf.getvalue().encode("utf-8")),
+                ("README.md", readme_text.encode("utf-8")),
+                ("ATTRIBUTION.md", attribution_text.encode("utf-8")),
+            ):
+                ti = tarfile.TarInfo(name=name)
+                ti.size = len(content)
+                ti.mtime = 0
+                tar.addfile(ti, io.BytesIO(content))
+            if license_src.exists():
+                lic_bytes = license_src.read_bytes()
+                ti = tarfile.TarInfo(name="LICENSE-DATA")
+                ti.size = len(lic_bytes)
+                ti.mtime = 0
+                tar.addfile(ti, io.BytesIO(lic_bytes))
+    finally:
+        loader.close()
+
+    # Record final file sizes and checksums in manifest.json.
+    file_entries: list[dict[str, Any]] = [
+        {
+            "name": archive_name,
+            "kind": "archive",
+            "bytes": archive_path.stat().st_size,
+            "sha256": sha256_file(archive_path),
+        }
+    ]
+    for p in parquet_files:
+        rel = p.relative_to(release_dir).as_posix()
+        file_entries.append({
+            "name": rel,
+            "kind": "parquet",
+            "bytes": p.stat().st_size,
+            "sha256": sha256_file(p),
+        })
+    for rel, kind in (("README.md", "readme"), ("ATTRIBUTION.md", "attribution"), ("LICENSE-DATA", "license")):
+        p = release_dir / rel
+        if p.exists():
+            file_entries.append({
+                "name": rel,
+                "kind": kind,
+                "bytes": p.stat().st_size,
+                "sha256": sha256_file(p),
+            })
+    manifest["files"] = file_entries
+    manifest["stats"] = {
+        **stats,
+        "images_from_pack": loader.from_pack,
+        "images_from_http": loader.from_http,
+    }
+    (release_dir / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return release_dir
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--script", required=True, help="Script category to export (e.g. tangut, kanji, kana, hangul, seal)")
+    parser.add_argument("--out", type=Path, default=ROOT / "out" / "datasets", help="Output root directory")
+    parser.add_argument("--version", default=None, help="Release version tag (default: UTC YYYY-MM-DD)")
+    parser.add_argument("--source", choices=("local", "cloud"), default="local", help="Read from local work/atlas-v3 mirror or directly from Cloudflare D1 + R2")
+    parser.add_argument("--r2-remote", default=R2_REMOTE, help="rclone remote name for R2 (cloud mode)")
+    parser.add_argument("--r2-bucket", default=R2_BUCKET, help="R2 bucket name (cloud mode)")
+    parser.add_argument("--atlas3-dir", type=Path, default=ATLAS3_DIR, help="Path to work/atlas-v3 mirror")
+    parser.add_argument("--work-dir", type=Path, default=ROOT / "work", help="Directory searched for local packs/*.bin")
+    parser.add_argument("--include-unlabeled", action="store_true", help="Include crops without a character label")
+    parser.add_argument("--include-flagged", action="store_true", help="Include flagged/hard crops")
+    parser.add_argument("--include-withheld", action="store_true", help="Include withheld (quiz=0) crops")
+    parser.add_argument("--offline", action="store_true", help="Skip live D1 overlay and HTTP image fallback")
+    parser.add_argument("--shard-rows", type=int, default=50_000, help="Max rows per Parquet shard")
+    parser.add_argument("--hf-repo", default=None, help="Override Hugging Face dataset repo ID")
+    args = parser.parse_args(argv)
+
+    if args.source == "cloud":
+        account_id = os.environ.get("CLOUDFLARE_ACCOUNT_ID") or os.environ.get("R2_ACCOUNT_ID")
+        api_token = os.environ.get("CLOUDFLARE_API_TOKEN")
+        if not account_id or not api_token:
+            raise SystemExit("CLOUDFLARE_ACCOUNT_ID (or R2_ACCOUNT_ID) and CLOUDFLARE_API_TOKEN are required for --source cloud")
+        with tempfile.TemporaryDirectory(prefix=f"atlas-export-{args.script}-") as tmp:
+            atlas3_dir, work_dir = fetch_cloud_mirror(
+                args.script,
+                Path(tmp),
+                account_id=account_id,
+                api_token=api_token,
+                r2_remote=args.r2_remote,
+                r2_bucket=args.r2_bucket,
+            )
+            release_dir = export_dataset(
+                args.script,
+                args.out,
+                version=args.version,
+                atlas3_dir=atlas3_dir,
+                work_dir=work_dir,
+                labeled_only=not args.include_unlabeled,
+                exclude_flagged=not args.include_flagged,
+                exclude_withheld=not args.include_withheld,
+                offline=args.offline,
+                shard_rows=args.shard_rows,
+                hf_repo=args.hf_repo,
+                live_overlay={},
+            )
+    else:
+        release_dir = export_dataset(
+            args.script,
+            args.out,
+            version=args.version,
+            atlas3_dir=args.atlas3_dir,
+            work_dir=args.work_dir,
+            labeled_only=not args.include_unlabeled,
+            exclude_flagged=not args.include_flagged,
+            exclude_withheld=not args.include_withheld,
+            offline=args.offline,
+            shard_rows=args.shard_rows,
+            hf_repo=args.hf_repo,
+        )
+    manifest = json.loads((release_dir / "manifest.json").read_text(encoding="utf-8"))
+    c = manifest["counts"]
+    print(
+        f"Exported {manifest['script']} {manifest['version']} -> {release_dir} "
+        f"({c['crops']:,} crops, {c['distinct_chars']:,} distinct chars, {c['books']} books)",
+        flush=True,
+    )
+    for f in manifest["files"]:
+        print(f"  {f['name']} ({f['bytes'] / (1024 * 1024):.2f} MiB, sha256={f['sha256'][:12]}...)", flush=True)
+
+
+if __name__ == "__main__":
+    main()
