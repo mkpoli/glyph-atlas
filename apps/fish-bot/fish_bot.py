@@ -422,6 +422,12 @@ def local_day(milliseconds: int) -> str:
     return datetime.datetime.fromtimestamp(milliseconds / 1000, JST).strftime("%Y-%m-%d")
 
 
+def week_start(day: str) -> str:
+    """The Monday (YYYY-MM-DD) of `day`'s ISO week."""
+    d = datetime.date.fromisoformat(day)
+    return (d - datetime.timedelta(days=d.weekday())).isoformat()
+
+
 def stamp(milliseconds: int) -> str:
     return datetime.datetime.fromtimestamp(milliseconds / 1000, JST).strftime("%Y-%m-%d %H:%M")
 
@@ -667,7 +673,7 @@ class Config:
     lookup_enabled: bool = True
     lookup_per_hour: int = 120
     retention_days: int = 180
-    daily_usd: float = 0.75
+    weekly_usd: float = 5.25
 
     @classmethod
     def load(cls, path: Path) -> Config:
@@ -804,7 +810,7 @@ class Config:
             lookup_enabled=lookup_enabled,
             lookup_per_hour=max(0, min(10_000, int(field(lookup, "per_hour", cls.lookup_per_hour)))),
             retention_days=max(1, min(3650, int(field(limits, "retention_days", cls.retention_days)))),
-            daily_usd=_clamp(_finite(field(budget, "daily_usd", cls.daily_usd), cls.daily_usd), 0.0, 20.0),
+            weekly_usd=_clamp(_finite(field(budget, "weekly_usd", cls.weekly_usd), cls.weekly_usd), 0.0, 140.0),
         )
 
 
@@ -1523,42 +1529,28 @@ class Store:
         return int(self.db.execute("SELECT COALESCE(SUM(calls), 0) FROM usage WHERE (kind=? OR kind LIKE ?) AND day>=?",
                                    (kind, f"% {kind}", local_day(now_ms())[:8] + "01")).fetchone()[0])
 
-    def spent_on(self, work: str, day: str) -> float:
-        """What one kind of unasked work cost, its lookups included."""
-        return float(self.db.execute("SELECT COALESCE(SUM(cost), 0) FROM usage WHERE day=? AND (kind=? OR kind LIKE ?)",
-                                     (day, work, f"{work} %")).fetchone()[0])
+    def spent_on_since(self, work: str, start_day: str) -> float:
+        """What one kind of unasked work cost since `start_day`, its lookups included."""
+        return float(self.db.execute("SELECT COALESCE(SUM(cost), 0) FROM usage WHERE day>=? AND (kind=? OR kind LIKE ?)",
+                                     (start_day, work, f"{work} %")).fetchone()[0])
 
     def spent(self, day: str) -> float:
         return float(self.db.execute("SELECT COALESCE(SUM(cost), 0) FROM usage WHERE day=?", (day,)).fetchone()[0])
 
-    def budgets(self, before: str) -> list[tuple[float, float]]:
-        """The money and the cost of each day before one, from the first day with a budget. A day
-        nothing was called on has the money of the day before it."""
-        money = {str(row["day"]): float(row["usd"]) for row in self.db.execute(
-            "SELECT day, usd FROM budget WHERE day<? ORDER BY day", (before,))}
-        if not money:
-            return []
-        first = datetime.date.fromisoformat(min(money))
-        cost = {str(row["day"]): float(row["cost"]) for row in self.db.execute(
-            "SELECT day, SUM(cost) AS cost FROM usage WHERE day>=? AND day<? GROUP BY day", (first.isoformat(), before))}
-        days = []
-        usd = 0.0
-        for number in range((datetime.date.fromisoformat(before) - first).days):
-            day = (first + datetime.timedelta(days=number)).isoformat()
-            usd = money.get(day, usd)
-            days.append((usd, cost.get(day, 0.0)))
-        return days
+    def spent_since(self, start_day: str) -> float:
+        return float(self.db.execute("SELECT COALESCE(SUM(cost), 0) FROM usage WHERE day>=?", (start_day,)).fetchone()[0])
 
     def reserve(self, kind: str, amount: float, usd: float, limit: Callable[[str], float]) -> str | None:
-        """Book an amount on today, whose own money is `usd`, unless the day's total would pass its
-        limit; returns the day."""
+        """Book an amount on today unless the current ISO week's total would pass its limit;
+        returns the day."""
         self.db.commit()
         self.db.execute("BEGIN IMMEDIATE")
         try:
             # The day is read under the lock, which may have been waited for past midnight.
             day = local_day(now_ms())
-            self.db.execute("INSERT INTO budget(day, usd) VALUES(?,?) ON CONFLICT(day) DO UPDATE SET usd=excluded.usd", (day, usd))
-            if self.spent(day) + amount > limit(day):
+            start = week_start(day)
+            self.db.execute("INSERT INTO budget(day, usd) VALUES(?,?) ON CONFLICT(day) DO UPDATE SET usd=excluded.usd", (start, usd))
+            if self.spent_since(start) + amount > limit(day):
                 return None
             self.db.execute(
                 "INSERT INTO usage(day, kind, calls, cost) VALUES(?,?,1,?) "
@@ -2824,14 +2816,13 @@ def _require_service() -> None:
 
 
 class Purse:
-    """The money for model calls, kept in a database so that every process using it shares the limit. A
-    day may spend its own money, with what earlier days left and what it may borrow from later ones.
-    A call first sets CALL_RESERVE aside, in one transaction with the check, and is settled at its
-    real cost afterwards; a process that dies in between leaves the reserve spent."""
+    """The money for model calls, kept in a database so that every process using it shares the weekly
+    limit (Monday–Sunday JST). A call first sets CALL_RESERVE aside, in one transaction with the check,
+    and is settled at its real cost afterwards; a process that dies in between leaves the reserve spent."""
 
-    def __init__(self, store: Store, daily_usd: float):
+    def __init__(self, store: Store, weekly_usd: float):
         self.store = store
-        self.daily_usd = daily_usd
+        self.weekly_usd = weekly_usd
         # The unasked work under way, which may not touch the callers' money.
         self.work = ""
 
@@ -2843,7 +2834,7 @@ class Purse:
 
     def floor(self) -> float:
         """The money kept for callers. A budget too small for it keeps half."""
-        return min(CALLER_FLOOR, self.daily_usd / 2)
+        return min(CALLER_FLOOR, self.weekly_usd / 2)
 
     @contextlib.contextmanager
     def unasked(self, work: str) -> Iterator[None]:
@@ -2855,21 +2846,14 @@ class Purse:
             self.work = ""
 
     def spent(self) -> float:
-        return self.store.spent(local_day(now_ms()))
-
-    def carried(self, day: str) -> float:
-        """What the days before one saved, or overdrew when below zero."""
-        carried = 0.0
-        for usd, spent in self.store.budgets(day):
-            carried = min(carried + usd - spent, SAVE_DAYS * usd)
-        return carried
+        return self.store.spent_since(week_start(local_day(now_ms())))
 
     def allowance(self, day: str) -> float:
-        """What a day may spend: its own money, what the days before saved or overdrew, and a loan."""
-        return self.daily_usd + self.carried(day) + BORROW_DAYS * self.daily_usd
+        """What the current ISO week may spend."""
+        return self.weekly_usd
 
     def remaining(self) -> float:
-        """The dollars left today, none when they cannot be read."""
+        """The dollars left this week, none when they cannot be read."""
         try:
             return self.allowance(local_day(now_ms())) - self.spent()
         except sqlite3.Error:
@@ -2881,13 +2865,14 @@ class Purse:
         return self.remaining() < self.floor()
 
     def may_visit(self, passed: float) -> bool:
-        """Whether the visits' own money, let out as the day passes, has some left."""
+        """Whether the visits' own share of the weekly budget has some left."""
         if self.short():
             return False
         day = local_day(now_ms())
+        start = week_start(day)
+        week_passed = (datetime.date.fromisoformat(day).weekday() + passed) / 7.0
         try:
-            share = VISIT_SHARE_OWING if self.carried(day) < 0 else VISIT_SHARE
-            return self.store.spent_on("visit", day) < self.daily_usd * share * (VISIT_START + (1 - VISIT_START) * passed)
+            return self.store.spent_on_since("visit", start) < self.weekly_usd * VISIT_SHARE * (VISIT_START + (1 - VISIT_START) * week_passed)
         except sqlite3.Error:
             log.exception("reading the money spent on visits")
             return False
@@ -2895,7 +2880,7 @@ class Purse:
     def reserve(self, kind: str) -> str:
         """Set money aside for one call, or refuse it. Returns the day it is booked on."""
         try:
-            day = self.store.reserve(self._kind(kind), CALL_RESERVE, self.daily_usd, self._limit)
+            day = self.store.reserve(self._kind(kind), CALL_RESERVE, self.weekly_usd, self._limit)
         except sqlite3.Error as error:
             raise SpendError(f"the money spent could not be read: {error}") from None
         if day is None:
@@ -4571,7 +4556,7 @@ class Bot:
         self.store = store
         self.matrix = matrix
         self.gemini = gemini
-        self.gemini.purse = Purse(store, config.daily_usd)
+        self.gemini.purse = Purse(store, config.weekly_usd)
         self.deepseek = deepseek
         if deepseek is not None:
             deepseek.purse = self.gemini.purse

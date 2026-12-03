@@ -89,9 +89,8 @@ enabled = true
 per_hour = 120
 
 [budget]
-# What model calls may cost a day (JST) on average, in dollars at list price. A day may also spend what
-# the days before saved, up to one day's worth, and borrow one day's worth from the next ones.
-daily_usd = 0.75
+# What model calls may cost in an ISO week (Monday–Sunday JST), in dollars at list price.
+weekly_usd = 5.25
 
 [limits]
 context_messages = 120
