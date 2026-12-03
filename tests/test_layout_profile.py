@@ -33,3 +33,34 @@ def test_consensus_page_boxes_snaps_inward_outlier() -> None:
     assert snapped["book:0"].page_box == normal
     assert snapped["book:5"].page_box.x == pytest.approx(50.0)
     assert snapped["book:5"].page_box.x2 == pytest.approx(950.0)
+
+
+def test_stream_headwords_gutter_split_and_layout_filter() -> None:
+    import sys
+    from pathlib import Path
+
+    from PIL import Image
+
+    gc_schema = pytest.importorskip("glyph_cutter.schema")
+    scripts_dir = str(Path(__file__).resolve().parents[1] / "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import cut_stream_headwords as csh
+
+    from glyph_atlas.schema import Box as AtlasBox
+
+    # Off-center gutter at x=420 on a 1000x700 spread: a box at x=440..480 belongs on the right half.
+    img = Image.new("RGB", (1000, 700), (240, 235, 220))
+    boxes = [AtlasBox(x=200, y=200, w=40, h=40), AtlasBox(x=440, y=200, w=40, h=40), AtlasBox(x=700, y=200, w=40, h=40)]
+    by_side = dict(csh.halves(img, boxes, gutter_x=420.0))
+    assert len(by_side["right"]) == 2
+    assert len(by_side["left"]) == 1
+
+    # Layout filter drops boxes outside kyokaku inner area when >= min_keep remain.
+    inner = gc_schema.Box(100.0, 100.0, 800.0, 500.0)
+    pl = gc_schema.PageLayout(page_size=(1000, 700), page_box=inner, inner_areas=(inner,), has_border=True)
+    many_inside = [AtlasBox(x=200 + 30 * i, y=200, w=24, h=24) for i in range(12)]
+    outside = AtlasBox(x=10, y=10, w=24, h=24)
+    kept = csh.filter_boxes_by_layout([*many_inside, outside], pl, enlarge=1)
+    assert len(kept) == 12
+    assert outside not in kept
