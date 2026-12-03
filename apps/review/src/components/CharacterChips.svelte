@@ -17,6 +17,9 @@
   import { idsCard } from '../lib/idsCard.js'
   import { isFigure } from '../lib/mjFigures.js'
   import { cardStructures, layouts, proposed, standing } from '../lib/structures.js'
+  import { listGrapheme } from '../lib/cropForms.js'
+  import { groupGraphemeForms, mergeGraphemeForms, structureMapFromComposed } from '../lib/graphemeFormsGroup.js'
+  import { stored, remember } from '../lib/client.js'
   import { signedInUser } from '../lib/session.svelte.js'
   import { page } from '$app/state'
   import { t, withText, formatNumber, localize } from '../lib/i18n.svelte.js'
@@ -97,7 +100,13 @@
   let composed = $state([]), twins = $state([]), arranging = $state(false), arrangedTimes = $state(0)
   // The derived forms are drawn once the list is open, since each drawing is a request.
   let derivedOpen = $state(false)
+  // On a grapheme page, the reader can group the Forms row by structure (構形) together with finer
+  // forms (registered IVD figures and regional shapes); the choice is remembered.
+  let groupedForms = $state(stored('atlas.graphemeGroupedForms', false) === true)
+  const setGroupedForms = value => { groupedForms = value; remember('atlas.graphemeGroupedForms', value) }
+  let further = $state(null), groupedStructures = $state({ of: null, map: new Map() })
   const cardChar = $derived(card?.char)
+  const graphemeChar = $derived(grapheme?.char)
   $effect(() => {
     const chars = composedOf, char = cardChar
     void arrangedTimes
@@ -106,6 +115,32 @@
     cardStructures(char, chars).then(found => { if (live) { composed = found.items; twins = found.twins } }, () => { if (live) { composed = []; twins = [] } })
     return () => { live = false }
   })
+  $effect(() => {
+    const headChar = graphemeChar, focalChar = cardChar, baseComposed = composed
+    const cardLists = { members, written, described, seals }
+    void arrangedTimes
+    if (!whole || !groupedForms || !headChar || !baseComposed.length) return
+    let live = true
+    const fallback = structureMapFromComposed(baseComposed)
+    const load = async () => {
+      const found = await listGrapheme(headChar, focalChar ? [focalChar] : []).catch(() => null)
+      if (!live) return
+      if (found) further = { of: headChar, data: found }
+      const entries = mergeGraphemeForms(cardLists, found)
+      const names = entries.map(item => item.char)
+      const of = (found?.shaped ?? []).join('')
+      const read = await standing(names, fallback, of).catch(() => fallback)
+      if (live) groupedStructures = { of: headChar, map: read }
+    }
+    load()
+    return () => { live = false }
+  })
+  const groupedEntries = $derived(whole && groupedForms
+    ? mergeGraphemeForms({ members, written, described, seals }, further?.of === graphemeChar ? further.data : null)
+    : [])
+  const groupedStructureOf = $derived(groupedStructures.of === graphemeChar ? groupedStructures.map : structureMapFromComposed(composed))
+  const formGroups = $derived(whole && groupedForms ? groupGraphemeForms(groupedEntries, groupedStructureOf, proposed) : [])
+  const finerTitle = item => [item.mj ? item.code_point : item.char, item.mj ?? item.regions, glyphCount(item)].filter(Boolean).join('\n')
   // The words this character is cited as writing (decision 0004), each with the other spellings cited
   // for it: characters that write the same word, kept out of the variant tiers and the widening. A card
   // cached before the word tables existed has no `words`; it reads as none.
@@ -123,19 +158,46 @@
   {#if names.length}<span class="sharing">{#each names as name (name)}{#if composedNames > 1}{#if isDescription(name)}<FormText text={name} />{:else}<ScriptText text={name} lang="zh" titled={false} />{/if}{/if}{#if proposed(name, group.claimed?.[name])}<sup class="derived-mark" title="{name} · {t('chips.derived')}">*</sup>{/if}{/each}</span>{/if}
 {/snippet}
 
-{#snippet form(member)}
+{#snippet form(member, isProposed = false)}
   <ReferenceGlyph char={member.char} code_point={member.code_point} script={member.script} size="md" showCodePoint={isSeal(member.char) || twins.includes(member.char)} />
+  {#if isProposed}<sup class="derived-mark" title="{member.char} · {t('chips.derived')}">*</sup>{/if}
   {#if crops(member)}<small class="use">{formatNumber(crops(member))}</small>{/if}
 {/snippet}
 
 {#snippet head()}<ScriptText {...labelParts(grapheme.char)} titled={false} />{#if crops(grapheme)}<small>{formatNumber(crops(grapheme))}</small>{/if}{/snippet}
 
-{#snippet choice(member)}
+{#snippet choice(member, isProposed = false)}
   {@const title = isSeal(member.char) ? sealTitle(member) : glyphCount(member)}
-  <div class="member-choice">{#if !whole && member.code_point === card.code_point}<span class="member" aria-current="page" {title}>{@render form(member)}</span><ZiLink character={member.char} compact />
+  <div class="member-choice">{#if !whole && member.code_point === card.code_point}<span class="member" aria-current="page" {title}>{@render form(member, isProposed)}</span><ZiLink character={member.char} compact />
     {:else}<a class="member" href={localize(characterAddress(member.code_point, narrowed))} {title}
       aria-label={crops(member) ? `${t('chips.showCharacter', { char: member.char })} · ${formatNumber(crops(member))}`
-        : t('chips.showCharacter', { char: member.char })}>{@render form(member)}</a>{/if}</div>
+        : t('chips.showCharacter', { char: member.char })}>{@render form(member, isProposed)}</a>{/if}</div>
+{/snippet}
+
+{#snippet groupedForm(item)}
+  {#if item.kind === 'member' || item.kind === 'seal'}
+    {@render choice(item, item.proposed)}
+  {:else if item.kind === 'written'}
+    <a class="variant" href={localize(characterAddress(item.code_point))} title={relationTitle(item)}><ScriptText text={item.char} script={item.script} lang="zh" titled={false} />{#if named(item)}<small class="code">{item.code_point}</small>{/if}{#if sharedWriters.has(item.code_point)}<small class="share">{t('chips.shared')}</small>{/if}<small>{#if !item.widens}{mainRelation(item)}{#if crops(item)}{' · '}{/if}{/if}{#if crops(item)}{formatNumber(crops(item))}{/if}</small></a>
+  {:else if item.kind === 'variant'}
+    <a class="variant" href={localize(characterAddress(item.code_point))} title="{item.char} {item.code_point}"><ScriptText text={item.char} script={item.script} lang="zh" titled={false} />{#if named(item)}<small class="code">{item.code_point}</small>{/if}</a>
+  {:else if item.kind === 'figure'}
+    {#if item.form}
+      <a class="variant finer" href={localize('/form/' + encodeURIComponent(item.form))} title={finerTitle(item)}><FormText text={item.char} /><small class="finer-tag">{item.mj}</small>{#if crops(item)}<small>{formatNumber(crops(item))}</small>{/if}</a>
+    {:else}
+      <span class="variant finer" title={finerTitle(item)}><FormText text={item.char} /><small class="finer-tag">{item.mj}</small></span>
+    {/if}
+  {:else if item.kind === 'shape'}
+    {#if item.form}
+      <a class="variant finer unencoded" href={localize('/form/' + encodeURIComponent(item.form))} title={finerTitle(item)}><FormText text={item.char} lang={item.lang} /><small class="finer-tag">{item.regions}</small>{#if crops(item)}<small>{formatNumber(crops(item))}</small>{/if}</a>
+    {:else}
+      <span class="variant finer unencoded" title={finerTitle(item)}><FormText text={item.char} lang={item.lang} /><small class="finer-tag">{item.regions}</small></span>
+    {/if}
+  {:else if item.form}
+    <a class="variant" href={localize('/form/' + encodeURIComponent(item.form))} title={crops(item) ? t('explore.meta.glyphs', { count: crops(item) }) : item.char}><FormText text={item.char} />{#if crops(item)}<small>{formatNumber(crops(item))}</small>{/if}</a>
+  {:else}
+    <span class="variant unencoded" title={crops(item) ? t('explore.meta.glyphs', { count: crops(item) }) : item.char}><FormText text={item.char} />{#if crops(item)}<small>{formatNumber(crops(item))}</small>{/if}</span>
+  {/if}
 {/snippet}
 
 {#if card}
@@ -168,34 +230,55 @@
       {/if}
     {/if}
     <div class="layer-row">
-      <span class="layer-label">{t('chips.forms')}</span>
-      <div class="character-members">
-        {#each members as member (member.code_point)}{@render choice(member)}{/each}
-        {#each written as v (v.code_point)}
-          <a class="variant" href={localize(characterAddress(v.code_point))} title={relationTitle(v)}><ScriptText text={v.char} script={v.script} lang="zh" titled={false} />{#if named(v)}<small class="code">{v.code_point}</small>{/if}{#if sharedWriters.has(v.code_point)}<small class="share">{t('chips.shared')}</small>{/if}<small>{#if !v.widens}{mainRelation(v)}{#if crops(v)}{' · '}{/if}{/if}{#if crops(v)}{formatNumber(crops(v))}{/if}</small></a>
-        {/each}
-        {#each described as v (v.form ?? v.char)}
-          {#if v.form}
-            <a class="variant" href={localize('/form/' + encodeURIComponent(v.form))} title={crops(v) ? t('explore.meta.glyphs', { count: crops(v) }) : v.char}><FormText text={v.char} />{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</a>
-          {:else}
-            <span class="variant unencoded" title={crops(v) ? t('explore.meta.glyphs', { count: crops(v) }) : v.char}><FormText text={v.char} />{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</span>
-          {/if}
-        {/each}
-        {#each seals as member (member.code_point)}{@render choice(member)}{/each}
-        {#if variants.derived.length}
-          <details class="derived" bind:open={derivedOpen}>
-            <summary>{t('chips.derived')} <small>{formatNumber(variants.derived.length)}</small></summary>
-            {#if derivedOpen}<div class="variant-chips">
-              {#each variants.derived as v (v.code_point ?? v.char)}
-                {#if v.code_point}
-                  <a class="variant" href={localize(characterAddress(v.code_point))} title={derivedTitle(v)}><ScriptText text={v.char} script={v.script} lang="zh" titled={false} /><sup class="derived-mark" aria-hidden="true">*</sup>{#if named(v)}<small class="code">{v.code_point}</small>{/if}{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</a>
-                {:else}
-                  <span class="variant unencoded" title={derivedTitle(v)}><span class="derived-form" title="" {@attach idsCard(v.char, { lang: 'zh' })}><ScriptText text={v.char} script={v.script} lang="zh" titled={false} /></span><sup class="derived-mark" aria-hidden="true">*</sup></span>
-                {/if}
-              {/each}
-            </div>{/if}
-          </details>
+      <span class="layer-label" class:compact-label={whole && composed.length}>{t('chips.forms')}</span>
+      <div class="forms-panel">
+        {#if whole && composed.length}
+          <div class="forms-view" role="group" aria-label={t('chips.formsView')}>
+            <button type="button" class="forms-toggle" class:active={!groupedForms} aria-pressed={!groupedForms} onclick={() => setGroupedForms(false)}>{t('chips.formsList')}</button>
+            <button type="button" class="forms-toggle" class:active={groupedForms} aria-pressed={groupedForms} onclick={() => setGroupedForms(true)}>{t('chips.formsByStructure')}</button>
+          </div>
         {/if}
+        <div class="character-members" class:grouped={whole && groupedForms && composed.length}>
+          {#if whole && groupedForms && composed.length}
+            {#each formGroups as group (group.id)}
+              <div class="form-group" role={group.label ? 'group' : undefined} aria-label={group.label || undefined}>
+                {#each group.blocks as block (block.id)}
+                  <div class="form-block" role={block.id === group.id ? undefined : 'group'} aria-label={block.id === group.id ? undefined : block.label}>
+                    {#if block.label}<span class="form-group-label"><IdsLabel text={block.label} caption /></span>{/if}
+                    <div class="form-group-chips">{#each block.forms as item (item.char)}{@render groupedForm(item)}{/each}</div>
+                  </div>
+                {/each}
+              </div>
+            {/each}
+          {:else}
+            {#each members as member (member.code_point)}{@render choice(member)}{/each}
+            {#each written as v (v.code_point)}
+              <a class="variant" href={localize(characterAddress(v.code_point))} title={relationTitle(v)}><ScriptText text={v.char} script={v.script} lang="zh" titled={false} />{#if named(v)}<small class="code">{v.code_point}</small>{/if}{#if sharedWriters.has(v.code_point)}<small class="share">{t('chips.shared')}</small>{/if}<small>{#if !v.widens}{mainRelation(v)}{#if crops(v)}{' · '}{/if}{/if}{#if crops(v)}{formatNumber(crops(v))}{/if}</small></a>
+            {/each}
+            {#each described as v (v.form ?? v.char)}
+              {#if v.form}
+                <a class="variant" href={localize('/form/' + encodeURIComponent(v.form))} title={crops(v) ? t('explore.meta.glyphs', { count: crops(v) }) : v.char}><FormText text={v.char} />{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</a>
+              {:else}
+                <span class="variant unencoded" title={crops(v) ? t('explore.meta.glyphs', { count: crops(v) }) : v.char}><FormText text={v.char} />{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</span>
+              {/if}
+            {/each}
+            {#each seals as member (member.code_point)}{@render choice(member)}{/each}
+          {/if}
+          {#if variants.derived.length}
+            <details class="derived" bind:open={derivedOpen}>
+              <summary>{t('chips.derived')} <small>{formatNumber(variants.derived.length)}</small></summary>
+              {#if derivedOpen}<div class="variant-chips">
+                {#each variants.derived as v (v.code_point ?? v.char)}
+                  {#if v.code_point}
+                    <a class="variant" href={localize(characterAddress(v.code_point))} title={derivedTitle(v)}><ScriptText text={v.char} script={v.script} lang="zh" titled={false} /><sup class="derived-mark" aria-hidden="true">*</sup>{#if named(v)}<small class="code">{v.code_point}</small>{/if}{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</a>
+                  {:else}
+                    <span class="variant unencoded" title={derivedTitle(v)}><span class="derived-form" title="" {@attach idsCard(v.char, { lang: 'zh' })}><ScriptText text={v.char} script={v.script} lang="zh" titled={false} /></span><sup class="derived-mark" aria-hidden="true">*</sup></span>
+                  {/if}
+                {/each}
+              </div>{/if}
+            </details>
+          {/if}
+        </div>
       </div>
     </div>
     {#if related.length}
@@ -268,10 +351,25 @@
   /* A label sits on the first line of chips, however many lines a row wraps to. */
   .layer-row{display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap}
   .layer-label{font-size:11px;color:var(--muted);min-width:76px;line-height:43px}
+  .layer-label.compact-label{line-height:27px}
   .layer-legend{padding-left:92px}
   @media(max-width:600px){.layer-legend{padding-left:0}}
+  .forms-panel{display:flex;flex-direction:column;gap:8px;flex:1;min-width:0}
+  .forms-view{display:inline-flex;align-self:flex-start;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+  .forms-toggle{border:0;border-radius:0;background:transparent;padding:4px 10px;font-size:12px;color:var(--muted);line-height:1.4}
+  .forms-toggle + .forms-toggle{border-left:1px solid var(--line)}
+  .forms-toggle:hover{color:var(--ink)}
+  .forms-toggle.active{color:var(--accent);background:var(--accent-light)}
   .character-members{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;flex:1}
-  .variant-chips .variant, .character-members > .variant{min-height:43px;box-sizing:border-box;align-items:center}
+  .character-members.grouped{gap:14px 18px;align-items:flex-end}
+  .form-group{display:flex;flex-wrap:wrap;gap:10px 8px;min-width:0}
+  .form-block{display:flex;flex-direction:column;gap:5px;min-width:0}
+  .form-block + .form-block{padding-left:10px;border-left:1px solid var(--line)}
+  .form-group-label{font-size:11px;line-height:16px;color:var(--muted)}
+  .form-group-chips{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px}
+  .variant-chips .variant, .character-members .variant{min-height:43px;box-sizing:border-box;align-items:center}
+  .variant.finer{border-style:dashed}
+  .variant .finer-tag{font-family:"GenZui Sans",ui-monospace,monospace;font-size:10px}
   .member-choice{display:flex;flex-direction:column;align-items:center;gap:4px}
   .member{display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid var(--line);border-radius:7px;background:transparent}
   a.member:hover{border-color:var(--line-strong)}
