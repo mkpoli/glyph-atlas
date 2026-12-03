@@ -42,6 +42,7 @@
   import { isFigure } from '../lib/mjFigures.js'
   import { confirmationBatches, confirmationBody, confirmationOutcome, chosenCrops, confirmationPlan, correctionBatches, restoredCrops, sendBatches, sendEach } from '../lib/corrections.js'
   import { arrowTarget, sectionChosen, toggled, withRange, withSection } from '../lib/selection.js'
+  import { dragSelect } from '../lib/dragSelect.js'
   import { ROUND_MAX } from '../../../cloudflare/src/rounds.ts'
   import { character as layerCharacter, occurrences, candidates as layerCandidates, gallery as layerGallery, decades, bookGallery as layerBooks } from '../lib/layers.js'
   import { t, around, withText, localName, locale, localize, delocalize, formatNumber, formatCompactNumber } from '../lib/i18n.svelte.js'
@@ -1555,7 +1556,16 @@
   {@const text = t(failedBook === head.book.document ? 'common.retry' : 'explore.runs.more')}
   <div class="book-more"><button class="quiet-link" aria-label={`${text} · ${head.text}`} aria-disabled={growingBook === head.book.document} onclick={() => moreOfBook(head.book)}>{text}</button></div>
 {/snippet}
-<section class="explore">
+<section class="explore" use:dragSelect={() => ({
+  canMarquee: () => reviewer && !choosing && !loading && !bulkBusy,
+  canPaint: () => reviewer && selecting && !choosing && !loading && !bulkBusy,
+  tileSelector: '.glyph-grid .glyph-tile, .glyph-grid .run-tile',
+  idOf: el => el.dataset.unit ?? el.dataset.corpus ?? el.dataset.run ?? null,
+  canSelect: id => { const item = display.find(t => t.id === id) ?? runTiles.find(r => r.id === id); return Boolean(item && selectable(item)) },
+  getSelected: () => selected,
+  onStart: () => { if (!selecting) startSelecting(); bulkError = '' },
+  onApply: next => { selected = next; bulkError = '' },
+})}>
   <div class="page-status">
     <h1 class="visually-hidden">{flagged ? t('explore.heading.flagged') : subject ? galleryTitle(subject) : t('explore.heading.atlas')}</h1>
     <SiteLinks />
