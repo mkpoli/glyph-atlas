@@ -187,3 +187,15 @@ def test_store_apply_is_idempotent_and_preserves_reviewer_history(tmp_path: Path
     # Re-applying identical requests is idempotent (duplicate=True, no error).
     second = store.record_batch(reqs, role="model")
     assert all(r.get("duplicate") is True for r in second)
+
+
+def test_live_review_targets_locks_exported_ids(tmp_path: Path):
+    mod = _load_module()
+    export = tmp_path / "reviews.json"
+    export.write_text(
+        '{"reviews": [{"event": {"target_id": "u:live-1", "new": "reviewed"}}, {"event": {"target_id": "u:live-2"}}]}',
+        encoding="utf-8",
+    )
+    assert mod.live_review_targets(export) == {"u:live-1", "u:live-2"}
+    assert mod.live_review_targets(tmp_path / "missing.json") == set()
+    assert mod.live_review_targets(None) == set()

@@ -129,6 +129,20 @@ def reviewer_event_targets(db_path: Path) -> set[str]:
         conn.close()
 
 
+def live_review_targets(reviews_json: Path | None) -> set[str]:
+    """Return every `event.target_id` present in a live `/atlas/reviews.json` export."""
+    if reviews_json is None or not reviews_json.exists():
+        return set()
+    data = json.loads(reviews_json.read_text(encoding="utf-8"))
+    targets: set[str] = set()
+    for row in data.get("reviews", []):
+        ev = row.get("event") or {}
+        tid = ev.get("target_id")
+        if tid:
+            targets.add(str(tid))
+    return targets
+
+
 def count_reviewed_active(db_path: Path) -> int:
     """Count active units whose `review` state is not `machine` directly from `review.sqlite`."""
     if not db_path.exists():
@@ -349,6 +363,7 @@ def process_dataset(
     framing: cut.Logistic,
     apply: bool = False,
     limit_pages: int | None = None,
+    extra_locked: set[str] | None = None,
 ) -> DatasetStats:
     t0 = time.monotonic()
     db_path = dataset / STORE_NAME
@@ -364,6 +379,8 @@ def process_dataset(
         return stats
 
     rev_targets = reviewer_event_targets(db_path)
+    if extra_locked:
+        rev_targets |= extra_locked
     resolve = images.resolver(root=image_root)
 
     if apply:
@@ -452,9 +469,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--device", default="cuda", choices=("cuda", "cpu"))
     parser.add_argument("--apply", action="store_true", help="Back up review.sqlite and record model events")
     parser.add_argument("--limit-pages", type=int, default=None)
+    parser.add_argument(
+        "--reviews-json",
+        type=Path,
+        default=Path("work/form-reviews/reviews.json"),
+        help="Optional live `/atlas/reviews.json` export whose target_ids are also locked (skipped if missing)",
+    )
     parser.add_argument("--report", type=Path, default=None, help="Optional JSON report path")
     args = parser.parse_args(argv)
 
+    extra_locked = live_review_targets(args.reviews_json)
     providers = ["CUDAExecutionProvider", "CPUExecutionProvider"] if args.device == "cuda" else ["CPUExecutionProvider"]
     model_dir = models.ensure()
     detector = Detector(model_dir / "detector.onnx", score=0.02, nms=0.2, providers=providers)
@@ -472,6 +496,7 @@ def main(argv: list[str] | None = None) -> int:
             framing=framing,
             apply=args.apply,
             limit_pages=args.limit_pages,
+            extra_locked=extra_locked,
         )
         all_stats.append(st)
         print(
