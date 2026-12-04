@@ -26,12 +26,14 @@
   import { originTitle } from '../lib/origin.js'
   import { familyCodeSet } from '../lib/forms.js'
   import { cardTiers, inferred, isSeal, structureForms } from '../lib/cardTiers.js'
+  import { groupByJibo } from '../lib/kanaJibo.js'
   // `narrowed` is the style group, order and years the gallery is shown with, which the pages of the
   // grapheme and of its forms keep.
   let { card = null, expand = $bindable('none'), narrowed = {}, onreview = null } = $props()
   // The page is the grapheme's or the one character's, and the chip of it is marked rather than linked.
   const whole = $derived(expand === 'grapheme')
   const { members, seals, variants, grapheme, writers, sharedWriters, writes, selfGrapheme, shared, written, related, described } = $derived(cardTiers(card))
+  const kanaGroups = $derived(groupByJibo(members))
   // What the gallery shows, cited: the grapheme, or the one form. A widening to variants has no address of
   // its own to cite.
   const entry = $derived(card?.code_point && expand !== 'variants' ? characterEntry(whole ? 'grapheme' : 'form', card) : null)
@@ -169,8 +171,17 @@
     {/if}
     <div class="layer-row">
       <span class="layer-label">{t('chips.forms')}</span>
-      <div class="character-members">
-        {#each members as member (member.code_point)}{@render choice(member)}{/each}
+      <div class="character-members" class:grouped={Boolean(kanaGroups)}>
+        {#if kanaGroups}
+          {#each kanaGroups as group (group.id)}
+            <div class="jibo-group" role={group.label ? 'group' : undefined} aria-label={group.label || undefined}>
+              {#if group.label}<span class="jibo-label"><ScriptText text={group.label} script="han" /></span>{/if}
+              <div class="jibo-chips">{#each group.items as member (member.code_point)}{@render choice(member)}{/each}</div>
+            </div>
+          {/each}
+        {:else}
+          {#each members as member (member.code_point)}{@render choice(member)}{/each}
+        {/if}
         {#each written as v (v.code_point)}
           <a class="variant" href={localize(characterAddress(v.code_point))} title={relationTitle(v)}><ScriptText text={v.char} script={v.script} lang="zh" titled={false} />{#if named(v)}<small class="code">{v.code_point}</small>{/if}{#if sharedWriters.has(v.code_point)}<small class="share">{t('chips.shared')}</small>{/if}<small>{#if !v.widens}{mainRelation(v)}{#if crops(v)}{' · '}{/if}{/if}{#if crops(v)}{formatNumber(crops(v))}{/if}</small></a>
         {/each}
@@ -271,6 +282,11 @@
   .layer-legend{padding-left:92px}
   @media(max-width:600px){.layer-legend{padding-left:0}}
   .character-members{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;flex:1}
+  .character-members.grouped{gap:12px 16px;align-items:flex-end}
+  .jibo-group{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .jibo-group + .jibo-group{padding-left:12px;border-left:1px solid var(--line)}
+  .jibo-label{font-size:11px;line-height:16px;color:var(--muted)}
+  .jibo-chips{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px}
   .variant-chips .variant, .character-members > .variant{min-height:43px;box-sizing:border-box;align-items:center}
   .member-choice{display:flex;flex-direction:column;align-items:center;gap:4px}
   .member{display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid var(--line);border-radius:7px;background:transparent}
