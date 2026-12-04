@@ -500,6 +500,10 @@ describe('a crop\'s model votes', () => {
       engines: [{ name: 'NDLkotenOCR', sha256: 'fd75' }], verified: false, candidates: [{ text: '一', score: 0.9, engine: 'NDLkotenOCR' }], votes: [] });
     expect(await (await get(`/atlas/characters/${pub}/suggestions/context${q}`)).json()).toEqual({ status: 'ready', basis: 'transcription',
       line_id: 'l', anchor: 1, source_text: '一', candidates: [{ text: '一', engine: 'Nearby transcription', offset: 0, before: '', after: '二' }] });
+    expect(await (await get(`/atlas/characters/${pub}/suggestions${q}&include=context`)).json()).toEqual({ status: 'ready',
+      engines: [{ name: 'NDLkotenOCR', sha256: 'fd75' }], verified: false, candidates: [{ text: '一', score: 0.9, engine: 'NDLkotenOCR' }], votes: [],
+      context: { status: 'ready', basis: 'transcription', line_id: 'l', anchor: 1, source_text: '一',
+        candidates: [{ text: '一', engine: 'Nearby transcription', offset: 0, before: '', after: '二' }] } });
     expect((await get(`/atlas/characters/${pub}/suggestions?revision=1&image_sha256=${hash}`)).status).toBe(409);
     // A marked crop is asked for at its revision before the mark, or after it.
     for (const revision of [1, 2]) expect((await get(`/atlas/characters/${publicId(ids.d)}/suggestions?revision=${revision}&image_sha256=${hash}`)).status).toBe(200);
@@ -584,5 +588,54 @@ describe('the crop routes\' queries', () => {
     // Batch 1: record + all panel slots + styles; Batch 2 (parallel with bundle): book dates.
     expect(roundTrips).toBe(2);
     expect(sqls.some(s => s.includes('AS live'))).toBe(false);
+  });
+
+  it('edge-caches canonical crop reads and reuses book dates across crops of the same book', async () => {
+    const { env, ids } = setup();
+    let roundTrips = 0;
+    const base = env.ATLAS;
+    const counted = {
+      prepare(sql: string) {
+        const stmt = base.prepare(sql);
+        return {
+          bind(...args: unknown[]) {
+            const bound = stmt.bind(...args);
+            return {
+              ...bound,
+              first: (...a: unknown[]) => { roundTrips++; return bound.first(...a); },
+              all: (...a: unknown[]) => { roundTrips++; return bound.all(...a); },
+              run: (...a: unknown[]) => { roundTrips++; return bound.run(...a); },
+              _raw: bound,
+            };
+          },
+          first: (...a: unknown[]) => { roundTrips++; return stmt.first(...a); },
+          all: (...a: unknown[]) => { roundTrips++; return stmt.all(...a); },
+          run: (...a: unknown[]) => { roundTrips++; return stmt.run(...a); },
+          _raw: stmt,
+        };
+      },
+      batch(stmts: any[]) {
+        roundTrips++;
+        return base.batch(stmts.map(s => s._raw ?? s));
+      },
+    };
+    const waits: Promise<unknown>[] = [];
+    const ctx = { waitUntil: (p: Promise<unknown>) => waits.push(p) } as any;
+    const cachedEnv = { ...env, ATLAS: counted, CATALOGUE_LAG: '60' } as any;
+    // First read of crop b: stamps (if cold) + batch 1 + bookDates batch.
+    const r1 = await worker.fetch(new Request(`https://glyphatlas.org/atlas/characters/${publicId(ids.b)}`), cachedEnv, ctx);
+    await Promise.all(waits.splice(0));
+    expect(r1.status).toBe(200);
+    // Second read of crop b: edge cache hit -> 0 D1 round-trips!
+    roundTrips = 0;
+    const r2 = await worker.fetch(new Request(`https://glyphatlas.org/atlas/characters/${publicId(ids.b)}`), cachedEnv, ctx);
+    expect(r2.status).toBe(200);
+    expect(roundTrips).toBe(0);
+    // First read of crop c (same book, different crop, no claims): bookDates hit isolate cache -> only 1 D1 batch!
+    roundTrips = 0;
+    const r3 = await worker.fetch(new Request(`https://glyphatlas.org/atlas/characters/${publicId(ids.c)}`), cachedEnv, ctx);
+    await Promise.all(waits.splice(0));
+    expect(r3.status).toBe(200);
+    expect(roundTrips).toBe(1);
   });
 });

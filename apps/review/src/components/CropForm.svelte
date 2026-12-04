@@ -27,7 +27,7 @@
   import CharacterSearch from './CharacterSearch.svelte'
   import IdsComposer from './IdsComposer.svelte'
   import StructureDialog from './StructureDialog.svelte'
-  import { baseOf, builtAs, listForms, listGrapheme, formOf } from '../lib/cropForms.js'
+  import { baseOf, builtAs, listDerivedForms, listForms, listGrapheme, formOf } from '../lib/cropForms.js'
   import { similar } from '../lib/client.js'
   import { needsFormHint, preselectForm, similarForms } from '../lib/lookAlikes.js'
   import { proposed, standing, structureTarget } from '../lib/structures.js'
@@ -45,6 +45,12 @@
   let { crop, chosen = null, naming = null, onchoose, disabled = false, others = false, unformed = $bindable(false) } = $props()
   let offered = $state({ key: null, ...NO_FORMS }), added = $state([]), attempt = $state(0)
   let picking = $state(false), query = $state(''), root = $state(null), failed = $state(false), addButton = $state(null)
+  let pickerDerived = $state({ char: '', items: [] })
+  $effect(() => {
+    if (!picking || whole || !asked || pickerDerived.char === asked) return
+    const target = asked
+    listDerivedForms(target).then(items => { if (asked === target) pickerDerived = { char: target, items } }, () => {})
+  })
   let composing = $state(false)
   let arranging = $state(false), expanded = $state(false)
   const unassigned = $derived(isUnassigned(crop))
@@ -164,9 +170,10 @@
   const keyOf = $derived(new Map(ordered.slice(0, 10).map((form, i) => [form.char, '1234567890'[i]])))
   const q = $derived(query.trim().toUpperCase())
   const matches = item => (!q || item.char.toUpperCase().includes(q) || (item.code_point ?? '').includes(q)) && !bar.some(chip => chip.char === item.char)
+  const derivedOptions = $derived(whole || listed.derived.length ? listed.derived : pickerDerived.char === asked ? pickerDerived.items : [])
   const sections = $derived([
     ...listed.chips ? [['related', t('chips.related'), listed.related]] : [],
-    ['derived', t('chips.derived'), listed.derived],
+    ['derived', t('chips.derived'), derivedOptions],
   ].map(([key, title, items]) => [key, title, items.filter(matches)]).filter(([, , items]) => items.length))
   const give = char => onchoose(char, baseOf(char, listed))
   function choose(char) { preselectedFor = crop?.id ?? null; if (char === chosen) onchoose(null); else give(char) }

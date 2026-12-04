@@ -85,7 +85,7 @@ export async function handle({ event, resolve }) {
     const theme = isTheme(event.cookies.get(THEME_COOKIE)) ? event.cookies.get(THEME_COOKIE) : 'system'
     const typeface = isTypeface(event.cookies.get(TYPEFACE_COOKIE)) ? event.cookies.get(TYPEFACE_COOKIE) : 'sans'
     const response = await resolve(event, { transformPageChunk: ({ html }) => html.replace('%lang%', first).replace('%theme%', theme)
-      .replace('%typeface%', typeface).replace('%typeface-sheet%', typefaceSheet(typeface))
+      .replace('%typeface%', typeface).replaceAll('%typeface-sheet%', typefaceSheet(typeface))
       .replace('%color-scheme%', colorScheme(theme))
       .replace('%theme-color-light%', themeColorMedia(theme, 'light')).replace('%theme-color-dark%', themeColorMedia(theme, 'dark')) })
     // A page carries who is signed in, so no shared cache may keep one reader's copy for another.

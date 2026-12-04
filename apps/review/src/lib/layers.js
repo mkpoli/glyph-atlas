@@ -44,7 +44,8 @@ export function structures(chars, of = '') {
 /** One structure's page data: its label, forms, folded layouts and filtered crops. */
 export const structureDetail = (id, grapheme = '', options) =>
   get('/layers/structures/' + encodeURIComponent(id), { grapheme: grapheme || undefined }, options)
-export const character = (codePoint, expand = 'none', options) => get('/layers/characters/' + encodeURIComponent(codePoint), { expand }, options)
+export const character = (codePoint, expand = 'none', { derived, ...options } = {}) =>
+  get('/layers/characters/' + encodeURIComponent(codePoint), { expand, ...(derived === false ? { derived: '0' } : {}) }, options)
 export const occurrences = (codePoint, params = {}, options) => get('/layers/occurrences', { code_point: codePoint, ...params }, options)
 /** What a crop of a grapheme with no character of its own may be: `{ head, members, variants, related, derived, forms }`
  *  (`graphemeBar.js`). */

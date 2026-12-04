@@ -4,7 +4,7 @@
 // (`atlas3Crops.ts`).
 import { bundle, cropOf, publicId, pageOf, slotOf } from '../atlas3';
 import { cropParam, movedPathResponse } from '../atlas3Crops';
-import { catalogueVersion } from '../atlas3Stamps';
+import { catalogueKey, catalogueStamps, catalogueVersion, type CatalogueStamps } from '../atlas3Stamps';
 import { cropVotes, restoreVotes } from '../atlas3Votes';
 import { Problem } from '../busy';
 import { bibtex, citedVersion, cropEntry, csl, FORMATS, hayagriva, type Day, type Format } from '../citation';
@@ -54,10 +54,24 @@ function buildBookDates(axesRows: Json[], claimRows: Json[]): Json {
   });
   return { dating, ...(dates.length ? { dates } : {}) };
 }
-export async function bookDates(env: Env, document: string | null): Promise<Json> {
+const BOOK_DATES_HELD = 64;
+const bookDatesByDb = new WeakMap<D1Database, Map<string, Json>>();
+export async function bookDates(env: Env, document: string | null, stamps?: CatalogueStamps | null): Promise<Json> {
   if (!document) return { dating: {} };
+  const cacheKey = stamps ? `${stamps.import ?? 0}:${stamps.ledger ?? 0}:${document}` : null;
+  let cache = cacheKey ? bookDatesByDb.get(env.ATLAS) : undefined;
+  if (cacheKey) {
+    const hit = cache?.get(cacheKey);
+    if (hit) { cache!.delete(cacheKey); cache!.set(cacheKey, hit); return hit; }
+  }
   const [axes, claims] = await env.ATLAS.batch([env.ATLAS.prepare(bookDatesQuery()).bind(document), env.ATLAS.prepare(dateClaimsQuery()).bind(document)]);
-  return buildBookDates(axes.results as Json[], claims.results as Json[]);
+  const value = buildBookDates(axes.results as Json[], claims.results as Json[]);
+  if (cacheKey) {
+    if (!cache) bookDatesByDb.set(env.ATLAS, cache = new Map());
+    cache.set(cacheKey, value);
+    while (cache.size > BOOK_DATES_HELD) cache.delete(cache.keys().next().value!);
+  }
+  return value;
 }
 
 // The book a record is dated by: a collected crop's book, a corpus glyph's source document.
@@ -127,6 +141,18 @@ export function samePixels(q: URLSearchParams, origin: string, data: Json): bool
   if (origin === 'corpus') return q.get('source_revision') === data.source_revision;
   return data.image_sha256 ? q.get('image_sha256') === data.image_sha256 : q.get('image') === data.image;
 }
+const modelEnginesByDb = new WeakMap<D1Database, Map<number, { name: string }[]>>();
+async function modelEngines(env: Env, code: number): Promise<{ name: string }[] | null> {
+  let cache = modelEnginesByDb.get(env.ATLAS);
+  if (cache?.has(code)) return cache.get(code)!;
+  const found = await env.ATLAS.prepare(`SELECT key FROM codes WHERE field='models' AND code=?`).bind(code).first<{ key: string }>();
+  const parsed = found ? JSON.parse(found.key) as { name: string }[] : null;
+  if (parsed) {
+    if (!cache) modelEnginesByDb.set(env.ATLAS, cache = new Map());
+    cache.set(code, parsed);
+  }
+  return parsed;
+}
 async function suggestions(env: Env, ctx: ExecutionContext, found: FoundCrop, q: URLSearchParams, context: boolean) {
   const { row, record } = found;
   // A client that read the crop before marks moved its revision still holds what is shown (`settled`).
@@ -134,9 +160,9 @@ async function suggestions(env: Env, ctx: ExecutionContext, found: FoundCrop, q:
   if (!(Number.isSafeInteger(revision) && revision >= row.settled && revision <= row.revision) || !samePixels(q, row.kind === 1 ? 'corpus' : 'local', record)) throw new Problem(409, 'Character changed.');
   // The models read the published image, which a pending redraw has not replaced: its cut is `crops.cut`.
   const votes = await cropVotes(env, row.id, row.cut, ctx);
-  const engines = votes?.models == null ? null : await env.ATLAS.prepare(`SELECT key FROM codes WHERE field='models' AND code=?`)
-    .bind(votes.models).first<{ key: string }>().then(found => found ? JSON.parse(found.key) as { name: string }[] : null);
+  const engines = votes?.models == null ? null : await modelEngines(env, votes.models);
   const restored = restoreVotes(engines, votes);
+  if (!context && q.get('include') === 'context') return { ...restored.visual, context: restored.context };
   return context ? restored.context : restored.visual;
 }
 
@@ -290,6 +316,8 @@ async function sourcePage(env: Env, ctx: ExecutionContext, url: URL, key: string
 
 const segment = (raw: string, message: string) => { try { return decodeURIComponent(raw) } catch { throw new Problem(404, message) } };
 
+// Part of the edge key of a crop's record: moves when the answer gains or changes a field.
+const CROP_SHAPE = 1;
 /** The answer of a crop route, or null for a path that is none of them. */
 export async function cropRoute(env: Env, ctx: ExecutionContext, url: URL): Promise<Response | null> {
   const path = url.pathname, q = url.searchParams;
@@ -328,6 +356,15 @@ export async function cropRoute(env: Env, ctx: ExecutionContext, url: URL): Prom
     const fastId = !text.includes(':') ? cropOf(text) : null;
     const canonical = fastId !== null && publicId(fastId) === text;
     if (canonical && !character[2]) {
+      // Cache canonical crop records at the edge per catalogue version when CATALOGUE_LAG > 0
+      // (a browser that wrote recently arrives with CATALOGUE_LAG=0 and reads D1 directly).
+      const useEdge = Number(env.CATALOGUE_LAG) > 0;
+      const stamps = useEdge ? await catalogueStamps(env) : null;
+      const cacheKey = useEdge ? new Request(`${url.origin}/atlas/characters/${text}?v=${encodeURIComponent(`${CROP_SHAPE}:${catalogueKey(stamps)}`)}`) : null;
+      if (cacheKey) {
+        const cached = await caches.default.match(cacheKey);
+        if (cached) return json(await cached.json());
+      }
       const [rowRes, slotsRes, stylesRes, evRes, asRes] = await env.ATLAS.batch([
         env.ATLAS.prepare(recordQuery()).bind(fastId),
         env.ATLAS.prepare(cropSlotsQuery(ALL_PANEL_PREDICATES.length)).bind(JSON.stringify([fastId]), ...ALL_PANEL_PREDICATES),
@@ -341,13 +378,15 @@ export async function cropRoute(env: Env, ctx: ExecutionContext, url: URL): Prom
         const styles = (stylesRes.results as { key: string }[]).map(r => r.key);
         const events = evRes.results as Json[];
         const assertions = asRes.results as Json[];
-        const datesPromise = row.kind === 0 && row.document ? bookDates(env, row.document) : null;
+        const datesPromise = row.kind === 0 && row.document ? bookDates(env, row.document, stamps) : null;
         const [found, prefetchedDates] = await Promise.all([hydrateCrop(env, row), datesPromise]);
         if (!found) throw new Problem(404, ABSENT);
-        return json(await inspected(env, found, ctx, {
+        const body = await inspected(env, found, ctx, {
           slots, styles, events, assertions,
           ...(prefetchedDates ? { dates: { document: row.document, value: prefetchedDates } } : {}),
-        }));
+        });
+        if (cacheKey) ctx.waitUntil(caches.default.put(cacheKey, Response.json(body, { headers: { 'cache-control': 'public, max-age=60' } })));
+        return json(body);
       }
     } else if (canonical && character[2]) {
       const fast = await foundCrop(env, fastId);

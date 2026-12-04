@@ -215,3 +215,26 @@ export function suggestionsFor(item, source = 'visual') {
   }
   return suggestionCache.get(key)
 }
+
+/** Read visual and context suggestions in one Worker round-trip; falls back to `/suggestions/context` when an upstream omits `.context`. */
+export function suggestionsBoth(item) {
+  const pixels = cropPixels(item, { withImage: true })
+  const visualKey = 'visual:' + item.id + ':' + item.revision + ':' + Object.values(pixels)[0]
+  const cachedVisual = suggestionCache.get(visualKey)
+  if (cachedVisual) {
+    return { visual: cachedVisual, context: suggestionsFor(item, 'context') }
+  }
+  const query = new URLSearchParams({ revision: item.revision, ...pixels, include: 'context' })
+  const combined = request('/atlas/characters/' + encodeURIComponent(item.id) + '/suggestions?' + query,
+    undefined, { signal: AbortSignal.timeout(30000) })
+    .catch(() => ({ status: 'unavailable', candidates: [] }))
+  const visual = combined.then(result => {
+    const { context: _ctx, ...rest } = result ?? {}
+    if (rest.status !== 'ready' && suggestionCache.get(visualKey) === visual) suggestionCache.delete(visualKey)
+    return rest
+  })
+  if (suggestionCache.size > 256) suggestionCache.delete(suggestionCache.keys().next().value)
+  suggestionCache.set(visualKey, visual)
+  const context = combined.then(result => result?.context !== undefined ? result.context : suggestionsFor(item, 'context'))
+  return { visual, context }
+}
