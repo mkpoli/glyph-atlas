@@ -23,6 +23,7 @@ import contextlib
 import dataclasses
 import datetime
 import difflib
+import email.utils
 import functools
 import gzip
 import hashlib
@@ -739,7 +740,13 @@ def deepseek_cost(usage: Any, at: datetime.datetime) -> float:
 
 
 def usage_report(rows: Iterable[sqlite3.Row]) -> str:
-    """Each day's calls, failures, tokens and estimated dollars, one line per day."""
+    """Each day's calls, failures, tokens (with cached/thought breakdown when present) and estimated dollars."""
+    def _int_col(row: Any, name: str) -> int:
+        try:
+            return int(row[name])
+        except (KeyError, IndexError, TypeError, ValueError):
+            return 0
+
     days: dict[str, list[sqlite3.Row]] = {}
     for row in rows:
         days.setdefault(str(row["day"]), []).append(row)
@@ -748,7 +755,11 @@ def usage_report(rows: Iterable[sqlite3.Row]) -> str:
         parts = [f"{row['kind']} {row['calls']}" + (f" ({row['failures']} failed)" if row["failures"] else "")
                  for row in kinds]
         tokens = sum(int(row["tokens_in"]) + int(row["tokens_out"]) for row in kinds)
-        lines.append(f"{day}: {', '.join(parts)}; {tokens:,} tokens; ${sum(float(row['cost']) for row in kinds):.4f}")
+        cached = sum(_int_col(row, "tokens_cached") for row in kinds)
+        thought = sum(_int_col(row, "tokens_thought") for row in kinds)
+        extras = [*(f"{cached:,} cached" for _ in (1,) if cached), *(f"{thought:,} thought" for _ in (1,) if thought)]
+        detail = f" ({', '.join(extras)})" if extras else ""
+        lines.append(f"{day}: {', '.join(parts)}; {tokens:,} tokens{detail}; ${sum(float(row['cost']) for row in kinds):.4f}")
     return "\n".join(lines) or "no calls recorded"
 
 
@@ -1604,6 +1615,8 @@ class Store:
                 failures INTEGER NOT NULL DEFAULT 0,
                 tokens_in INTEGER NOT NULL DEFAULT 0,
                 tokens_out INTEGER NOT NULL DEFAULT 0,
+                tokens_cached INTEGER NOT NULL DEFAULT 0,
+                tokens_thought INTEGER NOT NULL DEFAULT 0,
                 cost REAL NOT NULL DEFAULT 0,
                 PRIMARY KEY (day, kind)
             );
@@ -1659,6 +1672,10 @@ class Store:
         for column in ("media", "reply_to"):
             if column not in columns:
                 self.db.execute(f"ALTER TABLE events ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
+        usage_columns = {row["name"] for row in self.db.execute("PRAGMA table_info(usage)")}
+        for column in ("tokens_cached", "tokens_thought"):
+            if column not in usage_columns:
+                self.db.execute(f"ALTER TABLE usage ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0")
         self.db.commit()
 
     def close(self) -> None:
@@ -1718,13 +1735,18 @@ class Store:
         return cursor.rowcount == 1
 
     def count_usage(self, kind: str, *, failed: bool = False, tokens_in: int = 0, tokens_out: int = 0,
+                    tokens_cached: int = 0, tokens_thought: int = 0,
                     cost: float = 0.0, day: str | None = None, calls: int = 1) -> None:
         """Add one model or tool call to the day's tally (JST days, as the digest)."""
         self.db.execute(
-            "INSERT INTO usage(day, kind, calls, failures, tokens_in, tokens_out, cost) VALUES(?,?,?,?,?,?,?) "
+            "INSERT INTO usage(day, kind, calls, failures, tokens_in, tokens_out, tokens_cached, tokens_thought, cost) "
+            "VALUES(?,?,?,?,?,?,?,?,?) "
             "ON CONFLICT(day, kind) DO UPDATE SET calls=calls+excluded.calls, failures=failures+excluded.failures, "
-            "tokens_in=tokens_in+excluded.tokens_in, tokens_out=tokens_out+excluded.tokens_out, cost=cost+excluded.cost",
-            (day or local_day(now_ms()), kind, calls, 1 if failed else 0, tokens_in, tokens_out, cost))
+            "tokens_in=tokens_in+excluded.tokens_in, tokens_out=tokens_out+excluded.tokens_out, "
+            "tokens_cached=tokens_cached+excluded.tokens_cached, tokens_thought=tokens_thought+excluded.tokens_thought, "
+            "cost=cost+excluded.cost",
+            (day or local_day(now_ms()), kind, calls, 1 if failed else 0,
+             tokens_in, tokens_out, tokens_cached, tokens_thought, cost))
         self.db.commit()
 
     def hours(self, since: int, exclude: Iterable[str]) -> list[int]:
@@ -3118,8 +3140,9 @@ class Purse:
         return day
 
     def settle(self, kind: str, day: str, *, cost: float, failed: bool = False, tokens_in: int = 0,
-               tokens_out: int = 0) -> None:
+               tokens_out: int = 0, tokens_cached: int = 0, tokens_thought: int = 0) -> None:
         self.store.count_usage(self._kind(kind), failed=failed, tokens_in=tokens_in, tokens_out=tokens_out,
+                               tokens_cached=tokens_cached, tokens_thought=tokens_thought,
                                cost=cost - CALL_RESERVE, day=day, calls=0)
 
     def search(self, queries: int) -> None:
@@ -3153,6 +3176,35 @@ def _resolve_grounding_url(url: str, *, timeout: float = 5.0) -> str:
         return url
 
 
+RETRY_STATUSES = frozenset({429, 503})
+MAX_RETRY_AFTER = 4.0
+BREAKER_THRESHOLD = 3
+BREAKER_COOLDOWN = 300.0
+
+
+def _retry_after_seconds(headers: Any) -> float | None:
+    """Parse an HTTP Retry-After header (delta-seconds or HTTP-date), capped at MAX_RETRY_AFTER."""
+    if not headers:
+        return None
+    raw = headers.get("Retry-After")
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    text = raw.strip()
+    try:
+        seconds = float(text)
+    except ValueError:
+        try:
+            when = email.utils.parsedate_to_datetime(text)
+        except (TypeError, ValueError):
+            return None
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=datetime.UTC)
+        seconds = (when - datetime.datetime.now(datetime.UTC)).total_seconds()
+    if not math.isfinite(seconds):
+        return None
+    return max(0.0, min(MAX_RETRY_AFTER, seconds))
+
+
 class Model:
     """A model behind an API: every paid request goes through a purse."""
 
@@ -3164,6 +3216,13 @@ class Model:
         self.url = url
         self.timeout = timeout
         self.purse: Purse | None = None
+        self._consecutive_upstream_errors = 0
+        self._breaker_until = 0.0
+        self._sleep: Callable[[float], None] = time.sleep
+
+    def breaker_open(self) -> bool:
+        """True while unasked work should pause after repeated upstream 429/5xx failures."""
+        return time.monotonic() < self._breaker_until
 
     def _headers(self) -> dict[str, str]:
         raise NotImplementedError
@@ -3171,6 +3230,10 @@ class Model:
     def _bill(self, answer: Any) -> tuple[int, int, float]:
         """An answer's tokens in, tokens out and dollars."""
         raise NotImplementedError
+
+    def _bill_extra(self, answer: Any) -> tuple[int, int]:
+        """An answer's cached input tokens and thinking/reasoning output tokens."""
+        return 0, 0
 
     def _ask(self, system: str, text: str, pictures: list[tuple[str, str]], *, kind: str,
              timeout: float) -> str:
@@ -3192,8 +3255,11 @@ class Model:
             self._settle(kind, day, failed=True, cost=0.0 if error.status is not None else CALL_RESERVE)
             raise
         tokens_in, tokens_out, cost = self._bill(answer)
+        tokens_cached, tokens_thought = self._bill_extra(answer)
         # An answer without its token counts is charged as reserved.
-        self._settle(kind, day, tokens_in=tokens_in, tokens_out=tokens_out, cost=cost if tokens_in else CALL_RESERVE)
+        self._settle(kind, day, tokens_in=tokens_in, tokens_out=tokens_out,
+                     tokens_cached=tokens_cached, tokens_thought=tokens_thought,
+                     cost=cost if tokens_in else CALL_RESERVE)
         return answer
 
     def _settle(self, kind: str, day: str, **tally: Any) -> None:
@@ -3210,26 +3276,40 @@ class Model:
 
     def _send(self, body: dict[str, Any], *, timeout: float | None = None) -> dict[str, Any]:
         _require_service()
-        request = urllib.request.Request(
-            self.url,
-            data=json.dumps(body).encode(),
-            headers={"Content-Type": "application/json", "User-Agent": USER_AGENT, **self._headers()},
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=timeout or self.timeout) as response:
-                return json.loads(response.read())
-        except urllib.error.HTTPError as error:
-            payload = ""
+        payload_bytes = json.dumps(body).encode()
+        headers = {"Content-Type": "application/json", "User-Agent": USER_AGENT, **self._headers()}
+        for attempt in range(2):
+            request = urllib.request.Request(self.url, data=payload_bytes, headers=headers)
             try:
-                payload = (error.read() or b"").decode(errors="replace")[:500]
-            except OSError:
-                pass
-            err_cls = SpendError if error.code == 402 else ModelError
-            raise err_cls(f"{self.name} answered {error.code}: {payload or error.reason}", status=error.code) from None
-        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as error:
-            raise ModelError(f"{self.name} could not be reached: {getattr(error, 'reason', error)}") from None
-        except ValueError as error:
-            raise ModelError(f"{self.name} answered with JSON that could not be read: {error}") from None
+                with urllib.request.urlopen(request, timeout=timeout or self.timeout) as response:
+                    data = json.loads(response.read())
+                self._consecutive_upstream_errors = 0
+                return data
+            except urllib.error.HTTPError as error:
+                if error.code in RETRY_STATUSES and attempt == 0:
+                    wait = _retry_after_seconds(error.headers)
+                    delay = wait if wait is not None else 1.5
+                    log.warning("%s answered %s, retrying in %.1fs", self.name, error.code, delay)
+                    self._sleep(delay)
+                    continue
+                if error.code == 429 or 500 <= error.code < 600:
+                    self._consecutive_upstream_errors += 1
+                    if self._consecutive_upstream_errors >= BREAKER_THRESHOLD:
+                        self._breaker_until = time.monotonic() + BREAKER_COOLDOWN
+                        log.warning("%s circuit breaker open for %.0fs after %d upstream errors",
+                                    self.name, BREAKER_COOLDOWN, self._consecutive_upstream_errors)
+                payload = ""
+                try:
+                    payload = (error.read() or b"").decode(errors="replace")[:500]
+                except OSError:
+                    pass
+                err_cls = SpendError if error.code == 402 else ModelError
+                raise err_cls(f"{self.name} answered {error.code}: {payload or error.reason}", status=error.code) from None
+            except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as error:
+                raise ModelError(f"{self.name} could not be reached: {getattr(error, 'reason', error)}") from None
+            except ValueError as error:
+                raise ModelError(f"{self.name} answered with JSON that could not be read: {error}") from None
+        raise ModelError(f"{self.name} gave no answer")
 
     def remember(self, room_name: str, rows: list[sqlite3.Row], names: dict[str, str],
                  known: list[sqlite3.Row], *, bot_user_id: str, left_out: Iterable[str] = (),
@@ -3323,6 +3403,18 @@ class DeepSeek(Model):
                   for value in (usage.get("prompt_tokens"), usage.get("completion_tokens"))]
         return tokens[0], tokens[1], deepseek_cost(usage, datetime.datetime.now(datetime.UTC))
 
+    def _bill_extra(self, answer: Any) -> tuple[int, int]:
+        usage = answer.get("usage") if isinstance(answer, dict) else None
+        if not isinstance(usage, dict):
+            return 0, 0
+        cached = usage.get("prompt_cache_hit_tokens")
+        details = usage.get("completion_tokens_details")
+        thought = details.get("reasoning_tokens") if isinstance(details, dict) else None
+        return (
+            max(0, cached) if isinstance(cached, int) and not isinstance(cached, bool) else 0,
+            max(0, thought) if isinstance(thought, int) and not isinstance(thought, bool) else 0,
+        )
+
     def _ask(self, system: str, text: str, pictures: list[tuple[str, str]], *, kind: str,
              timeout: float) -> str:
         content: str | list[dict[str, Any]] = text
@@ -3397,6 +3489,18 @@ class Gemini(Model):
     def _bill(self, answer: Any) -> tuple[int, int, float]:
         usage = answer.get("usage") if isinstance(answer, dict) else None
         return (*usage_tokens(usage), model_cost(usage))
+
+    def _bill_extra(self, answer: Any) -> tuple[int, int]:
+        usage = answer.get("usage") if isinstance(answer, dict) else None
+        if not isinstance(usage, dict):
+            return 0, 0
+        inp = usage.get("total_input_tokens")
+        cached = usage.get("total_cached_tokens")
+        thought = usage.get("total_thought_tokens")
+        inp_n = max(0, inp) if isinstance(inp, int) and not isinstance(inp, bool) else 0
+        cached_n = max(0, cached) if isinstance(cached, int) and not isinstance(cached, bool) else 0
+        thought_n = max(0, thought) if isinstance(thought, int) and not isinstance(thought, bool) else 0
+        return (min(inp_n, cached_n) if inp_n else cached_n), thought_n
 
     def _ask(self, system: str, text: str, pictures: list[tuple[str, str]], *, kind: str,
              timeout: float) -> str:
@@ -5664,7 +5768,10 @@ class Bot:
                 unread["due"] = min(unread["last"] + VISIT_BURST, latest)
                 continue
             self._visits = [at for at in self._visits if now - at < 3600]
-            if not self.gemini.purse.may_visit(self._day_passed()) or len(self._visits) >= self.config.visits_per_hour or not self._chat_budget("", room_id):
+            if (not self.gemini.purse.may_visit(self._day_passed())
+                    or (hasattr(self.gemini, "breaker_open") and self.gemini.breaker_open())
+                    or len(self._visits) >= self.config.visits_per_hour
+                    or not self._chat_budget("", room_id)):
                 unread["due"] = now + self._gap(room_id)
                 continue
             self._visits.append(now)
@@ -5900,8 +6007,8 @@ class Bot:
             if tried is not None and time.monotonic() - tried < 1800:
                 continue
             self._digest_tried[room_id] = time.monotonic()
-            if self.gemini.purse.short():
-                log.info("the digest waits for money")
+            if self.gemini.purse.short() or (hasattr(self.gemini, "breaker_open") and self.gemini.breaker_open()):
+                log.info("the digest waits for money or upstream recovery")
                 return
             self.post_digest(day, room_id, language)
             return
