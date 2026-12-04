@@ -14,7 +14,7 @@ import { MAX_BODY, QueryError, addressKey, boundedText, modelFile, modelInfo, qu
 import { idsOf, structuresOf, suggest, wordChoices } from './routes/search';
 import { structurePage } from './routes/structure';
 import { auth, claim, providers, viewer } from './auth';
-import { AVATAR_PATH, PICTURE_PATH, avatar, picture, setAvatar } from './avatar';
+import { AVATAR_PATH, PICTURE_PATH, avatar, picture, setAvatar, type AvatarExt } from './avatar';
 import { RankingError, parseRankingKind, purgeRankingCache, ranking, rankingMe } from './routes/ranking';
 import { connections } from './connections';
 import { PreferencesError, getPreferences, updatePreferences } from './preferences';
@@ -159,7 +159,7 @@ const routes = {
         throw new Problem(404,'Unknown endpoint.');
       }
       const upload=path.match(AVATAR_PATH);
-      if(upload)return await avatar(env,upload[1],upload[2]);
+      if(upload)return await avatar(env,upload[1],upload[2],upload[3] as AvatarExt);
       const pictured=path.match(PICTURE_PATH);
       if(pictured)return await picture(env,pictured[1]);
       if(path==='/api/account/connections'){const me=await viewer(env,request,true);if(!me)throw new Problem(401,'Sign in to see your account.');return json(await connections(env,me.id))}
