@@ -180,11 +180,11 @@ copies:
       - literal: 清康熙四十三年（1704）序張氏澤存堂刊本
         start: 1704
         end: 1704
-        kind: publication
-        evidence: 東京大學東洋文化研究所漢籍善本全文影像資料庫（倉石文庫 10505，Wikimedia Commons IOC.UTokyo-000112）
+        kind: unknown
+        evidence: https://kanseki.ioc.u-tokyo.ac.jp/user/query_detail_im.php?nu=148400
   - id: songben
     of: Wikimedia Commons 影印本
-    printing: 古逸叢書覆宋本（三十卷，七冊）
+    printing: 覆宋本（三十卷，七冊）
     title: 大廣益會玉篇 三十卷（覆宋本，七冊）
     kind: commons-pdf
     files:
@@ -196,7 +196,6 @@ copies:
       - 玉篇卷二十二~卷二十五.pdf
       - 玉篇卷二十六~卷三十.pdf
     repository: https://commons.wikimedia.org/wiki/File:玉篇卷一~卷三.pdf
-    holder: ""
     attribution: 覆宋本《大廣益會玉篇》三十卷（Wikimedia Commons 玉篇卷一~卷三–玉篇卷二十六~卷三十）
     licence: PD
     licence_evidence: https://commons.wikimedia.org/wiki/File:玉篇卷一~卷三.pdf
