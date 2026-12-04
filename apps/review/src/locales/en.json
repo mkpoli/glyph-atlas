@@ -1500,8 +1500,6 @@
   "app.skipToContent": "Skip to main content",
   "shortcuts.label": "Keyboard shortcuts",
   "shortcuts.save": "Confirm / save",
-  "shortcuts.navigate": "Previous / next crop",
   "shortcuts.forms": "Choose form",
-  "shortcuts.issues": "Report problem",
   "datasets.kaggle": "Kaggle"
 }

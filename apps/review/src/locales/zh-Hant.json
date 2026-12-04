@@ -1430,8 +1430,6 @@
   "app.skipToContent": "跳至正文",
   "shortcuts.label": "鍵盤快捷鍵",
   "shortcuts.save": "確認／儲存",
-  "shortcuts.navigate": "上一個／下一個裁切",
   "shortcuts.forms": "選擇字形",
-  "shortcuts.issues": "回報問題",
   "datasets.kaggle": "Kaggle"
 }
