@@ -1,5 +1,6 @@
 import { t } from './i18n.svelte.js'
 import { isReload } from './busy.svelte.js'
+import { afterWrite } from './client.js'
 
 /** The character layer's API: candidate search, exact characters, graphemes and ligatures. */
 async function get(path, params = {}, { fetch: send = fetch, ...options } = {}) {
@@ -25,6 +26,7 @@ export const search = (q, expand = 'none') => get('/layers/search', { q, expand 
 /** What the IDS editor starts from: a character's descriptions and the substitutes of their components. */
 export const ids = char => get('/layers/ids', { c: char })
 const inflightStructures = new Map()
+afterWrite(() => inflightStructures.clear())
 /** The 構形 groups of these characters: `{ items: [{ id, label, chars, claimed, folded }], filed }`,
  *  `claimed` naming who filed a form there, `folded` the 構形 that stand under the group's, folded by a
  *  reader (`by`) or as a layout of it (⿰辵禺 of ⿺辶禺, nobody named), and `filed` the other 構形 readers filed a form under. `of` are the characters whose regional shapes are
