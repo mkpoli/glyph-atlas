@@ -4624,6 +4624,18 @@ def test_chat_system_instructs_fallback_compendium_lookups():
     assert "rare_find_similar_records" in fish_bot.PERSONA_PROMPT
 
 
+def test_chat_system_checks_unicode_before_creating_a_compendium_record():
+    rule = next((line for line in fish_bot.PERSONA_PROMPT.splitlines()
+                 if line.startswith("- Before rare_add_record,")), "")
+    assert "check whether the requested character is already encoded in Unicode" in rule
+    assert "use characters" in rule
+    assert "web_search and read_page" in rule
+    assert "IDS components" in rule
+    assert "include the verified Unicode code point" in rule
+    assert "uncertain" in rule
+    assert "empty compendium search" in rule
+
+
 def test_http_402_raises_spend_error_without_retries_and_clears_typing(tmp_path, monkeypatch):
     monkeypatch.setattr(fish_bot, "in_service", lambda: True)
     calls = 0
