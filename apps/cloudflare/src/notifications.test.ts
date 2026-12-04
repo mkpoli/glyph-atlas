@@ -2,8 +2,9 @@ import { describe, expect, it } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { readdirSync, readFileSync } from 'node:fs';
 import { d1 } from './forms.test';
+import { publicId } from './atlas3';
 import { grantAwards } from './awards';
-import { userNotifications } from './notifications';
+import { userNotifications, workNotificationsQuery } from './notifications';
 import { markNotificationsSeen, updatePreferences } from './preferences';
 
 function migrated(dir: string) {
@@ -21,8 +22,11 @@ function setup() {
   const at = '2026-12-04T00:00:00.000Z';
   accounts.prepare(`INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,?,?)`)
     .run('u1', 'Ada', 'ada@example.test', at, at);
+  accounts.prepare(`INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,?,?)`)
+    .run('u2', 'Bea', 'bea@example.test', at, at);
   atlas.exec(`
     INSERT INTO site(key,value) VALUES('standings_at','${at}');
+    INSERT INTO actors(id,key,user,via,at) VALUES(1,'u1','u1','account',1),(2,'u1-old','u1','legacy',1),(3,'u2','u2','account',1);
     INSERT INTO standings(key,user,actor,reviews,written_forms,form_decisions,claims,rulings,total,updated_at)
       VALUES('u1','u1','u1',120,2,0,1,0,123,'${at}');
   `);
@@ -64,14 +68,47 @@ describe('in-app notifications', () => {
     });
   });
 
-  it('honours notify_awards and gamification_ui opt-outs server-side', async () => {
-    const { env } = setup();
+  it('delivers work notifications for others rulings on user claims, excludes self-actions, and toggles independently', async () => {
+    const { atlas, env } = setup();
     await grantAwards(env, '2026-12-04T12:17:00.000Z');
+    atlas.exec(`
+      INSERT INTO assertions(id,submission,crop,subject,predicate,object,tier,asserted_by,asserted_at)
+        VALUES('a1','sub1',42,'c:42','has_form','fm:1','observed','u1','2026-12-04T12:00:00.000Z');
+      INSERT INTO assertion_actions(id,submission,assertion,action,actor,at) VALUES
+        ('x-self','s1','a1','accept','u1-old','2026-12-04T12:10:00.000Z'),
+        ('x-bea','s2','a1','accept','u2','2026-12-04T12:20:00.000Z');
+    `);
 
-    await updatePreferences(env, 'u1', { notify_awards: false });
-    expect(await userNotifications(env, 'u1')).toMatchObject({ items: [], unread: 0, muted: true });
+    const both = await userNotifications(env, 'u1');
+    expect(both.items.map(i => i.id)).toEqual(['work:x-bea', 'retro_summary']);
+    expect(both.items[0]).toEqual({
+      id: 'work:x-bea',
+      type: 'work',
+      action: 'accept',
+      predicate: 'has_form',
+      crop: publicId(42),
+      by_name: 'Bea',
+      by_anonymous: false,
+      at: '2026-12-04T12:20:00.000Z',
+      unread: true,
+    });
 
-    await updatePreferences(env, 'u1', { notify_awards: true, gamification_ui: false });
+    // Turning off awards & gamification_ui still delivers work notices when notify_work is true.
+    await updatePreferences(env, 'u1', { notify_awards: false, gamification_ui: false });
+    const workOnly = await userNotifications(env, 'u1');
+    expect(workOnly.muted).toBe(false);
+    expect(workOnly.items.map(i => i.id)).toEqual(['work:x-bea']);
+
+    // Turning off notify_work too mutes everything.
+    await updatePreferences(env, 'u1', { notify_work: false });
     expect(await userNotifications(env, 'u1')).toMatchObject({ items: [], unread: 0, muted: true });
+  });
+
+  it('reads work notifications via assertion_actor and action_assertion indexes', () => {
+    const { atlas } = setup();
+    const plan = (atlas.query(`EXPLAIN QUERY PLAN ${workNotificationsQuery(1)}`).all('u1', 'u1', 20) as { detail: string }[])
+      .map(r => r.detail).join(' | ');
+    expect(plan).toContain('assertion_actor');
+    expect(plan).toContain('action_assertion');
   });
 });
