@@ -302,7 +302,15 @@ def test_skip_unchanged_and_cloud_mirror(tmp_path: Path, monkeypatch: pytest.Mon
     release = exporter.export_dataset(
         "tangut", tmp_path / "out", version="2026-12-03",
         atlas3_dir=atlas3_dir, work_dir=work_dir, offline=True, live_overlay={},
+        r2_pack_source=("r2", "glyph-atlas"), pack_batch_size=1,
     )
     out_manifest = json.loads((release / "manifest.json").read_text(encoding="utf-8"))
     assert out_manifest["counts"]["crops"] == 1
     assert out_manifest["content_sha256"]
+    assert out_manifest["kaggle_dataset"] == "mkpoli/glyph-atlas-tangut"
+
+    meta = publisher.kaggle_metadata(release, out_manifest, "mkpoli/glyph-atlas-tangut")
+    assert meta["id"] == "mkpoli/glyph-atlas-tangut"
+    assert meta["licenses"] == [{"name": "CC-BY-SA-4.0"}]
+    assert not meta["description"].startswith("---")
+    assert publisher.publish_kaggle(release, out_manifest, dry_run=True) == "mkpoli/glyph-atlas-tangut"

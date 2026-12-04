@@ -91,6 +91,97 @@ copies:
         end: 1722
         kind: publication
         evidence: 国立公文書館デジタルアーカイブ著錄（278-0124，item 4051942）
+  - id: nlc
+    of: 中國國家圖書館藏
+    printing: 清畏堂清康熙間刻本（三十二冊）
+    title: 正字通（清畏堂清康熙間刻本，中國國家圖書館藏）
+    kind: archive-pdf
+    files:
+      - nlc-892-312002104797-327428.pdf
+      - nlc-892-312002104797-327429.pdf
+      - nlc-892-312002104797-327430.pdf
+      - nlc-892-312002104797-327431.pdf
+      - nlc-892-312002104797-327432.pdf
+      - nlc-892-312002104797-327433.pdf
+      - nlc-892-312002104797-327434.pdf
+      - nlc-892-312002104797-327435.pdf
+      - nlc-892-312002104797-327436.pdf
+      - nlc-892-312002104797-327437.pdf
+      - nlc-892-312002104797-327438.pdf
+      - nlc-892-312002104797-327439.pdf
+      - nlc-892-312002104797-327440.pdf
+      - nlc-892-312002104797-327441.pdf
+      - nlc-892-312002104797-327442.pdf
+      - nlc-892-312002104797-327443.pdf
+      - nlc-892-312002104797-327444.pdf
+      - nlc-892-312002104797-327445.pdf
+      - nlc-892-312002104797-327446.pdf
+      - nlc-892-312002104797-327447.pdf
+      - nlc-892-312002104797-327448.pdf
+      - nlc-892-312002104797-327449.pdf
+      - nlc-892-312002104797-327450.pdf
+      - nlc-892-312002104797-327451.pdf
+      - nlc-892-312002104797-327452.pdf
+      - nlc-892-312002104797-327453.pdf
+      - nlc-892-312002104797-327454.pdf
+      - nlc-892-312002104797-327455.pdf
+      - nlc-892-312002104797-327456.pdf
+      - nlc-892-312002104797-327457.pdf
+      - nlc-892-312002104797-327458.pdf
+      - nlc-892-312002104797-327459.pdf
+    repository: https://archive.org/details/nlc-892-312002104797-327428
+    holder: 中國國家圖書館
+    attribution: 中國國家圖書館藏《正字通》（清畏堂清康熙間刻本，via Internet Archive nlc-892-312002104797-327428..327459）
+    licence: PD
+    licence_evidence: https://archive.org/details/nlc-892-312002104797-327428
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 1.0
+    pitch: [100, 160]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 清畏堂清康熙間刻本
+        start: 1685
+        end: 1722
+        kind: publication
+        evidence: 中國國家圖書館善本著錄（NLC892-312002104797，清畏堂清康熙間刻本）
+  - id: hyl
+    of: 哈佛燕京圖書館藏
+    printing: 清畏堂刊本 康熙二十四年（1685）序（十三冊）
+    title: 正字通（清畏堂康熙二十四年序刊本，哈佛燕京圖書館藏）
+    kind: archive-pdf
+    files:
+      - 02076813.cn.pdf
+      - 02076814.cn.pdf
+      - 02076815.cn.pdf
+      - 02076816.cn.pdf
+      - 02076817.cn.pdf
+      - 02076818.cn.pdf
+      - 02076819.cn.pdf
+      - 02076820.cn.pdf
+      - 02076821.cn.pdf
+      - 02076822.cn.pdf
+      - 02076823.cn.pdf
+      - 02076824.cn.pdf
+      - 02076825.cn.pdf
+    repository: https://archive.org/details/02076813.cn
+    holder: 哈佛燕京圖書館
+    attribution: 哈佛燕京圖書館藏《正字通》（清畏堂康熙二十四年序刊本，via Internet Archive 02076813.cn..02076825.cn）
+    licence: PD
+    licence_evidence: https://archive.org/details/02076813.cn
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 1.0
+    pitch: [75, 115]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 清畏堂刊本 康熙二十四年（1685）序
+        start: 1685
+        end: 1685
+        kind: publication
+        evidence: 哈佛燕京圖書館善本著錄（Harvard HOLLIS 990043223450203941，康熙二十四年序清畏堂刊本）
 dating:
   - literal: 明崇禎間張自烈撰、清康熙十年（1671）廖文英刊行
     start: 1627

@@ -87,7 +87,9 @@ class Table:
     def unknown(self, text: str) -> list[str]:
         return [token for token in TOKEN.findall(text) if token not in YAO_SPELLINGS and self.identifier(token) is None]
 
-    def spelt(self, text: str) -> str:
+    def normalise_tokens(self, text: str) -> str:
+        """`text` with every custom part token (`{n}`, `&CDP-…;`, `#(…)`) written as its `&X-NNNNN;`
+        identifier (or its spelling when known only as a description), leaving encoded subtrees as written."""
         def written(found: re.Match[str]) -> str:
             if found.group() in YAO_SPELLINGS:
                 return YAO_SPELLINGS[found.group()]
@@ -96,7 +98,10 @@ class Table:
                 return found.group()
             return self.parts[key].spelling or f"&{key};"
 
-        return self.fold(TOKEN.sub(written, text))
+        return TOKEN.sub(written, text)
+
+    def spelt(self, text: str) -> str:
+        return self.fold(self.normalise_tokens(text))
 
     def drawn(self, text: str, depth: int = 0) -> str | None:
         if depth > 8:
@@ -173,6 +178,11 @@ def identifier(name: str) -> str | None:
     """The identifier a part's name, or an identifier itself, stands for (`{88}` and `&X-00087;` are
     `X-00087`); one merged into another answers that one, and an unknown or withdrawn one None."""
     return table().identifier(name)
+
+
+def normalise_tokens(text: str) -> str:
+    """`text` with every custom part token written as its `&X-NNNNN;` identifier, without folding encoded subtrees."""
+    return table().normalise_tokens(text)
 
 
 def spelt(text: str) -> str:

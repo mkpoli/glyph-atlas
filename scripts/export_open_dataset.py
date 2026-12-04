@@ -65,30 +65,35 @@ SCRIPT_METADATA: dict[str, dict[str, Any]] = {
         "title": "Tangut",
         "language": ["txg"],
         "hf_repo": "mkpoli/glyph-atlas-tangut",
+        "kaggle_dataset": "mkpoli/glyph-atlas-tangut",
         "description": "Historical Tangut (Western Xia) character crop image-label pairs from Glyph Atlas.",
     },
     "kanji": {
         "title": "Kanji / Han",
         "language": ["ja", "zh", "lzh", "ko", "vi"],
         "hf_repo": "mkpoli/glyph-atlas-kanji",
+        "kaggle_dataset": "mkpoli/glyph-atlas-kanji",
         "description": "Historical Han character crop image-label pairs from Glyph Atlas.",
     },
     "kana": {
         "title": "Kana",
         "language": ["ja"],
         "hf_repo": "mkpoli/glyph-atlas-kana",
+        "kaggle_dataset": "mkpoli/glyph-atlas-kana",
         "description": "Historical Japanese kana and hentaigana crop image-label pairs from Glyph Atlas.",
     },
     "hangul": {
         "title": "Hangul",
         "language": ["ko"],
         "hf_repo": "mkpoli/glyph-atlas-hangul",
+        "kaggle_dataset": "mkpoli/glyph-atlas-hangul",
         "description": "Historical Hangul character crop image-label pairs from Glyph Atlas.",
     },
     "seal": {
         "title": "Small Seal",
         "language": ["lzh"],
         "hf_repo": "mkpoli/glyph-atlas-seal",
+        "kaggle_dataset": "mkpoli/glyph-atlas-seal",
         "description": "Historical Small Seal character crop image-label pairs from Glyph Atlas.",
     },
 }
@@ -270,14 +275,15 @@ def fetch_cloud_mirror(
         book_ids = sorted({int(r["book"]) for r in crops})
         page_ids = sorted({int(r["id"]) >> PAGE_SHIFT for r in crops})
         books_rows: list[dict[str, Any]] = []
-        for i in range(0, len(book_ids), 200):
-            chunk = book_ids[i : i + 200]
+        # Cloudflare D1 caps bound parameters per query at 100.
+        for i in range(0, len(book_ids), 90):
+            chunk = book_ids[i : i + 90]
             marks = ",".join("?" * len(chunk))
             books_rows.extend(q(f"SELECT id, key, title FROM books WHERE id IN ({marks})", chunk))
 
         pages_rows: list[dict[str, Any]] = []
-        for i in range(0, len(page_ids), 200):
-            chunk = page_ids[i : i + 200]
+        for i in range(0, len(page_ids), 90):
+            chunk = page_ids[i : i + 90]
             marks = ",".join("?" * len(chunk))
             pages_rows.extend(q(f"SELECT id, key, book, rev FROM pages WHERE id IN ({marks})", chunk))
 
@@ -324,22 +330,10 @@ def fetch_cloud_mirror(
     finally:
         con.close()
 
-    # Download only the page bundles referenced by this script's crops.
+    # Download only the page bundles referenced by this script's crops; packs are fetched in
+    # bounded rolling batches during export so large scripts stay within runner disk limits.
     bundle_names = [f"{int(r['id'])}-{int(r['rev'])}.json.gz" for r in pages_rows]
     rclone_fetch_files(r2_remote, r2_bucket, "v3/pages", bundle_names, pages_dir)
-
-    # Scan downloaded bundles for distinct pack files and fetch only those packs from R2.
-    pack_names: set[str] = set()
-    for name in bundle_names:
-        bp = pages_dir / name
-        if not bp.exists():
-            continue
-        bundle = json.loads(gzip.decompress(bp.read_bytes()))
-        for entry in bundle.get("crops", []):
-            place = entry.get("image_place")
-            if isinstance(place, list) and len(place) >= 3:
-                pack_names.add(Path(str(place[0])).name)
-    rclone_fetch_files(r2_remote, r2_bucket, "packs", sorted(pack_names), packs_root)
     return atlas3_dir, staging_dir / "work"
 
 
@@ -763,8 +757,11 @@ def export_dataset(
     offline: bool = False,
     shard_rows: int = 50_000,
     hf_repo: str | None = None,
+    kaggle_dataset: str | None = None,
     origin: str = SITE_ORIGIN,
     live_overlay: dict[int, dict[str, Any]] | None = None,
+    r2_pack_source: tuple[str, str] | None = None,
+    pack_batch_size: int = 24,
 ) -> Path:
     """Build a versioned open-data release directory and return its path."""
     if not SCRIPT_RE.match(script):
@@ -817,6 +814,17 @@ def export_dataset(
     state_counts: dict[str, int] = defaultdict(int)
     distinct_chars: set[str] = set()
 
+    def _pack_key(rec: dict[str, Any]) -> str:
+        place = rec["_entry"].get("image_place")
+        if isinstance(place, list) and len(place) >= 3:
+            return Path(str(place[0])).name
+        return ""
+
+    # In cloud mode, group records by pack so each pack is fetched once in small rolling batches
+    # and deleted immediately after its crops are read, keeping peak disk usage under ~1 GiB.
+    if r2_pack_source is not None:
+        records.sort(key=lambda r: (_pack_key(r), r["book_id"], r["page_id"], r["id"]))
+
     total = len(records)
     num_shards = max(1, (total + shard_rows - 1) // shard_rows)
     schema = parquet_schema()
@@ -837,57 +845,98 @@ def export_dataset(
     tsv_writer.writeheader()
 
     parquet_files: list[Path] = []
+    cols: dict[str, list[Any]] = {field.name: [] for field in schema}
+    shard_idx = 0
+
+    def _flush_shard() -> None:
+        nonlocal shard_idx, cols
+        if not cols["id"]:
+            return
+        shard_path = data_dir / f"train-{shard_idx:05d}-of-{num_shards:05d}.parquet"
+        table = pa.table(cols, schema=schema)
+        pq.write_table(table, shard_path, compression="zstd")
+        parquet_files.append(shard_path)
+        shard_idx += 1
+        cols = {field.name: [] for field in schema}
+
+    def _iter_batches() -> list[tuple[list[str], list[dict[str, Any]]]]:
+        if r2_pack_source is None:
+            return [([], records)]
+        by_pack: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for rec in records:
+            by_pack[_pack_key(rec)].append(rec)
+        pack_keys = sorted(by_pack)
+        batches: list[tuple[list[str], list[dict[str, Any]]]] = []
+        for i in range(0, len(pack_keys), pack_batch_size):
+            pk_slice = pack_keys[i : i + pack_batch_size]
+            batch_recs: list[dict[str, Any]] = []
+            for pk in pk_slice:
+                batch_recs.extend(by_pack[pk])
+            batches.append(([pk for pk in pk_slice if pk], batch_recs))
+        return batches
+
     try:
         with tarfile.open(archive_path, "w:gz") as tar:
-            for shard_idx in range(num_shards):
-                start = shard_idx * shard_rows
-                chunk = records[start : start + shard_rows]
-                cols: dict[str, list[Any]] = {field.name: [] for field in schema}
+            for batch_packs, batch_records in _iter_batches():
+                batch_tmp: tempfile.TemporaryDirectory[str] | None = None
+                if r2_pack_source is not None and batch_packs:
+                    batch_tmp = tempfile.TemporaryDirectory(prefix="atlas-packs-")
+                    batch_dir = Path(batch_tmp.name)
+                    rclone_fetch_files(r2_pack_source[0], r2_pack_source[1], "packs", batch_packs, batch_dir)
+                    for p in batch_dir.glob("*.bin"):
+                        loader.pack_index[p.name] = p
+                        loader.pack_index[f"packs/{p.name}"] = p
+                try:
+                    for rec in batch_records:
+                        entry = rec["_entry"]
+                        img_bytes = loader.read_crop(entry, recut=rec["_recut"])
+                        rel_img = f"images/{rec['public_id']}.webp"
 
-                for rec in chunk:
-                    entry = rec["_entry"]
-                    img_bytes = loader.read_crop(entry, recut=rec["_recut"])
-                    rel_img = f"images/{rec['public_id']}.webp"
+                        ti = tarfile.TarInfo(name=rel_img)
+                        ti.size = len(img_bytes)
+                        ti.mtime = 0
+                        tar.addfile(ti, io.BytesIO(img_bytes))
 
-                    ti = tarfile.TarInfo(name=rel_img)
-                    ti.size = len(img_bytes)
-                    ti.mtime = 0
-                    tar.addfile(ti, io.BytesIO(img_bytes))
+                        cols["image"].append({"bytes": img_bytes, "path": rel_img})
+                        for key, bucket in cols.items():
+                            if key != "image":
+                                bucket.append(rec[key])
+                        if len(cols["id"]) >= shard_rows:
+                            _flush_shard()
 
-                    cols["image"].append({"bytes": img_bytes, "path": rel_img})
-                    for key, bucket in cols.items():
-                        if key != "image":
-                            bucket.append(rec[key])
+                        row_out = {"file_name": rel_img, **{k: rec[k] for k in tsv_columns if k != "file_name"}}
+                        jsonl_buf.write(json.dumps(row_out, ensure_ascii=False) + "\n")
+                        tsv_writer.writerow({k: ("" if v is None else v) for k, v in row_out.items()})
 
-                    row_out = {"file_name": rel_img, **{k: rec[k] for k in tsv_columns if k != "file_name"}}
-                    jsonl_buf.write(json.dumps(row_out, ensure_ascii=False) + "\n")
-                    tsv_writer.writerow({k: ("" if v is None else v) for k, v in row_out.items()})
+                        state_counts[rec["state"]] += 1
+                        if rec["char"]:
+                            distinct_chars.add(rec["char"])
+                        b = book_stats.setdefault(
+                            rec["book_id"],
+                            {
+                                "id": rec["book_id"],
+                                "title": rec["book_title"],
+                                "crops": 0,
+                                "_chars": set(),
+                                "licence": rec["licence"],
+                                "holder": rec["holder"],
+                                "holder_terms": rec["holder_terms"],
+                                "attribution": rec["attribution"],
+                                "rights_url": rec["rights_url"],
+                            },
+                        )
+                        b["crops"] += 1
+                        if rec["char"]:
+                            b["_chars"].add(rec["char"])
+                finally:
+                    if batch_tmp is not None:
+                        loader.close()
+                        for pk in batch_packs:
+                            loader.pack_index.pop(pk, None)
+                            loader.pack_index.pop(f"packs/{pk}", None)
+                        batch_tmp.cleanup()
 
-                    state_counts[rec["state"]] += 1
-                    if rec["char"]:
-                        distinct_chars.add(rec["char"])
-                    b = book_stats.setdefault(
-                        rec["book_id"],
-                        {
-                            "id": rec["book_id"],
-                            "title": rec["book_title"],
-                            "crops": 0,
-                            "_chars": set(),
-                            "licence": rec["licence"],
-                            "holder": rec["holder"],
-                            "holder_terms": rec["holder_terms"],
-                            "attribution": rec["attribution"],
-                            "rights_url": rec["rights_url"],
-                        },
-                    )
-                    b["crops"] += 1
-                    if rec["char"]:
-                        b["_chars"].add(rec["char"])
-
-                shard_path = data_dir / f"train-{shard_idx:05d}-of-{num_shards:05d}.parquet"
-                table = pa.table(cols, schema=schema)
-                pq.write_table(table, shard_path, compression="zstd")
-                parquet_files.append(shard_path)
+            _flush_shard()
 
             # Compute summaries and docs before closing the archive so docs live inside the tarball too.
             books_summary = []
@@ -905,6 +954,11 @@ def export_dataset(
                 })
 
             resolved_hf = hf_repo or SCRIPT_METADATA.get(script, {}).get("hf_repo") or f"mkpoli/glyph-atlas-{script}"
+            resolved_kaggle = (
+                kaggle_dataset
+                or SCRIPT_METADATA.get(script, {}).get("kaggle_dataset")
+                or f"mkpoli/glyph-atlas-{script}"
+            )
             content_sha256 = hashlib.sha256(tsv_buf.getvalue().encode("utf-8")).hexdigest()
             manifest: dict[str, Any] = {
                 "schema_version": 1,
@@ -927,6 +981,7 @@ def export_dataset(
                     "exclude_withheld": exclude_withheld,
                 },
                 "huggingface_repo": resolved_hf,
+                "kaggle_dataset": resolved_kaggle,
                 "books": books_summary,
                 "files": [],
             }
@@ -1013,6 +1068,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--offline", action="store_true", help="Skip live D1 overlay and HTTP image fallback")
     parser.add_argument("--shard-rows", type=int, default=50_000, help="Max rows per Parquet shard")
     parser.add_argument("--hf-repo", default=None, help="Override Hugging Face dataset repo ID")
+    parser.add_argument("--kaggle-dataset", default=None, help="Override Kaggle dataset slug (<owner>/<slug>)")
     args = parser.parse_args(argv)
 
     if args.source == "cloud":
@@ -1041,7 +1097,9 @@ def main(argv: list[str] | None = None) -> None:
                 offline=args.offline,
                 shard_rows=args.shard_rows,
                 hf_repo=args.hf_repo,
+                kaggle_dataset=args.kaggle_dataset,
                 live_overlay={},
+                r2_pack_source=(args.r2_remote, args.r2_bucket),
             )
     else:
         release_dir = export_dataset(
@@ -1056,6 +1114,7 @@ def main(argv: list[str] | None = None) -> None:
             offline=args.offline,
             shard_rows=args.shard_rows,
             hf_repo=args.hf_repo,
+            kaggle_dataset=args.kaggle_dataset,
         )
     manifest = json.loads((release_dir / "manifest.json").read_text(encoding="utf-8"))
     c = manifest["counts"]
