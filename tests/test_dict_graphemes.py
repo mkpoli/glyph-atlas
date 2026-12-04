@@ -146,12 +146,57 @@ def test_longkan_forward_closing_run():
         # Unrelated entry breaks open buffer
         DictEntry("longkan-shoujing", "3-0", "𨬒", "俗。", section="1:金:平"),
         DictEntry("longkan-shoujing", "4-0", "鎔", "音容。鑄也。", section="1:金:平"),
+        # `三俗` forward opening, `古文。同上。` backward, and mid-gloss `正作扉。`
+        DictEntry("longkan-shoujing", "5-0", "鎸", "三俗", section="1:金:平"),
+        DictEntry("longkan-shoujing", "6-0", "鐫", "正。子全反。三。", section="1:金:平"),
+        DictEntry("longkan-shoujing", "7-0", "鋑", "古文。同上。又七九反。", section="1:金:平"),
+        DictEntry("longkan-shoujing", "8-0", "䤵", "俗音非。正作扉。戸〻也。", section="1:金:平"),
     ]
-    links, _amb, _stats = extract_links(entries)
+    links, _amb, stats = extract_links(entries)
     by_id = {lnk.entry_id: lnk for lnk in links}
     assert by_id["1-0"].target_char == "錙"
     assert by_id["1-0"].reason == "longkan-forward-run"
     assert "3-0" not in by_id
+    if grapheme_key("鎸") != grapheme_key("鐫"):
+        assert by_id["5-0"].target_char == "鐫"
+    else:
+        assert stats["already_same_grapheme"] >= 1
+    assert by_id["7-0"].target_char == "鐫"
+    assert by_id["7-0"].reason == "longkan-backward-gloss"
+    assert by_id["8-0"].target_char == "扉"
+    assert by_id["8-0"].reason == "explicit-gloss"
+
+
+def test_kangxi_gloss_extraction():
+    entries = [
+        DictEntry("kangxi-zidian", "kx-0075-05", "丄", "集韻上古作丄註詳二畫"),
+        DictEntry("kangxi-zidian", "kx-0075-06", "丅", "字彚補古文下字註詳二畫"),
+        DictEntry("kangxi-zidian", "kx-0075-10", "𠀀", "玉篇集韻𡘋呵本字說文反丂也"),
+        # Unrelated gloss naming another char in `X古作Y` where Y != headword must not match
+        DictEntry("kangxi-zidian", "kx-0075-99", "丁", "集韻上古作丄"),
+    ]
+    links, _amb, stats = extract_links(entries)
+    by_id = {lnk.entry_id: lnk for lnk in links}
+    assert "kx-0075-99" not in by_id
+    for eid, ch, tgt in (("kx-0075-05", "丄", "上"), ("kx-0075-06", "丅", "下"), ("kx-0075-10", "𠀀", "呵")):
+        if grapheme_key(ch) != grapheme_key(tgt):
+            assert by_id[eid].target_char == tgt
+            assert by_id[eid].reason == "kangxi-gloss"
+        else:
+            assert stats["already_same_grapheme"] >= 1
+
+
+def test_classify_llm_json_parser():
+    spec = importlib.util.spec_from_file_location("classify_dict_graphemes_llm", ROOT / "scripts/classify_dict_graphemes_llm.py")
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    raw = 'Here is the result:\n[{"source":"jiyun","entry_id":"v01-00001","target_char":"東","relation":"vulgar","confidence":0.9,"reason":"ok"},{"source":"jiyun","entry_id":"v01-00002","target_char":"invalid","relation":"none","confidence":0.9,"reason":"bad"}]'
+    parsed = mod.parse_llm_json(raw)
+    assert len(parsed) == 2
+    assert parsed[0]["target_char"] == "東"
+    assert parsed[1]["target_char"] is None
 
 
 def test_jiyun_multi_headword_run_and_ambiguous_fallback():
