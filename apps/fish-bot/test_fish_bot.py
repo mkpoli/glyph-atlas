@@ -4858,10 +4858,37 @@ def test_gemini_failure_falls_back_to_deepseek_and_switches_display_name(tmp_pat
     assert bot.turn(ROOM, "$m4", task="called").say == ("魚基米在這裡！",)
     assert names_set == ["魚基米", "大肥魚", "魚基米"]
 
-    # Local Purse SpendError (status=None) still aborts without calling DeepSeek.
+    # Local Purse SpendError (status=None) from Gemini also falls back to DeepSeek (separate budget).
     bot.gemini.error = fish_bot.SpendError("the money for model calls is spent")
+    assert bot.turn(ROOM, "$m4", task="called").say == ("大肥魚代班來啦！",)
+    assert names_set == ["魚基米", "大肥魚", "魚基米", "大肥魚"]
+
+    # If DeepSeek is absent, local SpendError propagates.
+    bot.deepseek = None
     with pytest.raises(fish_bot.SpendError):
         bot.turn(ROOM, "$m4", task="called")
+
+
+def test_deepseek_has_separate_weekly_budget_from_gemini(tmp_path):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    cfg = fish_bot.Config(
+        homeserver="https://matrix.example", user_id=USER, display_name="大肥魚",
+        github_repo="mkpoli/glyph-atlas", weekly_usd=0.04, deepseek_weekly_usd=2.0,
+    )
+    ds = fish_bot.DeepSeek("key")
+    bot = fish_bot.Bot(cfg, store, FakeMatrix(), FakeGemini(), FakeGitHub(), fish_bot.State(tmp_path / "s.json"), deepseek=ds)
+    assert bot.gemini.purse is not ds.purse
+    assert ds.purse.prefix == "deepseek:"
+    assert ds.purse.weekly_usd == 2.0
+
+    # Gemini's purse is too small for CALL_RESERVE ($0.05), so Gemini fails,
+    # while DeepSeek's separate purse still reserves and settles cleanly.
+    with pytest.raises(fish_bot.SpendError):
+        bot.gemini.purse.reserve("chat")
+    day = ds.purse.reserve("chat")
+    ds.purse.settle("chat", day, cost=0.001, tokens_in=500, tokens_out=50)
+    assert ds.purse.spent() == pytest.approx(0.001)
+    assert bot.gemini.purse.spent() == pytest.approx(0.0)
 
 
 def test_digest_and_recap_use_persona_core_without_chat_schema(monkeypatch):

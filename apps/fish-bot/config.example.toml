@@ -91,6 +91,8 @@ per_hour = 120
 [budget]
 # What model calls may cost in an ISO week (Monday–Sunday JST), in dollars at list price.
 weekly_usd = 5.25
+# Separate weekly budget for DeepSeek Flash (gate, memory, and fallback chat when Gemini is unavailable or over budget).
+deepseek_weekly_usd = 2.0
 
 [limits]
 context_messages = 120

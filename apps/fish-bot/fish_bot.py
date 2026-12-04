@@ -799,6 +799,7 @@ class Config:
     lookup_per_hour: int = 120
     retention_days: int = 180
     weekly_usd: float = 5.25
+    deepseek_weekly_usd: float = 2.0
 
     @classmethod
     def load(cls, path: Path) -> Config:
@@ -936,6 +937,10 @@ class Config:
             lookup_per_hour=max(0, min(10_000, int(field(lookup, "per_hour", cls.lookup_per_hour)))),
             retention_days=max(1, min(3650, int(field(limits, "retention_days", cls.retention_days)))),
             weekly_usd=_clamp(_finite(field(budget, "weekly_usd", cls.weekly_usd), cls.weekly_usd), 0.0, 140.0),
+            deepseek_weekly_usd=_clamp(
+                _finite(field(budget, "deepseek_weekly_usd", cls.deepseek_weekly_usd), cls.deepseek_weekly_usd),
+                0.0, 140.0,
+            ),
         )
 
 
@@ -1668,10 +1673,15 @@ class Store:
     def spent(self, day: str) -> float:
         return float(self.db.execute("SELECT COALESCE(SUM(cost), 0) FROM usage WHERE day=?", (day,)).fetchone()[0])
 
-    def spent_since(self, start_day: str) -> float:
-        return float(self.db.execute("SELECT COALESCE(SUM(cost), 0) FROM usage WHERE day>=?", (start_day,)).fetchone()[0])
+    def spent_since(self, start_day: str, *, prefix: str = "") -> float:
+        if prefix:
+            return float(self.db.execute("SELECT COALESCE(SUM(cost), 0) FROM usage WHERE day>=? AND kind LIKE ?",
+                                         (start_day, f"{prefix}%")).fetchone()[0])
+        return float(self.db.execute("SELECT COALESCE(SUM(cost), 0) FROM usage WHERE day>=? AND kind NOT LIKE 'deepseek:%'",
+                                     (start_day,)).fetchone()[0])
 
-    def reserve(self, kind: str, amount: float, usd: float, limit: Callable[[str], float]) -> str | None:
+    def reserve(self, kind: str, amount: float, usd: float, limit: Callable[[str], float],
+                *, prefix: str = "") -> str | None:
         """Book an amount on today unless the current ISO week's total would pass its limit;
         returns the day."""
         self.db.commit()
@@ -1680,8 +1690,9 @@ class Store:
             # The day is read under the lock, which may have been waited for past midnight.
             day = local_day(now_ms())
             start = week_start(day)
-            self.db.execute("INSERT INTO budget(day, usd) VALUES(?,?) ON CONFLICT(day) DO UPDATE SET usd=excluded.usd", (start, usd))
-            if self.spent_since(start) + amount > limit(day):
+            if not prefix:
+                self.db.execute("INSERT INTO budget(day, usd) VALUES(?,?) ON CONFLICT(day) DO UPDATE SET usd=excluded.usd", (start, usd))
+            if self.spent_since(start, prefix=prefix) + amount > limit(day):
                 return None
             self.db.execute(
                 "INSERT INTO usage(day, kind, calls, cost) VALUES(?,?,1,?) "
@@ -2957,14 +2968,16 @@ class Purse:
     limit (Monday–Sunday JST). A call first sets CALL_RESERVE aside, in one transaction with the check,
     and is settled at its real cost afterwards; a process that dies in between leaves the reserve spent."""
 
-    def __init__(self, store: Store, weekly_usd: float):
+    def __init__(self, store: Store, weekly_usd: float, *, prefix: str = ""):
         self.store = store
         self.weekly_usd = weekly_usd
+        self.prefix = prefix
         # The unasked work under way, which may not touch the callers' money.
         self.work = ""
 
     def _kind(self, kind: str) -> str:
-        return f"{self.work} {kind}" if self.work and kind != self.work else kind
+        base = f"{self.work} {kind}" if self.work and kind != self.work else kind
+        return f"{self.prefix}{base}" if self.prefix else base
 
     def _limit(self, day: str) -> float:
         return self.allowance(day) - (self.floor() if self.work else 0.0)
@@ -2983,7 +2996,8 @@ class Purse:
             self.work = ""
 
     def spent(self) -> float:
-        return self.store.spent_since(week_start(local_day(now_ms())))
+        start = week_start(local_day(now_ms()))
+        return self.store.spent_since(start, prefix=self.prefix) if self.prefix else self.store.spent_since(start)
 
     def allowance(self, day: str) -> float:
         """What the current ISO week may spend."""
@@ -3017,7 +3031,10 @@ class Purse:
     def reserve(self, kind: str) -> str:
         """Set money aside for one call, or refuse it. Returns the day it is booked on."""
         try:
-            day = self.store.reserve(self._kind(kind), CALL_RESERVE, self.weekly_usd, self._limit)
+            if self.prefix:
+                day = self.store.reserve(self._kind(kind), CALL_RESERVE, self.weekly_usd, self._limit, prefix=self.prefix)
+            else:
+                day = self.store.reserve(self._kind(kind), CALL_RESERVE, self.weekly_usd, self._limit)
         except sqlite3.Error as error:
             raise SpendError(f"the money spent could not be read: {error}") from None
         if day is None:
@@ -4752,7 +4769,7 @@ class Bot:
         self.gemini.purse = Purse(store, config.weekly_usd)
         self.deepseek = deepseek
         if deepseek is not None:
-            deepseek.purse = self.gemini.purse
+            deepseek.purse = Purse(store, config.deepseek_weekly_usd, prefix="deepseek:")
         self.github = github
         self.state = state or State()
         self.user_id = config.user_id
@@ -5925,7 +5942,7 @@ class Bot:
                                       lookup=self.lookup if task in ("called", "follow", "visit", "catchup") else None,
                                       on_step=(lambda: None) if task == "visit" else show_typing)
             except ModelError as error:
-                if self.deepseek is None or (isinstance(error, SpendError) and error.status != 402):
+                if self.deepseek is None:
                     raise
                 log.warning("Gemini could not answer, falling back to DeepSeek: %s", error)
                 act = self.deepseek.act(room_name, room_topic, events, names, task=task, trigger=trigger,
