@@ -7,13 +7,16 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-from glyph_cutter.schema import Box as CutterBox
-from glyph_cutter.schema import PageLayout
+import pytest
 from PIL import Image, ImageDraw
 
 from glyph_atlas import tables
 from glyph_atlas.review.store import ReviewRequest, Store
 from glyph_atlas.schema import Box, Document, Line, Page, ReviewState, Unit
+
+gc_schema = pytest.importorskip("glyph_cutter.schema")
+CutterBox = gc_schema.Box
+PageLayout = gc_schema.PageLayout
 
 SCRIPT_PATH = Path(__file__).resolve().parents[1] / "scripts" / "recut_early_crops.py"
 

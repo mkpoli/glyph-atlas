@@ -40,7 +40,7 @@ FONT_OUT = ROOT / "apps/review/static/fonts/Plangothic-vi-Hani.woff2"
 
 LOCALE = {"name": "㗂越（𡨸漢喃）", "base": "vi", "matches": ["vi-hani"], "numerals": "hanzi"}
 # Abbreviations in vi.json, written out so the word table spells them: "tr." is trang (page), "s" giây.
-EXPAND = (("tr. {page}", "trang {page}"), ("{seconds}s ", "{seconds} giây "))
+EXPAND = (("tr. {page}", "trang {page}"), ("{pages} tr.", "{pages} trang"), ("{seconds}s ", "{seconds} giây "))
 SOURCES = {"wiktionary", "unihan", "joined", "reviewer"}
 # Latin words that are names, keys, file formats, licence codes or loanwords written in Latin letters
 # (email, PIN, the address you@example.org), and stay in Latin letters.
@@ -50,7 +50,7 @@ KEEP = {"CODH", "U", "Unicode", "HI", "Lab", "Minna", "de", "Honkoku", "JSON", "
         "Cloudflare", "Web", "Analytics", "Email", "Service", "GitHub", "Google", "Discord", "LINE", "Kakao", "IP", "cookie",
         "mkpoli", "mkpo", "li", "anon", "a", "b", "c", "HuTime", "hutime", "ap", "MB", "Glyph", "Atlas", "CSL", "web", "JavaScript", "IIIF", "Curation", "Viewer", "Universal", "Manifest",
         "Element", "Matrix", "matrix", "glyphatlas", "contact", "Vultr", "IRC", "Libera", "Chat", "Telegram", "QQ", "issue", "pull", "request",
-        "Noto", "Sans", "CJK", "JP", "Plangothic", "SIL", "OFL", "KanjiVG"}
+        "Noto", "Sans", "CJK", "JP", "Plangothic", "SIL", "OFL", "KanjiVG", "Hugging", "Face", "tar", "gz", "Parquet", "Kaggle"}
 
 KAIKKI = "https://kaikki.org/dictionary/Vietnamese/kaikki.org-dictionary-Vietnamese.jsonl"
 UNIHAN = "https://www.unicode.org/Public/18.0.0/ucd/Unihan.zip"
