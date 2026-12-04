@@ -218,9 +218,9 @@ copies:
     licence: PD
     licence_evidence: https://commons.wikimedia.org/wiki/File:NCL-00971_大廣益會玉篇.pdf
     image_kind: flat-reproduction
-    enlarge: 1
+    enlarge: 2
     scale: 1.0
-    pitch: [55, 95]
+    pitch: [100, 180]
     heads: [1.3, 1.5, 1.7, 1.9, 2.1]
     rows: [0.7, 0.85, 1.0, 1.15, 1.3]
     dating:
@@ -244,7 +244,7 @@ copies:
     image_kind: flat-reproduction
     enlarge: 1
     scale: 1.0
-    pitch: [55, 95]
+    pitch: [75, 115]
     heads: [1.3, 1.5, 1.7, 1.9, 2.1]
     rows: [0.7, 0.85, 1.0, 1.15, 1.3]
     dating:
@@ -266,7 +266,7 @@ copies:
     licence: PD
     licence_evidence: https://commons.wikimedia.org/wiki/File:NCL-00969_大廣益會玉篇.pdf
     image_kind: flat-reproduction
-    enlarge: 1
+    enlarge: 2
     scale: 1.0
     pitch: [55, 95]
     heads: [1.3, 1.5, 1.7, 1.9, 2.1]
