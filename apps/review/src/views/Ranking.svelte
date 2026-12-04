@@ -83,7 +83,7 @@
   {:else}
     <ol class="ranking-list">
       {#each items as row (row.user ?? row.place)}
-        <li class:mine={row.user && row.user === session.state.user?.id} class:podium={row.place <= 3}>
+        <li class:mine={row.user && row.user === session.state.user?.id} class:podium={row.place <= 3} data-place={row.place <= 3 ? row.place : undefined}>
           <span class="ranking-place">{number(row.place)}</span>
           <span class="avatar ranking-avatar" class:unnamed={row.anonymous} aria-hidden="true">{#if row.image}<img src={row.image} alt="" loading="lazy" referrerpolicy="no-referrer" />{:else}{row.anonymous ? '?' : initial(row.name)}{/if}</span>
           <span class="ranking-who">
@@ -113,9 +113,12 @@
   .ranking-list li { display: flex; align-items: center; gap: 14px; padding: 12px 8px; border-bottom: 1px solid var(--line); font-size: 13px; }
   .ranking-list li.mine { background: var(--accent-hover); }
   .ranking-place { flex: 0 0 34px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; }
-  .podium .ranking-place { color: var(--ink); font-weight: 600; font-size: 15px; }
+  .podium[data-place='1'] { --medal: light-dark(#b07d12, #f2c94c); }
+  .podium[data-place='2'] { --medal: light-dark(#64748b, #cbd5e1); }
+  .podium[data-place='3'] { --medal: light-dark(#a45a2a, #e09662); }
+  .podium .ranking-place { color: var(--medal, var(--ink)); font-weight: 600; font-size: 15px; }
   .ranking-avatar.unnamed { background: var(--surface-badge); color: var(--muted); }
-  .podium .ranking-avatar { box-shadow: 0 0 0 2px var(--accent-light); }
+  .podium .ranking-avatar { box-shadow: 0 0 0 2px var(--medal, var(--accent-light)); }
   .ranking-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .ranking-who > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ranking-name-row { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
