@@ -2228,7 +2228,9 @@ def test_a_called_turn_looks_something_up_before_it_answers(tmp_path, monkeypatc
     act = model.act("Room", "", [message_row("what is Tangut?")], {}, task="called", trigger=0,
                     bot_user_id=USER, lookup=lookup, on_step=lambda: steps.append(1))
     assert act.say == ("It is a script.",) and steps == [1] and web.queries == ["Tangut script"]
-    assert [tool["name"] for tool in bodies[0]["tools"]] == ["web_search", "read_page", "characters", "unicode", "search_chat", "recall"]
+    assert [tool["name"] for tool in bodies[0]["tools"]] == [
+        "web_search", "read_page", "characters", "unicode", "search_chat", "site_state", "recall",
+    ]
     assert bodies[1]["previous_interaction_id"] == "v1_r1"
     assert bodies[1]["input"][0]["type"] == "function_result"
     assert bodies[1]["input"][0]["call_id"] == "call_0"
@@ -4982,6 +4984,48 @@ def test_bot_comments_on_existing_issue_instead_of_dropping_duplicate(tmp_path):
     assert "From the Matrix discussion in" in github.commented[0][1]
     assert any("issuecomment-1" in str(item) for item in matrix.sent)
     assert store.handled("$c1")
+
+
+def test_site_state_tool_queries_live_glyphatlas_and_companion_sites(tmp_path, monkeypatch):
+    def fake_json(url, *, timeout=fish_bot.LOOKUP_TIMEOUT):
+        if url.endswith("/health"):
+            return {"ok": True, "published_at": "2026-12-04T08:39:02+00:00"}
+        if "/atlas/groups/stats" in url:
+            return {"groups": [{"group": "all", "total": 2728786, "reviewed": 13010, "pending": 2700594}]}
+        if "/api/ranking" in url:
+            return {"items": [{"place": 1, "name": "Alice", "total": 100}]}
+        if "/atlas/books" in url:
+            return {"total": 2, "books": [{"id": "lp:2", "title": "類篇 卷二", "page_count": 40, "box_count": 1200, "dating": {}}]}
+        if "/layers/search" in url:
+            return {"items": [{"code_point": "U+9B5A", "char": "魚", "script": "han", "age": "1.1", "occurrence_count": 2, "url": "/layers/characters/U+9B5A"}]}
+        raise AssertionError(f"unexpected url: {url}")
+
+    def fake_probe(name, base):
+        return {"site": name, "url": base, "status": 200, "ok": True, "title": f"{name} home"}
+
+    monkeypatch.setattr(fish_bot, "_site_json", fake_json)
+    monkeypatch.setattr(fish_bot, "_site_probe", fake_probe)
+
+    lookup = fish_bot.Lookup(FakeWeb(), FakeGitHub(), fish_bot.Store(tmp_path / "chat.sqlite3"), owner="mkpoli")
+    assert any(spec["name"] == "site_state" for spec in lookup.specs())
+
+    status = lookup.run("site_state", {"site": "glyphatlas", "kind": "status"})
+    assert status["published_at"] == "2026-12-04T08:39:02+00:00"
+    assert status["groups"][0]["total"] == 2728786
+    assert status["top_reviewers"][0]["name"] == "Alice"
+
+    books = lookup.run("site_state", {"site": "glyphatlas", "kind": "books", "query": "類篇"})
+    assert books["total"] == 2 and books["books"][0]["title"] == "類篇 卷二"
+
+    ch = lookup.run("site_state", {"site": "glyphatlas", "kind": "character", "query": "魚"})
+    assert ch["items"][0]["code_point"] == "U+9B5A"
+
+    ids_site = lookup.run("site_state", {"site": "ids", "query": "⿰金頭"})
+    assert ids_site["ok"] is True and "ids.mkpo.li" in ids_site["render_url"]
+
+    all_sites = lookup.run("site_state", {"site": "all"})
+    assert len(all_sites["sites"]) == 7 and all(s["ok"] for s in all_sites["sites"])
+
 
 
 
