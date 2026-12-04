@@ -17,6 +17,7 @@ import { auth, claim, providers, viewer } from './auth';
 import { AVATAR_PATH, PICTURE_PATH, avatar, picture, setAvatar, type AvatarExt } from './avatar';
 import { RankingError, parseRankingKind, purgeRankingCache, ranking, rankingMe } from './routes/ranking';
 import { connections } from './connections';
+import { userAwards } from './awards';
 import { PreferencesError, getPreferences, updatePreferences } from './preferences';
 import { flagCorpus, flaggedCorpus, reject, reviewerActors, reviewers, submissions } from './routes/admin';
 import { history } from './routes/history';
@@ -131,7 +132,7 @@ const routes = {
           try{
             const patch=await body(request);
             const updated=await updatePreferences(env,me.id,patch);
-            if(Object.hasOwn(patch,'public_ranking'))ctx.waitUntil(purgeRankingCache(url.origin));
+            if(Object.hasOwn(patch,'public_ranking')||Object.hasOwn(patch,'public_badges'))ctx.waitUntil(purgeRankingCache(url.origin));
             return json(updated,200,{'cache-control':'private, no-store'});
           }
           catch(error){if(error instanceof PreferencesError)throw new Problem(error.status,error.message);throw error}
@@ -190,6 +191,11 @@ const routes = {
         if(!me)return json({standing:null},200,{'cache-control':'private, no-store'});
         try{return json({standing:await rankingMe(env,me.id,parseRankingKind(q.get('kind')))},200,{'cache-control':'private, no-store'})}
         catch(error){if(error instanceof RankingError)throw new Problem(error.status,error.message);throw error}
+      }
+      if(path==='/api/awards/me'){
+        const me=await viewer(env,request);
+        if(!me)return json({items:[],launch_at:null},200,{'cache-control':'private, no-store'});
+        return json(await userAwards(env,me.id),200,{'cache-control':'private, no-store'});
       }
       if(path==='/atlas/history')return json(await history(env,q,(await viewer(env,request))?.id??null,{text,integer}));
       const run=await runsRoute(env,ctx,url);

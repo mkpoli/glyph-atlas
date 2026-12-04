@@ -15,7 +15,8 @@
 // the count survives the events D1 lets go after 90 days. The ledger, form decisions and written forms
 // name their actor by its text (`actors.key`). Names come from ACCOUNTS (accounts.ts).
 import { IN_LIST, people } from '../accounts';
-import { getPreferences, hiddenFromRanking } from '../preferences';
+import { topBadgesForUsers } from '../awards';
+import { getPreferences, hiddenFromRanking, publicBadgeUsers } from '../preferences';
 
 type Json = Record<string, any>;
 export type StandingRow = {
@@ -159,7 +160,8 @@ export async function refreshStandings(env: Env, now = new Date().toISOString())
 export function rankingRow(row: Json, place: number): Json {
   const named = Boolean(row.user) && !row.anonymous;
   return { place, total: row.total, user: row.user ?? null, anonymous: !named,
-    name: row.user ? row.name : null, image: named ? row.image : null };
+    name: row.user ? row.name : null, image: named ? row.image : null,
+    ...(row.badge ? { badge: row.badge } : {}) };
 }
 
 /** The ranked rows with each user's name, picture and whether it is anonymous; users who opted out of
@@ -179,10 +181,16 @@ export async function rankingRows(env: Env, kind: RankingKind = 'all'): Promise<
   }
   const hidden = await hiddenFromRanking(env, rows.map(row => row.user));
   const visible = rows.filter(row => !row.user || !hidden.has(row.user)).slice(0, LIMIT);
-  const named = await people(env, visible.map(row => row.user));
+  const visibleUsers = visible.map(row => row.user);
+  const [named, badgeAllowed] = await Promise.all([
+    people(env, visibleUsers),
+    publicBadgeUsers(env, visibleUsers),
+  ]);
+  const badges = badgeAllowed.size ? await topBadgesForUsers(env, badgeAllowed) : new Map<string, string>();
   return visible.map((row, i) => {
     const person = row.user ? named.get(row.user) : undefined;
-    return rankingRow({ ...row, total: row[col], name: person?.name ?? null, image: person?.image ?? null, anonymous: person?.anonymous ? 1 : 0 }, i + 1);
+    const badge = row.user ? badges.get(row.user) ?? null : null;
+    return rankingRow({ ...row, total: row[col], name: person?.name ?? null, image: person?.image ?? null, anonymous: person?.anonymous ? 1 : 0, badge }, i + 1);
   });
 }
 

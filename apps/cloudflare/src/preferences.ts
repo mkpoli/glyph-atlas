@@ -152,3 +152,20 @@ export async function hiddenFromRanking(env: Env, ids: Iterable<string | null | 
   for (const { results: rows } of results) for (const row of rows) hidden.add(row.user);
   return hidden;
 }
+
+/** Users among `ids` who opted in to displaying their badges publicly (`public_badges = 1`). */
+export async function publicBadgeUsers(env: Env, ids: Iterable<string | null | undefined>): Promise<Set<string>> {
+  const unique = [...new Set([...ids].filter((id): id is string => Boolean(id)))];
+  if (unique.length > MAX_IDS) throw new RangeError(`${unique.length} ids in one lookup; at most ${MAX_IDS}.`);
+  const allowed = new Set<string>();
+  if (!unique.length) return allowed;
+  const parts: string[][] = [];
+  for (let i = 0; i < unique.length; i += IN_LIST) parts.push(unique.slice(i, i + IN_LIST));
+  const results = await env.ACCOUNTS.batch<{ user: string }>(
+    parts.map(part => env.ACCOUNTS.prepare(
+      `SELECT user FROM user_preferences WHERE public_badges=1 AND user IN (${Array(part.length).fill('?').join(',')})`,
+    ).bind(...part)),
+  );
+  for (const { results: rows } of results) for (const row of rows) allowed.add(row.user);
+  return allowed;
+}

@@ -12,7 +12,7 @@
   const session = useSession()
   const NAMES = { github: 'GitHub', google: 'Google', discord: 'Discord', line: 'LINE', kakao: 'Kakao' }
   let name = $state(''), accounts = $state([]), keys = $state([]), sessions = $state([]), current = $state('')
-  let connected = $state({}), standing = $state(null), loaded = $state(false), busy = $state(''), error = $state(''), notice = $state(''), canPasskey = $state(false), email = $state('')
+  let connected = $state({}), standing = $state(null), awards = $state([]), loaded = $state(false), busy = $state(''), error = $state(''), notice = $state(''), canPasskey = $state(false), email = $state('')
   const user = $derived(session.state.user)
   const prefs = $derived(preferences())
   const timezones = availableTimezones()
@@ -32,12 +32,14 @@
 
   async function load() {
     const client = await authClient()
-    const [mine, listed, open, now, who, rank] = await Promise.all([client.listAccounts(), client.passkey.listUserPasskeys(), client.listSessions(), client.getSession(),
+    const [mine, listed, open, now, who, rank, earned] = await Promise.all([client.listAccounts(), client.passkey.listUserPasskeys(), client.listSessions(), client.getSession(),
       fetch('/api/account/connections').then(response => response.ok ? response.json() : { items: [] }).catch(() => ({ items: [] })),
       fetch('/api/ranking/me').then(response => response.ok ? response.json() : { standing: null }).catch(() => ({ standing: null })),
+      fetch('/api/awards/me').then(response => response.ok ? response.json() : { items: [] }).catch(() => ({ items: [] })),
       loadPreferences(user, true)])
     connected = Object.fromEntries(who.items.map(item => [item.provider, item]))
     standing = rank.standing ?? null
+    awards = earned.items ?? []
     accounts = (mine.data ?? []).filter(account => account.providerId !== 'credential')
     keys = listed.data ?? []
     sessions = (open.data ?? []).sort((a, b) => (b.updatedAt > a.updatedAt ? 1 : -1))
@@ -159,6 +161,23 @@
           {#if standing.claims > 0}<div><dt>{t('ranking.kind.claims')}</dt><dd>{number(standing.claims)}</dd></div>{/if}
           {#if standing.rulings > 0}<div><dt>{t('ranking.kind.rulings')}</dt><dd>{number(standing.rulings)}</dd></div>{/if}
         </dl>
+      </div>
+    {/if}
+
+    {#if prefs.gamification_ui && awards.length > 0}
+      <div class="account-card account-awards">
+        <div class="account-card-head">
+          <h2>{t('awards.title')}</h2>
+          <span class="awards-count">{number(awards.length)}</span>
+        </div>
+        <ul class="awards-grid">
+          {#each awards as item (item.badge)}
+            <li class="award-pill" data-category={item.category}>
+              <span class="award-name">{t(`awards.badge.${item.badge}`)}</span>
+              <small class="award-date">{item.retro ? t('awards.retro') : when(item.at)}</small>
+            </li>
+          {/each}
+        </ul>
       </div>
     {/if}
 
@@ -317,4 +336,10 @@
   .standing-breakdown div { display: flex; align-items: baseline; gap: 6px; font-size: 12px; }
   .standing-breakdown dt { color: var(--muted); }
   .standing-breakdown dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 500; }
+  .awards-count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .awards-grid { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 8px; }
+  .award-pill { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--paper); }
+  .award-pill[data-category='special'] { border-color: var(--accent-light); background: var(--accent-hover); }
+  .award-name { font-size: 13px; font-weight: 500; color: var(--ink); }
+  .award-date { font-size: 10px; color: var(--muted); }
 </style>
