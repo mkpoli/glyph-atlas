@@ -21,6 +21,7 @@ import json
 import sqlite3
 import subprocess
 import sys
+import time
 from collections import Counter, defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -36,7 +37,7 @@ import claims
 
 ROOT = _HERE.parents[1]
 CF_DIR = ROOT / "apps" / "cloudflare"
-BATCH_CROPS = 250
+BATCH_CROPS = 1500
 
 
 def sql_lit(value: str | float | None) -> str:
@@ -47,8 +48,9 @@ def sql_lit(value: str | float | None) -> str:
     return "'" + str(value).replace("'", "''") + "'"
 
 
-def source_prefixes(sources_dir: Path) -> dict[str, list[str]]:
+def source_prefixes(sources_dir: Path, mirror_path: Path | None = None) -> dict[str, list[str]]:
     out: dict[str, list[str]] = {}
+    base_prefix_by_source: dict[str, str] = {}
     for p in sorted(sources_dir.glob("*.yaml")):
         data = yaml.safe_load(p.read_text(encoding="utf-8"))
         if not isinstance(data, dict):
@@ -57,10 +59,32 @@ def source_prefixes(sources_dir: Path) -> dict[str, list[str]]:
         copies = data.get("copies")
         if not pref or not isinstance(copies, list):
             continue
+        base_prefix_by_source[p.stem] = str(pref)
         prefixes = [f"{pref}-{c['id']}" for c in copies if isinstance(c, dict) and c.get("id")]
         if prefixes:
             out[p.stem] = prefixes
+    base_prefix_by_source.setdefault("guangyun-zecuntang", "gy")
     out.setdefault("guangyun-zecuntang", ["gy-chongxiu", "gy-naj", "gy-jusong", "gy-photographs", "gy-song", "gy-ioc"])
+
+    if mirror_path and mirror_path.exists():
+        m = sqlite3.connect(f"file:{mirror_path}?mode=ro", uri=True)
+        try:
+            live = {
+                row[0]
+                for row in m.execute("SELECT DISTINCT substr(text, 1, instr(text, ':') - 1) FROM ids")
+                if row[0]
+            }
+        finally:
+            m.close()
+        # Keep xinxiu-yupian (`yp-jin`) distinct from daguangyi-yupian (other `yp-*` copies).
+        claimed = {pref for ps in out.values() for pref in ps}
+        for src, base in base_prefix_by_source.items():
+            if src == "xinxiu-yupian":
+                continue
+            for live_pref in sorted(live):
+                if live_pref.startswith(f"{base}-") and live_pref not in claimed:
+                    out.setdefault(src, []).append(live_pref)
+                    claimed.add(live_pref)
     return out
 
 
@@ -210,7 +234,7 @@ def main(argv: list[str] | None = None) -> int:
         sources=set(args.sources) if args.sources else None,
         tiers=set(args.tiers) if args.tiers else None,
     )
-    records, stats = resolve_crops(links, source_prefixes(args.sources_dir), args.mirror, args.atlas)
+    records, stats = resolve_crops(links, source_prefixes(args.sources_dir, args.mirror), args.mirror, args.atlas)
     parts = build_sql_parts(records, run_id=run_id, now=now, batch_crops=args.batch_crops)
 
     args.out.mkdir(parents=True, exist_ok=True)
@@ -247,17 +271,24 @@ def main(argv: list[str] | None = None) -> int:
         if done.exists():
             continue
         log = pf.with_suffix(".sql.log")
-        res = subprocess.run(
-            ["bunx", "wrangler", "d1", "execute", "glyph-atlas-v3", "--remote", "--yes", "--file", str(pf.resolve())],
-            cwd=CF_DIR,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        log.write_text((res.stdout or "") + (res.stderr or ""), encoding="utf-8")
-        if res.returncode != 0:
-            print(f"failed on {pf} (see {log}); fix and rerun to resume", file=sys.stderr)
-            return res.returncode
+        for attempt in range(1, 5):
+            res = subprocess.run(
+                ["bunx", "wrangler", "d1", "execute", "glyph-atlas-v3", "--remote", "--yes", "--file", str(pf.resolve())],
+                cwd=CF_DIR,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            out_text = (res.stdout or "") + (res.stderr or "")
+            log.write_text(out_text, encoding="utf-8")
+            # Wrangler occasionally returns "Not currently importing anything." right after D1 finishes the import.
+            if res.returncode == 0 or ("Processed " in out_text and "Not currently importing anything." in out_text):
+                break
+            if attempt < 4:
+                time.sleep(5 * attempt)
+        else:
+            print(f"failed on {pf} after 4 attempts (see {log}); fix and rerun to resume", file=sys.stderr)
+            return res.returncode or 1
         done.touch()
         if args.replay_local:
             db = sqlite3.connect(args.atlas)
