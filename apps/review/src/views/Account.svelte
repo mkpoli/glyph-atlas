@@ -9,6 +9,7 @@
   import { t, formatDateTime, localize } from '../lib/i18n.svelte.js'
   import ProviderIcon from '$components/ProviderIcon.svelte'
   import AwardBadgeIcon from '$components/AwardBadgeIcon.svelte'
+  import DailyTasksCard from '$components/DailyTasksCard.svelte'
   import SignIn from '$components/SignIn.svelte'
   const session = useSession()
   const NAMES = { github: 'GitHub', google: 'Google', discord: 'Discord', line: 'LINE', kakao: 'Kakao' }
@@ -143,6 +144,8 @@
     {#if error}<p class="error-message" role="alert">{error}</p>{/if}
     {#if notice}<p class="replaced-note" role="status">{notice}</p>{/if}
     {#if !loaded}<div class="account-card"><div class="account-loading shimmer"></div></div>{:else}
+
+    <DailyTasksCard />
 
     {#if prefs.gamification_ui && standing && standing.all_total > 0}
       <div class="account-card account-standing">

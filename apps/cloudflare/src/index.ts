@@ -18,6 +18,7 @@ import { AVATAR_PATH, PICTURE_PATH, avatar, picture, setAvatar, type AvatarExt }
 import { RankingError, parseRankingKind, purgeRankingCache, ranking, rankingMe } from './routes/ranking';
 import { connections } from './connections';
 import { userAwards } from './awards';
+import { userDailyTasks } from './dailyTasks';
 import { userNotifications } from './notifications';
 import { PreferencesError, getPreferences, markNotificationsSeen, updatePreferences } from './preferences';
 import { flagCorpus, flaggedCorpus, reject, reviewerActors, reviewers, submissions } from './routes/admin';
@@ -208,6 +209,11 @@ const routes = {
         const me=await viewer(env,request);
         if(!me)return json({items:[],unread:0,seen_at:null,muted:false},200,{'cache-control':'private, no-store'});
         return json(await userNotifications(env,me.id),200,{'cache-control':'private, no-store'});
+      }
+      if(path==='/api/daily-tasks'){
+        const me=await viewer(env,request);
+        if(!me)return json({enabled:false,timezone:'UTC',today:'',tasks:[],active_days_30d:0,active_days_week:0,current_run:0},200,{'cache-control':'private, no-store'});
+        return json(await userDailyTasks(env,me.id),200,{'cache-control':'private, no-store'});
       }
       if(path==='/atlas/history')return json(await history(env,q,(await viewer(env,request))?.id??null,{text,integer}));
       const run=await runsRoute(env,ctx,url);
