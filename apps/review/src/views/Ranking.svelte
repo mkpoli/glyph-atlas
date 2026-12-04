@@ -6,6 +6,7 @@
   import { t, localize } from '../lib/i18n.svelte.js'
   import { useSession } from '../lib/session.svelte.js'
   import AwardBadgeIcon from '$components/AwardBadgeIcon.svelte'
+  import DailyTasksCard from '$components/DailyTasksCard.svelte'
   const session = useSession()
   const KINDS = ['all', 'reviews', 'written_forms', 'form_decisions', 'claims', 'rulings']
   let kind = $state('all'), items = $state([]), mine = $state(null), loading = $state(true), error = $state('')
@@ -63,6 +64,7 @@
     </div>
   </header>
 
+  {#if session.state.user}<DailyTasksCard />{/if}
   {#if mine && (mine.place || mine.all_total > 0)}
     <div class="ranking-me">
       <span class="ranking-me-place">{mine.place ? `#${number(mine.place)}` : '—'}</span>
