@@ -5032,6 +5032,18 @@ def test_site_state_tool_queries_live_glyphatlas_and_companion_sites(tmp_path, m
     assert len(all_sites["sites"]) == 7 and all(s["ok"] for s in all_sites["sites"])
 
 
+def test_pictures_fetches_linked_glyphatlas_crop_url(tmp_path, monkeypatch):
+    monkeypatch.setattr(fish_bot, "_site_json", lambda url, **_: {"image_url": "/atlas/media/abc.png"})
+    monkeypatch.setattr(fish_bot, "_site_get", lambda url, **_: (200, {}, PNG))
+    bot, _, store = make_bot(tmp_path)
+    t = fish_bot.now_ms()
+    store.add_event("$crop1", ROOM, "@alice:example", t, "大肥魚看看這個 https://glyphatlas.org/zh-Hant/crop/c_123", "m.text", backfilled=False)
+    rows = store.context(ROOM, t + 1000, 5)
+    pics = bot.pictures(rows, 2)
+    assert len(pics) == 1 and pics[0][0] == 0 and pics[0][1].startswith("data:image/png;base64,")
+
+
+
 
 
 
