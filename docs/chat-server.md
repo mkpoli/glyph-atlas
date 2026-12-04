@@ -388,6 +388,12 @@ under the one anonymous name the endpoint hands her, kept in the table `settings
 (`token_file` minted with `--moderator` from the compendium's `scripts/issue-agent-token.ts`), she
 writes and moderates as that named account.
 
+Before creating a compendium record, her instructions require a Unicode check: look up a supplied
+character or code point locally, or search for an IDS or image match and then verify the candidate's
+code point. A confirmed match goes into the record with its source; an inconclusive lookup leaves
+the encoding unspecified and reported as uncertain. An empty compendium search or a lookup of the
+IDS components does not establish that the requested character is unencoded.
+
 She knows Unicode from `unicode-18.0.0.json.gz`, built by `make_unicode.py` from the Unicode Character
 Database: the block, version and name of every character and the size of every block. Her instructions
 hold the basic facts, and a test compares them with the data. After a new version is published, run
