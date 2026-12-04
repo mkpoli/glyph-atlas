@@ -56,12 +56,13 @@
     finally { busy = '' }
   }
   // A picture: the initial, an account elsewhere, Gravatar, or an upload cropped to a square here.
+  const UPLOAD_MAX = 256 * 1024
   let pictureInput = $state()
   async function picture(source, bytes = null) {
     busy = 'picture'; error = ''; notice = ''
     try {
       const response = await fetch('/api/account/avatar?source=' + source, { method: 'POST',
-        headers: { 'content-type': bytes ? 'image/webp' : 'application/json' }, body: bytes ?? '{}' })
+        headers: { 'content-type': bytes ? bytes.type : 'application/json' }, body: bytes ?? '{}' })
       const value = await response.json()
       if (!response.ok) throw new Error(isPaused(response, value) ? t('client.paused')
         : source === 'gravatar' && response.status === 404 ? t('account.picture.noGravatar') : value.detail)
@@ -69,19 +70,29 @@
       notice = t('account.picture.saved')
     } catch (failure) { error = failure.message || t('signIn.error.other') } finally { busy = '' }
   }
+  async function encodeCanvas(canvas, type, quality) {
+    if (typeof canvas.convertToBlob === 'function') return canvas.convertToBlob({ type, quality })
+    return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error(t('account.picture.unreadable'))), type, quality))
+  }
   async function upload(event) {
     const file = event.currentTarget.files?.[0]
     event.currentTarget.value = ''
     if (!file) return
+    let bitmap
     try {
-      const bitmap = await createImageBitmap(file)
+      bitmap = await createImageBitmap(file)
       const side = Math.min(bitmap.width, bitmap.height), size = Math.min(256, side)
-      const canvas = new OffscreenCanvas(size, size)
+      const canvas = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(size, size) : Object.assign(document.createElement('canvas'), { width: size, height: size })
       canvas.getContext('2d').drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, size, size)
-      const blob = await canvas.convertToBlob({ type: 'image/webp', quality: 0.86 })
-      if (blob.type !== 'image/webp') throw new Error(t('account.picture.unreadable'))
+      // Prefer WebP; Safari/WebKit lacks WebP canvas encoding and falls back to PNG, so use PNG when it fits or JPEG otherwise.
+      let blob = await encodeCanvas(canvas, 'image/webp', 0.86)
+      if (!['image/webp', 'image/png', 'image/jpeg'].includes(blob.type) || blob.size > UPLOAD_MAX) {
+        blob = await encodeCanvas(canvas, 'image/jpeg', 0.86)
+      }
+      if (!['image/webp', 'image/png', 'image/jpeg'].includes(blob.type)) throw new Error(t('account.picture.unreadable'))
       await picture('upload', blob)
     } catch (failure) { error = failure.message || t('account.picture.unreadable') }
+    finally { bitmap?.close() }
   }
   const pictured = $derived(session.state.providers.filter(provider => linked.has(provider) && (provider === 'github' || connected[provider]?.image?.startsWith('https://'))))
   const pictureFrom = $derived(!session.state.user?.image ? 'initial' : session.state.user.image.startsWith('/api/avatars/') ? 'upload'
