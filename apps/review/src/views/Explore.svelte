@@ -39,6 +39,7 @@
   import { KEPT, frequent, runsWith } from '../lib/frequentRuns.js'
   import SiteLinks from '../components/SiteLinks.svelte'
   import RankingStrip from '../components/RankingStrip.svelte'
+  import Switch from '../components/Switch.svelte'
   import { catalogue, character, cropPixels, request, shuffleSeed, number, stored, remember, saveFile, graphemeCounts } from '../lib/client.js'
   import { paint } from '../lib/collageImage.js'
   import { holderName, licenceName } from '../lib/licence.js'
@@ -1659,10 +1660,9 @@
 
 <!-- Display switches for optional crop groups (withheld, reviewed, and already reported on Flagged). -->
 {#snippet displaySwitch(checked, label, count, onclick, title = undefined)}
-  <button type="button" class="display-switch" role="switch" aria-checked={checked} {title} {onclick}>
-    <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+  <Switch class="display-switch" size="sm" {checked} {title} {onclick}>
     <span class="switch-label">{label}</span>{#if count > 0}<small class="switch-count">{formatNumber(count)}</small>{/if}
-  </button>
+  </Switch>
 {/snippet}
 <!-- A crop's label in its script's colour; an unassigned crop says so instead. -->
 {#snippet tileLabel(item)}{#if isUnassigned(item)}{shownLabel(item)}{:else}<ScriptText text={item.label} />{/if}{/snippet}
@@ -1880,16 +1880,7 @@
   .view-settings,.view-actions,.view-toggles{display:flex;align-items:center;flex-wrap:wrap;gap:10px 12px}
   .view-toggles{padding-left:12px;border-left:1px solid var(--line)}
   .view-actions{margin-left:auto}
-  .display-switch{display:inline-flex;align-items:center;gap:7px;border:0;border-radius:6px;background:transparent;padding:4px 2px;font-size:12px;color:var(--muted);white-space:nowrap;cursor:pointer}
-  .display-switch:hover{color:var(--ink)}
-  .display-switch:focus-visible{outline:3px solid var(--focus-ring);outline-offset:2px}
-  .switch-track{position:relative;flex-shrink:0;width:30px;height:17px;border-radius:999px;background:var(--surface-sunken);box-shadow:inset 0 0 0 1px light-dark(var(--line), #5a5866);transition:background .18s,box-shadow .18s}
-  .switch-knob{position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:light-dark(var(--surface), #c9c7d2);box-shadow:0 1px 2px var(--shadow);transition:transform .18s cubic-bezier(.3,1.4,.5,1),background .18s}
-  .display-switch[aria-checked="true"]{color:var(--ink)}
-  .display-switch[aria-checked="true"] .switch-track{background:var(--accent-solid);box-shadow:inset 0 0 0 1px var(--accent-solid)}
-  .display-switch[aria-checked="true"] .switch-knob{transform:translateX(13px);background:var(--on-color)}
   .switch-count{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
-  @media(prefers-reduced-motion:reduce){.switch-track,.switch-knob{transition:none}}
   /* A narrower screen stacks each script's count under its name and shows the deal as an icon, so the
      scripts keep the first row. */
   @media(max-width:1240px){
