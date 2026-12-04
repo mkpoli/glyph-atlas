@@ -1560,8 +1560,9 @@
   {@const head = section.head}{@const tiles = sectionTiles(section)}{@const offered = sectionOffered(tiles)}{@const state = sectionChosen(selected, tiles, offered)}
   <div class="visual-grid-heading section-heading" class:book-heading={head.book}>
     {#if reviewer && tiles.length}<button class="section-select" role="checkbox" aria-disabled={!offered.length && state === 'none'} aria-checked={state === 'some' ? 'mixed' : state === 'all'} aria-label={`${t('bulk.selectUnreviewed')} · ${section.heading}`} title={t('bulk.selectUnreviewed')} onclick={() => chooseSection(tiles, offered)}><span aria-hidden="true">{state === 'all' ? '✓' : state === 'some' ? '–' : ''}</span></button>{/if}
-    {#if head.book?.page}<a class="book-title" href={localize('/books/' + encodeURIComponent(head.book.page))} lang="ja">{head.text}</a>{:else if head.book}<span class="book-title" lang={head.book.document === 'unrecorded' ? undefined : 'ja'}>{head.text}</span>{:else}<span>{section.heading}</span>{/if}
+    {#if head.book}<span class="book-title" lang={head.book.document === 'unrecorded' ? undefined : 'ja'}>{head.text}</span>{:else}<span>{section.heading}</span>{/if}
     {#if head.date}<span>{head.date}</span>{/if}{#if head.book}<span>{t('explore.meta.glyphs', { count: head.count })}</span>{/if}
+    {#if head.book?.page}<a class="book-page-link" href={localize('/books/' + encodeURIComponent(head.book.page))} aria-label={`${head.text} — ${t('nav.books')}`} title={`${head.text} — ${t('nav.books')}`}><span aria-hidden="true">↗</span></a>{/if}
     {#if state !== 'none'}<span class="section-count">{formatNumber(tiles.filter(item => selected.has(item.id)).length)} / {formatNumber(tiles.length)}</span>{/if}
   </div>
 {/snippet}
@@ -1799,11 +1800,14 @@
   .section-heading{display:flex;align-items:baseline;gap:10px}
   .book-heading{font-size:13px}
   .book-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;color:var(--ink)}
+  .book-page-link{flex:none;align-self:center;display:inline-flex;align-items:center;justify-content:center;padding:1px 6px;border:1px solid var(--line);border-radius:5px;font-size:12px;line-height:1.3;color:var(--muted);text-decoration:none;transition:background .12s,border-color .12s,color .12s}
+  .book-page-link:hover,.book-page-link:focus-visible{background:var(--accent-light);border-color:var(--accent-solid);color:var(--accent-solid)}
+  .book-page-link:focus-visible{outline:3px solid var(--focus-ring);outline-offset:2px}
   .section-heading > span:not(.book-title){font-variant-numeric:tabular-nums}
   .book-heading > span:not(.book-title),.section-count{flex:none}
-  .section-select{position:relative;flex:none;align-self:center;display:flex;align-items:center;justify-content:center;width:18px;height:18px;border:2px solid var(--muted);border-radius:5px;background:var(--surface);color:var(--on-color);font:700 11px/1 var(--ga-font-ui);padding:0}
+  .section-select{position:relative;flex:none;align-self:center;display:flex;align-items:center;justify-content:center;width:18px;height:18px;border:2px solid var(--muted);border-radius:5px;background:var(--surface);color:var(--on-color);font:700 11px/1 var(--ga-font-ui);padding:0;cursor:pointer;transition:background .12s,border-color .12s}
   .section-select::after{content:'';position:absolute;inset:-11px -8px}
-  .section-select:hover:not([aria-disabled="true"]){border-color:var(--accent-solid)}
+  .section-select:hover:not([aria-disabled="true"]){border-color:var(--accent-solid);background:var(--accent-light)}
   .section-select[aria-disabled="true"]{border-color:var(--line);cursor:default}
   .section-select:not([aria-checked="false"]){background:var(--accent-solid);border-color:var(--accent-solid)}
   .section-count{color:var(--ink)}
