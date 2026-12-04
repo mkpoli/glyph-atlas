@@ -10,6 +10,7 @@
   import ProviderIcon from '$components/ProviderIcon.svelte'
   import AwardBadgeIcon from '$components/AwardBadgeIcon.svelte'
   import SignIn from '$components/SignIn.svelte'
+  import Switch from '$components/Switch.svelte'
   const session = useSession()
   const NAMES = { github: 'GitHub', google: 'Google', discord: 'Discord', line: 'LINE', kakao: 'Kakao' }
   let name = $state(''), accounts = $state([]), keys = $state([]), sessions = $state([]), current = $state('')
@@ -215,15 +216,12 @@
         {#each PREF_TOGGLES as [key, label] (key)}
           <li>
             <span id={`pref-label-${key}`}>{t(`account.preferences.${label}`)}</span>
-            <button
-              type="button"
-              role="switch"
-              class="pref-switch"
-              aria-checked={Boolean(prefs[key])}
+            <Switch
+              checked={Boolean(prefs[key])}
               aria-labelledby={`pref-label-${key}`}
               disabled={busy === `pref:${key}`}
-              onclick={() => updatePref(key, !prefs[key])}
-            ><span class="pref-thumb" aria-hidden="true"></span></button>
+              onchange={value => updatePref(key, value)}
+            />
           </li>
         {/each}
         <li class="pref-tz-row">
@@ -312,7 +310,7 @@
   .account-list li:first-child { border-top: 0; }
   .account-list li > span:nth-child(2) { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .account-list small { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
-  .account-list button:not(.quiet-link) { font-size: 12px; padding: 7px 12px; }
+  .account-list button:not(.quiet-link):not([role='switch']) { font-size: 12px; padding: 7px 12px; }
   .method-avatar { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
   .method-icon { width: 18px; display: grid; place-items: center; flex-shrink: 0; }
   .picture-choices { display: flex; align-items: center; gap: 18px; }
@@ -324,11 +322,6 @@
   .session-dot.here { background: var(--good); box-shadow: 0 0 0 4px var(--good-light); }
   .pref-list li { justify-content: space-between; }
   .pref-list li > span:first-child, .pref-list li > label { flex: 1; min-width: 0; }
-  .pref-switch { width: 40px; height: 22px; padding: 2px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface-badge); display: inline-flex; align-items: center; cursor: pointer; flex-shrink: 0; transition: background .15s, border-color .15s; }
-  .pref-switch[aria-checked='true'] { background: var(--accent); border-color: var(--accent); }
-  .pref-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--surface); transition: transform .15s; }
-  .pref-switch[aria-checked='true'] .pref-thumb { transform: translateX(18px); }
-  @media (prefers-reduced-motion: reduce) { .pref-switch, .pref-thumb { transition: none; } }
   .pref-tz-row { flex-wrap: wrap; gap: 8px 12px; }
   .pref-tz-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .pref-tz-controls select { font-size: 12px; padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink); max-width: 240px; }
