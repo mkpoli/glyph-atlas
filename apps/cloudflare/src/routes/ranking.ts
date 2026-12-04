@@ -15,6 +15,7 @@
 // the count survives the events D1 lets go after 90 days. The ledger, form decisions and written forms
 // name their actor by its text (`actors.key`). Names come from ACCOUNTS (accounts.ts).
 import { IN_LIST, people } from '../accounts';
+import { getPreferences, hiddenFromRanking } from '../preferences';
 
 type Json = Record<string, any>;
 export type StandingRow = {
@@ -29,7 +30,34 @@ export type StandingRow = {
   total: number;
 };
 
+export const RANKING_KINDS = ['all', 'reviews', 'written_forms', 'form_decisions', 'claims', 'rulings'] as const;
+export type RankingKind = typeof RANKING_KINDS[number];
+
+const KIND_COLUMN: Record<RankingKind, keyof Pick<StandingRow, 'total' | 'reviews' | 'written_forms' | 'form_decisions' | 'claims' | 'rulings'>> = {
+  all: 'total',
+  reviews: 'reviews',
+  written_forms: 'written_forms',
+  form_decisions: 'form_decisions',
+  claims: 'claims',
+  rulings: 'rulings',
+};
+
+export class RankingError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function parseRankingKind(raw: string | null | undefined): RankingKind {
+  if (!raw || raw === 'all') return 'all';
+  if ((RANKING_KINDS as readonly string[]).includes(raw)) return raw as RankingKind;
+  throw new RankingError(400, `Unknown ranking kind: ${raw}`);
+}
+
 const LIMIT = 100;
+const FETCH_LIMIT = LIMIT + 20;
 const BATCH_SIZE = 50;
 // The ranking changes slowly, so the edge keeps each response a while.
 const TTL = 300;
@@ -60,9 +88,21 @@ export const standingsSourceQuery = () => `WITH work(actor,reviews,written_forms
 /** Top-N live query over the contribution contract (used before the first standings refresh and in parity tests). */
 export const rankingQuery = () => `${standingsSourceQuery()} LIMIT ${LIMIT}`;
 
-/** Indexed top-N read from materialized `standings`. */
-export const standingsQuery = () =>
-  `SELECT key,user,actor,reviews,written_forms,form_decisions,claims,rulings,total FROM standings ORDER BY total DESC,key LIMIT ${LIMIT}`;
+/** Indexed top-N read from materialized `standings` for a given kind. */
+export const standingsQuery = (kind: RankingKind = 'all', limit = LIMIT) => {
+  const col = KIND_COLUMN[kind];
+  const filter = kind === 'all' ? '' : ` WHERE ${col}>0`;
+  return `SELECT key,user,actor,reviews,written_forms,form_decisions,claims,rulings,total FROM standings${filter} ORDER BY ${col} DESC,key LIMIT ${limit}`;
+};
+
+/** Indexed rank-position queries for one contributor on `standings`. */
+export const standingPlaceQueries = (kind: RankingKind = 'all') => {
+  const col = KIND_COLUMN[kind];
+  return {
+    ahead: `SELECT count(*) AS n FROM standings WHERE ${col}>?`,
+    tied: `SELECT count(*) AS n FROM standings WHERE ${col}=? AND key<?`,
+  };
+};
 
 function standingChanged(prev: StandingRow | undefined, next: StandingRow): boolean {
   if (!prev) return true;
@@ -122,23 +162,102 @@ export function rankingRow(row: Json, place: number): Json {
     name: row.user ? row.name : null, image: named ? row.image : null };
 }
 
-/** The ranked rows with each user's name, picture and whether it is anonymous; a user ACCOUNTS no longer
- *  holds has none. Reads materialized `standings` once populated, falling back to `rankingQuery()` before first refresh. */
-export async function rankingRows(env: Env): Promise<Json[]> {
+/** The ranked rows with each user's name, picture and whether it is anonymous; users who opted out of
+ *  the public ranking are omitted, and a user ACCOUNTS no longer holds has no name. */
+export async function rankingRows(env: Env, kind: RankingKind = 'all'): Promise<Json[]> {
+  const col = KIND_COLUMN[kind];
   const stamp = await env.ATLAS.prepare('SELECT value FROM site WHERE key=?').bind(STANDINGS_STAMP_KEY).first<{ value: string }>();
-  const rows = (await env.ATLAS.prepare(stamp ? standingsQuery() : rankingQuery()).all<Json>()).results;
-  const named = await people(env, rows.map(row => row.user));
-  return rows.map((row, i) => {
+  let rows: StandingRow[];
+  if (stamp) {
+    rows = (await env.ATLAS.prepare(standingsQuery(kind, FETCH_LIMIT)).all<StandingRow>()).results;
+  } else {
+    const live = (await env.ATLAS.prepare(standingsSourceQuery()).all<StandingRow>()).results;
+    rows = live
+      .filter(row => row[col] > 0)
+      .sort((a, b) => (b[col] - a[col]) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+      .slice(0, FETCH_LIMIT);
+  }
+  const hidden = await hiddenFromRanking(env, rows.map(row => row.user));
+  const visible = rows.filter(row => !row.user || !hidden.has(row.user)).slice(0, LIMIT);
+  const named = await people(env, visible.map(row => row.user));
+  return visible.map((row, i) => {
     const person = row.user ? named.get(row.user) : undefined;
-    return rankingRow({ ...row, name: person?.name ?? null, image: person?.image ?? null, anonymous: person?.anonymous ? 1 : 0 }, i + 1);
+    return rankingRow({ ...row, total: row[col], name: person?.name ?? null, image: person?.image ?? null, anonymous: person?.anonymous ? 1 : 0 }, i + 1);
   });
 }
 
+/** One signed-in user's own standing and 1-based place for `kind`, even if outside the top 100 or hidden publicly. */
+export async function rankingMe(env: Env, userId: string, kind: RankingKind = 'all'): Promise<Json> {
+  const col = KIND_COLUMN[kind];
+  const [stamp, prefs] = await Promise.all([
+    env.ATLAS.prepare('SELECT value FROM site WHERE key=?').bind(STANDINGS_STAMP_KEY).first<{ value: string }>(),
+    getPreferences(env, userId),
+  ]);
+  const hidden = !prefs.public_ranking;
+
+  if (stamp) {
+    const row = await env.ATLAS.prepare(
+      'SELECT key,user,actor,reviews,written_forms,form_decisions,claims,rulings,total FROM standings WHERE user=?',
+    ).bind(userId).first<StandingRow>();
+    if (!row || row[col] <= 0) {
+      return {
+        kind, place: null, total: 0,
+        reviews: row?.reviews ?? 0, written_forms: row?.written_forms ?? 0,
+        form_decisions: row?.form_decisions ?? 0, claims: row?.claims ?? 0,
+        rulings: row?.rulings ?? 0, all_total: row?.total ?? 0, hidden,
+      };
+    }
+    const queries = standingPlaceQueries(kind);
+    const [ahead, tied] = await env.ATLAS.batch<{ n: number }>([
+      env.ATLAS.prepare(queries.ahead).bind(row[col]),
+      env.ATLAS.prepare(queries.tied).bind(row[col], row.key),
+    ]);
+    const place = (ahead.results[0]?.n ?? 0) + (tied.results[0]?.n ?? 0) + 1;
+    return {
+      kind, place, total: row[col],
+      reviews: row.reviews, written_forms: row.written_forms,
+      form_decisions: row.form_decisions, claims: row.claims,
+      rulings: row.rulings, all_total: row.total, hidden,
+    };
+  }
+
+  const live = (await env.ATLAS.prepare(standingsSourceQuery()).all<StandingRow>()).results;
+  const mine = live.find(row => row.user === userId);
+  if (!mine || mine[col] <= 0) {
+    return {
+      kind, place: null, total: 0,
+      reviews: mine?.reviews ?? 0, written_forms: mine?.written_forms ?? 0,
+      form_decisions: mine?.form_decisions ?? 0, claims: mine?.claims ?? 0,
+      rulings: mine?.rulings ?? 0, all_total: mine?.total ?? 0, hidden,
+    };
+  }
+  const ranked = live
+    .filter(row => row[col] > 0)
+    .sort((a, b) => (b[col] - a[col]) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  const place = ranked.findIndex(row => row.key === mine.key) + 1;
+  return {
+    kind, place: place > 0 ? place : null, total: mine[col],
+    reviews: mine.reviews, written_forms: mine.written_forms,
+    form_decisions: mine.form_decisions, claims: mine.claims,
+    rulings: mine.rulings, all_total: mine.total, hidden,
+  };
+}
+
+/** Purge cached public ranking responses across all kinds (e.g. when a user toggles public_ranking). */
+export async function purgeRankingCache(origin: string): Promise<void> {
+  const keys = [
+    new Request(`${origin}/api/ranking`),
+    ...RANKING_KINDS.map(kind => new Request(`${origin}/api/ranking?kind=${kind}`)),
+  ];
+  await Promise.all(keys.map(key => caches.default.delete(key).catch(() => false)));
+}
+
 export async function ranking(env: Env, url: URL, ctx: ExecutionContext): Promise<Response> {
-  const key = new Request(`${url.origin}/api/ranking`);
+  const kind = parseRankingKind(url.searchParams.get('kind'));
+  const key = new Request(`${url.origin}/api/ranking?kind=${kind}`);
   const cached = await caches.default.match(key);
   if (cached) return cached;
-  const response = Response.json({ items: await rankingRows(env), at: new Date().toISOString() },
+  const response = Response.json({ kind, items: await rankingRows(env, kind), at: new Date().toISOString() },
     { headers: { 'cache-control': `public, max-age=${TTL}` } });
   ctx.waitUntil(caches.default.put(key, response.clone()));
   return response;
