@@ -275,11 +275,11 @@ function relatedTo(object: CharacterObject | null, char: string) {
  *  characters writes (后: 後), `writers` the forms of that kind that write its family head's grapheme,
  *  each `shared` when it writes something else too; `own` is false for a form with no character of its
  *  own. Each row counts the character's crops here and in the corpus. */
-async function variantsOf(env: Env, ctx: ExecutionContext, origin: string, card: Card, version: string, claimed: Claimed) {
+async function variantsOf(env: Env, ctx: ExecutionContext, origin: string, card: Card, version: string, claimed: Claimed, includeDerived = true) {
   const char = card.detail.char, object = card.object;
-  return edge(ctx, new Request(`${origin}/layers/variants?c=${encodeURIComponent(char)}&v=${encodeURIComponent(`${TOTALS_SHAPE}:${version}`)}`), async () => {
+  return edge(ctx, new Request(`${origin}/layers/variants?c=${encodeURIComponent(char)}&v=${encodeURIComponent(`${TOTALS_SHAPE}:${version}`)}${includeDerived ? '' : '&d=0'}`), async () => {
     const { shown, related } = relatedTo(object, char), byChar = new Set(related);
-    const derived = object ? derivedOf(object) : [];
+    const derived = includeDerived && object ? derivedOf(object) : [];
     const chars = [...shown.map(entry => entry.char), ...derived.filter(entry => entry.encoded).map(entry => entry.char)];
     const ids = new Map(chars.flatMap(c => { const id = card.object && Object.hasOwn(card.object.ids, c) ? card.object.ids[c] : null; return id === null ? [] : [[c, id] as const] }));
     // Characters of another script the site's table gives as writing this grapheme (事: ヿ), and for
@@ -1038,7 +1038,8 @@ export async function characterPage(env: Env, ctx: ExecutionContext, url: URL, v
   // Counts are the publication's and the reviews since: a card built after its generation moved and before
   // its pointer did is the last one's.
   const counted = `${(await currentPointer(env)).pub}:${version}`;
-  const [variants, words, usage] = await Promise.all([variantsOf(env, ctx, url.origin, card, counted, claimed),
+  const includeDerived = url.searchParams.get('derived') !== '0';
+  const [variants, words, usage] = await Promise.all([variantsOf(env, ctx, url.origin, card, counted, claimed, includeDerived),
     wordsOf(env, ctx, url.origin, detail.char, version), familyUsage(env, ctx, url.origin, card, counted, claimed)]);
   // A card with no `members` keeps none: an empty list would read as a family with no forms.
   const listed = detail.grapheme?.members;

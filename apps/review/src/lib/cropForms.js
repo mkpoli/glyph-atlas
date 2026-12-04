@@ -26,10 +26,19 @@ const derivedEntry = item => ({ ...entry(item), code_point: item.code_point ?? n
 const carriedEntry = item => ({ char: item.char, code_point: null, script: 'han', lang: '', form: item.form, count: item.count, corpus_count: item.corpus_count })
 
 const HAN = /^\p{Script=Han}$/u
-const cards = new Map()
+const cards = new Map(), derivedCards = new Map()
 // A description or a figure claimed on a crop, or taken back, changes its grapheme's forms, so the cards
 // read here are read again. A character of its own is on its cards whatever is claimed.
-const formClaimed = (...values) => { if (values.some(value => [...value ?? ''].length > 1)) cards.clear() }
+const formClaimed = (...values) => { if (values.some(value => [...value ?? ''].length > 1)) { cards.clear(); derivedCards.clear() } }
+/** Derived forms of `char`, read on demand when the form picker opens (avoids downloading large derived lists on initial crop open). */
+export function listDerivedForms(char) {
+  if (!char) return Promise.resolve([])
+  if (!derivedCards.has(char)) {
+    const read = readCard(pointOf(char)).then(card => (card?.variants?.derived ?? []).map(derivedEntry), error => error?.status === 404 ? [] : Promise.reject(error))
+    derivedCards.set(char, read.catch(error => { derivedCards.delete(char); throw error }))
+  }
+  return derivedCards.get(char)
+}
 /** A save claimed `values` on `crop`, or took them back: the form it had then may be no one's now. */
 export const formSaved = (crop, ...values) => formClaimed(...values, ...formNames(crop.form))
 /**
@@ -51,7 +60,7 @@ export function listForms(char) {
   if (!char) return Promise.resolve({ members: [], variants: [], related: [], derived: [], alike: [], family: [] })
   if (!cards.has(char)) {
     // A sequence the table has no card for (ツ + U+309A) offers itself alone.
-    const card = readCard(pointOf(char)).catch(error => error?.status === 404 ? null : Promise.reject(error))
+    const card = readCard(pointOf(char), 'none', { derived: false }).catch(error => error?.status === 404 ? null : Promise.reject(error))
     // Figures are offered once their font is loaded, since without it they all look like `char`. Only
     // a Han character has regional shapes. A failed read leaves its forms out of this answer, which is
     // not kept, and the card's forms still come.

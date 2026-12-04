@@ -23,7 +23,7 @@
   import { graphemeLabel, labelParts, labelSize } from '$worker/graphemeLabel.ts'
   import ScriptText from '../components/ScriptText.svelte'
   import ScriptLine from '../components/ScriptLine.svelte'
-  import { catalogue, character, cropPixels, randomSeed, request, remember, stored, number, suggestionsFor } from '../lib/client.js'
+  import { catalogue, character, cropPixels, randomSeed, request, remember, stored, number, suggestionsBoth } from '../lib/client.js'
   import { cropDetails } from '../lib/cropDetails.js'
   import { preferences } from '../lib/preferences.svelte.js'
   import { keptCrops, keptState, keyOf } from '../lib/outbox.svelte.js'
@@ -793,8 +793,9 @@
       }
     }
     // Settle each source independently so the faster answer is usable at once.
-    suggestionsFor(item, 'context').then(result => keep('context', result))
-    const result = await suggestionsFor(item)
+    const both = suggestionsBoth(item)
+    both.context.then(result => keep('context', result))
+    const result = await both.visual
     keep('visual', result)
   }
   /** Take a skipped crop back into the round: nobody has decided about it yet. */

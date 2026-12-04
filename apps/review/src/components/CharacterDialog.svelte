@@ -21,7 +21,7 @@
   import { labelParts } from '$worker/graphemeLabel.ts'
   import FavouriteButton from './FavouriteButton.svelte'
   import { onMount, untrack, tick } from 'svelte'
-  import { cropPixels, request, suggestionsFor } from '../lib/client.js'
+  import { cropPixels, request, suggestionsBoth } from '../lib/client.js'
   import { forgetCrop, readCrop } from '../lib/cropCache.js'
   import { keepCurrentRecord } from '../lib/inspectQueue.js'
   import { decision, isSingle, offersSuggestions, greetSuggestions, toggleIssue } from '../lib/issues.js'
@@ -168,9 +168,10 @@
     asked = true
     const result = data, current = generation
     contextSuggesting = true
-    suggestionsFor(result, 'context').then(value => { if (!closed && current === generation) { contextSuggestions = value; contextSuggesting = false } })
     suggesting = true
-    suggestionsFor(result).then(value => { if (!closed && current === generation) { suggestions = value; suggesting = false } })
+    const both = suggestionsBoth(result)
+    both.context.then(value => { if (!closed && current === generation) { contextSuggestions = value; contextSuggesting = false } })
+    both.visual.then(value => { if (!closed && current === generation) { suggestions = value; suggesting = false } })
   })
   // Only the first load, of the crop the page was rendered for, starts from `initial`.
   let preloaded = first
