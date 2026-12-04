@@ -356,6 +356,26 @@ KNOWN: tuple[dict[str, Any], ...] = (
                 "廣韻 tables (scripts/cut_stream_headwords.py). A label is the 澤存堂本 table's headword; the Song print may show a variant of it.",
     },
     {
+        "name": "guangyun-chongxiu",
+        "note": "大宋重修廣韻（古逸叢書覆宋本，五卷，Wikimedia Commons 重修廣韻卷一–卷五）headwords aligned against nk2028's "
+                "廣韻 tables (scripts/cut_stream_headwords.py).",
+    },
+    {
+        "name": "longkan-nlk",
+        "note": "新修龍龕手鑑（朝鮮刻本，三冊，韓國國立中央圖書館藏 CNTS-00047969657）headwords aligned against qingque-data's 龍龕手鏡 table "
+                "(scripts/cut_table_headwords.py).",
+    },
+    {
+        "name": "longkan-shanghai",
+        "note": "龍龕手鑑（四卷彩繪舊抄本，上海圖書館藏 Shanghai_龍龕手鑑四卷）headwords aligned against qingque-data's 龍龕手鏡 table "
+                "(scripts/cut_table_headwords.py).",
+    },
+    {
+        "name": "leipian-naj",
+        "note": "類篇（清康熙四十五年 1706 揚州詩局刻本，二十四冊，国立公文書館内閣文庫藏 NAJDA-278-0093）headwords aligned against "
+                "Kanseki Repository KR1j0029 (scripts/cut_stream_headwords.py).",
+    },
+    {
         "name": "yupian-yuan",
         "note": "大廣益會玉篇（元延祐二年 1315 圓沙書院刻本，中國國家圖書館藏・中華再造善本影印）headwords matched against HDIC's "
                 "Songben Yupian radicals (scripts/cut_radical_headwords.py).",
