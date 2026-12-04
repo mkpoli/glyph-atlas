@@ -87,14 +87,24 @@
               <h2>{entry.title}</h2>
               <span class="version-tag">{entry.latest}</span>
             </div>
-            {#if entry.huggingface_repo}
-              <a
-                class="hf-link"
-                href={`https://huggingface.co/datasets/${entry.huggingface_repo}`}
-                target="_blank"
-                rel="noopener"
-              >{t('datasets.huggingface')}</a>
-            {/if}
+            <div class="mirror-links">
+              {#if entry.huggingface_repo}
+                <a
+                  class="hf-link"
+                  href={`https://huggingface.co/datasets/${entry.huggingface_repo}`}
+                  target="_blank"
+                  rel="noopener"
+                >{t('datasets.huggingface')}</a>
+              {/if}
+              {#if entry.kaggle_dataset}
+                <a
+                  class="hf-link"
+                  href={`https://www.kaggle.com/datasets/${entry.kaggle_dataset}`}
+                  target="_blank"
+                  rel="noopener"
+                >{t('datasets.kaggle')}</a>
+              {/if}
+            </div>
           </div>
 
           <dl class="stat-row">
@@ -190,6 +200,7 @@
   .card-head > div { display: flex; align-items: baseline; gap: 10px; }
   .card-head h2 { font-size: 20px; font-weight: 600; }
   .version-tag { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; color: var(--muted); padding: 2px 7px; border: 1px solid var(--line); border-radius: 4px; }
+  .mirror-links { display: flex; flex-wrap: wrap; gap: 8px; }
   .hf-link { font-size: 12px; padding: 6px 11px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-subtle); }
   .hf-link:hover { border-color: var(--line-strong); }
   .stat-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }

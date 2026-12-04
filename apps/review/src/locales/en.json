@@ -1502,5 +1502,6 @@
   "shortcuts.save": "Confirm / save",
   "shortcuts.navigate": "Previous / next crop",
   "shortcuts.forms": "Choose form",
-  "shortcuts.issues": "Report problem"
+  "shortcuts.issues": "Report problem",
+  "datasets.kaggle": "Kaggle"
 }

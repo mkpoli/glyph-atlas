@@ -1432,5 +1432,6 @@
   "shortcuts.save": "确认/保存",
   "shortcuts.navigate": "上一个/下一个裁切",
   "shortcuts.forms": "选择字形",
-  "shortcuts.issues": "报告问题"
+  "shortcuts.issues": "报告问题",
+  "datasets.kaggle": "Kaggle"
 }
