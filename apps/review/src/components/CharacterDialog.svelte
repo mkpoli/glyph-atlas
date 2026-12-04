@@ -2,6 +2,7 @@
   import ContributionTerms from './ContributionTerms.svelte'
   import ProductionBadge, { productionLabel } from './ProductionBadge.svelte'
   import SourceCredit from './SourceCredit.svelte'
+  import CropChanges from './CropChanges.svelte'
   import { pageLink } from '../lib/licence.js'
   import StyleField from './StyleField.svelte'
   import { setStyle } from '../lib/cropStyle.js'
@@ -473,7 +474,7 @@
             {#if editingBox}<p class="crop-keys" id="crop-keys">{t('character.crop.keys')}<button type="button" disabled={busy} onclick={endCrop}>{t('character.crop.doneAdjusting')}</button></p>{/if}
           {:else}<div class="figure-note">{t('character.image.unavailable')}</div>{/if}
         </div>
-        <div class="credit-beside"><SourceCredit item={data} /></div>
+        <div class="credit-beside"><SourceCredit item={data} /><CropChanges changes={data?.changes} /></div>
       </div>
       <div class="inspector-right">
         <div class="inspector-production">{#if productionLabel(data)}<ProductionBadge item={data} />{/if}</div>
@@ -489,7 +490,7 @@
         {#if badCrop && redrawable(data) && (box || !editingBox)}<div class="crop-change">{#if box}{t('character.crop.adjusted')}<button type="button" disabled={busy} onclick={() => box = null}>{t('common.reset')}</button>{:else}<button type="button" class="quiet-link adjust-crop" disabled={busy || editingBox} onclick={beginCrop}>{t('character.crop.adjust')}</button>{/if}</div>{/if}
         <SimilarCrops id={data.id} label={data.written_character ?? data.label} ready={fresh && (loaded || unavailable)} />
       </div>
-      <div class="credit-after"><SourceCredit item={data} /></div>
+      <div class="credit-after"><SourceCredit item={data} /><CropChanges changes={data?.changes} /></div>
     {:else if !error}<div class="inspector-page"><div class="inspector-figure shimmer"></div></div><div class="inspector-right"><div class="inspector-skeleton"></div></div>{/if}
   </div>
   <footer class="inspector-savebar">

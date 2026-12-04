@@ -1642,7 +1642,7 @@
     <h1 class="visually-hidden">{flagged ? t('explore.heading.flagged') : subject ? galleryTitle(subject) : t('explore.heading.atlas')}</h1>
     <SiteLinks />
     {#if picked}
-      <div class="collection-meta"><span class="live-dot"></span><span>{t('explore.meta.glyphs', { count: pageCount })}</span><span class="meta-divider">/</span><span>{expand === "grapheme" ? t('explore.meta.characters', { count: picked.grapheme?.character_count ?? 1 }) : expand === "variants" ? t('explore.meta.characters', { count: 1 + (picked.variants?.items?.length ?? 0) }) : t('explore.meta.characters', { count: 1 })}</span></div>
+      <div class="collection-meta"><span class="live-dot"></span><span>{t('explore.meta.glyphs', { count: pageCount })}</span><span class="meta-divider">/</span><span>{expand === "grapheme" ? t('explore.meta.characters', { count: picked.grapheme?.character_count ?? 1 }) : expand === "variants" ? t('explore.meta.characters', { count: 1 + (picked.variants?.items?.length ?? 0) }) : t('explore.meta.characters', { count: 1 })}</span>{#if picked.char}<span class="meta-divider">/</span><a class="quiet-link" href={localize('/history') + '?label=' + encodeURIComponent(picked.char)}>{t('nav.history')} ↗</a>{/if}</div>
     {:else}
       <button type="button" class="collection-meta meta-button" onclick={event => session.showProgress(event.currentTarget)} title={t('explore.collectionProgress')}>
         <span class="live-dot"></span>
