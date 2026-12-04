@@ -4622,6 +4622,8 @@ def test_recap_prompt_includes_community_and_tools_orientation():
 def test_chat_system_instructs_fallback_compendium_lookups():
     assert "alternative IDS decomposition" in fish_bot.PERSONA_PROMPT
     assert "rare_find_similar_records" in fish_bot.PERSONA_PROMPT
+    assert "already encoded in Unicode" in fish_bot.PERSONA_PROMPT
+    assert "homograph or variant" in fish_bot.PERSONA_PROMPT
 
 
 def test_http_402_raises_spend_error_without_retries_and_clears_typing(tmp_path, monkeypatch):
