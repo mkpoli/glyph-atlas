@@ -21,6 +21,10 @@ const pageAddress = (of, codePoint, { scope = null, visual = '', style = '', ord
 /** The page of one character, with the scope (`variants`), style group, order and years it is shown with. */
 export const characterAddress = (codePoint, shown = {}) => pageAddress('character', codePoint, shown)
 
+/** The page of a structure (構形), optionally scoped to one grapheme's forms and crops. */
+export const structureAddress = (id, grapheme = '') =>
+  `/structure/${encodeURIComponent(id)}` + (grapheme ? `?grapheme=${encodeURIComponent(grapheme)}` : '')
+
 /** The page of a grapheme, by its key and the text it is shown as, with the visual group, style group,
  * order and years it is shown with; a member's key leads to its grapheme's page. A grapheme of more than
  * one character has no page of its own, so its address narrows the collection to it. */

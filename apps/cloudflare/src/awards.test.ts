@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'bun:test';
+import { Database } from 'bun:sqlite';
+import { readdirSync, readFileSync } from 'node:fs';
+import { d1 } from './forms.test';
+import { finishForgetting } from './accounts';
+import { grantAwards, topBadgesForUsers, userAwards, userAwardsQuery } from './awards';
+import { updatePreferences } from './preferences';
+import { rankingRows } from './routes/ranking';
+
+function migrated(dir: string) {
+  const db = new Database(':memory:');
+  const migrations = new URL(`../${dir}/`, import.meta.url);
+  for (const file of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort()) {
+    db.exec(readFileSync(new URL(file, migrations), 'utf8'));
+  }
+  return db;
+}
+
+function setup() {
+  const atlas = migrated('migrations-atlas');
+  const accounts = migrated('migrations-accounts');
+  const at = '2026-12-04T00:00:00.000Z';
+  accounts.prepare(`INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,?,?)`)
+    .run('u1', 'Ada', 'ada@example.test', at, at);
+  accounts.prepare(`INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,?,?)`)
+    .run('u2', 'Bea', 'bea@example.test', at, at);
+
+  atlas.exec(`
+    INSERT INTO site(key,value) VALUES('standings_at','${at}');
+    INSERT INTO standings(key,user,actor,reviews,written_forms,form_decisions,claims,rulings,total,updated_at) VALUES
+      ('u1','u1','u1',120,2,0,1,0,123,'${at}'),
+      ('u2','u2','u2',5,0,0,0,0,5,'${at}'),
+      ('actor:old',NULL,'old',50,0,0,0,0,50,'${at}');
+  `);
+  const env = {
+    ATLAS: d1(atlas),
+    ACCOUNTS: d1(accounts),
+    MEDIA: { list: async () => ({ objects: [], truncated: false }), delete: async () => {} },
+  } as unknown as Env;
+  return { atlas, accounts, env };
+}
+
+describe('retroactive awards and badges', () => {
+  it('grants retroactive badges at launch, keeps earned badges permanently, and grants new ones later', async () => {
+    const { atlas, env } = setup();
+    const launch = await grantAwards(env, '2026-12-04T12:17:00.000Z');
+    expect(launch.retro).toBe(true);
+    expect(launch.granted).toBeGreaterThan(0);
+
+    const u1 = await userAwards(env, 'u1');
+    expect(u1.launch_at).toBe('2026-12-04T12:17:00.000Z');
+    const u1Ids = u1.items.map(i => i.badge);
+    expect(u1Ids).toContain('founding_contributor');
+    expect(u1Ids).toContain('decisions_50');
+    expect(u1Ids).toContain('reviews_100');
+    expect(u1Ids).toContain('forms_1');
+    expect(u1Ids).toContain('claims_1');
+    expect(u1.items.every(i => i.retro)).toBe(true);
+
+    // Repeating with no changes writes nothing.
+    expect(await grantAwards(env, '2026-12-04T13:17:00.000Z')).toEqual({ granted: 0, retro: false });
+
+    // Lowering u1's standing later does NOT revoke already-earned badges.
+    atlas.exec(`UPDATE standings SET reviews=1, total=1 WHERE key='u1'`);
+    expect(await grantAwards(env, '2026-12-04T14:17:00.000Z')).toEqual({ granted: 0, retro: false });
+    expect((await userAwards(env, 'u1')).items.map(i => i.badge)).toEqual(u1Ids);
+
+    // u2 crosses a new threshold post-launch -> granted with retro = false (no founding_contributor).
+    atlas.exec(`UPDATE standings SET reviews=12, total=12 WHERE key='u2'`);
+    expect(await grantAwards(env, '2026-12-04T15:17:00.000Z')).toEqual({ granted: 2, retro: false });
+    const u2 = await userAwards(env, 'u2');
+    const dec10 = u2.items.find(i => i.badge === 'decisions_10');
+    expect(dec10).toMatchObject({ badge: 'decisions_10', retro: false, at: '2026-12-04T15:17:00.000Z' });
+  });
+
+  it('shows top badge on public ranking only when public_badges is opted in and cleans up on deletion', async () => {
+    const { atlas, accounts, env } = setup();
+    await grantAwards(env, '2026-12-04T12:17:00.000Z');
+
+    // Default public_badges = false -> omitted from ranking rows.
+    const before = await rankingRows(env, 'all');
+    expect(before.find(r => r.user === 'u1')?.badge).toBeUndefined();
+
+    // Opt in -> highest-ranked badge appears on u1's ranking row.
+    await updatePreferences(env, 'u1', { public_badges: true });
+    const after = await rankingRows(env, 'all');
+    expect(after.find(r => r.user === 'u1')?.badge).toBe('founding_contributor');
+    expect(after.find(r => r.user === 'u2')?.badge).toBeUndefined();
+    expect((await topBadgesForUsers(env, ['u1'])).get('u1')).toBe('founding_contributor');
+
+    // Deleting u1 removes their awards via finishForgetting.
+    accounts.exec(`DELETE FROM "user" WHERE id='u1'; INSERT INTO forgotten(user,at) VALUES('u1','2026-12-04T16:00:00.000Z')`);
+    await finishForgetting(env);
+    expect(atlas.query("SELECT count(*) AS n FROM awards WHERE user='u1'").get()).toEqual({ n: 0 });
+  });
+
+  it('reads user awards by index without a temp b-tree', () => {
+    const { atlas } = setup();
+    const plan = (atlas.query(`EXPLAIN QUERY PLAN ${userAwardsQuery()}`).all('u1') as { detail: string }[])
+      .map(r => r.detail).join(' | ');
+    expect(plan).toContain('awards_user_at');
+    expect(plan).not.toContain('TEMP B-TREE');
+  });
+});

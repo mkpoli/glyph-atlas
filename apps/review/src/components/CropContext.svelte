@@ -181,8 +181,8 @@
     if (event.ctrlKey || event.metaKey || event.altKey) return
     const directions = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }
     // While editing, the arrows move the box a few screen pixels, and with Shift grow or shrink it from
-    // its right and bottom; Escape leaves the editing.
-    if (editing && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onexit?.(); return }
+    // its right and bottom; Enter or Escape leaves the editing.
+    if (editing && (event.key === 'Escape' || event.key === 'Enter')) { event.preventDefault(); event.stopPropagation(); onexit?.(); return }
     if (editing && directions[event.key] && crop) {
       event.preventDefault(); event.stopPropagation()
       // A step is a few screen pixels, and never less than one page pixel, which is what a box is kept in.

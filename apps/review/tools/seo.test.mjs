@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { compile } from 'svelte/compiler'
 import { render } from 'svelte/server'
 import * as seo from '../src/lib/seo.js'
-const { indexCollection } = seo
+const { cropMeta, indexCollection } = seo
 mock.module('$lib/seo.js', () => seo)
 mock.module('$lib/citation.js', () => ({ galleryName: shown => shown.char, galleryTitle: shown => shown.char }))
 
@@ -146,5 +146,58 @@ describe('search indexing', () => {
     expect(seoGroup).toContain('Disallow: /sequence/\n')
     expect(seoGroup).toContain('Disallow: /*/sequence/')
     expect(seoGroup).not.toContain('Allow: /atlas/media/')
+  })
+})
+
+describe('crop page metadata', async () => {
+  const en = JSON.parse(await readFile(new URL('../src/locales/en.json', import.meta.url), 'utf8'))
+  const ja = JSON.parse(await readFile(new URL('../src/locales/ja.json', import.meta.url), 'utf8'))
+  const fmt = catalogue => (key, params = {}) =>
+    catalogue[key].replace(/\{(\w+)\}/g, (_, name) => params[name])
+
+  it('uses the character and source for an assigned crop', () => {
+    const record = { label: 'あ', written_character: 'あ', source: { title: '源氏物語', holder: '国文学研究資料館' }, licence: 'CC BY-SA 4.0' }
+    expect(cropMeta(record, fmt(en))).toEqual({
+      title: 'あ · 源氏物語',
+      description: 'あ in 源氏物語 · 国文学研究資料館 · CC BY-SA 4.0',
+    })
+    expect(cropMeta(record, fmt(ja))).toEqual({
+      title: 'あ · 源氏物語',
+      description: '源氏物語の「あ」 · 国文学研究資料館 · CC BY-SA 4.0',
+    })
+  })
+
+  it('names the grapheme without quoting the unassigned status when an unassigned crop has a grapheme', () => {
+    const record = { id: 'codh:1', label: 'は', written_character: null, identity_status: 'unassigned', grapheme: 'U+306F',
+      source: { title: '源氏物語', holder: '国文学研究資料館' }, licence: 'CC BY-SA 4.0' }
+    expect(cropMeta(record, fmt(en))).toEqual({
+      title: 'Unassigned crop of は · 源氏物語',
+      description: 'Unassigned crop of は in 源氏物語 · 国文学研究資料館 · CC BY-SA 4.0',
+    })
+    expect(cropMeta(record, fmt(ja))).toEqual({
+      title: '「は」の未割り当ての切り出し · 源氏物語',
+      description: '源氏物語にある「は」の未割り当ての切り出し · 国文学研究資料館 · CC BY-SA 4.0',
+    })
+    expect(cropMeta({ ...record, source: null, holder: null, licence: 'unknown' }, fmt(en))).toEqual({
+      title: 'Unassigned crop of は',
+      description: 'Unassigned crop of は',
+    })
+  })
+
+  it('uses unassigned-crop wording without a character when an unassigned crop has no grapheme, and omits unknown licence', () => {
+    const record = { id: 'krm:1', label: '〓', written_character: null, identity_status: 'unassigned',
+      source: { title: '大蔵経', holder: '国立国会図書館' }, licence: 'unknown' }
+    expect(cropMeta(record, fmt(en))).toEqual({
+      title: 'Unassigned crop · 大蔵経',
+      description: 'Unassigned crop in 大蔵経 · 国立国会図書館',
+    })
+    expect(cropMeta(record, fmt(ja))).toEqual({
+      title: '未割り当ての切り出し · 大蔵経',
+      description: '大蔵経の未割り当ての切り出し · 国立国会図書館',
+    })
+    expect(cropMeta({ id: 'krm:2', label: '〓', written_character: null, identity_status: 'unassigned' }, fmt(en))).toEqual({
+      title: 'Unassigned crop',
+      description: 'Unassigned crop',
+    })
   })
 })

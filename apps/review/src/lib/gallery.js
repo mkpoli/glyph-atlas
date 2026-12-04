@@ -17,8 +17,8 @@ export function styleCounts(...lists) {
   return Object.fromEntries(STYLE_GROUPS.map(group => [group, lists.reduce((sum, counts) => sum + (counts[group] ?? 0), 0)]))
 }
 
-/** An address's order (`year`, oldest first, or `book`, grouped by the books the crops come from) and year range (`1601-1700`, or `undated`), or '' for none. */
-export const orderParam = value => ['year', 'book'].includes(value) ? value : ''
+/** An address's order (`year`, oldest first, `book`, grouped by book, or `structure`, grouped by 構形 and form on a grapheme page) and year range (`1601-1700`, or `undated`), or '' for none. */
+export const orderParam = value => ['year', 'book', 'structure'].includes(value) ? value : ''
 export function yearsParam(value) {
   if (value === 'undated') return value
   const found = /^(-?\d{1,4})-(-?\d{1,4})$/.exec(value ?? '')
@@ -52,8 +52,11 @@ export async function cardGallery(card, expand, { visual = '', style = '', order
   const codePoint = card.code_point
   style = styleParam(style)
   // A variants widening lists each character in turn, and is placed by style alone.
-  order = expand === 'variants' ? '' : orderParam(order); years = expand === 'variants' ? '' : yearsParam(years)
-  const dated = { order: order || undefined, years: years || undefined }
+  const rawOrder = orderParam(order)
+  order = expand === 'variants' ? '' : rawOrder === 'structure' && expand !== 'grapheme' ? '' : rawOrder
+  years = expand === 'variants' ? '' : yearsParam(years)
+  if (order === 'structure') visual = ''
+  const dated = { order: order === 'year' ? 'year' : undefined, years: years || undefined }
   if (order === 'book') {
     const found = await bookGallery(codePoint, { scope: bookScope(expand), style: style || undefined, years: dated.years }, options)
     const { books, local, corpus } = bookPage(found)

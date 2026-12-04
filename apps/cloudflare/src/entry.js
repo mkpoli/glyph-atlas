@@ -3,6 +3,7 @@
 import site from '../../review/.svelte-kit/cloudflare/_worker.js';
 import worker from './index.ts';
 import { hourly } from './accounts.ts';
+import { grantAwards } from './awards.ts';
 import { writesPaused } from './freeze.ts';
 import { receiveMail } from './contact.ts';
 import { limited } from './rateLimit.ts';
@@ -18,7 +19,10 @@ export default {
     ?? (SERVER_TO_SERVER.test(new URL(request.url).pathname) ? worker.fetch(request, env, ctx) : site.fetch(request, env, ctx)),
   scheduled: async (_controller, env) => {
     await hourly(env);
-    if (!writesPaused(env)) await refreshStandings(env);
+    if (!writesPaused(env)) {
+      await refreshStandings(env);
+      await grantAwards(env);
+    }
   },
   email: (message, env) => receiveMail(message, env),
 };

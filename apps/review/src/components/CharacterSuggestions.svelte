@@ -3,7 +3,7 @@
   import ScriptLegend from './ScriptLegend.svelte'
   import ZiLink from './ZiLink.svelte'
   import CharacterSearch from './CharacterSearch.svelte'
-  import { isSingle, offersSuggestions } from '../lib/issues.js'
+  import { isSingle, NONE_KEY, offersSuggestions } from '../lib/issues.js'
   import { similar } from '../lib/client.js'
   import { lookAlikeLabels } from '../lib/lookAlikes.js'
   import { arrange } from '../lib/suggestionOrder.js'
@@ -73,7 +73,7 @@
     <div class="suggestion-end">
       <div class="suggestion-pick"><CharacterSearch compact codePoints bind:value={query} label={joined && picked ? t('suggestions.pick.next') : t('corpus.chooseAnother')}
         placeholder={joined && picked ? t('suggestions.pick.next') : t('search.placeholder')} onselect={pickOther} runs={joined} onsubmit={joined ? takeRun : null} /></div>
-      <button type="button" class="no-suggestion" class:chosen={noneSelected} aria-pressed={noneSelected} {disabled} onclick={() => choose(null, true)}>{#if noneSelected}<span aria-hidden="true">✓ </span>{/if}{t('suggestions.noneOfThese')}<kbd aria-hidden="true">N</kbd></button>
+      <button type="button" class="no-suggestion" class:chosen={noneSelected} aria-pressed={noneSelected} aria-keyshortcuts={NONE_KEY} {disabled} onclick={() => choose(null, true)}>{#if noneSelected}<span aria-hidden="true">✓ </span>{/if}{t('suggestions.noneOfThese')}<kbd aria-hidden="true">{NONE_KEY.toUpperCase()}</kbd></button>
     </div>
   </div>
 {/if}
@@ -92,5 +92,5 @@
   .no-suggestion{display:inline-flex;align-items:center;gap:8px;font-size:12px;padding:11px 14px;color:var(--ink);border:1px solid var(--line);background:var(--surface);border-radius:7px;cursor:pointer}
   .no-suggestion kbd{font-family:"GenZui Sans",ui-monospace,monospace;font-size:9px;color:var(--muted)}
   .no-suggestion.chosen{background:var(--accent-light);border-color:var(--accent);color:var(--accent)}
-  @media(hover:none){.no-suggestion kbd{display:none}}
+  @media(hover:none) and (pointer:coarse){.no-suggestion kbd{display:none}}
 </style>
