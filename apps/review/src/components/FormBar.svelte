@@ -8,10 +8,17 @@
   import IdsPick from './IdsPick.svelte'
   import StyleOptions from './StyleOptions.svelte'
   import { CROP_STYLES } from '../lib/cropStyle.js'
+  import { groupForms } from '../lib/formOffers.js'
+  import { jiboStructureMap } from '../lib/kanaJibo.js'
   import { t } from '../lib/i18n.svelte.js'
   let { count = 0, confirmable = count, forms = [], grapheme = '', busy = false, error = '', done = null, style = $bindable(null),
     onconfirm = null, onassign, onstyle, onclear, onundo, ondismiss } = $props()
   let query = $state(''), target = $state('')
+  const formGroups = $derived.by(() => {
+    const map = jiboStructureMap(forms)
+    if (!map.size) return null
+    return groupForms(forms.map(f => typeof f === 'string' ? { char: f } : f), { structureOf: map })
+  })
 </script>
 
 <div class="form-bar" role="region" aria-label={t('bulk.label')}>
@@ -23,7 +30,7 @@
   {#if count}
     <b class="selection-count">{t('bulk.selected', { count })}</b>
     {#if onconfirm}<button type="button" class="bulk-confirm" class:primary={!target && confirmable > 0} disabled={busy || !confirmable} onclick={onconfirm} title={t('bulk.looksRight.about')}><span aria-hidden="true">✓</span> {t('bulk.looksRight')}</button>{/if}
-    <FormChips {forms} disabled={busy} label={t('quiz.forms.label', { char: graphemeLabel(grapheme) })} title={char => t('bulk.apply', { char })} onchoose={onassign} />
+    <FormChips {forms} groups={formGroups} disabled={busy} label={t('quiz.forms.label', { char: graphemeLabel(grapheme) })} title={char => t('bulk.apply', { char })} onchoose={onassign} />
     <div class="form-assign">
       <CharacterSearch compact bind:value={query} label={t('bulk.character.label')} placeholder={t('bulk.character.placeholder')}
         oninput={() => target = ''} onselect={item => { target = item.char; query = item.char }} />

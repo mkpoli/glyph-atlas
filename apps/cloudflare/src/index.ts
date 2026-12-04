@@ -15,7 +15,7 @@ import { idsOf, structuresOf, suggest, wordChoices } from './routes/search';
 import { structurePage } from './routes/structure';
 import { auth, claim, providers, viewer } from './auth';
 import { AVATAR_PATH, PICTURE_PATH, avatar, picture, setAvatar } from './avatar';
-import { ranking } from './routes/ranking';
+import { RankingError, parseRankingKind, purgeRankingCache, ranking, rankingMe } from './routes/ranking';
 import { connections } from './connections';
 import { PreferencesError, getPreferences, updatePreferences } from './preferences';
 import { flagCorpus, flaggedCorpus, reject, reviewerActors, reviewers, submissions } from './routes/admin';
@@ -128,7 +128,12 @@ const routes = {
           const origin=request.headers.get('origin');
           if(origin&&origin!==url.origin)throw new Problem(403,'Use the account page on this site.');
           if(me.anonymous)throw new Problem(401,'Sign in to save preferences.');
-          try{return json(await updatePreferences(env,me.id,await body(request)),200,{'cache-control':'private, no-store'})}
+          try{
+            const patch=await body(request);
+            const updated=await updatePreferences(env,me.id,patch);
+            if(Object.hasOwn(patch,'public_ranking'))ctx.waitUntil(purgeRankingCache(url.origin));
+            return json(updated,200,{'cache-control':'private, no-store'});
+          }
           catch(error){if(error instanceof PreferencesError)throw new Problem(error.status,error.message);throw error}
         }
         if(path==='/api/favourites'){
@@ -176,7 +181,16 @@ const routes = {
       // A round leaves out what its reviewer skipped lately, so it reads who is asking.
       if(path==='/atlas'){const timing=new Timing();const body=await browse.catalogue(env,ctx,url,q.get('purpose')==='review'?(await viewer(env,request))?.id??null:null,timing);
         return json(body,200,{'server-timing':timing.header()})}
-      if(path==='/api/ranking')return await ranking(env,url,ctx);
+      if(path==='/api/ranking'){
+        try{return await ranking(env,url,ctx)}
+        catch(error){if(error instanceof RankingError)throw new Problem(error.status,error.message);throw error}
+      }
+      if(path==='/api/ranking/me'){
+        const me=await viewer(env,request);
+        if(!me)return json({standing:null},200,{'cache-control':'private, no-store'});
+        try{return json({standing:await rankingMe(env,me.id,parseRankingKind(q.get('kind')))},200,{'cache-control':'private, no-store'})}
+        catch(error){if(error instanceof RankingError)throw new Problem(error.status,error.message);throw error}
+      }
       if(path==='/atlas/history')return json(await history(env,q,(await viewer(env,request))?.id??null,{text,integer}));
       const run=await runsRoute(env,ctx,url);
       if(run)return run;

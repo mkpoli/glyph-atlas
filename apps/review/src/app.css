@@ -126,7 +126,9 @@ html[data-ink="bw"] .context-region img{filter:grayscale(1) contrast(1.05)}
 @media(max-width:700px){.inspector-figure{gap:10px}.nearby{flex-basis:104px}.nearby .context-region img{max-height:130px}.nearby .context-region{max-height:142px}}
 .menu-status{font-size:11px;color:var(--muted);padding:8px 14px 2px}
 
-.visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.visually-hidden:where(:not(:focus-within,:active)){position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+.skip-link:focus-visible{position:fixed;top:12px;left:12px;z-index:100;padding:10px 16px;border-radius:7px;background:var(--accent-solid);color:var(--on-color);font-size:13px;font-weight:600;box-shadow:0 4px 16px var(--shadow)}
+main:focus{outline:none}
 /* On a wide screen the inspector is a workspace, the way a round is: the crop stays in view on the
    left while the question, the suggestions and the source scroll on the right. The inspector fills the
    dialog edge to edge, so a click beside the content is not a click on the dialog, which closes it. */
@@ -182,6 +184,8 @@ html[data-ink="bw"] .context-region img{filter:grayscale(1) contrast(1.05)}
 @media(min-width:1000px){.character-dialog .inspector-savebar{align-items:stretch}.character-dialog .inspector-savebar .looks-right{align-self:center}}
 .tile-id{margin-top:3px;font-family:ui-monospace,SFMono-Regular,Consolas,"GenZui Sans",monospace;font-size:9px;color:light-dark(#8a8a93, #9d9da6);white-space:normal!important;word-break:break-all;overflow:visible!important}.record-id{display:flex;align-items:center;gap:10px;margin:6px 0 0;font-size:11px;color:var(--muted)}.record-id code{font-family:ui-monospace,SFMono-Regular,Consolas,"GenZui Sans",monospace;font-size:10px;word-break:break-all}.copy-id{border:0;background:transparent;padding:2px 4px;font-size:11px;color:var(--muted);text-decoration:underline;flex-shrink:0}.copy-id:hover{color:var(--ink)}
 .site-footer{margin:8px 0 0;padding:0 4.4vw 28px;font-size:11px;line-height:1.7;color:var(--muted)}.site-footer p{margin:0;padding-top:16px;border-top:1px solid var(--line)}.site-footer a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.drag-marquee{position:fixed;z-index:40;pointer-events:none;border:1.5px solid var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);border-radius:4px}
+body.drag-selecting{user-select:none;-webkit-user-select:none}
 .chat{white-space:nowrap}.link-mark{display:inline-block;width:1.1em;height:1.1em;margin-right:.3em;vertical-align:-.2em;fill:currentColor}.link-mark.outline{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .page-status{display:flex;align-items:center;flex-wrap:wrap;gap:8px 24px;padding:4px 0 14px}.page-status .collection-meta{margin-left:auto;padding:0}
 .site-links{margin:0;font-size:12px;color:var(--muted)}.site-links a{color:inherit;text-decoration:underline;text-underline-offset:2px;white-space:nowrap}
@@ -214,10 +218,11 @@ html[data-ink="bw"] .context-region img{filter:grayscale(1) contrast(1.05)}
 
 /* The account in the header: the signed-in user's initial or picture, or a way to sign in. */
 .account-link{display:flex;border-radius:50%}.account-link .avatar{transition:box-shadow .15s}.account-link:hover .avatar,.account-link.current .avatar{box-shadow:0 0 0 2px var(--accent)}
+.rank-chip{display:inline-flex;align-items:center;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;font-weight:500;white-space:nowrap}.rank-chip:hover,.rank-chip.current{border-color:var(--accent);color:var(--accent);background:var(--accent-light)}
 .sign-in-link{display:flex;align-items:center;gap:8px;font-size:12px;padding:10px 14px;background:transparent;white-space:nowrap}.sign-in-link svg{width:15px;height:15px}
 /* A phone's header has no room for it; the menu carries it there. */
 .menu-account{display:none}.options-menu .menu-admin{display:block;font-size:13px;padding:10px 14px;border-radius:7px}.options-menu .menu-admin:hover{background:var(--accent-hover)}
-@media(max-width:700px){.sign-in-link,.account-link{display:none}.options-menu .menu-account{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;font-size:14px;padding:10px 14px;border-bottom:1px solid var(--line);border-radius:0;margin-bottom:4px}.menu-account svg{width:26px;height:26px;flex-shrink:0}.menu-account span:not(.avatar){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+@media(max-width:700px){.sign-in-link,.account-link,.rank-chip{display:none}.options-menu .menu-account{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;font-size:14px;padding:10px 14px;border-bottom:1px solid var(--line);border-radius:0;margin-bottom:4px}.menu-account svg{width:26px;height:26px;flex-shrink:0}.menu-account span:not(.avatar){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 .avatar{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;overflow:hidden;flex-shrink:0;background:var(--accent-light);color:var(--accent);font-size:13px;font-weight:600}.avatar img{width:100%;height:100%;object-fit:cover}.avatar.small{width:26px;height:26px;font-size:12px}.avatar.large{width:56px;height:56px;font-size:22px}
 
 /* The mark assembles once when the page loads: the three filled cells settle in reading order, then the

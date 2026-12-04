@@ -231,7 +231,7 @@
       active = (active + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length
       return
     }
-    if (event.key === 'Enter') {
+    if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.altKey) {
       if (loading) return
       if (open && active >= 0 && items[active]) { event.preventDefault(); choose() }
       else if (onsubmit) { event.preventDefault(); onsubmit(value) }
