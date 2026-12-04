@@ -95,3 +95,25 @@ def test_wangsan_reader_marks_placeholders_unencoded(tmp_path: Path) -> None:
     )
     entries = _MOD.read_stream("wangsan", csv_path)
     assert [(e.char, e.encoded, e.gloss) for e in entries] == [("東", True, 3), ("□", False, 2)]
+
+
+def test_longkan_reader_expands_heads_and_filters_edition(tmp_path: Path) -> None:
+    csv_path = tmp_path / "龙龛手镜.csv"
+    csv_path.write_text(
+        "\ufeff字头,注文,校勘记,四声,部首,卷序,高丽本\n"
+        "鏒,七南反,,平聲,金,1,9\n"
+        "𨬒銎,魯甘反,,平聲,金,1,8\n"
+        ",二或作,,平聲,金,1,\n"
+        "⿰金東,俗,,平聲,金,1,8\n",
+        encoding="utf-8",
+    )
+    all_entries = _MOD.read_stream("longkan", tmp_path)
+    assert [(e.char, e.encoded, e.gloss) for e in all_entries] == [
+        ("鏒", True, 3),
+        ("𨬒", True, 0),
+        ("銎", True, 3),
+        ("", False, 3),
+        ("⿰金東", False, 1),
+    ]
+    koryo = _MOD.read_stream("longkan", tmp_path, edition="高丽本")
+    assert [e.char for e in koryo] == ["𨬒", "銎", "⿰金東", "鏒"]
