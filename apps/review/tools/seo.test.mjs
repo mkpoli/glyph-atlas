@@ -175,8 +175,8 @@ describe('crop page metadata', async () => {
       description: 'Unassigned crop of は in 源氏物語 · 国文学研究資料館 · CC BY-SA 4.0',
     })
     expect(cropMeta(record, fmt(ja))).toEqual({
-      title: '「は」の未割り当ての切り出し · 源氏物語',
-      description: '源氏物語にある「は」の未割り当ての切り出し · 国文学研究資料館 · CC BY-SA 4.0',
+      title: 'はの未割り当ての切り出し · 源氏物語',
+      description: '源氏物語にあるはの未割り当ての切り出し · 国文学研究資料館 · CC BY-SA 4.0',
     })
     expect(cropMeta({ ...record, source: null, holder: null, licence: 'unknown' }, fmt(en))).toEqual({
       title: 'Unassigned crop of は',
