@@ -4322,6 +4322,17 @@ def test_talk_long_before_a_call_does_not_open_the_compendium(tmp_path):
     assert not bot.lookup.offer_compendium and not bot.lookup.may_write
 
 
+def test_generic_verbs_in_surrounding_chat_do_not_open_compendium(tmp_path):
+    bot, _, store = make_bot(tmp_path)
+    bot.lookup = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False,
+                                 compendium=fish_bot.Compendium("https://rare.example/mcp", store))
+    start = fish_bot.now_ms() - 60_000
+    store.add_event("$c1", ROOM, "@other:example", start, "我訂了晚餐，順便 fix 了一下 CSS", "m.text", backfilled=False)
+    store.add_event("$c2", ROOM, "@asker:example", start + 1, "大肥魚 早安", "m.text", backfilled=False)
+    bot.turn(ROOM, "$c2", task="called")
+    assert not bot.lookup.offer_compendium and not bot.lookup.may_write
+
+
 def test_an_answer_to_a_line_about_the_compendium_opens_it_for_the_replier(tmp_path):
     bot, _, store = make_bot(tmp_path)
     bot.lookup = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False,

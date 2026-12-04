@@ -398,8 +398,12 @@ COMPENDIUM_ADD = re.compile(r"[加添補补收錄录登改刪删]|追加|更正|
 COMPENDIUM_REPEAT_HOURS = 24
 COMPENDIUM_DEDUPE_TOOLS = frozenset({"add_record", "add_sighting", "add_comment"})
 COMPENDIUM_MODERATOR_TOOLS = frozenset({"set_hidden", "list_reports", "resolve_report", "set_comment_hidden", "redact_revision"})
-# What opens the compendium in a call: its name, a record, or any word of adding, changing or moderating. It is wide
-# on purpose, since a turn without the tools has her say she cannot; its tools cost a few thousand tokens.
+# Explicit compendium signals that may open the compendium even from surrounding context lines.
+COMPENDIUM_EXPLICIT = re.compile(
+    r"珍字|集[覽览]|rare\.glyphatlas|compendium|R\+[0-9A-F]{4}\b|字[條条]|[條条]目|[見见][證证]|收[錄录]|sighting",
+    re.IGNORECASE,
+)
+# What opens the compendium in a caller's own lines: explicit compendium cues or edit/add/moderate verbs.
 COMPENDIUM_WORDS = re.compile(r"珍字|集[覽览]|rare\.glyphatlas|compendium|R\+[0-9A-F]{4}\b|[加添補补收錄录登改修訂订刪删]|追加|更正|[權权]限"
                               r"|移除|合[併并]|撤銷|撤销|還原|还原|復原|复原|回[滾滚退]|隱[藏匿]|隐[藏匿]|舉報|举报|檢舉|检举|別名|别名|遮蔽"
                               r"|\b(?:via|add|record|log|sighting|edit|fix|correct|change|update|unhide|merge|unmerge|restore|revert|redact|alias|moderate)\b",
@@ -6165,7 +6169,11 @@ class Bot:
                 newest = dict(asked)
                 willing = [sender for sender, line in newest.items() if not COMPENDIUM_NOT.search(line) and sender not in withdrawn]
                 asking = [sender for sender in willing if any(COMPENDIUM_ADD.search(line) for who, line in [*asked, *after] if who == sender)]
-                self.lookup.offer_compendium = direct and bool(COMPENDIUM_WORDS.search("\n".join([*(line for _, line in [*asked, *after]), *around])))
+                caller_text = "\n".join(line for _, line in [*asked, *after])
+                around_text = "\n".join(around)
+                self.lookup.offer_compendium = direct and bool(
+                    COMPENDIUM_WORDS.search(caller_text) or COMPENDIUM_EXPLICIT.search(around_text)
+                )
                 self.lookup.may_write = self.lookup.offer_compendium and bool(willing)
                 self.lookup.caller = (asking[:1] or willing[-1:] or list(newest)[-1:] or [""])[0]
                 self.lookup.told = False
