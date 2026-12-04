@@ -1468,5 +1468,8 @@
   "awards.badge.rulings_25": "25 phán quyết",
   "awards.badge.rulings_100": "100 phán quyết",
   "awards.badge.founding_contributor": "Người đóng góp sáng lập",
+  "period.view.label": "Hiển thị",
+  "period.view.flat": "Tất cả",
+  "period.order.newest": "Mới nhất trước",
   "explore.book.per": "Số chữ mỗi sách"
 }

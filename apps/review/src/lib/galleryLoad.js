@@ -20,7 +20,7 @@ export async function loadGallery(of, { fetch, params, url }) {
   // A busy database is named, so the page loads itself again once it is back.
   const refused = e => error(e.status === 404 ? 404 : 503, { message: e.message, code: e.code === 'busy' ? 'busy' : undefined })
   const card = await galleryCard(codePoint, { fetch }).catch(refused), head = graphemeOf(card)
-  const narrowed = { visual: asked('visual'), style: asked('style'), order: asked('order'), per: asked('per'), years: asked('years'), reviewed: asked('reviewed'), withheld: asked('withheld'), layout: asked('layout'), ink: asked('ink') }
+  const narrowed = { visual: asked('visual'), style: asked('style'), order: asked('order'), sort: asked('sort'), per: asked('per'), years: asked('years'), reviewed: asked('reviewed'), withheld: asked('withheld'), layout: asked('layout'), ink: asked('ink') }
   if (of === 'grapheme' && !(head.code_point === card.code_point && hasCharacterPage(head.char))) {
     const [path, query] = graphemeAddress(head.code_point, head.char, narrowed).split('?')
     redirect(307, localize(path, params.lang) + (query ? '?' + query : ''))

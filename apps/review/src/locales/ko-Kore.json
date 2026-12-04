@@ -1482,5 +1482,8 @@
   "shortcuts.save": "確認 / 貯藏",
   "shortcuts.forms": "字形 選擇",
   "datasets.kaggle": "Kaggle",
+  "period.view.label": "보기",
+  "period.view.flat": "全體",
+  "period.order.newest": "最新順",
   "explore.book.per": "冊當 表示 數"
 }

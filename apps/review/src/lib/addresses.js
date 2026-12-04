@@ -37,10 +37,11 @@ export function readDisplayParams(searchParams) {
 /** The widening a page is shown with: a grapheme's page gathers every form of it, and a character's shows
  *  the character alone, or with its 異体字 (`scope=variants`). */
 export const expandFor = (of, scope = null) => of === 'grapheme' ? 'grapheme' : scope === 'variants' ? 'variants' : 'none'
-const pageAddress = (of, codePoint, { scope = null, visual = '', style = '', order = '', per = '', years = '', reviewed = '', withheld = '', layout = '', ink = '' } = {}) => {
+const pageAddress = (of, codePoint, { scope = null, visual = '', style = '', order = '', sort = '', per = '', years = '', reviewed = '', withheld = '', layout = '', ink = '' } = {}) => {
   const perNum = Number(per)
   const perValue = order === 'book' && [12, 24, 120].includes(perNum) ? String(perNum) : ''
-  const query = new URLSearchParams(Object.entries({ scope, visual, style, order, per: perValue, years, ...displayQuery({ reviewed, withheld, layout, ink }) }).filter(([, value]) => value))
+  const sortValue = order === 'book' && ['fewest', 'year', 'year_desc'].includes(sort) ? sort : ''
+  const query = new URLSearchParams(Object.entries({ scope, visual, style, order, sort: sortValue, per: perValue, years, ...displayQuery({ reviewed, withheld, layout, ink }) }).filter(([, value]) => value))
   return `/${of}/${slug(codePoint)}` + (query.size ? '?' + query : '')
 }
 /** The page of one character, with the scope (`variants`), style group, order and years it is shown with. */

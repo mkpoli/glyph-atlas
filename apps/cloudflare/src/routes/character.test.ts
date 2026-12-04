@@ -703,6 +703,27 @@ describe('a gallery grouped by book', () => {
     expect(await books('&limit=5&per=2')).toEqual([['hk:d', 'hk:e', 'hk:f'], null]);
     expect((await get('/layers/books?code_point=U%2B6642&after=0S1.2.3')).status).toBe(422);
     expect((await get('/layers/books?code_point=U%2B6642&document=hk:a&after=3.1')).status).toBe(422);
+    expect((await get('/layers/books?code_point=U%2B6642&sort=random')).status).toBe(422);
+    expect((await get('/layers/books?code_point=U%2B6642&sort=year&after=3.1')).status).toBe(422);
+  });
+
+  it('sorts books by fewest glyphs, oldest first, or newest first, and pages each order cleanly', async () => {
+    // U+6642 books: hk:a (1700, 3 crops), hk:b (1850, 2 crops), codh:c (undated, 1 crop).
+    const order = async (sort: string) => (await get(`/layers/books?code_point=U%2B6642&sort=${sort}`)).body.groups.map((g: any) => g.document);
+    expect(await order('count')).toEqual(['hk:a', 'hk:b', 'codh:c']);
+    expect(await order('fewest')).toEqual(['codh:c', 'hk:b', 'hk:a']);
+    expect(await order('year')).toEqual(['hk:a', 'hk:b', 'codh:c']);
+    expect(await order('year_desc')).toEqual(['hk:b', 'hk:a', 'codh:c']);
+    for (const sort of ['fewest', 'year', 'year_desc']) {
+      const seen: string[] = [];
+      let after = '';
+      do {
+        const { body } = await get(`/layers/books?code_point=U%2B6642&sort=${sort}&limit=1${after && '&after=' + after}`);
+        expect(body.groups).toHaveLength(1);
+        seen.push(body.groups[0].document); after = body.next ?? '';
+      } while (after);
+      expect(seen).toEqual(await order(sort));
+    }
   });
 
   it('narrows to a style group and to years, the withheld shown when asked for', async () => {
