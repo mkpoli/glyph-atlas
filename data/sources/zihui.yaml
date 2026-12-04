@@ -92,6 +92,81 @@ copies:
         end: 1644
         kind: publication
         evidence: 国立公文書館デジタルアーカイブ著錄（278-0100，item 4040173，明刊清印本）
+  - id: hyl
+    of: Harvard-Yenching Library 藏
+    printing: 明萬曆四十三年（1615）刊本（十四冊）
+    title: 字彙（明萬曆四十三年刊本，Harvard-Yenching Library 藏）
+    kind: archive-pdf
+    files:
+      - 02076787.cn.pdf
+      - 02076788.cn.pdf
+      - 02076789.cn.pdf
+      - 02076790.cn.pdf
+      - 02076791.cn.pdf
+      - 02076792.cn.pdf
+      - 02076793.cn.pdf
+      - 02076794.cn.pdf
+      - 02076795.cn.pdf
+      - 02076796.cn.pdf
+      - 02076797.cn.pdf
+      - 02076798.cn.pdf
+      - 02076799.cn.pdf
+      - 02076800.cn.pdf
+    repository: https://archive.org/details/02076787.cn
+    holder: Harvard-Yenching Library
+    attribution: Harvard-Yenching Library 藏《字彙》（明萬曆四十三年刊本，via Internet Archive 02076787.cn–02076800.cn）
+    licence: PD
+    licence_evidence: https://archive.org/details/02076787.cn
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 1.0
+    pitch: [75, 115]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 明萬曆四十三年（1615）刊本
+        start: 1615
+        end: 1615
+        kind: publication
+        evidence: Harvard-Yenching Library 著錄（URN-3:FHCL:3964984，Internet Archive 02076787.cn）
+  - id: edo
+    of: 国立公文書館（内閣文庫）藏
+    printing: 天明七年（1787）和刻本（十四冊）
+    title: 字彙（天明七年和刻本，国立公文書館内閣文庫藏）
+    kind: commons-pdf
+    files:
+      - NAJDA-278-0094_字彙1.pdf
+      - NAJDA-278-0094_字彙2.pdf
+      - NAJDA-278-0094_字彙3.pdf
+      - NAJDA-278-0094_字彙4.pdf
+      - NAJDA-278-0094_字彙5.pdf
+      - NAJDA-278-0094_字彙6.pdf
+      - NAJDA-278-0094_字彙7.pdf
+      - NAJDA-278-0094_字彙8.pdf
+      - NAJDA-278-0094_字彙9.pdf
+      - NAJDA-278-0094_字彙10.pdf
+      - NAJDA-278-0094_字彙11.pdf
+      - NAJDA-278-0094_字彙12.pdf
+      - NAJDA-278-0094_字彙13.pdf
+      - NAJDA-278-0094_字彙14.pdf
+    repository: https://commons.wikimedia.org/wiki/File:NAJDA-278-0094_字彙1.pdf
+    holder: 国立公文書館（内閣文庫）
+    shelfmark: "278-0094"
+    attribution: 国立公文書館（内閣文庫）藏《字彙》（和刻本，Wikimedia Commons NAJDA-278-0094）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:NAJDA-278-0094_字彙1.pdf
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 1.0
+    pitch: [30, 85]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 江戸和刻本（天明七年 1787 刊）
+        start: 1787
+        end: 1787
+        kind: publication
+        evidence: 国立公文書館デジタルアーカイブ著錄（278-0094，Wikimedia Commons NAJDA-278-0094）
 dating:
   - literal: 明萬曆四十三年（1615）梅膺祚撰刊
     start: 1615

@@ -88,6 +88,50 @@ copies:
     heads: [1.2, 1.35, 1.5, 1.65, 1.8, 1.95]
     rows: [0.72, 0.8, 0.88, 0.96, 1.04, 1.12]
     first: [1.55, 0.9]
+  - id: nlk
+    title: 新修龍龕手鑑（韓國國立中央圖書館藏刻本，三冊）
+    printing: 朝鮮刻本（三冊）
+    edition: 高丽本
+    origin: korea
+    kind: commons-pdf
+    files:
+      - CNTS-00047969657_1_(新修)龍龕手鑑.pdf
+      - CNTS-00047969657_2_(新修)龍龕手鑑.pdf
+      - CNTS-00047969657_3_(新修)龍龕手鑑.pdf
+    repository: https://commons.wikimedia.org/wiki/File:CNTS-00047969657_1_(新修)龍龕手鑑.pdf
+    holder: 국립중앙도서관
+    shelfmark: CNTS-00047969657
+    of: 국립중앙도서관（韓國國立中央圖書館）藏
+    volumes: ["1", "3", "4"]
+    attribution: 국립중앙도서관（韓國國立中央圖書館）藏《新修龍龕手鑑》（Wikimedia Commons CNTS-00047969657）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:CNTS-00047969657_1_(新修)龍龕手鑑.pdf
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 1.0
+    pitch: [55, 95]
+    heads: [1.2, 1.35, 1.5, 1.65, 1.8, 1.95]
+    rows: [0.72, 0.8, 0.88, 0.96, 1.04, 1.12]
+    first: [1.55, 0.9]
+  - id: shanghai
+    title: 龍龕手鑑 四卷（上海圖書館藏抄本）
+    printing: 彩繪舊抄本（四卷）
+    edition: 宋本（国图）
+    kind: commons-pdf
+    file: Shanghai_龍龕手鑑四卷.pdf
+    repository: https://commons.wikimedia.org/wiki/File:Shanghai_龍龕手鑑四卷.pdf
+    holder: 上海圖書館
+    of: 上海圖書館藏
+    attribution: 上海圖書館藏《龍龕手鑑》四卷（Wikimedia Commons Shanghai_龍龕手鑑四卷）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:Shanghai_龍龕手鑑四卷.pdf
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 1.0
+    pitch: [48, 82]
+    heads: [1.2, 1.35, 1.5, 1.65, 1.8, 1.95]
+    rows: [0.72, 0.8, 0.88, 0.96, 1.04, 1.12]
+    first: [1.55, 0.9]
 dating:
   - literal: 統和十五年丁酉七月一日癸亥序
     start: 997
