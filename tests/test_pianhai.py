@@ -80,3 +80,36 @@ def test_pianhai_source_and_corpora_are_registered():
         assert corpus in known_names
         assert date_claims.CORPORA[corpus] == "pianhai"
         assert corpus in date_claims.OWN_DATING
+
+
+def test_stream_keep_all_helpers():
+    import importlib.util
+    import sys
+
+    from glyph_atlas.schema import Box
+
+    spec = importlib.util.spec_from_file_location(
+        "cut_stream_headwords",
+        Path(__file__).resolve().parents[1] / "scripts" / "cut_stream_headwords.py",
+    )
+    mod = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    sys.modules["cut_stream_headwords"] = mod
+    spec.loader.exec_module(mod)
+
+    # Short gap [10, 11) across 3 half-leaves must not emit duplicate non-empty ranges or invalid spans.
+    ranges = mod._split_gap_ranges(10, 11, [20, 20, 20])
+    assert ranges == [(10, 11), (11, 11), (11, 11)]
+    assert [(a, b) for a, b in ranges if a < b] == [(10, 11)]
+
+    # Proportional split covers [0, 100) completely and monotonically.
+    prop = mod._split_gap_ranges(0, 100, [1, 3])
+    assert prop == [(0, 25), (25, 100)]
+
+    # Geometry-derived unpaired IDs are stable and collision-safe.
+    seen: set[str] = set()
+    id1 = mod._unpaired_id(19, "left", Box(x=100, y=200, w=40, h=40), seen)
+    id2 = mod._unpaired_id(19, "left", Box(x=102, y=201, w=40, h=40), seen)
+    assert id1 == "u0019-l-0112-0208"
+    assert id2 == "u0019-l-0112-0208-2"
+
