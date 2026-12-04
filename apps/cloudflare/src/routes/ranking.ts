@@ -186,7 +186,7 @@ export async function rankingRows(env: Env, kind: RankingKind = 'all'): Promise<
     people(env, visibleUsers),
     publicBadgeUsers(env, visibleUsers),
   ]);
-  const badges = badgeAllowed.size ? await topBadgesForUsers(env, badgeAllowed) : new Map<string, string>();
+  const badges = badgeAllowed.size ? await topBadgesForUsers(env, badgeAllowed.keys(), badgeAllowed) : new Map<string, string>();
   return visible.map((row, i) => {
     const person = row.user ? named.get(row.user) : undefined;
     const badge = row.user ? badges.get(row.user) ?? null : null;
