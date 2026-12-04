@@ -136,6 +136,15 @@ export async function updatePreferences(
   return next;
 }
 
+/** Advance a signed-in user's notification read cursor (`seen_at`) in ACCOUNTS. */
+export async function markNotificationsSeen(env: Env, userId: string, now = new Date().toISOString()): Promise<string> {
+  await env.ACCOUNTS.prepare(
+    `INSERT INTO user_preferences(user,seen_at,updated_at) VALUES(?,?,?)
+     ON CONFLICT(user) DO UPDATE SET seen_at=excluded.seen_at,updated_at=excluded.updated_at`,
+  ).bind(userId, now, now).run();
+  return now;
+}
+
 /** Users among `ids` who opted out of appearing on the public ranking. */
 export async function hiddenFromRanking(env: Env, ids: Iterable<string | null | undefined>): Promise<Set<string>> {
   const unique = [...new Set([...ids].filter((id): id is string => Boolean(id)))];

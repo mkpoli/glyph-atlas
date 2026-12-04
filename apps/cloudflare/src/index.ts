@@ -18,7 +18,8 @@ import { AVATAR_PATH, PICTURE_PATH, avatar, picture, setAvatar, type AvatarExt }
 import { RankingError, parseRankingKind, purgeRankingCache, ranking, rankingMe } from './routes/ranking';
 import { connections } from './connections';
 import { userAwards } from './awards';
-import { PreferencesError, getPreferences, updatePreferences } from './preferences';
+import { userNotifications } from './notifications';
+import { PreferencesError, getPreferences, markNotificationsSeen, updatePreferences } from './preferences';
 import { flagCorpus, flaggedCorpus, reject, reviewerActors, reviewers, submissions } from './routes/admin';
 import { history } from './routes/history';
 import { reviewsPage } from './routes/reviews';
@@ -137,6 +138,12 @@ const routes = {
           }
           catch(error){if(error instanceof PreferencesError)throw new Problem(error.status,error.message);throw error}
         }
+        if(path==='/api/notifications/seen'){
+          const origin=request.headers.get('origin');
+          if(origin&&origin!==url.origin)throw new Problem(403,'Use the site to manage notifications.');
+          if(me.anonymous)throw new Problem(401,'Sign in to manage notifications.');
+          return json({seen_at:await markNotificationsSeen(env,me.id)},200,{'cache-control':'private, no-store'});
+        }
         if(path==='/api/favourites'){
           try{return json(await setFavourite(env,me.id,await body(request),ctx))}
           catch(error){if(error instanceof FavouriteError)throw new Problem(error.status,error.message);if(error instanceof StaleCrop)return staleResponse();throw error}
@@ -196,6 +203,11 @@ const routes = {
         const me=await viewer(env,request);
         if(!me)return json({items:[],launch_at:null},200,{'cache-control':'private, no-store'});
         return json(await userAwards(env,me.id),200,{'cache-control':'private, no-store'});
+      }
+      if(path==='/api/notifications'){
+        const me=await viewer(env,request);
+        if(!me)return json({items:[],unread:0,seen_at:null,muted:false},200,{'cache-control':'private, no-store'});
+        return json(await userNotifications(env,me.id),200,{'cache-control':'private, no-store'});
       }
       if(path==='/atlas/history')return json(await history(env,q,(await viewer(env,request))?.id??null,{text,integer}));
       const run=await runsRoute(env,ctx,url);
