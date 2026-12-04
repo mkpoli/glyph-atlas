@@ -11,6 +11,7 @@ import { bibtex, citedVersion, cropEntry, csl, FORMATS, hayagriva, type Day, typ
 import { axisOf } from '../dating';
 import { honkokuPage } from '../honkoku';
 import { ALL_PANEL_PREDICATES, cropFormsFromSlots, cropGraphemesFromSlots, cropSlotsQuery, cropStructuresFromSlots, cropWordsFromSlots, parseSlotRows } from '../cropPanels';
+import { CROP_CHANGES_LIMIT, cropAssertionsQuery, cropChangesFromRows, cropEventsQuery } from '../cropChanges';
 import { cropReadingsFromSlots, READING_PREDICATES } from '../cropReadings';
 import { lineRubies } from '../lineRubies';
 import { keyHeads, RUN_MAX } from '../ledger';
@@ -66,27 +67,33 @@ const documentFor = ({ row, record }: FoundCrop): string | null => row.kind === 
 const FILING = new Set(['asserted', 'accepted', 'adjudicated']);
 const READING_SET = new Set<string>(READING_PREDICATES);
 const STYLE_CHOICES_QUERY = `SELECT key FROM codes WHERE field='style' AND key<>'unassessed' ORDER BY key`;
-type Prefetched = { slots: Json[]; styles: string[]; dates?: { document: string | null; value: Json } };
+type Prefetched = { slots: Json[]; styles: string[]; events?: Json[]; assertions?: Json[]; dates?: { document: string | null; value: Json } };
 /** A crop's record for its inspector, with its grapheme, form, structure, reading, word, book's dates and the claims they
  *  rest on. A grapheme claim that holds names the grapheme the crop is filed under, and `own_grapheme` is its character's. */
 export async function inspected(env: Env, found: FoundCrop, ctx?: ExecutionContext, prefetched?: Prefetched): Promise<Json> {
   const id = found.row.id, document = documentFor(found);
   // The styles a reviewer may give it: those a publication has numbered (`setStyle`), read as they stand, since a
   // publication may number one after the isolate's code table was read.
-  let slots: Json[], styles: string[], dates: Json | null = null;
+  let slots: Json[], styles: string[], events: Json[], assertions: Json[], dates: Json | null = null;
   if (prefetched) {
     slots = prefetched.slots;
     styles = prefetched.styles;
+    events = prefetched.events ?? [];
+    assertions = prefetched.assertions ?? [];
     if (prefetched.dates && prefetched.dates.document === document) dates = prefetched.dates.value;
   } else {
     const batch = [
       env.ATLAS.prepare(cropSlotsQuery(ALL_PANEL_PREDICATES.length)).bind(JSON.stringify([id]), ...ALL_PANEL_PREDICATES),
       env.ATLAS.prepare(STYLE_CHOICES_QUERY),
+      env.ATLAS.prepare(cropEventsQuery()).bind(id, CROP_CHANGES_LIMIT),
+      env.ATLAS.prepare(cropAssertionsQuery()).bind(id, CROP_CHANGES_LIMIT),
       ...(document ? [env.ATLAS.prepare(bookDatesQuery()).bind(document), env.ATLAS.prepare(dateClaimsQuery()).bind(document)] : []),
     ];
-    const [slotRes, styleRes, axesRes, claimRes] = await env.ATLAS.batch(batch);
+    const [slotRes, styleRes, evRes, asRes, axesRes, claimRes] = await env.ATLAS.batch(batch);
     slots = parseSlotRows(slotRes.results as Json[]);
     styles = (styleRes.results as { key: string }[]).map(row => row.key);
+    events = evRes.results as Json[];
+    assertions = asRes.results as Json[];
     dates = document ? buildBookDates(axesRes.results as Json[], claimRes.results as Json[]) : { dating: {} };
   }
   const graphemes = cropGraphemesFromSlots(slots.filter(r => r.predicate === 'has_grapheme'));
@@ -94,7 +101,7 @@ export async function inspected(env: Env, found: FoundCrop, ctx?: ExecutionConte
   // A claim of a key of its character's own grapheme, made before the two joined, reads it as no other. A record that
   // names no grapheme is of its character's.
   const character = found.record.grapheme ?? codePoints(found.record.written_character ?? found.record.label ?? '');
-  const [forms, structures, readings, words, transcribed, resolvedDates, heads] = await Promise.all([
+  const [forms, structures, readings, words, transcribed, resolvedDates, heads, changes] = await Promise.all([
     cropFormsFromSlots(env, slots.filter(r => r.predicate === 'has_form')),
     cropStructuresFromSlots(env, slots.filter(r => r.predicate === 'built_as')),
     cropReadingsFromSlots(env, slots.filter(r => READING_SET.has(r.predicate))),
@@ -103,10 +110,12 @@ export async function inspected(env: Env, found: FoundCrop, ctx?: ExecutionConte
     lineRubies(env, found.record, ctx).catch(() => ({ here: null, elsewhere: [] })),
     dates ? Promise.resolve(dates) : bookDates(env, document),
     filed ? keyHeads(env, [filed, character]) : Promise.resolve(null),
+    cropChangesFromRows(env, events as any, assertions as any),
   ]);
   const own = heads && (heads.get(filed!) === heads.get(character) ? filed : heads.get(character));
   const record = { ...found.record, ...(filed ? { grapheme: filed, own_grapheme: own } : {}), grapheme_claim: claim, form: forms.get(id) ?? null,
     structure: structures.get(id) ?? null, reading: readings.get(id) ?? null, word: words.get(id) ?? null,
+    ...(changes.length ? { changes } : {}),
     ...(transcribed.here ? { transcribed_ruby: transcribed.here } : {}), ...(transcribed.elsewhere.length ? { ruby_elsewhere: transcribed.elsewhere } : {}), style_choices: styles };
   const honkoku = honkokuPage(record, document);
   return { ...record, ...(honkoku ? { honkoku_url: honkoku } : {}), ...resolvedDates };
@@ -319,20 +328,24 @@ export async function cropRoute(env: Env, ctx: ExecutionContext, url: URL): Prom
     const fastId = !text.includes(':') ? cropOf(text) : null;
     const canonical = fastId !== null && publicId(fastId) === text;
     if (canonical && !character[2]) {
-      const [rowRes, slotsRes, stylesRes] = await env.ATLAS.batch([
+      const [rowRes, slotsRes, stylesRes, evRes, asRes] = await env.ATLAS.batch([
         env.ATLAS.prepare(recordQuery()).bind(fastId),
         env.ATLAS.prepare(cropSlotsQuery(ALL_PANEL_PREDICATES.length)).bind(JSON.stringify([fastId]), ...ALL_PANEL_PREDICATES),
         env.ATLAS.prepare(STYLE_CHOICES_QUERY),
+        env.ATLAS.prepare(cropEventsQuery()).bind(fastId, CROP_CHANGES_LIMIT),
+        env.ATLAS.prepare(cropAssertionsQuery()).bind(fastId, CROP_CHANGES_LIMIT),
       ]);
       const row = (rowRes.results as RecordRow[])[0];
       if (row) {
         const slots = parseSlotRows(slotsRes.results as Json[]);
         const styles = (stylesRes.results as { key: string }[]).map(r => r.key);
+        const events = evRes.results as Json[];
+        const assertions = asRes.results as Json[];
         const datesPromise = row.kind === 0 && row.document ? bookDates(env, row.document) : null;
         const [found, prefetchedDates] = await Promise.all([hydrateCrop(env, row), datesPromise]);
         if (!found) throw new Problem(404, ABSENT);
         return json(await inspected(env, found, ctx, {
-          slots, styles,
+          slots, styles, events, assertions,
           ...(prefetchedDates ? { dates: { document: row.document, value: prefetchedDates } } : {}),
         }));
       }
