@@ -6,7 +6,7 @@
   import Explore from '$views/Explore.svelte'
   import { useInspector } from '$lib/inspector.svelte.js'
   import { useSession } from '$lib/session.svelte.js'
-  import { canonicalAddress, graphemeOf } from '$lib/addresses.js'
+  import { canonicalAddress, graphemeOf, structureAddress } from '$lib/addresses.js'
   import { galleryName, galleryTitle } from '$lib/citation.js'
   import { t } from '$lib/i18n.svelte.js'
   import { characterEntry, linkedData } from '$worker/citation.ts'
@@ -24,10 +24,13 @@
   const named = $derived(here && own.of === 'grapheme' && used.length > 1 ? used.join('/') : shown?.code_point)
   // The page's JSON-LD names what its address shows: the grapheme, or the one form. A widening to
   // variants names neither.
-  const entry = $derived(gallery.expand === 'variants' ? null : characterEntry(own.of === 'grapheme' ? 'grapheme' : 'form', gallery.picked))
+  const structured = $derived(gallery.structure ?? null)
+  const entry = $derived(structured || gallery.expand === 'variants' ? null : characterEntry(own.of === 'grapheme' ? 'grapheme' : 'form', gallery.picked))
 </script>
 
-{#if shown}<Seo title={galleryTitle(shown)} description={t('meta.character.description', { character: galleryName(shown), codePoint: named })}
+{#if structured && here}<Seo title={`${structured.label} · ${t('chips.structure')}`} description={t('forms.glyphs.count', { count: gallery.familyTotal ?? gallery.local.length + gallery.corpus.length })}
+     path={structureAddress(structured.id, gallery.picked?.code_point)}
+     image={image ? new URL(image, page.url.origin).href : null} />{:else if shown}<Seo title={galleryTitle(shown)} description={t('meta.character.description', { character: galleryName(shown), codePoint: named })}
      path={here ? canonicalAddress(gallery.picked, gallery.expand) : undefined}
      image={image && here ? new URL(image, page.url.origin).href : null} data={here && entry ? linkedData(entry, page.url.origin) : null} />{:else}<Seo />{/if}
 

@@ -42,7 +42,7 @@ from typing import Any
 
 import yaml
 
-from . import drawn_forms, han_component_variants, han_components
+from . import custom_parts, drawn_forms, han_component_variants, han_components
 from .clusters import is_conjoining_jamo_syllable, is_one_character
 from .schema import Character, Ligature, Script, VariantRef
 
@@ -60,6 +60,7 @@ VARIANTS_TSV = "kanji-variants.tsv"
 FAMILIES_TSV = "grapheme-families.tsv"
 VOICING_TSV = "kana-voicing.tsv"
 COMPONENT_VARIANTS_TSV = "han-component-variants.tsv"
+LAYOUT_VARIANTS_TSV = "han-layout-variants.tsv"
 KANA_ORIGINS_TSV = "kana-origins.tsv"
 SUSPECT_FORMS_TSV = "suspect-forms.tsv"
 KOKATSUJI_FORMS_TSV = "kokatsuji-forms.tsv"
@@ -78,6 +79,7 @@ BUILT_BY = {
     FAMILIES_TSV: "scripts/build_character_table.py",
     VOICING_TSV: "scripts/build_character_table.py",
     COMPONENT_VARIANTS_TSV: "scripts/build_han_component_variants.py",
+    LAYOUT_VARIANTS_TSV: "scripts/build_han_layout_variants.py",
     KANA_ORIGINS_TSV: "scripts/build_kana_origins.py",
     SUSPECT_FORMS_TSV: "nothing: it is kept by hand from reviewers' decisions",
     KOKATSUJI_FORMS_TSV: "nothing: it is kept by hand from the blocks' shapes",
@@ -349,6 +351,13 @@ def component_variant_sources() -> dict[str, str]:
 
 
 @cache
+def layout_variant_sources() -> dict[str, str]:
+    """The citation of each source of han-layout-variants.tsv."""
+    path = VOCAB / LAYOUT_VARIANTS_TSV
+    return _source_citations(LAYOUT_VARIANTS_TSV) if path.exists() else {}
+
+
+@cache
 def _variant_neighbours() -> dict[str, dict[str, set[str]]]:
     """Each ideograph's one-step variants under WRITTEN_FOR, with the sources that state each."""
     neighbours: dict[str, dict[str, set[str]]] = {}
@@ -411,6 +420,28 @@ def component_variants() -> dict[tuple[str, str], dict[str, Any]]:
     return table
 
 
+@cache
+def layout_variants() -> dict[tuple[str, str], dict[str, Any]]:
+    """The kept layout alternations of han-layout-variants.tsv, keyed by canonical template pair `(a, b)`."""
+    path = VOCAB / LAYOUT_VARIANTS_TSV
+    if not path.exists():
+        return {}
+    table: dict[tuple[str, str], dict[str, Any]] = {}
+    for row in _read_tsv(LAYOUT_VARIANTS_TSV):
+        pairs = []
+        for token in row["pairs"].split(" "):
+            shape, _, stated = token.partition("=")
+            left, _, right = shape.partition(":")
+            pairs.append({"a": left, "b": right, "sources": stated.split("+")})
+        table[_substitution(row["a"], row["b"])] = {
+            "rule": row["rule"],
+            "anchor": row["anchor"],
+            "count": int(row["count"]),
+            "pairs": pairs,
+        }
+    return table
+
+
 def _substitution(left: str, right: str) -> tuple[str, str]:
     """A substitution's own spelling: the shorter (then smaller) side first, as the table stores it."""
     return (left, right) if (len(left), left) <= (len(right), right) else (right, left)
@@ -422,13 +453,13 @@ SUBSTITUTES_SHOWN = 24
 
 def ids_sequences(char: str) -> list[str]:
     """The descriptions of `char` an editor can start from: its BabelStone sequences without their
-    region tags, each once, those a written form may hold (no unencoded `{n}` part, no approximate
-    or subtracting description)."""
+    region tags, each once, with BabelStone `{n}` custom parts normalized to `&X-NNNNN;`, keeping
+    those a written form may hold."""
     from .representation import described
 
     found: list[str] = []
     for sequence in han_components._sequences().get(char, ()):
-        text = re.sub(r"\([^)]*\)$", "", sequence)
+        text = custom_parts.normalise_tokens(re.sub(r"\([^)]*\)$", "", sequence))
         if text != char and text not in found and described(text):
             found.append(text)
     return found
@@ -502,9 +533,24 @@ def regional_shapes(char: str) -> list[dict[str, str]]:
 
 def substitutes(component: str) -> list[dict[str, Any]]:
     """What may stand in `component`'s place: each substitution of han-component-variants.tsv naming
-    it, as `{"char", "count"}`, most contexts first, at most `SUBSTITUTES_SHOWN`."""
-    found = [{"char": right if left == component else left, "count": row["count"]}
-             for (left, right), row in component_variants().items() if component in (left, right)]
+    it, as `{"char", "count"}`, most contexts first, at most `SUBSTITUTES_SHOWN`, with any custom
+    part normalized to `&X-NNNNN;`."""
+    keys = {component}
+    if (cid := custom_parts.identifier(component)) is not None:
+        keys.update(custom_parts.parts()[cid].names)
+        keys.add(f"&{cid};")
+    self_norm = custom_parts.normalise_tokens(component)
+    by_char: dict[str, int] = {}
+    for (left, right), row in component_variants().items():
+        if left in keys:
+            other = custom_parts.normalise_tokens(right)
+        elif right in keys:
+            other = custom_parts.normalise_tokens(left)
+        else:
+            continue
+        if other != self_norm:
+            by_char[other] = max(by_char.get(other, 0), row["count"])
+    found = [{"char": char, "count": count} for char, count in by_char.items()]
     found.sort(key=lambda row: (-row["count"], row["char"]))
     return found[:SUBSTITUTES_SHOWN]
 
@@ -518,8 +564,10 @@ def ids_of(char: str) -> dict[str, Any]:
     structure = structures.for_character(char)
     parts = sorted({part for text in sequences for part in han_components.TOKEN.findall(text)
                     if part not in han_components.BINARY | han_components.TERNARY | han_components.UNARY})
-    return {"char": char, "sequences": sequences, "shapes": structures.encoded_shapes(char, regional_shapes(char)),
-            "structure": {"id": structure.id, "label": structure.label} if structure else None,
+    return {"char": char, "sequences": [custom_parts.normalise_tokens(s) for s in sequences],
+            "shapes": [{**shape, "text": custom_parts.normalise_tokens(shape["text"])}
+                       for shape in structures.encoded_shapes(char, regional_shapes(char))],
+            "structure": {"id": structure.id, "label": custom_parts.normalise_tokens(structure.label)} if structure else None,
             "substitutes": {part: found for part in parts if (found := substitutes(part))}}
 
 
@@ -624,13 +672,14 @@ def structure_groups(chars: str, claimed: Mapping[str, Sequence[Mapping[str, Any
     standing = _standing([*built.values(), *(other for rest in filed.values() for other in rest)], folds)
     for rest in filed.values():
         for other in rest:
+            other["label"] = custom_parts.normalise_tokens(other["label"])
             if fold := standing(other):
                 other["head"] = fold["head"]["id"]
     groups: dict[str, dict[str, Any]] = {}
     for name, structure in built.items():
         fold = standing(structure)
         head = fold["head"] if fold else structure
-        group = groups.setdefault(head["id"], {"id": head["id"], "label": head["label"], "chars": []})
+        group = groups.setdefault(head["id"], {"id": head["id"], "label": custom_parts.normalise_tokens(head["label"]), "chars": []})
         group["chars"].append(name)
         if "by" in structure:
             group.setdefault("claimed", {})[name] = structure["by"]
@@ -638,7 +687,7 @@ def structure_groups(chars: str, claimed: Mapping[str, Sequence[Mapping[str, Any
             parts = group.setdefault("folded", [])
             part = next((one for one in parts if one["id"] == structure["id"]), None)
             if part is None:
-                part = {"id": structure["id"], "label": structure["label"], "by": list(fold["by"]), "chars": []}
+                part = {"id": structure["id"], "label": custom_parts.normalise_tokens(structure["label"]), "by": list(fold["by"]), "chars": []}
                 parts.append(part)
             part["chars"].append(name)
     return {"items": list(groups.values()), **({"filed": filed} if filed else {})}
@@ -661,7 +710,8 @@ def _maker() -> han_component_variants.Maker:
     desc = _descriptions()
     places = han_component_variants.places(desc, {
         sub: [(pair["a"], pair["b"]) for pair in row["pairs"]] for sub, row in component_variants().items()})
-    return han_component_variants.Maker(desc, _substitution_table(), places, han_component_variants.STEPS)
+    layouts = ((row["rule"], row["anchor"]) for row in layout_variants().values())
+    return han_component_variants.Maker(desc, _substitution_table(), places, han_component_variants.STEPS, layouts=layouts)
 
 
 @cache
@@ -676,7 +726,8 @@ def _stated_pairs() -> frozenset[tuple[str, str]]:
 def _evidence(was: str, became: str) -> dict[str, Any]:
     """One substitution as a derived form shows it: as it was made (`was` in the character, `became`
     in the form), with its table row's count and the pairs behind it."""
-    row = component_variants()[_substitution(was, became)]
+    key = _substitution(was, became)
+    row = component_variants().get(key) or layout_variants()[key]
     return {"was": was, "became": became, "count": row["count"], "pairs": row["pairs"]}
 
 
@@ -710,12 +761,14 @@ def _derive(char: str) -> list[dict[str, Any]]:
         elif any(not 1 <= depth <= DERIVED_IDS_DEPTH for _, _, depth in form.route):
             # A swap of the whole character spelled as a sequence is a row of the table, not a form.
             continue
+        other = form.other if form.encoded else custom_parts.normalise_tokens(form.other)
+        sequence = custom_parts.normalise_tokens(form.sequence)
         route = [_evidence(was, became) for was, became, _ in form.route]
-        entry = found.setdefault(form.other, {
-            "char": form.other,
-            "code_point": to_code_point(form.other) if form.encoded else None,
+        entry = found.setdefault(other, {
+            "char": other,
+            "code_point": to_code_point(other) if form.encoded else None,
             "encoded": form.encoded,
-            "ids": form.sequence,
+            "ids": sequence,
             "routes": [],
         })
         spelled = sorted((sub["was"], sub["became"]) for sub in route)
@@ -734,7 +787,7 @@ def _derive(char: str) -> list[dict[str, Any]]:
     # A sequence as close to the character as its own shape comes first: fewer substitutions, made
     # higher in its tree (寰 is ⿱宀睘, so ⿱宀𦊷 before a form rebuilt inside 睘's tree), shorter.
     unencoded = sorted((entry for entry in found.values() if not entry["encoded"]),
-                       key=lambda entry: (len(best(entry)), entry["depth"], len(entry["char"]),
+                       key=lambda entry: (len(best(entry)), entry["depth"], len(custom_parts.TOKEN.sub("？", entry["char"])),
                                           -_strength(best(entry)), entry["char"]))
     for entry in found.values():
         del entry["depth"]
@@ -902,7 +955,9 @@ def clear_cache() -> None:
         _source_citations,
         variant_sources,
         component_variant_sources,
+        layout_variant_sources,
         component_variants,
+        layout_variants,
         _descriptions,
         _substitution_table,
         _maker,

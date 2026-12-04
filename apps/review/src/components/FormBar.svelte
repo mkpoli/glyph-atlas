@@ -8,10 +8,17 @@
   import IdsPick from './IdsPick.svelte'
   import StyleOptions from './StyleOptions.svelte'
   import { CROP_STYLES } from '../lib/cropStyle.js'
+  import { groupForms } from '../lib/formOffers.js'
+  import { jiboStructureMap } from '../lib/kanaJibo.js'
   import { t } from '../lib/i18n.svelte.js'
-  let { count = 0, forms = [], grapheme = '', busy = false, error = '', done = null, style = $bindable(null),
+  let { count = 0, confirmable = count, forms = [], grapheme = '', busy = false, error = '', done = null, style = $bindable(null),
     onconfirm = null, onassign, onstyle, onclear, onundo, ondismiss } = $props()
   let query = $state(''), target = $state('')
+  const formGroups = $derived.by(() => {
+    const map = jiboStructureMap(forms)
+    if (!map.size) return null
+    return groupForms(forms.map(f => typeof f === 'string' ? { char: f } : f), { structureOf: map })
+  })
 </script>
 
 <div class="form-bar" role="region" aria-label={t('bulk.label')}>
@@ -22,12 +29,12 @@
   {/if}
   {#if count}
     <b class="selection-count">{t('bulk.selected', { count })}</b>
-    {#if onconfirm}<button type="button" class="primary bulk-confirm" disabled={busy} onclick={onconfirm} title={t('bulk.looksRight.about')}><span aria-hidden="true">✓</span> {t('bulk.looksRight')}</button>{/if}
-    <FormChips {forms} disabled={busy} label={t('quiz.forms.label', { char: graphemeLabel(grapheme) })} title={char => t('bulk.apply', { char })} onchoose={onassign} />
+    {#if onconfirm}<button type="button" class="bulk-confirm" class:primary={!target && confirmable > 0} disabled={busy || !confirmable} onclick={onconfirm} title={t('bulk.looksRight.about')}><span aria-hidden="true">✓</span> {t('bulk.looksRight')}</button>{/if}
+    <FormChips {forms} groups={formGroups} disabled={busy} label={t('quiz.forms.label', { char: graphemeLabel(grapheme) })} title={char => t('bulk.apply', { char })} onchoose={onassign} />
     <div class="form-assign">
       <CharacterSearch compact bind:value={query} label={t('bulk.character.label')} placeholder={t('bulk.character.placeholder')}
         oninput={() => target = ''} onselect={item => { target = item.char; query = item.char }} />
-      <button class="assign-searched" disabled={!target || busy} onclick={() => onassign(target)}>{target ? t('bulk.apply', { char: target }) : t('bulk.chooseFirst')}</button>
+      <button class="assign-searched" class:primary={Boolean(target)} disabled={!target || busy} onclick={() => onassign(target)}>{target ? t('bulk.apply', { char: target }) : t('bulk.chooseFirst')}</button>
     </div>
     <IdsPick char={grapheme} disabled={busy} onuse={onassign} />
     <button class="quiet" disabled={busy} onclick={onclear}>{t('bulk.clear')}</button>
@@ -45,11 +52,11 @@
   .form-bar{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 14px;
     background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 30px var(--shadow-menu);font-size:13px}
   .selection-count{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
-  .bulk-confirm{white-space:nowrap;min-width:0;gap:7px;justify-content:center;padding:8px 14px;font-size:12px}
+  .bulk-confirm{display:inline-flex;align-items:center;white-space:nowrap;min-width:0;gap:7px;justify-content:center;padding:8px 14px;font-size:12px}
   .bulk-confirm span{font-size:13px}
   .form-assign{display:flex;align-items:center;gap:8px;flex:1 1 280px;min-width:0}
   .form-assign :global(.character-search){flex:1;min-width:0}
-  .form-assign button{white-space:nowrap}
+  .form-assign button{white-space:nowrap;padding:10px 14px;gap:8px}
   .form-style{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;flex-basis:100%;min-width:0}
   .form-style-label{flex:none;font-size:12px;color:var(--muted)}
   .form-style button:not(.style-option){white-space:nowrap}

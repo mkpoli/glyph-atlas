@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { place, sheet, wrap } from '../src/lib/collageImage.js'
+import { paint, place, sheet, wrap } from '../src/lib/collageImage.js'
 
 const measure = (text, size) => text.length * size * 0.6
 
@@ -38,5 +38,39 @@ describe('the collage image', () => {
   })
   it('makes no sheet of more crops than its limits hold', () => {
     expect(sheet([{ aspects: Array(3000).fill(1.2) }], 3, [], measure)).toBe(null)
+  })
+  it('reuses already-loaded images without fetching them again', async () => {
+    const drawn = []
+    const origDocument = globalThis.document, origFetch = globalThis.fetch
+    globalThis.document = {
+      createElement() {
+        return {
+          width: 0, height: 0,
+          getContext() {
+            return {
+              font: '', fillStyle: '', textBaseline: '', filter: '',
+              measureText: text => ({ width: text.length * 8 }),
+              fillRect() {}, fillText() {},
+              drawImage(img, x, y, w, h) { drawn.push({ img, x, y, w, h }) },
+            }
+          },
+          toBlob(cb) { cb(new Blob(['ok'], { type: 'image/jpeg' })) },
+        }
+      },
+    }
+    let fetches = 0
+    globalThis.fetch = async () => { fetches += 1; throw new Error('unexpected fetch') }
+    try {
+      const ready = { complete: true, naturalWidth: 80, naturalHeight: 100 }
+      const result = await paint([{ heading: '', items: [{ image: '/atlas/media/a.webp', width: 80, height: 100 }] }], {
+        count: 1, loaded: new Map([['/atlas/media/a.webp', ready]]),
+      })
+      expect(fetches).toBe(0)
+      expect(result.missing).toBe(0)
+      expect(drawn.length).toBe(1)
+      expect(drawn[0].img).toBe(ready)
+    } finally {
+      globalThis.document = origDocument; globalThis.fetch = origFetch
+    }
   })
 })

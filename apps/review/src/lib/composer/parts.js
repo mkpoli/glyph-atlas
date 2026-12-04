@@ -5,6 +5,7 @@
 // composed well in characters holding it. A part with neither is an empty slot (⬚), which the drawing shows
 // as the editor's placeholder in the box the part takes. The table is read the first time a form holds such
 // a part.
+import { normaliseParts } from '../../../../cloudflare/src/customParts.ts'
 import { EMPTY, arity, units } from '../ids.js'
 
 const PART = /&X-[0-9]{5};/g
@@ -31,8 +32,9 @@ function asCharacters(text, characters) {
 
 /** `text` as the composer reads it, each part no code point names by its drawing, or an empty slot where it has none. */
 export async function composerText(text) {
-  if (!text.includes('&X-')) return text
+  const normalized = /[{&#]/.test(text) ? normaliseParts(text) : text
+  if (!normalized.includes('&X-')) return normalized
   table ??= import('../customPartDrawings.js').then(module => module, error => { table = null; throw error })
   const { default: named, characters } = await table
-  return asCharacters(text, characters).replace(PART, part => named[part.slice(1, -1)] ?? EMPTY)
+  return asCharacters(normalized, characters).replace(PART, part => named[part.slice(1, -1)] ?? EMPTY)
 }

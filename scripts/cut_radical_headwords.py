@@ -185,10 +185,10 @@ def leaves(copy: dict, folder: Path | None, only: set[int] | None, start_leaf: i
         yield index + 1, url, None, Image.open(io.BytesIO(data["image"])).convert("RGB")
 
 
-def halves(image: Image.Image, boxes: list[Box]) -> list[tuple[str, list[Box]]]:
+def halves(image: Image.Image, boxes: list[Box], *, gutter_x: float | None = None) -> list[tuple[str, list[Box]]]:
     if image.width <= image.height:
         return [("single", boxes)]
-    mid = image.width / 2
+    mid = gutter_x if gutter_x is not None and 0.25 * image.width <= gutter_x <= 0.75 * image.width else image.width / 2
     right = [b for b in boxes if b.x + b.w / 2 >= mid]
     left = [b for b in boxes if b.x + b.w / 2 < mid]
     return [("right", right), ("left", left)]
@@ -243,6 +243,8 @@ def main() -> int:
     parser.add_argument("--pdf", type=Path)
     parser.add_argument("--fonts", required=True)
     parser.add_argument("--leaves", help="comma-separated page numbers or ranges")
+    parser.add_argument("--layout", action=argparse.BooleanOptionalAction, default=True,
+                        help="use glyph-cutter kyokaku border and gutter layout gating (default: on)")
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
 
@@ -294,6 +296,16 @@ def main() -> int:
             continue
         big = image if enlarge == 1 else image.resize((image.width * enlarge, image.height * enlarge), Image.Resampling.LANCZOS)
         boxes = [b for b, _ in detector.boxes_at(big, scale)]
+        gutter_x: float | None = None
+        if args.layout:
+            try:
+                from glyph_atlas import layout_profile
+                page_layout, _ = layout_profile.analyze_for_source(image, f"{args.source}-{args.copy}")
+            except ImportError:
+                page_layout = None
+            if page_layout is not None:
+                boxes = layout_profile.filter_boxes_by_layout(boxes, page_layout, enlarge=enlarge)
+                gutter_x = layout_profile.gutter_split_x(page_layout, big.width, enlarge=enlarge)
         if top_cut is not None:
             lo_y = big.height * top_cut
             boxes = [b for b in boxes if b.y >= lo_y]
@@ -301,7 +313,7 @@ def main() -> int:
             hi_y = big.height * bottom_cut
             boxes = [b for b in boxes if b.y + b.h <= hi_y]
 
-        for side, part in halves(big, boxes):
+        for side, part in halves(big, boxes, gutter_x=gutter_x):
             bigs = big_headword_boxes(part)
             if len(bigs) < 5:
                 report.append({"leaf": leaf, "side": side, "skipped": "too few headwords"})

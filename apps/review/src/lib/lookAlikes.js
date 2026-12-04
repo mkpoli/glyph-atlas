@@ -74,3 +74,18 @@ export function similarForms(result, offered, { alike = [], limit = 3, minScore 
     .slice(0, limit)
     .map(entry => ({ ...entry, total }))
 }
+
+/**
+ * The top form to preselect when similarity evidence is strong: at least 2 matching neighbours
+ * forming a majority (> 50% of grapheme-matched neighbours), or a top score >= 0.85 with a strict
+ * count lead over any runner-up. Returns the form string or null.
+ */
+export function preselectForm(likely) {
+  const top = likely?.[0]
+  if (!top) return null
+  const second = likely[1]
+  if (second && top.count <= second.count && top.sumScore <= second.sumScore) return null
+  if (top.count >= 2 && top.count * 2 > top.total) return top.char
+  if (top.topScore >= 0.85 && (!second || top.count > second.count)) return top.char
+  return null
+}

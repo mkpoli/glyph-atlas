@@ -45,6 +45,7 @@ def test_stream_headwords_gutter_split_and_layout_filter() -> None:
     scripts_dir = str(Path(__file__).resolve().parents[1] / "scripts")
     if scripts_dir not in sys.path:
         sys.path.insert(0, scripts_dir)
+    import cut_radical_headwords as crh
     import cut_stream_headwords as csh
     import cut_table_headwords as cth
 
@@ -54,7 +55,7 @@ def test_stream_headwords_gutter_split_and_layout_filter() -> None:
     # Off-center gutter at x=420 on a 1000x700 spread: a box at x=440..480 belongs on the right half.
     img = Image.new("RGB", (1000, 700), (240, 235, 220))
     boxes = [AtlasBox(x=200, y=200, w=40, h=40), AtlasBox(x=440, y=200, w=40, h=40), AtlasBox(x=700, y=200, w=40, h=40)]
-    for mod in (csh, cth):
+    for mod in (crh, csh, cth):
         by_side = dict(mod.halves(img, boxes, gutter_x=420.0))
         assert len(by_side["right"]) == 2
         assert len(by_side["left"]) == 1

@@ -1,7 +1,7 @@
 import { describe, expect, it, mock } from 'bun:test'
 
 mock.module('../src/lib/i18n.svelte.js', () => ({ t: key => key }))
-const { canonicalAddress, characterAddress, expandFor, galleryAddress, galleryPage, graphemeAddress, ledTo } = await import('../src/lib/addresses.js')
+const { canonicalAddress, characterAddress, collectionAddress, displayQuery, expandFor, galleryAddress, galleryPage, graphemeAddress, ledTo, readDisplayParams, structureAddress } = await import('../src/lib/addresses.js')
 
 const member = char => ({ char, code_point: 'U+' + char.codePointAt(0).toString(16).toUpperCase() })
 const grapheme = (members, sole) => ({ ...members[0], members, sole })
@@ -58,5 +58,32 @@ describe('the address search engines keep', () => {
     expect(canonicalAddress(gu, 'grapheme')).toBe('/character/U+9047')
     expect(canonicalAddress({ code_point: 'U+9047', char: '遇', grapheme: grapheme(GU.members, 'U+28506') }, 'grapheme')).toBe('/character/U+28506')
     expect(canonicalAddress({ code_point: 'U+9047', char: '遇' }, 'grapheme')).toBe('/grapheme/U+9047')
+  })
+})
+
+describe('display options in addresses', () => {
+  it('omits defaults and serializes non-default display options across gallery, collection, and structure URLs', () => {
+    expect(displayQuery({ reviewed: 'show', withheld: 'hide', layout: 'collage', ink: 'original' }))
+      .toEqual({ reviewed: '', withheld: '', layout: '', ink: '' })
+    expect(galleryAddress(ka, 'none', { order: 'book', sort: 'year_desc', per: 24, reviewed: 'hide', withheld: 'show', layout: 'grid', ink: 'bw' }))
+      .toBe('/character/U+5047?order=book&sort=year_desc&per=24&reviewed=hide&withheld=show&layout=grid&ink=bw')
+    expect(galleryAddress(ka, 'none', { order: 'book', per: 60 }))
+      .toBe('/character/U+5047?order=book')
+    expect(galleryAddress(ka, 'none', { order: 'year', sort: 'year_desc', per: 24 }))
+      .toBe('/character/U+5047?order=year')
+    expect(collectionAddress({ q: 'あ', reviewed: 'hide', layout: 'grid' }))
+      .toBe('/?q=%E3%81%82&reviewed=hide&layout=grid')
+    expect(structureAddress('s1', 'U+5047', { reviewed: 'hide', ink: 'bw' }))
+      .toBe('/structure/s1?grapheme=U%2B5047&reviewed=hide&ink=bw')
+    expect(canonicalAddress(ka, 'grapheme')).toBe('/grapheme/U+4EEE')
+  })
+
+  it('parses valid display params and ignores unknown or missing values', () => {
+    expect(readDisplayParams(new URLSearchParams('reviewed=hide&withheld=show&reported=show&layout=grid&ink=bw')))
+      .toEqual({ reviewed: 'hide', withheld: 'show', reported: 'show', layout: 'grid', ink: 'bw' })
+    expect(readDisplayParams(new URLSearchParams('reviewed=show&withheld=hide&layout=collage&ink=original')))
+      .toEqual({ reviewed: 'show', withheld: 'hide', reported: null, layout: 'collage', ink: 'original' })
+    expect(readDisplayParams(new URLSearchParams('reviewed=maybe&layout=list&ink=sepia')))
+      .toEqual({ reviewed: null, withheld: null, reported: null, layout: null, ink: null })
   })
 })

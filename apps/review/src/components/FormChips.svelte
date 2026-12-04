@@ -17,9 +17,10 @@
 
 {#snippet chip(form)}
   {@const char = charOf(form)}
+  {@const shortcut = place.get(char) < KEYS.length ? KEYS[place.get(char)] : undefined}
   <button type="button" class="form-chip" class:chosen={chosen === char} class:current={current === char && chosen == null} class:linked={linked === char} {disabled}
-    aria-pressed={chosen === char || (current === char && chosen == null)} onclick={() => onchoose(char)} title={title(char)} aria-label={title(char)}>
-    <FormText text={char} script={typeof form === 'string' ? '' : form.script} lang={typeof form === 'string' ? '' : form.lang} />{#if form.proposed}<sup aria-hidden="true">*</sup>{/if}{#if place.get(char) < KEYS.length}<kbd>{KEYS[place.get(char)]}</kbd>{/if}
+    aria-pressed={chosen === char || (current === char && chosen == null)} aria-keyshortcuts={shortcut} onclick={() => onchoose(char)} title={title(char)} aria-label={title(char)}>
+    <FormText text={char} script={typeof form === 'string' ? '' : form.script} lang={typeof form === 'string' ? '' : form.lang} />{#if form.proposed}<sup aria-hidden="true">*</sup>{/if}{#if shortcut}<kbd aria-hidden="true">{shortcut}</kbd>{/if}
   </button>
 {/snippet}
 
@@ -64,5 +65,5 @@
   .form-chip sup{position:absolute;top:4px;right:4px;font-size:11px;line-height:1;color:var(--muted)}
   .form-chip kbd{font-family:ui-monospace,monospace;font-size:9px;color:var(--muted)}
   @media(max-width:700px){.form-chip{font-size:19px;padding:6px 8px}.form-chip.chosen{padding:5px 7px}.form-chip kbd{display:none}}
-  @media(hover:none){.form-chip kbd{display:none}}
+  @media(hover:none) and (pointer:coarse){.form-chip kbd{display:none}}
 </style>

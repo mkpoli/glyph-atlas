@@ -18,11 +18,13 @@
   import SignInDialog from '$components/SignInDialog.svelte'
   import SiteSelect from '$components/SiteSelect.svelte'
   import SponsorButton from '$components/SponsorButton.svelte'
+  import NotificationBell from '$components/NotificationBell.svelte'
   import { createInspector, provideInspector } from '$lib/inspector.svelte.js'
   import { prefetchCrop, forgetCrop } from '$lib/cropCache.js'
   import { number } from '$lib/client.js'
   import { createSession, provideSession } from '$lib/session.svelte.js'
   import { loadFavourites } from '$lib/favourites.svelte.js'
+  import { loadPreferences, preferences } from '$lib/preferences.svelte.js'
   import { THEMES, setTheme, showThemeColor } from '$lib/theme.js'
   import { TYPEFACES, setTypeface } from '$lib/typeface.js'
   import { t, around, LOCALES, locale, localName, setLocale, useLocale, localize, delocalize } from '$lib/i18n.svelte.js'
@@ -34,7 +36,8 @@
   $effect.pre(() => useLocale(delocalize(page.url.pathname).tag))
   const inspector = provideInspector(createInspector())
   const session = provideSession(createSession(untrack(() => data.account)))
-  let menuButton, menuRoot, menu = $state(false), exporting = $state(false), savedNotice = $state('')
+  let menuButton, menuRoot, menu = $state(false), exporting = $state(false), savedNotice = $state(''), myPlace = $state(null)
+  let rankFetchedFor = null
   const path = $derived(delocalize(page.url.pathname).path)
   // A run's page is part of Explore; a round's address is part of Quick Review.
   const section = $derived(path.startsWith('/pages') || path.startsWith('/books') ? '/books' : path.startsWith('/forms') ? '/forms' : path.startsWith('/review/') ? '/review' : path.startsWith('/sequence/') ? '/' : path)
@@ -65,7 +68,17 @@
   const position = $derived(index >= 0 ? `${number(index + 1)} / ${number(inspector.queue.length)}` : '')
   $effect(() => { document.documentElement.lang = locale() })
   // The inspector's star reads the user's favourites, once the page knows who is signed in.
-  $effect(() => { if (session.state.ready) loadFavourites(session.state.user) })
+  $effect(() => { if (session.state.ready) { loadFavourites(session.state.user); loadPreferences(session.state.user) } })
+  $effect(() => {
+    if (!session.state.ready) return
+    const uid = session.state.user?.id ?? null
+    if (!uid || !preferences().gamification_ui) { myPlace = null; return }
+    if (rankFetchedFor === uid) return
+    rankFetchedFor = uid
+    fetch('/api/ranking/me').then(r => r.ok ? r.json() : null).then(d => {
+      if (rankFetchedFor === uid) myPlace = d?.standing?.place ?? null
+    }).catch(() => {})
+  })
   // Set on the document so the single image rule in app.css reaches every view.
   $effect(() => { document.documentElement.dataset.ink = session.state.ink })
   function close() {
@@ -126,14 +139,15 @@
   })
 </script>
 
-{#snippet destinations()}<a class:active={section === '/'} aria-current={section === '/' ? 'page' : undefined} href={localize('/')}>{t('nav.explore')}</a>{#if data.forms}<a class:active={section === '/forms'} aria-current={section === '/forms' ? 'page' : undefined} href={localize('/forms')}>{t('nav.forms')}</a>{/if}{#if data.books}<a class:active={section === '/books'} aria-current={section === '/books' ? 'page' : undefined} href={localize('/books')}>{t('nav.books')}</a>{/if}<a class:active={section === '/flagged'} aria-current={section === '/flagged' ? 'page' : undefined} href={localize('/flagged')}>{t('nav.flagged')}</a><a class:active={section === '/history'} aria-current={section === '/history' ? 'page' : undefined} href={localize('/history')}>{t('nav.history')}</a>{/snippet}
+{#snippet destinations()}<a class:active={section === '/'} aria-current={section === '/' ? 'page' : undefined} href={localize('/')}>{t('nav.explore')}</a>{#if data.forms}<a class:active={section === '/forms'} aria-current={section === '/forms' ? 'page' : undefined} href={localize('/forms')}>{t('nav.forms')}</a>{/if}{#if data.books}<a class:active={section === '/books'} aria-current={section === '/books' ? 'page' : undefined} href={localize('/books')}>{t('nav.books')}</a>{/if}<a class:active={section === '/flagged'} aria-current={section === '/flagged' ? 'page' : undefined} href={localize('/flagged')}>{t('nav.flagged')}</a><a class:active={section === '/history'} aria-current={section === '/history' ? 'page' : undefined} href={localize('/history')}>{t('nav.history')}</a><a class:active={section === '/ranking'} aria-current={section === '/ranking' ? 'page' : undefined} href={localize('/ranking')}>{t('ranking.overline')}</a>{/snippet}
 <!-- The menu closes on Escape, handing focus back to its button, and on a tap or click outside it. -->
 <svelte:window onkeydown={event => { if (menu && event.key === 'Escape') { menu = false; menuButton.focus() } }} onpointerdown={event => { if (menu && !menuRoot.contains(event.target)) menu = false }} />
+<a href="#main-content" class="skip-link visually-hidden">{t('app.skipToContent')}</a>
 <header class="site-header"><SiteSelect>{#if localName()}<span class="local-name" lang={locale()}>{localName()}</span>{:else}<span lang="en">GLYPH <b>ATLAS</b></span>{/if}<small class="slogan" lang="ja">Let's 集字!</small></SiteSelect>
   <nav class="site-nav" aria-label={t('app.nav.aria')}>{@render destinations()}</nav>
-  <div class="header-actions"><SponsorButton /><a class="review-link" class:current={section === '/review'} href={localize('/review')}>{t('nav.quickReview')} <span>↗</span></a>{#if session.state.user && !session.state.user.anonymous}<a class="account-link" class:current={section === '/account'} href={localize('/account')} aria-label={t('account.link', { name: session.state.user.name })}><span class="avatar">{#if session.state.user.image}<img src={session.state.user.image} alt="" />{:else}{session.state.user.name.slice(0, 1).toUpperCase()}{/if}</span></a>{:else}<button class="sign-in-link" onclick={() => session.signIn()} aria-label={t('signIn.open')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg><span>{t('signIn.open')}</span></button>{/if}<div class="header-menu" bind:this={menuRoot} onfocusout={event => { if (event.relatedTarget && !menuRoot.contains(event.relatedTarget)) menu = false }}><button bind:this={menuButton} class="icon-button menu-button" aria-label={t('app.menu')} aria-expanded={menu} aria-controls="site-menu" onclick={() => menu = !menu}><span class="menu-dots" aria-hidden="true">···</span><svg class="menu-bars" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div id="site-menu" class="options-menu" hidden={!menu}><nav class="menu-nav" aria-label={t('app.nav.aria')}>{@render destinations()}</nav>{#if session.state.user && !session.state.user.anonymous}<a class="menu-account" href={localize('/account')} aria-label={t('account.link', { name: session.state.user.name })}><span class="avatar small">{#if session.state.user.image}<img src={session.state.user.image} alt="" />{:else}{session.state.user.name.slice(0, 1).toUpperCase()}{/if}</span><span class="menu-account-name">{session.state.user.name}</span></a>{:else}<button class="menu-account" onclick={() => { menu = false; session.signIn() }}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg><span>{t('signIn.open')}</span></button>{/if}{#if session.state.user?.admin}<a class="menu-admin" href={localize('/admin')}>{t('admin.title')}</a>{/if}<a class="menu-admin" href={localize('/favourites')}>{t('favourites.title')}</a><a class="menu-admin" href={localize('/design')}>{t('nav.design')}</a><a class="menu-admin" href={localize('/ranking')}>{t('ranking.title')}</a><button onclick={showProgress}>{t('explore.collectionProgress')}</button><button onclick={exportReviews}>{t('export.menuItem')}</button>{#if LOCALES.length > 1}<div class="language-group"><small>{t('menu.language')}</small><div class="language-options">{#each LOCALES as loc (loc.tag)}<button lang={loc.tag} class:active={locale() === loc.tag} aria-pressed={locale() === loc.tag} onclick={() => chooseLocale(loc.tag)}>{loc.name}</button>{/each}</div></div>{/if}<div class="language-group"><small>{t('menu.theme')}</small><div class="language-options">{#each THEMES as value (value)}<button aria-pressed={theme === value} onclick={() => chooseTheme(value)}>{t(`menu.theme.${value}`)}</button>{/each}</div></div><div class="language-group"><small>{t('menu.typeface')}</small><div class="language-options">{#each TYPEFACES as value (value)}<button class="typeface-option" data-face={value} aria-pressed={typeface === value} onclick={() => chooseTypeface(value)}>{t(`menu.typeface.${value}`)}</button>{/each}</div></div></div></div></div>
+  <div class="header-actions"><SponsorButton /><a class="review-link" class:current={section === '/review'} href={localize('/review')}>{t('nav.quickReview')} <span>↗</span></a>{#if myPlace && preferences().gamification_ui}<a class="rank-chip" class:current={section === '/ranking'} href={localize('/ranking')} aria-label={t('ranking.chip.aria', { place: number(myPlace) })}>#{number(myPlace)}</a>{/if}<NotificationBell />{#if session.state.user && !session.state.user.anonymous}<a class="account-link" class:current={section === '/account'} href={localize('/account')} aria-label={t('account.link', { name: session.state.user.name })}><span class="avatar">{#if session.state.user.image}<img src={session.state.user.image} alt="" />{:else}{session.state.user.name.slice(0, 1).toUpperCase()}{/if}</span></a>{:else}<button class="sign-in-link" onclick={() => session.signIn()} aria-label={t('signIn.open')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg><span>{t('signIn.open')}</span></button>{/if}<div class="header-menu" bind:this={menuRoot} onfocusout={event => { if (event.relatedTarget && !menuRoot.contains(event.relatedTarget)) menu = false }}><button bind:this={menuButton} class="icon-button menu-button" aria-label={t('app.menu')} aria-expanded={menu} aria-controls="site-menu" onclick={() => menu = !menu}><span class="menu-dots" aria-hidden="true">···</span><svg class="menu-bars" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div id="site-menu" class="options-menu" hidden={!menu}><nav class="menu-nav" aria-label={t('app.nav.aria')}>{@render destinations()}</nav>{#if session.state.user && !session.state.user.anonymous}<a class="menu-account" href={localize('/account')} aria-label={t('account.link', { name: session.state.user.name })}><span class="avatar small">{#if session.state.user.image}<img src={session.state.user.image} alt="" />{:else}{session.state.user.name.slice(0, 1).toUpperCase()}{/if}</span><span class="menu-account-name">{session.state.user.name}</span></a>{:else}<button class="menu-account" onclick={() => { menu = false; session.signIn() }}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg><span>{t('signIn.open')}</span></button>{/if}{#if session.state.user?.admin}<a class="menu-admin" href={localize('/admin')}>{t('admin.title')}</a>{/if}<a class="menu-admin" href={localize('/favourites')}>{t('favourites.title')}</a><a class="menu-admin" href={localize('/design')}>{t('nav.design')}</a><button onclick={showProgress}>{t('explore.collectionProgress')}</button><button onclick={exportReviews}>{t('export.menuItem')}</button>{#if LOCALES.length > 1}<div class="language-group"><small>{t('menu.language')}</small><div class="language-options">{#each LOCALES as loc (loc.tag)}<button lang={loc.tag} class:active={locale() === loc.tag} aria-pressed={locale() === loc.tag} onclick={() => chooseLocale(loc.tag)}>{loc.name}</button>{/each}</div></div>{/if}<div class="language-group"><small>{t('menu.theme')}</small><div class="language-options">{#each THEMES as value (value)}<button aria-pressed={theme === value} onclick={() => chooseTheme(value)}>{t(`menu.theme.${value}`)}</button>{/each}</div></div><div class="language-group"><small>{t('menu.typeface')}</small><div class="language-options">{#each TYPEFACES as value (value)}<button class="typeface-option" data-face={value} aria-pressed={typeface === value} onclick={() => chooseTypeface(value)}>{t(`menu.typeface.${value}`)}</button>{/each}</div></div></div></div></div>
 </header>
-<main>
+<main id="main-content" tabindex="-1">
   {@render children()}
 </main>
 <!-- The dataset's own licence covers the records and annotations made here; images and texts keep the
@@ -144,6 +158,7 @@
     · {around('footer.code', 'license')[0]}<a href="https://github.com/mkpoli/glyph-atlas/blob/main/LICENSE" rel="noopener" target="_blank"><LinkMark name="code" />MIT</a>{around('footer.code', 'license')[1]}
     · <a href="https://github.com/mkpoli/glyph-atlas" rel="noopener" target="_blank"><LinkMark name="github" />GitHub</a>
     · <a href={localize('/privacy')}><LinkMark name="privacy" />{t('footer.privacy')}</a>
+    · <a href={localize('/datasets')}>{t('datasets.title')}</a>
     · <a href={localize('/roadmap')}>{t('roadmap.title')}</a>
     · <a href={localize('/design')}>{t('nav.design')}</a>
     · <ChatLinks /></p>

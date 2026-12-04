@@ -7,13 +7,15 @@
   import CopyValue from './CopyValue.svelte'
   import OperatorIcon from './OperatorIcon.svelte'
   import ScriptText from './ScriptText.svelte'
+  import { normaliseParts } from '../../../cloudflare/src/customParts.ts'
   import { OP_NAMES, isNode, write } from '../lib/ids.js'
   import { unencoded } from '../lib/decompose.js'
   import { boxLayout, boxSize, height, readSequence, tint } from '../lib/idsView.js'
   import { placeBeside } from '../lib/popoverPlace.js'
   import { t } from '../lib/i18n.svelte.js'
   let { text, lang = '', side = false, trigger, stay, leave, hide } = $props()
-  const tree = $derived(readSequence(text))
+  const shown = $derived(/[{&#]/.test(text) ? normaliseParts(text) : text)
+  const tree = $derived(readSequence(shown))
   const size = $derived(boxSize(tree))
   // A part's side in pixels: smaller the more parts stand beside or over each other.
   const unit = $derived(Math.max(24, Math.min(46, 300 / size.width, 240 / size.height)))
@@ -55,7 +57,8 @@
 
 {#snippet glyph(part)}
   {@const n = unencoded(part)}
-  {#if n !== null}<span class="unencoded" title={t('form.ids.from.unencoded', { n })}>{part}</span>{:else}<ScriptText text={part} script="han" {lang} titled={false} />{/if}
+  {@const normalized = n !== null ? normaliseParts(part) : part}
+  {#if n !== null && normalized === part}<span class="unencoded" title={t('form.ids.from.unencoded', { n })}>{part}</span>{:else}<ScriptText text={normalized} script="han" {lang} titled={false} />{/if}
 {/snippet}
 
 {#snippet run(part, path)}
@@ -82,8 +85,8 @@
   onpointerenter={stay} onpointerleave={event => { hovered = null; if (event.pointerType !== 'touch') leave() }} onfocusin={stay} onfocusout={leave}
   onpointermove={event => { hovered = event.target.closest('[data-path]')?.dataset.path ?? null }}>
   <div class="line">
-    <span class="sequence" role="img" aria-label={text} lang={lang || 'ja'} style:--lanes={height(tree)}>{@render run(tree, [])}</span>
-    <CopyValue value={text} />
+    <span class="sequence" role="img" aria-label={shown} lang={lang || 'ja'} style:--lanes={height(tree)}>{@render run(tree, [])}</span>
+    <CopyValue value={shown} />
   </div>
   <div class="boxes" aria-hidden="true" lang={lang || 'ja'} style:--unit="{unit}px">{@render box(tree, [])}</div>
 </div>

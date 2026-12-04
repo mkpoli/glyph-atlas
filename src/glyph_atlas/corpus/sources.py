@@ -186,6 +186,7 @@ UNIT_ID_PREFIXES = {
     "yp-jin:": "yupian-jin",
     "ph-zhiyuan:": "pianhai-zhiyuan",
     "ph-taihe:": "pianhai-taihe",
+    "yayu-naj:": "yayu-zilanguan",
 }
 
 #: Which page/line numbering convention a corpus publishes under. Two records are only
@@ -259,6 +260,7 @@ ID_FAMILIES = {
     "yupian-jin": "yupian-jin",
     "pianhai-zhiyuan": "pianhai-zhiyuan",
     "pianhai-taihe": "pianhai-taihe",
+    "yayu-zilanguan": "yayu-zilanguan",
     "codh-tensho": "codh-tensho",
     "nogeoldae-eonhae": "nogeoldae-eonhae",
     "wikisource-ko-glyphs": "wikisource-ko-glyphs",
@@ -534,6 +536,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "name": "dainam-quac-am-tu-vi",
         "note": "大南國音字彙（Đại Nam Quấc âm tự vị，1895–1896 西貢鉛印本，Huình-Tịnh Paulus Của）Chữ Nôm / Hán-Nôm headwords "
                 "aligned page-by-page against Vietnamese Wikisource (scripts/cut_dainam_headwords.py).",
+    },
+    {
+        "name": "yayu-zilanguan",
+        "note": "雅余八卷（明萬曆二十五年 1597 滋蘭館刊本，國立公文書館內閣文庫藏 子135-0005）character crops from Kandian Guji OCR "
+                "aligned onto NAJ IIIF scans (glyph_atlas.importers.kandian).",
     },
     {
         "name": "wuyin-jiyun-jin",

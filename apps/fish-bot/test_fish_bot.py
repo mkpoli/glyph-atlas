@@ -178,6 +178,7 @@ class FakeGitHub:
         self.issues = issues or []
         self.error = error
         self.created = []
+        self.commented = []
 
     def open_issues(self):
         return self.issues
@@ -186,6 +187,12 @@ class FakeGitHub:
         if self.error is not None:
             raise self.error
         self.labelled = [*getattr(self, "labelled", []), (number, label)]
+
+    def comment_issue(self, number, body):
+        if self.error is not None:
+            raise self.error
+        self.commented.append((number, body))
+        return f"https://github.com/mkpoli/glyph-atlas/issues/{number}#issuecomment-1"
 
     def item(self, repo, number):
         return self.items[number]
@@ -199,10 +206,10 @@ class FakeGitHub:
 
 
 def decision(*, open=True, confidence=0.9, title="Add a test", reply="Test reply",
-             body="## Context\nA test.", labels=("enhancement",), duplicate_of=None):
+             body="## Context\nA test.", labels=("enhancement",), duplicate_of=None, comment=""):
     return fish_bot.Decision(open=open, confidence=confidence, title=title, body=body,
                              labels=labels, reply=reply, reason="Because it is concrete.",
-                             duplicate_of=duplicate_of)
+                             duplicate_of=duplicate_of, comment=comment)
 
 
 in_service = fish_bot.in_service
@@ -270,6 +277,39 @@ def test_reads_explicit_command_modes():
     assert fish_bot.call_of(event("/fish review"), USER, "大肥魚").mode == "review"
     assert fish_bot.call_of(event("the shell config is in a .fish file"), USER, "大肥魚") is None
     assert fish_bot.call_of(event("see ~/.config/fish file"), USER, "大肥魚") is None
+
+
+def test_calls_on_multilingual_wiktionary_fish_and_whale_words():
+    for text in (
+        "kök beliq, köp-kök beliq",
+        "بېلىق",
+        "balık",
+        "balıq",
+        "baliq",
+        "рыба",
+        "кит",
+        "poisson",
+        "baleine",
+        "Fisch",
+        "pesce",
+        "peixe",
+        "pez",
+        "ballena",
+        "ปลา",
+        "วาฬ",
+        "cá voi",
+        "ἰχθύς",
+        "سمكة",
+        "मछली",
+        "🐠",
+        "🦈",
+    ):
+        assert fish_bot.call_of(event(text), USER, "大肥魚") is not None, text
+    for ignored in (
+        "https://github.com/mkpoli/glyph-atlas/blob/main/apps/fish-bot/fish_bot.py",
+        "Kit Tsang posted an API update for kana",
+    ):
+        assert fish_bot.call_of(event(ignored), USER, "大肥魚") is None, ignored
 
 
 def test_leaves_own_messages_bots_and_edits_alone():
@@ -1173,8 +1213,8 @@ def test_a_cut_download_leaves_the_sticker_out_instead_of_stopping(tmp_path, mon
 
 def test_bundled_stickers_match_their_hashes_and_upload(tmp_path):
     bundled = [sticker for sticker in fish_bot.STICKERS if not sticker.media]
-    assert len(bundled) == 16
-    assert len({sticker.name for sticker in fish_bot.STICKERS}) == 32
+    assert len(bundled) == 32
+    assert len({sticker.name for sticker in fish_bot.STICKERS}) == 48
     for sticker in bundled:
         path = sticker.path()
         assert path is not None and path.is_file()
@@ -2188,7 +2228,9 @@ def test_a_called_turn_looks_something_up_before_it_answers(tmp_path, monkeypatc
     act = model.act("Room", "", [message_row("what is Tangut?")], {}, task="called", trigger=0,
                     bot_user_id=USER, lookup=lookup, on_step=lambda: steps.append(1))
     assert act.say == ("It is a script.",) and steps == [1] and web.queries == ["Tangut script"]
-    assert [tool["name"] for tool in bodies[0]["tools"]] == ["web_search", "read_page", "characters", "unicode", "search_chat", "recall"]
+    assert [tool["name"] for tool in bodies[0]["tools"]] == [
+        "web_search", "read_page", "characters", "unicode", "search_chat", "site_state", "recall",
+    ]
     assert bodies[1]["previous_interaction_id"] == "v1_r1"
     assert bodies[1]["input"][0]["type"] == "function_result"
     assert bodies[1]["input"][0]["call_id"] == "call_0"
@@ -3359,8 +3401,10 @@ def test_tells_the_language_of_a_line(line, language):
     assert fish_bot.language_of(line) == language
 
 
-def test_out_of_money_she_says_so_once_a_day_in_a_room(tmp_path):
-    bot, matrix, _ = make_bot(tmp_path)
+def test_out_of_money_she_says_so_in_varied_ways_with_dead_sticker(tmp_path):
+    bot, matrix, store = make_bot(tmp_path)
+    slack_hash = next(s.sha256 for s in fish_bot.STICKERS if s.name == fish_bot.BROKE_STICKER)
+    store.set_sticker(fish_bot.BROKE_STICKER, slack_hash, "mxc://example/slack", 64792)
 
     def broke(*_, **__):
         raise fish_bot.SpendError("spent")
@@ -3370,7 +3414,10 @@ def test_out_of_money_she_says_so_once_a_day_in_a_room(tmp_path):
         call = event("大肥魚 are you there?", event_id=f"$call{number}", sender=f"@reader{number}:example")
         bot.ingest(ROOM, call, backfilled=False)
         bot.answer(ROOM, call)
-    assert [content["body"] for _, content, *_ in matrix.sent] == [fish_bot.BROKE["en"]]
+    texts = [content["body"] for _, content, *_ in matrix.sent if content.get("msgtype") == "m.text"]
+    assert texts == list(fish_bot.BROKE_LINES["en"][:3])
+    stickers = [content["url"] for _, kind, content in matrix.events if kind == "m.sticker"]
+    assert stickers == ["mxc://example/slack"] * 3
 
 
 def test_visits_have_money_of_their_own_let_out_through_the_week(tmp_path, monkeypatch):
@@ -4547,22 +4594,22 @@ def test_deepseek_gates_quiet_visit_and_follow_turns_before_calling_gemini(tmp_p
     act4 = bot.turn(ROOM, "$e2", task="follow")
     assert act4 is not None and len(bot.gemini.turns) == 2
 
-    # Non-finite interest falls back to Gemini without crashing.
+    # Non-finite interest on unasked visit skips Gemini without crashing.
     act5 = bot.turn(ROOM, "$e1", task="visit")
-    assert act5 is not None and len(bot.gemini.turns) == 3
+    assert act5 is not None and not act5.say and len(bot.gemini.turns) == 2
 
-    # DeepSeek failure falls back to Gemini without dropping the turn.
+    # DeepSeek failure on follow falls back to Gemini without dropping the turn.
     act6 = bot.turn(ROOM, "$e2", task="follow")
-    assert act6 is not None and len(bot.gemini.turns) == 4
+    assert act6 is not None and len(bot.gemini.turns) == 3
 
     # SpendError from the gate propagates without calling Gemini.
     with pytest.raises(fish_bot.SpendError):
         bot.turn(ROOM, "$e1", task="visit")
-    assert len(bot.gemini.turns) == 4
+    assert len(bot.gemini.turns) == 3
 
     # Direct calls never hit the gate.
     bot.turn(ROOM, "$e2", task="called")
-    assert len(deepseek.calls) == 7 and len(bot.gemini.turns) == 5
+    assert len(deepseek.calls) == 7 and len(bot.gemini.turns) == 4
 
     # Picture refusal retries once without pictures.
     pic_gate = FakeGateDeepSeek([fish_bot.ModelError("bad image"), '{"interest": 1, "feedback": false}'])
@@ -4582,6 +4629,8 @@ def test_recap_prompt_includes_community_and_tools_orientation():
 def test_chat_system_instructs_fallback_compendium_lookups():
     assert "alternative IDS decomposition" in fish_bot.PERSONA_PROMPT
     assert "rare_find_similar_records" in fish_bot.PERSONA_PROMPT
+    assert "already encoded in Unicode" in fish_bot.PERSONA_PROMPT
+    assert "homograph or variant" in fish_bot.PERSONA_PROMPT
 
 
 def test_http_402_raises_spend_error_without_retries_and_clears_typing(tmp_path, monkeypatch):
@@ -4641,9 +4690,12 @@ def test_deepseek_http_402_falls_back_to_gemini_while_local_spend_error_raises(t
     bot, _, store = make_bot(tmp_path)
     store.add_event("$e1", ROOM, "@alice:example", fish_bot.now_ms(), "聊聊", "m.text", backfilled=False)
 
-    # Upstream 402 from DeepSeek falls back to Gemini in both _gate and _remember.
+    # Upstream 402 from DeepSeek skips unasked visit, falls back to Gemini on follow and _remember.
     bot.deepseek = FailingDeepSeek(fish_bot.SpendError("DeepSeek answered 402", status=402))
-    assert bot.turn(ROOM, "$e1", task="visit") is not None
+    visit_act = bot.turn(ROOM, "$e1", task="visit")
+    assert visit_act is not None and not visit_act.say
+    assert len(bot.gemini.turns) == 0
+    assert bot.turn(ROOM, "$e1", task="follow") is not None
     assert len(bot.gemini.turns) == 1
     assert bot._remember("Test", [], {}, [], bot_user_id=USER) is not None
 
@@ -4815,10 +4867,171 @@ def test_gemini_failure_falls_back_to_deepseek_and_switches_display_name(tmp_pat
     assert bot.turn(ROOM, "$m4", task="called").say == ("魚基米在這裡！",)
     assert names_set == ["魚基米", "大肥魚", "魚基米"]
 
-    # Local Purse SpendError (status=None) still aborts without calling DeepSeek.
+    # Local Purse SpendError (status=None) from Gemini also falls back to DeepSeek (separate budget).
     bot.gemini.error = fish_bot.SpendError("the money for model calls is spent")
+    assert bot.turn(ROOM, "$m4", task="called").say == ("大肥魚代班來啦！",)
+    assert names_set == ["魚基米", "大肥魚", "魚基米", "大肥魚"]
+
+    # If DeepSeek is absent, local SpendError propagates.
+    bot.deepseek = None
     with pytest.raises(fish_bot.SpendError):
         bot.turn(ROOM, "$m4", task="called")
+
+
+def test_deepseek_has_separate_weekly_budget_from_gemini(tmp_path):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    cfg = fish_bot.Config(
+        homeserver="https://matrix.example", user_id=USER, display_name="大肥魚",
+        github_repo="mkpoli/glyph-atlas", weekly_usd=0.04, deepseek_weekly_usd=2.0,
+    )
+    ds = fish_bot.DeepSeek("key")
+    bot = fish_bot.Bot(cfg, store, FakeMatrix(), FakeGemini(), FakeGitHub(), fish_bot.State(tmp_path / "s.json"), deepseek=ds)
+    assert bot.gemini.purse is not ds.purse
+    assert ds.purse.prefix == "deepseek:"
+    assert ds.purse.weekly_usd == 2.0
+
+    # Gemini's purse is too small for CALL_RESERVE ($0.05), so Gemini fails,
+    # while DeepSeek's separate purse still reserves and settles cleanly.
+    with pytest.raises(fish_bot.SpendError):
+        bot.gemini.purse.reserve("chat")
+    day = ds.purse.reserve("chat")
+    ds.purse.settle("chat", day, cost=0.001, tokens_in=500, tokens_out=50)
+    assert ds.purse.spent() == pytest.approx(0.001)
+    assert bot.gemini.purse.spent() == pytest.approx(0.0)
+
+
+def test_digest_and_recap_use_persona_core_without_chat_schema(monkeypatch):
+    model, bodies = scripted(monkeypatch, [
+        answer('{"text": "Daily digest!"}'),
+        answer('{"text": "Community recap!"}'),
+    ])
+    assert model.digest("English", "English", [], {}) == "Daily digest!"
+    assert model.recap("English", [{"room": "English", "date": "2026-12-03", "summary": "Talked"}], []) == "Community recap!"
+    for body in bodies:
+        sys_inst = body["system_instruction"]
+        assert '{"say":' not in sys_inst
+        assert '{"text":' in sys_inst
+
+
+def test_post_digest_caches_github_changes_across_rooms_same_day(tmp_path):
+    class CountingGitHub(FakeGitHub):
+        def __init__(self):
+            super().__init__()
+            self.change_calls = 0
+
+        def changes(self, repo, since):
+            self.change_calls += 1
+            return {"repo": repo, "merged": [{"number": 1, "title": "Fix", "url": "https://example/1"}], "released": []}
+
+    github = CountingGitHub()
+    cfg = fish_bot.Config(
+        homeserver="https://matrix.example", user_id=USER, display_name="大肥魚",
+        github_repo="mkpoli/glyph-atlas", digest_repos=("mkpoli/glyph-atlas", "mkpoli/unencoded-db"),
+    )
+    bot, _, store = make_bot(tmp_path, config=cfg, github=github)
+    store.set_room(ROOM, "English", "")
+    store.set_room("!r2:example", "中文", "")
+    bot.post_digest("2026-12-03", ROOM, "English")
+    bot.post_digest("2026-12-03", "!r2:example", "Chinese")
+    assert github.change_calls == 2
+
+
+def test_deepseek_fallback_act_identifies_as_deepseek_not_gemini():
+    seen = []
+
+    class RecordingDeepSeek(fish_bot.DeepSeek):
+        def _ask(self, system, text, pictures, *, kind, timeout):
+            seen.append(system)
+            return '{"say": "大肥魚來啦！", "react": null, "sticker": null, "issue": false}'
+
+    ds = RecordingDeepSeek("key")
+    act = ds.act("中文", "", [message_row("大肥魚")], {}, task="called", trigger=0, bot_user_id=USER)
+    assert act.say == ("大肥魚來啦！",)
+    assert seen and "DeepSeek Flash" in seen[0] and "Gemini 4 Hydrogen" not in seen[0]
+
+
+def test_parse_decision_keeps_comment_only_for_valid_duplicate():
+    issues = [fish_bot.IssueRef(1220, "Cross-edition linking", (), "https://github.com/mkpoli/glyph-atlas/issues/1220")]
+    raw = json.dumps({
+        "open": False, "confidence": 0.9, "title": "", "body": "", "labels": [],
+        "reply": "已補充到 #1220！", "reason": "Adds rhyme-section disambiguation detail",
+        "duplicate_of": 1220, "comment": "## Additional requirement\nAlign headwords by rhyme section and gloss.",
+    })
+    parsed = fish_bot.parse_decision(raw, issues)
+    assert parsed.duplicate_of == 1220
+    assert "rhyme section" in parsed.comment
+
+    orphan = fish_bot.parse_decision(raw.replace("1220", "9999"), issues)
+    assert orphan.duplicate_of is None
+    assert orphan.comment == ""
+
+
+def test_bot_comments_on_existing_issue_instead_of_dropping_duplicate(tmp_path):
+    existing = fish_bot.IssueRef(1220, "Cross-edition linking", (), "https://github.com/mkpoli/glyph-atlas/issues/1220")
+    github = FakeGitHub(issues=[existing])
+    dec = decision(
+        open=False,
+        title="",
+        body="",
+        reply="已補充到 #1220 裡啦！",
+        duplicate_of=1220,
+        comment="## Additional requirement\nDisambiguate duplicate headwords across rhyme sections using 韻部 + 釋文.",
+    )
+    bot, matrix, store = make_bot(tmp_path, decision_value=dec, github=github)
+    t = fish_bot.now_ms()
+    store.set_room(ROOM, "中文", "")
+    store.add_event("$c1", ROOM, "@alice:example", t, "大肥魚請補充到issue", "m.text", backfilled=False)
+    bot._answer(ROOM, "$c1", fish_bot.Call(mode="auto", prompt="補充到issue"))
+
+    assert len(github.commented) == 1
+    assert github.commented[0][0] == 1220
+    assert "韻部 + 釋文" in github.commented[0][1]
+    assert "From the Matrix discussion in" in github.commented[0][1]
+    assert any("issuecomment-1" in str(item) for item in matrix.sent)
+    assert store.handled("$c1")
+
+
+def test_site_state_tool_queries_live_glyphatlas_and_companion_sites(tmp_path, monkeypatch):
+    def fake_json(url, *, timeout=fish_bot.LOOKUP_TIMEOUT):
+        if url.endswith("/health"):
+            return {"ok": True, "published_at": "2026-12-04T08:39:02+00:00"}
+        if "/atlas/groups/stats" in url:
+            return {"groups": [{"group": "all", "total": 2728786, "reviewed": 13010, "pending": 2700594}]}
+        if "/api/ranking" in url:
+            return {"items": [{"place": 1, "name": "Alice", "total": 100}]}
+        if "/atlas/books" in url:
+            return {"total": 2, "books": [{"id": "lp:2", "title": "類篇 卷二", "page_count": 40, "box_count": 1200, "dating": {}}]}
+        if "/layers/search" in url:
+            return {"items": [{"code_point": "U+9B5A", "char": "魚", "script": "han", "age": "1.1", "occurrence_count": 2, "url": "/layers/characters/U+9B5A"}]}
+        raise AssertionError(f"unexpected url: {url}")
+
+    def fake_probe(name, base):
+        return {"site": name, "url": base, "status": 200, "ok": True, "title": f"{name} home"}
+
+    monkeypatch.setattr(fish_bot, "_site_json", fake_json)
+    monkeypatch.setattr(fish_bot, "_site_probe", fake_probe)
+
+    lookup = fish_bot.Lookup(FakeWeb(), FakeGitHub(), fish_bot.Store(tmp_path / "chat.sqlite3"), owner="mkpoli")
+    assert any(spec["name"] == "site_state" for spec in lookup.specs())
+
+    status = lookup.run("site_state", {"site": "glyphatlas", "kind": "status"})
+    assert status["published_at"] == "2026-12-04T08:39:02+00:00"
+    assert status["groups"][0]["total"] == 2728786
+    assert status["top_reviewers"][0]["name"] == "Alice"
+
+    books = lookup.run("site_state", {"site": "glyphatlas", "kind": "books", "query": "類篇"})
+    assert books["total"] == 2 and books["books"][0]["title"] == "類篇 卷二"
+
+    ch = lookup.run("site_state", {"site": "glyphatlas", "kind": "character", "query": "魚"})
+    assert ch["items"][0]["code_point"] == "U+9B5A"
+
+    ids_site = lookup.run("site_state", {"site": "ids", "query": "⿰金頭"})
+    assert ids_site["ok"] is True and "ids.mkpo.li" in ids_site["render_url"]
+
+    all_sites = lookup.run("site_state", {"site": "all"})
+    assert len(all_sites["sites"]) == 7 and all(s["ok"] for s in all_sites["sites"])
+
+
 
 
 

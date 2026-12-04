@@ -14,7 +14,19 @@ import { bookDatingQuery } from '../dating';
 import { FAVOURITES_HELD, FavouriteError, favouriteCountQuery, favouriteCrops, favouriteIds, favouriteIdsQuery, favouritePageQuery,
   setFavourite } from './favourites';
 import { decodeCursor, encodeCursor, history, historyQuery } from './history';
-import { rankingQuery, rankingRows } from './ranking';
+import { finishForgetting } from '../accounts';
+import { updatePreferences } from '../preferences';
+import {
+  RANKING_KINDS,
+  RankingError,
+  parseRankingKind,
+  rankingMe,
+  rankingQuery,
+  rankingRows,
+  refreshStandings,
+  standingPlaceQueries,
+  standingsQuery,
+} from './ranking';
 import { activeActorsQuery, flagRequest, newerUsersQuery, savedUsersQuery, flagRowsQuery, flaggedCorpus, flaggedCorpusQuery, rejectNamedQuery, rejectReviewerQuery,
   reviewerActors, reviewers, submissions, submissionsQuery, summary, unclaimedQuery, userWorkQuery } from './admin';
 
@@ -314,6 +326,78 @@ describe('the ranking', () => {
     expect(scans(details, ['events', 'submissions', 'assertions', 'assertion_actions', 'ledger_submissions', 'actors'])).toEqual([]);
     expect(details.some(d => d.includes('assertion_person'))).toBe(true);
     expect(details.some(d => /^SCAN events/.test(d))).toBe(false);
+  });
+  it('materializes standings with exact parity, per-kind counts, and minimal writes', async () => {
+    const { atlas, env, subId } = setup();
+    ledger(atlas);
+    atlas.exec(`INSERT INTO submissions(id,key,actor,request,response,at) VALUES(${subId.size + 1},'u2:rename',3,'{}','{}',${ms(1)})`);
+    const live = await rankingRows(env);
+
+    const first = await refreshStandings(env, '2026-12-03T12:17:00.000Z');
+    expect(first).toEqual({ upserted: 3, deleted: 0, total: 3 });
+    expect(await rankingRows(env)).toEqual(live);
+
+    // Per-kind breakdown sums to total for every contributor.
+    const stored = atlas.query('SELECT key,reviews,written_forms,form_decisions,claims,rulings,total FROM standings ORDER BY total DESC, key').all() as any[];
+    expect(stored).toEqual([
+      { key: 'u1', reviews: 4, written_forms: 0, form_decisions: 1, claims: 1, rulings: 0, total: 6 },
+      { key: 'u2', reviews: 0, written_forms: 1, form_decisions: 0, claims: 1, rulings: 1, total: 3 },
+      { key: 'actor:reviewer-0000000f', reviews: 1, written_forms: 0, form_decisions: 0, claims: 0, rulings: 0, total: 1 },
+    ]);
+
+    // Second refresh with no changes writes zero rows.
+    const second = await refreshStandings(env, '2026-12-03T13:17:00.000Z');
+    expect(second).toEqual({ upserted: 0, deleted: 0, total: 3 });
+
+    // Linking an unlinked actor to a user merges into the user row and deletes the stale actor key.
+    atlas.exec(`UPDATE actors SET user='u2' WHERE key='reviewer-0000000f'`);
+    const merged = await refreshStandings(env, '2026-12-03T14:17:00.000Z');
+    expect(merged).toEqual({ upserted: 1, deleted: 1, total: 2 });
+    expect((await rankingRows(env)).map(r => [r.name, r.total])).toEqual([['Ada', 6], ['anon-00aa11', 4]]);
+
+    // Forgetting a deleted user removes their materialized standing row.
+    await env.ACCOUNTS.batch([
+      env.ACCOUNTS.prepare(`DELETE FROM "user" WHERE id='u1'`),
+      env.ACCOUNTS.prepare(`INSERT INTO forgotten(user,at) VALUES('u1','2026-12-03T14:30:00.000Z')`),
+    ]);
+    await finishForgetting({ ...env, MEDIA: { list: async () => ({ objects: [], truncated: false }), delete: async () => {} } } as unknown as Env);
+    expect(atlas.query("SELECT count(*) AS n FROM standings WHERE user='u1'").get()).toEqual({ n: 0 });
+  });
+  it('reads materialized standings by index without a temp b-tree', () => {
+    const { atlas } = setup();
+    for (const kind of RANKING_KINDS) {
+      const top = plan(atlas, standingsQuery(kind)).join(' | ');
+      expect(top).toContain(`standings_${kind === 'all' ? 'total' : kind}`);
+      expect(top).not.toContain('TEMP B-TREE');
+      const { ahead, tied } = standingPlaceQueries(kind);
+      expect(plan(atlas, ahead, [5]).join(' | ')).not.toContain('TEMP B-TREE');
+      expect(plan(atlas, tied, [5, 'u2']).join(' | ')).not.toContain('TEMP B-TREE');
+    }
+    const mine = plan(atlas, 'SELECT key,total FROM standings WHERE user=?', ['u2']).join(' | ');
+    expect(mine).toContain('standings_user');
+    expect(mine).not.toContain('TEMP B-TREE');
+  });
+  it('supports per-kind tabs, enforces public_ranking opt-out, and computes own place', async () => {
+    const { atlas, env, subId } = setup();
+    ledger(atlas);
+    atlas.exec(`INSERT INTO submissions(id,key,actor,request,response,at) VALUES(${subId.size + 1},'u2:rename',3,'{}','{}',${ms(1)})`);
+    await refreshStandings(env, '2026-12-04T02:17:00.000Z');
+
+    expect(() => parseRankingKind('unknown')).toThrow(RankingError);
+    expect((await rankingRows(env, 'written_forms')).map(r => [r.name, r.total])).toEqual([['anon-00aa11', 1]]);
+    expect((await rankingRows(env, 'form_decisions')).map(r => [r.name, r.total])).toEqual([['Ada', 1]]);
+    expect((await rankingRows(env, 'rulings')).map(r => [r.name, r.total])).toEqual([['anon-00aa11', 1]]);
+
+    // Opting out removes Ada from public ranking while keeping her private standing intact.
+    await updatePreferences(env, 'u1', { public_ranking: false });
+    expect((await rankingRows(env, 'all')).map(r => [r.place, r.name, r.total])).toEqual([[1, 'anon-00aa11', 3], [2, null, 1]]);
+    expect(await rankingMe(env, 'u1', 'all')).toEqual({
+      kind: 'all', place: 1, total: 6,
+      reviews: 4, written_forms: 0, form_decisions: 1, claims: 1, rulings: 0, all_total: 6,
+      hidden: true,
+    });
+    expect(await rankingMe(env, 'u1', 'written_forms')).toMatchObject({ kind: 'written_forms', place: null, total: 0, hidden: true });
+    expect(await rankingMe(env, 'u2', 'all')).toMatchObject({ kind: 'all', place: 2, total: 3, hidden: false });
   });
 });
 

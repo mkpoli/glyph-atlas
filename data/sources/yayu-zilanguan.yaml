@@ -1,0 +1,47 @@
+id: yayu-zilanguan
+name: 雅余 八卷（明萬曆二十五年滋蘭館刊本・內閣文庫藏）
+publisher: 国立公文書館（内閣文庫）
+holder: 国立公文書館（内閣文庫）
+kind: image-collection
+url: https://www.digital.archives.go.jp/file/1078963
+shelfmark: 子１３５－０００５
+licence: PD
+licence_evidence: https://www.digital.archives.go.jp/secondary-use
+attribution: 国立公文書館デジタルアーカイブ（雅余，子135-0005，明萬曆二十五年滋蘭館刊本）
+title: 雅余 八卷（明萬曆二十五年滋蘭館刊本）
+work: 雅余
+printing: 明萬曆二十五年滋蘭館刊本
+register: kanbun
+checked: "2026-12-03"
+dating:
+  - literal: 明萬曆二十五年滋蘭館刊本
+    start: 1597
+    end: 1597
+    kind: publication
+    evidence: https://www.digital.archives.go.jp/file/1078963
+copies:
+  - id: naj
+    of: 國立公文書館（內閣文庫）藏
+    printing: 明萬曆二十五年滋蘭館刊本
+    title: 雅余 八卷 明萬曆二十五年（1597）滋蘭館刊本（內閣文庫藏）
+    kind: iiif-manifests
+    manifests:
+      - https://www.digital.archives.go.jp/api/iiif/4495260/manifest.json
+      - https://www.digital.archives.go.jp/api/iiif/4495261/manifest.json
+      - https://www.digital.archives.go.jp/api/iiif/4499171/manifest.json
+      - https://www.digital.archives.go.jp/api/iiif/4499172/manifest.json
+    repository: https://www.digital.archives.go.jp/file/1078963
+    holder: 国立公文書館（内閣文庫）
+    shelfmark: 子１３５－０００５
+    attribution: 国立公文書館デジタルアーカイブ（雅余，子135-0005，明萬曆二十五年滋蘭館刊本）
+    licence: PD
+    licence_evidence: https://www.digital.archives.go.jp/secondary-use
+    image_kind: flat-reproduction
+    volumes:
+      - {volume: "1", label: 雅余１, item: "4495260", canvases: 73}
+      - {volume: "2", label: 雅余２, item: "4495261", canvases: 83}
+      - {volume: "3", label: 雅余３, item: "4499171", canvases: 69}
+      - {volume: "4", label: 雅余４, item: "4499172", canvases: 78}
+notes:
+  - 明羅曰褧編纂《雅余》八卷，明萬曆二十五年（1597）滋蘭館刊本，紅葉山文庫舊藏、國立公文書館內閣文庫藏四冊（請求番號 子135-0005，IIIF 4495260/4495261/4499171/4499172，計303コマ）。
+  - Public-domain reproduction of a pre-1900 print; National Archives of Japan secondary-use terms permit unrestricted reuse with attribution.
