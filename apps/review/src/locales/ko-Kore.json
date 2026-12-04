@@ -1484,5 +1484,6 @@
   "datasets.kaggle": "Kaggle",
   "period.view.label": "보기",
   "period.view.flat": "全體",
-  "period.order.newest": "最新順"
+  "period.order.newest": "最新順",
+  "explore.book.per": "冊當 表示 數"
 }

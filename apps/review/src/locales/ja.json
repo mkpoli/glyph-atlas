@@ -1484,5 +1484,6 @@
   "awards.badge.founding_contributor": "初期貢献者",
   "period.view.label": "表示",
   "period.view.flat": "一覧",
-  "period.order.newest": "新しい順"
+  "period.order.newest": "新しい順",
+  "explore.book.per": "典籍ごとの表示数"
 }

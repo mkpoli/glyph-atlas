@@ -1486,5 +1486,6 @@
   "datasets.kaggle": "Kaggle",
   "period.view.label": "觀法",
   "period.view.flat": "總覽",
-  "period.order.newest": "由近及古"
+  "period.order.newest": "由近及古",
+  "explore.book.per": "每書示數"
 }

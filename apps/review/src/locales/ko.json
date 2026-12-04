@@ -1484,5 +1484,6 @@
   "datasets.kaggle": "Kaggle",
   "period.view.label": "보기",
   "period.view.flat": "전체",
-  "period.order.newest": "최신순"
+  "period.order.newest": "최신순",
+  "explore.book.per": "책당 표시 수"
 }

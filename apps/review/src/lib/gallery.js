@@ -1,4 +1,5 @@
 import { character as layerCharacter, occurrences, candidates as layerCandidates, bookGallery } from './layers.js'
+import { bookPerParam } from './bookGallery.js'
 import { writtenLabel } from './identity.js'
 import { STYLE_GROUPS, styleParam } from './style.js'
 
@@ -27,7 +28,7 @@ export function yearsParam(value) {
   return found && Number(found[1]) <= Number(found[2]) ? value : ''
 }
 
-export { BOOK_MORE_PER, BOOK_AUTO_LOAD_LIMIT, bookRemaining, nextEmptyBook } from './bookGallery.js'
+export { BOOK_MORE_PER, BOOK_AUTO_LOAD_LIMIT, BOOK_PER_OPTIONS, BOOK_PER_DEFAULT, BOOK_PER_KEY, bookPerParam, bookRemaining, nextEmptyBook } from './bookGallery.js'
 
 /** The scope a gallery grouped by book is read in. */
 export const bookScope = expand => expand === 'grapheme' ? 'grapheme' : undefined
@@ -50,20 +51,21 @@ export const galleryCard = async (codePoint, options = {}) => ({ ...bare, ...awa
  * and the counts beside them. A corpus that cannot answer leaves `corpusFault` set and the occurrences
  * still shown.
  */
-export async function cardGallery(card, expand, { visual = '', style = '', order = '', sort = '', years = '', withheld = '' } = {}, options = {}) {
+export async function cardGallery(card, expand, { visual = '', style = '', order = '', sort = '', per = '', years = '', withheld = '' } = {}, options = {}) {
   const codePoint = card.code_point
   style = styleParam(style)
   // A variants widening lists each character in turn, and is placed by style alone.
   const rawOrder = orderParam(order)
   order = expand === 'variants' ? '' : rawOrder === 'structure' && expand !== 'grapheme' ? '' : rawOrder
   sort = order === 'book' ? bookSortParam(sort) : ''
+  const bookPer = order === 'book' ? bookPerParam(per) : null
   years = expand === 'variants' ? '' : yearsParam(years)
   if (order === 'structure') visual = ''
   const dated = { order: order === 'year' ? 'year' : undefined, years: years || undefined }, withheldShown = withheld === 'show'
   if (order === 'book') {
-    const found = await bookGallery(codePoint, { scope: bookScope(expand), style: style || undefined, sort: sort || undefined, years: dated.years, withheld: withheldShown ? 'show' : undefined }, options)
+    const found = await bookGallery(codePoint, { scope: bookScope(expand), style: style || undefined, sort: sort || undefined, per: bookPer ?? undefined, years: dated.years, withheld: withheldShown ? 'show' : undefined }, options)
     const { books, local, corpus } = bookPage(found)
-    return { picked: card, expand, visual: '', style, order, sort, years, styled: true, localStyles: found.styles.local, corpusStyles: found.styles.corpus,
+    return { picked: card, expand, visual: '', style, order, sort, per: bookPer, years, styled: true, localStyles: found.styles.local, corpusStyles: found.styles.corpus,
       local, localAfter: null, total: found.listed.local, available: found.listed.local, withheld: found.withheld, withheldShown, corpus, corpusTotal: found.listed.corpus,
       corpusAfter: null, corpusFault: null, analysis: card.visual_analysis ?? null, familyTotal: null, unassignedCount: null, books, booksAfter: found.next }
   }

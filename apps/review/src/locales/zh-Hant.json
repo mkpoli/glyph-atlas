@@ -1487,5 +1487,6 @@
   "awards.badge.founding_contributor": "創始貢獻者",
   "period.view.label": "檢視",
   "period.view.flat": "全部字形",
-  "period.order.newest": "由新到舊"
+  "period.order.newest": "由新到舊",
+  "explore.book.per": "每書顯示數量"
 }

@@ -1484,5 +1484,6 @@
   "datasets.kaggle": "Kaggle",
   "period.view.label": "表示",
   "period.view.flat": "一覽",
-  "period.order.newest": "新シキ順"
+  "period.order.newest": "新シキ順",
+  "explore.book.per": "典籍毎ノ表示數"
 }

@@ -1538,5 +1538,6 @@
   "datasets.kaggle": "Kaggle",
   "period.view.label": "View",
   "period.view.flat": "All glyphs",
-  "period.order.newest": "Newest first"
+  "period.order.newest": "Newest first",
+  "explore.book.per": "Per book"
 }

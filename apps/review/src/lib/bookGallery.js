@@ -1,6 +1,17 @@
 /** Crops fetched per "Show more" on one book, and how many consecutive auto-loads an empty book tries. */
 export const BOOK_MORE_PER = 120
 export const BOOK_AUTO_LOAD_LIMIT = 5
+/** Choices for how many crops each book shows initially in by-book view. */
+export const BOOK_PER_OPTIONS = [12, 24, 60, 120]
+export const BOOK_PER_DEFAULT = 60
+export const BOOK_PER_KEY = 'atlas.bookPer'
+
+/** Parses a `per` URL or stored value into one of `BOOK_PER_OPTIONS`, or null when absent/invalid. */
+export function bookPerParam(value) {
+  if (value === null || value === undefined || value === '') return null
+  const n = Number(value)
+  return BOOK_PER_OPTIONS.includes(n) ? n : null
+}
 
 /** How many crops of a book are still unloaded on the server. */
 export function bookRemaining(book, loadedCount = 0) {
