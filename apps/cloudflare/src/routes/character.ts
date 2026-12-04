@@ -710,7 +710,7 @@ export async function decades(env: Env, ctx: ExecutionContext, url: URL, tools: 
 // records and their counts are kept at the edge as the decades are; the crops are read from the database.
 type BookCell = [kind: number, group: StyleGroup, quiz: number, n: number];
 type BookRecord = { id: number; key: string; title: string | null; year: number | null; cells: BookCell[] };
-const GALLERY_BOOKS = 60, BOOK_CROPS = 60;
+const GALLERY_BOOKS = 60, BOOK_CROPS = 120;
 /** The key of the crops whose book no record names. */
 export const UNRECORDED = 'unrecorded';
 // The くずし字データセット of the 東京大学史料編纂所 is published as one record and names no crop's document.
@@ -778,7 +778,7 @@ async function bookRecords(env: Env, ctx: ExecutionContext, origin: string, g: G
 export async function bookGallery(env: Env, ctx: ExecutionContext, url: URL, tools: CharacterTools) {
   const q = url.searchParams, card = await characterCard(env, q.get('code_point') || '', tools, ctx), { data } = card;
   const scope: Scope = q.get('scope') === 'grapheme' ? 'grapheme' : 'character', group = styleGroup(q), withheld = q.get('withheld') === 'show';
-  const per = Math.max(1, integer(q, 'per', 24, BOOK_CROPS)), limit = Math.max(1, integer(q, 'limit', BOOK_CROPS, BOOK_CROPS)), dated = yearOptions(q, fail), years = dated?.years ?? null, document = q.get('document'), after = q.get('after');
+  const per = Math.max(1, integer(q, 'per', 60, BOOK_CROPS)), limit = Math.max(1, integer(q, 'limit', BOOK_CROPS, BOOK_CROPS)), dated = yearOptions(q, fail), years = dated?.years ?? null, document = q.get('document'), after = q.get('after');
   if (dated?.axis === 'composed') throw new Problem(422, 'A gallery by book is narrowed by the dates of the copies.');
   const g = await galleryOf(env, card, scope);
   const styles = { local: none(), corpus: none() }, held = { local: none() };

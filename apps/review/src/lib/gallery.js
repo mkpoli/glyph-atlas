@@ -25,6 +25,8 @@ export function yearsParam(value) {
   return found && Number(found[1]) <= Number(found[2]) ? value : ''
 }
 
+export { BOOK_MORE_PER, BOOK_AUTO_LOAD_LIMIT, bookRemaining, nextEmptyBook } from './bookGallery.js'
+
 /** The scope a gallery grouped by book is read in. */
 export const bookScope = expand => expand === 'grapheme' ? 'grapheme' : undefined
 /** A page of a gallery grouped by book as its tiles, the collection's and the corpus's apart, and its

@@ -634,6 +634,9 @@ describe('a gallery grouped by book', () => {
     expect([body.total, body.next, body.withheld]).toEqual([3, null, 1]);
     expect(body.styles).toEqual({ local: { cursive: 2, unassessed: 2, formal: 1 }, corpus: { cursive: 0, unassessed: 2, formal: 0 } });
     expect(body.groups.map((g: any) => g.next)).toEqual([`0.50.${crop(PAGE_A, 0)}`, null, null]);
+    expect((await get('/layers/books?code_point=U%2B6642')).body.per).toBe(60);
+    expect((await get('/layers/books?code_point=U%2B6642&per=120')).body.per).toBe(120);
+    expect((await get('/layers/books?code_point=U%2B6642&per=999')).status).toBe(422);
   });
 
   it('goes on through one book’s crops, its collected ones and then its corpus glyphs', async () => {
