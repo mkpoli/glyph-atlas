@@ -95,7 +95,8 @@ export const STAGES = [
       { edition: '明成化六年至七年（1470–1471）金臺大隆福寺刊本', holder: NPM, href: 'https://rarebooks-maps.npm.edu.tw/index.php?act=Display/image/159398v0bI1L=#c1J', status: 'planned' }] },
     { title: '古今韻會舉要', by: '黃公紹編、熊忠舉要', editions: [
       { edition: '元刊本', holder: NAJ, href: naj(3003216), status: 'planned' },
-      { edition: '元刻本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY000537 古今韻會舉要 三十二冊 宋黃公紹輯 元熊忠舉要 元刻本.pdf'), source: 'yunhui-zhsy', status: 'published' }] },
+      { edition: '元刻本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY000537 古今韻會舉要 三十二冊 宋黃公紹輯 元熊忠舉要 元刻本.pdf'), source: 'yunhui-zhsy', status: 'published' },
+      { edition: '明覆元刊本（二十二冊）', holder: NCL, href: commons('NCL-01113_01_古今韻會舉要.pdf'), source: 'yunhui-ncl', status: 'published' }] },
     { title: '新校經史海篇直音', editions: [
       { edition: '明初刊藍印本', holder: NCL, href: commons('NCL-01012 經史海篇直音.pdf'), status: 'planned' },
       { edition: '明刊本', holder: HYL, href: harvard(4006515), status: 'planned' },
@@ -114,12 +115,13 @@ export const STAGES = [
       { edition: '合併字學集韻 明萬曆三十四年（1606）永城張元善校刊本', holder: NCL, href: commons('NCL-01151 01 合併字學集韻.pdf'), status: 'planned' },
       { edition: '合併字學集韻 明刻本（館藏著錄作明嘉靖間）', holder: NLC, href: commons('NLC892-CBM0512-368901 合併字學集韻 十卷 一卷聲領率譜一卷 第1冊.pdf'), status: 'planned' }] },
     { title: '字彙', by: '梅膺祚', editions: [
-      { edition: '明萬曆四十三年（1615）刊本', holder: HYL, href: harvard(3964984), status: 'planned' },
-      { edition: '明刊清印本（十四冊）', holder: NAJ, href: commons('NAJDA-278-0100_字彙1.pdf'), source: 'zihui-naj', status: 'published' }] },
+      { edition: '明萬曆四十三年（1615）刊本', holder: HYL, href: harvard(3964984), source: 'zihui-hyl', status: 'published' },
+      { edition: '明刊清印本（十四冊）', holder: NAJ, href: commons('NAJDA-278-0100_字彙1.pdf'), source: 'zihui-naj', status: 'published' },
+      { edition: '天明七年（1787）和刻本（十四冊）', holder: NAJ, href: commons('NAJDA-278-0094_字彙1.pdf'), source: 'zihui-edo', status: 'published' }] },
     { title: '正字通', by: '張自烈', editions: [
       { edition: '清白鹿書院刊本', holder: NAJ, href: commons('NAJDA-278-0124_正字通1.pdf'), source: 'zhengzitong-naj', status: 'published' },
-      { edition: '清畏堂刊本 康熙二十四年（1685）序', holder: HYL, href: harvard(4322345), status: 'planned' },
-      { edition: '清畏堂 清康熙間刻本', holder: NLC, href: archive('nlc-892-312002104797-327428'), status: 'planned' }] },
+      { edition: '清畏堂刊本 康熙二十四年（1685）序', holder: HYL, href: harvard(4322345), source: 'zhengzitong-hyl', status: 'published' },
+      { edition: '清畏堂 清康熙間刻本', holder: NLC, href: archive('nlc-892-312002104797-327428'), source: 'zhengzitong-nlc', status: 'published' }] },
     { title: '爾雅', editions: [] },
     { title: '方言', by: '揚雄', editions: [] },
     { title: '釋名', by: '劉熙', editions: [] },
@@ -146,9 +148,12 @@ export const STAGES = [
     { title: '中原音韻', by: '周德清', editions: [
       { edition: '明刻本（明王文璧增註，二卷）', holder: '南京圖書館', href: commons('NJlib-0117745-0001_中原音韻二卷.pdf'), source: 'zhongyuan-yinyun-njlib', status: 'published' }] },
     { title: '蒙古字韻', editions: [] },
-    { title: '字彙補', by: '吳任臣', editions: [] },
+    { title: '字彙補', by: '吳任臣', editions: [
+      { edition: '清康熙五年（1666）刊本（十二冊）', holder: HYL, href: archive('02076801.cn'), source: 'zihuibu-hyl', status: 'published' }] },
     { title: '康熙字典', by: '張玉書等', editions: [
-      { edition: '清道光七年（1827）奉旨重刊本（五雲堂，三十二冊）', holder: WUL, href: commons('WUL-ho04_02491_康熙字典_01.pdf'), source: 'kangxi-zidian-wul', status: 'published' }] },
+      { edition: '清道光七年（1827）奉旨重刊本（五雲堂，三十二冊）', holder: WUL, href: commons('WUL-ho04_02491_康熙字典_01.pdf'), source: 'kangxi-zidian-wul', status: 'published' },
+      { edition: '清刻本（四十冊）', holder: NLK, href: commons('CNTS-00047968173_1_康熙字典.pdf'), source: 'kangxi-zidian-nlk', status: 'published' },
+      { edition: '清刻本（三十九冊，上欄附篆文）', holder: NLK, href: commons('CNTS-00047969701_1_康熙字典.pdf'), source: 'kangxi-zidian-nlk2', status: 'published' }] },
     { title: '大南國音字彙', by: 'Huình-Tịnh Paulus Của', lang: 'vi', editions: [
       { edition: '西貢 Rey, Curiol & Cie 鉛印本（1895–1896，二卷）', holder: '', href: commons('Đại_Nam_quấc_âm_tự_vị_1.pdf'), source: 'dainam-quac-am-tu-vi', status: 'published' }] },
   ] },
