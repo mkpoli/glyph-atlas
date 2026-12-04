@@ -227,6 +227,29 @@ describe('a character page', () => {
     expect(body.words.sources).toEqual({ dict: 'A dictionary' });
   });
 
+  it('normalises BabelStone numbered parts in derived forms and substitutions to &X-NNNNN; identifiers', async () => {
+    objects.set('v3/reference/char/U+5CF6.json.gz', json({
+      grapheme: G.時,
+      data: card('島', { grapheme: { code_point: 'U+5CF6', char: '島' } }),
+      detail: card('島', { grapheme: { code_point: 'U+5CF6', char: '島', members: [{ code_point: 'U+5CF6', char: '島' }] } }),
+      variants: [],
+      derived: [
+        ['⿹{47}灬', [[['山', '灬']]]],
+        ['⿹{53}山', [[['{47}', '{53}']]]],
+        ['⿹&X-00053;山', [[['{47}', '{53}']]]],
+      ],
+      substitutions: [
+        ['山', '灬', 3, [{ a: '島', b: '鳥', sources: ['src1'] }]],
+        ['{47}', '{53}', 5, [{ a: '島', b: '岛', sources: ['src2'] }]],
+      ],
+      writes: [], writers: [], ids: { 島: G.時 },
+    }));
+    const { status, body } = await get('/layers/characters/U+5CF6');
+    expect(status).toBe(200);
+    expect(body.variants.derived.map((v: any) => v.char)).toEqual(['⿹&X-00047;灬', '⿹&X-00053;山']);
+    expect(body.variants.derived[1].routes[0][0]).toMatchObject({ was: '&X-00047;', became: '&X-00053;' });
+  });
+
   it('counts in a grapheme the crops filed under it with no character', async () => {
     const { body } = await get('/layers/characters/U+306D');
     expect(body.grapheme.members.map((m: any) => [m.char, m.count, m.corpus_count])).toEqual([['ね', 0, 0], ['𛂒', 0, 1]]);
