@@ -55,7 +55,7 @@
   import { SearchGroups, groupOf } from '../lib/searchGroups.svelte.js'
   import { collectionAddress, expandFor, galleryAddress, galleryPage, graphemeAddress, graphemeOf, readDisplayParams, structureAddress } from '../lib/addresses.js'
   import { structureDetail } from '../lib/layers.js'
-  import { corpusScope, bookPage, bookScope, styleCounts, BOOK_MORE_PER, bookRemaining, nextEmptyBook } from '../lib/gallery.js'
+  import { corpusScope, bookPage, bookScope, styleCounts, BOOK_MORE_PER, BOOK_PER_OPTIONS, BOOK_PER_DEFAULT, BOOK_PER_KEY, bookPerParam, bookRemaining, nextEmptyBook } from '../lib/gallery.js'
   import { keyText } from '../lib/codePoints.js'
   import { useSession } from '../lib/session.svelte.js'
   import { galleryName, galleryTitle } from '../lib/citation.js'
@@ -149,6 +149,13 @@
   // Grouped by book (`book`), the gallery is its books, the most crops first, each with the crops of
   // it read so far; `booksAfter` is where the next books start and a book's `next` where its own crops do.
   let galleryBooks = $state(opened?.books ?? []), booksAfter = $state(opened?.booksAfter ?? null), growingBook = $state(''), failedBook = $state(''), bookAutoLoads = $state(new Map()), booksRead = 0
+  let bookPer = $state(opened?.per ?? untrack(() => bookPerParam(page.url.searchParams.get('per'))) ?? bookPerParam(stored(BOOK_PER_KEY, BOOK_PER_DEFAULT)) ?? BOOK_PER_DEFAULT)
+  function setBookPer(value) {
+    if (value === bookPer) return
+    bookPer = value
+    remember(BOOK_PER_KEY, value)
+    if (picked && byBook) load()
+  }
   const byBook = $derived(dateOrder === 'book' && expand !== 'variants')
   const byStructure = $derived(dateOrder === 'structure' && expand === 'grapheme')
   let cropStructures = $state(new Map())
@@ -183,7 +190,7 @@
   const shownAddress = () => structure
     ? structureAddress(structure.id, picked?.code_point, displayOptions())
     : picked?.code_point
-      ? galleryAddress(picked, expand, { visual, style, ...(expand === 'variants' ? {} : { order: dateOrder, years: yearRange }), ...displayOptions() })
+      ? galleryAddress(picked, expand, { visual, style, ...(expand === 'variants' ? {} : { order: dateOrder, per: dateOrder === 'book' && bookPer !== BOOK_PER_DEFAULT ? bookPer : '', years: yearRange }), ...displayOptions() })
       // Text still being chosen from the candidate list is not a search yet.
       : collectionAddress({ q: choosing ? '' : query.trim(), grapheme, work, group: filter, ...displayOptions() })
   function showInAddress() {
@@ -711,7 +718,7 @@
     if (append) return
     loadDecades(picked.code_point, expand)
   }
-  const bookParams = params => ({ scope: bookScope(expand), style: style || undefined, years: yearRange || undefined, withheld: withheldParam(), ...params })
+  const bookParams = params => ({ scope: bookScope(expand), style: style || undefined, per: bookPer, years: yearRange || undefined, withheld: withheldParam(), ...params })
   /** More of one book's crops. A read that fails is offered again on the book itself, and the rest stands. */
   async function moreOfBook(book, { auto = false } = {}) {
     if (growingBook) return
@@ -1544,7 +1551,10 @@
     }
     if (askedDisplay.ink && askedDisplay.ink !== ink) onink(askedDisplay.ink)
     if (named) {
-      const widened = expandFor(named.of, scope), narrowed = withheldChanged || style !== asked('style') || dateOrder !== asked('order') || yearRange !== asked('years') || visual !== asked('visual')
+      const nextPer = bookPerParam(asked('per'))
+      const perChanged = nextPer !== null && nextPer !== bookPer
+      if (perChanged) bookPer = nextPer
+      const widened = expandFor(named.of, scope), narrowed = withheldChanged || perChanged || style !== asked('style') || dateOrder !== asked('order') || yearRange !== asked('years') || visual !== asked('visual')
       style = asked('style'); dateOrder = asked('order')
       if (named.codePoint !== picked?.code_point) return pick({ code_point: named.codePoint }, named.of, scope, asked('years'))
       yearRange = asked('years')
@@ -1574,7 +1584,7 @@
   // shuffle alone, and deals the same crops again; a read on its way is kept as not asked, and asked again.
   let growing = false, current = entry()
   const capture = () => ({ data, items, error, grapheme, work, seed, query, filter, picked, expand, local, corpus, visual, analysis,
-    familyTotal, unassignedCount, corpusTotal, corpusFault, localAfter, corpusAfter, localAnswered, style, styled, dateOrder, galleryBooks, booksAfter,
+    familyTotal, unassignedCount, corpusTotal, corpusFault, localAfter, corpusAfter, localAnswered, style, styled, dateOrder, bookPer, galleryBooks, booksAfter,
     yearRange, decadeCounts, decadesFor: decadeCounts ? decadesFor : '', localStyles, corpusStyles, corpusAnswered, split, sample, sampleFault,
     collection, groupStats, localWithheld, cropCounts, countsAsked: Boolean(cropCounts), runs, runsFailed, runsFor: runs || runsFailed ? runsFor : null,
     runKind, homeRuns, scattered, scatteredFor: scattered.length ? scatteredFor : null, charRuns,
@@ -1590,7 +1600,7 @@
     local = back.local; corpus = back.corpus; visual = back.visual; analysis = back.analysis;
     familyTotal = back.familyTotal; unassignedCount = back.unassignedCount; corpusTotal = back.corpusTotal; corpusFault = back.corpusFault; localAfter = back.localAfter;
     corpusAfter = back.corpusAfter; localAnswered = back.localAnswered; style = back.style; styled = back.styled;
-    dateOrder = back.dateOrder; galleryBooks = back.galleryBooks; booksAfter = back.booksAfter; failedBook = ''; bookAutoLoads = new Map(); booksRead += 1; yearRange = back.yearRange; decadeCounts = back.decadeCounts;
+    dateOrder = back.dateOrder; if (back.bookPer) bookPer = back.bookPer; galleryBooks = back.galleryBooks; booksAfter = back.booksAfter; failedBook = ''; bookAutoLoads = new Map(); booksRead += 1; yearRange = back.yearRange; decadeCounts = back.decadeCounts;
     decadesFor = back.decadesFor; localStyles = back.localStyles; corpusStyles = back.corpusStyles;
     corpusAnswered = back.corpusAnswered; split = back.split; sample = back.sample; sampleFault = back.sampleFault;
     collection = back.collection; groupStats = back.groupStats ?? groupStats; localWithheld = back.localWithheld; cropCounts = back.cropCounts;
@@ -1773,7 +1783,7 @@
   {#if split}<div class="split-term"><span>{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}<ScriptText text={split.term} />{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}</span>
     <div class="split-tabs" role="group" aria-label={t('explore.byCharacter')}>{#each split.parts as part}<button type="button" aria-pressed={split.active === part} onclick={() => openPart(part)}><ScriptText text={part} /></button>{/each}</div></div>{/if}
   {#if picked}
-    <CharacterChips card={picked} bind:expand {structure} narrowed={{ style, ...(expand === 'variants' ? {} : { order: dateOrder === 'structure' ? '' : dateOrder, years: yearRange }), ...displayOptions() }} />
+    <CharacterChips card={picked} bind:expand {structure} narrowed={{ style, ...(expand === 'variants' ? {} : { order: dateOrder === 'structure' ? '' : dateOrder, per: dateOrder === 'book' && bookPer !== BOOK_PER_DEFAULT ? bookPer : '', years: yearRange }), ...displayOptions() }} />
     {#if charRuns?.char === picked.char && charRuns.items.length}<RunStrip runs={charRuns.items} heading={t('explore.runs.with', { char: picked.char })} />{/if}
     {#if !structure && (styled || style)}<StyleFilter counts={styles} value={style} onchange={value => { style = value; load() }} />{/if}
     {#if !structure && picked && expand !== 'variants'}<PeriodFilter counts={decadeCounts} value={yearRange} order={dateOrder} byStructure={expand === 'grapheme'} jiboOrder={kanaGrapheme} onchange={value => { yearRange = value; load() }} onorder={value => { const wasBook = dateOrder === 'book'; dateOrder = value; if (value === 'book' || value === 'structure') visual = ''; if (wasBook || value === 'book' || value === 'year' || !value) load() }} />{/if}
@@ -1807,6 +1817,11 @@
         {#each [['collage', () => t('explore.layout.collage')], ['grid', () => t('explore.layout.grid')]] as [value, text]}<button class:active={layout === value} aria-pressed={layout === value} onclick={() => layOut(value)}>{text()}</button>{/each}
       </div>
       <TileSizeSlider min={0} max={ZOOMS.length - 1} value={ZOOMS.indexOf(zoom)} label={t('explore.zoom.label')} valuetext={`${zoom}px`} oninput={i => zoomTo(ZOOMS[i])} />
+      {#if picked && byBook}
+        <div class="layout-toggle book-per-toggle" role="group" aria-label={t('explore.book.per')}>
+          {#each BOOK_PER_OPTIONS as n (n)}<button type="button" class:active={bookPer === n} aria-pressed={bookPer === n} onclick={() => setBookPer(n)}>{n}</button>{/each}
+        </div>
+      {/if}
       {#if (!flagged && (showWithheld || withheldCount || reviewedCount || hideReviewed)) || (flagged && data?.reported_count)}
         <div class="view-toggles">
           {#if !flagged && (showWithheld || withheldCount)}{@render displaySwitch(showWithheld, t('explore.withheld.label'), withheldCount ?? 0, toggleWithheld, t('explore.withheld.about'))}{/if}

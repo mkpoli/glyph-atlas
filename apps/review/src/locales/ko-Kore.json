@@ -1481,5 +1481,6 @@
   "shortcuts.label": "바로 가기 키",
   "shortcuts.save": "確認 / 貯藏",
   "shortcuts.forms": "字形 選擇",
-  "datasets.kaggle": "Kaggle"
+  "datasets.kaggle": "Kaggle",
+  "explore.book.per": "冊當 表示 數"
 }

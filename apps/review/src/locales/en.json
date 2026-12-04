@@ -1527,5 +1527,6 @@
   "shortcuts.label": "Keyboard shortcuts",
   "shortcuts.save": "Confirm / save",
   "shortcuts.forms": "Choose form",
-  "datasets.kaggle": "Kaggle"
+  "datasets.kaggle": "Kaggle",
+  "explore.book.per": "Per book"
 }

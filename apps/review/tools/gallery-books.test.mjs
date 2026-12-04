@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { BOOK_AUTO_LOAD_LIMIT, BOOK_MORE_PER, bookRemaining, nextEmptyBook } from '../src/lib/bookGallery.js'
+import { BOOK_AUTO_LOAD_LIMIT, BOOK_MORE_PER, BOOK_PER_DEFAULT, BOOK_PER_OPTIONS, bookPerParam, bookRemaining, nextEmptyBook } from '../src/lib/bookGallery.js'
 
 const section = (document, { tiles = [], next = null, local = 100, corpus = 0 } = {}) => ({
   key: 'book:' + document,
@@ -40,5 +40,16 @@ describe('by-book gallery helpers', () => {
   it('requests larger per-book batches on continuation', () => {
     expect(BOOK_MORE_PER).toBe(120)
     expect(BOOK_AUTO_LOAD_LIMIT).toBeGreaterThanOrEqual(3)
+  })
+
+  it('validates customizable per-book crop counts', () => {
+    expect(BOOK_PER_OPTIONS).toEqual([12, 24, 60, 120])
+    expect(BOOK_PER_DEFAULT).toBe(60)
+    expect(bookPerParam('12')).toBe(12)
+    expect(bookPerParam(24)).toBe(24)
+    expect(bookPerParam('120')).toBe(120)
+    expect(bookPerParam('50')).toBeNull()
+    expect(bookPerParam('')).toBeNull()
+    expect(bookPerParam(null)).toBeNull()
   })
 })

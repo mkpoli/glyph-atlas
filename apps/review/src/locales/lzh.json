@@ -1483,5 +1483,6 @@
   "shortcuts.label": "快捷鍵",
   "shortcuts.save": "定／存",
   "shortcuts.forms": "擇體",
-  "datasets.kaggle": "Kaggle"
+  "datasets.kaggle": "Kaggle",
+  "explore.book.per": "每書示數"
 }

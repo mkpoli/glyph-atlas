@@ -1484,5 +1484,6 @@
   "awards.badge.rulings_1": "首次裁定",
   "awards.badge.rulings_25": "25次裁定",
   "awards.badge.rulings_100": "100次裁定",
-  "awards.badge.founding_contributor": "创始贡献者"
+  "awards.badge.founding_contributor": "创始贡献者",
+  "explore.book.per": "每书显示数量"
 }

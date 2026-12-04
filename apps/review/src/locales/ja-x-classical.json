@@ -1481,5 +1481,6 @@
   "shortcuts.label": "鍵盤捷徑",
   "shortcuts.save": "確定・保存",
   "shortcuts.forms": "字形ヲ選ブ",
-  "datasets.kaggle": "Kaggle"
+  "datasets.kaggle": "Kaggle",
+  "explore.book.per": "典籍毎ノ表示數"
 }

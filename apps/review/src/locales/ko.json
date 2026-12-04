@@ -1481,5 +1481,6 @@
   "shortcuts.label": "키보드 단축키",
   "shortcuts.save": "확인 / 저장",
   "shortcuts.forms": "자형 선택",
-  "datasets.kaggle": "Kaggle"
+  "datasets.kaggle": "Kaggle",
+  "explore.book.per": "책당 표시 수"
 }
