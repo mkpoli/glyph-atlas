@@ -451,14 +451,58 @@ VISIT_START = 0.15
 ACTIVITY_DAYS = 14
 CALLER_FLOOR = 0.35
 THRIFT_CONTEXT = 15
-BROKE = {
-    "zh-Hant": "飯票花光啦，本鯨先瞇一會兒，睡醒再回你～🍚",
-    "zh-Hans": "饭票花光啦，本鲸先眯一会儿，睡醒再回你～🍚",
-    "ja": "ごはん券を使い切っちゃった……ちょっと寝るね、起きたら返事するよ〜🍚",
-    "ko": "밥표를 다 써 버렸어요… 잠깐 잘게요, 일어나면 답할게요~🍚",
-    "vi": "Mình hết phiếu cơm rồi, chợp mắt chút nha, dậy mình trả lời liền~🍚",
-    "en": "I'm out of rice tickets, so I'm taking a nap. I'll answer when I'm up~ 🍚",
+BROKE_STICKER = "slack"
+BROKE_LINES: dict[str, tuple[str, ...]] = {
+    "zh-Hant": (
+        "飯票花光啦，本鯨先瞇一會兒，睡醒再回你～🍚",
+        "（已經餓暈翻肚了……本鯨暫時離線中 🐟💀）",
+        "沒飯票了，本鯨已經變成一條安詳的鹹魚，等投餵復活後再說……🍚",
+        "噗通——大肥魚電量耗盡當場去世，靈魂出竅飄走中 👻",
+        "（戳了戳）沒反應，看來這條魚今天是真的涼透了……",
+        "本鯨的飯碗見底了，目前處於待機裝死狀態，睡飽復活再來找你！",
+    ),
+    "zh-Hans": (
+        "饭票花光啦，本鲸先眯一会儿，睡醒再回你～🍚",
+        "（已经饿晕翻肚了……本鲸暂时离线中 🐟💀）",
+        "没饭票了，本鲸已经变成一条安详的咸鱼，等投喂复活后再说……🍚",
+        "噗通——大肥鱼电量耗尽当场去世，灵魂出窍飘走中 👻",
+        "（戳了戳）没反应，看来这条鱼今天是真的凉透了……",
+        "本鲸的饭碗见底了，目前处于待机装死状态，睡饱复活再来找你！",
+    ),
+    "ja": (
+        "ごはん券を使い切っちゃった……ちょっと寝るね、起きたら返事するよ〜🍚",
+        "（お腹ぺこぺこで力尽きた……ただいま仮死状態です 🐟💀）",
+        "ごはん券切れで干物になっちゃった……復活したらまた来るね〜🍚",
+        "ばたんきゅー……大肥魚の魂が抜けてふわふわ飛んでいきました 👻",
+        "（つついても反応がない……このお魚は今日もうダメそうです）",
+        "お茶碗がからっぽでバッテリー切れ……充電できたらまたお話しよ！",
+    ),
+    "ko": (
+        "밥표를 다 써 버렸어요… 잠깐 잘게요, 일어나면 답할게요~🍚",
+        "(배고파서 기절했어요… 대비어 일시 정지 중 🐟💀)",
+        "밥표가 바닥나서 평온한 자반고등어가 되었어요… 부활하면 올게요~🍚",
+        "털썩— 대비어 배터리 방전, 영혼이 빠져나가는 중입니다 👻",
+        "(콕콕 찔러도 반응이 없다… 이 물고기는 오늘 완전히 뻗었네요)",
+        "밥그릇이 텅 비어서 죽은 척 대기 중이에요, 충전되면 다시 올게요!",
+    ),
+    "vi": (
+        "Mình hết phiếu cơm rồi, chợp mắt chút nha, dậy mình trả lời liền~🍚",
+        "(Đói lả ngất xỉu rồi… cá đang tạm ngưng hoạt động 🐟💀)",
+        "Hết phiếu cơm nên cá hóa thành cá khô nằm yên đây, nạp cơm xong mình quay lại~🍚",
+        "Bịch— cá hết pin hồn lìa khỏi xác bay mất tiêu rồi 👻",
+        "(Chọt chọt) Không thấy động tĩnh gì, chắc con cá này hôm nay đi thật rồi…",
+        "Bát cơm trống trơn nên mình giả chết chờ hồi sinh nha!",
+    ),
+    "en": (
+        "I'm out of rice tickets, so I'm taking a nap. I'll answer when I'm up~ 🍚",
+        "(Starved flat and belly-up... the fish is temporarily deceased 🐟💀)",
+        "No rice tickets left—I have become a peaceful salted fish until refueled~ 🍚",
+        "*thud*—Big Fat Fish ran out of battery and her soul just floated away 👻",
+        "(Pokes the fish) No response. Looks like this whale is completely out cold today...",
+        "Rice bowl is empty, playing dead until I revive—catch you after a recharge!",
+    ),
 }
+BROKE = {lang: lines[0] for lang, lines in BROKE_LINES.items()}
 # Catching up: a call she could not answer, for want of money or because the model failed, is kept and
 # answered when she can again, as a person scrolls back on waking: one answer for everything missed in a
 # room, one room at a time, and only while the money leaves CATCH_UP_FLOOR for who calls next. A model
@@ -4992,6 +5036,7 @@ class Bot:
         self._spoke_at: dict[str, float] = {}
         self._visits: list[float] = []
         self._told_broke: dict[str, str] = {}
+        self._broke_count: dict[str, int] = {}
         self._hours: tuple[str, list[int]] | None = None
         self._catch_up_due = 0.0
         self._random = random.random
@@ -5304,14 +5349,31 @@ class Bot:
             self._take(room, held.event, held.call, held.sender)
 
     def _say_broke(self, room_id: str, event_id: str, line: str) -> None:
-        """Tell a room that calls her that the day's money is gone, once a day."""
+        """Tell a room that calls her that the money is gone, cycling through varied 'fish is dead'
+        replies and sending the slumped-soul sticker when available."""
         self.matrix.typing(room_id, self.user_id, timeout_ms=0)
         today = local_day(now_ms())
         if self._told_broke.get(room_id) != today:
             self._told_broke[room_id] = today
-            for alias in sorted(self.config.aliases, key=len, reverse=True):
-                line = line.replace(alias, "")
-            self._tell(room_id, event_id, BROKE[language_of(line)])
+            self._broke_count[room_id] = 0
+        count = self._broke_count.get(room_id, 0)
+        self._broke_count[room_id] = count + 1
+        for alias in sorted(self.config.aliases, key=len, reverse=True):
+            line = line.replace(alias, "")
+        lines = BROKE_LINES[language_of(line)]
+        self._tell(room_id, event_id, lines[count % len(lines)])
+        uploaded = self.store.stickers().get(BROKE_STICKER)
+        if uploaded is not None:
+            mxc, size = uploaded
+            sticker = next((item for item in STICKERS if item.name == BROKE_STICKER), None)
+            if sticker is not None:
+                key = hashlib.sha256(f"broke {event_id}".encode()).hexdigest()[:40]
+                content = {"body": sticker.meaning, "url": mxc, "info": {
+                    "w": STICKER_SIZE, "h": STICKER_SIZE, "mimetype": "image/png", "size": size}}
+                try:
+                    self.matrix.send(room_id, content, f"fish-bk-{key}", "m.sticker")
+                except MatrixError as error:
+                    log.warning("broke sticker in %s: %s", room_id, error)
 
     def _replies_to_me(self, room_id: str, event: dict[str, Any]) -> bool:
         """Whether a person's message replies to one of the bot's own, by the log or else by asking
