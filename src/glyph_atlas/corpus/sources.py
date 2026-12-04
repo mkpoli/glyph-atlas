@@ -146,6 +146,9 @@ UNIT_ID_PREFIXES = {
     "lk-koten:": "longkan-koten",
     "yp-yuan:": "yupian-yuan",
     "yp-ming:": "yupian-ming",
+    "yp-shoryobu:": "yupian-shoryobu",
+    "yp-zecuntang:": "yupian-zecuntang",
+    "yp-songben:": "yupian-songben",
     "jy-song:": "jiyun-song",
     "lp-zhsy:": "leipian-zhsy",
     "wyjy-yuan:": "wuyin-jiyun-yuan",
@@ -207,6 +210,9 @@ ID_FAMILIES = {
     "longkan-koten": "longkan-koten",
     "yupian-yuan": "yupian-yuan",
     "yupian-ming": "yupian-ming",
+    "yupian-shoryobu": "yupian-shoryobu",
+    "yupian-zecuntang": "yupian-zecuntang",
+    "yupian-songben": "yupian-songben",
     "jiyun-song": "jiyun-song",
     "leipian-zhsy": "leipian-zhsy",
     "wuyin-jiyun-yuan": "wuyin-jiyun-yuan",
@@ -340,6 +346,21 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "name": "yupian-ming",
         "note": "大廣益會玉篇（明宣德六年 1431 清江書堂刊本，國立國會圖書館藏 寄別5-8-1-4）headwords matched against HDIC's "
                 "Songben Yupian radicals (scripts/cut_radical_headwords.py).",
+    },
+    {
+        "name": "yupian-shoryobu",
+        "note": "大廣益會玉篇（宋刊本・元版補刻，宮內廳書陵部藏 515-106，慶應義塾大學斯道文庫 bibid 043739）headwords aligned against HDIC's "
+                "Songben Yupian table (scripts/cut_stream_headwords.py --reader syp, keep-all-cuts).",
+    },
+    {
+        "name": "yupian-zecuntang",
+        "note": "大廣益會玉篇（清康熙四十三年 1704 序張氏澤存堂刊本，東京大學東洋文化研究所藏 倉石文庫 10505）headwords aligned against HDIC's "
+                "Songben Yupian table (scripts/cut_stream_headwords.py --reader syp, keep-all-cuts).",
+    },
+    {
+        "name": "yupian-songben",
+        "note": "大廣益會玉篇（覆宋本，三十卷七冊，Wikimedia Commons 玉篇卷一~卷三–玉篇卷二十六~卷三十）headwords aligned against HDIC's "
+                "Songben Yupian table (scripts/cut_stream_headwords.py --reader syp, keep-all-cuts).",
     },
     {
         "name": "jiyun-song",

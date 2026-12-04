@@ -101,6 +101,111 @@ copies:
         end: 1431
         kind: publication
         evidence: https://dl.ndl.go.jp/pid/2592019
+  - id: shoryobu
+    of: 宮內廳書陵部藏
+    printing: 宋刊本（元版補刻，三冊）
+    title: 大廣益會玉篇 三十卷 宋刊本（宮內廳書陵部藏，慶應義塾大學斯道文庫影印）
+    kind: local-images
+    url_prefix: https://db2.sido.keio.ac.jp/kanseki/043739
+    repository: https://db2.sido.keio.ac.jp/kanseki/bib_detail?bibid=043739
+    holder: 宮内庁書陵部
+    shelfmark: "515-106"
+    attribution: 宮内庁書陵部藏宋刊本《大廣益會玉篇》（慶應義塾大学附属研究所斯道文庫 漢籍善本全文影像資料庫 bibid 043739）
+    licence: PD
+    licence_evidence: https://db2.sido.keio.ac.jp/kanseki/bib_detail?bibid=043739
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 1.0
+    pitch: [45, 78]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 宋刊本（元版補刻）
+        start: 1127
+        end: 1279
+        kind: publication
+        evidence: 宮内庁書陵部所蔵資料目録（函架番号 515-106，慶應義塾大学斯道文庫 bibid 043739）
+  - id: zecuntang
+    of: 東京大學東洋文化研究所藏
+    printing: 清康熙四十三年（1704）序張氏澤存堂刊本
+    title: 大廣益會玉篇 三十卷 清康熙四十三年（1704）序張氏澤存堂刊本（東京大學東洋文化研究所藏）
+    kind: commons-pdf
+    files:
+      - IOC.UTokyo-000112_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷首.pdf
+      - IOC.UTokyo-000113_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷一.pdf
+      - IOC.UTokyo-000114_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷二.pdf
+      - IOC.UTokyo-000115_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷三.pdf
+      - IOC.UTokyo-000116_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷四.pdf
+      - IOC.UTokyo-000117_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷五.pdf
+      - IOC.UTokyo-000118_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷六.pdf
+      - IOC.UTokyo-000119_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷七.pdf
+      - IOC.UTokyo-000120_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷八.pdf
+      - IOC.UTokyo-000121_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷九.pdf
+      - IOC.UTokyo-000122_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷十.pdf
+      - IOC.UTokyo-000123_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_目錄.pdf
+      - IOC.UTokyo-000124_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷十一.pdf
+      - IOC.UTokyo-000125_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷十二.pdf
+      - IOC.UTokyo-000126_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷十三.pdf
+      - IOC.UTokyo-000127_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷十四.pdf
+      - IOC.UTokyo-000128_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷十五.pdf
+      - IOC.UTokyo-000129_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷十六.pdf
+      - IOC.UTokyo-000130_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷十七.pdf
+      - IOC.UTokyo-000131_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷十八.pdf
+      - IOC.UTokyo-000132_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷十九.pdf
+      - IOC.UTokyo-000133_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷二十.pdf
+      - IOC.UTokyo-000134_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_目錄.pdf
+      - IOC.UTokyo-000135_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷二十一.pdf
+      - IOC.UTokyo-000136_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷二十二.pdf
+      - IOC.UTokyo-000137_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷二十三.pdf
+      - IOC.UTokyo-000138_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷二十四.pdf
+      - IOC.UTokyo-000139_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷二十五.pdf
+      - IOC.UTokyo-000140_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷二十六.pdf
+      - IOC.UTokyo-000141_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷二十七.pdf
+      - IOC.UTokyo-000142_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷二十八.pdf
+      - IOC.UTokyo-000143_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷二十九.pdf
+      - IOC.UTokyo-000144_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷三十.pdf
+    repository: https://commons.wikimedia.org/wiki/File:IOC.UTokyo-000112_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷首.pdf
+    holder: 東京大學東洋文化研究所
+    shelfmark: 倉石文庫 10505
+    attribution: 東京大學東洋文化研究所藏清康熙四十三年序張氏澤存堂刊本《大廣益會玉篇》（Wikimedia Commons IOC.UTokyo-000112–000144）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:IOC.UTokyo-000112_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷首.pdf
+    image_kind: flat-reproduction
+    enlarge: 2
+    scale: 1.0
+    pitch: [45, 85]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 清康熙四十三年（1704）序張氏澤存堂刊本
+        start: 1704
+        end: 1704
+        kind: publication
+        evidence: 東京大學東洋文化研究所漢籍善本全文影像資料庫（倉石文庫 10505，Wikimedia Commons IOC.UTokyo-000112）
+  - id: songben
+    of: Wikimedia Commons 影印本
+    printing: 古逸叢書覆宋本（三十卷，七冊）
+    title: 大廣益會玉篇 三十卷（覆宋本，七冊）
+    kind: commons-pdf
+    files:
+      - 玉篇卷一~卷三.pdf
+      - 玉篇卷四~卷八.pdf
+      - 玉篇卷九~卷十二.pdf
+      - 玉篇卷十三~卷十七.pdf
+      - 玉篇卷十八~卷二十一.pdf
+      - 玉篇卷二十二~卷二十五.pdf
+      - 玉篇卷二十六~卷三十.pdf
+    repository: https://commons.wikimedia.org/wiki/File:玉篇卷一~卷三.pdf
+    holder: ""
+    attribution: 覆宋本《大廣益會玉篇》三十卷（Wikimedia Commons 玉篇卷一~卷三–玉篇卷二十六~卷三十）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:玉篇卷一~卷三.pdf
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 1.0
+    pitch: [80, 130]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
 dating:
   - literal: 大中祥符六年陳彭年等重修
     start: 1013
