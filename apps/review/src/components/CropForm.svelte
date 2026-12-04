@@ -97,7 +97,7 @@
   $effect(() => {
     const id = crop?.id, bar = key, char = asked, all = whole, own = untrack(() => current)
     attempt
-    added = []; picking = false; query = ''; failed = false; composing = false; arranging = false; expanded = false
+    added = []; picking = false; pickerDerived = { char: '', items: [] }; query = ''; failed = false; composing = false; arranging = false; expanded = false
     list(char).then(found => [found, false], () => [all ? null : { ...NO_FORMS, members: [{ char }] }, true])
       .then(async ([found, unread]) => {
         const read = found ? await composed([own, ...formsIn(found).map(form => form.char)], new Map(), shapedIn(found, char)) : new Map()

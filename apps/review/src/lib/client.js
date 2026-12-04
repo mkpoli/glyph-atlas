@@ -216,8 +216,10 @@ export function suggestionsFor(item, source = 'visual') {
   return suggestionCache.get(key)
 }
 
-/** Read visual and context suggestions in one Worker round-trip; falls back to `/suggestions/context` when an upstream omits `.context`. */
+let inlineContext = true
+/** Read visual and context suggestions in one Worker round-trip; falls back to concurrent `/suggestions/context` when an upstream omits `.context`. */
 export function suggestionsBoth(item) {
+  if (!inlineContext) return { visual: suggestionsFor(item), context: suggestionsFor(item, 'context') }
   const pixels = cropPixels(item, { withImage: true })
   const visualKey = 'visual:' + item.id + ':' + item.revision + ':' + Object.values(pixels)[0]
   const cachedVisual = suggestionCache.get(visualKey)
@@ -235,6 +237,10 @@ export function suggestionsBoth(item) {
   })
   if (suggestionCache.size > 256) suggestionCache.delete(suggestionCache.keys().next().value)
   suggestionCache.set(visualKey, visual)
-  const context = combined.then(result => result?.context !== undefined ? result.context : suggestionsFor(item, 'context'))
+  const context = combined.then(result => {
+    if (result?.context !== undefined) return result.context
+    inlineContext = false
+    return suggestionsFor(item, 'context')
+  })
   return { visual, context }
 }
