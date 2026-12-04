@@ -1484,5 +1484,8 @@
   "awards.badge.rulings_1": "首次裁定",
   "awards.badge.rulings_25": "25次裁定",
   "awards.badge.rulings_100": "100次裁定",
-  "awards.badge.founding_contributor": "创始贡献者"
+  "awards.badge.founding_contributor": "创始贡献者",
+  "period.view.label": "视图",
+  "period.view.flat": "全部字形",
+  "period.order.newest": "由新到旧"
 }

@@ -65,8 +65,10 @@ describe('display options in addresses', () => {
   it('omits defaults and serializes non-default display options across gallery, collection, and structure URLs', () => {
     expect(displayQuery({ reviewed: 'show', withheld: 'hide', layout: 'collage', ink: 'original' }))
       .toEqual({ reviewed: '', withheld: '', layout: '', ink: '' })
-    expect(galleryAddress(ka, 'none', { order: 'book', reviewed: 'hide', withheld: 'show', layout: 'grid', ink: 'bw' }))
-      .toBe('/character/U+5047?order=book&reviewed=hide&withheld=show&layout=grid&ink=bw')
+    expect(galleryAddress(ka, 'none', { order: 'book', sort: 'year_desc', reviewed: 'hide', withheld: 'show', layout: 'grid', ink: 'bw' }))
+      .toBe('/character/U+5047?order=book&sort=year_desc&reviewed=hide&withheld=show&layout=grid&ink=bw')
+    expect(galleryAddress(ka, 'none', { order: 'year', sort: 'year_desc' }))
+      .toBe('/character/U+5047?order=year')
     expect(collectionAddress({ q: 'あ', reviewed: 'hide', layout: 'grid' }))
       .toBe('/?q=%E3%81%82&reviewed=hide&layout=grid')
     expect(structureAddress('s1', 'U+5047', { reviewed: 'hide', ink: 'bw' }))
