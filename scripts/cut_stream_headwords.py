@@ -14,6 +14,7 @@ and then runs `glyph_atlas.tape` (`solve`, `posterior`, `unrivalled`) on that sl
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import io
 import json
@@ -31,7 +32,7 @@ import numpy as np
 import yaml
 from PIL import Image
 
-from glyph_atlas import align, guangyun, images, pianhai, tables, tape
+from glyph_atlas import align, guangyun, images, longkan, pianhai, tables, tape
 from glyph_atlas.classify import Classifier
 from glyph_atlas.detect import Detector
 from glyph_atlas.importers.honkoku_data import canvas_page, canvases, fetch_manifest
@@ -117,6 +118,63 @@ def read_stream(kind: str, table: Path, edition: str | None = None) -> list[Stre
             )
             for e in pianhai.read_entries(table, edition=edition)
         ]
+    if kind == "longkan":
+        if table.is_dir():
+            direct = table / "龙龛手镜.csv"
+            csv_path = direct if direct.exists() else next(table.rglob("龙龛手镜.csv"), None)
+            if csv_path is None:
+                raise FileNotFoundError(f"no 龙龛手镜.csv under {table}")
+        else:
+            csv_path = table
+        rows_list: list[tuple[int, int, longkan.Entry]] = []
+        with csv_path.open(encoding="utf-8-sig", newline="") as handle:
+            reader = csv.DictReader(handle)
+            use_edition = bool(edition and reader.fieldnames and edition in reader.fieldnames)
+            for row_num, values in enumerate(reader, 1):
+                if use_edition:
+                    page_str = (values.get(edition or "") or "").strip()
+                    if not page_str.isdigit():
+                        continue
+                    sort_key = int(page_str)
+                else:
+                    sort_key = row_num
+                entry = longkan.Entry(
+                    row_num,
+                    (values.get("字头") or "").strip(),
+                    values.get("注文") or "",
+                    (values.get("卷序") or "1").strip() or "1",
+                    (values.get("部首") or "").strip(),
+                    (values.get("四声") or "").strip(),
+                    sort_key,
+                    values.get("校勘记") or "",
+                )
+                rows_list.append((sort_key, row_num, entry))
+        if edition:
+            rows_list.sort(key=lambda item: (item[0], item[1]))
+        out = []
+        for _sort_key, row_num, entry in rows_list:
+            chars = longkan.fields(entry)
+            gloss_len = longkan.length(entry.gloss)
+            for k, ch in enumerate(chars):
+                text = ch or ""
+                one = len(text) == 1
+                cp = ord(text) if one else 0
+                pua = (0xE000 <= cp <= 0xF8FF) or (0xF0000 <= cp <= 0xFFFFD) or (0x100000 <= cp <= 0x10FFFD)
+                entry_id = f"lk-{row_num:05d}" if len(chars) == 1 else f"lk-{row_num:05d}-{k + 1}"
+                out.append(StreamEntry(
+                    entry_id=entry_id,
+                    volume=entry.volume,
+                    char=text,
+                    gloss=gloss_len if k == len(chars) - 1 else 0,
+                    encoded=one and not pua,
+                    meta={
+                        "entry_id": entry_id,
+                        "volume": entry.volume,
+                        "radical": entry.section,
+                        "tone": entry.tone,
+                    },
+                ))
+        return out
     if kind == "syp":
         tsv = table / "SYP.tsv" if table.is_dir() else table
         out = []
@@ -372,8 +430,6 @@ def read_stream(kind: str, table: Path, edition: str | None = None) -> list[Stre
                     ))
         return out
     if kind == "wangsan":
-        import csv
-
         csv_file = table / "韻書" / "王三.csv" if table.is_dir() else table
         out = []
         with csv_file.open(encoding="utf-8", newline="") as fh:
