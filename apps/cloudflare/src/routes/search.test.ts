@@ -113,7 +113,7 @@ const structures: [string, string[], { text: string; regions: string }[] | null,
   ['島', ['⿹{47}山'], [{ text: '⿹{47}山', regions: 'GHTJKPV' }], ['st:00000000000000000000000000000047', '⿹{47}山']],
   ['岛', ['⿹{53}山'], null, ['st:00000000000000000000000000000053', '⿹{53}山']],
 ];
-const substitutions: [string, string, number][] = [['氵', '水', 40], ['月', '⺼', 12], ['骨', '𩨗', 3], ['冂', '月', 2]];
+const substitutions: [string, string, number][] = [['氵', '水', 40], ['月', '⺼', 12], ['骨', '𩨗', 3], ['冂', '月', 2], ['{47}', '{53}', 5]];
 
 // The component spread of atlas3Reference.test.ts's component tests: five components over the
 // spread of characters, 一 past the component scan limit, and 滑 with its parts.
@@ -413,6 +413,7 @@ describe("the IDS editor's structure", () => {
       sequences: ['⿹&X-00047;山'],
       shapes: [{ text: '⿹&X-00047;山', regions: 'GHTJKPV' }],
       structure: { id: 'st:00000000000000000000000000000047', label: '⿹&X-00047;山' },
+      substitutes: { '&X-00047;': [{ char: '&X-00053;', count: 5 }] },
     });
     expect(await structuresOf(newEnv, ctx, 'https://new.test', '島岛')).toEqual({
       items: [

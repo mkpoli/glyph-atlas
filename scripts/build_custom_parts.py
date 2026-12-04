@@ -27,9 +27,9 @@ from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-COMMIT = "6b790780628b7d7d2a0bbc2f69d51ef0061ed58f"
+COMMIT = "6e2b7c1fff011e70d3f5706a3c3a2f67e48bdc95"
 URL = f"https://raw.githubusercontent.com/mkpoli/ids-input/{COMMIT}/data/custom-components.json.gz"
-SHA256 = "22c430de0326d61d05cd868341acecadd320fa2528dd2e1f7f734cc099d50d3f"
+SHA256 = "6410ff0119f9951b90e2c41a3f5172b37861b4016fcba7f9a3a224569fa075a3"
 CACHE = ROOT / "cache" / "ids-input" / f"custom-components-{COMMIT[:12]}.json.gz"
 TABLE = ROOT / "data" / "vocab" / "custom-parts.tsv"
 MODULE = ROOT / "apps" / "cloudflare" / "src" / "customPartsData.ts"
