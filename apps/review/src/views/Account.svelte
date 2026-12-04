@@ -8,6 +8,7 @@
   import { number } from '../lib/client.js'
   import { t, formatDateTime, localize } from '../lib/i18n.svelte.js'
   import ProviderIcon from '$components/ProviderIcon.svelte'
+  import AwardBadgeIcon from '$components/AwardBadgeIcon.svelte'
   import SignIn from '$components/SignIn.svelte'
   const session = useSession()
   const NAMES = { github: 'GitHub', google: 'Google', discord: 'Discord', line: 'LINE', kakao: 'Kakao' }
@@ -173,8 +174,11 @@
         <ul class="awards-grid">
           {#each awards as item (item.badge)}
             <li class="award-pill" data-category={item.category}>
-              <span class="award-name">{t(`awards.badge.${item.badge}`)}</span>
-              <small class="award-date">{item.retro ? t('awards.retro') : when(item.at)}</small>
+              <AwardBadgeIcon badge={item.badge} size={30} />
+              <div class="award-meta">
+                <span class="award-name">{t(`awards.badge.${item.badge}`)}</span>
+                <small class="award-date">{item.retro ? t('awards.retro') : when(item.at)}</small>
+              </div>
             </li>
           {/each}
         </ul>
@@ -337,9 +341,10 @@
   .standing-breakdown dt { color: var(--muted); }
   .standing-breakdown dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 500; }
   .awards-count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-  .awards-grid { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 8px; }
-  .award-pill { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--paper); }
+  .awards-grid { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 8px; }
+  .award-pill { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--paper); }
   .award-pill[data-category='special'] { border-color: var(--accent-light); background: var(--accent-hover); }
-  .award-name { font-size: 13px; font-weight: 500; color: var(--ink); }
+  .award-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .award-name { font-size: 13px; font-weight: 500; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .award-date { font-size: 10px; color: var(--muted); }
 </style>
