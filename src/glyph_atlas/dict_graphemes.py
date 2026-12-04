@@ -350,7 +350,9 @@ def read_kanripo(source: str, folder: Path) -> list[DictEntry]:
             body = body[start_idx:]
         pos = 0
         seq = 0
-        pending: list[str] = []
+        # `(token, counts_as_headword)`: for ganlu-zishu, `□` preserves printed pair/triple alignment
+        # without shifting `seq` (which must match `cut_stream_headwords.py`).
+        pending: list[tuple[str, bool]] = []
         while pos < len(body):
             ch = body[pos]
             if ch == "○":
@@ -367,8 +369,10 @@ def read_kanripo(source: str, folder: Path) -> list[DictEntry]:
                     end += 1
                 gloss = body[pos + 1 : end - 1].strip()
                 if pending:
-                    run_tuple = tuple(pending)
-                    for k_i, head in enumerate(pending):
+                    run_tuple = tuple(tok for tok, _ in pending)
+                    for k_i, (head, is_hw) in enumerate(pending):
+                        if not is_hw:
+                            continue
                         seq += 1
                         out.append(DictEntry(
                             source=source,
@@ -391,18 +395,20 @@ def read_kanripo(source: str, folder: Path) -> list[DictEntry]:
                     elif body[end] == "]":
                         depth -= 1
                     end += 1
-                pending.append(body[pos:end])
+                pending.append((body[pos:end], True))
                 pos = end
             elif body.startswith("&KR", pos):
                 end = body.find(";", pos)
                 if end > pos:
-                    pending.append(body[pos : end + 1])
+                    pending.append((body[pos : end + 1], True))
                     pos = end + 1
                 else:
                     pos += 1
             else:
                 if is_cjk(ch):
-                    pending.append(ch)
+                    pending.append((ch, True))
+                elif source == "ganlu-zishu" and ch == "□":
+                    pending.append((ch, False))
                 pos += 1
     return out
 
@@ -453,25 +459,41 @@ def _extract_ganlu(entries: list[DictEntry], stats: dict[str, int]) -> tuple[lis
     ambiguous: list[AmbiguousEntry] = []
     i = 0
     while i < len(entries):
-        e = entries[i]
-        run_len = len(e.run_chars) if e.run_chars else 1
-        group = entries[i : i + run_len] if e.run_index == 0 and run_len > 1 else [e]
-        i += len(group)
+        first = entries[i]
+        # Collect all entries belonging to the same parenthesized run (preserving `□` placeholder slots).
+        group = [first]
+        i += 1
+        while (
+            i < len(entries)
+            and entries[i].run_chars == first.run_chars
+            and entries[i].gloss == first.gloss
+            and entries[i].run_index > group[-1].run_index
+        ):
+            group.append(entries[i])
+            i += 1
 
+        run_len = len(first.run_chars) if first.run_chars else len(group)
         # Skip preface/提要 prose runs captured before the first dictionary entry.
-        if len(group) > 24 or any(g.char in _RUN_HEADER_NOISE for g in group):
+        if run_len > 24 or any(c in _RUN_HEADER_NOISE for c in first.run_chars):
             continue
 
-        gloss = group[0].gloss
+        slots: list[DictEntry | None] = [None] * run_len
+        for g in group:
+            if 0 <= g.run_index < run_len:
+                slots[g.run_index] = g
+
+        gloss = first.gloss
         clean = _clean_gloss(gloss)
         if _MEANING_SPLIT.search(clean) and not (_GANLU_PAIR.match(clean) or _GANLU_TRIPLE.match(clean)):
             continue
         if _GANLU_TRIPLE.match(clean):
-            if len(group) % 3 == 0:
-                for k in range(0, len(group), 3):
-                    a, b, c = group[k], group[k + 1], group[k + 2]
-                    if is_cjk(c.char):
+            if run_len % 3 == 0:
+                for k in range(0, run_len, 3):
+                    a, b, c = slots[k], slots[k + 1], slots[k + 2]
+                    if c is not None and is_cjk(c.char):
                         for src_e, rel in ((a, "vulgar"), (b, "variant")):
+                            if src_e is None:
+                                continue
                             lnk = _make_link(src_e, c.char, rel, "ganlu-triple", stats=stats)
                             if lnk:
                                 links.append(lnk)
@@ -479,11 +501,11 @@ def _extract_ganlu(entries: list[DictEntry], stats: dict[str, int]) -> tuple[lis
                 for g in group:
                     ambiguous.append(AmbiguousEntry(g.source, g.entry_id, g.char, "", "", g.run_chars, g.gloss, "ganlu-triple-misaligned"))
         elif _GANLU_PAIR.match(clean):
-            if len(group) % 2 == 0:
+            if run_len % 2 == 0:
                 rel = "vulgar" if "俗" in clean[:6] else "corrupt" if ("訛" in clean[:6] or "誤" in clean[:6]) else "variant"
-                for k in range(0, len(group), 2):
-                    a, b = group[k], group[k + 1]
-                    if is_cjk(b.char):
+                for k in range(0, run_len, 2):
+                    a, b = slots[k], slots[k + 1]
+                    if a is not None and b is not None and is_cjk(b.char):
                         lnk = _make_link(a, b.char, rel, "ganlu-pair", stats=stats)
                         if lnk:
                             links.append(lnk)

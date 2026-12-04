@@ -105,6 +105,40 @@ def test_ganlu_pairs_triples_and_meaning_split_guard():
         assert stats["already_same_grapheme"] >= 1
 
 
+def test_ganlu_placeholder_box_preserves_pair_alignment(tmp_path: Path):
+    from glyph_atlas.dict_graphemes import read_kanripo
+
+    kr = tmp_path / "KR1j0023_000.txt"
+    # `□庸` has a missing placeholder for the first char; the following pair `㓛功` must stay aligned!
+    kr.write_text("○□庸㓛功(並上俗下正)\n", encoding="utf-8")
+    entries = read_kanripo("ganlu-zishu", tmp_path)
+    assert [(e.entry_id, e.char, e.run_index) for e in entries] == [
+        ("v01-00001", "庸", 1),
+        ("v01-00002", "㓛", 2),
+        ("v01-00003", "功", 3),
+    ]
+    links, _amb, _stats = extract_links(entries)
+    by_id = {lnk.entry_id: lnk for lnk in links}
+    assert "v01-00001" not in by_id  # `庸` must NOT link to `㓛`
+    assert by_id["v01-00002"].target_char == "功"
+
+
+def test_loader_discovers_new_copy_prefixes_from_mirror(tmp_path: Path):
+    loader = _load_loader_module()
+    mirror_path = tmp_path / "mirror.sqlite"
+    m = sqlite3.connect(mirror_path)
+    m.executescript(
+        "CREATE TABLE ids(text TEXT PRIMARY KEY, id INTEGER NOT NULL UNIQUE) WITHOUT ROWID;"
+        "INSERT INTO ids VALUES ('lp-naj:v01-00001:0', 1), ('yp-jin:10-0:0', 2);"
+    )
+    m.commit()
+    m.close()
+
+    prefs = loader.source_prefixes(ROOT / "data/sources", mirror_path)
+    assert "lp-naj" in prefs["leipian"]
+    assert "yp-jin" not in prefs.get("daguangyi-yupian", [])
+
+
 def test_longkan_forward_closing_run():
     entries = [
         DictEntry("longkan-shoujing", "1-0", "𨬒", "俗。", section="1:金:平"),
