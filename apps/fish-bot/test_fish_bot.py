@@ -160,7 +160,7 @@ class FakeGemini:
             raise self.error
         return self.act_value
 
-    def decide(self, room_name, room_topic, events, names, call, open_issues):
+    def decide(self, room_name, room_topic, events, names, call, open_issues, *, allowed_repos=()):
         self.calls.append((room_name, room_topic, events, names, call, open_issues))
         if self.error is not None:
             raise self.error
@@ -197,19 +197,20 @@ class FakeGitHub:
     def item(self, repo, number):
         return self.items[number]
 
-    def create_issue(self, title, body, labels):
+    def create_issue(self, title, body, labels, *, repo=None):
         if self.error is not None:
             raise self.error
-        self.created.append((title, body, tuple(labels)))
+        self.created.append((title, body, tuple(labels), repo) if repo else (title, body, tuple(labels)))
+        target = repo or self.repo
         return fish_bot.IssueRef(number=42, title=title, labels=tuple(labels),
-                                 url="https://github.com/mkpoli/glyph-atlas/issues/42")
+                                 url=f"https://github.com/{target}/issues/42")
 
 
 def decision(*, open=True, confidence=0.9, title="Add a test", reply="Test reply",
-             body="## Context\nA test.", labels=("enhancement",), duplicate_of=None, comment=""):
+             body="## Context\nA test.", labels=("enhancement",), duplicate_of=None, comment="", repo=""):
     return fish_bot.Decision(open=open, confidence=confidence, title=title, body=body,
                              labels=labels, reply=reply, reason="Because it is concrete.",
-                             duplicate_of=duplicate_of, comment=comment)
+                             duplicate_of=duplicate_of, comment=comment, repo=repo)
 
 
 in_service = fish_bot.in_service
@@ -5030,6 +5031,29 @@ def test_site_state_tool_queries_live_glyphatlas_and_companion_sites(tmp_path, m
 
     all_sites = lookup.run("site_state", {"site": "all"})
     assert len(all_sites["sites"]) == 7 and all(s["ok"] for s in all_sites["sites"])
+
+
+def test_multi_repo_issue_filing_routes_to_allowed_repo_and_falls_back_to_default(tmp_path):
+    github = FakeGitHub()
+    cfg = fish_bot.Config(
+        homeserver="https://matrix.example", user_id=USER, display_name="大肥魚",
+        github_repo="mkpoli/glyph-atlas",
+        issue_repos=("mkpoli/glyph-atlas", "mkpoli/unencoded-db", "mkpoli/matrix-relay-hub"),
+    )
+    dec = decision(title="Support multi-char upload", repo="mkpoli/unencoded-db")
+    bot, _, store = make_bot(tmp_path, config=cfg, decision_value=dec, github=github)
+    store.set_room(ROOM, "中文", "")
+    store.add_event("$u1", ROOM, "@alice:example", fish_bot.now_ms(), "珍字多字上傳優化", "m.text", backfilled=False)
+    bot._answer(ROOM, "$u1", fish_bot.Call(mode="auto", prompt="開 issue"))
+    assert github.created == [("Support multi-char upload", github.created[0][1], ("enhancement",), "mkpoli/unencoded-db")]
+
+    # Unknown repo falls back to default repo.
+    bad = fish_bot.parse_decision(json.dumps({
+        "open": True, "confidence": 0.9, "title": "Other", "body": "Body", "labels": ["bug"],
+        "reply": "ok", "reason": "r", "duplicate_of": None, "repo": "other/evil",
+    }), [], allowed_repos=cfg.issue_repos)
+    assert bad.repo == ""
+
 
 
 
