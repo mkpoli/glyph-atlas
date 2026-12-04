@@ -871,7 +871,7 @@ def main() -> int:
                 loc = locate(crops, mat, valid, 0, len(stream))
 
             if loc is None:
-                found.append({"leaf": leaf, "side": side, "url": url, "canvas": canvas, "size": image.size, "skipped": "no anchor chain"})
+                found.append({"leaf": leaf, "side": side, "url": url, "canvas": canvas, "size": image.size, "page": page, "crops": crops, "skipped": "no anchor chain"})
                 misses += 1
                 continue
 
@@ -948,6 +948,55 @@ def main() -> int:
             f.pop("crops", None)
     else:
         in_order = ordered([(k, f["start"], f["good"]) for k, f in enumerate(found) if "start" in f])
+        # Pass 2: bracketed gap backfill for missed half-leaves between two in-order neighbors (keep-all-cuts).
+        kept_idx = sorted(in_order)
+        for a_k, b_k in pairwise(kept_idx):
+            lo = found[a_k]["end"]
+            hi = found[b_k]["start"]
+            if lo >= hi:
+                continue
+            gap_ks = [k for k in range(a_k + 1, b_k) if "page" in found[k] and "crops" in found[k]]
+            if not gap_ks:
+                continue
+            weights = [max(1, len(found[k]["page"].candidates)) for k in gap_ks]
+            total_w = sum(weights)
+            cursor = lo
+            for k, w in zip(gap_ks, weights):
+                f = found[k]
+                span_len = max(1, round((hi - lo) * w / total_w))
+                raw_s = cursor
+                raw_e = min(hi, cursor + span_len) if k != gap_ks[-1] else hi
+                cursor = raw_e
+                s = max(0, raw_s - pad)
+                e = min(len(stream), raw_e + pad)
+                if s >= e:
+                    continue
+                slots = [
+                    tape.Slot(char=x.char if len(x.char) == 1 else None, gloss=x.gloss, entry=idx)
+                    for idx, x in enumerate(stream[s:e], s)
+                ]
+                alike = tape.similarity(slots, f["crops"], anchors)
+                best_cost, h_best, r_best = min(
+                    (tape.solve(slots, f["page"], alike, h * f["page"].pitch, r * f["page"].pitch)[1] / len(slots), h, r)
+                    for h in heads
+                    for r in rows_grid
+                )
+                f["start"] = raw_s
+                f["end"] = raw_e
+                f["slice"] = (s, e)
+                f["chain"] = 0
+                f["chain_score"] = 0.0
+                f["cost"] = float(best_cost)
+                f["head"] = h_best
+                f["row"] = r_best
+                f["slots"] = slots
+                f["alike"] = alike
+                f["good"] = True
+                f["backfilled"] = True
+                f.pop("skipped", None)
+                in_order.add(k)
+        for f in found:
+            f.pop("crops", None)
 
     corpus = source.get("corpus", "guangyun")
     prefix = source.get("prefix", "gy")
@@ -1003,6 +1052,7 @@ def main() -> int:
 
     lines: list[Line] = []
     units: list[Unit] = []
+    used_candidates: dict[tuple[int, str], set[int]] = {}
     for _, f, slot, j, chance, sim_val, _ in sorted(best_for_entry.values(), key=lambda x: x[2].entry):
         entry = stream[slot.entry]
         box = native(f["page"].candidates[j][2], enlarge)
@@ -1011,6 +1061,7 @@ def main() -> int:
         page_id = f"{corpus}-{copy['id']}:{f['leaf']}"
         if f["leaf"] in pages and pages[f["leaf"]].document_id != doc_id:
             continue
+        used_candidates.setdefault((f["leaf"], f["side"]), set()).add(j)
         documents.setdefault(volume, document_of(source, copy, volume))
         if f["leaf"] not in pages:
             pages[f["leaf"]] = Page(
@@ -1034,8 +1085,53 @@ def main() -> int:
             upstream={"source": source["id"], "entry_id": entry.entry_id, "copy": copy["id"]},
             meta={"segmentation": SEGMENTATION, "posterior": round(chance, 4), "similarity": round(sim_val, 3),
                   "page_cost": round(float(f["cost"]), 3), "label": "table headword",
+                  **({"backfilled": True} if f.get("backfilled") else {}),
                   **({"standard_form": entry.meta["standard_form"]} if "standard_form" in entry.meta else {})},
         ))
+
+    # Keep-all-cuts: emit every remaining unpaired headword candidate box on kept half-leaves as unassigned.
+    unpaired_kept = 0
+    for k in sorted(in_order):
+        f = found[k]
+        page_obj = f.get("page")
+        if page_obj is None:
+            continue
+        volume = stream[min(f["start"], len(stream) - 1)].volume
+        doc_id = f"{corpus}-{copy['id']}:{volume}"
+        page_id = f"{corpus}-{copy['id']}:{f['leaf']}"
+        if f["leaf"] in pages and pages[f["leaf"]].document_id != doc_id:
+            continue
+        used = used_candidates.get((f["leaf"], f["side"]), set())
+        for j, (_, _, cand_box) in enumerate(page_obj.candidates):
+            if j in used:
+                continue
+            box = native(cand_box, enlarge)
+            documents.setdefault(volume, document_of(source, copy, volume))
+            if f["leaf"] not in pages:
+                pages[f["leaf"]] = Page(
+                    id=page_id, document_id=documents[volume].id, seq=f["leaf"] - 1, canvas=f.get("canvas"),
+                    image=f["url"], width=f["size"][0], height=f["size"][1], image_kind=copy["image_kind"],
+                    transcription={"source": source["id"], "entry": f"{f['start']}-{f['end']}", "revision": source["revision"]},
+                )
+            line_id = f"{prefix}-{copy['id']}:u{f['leaf']:04d}-{f['side'][0]}-{j:03d}"
+            lines.append(Line(
+                id=line_id, page_id=page_id, seq=len(lines), vertical=True, box=box,
+                text_raw="", text="", match_method="stream-tape-unpaired",
+                match_confidence=0.0,
+                meta={"source": source["id"], "copy": copy["id"], "leaf": f["leaf"], "side": f["side"], "volume": volume},
+            ))
+            units.append(Unit(
+                id=f"{line_id}:0", document_id=documents[volume].id, page_id=page_id, line_id=line_id, seq=0,
+                box=box, text_source="",
+                unicode=None,
+                classification=Classification.UNIDENTIFIED,
+                script=Script.HAN, method="detect-align", review=ReviewState.MACHINE,
+                upstream={"source": source["id"], "entry_id": f"u{f['leaf']:04d}-{f['side'][0]}-{j:03d}", "copy": copy["id"]},
+                meta={"segmentation": SEGMENTATION, "posterior": 0.0, "similarity": 0.0,
+                      "page_cost": round(float(f["cost"]), 3), "label": "unaligned headword candidate",
+                      **({"backfilled": True} if f.get("backfilled") else {})},
+            ))
+            unpaired_kept += 1
 
     args.output.mkdir(parents=True, exist_ok=True)
     command = " ".join(["scripts/cut_stream_headwords.py", *sys.argv[1:]])
@@ -1048,6 +1144,8 @@ def main() -> int:
         "half_leaves": len(found),
         "used": len(in_order),
         "kept": len(units),
+        "aligned": len(units) - unpaired_kept,
+        "unpaired": unpaired_kept,
         "stream_headwords": len(stream),
         "skipped": dict(Counter(r["skipped"] for r in report if "skipped" in r)),
     }
