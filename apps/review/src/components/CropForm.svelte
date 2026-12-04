@@ -35,6 +35,7 @@
   import { NO_FORMS, barKey, foldGroups, listedOf } from '../lib/graphemeBar.js'
   import { graphemeChar, isUnassigned, readAs } from '../lib/identity.js'
   import { signedInUser } from '../lib/session.svelte.js'
+  import { ADD_FORM_KEY, isComposing } from '../lib/keyboard.js'
   import { t } from '../lib/i18n.svelte.js'
   // `others` leaves the crop's own form off the bar, where choosing a form marks the crop at once and
   // its own form would mark nothing. `onchoose` is given the form, and the character choosing it names.
@@ -208,14 +209,16 @@
     parts.push(`${t('similar.title')} ${item.count}/${item.total} (${item.topScore.toFixed(2)})`)
     return parts.join(' · ')
   }
-  // 1–0 choose the bar's forms, as Quick Review's form bar does; a key typed into a field is the field's.
+  // 1–0 choose the bar's forms, as Quick Review's form bar does; / opens the form search.
+  // A key typed into a field is the field's.
   function keydown(event) {
-    if (disabled || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
+    if (disabled || event.defaultPrevented || isComposing(event) || event.metaKey || event.ctrlKey || event.altKey) return
     const dialog = [...document.querySelectorAll('dialog[open]')].at(-1)
     if (dialog ? !dialog.contains(root) : root.closest('dialog')) return
     // Escape closes the picker, from its search too, before it can close the dialog.
     if (event.key === 'Escape' && picking) { event.preventDefault(); picking = false; query = ''; composing = false; addButton?.focus(); return }
-    if (event.target.closest?.('input, textarea, select, [contenteditable="true"], .character-search, .ids-composer')) return
+    if (event.target.closest?.('input, textarea, select, [contenteditable="true"], .character-search, .ids-composer, .crop-viewport')) return
+    if (event.key === ADD_FORM_KEY && ready && !picking) { event.preventDefault(); picking = true; return }
     const index = '1234567890'.indexOf(event.key)
     if (index >= 0 && ordered[index]) { event.preventDefault(); choose(ordered[index].char) }
   }
@@ -232,6 +235,7 @@
         {@const shortcut = keyOf.get(item.char)}
         <button type="button" class="form-similar-chip" class:chosen={chosen === item.char} class:current={current === item.char && chosen == null}
           {disabled} aria-pressed={chosen === item.char || (current === item.char && chosen == null)}
+          aria-keyshortcuts={shortcut}
           title={similarTitle(item)} aria-label={similarTitle(item)}
           onclick={() => choose(item.char)}
           onpointerenter={() => hoveredSimilar = item.char} onpointerleave={() => { if (hoveredSimilar === item.char) hoveredSimilar = null }}
@@ -247,7 +251,7 @@
       {#if !others}<CopyValue value={open ? open.label ?? written : chosen ?? (current || (unassigned ? '' : subject ?? written))} />{/if}
       {#if hidden}<button type="button" class="form-more" aria-expanded={expanded} onclick={() => expanded = !expanded}>{expanded ? '−' : '+'}{hidden}<small>· {t('chips.structure')} {folded.hidden.length}</small></button>{/if}
     </FormChips>
-    <button type="button" class="form-add" bind:this={addButton} disabled={disabled || !ready} aria-expanded={picking} aria-label={t('form.add')} title={t('form.add')} onclick={() => picking = !picking}>+⌕</button>
+    <button type="button" class="form-add" bind:this={addButton} disabled={disabled || !ready} aria-expanded={picking} aria-keyshortcuts={ADD_FORM_KEY} aria-label={t('form.add')} title={`${t('form.add')} (${ADD_FORM_KEY})`} onclick={() => picking = !picking}>+⌕</button>
   </div>
   {#if others && ownStructure}
     <div class="form-own"><span class="form-own-label">{t('chips.structure')}</span><span><IdsLabel text={(ownStructure.part ?? ownStructure).label} />{#if proposed(current, ownStructure.by)}<sup title={t('chips.derived')}>*</sup>{/if}</span></div>
