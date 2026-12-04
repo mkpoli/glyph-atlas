@@ -4,7 +4,6 @@
   import { cropMeta } from '$lib/seo.js'
   import { cropEntry, linkedData } from '$worker/citation.ts'
   import { t } from '$lib/i18n.svelte.js'
-  import Explore from '$views/Explore.svelte'
   import { useInspector } from '$lib/inspector.svelte.js'
   import { useSession } from '$lib/session.svelte.js'
   let { data } = $props()
@@ -12,10 +11,19 @@
   const record = $derived(data.record)
   const meta = $derived(cropMeta(record, t))
   const image = $derived(record.image && record.proxyable !== false ? new URL(record.image, page.url.origin).href : null)
+  // Load the collection behind the crop dialog only once the reader closes the dialog.
+  let ExploreView = $state(null)
+  $effect(() => {
+    if (page.state.closed && !ExploreView) {
+      import('$views/Explore.svelte').then(mod => { ExploreView = mod.default })
+    }
+  })
 </script>
 
 <Seo title={meta.title} description={meta.description} {image} type="article"
      data={linkedData(cropEntry(record), page.url.origin, image)} />
 
 <!-- The crop itself is drawn by the layout's inspector, over the collection. -->
-<Explore inspect={inspector.inspect.bind(inspector)} ink={session.state.ink} onink={value => session.setInk(value)} />
+{#if ExploreView}
+  <ExploreView inspect={inspector.inspect.bind(inspector)} ink={session.state.ink} onink={value => session.setInk(value)} />
+{/if}

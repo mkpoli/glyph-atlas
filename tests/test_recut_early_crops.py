@@ -7,13 +7,16 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-from glyph_cutter.schema import Box as CutterBox
-from glyph_cutter.schema import PageLayout
+import pytest
 from PIL import Image, ImageDraw
 
 from glyph_atlas import tables
 from glyph_atlas.review.store import ReviewRequest, Store
 from glyph_atlas.schema import Box, Document, Line, Page, ReviewState, Unit
+
+gc_schema = pytest.importorskip("glyph_cutter.schema")
+CutterBox = gc_schema.Box
+PageLayout = gc_schema.PageLayout
 
 SCRIPT_PATH = Path(__file__).resolve().parents[1] / "scripts" / "recut_early_crops.py"
 
@@ -199,3 +202,36 @@ def test_live_review_targets_locks_exported_ids(tmp_path: Path):
     assert mod.live_review_targets(export) == {"u:live-1", "u:live-2"}
     assert mod.live_review_targets(tmp_path / "missing.json") == set()
     assert mod.live_review_targets(None) == set()
+
+
+def test_plan_page_recuts_recovers_tiny_sliver_box():
+    mod = _load_module()
+    img = _make_page_image()
+    lay = _make_layout()
+
+    # Tiny 7x14 sliver inside the 44x44 ink glyph (IoU = 98 / 1936 = 0.05 << 0.25).
+    units = [
+        _make_unit("u:sliver", (130, 130, 7, 14), review=ReviewState.MACHINE),
+        _make_unit("u:rev-sliver", (230, 130, 7, 14), review=ReviewState.REVIEWED),
+    ]
+    pieces = [
+        SimpleNamespace(box=CutterBox(118.0, 118.0, 44.0, 44.0)),
+        SimpleNamespace(box=CutterBox(218.0, 118.0, 44.0, 44.0)),
+    ]
+    locked = mod.locked_unit_ids(units, set())
+    reqs, counts = mod.plan_page_recuts(
+        image=img,
+        page_layout=lay,
+        pieces=pieces,
+        style="cursive",
+        units=units,
+        locked_ids=locked,
+    )
+    assert len(reqs) == 1
+    assert reqs[0].target_id == "u:sliver"
+    assert reqs[0].field == "box"
+    assert reqs[0].new == {"x": 118, "y": 118, "w": 44, "h": 44}
+    assert reqs[0].evidence == "glyph-cutter:v0.4:recover-sliver:cursive"
+    assert reqs[0].idempotency_key == "recut-v04:u:sliver:box"
+    assert counts["boxes_updated"] == 1
+    assert counts["locked_reviewed"] == 1

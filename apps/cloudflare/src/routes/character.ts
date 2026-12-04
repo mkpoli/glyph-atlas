@@ -16,6 +16,7 @@ import { answerDue } from '../atlas3Media';
 import { Problem } from '../busy';
 import { idsCharacter, isSeal } from '../category';
 import { CITE_TTL, CITE_TYPES, FORMATS, bibtex, characterEntry, csl, hayagriva, type Day, type Format } from '../citation';
+import { normaliseParts } from '../customParts';
 import { yearOptions, type YearOptions } from '../dating';
 import { WIDENED_CAP, addCrops, fileClaims, soleForms, type Rows } from '../graphemeTotals';
 import { compatibility, drawnForm, drawnFormsOf } from '../representation';
@@ -202,21 +203,31 @@ export function substitutionKey(left: string, right: string): [string, string] {
   return [left, right];
 }
 // The derived group of one character as the export ranked it, each route's substitutions backed by the
-// pairs the object holds for them. A form of one character is encoded, a sequence is not. A route whose
+// pairs the object holds for them. A form of one character is encoded, a sequence is not, and any
+// custom part in a sequence or substitution is spelt as its `&X-NNNNN;` identifier. A route whose
 // substitution has no pairs is dropped, and a form left with none is dropped.
 function derivedOf(object: CharacterObject) {
   const evidence = new Map(object.substitutions.map(([a, b, count, pairs]) => [`${a}\u0000${b}`, { count, pairs }]));
   const made = (was: string, became: string): Substitution | null => {
     const found = evidence.get(substitutionKey(was, became).join('\u0000'));
-    return found ? { was, became, count: found.count, pairs: found.pairs } : null;
+    return found ? { was: normaliseParts(was), became: normaliseParts(became), count: found.count, pairs: found.pairs } : null;
   };
-  return object.derived.flatMap(([other, routes]) => {
+  const listed = new Map<string, { char: string; code_point: string | null; encoded: boolean; routes: Substitution[][]; sources: Set<string> }>();
+  for (const [other, routes] of object.derived) {
     const kept = routes.map(route => route.map(([was, became]) => made(was, became))).filter((route): route is Substitution[] => route.every(Boolean));
-    if (!kept.length) return [];
+    if (!kept.length) continue;
     const encoded = [...other].length === 1;
-    const sources = new Set(kept.flatMap(route => route.flatMap(sub => sub.pairs.flatMap(pair => pair.sources))));
-    return [{ char: other, code_point: encoded ? cp(other) : null, encoded, routes: kept, sources: [...sources].sort() }];
-  });
+    const char = encoded ? other : normaliseParts(other);
+    const sources = kept.flatMap(route => route.flatMap(sub => sub.pairs.flatMap(pair => pair.sources)));
+    const known = listed.get(char);
+    if (known) {
+      for (const route of kept) known.routes.push(route);
+      for (const source of sources) known.sources.add(source);
+    } else {
+      listed.set(char, { char, code_point: encoded ? cp(char) : null, encoded, routes: kept, sources: new Set(sources) });
+    }
+  }
+  return [...listed.values()].map(entry => ({ ...entry, sources: [...entry.sources].sort() }));
 }
 const sum = (cells: Cell[] | undefined, kind: number) => (cells ?? []).filter(c => c.kind === kind).reduce((n, c) => n + c.n, 0);
 /** The forms a family's crops carry that no character card holds: shapes Unicode lacks, written as an
@@ -710,7 +721,7 @@ export async function decades(env: Env, ctx: ExecutionContext, url: URL, tools: 
 // records and their counts are kept at the edge as the decades are; the crops are read from the database.
 type BookCell = [kind: number, group: StyleGroup, quiz: number, n: number];
 type BookRecord = { id: number; key: string; title: string | null; year: number | null; cells: BookCell[] };
-const GALLERY_BOOKS = 60, BOOK_CROPS = 60;
+const GALLERY_BOOKS = 60, BOOK_CROPS = 120;
 /** The key of the crops whose book no record names. */
 export const UNRECORDED = 'unrecorded';
 // The くずし字データセット of the 東京大学史料編纂所 is published as one record and names no crop's document.
@@ -773,12 +784,42 @@ async function bookRecords(env: Env, ctx: ExecutionContext, origin: string, g: G
     return named.results.map(row => ({ ...row, cells: [...by.get(row.id)!.cells.values()] }));
   });
 }
+type BookSort = 'count' | 'fewest' | 'year' | 'year_desc';
+const BOOK_SORTS = new Set<BookSort>(['count', 'fewest', 'year', 'year_desc']);
+type BookKey = { id: number; recorded: boolean; year: number | null; n: number };
+function compareBooks(a: BookKey, b: BookKey, sort: BookSort): number {
+  const rec = Number(b.recorded) - Number(a.recorded);
+  if (rec) return rec;
+  if (sort === 'fewest') return a.n - b.n || a.id - b.id;
+  if (sort === 'year' || sort === 'year_desc') {
+    const dated = Number(b.year !== null) - Number(a.year !== null);
+    if (dated) return dated;
+    if (a.year !== null && b.year !== null && a.year !== b.year) return sort === 'year' ? a.year - b.year : b.year - a.year;
+  }
+  return b.n - a.n || a.id - b.id;
+}
+function bookCursor(last: BookKey, sort: BookSort): string {
+  return sort === 'year' || sort === 'year_desc' ? `${last.year === null ? 'u' : last.year}.${last.n}.${last.id}` : `${last.n}.${last.id}`;
+}
+function parseBookCursor(after: string, sort: BookSort): BookKey {
+  if (sort === 'year' || sort === 'year_desc') {
+    const at = /^(u|-?\d{1,5})\.(\d{1,10})\.(\d{1,10})$/.exec(after);
+    if (!at) throw new Problem(422, 'Invalid cursor.');
+    return { recorded: true, year: at[1] === 'u' ? null : Number(at[1]), n: Number(at[2]), id: Number(at[3]) };
+  }
+  const at = /^(\d{1,10})\.(\d{1,10})$/.exec(after);
+  if (!at) throw new Problem(422, 'Invalid cursor.');
+  return { recorded: true, year: null, n: Number(at[1]), id: Number(at[2]) };
+}
 /** `/layers/books`: a page of the books a gallery's crops come from, as many as hold `limit` crops, each
  *  with its first `per` and the cursor of its next ones; with `document`, the crops of that book from `after` on. */
 export async function bookGallery(env: Env, ctx: ExecutionContext, url: URL, tools: CharacterTools) {
   const q = url.searchParams, card = await characterCard(env, q.get('code_point') || '', tools, ctx), { data } = card;
   const scope: Scope = q.get('scope') === 'grapheme' ? 'grapheme' : 'character', group = styleGroup(q), withheld = q.get('withheld') === 'show';
-  const per = Math.max(1, integer(q, 'per', 24, BOOK_CROPS)), limit = Math.max(1, integer(q, 'limit', BOOK_CROPS, BOOK_CROPS)), dated = yearOptions(q, fail), years = dated?.years ?? null, document = q.get('document'), after = q.get('after');
+  const rawSort = q.get('sort') || 'count';
+  if (!BOOK_SORTS.has(rawSort as BookSort)) throw new Problem(422, 'Unknown sort.');
+  const sort = rawSort as BookSort;
+  const per = Math.max(1, integer(q, 'per', 60, BOOK_CROPS)), limit = Math.max(1, integer(q, 'limit', BOOK_CROPS, BOOK_CROPS)), dated = yearOptions(q, fail), years = dated?.years ?? null, document = q.get('document'), after = q.get('after');
   if (dated?.axis === 'composed') throw new Problem(422, 'A gallery by book is narrowed by the dates of the copies.');
   const g = await galleryOf(env, card, scope);
   const styles = { local: none(), corpus: none() }, held = { local: none() };
@@ -798,11 +839,13 @@ export async function bookGallery(env: Env, ctx: ExecutionContext, url: URL, too
   for (const record of records) copies.set(copyOf(record), [...copies.get(copyOf(record)) ?? [], record]);
   const found = [...copies].map(([copy, of]) => {
     const recorded = copy !== UNRECORDED, count = { local: of.reduce((n, r) => n + r.count.local, 0), corpus: of.reduce((n, r) => n + r.count.corpus, 0) };
-    return { id: of[0].id, recorded, key: recorded ? of[0].key : UNRECORDED, title: recorded ? of[0].title : null, records: of, count, n: count.local + count.corpus,
+    const yearsOf = of.map(r => r.year).filter((y): y is number => y !== null);
+    const year = recorded && yearsOf.length ? Math.min(...yearsOf) : null;
+    return { id: of[0].id, recorded, key: recorded ? of[0].key : UNRECORDED, title: recorded ? of[0].title : null, year, records: of, count, n: count.local + count.corpus,
       page: recorded ? of.find(r => r.count.local)?.key ?? null : null };
-  }).sort((a, b) => Number(b.recorded) - Number(a.recorded) || b.n - a.n || a.id - b.id);
+  }).sort((a, b) => compareBooks(a, b, sort));
 
-  // A book's own pages go by list, shuffle and id; a page of books by their counts and ids.
+  // A book's own pages go by list, shuffle and id; a page of books by its active sort order and id.
   let books = found, from: [0 | 1, number, number] | null = null;
   if (document !== null) {
     books = found.filter(book => book.key === document || book.records.some(record => record.key === document));
@@ -812,9 +855,8 @@ export async function bookGallery(env: Env, ctx: ExecutionContext, url: URL, too
       from = [Number(at[1]) as 0 | 1, Number(at[2]), crop];
     }
   } else if (after) {
-    const at = /^(\d{1,10})\.(\d{1,10})$/.exec(after);
-    if (!at) throw new Problem(422, 'Invalid cursor.');
-    books = found.filter(book => !book.recorded || book.n < Number(at[1]) || (book.n === Number(at[1]) && book.id > Number(at[2])));
+    const cursor = parseBookCursor(after, sort);
+    books = found.filter(book => compareBooks(book, cursor, sort) > 0);
   }
   // What is listed, and withheld from it, are the records' as its books are, the hour's. The counts by style
   // are the card's on the first page, where no years narrow them.
@@ -848,7 +890,7 @@ export async function bookGallery(env: Env, ctx: ExecutionContext, url: URL, too
       return { document: book.key, records: book.records.map(record => record.key), title: book.title, page: book.page, count: book.count, items: list.slice(0, per).flatMap(row => { const item = items.get(publicId(row.id)); return item ? [{ ...item, origin: row.kind ? 'corpus' : 'collection' }] : [] }),
         next: list.length > per ? `${end.kind}.${end.shuffle}.${publicId(end.id)}` : null };
     }),
-    next: document === null && page.length < rest ? `${last.n}.${last.id}` : null };
+    next: document === null && page.length < rest ? bookCursor(last, sort) : null };
 }
 
 // A character's or grapheme's crops along its time axis (編年): each decade's crops counted, and a few of

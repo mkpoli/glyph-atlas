@@ -1332,7 +1332,7 @@
   </div><ContributionTerms /></div>{/if}
 </section>
 
-{#if savedNotice}<div class="save-toast quiz-saved" role="status"><span>✓ {savedNotice}</span>{#if preferences().gamification_ui}<a class="toast-ranking-link" href={localize('/ranking')}>{t('ranking.overline')} ↗</a>{/if}</div>{/if}
+{#if savedNotice}<div class="save-toast quiz-saved" role="status"><span>✓ {savedNotice}{#if preferences().gamification_ui && preferences().notify_toasts} · {t('quiz.roundCelebration')}{/if}</span>{#if preferences().gamification_ui}<a class="toast-ranking-link" href={localize('/ranking')}>{t('ranking.overline')} ↗</a>{/if}</div>{/if}
 <style>
   .update-notice{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:13px 16px;margin-bottom:20px;border-radius:7px;background:var(--accent-light);color:var(--accent);font-size:13px}
   .toast-ranking-link{margin-left:10px;padding-left:10px;border-left:1px solid currentColor;opacity:.85;white-space:nowrap}.toast-ranking-link:hover{opacity:1}

@@ -227,6 +227,29 @@ describe('a character page', () => {
     expect(body.words.sources).toEqual({ dict: 'A dictionary' });
   });
 
+  it('normalises BabelStone numbered parts in derived forms and substitutions to &X-NNNNN; identifiers', async () => {
+    objects.set('v3/reference/char/U+5CF6.json.gz', json({
+      grapheme: G.時,
+      data: card('島', { grapheme: { code_point: 'U+5CF6', char: '島' } }),
+      detail: card('島', { grapheme: { code_point: 'U+5CF6', char: '島', members: [{ code_point: 'U+5CF6', char: '島' }] } }),
+      variants: [],
+      derived: [
+        ['⿹{47}灬', [[['山', '灬']]]],
+        ['⿹{53}山', [[['{47}', '{53}']]]],
+        ['⿹&X-00053;山', [[['{47}', '{53}']]]],
+      ],
+      substitutions: [
+        ['山', '灬', 3, [{ a: '島', b: '鳥', sources: ['src1'] }]],
+        ['{47}', '{53}', 5, [{ a: '島', b: '岛', sources: ['src2'] }]],
+      ],
+      writes: [], writers: [], ids: { 島: G.時 },
+    }));
+    const { status, body } = await get('/layers/characters/U+5CF6');
+    expect(status).toBe(200);
+    expect(body.variants.derived.map((v: any) => v.char)).toEqual(['⿹&X-00047;灬', '⿹&X-00053;山']);
+    expect(body.variants.derived[1].routes[0][0]).toMatchObject({ was: '&X-00047;', became: '&X-00053;' });
+  });
+
   it('counts in a grapheme the crops filed under it with no character', async () => {
     const { body } = await get('/layers/characters/U+306D');
     expect(body.grapheme.members.map((m: any) => [m.char, m.count, m.corpus_count])).toEqual([['ね', 0, 0], ['𛂒', 0, 1]]);
@@ -634,6 +657,9 @@ describe('a gallery grouped by book', () => {
     expect([body.total, body.next, body.withheld]).toEqual([3, null, 1]);
     expect(body.styles).toEqual({ local: { cursive: 2, unassessed: 2, formal: 1 }, corpus: { cursive: 0, unassessed: 2, formal: 0 } });
     expect(body.groups.map((g: any) => g.next)).toEqual([`0.50.${crop(PAGE_A, 0)}`, null, null]);
+    expect((await get('/layers/books?code_point=U%2B6642')).body.per).toBe(60);
+    expect((await get('/layers/books?code_point=U%2B6642&per=120')).body.per).toBe(120);
+    expect((await get('/layers/books?code_point=U%2B6642&per=999')).status).toBe(422);
   });
 
   it('goes on through one book’s crops, its collected ones and then its corpus glyphs', async () => {
@@ -677,6 +703,27 @@ describe('a gallery grouped by book', () => {
     expect(await books('&limit=5&per=2')).toEqual([['hk:d', 'hk:e', 'hk:f'], null]);
     expect((await get('/layers/books?code_point=U%2B6642&after=0S1.2.3')).status).toBe(422);
     expect((await get('/layers/books?code_point=U%2B6642&document=hk:a&after=3.1')).status).toBe(422);
+    expect((await get('/layers/books?code_point=U%2B6642&sort=random')).status).toBe(422);
+    expect((await get('/layers/books?code_point=U%2B6642&sort=year&after=3.1')).status).toBe(422);
+  });
+
+  it('sorts books by fewest glyphs, oldest first, or newest first, and pages each order cleanly', async () => {
+    // U+6642 books: hk:a (1700, 3 crops), hk:b (1850, 2 crops), codh:c (undated, 1 crop).
+    const order = async (sort: string) => (await get(`/layers/books?code_point=U%2B6642&sort=${sort}`)).body.groups.map((g: any) => g.document);
+    expect(await order('count')).toEqual(['hk:a', 'hk:b', 'codh:c']);
+    expect(await order('fewest')).toEqual(['codh:c', 'hk:b', 'hk:a']);
+    expect(await order('year')).toEqual(['hk:a', 'hk:b', 'codh:c']);
+    expect(await order('year_desc')).toEqual(['hk:b', 'hk:a', 'codh:c']);
+    for (const sort of ['fewest', 'year', 'year_desc']) {
+      const seen: string[] = [];
+      let after = '';
+      do {
+        const { body } = await get(`/layers/books?code_point=U%2B6642&sort=${sort}&limit=1${after && '&after=' + after}`);
+        expect(body.groups).toHaveLength(1);
+        seen.push(body.groups[0].document); after = body.next ?? '';
+      } while (after);
+      expect(seen).toEqual(await order(sort));
+    }
   });
 
   it('narrows to a style group and to years, the withheld shown when asked for', async () => {

@@ -65,5 +65,5 @@
   .form-chip sup{position:absolute;top:4px;right:4px;font-size:11px;line-height:1;color:var(--muted)}
   .form-chip kbd{font-family:ui-monospace,monospace;font-size:9px;color:var(--muted)}
   @media(max-width:700px){.form-chip{font-size:19px;padding:6px 8px}.form-chip.chosen{padding:5px 7px}.form-chip kbd{display:none}}
-  @media(hover:none){.form-chip kbd{display:none}}
+  @media(hover:none) and (pointer:coarse){.form-chip kbd{display:none}}
 </style>

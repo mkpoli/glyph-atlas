@@ -255,7 +255,7 @@
       {#if !others}<CopyValue value={open ? open.label ?? written : chosen ?? (current || (unassigned ? '' : subject ?? written))} />{/if}
       {#if hidden}<button type="button" class="form-more" aria-expanded={expanded} onclick={() => expanded = !expanded}>{expanded ? '−' : '+'}{hidden}<small>· {t('chips.structure')} {folded.hidden.length}</small></button>{/if}
     </FormChips>
-    <button type="button" class="form-add" bind:this={addButton} disabled={disabled || !ready} aria-expanded={picking} aria-keyshortcuts={ADD_FORM_KEY} aria-label={t('form.add')} title={`${t('form.add')} (${ADD_FORM_KEY})`} onclick={() => picking = !picking}>+⌕</button>
+    <button type="button" class="form-add" bind:this={addButton} disabled={disabled || !ready} aria-expanded={picking} aria-keyshortcuts={ADD_FORM_KEY} aria-label={t('form.add')} title={`${t('form.add')} (${ADD_FORM_KEY})`} onclick={() => picking = !picking}><span>+⌕</span><kbd class="form-add-key" aria-hidden="true">{ADD_FORM_KEY}</kbd></button>
   </div>
   {#if others && ownStructure}
     <div class="form-own"><span class="form-own-label">{t('chips.structure')}</span><span><IdsLabel text={(ownStructure.part ?? ownStructure).label} />{#if proposed(current, ownStructure.by)}<sup title={t('chips.derived')}>*</sup>{/if}</span></div>
@@ -320,7 +320,7 @@
   .form-similar-chip small{font-family:ui-monospace,monospace;font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
   .form-similar-chip kbd{font-family:ui-monospace,monospace;font-size:9px;color:var(--muted)}
   @media(max-width:700px){.form-similar-chip{font-size:17px;padding:5px 8px}.form-similar-chip.chosen{padding:4px 7px}.form-similar-chip kbd{display:none}}
-  @media(hover:none){.form-similar-chip kbd{display:none}}
+  @media(hover:none) and (pointer:coarse){.form-similar-chip kbd{display:none}}
   .form-row{display:flex;gap:8px;align-items:flex-start}
   .form-row :global(.copy-value){align-self:center}
   /* A caption stands above each group's chips: the controls beside them keep to the chips' line. */
@@ -333,7 +333,10 @@
   .form-unread{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;align-self:center;margin:0;font-size:12px;color:var(--muted)}
   .form-more{display:inline-flex;align-items:baseline;gap:8px;align-self:flex-end;padding:4px 10px;font-size:15px;line-height:1.75;border-style:dashed;color:var(--muted)}
   .form-more small{font-size:11px}
-  .form-add{flex:none;min-width:40px;min-height:36px;padding:4px 10px;font-size:20px;line-height:1.2;color:var(--muted);border-style:dashed}
+  .form-add{flex:none;display:inline-flex;align-items:baseline;gap:5px;min-width:40px;min-height:36px;padding:4px 10px;font-size:20px;line-height:1.2;color:var(--muted);border-style:dashed}
+  .form-add-key{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:9px;color:var(--muted)}
+  @media(hover:none) and (pointer:coarse){.form-add-key{display:none}}
+  @media(max-width:700px){.form-add-key{display:none}}
   .form-add[aria-expanded="true"]{color:var(--accent);border-color:var(--accent)}
   .form-picker{display:flex;flex-direction:column;gap:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
   .form-picker :global(.character-search){width:100%;min-width:0}

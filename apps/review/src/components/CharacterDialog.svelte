@@ -23,6 +23,7 @@
   import { onMount, untrack, tick } from 'svelte'
   import { cropPixels, request, suggestionsFor } from '../lib/client.js'
   import { forgetCrop, readCrop } from '../lib/cropCache.js'
+  import { keepCurrentRecord } from '../lib/inspectQueue.js'
   import { decision, isSingle, offersSuggestions, greetSuggestions, toggleIssue } from '../lib/issues.js'
   import { t } from '../lib/i18n.svelte.js'
   import { cropAddress, useInspector } from '../lib/inspector.svelte.js'
@@ -144,8 +145,9 @@
         swapped = true
         replaced = result.source_id !== target && result.id !== target.toLowerCase()
       }
-      // A record the dialog already moved past (a field saved meanwhile) is not put back.
-      if (data?.id === result.id && data.revision > result.revision) { fresh = true; return }
+      // A full record the dialog already moved past (a field saved meanwhile) is not put back;
+      // a gallery preview is always replaced, even when its raw revision exceeds the settled one.
+      if (keepCurrentRecord(data, result, fresh)) return
       if (result.image !== data?.image) loaded = false
       data = result; fresh = true
       kept = standing(result)
@@ -424,7 +426,13 @@
     if (closed || result.id !== data?.id) return
     // A form chosen among those of the grapheme the crop was read as goes with it.
     if (claimedGrapheme(result) !== claimedGrapheme(data)) { form = null; base = null }
-    data = result
+    data = result; fresh = true
+  }
+  /** Drop any read-ahead copy and fetch the crop again. */
+  function reload() {
+    forgetCrop(id)
+    if (data?.id && data.id !== id) forgetCrop(data.id)
+    load(id)
   }
   /** A line correction decided the crops it wrote: the lists behind the dialog hear of each from its answer, and this crop is read again. */
   async function relined(result) {
@@ -463,7 +471,7 @@
     <!-- What the page has to say before the crop: a replacement, a cited earlier cut, a failed load. -->
     <div class="inspector-notices">{#if replaced}<p class="replaced-note" role="status">{t('character.replaced')}</p>{/if}
       {#if cited && !cited.current && cited.id === data?.id}<CitedCut {cited} />{/if}
-      {#if error}<div class="error-message" role="alert">{error}<button disabled={busy} onclick={() => load(id)}>{t('character.reload')}</button></div>{/if}</div>
+      {#if error}<div class="error-message" role="alert">{error}<button disabled={busy} onclick={reload}>{t('character.reload')}</button></div>{/if}</div>
     {#if data}
       <!-- The crop alone, in a box of one size for every crop, then the page around it further down. -->
       <div class="inspector-page">

@@ -1,7 +1,8 @@
 <script>
   import { onMount, tick } from 'svelte'
   import { placeBeside } from '../lib/popoverPlace.js'
-  import { isComposing } from '../lib/keyboard.js'
+  import { issues, issueTitle, NONE_KEY, SKIP_KEY } from '../lib/issues.js'
+  import { ADD_FORM_KEY, ADVANCE_KEY, FAVOURITE_KEY, isComposing, SAVE_KEY } from '../lib/keyboard.js'
   import { t } from '../lib/i18n.svelte.js'
 
   const id = $props.id()
@@ -56,18 +57,25 @@
     }
   })
 
-  const items = $derived([
-    { keys: ['V', 'Ctrl/⌘+↵'], label: t('shortcuts.save') },
-    { keys: ['←', '→'], label: t('shortcuts.navigate') },
-    { keys: ['1–0'], label: t('shortcuts.forms') },
-    { keys: ['/'], label: t('form.add') },
-    { keys: ['⇧1–9'], label: t('style.label') },
-    { keys: ['W', 'M', 'B', 'X'], label: t('shortcuts.issues') },
-    { keys: ['S'], label: t('common.skip') },
-    { keys: ['N'], label: t('suggestions.noneOfThese') },
-    { keys: ['F'], label: t('favourites.add') },
-    { keys: ['A'], label: t('character.advance.label') },
-    { keys: ['Esc'], label: t('common.closeReviewer') },
+  const groups = $derived([
+    [
+      { keys: [SAVE_KEY.toUpperCase(), 'Ctrl/⌘+↵'], label: t('shortcuts.save') },
+      { keys: [SKIP_KEY.toUpperCase()], label: t('common.skip') },
+      { keys: ['←'], label: t('common.previousCharacter') },
+      { keys: ['→'], label: t('common.nextCharacter') },
+      { keys: ['Esc'], label: t('common.closeReviewer') },
+    ],
+    [
+      ...issues.map(issue => ({ keys: [issue.key.toUpperCase()], label: issueTitle(issue.id) })),
+      { keys: [NONE_KEY.toUpperCase()], label: t('suggestions.noneOfThese') },
+    ],
+    [
+      { keys: ['1–0'], label: t('shortcuts.forms') },
+      { keys: [ADD_FORM_KEY], label: t('form.add') },
+      { keys: ['⇧1–9'], label: t('style.label') },
+      { keys: [FAVOURITE_KEY.toUpperCase()], label: t('favourites.add') },
+      { keys: [ADVANCE_KEY.toUpperCase()], label: t('character.advance.label') },
+    ],
   ])
 </script>
 
@@ -96,14 +104,17 @@
   ontoggle={event => { open = event.newState === 'open'; if (open) position() }}
 >
   <strong>{t('shortcuts.label')}</strong>
-  <dl class="shortcuts-list">
-    {#each items as item}
-      <div class="shortcuts-row">
-        <dt>{#each item.keys as k, i}{#if i}<span class="key-sep" aria-hidden="true">/</span>{/if}<kbd>{k}</kbd>{/each}</dt>
-        <dd>{item.label}</dd>
-      </div>
-    {/each}
-  </dl>
+  {#each groups as group, gi}
+    {#if gi}<hr class="shortcuts-divider" />{/if}
+    <dl class="shortcuts-list">
+      {#each group as item}
+        <div class="shortcuts-row">
+          <dt>{#each item.keys as k, i}{#if i}<span class="key-sep" aria-hidden="true">/</span>{/if}<kbd>{k}</kbd>{/each}</dt>
+          <dd>{item.label}</dd>
+        </div>
+      {/each}
+    </dl>
+  {/each}
 </div>
 
 <style>
@@ -159,11 +170,16 @@
     font-weight: 600;
     margin-bottom: 10px;
   }
+  .shortcuts-divider {
+    border: 0;
+    border-top: 1px solid var(--line);
+    margin: 8px 0;
+  }
   .shortcuts-list {
     margin: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 5px;
   }
   .shortcuts-row {
     display: flex;

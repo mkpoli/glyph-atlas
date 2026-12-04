@@ -1213,8 +1213,8 @@ def test_a_cut_download_leaves_the_sticker_out_instead_of_stopping(tmp_path, mon
 
 def test_bundled_stickers_match_their_hashes_and_upload(tmp_path):
     bundled = [sticker for sticker in fish_bot.STICKERS if not sticker.media]
-    assert len(bundled) == 16
-    assert len({sticker.name for sticker in fish_bot.STICKERS}) == 32
+    assert len(bundled) == 32
+    assert len({sticker.name for sticker in fish_bot.STICKERS}) == 48
     for sticker in bundled:
         path = sticker.path()
         assert path is not None and path.is_file()
@@ -2228,7 +2228,9 @@ def test_a_called_turn_looks_something_up_before_it_answers(tmp_path, monkeypatc
     act = model.act("Room", "", [message_row("what is Tangut?")], {}, task="called", trigger=0,
                     bot_user_id=USER, lookup=lookup, on_step=lambda: steps.append(1))
     assert act.say == ("It is a script.",) and steps == [1] and web.queries == ["Tangut script"]
-    assert [tool["name"] for tool in bodies[0]["tools"]] == ["web_search", "read_page", "characters", "unicode", "search_chat", "recall"]
+    assert [tool["name"] for tool in bodies[0]["tools"]] == [
+        "web_search", "read_page", "characters", "unicode", "search_chat", "site_state", "recall",
+    ]
     assert bodies[1]["previous_interaction_id"] == "v1_r1"
     assert bodies[1]["input"][0]["type"] == "function_result"
     assert bodies[1]["input"][0]["call_id"] == "call_0"
@@ -3399,8 +3401,10 @@ def test_tells_the_language_of_a_line(line, language):
     assert fish_bot.language_of(line) == language
 
 
-def test_out_of_money_she_says_so_once_a_day_in_a_room(tmp_path):
-    bot, matrix, _ = make_bot(tmp_path)
+def test_out_of_money_she_says_so_in_varied_ways_with_dead_sticker(tmp_path):
+    bot, matrix, store = make_bot(tmp_path)
+    slack_hash = next(s.sha256 for s in fish_bot.STICKERS if s.name == fish_bot.BROKE_STICKER)
+    store.set_sticker(fish_bot.BROKE_STICKER, slack_hash, "mxc://example/slack", 64792)
 
     def broke(*_, **__):
         raise fish_bot.SpendError("spent")
@@ -3410,7 +3414,10 @@ def test_out_of_money_she_says_so_once_a_day_in_a_room(tmp_path):
         call = event("大肥魚 are you there?", event_id=f"$call{number}", sender=f"@reader{number}:example")
         bot.ingest(ROOM, call, backfilled=False)
         bot.answer(ROOM, call)
-    assert [content["body"] for _, content, *_ in matrix.sent] == [fish_bot.BROKE["en"]]
+    texts = [content["body"] for _, content, *_ in matrix.sent if content.get("msgtype") == "m.text"]
+    assert texts == list(fish_bot.BROKE_LINES["en"][:3])
+    stickers = [content["url"] for _, kind, content in matrix.events if kind == "m.sticker"]
+    assert stickers == ["mxc://example/slack"] * 3
 
 
 def test_visits_have_money_of_their_own_let_out_through_the_week(tmp_path, monkeypatch):
@@ -4622,6 +4629,8 @@ def test_recap_prompt_includes_community_and_tools_orientation():
 def test_chat_system_instructs_fallback_compendium_lookups():
     assert "alternative IDS decomposition" in fish_bot.PERSONA_PROMPT
     assert "rare_find_similar_records" in fish_bot.PERSONA_PROMPT
+    assert "already encoded in Unicode" in fish_bot.PERSONA_PROMPT
+    assert "homograph or variant" in fish_bot.PERSONA_PROMPT
 
 
 def test_http_402_raises_spend_error_without_retries_and_clears_typing(tmp_path, monkeypatch):
@@ -4980,6 +4989,48 @@ def test_bot_comments_on_existing_issue_instead_of_dropping_duplicate(tmp_path):
     assert "From the Matrix discussion in" in github.commented[0][1]
     assert any("issuecomment-1" in str(item) for item in matrix.sent)
     assert store.handled("$c1")
+
+
+def test_site_state_tool_queries_live_glyphatlas_and_companion_sites(tmp_path, monkeypatch):
+    def fake_json(url, *, timeout=fish_bot.LOOKUP_TIMEOUT):
+        if url.endswith("/health"):
+            return {"ok": True, "published_at": "2026-12-04T08:39:02+00:00"}
+        if "/atlas/groups/stats" in url:
+            return {"groups": [{"group": "all", "total": 2728786, "reviewed": 13010, "pending": 2700594}]}
+        if "/api/ranking" in url:
+            return {"items": [{"place": 1, "name": "Alice", "total": 100}]}
+        if "/atlas/books" in url:
+            return {"total": 2, "books": [{"id": "lp:2", "title": "類篇 卷二", "page_count": 40, "box_count": 1200, "dating": {}}]}
+        if "/layers/search" in url:
+            return {"items": [{"code_point": "U+9B5A", "char": "魚", "script": "han", "age": "1.1", "occurrence_count": 2, "url": "/layers/characters/U+9B5A"}]}
+        raise AssertionError(f"unexpected url: {url}")
+
+    def fake_probe(name, base):
+        return {"site": name, "url": base, "status": 200, "ok": True, "title": f"{name} home"}
+
+    monkeypatch.setattr(fish_bot, "_site_json", fake_json)
+    monkeypatch.setattr(fish_bot, "_site_probe", fake_probe)
+
+    lookup = fish_bot.Lookup(FakeWeb(), FakeGitHub(), fish_bot.Store(tmp_path / "chat.sqlite3"), owner="mkpoli")
+    assert any(spec["name"] == "site_state" for spec in lookup.specs())
+
+    status = lookup.run("site_state", {"site": "glyphatlas", "kind": "status"})
+    assert status["published_at"] == "2026-12-04T08:39:02+00:00"
+    assert status["groups"][0]["total"] == 2728786
+    assert status["top_reviewers"][0]["name"] == "Alice"
+
+    books = lookup.run("site_state", {"site": "glyphatlas", "kind": "books", "query": "類篇"})
+    assert books["total"] == 2 and books["books"][0]["title"] == "類篇 卷二"
+
+    ch = lookup.run("site_state", {"site": "glyphatlas", "kind": "character", "query": "魚"})
+    assert ch["items"][0]["code_point"] == "U+9B5A"
+
+    ids_site = lookup.run("site_state", {"site": "ids", "query": "⿰金頭"})
+    assert ids_site["ok"] is True and "ids.mkpo.li" in ids_site["render_url"]
+
+    all_sites = lookup.run("site_state", {"site": "all"})
+    assert len(all_sites["sites"]) == 7 and all(s["ok"] for s in all_sites["sites"])
+
 
 
 

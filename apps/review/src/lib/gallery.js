@@ -1,4 +1,5 @@
 import { character as layerCharacter, occurrences, candidates as layerCandidates, bookGallery } from './layers.js'
+import { bookPerParam } from './bookGallery.js'
 import { writtenLabel } from './identity.js'
 import { STYLE_GROUPS, styleParam } from './style.js'
 
@@ -19,11 +20,15 @@ export function styleCounts(...lists) {
 
 /** An address's order (`year`, oldest first, `book`, grouped by book, or `structure`, grouped by 構形 and form on a grapheme page) and year range (`1601-1700`, or `undated`), or '' for none. */
 export const orderParam = value => ['year', 'book', 'structure'].includes(value) ? value : ''
+/** The sort order of books in by-book view (`fewest`, `year`, `year_desc`), or '' for most glyphs first. */
+export const bookSortParam = value => ['fewest', 'year', 'year_desc'].includes(value) ? value : ''
 export function yearsParam(value) {
   if (value === 'undated') return value
   const found = /^(-?\d{1,4})-(-?\d{1,4})$/.exec(value ?? '')
   return found && Number(found[1]) <= Number(found[2]) ? value : ''
 }
+
+export { BOOK_MORE_PER, BOOK_AUTO_LOAD_LIMIT, BOOK_PER_OPTIONS, BOOK_PER_DEFAULT, BOOK_PER_KEY, bookPerParam, bookRemaining, nextEmptyBook } from './bookGallery.js'
 
 /** The scope a gallery grouped by book is read in. */
 export const bookScope = expand => expand === 'grapheme' ? 'grapheme' : undefined
@@ -46,24 +51,26 @@ export const galleryCard = async (codePoint, options = {}) => ({ ...bare, ...awa
  * and the counts beside them. A corpus that cannot answer leaves `corpusFault` set and the occurrences
  * still shown.
  */
-export async function cardGallery(card, expand, { visual = '', style = '', order = '', years = '' } = {}, options = {}) {
+export async function cardGallery(card, expand, { visual = '', style = '', order = '', sort = '', per = '', years = '', withheld = '' } = {}, options = {}) {
   const codePoint = card.code_point
   style = styleParam(style)
   // A variants widening lists each character in turn, and is placed by style alone.
   const rawOrder = orderParam(order)
   order = expand === 'variants' ? '' : rawOrder === 'structure' && expand !== 'grapheme' ? '' : rawOrder
+  sort = order === 'book' ? bookSortParam(sort) : ''
+  const bookPer = order === 'book' ? bookPerParam(per) : null
   years = expand === 'variants' ? '' : yearsParam(years)
   if (order === 'structure') visual = ''
-  const dated = { order: order === 'year' ? 'year' : undefined, years: years || undefined }
+  const dated = { order: order === 'year' ? 'year' : undefined, years: years || undefined }, withheldShown = withheld === 'show'
   if (order === 'book') {
-    const found = await bookGallery(codePoint, { scope: bookScope(expand), style: style || undefined, years: dated.years }, options)
+    const found = await bookGallery(codePoint, { scope: bookScope(expand), style: style || undefined, sort: sort || undefined, per: bookPer ?? undefined, years: dated.years, withheld: withheldShown ? 'show' : undefined }, options)
     const { books, local, corpus } = bookPage(found)
-    return { picked: card, expand, visual: '', style, order, years, styled: true, localStyles: found.styles.local, corpusStyles: found.styles.corpus,
-      local, localAfter: null, total: found.listed.local, available: found.listed.local, withheld: found.withheld, corpus, corpusTotal: found.listed.corpus,
+    return { picked: card, expand, visual: '', style, order, sort, per: bookPer, years, styled: true, localStyles: found.styles.local, corpusStyles: found.styles.corpus,
+      local, localAfter: null, total: found.listed.local, available: found.listed.local, withheld: found.withheld, withheldShown, corpus, corpusTotal: found.listed.corpus,
       corpusAfter: null, corpusFault: null, analysis: card.visual_analysis ?? null, familyTotal: null, unassignedCount: null, books, booksAfter: found.next }
   }
   const [found, leads] = await Promise.all([
-    occurrences(codePoint, { expand, limit: 60, style: style || undefined, ...dated }, options),
+    occurrences(codePoint, { expand, limit: 60, style: style || undefined, withheld: withheldShown ? 'show' : undefined, ...dated }, options),
     layerCandidates(codePoint, 60, null, { scope: corpusScope(expand), visual_group: visual || undefined, style: style || undefined, ...dated }, options)
       .catch(error => ({ fault: error.status === 502 ? 'error' : 'not-loaded' })),
   ])
@@ -84,6 +91,7 @@ export async function cardGallery(card, expand, { visual = '', style = '', order
     total: found.counts.total,
     available: found.counts.exact_total,
     withheld: found.withheld ?? null,
+    withheldShown,
     corpus,
     corpusTotal: leads.glyphs ?? 0,
     corpusAfter: leads.next ?? null,

@@ -92,5 +92,5 @@
   .no-suggestion{display:inline-flex;align-items:center;gap:8px;font-size:12px;padding:11px 14px;color:var(--ink);border:1px solid var(--line);background:var(--surface);border-radius:7px;cursor:pointer}
   .no-suggestion kbd{font-family:"GenZui Sans",ui-monospace,monospace;font-size:9px;color:var(--muted)}
   .no-suggestion.chosen{background:var(--accent-light);border-color:var(--accent);color:var(--accent)}
-  @media(hover:none){.no-suggestion kbd{display:none}}
+  @media(hover:none) and (pointer:coarse){.no-suggestion kbd{display:none}}
 </style>
