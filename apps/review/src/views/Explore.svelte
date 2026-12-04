@@ -54,7 +54,7 @@
   import { SearchGroups, groupOf } from '../lib/searchGroups.svelte.js'
   import { collectionAddress, expandFor, galleryAddress, galleryPage, graphemeAddress, graphemeOf, structureAddress } from '../lib/addresses.js'
   import { structureDetail } from '../lib/layers.js'
-  import { corpusScope, bookPage, bookScope, styleCounts } from '../lib/gallery.js'
+  import { corpusScope, bookPage, bookScope, styleCounts, BOOK_MORE_PER, bookRemaining, nextEmptyBook } from '../lib/gallery.js'
   import { keyText } from '../lib/codePoints.js'
   import { useSession } from '../lib/session.svelte.js'
   import { galleryName, galleryTitle } from '../lib/citation.js'
@@ -116,6 +116,7 @@
   function toggleReviewed() {
     hideReviewed = !hideReviewed
     remember('atlas.hideReviewed', hideReviewed)
+    if (hideReviewed) bookAutoLoads = new Map()
     // A crop or run no longer shown is no longer chosen, and a range starts again.
     const shown = new Set([...display, ...runTiles.filter(run => run.at < display.length)].map(item => item.id))
     selected = new Set([...selected].filter(id => shown.has(id))); anchor = null
@@ -143,7 +144,7 @@
   const dateParams = () => expand === 'variants' ? {} : { order: dateOrder === 'year' ? 'year' : undefined, years: yearRange || undefined }
   // Grouped by book (`book`), the gallery is its books, the most crops first, each with the crops of
   // it read so far; `booksAfter` is where the next books start and a book's `next` where its own crops do.
-  let galleryBooks = $state(opened?.books ?? []), booksAfter = $state(opened?.booksAfter ?? null), growingBook = $state(''), failedBook = $state(''), booksRead = 0
+  let galleryBooks = $state(opened?.books ?? []), booksAfter = $state(opened?.booksAfter ?? null), growingBook = $state(''), failedBook = $state(''), bookAutoLoads = $state(new Map()), booksRead = 0
   const byBook = $derived(dateOrder === 'book' && expand !== 'variants')
   const byStructure = $derived(dateOrder === 'structure' && expand === 'grapheme')
   let cropStructures = $state(new Map())
@@ -376,6 +377,17 @@
   const shownStyles = items => Object.fromEntries(STYLE_GROUPS.map((group, rank) => [group, items.filter(item => styleRank(item) === rank).length]))
   const styles = $derived(styleCounts(visual ? shownStyles(visibleLocal) : localStyles, corpusStyles))
   const bookPlace = $derived(new Map(galleryBooks.flatMap((book, i) => book.records.map(record => [record, i]))))
+  const bookLoaded = $derived.by(() => {
+    if (!byBook) return new Map()
+    const counts = new Map()
+    for (const item of galleryTiles) {
+      const i = bookPlace.get(item.document)
+      if (i === undefined) continue
+      const key = galleryBooks[i].document
+      counts.set(key, (counts.get(key) ?? 0) + 1)
+    }
+    return counts
+  })
   const galleryTiles = $derived.by(() => {
     if (byBook) return [...visibleLocal, ...corpusOnly].map((item, i) => [bookPlace.get(item.document) ?? galleryBooks.length, i, item])
       .sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(([, , item]) => item)
@@ -533,6 +545,16 @@
     else load(true)
   }
   $effect(() => { if (nearEnd && hasMore && !loading && !error && reach >= target) untrack(more) })
+  // When hiding reviewed crops leaves a book empty while the server still has more of it, fetch its next batch automatically.
+  $effect(() => {
+    if (!picked || !byBook || !hideReviewed || flagged || loading || growingBook) return
+    const book = nextEmptyBook(sections, { failedBook, autoLoads: bookAutoLoads })
+    if (!book) return
+    untrack(() => {
+      bookAutoLoads = new Map(bookAutoLoads).set(book.document, (bookAutoLoads.get(book.document) ?? 0) + 1)
+      moreOfBook(book, { auto: true })
+    })
+  })
   $effect(() => {
     if (!grid) return
     void layout
@@ -645,7 +667,7 @@
   }
   // A page of the books of a gallery grouped by book, the collection's crops and the corpus's together.
   async function loadBooks(id, append) {
-    if (!append) { galleryBooks = []; booksAfter = null; failedBook = ''; booksRead += 1 }
+    if (!append) { galleryBooks = []; booksAfter = null; failedBook = ''; bookAutoLoads = new Map(); booksRead += 1 }
     const found = await layerBooks(picked.code_point, bookParams(append ? { after: booksAfter } : {}))
     if (closed || id !== requestId) return
     const rows = bookPage(found), held = new Set(galleryBooks.flatMap(book => book.records))
@@ -664,12 +686,12 @@
   }
   const bookParams = params => ({ scope: bookScope(expand), style: style || undefined, years: yearRange || undefined, withheld: withheldParam(), ...params })
   /** More of one book's crops. A read that fails is offered again on the book itself, and the rest stands. */
-  async function moreOfBook(book) {
-    if (growingBook === book.document) return
+  async function moreOfBook(book, { auto = false } = {}) {
+    if (growingBook) return
     const read = booksRead, from = document.activeElement
     growingBook = book.document; failedBook = ''
     try {
-      const found = await layerBooks(picked.code_point, bookParams({ document: book.document, after: book.next, per: 60 }))
+      const found = await layerBooks(picked.code_point, bookParams({ document: book.document, after: book.next, per: BOOK_MORE_PER }))
       if (closed || read !== booksRead || !byBook) return
       const rows = bookPage(found), known = new Set([...local, ...corpus].map(item => item.id))
       const added = { local: rows.local.filter(item => !known.has(item.id)), corpus: rows.corpus.filter(item => !known.has(item.id)) }
@@ -679,7 +701,7 @@
       const next = rows.books[0]?.next ?? null
       galleryBooks = galleryBooks.map(entry => entry.document === book.document ? { ...entry, next } : entry)
       // The button that was pressed leaves with the book's last crops: focus moves to the first of them.
-      if (!next) {
+      if (!next && !auto) {
         await tick()
         const first = (added.local[0] ?? added.corpus[0])?.id
         if (first && !from?.isConnected) [...grid.querySelectorAll('.glyph-tile')].find(tile => tileId(tile) === first)?.focus()
@@ -906,7 +928,7 @@
     splitting = false
     choosing = false
     clearTimeout(searchTimer)
-    requestId += 1; booksRead += 1
+    requestId += 1; bookAutoLoads = new Map(); booksRead += 1
     const current = readingPick = ++pickId
     picked = null; structure = null
     // A year range is the last character's; another may have nothing in it.
@@ -1523,7 +1545,7 @@
     local = back.local; corpus = back.corpus; visual = back.visual; analysis = back.analysis;
     familyTotal = back.familyTotal; unassignedCount = back.unassignedCount; corpusTotal = back.corpusTotal; corpusFault = back.corpusFault; localAfter = back.localAfter;
     corpusAfter = back.corpusAfter; localAnswered = back.localAnswered; style = back.style; styled = back.styled;
-    dateOrder = back.dateOrder; galleryBooks = back.galleryBooks; booksAfter = back.booksAfter; failedBook = ''; booksRead += 1; yearRange = back.yearRange; decadeCounts = back.decadeCounts;
+    dateOrder = back.dateOrder; galleryBooks = back.galleryBooks; booksAfter = back.booksAfter; failedBook = ''; bookAutoLoads = new Map(); booksRead += 1; yearRange = back.yearRange; decadeCounts = back.decadeCounts;
     decadesFor = back.decadesFor; localStyles = back.localStyles; corpusStyles = back.corpusStyles;
     corpusAnswered = back.corpusAnswered; split = back.split; sample = back.sample; sampleFault = back.sampleFault;
     collection = back.collection; groupStats = back.groupStats ?? groupStats; localWithheld = back.localWithheld; cropCounts = back.cropCounts;
@@ -1619,14 +1641,17 @@
       {#if head.layout}<span class="sub-layout"><IdsLabel text={head.layout.label} caption /></span>{/if}
       {#if head.form}<span class="sub-form"><FormText text={head.form} /></span>{:else}<span class="sub-form unassigned">{t('corpus.unassigned')}</span>{/if}
       <span>{t('explore.meta.glyphs', { count: head.count })}</span>
-    {:else if head.book?.page}<a class="book-title" href={localize('/books/' + encodeURIComponent(head.book.page))} lang="ja">{head.text}</a>{:else if head.book}<span class="book-title" lang={head.book.document === 'unrecorded' ? undefined : 'ja'}>{head.text}</span>{:else}<span>{section.heading}</span>{/if}
+    {:else if head.book}<span class="book-title" lang={head.book.document === 'unrecorded' ? undefined : 'ja'}>{head.text}</span>{:else}<span>{section.heading}</span>{/if}
     {#if head.date}<span>{head.date}</span>{/if}{#if head.book}<span>{t('explore.meta.glyphs', { count: head.count })}</span>{/if}
+    {#if head.book?.page}<a class="book-page-link" href={localize('/books/' + encodeURIComponent(head.book.page))} aria-label={`${head.text} — ${t('nav.books')}`} title={`${head.text} — ${t('nav.books')}`}><span aria-hidden="true">↗</span></a>{/if}
     {#if state !== 'none'}<span class="section-count">{formatNumber(tiles.filter(item => selected.has(item.id)).length)} / {formatNumber(tiles.length)}</span>{/if}
   </div>
 {/snippet}
 {#snippet bookMore(head)}
-  {@const text = t(failedBook === head.book.document ? 'common.retry' : 'explore.runs.more')}
-  <div class="book-more"><button class="quiet-link" aria-label={`${text} · ${head.text}`} aria-disabled={growingBook === head.book.document} onclick={() => moreOfBook(head.book)}>{text}</button></div>
+  {@const busy = growingBook === head.book.document}
+  {@const remaining = bookRemaining(head.book, bookLoaded.get(head.book.document) ?? 0)}
+  {@const text = failedBook === head.book.document ? t('common.retry') : remaining > 0 ? t('forms.showMore', { count: remaining }) : t('explore.runs.more')}
+  <div class="book-more"><button class="quiet-link" aria-label={`${text} · ${head.text}`} aria-disabled={busy} aria-busy={busy} onclick={() => { const next = new Map(bookAutoLoads); next.delete(head.book.document); bookAutoLoads = next; moreOfBook(head.book) }}>{text}{#if busy}<span class="find-pending" aria-hidden="true"> …</span>{/if}</button></div>
 {/snippet}
 <section class="explore" use:dragSelect={() => ({
   canMarquee: () => reviewer && !choosing && !loading && !bulkBusy,
@@ -1756,7 +1781,7 @@
     {#if loading && !display.length}<noscript><p class="noscript-note">{t('explore.noscript')}</p></noscript><div class="collage-block" style={skeleton.block}>{#each skeleton.tiles as style}<div class="glyph-skeleton collage-cell" {style}></div>{/each}</div>
     {:else}{#each sections as section (section.key)}{#if section.heading}{@render sectionHeading(section)}{/if}<div class="collage-block" style={section.block}>{#each section.tiles.filter(([, i]) => i < reach) as [item, i, style] (item.id)}{@render tile(item, i, style)}{/each}</div>{#if section.head?.book?.next}{@render bookMore(section.head)}{/if}{/each}{/if}
   </div>
-  {#if !choosing && !loading && !sections.length}<div class="empty"><span class="empty-mark">{picked || (settled && settled.total === 0) ? '∅' : flagged ? '✓' : '∅'}</span><h2>{#if picked}<ScriptLine line={withText(corpusFault ? 'explore.empty.samplesFailed' : 'explore.empty.noOccurrenceOf', 'char', { char: galleryName(subject ?? picked) })} />{:else if settled && settled.total === 0}{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}{@render term()}{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}{:else}{flagged ? t('explore.empty.nothingFlagged') : t('explore.empty.noCharacters')}{/if}</h2>{#if query}<button class="primary" onclick={clearQuery}>{t('explore.clearSearch')}</button>{:else}<a href={localize('/review')} class="primary">{t('explore.startRound')}</a>{/if}</div>{/if}
+  {#if !choosing && !loading && !sections.length && !(byBook && !error && (hasMore || growingBook))}<div class="empty"><span class="empty-mark">{picked || (settled && settled.total === 0) ? '∅' : flagged ? '✓' : '∅'}</span><h2>{#if picked}<ScriptLine line={withText(corpusFault ? 'explore.empty.samplesFailed' : 'explore.empty.noOccurrenceOf', 'char', { char: galleryName(subject ?? picked) })} />{:else if settled && settled.total === 0}{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}{@render term()}{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}{:else}{flagged ? t('explore.empty.nothingFlagged') : t('explore.empty.noCharacters')}{/if}</h2>{#if query}<button class="primary" onclick={clearQuery}>{t('explore.clearSearch')}</button>{:else}<a href={localize('/review')} class="primary">{t('explore.startRound')}</a>{/if}</div>{/if}
   {#if selecting || bulkDone || bulkError || bulkReport.length}<BulkBar {selecting} count={selected.size} {confirmable} runs={runsChosen.length} choices={bulkChoices} bind:target={bulkTarget} bind:style={bulkStyle} busy={bulkBusy} error={bulkError} done={bulkDone} report={bulkReport}
     onconfirm={confirmSelected} onapply={applyBulk} onselectall={selectShown} onclear={clearSelection} onleave={stopSelecting} onundo={undoBulk} onopen={openReported}
     ondismiss={() => { bulkDone = null; bulkError = ''; bulkReport = [] }} />{/if}
@@ -1866,15 +1891,19 @@
   .section-heading{display:flex;align-items:baseline;gap:10px}
   .book-heading{font-size:13px}
   .book-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;color:var(--ink)}
+  .book-page-link{flex:none;align-self:center;display:inline-flex;align-items:center;justify-content:center;padding:1px 6px;border:1px solid var(--line);border-radius:5px;font-size:12px;line-height:1.3;color:var(--muted);text-decoration:none;transition:background .12s,border-color .12s,color .12s}
+  .book-page-link:hover,.book-page-link:focus-visible{background:var(--accent-light);border-color:var(--accent-solid);color:var(--accent-solid)}
+  .book-page-link:focus-visible{outline:3px solid var(--focus-ring);outline-offset:2px}
   .section-heading > span:not(.book-title){font-variant-numeric:tabular-nums}
   .book-heading > span:not(.book-title),.section-count{flex:none}
-  .section-select{position:relative;flex:none;align-self:center;display:flex;align-items:center;justify-content:center;width:18px;height:18px;border:2px solid var(--muted);border-radius:5px;background:var(--surface);color:var(--on-color);font:700 11px/1 var(--ga-font-ui);padding:0}
+  .section-select{position:relative;flex:none;align-self:center;display:flex;align-items:center;justify-content:center;width:18px;height:18px;border:2px solid var(--muted);border-radius:5px;background:var(--surface);color:var(--on-color);font:700 11px/1 var(--ga-font-ui);padding:0;cursor:pointer;transition:background .12s,border-color .12s}
   .section-select::after{content:'';position:absolute;inset:-11px -8px}
-  .section-select:hover:not([aria-disabled="true"]){border-color:var(--accent-solid)}
+  .section-select:hover:not([aria-disabled="true"]){border-color:var(--accent-solid);background:var(--accent-light)}
   .section-select[aria-disabled="true"]{border-color:var(--line);cursor:default}
   .section-select:not([aria-checked="false"]){background:var(--accent-solid);border-color:var(--accent-solid)}
   .section-count{color:var(--ink)}
   .book-more{grid-column:1/-1;padding:8px 2px;background:var(--paper)}
+  .book-more button[aria-disabled="true"]{cursor:default;opacity:.55}
   .structure-group-heading{grid-column:1/-1;display:flex;align-items:baseline;gap:10px;padding:18px 2px 6px;border-bottom:1px solid var(--line);background:var(--paper)}
   .structure-group-heading:first-child{padding-top:6px}
   .structure-group-label{font-size:16px;color:var(--ink);font-weight:500}
