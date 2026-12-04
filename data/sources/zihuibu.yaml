@@ -13,7 +13,7 @@ format:
   table: "Unihan_DictionaryIndices.txt (kKangXi real entries, matching Zihuibu 214-radical stroke order)"
 title: 字彙補
 work: 字彙補
-printing: 清康熙五年（1666）刊本（十二冊，Harvard-Yenching Library 藏）
+printing: 清康熙五年（1666）刊本（十二冊，北京大學圖書館藏）
 volumes:
   "2": 子集
   "3": 子集
@@ -55,9 +55,9 @@ volumes:
 register: kanbun
 copies:
   - id: hyl
-    of: Harvard-Yenching Library 藏
+    of: 北京大學圖書館藏
     printing: 清康熙五年（1666）刊本（十二冊）
-    title: 字彙補（清康熙五年刊本，Harvard-Yenching Library 藏）
+    title: 字彙補（清康熙五年刊本，北京大學圖書館藏）
     kind: archive-pdf
     files:
       - 02076801.cn.pdf
@@ -73,8 +73,8 @@ copies:
       - 02076811.cn.pdf
       - 02076812.cn.pdf
     repository: https://archive.org/details/02076801.cn
-    holder: Harvard-Yenching Library
-    attribution: Harvard-Yenching Library 藏《字彙補》（清康熙五年刊本，via Internet Archive 02076801.cn–02076812.cn）
+    holder: 北京大學圖書館
+    attribution: 北京大學圖書館藏《字彙補》（清康熙五年刊本，via Internet Archive 02076801.cn–02076812.cn）
     licence: PD
     licence_evidence: https://archive.org/details/02076801.cn
     image_kind: flat-reproduction
