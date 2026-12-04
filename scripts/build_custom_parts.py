@@ -324,10 +324,9 @@ def composer_cuts() -> set[str]:
 def composer_names(data: dict) -> dict[str, str]:
     """What the site's composer (han-compose) is given in place of each part a form may hold, the first that
     applies: a name of the part the composer holds a cut of, from a real glyph (`&CDP-8CB8;`); the drawing chosen
-    for it in `custom-part-donors.tsv`, which composed well in the characters tried, their own glyphs excluded
-    (a description, a cut from another character, a single character the tables confirm the part as, or
-    BabelStone's own private-use glyph of the part, which the composer holds an outline of). Any other part has
-    none, and a form holding it shows as text."""
+    for it in `custom-part-donors.tsv`; or ids-input's own `draw` registry entry where han-compose can draw it
+    (encoded characters or BabelStone Han PUA outlines bundled in `numbered-sans-outlines.json.gz`, preferring
+    non-approximate drawings first). Any other part has none, and a form holding it shows as text."""
     from glyph_atlas import custom_parts
 
     spelling, _ = _spellings(data)
@@ -335,9 +334,23 @@ def composer_names(data: dict) -> dict[str, str]:
     cuts = composer_cuts()
     chosen = donors()
     names: dict[str, list[str]] = defaultdict(list)
+    registry_draws: dict[str, list[str]] = defaultdict(list)
+    registry_approx: dict[str, list[str]] = defaultdict(list)
     for component in data["components"]:
-        if component.get("id") in live:
-            names[component["id"]].append(component["text"])
+        cid = component.get("id")
+        if cid in live:
+            names[cid].append(component["text"])
+            draw = component.get("draw") or ""
+            if draw:
+                target = registry_approx[cid] if component.get("drawApproximate") else registry_draws[cid]
+                if draw not in target:
+                    target.append(draw)
+
+    def drawable(text: str) -> bool:
+        if not text or custom_parts.UNWRITTEN in text or custom_parts.TOKEN.search(text):
+            return False
+        return all(ch in cuts for ch in custom_parts.PRIVATE.findall(text))
+
     named: dict[str, str] = {}
     for key in sorted(live):
         drawing = chosen.get(key, "")
@@ -345,7 +358,11 @@ def composer_names(data: dict) -> dict[str, str]:
                                                 or custom_parts.UNWRITTEN in drawing):
             raise SystemExit(f"{DONORS}: {key} is drawn with {drawing}, which is not in encoded characters only")
         entity = f"&{key};"
-        found = (entity if entity in cuts else None) or next((name for name in names[key] if name in cuts), None) or drawing
+        fallback = (
+            next((d for d in registry_draws[key] if drawable(d)), None)
+            or next((d for d in registry_approx[key] if drawable(d)), None)
+        )
+        found = (entity if entity in cuts else None) or next((name for name in names[key] if name in cuts), None) or drawing or fallback
         if found:
             named[key] = found
     return named

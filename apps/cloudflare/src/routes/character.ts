@@ -16,6 +16,7 @@ import { answerDue } from '../atlas3Media';
 import { Problem } from '../busy';
 import { idsCharacter, isSeal } from '../category';
 import { CITE_TTL, CITE_TYPES, FORMATS, bibtex, characterEntry, csl, hayagriva, type Day, type Format } from '../citation';
+import { normaliseParts } from '../customParts';
 import { yearOptions, type YearOptions } from '../dating';
 import { WIDENED_CAP, addCrops, fileClaims, soleForms, type Rows } from '../graphemeTotals';
 import { compatibility, drawnForm, drawnFormsOf } from '../representation';
@@ -202,21 +203,31 @@ export function substitutionKey(left: string, right: string): [string, string] {
   return [left, right];
 }
 // The derived group of one character as the export ranked it, each route's substitutions backed by the
-// pairs the object holds for them. A form of one character is encoded, a sequence is not. A route whose
+// pairs the object holds for them. A form of one character is encoded, a sequence is not, and any
+// custom part in a sequence or substitution is spelt as its `&X-NNNNN;` identifier. A route whose
 // substitution has no pairs is dropped, and a form left with none is dropped.
 function derivedOf(object: CharacterObject) {
   const evidence = new Map(object.substitutions.map(([a, b, count, pairs]) => [`${a}\u0000${b}`, { count, pairs }]));
   const made = (was: string, became: string): Substitution | null => {
     const found = evidence.get(substitutionKey(was, became).join('\u0000'));
-    return found ? { was, became, count: found.count, pairs: found.pairs } : null;
+    return found ? { was: normaliseParts(was), became: normaliseParts(became), count: found.count, pairs: found.pairs } : null;
   };
-  return object.derived.flatMap(([other, routes]) => {
+  const listed = new Map<string, { char: string; code_point: string | null; encoded: boolean; routes: Substitution[][]; sources: Set<string> }>();
+  for (const [other, routes] of object.derived) {
     const kept = routes.map(route => route.map(([was, became]) => made(was, became))).filter((route): route is Substitution[] => route.every(Boolean));
-    if (!kept.length) return [];
+    if (!kept.length) continue;
     const encoded = [...other].length === 1;
-    const sources = new Set(kept.flatMap(route => route.flatMap(sub => sub.pairs.flatMap(pair => pair.sources))));
-    return [{ char: other, code_point: encoded ? cp(other) : null, encoded, routes: kept, sources: [...sources].sort() }];
-  });
+    const char = encoded ? other : normaliseParts(other);
+    const sources = kept.flatMap(route => route.flatMap(sub => sub.pairs.flatMap(pair => pair.sources)));
+    const known = listed.get(char);
+    if (known) {
+      for (const route of kept) known.routes.push(route);
+      for (const source of sources) known.sources.add(source);
+    } else {
+      listed.set(char, { char, code_point: encoded ? cp(char) : null, encoded, routes: kept, sources: new Set(sources) });
+    }
+  }
+  return [...listed.values()].map(entry => ({ ...entry, sources: [...entry.sources].sort() }));
 }
 const sum = (cells: Cell[] | undefined, kind: number) => (cells ?? []).filter(c => c.kind === kind).reduce((n, c) => n + c.n, 0);
 /** The forms a family's crops carry that no character card holds: shapes Unicode lacks, written as an

@@ -19,6 +19,7 @@ describe('a saved form holding a part no code point names', () => {
   })
   it('stands as one part of a text', () => {
     expect(scriptParts('⿱&X-00087;龴令').map(part => part.text)).toEqual(['⿱&X-00087;龴', '令'])
+    expect(scriptParts('&X-00047;').map(part => [part.text, part.key])).toEqual([['&X-00047;', 'kanji']])
   })
   it('takes no variation selector after it, wherever a description is read', () => {
     const text = '⿱&X-00087;\uFE00龴令'
@@ -36,9 +37,13 @@ describe('a saved form holding a part no code point names', () => {
     expect(await composerText('⿱&X-00087;女')).toBe('⿱亼女')
     expect(await composerText('⿰&X-00865;木')).toBe('⿰勹木')
     expect(await composerText('⿺辶𦊷')).toBe('⿺辶𦊷')
-    expect(await composerText('⿰&X-00053;又')).toBe('⿰⬚又')
+    expect(await composerText('⿰&X-00053;又')).toBe('⿰又')
+    expect(await composerText('⿹{47}山')).toBe('島')
+    expect(await composerText('⿹{47}女')).toBe('⿹&X-00047;女')
+    expect(await composerText('⿹{53}女')).toBe('⿹女')
+    expect(await composerText('⿹&X-00043;山')).toBe('⿹⺕山')
     expect(await composerText('⿱&X-99999;マ')).toBe('⿱⬚マ')
-    expect(await composerText('⿰&X-00002;⿱&X-00783;一')).toBe('⿰㇯免儿⿱⬚一')
+    expect(await composerText('⿰&X-00002;⿱&X-00783;一')).toBe('⿰㇯免儿⿱〢一')
   })
   it('gives a form, or a piece of one, that is exactly a character\'s description as that character', async () => {
     expect(await composerText('⿹&X-00028;止')).toBe('武')
@@ -52,7 +57,8 @@ describe('a saved form holding a part no code point names', () => {
     expect(await composerText('⿱&X-00087;龴')).toBe('&R-4EE4-H;')
     expect(await composerText('⿱&X-00087;𰆊')).toBe('令')
     expect(await composerText('⿰日⿱&X-00002;儿')).toBe('&R-6669-K;')
-    expect(await composerText('⿰亻⿱&X-00783;一')).toBe('⿰亻⿱⬚一')
+    expect(await composerText('⿰亻⿱&X-00783;一')).toBe('⿰亻⿱〢一')
+    expect(await composerText('⿰亻⿱&X-99999;一')).toBe('⿰亻⿱⬚一')
   })
   it('measures a description as the composer is given it', async () => {
     // Each part draws as several components, so the description is too large only once they are written out.

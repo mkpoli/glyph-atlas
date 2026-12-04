@@ -52,6 +52,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from .. import (
+    custom_parts,
     evidence,
     han_components,
     images,
@@ -737,7 +738,10 @@ def variant_card(char: str, counts: dict[str, int]) -> dict[str, Any]:
     rows = [{**e, "sources": sorted({r["source"] for r in e["relations"]}),
              "count": counts.get(e["code_point"], 0),
              "corpus_count": int(((corpus_counts or {}).get(e["char"]) or {}).get("n_glyphs") or 0)} for e in shown]
-    predictions = [{**{k: v for k, v in e.items() if k != "ids"}, "count": counts.get(e["code_point"], 0),
+    predictions = [{**{k: v for k, v in e.items() if k != "ids"},
+                    "routes": [[{**sub, "was": custom_parts.normalise_tokens(sub["was"]), "became": custom_parts.normalise_tokens(sub["became"])}
+                                for sub in route] for route in e["routes"]],
+                    "count": counts.get(e["code_point"], 0),
                     "corpus_count": int(((corpus_counts or {}).get(e["char"]) or {}).get("n_glyphs") or 0)}
                    for e in derived]
     used = {source for row in rows for source in row["sources"]}

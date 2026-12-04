@@ -110,6 +110,8 @@ const structures: [string, string[], { text: string; regions: string }[] | null,
   ['⿰氵⿵冖月', ['⿰氵⿵冖月'], null, ['st:00000000000000000000000000000001', '⿰水骨']],
   // A character written as one component: nothing for the editor to start from, and a structure.
   ['一', [], null, ['st:00000000000000000000000000000002', '一']],
+  ['島', ['⿹{47}山'], [{ text: '⿹{47}山', regions: 'GHTJKPV' }], ['st:00000000000000000000000000000047', '⿹{47}山']],
+  ['岛', ['⿹{53}山'], null, ['st:00000000000000000000000000000053', '⿹{53}山']],
 ];
 const substitutions: [string, string, number][] = [['氵', '水', 40], ['月', '⺼', 12], ['骨', '𩨗', 3], ['冂', '月', 2]];
 
@@ -403,6 +405,21 @@ describe("the IDS editor's structure", () => {
     const several = await structuresOf(newEnv, ctx, 'https://new.test', '⿰氵⿵冖月⿰氵骨', '遇滑骨');
     expect(several.items).toEqual([{ id: 'st:00000000000000000000000000000001', label: '⿰水骨', chars: ['⿰氵⿵冖月', '⿰氵骨'] }]);
     await expect(structuresOf(newEnv, ctx, 'https://new.test', '')).rejects.toThrow('Name a character.');
+  });
+
+  it('normalises BabelStone numbered parts in sequences, shapes and structure labels to &X-NNNNN;', async () => {
+    expect(await idsOf(newEnv, ctx, 'https://new.test', '島')).toMatchObject({
+      char: '島',
+      sequences: ['⿹&X-00047;山'],
+      shapes: [{ text: '⿹&X-00047;山', regions: 'GHTJKPV' }],
+      structure: { id: 'st:00000000000000000000000000000047', label: '⿹&X-00047;山' },
+    });
+    expect(await structuresOf(newEnv, ctx, 'https://new.test', '島岛')).toEqual({
+      items: [
+        { id: 'st:00000000000000000000000000000047', label: '⿹&X-00047;山', chars: ['島'] },
+        { id: 'st:00000000000000000000000000000053', label: '⿹&X-00053;山', chars: ['岛'] },
+      ],
+    });
   });
 
   it('answers the structure of a character with no description to edit', async () => {

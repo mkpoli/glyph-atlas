@@ -16,6 +16,17 @@ def test_a_form_no_character_has_is_derived_as_its_sequence_with_its_evidence():
     assert row["sources"]
 
 
+def test_derived_sequences_and_structures_normalise_babelstone_parts_to_identifiers():
+    # BabelStone `{n}` in structure labels and derived forms is spelt with `&X-NNNNN;`,
+    # while ordinary encoded subtrees (such as `⿱龴疋` in `疑`) stay as encoded characters.
+    assert refs.ids_of("島")["structure"]["label"] == "⿹&X-00047;山"
+    groups = refs.structure_groups("島岛")["items"]
+    assert [group["label"] for group in groups] == ["⿹&X-00047;山", "⿹&X-00053;山"]
+    rows = refs.derived_variants("疑", limit=None)
+    unencoded = [row for row in rows if not row["encoded"]]
+    assert all("{" not in row["char"] and "{" not in row["ids"] for row in unencoded)
+
+
 def test_a_pair_a_source_states_is_left_to_the_attested_tiers():
     assert "𮟃" not in {row["char"] for row in refs.derived_variants("還", limit=None)}
 
