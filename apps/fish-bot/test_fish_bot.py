@@ -3399,8 +3399,10 @@ def test_tells_the_language_of_a_line(line, language):
     assert fish_bot.language_of(line) == language
 
 
-def test_out_of_money_she_says_so_once_a_day_in_a_room(tmp_path):
-    bot, matrix, _ = make_bot(tmp_path)
+def test_out_of_money_she_says_so_in_varied_ways_with_dead_sticker(tmp_path):
+    bot, matrix, store = make_bot(tmp_path)
+    slack_hash = next(s.sha256 for s in fish_bot.STICKERS if s.name == fish_bot.BROKE_STICKER)
+    store.set_sticker(fish_bot.BROKE_STICKER, slack_hash, "mxc://example/slack", 64792)
 
     def broke(*_, **__):
         raise fish_bot.SpendError("spent")
@@ -3410,7 +3412,10 @@ def test_out_of_money_she_says_so_once_a_day_in_a_room(tmp_path):
         call = event("大肥魚 are you there?", event_id=f"$call{number}", sender=f"@reader{number}:example")
         bot.ingest(ROOM, call, backfilled=False)
         bot.answer(ROOM, call)
-    assert [content["body"] for _, content, *_ in matrix.sent] == [fish_bot.BROKE["en"]]
+    texts = [content["body"] for _, content, *_ in matrix.sent if content.get("msgtype") == "m.text"]
+    assert texts == list(fish_bot.BROKE_LINES["en"][:3])
+    stickers = [content["url"] for _, kind, content in matrix.events if kind == "m.sticker"]
+    assert stickers == ["mxc://example/slack"] * 3
 
 
 def test_visits_have_money_of_their_own_let_out_through_the_week(tmp_path, monkeypatch):
