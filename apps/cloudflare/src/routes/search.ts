@@ -199,23 +199,29 @@ export async function idsOf(env: Env, ctx: ExecutionContext, origin: string, cha
   const cached = await caches.default.match(key);
   if (cached) return await cached.json();
   const described = await characterIds(env, char, ctx);
-  const sequences: string[] = described?.sequences ?? [];
+  const rawSequences: string[] = described?.sequences ?? [];
   // A shape another character encodes again names it in `chars` (臭's ⿱自大 is 𦤀).
   const shapes: { text: string; regions: string; chars?: string[] }[] = described?.shapes ?? [];
-  const parts = [...new Set(sequences.flatMap(text => [...text].filter(c => !IDS_OPERATOR.test(c))))].slice(0, STRUCTURE_PARTS);
-  const rows = parts.length ? (await env.ATLAS.prepare(substitutesQuery(parts.length)).bind(...parts, ...parts)
+  const rawParts = [...new Set(rawSequences.flatMap(text => (text.match(/\{\d+\}|&X-\d{5};|./gsu) ?? []).filter(c => !IDS_OPERATOR.test(c))))].slice(0, STRUCTURE_PARTS);
+  const rows = rawParts.length ? (await env.ATLAS.prepare(substitutesQuery(rawParts.length)).bind(...rawParts, ...rawParts)
     .all<{ a: string; b: string; count: number }>()).results : [];
   const substitutes: Record<string, Substitute[]> = {};
-  for (const part of parts) {
-    const found = rows.filter(r => r.a === part || r.b === part)
-      .map(r => ({ char: r.a === part ? r.b : r.a, count: r.count }))
+  for (const rawPart of rawParts) {
+    const partKey = normaliseParts(rawPart);
+    const byChar = new Map<string, number>();
+    for (const r of rows) {
+      if (r.a !== rawPart && r.b !== rawPart) continue;
+      const other = normaliseParts(r.a === rawPart ? r.b : r.a);
+      if (other !== partKey) byChar.set(other, Math.max(byChar.get(other) ?? 0, r.count));
+    }
+    const found = [...byChar].map(([char, count]) => ({ char, count }))
       .sort((x, y) => y.count - x.count || byCodePoint(x.char, y.char))
       .slice(0, SUBSTITUTES_SHOWN);
-    if (found.length) substitutes[part] = found;
+    if (found.length) substitutes[partKey] = found;
   }
   const found = {
     char,
-    sequences: sequences.map(normaliseParts),
+    sequences: rawSequences.map(normaliseParts),
     shapes: shapes.map(shape => ({ ...shape, text: normaliseParts(shape.text) })),
     structure: described?.structure ? { ...described.structure, label: normaliseParts(described.structure.label) } : null,
     substitutes,

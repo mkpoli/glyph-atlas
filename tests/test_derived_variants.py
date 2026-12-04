@@ -17,9 +17,13 @@ def test_a_form_no_character_has_is_derived_as_its_sequence_with_its_evidence():
 
 
 def test_derived_sequences_and_structures_normalise_babelstone_parts_to_identifiers():
-    # BabelStone `{n}` in structure labels and derived forms is spelt with `&X-NNNNN;`,
-    # while ordinary encoded subtrees (such as `⿱龴疋` in `疑`) stay as encoded characters.
+    # BabelStone `{n}` in structure labels, IDS sequences, substitutes, and derived forms is spelt with
+    # `&X-NNNNN;`, while ordinary encoded subtrees (such as `⿱龴疋` in `疑`) stay as encoded characters.
+    assert refs.ids_of("島")["sequences"] == ["⿹&X-00047;山"]
     assert refs.ids_of("島")["structure"]["label"] == "⿹&X-00047;山"
+    assert "&X-00047;" in {row["char"] for row in refs.substitutes("鳥")}
+    assert all("{" not in row["char"] for row in refs.substitutes("鳥"))
+    assert "&X-00053;" in {row["char"] for row in refs.substitutes("&X-00047;")}
     groups = refs.structure_groups("島岛")["items"]
     assert [group["label"] for group in groups] == ["⿹&X-00047;山", "⿹&X-00053;山"]
     rows = refs.derived_variants("疑", limit=None)

@@ -453,13 +453,13 @@ SUBSTITUTES_SHOWN = 24
 
 def ids_sequences(char: str) -> list[str]:
     """The descriptions of `char` an editor can start from: its BabelStone sequences without their
-    region tags, each once, those a written form may hold (no unencoded `{n}` part, no approximate
-    or subtracting description)."""
+    region tags, each once, with BabelStone `{n}` custom parts normalized to `&X-NNNNN;`, keeping
+    those a written form may hold."""
     from .representation import described
 
     found: list[str] = []
     for sequence in han_components._sequences().get(char, ()):
-        text = re.sub(r"\([^)]*\)$", "", sequence)
+        text = custom_parts.normalise_tokens(re.sub(r"\([^)]*\)$", "", sequence))
         if text != char and text not in found and described(text):
             found.append(text)
     return found
@@ -533,9 +533,24 @@ def regional_shapes(char: str) -> list[dict[str, str]]:
 
 def substitutes(component: str) -> list[dict[str, Any]]:
     """What may stand in `component`'s place: each substitution of han-component-variants.tsv naming
-    it, as `{"char", "count"}`, most contexts first, at most `SUBSTITUTES_SHOWN`."""
-    found = [{"char": right if left == component else left, "count": row["count"]}
-             for (left, right), row in component_variants().items() if component in (left, right)]
+    it, as `{"char", "count"}`, most contexts first, at most `SUBSTITUTES_SHOWN`, with any custom
+    part normalized to `&X-NNNNN;`."""
+    keys = {component}
+    if (cid := custom_parts.identifier(component)) is not None:
+        keys.update(custom_parts.parts()[cid].names)
+        keys.add(f"&{cid};")
+    self_norm = custom_parts.normalise_tokens(component)
+    by_char: dict[str, int] = {}
+    for (left, right), row in component_variants().items():
+        if left in keys:
+            other = custom_parts.normalise_tokens(right)
+        elif right in keys:
+            other = custom_parts.normalise_tokens(left)
+        else:
+            continue
+        if other != self_norm:
+            by_char[other] = max(by_char.get(other, 0), row["count"])
+    found = [{"char": char, "count": count} for char, count in by_char.items()]
     found.sort(key=lambda row: (-row["count"], row["char"]))
     return found[:SUBSTITUTES_SHOWN]
 
