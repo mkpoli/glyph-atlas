@@ -4,7 +4,7 @@
   // with decade null for the undated, the collection's and the corpus's added together.
   import { t, formatNumber } from '../lib/i18n.svelte.js'
   import { dateLabel } from '../lib/dating.js'
-  let { counts = null, value = '', order = '', byStructure = false, onchange = () => {}, onorder = () => {} } = $props()
+  let { counts = null, value = '', order = '', byStructure = false, jiboOrder = false, onchange = () => {}, onorder = () => {} } = $props()
   const hundreds = $derived.by(() => {
     const found = new Map()
     for (const [decade, n] of counts ?? []) if (decade !== null) {
@@ -30,7 +30,7 @@
     <button class:active={!order} aria-pressed={!order} onclick={() => onorder('')}>{t('period.order.style')}</button>
     <button class:active={order === 'year'} aria-pressed={order === 'year'} onclick={() => onorder('year')}>{t('period.order.year')}</button>
     <button class:active={order === 'book'} aria-pressed={order === 'book'} onclick={() => onorder('book')}>{t('period.order.book')}</button>
-    {#if byStructure}<button class:active={order === 'structure'} aria-pressed={order === 'structure'} onclick={() => onorder('structure')}>{t('period.order.structure')}</button>{/if}
+    {#if byStructure}<button class:active={order === 'structure'} aria-pressed={order === 'structure'} onclick={() => onorder('structure')}>{t(jiboOrder ? 'period.order.jibo' : 'period.order.structure')}</button>{/if}
   </nav>
   <nav class="periods" aria-label={t('period.label')}>
     <button class:active={!value} aria-pressed={!value} onclick={() => onchange('')}>

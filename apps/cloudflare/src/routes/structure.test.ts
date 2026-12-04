@@ -107,4 +107,44 @@ describe('structure route', () => {
     await expect(structurePage(env, ctx, new URL('https://atlas.test/layers/structures/st%3Anone'), 'st:none', null, characterTools))
       .rejects.toThrow('No such structure.');
   });
+
+  it('resolves jibo:<kanji> structures for kana forms sharing a 字母', async () => {
+    const db = migrated();
+    const bookId = 1, pageId = 11, gO = 101, gH = 102, gOther = 103;
+    const c1 = cropId(pageId, 0), c2 = cropId(pageId, 1), c3 = cropId(pageId, 2);
+    db.run("INSERT INTO books(id,key,title) VALUES(?,'doc-1','Test Book')", [bookId]);
+    db.run("INSERT INTO pages(id,key,book,rev,next_slot) VALUES(?,'doc-1:p1',?,0,3)", [pageId, bookId]);
+    db.run("INSERT INTO graphemes(id,text,head) VALUES(?,'お',?),(?,'𛀔',?),(?,'𛀖',?)", [gO, gO, gH, gO, gOther, gO]);
+    db.run('INSERT INTO crops(id,kind,book,char,state,quiz,shuffle,cut) VALUES(?,0,?,?,0,1,0,0),(?,0,?,?,0,1,1,0),(?,0,?,?,0,1,2,0)',
+      [c1, bookId, gO, c2, bookId, gH, c3, bookId, gOther]);
+
+    const bundle = gzipSync(JSON.stringify({
+      key: 'doc-1:p1',
+      book: 'doc-1',
+      rev: 0,
+      crops: [
+        { slot: 0, label: 'お', image: 'img0' },
+        { slot: 1, label: '𛀔', image: 'img1' },
+        { slot: 2, label: '𛀖', image: 'img2' },
+      ],
+    }));
+    const env = {
+      ATLAS: d1(db),
+      MEDIA: {
+        get: async (key: string) => key === `v3/pages/${pageId}-0.json.gz`
+          ? { body: new ReadableStream({ start(c) { c.enqueue(bundle); c.close(); } }) }
+          : null,
+      },
+    } as unknown as Env;
+
+    const yu = await structurePage(env, ctx, new URL('https://atlas.test/layers/structures/jibo%3A%E6%96%BC'), 'jibo:於', null, characterTools);
+    expect(yu.id).toBe('jibo:於');
+    expect(yu.label).toBe('於');
+    expect(yu.forms.map(f => f.char)).toEqual(['お', 'オ', '𛀔', '𛀕']);
+    expect(yu.count).toBe(2);
+    expect(yu.items.map((item: any) => item.id).sort()).toEqual([publicId(c1), publicId(c2)].sort());
+
+    await expect(structurePage(env, ctx, new URL('https://atlas.test/layers/structures/jibo%3A%E6%87%B8'), 'jibo:懸', null, characterTools))
+      .rejects.toThrow('No such structure.');
+  });
 });
