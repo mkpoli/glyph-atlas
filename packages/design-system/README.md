@@ -19,7 +19,7 @@ only, because it already has its own element rules; a new app can import `index.
 | --- | --- |
 | `src/tokens.css` | Colour pairs, type scale, spacing, radii, control heights, fonts. |
 | `src/base.css` | Resets, body type, links, buttons, inputs, focus ring, scrollbars. |
-| `src/components.css` | `ga-button`, `ga-field`, `ga-input`, `ga-select`, `ga-textarea`, `ga-choice`, `ga-pill`, `ga-badge`, `ga-tabs`, `ga-card`, `ga-toolbar`, `ga-menu`, `ga-empty`. |
+| `src/components.css` | `ga-button`, `ga-field`, `ga-input`, `ga-select`, `ga-textarea`, `ga-choice`, `ga-pill`, `ga-switch`, `ga-kbd`, `ga-badge`, `ga-award`, `ga-tabs`, `ga-card`, `ga-settings`, `ga-toolbar`, `ga-menu`, `ga-empty`. |
 
 ## Rules
 
