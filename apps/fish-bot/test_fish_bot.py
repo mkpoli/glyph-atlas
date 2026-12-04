@@ -5032,6 +5032,53 @@ def test_site_state_tool_queries_live_glyphatlas_and_companion_sites(tmp_path, m
     assert len(all_sites["sites"]) == 7 and all(s["ok"] for s in all_sites["sites"])
 
 
+def test_visit_gate_emoji_only_reacts_without_waking_gemini(tmp_path):
+    class FakeGateDeepSeek(fish_bot.DeepSeek):
+        def __init__(self, answers):
+            super().__init__("key")
+            self.answers = list(answers)
+
+        def _ask(self, system, text, pictures, *, kind, timeout):
+            return self.answers.pop(0)
+
+    deepseek = FakeGateDeepSeek([
+        '{"interest": 2, "react": {"to": 0, "emoji": "🐳"}, "feedback": false}',
+        '{"interest": 2, "react": {"to": 1, "emoji": "🐳"}, "feedback": false}',
+        '{"interest": 2, "react": null, "feedback": false}',
+        '{"interest": 3, "react": null, "feedback": false}',
+    ])
+    bot, matrix, store = make_bot(tmp_path)
+    bot.deepseek = deepseek
+    start = fish_bot.now_ms() - 60_000
+    store.add_event("$e1", ROOM, "@alice:example", start, "今天看到一隻大鯨魚", "m.text", backfilled=False)
+    store.add_event("$e2", ROOM, USER, start + 1, "嗯嗯", "m.text", backfilled=False)
+
+    # interest=2 with valid react on someone else's message sends reaction and skips Gemini.
+    act1 = bot.turn(ROOM, "$e1", task="visit")
+    assert act1 is not None and act1.interest == 2 and act1.react == "🐳" and act1.react_to == 0
+    assert len(bot.gemini.turns) == 0
+    assert any(
+        room == ROOM and etype == "m.reaction"
+        and content["m.relates_to"]["event_id"] == "$e1"
+        and content["m.relates_to"]["key"] == "🐳"
+        for room, etype, content in matrix.events
+    )
+    assert ROOM in bot._spoke_at
+
+    # interest=2 targeting the bot's own message is rejected and escalates to Gemini.
+    act2 = bot.turn(ROOM, "$e1", task="visit")
+    assert act2 is not None and len(bot.gemini.turns) == 1
+
+    # interest=2 without a react payload escalates to Gemini as fallback.
+    act3 = bot.turn(ROOM, "$e1", task="visit")
+    assert act3 is not None and len(bot.gemini.turns) == 2
+
+    # interest=3 still escalates to Gemini.
+    act4 = bot.turn(ROOM, "$e1", task="visit")
+    assert act4 is not None and len(bot.gemini.turns) == 3
+
+
+
 
 
 
