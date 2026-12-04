@@ -30,6 +30,49 @@ test('once every character is visited, full rounds repeat', () => {
   assert.equal(nextGrapheme([{ label: '仮', pending: 1 }], '仮', [], 0), null)
 })
 
+const unicodeRounds = [
+  { label: 'U+20000', pending: 12 }, { label: 'U+304B U+309A', pending: 8 },
+  { label: 'U+FA10', pending: 6 }, { label: 'U+304B', pending: 1 },
+  { label: 'U+0041', pending: 0 }, { label: 'U+100000', pending: 2 },
+]
+
+test('Unicode rounds follow numeric code points, including sequences and small rounds', () => {
+  const expected = ['U+304B', 'U+304B U+309A', 'U+FA10', 'U+20000', 'U+100000']
+  for (const seed of [0, 1, 99]) {
+    let current = '', history = []
+    for (const key of expected) {
+      current = nextGrapheme(unicodeRounds, current, history, seed, 'unicode')
+      assert.equal(current, key)
+      history.push({ grapheme: current })
+    }
+    assert.equal(nextGrapheme(unicodeRounds, current, history, seed, 'unicode'), expected[0])
+  }
+})
+
+test('Unicode rounds continue after a chosen character and visit unseen rounds before repeating', () => {
+  assert.equal(nextGrapheme(unicodeRounds, 'U+FA10', [], 0, 'unicode'), 'U+20000')
+  assert.equal(nextGrapheme(unicodeRounds, 'U+20000', [{ grapheme: 'U+100000' }], 0, 'unicode'), 'U+304B')
+  assert.equal(nextGrapheme([], '', [], 0, 'unicode'), null)
+  assert.equal(nextGrapheme([{ label: 'U+304B', pending: 1 }], 'U+304B', [], 0, 'unicode'), null)
+})
+
+test('Unicode order also orders the character chooser without changing the catalogue', () => {
+  const input = unicodeRounds.map(c => ({ ...c, grapheme: c.label, label: 'x' }))
+  const original = structuredClone(input)
+  assert.deepEqual(roundGraphemes(input, 'unicode').map(c => c.label),
+    ['U+0041', 'U+304B', 'U+304B U+309A', 'U+FA10', 'U+20000', 'U+100000'])
+  assert.deepEqual(input, original)
+})
+
+test('Unicode dealing skips empty rounds and respects an explicitly requested character', async () => {
+  const asked = []
+  const next = left => nextGrapheme(left, '', [], 0, 'unicode')
+  const deal = async key => { asked.push(key); return { items: key === 'U+304B' ? [] : [{ id: key }] } }
+  assert.equal((await dealtRound(unicodeRounds, null, next, deal)).chosen, 'U+304B U+309A')
+  assert.deepEqual(asked, ['U+304B', 'U+304B U+309A'])
+  assert.equal((await dealtRound(unicodeRounds, 'U+20000', next, deal)).chosen, 'U+20000')
+})
+
 test('characters of one grapheme make one round, counting all their pending crops', () => {
   const rounds = roundGraphemes([{ label: '仮', grapheme: 'U+4EEE', pending: 2 }, { label: 'あ', grapheme: 'U+3042', pending: 3 },
     { label: '假', grapheme: 'U+4EEE', pending: 4 }, { label: '※', pending: 1 }])
