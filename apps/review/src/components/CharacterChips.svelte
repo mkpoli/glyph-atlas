@@ -168,20 +168,20 @@
       {#if arranging}
         <StructureDialog of={card.char} forms={arrangeOf.map(char => ({ char }))} read={standing} current={card.char} close={() => arranging = false} changed={() => arrangedTimes++} />
       {/if}
+    {:else if kanaGroups}
+      <div class="layer-row">
+        <span class="layer-label">{t('chips.jibo')}</span>
+        <div class="variant-chips">
+          {#each kanaGroups.filter(g => g.label) as group (group.id)}
+            <span class="variant structure" aria-current={structure?.id === group.id ? 'page' : undefined}>{#if structure?.id === group.id}<ScriptText text={group.label} script="han" lang="zh" titled={false} />{:else}<a class="structure-link" href={localize(structureAddress(group.id, grapheme?.code_point))}><ScriptText text={group.label} script="han" lang="zh" titled={false} /></a>{/if}<span class="sharing">{#each group.items as m (m.code_point)}<ScriptText text={m.char} script={m.script} titled={false} />{/each}</span></span>
+          {/each}
+        </div>
+      </div>
     {/if}
     <div class="layer-row">
       <span class="layer-label">{t('chips.forms')}</span>
-      <div class="character-members" class:grouped={Boolean(kanaGroups)}>
-        {#if kanaGroups}
-          {#each kanaGroups as group (group.id)}
-            <div class="jibo-group" role={group.label ? 'group' : undefined} aria-label={group.label || undefined}>
-              {#if group.label}<span class="jibo-label"><ScriptText text={group.label} script="han" /></span>{/if}
-              <div class="jibo-chips">{#each group.items as member (member.code_point)}{@render choice(member)}{/each}</div>
-            </div>
-          {/each}
-        {:else}
-          {#each members as member (member.code_point)}{@render choice(member)}{/each}
-        {/if}
+      <div class="character-members">
+        {#each members as member (member.code_point)}{@render choice(member)}{/each}
         {#each written as v (v.code_point)}
           <a class="variant" href={localize(characterAddress(v.code_point))} title={relationTitle(v)}><ScriptText text={v.char} script={v.script} lang="zh" titled={false} />{#if named(v)}<small class="code">{v.code_point}</small>{/if}{#if sharedWriters.has(v.code_point)}<small class="share">{t('chips.shared')}</small>{/if}<small>{#if !v.widens}{mainRelation(v)}{#if crops(v)}{' · '}{/if}{/if}{#if crops(v)}{formatNumber(crops(v))}{/if}</small></a>
         {/each}
@@ -282,11 +282,6 @@
   .layer-legend{padding-left:92px}
   @media(max-width:600px){.layer-legend{padding-left:0}}
   .character-members{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;flex:1}
-  .character-members.grouped{gap:12px 16px;align-items:flex-end}
-  .jibo-group{display:flex;flex-direction:column;gap:4px;min-width:0}
-  .jibo-group + .jibo-group{padding-left:12px;border-left:1px solid var(--line)}
-  .jibo-label{font-size:11px;line-height:16px;color:var(--muted)}
-  .jibo-chips{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px}
   .variant-chips .variant, .character-members > .variant{min-height:43px;box-sizing:border-box;align-items:center}
   .member-choice{display:flex;flex-direction:column;align-items:center;gap:4px}
   .member{display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid var(--line);border-radius:7px;background:transparent}

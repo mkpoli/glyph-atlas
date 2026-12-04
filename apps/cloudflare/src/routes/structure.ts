@@ -4,6 +4,7 @@
 // that grapheme's characters whose standing structure matches.
 import { listingItems } from '../atlas3Listing';
 import { Problem } from '../busy';
+import { canonicalJibo, jiboOf, kanaForJibo } from '../kanaJibo';
 import { graphemeForms, type CharacterTools } from './character';
 import { STRUCTURE_CHARS, structuresOf } from './search';
 
@@ -123,6 +124,56 @@ async function resolveFromGrapheme(
   return null;
 }
 
+async function resolveJibo(
+  env: Env,
+  ctx: ExecutionContext,
+  url: URL,
+  id: string,
+  graphemeCode: string | null,
+  tools: CharacterTools,
+): Promise<{
+  label: string;
+  grapheme: { char: string; code_point: string } | null;
+  parent: null;
+  folded: Folded[];
+  chars: string[];
+  structureIds: string[];
+} | null> {
+  const kanji = canonicalJibo(id.slice(5).trim());
+  if (!kanji) return null;
+  if (graphemeCode) {
+    let found: Awaited<ReturnType<typeof graphemeForms>> | null = null;
+    try {
+      found = await graphemeForms(env, ctx, url, graphemeCode, tools);
+    } catch (error) {
+      if (!(error instanceof Problem && error.status === 404)) throw error;
+    }
+    if (found) {
+      const chars = found.members.map(m => m.char).filter(ch => jiboOf(ch) === kanji);
+      if (chars.length) {
+        return {
+          label: kanji,
+          grapheme: { char: found.head, code_point: cp(found.head) },
+          parent: null,
+          folded: [],
+          chars,
+          structureIds: [id],
+        };
+      }
+    }
+  }
+  const chars = kanaForJibo(kanji);
+  if (!chars.length) return null;
+  return {
+    label: kanji,
+    grapheme: null,
+    parent: null,
+    folded: [],
+    chars,
+    structureIds: [id],
+  };
+}
+
 export async function structurePage(
   env: Env,
   ctx: ExecutionContext,
@@ -132,10 +183,13 @@ export async function structurePage(
   tools: CharacterTools,
 ) {
   if (!id || id.length > 128) throw new Problem(422, 'Invalid structure id.');
-  const [row, resolved] = await Promise.all([
-    env.ATLAS.prepare(structureRowQuery()).bind(id).first<{ id: string; label: string }>(),
-    graphemeCode ? resolveFromGrapheme(env, ctx, url, id, graphemeCode, tools) : Promise.resolve(null),
-  ]);
+  const isJibo = id.startsWith('jibo:');
+  const [row, resolved] = isJibo
+    ? [null, await resolveJibo(env, ctx, url, id, graphemeCode, tools)]
+    : await Promise.all([
+        env.ATLAS.prepare(structureRowQuery()).bind(id).first<{ id: string; label: string }>(),
+        graphemeCode ? resolveFromGrapheme(env, ctx, url, id, graphemeCode, tools) : Promise.resolve(null),
+      ]);
   const label = resolved?.label ?? row?.label ?? null;
   if (!label) throw new Problem(404, 'No such structure.');
 
