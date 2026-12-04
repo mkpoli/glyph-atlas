@@ -1,6 +1,7 @@
 <script>
   import { onMount, tick } from 'svelte'
   import { placeBeside } from '../lib/popoverPlace.js'
+  import { isComposing } from '../lib/keyboard.js'
   import { t } from '../lib/i18n.svelte.js'
 
   const id = $props.id()
@@ -13,9 +14,10 @@
     if (typeof popup.showPopover === 'function') {
       if (!popup.matches(':popover-open')) popup.showPopover()
       position()
+      popup.focus({ preventScroll: true })
     } else {
       open = true
-      tick().then(position)
+      tick().then(() => { position(); popup?.focus({ preventScroll: true }) })
     }
   }
   function hide() {
@@ -33,7 +35,7 @@
 
   onMount(() => {
     function escape(event) {
-      if (event.key === 'Escape' && open) {
+      if (event.key === 'Escape' && open && !isComposing(event)) {
         event.preventDefault()
         event.stopPropagation()
         hide()
