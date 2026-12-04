@@ -71,6 +71,11 @@
   let categoryOpen = $state(false), search = $state(''), completed = $state(0), last = $state(null)
   let roundId = $state(crypto.randomUUID()), requestId = 0, closed = false
   let roundSeed = randomSeed()
+  let roundOrder = $state(stored('atlas.quiz.round-order', 'random') === 'unicode' ? 'unicode' : 'random')
+  function setRoundOrder(value) {
+    roundOrder = value === 'unicode' ? 'unicode' : 'random'
+    remember('atlas.quiz.round-order', roundOrder)
+  }
   // The grapheme's character, and what the round is named by.
   const graphemeChar = $derived(grapheme ? graphemeText(grapheme) : ''), graphemeName = $derived(graphemeLabel(graphemeChar))
   // Already-confirmed and already-seen crops of the current grapheme, for comparison against the
@@ -175,7 +180,7 @@
   const settled = $derived(items.every(i => skipped[i.id] || failed[i.id] || (loaded[i.id] && !failed[i.id])))
   const ready = $derived(items.length > 0 && settled && remaining.length > 0)
   const exhausted = $derived(items.length > 0 && settled && !remaining.length)
-  const rounds = $derived(roundGraphemes(data?.categories ?? []))
+  const rounds = $derived(roundGraphemes(data?.categories ?? [], roundOrder))
   const categories = $derived(rounds.filter(c => c.pending > 0 && (!search || c.members.some(m => m.label.includes(search)))))
 
   // Whether moving on would record something: a crop seen, or a crop skipped after it was seen.
@@ -282,7 +287,7 @@
       // A grapheme whose count promised crops that cannot be dealt gives way to the next one.
       const seed = dealt ?? randomSeed(), available = roundGraphemes(summary.categories).filter(c => c.pending > 0)
       const round = await dealtRound(available, named,
-        left => nextGrapheme(left, scope === production ? grapheme : '', history.filter(r => r.production === scope), randomSeed()),
+        left => nextGrapheme(left, scope === production ? grapheme : '', history.filter(r => r.production === scope), randomSeed(), roundOrder),
         key => firstCrops(cursor => catalogue({ purpose: 'review', production: scope, grapheme: key, state: 'pending', limit: ROUND_BATCH, seed,
           ...suspectsParam(only), ...sealParam(noSeal), ...(cursor ? { cursor } : {}) }), away), () => closed || id !== requestId)
       if (closed || id !== requestId) return
@@ -1220,6 +1225,12 @@
     <select aria-label={t('quiz.material.aria')} value={production} disabled={saving || loading || loadingMore}
       onchange={event => load({ scope: event.currentTarget.value, target: grapheme })}>
       {#each MATERIALS as [value, label]}<option {value}>{label()}</option>{/each}
+    </select>
+  </label>
+  <label class="review-material review-order">{t('quiz.order.label')}
+    <select value={roundOrder} disabled={saving || loading} onchange={event => setRoundOrder(event.currentTarget.value)}>
+      <option value="random">{t('quiz.order.random')}</option>
+      <option value="unicode">{t('quiz.order.unicode')}</option>
     </select>
   </label>
   {#if history.length > 1}
