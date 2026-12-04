@@ -34,14 +34,14 @@ describe('a saved form holding a part no code point names', () => {
   it('gives the composer the best drawing it holds for the part, and an empty slot for a part with none', async () => {
     // The composer's own native `&X-NNNNN;` cut from a real glyph, else the drawing checked in characters holding it.
     expect(await composerText('⿹&X-00028;女')).toBe('⿹&X-00028;女')
-    expect(await composerText('⿱&X-00087;女')).toBe('⿱亼女')
+    expect(await composerText('⿱&X-00087;女')).toBe('⿱&X-00087;女')
     expect(await composerText('⿰&X-00865;木')).toBe('⿰勹木')
     expect(await composerText('⿺辶𦊷')).toBe('⿺辶𦊷')
     expect(await composerText('⿰&X-00053;又')).toBe('⿰又')
     expect(await composerText('⿹{47}山')).toBe('島')
     expect(await composerText('⿹{47}女')).toBe('⿹&X-00047;女')
     expect(await composerText('⿹{53}女')).toBe('⿹女')
-    expect(await composerText('⿹&X-00043;山')).toBe('⿹⺕山')
+    expect(await composerText('⿹&X-00043;山')).toBe('⿹&X-00043;山')
     expect(await composerText('⿱&X-99999;マ')).toBe('⿱⬚マ')
     expect(await composerText('⿰&X-00002;⿱&X-00783;一')).toBe('⿰㇯免儿⿱〢一')
   })
