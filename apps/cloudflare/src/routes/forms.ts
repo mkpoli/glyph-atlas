@@ -482,6 +482,18 @@ async function formGlyphs(env: Env, id: string, tools: FormTools, ctx?: Executio
   return { id: found.id, scheme: found.scheme, form: found.value, count: items.length, items };
 }
 
+const FORMS_AVAILABLE_TTL = 300_000;
+let formsKnown: { value: boolean; until: number } | null = null;
+/** Whether a forms clustering is published, cached briefly in the isolate for layout SSR. */
+export async function formsAvailable(env: Env): Promise<boolean> {
+  const now = Date.now();
+  if (formsKnown && now < formsKnown.until) return formsKnown.value;
+  const row = await env.ATLAS.prepare('SELECT EXISTS(SELECT 1 FROM form_families) AS any').first<{ any: number }>();
+  const value = Boolean(row?.any);
+  formsKnown = { value, until: now + FORMS_AVAILABLE_TTL };
+  return value;
+}
+
 export async function formsRoute(env: Env, request: Request, path: string, q: URLSearchParams, tools: FormTools, ctx: ExecutionContext, actor: string | null = null): Promise<Response | Json | null> {
   const state = (await env.ATLAS.prepare(stateQuery()).first<FormsState>())!;
   // A load is sending the clustering; the migration's trigger refuses a decision meanwhile.

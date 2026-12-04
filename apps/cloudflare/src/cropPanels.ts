@@ -19,11 +19,16 @@ export const formNamesQuery = () => `SELECT f.id,r.scheme,r.value FROM forms f J
 export const wordNamesQuery = () => 'SELECT id,reading,class FROM words WHERE id IN (SELECT value FROM json_each(?))';
 export const wordMethodsQuery = () => 'SELECT id,method FROM assertions WHERE id IN (SELECT value FROM json_each(?))';
 
+export const ALL_PANEL_PREDICATES = ['has_grapheme', 'has_form', 'built_as', 'read_as', 'bears_ruby', 'bears_left_ruby', 'writes_word'] as const;
+
+export const parseSlotRows = (rows: Json[]): Json[] =>
+  rows.map(row => ({ ...row, members: JSON.parse(row.members), claims: JSON.parse(row.claims), supporting: JSON.parse(row.supporting) }));
+
 export async function cropSlots(env: Env, ids: number[], predicates: string[]): Promise<Json[]> {
   const wanted = [...new Set(ids)].slice(0, PAGE_MAX);
   if (!wanted.length) return [];
   const rows = (await env.ATLAS.prepare(cropSlotsQuery(predicates.length)).bind(JSON.stringify(wanted), ...predicates).all<Json>()).results;
-  return rows.map(row => ({ ...row, members: JSON.parse(row.members), claims: JSON.parse(row.claims), supporting: JSON.parse(row.supporting) }));
+  return parseSlotRows(rows);
 }
 // The values a slot holds: its current members, or, disputed, each standing claim's.
 export const slotValuesHeld = (row: Json): Json[] => row.members.length ? row.members
@@ -33,10 +38,9 @@ export const slotValuesHeld = (row: Json): Json[] => row.members.length ? row.me
 export const slotHolders = (row: Json) => [...new Set((row.claims as Json[]).filter(c => row.status === 'disputed' ? c.standing
   : c.members.some((m: Json) => row.supporting.includes(m.assertion))).map(c => c.asserted_by))];
 
-/** Each crop's form: the status of its slot, the forms and states it holds now, each form's name, and the
- *  claims it rests on. A crop with no live slot is absent. */
-export async function cropForms(env: Env, ids: number[]): Promise<Map<number, Json>> {
-  const found = new Map<number, Json>(), parsed = await cropSlots(env, ids, ['has_form']);
+/** Each crop's form from already-read `has_form` slots. */
+export async function cropFormsFromSlots(env: Env, parsed: Json[]): Promise<Map<number, Json>> {
+  const found = new Map<number, Json>();
   if (!parsed.length) return found;
   const forms = [...new Set(parsed.flatMap(row => slotValuesHeld(row).flatMap((m: Json) => m.object ? [m.object] : [])))];
   const names = new Map(forms.length ? (await env.ATLAS.prepare(formNamesQuery()).bind(JSON.stringify(forms)).all<{ id: string; scheme: string; value: string }>())
@@ -49,12 +53,18 @@ export async function cropForms(env: Env, ids: number[]): Promise<Map<number, Js
   return found;
 }
 
+/** Each crop's form: the status of its slot, the forms and states it holds now, each form's name, and the
+ *  claims it rests on. A crop with no live slot is absent. */
+export async function cropForms(env: Env, ids: number[]): Promise<Map<number, Json>> {
+  return cropFormsFromSlots(env, await cropSlots(env, ids, ['has_form']));
+}
+
 const formOf = (confidence: number | null, scheme: string | null) => scheme === 'form'
   ? Object.entries(spec.confidence!.form).find(([, value]) => value === confidence)?.[0] ?? null : null;
 
-/** Each crop's word slot, including competing readings when disputed. A crop with no live slot is absent. */
-export async function cropWords(env: Env, ids: number[]): Promise<Map<number, Json>> {
-  const found = new Map<number, Json>(), parsed = await cropSlots(env, ids, ['writes_word']);
+/** Each crop's word slot from already-read `writes_word` slots. */
+export async function cropWordsFromSlots(env: Env, parsed: Json[]): Promise<Map<number, Json>> {
+  const found = new Map<number, Json>();
   if (!parsed.length) return found;
   const words = [...new Set(parsed.flatMap(row => slotValuesHeld(row).flatMap(m => m.object ? [m.object] : [])))];
   // The claims a slot rests on: its supporting ones, or, disputed, each standing claim.
@@ -74,11 +84,15 @@ export async function cropWords(env: Env, ids: number[]): Promise<Map<number, Js
   return found;
 }
 
+/** Each crop's word slot, including competing readings when disputed. A crop with no live slot is absent. */
+export async function cropWords(env: Env, ids: number[]): Promise<Map<number, Json>> {
+  return cropWordsFromSlots(env, await cropSlots(env, ids, ['writes_word']));
+}
+
 export const structureLabelsQuery = () => 'SELECT id,label FROM structures WHERE id IN (SELECT value FROM json_each(?))';
-/** Each crop's structure (`built_as`): the status of its slot, the structures it names (each standing one
- *  while disputed) with its label and who holds each. A crop with no live slot is absent. */
-export async function cropStructures(env: Env, ids: number[]): Promise<Map<number, Json>> {
-  const found = new Map<number, Json>(), parsed = await cropSlots(env, ids, ['built_as']);
+/** Each crop's structure from already-read `built_as` slots. */
+export async function cropStructuresFromSlots(env: Env, parsed: Json[]): Promise<Map<number, Json>> {
+  const found = new Map<number, Json>();
   const named = [...new Set(parsed.flatMap(row => slotValuesHeld(row).flatMap((m: Json) => m.object ? [m.object as string] : [])))];
   if (!named.length) return found;
   const labels = new Map((await env.ATLAS.prepare(structureLabelsQuery()).bind(JSON.stringify(named)).all<{ id: string; label: string }>()).results.map(r => [r.id, r.label]));
@@ -91,15 +105,26 @@ export async function cropStructures(env: Env, ids: number[]): Promise<Map<numbe
   return found;
 }
 
-/** Each crop's grapheme (`has_grapheme`): the status of its slot, the graphemes it names (each standing
- *  one while disputed) with who holds each, and who holds any. A crop with no live slot is absent. */
-export async function cropGraphemes(env: Env, ids: number[]): Promise<Map<number, Json>> {
+/** Each crop's structure (`built_as`): the status of its slot, the structures it names (each standing one
+ *  while disputed) with its label and who holds each. A crop with no live slot is absent. */
+export async function cropStructures(env: Env, ids: number[]): Promise<Map<number, Json>> {
+  return cropStructuresFromSlots(env, await cropSlots(env, ids, ['built_as']));
+}
+
+/** Each crop's grapheme from already-read `has_grapheme` slots. */
+export function cropGraphemesFromSlots(parsed: Json[]): Map<number, Json> {
   const found = new Map<number, Json>();
-  for (const row of await cropSlots(env, ids, ['has_grapheme'])) {
+  for (const row of parsed) {
     const held = (row.claims as Json[]).filter(c => row.status === 'disputed' ? c.standing : c.members.some((m: Json) => row.supporting.includes(m.assertion)));
     const keys = [...new Set(slotValuesHeld(row).flatMap((m: Json) => m.object ? [m.object as string] : []))];
     const holders = (key: string) => [...new Set(held.filter(c => c.members.some((m: Json) => m.object === key)).map(c => c.asserted_by))];
     found.set(row.crop, { status: row.status, values: keys.map(key => ({ grapheme: key, char: keyText(key), by: holders(key) })), by: slotHolders(row) });
   }
   return found;
+}
+
+/** Each crop's grapheme (`has_grapheme`): the status of its slot, the graphemes it names (each standing
+ *  one while disputed) with who holds each, and who holds any. A crop with no live slot is absent. */
+export async function cropGraphemes(env: Env, ids: number[]): Promise<Map<number, Json>> {
+  return cropGraphemesFromSlots(await cropSlots(env, ids, ['has_grapheme']));
 }

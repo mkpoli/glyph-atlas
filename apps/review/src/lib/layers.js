@@ -24,11 +24,21 @@ export const suggest = (q, limit = 8, signal) => q ? get('/layers/suggest', { q,
 export const search = (q, expand = 'none') => get('/layers/search', { q, expand })
 /** What the IDS editor starts from: a character's descriptions and the substitutes of their components. */
 export const ids = char => get('/layers/ids', { c: char })
+const inflightStructures = new Map()
 /** The 構形 groups of these characters: `{ items: [{ id, label, chars, claimed, folded }], filed }`,
  *  `claimed` naming who filed a form there, `folded` the 構形 that stand under the group's, folded by a
  *  reader (`by`) or as a layout of it (⿰辵禺 of ⿺辶禺, nobody named), and `filed` the other 構形 readers filed a form under. `of` are the characters whose regional shapes are
  *  among the names. */
-export const structures = (chars, of = '') => get('/layers/structures', { c: chars, of })
+export function structures(chars, of = '') {
+  const key = `${chars}\0${of}`
+  if (!inflightStructures.has(key)) {
+    const req = get('/layers/structures', { c: chars, of }).finally(() => {
+      if (inflightStructures.get(key) === req) inflightStructures.delete(key)
+    })
+    inflightStructures.set(key, req)
+  }
+  return inflightStructures.get(key)
+}
 /** One structure's page data: its label, forms, folded layouts and filtered crops. */
 export const structureDetail = (id, grapheme = '', options) =>
   get('/layers/structures/' + encodeURIComponent(id), { grapheme: grapheme || undefined }, options)

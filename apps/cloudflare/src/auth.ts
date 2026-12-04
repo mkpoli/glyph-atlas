@@ -237,6 +237,8 @@ export function auth(env: Env, origin: string): Auth {
  * copy, so a ban or a change of role holds at once; writes and the admin's pages read it so.
  */
 export async function viewer(env: Env, request: Request, fresh = false): Promise<Viewer | null> {
+  const cookie = request.headers.get('cookie');
+  if (!cookie || !cookie.includes('better-auth.')) return null;
   const session = await auth(env, new URL(request.url).origin).api.getSession({ headers: request.headers, query: { disableCookieCache: fresh } });
   if (!session) return null;
   const user = session.user as typeof session.user & { isAnonymous?: boolean | null; role?: string | null; banned?: boolean | null };
