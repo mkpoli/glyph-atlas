@@ -1535,5 +1535,8 @@
   "shortcuts.label": "Keyboard shortcuts",
   "shortcuts.save": "Confirm / save",
   "shortcuts.forms": "Choose form",
-  "datasets.kaggle": "Kaggle"
+  "datasets.kaggle": "Kaggle",
+  "period.view.label": "View",
+  "period.view.flat": "All glyphs",
+  "period.order.newest": "Newest first"
 }

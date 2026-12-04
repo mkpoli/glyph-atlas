@@ -37,8 +37,8 @@ export function readDisplayParams(searchParams) {
 /** The widening a page is shown with: a grapheme's page gathers every form of it, and a character's shows
  *  the character alone, or with its 異体字 (`scope=variants`). */
 export const expandFor = (of, scope = null) => of === 'grapheme' ? 'grapheme' : scope === 'variants' ? 'variants' : 'none'
-const pageAddress = (of, codePoint, { scope = null, visual = '', style = '', order = '', years = '', reviewed = '', withheld = '', layout = '', ink = '' } = {}) => {
-  const query = new URLSearchParams(Object.entries({ scope, visual, style, order, years, ...displayQuery({ reviewed, withheld, layout, ink }) }).filter(([, value]) => value))
+const pageAddress = (of, codePoint, { scope = null, visual = '', style = '', order = '', sort = '', years = '', reviewed = '', withheld = '', layout = '', ink = '' } = {}) => {
+  const query = new URLSearchParams(Object.entries({ scope, visual, style, order, sort: order === 'book' && ['fewest', 'year', 'year_desc'].includes(sort) ? sort : '', years, ...displayQuery({ reviewed, withheld, layout, ink }) }).filter(([, value]) => value))
   return `/${of}/${slug(codePoint)}` + (query.size ? '?' + query : '')
 }
 /** The page of one character, with the scope (`variants`), style group, order and years it is shown with. */

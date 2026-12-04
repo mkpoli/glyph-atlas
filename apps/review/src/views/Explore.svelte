@@ -55,7 +55,7 @@
   import { SearchGroups, groupOf } from '../lib/searchGroups.svelte.js'
   import { collectionAddress, expandFor, galleryAddress, galleryPage, graphemeAddress, graphemeOf, readDisplayParams, structureAddress } from '../lib/addresses.js'
   import { structureDetail } from '../lib/layers.js'
-  import { corpusScope, bookPage, bookScope, styleCounts, BOOK_MORE_PER, bookRemaining, nextEmptyBook } from '../lib/gallery.js'
+  import { corpusScope, bookPage, bookScope, bookSortParam, styleCounts, BOOK_MORE_PER, bookRemaining, nextEmptyBook } from '../lib/gallery.js'
   import { keyText } from '../lib/codePoints.js'
   import { useSession } from '../lib/session.svelte.js'
   import { galleryName, galleryTitle } from '../lib/citation.js'
@@ -144,7 +144,7 @@
   let style = $state(opened?.style ?? ''), styled = $state(opened?.styled ?? false)
   // A gallery placed by its books' dates (`year`, oldest first) instead of by style, and the years it is
   // narrowed to ('1600-1699', `undated`, or '' for all), with each decade's crops for the period filter.
-  let dateOrder = $state(opened?.order ?? ''), yearRange = $state(opened?.years ?? ''), decadeCounts = $state(null)
+  let dateOrder = $state(opened?.order ?? ''), bookSort = $state(opened?.sort ?? ''), yearRange = $state(opened?.years ?? ''), decadeCounts = $state(null)
   const dateParams = () => expand === 'variants' ? {} : { order: dateOrder === 'year' ? 'year' : undefined, years: yearRange || undefined }
   // Grouped by book (`book`), the gallery is its books, the most crops first, each with the crops of
   // it read so far; `booksAfter` is where the next books start and a book's `next` where its own crops do.
@@ -183,7 +183,7 @@
   const shownAddress = () => structure
     ? structureAddress(structure.id, picked?.code_point, displayOptions())
     : picked?.code_point
-      ? galleryAddress(picked, expand, { visual, style, ...(expand === 'variants' ? {} : { order: dateOrder, years: yearRange }), ...displayOptions() })
+      ? galleryAddress(picked, expand, { visual, style, ...(expand === 'variants' ? {} : { order: dateOrder, sort: dateOrder === 'book' ? bookSort : '', years: yearRange }), ...displayOptions() })
       // Text still being chosen from the candidate list is not a search yet.
       : collectionAddress({ q: choosing ? '' : query.trim(), grapheme, work, group: filter, ...displayOptions() })
   function showInAddress() {
@@ -711,7 +711,7 @@
     if (append) return
     loadDecades(picked.code_point, expand)
   }
-  const bookParams = params => ({ scope: bookScope(expand), style: style || undefined, years: yearRange || undefined, withheld: withheldParam(), ...params })
+  const bookParams = params => ({ scope: bookScope(expand), style: style || undefined, sort: bookSort || undefined, years: yearRange || undefined, withheld: withheldParam(), ...params })
   /** More of one book's crops. A read that fails is offered again on the book itself, and the rest stands. */
   async function moreOfBook(book, { auto = false } = {}) {
     if (growingBook) return
@@ -1544,8 +1544,9 @@
     }
     if (askedDisplay.ink && askedDisplay.ink !== ink) onink(askedDisplay.ink)
     if (named) {
-      const widened = expandFor(named.of, scope), narrowed = withheldChanged || style !== asked('style') || dateOrder !== asked('order') || yearRange !== asked('years') || visual !== asked('visual')
-      style = asked('style'); dateOrder = asked('order')
+      const nextSort = bookSortParam(asked('sort'))
+      const widened = expandFor(named.of, scope), narrowed = withheldChanged || style !== asked('style') || dateOrder !== asked('order') || bookSort !== nextSort || yearRange !== asked('years') || visual !== asked('visual')
+      style = asked('style'); dateOrder = asked('order'); bookSort = nextSort
       if (named.codePoint !== picked?.code_point) return pick({ code_point: named.codePoint }, named.of, scope, asked('years'))
       yearRange = asked('years')
       // A grapheme, its head and the head's variants are one character widened; the widening reads the gallery.
@@ -1574,7 +1575,7 @@
   // shuffle alone, and deals the same crops again; a read on its way is kept as not asked, and asked again.
   let growing = false, current = entry()
   const capture = () => ({ data, items, error, grapheme, work, seed, query, filter, picked, expand, local, corpus, visual, analysis,
-    familyTotal, unassignedCount, corpusTotal, corpusFault, localAfter, corpusAfter, localAnswered, style, styled, dateOrder, galleryBooks, booksAfter,
+    familyTotal, unassignedCount, corpusTotal, corpusFault, localAfter, corpusAfter, localAnswered, style, styled, dateOrder, bookSort, galleryBooks, booksAfter,
     yearRange, decadeCounts, decadesFor: decadeCounts ? decadesFor : '', localStyles, corpusStyles, corpusAnswered, split, sample, sampleFault,
     collection, groupStats, localWithheld, cropCounts, countsAsked: Boolean(cropCounts), runs, runsFailed, runsFor: runs || runsFailed ? runsFor : null,
     runKind, homeRuns, scattered, scatteredFor: scattered.length ? scatteredFor : null, charRuns,
@@ -1590,7 +1591,7 @@
     local = back.local; corpus = back.corpus; visual = back.visual; analysis = back.analysis;
     familyTotal = back.familyTotal; unassignedCount = back.unassignedCount; corpusTotal = back.corpusTotal; corpusFault = back.corpusFault; localAfter = back.localAfter;
     corpusAfter = back.corpusAfter; localAnswered = back.localAnswered; style = back.style; styled = back.styled;
-    dateOrder = back.dateOrder; galleryBooks = back.galleryBooks; booksAfter = back.booksAfter; failedBook = ''; bookAutoLoads = new Map(); booksRead += 1; yearRange = back.yearRange; decadeCounts = back.decadeCounts;
+    dateOrder = back.dateOrder; bookSort = back.bookSort ?? ''; galleryBooks = back.galleryBooks; booksAfter = back.booksAfter; failedBook = ''; bookAutoLoads = new Map(); booksRead += 1; yearRange = back.yearRange; decadeCounts = back.decadeCounts;
     decadesFor = back.decadesFor; localStyles = back.localStyles; corpusStyles = back.corpusStyles;
     corpusAnswered = back.corpusAnswered; split = back.split; sample = back.sample; sampleFault = back.sampleFault;
     collection = back.collection; groupStats = back.groupStats ?? groupStats; localWithheld = back.localWithheld; cropCounts = back.cropCounts;
@@ -1773,10 +1774,10 @@
   {#if split}<div class="split-term"><span>{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}<ScriptText text={split.term} />{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}</span>
     <div class="split-tabs" role="group" aria-label={t('explore.byCharacter')}>{#each split.parts as part}<button type="button" aria-pressed={split.active === part} onclick={() => openPart(part)}><ScriptText text={part} /></button>{/each}</div></div>{/if}
   {#if picked}
-    <CharacterChips card={picked} bind:expand {structure} narrowed={{ style, ...(expand === 'variants' ? {} : { order: dateOrder === 'structure' ? '' : dateOrder, years: yearRange }), ...displayOptions() }} />
+    <CharacterChips card={picked} bind:expand {structure} narrowed={{ style, ...(expand === 'variants' ? {} : { order: dateOrder === 'structure' ? '' : dateOrder, sort: dateOrder === 'book' ? bookSort : '', years: yearRange }), ...displayOptions() }} />
     {#if charRuns?.char === picked.char && charRuns.items.length}<RunStrip runs={charRuns.items} heading={t('explore.runs.with', { char: picked.char })} />{/if}
     {#if !structure && (styled || style)}<StyleFilter counts={styles} value={style} onchange={value => { style = value; load() }} />{/if}
-    {#if !structure && picked && expand !== 'variants'}<PeriodFilter counts={decadeCounts} value={yearRange} order={dateOrder} byStructure={expand === 'grapheme'} jiboOrder={kanaGrapheme} onchange={value => { yearRange = value; load() }} onorder={value => { const wasBook = dateOrder === 'book'; dateOrder = value; if (value === 'book' || value === 'structure') visual = ''; if (wasBook || value === 'book' || value === 'year' || !value) load() }} />{/if}
+    {#if !structure && picked && expand !== 'variants'}<PeriodFilter counts={decadeCounts} value={yearRange} order={dateOrder} sort={bookSort} byStructure={expand === 'grapheme'} jiboOrder={kanaGrapheme} onchange={value => { yearRange = value; load() }} onorder={value => { const wasBook = dateOrder === 'book'; dateOrder = value; if (value === 'book' || value === 'structure') visual = ''; if (wasBook || value === 'book' || value === 'year' || !value) load() }} onsort={value => { bookSort = value; load() }} />{/if}
     {#if !structure && expand === 'grapheme' && !byBook && !byStructure}<VisualGroups {analysis} count={familyTotal} unassigned={unassignedCount} value={visual} onchange={value => { visual = value; load() }} />{/if}
     <p class="find-count" role="status">
       {t('explore.meta.glyphs', { count: listedLocal + corpusTotal })}

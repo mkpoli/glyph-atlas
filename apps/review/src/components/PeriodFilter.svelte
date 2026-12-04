@@ -4,7 +4,8 @@
   // with decade null for the undated, the collection's and the corpus's added together.
   import { t, formatNumber } from '../lib/i18n.svelte.js'
   import { dateLabel } from '../lib/dating.js'
-  let { counts = null, value = '', order = '', byStructure = false, jiboOrder = false, onchange = () => {}, onorder = () => {} } = $props()
+  let { counts = null, value = '', order = '', sort = '', byStructure = false, jiboOrder = false, onchange = () => {}, onorder = () => {}, onsort = () => {} } = $props()
+  const view = $derived(order === 'book' ? 'book' : order === 'structure' ? 'structure' : 'flat')
   const hundreds = $derived.by(() => {
     const found = new Map()
     for (const [decade, n] of counts ?? []) if (decade !== null) {
@@ -26,12 +27,26 @@
 </script>
 
 <div class="period-filter">
-  <nav class="orders" aria-label={t('period.order.label')}>
-    <button class:active={!order} aria-pressed={!order} onclick={() => onorder('')}>{t('period.order.style')}</button>
-    <button class:active={order === 'year'} aria-pressed={order === 'year'} onclick={() => onorder('year')}>{t('period.order.year')}</button>
-    <button class:active={order === 'book'} aria-pressed={order === 'book'} onclick={() => onorder('book')}>{t('period.order.book')}</button>
-    {#if byStructure}<button class:active={order === 'structure'} aria-pressed={order === 'structure'} onclick={() => onorder('structure')}>{t(jiboOrder ? 'period.order.jibo' : 'period.order.structure')}</button>{/if}
-  </nav>
+  <div class="period-controls">
+    <nav class="orders" aria-label={t('period.view.label')}>
+      <button class:active={view === 'flat'} aria-pressed={view === 'flat'} onclick={() => { if (view !== 'flat') onorder('') }}>{t('period.view.flat')}</button>
+      <button class:active={view === 'book'} aria-pressed={view === 'book'} onclick={() => onorder('book')}>{t('period.order.book')}</button>
+      {#if byStructure}<button class:active={view === 'structure'} aria-pressed={view === 'structure'} onclick={() => onorder('structure')}>{t(jiboOrder ? 'period.order.jibo' : 'period.order.structure')}</button>{/if}
+    </nav>
+    {#if view === 'flat'}
+      <nav class="orders" aria-label={t('period.order.label')}>
+        <button class:active={!order} aria-pressed={!order} onclick={() => onorder('')}>{t('period.order.style')}</button>
+        <button class:active={order === 'year'} aria-pressed={order === 'year'} onclick={() => onorder('year')}>{t('period.order.year')}</button>
+      </nav>
+    {:else if view === 'book'}
+      <nav class="orders" aria-label={t('period.order.label')}>
+        <button class:active={!sort} aria-pressed={!sort} onclick={() => onsort('')}>{t('explore.order.most')}</button>
+        <button class:active={sort === 'fewest'} aria-pressed={sort === 'fewest'} onclick={() => onsort('fewest')}>{t('explore.order.fewest')}</button>
+        <button class:active={sort === 'year'} aria-pressed={sort === 'year'} onclick={() => onsort('year')}>{t('period.order.year')}</button>
+        <button class:active={sort === 'year_desc'} aria-pressed={sort === 'year_desc'} onclick={() => onsort('year_desc')}>{t('period.order.newest')}</button>
+      </nav>
+    {/if}
+  </div>
   <nav class="periods" aria-label={t('period.label')}>
     <button class:active={!value} aria-pressed={!value} onclick={() => onchange('')}>
       <span>{t('period.all')}</span>{#if counts}<small>{formatNumber(total)}</small>{/if}
@@ -51,7 +66,8 @@
 </div>
 
 <style>
-  .period-filter{display:flex;align-items:center;gap:16px;padding:10px 0 2px;min-width:0}
+  .period-filter{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;padding:10px 0 2px;min-width:0}
+  .period-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px;flex-shrink:0}
   nav{display:flex;gap:8px;overflow-x:auto;min-width:0}
   .orders{flex-shrink:0;gap:0;border:1px solid var(--line);border-radius:8px;padding:2px}
   .orders button{border:0;border-radius:6px;padding:5px 10px}

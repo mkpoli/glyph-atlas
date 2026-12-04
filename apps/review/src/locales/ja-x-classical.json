@@ -1481,5 +1481,8 @@
   "shortcuts.label": "鍵盤捷徑",
   "shortcuts.save": "確定・保存",
   "shortcuts.forms": "字形ヲ選ブ",
-  "datasets.kaggle": "Kaggle"
+  "datasets.kaggle": "Kaggle",
+  "period.view.label": "表示",
+  "period.view.flat": "一覽",
+  "period.order.newest": "新シキ順"
 }
