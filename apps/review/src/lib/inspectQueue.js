@@ -7,3 +7,9 @@
 export const showing = (item, inspect) => Boolean(inspect) && (item.id === inspect.id
   || (inspect.was != null && item.id === inspect.was)
   || (inspect.source != null && (item.id === inspect.source || item.source_id === inspect.source)))
+
+/** Whether the record already on screen is a newer full record than the one `readCrop` just returned.
+ *  A gallery preview (`fresh === false`) is never kept over a fetched record, even when its raw
+ *  revision (including trailing mark events) is higher than the inspector record's settled revision. */
+export const keepCurrentRecord = (current, loaded, fresh) =>
+  Boolean(fresh && current?.id === loaded.id && current.revision > loaded.revision)
