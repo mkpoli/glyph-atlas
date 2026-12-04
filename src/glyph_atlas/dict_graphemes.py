@@ -15,6 +15,7 @@ import csv
 import json
 import re
 import subprocess
+from bisect import bisect_left
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -77,12 +78,33 @@ _RUN_HEADER_NOISE = set("欽定凡部第卷文重音切反案提要臣等謹")
 _WUYIN_INITIALS = set("見溪羣群疑端透定泥知徹澄娘幫滂並明非敷奉微精清從心邪照穿牀床審禪影曉匣喻來日")
 
 #: Broad cues that mark a non-matched entry as worth queuing for optional LLM review.
-_AMBIGUOUS_CUES = re.compile(r"(?:上同|同上|同前|俗|訛|誤|正作|或作|亦作|古文|籀文|義見上|見上)")
+_AMBIGUOUS_CUES = re.compile(r"(?:上同|同上|同前|俗|訛|譌|誤|正作|或作|亦作|古文|籀文|義見上|見上)")
+#: Non-variant noise stripped before testing `_AMBIGUOUS_CUES` (book titles & fanqie spellings).
+_AMBIGUOUS_NOISE = re.compile(r"(?:風俗通|訛[\u3400-\u9fff][切反]|楚俗|民俗|世俗|流俗|習俗|風俗)")
+
+#: Mid-gloss explicit `正作X` / `本作X` pointer (e.g. `俗音非。正作扉。`).
+_MID_STANDARD = re.compile(r"(?:^|[。，；\s])(?:正|本)作([\u3400-\u9fff\uf900-\ufaff\U00020000-\U0003ffff])(?:[。，；\s]|$)")
 
 #: Longkan forward-buffer cues (glosses that open a variant run ending at 正/今).
-_LONGKAN_FORWARD = re.compile(r"^(?:俗|或作|或|訛|誤|通|古文|古|省)(?:[。，、；\s]|$)")
+_LONGKAN_FORWARD = re.compile(r"^(?:[二三四五六七八九]?俗|或作|或|訛|誤|通|古文|古|省)(?:[。，、；\s]|$)")
+_LONGKAN_BACKWARD = re.compile(r"^(?:古文[。，、\s]*)?(?:上同|同上|同前)(?![切反音韻])")
 _LONGKAN_CLOSE = re.compile(r"^(?:正|今)(?:[。，、；\s音]|$)")
 _LONGKAN_COUNT = re.compile(r"[二三四五六七八九十][。．]?$")
+
+#: Kangxi gloss citation prefix (e.g. `廣韻集韻韻會𡘋`, `字彚補`, `玉篇集韻𡘋`).
+_KX_CITE = (
+    r"^(?:(?:唐韻|廣韻|集韻|韻會|韻㑹|正韻|字彙|字彚|字彙補|字彚補|正字通|說文|説文|玉篇|"
+    r"篇海|類篇|龍龕|海篇|五音集韻|切韻|六書正譌|六書故|𡘋|並|竝|亦|又|皆|按|註|\s)*)"
+)
+_KX_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("same_as", re.compile(_KX_CITE + r"同([\u3400-\u9fff\uf900-\ufaff\U00020000-\U0003ffff])(?:[字。，；\s註詳]|$)")),
+    ("same_as", re.compile(_KX_CITE + r"與([\u3400-\u9fff\uf900-\ufaff\U00020000-\U0003ffff])同")),
+    ("ancient_of", re.compile(_KX_CITE + r"(?:古文|籀文|篆文)([\u3400-\u9fff\uf900-\ufaff\U00020000-\U0003ffff])字")),
+    ("vulgar_of", re.compile(_KX_CITE + r"(?:俗|訛|譌|省文)([\u3400-\u9fff\uf900-\ufaff\U00020000-\U0003ffff])字")),
+    ("standard_form", re.compile(_KX_CITE + r"([\u3400-\u9fff\uf900-\ufaff\U00020000-\U0003ffff])(?:本|正)字")),
+    ("vulgar_of", re.compile(_KX_CITE + r"([\u3400-\u9fff\uf900-\ufaff\U00020000-\U0003ffff])(?:之)?(?:俗|訛|譌)字")),
+    ("ancient_of", re.compile(_KX_CITE + r"([\u3400-\u9fff\uf900-\ufaff\U00020000-\U0003ffff])(?:古|俗|訛|譌)作([\u3400-\u9fff\uf900-\ufaff\U00020000-\U0003ffff])")),
+)
 
 #: Ganlu Zishu explicit pair/triple markers.
 _GANLU_PAIR = re.compile(r"^[並竝]?上[俗通訛誤]下正")
@@ -180,6 +202,10 @@ def _classify_backward_relation(clean: str) -> str:
     return "same_as"
 
 
+def _has_ambiguous_cue(gloss: str) -> bool:
+    return bool(_AMBIGUOUS_CUES.search(_AMBIGUOUS_NOISE.sub("", gloss or "")))
+
+
 def _explicit_target(gloss: str) -> tuple[str, str] | None:
     """If `gloss` explicitly names a target character (`同X`, `正作X`, `俗X字`, `X之俗字`, `古文X`), return `(relation, target)`."""
     text = (gloss or "").strip().lstrip("（(〔[")
@@ -192,6 +218,11 @@ def _explicit_target(gloss: str) -> tuple[str, str] | None:
             if relation == "same_as" and target in _SAME_AS_LEXICAL_STOP:
                 continue
             return relation, target
+    m_mid = _MID_STANDARD.search(text)
+    if m_mid:
+        target = m_mid.group(1)
+        if is_cjk(target) and target not in _META_STOP:
+            return "standard_form", target
     return None
 
 
@@ -413,6 +444,96 @@ def read_kanripo(source: str, folder: Path) -> list[DictEntry]:
     return out
 
 
+#: Section start `(page, entry)` -> Kangxi volume number (matching `cut_stream_headwords.py`).
+_KANGXI_VOL_BOUNDS: tuple[tuple[tuple[int, int], str], ...] = (
+    ((75, 1), "2"), ((91, 1), "3"), ((146, 5), "4"), ((171, 1), "5"),
+    ((223, 1), "6"), ((254, 22), "7"), ((281, 11), "8"), ((307, 1), "9"),
+    ((356, 1), "10"), ((375, 1), "11"), ((416, 28), "12"), ((477, 1), "13"),
+    ((489, 1), "14"), ((509, 1), "15"), ((565, 1), "16"), ((603, 1), "17"),
+    ((665, 1), "18"), ((705, 27), "19"), ((725, 1), "20"), ((755, 24), "21"),
+    ((839, 20), "22"), ((877, 1), "23"), ((944, 26), "24"), ((973, 1), "25"),
+    ((1017, 1), "26"), ((1076, 19), "27"), ((1111, 1), "28"), ((1133, 1), "29"),
+    ((1204, 1), "30"), ((1267, 42), "31"), ((1295, 1), "32"), ((1345, 1), "33"),
+    ((1399, 1), "34"), ((1433, 1), "35"), ((1465, 1), "36"), ((1518, 36), "37"),
+    ((1539, 1), "39"),
+)
+
+_KX_ENTRY_RE = re.compile(
+    r"(?:[\)\u3000\n]|^)(?:[一二三四五六七八九十廿卅]{1,3}\u3000*)?"
+    r"([\u3400-\u9fff\uf900-\ufaff\U00020000-\U000323af])"
+    r"(?:古文[^\(\n]{1,12}\u3000*)?"
+    r"\(((?:唐韻|廣韻|集韻|韻會|韻㑹|正韻|字彙|字彚|正字通|說文|説文|玉篇|篇海|類篇|龍龕|海篇|五音|改併|切韻|俗|同|補|音|按|註|本|或|古)[^)]{0,240})\)"
+)
+
+
+def read_kangxi(kr_dir: Path, ucd_unihan_dir: Path) -> list[DictEntry]:
+    """Read 康熙字典 (`KR1j0048`) paired with Unihan `kKangXi` indices (`kx-{pg:04d}-{idx:02d}`)."""
+    dict_file = ucd_unihan_dir / "Unihan_DictionaryIndices.txt"
+    irg_file = ucd_unihan_dir / "Unihan_IRGSources.txt"
+    if not dict_file.is_file():
+        return []
+
+    kx_val = re.compile(r"^(\d+)\.(\d{2})0$")
+    by_pos: dict[tuple[int, int], tuple[int, str]] = {}
+    for ln in dict_file.read_text(encoding="utf-8").splitlines():
+        if "\tkKangXi\t" not in ln:
+            continue
+        cp, _, val = ln.split("\t", 2)
+        m = kx_val.match(val.strip())
+        if m:
+            code = int(cp.split("+")[1], 16)
+            key = (int(m.group(1)), int(m.group(2)))
+            prev = by_pos.get(key)
+            if prev is None or (0xF900 <= prev[0] <= 0xFAFF and not (0xF900 <= code <= 0xFAFF)):
+                by_pos[key] = (code, chr(code))
+    if irg_file.is_file():
+        gkx_val = re.compile(r"^GKX-(\d+)\.(\d{2})$")
+        for ln in irg_file.read_text(encoding="utf-8").splitlines():
+            if "\tkIRG_GSource\tGKX-" not in ln:
+                continue
+            cp, _, val = ln.split("\t", 2)
+            m = gkx_val.match(val.strip())
+            if m:
+                code = int(cp.split("+")[1], 16)
+                key = (int(m.group(1)), int(m.group(2)))
+                if key not in by_pos:
+                    by_pos[key] = (code, chr(code))
+
+    bound_keys = [b[0] for b in _KANGXI_VOL_BOUNDS]
+    vol_char_to_ids: dict[tuple[str, str], list[str]] = {}
+    for (pg, idx), (_, ch) in sorted(by_pos.items()):
+        pos = bisect_left(bound_keys, (pg, idx + 1)) - 1
+        vol = _KANGXI_VOL_BOUNDS[max(0, pos)][1]
+        vol_char_to_ids.setdefault((vol, ch), []).append(f"kx-{pg:04d}-{idx:02d}")
+
+    out: list[DictEntry] = []
+    seen_ids: set[str] = set()
+    for fp in sorted(kr_dir.glob("KR*_*.txt")):
+        m_vol = fp.stem.rsplit("_", 1)[-1]
+        if not m_vol.isdigit() or int(m_vol) <= 1:
+            continue
+        vol = str(int(m_vol))
+        lines = [ln for ln in fp.read_text(encoding="utf-8").splitlines()
+                 if not ln.startswith("#") and not ln.startswith("<pb:")]
+        body = "\n".join(lines).replace("¶", "")
+        for m in _KX_ENTRY_RE.finditer(body):
+            head = m.group(1)
+            gloss = m.group(2).strip()
+            eids = vol_char_to_ids.get((vol, head))
+            if not eids or len(eids) != 1 or eids[0] in seen_ids:
+                continue
+            seen_ids.add(eids[0])
+            out.append(DictEntry(
+                source="kangxi-zidian",
+                entry_id=eids[0],
+                char=head,
+                gloss=gloss,
+                volume=vol,
+                section=vol,
+            ))
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Deterministic gloss extraction
 # ---------------------------------------------------------------------------
@@ -518,16 +639,56 @@ def _extract_ganlu(entries: list[DictEntry], stats: dict[str, int]) -> tuple[lis
     return links, ambiguous
 
 
+def _extract_kangxi(entries: list[DictEntry], stats: dict[str, int]) -> tuple[list[GraphemeLink], list[AmbiguousEntry]]:
+    """康熙字典: explicit cited-dictionary variant glosses (`廣韻集韻韻會𡘋同萬`, `字彚補古文下字`, `玉篇集韻𡘋呵本字`)."""
+    links: list[GraphemeLink] = []
+    ambiguous: list[AmbiguousEntry] = []
+    for e in entries:
+        gloss = e.gloss.strip()
+        matched = False
+        for rel, pat in _KX_PATTERNS:
+            m = pat.match(gloss)
+            if not m:
+                continue
+            target = m.group(1)
+            # For `X古作Y`, confirm Y is this entry's own headword.
+            if m.lastindex and m.lastindex >= 2 and m.group(2) != e.char:
+                continue
+            if not is_cjk(target):
+                continue
+            if rel == "same_as" and (target in _META_STOP or target in _SAME_AS_LEXICAL_STOP):
+                continue
+            if rel != "same_as" and target in (_META_STOP - {"上", "下", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "古", "今", "文", "正", "同", "本"}):
+                continue
+            lnk = _make_link(e, target, rel, "kangxi-gloss", stats=stats)
+            if lnk:
+                links.append(lnk)
+            matched = True
+            break
+        if not matched:
+            exp = _explicit_target(gloss)
+            if exp:
+                rel, tgt = exp
+                lnk = _make_link(e, tgt, rel, "explicit-gloss", stats=stats)
+                if lnk:
+                    links.append(lnk)
+            elif _has_ambiguous_cue(gloss):
+                ambiguous.append(AmbiguousEntry(e.source, e.entry_id, e.char, "", "", (), e.gloss, "kangxi-cue"))
+    return links, ambiguous
+
+
 def _extract_longkan(entries: list[DictEntry], stats: dict[str, int]) -> tuple[list[GraphemeLink], list[AmbiguousEntry]]:
-    """龍龕手鏡: forward-closing `俗`/`或作` runs ending in `正`/`今`, plus multi-char fields."""
+    """龍龕手鏡: forward-closing `俗`/`或作` runs ending in `正`/`今`, backward `同上`, and multi-char fields."""
     links: list[GraphemeLink] = []
     ambiguous: list[AmbiguousEntry] = []
     buf: list[tuple[DictEntry, str]] = []
     prev_section = ""
+    last_anchor: str | None = None
 
     for idx, e in enumerate(entries):
         if e.section != prev_section:
             buf.clear()
+            last_anchor = None
             prev_section = e.section
 
         # Multi-headword cell (e.g. `鏞銿 | 音容。大鍾也。二。`): trailing chars link to first char.
@@ -548,10 +709,11 @@ def _extract_longkan(entries: list[DictEntry], stats: dict[str, int]) -> tuple[l
                     lnk = _make_link(b_entry, e.char, b_rel, "longkan-forward-run", stats=stats)
                     if lnk:
                         links.append(lnk)
+                last_anchor = e.char
             buf.clear()
             continue
 
-        # Buffer opening/continuing a forward variant run (`俗。`, `或作。`, etc.).
+        # Buffer opening/continuing a forward variant run (`俗。`, `三俗`, `或作。`, etc.).
         if _LONGKAN_FORWARD.match(gloss) and len(clean) <= 6:
             buf.append((e, _classify_backward_relation(clean)))
             if len(buf) > 8:
@@ -569,7 +731,16 @@ def _extract_longkan(entries: list[DictEntry], stats: dict[str, int]) -> tuple[l
                 links.append(lnk)
             continue
 
-        if _AMBIGUOUS_CUES.search(gloss):
+        if last_anchor and _LONGKAN_BACKWARD.match(gloss):
+            lnk = _make_link(e, last_anchor, _classify_backward_relation(clean), "longkan-backward-gloss", stats=stats)
+            if lnk:
+                links.append(lnk)
+            continue
+
+        if is_cjk(e.char):
+            last_anchor = e.char
+
+        if _has_ambiguous_cue(gloss):
             prev_ch = entries[idx - 1].char if idx > 0 else ""
             next_ch = entries[idx + 1].char if idx + 1 < len(entries) else ""
             ambiguous.append(AmbiguousEntry(e.source, e.entry_id, e.char, prev_ch, next_ch, e.run_chars, e.gloss, "longkan-cue"))
@@ -595,6 +766,11 @@ def extract_links(entries: list[DictEntry]) -> tuple[list[GraphemeLink], list[Am
         return links, ambiguous, stats
     if source == "longkan-shoujing":
         links, ambiguous = _extract_longkan(entries, stats)
+        stats["links"] = len(links)
+        stats["ambiguous"] = len(ambiguous)
+        return links, ambiguous, stats
+    if source == "kangxi-zidian":
+        links, ambiguous = _extract_kangxi(entries, stats)
         stats["links"] = len(links)
         stats["ambiguous"] = len(ambiguous)
         return links, ambiguous, stats
@@ -672,7 +848,7 @@ def extract_links(entries: list[DictEntry]) -> tuple[list[GraphemeLink], list[Am
         if is_cjk(e.char):
             last_anchor = e.char
 
-        if e.ref_hint == "上" or _AMBIGUOUS_CUES.search(gloss):
+        if e.ref_hint == "上" or _has_ambiguous_cue(gloss):
             ambiguous.append(AmbiguousEntry(e.source, e.entry_id, e.char, prev_ch, next_ch, e.run_chars, e.gloss, "ambiguous-cue"))
 
     stats["links"] = len(links)
@@ -815,5 +991,10 @@ def discover_sources(cache: Path) -> dict[str, Callable[[], list[DictEntry]]]:
         kr_dir = cache / "kanripo" / kr_id
         if kr_dir.exists():
             found[source_id] = lambda s=source_id, d=kr_dir: read_kanripo(s, d)
+
+    kx_dir = cache / "kanripo" / "KR1j0048"
+    unihan_dir = cache / "ucd" / "unihan"
+    if kx_dir.exists() and (unihan_dir / "Unihan_DictionaryIndices.txt").exists():
+        found["kangxi-zidian"] = lambda kd=kx_dir, ud=unihan_dir: read_kangxi(kd, ud)
 
     return found
