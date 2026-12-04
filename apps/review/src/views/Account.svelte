@@ -5,13 +5,14 @@
   import { useSession } from '../lib/session.svelte.js'
   import { isPaused } from '../lib/busy.svelte.js'
   import { availableTimezones, browserTimezone, loadPreferences, preferences, savePreferences } from '../lib/preferences.svelte.js'
+  import { number } from '../lib/client.js'
   import { t, formatDateTime, localize } from '../lib/i18n.svelte.js'
   import ProviderIcon from '$components/ProviderIcon.svelte'
   import SignIn from '$components/SignIn.svelte'
   const session = useSession()
   const NAMES = { github: 'GitHub', google: 'Google', discord: 'Discord', line: 'LINE', kakao: 'Kakao' }
   let name = $state(''), accounts = $state([]), keys = $state([]), sessions = $state([]), current = $state('')
-  let connected = $state({}), loaded = $state(false), busy = $state(''), error = $state(''), notice = $state(''), canPasskey = $state(false), email = $state('')
+  let connected = $state({}), standing = $state(null), loaded = $state(false), busy = $state(''), error = $state(''), notice = $state(''), canPasskey = $state(false), email = $state('')
   const user = $derived(session.state.user)
   const prefs = $derived(preferences())
   const timezones = availableTimezones()
@@ -31,10 +32,12 @@
 
   async function load() {
     const client = await authClient()
-    const [mine, listed, open, now, who] = await Promise.all([client.listAccounts(), client.passkey.listUserPasskeys(), client.listSessions(), client.getSession(),
+    const [mine, listed, open, now, who, rank] = await Promise.all([client.listAccounts(), client.passkey.listUserPasskeys(), client.listSessions(), client.getSession(),
       fetch('/api/account/connections').then(response => response.ok ? response.json() : { items: [] }).catch(() => ({ items: [] })),
+      fetch('/api/ranking/me').then(response => response.ok ? response.json() : { standing: null }).catch(() => ({ standing: null })),
       loadPreferences(user, true)])
     connected = Object.fromEntries(who.items.map(item => [item.provider, item]))
+    standing = rank.standing ?? null
     accounts = (mine.data ?? []).filter(account => account.providerId !== 'credential')
     keys = listed.data ?? []
     sessions = (open.data ?? []).sort((a, b) => (b.updatedAt > a.updatedAt ? 1 : -1))
@@ -126,6 +129,27 @@
     {#if error}<p class="error-message" role="alert">{error}</p>{/if}
     {#if notice}<p class="replaced-note" role="status">{notice}</p>{/if}
     {#if !loaded}<div class="account-card"><div class="account-loading shimmer"></div></div>{:else}
+
+    {#if prefs.gamification_ui && standing && standing.all_total > 0}
+      <div class="account-card account-standing">
+        <div class="account-card-head">
+          <h2>{t('account.standing.title')}</h2>
+          <a class="quiet-link" href={localize('/ranking')}>{t('ranking.strip.all')} ↗</a>
+        </div>
+        <div class="standing-summary">
+          <span class="standing-place">{standing.place ? `#${number(standing.place)}` : '—'}</span>
+          <span class="standing-total">{t('ranking.total', { count: standing.all_total })}</span>
+          {#if standing.hidden}<span class="standing-hidden">{t('ranking.me.hidden')}</span>{/if}
+        </div>
+        <dl class="standing-breakdown">
+          {#if standing.reviews > 0}<div><dt>{t('ranking.kind.reviews')}</dt><dd>{number(standing.reviews)}</dd></div>{/if}
+          {#if standing.written_forms > 0}<div><dt>{t('ranking.kind.written_forms')}</dt><dd>{number(standing.written_forms)}</dd></div>{/if}
+          {#if standing.form_decisions > 0}<div><dt>{t('ranking.kind.form_decisions')}</dt><dd>{number(standing.form_decisions)}</dd></div>{/if}
+          {#if standing.claims > 0}<div><dt>{t('ranking.kind.claims')}</dt><dd>{number(standing.claims)}</dd></div>{/if}
+          {#if standing.rulings > 0}<div><dt>{t('ranking.kind.rulings')}</dt><dd>{number(standing.rulings)}</dd></div>{/if}
+        </dl>
+      </div>
+    {/if}
 
     <div class="account-card">
       <h2>{t('account.picture.title')}</h2>
@@ -274,4 +298,12 @@
   .pref-tz-row { flex-wrap: wrap; gap: 8px 12px; }
   .pref-tz-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .pref-tz-controls select { font-size: 12px; padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink); max-width: 240px; }
+  .standing-summary { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+  .standing-place { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--accent); }
+  .standing-total { font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .standing-hidden { font-size: 11px; color: var(--muted); }
+  .standing-breakdown { display: flex; flex-wrap: wrap; gap: 10px 18px; margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
+  .standing-breakdown div { display: flex; align-items: baseline; gap: 6px; font-size: 12px; }
+  .standing-breakdown dt { color: var(--muted); }
+  .standing-breakdown dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 500; }
 </style>

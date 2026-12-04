@@ -25,6 +25,7 @@
   import ScriptLine from '../components/ScriptLine.svelte'
   import { catalogue, character, cropPixels, randomSeed, request, remember, stored, number, suggestionsFor } from '../lib/client.js'
   import { cropDetails } from '../lib/cropDetails.js'
+  import { preferences } from '../lib/preferences.svelte.js'
   import { keptCrops, keptState, keyOf } from '../lib/outbox.svelte.js'
   import {
     confirmedCharacter, confirmationPlan,
@@ -1317,9 +1318,10 @@
   </div><ContributionTerms /></div>{/if}
 </section>
 
-{#if savedNotice}<div class="save-toast quiz-saved" role="status">✓ {savedNotice}</div>{/if}
+{#if savedNotice}<div class="save-toast quiz-saved" role="status"><span>✓ {savedNotice}</span>{#if preferences().gamification_ui}<a class="toast-ranking-link" href={localize('/ranking')}>{t('ranking.overline')} ↗</a>{/if}</div>{/if}
 <style>
   .update-notice{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:13px 16px;margin-bottom:20px;border-radius:7px;background:var(--accent-light);color:var(--accent);font-size:13px}
+  .toast-ranking-link{margin-left:10px;padding-left:10px;border-left:1px solid currentColor;opacity:.85;white-space:nowrap}.toast-ranking-link:hover{opacity:1}
   .update-notice button{white-space:nowrap;background:transparent;color:inherit;border-color:currentColor;font-size:12px}
   .quiz-heading-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
   .review-material{display:flex;align-items:center;gap:10px;margin:0 0 20px;font-size:12px;color:var(--muted)}
