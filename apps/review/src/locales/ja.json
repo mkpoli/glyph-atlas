@@ -1427,8 +1427,6 @@
   "app.skipToContent": "本文へ移動",
   "shortcuts.label": "キーボードショートカット",
   "shortcuts.save": "確定・保存",
-  "shortcuts.navigate": "前・次の切り出し",
   "shortcuts.forms": "字形を選ぶ",
-  "shortcuts.issues": "問題を報告",
   "datasets.kaggle": "Kaggle"
 }
