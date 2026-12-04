@@ -53,7 +53,7 @@
   import { character as layerCharacter, occurrences, candidates as layerCandidates, gallery as layerGallery, decades, bookGallery as layerBooks } from '../lib/layers.js'
   import { t, around, withText, localName, locale, localize, delocalize, formatNumber, formatCompactNumber } from '../lib/i18n.svelte.js'
   import { SearchGroups, groupOf } from '../lib/searchGroups.svelte.js'
-  import { collectionAddress, expandFor, galleryAddress, galleryPage, graphemeAddress, graphemeOf, structureAddress } from '../lib/addresses.js'
+  import { collectionAddress, expandFor, galleryAddress, galleryPage, graphemeAddress, graphemeOf, readDisplayParams, structureAddress } from '../lib/addresses.js'
   import { structureDetail } from '../lib/layers.js'
   import { corpusScope, bookPage, bookScope, styleCounts, BOOK_MORE_PER, bookRemaining, nextEmptyBook } from '../lib/gallery.js'
   import { keyText } from '../lib/codePoints.js'
@@ -88,17 +88,19 @@
   // Set once the view runs in the browser: a page without scripts never loads its rows, so it is not busy.
   let mounted = $state(false)
   onMount(() => { mounted = true })
+  const urlDisplay = untrack(() => readDisplayParams(page.url.searchParams))
   // The Flagged view hides crops already reviewed in the inspector by default; the choice is
-  // remembered across visits.
-  let showReported = $state(stored('atlas.showReported', false))
+  // remembered across visits, and an explicit URL param overrides it.
+  let showReported = $state(urlDisplay.reported ? urlDisplay.reported === 'show' : stored('atlas.showReported', false))
   function toggleReported() {
     showReported = !showReported
     remember('atlas.showReported', showReported)
+    showInAddress()
     load()
   }
   // Crops the alignment repair withheld are left out of browsing unless asked for; the choice is
   // remembered too. The Flagged view always shows them.
-  let showWithheld = $state(stored('atlas.showWithheld', false))
+  let showWithheld = $state(urlDisplay.withheld ? urlDisplay.withheld === 'show' : stored('atlas.showWithheld', false))
   function toggleWithheld() {
     showWithheld = !showWithheld
     remember('atlas.showWithheld', showWithheld)
@@ -108,7 +110,7 @@
   // Crops already reviewed (confirmed, flagged or hard to read) can be left out of the gallery, so what
   // still needs work is all there is to see and select; the choice is remembered. The Flagged view lists
   // only such crops, so it shows them all. A crop leaves as soon as it is reviewed.
-  let hideReviewed = $state(stored('atlas.hideReviewed', false))
+  let hideReviewed = $state(urlDisplay.reviewed ? urlDisplay.reviewed === 'hide' : stored('atlas.hideReviewed', false))
   // A pair or trigram is reviewed when every crop of its place is.
   const reviewed = item => item.origin === 'run' ? Boolean(item.crops?.length) && item.crops.every(reviewed)
     : (state => state === 'checked' || waiting(state))(tileState(item))
@@ -118,6 +120,7 @@
     hideReviewed = !hideReviewed
     remember('atlas.hideReviewed', hideReviewed)
     if (hideReviewed) bookAutoLoads = new Map()
+    showInAddress()
     // A crop or run no longer shown is no longer chosen, and a range starts again.
     const shown = new Set([...display, ...runTiles.filter(run => run.at < display.length)].map(item => item.id))
     selected = new Set([...selected].filter(id => shown.has(id))); anchor = null
@@ -171,15 +174,32 @@
    * grapheme's with what it is narrowed to, or the collection with its search and filters. The view changes what it
    * shows in place and rewrites the address to match, so typing never leaves the page.
    */
+  const displayOptions = () => ({
+    reviewed: !flagged && hideReviewed ? 'hide' : '',
+    withheld: !flagged && showWithheld ? 'show' : '',
+    layout: layout === 'grid' ? 'grid' : '',
+    ink: ink === 'bw' ? 'bw' : '',
+  })
   const shownAddress = () => structure
-    ? structureAddress(structure.id, picked?.code_point)
+    ? structureAddress(structure.id, picked?.code_point, displayOptions())
     : picked?.code_point
-      ? galleryAddress(picked, expand, { visual, style, ...(expand === 'variants' ? {} : { order: dateOrder, years: yearRange }) })
+      ? galleryAddress(picked, expand, { visual, style, ...(expand === 'variants' ? {} : { order: dateOrder, years: yearRange }), ...displayOptions() })
       // Text still being chosen from the candidate list is not a search yet.
-      : collectionAddress({ q: choosing ? '' : query.trim(), grapheme, work, group: filter })
+      : collectionAddress({ q: choosing ? '' : query.trim(), grapheme, work, group: filter, ...displayOptions() })
   function showInAddress() {
     // While a crop is open the address is the crop's; the list's own entry keeps the list's.
-    if (!addressed || page.state.inspect) return
+    if (page.state.inspect) return
+    if (flagged) {
+      const query = new URLSearchParams(Object.entries({
+        reported: showReported ? 'show' : '',
+        layout: layout === 'grid' ? 'grid' : '',
+        ink: ink === 'bw' ? 'bw' : '',
+      }).filter(([, value]) => value))
+      const target = location.pathname + (query.size ? '?' + query : '')
+      if (location.pathname + location.search !== target) replaceState(target, page.state)
+      return
+    }
+    if (!addressed) return
     const [path, search = ''] = shownAddress().split('?')
     const target = localize(path) + (search && '?' + search)
     // A shallow rewrite leaves `page.url` as it was loaded, so the address bar is what is compared.
@@ -489,6 +509,11 @@
   function layOut(value) {
     layout = value; remember(LAYOUT_KEY, value)
     document.documentElement.dataset.gallery = value
+    showInAddress()
+  }
+  function setInk(value) {
+    onink(value)
+    tick().then(showInAddress)
   }
   const collageRules = `<style>${collageStyle()}</style>`
   // The tile size is the reader's too, remembered and set on the document the same way.
@@ -1506,8 +1531,20 @@
     if (path + location.search === shownAddress() && !picking()) return
     const named = galleryPage(path), wanted = new URLSearchParams(location.search)
     const asked = name => wanted.get(name) ?? '', scope = wanted.get('scope')
+    const askedDisplay = readDisplayParams(wanted)
+    let withheldChanged = false
+    if (askedDisplay.reviewed) hideReviewed = askedDisplay.reviewed === 'hide'
+    if (askedDisplay.withheld) {
+      const nextWithheld = askedDisplay.withheld === 'show'
+      if (nextWithheld !== showWithheld) { showWithheld = nextWithheld; withheldChanged = true }
+    }
+    if (askedDisplay.layout && askedDisplay.layout !== layout) {
+      layout = askedDisplay.layout
+      document.documentElement.dataset.gallery = layout
+    }
+    if (askedDisplay.ink && askedDisplay.ink !== ink) onink(askedDisplay.ink)
     if (named) {
-      const widened = expandFor(named.of, scope), narrowed = style !== asked('style') || dateOrder !== asked('order') || yearRange !== asked('years') || visual !== asked('visual')
+      const widened = expandFor(named.of, scope), narrowed = withheldChanged || style !== asked('style') || dateOrder !== asked('order') || yearRange !== asked('years') || visual !== asked('visual')
       style = asked('style'); dateOrder = asked('order')
       if (named.codePoint !== picked?.code_point) return pick({ code_point: named.codePoint }, named.of, scope, asked('years'))
       yearRange = asked('years')
@@ -1516,14 +1553,20 @@
       else if (narrowed) { visual = asked('visual'); load() }
     } else if (path === '/') {
       const q = wanted.get('q') ?? '', g = wanted.get('grapheme') ?? '', w = wanted.get('work') ?? '', group = wanted.get('group') ?? 'all'
-      if (!picking() && !picked && q === query.trim() && g === grapheme && w === work && group === filter) return
+      if (!withheldChanged && !picking() && !picked && q === query.trim() && g === grapheme && w === work && group === filter) return
       clearTimeout(searchTimer); pickId += 1; choosing = false
       visual = ''; analysis = null; familyTotal = null; unassignedCount = null
       picked = null; expand = 'none'; structure = null; local = []; corpus = []; corpusTotal = 0; corpusAfter = null; localAfter = null; localAnswered = false
       split = null; query = q; grapheme = g; work = w; filter = group; load()
     }
   }
-  onMount(() => { layout = storedLayout(); zoom = storedZoom() })
+  onMount(() => {
+    layout = urlDisplay.layout ?? storedLayout()
+    document.documentElement.dataset.gallery = layout
+    if (urlDisplay.ink && urlDisplay.ink !== ink) onink(urlDisplay.ink)
+    zoom = storedZoom()
+    tick().then(showInAddress)
+  })
   // Leaving, the view keeps what it shows (`lib/keptViews.js`); coming Back to that history entry, it
   // shows the same crops in the same places, and reads again only what had not arrived when it was left.
   // It is kept under the entry the view opened on, and the one a crop open over it took; one kept with
@@ -1535,7 +1578,7 @@
     yearRange, decadeCounts, decadesFor: decadeCounts ? decadesFor : '', localStyles, corpusStyles, corpusAnswered, split, sample, sampleFault,
     collection, groupStats, localWithheld, cropCounts, countsAsked: Boolean(cropCounts), runs, runsFailed, runsFor: runs || runsFailed ? runsFor : null,
     runKind, homeRuns, scattered, scatteredFor: scattered.length ? scatteredFor : null, charRuns,
-    charRunsFor: charRuns?.char === charRunsFor ? charRunsFor : '', confirmedHere, showWithheld, scrollY })
+    charRunsFor: charRuns?.char === charRunsFor ? charRunsFor : '', confirmedHere, showWithheld, hideReviewed, scrollY })
   beforeNavigate(navigation => {
     if (!addressed) return
     const state = picking() ? null : display.length && (!loading || growing) ? capture() : picked ? null : { seed, showWithheld, partial: true }
@@ -1553,7 +1596,7 @@
     collection = back.collection; groupStats = back.groupStats ?? groupStats; localWithheld = back.localWithheld; cropCounts = back.cropCounts;
     countsAsked = back.countsAsked; runs = back.runs; runsFailed = back.runsFailed; runsFor = back.runsFor;
     runKind = back.runKind; homeRuns = back.homeRuns; scattered = back.scattered; scatteredFor = back.scatteredFor;
-    charRuns = back.charRuns; charRunsFor = back.charRunsFor; confirmedHere = back.confirmedHere;
+    charRuns = back.charRuns; charRunsFor = back.charRunsFor; confirmedHere = back.confirmedHere; if (back.hideReviewed !== undefined) hideReviewed = back.hideReviewed;
     loading = false; reach = untrack(() => display.length)
   }
   const kept = untrack(() => addressed) ? keptView() : null
@@ -1592,7 +1635,7 @@
   }
   onMount(() => { if (restored ? restored.data?.categories?.length : !opened && !(first && !first.result.categories?.length)) return; readSummary(); return () => summaryRequest?.abort() })
   // The crop count is read again every half minute while the tab is in view; a hidden tab waits.
-  onMount(() => { const redirected = !back && first ? openEmptyGrapheme(first.result) || openSplit(first.result) : false; if (!collection) readCollection(); if (!groupStats) readGroupStats(); if (back?.partial || !restored && (!first && !opened || showWithheld && !flagged)) load(); if (addressed && !redirected) followAddress(); const timer = setInterval(() => { if (!document.hidden) { readCollection(); readGroupStats() } }, 30000); return () => { closed = true; clearInterval(timer); clearTimeout(searchTimer); catalogueRequest?.abort() } })
+  onMount(() => { const redirected = !back && first ? openEmptyGrapheme(first.result) || openSplit(first.result) : false; if (!collection) readCollection(); if (!groupStats) readGroupStats(); const ssrWithheld = Boolean(opened?.withheldShown ?? first?.withheldShown); if (back?.partial || !restored && (!first && !opened || showWithheld !== ssrWithheld && !flagged)) load(); if (addressed && !redirected) followAddress(); const timer = setInterval(() => { if (!document.hidden) { readCollection(); readGroupStats() } }, 30000); return () => { closed = true; clearInterval(timer); clearTimeout(searchTimer); catalogueRequest?.abort() } })
   // Widening is the reader's choice and only it reloads the gallery; picking a character resets the
   // widening itself and loads once through `pick`.
   // The first run is the widening the page opened with, already loaded.
@@ -1730,7 +1773,7 @@
   {#if split}<div class="split-term"><span>{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}<ScriptText text={split.term} />{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}</span>
     <div class="split-tabs" role="group" aria-label={t('explore.byCharacter')}>{#each split.parts as part}<button type="button" aria-pressed={split.active === part} onclick={() => openPart(part)}><ScriptText text={part} /></button>{/each}</div></div>{/if}
   {#if picked}
-    <CharacterChips card={picked} bind:expand {structure} narrowed={{ style, ...(expand === 'variants' ? {} : { order: dateOrder === 'structure' ? '' : dateOrder, years: yearRange }) }} />
+    <CharacterChips card={picked} bind:expand {structure} narrowed={{ style, ...(expand === 'variants' ? {} : { order: dateOrder === 'structure' ? '' : dateOrder, years: yearRange }), ...displayOptions() }} />
     {#if charRuns?.char === picked.char && charRuns.items.length}<RunStrip runs={charRuns.items} heading={t('explore.runs.with', { char: picked.char })} />{/if}
     {#if !structure && (styled || style)}<StyleFilter counts={styles} value={style} onchange={value => { style = value; load() }} />{/if}
     {#if !structure && picked && expand !== 'variants'}<PeriodFilter counts={decadeCounts} value={yearRange} order={dateOrder} byStructure={expand === 'grapheme'} jiboOrder={kanaGrapheme} onchange={value => { yearRange = value; load() }} onorder={value => { const wasBook = dateOrder === 'book'; dateOrder = value; if (value === 'book' || value === 'structure') visual = ''; if (wasBook || value === 'book' || value === 'year' || !value) load() }} />{/if}
@@ -1759,7 +1802,7 @@
   <!-- Display options and gallery-level actions sit directly above the tiles they control. -->
   <div class="toolbar-view">
     <div class="view-settings">
-      <ImageStyleToggle {ink} onchange={onink} />
+      <ImageStyleToggle {ink} onchange={setInk} />
       <div class="layout-toggle" role="group" aria-label={t('explore.layout.label')}>
         {#each [['collage', () => t('explore.layout.collage')], ['grid', () => t('explore.layout.grid')]] as [value, text]}<button class:active={layout === value} aria-pressed={layout === value} onclick={() => layOut(value)}>{text()}</button>{/each}
       </div>
