@@ -68,6 +68,7 @@ export const STAGES = [
     { title: '類篇', by: '司馬光等', editions: [
       { edition: '清初毛氏汲古閣影宋抄本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY100362 類篇 宋司馬光等撰 清初毛氏汲古閣影宋抄本.pdf'), source: 'leipian-zhsy', status: 'published' },
       { edition: '清康熙四十五年（1706）揚州詩局刻本', holder: '天津圖書館', href: commons('NLC892-GBZX0301012293-286461 類篇四十五卷 十卷 第1冊.pdf'), source: 'leipian-qing', status: 'published' },
+      { edition: '清康熙四十五年（1706）揚州詩局刻本（二十四冊）', holder: NAJ, href: commons('NAJDA-278-0093_類篇1.pdf'), source: 'leipian-naj', status: 'published' },
       { edition: '清光緒二年（1876）歸安姚覲元川東官舍刻本', holder: NLC, href: archive('nlc-892-312002104694-328181'), source: 'leipian-guangxu', status: 'published' }] },
     { title: '切韻', by: '陸法言', editions: [
       { edition: 'S.2071（切三）', holder: BL, status: 'planned' },
