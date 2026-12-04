@@ -5,6 +5,7 @@
   import IssuePicker from './IssuePicker.svelte'
   import CharacterSuggestions from './CharacterSuggestions.svelte'
   import { issueForKey, offersSuggestions, SKIP_KEY, NONE_KEY } from '../lib/issues.js'
+  import { isComposing } from '../lib/keyboard.js'
   let { issues = [], onissue, suggested = null, disabled = false, issuesDisabled = false, onskip, skipped = false,
     targetId = '', result = null, loading = false, contextResult = null, contextLoading = false,
     label = '', value = null, noneSelected = false, onchoose, element = $bindable(null), forms = null } = $props()
@@ -15,8 +16,8 @@
   // are the field's, and so are keys typed in the IDS editor; a review under an open dialog leaves them
   // to the dialog.
   function keydown(event) {
-    if (disabled || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
-    if (event.target.closest?.('input, textarea, select, [contenteditable="true"], .character-search, .ids-composer')) return
+    if (disabled || event.defaultPrevented || isComposing(event) || event.metaKey || event.ctrlKey || event.altKey) return
+    if (event.target.closest?.('input, textarea, select, [contenteditable="true"], .character-search, .ids-composer, .crop-viewport')) return
     // Only the topmost dialog's panel answers, or the page's when no dialog is open.
     const dialog = [...document.querySelectorAll('dialog[open]')].at(-1)
     if (dialog ? !dialog.contains(root) : root.closest('dialog')) return
