@@ -12,6 +12,7 @@ export type UserPreferences = {
   email_digest: boolean;
   timezone: string;
   seen_at: string | null;
+  featured_badge: string | null;
 };
 
 type PreferenceRow = {
@@ -24,6 +25,7 @@ type PreferenceRow = {
   email_digest: number;
   timezone: string;
   seen_at: string | null;
+  featured_badge: string | null;
 };
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
@@ -36,6 +38,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   email_digest: false,
   timezone: 'UTC',
   seen_at: null,
+  featured_badge: null,
 };
 
 const BOOL_FIELDS = [
@@ -78,12 +81,13 @@ function fromRow(row: PreferenceRow | null): UserPreferences {
     email_digest: Boolean(row.email_digest),
     timezone: row.timezone || 'UTC',
     seen_at: row.seen_at ?? null,
+    featured_badge: row.featured_badge ?? null,
   };
 }
 
 export async function getPreferences(env: Env, userId: string): Promise<UserPreferences> {
   const row = await env.ACCOUNTS.prepare(
-    `SELECT gamification_ui,public_ranking,public_badges,notify_awards,notify_work,notify_toasts,email_digest,timezone,seen_at
+    `SELECT gamification_ui,public_ranking,public_badges,notify_awards,notify_work,notify_toasts,email_digest,timezone,seen_at,featured_badge
      FROM user_preferences WHERE user=?`,
   ).bind(userId).first<PreferenceRow>();
   return fromRow(row ?? null);
@@ -107,9 +111,15 @@ export async function updatePreferences(
     if (!isValidTimezone(input.timezone)) throw new PreferencesError(400, 'Invalid IANA timezone.');
     next.timezone = input.timezone;
   }
+  if (Object.hasOwn(input, 'featured_badge')) {
+    const raw = input.featured_badge;
+    if (raw === null || raw === '') next.featured_badge = null;
+    else if (typeof raw === 'string' && /^[a-z0-9_]{1,64}$/.test(raw)) next.featured_badge = raw;
+    else throw new PreferencesError(400, 'Invalid featured_badge.');
+  }
   await env.ACCOUNTS.prepare(
-    `INSERT INTO user_preferences(user,gamification_ui,public_ranking,public_badges,notify_awards,notify_work,notify_toasts,email_digest,timezone,seen_at,updated_at)
-     VALUES(?,?,?,?,?,?,?,?,?,?,?)
+    `INSERT INTO user_preferences(user,gamification_ui,public_ranking,public_badges,notify_awards,notify_work,notify_toasts,email_digest,timezone,seen_at,featured_badge,updated_at)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
      ON CONFLICT(user) DO UPDATE SET
        gamification_ui=excluded.gamification_ui,
        public_ranking=excluded.public_ranking,
@@ -119,6 +129,7 @@ export async function updatePreferences(
        notify_toasts=excluded.notify_toasts,
        email_digest=excluded.email_digest,
        timezone=excluded.timezone,
+       featured_badge=excluded.featured_badge,
        updated_at=excluded.updated_at`,
   ).bind(
     userId,
@@ -131,6 +142,7 @@ export async function updatePreferences(
     next.email_digest ? 1 : 0,
     next.timezone,
     next.seen_at,
+    next.featured_badge,
     now,
   ).run();
   return next;
@@ -162,19 +174,19 @@ export async function hiddenFromRanking(env: Env, ids: Iterable<string | null | 
   return hidden;
 }
 
-/** Users among `ids` who opted in to displaying their badges publicly (`public_badges = 1`). */
-export async function publicBadgeUsers(env: Env, ids: Iterable<string | null | undefined>): Promise<Set<string>> {
+/** Users among `ids` who opted in to displaying their badges publicly (`public_badges = 1`), mapped to their optional `featured_badge`. */
+export async function publicBadgeUsers(env: Env, ids: Iterable<string | null | undefined>): Promise<Map<string, string | null>> {
   const unique = [...new Set([...ids].filter((id): id is string => Boolean(id)))];
   if (unique.length > MAX_IDS) throw new RangeError(`${unique.length} ids in one lookup; at most ${MAX_IDS}.`);
-  const allowed = new Set<string>();
+  const allowed = new Map<string, string | null>();
   if (!unique.length) return allowed;
   const parts: string[][] = [];
   for (let i = 0; i < unique.length; i += IN_LIST) parts.push(unique.slice(i, i + IN_LIST));
-  const results = await env.ACCOUNTS.batch<{ user: string }>(
+  const results = await env.ACCOUNTS.batch<{ user: string; featured_badge: string | null }>(
     parts.map(part => env.ACCOUNTS.prepare(
-      `SELECT user FROM user_preferences WHERE public_badges=1 AND user IN (${Array(part.length).fill('?').join(',')})`,
+      `SELECT user,featured_badge FROM user_preferences WHERE public_badges=1 AND user IN (${Array(part.length).fill('?').join(',')})`,
     ).bind(...part)),
   );
-  for (const { results: rows } of results) for (const row of rows) allowed.add(row.user);
+  for (const { results: rows } of results) for (const row of rows) allowed.set(row.user, row.featured_badge ?? null);
   return allowed;
 }

@@ -133,7 +133,7 @@ const routes = {
           try{
             const patch=await body(request);
             const updated=await updatePreferences(env,me.id,patch);
-            if(Object.hasOwn(patch,'public_ranking')||Object.hasOwn(patch,'public_badges'))ctx.waitUntil(purgeRankingCache(url.origin));
+            if(Object.hasOwn(patch,'public_ranking')||Object.hasOwn(patch,'public_badges')||Object.hasOwn(patch,'featured_badge'))ctx.waitUntil(purgeRankingCache(url.origin));
             return json(updated,200,{'cache-control':'private, no-store'});
           }
           catch(error){if(error instanceof PreferencesError)throw new Problem(error.status,error.message);throw error}

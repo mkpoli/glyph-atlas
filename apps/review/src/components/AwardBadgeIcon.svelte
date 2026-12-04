@@ -29,6 +29,18 @@
     rulings_1:            { family: 'rulings', tier: 1 },
     rulings_25:           { family: 'rulings', tier: 2 },
     rulings_100:          { family: 'rulings', tier: 3 },
+    podium_gold:          { family: 'podium', tier: 3 },
+    podium_top3:          { family: 'podium', tier: 2 },
+    podium_top10:         { family: 'podium', tier: 1 },
+    well_rounded:         { family: 'polymath', tier: 1 },
+    polymath:             { family: 'polymath', tier: 2 },
+    badge_collector_5:    { family: 'collector', tier: 1 },
+    badge_collector_15:   { family: 'collector', tier: 2 },
+    night_owl:            { family: 'scribe', tier: 1 },
+    early_bird:           { family: 'scribe', tier: 2 },
+    weekend_scholar:      { family: 'scribe', tier: 3 },
+    steady_week:          { family: 'cadence', tier: 1 },
+    monthly_devotee:      { family: 'cadence', tier: 2 },
   }
 
   const info = $derived(Object.hasOwn(META, badge) ? META[badge] : META.decisions_1)
@@ -191,6 +203,74 @@
     <path class="metal" d="M5 18h22v3H5z" />
     <path class="vermilion" d="M4 28h24v3H4z" />
     <path class="detail engraving" d="M8 24h16" />
+
+  {:else if info.family === 'podium'}
+    <!-- Exclusive standing medallion with ribbon tails and stepped crown. -->
+    <path class="edge" d="M10 19l-3 11 5-3 2 3 2-11zm12 0 3 11-5-3-2 3-2-11z" />
+    <circle class={info.tier === 3 ? 'metal' : 'body'} cx="16" cy="13" r="10" />
+    <circle class="wash" cx="16" cy="13" r="7" />
+    {#if info.tier === 3}
+      <path class="vermilion" d="M16 7l1.8 4.2L22 13l-4.2 1.8L16 19l-1.8-4.2L10 13l4.2-1.8z" />
+    {:else if info.tier === 2}
+      <path class="body" d="M12 10h8v6h-8z" />
+      <path class="paper" d="M14 12h4v2h-4z" />
+    {:else}
+      <path class="body" d="M16 8l4 5-4 5-4-5z" />
+    {/if}
+
+  {:else if info.family === 'polymath'}
+    <!-- Five-petal plum-blossom seal (梅花印) for multi-craft & all-rounder scholars. -->
+    <circle class={info.tier === 2 ? 'metal' : 'body'} cx="16" cy="8" r="5" />
+    <circle class={info.tier === 2 ? 'metal' : 'body'} cx="23.5" cy="13.5" r="5" />
+    <circle class={info.tier === 2 ? 'metal' : 'body'} cx="20.6" cy="22.5" r="5" />
+    <circle class={info.tier === 2 ? 'metal' : 'body'} cx="11.4" cy="22.5" r="5" />
+    <circle class={info.tier === 2 ? 'metal' : 'body'} cx="8.5" cy="13.5" r="5" />
+    <circle class="paper" cx="16" cy="16" r="5.5" />
+    <circle class={info.tier === 2 ? 'vermilion' : 'edge'} cx="16" cy="16" r="2.6" />
+
+  {:else if info.family === 'collector'}
+    <!-- Lacquer seal cabinet (印匣) with inlaid compartments. -->
+    <rect class="edge" x="4" y="6" width="24" height="21" rx="3" />
+    <rect class="body" x="5" y="7" width="22" height="19" rx="2" />
+    <rect class="paper" x="8" y="10" width="7" height="5" rx="1" />
+    <rect class="paper" x="17" y="10" width="7" height="5" rx="1" />
+    <rect class={info.tier === 2 ? 'metal' : 'wash'} x="8" y="17" width="16" height="6" rx="1" />
+    <path class="vermilion" d="M14 19h4v2h-4z" />
+    {#if info.tier === 2}
+      <path class="metal" d="M10 3h12l2 3H8z" />
+    {/if}
+
+  {:else if info.family === 'scribe'}
+    {#if info.tier === 1}
+      <!-- Midnight Scribe (秉燭夜讀): crescent moon and lantern flame. -->
+      <circle class="body" cx="16" cy="16" r="13" />
+      <path class="metal" d="M19.5 8.5a7.5 7.5 0 1 0 4.5 13 6 6 0 1 1-4.5-13z" />
+      <path class="vermilion" d="M21 11l1.8 2.6a2.2 2.2 0 1 1-3.6 0z" />
+    {:else if info.tier === 2}
+      <!-- Dawn Scribe (聞雞起舞): rising sun over scroll horizon. -->
+      <rect class="wash" x="3" y="4" width="26" height="24" rx="6" />
+      <path class="metal" d="M8 20a8 8 0 0 1 16 0z" />
+      <path class="vermilion" d="M12 20a4 4 0 0 1 8 0z" />
+      <path class="body" d="M4 20h24v4a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z" />
+      <path class="detail engraving" d="M16 7v3M9 10l2 2M23 10l-2 2" />
+    {:else}
+      <!-- Weekend Archivist (假日校勘): twin bound folios. -->
+      <rect class="body" x="4" y="6" width="11" height="20" rx="2" />
+      <rect class="edge" x="17" y="6" width="11" height="20" rx="2" />
+      <rect class="paper" x="6.5" y="9" width="6" height="14" rx="1" />
+      <rect class="paper" x="19.5" y="9" width="6" height="14" rx="1" />
+      <path class="vermilion" d="M13 13h6v6h-6z" />
+    {/if}
+
+  {:else if info.family === 'cadence'}
+    <!-- Archival calendar tablet with active-day seals. -->
+    <rect class="body" x="4" y="5" width="24" height="23" rx="4" />
+    <rect class="paper" x="7" y="11" width="18" height="14" rx="1.5" />
+    <path class="metal" d="M9 3h3v4H9zm11 0h3v4h-3z" />
+    <path class={info.tier === 2 ? 'vermilion' : 'body'} d="M9.5 14h3v3h-3zm5 0h3v3h-3zm5 0h3v3h-3zM9.5 19h3v3h-3zm5 0h3v3h-3z" />
+    {#if info.tier === 2}
+      <rect class="metal" x="19.5" y="19" width="3" height="3" />
+    {/if}
   {/if}
 </svg>
 

@@ -13,7 +13,7 @@
   const session = useSession()
   const NAMES = { github: 'GitHub', google: 'Google', discord: 'Discord', line: 'LINE', kakao: 'Kakao' }
   let name = $state(''), accounts = $state([]), keys = $state([]), sessions = $state([]), current = $state('')
-  let connected = $state({}), standing = $state(null), awards = $state([]), loaded = $state(false), busy = $state(''), error = $state(''), notice = $state(''), canPasskey = $state(false), email = $state('')
+  let connected = $state({}), standing = $state(null), awards = $state([]), level = $state(null), loaded = $state(false), busy = $state(''), error = $state(''), notice = $state(''), canPasskey = $state(false), email = $state('')
   const user = $derived(session.state.user)
   const prefs = $derived(preferences())
   const timezones = availableTimezones()
@@ -41,6 +41,7 @@
     connected = Object.fromEntries(who.items.map(item => [item.provider, item]))
     standing = rank.standing ?? null
     awards = earned.items ?? []
+    level = earned.level ?? null
     accounts = (mine.data ?? []).filter(account => account.providerId !== 'credential')
     keys = listed.data ?? []
     sessions = (open.data ?? []).sort((a, b) => (b.updatedAt > a.updatedAt ? 1 : -1))
@@ -169,16 +170,30 @@
       <div class="account-card account-awards">
         <div class="account-card-head">
           <h2>{t('awards.title')}</h2>
-          <span class="awards-count">{number(awards.length)}</span>
+          <span class="awards-count">{#if level}{t('awards.level', { level: number(level.level), points: number(level.points) })} · {/if}{number(awards.length)}</span>
         </div>
+        {#if level}
+          <div class="level-bar" role="progressbar" aria-valuenow={level.points} aria-valuemin={level.current_level_points} aria-valuemax={level.next_level_points} aria-label={t('awards.level', { level: number(level.level), points: number(level.points) })}>
+            <div class="level-fill" style:width={`${Math.round(level.progress * 100)}%`}></div>
+          </div>
+          <p class="level-hint">{t('awards.nextLevel', { remaining: number(Math.max(0, level.next_level_points - level.points)), next: number(level.level + 1) })}</p>
+        {/if}
         <ul class="awards-grid">
           {#each awards as item (item.badge)}
-            <li class="award-pill" data-category={item.category}>
+            {@const pinned = prefs.featured_badge === item.badge}
+            <li class="award-pill" class:pinned data-category={item.category}>
               <AwardBadgeIcon badge={item.badge} size={30} />
               <div class="award-meta">
                 <span class="award-name">{t(`awards.badge.${item.badge}`)}</span>
                 <small class="award-date">{item.retro ? t('awards.retro') : when(item.at)}</small>
               </div>
+              <button
+                type="button"
+                class="quiet-link award-pin"
+                aria-pressed={pinned}
+                disabled={busy === 'pref:featured_badge'}
+                onclick={() => updatePref('featured_badge', pinned ? null : item.badge)}
+              >{pinned ? t('awards.pinned') : t('awards.pin')}</button>
             </li>
           {/each}
         </ul>
@@ -341,10 +356,16 @@
   .standing-breakdown dt { color: var(--muted); }
   .standing-breakdown dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 500; }
   .awards-count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-  .awards-grid { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 8px; }
+  .level-bar { height: 6px; border-radius: 999px; background: var(--surface-badge); overflow: hidden; margin-top: 10px; }
+  .level-fill { height: 100%; background: var(--accent); border-radius: 999px; }
+  .level-hint { font-size: 11px; color: var(--muted); margin: 5px 0 0; font-variant-numeric: tabular-nums; }
+  .awards-grid { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
   .award-pill { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--paper); }
-  .award-pill[data-category='special'] { border-color: var(--accent-light); background: var(--accent-hover); }
-  .award-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .award-pill[data-category='special'], .award-pill[data-category='exclusive'] { border-color: var(--accent-light); background: var(--accent-hover); }
+  .award-pill.pinned { border-color: var(--accent); }
+  .award-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+  .award-pin { font-size: 10px; padding: 3px 6px; border: 0; background: transparent; color: var(--muted); white-space: nowrap; }
+  .award-pill.pinned .award-pin { color: var(--accent); font-weight: 600; }
   .award-name { font-size: 13px; font-weight: 500; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .award-date { font-size: 10px; color: var(--muted); }
 </style>
