@@ -8,7 +8,7 @@ import { d1 } from '../forms.test';
 import { bundleKey, cropId, publicId } from '../atlas3';
 import { votesKey } from '../atlas3Votes';
 import { versionToken } from '../citation';
-import { cropSlotsQuery, formNamesQuery, wordMethodsQuery, wordNamesQuery } from '../cropPanels';
+import { ALL_PANEL_PREDICATES, cropSlotsQuery, formNamesQuery, wordMethodsQuery, wordNamesQuery } from '../cropPanels';
 import { cropVersion, cropVersionNow, recordQuery, redrawLimits } from '../cropRecords';
 import { bookDatesQuery, dateClaimsQuery, lineQuery, listedCropsQuery, pageView, samePixels } from './crop';
 import worker from '../index';
@@ -535,6 +535,7 @@ describe('the crop routes\' queries', () => {
     expect(plan(db, listedCropsQuery(), '[1]')).toEqual([]);
     expect(plan(db, cropSlotsQuery(), '[1]', 'has_form')).toEqual([]);
     expect(plan(db, cropSlotsQuery(3), '[1]', 'read_as', 'bears_ruby', 'bears_left_ruby')).toEqual([]);
+    expect(plan(db, cropSlotsQuery(ALL_PANEL_PREDICATES.length), '[1]', ...ALL_PANEL_PREDICATES)).toEqual([]);
     expect(plan(db, formNamesQuery(), '[]')).toEqual([]);
     expect(plan(db, wordNamesQuery(), '[]')).toEqual([]);
     expect(plan(db, wordMethodsQuery(), '[]')).toEqual([]);
@@ -545,5 +546,43 @@ describe('the crop routes\' queries', () => {
     const line = (runs.query(`EXPLAIN QUERY PLAN ${lineQuery()}`).all(1) as { detail: string }[]).map(r => r.detail).join('\n');
     expect(line).toContain('run_first');
     expect(line).toContain('run_second');
+  });
+
+  it('batches a canonical crop read without a separate standing query', async () => {
+    const { env, ids } = setup();
+    let roundTrips = 0;
+    const sqls: string[] = [];
+    const base = env.ATLAS;
+    const counted = {
+      prepare(sql: string) {
+        sqls.push(sql);
+        const stmt = base.prepare(sql);
+        return {
+          bind(...args: unknown[]) {
+            const bound = stmt.bind(...args);
+            return {
+              ...bound,
+              first: (...a: unknown[]) => { roundTrips++; return bound.first(...a); },
+              all: (...a: unknown[]) => { roundTrips++; return bound.all(...a); },
+              run: (...a: unknown[]) => { roundTrips++; return bound.run(...a); },
+              _raw: bound,
+            };
+          },
+          first: (...a: unknown[]) => { roundTrips++; return stmt.first(...a); },
+          all: (...a: unknown[]) => { roundTrips++; return stmt.all(...a); },
+          run: (...a: unknown[]) => { roundTrips++; return stmt.run(...a); },
+          _raw: stmt,
+        };
+      },
+      batch(stmts: any[]) {
+        roundTrips++;
+        return base.batch(stmts.map(s => s._raw ?? s));
+      },
+    };
+    const response = await worker.fetch(new Request(`https://glyphatlas.org/atlas/characters/${publicId(ids.b)}`), { ...env, ATLAS: counted } as any, { waitUntil() {} } as any);
+    expect(response.status).toBe(200);
+    // Batch 1: record + all panel slots + styles; Batch 2 (parallel with bundle): book dates.
+    expect(roundTrips).toBe(2);
+    expect(sqls.some(s => s.includes('AS live'))).toBe(false);
   });
 });

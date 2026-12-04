@@ -181,8 +181,8 @@
     if (event.ctrlKey || event.metaKey || event.altKey) return
     const directions = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }
     // While editing, the arrows move the box a few screen pixels, and with Shift grow or shrink it from
-    // its right and bottom; Escape leaves the editing.
-    if (editing && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onexit?.(); return }
+    // its right and bottom; Enter or Escape leaves the editing.
+    if (editing && (event.key === 'Escape' || event.key === 'Enter')) { event.preventDefault(); event.stopPropagation(); onexit?.(); return }
     if (editing && directions[event.key] && crop) {
       event.preventDefault(); event.stopPropagation()
       // A step is a few screen pixels, and never less than one page pixel, which is what a box is kept in.
@@ -221,7 +221,7 @@
       alt={contextual ? '' : t('character.glyph.alt', { label: item.label })} draggable="false" onload={() => cropReady = true} onerror={() => cropFailed = true} />{/if}
     {#if contextual}
       <div class="crop-plane" style={`transform:${transform}`} aria-hidden="true">
-        {#if !fullReady && !contextFailed}<img class="context-photo" src={data.context_image} alt="" draggable="false"
+        {#if !fullReady && !contextFailed}<img class="context-photo" src={data.context_image} alt="" draggable="false" fetchpriority="high"
           style={`left:${data.context_box.x}px;top:${data.context_box.y}px;width:${data.context_box.w}px;height:${data.context_box.h}px;visibility:${contextReady ? 'visible' : 'hidden'}`}
           onload={() => contextReady = true} onerror={() => contextFailed = true} />{/if}
         {#if fullPage && !fullFailed}<img class="page-photo" src={'/images/' + data.image_sha256} alt="" draggable="false" fetchpriority="low"

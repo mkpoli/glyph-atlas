@@ -21,16 +21,18 @@ const READ_TIMEOUT = 15000
 export async function load({ fetch, params, url }) {
   const q = url.searchParams.get('q')?.trim() ?? '', grapheme = url.searchParams.get('grapheme') ?? '', work = url.searchParams.get('work') ?? ''
   const group = GROUPS.includes(url.searchParams.get('group')) ? url.searchParams.get('group') : 'all'
+  const display = { reviewed: url.searchParams.get('reviewed') ?? '', withheld: url.searchParams.get('withheld') ?? '', layout: url.searchParams.get('layout') ?? '', ink: url.searchParams.get('ink') ?? '' }
+  const withheldShown = display.withheld === 'show'
   // One character, by itself or by code point, has a page of its own.
   const written = keyText(q) ?? q
   const point = hasCharacterPage(written) ? pointOf(written) : null
-  if (point) redirect(307, localize(characterAddress(point), params.lang))
+  if (point) redirect(307, localize(characterAddress(point, display), params.lang))
   const seed = shuffleSeed()
   const sampled = !q && !grapheme && !work, bare = sampled && group === 'all'
   const [result, collection, runs, groupStats] = await Promise.all([
     // The rows are on the path to the first byte, so a collection that stalls must not hold the page
     // open: the view loads and reports them itself, with the same filters.
-    sampled ? null : catalogue({ q, grapheme, document: work, group, state: 'all', seed, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) }).catch(() => null),
+    sampled ? null : catalogue({ q, grapheme, document: work, group, state: 'all', withheld: withheldShown ? 'show' : null, seed, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) }).catch(() => null),
     request('/atlas/collection/status', undefined, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) }).catch(() => null),
     // The most frequent pairs, shown above the collection; the view reads them itself if they do not come.
     bare ? frequent('pair', { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) }).then(items => items.slice(0, KEPT)).catch(() => null) : null,
@@ -39,8 +41,8 @@ export async function load({ fetch, params, url }) {
   // A key of a grapheme's member leads to the grapheme, which the listing names.
   const named = grapheme && result?.head
   if (named && named !== grapheme) {
-    const [path, query] = collectionAddress({ q, grapheme: named, work, group }).split('?')
+    const [path, query] = collectionAddress({ q, grapheme: named, work, group, ...display }).split('?')
     redirect(307, localize(path, params.lang) + (query ? '?' + query : ''))
   }
-  return { explore: { seed, q, grapheme, work, group, collection, result, runs, groupStats } }
+  return { explore: { seed, q, grapheme, work, group, withheldShown, collection, result, runs, groupStats } }
 }

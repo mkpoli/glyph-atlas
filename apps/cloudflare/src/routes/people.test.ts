@@ -15,7 +15,18 @@ import { FAVOURITES_HELD, FavouriteError, favouriteCountQuery, favouriteCrops, f
   setFavourite } from './favourites';
 import { decodeCursor, encodeCursor, history, historyQuery } from './history';
 import { finishForgetting } from '../accounts';
-import { rankingQuery, rankingRows, refreshStandings, standingsQuery } from './ranking';
+import { updatePreferences } from '../preferences';
+import {
+  RANKING_KINDS,
+  RankingError,
+  parseRankingKind,
+  rankingMe,
+  rankingQuery,
+  rankingRows,
+  refreshStandings,
+  standingPlaceQueries,
+  standingsQuery,
+} from './ranking';
 import { activeActorsQuery, flagRequest, newerUsersQuery, savedUsersQuery, flagRowsQuery, flaggedCorpus, flaggedCorpusQuery, rejectNamedQuery, rejectReviewerQuery,
   reviewerActors, reviewers, submissions, submissionsQuery, summary, unclaimedQuery, userWorkQuery } from './admin';
 
@@ -354,12 +365,39 @@ describe('the ranking', () => {
   });
   it('reads materialized standings by index without a temp b-tree', () => {
     const { atlas } = setup();
-    const top = plan(atlas, standingsQuery()).join(' | ');
-    expect(top).toContain('standings_total');
-    expect(top).not.toContain('TEMP B-TREE');
+    for (const kind of RANKING_KINDS) {
+      const top = plan(atlas, standingsQuery(kind)).join(' | ');
+      expect(top).toContain(`standings_${kind === 'all' ? 'total' : kind}`);
+      expect(top).not.toContain('TEMP B-TREE');
+      const { ahead, tied } = standingPlaceQueries(kind);
+      expect(plan(atlas, ahead, [5]).join(' | ')).not.toContain('TEMP B-TREE');
+      expect(plan(atlas, tied, [5, 'u2']).join(' | ')).not.toContain('TEMP B-TREE');
+    }
     const mine = plan(atlas, 'SELECT key,total FROM standings WHERE user=?', ['u2']).join(' | ');
     expect(mine).toContain('standings_user');
     expect(mine).not.toContain('TEMP B-TREE');
+  });
+  it('supports per-kind tabs, enforces public_ranking opt-out, and computes own place', async () => {
+    const { atlas, env, subId } = setup();
+    ledger(atlas);
+    atlas.exec(`INSERT INTO submissions(id,key,actor,request,response,at) VALUES(${subId.size + 1},'u2:rename',3,'{}','{}',${ms(1)})`);
+    await refreshStandings(env, '2026-12-04T02:17:00.000Z');
+
+    expect(() => parseRankingKind('unknown')).toThrow(RankingError);
+    expect((await rankingRows(env, 'written_forms')).map(r => [r.name, r.total])).toEqual([['anon-00aa11', 1]]);
+    expect((await rankingRows(env, 'form_decisions')).map(r => [r.name, r.total])).toEqual([['Ada', 1]]);
+    expect((await rankingRows(env, 'rulings')).map(r => [r.name, r.total])).toEqual([['anon-00aa11', 1]]);
+
+    // Opting out removes Ada from public ranking while keeping her private standing intact.
+    await updatePreferences(env, 'u1', { public_ranking: false });
+    expect((await rankingRows(env, 'all')).map(r => [r.place, r.name, r.total])).toEqual([[1, 'anon-00aa11', 3], [2, null, 1]]);
+    expect(await rankingMe(env, 'u1', 'all')).toEqual({
+      kind: 'all', place: 1, total: 6,
+      reviews: 4, written_forms: 0, form_decisions: 1, claims: 1, rulings: 0, all_total: 6,
+      hidden: true,
+    });
+    expect(await rankingMe(env, 'u1', 'written_forms')).toMatchObject({ kind: 'written_forms', place: null, total: 0, hidden: true });
+    expect(await rankingMe(env, 'u2', 'all')).toMatchObject({ kind: 'all', place: 2, total: 3, hidden: false });
   });
 });
 

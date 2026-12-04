@@ -160,6 +160,54 @@ copies:
         end: 1876
         kind: publication
         evidence: 中國國家圖書館古籍著錄（Wikimedia Commons NLC892-312002104694）
+  - id: naj
+    of: 国立公文書館（内閣文庫）藏
+    printing: 清康熙四十五年（1706）揚州詩局刻本（二十四冊）
+    title: 類篇（清康熙四十五年揚州詩局刻本，国立公文書館内閣文庫藏）
+    kind: commons-pdf
+    files:
+      - NAJDA-278-0093_類篇1.pdf
+      - NAJDA-278-0093_類篇2.pdf
+      - NAJDA-278-0093_類篇3.pdf
+      - NAJDA-278-0093_類篇4.pdf
+      - NAJDA-278-0093_類篇5.pdf
+      - NAJDA-278-0093_類篇6.pdf
+      - NAJDA-278-0093_類篇7.pdf
+      - NAJDA-278-0093_類篇8.pdf
+      - NAJDA-278-0093_類篇9.pdf
+      - NAJDA-278-0093_類篇10.pdf
+      - NAJDA-278-0093_類篇11.pdf
+      - NAJDA-278-0093_類篇12.pdf
+      - NAJDA-278-0093_類篇13.pdf
+      - NAJDA-278-0093_類篇14.pdf
+      - NAJDA-278-0093_類篇15.pdf
+      - NAJDA-278-0093_類篇16.pdf
+      - NAJDA-278-0093_類篇17.pdf
+      - NAJDA-278-0093_類篇18.pdf
+      - NAJDA-278-0093_類篇19.pdf
+      - NAJDA-278-0093_類篇20.pdf
+      - NAJDA-278-0093_類篇21.pdf
+      - NAJDA-278-0093_類篇22.pdf
+      - NAJDA-278-0093_類篇23.pdf
+      - NAJDA-278-0093_類篇24.pdf
+    repository: https://commons.wikimedia.org/wiki/File:NAJDA-278-0093_類篇1.pdf
+    holder: 国立公文書館（内閣文庫）
+    shelfmark: "278-0093"
+    attribution: 国立公文書館（内閣文庫）藏《類篇》（清康熙四十五年揚州詩局刻本，Wikimedia Commons NAJDA-278-0093）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:NAJDA-278-0093_類篇1.pdf
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 1.0
+    pitch: [28, 52]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 清康熙四十五年（1706）揚州詩局刻本
+        start: 1706
+        end: 1706
+        kind: publication
+        evidence: 国立公文書館デジタルアーカイブ著錄（278-0093，清康熙四十五年揚州詩局刻本）
 dating:
   - literal: 寶元二年奏修、治平三年司馬光上進
     start: 1039

@@ -141,22 +141,30 @@ UNIT_ID_PREFIXES = {
     "gy-song:": "guangyun-song",
     "gy-jusong:": "guangyun-jusong",
     "gy-naj:": "guangyun-naj",
+    "gy-chongxiu:": "guangyun-chongxiu",
     "lk-song:": "longkan-song",
     "lk-goryeo:": "longkan-goryeo",
     "lk-koten:": "longkan-koten",
+    "lk-nlk:": "longkan-nlk",
+    "lk-shanghai:": "longkan-shanghai",
     "yp-yuan:": "yupian-yuan",
     "yp-ming:": "yupian-ming",
+    "yp-shoryobu:": "yupian-shoryobu",
+    "yp-zecuntang:": "yupian-zecuntang",
+    "yp-songben:": "yupian-songben",
     "jy-song:": "jiyun-song",
     "lp-zhsy:": "leipian-zhsy",
     "wyjy-yuan:": "wuyin-jiyun-yuan",
     "wyjy-ming:": "wuyin-jiyun-ming",
     "yh-zhsy:": "yunhui-zhsy",
+    "yh-ncl:": "yunhui-ncl",
     "jy-qing:": "jiyun-qing",
     "jy-tianyige:": "jiyun-tianyige",
     "jy-wul:": "jiyun-wul",
     "wyjy-jin:": "wuyin-jiyun-jin",
     "lp-qing:": "leipian-qing",
     "lp-guangxu:": "leipian-guangxu",
+    "lp-naj:": "leipian-naj",
     "hwzy-commons:": "hongwu-zhengyun-commons",
     "wjwz-wul:": "wujing-wenzi-wul",
     "jjzy-wul:": "jiujing-ziyang-wul",
@@ -166,14 +174,22 @@ UNIT_ID_PREFIXES = {
     "gwssy-wul:": "guwen-sishengyun-wul",
     "lsg-nlc:": "liushugu-nlc",
     "kxzd-wul:": "kangxi-zidian-wul",
+    "kxzd-nlk:": "kangxi-zidian-nlk",
+    "kxzd-nlk2:": "kangxi-zidian-nlk2",
     "zyyy-njlib:": "zhongyuan-yinyun-njlib",
     "zzt-naj:": "zhengzitong-naj",
+    "zzt-nlc:": "zhengzitong-nlc",
+    "zzt-hyl:": "zhengzitong-hyl",
     "zh-naj:": "zihui-naj",
+    "zh-hyl:": "zihui-hyl",
+    "zh-edo:": "zihui-edo",
+    "zhb-hyl:": "zihuibu-hyl",
     "qyws-gugong:": "qieyun-wangsan-gugong",
     "dnqatv:": "dainam-quac-am-tu-vi",
     "yp-jin:": "yupian-jin",
     "ph-zhiyuan:": "pianhai-zhiyuan",
     "ph-taihe:": "pianhai-taihe",
+    "yayu-naj:": "yayu-zilanguan",
 }
 
 #: Which page/line numbering convention a corpus publishes under. Two records are only
@@ -202,22 +218,30 @@ ID_FAMILIES = {
     "guangyun-song": "guangyun-song",
     "guangyun-jusong": "guangyun-jusong",
     "guangyun-naj": "guangyun-naj",
+    "guangyun-chongxiu": "guangyun-chongxiu",
     "longkan-song": "longkan-song",
     "longkan-goryeo": "longkan-goryeo",
     "longkan-koten": "longkan-koten",
+    "longkan-nlk": "longkan-nlk",
+    "longkan-shanghai": "longkan-shanghai",
     "yupian-yuan": "yupian-yuan",
     "yupian-ming": "yupian-ming",
+    "yupian-shoryobu": "yupian-shoryobu",
+    "yupian-zecuntang": "yupian-zecuntang",
+    "yupian-songben": "yupian-songben",
     "jiyun-song": "jiyun-song",
     "leipian-zhsy": "leipian-zhsy",
     "wuyin-jiyun-yuan": "wuyin-jiyun-yuan",
     "wuyin-jiyun-ming": "wuyin-jiyun-ming",
     "yunhui-zhsy": "yunhui-zhsy",
+    "yunhui-ncl": "yunhui-ncl",
     "jiyun-qing": "jiyun-qing",
     "jiyun-tianyige": "jiyun-tianyige",
     "jiyun-wul": "jiyun-wul",
     "wuyin-jiyun-jin": "wuyin-jiyun-jin",
     "leipian-qing": "leipian-qing",
     "leipian-guangxu": "leipian-guangxu",
+    "leipian-naj": "leipian-naj",
     "hongwu-zhengyun-commons": "hongwu-zhengyun-commons",
     "wujing-wenzi-wul": "wujing-wenzi-wul",
     "jiujing-ziyang-wul": "jiujing-ziyang-wul",
@@ -227,14 +251,22 @@ ID_FAMILIES = {
     "guwen-sishengyun-wul": "guwen-sishengyun-wul",
     "liushugu-nlc": "liushugu-nlc",
     "kangxi-zidian-wul": "kangxi-zidian-wul",
+    "kangxi-zidian-nlk": "kangxi-zidian-nlk",
+    "kangxi-zidian-nlk2": "kangxi-zidian-nlk2",
     "zhongyuan-yinyun-njlib": "zhongyuan-yinyun-njlib",
     "zhengzitong-naj": "zhengzitong-naj",
+    "zhengzitong-nlc": "zhengzitong-nlc",
+    "zhengzitong-hyl": "zhengzitong-hyl",
     "zihui-naj": "zihui-naj",
+    "zihui-hyl": "zihui-hyl",
+    "zihui-edo": "zihui-edo",
+    "zihuibu-hyl": "zihuibu-hyl",
     "qieyun-wangsan-gugong": "qieyun-wangsan-gugong",
     "dainam-quac-am-tu-vi": "dainam-quac-am-tu-vi",
     "yupian-jin": "yupian-jin",
     "pianhai-zhiyuan": "pianhai-zhiyuan",
     "pianhai-taihe": "pianhai-taihe",
+    "yayu-zilanguan": "yayu-zilanguan",
     "codh-tensho": "codh-tensho",
     "nogeoldae-eonhae": "nogeoldae-eonhae",
     "wikisource-ko-glyphs": "wikisource-ko-glyphs",
@@ -332,6 +364,26 @@ KNOWN: tuple[dict[str, Any], ...] = (
                 "廣韻 tables (scripts/cut_stream_headwords.py). A label is the 澤存堂本 table's headword; the Song print may show a variant of it.",
     },
     {
+        "name": "guangyun-chongxiu",
+        "note": "大宋重修廣韻（古逸叢書覆宋本，五卷，Wikimedia Commons 重修廣韻卷一–卷五）headwords aligned against nk2028's "
+                "廣韻 tables (scripts/cut_stream_headwords.py).",
+    },
+    {
+        "name": "longkan-nlk",
+        "note": "新修龍龕手鑑（朝鮮刻本，三冊，韓國國立中央圖書館藏 CNTS-00047969657）headwords aligned against qingque-data's 龍龕手鏡 table "
+                "(scripts/cut_table_headwords.py).",
+    },
+    {
+        "name": "longkan-shanghai",
+        "note": "龍龕手鑑（四卷彩繪舊抄本，上海圖書館藏 Shanghai_龍龕手鑑四卷）headwords aligned against qingque-data's 龍龕手鏡 table "
+                "(scripts/cut_table_headwords.py).",
+    },
+    {
+        "name": "leipian-naj",
+        "note": "類篇（清康熙四十五年 1706 揚州詩局刻本，二十四冊，国立公文書館内閣文庫藏 NAJDA-278-0093）headwords aligned against "
+                "Kanseki Repository KR1j0029 (scripts/cut_stream_headwords.py).",
+    },
+    {
         "name": "yupian-yuan",
         "note": "大廣益會玉篇（元延祐二年 1315 圓沙書院刻本，中國國家圖書館藏・中華再造善本影印）headwords matched against HDIC's "
                 "Songben Yupian radicals (scripts/cut_radical_headwords.py).",
@@ -340,6 +392,21 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "name": "yupian-ming",
         "note": "大廣益會玉篇（明宣德六年 1431 清江書堂刊本，國立國會圖書館藏 寄別5-8-1-4）headwords matched against HDIC's "
                 "Songben Yupian radicals (scripts/cut_radical_headwords.py).",
+    },
+    {
+        "name": "yupian-shoryobu",
+        "note": "大廣益會玉篇（宋刊本・元版補刻，宮內廳書陵部藏 515-106，慶應義塾大學斯道文庫 bibid 043739）headwords aligned against HDIC's "
+                "Songben Yupian table (scripts/cut_stream_headwords.py --reader syp, keep-all-cuts).",
+    },
+    {
+        "name": "yupian-zecuntang",
+        "note": "大廣益會玉篇（清康熙四十三年 1704 序張氏澤存堂刊本，東京大學東洋文化研究所藏 倉石文庫 10505）headwords aligned against HDIC's "
+                "Songben Yupian table (scripts/cut_stream_headwords.py --reader syp, keep-all-cuts).",
+    },
+    {
+        "name": "yupian-songben",
+        "note": "大廣益會玉篇（覆宋本，三十卷七冊，Wikimedia Commons 玉篇卷一~卷三–玉篇卷二十六~卷三十）headwords aligned against HDIC's "
+                "Songben Yupian table (scripts/cut_stream_headwords.py --reader syp, keep-all-cuts).",
     },
     {
         "name": "jiyun-song",
@@ -364,6 +431,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
     {
         "name": "yunhui-zhsy",
         "note": "古今韻會舉要（元刻本，中國國家圖書館藏・中華再造善本影印 ZHSY000537）headwords aligned against "
+                "Kanseki Repository KR1j0065 (scripts/cut_stream_headwords.py).",
+    },
+    {
+        "name": "yunhui-ncl",
+        "note": "古今韻會舉要（明覆元刊本，二十二冊，國家圖書館（臺北）藏 NCL-01113）headwords aligned against "
                 "Kanseki Repository KR1j0065 (scripts/cut_stream_headwords.py).",
     },
     {
@@ -427,6 +499,16 @@ KNOWN: tuple[dict[str, Any], ...] = (
                 "(scripts/cut_stream_headwords.py --reader unihan-kangxi --mode sparse).",
     },
     {
+        "name": "kangxi-zidian-nlk",
+        "note": "康熙字典（清刻本，四十冊，韓國國立中央圖書館藏 CNTS-00047968173）headwords aligned against Unicode Unihan kKangXi "
+                "(scripts/cut_stream_headwords.py --reader unihan-kangxi --mode sparse).",
+    },
+    {
+        "name": "kangxi-zidian-nlk2",
+        "note": "康熙字典（清刻上欄附篆本，三十九冊，韓國國立中央圖書館藏 CNTS-00047969701）headwords aligned against Unicode Unihan kKangXi "
+                "(scripts/cut_stream_headwords.py --reader unihan-kangxi --mode sparse).",
+    },
+    {
         "name": "zhongyuan-yinyun-njlib",
         "note": "中原音韻二卷（明刻本，明王文璧增註，南京圖書館藏 NJlib-0117745）headwords aligned against Wikisource 中原音韻/正文 "
                 "(scripts/cut_stream_headwords.py --reader wikisource-zyyy --mode sparse).",
@@ -437,8 +519,33 @@ KNOWN: tuple[dict[str, Any], ...] = (
                 "(scripts/cut_stream_headwords.py --reader unihan-kangxi --mode sparse).",
     },
     {
+        "name": "zhengzitong-nlc",
+        "note": "正字通（清畏堂清康熙間刻本，中國國家圖書館藏 NLC892-312002104797）headwords aligned against Unicode Unihan kKangXi radical-stroke order "
+                "(scripts/cut_stream_headwords.py --reader unihan-kangxi --mode sparse).",
+    },
+    {
+        "name": "zhengzitong-hyl",
+        "note": "正字通（清畏堂康熙二十四年序刊本，十三冊，哈佛燕京圖書館藏 Harvard HOLLIS 990043223450203941）headwords aligned against Unicode Unihan kKangXi radical-stroke order "
+                "(scripts/cut_stream_headwords.py --reader unihan-kangxi --mode sparse).",
+    },
+    {
         "name": "zihui-naj",
         "note": "字彙（明刊清印本，十四冊，国立公文書館内閣文庫藏 NAJDA-278-0100）headwords aligned against Unicode Unihan kKangXi radical-stroke order "
+                "(scripts/cut_stream_headwords.py --reader unihan-kangxi --mode sparse).",
+    },
+    {
+        "name": "zihui-hyl",
+        "note": "字彙（明萬曆四十三年 1615 刊本，十四冊，Harvard-Yenching Library 藏）headwords aligned against Unicode Unihan kKangXi radical-stroke order "
+                "(scripts/cut_stream_headwords.py --reader unihan-kangxi --mode sparse).",
+    },
+    {
+        "name": "zihui-edo",
+        "note": "字彙（江戸和刻本，十四冊，国立公文書館内閣文庫藏 NAJDA-278-0094）headwords aligned against Unicode Unihan kKangXi radical-stroke order "
+                "(scripts/cut_stream_headwords.py --reader unihan-kangxi --mode sparse).",
+    },
+    {
+        "name": "zihuibu-hyl",
+        "note": "字彙補（清康熙五年 1666 吳任臣刊本，十二冊，Harvard-Yenching Library 藏）headwords aligned against Unicode Unihan kKangXi radical-stroke order "
                 "(scripts/cut_stream_headwords.py --reader unihan-kangxi --mode sparse).",
     },
     {
@@ -450,6 +557,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "name": "dainam-quac-am-tu-vi",
         "note": "大南國音字彙（Đại Nam Quấc âm tự vị，1895–1896 西貢鉛印本，Huình-Tịnh Paulus Của）Chữ Nôm / Hán-Nôm headwords "
                 "aligned page-by-page against Vietnamese Wikisource (scripts/cut_dainam_headwords.py).",
+    },
+    {
+        "name": "yayu-zilanguan",
+        "note": "雅余八卷（明萬曆二十五年 1597 滋蘭館刊本，國立公文書館內閣文庫藏 子135-0005）character crops from Kandian Guji OCR "
+                "aligned onto NAJ IIIF scans (glyph_atlas.importers.kandian).",
     },
     {
         "name": "wuyin-jiyun-jin",

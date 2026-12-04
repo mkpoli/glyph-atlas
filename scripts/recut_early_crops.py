@@ -255,7 +255,7 @@ def plan_page_recuts(
             counts["deactivated_blank"] += 1
             continue
 
-        # Find best overlapping on-page recut piece.
+        # Find best overlapping on-page recut piece (by IoU, or by containment for clipped slivers).
         best_idx = -1
         best_iou = 0.0
         for idx, pb in enumerate(on_page_pieces):
@@ -266,6 +266,19 @@ def plan_page_recuts(
                 best_iou = ov
                 best_idx = idx
 
+        ar_old = _aspect_ratio(ub)
+        is_sliver = (med_area > 0 and ub.area < 0.35 * med_area) or ar_old > 2.2
+        if best_idx < 0 and is_sliver:
+            best_cov = 0.0
+            for idx, pb in enumerate(on_page_pieces):
+                if idx in claimed_piece_indices:
+                    continue
+                cov = ub.intersection(pb) / ub.area if ub.area > 0 else 0.0
+                if cov > best_cov:
+                    best_cov = cov
+                    best_idx = idx
+            best_iou = ub.iou(on_page_pieces[best_idx]) if best_idx >= 0 else 0.0
+
         if best_idx < 0 or best_iou >= 0.85:
             counts["unchanged"] += 1
             continue
@@ -274,7 +287,17 @@ def plan_page_recuts(
         inter = ub.intersection(pb)
         pb_in_ub = inter / pb.area if pb.area > 0 else 0.0
         ub_in_pb = inter / ub.area if ub.area > 0 else 0.0
-        if best_iou < 0.35 and not (best_iou >= 0.25 and max(pb_in_ub, ub_in_pb) >= 0.85):
+        sliver_match = (
+            is_sliver
+            and ub_in_pb >= 0.70
+            and (med_area <= 0 or 0.25 * med_area <= pb.area <= 4.0 * med_area)
+            and _aspect_ratio(pb) <= 2.5
+        )
+        if (
+            best_iou < 0.35
+            and not (best_iou >= 0.25 and max(pb_in_ub, ub_in_pb) >= 0.85)
+            and not sliver_match
+        ):
             counts["unchanged"] += 1
             continue
         # Avoid colliding with any other active unit (especially locked reviewed units).
@@ -287,7 +310,7 @@ def plan_page_recuts(
             continue
 
         ink_dens_new, ink_mass_new = _ink_stats(gray, pb)
-        ar_old, ar_new = _aspect_ratio(ub), _aspect_ratio(pb)
+        ar_new = _aspect_ratio(pb)
         improves_ar = ar_old > 2.2 and ar_new < ar_old * 0.85
         improves_density = (
             ink_mass_old > 0
@@ -305,7 +328,12 @@ def plan_page_recuts(
             and ink_mass_new >= 1.20 * ink_mass_old
             and ink_dens_new >= 0.65 * ink_dens_old
         )
-        if not (improves_ar or improves_density or strips_loose_margin or recovers_clipped):
+        recovers_sliver = (
+            sliver_match
+            and ink_dens_new >= 0.08
+            and ink_mass_new >= max(1.35 * ink_mass_old, 20.0)
+        )
+        if not (improves_ar or improves_density or strips_loose_margin or recovers_clipped or recovers_sliver):
             counts["unchanged"] += 1
             continue
 
@@ -315,6 +343,12 @@ def plan_page_recuts(
             continue
 
         nx, ny, nw, nh = clamped
+        key_prefix = "recut-v04" if recovers_sliver and best_iou < 0.25 else KEY_PREFIX
+        evidence = (
+            f"glyph-cutter:v0.4:recover-sliver:{style}"
+            if recovers_sliver and best_iou < 0.25
+            else f"glyph-cutter:v0.3:recut-box:{style}"
+        )
         requests.append(
             ReviewRequest(
                 target_type="unit",
@@ -322,8 +356,8 @@ def plan_page_recuts(
                 field="box",
                 new={"x": nx, "y": ny, "w": nw, "h": nh},
                 client_id=CLIENT_ID,
-                idempotency_key=f"{KEY_PREFIX}:{u.id}:box",
-                evidence=f"glyph-cutter:v0.3:recut-box:{style}",
+                idempotency_key=f"{key_prefix}:{u.id}:box",
+                evidence=evidence,
             )
         )
         claimed_piece_indices.add(best_idx)
@@ -364,6 +398,7 @@ def process_dataset(
     apply: bool = False,
     limit_pages: int | None = None,
     extra_locked: set[str] | None = None,
+    document_ids: set[str] | None = None,
 ) -> DatasetStats:
     t0 = time.monotonic()
     db_path = dataset / STORE_NAME
@@ -371,6 +406,12 @@ def process_dataset(
     stats.reviewed_active_before = count_reviewed_active(db_path)
 
     page_ids = _active_unreviewed_page_ids(db_path)
+    if document_ids:
+        page_ids = [
+            pid
+            for pid in page_ids
+            if any(pid == d or pid.startswith(f"{d}:") for d in document_ids)
+        ]
     if limit_pages is not None:
         page_ids = page_ids[:limit_pages]
     if not page_ids:
@@ -470,6 +511,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--apply", action="store_true", help="Back up review.sqlite and record model events")
     parser.add_argument("--limit-pages", type=int, default=None)
     parser.add_argument(
+        "--document-id",
+        action="append",
+        dest="document_ids",
+        default=None,
+        help="Optional document ID prefix filter (repeatable)",
+    )
+    parser.add_argument(
         "--reviews-json",
         type=Path,
         default=Path("work/form-reviews/reviews.json"),
@@ -479,6 +527,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     extra_locked = live_review_targets(args.reviews_json)
+    doc_filter = set(args.document_ids) if args.document_ids else None
     providers = ["CUDAExecutionProvider", "CPUExecutionProvider"] if args.device == "cuda" else ["CPUExecutionProvider"]
     model_dir = models.ensure()
     detector = Detector(model_dir / "detector.onnx", score=0.02, nms=0.2, providers=providers)
@@ -497,6 +546,7 @@ def main(argv: list[str] | None = None) -> int:
             apply=args.apply,
             limit_pages=args.limit_pages,
             extra_locked=extra_locked,
+            document_ids=doc_filter,
         )
         all_stats.append(st)
         print(

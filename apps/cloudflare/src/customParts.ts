@@ -23,16 +23,20 @@ export function customPart(name: string): string | null {
   return IN_USE.has(key) ? key : null;
 }
 
-/** `text` in its one spelling: every part no code point names written as its identifier, or a part
- *  ids-input knows only as a description of encoded characters as that description, and then every
- *  part of the text that draws one named part as that part (`⿱{88}龴` and `⿱⿵𠆢一龴` are
- *  `⿱&X-00087;龴`). One the table does not know stays as it was typed. */
-export const spelt = (text: string) => folded(text.replace(CUSTOM_PART, name => {
+/** `text` with every custom part token (`{n}`, `&CDP-…;`, `#(…)`) written as its `&X-NNNNN;`
+ *  identifier (or its spelling when known only as a description), without folding encoded subtrees. */
+export const normaliseParts = (text: string) => text.replace(CUSTOM_PART, name => {
   const design = yaoSpelling(name);
   if (design) return design;
   const key = customPart(name);
   return key ? (Object.hasOwn(CUSTOM_PART_SPELLING, key) ? CUSTOM_PART_SPELLING[key] : `&${key};`) : name;
-}));
+});
+
+/** `text` in its one spelling: every part no code point names written as its identifier, or a part
+ *  ids-input knows only as a description of encoded characters as that description, and then every
+ *  part of the text that draws one named part as that part (`⿱{88}龴` and `⿱⿵𠆢一龴` are
+ *  `⿱&X-00087;龴`). One the table does not know stays as it was typed. */
+export const spelt = (text: string) => folded(normaliseParts(text));
 
 /** `text` with every part of it that draws one named part written as that part; the whole text is never
  *  replaced, and a text that is no one description is left as it is. */

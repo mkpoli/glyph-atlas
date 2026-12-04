@@ -32,9 +32,11 @@
   import { needsFormHint, preselectForm, similarForms } from '../lib/lookAlikes.js'
   import { proposed, standing, structureTarget } from '../lib/structures.js'
   import { chipsOf, groupForms } from '../lib/formOffers.js'
+  import { jiboStructureMap } from '../lib/kanaJibo.js'
   import { NO_FORMS, barKey, foldGroups, listedOf } from '../lib/graphemeBar.js'
   import { graphemeChar, isUnassigned, readAs } from '../lib/identity.js'
   import { signedInUser } from '../lib/session.svelte.js'
+  import { ADD_FORM_KEY, isComposing } from '../lib/keyboard.js'
   import { t } from '../lib/i18n.svelte.js'
   // `others` leaves the crop's own form off the bar, where choosing a form marks the crop at once and
   // its own form would mark nothing. `onchoose` is given the form, and the character choosing it names.
@@ -146,7 +148,9 @@
     if (pick) untrack(() => give(pick))
   })
   const barByChar = $derived(new Map(bar.map(chip => [chip.char, chip])))
-  const barGroups = $derived(groupForms(bar, { structureOf, related: relatedChars, own: (ownStructure?.part ?? ownStructure)?.id ?? built[0]?.structure, proposed }))
+  const barStructure = $derived(jiboStructureMap(bar, structureOf))
+  const ownGroup = $derived((ownStructure?.part ?? ownStructure)?.id ?? barStructure.get(current)?.id ?? built[0]?.structure)
+  const barGroups = $derived(groupForms(bar, { structureOf: barStructure, related: relatedChars, own: ownGroup, proposed }))
   // What a whole grapheme's bar folds away: never a form or a 構形 the crop has or the reader chose, nor a
   // form its source names, nor a form similarity points to.
   const folded = $derived(listed.chips ? foldGroups(barGroups, { keep: new Set([...listed.focal, current, typeof chosen === 'string' ? chosen : '', ...added.map(form => form.char), ...likely.map(item => item.char)]),
@@ -154,6 +158,7 @@
   const shownGroups = $derived(expanded ? barGroups : folded.shown)
   const hidden = $derived(chipsOf(folded.hidden).length)
   const captioned = $derived(shownGroups.some(group => group.label))
+  const arrangeable = $derived(shownGroups.some(group => group.label && !group.id.startsWith('jibo:')))
   // The bar's forms in the order the number keys reach them.
   const ordered = $derived(chipsOf(shownGroups))
   const keyOf = $derived(new Map(ordered.slice(0, 10).map((form, i) => [form.char, '1234567890'[i]])))
@@ -166,8 +171,8 @@
   const give = char => onchoose(char, baseOf(char, listed))
   function choose(char) { preselectedFor = crop?.id ?? null; if (char === chosen) onchoose(null); else give(char) }
   function leaveOpen(block) { preselectedFor = crop?.id ?? null; onchoose(open?.structure === block.id ? null : { structure: block.id, label: block.label, target: targets.get(block.id) }) }
-  // The bar's 構形 a save can name, by id.
-  const targets = $derived(new Map(others || subject ? [] : barGroups.flatMap(group => group.blocks.filter(block => block.label).map(block => [block.id, structureTarget(group, block, structureOf, written)])).filter(([, target]) => target)))
+  // The bar's 構形 a save can name, by id (kana 字母 groups are captions only, not editable 構形).
+  const targets = $derived(new Map(others || subject ? [] : barGroups.flatMap(group => group.blocks.filter(block => block.label && !block.id.startsWith('jibo:')).map(block => [block.id, structureTarget(group, block, structureOf, written)])).filter(([, target]) => target)))
   const blocks = $derived(barGroups.flatMap(group => group.blocks).filter(block => targets.has(block.id)))
   const shapes = $derived(new Map(blocks.filter(block => !whole && block.forms.some(form => form.char === written) || built.some(value => value.structure === block.id) || open?.structure === block.id)
     .map(block => [block.id, { title: t('form.structureOnly.title', { structure: block.label }), chosen: open?.structure === block.id, current: !chosen && built.some(value => value.structure === block.id) }])))
@@ -202,20 +207,22 @@
   const chipTitle = char => { const form = bar.find(chip => chip.char === char); return form?.mj ? `${char} ${form.mj}` : form?.regions ? `${char} ${form.regions}`
     : proposed(char, structureOf.get(char)?.by) && structureOf.has(char) ? `${char} · ${t('chips.derived')}` : char }
   const similarTitle = item => {
-    const structure = structureOf.get(item.char)
+    const structure = barStructure.get(item.char)
     const parts = [chipTitle(item.char)]
     if (structure?.label) parts.push((structure.part ?? structure).label)
     parts.push(`${t('similar.title')} ${item.count}/${item.total} (${item.topScore.toFixed(2)})`)
     return parts.join(' · ')
   }
-  // 1–0 choose the bar's forms, as Quick Review's form bar does; a key typed into a field is the field's.
+  // 1–0 choose the bar's forms, as Quick Review's form bar does; / opens the form search.
+  // A key typed into a field is the field's.
   function keydown(event) {
-    if (disabled || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
+    if (disabled || event.defaultPrevented || isComposing(event) || event.metaKey || event.ctrlKey || event.altKey) return
     const dialog = [...document.querySelectorAll('dialog[open]')].at(-1)
     if (dialog ? !dialog.contains(root) : root.closest('dialog')) return
     // Escape closes the picker, from its search too, before it can close the dialog.
     if (event.key === 'Escape' && picking) { event.preventDefault(); picking = false; query = ''; composing = false; addButton?.focus(); return }
-    if (event.target.closest?.('input, textarea, select, [contenteditable="true"], .character-search, .ids-composer')) return
+    if (event.target.closest?.('input, textarea, select, [contenteditable="true"], .character-search, .ids-composer, .crop-viewport')) return
+    if (event.key === ADD_FORM_KEY && ready && !picking) { event.preventDefault(); picking = true; return }
     const index = '1234567890'.indexOf(event.key)
     if (index >= 0 && ordered[index]) { event.preventDefault(); choose(ordered[index].char) }
   }
@@ -232,6 +239,7 @@
         {@const shortcut = keyOf.get(item.char)}
         <button type="button" class="form-similar-chip" class:chosen={chosen === item.char} class:current={current === item.char && chosen == null}
           {disabled} aria-pressed={chosen === item.char || (current === item.char && chosen == null)}
+          aria-keyshortcuts={shortcut}
           title={similarTitle(item)} aria-label={similarTitle(item)}
           onclick={() => choose(item.char)}
           onpointerenter={() => hoveredSimilar = item.char} onpointerleave={() => { if (hoveredSimilar === item.char) hoveredSimilar = null }}
@@ -247,7 +255,7 @@
       {#if !others}<CopyValue value={open ? open.label ?? written : chosen ?? (current || (unassigned ? '' : subject ?? written))} />{/if}
       {#if hidden}<button type="button" class="form-more" aria-expanded={expanded} onclick={() => expanded = !expanded}>{expanded ? '−' : '+'}{hidden}<small>· {t('chips.structure')} {folded.hidden.length}</small></button>{/if}
     </FormChips>
-    <button type="button" class="form-add" bind:this={addButton} disabled={disabled || !ready} aria-expanded={picking} aria-label={t('form.add')} title={t('form.add')} onclick={() => picking = !picking}>+⌕</button>
+    <button type="button" class="form-add" bind:this={addButton} disabled={disabled || !ready} aria-expanded={picking} aria-keyshortcuts={ADD_FORM_KEY} aria-label={t('form.add')} title={`${t('form.add')} (${ADD_FORM_KEY})`} onclick={() => picking = !picking}><span>+⌕</span><kbd class="form-add-key" aria-hidden="true">{ADD_FORM_KEY}</kbd></button>
   </div>
   {#if others && ownStructure}
     <div class="form-own"><span class="form-own-label">{t('chips.structure')}</span><span><IdsLabel text={(ownStructure.part ?? ownStructure).label} />{#if proposed(current, ownStructure.by)}<sup title={t('chips.derived')}>*</sup>{/if}</span></div>
@@ -259,7 +267,7 @@
         aria-label={t('form.structureOnly.remove', { structure: mineBuilt.label })} title={t('form.structureOnly.remove', { structure: mineBuilt.label })}>×</button>{/if}
     </div>
   {/if}
-  {#if me && !others && captioned}
+  {#if me && !others && arrangeable}
     <button type="button" class="form-arrange" {disabled} aria-haspopup="dialog" onclick={() => arranging = true}>{t('structure.arrange')}</button>
   {/if}
   {#if arranging}
@@ -312,7 +320,7 @@
   .form-similar-chip small{font-family:ui-monospace,monospace;font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
   .form-similar-chip kbd{font-family:ui-monospace,monospace;font-size:9px;color:var(--muted)}
   @media(max-width:700px){.form-similar-chip{font-size:17px;padding:5px 8px}.form-similar-chip.chosen{padding:4px 7px}.form-similar-chip kbd{display:none}}
-  @media(hover:none){.form-similar-chip kbd{display:none}}
+  @media(hover:none) and (pointer:coarse){.form-similar-chip kbd{display:none}}
   .form-row{display:flex;gap:8px;align-items:flex-start}
   .form-row :global(.copy-value){align-self:center}
   /* A caption stands above each group's chips: the controls beside them keep to the chips' line. */
@@ -325,7 +333,10 @@
   .form-unread{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;align-self:center;margin:0;font-size:12px;color:var(--muted)}
   .form-more{display:inline-flex;align-items:baseline;gap:8px;align-self:flex-end;padding:4px 10px;font-size:15px;line-height:1.75;border-style:dashed;color:var(--muted)}
   .form-more small{font-size:11px}
-  .form-add{flex:none;min-width:40px;min-height:36px;padding:4px 10px;font-size:20px;line-height:1.2;color:var(--muted);border-style:dashed}
+  .form-add{flex:none;display:inline-flex;align-items:baseline;gap:5px;min-width:40px;min-height:36px;padding:4px 10px;font-size:20px;line-height:1.2;color:var(--muted);border-style:dashed}
+  .form-add-key{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:9px;color:var(--muted)}
+  @media(hover:none) and (pointer:coarse){.form-add-key{display:none}}
+  @media(max-width:700px){.form-add-key{display:none}}
   .form-add[aria-expanded="true"]{color:var(--accent);border-color:var(--accent)}
   .form-picker{display:flex;flex-direction:column;gap:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
   .form-picker :global(.character-search){width:100%;min-width:0}

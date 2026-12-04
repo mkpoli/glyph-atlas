@@ -558,6 +558,8 @@ def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[t
                 embedded = document[index].get_images(full=True)
                 if copy.get("kind") == "local-pdf":
                     url = f"{copy['repository']}#file={quote(fname)}&page={index + 1}"
+                elif copy.get("kind") == "archive-pdf":
+                    url = f"https://archive.org/download/{quote(Path(fname).stem, safe='')}/{quote(fname, safe='')}#page={index + 1}"
                 else:
                     url = f"https://commons.wikimedia.org/wiki/Special:FilePath/{quote(fname.replace(' ', '_'))}#page={index + 1}"
                 if len(embedded) == 1:
