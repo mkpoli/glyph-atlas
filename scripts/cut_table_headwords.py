@@ -11,17 +11,13 @@ the pinned commit, or its folder with the one CSV file; `--pdf` the folder with 
 name, whose SHA-1 the source pins. Each half-leaf's boxes are placed along its columns read as one tape
 (`glyph_atlas.tape`), in the order the table gives, and the table page it shows is the one that fits best.
 
-A headword is kept when its pair has a probability of `POSTERIOR` over all order-preserving pairings and is the
-most likely pairing's, its crop is at least `ALIKE` like the character drawn in a font, or at least `FLOOR` and
-likest its own headword of the page's, ahead of the `NEAR` headwords either side by `LEAD`, and its half-leaf is borne
-out: the page costs `COST` a headword or less and beats the next page by `MARGIN`, and the pages of the volume
-run in order. The label is the table's headword; the print may show a variant of it. A headword the table leaves
-blank is placed with the rest and not kept, and so is one whose row the reader's `unsettled` names. One it names only
-for a neighbour written with the same character is kept when its crop leads that run (`longkan.leads`): at least
-`KIN_ALIKE` like the character and ahead of every other crop of the run placed at `POSTERIOR` by `KIN_LEAD`. The
-others of the run are the 俗, 正 and 通 forms the dictionary lists beside it: each is kept with a label that names
-the character and not its printed form (`label_scope` "grapheme"), so the site files it under the character's
-字種 with its written form open.
+Every aligned headword on a matched half-leaf is kept, including blank and doubtful labels, with posterior
+and similarity scores for review. A matched half-leaf costs `COST` a headword or less, beats the next page
+by `MARGIN`, and runs in the volume's page order. The label is the table's headword; the print may show a variant.
+The reader's `unsettled` checks flag doubtful labels in metadata. Of a run of headwords written with the same
+character, a crop leads the run (`longkan.leads`) when it is at least `KIN_ALIKE` like the character and ahead
+of every other aligned crop by `KIN_LEAD`. Other crops in the run have `label_scope` "grapheme", leaving
+their written forms open for review.
 
 `OUTPUT` becomes a dataset: one document per volume, a page per scan page with a kept headword, a line and a unit
 per headword. `--report` says why each half-leaf was kept or not; `--leaves` bounds a run to these PDF pages.
@@ -68,12 +64,6 @@ from glyph_atlas.schema import (
 
 RUN = Path("models/align/runs/collection-v2.yaml")
 SEGMENTATION = "tape-anchors-v1"
-POSTERIOR = 0.0
-ALIKE = 0.0
-#: A crop less like its headword than `ALIKE` is kept from `FLOOR` up when no other headword of the page rivals it.
-FLOOR = 0.0
-LEAD = 0.0
-NEAR = 4
 #: Of a run of headwords written with one character, the crop kept as that character: how like it, and how far ahead.
 KIN_ALIKE = 0.5
 KIN_LEAD = 0.05
@@ -344,7 +334,8 @@ def main() -> int:
     units: list[Unit] = []
     report = []
 
-    def keep(f: dict, slot: tape.Slot, j: int, chance: float, alike: float, scope: str | None = None) -> bool:
+    def keep(f: dict, slot: tape.Slot, j: int, chance: float, alike: float, scope: str | None = None,
+             doubtful: bool = False) -> bool:
         """Add the headword `slot` as box `j` of half-leaf `f`, paired at `chance` and `alike` its character; whether it was added."""
         entry = next(e for e in entries[f["table_page"]] if e.row == slot.entry)
         box = native(f["page"].candidates[j][2], copy["enlarge"])
@@ -363,13 +354,14 @@ def main() -> int:
                           match_confidence=float(min(chance, 1.0)),
                           meta={"source": source["id"], "row": slot.entry, "table_page": f["table_page"], "leaf": f["leaf"], "side": f["side"],
                                 "section": entry.section, "tone": entry.tone}))
-        one = len(char) == 1
+        one = len(char or "") == 1
         units.append(Unit(id=f"{line_id}:0", document_id=documents[volume].id, page_id=page_id, line_id=line_id, seq=0, box=box, text_source=char,
                           unicode=f"U+{ord(char):04X}" if one else None,
                           classification=Classification.IDENTIFIED if one else Classification.UNIDENTIFIED, script=Script.HAN,
                           method="detect-align", review=ReviewState.MACHINE, upstream={"source": source["id"], "entry_id": str(slot.entry), "copy": copy["id"]},
                           meta={"segmentation": SEGMENTATION, "posterior": round(float(chance), 4), "similarity": round(alike, 3),
                                 "page_cost": round(float(f["cost"]), 3), "label": "table headword",
+                                **({"unsettled": True} if doubtful else {}),
                                 **({"label_scope": scope} if scope else {})}))
         return True
 
@@ -389,14 +381,8 @@ def main() -> int:
                 if j is None or slot.entry < 0:
                     continue
                 sim_val = 0.0 if np.isnan(f["alike"][n, j]) else float(f["alike"][n, j])
-                if chance[n, j] < POSTERIOR:
-                    continue
                 spot = (slot.entry, slot.sub)
                 placed[spot] = sim_val
-                if sim_val < FLOOR:
-                    continue
-                if sim_val < ALIKE and not tape.unrivalled(slots, f["alike"], n, j, LEAD, NEAR):
-                    continue
                 chosen.append((f, row, slot, j, float(chance[n, j]), sim_val, spot in unsettled or spot in held))
         else:
             row.setdefault("skipped", "page not borne out" if not f.get("good") else "out of order")
@@ -404,15 +390,17 @@ def main() -> int:
     for f, row, slot, j, chance, alike, by_kin in chosen:
         spot = (slot.entry, slot.sub)
         if not by_kin or longkan.leads(spot, kin, placed, KIN_ALIKE, KIN_LEAD):
-            if keep(f, slot, j, chance, alike):
+            if keep(f, slot, j, chance, alike, doubtful=by_kin):
                 row["kept"] += 1
                 if by_kin:
                     row["kin"] = row.get("kin", 0) + 1
-        elif spot in kin and keep(f, slot, j, chance, alike, scope="grapheme"):
-            row["kept"] += 1
-            row["variants"] = row.get("variants", 0) + 1
         else:
-            row["unsettled"] += 1
+            scope = "grapheme" if spot in kin else None
+            if keep(f, slot, j, chance, alike, scope=scope, doubtful=True):
+                row["kept"] += 1
+                row["unsettled"] += 1
+                if scope:
+                    row["variants"] = row.get("variants", 0) + 1
 
     args.output.mkdir(parents=True, exist_ok=True)
     command = " ".join(["scripts/cut_table_headwords.py", *sys.argv[1:]])

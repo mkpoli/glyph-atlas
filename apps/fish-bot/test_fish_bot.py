@@ -5516,6 +5516,27 @@ def test_issue_body_omits_bridged_user_ids_while_keeping_matrix_ids(tmp_path):
     assert "@qq_" not in body and "@discord_" not in body
 
 
+def test_welcome_skips_bot_accounts_like_parenbot(tmp_path, monkeypatch):
+    bot, matrix, _, clock = door(tmp_path, monkeypatch)
+    arrive(
+        bot,
+        joins("@parenbot:example", name="parenbot"),
+        joins("@u1:example", name="IDS bot"),
+        joins("@u2:example", name="Helper [bot]"),
+        joins("@u3:example", name="翻譯機器人"),
+    )
+    clock["now"] += fish_bot.WELCOME_WAIT[1] + 1
+    bot.welcome()
+    assert welcomes(bot) == [] and matrix.sent == []
+
+    # Ordinary surnames ending in -bot (like Talbot) are still welcomed.
+    arrive(bot, joins("@talbot:example", name="Talbot"))
+    clock["now"] += fish_bot.WELCOME_WAIT[1] + 1
+    bot.welcome()
+    assert len(welcomes(bot)) == 1
+
+
+
 
 
 

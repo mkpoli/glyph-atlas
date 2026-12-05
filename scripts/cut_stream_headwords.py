@@ -9,7 +9,8 @@
 Instead of requiring a page-number column for the target printing, this script reads the table as one
 ordered stream of headwords across the book, locates each half-leaf's contiguous slice `[start, end)`
 by finding the strongest monotonic chain of high-similarity font-anchor matches in the search window,
-and then runs `glyph_atlas.tape` (`solve`, `posterior`, `unrivalled`) on that slice.
+and then runs `glyph_atlas.tape` (`solve`, `posterior`) on that slice. Every aligned
+headword is kept, including IDS-only and blank labels; scores remain review metadata.
 """
 from __future__ import annotations
 
@@ -56,11 +57,6 @@ from glyph_atlas.schema import (
 
 RUN = Path("models/align/runs/collection-v2.yaml")
 SEGMENTATION = "stream-tape-v1"
-POSTERIOR = 0.0
-ALIKE = 0.0
-FLOOR = 0.0
-LEAD = 0.0
-NEAR = 4
 COST = 0.5
 ANCHOR_HIT = 0.62
 MIN_CHAIN = 4
@@ -1117,13 +1113,7 @@ def main() -> int:
                     j = best_map.get(n)
                     if j is None:
                         continue
-                    if post[n, j] < POSTERIOR:
-                        continue
                     sim_val = 0.0 if np.isnan(alike[n, j]) else float(alike[n, j])
-                    if sim_val < FLOOR:
-                        continue
-                    if sim_val < ALIKE and not tape.unrivalled(slots, alike, n, j, LEAD, NEAR):
-                        continue
                     entry = stream[slot.entry]
                     score = float(post[n, j]) * sim_val
                     rank = (0 if f.get("backfilled") else 1, score)

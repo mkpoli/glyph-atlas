@@ -339,12 +339,25 @@ export const drawn = text => drawings.get(text.normalize('NFC'))
 export function loadDrawing(text) {
   text = text.normalize('NFC')
   if (drawings.has(text)) return Promise.resolve(drawings.get(text))
-  if (!loading.has(text)) loading.set(text, drawingUrl(text).then(url => new Promise(resolve => {
-    const image = new Image()
-    image.onload = () => resolve(url)
-    image.onerror = () => resolve(null)
-    image.src = url
-  }), () => null).then(url => {
+  if (!loading.has(text)) loading.set(text, drawingUrl(text).then(async url => {
+    const probe = `${url}?optional=1`
+    if (typeof fetch === 'function') {
+      try {
+        const response = await fetch(probe)
+        if (response.status === 204 || !response.ok) return null
+        if (!response.headers.get('content-type')?.includes('image/svg+xml')) return null
+        return probe
+      } catch {
+        return null
+      }
+    }
+    return new Promise(resolve => {
+      const image = new Image()
+      image.onload = () => resolve(url)
+      image.onerror = () => resolve(null)
+      image.src = url
+    })
+  }, () => null).then(url => {
     drawings.set(text, url)
     loading.delete(text)
     if (url === null) setTimeout(() => drawings.delete(text), MISS_MS)
