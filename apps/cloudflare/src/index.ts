@@ -19,7 +19,7 @@ import { RankingError, parseRankingKind, purgeRankingCache, ranking, rankingMe }
 import { connections } from './connections';
 import { userAwards } from './awards';
 import { FreezeError, freezeToday, userDailyTasks } from './dailyTasks';
-import { createRoadmapSubmission, isRoadmapBot, listRoadmapSubmissions, previewRoadmapSubmission, RoadmapSubmissionError } from './roadmapSubmissions';
+import { createRoadmapSubmission, isRoadmapBot, linkRoadmapCredit, listRoadmapSubmissions, listUserRoadmapSubmissions, previewRoadmapSubmission, RoadmapSubmissionError } from './roadmapSubmissions';
 import { userNotifications } from './notifications';
 import { PreferencesError, getPreferences, markNotificationsSeen, updatePreferences } from './preferences';
 import { flagCorpus, flaggedCorpus, reject, reviewerActors, reviewers, submissions } from './routes/admin';
@@ -169,6 +169,17 @@ const routes = {
           if(me.anonymous)throw new Problem(401,'Sign in to manage notifications.');
           return json({seen_at:await markNotificationsSeen(env,me.id)},200,{'cache-control':'private, no-store'});
         }
+        const creditMatch=path.match(/^\/api\/admin\/roadmap-submissions\/([^/]+)\/credit$/);
+        if(creditMatch){
+          if(!(await viewer(env,request,true))?.admin)throw new Problem(403,'Only an admin can link credits.');
+          try{
+            const input=await body(request);
+            const userId=typeof input.user==='string'?input.user.trim():'';
+            if(!userId)throw new Problem(400,'Provide a target user id.');
+            return json({item:await linkRoadmapCredit(env,decodeURIComponent(creditMatch[1]),userId)},200,{'cache-control':'private, no-store'});
+          }
+          catch(error){if(error instanceof RoadmapSubmissionError)throw new Problem(error.status,error.message,error.extra);throw error}
+        }
         if(path==='/api/daily-tasks/freeze'){
           const origin=request.headers.get('origin');
           if(origin&&origin!==url.origin)throw new Problem(403,'Use the site to manage daily tasks.');
@@ -248,6 +259,11 @@ const routes = {
       }
       if(path==='/api/roadmap/submissions'){
         return json({items:await listRoadmapSubmissions(env,integer(q,'limit',100,200))},200,{'cache-control':'no-cache'});
+      }
+      if(path==='/api/roadmap/submissions/mine'){
+        const me=await viewer(env,request);
+        if(!me||me.anonymous)return json({items:[]},200,{'cache-control':'private, no-store'});
+        return json({items:await listUserRoadmapSubmissions(env,me.id,integer(q,'limit',50,200))},200,{'cache-control':'private, no-store'});
       }
       if(path==='/atlas/history')return json(await history(env,q,(await viewer(env,request))?.id??null,{text,integer}));
       const run=await runsRoute(env,ctx,url);

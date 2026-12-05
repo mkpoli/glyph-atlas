@@ -13,7 +13,9 @@ import {
 import {
   createRoadmapSubmission,
   isRoadmapBot,
+  linkRoadmapCredit,
   listRoadmapSubmissions,
+  listUserRoadmapSubmissions,
   previewRoadmapSubmission,
   RoadmapSubmissionError,
 } from './roadmapSubmissions';
@@ -118,10 +120,10 @@ describe('roadmap IIIF submissions API', () => {
     const { atlas, env } = setup();
     const fakeFetch = (async (input: string | URL | Request) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-      if (url === 'https://kokusho.nijl.ac.jp/biblio/300080902/manifest') {
+      if (url === 'https://kokusho.nijl.ac.jp/biblio/999999/manifest') {
         return new Response(JSON.stringify({
           '@type': 'sc:Manifest',
-          label: '解観左券',
+          label: '解観左券（測試）',
           attribution: '国文学研究資料館',
           license: 'https://creativecommons.org/publicdomain/mark/1.0/',
           sequences: [{ canvases: [{ '@id': 'c1' }, { '@id': 'c2' }] }],
@@ -138,28 +140,39 @@ describe('roadmap IIIF submissions API', () => {
       return new Response('Not found', { status: 404 });
     }) as typeof fetch;
 
-    const preview = await previewRoadmapSubmission(env, 'https://kokusho.nijl.ac.jp/biblio/300080902', fakeFetch);
-    expect(preview.title).toBe('解観左券');
+    const beforeCount = (await listRoadmapSubmissions(env)).length;
+    expect(beforeCount).toBeGreaterThanOrEqual(5);
+
+    const preview = await previewRoadmapSubmission(env, 'https://kokusho.nijl.ac.jp/biblio/999999', fakeFetch);
+    expect(preview.title).toBe('解観左券（測試）');
     expect(preview.page_count).toBe(2);
     expect(preview.duplicate).toBeNull();
 
     const created = await createRoadmapSubmission(env, 'u1', {
-      url: 'https://kokusho.nijl.ac.jp/biblio/300080902',
+      url: 'https://kokusho.nijl.ac.jp/biblio/999999',
       edition: '江戸刊本',
       stage: 'dictionaries',
       note: 'Requested from Matrix chat',
     }, fakeFetch);
-    expect(created.title).toBe('解観左券');
+    expect(created.title).toBe('解観左券（測試）');
     expect(created.edition).toBe('江戸刊本');
     expect(created.credit).toEqual({ user: 'u1', name: 'Ada', image: null, anonymous: false });
 
     const listed = await listRoadmapSubmissions(env);
-    expect(listed.length).toBe(1);
+    expect(listed.length).toBe(beforeCount + 1);
     expect(listed[0].id).toBe(created.id);
+
+    // Link a backfilled credit row to u1 and verify listUserRoadmapSubmissions returns both.
+    const linked = await linkRoadmapCredit(env, 'backfill-1603', 'u1');
+    expect(linked.credit.user).toBe('u1');
+    expect(linked.credit.name).toBe('Ada');
+    const mine = await listUserRoadmapSubmissions(env, 'u1');
+    expect(mine.map(i => i.id)).toContain(created.id);
+    expect(mine.map(i => i.id)).toContain('backfill-1603');
 
     // Duplicate submission is rejected with 409.
     await expect(createRoadmapSubmission(env, 'u1', {
-      url: 'https://kokusho.nijl.ac.jp/biblio/300080902/manifest',
+      url: 'https://kokusho.nijl.ac.jp/biblio/999999/manifest',
     }, fakeFetch)).rejects.toThrow(RoadmapSubmissionError);
 
     // Duplicate against published books table is also detected.
@@ -217,7 +230,7 @@ describe('roadmap IIIF submissions API', () => {
     expect(ambiguous.credit).toEqual({ user: null, name: 'Ada', image: null, anonymous: false });
   });
 
-  it('uses indexes for listing and duplicate checks without temp b-trees', () => {
+  it('uses indexes for listing, user credit reads, and duplicate checks without temp b-trees', () => {
     const { atlas } = setup();
     const listPlan = (atlas.query(
       `EXPLAIN QUERY PLAN SELECT id,manifest_url,canonical_url,source_url,title,edition,holder,rights,page_count,
@@ -226,6 +239,14 @@ describe('roadmap IIIF submissions API', () => {
     ).all() as { detail: string }[]).map(r => r.detail).join(' | ');
     expect(listPlan).toContain('roadmap_submissions_created');
     expect(listPlan).not.toContain('USE TEMP B-TREE');
+
+    const userPlan = (atlas.query(
+      `EXPLAIN QUERY PLAN SELECT id,manifest_url,canonical_url,source_url,title,edition,holder,rights,page_count,
+       stage,status,note,submitted_by,credit_name,source_key,created_at
+       FROM roadmap_submissions WHERE submitted_by=? AND status<>'rejected' ORDER BY created_at DESC LIMIT 50`,
+    ).all('u1') as { detail: string }[]).map(r => r.detail).join(' | ');
+    expect(userPlan).toContain('roadmap_submissions_user');
+    expect(userPlan).not.toContain('USE TEMP B-TREE');
 
     const dupPlan = (atlas.query(
       'EXPLAIN QUERY PLAN SELECT id,title,status,manifest_url FROM roadmap_submissions WHERE canonical_url=?',

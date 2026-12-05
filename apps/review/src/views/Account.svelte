@@ -15,7 +15,7 @@
   const session = useSession()
   const NAMES = { github: 'GitHub', google: 'Google', discord: 'Discord', line: 'LINE', kakao: 'Kakao' }
   let name = $state(''), accounts = $state([]), keys = $state([]), sessions = $state([]), current = $state('')
-  let connected = $state({}), standing = $state(null), awards = $state([]), level = $state(null), loaded = $state(false), busy = $state(''), error = $state(''), notice = $state(''), canPasskey = $state(false), email = $state('')
+  let connected = $state({}), standing = $state(null), awards = $state([]), level = $state(null), proposedDocs = $state([]), loaded = $state(false), busy = $state(''), error = $state(''), notice = $state(''), canPasskey = $state(false), email = $state('')
   const user = $derived(session.state.user)
   const prefs = $derived(preferences())
   const timezones = availableTimezones()
@@ -35,15 +35,17 @@
 
   async function load() {
     const client = await authClient()
-    const [mine, listed, open, now, who, rank, earned] = await Promise.all([client.listAccounts(), client.passkey.listUserPasskeys(), client.listSessions(), client.getSession(),
+    const [mine, listed, open, now, who, rank, earned, docs] = await Promise.all([client.listAccounts(), client.passkey.listUserPasskeys(), client.listSessions(), client.getSession(),
       fetch('/api/account/connections').then(response => response.ok ? response.json() : { items: [] }).catch(() => ({ items: [] })),
       fetch('/api/ranking/me').then(response => response.ok ? response.json() : { standing: null }).catch(() => ({ standing: null })),
       fetch('/api/awards/me').then(response => response.ok ? response.json() : { items: [] }).catch(() => ({ items: [] })),
+      fetch('/api/roadmap/submissions/mine').then(response => response.ok ? response.json() : { items: [] }).catch(() => ({ items: [] })),
       loadPreferences(user, true)])
     connected = Object.fromEntries(who.items.map(item => [item.provider, item]))
     standing = rank.standing ?? null
     awards = earned.items ?? []
     level = earned.level ?? null
+    proposedDocs = docs.items ?? []
     accounts = (mine.data ?? []).filter(account => account.providerId !== 'credential')
     keys = listed.data ?? []
     sessions = (open.data ?? []).sort((a, b) => (b.updatedAt > a.updatedAt ? 1 : -1))
@@ -198,6 +200,23 @@
                 disabled={busy === 'pref:featured_badge'}
                 onclick={() => updatePref('featured_badge', pinned ? null : item.badge)}
               >{pinned ? t('awards.pinned') : t('awards.pin')}</button>
+            </li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
+
+    {#if proposedDocs.length > 0}
+      <div class="account-card account-docs">
+        <div class="account-card-head">
+          <h2>{t('account.documents.title')}</h2>
+          <a class="quiet-link" href={localize('/roadmap#propose')}>{t('account.documents.propose')} ↗</a>
+        </div>
+        <ul class="account-list">
+          {#each proposedDocs as doc (doc.id)}
+            <li>
+              <a href={doc.source_url ?? doc.manifest_url} rel="noopener" target="_blank">{doc.title} ↗</a>
+              <span class="account-meta">{doc.holder ? `${doc.holder} · ` : ''}{t(`roadmap.status.${doc.status}`)}</span>
             </li>
           {/each}
         </ul>
