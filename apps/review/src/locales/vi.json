@@ -1359,6 +1359,9 @@
   "roadmap.status.published": "Đã công bố",
   "roadmap.status.underway": "Đang thực hiện",
   "roadmap.status.planned": "Dự kiến",
+  "roadmap.creditTag": "qua {name}",
+  "roadmap.acknowledgements.title": "Lời cảm ơn",
+  "roadmap.acknowledgements.body": "Cảm ơn Misura vì ý tưởng ban đầu và nhiều gợi ý đóng góp.",
   "roadmap.edition.open": "Chưa chọn bản",
   "roadmap.stage.dictionaries": "Tự thư, vận thư và sách huấn hỗ",
   "roadmap.stage.calligraphy": "Thư pháp và bi thiếp",
@@ -1553,10 +1556,5 @@
   "roadmap.propose.note": "Ghi chú",
   "roadmap.propose.notePlaceholder": "Thông tin bổ sung hoặc lý do (không bắt buộc)",
   "roadmap.propose.duplicateBook": "Đã có trong kho ngữ liệu ({key}).",
-  "roadmap.propose.duplicateSubmission": "Đã được đề xuất: {title}.",
-  "roadmap.community.title": "Đề xuất từ cộng đồng",
-  "roadmap.community.pages": "Trang",
-  "roadmap.community.credit": "Người đề xuất",
-  "roadmap.community.anonymous": "Ẩn danh",
-  "roadmap.creditTag": "qua {name}"
+  "roadmap.propose.duplicateSubmission": "Đã được đề xuất: {title}."
 }

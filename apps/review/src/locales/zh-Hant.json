@@ -1376,6 +1376,9 @@
   "roadmap.status.published": "已發布",
   "roadmap.status.underway": "進行中",
   "roadmap.status.planned": "擬收錄",
+  "roadmap.creditTag": "由{name}提議",
+  "roadmap.acknowledgements.title": "致謝",
+  "roadmap.acknowledgements.body": "感謝Misura提出最初的構想與諸多建議。",
   "roadmap.edition.open": "版本待定",
   "roadmap.stage.dictionaries": "字書、韻書與訓詁書",
   "roadmap.stage.calligraphy": "法書與碑帖",
@@ -1570,10 +1573,5 @@
   "roadmap.propose.note": "備註",
   "roadmap.propose.notePlaceholder": "背景或提議理由（選填）",
   "roadmap.propose.duplicateBook": "已收錄於語料庫（{key}）。",
-  "roadmap.propose.duplicateSubmission": "已有收錄提案：《{title}》。",
-  "roadmap.community.title": "社群提案",
-  "roadmap.community.pages": "頁數",
-  "roadmap.community.credit": "提案人",
-  "roadmap.community.anonymous": "匿名",
-  "roadmap.creditTag": "由{name}提議"
+  "roadmap.propose.duplicateSubmission": "已有收錄提案：《{title}》。"
 }

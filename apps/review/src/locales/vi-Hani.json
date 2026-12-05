@@ -1360,6 +1360,9 @@
   "roadmap.status.published": "㐌公布",
   "roadmap.status.underway": "當實現",
   "roadmap.status.planned": "預見",
+  "roadmap.creditTag": "過{name}",
+  "roadmap.acknowledgements.title": "謝辭",
+  "roadmap.acknowledgements.body": "感謝Misura始創此意並多所獻議。",
   "roadmap.edition.open": "𣗓𫾗本",
   "roadmap.stage.dictionaries": "字書，韻書吧冊訓詁",
   "roadmap.stage.calligraphy": "書法吧碑帖",
@@ -1554,10 +1557,5 @@
   "roadmap.propose.note": "註釋",
   "roadmap.propose.notePlaceholder": "背景或理由（隨𫾗）",
   "roadmap.propose.duplicateBook": "㐌𣎏𥪝庫語料（{key}）。",
-  "roadmap.propose.duplicateSubmission": "㐌特提出：{title}。",
-  "roadmap.community.title": "提出𧵑共同",
-  "roadmap.community.pages": "張",
-  "roadmap.community.credit": "𠊛提出",
-  "roadmap.community.anonymous": "隱名",
-  "roadmap.creditTag": "過{name}"
+  "roadmap.propose.duplicateSubmission": "㐌特提出：{title}。"
 }

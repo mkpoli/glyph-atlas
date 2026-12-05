@@ -1352,6 +1352,9 @@
   "roadmap.status.published": "公開됨",
   "roadmap.status.underway": "進行 中",
   "roadmap.status.planned": "收錄 豫定",
+  "roadmap.creditTag": "{name}님의 提案",
+  "roadmap.acknowledgements.title": "謝辭",
+  "roadmap.acknowledgements.body": "初期 構想과 여러 提案을 해 주신 Misura님께 感謝드립니다.",
   "roadmap.edition.open": "版本 未定",
   "roadmap.stage.dictionaries": "字書·韻書·訓詁書",
   "roadmap.stage.calligraphy": "書藝 作品·法帖",
@@ -1567,10 +1570,5 @@
   "roadmap.propose.note": "備考",
   "roadmap.propose.notePlaceholder": "背景 또는 理由 (選擇 事項)",
   "roadmap.propose.duplicateBook": "이미 말뭉치에 있습니다 ({key}).",
-  "roadmap.propose.duplicateSubmission": "이미 提案된 資料입니다: {title}.",
-  "roadmap.community.title": "커뮤니티 提案",
-  "roadmap.community.pages": "面數",
-  "roadmap.community.credit": "提案者",
-  "roadmap.community.anonymous": "匿名",
-  "roadmap.creditTag": "{name}님의 提案"
+  "roadmap.propose.duplicateSubmission": "이미 提案된 資料입니다: {title}."
 }

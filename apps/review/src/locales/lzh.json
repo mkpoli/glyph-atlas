@@ -1368,6 +1368,9 @@
   "roadmap.status.published": "已布",
   "roadmap.status.underway": "方輯",
   "roadmap.status.planned": "擬收",
+  "roadmap.creditTag": "{name}所薦",
+  "roadmap.acknowledgements.title": "鳴謝",
+  "roadmap.acknowledgements.body": "謹謝Misura首倡此議，且多所建言。",
   "roadmap.edition.open": "版本未定",
   "roadmap.stage.dictionaries": "字書、韻書、訓詁之書",
   "roadmap.stage.calligraphy": "法書碑帖",
@@ -1569,10 +1572,5 @@
   "roadmap.propose.note": "附記",
   "roadmap.propose.notePlaceholder": "緣由或所據（可略）",
   "roadmap.propose.duplicateBook": "群籍已收（{key}）。",
-  "roadmap.propose.duplicateSubmission": "已有薦者：《{title}》。",
-  "roadmap.community.title": "同好所薦",
-  "roadmap.community.pages": "葉數",
-  "roadmap.community.credit": "薦者",
-  "roadmap.community.anonymous": "無名氏",
-  "roadmap.creditTag": "{name}所薦"
+  "roadmap.propose.duplicateSubmission": "已有薦者：《{title}》。"
 }

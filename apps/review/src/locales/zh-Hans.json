@@ -1376,6 +1376,9 @@
   "roadmap.status.published": "已发布",
   "roadmap.status.underway": "进行中",
   "roadmap.status.planned": "拟收录",
+  "roadmap.creditTag": "{name}提议",
+  "roadmap.acknowledgements.title": "致谢",
+  "roadmap.acknowledgements.body": "感谢Misura提出最初的构想与诸多建议。",
   "roadmap.edition.open": "版本待定",
   "roadmap.stage.dictionaries": "字书、韵书与训诂书",
   "roadmap.stage.calligraphy": "法书与碑帖",
@@ -1570,10 +1573,5 @@
   "roadmap.propose.note": "备注",
   "roadmap.propose.notePlaceholder": "背景或提议理由（选填）",
   "roadmap.propose.duplicateBook": "已收录于语料库（{key}）。",
-  "roadmap.propose.duplicateSubmission": "已有收录提议：{title}。",
-  "roadmap.community.title": "社区收录提议",
-  "roadmap.community.pages": "页数",
-  "roadmap.community.credit": "提议人",
-  "roadmap.community.anonymous": "匿名",
-  "roadmap.creditTag": "{name}提议"
+  "roadmap.propose.duplicateSubmission": "已有收录提议：{title}。"
 }

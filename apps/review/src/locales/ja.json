@@ -1373,6 +1373,9 @@
   "roadmap.status.published": "公開済み",
   "roadmap.status.underway": "作業中",
   "roadmap.status.planned": "予定",
+  "roadmap.creditTag": "{name}より",
+  "roadmap.acknowledgements.title": "謝辞",
+  "roadmap.acknowledgements.body": "最初の着想と多くの提案をいただいたMisura氏に感謝いたします。",
   "roadmap.edition.open": "版本未定",
   "roadmap.stage.dictionaries": "字書・韻書・訓詁書",
   "roadmap.stage.calligraphy": "書跡・法帖",
@@ -1567,10 +1570,5 @@
   "roadmap.propose.note": "備考",
   "roadmap.propose.notePlaceholder": "背景や提案理由（任意）",
   "roadmap.propose.duplicateBook": "すでにコーパスに収録済みです（{key}）。",
-  "roadmap.propose.duplicateSubmission": "すでに提案済みです：{title}",
-  "roadmap.community.title": "コミュニティからの提案",
-  "roadmap.community.pages": "ページ",
-  "roadmap.community.credit": "提案者",
-  "roadmap.community.anonymous": "匿名",
-  "roadmap.creditTag": "{name}より"
+  "roadmap.propose.duplicateSubmission": "すでに提案済みです：{title}"
 }

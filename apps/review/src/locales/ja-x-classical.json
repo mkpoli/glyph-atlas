@@ -1366,6 +1366,9 @@
   "roadmap.status.published": "公開濟",
   "roadmap.status.underway": "作業中",
   "roadmap.status.planned": "收錄豫定",
+  "roadmap.creditTag": "{name}ノ提案",
+  "roadmap.acknowledgements.title": "謝辭",
+  "roadmap.acknowledgements.body": "最初の着想と數多の助言を賜りしMisura氏に深謝す。",
   "roadmap.edition.open": "版本未定",
   "roadmap.stage.dictionaries": "字書・韻書及ビ訓詁書",
   "roadmap.stage.calligraphy": "書蹟・法帖",
@@ -1567,10 +1570,5 @@
   "roadmap.propose.note": "備考",
   "roadmap.propose.notePlaceholder": "背景又ハ事由（任意）",
   "roadmap.propose.duplicateBook": "既ニ集成ニ收メラル（{key}）。",
-  "roadmap.propose.duplicateSubmission": "既ニ提案濟：{title}。",
-  "roadmap.community.title": "共同體ノ提案",
-  "roadmap.community.pages": "頁數",
-  "roadmap.community.credit": "提案者",
-  "roadmap.community.anonymous": "無名",
-  "roadmap.creditTag": "{name}ノ提案"
+  "roadmap.propose.duplicateSubmission": "既ニ提案濟：{title}。"
 }

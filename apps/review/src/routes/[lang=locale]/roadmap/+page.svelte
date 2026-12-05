@@ -3,10 +3,8 @@
   import Seo from '$components/Seo.svelte'
   import RoadmapProposeCard from '$components/RoadmapProposeCard.svelte'
   import { t, localize, formatNumber } from '$lib/i18n.svelte.js'
-  import { HOLDER_LANG, STAGES, detailedTally, editionStats, publishedTotals } from '$lib/roadmap.js'
+  import { HOLDER_LANG, STAGES, detailedTally, editionStats, mergeSubmissions, publishedTotals } from '$lib/roadmap.js'
 
-  const summary = detailedTally()
-  const count = summary.editions
   const STATUSES = ['published', 'underway', 'planned']
   // A published copy opens its books on this site; any other opens the holder's scan.
   const address = edition => edition.book ? localize('/books') + '?' + new URLSearchParams({ q: edition.book }) : edition.href
@@ -14,7 +12,10 @@
 
   let published = $state(null)
   let submissions = $state([])
-  const liveTotals = $derived(publishedTotals(STAGES, published))
+  const displayStages = $derived(mergeSubmissions(STAGES, submissions))
+  const summary = $derived(detailedTally(displayStages))
+  const count = $derived(summary.editions)
+  const liveTotals = $derived(publishedTotals(displayStages, published))
 
   onMount(() => {
     const controller = new AbortController()
@@ -75,52 +76,7 @@
 
   <RoadmapProposeCard oncreated={item => { submissions = [item, ...submissions] }} />
 
-  {#if submissions.length}
-    <section class="stage community-stage" aria-label={t('roadmap.community.title')}>
-      <div class="stage-head">
-        <h2>{t('roadmap.community.title')}</h2>
-        <div class="stage-meta"><span>{formatNumber(submissions.length)}</span></div>
-      </div>
-      <div class="table-wrapper" tabindex="0" role="region" aria-label={t('roadmap.community.title')}>
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">{t('roadmap.work')}</th>
-              <th scope="col">{t('roadmap.edition')}</th>
-              <th scope="col">{t('roadmap.holder')}</th>
-              <th scope="col" class="num-col">{t('roadmap.community.pages')}</th>
-              <th scope="col">{t('roadmap.community.credit')}</th>
-              <th scope="col">{t('roadmap.status')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each submissions as item (item.id)}
-              <tr>
-                <th scope="row">
-                  <a href={item.source_url ?? item.manifest_url} rel="noopener" target="_blank">
-                    <span class="work-title">{item.title}</span><span aria-hidden="true"> ↗</span>
-                  </a>
-                  <small>{t(`roadmap.stage.${item.stage}`)}</small>
-                </th>
-                <td class="edition">
-                  {#if item.edition}{item.edition}{:else}<a href={item.manifest_url} rel="noopener" target="_blank">IIIF ↗</a>{/if}
-                </td>
-                <td class="holder">{item.holder ?? '—'}</td>
-                <td class="num-col">{item.page_count ? formatNumber(item.page_count) : '—'}</td>
-                <td class="credit-cell">
-                  {#if item.credit?.image}<img class="credit-avatar" src={item.credit.image} alt="" />{/if}
-                  <span>{item.credit?.name ?? t('roadmap.community.anonymous')}</span>
-                </td>
-                <td><span class="status" data-status={item.status}>{t(`roadmap.status.${item.status}`)}</span></td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  {/if}
-
-  {#each STAGES as stage, index (stage.key)}
+  {#each displayStages as stage, index (stage.key)}
     {@const stageStats = summary.byStage[stage.key]}
     <section class="stage">
       <div class="stage-head">
@@ -153,15 +109,17 @@
                 {#each work.editions.length ? work.editions : [null] as edition, row (row)}
                   {@const stats = edition ? editionStats(edition, published) : null}
                   <tr>
-                    {#if row === 0}<th scope="rowgroup" rowspan={Math.max(1, work.editions.length)} {lang}><span class="work-title">{work.title}</span>{#if work.by}<small>{work.by}</small>{/if}</th>{/if}
+                    {#if row === 0}<th scope="rowgroup" rowspan={Math.max(1, work.editions.length)} {lang}><span class="work-title">{work.title}</span>{#if work.by}<small>{work.by}</small>{/if}{#if work.credit}<small class="work-credit">{#if work.creditImage}<img class="credit-avatar" src={work.creditImage} alt="" />{/if}{t('roadmap.creditTag', { name: work.credit })}</small>{/if}</th>{/if}
                     {#if edition}
-                      <td class="edition" {lang}>{#if address(edition)}<a href={address(edition)} rel={edition.book ? undefined : 'noopener'} target={edition.book ? undefined : '_blank'}>{edition.edition}{#if !edition.book}<span aria-hidden="true"> ↗</span>{/if}</a>{:else}{edition.edition}{/if}{#if edition.credit}<span class="edition-credit">{t('roadmap.creditTag', { name: edition.credit })}</span>{/if}</td>
+                      <td class="edition" {lang}>{#if address(edition)}<a href={address(edition)} rel={edition.book ? undefined : 'noopener'} target={edition.book ? undefined : '_blank'}>{edition.edition}{#if !edition.book}<span aria-hidden="true"> ↗</span>{/if}</a>{:else}{edition.edition}{/if}{#if edition.credit && edition.credit !== work.credit}<span class="edition-credit">{#if edition.creditImage}<img class="credit-avatar" src={edition.creditImage} alt="" />{/if}{t('roadmap.creditTag', { name: edition.credit })}</span>{/if}</td>
                       <td class="holder" lang={HOLDER_LANG[edition.holder] ?? 'zh-Hant'}>{edition.holder}</td>
                       {#if liveTotals.crops > 0}
                         <td class="edition-stats num-col" data-label={t('roadmap.stats.crops')}>
                           {#if stats}
                             <strong>{formatNumber(stats.crops)}</strong>
                             <small>{t('roadmap.stats.editionPages', { pages: stats.pages })}{#if stats.books > 1} · {t('roadmap.stats.editionVolumes', { volumes: stats.books })}{/if}</small>
+                          {:else if edition.pageCount}
+                            <small>{t('roadmap.stats.editionPages', { pages: edition.pageCount })}</small>
                           {:else}
                             <span class="dash">—</span>
                           {/if}
@@ -181,6 +139,11 @@
       {/if}
     </section>
   {/each}
+
+  <section class="roadmap-acknowledgements" aria-labelledby="roadmap-ack-heading">
+    <h2 id="roadmap-ack-heading">{t('roadmap.acknowledgements.title')}</h2>
+    <p>{t('roadmap.acknowledgements.body')}</p>
+  </section>
 </article>
 
 <style>
@@ -204,9 +167,12 @@
   .summary-grid .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
 
   .stage + .stage { margin-top: 32px; }
-  .credit-cell { white-space: nowrap; font-size: 12px; color: var(--muted); }
-  .credit-avatar { width: 16px; height: 16px; border-radius: 50%; object-fit: cover; vertical-align: -3px; margin-inline-end: 5px; }
+  .credit-avatar { width: 15px; height: 15px; border-radius: 50%; object-fit: cover; vertical-align: -3px; margin-inline-end: 4px; }
+  .work-credit { font-size: 11px; color: var(--muted); }
   .edition-credit { display: inline-block; margin-inline-start: 8px; font-size: 11px; color: var(--muted); }
+  .roadmap-acknowledgements { margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--line); }
+  .roadmap-acknowledgements h2 { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
+  .roadmap-acknowledgements p { margin: 0; color: var(--muted); font-size: 13px; }
   .stage-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 20px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
   .stage h2 { display: flex; align-items: baseline; gap: 10px; font-size: 16px; font-weight: 600; margin: 0; }
   .stage-order { color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 400; }
