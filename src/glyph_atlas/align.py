@@ -987,6 +987,18 @@ def run_directory(
         except (OSError, ValueError, RuntimeError):  # a page the detector cannot read does not stop the run
             counts["failed"] += len(found)
             continue
+        if detections:
+            from PIL import Image
+
+            from . import layout_profile
+
+            try:
+                with Image.open(path) as page_image:
+                    detections = layout_profile.filter_page_detections(
+                        page_image.convert("RGB"), detections, page_id, min_keep=1
+                    )
+            except OSError:
+                pass
         counts["pages"] += 1
         for units, page_groups in align_page(found, detections, run=run, classifier=classifier,
                                              crop_of=crop_of).values():
