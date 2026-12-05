@@ -114,7 +114,13 @@
   // The face the server rendered with, read back the same way.
   let typeface = $state('sans')
   function chooseTypeface(value) { setTypeface(value); typeface = value }
-  async function chooseLocale(tag) { await loadLocale(tag); setLocale(tag); menu = false; goto(localize(delocalize(location.pathname).path, tag) + location.search, { noScroll: true, keepFocus: true }) }
+  let localeSwitch = 0
+  async function chooseLocale(tag) {
+    const token = ++localeSwitch
+    await loadLocale(tag)
+    if (token !== localeSwitch) return
+    setLocale(tag); menu = false; goto(localize(delocalize(location.pathname).path, tag) + location.search, { noScroll: true, keepFocus: true })
+  }
   function exportReviews() { menu = false; exporting = true }
   function showProgress() { menu = false; session.showProgress(menuButton) }
   // A new page closes whatever the last one left open.
