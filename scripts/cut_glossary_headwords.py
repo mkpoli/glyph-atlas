@@ -87,7 +87,9 @@ def main() -> int:
             report[page.id] = "no headword in the page text"
             continue
         image = Image.open(images.path_for(page.image)).convert("RGB")
-        boxes = [box for box, _ in detector.boxes(image)]
+        from glyph_atlas import layout_profile
+
+        boxes = layout_profile.filter_page_detections(image, [box for box, _ in detector.boxes(image)], page.id)
         crops = [image.crop((b.x, b.y, b.x + b.w, b.y + b.h)) for b in boxes]
         probabilities = classifier.probabilities_many(crops) if crops else []
         ranked = [[classifier.classes[int(i)] for i in row.argsort()[::-1][:5]] for row in probabilities]
