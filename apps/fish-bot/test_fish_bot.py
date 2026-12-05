@@ -5344,6 +5344,49 @@ def test_noticed_empty_reply_tool_hint_and_chat_promise_handoff(tmp_path):
     assert "每日任务连胜" in seen_calls[0].prompt
 
 
+def test_screenshot_page_tool_host_guard_and_matrix_upload(tmp_path, monkeypatch):
+    assert fish_bot._screenshot_allowed_host("glyphatlas.org")
+    assert fish_bot._screenshot_allowed_host("rare.glyphatlas.org")
+    assert fish_bot._screenshot_allowed_host("ids.mkpo.li")
+    assert fish_bot._screenshot_allowed_host("github.com")
+    assert not fish_bot._screenshot_allowed_host("example.com")
+    assert not fish_bot._screenshot_allowed_host("glyphatlas.org.evil.com")
+    assert not fish_bot._screenshot_allowed_host("127.0.0.1")
+
+    monkeypatch.setattr(
+        fish_bot, "_site_json",
+        lambda url, **_: {"status": "success", "data": {"screenshot": {"url": "https://cdn.microlink.io/shot.png", "width": 2400, "height": 1800}}},
+    )
+    monkeypatch.setattr(fish_bot, "_site_get", lambda url, **_: (200, {}, PNG))
+
+    bot, matrix, store = make_bot(tmp_path)
+    store.add_event("$s1", ROOM, "@alice:example", fish_bot.now_ms(), "大肥鱼，给张现在排行榜的截图", "m.text", backfilled=False)
+
+    # Disallowed when allow_screenshot is False (e.g. unasked visit).
+    bot.lookup.allow_screenshot = False
+    denied = bot.lookup.run("screenshot_page", {"url": "https://glyphatlas.org/zh-Hans/ranking"})
+    assert "error" in denied
+
+    # On a direct call, tool queues the screenshot and Bot.turn uploads + sends m.image.
+    def fake_act(room_name, room_topic, events, names, *, lookup=None, **kwargs):
+        assert lookup is not None and any(spec["name"] == "screenshot_page" for spec in lookup.specs())
+        res = lookup.run("screenshot_page", {"url": "https://glyphatlas.org/zh-Hans/ranking"})
+        assert res["ok"] is True and res["width"] == 2400
+        # Second screenshot in the same turn is rejected.
+        dup = lookup.run("screenshot_page", {"url": "https://glyphatlas.org/zh-Hans/ranking"})
+        assert "error" in dup
+        return act("排行榜截图来啦～")
+
+    bot.gemini.act = fake_act
+    bot.turn(ROOM, "$s1", task="called")
+    assert len(matrix.uploads) == 1 and matrix.uploads[0][1] == "image/png"
+    img_msgs = [content for _, content, _ in matrix.sent if content.get("msgtype") == "m.image"]
+    assert len(img_msgs) == 1
+    assert img_msgs[0]["info"]["w"] == 2400 and img_msgs[0]["info"]["h"] == 1800
+    assert img_msgs[0]["url"].startswith("mxc://")
+
+
+
 
 
 
