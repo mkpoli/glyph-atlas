@@ -71,19 +71,31 @@ def test_aligned_crops_keep_low_scores_ids_blanks_and_doubtful_labels(tmp_path, 
     units = list(tables.read(output / "units.parquet", Unit))
     lines = list(tables.read(output / "lines.parquet", Line))
     pages = list(tables.read(output / "pages.parquet", Page))
-    assert len(units) == len(lines) == 4
     assert len(pages) == 1
-    assert [u.text_source or "" for u in units] == chars
-    assert [u.unicode for u in units] == ["U+91D1", None, "U+6728", None]
-    assert [u.classification for u in units] == [
+    if kind == "stream":
+        # Under keep-all-cuts, stream mode also retains all 6 unpaired candidate boxes as unlabelled crops.
+        assert len(units) == len(lines) == 10
+        aligned = [u for u in units if u.meta.get("label") != "unaligned headword candidate"]
+        unpaired = [u for u in units if u.meta.get("label") == "unaligned headword candidate"]
+        assert len(aligned) == 4 and len(unpaired) == 6
+        assert all(u.unicode is None and u.classification == Classification.UNIDENTIFIED for u in unpaired)
+        aligned_ids = {u.line_id for u in aligned}
+        aligned_lines = [line for line in lines if line.id in aligned_ids]
+    else:
+        assert len(units) == len(lines) == 4
+        aligned = units
+        aligned_lines = lines
+    assert [u.text_source or "" for u in aligned] == chars
+    assert [u.unicode for u in aligned] == ["U+91D1", None, "U+6728", None]
+    assert [u.classification for u in aligned] == [
         Classification.IDENTIFIED, Classification.UNIDENTIFIED,
         Classification.IDENTIFIED, Classification.UNIDENTIFIED,
     ]
     enlarge = 1 if kind == "stream" else 2
-    assert [u.box for u in units] == [cut.native(b, enlarge) for b in boxes[:4]]
+    assert [u.box for u in aligned] == [cut.native(b, enlarge) for b in boxes[:4]]
     assert all(u.page_id == pages[0].id and u.review == ReviewState.MACHINE for u in units)
-    assert [u.meta["similarity"] for u in units] == [-0.2, 0.0, 0.9, 0.0]
-    assert [u.meta["posterior"] for u in units] == [0.0, 0.0, 0.95, 0.0]
-    assert [line.match_confidence for line in lines] == [0.0, 0.0, 0.95, 0.0]
+    assert [u.meta["similarity"] for u in aligned] == [-0.2, 0.0, 0.9, 0.0]
+    assert [u.meta["posterior"] for u in aligned] == [0.0, 0.0, 0.95, 0.0]
+    assert [line.match_confidence for line in aligned_lines] == [0.0, 0.0, 0.95, 0.0]
     if kind == "table":
-        assert units[2].meta["unsettled"] is True
+        assert aligned[2].meta["unsettled"] is True
