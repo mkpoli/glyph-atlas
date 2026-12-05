@@ -20,8 +20,8 @@ plugin({
       let source = await readFile(path, 'utf8')
       if (source.includes("import.meta.glob('../locales/*.json'")) {
         source = source.replace(
-          "import.meta.glob('../locales/*.json', { eager: true, import: 'default' })",
-          JSON.stringify(localeEntries),
+          "import.meta.glob('../locales/*.json', { import: 'default' })",
+          `Object.fromEntries(Object.entries(${JSON.stringify(localeEntries)}).map(([k, v]) => [k, async () => v]))`,
         )
       }
       const { js } = compileModule(source, { filename: path, generate: 'server' })
