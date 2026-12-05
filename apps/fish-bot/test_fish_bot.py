@@ -5438,6 +5438,60 @@ def test_site_state_rare_public_search_and_glyphatlas_roadmap(tmp_path, monkeypa
     assert rm["published_matches"][0]["title"] == "類篇"
 
 
+def test_submit_roadmap_iiif_rights_gate_duplicate_and_submission(tmp_path, monkeypatch):
+    assert fish_bot._is_open_iiif_rights("https://creativecommons.org/publicdomain/mark/1.0/") == (True, "open")
+    assert fish_bot._is_open_iiif_rights("https://creativecommons.org/licenses/by/4.0/") == (True, "open")
+    assert fish_bot._is_open_iiif_rights("All-Rights-Reserved") == (False, "restrictive")
+    assert fish_bot._is_open_iiif_rights("") == (False, "unclear")
+
+    calls = []
+
+    def fake_post(endpoint, path, token, body, **_):
+        calls.append((path, token, body))
+        if path == "/api/roadmap/submissions/preview":
+            if "300083291" in body["url"]:
+                return 200, {"title": "八譜", "page_count": 200, "holder": "静嘉堂文庫", "rights": "All-Rights-Reserved", "duplicate": None}
+            if "dup" in body["url"]:
+                return 200, {"title": "直音篇", "page_count": 100, "rights": "Public Domain", "duplicate": {"kind": "book", "key": "kokusho:1"}}
+            return 200, {"title": "解観左券", "page_count": 38, "holder": "国書DB", "rights": "https://creativecommons.org/publicdomain/mark/1.0/", "duplicate": None}
+        if path == "/api/roadmap/submissions":
+            return 201, {"item": {"id": "sub-1", "title": "解観左券", "page_count": 38, "status": "planned", "credit": {"name": body.get("credit_name")}}}
+        raise AssertionError(path)
+
+    monkeypatch.setattr(fish_bot, "_roadmap_post", fake_post)
+    lookup = fish_bot.Lookup(
+        FakeWeb(), FakeGitHub(), fish_bot.Store(tmp_path / "rm.sqlite3"), owner="mkpoli",
+        roadmap_endpoint="https://glyphatlas.org", roadmap_token="bot-secret",
+    )
+    # Hidden when allow_roadmap_submit is False.
+    assert not any(spec["name"] == "submit_roadmap_iiif" for spec in lookup.specs())
+
+    lookup.allow_roadmap_submit = True
+    assert any(spec["name"] == "submit_roadmap_iiif" for spec in lookup.specs())
+
+    # 1. All-Rights-Reserved is blocked at preview without posting a submission.
+    arr = lookup.run("submit_roadmap_iiif", {"url": "https://kokusho.nijl.ac.jp/biblio/300083291/1"})
+    assert arr["ok"] is False and arr["status"] == "restrictive_rights"
+    assert [c[0] for c in calls] == ["/api/roadmap/submissions/preview"]
+
+    # 2. Duplicate is returned without re-submitting.
+    dup = lookup.run("submit_roadmap_iiif", {"url": "https://kokusho.nijl.ac.jp/biblio/dup/1"})
+    assert dup["ok"] is False and dup["status"] == "duplicate"
+
+    # 3. Public Domain IIIF is submitted with credit_name and bearer token.
+    ok = lookup.run("submit_roadmap_iiif", {
+        "url": "https://kokusho.nijl.ac.jp/biblio/300080902/1",
+        "credit_name": "玄晖allen",
+        "stage": "dictionaries",
+    })
+    assert ok["ok"] is True and ok["item"]["title"] == "解観左券"
+    assert calls[-1] == (
+        "/api/roadmap/submissions",
+        "bot-secret",
+        {"url": "https://kokusho.nijl.ac.jp/biblio/300080902/1", "stage": "dictionaries", "credit_name": "玄晖allen"},
+    )
+
+
 
 
 
