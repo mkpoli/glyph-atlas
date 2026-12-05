@@ -126,14 +126,17 @@
     replaced = false; swapped = false
     dialog?.scrollTo({ top: 0 })
     // The list's row stands in until the record arrives; nothing can be saved from it.
-    data = preloaded ?? (preview?.id === target ? preview : null); fresh = Boolean(preloaded); asked = false
+    const samePreloaded = Boolean(preloaded && data === preloaded)
+    data = preloaded ?? (preview?.id === target ? preview : null); fresh = Boolean(preloaded)
+    if (!samePreloaded) asked = false
     error = ''; form = null; base = null; style = null; issues = []; correction = null; noneSelected = false; box = null; editingBox = false
     written = ''; writtenDirty = false; kept = null
-    contextSuggestions = null; contextSuggesting = false
+    if (!samePreloaded) { contextSuggestions = null; contextSuggesting = false }
     // The server-rendered record's image is already mounted; its load may have come before this effect,
     // so keep what it reported. A record fetched now starts over.
     if (!preloaded) { loaded = false; imageFailed = false }
-    suggestions = null; suggesting = false; submission = null
+    if (!samePreloaded) { suggestions = null; suggesting = false }
+    submission = null
     if (leaving && target !== leaving) { refocus = true; leaving = null }
     try {
       const result = preloaded ?? await readCrop(target)

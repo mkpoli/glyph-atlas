@@ -25,8 +25,6 @@
   import IdsLabel from './IdsLabel.svelte'
   import CopyValue from './CopyValue.svelte'
   import CharacterSearch from './CharacterSearch.svelte'
-  import IdsComposer from './IdsComposer.svelte'
-  import StructureDialog from './StructureDialog.svelte'
   import { baseOf, builtAs, listDerivedForms, listForms, listGrapheme, formOf } from '../lib/cropForms.js'
   import { similar } from '../lib/client.js'
   import { needsFormHint, preselectForm, similarForms } from '../lib/lookAlikes.js'
@@ -278,7 +276,9 @@
     <button type="button" class="form-arrange" {disabled} aria-haspopup="dialog" onclick={() => arranging = true}>{t('structure.arrange')}</button>
   {/if}
   {#if arranging}
-    <StructureDialog of={written} forms={arranged} known={structureOf} read={stands} current={open ? current : chosen ?? current} close={() => arranging = false} changed={rearranged} />
+    {#await import('./StructureDialog.svelte') then { default: StructureDialog }}
+      <StructureDialog of={written} forms={arranged} known={structureOf} read={stands} current={open ? current : chosen ?? current} close={() => arranging = false} changed={rearranged} />
+    {/await}
   {/if}
   {#if picking}
     <div class="form-picker" role="dialog" aria-label={t('form.add')}>
@@ -307,7 +307,9 @@
         </div>
       {/if}
       {#if composing}
-        <IdsComposer {disabled} start={query.trim() || (typeof chosen === 'string' ? chosen : current)} char={written} onuse={char => add({ char })} />
+        {#await import('./IdsComposer.svelte') then { default: IdsComposer }}
+          <IdsComposer {disabled} start={query.trim() || (typeof chosen === 'string' ? chosen : current)} char={written} onuse={char => add({ char })} />
+        {/await}
       {:else}
         <button type="button" class="form-compose" {disabled} onclick={() => composing = true}>{t('form.ids.compose')}</button>
       {/if}

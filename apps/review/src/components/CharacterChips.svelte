@@ -11,7 +11,6 @@
   import FormText from './FormText.svelte'
   import IdsLabel from './IdsLabel.svelte'
   import OriginText from './OriginText.svelte'
-  import StructureDialog from './StructureDialog.svelte'
   import { matchesLabel } from '../lib/layers.js'
   import { isDescription } from '../lib/ids.js'
   import { idsCard } from '../lib/idsCard.js'
@@ -166,7 +165,9 @@
         </div>
       </div>
       {#if arranging}
-        <StructureDialog of={card.char} forms={arrangeOf.map(char => ({ char }))} read={standing} current={card.char} close={() => arranging = false} changed={() => arrangedTimes++} />
+        {#await import('./StructureDialog.svelte') then { default: StructureDialog }}
+          <StructureDialog of={card.char} forms={arrangeOf.map(char => ({ char }))} read={standing} current={card.char} close={() => arranging = false} changed={() => arrangedTimes++} />
+        {/await}
       {/if}
     {:else if kanaGroups}
       <div class="layer-row">
