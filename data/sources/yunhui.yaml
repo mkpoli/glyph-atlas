@@ -70,6 +70,76 @@ copies:
         end: 1368
         kind: publication
         evidence: 中華再造善本著錄（Wikimedia Commons ZHSY000537）
+  - id: ncl
+    of: 國家圖書館（臺北）藏
+    printing: 明覆元刊本（二十二冊）
+    title: 古今韻會舉要（明覆元刊本，國家圖書館藏）
+    kind: commons-pdf
+    files:
+      - NCL-01113_01_古今韻會舉要.pdf
+      - NCL-01113_02_古今韻會舉要.pdf
+      - NCL-01113_03_古今韻會舉要.pdf
+      - NCL-01113_04_古今韻會舉要.pdf
+      - NCL-01113_05_古今韻會舉要.pdf
+      - NCL-01113_06_古今韻會舉要.pdf
+      - NCL-01113_07_古今韻會舉要.pdf
+      - NCL-01113_08_古今韻會舉要.pdf
+      - NCL-01113_09_古今韻會舉要.pdf
+      - NCL-01113_10_古今韻會舉要.pdf
+      - NCL-01113_11_古今韻會舉要.pdf
+      - NCL-01113_12_古今韻會舉要.pdf
+      - NCL-01113_13_古今韻會舉要.pdf
+      - NCL-01113_14_古今韻會舉要.pdf
+      - NCL-01113_15_古今韻會舉要.pdf
+      - NCL-01113_16_古今韻會舉要.pdf
+      - NCL-01113_17_古今韻會舉要.pdf
+      - NCL-01113_18_古今韻會舉要.pdf
+      - NCL-01113_19_古今韻會舉要.pdf
+      - NCL-01113_20_古今韻會舉要.pdf
+      - NCL-01113_21_古今韻會舉要.pdf
+      - NCL-01113_22_古今韻會舉要.pdf
+    repository: https://commons.wikimedia.org/wiki/File:NCL-01113_01_古今韻會舉要.pdf
+    holder: 國家圖書館（臺北）
+    shelfmark: "NCL-01113"
+    attribution: 國家圖書館（臺北）藏《古今韻會舉要》（明覆元刊本，Wikimedia Commons NCL-01113）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:NCL-01113_01_古今韻會舉要.pdf
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 1.0
+    pitch: [65, 105]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 明覆元刊本
+        start: 1368
+        end: 1644
+        kind: publication
+        evidence: 國家圖書館（臺北）善本古籍著錄（NCL-01113）
+  - id: ncl-yuan
+    of: 國家圖書館（臺北）藏
+    printing: 元刊本
+    title: 古今韻會舉要（元刊本，國家圖書館藏）
+    kind: commons-pdf
+    file: NCL-01109 古今韻會舉要.pdf
+    repository: https://commons.wikimedia.org/wiki/File:NCL-01109_古今韻會舉要.pdf
+    holder: 國家圖書館（臺北）
+    shelfmark: "NCL-01109"
+    attribution: 國家圖書館（臺北）藏元刊本《古今韻會舉要》（Wikimedia Commons NCL-01109）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:NCL-01109_古今韻會舉要.pdf
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 1.0
+    pitch: [28, 70]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 元刊本
+        start: 1297
+        end: 1368
+        kind: publication
+        evidence: https://commons.wikimedia.org/wiki/File:NCL-01109_古今韻會舉要.pdf
 dating:
   - literal: 元大德元年丁酉（1297）熊忠舉要成書
     start: 1297

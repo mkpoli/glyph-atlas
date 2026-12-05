@@ -72,3 +72,33 @@ def test_stream_headwords_gutter_split_and_layout_filter() -> None:
     kept = filter_boxes_by_layout([*many_inside, outside], pl, enlarge=1)
     assert len(kept) == 12
     assert outside not in kept
+
+
+def test_filter_on_page_and_character_proposals() -> None:
+    from PIL import Image, ImageDraw
+
+    gc_schema = pytest.importorskip("glyph_cutter.schema")
+    from glyph_atlas import character_proposals
+    from glyph_atlas.layout_profile import filter_on_page
+    from glyph_atlas.schema import Box as AtlasBox
+
+    # Page leaf occupies x=120..880, y=80..620 on a dark scanner bed.
+    img = Image.new("RGB", (1000, 700), (18, 18, 18))
+    ImageDraw.Draw(img).rectangle([120, 80, 880, 620], fill=(238, 232, 218))
+
+    on_page = AtlasBox(x=300, y=200, w=40, h=40)
+    off_page = AtlasBox(x=10, y=10, w=40, h=40)
+    pl = gc_schema.PageLayout(
+        page_size=(1000, 700),
+        page_box=gc_schema.Box(120.0, 80.0, 760.0, 540.0),
+        inner_areas=(gc_schema.Box(120.0, 80.0, 760.0, 540.0),),
+    )
+    assert filter_on_page([on_page, off_page], pl) == [on_page]
+
+    class _FakeDetector:
+        def boxes(self, _im):
+            return [(on_page, 0.95), (off_page, 0.90)]
+
+    props = character_proposals.propose(img, _FakeDetector(), layout=True)
+    assert len(props) == 1
+    assert (props[0].x, props[0].y) == (300, 200)

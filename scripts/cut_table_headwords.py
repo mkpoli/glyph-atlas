@@ -133,24 +133,35 @@ def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[t
         raise SystemExit("--pdf is required for PDF copies")
     import pymupdf
 
-    path = folder / copy["file"]
-    if hashlib.sha1(path.read_bytes()).hexdigest() != copy["sha1"]:
-        raise SystemExit(f"{path} is not the file its source pins")
-    document = pymupdf.open(path)
-    for index in range(len(document)):
-        if only is not None and index + 1 not in only:
-            continue
-        embedded = document[index].get_images(full=True)
-        if len(embedded) != 1:
-            continue
-        url = f"https://commons.wikimedia.org/wiki/Special:FilePath/{quote(copy['file'].replace(' ', '_'))}#page={index + 1}"
-        data = document.extract_image(embedded[0][0])
-        if images.path_for(url) is None:
-            scratch = folder / f".{index + 1}.{data['ext']}"
-            scratch.write_bytes(data["image"])
-            images.register(scratch, url)
-            scratch.unlink()
-        yield index + 1, url, None, Image.open(io.BytesIO(data["image"])).convert("RGB")
+    files = copy["files"] if "files" in copy else [copy["file"]]
+    expected_sha = copy.get("sha1")
+    leaf_no = 0
+    for fname in files:
+        path = folder / fname
+        if expected_sha and hashlib.sha1(path.read_bytes()).hexdigest() != expected_sha:
+            raise SystemExit(f"{path} is not the file its source pins")
+        with pymupdf.open(path) as document:
+            for index in range(len(document)):
+                leaf_no += 1
+                if only is not None and leaf_no not in only:
+                    continue
+                embedded = document[index].get_images(full=True)
+                if len(embedded) == 1:
+                    data = document.extract_image(embedded[0][0])
+                elif len(embedded) > 1:
+                    pix = document[index].get_pixmap(dpi=150)
+                    data = {"image": pix.tobytes("jpeg"), "ext": "jpg"}
+                else:
+                    continue
+                url = f"https://commons.wikimedia.org/wiki/Special:FilePath/{quote(fname.replace(' ', '_'))}#page={index + 1}"
+                if images.path_for(url) is None:
+                    scratch = folder / f".{leaf_no}.{data['ext']}"
+                    scratch.write_bytes(data["image"])
+                    try:
+                        images.register(scratch, url)
+                    finally:
+                        scratch.unlink(missing_ok=True)
+                yield leaf_no, url, None, Image.open(io.BytesIO(data["image"])).convert("RGB")
 
 
 def halves(image: Image.Image, boxes: list[Box], *, gutter_x: float | None = None) -> list[tuple[str, list[Box]]]:

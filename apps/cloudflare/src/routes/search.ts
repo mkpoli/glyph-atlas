@@ -6,6 +6,7 @@
 // summary shards of the families the query names; the kanji of a kana reading come with their families
 // in the reading's shard, and the 異体字 of a one-character query with theirs in its card's object.
 import { characterObject, characterIds, componentMatches, familyCards, familySummaries, nameIndex, readingKanji as readingObject, structureSource, type NameIndex, type Structure } from '../atlas3Reference';
+import { normaliseParts } from '../customParts';
 import { compatibility, structureKey, written } from '../representation';
 import { claimedStructures, foldsOf, standingOf } from './claims';
 import { catalogueVersion } from '../atlas3Stamps';
@@ -198,21 +199,33 @@ export async function idsOf(env: Env, ctx: ExecutionContext, origin: string, cha
   const cached = await caches.default.match(key);
   if (cached) return await cached.json();
   const described = await characterIds(env, char, ctx);
-  const sequences: string[] = described?.sequences ?? [];
+  const rawSequences: string[] = described?.sequences ?? [];
   // A shape another character encodes again names it in `chars` (臭's ⿱自大 is 𦤀).
   const shapes: { text: string; regions: string; chars?: string[] }[] = described?.shapes ?? [];
-  const parts = [...new Set(sequences.flatMap(text => [...text].filter(c => !IDS_OPERATOR.test(c))))].slice(0, STRUCTURE_PARTS);
-  const rows = parts.length ? (await env.ATLAS.prepare(substitutesQuery(parts.length)).bind(...parts, ...parts)
+  const rawParts = [...new Set(rawSequences.flatMap(text => (text.match(/\{\d+\}|&X-\d{5};|./gsu) ?? []).filter(c => !IDS_OPERATOR.test(c))))].slice(0, STRUCTURE_PARTS);
+  const rows = rawParts.length ? (await env.ATLAS.prepare(substitutesQuery(rawParts.length)).bind(...rawParts, ...rawParts)
     .all<{ a: string; b: string; count: number }>()).results : [];
   const substitutes: Record<string, Substitute[]> = {};
-  for (const part of parts) {
-    const found = rows.filter(r => r.a === part || r.b === part)
-      .map(r => ({ char: r.a === part ? r.b : r.a, count: r.count }))
+  for (const rawPart of rawParts) {
+    const partKey = normaliseParts(rawPart);
+    const byChar = new Map<string, number>();
+    for (const r of rows) {
+      if (r.a !== rawPart && r.b !== rawPart) continue;
+      const other = normaliseParts(r.a === rawPart ? r.b : r.a);
+      if (other !== partKey) byChar.set(other, Math.max(byChar.get(other) ?? 0, r.count));
+    }
+    const found = [...byChar].map(([char, count]) => ({ char, count }))
       .sort((x, y) => y.count - x.count || byCodePoint(x.char, y.char))
       .slice(0, SUBSTITUTES_SHOWN);
-    if (found.length) substitutes[part] = found;
+    if (found.length) substitutes[partKey] = found;
   }
-  const found = { char, sequences, shapes, structure: described?.structure ?? null, substitutes };
+  const found = {
+    char,
+    sequences: rawSequences.map(normaliseParts),
+    shapes: shapes.map(shape => ({ ...shape, text: normaliseParts(shape.text) })),
+    structure: described?.structure ? { ...described.structure, label: normaliseParts(described.structure.label) } : null,
+    substitutes,
+  };
   ctx.waitUntil(caches.default.put(key, Response.json(found, { headers: { 'cache-control': `public, max-age=${KEPT}` } })));
   return found;
 }
@@ -249,15 +262,15 @@ export async function structuresOf(env: Env, ctx: ExecutionContext, origin: stri
   const filed: Record<string, { id: string; label: string; by: string[]; head?: string }[]> = {};
   for (const [char, structure] of built) {
     const fold = standing(structure), head = fold?.head ?? structure;
-    const group = groups.get(head.id) ?? { id: head.id, label: head.label, chars: [] };
+    const group = groups.get(head.id) ?? { id: head.id, label: normaliseParts(head.label), chars: [] };
     group.chars.push(char);
     const [claim, ...rest] = claimed.get(char) ?? [];
     if (claim) group.claimed = { ...group.claimed, [char]: claim.by };
-    if (rest.length) filed[char] = rest.map(other => { const under = standing(other); return under ? { ...other, head: under.head.id } : other });
+    if (rest.length) filed[char] = rest.map(other => { const under = standing(other); return under ? { ...other, label: normaliseParts(other.label), head: under.head.id } : { ...other, label: normaliseParts(other.label) } });
     if (fold) {
       group.folded ??= [];
       let part = group.folded.find(one => one.id === structure.id);
-      if (!part) group.folded.push(part = { id: structure.id, label: structure.label, by: fold.by, chars: [] });
+      if (!part) group.folded.push(part = { id: structure.id, label: normaliseParts(structure.label), by: fold.by, chars: [] });
       part.chars.push(char);
     }
     groups.set(head.id, group);

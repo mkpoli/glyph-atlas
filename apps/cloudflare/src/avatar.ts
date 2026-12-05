@@ -1,6 +1,6 @@
 // A signed-in reader's picture: their initial, the picture of an account elsewhere, their Gravatar, or
-// an image they upload. An upload is cropped and encoded as WebP in the browser, so the Worker only
-// checks and stores it.
+// an image they upload. An upload is cropped and encoded in the browser (WebP where supported, falling
+// back to PNG or JPEG on browsers such as Safari), so the Worker only checks and stores it.
 import type { Viewer } from './auth';
 import { boundedBytes } from './reverse';
 
@@ -8,13 +8,25 @@ type Answer = { status: number; body: Record<string, unknown> };
 const UPLOAD_MAX = 256 * 1024;
 // Connected accounts whose picture is the one read from the provider when the account was connected.
 const PICTURED = new Set(['google', 'discord', 'line', 'kakao']);
-export const AVATAR_PATH = /^\/api\/avatars\/([0-9a-f-]{36})\/([0-9a-f]{16})\.webp$/;
+export const AVATAR_PATH = /^\/api\/avatars\/([0-9a-f-]{36})\/([0-9a-f]{16})\.(webp|jpg|png)$/;
 export const PICTURE_PATH = /^\/api\/avatars\/([0-9a-f-]{36})$/;
 
 const hex = (bytes: ArrayBuffer) => [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2, '0')).join('');
-// A WebP file opens with `RIFF`, its length, then `WEBP`.
+// Magic bytes for the three raster formats the browser encoder may send.
 const isWebp = (bytes: Uint8Array) => bytes.length > 12 && String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF'
   && String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP';
+const isJpeg = (bytes: Uint8Array) => bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const isPng = (bytes: Uint8Array) => bytes.length >= PNG_MAGIC.length && PNG_MAGIC.every((b, i) => bytes[i] === b);
+
+const UPLOAD_FORMATS = {
+  'image/webp': { ext: 'webp', match: isWebp },
+  'image/jpeg': { ext: 'jpg', match: isJpeg },
+  'image/png': { ext: 'png', match: isPng },
+} as const;
+type UploadType = keyof typeof UPLOAD_FORMATS;
+const EXT_TYPES = { webp: 'image/webp', jpg: 'image/jpeg', png: 'image/png' } as const;
+export type AvatarExt = keyof typeof EXT_TYPES;
 
 /** The address of the Gravatar for an email address, or null when Gravatar has none for it. */
 export async function gravatar(email: string): Promise<string | null> {
@@ -27,7 +39,7 @@ export async function gravatar(email: string): Promise<string | null> {
 /** The stored key of `user`'s own upload that `image` names, and null for anything else. */
 const uploadedKey = (image: string | null, user: string) => {
   const match = image?.match(AVATAR_PATH);
-  return match && match[1] === user ? `avatars/${match[1]}/${match[2]}.webp` : null;
+  return match && match[1] === user ? `avatars/${match[1]}/${match[2]}.${match[3]}` : null;
 };
 
 /** Set the reader's picture from `source`, the uploaded bytes coming in `request` for `upload`. */
@@ -50,13 +62,15 @@ export async function setAvatar(env: Env, me: Viewer, source: string, request: R
     if (!profile?.image?.startsWith('https://')) return { status: 404, body: { detail: 'That account has no picture.' } };
     image = profile.image;
   } else if (source === 'upload') {
-    if (request.headers.get('content-type') !== 'image/webp') return { status: 415, body: { detail: 'Send the picture as WebP.' } };
+    const type = request.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase() ?? '';
+    if (!Object.hasOwn(UPLOAD_FORMATS, type)) return { status: 415, body: { detail: 'Send the picture as WebP, JPEG, or PNG.' } };
+    const format = UPLOAD_FORMATS[type as UploadType];
     const bytes = await boundedBytes(request, UPLOAD_MAX);
     if (!bytes) return { status: 413, body: { detail: 'The picture is too large.' } };
-    if (!isWebp(bytes)) return { status: 415, body: { detail: 'Send the picture as WebP.' } };
+    if (!format.match(bytes)) return { status: 415, body: { detail: 'Send the picture as WebP, JPEG, or PNG.' } };
     const name = hex(await crypto.subtle.digest('SHA-256', bytes)).slice(0, 16);
-    await env.MEDIA.put(`avatars/${me.id}/${name}.webp`, bytes, { httpMetadata: { contentType: 'image/webp', cacheControl: 'public, max-age=31536000, immutable' } });
-    image = `/api/avatars/${me.id}/${name}.webp`;
+    await env.MEDIA.put(`avatars/${me.id}/${name}.${format.ext}`, bytes, { httpMetadata: { contentType: type, cacheControl: 'public, max-age=31536000, immutable' } });
+    image = `/api/avatars/${me.id}/${name}.${format.ext}`;
   } else return { status: 422, body: { detail: 'Unknown picture source.' } };
   await env.ACCOUNTS.prepare('UPDATE "user" SET image=?,updatedAt=? WHERE id=?').bind(image, new Date().toISOString(), me.id).run();
   // An upload the reader has moved on from is removed.
@@ -66,10 +80,10 @@ export async function setAvatar(env: Env, me: Viewer, source: string, request: R
 }
 
 /** An uploaded picture, which never changes under its name. */
-export async function avatar(env: Env, user: string, name: string): Promise<Response> {
-  const object = await env.MEDIA.get(`avatars/${user}/${name}.webp`);
+export async function avatar(env: Env, user: string, name: string, ext: AvatarExt = 'webp'): Promise<Response> {
+  const object = await env.MEDIA.get(`avatars/${user}/${name}.${ext}`);
   if (!object) return new Response('Not found', { status: 404 });
-  return new Response(object.body, { headers: { 'content-type': 'image/webp', 'cache-control': 'public, max-age=31536000, immutable',
+  return new Response(object.body, { headers: { 'content-type': EXT_TYPES[ext], 'cache-control': 'public, max-age=31536000, immutable',
     'x-content-type-options': 'nosniff' } });
 }
 

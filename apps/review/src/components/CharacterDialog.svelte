@@ -2,6 +2,7 @@
   import ContributionTerms from './ContributionTerms.svelte'
   import ProductionBadge, { productionLabel } from './ProductionBadge.svelte'
   import SourceCredit from './SourceCredit.svelte'
+  import CropChanges from './CropChanges.svelte'
   import { pageLink } from '../lib/licence.js'
   import StyleField from './StyleField.svelte'
   import { setStyle } from '../lib/cropStyle.js'
@@ -20,8 +21,9 @@
   import { labelParts } from '$worker/graphemeLabel.ts'
   import FavouriteButton from './FavouriteButton.svelte'
   import { onMount, untrack, tick } from 'svelte'
-  import { cropPixels, request, suggestionsFor } from '../lib/client.js'
+  import { cropPixels, request, suggestionsBoth } from '../lib/client.js'
   import { forgetCrop, readCrop } from '../lib/cropCache.js'
+  import { keepCurrentRecord } from '../lib/inspectQueue.js'
   import { decision, isSingle, offersSuggestions, greetSuggestions, toggleIssue } from '../lib/issues.js'
   import { t } from '../lib/i18n.svelte.js'
   import { cropAddress, useInspector } from '../lib/inspector.svelte.js'
@@ -124,14 +126,17 @@
     replaced = false; swapped = false
     dialog?.scrollTo({ top: 0 })
     // The list's row stands in until the record arrives; nothing can be saved from it.
-    data = preloaded ?? (preview?.id === target ? preview : null); fresh = Boolean(preloaded); asked = false
+    const samePreloaded = Boolean(preloaded && data === preloaded)
+    data = preloaded ?? (preview?.id === target ? preview : null); fresh = Boolean(preloaded)
+    if (!samePreloaded) asked = false
     error = ''; form = null; base = null; style = null; issues = []; correction = null; noneSelected = false; box = null; editingBox = false
     written = ''; writtenDirty = false; kept = null
-    contextSuggestions = null; contextSuggesting = false
+    if (!samePreloaded) { contextSuggestions = null; contextSuggesting = false }
     // The server-rendered record's image is already mounted; its load may have come before this effect,
     // so keep what it reported. A record fetched now starts over.
     if (!preloaded) { loaded = false; imageFailed = false }
-    suggestions = null; suggesting = false; submission = null
+    if (!samePreloaded) { suggestions = null; suggesting = false }
+    submission = null
     if (leaving && target !== leaving) { refocus = true; leaving = null }
     try {
       const result = preloaded ?? await readCrop(target)
@@ -143,8 +148,9 @@
         swapped = true
         replaced = result.source_id !== target && result.id !== target.toLowerCase()
       }
-      // A record the dialog already moved past (a field saved meanwhile) is not put back.
-      if (data?.id === result.id && data.revision > result.revision) { fresh = true; return }
+      // A full record the dialog already moved past (a field saved meanwhile) is not put back;
+      // a gallery preview is always replaced, even when its raw revision exceeds the settled one.
+      if (keepCurrentRecord(data, result, fresh)) return
       if (result.image !== data?.image) loaded = false
       data = result; fresh = true
       kept = standing(result)
@@ -165,9 +171,10 @@
     asked = true
     const result = data, current = generation
     contextSuggesting = true
-    suggestionsFor(result, 'context').then(value => { if (!closed && current === generation) { contextSuggestions = value; contextSuggesting = false } })
     suggesting = true
-    suggestionsFor(result).then(value => { if (!closed && current === generation) { suggestions = value; suggesting = false } })
+    const both = suggestionsBoth(result)
+    both.context.then(value => { if (!closed && current === generation) { contextSuggestions = value; contextSuggesting = false } })
+    both.visual.then(value => { if (!closed && current === generation) { suggestions = value; suggesting = false } })
   })
   // Only the first load, of the crop the page was rendered for, starts from `initial`.
   let preloaded = first
@@ -423,7 +430,13 @@
     if (closed || result.id !== data?.id) return
     // A form chosen among those of the grapheme the crop was read as goes with it.
     if (claimedGrapheme(result) !== claimedGrapheme(data)) { form = null; base = null }
-    data = result
+    data = result; fresh = true
+  }
+  /** Drop any read-ahead copy and fetch the crop again. */
+  function reload() {
+    forgetCrop(id)
+    if (data?.id && data.id !== id) forgetCrop(data.id)
+    load(id)
   }
   /** A line correction decided the crops it wrote: the lists behind the dialog hear of each from its answer, and this crop is read again. */
   async function relined(result) {
@@ -462,7 +475,7 @@
     <!-- What the page has to say before the crop: a replacement, a cited earlier cut, a failed load. -->
     <div class="inspector-notices">{#if replaced}<p class="replaced-note" role="status">{t('character.replaced')}</p>{/if}
       {#if cited && !cited.current && cited.id === data?.id}<CitedCut {cited} />{/if}
-      {#if error}<div class="error-message" role="alert">{error}<button disabled={busy} onclick={() => load(id)}>{t('character.reload')}</button></div>{/if}</div>
+      {#if error}<div class="error-message" role="alert">{error}<button disabled={busy} onclick={reload}>{t('character.reload')}</button></div>{/if}</div>
     {#if data}
       <!-- The crop alone, in a box of one size for every crop, then the page around it further down. -->
       <div class="inspector-page">
@@ -473,7 +486,7 @@
             {#if editingBox}<p class="crop-keys" id="crop-keys">{t('character.crop.keys')}<button type="button" disabled={busy} onclick={endCrop}>{t('character.crop.doneAdjusting')}</button></p>{/if}
           {:else}<div class="figure-note">{t('character.image.unavailable')}</div>{/if}
         </div>
-        <div class="credit-beside"><SourceCredit item={data} /></div>
+        <div class="credit-beside"><SourceCredit item={data} /><CropChanges changes={data?.changes} /></div>
       </div>
       <div class="inspector-right">
         <div class="inspector-production">{#if productionLabel(data)}<ProductionBadge item={data} />{/if}</div>
@@ -489,7 +502,7 @@
         {#if badCrop && redrawable(data) && (box || !editingBox)}<div class="crop-change">{#if box}{t('character.crop.adjusted')}<button type="button" disabled={busy} onclick={() => box = null}>{t('common.reset')}</button>{:else}<button type="button" class="quiet-link adjust-crop" disabled={busy || editingBox} onclick={beginCrop}>{t('character.crop.adjust')}</button>{/if}</div>{/if}
         <SimilarCrops id={data.id} label={data.written_character ?? data.label} ready={fresh && (loaded || unavailable)} />
       </div>
-      <div class="credit-after"><SourceCredit item={data} /></div>
+      <div class="credit-after"><SourceCredit item={data} /><CropChanges changes={data?.changes} /></div>
     {:else if !error}<div class="inspector-page"><div class="inspector-figure shimmer"></div></div><div class="inspector-right"><div class="inspector-skeleton"></div></div>{/if}
   </div>
   <footer class="inspector-savebar">

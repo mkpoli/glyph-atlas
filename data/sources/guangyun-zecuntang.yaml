@@ -182,6 +182,62 @@ copies:
       - {volume: "3", label: 上聲卷第三}
       - {volume: "4", label: 去聲卷第四}
       - {volume: "5", label: 入聲卷第五}
+  - id: chongxiu
+    of: Wikimedia Commons 影印本
+    printing: 大宋重修廣韻（古逸叢書覆宋本，五卷）
+    title: 大宋重修廣韻（覆宋本，五卷）
+    kind: commons-pdf
+    files:
+      - 重修廣韻卷一.pdf
+      - 重修廣韻卷二.pdf
+      - 重修廣韻卷三.pdf
+      - 重修廣韻卷四.pdf
+      - 重修廣韻卷五.pdf
+    repository: https://commons.wikimedia.org/wiki/File:重修廣韻卷一.pdf
+    holder: ""
+    attribution: 大宋重修廣韻五卷（Wikimedia Commons 重修廣韻卷一–卷五）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:重修廣韻卷一.pdf
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 1.0
+    pitch: [75, 125]
+    heads: [1.4, 1.6, 1.8, 2.0, 2.2]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    volumes:
+      - {volume: "1", label: 上平聲卷第一}
+      - {volume: "2", label: 下平聲卷第二}
+      - {volume: "3", label: 上聲卷第三}
+      - {volume: "4", label: 去聲卷第四}
+      - {volume: "5", label: 入聲卷第五}
+  - id: siku
+    of: 四庫全書本
+    printing: 原本廣韻（四庫全書本，五卷）
+    title: 原本廣韻（四庫全書本，五卷）
+    kind: commons-pdf
+    files:
+      - 原本廣韻卷一.pdf
+      - 原本廣韻卷二.pdf
+      - 原本廣韻卷三.pdf
+      - 原本廣韻卷四.pdf
+      - 原本廣韻卷五.pdf
+    repository: https://commons.wikimedia.org/wiki/File:原本廣韻卷一.pdf
+    holder: null
+    attribution: 四庫全書本《原本廣韻》五卷（Wikimedia Commons 原本廣韻卷一–卷五）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:原本廣韻卷一.pdf
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 0.5
+    pitch: [80, 130]
+    heads: [1.4, 1.6, 1.8, 2.0, 2.2]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    volumes:
+      - {volume: "1", label: 上平聲卷第一}
+      - {volume: "2", label: 下平聲卷第二}
+      - {volume: "3", label: 上聲卷第三}
+      - {volume: "4", label: 去聲卷第四}
+      - {volume: "5", label: 入聲卷第五}
 dating:
   - literal: 大中祥符元年六月五日勅
     start: 1008

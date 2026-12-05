@@ -2,7 +2,6 @@
   // A form written as an ideographic description sequence for a selection, as a crop's form picker
   // writes one: a button that opens the composer, which hands the whole sequence to `onuse` and closes.
   // `char` is the character the composer starts from when nothing was typed.
-  import IdsComposer from './IdsComposer.svelte'
   import { t } from '../lib/i18n.svelte.js'
   let { char = '', disabled = false, title, onuse } = $props()
   let open = $state(false)
@@ -11,7 +10,7 @@
 <div class="ids-pick">
   <button type="button" class="ids-open" {disabled} {title} aria-expanded={open} onclick={() => open = !open}>{t('form.ids.compose')}</button>
   {#if open && !disabled}
-    <div class="ids-panel"><IdsComposer {disabled} {char} start={char} onuse={sequence => { open = false; onuse(sequence) }} /></div>
+    <div class="ids-panel">{#await import('./IdsComposer.svelte') then { default: IdsComposer }}<IdsComposer {disabled} {char} start={char} onuse={sequence => { open = false; onuse(sequence) }} />{/await}</div>
   {/if}
 </div>
 

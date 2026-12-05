@@ -110,14 +110,19 @@ def proposer(onnx: Path, *, score: float = SCORE, nms: float = NMS, split: bool 
 
 
 def propose(image: Image.Image, detector: Any, *, split: bool = False, scale: float = 1.0,
-            fill: Sequence[float] = (), ink: bool = False) -> list[Proposal]:
+            fill: Sequence[float] = (), ink: bool = False, layout: bool = True,
+            source_key: str = "") -> list[Proposal]:
     """Every box the detector keeps on `image`, highest score first; with `split`, a box that holds two
     stacked characters of an orderly column becomes two boxes; with `scale` or `fill`, the boxes are
     found on the page resized (`Detector.boxes_at`); with `ink`, a box that holds no ink is dropped
-    (`pigment.inked`)."""
+    (`pigment.inked`); with `layout`, boxes outside the detected page leaf are dropped."""
     proposals = [Proposal(x=box.x, y=box.y, w=box.w, h=box.h, score=round(float(score), 4))
                  for box, score in (detector.boxes(image) if scale == 1.0 and not fill
                                     else detector.boxes_at(image, scale, fill))]
+    if layout and proposals:
+        from . import layout_profile
+
+        proposals = layout_profile.filter_page_detections(image, proposals, source_key, min_keep=1)
     if ink:
         from . import pigment
 

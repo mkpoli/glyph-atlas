@@ -12,11 +12,16 @@ import { datasetsRoute } from './datasets';
 import { typefaceFile } from './typefaces';
 import { MAX_BODY, QueryError, addressKey, boundedText, modelFile, modelInfo, query as imageQuery } from './reverse';
 import { idsOf, structuresOf, suggest, wordChoices } from './routes/search';
+import { structurePage } from './routes/structure';
 import { auth, claim, providers, viewer } from './auth';
-import { AVATAR_PATH, PICTURE_PATH, avatar, picture, setAvatar } from './avatar';
+import { AVATAR_PATH, PICTURE_PATH, avatar, picture, setAvatar, type AvatarExt } from './avatar';
 import { RankingError, parseRankingKind, purgeRankingCache, ranking, rankingMe } from './routes/ranking';
 import { connections } from './connections';
-import { PreferencesError, getPreferences, updatePreferences } from './preferences';
+import { userAwards } from './awards';
+import { FreezeError, freezeToday, userDailyTasks } from './dailyTasks';
+import { createRoadmapSubmission, isRoadmapBot, linkRoadmapCredit, listRoadmapSubmissions, listUserRoadmapSubmissions, previewRoadmapSubmission, RoadmapSubmissionError } from './roadmapSubmissions';
+import { userNotifications } from './notifications';
+import { PreferencesError, getPreferences, markNotificationsSeen, updatePreferences } from './preferences';
 import { flagCorpus, flaggedCorpus, reject, reviewerActors, reviewers, submissions } from './routes/admin';
 import { history } from './routes/history';
 import { reviewsPage } from './routes/reviews';
@@ -109,6 +114,29 @@ const routes = {
       if(request.method==='GET'&&path==='/api/community')return await communityCounts(env,ctx,url);
       // Recent messages from the community's public rooms, for people who have not signed in (`preview.ts`).
       if(request.method==='GET'&&path==='/api/preview')return await communityPreview(env,ctx,url);
+      // Roadmap IIIF preview & submission: accepts either a signed-in non-anonymous browser session
+      // or a constant-time verified `Authorization: Bearer <ROADMAP_BOT_TOKEN>` (for fish-bot).
+      if(request.method==='POST'&&(path==='/api/roadmap/submissions/preview'||path==='/api/roadmap/submissions')){
+        const bot=isRoadmapBot(request,env as Env&{ROADMAP_BOT_TOKEN?:string});
+        let submitter:string|null=null;
+        if(!bot){
+          const origin=request.headers.get('origin');
+          if(origin&&origin!==url.origin)throw new Problem(403,'Use the roadmap page on this site.');
+          const me=await viewer(env,request,true);
+          if(!me||me.anonymous)throw new Problem(401,'Sign in to propose a roadmap document.');
+          submitter=me.id;
+        }
+        const {success}=await env.CLAIMS.limit({key:`iiif:${addressKey(request.headers.get('cf-connecting-ip'))}`});
+        if(!success)throw new Problem(429,'Too many IIIF requests at once. Wait a minute and try again.');
+        try{
+          const input=await body(request);
+          if(path==='/api/roadmap/submissions/preview'){
+            return json(await previewRoadmapSubmission(env,input.url),200,{'cache-control':'private, no-store'});
+          }
+          return json({item:await createRoadmapSubmission(env,submitter,input)},201,{'cache-control':'private, no-store'});
+        }
+        catch(error){if(error instanceof RoadmapSubmissionError)throw new Problem(error.status,error.message,error.extra);throw error}
+      }
       if(request.method==='POST'){
         // Every write is made by the user the request is signed in as; a browser starts an anonymous
         // session before its first one.
@@ -130,10 +158,34 @@ const routes = {
           try{
             const patch=await body(request);
             const updated=await updatePreferences(env,me.id,patch);
-            if(Object.hasOwn(patch,'public_ranking'))ctx.waitUntil(purgeRankingCache(url.origin));
+            if(Object.hasOwn(patch,'public_ranking')||Object.hasOwn(patch,'public_badges')||Object.hasOwn(patch,'featured_badge'))ctx.waitUntil(purgeRankingCache(url.origin));
             return json(updated,200,{'cache-control':'private, no-store'});
           }
           catch(error){if(error instanceof PreferencesError)throw new Problem(error.status,error.message);throw error}
+        }
+        if(path==='/api/notifications/seen'){
+          const origin=request.headers.get('origin');
+          if(origin&&origin!==url.origin)throw new Problem(403,'Use the site to manage notifications.');
+          if(me.anonymous)throw new Problem(401,'Sign in to manage notifications.');
+          return json({seen_at:await markNotificationsSeen(env,me.id)},200,{'cache-control':'private, no-store'});
+        }
+        const creditMatch=path.match(/^\/api\/admin\/roadmap-submissions\/([^/]+)\/credit$/);
+        if(creditMatch){
+          if(!(await viewer(env,request,true))?.admin)throw new Problem(403,'Only an admin can link credits.');
+          try{
+            const input=await body(request);
+            const userId=typeof input.user==='string'?input.user.trim():'';
+            if(!userId)throw new Problem(400,'Provide a target user id.');
+            return json({item:await linkRoadmapCredit(env,decodeURIComponent(creditMatch[1]),userId)},200,{'cache-control':'private, no-store'});
+          }
+          catch(error){if(error instanceof RoadmapSubmissionError)throw new Problem(error.status,error.message,error.extra);throw error}
+        }
+        if(path==='/api/daily-tasks/freeze'){
+          const origin=request.headers.get('origin');
+          if(origin&&origin!==url.origin)throw new Problem(403,'Use the site to manage daily tasks.');
+          if(me.anonymous)throw new Problem(401,'Sign in to use a streak freeze.');
+          try{return json(await freezeToday(env,me.id),200,{'cache-control':'private, no-store'})}
+          catch(error){if(error instanceof FreezeError)throw new Problem(error.status,error.message);throw error}
         }
         if(path==='/api/favourites'){
           try{return json(await setFavourite(env,me.id,await body(request),ctx))}
@@ -158,7 +210,7 @@ const routes = {
         throw new Problem(404,'Unknown endpoint.');
       }
       const upload=path.match(AVATAR_PATH);
-      if(upload)return await avatar(env,upload[1],upload[2]);
+      if(upload)return await avatar(env,upload[1],upload[2],upload[3] as AvatarExt);
       const pictured=path.match(PICTURE_PATH);
       if(pictured)return await picture(env,pictured[1]);
       if(path==='/api/account/connections'){const me=await viewer(env,request,true);if(!me)throw new Problem(401,'Sign in to see your account.');return json(await connections(env,me.id))}
@@ -189,6 +241,29 @@ const routes = {
         if(!me)return json({standing:null},200,{'cache-control':'private, no-store'});
         try{return json({standing:await rankingMe(env,me.id,parseRankingKind(q.get('kind')))},200,{'cache-control':'private, no-store'})}
         catch(error){if(error instanceof RankingError)throw new Problem(error.status,error.message);throw error}
+      }
+      if(path==='/api/awards/me'){
+        const me=await viewer(env,request);
+        if(!me)return json({items:[],launch_at:null},200,{'cache-control':'private, no-store'});
+        return json(await userAwards(env,me.id),200,{'cache-control':'private, no-store'});
+      }
+      if(path==='/api/notifications'){
+        const me=await viewer(env,request);
+        if(!me)return json({items:[],unread:0,seen_at:null,muted:false},200,{'cache-control':'private, no-store'});
+        return json(await userNotifications(env,me.id),200,{'cache-control':'private, no-store'});
+      }
+      if(path==='/api/daily-tasks'){
+        const me=await viewer(env,request);
+        if(!me)return json({enabled:false,timezone:'UTC',today:'',tasks:[],active_days_30d:0,active_days_week:0,current_run:0},200,{'cache-control':'private, no-store'});
+        return json(await userDailyTasks(env,me.id),200,{'cache-control':'private, no-store'});
+      }
+      if(path==='/api/roadmap/submissions'){
+        return json({items:await listRoadmapSubmissions(env,integer(q,'limit',100,200))},200,{'cache-control':'no-cache'});
+      }
+      if(path==='/api/roadmap/submissions/mine'){
+        const me=await viewer(env,request);
+        if(!me||me.anonymous)return json({items:[]},200,{'cache-control':'private, no-store'});
+        return json({items:await listUserRoadmapSubmissions(env,me.id,integer(q,'limit',50,200))},200,{'cache-control':'private, no-store'});
       }
       if(path==='/atlas/history')return json(await history(env,q,(await viewer(env,request))?.id??null,{text,integer}));
       const run=await runsRoute(env,ctx,url);
@@ -244,6 +319,8 @@ const routes = {
       if(path==='/layers/suggest')return json(await suggest(env,q,ctx));
       if(path==='/layers/ids')return json(await idsOf(env,ctx,url.origin,q.get('c')||''));
       if(path==='/layers/structures')return json(await structuresOf(env,ctx,url.origin,q.get('c')||'',q.get('of')||''));
+      const structureMatch=path.match(/^\/layers\/structures\/([^/]+)$/);
+      if(structureMatch)return json(await structurePage(env,ctx,url,decodeURIComponent(structureMatch[1]),q.get('grapheme')||null,characterTools));
       if(path==='/layers/search'){const found=await suggest(env,q,ctx);return json({...found,results:found.items,match:found.items[0]||null})}
       const layer=path.match(/^\/layers\/characters\/([^/]+)$/);
       if(layer)return json(await characterPage(env,ctx,url,decodeURIComponent(layer[1]),characterTools));

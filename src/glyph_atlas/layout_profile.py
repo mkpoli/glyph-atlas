@@ -133,6 +133,39 @@ def consensus_page_boxes(
     return out
 
 
+def filter_on_page(boxes, page_layout: PageLayout, *, enlarge: int = 1, min_keep: int = 1):
+    """Drop detections lying outside `page_layout.page_box` (scanner bed, rulers, color bars)."""
+    pb = page_layout.page_box
+    kept = []
+    for b in boxes:
+        if b.w <= 0 or b.h <= 0:
+            continue
+        bx1, by1, bx2, by2 = b.x / enlarge, b.y / enlarge, (b.x + b.w) / enlarge, (b.y + b.h) / enlarge
+        b_area = (bx2 - bx1) * (by2 - by1)
+        if b_area <= 0:
+            continue
+        overlap = (
+            max(0.0, min(bx2, pb.x2) - max(bx1, pb.x))
+            * max(0.0, min(by2, pb.y2) - max(by1, pb.y))
+            / b_area
+        )
+        if overlap >= 0.5:
+            kept.append(b)
+    return kept if len(kept) >= min_keep else boxes
+
+
+def filter_page_detections(image, boxes, source_or_key: str = "", *, framed: bool = False, min_keep: int = 1):
+    """Analyze `image` with `glyph-cutter` and drop off-page (and optionally outside-border) detections."""
+    if not boxes:
+        return boxes
+    try:
+        page_layout, _ = analyze_for_source(image, source_or_key)
+    except ImportError:
+        return boxes
+    kept = filter_on_page(boxes, page_layout, min_keep=min_keep)
+    return filter_boxes_by_layout(kept, page_layout) if framed else kept
+
+
 def filter_boxes_by_layout(boxes, page_layout: PageLayout, *, enlarge: int = 1, min_keep: int = 10):
     """Keep detections inside detected kyokaku inner areas, falling back to `boxes` if too few remain."""
     if not page_layout.has_border or not page_layout.inner_areas:

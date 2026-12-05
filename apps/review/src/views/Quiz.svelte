@@ -23,8 +23,10 @@
   import { graphemeLabel, labelParts, labelSize } from '$worker/graphemeLabel.ts'
   import ScriptText from '../components/ScriptText.svelte'
   import ScriptLine from '../components/ScriptLine.svelte'
-  import { catalogue, character, cropPixels, randomSeed, request, remember, stored, number, suggestionsFor } from '../lib/client.js'
+  import { catalogue, character, cropPixels, randomSeed, request, remember, stored, number, suggestionsBoth } from '../lib/client.js'
   import { cropDetails } from '../lib/cropDetails.js'
+  import { preferences } from '../lib/preferences.svelte.js'
+  import { advanceCombo, comboTier, stepBackCombo } from '../lib/reviewCombo.js'
   import { keptCrops, keptState, keyOf } from '../lib/outbox.svelte.js'
   import {
     confirmedCharacter, confirmationPlan,
@@ -68,6 +70,28 @@
   // The round's grapheme (`U+306F`) and the characters it deals (は, ハ, 𛂞…).
   let grapheme = $state(''), members = $state([]), loading = $state(true), saving = $state(false), error = $state(''), errorStatus = $state(0)
   let categoryOpen = $state(false), search = $state(''), completed = $state(0), last = $state(null)
+  let combo = $state({ count: 0, best: 0, milestone: false }), comboPulse = $state(false), comboTimer
+  const comboLevel = $derived(comboTier(combo.count))
+  function readSessionCombo() {
+    try {
+      const count = Number(sessionStorage.getItem('atlas.quiz.combo') || 0)
+      const best = Number(sessionStorage.getItem('atlas.quiz.best-combo') || 0)
+      if (Number.isFinite(count) && count > 0) combo = { count, best: Math.max(best, count), milestone: false }
+    } catch { /* Private mode or SSR. */ }
+  }
+  function saveSessionCombo(next) {
+    combo = next
+    try {
+      sessionStorage.setItem('atlas.quiz.combo', String(next.count))
+      sessionStorage.setItem('atlas.quiz.best-combo', String(next.best))
+    } catch { /* Ignore storage failures. */ }
+    if (next.milestone) {
+      clearTimeout(comboTimer)
+      comboPulse = true
+      comboTimer = setTimeout(() => comboPulse = false, 900)
+    }
+  }
+  onMount(readSessionCombo)
   let roundId = $state(crypto.randomUUID()), requestId = 0, closed = false
   let roundSeed = randomSeed()
   // The grapheme's character, and what the round is named by.
@@ -792,8 +816,9 @@
       }
     }
     // Settle each source independently so the faster answer is usable at once.
-    suggestionsFor(item, 'context').then(result => keep('context', result))
-    const result = await suggestionsFor(item)
+    const both = suggestionsBoth(item)
+    both.context.then(result => keep('context', result))
+    const result = await both.visual
     keep('visual', result)
   }
   /** Take a skipped crop back into the round: nobody has decided about it yet. */
@@ -985,6 +1010,7 @@
       const kept = await keptWhilePaused(request('/atlas/rounds', { id: roundId, grapheme, answers, seen, skipped: passed }))
       last = { id: roundId, count: answers.length, grapheme, production, suspects: onlySuspects, excludeSeal }
       remember('atlas.last-round', last); completed += answers.length
+      saveSessionCombo(advanceCombo(combo))
       if (!kept) announceSaved(answers.length + seen.length + passed.length, graphemeName)
       markRecorded(answers, 'flagged'); markRecorded(seen, 'seen'); markRecorded(passed, 'skip')
       if (kept) markKept([...answers, ...seen, ...passed], keyOf('/atlas/rounds', { id: roundId }))
@@ -1007,6 +1033,7 @@
       const kept = await keptWhilePaused(request('/atlas/rounds', { id: roundId, grapheme, seen, skipped: passed }))
       last = { id: roundId, count: 0, grapheme, production, suspects: onlySuspects, excludeSeal }
       remember('atlas.last-round', last)
+      saveSessionCombo(advanceCombo(combo))
       if (!kept) announceSaved(seen.length + passed.length, graphemeName)
       markRecorded(seen, 'seen'); markRecorded(passed, 'skip')
       if (kept) markKept([...seen, ...passed], keyOf('/atlas/rounds', { id: roundId }))
@@ -1030,6 +1057,7 @@
       // A round stored by an older version may name a scope the menu no longer offers.
       const target = last.grapheme, only = Boolean(last.suspects), noSeal = Boolean(last.excludeSeal), scope = MATERIALS.some(([value]) => value === last.production) ? last.production : production
       completed = Math.max(0, completed - Math.max(0, last.count - refused)); last = null
+      saveSessionCombo(stepBackCombo(combo))
       remember('atlas.last-round', null); await load({ target, scope, only, noSeal })
       if (refused) error = t('review.undoRefused', { count: refused })
     } catch (e) { error = e.message; errorStatus = e.status ?? 0 }
@@ -1211,7 +1239,7 @@
     selected = updated
   },
 })}>
-  <div class="quiz-topline"><a href={localize('/')} class="quiet-link">{t('quiz.backToCollection')}</a>{#if grapheme}<a href={localize(graphemeAddress(grapheme, graphemeChar))} class="quiet-link open-explore"><ScriptLine line={{ ...withText('quiz.openInExplore', 'grapheme', { grapheme: graphemeName }), ...labelParts(graphemeChar) }} /></a>{/if}<div class="round-count"><span class="live-dot"></span>{t('quiz.issuesSavedSession', { count: completed })}</div><button class="undo-round shape-toggle" aria-pressed={byShape} onclick={toggleShape}>{byShape ? t('quiz.shapeToggle.byShape') : t('quiz.shapeToggle.dealt')}</button><button class="undo-round suspect-toggle" aria-pressed={onlySuspects} disabled={saving || loading || selection.length > 0 || step !== 'select'} onclick={toggleSuspects}>{onlySuspects ? t('quiz.suspectToggle.only') : t('quiz.suspectToggle.all')}</button><button class="undo-round seal-toggle" aria-pressed={excludeSeal} disabled={saving || loading || selection.length > 0 || step !== 'select'} onclick={toggleExcludeSeal}>{excludeSeal ? t('quiz.sealToggle.excluded') : t('quiz.sealToggle.all')}</button>{#if last}<button class="undo-round" disabled={saving} onclick={undo}>{t('quiz.undoLastRound')}</button>{/if}</div>
+  <div class="quiz-topline"><a href={localize('/')} class="quiet-link">{t('quiz.backToCollection')}</a>{#if grapheme}<a href={localize(graphemeAddress(grapheme, graphemeChar))} class="quiet-link open-explore"><ScriptLine line={{ ...withText('quiz.openInExplore', 'grapheme', { grapheme: graphemeName }), ...labelParts(graphemeChar) }} /></a>{/if}<div class="round-count"><span class="live-dot"></span>{t('quiz.issuesSavedSession', { count: completed })}</div>{#if preferences().gamification_ui && comboLevel > 0}<span class="combo-pill tier-{comboLevel}" class:pulse={comboPulse} title={t('quiz.comboTooltip', { best: combo.best })}>🔥 {t('quiz.combo', { count: combo.count })}</span>{/if}<button class="undo-round shape-toggle" aria-pressed={byShape} onclick={toggleShape}>{byShape ? t('quiz.shapeToggle.byShape') : t('quiz.shapeToggle.dealt')}</button><button class="undo-round suspect-toggle" aria-pressed={onlySuspects} disabled={saving || loading || selection.length > 0 || step !== 'select'} onclick={toggleSuspects}>{onlySuspects ? t('quiz.suspectToggle.only') : t('quiz.suspectToggle.all')}</button><button class="undo-round seal-toggle" aria-pressed={excludeSeal} disabled={saving || loading || selection.length > 0 || step !== 'select'} onclick={toggleExcludeSeal}>{excludeSeal ? t('quiz.sealToggle.excluded') : t('quiz.sealToggle.all')}</button>{#if last}<button class="undo-round" disabled={saving} onclick={undo}>{t('quiz.undoLastRound')}</button>{/if}</div>
   <div class="quiz-heading"><div class="target-character" class:pair={labelSize(graphemeChar) === 2} class:trio={labelSize(graphemeChar) === 3} aria-label={t('quiz.targetGrapheme', { grapheme: graphemeName })}>{#if graphemeChar}<ScriptText {...labelParts(graphemeChar)} />{:else}<span lang="ja">字</span>{/if}</div><div class="quiz-title"><div class="quiz-heading-row"><h1>{step === 'select' ? t('quiz.heading.select') : t('quiz.heading.issue')}</h1>{#if step === 'select'}<QuizGuide />{/if}</div>{#if step === 'select'}<p>{around('quiz.selectHint', 'grapheme')[0]}<b>{#if graphemeChar}<ScriptText {...labelParts(graphemeChar)} />{:else}…{/if}</b>{around('quiz.selectHint', 'grapheme')[1]}</p>{/if}{#if members.length > 1}<p class="round-members">{#each members as member, i (i)}{#if i}{' '}{/if}<ScriptText text={member} />{/each}</p>{/if}</div><div class="round-switch"><button class="category-toggle" disabled={saving || loading} onclick={() => categoryOpen = !categoryOpen}>{t('quiz.changeCharacter')}</button><button class="quiet-link" disabled={saving || loading || (!canNext && !recordable)} onclick={pass}>{t('quiz.nextCharacterArrow')}</button></div></div>
   {#if categoryOpen}<div class="round-categories"><input aria-label={t('quiz.findCategory.aria')} placeholder={t('quiz.findCategory.placeholder')} bind:value={search}/><div class="category-options">{#each categories as c (c.label)}<button disabled={saving} onclick={() => chooseCategory(c.label)}><span class:pair={labelSize(c.char) === 2} class:trio={labelSize(c.char) === 3}><ScriptText {...labelParts(c.char)} /></span>{#if c.members.length > 1}<small class="category-members"><ScriptText text={c.members.map(m => m.label).join('')} /></small>{/if}<small>{c.pending}</small></button>{/each}</div></div>{/if}
   <label class="review-material">{t('quiz.material.label')}
@@ -1331,9 +1359,10 @@
   </div><ContributionTerms /></div>{/if}
 </section>
 
-{#if savedNotice}<div class="save-toast quiz-saved" role="status">✓ {savedNotice}</div>{/if}
+{#if savedNotice}<div class="save-toast quiz-saved" role="status"><span>✓ {savedNotice}{#if preferences().gamification_ui && comboLevel > 0} · 🔥 {t('quiz.combo', { count: combo.count })}{/if}{#if preferences().gamification_ui && preferences().notify_toasts} · {t('quiz.roundCelebration')}{/if}</span>{#if preferences().gamification_ui}<a class="toast-ranking-link" href={localize('/ranking')}>{t('ranking.overline')} ↗</a>{/if}</div>{/if}
 <style>
   .update-notice{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:13px 16px;margin-bottom:20px;border-radius:7px;background:var(--accent-light);color:var(--accent);font-size:13px}
+  .toast-ranking-link{margin-left:10px;padding-left:10px;border-left:1px solid currentColor;opacity:.85;white-space:nowrap}.toast-ranking-link:hover{opacity:1}
   .update-notice button{white-space:nowrap;background:transparent;color:inherit;border-color:currentColor;font-size:12px}
   .quiz-heading-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
   .review-material{display:flex;align-items:center;gap:10px;margin:0 0 20px;font-size:12px;color:var(--muted)}
@@ -1482,4 +1511,15 @@
   .quiz-actionbar { flex-wrap:wrap; }
   .mark-done { display:flex; gap:10px; align-items:center; margin:-6px 0 12px; font-size:12px; color:var(--muted); }
   .mark-error { color:var(--wrong); }
+  .combo-pill { display:inline-flex; align-items:center; gap:3px; padding:1px 8px; border-radius:999px; font-size:11px; font-weight:700; font-variant-numeric:tabular-nums; border:1px solid transparent; transition:transform .18s ease, background-color .18s ease; }
+  .combo-pill.tier-1 { background:color-mix(in srgb, #e07020 12%, transparent); color:#b84c00; border-color:color-mix(in srgb, #e07020 30%, transparent); }
+  .combo-pill.tier-2 { background:color-mix(in srgb, #d94e28 16%, transparent); color:#b53615; border-color:color-mix(in srgb, #d94e28 40%, transparent); }
+  .combo-pill.tier-3 { background:color-mix(in srgb, #c98a12 18%, transparent); color:#8c5b00; border-color:color-mix(in srgb, #c98a12 45%, transparent); }
+  .combo-pill.tier-4 { background:color-mix(in srgb, #b8292f 20%, transparent); color:#961a20; border-color:color-mix(in srgb, #b8292f 50%, transparent); }
+  :global([data-theme="dark"]) .combo-pill.tier-1 { color:#f5a25d; }
+  :global([data-theme="dark"]) .combo-pill.tier-2 { color:#ff8a6b; }
+  :global([data-theme="dark"]) .combo-pill.tier-3 { color:#f7c948; }
+  :global([data-theme="dark"]) .combo-pill.tier-4 { color:#ff7b82; }
+  .combo-pill.pulse { transform:scale(1.12); }
+  @media (prefers-reduced-motion: reduce) { .combo-pill, .combo-pill.pulse { transition:none; transform:none; } }
 </style>

@@ -13,6 +13,7 @@ export const DEFAULT_PREFERENCES = {
   email_digest: false,
   timezone: 'UTC',
   seen_at: null,
+  featured_badge: null,
 }
 
 const state = $state({

@@ -67,6 +67,42 @@ describe('a contact-form message', () => {
     expect(sent).toHaveLength(0);
     expect(JSON.stringify(logged)).not.toContain('secret words');
   });
+
+  it('that Clef rates as spam is answered as sent, not posted, and not logged in full', async () => {
+    answering(200);
+    const asked: unknown[] = [];
+    const ai = { run: async (_model: string, input: unknown) => { asked.push(input); return { answers: { spam: { type: 'noul', noul: 0.91 } } } } };
+    const logged: unknown[] = [], err = console.error;
+    console.error = (...args: unknown[]) => { logged.push(args) };
+    try {
+      const response = await sendContact({ ...env(), AI: ai } as never, form({ message: 'claim your prize now', reply: 'scam@example.com', locale: 'en' }));
+      expect(await response.json()).toEqual({ sent: true });
+    } finally { console.error = err }
+    expect(sent).toHaveLength(0);
+    expect(asked).toHaveLength(1);
+    expect((asked[0] as any).state).toEqual({ from: 'scam@example.com', subject: 'Contact form (en)', text: 'claim your prize now' });
+    expect(JSON.stringify(logged)).not.toContain('claim your prize now');
+    expect(JSON.stringify(logged)).not.toContain('scam@example.com');
+  });
+
+  it('is posted when Clef rates it below threshold or fails', async () => {
+    for (const outcome of [SPAM_THRESHOLD - 0.01, new Error('AI down')]) {
+      answering(200);
+      const ai = { run: async () => { if (outcome instanceof Error) throw outcome; return { answers: { spam: { type: 'noul', noul: outcome } } } } };
+      const response = await sendContact({ ...env(), AI: ai } as never, form({ message: 'typo on page 3' }));
+      expect(await response.json()).toEqual({ sent: true });
+    }
+    expect(sent).toHaveLength(2);
+  });
+
+  it('skips Clef when the hidden field is filled', async () => {
+    answering(200);
+    let called = false;
+    const ai = { run: async () => { called = true; return { answers: { spam: { type: 'noul', noul: 0.9 } } } } };
+    expect(await (await sendContact({ ...env(), AI: ai } as never, form({ message: 'buy', website: 'x' }))).json()).toEqual({ sent: true });
+    expect(called).toBe(false);
+    expect(sent).toHaveLength(0);
+  });
 });
 
 const raw = [

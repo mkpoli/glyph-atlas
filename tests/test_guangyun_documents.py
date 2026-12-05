@@ -24,6 +24,8 @@ def test_every_copy_is_recorded_as_the_public_domain_reproduction_of_an_old_prin
     assert (rights["song"].licence, rights["song"].holder_terms) == (Licence.PDM, None)
     assert (rights["jusong"].licence, rights["jusong"].holder_terms) == (Licence.PUBLIC_DOMAIN, None)
     assert (rights["naj"].licence, rights["naj"].holder_terms) == (Licence.PUBLIC_DOMAIN, None)
+    assert (rights["chongxiu"].licence, rights["chongxiu"].holder_terms) == (Licence.PUBLIC_DOMAIN, None)
+    assert (rights["siku"].licence, rights["siku"].holder_terms) == (Licence.PUBLIC_DOMAIN, None)
     # Only the flat scan's columns are read as one evenly spaced row.
     assert [copy["id"] for copy in source["copies"] if copy.get("comb")] == ["ioc"]
 
@@ -34,7 +36,7 @@ def test_every_volume_of_every_copy_has_a_title_of_its_own():
     spec.loader.exec_module(cut)
     source = yaml.safe_load((ROOT / "data" / "sources" / "guangyun-zecuntang.yaml").read_text(encoding="utf-8"))
     titles = [cut.document_of(source, copy, volume).title for copy in source["copies"] for volume in copy["volumes"]]
-    assert len(set(titles)) == len(titles) == 25
+    assert len(set(titles)) == len(titles) == 35
     assert titles[0] == "廣韻卷一　上平聲（澤存堂本，韻典網照片）"
     assert "廣韻卷五　入聲（澤存堂本，東京大學藏）" in titles
     assert "廣韻卷一　上平聲（宋刊本，國立國會圖書館藏）" in titles

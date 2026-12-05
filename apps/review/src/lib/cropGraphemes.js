@@ -11,7 +11,7 @@ const cards = new Map()
 export function graphemeChoices(char) {
   if (!char) return Promise.resolve({ own: null, writes: [] })
   if (!cards.has(char)) {
-    const found = readCard(pointOf(char)).then(card => ({
+    const found = readCard(pointOf(char), 'none', { derived: false }).then(card => ({
       own: headOf(card) ?? { char, code_point: pointOf(char) },
       writes: (card?.variants?.writes ?? []).map(item => ({ char: item.char, code_point: item.code_point })),
     }), error => error?.status === 404 ? { own: { char, code_point: pointOf(char) }, writes: [] } : Promise.reject(error))
@@ -23,7 +23,7 @@ export function graphemeChoices(char) {
 
 /** The grapheme a character found by search is filed under. */
 export async function graphemeOf(item) {
-  const card = await readCard(item.code_point ?? pointOf(item.char)).catch(error => error?.status === 404 ? null : Promise.reject(error))
+  const card = await readCard(item.code_point ?? pointOf(item.char), 'none', { derived: false }).catch(error => error?.status === 404 ? null : Promise.reject(error))
   return headOf(card) ?? { char: item.char, code_point: item.code_point ?? pointOf(item.char) }
 }
 

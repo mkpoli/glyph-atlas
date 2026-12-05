@@ -1,0 +1,256 @@
+import { describe, expect, it } from 'bun:test';
+import { Database } from 'bun:sqlite';
+import { readdirSync, readFileSync } from 'node:fs';
+import { d1 } from './forms.test';
+import {
+  canonicalizeManifestUrl,
+  discoverManifestInHtml,
+  IiifError,
+  parseIiifManifest,
+  resolveKnownManifestUrl,
+  validatePublicHttpsUrl,
+} from './iiifManifest';
+import {
+  createRoadmapSubmission,
+  isRoadmapBot,
+  linkRoadmapCredit,
+  listRoadmapSubmissions,
+  listUserRoadmapSubmissions,
+  previewRoadmapSubmission,
+  RoadmapSubmissionError,
+} from './roadmapSubmissions';
+
+function migrated(dir: string) {
+  const db = new Database(':memory:');
+  const migrations = new URL(`../${dir}/`, import.meta.url);
+  for (const file of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort()) {
+    db.exec(readFileSync(new URL(file, migrations), 'utf8'));
+  }
+  return db;
+}
+
+function setup() {
+  const atlas = migrated('migrations-atlas');
+  const accounts = migrated('migrations-accounts');
+  const at = '2026-12-05T00:00:00.000Z';
+  accounts.prepare(`INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,?,?)`)
+    .run('u1', 'Ada', 'ada@example.test', at, at);
+  return { atlas, accounts, env: { ATLAS: d1(atlas), ACCOUNTS: d1(accounts) } as unknown as Env };
+}
+
+describe('IIIF manifest resolution, SSRF guard, and parsing', () => {
+  it('resolves known library landing pages to their IIIF manifest URLs', () => {
+    expect(resolveKnownManifestUrl('https://kokusho.nijl.ac.jp/biblio/300080902/1?ln=ja')).toEqual({
+      manifestUrl: 'https://kokusho.nijl.ac.jp/biblio/300080902/manifest',
+      sourceUrl: 'https://kokusho.nijl.ac.jp/biblio/300080902/1?ln=ja',
+    });
+    expect(resolveKnownManifestUrl('https://dl.ndl.go.jp/pid/2592019')).toEqual({
+      manifestUrl: 'https://dl.ndl.go.jp/api/iiif/2592019/manifest.json',
+      sourceUrl: 'https://dl.ndl.go.jp/pid/2592019',
+    });
+    expect(resolveKnownManifestUrl('https://archive.org/details/02076727.cn')).toEqual({
+      manifestUrl: 'https://iiif.archive.org/iiif/02076727.cn/manifest.json',
+      sourceUrl: 'https://archive.org/details/02076727.cn',
+    });
+    expect(resolveKnownManifestUrl('https://gallica.bnf.fr/ark:/12148/btv1b8300638b')).toEqual({
+      manifestUrl: 'https://gallica.bnf.fr/iiif/ark:/12148/btv1b8300638b/manifest.json',
+      sourceUrl: 'https://gallica.bnf.fr/ark:/12148/btv1b8300638b',
+    });
+    expect(resolveKnownManifestUrl('https://rmda.kulib.kyoto-u.ac.jp/item/rb00008716')).toEqual({
+      manifestUrl: 'https://rmda.kulib.kyoto-u.ac.jp/iiif/metadata_manifest/rb00008716/manifest.json',
+      sourceUrl: 'https://rmda.kulib.kyoto-u.ac.jp/item/rb00008716',
+    });
+  });
+
+  it('rejects non-HTTPS, localhost, private IP, and credential URLs', () => {
+    for (const bad of [
+      'http://dl.ndl.go.jp/api/iiif/1/manifest.json',
+      'https://localhost/manifest.json',
+      'https://127.0.0.1/manifest.json',
+      'https://10.0.0.5/manifest.json',
+      'https://192.168.1.1/manifest.json',
+      'https://user:pass@example.org/manifest.json',
+    ]) {
+      expect(() => validatePublicHttpsUrl(bad)).toThrow(IiifError);
+    }
+    expect(canonicalizeManifestUrl('HTTPS://Example.ORG/iiif/1/manifest.json/#frag'))
+      .toBe('https://example.org/iiif/1/manifest.json');
+  });
+
+  it('parses IIIF v2 and v3 manifests and discovers manifest links in HTML', () => {
+    const v2 = parseIiifManifest({
+      '@type': 'sc:Manifest',
+      label: [{ '@language': 'ja', '@value': '解観左券' }, { '@language': 'en', '@value': 'Kaikan Saken' }],
+      attribution: '国文学研究資料館',
+      license: 'https://creativecommons.org/publicdomain/mark/1.0/',
+      sequences: [{ canvases: [{ '@id': 'c1' }, { '@id': 'c2' }, { '@id': 'c3' }] }],
+    }, 'https://kokusho.nijl.ac.jp/biblio/300080902/manifest', 'https://kokusho.nijl.ac.jp/biblio/300080902');
+    expect(v2).toMatchObject({
+      title: '解観左券',
+      holder: '国文学研究資料館',
+      rights: 'https://creativecommons.org/publicdomain/mark/1.0/',
+      page_count: 3,
+      iiif_version: 2,
+    });
+
+    const v3 = parseIiifManifest({
+      type: 'Manifest',
+      label: { zh: ['大廣益會玉篇'], en: ['Daguangyi Hui Yupian'] },
+      provider: [{ label: { ja: ['東京大学東洋文化研究所'] } }],
+      rights: 'http://creativecommons.org/publicdomain/zero/1.0/',
+      items: [{ id: 'p1' }, { id: 'p2' }],
+    }, 'https://example.org/iiif/yupian/manifest.json');
+    expect(v3).toMatchObject({
+      title: '大廣益會玉篇',
+      holder: '東京大学東洋文化研究所',
+      page_count: 2,
+      iiif_version: 3,
+    });
+
+    const found = discoverManifestInHtml(
+      '<html><head><link rel="alternate" type="application/ld+json" href="/iiif/123/manifest.json"></head></html>',
+      'https://library.example.org/item/123',
+    );
+    expect(found).toBe('https://library.example.org/iiif/123/manifest.json');
+  });
+});
+
+describe('roadmap IIIF submissions API', () => {
+  it('previews, creates with account credit, lists newest first, and blocks duplicates', async () => {
+    const { atlas, env } = setup();
+    const fakeFetch = (async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url === 'https://kokusho.nijl.ac.jp/biblio/999999/manifest') {
+        return new Response(JSON.stringify({
+          '@type': 'sc:Manifest',
+          label: '解観左券（測試）',
+          attribution: '国文学研究資料館',
+          license: 'https://creativecommons.org/publicdomain/mark/1.0/',
+          sequences: [{ canvases: [{ '@id': 'c1' }, { '@id': 'c2' }] }],
+        }), { status: 200, headers: { 'content-type': 'application/ld+json' } });
+      }
+      if (url === 'https://dl.ndl.go.jp/api/iiif/2592019/manifest.json') {
+        return new Response(JSON.stringify({
+          '@type': 'sc:Manifest',
+          label: '大廣益會玉篇',
+          attribution: '国立国会図書館',
+          sequences: [{ canvases: [{ '@id': 'c1' }] }],
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      return new Response('Not found', { status: 404 });
+    }) as typeof fetch;
+
+    const beforeCount = (await listRoadmapSubmissions(env)).length;
+    expect(beforeCount).toBeGreaterThanOrEqual(5);
+
+    const preview = await previewRoadmapSubmission(env, 'https://kokusho.nijl.ac.jp/biblio/999999', fakeFetch);
+    expect(preview.title).toBe('解観左券（測試）');
+    expect(preview.page_count).toBe(2);
+    expect(preview.duplicate).toBeNull();
+
+    const created = await createRoadmapSubmission(env, 'u1', {
+      url: 'https://kokusho.nijl.ac.jp/biblio/999999',
+      edition: '江戸刊本',
+      stage: 'dictionaries',
+      note: 'Requested from Matrix chat',
+    }, fakeFetch);
+    expect(created.title).toBe('解観左券（測試）');
+    expect(created.edition).toBe('江戸刊本');
+    expect(created.credit).toEqual({ user: 'u1', name: 'Ada', image: null, anonymous: false });
+
+    const listed = await listRoadmapSubmissions(env);
+    expect(listed.length).toBe(beforeCount + 1);
+    expect(listed[0].id).toBe(created.id);
+
+    // Link a backfilled credit row to u1 and verify listUserRoadmapSubmissions returns both.
+    const linked = await linkRoadmapCredit(env, 'backfill-1603', 'u1');
+    expect(linked.credit.user).toBe('u1');
+    expect(linked.credit.name).toBe('Ada');
+    const mine = await listUserRoadmapSubmissions(env, 'u1');
+    expect(mine.map(i => i.id)).toContain(created.id);
+    expect(mine.map(i => i.id)).toContain('backfill-1603');
+
+    // Duplicate submission is rejected with 409.
+    await expect(createRoadmapSubmission(env, 'u1', {
+      url: 'https://kokusho.nijl.ac.jp/biblio/999999/manifest',
+    }, fakeFetch)).rejects.toThrow(RoadmapSubmissionError);
+
+    // Duplicate against published books table is also detected.
+    atlas.exec(`INSERT INTO books(id,key) VALUES(1,'ndl:2592019')`);
+    const bookDup = await previewRoadmapSubmission(env, 'https://dl.ndl.go.jp/pid/2592019', fakeFetch);
+    expect(bookDup.duplicate).toEqual({ kind: 'book', key: 'ndl:2592019' });
+  });
+
+  it('authenticates ROADMAP_BOT_TOKEN in constant time and handles bot credit_name matching', async () => {
+    const { accounts, env } = setup();
+    const botEnv = { ...env, ROADMAP_BOT_TOKEN: 'secret-fish-token' } as Env & { ROADMAP_BOT_TOKEN?: string };
+    expect(isRoadmapBot(new Request('https://glyphatlas.org/api/roadmap/submissions', {
+      headers: { authorization: 'Bearer secret-fish-token' },
+    }), botEnv)).toBe(true);
+    expect(isRoadmapBot(new Request('https://glyphatlas.org/api/roadmap/submissions', {
+      headers: { authorization: 'Bearer wrong-token' },
+    }), botEnv)).toBe(false);
+    expect(isRoadmapBot(new Request('https://glyphatlas.org/api/roadmap/submissions'), botEnv)).toBe(false);
+    expect(isRoadmapBot(new Request('https://glyphatlas.org/api/roadmap/submissions', {
+      headers: { authorization: 'Bearer secret-fish-token' },
+    }), env)).toBe(false);
+
+    const fakeFetch = (async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      return new Response(JSON.stringify({
+        '@type': 'sc:Manifest',
+        label: url.includes('111') ? 'Matched Doc' : url.includes('222') ? 'Chat Only Doc' : 'Ambiguous Doc',
+        attribution: '国文学研究資料館',
+        sequences: [{ canvases: [{ '@id': 'c1' }] }],
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }) as typeof fetch;
+
+    // Exact unique non-anonymous display name ("Ada") links submitted_by to u1.
+    const matched = await createRoadmapSubmission(env, null, {
+      url: 'https://kokusho.nijl.ac.jp/biblio/111/manifest',
+      credit_name: 'Ada',
+    }, fakeFetch);
+    expect(matched.credit).toEqual({ user: 'u1', name: 'Ada', image: null, anonymous: false });
+
+    // Unmatched chat contributor stores credit_name with submitted_by = null.
+    const chatOnly = await createRoadmapSubmission(env, null, {
+      url: 'https://kokusho.nijl.ac.jp/biblio/222/manifest',
+      credit_name: '玄晖allen',
+    }, fakeFetch);
+    expect(chatOnly.credit).toEqual({ user: null, name: '玄晖allen', image: null, anonymous: false });
+
+    // Ambiguous duplicate display name leaves submitted_by = null instead of guessing.
+    const at = '2026-12-05T00:00:00.000Z';
+    accounts.prepare(`INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,?,?)`)
+      .run('u2', 'Ada', 'ada2@example.test', at, at);
+    const ambiguous = await createRoadmapSubmission(env, null, {
+      url: 'https://kokusho.nijl.ac.jp/biblio/333/manifest',
+      credit_name: 'Ada',
+    }, fakeFetch);
+    expect(ambiguous.credit).toEqual({ user: null, name: 'Ada', image: null, anonymous: false });
+  });
+
+  it('uses indexes for listing, user credit reads, and duplicate checks without temp b-trees', () => {
+    const { atlas } = setup();
+    const listPlan = (atlas.query(
+      `EXPLAIN QUERY PLAN SELECT id,manifest_url,canonical_url,source_url,title,edition,holder,rights,page_count,
+       stage,status,note,submitted_by,credit_name,source_key,created_at
+       FROM roadmap_submissions WHERE status<>'rejected' ORDER BY created_at DESC, id LIMIT 100`,
+    ).all() as { detail: string }[]).map(r => r.detail).join(' | ');
+    expect(listPlan).toContain('roadmap_submissions_created');
+    expect(listPlan).not.toContain('USE TEMP B-TREE');
+
+    const userPlan = (atlas.query(
+      `EXPLAIN QUERY PLAN SELECT id,manifest_url,canonical_url,source_url,title,edition,holder,rights,page_count,
+       stage,status,note,submitted_by,credit_name,source_key,created_at
+       FROM roadmap_submissions WHERE submitted_by=? AND status<>'rejected' ORDER BY created_at DESC LIMIT 50`,
+    ).all('u1') as { detail: string }[]).map(r => r.detail).join(' | ');
+    expect(userPlan).toContain('roadmap_submissions_user');
+    expect(userPlan).not.toContain('USE TEMP B-TREE');
+
+    const dupPlan = (atlas.query(
+      'EXPLAIN QUERY PLAN SELECT id,title,status,manifest_url FROM roadmap_submissions WHERE canonical_url=?',
+    ).all('https://example.org/m') as { detail: string }[]).map(r => r.detail).join(' | ');
+    expect(dupPlan).toContain('canonical_url');
+  });
+});

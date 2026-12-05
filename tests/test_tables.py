@@ -32,6 +32,7 @@ from glyph_atlas.schema import (
     Source,
     Unit,
     UnitKind,
+    UnitRole,
     VariantRef,
 )
 
@@ -362,3 +363,29 @@ def test_a_shared_lock_admits_other_shared_holders_and_keeps_an_exclusive_one_ou
         tables.locked(path, timeout=0).__enter__()
     with tables.locked(path, timeout=0), pytest.raises(TimeoutError):
         tables.locked(path, shared=True, timeout=0).__enter__()
+
+
+def test_unit_role_round_trips_and_defaults_to_none_on_older_tables(tmp_path):
+    path = tmp_path / "units.parquet"
+    tables.write(
+        path,
+        [
+            unit("u1", role=UnitRole.HEADWORD),
+            unit("u2", seq=1, role=UnitRole.SECTION_LABEL),
+            unit("u3", seq=2),
+        ],
+        Unit,
+    )
+    loaded = tables.read(path, Unit)
+    assert [(u.id, u.role) for u in loaded] == [
+        ("u1", UnitRole.HEADWORD),
+        ("u2", UnitRole.SECTION_LABEL),
+        ("u3", None),
+    ]
+
+    # A parquet table written before `role` existed reads cleanly with role=None.
+    without_role = pq.read_table(path).drop(["role"])
+    legacy_path = tmp_path / "legacy_units.parquet"
+    pq.write_table(without_role, legacy_path)
+    legacy = tables.read(legacy_path, Unit)
+    assert [(u.id, u.role) for u in legacy] == [("u1", None), ("u2", None), ("u3", None)]

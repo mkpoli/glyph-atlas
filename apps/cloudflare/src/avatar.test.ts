@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { readdirSync, readFileSync } from 'node:fs';
 import { d1 } from './forms.test';
-import { PICTURE_PATH, picture, setAvatar } from './avatar';
+import { AVATAR_PATH, PICTURE_PATH, avatar, picture, setAvatar, type AvatarExt } from './avatar';
 
 function setup() {
   const db = new Database(':memory:');
@@ -12,13 +12,19 @@ function setup() {
   db.exec(`INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES('00000000-0000-0000-0000-000000000001','Ada','Ada@Example.org ',1,'${at}','${at}');
     INSERT INTO account(id,accountId,providerId,userId,createdAt,updatedAt) VALUES('a1','583231','github','00000000-0000-0000-0000-000000000001','${at}','${at}');`);
   const stored = new Map<string, Uint8Array>();
-  const MEDIA = { put: async (key: string, bytes: Uint8Array) => { stored.set(key, bytes) }, delete: async (key: string) => { stored.delete(key) } };
+  const MEDIA = {
+    get: async (key: string) => { const bytes = stored.get(key); return bytes ? { body: bytes } : null },
+    put: async (key: string, bytes: Uint8Array) => { stored.set(key, bytes) },
+    delete: async (key: string) => { stored.delete(key) },
+  };
   const env = { ACCOUNTS: d1(db), MEDIA } as unknown as Env;
   const me = { id: '00000000-0000-0000-0000-000000000001', name: 'Ada', image: null, anonymous: false, admin: false };
   const image = () => (db.query('SELECT image FROM "user"').get() as { image: string | null }).image;
   return { db, env, me, stored, image };
 }
 const webp = (extra = 0) => new Uint8Array([...new TextEncoder().encode('RIFF'), 0, 0, 0, 0, ...new TextEncoder().encode('WEBPVP8 '), ...new Array(16 + extra).fill(1)]);
+const png = (extra = 0) => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new Array(16 + extra).fill(2)]);
+const jpeg = (extra = 0) => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...new Array(16 + extra).fill(3)]);
 const post = (body?: BodyInit, type = 'application/json') => new Request('https://glyphatlas.org/api/account/avatar', { method: 'POST', headers: { 'content-type': type }, body });
 const realFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = realFetch });
@@ -54,10 +60,33 @@ describe('a reader\'s picture', () => {
     expect((await setAvatar(env, me, 'google', post('{}'))).status).toBe(200);
     expect(image()).toBe('https://lh3.googleusercontent.com/a/x=s256-c');
   });
-  it('refuses what is not a small WebP, and an anonymous user', async () => {
+  it('accepts PNG and JPEG uploads, serves them with their type, and removes prior uploads across formats', async () => {
+    const { env, me, stored, image } = setup();
+    expect((await setAvatar(env, me, 'upload', post(png(), 'image/png'))).status).toBe(200);
+    const pngPath = image()!;
+    const pngMatch = pngPath.match(AVATAR_PATH);
+    expect(pngMatch?.[3]).toBe('png');
+    const servedPng = await avatar(env, pngMatch![1], pngMatch![2], pngMatch![3] as AvatarExt);
+    expect(servedPng.status).toBe(200);
+    expect(servedPng.headers.get('content-type')).toBe('image/png');
+
+    expect((await setAvatar(env, me, 'upload', post(jpeg(), 'image/jpeg'))).status).toBe(200);
+    const jpgPath = image()!;
+    const jpgMatch = jpgPath.match(AVATAR_PATH);
+    expect(jpgMatch?.[3]).toBe('jpg');
+    expect(stored.size).toBe(1);
+    const servedJpg = await avatar(env, jpgMatch![1], jpgMatch![2], jpgMatch![3] as AvatarExt);
+    expect(servedJpg.status).toBe(200);
+    expect(servedJpg.headers.get('content-type')).toBe('image/jpeg');
+
+    expect('/api/avatars/00000000-0000-0000-0000-000000000001/0123456789abcdef.gif').not.toMatch(AVATAR_PATH);
+  });
+  it('refuses unsupported types, mismatched magic bytes, oversized bodies, and an anonymous user', async () => {
     const { env, me } = setup();
-    expect((await setAvatar(env, me, 'upload', post(new Uint8Array([137, 80, 78, 71, 0, 0, 0, 0, 0, 0, 0, 0, 0]), 'image/webp'))).status).toBe(415);
+    expect((await setAvatar(env, me, 'upload', post(png(), 'image/webp'))).status).toBe(415);
     expect((await setAvatar(env, me, 'upload', post(webp(), 'image/png'))).status).toBe(415);
+    expect((await setAvatar(env, me, 'upload', post(png(), 'image/jpeg'))).status).toBe(415);
+    expect((await setAvatar(env, me, 'upload', post(new TextEncoder().encode('GIF89a0000000000'), 'image/gif'))).status).toBe(415);
     expect((await setAvatar(env, me, 'upload', post(webp(300 * 1024), 'image/webp'))).status).toBe(413);
     // A body sent without its length is read only until it passes the limit.
     let pulled = 0;

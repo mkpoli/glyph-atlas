@@ -11,7 +11,6 @@
   import FormText from './FormText.svelte'
   import IdsLabel from './IdsLabel.svelte'
   import OriginText from './OriginText.svelte'
-  import StructureDialog from './StructureDialog.svelte'
   import { matchesLabel } from '../lib/layers.js'
   import { isDescription } from '../lib/ids.js'
   import { idsCard } from '../lib/idsCard.js'
@@ -20,7 +19,7 @@
   import { signedInUser } from '../lib/session.svelte.js'
   import { page } from '$app/state'
   import { t, withText, formatNumber, localize } from '../lib/i18n.svelte.js'
-  import { characterAddress, graphemeAddress } from '../lib/addresses.js'
+  import { characterAddress, graphemeAddress, structureAddress } from '../lib/addresses.js'
   import { roundAddress } from '../lib/reviewRounds.js'
   import { runAddress } from '../lib/ngrams.js'
   import { originTitle } from '../lib/origin.js'
@@ -29,7 +28,7 @@
   import { groupByJibo } from '../lib/kanaJibo.js'
   // `narrowed` is the style group, order and years the gallery is shown with, which the pages of the
   // grapheme and of its forms keep.
-  let { card = null, expand = $bindable('none'), narrowed = {}, onreview = null } = $props()
+  let { card = null, expand = $bindable('none'), structure = null, narrowed = {}, onreview = null } = $props()
   // The page is the grapheme's or the one character's, and the chip of it is marked rather than linked.
   const whole = $derived(expand === 'grapheme')
   const { members, seals, variants, grapheme, writers, sharedWriters, writes, selfGrapheme, shared, written, related, described } = $derived(cardTiers(card))
@@ -146,7 +145,7 @@
       <span class="layer-label">{t('chips.grapheme')}</span>
       <div class="variant-chips">
         {#if selfGrapheme || whole}
-          <div class="member-choice">{#if whole}<span class="variant" aria-current="page" title={glyphCount(grapheme)}>{@render head()}</span><ZiLink character={grapheme.char} compact />
+          <div class="member-choice">{#if whole && !structure}<span class="variant" aria-current="page" title={glyphCount(grapheme)}>{@render head()}</span><ZiLink character={grapheme.char} compact />
             {:else}<a class="variant" href={localize(graphemeAddress(grapheme.code_point, grapheme.char, narrowed))} title={glyphCount(grapheme)}>{@render head()}</a>{/if}</div>
         {/if}
         {#each writes as v (v.code_point)}
@@ -160,28 +159,30 @@
         <div class="variant-chips">
           {#each composed as s (s.id)}
             {@const { own, folded } = layouts(s)}
-            <span class="variant structure"><IdsLabel text={s.label} />{@render sharing(own, s)}{#each folded as part (part.id)}<span class="layout"><IdsLabel text={part.label} />{@render sharing(part.chars, s)}</span>{/each}</span>
+            <span class="variant structure" aria-current={structure?.id === s.id ? 'page' : undefined}>{#if structure?.id === s.id}<IdsLabel text={s.label} />{:else}<a class="structure-link" href={localize(structureAddress(s.id, grapheme?.code_point))}><IdsLabel text={s.label} /></a>{/if}{@render sharing(own, s)}{#each folded as part (part.id)}<span class="layout" aria-current={structure?.id === part.id ? 'page' : undefined}>{#if structure?.id === part.id}<IdsLabel text={part.label} />{:else}<a class="structure-link" href={localize(structureAddress(part.id, grapheme?.code_point))}><IdsLabel text={part.label} /></a>{/if}{@render sharing(part.chars, s)}</span>{/each}</span>
           {/each}
           {#if signedInUser()}<button type="button" class="arrange" aria-haspopup="dialog" onclick={() => arranging = true}>{t('structure.arrange')}</button>{/if}
         </div>
       </div>
       {#if arranging}
-        <StructureDialog of={card.char} forms={arrangeOf.map(char => ({ char }))} read={standing} current={card.char} close={() => arranging = false} changed={() => arrangedTimes++} />
+        {#await import('./StructureDialog.svelte') then { default: StructureDialog }}
+          <StructureDialog of={card.char} forms={arrangeOf.map(char => ({ char }))} read={standing} current={card.char} close={() => arranging = false} changed={() => arrangedTimes++} />
+        {/await}
       {/if}
+    {:else if kanaGroups}
+      <div class="layer-row">
+        <span class="layer-label">{t('chips.jibo')}</span>
+        <div class="variant-chips">
+          {#each kanaGroups.filter(g => g.label) as group (group.id)}
+            <span class="variant structure" aria-current={structure?.id === group.id ? 'page' : undefined}>{#if structure?.id === group.id}<ScriptText text={group.label} script="han" lang="zh" titled={false} />{:else}<a class="structure-link" href={localize(structureAddress(group.id, grapheme?.code_point))}><ScriptText text={group.label} script="han" lang="zh" titled={false} /></a>{/if}<span class="sharing">{#each group.items as m (m.code_point)}<ScriptText text={m.char} script={m.script} titled={false} />{/each}</span></span>
+          {/each}
+        </div>
+      </div>
     {/if}
     <div class="layer-row">
       <span class="layer-label">{t('chips.forms')}</span>
-      <div class="character-members" class:grouped={Boolean(kanaGroups)}>
-        {#if kanaGroups}
-          {#each kanaGroups as group (group.id)}
-            <div class="jibo-group" role={group.label ? 'group' : undefined} aria-label={group.label || undefined}>
-              {#if group.label}<span class="jibo-label"><ScriptText text={group.label} script="han" /></span>{/if}
-              <div class="jibo-chips">{#each group.items as member (member.code_point)}{@render choice(member)}{/each}</div>
-            </div>
-          {/each}
-        {:else}
-          {#each members as member (member.code_point)}{@render choice(member)}{/each}
-        {/if}
+      <div class="character-members">
+        {#each members as member (member.code_point)}{@render choice(member)}{/each}
         {#each written as v (v.code_point)}
           <a class="variant" href={localize(characterAddress(v.code_point))} title={relationTitle(v)}><ScriptText text={v.char} script={v.script} lang="zh" titled={false} />{#if named(v)}<small class="code">{v.code_point}</small>{/if}{#if sharedWriters.has(v.code_point)}<small class="share">{t('chips.shared')}</small>{/if}<small>{#if !v.widens}{mainRelation(v)}{#if crops(v)}{' · '}{/if}{/if}{#if crops(v)}{formatNumber(crops(v))}{/if}</small></a>
         {/each}
@@ -282,11 +283,6 @@
   .layer-legend{padding-left:92px}
   @media(max-width:600px){.layer-legend{padding-left:0}}
   .character-members{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;flex:1}
-  .character-members.grouped{gap:12px 16px;align-items:flex-end}
-  .jibo-group{display:flex;flex-direction:column;gap:4px;min-width:0}
-  .jibo-group + .jibo-group{padding-left:12px;border-left:1px solid var(--line)}
-  .jibo-label{font-size:11px;line-height:16px;color:var(--muted)}
-  .jibo-chips{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px}
   .variant-chips .variant, .character-members > .variant{min-height:43px;box-sizing:border-box;align-items:center}
   .member-choice{display:flex;flex-direction:column;align-items:center;gap:4px}
   .member{display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid var(--line);border-radius:7px;background:transparent}
@@ -315,8 +311,12 @@
   .derived[open] summary{margin-bottom:6px}
   .variant small{font-size:11px;color:var(--muted)}
   .variant.structure{font-size:15px}
+  .structure-link{color:inherit;text-decoration:none}
+  .structure-link:hover,.structure-link:focus-visible{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
   .layout{display:inline-flex;align-items:baseline;gap:6px;padding-left:8px;border-left:1px solid var(--line)}
+  .layout[aria-current]{color:var(--accent);font-weight:500}
   .variant.structure:hover{border-color:var(--line)}
+  .variant.structure[aria-current]:hover{border-color:var(--accent)}
   .arrange{align-self:center;border:0;background:transparent;color:var(--accent);padding:0 4px;font-size:12px;text-decoration:underline;text-underline-offset:3px}
   .arrange:hover{color:var(--ink)}
   .variant.structure .sharing :global(.ids-form){margin-inline:4px 0}

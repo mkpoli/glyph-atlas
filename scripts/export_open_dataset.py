@@ -65,30 +65,35 @@ SCRIPT_METADATA: dict[str, dict[str, Any]] = {
         "title": "Tangut",
         "language": ["txg"],
         "hf_repo": "mkpoli/glyph-atlas-tangut",
+        "kaggle_dataset": "mkpoli/glyph-atlas-tangut",
         "description": "Historical Tangut (Western Xia) character crop image-label pairs from Glyph Atlas.",
     },
     "kanji": {
         "title": "Kanji / Han",
         "language": ["ja", "zh", "lzh", "ko", "vi"],
         "hf_repo": "mkpoli/glyph-atlas-kanji",
+        "kaggle_dataset": "mkpoli/glyph-atlas-kanji",
         "description": "Historical Han character crop image-label pairs from Glyph Atlas.",
     },
     "kana": {
         "title": "Kana",
         "language": ["ja"],
         "hf_repo": "mkpoli/glyph-atlas-kana",
+        "kaggle_dataset": "mkpoli/glyph-atlas-kana",
         "description": "Historical Japanese kana and hentaigana crop image-label pairs from Glyph Atlas.",
     },
     "hangul": {
         "title": "Hangul",
         "language": ["ko"],
         "hf_repo": "mkpoli/glyph-atlas-hangul",
+        "kaggle_dataset": "mkpoli/glyph-atlas-hangul",
         "description": "Historical Hangul character crop image-label pairs from Glyph Atlas.",
     },
     "seal": {
         "title": "Small Seal",
         "language": ["lzh"],
         "hf_repo": "mkpoli/glyph-atlas-seal",
+        "kaggle_dataset": "mkpoli/glyph-atlas-seal",
         "description": "Historical Small Seal character crop image-label pairs from Glyph Atlas.",
     },
 }
@@ -752,6 +757,7 @@ def export_dataset(
     offline: bool = False,
     shard_rows: int = 50_000,
     hf_repo: str | None = None,
+    kaggle_dataset: str | None = None,
     origin: str = SITE_ORIGIN,
     live_overlay: dict[int, dict[str, Any]] | None = None,
     r2_pack_source: tuple[str, str] | None = None,
@@ -948,6 +954,11 @@ def export_dataset(
                 })
 
             resolved_hf = hf_repo or SCRIPT_METADATA.get(script, {}).get("hf_repo") or f"mkpoli/glyph-atlas-{script}"
+            resolved_kaggle = (
+                kaggle_dataset
+                or SCRIPT_METADATA.get(script, {}).get("kaggle_dataset")
+                or f"mkpoli/glyph-atlas-{script}"
+            )
             content_sha256 = hashlib.sha256(tsv_buf.getvalue().encode("utf-8")).hexdigest()
             manifest: dict[str, Any] = {
                 "schema_version": 1,
@@ -970,6 +981,7 @@ def export_dataset(
                     "exclude_withheld": exclude_withheld,
                 },
                 "huggingface_repo": resolved_hf,
+                "kaggle_dataset": resolved_kaggle,
                 "books": books_summary,
                 "files": [],
             }
@@ -1056,6 +1068,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--offline", action="store_true", help="Skip live D1 overlay and HTTP image fallback")
     parser.add_argument("--shard-rows", type=int, default=50_000, help="Max rows per Parquet shard")
     parser.add_argument("--hf-repo", default=None, help="Override Hugging Face dataset repo ID")
+    parser.add_argument("--kaggle-dataset", default=None, help="Override Kaggle dataset slug (<owner>/<slug>)")
     args = parser.parse_args(argv)
 
     if args.source == "cloud":
@@ -1084,6 +1097,7 @@ def main(argv: list[str] | None = None) -> None:
                 offline=args.offline,
                 shard_rows=args.shard_rows,
                 hf_repo=args.hf_repo,
+                kaggle_dataset=args.kaggle_dataset,
                 live_overlay={},
                 r2_pack_source=(args.r2_remote, args.r2_bucket),
             )
@@ -1100,6 +1114,7 @@ def main(argv: list[str] | None = None) -> None:
             offline=args.offline,
             shard_rows=args.shard_rows,
             hf_repo=args.hf_repo,
+            kaggle_dataset=args.kaggle_dataset,
         )
     manifest = json.loads((release_dir / "manifest.json").read_text(encoding="utf-8"))
     c = manifest["counts"]

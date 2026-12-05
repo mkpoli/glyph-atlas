@@ -168,12 +168,9 @@ export function cropRecord(row: RecordRow, base: Json, source: string): Json {
 export const effectiveCut = (row: RecordRow) => row.cut + (row.x !== null ? 1 : 0);
 
 export type FoundCrop = { row: RecordRow; entry: Entry; base: Json; record: Json };
-/** A crop's row, bundle entry and record, or null for an id with no collected crop or corpus glyph, or one
- *  whose published record is missing. A storage error fails the call. */
-export async function foundCrop(env: Env, id: number): Promise<FoundCrop | null> {
-  const row = await env.ATLAS.prepare(recordQuery()).bind(id).first<RecordRow>();
-  if (!row) return null;
-  const entry = (await bundle(env, pageOf(id), row.rev))?.bySlot.get(slotOf(id));
+/** Hydrate a crop's bundle entry and record from an already-read `RecordRow`. */
+export async function hydrateCrop(env: Env, row: RecordRow): Promise<FoundCrop | null> {
+  const entry = (await bundle(env, pageOf(row.id), row.rev))?.bySlot.get(slotOf(row.id));
   if (!entry || entry.retired) return null;
   let base: Json | undefined = entry;
   if (entry.record_place) {
@@ -183,6 +180,13 @@ export async function foundCrop(env: Env, id: number): Promise<FoundCrop | null>
   if (!base) return null;
   const record = cropRecord(row, base, entry.id);
   return { row, entry, base, record: row.written && row.char ? record : (await underHeads(env, [{ record, char: row.char, head: row.head }]))[0] };
+}
+
+/** A crop's row, bundle entry and record, or null for an id with no collected crop or corpus glyph, or one
+ *  whose published record is missing. A storage error fails the call. */
+export async function foundCrop(env: Env, id: number): Promise<FoundCrop | null> {
+  const row = await env.ATLAS.prepare(recordQuery()).bind(id).first<RecordRow>();
+  return row ? hydrateCrop(env, row) : null;
 }
 
 /** A crop's current evidence version as its record shows it, with its effective cut (`effectiveCut`), its kind and the source id its

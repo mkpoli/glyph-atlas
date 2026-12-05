@@ -11,6 +11,7 @@ export const typefaceSheet = value => `/atlas/fonts/${TYPEFACE_VERSION}/${value}
 export function setTypeface(value) {
   if (!isTypeface(value)) return
   document.documentElement.dataset.typeface = value
-  document.getElementById('typeface-sheet')?.setAttribute('href', typefaceSheet(value))
+  const sheet = document.getElementById('typeface-sheet')
+  if (sheet) { sheet.media = 'all'; sheet.setAttribute('href', typefaceSheet(value)) }
   document.cookie = `${TYPEFACE_COOKIE}=${value}; path=/; max-age=31536000; samesite=lax`
 }
