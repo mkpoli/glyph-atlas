@@ -804,6 +804,7 @@ class Config:
     deepseek_model: str = DEEPSEEK_MODEL
     github_token_file: Path | None = Path("/etc/fish-bot/github-token")
     github_repo: str = "mkpoli/glyph-atlas"
+    issue_repos: tuple[str, ...] = ()
     user_id: str = "@bigfatfish:glyphatlas.org"
     display_name: str = "大肥魚"
     aliases: tuple[str, ...] = DEFAULT_ALIASES
@@ -918,6 +919,12 @@ class Config:
             raise ValueError("github.draft_label must be a short lower-case name, or empty")
         if not isinstance(repo, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
             raise ValueError("github.repo must look like owner/name")
+        raw_issue_repos = field(github, "issue_repos", [])
+        if not isinstance(raw_issue_repos, list) or any(
+                not isinstance(item, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", item.strip())
+                for item in raw_issue_repos):
+            raise ValueError("github.issue_repos must be a list of owner/name repositories")
+        issue_repos = tuple(dict.fromkeys([repo, *(item.strip() for item in raw_issue_repos)]))
         room_ids = field(bot, "rooms", [])
         if not isinstance(room_ids, list) or any(not isinstance(item, str) or not item.startswith("!") for item in room_ids):
             raise ValueError("bot.rooms must be a list of room IDs")
@@ -949,6 +956,7 @@ class Config:
             deepseek_model=str(field(deepseek, "model", cls.deepseek_model)),
             github_token_file=github_token,
             github_repo=repo,
+            issue_repos=issue_repos,
             draft_label=draft_label,
             user_id=user_id,
             display_name=display_name,
@@ -1016,6 +1024,7 @@ class Decision:
     reason: str
     duplicate_of: int | None
     comment: str = ""
+    repo: str = ""
 
 
 @dataclasses.dataclass
@@ -2329,10 +2338,11 @@ def _decision_from_dict(data: dict[str, Any]) -> Decision:
         reason=str(data.get("reason") or ""),
         duplicate_of=data.get("duplicate_of") if isinstance(data.get("duplicate_of"), int) else None,
         comment=str(data.get("comment") or ""),
+        repo=str(data.get("repo") or "").strip(),
     )
 
 
-def parse_decision(raw: str, open_issues: Iterable[IssueRef]) -> Decision:
+def parse_decision(raw: str, open_issues: Iterable[IssueRef], *, allowed_repos: Iterable[str] = ()) -> Decision:
     """Validate a model answer. A bad shape is refused, not patched into an issue."""
     data = _json_object(raw)
     if not isinstance(data.get("open"), bool):
@@ -2342,6 +2352,10 @@ def parse_decision(raw: str, open_issues: Iterable[IssueRef]) -> Decision:
     reply = data.get("reply") if isinstance(data.get("reply"), str) else ""
     reason = data.get("reason") if isinstance(data.get("reason"), str) else ""
     comment = data.get("comment") if isinstance(data.get("comment"), str) else ""
+    repo = data.get("repo").strip() if isinstance(data.get("repo"), str) else ""
+    allowed = set(allowed_repos)
+    if repo and (not REPO.fullmatch(repo) or (allowed and repo not in allowed)):
+        repo = ""
     if not reply.strip():
         raise ValueError("reply is empty")
     decision = _decision_from_dict(data)
@@ -2357,6 +2371,7 @@ def parse_decision(raw: str, open_issues: Iterable[IssueRef]) -> Decision:
         reason=reason.strip()[:300],
         duplicate_of=duplicate,
         comment=comment.strip()[:MAX_BODY] if duplicate is not None else "",
+        repo=repo,
     )
 
 
@@ -2386,7 +2401,8 @@ def find_duplicate(title: str, issues: Iterable[IssueRef]) -> IssueRef | None:
 
 
 def format_context(room_name: str, room_topic: str, events: list[sqlite3.Row],
-                   names: dict[str, str], call: Call, open_issues: list[IssueRef]) -> str:
+                   names: dict[str, str], call: Call, open_issues: list[IssueRef],
+                   *, allowed_repos: Iterable[str] = ()) -> str:
     """The user message as JSON, so a room name or a message cannot forge the next field."""
     messages = []
     total = 0
@@ -2404,7 +2420,7 @@ def format_context(room_name: str, room_topic: str, events: list[sqlite3.Row],
             break
         messages.append(message)
     messages.reverse()
-    payload = {
+    payload: dict[str, Any] = {
         "room": {"name": room_name[:200], "topic": room_topic[:500]},
         "open_issues": [
             {"number": issue.number, "title": issue.title[:200]}
@@ -2413,6 +2429,9 @@ def format_context(room_name: str, room_topic: str, events: list[sqlite3.Row],
         "messages": messages,
         "call": {"mode": call.mode, "request": call.prompt[:MAX_PROMPT]},
     }
+    repos = list(allowed_repos)
+    if len(repos) > 1:
+        payload["allowed_repos"] = repos
     return json.dumps(payload, ensure_ascii=False)
 
 
@@ -2444,7 +2463,8 @@ Return only JSON with this shape:
   "reply": "in the discussion language, at most 3 short sentences",
   "reason": "English, at most 200 characters",
   "duplicate_of": null or an integer issue number,
-  "comment": "" or "English Markdown follow-up note to append to duplicate_of when the log adds concrete new details"
+  "comment": "" or "English Markdown follow-up note to append to duplicate_of when the log adds concrete new details",
+  "repo": "" or "owner/name from allowed_repos if the issue belongs to another community repository (e.g. unencoded-db for 珍字集覽, han-compose/ids-input for IDS, matrix-relay-hub for bridges); empty for default"
 }"""
 
 
@@ -3415,8 +3435,10 @@ class Gemini(Model):
         }, timeout=timeout, kind=kind))
 
     def decide(self, room_name: str, room_topic: str, events: list[sqlite3.Row],
-               names: dict[str, str], call: Call, open_issues: list[IssueRef]) -> Decision:
-        user = format_context(room_name, room_topic, events, names, call, open_issues)
+               names: dict[str, str], call: Call, open_issues: list[IssueRef],
+               *, allowed_repos: Iterable[str] = ()) -> Decision:
+        repos = tuple(allowed_repos)
+        user = format_context(room_name, room_topic, events, names, call, open_issues, allowed_repos=repos)
         system = SYSTEM_PROMPT.replace("{repo}", self.repo)
         body: dict[str, Any] = {
             "model": self.model,
@@ -3435,7 +3457,7 @@ class Gemini(Model):
                 content = _interaction_text(answer)
                 if not content.strip():
                     raise TypeError("the answer has no message content")
-                return parse_decision(content, open_issues)
+                return parse_decision(content, open_issues, allowed_repos=repos)
             except SpendError:
                 raise
             except (TypeError, ValueError, ModelError) as error:
@@ -3783,9 +3805,10 @@ class GitHub:
         self._issues_at = time.monotonic()
         return issues
 
-    def create_issue(self, title: str, body: str, labels: Iterable[str]) -> IssueRef:
+    def create_issue(self, title: str, body: str, labels: Iterable[str], *, repo: str | None = None) -> IssueRef:
+        target = repo or self.repo
         wanted = [label for label in labels if label in ALLOWED_LABELS]
-        answer = self._call("POST", f"/repos/{self.repo}/issues", {
+        answer = self._call("POST", f"/repos/{target}/issues", {
             "title": title[:MAX_TITLE],
             "body": body[:MAX_BODY],
             "labels": wanted,
@@ -3798,18 +3821,19 @@ class GitHub:
             raise GitHubError("GitHub returned an issue without a number or URL")
         return IssueRef(number=number, title=str(answer.get("title") or title), labels=tuple(wanted), url=url)
 
-    def add_label(self, number: int, label: str) -> None:
-        self._call("POST", f"/repos/{self.repo}/issues/{number}/labels", {"labels": [label]})
+    def add_label(self, number: int, label: str, *, repo: str | None = None) -> None:
+        self._call("POST", f"/repos/{repo or self.repo}/issues/{number}/labels", {"labels": [label]})
 
-    def comment_issue(self, number: int, body: str) -> str:
+    def comment_issue(self, number: int, body: str, *, repo: str | None = None) -> str:
         """Post a follow-up comment on an existing issue and return its HTML URL."""
-        answer = self._call("POST", f"/repos/{self.repo}/issues/{number}/comments", {
+        target = repo or self.repo
+        answer = self._call("POST", f"/repos/{target}/issues/{number}/comments", {
             "body": body[:MAX_BODY],
         })
         if not isinstance(answer, dict):
             raise GitHubError("GitHub returned no comment")
         url = answer.get("html_url")
-        return url if isinstance(url, str) and url else f"https://github.com/{self.repo}/issues/{number}"
+        return url if isinstance(url, str) and url else f"https://github.com/{target}/issues/{number}"
 
     def changes(self, repo: str, since: datetime.datetime) -> dict[str, Any]:
         """A repository's pull requests merged and releases published since a moment."""
@@ -6429,7 +6453,12 @@ class Bot:
             return
         names = self._names(room_id, [str(row["sender"]) for row in events])
         open_issues = self.github.open_issues() if self.github else []
-        decision = self.gemini.decide(room_name, room_topic, events, names, call, open_issues)
+        decision = (
+            self.gemini.decide(room_name, room_topic, events, names, call, open_issues,
+                               allowed_repos=self.config.issue_repos)
+            if len(self.config.issue_repos) > 1
+            else self.gemini.decide(room_name, room_topic, events, names, call, open_issues)
+        )
         if quiet:
             self._decide_quietly(room_id, event_id, decision, events, names, open_issues)
         else:
@@ -6470,12 +6499,15 @@ class Bot:
         room_name, _ = self._room(room_id)
         today = local_day(now_ms())
         body = issue_body(decision, room_id, room_name, events, names, today, bot_user_id=self.user_id)
+        target_repo = self._target_repo(decision)
         try:
-            issue = self.github.create_issue(decision.title, body, decision.labels)
+            issue = (self.github.create_issue(decision.title, body, decision.labels, repo=target_repo)
+                     if target_repo != self.github.repo
+                     else self.github.create_issue(decision.title, body, decision.labels))
         finally:
             # Also when the answer is lost: the issue may exist, and the next reading must see it.
             self.github._issues = []
-        self.store.add_issue(self.github.repo, issue.number, issue.title, issue.url, room_id, event_id)
+        self.store.add_issue(target_repo, issue.number, issue.title, issue.url, room_id, event_id)
         read = self._feedback_read()
         read["pointed"][f"{room_id}#{issue.number}"] = now_ms()
         self.store.set_setting("feedback-read", json.dumps(read))
@@ -6613,6 +6645,11 @@ class Bot:
         names = self._names(room_id, [str(row["sender"]) for row in events])
         self._file(room_id, event_id, decision, events, names, day=local_day(created_at))
 
+    def _target_repo(self, decision: Decision) -> str:
+        assert self.github is not None
+        allowed = set(self.config.issue_repos or (self.github.repo,))
+        return decision.repo if decision.repo in allowed else self.github.repo
+
     def _file(self, room_id: str, event_id: str, decision: Decision,
               events: list[sqlite3.Row], names: dict[str, str], *, day: str | None = None,
               asker: str | None = None) -> None:
@@ -6637,9 +6674,12 @@ class Bot:
         body = issue_body(decision, room_id, room_name, events, names, day or today,
                           bot_user_id=self.user_id)
         assert self.github is not None
-        issue = self.github.create_issue(decision.title, body, decision.labels)
+        target_repo = self._target_repo(decision)
+        issue = (self.github.create_issue(decision.title, body, decision.labels, repo=target_repo)
+                 if target_repo != self.github.repo
+                 else self.github.create_issue(decision.title, body, decision.labels))
         self.github._issues = []
-        self.store.add_issue(self.github.repo, issue.number, issue.title, issue.url, room_id, event_id)
+        self.store.add_issue(target_repo, issue.number, issue.title, issue.url, room_id, event_id)
         self.store.clear_pending(room_id)
         text = reply_for(decision, issue)
         if asker is not None:
