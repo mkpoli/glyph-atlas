@@ -36,6 +36,7 @@ from fastapi.responses import Response
 from PIL import Image
 
 from .. import page_sources
+from ..edition_tags import edition_search_terms
 from ..production import production_info
 from ..schema import Document, Page, ReviewState, Unit
 from .atlas import written_identity
@@ -159,7 +160,8 @@ def router(store: Store) -> APIRouter:
         finds no Calibration); Han, kana and Hangul run together without spaces, so a word in them
         is found anywhere inside.
         """
-        fields = [document.title, document.holder, document.shelfmark, *document.genre,
+        fields = [document.id, document.title, document.holder, document.shelfmark, *document.genre,
+                  *edition_search_terms(document.id),
                   *document.source_refs.values(), *(date.literal or "" for date in document.dating)]
         for field in fields:
             text = (field or "").casefold()

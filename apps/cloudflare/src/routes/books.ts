@@ -7,6 +7,7 @@ import { bookCounts } from '../atlas3Answers';
 import { Problem } from '../busy';
 import { integer, text } from '../input';
 import { axisOf } from '../dating';
+import editionTags from '../../../../data/vocab/edition-tags.json';
 
 type Json = Record<string, any>;
 type BookRow = { id: number; key: string; title: string | null };
@@ -44,7 +45,9 @@ function startsWord(text: string, word: string): boolean {
 /** Whether a book answers to a word: a spaced-script word opens one of its words, and Han, kana,
  *  Hangul, Tangut and small seal are found anywhere inside, as the local review service matches them. */
 export function bookSays(book: Json, word: string): boolean {
-  const fields = [book.title, book.id,
+  const aliases = Object.values(editionTags).filter(tag => tag.sources.includes(String(book.id ?? '').split(':')[0]))
+    .flatMap(tag => tag.aliases);
+  const fields = [book.title, book.id, ...aliases,
     ...Object.values(book.dating).flatMap((date: any) => [date?.text, date?.label])];
   for (const field of fields) {
     const text = String(field ?? '').toLowerCase();

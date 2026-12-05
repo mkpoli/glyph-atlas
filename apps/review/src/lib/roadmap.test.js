@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { STAGES, tally, detailedTally, editionStats, mergeSubmissions, publishedTotals } from './roadmap.js'
+import { STAGES, tally, detailedTally, editionStats, mergeSubmissions, publishedTotals, filterEditionTag } from './roadmap.js'
 
 describe('roadmap stats', () => {
   test('Zihui Bu credits the linked Peking University copy and retains published counts', () => {
@@ -80,4 +80,14 @@ describe('roadmap stats', () => {
     const calligraphy = merged.find(s => s.key === 'calligraphy')
     expect(calligraphy.works.every(w => w.credit === 'mkpoli')).toBe(true)
   })
+})
+
+test('Siku filtering counts editions and keeps other copies out of their works', () => {
+  const filtered = filterEditionTag(mergeSubmissions(), 'siku')
+  const editions = filtered.flatMap(stage => stage.works.flatMap(work => work.editions))
+  expect(editions.map(edition => edition.source)).toEqual(['guangyun-siku', 'hongwu-zhengyun-commons'])
+  expect(detailedTally(filtered).editions).toMatchObject({ total: 2, published: 2, open: 0 })
+  expect(editions.every(edition => edition.book === edition.source + ':')).toBe(true)
+  expect(filterEditionTag(STAGES, 'unknown').every(stage => !stage.works.length)).toBe(true)
+  expect(STAGES.find(stage => stage.key === 'dictionaries').works.find(work => work.title === '廣韻').editions.length).toBeGreaterThan(1)
 })

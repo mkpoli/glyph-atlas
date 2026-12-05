@@ -3,7 +3,9 @@
   import Seo from '$components/Seo.svelte'
   import RoadmapProposeCard from '$components/RoadmapProposeCard.svelte'
   import { t, localize, formatNumber } from '$lib/i18n.svelte.js'
-  import { HOLDER_LANG, STAGES, detailedTally, editionStats, mergeSubmissions, publishedTotals } from '$lib/roadmap.js'
+  import { HOLDER_LANG, STAGES, detailedTally, editionStats, mergeSubmissions, publishedTotals, filterEditionTag } from '$lib/roadmap.js'
+
+  import { EDITION_TAGS, sourceEditionTags } from '$lib/editionTags.js'
 
   const STATUSES = ['published', 'underway', 'planned']
   // A published copy opens its books on this site; any other opens the holder's scan.
@@ -12,7 +14,11 @@
 
   let published = $state(null)
   let submissions = $state([])
-  const displayStages = $derived(mergeSubmissions(STAGES, submissions))
+  let sikuOnly = $state(false)
+  const allStages = $derived(mergeSubmissions(STAGES, submissions))
+  const sikuStages = $derived(filterEditionTag(allStages, 'siku'))
+  const sikuCount = $derived(detailedTally(sikuStages).editions.total)
+  const displayStages = $derived(sikuOnly ? sikuStages : allStages)
   const summary = $derived(detailedTally(displayStages))
   const count = $derived(summary.editions)
   const liveTotals = $derived(publishedTotals(displayStages, published))
@@ -43,6 +49,11 @@
       {/each}
     </dl>
   </header>
+
+  <label class="edition-filter">
+    <input type="checkbox" bind:checked={sikuOnly} />
+    <span lang="zh-Hant">{EDITION_TAGS.siku.label}</span> · {formatNumber(sikuCount)}
+  </label>
 
   <section class="roadmap-summary" aria-label={t('roadmap.stats.summary')}>
     <div class="progress-track" role="img" aria-label={t('roadmap.stats.progressBar', { published: count.published, underway: count.underway, total: count.total, percent: pct(count.published, count.total) })}>
@@ -78,6 +89,7 @@
 
   {#each displayStages as stage, index (stage.key)}
     {@const stageStats = summary.byStage[stage.key]}
+    {#if !sikuOnly || stage.works.length}
     <section class="stage">
       <div class="stage-head">
         <h2><span class="stage-order">{index + 1}</span>{t(`roadmap.stage.${stage.key}`)}</h2>
@@ -111,7 +123,11 @@
                   <tr>
                     {#if row === 0}<th scope="rowgroup" rowspan={Math.max(1, work.editions.length)} {lang}><span class="work-title">{work.title}</span>{#if work.by}<small>{work.by}</small>{/if}{#if work.credit}<small class="work-credit">{#if work.creditImage}<img class="credit-avatar" src={work.creditImage} alt="" />{/if}{t('roadmap.creditTag', { name: work.credit })}</small>{/if}</th>{/if}
                     {#if edition}
-                      <td class="edition" {lang}>{#if address(edition)}<a href={address(edition)} rel={edition.book ? undefined : 'noopener'} target={edition.book ? undefined : '_blank'}>{edition.edition}{#if !edition.book}<span aria-hidden="true"> ↗</span>{/if}</a>{:else}{edition.edition}{/if}{#if edition.credit && edition.credit !== work.credit}<span class="edition-credit">{#if edition.creditImage}<img class="credit-avatar" src={edition.creditImage} alt="" />{/if}{t('roadmap.creditTag', { name: edition.credit })}</span>{/if}</td>
+                      <td class="edition" {lang}>{#if address(edition)}<a href={address(edition)} rel={edition.book ? undefined : 'noopener'} target={edition.book ? undefined : '_blank'}>{edition.edition}{#if !edition.book}<span aria-hidden="true"> ↗</span>{/if}</a>{:else}{edition.edition}{/if}{#if edition.credit && edition.credit !== work.credit}<span class="edition-credit">{#if edition.creditImage}<img class="credit-avatar" src={edition.creditImage} alt="" />{/if}{t('roadmap.creditTag', { name: edition.credit })}</span>{/if}
+                        {#each sourceEditionTags(edition.source) as tag (tag)}
+                          <a class="edition-tag" lang="zh-Hant" href={localize('/books') + '?' + new URLSearchParams({ q: tag })}>{EDITION_TAGS[tag].label}</a>
+                        {/each}
+                      </td>
                       <td class="holder" lang={HOLDER_LANG[edition.holder] ?? 'zh-Hant'}>{edition.holder}</td>
                       {#if liveTotals.crops > 0}
                         <td class="edition-stats num-col" data-label={t('roadmap.stats.crops')}>
@@ -138,6 +154,7 @@
         </div>
       {/if}
     </section>
+    {/if}
   {/each}
 
   <section class="roadmap-acknowledgements" aria-labelledby="roadmap-ack-heading">
@@ -154,6 +171,8 @@
   .roadmap-tally div { display: flex; align-items: center; gap: 8px; }
   .roadmap-tally dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
 
+  .edition-filter { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
+  .edition-tag { display: inline-block; margin-inline-start: 8px; font-size: 12px; color: var(--accent); }
   .roadmap-summary { padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 28px; }
   .progress-track { display: flex; height: 6px; border-radius: 999px; background: light-dark(#ececed, #2e2e35); overflow: hidden; margin-bottom: 16px; }
   .bar-published { display: block; height: 100%; background: var(--accent); }
