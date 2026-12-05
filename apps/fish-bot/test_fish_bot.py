@@ -5256,6 +5256,37 @@ def test_model_send_retries_429_with_retry_after_and_trips_breaker_on_503(tmp_pa
     assert ROOM in bot._unread
 
 
+def test_noticed_empty_reply_tool_hint_and_chat_promise_handoff(tmp_path):
+    # 1. Empty reply is allowed when allow_empty_reply=True and not opening/commenting.
+    silent = fish_bot.parse_decision(
+        json.dumps({"open": False, "confidence": 0.2, "title": "", "body": "", "labels": [], "reply": "", "reason": "nothing new", "duplicate_of": None}),
+        [], allow_empty_reply=True,
+    )
+    assert silent.open is False and silent.reply == ""
+    with pytest.raises(ValueError):
+        fish_bot.parse_decision(
+            json.dumps({"open": True, "confidence": 0.9, "title": "Fix", "body": "Body", "labels": ["bug"], "reply": "", "reason": "bug", "duplicate_of": None}),
+            [], allow_empty_reply=True,
+        )
+
+    # 2. Hallucinated json_output/null tool calls return a clear JSON-direct hint.
+    lookup = fish_bot.Lookup(FakeWeb(), FakeGitHub(), fish_bot.Store(tmp_path / "l.sqlite3"), owner="mkpoli")
+    for bad_name in ("json_output", "null"):
+        res = lookup.run(bad_name, {})
+        assert "return your final JSON response directly" in res["error"]
+
+    # 3. Chat reply promise is forwarded to the issue desk prompt so decide() stays on-topic.
+    bot, _, store = make_bot(tmp_path / "handoff")
+    bot.gemini.act_value = act("收到！这就把每日任务连胜记进 issue～", issue=True)
+    seen_calls = []
+    bot._answer = lambda room_id, event_id, call, quiet=False: seen_calls.append(call)
+    store.add_event("$h1", ROOM, "@alice:example", fish_bot.now_ms(), "@大肥魚 可以加进issue吗", "m.text", backfilled=False)
+    bot.chat(ROOM, "$h1", fish_bot.Call(mode="auto", prompt="可以加进issue吗"), sender="@alice:example")
+    assert len(seen_calls) == 1
+    assert "每日任务连胜" in seen_calls[0].prompt
+
+
+
 
 
 
