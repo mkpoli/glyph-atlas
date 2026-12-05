@@ -39,7 +39,7 @@ const IOM = 'Institute of Oriental Manuscripts, Russian Academy of Sciences'
 /** @typedef {{ edition: string, holder: string, href?: string, book?: string, source?: string, credit?: string, creditImage?: string | null, pageCount?: number | null, status: 'published' | 'underway' | 'planned' }} Edition */
 /** @typedef {{ title: string, by?: string, lang?: string, credit?: string, creditImage?: string | null, editions: Edition[] }} Work */
 
-/** @type {{ key: string, works: Work[] }[]} */
+/** @type {{ key: string, defaultCredit?: string, works: Work[] }[]} */
 export const STAGES = [
   { key: 'dictionaries', works: [
     { title: '類聚名義抄', lang: 'ja', credit: 'mkpoli', editions: [
@@ -394,7 +394,7 @@ export function mergeSubmissions(stages = STAGES, submissions = []) {
     }
   }
 
-  for (const item of submissions) {
+  for (const item of [...submissions].reverse()) {
     if (!item || item.status === 'rejected') continue
     const creditName = item.credit?.name ?? null
     const creditImage = item.credit?.image ?? null
@@ -407,7 +407,9 @@ export function mergeSubmissions(stages = STAGES, submissions = []) {
 
     if (matched) {
       if (!matched.credit && creditName) matched.credit = creditName
-      if (!matched.creditImage && creditImage) matched.creditImage = creditImage
+      if (!matched.creditImage && creditImage && (!matched.credit || matched.credit === creditName)) {
+        matched.creditImage = creditImage
+      }
       continue
     }
 
@@ -437,8 +439,10 @@ export function mergeSubmissions(stages = STAGES, submissions = []) {
       })
     }
     if (newEdition.source) bySource.set(newEdition.source, newEdition)
-    const norm = normalizeUrl(newEdition.href)
-    if (norm) byUrl.set(norm, newEdition)
+    for (const u of [newEdition.href, item.source_url, item.manifest_url, item.canonical_url]) {
+      const norm = normalizeUrl(u)
+      if (norm) byUrl.set(norm, newEdition)
+    }
   }
 
   return cloned
