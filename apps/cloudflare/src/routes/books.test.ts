@@ -133,3 +133,16 @@ describe('the public books', () => {
     } finally { (globalThis as any).caches = before; }
   });
 });
+
+it('searches registered Siku editions by aliases, including cached book records', async () => {
+  const env = await setup();
+  await env.ATLAS.prepare("UPDATE books SET key='guangyun-siku:1' WHERE id=1").run();
+  await env.ATLAS.prepare("UPDATE books SET key='hongwu-zhengyun-commons:1' WHERE id=3").run();
+  for (const query of ['四庫', '四库', '四庫本', '四库版', 'Siku Quanshu']) {
+    const { body } = await get(env, '/atlas/books?' + new URLSearchParams({ q: query, limit: '1', offset: '1' }));
+    expect(body.total).toBe(2);
+    expect(body.books.map((book: any) => book.id)).toEqual(['hongwu-zhengyun-commons:1']);
+  }
+  expect(bookSays({ id: 'guangyun-song:1', title: '廣韻', dating: {} }, 'siku')).toBe(false);
+  expect(bookSays({ id: 'guangyun-siku-other:1', title: '廣韻', dating: {} }, '四庫本')).toBe(false);
+});

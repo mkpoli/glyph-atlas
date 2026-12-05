@@ -250,3 +250,18 @@ def test_the_page_line_is_not_a_text_line() -> None:
     page_line = Line(id=f"{PAGE}:l1", page_id=PAGE, seq=1, text_raw="", text="", meta={"scope": "page"})
     text_line = Line(id=f"{PAGE}:l2", page_id=PAGE, seq=2, text_raw="天", text="天")
     assert page_line.page_scope and not text_line.page_scope
+
+
+def test_siku_catalogue_search_and_pagination(dataset: Path) -> None:
+    tables.write(dataset / "documents.parquet", [
+        Document(id="guangyun-siku:1", title="廣韻"),
+        Document(id="hongwu-zhengyun-commons:1", title="洪武正韻"),
+        Document(id="guangyun-song:1", title="廣韻"),
+    ], Document)
+    with TestClient(create_app(dataset, corpus=None)) as api:
+        for alias in ["四庫", "四库", "四庫本", "四库版", "Siku Quanshu"]:
+            body = api.get("/atlas/books", params={"q": alias, "limit": 1, "offset": 1}).json()
+            assert body["total"] == 2
+            assert [book["id"] for book in body["books"]] == ["hongwu-zhengyun-commons:1"]
+        body = api.get("/atlas/books", params={"q": "guangyun-siku:"}).json()
+        assert [book["id"] for book in body["books"]] == ["guangyun-siku:1"]

@@ -5,6 +5,7 @@
   import DateMark from '../components/DateMark.svelte'
   import ProductionBadge from '../components/ProductionBadge.svelte'
   import SourceCredit from '../components/SourceCredit.svelte'
+  import { EDITION_TAGS, bookEditionTags } from '../lib/editionTags.js'
   import { bookList } from '../lib/pages.js'
   import { t, localize } from '../lib/i18n.svelte.js'
   // The books of the dataset, found by what a reader knows of one: a word of its title, holder,
@@ -58,6 +59,7 @@
     <h1>{t('books.heading')}</h1>
     <input class="books-find" type="search" bind:value={find} oninput={search} placeholder={t('books.find')}
            aria-label={t('books.findAria')} autocomplete="off" />
+    <a href={address('siku')} lang="zh-Hant">{EDITION_TAGS.siku.label}</a>
     {#if !loading && !error && total}<p class="find-count" role="status">{t('books.found', { count: total })}</p>{/if}
   </header>
   {#if error}<div class="error-message" role="alert">{error}<button onclick={() => load()}>{t('common.retry')}</button></div>{/if}
@@ -77,6 +79,9 @@
             <a class="book-title" href={localize('/books/' + encodeURIComponent(book.id))} lang="ja">{book.title || book.id}</a>
             <span class="book-meta">{#if book.shelfmark}<span class="book-shelfmark">{book.shelfmark}</span>{/if}{#if book.production}<ProductionBadge item={book} />{/if}{#if Object.keys(book.dating).length}<DateMark item={book} />{/if}
               <span class="book-counts">{t('books.pages', { count: book.page_count })} · {t('pages.boxes.count', { count: book.box_count })}</span></span>
+            {#each bookEditionTags(book.id) as tag (tag)}
+              <a href={address(tag)} lang="zh-Hant">{EDITION_TAGS[tag].label}</a>
+            {/each}
             {#if book.holder || book.licence}<SourceCredit item={book} />{/if}
           </div>
         </li>

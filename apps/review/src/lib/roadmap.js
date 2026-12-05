@@ -1,3 +1,5 @@
+import { sourceEditionTags } from './editionTags.js'
+
 // The sources the atlas plans to take in, one row per printing or manuscript: which copy is processed,
 // who holds it, and how far it has come. A work with no edition listed has none chosen yet.
 //
@@ -96,7 +98,7 @@ export const STAGES = [
       { edition: '鉅宋廣韻 宋乾道五年（1169）建寧府黃三八郎刻本（中華再造善本影印，卷四配元刻本）', holder: '上海圖書館', href: commons('ZHSY000074 鉅宋廣韻五卷 (宋)陳彭年等 撰 宋乾道五年建寧府黃三八郎刻本.pdf'), source: 'guangyun-jusong', status: 'published' },
       { edition: '鉅宋廣韻 宋乾道五年（1169）建寧府黃三八郎刻本', holder: '国立公文書館（内閣文庫）', href: 'https://www.digital.archives.go.jp/file/2324014', source: 'guangyun-naj', status: 'published' },
       { edition: '大宋重修廣韻（古逸叢書覆宋本，五卷）', holder: '', href: commons('重修廣韻卷一.pdf'), source: 'guangyun-chongxiu', status: 'published' },
-      { edition: '原本廣韻（四庫全書本，五卷）', holder: '', href: commons('原本廣韻卷一.pdf'), source: 'guangyun-siku', status: 'published' }] },
+      { edition: '原本廣韻（四庫全書本，五卷）', holder: '', href: commons('原本廣韻卷一.pdf'), source: 'guangyun-siku', book: 'guangyun-siku:', status: 'published' }] },
     { title: '集韻', by: '丁度等', credit: '千千结', editions: [
       { edition: '宋刻本（中華再造善本影印）', holder: NLC, href: commons('ZHSY000075 集韻十卷 (宋)丁度等 撰 宋刻本.pdf'), source: 'jiyun-song', status: 'published' },
       { edition: '清影宋抄本', holder: '天一閣博物院', href: commons('Tianyige-330000-1705-0000003 集韻十卷 宋丁度等脩定 清影宋抄本.pdf'), source: 'jiyun-tianyige', credit: '玄晖allen', status: 'published' },
@@ -158,7 +160,7 @@ export const STAGES = [
     { title: '六書故', by: '戴侗', credit: '千千结', editions: [
       { edition: '六書故三十三卷刻本', holder: NLC, href: commons('NLC892-412004000220-141165 六書故 六書通釋 第1冊.pdf'), status: 'planned' }] },
     { title: '洪武正韻', by: '樂韶鳳等', credit: '千千结', editions: [
-      { edition: '欽定四庫全書本（清乾隆間寫本影印）', holder: '', href: commons('洪武正韻卷一.pdf'), source: 'hongwu-zhengyun-commons', status: 'published' }] },
+      { edition: '欽定四庫全書本（清乾隆間寫本影印）', holder: '', href: commons('洪武正韻卷一.pdf'), source: 'hongwu-zhengyun-commons', book: 'hongwu-zhengyun-commons:', status: 'published' }] },
     { title: '中原音韻', by: '周德清', credit: 'mkpoli', editions: [
       { edition: '明刻本（明王文璧增註，二卷）', holder: '南京圖書館', href: commons('NJlib-0117745-0001_中原音韻二卷.pdf'), source: 'zhongyuan-yinyun-njlib', status: 'published' }] },
     { title: '蒙古字韻', credit: 'mkpoli', editions: [] },
@@ -522,4 +524,12 @@ export function publishedTotals(stages = STAGES, published = null) {
     }
   }
   return totals
+}
+
+/** Keep matching editions, preserving stage order and excluding unchosen copies. */
+export function filterEditionTag(stages, tag) {
+  return stages.map(stage => ({ ...stage, works: stage.works.flatMap(work => {
+    const editions = work.editions.filter(edition => sourceEditionTags(edition.source).includes(tag))
+    return editions.length ? [{ ...work, editions }] : []
+  }) }))
 }

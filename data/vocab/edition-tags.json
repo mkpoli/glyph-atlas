@@ -1,0 +1,11 @@
+{
+  "siku": {
+    "label": "四庫全書",
+    "aliases": ["四庫", "四库", "四庫全書", "四库全书", "四庫本", "四库本", "四庫版", "四库版", "Siku Quanshu"],
+    "sources": ["guangyun-siku", "hongwu-zhengyun-commons"],
+    "evidence": [
+      "data/sources/guangyun-zecuntang.yaml#copies.siku",
+      "data/sources/hongwu-zhengyun.yaml#copies.commons"
+    ]
+  }
+}
