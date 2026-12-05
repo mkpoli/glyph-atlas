@@ -306,6 +306,24 @@ class UnitKind(StrEnum):
     UNREADABLE = "unreadable"
 
 
+class UnitRole(StrEnum):
+    """Structural role of a unit on the page, orthogonal to `UnitKind`.
+
+    Non-headword glyphs (such as initial labels / 聲母字, headers, headings,
+    table-of-contents entries, or glosses) are kept and tagged by role rather
+    than discarded.
+    """
+
+    HEADWORD = "headword"
+    GLOSS = "gloss"
+    NOTE = "note"
+    HEADER = "header"
+    TOC = "toc"
+    HEADING = "heading"
+    SECTION_LABEL = "section-label"
+    OTHER = "other"
+
+
 class Script(StrEnum):
     """The script of a character, as the character layer states it.
 
@@ -459,6 +477,10 @@ class Unit(BaseModel):
     crop: str | None = Field(default=None, description="URL or archive path of a standalone crop image")
     crop_sha256: str | None = None
     kind: UnitKind = UnitKind.CHAR
+    role: UnitRole | None = Field(
+        default=None,
+        description="structural role on the page (e.g. headword, section-label, gloss); null when unspecified",
+    )
     granularity: Literal["char", "sequence", "block"] = "char"
     text_source: str | None = Field(default=None, description="the transcriber's string for this unit")
     unicode: str | None = Field(
