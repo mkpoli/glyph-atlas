@@ -1,0 +1,265 @@
+// User-submitted Roadmap documents via IIIF manifests (and backfilled document credits).
+// Keeps a clean JSON API so both the /roadmap UI and chat bots (e.g. fish-bot) can preview
+// and submit IIIF manifests with account-linked contributor credit and indexed duplicate checks.
+import { people } from './accounts';
+import { fetchIiifManifest, IiifError, type ParsedIiifManifest } from './iiifManifest';
+
+export const ROADMAP_STAGES = [
+  'dictionaries',
+  'calligraphy',
+  'collections',
+  'miscellanies',
+  'technical',
+  'gazetteers',
+] as const;
+
+export type RoadmapStage = typeof ROADMAP_STAGES[number];
+export type RoadmapStatus = 'planned' | 'underway' | 'published' | 'rejected';
+
+export class RoadmapSubmissionError extends Error {
+  readonly status: number;
+  readonly extra: Record<string, unknown>;
+  constructor(status: number, message: string, extra: Record<string, unknown> = {}) {
+    super(message);
+    this.status = status;
+    this.extra = extra;
+  }
+}
+
+export type DuplicateInfo =
+  | { kind: 'submission'; id: string; title: string; status: string; manifest_url: string }
+  | { kind: 'book'; key: string };
+
+export type RoadmapSubmissionItem = {
+  id: string;
+  manifest_url: string;
+  canonical_url: string;
+  source_url: string | null;
+  title: string;
+  edition: string | null;
+  holder: string | null;
+  rights: string | null;
+  page_count: number | null;
+  stage: RoadmapStage;
+  status: RoadmapStatus;
+  note: string | null;
+  source_key: string | null;
+  created_at: string;
+  credit: {
+    user: string | null;
+    name: string | null;
+    image: string | null;
+    anonymous: boolean;
+  };
+};
+
+type SubmissionRow = {
+  id: string;
+  manifest_url: string;
+  canonical_url: string;
+  source_url: string | null;
+  title: string;
+  edition: string | null;
+  holder: string | null;
+  rights: string | null;
+  page_count: number | null;
+  stage: string;
+  status: string;
+  note: string | null;
+  submitted_by: string | null;
+  credit_name: string | null;
+  source_key: string | null;
+  created_at: string;
+};
+
+const MAX_LIST = 200;
+
+function cleanOptionalText(raw: unknown, maxLen: number): string | null {
+  if (raw == null) return null;
+  const s = String(raw).trim();
+  if (!s) return null;
+  return s.slice(0, maxLen);
+}
+
+function parseStage(raw: unknown): RoadmapStage {
+  if (raw == null || raw === '') return 'dictionaries';
+  const s = String(raw).trim();
+  if ((ROADMAP_STAGES as readonly string[]).includes(s)) return s as RoadmapStage;
+  throw new RoadmapSubmissionError(400, `Unknown roadmap stage: ${s}`);
+}
+
+/** Derive candidate `books.key` values for indexed duplicate checks against published corpora. */
+export function candidateBookKeys(manifest: Pick<ParsedIiifManifest, 'manifest_url' | 'source_url'>): string[] {
+  const keys: string[] = [];
+  const urls = [manifest.manifest_url, manifest.source_url].filter((u): u is string => Boolean(u));
+  for (const u of urls) {
+    const ndl = u.match(/dl\.ndl\.go\.jp\/(?:api\/iiif\/|pid\/)(\d+)/i);
+    if (ndl) keys.push(`ndl:${ndl[1]}`, `ndl-${ndl[1]}`);
+    const kokusho = u.match(/kokusho\.nijl\.ac\.jp\/biblio\/(\d+)/i);
+    if (kokusho) keys.push(`kokusho:${kokusho[1]}`, `kokusho-${kokusho[1]}`);
+  }
+  return [...new Set(keys)];
+}
+
+/** Check whether a manifest already exists in `roadmap_submissions` or published `books`. */
+export async function findDuplicate(env: Env, manifest: ParsedIiifManifest): Promise<DuplicateInfo | null> {
+  const existing = await env.ATLAS.prepare(
+    'SELECT id,title,status,manifest_url FROM roadmap_submissions WHERE canonical_url=?',
+  ).bind(manifest.canonical_url).first<{ id: string; title: string; status: string; manifest_url: string }>();
+  if (existing) {
+    return {
+      kind: 'submission',
+      id: existing.id,
+      title: existing.title,
+      status: existing.status,
+      manifest_url: existing.manifest_url,
+    };
+  }
+
+  const bookKeys = candidateBookKeys(manifest);
+  if (bookKeys.length) {
+    const marks = Array(bookKeys.length).fill('?').join(',');
+    const book = await env.ATLAS.prepare(`SELECT key FROM books WHERE key IN (${marks}) LIMIT 1`)
+      .bind(...bookKeys).first<{ key: string }>();
+    if (book) return { kind: 'book', key: book.key };
+  }
+  return null;
+}
+
+async function hydrateRows(env: Env, rows: SubmissionRow[]): Promise<RoadmapSubmissionItem[]> {
+  const userIds = rows.map(r => r.submitted_by).filter((id): id is string => Boolean(id));
+  const byUser = userIds.length ? await people(env, userIds) : new Map();
+
+  return rows.map(row => {
+    const person = row.submitted_by ? byUser.get(row.submitted_by) : undefined;
+    const named = Boolean(row.submitted_by && person) && !person?.anonymous;
+    return {
+      id: row.id,
+      manifest_url: row.manifest_url,
+      canonical_url: row.canonical_url,
+      source_url: row.source_url,
+      title: row.title,
+      edition: row.edition,
+      holder: row.holder,
+      rights: row.rights,
+      page_count: row.page_count,
+      stage: ((ROADMAP_STAGES as readonly string[]).includes(row.stage) ? row.stage : 'dictionaries') as RoadmapStage,
+      status: (row.status as RoadmapStatus) || 'planned',
+      note: row.note,
+      source_key: row.source_key,
+      created_at: row.created_at,
+      credit: {
+        user: row.submitted_by,
+        name: named ? (person?.name ?? row.credit_name ?? null) : (row.credit_name ?? null),
+        image: named ? (person?.image ?? null) : null,
+        anonymous: !named && !row.credit_name,
+      },
+    };
+  });
+}
+
+/** List community-submitted Roadmap documents newest first with resolved contributor credits. */
+export async function listRoadmapSubmissions(env: Env, limit = 100): Promise<RoadmapSubmissionItem[]> {
+  const capped = Math.max(1, Math.min(MAX_LIST, limit));
+  const res = await env.ATLAS.prepare(
+    `SELECT id,manifest_url,canonical_url,source_url,title,edition,holder,rights,page_count,
+            stage,status,note,submitted_by,credit_name,source_key,created_at
+     FROM roadmap_submissions
+     WHERE status<>'rejected'
+     ORDER BY created_at DESC, id
+     LIMIT ?`,
+  ).bind(capped).all<SubmissionRow>();
+  return hydrateRows(env, res.results);
+}
+
+/** Resolve and validate an IIIF manifest URL without writing to the database. */
+export async function previewRoadmapSubmission(
+  env: Env,
+  rawUrl: unknown,
+  fetcher: typeof fetch = fetch,
+): Promise<ParsedIiifManifest & { duplicate: DuplicateInfo | null }> {
+  const url = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+  if (!url) throw new RoadmapSubmissionError(400, 'Provide an IIIF manifest URL or library page URL.');
+  let manifest: ParsedIiifManifest;
+  try {
+    manifest = await fetchIiifManifest(url, fetcher);
+  } catch (error) {
+    if (error instanceof IiifError) throw new RoadmapSubmissionError(error.status, error.message);
+    throw error;
+  }
+  const duplicate = await findDuplicate(env, manifest);
+  return { ...manifest, duplicate };
+}
+
+/** Validate an IIIF manifest URL, enforce duplicate checks, and store the Roadmap proposal with user credit. */
+export async function createRoadmapSubmission(
+  env: Env,
+  userId: string,
+  input: Record<string, unknown>,
+  fetcher: typeof fetch = fetch,
+): Promise<RoadmapSubmissionItem> {
+  const preview = await previewRoadmapSubmission(env, input.url, fetcher);
+  if (preview.duplicate) {
+    throw new RoadmapSubmissionError(409, 'This IIIF document is already on the Roadmap or in the corpus.', {
+      duplicate: preview.duplicate,
+    });
+  }
+
+  const title = cleanOptionalText(input.title, 300) ?? preview.title;
+  const edition = cleanOptionalText(input.edition, 300);
+  const holder = cleanOptionalText(input.holder, 200) ?? preview.holder;
+  const stage = parseStage(input.stage);
+  const note = cleanOptionalText(input.note, 1000);
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+
+  try {
+    await env.ATLAS.prepare(
+      `INSERT INTO roadmap_submissions
+         (id,manifest_url,canonical_url,source_url,title,edition,holder,rights,page_count,
+          stage,status,note,submitted_by,credit_name,source_key,created_at,updated_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?, 'planned', ?, ?, NULL, NULL, ?, ?)`,
+    ).bind(
+      id,
+      preview.manifest_url,
+      preview.canonical_url,
+      preview.source_url,
+      title,
+      edition,
+      holder,
+      preview.rights,
+      preview.page_count,
+      stage,
+      note,
+      userId,
+      now,
+      now,
+    ).run();
+  } catch (error) {
+    if (error instanceof Error && /UNIQUE/i.test(error.message)) {
+      const dup = await findDuplicate(env, preview);
+      throw new RoadmapSubmissionError(409, 'This IIIF document is already on the Roadmap.', dup ? { duplicate: dup } : {});
+    }
+    throw error;
+  }
+
+  const [item] = await hydrateRows(env, [{
+    id,
+    manifest_url: preview.manifest_url,
+    canonical_url: preview.canonical_url,
+    source_url: preview.source_url,
+    title,
+    edition,
+    holder,
+    rights: preview.rights,
+    page_count: preview.page_count,
+    stage,
+    status: 'planned',
+    note,
+    submitted_by: userId,
+    credit_name: null,
+    source_key: null,
+    created_at: now,
+  }]);
+  return item;
+}

@@ -19,6 +19,7 @@ import { RankingError, parseRankingKind, purgeRankingCache, ranking, rankingMe }
 import { connections } from './connections';
 import { userAwards } from './awards';
 import { userDailyTasks } from './dailyTasks';
+import { createRoadmapSubmission, listRoadmapSubmissions, previewRoadmapSubmission, RoadmapSubmissionError } from './roadmapSubmissions';
 import { userNotifications } from './notifications';
 import { PreferencesError, getPreferences, markNotificationsSeen, updatePreferences } from './preferences';
 import { flagCorpus, flaggedCorpus, reject, reviewerActors, reviewers, submissions } from './routes/admin';
@@ -145,6 +146,30 @@ const routes = {
           if(me.anonymous)throw new Problem(401,'Sign in to manage notifications.');
           return json({seen_at:await markNotificationsSeen(env,me.id)},200,{'cache-control':'private, no-store'});
         }
+        if(path==='/api/roadmap/submissions/preview'){
+          const origin=request.headers.get('origin');
+          if(origin&&origin!==url.origin)throw new Problem(403,'Use the roadmap page on this site.');
+          if(me.anonymous)throw new Problem(401,'Sign in to propose a roadmap document.');
+          const {success}=await env.CLAIMS.limit({key:`iiif:${addressKey(request.headers.get('cf-connecting-ip'))}`});
+          if(!success)throw new Problem(429,'Too many IIIF checks at once. Wait a minute and try again.');
+          try{
+            const input=await body(request);
+            return json(await previewRoadmapSubmission(env,input.url),200,{'cache-control':'private, no-store'});
+          }
+          catch(error){if(error instanceof RoadmapSubmissionError)throw new Problem(error.status,error.message,error.extra);throw error}
+        }
+        if(path==='/api/roadmap/submissions'){
+          const origin=request.headers.get('origin');
+          if(origin&&origin!==url.origin)throw new Problem(403,'Use the roadmap page on this site.');
+          if(me.anonymous)throw new Problem(401,'Sign in to propose a roadmap document.');
+          const {success}=await env.CLAIMS.limit({key:`iiif:${addressKey(request.headers.get('cf-connecting-ip'))}`});
+          if(!success)throw new Problem(429,'Too many roadmap submissions at once. Wait a minute and try again.');
+          try{
+            const input=await body(request);
+            return json({item:await createRoadmapSubmission(env,me.id,input)},201,{'cache-control':'private, no-store'});
+          }
+          catch(error){if(error instanceof RoadmapSubmissionError)throw new Problem(error.status,error.message,error.extra);throw error}
+        }
         if(path==='/api/favourites'){
           try{return json(await setFavourite(env,me.id,await body(request),ctx))}
           catch(error){if(error instanceof FavouriteError)throw new Problem(error.status,error.message);if(error instanceof StaleCrop)return staleResponse();throw error}
@@ -214,6 +239,9 @@ const routes = {
         const me=await viewer(env,request);
         if(!me)return json({enabled:false,timezone:'UTC',today:'',tasks:[],active_days_30d:0,active_days_week:0,current_run:0},200,{'cache-control':'private, no-store'});
         return json(await userDailyTasks(env,me.id),200,{'cache-control':'private, no-store'});
+      }
+      if(path==='/api/roadmap/submissions'){
+        return json({items:await listRoadmapSubmissions(env,integer(q,'limit',100,200))},200,{'cache-control':'no-cache'});
       }
       if(path==='/atlas/history')return json(await history(env,q,(await viewer(env,request))?.id??null,{text,integer}));
       const run=await runsRoute(env,ctx,url);
