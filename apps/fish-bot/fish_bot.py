@@ -4420,6 +4420,7 @@ COMMUNITY_SITES: dict[str, str] = {
     "khitan": "https://khitan.mkpo.li",
     "jurchen": "https://jurchen.mkpo.li",
 }
+ATLAS_CROP_URL = re.compile(r"https?://glyphatlas\.org/(?:[a-z]{2}(?:-[A-Za-z]{2,4})?/)?crop/([^/?#\s]+)", re.IGNORECASE)
 
 
 def _site_get(url: str, *, timeout: float = LOOKUP_TIMEOUT) -> tuple[int, dict[str, str], bytes]:
@@ -6324,33 +6325,59 @@ class Bot:
 
     def pictures(self, events: list[sqlite3.Row], count: int, *, lines: int = IMAGE_LINES,
                  fetches: int = IMAGE_LINES) -> list[tuple[int, str]]:
-        """The newest pictures people posted among the last lines, as data URLs the model can read,
-        oldest first, fetching at most `fetches` pictures not seen before. One that cannot be
-        fetched or read is left out, and remembered as such apart from the pictures kept."""
+        """The newest pictures people posted among the last lines (including linked glyphatlas.org
+        crop pages), as data URLs the model can read, oldest first."""
         found: list[tuple[int, str]] = []
         for index in range(len(events) - 1, max(-1, len(events) - 1 - lines), -1):
             row = events[index]
-            media = _media(row)
-            if not media or row["sender"] == self.user_id or media in self._broken_images:
+            if row["sender"] == self.user_id:
                 continue
-            url = self._images.get(media)
+            media = _media(row)
+            crop_match = None if media else ATLAS_CROP_URL.search(str(row["body"] or ""))
+            key = media or (f"crop:{crop_match.group(1)}" if crop_match else "")
+            if not key or key in self._broken_images:
+                continue
+            url = self._images.get(key)
             if url is None:
                 if fetches <= 0:
                     continue
                 fetches -= 1
-                url = self._picture_url(media)
+                url = self._picture_url(media) if media else self._crop_picture_url(crop_match.group(1))
                 if not url:
-                    self._broken_images[media] = True
+                    self._broken_images[key] = True
                     while len(self._broken_images) > 1024:
                         self._broken_images.pop(next(iter(self._broken_images)))
                     continue
-                self._images[media] = url
+                self._images[key] = url
                 while sum(len(cached) for cached in self._images.values()) > IMAGE_CACHE_BYTES or len(self._images) > 256:
                     self._images.pop(next(iter(self._images)))
             found.append((index, url))
             if len(found) == count:
                 break
         return found[::-1]
+
+    def _crop_picture_url(self, crop_id: str) -> str:
+        """Fetch the glyph crop image for a linked glyphatlas.org/crop/<id> page as a data URL."""
+        try:
+            info = _site_json(f"{COMMUNITY_SITES['glyphatlas']}/atlas/characters/{urllib.parse.quote(crop_id, safe='')}",
+                              timeout=10.0)
+            img = (info.get("image_url") or info.get("crop_url") or info.get("media_url") or "") if isinstance(info, dict) else ""
+            if not isinstance(img, str) or not img:
+                return ""
+            if img.startswith("/"):
+                img = f"{COMMUNITY_SITES['glyphatlas']}{img}"
+            if urllib.parse.urlsplit(img).scheme not in ("http", "https"):
+                return ""
+            status, _, data = _site_get(img, timeout=10.0)
+            if status >= 400 or not data or len(data) > MAX_IMAGE_BYTES:
+                return ""
+        except (ModelError, ValueError, OSError) as error:
+            log.info("crop picture %s: %s", crop_id, error)
+            return ""
+        kind = next((kind for magic, kind in IMAGE_TYPES.items() if data.startswith(magic)), None)
+        if kind is None or (kind == "image/webp" and data[8:12] != b"WEBP"):
+            return ""
+        return f"data:{kind};base64,{base64.b64encode(data).decode()}"
 
     def _picture_url(self, media: str) -> str:
         """A picture as a data URL, or empty when it cannot be fetched or read, which is remembered
