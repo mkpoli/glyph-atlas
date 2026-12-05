@@ -380,7 +380,7 @@ def export(dataset: Path, output: Path, *, resume=False, pages: set[str] | None 
         raise SystemExit(f"{frozen} is already copied; --pages chooses what a new export copies")
     if (dataset / "review.sqlite").exists() and not (frozen / "review.sqlite").exists():
         raise SystemExit(f"the copy in {frozen} was never finished; delete {output} and start again")
-    store = Store(frozen)
+    store = Store(frozen, exporting=True)
     media = MediaCache(corpus_root=Path("work"))
     corpus = CorpusAPI("work", "work/corpus-index", autobuild=False)
     corpus_source.connect(corpus)
