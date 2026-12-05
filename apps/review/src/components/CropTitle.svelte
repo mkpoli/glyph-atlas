@@ -53,7 +53,7 @@
 <div class="crop-title-group">
   <h2 class="crop-title"><span class="title-glyph copyable">{#if href}<a class="character-link" {href} aria-label={t('chips.showCharacter', { char })}><ReferenceGlyph char={shown.text} simplified={shown.simplified} script={key} {size} /></a>{:else}<ReferenceGlyph char={shown.text} simplified={shown.simplified} script={key} {size} />{/if}{#if reading}<button type="button" class="glyph-button" bind:this={button} aria-haspopup="dialog" aria-expanded={open}
       aria-label={label} title={label} disabled={reading.disabled} onpointerenter={prefetch} onfocus={prefetch} onclick={() => open = !open}><span class="read-as" class:claimed={other} class:disputed aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M3 4.5l3 3 3-3" /></svg></span></button>{/if}<CopyValue value={char} /></span><small class="script-name">{name}</small></h2>
-  {#if reading && open}<CropGrapheme item={reading.item} disabled={reading.disabled} working={reading.working} saved={reading.saved} close={shut} />{/if}
+  {#if reading && open}<CropGrapheme item={reading.item} disabled={reading.disabled} working={reading.working} saved={reading.saved} suggestions={reading.suggestions ?? []} close={shut} />{/if}
 </div>
 
 <style>
