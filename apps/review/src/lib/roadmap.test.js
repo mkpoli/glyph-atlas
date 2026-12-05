@@ -2,6 +2,16 @@ import { describe, expect, test } from 'bun:test'
 import { STAGES, tally, detailedTally, editionStats, publishedTotals } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('Zihui Bu credits the linked Peking University copy and retains published counts', () => {
+    const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '字彙補')
+    const edition = work.editions.find(edition => edition.href === 'https://archive.org/details/02076801.cn')
+    expect(edition.holder).toBe('北京大學圖書館')
+    expect(edition.source).toBe('zihuibu-hyl')
+    expect(edition.status).toBe('published')
+    const counts = { books: 12, pages: 100, crops: 1000 }
+    expect(editionStats(edition, { by_prefix: { 'zihuibu-hyl': counts } })).toEqual(counts)
+  })
+
   test('detailedTally matches tally and tracks works, holders and stages', () => {
     const basic = tally()
     const full = detailedTally()
