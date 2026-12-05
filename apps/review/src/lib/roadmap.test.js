@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { STAGES, tally, detailedTally, editionStats, publishedTotals } from './roadmap.js'
+import { STAGES, tally, detailedTally, editionStats, mergeSubmissions, publishedTotals } from './roadmap.js'
 
 describe('roadmap stats', () => {
   test('Zihui Bu credits the linked Peking University copy and retains published counts', () => {
@@ -34,5 +34,50 @@ describe('roadmap stats', () => {
     expect(editionStats({ source: 'missing' }, published)).toBeNull()
     const totals = publishedTotals(STAGES, published)
     expect(totals).toEqual({ editions: 2, books: 11, pages: 162, crops: 37257 })
+  })
+
+  test('mergeSubmissions categorizes new proposals into matching stages and deduplicates static editions', () => {
+    const merged = mergeSubmissions(STAGES, [
+      {
+        id: 'backfill-1468',
+        title: '集韻',
+        edition: '清影宋抄本',
+        holder: '天一閣博物院',
+        source_key: 'jiyun-tianyige',
+        source_url: 'https://commons.wikimedia.org/wiki/File:Tianyige.pdf',
+        manifest_url: 'https://commons.wikimedia.org/wiki/File:Tianyige.pdf',
+        stage: 'dictionaries',
+        status: 'published',
+        credit: { name: '玄晖allen', image: 'https://example.com/a.png' },
+      },
+      {
+        id: 'backfill-1603',
+        title: '解観左券',
+        edition: '海上随鷗（国書データベース 300080902）',
+        holder: '国文学研究資料館',
+        source_key: null,
+        source_url: 'https://kokusho.nijl.ac.jp/biblio/300080902/1?ln=ja',
+        manifest_url: 'https://kokusho.nijl.ac.jp/biblio/300080902/manifest',
+        page_count: 38,
+        stage: 'miscellanies',
+        status: 'planned',
+        credit: { name: 'ammonia', image: null },
+      },
+    ])
+
+    const jiyun = merged.find(s => s.key === 'dictionaries').works.find(w => w.title === '集韻')
+    expect(jiyun.credit).toBe('千千结')
+    expect(jiyun.editions.filter(e => e.source === 'jiyun-tianyige')).toHaveLength(1)
+    expect(jiyun.editions.find(e => e.source === 'jiyun-tianyige').creditImage).toBe('https://example.com/a.png')
+
+    const miscellanies = merged.find(s => s.key === 'miscellanies')
+    const kaikan = miscellanies.works.find(w => w.title === '解観左券')
+    expect(kaikan).toBeTruthy()
+    expect(kaikan.credit).toBe('ammonia')
+    expect(kaikan.editions[0].pageCount).toBe(38)
+    expect(kaikan.editions[0].status).toBe('planned')
+
+    const calligraphy = merged.find(s => s.key === 'calligraphy')
+    expect(calligraphy.works.every(w => w.credit === 'mkpoli')).toBe(true)
   })
 })
