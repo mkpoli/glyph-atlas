@@ -3328,6 +3328,11 @@ class Model:
         raise ModelError(str(last or "no gate decision"))
 
 
+DEEPSEEK_FREE_TOOLS = frozenset({
+    "characters", "unicode", "search_chat", "recall", "site_state", "rooms", "room_info", "members",
+})
+
+
 class DeepSeek(Model):
     """Calls DeepSeek Flash, thinking off, for work nobody hears: it has no voice in the chat."""
 
@@ -3373,24 +3378,79 @@ class DeepSeek(Model):
             *, task: str, trigger: int | None, bot_user_id: str,
             stickers: Iterable[str] = (), sticker_mood: bool = False, rooms: str = "",
             memory: dict[str, Any] | None = None, room_facts: dict[str, Any] | None = None,
-            images: Iterable[tuple[int, str]] = ()) -> Act:
-        """Fallback chat turn using DeepSeek when Gemini is unavailable."""
+            images: Iterable[tuple[int, str]] = (), lookup: Lookup | None = None) -> Act:
+        """Fallback chat turn using DeepSeek when Gemini is unavailable, with local/free read tools."""
         stickers = tuple(stickers)
         images = list(images)
         user = format_chat(room_name, room_topic, events, names, task=task, trigger=trigger,
                            bot_user_id=bot_user_id, stickers=stickers, sticker_mood=sticker_mood, rooms=rooms,
                            memory=memory, room_facts=room_facts, seen=[index for index, _ in images])
         pictures = [(f"The picture in message {index}:", url) for index, url in images]
-        last: Exception | None = None
-        fallback_prompt = PERSONA_PROMPT.replace(
-            "Your brain now runs on Gemini 4 Hydrogen",
+        tools = [
+            {"type": "function", "function": {
+                "name": spec["name"], "description": spec["description"], "parameters": spec["parameters"],
+            }}
+            for spec in (lookup.specs() if lookup is not None else ())
+            if spec.get("name") in DEEPSEEK_FREE_TOOLS
+        ]
+        note = (
             "Your brain is temporarily running on DeepSeek Flash while Gemini is unavailable "
-            "(you have no external lookup tools in this turn, so never claim to run tools or invent code points)",
+            "(only local/site read tools are offered in this turn; never claim to run unoffered tools or invent code points)"
+            if tools else
+            "Your brain is temporarily running on DeepSeek Flash while Gemini is unavailable "
+            "(you have no external lookup tools in this turn, so never claim to run tools or invent code points)"
         )
+        fallback_prompt = PERSONA_PROMPT.replace("Your brain now runs on Gemini 4 Hydrogen", note)
+        last: Exception | None = None
         for _ in range(2):
             try:
-                text = self._ask(fallback_prompt, user, pictures, kind="chat", timeout=60.0)
-                return parse_act(text, len(events), stickers)
+                if not tools:
+                    text = self._ask(fallback_prompt, user, pictures, kind="chat", timeout=60.0)
+                    return parse_act(text, len(events), stickers)
+                content: str | list[dict[str, Any]] = user
+                if pictures:
+                    content = [{"type": "text", "text": user}]
+                    for caption, url in pictures:
+                        content += [{"type": "text", "text": caption}, {"type": "image_url", "image_url": {"url": url}}]
+                messages: list[dict[str, Any]] = [
+                    {"role": "system", "content": fallback_prompt},
+                    {"role": "user", "content": content},
+                ]
+                for round_idx in range(4):
+                    req: dict[str, Any] = {
+                        "model": self.model,
+                        "messages": messages,
+                        "response_format": {"type": "json_object"},
+                        "thinking": {"type": "disabled"},
+                        "temperature": MEMORY_TEMPERATURE,
+                        "max_tokens": 2000,
+                    }
+                    if round_idx < 3:
+                        req["tools"] = tools
+                    answer = self._post(req, timeout=60.0, kind="chat")
+                    choices = answer.get("choices") if isinstance(answer, dict) else None
+                    msg = choices[0].get("message") if isinstance(choices, list) and choices and isinstance(choices[0], dict) else None
+                    if not isinstance(msg, dict):
+                        raise TypeError("the answer has no message")
+                    tcalls = msg.get("tool_calls") if round_idx < 3 else None
+                    if isinstance(tcalls, list) and tcalls and lookup is not None:
+                        messages.append(msg)
+                        for tc in tcalls[:LOOKUP_CALLS]:
+                            fn = tc.get("function") if isinstance(tc, dict) else None
+                            if not isinstance(fn, dict):
+                                continue
+                            res = lookup.run(str(fn.get("name") or ""), fn.get("arguments") or "{}")
+                            messages.append({
+                                "role": "tool",
+                                "tool_call_id": str(tc.get("id") or ""),
+                                "content": json.dumps(res, ensure_ascii=False)[:MAX_TOOL_RESULT],
+                            })
+                        continue
+                    said = msg.get("content")
+                    if not isinstance(said, str) or not said.strip():
+                        raise TypeError("the answer has no message content")
+                    return parse_act(said, len(events), stickers)
+                raise TypeError("the answer made too many tool rounds")
             except SpendError:
                 raise
             except (TypeError, ValueError, ModelError) as error:
@@ -6226,7 +6286,8 @@ class Bot:
                                         bot_user_id=self.user_id, stickers=offered,
                                         sticker_mood=mood, rooms=rooms,
                                         memory=mem, room_facts=facts,
-                                        images=images)
+                                        images=images,
+                                        lookup=self.lookup if task in ("called", "follow", "visit", "catchup") else None)
                 used_deepseek = True
             if act.say or act.sticker:
                 self._set_persona_name(DEEPSEEK_DISPLAY_NAME if used_deepseek else GEMINI_DISPLAY_NAME)

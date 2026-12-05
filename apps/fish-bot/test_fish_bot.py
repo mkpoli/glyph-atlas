@@ -4847,8 +4847,8 @@ def test_jp_fish_nicknames_gate_string_bool_and_whoami_retry(tmp_path):
 
 def test_gemini_failure_falls_back_to_deepseek_and_switches_display_name(tmp_path):
     class FallbackDeepSeek(fish_bot.DeepSeek):
-        def _ask(self, system, text, pictures, *, kind, timeout):
-            return '{"say": "大肥魚代班來啦！"}'
+        def _post(self, body, *, timeout=None, kind="chat"):
+            return {"choices": [{"message": {"role": "assistant", "content": '{"say": "大肥魚代班來啦！"}'}}]}
 
     bot, matrix, store = make_bot(tmp_path, act=act("魚基米在這裡！"))
     names_set: list[str] = []
@@ -4960,6 +4960,34 @@ def test_deepseek_fallback_act_identifies_as_deepseek_not_gemini():
     act = ds.act("中文", "", [message_row("大肥魚")], {}, task="called", trigger=0, bot_user_id=USER)
     assert act.say == ("大肥魚來啦！",)
     assert seen and "DeepSeek Flash" in seen[0] and "Gemini 4 Hydrogen" not in seen[0]
+
+
+def test_deepseek_fallback_act_runs_local_free_tools(tmp_path):
+    calls = []
+
+    class ToolDeepSeek(fish_bot.DeepSeek):
+        def _post(self, body, *, timeout=None, kind="chat"):
+            calls.append(body)
+            if len(calls) == 1:
+                return {"choices": [{"message": {
+                    "role": "assistant", "content": "",
+                    "tool_calls": [{"id": "tc1", "type": "function",
+                                    "function": {"name": "characters", "arguments": '{"text": "魚"}'}}],
+                }}]}
+            return {"choices": [{"message": {
+                "role": "assistant",
+                "content": '{"say": "魚是 U+9B5A！", "react": null, "sticker": null, "issue": false}',
+            }}]}
+
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "chat.sqlite3"), owner="mkpoli")
+    ds = ToolDeepSeek("key")
+    act = ds.act("中文", "", [message_row("魚的碼位")], {}, task="called", trigger=0, bot_user_id=USER, lookup=lookup)
+    assert act.say == ("魚是 U+9B5A！",)
+    assert len(calls) == 2
+    tool_names = {t["function"]["name"] for t in calls[0]["tools"]}
+    assert {"characters", "unicode", "search_chat", "site_state"} <= tool_names
+    assert "web_search" not in tool_names
+    assert any(m.get("role") == "tool" and "U+9B5A" in m.get("content", "") for m in calls[1]["messages"])
 
 
 def test_parse_decision_keeps_comment_only_for_valid_duplicate():
