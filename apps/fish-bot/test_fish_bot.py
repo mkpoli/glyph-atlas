@@ -5492,6 +5492,13 @@ def test_submit_roadmap_iiif_rights_gate_duplicate_and_submission(tmp_path, monk
     )
 
 
+def test_compendium_shorthand_ru_zhen_opens_compendium_tools():
+    for phrase in ("如果還沒入珍就入一下罷了", "幫我加珍一下", "這字入庫了嗎", "入库吧"):
+        assert fish_bot.COMPENDIUM_WORDS.search(phrase), phrase
+        assert fish_bot.COMPENDIUM_ADD.search(phrase), phrase
+    assert fish_bot.COMPENDIUM_EXPLICIT.search("如果還沒入珍就入一下罷了")
+
+
 
 
 

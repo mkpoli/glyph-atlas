@@ -392,7 +392,7 @@ COMPENDIUM_NOT = re.compile(r"(?:不要|不用|不必|[別别勿甭])(?:再|[幫
                             r"|\b(?:don['’]?t|do not|never|no need to)\s+(?!forget\b)(?:\w+\s+){0,2}?(?:add|record|log|put|edit|change|fix|correct|update|remove|delete|hide|unhide|merge|unmerge|restore|revert|resolve|redact|comment)\b",
                             re.IGNORECASE)
 # Of several callers answered at once, the one whose words ask to write to the compendium is the one it counts against.
-COMPENDIUM_ADD = re.compile(r"[加添補补收錄录登改刪删]|追加|更正|修[正訂订]|[訂订]正|移除|合[併并]|撤銷|撤销|還原|还原|復原|复原|回[滾滚退]|隱[藏匿]|隐[藏匿]|解除隱藏|解除隐藏|遮蔽|處理舉報|处理举报|留言"
+COMPENDIUM_ADD = re.compile(r"[加添補补收錄录登改刪删]|入珍|加珍|收珍|入[庫库]|入一下|追加|更正|修[正訂订]|[訂订]正|移除|合[併并]|撤銷|撤销|還原|还原|復原|复原|回[滾滚退]|隱[藏匿]|隐[藏匿]|解除隱藏|解除隐藏|遮蔽|處理舉報|处理举报|留言"
                             r"|\b(?:add|record|log|edit|fix|change|update|remove|delete|hide|unhide|merge|unmerge|restore|revert|resolve|redact|comment)\b",
                             re.IGNORECASE)
 # The same additive call is never made twice within this long, whatever retried it.
@@ -401,11 +401,11 @@ COMPENDIUM_DEDUPE_TOOLS = frozenset({"add_record", "add_sighting", "add_comment"
 COMPENDIUM_MODERATOR_TOOLS = frozenset({"set_hidden", "list_reports", "resolve_report", "set_comment_hidden", "redact_revision"})
 # Explicit compendium signals that may open the compendium even from surrounding context lines.
 COMPENDIUM_EXPLICIT = re.compile(
-    r"珍字|集[覽览]|rare\.glyphatlas|compendium|R\+[0-9A-F]{4}\b|字[條条]|[條条]目|[見见][證证]|收[錄录]|sighting",
+    r"珍字|集[覽览]|入珍|加珍|收珍|入[庫库]|rare\.glyphatlas|compendium|R\+[0-9A-F]{4}\b|字[條条]|[條条]目|[見见][證证]|收[錄录]|sighting",
     re.IGNORECASE,
 )
 # What opens the compendium in a caller's own lines: explicit compendium cues or edit/add/moderate verbs.
-COMPENDIUM_WORDS = re.compile(r"珍字|集[覽览]|rare\.glyphatlas|compendium|R\+[0-9A-F]{4}\b|[加添補补收錄录登改修訂订刪删]|追加|更正|[權权]限"
+COMPENDIUM_WORDS = re.compile(r"珍字|集[覽览]|入珍|加珍|收珍|入[庫库]|入一下|rare\.glyphatlas|compendium|R\+[0-9A-F]{4}\b|[加添補补收錄录登改修訂订刪删]|追加|更正|[權权]限"
                               r"|移除|合[併并]|撤銷|撤销|還原|还原|復原|复原|回[滾滚退]|隱[藏匿]|隐[藏匿]|舉報|举报|檢舉|检举|別名|别名|遮蔽"
                               r"|\b(?:via|add|record|log|sighting|edit|fix|correct|change|update|unhide|merge|unmerge|restore|revert|redact|alias|moderate)\b",
                               re.IGNORECASE)
@@ -2503,7 +2503,7 @@ When "call"."mode" is "draft", someone asked for a pull request. Decide about it
 
 When "call"."mode" is "noticed", nobody asked explicitly for an issue: 大肥魚 noticed feedback while chatting. Err on the side of opening an issue for any bug report, bad crop, missing book or edition, UX complaint, bridge problem, or improvement idea about the community's own sites and tools, give a duplicate's number when it is tracked already (with "comment" if the log adds concrete new detail), or set "close_issue" with "comment" when someone clearly reports an open issue is already resolved. Then "reply" is one short line telling the room it is noted, tracked already, or closed, and nothing when you do not act.
 
-Write "reply" as 大肥魚, the community's cheerful whale: casual and warm, like a friend in the chat, in the language of the call or the room, at most 2 short sentences, no markdown. If opening, commenting, or closing, say what you filed, added, or closed. If not, say why in a light way.
+Write "reply" as 大肥魚, the community's cheerful whale: casual and warm, like a friend in the chat, in the language and script of the call or the room (Simplified Chinese when the caller wrote Simplified, Traditional when the caller wrote Traditional), at most 2 short sentences, no markdown. If opening, commenting, or closing, say what you filed, added, or closed. If not, say why in a light way.
 
 Return only JSON with this shape:
 {
@@ -2775,7 +2775,7 @@ def format_recap(episodes: list[dict[str, str]], notes: list[str], request: str)
 
 DIGEST_TASK = """Write today's community digest for the room in the user message, as 大肥魚. Write every line in {language}: the greeting, your name for yourself and the closing line too. The other rooms talk in other languages, so put what you take from them into {language}.
 - First, what changed in our projects since yesterday: the merged pull requests and releases in "changes", grouped by project, each in plain words a non-programmer follows. Name the significant ones; fold small fixes into a few words. Keep a PR number where it helps; no URLs except at most one per project.
-- Then, briefly, what the other rooms talked about ("other_rooms"), one short line per lively room. Mention no one by name and quote nothing private.
+- Then, briefly, what the other rooms talked about ("other_rooms"), one short line per lively room. Mention no one by name and quote nothing private. Never inflate a handful of test posts or single-topic images into a lively group debate; summarize them plainly or omit quiet rooms.
 - Leave out a part with nothing in it. Use only facts in the message; never guess what a change does beyond its title.
 - 4 to 12 short lines, plain text, one item per line; open with a cute one-line greeting and end with a short cheerful line. Readers live in many time zones, so the greeting fits any time of day.
 Return only json: {{"text": "the digest"}}"""
