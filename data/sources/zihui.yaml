@@ -167,6 +167,32 @@ copies:
         end: 1787
         kind: publication
         evidence: 国立公文書館デジタルアーカイブ著錄（278-0094，Wikimedia Commons NAJDA-278-0094）
+  - id: ncl-1615
+    of: 國家圖書館（臺北）藏
+    printing: 明萬曆四十三年（1615）江東梅氏原刊本（十四冊）
+    title: 字彙（明萬曆四十三年江東梅氏原刊本，國家圖書館藏）
+    kind: commons-pdf
+    files:
+      - NCL-01037 1 字彙.pdf
+      - NCL-01037 2 字彙.pdf
+    repository: https://commons.wikimedia.org/wiki/File:NCL-01037_1_字彙.pdf
+    holder: 國家圖書館（臺北）
+    shelfmark: "110.2 01037"
+    attribution: 國家圖書館（臺北）藏明萬曆四十三年江東梅氏原刊本《字彙》（Wikimedia Commons NCL-01037）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:NCL-01037_1_字彙.pdf
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 1.0
+    pitch: [28, 75]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 明萬曆乙卯（四十三年，1615）江東梅氏原刊本
+        start: 1615
+        end: 1615
+        kind: publication
+        evidence: https://commons.wikimedia.org/wiki/File:NCL-01037_1_字彙.pdf
   - id: zjlib
     of: 浙江圖書館藏
     printing: 浙江圖書館藏刻本（十二冊）
