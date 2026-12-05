@@ -95,7 +95,7 @@ VALUES
     'planned',
     'Backfilled from issue #1603 (2026-12-05)',
     NULL,
-    '玄晖allen',
+    'Ammonia',
     NULL,
     '2026-12-05T03:18:49.000Z',
     '2026-12-05T03:18:49.000Z'
