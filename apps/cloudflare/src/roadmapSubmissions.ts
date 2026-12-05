@@ -201,6 +201,36 @@ export async function listRoadmapSubmissions(env: Env, limit = 100): Promise<Roa
   return hydrateRows(env, res.results);
 }
 
+/** List Roadmap documents credited to a specific signed-in user via `roadmap_submissions_user` index. */
+export async function listUserRoadmapSubmissions(env: Env, userId: string, limit = 50): Promise<RoadmapSubmissionItem[]> {
+  const capped = Math.max(1, Math.min(MAX_LIST, limit));
+  const res = await env.ATLAS.prepare(
+    `SELECT id,manifest_url,canonical_url,source_url,title,edition,holder,rights,page_count,
+            stage,status,note,submitted_by,credit_name,source_key,created_at
+     FROM roadmap_submissions
+     WHERE submitted_by=? AND status<>'rejected'
+     ORDER BY created_at DESC
+     LIMIT ?`,
+  ).bind(userId, capped).all<SubmissionRow>();
+  return hydrateRows(env, res.results);
+}
+
+/** Link a backfilled or existing Roadmap submission's credit to a contributor account (admin-only). */
+export async function linkRoadmapCredit(env: Env, submissionId: string, userId: string): Promise<RoadmapSubmissionItem> {
+  const existing = await env.ATLAS.prepare(
+    `SELECT id,manifest_url,canonical_url,source_url,title,edition,holder,rights,page_count,
+            stage,status,note,submitted_by,credit_name,source_key,created_at
+     FROM roadmap_submissions WHERE id=?`,
+  ).bind(submissionId).first<SubmissionRow>();
+  if (!existing) throw new RoadmapSubmissionError(404, 'Roadmap submission not found.');
+  const now = new Date().toISOString();
+  await env.ATLAS.prepare(
+    'UPDATE roadmap_submissions SET submitted_by=?, updated_at=? WHERE id=?',
+  ).bind(userId, now, submissionId).run();
+  const [item] = await hydrateRows(env, [{ ...existing, submitted_by: userId }]);
+  return item;
+}
+
 /** Resolve and validate an IIIF manifest URL without writing to the database. */
 export async function previewRoadmapSubmission(
   env: Env,

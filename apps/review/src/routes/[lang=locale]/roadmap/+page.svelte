@@ -155,7 +155,7 @@
                   <tr>
                     {#if row === 0}<th scope="rowgroup" rowspan={Math.max(1, work.editions.length)} {lang}><span class="work-title">{work.title}</span>{#if work.by}<small>{work.by}</small>{/if}</th>{/if}
                     {#if edition}
-                      <td class="edition" {lang}>{#if address(edition)}<a href={address(edition)} rel={edition.book ? undefined : 'noopener'} target={edition.book ? undefined : '_blank'}>{edition.edition}{#if !edition.book}<span aria-hidden="true"> ↗</span>{/if}</a>{:else}{edition.edition}{/if}</td>
+                      <td class="edition" {lang}>{#if address(edition)}<a href={address(edition)} rel={edition.book ? undefined : 'noopener'} target={edition.book ? undefined : '_blank'}>{edition.edition}{#if !edition.book}<span aria-hidden="true"> ↗</span>{/if}</a>{:else}{edition.edition}{/if}{#if edition.credit}<span class="edition-credit">{t('roadmap.creditTag', { name: edition.credit })}</span>{/if}</td>
                       <td class="holder" lang={HOLDER_LANG[edition.holder] ?? 'zh-Hant'}>{edition.holder}</td>
                       {#if liveTotals.crops > 0}
                         <td class="edition-stats num-col" data-label={t('roadmap.stats.crops')}>
@@ -206,6 +206,7 @@
   .stage + .stage { margin-top: 32px; }
   .credit-cell { white-space: nowrap; font-size: 12px; color: var(--muted); }
   .credit-avatar { width: 16px; height: 16px; border-radius: 50%; object-fit: cover; vertical-align: -3px; margin-inline-end: 5px; }
+  .edition-credit { display: inline-block; margin-inline-start: 8px; font-size: 11px; color: var(--muted); }
   .stage-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 20px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
   .stage h2 { display: flex; align-items: baseline; gap: 10px; font-size: 16px; font-weight: 600; margin: 0; }
   .stage-order { color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 400; }
