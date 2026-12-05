@@ -162,6 +162,7 @@ UNIT_ID_PREFIXES = {
     "wyjy-ming:": "wuyin-jiyun-ming",
     "yh-zhsy:": "yunhui-zhsy",
     "yh-ncl:": "yunhui-ncl",
+    "yh-ncl-yuan:": "yunhui-ncl-yuan",
     "jy-qing:": "jiyun-qing",
     "jy-tianyige:": "jiyun-tianyige",
     "jy-wul:": "jiyun-wul",
@@ -190,6 +191,8 @@ UNIT_ID_PREFIXES = {
     "zh-naj:": "zihui-naj",
     "zh-hyl:": "zihui-hyl",
     "zh-edo:": "zihui-edo",
+    "zh-ncl-1615:": "zihui-ncl-1615",
+    "zh-zjlib:": "zihui-zjlib",
     "zhb-hyl:": "zihuibu-hyl",
     "qyws-gugong:": "qieyun-wangsan-gugong",
     "dnqatv:": "dainam-quac-am-tu-vi",
@@ -246,6 +249,7 @@ ID_FAMILIES = {
     "wuyin-jiyun-ming": "wuyin-jiyun-ming",
     "yunhui-zhsy": "yunhui-zhsy",
     "yunhui-ncl": "yunhui-ncl",
+    "yunhui-ncl-yuan": "yunhui-ncl-yuan",
     "jiyun-qing": "jiyun-qing",
     "jiyun-tianyige": "jiyun-tianyige",
     "jiyun-wul": "jiyun-wul",
@@ -274,6 +278,8 @@ ID_FAMILIES = {
     "zihui-naj": "zihui-naj",
     "zihui-hyl": "zihui-hyl",
     "zihui-edo": "zihui-edo",
+    "zihui-ncl-1615": "zihui-ncl-1615",
+    "zihui-zjlib": "zihui-zjlib",
     "zihuibu-hyl": "zihuibu-hyl",
     "qieyun-wangsan-gugong": "qieyun-wangsan-gugong",
     "dainam-quac-am-tu-vi": "dainam-quac-am-tu-vi",
@@ -478,6 +484,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
                 "Kanseki Repository KR1j0065 (scripts/cut_stream_headwords.py).",
     },
     {
+        "name": "yunhui-ncl-yuan",
+        "note": "古今韻會舉要（元刊本，國家圖書館（臺北）藏 NCL-01109）headwords aligned against "
+                "Kanseki Repository KR1j0065 (scripts/cut_stream_headwords.py, keep-all-cuts).",
+    },
+    {
         "name": "jiyun-qing",
         "note": "集韻（清康熙四十五年 1706 揚州使院刊本，國家圖書館（臺灣）藏 NCL-01074）headwords aligned against "
                 "Kanseki Repository KR1j0057 (scripts/cut_stream_headwords.py).",
@@ -581,6 +592,16 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "name": "zihui-edo",
         "note": "字彙（江戸和刻本，十四冊，国立公文書館内閣文庫藏 NAJDA-278-0094）headwords aligned against Unicode Unihan kKangXi radical-stroke order "
                 "(scripts/cut_stream_headwords.py --reader unihan-kangxi --mode sparse).",
+    },
+    {
+        "name": "zihui-ncl-1615",
+        "note": "字彙（明萬曆四十三年1615江東梅氏原刊本，十四冊，國家圖書館（臺北）藏 110.2 01037）headwords aligned against Unicode Unihan kKangXi radical-stroke order "
+                "(scripts/cut_stream_headwords.py --reader unihan-kangxi --mode sparse, keep-all-cuts).",
+    },
+    {
+        "name": "zihui-zjlib",
+        "note": "字彙（十二冊，浙江圖書館藏 ZJLib-6264eb840aa54158f3941145）headwords aligned against Unicode Unihan kKangXi radical-stroke order "
+                "(scripts/cut_stream_headwords.py --reader unihan-kangxi --mode sparse, keep-all-cuts).",
     },
     {
         "name": "zihuibu-hyl",
