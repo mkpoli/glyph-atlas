@@ -79,16 +79,38 @@ export const standingsSourceQuery = () => `WITH work(actor,reviews,written_forms
       GROUP BY a.asserted_by
     UNION ALL SELECT x.actor,0,0,0,0,count(DISTINCT coalesce((SELECT p.premise FROM assertion_premises p WHERE p.assertion=x.assertion AND p.role='restores'),x.assertion))
       FROM assertion_actions x WHERE x.action IN ('accept','reject','adjudicate') GROUP BY x.actor),
-  who(key,user,actor,reviews,written_forms,form_decisions,claims,rulings,documents) AS (
-    SELECT coalesce(a.user,'actor:'||w.actor),a.user,w.actor,w.reviews,w.written_forms,w.form_decisions,w.claims,w.rulings,0
-    FROM work w LEFT JOIN actors a ON a.key=w.actor
-    UNION ALL SELECT r.submitted_by,r.submitted_by,r.submitted_by,0,0,0,0,0,count(*)
-    FROM roadmap_submissions r WHERE r.submitted_by IS NOT NULL AND r.status<>'rejected' GROUP BY r.submitted_by)
+  who(key,user,actor,reviews,written_forms,form_decisions,claims,rulings) AS (
+    SELECT coalesce(a.user,'actor:'||w.actor),a.user,w.actor,w.reviews,w.written_forms,w.form_decisions,w.claims,w.rulings
+    FROM work w LEFT JOIN actors a ON a.key=w.actor)
   SELECT key,user,min(actor) AS actor,
     sum(reviews) AS reviews,sum(written_forms) AS written_forms,sum(form_decisions) AS form_decisions,
-    sum(claims) AS claims,sum(rulings) AS rulings,sum(documents) AS documents,
-    sum(reviews+written_forms+form_decisions+claims+rulings+documents) AS total
+    sum(claims) AS claims,sum(rulings) AS rulings,0 AS documents,
+    sum(reviews+written_forms+form_decisions+claims+rulings) AS total
   FROM who GROUP BY key HAVING total>0 ORDER BY total DESC,key`;
+
+/** Separate query for credited Roadmap documents so the compound SELECT stays within D1's 5-term limit. */
+export const documentCountsQuery = () =>
+  `SELECT submitted_by AS user, count(*) AS documents FROM roadmap_submissions WHERE submitted_by IS NOT NULL AND status<>'rejected' GROUP BY submitted_by`;
+
+function mergeDocumentStandings(rows: StandingRow[], docRows: { user: string; documents: number }[]): StandingRow[] {
+  if (!docRows.length) return rows;
+  const byKey = new Map(rows.map(r => [r.key, { ...r, documents: r.documents ?? 0 }]));
+  for (const d of docRows) {
+    if (!d.user || d.documents <= 0) continue;
+    const prev = byKey.get(d.user);
+    if (prev) {
+      prev.documents += d.documents;
+      prev.total += d.documents;
+    } else {
+      byKey.set(d.user, {
+        key: d.user, user: d.user, actor: d.user,
+        reviews: 0, written_forms: 0, form_decisions: 0, claims: 0, rulings: 0,
+        documents: d.documents, total: d.documents,
+      });
+    }
+  }
+  return [...byKey.values()].sort((a, b) => (b.total - a.total) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+}
 
 /** Top-N live query over the contribution contract (used before the first standings refresh and in parity tests). */
 export const rankingQuery = () => `${standingsSourceQuery()} LIMIT ${LIMIT}`;
@@ -122,12 +144,16 @@ function standingChanged(prev: StandingRow | undefined, next: StandingRow): bool
  * Called by the hourly cron (`src/entry.js`).
  */
 export async function refreshStandings(env: Env, now = new Date().toISOString()): Promise<{ upserted: number; deleted: number; total: number }> {
-  const [computedResult, existingResult] = await Promise.all([
-    env.ATLAS.prepare(standingsSourceQuery()).all<StandingRow>(),
-    env.ATLAS.prepare('SELECT key,user,actor,reviews,written_forms,form_decisions,claims,rulings,documents,total FROM standings').all<StandingRow>(),
+  const [computedResult, docResult, existingResult] = await env.ATLAS.batch([
+    env.ATLAS.prepare(standingsSourceQuery()),
+    env.ATLAS.prepare(documentCountsQuery()),
+    env.ATLAS.prepare('SELECT key,user,actor,reviews,written_forms,form_decisions,claims,rulings,documents,total FROM standings'),
   ]);
-  const computed = computedResult.results;
-  const existing = new Map(existingResult.results.map(row => [row.key, row]));
+  const computed = mergeDocumentStandings(
+    computedResult.results as StandingRow[],
+    docResult.results as { user: string; documents: number }[],
+  );
+  const existing = new Map((existingResult.results as StandingRow[]).map(row => [row.key, row]));
   const computedKeys = new Set(computed.map(row => row.key));
 
   const toUpsert = computed.filter(row => standingChanged(existing.get(row.key), row));
@@ -177,7 +203,14 @@ export async function rankingRows(env: Env, kind: RankingKind = 'all'): Promise<
   if (stamp) {
     rows = (await env.ATLAS.prepare(standingsQuery(kind, FETCH_LIMIT)).all<StandingRow>()).results;
   } else {
-    const live = (await env.ATLAS.prepare(standingsSourceQuery()).all<StandingRow>()).results;
+    const [liveRes, docRes] = await env.ATLAS.batch([
+      env.ATLAS.prepare(standingsSourceQuery()),
+      env.ATLAS.prepare(documentCountsQuery()),
+    ]);
+    const live = mergeDocumentStandings(
+      liveRes.results as StandingRow[],
+      docRes.results as { user: string; documents: number }[],
+    );
     rows = live
       .filter(row => row[col] > 0)
       .sort((a, b) => (b[col] - a[col]) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
@@ -233,7 +266,14 @@ export async function rankingMe(env: Env, userId: string, kind: RankingKind = 'a
     };
   }
 
-  const live = (await env.ATLAS.prepare(standingsSourceQuery()).all<StandingRow>()).results;
+  const [liveRes, docRes] = await env.ATLAS.batch([
+    env.ATLAS.prepare(standingsSourceQuery()),
+    env.ATLAS.prepare(documentCountsQuery()),
+  ]);
+  const live = mergeDocumentStandings(
+    liveRes.results as StandingRow[],
+    docRes.results as { user: string; documents: number }[],
+  );
   const mine = live.find(row => row.user === userId);
   if (!mine || mine[col] <= 0) {
     return {
