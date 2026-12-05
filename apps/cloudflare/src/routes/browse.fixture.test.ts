@@ -26,10 +26,11 @@ export const ctx = { waitUntil: () => {} } as unknown as ExecutionContext;
 export const gz = (value: unknown) => gzipSync(JSON.stringify(value));
 
 // The answers scripts/atlas3/answers.py writes, from the same statements.
-const FACETS = `SELECT coalesce(char, -1), book, coalesce(production, -1), coalesce(category, -1), priority, state, quiz, count(*)
-  FROM crops WHERE kind = 0 GROUP BY 1, 2, 3, 4, 5, 6, 7 ORDER BY 1, 2, 3, 4, 5, 6, 7`;
-const CORPUS = `SELECT char, coalesce(production, -1), state, quiz, count(*) FROM crops WHERE kind = 1 AND char IS NOT NULL
-  GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4`;
+const STYLE_GROUP = 'CASE WHEN style BETWEEN 0 AND 1 THEN 0 WHEN style BETWEEN 2 AND 3 THEN 1 ELSE 2 END';
+const FACETS = `SELECT coalesce(char, -1), book, coalesce(production, -1), coalesce(category, -1), priority, state, quiz, count(*), ${STYLE_GROUP}
+  FROM crops WHERE kind = 0 GROUP BY 1, 2, 3, 4, 5, 6, 7, 9 ORDER BY 1, 2, 3, 4, 5, 6, 7, 9`;
+const CORPUS = `SELECT char, coalesce(production, -1), state, quiz, count(*), ${STYLE_GROUP} FROM crops WHERE kind = 1 AND char IS NOT NULL
+  GROUP BY 1, 2, 3, 4, 6 ORDER BY 1, 2, 3, 4, 6`;
 const FILED = 'SELECT family, kind, count(*) FROM crops WHERE kind < 2 AND char IS NULL AND family IS NOT NULL GROUP BY 1, 2 ORDER BY 1, 2';
 const BOOKS = 'SELECT book, sum(kind = 0), sum(kind = 1) FROM crops WHERE kind < 2 GROUP BY book ORDER BY book';
 const key = (text: string) => [...text].map(c => 'U+' + c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')).join(' ');

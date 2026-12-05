@@ -8,7 +8,7 @@
   import VisualGroups from '../components/VisualGroups.svelte'
   import StyleFilter from '../components/StyleFilter.svelte'
   import PeriodFilter from '../components/PeriodFilter.svelte'
-  import { STYLE_GROUPS, styleRank } from '../lib/style.js'
+  import { STYLE_GROUPS, styleParam, styleRank } from '../lib/style.js'
   import { isUnassigned, writtenLabel, visualGroup, matchesVisualGroup, graphemeChar, claimedGrapheme, kanaFolded } from '../lib/identity.js'
   import { categoryOf } from '../../../cloudflare/src/category.ts'
   import Glyph from '../components/Glyph.svelte'
@@ -142,7 +142,7 @@
   let localAnswered = $state(Boolean(opened))
   // The style group the gallery is narrowed to ('' for all), and each list's counts by style group.
   // `styled` is whether the server files crops by style at all.
-  let style = $state(opened?.style ?? ''), styled = $state(opened?.styled ?? false)
+  let style = $state(opened?.style ?? asked?.style ?? ''), styled = $state(opened?.styled ?? false)
   // A gallery placed by its books' dates (`year`, oldest first) instead of by style, and the years it is
   // narrowed to ('1600-1699', `undated`, or '' for all), with each decade's crops for the period filter.
   let dateOrder = $state(opened?.order ?? ''), bookSort = $state(opened?.sort ?? ''), yearRange = $state(opened?.years ?? ''), decadeCounts = $state(null)
@@ -193,7 +193,7 @@
     : picked?.code_point
       ? galleryAddress(picked, expand, { visual, style, ...(expand === 'variants' ? {} : { order: dateOrder, sort: dateOrder === 'book' ? bookSort : '', per: dateOrder === 'book' && bookPer !== BOOK_PER_DEFAULT ? bookPer : '', years: yearRange }), ...displayOptions() })
       // Text still being chosen from the candidate list is not a search yet.
-      : collectionAddress({ q: choosing ? '' : query.trim(), grapheme, work, group: filter, ...displayOptions() })
+      : collectionAddress({ q: choosing ? '' : query.trim(), grapheme, work, group: filter, style, ...displayOptions() })
   function showInAddress() {
     // While a crop is open the address is the crop's; the list's own entry keeps the list's.
     if (page.state.inspect) return
@@ -228,6 +228,7 @@
   }
   const groupMap = $derived(new Map((groupStats?.groups ?? []).map(entry => [entry.group, entry])))
   const activeGroup = $derived(groupMap.get(filter) ?? null)
+  const browseStyles = $derived(!flagged && !query.trim() && !grapheme && !work ? (activeGroup?.styles ?? data?.styles ?? null) : (data?.styles ?? null))
   const bottomChecked = $derived(!picked && activeGroup ? activeGroup.checked : data?.counts?.checked)
   const bottomFlagged = $derived(!picked && activeGroup ? activeGroup.need_fixing : data?.counts?.flagged)
   // Unfiltered, the catalogue's own list: a further page keeps it, and so leaves everything gathered from it alone.
@@ -688,7 +689,7 @@
       // A further page continues from the cursor the last one handed back. A view still without the
       // counts by character and by work asks for its rows without them, and reads them once the rows show.
       const light = !append && !flagged && !data?.categories?.length
-      const result = await catalogue({ grapheme, document: work, q: query, group: filter, state: flagged ? 'attention' : 'all',
+      const result = await catalogue({ grapheme, document: work, q: query, group: filter, style: style || null, state: flagged ? 'attention' : 'all',
         reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), cursor: append ? data?.next : null, seed, limit: firstFold ? HOME_FIRST_LIMIT : 60,
         facets: light ? 'counts' : null },
         // The rows of a page the server rendered without them are its first screen.
@@ -779,7 +780,7 @@
   /** The homepage's corpus half: bounded, deduplicated against the local rows, never a scan. */
   function requestSample(limit = 60) {
     const sampled = !query && !picked && !grapheme && !work
-    const pending = flagged ? request('/atlas/corpus/reviews?state=flagged') : sampled ? layerGallery(limit, seed, filter) : null
+    const pending = flagged ? request('/atlas/corpus/reviews?state=flagged') : sampled ? layerGallery(limit, seed, filter, style) : null
     // Settled here, so a failure waits for `showSample` instead of surfacing as unhandled.
     return pending?.then(page => ({ page }), error => ({ error })) ?? null
   }
@@ -789,7 +790,7 @@
       if (error) throw error
       if (closed || id !== requestId) return
       // A corpus glyph belongs to no work of this collection, so choosing a work leaves them out.
-      sample = work ? [] : result.items.filter(row => (!query || row.label.includes(query)) && (!grapheme || rowNamed(row, grapheme)))
+      sample = work ? [] : result.items.filter(row => (!query || row.label.includes(query)) && (!grapheme || rowNamed(row, grapheme)) && (!style || STYLE_GROUPS[styleRank(row)] === style))
       sampleFault = null
       return
     }
@@ -820,7 +821,7 @@
   // graphemes are those the grapheme browser counts, crops and corpus glyphs under their grapheme, so they
   // wait for the corpus's counts; a list with the same counts as the one shown is kept, which keeps what
   // "More" has opened.
-  const bare = $derived(!flagged && !picked && !choosing && !query.trim() && !grapheme && !work && filter === 'all')
+  const bare = $derived(!flagged && !picked && !choosing && !query.trim() && !grapheme && !work && filter === 'all' && !style)
   let runKind = $state('pair'), homeRuns = $state(asked?.runs ? { kind: 'pair', items: asked.runs } : null), homeRunsFailed = $state(false)
   async function loadHomeRuns(kind) {
     homeRunsFailed = false
@@ -1583,12 +1584,12 @@
       if (widened !== expand) expand = widened
       else if (narrowed) { visual = asked('visual'); load() }
     } else if (path === '/') {
-      const q = wanted.get('q') ?? '', g = wanted.get('grapheme') ?? '', w = wanted.get('work') ?? '', group = wanted.get('group') ?? 'all'
-      if (!withheldChanged && !picking() && !picked && q === query.trim() && g === grapheme && w === work && group === filter) return
+      const q = wanted.get('q') ?? '', g = wanted.get('grapheme') ?? '', w = wanted.get('work') ?? '', group = wanted.get('group') ?? 'all', st = styleParam(wanted.get('style') ?? '')
+      if (!withheldChanged && !picking() && !picked && q === query.trim() && g === grapheme && w === work && group === filter && st === style) return
       clearTimeout(searchTimer); pickId += 1; choosing = false
       visual = ''; analysis = null; familyTotal = null; unassignedCount = null
       picked = null; expand = 'none'; structure = null; local = []; corpus = []; corpusTotal = 0; corpusAfter = null; localAfter = null; localAnswered = false
-      split = null; query = q; grapheme = g; work = w; filter = group; load()
+      split = null; query = q; grapheme = g; work = w; filter = group; style = st; load()
     }
   }
   onMount(() => {
@@ -1818,6 +1819,7 @@
       </div>
     </div>
   </div>
+  {#if !picked}<StyleFilter counts={browseStyles} value={style} onchange={value => { style = value; load() }} />{/if}
   {#if imaging}<ImageSearch given={imaging} onclose={() => imaging = null} {inspect} />{/if}
   {#if error}<div class="error-message" role="alert">{error}<button onclick={() => load()}>{t('common.retry')}</button></div>{/if}
   {#if split}<div class="split-term"><span>{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}<ScriptText text={split.term} />{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}</span>

@@ -3,6 +3,7 @@
 // glyphs, and the homepage sample. A count is the answer plus the `tally` rows above the pointer's
 // generation, so a review shows at once.
 import { codeNames } from './atlas3';
+import { STYLE_NAMES, groupOf, type StyleGroup } from './atlas3Gallery';
 import { categoryOf } from './category';
 import type { Timing } from './timing';
 
@@ -78,9 +79,9 @@ export async function charsOf(env: Env, known: Record<string, [string, string]>,
 
 // The tally's deltas above a generation, both kinds in one primary-key range (`gen` leads the key).
 // A delta of crops with no character (-1) names the family they are filed under.
-export const tallyDeltasQuery = () => `SELECT kind,char,CASE WHEN char=-1 THEN family ELSE -1 END AS filed,book,production,state,quiz,sum(n) AS n FROM tally
-  WHERE gen>? GROUP BY kind,char,filed,book,production,state,quiz`;
-type Delta = { kind: number; char: number; filed: number; book: number; production: number; state: number; quiz: number; n: number };
+export const tallyDeltasQuery = () => `SELECT kind,char,CASE WHEN char=-1 THEN family ELSE -1 END AS filed,book,production,style,state,quiz,sum(n) AS n FROM tally
+  WHERE gen>? GROUP BY kind,char,filed,book,production,style,state,quiz`;
+type Delta = { kind: number; char: number; filed: number; book: number; production: number; style: number; state: number; quiz: number; n: number };
 // The deltas move only with a review, an undo or a publication, each of which moves the catalogue
 // stamps, so an isolate keeps the last read under the publication, its generation and the stamps' key,
 // and the edge keeps each read under the same key for DELTAS_EDGE_SECONDS: an isolate new to a key
@@ -92,7 +93,7 @@ let deltasHeld: { key: string; value: Delta[] } | null = null;
 export async function tallyDeltas(env: Env, pub: string, through: number, stamps: string): Promise<Delta[]> {
   const key = `${pub}|${through}|${stamps}`;
   if (deltasHeld?.key === key) return deltasHeld.value;
-  const edge = new Request(`https://glyphatlas.org/_deltas/${encodeURIComponent(key)}?s=2`);
+  const edge = new Request(`https://glyphatlas.org/_deltas/${encodeURIComponent(key)}?s=3`);
   const kept = await caches.default.match(edge).then(hit => hit ? hit.json() as Promise<Delta[]> : null).catch(() => null);
   const rows = kept ?? (await env.ATLAS.prepare(tallyDeltasQuery()).bind(through).all<Delta>()).results;
   if (!kept) await caches.default.put(edge, Response.json(rows, { headers: { 'cache-control': `public, max-age=${DELTAS_EDGE_SECONDS}` } })).catch(() => {});
@@ -104,7 +105,7 @@ export async function tallyDeltas(env: Env, pub: string, through: number, stamps
  *  no category, `null`), review priority (a review's delta has none, `null`), state code and withheld
  *  flag (`quiz` 0). */
 export type Facet = { char: number; book: number; production: number; category: number | null; priority: number | null;
-  state: number; quiz: number; n: number };
+  state: number; quiz: number; style: StyleGroup | null; n: number };
 /** The collected crops by character, book, production, category, priority, state and withheld flag,
  *  with the characters they name, as they stand now. `stamps` is the catalogue key the deltas are held by.
  *  With `timing`, the pointer, the answer, the deltas, the codes and the characters are timed, and the
@@ -116,19 +117,19 @@ export async function collectedCounts(env: Env, stamps: string, timing?: Timing)
     timed('deltas', tallyDeltas(env, pub, through_gen, stamps)), timed('codes', codeNames(env))]);
   timing?.note('deltas-read', `rows ${deltas.length}`);
   const categories = new Map([...names].filter(([key]) => key.startsWith('category:')).map(([key, name]) => [name, Number(key.slice(9))]));
-  const cells: Facet[] = (body.cells as number[][]).map(([char, book, production, category, priority, state, quiz, n]) =>
-    ({ char, book, production, category, priority, state, quiz, n }));
+  const cells: Facet[] = (body.cells as number[][]).map(([char, book, production, category, priority, state, quiz, n, styleGroup]) =>
+    ({ char, book, production, category, priority, state, quiz, style: styleGroup !== undefined ? STYLE_NAMES[styleGroup] ?? null : null, n }));
   const collected = deltas.filter(d => d.kind === 0);
   const chars = await timed('chars', charsOf(env, body.chars, [...cells.map(c => c.char), ...collected.map(d => d.char)]));
-  for (const { kind: _, filed: __, ...d } of collected) {
+  for (const { kind: _, filed: __, style, ...d } of collected) {
     const text = chars.get(d.char)?.text;
-    cells.push({ ...d, category: text ? categories.get(categoryOf(text)) ?? null : null, priority: null });
+    cells.push({ ...d, style: groupOf(style === -1 ? null : style), category: text ? categories.get(categoryOf(text)) ?? null : null, priority: null });
   }
   return { pub, cells, chars };
 }
 
-/** A corpus glyph count: character, production (-1 unknown), state code and withheld flag. */
-export type GlyphCell = { char: number; production: number; state: number; quiz: number; n: number };
+/** A corpus glyph count: character, production (-1 unknown), state code, withheld flag and style group. */
+export type GlyphCell = { char: number; production: number; state: number; quiz: number; style: StyleGroup | null; n: number };
 /** The crops with no character that are filed under a family, of one kind. */
 export type FiledCell = { family: number; kind: number; n: number };
 /** The corpus glyphs with a character by character, production, state and withheld flag. With the
@@ -136,8 +137,9 @@ export type FiledCell = { family: number; kind: number; n: number };
 export async function corpusCounts(env: Env, stamps: string | null): Promise<{ pub: string; cells: GlyphCell[]; chars: Map<number, CharInfo> }> {
   const { pub, through_gen } = await currentPointer(env);
   const [body, deltas] = await Promise.all([answer(env, pub, 'corpus.json.gz'), stamps === null ? [] : tallyDeltas(env, pub, through_gen, stamps)]);
-  const cells: GlyphCell[] = (body.cells as number[][]).map(([char, production, state, quiz, n]) => ({ char, production, state, quiz, n }));
-  for (const d of deltas) if (d.kind === 1 && d.char !== -1) cells.push({ char: d.char, production: d.production, state: d.state, quiz: d.quiz, n: d.n });
+  const cells: GlyphCell[] = (body.cells as number[][]).map(([char, production, state, quiz, n, styleGroup]) =>
+    ({ char, production, state, quiz, style: styleGroup !== undefined ? STYLE_NAMES[styleGroup] ?? null : null, n }));
+  for (const d of deltas) if (d.kind === 1 && d.char !== -1) cells.push({ char: d.char, production: d.production, state: d.state, quiz: d.quiz, style: groupOf(d.style === -1 ? null : d.style), n: d.n });
   return { pub, cells, chars: await charsOf(env, body.chars, cells.map(c => c.char)) };
 }
 /** The crops of both kinds with no character by family, the reviews since the publication among them,
@@ -174,8 +176,8 @@ export async function productionKeys(env: Env, ids: Iterable<number> = []): Prom
 
 // The homepage sample: `index.json.gz` names each pool's shuffle range and shards; shard k holds the
 // glyphs from k * range / shards up, by shuffle and id, each [crop, shuffle, category, record].
-export type Pool = { range: number; shards: number; glyphs: number; categories: Record<string, number> };
-export type SampleEntry = [number, number, string, Json];
+export type Pool = { range: number; shards: number; glyphs: number; categories: Record<string, number>; styles?: Record<string, number> };
+export type SampleEntry = [number, number, string, Json, StyleGroup?];
 export async function galleryIndex(env: Env, pub: string): Promise<Record<string, Pool>> {
   return (await answer(env, pub, 'gallery/index.json.gz')).pools;
 }
