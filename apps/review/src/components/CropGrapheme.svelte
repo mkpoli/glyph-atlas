@@ -11,7 +11,7 @@
   import { t } from '../lib/i18n.svelte.js'
   import { signedInUser } from '../lib/session.svelte.js'
 
-  let { item, disabled = false, working = null, saved = null, close } = $props()
+  let { item, disabled = false, working = null, saved = null, suggestions = [], close } = $props()
   let offered = $state({ char: null, own: null, writes: [] }), found = $state([])
   let query = $state(''), error = $state(''), pending = $state(false), root = $state(null)
   const written = $derived(item.written_character ?? item.label ?? '')
@@ -33,11 +33,12 @@
       if (!list.some(chip => chip.code_point === value.code_point)) list.push(value)
     return list
   })
+  const suggested = $derived(suggestions.filter(cand => cand?.text && !chips.some(chip => chip.char === cand.text)))
   const claimed = key => Boolean(claim?.values?.some(v => v.grapheme === key))
   const mine = key => Boolean(me && claim?.values?.some(v => v.grapheme === key && v.by?.includes(me)))
 
   // A pick from search finds its grapheme first; nothing else saves until it has. A save shuts the picker.
-  async function save(key, picked = null) {
+  async function save(key, picked = null, chosenChar = null) {
     if (disabled || pending) return
     // The crop the claim is made of, which the answer is compared with; the dialog may show another by then.
     const crop = item
@@ -49,15 +50,16 @@
         if (!chips.some(chip => chip.code_point === head.code_point)) found = [...found, head]
         if (mine(head.code_point)) return
         key = head.code_point
+        chosenChar = picked.char ?? head.char
       }
-      saved?.(await setGrapheme(crop, key, ready ? offered.own?.code_point : null), crop)
+      saved?.(await setGrapheme(crop, key, ready ? offered.own?.code_point : null), crop, key == null ? null : chosenChar)
       done = true
     } catch (e) { error = e.message }
     finally { pending = false; working?.(false); if (done) close() }
   }
   // A click on one's own choice takes it back; any other names that grapheme, the one the crop is
   // already filed under included, which then rests on this reader's claim too.
-  const choose = chip => save(mine(chip.code_point) ? null : chip.code_point)
+  const choose = chip => save(mine(chip.code_point) ? null : chip.code_point, null, chip.char)
   function pick(result) { query = ''; save(null, result) }
   // Escape shuts the picker, from its search too, before it can close the inspector; so does a press
   // outside it. A save in flight keeps it open, so its error has somewhere to show.
@@ -84,6 +86,18 @@
     {/each}
     {#if disputed}<span class="grapheme-note">{t('grapheme.disputed')}</span>{/if}
   </div>
+  {#if suggested.length}
+    <div class="grapheme-suggestions">
+      <span class="grapheme-suggestions-heading">{t('suggestions.heading')}</span>
+      <div class="grapheme-row" role="group" aria-label={t('suggestions.heading')}>
+        {#each suggested as cand (cand.text)}
+          <button type="button" class="grapheme-chip" disabled={disabled || pending} onclick={() => pick({ char: cand.text })}>
+            <ScriptText text={cand.text} script={cand.script} />
+          </button>
+        {/each}
+      </div>
+    </div>
+  {/if}
   <CharacterSearch compact codePoints bind:value={query} label={t('grapheme.find')} placeholder={t('grapheme.find')} onselect={pick} />
   {#if error}<span class="grapheme-error" role="alert">{error}</span>{/if}
 </div>
@@ -93,6 +107,8 @@
     padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);box-shadow:0 12px 30px var(--shadow-menu)}
   .grapheme-picker:focus{outline:none}
   .grapheme-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:39px}
+  .grapheme-suggestions{display:flex;flex-direction:column;gap:6px;padding-top:8px;border-top:1px solid var(--line)}
+  .grapheme-suggestions-heading{font-size:11px;color:var(--muted)}
   .grapheme-chip{display:inline-flex;align-items:center;padding:4px 10px;font-size:22px;line-height:1.2;
     font-family:var(--char-font)}
   .grapheme-chip:not(:disabled):hover{border-color:var(--accent)}

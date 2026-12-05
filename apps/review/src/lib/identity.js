@@ -131,3 +131,33 @@ export function cropPixels(item, { withImage = false } = {}) {
   if (item.image_sha256 !== undefined) return { image_sha256: item.image_sha256 }
   return withImage && item.image !== undefined ? { image: item.image } : {}
 }
+
+const isSingleChar = text => [...String(text ?? '')].length === 1
+
+/**
+ * Single-character wrong-character candidates to offer inside the top grapheme picker,
+ * deduplicated and excluding the crop's own label and any characters already shown as grapheme chips.
+ */
+export function graphemeSuggestions({ result = null, contextResult = null, label = '', exclude = [] } = {}) {
+  const skip = new Set([label, ...exclude].filter(Boolean))
+  const seen = new Set()
+  const out = []
+  for (const cand of [...(result?.candidates ?? []), ...(contextResult?.candidates ?? [])]) {
+    const text = cand?.text
+    if (!text || !isSingleChar(text) || skip.has(text) || seen.has(text)) continue
+    seen.add(text)
+    out.push({ text, script: cand.script ?? '' })
+  }
+  return out
+}
+
+/**
+ * Default character/form to preselect immediately after a grapheme claim is saved:
+ * prefers the exact character the reviewer typed or picked, falling back to the claimed grapheme's head.
+ */
+export function defaultFormForGraphemeClaim(chosenChar, claim, currentChar = '') {
+  if (!claim) return null
+  const picked = (chosenChar && isSingleChar(chosenChar) ? chosenChar : null) ?? claim.char ?? null
+  if (!picked || picked === currentChar) return null
+  return picked
+}
