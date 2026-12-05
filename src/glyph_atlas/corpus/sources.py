@@ -192,6 +192,7 @@ UNIT_ID_PREFIXES = {
     "zh-hyl:": "zihui-hyl",
     "zh-edo:": "zihui-edo",
     "zh-ncl-1615:": "zihui-ncl-1615",
+    "zh-zjlib:": "zihui-zjlib",
     "zhb-hyl:": "zihuibu-hyl",
     "qyws-gugong:": "qieyun-wangsan-gugong",
     "dnqatv:": "dainam-quac-am-tu-vi",
@@ -278,6 +279,7 @@ ID_FAMILIES = {
     "zihui-hyl": "zihui-hyl",
     "zihui-edo": "zihui-edo",
     "zihui-ncl-1615": "zihui-ncl-1615",
+    "zihui-zjlib": "zihui-zjlib",
     "zihuibu-hyl": "zihuibu-hyl",
     "qieyun-wangsan-gugong": "qieyun-wangsan-gugong",
     "dainam-quac-am-tu-vi": "dainam-quac-am-tu-vi",
@@ -594,6 +596,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
     {
         "name": "zihui-ncl-1615",
         "note": "字彙（明萬曆四十三年1615江東梅氏原刊本，十四冊，國家圖書館（臺北）藏 110.2 01037）headwords aligned against Unicode Unihan kKangXi radical-stroke order "
+                "(scripts/cut_stream_headwords.py --reader unihan-kangxi --mode sparse, keep-all-cuts).",
+    },
+    {
+        "name": "zihui-zjlib",
+        "note": "字彙（十二冊，浙江圖書館藏 ZJLib-6264eb840aa54158f3941145）headwords aligned against Unicode Unihan kKangXi radical-stroke order "
                 "(scripts/cut_stream_headwords.py --reader unihan-kangxi --mode sparse, keep-all-cuts).",
     },
     {
