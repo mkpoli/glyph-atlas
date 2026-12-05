@@ -12,10 +12,7 @@
   import { noteArrival, noteNavigation } from '$lib/keptViews.js'
   import { page } from '$app/state'
   import CharacterDialog from '$components/CharacterDialog.svelte'
-  import ExportReviews from '$components/ExportReviews.svelte'
-  import CollectionProgress from '$components/CollectionProgress.svelte'
   import DatabaseStatus from '$components/DatabaseStatus.svelte'
-  import SignInDialog from '$components/SignInDialog.svelte'
   import SiteSelect from '$components/SiteSelect.svelte'
   import SponsorButton from '$components/SponsorButton.svelte'
   import NotificationBell from '$components/NotificationBell.svelte'
@@ -166,6 +163,6 @@
 {#if shown}<CharacterDialog id={shown.id} {preview} {changed} {reviewed} {skipped} {close} {saved} opening={inspector.opening} {previous} {next} {position} {initial} {cited} />{/if}
 {#if savedNotice}<div class="save-toast" role="status">✓ {savedNotice}</div>{/if}
 <DatabaseStatus />
-{#if exporting}<ExportReviews close={() => { exporting = false; menuButton?.focus() }} />{/if}
-{#if session.state.signingIn}<SignInDialog close={() => session.state.signingIn = false} />{/if}
-{#if session.state.progress}<CollectionProgress close={() => session.closeProgress(menuButton)} />{/if}
+{#if exporting}{#await import('$components/ExportReviews.svelte') then { default: ExportReviews }}<ExportReviews close={() => { exporting = false; menuButton?.focus() }} />{/await}{/if}
+{#if session.state.signingIn}{#await import('$components/SignInDialog.svelte') then { default: SignInDialog }}<SignInDialog close={() => session.state.signingIn = false} />{/await}{/if}
+{#if session.state.progress}{#await import('$components/CollectionProgress.svelte') then { default: CollectionProgress }}<CollectionProgress close={() => session.closeProgress(menuButton)} />{/await}{/if}

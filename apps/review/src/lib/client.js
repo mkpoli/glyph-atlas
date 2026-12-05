@@ -217,14 +217,16 @@ export function suggestionsFor(item, source = 'visual') {
 }
 
 let inlineContext = true
+const inflightContext = new Map()
 /** Read visual and context suggestions in one Worker round-trip; falls back to concurrent `/suggestions/context` when an upstream omits `.context`. */
 export function suggestionsBoth(item) {
   if (!inlineContext) return { visual: suggestionsFor(item), context: suggestionsFor(item, 'context') }
   const pixels = cropPixels(item, { withImage: true })
-  const visualKey = 'visual:' + item.id + ':' + item.revision + ':' + Object.values(pixels)[0]
+  const baseKey = item.id + ':' + item.revision + ':' + Object.values(pixels)[0]
+  const visualKey = 'visual:' + baseKey
   const cachedVisual = suggestionCache.get(visualKey)
   if (cachedVisual) {
-    return { visual: cachedVisual, context: suggestionsFor(item, 'context') }
+    return { visual: cachedVisual, context: inflightContext.get(baseKey) ?? suggestionsFor(item, 'context') }
   }
   const query = new URLSearchParams({ revision: item.revision, ...pixels, include: 'context' })
   const combined = request('/atlas/characters/' + encodeURIComponent(item.id) + '/suggestions?' + query,
@@ -241,6 +243,7 @@ export function suggestionsBoth(item) {
     if (result?.context !== undefined) return result.context
     inlineContext = false
     return suggestionsFor(item, 'context')
-  })
+  }).finally(() => { if (inflightContext.get(baseKey) === context) inflightContext.delete(baseKey) })
+  inflightContext.set(baseKey, context)
   return { visual, context }
 }
