@@ -74,7 +74,7 @@
   // A style given alone says nothing of the character: it is saved without a review.
   const styleAlone = $derived(style != null && form == null && !box && (!issue || stands))
   const needsChoice = $derived(!styleAlone && (((unassigned || needsSplit) && ((!issue && form == null) || (Boolean(box) && issue === 'crop')))
-    || (unformed === true && !settled && form == null && !issue)))
+    || (unformed === true && !settled && form == null && (!issue || (Boolean(box) && issue === 'crop')))))
   const saveDisabled = $derived(busy || !data || !fresh || unavailable || !loaded || imageFailed || needsChoice || (unformed === null && !issue && !styleAlone))
   // The form the reviewer chose for the crop, held until the save; null keeps the one it has.
   let form = $state(null), base = $state(null)
@@ -315,7 +315,7 @@
     if (busy || !data || !fresh || unavailable || !loaded || imageFailed || (!matches && needsChoice)) return
     // A replaced crop is saved as the crop on screen, not the retired one the link named.
     const target = data.id ?? id, current = generation
-    if (matches) { if (unassigned || unformed === true) return; discardProposals() }
+    if (matches) { if (unassigned || unformed !== false) return; discardProposals() }
     // The decision already saved is not sent again.
     if (settled) { if (advancing) { leaving = target; next() } else close(); return }
     // A bad crop redrawn here is fixed by the save: alone, the crop is reviewed with its new box, and
@@ -433,7 +433,7 @@
     const graphemeChanged = claimedGrapheme(result) !== claimedGrapheme(data)
     if (graphemeChanged) { form = null; base = null }
     data = result; fresh = true
-    if (graphemeChanged) {
+    if (graphemeChanged || (chosenChar && readAs(result))) {
       const fallback = defaultFormForGraphemeClaim(chosenChar, readAs(result), charOf(result))
       if (fallback) chooseForm(fallback, fallback)
     }
@@ -521,7 +521,7 @@
     <AdvanceSwitch disabled={busy} shortcut />
     {#if imageFailed}<span role="alert">{t('character.image.unavailable')}</span>{/if}
     <button type="button" class="primary save-character" class:chosen={settled} bind:this={saveButton} disabled={saveDisabled} aria-keyshortcuts={`${SAVE_KEY} Control+Enter Meta+Enter`} onclick={() => save()}>{busy ? t('common.saving') : needsSplit && !issue ? t('corpus.save.awaitingSegmentation') : needsChoice ? t('corpus.save.chooseCharacterOrIssue') : (issue === 'crop' && box) || (!issue && form != null) || styleAlone ? t(advancing ? 'character.save.changes.next' : 'character.save.changes.close') : issue ? t(advancing ? 'character.save.issue.next' : 'character.save.issue.close') : t(advancing ? 'character.save.looksRight.next' : 'character.save.looksRight.close')} <span class="save-tail">{#if !busy && !unavailable && !needsChoice}<kbd class="save-key" aria-hidden="true">{SAVE_KEY.toUpperCase()}</kbd>{/if}{#if advancing}<span aria-hidden="true">{settled ? '✓ →' : '→'}</span>{:else if !unavailable && !needsChoice && (!issue || settled)}<span aria-hidden="true">✓</span>{/if}</span></button>
-    {#if issue && !unassigned && unformed !== true && !needsSplit && !unavailable}<button type="button" class="quiet-link looks-right" disabled={busy || !loaded || imageFailed} onclick={() => { discardProposals(); save(true) }}>{t('character.save.itLooksRight')}</button>{/if}
+    {#if issue && !unassigned && unformed === false && !needsSplit && !unavailable}<button type="button" class="quiet-link looks-right" disabled={busy || !loaded || imageFailed} onclick={() => { discardProposals(); save(true) }}>{t('character.save.itLooksRight')}</button>{/if}
     <ContributionTerms />
   </footer>
 </dialog>

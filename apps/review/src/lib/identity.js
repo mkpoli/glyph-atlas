@@ -132,7 +132,7 @@ export function cropPixels(item, { withImage = false } = {}) {
   return withImage && item.image !== undefined ? { image: item.image } : {}
 }
 
-const isSingleChar = text => [...String(text ?? '')].length === 1
+const isSingleChar = text => [...graphemes.segment(String(text ?? ''))].length === 1
 
 /**
  * Single-character wrong-character candidates to offer inside the top grapheme picker,

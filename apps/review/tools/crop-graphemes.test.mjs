@@ -35,6 +35,9 @@ describe('a crop\'s grapheme claim', () => {
     const claim = { grapheme: AFTER, char: '後' }
     expect(defaultFormForGraphemeClaim('后', claim, '石')).toBe('后')
     expect(defaultFormForGraphemeClaim(null, claim, '石')).toBe('後')
+    expect(defaultFormForGraphemeClaim('前後', claim, '石')).toBe('後')
+    expect(defaultFormForGraphemeClaim('後\u{E0100}', claim, '石')).toBe('後\u{E0100}')
+    expect(defaultFormForGraphemeClaim('石', claim, '石')).toBeNull()
     expect(defaultFormForGraphemeClaim('後', claim, '後')).toBeNull()
     expect(defaultFormForGraphemeClaim('後', null, '石')).toBeNull()
   })

@@ -48,9 +48,13 @@
       if (picked) {
         const head = await graphemeOf(picked)
         if (!chips.some(chip => chip.code_point === head.code_point)) found = [...found, head]
-        if (mine(head.code_point)) return
-        key = head.code_point
         chosenChar = picked.char ?? head.char
+        if (mine(head.code_point)) {
+          saved?.(crop, crop, chosenChar)
+          done = true
+          return
+        }
+        key = head.code_point
       }
       saved?.(await setGrapheme(crop, key, ready ? offered.own?.code_point : null), crop, key == null ? null : chosenChar)
       done = true
