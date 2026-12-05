@@ -545,7 +545,7 @@ KNOWN: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "zihuibu-hyl",
-        "note": "字彙補（清康熙五年 1666 吳任臣刊本，十二冊，Harvard-Yenching Library 藏）headwords aligned against Unicode Unihan kKangXi radical-stroke order "
+        "note": "字彙補（清康熙五年1666吳任臣刊本，十二冊，北京大學圖書館藏）headwords aligned against Unicode Unihan kKangXi radical-stroke order "
                 "(scripts/cut_stream_headwords.py --reader unihan-kangxi --mode sparse).",
     },
     {
