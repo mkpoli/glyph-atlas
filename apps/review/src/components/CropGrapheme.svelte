@@ -41,8 +41,9 @@
   async function save(key, picked = null, chosenChar = null) {
     if (disabled || pending) return
     // The crop the claim is made of, which the answer is compared with; the dialog may show another by then.
-    const crop = item
-    pending = true; working?.(true); error = ''
+    // Capture callbacks before `onSaved` runs, since auto-selecting a form sets `naming` and unmounts this picker.
+    const crop = item, setWorking = working, onSaved = saved, onClose = close
+    pending = true; setWorking?.(true); error = ''
     let done = false
     try {
       if (picked) {
@@ -50,16 +51,16 @@
         if (!chips.some(chip => chip.code_point === head.code_point)) found = [...found, head]
         chosenChar = picked.char ?? head.char
         if (mine(head.code_point)) {
-          saved?.(crop, crop, chosenChar)
+          onSaved?.(crop, crop, chosenChar)
           done = true
           return
         }
         key = head.code_point
       }
-      saved?.(await setGrapheme(crop, key, ready ? offered.own?.code_point : null), crop, key == null ? null : chosenChar)
+      onSaved?.(await setGrapheme(crop, key, ready ? offered.own?.code_point : null), crop, key == null ? null : chosenChar)
       done = true
     } catch (e) { error = e.message }
-    finally { pending = false; working?.(false); if (done) close() }
+    finally { pending = false; setWorking?.(false); if (done) onClose?.() }
   }
   // A click on one's own choice takes it back; any other names that grapheme, the one the crop is
   // already filed under included, which then rests on this reader's claim too.
