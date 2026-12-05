@@ -162,6 +162,8 @@ UNIT_ID_PREFIXES = {
     "jy-tianyige:": "jiyun-tianyige",
     "jy-wul:": "jiyun-wul",
     "wyjy-jin:": "wuyin-jiyun-jin",
+    "wyjy-ncl-ming:": "wuyin-jiyun-ncl-ming",
+    "wyjy-kaiyuan:": "wuyin-jiyun-kaiyuan",
     "lp-qing:": "leipian-qing",
     "lp-guangxu:": "leipian-guangxu",
     "lp-naj:": "leipian-naj",
@@ -239,6 +241,8 @@ ID_FAMILIES = {
     "jiyun-tianyige": "jiyun-tianyige",
     "jiyun-wul": "jiyun-wul",
     "wuyin-jiyun-jin": "wuyin-jiyun-jin",
+    "wuyin-jiyun-ncl-ming": "wuyin-jiyun-ncl-ming",
+    "wuyin-jiyun-kaiyuan": "wuyin-jiyun-kaiyuan",
     "leipian-qing": "leipian-qing",
     "leipian-guangxu": "leipian-guangxu",
     "leipian-naj": "leipian-naj",
@@ -567,6 +571,16 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "name": "wuyin-jiyun-jin",
         "note": "崇慶新雕改併五音集韻（金崇慶元年 1212 荊珍刻本，中國國家圖書館藏 NLC892-412004000251-401912）headwords "
                 "aligned against Kanseki Repository KR1j0064 (scripts/cut_stream_headwords.py).",
+    },
+    {
+        "name": "wuyin-jiyun-ncl-ming",
+        "note": "改併五音集韻（明刊本，十五卷五冊，國家圖書館（臺北）藏 110.31 01098）headwords aligned against Kanseki "
+                "Repository KR1j0064 (scripts/cut_stream_headwords.py, keep-all-cuts).",
+    },
+    {
+        "name": "wuyin-jiyun-kaiyuan",
+        "note": "改併五音集韻（明萬曆十七年 1589 晉安芝山開元寺刊本，十五卷十冊，國家圖書館（臺北）藏 110.31 01105）headwords "
+                "aligned against Kanseki Repository KR1j0064 (scripts/cut_stream_headwords.py, keep-all-cuts).",
     },
     {
         "name": "leipian-guangxu",
