@@ -160,7 +160,7 @@ class FakeGemini:
             raise self.error
         return self.act_value
 
-    def decide(self, room_name, room_topic, events, names, call, open_issues):
+    def decide(self, room_name, room_topic, events, names, call, open_issues, *, allowed_repos=()):
         self.calls.append((room_name, room_topic, events, names, call, open_issues))
         if self.error is not None:
             raise self.error
@@ -197,19 +197,20 @@ class FakeGitHub:
     def item(self, repo, number):
         return self.items[number]
 
-    def create_issue(self, title, body, labels):
+    def create_issue(self, title, body, labels, *, repo=None):
         if self.error is not None:
             raise self.error
-        self.created.append((title, body, tuple(labels)))
+        self.created.append((title, body, tuple(labels), repo) if repo else (title, body, tuple(labels)))
+        target = repo or self.repo
         return fish_bot.IssueRef(number=42, title=title, labels=tuple(labels),
-                                 url="https://github.com/mkpoli/glyph-atlas/issues/42")
+                                 url=f"https://github.com/{target}/issues/42")
 
 
 def decision(*, open=True, confidence=0.9, title="Add a test", reply="Test reply",
-             body="## Context\nA test.", labels=("enhancement",), duplicate_of=None, comment=""):
+             body="## Context\nA test.", labels=("enhancement",), duplicate_of=None, comment="", repo=""):
     return fish_bot.Decision(open=open, confidence=confidence, title=title, body=body,
                              labels=labels, reply=reply, reason="Because it is concrete.",
-                             duplicate_of=duplicate_of, comment=comment)
+                             duplicate_of=duplicate_of, comment=comment, repo=repo)
 
 
 in_service = fish_bot.in_service
@@ -4322,6 +4323,17 @@ def test_talk_long_before_a_call_does_not_open_the_compendium(tmp_path):
     assert not bot.lookup.offer_compendium and not bot.lookup.may_write
 
 
+def test_generic_verbs_in_surrounding_chat_do_not_open_compendium(tmp_path):
+    bot, _, store = make_bot(tmp_path)
+    bot.lookup = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False,
+                                 compendium=fish_bot.Compendium("https://rare.example/mcp", store))
+    start = fish_bot.now_ms() - 60_000
+    store.add_event("$c1", ROOM, "@other:example", start, "我訂了晚餐，順便 fix 了一下 CSS", "m.text", backfilled=False)
+    store.add_event("$c2", ROOM, "@asker:example", start + 1, "大肥魚 早安", "m.text", backfilled=False)
+    bot.turn(ROOM, "$c2", task="called")
+    assert not bot.lookup.offer_compendium and not bot.lookup.may_write
+
+
 def test_an_answer_to_a_line_about_the_compendium_opens_it_for_the_replier(tmp_path):
     bot, _, store = make_bot(tmp_path)
     bot.lookup = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False,
@@ -4835,8 +4847,8 @@ def test_jp_fish_nicknames_gate_string_bool_and_whoami_retry(tmp_path):
 
 def test_gemini_failure_falls_back_to_deepseek_and_switches_display_name(tmp_path):
     class FallbackDeepSeek(fish_bot.DeepSeek):
-        def _ask(self, system, text, pictures, *, kind, timeout):
-            return '{"say": "大肥魚代班來啦！"}'
+        def _post(self, body, *, timeout=None, kind="chat"):
+            return {"choices": [{"message": {"role": "assistant", "content": '{"say": "大肥魚代班來啦！"}'}}]}
 
     bot, matrix, store = make_bot(tmp_path, act=act("魚基米在這裡！"))
     names_set: list[str] = []
@@ -4950,6 +4962,34 @@ def test_deepseek_fallback_act_identifies_as_deepseek_not_gemini():
     assert seen and "DeepSeek Flash" in seen[0] and "Gemini 4 Hydrogen" not in seen[0]
 
 
+def test_deepseek_fallback_act_runs_local_free_tools(tmp_path):
+    calls = []
+
+    class ToolDeepSeek(fish_bot.DeepSeek):
+        def _post(self, body, *, timeout=None, kind="chat"):
+            calls.append(body)
+            if len(calls) == 1:
+                return {"choices": [{"message": {
+                    "role": "assistant", "content": "",
+                    "tool_calls": [{"id": "tc1", "type": "function",
+                                    "function": {"name": "characters", "arguments": '{"text": "魚"}'}}],
+                }}]}
+            return {"choices": [{"message": {
+                "role": "assistant",
+                "content": '{"say": "魚是 U+9B5A！", "react": null, "sticker": null, "issue": false}',
+            }}]}
+
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "chat.sqlite3"), owner="mkpoli")
+    ds = ToolDeepSeek("key")
+    act = ds.act("中文", "", [message_row("魚的碼位")], {}, task="called", trigger=0, bot_user_id=USER, lookup=lookup)
+    assert act.say == ("魚是 U+9B5A！",)
+    assert len(calls) == 2
+    tool_names = {t["function"]["name"] for t in calls[0]["tools"]}
+    assert {"characters", "unicode", "search_chat", "site_state"} <= tool_names
+    assert "web_search" not in tool_names
+    assert any(m.get("role") == "tool" and "U+9B5A" in m.get("content", "") for m in calls[1]["messages"])
+
+
 def test_parse_decision_keeps_comment_only_for_valid_duplicate():
     issues = [fish_bot.IssueRef(1220, "Cross-edition linking", (), "https://github.com/mkpoli/glyph-atlas/issues/1220")]
     raw = json.dumps({
@@ -5030,6 +5070,191 @@ def test_site_state_tool_queries_live_glyphatlas_and_companion_sites(tmp_path, m
 
     all_sites = lookup.run("site_state", {"site": "all"})
     assert len(all_sites["sites"]) == 7 and all(s["ok"] for s in all_sites["sites"])
+
+
+def test_multi_repo_issue_filing_routes_to_allowed_repo_and_falls_back_to_default(tmp_path):
+    github = FakeGitHub()
+    cfg = fish_bot.Config(
+        homeserver="https://matrix.example", user_id=USER, display_name="大肥魚",
+        github_repo="mkpoli/glyph-atlas",
+        issue_repos=("mkpoli/glyph-atlas", "mkpoli/unencoded-db", "mkpoli/matrix-relay-hub"),
+    )
+    dec = decision(title="Support multi-char upload", repo="mkpoli/unencoded-db")
+    bot, _, store = make_bot(tmp_path, config=cfg, decision_value=dec, github=github)
+    store.set_room(ROOM, "中文", "")
+    store.add_event("$u1", ROOM, "@alice:example", fish_bot.now_ms(), "珍字多字上傳優化", "m.text", backfilled=False)
+    bot._answer(ROOM, "$u1", fish_bot.Call(mode="auto", prompt="開 issue"))
+    assert github.created == [("Support multi-char upload", github.created[0][1], ("enhancement",), "mkpoli/unencoded-db")]
+
+    # Unknown repo falls back to default repo.
+    bad = fish_bot.parse_decision(json.dumps({
+        "open": True, "confidence": 0.9, "title": "Other", "body": "Body", "labels": ["bug"],
+        "reply": "ok", "reason": "r", "duplicate_of": None, "repo": "other/evil",
+    }), [], allowed_repos=cfg.issue_repos)
+    assert bad.repo == ""
+
+
+def test_pictures_fetches_linked_glyphatlas_crop_url(tmp_path, monkeypatch):
+    monkeypatch.setattr(fish_bot, "_site_json", lambda url, **_: {"image_url": "/atlas/media/abc.png"})
+    monkeypatch.setattr(fish_bot, "_site_get", lambda url, **_: (200, {}, PNG))
+    bot, _, store = make_bot(tmp_path)
+    t = fish_bot.now_ms()
+    store.add_event("$crop1", ROOM, "@alice:example", t, "大肥魚看看這個 https://glyphatlas.org/zh-Hant/crop/c_123", "m.text", backfilled=False)
+    rows = store.context(ROOM, t + 1000, 5)
+    pics = bot.pictures(rows, 2)
+    assert len(pics) == 1 and pics[0][0] == 0 and pics[0][1].startswith("data:image/png;base64,")
+
+
+def test_visit_gate_emoji_only_reacts_without_waking_gemini(tmp_path):
+    class FakeGateDeepSeek(fish_bot.DeepSeek):
+        def __init__(self, answers):
+            super().__init__("key")
+            self.answers = list(answers)
+
+        def _ask(self, system, text, pictures, *, kind, timeout):
+            return self.answers.pop(0)
+
+    deepseek = FakeGateDeepSeek([
+        '{"interest": 2, "react": {"to": 0, "emoji": "🐳"}, "feedback": false}',
+        '{"interest": 2, "react": {"to": 1, "emoji": "🐳"}, "feedback": false}',
+        '{"interest": 2, "react": null, "feedback": false}',
+        '{"interest": 3, "react": null, "feedback": false}',
+    ])
+    bot, matrix, store = make_bot(tmp_path)
+    bot.deepseek = deepseek
+    start = fish_bot.now_ms() - 60_000
+    store.add_event("$e1", ROOM, "@alice:example", start, "今天看到一隻大鯨魚", "m.text", backfilled=False)
+    store.add_event("$e2", ROOM, USER, start + 1, "嗯嗯", "m.text", backfilled=False)
+
+    # interest=2 with valid react on someone else's message sends reaction and skips Gemini.
+    act1 = bot.turn(ROOM, "$e1", task="visit")
+    assert act1 is not None and act1.interest == 2 and act1.react == "🐳" and act1.react_to == 0
+    assert len(bot.gemini.turns) == 0
+    assert any(
+        room == ROOM and etype == "m.reaction"
+        and content["m.relates_to"]["event_id"] == "$e1"
+        and content["m.relates_to"]["key"] == "🐳"
+        for room, etype, content in matrix.events
+    )
+    assert ROOM in bot._spoke_at
+
+    # interest=2 targeting the bot's own message is rejected and escalates to Gemini.
+    act2 = bot.turn(ROOM, "$e1", task="visit")
+    assert act2 is not None and len(bot.gemini.turns) == 1
+
+    # interest=2 without a react payload escalates to Gemini as fallback.
+    act3 = bot.turn(ROOM, "$e1", task="visit")
+    assert act3 is not None and len(bot.gemini.turns) == 2
+
+    # interest=3 still escalates to Gemini.
+    act4 = bot.turn(ROOM, "$e1", task="visit")
+    assert act4 is not None and len(bot.gemini.turns) == 3
+
+
+def test_usage_migrates_and_logs_cached_and_thought_tokens(tmp_path):
+    db_path = tmp_path / "legacy.sqlite3"
+    conn = sqlite3.connect(db_path)
+    conn.execute("""
+        CREATE TABLE usage (
+            day TEXT NOT NULL, kind TEXT NOT NULL, calls INTEGER NOT NULL DEFAULT 0,
+            failures INTEGER NOT NULL DEFAULT 0, tokens_in INTEGER NOT NULL DEFAULT 0,
+            tokens_out INTEGER NOT NULL DEFAULT 0, cost REAL NOT NULL DEFAULT 0,
+            PRIMARY KEY (day, kind)
+        )
+    """)
+    conn.commit()
+    conn.close()
+
+    store = fish_bot.Store(db_path)
+    cols = {row["name"] for row in store.db.execute("PRAGMA table_info(usage)")}
+    assert {"tokens_cached", "tokens_thought"} <= cols
+
+    gemini = fish_bot.Gemini("key")
+    gemini.purse = fish_bot.Purse(store, weekly_usd=10.0)
+    gemini._send = lambda body, *, timeout=None: {
+        "usage": {
+            "total_input_tokens": 10_000,
+            "total_cached_tokens": 8_000,
+            "total_output_tokens": 500,
+            "total_thought_tokens": 300,
+        },
+    }
+    gemini._post({"input": "hi"}, kind="chat")
+
+    ds = fish_bot.DeepSeek("key")
+    ds.purse = fish_bot.Purse(store, weekly_usd=2.0, prefix="deepseek:")
+    ds._send = lambda body, *, timeout=None: {
+        "usage": {
+            "prompt_tokens": 4_000,
+            "prompt_cache_hit_tokens": 3_000,
+            "completion_tokens": 200,
+            "completion_tokens_details": {"reasoning_tokens": 50},
+        },
+    }
+    ds._post({"messages": []}, kind="gate")
+
+    rows = store.usage(1)
+    by_kind = {row["kind"]: row for row in rows}
+    assert by_kind["chat"]["tokens_cached"] == 8_000
+    assert by_kind["chat"]["tokens_thought"] == 300
+    assert by_kind["deepseek:gate"]["tokens_cached"] == 3_000
+    assert by_kind["deepseek:gate"]["tokens_thought"] == 50
+
+    report = fish_bot.usage_report(rows)
+    assert "11,000 cached" in report and "350 thought" in report
+
+
+def test_model_send_retries_429_with_retry_after_and_trips_breaker_on_503(tmp_path, monkeypatch):
+    class FakeResp:
+        def __init__(self, payload):
+            self._payload = payload
+
+        def read(self):
+            return json.dumps(self._payload).encode()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    gemini = fish_bot.Gemini("key")
+    sleeps = []
+    gemini._sleep = sleeps.append
+
+    attempts = []
+
+    def fake_urlopen_429(req, timeout=None):
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise urllib.error.HTTPError(req.full_url, 429, "Too Many Requests", {"Retry-After": "99"}, None)
+        return FakeResp({"ok": True})
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", fake_urlopen_429)
+    assert gemini._send({"x": 1}) == {"ok": True}
+    assert len(attempts) == 2
+    assert sleeps == [fish_bot.MAX_RETRY_AFTER]
+    assert not gemini.breaker_open()
+
+    # Repeated 503s trip the circuit breaker and pause unasked visits.
+    def fake_urlopen_503(req, timeout=None):
+        raise urllib.error.HTTPError(req.full_url, 503, "Service Unavailable", {}, None)
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", fake_urlopen_503)
+    for _ in range(fish_bot.BREAKER_THRESHOLD):
+        with pytest.raises(fish_bot.ModelError):
+            gemini._send({"x": 1})
+    assert gemini.breaker_open()
+
+    bot, _, store = make_bot(tmp_path)
+    bot.gemini.breaker_open = lambda: True
+    start = fish_bot.now_ms() - 60_000
+    store.add_event("$e1", ROOM, "@alice:example", start, "隨便聊聊", "m.text", backfilled=False)
+    bot._unread[ROOM] = {"first": "$e1", "count": 1, "due": fish_bot.time.monotonic() - 10, "last": fish_bot.time.monotonic() - 60}
+    bot.visit()
+    assert len(bot.gemini.turns) == 0
+    assert ROOM in bot._unread
+
 
 
 

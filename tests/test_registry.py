@@ -1,5 +1,19 @@
+import yaml
+
 from glyph_atlas import registry
+from glyph_atlas.corpus.sources import KNOWN
 from glyph_atlas.schema import Licence
+
+
+def test_zihuibu_copy_credits_peking_university():
+    source = yaml.safe_load((registry.SOURCES / "zihuibu.yaml").read_text(encoding="utf-8"))
+    copy = next(copy for copy in source["copies"] if copy["id"] == "hyl")
+    note = next(corpus["note"] for corpus in KNOWN if corpus["name"] == "zihuibu-hyl")
+    assert copy["repository"] == "https://archive.org/details/02076801.cn"
+    assert copy["holder"] == "北京大學圖書館"
+    for text in (source["printing"], copy["of"], copy["title"], copy["attribution"], note):
+        assert "北京大學圖書館" in text
+        assert "Harvard-Yenching" not in text
 
 
 def test_every_source_declares_a_licence_and_attribution():
