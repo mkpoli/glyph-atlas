@@ -18,7 +18,7 @@ import { AVATAR_PATH, PICTURE_PATH, avatar, picture, setAvatar, type AvatarExt }
 import { RankingError, parseRankingKind, purgeRankingCache, ranking, rankingMe } from './routes/ranking';
 import { connections } from './connections';
 import { userAwards } from './awards';
-import { userDailyTasks } from './dailyTasks';
+import { FreezeError, freezeToday, userDailyTasks } from './dailyTasks';
 import { userNotifications } from './notifications';
 import { PreferencesError, getPreferences, markNotificationsSeen, updatePreferences } from './preferences';
 import { flagCorpus, flaggedCorpus, reject, reviewerActors, reviewers, submissions } from './routes/admin';
@@ -144,6 +144,13 @@ const routes = {
           if(origin&&origin!==url.origin)throw new Problem(403,'Use the site to manage notifications.');
           if(me.anonymous)throw new Problem(401,'Sign in to manage notifications.');
           return json({seen_at:await markNotificationsSeen(env,me.id)},200,{'cache-control':'private, no-store'});
+        }
+        if(path==='/api/daily-tasks/freeze'){
+          const origin=request.headers.get('origin');
+          if(origin&&origin!==url.origin)throw new Problem(403,'Use the site to manage daily tasks.');
+          if(me.anonymous)throw new Problem(401,'Sign in to use a streak freeze.');
+          try{return json(await freezeToday(env,me.id),200,{'cache-control':'private, no-store'})}
+          catch(error){if(error instanceof FreezeError)throw new Problem(error.status,error.message);throw error}
         }
         if(path==='/api/favourites'){
           try{return json(await setFavourite(env,me.id,await body(request),ctx))}
