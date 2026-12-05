@@ -12,6 +12,7 @@ export type BadgeCategory =
   | 'form_decisions'
   | 'claims'
   | 'rulings'
+  | 'documents'
   | 'exclusive'
   | 'rhythm'
   | 'special';
@@ -52,6 +53,10 @@ export const BADGES: readonly BadgeDefinition[] = [
   { id: 'rulings_1', category: 'rulings', threshold: 1, rank: 16, bonusPoints: 25 },
   { id: 'rulings_25', category: 'rulings', threshold: 25, rank: 36, bonusPoints: 25 },
   { id: 'rulings_100', category: 'rulings', threshold: 100, rank: 48, bonusPoints: 50 },
+  // Document curation milestones (IIIF Roadmap contributions)
+  { id: 'documents_1', category: 'documents', threshold: 1, rank: 18, bonusPoints: 30 },
+  { id: 'documents_5', category: 'documents', threshold: 5, rank: 40, bonusPoints: 50 },
+  { id: 'documents_15', category: 'documents', threshold: 15, rank: 60, bonusPoints: 75 },
   // Exclusive standing & breadth achievements (專屬成就)
   { id: 'podium_gold', category: 'exclusive', threshold: 1, rank: 80, bonusPoints: 100 },
   { id: 'podium_top3', category: 'exclusive', threshold: 3, rank: 70, bonusPoints: 75 },
@@ -93,16 +98,17 @@ export type LevelProgress = {
 
 /** Weighted contribution points rewarding higher-effort philological work + earned badges. */
 export function computePoints(
-  standing: Pick<StandingRow, 'reviews' | 'written_forms' | 'form_decisions' | 'claims' | 'rulings'> | null | undefined,
+  standing: Partial<Pick<StandingRow, 'reviews' | 'written_forms' | 'form_decisions' | 'claims' | 'rulings' | 'documents'>> | null | undefined,
   badgeIds: Iterable<string> = [],
 ): number {
   let pts = 0;
   if (standing) {
-    pts += standing.reviews * 1;
-    pts += standing.claims * 3;
-    pts += standing.form_decisions * 4;
-    pts += standing.written_forms * 5;
-    pts += standing.rulings * 5;
+    pts += (standing.reviews ?? 0) * 1;
+    pts += (standing.claims ?? 0) * 3;
+    pts += (standing.form_decisions ?? 0) * 4;
+    pts += (standing.written_forms ?? 0) * 5;
+    pts += (standing.rulings ?? 0) * 5;
+    pts += (standing.documents ?? 0) * 25;
   }
   for (const id of badgeIds) {
     const def = BADGE_BY_ID.get(id);
@@ -194,7 +200,7 @@ export async function grantAwards(env: Env, now = new Date().toISOString()): Pro
   const [launchRow, standingsRes, existingRes, recentSubsRes] = await Promise.all([
     env.ATLAS.prepare('SELECT value FROM site WHERE key=?').bind(AWARDS_LAUNCH_KEY).first<{ value: string }>(),
     env.ATLAS.prepare(
-      'SELECT key,user,actor,reviews,written_forms,form_decisions,claims,rulings,total FROM standings ORDER BY total DESC,key',
+      'SELECT key,user,actor,reviews,written_forms,form_decisions,claims,rulings,documents,total FROM standings ORDER BY total DESC,key',
     ).all<StandingRow>(),
     env.ATLAS.prepare('SELECT user,badge FROM awards').all<{ user: string; badge: string }>(),
     env.ATLAS.prepare(
@@ -292,8 +298,8 @@ export async function userAwards(env: Env, userId: string): Promise<{
     env.ATLAS.prepare(userAwardsQuery()).bind(userId).all<{ badge: string; at: string; retro: number }>(),
     env.ATLAS.prepare('SELECT value FROM site WHERE key=?').bind(AWARDS_LAUNCH_KEY).first<{ value: string }>(),
     env.ATLAS.prepare(
-      'SELECT reviews,written_forms,form_decisions,claims,rulings FROM standings WHERE user=?',
-    ).bind(userId).first<Pick<StandingRow, 'reviews' | 'written_forms' | 'form_decisions' | 'claims' | 'rulings'>>(),
+      'SELECT reviews,written_forms,form_decisions,claims,rulings,documents FROM standings WHERE user=?',
+    ).bind(userId).first<Pick<StandingRow, 'reviews' | 'written_forms' | 'form_decisions' | 'claims' | 'rulings' | 'documents'>>(),
   ]);
   const items: AwardItem[] = [];
   for (const row of rows.results) {

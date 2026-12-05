@@ -28,19 +28,21 @@ export type StandingRow = {
   form_decisions: number;
   claims: number;
   rulings: number;
+  documents: number;
   total: number;
 };
 
-export const RANKING_KINDS = ['all', 'reviews', 'written_forms', 'form_decisions', 'claims', 'rulings'] as const;
+export const RANKING_KINDS = ['all', 'reviews', 'written_forms', 'form_decisions', 'claims', 'rulings', 'documents'] as const;
 export type RankingKind = typeof RANKING_KINDS[number];
 
-const KIND_COLUMN: Record<RankingKind, keyof Pick<StandingRow, 'total' | 'reviews' | 'written_forms' | 'form_decisions' | 'claims' | 'rulings'>> = {
+const KIND_COLUMN: Record<RankingKind, keyof Pick<StandingRow, 'total' | 'reviews' | 'written_forms' | 'form_decisions' | 'claims' | 'rulings' | 'documents'>> = {
   all: 'total',
   reviews: 'reviews',
   written_forms: 'written_forms',
   form_decisions: 'form_decisions',
   claims: 'claims',
   rulings: 'rulings',
+  documents: 'documents',
 };
 
 export class RankingError extends Error {
@@ -77,13 +79,15 @@ export const standingsSourceQuery = () => `WITH work(actor,reviews,written_forms
       GROUP BY a.asserted_by
     UNION ALL SELECT x.actor,0,0,0,0,count(DISTINCT coalesce((SELECT p.premise FROM assertion_premises p WHERE p.assertion=x.assertion AND p.role='restores'),x.assertion))
       FROM assertion_actions x WHERE x.action IN ('accept','reject','adjudicate') GROUP BY x.actor),
-  who(key,user,actor,reviews,written_forms,form_decisions,claims,rulings) AS (
-    SELECT coalesce(a.user,'actor:'||w.actor),a.user,w.actor,w.reviews,w.written_forms,w.form_decisions,w.claims,w.rulings
-    FROM work w LEFT JOIN actors a ON a.key=w.actor)
+  who(key,user,actor,reviews,written_forms,form_decisions,claims,rulings,documents) AS (
+    SELECT coalesce(a.user,'actor:'||w.actor),a.user,w.actor,w.reviews,w.written_forms,w.form_decisions,w.claims,w.rulings,0
+    FROM work w LEFT JOIN actors a ON a.key=w.actor
+    UNION ALL SELECT r.submitted_by,r.submitted_by,r.submitted_by,0,0,0,0,0,count(*)
+    FROM roadmap_submissions r WHERE r.submitted_by IS NOT NULL AND r.status<>'rejected' GROUP BY r.submitted_by)
   SELECT key,user,min(actor) AS actor,
     sum(reviews) AS reviews,sum(written_forms) AS written_forms,sum(form_decisions) AS form_decisions,
-    sum(claims) AS claims,sum(rulings) AS rulings,
-    sum(reviews+written_forms+form_decisions+claims+rulings) AS total
+    sum(claims) AS claims,sum(rulings) AS rulings,sum(documents) AS documents,
+    sum(reviews+written_forms+form_decisions+claims+rulings+documents) AS total
   FROM who GROUP BY key HAVING total>0 ORDER BY total DESC,key`;
 
 /** Top-N live query over the contribution contract (used before the first standings refresh and in parity tests). */
@@ -93,7 +97,7 @@ export const rankingQuery = () => `${standingsSourceQuery()} LIMIT ${LIMIT}`;
 export const standingsQuery = (kind: RankingKind = 'all', limit = LIMIT) => {
   const col = KIND_COLUMN[kind];
   const filter = kind === 'all' ? '' : ` WHERE ${col}>0`;
-  return `SELECT key,user,actor,reviews,written_forms,form_decisions,claims,rulings,total FROM standings${filter} ORDER BY ${col} DESC,key LIMIT ${limit}`;
+  return `SELECT key,user,actor,reviews,written_forms,form_decisions,claims,rulings,documents,total FROM standings${filter} ORDER BY ${col} DESC,key LIMIT ${limit}`;
 };
 
 /** Indexed rank-position queries for one contributor on `standings`. */
@@ -110,7 +114,7 @@ function standingChanged(prev: StandingRow | undefined, next: StandingRow): bool
   return prev.user !== next.user || prev.actor !== next.actor
     || prev.reviews !== next.reviews || prev.written_forms !== next.written_forms
     || prev.form_decisions !== next.form_decisions || prev.claims !== next.claims
-    || prev.rulings !== next.rulings || prev.total !== next.total;
+    || prev.rulings !== next.rulings || (prev.documents ?? 0) !== next.documents || prev.total !== next.total;
 }
 
 /**
@@ -120,7 +124,7 @@ function standingChanged(prev: StandingRow | undefined, next: StandingRow): bool
 export async function refreshStandings(env: Env, now = new Date().toISOString()): Promise<{ upserted: number; deleted: number; total: number }> {
   const [computedResult, existingResult] = await Promise.all([
     env.ATLAS.prepare(standingsSourceQuery()).all<StandingRow>(),
-    env.ATLAS.prepare('SELECT key,user,actor,reviews,written_forms,form_decisions,claims,rulings,total FROM standings').all<StandingRow>(),
+    env.ATLAS.prepare('SELECT key,user,actor,reviews,written_forms,form_decisions,claims,rulings,documents,total FROM standings').all<StandingRow>(),
   ]);
   const computed = computedResult.results;
   const existing = new Map(existingResult.results.map(row => [row.key, row]));
@@ -129,17 +133,17 @@ export async function refreshStandings(env: Env, now = new Date().toISOString())
   const toUpsert = computed.filter(row => standingChanged(existing.get(row.key), row));
   const toDelete = [...existing.keys()].filter(key => !computedKeys.has(key));
 
-  const upsertSql = `INSERT INTO standings(key,user,actor,reviews,written_forms,form_decisions,claims,rulings,total,updated_at)
-    VALUES(?,?,?,?,?,?,?,?,?,?)
+  const upsertSql = `INSERT INTO standings(key,user,actor,reviews,written_forms,form_decisions,claims,rulings,documents,total,updated_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?)
     ON CONFLICT(key) DO UPDATE SET user=excluded.user,actor=excluded.actor,
       reviews=excluded.reviews,written_forms=excluded.written_forms,form_decisions=excluded.form_decisions,
-      claims=excluded.claims,rulings=excluded.rulings,total=excluded.total,updated_at=excluded.updated_at`;
+      claims=excluded.claims,rulings=excluded.rulings,documents=excluded.documents,total=excluded.total,updated_at=excluded.updated_at`;
   for (let i = 0; i < toUpsert.length; i += BATCH_SIZE) {
     const chunk = toUpsert.slice(i, i + BATCH_SIZE);
     await env.ATLAS.batch(chunk.map(row =>
       env.ATLAS.prepare(upsertSql).bind(
         row.key, row.user ?? null, row.actor,
-        row.reviews, row.written_forms, row.form_decisions, row.claims, row.rulings, row.total, now,
+        row.reviews, row.written_forms, row.form_decisions, row.claims, row.rulings, row.documents, row.total, now,
       )));
   }
 
@@ -205,14 +209,14 @@ export async function rankingMe(env: Env, userId: string, kind: RankingKind = 'a
 
   if (stamp) {
     const row = await env.ATLAS.prepare(
-      'SELECT key,user,actor,reviews,written_forms,form_decisions,claims,rulings,total FROM standings WHERE user=?',
+      'SELECT key,user,actor,reviews,written_forms,form_decisions,claims,rulings,documents,total FROM standings WHERE user=?',
     ).bind(userId).first<StandingRow>();
     if (!row || row[col] <= 0) {
       return {
         kind, place: null, total: 0,
         reviews: row?.reviews ?? 0, written_forms: row?.written_forms ?? 0,
         form_decisions: row?.form_decisions ?? 0, claims: row?.claims ?? 0,
-        rulings: row?.rulings ?? 0, all_total: row?.total ?? 0, hidden,
+        rulings: row?.rulings ?? 0, documents: row?.documents ?? 0, all_total: row?.total ?? 0, hidden,
       };
     }
     const queries = standingPlaceQueries(kind);
@@ -225,7 +229,7 @@ export async function rankingMe(env: Env, userId: string, kind: RankingKind = 'a
       kind, place, total: row[col],
       reviews: row.reviews, written_forms: row.written_forms,
       form_decisions: row.form_decisions, claims: row.claims,
-      rulings: row.rulings, all_total: row.total, hidden,
+      rulings: row.rulings, documents: row.documents, all_total: row.total, hidden,
     };
   }
 
@@ -236,7 +240,7 @@ export async function rankingMe(env: Env, userId: string, kind: RankingKind = 'a
       kind, place: null, total: 0,
       reviews: mine?.reviews ?? 0, written_forms: mine?.written_forms ?? 0,
       form_decisions: mine?.form_decisions ?? 0, claims: mine?.claims ?? 0,
-      rulings: mine?.rulings ?? 0, all_total: mine?.total ?? 0, hidden,
+      rulings: mine?.rulings ?? 0, documents: mine?.documents ?? 0, all_total: mine?.total ?? 0, hidden,
     };
   }
   const ranked = live
@@ -247,7 +251,7 @@ export async function rankingMe(env: Env, userId: string, kind: RankingKind = 'a
     kind, place: place > 0 ? place : null, total: mine[col],
     reviews: mine.reviews, written_forms: mine.written_forms,
     form_decisions: mine.form_decisions, claims: mine.claims,
-    rulings: mine.rulings, all_total: mine.total, hidden,
+    rulings: mine.rulings, documents: mine.documents, all_total: mine.total, hidden,
   };
 }
 
