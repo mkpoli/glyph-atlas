@@ -5057,6 +5057,7 @@ def test_site_state_tool_queries_live_glyphatlas_and_companion_sites(tmp_path, m
 
     monkeypatch.setattr(fish_bot, "_site_json", fake_json)
     monkeypatch.setattr(fish_bot, "_site_probe", fake_probe)
+    monkeypatch.setattr(fish_bot, "_site_get", lambda url, **_: (200, {}, b""))
 
     lookup = fish_bot.Lookup(FakeWeb(), FakeGitHub(), fish_bot.Store(tmp_path / "chat.sqlite3"), owner="mkpoli")
     assert any(spec["name"] == "site_state" for spec in lookup.specs())
@@ -5423,10 +5424,13 @@ def test_site_state_rare_public_search_and_glyphatlas_roadmap(tmp_path, monkeypa
                     "updated_at": "2026-12-05T00:00:00Z", "additions": [{"title": "類篇", "box_count": 57910}]}
         if "/atlas/books" in url:
             return {"total": 1, "books": [{"id": "lp:1", "title": "類篇", "page_count": 40, "box_count": 57910, "dating": {}}]}
+        if "/api/roadmap/submissions" in url:
+            return {"items": []}
         raise AssertionError(f"unexpected url: {url}")
 
     monkeypatch.setattr(fish_bot, "_site_json", fake_json)
     monkeypatch.setattr(fish_bot, "_site_probe", lambda name, base: {"site": name, "url": base, "status": 200, "ok": True})
+    monkeypatch.setattr(fish_bot, "_site_get", lambda url, **_: (200, {}, b""))
 
     lookup = fish_bot.Lookup(FakeWeb(), FakeGitHub(), fish_bot.Store(tmp_path / "ss.sqlite3"), owner="mkpoli")
     rare = lookup.run("site_state", {"site": "rare", "query": "⿰惠羽"})
@@ -5534,6 +5538,54 @@ def test_welcome_skips_bot_accounts_like_parenbot(tmp_path, monkeypatch):
     clock["now"] += fish_bot.WELCOME_WAIT[1] + 1
     bot.welcome()
     assert len(welcomes(bot)) == 1
+
+
+def test_site_state_roadmap_parses_curated_siku_editions_and_direct_feedback_bypasses_room_cooldown(tmp_path, monkeypatch):
+    sample_js = """
+    { title: '廣韻', editions: [
+      { edition: '原本廣韻（四庫全書本，五卷）', source: 'guangyun-siku', status: 'published' } ] },
+    { title: '洪武正韻', editions: [
+      { edition: '欽定四庫全書本（清乾隆間寫本影印）', source: 'hongwu-siku', status: 'published' } ] },
+    """
+    monkeypatch.setattr(fish_bot, "_site_get", lambda url, **_: (200, {}, sample_js.encode("utf-8")))
+
+    def fake_json(url, **_):
+        if "/atlas/collection/status" in url:
+            return {"phase": "discovering", "total": 12951, "completed": 12839, "pending": 0, "pages": 264594, "additions": []}
+        if "/api/roadmap/submissions" in url:
+            return {"items": [{"title": "解観左券", "edition": "国書DB", "status": "planned", "credit": {"name": "Ammonia"}}]}
+        if "/atlas/books" in url:
+            return {"total": 0, "books": []}
+        if "/layers/summary" in url:
+            return {"corpora": []}
+        raise AssertionError(url)
+
+    monkeypatch.setattr(fish_bot, "_site_json", fake_json)
+    lookup = fish_bot.Lookup(FakeWeb(), FakeGitHub(), fish_bot.Store(tmp_path / "rm.sqlite3"), owner="mkpoli")
+
+    # Simplified query "四库" matches Traditional "四庫全書本" in curated roadmap.js.
+    rm = lookup.run("site_state", {"site": "glyphatlas", "kind": "roadmap", "query": "四库"})
+    assert rm["total_curated_editions"] == 2
+    assert rm["matched_count"] == 2
+    assert {e["title"] for e in rm["curated_matches"]} == {"廣韻", "洪武正韻"}
+    assert rm["community_proposals_total"] == 1
+
+    # Books query "洪武正韵" returns curated published edition even when /atlas/books returns 0.
+    bk = lookup.run("site_state", {"site": "glyphatlas", "kind": "books", "query": "洪武正韵"})
+    assert bk["curated_editions"][0]["title"] == "洪武正韻"
+
+    # Direct feedback right after a prior feedback filing in the same room is NOT dropped by NOTICE_ROOM_SECONDS.
+    github = FakeGitHub()
+    bot, _, store = make_bot(tmp_path / "fb", github=github)
+    store.set_setting("feedback-read", json.dumps({"times": [fish_bot.now_ms()], "rooms": {ROOM: fish_bot.now_ms()}, "pointed": {}}))
+    bot.gemini.act_value = act("收到！洪武正韵也会一并补标好～", feedback=True)
+    answered = []
+    bot._answer = lambda room_id, event_id, call, quiet=False: answered.append((call, quiet))
+    store.add_event("$fb2", ROOM, "@alice:example", fish_bot.now_ms(), "肥鱼，你首页这里也得标好啊，洪武正韵", "m.text", backfilled=False)
+    bot.chat(ROOM, "$fb2", fish_bot.Call(mode="auto", prompt="肥鱼，你首页这里也得标好啊，洪武正韵"), sender="@alice:example")
+    assert len(answered) == 1 and answered[0][1] is True
+    assert "洪武正韵" in answered[0][0].prompt
+
 
 
 
