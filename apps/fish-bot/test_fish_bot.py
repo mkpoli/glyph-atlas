@@ -3798,7 +3798,7 @@ def test_missed_calls_of_a_room_are_answered_together_when_the_money_is_back(tmp
     call_her(bot, "$one")
     call_her(bot, "$two", "大肥魚宕機了喵？", sender="@other:example")
     assert store.outcome("$one")[0] == store.outcome("$two")[0] == "deferred"
-    assert len(matrix.sent) == 1
+    assert len(matrix.sent) == 2 and matrix.sent[0][1]["body"] != matrix.sent[1][1]["body"]
     wake()
     bot.catch_up()
     assert [(task, read[trigger]) for task, trigger, read in bot.gemini.turns] == [("catchup", "$two")]
@@ -5312,6 +5312,36 @@ def test_close_issue_from_direct_call_and_quiet_feedback(tmp_path):
     assert calls[0][0] == "POST" and calls[0][1].endswith("/issues/1445/comments")
     assert calls[1] == ("PATCH", "/repos/mkpoli/glyph-atlas/issues/1445", {"state": "closed", "state_reason": "completed"})
     assert gh._issues == []
+
+
+def test_noticed_empty_reply_tool_hint_and_chat_promise_handoff(tmp_path):
+    # 1. Empty reply is allowed when allow_empty_reply=True and not opening/commenting.
+    silent = fish_bot.parse_decision(
+        json.dumps({"open": False, "confidence": 0.2, "title": "", "body": "", "labels": [], "reply": "", "reason": "nothing new", "duplicate_of": None}),
+        [], allow_empty_reply=True,
+    )
+    assert silent.open is False and silent.reply == ""
+    with pytest.raises(ValueError):
+        fish_bot.parse_decision(
+            json.dumps({"open": True, "confidence": 0.9, "title": "Fix", "body": "Body", "labels": ["bug"], "reply": "", "reason": "bug", "duplicate_of": None}),
+            [], allow_empty_reply=True,
+        )
+
+    # 2. Hallucinated json_output/null tool calls return a clear JSON-direct hint.
+    lookup = fish_bot.Lookup(FakeWeb(), FakeGitHub(), fish_bot.Store(tmp_path / "l.sqlite3"), owner="mkpoli")
+    for bad_name in ("json_output", "null"):
+        res = lookup.run(bad_name, {})
+        assert "return your final JSON response directly" in res["error"]
+
+    # 3. Chat reply promise is forwarded to the issue desk prompt so decide() stays on-topic.
+    bot, _, store = make_bot(tmp_path / "handoff")
+    bot.gemini.act_value = act("收到！这就把每日任务连胜记进 issue～", issue=True)
+    seen_calls = []
+    bot._answer = lambda room_id, event_id, call, quiet=False: seen_calls.append(call)
+    store.add_event("$h1", ROOM, "@alice:example", fish_bot.now_ms(), "@大肥魚 可以加进issue吗", "m.text", backfilled=False)
+    bot.chat(ROOM, "$h1", fish_bot.Call(mode="auto", prompt="可以加进issue吗"), sender="@alice:example")
+    assert len(seen_calls) == 1
+    assert "每日任务连胜" in seen_calls[0].prompt
 
 
 

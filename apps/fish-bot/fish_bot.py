@@ -2376,7 +2376,8 @@ def _decision_from_dict(data: dict[str, Any]) -> Decision:
     )
 
 
-def parse_decision(raw: str, open_issues: Iterable[IssueRef], *, allowed_repos: Iterable[str] = ()) -> Decision:
+def parse_decision(raw: str, open_issues: Iterable[IssueRef], *, allowed_repos: Iterable[str] = (),
+                   allow_empty_reply: bool = False) -> Decision:
     """Validate a model answer. A bad shape is refused, not patched into an issue."""
     data = _json_object(raw)
     if not isinstance(data.get("open"), bool):
@@ -2390,9 +2391,9 @@ def parse_decision(raw: str, open_issues: Iterable[IssueRef], *, allowed_repos: 
     allowed = set(allowed_repos)
     if repo and (not REPO.fullmatch(repo) or (allowed and repo not in allowed)):
         repo = ""
-    if not reply.strip():
-        raise ValueError("reply is empty")
     decision = _decision_from_dict(data)
+    if not reply.strip() and not (allow_empty_reply and not decision.open and not comment.strip()):
+        raise ValueError("reply is empty")
     if decision.open and (not title.strip() or not body.strip()):
         raise ValueError("an open decision needs a title and a body")
     numbers = {issue.number for issue in open_issues}
@@ -3652,7 +3653,8 @@ class Gemini(Model):
                 content = _interaction_text(answer)
                 if not content.strip():
                     raise TypeError("the answer has no message content")
-                return parse_decision(content, open_issues, allowed_repos=repos)
+                return parse_decision(content, open_issues, allowed_repos=repos,
+                                      allow_empty_reply=(call.mode == "noticed"))
             except SpendError:
                 raise
             except (TypeError, ValueError, ModelError) as error:
@@ -4803,6 +4805,8 @@ class Lookup:
         return value
 
     def _run(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
+        if name.strip().lower() in ("", "null", "none", "json", "json_output", "output", "response"):
+            raise ValueError(f"no tool named {name}; return your final JSON response directly without calling a tool")
         def text(key: str, *, limit: int = 256, required: bool = True, strip: bool = True) -> str:
             value = args.get(key, "")
             if not isinstance(value, str) or (required and not (value.strip() if strip else value)) or len(value) > limit:
@@ -5272,6 +5276,7 @@ class Bot:
         self._call_pause = CALL_PAUSE
         self._follows: list[float] = []
         self._spoke_at: dict[str, float] = {}
+        self._last_say: dict[str, str] = {}
         self._visits: list[float] = []
         self._told_broke: dict[str, str] = {}
         self._broke_count: dict[str, int] = {}
@@ -6311,7 +6316,9 @@ class Bot:
         self._record_call(sender)
         self._last_answer[room_id] = time.monotonic()
         self.deliver(room_id, everything=True)
-        self._answer(room_id, event_id, Call(mode="draft" if draft else "auto", prompt=prompt, sender=sender))
+        promised = self._last_say.pop(room_id, "")
+        full_prompt = f"{prompt}\n(Your chat reply just promised: {promised})"[:MAX_PROMPT] if promised else prompt
+        self._answer(room_id, event_id, Call(mode="draft" if draft else "auto", prompt=full_prompt, sender=sender))
 
     def _gate(self, task: str, room_name: str, room_topic: str, events: list[sqlite3.Row], names: dict[str, str],
               *, trigger: int | None, images: list[tuple[int, str]]) -> Act | None:
@@ -6470,6 +6477,8 @@ class Bot:
                 # Others spoke after the line she answers, so the answer says which line it is for.
                 reply_to = event_id
             self.perform(room_id, event_id, act, events, task=task, reply_to=reply_to, typed=time.monotonic() - started if shown else 0.0)
+            if act.say:
+                self._last_say[room_id] = " ".join(act.say)
             if act.say or act.react or act.sticker:
                 self._spoke_at[room_id] = time.monotonic()
             if act.say or act.sticker:
