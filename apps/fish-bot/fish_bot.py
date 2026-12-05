@@ -4696,6 +4696,34 @@ COMMUNITY_SITES: dict[str, str] = {
     "jurchen": "https://jurchen.mkpo.li",
 }
 ATLAS_CROP_URL = re.compile(r"https?://glyphatlas\.org/(?:[a-z]{2}(?:-[A-Za-z]{2,4})?/)?crop/([^/?#\s]+)", re.IGNORECASE)
+ROADMAP_JS_URL = "https://raw.githubusercontent.com/mkpoli/glyph-atlas/main/apps/review/src/lib/roadmap.js"
+PROMISED_NOTE_RE = re.compile(r"记下来|記下來|记进|記進|记成|記成|补标|補標|补记|補記|开好|開好|\b(?:noted|filed|logged|recorded)\b", re.IGNORECASE)
+_CJK_FOLD = str.maketrans("库韵广类龙龛鉴汇补书馆图说释经传记录音韵字", "庫韻廣類龍龕鑑彙補書館圖說釋經傳記錄音韻字")
+
+
+def _fold_cjk(text: str) -> str:
+    return text.casefold().translate(_CJK_FOLD)
+
+
+def _parse_roadmap_js(text: str) -> list[dict[str, str]]:
+    """Extract curated {title, edition, source, status} entries from apps/review/src/lib/roadmap.js."""
+    entries: list[dict[str, str]] = []
+    cur_title = ""
+    for line in text.splitlines():
+        tm = re.search(r"title:\s*'([^']+)'", line)
+        if tm and "editions:" in line:
+            cur_title = tm.group(1)
+        em = re.search(r"edition:\s*'([^']+)'", line)
+        if em:
+            sm = re.search(r"status:\s*'([^']+)'", line)
+            srcm = re.search(r"source:\s*'([^']+)'", line)
+            entries.append({
+                "title": cur_title,
+                "edition": em.group(1),
+                "source": srcm.group(1) if srcm else "",
+                "status": sm.group(1) if sm else "planned",
+            })
+    return entries
 MICROLINK_URL = "https://api.microlink.io/"
 SCREENSHOT_HOSTS = ("glyphatlas.org", "mkpo.li", "github.com")
 SCREENSHOT_MAX_BYTES = 8 * 1024 * 1024
@@ -4865,6 +4893,7 @@ class Lookup:
         self.allow_roadmap_submit = False
         self.pending_images: list[tuple[bytes, str, str, int, int]] = []
         self._screenshots: list[float] = []
+        self._roadmap_cache: tuple[float, list[dict[str, str]]] = (0.0, [])
         self.community = community
         self.here = ""
         self.rooms = rooms
@@ -5239,6 +5268,20 @@ class Lookup:
             "note": "Screenshot queued and will be posted automatically with your reply.",
         }
 
+    def _roadmap_entries(self) -> list[dict[str, str]]:
+        """Cached curated Roadmap entries from roadmap.js (refreshed every 10 minutes)."""
+        at, cached = self._roadmap_cache
+        if cached and time.monotonic() - at < 600:
+            return cached
+        with contextlib.suppress(ModelError, ValueError, OSError):
+            status, _, raw = _site_get(ROADMAP_JS_URL, timeout=10.0)
+            if status == 200 and raw:
+                entries = _parse_roadmap_js(raw.decode("utf-8", errors="replace"))
+                if entries:
+                    self._roadmap_cache = (time.monotonic(), entries)
+                    return entries
+        return cached
+
     def _site_state(self, site: str, kind: str, query: str) -> dict[str, Any]:
         if site == "all":
             sites = []
@@ -5272,6 +5315,15 @@ class Lookup:
                 ]
                 out: dict[str, Any] = {"site": "glyphatlas", "url": f"{base}/books", "query": query,
                                        "total": data.get("total", len(books)), "books": books}
+                if query:
+                    qfold = _fold_cjk(query)
+                    curated_pub = [
+                        e for e in self._roadmap_entries()
+                        if e["status"] == "published"
+                        and (qfold in _fold_cjk(e["title"]) or qfold in _fold_cjk(e["edition"]) or qfold in _fold_cjk(e["source"]))
+                    ][:20]
+                    if curated_pub:
+                        out["curated_editions"] = curated_pub
                 if query and not books:
                     with contextlib.suppress(ModelError, ValueError, OSError):
                         summary = _site_json(f"{base}/layers/summary")
@@ -5300,9 +5352,18 @@ class Lookup:
                 return {"site": "glyphatlas", "query": query, "items": items}
             if kind == "roadmap":
                 col = _site_json(f"{base}/atlas/collection/status")
+                curated = self._roadmap_entries()
+                proposals: list[dict[str, Any]] = []
+                with contextlib.suppress(ModelError, ValueError, OSError):
+                    pdata = _site_json(f"{base}/api/roadmap/submissions?limit=100", timeout=10.0)
+                    if isinstance(pdata, dict) and isinstance(pdata.get("items"), list):
+                        proposals = [it for it in pdata["items"] if isinstance(it, dict)]
                 out_rm: dict[str, Any] = {
                     "site": "glyphatlas",
                     "url": f"{base}/roadmap",
+                    "total_curated_editions": len(curated),
+                    "published_curated_editions": sum(1 for e in curated if e["status"] == "published"),
+                    "community_proposals_total": len(proposals),
                     "collection": {
                         "phase": col.get("phase"),
                         "total": col.get("total"),
@@ -5317,6 +5378,22 @@ class Lookup:
                     },
                 }
                 if query:
+                    qfold = _fold_cjk(query)
+                    c_hits = [
+                        e for e in curated
+                        if qfold in _fold_cjk(e["title"]) or qfold in _fold_cjk(e["edition"]) or qfold in _fold_cjk(e["source"])
+                    ]
+                    p_hits = [
+                        {"title": p.get("title"), "edition": p.get("edition"), "status": p.get("status"),
+                         "credit": (p.get("credit") or {}).get("name") if isinstance(p.get("credit"), dict) else None}
+                        for p in proposals
+                        if qfold in _fold_cjk(str(p.get("title") or "")) or qfold in _fold_cjk(str(p.get("edition") or ""))
+                    ]
+                    out_rm["query"] = query
+                    out_rm["matched_count"] = len(c_hits) + len(p_hits)
+                    out_rm["curated_matches"] = c_hits[:25]
+                    if p_hits:
+                        out_rm["community_matches"] = p_hits[:15]
                     qs = urllib.parse.urlencode({"q": query, "limit": 15})
                     with contextlib.suppress(ModelError, ValueError, OSError):
                         bdata = _site_json(f"{base}/atlas/books?{qs}")
@@ -6696,11 +6773,12 @@ class Bot:
         if act is not None and (act.issue or act.pr):
             self._to_desk(room_id, event_id, call.prompt, sender, draft=act.pr)
         elif act is not None and act.feedback:
-            self._notice(room_id, event_id, call.prompt)
+            self._notice(room_id, event_id, call.prompt, direct=True)
 
-    def _notice(self, room_id: str, event_id: str, prompt: str) -> None:
-        """Hand feedback nobody asked to have filed to the issue desk: seldom, from the money for
-        unasked work, and silent unless an issue comes of it or one is open already."""
+    def _notice(self, room_id: str, event_id: str, prompt: str, *, direct: bool = False) -> None:
+        """Hand feedback to the issue desk: silent unless an issue is opened, commented, or closed.
+        Direct calls to the bot with feedback bypass the unasked-feedback per-room and interval cooldowns
+        so follow-up remarks right after an issue is filed are appended instead of silently dropped."""
         if self.github is None or not self.config.file_feedback:
             return
         try:
@@ -6709,15 +6787,21 @@ class Bot:
             times = [at for at in read["times"] if now - at < 86_400_000]
             last = read["rooms"].get(room_id, 0)
             filed = self.store.last_issue_at()
-            if (len(times) >= NOTICES_PER_DAY or now - last < NOTICE_ROOM_SECONDS * 1000
-                    or self.store.issues_today(local_day(now)) >= self.config.max_issues_per_day - ISSUES_KEPT_FOR_ASKS
-                    or (filed and now - filed < ISSUE_INTERVAL_SECONDS * 1000)):
+            promised = self._last_say.pop(room_id, "") if direct else ""
+            promised_note = bool(promised and PROMISED_NOTE_RE.search(promised))
+            cooldown_hit = (not promised_note) and (
+                now - last < NOTICE_ROOM_SECONDS * 1000
+                or (filed and now - filed < ISSUE_INTERVAL_SECONDS * 1000)
+            )
+            if (len(times) >= NOTICES_PER_DAY or cooldown_hit
+                    or self.store.issues_today(local_day(now)) >= self.config.max_issues_per_day - ISSUES_KEPT_FOR_ASKS):
                 return
             read["times"] = [*times, now]
             read["rooms"][room_id] = now
             self.store.set_setting("feedback-read", json.dumps(read))
+            full_prompt = f"{prompt}\n(Your chat reply just promised: {promised})"[:MAX_PROMPT] if promised else prompt
             with self.gemini.purse.unasked("feedback"):
-                self._answer(room_id, event_id, Call(mode="noticed", prompt=prompt), quiet=True)
+                self._answer(room_id, event_id, Call(mode="noticed", prompt=full_prompt), quiet=True)
         except SpendError as error:
             log.info("feedback in %s not read: %s", room_id, error)
         except Exception:
