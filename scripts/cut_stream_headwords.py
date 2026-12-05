@@ -53,6 +53,7 @@ from glyph_atlas.schema import (
     Rights,
     Script,
     Unit,
+    UnitRole,
 )
 
 RUN = Path("models/align/runs/collection-v2.yaml")
@@ -73,6 +74,7 @@ class StreamEntry:
     gloss: int
     encoded: bool
     meta: dict
+    role: UnitRole = UnitRole.HEADWORD
 
 
 def read_stream(kind: str, table: Path, edition: str | None = None) -> list[StreamEntry]:
@@ -1182,7 +1184,7 @@ def main() -> int:
         ))
         units.append(Unit(
             id=f"{line_id}:0", document_id=doc_id, page_id=page_id, line_id=line_id, seq=0,
-            box=box, text_source=entry.char,
+            box=box, role=entry.role, text_source=entry.char,
             unicode=f"U+{ord(entry.char):04X}" if entry.encoded else None,
             classification=Classification.IDENTIFIED if entry.encoded else Classification.UNIDENTIFIED,
             script=Script.HAN, method="detect-align", review=ReviewState.MACHINE,
