@@ -5,6 +5,7 @@ import { keyText } from '$lib/codePoints.js'
 import { localize } from '$lib/i18n.svelte.js'
 import { hasCharacterPage, pointOf } from '$lib/issues.js'
 import { KEPT, frequent } from '$lib/frequentRuns.js'
+import { styleParam } from '$lib/style.js'
 
 const GROUPS = ['all', 'kana', 'kanji', 'hangul', 'gugyeol', 'tangut', 'seal']
 /** How long the homepage waits on one of its own reads before the view loads it itself. */
@@ -21,18 +22,19 @@ const READ_TIMEOUT = 15000
 export async function load({ fetch, params, url }) {
   const q = url.searchParams.get('q')?.trim() ?? '', grapheme = url.searchParams.get('grapheme') ?? '', work = url.searchParams.get('work') ?? ''
   const group = GROUPS.includes(url.searchParams.get('group')) ? url.searchParams.get('group') : 'all'
+  const style = styleParam(url.searchParams.get('style') ?? '')
   const display = { reviewed: url.searchParams.get('reviewed') ?? '', withheld: url.searchParams.get('withheld') ?? '', layout: url.searchParams.get('layout') ?? '', ink: url.searchParams.get('ink') ?? '' }
   const withheldShown = display.withheld === 'show'
   // One character, by itself or by code point, has a page of its own.
   const written = keyText(q) ?? q
   const point = hasCharacterPage(written) ? pointOf(written) : null
-  if (point) redirect(307, localize(characterAddress(point, display), params.lang))
+  if (point) redirect(307, localize(characterAddress(point, { style, ...display }), params.lang))
   const seed = shuffleSeed()
-  const sampled = !q && !grapheme && !work, bare = sampled && group === 'all'
+  const sampled = !q && !grapheme && !work, bare = sampled && group === 'all' && !style
   const [result, collection, runs, groupStats] = await Promise.all([
     // The rows are on the path to the first byte, so a collection that stalls must not hold the page
     // open: the view loads and reports them itself, with the same filters.
-    sampled ? null : catalogue({ q, grapheme, document: work, group, state: 'all', withheld: withheldShown ? 'show' : null, seed, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) }).catch(() => null),
+    sampled ? null : catalogue({ q, grapheme, document: work, group, style, state: 'all', withheld: withheldShown ? 'show' : null, seed, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) }).catch(() => null),
     request('/atlas/collection/status', undefined, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) }).catch(() => null),
     // The most frequent pairs, shown above the collection; the view reads them itself if they do not come.
     bare ? frequent('pair', { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) }).then(items => items.slice(0, KEPT)).catch(() => null) : null,
@@ -41,8 +43,8 @@ export async function load({ fetch, params, url }) {
   // A key of a grapheme's member leads to the grapheme, which the listing names.
   const named = grapheme && result?.head
   if (named && named !== grapheme) {
-    const [path, query] = collectionAddress({ q, grapheme: named, work, group, ...display }).split('?')
+    const [path, query] = collectionAddress({ q, grapheme: named, work, group, style, ...display }).split('?')
     redirect(307, localize(path, params.lang) + (query ? '?' + query : ''))
   }
-  return { explore: { seed, q, grapheme, work, group, withheldShown, collection, result, runs, groupStats } }
+  return { explore: { seed, q, grapheme, work, group, style, withheldShown, collection, result, runs, groupStats } }
 }
