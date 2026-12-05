@@ -19,6 +19,7 @@ import { RankingError, parseRankingKind, purgeRankingCache, ranking, rankingMe }
 import { connections } from './connections';
 import { userAwards } from './awards';
 import { FreezeError, freezeToday, userDailyTasks } from './dailyTasks';
+import { createRoadmapSubmission, isRoadmapBot, listRoadmapSubmissions, previewRoadmapSubmission, RoadmapSubmissionError } from './roadmapSubmissions';
 import { userNotifications } from './notifications';
 import { PreferencesError, getPreferences, markNotificationsSeen, updatePreferences } from './preferences';
 import { flagCorpus, flaggedCorpus, reject, reviewerActors, reviewers, submissions } from './routes/admin';
@@ -113,6 +114,29 @@ const routes = {
       if(request.method==='GET'&&path==='/api/community')return await communityCounts(env,ctx,url);
       // Recent messages from the community's public rooms, for people who have not signed in (`preview.ts`).
       if(request.method==='GET'&&path==='/api/preview')return await communityPreview(env,ctx,url);
+      // Roadmap IIIF preview & submission: accepts either a signed-in non-anonymous browser session
+      // or a constant-time verified `Authorization: Bearer <ROADMAP_BOT_TOKEN>` (for fish-bot).
+      if(request.method==='POST'&&(path==='/api/roadmap/submissions/preview'||path==='/api/roadmap/submissions')){
+        const bot=isRoadmapBot(request,env as Env&{ROADMAP_BOT_TOKEN?:string});
+        let submitter:string|null=null;
+        if(!bot){
+          const origin=request.headers.get('origin');
+          if(origin&&origin!==url.origin)throw new Problem(403,'Use the roadmap page on this site.');
+          const me=await viewer(env,request,true);
+          if(!me||me.anonymous)throw new Problem(401,'Sign in to propose a roadmap document.');
+          submitter=me.id;
+        }
+        const {success}=await env.CLAIMS.limit({key:`iiif:${addressKey(request.headers.get('cf-connecting-ip'))}`});
+        if(!success)throw new Problem(429,'Too many IIIF requests at once. Wait a minute and try again.');
+        try{
+          const input=await body(request);
+          if(path==='/api/roadmap/submissions/preview'){
+            return json(await previewRoadmapSubmission(env,input.url),200,{'cache-control':'private, no-store'});
+          }
+          return json({item:await createRoadmapSubmission(env,submitter,input)},201,{'cache-control':'private, no-store'});
+        }
+        catch(error){if(error instanceof RoadmapSubmissionError)throw new Problem(error.status,error.message,error.extra);throw error}
+      }
       if(request.method==='POST'){
         // Every write is made by the user the request is signed in as; a browser starts an anonymous
         // session before its first one.
@@ -221,6 +245,9 @@ const routes = {
         const me=await viewer(env,request);
         if(!me)return json({enabled:false,timezone:'UTC',today:'',tasks:[],active_days_30d:0,active_days_week:0,current_run:0},200,{'cache-control':'private, no-store'});
         return json(await userDailyTasks(env,me.id),200,{'cache-control':'private, no-store'});
+      }
+      if(path==='/api/roadmap/submissions'){
+        return json({items:await listRoadmapSubmissions(env,integer(q,'limit',100,200))},200,{'cache-control':'no-cache'});
       }
       if(path==='/atlas/history')return json(await history(env,q,(await viewer(env,request))?.id??null,{text,integer}));
       const run=await runsRoute(env,ctx,url);
