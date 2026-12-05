@@ -2,15 +2,14 @@ import { describe, expect, it } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { drawn, loadDrawing } from '../src/lib/ids.js'
 
-// A stand-in for the browser's image: a drawing loads unless its URL is listed as missing.
+// A stand-in for fetch: a drawing loads with 200 image/svg+xml unless its URL is listed as missing (204).
 const requested = [], missing = new Set()
-globalThis.Image = class {
-  set src(url) {
-    requested.push(url)
-    queueMicrotask(() => missing.has(url) ? this.onerror?.() : this.onload?.())
-  }
+globalThis.fetch = async url => {
+  requested.push(url)
+  if (missing.has(url)) return new Response(null, { status: 204 })
+  return new Response('<svg xmlns="http://www.w3.org/2000/svg"/>', { status: 200, headers: { 'content-type': 'image/svg+xml' } })
 }
-const address = text => `/atlas/ids/${createHash('sha256').update(text.normalize('NFC')).digest('hex')}.svg`
+const address = text => `/atlas/ids/${createHash('sha256').update(text.normalize('NFC')).digest('hex')}.svg?optional=1`
 
 describe('a description drawing', () => {
   it('is served under the sha256 of the NFC text and loads once a page', async () => {
