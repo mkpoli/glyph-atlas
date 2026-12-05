@@ -116,6 +116,30 @@ copies:
         end: 1644
         kind: publication
         evidence: 國家圖書館（臺北）善本古籍著錄（NCL-01113）
+  - id: ncl-yuan
+    of: 國家圖書館（臺北）藏
+    printing: 元刊本
+    title: 古今韻會舉要（元刊本，國家圖書館藏）
+    kind: commons-pdf
+    file: NCL-01109 古今韻會舉要.pdf
+    repository: https://commons.wikimedia.org/wiki/File:NCL-01109_古今韻會舉要.pdf
+    holder: 國家圖書館（臺北）
+    shelfmark: "NCL-01109"
+    attribution: 國家圖書館（臺北）藏元刊本《古今韻會舉要》（Wikimedia Commons NCL-01109）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:NCL-01109_古今韻會舉要.pdf
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 1.0
+    pitch: [28, 70]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 元刊本
+        start: 1297
+        end: 1368
+        kind: publication
+        evidence: https://commons.wikimedia.org/wiki/File:NCL-01109_古今韻會舉要.pdf
 dating:
   - literal: 元大德元年丁酉（1297）熊忠舉要成書
     start: 1297

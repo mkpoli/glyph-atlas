@@ -2237,7 +2237,7 @@ def test_a_called_turn_looks_something_up_before_it_answers(tmp_path, monkeypatc
                     bot_user_id=USER, lookup=lookup, on_step=lambda: steps.append(1))
     assert act.say == ("It is a script.",) and steps == [1] and web.queries == ["Tangut script"]
     assert [tool["name"] for tool in bodies[0]["tools"]] == [
-        "web_search", "read_page", "characters", "unicode", "search_chat", "site_state", "recall",
+        "web_search", "read_page", "characters", "unicode", "ids_lookup", "search_chat", "site_state", "recall",
     ]
     assert bodies[1]["previous_interaction_id"] == "v1_r1"
     assert bodies[1]["input"][0]["type"] == "function_result"
@@ -5384,6 +5384,58 @@ def test_screenshot_page_tool_host_guard_and_matrix_upload(tmp_path, monkeypatch
     assert len(img_msgs) == 1
     assert img_msgs[0]["info"]["w"] == 2400 and img_msgs[0]["info"]["h"] == 1800
     assert img_msgs[0]["url"].startswith("mxc://")
+
+
+def test_ids_lookup_encoded_unencoded_decompose_components_and_characters_enrichment(tmp_path):
+    lookup = fish_bot.Lookup(FakeWeb(), FakeGitHub(), fish_bot.Store(tmp_path / "ids.sqlite3"), owner="mkpoli")
+    assert any(spec["name"] == "ids_lookup" for spec in lookup.specs())
+
+    # 1. Encoded IDS: ⿰惠羽 -> U+2E2CD (𮋍)
+    enc = lookup.run("ids_lookup", {"query": "⿰惠羽"})
+    assert enc["mode"] == "ids" and enc["encoded"] is True
+    assert any(m["code_point"] == "U+2E2CD" and m["char"] == "𮋍" for m in enc["exact_matches"])
+
+    # 2. Unencoded IDS: ⿰山凡
+    unenc = lookup.run("ids_lookup", {"query": "⿰山凡"})
+    assert unenc["mode"] == "ids" and unenc["encoded"] is False and unenc["exact_matches"] == []
+
+    # 3. Single-character decomposition: 魚
+    dec = lookup.run("ids_lookup", {"query": "魚"})
+    assert dec["mode"] == "decompose" and dec["code_point"] == "U+9B5A"
+    assert any("田" in seq for seq in dec["ids"])
+
+    # 4. Component search: 山凡
+    comp = lookup.run("ids_lookup", {"query": "山凡"})
+    assert comp["mode"] == "components" and len(comp["matches"]) > 0
+
+    # 5. characters tool is automatically enriched with IDS decompositions.
+    ch = lookup.run("characters", {"text": "魚"})
+    assert ch["characters"][0]["code_point"] == "U+9B5A"
+    assert ch["characters"][0].get("ids")
+
+
+def test_site_state_rare_public_search_and_glyphatlas_roadmap(tmp_path, monkeypatch):
+    def fake_json(url, **_):
+        if "rare.glyphatlas.org/api/records" in url:
+            return [{"id": 5253, "ids": "⿰惠羽", "layout": None}]
+        if "/atlas/collection/status" in url:
+            return {"phase": "discovering", "total": 12951, "completed": 12839, "pending": 0, "pages": 264594,
+                    "updated_at": "2026-12-05T00:00:00Z", "additions": [{"title": "類篇", "box_count": 57910}]}
+        if "/atlas/books" in url:
+            return {"total": 1, "books": [{"id": "lp:1", "title": "類篇", "page_count": 40, "box_count": 57910, "dating": {}}]}
+        raise AssertionError(f"unexpected url: {url}")
+
+    monkeypatch.setattr(fish_bot, "_site_json", fake_json)
+    monkeypatch.setattr(fish_bot, "_site_probe", lambda name, base: {"site": name, "url": base, "status": 200, "ok": True})
+
+    lookup = fish_bot.Lookup(FakeWeb(), FakeGitHub(), fish_bot.Store(tmp_path / "ss.sqlite3"), owner="mkpoli")
+    rare = lookup.run("site_state", {"site": "rare", "query": "⿰惠羽"})
+    assert rare["ok"] is True
+    assert rare["records"] == [{"id": 5253, "record_id": "R+5253", "ids": "⿰惠羽", "url": "https://rare.glyphatlas.org/R+5253"}]
+
+    rm = lookup.run("site_state", {"site": "glyphatlas", "kind": "roadmap", "query": "類篇"})
+    assert rm["collection"]["completed"] == 12839
+    assert rm["published_matches"][0]["title"] == "類篇"
 
 
 def test_submit_roadmap_iiif_rights_gate_duplicate_and_submission(tmp_path, monkeypatch):
