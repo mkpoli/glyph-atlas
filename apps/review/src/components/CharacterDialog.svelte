@@ -35,7 +35,7 @@
   import { fromEdit, redrawable, toSource as pageToSource } from '../lib/cropBox.js'
   import { graphemeOf, setGrapheme } from '../lib/cropGraphemes.js'
   import { arity } from '../lib/ids.js'
-  import { claimedGrapheme, defaultFormForGraphemeClaim, graphemeChar, graphemeSuggestions, isUnassigned, readAs } from '../lib/identity.js'
+  import { claimedGrapheme, defaultFormForGraphemeClaim, graphemeChar, graphemeSuggestions, isGraphemeUnknown, isUnassigned, readAs } from '../lib/identity.js'
   import AdvanceSwitch from './AdvanceSwitch.svelte'
   import ShortcutsHelp from './ShortcutsHelp.svelte'
   import { signedInUser, useSession } from '../lib/session.svelte.js'
@@ -414,8 +414,10 @@
   async function unread(crop, character, current) {
     const me = signedInUser()?.id, own = me && character ? crop.grapheme_claim?.values.find(value => value.by?.includes(me)) : null
     if (!own) return
-    const [named, read] = await Promise.all([graphemeOf({ char: character }), graphemeOf({ char: own.char })])
-    if (named.code_point === read.code_point) return
+    if (own.char) {
+      const [named, read] = await Promise.all([graphemeOf({ char: character }), graphemeOf({ char: own.char })])
+      if (named.code_point === read.code_point) return
+    }
     const saved = await setGrapheme(crop, null, crop.own_grapheme)
     changed?.(crop.id, saved, crop)
     if (!closed && current === generation) data = saved
@@ -430,7 +432,7 @@
     if (closed || result.id !== data?.id) return
     // A form chosen among those of the grapheme the crop was read as goes with it; when a new
     // grapheme is claimed, preselect the character the reviewer picked (or fall back to the grapheme head).
-    const graphemeChanged = claimedGrapheme(result) !== claimedGrapheme(data)
+    const graphemeChanged = claimedGrapheme(result) !== claimedGrapheme(data) || isGraphemeUnknown(result) !== isGraphemeUnknown(data)
     if (graphemeChanged) { form = null; base = null }
     data = result; fresh = true
     if (graphemeChanged || (chosenChar && readAs(result))) {
@@ -501,13 +503,13 @@
       </div>
       <div class="inspector-right">
         <div class="inspector-production">{#if productionLabel(data)}<ProductionBadge item={data} />{/if}</div>
-        <div class="inspector-title">{#if naming || !isUnassigned(data)}<CropTitle char={naming ?? data.written_character ?? data.label} script={data.script} reading={data.needs_segmentation || naming ? null : { item: data, disabled: busy || !fresh || !Object.hasOwn(data, 'grapheme_claim'), working: value => busy = value, saved: fieldSaved, suggestions: titleSuggestions }} /><ZiLink character={naming ?? readAs(data)?.char ?? data.written_character ?? data.label} />{:else}<h2 class="unassigned-title copyable">{t('corpus.unassigned')}{#if graphemeChar(data)}<span class="title-grapheme" lang="ja" title={t('chips.grapheme')}>{labelParts(graphemeChar(data)).text}<span lang="zh-Hans">{labelParts(graphemeChar(data)).simplified}</span></span><CopyValue value={graphemeChar(data)} />{/if}</h2>{/if}{#if data.repair?.reason}<span class="repair-note" title={data.repair.reason}>{data.repair.withheld ? t('repair.withheld') : data.repair.verified ? t('repair.checked') : t('repair.machine')}</span>{:else if repairOf(data)?.label === 'no-class'}<span class="repair-note" title={t('repair.reason.noClass')}>{t('repair.noClass')}</span>{/if}{#if data.box_pending}<ReviewState tone="waiting" text={t('character.crop.pending')} />{/if}{#if naming}{:else if data.needs_segmentation}<ReviewState tone="waiting" text={t('corpus.state.needsSplitting')} />{:else if data.state === 'checked' || repairOf(data)?.kind === 'verified'}<ReviewState tone="checked" text={t('state.checked')} />{:else if data.state === 'flagged'}<ReviewState tone="flagged" text={t('state.flagged')} />{:else if data.state === 'hard'}<ReviewState tone="waiting" text={t('state.hard')} />{:else if data.state === 'stale'}<ReviewState tone="waiting" text={t('corpus.state.sourceChanged')} />{:else}<ReviewState text={t('state.unchecked')} />{/if}</div>
+        <div class="inspector-title">{#if naming || !isUnassigned(data)}<CropTitle char={naming ?? data.written_character ?? data.label} script={data.script} reading={data.needs_segmentation || naming ? null : { item: data, disabled: busy || !fresh || !Object.hasOwn(data, 'grapheme_claim'), working: value => busy = value, saved: fieldSaved, suggestions: titleSuggestions }} />{#if !isGraphemeUnknown(data) || naming}<ZiLink character={naming ?? readAs(data)?.char ?? data.written_character ?? data.label} />{/if}{:else}<h2 class="unassigned-title copyable">{t('corpus.unassigned')}{#if graphemeChar(data)}<span class="title-grapheme" lang="ja" title={t('chips.grapheme')}>{labelParts(graphemeChar(data)).text}<span lang="zh-Hans">{labelParts(graphemeChar(data)).simplified}</span></span><CopyValue value={graphemeChar(data)} />{/if}</h2>{/if}{#if data.repair?.reason}<span class="repair-note" title={data.repair.reason}>{data.repair.withheld ? t('repair.withheld') : data.repair.verified ? t('repair.checked') : t('repair.machine')}</span>{:else if repairOf(data)?.label === 'no-class'}<span class="repair-note" title={t('repair.reason.noClass')}>{t('repair.noClass')}</span>{/if}{#if data.box_pending}<ReviewState tone="waiting" text={t('character.crop.pending')} />{/if}{#if naming}{:else if data.needs_segmentation}<ReviewState tone="waiting" text={t('corpus.state.needsSplitting')} />{:else if data.state === 'checked' || repairOf(data)?.kind === 'verified'}<ReviewState tone="checked" text={t('state.checked')} />{:else if data.state === 'flagged'}<ReviewState tone="flagged" text={t('state.flagged')} />{:else if data.state === 'hard'}<ReviewState tone="waiting" text={t('state.hard')} />{:else if data.state === 'stale'}<ReviewState tone="waiting" text={t('corpus.state.sourceChanged')} />{:else}<ReviewState text={t('state.unchecked')} />{/if}</div>
         {#if data.source_label != null && (data.needs_segmentation || isUnassigned(data) || (data.written_character ?? data.label) !== data.source_label)}<p class="corpus-source-label">{#if data.needs_segmentation}<span>{t('corpus.characterCount', { count: data.character_count })} · </span>{/if}{t('corpus.sourceLabel', { source: data.source?.corpus === 'codh-full' ? 'CODH' : (data.source?.corpus || t('corpus.genericName')) })} <b lang="ja">{data.source_label}</b> <ZiLink character={data.source_label} compact />{#if !isUnassigned(data) && (data.written_character ?? data.label) !== data.source_label}<span> → <b lang="ja">{data.written_character ?? data.label}</b> · {t('corpus.atlasCorrection')}</span>{/if}</p>{/if}
         {#if !unassigned}<div class="inspector-words">
           {#key data.id + ':' + data.crop_version}<CropReading item={data} outlined={boxes => runBoxes = boxes} disabled={busy || !fresh || unavailable} working={value => busy = value} saved={fieldSaved} />{/key}
         </div>{/if}
         {#if data.origin !== 'corpus' && (issue === 'character' || badCrop)}<LineStrip id={data.id} ready={fresh && loaded} disabled={busy || !fresh} working={value => busy = value} saved={relined} />{/if}
-        {#snippet formBar()}{#if !needsSplit && (!unassigned || graphemeChar(data) || naming)}<CropForm crop={data} {naming} bind:unformed chosen={form ?? naming} onchoose={chooseForm} disabled={busy || !fresh || unavailable} />{/if}<StyleField item={data} chosen={style} onchoose={value => style = value} disabled={busy || !fresh || unavailable} />{/snippet}
+        {#snippet formBar()}{#if !needsSplit && (!unassigned || graphemeChar(data) || naming) && (!isGraphemeUnknown(data) || naming)}<CropForm crop={data} {naming} bind:unformed chosen={form ?? naming} onchoose={chooseForm} disabled={busy || !fresh || unavailable} />{/if}<StyleField item={data} chosen={style} onchoose={value => style = value} disabled={busy || !fresh || unavailable} />{/snippet}
         <CropReview forms={formBar} {issues} onissue={chooseIssue} suggested={suggestedIssue} disabled={busy || !fresh} issuesDisabled={unavailable} onskip={skip}
           targetId={data.id} bind:element={suggestionsElement} {noneSelected} result={suggestions?.candidates?.length || suggestions?.votes?.length ? suggestions : data?.suggestions?.length ? { candidates: data.suggestions } : suggestions} loading={suggesting} contextResult={contextSuggestions} contextLoading={contextSuggesting} label={data.written_character ?? data.label} value={issue === 'character' ? written : correction} onchoose={chooseSuggestion} />
         {#if badCrop && redrawable(data) && (box || !editingBox)}<div class="crop-change">{#if box}{t('character.crop.adjusted')}<button type="button" disabled={busy} onclick={() => box = null}>{t('common.reset')}</button>{:else}<button type="button" class="quiet-link adjust-crop" disabled={busy || editingBox} onclick={beginCrop}>{t('character.crop.adjust')}</button>{/if}</div>{/if}

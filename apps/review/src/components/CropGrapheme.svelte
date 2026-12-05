@@ -8,6 +8,7 @@
   import ScriptText from './ScriptText.svelte'
   import { labelParts } from '$worker/graphemeLabel.ts'
   import { graphemeChoices, graphemeOf, setGrapheme } from '../lib/cropGraphemes.js'
+  import { UNRESOLVED } from '../lib/identity.js'
   import { t } from '../lib/i18n.svelte.js'
   import { signedInUser } from '../lib/session.svelte.js'
 
@@ -24,18 +25,21 @@
   const disputed = $derived(claim?.status === 'disputed')
   const ready = $derived(offered.char === written)
   // The grapheme the crop is filed under: the claimed one, or its character's while nobody has claimed
-  // one or the claims disagree.
-  const current = $derived(claim?.values?.length && !disputed ? claim.values[0].grapheme : ready ? offered.own?.code_point : null)
+  // one or the claims disagree; null while the grapheme is marked unknown.
+  const unknown = $derived(Boolean(claim?.values?.some(v => v.state === UNRESOLVED)))
+  const unknownCurrent = $derived(!disputed && claim?.values?.length === 1 && claim.values[0].state === UNRESOLVED)
+  const current = $derived(unknownCurrent ? null : claim?.values?.length && !disputed ? claim.values[0].grapheme : ready ? offered.own?.code_point : null)
   const me = $derived(signedInUser()?.id ?? null)
   const chips = $derived.by(() => {
     const list = ready ? [offered.own, ...offered.writes].filter(Boolean) : []
-    for (const value of [...(claim?.values ?? []).map(v => ({ char: v.char, code_point: v.grapheme })), ...found])
+    for (const value of [...(claim?.values ?? []).filter(v => v.grapheme).map(v => ({ char: v.char, code_point: v.grapheme })), ...found])
       if (!list.some(chip => chip.code_point === value.code_point)) list.push(value)
     return list
   })
   const suggested = $derived(suggestions.filter(cand => cand?.text && !chips.some(chip => chip.char === cand.text)))
   const claimed = key => Boolean(claim?.values?.some(v => v.grapheme === key))
   const mine = key => Boolean(me && claim?.values?.some(v => v.grapheme === key && v.by?.includes(me)))
+  const mineUnknown = $derived(Boolean(me && claim?.values?.some(v => v.state === UNRESOLVED && v.by?.includes(me))))
 
   // A pick from search finds its grapheme first; nothing else saves until it has. A save shuts the picker.
   async function save(key, picked = null, chosenChar = null) {
@@ -88,6 +92,9 @@
         <ScriptText {...labelParts(chip.char)} titled={false} />
       </button>
     {/each}
+    <button type="button" class="grapheme-chip grapheme-unknown" class:current={unknownCurrent} class:claimed={unknown}
+      aria-pressed={unknownCurrent} disabled={disabled || pending} title={t('grapheme.unknown.title')} aria-label={t('grapheme.unknown.title')}
+      onclick={() => save(mineUnknown ? null : UNRESOLVED)}>？</button>
     {#if disputed}<span class="grapheme-note">{t('grapheme.disputed')}</span>{/if}
   </div>
   {#if suggested.length}
@@ -118,6 +125,7 @@
   .grapheme-chip:not(:disabled):hover{border-color:var(--accent)}
   .grapheme-chip.current{border:2px solid var(--accent);padding:3px 9px;background:var(--accent-light)}
   .grapheme-chip.claimed:not(.current){border-style:dashed;border-color:var(--accent)}
+  .grapheme-chip.grapheme-unknown:not(.current){border-style:dashed;color:var(--muted)}
   .grapheme-note{font-size:12px;color:var(--muted)}
   .grapheme-picker :global(.character-search){width:100%;min-width:0}
   .grapheme-error{font-size:12px;color:var(--wrong)}

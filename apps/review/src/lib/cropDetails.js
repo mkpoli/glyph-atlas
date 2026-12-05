@@ -1,6 +1,7 @@
 import { t, withText } from './i18n.svelte.js'
 import { productionLabel } from '../components/ProductionBadge.svelte'
-import { formNames } from './cropForms.js'
+import { formNames, structureState } from './cropForms.js'
+import { isGraphemeUnknown, UNRESOLVED } from './identity.js'
 import { datingLine } from './dating.js'
 
 /** What a record says about its own reliability, in one badge: withheld, machine, outside the classifier's classes, or confirmed.
@@ -46,7 +47,9 @@ export function cropDetails(item) {
   // take, the crop still filed under its label. Competing forms are named together.
   const names = formNames(item.form)
   const written = names.length && names.join(' / ') !== item.label ? withText('written.detail', 'form', { form: names.join(' / ') }) : null
-  return [written, productionLabel(item), state, origin,
+  const unknown = isGraphemeUnknown(item) ? t('grapheme.unknown')
+    : !names.length && structureState(item) === UNRESOLVED ? t('form.structureUnknown') : null
+  return [unknown, written, productionLabel(item), state, origin,
     [work, page].filter(Boolean).join(' · ') || null, datingLine(item), typeof item.source === 'string' ? item.holder : (item.source?.holder ?? item.holder)]
     .filter(Boolean)
 }
