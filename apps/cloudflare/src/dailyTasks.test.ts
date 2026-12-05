@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { readdirSync, readFileSync } from 'node:fs';
 import { d1 } from './forms.test';
-import { computeRun, localDateKey, userDailyTasks } from './dailyTasks';
+import { computeRun, FreezeError, freezeToday, localDateKey, resolveStreakWithFreezes, userDailyTasks } from './dailyTasks';
 import { updatePreferences } from './preferences';
 
 function migrated(dir: string) {
@@ -76,6 +76,82 @@ describe('daily tasks and active days with per-user timezone', () => {
 
     expect(computeRun(new Set(['2026-12-03', '2026-12-02']), '2026-12-04')).toBe(2);
     expect(computeRun(new Set(['2026-12-01']), '2026-12-04')).toBe(0);
+  });
+
+  it('auto-applies streak freezes across bridgeable gaps without wasting them on unbridgeable gaps', async () => {
+    // 1-day gap bridged by 1 freeze; frozen day preserves count without incrementing it.
+    const bridged = resolveStreakWithFreezes(new Set(['2026-12-02', '2026-12-03']), [], 2, '2026-12-05');
+    expect(bridged.autoFrozen).toEqual(['2026-12-04']);
+    expect(bridged.available).toBe(1);
+    expect(bridged.streak).toBe(2);
+
+    // 3-day gap with only 2 freezes: unbridgeable -> do not waste freezes.
+    const unbridgeable = resolveStreakWithFreezes(new Set(['2026-12-01']), [], 2, '2026-12-05');
+    expect(unbridgeable.autoFrozen).toEqual([]);
+    expect(unbridgeable.available).toBe(2);
+    expect(unbridgeable.streak).toBe(0);
+
+    // End-to-end with D1 persistence, best_streak, 14-day calendar, and manual freezeToday.
+    const { atlas, env } = setup();
+    const dec3 = Date.parse('2026-12-03T10:00:00.000Z');
+    const dec2 = Date.parse('2026-12-02T10:00:00.000Z');
+    atlas.exec(`
+      INSERT INTO submissions(id,key,actor,request,response,at,undone) VALUES
+        (1,'s1',1,'{}','{}',${dec2},0),
+        (2,'s2',1,'{}','{}',${dec3},0);
+    `);
+
+    const dec5Now = Date.parse('2026-12-05T10:00:00.000Z');
+    const res = await userDailyTasks(env, 'u1', dec5Now);
+    expect(res.auto_frozen).toEqual(['2026-12-04']);
+    expect(res.freezes_available).toBe(1);
+    expect(res.current_run).toBe(2);
+    expect(res.best_streak).toBe(2);
+    expect(res.days.length).toBe(14);
+    expect(res.days.find(d => d.date === '2026-12-04')?.status).toBe('frozen');
+    expect(res.days.find(d => d.date === '2026-12-03')?.status).toBe('active');
+    expect(res.days.find(d => d.date === '2026-12-05')?.status).toBe('empty');
+
+    // Manual freezeToday consumes the remaining freeze and marks today as frozen.
+    const frozen = await freezeToday(env, 'u1', dec5Now);
+    expect(frozen.frozen_today).toBe(true);
+    expect(frozen.freezes_available).toBe(0);
+    expect(frozen.days.find(d => d.date === '2026-12-05')?.status).toBe('frozen');
+
+    // Idempotent if already frozen today.
+    const again = await freezeToday(env, 'u1', dec5Now);
+    expect(again.frozen_today).toBe(true);
+    expect(again.freezes_available).toBe(0);
+
+    // Next day with 0 freezes left cannot freeze manually.
+    const dec6Now = Date.parse('2026-12-06T10:00:00.000Z');
+    await expect(freezeToday(env, 'u1', dec6Now)).rejects.toThrow(FreezeError);
+  });
+
+  it('refills a streak freeze after 7 active days and cascades on user delete', async () => {
+    const { atlas, accounts, env } = setup();
+    const days = ['2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03'];
+    days.forEach((d, i) => {
+      atlas.exec(`INSERT INTO submissions(id,key,actor,request,response,at,undone) VALUES(${i + 1},'s${i + 1}',1,'{}','{}',${Date.parse(`${d}T10:00:00.000Z`)},0)`);
+    });
+    // Start with 0 freezes and missed Dec 4 -> refill grants +1 on Dec 5? Wait: refill happens after gap check,
+    // so set available=1 -> auto-freezes Dec 4 (drops to 0), then refills +1 because active30 >= 7!
+    accounts.prepare(`INSERT INTO streak_freezes(user,available,best_streak,frozen_dates,last_refill_at,updated_at) VALUES(?,?,?,?,?,?)`)
+      .run('u1', 1, 5, '[]', null, '2026-12-03T00:00:00.000Z');
+
+    const res = await userDailyTasks(env, 'u1', Date.parse('2026-12-05T10:00:00.000Z'));
+    expect(res.auto_frozen).toEqual(['2026-12-04']);
+    expect(res.current_run).toBe(8);
+    expect(res.best_streak).toBe(8);
+    expect(res.freezes_available).toBe(1); // 1 - 1 (auto-freeze) + 1 (refill) = 1
+
+    const freezePlan = (accounts.query('EXPLAIN QUERY PLAN SELECT available,best_streak,frozen_dates,last_refill_at FROM streak_freezes WHERE user=?').all('u1') as { detail: string }[])
+      .map(r => r.detail).join(' | ');
+    expect(freezePlan).toContain('PRIMARY KEY');
+
+    accounts.exec(`PRAGMA foreign_keys = ON; DELETE FROM "user" WHERE id='u1';`);
+    const left = accounts.query('SELECT COUNT(*) AS n FROM streak_freezes WHERE user=?').get('u1') as { n: number };
+    expect(left.n).toBe(0);
   });
 
   it('uses existing actor/time indexes without full table scans', () => {
