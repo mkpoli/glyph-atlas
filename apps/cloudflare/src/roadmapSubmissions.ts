@@ -74,6 +74,35 @@ type SubmissionRow = {
 
 const MAX_LIST = 200;
 
+/** Constant-time comparison of two UTF-8 strings (avoids early exit on byte mismatch). */
+function timingSafeEqualString(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const ab = enc.encode(a);
+  const bb = enc.encode(b);
+  if (ab.byteLength !== bb.byteLength) return false;
+  let diff = 0;
+  for (let i = 0; i < ab.byteLength; i++) diff |= ab[i] ^ bb[i];
+  return diff === 0;
+}
+
+/** Verify `Authorization: Bearer <env.ROADMAP_BOT_TOKEN>` in constant time for chat-bot submissions. */
+export function isRoadmapBot(request: Request, env: Env & { ROADMAP_BOT_TOKEN?: string }): boolean {
+  const expected = typeof env.ROADMAP_BOT_TOKEN === 'string' ? env.ROADMAP_BOT_TOKEN.trim() : '';
+  if (!expected) return false;
+  const authHeader = request.headers.get('authorization') ?? '';
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  if (!match?.[1]) return false;
+  return timingSafeEqualString(match[1].trim(), expected);
+}
+
+/** Match an exact non-anonymous display name in ACCOUNTS when unambiguous (exactly 1 user). */
+async function matchUserByDisplayName(env: Env, creditName: string): Promise<string | null> {
+  const res = await env.ACCOUNTS.prepare(
+    `SELECT id FROM "user" WHERE name=? AND name NOT LIKE 'anon-%' LIMIT 2`,
+  ).bind(creditName).all<{ id: string }>();
+  return res.results.length === 1 ? res.results[0].id : null;
+}
+
 function cleanOptionalText(raw: unknown, maxLen: number): string | null {
   if (raw == null) return null;
   const s = String(raw).trim();
@@ -191,10 +220,12 @@ export async function previewRoadmapSubmission(
   return { ...manifest, duplicate };
 }
 
-/** Validate an IIIF manifest URL, enforce duplicate checks, and store the Roadmap proposal with user credit. */
+/** Validate an IIIF manifest URL, enforce duplicate checks, and store the Roadmap proposal with user credit.
+ *  When `userId` is null (authenticated via `ROADMAP_BOT_TOKEN`), accepts an optional `credit_name` (max 100 chars),
+ *  auto-linking `submitted_by` if an unambiguous non-anonymous display name matches in ACCOUNTS. */
 export async function createRoadmapSubmission(
   env: Env,
-  userId: string,
+  userId: string | null,
   input: Record<string, unknown>,
   fetcher: typeof fetch = fetch,
 ): Promise<RoadmapSubmissionItem> {
@@ -210,6 +241,8 @@ export async function createRoadmapSubmission(
   const holder = cleanOptionalText(input.holder, 200) ?? preview.holder;
   const stage = parseStage(input.stage);
   const note = cleanOptionalText(input.note, 1000);
+  const creditName = userId === null ? cleanOptionalText(input.credit_name, 100) : null;
+  const submittedBy = userId ?? (creditName ? await matchUserByDisplayName(env, creditName) : null);
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
 
@@ -218,7 +251,7 @@ export async function createRoadmapSubmission(
       `INSERT INTO roadmap_submissions
          (id,manifest_url,canonical_url,source_url,title,edition,holder,rights,page_count,
           stage,status,note,submitted_by,credit_name,source_key,created_at,updated_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?, 'planned', ?, ?, NULL, NULL, ?, ?)`,
+       VALUES (?,?,?,?,?,?,?,?,?,?, 'planned', ?, ?, ?, NULL, ?, ?)`,
     ).bind(
       id,
       preview.manifest_url,
@@ -231,7 +264,8 @@ export async function createRoadmapSubmission(
       preview.page_count,
       stage,
       note,
-      userId,
+      submittedBy,
+      creditName,
       now,
       now,
     ).run();
@@ -256,8 +290,8 @@ export async function createRoadmapSubmission(
     stage,
     status: 'planned',
     note,
-    submitted_by: userId,
-    credit_name: null,
+    submitted_by: submittedBy,
+    credit_name: creditName,
     source_key: null,
     created_at: now,
   }]);

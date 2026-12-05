@@ -12,6 +12,7 @@ import {
 } from './iiifManifest';
 import {
   createRoadmapSubmission,
+  isRoadmapBot,
   listRoadmapSubmissions,
   previewRoadmapSubmission,
   RoadmapSubmissionError,
@@ -165,6 +166,55 @@ describe('roadmap IIIF submissions API', () => {
     atlas.exec(`INSERT INTO books(id,key) VALUES(1,'ndl:2592019')`);
     const bookDup = await previewRoadmapSubmission(env, 'https://dl.ndl.go.jp/pid/2592019', fakeFetch);
     expect(bookDup.duplicate).toEqual({ kind: 'book', key: 'ndl:2592019' });
+  });
+
+  it('authenticates ROADMAP_BOT_TOKEN in constant time and handles bot credit_name matching', async () => {
+    const { accounts, env } = setup();
+    const botEnv = { ...env, ROADMAP_BOT_TOKEN: 'secret-fish-token' } as Env & { ROADMAP_BOT_TOKEN?: string };
+    expect(isRoadmapBot(new Request('https://glyphatlas.org/api/roadmap/submissions', {
+      headers: { authorization: 'Bearer secret-fish-token' },
+    }), botEnv)).toBe(true);
+    expect(isRoadmapBot(new Request('https://glyphatlas.org/api/roadmap/submissions', {
+      headers: { authorization: 'Bearer wrong-token' },
+    }), botEnv)).toBe(false);
+    expect(isRoadmapBot(new Request('https://glyphatlas.org/api/roadmap/submissions'), botEnv)).toBe(false);
+    expect(isRoadmapBot(new Request('https://glyphatlas.org/api/roadmap/submissions', {
+      headers: { authorization: 'Bearer secret-fish-token' },
+    }), env)).toBe(false);
+
+    const fakeFetch = (async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      return new Response(JSON.stringify({
+        '@type': 'sc:Manifest',
+        label: url.includes('111') ? 'Matched Doc' : url.includes('222') ? 'Chat Only Doc' : 'Ambiguous Doc',
+        attribution: '国文学研究資料館',
+        sequences: [{ canvases: [{ '@id': 'c1' }] }],
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }) as typeof fetch;
+
+    // Exact unique non-anonymous display name ("Ada") links submitted_by to u1.
+    const matched = await createRoadmapSubmission(env, null, {
+      url: 'https://kokusho.nijl.ac.jp/biblio/111/manifest',
+      credit_name: 'Ada',
+    }, fakeFetch);
+    expect(matched.credit).toEqual({ user: 'u1', name: 'Ada', image: null, anonymous: false });
+
+    // Unmatched chat contributor stores credit_name with submitted_by = null.
+    const chatOnly = await createRoadmapSubmission(env, null, {
+      url: 'https://kokusho.nijl.ac.jp/biblio/222/manifest',
+      credit_name: '玄晖allen',
+    }, fakeFetch);
+    expect(chatOnly.credit).toEqual({ user: null, name: '玄晖allen', image: null, anonymous: false });
+
+    // Ambiguous duplicate display name leaves submitted_by = null instead of guessing.
+    const at = '2026-12-05T00:00:00.000Z';
+    accounts.prepare(`INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,?,?)`)
+      .run('u2', 'Ada', 'ada2@example.test', at, at);
+    const ambiguous = await createRoadmapSubmission(env, null, {
+      url: 'https://kokusho.nijl.ac.jp/biblio/333/manifest',
+      credit_name: 'Ada',
+    }, fakeFetch);
+    expect(ambiguous.credit).toEqual({ user: null, name: 'Ada', image: null, anonymous: false });
   });
 
   it('uses indexes for listing and duplicate checks without temp b-trees', () => {
