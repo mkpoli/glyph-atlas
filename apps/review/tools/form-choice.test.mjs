@@ -1,5 +1,27 @@
 import { describe, expect, it } from 'bun:test'
-import { characterNamed, namingReview } from '../src/lib/formChoice.js'
+import { characterNamed, graphemeForm, namingReview } from '../src/lib/formChoice.js'
+
+describe('the default form after choosing a grapheme', () => {
+  const choice = { grapheme: 'U+56F3', char: '圖' }
+  const crop = { grapheme_claim: { status: 'asserted', values: [{ grapheme: 'U+56F3', char: '図' }] } }
+  it('keeps the searched character even when another form heads its grapheme', () => {
+    expect(graphemeForm(crop, choice)).toBe('圖')
+  })
+  it('falls back to the grapheme head when no character was supplied', () => {
+    expect(graphemeForm(crop, { grapheme: choice.grapheme })).toBe('図')
+  })
+  it('leaves withdrawals, absent claims and other graphemes without a default', () => {
+    expect(graphemeForm(crop, null)).toBe(null)
+    expect(graphemeForm({}, choice)).toBe(null)
+    expect(graphemeForm(crop, { grapheme: 'U+540E', char: '后' })).toBe(null)
+  })
+  it('defaults only while the selected claim holds', () => {
+    for (const status of ['asserted', 'accepted', 'adjudicated'])
+      expect(graphemeForm({ grapheme_claim: { ...crop.grapheme_claim, status } }, choice)).toBe('圖')
+    for (const status of ['disputed', 'withdrawn', 'unassessed'])
+      expect(graphemeForm({ grapheme_claim: { ...crop.grapheme_claim, status } }, choice)).toBe(null)
+  })
+})
 
 describe('a form chosen on an assigned crop', () => {
   const of = (form, base, issue = null) => characterNamed({ form, base, character: '図', issue })

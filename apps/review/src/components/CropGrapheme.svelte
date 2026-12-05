@@ -11,7 +11,7 @@
   import { t } from '../lib/i18n.svelte.js'
   import { signedInUser } from '../lib/session.svelte.js'
 
-  let { item, disabled = false, working = null, saved = null, close } = $props()
+  let { item, disabled = false, working = null, saved = null, wrong = null, close } = $props()
   let offered = $state({ char: null, own: null, writes: [] }), found = $state([])
   let query = $state(''), error = $state(''), pending = $state(false), root = $state(null)
   const written = $derived(item.written_character ?? item.label ?? '')
@@ -47,10 +47,11 @@
       if (picked) {
         const head = await graphemeOf(picked)
         if (!chips.some(chip => chip.code_point === head.code_point)) found = [...found, head]
-        if (mine(head.code_point)) return
         key = head.code_point
       }
-      saved?.(await setGrapheme(crop, key, ready ? offered.own?.code_point : null), crop)
+      const choice = key ? { grapheme: key, char: picked?.char ?? chips.find(chip => chip.code_point === key)?.char } : null
+      const result = picked && mine(key) ? crop : await setGrapheme(crop, key, ready ? offered.own?.code_point : null)
+      saved?.(result, crop, choice)
       done = true
     } catch (e) { error = e.message }
     finally { pending = false; working?.(false); if (done) close() }
@@ -85,6 +86,7 @@
     {#if disputed}<span class="grapheme-note">{t('grapheme.disputed')}</span>{/if}
   </div>
   <CharacterSearch compact codePoints bind:value={query} label={t('grapheme.find')} placeholder={t('grapheme.find')} onselect={pick} />
+  {#if wrong}<button type="button" class="quiet-link" disabled={disabled || pending} onclick={() => { close(false); wrong() }}>{t('forms.wrongCharacter')}</button>{/if}
   {#if error}<span class="grapheme-error" role="alert">{error}</span>{/if}
 </div>
 

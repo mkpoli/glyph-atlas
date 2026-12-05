@@ -130,14 +130,25 @@ try {
     console.log('PASS a decision overtaken by another write is not shown')
   }
 
-  // Another character is picked from the search; nothing typed is saved as it stands.
-  await browser.key('w')
+  // The title's picker opens the same wrong-character workflow as the problem card.
+  await browser.evaluate('document.querySelector("dialog[open] .glyph-button").click()')
+  await browser.waitFor('!!document.querySelector("dialog[open] .grapheme-picker .quiet-link")')
+  await browser.evaluate('document.querySelector("dialog[open] .grapheme-picker .quiet-link").click()')
+  await browser.waitFor(pressed('character'))
   await browser.waitFor('!!document.querySelector("dialog[open] .suggestion-pick input")')
+  assert(!await browser.evaluate('!!document.querySelector(".grapheme-picker")'), 'the title picker stayed open')
   assert(!await browser.evaluate('!!document.querySelector("dialog[open] .typed-choice")'), 'a free text field is still offered')
-  await browser.evaluate(`(() => { const i = document.querySelector('dialog[open] .suggestion-pick input'); i.focus(); i.value = 'カ'; i.dispatchEvent(new Event('input', { bubbles: true })) })()`)
-  await browser.waitFor(`[...document.querySelectorAll('dialog[open] .suggestion-pick .candidate')].some(c => c.textContent.includes('U+30AB'))`, 20000)
-  await browser.evaluate(`[...document.querySelectorAll('dialog[open] .suggestion-pick .candidate')].find(c => c.textContent.includes('U+30AB')).click()`)
+  await browser.evaluate('document.querySelector("dialog[open] [data-issue=character]").click()')
+
+  // Choosing カ through the title keeps that form, although か heads its grapheme, and enables Save.
+  await browser.evaluate('document.querySelector("dialog[open] .glyph-button").click()')
+  await browser.waitFor('!!document.querySelector("dialog[open] .grapheme-picker input")')
+  await browser.evaluate(`(() => { const i = document.querySelector('dialog[open] .grapheme-picker input'); i.focus(); i.value = 'カ'; i.dispatchEvent(new Event('input', { bubbles: true })) })()`)
+  await browser.waitFor(`[...document.querySelectorAll('dialog[open] .grapheme-picker .candidate')].some(c => c.textContent.includes('U+30AB'))`, 20000)
+  await browser.evaluate(`[...document.querySelectorAll('dialog[open] .grapheme-picker .candidate')].find(c => c.textContent.includes('U+30AB')).click()`)
   await browser.waitFor('document.querySelector("dialog[open] .suggestion-choice.picked")?.textContent.includes("カ")')
+  await browser.waitFor('document.querySelector("dialog[open] .form-chip.chosen[aria-label=カ]")?.getAttribute("aria-pressed") === "true"')
+  await browser.waitFor(ready, 60000)
   await browser.evaluate('document.querySelector(".save-character").click()')
   await browser.waitFor('document.querySelector("dialog[open]") === null', 30000)
   assert(units(config.directory)[id].unicode === 'U+30AB', `the picked character was not saved: ${units(config.directory)[id].unicode}`)

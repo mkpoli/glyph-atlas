@@ -7,6 +7,15 @@
 export const characterNamed = ({ form, base, character, issue, unassigned = false, written = '' }) =>
   form != null && base != null && base !== character && (issue === 'character' ? written === base : !unassigned) ? base : null
 
+/** A grapheme pick defaults to the searched character or the grapheme's own form. A withdrawn or
+ *  disputed claim leaves the form undecided. */
+export function graphemeForm(crop, choice) {
+  const claim = crop.grapheme_claim
+  if (!choice || !['asserted', 'accepted', 'adjudicated'].includes(claim?.status)) return null
+  const held = claim?.values?.find(value => value.grapheme === choice.grapheme)
+  return held ? choice.char || held.char : null
+}
+
 /** The review that names `character` and claims `form` with it, on the pixels and the version the reader saw.
  *  A bad crop stands beside the character, redrawn (`box`) or reported. */
 export function namingReview(crop, { character, form, issues = [], correction = null, box = null }) {
