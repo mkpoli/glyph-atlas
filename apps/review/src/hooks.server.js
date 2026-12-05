@@ -2,7 +2,7 @@ import { env } from '$env/dynamic/private'
 import worker from '../../cloudflare/src/index.ts'
 import { viewer } from '../../cloudflare/src/auth.ts'
 import { PASS_HEADER } from '../../cloudflare/src/rateLimit.ts'
-import { LOCALES, LOCALE_COOKIE, isLocale, localize, negotiate } from '$lib/i18n.svelte.js'
+import { LOCALES, LOCALE_COOKIE, isLocale, loadLocale, localize, negotiate } from '$lib/i18n.svelte.js'
 import { THEME_COOKIE, colorScheme, isTheme, themeColorMedia } from '$lib/theme.js'
 import { TYPEFACE_COOKIE, isTypeface, typefaceSheet } from '$lib/typeface.js'
 
@@ -82,6 +82,7 @@ export async function handle({ event, resolve }) {
   const [, first, ...rest] = pathname.split('/')
   if (isLocale(first)) {
     event.locals.locale = first
+    await loadLocale(first)
     const theme = isTheme(event.cookies.get(THEME_COOKIE)) ? event.cookies.get(THEME_COOKIE) : 'system'
     const typeface = isTypeface(event.cookies.get(TYPEFACE_COOKIE)) ? event.cookies.get(TYPEFACE_COOKIE) : 'sans'
     const response = await resolve(event, { transformPageChunk: ({ html }) => html.replace('%lang%', first).replace('%theme%', theme)
