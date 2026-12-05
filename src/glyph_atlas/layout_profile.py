@@ -137,7 +137,8 @@ def filter_on_page(boxes, page_layout: PageLayout, *, enlarge: int = 1, min_keep
     """Drop detections lying outside `page_layout.page_box` (scanner bed, rulers, color bars)."""
     pb = page_layout.page_box
     kept = []
-    for b in boxes:
+    for item in boxes:
+        b = getattr(item, "box", item)
         if b.w <= 0 or b.h <= 0:
             continue
         bx1, by1, bx2, by2 = b.x / enlarge, b.y / enlarge, (b.x + b.w) / enlarge, (b.y + b.h) / enlarge
@@ -150,7 +151,7 @@ def filter_on_page(boxes, page_layout: PageLayout, *, enlarge: int = 1, min_keep
             / b_area
         )
         if overlap >= 0.5:
-            kept.append(b)
+            kept.append(item)
     return kept if len(kept) >= min_keep else boxes
 
 

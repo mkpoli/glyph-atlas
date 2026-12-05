@@ -102,3 +102,11 @@ def test_filter_on_page_and_character_proposals() -> None:
     props = character_proposals.propose(img, _FakeDetector(), layout=True)
     assert len(props) == 1
     assert (props[0].x, props[0].y) == (300, 200)
+
+    from glyph_atlas.align import Detection as AlignDetection
+    from glyph_atlas.layout_profile import filter_page_detections
+
+    dets = [AlignDetection(box=on_page, score=0.95), AlignDetection(box=off_page, score=0.90)]
+    kept_dets = filter_page_detections(img, dets, "eap140:1-1:1")
+    assert len(kept_dets) == 1
+    assert kept_dets[0].box == on_page
