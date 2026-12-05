@@ -160,7 +160,7 @@ class FakeGemini:
             raise self.error
         return self.act_value
 
-    def decide(self, room_name, room_topic, events, names, call, open_issues):
+    def decide(self, room_name, room_topic, events, names, call, open_issues, *, allowed_repos=()):
         self.calls.append((room_name, room_topic, events, names, call, open_issues))
         if self.error is not None:
             raise self.error
@@ -197,19 +197,20 @@ class FakeGitHub:
     def item(self, repo, number):
         return self.items[number]
 
-    def create_issue(self, title, body, labels):
+    def create_issue(self, title, body, labels, *, repo=None):
         if self.error is not None:
             raise self.error
-        self.created.append((title, body, tuple(labels)))
+        self.created.append((title, body, tuple(labels), repo) if repo else (title, body, tuple(labels)))
+        target = repo or self.repo
         return fish_bot.IssueRef(number=42, title=title, labels=tuple(labels),
-                                 url="https://github.com/mkpoli/glyph-atlas/issues/42")
+                                 url=f"https://github.com/{target}/issues/42")
 
 
 def decision(*, open=True, confidence=0.9, title="Add a test", reply="Test reply",
-             body="## Context\nA test.", labels=("enhancement",), duplicate_of=None, comment=""):
+             body="## Context\nA test.", labels=("enhancement",), duplicate_of=None, comment="", repo=""):
     return fish_bot.Decision(open=open, confidence=confidence, title=title, body=body,
                              labels=labels, reply=reply, reason="Because it is concrete.",
-                             duplicate_of=duplicate_of, comment=comment)
+                             duplicate_of=duplicate_of, comment=comment, repo=repo)
 
 
 in_service = fish_bot.in_service
@@ -4322,6 +4323,17 @@ def test_talk_long_before_a_call_does_not_open_the_compendium(tmp_path):
     assert not bot.lookup.offer_compendium and not bot.lookup.may_write
 
 
+def test_generic_verbs_in_surrounding_chat_do_not_open_compendium(tmp_path):
+    bot, _, store = make_bot(tmp_path)
+    bot.lookup = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False,
+                                 compendium=fish_bot.Compendium("https://rare.example/mcp", store))
+    start = fish_bot.now_ms() - 60_000
+    store.add_event("$c1", ROOM, "@other:example", start, "我訂了晚餐，順便 fix 了一下 CSS", "m.text", backfilled=False)
+    store.add_event("$c2", ROOM, "@asker:example", start + 1, "大肥魚 早安", "m.text", backfilled=False)
+    bot.turn(ROOM, "$c2", task="called")
+    assert not bot.lookup.offer_compendium and not bot.lookup.may_write
+
+
 def test_an_answer_to_a_line_about_the_compendium_opens_it_for_the_replier(tmp_path):
     bot, _, store = make_bot(tmp_path)
     bot.lookup = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False,
@@ -4835,8 +4847,8 @@ def test_jp_fish_nicknames_gate_string_bool_and_whoami_retry(tmp_path):
 
 def test_gemini_failure_falls_back_to_deepseek_and_switches_display_name(tmp_path):
     class FallbackDeepSeek(fish_bot.DeepSeek):
-        def _ask(self, system, text, pictures, *, kind, timeout):
-            return '{"say": "大肥魚代班來啦！"}'
+        def _post(self, body, *, timeout=None, kind="chat"):
+            return {"choices": [{"message": {"role": "assistant", "content": '{"say": "大肥魚代班來啦！"}'}}]}
 
     bot, matrix, store = make_bot(tmp_path, act=act("魚基米在這裡！"))
     names_set: list[str] = []
@@ -4950,6 +4962,34 @@ def test_deepseek_fallback_act_identifies_as_deepseek_not_gemini():
     assert seen and "DeepSeek Flash" in seen[0] and "Gemini 4 Hydrogen" not in seen[0]
 
 
+def test_deepseek_fallback_act_runs_local_free_tools(tmp_path):
+    calls = []
+
+    class ToolDeepSeek(fish_bot.DeepSeek):
+        def _post(self, body, *, timeout=None, kind="chat"):
+            calls.append(body)
+            if len(calls) == 1:
+                return {"choices": [{"message": {
+                    "role": "assistant", "content": "",
+                    "tool_calls": [{"id": "tc1", "type": "function",
+                                    "function": {"name": "characters", "arguments": '{"text": "魚"}'}}],
+                }}]}
+            return {"choices": [{"message": {
+                "role": "assistant",
+                "content": '{"say": "魚是 U+9B5A！", "react": null, "sticker": null, "issue": false}',
+            }}]}
+
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "chat.sqlite3"), owner="mkpoli")
+    ds = ToolDeepSeek("key")
+    act = ds.act("中文", "", [message_row("魚的碼位")], {}, task="called", trigger=0, bot_user_id=USER, lookup=lookup)
+    assert act.say == ("魚是 U+9B5A！",)
+    assert len(calls) == 2
+    tool_names = {t["function"]["name"] for t in calls[0]["tools"]}
+    assert {"characters", "unicode", "search_chat", "site_state"} <= tool_names
+    assert "web_search" not in tool_names
+    assert any(m.get("role") == "tool" and "U+9B5A" in m.get("content", "") for m in calls[1]["messages"])
+
+
 def test_parse_decision_keeps_comment_only_for_valid_duplicate():
     issues = [fish_bot.IssueRef(1220, "Cross-edition linking", (), "https://github.com/mkpoli/glyph-atlas/issues/1220")]
     raw = json.dumps({
@@ -5030,6 +5070,28 @@ def test_site_state_tool_queries_live_glyphatlas_and_companion_sites(tmp_path, m
 
     all_sites = lookup.run("site_state", {"site": "all"})
     assert len(all_sites["sites"]) == 7 and all(s["ok"] for s in all_sites["sites"])
+
+
+def test_multi_repo_issue_filing_routes_to_allowed_repo_and_falls_back_to_default(tmp_path):
+    github = FakeGitHub()
+    cfg = fish_bot.Config(
+        homeserver="https://matrix.example", user_id=USER, display_name="大肥魚",
+        github_repo="mkpoli/glyph-atlas",
+        issue_repos=("mkpoli/glyph-atlas", "mkpoli/unencoded-db", "mkpoli/matrix-relay-hub"),
+    )
+    dec = decision(title="Support multi-char upload", repo="mkpoli/unencoded-db")
+    bot, _, store = make_bot(tmp_path, config=cfg, decision_value=dec, github=github)
+    store.set_room(ROOM, "中文", "")
+    store.add_event("$u1", ROOM, "@alice:example", fish_bot.now_ms(), "珍字多字上傳優化", "m.text", backfilled=False)
+    bot._answer(ROOM, "$u1", fish_bot.Call(mode="auto", prompt="開 issue"))
+    assert github.created == [("Support multi-char upload", github.created[0][1], ("enhancement",), "mkpoli/unencoded-db")]
+
+    # Unknown repo falls back to default repo.
+    bad = fish_bot.parse_decision(json.dumps({
+        "open": True, "confidence": 0.9, "title": "Other", "body": "Body", "labels": ["bug"],
+        "reply": "ok", "reason": "r", "duplicate_of": None, "repo": "other/evil",
+    }), [], allowed_repos=cfg.issue_repos)
+    assert bad.repo == ""
 
 
 def test_pictures_fetches_linked_glyphatlas_crop_url(tmp_path, monkeypatch):
