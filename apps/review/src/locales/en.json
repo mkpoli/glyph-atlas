@@ -1403,6 +1403,8 @@
   "notifications.work.reject": "{who} rejected your claim",
   "notifications.work.adjudicate": "{who} adjudicated your claim",
   "quiz.roundCelebration": "Nice work!",
+  "quiz.combo": "{count}× combo",
+  "quiz.comboTooltip": "Session combo (best: {best}×)",
   "daily.title": "Daily tasks",
   "daily.task.review_session": "Complete a review or round",
   "daily.task.form_work": "Record a written form or structure decision",
