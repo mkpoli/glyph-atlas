@@ -8,7 +8,9 @@
   import ScriptText from './ScriptText.svelte'
   import { labelParts } from '$worker/graphemeLabel.ts'
   import { graphemeChoices, graphemeOf, setGrapheme } from '../lib/cropGraphemes.js'
-  import { t } from '../lib/i18n.svelte.js'
+  import { graphemeAddress } from '../lib/addresses.js'
+  import { hasCharacterPage } from '../lib/issues.js'
+  import { t, localize } from '../lib/i18n.svelte.js'
   import { signedInUser } from '../lib/session.svelte.js'
 
   let { item, disabled = false, working = null, saved = null, suggestions = [], close } = $props()
@@ -33,6 +35,9 @@
       if (!list.some(chip => chip.code_point === value.code_point)) list.push(value)
     return list
   })
+  const currentChip = $derived(chips.find(chip => chip.code_point === current) ?? null)
+  const graphemeHref = $derived(currentChip && hasCharacterPage(currentChip.char)
+    ? localize(graphemeAddress(currentChip.code_point, currentChip.char)) : null)
   const suggested = $derived(suggestions.filter(cand => cand?.text && !chips.some(chip => chip.char === cand.text)))
   const claimed = key => Boolean(claim?.values?.some(v => v.grapheme === key))
   const mine = key => Boolean(me && claim?.values?.some(v => v.grapheme === key && v.by?.includes(me)))
@@ -72,7 +77,7 @@
     event.preventDefault(); if (!pending) close()
   }
   function pointerdown(event) {
-    if (!pending && root && !root.contains(event.target) && !event.target.closest?.('.glyph-button')) close(false)
+    if (!pending && root && !root.contains(event.target) && !event.target.closest?.('.grapheme-trigger')) close(false)
   }
   // The picker takes the focus as it opens; Tab then reaches its graphemes and its search.
   $effect(() => { root?.focus({ preventScroll: true }) })
@@ -81,6 +86,15 @@
 <svelte:window onkeydown={keydown} onpointerdown={pointerdown} />
 
 <div class="grapheme-picker" role="dialog" tabindex="-1" aria-label={t('grapheme.change')} bind:this={root}>
+  <div class="grapheme-head">
+    <span class="grapheme-head-label">{t('chips.grapheme')}</span>
+    {#if graphemeHref && currentChip}
+      <a class="grapheme-link" href={graphemeHref}>
+        <ScriptText {...labelParts(currentChip.char)} titled={false} />
+        <span aria-hidden="true">↗</span>
+      </a>
+    {/if}
+  </div>
   <div class="grapheme-row" role="group" aria-label={t('chips.grapheme')}>
     {#each chips as chip (chip.code_point)}
       <button type="button" class="grapheme-chip" class:current={chip.code_point === current} class:claimed={claimed(chip.code_point)}
@@ -107,9 +121,17 @@
 </div>
 
 <style>
-  .grapheme-picker{position:absolute;top:100%;left:0;z-index:6;width:min(360px,calc(100vw - 32px));display:flex;flex-direction:column;gap:10px;
-    padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);box-shadow:0 12px 30px var(--shadow-menu)}
+  .grapheme-picker{position:absolute;top:calc(100% + 6px);left:0;z-index:6;width:min(340px,calc(100vw - 32px));display:flex;flex-direction:column;gap:10px;
+    padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);box-shadow:0 12px 30px var(--shadow-menu);
+    transform-origin:top left;animation:grapheme-open 140ms ease-out both}
+  @keyframes grapheme-open{from{opacity:0;scale:.96}}
   .grapheme-picker:focus{outline:none}
+  .grapheme-picker:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .grapheme-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .grapheme-head-label{font-size:11px;font-weight:500;color:var(--muted);letter-spacing:.02em}
+  .grapheme-link{display:inline-flex;align-items:center;gap:3px;font-size:13px;font-family:var(--char-font);color:var(--accent);text-decoration:none;border-radius:4px;padding:1px 4px}
+  .grapheme-link:hover{text-decoration:underline;text-underline-offset:3px}
+  .grapheme-link:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   .grapheme-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:39px}
   .grapheme-suggestions{display:flex;flex-direction:column;gap:6px;padding-top:8px;border-top:1px solid var(--line)}
   .grapheme-suggestions-heading{font-size:11px;color:var(--muted)}
