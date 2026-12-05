@@ -5151,6 +5151,111 @@ def test_visit_gate_emoji_only_reacts_without_waking_gemini(tmp_path):
     assert act4 is not None and len(bot.gemini.turns) == 3
 
 
+def test_usage_migrates_and_logs_cached_and_thought_tokens(tmp_path):
+    db_path = tmp_path / "legacy.sqlite3"
+    conn = sqlite3.connect(db_path)
+    conn.execute("""
+        CREATE TABLE usage (
+            day TEXT NOT NULL, kind TEXT NOT NULL, calls INTEGER NOT NULL DEFAULT 0,
+            failures INTEGER NOT NULL DEFAULT 0, tokens_in INTEGER NOT NULL DEFAULT 0,
+            tokens_out INTEGER NOT NULL DEFAULT 0, cost REAL NOT NULL DEFAULT 0,
+            PRIMARY KEY (day, kind)
+        )
+    """)
+    conn.commit()
+    conn.close()
+
+    store = fish_bot.Store(db_path)
+    cols = {row["name"] for row in store.db.execute("PRAGMA table_info(usage)")}
+    assert {"tokens_cached", "tokens_thought"} <= cols
+
+    gemini = fish_bot.Gemini("key")
+    gemini.purse = fish_bot.Purse(store, weekly_usd=10.0)
+    gemini._send = lambda body, *, timeout=None: {
+        "usage": {
+            "total_input_tokens": 10_000,
+            "total_cached_tokens": 8_000,
+            "total_output_tokens": 500,
+            "total_thought_tokens": 300,
+        },
+    }
+    gemini._post({"input": "hi"}, kind="chat")
+
+    ds = fish_bot.DeepSeek("key")
+    ds.purse = fish_bot.Purse(store, weekly_usd=2.0, prefix="deepseek:")
+    ds._send = lambda body, *, timeout=None: {
+        "usage": {
+            "prompt_tokens": 4_000,
+            "prompt_cache_hit_tokens": 3_000,
+            "completion_tokens": 200,
+            "completion_tokens_details": {"reasoning_tokens": 50},
+        },
+    }
+    ds._post({"messages": []}, kind="gate")
+
+    rows = store.usage(1)
+    by_kind = {row["kind"]: row for row in rows}
+    assert by_kind["chat"]["tokens_cached"] == 8_000
+    assert by_kind["chat"]["tokens_thought"] == 300
+    assert by_kind["deepseek:gate"]["tokens_cached"] == 3_000
+    assert by_kind["deepseek:gate"]["tokens_thought"] == 50
+
+    report = fish_bot.usage_report(rows)
+    assert "11,000 cached" in report and "350 thought" in report
+
+
+def test_model_send_retries_429_with_retry_after_and_trips_breaker_on_503(tmp_path, monkeypatch):
+    class FakeResp:
+        def __init__(self, payload):
+            self._payload = payload
+
+        def read(self):
+            return json.dumps(self._payload).encode()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    gemini = fish_bot.Gemini("key")
+    sleeps = []
+    gemini._sleep = sleeps.append
+
+    attempts = []
+
+    def fake_urlopen_429(req, timeout=None):
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise urllib.error.HTTPError(req.full_url, 429, "Too Many Requests", {"Retry-After": "99"}, None)
+        return FakeResp({"ok": True})
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", fake_urlopen_429)
+    assert gemini._send({"x": 1}) == {"ok": True}
+    assert len(attempts) == 2
+    assert sleeps == [fish_bot.MAX_RETRY_AFTER]
+    assert not gemini.breaker_open()
+
+    # Repeated 503s trip the circuit breaker and pause unasked visits.
+    def fake_urlopen_503(req, timeout=None):
+        raise urllib.error.HTTPError(req.full_url, 503, "Service Unavailable", {}, None)
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", fake_urlopen_503)
+    for _ in range(fish_bot.BREAKER_THRESHOLD):
+        with pytest.raises(fish_bot.ModelError):
+            gemini._send({"x": 1})
+    assert gemini.breaker_open()
+
+    bot, _, store = make_bot(tmp_path)
+    bot.gemini.breaker_open = lambda: True
+    start = fish_bot.now_ms() - 60_000
+    store.add_event("$e1", ROOM, "@alice:example", start, "隨便聊聊", "m.text", backfilled=False)
+    bot._unread[ROOM] = {"first": "$e1", "count": 1, "due": fish_bot.time.monotonic() - 10, "last": fish_bot.time.monotonic() - 60}
+    bot.visit()
+    assert len(bot.gemini.turns) == 0
+    assert ROOM in bot._unread
+
+
 
 
 
