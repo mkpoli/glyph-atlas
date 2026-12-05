@@ -4829,11 +4829,13 @@ class Lookup:
                   "room's chat log. Leave query empty to list recent images.",
                   {"query": {"type": "string", "description": "keywords to search for, or empty for recent images"}}, []),
             _tool("site_state", "Check the live state of the community's websites (published books/editions, stats, "
-                  "characters, ranking on glyphatlas.org; live records on rare.glyphatlas.org; status of ids/han/tangut/khitan/jurchen).",
+                  "characters, ranking, roadmap/collection status on glyphatlas.org; live record search on rare.glyphatlas.org; "
+                  "status of ids/han/tangut/khitan/jurchen).",
                   {"site": {"type": "string", "enum": ["glyphatlas", "rare", "ids", "han", "tangut", "khitan", "jurchen", "all"]},
-                   "kind": {"type": "string", "enum": ["status", "books", "character"],
-                            "description": "glyphatlas query kind: status (health/stats/ranking), books (search published books/editions), or character (search live characters)"},
-                   "query": {"type": "string", "description": "book title, character, code point, or search term"}},
+                   "kind": {"type": "string", "enum": ["status", "books", "character", "roadmap"],
+                            "description": "glyphatlas query kind: status (health/stats/ranking), books (search published books/editions), "
+                                           "character (search live characters), or roadmap (collection pipeline status & matching published books)"},
+                   "query": {"type": "string", "description": "book title, character, IDS, code point, or search term"}},
                   ["site"]),
         ]
         if self.allow_screenshot:
@@ -5158,11 +5160,40 @@ class Lookup:
                 data = _site_json(f"{base}/layers/search?{qs}")
                 items = [
                     {"code_point": it.get("code_point"), "char": it.get("char"), "script": it.get("script"),
-                     "age": it.get("age"), "occurrences": it.get("occurrence_count"),
+                     "block": it.get("block"), "age": it.get("age"), "readings": it.get("readings") or [],
+                     "occurrences": it.get("occurrence_count"),
                      "url": f"{base}{it.get('url', '')}"}
                     for it in (data.get("items") or [])[:10]
                 ]
                 return {"site": "glyphatlas", "query": query, "items": items}
+            if kind == "roadmap":
+                col = _site_json(f"{base}/atlas/collection/status")
+                out_rm: dict[str, Any] = {
+                    "site": "glyphatlas",
+                    "url": f"{base}/roadmap",
+                    "collection": {
+                        "phase": col.get("phase"),
+                        "total": col.get("total"),
+                        "completed": col.get("completed"),
+                        "pending": col.get("pending"),
+                        "pages": col.get("pages"),
+                        "updated_at": col.get("updated_at"),
+                        "recent_additions": [
+                            {"title": a.get("title"), "crops": a.get("box_count") or a.get("crops")}
+                            for a in (col.get("additions") or [])[:8] if isinstance(a, dict)
+                        ],
+                    },
+                }
+                if query:
+                    qs = urllib.parse.urlencode({"q": query, "limit": 15})
+                    with contextlib.suppress(ModelError, ValueError, OSError):
+                        bdata = _site_json(f"{base}/atlas/books?{qs}")
+                        out_rm["published_matches"] = [
+                            {"id": b.get("id"), "title": b.get("title"), "pages": b.get("page_count"),
+                             "crops": b.get("box_count"), "dating": b.get("dating")}
+                            for b in (bdata.get("books") or [])[:15]
+                        ]
+                return out_rm
             health = _site_json(f"{base}/health")
             stats = _site_json(f"{base}/atlas/groups/stats")
             groups = [
@@ -5180,12 +5211,29 @@ class Lookup:
 
         if site == "rare":
             result = _site_probe("rare", base)
-            if query and self.compendium is not None:
+            if query:
+                qs = urllib.parse.urlencode({"q": query})
                 try:
-                    found = self.compendium.call("search_records", {"q": query, "limit": 10})
-                    result["records"] = found
-                except CompendiumError as err:
-                    result["search_error"] = str(err)[:160]
+                    raw_records = _site_json(f"{base}/api/records?{qs}", timeout=10.0)
+                    if isinstance(raw_records, list):
+                        result["records"] = [
+                            {
+                                "id": rec.get("id"),
+                                "record_id": f"R+{int(rec['id']):04d}" if isinstance(rec.get("id"), int) else str(rec.get("id") or ""),
+                                "ids": rec.get("ids"),
+                                "url": f"{base}/R+{int(rec['id']):04d}" if isinstance(rec.get("id"), int) else base,
+                            }
+                            for rec in raw_records[:15] if isinstance(rec, dict)
+                        ]
+                        return result
+                except (ModelError, ValueError, OSError):
+                    pass
+                if self.compendium is not None:
+                    try:
+                        found = self.compendium.call("search_records", {"q": query, "limit": 10})
+                        result["records"] = found
+                    except CompendiumError as err:
+                        result["search_error"] = str(err)[:160]
             return result
 
         result = _site_probe(site, base)

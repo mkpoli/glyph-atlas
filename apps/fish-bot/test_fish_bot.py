@@ -5414,6 +5414,30 @@ def test_ids_lookup_encoded_unencoded_decompose_components_and_characters_enrich
     assert ch["characters"][0].get("ids")
 
 
+def test_site_state_rare_public_search_and_glyphatlas_roadmap(tmp_path, monkeypatch):
+    def fake_json(url, **_):
+        if "rare.glyphatlas.org/api/records" in url:
+            return [{"id": 5253, "ids": "⿰惠羽", "layout": None}]
+        if "/atlas/collection/status" in url:
+            return {"phase": "discovering", "total": 12951, "completed": 12839, "pending": 0, "pages": 264594,
+                    "updated_at": "2026-12-05T00:00:00Z", "additions": [{"title": "類篇", "box_count": 57910}]}
+        if "/atlas/books" in url:
+            return {"total": 1, "books": [{"id": "lp:1", "title": "類篇", "page_count": 40, "box_count": 57910, "dating": {}}]}
+        raise AssertionError(f"unexpected url: {url}")
+
+    monkeypatch.setattr(fish_bot, "_site_json", fake_json)
+    monkeypatch.setattr(fish_bot, "_site_probe", lambda name, base: {"site": name, "url": base, "status": 200, "ok": True})
+
+    lookup = fish_bot.Lookup(FakeWeb(), FakeGitHub(), fish_bot.Store(tmp_path / "ss.sqlite3"), owner="mkpoli")
+    rare = lookup.run("site_state", {"site": "rare", "query": "⿰惠羽"})
+    assert rare["ok"] is True
+    assert rare["records"] == [{"id": 5253, "record_id": "R+5253", "ids": "⿰惠羽", "url": "https://rare.glyphatlas.org/R+5253"}]
+
+    rm = lookup.run("site_state", {"site": "glyphatlas", "kind": "roadmap", "query": "類篇"})
+    assert rm["collection"]["completed"] == 12839
+    assert rm["published_matches"][0]["title"] == "類篇"
+
+
 
 
 
