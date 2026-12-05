@@ -213,6 +213,7 @@
       // A form chosen of another character, or as one, gives way to what is chosen now.
       if ((issue === 'character' || main === 'character')) { form = null; base = null }
       if (issue === 'character') { written = charOf(data); writtenDirty = false }
+      if (main && main !== 'crop') graphemePick = null
       correction = null; noneSelected = false
     }
     issues = next
@@ -294,7 +295,7 @@
   function discardProposals() {
     issues = []; correction = null; noneSelected = false
     written = charOf(data); writtenDirty = false
-    box = null; editingBox = false; form = null
+    box = null; editingBox = false; form = null; graphemePick = null
   }
 
   /**
@@ -452,7 +453,7 @@
     for (const entry of result.results) reviewed?.(entry.target_id, entry)
     const record = await readCrop(target)
     if (closed || data?.id !== target) return
-    data = record; issues = []; correction = null; noneSelected = false; form = null; kept = null; submission = null
+    data = record; issues = []; correction = null; noneSelected = false; form = null; kept = null; submission = null; graphemePick = null
     written = charOf(record); writtenDirty = false
   }
   /** Leave the editing, keeping the box, with the focus on what follows it. */
