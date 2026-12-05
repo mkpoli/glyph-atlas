@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { characterNamed, namingReview } from '../src/lib/formChoice.js'
+import { characterNamed, defaultGraphemeForm, namingReview } from '../src/lib/formChoice.js'
 
 describe('a form chosen on an assigned crop', () => {
   const of = (form, base, issue = null) => characterNamed({ form, base, character: '図', issue })
@@ -39,5 +39,23 @@ describe('the review that names a character and claims its form', () => {
     expect(namingReview(crop, { ...named, issues: ['crop'], box })).toMatchObject({ issue: 'character', box })
     expect(namingReview(crop, { ...named, issues: ['crop'] })).toMatchObject({ issue: 'character', bad_crop: true })
     expect(namingReview(crop, { ...named, issues: ['merged', 'crop'], correction: '図圖' })).toMatchObject({ issue: 'merged', correction: '図圖', bad_crop: true })
+  })
+})
+
+describe('the default form chosen when a crop is read as another grapheme', () => {
+  const bar = [{ char: '惺', base: '惺' }, { char: '愘', base: '愘' }, { char: '醒', base: null }]
+  const listed = { of: '惺', chips: bar }
+  it('prefers the character the reader picked when it is on the grapheme bar', () => {
+    expect(defaultGraphemeForm(listed, bar, '愘')).toBe('愘')
+    expect(defaultGraphemeForm(listed, bar, '惺')).toBe('惺')
+  })
+  it('falls back to the grapheme head when the picked character is absent or omitted', () => {
+    expect(defaultGraphemeForm(listed, bar, '說')).toBe('惺')
+    expect(defaultGraphemeForm(listed, bar, null)).toBe('惺')
+  })
+  it('falls back to the first member or form when the head is not on the bar', () => {
+    expect(defaultGraphemeForm({ of: 'MISSING' }, bar, null)).toBe('惺')
+    expect(defaultGraphemeForm({ of: 'MISSING' }, [{ char: '醒', base: null }], null)).toBe('醒')
+    expect(defaultGraphemeForm({ of: 'MISSING' }, [], null)).toBe(null)
   })
 })

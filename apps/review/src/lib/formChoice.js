@@ -14,3 +14,15 @@ export function namingReview(crop, { character, form, issues = [], correction = 
   return { revision: crop.revision, verdict: 'wrong', issue, character, form, crop_version: crop.crop_version,
     ...(correction ? { correction } : {}), ...(bad && box ? { box } : bad ? { bad_crop: true } : {}) }
 }
+
+/**
+ * The form chosen by default when a crop is read as another grapheme: the character the reader
+ * typed or picked (`preferred`) when the grapheme's bar offers it, falling back to the grapheme's
+ * head (`listed.of`) and then the bar's first member or form.
+ */
+export function defaultGraphemeForm(listed, bar, preferred = null) {
+  const onBar = char => Boolean(char) && bar.some(chip => chip.char === char)
+  if (onBar(preferred)) return preferred
+  if (onBar(listed?.of)) return listed.of
+  return bar.find(chip => chip.base != null)?.char ?? bar[0]?.char ?? null
+}

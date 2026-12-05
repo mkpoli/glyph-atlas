@@ -37,27 +37,29 @@
   const mine = key => Boolean(me && claim?.values?.some(v => v.grapheme === key && v.by?.includes(me)))
 
   // A pick from search finds its grapheme first; nothing else saves until it has. A save shuts the picker.
-  async function save(key, picked = null) {
+  async function save(key, picked = null, chosenChar = null) {
     if (disabled || pending) return
     // The crop the claim is made of, which the answer is compared with; the dialog may show another by then.
     const crop = item
     pending = true; working?.(true); error = ''
     let done = false
     try {
+      let preferred = chosenChar
       if (picked) {
+        preferred = picked.char ?? null
         const head = await graphemeOf(picked)
         if (!chips.some(chip => chip.code_point === head.code_point)) found = [...found, head]
-        if (mine(head.code_point)) return
+        if (mine(head.code_point)) { saved?.(crop, crop, preferred); done = true; return }
         key = head.code_point
       }
-      saved?.(await setGrapheme(crop, key, ready ? offered.own?.code_point : null), crop)
+      saved?.(await setGrapheme(crop, key, ready ? offered.own?.code_point : null), crop, key ? preferred : null)
       done = true
     } catch (e) { error = e.message }
     finally { pending = false; working?.(false); if (done) close() }
   }
   // A click on one's own choice takes it back; any other names that grapheme, the one the crop is
   // already filed under included, which then rests on this reader's claim too.
-  const choose = chip => save(mine(chip.code_point) ? null : chip.code_point)
+  const choose = chip => save(mine(chip.code_point) ? null : chip.code_point, null, mine(chip.code_point) ? null : chip.char)
   function pick(result) { query = ''; save(null, result) }
   // Escape shuts the picker, from its search too, before it can close the inspector; so does a press
   // outside it. A save in flight keeps it open, so its error has somewhere to show.

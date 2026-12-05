@@ -32,6 +32,7 @@
   import { chipsOf, groupForms } from '../lib/formOffers.js'
   import { jiboStructureMap } from '../lib/kanaJibo.js'
   import { NO_FORMS, barKey, foldGroups, listedOf } from '../lib/graphemeBar.js'
+  import { defaultGraphemeForm } from '../lib/formChoice.js'
   import { graphemeChar, isUnassigned, readAs } from '../lib/identity.js'
   import { signedInUser } from '../lib/session.svelte.js'
   import { ADD_FORM_KEY, isComposing } from '../lib/keyboard.js'
@@ -40,7 +41,7 @@
   // its own form would mark nothing. `onchoose` is given the form, and the character choosing it names.
   // `naming` is the character chosen for the crop in place of its own. `unformed` tells whether the crop is read as a
   // grapheme none of whose forms is its own, null until that is known.
-  let { crop, chosen = null, naming = null, onchoose, disabled = false, others = false, unformed = $bindable(false) } = $props()
+  let { crop, chosen = null, naming = null, picked = null, autoSelect = false, onchoose, disabled = false, others = false, unformed = $bindable(false) } = $props()
   let offered = $state({ key: null, ...NO_FORMS }), added = $state([]), attempt = $state(0)
   let picking = $state(false), query = $state(''), root = $state(null), failed = $state(false), addButton = $state(null)
   let pickerDerived = $state({ char: '', items: [] })
@@ -137,6 +138,18 @@
   let alikeResult = $state({ id: null, result: null })
   let hoveredSimilar = $state(null)
   let preselectedFor = null
+  let autoSelectedKey = null
+  $effect(() => {
+    const id = crop?.id, grapheme = claimed?.grapheme
+    if (!id || !grapheme) { autoSelectedKey = null; return }
+    const matchedPick = picked?.id === id && picked?.grapheme === grapheme ? picked : null
+    const selectKey = `${id}:${grapheme}:${matchedPick?.seq ?? ''}`
+    if (others || disabled || subject || !autoSelect || !ready || !apart || chosen != null || autoSelectedKey === selectKey) return
+    const choice = defaultGraphemeForm(listed, bar, matchedPick?.char ?? null)
+    autoSelectedKey = selectKey
+    preselectedFor = id
+    if (choice) untrack(() => give(choice))
+  })
   $effect(() => {
     const id = crop?.id
     if (!hinted || !id || alikeResult.id === id) return
