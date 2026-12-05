@@ -5499,6 +5499,24 @@ def test_compendium_shorthand_ru_zhen_opens_compendium_tools():
     assert fish_bot.COMPENDIUM_EXPLICIT.search("如果還沒入珍就入一下罷了")
 
 
+def test_issue_body_omits_bridged_user_ids_while_keeping_matrix_ids(tmp_path):
+    store = fish_bot.Store(tmp_path / "p.sqlite3")
+    t = fish_bot.now_ms()
+    store.add_event("$1", ROOM, "@qq_a54228c10652614f1756:glyphatlas.org", t, "hi", "m.text", backfilled=False)
+    store.add_event("$2", ROOM, "@discord_123456:glyphatlas.org", t + 1, "yo", "m.text", backfilled=False)
+    store.add_event("$3", ROOM, "@alice:glyphatlas.org", t + 2, "ok", "m.text", backfilled=False)
+    events = store.context(ROOM, t + 1000, 10)
+    names = {
+        "@qq_a54228c10652614f1756:glyphatlas.org": "玄晖allen",
+        "@discord_123456:glyphatlas.org": "Ammonia",
+        "@alice:glyphatlas.org": "Alice",
+    }
+    body = fish_bot.issue_body(decision(body="Body"), ROOM, "中文", events, names, "2026-12-05")
+    assert "玄晖allen" in body and "Ammonia" in body and "Alice (@alice:glyphatlas.org)" in body
+    assert "@qq_" not in body and "@discord_" not in body
+
+
+
 
 
 
