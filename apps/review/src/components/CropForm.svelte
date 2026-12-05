@@ -32,7 +32,7 @@
   import { chipsOf, groupForms } from '../lib/formOffers.js'
   import { jiboStructureMap } from '../lib/kanaJibo.js'
   import { NO_FORMS, barKey, foldGroups, listedOf } from '../lib/graphemeBar.js'
-  import { graphemeChar, isUnassigned, readAs } from '../lib/identity.js'
+  import { graphemeChar, isUnassigned, readAs, UNRESOLVED } from '../lib/identity.js'
   import { signedInUser } from '../lib/session.svelte.js'
   import { ADD_FORM_KEY, isComposing } from '../lib/keyboard.js'
   import { t } from '../lib/i18n.svelte.js'
@@ -146,7 +146,7 @@
     ? similarForms(alikeResult.result, bar.map(chip => chip.char), { alike: listed.alike }) : [])
   $effect(() => {
     const id = crop?.id
-    if (others || disabled || subject || !id || preselectedFor === id || chosen != null || !likely.length) return
+    if (others || disabled || subject || !id || preselectedFor === id || chosen != null || built.length || !likely.length) return
     const pick = preselectForm(likely)
     preselectedFor = id
     if (pick) untrack(() => give(pick))
@@ -176,11 +176,19 @@
   const give = char => onchoose(char, baseOf(char, listed))
   function choose(char) { preselectedFor = crop?.id ?? null; if (char === chosen) onchoose(null); else give(char) }
   function leaveOpen(block) { preselectedFor = crop?.id ?? null; onchoose(open?.structure === block.id ? null : { structure: block.id, label: block.label, target: targets.get(block.id) }) }
+  function chooseUnknownStructure() { preselectedFor = crop?.id ?? null; onchoose(open?.state === UNRESOLVED ? null : { structure: null, state: UNRESOLVED, label: null, target: { state: UNRESOLVED } }) }
   // The bar's 構形 a save can name, by id (kana 字母 groups are captions only, not editable 構形).
   const targets = $derived(new Map(others || subject ? [] : barGroups.flatMap(group => group.blocks.filter(block => block.label && !block.id.startsWith('jibo:')).map(block => [block.id, structureTarget(group, block, structureOf, written)])).filter(([, target]) => target)))
   const blocks = $derived(barGroups.flatMap(group => group.blocks).filter(block => targets.has(block.id)))
-  const shapes = $derived(new Map(blocks.filter(block => !whole && block.forms.some(form => form.char === written) || built.some(value => value.structure === block.id) || open?.structure === block.id)
-    .map(block => [block.id, { title: t('form.structureOnly.title', { structure: block.label }), chosen: open?.structure === block.id, current: !chosen && built.some(value => value.structure === block.id) }])))
+  // Every 構形 of the grapheme offers a ？ chip for "this structure, exact form not recorded yet".
+  const shapes = $derived(new Map(blocks.map(block => [block.id, { title: t('form.structureOnly.title', { structure: block.label }), chosen: open?.structure === block.id, current: !chosen && built.some(value => value.structure === block.id) }])))
+  // Structure-level unknown ("grapheme known, structure and form unknown"): sits beside the 構形 blocks.
+  const unknownStructure = $derived(!others && !subject && (ready || failed) ? {
+    label: captioned ? t('form.structureUnknown.short') : '',
+    title: t('form.structureUnknown.title'),
+    chosen: open?.state === UNRESOLVED,
+    current: !chosen && built.some(value => value.state === UNRESOLVED),
+  } : null)
   // What the 構形 dialog lays out, and the bar reads again after it closes on a change.
   const arranged = $derived(bar)
   async function rearranged() {
@@ -256,7 +264,7 @@
   {/if}
   <div class="form-row copyable" class:captioned>
     {#if !ready && failed}<p class="form-unread" role="alert">{t('layers.readError')}<button type="button" class="quiet-link" onclick={() => attempt++}>{t('common.retry')}</button></p>{/if}
-    <FormChips groups={shownGroups} open={shapes} onopen={leaveOpen} {chosen} {current} linked={hoveredSimilar} {disabled} label={whole && !current ? t('corpus.assign.label') : t('quiz.forms.label', { char: written })} title={chipTitle} onchoose={choose}>
+    <FormChips groups={shownGroups} open={shapes} onopen={leaveOpen} unknown={unknownStructure} onunknown={chooseUnknownStructure} {chosen} {current} linked={hoveredSimilar} {disabled} label={whole && !current ? t('corpus.assign.label') : t('quiz.forms.label', { char: written })} title={chipTitle} onchoose={choose}>
       {#if !others}<CopyValue value={open ? open.label ?? written : chosen ?? (current || (unassigned ? '' : subject ?? written))} />{/if}
       {#if hidden}<button type="button" class="form-more" aria-expanded={expanded} onclick={() => expanded = !expanded}>{expanded ? '−' : '+'}{hidden}<small>· {t('chips.structure')} {folded.hidden.length}</small></button>{/if}
     </FormChips>
@@ -267,9 +275,9 @@
   {/if}
   {#if builtShown.length && !others && !subject}
     <div class="form-built" class:dropped={open && !open.target}><span class="form-own-label">{t('chips.structure')}</span>
-      {#each builtShown as value, i (value.structure)}{#if i} / {/if}<IdsLabel text={value.label} />{/each}
+      {#each builtShown as value, i (value.structure ?? value.state)}{#if i} / {/if}{#if value.structure}<IdsLabel text={value.label} />{:else}<span class="form-built-state">{t('form.structureUnknown')}</span>{/if}{/each}
       {#if mineBuilt}<button type="button" class="form-drop" {disabled} aria-pressed={Boolean(open && !open.target)} onclick={() => onchoose(open && !open.target ? null : { structure: null, label: null, target: null })}
-        aria-label={t('form.structureOnly.remove', { structure: mineBuilt.label })} title={t('form.structureOnly.remove', { structure: mineBuilt.label })}>×</button>{/if}
+        aria-label={mineBuilt.structure ? t('form.structureOnly.remove', { structure: mineBuilt.label }) : t('form.structureUnknown.remove')} title={mineBuilt.structure ? t('form.structureOnly.remove', { structure: mineBuilt.label }) : t('form.structureUnknown.remove')}>×</button>{/if}
     </div>
   {/if}
   {#if me && !others && arrangeable}
@@ -352,7 +360,8 @@
   .form-built{display:flex;align-items:baseline;gap:8px;font-size:14px;line-height:22px}
   .form-drop{border:0;background:transparent;color:var(--muted);padding:0 2px;font-size:15px;line-height:1}
   .form-drop:not(:disabled):hover{color:var(--wrong)}
-  .form-built.dropped :global(.ids-label){text-decoration:line-through;color:var(--muted)}
+  .form-built.dropped :global(.ids-label),.form-built.dropped .form-built-state{text-decoration:line-through;color:var(--muted)}
+  .form-built-state{color:var(--muted)}
   .form-option.form-structure{font-family:var(--char-font);font-size:15px;border-style:dashed}
   .form-section{display:flex;flex-direction:column;gap:6px}
   .form-section-title{font-size:11px;color:var(--muted)}

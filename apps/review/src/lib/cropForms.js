@@ -5,6 +5,8 @@ import { sealsLast } from './cardTiers.js'
 import { sortForms } from './formOffers.js'
 import { graphemeChips, langOf } from './graphemeBar.js'
 import { isUnassigned } from './identity.js'
+import { formNames } from './formState.js'
+export { formNames, builtAs, structureState, formOf } from './formState.js'
 import { compatibility } from '../../../cloudflare/src/representation.ts'
 
 /**
@@ -130,21 +132,7 @@ export async function listGrapheme(char, focal = []) {
  *  (`listForms`) a member of its grapheme (仮 and 假, は and 𛂞). Null for a form that names no character. */
 export const baseOf = (form, { family = [], bases = null }) => bases ? bases.get(form) ?? null : family.includes(form) ? form : null
 
-/** The names a crop's form shows: each form's representation, or each competing one when people
- *  disagree; empty for a crop nobody has sorted, or one whose candidates were all rejected. */
-export function formNames(form) {
-  return (form?.values ?? []).filter(value => value.text).map(value => value.text)
-}
-
-/** What a crop is built as where no form names its shape (`built_as`): its structures `{ structure, label, by }`,
- *  several while people disagree; none once the crop has a form. */
-export const builtAs = crop => formNames(crop?.form).length ? [] : crop?.structure?.values ?? []
-
-/** The form a crop is shown as now: the form the site holds for it, or the character it is written
- *  as; none while people disagree, while only its structure is given or while nobody has assigned its
- *  character, so that any form chosen is a claim. */
-export const formOf = crop => crop?.form?.status === 'disputed' || builtAs(crop).length ? ''
-  : formNames(crop?.form)[0] ?? (isUnassigned(crop) ? '' : crop?.written_character ?? crop?.label ?? '')
+// Pure form/structure state helpers are re-exported from `./formState.js`.
 
 const reread = async crop => {
   const record = await readCrop(crop.id)

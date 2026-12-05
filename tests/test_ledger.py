@@ -356,3 +356,28 @@ def test_a_reading_names_its_run_and_the_crops_place_in_it(conn):
 def test_the_catalogue_refuses_an_attestation_it_does_not_take(conn, members, method, evidence, message):
     with pytest.raises(LedgerError, match=message):
         attest(conn, "ann", *members, method=method, evidence=evidence)
+
+
+def test_built_as_and_has_grapheme_accept_unresolved(conn):
+    import sqlite3
+    from glyph_atlas.review import crop_forms
+
+    conn.row_factory = sqlite3.Row
+    ledger.check("has_grapheme", [Claim(value="unresolved")])
+    ledger.check("built_as", [Claim(value="unresolved")])
+
+    crop_forms.set_form(conn, key="ann:f1", actor="ann", request={"form": "峰"}, crop=CROP, crop_version=V1, form="峰")
+    res = crop_forms.set_crop_structure(conn, key="ann:s1", actor="ann", request={"state": "unresolved"},
+                                        crop=CROP, crop_version=V1, state="unresolved")
+    assert res["replaced"] is None
+    assert res["form"] == "峰"
+    assert crop_forms.forms_for(conn, {CROP: V1}) == {}
+    assert crop_forms.built_as(conn, CROP, V1) == {
+        "status": "asserted",
+        "by": ["ann"],
+        "values": [{"state": "unresolved", "by": ["ann"]}],
+    }
+
+    cleared = crop_forms.set_crop_structure(conn, key="ann:s2", actor="ann", request={}, crop=CROP, crop_version=V1)
+    assert cleared["replaced"] == "unresolved"
+    assert crop_forms.built_as(conn, CROP, V1) is None

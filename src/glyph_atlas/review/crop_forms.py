@@ -24,6 +24,8 @@ from .ledger import Claim, LedgerError
 METHOD = "form-picker"
 #: The statuses of a slot whose claim holds.
 FILED = ("asserted", "accepted", "adjudicated")
+#: The state values `built_as` takes when the grapheme is known but the structure cannot be determined.
+STRUCTURE_STATES = frozenset(ledger.PREDICATES["built_as"].get("values", ()))
 
 
 def ensure_structure(conn: sqlite3.Connection, structure: Structure, *, actor: str, at: str) -> str:
@@ -97,10 +99,12 @@ def set_form(conn: sqlite3.Connection, *, key: str, actor: str, request: Mapping
 
 def set_crop_structure(conn: sqlite3.Connection, *, key: str, actor: str, request: Mapping[str, Any], crop: str, crop_version: str,
                        char: str | None = None, of: str | None = None, head: bool = False, structure: str | None = None,
-                       at: str | None = None, prefix: str = "lc", mint: Callable[[], str] | None = None) -> dict:
-    """Say what structure one crop is built as where no recorded form names its shape, or with none named
-    take back the reader's own claim. The reader's own form on the crop is taken back by the same save,
-    and a form chosen later leaves the structure. The Worker's `setCropStructure` does the same."""
+                       state: str | None = None, at: str | None = None, prefix: str = "lc",
+                       mint: Callable[[], str] | None = None) -> dict:
+    """Say what structure one crop is built as where no recorded form names its shape, or `state='unresolved'`
+    when the structure itself is unknown, or with none named take back the reader's own claim. The reader's
+    own form on the crop is taken back by the same save, and a form chosen later leaves the structure. The
+    Worker's `setCropStructure` does the same."""
     signature = ledger.canonical(request)
     saved = ledger.previous(conn, key, signature)
     if saved is not None:
@@ -109,7 +113,7 @@ def set_crop_structure(conn: sqlite3.Connection, *, key: str, actor: str, reques
 
     def own_of(predicate: str) -> list[sqlite3.Row]:
         return conn.execute(
-            "SELECT a.id,a.object,r.value AS text FROM assertions a LEFT JOIN forms f ON f.id=a.object LEFT JOIN representations r ON r.id=f.anchor "
+            "SELECT a.id,a.object,a.value,r.value AS text FROM assertions a LEFT JOIN forms f ON f.id=a.object LEFT JOIN representations r ON r.id=f.anchor "
             "WHERE a.subject=? AND a.predicate=? AND a.scope='' AND a.slot='' AND a.asserted_by=? "
             "AND NOT EXISTS (SELECT 1 FROM assertion_actions x WHERE x.assertion=a.id AND x.action='retract') "
             "ORDER BY a.rowid DESC", (crop, predicate, actor)).fetchall()
@@ -118,12 +122,24 @@ def set_crop_structure(conn: sqlite3.Connection, *, key: str, actor: str, reques
         ledger.act(conn, key=f"{key}/{part}", actor=actor, request={"target": target, "action": "retract"}, target=target, action="retract",
                    reason=reason, version_of=lambda unit: crop_version if unit == crop else None, prefix=prefix, at=at, mint=mint)
 
+    if state is not None:
+        if state not in STRUCTURE_STATES:
+            raise LedgerError(422, f"{state!r} is not a value of built_as.")
+        if char is not None or structure is not None:
+            raise LedgerError(422, "Name a structure or a state, not both.")
+
     own, forms = next(iter(own_of("built_as")), None), own_of("has_form")
-    clear = char is None and structure is None
+    clear = char is None and structure is None and state is None
     if clear:
         if own is None:
             raise LedgerError(409, "You have no structure on this crop to clear.")
         take_back(own["id"], "retract", "cleared")
+    elif state is not None:
+        ledger.write_claims(conn, key=f"{key}/claim", actor=actor, request=request, subject=crop, predicate="built_as",
+                            claims=[Claim(value=state)], crop_version=crop_version, method=METHOD,
+                            prefix=prefix, at=at, mint=mint)
+        for i, form in enumerate(forms):
+            take_back(form["id"], f"form/{i}", "replaced")
     else:
         named, derived = _named_structure(conn, {"char": char, "of": of, "head": head, "structure": structure}, known=True)
         if derived is not None:
@@ -133,7 +149,8 @@ def set_crop_structure(conn: sqlite3.Connection, *, key: str, actor: str, reques
                             prefix=prefix, at=at, mint=mint)
         for i, form in enumerate(forms):
             take_back(form["id"], f"form/{i}", "replaced")
-    response = {"submission": key, "subject": crop, "replaced": own["object"] if own else None,
+    prev = None if own is None else (own["object"] if own["object"] is not None else json.loads(own["value"]) if own["value"] is not None else None)
+    response = {"submission": key, "subject": crop, "replaced": prev,
                 "form": forms[0]["text"] if forms and not clear else None}
     conn.execute("INSERT INTO ledger_submissions(id,actor,request,response,at) VALUES(?,?,?,?,?)",
                  (key, actor, signature, ledger.canonical(response), at))
@@ -141,8 +158,8 @@ def set_crop_structure(conn: sqlite3.Connection, *, key: str, actor: str, reques
 
 
 def built_as(conn: sqlite3.Connection, crop: str, version: str | None) -> dict | None:
-    """The structures a crop is said to be built as on this version, each with its label and who says so;
-    each competing one's while people disagree."""
+    """The structures or states a crop is said to be built as on this version, each with its label and who
+    says so; each competing one's while people disagree."""
     found = conn.execute(f"SELECT {','.join(ledger.COLUMNS)} FROM current_claims WHERE subject=? AND predicate='built_as' AND scope='' AND slot=''",
                          (crop,)).fetchone()
     row = ledger.current_row(found) if found is not None else None
@@ -150,12 +167,23 @@ def built_as(conn: sqlite3.Connection, crop: str, version: str | None) -> dict |
         return None
     standing = [claim for claim in row["claims"] if (claim["standing"] if row["status"] == "disputed"
                 else any(member["assertion"] in row["supporting"] for member in claim["members"]))]
-    ids = list(dict.fromkeys(value["object"] for value in _values(row) if value.get("object")))
-    labels = dict(conn.execute("SELECT id,label FROM structures WHERE id IN (SELECT value FROM json_each(?))", (json.dumps(ids),)).fetchall())
+    vals = _values(row)
+    ids = list(dict.fromkeys(value["object"] for value in vals if value.get("object")))
+    states = list(dict.fromkeys(value["value"] for value in vals if not value.get("object") and isinstance(value.get("value"), str)))
+    labels = dict(conn.execute("SELECT id,label FROM structures WHERE id IN (SELECT value FROM json_each(?))", (json.dumps(ids),)).fetchall()) if ids else {}
+    entries = [
+        {"structure": one, "label": labels.get(one, ""),
+         "by": list(dict.fromkeys(claim["asserted_by"] for claim in standing
+                                  if any(member.get("object") == one for member in claim["members"])))}
+        for one in ids
+    ] + [
+        {"state": st,
+         "by": list(dict.fromkeys(claim["asserted_by"] for claim in standing
+                                  if any(not member.get("object") and member.get("value") == st for member in claim["members"])))}
+        for st in states
+    ]
     return {"status": row["status"], "by": list(dict.fromkeys(claim["asserted_by"] for claim in standing)),
-            "values": [{"structure": one, "label": labels.get(one, ""),
-                        "by": list(dict.fromkeys(claim["asserted_by"] for claim in standing
-                                                 if any(member.get("object") == one for member in claim["members"])))} for one in ids]}
+            "values": entries}
 
 
 def head_of(grapheme: str) -> str:

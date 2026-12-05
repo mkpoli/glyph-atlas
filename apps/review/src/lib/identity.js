@@ -106,8 +106,14 @@ export function scriptParts(text, stated = '') {
 
 // The statuses of a grapheme slot that file its crop, as the site's galleries read them.
 const FILING = new Set(['asserted', 'accepted', 'adjudicated'])
+/** The value a slot holds when the reader examined the crop and could not determine it. */
+export const UNRESOLVED = 'unresolved'
 /** The grapheme a claim files the crop under (`U+5F8C`), or null while none holds. */
-export const claimedGrapheme = item => FILING.has(item?.grapheme_claim?.status) ? item.grapheme_claim.values[0]?.grapheme ?? null : null
+export const claimedGrapheme = item => FILING.has(item?.grapheme_claim?.status) ? item.grapheme_claim.values.find(v => v.grapheme)?.grapheme ?? null : null
+/** The state a holding grapheme claim records (`unresolved`), or null while a grapheme or none holds. */
+export const graphemeState = item => FILING.has(item?.grapheme_claim?.status) ? item.grapheme_claim.values.find(v => v.state)?.state ?? null : null
+/** Whether a holding claim marks the crop's grapheme itself as unknown. */
+export const isGraphemeUnknown = item => graphemeState(item) === UNRESOLVED
 /** `crop` with its grapheme slot `claim`, filed under the grapheme the claim holds, or `own`, its
  *  character's, once none does. */
 export function withGraphemeClaim(crop, claim, own = null) {

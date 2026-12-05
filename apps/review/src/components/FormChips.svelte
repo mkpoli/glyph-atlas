@@ -9,7 +9,7 @@
   import FormText from './FormText.svelte'
   import { chipsOf } from '../lib/formOffers.js'
   import IdsLabel from './IdsLabel.svelte'
-  let { forms = [], groups = null, chosen = null, current = null, linked = null, disabled = false, label = '', title = form => form, onchoose, open = new Map(), onopen = () => {}, children = null } = $props()
+  let { forms = [], groups = null, chosen = null, current = null, linked = null, disabled = false, label = '', title = form => form, onchoose, open = new Map(), onopen = () => {}, unknown = null, onunknown = () => {}, children = null } = $props()
   const KEYS = '1234567890'
   const charOf = form => typeof form === 'string' ? form : form.char
   const place = $derived(new Map((groups ? chipsOf(groups) : forms).map((form, i) => [charOf(form), i])))
@@ -40,6 +40,17 @@
         {/each}
       </div>
     {/each}
+    {#if unknown}
+      <div class="form-group form-group-unknown">
+        <div class="form-block">
+          {#if unknown.label}<span class="form-group-label">{unknown.label}</span>{/if}
+          <div class="form-group-chips">
+            <button type="button" class="form-chip form-open form-unknown-chip" class:chosen={unknown.chosen} class:current={unknown.current} {disabled}
+              aria-pressed={unknown.chosen || unknown.current} title={unknown.title} aria-label={unknown.title} onclick={() => onunknown()}>？</button>
+          </div>
+        </div>
+      </div>
+    {/if}
   {:else}
     {#each forms as form (charOf(form))}{@render chip(form)}{/each}
   {/if}

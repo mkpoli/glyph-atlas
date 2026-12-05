@@ -336,6 +336,23 @@ describe('the crop grapheme picker', () => {
     const answer = await post(`/atlas/characters/${publicId(local)}/grapheme`, { id: crypto.randomUUID(), crop_version: version(local), grapheme: AFTER }) as any;
     expect(answer.grapheme_claim.values[0].grapheme).toBe(AFTER);
   });
+
+  it('records an unknown grapheme as unresolved, replaces it and clears it', async () => {
+    const { env, tools, local, version } = graphemes();
+    const crop = publicId(local);
+    const say = (grapheme: string | null, actor = 'reader') => setGrapheme(env, { id: crypto.randomUUID(), crop_version: version(local), grapheme }, crop, actor, tools);
+    const unknown = await say('unresolved');
+    expect(unknown).toEqual({ id: crop, replaced: null, grapheme_claim: { status: 'asserted', values: [{ state: 'unresolved', by: ['reader'] }], by: ['reader'] } });
+    // Unresolved does not file the crop into a named family.
+    expect((await familyClaims(env, AFTER, [1])).here).toEqual([]);
+    // Replacing with a named grapheme reports the replaced state.
+    const named = await say(AFTER);
+    expect(named).toMatchObject({ replaced: 'unresolved', grapheme_claim: { status: 'asserted', values: [{ grapheme: AFTER, char: '後', by: ['reader'] }] } });
+    // Back to unresolved, then clear.
+    expect((await say('unresolved')).replaced).toBe(AFTER);
+    const cleared = await say(null);
+    expect(cleared).toEqual({ id: crop, replaced: 'unresolved', grapheme_claim: null });
+  });
 });
 
 describe('the crop form picker', () => {
@@ -512,6 +529,29 @@ describe('a form filed under a structure', () => {
     await expect(say({})).rejects.toThrow('409 You have no structure on this crop to clear.');
     await expect(say({ char: '丑' })).rejects.toThrow('422 No structure is known for 丑.');
     await expect(setCropStructure(env, { id: crypto.randomUUID(), crop_version: 'old', char: '峰' }, crop, 'reader', tools)).rejects.toThrow('409');
+  });
+
+  it('records an unknown structure as unresolved, retracts own form, and coexists with another reader\'s form', async () => {
+    const { env, tools, local, version, beside } = await forms();
+    const crop = publicId(local);
+    const say = (target: Record<string, unknown>, actor = 'reader') =>
+      setCropStructure(env, { id: crypto.randomUUID(), crop_version: version(local), ...target }, crop, actor, tools);
+    // Reader has a form first; marking structure unresolved retracts their own form.
+    const unknown = await say({ state: 'unresolved' });
+    expect(unknown).toEqual({ id: crop, structure: { status: 'asserted', values: [{ state: 'unresolved', by: ['reader'] }], by: ['reader'] },
+      form: null, replaced: null, replaced_form: '⿰山夆' });
+    // Another reader's concrete form stands without disputing has_form.
+    const formed = await setForm(env, { id: crypto.randomUUID(), crop_version: version(local), form: '⿱山夆' }, crop, 'other', tools);
+    expect(formed.form).toMatchObject({ status: 'asserted', values: [{ text: '⿱山夆' }] });
+    // Replacing with a named structure reports replaced: 'unresolved'.
+    const named = await say({ char: '峰' });
+    expect(named).toMatchObject({ replaced: 'unresolved', structure: { status: 'asserted', values: [{ structure: beside, label: '⿰山夆', by: ['reader'] }] } });
+    // Invalid state or mixing state with char is refused.
+    await expect(say({ state: 'bogus' })).rejects.toThrow('422 Unknown structure state.');
+    await expect(say({ state: 'unresolved', char: '峰' })).rejects.toThrow('422 Name a structure or a state, not both.');
+    // Back to unresolved, then clear.
+    expect((await say({ state: 'unresolved' })).replaced).toBe(beside);
+    expect(await say({})).toEqual({ id: crop, structure: null, form: formed.form, replaced: 'unresolved', replaced_form: null });
   });
 
   it('takes back every form of the reader\'s own with a crop\'s structure, and leaves another\'s', async () => {
