@@ -179,6 +179,7 @@ class FakeGitHub:
         self.error = error
         self.created = []
         self.commented = []
+        self.closed = []
 
     def open_issues(self):
         return self.issues
@@ -193,6 +194,12 @@ class FakeGitHub:
             raise self.error
         self.commented.append((number, body))
         return f"https://github.com/mkpoli/glyph-atlas/issues/{number}#issuecomment-1"
+
+    def close_issue(self, number, body="", *, state_reason="completed", repo=None):
+        if self.error is not None:
+            raise self.error
+        self.closed.append((number, body, state_reason, repo))
+        return f"https://github.com/mkpoli/glyph-atlas/issues/{number}#issuecomment-close"
 
     def item(self, repo, number):
         return self.items[number]
@@ -3791,7 +3798,7 @@ def test_missed_calls_of_a_room_are_answered_together_when_the_money_is_back(tmp
     call_her(bot, "$one")
     call_her(bot, "$two", "大肥魚宕機了喵？", sender="@other:example")
     assert store.outcome("$one")[0] == store.outcome("$two")[0] == "deferred"
-    assert len(matrix.sent) == 1
+    assert len(matrix.sent) == 2 and matrix.sent[0][1]["body"] != matrix.sent[1][1]["body"]
     wake()
     bot.catch_up()
     assert [(task, read[trigger]) for task, trigger, read in bot.gemini.turns] == [("catchup", "$two")]
@@ -5254,6 +5261,57 @@ def test_model_send_retries_429_with_retry_after_and_trips_breaker_on_503(tmp_pa
     bot.visit()
     assert len(bot.gemini.turns) == 0
     assert ROOM in bot._unread
+
+
+def test_close_issue_from_direct_call_and_quiet_feedback(tmp_path):
+    open_issues = [fish_bot.IssueRef(1445, "Replace roadmap source", ("enhancement",), "https://github.com/mkpoli/glyph-atlas/issues/1445")]
+    raw = json.dumps({
+        "open": False, "confidence": 0.92, "title": "", "body": "", "labels": [],
+        "reply": "查了一下 roadmap 已經換來源了，順手把 #1445 關掉啦～",
+        "reason": "Already resolved on roadmap",
+        "duplicate_of": None,
+        "close_issue": 1445,
+        "close_reason": "completed",
+        "comment": "Community members confirmed the roadmap source has already been replaced.",
+    })
+    parsed = fish_bot.parse_decision(raw, open_issues)
+    assert parsed.close_issue == 1445 and parsed.close_reason == "completed"
+    assert "roadmap source" in parsed.comment
+
+    # Non-open issue number is ignored.
+    orphan = fish_bot.parse_decision(raw.replace("1445", "9999"), open_issues)
+    assert orphan.close_issue is None and orphan.close_reason == "" and orphan.comment == ""
+
+    # Direct call closes issue with feedback comment.
+    github = FakeGitHub(issues=open_issues)
+    bot, matrix, store = make_bot(tmp_path / "direct", decision_value=parsed, github=github)
+    store.set_room(ROOM, "中文", "")
+    store.add_event("$c1", ROOM, "@alice:example", fish_bot.now_ms(), "#1445 已經解決了，關掉吧", "m.text", backfilled=False)
+    bot._answer(ROOM, "$c1", fish_bot.Call(mode="auto", prompt="close #1445"))
+    assert len(github.closed) == 1
+    assert github.closed[0][0] == 1445 and github.closed[0][2] == "completed"
+    assert "roadmap source" in github.closed[0][1]
+    assert any("#1445" in msg[1]["body"] for msg in matrix.sent)
+
+    # Quiet feedback also closes issue when confidence >= NOTICE_CONFIDENCE.
+    github_q = FakeGitHub(issues=open_issues)
+    bot_q, matrix_q, store_q = make_bot(tmp_path / "quiet", decision_value=parsed, github=github_q)
+    store_q.set_room(ROOM, "中文", "")
+    store_q.add_event("$c2", ROOM, "@alice:example", fish_bot.now_ms(), "#1445 已經換來源了", "m.text", backfilled=False)
+    bot_q._answer(ROOM, "$c2", fish_bot.Call(mode="noticed", prompt=""), quiet=True)
+    assert len(github_q.closed) == 1 and github_q.closed[0][0] == 1445
+    assert any("#1445" in msg[1]["body"] for msg in matrix_q.sent)
+
+    # GitHub.close_issue calls comment POST + PATCH closed and clears open_issues cache.
+    calls = []
+    gh = fish_bot.GitHub("tok", "mkpoli/glyph-atlas")
+    gh._issues = list(open_issues)
+    gh._call = lambda method, path, body=None, **_: (calls.append((method, path, body)), {"html_url": "https://github.com/mkpoli/glyph-atlas/issues/1445"})[1]
+    url = gh.close_issue(1445, "Fixed on live site", state_reason="completed")
+    assert url == "https://github.com/mkpoli/glyph-atlas/issues/1445"
+    assert calls[0][0] == "POST" and calls[0][1].endswith("/issues/1445/comments")
+    assert calls[1] == ("PATCH", "/repos/mkpoli/glyph-atlas/issues/1445", {"state": "closed", "state_reason": "completed"})
+    assert gh._issues == []
 
 
 def test_noticed_empty_reply_tool_hint_and_chat_promise_handoff(tmp_path):

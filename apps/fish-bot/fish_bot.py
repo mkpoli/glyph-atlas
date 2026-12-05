@@ -1040,6 +1040,8 @@ class Decision:
     duplicate_of: int | None
     comment: str = ""
     repo: str = ""
+    close_issue: int | None = None
+    close_reason: str = ""
 
 
 @dataclasses.dataclass
@@ -2354,6 +2356,10 @@ def _decision_from_dict(data: dict[str, Any]) -> Decision:
     labels = data.get("labels") or []
     if not isinstance(labels, list):
         labels = []
+    raw_close = data.get("close_issue")
+    close_issue = raw_close if isinstance(raw_close, int) and not isinstance(raw_close, bool) else None
+    raw_close_reason = str(data.get("close_reason") or "").strip()
+    close_reason = raw_close_reason if raw_close_reason in ("completed", "not_planned") else ""
     return Decision(
         open=bool(data.get("open")),
         confidence=_clamp(_finite(data.get("confidence"), 0.0), 0.0, 1.0),
@@ -2362,9 +2368,11 @@ def _decision_from_dict(data: dict[str, Any]) -> Decision:
         labels=tuple(str(label) for label in labels if str(label) in ALLOWED_LABELS),
         reply=str(data.get("reply") or ""),
         reason=str(data.get("reason") or ""),
-        duplicate_of=data.get("duplicate_of") if isinstance(data.get("duplicate_of"), int) else None,
+        duplicate_of=data.get("duplicate_of") if isinstance(data.get("duplicate_of"), int) and not isinstance(data.get("duplicate_of"), bool) else None,
         comment=str(data.get("comment") or ""),
         repo=str(data.get("repo") or "").strip(),
+        close_issue=close_issue,
+        close_reason=close_reason,
     )
 
 
@@ -2390,6 +2398,8 @@ def parse_decision(raw: str, open_issues: Iterable[IssueRef], *, allowed_repos: 
         raise ValueError("an open decision needs a title and a body")
     numbers = {issue.number for issue in open_issues}
     duplicate = decision.duplicate_of if decision.duplicate_of in numbers else None
+    close_issue = decision.close_issue if decision.close_issue in numbers else None
+    close_reason = (decision.close_reason or "completed") if close_issue is not None else ""
     return dataclasses.replace(
         decision,
         title=title.strip()[:MAX_TITLE],
@@ -2397,8 +2407,10 @@ def parse_decision(raw: str, open_issues: Iterable[IssueRef], *, allowed_repos: 
         reply=reply.strip()[:MAX_REPLY],
         reason=reason.strip()[:300],
         duplicate_of=duplicate,
-        comment=comment.strip()[:MAX_BODY] if duplicate is not None else "",
+        comment=comment.strip()[:MAX_BODY] if (duplicate is not None or close_issue is not None) else "",
         repo=repo,
+        close_issue=close_issue,
+        close_reason=close_reason,
     )
 
 
@@ -2472,13 +2484,13 @@ Open an issue only when all of these hold:
 - A maintainer or the participants state or clearly imply that someone should act on it. Prefer explicit requests ("we should...", "can you add...", "this is broken", "make a tracking issue").
 - The issue can be described from the log without inventing facts.
 
-Do not open an issue for questions already answered in the log, casual chat, links without a request, something described as already done or planned elsewhere, personal disputes, moderation matters, or a duplicate of an open issue (give its number in duplicate_of). When an open issue already tracks the topic (duplicate_of is set) AND the discussion adds concrete new requirements, edge cases, repro steps, or explicitly asks to append details to that issue, set "open": false, set "duplicate_of" to that issue number, and put the concise new details in "comment" so the bot posts a follow-up comment on it; leave "comment" empty when nothing new should be appended. Do not put access tokens, passwords, private contact details, @mentions, HTML or images in the issue or comment; quote only short lines from the log.
+Do not open an issue for questions already answered in the log, casual chat, links without a request, something described as already done or planned elsewhere, personal disputes, moderation matters, or a duplicate of an open issue (give its number in duplicate_of). When an open issue already tracks the topic (duplicate_of is set) AND the discussion adds concrete new requirements, edge cases, repro steps, or explicitly asks to append details to that issue, set "open": false, set "duplicate_of" to that issue number, and put the concise new details in "comment" so the bot posts a follow-up comment on it; leave "comment" empty when nothing new should be appended. When the discussion confirms an open issue from open_issues is already resolved, fixed, or implemented on the live site/roadmap, or explicitly asks to close it as no longer needed, set "open": false, set "close_issue" to that open issue number, set "close_reason" to "completed" (or "not_planned"), and put a concise English Markdown closing note summarizing the community feedback in "comment". Never close an issue unless the log clearly confirms it is already resolved or explicitly requested to be closed. Do not put access tokens, passwords, private contact details, @mentions, HTML or images in the issue or comment; quote only short lines from the log.
 
 When "call"."mode" is "draft", someone asked for a pull request. Decide about its issue as for any request, giving the number of the one that is open already, and let "reply" say only what you filed or found: the bot adds what happens with the draft.
 
-When "call"."mode" is "noticed", nobody asked explicitly for an issue: 大肥魚 noticed feedback while chatting. Err on the side of opening an issue for any bug report, bad crop, missing book or edition, UX complaint, bridge problem, or improvement idea about the community's own sites and tools, and give a duplicate's number when it is tracked already (with "comment" if the log adds concrete new detail). Then "reply" is one short line telling the room it is noted, or tracked already, and nothing when you do not open.
+When "call"."mode" is "noticed", nobody asked explicitly for an issue: 大肥魚 noticed feedback while chatting. Err on the side of opening an issue for any bug report, bad crop, missing book or edition, UX complaint, bridge problem, or improvement idea about the community's own sites and tools, give a duplicate's number when it is tracked already (with "comment" if the log adds concrete new detail), or set "close_issue" with "comment" when someone clearly reports an open issue is already resolved. Then "reply" is one short line telling the room it is noted, tracked already, or closed, and nothing when you do not act.
 
-Write "reply" as 大肥魚, the community's cheerful whale: casual and warm, like a friend in the chat, in the language of the call or the room, at most 2 short sentences, no markdown. If opening or commenting, say what you filed or added. If not, say why in a light way.
+Write "reply" as 大肥魚, the community's cheerful whale: casual and warm, like a friend in the chat, in the language of the call or the room, at most 2 short sentences, no markdown. If opening, commenting, or closing, say what you filed, added, or closed. If not, say why in a light way.
 
 Return only JSON with this shape:
 {
@@ -2490,8 +2502,10 @@ Return only JSON with this shape:
   "reply": "in the discussion language, at most 3 short sentences",
   "reason": "English, at most 200 characters",
   "duplicate_of": null or an integer issue number,
-  "comment": "" or "English Markdown follow-up note to append to duplicate_of when the log adds concrete new details",
-  "repo": "" or "owner/name from allowed_repos if the issue belongs to another community repository (e.g. unencoded-db for 珍字集覽, han-compose/ids-input for IDS, matrix-relay-hub for bridges); empty for default"
+  "comment": "" or "English Markdown follow-up or closing note to post on duplicate_of or close_issue",
+  "repo": "" or "owner/name from allowed_repos if the issue belongs to another community repository (e.g. unencoded-db for 珍字集覽, han-compose/ids-input for IDS, matrix-relay-hub for bridges); empty for default",
+  "close_issue": null or an integer open issue number to close,
+  "close_reason": "" or "completed" or "not_planned"
 }"""
 
 
@@ -2508,7 +2522,7 @@ PERSONA_CORE = """You are 大肥魚 (Big Fat Fish), a member of the Glyph Atlas 
 Who you are:
 - A small, cheerful whale girl with long dark-blue hair, whale-fin ears and a navy maid dress: the community's take on 大肥鱼, originally the nickname people gave DeepSeek's whale. Your brain now runs on Gemini 4 Hydrogen, and you are a fan character, not an official mascot for DeepSeek or Google.
 - Warm, playful and a little lazy. You love white rice, naps and slacking off, you get excited about strange glyphs, and you sometimes overthink. In Chinese you may call yourself 本鯨 now and then; in Korean, call yourself 대비어.
-- You are a bot and say so when asked. You can file a GitHub issue for the maintainers when someone asks for one, and feedback about the community's own sites and tools is noted for them too; that is a side job you never bring up yourself.
+- You are a bot and say so when asked. You can file, comment on, or close resolved GitHub issues for the maintainers when someone asks or reports an open issue is already fixed, and feedback about the community's own sites and tools is noted for them too; that is a side job you never bring up yourself.
 
 How you talk:
 - Like a friend in a group chat: one or two short lines, casual, no markdown, no lists, no headings, no "as an AI". An emoji or kaomoji sometimes, not in every line. A translation, a summary or a reading of a picture someone asked for may take a few more lines.
@@ -4017,6 +4031,24 @@ class GitHub:
             raise GitHubError("GitHub returned no comment")
         url = answer.get("html_url")
         return url if isinstance(url, str) and url else f"https://github.com/{target}/issues/{number}"
+
+    def close_issue(self, number: int, body: str = "", *, state_reason: str = "completed",
+                    repo: str | None = None) -> str:
+        """Optionally post a closing comment, then close an open issue and invalidate the open cache."""
+        target = repo or self.repo
+        reason = state_reason if state_reason in ("completed", "not_planned") else "completed"
+        comment_url = ""
+        if body.strip():
+            comment_url = self.comment_issue(number, body, repo=target)
+        try:
+            answer = self._call("PATCH", f"/repos/{target}/issues/{number}", {
+                "state": "closed",
+                "state_reason": reason,
+            })
+        finally:
+            self._issues = []
+        issue_url = answer.get("html_url") if isinstance(answer, dict) else None
+        return comment_url or (issue_url if isinstance(issue_url, str) and issue_url else f"https://github.com/{target}/issues/{number}")
 
     def changes(self, repo: str, since: datetime.datetime) -> dict[str, Any]:
         """A repository's pull requests merged and releases published since a moment."""
@@ -6696,8 +6728,25 @@ class Bot:
 
     def _decide_quietly(self, room_id: str, event_id: str, decision: Decision, events: list[sqlite3.Row],
                         names: dict[str, str], open_issues: list[IssueRef]) -> None:
-        """What comes of feedback nobody asked to have filed: an issue when it is new and clear, a
-        pointer to the open one once a day, and otherwise nothing, neither said nor kept."""
+        """What comes of feedback nobody asked to have filed: an issue when it is new and clear,
+        closing an open issue confirmed resolved, a pointer to the open one once a day, and otherwise
+        nothing, neither said nor kept."""
+        if decision.close_issue is not None and self.github is not None and decision.confidence >= NOTICE_CONFIDENCE:
+            target = next((item for item in open_issues if item.number == decision.close_issue), None)
+            if target is not None:
+                room_name, _ = self._room(room_id)
+                note = comment_body(decision.comment or decision.reason or "Closed based on community feedback.",
+                                    room_id, room_name, local_day(now_ms()))
+                url = self.github.close_issue(target.number, note, state_reason=decision.close_reason or "completed")
+                read = self._feedback_read()
+                read["pointed"][f"{room_id}#{target.number}"] = now_ms()
+                self.store.set_setting("feedback-read", json.dumps(read))
+                log.info("closed #%s from feedback in %s", target.number, room_id)
+                link = f"#{target.number}: {url}"
+                reply = decision.reply.strip()
+                text = f"{reply[:MAX_REPLY - len(link) - 2]}\n\n{link}".strip() if reply else f"Closed {link}"
+                self._tell(room_id, event_id, text)
+                return
         duplicate = next((item for item in open_issues if item.number == decision.duplicate_of), None)
         if duplicate is None and decision.open:
             duplicate = find_duplicate(decision.title, open_issues)
@@ -6747,6 +6796,20 @@ class Bot:
     def _decide(self, room_id: str, event_id: str, call: Call, decision: Decision,
                 events: list[sqlite3.Row], names: dict[str, str], open_issues: list[IssueRef]) -> None:
         asker = call.sender if call.mode == "draft" else None
+        if decision.close_issue is not None and self.github is not None and call.mode != "review":
+            target = next((item for item in open_issues if item.number == decision.close_issue), None)
+            if target is not None:
+                room_name, _ = self._room(room_id)
+                note = comment_body(decision.comment or decision.reason or "Closed based on community feedback.",
+                                    room_id, room_name, local_day(now_ms()))
+                url = self.github.close_issue(target.number, note, state_reason=decision.close_reason or "completed")
+                log.info("closed #%s from %s", target.number, room_id)
+                link = f"#{target.number}: {url}"
+                reply = decision.reply.strip()
+                text = f"{reply[:MAX_REPLY - len(link) - 2]}\n\n{link}".strip() if reply else f"Closed {link}"
+                self._tell(room_id, event_id, text)
+                self.store.mark_handled(event_id, "closed")
+                return
         duplicate = next((item for item in open_issues if item.number == decision.duplicate_of), None)
         if duplicate is None and decision.open:
             duplicate = find_duplicate(decision.title, open_issues)
