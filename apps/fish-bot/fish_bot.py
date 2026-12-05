@@ -5449,8 +5449,31 @@ def _clean_body(body: str, *, limit: int = 4000) -> str:
     return body[:limit]
 
 
+BOT_ACCOUNT_RE = re.compile(
+    r"(?:\[bot\]|\(bot\)|(?:^|[\s_.-])(?:bot|bridge)$|(?:機器人|机器人|ボット)$)",
+    re.IGNORECASE,
+)
+BOT_SUFFIX_RE = re.compile(r"([a-z0-9_-]*[a-z0-9]bot)$", re.IGNORECASE)
+NON_BOT_WORDS = frozenset({"abbot", "cabot", "sabot", "talbot", "turbot"})
+
+
 def _is_bot(user_id: str, ignored: Iterable[str] = ()) -> bool:
     return user_id in ignored
+
+
+def _looks_like_bot(user_id: str, displayname: str = "") -> bool:
+    """Heuristic to avoid welcoming obvious bot/bridge accounts (e.g. parenbot, IDS bot)."""
+    candidates = (_localpart(user_id), displayname.strip())
+    for raw in candidates:
+        if not raw:
+            continue
+        if BOT_ACCOUNT_RE.search(raw):
+            return True
+        for token in re.split(r"[\s/()\[\]]+", raw):
+            m = BOT_SUFFIX_RE.fullmatch(token)
+            if m and m.group(1).lower() not in NON_BOT_WORDS:
+                return True
+    return False
 
 
 def _name_pattern(name: str) -> str:
@@ -6115,7 +6138,9 @@ class Bot:
             how = "first line"
             if content.get("msgtype") == "m.emote" and line == "joined the server":
                 how, line = "joined", ""
-        if not isinstance(person, str) or person == self.user_id or _is_bot(person, self.config.ignored_senders):
+        if (not isinstance(person, str) or person == self.user_id
+                or _is_bot(person, self.config.ignored_senders)
+                or _looks_like_bot(person, name)):
             return
         waiting = self._newcomers.get(person)
         if waiting is None:
