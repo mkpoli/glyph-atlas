@@ -997,6 +997,7 @@
   "grapheme.change": "更改字种",
   "grapheme.readAs": "{char}读作{grapheme}",
   "form.ids.compose": "用IDS书写",
+  "form.ids.templates": "从现有字形开始",
   "form.ids.start": "从现有字加载",
   "form.ids.start.load": "加载",
   "form.ids.start.shapes": "{char}的构形描述",

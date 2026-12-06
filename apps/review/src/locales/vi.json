@@ -980,6 +980,7 @@
   "grapheme.change": "Đổi tự vị",
   "grapheme.readAs": "{char} được đọc là {grapheme}",
   "form.ids.compose": "Viết bằng IDS",
+  "form.ids.templates": "Bắt đầu từ dạng chữ",
   "form.ids.start": "Bắt đầu từ chữ có sẵn",
   "form.ids.start.load": "Tải",
   "form.ids.start.shapes": "Dãy ghi chữ của {char}",

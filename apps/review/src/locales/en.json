@@ -1025,6 +1025,7 @@
   "grapheme.change": "Change grapheme",
   "grapheme.readAs": "{char} read as {grapheme}",
   "form.ids.compose": "Write as an IDS",
+  "form.ids.templates": "Start from a form",
   "form.ids.start": "Start from a character",
   "form.ids.start.load": "Load",
   "form.ids.start.shapes": "Descriptions of {char}",
