@@ -12,7 +12,8 @@
 
   let published = $state(null)
   let submissions = $state([])
-  const displayStages = $derived(mergeSubmissions(STAGES, submissions))
+  let accounts = $state(null)
+  const displayStages = $derived(mergeSubmissions(STAGES, submissions, accounts))
   const summary = $derived(detailedTally(displayStages))
   const count = $derived(summary.editions)
   const liveTotals = $derived(publishedTotals(displayStages, published))
@@ -26,7 +27,10 @@
       .catch(() => {})
     fetch('/api/roadmap/submissions', { signal, headers: { accept: 'application/json' } })
       .then(response => response.ok ? response.json() : null)
-      .then(payload => { if (Array.isArray(payload?.items)) submissions = payload.items })
+      .then(payload => {
+        if (Array.isArray(payload?.items)) submissions = payload.items
+        if (payload?.accounts && typeof payload.accounts === 'object') accounts = payload.accounts
+      })
       .catch(() => {})
     return () => controller.abort()
   })

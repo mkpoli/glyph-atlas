@@ -19,7 +19,7 @@ import { RankingError, parseRankingKind, purgeRankingCache, ranking, rankingMe }
 import { connections } from './connections';
 import { userAwards } from './awards';
 import { FreezeError, freezeToday, userDailyTasks } from './dailyTasks';
-import { createRoadmapSubmission, isRoadmapBot, linkRoadmapCredit, listRoadmapSubmissions, listUserRoadmapSubmissions, previewRoadmapSubmission, RoadmapSubmissionError } from './roadmapSubmissions';
+import { createRoadmapSubmission, isRoadmapBot, linkRoadmapCredit, listRoadmapCreditAccounts, listRoadmapSubmissions, listUserRoadmapSubmissions, previewRoadmapSubmission, RoadmapSubmissionError } from './roadmapSubmissions';
 import { userNotifications } from './notifications';
 import { PreferencesError, getPreferences, markNotificationsSeen, updatePreferences } from './preferences';
 import { flagCorpus, flaggedCorpus, reject, reviewerActors, reviewers, submissions } from './routes/admin';
@@ -258,7 +258,11 @@ const routes = {
         return json(await userDailyTasks(env,me.id),200,{'cache-control':'private, no-store'});
       }
       if(path==='/api/roadmap/submissions'){
-        return json({items:await listRoadmapSubmissions(env,integer(q,'limit',100,200))},200,{'cache-control':'no-cache'});
+        const [items, accounts] = await Promise.all([
+          listRoadmapSubmissions(env, integer(q, 'limit', 100, 200)),
+          listRoadmapCreditAccounts(env),
+        ]);
+        return json({ items, accounts }, 200, { 'cache-control': 'no-cache' });
       }
       if(path==='/api/roadmap/submissions/mine'){
         const me=await viewer(env,request);
