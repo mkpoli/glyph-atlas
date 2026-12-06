@@ -13,8 +13,16 @@
   // shelfmark, genre or date. Choosing a book opens its pages.
   let { initialQuery = '' } = $props()
   let find = $state(initialQuery), books = $state([]), total = $state(0), loading = $state(true), error = $state('')
+  let collapsedGenres = $state(new Set())
   let answered = 0, closed = false, timer
   const genres = $derived(groupGenreHierarchy(books, { countOf: b => b.box_count ?? 0 }))
+  function toggleGenre(key, isOpen) {
+    if (find.trim()) return
+    const next = new Set(collapsedGenres)
+    if (isOpen) next.delete(key)
+    else next.add(key)
+    collapsedGenres = next
+  }
   const firstCover = book => {
     for (const ver of book.versions) {
       for (const vol of ver.volumes) {
@@ -92,7 +100,7 @@
     {/snippet}
     <div class="genre-list">
       {#each genres as genre (genre.key)}
-        <details class="genre-group" open>
+        <details class="genre-group" open={Boolean(find.trim()) || !collapsedGenres.has(genre.key)} ontoggle={e => toggleGenre(genre.key, e.currentTarget.open)}>
           <summary class="genre-group-summary">
             <span class="genre-group-title">{genreLabel(genre.key)}</span>
             <span class="book-counts">
