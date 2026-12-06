@@ -5,6 +5,14 @@ from glyph_atlas.corpus.sources import KNOWN
 from glyph_atlas.schema import Licence
 
 
+def test_guangyun_chongxiu_names_the_siku_quanshu_edition():
+    source = yaml.safe_load((registry.SOURCES / "guangyun-zecuntang.yaml").read_text(encoding="utf-8"))
+    copy = next(copy for copy in source["copies"] if copy["id"] == "chongxiu")
+    note = next(corpus["note"] for corpus in KNOWN if corpus["name"] == "guangyun-chongxiu")
+    assert copy["printing"] == copy["title"] == "大宋重修廣韻（四庫全書本，五卷）"
+    assert note.startswith("大宋重修廣韻（四庫全書本，五卷，Wikimedia Commons")
+
+
 def test_zihuibu_copy_credits_peking_university():
     source = yaml.safe_load((registry.SOURCES / "zihuibu.yaml").read_text(encoding="utf-8"))
     copy = next(copy for copy in source["copies"] if copy["id"] == "hyl")

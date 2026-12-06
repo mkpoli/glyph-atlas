@@ -2,6 +2,14 @@ import { describe, expect, test } from 'bun:test'
 import { STAGES, tally, detailedTally, editionStats, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByVotes } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('Chongxiu Guangyun names the Siku Quanshu edition', () => {
+    const edition = STAGES.flatMap(stage => stage.works).flatMap(work => work.editions)
+      .find(edition => edition.source === 'guangyun-chongxiu')
+    expect(edition.edition).toBe('大宋重修廣韻（四庫全書本，五卷）')
+    expect(edition.href).toBe(`https://commons.wikimedia.org/wiki/File:${encodeURIComponent('重修廣韻卷一.pdf')}`)
+    expect(edition.status).toBe('published')
+  })
+
   test('Zihui Bu credits the linked Peking University copy and retains published counts', () => {
     const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '字彙補')
     const edition = work.editions.find(edition => edition.href === 'https://archive.org/details/02076801.cn')
