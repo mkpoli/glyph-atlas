@@ -1,6 +1,12 @@
 // Live site history & growth metrics for the /timeline page.
-// Reads compact precomputed/small tables (site.collection, standings aggregates, roadmap_submissions count,
-// and ACCOUNTS user signup dates) and edge-caches the response for 1 hour.
+// Reads compact precomputed/small tables (site.collection, standings aggregates, imports,
+// submissions by day, roadmap_submissions count, and ACCOUNTS user signups) and edge-caches for 1 hour.
+
+export type GrowthPoint = {
+  day: string;
+  count: number;
+  cum: number;
+};
 
 export type UserGrowthPoint = {
   day: string;
@@ -8,6 +14,13 @@ export type UserGrowthPoint = {
   total: number;
   cum_named: number;
   cum_total: number;
+};
+
+export type CorpusBreakdown = {
+  key: string;
+  crops: number;
+  pages: number;
+  books: number;
 };
 
 export type SiteTimelineStats = {
@@ -18,16 +31,32 @@ export type SiteTimelineStats = {
     books: number;
     graphemes: number;
     dictionaries: number;
+    publications: number;
     users_named: number;
     users_total: number;
     contributors: number;
     decisions: number;
     roadmap_proposals: number;
   };
+  publications_growth: GrowthPoint[];
+  reviews_growth: GrowthPoint[];
+  top_corpora: CorpusBreakdown[];
   user_growth: UserGrowthPoint[];
 };
 
 const TTL = 3600;
+
+function toCumulative(rows: { day: string; n: number }[]): GrowthPoint[] {
+  let cum = 0;
+  const out: GrowthPoint[] = [];
+  for (const r of rows) {
+    if (!r.day) continue;
+    const count = Number.isFinite(Number(r.n)) ? Number(r.n) : 0;
+    cum += count;
+    out.push({ day: r.day, count, cum });
+  }
+  return out;
+}
 
 export async function siteTimelineStats(env: Env, now = new Date().toISOString()): Promise<SiteTimelineStats> {
   const [atlasBatch, userRes] = await Promise.all([
@@ -40,6 +69,20 @@ export async function siteTimelineStats(env: Env, now = new Date().toISOString()
       ),
       env.ATLAS.prepare(
         `SELECT count(*) AS n FROM roadmap_submissions WHERE status<>'rejected'`,
+      ),
+      env.ATLAS.prepare(
+        `SELECT substr(datetime(at,'unixepoch'),1,10) AS day, count(*) AS n
+         FROM imports
+         WHERE stamp LIKE 'pub:%'
+         GROUP BY day
+         ORDER BY day`,
+      ),
+      env.ATLAS.prepare(
+        `SELECT substr(datetime(at/1000,'unixepoch'),1,10) AS day, count(*) AS n
+         FROM submissions
+         WHERE undone=0 AND at>0
+         GROUP BY day
+         ORDER BY day`,
       ),
     ]),
     env.ACCOUNTS.prepare(
@@ -67,16 +110,34 @@ export async function siteTimelineStats(env: Env, now = new Date().toISOString()
     return Number.isFinite(n) ? n : 0;
   };
   const countSources = (p: Record<string, unknown>): number => {
+    if (p.by_prefix && typeof p.by_prefix === 'object') return Object.keys(p.by_prefix).length;
     const d = p.dictionaries;
     if (typeof d === 'number' && Number.isFinite(d)) return d;
     if (Array.isArray(d)) return d.length;
     if (d && typeof d === 'object') return Object.keys(d).length;
-    if (p.by_prefix && typeof p.by_prefix === 'object') return Object.keys(p.by_prefix).length;
     return 0;
   };
 
+  const top_corpora: CorpusBreakdown[] = [];
+  if (published.by_prefix && typeof published.by_prefix === 'object') {
+    for (const [key, val] of Object.entries(published.by_prefix as Record<string, any>)) {
+      if (!val || typeof val !== 'object') continue;
+      const crops = safeNum(val.crops);
+      if (crops <= 0) continue;
+      top_corpora.push({
+        key,
+        crops,
+        pages: safeNum(val.pages),
+        books: safeNum(val.books),
+      });
+    }
+    top_corpora.sort((a, b) => b.crops - a.crops);
+  }
+
   const standingRow = (atlasBatch[1].results[0] as { contributors?: number; decisions?: number } | undefined) ?? {};
   const proposalRow = (atlasBatch[2].results[0] as { n?: number } | undefined) ?? {};
+  const publications_growth = toCumulative(atlasBatch[3].results as { day: string; n: number }[]);
+  const reviews_growth = toCumulative(atlasBatch[4].results as { day: string; n: number }[]);
 
   let cumNamed = 0;
   let cumTotal = 0;
@@ -104,12 +165,16 @@ export async function siteTimelineStats(env: Env, now = new Date().toISOString()
       books: safeNum(published.books),
       graphemes: safeNum(published.graphemes),
       dictionaries: countSources(published),
+      publications: publications_growth.length ? publications_growth[publications_growth.length - 1].cum : 0,
       users_named: cumNamed,
       users_total: cumTotal,
       contributors: safeNum(standingRow.contributors),
       decisions: safeNum(standingRow.decisions),
       roadmap_proposals: safeNum(proposalRow.n),
     },
+    publications_growth,
+    reviews_growth,
+    top_corpora: top_corpora.slice(0, 12),
     user_growth,
   };
 }

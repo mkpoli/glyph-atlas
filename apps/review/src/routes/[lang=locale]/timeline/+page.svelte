@@ -7,7 +7,9 @@
   let stats = $state(null)
   let community = $state(null)
   let category = $state('all')
+  let series = $state('publications')
 
+  const SERIES_TABS = ['publications', 'reviews', 'accounts']
   const filtered = $derived(category === 'all' ? MILESTONES : MILESTONES.filter(m => m.category === category))
 
   const chatTotal = $derived.by(() => {
@@ -24,21 +26,31 @@
     return 0
   })
 
-  // Build SVG polyline & area paths for cumulative signed-in contributor growth.
+  // Active cumulative time-series for the tabbed growth chart.
+  const activeSeries = $derived.by(() => {
+    if (!stats) return []
+    if (series === 'publications') return (stats.publications_growth ?? []).map(p => ({ day: p.day, value: p.cum }))
+    if (series === 'reviews') return (stats.reviews_growth ?? []).map(p => ({ day: p.day, value: p.cum }))
+    return (stats.user_growth ?? []).map(p => ({ day: p.day, value: p.cum_named }))
+  })
+
   const chart = $derived.by(() => {
-    const pts = stats?.user_growth ?? []
+    const pts = activeSeries
     if (pts.length < 2) return null
     const w = 840, h = 140, padX = 4, padY = 12
-    const maxY = Math.max(1, pts[pts.length - 1].cum_named)
+    const maxY = Math.max(1, pts[pts.length - 1].value)
     const coords = pts.map((p, i) => {
       const x = padX + (i / (pts.length - 1)) * (w - padX * 2)
-      const y = h - padY - (p.cum_named / maxY) * (h - padY * 2)
-      return { x, y, day: p.day, value: p.cum_named }
+      const y = h - padY - (p.value / maxY) * (h - padY * 2)
+      return { x, y, day: p.day, value: p.value }
     })
     const line = coords.map(c => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ')
     const area = `${coords[0].x.toFixed(1)},${h - padY} ${line} ${coords[coords.length - 1].x.toFixed(1)},${h - padY}`
     return { w, h, line, area, first: pts[0], last: pts[pts.length - 1], maxY }
   })
+
+  const topCorpora = $derived((stats?.top_corpora ?? []).slice(0, 8))
+  const maxCorpusCrops = $derived(topCorpora.length ? Math.max(1, topCorpora[0].crops) : 1)
 
   onMount(() => {
     const controller = new AbortController()
@@ -80,9 +92,9 @@
           <dd class="sub">{t('timeline.metric.dictionaries', { count: stats.totals.dictionaries })}</dd>
         </div>
         <div>
-          <dt>{t('timeline.metric.contributors')}</dt>
-          <dd><strong>{formatNumber(stats.totals.users_named)}</strong></dd>
-          <dd class="sub">{t('timeline.metric.decisions', { count: stats.totals.decisions })}</dd>
+          <dt>{t('timeline.metric.decisionsLabel')}</dt>
+          <dd><strong>{formatNumber(stats.totals.decisions)}</strong></dd>
+          <dd class="sub">{t('timeline.metric.contributorsSub', { count: stats.totals.users_named })}</dd>
         </div>
         {#if chatTotal > 0}
           <div>
@@ -98,19 +110,55 @@
   {#if chart}
     <section class="growth-card" aria-label={t('timeline.growth.title')}>
       <header class="growth-head">
-        <h2>{t('timeline.growth.title')}</h2>
-        <span class="growth-range">{chart.first.day} — {chart.last.day} · <strong>{formatNumber(chart.last.cum_named)}</strong></span>
+        <div class="growth-title-row">
+          <h2>{t(`timeline.series.${series}`)}</h2>
+          <div class="filter-pills" role="tablist" aria-label={t('timeline.growth.title')}>
+            {#each SERIES_TABS as tab (tab)}
+              <button
+                type="button"
+                role="tab"
+                class="filter-pill"
+                aria-selected={series === tab}
+                onclick={() => series = tab}
+              >{t(`timeline.seriesTab.${tab}`)}</button>
+            {/each}
+          </div>
+        </div>
+        <span class="growth-range">{chart.first.day} — {chart.last.day} · <strong>{formatNumber(chart.last.value)}</strong></span>
       </header>
       <svg
         class="growth-svg"
         viewBox={`0 0 ${chart.w} ${chart.h}`}
         preserveAspectRatio="none"
         role="img"
-        aria-label={t('timeline.growth.aria', { start: chart.first.day, end: chart.last.day, count: chart.last.cum_named })}
+        aria-label={t('timeline.growth.aria', { start: chart.first.day, end: chart.last.day, count: chart.last.value })}
       >
         <polygon class="growth-area" points={chart.area} />
         <polyline class="growth-line" vector-effect="non-scaling-stroke" points={chart.line} />
       </svg>
+    </section>
+  {/if}
+
+  {#if topCorpora.length}
+    <section class="corpora-card" aria-label={t('timeline.corpora.title')}>
+      <header class="corpora-head">
+        <h2>{t('timeline.corpora.title')}</h2>
+        <a class="quiet-link" href={localize('/roadmap')}>{t('roadmap.title')}{'\u00A0'}↗</a>
+      </header>
+      <ol class="corpora-bars">
+        {#each topCorpora as corpus (corpus.key)}
+          <li>
+            <span class="corpus-key">{corpus.key}</span>
+            <span class="corpus-track" aria-hidden="true">
+              <span class="corpus-fill" style:width={`${Math.max(2, (corpus.crops / maxCorpusCrops) * 100)}%`}></span>
+            </span>
+            <span class="corpus-nums">
+              <strong>{formatNumber(corpus.crops)}</strong>
+              <small>{t('timeline.corpora.vols', { count: corpus.books })}</small>
+            </span>
+          </li>
+        {/each}
+      </ol>
     </section>
   {/if}
 
@@ -171,14 +219,25 @@
   .snapshot-grid .sub a { color: var(--accent); text-decoration: none; }
   .snapshot-grid .sub a:hover { text-decoration: underline; }
 
-  .growth-card { padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); margin-bottom: 28px; }
-  .growth-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
-  .growth-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
+  .growth-card, .corpora-card { padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); margin-bottom: 20px; }
+  .growth-head, .corpora-head { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 12px; }
+  .growth-title-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .growth-head h2, .corpora-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
   .growth-range { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-  .growth-svg { width: 100%; height: 130px; display: block; }
+  .growth-svg { width: 100%; height: 124px; display: block; }
   .growth-area { fill: color-mix(in srgb, var(--accent) 14%, transparent); }
   .growth-line { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 
+  .corpora-bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .corpora-bars li { display: grid; grid-template-columns: minmax(110px, 160px) 1fr auto; align-items: center; gap: 12px; font-size: 12px; }
+  .corpus-key { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .corpus-track { height: 8px; border-radius: 999px; background: light-dark(#ececed, #2a2a32); overflow: hidden; }
+  .corpus-fill { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+  .corpus-nums { display: inline-flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .corpus-nums strong { font-weight: 600; }
+  .corpus-nums small { color: var(--muted); font-size: 11px; }
+
+  .chronicle { margin-top: 26px; }
   .chronicle-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
   .chronicle-head h2 { margin: 0; font-size: 16px; font-weight: 600; }
   .filter-pills { display: flex; flex-wrap: wrap; gap: 6px; }
