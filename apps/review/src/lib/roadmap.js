@@ -117,6 +117,10 @@ export const STAGES = [
       { edition: '明初刊藍印本', holder: NCL, href: commons('NCL-01012 經史海篇直音.pdf'), status: 'planned' },
       { edition: '明刊本', holder: HYL, href: harvard(4006515), status: 'planned' },
       { edition: '明刊本', holder: NAJ, href: naj(1072081), status: 'planned' }] },
+    { title: '重校經史海篇直音', credit: '玄晖allen', editions: [
+      { edition: '十卷（十冊）', holder: '浙江圖書館', href: commons('ZJLib-6264eb840aa54158f3941151-1 重校經史海篇直音十卷 第1冊.pdf'), status: 'planned' }] },
+    { title: '重校全補海篇直音', credit: '玄晖allen', editions: [
+      { edition: '十二卷首三卷；附新集背篇列部之字一卷（六冊）', holder: '浙江圖書館', href: commons('ZJLib-6264eb860aa54158f3941167-1 重校全補海篇直音十二卷首三卷；附新集背篇列部之字一卷 第1冊.pdf'), status: 'planned' }] },
     { title: '直音篇', by: '章黼', credit: '千千结', editions: [
       { edition: '明成化十七年（1481）刻，嘉靖二十四年、萬曆九年遞修本', holder: HYL, href: harvard(2530911), status: 'planned' },
       { edition: '明萬曆六年（1578）資政左室刊本', holder: NAJ, href: naj(1071459), credit: '玄晖allen', status: 'planned' }] },
@@ -171,6 +175,7 @@ export const STAGES = [
       { edition: '清刻本（四十冊）', holder: NLK, href: commons('CNTS-00047968173_1_康熙字典.pdf'), source: 'kangxi-zidian-nlk', status: 'published' },
       { edition: '清刻本（三十九冊，上欄附篆文）', holder: NLK, href: commons('CNTS-00047969701_1_康熙字典.pdf'), source: 'kangxi-zidian-nlk2', status: 'published' }] },
     { title: '奎章全韻', by: '李德懋等奉教編', credit: 'Misura', editions: [
+      { edition: '朝鮮正祖十八年（1794）朝鮮內閣刊本（二卷，一冊）', holder: NCL, href: commons('NCL-01179 奎章全韻.pdf'), status: 'planned' },
       { edition: '朝鮮刊本（御定奎章全韻）', holder: NLK, href: commons('CNTS-00047982686 (御定)奎章全韻.pdf'), status: 'planned' },
       { edition: '朝鮮刊本（御定奎章全韻）', holder: WUL, href: commons('WUL-ho04 02035 御定奎章全韻.pdf'), status: 'planned' }] },
     { title: '全韻玉篇', credit: '玄晖allen', editions: [
