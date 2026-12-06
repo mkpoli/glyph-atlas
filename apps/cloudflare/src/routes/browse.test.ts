@@ -1,9 +1,10 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { cropSlotsQuery } from '../cropPanels';
 import { afterEach, beforeEach, describe, expect, it, setSystemTime } from 'bun:test';
 import { bundle, bundleKey, cropId, cropOf, publicId } from '../atlas3';
 import { charsQuery, tallyDeltas, tallyDeltasQuery } from '../atlas3Answers';
 import { corpusFormsQuery, datingQuery, marksQuery, reviewedQuery } from '../atlas3Listing';
-import { REVIEWED_IN_INSPECTOR, bookDatesQuery, booksQuery, cursorOf, cursorText, dateStats, doubtedQuery, flaggedQuery, byCodePoint, gallery, graphemeCounts, groupStats, page, type Stage,
+import { REVIEWED_IN_INSPECTOR, STYLE_GROUP_EXPR, bookDatesQuery, booksQuery, cursorOf, cursorText, dateStats, doubtedQuery, flaggedQuery, byCodePoint, gallery, graphemeCounts, groupStats, page, type Stage,
   catalogue, familyQuery, graphemeQuery, health, keptFor, membersQuery, othersSkipsQuery, ownSkipsQuery, publishedAt, ranges, sideQuery, siteValue, type Filter, bookGlyphsQuery, BOOK_ROWS } from './browse';
 import { Timing } from '../timing';
 import worker from '../index';
@@ -869,11 +870,11 @@ describe('the queries', () => {
     void env;
     const plan = (sql: string, values: unknown[]) => (db.query(`EXPLAIN QUERY PLAN ${sql}`).all(...(values as any[])) as { detail: string }[]).map(r => r.detail).join(' | ');
     const base: Filter = { chars: null, book: null, category: null, state: null, withheld: false, productions: new Set([2, 4]), named: false };
-    for (const [filter, kind, index, tier] of [[base, 0, 'crop_listing', false], [{ ...base, category: 2 }, 0, 'crop_listing', false],
-      [{ ...base, state: 1, named: true }, 0, 'crop_listing', false], [{ ...base, chars: new Set([1, 2]) }, 0, 'crop_deal', false],
-      [{ ...base, chars: new Set([1]), state: 0, named: true }, 1, 'crop_deal', true], [{ ...base, book: 1 }, 0, 'crop_book', false],
-      [{ ...base, book: 3 }, 0, 'crop_book', false],
-      [{ ...base, books: new Set([1, 2]) }, 0, 'crop_book', false],
+    for (const [filter, kind, index, tier] of [[base, 0, 'crop_listing_style', false], [{ ...base, category: 2 }, 0, 'crop_listing_style', false],
+      [{ ...base, state: 1, named: true }, 0, 'crop_listing_style', false], [{ ...base, chars: new Set([1, 2]) }, 0, 'crop_deal', false],
+      [{ ...base, chars: new Set([1]), state: 0, named: true }, 1, 'crop_deal', true], [{ ...base, book: 1 }, 0, 'crop_book_style', false],
+      [{ ...base, book: 3 }, 0, 'crop_book_style', false],
+      [{ ...base, books: new Set([1, 2]) }, 0, 'crop_book_style', false],
       [{ ...base, books: new Set([1, 2]), style: 'formal' }, 0, 'crop_book_style', false],
       [{ ...base, style: 'cursive' }, 0, 'crop_listing_style', false],
       [{ ...base, category: 2, style: 'formal' }, 0, 'crop_listing_style', false],
@@ -885,13 +886,13 @@ describe('the queries', () => {
         ...(filter.chars ? ([[true, null], [false, null], [false, false], [false, true], [null, false], [null, true]] as const)
           .flatMap(([marked, agreed]) => ranges(filter, kind, [2, 3, 5], [0, 1, 2], tier, false, { marked, agreed, texts })) : [])]) for (const [side, after] of [['>=', false], ['<', true], ['>=', true]] as const) {
         const detail = plan(sideQuery(range, side, after), [...range.values, 0, ...(after ? [5, 9] : []), 10]);
-        expect(detail).toContain(`USING ${index === 'crop_book' ? 'INDEX' : 'COVERING INDEX'} ${index}`);
+        expect(detail).toContain(`USING COVERING INDEX ${index}`);
         expect(detail).not.toContain('TEMP B-TREE');
         expect(detail).not.toMatch(/SCAN crops(?! USING)/);
       }
     }
     const counting = bookGlyphsQuery({ ...base, book: 3, state: 1 });
-    expect(plan(counting.sql, counting.values)).toContain('USING INDEX crop_book');
+    expect(plan(counting.sql, counting.values)).toContain('USING COVERING INDEX crop_book_style');
     expect(plan(counting.sql, counting.values)).not.toMatch(/SCAN crops(?! USING)/);
     // The count reads no more than the cap of the book's rows, whatever the filter keeps.
     expect(counting.sql).toContain(`LIMIT ${BOOK_ROWS}) WHERE kind=1`);
@@ -937,6 +938,35 @@ describe('the queries', () => {
     const all = await page(env, stages, 2 ** 30, null, 18, new Set());
     expect(all.next === null || (await page(env, stages, 2 ** 30, all.next, 5, new Set())).ids.length === 0).toBe(true);
     expect(cursorOf(cursorText(3, { side: 'b', shuffle: 7, id: whole[0] }))).toEqual({ stage: 3, place: { side: 'b', shuffle: 7, id: whole[0] } });
+  });
+
+  it('pins STYLE_GROUP_EXPR to 0031_browse_style.sql and requires cost estimates on future large-table CREATE INDEX migrations', () => {
+    const atlasDir = new URL('../../migrations-atlas/', import.meta.url);
+    const browseStyleSql = readFileSync(new URL('0031_browse_style.sql', atlasDir), 'utf8');
+    const exprMatches = browseStyleSql.match(new RegExp(STYLE_GROUP_EXPR.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')) ?? [];
+    expect(exprMatches).toHaveLength(3);
+
+    const needsCost = (sql: string) => /CREATE\s+(?:UNIQUE\s+)?INDEX\b[\s\S]*?\bON\s+(?:["`[]?(?:crops|runs)["`\]]?)(?![\w$])/i.test(sql);
+    const hasCost = (sql: string) => /--\s*cost:\s*[^\n]*\d[\d.,kKmM]*[^\n]*\$\d/i.test(sql);
+
+    expect(needsCost('CREATE INDEX x ON "crops"(shuffle);')).toBe(true);
+    expect(needsCost('CREATE INDEX x ON [runs](first);')).toBe(true);
+    expect(needsCost('CREATE INDEX x ON books(key);')).toBe(false);
+    expect(hasCost('-- cost:')).toBe(false);
+    expect(hasCost('-- cost: ~681k rows ($0.68)')).toBe(true);
+
+    for (const dirName of ['migrations-atlas', 'migrations-atlas-runs'] as const) {
+      const dir = new URL(`../../${dirName}/`, import.meta.url);
+      for (const file of readdirSync(dir).filter(f => /^\d{4}_.*\.sql$/.test(f)).sort()) {
+        const num = Number(file.slice(0, 4));
+        if (dirName === 'migrations-atlas' && num <= 31) continue;
+        if (dirName === 'migrations-atlas-runs' && num <= 1) continue;
+        const sql = readFileSync(new URL(file, dir), 'utf8');
+        if (needsCost(sql)) {
+          expect(hasCost(sql), `${dirName}/${file} creates an index on crops/runs without a -- cost: row/dollar estimate`).toBe(true);
+        }
+      }
+    }
   });
 
 });
