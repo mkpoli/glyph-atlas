@@ -109,8 +109,8 @@ TABLES = {
     "form_families": (("code_point", "char", "label", "count", "cluster_count", "forms", "assigned", "rejected",
                        "revision", "list"), ("code_point",)),
     "form_clusters": (("id", "key", "family", "label", "count", "coherence", "shape_position", "size_position", "list",
-                       "form", "issue", "character", "written_family", "decision"), ("id",)),
-    "form_glyphs": (("crop", "family", "cluster", "form", "issue", "character", "written_family", "decision", "carried"),
+                       "form", "issue", "character", "written_family", "style", "decision"), ("id",)),
+    "form_glyphs": (("crop", "family", "cluster", "form", "issue", "character", "written_family", "style", "decision", "carried"),
                     ("crop",)),
 }
 
@@ -136,13 +136,28 @@ def carries(atlas):
     return "carried" in {r[1] for r in atlas.execute("PRAGMA table_info(form_glyphs)")}
 
 
+def styled(atlas):
+    """Whether the layout's forms tables name a style (migration 0032)."""
+    return "style" in {r[1] for r in atlas.execute("PRAGMA table_info(form_clusters)")}
+
+
+def styles_of(atlas, table, key):
+    """Each row's script style by `key`, when the copy has the column; a copy from before migration 0032
+    has none. The load carries a style the way it carries a decision: the row a glyph or cluster had keeps
+    its style."""
+    if not has(atlas, table) or "style" not in {r[1] for r in atlas.execute(f'PRAGMA table_info("{table}")')}:
+        return {}
+    return {r[0]: r[1] for r in atlas.execute(f'SELECT {key}, style FROM "{table}"')}
+
+
 def migrate(atlas, build):
-    """Migrations 0006 and 0014 on D1 and the local copy, once each; 0006 with the build id the Worker
-    finds the vote objects by. A layout built with them already has them."""
+    """Migrations 0006, 0014 and 0032 on D1 and the local copy, once each; 0006 with the build id the
+    Worker finds the vote objects by. A layout built with them already has them."""
     for number, name, present, extra in (
             ("0006", "0006_crop_facts.sql", lambda: has(atlas, "form_families"),
              f"\nINSERT OR IGNORE INTO codes(field, code, key) VALUES('build', 0, {lit(build)});\n"),
-            ("0014", "0014_form_carried.sql", lambda: carries(atlas), "")):
+            ("0014", "0014_form_carried.sql", lambda: carries(atlas), ""),
+            ("0032", "0032_form_style.sql", lambda: styled(atlas), "")):
         if present():
             continue
         path = OUT / "crop-facts" / f"{number}.sql"
@@ -493,6 +508,7 @@ class Facts:
             return mark
         report.table("form_families", len(data["families"]))
         report.table("form_clusters", sum(len(f["clusters"]) for f in data["families"].values()))
+        cluster_styles, glyph_styles = styles_of(self.atlas, "form_clusters", "key"), styles_of(self.atlas, "form_glyphs", "crop")
         cluster_rows, lists, glyphs, counts, of_family, families = [], {}, [], Counter(), {}, {}
         carried, older, carrying = set(), 0, Counter()
         for cp, family in sorted(data["families"].items()):
@@ -517,7 +533,7 @@ class Facts:
                 blob, digest = named(body)
                 lists[n] = (f"{n}-{digest}", blob, body["members"])
                 cluster_rows.append((n, key, cp, c["label"], len(ms), c["coherence"], shape.index(key), size_position,
-                                     lists[n][0], *decided, decision))
+                                     lists[n][0], *decided, cluster_styles.get(key), decision))
                 of_family.setdefault(cp, []).append(n)
                 for _rank, crop, _sim, _i in ms:
                     self.cluster_of[crop] = n
@@ -530,9 +546,9 @@ class Facts:
                     counts[cp, "rejected"] += got[1] is not None
                     carrying["clustered"] += mark is not None
                     if mine:
-                        glyphs.append((crop, cp, n, *own, mine[5], mark))
+                        glyphs.append((crop, cp, n, *own, glyph_styles.get(crop), mine[5], mark))
                     elif mark:
-                        glyphs.append((crop, cp, n, *says[mark][0], mark, mark))
+                        glyphs.append((crop, cp, n, *says[mark][0], glyph_styles.get(crop), mark, mark))
             families[cp] = family
         stray = sorted(k for k in decided_last if k not in carried)
         report.note(f"form_decisions: {len(carried)} clusters take their latest cluster decision by key, {older} of them "
@@ -551,9 +567,9 @@ class Facts:
             carrying["outside"] += mark is not None
             if mine:
                 family, *own, decision = mine
-                outside.append((crop, family, None, *own, decision, mark))
+                outside.append((crop, family, None, *own, glyph_styles.get(crop), decision, mark))
             else:
-                outside.append((crop, says[mark][1], None, *says[mark][0], mark, mark))
+                outside.append((crop, says[mark][1], None, *says[mark][0], glyph_styles.get(crop), mark, mark))
         report.note(f"form_glyphs: {len(glyphs)} clustered glyphs and {len(outside)} outside the clustering with their own "
                     f"or a carried decision; {carrying['clustered']} clustered and {carrying['outside']} outside carry a "
                     f"cluster decision their cluster has not had since; {gone} decisions on crops no longer live left out")
