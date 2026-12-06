@@ -323,17 +323,77 @@ export const GENRE_ORDER = [...STAGES.map(stage => stage.key), 'other']
 /** i18n key for a genre heading (reuses `roadmap.stage.*` for roadmap genres). */
 export const genreLabelKey = key => key === 'other' ? 'books.genre.other' : `roadmap.stage.${key}`
 
-// Build source-key and title lookup tables directly from `roadmap.js` STAGES.
-const ROADMAP_SOURCE_TO_GENRE = new Map([['codh-tensho', 'dictionaries']])
+// Build source-key, title, and corpus-provenance lookup tables directly from `roadmap.js` STAGES.
+const ROADMAP_SOURCE_TO_GENRE = new Map()
 const ROADMAP_TITLE_TO_GENRE = new Map()
+const CORPUS_BY_SOURCE = new Map()
+const CORPUS_ORDER = []
 for (const stage of STAGES) {
   for (const work of stage.works) {
     if (work.title) ROADMAP_TITLE_TO_GENRE.set(work.title.trim(), stage.key)
+    let corpusMeta = null
+    if (stage.key === 'corpora') {
+      corpusMeta = {
+        key: work.editions[0]?.source || work.title,
+        title: work.title,
+        lang: work.lang || 'ja',
+        holder: work.editions[0]?.holder || '',
+      }
+      CORPUS_ORDER.push(corpusMeta.key)
+    }
     for (const ed of work.editions) {
-      if (ed.source) ROADMAP_SOURCE_TO_GENRE.set(ed.source, stage.key)
+      if (ed.source) {
+        ROADMAP_SOURCE_TO_GENRE.set(ed.source, stage.key)
+        if (corpusMeta) CORPUS_BY_SOURCE.set(ed.source, corpusMeta)
+      }
       if (ed.book) ROADMAP_TITLE_TO_GENRE.set(ed.book.trim(), stage.key)
     }
   }
+}
+
+/** Resolve which roadmap corpus a book belongs to (e.g. `みんなで翻刻`, `CODH`, `HNG`), or `null`. */
+export function classifyBookCorpus(bookNode) {
+  for (const ver of bookNode.versions) {
+    for (const vol of ver.volumes) {
+      const id = String(vol.id ?? '')
+      if (CORPUS_BY_SOURCE.has(id)) return CORPUS_BY_SOURCE.get(id)
+      const colon = id.indexOf(':')
+      if (colon > 0) {
+        const prefix = id.slice(0, colon)
+        if (CORPUS_BY_SOURCE.has(prefix)) return CORPUS_BY_SOURCE.get(prefix)
+      }
+    }
+  }
+  return null
+}
+
+/** Resolve corpus metadata for a single raw item (for instant search by corpus name). */
+export function itemCorpus(item) {
+  const id = String(item?.id ?? '')
+  if (CORPUS_BY_SOURCE.has(id)) return CORPUS_BY_SOURCE.get(id)
+  const colon = id.indexOf(':')
+  if (colon > 0) {
+    const prefix = id.slice(0, colon)
+    if (CORPUS_BY_SOURCE.has(prefix)) return CORPUS_BY_SOURCE.get(prefix)
+  }
+  return null
+}
+
+/** Client-side search matcher across title, id, shelfmark, holder, corpus name, and dates. */
+export function bookMatchesQuery(item, query) {
+  const words = String(query ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean)
+  if (!words.length) return true
+  const corpus = itemCorpus(item)
+  const haystacks = [
+    item?.title,
+    item?.id,
+    item?.shelfmark,
+    item?.holder,
+    corpus?.title,
+    corpus?.holder,
+    ...Object.values(item?.dating ?? {}).flatMap(d => [d?.text, d?.label]),
+  ].filter(Boolean).map(v => String(v).toLowerCase())
+  return words.every(word => haystacks.some(h => h.includes(word)))
 }
 
 const GENRE_TAG_MAP = new Map([
@@ -388,6 +448,8 @@ export function groupGenreHierarchy(items, options = {}) {
 
   for (const book of books) {
     const key = classifyBookGenre(book)
+    const corpus = classifyBookCorpus(book)
+    const enrichedBook = corpus ? { ...book, corpus } : { ...book, corpus: null }
     let group = byGenre.get(key)
     if (!group) {
       group = {
@@ -398,15 +460,52 @@ export function groupGenreHierarchy(items, options = {}) {
         bookCount: 0,
         volumeCount: 0,
         books: [],
+        corpora: null,
       }
       byGenre.set(key, group)
     }
-    group.count += book.count
-    group.pageCount += book.pageCount
-    group.boxCount += book.boxCount
+    group.count += enrichedBook.count
+    group.pageCount += enrichedBook.pageCount
+    group.boxCount += enrichedBook.boxCount
     group.bookCount += 1
-    group.volumeCount += book.volumeCount
-    group.books.push(book)
+    group.volumeCount += enrichedBook.volumeCount
+    group.books.push(enrichedBook)
+  }
+
+  // Sub-group `corpora` by source corpus so users can tell which dataset each book comes from.
+  const corporaGenre = byGenre.get('corpora')
+  if (corporaGenre) {
+    const byCorpus = new Map()
+    for (const book of corporaGenre.books) {
+      const meta = book.corpus ?? { key: 'other', title: '', lang: undefined, holder: '' }
+      let cGroup = byCorpus.get(meta.key)
+      if (!cGroup) {
+        cGroup = {
+          key: meta.key,
+          title: meta.title,
+          lang: meta.lang,
+          holder: meta.holder,
+          count: 0,
+          pageCount: 0,
+          boxCount: 0,
+          bookCount: 0,
+          volumeCount: 0,
+          books: [],
+        }
+        byCorpus.set(meta.key, cGroup)
+      }
+      cGroup.count += book.count
+      cGroup.pageCount += book.pageCount
+      cGroup.boxCount += book.boxCount
+      cGroup.bookCount += 1
+      cGroup.volumeCount += book.volumeCount
+      cGroup.books.push(book)
+    }
+    corporaGenre.corpora = [...byCorpus.values()].sort((a, b) => {
+      if (a.key === 'other') return 1
+      if (b.key === 'other') return -1
+      return b.count - a.count || (CORPUS_ORDER.indexOf(a.key) - CORPUS_ORDER.indexOf(b.key))
+    })
   }
 
   return GENRE_ORDER.filter(key => byGenre.has(key)).map(key => byGenre.get(key))
