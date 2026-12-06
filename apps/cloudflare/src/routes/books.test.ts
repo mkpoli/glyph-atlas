@@ -285,16 +285,29 @@ describe('per-book index export', () => {
     expect(lines[2]).toContain('\t説\t說\tU+8AAC\tcodh-tensho:TE00039\tcodh-tensho:TE00039:p0020\t20\tl20\t11\t22\t33\t44\tconfirmed\t/atlas/media/p20.webp');
   });
 
-  it('exports a corpus-only dictionary book by resolving coalesced pack records in page order', async () => {
-    const { env } = setupExport();
-    const res = await booksRoute(env, new URL('https://glyphatlas.org/atlas/books/guangyun-chongxiu%3A1/export?format=json'));
-    expect(res!.status).toBe(200);
-    const body = await res!.json() as any;
-    expect(body.book).toMatchObject({ id: 'guangyun-chongxiu:1', title: '廣韻卷一', page_count: 2, box_count: 2 });
-    expect(body.items.map((item: any) => ({ char: item.char, page_id: item.page_id, page_number: item.page_number, box: item.box }))).toEqual([
-      { char: '', page_id: 'guangyun-chongxiu:5', page_number: 5, box: { x: 10, y: 20, w: 30, h: 40 } },
-      { char: '東', page_id: 'guangyun-chongxiu:12', page_number: 12, box: { x: 100, y: 200, w: 50, h: 60 } },
-    ]);
+  it('exports a corpus-only dictionary book by resolving coalesced pack records in page order without per-record cache lookups', async () => {
+    const before = (globalThis as any).caches;
+    const matchedUrls: string[] = [];
+    (globalThis as any).caches = {
+      default: {
+        match: async (req: Request) => { matchedUrls.push(req.url); return undefined; },
+        put: async () => {},
+      },
+    };
+    try {
+      const { env } = setupExport();
+      const res = await booksRoute(env, new URL('https://glyphatlas.org/atlas/books/guangyun-chongxiu%3A1/export?format=json'));
+      expect(res!.status).toBe(200);
+      const body = await res!.json() as any;
+      expect(body.book).toMatchObject({ id: 'guangyun-chongxiu:1', title: '廣韻卷一', page_count: 2, box_count: 2 });
+      expect(body.items.map((item: any) => ({ char: item.char, page_id: item.page_id, page_number: item.page_number, box: item.box }))).toEqual([
+        { char: '', page_id: 'guangyun-chongxiu:5', page_number: 5, box: { x: 10, y: 20, w: 30, h: 40 } },
+        { char: '東', page_id: 'guangyun-chongxiu:12', page_number: 12, box: { x: 100, y: 200, w: 50, h: 60 } },
+      ]);
+      expect(matchedUrls.some(u => u.includes('/_records/'))).toBe(false);
+    } finally {
+      (globalThis as any).caches = before;
+    }
   });
 
   it('rejects unsupported export formats with 422 and missing books with 404', async () => {

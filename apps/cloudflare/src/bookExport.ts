@@ -8,7 +8,7 @@ import { Problem } from './busy';
 import { codePoints, recordState } from './cropRecords';
 import { axisOf } from './dating';
 import { OPEN } from './open';
-import { readRecords, recordKey, type RecordPointer } from './records';
+import { recordKey, recordRanges, type RecordPointer } from './records';
 
 type Json = Record<string, any>;
 export type ExportFormat = 'tsv' | 'json';
@@ -49,12 +49,13 @@ export type ExportItem = {
 const EXPORT_SHAPE = 1;
 const EXPORT_EDGE_SECONDS = 300;
 const BUNDLE_CONCURRENCY = 6;
-const RECORD_CHUNK_SIZE = 1000;
 export const EXPORT_MAX_CROPS = 50_000;
 export const EXPORT_MAX_BUNDLES = 700;
+export const EXPORT_MAX_RANGES = 200;
 
 /** All live crops of one book with their current grapheme, head, state, and redrawn box.
- *  Driven by `crop_book (book, shuffle, id) WHERE kind < 2` with primary-key lookups only. */
+ *  Driven by `crop_book` / `crop_book_style` with primary-key lookups only, capped at
+ *  `EXPORT_MAX_CROPS + 1` so oversized books never trigger unbounded D1 reads or allocations. */
 export const bookExportCropsQuery = () => `SELECT c.id,c.kind,g.text AS char,h.text AS head,s.key AS state,
   r.x,r.y,r.w,r.h
   FROM crops c
@@ -62,7 +63,8 @@ export const bookExportCropsQuery = () => `SELECT c.id,c.kind,g.text AS char,h.t
   LEFT JOIN graphemes h ON h.id=g.head
   LEFT JOIN codes s ON s.field='state' AND s.code=c.state
   LEFT JOIN reviews r ON r.crop=c.id
-  WHERE c.book=? AND c.kind<2`;
+  WHERE c.book=? AND c.kind<2
+  LIMIT ${EXPORT_MAX_CROPS + 1}`;
 
 const exportEdge = (origin: string, key: string, format: ExportFormat, version: string) =>
   new Request(`${origin}/_book_export/v${EXPORT_SHAPE}/${encodeURIComponent(key)}?format=${format}&v=${encodeURIComponent(version)}`);
@@ -189,6 +191,12 @@ export async function exportBook(
   const pages = pagesRes.results as PageRow[];
   const cropRows = cropsRes.results as ExportCropRow[];
 
+  if (cropRows.length > EXPORT_MAX_CROPS) {
+    const prebuilt = await prebuiltExport(env, key, format);
+    if (prebuilt) return prebuilt;
+    throw new Problem(413, 'This book is too large for live export; download it from /atlas/datasets instead.');
+  }
+
   const byPage = new Map<number, ExportCropRow[]>();
   for (const row of cropRows) {
     const pid = pageOf(row.id);
@@ -198,7 +206,7 @@ export async function exportBook(
   }
   const activePages = pages.filter(p => byPage.has(p.id));
 
-  if (cropRows.length > EXPORT_MAX_CROPS || activePages.length > EXPORT_MAX_BUNDLES) {
+  if (activePages.length > EXPORT_MAX_BUNDLES) {
     const prebuilt = await prebuiltExport(env, key, format);
     if (prebuilt) return prebuilt;
     throw new Problem(413, 'This book is too large for live export; download it from /atlas/datasets instead.');
@@ -251,12 +259,27 @@ export async function exportBook(
     }
   }
 
-  // Resolve corpus-only pack records in bounded chunks to keep Worker memory low.
-  for (let i = 0; i < pendingRecords.length; i += RECORD_CHUNK_SIZE) {
-    const chunk = pendingRecords.slice(i, i + RECORD_CHUNK_SIZE);
-    const records = await readRecords(env, chunk.map(item => item.pointer), ctx);
-    for (const { row, slot, pointer } of chunk) {
-      const rec = records.get(recordKey(pointer)) ?? null;
+  // Resolve corpus-only pack records via coalesced R2 ranges directly (zero per-record edge cache
+  // subrequests; the assembled book export itself is cached as a single edge response).
+  if (pendingRecords.length) {
+    const uniquePointers = new Map<string, RecordPointer>();
+    const pendingByKey = new Map<string, { row: ExportCropRow; slot: number }[]>();
+    for (const item of pendingRecords) {
+      const pkey = recordKey(item.pointer);
+      if (!uniquePointers.has(pkey)) uniquePointers.set(pkey, item.pointer);
+      const list = pendingByKey.get(pkey);
+      if (list) list.push({ row: item.row, slot: item.slot });
+      else pendingByKey.set(pkey, [{ row: item.row, slot: item.slot }]);
+    }
+    const ranges = recordRanges([...uniquePointers.values()]);
+    if (ranges.length > EXPORT_MAX_RANGES) {
+      const prebuilt = await prebuiltExport(env, key, format);
+      if (prebuilt) return prebuilt;
+      throw new Problem(413, 'This book is too large for live export; download it from /atlas/datasets instead.');
+    }
+    const decoder = new TextDecoder();
+    const resolvedKeys = new Set<string>();
+    const pushCorpusItem = (row: ExportCropRow, slot: number, rec: Json | null) => {
       const char = row.char
         ?? (typeof rec?.written_character === 'string' && rec.written_character ? rec.written_character : null)
         ?? (typeof rec?.char === 'string' && rec.char ? rec.char : null)
@@ -280,6 +303,26 @@ export async function exportBook(
         _slot: slot,
         _id: row.id,
       });
+    };
+    for (let start = 0; start < ranges.length; start += BUNDLE_CONCURRENCY) {
+      await Promise.all(ranges.slice(start, start + BUNDLE_CONCURRENCY).map(async range => {
+        const object = await env.MEDIA.get(range.object, { range: { offset: range.offset, length: range.end - range.offset } });
+        if (!object) return;
+        const bytes = new Uint8Array(await object.arrayBuffer());
+        for (const p of range.members) {
+          const pkey = recordKey(p);
+          let rec: Json | null = null;
+          try { rec = JSON.parse(decoder.decode(bytes.subarray(p.offset - range.offset, p.offset - range.offset + p.size))); }
+          catch { rec = null; }
+          resolvedKeys.add(pkey);
+          for (const { row, slot } of pendingByKey.get(pkey) ?? []) pushCorpusItem(row, slot, rec);
+        }
+      }));
+    }
+    // Keep any crops whose pack range was missing or over RECORD_MAX (寧濫毋缺).
+    for (const [pkey, group] of pendingByKey) {
+      if (resolvedKeys.has(pkey)) continue;
+      for (const { row, slot } of group) pushCorpusItem(row, slot, null);
     }
   }
 

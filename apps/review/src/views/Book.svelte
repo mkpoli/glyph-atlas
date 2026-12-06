@@ -5,7 +5,7 @@
   import ProductionBadge from '../components/ProductionBadge.svelte'
   import SourceCredit from '../components/SourceCredit.svelte'
   import { number } from '../lib/client.js'
-  import { bookRecord, bookExportUrl, BOOK_EXPORT_MAX_CROPS } from '../lib/pages.js'
+  import { bookRecord, bookExportUrl, bookExportable } from '../lib/pages.js'
   import { t, localize } from '../lib/i18n.svelte.js'
   // One book and its pages: the source credit, then a page number per page with its box count, each
   // opening the page on its photo.
@@ -42,7 +42,7 @@
         <span>{#if book.page_count > 0}{t('books.pages', { count: book.page_count })} · {/if}{t('pages.boxes.count', { count: book.box_count })}</span>
         <span class="copyable"><code>{book.id}</code><CopyValue value={book.id} /></span>
       </p>
-      {#if book.box_count > 0 && book.box_count <= BOOK_EXPORT_MAX_CROPS}
+      {#if bookExportable(book)}
         <div class="book-actions">
           <span class="book-export-label">{t('books.export')}</span>
           <a class="export-link" href={bookExportUrl(book.id, 'tsv')} download rel="nofollow" title={t('books.export.tsv')} aria-label={t('books.export.tsv')}>↓ TSV</a>
