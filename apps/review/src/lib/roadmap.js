@@ -103,7 +103,7 @@ export const STAGES = [
       { edition: '大宋重修廣韻 宋刊本', holder: NDL, href: ndl(2545272), source: 'guangyun-song', status: 'published' },
       { edition: '鉅宋廣韻 宋乾道五年（1169）建寧府黃三八郎刻本（中華再造善本影印，卷四配元刻本）', holder: '上海圖書館', href: commons('ZHSY000074 鉅宋廣韻五卷 (宋)陳彭年等 撰 宋乾道五年建寧府黃三八郎刻本.pdf'), source: 'guangyun-jusong', status: 'published' },
       { edition: '鉅宋廣韻 宋乾道五年（1169）建寧府黃三八郎刻本', holder: '国立公文書館（内閣文庫）', href: 'https://www.digital.archives.go.jp/file/2324014', source: 'guangyun-naj', status: 'published' },
-      { edition: '大宋重修廣韻（古逸叢書覆宋本，五卷）', holder: '', href: commons('重修廣韻卷一.pdf'), source: 'guangyun-chongxiu', status: 'published' },
+      { edition: '大宋重修廣韻（四庫全書本，五卷）', holder: '', href: commons('重修廣韻卷一.pdf'), source: 'guangyun-chongxiu', status: 'published' },
       { edition: '原本廣韻（四庫全書本，五卷）', holder: '', href: commons('原本廣韻卷一.pdf'), source: 'guangyun-siku', status: 'published' }] },
     { title: '集韻', by: '丁度等', credit: '千千结', editions: [
       { edition: '宋刻本（中華再造善本影印）', holder: NLC, href: commons('ZHSY000075 集韻十卷 (宋)丁度等 撰 宋刻本.pdf'), source: 'jiyun-song', status: 'published' },

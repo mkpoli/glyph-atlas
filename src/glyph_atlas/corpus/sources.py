@@ -387,7 +387,7 @@ KNOWN: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "guangyun-chongxiu",
-        "note": "大宋重修廣韻（古逸叢書覆宋本，五卷，Wikimedia Commons 重修廣韻卷一–卷五）headwords aligned against nk2028's "
+        "note": "大宋重修廣韻（四庫全書本，五卷，Wikimedia Commons 重修廣韻卷一–卷五）headwords aligned against nk2028's "
                 "廣韻 tables (scripts/cut_stream_headwords.py).",
     },
     {
