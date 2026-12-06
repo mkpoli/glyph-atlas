@@ -230,7 +230,10 @@ export function groupBookHierarchy(items, { countOf = x => x.count ?? x.total ??
     const boxes = Number(item.box_count ?? count)
 
     const isUngrouped = !parsed.version && !parsed.volume
-    const bookKey = isUngrouped ? `${parsed.book}::${item.id}` : parsed.book
+    const corpus = itemCorpus(item)
+    const bookKey = isUngrouped
+      ? `${parsed.book}::${item.id}`
+      : (corpus ? `corpus:${corpus.key}::${parsed.book}` : parsed.book)
 
     let bookNode = bookMap.get(bookKey)
     if (!bookNode) {
@@ -323,17 +326,125 @@ export const GENRE_ORDER = [...STAGES.map(stage => stage.key), 'other']
 /** i18n key for a genre heading (reuses `roadmap.stage.*` for roadmap genres). */
 export const genreLabelKey = key => key === 'other' ? 'books.genre.other' : `roadmap.stage.${key}`
 
-// Build source-key and title lookup tables directly from `roadmap.js` STAGES.
-const ROADMAP_SOURCE_TO_GENRE = new Map([['codh-tensho', 'dictionaries']])
+// Build source-key, title, roadmap-work, and corpus-provenance lookup tables directly from `roadmap.js` STAGES.
+const ROADMAP_SOURCE_TO_GENRE = new Map()
 const ROADMAP_TITLE_TO_GENRE = new Map()
+const ROADMAP_SOURCE_TO_WORK = new Map()
+const ROADMAP_TITLE_TO_WORK = new Map()
+const CORPUS_BY_SOURCE = new Map()
+const CORPUS_ORDER = []
 for (const stage of STAGES) {
   for (const work of stage.works) {
-    if (work.title) ROADMAP_TITLE_TO_GENRE.set(work.title.trim(), stage.key)
+    const workTitle = work.title?.trim() ?? ''
+    if (workTitle) {
+      ROADMAP_TITLE_TO_GENRE.set(workTitle, stage.key)
+      ROADMAP_TITLE_TO_WORK.set(workTitle, workTitle)
+    }
+    let corpusMeta = null
+    if (stage.key === 'corpora') {
+      corpusMeta = {
+        key: work.editions[0]?.source || work.title,
+        title: work.title,
+        lang: work.lang || 'ja',
+        holder: work.editions[0]?.holder || '',
+      }
+      CORPUS_ORDER.push(corpusMeta.key)
+    }
     for (const ed of work.editions) {
-      if (ed.source) ROADMAP_SOURCE_TO_GENRE.set(ed.source, stage.key)
-      if (ed.book) ROADMAP_TITLE_TO_GENRE.set(ed.book.trim(), stage.key)
+      if (ed.source) {
+        ROADMAP_SOURCE_TO_GENRE.set(ed.source, stage.key)
+        if (workTitle) ROADMAP_SOURCE_TO_WORK.set(ed.source, workTitle)
+        if (corpusMeta) CORPUS_BY_SOURCE.set(ed.source, corpusMeta)
+      }
+      if (ed.book) {
+        const bookTitle = ed.book.trim()
+        ROADMAP_TITLE_TO_GENRE.set(bookTitle, stage.key)
+        if (workTitle) ROADMAP_TITLE_TO_WORK.set(bookTitle, workTitle)
+      }
     }
   }
+}
+
+// Count roadmap work title occurrences so duplicate titles (e.g. 玄應 vs 慧琳 `一切經音義`) get unique anchors.
+const ROADMAP_TITLE_COUNTS = new Map()
+for (const stage of STAGES) {
+  for (const work of stage.works) {
+    const wt = work.title?.trim() ?? ''
+    if (wt) ROADMAP_TITLE_COUNTS.set(wt, (ROADMAP_TITLE_COUNTS.get(wt) ?? 0) + 1)
+  }
+}
+
+/** Stable unique HTML anchor ID for a roadmap work row (appends `by` when two works share a title). */
+export function roadmapWorkAnchor(title, by = '') {
+  const cleanTitle = String(title ?? '').trim()
+  const base = 'work-' + cleanTitle.replace(/\s+/g, '-')
+  if (by && (ROADMAP_TITLE_COUNTS.get(cleanTitle) ?? 0) > 1) {
+    return `${base}-${String(by).trim().replace(/\s+/g, '-')}`
+  }
+  return base
+}
+
+/** Resolve the matching `roadmap.js` work title for a grouped book node, or `null`. */
+export function classifyRoadmapWork(bookNode) {
+  for (const ver of bookNode.versions) {
+    for (const vol of ver.volumes) {
+      const id = String(vol.id ?? '')
+      if (ROADMAP_SOURCE_TO_WORK.has(id)) return ROADMAP_SOURCE_TO_WORK.get(id)
+      const colon = id.indexOf(':')
+      if (colon > 0) {
+        const prefix = id.slice(0, colon)
+        if (ROADMAP_SOURCE_TO_WORK.has(prefix)) return ROADMAP_SOURCE_TO_WORK.get(prefix)
+      }
+    }
+  }
+  const title = String(bookNode.title ?? '').trim()
+  return ROADMAP_TITLE_TO_WORK.get(title) ?? null
+}
+
+/** Resolve which roadmap corpus a book belongs to (e.g. `みんなで翻刻`, `CODH`, `HNG`), or `null`. */
+export function classifyBookCorpus(bookNode) {
+  for (const ver of bookNode.versions) {
+    for (const vol of ver.volumes) {
+      const id = String(vol.id ?? '')
+      if (CORPUS_BY_SOURCE.has(id)) return CORPUS_BY_SOURCE.get(id)
+      const colon = id.indexOf(':')
+      if (colon > 0) {
+        const prefix = id.slice(0, colon)
+        if (CORPUS_BY_SOURCE.has(prefix)) return CORPUS_BY_SOURCE.get(prefix)
+      }
+    }
+  }
+  return null
+}
+
+/** Resolve corpus metadata for a single raw item (for instant search by corpus name). */
+export function itemCorpus(item) {
+  const id = String(item?.id ?? '')
+  if (CORPUS_BY_SOURCE.has(id)) return CORPUS_BY_SOURCE.get(id)
+  const colon = id.indexOf(':')
+  if (colon > 0) {
+    const prefix = id.slice(0, colon)
+    if (CORPUS_BY_SOURCE.has(prefix)) return CORPUS_BY_SOURCE.get(prefix)
+  }
+  return null
+}
+
+/** Client-side search matcher across title, id, shelfmark, holder, corpus name, and dates. */
+export function bookMatchesQuery(item, query) {
+  const words = String(query ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean)
+  if (!words.length) return true
+  const corpus = itemCorpus(item)
+  const haystacks = [
+    item?.title,
+    item?.id,
+    item?.shelfmark,
+    item?.holder,
+    corpus?.title,
+    corpus?.holder,
+    ...(Array.isArray(item?.genre) ? item.genre : []),
+    ...Object.values(item?.dating ?? {}).flatMap(d => [d?.text, d?.label]),
+  ].filter(Boolean).map(v => String(v).toLowerCase())
+  return words.every(word => haystacks.some(h => h.includes(word)))
 }
 
 const GENRE_TAG_MAP = new Map([
@@ -388,6 +499,9 @@ export function groupGenreHierarchy(items, options = {}) {
 
   for (const book of books) {
     const key = classifyBookGenre(book)
+    const corpus = classifyBookCorpus(book)
+    const roadmapTitle = classifyRoadmapWork(book)
+    const enrichedBook = { ...book, corpus: corpus ?? null, roadmapTitle }
     let group = byGenre.get(key)
     if (!group) {
       group = {
@@ -398,15 +512,52 @@ export function groupGenreHierarchy(items, options = {}) {
         bookCount: 0,
         volumeCount: 0,
         books: [],
+        corpora: null,
       }
       byGenre.set(key, group)
     }
-    group.count += book.count
-    group.pageCount += book.pageCount
-    group.boxCount += book.boxCount
+    group.count += enrichedBook.count
+    group.pageCount += enrichedBook.pageCount
+    group.boxCount += enrichedBook.boxCount
     group.bookCount += 1
-    group.volumeCount += book.volumeCount
-    group.books.push(book)
+    group.volumeCount += enrichedBook.volumeCount
+    group.books.push(enrichedBook)
+  }
+
+  // Sub-group `corpora` by source corpus so users can tell which dataset each book comes from.
+  const corporaGenre = byGenre.get('corpora')
+  if (corporaGenre) {
+    const byCorpus = new Map()
+    for (const book of corporaGenre.books) {
+      const meta = book.corpus ?? { key: 'other', title: '', lang: undefined, holder: '' }
+      let cGroup = byCorpus.get(meta.key)
+      if (!cGroup) {
+        cGroup = {
+          key: meta.key,
+          title: meta.title,
+          lang: meta.lang,
+          holder: meta.holder,
+          count: 0,
+          pageCount: 0,
+          boxCount: 0,
+          bookCount: 0,
+          volumeCount: 0,
+          books: [],
+        }
+        byCorpus.set(meta.key, cGroup)
+      }
+      cGroup.count += book.count
+      cGroup.pageCount += book.pageCount
+      cGroup.boxCount += book.boxCount
+      cGroup.bookCount += 1
+      cGroup.volumeCount += book.volumeCount
+      cGroup.books.push(book)
+    }
+    corporaGenre.corpora = [...byCorpus.values()].sort((a, b) => {
+      if (a.key === 'other') return 1
+      if (b.key === 'other') return -1
+      return b.count - a.count || (CORPUS_ORDER.indexOf(a.key) - CORPUS_ORDER.indexOf(b.key))
+    })
   }
 
   return GENRE_ORDER.filter(key => byGenre.has(key)).map(key => byGenre.get(key))

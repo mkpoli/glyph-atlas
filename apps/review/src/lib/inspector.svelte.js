@@ -21,6 +21,7 @@ export const cropAddress = id => localize('/crop/' + encodeURIComponent(id))
  */
 export function createInspector() {
   const state = $state({ queue: [], key: 0, opening: null, opened: null })
+  let dialog = $state.raw(null)
   let updateItem = null, lastFocus = null, closing = false
   // What this page saved for each crop, so stepping back to one shows the decision it was given.
   const decisions = {}
@@ -33,6 +34,9 @@ export function createInspector() {
   }
   return {
     state,
+    /** The crop dialog component, registered synchronously by `/crop/[id]` or lazy-loaded on demand. */
+    get dialog() { return dialog },
+    registerDialog(component) { if (!dialog) dialog = component },
     /** The crop on show, as `{ id }`, or null. */
     get shown() { return page.state.inspect ?? null },
     get queue() { return current() ? state.queue : [] },

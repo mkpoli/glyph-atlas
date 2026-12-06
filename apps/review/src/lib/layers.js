@@ -52,8 +52,8 @@ export const occurrences = (codePoint, params = {}, options) => get('/layers/occ
 export const graphemeForms = codePoint => get('/layers/graphemes/' + encodeURIComponent(codePoint) + '/forms')
 export const graphemes = (params = {}) => get('/layers/graphemes', params)
 export const ligatures = () => get('/layers/ligatures')
-/** Copies of corpus glyphs from a seed's point of their shuffle, of one script group or of every one ('all'). */
-export const gallery = (limit = 24, seed = 0, group = 'all', options) => get('/layers/gallery', { limit, seed, group: group === 'all' ? '' : group }, options)
+/** Copies of corpus glyphs from a seed's point of their shuffle, of one script group or of every one ('all'), optionally narrowed to one style group. */
+export const gallery = (limit = 24, seed = 0, group = 'all', style = '', options) => get('/layers/gallery', { limit, seed, group: group === 'all' ? '' : group, style }, options)
 /** A page of a character's corpus glyphs, from the cursor the page before named (`next`), or the first. */
 export const candidates = (codePoint, limit = 24, after = null, params = {}, options) => get('/layers/candidates', { code_point: codePoint, limit, after, ...params }, options)
 export const decades = (codePoint, params = {}, options) => get('/layers/decades', { code_point: codePoint, ...params }, options)

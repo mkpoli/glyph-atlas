@@ -6,7 +6,7 @@
   // round, or put in order of title, and the choice is kept for the next visit.
   import { t, locale } from '../lib/i18n.svelte.js'
   import { number } from '../lib/client.js'
-  import { groupGenreHierarchy } from '../lib/bookHierarchy.js'
+  import { bookMatchesQuery, groupGenreHierarchy } from '../lib/bookHierarchy.js'
   const genreLabel = key => key === 'other' ? t('books.genre.other') : t(`roadmap.stage.${key}`)
 
   let { works = [], value = '', onchange = () => {} } = $props()
@@ -24,7 +24,7 @@
   const name = work => work.title ?? work.id
   const size = work => work.count ?? work.total
   const query = $derived(find.trim().toLowerCase())
-  const filtered = $derived(query ? works.filter(work => name(work).toLowerCase().includes(query) || work.id.toLowerCase().includes(query)) : works)
+  const filtered = $derived(query ? works.filter(work => bookMatchesQuery(work, query)) : works)
   const genres = $derived(groupGenreHierarchy(filtered, {
     countOf: size,
     sortBooks: (a, b) => (reversed ? -1 : 1) * (order === 'title' ? titles.compare(a.title, b.title) : b.count - a.count)
@@ -32,6 +32,7 @@
   }))
   const versionHasValue = ver => Boolean(value) && ver.volumes.some(vol => vol.id === value)
   const bookHasValue = book => Boolean(value) && book.versions.some(versionHasValue)
+  const corpusHasValue = corpus => Boolean(value) && corpus.books.some(bookHasValue)
   const genreHasValue = genre => Boolean(value) && genre.books.some(bookHasValue)
 
   // Choosing the order in use turns it round.
@@ -80,6 +81,50 @@
           <button aria-pressed={order === by} onclick={() => sort(by)}>{t(`explore.works.order.${by}`)}{#if order === by}<span>{(by === 'title') === reversed ? '↓' : '↑'}</span>{/if}</button>
         {/each}
       </div>
+      {#snippet bookNode(book)}
+        {#if book.standalone}
+          {@const work = book.versions[0].volumes[0].item}
+          <li><button class:chosen={work.id === value} onclick={() => choose(work)} title={work.title ?? work.id}>
+            <span lang="ja">{name(work)}</span><small>{number(size(work))}</small>
+          </button></li>
+        {:else}
+          <li class="work-group-item">
+            <details class="work-book" open={Boolean(query) || bookHasValue(book)}>
+              <summary class="work-summary work-book-summary" title={book.title}>
+                <span class="work-group-label" lang="ja">{book.title}</span>
+                <small>{number(book.count)}</small>
+              </summary>
+              <div class="work-book-body">
+                {#each book.versions as ver (ver.key)}
+                  {#if ver.label}
+                    <details class="work-version" open={Boolean(query) || book.versions.length === 1 || versionHasValue(ver)}>
+                      <summary class="work-summary work-version-summary" title={ver.label}>
+                        <span class="work-group-label" lang="ja">{ver.label}</span>
+                        <small>{number(ver.count)}</small>
+                      </summary>
+                      <ul class="work-volumes">
+                        {#each ver.volumes as vol (vol.id)}
+                          <li><button class:chosen={vol.id === value} onclick={() => choose(vol.item)} title={vol.item.title ?? vol.id}>
+                            <span lang="ja">{vol.label}</span><small>{number(vol.count)}</small>
+                          </button></li>
+                        {/each}
+                      </ul>
+                    </details>
+                  {:else}
+                    <ul class="work-volumes work-volumes-direct">
+                      {#each ver.volumes as vol (vol.id)}
+                        <li><button class:chosen={vol.id === value} onclick={() => choose(vol.item)} title={vol.item.title ?? vol.id}>
+                          <span lang="ja">{vol.label}</span><small>{number(vol.count)}</small>
+                        </button></li>
+                      {/each}
+                    </ul>
+                  {/if}
+                {/each}
+              </div>
+            </details>
+          </li>
+        {/if}
+      {/snippet}
       <ul class="work-list" bind:this={list}>
         <li><button class:chosen={!value} onclick={() => choose(null)}>{t('explore.works.all')}</button></li>
         {#each genres as genre (genre.key)}
@@ -89,52 +134,31 @@
                 <span class="work-group-label">{genreLabel(genre.key)}</span>
                 <small>{number(genre.count)}</small>
               </summary>
-              <ul class="work-genre-books">
-                {#each genre.books as book (book.key)}
-                  {#if book.standalone}
-                    {@const work = book.versions[0].volumes[0].item}
-                    <li><button class:chosen={work.id === value} onclick={() => choose(work)} title={work.title ?? work.id}>
-                      <span lang="ja">{name(work)}</span><small>{number(size(work))}</small>
-                    </button></li>
-                  {:else}
-                    <li class="work-group-item">
-                      <details class="work-book" open={Boolean(query) || bookHasValue(book)}>
-                        <summary class="work-summary work-book-summary" title={book.title}>
-                          <span class="work-group-label" lang="ja">{book.title}</span>
-                          <small>{number(book.count)}</small>
+              {#if genre.corpora?.length}
+                <ul class="work-genre-books">
+                  {#each genre.corpora as corpus (corpus.key)}
+                    <li class="work-corpus-item">
+                      <details class="work-corpus" open={Boolean(query) || genre.corpora.length === 1 || corpusHasValue(corpus)}>
+                        <summary class="work-summary work-corpus-summary" title={corpus.title || t('books.genre.other')}>
+                          <span class="work-group-label" lang={corpus.lang}>{corpus.title || t('books.genre.other')}</span>
+                          <small>{number(corpus.count)}</small>
                         </summary>
-                        <div class="work-book-body">
-                          {#each book.versions as ver (ver.key)}
-                            {#if ver.label}
-                              <details class="work-version" open={Boolean(query) || book.versions.length === 1 || versionHasValue(ver)}>
-                                <summary class="work-summary work-version-summary" title={ver.label}>
-                                  <span class="work-group-label" lang="ja">{ver.label}</span>
-                                  <small>{number(ver.count)}</small>
-                                </summary>
-                                <ul class="work-volumes">
-                                  {#each ver.volumes as vol (vol.id)}
-                                    <li><button class:chosen={vol.id === value} onclick={() => choose(vol.item)} title={vol.item.title ?? vol.id}>
-                                      <span lang="ja">{vol.label}</span><small>{number(vol.count)}</small>
-                                    </button></li>
-                                  {/each}
-                                </ul>
-                              </details>
-                            {:else}
-                              <ul class="work-volumes work-volumes-direct">
-                                {#each ver.volumes as vol (vol.id)}
-                                  <li><button class:chosen={vol.id === value} onclick={() => choose(vol.item)} title={vol.item.title ?? vol.id}>
-                                    <span lang="ja">{vol.label}</span><small>{number(vol.count)}</small>
-                                  </button></li>
-                                {/each}
-                              </ul>
-                            {/if}
+                        <ul class="work-genre-books">
+                          {#each corpus.books as book (book.key)}
+                            {@render bookNode(book)}
                           {/each}
-                        </div>
+                        </ul>
                       </details>
                     </li>
-                  {/if}
-                {/each}
-              </ul>
+                  {/each}
+                </ul>
+              {:else}
+                <ul class="work-genre-books">
+                  {#each genre.books as book (book.key)}
+                    {@render bookNode(book)}
+                  {/each}
+                </ul>
+              {/if}
             </details>
           </li>
         {:else}
@@ -168,6 +192,7 @@
   .work-summary::before{content:'';flex:none;width:10px;height:10px;background:currentColor;color:var(--muted);mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.25 6 7.75l3.5-3.5' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.25 6 7.75l3.5-3.5' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;transform:rotate(-90deg)}
   details[open]>.work-summary::before{transform:rotate(0deg)}
   .work-genre-summary{font-size:12px;font-weight:600;color:var(--ink-soft);padding:6px 8px}
+  .work-corpus-summary{font-size:12px;font-weight:500;color:var(--ink);padding:6px 8px}
   .work-book-summary{font-weight:500}
   .work-version-summary{font-size:12px;color:var(--ink-soft);padding:6px 10px 6px 20px}
   .work-group-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -178,8 +203,8 @@
   @media(prefers-reduced-motion:no-preference){
     .work-summary::before{transition:transform .16s ease}
     @supports(interpolate-size:allow-keywords){
-      .work-genre::details-content,.work-book::details-content,.work-version::details-content{interpolate-size:allow-keywords;block-size:0;overflow:clip;contain:layout;transition:block-size .18s ease,content-visibility .18s allow-discrete}
-      .work-genre[open]::details-content,.work-book[open]::details-content,.work-version[open]::details-content{block-size:auto}
+      .work-genre::details-content,.work-corpus::details-content,.work-book::details-content,.work-version::details-content{interpolate-size:allow-keywords;block-size:0;overflow:clip;contain:layout;transition:block-size .18s ease,content-visibility .18s allow-discrete}
+      .work-genre[open]::details-content,.work-corpus[open]::details-content,.work-book[open]::details-content,.work-version[open]::details-content{block-size:auto}
     }
   }
   /* On a narrow screen the control may start a line or end one, so the menu spans the toolbar, under the button. */

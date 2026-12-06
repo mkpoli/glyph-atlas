@@ -17,7 +17,7 @@ export const SHARDS = 256;
 // read, apart from the other answers, and the edge keeps each one a day (`answer`).
 const SHARDS_HELD = 64;
 type Shard = { chars?: Record<string, Json[]>; families?: Record<string, Json[]> };
-const shards = new Map<string, Promise<Shard>>();
+const shards = new Map<string, Shard>();
 const shard = (env: Env, pub: string, index: number): Promise<Shard> => answer(env, pub, `counts/${index}.json.gz`, shards, SHARDS_HELD);
 const cellOf = ([kind, style, state, quiz, decade, visual_group, n]: Json[]): Cell => ({ kind, style, state, quiz, decade, visual_group, n });
 // The tally's key columns write -1 for unknown, since a WITHOUT ROWID key cannot hold NULL.

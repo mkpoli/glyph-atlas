@@ -174,7 +174,7 @@ def router(store: Store) -> APIRouter:
     @api.get("/atlas/books")
     def books(
         q: Annotated[str | None, Query(max_length=200)] = None,
-        limit: Annotated[int, Query(ge=1, le=100)] = 48,
+        limit: Annotated[int, Query(ge=1, le=5000)] = 48,
         offset: Annotated[int, Query(ge=0)] = 0,
     ) -> dict[str, Any]:
         """The books a query finds, by title and in table order for equal titles.

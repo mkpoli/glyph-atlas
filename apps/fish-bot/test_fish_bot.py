@@ -4970,6 +4970,8 @@ def test_deepseek_fallback_act_identifies_as_deepseek_not_gemini():
     act = ds.act("中文", "", [message_row("大肥魚")], {}, task="called", trigger=0, bot_user_id=USER)
     assert act.say == ("大肥魚來啦！",)
     assert seen and "DeepSeek Flash" in seen[0] and "Gemini 4 Hydrogen" not in seen[0]
+    assert "魚妹妹" in seen[0] and "魚姐姐" in seen[0]
+    assert "魚姐姐" in fish_bot.PERSONA_PROMPT and "魚妹妹" in fish_bot.PERSONA_PROMPT
 
 
 def test_deepseek_fallback_act_runs_local_free_tools(tmp_path):
@@ -5635,10 +5637,11 @@ def test_deepseek_fallback_offers_all_free_tools_enables_thinking_and_skips_imag
     assert req["thinking"] == {"type": "enabled"}
     assert req["max_tokens"] == 4096
     assert "temperature" not in req
-    # User content must be text-only (no image_url list) and mark the image as not shown.
+    # User content includes the attached image_url block so DeepSeek Flash can see pictures directly.
     user_msg = req["messages"][1]["content"]
-    assert isinstance(user_msg, str)
-    assert "not shown" in user_msg
+    assert isinstance(user_msg, list)
+    assert any(part.get("type") == "image_url" and part["image_url"]["url"] == "data:image/png;base64,AAAA" for part in user_msg)
+    assert "not shown" not in user_msg[0]["text"]
 
     # Visit turns keep thinking disabled and lower token cap.
     ds.act("中文", "", [message_row("隨便聊聊")], {}, task="visit", trigger=0, bot_user_id=USER, lookup=lookup)
@@ -5816,6 +5819,93 @@ def test_catch_up_uses_deepseek_budget_and_nudges_empty_content(tmp_path, monkey
 
     # 3. Room hourly cap allows lively rooms past 30 calls/hour without dropping 肥鱼.
     assert fish_bot.CHAT_ROOM_PER_HOUR >= 90
+
+
+def test_working_ack_cooldown_notice_outbox_flush_and_decide_retry_thinking_off(tmp_path):
+    # 1. site_state is excluded from SLOW_ACK_TOOLS, and consecutive slow turns obey WORKING_ACK_COOLDOWN.
+    assert "site_state" not in fish_bot.SLOW_ACK_TOOLS
+    bot, matrix, store = make_bot(tmp_path / "ack-cd")
+    bot.lookup = fish_bot.Lookup(FakeWeb(), FakeGitHub(), store, owner="mkpoli")
+
+    def slow_act(room_name, room_topic, events, names, *, lookup=None, **kwargs):
+        lookup.run("web_search", '{"query": "廣韻"}')
+        return act("查到了！")
+
+    bot.gemini.act = slow_act
+    store.add_event("$c1", ROOM, "@alice:example", fish_bot.now_ms(), "大肥魚，查廣韻", "m.text", backfilled=False)
+    bot.turn(ROOM, "$c1", task="called", reply_to="$c1")
+    store.add_event("$c2", ROOM, "@alice:example", fish_bot.now_ms() + 1000, "大肥魚，再查玉篇", "m.text", backfilled=False)
+    bot.turn(ROOM, "$c2", task="called", reply_to="$c2")
+    ack_count = sum(1 for _, msg, _ in matrix.sent if msg["body"] == fish_bot.WORKING_LINES["zh-Hant"])
+    assert ack_count == 1
+
+    # 2. _notice flushes queued outbox bubbles before _answer posts an issue.
+    bot2, matrix2, _ = make_bot(tmp_path / "notice-flush", github=FakeGitHub())
+    bot2._outbox[ROOM] = [{"content": {"msgtype": "m.text", "body": "queued bubble"}, "key": "t-q", "type": "m.room.message", "due": 1e18, "task": "called"}]
+    order = []
+
+    def fake_answer(room_id, event_id, call, *, quiet=False):
+        order.append(("answer", [msg["body"] for _, msg, _ in matrix2.sent]))
+
+    bot2._answer = fake_answer
+    bot2._notice(ROOM, "$n1", "feedback prompt")
+    assert order == [("answer", ["queued bubble"])]
+
+    # 3. DeepSeek.decide retries with thinking disabled when attempt 0 returns empty content.
+    reqs = []
+
+    class RetryDecideDeepSeek(fish_bot.DeepSeek):
+        def _post(self, body, *, timeout=None, kind="issue"):
+            reqs.append(body)
+            if len(reqs) == 1:
+                return {"choices": [{"message": {"role": "assistant", "content": ""}}]}
+            return {"choices": [{"message": {
+                "role": "assistant",
+                "content": json.dumps({
+                    "open": False, "confidence": 0.2, "title": "", "body": "",
+                    "labels": [], "reply": "", "reason": "not actionable",
+                }),
+            }}]}
+
+    ds = RetryDecideDeepSeek("key")
+    dec = ds.decide("中文", "", [message_row("隨便說說")], {}, fish_bot.Call(mode="noticed", prompt="test"), [])
+    assert dec.open is False
+    assert reqs[0]["thinking"] == {"type": "enabled"}
+    assert reqs[1]["thinking"] == {"type": "disabled"}
+    assert "temperature" in reqs[1]
+
+
+def test_read_page_extracts_iiif_links_bare_url_uses_room_lang_and_promised_note_triggers_notice(tmp_path):
+    # 1. _html_to_page extracts and prioritizes IIIF manifest links (relative + inline) and skips static assets.
+    html = (
+        b'<html><head><title>Keio Kanseki</title><link rel="stylesheet" href="/app.css"></head>'
+        b'<body><a href="/about">About</a>'
+        b'<a href="/iiif/manifests/kanseki/006679/006679-001/manifest.json">IIIF Manifest</a>'
+        b'<script>const m = "https://db2.sido.keio.ac.jp/iiif/manifests/kanseki/006679/006679-002/manifest.json";</script>'
+        b'</body></html>'
+    )
+    page = fish_bot._html_to_page(html, "text/html", base_url="https://db2.sido.keio.ac.jp/kanseki/bib_detail")
+    assert page["links"][:2] == [
+        "https://db2.sido.keio.ac.jp/iiif/manifests/kanseki/006679/006679-002/manifest.json",
+        "https://db2.sido.keio.ac.jp/iiif/manifests/kanseki/006679/006679-001/manifest.json",
+    ]
+    assert not any(link.endswith(".css") for link in page["links"])
+
+    # 2. Bare URL in a Chinese room uses room language (zh-Hant) instead of English for acks/errors.
+    assert fish_bot._reply_language("https://db2.sido.keio.ac.jp/kanseki/bib_detail?bibid=006679", room_name="中文") == "zh-Hant"
+    assert fish_bot._reply_language("肥鱼 https://example.org", room_name="中文", aliases=("肥鱼",)) == "zh-Hant"
+    assert fish_bot._reply_language("hello https://example.org", room_name="中文") == "en"
+
+    # 3. Chat reply promising "記下來轉給維護端" triggers _notice even when act.feedback is False.
+    bot, _, store = make_bot(tmp_path / "promise-notice", github=FakeGitHub())
+    bot.gemini.act_value = act("好呀，本鯨幫忙記下來轉給維護端～", feedback=False)
+    noticed = []
+    bot._notice = lambda room_id, event_id, prompt, *, direct=False: noticed.append((prompt, direct))
+    store.add_event("$p1", ROOM, "@mkpoli:example", fish_bot.now_ms(), "讓肥魚整一個書單位的導出功能", "m.text", backfilled=False)
+    bot.chat(ROOM, "$p1", fish_bot.Call(mode="auto", prompt="讓肥魚整一個書單位的導出功能"), sender="@mkpoli:example")
+    assert noticed == [("讓肥魚整一個書單位的導出功能", True)]
+
+
 
 
 
