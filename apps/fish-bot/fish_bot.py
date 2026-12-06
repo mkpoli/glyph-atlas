@@ -586,11 +586,10 @@ IMAGES_MEMORY = 4
 # chat for at most this many fetches, each one or two thumbnail timeouts.
 IMAGES_MEMORY_FETCHES = 6
 IMAGE_LINES = 12
-# continuwuity 26.9.1 scales a thumbnail only into fixed boxes: a request within 640x480 comes back
-# 640 pixels wide whatever its height, and one past 800x600 comes back as the original (measured on
-# the server, 2026-11-24). A long screenshot can pass the byte limit at 640, so 320 follows; four
-# pictures at the limit still fit Gemini's 20 MB inline request.
-IMAGE_BOXES = ((640, 480), (320, 240))
+# continuwuity 26.9.1 scales a thumbnail only into fixed boxes: a request past 800x600 comes back as
+# the original (needed to read dense book scans and phonetic tables), while 640x480 and 320x240 fall
+# back when the original exceeds MAX_IMAGE_BYTES.
+IMAGE_BOXES = ((1280, 1280), (640, 480), (320, 240))
 MAX_IMAGE_BYTES = 3_000_000
 IMAGE_TIMEOUT = 15.0
 # Pictures kept in memory, by total size of their data URLs.
@@ -3651,6 +3650,26 @@ class DeepSeek(Model):
                         {"role": "user", "content": "Your previous answer did not match the JSON shape. Return only one JSON object, with every field in the shape."},
                     ]
         raise ModelError(str(last or "no decision"))
+
+    def digest(self, language: str, room_name: str, changes: list[dict[str, Any]],
+               other_rooms: dict[str, list[sqlite3.Row]]) -> str:
+        """Fallback daily digest using DeepSeek when Gemini is unavailable."""
+        system = f"{PERSONA_CORE}\n\n{DIGEST_TASK.format(language=language)}"
+        user = format_digest(room_name, changes, other_rooms)
+        last: Exception | None = None
+        for _ in range(2):
+            try:
+                content = self._ask(system, user, [], kind="digest", timeout=MEMORY_TIMEOUT)
+                text = _json_object(content).get("text") if content.strip() else None
+                if not isinstance(text, str) or not text.strip():
+                    raise TypeError("the digest has no text")
+                return text.strip()[:MAX_REPLY]
+            except SpendError:
+                raise
+            except (TypeError, ValueError, ModelError) as error:
+                last = error
+                log.warning("DeepSeek digest answer unusable: %s", error)
+        raise ModelError(str(last or "no digest"))
 
     def act(self, room_name: str, room_topic: str, events: list[sqlite3.Row], names: dict[str, str],
             *, task: str, trigger: int | None, bot_user_id: str,
@@ -6999,7 +7018,13 @@ class Bot:
             if tried is not None and time.monotonic() - tried < 1800:
                 continue
             self._digest_tried[room_id] = time.monotonic()
-            if self.gemini.purse.short() or (hasattr(self.gemini, "breaker_open") and self.gemini.breaker_open()):
+            gemini_ready = not (self.gemini.purse.short() or (hasattr(self.gemini, "breaker_open") and self.gemini.breaker_open()))
+            deepseek_ready = (
+                self.deepseek is not None
+                and not self.deepseek.purse.short()
+                and not (hasattr(self.deepseek, "breaker_open") and self.deepseek.breaker_open())
+            )
+            if not gemini_ready and not deepseek_ready:
                 log.info("the digest waits for money or upstream recovery")
                 return
             self.post_digest(day, room_id, language)
@@ -7027,8 +7052,15 @@ class Bot:
             self.store.mark_digested(day, room_id)
             return
         room_name, _ = self._room(room_id)
-        with self.gemini.purse.unasked("digest"):
-            digest = self.gemini.digest(language, room_name, changes, others)
+        try:
+            with self.gemini.purse.unasked("digest"):
+                digest = self.gemini.digest(language, room_name, changes, others)
+        except ModelError as error:
+            if self.deepseek is None:
+                raise
+            log.warning("Gemini digest unavailable, falling back to DeepSeek: %s", error)
+            with self.deepseek.purse.unasked("digest"):
+                digest = self.deepseek.digest(language, room_name, changes, others)
         self._post(room_id, digest, "fish-d-" + hashlib.sha256(f"{day}{room_id}".encode()).hexdigest()[:36])
         self.store.mark_digested(day, room_id)
 
@@ -7305,8 +7337,10 @@ class Bot:
                         self._tell(room_id, event_id, WORKING_LINES[lang], tag="working")
 
                 self.lookup.on_slow = ack_working if task == "called" else None
+            stop_at_bot = task in ("called", "follow") and not (trigger is not None and _column(events[trigger], "reply_to"))
             images = self.pictures(events, 1 if short else IMAGES_VISIT if task == "visit" else IMAGES_CALLED,
-                                   lines=min(IMAGE_LINES, len(events) - (trigger or 0)) if task == "visit" else IMAGE_LINES)
+                                   lines=min(IMAGE_LINES, len(events) - (trigger or 0)) if task == "visit" else IMAGE_LINES,
+                                   stop_at_bot=stop_at_bot)
             gated = self._gate(task, room_name, room_topic, events, names, trigger=trigger, images=images)
             if gated is not None:
                 if gated.react and gated.react_to is not None:
@@ -7394,13 +7428,15 @@ class Bot:
                     self.matrix.typing(room_id, self.user_id, timeout_ms=0)
 
     def pictures(self, events: list[sqlite3.Row], count: int, *, lines: int = IMAGE_LINES,
-                 fetches: int = IMAGE_LINES) -> list[tuple[int, str]]:
+                 fetches: int = IMAGE_LINES, stop_at_bot: bool = False) -> list[tuple[int, str]]:
         """The newest pictures people posted among the last lines (including linked glyphatlas.org
         crop pages), as data URLs the model can read, oldest first."""
         found: list[tuple[int, str]] = []
         for index in range(len(events) - 1, max(-1, len(events) - 1 - lines), -1):
             row = events[index]
             if row["sender"] == self.user_id:
+                if stop_at_bot and not _media(row):
+                    break
                 continue
             media = _media(row)
             crop_match = None if media else ATLAS_CROP_URL.search(str(row["body"] or ""))
