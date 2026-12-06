@@ -10,7 +10,8 @@ import { votesKey } from '../atlas3Votes';
 import { versionToken } from '../citation';
 import { ALL_PANEL_PREDICATES, cropSlotsQuery, formNamesQuery, wordMethodsQuery, wordNamesQuery } from '../cropPanels';
 import { cropVersion, cropVersionNow, recordQuery, redrawLimits } from '../cropRecords';
-import { bookDatesQuery, dateClaimsQuery, lineQuery, listedCropsQuery, nextCropsQuery, pageView, prevCropsQuery, samePixels } from './crop';
+import { bookDatesQuery, dateClaimsQuery, lineQuery, listedCorpusCropsQuery, listedCropsQuery, nextCropsQuery, pageView, prevCropsQuery, samePixels } from './crop';
+import { corpusBookKey, corpusMapKey, corpusPageShard } from '../corpusPages';
 import worker from '../index';
 
 // The Workers cache.
@@ -572,6 +573,48 @@ describe('a source page', () => {
     const { get } = setup();
     expect((await get('/atlas/pages/nope')).status).toBe(404);
     expect((await get('/atlas/pages/corpus:codh:x:0')).status).toBe(404);
+  });
+  it('serves a corpus page from v3/corpus-pages with IIIF image_url and live D1 crop state', async () => {
+    const { get, objects, ids, db } = setup();
+    const corpusPageKey = 'codh:x:p1';
+    objects.set(corpusMapKey(corpusPageShard(corpusPageKey)), gzipSync(JSON.stringify({ [corpusPageKey]: 'codh:x' })));
+    objects.set(corpusBookKey('codh:x'), gzipSync(JSON.stringify({
+      document: 'codh:x',
+      title: 'Corpus Test',
+      holder: 'CODH',
+      licence: 'CC-BY-SA',
+      pages: [{
+        id: corpusPageKey,
+        seq: 0,
+        page_number: 1,
+        width: 2400,
+        height: 3600,
+        service: 'https://codh.example/iiif/p1',
+        source_url: 'https://codh.example/canvas/1',
+        units: [[ids.glyph, 100, 200, 50, 60, 'l-corpus']],
+      }],
+    })));
+    const res = await get(`/atlas/pages/${encodeURIComponent(corpusPageKey)}`);
+    expect(res.status).toBe(200);
+    const view = await res.json() as any;
+    expect(view).toMatchObject({
+      id: corpusPageKey,
+      document_id: 'codh:x',
+      document_title: 'Corpus Test',
+      seq: 0,
+      holder: 'CODH',
+      licence: 'CC-BY-SA',
+      image_url: 'https://codh.example/iiif/p1/full/,3000/0/default.jpg',
+    });
+    expect(view.units).toEqual([expect.objectContaining({
+      id: publicId(ids.glyph),
+      line_id: 'l-corpus',
+      box: { x: 100, y: 200, w: 50, h: 60 },
+    })]);
+    const plan = (db.query(`EXPLAIN QUERY PLAN ${listedCorpusCropsQuery()}`).all(JSON.stringify([ids.glyph])) as { detail: string }[])
+      .map(r => r.detail).join(' | ');
+    expect(plan).toContain('SEARCH c USING INTEGER PRIMARY KEY');
+    expect(plan).not.toMatch(/SCAN c\b/);
   });
 });
 

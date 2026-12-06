@@ -6,6 +6,7 @@
 import { bookCounts } from '../atlas3Answers';
 import { exportBook, type ExportFormat } from '../bookExport';
 import { Problem } from '../busy';
+import { corpusBookPages, corpusPageIndex } from '../corpusPages';
 import { integer, text } from '../input';
 import { axisOf } from '../dating';
 
@@ -60,7 +61,7 @@ export function bookSays(book: Json, word: string): boolean {
 // must read the edge copy rather than scanning `pages` in D1.
 type Index = { pub: string; books: Json[] };
 const BOOKS_EDGE_SECONDS = 86400;
-const booksEdge = (pub: string) => new Request(`https://glyphatlas.org/_books/v2/${encodeURIComponent(pub)}`);
+const booksEdge = (pub: string) => new Request(`https://glyphatlas.org/_books/v3/${encodeURIComponent(pub)}`);
 let held: { pub: string; value: Index } | null = null;
 
 async function build(env: Env, pub: string, counts: Map<number, [number, number]>, ctx?: ExecutionContext): Promise<Index> {
@@ -69,24 +70,26 @@ async function build(env: Env, pub: string, counts: Map<number, [number, number]
     ? await caches.default.match(edge).then(hit => hit ? hit.json() as Promise<Json[]> : null).catch(() => null)
     : null;
   if (Array.isArray(cached)) return { pub, books: cached };
-  const [rows, pages, dates] = await env.ATLAS.batch([
-    env.ATLAS.prepare('SELECT id,key,title FROM books'),
-    env.ATLAS.prepare("SELECT book,count(*) AS n,sum(substr(key,1,7)='corpus:') AS corpus FROM pages GROUP BY book"),
-    env.ATLAS.prepare(`SELECT book,axis,kind,start,end,precision,qualifier,uncertain,text,label,status,calendar,conversion,source
-      FROM book_dates`),
+  const [[rows, pages, dates], corpusPages] = await Promise.all([
+    env.ATLAS.batch([
+      env.ATLAS.prepare('SELECT id,key,title FROM books'),
+      env.ATLAS.prepare("SELECT book,count(*) AS n,sum(substr(key,1,7)='corpus:') AS corpus FROM pages GROUP BY book"),
+      env.ATLAS.prepare(`SELECT book,axis,kind,start,end,precision,qualifier,uncertain,text,label,status,calendar,conversion,source
+        FROM book_dates`),
+    ]),
+    corpusPageIndex(env, ctx),
   ]);
   const pageCounts = new Map((pages.results as PageCountRow[]).map(row => [row.book, row]));
   const dating = new Map<number, Json>();
   for (const row of dates.results as DateRow[]) dating.set(row.book, { ...dating.get(row.book), [row.axis]: axisOf(row) });
   // Include every published book (both page-browsable books and corpus-only books); `page_count`
-  // counts real scanned pages (excluding synthetic `corpus:` storage chunks) and `has_pages`
-  // tells the UI whether `/books/:id` can open page scans or should open Explore filtered to it.
+  // counts real scanned pages (falling back to the corpus-pages R2 index for corpus-only books).
   const books = (rows.results as BookRow[]).flatMap(row => {
     const pages = pageCounts.get(row.id);
     const found = counts.get(row.id);
     const boxCount = found ? found[0] + found[1] : 0;
     if (!pages && boxCount <= 0) return [];
-    const realPages = pages ? pages.n - pages.corpus : 0;
+    const realPages = (pages ? pages.n - pages.corpus : 0) || (corpusPages[row.key] ?? 0);
     return [bookItem(row, realPages, boxCount, dating.get(row.id) ?? {}, realPages > 0)];
   });
   books.sort((a, b) => {
@@ -121,7 +124,7 @@ function list(books: Json[], params: URLSearchParams): Json {
   return { query: query || null, total: found.length, limit, offset, books: found.slice(offset, offset + limit) };
 }
 
-async function detail(env: Env, key: string): Promise<Json> {
+async function detail(env: Env, key: string, ctx?: ExecutionContext): Promise<Json> {
   const book = await env.ATLAS.prepare('SELECT id,key,title FROM books WHERE key=?').bind(key).first<BookRow>();
   if (!book) throw new Problem(404, `No book ${key}.`);
   const [pages, counts, dates] = await env.ATLAS.batch([
@@ -138,6 +141,25 @@ async function detail(env: Env, key: string): Promise<Json> {
     .map(({ row, seq }, position) => ({ id: row.key, seq: seq ?? position, units: units.get(row.id) ?? 0,
       width: null, height: null, thumb_url: null }));
   const boxCount = (counts.results as { page: number; n: number }[]).reduce((sum, row) => sum + row.n, 0);
+  if (!ordered.length) {
+    const corpus = await corpusBookPages(env, book.key, ctx);
+    if (corpus?.pages.length) {
+      const corpusPages = corpus.pages.map((p, position) => ({
+        id: p.id, seq: p.seq ?? position, units: p.units.length,
+        width: p.width ?? null, height: p.height ?? null, thumb_url: null,
+      }));
+      return {
+        ...bookItem(book, corpusPages.length, boxCount, dating, true),
+        holder: corpus.holder ?? null,
+        shelfmark: corpus.shelfmark ?? null,
+        production: corpus.production ?? null,
+        attribution: corpus.attribution ?? null,
+        licence: corpus.licence ?? null,
+        rights_url: corpus.rights_url ?? null,
+        pages: corpusPages,
+      };
+    }
+  }
   return { ...bookItem(book, ordered.length, boxCount, dating, ordered.length > 0), pages: ordered };
 }
 
@@ -167,5 +189,5 @@ export async function booksRoute(env: Env, url: URL, ctx?: ExecutionContext): Pr
   let key: string;
   try { key = decodeURIComponent(rest); } catch { throw new Problem(404, 'No such book.'); }
   if (!key || key.includes('/')) throw new Problem(404, 'No such book.');
-  return json(await detail(env, key));
+  return json(await detail(env, key, ctx));
 }
