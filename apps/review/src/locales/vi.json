@@ -651,7 +651,7 @@
   "quiz.loadMore.saveToLoad": "Lưu vòng này để tải thêm",
   "quiz.material.all": "Mọi phương thức chế tác",
   "quiz.material.aria": "Lọc theo phương thức chế tác",
-  "quiz.material.excludeMovableType": "Loại trừ hoạt tự",
+  "quiz.material.selectedCount": "Đã chọn {count}/{total}",
   "quiz.material.label": "Phương thức chế tác",
   "quiz.nextCharacterArrow": "Chữ tiếp →",
   "quiz.nextCharacterLabel": "Chữ tiếp",

@@ -637,7 +637,7 @@
   "quiz.loadMore.saveToLoad": "更ニ開クニハ此一巡ヲ保存スベシ",
   "quiz.material.all": "總テノ資料",
   "quiz.material.aria": "校閱スル資料",
-  "quiz.material.excludeMovableType": "活字版ヲ除ク",
+  "quiz.material.selectedCount": "{count}/{total}種ヲ選ブ",
   "quiz.material.label": "資料",
   "quiz.nextCharacterArrow": "次字 →",
   "quiz.nextCharacterLabel": "次字",

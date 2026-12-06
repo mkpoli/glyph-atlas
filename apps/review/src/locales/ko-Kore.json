@@ -673,7 +673,7 @@
   "quiz.loadMore.saveToLoad": "이 回次를 貯藏하면 더 불러옵니다",
   "quiz.material.all": "모든 製作 方式",
   "quiz.material.aria": "檢討할 製作 方式",
-  "quiz.material.excludeMovableType": "活字 除外",
+  "quiz.material.selectedCount": "{count}/{total}個 選擇",
   "quiz.material.label": "製作 方式",
   "quiz.nextCharacterArrow": "다음 文字 →",
   "quiz.nextCharacterLabel": "다음 文字",

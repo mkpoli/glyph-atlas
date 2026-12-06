@@ -695,7 +695,7 @@
   "quiz.loadMore.saveToLoad": "더 불러오려면 이 라운드를 저장하세요",
   "quiz.material.all": "모든 제작 방식",
   "quiz.material.aria": "검토할 제작 방식",
-  "quiz.material.excludeMovableType": "활자 제외",
+  "quiz.material.selectedCount": "{count}/{total}개 선택",
   "quiz.material.label": "제작 방식",
   "quiz.nextCharacterArrow": "다음 글자 →",
   "quiz.nextCharacterLabel": "다음 글자",

@@ -48,16 +48,25 @@ export function health(env: Env, now = Date.now()): Promise<Json> {
   return read;
 }
 
-// ---- Material scopes. A scope is `all`, a node of the production tree (everything under it too), or
-// `not:` a node. Productions are integer ids; -1 is unknown.
+// ---- Material scopes. A scope is `all`, a node of the production tree (everything under it too),
+// `not:` a node, or a comma-separated list of terms (matches any positive term and no `not:` term).
+// Productions are integer ids; -1 is unknown.
 
 // A production is a node of the tree in `data/vocab/production.yaml`, written as its path
 // (`printed/type/wood`); `tests/test_production.py` holds this list to the file.
 export const PRODUCTIONS = ['handwritten','inscribed','inscribed/stone','inscribed/metal','inscribed/bone','inscribed/wood','printed','printed/woodblock','printed/type','printed/type/wood','printed/type/ceramic','printed/type/metal','printed/type/metal/copper','printed/type/metal/iron','printed/type/metal/lead','printed/engraved','printed/lithograph','printed/stencil','printed/phototype','printed/digital','typewritten','mixed','unknown'];
-export const validScope = (scope: string) => scope === 'all' || PRODUCTIONS.includes(scope.replace(/^not:/, ''));
+const validTerm = (term: string) => PRODUCTIONS.includes(term.replace(/^not:/, ''));
+export const validScope = (scope: string) =>
+  scope === 'all' || (scope.length > 0 && scope.split(',').every(validTerm));
 const within = (value: string, node: string) => value === node || value.startsWith(node + '/');
-export const inScope = (scope: string, key: string) =>
-  scope === 'all' || (scope.startsWith('not:') ? !within(key, scope.slice(4)) : within(key, scope));
+export const inScope = (scope: string, key: string) => {
+  if (scope === 'all') return true;
+  const terms = scope.split(',');
+  const positives = terms.filter(t => !t.startsWith('not:'));
+  const negatives = terms.filter(t => t.startsWith('not:')).map(t => t.slice(4));
+  if (negatives.some(n => within(key, n))) return false;
+  return positives.length === 0 || positives.some(p => within(key, p));
+};
 // The production ids in a scope, or null for every one.
 function scopeIds(scope: string, keys: Map<number, string>): Set<number> | null {
   return scope === 'all' ? null : new Set([...keys].filter(([, key]) => inScope(scope, key)).map(([id]) => id));

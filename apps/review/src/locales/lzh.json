@@ -644,7 +644,7 @@
   "quiz.loadMore.saveToLoad": "存此一過乃可更載",
   "quiz.material.all": "諸本",
   "quiz.material.aria": "所校本",
-  "quiz.material.excludeMovableType": "除活字",
+  "quiz.material.selectedCount": "選{count}/{total}",
   "quiz.material.label": "本",
   "quiz.nextCharacterArrow": "次字 →",
   "quiz.nextCharacterLabel": "次字",

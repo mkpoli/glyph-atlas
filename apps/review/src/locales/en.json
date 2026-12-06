@@ -687,7 +687,7 @@
   "quiz.loadMore.saveToLoad": "Save this round to load more",
   "quiz.material.all": "All materials",
   "quiz.material.aria": "Review material",
-  "quiz.material.excludeMovableType": "Exclude movable type",
+  "quiz.material.selectedCount": "{count} of {total} selected",
   "quiz.material.label": "Material",
   "quiz.nextCharacterArrow": "Next character →",
   "quiz.nextCharacterLabel": "Next character",
