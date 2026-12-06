@@ -2,6 +2,20 @@ import { describe, expect, test } from 'bun:test'
 import { STAGES, tally, detailedTally, editionStats, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByVotes } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('Libu Yunlue includes the Shanghai Song print with its own proposal credit', () => {
+    const works = STAGES.find(stage => stage.key === 'dictionaries').works
+      .filter(work => work.title === '增修互注禮部韻略')
+    expect(works).toHaveLength(1)
+    const work = works[0]
+    expect(work.credit).toBe('玄晖allen')
+    expect(work.editions).toHaveLength(2)
+    expect(work.editions.find(edition => edition.holder === '上海圖書館')).toEqual({
+      edition: '宋刻本（线善754016-21）', holder: '上海圖書館', credit: 'flyingreimu', status: 'planned',
+    })
+    expect(work.editions.find(edition => edition.holder === '国立公文書館（内閣文庫）').edition)
+      .toBe('元至正十五年（1355）刊本（五卷）')
+  })
+
   test('Zihui Bu credits the linked Peking University copy and retains published counts', () => {
     const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '字彙補')
     const edition = work.editions.find(edition => edition.href === 'https://archive.org/details/02076801.cn')
