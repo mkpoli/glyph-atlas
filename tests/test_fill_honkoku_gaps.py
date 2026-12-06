@@ -64,3 +64,31 @@ def test_is_gapped_page_detects_low_count_and_column_gaps():
     # 150 crops evenly spread across full page -> not gapped
     even = [{"box": {"x": 100 + (i % 10) * 80, "y": 50 + (i // 10) * 40, "w": 40, "h": 35}} for i in range(150)]
     assert mod.is_gapped_page(even, 1000) is False
+
+
+def test_document_from_bundle_falls_back_to_crop_rights_for_ws_pages():
+    mod = _load_module()
+    crops = [
+        {
+            "licence": "PD",
+            "attribution": "Wikimedia Commons",
+            "rights_url": "https://commons.wikimedia.org/wiki/File:example.djvu",
+            "source": "明實錄",
+        }
+    ]
+    doc = mod.document_from_bundle("ws:zh:scan:37f0b2b3:68", {}, crops)
+    assert doc.id == "ws:zh:scan:37f0b2b3"
+    assert doc.title == "明實錄"
+    assert doc.image_rights is not None
+    assert doc.image_rights.licence.value == "PD"
+    assert doc.image_rights.attribution == "Wikimedia Commons"
+
+
+def test_parse_seq_index_and_gap_unit_id():
+    mod = _load_module()
+    assert mod.parse_seq_index("hl:abc:51", {"canvas_index": 51}) == 51
+    assert mod.parse_seq_index("ws:zh:scan:abc:68", {}) == 68
+    assert mod.parse_seq_index("codh-tensho:TE00039:p0016", {}) == 16
+    assert mod.parse_seq_index("misc:foo:bar", {}) == 0
+    assert mod.gap_unit_id("hl:abc:51", 0) == "hl-gap:hl:abc:51:0"
+    assert mod.gap_unit_id("ws:zh:scan:abc:68", 3) == "gap:ws:zh:scan:abc:68:3"
