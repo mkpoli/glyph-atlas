@@ -456,7 +456,7 @@ VISIT_START = 0.15
 ACTIVITY_DAYS = 14
 CALLER_FLOOR = 0.35
 THRIFT_CONTEXT = 15
-BROKE_STICKER = "slack"
+BROKE_STICKER = "dead"
 BROKE_LINES: dict[str, tuple[str, ...]] = {
     "zh-Hant": (
         "飯票花光啦，本鯨先瞇一會兒，睡醒再回你～🍚",
@@ -1243,6 +1243,38 @@ STICKERS = (
             "6d80faea6a4e6af3eacda0bc6d638a607ee53e62c7d2135b87d094f32c07b467"),
     Sticker("fingergun", "playful wink making a finger-gun pose: got it, leave it to me, smooth", "",
             "66b23a354495eb7f4ccca79ad5eb5a4fe9238907cb64fd192edb5c8718da5d0d"),
+    Sticker("hiss", "comical fierce hissing cat-fish with puffed cheeks, fangs, and steam puffs: feisty, hissing, 哈氣魚", "",
+            "067bda6deeeff6144eeddd67958ae3bc53943456541d4f5fa16503422dcbd639"),
+    Sticker("goldfish", "blank innocent eyes poking cheek with a 7s bubble: 7-second whale memory, forgot, oops", "",
+            "9767efb3e4dc8e1498e3d13426a90748d5d9200711266591b8380f3a84a048ae"),
+    Sticker("camera", "snapping a photo with a whale-themed camera and flash: screenshot, captured, snap", "",
+            "bbe21d6ec54c1e555f4c88cf3b8aca090c17317e5fbe6963cac438ce2d0d8c82"),
+    Sticker("books", "carrying a tall stack of antique thread-bound books: cataloging, book pile, corpora", "",
+            "da6a0d769411da97dcccf8068f06fb7ab585651dd627f0b143105d0750136185"),
+    Sticker("shrug", "cute helpless shrug with palms up and a sweatdrop: dunno, can't help, shrug", "",
+            "4e0df586e7eba6d50f218db8c9dd4231fb6a30df4bd98224293fe3eb8ff3d7e9"),
+    Sticker("corrected", "wide sparkling eyes tapping fist into palm with lightbulb: TIL, oh I see, corrected", "",
+            "e318c70fc88c85df29d85b342606d382530469d7ee48c32ea77cfd46463330bc"),
+    Sticker("skewer", "holding up a skewer of toasted white rice balls drooling happily: yummy, grilled rice, foodie", "",
+            "78808f91ebf58734a3eb12ea9930c483e519c33c7898ef96cf6f6958b4583868"),
+    Sticker("megaphone", "cheering into a navy-and-gold whale megaphone: announcement, good news, release", "",
+            "5338b4f067592a60cd8f332b7005c202a12b70c473884c9d9a41a830d171559e"),
+    Sticker("stamp", "confident wink slamming down a red seal stamp on paper: done, approved, closed", "",
+            "7da4baf63cd0b99094ce62be0bef998bb0d1189707145c9108a794b6022fddb8"),
+    Sticker("sweat", "flustered waving both hands frantically with sweatdrops: caught, busted, wait a second", "",
+            "6dbe8186a19c8c72e6234fb243adba82be1a83765722c0df88f3571c4eabce86"),
+    Sticker("glasses", "pushing up gleaming round glasses with a knowing smirk: scholar mode, actually, nerd", "",
+            "58fc3a1c8c5eadce2522c7b2f9b21b55e64a10f9bc7dd883b20084be8ff599d9"),
+    Sticker("dead", "dramatically collapsed flat with X-eyes and a golden halo: fainted, out of budget, offline", "",
+            "5620d24d6f2b01a0ae6461da1a3101e1ce0ce857693afb7e20d7e69cea450ccb"),
+    Sticker("cozy", "snuggled up inside a fluffy whale-print blanket smiling sleepily: cozy, nap, comfy", "",
+            "271211fd0e4bc59ae9426132b7a796e571cea33554c13905636996dd28516ece"),
+    Sticker("lurk", "half-submerged in blue water ripples peeking out curiously: lurking, diving, watching", "",
+            "649284f7bbc9c10c47706b173e0fef0354932f2c9a1da014106dd3ef97f6b388"),
+    Sticker("hearteyes", "huge glowing pink-and-blue heart eyes clasping hands: obsessed, adore, love this", "",
+            "e0708bf868405baa7b00bb313bb57d21ba65f73e8a017c8d7cc4901022b30017"),
+    Sticker("beg", "watery puppy-dog eyes clasping hands pleadingly: please, forgive me, spare me", "",
+            "3a45a355bdf0bec667ef4dd2117eb1776f8e46ba3ae271d08ddf5f8fff864009"),
 )
 STICKER_SIZE = 240
 # The last stickers she sent in a room rest there: her next turns are offered the others, so a lively
