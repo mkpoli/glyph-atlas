@@ -68,7 +68,7 @@ export const STAGES = [
       { edition: '金刻本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY000526 新修絫音引證群籍玉篇 十二冊 金邢準撰 金刻本.pdf'), source: 'yupian-jin', status: 'published' }] },
     { title: '大廣益會玉篇', by: '顧野王撰、孫強增字、陳彭年等重修', credit: '千千结', editions: [
       { edition: '宋刊本（元版補刻，三冊，慶應斯道文庫影印）', holder: '宮内庁書陵部', href: 'https://db2.sido.keio.ac.jp/kanseki/bib_detail?bibid=043739', source: 'yupian-shoryobu', credit: '玄晖allen', status: 'published' },
-      { edition: '欽定四庫全書薈要本（清乾隆間摛藻堂寫本影印，三十卷，七冊）', holder: '', href: commons('玉篇卷一~卷三.pdf'), source: 'yupian-songben', credit: '玄晖allen', status: 'published' },
+      { edition: '欽定四庫全書薈要本（清乾隆間摛藻堂寫本影印，三十卷，七冊）', holder: '', href: commons('玉篇卷一~卷三.pdf'), source: 'yupian-songben', status: 'published' },
       { edition: '清康熙四十三年（1704）序張氏澤存堂刊本', holder: '東京大學東洋文化研究所', href: commons('IOC.UTokyo-000112_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷首.pdf'), source: 'yupian-zecuntang', credit: '玄晖allen', status: 'published' },
       { edition: '元延祐二年（1315）圓沙書院刻本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY000524 大廣益會玉篇 六冊 南朝·梁顧野生撰 唐孫強增字 宋陳彭年等重修 元延祐二年圓沙書院刻本.pdf'), source: 'yupian-yuan', status: 'published' },
       { edition: '明宣德六年（1431）清江書堂刊本', holder: NDL, href: ndl(2592019), source: 'yupian-ming', status: 'published' },
@@ -138,35 +138,35 @@ export const STAGES = [
       { edition: '清白鹿書院刊本', holder: NAJ, href: commons('NAJDA-278-0124_正字通1.pdf'), source: 'zhengzitong-naj', status: 'published' },
       { edition: '清畏堂刊本 康熙二十四年（1685）序', holder: HYL, href: harvard(4322345), source: 'zhengzitong-hyl', status: 'published' },
       { edition: '清畏堂 清康熙間刻本', holder: NLC, href: archive('nlc-892-312002104797-327428'), source: 'zhengzitong-nlc', status: 'published' }] },
-    { title: '爾雅', credit: '千千结', editions: [] },
-    { title: '方言', by: '揚雄', credit: '千千结', editions: [] },
-    { title: '釋名', by: '劉熙', credit: '千千结', editions: [] },
-    { title: '廣雅', by: '張揖', credit: '千千结', editions: [] },
-    { title: '經典釋文', by: '陸德明', credit: '千千结', editions: [] },
-    { title: '一切經音義', by: '玄應', credit: '千千结', editions: [] },
-    { title: '一切經音義', by: '慧琳', credit: '千千结', editions: [] },
-    { title: '干祿字書', by: '顏元孫', credit: '千千结', editions: [
+    { title: '爾雅', editions: [] },
+    { title: '方言', by: '揚雄', editions: [] },
+    { title: '釋名', by: '劉熙', editions: [] },
+    { title: '廣雅', by: '張揖', editions: [] },
+    { title: '經典釋文', by: '陸德明', editions: [] },
+    { title: '一切經音義', by: '玄應', editions: [] },
+    { title: '一切經音義', by: '慧琳', editions: [] },
+    { title: '干祿字書', by: '顏元孫', editions: [
       { edition: '干祿字書一卷刻本', holder: NDL, href: commons('NDL2539641 干祿字書1卷.pdf'), source: 'ganlu-zishu-ndl', status: 'published' }] },
-    { title: '五經文字', by: '張參', credit: '千千结', editions: [
+    { title: '五經文字', by: '張參', editions: [
       { edition: '五經文字三卷刻本', holder: WUL, href: commons('WUL-ro12_00250_五經文字_1.pdf'), source: 'wujing-wenzi-wul', status: 'published' }] },
-    { title: '九經字樣', by: '唐玄度', credit: '千千结', editions: [
+    { title: '九經字樣', by: '唐玄度', editions: [
       { edition: '新加九經字樣一卷刻本', holder: WUL, href: commons('WUL-i04_01919_0805_新加九經字樣.pdf'), source: 'jiujing-ziyang-wul', status: 'published' }] },
-    { title: '佩觿', by: '郭忠恕', credit: '千千结', editions: [
+    { title: '佩觿', by: '郭忠恕', editions: [
       { edition: '佩觿三卷刻本', holder: NLC, href: commons('NLC892-411999016491-35201 佩觿.pdf'), source: 'peixi-nlc', status: 'published' }] },
-    { title: '汗簡', by: '郭忠恕', credit: '千千结', editions: [
+    { title: '汗簡', by: '郭忠恕', editions: [
       { edition: '汗簡七卷刻本', holder: NAJ, href: commons('NAJDA-278-0085 汗簡1.pdf'), status: 'planned' }] },
-    { title: '古文四聲韻', by: '夏竦', credit: '千千结', editions: [
+    { title: '古文四聲韻', by: '夏竦', editions: [
       { edition: '新集古文四聲韻五卷刻本', holder: WUL, href: commons('WUL-ho04_00037_新集古文四聲韻_1.pdf'), source: 'guwen-sishengyun-wul', status: 'published' }] },
-    { title: '六書故', by: '戴侗', credit: '千千结', editions: [
+    { title: '六書故', by: '戴侗', editions: [
       { edition: '六書故三十三卷刻本', holder: NLC, href: commons('NLC892-412004000220-141165 六書故 六書通釋 第1冊.pdf'), status: 'planned' }] },
-    { title: '洪武正韻', by: '樂韶鳳等', credit: '千千结', editions: [
+    { title: '洪武正韻', by: '樂韶鳳等', editions: [
       { edition: '欽定四庫全書本（清乾隆間寫本影印）', holder: '', href: commons('洪武正韻卷一.pdf'), source: 'hongwu-zhengyun-commons', status: 'published' }] },
     { title: '中原音韻', by: '周德清', credit: 'mkpoli', editions: [
       { edition: '明刻本（明王文璧增註，二卷）', holder: '南京圖書館', href: commons('NJlib-0117745-0001_中原音韻二卷.pdf'), source: 'zhongyuan-yinyun-njlib', status: 'published' }] },
     { title: '蒙古字韻', credit: 'mkpoli', editions: [] },
-    { title: '字彙補', by: '吳任臣', credit: '千千结', editions: [
+    { title: '字彙補', by: '吳任臣', editions: [
       { edition: '清康熙五年（1666）刊本（十二冊）', holder: PKU, href: archive('02076801.cn'), source: 'zihuibu-hyl', status: 'published' }] },
-    { title: '康熙字典', by: '張玉書等', credit: '千千结', editions: [
+    { title: '康熙字典', by: '張玉書等', editions: [
       { edition: '清道光七年（1827）奉旨重刊本（五雲堂，三十二冊）', holder: WUL, href: commons('WUL-ho04_02491_康熙字典_01.pdf'), source: 'kangxi-zidian-wul', status: 'published' },
       { edition: '清刻本（四十冊）', holder: NLK, href: commons('CNTS-00047968173_1_康熙字典.pdf'), source: 'kangxi-zidian-nlk', status: 'published' },
       { edition: '清刻本（三十九冊，上欄附篆文）', holder: NLK, href: commons('CNTS-00047969701_1_康熙字典.pdf'), source: 'kangxi-zidian-nlk2', status: 'published' }] },
