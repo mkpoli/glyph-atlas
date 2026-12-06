@@ -106,6 +106,13 @@ describe('the public books', () => {
       .rejects.toMatchObject({ status: 422 });
   });
 
+  it('allows fetching the full catalogue with a large limit up to 5000', async () => {
+    const { status, body } = await get(await setup(), '/atlas/books?limit=5000');
+    expect(status).toBe(200);
+    expect(body.limit).toBe(5000);
+    expect(body.books).toHaveLength(2);
+  });
+
   it('keeps the book index at the edge per publication and skips D1 on an edge hit', async () => {
     const before = (globalThis as any).caches, edge = new Map<string, Response>();
     (globalThis as any).caches = { default: {

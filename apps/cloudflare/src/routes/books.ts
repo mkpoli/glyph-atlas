@@ -110,7 +110,7 @@ async function index(env: Env, ctx?: ExecutionContext): Promise<Index> {
 
 function list(books: Json[], params: URLSearchParams): Json {
   const query = text(params.get('q'), 200, 'query') ?? '';
-  const limit = integer(params, 'limit', 48, 100);
+  const limit = integer(params, 'limit', 48, 5000);
   if (limit < 1) throw new Problem(422, 'Invalid limit.');
   const offset = integer(params, 'offset', 0, 1_000_000);
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
