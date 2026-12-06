@@ -6,12 +6,22 @@
   import ProductionBadge from '../components/ProductionBadge.svelte'
   import SourceCredit from '../components/SourceCredit.svelte'
   import { bookList } from '../lib/pages.js'
+  import { groupBookHierarchy } from '../lib/bookHierarchy.js'
   import { t, localize } from '../lib/i18n.svelte.js'
   // The books of the dataset, found by what a reader knows of one: a word of its title, holder,
   // shelfmark, genre or date. Choosing a book opens its pages.
   let { initialQuery = '' } = $props()
   let find = $state(initialQuery), books = $state([]), total = $state(0), loading = $state(true), error = $state('')
   let answered = 0, closed = false, timer
+  const hierarchy = $derived(groupBookHierarchy(books, { countOf: b => b.box_count ?? 0 }))
+  const firstCover = book => {
+    for (const ver of book.versions) {
+      for (const vol of ver.volumes) {
+        if (vol.item.cover_url) return vol.item.cover_url
+      }
+    }
+    return ''
+  }
   // The query the address holds. A search writes it as the reader types, and a link to another
   // query, or Back, brings one in. A query the field already holds is this view's own write, so it
   // is not searched again.
@@ -65,21 +75,80 @@
   {:else if !books.length && !error && find.trim()}<div class="empty"><span class="empty-mark">∅</span><h2>{t('books.none', { query: find.trim() })}</h2></div>
   {:else if !books.length && !error}<div class="empty"><span class="empty-mark">∅</span><h2>{t('books.empty')}</h2></div>
   {:else}
+    {#snippet volumeCard(vol)}
+      {@const item = vol.item}
+      <li class="book-card volume-card" class:no-cover={!item.cover_url}>
+        {#if item.cover_url}<span class="book-cover volume-cover" role="presentation">
+          <img src={item.cover_url} alt="" loading="lazy" decoding="async" />
+        </span>{/if}
+        <div class="book-text">
+          <a class="book-title" href={localize('/books/' + encodeURIComponent(item.id))} title={item.title || item.id} lang="ja">{vol.label}</a>
+          <span class="book-meta">{#if item.shelfmark}<span class="book-shelfmark">{item.shelfmark}</span>{/if}{#if item.production}<ProductionBadge {item} />{/if}{#if Object.keys(item.dating ?? {}).length}<DateMark {item} />{/if}
+            <span class="book-counts">{t('books.pages', { count: item.page_count })} · {t('pages.boxes.count', { count: item.box_count })}</span></span>
+          {#if item.holder || item.licence}<SourceCredit {item} />{/if}
+        </div>
+      </li>
+    {/snippet}
     <ul class="book-list">
-      {#each books as book (book.id)}
-        <li class="book-card" class:no-cover={!book.cover_url}>
-          <!-- The cover is hidden from a screen reader and out of the tab order: the title below opens
-               the same book, and the photo says nothing it does not. A book without one takes the row. -->
-          {#if book.cover_url}<span class="book-cover" role="presentation">
-            <img src={book.cover_url} alt="" loading="lazy" decoding="async" />
-          </span>{/if}
-          <div class="book-text">
-            <a class="book-title" href={localize('/books/' + encodeURIComponent(book.id))} lang="ja">{book.title || book.id}</a>
-            <span class="book-meta">{#if book.shelfmark}<span class="book-shelfmark">{book.shelfmark}</span>{/if}{#if book.production}<ProductionBadge item={book} />{/if}{#if Object.keys(book.dating).length}<DateMark item={book} />{/if}
-              <span class="book-counts">{t('books.pages', { count: book.page_count })} · {t('pages.boxes.count', { count: book.box_count })}</span></span>
-            {#if book.holder || book.licence}<SourceCredit item={book} />{/if}
-          </div>
-        </li>
+      {#each hierarchy as group (group.key)}
+        {#if group.standalone}
+          {@const book = group.versions[0].volumes[0].item}
+          <li class="book-card" class:no-cover={!book.cover_url}>
+            <!-- The cover is hidden from a screen reader and out of the tab order: the title below opens
+                 the same book, and the photo says nothing it does not. A book without one takes the row. -->
+            {#if book.cover_url}<span class="book-cover" role="presentation">
+              <img src={book.cover_url} alt="" loading="lazy" decoding="async" />
+            </span>{/if}
+            <div class="book-text">
+              <a class="book-title" href={localize('/books/' + encodeURIComponent(book.id))} lang="ja">{book.title || book.id}</a>
+              <span class="book-meta">{#if book.shelfmark}<span class="book-shelfmark">{book.shelfmark}</span>{/if}{#if book.production}<ProductionBadge item={book} />{/if}{#if Object.keys(book.dating).length}<DateMark item={book} />{/if}
+                <span class="book-counts">{t('books.pages', { count: book.page_count })} · {t('pages.boxes.count', { count: book.box_count })}</span></span>
+              {#if book.holder || book.licence}<SourceCredit item={book} />{/if}
+            </div>
+          </li>
+        {:else}
+          {@const cover = firstCover(group)}
+          <li class="book-group-item">
+            <details class="book-group" open={Boolean(find.trim())}>
+              <summary class="book-group-summary">
+                <span class="book-group-head">
+                  <span class="book-group-title" lang="ja">{group.title}</span>
+                  <span class="book-counts">
+                    {#if group.versions.length > 1}{t('books.editions', { count: group.versions.length })}{' · '}{/if}{t('books.volumes', { count: group.volumeCount })}{' · '}{t('books.pages', { count: group.pageCount })}{' · '}{t('pages.boxes.count', { count: group.boxCount })}
+                  </span>
+                </span>
+                {#if cover}<span class="book-cover group-cover" role="presentation">
+                  <img src={cover} alt="" loading="lazy" decoding="async" />
+                </span>{/if}
+              </summary>
+              <div class="book-group-body">
+                {#each group.versions as ver (ver.key)}
+                  {#if ver.label}
+                    <details class="version-group" open={Boolean(find.trim()) || group.versions.length === 1}>
+                      <summary class="version-group-summary">
+                        <span class="version-group-head">
+                          <span class="version-group-title" lang="ja">{ver.label}</span>
+                          <span class="book-counts">{t('books.volumes', { count: ver.volumes.length })} · {t('books.pages', { count: ver.pageCount })} · {t('pages.boxes.count', { count: ver.boxCount })}</span>
+                        </span>
+                      </summary>
+                      <ul class="volume-list">
+                        {#each ver.volumes as vol (vol.id)}
+                          {@render volumeCard(vol)}
+                        {/each}
+                      </ul>
+                    </details>
+                  {:else}
+                    <ul class="volume-list volume-list-direct">
+                      {#each ver.volumes as vol (vol.id)}
+                        {@render volumeCard(vol)}
+                      {/each}
+                    </ul>
+                  {/if}
+                {/each}
+              </div>
+            </details>
+          </li>
+        {/if}
       {/each}
     </ul>
     {#if books.length < total}
@@ -98,7 +167,7 @@
   .book-card.no-cover{grid-template-columns:minmax(0,1fr)}
   /* The cover is the book's first page, small: it stands where the first letter of the title is, and
      keeps that height on every row. */
-  .book-cover{display:block;height:84px;width:63px;border:1px solid var(--line);border-radius:4px;background:var(--surface-sunken);overflow:hidden}
+  .book-cover{display:block;height:84px;width:63px;border:1px solid var(--line);border-radius:4px;background:var(--surface-sunken);overflow:hidden;flex:none}
   .book-cover img{width:100%;height:100%;object-fit:cover;object-position:top center}
   .book-text{display:grid;gap:4px;min-width:0}
   .book-title{font-size:15px;font-weight:500;justify-self:start}
@@ -106,5 +175,33 @@
   .book-meta{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
   .book-counts{font-size:11px;color:var(--ink-soft);font-variant-numeric:tabular-nums}
   .book-card :global(.source-credit){margin-top:2px}
+  .book-group-item{border-bottom:1px solid var(--line)}
+  .book-group-summary,.version-group-summary{list-style:none;display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none}
+  .book-group-summary::-webkit-details-marker,.version-group-summary::-webkit-details-marker{display:none}
+  .book-group-summary{padding:12px 10px}
+  .book-group-summary:hover,.version-group-summary:hover{background:var(--surface-sunken)}
+  .book-group-summary::before,.version-group-summary::before{content:'';flex:none;width:12px;height:12px;background:currentColor;color:var(--muted);mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.25 6 7.75l3.5-3.5' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.25 6 7.75l3.5-3.5' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;transform:rotate(-90deg)}
+  details[open]>.book-group-summary::before,details[open]>.version-group-summary::before{transform:rotate(0deg)}
+  .book-group-head,.version-group-head{display:grid;gap:3px;min-width:0;flex:1}
+  .book-group-title{font-size:16px;font-weight:500}
+  .group-cover{width:42px;height:56px}
+  .book-group-body{padding:0 0 8px 22px;border-top:1px solid var(--line)}
+  .version-group{border-bottom:1px solid var(--line)}
+  .version-group:last-child{border-bottom:0}
+  .version-group-summary{padding:10px 8px}
+  .version-group-title{font-size:13px;font-weight:500;color:var(--ink)}
+  .volume-list{list-style:none;margin:0;padding:0 0 4px 22px}
+  .volume-list-direct{padding-left:0}
+  .volume-card{grid-template-columns:45px minmax(0,1fr);gap:12px;padding:9px 8px;border-bottom:1px solid var(--line)}
+  .volume-card:last-child{border-bottom:0}
+  .volume-cover{width:45px;height:60px}
+  .volume-card .book-title{font-size:14px}
   .books-more{margin-top:14px;font-size:12px;padding:9px 16px}
+  @media(prefers-reduced-motion:no-preference){
+    .book-group-summary::before,.version-group-summary::before{transition:transform .16s ease}
+    @supports(interpolate-size:allow-keywords){
+      .book-group::details-content,.version-group::details-content{interpolate-size:allow-keywords;block-size:0;overflow:clip;contain:layout;transition:block-size .18s ease,content-visibility .18s allow-discrete}
+      .book-group[open]::details-content,.version-group[open]::details-content{block-size:auto}
+    }
+  }
 </style>
