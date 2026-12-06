@@ -111,6 +111,8 @@ export const STAGES = [
       { edition: '元刊本', holder: NAJ, href: naj(3003216), status: 'planned' },
       { edition: '元刻本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY000537 古今韻會舉要 三十二冊 宋黃公紹輯 元熊忠舉要 元刻本.pdf'), source: 'yunhui-zhsy', status: 'published' },
       { edition: '明覆元刊本（二十二冊）', holder: NCL, href: commons('NCL-01113_01_古今韻會舉要.pdf'), source: 'yunhui-ncl', status: 'published' }] },
+    { title: '增修互注禮部韻略', by: '毛晃增注、毛居正校勘重增', credit: '玄晖allen', editions: [
+      { edition: '元至正十五年（1355）刊本（五卷）', holder: NAJ, href: commons('NAJDA-別049-0003 増修互註礼部韻略 巻1.pdf'), status: 'planned' }] },
     { title: '新校經史海篇直音', credit: '千千结', editions: [
       { edition: '明初刊藍印本', holder: NCL, href: commons('NCL-01012 經史海篇直音.pdf'), status: 'planned' },
       { edition: '明刊本', holder: HYL, href: harvard(4006515), status: 'planned' },
@@ -168,6 +170,12 @@ export const STAGES = [
       { edition: '清道光七年（1827）奉旨重刊本（五雲堂，三十二冊）', holder: WUL, href: commons('WUL-ho04_02491_康熙字典_01.pdf'), source: 'kangxi-zidian-wul', status: 'published' },
       { edition: '清刻本（四十冊）', holder: NLK, href: commons('CNTS-00047968173_1_康熙字典.pdf'), source: 'kangxi-zidian-nlk', status: 'published' },
       { edition: '清刻本（三十九冊，上欄附篆文）', holder: NLK, href: commons('CNTS-00047969701_1_康熙字典.pdf'), source: 'kangxi-zidian-nlk2', status: 'published' }] },
+    { title: '奎章全韻', by: '李德懋等奉教編', credit: 'NGWU YOH', editions: [
+      { edition: '朝鮮刊本（御定奎章全韻）', holder: NLK, href: commons('CNTS-00047982686 (御定)奎章全韻.pdf'), status: 'planned' },
+      { edition: '朝鮮刊本（御定奎章全韻）', holder: WUL, href: commons('WUL-ho04 02035 御定奎章全韻.pdf'), status: 'planned' }] },
+    { title: '全韻玉篇', credit: '玄晖allen', editions: [
+      { edition: '朝鮮刊本（二冊）', holder: WUL, href: commons('WUL-ho04 00990 全韻玉篇 1.pdf'), status: 'planned' },
+      { edition: '朝鮮刊本', holder: NLK, href: commons('CNTS-00047969688 1 全韻玉篇.pdf'), status: 'planned' }] },
     { title: '大南國音字彙', by: 'Huình-Tịnh Paulus Của', lang: 'vi', credit: 'mkpoli', editions: [
       { edition: '西貢 Rey, Curiol & Cie 鉛印本（1895–1896，二卷）', holder: '', href: commons('Đại_Nam_quấc_âm_tự_vị_1.pdf'), source: 'dainam-quac-am-tu-vi', status: 'published' }] },
   ] },
