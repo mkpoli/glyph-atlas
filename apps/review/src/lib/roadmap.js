@@ -152,6 +152,7 @@ export const STAGES = [
     { title: '說文解字', by: '許慎', credit: 'Kushim Jiang', editions: [
       { edition: '同治十二年（1873）番禺陳昌治校刊本', holder: '京都大学人文科学研究所', book: '說文解字', source: 'codh-tensho:TE00039', credit: 'mkpoli', status: 'published' },
       { edition: '大徐本 額勒布舊藏宋本', holder: '', credit: '玄晖allen', status: 'planned' },
+      { edition: '唐寫本說文解字木部箋異（光緒十三年長洲張氏儀許廬刊本，ホ04 00621 0002）', holder: WUL, credit: '玄晖allen', status: 'underway' },
       { edition: '唐寫本說文解字木部箋異（莫友芝箋異）', holder: NCL, href: commons('NCL-00958 唐寫本說文解字木部箋異.pdf'), credit: 'NGWU YOH', status: 'planned' }] },
     { title: '說文解字繫傳', by: '徐鍇', credit: '玄晖allen', editions: [
       { edition: '小徐本 述古堂抄本前三十卷配殘宋本後十卷', holder: '', status: 'planned' },
