@@ -4,6 +4,7 @@
 // names a page by the key `/atlas/pages/:key` already serves. A page's photo is read when the page is
 // opened, so a list of books never reads a bundle.
 import { bookCounts } from '../atlas3Answers';
+import { exportBook, type ExportFormat } from '../bookExport';
 import { Problem } from '../busy';
 import { integer, text } from '../input';
 import { axisOf } from '../dating';
@@ -136,22 +137,35 @@ async function detail(env: Env, key: string): Promise<Json> {
     .sort((a, b) => (a.seq ?? Number.MAX_SAFE_INTEGER) - (b.seq ?? Number.MAX_SAFE_INTEGER) || a.row.id - b.row.id)
     .map(({ row, seq }, position) => ({ id: row.key, seq: seq ?? position, units: units.get(row.id) ?? 0,
       width: null, height: null, thumb_url: null }));
-  const boxCount = ordered.reduce((sum, page) => sum + page.units, 0);
-  return { ...bookItem(book, ordered.length, boxCount, dating), pages: ordered };
+  const boxCount = (counts.results as { page: number; n: number }[]).reduce((sum, row) => sum + row.n, 0);
+  return { ...bookItem(book, ordered.length, boxCount, dating, ordered.length > 0), pages: ordered };
 }
 
 const json = (value: unknown, status = 200) => Response.json(value, { status,
   headers: { 'cache-control': 'public, max-age=60', 'x-content-type-options': 'nosniff' } });
 
-/** `/atlas/books` and `/atlas/books/{key}`, or null for another path. */
+function parseExportFormat(raw: string | null): ExportFormat {
+  if (!raw || raw === 'tsv') return 'tsv';
+  if (raw === 'json') return 'json';
+  throw new Problem(422, 'Unsupported export format. Use tsv or json.');
+}
+
+/** `/atlas/books`, `/atlas/books/{key}`, and `/atlas/books/{key}/export`, or null for another path. */
 export async function booksRoute(env: Env, url: URL, ctx?: ExecutionContext): Promise<Response | null> {
   if (url.pathname === '/atlas/books' || url.pathname === '/atlas/books/') {
     const { books } = await index(env, ctx);
     return json(list(books, url.searchParams));
   }
   if (!url.pathname.startsWith('/atlas/books/')) return null;
+  const rest = url.pathname.slice('/atlas/books/'.length);
+  if (rest.endsWith('/export')) {
+    let key: string;
+    try { key = decodeURIComponent(rest.slice(0, -'/export'.length)); } catch { throw new Problem(404, 'No such book.'); }
+    if (!key || key.includes('/')) throw new Problem(404, 'No such book.');
+    return exportBook(env, url, key, parseExportFormat(url.searchParams.get('format')), ctx);
+  }
   let key: string;
-  try { key = decodeURIComponent(url.pathname.slice('/atlas/books/'.length)); } catch { throw new Problem(404, 'No such book.'); }
+  try { key = decodeURIComponent(rest); } catch { throw new Problem(404, 'No such book.'); }
   if (!key || key.includes('/')) throw new Problem(404, 'No such book.');
   return json(await detail(env, key));
 }
