@@ -163,6 +163,7 @@
     · <a href={localize('/privacy')}><LinkMark name="privacy" />{t('footer.privacy')}</a>
     · <a href={localize('/datasets')}>{t('datasets.title')}</a>
     · <a href={localize('/roadmap')}>{t('roadmap.title')}</a>
+    · <a href={localize('/timeline')}>{t('timeline.title')}</a>
     · <a href={localize('/design')}>{t('nav.design')}</a>
     · <ChatLinks /></p>
 </footer>
