@@ -972,6 +972,7 @@
   "grapheme.change": "字種ヲ改ム",
   "grapheme.readAs": "{char}ヲ{grapheme}ト讀ム",
   "form.ids.compose": "IDSにて書く",
+  "form.ids.createFrom": "此れよりIDSを作る",
   "form.ids.start": "既存の字より始む",
   "form.ids.start.load": "讀み込む",
   "form.ids.start.shapes": "{char}の漢字構成記述",
