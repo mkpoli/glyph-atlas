@@ -1,5 +1,5 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { cpSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { sveltekit } from '@sveltejs/kit/vite'
 import { defineConfig } from 'vite'
@@ -38,7 +38,7 @@ const COMPOSER_MODULE = '\0composer-outlines'
 const COMPOSER_PREFIX = '/composer-data/'
 
 function composerOutlines() {
-  let emitted = false
+  let linked = false
   return {
     name: 'composer-outlines',
     resolveId: id => id === 'composer-outlines' ? COMPOSER_MODULE : null,
@@ -54,13 +54,17 @@ function composerOutlines() {
     },
     load(id) {
       if (id !== COMPOSER_MODULE) return null
-      if (!emitted && this.environment?.name === 'client' && this.meta && !this.meta.watchMode) {
-        emitted = true
-        for (const path of COMPOSER_OUTLINES) {
-          this.emitFile({ type: 'asset', fileName: `composer-data/${path}`, source: readFileSync(outlineFile(path)) })
-        }
-      }
       return `export default ${JSON.stringify(Object.fromEntries(COMPOSER_OUTLINES.map(path => [path, `${COMPOSER_PREFIX}${path}`])))}`
+    },
+    writeBundle(options) {
+      if (linked || this.environment?.name !== 'client' || !options.dir) return
+      linked = true
+      for (const path of COMPOSER_OUTLINES) {
+        const dest = join(options.dir, 'composer-data', path)
+        mkdirSync(dirname(dest), { recursive: true })
+        rmSync(dest, { force: true })
+        try { linkSync(outlineFile(path), dest) } catch { cpSync(outlineFile(path), dest) }
+      }
     },
   }
 }
