@@ -15,10 +15,10 @@ type PageCountRow = { book: number; n: number; corpus: number };
 type DateRow = { book: number; axis: 'witness' | 'composed' } & Json;
 
 /** A book as the list and the page view show it. A field the publication does not hold is null. */
-export function bookItem(row: BookRow, pageCount: number, boxCount: number, dating: Json): Json {
+export function bookItem(row: BookRow, pageCount: number, boxCount: number, dating: Json, hasPages = true): Json {
   return { id: row.key, title: row.title, shelfmark: null, genre: [], production: null,
     holder: null, attribution: null, licence: null, rights_url: null,
-    dating, cover_url: null, page_count: pageCount, box_count: boxCount };
+    dating, cover_url: null, page_count: pageCount, box_count: boxCount, has_pages: hasPages };
 }
 
 /** A page's number, from the key's last segment (`hk:book:12` is 12), or null when the key carries none. */
@@ -59,7 +59,7 @@ export function bookSays(book: Json, word: string): boolean {
 // must read the edge copy rather than scanning `pages` in D1.
 type Index = { pub: string; books: Json[] };
 const BOOKS_EDGE_SECONDS = 86400;
-const booksEdge = (pub: string) => new Request(`https://glyphatlas.org/_books/${encodeURIComponent(pub)}`);
+const booksEdge = (pub: string) => new Request(`https://glyphatlas.org/_books/v2/${encodeURIComponent(pub)}`);
 let held: { pub: string; read: Promise<Index> } | null = null;
 
 async function build(env: Env, pub: string, counts: Map<number, [number, number]>, ctx?: ExecutionContext): Promise<Index> {
@@ -77,13 +77,16 @@ async function build(env: Env, pub: string, counts: Map<number, [number, number]
   const pageCounts = new Map((pages.results as PageCountRow[]).map(row => [row.book, row]));
   const dating = new Map<number, Json>();
   for (const row of dates.results as DateRow[]) dating.set(row.book, { ...dating.get(row.book), [row.axis]: axisOf(row) });
-  // A corpus page's bundle carries no page record, so `/atlas/pages/:key` cannot open it. A book is
-  // listed while one of its pages can open: the collected books, not the corpus-only ones.
+  // Include every published book (both page-browsable books and corpus-only books); `page_count`
+  // counts real scanned pages (excluding synthetic `corpus:` storage chunks) and `has_pages`
+  // tells the UI whether `/books/:id` can open page scans or should open Explore filtered to it.
   const books = (rows.results as BookRow[]).flatMap(row => {
     const pages = pageCounts.get(row.id);
-    if (!pages || pages.corpus > 0) return [];
     const found = counts.get(row.id);
-    return [bookItem(row, pages.n, found ? found[0] + found[1] : 0, dating.get(row.id) ?? {})];
+    const boxCount = found ? found[0] + found[1] : 0;
+    if (!pages && boxCount <= 0) return [];
+    const realPages = pages ? pages.n - pages.corpus : 0;
+    return [bookItem(row, realPages, boxCount, dating.get(row.id) ?? {}, realPages > 0)];
   });
   books.sort((a, b) => {
     const x = String(a.title ?? a.id).toLowerCase(), y = String(b.title ?? b.id).toLowerCase();
@@ -110,7 +113,7 @@ async function index(env: Env, ctx?: ExecutionContext): Promise<Index> {
 
 function list(books: Json[], params: URLSearchParams): Json {
   const query = text(params.get('q'), 200, 'query') ?? '';
-  const limit = integer(params, 'limit', 48, 100);
+  const limit = integer(params, 'limit', 48, 5000);
   if (limit < 1) throw new Problem(422, 'Invalid limit.');
   const offset = integer(params, 'offset', 0, 1_000_000);
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);

@@ -361,6 +361,74 @@ describe('a crop\'s record', () => {
     expect(cited.URL).toBe(`https://glyphatlas.org/crop/${pub}?v=${versionToken(pub, `${pub}@rev1@12,22,32,42`)}`);
   });
 
+  it('derives clamped IIIF context for proxyable corpus crops exported without context_image', async () => {
+    const { db, objects, get } = setup();
+    const { iiifContextFor } = await import('../cropRecords');
+    const service = 'https://iiif.dl.itc.u-tokyo.ac.jp/iiif/2/erilibsc%2FL000053%2FL000053_47.tif';
+    const baseRecord = {
+      origin: 'corpus',
+      proxyable: true,
+      crop_box: { x: 3016, y: 959, w: 239, h: 65 },
+      context_box: null,
+      context_image: null,
+      source: { corpus: 'honkoku-lines', page_id: 'hl:9d4189b32a46c402aab4a99774c2e3bb:46', image_service: service },
+    };
+    expect(iiifContextFor(baseRecord, { width: 5436, height: 4080 })).toEqual({
+      context: true,
+      context_box: { x: 2299, y: 0, w: 1673, h: 2219 },
+      context_image: `${service}/2299,0,1673,2219/900,/0/default.jpg`,
+      context_basis: 'derived_viewport',
+    });
+    expect(iiifContextFor({ ...baseRecord, context: false }, { width: 5436, height: 4080 })).toBeNull();
+    expect(iiifContextFor({ ...baseRecord, proxyable: false }, { width: 5436, height: 4080 })).toBeNull();
+    expect(iiifContextFor({ ...baseRecord, source: { image_service: 'http://127.0.0.1/iiif' } }, { width: 5436, height: 4080 })).toBeNull();
+
+    // End-to-end hydration resolves sibling page dimensions from the local page bundle without network calls.
+    const siblingPage = nextPage(), corpusPage = nextPage(), gid = cropId(corpusPage, 0), pub = publicId(gid);
+    const corpusDoc = {
+      id: 'hl:9d4189b32a46c402aab4a99774c2e3bb:46:5',
+      unit_id: 'hl:9d4189b32a46c402aab4a99774c2e3bb:46:5',
+      char: 'の',
+      label: 'の',
+      code_point: 'U+306E',
+      box: { x: 3016, y: 959, w: 239, h: 65 },
+      crop_box: { x: 3016, y: 959, w: 239, h: 65 },
+      context_box: null,
+      context_image: null,
+      image: `${service}/3016,959,239,65/480,/0/default.jpg`,
+      source: { corpus: 'honkoku-lines', page_id: 'hl:9d4189b32a46c402aab4a99774c2e3bb:46', image_service: service },
+      source_revision: 'rev-hl',
+      proxyable: true,
+      licence: 'PD',
+    };
+    const packed = new TextEncoder().encode(JSON.stringify(corpusDoc));
+    objects.set('packs/hl', packed);
+    objects.set(bundleKey(siblingPage, 4), gzipSync(JSON.stringify({
+      key: 'hl:9d4189b32a46c402aab4a99774c2e3bb:46', book: 2, rev: 4,
+      page: { width: 5436, height: 4080 }, crops: [],
+    })));
+    objects.set(bundleKey(corpusPage, 1), gzipSync(JSON.stringify({
+      key: 'corpus:hl:9d4189b32a46c402aab4a99774c2e3bb:46', book: 2, rev: 1, page: null,
+      crops: [{ slot: 0, id: corpusDoc.id, label: 'の', record_place: ['packs/hl', 0, packed.length] }],
+    })));
+    db.exec(`INSERT INTO pages(id,key,book,rev,next_slot) VALUES
+      (${siblingPage},'hl:9d4189b32a46c402aab4a99774c2e3bb:46',2,4,0),
+      (${corpusPage},'corpus:hl:9d4189b32a46c402aab4a99774c2e3bb:46',2,1,1);
+      INSERT INTO crops(id,kind,book,char,production,category,style,state,quiz,shuffle,cut,revision)
+      VALUES(${gid},1,2,6,2,NULL,0,0,1,9,0,0)`);
+
+    const record = await (await get(`/atlas/characters/${pub}`)).json() as any;
+    expect(record).toMatchObject({
+      id: pub,
+      origin: 'corpus',
+      context: true,
+      context_basis: 'derived_viewport',
+      context_box: { x: 2299, y: 0, w: 1673, h: 2219 },
+      context_image: `${service}/2299,0,1673,2219/900,/0/default.jpg`,
+      crop_editable: true,
+    });
+  });
+
   it('redirects an old text id and a retired crop to the crop\'s public id, and answers 404 for a candidate or nothing', async () => {
     const { get, ids, text } = setup();
     const moved = await get(`/atlas/characters/${encodeURIComponent(text.a)}`);

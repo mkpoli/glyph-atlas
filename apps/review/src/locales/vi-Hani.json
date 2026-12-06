@@ -506,6 +506,7 @@
   "books.editions.other": "{count}本",
   "books.volumes.one": "{count}卷",
   "books.volumes.other": "{count}卷",
+  "books.genre.other": "其他",
   "pages.box.chosen": "𡨸：",
   "pages.box.close": "㨂",
   "pages.box.confirmed": "㐌確認",
@@ -873,6 +874,7 @@
   "account.overline": "財款",
   "account.signOut": "登出",
   "account.name.title": "𠸜顯示",
+  "account.name.rename": "更名",
   "account.name.hint": "𠸜呢現邊兢各吝閱𧵑伴𥪝歷史吧特用底𥱬功𥪝每本發行。",
   "account.name.save": "留",
   "account.name.saved": "㐌留𠸜顯示。",
@@ -1562,5 +1564,9 @@
   "roadmap.propose.note": "註釋",
   "roadmap.propose.notePlaceholder": "背景或理由（隨𫾗）",
   "roadmap.propose.duplicateBook": "㐌𣎏𥪝庫語料（{key}）。",
-  "roadmap.propose.duplicateSubmission": "㐌特提出：{title}。"
+  "roadmap.propose.duplicateSubmission": "㐌特提出：{title}。",
+  "suggestions.han2ids.detect": "用han2ids辨識",
+  "suggestions.han2ids.loading": "當載han2ids（{percent}%）…",
+  "suggestions.han2ids.reading": "當讀字形…",
+  "suggestions.han2ids.failed": "空讀得截片呢用han2ids。"
 }

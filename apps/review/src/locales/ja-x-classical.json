@@ -489,6 +489,7 @@
   "books.editions.other": "{count}版本",
   "books.volumes.one": "{count}冊",
   "books.volumes.other": "{count}冊",
+  "books.genre.other": "其の他",
   "pages.box.chosen": "字：",
   "pages.box.close": "閉ヅ",
   "pages.box.confirmed": "確認濟",
@@ -859,6 +860,7 @@
   "account.overline": "あかうんと",
   "account.signOut": "退出",
   "account.name.title": "表示名",
+  "account.name.rename": "名を改む",
   "account.name.hint": "履歷ニ於テ校閱ノ傍ラニ示サレ、公開每ニ記名サルル名ナリ。",
   "account.name.save": "保存",
   "account.name.saved": "表示名ヲ保存セリ。",
@@ -1575,5 +1577,9 @@
   "roadmap.propose.note": "備考",
   "roadmap.propose.notePlaceholder": "背景又ハ事由（任意）",
   "roadmap.propose.duplicateBook": "既ニ集成ニ收メラル（{key}）。",
-  "roadmap.propose.duplicateSubmission": "既ニ提案濟：{title}。"
+  "roadmap.propose.duplicateSubmission": "既ニ提案濟：{title}。",
+  "suggestions.han2ids.detect": "han2idsニテ判ズ",
+  "suggestions.han2ids.loading": "han2ids讀込中（{percent}%）…",
+  "suggestions.han2ids.reading": "字形ヲ讀ム…",
+  "suggestions.han2ids.failed": "han2idsニテ讀ミ得ズ。"
 }

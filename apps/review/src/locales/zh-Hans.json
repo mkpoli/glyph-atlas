@@ -519,6 +519,7 @@
   "books.editions.other": "{count}版本",
   "books.volumes.one": "{count}册",
   "books.volumes.other": "{count}册",
+  "books.genre.other": "其他典籍",
   "pages.box.chosen": "字：",
   "pages.box.close": "关闭",
   "pages.box.confirmed": "已确认",
@@ -889,6 +890,7 @@
   "account.overline": "账号",
   "account.signOut": "退出登录",
   "account.name.title": "显示名称",
+  "account.name.rename": "改名",
   "account.name.hint": "显示在编辑历史中你的审阅记录旁，也是每次发布时为你署名的名字。",
   "account.name.save": "保存",
   "account.name.saved": "显示名称已保存。",
@@ -1578,5 +1580,9 @@
   "roadmap.propose.note": "备注",
   "roadmap.propose.notePlaceholder": "背景或提议理由（选填）",
   "roadmap.propose.duplicateBook": "已收录于语料库（{key}）。",
-  "roadmap.propose.duplicateSubmission": "已有收录提议：{title}。"
+  "roadmap.propose.duplicateSubmission": "已有收录提议：{title}。",
+  "suggestions.han2ids.detect": "用han2ids识别",
+  "suggestions.han2ids.loading": "正在加载han2ids（{percent}%）…",
+  "suggestions.han2ids.reading": "正在识别字形…",
+  "suggestions.han2ids.failed": "无法用han2ids识别该裁片。"
 }

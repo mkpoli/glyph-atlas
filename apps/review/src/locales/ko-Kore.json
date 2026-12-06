@@ -525,6 +525,7 @@
   "books.editions.other": "{count}版本",
   "books.volumes.one": "{count}冊",
   "books.volumes.other": "{count}冊",
+  "books.genre.other": "其他",
   "pages.box.chosen": "文字:",
   "pages.box.close": "닫기",
   "pages.box.confirmed": "確認됨",
@@ -849,6 +850,7 @@
   "account.overline": "計定",
   "account.signOut": "로그아웃",
   "account.name.title": "表示 이름",
+  "account.name.rename": "이름 變更",
   "account.name.hint": "編輯 記錄에서 내 檢討 옆에 表示되며, 各 配布本에 寄與者로 表記되는 이름입니다.",
   "account.name.save": "貯藏",
   "account.name.saved": "表示 이름을 貯藏했습니다.",
@@ -1575,5 +1577,9 @@
   "roadmap.propose.note": "備考",
   "roadmap.propose.notePlaceholder": "背景 또는 理由 (選擇 事項)",
   "roadmap.propose.duplicateBook": "이미 말뭉치에 있습니다 ({key}).",
-  "roadmap.propose.duplicateSubmission": "이미 提案된 資料입니다: {title}."
+  "roadmap.propose.duplicateSubmission": "이미 提案된 資料입니다: {title}.",
+  "suggestions.han2ids.detect": "han2ids로 判別",
+  "suggestions.han2ids.loading": "han2ids 불러오는 中({percent}%)…",
+  "suggestions.han2ids.reading": "字形 읽는 中…",
+  "suggestions.han2ids.failed": "han2ids로 이 切片을 읽지 못했습니다."
 }

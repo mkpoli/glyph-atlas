@@ -28,6 +28,7 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from bisect import bisect_right
 from collections import OrderedDict
 from collections.abc import Callable
@@ -398,8 +399,10 @@ def _edge(char: str) -> bool:
 
 def _delimited(text: str, at: int, end: int, after: int = -1) -> bool:
     """Whether a description between `at` and `end` stands apart: at the start, beside a break, or
-    directly after `after`, the end of the description before it (⿰木木⿰日曰)."""
-    return (at == 0 or at == after or _edge(text[at - 1])) and (end >= len(text) or _edge(text[end]))
+    directly after `after`, the end of the description before it (⿰木木⿰日曰, ⿰土蘇⿰土格𡔔)."""
+    if at == after:
+        return True
+    return (at == 0 or _edge(text[at - 1])) and (end >= len(text) or _edge(text[end]))
 
 
 def sequences(text: str) -> list[str]:
@@ -483,6 +486,12 @@ def card_filename(sequence: str) -> str:
     return f"ids-{hashlib.sha256(sequence.encode()).hexdigest()[:12]}.png"
 
 
+def list_filename(sequences_list: list[str]) -> str:
+    """An ASCII PNG filename for a combined multi-description list image."""
+    digest = hashlib.sha256("\0".join(sequences_list).encode()).hexdigest()[:12]
+    return f"ids-list-{digest}.png"
+
+
 class CardError(Exception):
     """Fetching or reading a rendered Workshop card failed."""
 
@@ -495,6 +504,100 @@ def png_dimensions(data: bytes) -> tuple[int, int]:
     if width <= 0 or height <= 0:
         raise CardError("PNG header carries non-positive dimensions")
     return width, height
+
+
+def _parse_png(data: bytes) -> tuple[int, int, int, int, bytes]:
+    """Parse an 8-bit non-interlaced RGB/RGBA PNG into `(width, height, bit_depth, color_type, raw_scanlines)`."""
+    if len(data) < 33 or data[:8] != PNG_MAGIC:
+        raise CardError("card response is not a valid PNG")
+    pos = 8
+    width = height = bit_depth = color_type = interlace = 0
+    seen_ihdr = False
+    idats: list[bytes] = []
+    while pos + 12 <= len(data):
+        length, ctype = struct.unpack(">I4s", data[pos:pos + 8])
+        end = pos + 8 + length
+        if end + 4 > len(data):
+            raise CardError("truncated PNG chunk")
+        chunk = data[pos + 8:end]
+        pos = end + 4
+        if ctype == b"IHDR":
+            if length != 13:
+                raise CardError("invalid PNG IHDR length")
+            width, height, bit_depth, color_type, comp, filt, interlace = struct.unpack(">IIBBBBB", chunk)
+            if width <= 0 or height <= 0 or comp != 0 or filt != 0:
+                raise CardError("unsupported PNG header")
+            seen_ihdr = True
+        elif ctype == b"IDAT":
+            idats.append(chunk)
+        elif ctype == b"IEND":
+            break
+    if not seen_ihdr or not idats:
+        raise CardError("incomplete PNG image")
+    if bit_depth != 8 or color_type not in (2, 6) or interlace != 0:
+        raise CardError(f"unsupported PNG format (depth={bit_depth}, color={color_type}, interlace={interlace})")
+    try:
+        raw = zlib.decompress(b"".join(idats))
+    except zlib.error as error:
+        raise CardError(f"corrupt PNG stream: {error}") from None
+    bpp = 4 if color_type == 6 else 3
+    if len(raw) != height * (1 + width * bpp):
+        raise CardError("unexpected PNG scanline length")
+    return width, height, bit_depth, color_type, raw
+
+
+def _unfilter_first_row(filt: int, row: bytes, bpp: int) -> bytes:
+    """Reconstruct row 0 of a PNG (where the prior scanline is all zeros) into filter-0 raw pixels."""
+    if filt in (0, 2):
+        return row
+    out = bytearray(row)
+    if filt in (1, 4):  # For row 0 with zero prior row, Paeth(a, 0, 0) == a (same as Sub).
+        for i in range(bpp, len(out)):
+            out[i] = (out[i] + out[i - bpp]) & 0xFF
+        return bytes(out)
+    if filt == 3:
+        for i in range(bpp, len(out)):
+            out[i] = (out[i] + (out[i - bpp] >> 1)) & 0xFF
+        return bytes(out)
+    raise CardError(f"unknown PNG filter {filt}")
+
+
+def _png_chunk(ctype: bytes, payload: bytes) -> bytes:
+    return struct.pack(">I", len(payload)) + ctype + payload + struct.pack(">I", zlib.crc32(ctype + payload) & 0xFFFFFFFF)
+
+
+def stack_pngs(cards: list[bytes], *, divider: int = 8) -> bytes:
+    """Vertically stack equal-width 8-bit RGB/RGBA PNG cards into one list image using stdlib only."""
+    if not cards:
+        raise CardError("no cards to combine")
+    if len(cards) == 1:
+        return cards[0]
+    parsed = [_parse_png(card) for card in cards]
+    width, _, bit_depth, color_type, _ = parsed[0]
+    for cw, _, cbd, cct, _ in parsed[1:]:
+        if (cw, cbd, cct) != (width, bit_depth, color_type):
+            raise CardError("card dimensions or color types do not match")
+    bpp = 4 if color_type == 6 else 3
+    stride = width * bpp
+    pixel = bytes((220, 224, 230, 255)) if color_type == 6 else bytes((220, 224, 230))
+    divider_row = b"\x00" + pixel * width
+    total_height = sum(ch for _, ch, _, _, _ in parsed) + divider * (len(parsed) - 1)
+    compressor = zlib.compressobj(level=6)
+    idat = bytearray()
+    for idx, (_, ch, _, _, raw) in enumerate(parsed):
+        if idx > 0 and divider > 0:
+            for _ in range(divider):
+                idat += compressor.compress(divider_row)
+        row0 = _unfilter_first_row(raw[0], raw[1:1 + stride], bpp)
+        idat += compressor.compress(b"\x00" + row0)
+        if ch > 1:
+            idat += compressor.compress(raw[1 + stride:])
+    idat += compressor.flush()
+    ihdr = struct.pack(">IIBBBBB", width, total_height, bit_depth, color_type, 0, 0, 0)
+    combined = PNG_MAGIC + _png_chunk(b"IHDR", ihdr) + _png_chunk(b"IDAT", bytes(idat)) + _png_chunk(b"IEND", b"")
+    if len(combined) > MAX_CARD_BYTES:
+        raise CardError(f"combined card exceeds {MAX_CARD_BYTES} bytes")
+    return combined
 
 
 def fetch_card(sequence: str, *, timeout: float = CARD_TIMEOUT) -> bytes:
@@ -532,6 +635,38 @@ def image_reply_content(
         "filename": card_filename(sequence),
         "format": "org.matrix.custom.html",
         "formatted_body": f'{html.escape(sequence)}<br /><a href="{url}">{url}</a>',
+        "url": mxc_uri,
+        "info": {
+            "mimetype": "image/png",
+            "size": size,
+            "w": width,
+            "h": height,
+        },
+        "m.relates_to": {"m.in_reply_to": {"event_id": event_id}},
+    }
+
+
+def image_list_reply_content(
+    descriptions: list[str],
+    mxc_uri: str,
+    *,
+    size: int,
+    width: int,
+    height: int,
+    event_id: str,
+) -> dict[str, Any]:
+    """The single image message answering `event_id` with a combined list image of multiple cards."""
+    body = "\n".join(f"{sequence} {link(sequence)}" for sequence in descriptions)
+    formatted = "<br />".join(
+        f'{html.escape(sequence)} <a href="{link(sequence)}">{link(sequence)}</a>'
+        for sequence in descriptions
+    )
+    return {
+        "msgtype": "m.image",
+        "body": body,
+        "filename": list_filename(descriptions),
+        "format": "org.matrix.custom.html",
+        "formatted_body": formatted,
         "url": mxc_uri,
         "info": {
             "mimetype": "image/png",
@@ -789,33 +924,91 @@ class Bot:
             self._card_cache.popitem(last=False)
         return entry
 
+    def _send_single_card(self, room_id: str, event_id: str, sequence: str, index: int) -> bool:
+        try:
+            mxc_uri, size, width, height = self._card_media(sequence)
+        except (CardError, MatrixError) as error:
+            log.warning("card for %s in %s: %s; falling back to link", sequence, room_id, error)
+            return False
+        txn = transaction_id(event_id, index)
+        path = f"/_matrix/client/v3/rooms/{_room(room_id)}/send/m.room.message/{txn}"
+        content = image_reply_content(
+            sequence,
+            mxc_uri,
+            size=size,
+            width=width,
+            height=height,
+            event_id=event_id,
+        )
+        try:
+            self.send(path, content)
+        except MatrixError as error:
+            log.warning("reply in %s: %s", room_id, error)
+        return True
+
     def answer(self, room_id: str, event: dict[str, Any]) -> None:
         descriptions = wanted(event, self.user_id)
         event_id = event.get("event_id")
         if not descriptions or not isinstance(event_id, str):
             return
         fallback: list[str] = []
-        for index, sequence in enumerate(descriptions):
-            try:
-                mxc_uri, size, width, height = self._card_media(sequence)
-            except (CardError, MatrixError) as error:
-                log.warning("card for %s in %s: %s; falling back to link", sequence, room_id, error)
-                fallback.append(sequence)
-                continue
-            txn = transaction_id(event_id, index)
-            path = f"/_matrix/client/v3/rooms/{_room(room_id)}/send/m.room.message/{txn}"
-            content = image_reply_content(
-                sequence,
-                mxc_uri,
-                size=size,
-                width=width,
-                height=height,
-                event_id=event_id,
-            )
-            try:
-                self.send(path, content)
-            except MatrixError as error:
-                log.warning("reply in %s: %s", room_id, error)
+        if len(descriptions) == 1:
+            if not self._send_single_card(room_id, event_id, descriptions[0], 0):
+                fallback.append(descriptions[0])
+        else:
+            fetched: list[tuple[str, bytes]] = []
+            for sequence in descriptions:
+                try:
+                    data = self._fetch_card(sequence)
+                    png_dimensions(data)
+                except CardError as error:
+                    log.warning("card for %s in %s: %s; falling back to link", sequence, room_id, error)
+                    fallback.append(sequence)
+                    continue
+                fetched.append((sequence, data))
+            if len(fetched) == 1:
+                seq, data = fetched[0]
+                width, height = png_dimensions(data)
+                try:
+                    mxc_uri = self.upload(data, "image/png", card_filename(seq))
+                    txn = transaction_id(event_id, 0)
+                    path = f"/_matrix/client/v3/rooms/{_room(room_id)}/send/m.room.message/{txn}"
+                    self.send(path, image_reply_content(
+                        seq, mxc_uri, size=len(data), width=width, height=height, event_id=event_id,
+                    ))
+                except MatrixError as error:
+                    log.warning("card upload/send for %s in %s: %s; falling back to link", seq, room_id, error)
+                    fallback.append(seq)
+            elif len(fetched) >= 2:
+                seqs = [seq for seq, _ in fetched]
+                try:
+                    combined = stack_pngs([data for _, data in fetched])
+                except CardError as error:
+                    log.warning("combining %d cards in %s: %s; sending individually", len(fetched), room_id, error)
+                    for idx, (seq, data) in enumerate(fetched):
+                        width, height = png_dimensions(data)
+                        try:
+                            mxc_uri = self.upload(data, "image/png", card_filename(seq))
+                            txn = transaction_id(event_id, idx)
+                            path = f"/_matrix/client/v3/rooms/{_room(room_id)}/send/m.room.message/{txn}"
+                            self.send(path, image_reply_content(
+                                seq, mxc_uri, size=len(data), width=width, height=height, event_id=event_id,
+                            ))
+                        except MatrixError as send_error:
+                            log.warning("card for %s in %s: %s; falling back to link", seq, room_id, send_error)
+                            fallback.append(seq)
+                else:
+                    width, height = png_dimensions(combined)
+                    try:
+                        mxc_uri = self.upload(combined, "image/png", list_filename(seqs))
+                        txn = transaction_id(event_id, "list")
+                        path = f"/_matrix/client/v3/rooms/{_room(room_id)}/send/m.room.message/{txn}"
+                        self.send(path, image_list_reply_content(
+                            seqs, mxc_uri, size=len(combined), width=width, height=height, event_id=event_id,
+                        ))
+                    except MatrixError as error:
+                        log.warning("combined card in %s: %s; falling back to links", room_id, error)
+                        fallback.extend(seqs)
         if fallback:
             txn = transaction_id(event_id, "fallback")
             path = f"/_matrix/client/v3/rooms/{_room(room_id)}/send/m.room.message/{txn}"

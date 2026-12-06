@@ -511,6 +511,7 @@
   "books.editions.other": "{count}版本",
   "books.volumes.one": "{count}冊",
   "books.volumes.other": "{count}冊",
+  "books.genre.other": "その他",
   "pages.box.chosen": "文字：",
   "pages.box.close": "閉じる",
   "pages.box.confirmed": "確認済み",
@@ -881,6 +882,7 @@
   "account.overline": "アカウント",
   "account.signOut": "サインアウト",
   "account.name.title": "表示名",
+  "account.name.rename": "名前を変更",
   "account.name.hint": "履歴でレビューの横に表示され、各リリースでクレジットとして記載される名前です。",
   "account.name.save": "保存",
   "account.name.saved": "表示名を保存しました。",
@@ -1575,5 +1577,9 @@
   "roadmap.propose.note": "備考",
   "roadmap.propose.notePlaceholder": "背景や提案理由（任意）",
   "roadmap.propose.duplicateBook": "すでにコーパスに収録済みです（{key}）。",
-  "roadmap.propose.duplicateSubmission": "すでに提案済みです：{title}"
+  "roadmap.propose.duplicateSubmission": "すでに提案済みです：{title}",
+  "suggestions.han2ids.detect": "han2idsで判定",
+  "suggestions.han2ids.loading": "han2ids読込中（{percent}%）…",
+  "suggestions.han2ids.reading": "字形を読み取り中…",
+  "suggestions.han2ids.failed": "han2idsで読み取れませんでした。"
 }

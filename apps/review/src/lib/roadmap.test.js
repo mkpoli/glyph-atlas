@@ -101,4 +101,55 @@ describe('roadmap stats', () => {
     expect(tianyige.credit).toBe('allen')
     expect(tianyige.creditUser).toBe('u-allen')
   })
+
+  test('credits match attested proposals only', () => {
+    const dictionaries = STAGES.find(s => s.key === 'dictionaries').works
+    const qqjTitles = dictionaries.filter(w => w.credit === '千千结').map(w => w.title)
+    expect(qqjTitles).toEqual([
+      '龍龕手鏡',
+      '改併五音類聚四聲篇海',
+      '新修累音引證群籍玉篇',
+      '大廣益會玉篇',
+      '類篇',
+      '廣韻',
+      '集韻',
+      '改併五音集韻',
+      '古今韻會舉要',
+      '新校經史海篇直音',
+      '直音篇',
+      '併音連聲韻學集成',
+      '古俗字略',
+      '合併字學篇韻便覽',
+      '音韻正訛',
+      '字彙',
+      '正字通',
+    ])
+
+    const yupian = dictionaries.find(w => w.title === '大廣益會玉篇')
+    expect(yupian.editions.find(e => e.source === 'yupian-shoryobu').credit).toBe('玄晖allen')
+    expect(yupian.editions.find(e => e.source === 'yupian-zecuntang').credit).toBe('玄晖allen')
+    expect(yupian.editions.find(e => e.source === 'yupian-songben').credit).toBeUndefined()
+
+    const gyujang = dictionaries.find(w => w.title === '奎章全韻')
+    expect(gyujang.credit).toBe('Misura')
+    expect(gyujang.editions.some(e => e.holder === '國家圖書館（臺北）')).toBe(true)
+
+    const chongjiao = dictionaries.find(w => w.title === '重校經史海篇直音')
+    expect(chongjiao.credit).toBe('玄晖allen')
+    expect(chongjiao.editions[0].holder).toBe('浙江圖書館')
+
+    const quanbu = dictionaries.find(w => w.title === '重校全補海篇直音')
+    expect(quanbu.credit).toBe('玄晖allen')
+    expect(quanbu.editions[0].holder).toBe('浙江圖書館')
+
+    const yinyun = dictionaries.find(w => w.title === '音韻正訛')
+    expect(yinyun.credit).toBe('千千结')
+    expect(yinyun.editions[0].credit).toBe('玄晖allen')
+
+    const technical = STAGES.find(s => s.key === 'technical').works
+    const chem = technical.find(w => w.title === '中國化學會歐洲支會記錄')
+    expect(chem.credit).toBe('MethylOrange')
+    expect(chem.editions[0].credit).toBe('玄晖allen')
+    expect(chem.editions[0].holder).toBe('中國國家圖書館')
+  })
 })

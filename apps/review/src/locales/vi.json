@@ -505,6 +505,7 @@
   "books.editions.other": "{count} bản",
   "books.volumes.one": "{count} quyển",
   "books.volumes.other": "{count} quyển",
+  "books.genre.other": "Tác phẩm khác",
   "pages.box.chosen": "Chữ:",
   "pages.box.close": "Đóng",
   "pages.box.confirmed": "Đã xác nhận",
@@ -872,6 +873,7 @@
   "account.overline": "Tài khoản",
   "account.signOut": "Đăng xuất",
   "account.name.title": "Tên hiển thị",
+  "account.name.rename": "Đổi tên",
   "account.name.hint": "Tên này hiện bên cạnh các lần duyệt của bạn trong lịch sử và được dùng để ghi công trong mỗi bản phát hành.",
   "account.name.save": "Lưu",
   "account.name.saved": "Đã lưu tên hiển thị.",
@@ -1561,5 +1563,9 @@
   "roadmap.propose.note": "Ghi chú",
   "roadmap.propose.notePlaceholder": "Thông tin bổ sung hoặc lý do (không bắt buộc)",
   "roadmap.propose.duplicateBook": "Đã có trong kho ngữ liệu ({key}).",
-  "roadmap.propose.duplicateSubmission": "Đã được đề xuất: {title}."
+  "roadmap.propose.duplicateSubmission": "Đã được đề xuất: {title}.",
+  "suggestions.han2ids.detect": "Nhận dạng bằng han2ids",
+  "suggestions.han2ids.loading": "Đang tải han2ids ({percent}%)…",
+  "suggestions.han2ids.reading": "Đang đọc chữ…",
+  "suggestions.han2ids.failed": "Không đọc được mảnh cắt này bằng han2ids."
 }

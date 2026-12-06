@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'bun:test'
-import { groupBookHierarchy, parseBookEntry, splitMidParens, splitTrailingParens } from './bookHierarchy.js'
+import {
+  GENRE_ORDER,
+  bookMatchesQuery,
+  classifyBookCorpus,
+  classifyBookGenre,
+  genreLabelKey,
+  groupBookHierarchy,
+  groupGenreHierarchy,
+  parseBookEntry,
+  roadmapWorkAnchor,
+  splitMidParens,
+  splitTrailingParens,
+} from './bookHierarchy.js'
 
 describe('bookHierarchy', () => {
   it('balances nested parentheses in trailing edition info', () => {
@@ -121,5 +133,46 @@ describe('bookHierarchy', () => {
       { id: 'hl:900', title: '諸士系譜　巻之1', count: 10 },
     ])
     expect(tree[0].versions[0].volumes.map(v => v.label)).toEqual(['巻之1', '巻之2'])
+  })
+
+  it('groups books into roadmap genres in canonical order with corpus sub-groups and other fallback', () => {
+    const genres = groupGenreHierarchy([
+      { id: 'hl:101', title: '書状', count: 50 },
+      { id: 'codh:20001', title: '虚南留別志', count: 120 },
+      { id: 'yayu-zilanguan:1', title: '雅余 雅余１（明萬曆二十五年滋蘭館刊本，國立公文書館（內閣文庫）藏', count: 22000 },
+      { id: 'guangyun-naj:1', title: '廣韻卷一　上平聲（宋乾道五年刻本，國立公文書館（內閣文庫）藏）', count: 2000 },
+      { id: 'misc:unknown', title: '斉民要術', genre: ['agriculture'], count: 400 },
+      { id: 'unmatched:1', title: '未知古籍', count: 10 },
+    ])
+    expect(genres.map(g => g.key)).toEqual(['dictionaries', 'corpora', 'miscellanies', 'technical', 'other'])
+    expect(genres[0].books.map(b => b.title)).toEqual(['廣韻'])
+    expect(genres[0].books[0].roadmapTitle).toBe('廣韻')
+    expect(roadmapWorkAnchor(genres[0].books[0].roadmapTitle)).toBe('work-廣韻')
+    expect(roadmapWorkAnchor('一切經音義', '玄應')).toBe('work-一切經音義-玄應')
+    expect(roadmapWorkAnchor('一切經音義', '慧琳')).toBe('work-一切經音義-慧琳')
+    expect(genres[1].corpora.map(c => c.title)).toEqual(['日本古典籍くずし字データセット', 'みんなで翻刻'])
+    expect(genres[2].books.map(b => b.title)).toEqual(['雅余'])
+    expect(genres[2].books[0].roadmapTitle).toBe('雅余')
+    expect(genres[3].books.map(b => b.title)).toEqual(['斉民要術'])
+    expect(genres[4].books.map(b => b.title)).toEqual(['未知古籍'])
+    expect(genreLabelKey('dictionaries')).toBe('roadmap.stage.dictionaries')
+    expect(genreLabelKey('other')).toBe('books.genre.other')
+    expect(bookMatchesQuery({ id: 'hl:101', title: '書状' }, '翻刻')).toBe(true)
+    expect(bookMatchesQuery({ id: 'codh:20001', title: '虚南留別志' }, 'CODH')).toBe(true)
+    expect(bookMatchesQuery({ id: 'hk:1', title: '和歌集', genre: ['poetry'] }, 'poetry')).toBe(true)
+    expect(GENRE_ORDER[0]).toBe('dictionaries')
+    expect(GENRE_ORDER.at(-1)).toBe('other')
+  })
+
+  it('keeps same-titled volumes from different corpora under their own corpus', () => {
+    const genres = groupGenreHierarchy([
+      { id: 'codh:1', title: '書状 巻一', count: 10 },
+      { id: 'hk:2', title: '書状 巻二', count: 20 },
+    ])
+    expect(genres).toHaveLength(1)
+    expect(genres[0].key).toBe('corpora')
+    expect(genres[0].corpora.map(c => c.key)).toEqual(['hl', 'codh'])
+    expect(genres[0].corpora[0].books[0].versions[0].volumes.map(v => v.id)).toEqual(['hk:2'])
+    expect(genres[0].corpora[1].books[0].versions[0].volumes.map(v => v.id)).toEqual(['codh:1'])
   })
 })
