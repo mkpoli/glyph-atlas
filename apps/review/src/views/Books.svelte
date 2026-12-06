@@ -6,14 +6,23 @@
   import ProductionBadge from '../components/ProductionBadge.svelte'
   import SourceCredit from '../components/SourceCredit.svelte'
   import { bookList } from '../lib/pages.js'
-  import { groupBookHierarchy } from '../lib/bookHierarchy.js'
+  import { groupGenreHierarchy } from '../lib/bookHierarchy.js'
   import { t, localize } from '../lib/i18n.svelte.js'
+  const genreLabel = key => key === 'other' ? t('books.genre.other') : t(`roadmap.stage.${key}`)
   // The books of the dataset, found by what a reader knows of one: a word of its title, holder,
   // shelfmark, genre or date. Choosing a book opens its pages.
   let { initialQuery = '' } = $props()
   let find = $state(initialQuery), books = $state([]), total = $state(0), loading = $state(true), error = $state('')
+  let collapsedGenres = $state(new Set())
   let answered = 0, closed = false, timer
-  const hierarchy = $derived(groupBookHierarchy(books, { countOf: b => b.box_count ?? 0 }))
+  const genres = $derived(groupGenreHierarchy(books, { countOf: b => b.box_count ?? 0 }))
+  function toggleGenre(key, isOpen) {
+    if (find.trim()) return
+    const next = new Set(collapsedGenres)
+    if (isOpen) next.delete(key)
+    else next.add(key)
+    collapsedGenres = next
+  }
   const firstCover = book => {
     for (const ver of book.versions) {
       for (const vol of ver.volumes) {
@@ -89,68 +98,80 @@
         </div>
       </li>
     {/snippet}
-    <ul class="book-list">
-      {#each hierarchy as group (group.key)}
-        {#if group.standalone}
-          {@const book = group.versions[0].volumes[0].item}
-          <li class="book-card" class:no-cover={!book.cover_url}>
-            <!-- The cover is hidden from a screen reader and out of the tab order: the title below opens
-                 the same book, and the photo says nothing it does not. A book without one takes the row. -->
-            {#if book.cover_url}<span class="book-cover" role="presentation">
-              <img src={book.cover_url} alt="" loading="lazy" decoding="async" />
-            </span>{/if}
-            <div class="book-text">
-              <a class="book-title" href={localize('/books/' + encodeURIComponent(book.id))} lang="ja">{book.title || book.id}</a>
-              <span class="book-meta">{#if book.shelfmark}<span class="book-shelfmark">{book.shelfmark}</span>{/if}{#if book.production}<ProductionBadge item={book} />{/if}{#if Object.keys(book.dating).length}<DateMark item={book} />{/if}
-                <span class="book-counts">{t('books.pages', { count: book.page_count })} · {t('pages.boxes.count', { count: book.box_count })}</span></span>
-              {#if book.holder || book.licence}<SourceCredit item={book} />{/if}
-            </div>
-          </li>
-        {:else}
-          {@const cover = firstCover(group)}
-          <li class="book-group-item">
-            <details class="book-group" open={Boolean(find.trim())}>
-              <summary class="book-group-summary">
-                <span class="book-group-head">
-                  <span class="book-group-title" lang="ja">{group.title}</span>
-                  <span class="book-counts">
-                    {#if group.versions.length > 1}{t('books.editions', { count: group.versions.length })}{' · '}{/if}{t('books.volumes', { count: group.volumeCount })}{' · '}{t('books.pages', { count: group.pageCount })}{' · '}{t('pages.boxes.count', { count: group.boxCount })}
-                  </span>
-                </span>
-                {#if cover}<span class="book-cover group-cover" role="presentation">
-                  <img src={cover} alt="" loading="lazy" decoding="async" />
-                </span>{/if}
-              </summary>
-              <div class="book-group-body">
-                {#each group.versions as ver (ver.key)}
-                  {#if ver.label}
-                    <details class="version-group" open={Boolean(find.trim()) || group.versions.length === 1}>
-                      <summary class="version-group-summary">
-                        <span class="version-group-head">
-                          <span class="version-group-title" lang="ja">{ver.label}</span>
-                          <span class="book-counts">{t('books.volumes', { count: ver.volumes.length })} · {t('books.pages', { count: ver.pageCount })} · {t('pages.boxes.count', { count: ver.boxCount })}</span>
+    <div class="genre-list">
+      {#each genres as genre (genre.key)}
+        <details class="genre-group" open={Boolean(find.trim()) || !collapsedGenres.has(genre.key)} ontoggle={e => toggleGenre(genre.key, e.currentTarget.open)}>
+          <summary class="genre-group-summary">
+            <span class="genre-group-title">{genreLabel(genre.key)}</span>
+            <span class="book-counts">
+              {t('books.found', { count: genre.bookCount })}{' · '}{t('books.volumes', { count: genre.volumeCount })}{' · '}{t('books.pages', { count: genre.pageCount })}{' · '}{t('pages.boxes.count', { count: genre.boxCount })}
+            </span>
+          </summary>
+          <ul class="book-list">
+            {#each genre.books as group (group.key)}
+              {#if group.standalone}
+                {@const book = group.versions[0].volumes[0].item}
+                <li class="book-card" class:no-cover={!book.cover_url}>
+                  <!-- The cover is hidden from a screen reader and out of the tab order: the title below opens
+                       the same book, and the photo says nothing it does not. A book without one takes the row. -->
+                  {#if book.cover_url}<span class="book-cover" role="presentation">
+                    <img src={book.cover_url} alt="" loading="lazy" decoding="async" />
+                  </span>{/if}
+                  <div class="book-text">
+                    <a class="book-title" href={localize('/books/' + encodeURIComponent(book.id))} lang="ja">{book.title || book.id}</a>
+                    <span class="book-meta">{#if book.shelfmark}<span class="book-shelfmark">{book.shelfmark}</span>{/if}{#if book.production}<ProductionBadge item={book} />{/if}{#if Object.keys(book.dating).length}<DateMark item={book} />{/if}
+                      <span class="book-counts">{t('books.pages', { count: book.page_count })} · {t('pages.boxes.count', { count: book.box_count })}</span></span>
+                    {#if book.holder || book.licence}<SourceCredit item={book} />{/if}
+                  </div>
+                </li>
+              {:else}
+                {@const cover = firstCover(group)}
+                <li class="book-group-item">
+                  <details class="book-group" open={Boolean(find.trim())}>
+                    <summary class="book-group-summary">
+                      <span class="book-group-head">
+                        <span class="book-group-title" lang="ja">{group.title}</span>
+                        <span class="book-counts">
+                          {#if group.versions.length > 1}{t('books.editions', { count: group.versions.length })}{' · '}{/if}{t('books.volumes', { count: group.volumeCount })}{' · '}{t('books.pages', { count: group.pageCount })}{' · '}{t('pages.boxes.count', { count: group.boxCount })}
                         </span>
-                      </summary>
-                      <ul class="volume-list">
-                        {#each ver.volumes as vol (vol.id)}
-                          {@render volumeCard(vol)}
-                        {/each}
-                      </ul>
-                    </details>
-                  {:else}
-                    <ul class="volume-list volume-list-direct">
-                      {#each ver.volumes as vol (vol.id)}
-                        {@render volumeCard(vol)}
+                      </span>
+                      {#if cover}<span class="book-cover group-cover" role="presentation">
+                        <img src={cover} alt="" loading="lazy" decoding="async" />
+                      </span>{/if}
+                    </summary>
+                    <div class="book-group-body">
+                      {#each group.versions as ver (ver.key)}
+                        {#if ver.label}
+                          <details class="version-group" open={Boolean(find.trim()) || group.versions.length === 1}>
+                            <summary class="version-group-summary">
+                              <span class="version-group-head">
+                                <span class="version-group-title" lang="ja">{ver.label}</span>
+                                <span class="book-counts">{t('books.volumes', { count: ver.volumes.length })} · {t('books.pages', { count: ver.pageCount })} · {t('pages.boxes.count', { count: ver.boxCount })}</span>
+                              </span>
+                            </summary>
+                            <ul class="volume-list">
+                              {#each ver.volumes as vol (vol.id)}
+                                {@render volumeCard(vol)}
+                              {/each}
+                            </ul>
+                          </details>
+                        {:else}
+                          <ul class="volume-list volume-list-direct">
+                            {#each ver.volumes as vol (vol.id)}
+                              {@render volumeCard(vol)}
+                            {/each}
+                          </ul>
+                        {/if}
                       {/each}
-                    </ul>
-                  {/if}
-                {/each}
-              </div>
-            </details>
-          </li>
-        {/if}
+                    </div>
+                  </details>
+                </li>
+              {/if}
+            {/each}
+          </ul>
+        </details>
       {/each}
-    </ul>
+    </div>
     {#if books.length < total}
       <button class="books-more" onclick={() => load({ append: true })} disabled={loading}>{t('books.more')}</button>
     {/if}
@@ -162,8 +183,15 @@
   .books-head{display:grid;gap:10px;margin-bottom:18px}
   .books-head h1{font-size:28px;font-weight:500;letter-spacing:-.6px;margin:0}
   .books-find{width:100%;font-size:14px;padding:10px 12px;border-color:var(--line-strong)}
-  .book-list{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+  .genre-list{display:grid;gap:18px}
+  .genre-group{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .genre-group-summary{padding:11px 12px;background:var(--surface-sunken);flex-wrap:wrap;gap:8px 12px}
+  .genre-group[open]>.genre-group-summary{border-bottom:1px solid var(--line)}
+  .genre-group-title{font-size:14px;font-weight:600;color:var(--ink)}
+  .genre-group-summary .book-counts{margin-left:auto}
+  .book-list{list-style:none;margin:0;padding:0}
   .book-card{display:grid;grid-template-columns:63px minmax(0,1fr);gap:16px;align-items:center;padding:12px 10px;border-bottom:1px solid var(--line);font-size:13px}
+  .book-list>.book-card:last-child,.book-list>.book-group-item:last-child{border-bottom:0}
   .book-card.no-cover{grid-template-columns:minmax(0,1fr)}
   /* The cover is the book's first page, small: it stands where the first letter of the title is, and
      keeps that height on every row. */
@@ -176,12 +204,12 @@
   .book-counts{font-size:11px;color:var(--ink-soft);font-variant-numeric:tabular-nums}
   .book-card :global(.source-credit){margin-top:2px}
   .book-group-item{border-bottom:1px solid var(--line)}
-  .book-group-summary,.version-group-summary{list-style:none;display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none}
-  .book-group-summary::-webkit-details-marker,.version-group-summary::-webkit-details-marker{display:none}
+  .genre-group-summary,.book-group-summary,.version-group-summary{list-style:none;display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none}
+  .genre-group-summary::-webkit-details-marker,.book-group-summary::-webkit-details-marker,.version-group-summary::-webkit-details-marker{display:none}
   .book-group-summary{padding:12px 10px}
   .book-group-summary:hover,.version-group-summary:hover{background:var(--surface-sunken)}
-  .book-group-summary::before,.version-group-summary::before{content:'';flex:none;width:12px;height:12px;background:currentColor;color:var(--muted);mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.25 6 7.75l3.5-3.5' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.25 6 7.75l3.5-3.5' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;transform:rotate(-90deg)}
-  details[open]>.book-group-summary::before,details[open]>.version-group-summary::before{transform:rotate(0deg)}
+  .genre-group-summary::before,.book-group-summary::before,.version-group-summary::before{content:'';flex:none;width:12px;height:12px;background:currentColor;color:var(--muted);mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.25 6 7.75l3.5-3.5' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.25 6 7.75l3.5-3.5' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;transform:rotate(-90deg)}
+  details[open]>.genre-group-summary::before,details[open]>.book-group-summary::before,details[open]>.version-group-summary::before{transform:rotate(0deg)}
   .book-group-head,.version-group-head{display:grid;gap:3px;min-width:0;flex:1}
   .book-group-title{font-size:16px;font-weight:500}
   .group-cover{width:42px;height:56px}
@@ -198,10 +226,10 @@
   .volume-card .book-title{font-size:14px}
   .books-more{margin-top:14px;font-size:12px;padding:9px 16px}
   @media(prefers-reduced-motion:no-preference){
-    .book-group-summary::before,.version-group-summary::before{transition:transform .16s ease}
+    .genre-group-summary::before,.book-group-summary::before,.version-group-summary::before{transition:transform .16s ease}
     @supports(interpolate-size:allow-keywords){
-      .book-group::details-content,.version-group::details-content{interpolate-size:allow-keywords;block-size:0;overflow:clip;contain:layout;transition:block-size .18s ease,content-visibility .18s allow-discrete}
-      .book-group[open]::details-content,.version-group[open]::details-content{block-size:auto}
+      .genre-group::details-content,.book-group::details-content,.version-group::details-content{interpolate-size:allow-keywords;block-size:0;overflow:clip;contain:layout;transition:block-size .18s ease,content-visibility .18s allow-discrete}
+      .genre-group[open]::details-content,.book-group[open]::details-content,.version-group[open]::details-content{block-size:auto}
     }
   }
 </style>

@@ -1,14 +1,17 @@
 /**
- * Group flat volume/copy entries into a 3-level BOOK → VERSION → VOLUME hierarchy.
+ * Group flat volume/copy entries into a 4-level GENRE → BOOK → VERSION → VOLUME hierarchy.
  *
  * Works across both `/books` (`page_count`, `box_count`) and `Explore`'s `WorkFilter`
  * (`count` / `total`), without requiring backend schema changes:
+ * - Genres follow `roadmap.js`'s `STAGES` (`dictionaries`, `calligraphy`, `collections`,
+ *   `miscellanies`, `technical`, `gazetteers`) plus `other` for uncategorized books.
  * - Trailing balanced `（…）` carries the edition/version label (e.g. `廣韻卷一　上平聲（宋乾道五年刻本，…）`).
  * - Mid-title `（…）` followed by a volume label splits directly (e.g. `類聚名義抄（観智院本）仏上`).
  * - Volumes sharing a document key prefix (e.g. `guangyun-jusong:1..5`) merge under one VERSION
  *   even when one replacement volume has a distinct printing note (`元刻配補本`).
  * - Standalone single-volume books stay 1-level leaves (`standalone: true`).
  */
+import { STAGES } from './roadmap.js'
 
 // Volume markers at the tail of a work+volume head (after stripping trailing edition parens).
 const VOLUME_SPLIT = new RegExp(
@@ -312,4 +315,99 @@ export function groupBookHierarchy(items, { countOf = x => x.count ?? x.total ??
 
   if (sortBooks) books.sort(sortBooks)
   return books
+}
+
+/** Canonical genre order matching `roadmap.js` `STAGES`, followed by `other`. */
+export const GENRE_ORDER = [...STAGES.map(stage => stage.key), 'other']
+
+/** i18n key for a genre heading (reuses `roadmap.stage.*` for roadmap genres). */
+export const genreLabelKey = key => key === 'other' ? 'books.genre.other' : `roadmap.stage.${key}`
+
+// Build source-key and title lookup tables directly from `roadmap.js` STAGES.
+const ROADMAP_SOURCE_TO_GENRE = new Map([['codh-tensho', 'dictionaries']])
+const ROADMAP_TITLE_TO_GENRE = new Map()
+for (const stage of STAGES) {
+  for (const work of stage.works) {
+    if (work.title) ROADMAP_TITLE_TO_GENRE.set(work.title.trim(), stage.key)
+    for (const ed of work.editions) {
+      if (ed.source) ROADMAP_SOURCE_TO_GENRE.set(ed.source, stage.key)
+      if (ed.book) ROADMAP_TITLE_TO_GENRE.set(ed.book.trim(), stage.key)
+    }
+  }
+}
+
+const GENRE_TAG_MAP = new Map([
+  ['dictionaries', 'dictionaries'], ['dictionary', 'dictionaries'], ['lexicon', 'dictionaries'], ['rhyme', 'dictionaries'], ['glossary', 'dictionaries'],
+  ['calligraphy', 'calligraphy'], ['stele', 'calligraphy'], ['inscription', 'calligraphy'],
+  ['collections', 'collections'], ['collection', 'collections'], ['literature', 'collections'],
+  ['miscellanies', 'miscellanies'], ['miscellany', 'miscellanies'],
+  ['technical', 'technical'], ['science', 'technical'], ['medicine', 'technical'], ['agriculture', 'technical'],
+  ['gazetteers', 'gazetteers'], ['gazetteer', 'gazetteers'], ['geography', 'gazetteers'],
+])
+
+/**
+ * Resolve a book node's roadmap genre key (`dictionaries`, `calligraphy`, `collections`,
+ * `miscellanies`, `technical`, `gazetteers`, or `other`).
+ */
+export function classifyBookGenre(bookNode) {
+  // 1. Exact or prefix match against roadmap `edition.source` keys.
+  for (const ver of bookNode.versions) {
+    for (const vol of ver.volumes) {
+      const id = String(vol.id ?? '')
+      if (ROADMAP_SOURCE_TO_GENRE.has(id)) return ROADMAP_SOURCE_TO_GENRE.get(id)
+      const colon = id.indexOf(':')
+      if (colon > 0) {
+        const prefix = id.slice(0, colon)
+        if (ROADMAP_SOURCE_TO_GENRE.has(prefix)) return ROADMAP_SOURCE_TO_GENRE.get(prefix)
+      }
+    }
+  }
+  // 2. Match book title against roadmap work titles / `edition.book`.
+  const title = String(bookNode.title ?? '').trim()
+  if (ROADMAP_TITLE_TO_GENRE.has(title)) return ROADMAP_TITLE_TO_GENRE.get(title)
+  // 3. Explicit `genre` metadata tags on any volume item.
+  for (const ver of bookNode.versions) {
+    for (const vol of ver.volumes) {
+      const tags = Array.isArray(vol.item?.genre) ? vol.item.genre : []
+      for (const rawTag of tags) {
+        const mapped = GENRE_TAG_MAP.get(String(rawTag).trim().toLowerCase())
+        if (mapped) return mapped
+      }
+    }
+  }
+  return 'other'
+}
+
+/**
+ * Group items into `GENRE → BOOK → VERSION → VOLUME` nodes ordered by `GENRE_ORDER`.
+ * Empty genres are omitted.
+ */
+export function groupGenreHierarchy(items, options = {}) {
+  const books = groupBookHierarchy(items, options)
+  const byGenre = new Map()
+
+  for (const book of books) {
+    const key = classifyBookGenre(book)
+    let group = byGenre.get(key)
+    if (!group) {
+      group = {
+        key,
+        count: 0,
+        pageCount: 0,
+        boxCount: 0,
+        bookCount: 0,
+        volumeCount: 0,
+        books: [],
+      }
+      byGenre.set(key, group)
+    }
+    group.count += book.count
+    group.pageCount += book.pageCount
+    group.boxCount += book.boxCount
+    group.bookCount += 1
+    group.volumeCount += book.volumeCount
+    group.books.push(book)
+  }
+
+  return GENRE_ORDER.filter(key => byGenre.has(key)).map(key => byGenre.get(key))
 }
