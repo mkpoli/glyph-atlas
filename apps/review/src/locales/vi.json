@@ -1568,5 +1568,11 @@
   "suggestions.han2ids.detect": "Nhận dạng bằng han2ids",
   "suggestions.han2ids.loading": "Đang tải han2ids ({percent}%)…",
   "suggestions.han2ids.reading": "Đang đọc chữ…",
-  "suggestions.han2ids.failed": "Không đọc được mảnh cắt này bằng han2ids."
+  "suggestions.han2ids.failed": "Không đọc được mảnh cắt này bằng han2ids.",
+  "about.title": "Giới thiệu",
+  "about.intro": "Glyph Atlas là bộ dữ liệu hình chữ của văn bản tiền hiện đại trong vùng văn hóa chữ Hán, gồm chữ Hán và các hệ chữ viết cùng với nó tại Trung Quốc, Triều Tiên, Nhật Bản và Việt Nam.",
+  "about.records.title": "Nội dung bản ghi",
+  "about.records.body": "Mỗi bản ghi tương ứng với một chữ viết trên ảnh trang sách, lưu khung cắt, văn bản phiên âm, điểm mã Unicode hoặc cấu trúc IDS, dạng dị thể và siêu dữ liệu thư mục như hình thức chế tác, thể loại và niên đại.",
+  "about.licensing.title": "Giấy phép",
+  "about.links.title": "Các trang dự án"
 }

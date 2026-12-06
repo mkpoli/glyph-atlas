@@ -1,7 +1,7 @@
 import { dragSelection, normalizeRect, rectsIntersect } from './selection.js'
 
 const DRAG_THRESHOLD = 6
-const IGNORE_EMPTY = 'a, button, input, textarea, select, label, summary, [contenteditable="true"], dialog, [role="dialog"], .bulk-bar, .quiz-actionbar, .collection-toolbar, .round-categories, .visual-groups, .section-head'
+const IGNORE_EMPTY = 'a, button, input, textarea, select, label, summary, [contenteditable="true"], dialog, [role="dialog"], .bulk-bar, .quiz-actionbar, .collection-toolbar, .round-categories, .visual-groups, .section-head, .page-status, .site-links, .ranking-strip, .toolbar-view, .find-count, .character-chips, .run-strip, .style-filter, .period-filter, .quiz-topline, .quiz-heading, .stage-toolbar, .character-history, .collection-bottom'
 
 /**
  * Svelte action enabling mouse drag-to-select on tile grids:

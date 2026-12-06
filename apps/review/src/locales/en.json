@@ -1722,5 +1722,11 @@
   "timeline.event.gamification.body": "Added materialized contributor standings, 37 awards with weighted levels, per-crop change attribution, streak freezes, and Quick Review combos.",
   "timeline.event.roadmap_iiif.title": "IIIF Roadmap submissions & document credits",
   "timeline.event.roadmap_iiif.mark": "IIIF proposals",
-  "timeline.event.roadmap_iiif.body": "Enabled direct IIIF document proposals on /roadmap and via chat, with historical credit backfill and document rankings."
+  "timeline.event.roadmap_iiif.body": "Enabled direct IIIF document proposals on /roadmap and via chat, with historical credit backfill and document rankings.",
+  "about.title": "About",
+  "about.intro": "Glyph Atlas is a character-shape dataset of pre-modern writing across the Sinosphere—Chinese characters and the scripts written with them in China, Korea, Japan and Vietnam.",
+  "about.records.title": "What each record holds",
+  "about.records.body": "Each entry captures one written character on a page image: its crop box, transcription, Unicode code point or IDS structure, variant form, and bibliographic metadata such as production type, genre and date.",
+  "about.licensing.title": "Licensing",
+  "about.links.title": "Project pages"
 }

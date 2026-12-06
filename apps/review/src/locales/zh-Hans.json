@@ -1585,5 +1585,11 @@
   "suggestions.han2ids.detect": "用han2ids识别",
   "suggestions.han2ids.loading": "正在加载han2ids（{percent}%）…",
   "suggestions.han2ids.reading": "正在识别字形…",
-  "suggestions.han2ids.failed": "无法用han2ids识别该裁片。"
+  "suggestions.han2ids.failed": "无法用han2ids识别该裁片。",
+  "about.title": "关于",
+  "about.intro": "字形大图谱是面向汉字文化圈前近代文献的字形数据集，收录中国、朝鲜半岛、日本与越南的汉字及相关文字。",
+  "about.records.title": "收录内容",
+  "about.records.body": "每条记录对应页面图像上的一个书写字形，包含裁切框、释文、Unicode码位或IDS结构、异体字形，以及制作方式、体裁与年代等书目元数据。",
+  "about.licensing.title": "许可协议",
+  "about.links.title": "相关页面"
 }
