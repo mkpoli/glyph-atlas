@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'bun:test'
 import {
   GENRE_ORDER,
+  bookFilterKey,
   bookMatchesQuery,
   classifyBookCorpus,
   classifyBookGenre,
+  findWorkLabel,
   genreLabelKey,
   groupBookHierarchy,
   groupGenreHierarchy,
@@ -11,6 +13,7 @@ import {
   roadmapWorkAnchor,
   splitMidParens,
   splitTrailingParens,
+  versionFilterKey,
 } from './bookHierarchy.js'
 
 describe('bookHierarchy', () => {
@@ -174,5 +177,24 @@ describe('bookHierarchy', () => {
     expect(genres[0].corpora.map(c => c.key)).toEqual(['hl', 'codh'])
     expect(genres[0].corpora[0].books[0].versions[0].volumes.map(v => v.id)).toEqual(['hk:2'])
     expect(genres[0].corpora[1].books[0].versions[0].volumes.map(v => v.id)).toEqual(['codh:1'])
+  })
+
+  it('builds book-level and edition-level filter keys and resolves readable labels', () => {
+    const genres = groupGenreHierarchy([
+      { id: 'guangyun-naj:1', title: '廣韻卷一　上平聲（宋乾道五年刻本，國立公文書館（內閣文庫）藏）', count: 2000 },
+      { id: 'guangyun-naj:2', title: '廣韻卷二　下平聲（宋乾道五年刻本，國立公文書館（內閣文庫）藏）', count: 1800 },
+      { id: 'guangyun-jusong:1', title: '廣韻卷一　上平聲（宋乾道五年刻本，上海圖書館藏）', count: 1500 },
+      { id: 'guangyun-jusong:2', title: '廣韻卷二　下平聲（宋乾道五年刻本，上海圖書館藏）', count: 1400 },
+      { id: 'hl:1', title: '諸士系譜　巻之1', count: 10 },
+      { id: 'hl:2', title: '諸士系譜　巻之2', count: 10 },
+    ])
+    const gy = genres[0].books[0]
+    expect(versionFilterKey(gy.versions[0])).toBe('guangyun-naj:*')
+    expect(versionFilterKey(gy.versions[1])).toBe('guangyun-jusong:*')
+    expect(bookFilterKey(gy)).toBe('guangyun-naj:*,guangyun-jusong:*')
+    expect(findWorkLabel(genres, 'guangyun-naj:*')).toBe('廣韻（宋乾道五年刻本，國立公文書館（內閣文庫）藏）')
+    expect(findWorkLabel(genres, 'guangyun-naj:*,guangyun-jusong:*')).toBe('廣韻')
+    const shoshi = genres[1].books[0]
+    expect(bookFilterKey(shoshi)).toBe('title:諸士系譜')
   })
 })

@@ -294,17 +294,20 @@ export function groupBookHierarchy(items, { countOf = x => x.count ?? x.total ??
         const suffix = numericSuffix(vol.id)
         return { ...vol, label: `${vol.label} (${suffix ?? idx + 1})` }
       })
-      versions.push({
+      const versionNode = {
         key: verNode.key,
         label: majorityLabel(verNode.labels),
         count: verNode.count,
         pageCount: verNode.pageCount,
         boxCount: verNode.boxCount,
         volumes,
-      })
+        filterKey: null,
+      }
+      versionNode.filterKey = versionFilterKey(versionNode)
+      versions.push(versionNode)
     }
     versions.sort((a, b) => b.count - a.count || naturalCollator.compare(a.label, b.label))
-    books.push({
+    const bookOut = {
       key: bookNode.key,
       title: bookNode.title,
       count: bookNode.count,
@@ -313,11 +316,54 @@ export function groupBookHierarchy(items, { countOf = x => x.count ?? x.total ??
       volumeCount: bookNode.volumeCount,
       standalone: versions.length === 1 && versions[0].volumes.length === 1,
       versions,
-    })
+      filterKey: null,
+    }
+    bookOut.filterKey = bookFilterKey(bookOut)
+    books.push(bookOut)
   }
 
   if (sortBooks) books.sort(sortBooks)
   return books
+}
+
+/** Build a `/atlas?document=` filter key covering all volumes of one edition, or `null`. */
+export function versionFilterKey(ver) {
+  const vols = ver?.volumes ?? []
+  if (!vols.length) return null
+  if (vols.length === 1) return vols[0].id
+  const prefixes = new Set(vols.map(v => editionPrefix(v.id)))
+  if (prefixes.size === 1) {
+    const [prefix] = prefixes
+    if (prefix) return `${prefix}:*`
+  }
+  return null
+}
+
+/** Build a `/atlas?document=` filter key covering all volumes of a book (across all editions). */
+export function bookFilterKey(book) {
+  if (!book?.versions?.length) return null
+  if (book.standalone) return book.versions[0].volumes[0]?.id ?? null
+  const verKeys = book.versions.map(v => v.filterKey ?? versionFilterKey(v))
+  if (verKeys.every(Boolean)) {
+    const unique = [...new Set(verKeys)]
+    const joined = unique.join(',')
+    if (unique.length <= 32 && joined.length <= 900) return joined
+  }
+  return book.title ? `title:${book.title}` : null
+}
+
+/** Resolve a readable label for a book-level or edition-level filter `value`, or `null`. */
+export function findWorkLabel(genres, value) {
+  if (!value) return null
+  for (const genre of genres) {
+    for (const book of genre.books) {
+      if (book.filterKey === value) return book.title
+      for (const ver of book.versions) {
+        if (ver.filterKey === value) return ver.label ? `${book.title}（${ver.label}）` : book.title
+      }
+    }
+  }
+  return null
 }
 
 /** Canonical genre order matching `roadmap.js` `STAGES`, followed by `other`. */

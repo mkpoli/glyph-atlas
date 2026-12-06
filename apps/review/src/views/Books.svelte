@@ -196,9 +196,14 @@
                   {#if group.versions.length > 1}{t('books.editions', { count: group.versions.length })}{' · '}{/if}{t('books.volumes', { count: group.volumeCount })}{#if group.pageCount > 0}{' · '}{t('books.pages', { count: group.pageCount })}{/if}{' · '}{t('pages.boxes.count', { count: group.boxCount })}
                 </span>
               </span>
-              {#if group.roadmapTitle && !inCorpus}
-                <a class="roadmap-jump" href={roadmapWorkHref(group.roadmapTitle)} onclick={e => e.stopPropagation()}>{t('roadmap.title')} ↗</a>
-              {/if}
+              <span class="genre-summary-end">
+                {#if group.filterKey}
+                  <a class="roadmap-jump" href={localize('/') + '?' + new URLSearchParams({ work: group.filterKey })} onclick={e => e.stopPropagation()}>{t('nav.explore')} ↗</a>
+                {/if}
+                {#if group.roadmapTitle && !inCorpus}
+                  <a class="roadmap-jump" href={roadmapWorkHref(group.roadmapTitle)} onclick={e => e.stopPropagation()}>{t('roadmap.title')} ↗</a>
+                {/if}
+              </span>
               {#if cover}<span class="book-cover group-cover" role="presentation">
                 <img src={cover} alt="" loading="lazy" decoding="async" />
               </span>{/if}
@@ -212,6 +217,9 @@
                         <span class="version-group-title" lang="ja">{ver.label}</span>
                         <span class="book-counts">{t('books.volumes', { count: ver.volumes.length })}{#if ver.pageCount > 0}{' · '}{t('books.pages', { count: ver.pageCount })}{/if}{' · '}{t('pages.boxes.count', { count: ver.boxCount })}</span>
                       </span>
+                      {#if ver.filterKey}
+                        <a class="roadmap-jump" href={localize('/') + '?' + new URLSearchParams({ work: ver.filterKey })} onclick={e => e.stopPropagation()}>{t('nav.explore')} ↗</a>
+                      {/if}
                     </summary>
                     <ul class="volume-list">
                       {#each ver.volumes as vol (vol.id)}

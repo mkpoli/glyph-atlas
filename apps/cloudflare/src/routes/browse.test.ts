@@ -421,6 +421,13 @@ describe('the browse page', () => {
     for (const seed of [5, 6]) expect((await get(env, `/atlas?purpose=review&seed=${seed}&document=codh:c&limit=5`)).items).toEqual([]);
     expect((await get(env, '/atlas?document=nowhere&limit=5')).items).toEqual([]);
     expect((await get(env, '/atlas?character=X&limit=5')).total).toBe(0);
+    // Edition prefix glob (`hk:*`) and comma-separated multi-document selectors filter across multiple books.
+    const hkPrefix = await get(env, '/atlas?seed=5&document=hk:*&limit=50');
+    expect(hkPrefix.total).toBe(15);
+    expect(new Set(hkPrefix.items.map((item: any) => item.document))).toEqual(new Set(['hk:a', 'hk:b']));
+    const combined = await get(env, '/atlas?seed=5&document=hk:b,codh:c&limit=50');
+    expect(combined.total).toBe(15);
+    expect(new Set(combined.items.map((item: any) => item.document))).toEqual(new Set(['hk:b', 'codh:c']));
   });
 
   it('show each crop with its form, dating, suspect mark and shape order', async () => {
