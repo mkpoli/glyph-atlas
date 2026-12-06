@@ -66,6 +66,13 @@ export function createInspector() {
       const item = state.queue[targetIndex]
       if (item) show(item.id, false)
     },
+    /** Open a contextual neighbor crop in place without altering the gallery queue or breaking close(). */
+    visit(id) {
+      closing = false
+      const standalone = !page.state.inspect || Boolean(page.state.inspect.standalone)
+      const entry = { ...page.state, inspect: { id, key: state.key, ...(standalone ? { standalone: true } : {}) } }
+      replaceState(cropAddress(id), entry)
+    },
     /** Back to the list's entry; the layout returns the focus once the dialog has gone. */
     close() {
       // A second close before the first Back lands would leave the list too.
