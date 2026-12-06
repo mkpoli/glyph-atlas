@@ -37,8 +37,14 @@ function dosDateTime(date = new Date()) {
   return { dosDate, dosTime }
 }
 
+const MAX_ZIP_ENTRIES = 0xffff
+const MAX_ZIP_UINT32 = 0xffffffff
+
 /** Build a valid uncompressed (STORE) ZIP archive from `{ name, data: Uint8Array }` entries. */
 export function buildZip(entries, now = new Date()) {
+  if (entries.length > MAX_ZIP_ENTRIES) {
+    throw new Error(`ZIP archive exceeds ${MAX_ZIP_ENTRIES} entries (${entries.length}).`)
+  }
   const { dosDate, dosTime } = dosDateTime(now)
   const localParts = []
   const centralParts = []
@@ -49,6 +55,9 @@ export function buildZip(entries, now = new Date()) {
     const data = entry.data instanceof Uint8Array ? entry.data : new Uint8Array(entry.data)
     const crc = crc32(data)
     const size = data.byteLength
+    if (size > MAX_ZIP_UINT32 || offset > MAX_ZIP_UINT32) {
+      throw new Error('ZIP archive exceeds 4 GiB standard ZIP limit.')
+    }
 
     const local = new Uint8Array(30 + nameBytes.length)
     const lv = new DataView(local.buffer)
@@ -93,6 +102,9 @@ export function buildZip(entries, now = new Date()) {
 
   let centralSize = 0
   for (const part of centralParts) centralSize += part.byteLength
+  if (offset > MAX_ZIP_UINT32 || centralSize > MAX_ZIP_UINT32) {
+    throw new Error('ZIP archive exceeds 4 GiB standard ZIP limit.')
+  }
 
   const eocd = new Uint8Array(22)
   const ev = new DataView(eocd.buffer)
@@ -161,7 +173,7 @@ async function fetchBytesWithRetry(url, { fetchImpl, signal, sleepImpl }) {
       if ((res.status === 429 || res.status >= 500) && attempt < MAX_RETRIES) {
         const retryAfter = Number(res.headers?.get?.('retry-after'))
         const waitMs = Number.isFinite(retryAfter) && retryAfter > 0
-          ? Math.min(retryAfter * 1000, 15_000)
+          ? Math.min(retryAfter * 1000, 65_000)
           : (attempt + 1) * 1500
         await sleepImpl(waitMs, signal)
         continue
@@ -258,6 +270,10 @@ export async function buildBookImagesZip(bookId, {
 
   const workerCount = Math.min(Math.max(1, concurrency), Math.max(1, tasks.length))
   await Promise.all(Array.from({ length: workerCount }, () => worker()))
+
+  if (total > 0 && downloadedFiles.size === 0) {
+    throw new Error('Could not download any images; please try again later.')
+  }
 
   onProgress({ done: total, total, phase: 'packing' })
 
