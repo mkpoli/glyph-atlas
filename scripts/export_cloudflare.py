@@ -436,7 +436,7 @@ def export(dataset: Path, output: Path, *, resume=False, pages: set[str] | None 
             line = lines[unit.line_id]
             if cut is None:
                 key = item["image"].rsplit("/", 1)[-1].removesuffix(".webp")
-                spec = json.loads((media.directory / key[:2] / (key + ".json")).read_text())
+                spec = media.descriptor(key)
                 path = media.roots[spec["source"]] / spec["path"]
                 box = spec["box"]
                 cut = {"context_image": media.local(path, box, context=True), "context": bool(box),
