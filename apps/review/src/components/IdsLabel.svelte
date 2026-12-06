@@ -8,7 +8,7 @@
   import { tokens } from '../lib/decompose.js'
   import { isPart } from '../lib/ids.js'
   import { idsCard } from '../lib/idsCard.js'
-  let { text = '', caption = false } = $props()
+  let { text = '', caption = false, oncompose = null } = $props()
   const shown = $derived(/[{&#]/.test(text) ? normaliseParts(text) : text)
   const pieces = $derived(tokens(shown))
   let loaded = $state(0)
@@ -19,7 +19,7 @@
   })
 </script>
 
-<span class="ids-label" lang="zh" {@attach idsCard(shown, { side: caption })}>{#each pieces as token, at (at)}{#if partDrawing(token)}<span class="ids-drawing ids-part" style:--drawing={`url("${partDrawing(token)}")`}><span class="ids-copy">{token}</span></span>{:else}{token}{/if}{/each}</span>
+<span class="ids-label" lang="zh" {@attach idsCard(shown, { side: caption, oncompose })}>{#each pieces as token, at (at)}{#if partDrawing(token)}<span class="ids-drawing ids-part" style:--drawing={`url("${partDrawing(token)}")`}><span class="ids-copy">{token}</span></span>{:else}{token}{/if}{/each}</span>
 
 <style>
   .ids-label:global([role=button]){cursor:help;border-radius:3px}

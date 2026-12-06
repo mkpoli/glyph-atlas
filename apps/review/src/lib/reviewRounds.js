@@ -125,9 +125,9 @@ export function normalizeMaterialScope(scope) {
 }
 
 /** A round's address, as the site writes a grapheme's (`U+85CF`, `U+304B-U+309A`), with its material, whether
- * it deals suspects alone, and whether it leaves out seal script. */
-export function roundAddress(key, production, suspects = false, excludeSeal = false) {
-  const query = [production && 'production=' + production, suspects && 'suspects=only', excludeSeal && 'group=not:seal'].filter(Boolean).join('&')
+ * it deals suspects alone, and whether it shows small seal script (hidden by default). */
+export function roundAddress(key, production, suspects = false, showSeal = false) {
+  const query = [production && 'production=' + production, suspects && 'suspects=only', showSeal && 'group=all'].filter(Boolean).join('&')
   return '/review' + (key ? '/' + key.split(' ').join('-') : '') + (query ? '?' + query : '')
 }
 

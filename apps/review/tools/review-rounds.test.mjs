@@ -90,8 +90,8 @@ test('a round is addressed by its grapheme as the site writes one, and its mater
   assert.equal(roundAddress('U+3042'), '/review/U+3042')
   assert.equal(roundAddress('U+3042', '', true), '/review/U+3042?suspects=only')
   assert.equal(roundAddress('U+3042', 'handwritten', true), '/review/U+3042?production=handwritten&suspects=only')
-  assert.equal(roundAddress('U+3042', '', false, true), '/review/U+3042?group=not:seal')
-  assert.equal(roundAddress('U+3042', 'handwritten', true, true), '/review/U+3042?production=handwritten&suspects=only&group=not:seal')
+  assert.equal(roundAddress('U+3042', '', false, true), '/review/U+3042?group=all')
+  assert.equal(roundAddress('U+3042', 'handwritten', true, true), '/review/U+3042?production=handwritten&suspects=only&group=all')
 })
 
 test('a first batch of only kept crops reads on, and a grapheme with nothing past them gives way', async () => {
