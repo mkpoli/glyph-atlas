@@ -866,6 +866,7 @@
   "account.overline": "帳戶",
   "account.signOut": "登出",
   "account.name.title": "所示之名",
+  "account.name.rename": "更名",
   "account.name.hint": "此名列於改錄所校之旁，每次刊布亦以此署名。",
   "account.name.save": "存",
   "account.name.saved": "名已存。",

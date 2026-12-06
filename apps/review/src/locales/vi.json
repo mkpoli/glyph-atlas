@@ -872,6 +872,7 @@
   "account.overline": "Tài khoản",
   "account.signOut": "Đăng xuất",
   "account.name.title": "Tên hiển thị",
+  "account.name.rename": "Đổi tên",
   "account.name.hint": "Tên này hiện bên cạnh các lần duyệt của bạn trong lịch sử và được dùng để ghi công trong mỗi bản phát hành.",
   "account.name.save": "Lưu",
   "account.name.saved": "Đã lưu tên hiển thị.",
