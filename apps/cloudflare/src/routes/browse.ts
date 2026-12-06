@@ -136,6 +136,7 @@ function summarizeScope(s: ScopeCounts) {
 // (migration 0031): 0 = cursive (0..1), 1 = unassessed (2..3), 2 = formal (4+ or NULL), matching `groupOf`.
 export const STYLE_GROUP_EXPR = 'CASE WHEN style BETWEEN 0 AND 1 THEN 0 WHEN style BETWEEN 2 AND 3 THEN 1 ELSE 2 END';
 const STYLE_GROUP_INDEX: Record<StyleGroup, number> = { cursive: 0, unassessed: 1, formal: 2 };
+const STYLE_GROUP_INDICES = [0, 1, 2] as const;
 function styleGroupParam(q: URLSearchParams): StyleGroup | null {
   const value = q.get('style');
   if (!value) return null;
@@ -383,10 +384,10 @@ export function bookGlyphsQuery(f: Filter) {
   const rest = conditions(f, { book: true });
   const bs = filterBooks(f)!;
   if (bs.size === 1) {
-    return { sql: `SELECT count(*) AS n FROM (SELECT kind,char,category,state,quiz,production FROM crops INDEXED BY crop_book WHERE book=? AND kind<2 LIMIT ${BOOK_ROWS}) WHERE kind=1${rest.sql}`,
+    return { sql: `SELECT count(*) AS n FROM (SELECT kind,char,category,state,quiz,production FROM crops INDEXED BY crop_book_style WHERE book=? AND kind<2 LIMIT ${BOOK_ROWS}) WHERE kind=1${rest.sql}`,
       values: [[...bs][0], ...rest.values] };
   }
-  return { sql: `SELECT count(*) AS n FROM (SELECT kind,char,category,state,quiz,production FROM crops WHERE book IN (SELECT value FROM json_each(?)) AND kind<2 LIMIT ${BOOK_ROWS}) WHERE kind=1${rest.sql}`,
+  return { sql: `SELECT count(*) AS n FROM (SELECT kind,char,category,state,quiz,production FROM crops INDEXED BY crop_book_style WHERE book IN (SELECT value FROM json_each(?)) AND kind<2 LIMIT ${BOOK_ROWS}) WHERE kind=1${rest.sql}`,
     values: [JSON.stringify([...bs]), ...rest.values] };
 }
 /** The corpus glyphs of a book that a browse filter keeps: counted where the book is small enough to read,
@@ -434,31 +435,20 @@ export function ranges(f: Filter, kind: 0 | 1, categories: number[], priorities:
   const bs = filterBooks(f);
   if (bs !== null) {
     const ids = [...bs].sort((a, b) => a - b);
-    if (f.style) {
-      const rest = conditions(f, { book: true, style: true });
-      return ids.map(id => ({
-        from: `crops INDEXED BY crop_book_style WHERE book=? AND (${STYLE_GROUP_EXPR})=? AND kind<2${glyphs ? '' : ' AND kind=0'}${rest.sql}${only.sql}`,
-        values: [id, STYLE_GROUP_INDEX[f.style!], ...rest.values, ...only.values],
-      }));
-    }
-    const rest = conditions(f, { book: true });
-    // One indexed `crop_book` range per book avoids a temp B-tree sort across multi-book filters.
-    return ids.map(id => ({
-      from: `crops INDEXED BY crop_book WHERE book=? AND kind<2${glyphs ? '' : ' AND kind=0'}${rest.sql}${only.sql}`,
-      values: [id, ...rest.values, ...only.values],
-    }));
+    const rest = conditions(f, { book: true, style: Boolean(f.style) });
+    const groups = f.style ? [STYLE_GROUP_INDEX[f.style]] : STYLE_GROUP_INDICES;
+    // One indexed `crop_book_style` range per book and style group avoids a temp B-tree sort across multi-book filters.
+    return ids.flatMap(id => groups.map(group => ({
+      from: `crops INDEXED BY crop_book_style WHERE book=? AND (${STYLE_GROUP_EXPR})=? AND kind<2${glyphs ? '' : ' AND kind=0'}${rest.sql}${only.sql}`,
+      values: [id, group, ...rest.values, ...only.values],
+    })));
   }
   const cats = f.category !== null ? [f.category] : [...categories, -1].filter(code => code !== f.excludeCategory);
-  if (f.style) {
-    const rest = conditions(f, { category: true, style: true });
-    return cats.map(code => ({
-      from: `crops INDEXED BY crop_listing_style WHERE ${code === -1 ? 'category IS NULL' : 'category=?'} AND (${STYLE_GROUP_EXPR})=? AND kind=0${rest.sql}${only.sql}`,
-      values: [...(code === -1 ? [] : [code]), STYLE_GROUP_INDEX[f.style!], ...rest.values, ...only.values] }));
-  }
-  const rest = conditions(f, { category: true });
-  return cats.map(code => ({
-    from: `crops INDEXED BY crop_listing WHERE ${code === -1 ? 'category IS NULL' : 'category=?'} AND kind=0${rest.sql}${only.sql}`,
-    values: [...(code === -1 ? [] : [code]), ...rest.values, ...only.values] }));
+  const rest = conditions(f, { category: true, style: Boolean(f.style) });
+  const groups = f.style ? [STYLE_GROUP_INDEX[f.style]] : STYLE_GROUP_INDICES;
+  return cats.flatMap(code => groups.map(group => ({
+    from: `crops INDEXED BY crop_listing_style WHERE ${code === -1 ? 'category IS NULL' : 'category=?'} AND (${STYLE_GROUP_EXPR})=? AND kind=0${rest.sql}${only.sql}`,
+    values: [...(code === -1 ? [] : [code]), group, ...rest.values, ...only.values] })));
 }
 // A range read from the seed's point up (`>=`) or below it (`<`), after the last crop a page showed.
 export const sideQuery = (range: Range, side: '>=' | '<', after = false) =>

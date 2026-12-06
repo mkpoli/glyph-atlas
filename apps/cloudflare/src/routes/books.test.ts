@@ -141,4 +141,16 @@ describe('the public books', () => {
       expect(d1Calls).toBe(0);
     } finally { (globalThis as any).caches = before; }
   });
+
+  it('reads book page counts from covering index crop_book_style', () => {
+    const db = new Database(':memory:');
+    const migrations = new URL('../../migrations-atlas/', import.meta.url);
+    for (const file of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort())
+      db.exec(readFileSync(new URL(file, migrations), 'utf8'));
+    const plan = (db.query('EXPLAIN QUERY PLAN SELECT id/16777216 AS page,count(*) AS n FROM crops INDEXED BY crop_book_style WHERE book=? AND kind<2 GROUP BY page')
+      .all(1) as { detail: string }[]).map(r => r.detail).join(' | ');
+    expect(plan).toContain('USING COVERING INDEX crop_book_style');
+    expect(plan).not.toMatch(/SCAN crops(?! USING)/);
+    db.close();
+  });
 });
