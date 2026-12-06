@@ -157,6 +157,6 @@ export default defineConfig({
   plugins: [externalWasm, composerOutlines(), kanjiReadings(), han2idsDevAssets(), sveltekit()],
   define: { __ORT_VERSION__: JSON.stringify(ort.version) },
   build: { target: 'es2022', sourcemap: false },
-  worker: { format: 'es' },
+  worker: { format: 'es', plugins: () => [externalWasm] },
   server: { port: 5173, strictPort: true },
 })
