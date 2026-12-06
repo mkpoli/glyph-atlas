@@ -154,11 +154,15 @@ export async function filedCounted(env: Env, stamps: string): Promise<{ cells: F
   return { cells, chars: await charsOf(env, body.chars, cells.map(c => c.family)) };
 }
 
-/** Each book's collected crops and corpus glyphs at the publication, by book id. */
-export async function bookCounts(env: Env): Promise<{ pub: string; books: Map<number, [number, number]> }> {
+/** Each book's collected crops and corpus glyphs at the publication, by book id, plus the precomputed catalog when present. */
+export async function bookCounts(env: Env): Promise<{ pub: string; books: Map<number, [number, number]>; catalog?: Record<string, any>[] }> {
   const { pub } = await currentPointer(env);
   const body = await answer(env, pub, 'books.json.gz');
-  return { pub, books: new Map(Object.entries(body.books as Record<string, [number, number]>).map(([book, n]) => [Number(book), n])) };
+  return {
+    pub,
+    books: new Map(Object.entries(body.books as Record<string, [number, number]>).map(([book, n]) => [Number(book), n])),
+    catalog: Array.isArray(body.catalog) ? body.catalog : undefined,
+  };
 }
 
 // Productions by id, a few rows the isolate keeps; a count that names one it does not hold reads them
