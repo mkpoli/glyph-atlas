@@ -6,13 +6,12 @@
   // round, or put in order of title, and the choice is kept for the next visit.
   import { t, locale } from '../lib/i18n.svelte.js'
   import { number } from '../lib/client.js'
-  import { bookMatchesQuery, groupGenreHierarchy } from '../lib/bookHierarchy.js'
+  import { bookMatchesQuery, findWorkLabel, groupGenreHierarchy } from '../lib/bookHierarchy.js'
   const genreLabel = key => key === 'other' ? t('books.genre.other') : t(`roadmap.stage.${key}`)
 
   let { works = [], value = '', onchange = () => {} } = $props()
   let open = $state(false), find = $state(''), root = $state(null), field = $state(null), toggleButton = $state(null), list = $state(null)
   let named = $state(null)
-  const chosen = $derived(works.find(work => work.id === value) ?? (value ? (named?.id === value ? named : { id: value, title: null }) : null))
   const ORDERS = ['count', 'title']
   const KEPT = 'explore.works.order'
   let order = $state('count'), reversed = $state(false)
@@ -25,13 +24,16 @@
   const size = work => work.count ?? work.total
   const query = $derived(find.trim().toLowerCase())
   const filtered = $derived(query ? works.filter(work => bookMatchesQuery(work, query)) : works)
-  const genres = $derived(groupGenreHierarchy(filtered, {
-    countOf: size,
-    sortBooks: (a, b) => (reversed ? -1 : 1) * (order === 'title' ? titles.compare(a.title, b.title) : b.count - a.count)
-      || titles.compare(a.title, b.title) || a.key.localeCompare(b.key),
-  }))
-  const versionHasValue = ver => Boolean(value) && ver.volumes.some(vol => vol.id === value)
-  const bookHasValue = book => Boolean(value) && book.versions.some(versionHasValue)
+  const sortBooks = $derived((a, b) => (reversed ? -1 : 1) * (order === 'title' ? titles.compare(a.title, b.title) : b.count - a.count)
+    || titles.compare(a.title, b.title) || a.key.localeCompare(b.key))
+  const allGenres = $derived(groupGenreHierarchy(works, { countOf: size, sortBooks }))
+  const genres = $derived(query ? groupGenreHierarchy(filtered, { countOf: size, sortBooks }) : allGenres)
+  const chosen = $derived(
+    works.find(work => work.id === value)
+    ?? (value ? (named?.id === value ? named : { id: value, title: findWorkLabel(allGenres, value) }) : null)
+  )
+  const versionHasValue = ver => Boolean(value) && (ver.filterKey === value || ver.volumes.some(vol => vol.id === value))
+  const bookHasValue = book => Boolean(value) && (book.filterKey === value || book.versions.some(versionHasValue))
   const corpusHasValue = corpus => Boolean(value) && corpus.books.some(bookHasValue)
   const genreHasValue = genre => Boolean(value) && genre.books.some(bookHasValue)
 
@@ -90,16 +92,24 @@
         {:else}
           <li class="work-group-item">
             <details class="work-book" open={Boolean(query) || bookHasValue(book)}>
-              <summary class="work-summary work-book-summary" title={book.title}>
+              <summary class="work-summary work-book-summary" class:chosen-row={book.filterKey === value} title={book.title}>
                 <span class="work-group-label" lang="ja">{book.title}</span>
+                {#if book.filterKey}
+                  <button type="button" class="work-pick" class:chosen={book.filterKey === value}
+                    onclick={e => { e.preventDefault(); e.stopPropagation(); choose({ id: book.filterKey, title: book.title }) }}>{t('nav.explore')}</button>
+                {/if}
                 <small>{number(book.count)}</small>
               </summary>
               <div class="work-book-body">
                 {#each book.versions as ver (ver.key)}
                   {#if ver.label}
                     <details class="work-version" open={Boolean(query) || book.versions.length === 1 || versionHasValue(ver)}>
-                      <summary class="work-summary work-version-summary" title={ver.label}>
+                      <summary class="work-summary work-version-summary" class:chosen-row={ver.filterKey === value} title={ver.label}>
                         <span class="work-group-label" lang="ja">{ver.label}</span>
+                        {#if ver.filterKey}
+                          <button type="button" class="work-pick" class:chosen={ver.filterKey === value}
+                            onclick={e => { e.preventDefault(); e.stopPropagation(); choose({ id: ver.filterKey, title: `${book.title}（${ver.label}）` }) }}>{t('nav.explore')}</button>
+                        {/if}
                         <small>{number(ver.count)}</small>
                       </summary>
                       <ul class="work-volumes">
@@ -188,7 +198,9 @@
   .work-genre-books{list-style:none;margin:0;padding:2px 0 2px 10px}
   .work-summary{list-style:none;display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:5px;cursor:pointer;font-size:13px;user-select:none}
   .work-summary::-webkit-details-marker{display:none}
-  .work-summary:hover{background:var(--accent-light);color:var(--accent)}
+  .work-summary:hover,.work-summary.chosen-row{background:var(--accent-light);color:var(--accent)}
+  .work-menu .work-pick{width:auto;flex:none;padding:2px 6px;border:1px solid var(--line);border-radius:4px;font-size:10px;color:var(--muted);background:var(--surface)}
+  .work-menu .work-pick:hover,.work-menu .work-pick.chosen{border-color:var(--accent);background:var(--accent);color:#fff}
   .work-summary::before{content:'';flex:none;width:10px;height:10px;background:currentColor;color:var(--muted);mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.25 6 7.75l3.5-3.5' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.25 6 7.75l3.5-3.5' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;transform:rotate(-90deg)}
   details[open]>.work-summary::before{transform:rotate(0deg)}
   .work-genre-summary{font-size:12px;font-weight:600;color:var(--ink-soft);padding:6px 8px}

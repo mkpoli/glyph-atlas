@@ -636,3 +636,40 @@ export function publishedTotals(stages = STAGES, published = null) {
   }
   return totals
 }
+
+/** Stable, bounded vote key for a roadmap row (chosen edition or open work). */
+export function roadmapItemKey(work, edition = null) {
+  let raw
+  if (edition) {
+    if (edition.source) raw = `src:${edition.source}`
+    else if (edition.href) {
+      let norm = normalizeUrl(edition.href)
+      try { norm = decodeURIComponent(norm) } catch {}
+      raw = `url:${work?.title ?? ''}|${norm}`
+    } else raw = `ed:${work?.title ?? ''}|${edition.edition ?? ''}|${edition.holder ?? ''}`
+  } else {
+    raw = `work:${work?.title ?? ''}${work?.by ? `|${work.by}` : ''}`
+  }
+  return raw.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 240)
+}
+
+/** Total priority votes across a work's non-published rows. */
+export function workVoteTotal(work, voteCounts = null) {
+  if (!voteCounts || !work) return 0
+  if (!work.editions?.length) return Number(voteCounts[roadmapItemKey(work)] ?? 0)
+  let total = 0
+  for (const edition of work.editions) {
+    if (edition.status === 'published') continue
+    total += Number(voteCounts[roadmapItemKey(work, edition)] ?? 0)
+  }
+  return total
+}
+
+/** Return works sorted descending by priority vote count, preserving original order on ties. */
+export function sortWorksByVotes(works, voteCounts = null) {
+  if (!voteCounts || !works?.length) return works
+  return works
+    .map((work, index) => ({ work, index, votes: workVoteTotal(work, voteCounts) }))
+    .sort((a, b) => (b.votes - a.votes) || (a.index - b.index))
+    .map(entry => entry.work)
+}

@@ -10,7 +10,7 @@ import { votesKey } from '../atlas3Votes';
 import { versionToken } from '../citation';
 import { ALL_PANEL_PREDICATES, cropSlotsQuery, formNamesQuery, wordMethodsQuery, wordNamesQuery } from '../cropPanels';
 import { cropVersion, cropVersionNow, recordQuery, redrawLimits } from '../cropRecords';
-import { bookDatesQuery, dateClaimsQuery, lineQuery, listedCropsQuery, pageView, samePixels } from './crop';
+import { bookDatesQuery, dateClaimsQuery, lineQuery, listedCropsQuery, nextCropsQuery, pageView, prevCropsQuery, samePixels } from './crop';
 import worker from '../index';
 
 // The Workers cache.
@@ -156,6 +156,11 @@ describe('a crop\'s record', () => {
       grapheme_claim: null, form: { status: 'single', values: [{ form: 'form:1', scheme: 'unicode', text: '弌', confidence: null }], supporting: ['f1'], by: ['x'] },
       reading: null, structure: null,
       word: { status: 'single', values: [{ word: 'ja/いち', reading: 'いち', class: 'noun', form: null }], methods: ['ruby'], supporting: ['w1'], by: ['x'] },
+      context_crops: { previous: [], next: [
+        { id: publicId(ids.b), label: '二', image: '/atlas/media/20108.webp', tone: '#c7b9a2', image_size: [20, 30] },
+        { id: publicId(ids.c), label: 'ム', image: '/atlas/media/12512.webp', tone: '#c7b9a2', image_size: [20, 30] },
+        { id: publicId(ids.d), label: '四', image: '/atlas/media/22235.webp', tone: '#c7b9a2', image_size: [20, 30] },
+      ] },
       honkoku_url: `https://app.honkoku.org/transcription/${book.slice(3)}/5`,
       dating: { witness: { kind: 'copied', start: 1790, end: 1790, precision: 'year', qualifier: null, uncertain: false, text: '寛政二年',
         label: '1790', status: 'single', calendar: 'japanese', source: 'src', hutime: 'q' } },
@@ -187,6 +192,16 @@ describe('a crop\'s record', () => {
     const { db, get, ids } = setup();
     db.exec(`INSERT OR IGNORE INTO codes(field,code,key) VALUES('style',91,'printed'); UPDATE crops SET style=91 WHERE id=${ids.a}`);
     expect(await (await get(`/atlas/characters/${publicId(ids.a)}`)).json()).toMatchObject({ style: 'unassessed', style_basis: 'none' });
+  });
+
+  it('includes contextual previous and next crops on the same page in slot order', async () => {
+    const { get, ids } = setup();
+    const b = await (await get(`/atlas/characters/${publicId(ids.b)}`)).json() as any;
+    const d = await (await get(`/atlas/characters/${publicId(ids.d)}`)).json() as any;
+    expect(b.context_crops.previous.map((c: any) => [c.id, c.label])).toEqual([[publicId(ids.a), '一']]);
+    expect(b.context_crops.next.map((c: any) => [c.id, c.label])).toEqual([[publicId(ids.c), 'ム'], [publicId(ids.d), '四']]);
+    expect(d.context_crops.previous.map((c: any) => [c.id, c.label])).toEqual([[publicId(ids.a), '一'], [publicId(ids.b), '二'], [publicId(ids.c), 'ム']]);
+    expect(d.context_crops.next).toEqual([]);
   });
 
   it('takes a flagged crop\'s issue from its last event, an undo included', async () => {
@@ -612,6 +627,8 @@ describe('the crop routes\' queries', () => {
     expect(plan(db, wordNamesQuery(), '[]')).toEqual([]);
     expect(plan(db, wordMethodsQuery(), '[]')).toEqual([]);
     expect(plan(db, bookDatesQuery(), 'b')).toEqual([]);
+    expect(plan(db, prevCropsQuery(), 10, 0)).toEqual([]);
+    expect(plan(db, nextCropsQuery(), 10, 100)).toEqual([]);
     // A book's few date claims are sorted by predicate after the subject's range is read.
     expect(plan(db, dateClaimsQuery(), 'b')).toEqual(['USE TEMP B-TREE FOR LAST TERM OF ORDER BY']);
     expect(plan(runs, lineQuery(), 1)).toEqual([]);
@@ -705,5 +722,47 @@ describe('the crop routes\' queries', () => {
     await Promise.all(waits.splice(0));
     expect(r3.status).toBe(200);
     expect(roundTrips).toBe(1);
+  });
+
+  it('hydrates corpus context_crops from record_place and excludes neighbors from other source pages', async () => {
+    const { db, get, objects } = setup();
+    const corpusBatch = nextPage();
+    const [g0, g1, g2] = [0, 1, 2].map(slot => cropId(corpusBatch, slot));
+    const rec0 = { id: `codh:${corpusBatch}:0`, unit_id: `codh:${corpusBatch}:0`, char: '一', label: '一', code_point: 'U+4E00',
+      box: { x: 1, y: 2, w: 3, h: 4 }, image: '/atlas/media/c0.webp', tone: '#d0c4b0', image_size: [24, 28],
+      source: { corpus: 'codh-full', document_id: 'codh:200014685', page_id: 'codh:200014685:p1', title: '南総里見八犬伝' },
+      source_revision: 'r0', written_character: '一', identity_basis: 'normalized_transcription', identity_status: 'assigned',
+      grapheme: 'U+4E00', visual_group: null, origin: 'corpus', state: 'pending', revision: 0, proxyable: true, licence: 'CC-BY-SA-4.0' };
+    const rec1 = { ...rec0, id: `codh:${corpusBatch}:1`, unit_id: `codh:${corpusBatch}:1`, char: '二', label: '二', code_point: 'U+4E8C',
+      image: '/atlas/media/c1.webp', source_revision: 'r1', written_character: '二', grapheme: 'U+4E8C' };
+    const rec2 = { ...rec0, id: `codh:${corpusBatch}:2`, unit_id: `codh:${corpusBatch}:2`, char: '四', label: '四', code_point: 'U+56DB',
+      image: '/atlas/media/c2.webp', source_revision: 'r2', written_character: '四', grapheme: 'U+56DB',
+      source: { ...rec0.source, page_id: 'codh:200014685:p2' } };
+    const enc = new TextEncoder();
+    const b0 = enc.encode(JSON.stringify(rec0));
+    const b1 = enc.encode(JSON.stringify(rec1));
+    const b2 = enc.encode(JSON.stringify(rec2));
+    const pack = new Uint8Array(b0.length + b1.length + b2.length);
+    pack.set(b0, 0);
+    pack.set(b1, b0.length);
+    pack.set(b2, b0.length + b1.length);
+    const packKey = `packs/corpus-${corpusBatch}`;
+    objects.set(packKey, pack);
+    objects.set(bundleKey(corpusBatch, 1), gzipSync(JSON.stringify({
+      key: `corpus:codh:batch:${corpusBatch}`, book: 2, rev: 1, page: null,
+      crops: [
+        { slot: 0, id: rec0.id, label: '一', record_place: [packKey, 0, b0.length] },
+        { slot: 1, id: rec1.id, label: '二', record_place: [packKey, b0.length, b1.length] },
+        { slot: 2, id: rec2.id, label: '四', record_place: [packKey, b0.length + b1.length, b2.length] },
+      ],
+    })));
+    db.exec(`INSERT INTO pages(id,key,book,rev,next_slot) VALUES(${corpusBatch},'corpus:codh:batch:${corpusBatch}',2,1,3);
+      INSERT INTO crops(id,kind,book,char,production,category,style,state,quiz,shuffle,cut,revision) VALUES
+        (${g0},1,2,1,2,NULL,0,0,1,10,0,0),(${g1},1,2,2,2,NULL,0,0,1,11,0,0),(${g2},1,2,5,2,NULL,0,0,1,12,0,0);`);
+    const body = await (await get(`/atlas/characters/${publicId(g1)}`)).json() as any;
+    expect(body.context_crops).toEqual({
+      previous: [{ id: publicId(g0), label: '一', image: '/atlas/media/c0.webp', tone: '#d0c4b0', image_size: [24, 28] }],
+      next: [],
+    });
   });
 });

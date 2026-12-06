@@ -25,6 +25,16 @@ FRAMED_PREFIXES = (
     "yunhui-",
     "hdic-",
     "codh-tensho",
+    "ganlu-",
+    "wujing-",
+    "jiujing-",
+    "peixi-",
+    "hanjian-",
+    "kangxi-",
+    "pianhai-",
+    "zihui-",
+    "zihuibu-",
+    "zhengzitong-",
 )
 
 PLATES_PREFIXES = ("ecang-heishuicheng",)
@@ -133,8 +143,19 @@ def consensus_page_boxes(
     return out
 
 
+def _in_gutter(bx1: float, by1: float, bx2: float, by2: float, page_layout: PageLayout) -> bool:
+    gb = page_layout.gutter_box
+    if gb is None:
+        return False
+    b_area = (bx2 - bx1) * (by2 - by1)
+    if b_area <= 0:
+        return False
+    inter = max(0.0, min(bx2, gb.x2) - max(bx1, gb.x)) * max(0.0, min(by2, gb.y2) - max(by1, gb.y))
+    return inter / b_area >= 0.5
+
+
 def filter_on_page(boxes, page_layout: PageLayout, *, enlarge: int = 1, min_keep: int = 1):
-    """Drop detections lying outside `page_layout.page_box` (scanner bed, rulers, color bars)."""
+    """Drop detections outside `page_layout.page_box` or inside `page_layout.gutter_box`."""
     pb = page_layout.page_box
     kept = []
     for item in boxes:
@@ -144,6 +165,8 @@ def filter_on_page(boxes, page_layout: PageLayout, *, enlarge: int = 1, min_keep
         bx1, by1, bx2, by2 = b.x / enlarge, b.y / enlarge, (b.x + b.w) / enlarge, (b.y + b.h) / enlarge
         b_area = (bx2 - bx1) * (by2 - by1)
         if b_area <= 0:
+            continue
+        if _in_gutter(bx1, by1, bx2, by2, page_layout):
             continue
         overlap = (
             max(0.0, min(bx2, pb.x2) - max(bx1, pb.x))
@@ -168,8 +191,9 @@ def filter_page_detections(image, boxes, source_or_key: str = "", *, framed: boo
 
 
 def filter_boxes_by_layout(boxes, page_layout: PageLayout, *, enlarge: int = 1, min_keep: int = 10):
-    """Keep detections inside detected kyokaku inner areas, falling back to `boxes` if too few remain."""
-    if not page_layout.has_border or not page_layout.inner_areas:
+    """Keep detections inside kyokaku inner areas and outside the physical gutter, falling back if too few remain."""
+    has_inner = bool(page_layout.has_border and page_layout.inner_areas)
+    if not has_inner and page_layout.gutter_box is None:
         return boxes
     kept = []
     for b in boxes:
@@ -179,14 +203,18 @@ def filter_boxes_by_layout(boxes, page_layout: PageLayout, *, enlarge: int = 1, 
         b_area = (bx2 - bx1) * (by2 - by1)
         if b_area <= 0:
             continue
-        best = max(
-            max(0.0, min(bx2, inner.x2) - max(bx1, inner.x))
-            * max(0.0, min(by2, inner.y2) - max(by1, inner.y))
-            / b_area
-            for inner in page_layout.inner_areas
-        )
-        if best >= 0.5:
-            kept.append(b)
+        if _in_gutter(bx1, by1, bx2, by2, page_layout):
+            continue
+        if has_inner:
+            best = max(
+                max(0.0, min(bx2, inner.x2) - max(bx1, inner.x))
+                * max(0.0, min(by2, inner.y2) - max(by1, inner.y))
+                / b_area
+                for inner in page_layout.inner_areas
+            )
+            if best < 0.5:
+                continue
+        kept.append(b)
     return kept if len(kept) >= min_keep else boxes
 
 

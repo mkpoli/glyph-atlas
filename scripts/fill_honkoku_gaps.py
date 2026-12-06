@@ -79,7 +79,7 @@ def select_gap_pieces(
     on_page = [
         p.box
         for p in pieces
-        if p.box.area > 0 and layout_profile.classify_zone(page_layout, p.box) != "outside"
+        if p.box.area > 0 and layout_profile.classify_zone(page_layout, p.box) not in ("outside", "gutter")
     ]
     if not on_page:
         return []
@@ -313,7 +313,7 @@ def main(argv: list[str] | None = None) -> int:
             dets = [
                 Detection(box=b, score=float(s))
                 for b, s in found
-                if b.area > 0 and layout_profile.classify_zone(lay, b) != "outside"
+                if b.area > 0 and layout_profile.classify_zone(lay, b) not in ("outside", "gutter")
             ]
             style = segment.detect_style(dets)
             pieces = segment.cut_page(dets, rgb, classifier, framing, style="auto")

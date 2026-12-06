@@ -276,10 +276,13 @@ def import_kandian_zip(
             vol_num = str(vol_meta.get("volume") or vol_idx)
             vol_label = str(vol_meta.get("label") or f"卷{vol_num}")
             doc_id = f"{source_id}:{vol_num}"
+            work_title = str(source.get("work") or source["title"]).strip()
+            edition_note = "，".join(part for part in (str(source.get("printing") or "").strip(), str(copy.get("of") or "").strip()) if part)
+            doc_title = f"{work_title} {vol_label}（{edition_note}）" if edition_note else f"{work_title} {vol_label}"
             documents.append(
                 Document(
                     id=doc_id,
-                    title=f"{source.get('work') or source['title']} {vol_label}（{source.get('printing', '')}，{copy.get('of', '')}）".strip("（）"),
+                    title=doc_title,
                     source_refs={source_id: vol_label, "images": str(copy.get("repository") or source.get("url") or "")},
                     holder=copy.get("holder") or source.get("holder"),
                     shelfmark=copy.get("shelfmark") or source.get("shelfmark"),

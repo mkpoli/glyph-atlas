@@ -11,7 +11,7 @@
   import { groupForms } from '../lib/formOffers.js'
   import { jiboStructureMap } from '../lib/kanaJibo.js'
   import { t } from '../lib/i18n.svelte.js'
-  let { count = 0, confirmable = count, forms = [], grapheme = '', busy = false, error = '', done = null, style = $bindable(null),
+  let { count = 0, confirmable = count, items = [], forms = [], grapheme = '', busy = false, error = '', done = null, style = $bindable(null),
     onconfirm = null, onassign, onstyle, onclear, onundo, ondismiss } = $props()
   let query = $state(''), target = $state('')
   const formGroups = $derived.by(() => {
@@ -36,7 +36,7 @@
         oninput={() => target = ''} onselect={item => { target = item.char; query = item.char }} />
       <button class="assign-searched" class:primary={Boolean(target)} disabled={!target || busy} onclick={() => onassign(target)}>{target ? t('bulk.apply', { char: target }) : t('bulk.chooseFirst')}</button>
     </div>
-    <IdsPick char={grapheme} disabled={busy} onuse={onassign} />
+    <IdsPick char={grapheme} {items} disabled={busy} onuse={onassign} />
     <button class="quiet" disabled={busy} onclick={onclear}>{t('bulk.clear')}</button>
     <div class="form-style" role="group" aria-label={t('style.label')}>
       <span class="form-style-label" aria-hidden="true">{t('style.label')}</span>

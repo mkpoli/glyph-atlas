@@ -125,7 +125,7 @@ async function detail(env: Env, key: string): Promise<Json> {
   if (!book) throw new Problem(404, `No book ${key}.`);
   const [pages, counts, dates] = await env.ATLAS.batch([
     env.ATLAS.prepare("SELECT id,key FROM pages WHERE book=? AND substr(key,1,7)<>'corpus:'").bind(book.id),
-    env.ATLAS.prepare('SELECT id/16777216 AS page,count(*) AS n FROM crops WHERE book=? AND kind<2 GROUP BY page').bind(book.id),
+    env.ATLAS.prepare('SELECT id/16777216 AS page,count(*) AS n FROM crops INDEXED BY crop_book_style WHERE book=? AND kind<2 GROUP BY page').bind(book.id),
     env.ATLAS.prepare(`SELECT axis,kind,start,end,precision,qualifier,uncertain,text,label,status,calendar,conversion,source
       FROM book_dates WHERE book=?`).bind(book.id),
   ]);

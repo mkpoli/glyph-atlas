@@ -45,16 +45,25 @@ export async function health(env: Env, now = Date.now()): Promise<Json> {
   return value;
 }
 
-// ---- Material scopes. A scope is `all`, a node of the production tree (everything under it too), or
-// `not:` a node. Productions are integer ids; -1 is unknown.
+// ---- Material scopes. A scope is `all`, a node of the production tree (everything under it too),
+// `not:` a node, or a comma-separated list of terms (matches any positive term and no `not:` term).
+// Productions are integer ids; -1 is unknown.
 
 // A production is a node of the tree in `data/vocab/production.yaml`, written as its path
 // (`printed/type/wood`); `tests/test_production.py` holds this list to the file.
 export const PRODUCTIONS = ['handwritten','inscribed','inscribed/stone','inscribed/metal','inscribed/bone','inscribed/wood','printed','printed/woodblock','printed/type','printed/type/wood','printed/type/ceramic','printed/type/metal','printed/type/metal/copper','printed/type/metal/iron','printed/type/metal/lead','printed/engraved','printed/lithograph','printed/stencil','printed/phototype','printed/digital','typewritten','mixed','unknown'];
-export const validScope = (scope: string) => scope === 'all' || PRODUCTIONS.includes(scope.replace(/^not:/, ''));
+const validTerm = (term: string) => PRODUCTIONS.includes(term.replace(/^not:/, ''));
+export const validScope = (scope: string) =>
+  scope === 'all' || (scope.length > 0 && scope.split(',').every(validTerm));
 const within = (value: string, node: string) => value === node || value.startsWith(node + '/');
-export const inScope = (scope: string, key: string) =>
-  scope === 'all' || (scope.startsWith('not:') ? !within(key, scope.slice(4)) : within(key, scope));
+export const inScope = (scope: string, key: string) => {
+  if (scope === 'all') return true;
+  const terms = scope.split(',');
+  const positives = terms.filter(t => !t.startsWith('not:'));
+  const negatives = terms.filter(t => t.startsWith('not:')).map(t => t.slice(4));
+  if (negatives.some(n => within(key, n))) return false;
+  return positives.length === 0 || positives.some(p => within(key, p));
+};
 // The production ids in a scope, or null for every one.
 function scopeIds(scope: string, keys: Map<number, string>): Set<number> | null {
   return scope === 'all' ? null : new Set([...keys].filter(([, key]) => inScope(scope, key)).map(([id]) => id));
@@ -127,6 +136,7 @@ function summarizeScope(s: ScopeCounts) {
 // (migration 0031): 0 = cursive (0..1), 1 = unassessed (2..3), 2 = formal (4+ or NULL), matching `groupOf`.
 export const STYLE_GROUP_EXPR = 'CASE WHEN style BETWEEN 0 AND 1 THEN 0 WHEN style BETWEEN 2 AND 3 THEN 1 ELSE 2 END';
 const STYLE_GROUP_INDEX: Record<StyleGroup, number> = { cursive: 0, unassessed: 1, formal: 2 };
+const STYLE_GROUP_INDICES = [0, 1, 2] as const;
 function styleGroupParam(q: URLSearchParams): StyleGroup | null {
   const value = q.get('style');
   if (!value) return null;
@@ -317,20 +327,28 @@ type StateName = typeof STATE_NAMES[number];
 // What a listing keeps: characters (null for any), a book, a category (null for any, -1 for none), an
 // excluded category (null for none), a style group (null for any), a state code, withheld crops or not,
 // the production ids in scope (null for any), and named crops only.
-export type Filter = { chars: Set<number> | null; book: number | null; category: number | null; excludeCategory?: number | null; style?: StyleGroup | null; state: number | null;
+export type Filter = { chars: Set<number> | null; book: number | null; books?: Set<number> | null; category: number | null; excludeCategory?: number | null; style?: StyleGroup | null; state: number | null;
   withheld: boolean; productions: Set<number> | null; named: boolean };
+const filterBooks = (f: Filter): Set<number> | null => f.books !== undefined ? f.books : (f.book !== null ? new Set([f.book]) : null);
 type Row = { char: number | null; book: number; production: number | null; category: number | null; style?: StyleGroup | null; state: number; quiz: number };
-const matches = (f: Filter, r: Row) => (f.chars === null || (r.char !== null && f.chars.has(r.char))) && (!f.named || (r.char ?? -1) !== -1)
-  && (f.book === null || r.book === f.book) && (f.category === null || (r.category ?? -1) === f.category)
-  && (f.excludeCategory == null || (r.category ?? -1) !== f.excludeCategory)
-  && (!f.style || r.style == null || r.style === f.style)
-  && (f.state === null || r.state === f.state) && (f.withheld || r.quiz === 1)
-  && (f.productions === null || f.productions.has(r.production ?? -1));
+const matches = (f: Filter, r: Row) => {
+  const bs = filterBooks(f);
+  return (f.chars === null || (r.char !== null && f.chars.has(r.char))) && (!f.named || (r.char ?? -1) !== -1)
+    && (bs === null || bs.has(r.book)) && (f.category === null || (r.category ?? -1) === f.category)
+    && (f.excludeCategory == null || (r.category ?? -1) !== f.excludeCategory)
+    && (!f.style || r.style == null || r.style === f.style)
+    && (f.state === null || r.state === f.state) && (f.withheld || r.quiz === 1)
+    && (f.productions === null || f.productions.has(r.production ?? -1));
+};
 
 // A filter's conditions on the crops columns, beside the index range a listing reads.
 function conditions(f: Filter, skip: { chars?: boolean; book?: boolean; category?: boolean; style?: boolean } = {}, column = (name: string) => name) {
   const where: string[] = [], values: (number | string)[] = [];
-  if (!skip.book && f.book !== null) { where.push(`${column('book')}=?`); values.push(f.book); }
+  const bs = filterBooks(f);
+  if (!skip.book && bs !== null) {
+    if (bs.size === 1) { where.push(`${column('book')}=?`); values.push([...bs][0]); }
+    else { where.push(`${column('book')} IN (SELECT value FROM json_each(?))`); values.push(JSON.stringify([...bs])); }
+  }
   if (!skip.category && f.category !== null) {
     if (f.category === -1) where.push(`${column('category')} IS NULL`);
     else { where.push(`${column('category')}=?`); values.push(f.category); }
@@ -364,8 +382,13 @@ export function bookGlyphsQuery(f: Filter) {
       values: [f.book!, STYLE_GROUP_INDEX[f.style], ...rest.values] };
   }
   const rest = conditions(f, { book: true });
-  return { sql: `SELECT count(*) AS n FROM (SELECT kind,char,category,state,quiz,production FROM crops INDEXED BY crop_book WHERE book=? AND kind<2 LIMIT ${BOOK_ROWS}) WHERE kind=1${rest.sql}`,
-    values: [f.book!, ...rest.values] };
+  const bs = filterBooks(f)!;
+  if (bs.size === 1) {
+    return { sql: `SELECT count(*) AS n FROM (SELECT kind,char,category,state,quiz,production FROM crops INDEXED BY crop_book_style WHERE book=? AND kind<2 LIMIT ${BOOK_ROWS}) WHERE kind=1${rest.sql}`,
+      values: [[...bs][0], ...rest.values] };
+  }
+  return { sql: `SELECT count(*) AS n FROM (SELECT kind,char,category,state,quiz,production FROM crops INDEXED BY crop_book_style WHERE book IN (SELECT value FROM json_each(?)) AND kind<2 LIMIT ${BOOK_ROWS}) WHERE kind=1${rest.sql}`,
+    values: [JSON.stringify([...bs]), ...rest.values] };
 }
 /** The corpus glyphs of a book that a browse filter keeps: counted where the book is small enough to read,
  *  else no more than the publication counts in it and, for the characters named, in the whole corpus. */
@@ -376,7 +399,7 @@ async function glyphsOf(env: Env, f: Filter, [collected, corpus]: [number, numbe
   }
   if (f.chars === null) return corpus;
   let named = 0;
-  for (const c of (await corpusCounts(env, version)).cells) if (matches({ ...f, book: null, category: null }, { ...c, book: -1, category: null })) named += c.n;
+  for (const c of (await corpusCounts(env, version)).cells) if (matches({ ...f, book: null, books: null, category: null }, { ...c, book: -1, category: null })) named += c.n;
   return Math.min(corpus, named);
 }
 
@@ -409,27 +432,23 @@ export function ranges(f: Filter, kind: 0 | 1, categories: number[], priorities:
         ...(doubt ? [doubt.marked, doubt.agreed].filter(held => held !== null).map(() => doubt.texts.get(char) ?? '') : [])] }))));
   }
   const only = tier ? { sql: ' AND priority=?', values: priorities } : { sql: '', values: [] };
-  if (f.book !== null) {
-    if (f.style) {
-      const rest = conditions(f, { book: true, style: true });
-      return [{ from: `crops INDEXED BY crop_book_style WHERE book=? AND (${STYLE_GROUP_EXPR})=? AND kind<2${glyphs ? '' : ' AND kind=0'}${rest.sql}${only.sql}`,
-        values: [f.book, STYLE_GROUP_INDEX[f.style], ...rest.values, ...only.values] }];
-    }
-    const rest = conditions(f, { book: true });
-    // Browsing a book shows its corpus glyphs with its collected crops (`glyphs`); a round deals the collected ones.
-    return [{ from: `crops INDEXED BY crop_book WHERE book=? AND kind<2${glyphs ? '' : ' AND kind=0'}${rest.sql}${only.sql}`, values: [f.book, ...rest.values, ...only.values] }];
+  const bs = filterBooks(f);
+  if (bs !== null) {
+    const ids = [...bs].sort((a, b) => a - b);
+    const rest = conditions(f, { book: true, style: Boolean(f.style) });
+    const groups = f.style ? [STYLE_GROUP_INDEX[f.style]] : STYLE_GROUP_INDICES;
+    // One indexed `crop_book_style` range per book and style group avoids a temp B-tree sort across multi-book filters.
+    return ids.flatMap(id => groups.map(group => ({
+      from: `crops INDEXED BY crop_book_style WHERE book=? AND (${STYLE_GROUP_EXPR})=? AND kind<2${glyphs ? '' : ' AND kind=0'}${rest.sql}${only.sql}`,
+      values: [id, group, ...rest.values, ...only.values],
+    })));
   }
   const cats = f.category !== null ? [f.category] : [...categories, -1].filter(code => code !== f.excludeCategory);
-  if (f.style) {
-    const rest = conditions(f, { category: true, style: true });
-    return cats.map(code => ({
-      from: `crops INDEXED BY crop_listing_style WHERE ${code === -1 ? 'category IS NULL' : 'category=?'} AND (${STYLE_GROUP_EXPR})=? AND kind=0${rest.sql}${only.sql}`,
-      values: [...(code === -1 ? [] : [code]), STYLE_GROUP_INDEX[f.style!], ...rest.values, ...only.values] }));
-  }
-  const rest = conditions(f, { category: true });
-  return cats.map(code => ({
-    from: `crops INDEXED BY crop_listing WHERE ${code === -1 ? 'category IS NULL' : 'category=?'} AND kind=0${rest.sql}${only.sql}`,
-    values: [...(code === -1 ? [] : [code]), ...rest.values, ...only.values] }));
+  const rest = conditions(f, { category: true, style: Boolean(f.style) });
+  const groups = f.style ? [STYLE_GROUP_INDEX[f.style]] : STYLE_GROUP_INDICES;
+  return cats.flatMap(code => groups.map(group => ({
+    from: `crops INDEXED BY crop_listing_style WHERE ${code === -1 ? 'category IS NULL' : 'category=?'} AND (${STYLE_GROUP_EXPR})=? AND kind=0${rest.sql}${only.sql}`,
+    values: [...(code === -1 ? [] : [code]), group, ...rest.values, ...only.values] })));
 }
 // A range read from the seed's point up (`>=`) or below it (`<`), after the last crop a page showed.
 export const sideQuery = (range: Range, side: '>=' | '<', after = false) =>
@@ -569,6 +588,27 @@ const empty = () => ({ total: 0, pending: 0, seen: 0, checked: 0, flagged: 0, ha
 
 export const booksQuery = () => 'SELECT id,key,title FROM books WHERE id IN (SELECT value FROM json_each(?))';
 export const bookQuery = () => 'SELECT id FROM books WHERE key=?';
+/** Resolve a `document` filter into matching book IDs using indexed `books.key` lookups only:
+ *  exact key, `prefix:*` key-range glob, or comma-separated list (bounded at 32 tokens / 64 books). */
+async function resolveBookIds(env: Env, documentKey: string): Promise<Set<number>> {
+  const MAX_BOOKS = 64;
+  const tokens = [...new Set(documentKey.split(',').map(s => s.trim()).filter(Boolean))].slice(0, 32);
+  const found = new Set<number>();
+  for (const token of tokens) {
+    if (found.size >= MAX_BOOKS) break;
+    if (token.endsWith(':*') && token.length > 2) {
+      const prefix = token.slice(0, -1); // includes trailing ':'
+      const upper = prefix.slice(0, -1) + ';'; // ASCII ';' immediately follows ':'
+      const rows = (await env.ATLAS.prepare('SELECT id FROM books WHERE key>=? AND key<? ORDER BY id LIMIT ?')
+        .bind(prefix, upper, MAX_BOOKS - found.size).all<{ id: number }>()).results;
+      for (const row of rows) found.add(row.id);
+    } else {
+      const row = await env.ATLAS.prepare(bookQuery()).bind(token).first<{ id: number }>();
+      if (row) found.add(row.id);
+    }
+  }
+  return found.size ? found : new Set([-2]);
+}
 
 export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, reviewer: string | null, timing = new Timing()): Promise<Json> {
   const q = url.searchParams;
@@ -593,7 +633,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   const excludeGroup = rawGroup?.startsWith('not:') ? rawGroup.slice(4) : null;
   const groupParam = excludeGroup ? null : rawGroup;
   const style = styleGroupParam(q);
-  const documentKey = text(q.get('document'), 256, 'document');
+  const documentKey = text(q.get('document'), 1024, 'document');
   const searched = q.get('q') ? literal(q.get('q')!) : null;
 
   const stamps = await catalogueStamps(env), version = catalogueKey(stamps);
@@ -660,7 +700,8 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   const here = claims.filter(r => r.kind === 0 && r.head === head && r.char !== null && !family!.has(r.char) && (written === null || written.has(r.char))
     && r.state !== null && r.quiz !== null).map(r => ({ ...r, char: r.char!, state: r.state!, quiz: r.quiz!, style: groupOf(r.style) }));
   // -2 matches nothing: a book, script or state the site does not know.
-  const book = documentKey ? (await env.ATLAS.prepare(bookQuery()).bind(documentKey).first<{ id: number }>())?.id ?? -2 : null;
+  const books = documentKey ? await resolveBookIds(env, documentKey) : null;
+  const book = books && books.size === 1 ? [...books][0] : null;
   const category = groupParam ? code('category', groupParam) ?? -2 : null;
   const excludeCategory = excludeGroup ? code('category', excludeGroup) : null;
   const wantedState = stateParam === 'attention' || stateParam === 'all' || stateParam === 'skipped' ? null : code('state', stateParam) ?? -2;
@@ -682,7 +723,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   if (facetsKey && !hit) ctx.waitUntil(caches.default.put(facetsKey, Response.json(facets, { headers: { 'cache-control': `public, max-age=${FACETS_TTL}` } })));
 
   // The listing.
-  const filter: Filter = { chars: named, book, category, excludeCategory, style, state: wantedState, withheld, productions, named: review };
+  const filter: Filter = { chars: named, book, books, category, excludeCategory, style, state: wantedState, withheld, productions, named: review };
   const listedCount = (f: Filter) => cells.reduce((n, c) => n + (matches(f, c) ? c.n : 0), 0);
   // A page reads past the crops it leaves out, so a round's are those of its own characters.
   const inRound = members && new Set(members.ids);
@@ -716,7 +757,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
     const inScript = scoped && (category !== null || excludeGroup !== null)
       ? new Set(members!.ids.filter((_, i) => excludeGroup !== null ? categoryOf(members!.texts[i]) !== excludeGroup : categoryOf(members!.texts[i]) === groupParam))
       : null;
-    const corpus = scoped && !character && book === null && (wantedState === null || wantedState === 0) && !searched && inScript?.size !== 0;
+    const corpus = scoped && !character && books === null && (wantedState === null || wantedState === 0) && !searched && inScript?.size !== 0;
     const corpusFilter: Filter = { ...filter, state: 0, category: null, excludeCategory: null, ...(inScript ? { chars: inScript } : {}) };
     // A round deals what another reviewer skipped first, then the collected crops, then the corpus
     // glyphs, each crop once. Four seeds in five deal the collected crops by priority, each priority in
@@ -741,8 +782,17 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
     const doubted = split && { marked: true, agreed: null, texts: split }, trusted = split && { marked: false, agreed: null, texts: split };
     // The collected crops not doubted, in two parts: those not agreed, and those agreed.
     const open = texts && { marked: split ? false : null, agreed: false, texts }, settled = texts && { marked: split ? false : null, agreed: true, texts };
-    // A book's corpus glyphs are browsed with its collected crops, where the publication counts it any.
-    const inBook = !review && book !== null ? (await bookCounts(env)).books.get(book) ?? null : null;
+    // A book's or edition's corpus glyphs are browsed with its collected crops, where the publication counts any.
+    let inBook: [number, number] | null = null;
+    if (!review && books !== null) {
+      const counts = (await bookCounts(env)).books;
+      let col = 0, cor = 0, any = false;
+      for (const id of books) {
+        const pair = counts.get(id);
+        if (pair) { col += pair[0]; cor += pair[1]; any = true; }
+      }
+      if (any) inBook = [col, cor];
+    }
     const bookGlyphs = inBook !== null && inBook[1] > 0;
     const marked = doubted ? [{ list: ranges(filter, 0, categoryCodes, priorities, false, false, doubted) }] : [];
     const markedCorpus = doubted && corpus ? [{ list: ranges(corpusFilter, 1, categoryCodes, priorities, false, false, doubted) }] : [];
@@ -771,8 +821,8 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   // How many withheld crops browsing left out, of a character, a book or a family where one is named;
   // with a script or a state chosen the count is not known.
   const withheldCount = !review && !withheld && !rawGroup && stateParam === 'all'
-    ? listedCount({ chars: named, book, category: null, style, state: null, withheld: true, productions, named: false })
-      - listedCount({ chars: named, book, category: null, style, state: null, withheld: false, productions, named: false })
+    ? listedCount({ chars: named, book, books, category: null, style, state: null, withheld: true, productions, named: false })
+      - listedCount({ chars: named, book, books, category: null, style, state: null, withheld: false, productions, named: false })
     : null;
   // Counts by style group for the current browse filter (excluding style itself), when the publication carries them.
   let styles: Record<StyleGroup, number> | null = null;

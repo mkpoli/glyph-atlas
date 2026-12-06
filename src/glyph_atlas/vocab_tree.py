@@ -45,11 +45,18 @@ class Tree:
     def in_scope(self, value: str, scope: str) -> bool:
         if scope == "all":
             return True
-        if scope.startswith("not:"):
-            return not self.within(value, scope[4:])
-        return self.within(value, scope)
+        terms = scope.split(",")
+        positives = [t for t in terms if not t.startswith("not:")]
+        negatives = [t[4:] for t in terms if t.startswith("not:")]
+        if any(self.within(value, n) for n in negatives):
+            return False
+        return not positives or any(self.within(value, p) for p in positives)
 
     def check_scope(self, scope: str) -> str:
         if scope != "all":
-            self.check(scope.removeprefix("not:"))
+            terms = scope.split(",")
+            if not terms or any(not t for t in terms):
+                raise ValueError(f"{scope!r} is not a valid scope for {self.path.name}")
+            for term in terms:
+                self.check(term.removeprefix("not:"))
         return scope

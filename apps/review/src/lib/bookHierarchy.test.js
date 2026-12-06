@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'bun:test'
 import {
   GENRE_ORDER,
+  bookFilterKey,
   bookMatchesQuery,
   classifyBookCorpus,
   classifyBookGenre,
+  findWorkLabel,
   genreLabelKey,
   groupBookHierarchy,
   groupGenreHierarchy,
@@ -11,6 +13,7 @@ import {
   roadmapWorkAnchor,
   splitMidParens,
   splitTrailingParens,
+  versionFilterKey,
 } from './bookHierarchy.js'
 
 describe('bookHierarchy', () => {
@@ -174,5 +177,35 @@ describe('bookHierarchy', () => {
     expect(genres[0].corpora.map(c => c.key)).toEqual(['hl', 'codh'])
     expect(genres[0].corpora[0].books[0].versions[0].volumes.map(v => v.id)).toEqual(['hk:2'])
     expect(genres[0].corpora[1].books[0].versions[0].volumes.map(v => v.id)).toEqual(['codh:1'])
+  })
+
+  it('builds book-level and edition-level filter keys and resolves readable labels', () => {
+    const genres = groupGenreHierarchy([
+      { id: 'guangyun-naj:1', title: '廣韻卷一　上平聲（宋乾道五年刻本，國立公文書館（內閣文庫）藏）', count: 2000 },
+      { id: 'guangyun-naj:2', title: '廣韻卷二　下平聲（宋乾道五年刻本，國立公文書館（內閣文庫）藏）', count: 1800 },
+      { id: 'guangyun-jusong:1', title: '廣韻卷一　上平聲（宋乾道五年刻本，上海圖書館藏）', count: 1500 },
+      { id: 'guangyun-jusong:2', title: '廣韻卷二　下平聲（宋乾道五年刻本，上海圖書館藏）', count: 1400 },
+      { id: 'hl:1', title: '諸士系譜　巻之1', count: 10 },
+      { id: 'hl:2', title: '諸士系譜　巻之2', count: 10 },
+    ])
+    const gy = genres[0].books[0]
+    expect(versionFilterKey(gy.versions[0])).toBe('guangyun-naj:*')
+    expect(versionFilterKey(gy.versions[1])).toBe('guangyun-jusong:*')
+    expect(bookFilterKey(gy)).toBe('guangyun-naj:*,guangyun-jusong:*')
+    expect(findWorkLabel(genres, 'guangyun-naj:*')).toBe('廣韻（宋乾道五年刻本，國立公文書館（內閣文庫）藏）')
+    expect(findWorkLabel(genres, 'guangyun-naj:*,guangyun-jusong:*')).toBe('廣韻')
+    const shoshi = genres[1].books[0]
+    expect(shoshi.filterKey).toBe('hl:1,hl:2')
+    // Shared prefix across two mid-title editions must not emit an overmatching `shared:*` glob.
+    const shared = groupBookHierarchy([
+      { id: 'shared:1', title: '書名（甲本）上', count: 10 },
+      { id: 'shared:2', title: '書名（甲本）下', count: 10 },
+      { id: 'shared:3', title: '書名（乙本）上', count: 10 },
+      { id: 'shared:4', title: '書名（乙本）下', count: 10 },
+    ])
+    const byLabel = new Map(shared[0].versions.map(v => [v.label, v.filterKey]))
+    expect(byLabel.get('甲本')).toBe('shared:1,shared:2')
+    expect(byLabel.get('乙本')).toBe('shared:3,shared:4')
+    expect(shared[0].filterKey).toBe('shared:3,shared:4,shared:1,shared:2')
   })
 })
