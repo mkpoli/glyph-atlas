@@ -102,6 +102,16 @@ describe('roadmap stats', () => {
     expect(tianyige.creditUser).toBe('u-allen')
   })
 
+  test('existing work and edition credits use Syzygy', () => {
+    const works = STAGES.flatMap(stage => stage.works)
+    expect(works.filter(work => work.credit === 'Syzygy').map(work => work.title)).toEqual(['原本玉篇殘卷'])
+    expect(works.flatMap(work => work.editions
+      .filter(edition => edition.credit === 'Syzygy').map(() => work.title))).toEqual([
+      '類篇', '廣韻', '廣韻', '集韻', '字彙', '康熙字典',
+    ])
+    expect(works.flatMap(work => [work, ...work.editions]).some(row => row.credit === 'クリス')).toBe(false)
+  })
+
   test('credits match attested proposals only', () => {
     const dictionaries = STAGES.find(s => s.key === 'dictionaries').works
     const qqjTitles = dictionaries.filter(w => w.credit === '千千结').map(w => w.title)
@@ -184,14 +194,14 @@ describe('roadmap stats', () => {
     expect(pianhai.editions.some(e => e.holder === '京都大学人文科学研究所' && e.edition.includes('1515'))).toBe(true)
 
     const jiyun = dictionaries.find(w => w.title === '集韻')
-    expect(jiyun.editions.some(e => e.edition === '宋刻金州本' && e.credit === 'クリス')).toBe(true)
+    expect(jiyun.editions.some(e => e.edition === '宋刻金州本' && e.credit === 'Syzygy')).toBe(true)
 
     const wuyin = dictionaries.find(w => w.title === '改併五音集韻')
     expect(wuyin.editions.some(e => e.edition.includes('故善012377-012381') && e.holder === '國立故宮博物院')).toBe(true)
 
     const kangxi = dictionaries.find(w => w.title === '康熙字典')
     expect(kangxi.editions.find(e => e.source === 'kangxi-zidian-wul').edition).toContain('清坊刻本')
-    expect(kangxi.editions.some(e => e.edition.includes('A02130') && e.credit === 'クリス')).toBe(true)
+    expect(kangxi.editions.some(e => e.edition.includes('A02130') && e.credit === 'Syzygy')).toBe(true)
 
     const miscellanies = STAGES.find(s => s.key === 'miscellanies').works
     const bapu = miscellanies.find(w => w.title === '八譜')
