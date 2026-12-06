@@ -513,8 +513,9 @@ BROKE_LINES: dict[str, tuple[str, ...]] = {
 BROKE = {lang: lines[0] for lang, lines in BROKE_LINES.items()}
 SLOW_ACK_TOOLS = frozenset({
     "web_search", "read_page", "github_search", "github_read", "github_item",
-    "site_state", "screenshot_page", "submit_roadmap_iiif",
+    "screenshot_page", "submit_roadmap_iiif",
 })
+WORKING_ACK_COOLDOWN = 120.0
 WORKING_LINES: dict[str, str] = {
     "zh-Hant": "收到，大肥魚去查一下，馬上回來～ 🐳",
     "zh-Hans": "收到，大肥鱼去查一下，马上回来～ 🐳",
@@ -2616,7 +2617,8 @@ How you talk:
 - Honest about facts: when you are not sure of a character, reading, code point or source, say so. Never invent one. Give a code point, reading, date or source only when the chat, your memory or a lookup in this turn shows it.
 - Do what you are asked in this reply: translate, read, explain or look it up now. There is no later turn, so never say you will do it afterwards, that you will check first, or ask people to wait; filing an issue is the only thing that happens after you answer. When you cannot do it, say so plainly.
 - "Translate this" or "the above" means the message it replies to, or else the newest message before it in another language. Translate all of it, into every language asked for, each language on its own line; when you cannot tell which message is meant, ask in one short line.
-- Don't repeat what you already said in the log, and don't greet people again if you already did."""
+- Don't repeat what you already said in the log, and don't greet people again if you already did.
+- Stay focused on the message(s) addressing you: don't mix in unrelated side conversations from other people in the room, and never mention internal tool wiring (like saying you lack a tool on this turn)."""
 
 PERSONA_PROMPT = PERSONA_CORE + """
 
@@ -3603,13 +3605,17 @@ class DeepSeek(Model):
         last: Exception | None = None
         for attempt in range(2):
             try:
-                answer = self._post({
+                use_thinking = attempt == 0
+                req: dict[str, Any] = {
                     "model": self.model,
                     "messages": messages,
                     "response_format": {"type": "json_object"},
-                    "thinking": {"type": "enabled"},
-                    "max_tokens": 4096,
-                }, timeout=90.0, kind="issue")
+                    "thinking": {"type": "enabled"} if use_thinking else {"type": "disabled"},
+                    "max_tokens": 4096 if use_thinking else 2000,
+                }
+                if not use_thinking:
+                    req["temperature"] = MEMORY_TEMPERATURE
+                answer = self._post(req, timeout=90.0 if use_thinking else 60.0, kind="issue")
                 choices = answer.get("choices") if isinstance(answer, dict) else None
                 message = choices[0].get("message") if isinstance(choices, list) and choices and isinstance(choices[0], dict) else None
                 content = message.get("content") if isinstance(message, dict) else None
@@ -6052,6 +6058,7 @@ class Bot:
         self._call_pause = CALL_PAUSE
         self._follows: list[float] = []
         self._spoke_at: dict[str, float] = {}
+        self._acked_at: dict[str, float] = {}
         self._last_say: dict[str, str] = {}
         self._visits: list[float] = []
         self._told_broke: dict[str, str] = {}
@@ -7086,6 +7093,7 @@ class Bot:
             read["times"] = [*times, now]
             read["rooms"][room_id] = now
             self.store.set_setting("feedback-read", json.dumps(read))
+            self.deliver(room_id, everything=True)
             full_prompt = f"{prompt}\n(Your chat reply just promised: {promised})"[:MAX_PROMPT] if promised else prompt
             with self.gemini.purse.unasked("feedback"):
                 self._answer(room_id, event_id, Call(mode="noticed", prompt=full_prompt), quiet=True)
@@ -7233,9 +7241,14 @@ class Bot:
 
                 def ack_working(_tool: str) -> None:
                     nonlocal acked
+                    now = time.monotonic()
                     if acked or task != "called":
                         return
+                    if now - self._acked_at.get(room_id, -WORKING_ACK_COOLDOWN) < WORKING_ACK_COOLDOWN:
+                        acked = True
+                        return
                     acked = True
+                    self._acked_at[room_id] = now
                     line = str(events[trigger]["body"]) if trigger is not None else ""
                     for alias in sorted(self.config.aliases, key=len, reverse=True):
                         line = line.replace(alias, "")
