@@ -9,13 +9,36 @@
   import { arrange } from '../lib/suggestionOrder.js'
   import { t } from '../lib/i18n.svelte.js'
   // What a wrong or joined crop holds: the characters the recognisers suggest, for a wrong one the
-  // characters its look-alikes are filed under, and any other picked from the character search. A joined crop's characters are picked one after another, or typed as a
+  // characters its look-alikes are filed under, any character detected on demand via han2ids, and
+  // any other picked from the character search. A joined crop's characters are picked one after another, or typed as a
   // run and taken with Enter.
   let { result = null, loading = false, contextResult = undefined, contextLoading = false,
-    targetId = '', issue, label, value = null, noneSelected = false, choose, disabled = false,
+    targetId = '', imageUrl = '', issue, label, value = null, noneSelected = false, choose, disabled = false,
     element = $bindable(null) } = $props()
   let candidates = $state([]), scripts = $state({}), query = $state('')
+  let han2ids = $state({ id: '', busy: false, progress: null, reading: null, error: '' })
   const joined = $derived(issue === 'merged')
+  const canDetect = $derived(!joined && Boolean(imageUrl))
+  $effect(() => { if (han2ids.id !== targetId) han2ids = { id: targetId, busy: false, progress: null, reading: null, error: '' } })
+  async function runHan2ids() {
+    if (!canDetect || disabled || han2ids.busy) return
+    const id = targetId
+    han2ids = { id, busy: true, progress: 0, reading: null, error: '' }
+    try {
+      const { detectCropCharacter } = await import('../lib/han2ids.js')
+      const reading = await detectCropCharacter(imageUrl, {
+        binarize: true,
+        onProgress: fraction => {
+          if (targetId === id && han2ids.busy) han2ids = { ...han2ids, progress: Math.round(fraction * 100) }
+        },
+      })
+      if (targetId !== id) return
+      han2ids = { id, busy: false, progress: null, reading, error: '' }
+    } catch {
+      if (targetId !== id) return
+      han2ids = { id, busy: false, progress: null, reading: null, error: t('suggestions.han2ids.failed') }
+    }
+  }
   // A choice that is none of the suggestions was picked from the search.
   const picked = $derived(value && !candidates.includes(value) ? value : '')
   function pickOther(item) {
@@ -39,7 +62,8 @@
   let order = [], previousKey = null
   $effect(() => {
     const key = targetId + ':' + (joined ? 'multiple' : 'single')
-    const incoming = [...(result?.candidates || []), ...(contextResult?.candidates || [])]
+    const detected = han2ids.id === targetId ? (han2ids.reading?.candidates || []) : []
+    const incoming = [...detected, ...(result?.candidates || []), ...(contextResult?.candidates || [])]
       .filter(c => c.text && c.text !== label && (joined ? !isSingle(c.text) : isSingle(c.text)))
     const texts = new Set(incoming.map(c => c.text))
     scripts = Object.fromEntries(incoming.filter(c => c.script).map(c => [c.text, c.script]))
@@ -54,7 +78,27 @@
 
 {#if offersSuggestions(issue)}
   <div class="character-suggestions" bind:this={element} tabindex="-1" aria-label={t('suggestions.label')}>
-    <div class="suggestions-heading">{t('suggestions.heading')}</div>
+    <div class="suggestions-head">
+      <div class="suggestions-heading">{t('suggestions.heading')}</div>
+      {#if canDetect}
+        <button type="button" class="han2ids-detect" disabled={disabled || han2ids.busy} onclick={runHan2ids}>
+          {han2ids.busy
+            ? (han2ids.progress != null && han2ids.progress < 100
+              ? t('suggestions.han2ids.loading', { percent: han2ids.progress })
+              : t('suggestions.han2ids.reading'))
+            : t('suggestions.han2ids.detect')}
+        </button>
+      {/if}
+    </div>
+    {#if han2ids.reading}
+      <p class="han2ids-reading" role="status">
+        <span class="han2ids-tag">han2ids</span>
+        <span class="han2ids-ids" lang="zh-Hani">{han2ids.reading.ids}</span>
+        <span class="han2ids-conf">{Math.round(han2ids.reading.confidence * 100)}%</span>
+      </p>
+    {:else if han2ids.error}
+      <p class="han2ids-error" role="alert">{han2ids.error}</p>
+    {/if}
     {#if candidates.length || picked}
       <div class="suggestion-options">
         {#each candidates as text (text)}
@@ -79,6 +123,16 @@
 {/if}
 
 <style>
+  .suggestions-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+  .suggestions-head .suggestions-heading{margin:0}
+  .han2ids-detect{font-size:12px;padding:5px 10px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--ink);cursor:pointer}
+  .han2ids-detect:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+  .han2ids-detect:disabled{opacity:.6;cursor:default}
+  .han2ids-reading,.han2ids-error{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 10px;font-size:12px;color:var(--muted)}
+  .han2ids-error{color:var(--danger,#b42318)}
+  .han2ids-tag{padding:1px 6px;border-radius:999px;background:var(--accent-light);color:var(--accent);font-size:11px;font-weight:600}
+  .han2ids-ids{font-size:15px;color:var(--ink)}
+  .han2ids-conf{font-variant-numeric:tabular-nums}
   .suggestion-choice{display:flex;flex-direction:column;align-items:center;gap:4px}
   .suggestion-options{display:flex;flex-wrap:wrap;gap:8px}
   .character-suggestions :global(.script-legend){margin-top:12px}

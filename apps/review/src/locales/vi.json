@@ -1563,5 +1563,9 @@
   "roadmap.propose.note": "Ghi chú",
   "roadmap.propose.notePlaceholder": "Thông tin bổ sung hoặc lý do (không bắt buộc)",
   "roadmap.propose.duplicateBook": "Đã có trong kho ngữ liệu ({key}).",
-  "roadmap.propose.duplicateSubmission": "Đã được đề xuất: {title}."
+  "roadmap.propose.duplicateSubmission": "Đã được đề xuất: {title}.",
+  "suggestions.han2ids.detect": "Nhận dạng bằng han2ids",
+  "suggestions.han2ids.loading": "Đang tải han2ids ({percent}%)…",
+  "suggestions.han2ids.reading": "Đang đọc chữ…",
+  "suggestions.han2ids.failed": "Không đọc được mảnh cắt này bằng han2ids."
 }

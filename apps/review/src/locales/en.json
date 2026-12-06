@@ -1624,5 +1624,9 @@
   "period.view.label": "View",
   "period.view.flat": "All glyphs",
   "period.order.newest": "Newest first",
-  "explore.book.per": "Per book"
+  "explore.book.per": "Per book",
+  "suggestions.han2ids.detect": "Detect with han2ids",
+  "suggestions.han2ids.loading": "Loading han2ids ({percent}%)…",
+  "suggestions.han2ids.reading": "Reading glyph…",
+  "suggestions.han2ids.failed": "Could not read this crop with han2ids."
 }
