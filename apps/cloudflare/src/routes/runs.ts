@@ -551,9 +551,9 @@ export const runHeadsQuery = () => `SELECT k.id,g.text AS char,coalesce(h.text,g
 // trigrams it is second or third in, which start where a pair ending at it, or the pair before that
 // one, starts. A trigram's crops are each a pair, as publication writes them.
 export const cropRunsQuery = () => `SELECT r.* FROM runs r WHERE r.first=?1
-  UNION ALL SELECT r.* FROM runs r WHERE r.second=?1 AND r.size=2
-  UNION ALL SELECT t.* FROM runs p CROSS JOIN runs t ON t.first=p.first WHERE p.second=?1 AND p.size=2 AND +t.size=3 AND +t.second=?1
-  UNION ALL SELECT t.* FROM runs p CROSS JOIN runs q ON q.second=p.first AND q.size=2 CROSS JOIN runs t ON t.first=q.first
+  UNION ALL SELECT r.* FROM runs r INDEXED BY run_second WHERE r.second=?1 AND r.size=2
+  UNION ALL SELECT t.* FROM runs p INDEXED BY run_second CROSS JOIN runs t ON t.first=p.first WHERE p.second=?1 AND p.size=2 AND +t.size=3 AND +t.second=?1
+  UNION ALL SELECT t.* FROM runs p INDEXED BY run_second CROSS JOIN runs q INDEXED BY run_second ON q.second=p.first AND q.size=2 CROSS JOIN runs t ON t.first=q.first
     WHERE p.second=?1 AND p.size=2 AND +t.size=3 AND +t.third=?1`;
 /** The statements that move one run to another key and its counts with it: the run moves only from
  *  the key it was read under, and each count follows only a move that happened (`changes()` names the
