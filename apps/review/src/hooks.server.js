@@ -3,6 +3,8 @@ import { PASS_HEADER } from '../../cloudflare/src/rateLimit.ts'
 import { LOCALES, LOCALE_COOKIE, isLocale, loadLocale, localize, negotiate } from '$lib/i18n.svelte.js'
 import { THEME_COOKIE, colorScheme, isTheme, themeColorMedia } from '$lib/theme.js'
 import { TYPEFACE_COOKIE, isTypeface, typefaceSheet } from '$lib/typeface.js'
+import sealFontSheet from './seal-font.css?url'
+import tangutFontSheet from './tangut-font.css?url'
 
 /** Headers that describe one connection, not the request, and are not passed on. */
 const HOP = ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade']
@@ -89,6 +91,7 @@ export async function handle({ event, resolve }) {
     const typeface = isTypeface(event.cookies.get(TYPEFACE_COOKIE)) ? event.cookies.get(TYPEFACE_COOKIE) : 'sans'
     const response = await resolve(event, { transformPageChunk: ({ html }) => html.replace('%lang%', first).replace('%theme%', theme)
       .replace('%typeface%', typeface).replaceAll('%typeface-sheet%', typefaceSheet(typeface))
+      .replaceAll('%seal-font-sheet%', sealFontSheet).replaceAll('%tangut-font-sheet%', tangutFontSheet)
       .replace('%color-scheme%', colorScheme(theme))
       .replace('%theme-color-light%', themeColorMedia(theme, 'light')).replace('%theme-color-dark%', themeColorMedia(theme, 'dark')) })
     // A page carries who is signed in, so no shared cache may keep one reader's copy for another.

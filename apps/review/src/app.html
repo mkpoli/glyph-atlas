@@ -8,7 +8,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link id="typeface-sheet" rel="stylesheet" href="%typeface-sheet%" media="print" onload="this.media='all'" />
-    <noscript><link rel="stylesheet" href="%typeface-sheet%" /></noscript>
+    <link rel="stylesheet" href="%seal-font-sheet%" media="print" onload="this.media='all'" />
+    <link rel="stylesheet" href="%tangut-font-sheet%" media="print" onload="this.media='all'" />
+    <noscript><link rel="stylesheet" href="%typeface-sheet%" /><link rel="stylesheet" href="%seal-font-sheet%" /><link rel="stylesheet" href="%tangut-font-sheet%" /></noscript>
     %sveltekit.head%
     <!-- The gallery's layout and tile size the reader chose (`lib/collage.js`), set before the first paint. -->
     <script>try{if(JSON.parse(localStorage.getItem('atlas.galleryLayout'))==='grid')document.documentElement.dataset.gallery='grid'}catch{}try{const z=JSON.parse(localStorage.getItem('atlas.tileSize'));if(Number.isInteger(z))document.documentElement.dataset.tileSize=z}catch{}</script>
