@@ -60,6 +60,7 @@ from glyph_atlas.schema import (
     Rights,
     Script,
     Unit,
+    UnitRole,
 )
 
 RUN = Path("models/align/runs/collection-v2.yaml")
@@ -355,7 +356,8 @@ def main() -> int:
                           meta={"source": source["id"], "row": slot.entry, "table_page": f["table_page"], "leaf": f["leaf"], "side": f["side"],
                                 "section": entry.section, "tone": entry.tone}))
         one = len(char or "") == 1
-        units.append(Unit(id=f"{line_id}:0", document_id=documents[volume].id, page_id=page_id, line_id=line_id, seq=0, box=box, text_source=char,
+        units.append(Unit(id=f"{line_id}:0", document_id=documents[volume].id, page_id=page_id, line_id=line_id, seq=0, box=box,
+                          role=UnitRole.HEADWORD, text_source=char,
                           unicode=f"U+{ord(char):04X}" if one else None,
                           classification=Classification.IDENTIFIED if one else Classification.UNIDENTIFIED, script=Script.HAN,
                           method="detect-align", review=ReviewState.MACHINE, upstream={"source": source["id"], "entry_id": str(slot.entry), "copy": copy["id"]},

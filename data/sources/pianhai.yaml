@@ -86,6 +86,39 @@ copies:
         end: 1208
         kind: publication
         evidence: 臺北國家圖書館藏《泰和五音新改併類聚四聲篇》荊國器刊本
+  - id: chenghua
+    of: 北京大學圖書館藏
+    printing: 明成化丁亥（1467）重刊本（九冊）
+    title: 成化丁亥重刊改併五音類聚四聲篇海（北京大學圖書館藏，九冊）
+    kind: archive-pdf
+    edition: 成
+    files:
+      - 02076727.cn.pdf
+      - 02076728.cn.pdf
+      - 02076729.cn.pdf
+      - 02076730.cn.pdf
+      - 02076731.cn.pdf
+      - 02076732.cn.pdf
+      - 02076733.cn.pdf
+      - 02076734.cn.pdf
+      - 02076735.cn.pdf
+    repository: https://archive.org/details/02076727.cn
+    holder: 北京大學圖書館
+    attribution: 北京大學圖書館藏明成化丁亥（1467）重刊《改併五音類聚四聲篇海》（via Internet Archive 02076727.cn–02076735.cn）
+    licence: PD
+    licence_evidence: https://archive.org/details/02076727.cn
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 0.5
+    pitch: [75, 130]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15]
+    dating:
+      - literal: 明成化丁亥（三年，1467）重刊本
+        start: 1467
+        end: 1467
+        kind: publication
+        evidence: https://archive.org/details/02076727.cn
 dating:
   - literal: 金泰和戊辰（1208）韓道昭改併序
     start: 1208
