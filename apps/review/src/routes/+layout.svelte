@@ -84,8 +84,8 @@
   // Set on the document so the single image rule in app.css reaches every view.
   $effect(() => { document.documentElement.dataset.ink = session.state.ink })
   function close() {
-    if (inspector.shown) inspector.close()
-    else if (routed) pushState(localize('/'), { closed: true })
+    if (inspector.shown && !inspector.shown.standalone) inspector.close()
+    else if (routed || inspector.shown?.standalone) pushState(localize('/'), { closed: true })
   }
   // A write that keeps the inspector open (a crop's style): the crop's tile and record are stale all
   // the same, so the next open reads it afresh.

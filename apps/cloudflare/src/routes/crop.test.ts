@@ -10,7 +10,7 @@ import { votesKey } from '../atlas3Votes';
 import { versionToken } from '../citation';
 import { ALL_PANEL_PREDICATES, cropSlotsQuery, formNamesQuery, wordMethodsQuery, wordNamesQuery } from '../cropPanels';
 import { cropVersion, cropVersionNow, recordQuery, redrawLimits } from '../cropRecords';
-import { bookDatesQuery, dateClaimsQuery, lineQuery, listedCropsQuery, pageView, samePixels } from './crop';
+import { bookDatesQuery, dateClaimsQuery, lineQuery, listedCropsQuery, nextCropsQuery, pageView, prevCropsQuery, samePixels } from './crop';
 import worker from '../index';
 
 // The Workers cache.
@@ -156,6 +156,11 @@ describe('a crop\'s record', () => {
       grapheme_claim: null, form: { status: 'single', values: [{ form: 'form:1', scheme: 'unicode', text: '弌', confidence: null }], supporting: ['f1'], by: ['x'] },
       reading: null, structure: null,
       word: { status: 'single', values: [{ word: 'ja/いち', reading: 'いち', class: 'noun', form: null }], methods: ['ruby'], supporting: ['w1'], by: ['x'] },
+      context_crops: { previous: [], next: [
+        { id: publicId(ids.b), label: '二', image: '/atlas/media/20108.webp', tone: '#c7b9a2', image_size: [20, 30] },
+        { id: publicId(ids.c), label: 'ム', image: '/atlas/media/12512.webp', tone: '#c7b9a2', image_size: [20, 30] },
+        { id: publicId(ids.d), label: '四', image: '/atlas/media/22235.webp', tone: '#c7b9a2', image_size: [20, 30] },
+      ] },
       honkoku_url: `https://app.honkoku.org/transcription/${book.slice(3)}/5`,
       dating: { witness: { kind: 'copied', start: 1790, end: 1790, precision: 'year', qualifier: null, uncertain: false, text: '寛政二年',
         label: '1790', status: 'single', calendar: 'japanese', source: 'src', hutime: 'q' } },
@@ -187,6 +192,16 @@ describe('a crop\'s record', () => {
     const { db, get, ids } = setup();
     db.exec(`INSERT OR IGNORE INTO codes(field,code,key) VALUES('style',91,'printed'); UPDATE crops SET style=91 WHERE id=${ids.a}`);
     expect(await (await get(`/atlas/characters/${publicId(ids.a)}`)).json()).toMatchObject({ style: 'unassessed', style_basis: 'none' });
+  });
+
+  it('includes contextual previous and next crops on the same page in slot order', async () => {
+    const { get, ids } = setup();
+    const b = await (await get(`/atlas/characters/${publicId(ids.b)}`)).json() as any;
+    const d = await (await get(`/atlas/characters/${publicId(ids.d)}`)).json() as any;
+    expect(b.context_crops.previous.map((c: any) => [c.id, c.label])).toEqual([[publicId(ids.a), '一']]);
+    expect(b.context_crops.next.map((c: any) => [c.id, c.label])).toEqual([[publicId(ids.c), 'ム'], [publicId(ids.d), '四']]);
+    expect(d.context_crops.previous.map((c: any) => [c.id, c.label])).toEqual([[publicId(ids.a), '一'], [publicId(ids.b), '二'], [publicId(ids.c), 'ム']]);
+    expect(d.context_crops.next).toEqual([]);
   });
 
   it('takes a flagged crop\'s issue from its last event, an undo included', async () => {
@@ -612,6 +627,8 @@ describe('the crop routes\' queries', () => {
     expect(plan(db, wordNamesQuery(), '[]')).toEqual([]);
     expect(plan(db, wordMethodsQuery(), '[]')).toEqual([]);
     expect(plan(db, bookDatesQuery(), 'b')).toEqual([]);
+    expect(plan(db, prevCropsQuery(), 10, 0)).toEqual([]);
+    expect(plan(db, nextCropsQuery(), 10, 100)).toEqual([]);
     // A book's few date claims are sorted by predicate after the subject's range is read.
     expect(plan(db, dateClaimsQuery(), 'b')).toEqual(['USE TEMP B-TREE FOR LAST TERM OF ORDER BY']);
     expect(plan(runs, lineQuery(), 1)).toEqual([]);
