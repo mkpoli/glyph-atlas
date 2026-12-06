@@ -167,10 +167,110 @@ export function cropRecord(row: RecordRow, base: Json, source: string): Json {
  *  is pending in `reviews` (an undone redraw clears it there). */
 export const effectiveCut = (row: RecordRow) => row.cut + (row.x !== null ? 1 : 0);
 
+// Shared context reach (3× across, 5× along the line; mirrors `src/glyph_atlas/context.py`).
+const CONTEXT_REACH = [3, 5] as const;
+const IIIF_CONTEXT_EDGE = 900;
+const IIIF_INFO_TTL = 86400;
+const IIIF_INFO_CAP = 256;
+const iiifInfoCache = new Map<string, Promise<{ width: number; height: number } | null>>();
+
+function isPublicHttpsService(raw: unknown): raw is string {
+  if (typeof raw !== 'string' || !raw.startsWith('https://')) return false;
+  try {
+    const u = new URL(raw);
+    const host = u.hostname.toLowerCase();
+    if (!host || host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) return false;
+    if (/^(\d+\.){3}\d+$/.test(host) || host.includes(':')) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Derive a clamped IIIF context viewport (`derived_viewport`) when a proxyable IIIF corpus crop was
+ *  exported without a packed `context_image`/`context_box` (e.g. `honkoku-lines` with remote-only pages). */
+export function iiifContextFor(
+  record: Json,
+  pageSize: { width: number; height: number } | null,
+): { context: true; context_box: { x: number; y: number; w: number; h: number }; context_image: string; context_basis: 'derived_viewport' } | null {
+  if (record?.origin !== 'corpus' || record?.context === false || record?.proxyable === false) return null;
+  if (record?.context_image && record?.context_box) return null;
+  const service = record?.source?.image_service;
+  const box = record?.crop_box;
+  if (!isPublicHttpsService(service) || !box || !pageSize) return null;
+  const { width: pageW, height: pageH } = pageSize;
+  if (!(pageW > 0) || !(pageH > 0)) return null;
+  if (!Number.isFinite(box.x) || !Number.isFinite(box.y) || !(box.w > 0) || !(box.h > 0)) return null;
+  const size = Math.max(box.w, box.h);
+  const x0 = Math.max(0, Math.trunc(box.x - size * CONTEXT_REACH[0]));
+  const y0 = Math.max(0, Math.trunc(box.y - size * CONTEXT_REACH[1]));
+  const x1 = Math.min(pageW, Math.trunc(box.x + box.w + size * CONTEXT_REACH[0]));
+  const y1 = Math.min(pageH, Math.trunc(box.y + box.h + size * CONTEXT_REACH[1]));
+  if (x1 <= x0 || y1 <= y0) return null;
+  if (x0 === box.x && y0 === box.y && x1 === box.x + box.w && y1 === box.y + box.h) return null;
+  const context_box = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  const base = service.replace(/\/+$/, '');
+  const context_image = `${base}/${context_box.x},${context_box.y},${context_box.w},${context_box.h}/${IIIF_CONTEXT_EDGE},/0/default.jpg`;
+  return { context: true, context_box, context_image, context_basis: 'derived_viewport' };
+}
+
+async function fetchIiifSize(service: string): Promise<{ width: number; height: number } | null> {
+  const base = service.replace(/\/+$/, '');
+  const hit = iiifInfoCache.get(base);
+  if (hit) return hit;
+  const pending = (async () => {
+    const cacheReq = new Request(`https://glyphatlas.org/_iiif_info/${encodeURIComponent(base)}`);
+    const cache = typeof caches !== 'undefined' ? (caches as any).default : null;
+    if (cache) {
+      const cached = await cache.match(cacheReq).catch(() => null);
+      if (cached) {
+        const body = await cached.json().catch(() => null) as { width?: number; height?: number } | null;
+        if (body && body.width! > 0 && body.height! > 0) return { width: body.width!, height: body.height! };
+      }
+    }
+    try {
+      const res = await fetch(`${base}/info.json`, { signal: AbortSignal.timeout(1500) });
+      if (!res.ok) return null;
+      const info = await res.json() as { width?: number; height?: number };
+      const width = Number(info?.width), height = Number(info?.height);
+      if (!(width > 0) || !(height > 0)) return null;
+      const dims = { width, height };
+      if (cache) {
+        await cache.put(cacheReq, new Response(JSON.stringify(dims), {
+          headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${IIIF_INFO_TTL}` },
+        })).catch(() => {});
+      }
+      return dims;
+    } catch {
+      return null;
+    }
+  })();
+  pending.then(dims => { if (!dims && iiifInfoCache.get(base) === pending) iiifInfoCache.delete(base); });
+  if (iiifInfoCache.size >= IIIF_INFO_CAP) iiifInfoCache.delete(iiifInfoCache.keys().next().value!);
+  iiifInfoCache.set(base, pending);
+  return pending;
+}
+
+async function resolveIiifPageSize(env: Env, row: RecordRow, record: Json, page: Json | null): Promise<{ width: number; height: number } | null> {
+  if (page && page.width > 0 && page.height > 0) return { width: page.width, height: page.height };
+  const sourcePageId = record?.source?.page_id;
+  if (typeof sourcePageId === 'string' && sourcePageId && sourcePageId !== row.page_key) {
+    const sibling = await env.ATLAS.prepare('SELECT id, rev FROM pages WHERE key = ?1').bind(sourcePageId).first<{ id: number; rev: number }>();
+    if (sibling) {
+      const sibBundle = await bundle(env, sibling.id, sibling.rev);
+      const sp = sibBundle?.page;
+      if (sp && sp.width > 0 && sp.height > 0) return { width: sp.width, height: sp.height };
+    }
+  }
+  const service = record?.source?.image_service;
+  return isPublicHttpsService(service) ? fetchIiifSize(service) : null;
+}
+
 export type FoundCrop = { row: RecordRow; entry: Entry; base: Json; record: Json };
 /** Hydrate a crop's bundle entry and record from an already-read `RecordRow`. */
 export async function hydrateCrop(env: Env, row: RecordRow): Promise<FoundCrop | null> {
-  const entry = (await bundle(env, pageOf(row.id), row.rev))?.bySlot.get(slotOf(row.id));
+  const b = await bundle(env, pageOf(row.id), row.rev);
+  const entry = b?.bySlot.get(slotOf(row.id));
   if (!entry || entry.retired) return null;
   let base: Json | undefined = entry;
   if (entry.record_place) {
@@ -178,7 +278,17 @@ export async function hydrateCrop(env: Env, row: RecordRow): Promise<FoundCrop |
     base = (await readRecords(env, [pointer])).get(recordKey(pointer));
   }
   if (!base) return null;
-  const record = cropRecord(row, base, entry.id);
+  let record = cropRecord(row, base, entry.id);
+  if (row.kind === 1 && record.context !== false && record.proxyable !== false
+    && (!record.context_image || !record.context_box)
+    && isPublicHttpsService(record.source?.image_service) && record.crop_box) {
+    const dims = await resolveIiifPageSize(env, row, record, b?.page ?? null);
+    const derived = iiifContextFor(record, dims);
+    if (derived) {
+      record = { ...record, ...derived };
+      record.crop_editable = Boolean(redrawLimits(record));
+    }
+  }
   return { row, entry, base, record: row.written && row.char ? record : (await underHeads(env, [{ record, char: row.char, head: row.head }]))[0] };
 }
 

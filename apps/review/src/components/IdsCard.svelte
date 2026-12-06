@@ -13,17 +13,18 @@
   import { boxLayout, boxSize, height, readSequence, tint } from '../lib/idsView.js'
   import { placeBeside } from '../lib/popoverPlace.js'
   import { t } from '../lib/i18n.svelte.js'
-  let { text, lang = '', side = false, trigger, stay, leave, hide } = $props()
-  const shown = $derived(/[{&#]/.test(text) ? normaliseParts(text) : text)
-  const tree = $derived(readSequence(shown))
-  const size = $derived(boxSize(tree))
+  let { text = '', char = '', script = '', lang = '', meta = '', side = false, oncompose = null, trigger, stay, leave, hide } = $props()
+  const shown = $derived(text ? (/[{&#]/.test(text) ? normaliseParts(text) : text) : '')
+  const tree = $derived(shown ? readSequence(shown) : null)
+  const size = $derived(tree ? boxSize(tree) : null)
   // A part's side in pixels: smaller the more parts stand beside or over each other.
-  const unit = $derived(Math.max(24, Math.min(46, 300 / size.width, 240 / size.height)))
+  const unit = $derived(size ? Math.max(24, Math.min(46, 300 / size.width, 240 / size.height)) : 32)
+  const codePoint = $derived(char ? [...char].map(c => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' ') : '')
   const key = path => path.join('.')
   let root, hovered = $state(null)
   const within = path => hovered !== null && (hovered === '' || key(path) === hovered || key(path).startsWith(hovered + '.'))
   export const element = () => root
-  export function enter() { root.querySelector('.copy-value')?.focus() }
+  export function enter() { root?.querySelector('button:not([disabled])')?.focus() }
 
   const place = () => {
     const at = trigger.getBoundingClientRect()
@@ -37,10 +38,18 @@
       if (root.contains(document.activeElement)) trigger.focus({ preventScroll: true })
       hide()
     } else if (event.key === 'Tab' && root.contains(document.activeElement)) {
-      // Back to what it describes, or on from there.
-      if (event.shiftKey) event.preventDefault()
-      trigger.focus({ preventScroll: true })
-      if (!event.shiftKey) hide()
+      const focusable = [...root.querySelectorAll('button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])')]
+      const index = focusable.indexOf(document.activeElement)
+      const next = index + (event.shiftKey ? -1 : 1)
+      if (next >= 0 && next < focusable.length) {
+        event.preventDefault()
+        focusable[next].focus()
+      } else {
+        // Back to what it describes, or on from there.
+        if (event.shiftKey) event.preventDefault()
+        trigger.focus({ preventScroll: true })
+        if (!event.shiftKey) hide()
+      }
     }
   }
   onMount(() => {
@@ -81,14 +90,28 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="ids-card" popover="manual" role="group" aria-label={t('form.ids.label')} bind:this={root}
+<div class="ids-card" popover="manual" role="group" aria-label={tree ? t('form.ids.label') : char} bind:this={root}
   onpointerenter={stay} onpointerleave={event => { hovered = null; if (event.pointerType !== 'touch') leave() }} onfocusin={stay} onfocusout={leave}
   onpointermove={event => { hovered = event.target.closest('[data-path]')?.dataset.path ?? null }}>
-  <div class="line">
-    <span class="sequence" role="img" aria-label={shown} lang={lang || 'ja'} style:--lanes={height(tree)}>{@render run(tree, [])}</span>
-    <CopyValue value={shown} />
-  </div>
-  <div class="boxes" aria-hidden="true" lang={lang || 'ja'} style:--unit="{unit}px">{@render box(tree, [])}</div>
+  {#if char}
+    <div class="char-line">
+      <span class="encoded-char" lang={lang || 'ja'}><ScriptText text={char} {script} {lang} titled={false} /></span>
+      {#if codePoint}<span class="char-meta">{codePoint}{#if meta} · {meta}{/if}</span>{/if}
+      <CopyValue value={char} />
+    </div>
+  {/if}
+  {#if tree}
+    <div class="line">
+      <span class="sequence" role="img" aria-label={shown} lang={lang || 'ja'} style:--lanes={height(tree)}>{@render run(tree, [])}</span>
+      <CopyValue value={shown} />
+    </div>
+    <div class="boxes" aria-hidden="true" lang={lang || 'ja'} style:--unit="{unit}px">{@render box(tree, [])}</div>
+  {/if}
+  {#if oncompose}
+    <div class="card-actions">
+      <button type="button" class="compose-from" onclick={() => { hide(); oncompose(tree ? shown : char) }}>{t('form.ids.createFrom')}</button>
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -97,8 +120,19 @@
     white-space:normal;cursor:default;overflow:auto;overscroll-behavior:contain;user-select:text;-webkit-user-select:text}
   .ids-card:popover-open{position:fixed;display:flex;flex-direction:column;gap:10px}
   .ids-card :global(.script-char[data-script]){color:inherit}
+  .char-line{display:flex;align-items:center;gap:8px}
+  .char-line:not(:last-child){padding-bottom:8px;border-bottom:1px solid var(--line)}
+  .encoded-char{font-family:var(--char-font);font-size:24px;line-height:1.1;color:var(--ink)}
+  .char-meta{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;color:var(--muted)}
+  .char-line :global(.copy-value){opacity:1;margin:0 -4px 0 auto}
   .line{display:flex;align-items:flex-start;gap:8px}
   .line :global(.copy-value){opacity:1;margin:1px -4px 0 auto}
+  .card-actions{display:flex;padding-top:8px;border-top:1px solid var(--line)}
+  .compose-from{width:100%;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:5px 10px;
+    border:1px solid var(--line-strong);border-radius:6px;background:var(--surface-subtle);color:var(--ink);
+    font:inherit;font-size:12px;line-height:1.4;cursor:pointer}
+  .compose-from:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-light)}
+  .compose-from:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
   /* Each operator draws a line under what it takes, the outer lines lower; a long run wraps. */
   .sequence{min-width:0;font-family:var(--char-font);font-size:20px;line-height:calc(1.4em + var(--lanes) * 8px);line-break:anywhere;overflow-wrap:anywhere;margin-top:calc(var(--lanes) * -4px)}
   .scope{padding-bottom:calc(1px + var(--lane) * 4px);border-bottom:1.5px solid color-mix(in oklab,var(--tint) 60%,var(--ink-soft))}

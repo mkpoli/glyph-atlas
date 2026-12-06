@@ -17,7 +17,7 @@
   import IdsLabel from './IdsLabel.svelte'
   import CharacterSearch from './CharacterSearch.svelte'
   import { setStructure, setFold } from '../lib/cropForms.js'
-  import { composable, headTarget, NAMES, proposed } from '../lib/structures.js'
+  import { composable, customStructure, headTarget, NAMES, proposed } from '../lib/structures.js'
   import { isDescription } from '../lib/ids.js'
   import { signedInUser } from '../lib/session.svelte.js'
   import { t } from '../lib/i18n.svelte.js'
@@ -27,7 +27,7 @@
   let { of = '', forms = [], known: opened = new Map(), read, current = null, close, changed = () => {} } = $props()
   const id = $props.id()
   let dialog, board = $state(null)
-  let known = $state(untrack(() => opened)), added = $state([]), query = $state('')
+  let known = $state(untrack(() => opened)), added = $state([]), query = $state(''), creating = $state(false)
   // The trays the board has shown, and which of them stand under which, folded by a reader or as a layout of it (`folds`, by the
   // folded tray's id: `{ head, by }`). What is held is a form (`held`, its text) or a tray (`lifted`,
   // its id), and `over` is the tray aimed at.
@@ -354,8 +354,36 @@
     chip?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     chip?.focus({ preventScroll: true })
   }
+  async function createStructure(sequence) {
+    error = ''
+    const created = await customStructure(sequence)
+    if (created.problem) {
+      error = t('structure.unstructured')
+      return
+    }
+    creating = false
+    query = ''
+    const existing = trays.find(tray => tray.id === created.id || tray.label === created.label)
+    if (existing) {
+      landed = existing.id
+      await tick()
+      const handle = handleOf(existing.id)
+      handle?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      handle?.focus({ preventScroll: true })
+      return
+    }
+    trays = [...trays, { id: created.id, label: created.label, rank: 0, target: { label: created.label } }]
+    landed = created.id
+    await tick()
+    const handle = handleOf(created.id)
+    handle?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    handle?.focus({ preventScroll: true })
+  }
   const titleOf = form => form.regions ? `${form.char} ${form.regions}` : proposedHere(form.char) ? `${form.char} · ${t('chips.derived')}` : form.char
-  function cancel(event) { if (held || lifted) { event.preventDefault(); release() } }
+  function cancel(event) {
+    if (held || lifted) { event.preventDefault(); release() }
+    else if (creating) { event.preventDefault(); creating = false }
+  }
   function closed() { if (wrote) changed(); close() }
   onMount(() => {
     absorb(opened)
@@ -437,7 +465,20 @@
     {/if}
   </div>
   <footer>
-    <CharacterSearch compact codePoints bind:value={query} label={t('form.add')} placeholder={t('search.placeholder')} onselect={add} />
+    <div class="structure-tools">
+      <CharacterSearch compact codePoints bind:value={query} label={t('form.add')} placeholder={t('search.placeholder')} onselect={add} />
+      {#if me}
+        <button type="button" class="structure-create" aria-expanded={creating} disabled={Boolean(busy)}
+          onclick={() => { release(); creating = !creating; error = '' }}>{t('structure.create')}</button>
+      {/if}
+    </div>
+    {#if creating && me}
+      <div class="structure-composer">
+        {#await import('./IdsComposer.svelte') then { default: IdsComposer }}
+          <IdsComposer disabled={Boolean(busy)} start={query.trim() || of} char={of} useLabel={t('structure.create')} onuse={createStructure} />
+        {/await}
+      </div>
+    {/if}
     {#if error}<p class="structure-error" role="alert">{error}</p>{/if}
     {#if notice}<p class="structure-notice" role="status">{notice}</p>{/if}
   </footer>
@@ -499,7 +540,11 @@
   .ghost{display:inline-flex;align-items:baseline;padding:4px 10px;border:1px dashed var(--accent);border-radius:7px;font-size:22px;line-height:1.2;color:var(--accent);opacity:.75;
     font-family:var(--char-font)}
   footer{display:flex;flex-direction:column;gap:8px}
-  footer :global(.character-search){width:100%;max-width:320px;min-width:0}
+  .structure-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  footer :global(.character-search){flex:1 1 220px;max-width:320px;min-width:0}
+  .structure-create{white-space:nowrap;font-size:13px;padding:6px 10px}
+  .structure-create[aria-expanded="true"]{color:var(--accent);border-color:var(--accent)}
+  .structure-composer{padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--paper)}
   .structure-error,.structure-notice{margin:0;font-size:12px;line-height:1.4;color:var(--wrong)}
   .structure-notice{color:var(--muted)}
   .said{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

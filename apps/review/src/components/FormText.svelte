@@ -9,12 +9,12 @@
   import { isDescription } from '../lib/ids.js'
   import { idsCard } from '../lib/idsCard.js'
   import { t } from '../lib/i18n.svelte.js'
-  let { text = '', script = '', lang = '', stacked = false, inline = false } = $props()
+  let { text = '', script = '', lang = '', stacked = false, inline = false, card = true } = $props()
   const described = $derived(isDescription(text))
 </script>
 
 {#if described}
-  <span class="ids-form" class:stacked title="" {@attach idsCard(text, { lang, inline })}><ScriptText {text} script="han" {lang} titled={false} /><small class="ids-tag">{t('form.ids.tag')}</small></span>
+  <span class="ids-form" class:stacked title="" {@attach idsCard(card ? text : '', { lang, inline })}><ScriptText {text} script="han" {lang} titled={false} /><small class="ids-tag">{t('form.ids.tag')}</small></span>
 {:else}
   <ScriptText {text} {script} {lang} />
 {/if}

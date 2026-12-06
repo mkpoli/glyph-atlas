@@ -67,7 +67,7 @@ build-backend = "hatchling.build"
 packages = ["src/glyph_atlas"]
 
 [tool.uv.sources]
-glyph-cutter = { git = "https://github.com/mkpoli/glyph-cutter", rev = "d8b1076" }
+glyph-cutter = { git = "https://github.com/mkpoli/glyph-cutter", rev = "df5f071" }
 
 [tool.ruff]
 line-length = 110

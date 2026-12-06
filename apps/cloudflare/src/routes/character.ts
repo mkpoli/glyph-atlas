@@ -949,15 +949,13 @@ export function chronologyQueries(source: Source, kind: 0 | 1, axis: 'witness' |
     read(`WHERE ${by} AND +book NOT IN (${books})`, 'NULL'),
   ];
 }
-const productionKeys = new Map<string, Promise<number[]>>();
-function productionIds(env: Env, key: string): Promise<number[]> {
-  let read = productionKeys.get(key);
-  if (!read) {
-    read = env.ATLAS.prepare(productionsQuery()).bind(key, key.length + 1, key + '/').all<{ id: number }>().then(r => r.results.map(row => row.id));
-    read.catch(() => productionKeys.delete(key));
-    productionKeys.set(key, read);
-  }
-  return read;
+const productionKeys = new Map<string, number[]>();
+async function productionIds(env: Env, key: string): Promise<number[]> {
+  const hit = productionKeys.get(key);
+  if (hit) return hit;
+  const ids = (await env.ATLAS.prepare(productionsQuery()).bind(key, key.length + 1, key + '/').all<{ id: number }>()).results.map(row => row.id);
+  productionKeys.set(key, ids);
+  return ids;
 }
 export async function chronology(env: Env, ctx: ExecutionContext, url: URL, tools: CharacterTools) {
   const q = url.searchParams, card = await characterCard(env, q.get('code_point') || '', tools, ctx), { data } = card;

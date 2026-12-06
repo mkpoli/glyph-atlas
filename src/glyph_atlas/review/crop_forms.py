@@ -99,8 +99,8 @@ def set_form(conn: sqlite3.Connection, *, key: str, actor: str, request: Mapping
 
 def set_crop_structure(conn: sqlite3.Connection, *, key: str, actor: str, request: Mapping[str, Any], crop: str, crop_version: str,
                        char: str | None = None, of: str | None = None, head: bool = False, structure: str | None = None,
-                       state: str | None = None, at: str | None = None, prefix: str = "lc",
-                       mint: Callable[[], str] | None = None) -> dict:
+                       label: str | None = None, state: str | None = None,
+                       at: str | None = None, prefix: str = "lc", mint: Callable[[], str] | None = None) -> dict:
     """Say what structure one crop is built as where no recorded form names its shape, or `state='unresolved'`
     when the structure itself is unknown, or with none named take back the reader's own claim. The reader's
     own form on the crop is taken back by the same save, and a form chosen later leaves the structure. The
@@ -125,11 +125,11 @@ def set_crop_structure(conn: sqlite3.Connection, *, key: str, actor: str, reques
     if state is not None:
         if state not in STRUCTURE_STATES:
             raise LedgerError(422, f"{state!r} is not a value of built_as.")
-        if char is not None or structure is not None:
+        if char is not None or structure is not None or label is not None:
             raise LedgerError(422, "Name a structure or a state, not both.")
 
     own, forms = next(iter(own_of("built_as")), None), own_of("has_form")
-    clear = char is None and structure is None and state is None
+    clear = char is None and structure is None and label is None and state is None
     if clear:
         if own is None:
             raise LedgerError(409, "You have no structure on this crop to clear.")
@@ -141,7 +141,7 @@ def set_crop_structure(conn: sqlite3.Connection, *, key: str, actor: str, reques
         for i, form in enumerate(forms):
             take_back(form["id"], f"form/{i}", "replaced")
     else:
-        named, derived = _named_structure(conn, {"char": char, "of": of, "head": head, "structure": structure}, known=True)
+        named, derived = _named_structure(conn, {"char": char, "of": of, "head": head, "structure": structure, "label": label}, known=True)
         if derived is not None:
             ensure_structure(conn, derived, actor=actor, at=at)
         ledger.write_claims(conn, key=f"{key}/claim", actor=actor, request=request, subject=crop, predicate="built_as",
@@ -321,6 +321,12 @@ def _named_structure(conn: sqlite3.Connection, named: Mapping[str, Any], *, know
         if known and conn.execute("SELECT 1 FROM structures WHERE id=?", (named["structure"],)).fetchone() is None:
             raise LedgerError(422, "No claim has named this structure.")
         return named["structure"], None
+    if named.get("label") is not None:
+        try:
+            derived = structures.custom(named["label"])
+        except ValueError as error:
+            raise LedgerError(422, str(error)) from error
+        return derived.id, derived
     char = named.get("char")
     if not char or representation.written(char) != [char]:
         raise LedgerError(422, "Name one character or description.")
@@ -338,7 +344,8 @@ def _named_structure(conn: sqlite3.Connection, named: Mapping[str, Any], *, know
 
 
 def set_structure(conn: sqlite3.Connection, *, key: str, actor: str, request: Mapping[str, Any], form: str,
-                  char: str | None = None, of: str | None = None, head: bool = False, structure: str | None = None, remove: bool = False,
+                  char: str | None = None, of: str | None = None, head: bool = False, structure: str | None = None,
+                  label: str | None = None, remove: bool = False,
                   replace: bool = False,
                   at: str | None = None, prefix: str = "lc", mint: Callable[[], str] | None = None) -> dict:
     """File a form under the structure of a character or a description, or take back the reader's own claim.
@@ -364,7 +371,7 @@ def set_structure(conn: sqlite3.Connection, *, key: str, actor: str, request: Ma
     exists = conn.execute("SELECT 1 FROM forms WHERE id=?", (form,)).fetchone() is not None
     if not exists and named is None:
         raise LedgerError(404, "No such form.")
-    structure, derived = _named_structure(conn, {"char": char, "of": of, "head": head, "structure": structure}, known=not remove)
+    structure, derived = _named_structure(conn, {"char": char, "of": of, "head": head, "structure": structure, "label": label}, known=not remove)
     mine = conn.execute(
         "SELECT a.id,a.slot FROM assertions a WHERE a.subject=? AND a.predicate='has_structure' AND a.scope='' AND a.asserted_by=? "
         "AND NOT EXISTS (SELECT 1 FROM assertion_actions x WHERE x.assertion=a.id AND x.action='retract') "

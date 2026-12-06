@@ -8,7 +8,7 @@
   import VisualGroups from '../components/VisualGroups.svelte'
   import StyleFilter from '../components/StyleFilter.svelte'
   import PeriodFilter from '../components/PeriodFilter.svelte'
-  import { STYLE_GROUPS, styleRank } from '../lib/style.js'
+  import { STYLE_GROUPS, styleParam, styleRank } from '../lib/style.js'
   import { isUnassigned, writtenLabel, visualGroup, matchesVisualGroup, graphemeChar, claimedGrapheme, kanaFolded } from '../lib/identity.js'
   import { categoryOf } from '../../../cloudflare/src/category.ts'
   import Glyph from '../components/Glyph.svelte'
@@ -40,7 +40,7 @@
   import SiteLinks from '../components/SiteLinks.svelte'
   import RankingStrip from '../components/RankingStrip.svelte'
   import Switch from '../components/Switch.svelte'
-  import { catalogue, character, cropPixels, request, shuffleSeed, number, stored, remember, saveFile, graphemeCounts } from '../lib/client.js'
+  import { catalogue, character, cropPixels, request, shuffleSeed, HOME_FIRST_LIMIT, HOME_SAMPLE_LIMIT, number, stored, remember, saveFile, graphemeCounts } from '../lib/client.js'
   import { paint } from '../lib/collageImage.js'
   import { holderName, licenceName } from '../lib/licence.js'
   import { markForms, unmarkForms } from '../lib/cropForms.js'
@@ -142,7 +142,7 @@
   let localAnswered = $state(Boolean(opened))
   // The style group the gallery is narrowed to ('' for all), and each list's counts by style group.
   // `styled` is whether the server files crops by style at all.
-  let style = $state(opened?.style ?? ''), styled = $state(opened?.styled ?? false)
+  let style = $state(opened?.style ?? asked?.style ?? ''), styled = $state(opened?.styled ?? false)
   // A gallery placed by its books' dates (`year`, oldest first) instead of by style, and the years it is
   // narrowed to ('1600-1699', `undated`, or '' for all), with each decade's crops for the period filter.
   let dateOrder = $state(opened?.order ?? ''), bookSort = $state(opened?.sort ?? ''), yearRange = $state(opened?.years ?? ''), decadeCounts = $state(null)
@@ -193,7 +193,7 @@
     : picked?.code_point
       ? galleryAddress(picked, expand, { visual, style, ...(expand === 'variants' ? {} : { order: dateOrder, sort: dateOrder === 'book' ? bookSort : '', per: dateOrder === 'book' && bookPer !== BOOK_PER_DEFAULT ? bookPer : '', years: yearRange }), ...displayOptions() })
       // Text still being chosen from the candidate list is not a search yet.
-      : collectionAddress({ q: choosing ? '' : query.trim(), grapheme, work, group: filter, ...displayOptions() })
+      : collectionAddress({ q: choosing ? '' : query.trim(), grapheme, work, group: filter, style, ...displayOptions() })
   function showInAddress() {
     // While a crop is open the address is the crop's; the list's own entry keeps the list's.
     if (page.state.inspect) return
@@ -228,6 +228,7 @@
   }
   const groupMap = $derived(new Map((groupStats?.groups ?? []).map(entry => [entry.group, entry])))
   const activeGroup = $derived(groupMap.get(filter) ?? null)
+  const browseStyles = $derived(!flagged && !query.trim() && !grapheme && !work ? (activeGroup?.styles ?? data?.styles ?? null) : (data?.styles ?? null))
   const bottomChecked = $derived(!picked && activeGroup ? activeGroup.checked : data?.counts?.checked)
   const bottomFlagged = $derived(!picked && activeGroup ? activeGroup.need_fixing : data?.counts?.flagged)
   // Unfiltered, the catalogue's own list: a further page keeps it, and so leaves everything gathered from it alone.
@@ -619,7 +620,10 @@
     catalogueRequest?.abort()
     // A further page goes before the corpus glyphs shown after the collection's own crops, so the tiles
     // from the end of those crops on are drawn again, a slice at a time.
-    if (!append) { showInAddress(); clearSelection() }
+    if (!append) {
+      if (previewing && (!bare || showWithheld)) { items = []; sample = []; previewing = false }
+      showInAddress(); clearSelection()
+    }
     const id = ++requestId; loading = true; error = ''; growing = append
     try {
       if (picked && structure) {
@@ -670,13 +674,23 @@
         return
       }
       catalogueRequest = new AbortController()
+      const firstFold = !append && !flagged && !query && !grapheme && !work && !data
       // The corpus half is requested alongside the crops, and deduplicated against them once both are in.
-      const sampled = append ? null : requestSample()
+      const sampled = append ? null : requestSample(firstFold ? HOME_SAMPLE_LIMIT : 60)
+      // Paint the corpus sample as soon as it arrives so cold `/atlas` hits do not hold the skeleton.
+      if (!append && !flagged && sampled) {
+        sampled.then(({ page }) => {
+          if (!closed && id === requestId && !items.length && !previewing && page?.items?.length) {
+            sample = sampleRows(page, [])
+            sampleFault = page.status === 'ok' ? null : page.status
+          }
+        })
+      }
       // A further page continues from the cursor the last one handed back. A view still without the
       // counts by character and by work asks for its rows without them, and reads them once the rows show.
       const light = !append && !flagged && !data?.categories?.length
-      const result = await catalogue({ grapheme, document: work, q: query, group: filter, state: flagged ? 'attention' : 'all',
-        reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), cursor: append ? data?.next : null, seed, limit: 60,
+      const result = await catalogue({ grapheme, document: work, q: query, group: filter, style: style || null, state: flagged ? 'attention' : 'all',
+        reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), cursor: append ? data?.next : null, seed, limit: firstFold ? HOME_FIRST_LIMIT : 60,
         facets: light ? 'counts' : null },
         // The rows of a page the server rendered without them are its first screen.
         { signal: catalogueRequest.signal, priority: data ? 'low' : 'high' })
@@ -693,10 +707,16 @@
       // A further page keeps the counts by character and work it came with: they answer the same filters,
       // and replacing them redraws the work menu and regathers thousands of graphemes for every page.
       data = append && data ? { ...result, categories: data.categories, documents: data.documents } : result
+      previewing = false
       reach = append ? Math.min(reach, items.length) : 0
       items = append ? [...items, ...result.items] : result.items
       if (light) readSummary()
-      if (!append) await showSample(id, sampled, result.items)
+      if (!append) {
+        await showSample(id, sampled, result.items)
+        if (!closed && id === requestId && bare && !showWithheld && (result.items.length || sample.length)) {
+          remember(HOME_PREVIEW_KEY, { v: 1, items: result.items.slice(0, HOME_FIRST_LIMIT), sample: sample.slice(0, 12) })
+        }
+      }
     } catch (e) { if (!closed && id === requestId && e.name !== 'AbortError') error = e.message }
     finally { if (!closed && id === requestId) { loading = false; growing = false } }
   }
@@ -758,9 +778,9 @@
       .catch(() => { if (decadesFor === key) decadesFor = '' })
   }
   /** The homepage's corpus half: bounded, deduplicated against the local rows, never a scan. */
-  function requestSample() {
+  function requestSample(limit = 60) {
     const sampled = !query && !picked && !grapheme && !work
-    const pending = flagged ? request('/atlas/corpus/reviews?state=flagged') : sampled ? layerGallery(60, seed, filter) : null
+    const pending = flagged ? request('/atlas/corpus/reviews?state=flagged') : sampled ? layerGallery(limit, seed, filter, style) : null
     // Settled here, so a failure waits for `showSample` instead of surfacing as unhandled.
     return pending?.then(page => ({ page }), error => ({ error })) ?? null
   }
@@ -770,7 +790,7 @@
       if (error) throw error
       if (closed || id !== requestId) return
       // A corpus glyph belongs to no work of this collection, so choosing a work leaves them out.
-      sample = work ? [] : result.items.filter(row => (!query || row.label.includes(query)) && (!grapheme || rowNamed(row, grapheme)))
+      sample = work ? [] : result.items.filter(row => (!query || row.label.includes(query)) && (!grapheme || rowNamed(row, grapheme)) && (!style || STYLE_GROUPS[styleRank(row)] === style))
       sampleFault = null
       return
     }
@@ -801,7 +821,7 @@
   // graphemes are those the grapheme browser counts, crops and corpus glyphs under their grapheme, so they
   // wait for the corpus's counts; a list with the same counts as the one shown is kept, which keeps what
   // "More" has opened.
-  const bare = $derived(!flagged && !picked && !choosing && !query.trim() && !grapheme && !work && filter === 'all')
+  const bare = $derived(!flagged && !picked && !choosing && !query.trim() && !grapheme && !work && filter === 'all' && !style)
   let runKind = $state('pair'), homeRuns = $state(asked?.runs ? { kind: 'pair', items: asked.runs } : null), homeRunsFailed = $state(false)
   async function loadHomeRuns(kind) {
     homeRunsFailed = false
@@ -1564,12 +1584,12 @@
       if (widened !== expand) expand = widened
       else if (narrowed) { visual = asked('visual'); load() }
     } else if (path === '/') {
-      const q = wanted.get('q') ?? '', g = wanted.get('grapheme') ?? '', w = wanted.get('work') ?? '', group = wanted.get('group') ?? 'all'
-      if (!withheldChanged && !picking() && !picked && q === query.trim() && g === grapheme && w === work && group === filter) return
+      const q = wanted.get('q') ?? '', g = wanted.get('grapheme') ?? '', w = wanted.get('work') ?? '', group = wanted.get('group') ?? 'all', st = styleParam(wanted.get('style') ?? '')
+      if (!withheldChanged && !picking() && !picked && q === query.trim() && g === grapheme && w === work && group === filter && st === style) return
       clearTimeout(searchTimer); pickId += 1; choosing = false
       visual = ''; analysis = null; familyTotal = null; unassignedCount = null
       picked = null; expand = 'none'; structure = null; local = []; corpus = []; corpusTotal = 0; corpusAfter = null; localAfter = null; localAnswered = false
-      split = null; query = q; grapheme = g; work = w; filter = group; load()
+      split = null; query = q; grapheme = g; work = w; filter = group; style = st; load()
     }
   }
   onMount(() => {
@@ -1584,6 +1604,8 @@
   // It is kept under the entry the view opened on, and the one a crop open over it took; one kept with
   // the withheld crops shown otherwise is not used. A view left before its first page was in keeps its
   // shuffle alone, and deals the same crops again; a read on its way is kept as not asked, and asked again.
+  const HOME_PREVIEW_KEY = 'atlas.homePreview'
+  let previewing = $state(false)
   let growing = false, current = entry()
   const capture = () => ({ data, items, error, grapheme, work, seed, query, filter, picked, expand, local, corpus, visual, analysis,
     familyTotal, unassignedCount, corpusTotal, corpusFault, localAfter, corpusAfter, localAnswered, style, styled, dateOrder, bookSort, bookPer, galleryBooks, booksAfter,
@@ -1593,7 +1615,7 @@
     charRunsFor: charRuns?.char === charRunsFor ? charRunsFor : '', confirmedHere, showWithheld, hideReviewed, scrollY })
   beforeNavigate(navigation => {
     if (!addressed) return
-    const state = picking() ? null : display.length && (!loading || growing) ? capture() : picked ? null : { seed, showWithheld, partial: true }
+    const state = picking() ? null : display.length && (!loading && !previewing || growing) ? capture() : picked ? null : { seed, showWithheld, partial: true }
     keepView([current, navigation.type === 'popstate' ? null : entry()], state)
   })
   function restore(back) {
@@ -1647,7 +1669,25 @@
   }
   onMount(() => { if (restored ? restored.data?.categories?.length : !opened && !(first && !first.result.categories?.length)) return; readSummary(); return () => summaryRequest?.abort() })
   // The crop count is read again every half minute while the tab is in view; a hidden tab waits.
-  onMount(() => { const redirected = !back && first ? openEmptyGrapheme(first.result) || openSplit(first.result) : false; if (!collection) readCollection(); if (!groupStats) readGroupStats(); const ssrWithheld = Boolean(opened?.withheldShown ?? first?.withheldShown); if (back?.partial || !restored && (!first && !opened || showWithheld !== ssrWithheld && !flagged)) load(); if (addressed && !redirected) followAddress(); const timer = setInterval(() => { if (!document.hidden) { readCollection(); readGroupStats() } }, 30000); return () => { closed = true; clearInterval(timer); clearTimeout(searchTimer); catalogueRequest?.abort() } })
+  onMount(() => {
+    const redirected = !back && first ? openEmptyGrapheme(first.result) || openSplit(first.result) : false
+    if (!collection) readCollection()
+    if (!groupStats) readGroupStats()
+    const ssrWithheld = Boolean(opened?.withheldShown ?? first?.withheldShown)
+    const needsLoad = back?.partial || !restored && (!first && !opened || showWithheld !== ssrWithheld && !flagged)
+    // Show the last homepage shuffle on frame 1 for returning visitors while the fresh shuffle loads.
+    if (needsLoad && !back?.partial && bare && !showWithheld && !items.length && !sample.length) {
+      const cached = stored(HOME_PREVIEW_KEY, null)
+      if (cached?.v === 1 && (cached.items?.length || cached.sample?.length)) {
+        items = cached.items ?? []; sample = cached.sample ?? []; previewing = true
+        reach = Math.max(reach, items.length + sample.length)
+      }
+    }
+    if (needsLoad) load()
+    if (addressed && !redirected) followAddress()
+    const timer = setInterval(() => { if (!document.hidden) { readCollection(); readGroupStats() } }, 30000)
+    return () => { closed = true; clearInterval(timer); clearTimeout(searchTimer); catalogueRequest?.abort() }
+  })
   // Widening is the reader's choice and only it reloads the gallery; picking a character resets the
   // widening itself and loads once through `pick`.
   // The first run is the widening the page opened with, already loaded.
@@ -1779,6 +1819,7 @@
       </div>
     </div>
   </div>
+  {#if !picked}<StyleFilter counts={browseStyles} value={style} onchange={value => { style = value; load() }} />{/if}
   {#if imaging}<ImageSearch given={imaging} onclose={() => imaging = null} {inspect} />{/if}
   {#if error}<div class="error-message" role="alert">{error}<button onclick={() => load()}>{t('common.retry')}</button></div>{/if}
   {#if split}<div class="split-term"><span>{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}<ScriptText text={split.term} />{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}</span>

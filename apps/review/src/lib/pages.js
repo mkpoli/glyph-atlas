@@ -9,8 +9,11 @@ export async function booksAvailable(send = fetch) {
   } catch { return false }
 }
 /** The books a query finds, `offset` books on from the first. A blank query finds every book. */
-export const bookList = (query = '', offset = 0) =>
-  request('/atlas/books?' + new URLSearchParams({ q: query, offset: String(offset) }))
+export const bookList = (query = '', offset = 0, limit = null) => {
+  const params = new URLSearchParams({ q: query, offset: String(offset) })
+  if (limit !== null) params.set('limit', String(limit))
+  return request('/atlas/books?' + params)
+}
 export const bookRecord = id => request('/atlas/books/' + encodeURIComponent(id))
 export const pageRecord = id => request('/atlas/pages/' + encodeURIComponent(id))
 export const drawBox = (pageId, body) => request('/atlas/pages/' + encodeURIComponent(pageId) + '/units', body)

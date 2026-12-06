@@ -9,7 +9,7 @@ import { bundleKey, cropId, publicId } from '../atlas3';
 import { claimHistoryQuery, corpusRowQuery, currentClaimsQuery, currentCropClaimsQuery, ledgerActionsQuery, ledgerClaimsQuery, resolveClearQuery,
   resolveSlots, resolveWriteQuery } from '../ledger';
 import { bookDateClaimsQuery, bookDates, bookDatesQuery, bookKeyQuery, claimRead, claimWrite, type ClaimTools, cropNow, cropNowQuery, cropSlotsQuery, formNamesQuery,
-  formOfCrop, ownClaimQuery, setCropStructure, setForm, setForms, setGrapheme, ownStructuresQuery, setStructure, setFold, foldsOf, foldsQuery, ownFoldQuery, ownReadingsQuery, savedRunsQuery, setReading, setWrittenFor, structureId, structureLabelsQuery, structuresOf, structuresQuery, claimedStructures, claimedStructuresQuery, wordMethodsQuery, wordNamesQuery, wordOfCrop,
+  CUSTOM_STRUCTURE, formOfCrop, ownClaimQuery, setCropStructure, setForm, setForms, setGrapheme, ownStructuresQuery, setStructure, setFold, foldsOf, foldsQuery, ownFoldQuery, ownReadingsQuery, savedRunsQuery, setReading, setWrittenFor, structureId, structureLabelsQuery, structuresOf, structuresQuery, claimedStructures, claimedStructuresQuery, wordMethodsQuery, wordNamesQuery, wordOfCrop,
   writtenForOf, writtenForQuery } from './claims';
 import { cropStructures } from '../cropPanels';
 import { cropReadings } from '../cropReadings';
@@ -748,6 +748,32 @@ describe('a form filed under a structure', () => {
     expect(answer).toEqual({ structure: above, folds_into: { id: beside, label: '⿰山夆', by: ['reader'] }, replaced: null });
     expect(await post('/atlas/structures/folds', body)).toEqual(answer);
     expect(db.query("SELECT count(*) AS n FROM assertions WHERE predicate='folds_into'").get()).toEqual({ n: 1 });
+  });
+
+  it('files a form and folds structures under a reader-created custom 構形 label', async () => {
+    const { db, env, tools, form, fold, beside } = await forms();
+    const customId = await structureId('⿰木𡗗', CUSTOM_STRUCTURE.scheme, CUSTOM_STRUCTURE.policy);
+    // Variation selectors are stripped when creating a custom structure.
+    const filed = await setStructure(env, { id: crypto.randomUUID(), label: '⿰木\u{E0100}𡗗', replace: true }, form, 'reader', tools);
+    expect(filed.structures).toEqual([{ structure: customId, label: '⿰木𡗗', by: ['reader'] }]);
+    expect(db.query('SELECT id,label,scheme,version,policy FROM structures WHERE id=?').get(customId)).toEqual({
+      id: customId, label: '⿰木𡗗', scheme: CUSTOM_STRUCTURE.scheme, version: CUSTOM_STRUCTURE.version, policy: CUSTOM_STRUCTURE.policy,
+    });
+    // Folding an existing structure into a custom structure, and a custom structure into an existing one.
+    const intoCustom = await fold({ char: '峰' }, { label: '⿰木𡗗' });
+    expect(intoCustom).toEqual({ structure: beside, folds_into: { id: customId, label: '⿰木𡗗', by: ['reader'] }, replaced: null });
+    const anotherId = await structureId('⿱山丰', CUSTOM_STRUCTURE.scheme, CUSTOM_STRUCTURE.policy);
+    const fromCustom = await fold({ label: '⿱山丰' }, { char: '峰' });
+    expect(fromCustom).toEqual({ structure: anotherId, folds_into: { id: customId, label: '⿰木𡗗', by: ['reader'] }, replaced: null });
+    // Invalid, non-IDS, approximate, and subtracting labels are refused.
+    await expect(setStructure(env, { id: crypto.randomUUID(), label: '峰' }, form, 'reader', tools))
+      .rejects.toThrow('422 Write an ideographic description sequence.');
+    await expect(setStructure(env, { id: crypto.randomUUID(), label: '〾⿻一乚' }, form, 'reader', tools))
+      .rejects.toThrow('422 An approximate or subtracting description names no structure.');
+    await expect(setStructure(env, { id: crypto.randomUUID(), label: '㇯鸟丶' }, form, 'reader', tools))
+      .rejects.toThrow('422 An approximate or subtracting description names no structure.');
+    await expect(setStructure(env, { id: crypto.randomUUID(), label: '⿰木' }, form, 'reader', tools))
+      .rejects.toThrow('422 This description is missing a component.');
   });
 
   it('is written through the claim route', async () => {

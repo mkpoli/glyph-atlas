@@ -6,12 +6,43 @@ import { fetchIiifManifest, IiifError, type ParsedIiifManifest } from './iiifMan
 
 export const ROADMAP_STAGES = [
   'dictionaries',
+  'corpora',
   'calligraphy',
   'collections',
   'miscellanies',
   'technical',
   'gazetteers',
 ] as const;
+
+/** Known contributor handles on the static Roadmap linked to their Glyph Atlas account IDs. */
+export const STATIC_ROADMAP_CREDIT_ACCOUNTS: Record<string, string> = {
+  mkpoli: '77817473-3b96-4101-acd7-c40263b902bb',
+  '千千结': 'b336000a-b95b-44dc-aa07-6caa041d08e9',
+  '玄晖allen': '8116c221-a74a-439d-9e02-b043c9c83ca6',
+  Mugaaaaa: '87d339f9-8c8b-473c-ac9d-d2c78202bb3a',
+  MethylOrange: 'e5a52b96-2959-4873-9574-9835dc277795',
+  '小隹': 'c8983fcd-92f3-4474-891e-cd7a9325ef64',
+  '介之慊瘥': '136a05ea-32d8-4f57-95c5-d59520ab8500',
+};
+
+export type RoadmapCreditAccount = {
+  user: string;
+  name: string;
+  image: string | null;
+};
+
+/** Resolve static Roadmap contributor handles to live account display names and avatars. */
+export async function listRoadmapCreditAccounts(env: Env): Promise<Record<string, RoadmapCreditAccount>> {
+  const entries = Object.entries(STATIC_ROADMAP_CREDIT_ACCOUNTS);
+  const byUser = await people(env, entries.map(([, id]) => id));
+  const out: Record<string, RoadmapCreditAccount> = {};
+  for (const [handle, id] of entries) {
+    const person = byUser.get(id);
+    if (!person || person.anonymous || !person.name) continue;
+    out[handle] = { user: id, name: person.name, image: person.image ?? null };
+  }
+  return out;
+}
 
 export type RoadmapStage = typeof ROADMAP_STAGES[number];
 export type RoadmapStatus = 'planned' | 'underway' | 'published' | 'rejected';

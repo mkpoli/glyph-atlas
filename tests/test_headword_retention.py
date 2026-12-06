@@ -12,7 +12,7 @@ import pytest
 from PIL import Image
 
 from glyph_atlas import longkan, tables, tape
-from glyph_atlas.schema import Box, Classification, Line, Page, ReviewState, Unit
+from glyph_atlas.schema import Box, Classification, Line, Page, ReviewState, Unit, UnitRole
 
 
 @pytest.mark.parametrize("kind", ["stream", "table"])
@@ -48,8 +48,13 @@ def test_aligned_crops_keep_low_scores_ids_blanks_and_doubtful_labels(tmp_path, 
 
     if kind == "stream":
         source, copy = "pianhai", "zhiyuan"
-        entries = [cut.StreamEntry(str(j), "2", char, 1, len(char) == 1, {})
-                   for j, char in enumerate(chars)]
+        entries = [
+            cut.StreamEntry(
+                str(j), "2", char, 1, len(char) == 1, {},
+                role=UnitRole.SECTION_LABEL if j == 2 else UnitRole.HEADWORD,
+            )
+            for j, char in enumerate(chars)
+        ]
         monkeypatch.setattr(cut, "read_stream", lambda *a, **kw: entries)
         monkeypatch.setattr(cut, "locate", lambda *a: (0, 4, 4, 1.0))
     else:
@@ -78,13 +83,17 @@ def test_aligned_crops_keep_low_scores_ids_blanks_and_doubtful_labels(tmp_path, 
         aligned = [u for u in units if u.meta.get("label") != "unaligned headword candidate"]
         unpaired = [u for u in units if u.meta.get("label") == "unaligned headword candidate"]
         assert len(aligned) == 4 and len(unpaired) == 6
-        assert all(u.unicode is None and u.classification == Classification.UNIDENTIFIED for u in unpaired)
+        assert all(u.unicode is None and u.classification == Classification.UNIDENTIFIED and u.role is None for u in unpaired)
+        assert [u.role for u in aligned] == [
+            UnitRole.HEADWORD, UnitRole.HEADWORD, UnitRole.SECTION_LABEL, UnitRole.HEADWORD,
+        ]
         aligned_ids = {u.line_id for u in aligned}
         aligned_lines = [line for line in lines if line.id in aligned_ids]
     else:
         assert len(units) == len(lines) == 4
         aligned = units
         aligned_lines = lines
+        assert all(u.role is UnitRole.HEADWORD for u in aligned)
     assert [u.text_source or "" for u in aligned] == chars
     assert [u.unicode for u in aligned] == ["U+91D1", None, "U+6728", None]
     assert [u.classification for u in aligned] == [

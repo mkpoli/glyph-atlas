@@ -8,8 +8,9 @@
   // for a shape of theirs no form names, `{ chosen, current, title }` each, which `onopen` takes.
   import FormText from './FormText.svelte'
   import { chipsOf } from '../lib/formOffers.js'
+  import { idsCard } from '../lib/idsCard.js'
   import IdsLabel from './IdsLabel.svelte'
-  let { forms = [], groups = null, chosen = null, current = null, linked = null, disabled = false, label = '', title = form => form, onchoose, open = new Map(), onopen = () => {}, unknown = null, onunknown = () => {}, children = null } = $props()
+  let { forms = [], groups = null, chosen = null, current = null, linked = null, disabled = false, label = '', title = form => form, card = null, oncompose = null, onchoose, open = new Map(), onopen = () => {}, unknown = null, onunknown = () => {}, children = null } = $props()
   const KEYS = '1234567890'
   const charOf = form => typeof form === 'string' ? form : form.char
   const place = $derived(new Map((groups ? chipsOf(groups) : forms).map((form, i) => [charOf(form), i])))
@@ -18,9 +19,12 @@
 {#snippet chip(form)}
   {@const char = charOf(form)}
   {@const shortcut = place.get(char) < KEYS.length ? KEYS[place.get(char)] : undefined}
+  {@const cardInfo = card?.(form) ?? null}
   <button type="button" class="form-chip" class:chosen={chosen === char} class:current={current === char && chosen == null} class:linked={linked === char} {disabled}
-    aria-pressed={chosen === char || (current === char && chosen == null)} aria-keyshortcuts={shortcut} onclick={() => onchoose(char)} title={title(char)} aria-label={title(char)}>
-    <FormText text={char} script={typeof form === 'string' ? '' : form.script} lang={typeof form === 'string' ? '' : form.lang} />{#if form.proposed}<sup aria-hidden="true">*</sup>{/if}{#if shortcut}<kbd aria-hidden="true">{shortcut}</kbd>{/if}
+    aria-pressed={chosen === char || (current === char && chosen == null)} aria-keyshortcuts={shortcut} onclick={() => onchoose(char)}
+    title={title(char)} aria-label={title(char)}
+    {@attach cardInfo ? idsCard(cardInfo.text, cardInfo) : idsCard('')}>
+    <FormText text={char} script={typeof form === 'string' ? '' : form.script} lang={typeof form === 'string' ? '' : form.lang} card={!cardInfo} />{#if form.proposed}<sup aria-hidden="true">*</sup>{/if}{#if shortcut}<kbd aria-hidden="true">{shortcut}</kbd>{/if}
   </button>
 {/snippet}
 
@@ -30,7 +34,7 @@
       <div class="form-group" role={group.label ? 'group' : undefined} aria-label={group.label || undefined}>
         {#each group.blocks as block (block.id)}
           <div class="form-block" class:own={block.own} role={block.id === group.id ? undefined : 'group'} aria-label={block.id === group.id ? undefined : block.label}>
-            {#if block.label}<span class="form-group-label"><IdsLabel text={block.label} caption /></span>{/if}
+            {#if block.label}<span class="form-group-label"><IdsLabel text={block.label} caption {oncompose} /></span>{/if}
             <div class="form-group-chips">{#each block.forms as form (charOf(form))}{@render chip(form)}{/each}{#if open.has(block.id)}
               {@const shape = open.get(block.id)}
               <button type="button" class="form-chip form-open" class:chosen={shape.chosen} class:current={shape.current} {disabled} aria-pressed={shape.chosen || shape.current}
