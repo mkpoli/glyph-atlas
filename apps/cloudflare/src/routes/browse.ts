@@ -388,11 +388,11 @@ export function ranges(f: Filter, kind: 0 | 1, categories: number[], priorities:
   const bs = filterBooks(f);
   if (bs !== null) {
     const rest = conditions(f, { book: true });
-    // Browsing a book or edition shows its corpus glyphs with its collected crops (`glyphs`); a round deals the collected ones.
-    if (bs.size === 1) {
-      return [{ from: `crops INDEXED BY crop_book WHERE book=? AND kind<2${glyphs ? '' : ' AND kind=0'}${rest.sql}${only.sql}`, values: [[...bs][0], ...rest.values, ...only.values] }];
-    }
-    return [{ from: `crops WHERE book IN (SELECT value FROM json_each(?)) AND kind<2${glyphs ? '' : ' AND kind=0'}${rest.sql}${only.sql}`, values: [JSON.stringify([...bs]), ...rest.values, ...only.values] }];
+    // One indexed `crop_book` range per book avoids a temp B-tree sort across multi-book filters.
+    return [...bs].sort((a, b) => a - b).map(id => ({
+      from: `crops INDEXED BY crop_book WHERE book=? AND kind<2${glyphs ? '' : ' AND kind=0'}${rest.sql}${only.sql}`,
+      values: [id, ...rest.values, ...only.values],
+    }));
   }
   const rest = conditions(f, { category: true });
   const cats = f.category !== null ? [f.category] : [...categories, -1].filter(code => code !== f.excludeCategory);
@@ -538,23 +538,19 @@ const empty = () => ({ total: 0, pending: 0, seen: 0, checked: 0, flagged: 0, ha
 
 export const booksQuery = () => 'SELECT id,key,title FROM books WHERE id IN (SELECT value FROM json_each(?))';
 export const bookQuery = () => 'SELECT id FROM books WHERE key=?';
-/** Resolve a `document` filter into matching book IDs: exact key, `prefix:*` edition glob,
- *  `title:<book>` book-title selector, or comma-separated list of up to 32 selectors. */
+/** Resolve a `document` filter into matching book IDs using indexed `books.key` lookups only:
+ *  exact key, `prefix:*` key-range glob, or comma-separated list (bounded at 32 tokens / 64 books). */
 async function resolveBookIds(env: Env, documentKey: string): Promise<Set<number>> {
+  const MAX_BOOKS = 64;
   const tokens = [...new Set(documentKey.split(',').map(s => s.trim()).filter(Boolean))].slice(0, 32);
   const found = new Set<number>();
   for (const token of tokens) {
+    if (found.size >= MAX_BOOKS) break;
     if (token.endsWith(':*') && token.length > 2) {
       const prefix = token.slice(0, -1); // includes trailing ':'
       const upper = prefix.slice(0, -1) + ';'; // ASCII ';' immediately follows ':'
-      const rows = (await env.ATLAS.prepare('SELECT id FROM books WHERE key>=? AND key<?').bind(prefix, upper).all<{ id: number }>()).results;
-      for (const row of rows) found.add(row.id);
-    } else if (token.startsWith('title:') && token.length > 6) {
-      const base = token.slice(6).trim();
-      if (!base) continue;
-      const rows = (await env.ATLAS.prepare(
-        "SELECT id FROM books WHERE title=? OR title LIKE ? OR title LIKE ? OR title LIKE ? OR title LIKE ? OR title LIKE ?",
-      ).bind(base, `${base} %`, `${base}\u3000%`, `${base}卷%`, `${base}巻%`, `${base}（%`).all<{ id: number }>()).results;
+      const rows = (await env.ATLAS.prepare('SELECT id FROM books WHERE key>=? AND key<? ORDER BY id LIMIT ?')
+        .bind(prefix, upper, MAX_BOOKS - found.size).all<{ id: number }>()).results;
       for (const row of rows) found.add(row.id);
     } else {
       const row = await env.ATLAS.prepare(bookQuery()).bind(token).first<{ id: number }>();

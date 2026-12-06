@@ -195,6 +195,17 @@ describe('bookHierarchy', () => {
     expect(findWorkLabel(genres, 'guangyun-naj:*')).toBe('廣韻（宋乾道五年刻本，國立公文書館（內閣文庫）藏）')
     expect(findWorkLabel(genres, 'guangyun-naj:*,guangyun-jusong:*')).toBe('廣韻')
     const shoshi = genres[1].books[0]
-    expect(bookFilterKey(shoshi)).toBe('title:諸士系譜')
+    expect(shoshi.filterKey).toBe('hl:1,hl:2')
+    // Shared prefix across two mid-title editions must not emit an overmatching `shared:*` glob.
+    const shared = groupBookHierarchy([
+      { id: 'shared:1', title: '書名（甲本）上', count: 10 },
+      { id: 'shared:2', title: '書名（甲本）下', count: 10 },
+      { id: 'shared:3', title: '書名（乙本）上', count: 10 },
+      { id: 'shared:4', title: '書名（乙本）下', count: 10 },
+    ])
+    const byLabel = new Map(shared[0].versions.map(v => [v.label, v.filterKey]))
+    expect(byLabel.get('甲本')).toBe('shared:1,shared:2')
+    expect(byLabel.get('乙本')).toBe('shared:3,shared:4')
+    expect(shared[0].filterKey).toBe('shared:3,shared:4,shared:1,shared:2')
   })
 })

@@ -279,6 +279,23 @@ export function groupBookHierarchy(items, { countOf = x => x.count ?? x.total ??
     })
   }
 
+  // Track which prefixes map exclusively to a single version node so `prefix:*` never overmatches
+  // when multiple mid-title editions share one ID prefix.
+  const prefixOwners = new Map()
+  for (const bookNode of bookMap.values()) {
+    for (const verNode of bookNode.versionMap.values()) {
+      const owner = `${bookNode.key}::${verNode.rawKey}`
+      for (const vol of verNode.volumes) {
+        const prefix = editionPrefix(vol.id)
+        if (!prefix) continue
+        let set = prefixOwners.get(prefix)
+        if (!set) { set = new Set(); prefixOwners.set(prefix, set) }
+        set.add(owner)
+      }
+    }
+  }
+  const uniquePrefixes = new Set([...prefixOwners.entries()].filter(([, owners]) => owners.size === 1).map(([p]) => p))
+
   const books = []
   for (const bookNode of bookMap.values()) {
     const versions = []
@@ -303,7 +320,7 @@ export function groupBookHierarchy(items, { countOf = x => x.count ?? x.total ??
         volumes,
         filterKey: null,
       }
-      versionNode.filterKey = versionFilterKey(versionNode)
+      versionNode.filterKey = versionFilterKey(versionNode, uniquePrefixes)
       versions.push(versionNode)
     }
     versions.sort((a, b) => b.count - a.count || naturalCollator.compare(a.label, b.label))
@@ -318,7 +335,7 @@ export function groupBookHierarchy(items, { countOf = x => x.count ?? x.total ??
       versions,
       filterKey: null,
     }
-    bookOut.filterKey = bookFilterKey(bookOut)
+    bookOut.filterKey = bookFilterKey(bookOut, uniquePrefixes)
     books.push(bookOut)
   }
 
@@ -326,30 +343,34 @@ export function groupBookHierarchy(items, { countOf = x => x.count ?? x.total ??
   return books
 }
 
-/** Build a `/atlas?document=` filter key covering all volumes of one edition, or `null`. */
-export function versionFilterKey(ver) {
+/** Build an exact `/atlas?document=` filter key covering all volumes of one edition, or `null`. */
+export function versionFilterKey(ver, uniquePrefixes = null) {
   const vols = ver?.volumes ?? []
   if (!vols.length) return null
   if (vols.length === 1) return vols[0].id
   const prefixes = new Set(vols.map(v => editionPrefix(v.id)))
   if (prefixes.size === 1) {
     const [prefix] = prefixes
-    if (prefix) return `${prefix}:*`
+    if (prefix && (!uniquePrefixes || uniquePrefixes.has(prefix))) return `${prefix}:*`
+  }
+  if (vols.length <= 16) {
+    const joined = vols.map(v => v.id).join(',')
+    if (joined.length <= 900) return joined
   }
   return null
 }
 
-/** Build a `/atlas?document=` filter key covering all volumes of a book (across all editions). */
-export function bookFilterKey(book) {
+/** Build an exact `/atlas?document=` filter key covering all volumes of a book (across all editions), or `null`. */
+export function bookFilterKey(book, uniquePrefixes = null) {
   if (!book?.versions?.length) return null
   if (book.standalone) return book.versions[0].volumes[0]?.id ?? null
-  const verKeys = book.versions.map(v => v.filterKey ?? versionFilterKey(v))
+  const verKeys = book.versions.map(v => v.filterKey ?? versionFilterKey(v, uniquePrefixes))
   if (verKeys.every(Boolean)) {
-    const unique = [...new Set(verKeys)]
-    const joined = unique.join(',')
-    if (unique.length <= 32 && joined.length <= 900) return joined
+    const tokens = [...new Set(verKeys.flatMap(k => k.split(',')))]
+    const joined = tokens.join(',')
+    if (tokens.length <= 32 && joined.length <= 900) return joined
   }
-  return book.title ? `title:${book.title}` : null
+  return null
 }
 
 /** Resolve a readable label for a book-level or edition-level filter `value`, or `null`. */
