@@ -716,7 +716,7 @@
           remember(HOME_PREVIEW_KEY, { v: 1, items: result.items.slice(0, HOME_FIRST_LIMIT), sample: sample.slice(0, 12) })
         }
       }
-    } catch (e) { if (!closed && id === requestId && e.name !== 'AbortError') { error = e.message; previewing = false } }
+    } catch (e) { if (!closed && id === requestId && e.name !== 'AbortError') error = e.message }
     finally { if (!closed && id === requestId) { loading = false; growing = false } }
   }
   // A page of the books of a gallery grouped by book, the collection's crops and the corpus's together.

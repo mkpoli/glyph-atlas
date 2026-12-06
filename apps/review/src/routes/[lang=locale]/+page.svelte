@@ -30,7 +30,7 @@
 <svelte:head>
   {#if preloadUrls}
     {#each preloadUrls as href (href)}
-      <link rel="preload" as="fetch" {href} crossorigin="use-credentials" />
+      <link rel="preload" as="fetch" {href} crossorigin="anonymous" />
     {/each}
   {/if}
 </svelte:head>
