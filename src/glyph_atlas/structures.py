@@ -273,7 +273,7 @@ def custom(sequence: str) -> Structure:
     """A reader-created 構形 from a written IDS sequence: variation selectors are dropped,
     compatibility ideographs and custom parts are normalized, and approximate or subtracting
     operators are refused. Matches the Worker's `customStructureLabel`."""
-    cleaned = SELECTORS.sub("", unicodedata.normalize("NFC", sequence))
+    cleaned = SELECTORS.sub("", unicodedata.normalize("NFC", sequence.strip()))
     named = representation.typed(cleaned)
     if named.scheme != "ids":
         raise ValueError("Write an ideographic description sequence.")

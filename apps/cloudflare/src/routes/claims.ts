@@ -505,7 +505,7 @@ type StructureSource = NonNullable<Awaited<ReturnType<typeof structureSource>>>;
 /** Validates and normalizes a reader-written 構形 label: variation selectors are dropped, custom
  *  parts and compatibility ideographs are normalized, and approximate/subtracting operators are refused. */
 export function customStructureLabel(raw: string, fail: ClaimTools['fail']): string {
-  const cleaned = literal(raw).replace(SELECTORS, '');
+  const cleaned = raw.trim().normalize('NFC').replace(SELECTORS, '');
   const value = typed(cleaned);
   if (typeof value === 'string') fail(422, PROBLEMS[value]);
   if (value.scheme !== 'ids') fail(422, 'Write an ideographic description sequence.');

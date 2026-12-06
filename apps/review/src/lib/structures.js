@@ -13,7 +13,7 @@ const CUSTOM_POLICY = 'custom-v1'
 /** Validates and hashes a reader-created 構形 from a written IDS sequence, matching the Worker's
  *  `customStructureLabel` and `structureId`. Answers `{ id, label }` or `{ problem }`. */
 export async function customStructure(raw) {
-  const cleaned = (raw ?? '').normalize('NFC').replace(SELECTORS, '')
+  const cleaned = (raw ?? '').trim().normalize('NFC').replace(SELECTORS, '')
   if (!cleaned || unknownParts(cleaned).length) return { problem: 'invalid' }
   const label = spelt(standsFor(cleaned))
   if (!isDescription(label)) return { problem: 'invalid' }
