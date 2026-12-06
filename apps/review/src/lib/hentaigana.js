@@ -20,19 +20,51 @@ const LETTERS = [
 ]
 /** The hentaigana of each kana: `{ letter, jibo }`. */
 export const HENTAIGANA = new Map(LETTERS.map(([kana, pairs]) => [kana, [...pairs].flatMap((c, i, all) => i % 2 ? [] : [{ letter: c, jibo: all[i + 1] }])]))
-const KANA = new Map([...HENTAIGANA].flatMap(([kana, letters]) => letters.map(({ letter }) => [letter, kana])))
+// Encoded katakana variants filed under a hiragana parent in `data/vocab/characters.tsv`.
+const KATAKANA_VARIANT_LIST = [
+  ['い', [{ letter: '𛄠', jibo: null }]],
+  ['う', [{ letter: '𛄢', jibo: null }]],
+  ['え', [{ letter: '𛀀', jibo: null }, { letter: '𛄡', jibo: null }]],
+  ['ね', [{ letter: '𛄧', jibo: '子' }]],
+  ['ゐ', [{ letter: '𛄨', jibo: '井' }]],
+]
+/** The encoded katakana variants of each kana: `{ letter, jibo }`. */
+export const KATAKANA_VARIANTS = new Map(KATAKANA_VARIANT_LIST)
+const toKatakana = hira => String.fromCodePoint(hira.codePointAt(0) + 0x60)
+const toHiragana = char => {
+  const cp = char.codePointAt(0)
+  return cp >= 0x30A1 && cp <= 0x30F6 ? String.fromCodePoint(cp - 0x60) : char
+}
+const isHiraganaLetter = char => {
+  const cp = char.codePointAt(0)
+  return cp >= 0x3041 && cp <= 0x3096
+}
+const KANA = new Map([
+  ...[...HENTAIGANA].flatMap(([kana, letters]) => letters.map(({ letter }) => [letter, kana])),
+  ...[...KATAKANA_VARIANTS].flatMap(([kana, letters]) => letters.map(({ letter }) => [letter, toKatakana(kana)])),
+])
 
-/** A text as ordinary kana: each hentaigana as the kana it is a letter of. */
+/** A text as ordinary kana: each hentaigana as its hiragana, and each katakana variant as its katakana. */
 export const plainKana = text => [...text.normalize('NFC')].map(c => KANA.get(c) ?? c).join('').normalize('NFC')
 
-/** The kana written before the caret, and the letters it may be written with: itself, then its hentaigana.
- *  A voiced kana's are its unvoiced letters, voiced. Null where the kana has no hentaigana. */
+/** The kana written before the caret, and the letters it may be written with: hiragana, katakana,
+ *  katakana variants, then hentaigana. A voiced kana's are its unvoiced letters, voiced. Null where
+ *  the character before the caret is not a kana. */
 export function lettersAt(text, caret) {
   const before = text.slice(0, caret).match(/\P{M}\p{M}*$/u)?.[0]
   if (!before) return null
-  const [base, ...marks] = plainKana(before).normalize('NFD'), found = HENTAIGANA.get(base)
-  if (!found) return null
+  const [rawBase, ...marks] = plainKana(before).normalize('NFD')
+  const base = toHiragana(rawBase)
+  if (!isHiraganaLetter(base)) return null
   const mark = marks.join('')
-  return { from: caret - before.length, to: caret, now: before.normalize('NFC'),
-    letters: [{ letter: (base + mark).normalize('NFC'), jibo: null }, ...found.map(({ letter, jibo }) => ({ letter: letter + mark, jibo }))] }
+  const kata = toKatakana(base)
+  const kataVariants = KATAKANA_VARIANTS.get(base) ?? []
+  const hentaigana = HENTAIGANA.get(base) ?? []
+  const letters = [
+    { letter: (base + mark).normalize('NFC'), jibo: null },
+    { letter: (kata + mark).normalize('NFC'), jibo: null },
+    ...kataVariants.map(({ letter, jibo }) => ({ letter: (letter + mark).normalize('NFC'), jibo })),
+    ...hentaigana.map(({ letter, jibo }) => ({ letter: letter + mark, jibo })),
+  ]
+  return { from: caret - before.length, to: caret, now: before.normalize('NFC'), letters }
 }

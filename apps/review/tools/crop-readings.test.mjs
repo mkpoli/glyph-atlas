@@ -4,7 +4,7 @@ import { afterAll, beforeEach, describe, expect, it, mock } from 'bun:test'
 const request = mock()
 mock.module('../src/lib/client.js', () => ({ request }))
 const { beside, clearReading, cropLine, opening, pressed, readingEntries, rubyLine, setReading, stretch, textParts, lineRubies, openingTranscribed, transcribedEntries, transcribedRubies, readingsElsewhere, rubiesElsewhere, wordElsewhere } = await import('../src/lib/cropReadings.js')
-const { HENTAIGANA, lettersAt, plainKana } = await import('../src/lib/hentaigana.js')
+const { HENTAIGANA, KATAKANA_VARIANTS, lettersAt, plainKana } = await import('../src/lib/hentaigana.js')
 afterAll(() => mock.restore())
 beforeEach(() => request.mockReset())
 
@@ -176,6 +176,20 @@ describe('hentaigana', () => {
     expect(plainKana('𛁈よき')).toBe('しよき')
     expect(plainKana('𛁈゙')).toBe('じ')
     expect(plainKana('シヨ')).toBe('シヨ')
+    expect(plainKana('𛄧𛄨𛀀𛄠𛄡𛄢')).toBe('ネヰエイエウ')
+  })
+  it('include the encoded katakana variants of the character table', () => {
+    const table = new Map()
+    for (const line of readFileSync(new URL('../../../data/vocab/characters.tsv', import.meta.url), 'utf8').split('\n')) {
+      const [point, char, , , kind, , , , jibo, , parent] = line.split('\t')
+      if (line.startsWith('#') || kind !== 'katakana' || point.includes(' ') || !parent || parent.includes(' ')) continue
+      const cp = char.codePointAt(0)
+      if (cp >= 0x30A1 && cp <= 0x30FA) continue
+      const kana = String.fromCodePoint(parseInt(parent.slice(2), 16))
+      if (kana === char) continue
+      table.set(kana, [...table.get(kana) ?? [], { letter: char, jibo: jibo || null }])
+    }
+    expect(Object.fromEntries(KATAKANA_VARIANTS)).toEqual(Object.fromEntries(table))
   })
   it('are the ones of the character table', () => {
     const table = new Map()
@@ -194,16 +208,30 @@ describe('the letters of a kana in a ruby', () => {
     expect(lettersAt('しよ', 1)).toMatchObject({ from: 0, to: 1, now: 'し' })
     const { letters } = lettersAt('しよ', 1)
     expect(letters[0]).toEqual({ letter: 'し', jibo: null })
+    expect(letters[1]).toEqual({ letter: 'シ', jibo: null })
     expect(letters).toContainEqual({ letter: '𛁈', jibo: '志' })
     expect(lettersAt('𛁈よ', 2)).toMatchObject({ from: 0, to: 2, now: '𛁈' })
+    expect(lettersAt('あはセ', 3)).toMatchObject({ from: 2, to: 3, now: 'セ' })
+    expect(lettersAt('あはセ', 3).letters.slice(0, 2)).toEqual([{ letter: 'せ', jibo: null }, { letter: 'セ', jibo: null }])
+  })
+  it('offer katakana variants alongside katakana and hentaigana, and cover kana without hentaigana', () => {
+    const ne = lettersAt('ね', 1)
+    expect(ne.letters.slice(0, 3)).toEqual([{ letter: 'ね', jibo: null }, { letter: 'ネ', jibo: null }, { letter: '𛄧', jibo: '子' }])
+    expect(lettersAt('𛄧', 2)).toMatchObject({ from: 0, to: 2, now: '𛄧' })
+    const e = lettersAt('エ', 1)
+    expect(e.letters.slice(0, 4)).toEqual([{ letter: 'え', jibo: null }, { letter: 'エ', jibo: null }, { letter: '𛀀', jibo: null }, { letter: '𛄡', jibo: null }])
+    const n = lettersAt('ん', 1)
+    expect(n.letters).toEqual([{ letter: 'ん', jibo: null }, { letter: 'ン', jibo: null }])
   })
   it('carry the voicing of the kana', () => {
     const found = lettersAt('じ', 1)
     expect(found.letters[0].letter).toBe('じ')
+    expect(found.letters[1].letter).toBe('ジ')
     expect(found.letters).toContainEqual({ letter: '𛁈\u3099', jibo: '志' })
+    expect(lettersAt('ジ', 1).letters.slice(0, 2)).toEqual([{ letter: 'じ', jibo: null }, { letter: 'ジ', jibo: null }])
     expect(lettersAt('𛁈\u3099', 3)).toMatchObject({ from: 0, to: 3, now: '𛁈\u3099' })
   })
-  it('are none at the start, after a kanji or for a kana with no hentaigana', () => {
+  it('are none at the start, after a kanji or for a non-kana mark', () => {
     expect([lettersAt('し', 0), lettersAt('器', 1), lettersAt('ー', 1)]).toEqual([null, null, null])
   })
 })
