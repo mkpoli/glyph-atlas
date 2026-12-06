@@ -511,6 +511,44 @@ BROKE_LINES: dict[str, tuple[str, ...]] = {
     ),
 }
 BROKE = {lang: lines[0] for lang, lines in BROKE_LINES.items()}
+SLOW_ACK_TOOLS = frozenset({
+    "web_search", "read_page", "github_search", "github_read", "github_item",
+    "site_state", "screenshot_page", "submit_roadmap_iiif",
+})
+WORKING_LINES: dict[str, str] = {
+    "zh-Hant": "收到，大肥魚去查一下，馬上回來～ 🐳",
+    "zh-Hans": "收到，大肥鱼去查一下，马上回来～ 🐳",
+    "ja": "りょーかい、ちょっと調べてくるね～ 🐳",
+    "ko": "알겠어, 잠깐 찾아보고 바로 올게~ 🐳",
+    "vi": "Ok, để mình đi tra một chút rồi quay lại ngay~ 🐳",
+    "en": "On it—let me look that up and get right back to you~ 🐳",
+}
+FAILED_LINES: dict[str, dict[str, str]] = {
+    "retry": {
+        "zh-Hant": "大肥魚剛才卡住了一下，等我緩一會兒再試一次喔 🐳",
+        "zh-Hans": "大肥鱼刚才卡住了一下，等我缓一会儿再试一次喔 🐳",
+        "ja": "ごめん、ちょっと頭が固まっちゃった…少ししたらもう一回試してみるね 🐳",
+        "ko": "미안, 잠깐 멈칫했어… 조금 있다가 다시 해볼게 🐳",
+        "vi": "Xin lỗi, mình vừa bị khựng một chút… lát nữa mình thử lại ngay nhé 🐳",
+        "en": "Sorry, I hit a snag just now—I'll try again in a minute! 🐳",
+    },
+    "issue": {
+        "zh-Hant": "剛才幫你處理 issue 時出錯了，晚點可以再叫我試一次喔 🐳",
+        "zh-Hans": "刚才帮你处理 issue 时出错了，晚点可以再叫我试一次喔 🐳",
+        "ja": "さっき issue の処理でエラーになっちゃった…少ししたらまた声かけてね 🐳",
+        "ko": "방금 이슈 처리하다가 오류가 났어… 조금 있다가 다시 불러줘 🐳",
+        "vi": "Vừa nãy xử lý issue bị lỗi mất rồi… lát nữa gọi mình thử lại nhé 🐳",
+        "en": "Sorry, handling that issue failed just now—feel free to ask me again in a bit! 🐳",
+    },
+    "hard": {
+        "zh-Hant": "剛才出了點小狀況沒能處理好，可以稍後再叫大肥魚一次喔 🐳",
+        "zh-Hans": "刚才出了点小状况没能处理好，可以稍后再叫大肥鱼一次喔 🐳",
+        "ja": "ごめん、エラーでうまく返せなかった…少ししたらまた呼んでね 🐳",
+        "ko": "미안, 오류가 나서 제대로 답하지 못했어… 잠시 후 다시 불러줘 🐳",
+        "vi": "Xin lỗi, gặp lỗi nên mình chưa xử lý được… lát nữa gọi lại nhé 🐳",
+        "en": "Sorry, something went wrong on my end—please try calling me again in a bit! 🐳",
+    },
+}
 # Catching up: a call she could not answer, for want of money or because the model failed, is kept and
 # answered when she can again, as a person scrolls back on waking: one answer for everything missed in a
 # room, one room at a time, and only while the money leaves CATCH_UP_FLOOR for who calls next. A model
@@ -5077,6 +5115,7 @@ class Lookup:
         self.told = False
         self.allow_screenshot = False
         self.allow_roadmap_submit = False
+        self.on_slow: Callable[[str], None] | None = None
         self.pending_images: list[tuple[bytes, str, str, int, int]] = []
         self._screenshots: list[float] = []
         self._roadmap_cache: tuple[float, list[dict[str, str]]] = (0.0, [])
@@ -5201,6 +5240,8 @@ class Lookup:
                 if len(self._used) >= self.per_hour:
                     return {"error": "the lookup budget for this hour is used up; answer without it"}
                 self._used.append(now)
+            if self.on_slow is not None and (name in SLOW_ACK_TOOLS or name.startswith("rare_")):
+                self.on_slow(name)
             result = self._compendium(name.removeprefix("rare_"), args) if name.startswith("rare_") else self._run(name, args)
         except (ModelError, GitHubError, MatrixError, CompendiumError, TypeError, ValueError, KeyError, binascii.Error) as error:
             log.info("lookup %s failed: %s", name, error)
@@ -6246,20 +6287,24 @@ class Bot:
             else:
                 self.chat(room_id, event_id, call, sender)
         except ModelError as error:
+            line = human_message(event, self.user_id, self.config.ignored_senders) or ""
             outcome = self.store.outcome(event_id)
             if outcome is not None and outcome[0] != "started":
                 # She answered; what failed is the issue desk after it.
                 log.warning("the issue desk in %s: %s", room_id, error)
+                self._say_failed(room_id, event_id, line, kind="issue")
                 return
             log.warning("the answer in %s waits: %s", room_id, error)
             self.store.defer(event_id, room_id, sender, 60_000)
             if isinstance(error, SpendError):
-                self._say_broke(room_id, event_id, human_message(event, self.user_id, self.config.ignored_senders) or "")
+                self._say_broke(room_id, event_id, line)
             else:
-                self.matrix.typing(room_id, self.user_id, timeout_ms=0)
+                self._say_failed(room_id, event_id, line, kind="retry")
         except Exception as error:
             log.exception("chatting in %s", room_id)
             self.store.mark_handled(event_id, f"failed: {type(error).__name__}")
+            line = human_message(event, self.user_id, self.config.ignored_senders) or ""
+            self._say_failed(room_id, event_id, line, kind="hard")
 
     def _hold(self, room_id: str, event: dict[str, Any], call: Call, sender: str) -> bool:
         """Keep a call until its caller has stopped writing; false when it is answered at once. A second
@@ -6286,6 +6331,16 @@ class Bot:
         for room in [room for room, held in self._held.items() if room == room_id or (room_id is None and held.due <= now)]:
             held = self._held.pop(room)
             self._take(room, held.event, held.call, held.sender)
+
+    def _say_failed(self, room_id: str, event_id: str, line: str, *, kind: str = "retry") -> None:
+        """Tell a caller when a turn or issue-desk action failed instead of leaving them with silence."""
+        with contextlib.suppress(MatrixError):
+            self.matrix.typing(room_id, self.user_id, timeout_ms=0)
+        for alias in sorted(self.config.aliases, key=len, reverse=True):
+            line = line.replace(alias, "")
+        text = FAILED_LINES[kind][language_of(line)]
+        with contextlib.suppress(MatrixError):
+            self._tell(room_id, event_id, text, tag=f"failed-{kind}")
 
     def _say_broke(self, room_id: str, event_id: str, line: str) -> None:
         """Tell a room that calls her that the money is gone, cycling through varied 'fish is dead'
@@ -7131,6 +7186,20 @@ class Bot:
                 self.lookup.allow_screenshot = direct
                 self.lookup.allow_roadmap_submit = direct
                 self.lookup.pending_images.clear()
+                acked = False
+
+                def ack_working(_tool: str) -> None:
+                    nonlocal acked
+                    if acked or task != "called":
+                        return
+                    acked = True
+                    line = str(events[trigger]["body"]) if trigger is not None else ""
+                    for alias in sorted(self.config.aliases, key=len, reverse=True):
+                        line = line.replace(alias, "")
+                    with contextlib.suppress(MatrixError):
+                        self._tell(room_id, event_id, WORKING_LINES[language_of(line)], tag="working")
+
+                self.lookup.on_slow = ack_working if task == "called" else None
             images = self.pictures(events, 1 if short else IMAGES_VISIT if task == "visit" else IMAGES_CALLED,
                                    lines=min(IMAGE_LINES, len(events) - (trigger or 0)) if task == "visit" else IMAGE_LINES)
             gated = self._gate(task, room_name, room_topic, events, names, trigger=trigger, images=images)
@@ -7213,6 +7282,8 @@ class Bot:
                 self._listen(room_id, sender)
             return act
         finally:
+            if self.lookup is not None:
+                self.lookup.on_slow = None
             if typing_shown and room_id not in self._outbox:
                 with contextlib.suppress(MatrixError):
                     self.matrix.typing(room_id, self.user_id, timeout_ms=0)
@@ -7719,10 +7790,11 @@ class Bot:
         self._tell(room_id, event_id, text)
         self.store.mark_handled(event_id, "opened")
 
-    def _tell(self, room_id: str, event_id: str, text: str) -> None:
+    def _tell(self, room_id: str, event_id: str, text: str, *, tag: str = "") -> None:
         if not text.strip():
             return
-        transaction = "fish-" + hashlib.sha256(event_id.encode()).hexdigest()[:48]
+        seed = f"{tag}:{event_id}" if tag else event_id
+        transaction = "fish-" + hashlib.sha256(seed.encode()).hexdigest()[:48]
         try:
             self._post(room_id, text[:MAX_REPLY], transaction)
         except MatrixError as error:
