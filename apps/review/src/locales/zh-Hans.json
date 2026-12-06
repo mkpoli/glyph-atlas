@@ -1580,5 +1580,9 @@
   "roadmap.propose.note": "备注",
   "roadmap.propose.notePlaceholder": "背景或提议理由（选填）",
   "roadmap.propose.duplicateBook": "已收录于语料库（{key}）。",
-  "roadmap.propose.duplicateSubmission": "已有收录提议：{title}。"
+  "roadmap.propose.duplicateSubmission": "已有收录提议：{title}。",
+  "suggestions.han2ids.detect": "用han2ids识别",
+  "suggestions.han2ids.loading": "正在加载han2ids（{percent}%）…",
+  "suggestions.han2ids.reading": "正在识别字形…",
+  "suggestions.han2ids.failed": "无法用han2ids识别该裁片。"
 }

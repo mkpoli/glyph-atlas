@@ -1,0 +1,107 @@
+// Pure image preprocessing and IDS component extraction for han2ids crop character detection.
+
+export const MODEL_SIZE = 224
+const IDC = /[⿰-⿿㇯〾]/gu
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
+
+/** Otsu threshold over a 256-bin luminance histogram. */
+export function otsu(histogram, total) {
+  if (!total) return 127
+  let sum = 0
+  for (let v = 0; v < 256; v += 1) sum += v * histogram[v]
+  let wb = 0
+  let sb = 0
+  let best = -1
+  let threshold = 127
+  for (let v = 0; v < 256; v += 1) {
+    wb += histogram[v]
+    if (!wb) continue
+    const wf = total - wb
+    if (!wf) break
+    sb += v * histogram[v]
+    const mb = sb / wb
+    const mf = (sum - sb) / wf
+    const between = wb * wf * (mb - mf) ** 2
+    if (between > best) {
+      best = between
+      threshold = v
+    }
+  }
+  return threshold
+}
+
+/** Extract non-operator component characters from an IDS string for component lookup. */
+export function idsComponents(ids) {
+  if (!ids) return ''
+  return ids.replace(IDC, '').replace(/[？?]/g, '')
+}
+
+/**
+ * Convert an RGBA crop image (already resized to fit inside 224x224) into a 3 x 224 x 224
+ * Float32Array tensor normalized to [-1, 1], with border-based polarity inversion, percentile
+ * auto-contrast, and optional Otsu auto-binarization.
+ */
+export function preprocessCropPixels(pixels, width, height, { binarize = true, contrast = true } = {}) {
+  const gray = new Float32Array(width * height)
+  let borderSum = 0
+  let borderCount = 0
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const i = y * width + x
+      const off = i * 4
+      const v = 0.299 * pixels[off] + 0.587 * pixels[off + 1] + 0.114 * pixels[off + 2]
+      gray[i] = v
+      if (x === 0 || y === 0 || x === width - 1 || y === height - 1) {
+        borderSum += v
+        borderCount += 1
+      }
+    }
+  }
+
+  if (borderCount > 0 && borderSum / borderCount < 127) {
+    for (let i = 0; i < gray.length; i += 1) gray[i] = 255 - gray[i]
+  }
+
+  const histogram = () => {
+    const hist = new Uint32Array(256)
+    for (let i = 0; i < gray.length; i += 1) hist[clamp(Math.round(gray[i]), 0, 255)] += 1
+    return hist
+  }
+
+  if (contrast && gray.length) {
+    const hist = histogram()
+    const loCut = Math.floor(gray.length * 0.01)
+    const hiCut = Math.ceil(gray.length * 0.99)
+    let acc = 0
+    let lo = 0
+    let hi = 255
+    for (let v = 0; v < 256; v += 1) { acc += hist[v]; if (acc >= loCut) { lo = v; break } }
+    acc = 0
+    for (let v = 0; v < 256; v += 1) { acc += hist[v]; if (acc >= hiCut) { hi = v; break } }
+    if (hi - lo >= 16 && (lo > 4 || hi < 251)) {
+      const span = hi - lo
+      for (let i = 0; i < gray.length; i += 1) gray[i] = clamp(((gray[i] - lo) / span) * 255, 0, 255)
+    }
+  }
+
+  if (binarize && gray.length) {
+    const th = otsu(histogram(), gray.length)
+    for (let i = 0; i < gray.length; i += 1) gray[i] = gray[i] <= th ? 0 : 255
+  }
+
+  const plane = MODEL_SIZE * MODEL_SIZE
+  const tensor = new Float32Array(3 * plane)
+  tensor.fill(1)
+  const left = Math.floor((MODEL_SIZE - width) / 2)
+  const top = Math.floor((MODEL_SIZE - height) / 2)
+  for (let row = 0; row < height; row += 1) {
+    for (let col = 0; col < width; col += 1) {
+      const normalized = (gray[row * width + col] / 255 - 0.5) / 0.5
+      const target = (top + row) * MODEL_SIZE + left + col
+      tensor[target] = normalized
+      tensor[plane + target] = normalized
+      tensor[2 * plane + target] = normalized
+    }
+  }
+  return tensor
+}

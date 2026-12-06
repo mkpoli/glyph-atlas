@@ -1577,5 +1577,9 @@
   "roadmap.propose.note": "메모",
   "roadmap.propose.notePlaceholder": "참고 정보 또는 제안 이유 (선택 사항)",
   "roadmap.propose.duplicateBook": "이미 말뭉치에 수록되어 있습니다 ({key}).",
-  "roadmap.propose.duplicateSubmission": "이미 제안된 자료입니다: {title}."
+  "roadmap.propose.duplicateSubmission": "이미 제안된 자료입니다: {title}.",
+  "suggestions.han2ids.detect": "han2ids로 판별",
+  "suggestions.han2ids.loading": "han2ids 불러오는 중({percent}%)…",
+  "suggestions.han2ids.reading": "글자 읽는 중…",
+  "suggestions.han2ids.failed": "han2ids로 이 절편을 읽지 못했습니다."
 }

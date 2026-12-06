@@ -1577,5 +1577,9 @@
   "roadmap.propose.note": "備考",
   "roadmap.propose.notePlaceholder": "背景又ハ事由（任意）",
   "roadmap.propose.duplicateBook": "既ニ集成ニ收メラル（{key}）。",
-  "roadmap.propose.duplicateSubmission": "既ニ提案濟：{title}。"
+  "roadmap.propose.duplicateSubmission": "既ニ提案濟：{title}。",
+  "suggestions.han2ids.detect": "han2idsニテ判ズ",
+  "suggestions.han2ids.loading": "han2ids讀込中（{percent}%）…",
+  "suggestions.han2ids.reading": "字形ヲ讀ム…",
+  "suggestions.han2ids.failed": "han2idsニテ讀ミ得ズ。"
 }

@@ -1577,5 +1577,9 @@
   "roadmap.propose.note": "備考",
   "roadmap.propose.notePlaceholder": "背景や提案理由（任意）",
   "roadmap.propose.duplicateBook": "すでにコーパスに収録済みです（{key}）。",
-  "roadmap.propose.duplicateSubmission": "すでに提案済みです：{title}"
+  "roadmap.propose.duplicateSubmission": "すでに提案済みです：{title}",
+  "suggestions.han2ids.detect": "han2idsで判定",
+  "suggestions.han2ids.loading": "han2ids読込中（{percent}%）…",
+  "suggestions.han2ids.reading": "字形を読み取り中…",
+  "suggestions.han2ids.failed": "han2idsで読み取れませんでした。"
 }

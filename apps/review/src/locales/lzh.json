@@ -1579,5 +1579,9 @@
   "roadmap.propose.note": "附記",
   "roadmap.propose.notePlaceholder": "緣由或所據（可略）",
   "roadmap.propose.duplicateBook": "群籍已收（{key}）。",
-  "roadmap.propose.duplicateSubmission": "已有薦者：《{title}》。"
+  "roadmap.propose.duplicateSubmission": "已有薦者：《{title}》。",
+  "suggestions.han2ids.detect": "以han2ids辨之",
+  "suggestions.han2ids.loading": "方載han2ids（{percent}%）…",
+  "suggestions.han2ids.reading": "方辨字形…",
+  "suggestions.han2ids.failed": "han2ids未能辨此截片。"
 }
