@@ -992,6 +992,8 @@
   "structure.take": "將{form}從這裡移出",
   "structure.merge": "併入{structure}",
   "structure.split": "分出{structure}",
+  "structure.create": "新增構形",
+  "structure.unstructured": "近似或減筆記述不能作構形。",
   "grapheme.disputed": "有爭議",
   "grapheme.find": "查找其他字種",
   "grapheme.change": "更換字種",

@@ -2,8 +2,26 @@ import { ids as readIds, structures as readStructures } from './layers.js'
 import { isDescription } from './ids.js'
 import { isSeal } from './cardTiers.js'
 import { sortForms } from './formOffers.js'
+import { standsFor } from '../../../cloudflare/src/representation.ts'
+import { spelt, unknownParts } from '../../../cloudflare/src/customParts.ts'
 
 const HAN = /^\p{Script=Han}/u
+const SELECTORS = /[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu
+const UNSTRUCTURED = /[〾㇯]/u
+const CUSTOM_SCHEME = 'custom-ids'
+const CUSTOM_POLICY = 'custom-v1'
+/** Validates and hashes a reader-created 構形 from a written IDS sequence, matching the Worker's
+ *  `customStructureLabel` and `structureId`. Answers `{ id, label }` or `{ problem }`. */
+export async function customStructure(raw) {
+  const cleaned = (raw ?? '').normalize('NFC').replace(SELECTORS, '')
+  if (!cleaned || unknownParts(cleaned).length) return { problem: 'invalid' }
+  const label = spelt(standsFor(cleaned))
+  if (!isDescription(label)) return { problem: 'invalid' }
+  if (UNSTRUCTURED.test(label)) return { problem: 'unstructured' }
+  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`structure\n${label}\n${CUSTOM_SCHEME}\n${CUSTOM_POLICY}`)))
+  const id = 'st:' + [...bytes].map(byte => byte.toString(16).padStart(2, '0')).join('').slice(0, 32)
+  return { id, label }
+}
 /** How many written values one reading asks for. */
 export const NAMES = 48
 /** A written value that can have a 構形: a Han or small seal character, or a description. */

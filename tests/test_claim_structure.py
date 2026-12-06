@@ -140,3 +140,24 @@ def test_a_structure_folds_into_another_and_its_forms_join_that_group(dataset): 
     fold(client, {"char": "峯"}, {"char": "峰"})
     fold(client, {"char": "峯"}, {"char": "嵐"}, reviewer="bob")
     assert [group["chars"] for group in groups(client, "峰峯嵐")] == [["峰"], ["峯"], ["嵐"]]
+
+
+def test_a_reader_can_create_a_custom_structure_by_label(dataset):  # noqa: F811
+    client = TestClient(create_app(dataset))
+    custom = structures.custom("⿰木𡗗")
+    assert custom.scheme == structures.CUSTOM_SCHEME
+    assert custom.policy == structures.CUSTOM_POLICY
+    # Variation selectors are dropped when creating a custom structure.
+    filed = file(client, "峯", label="⿰木\U000e0100𡗗", replace=True)
+    assert filed["structures"] == [{"structure": custom.id, "label": "⿰木𡗗", "by": ["ann"]}]
+    assert groups(client, "峯") == [{"id": custom.id, "label": "⿰木𡗗", "chars": ["峯"], "claimed": {"峯": ["ann"]}}]
+    # A structure can fold into a custom structure, and a custom structure can fold into another.
+    folded = fold(client, {"char": "峰"}, {"label": "⿰木𡗗"})
+    assert folded == {"structure": BESIDE.id, "replaced": None, "folds_into": {"id": custom.id, "label": "⿰木𡗗", "by": ["ann"]}}
+    another = structures.custom("⿱山丰")
+    assert fold(client, {"label": "⿱山丰"}, {"char": "峰"})["structure"] == another.id
+    # Non-IDS, approximate, subtracting, and malformed labels are refused.
+    file(client, "峯", label="峰", status=422)
+    file(client, "峯", label="〾⿻一乚", status=422)
+    file(client, "峯", label="㇯鸟丶", status=422)
+    file(client, "峯", label="⿰木", status=422)
