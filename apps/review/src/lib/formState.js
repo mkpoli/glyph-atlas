@@ -1,0 +1,23 @@
+import { isUnassigned } from './identity.js'
+
+/** The names a crop's form shows: each form's representation, or each competing one when people
+ *  disagree; empty for a crop nobody has sorted, or one whose candidates were all rejected. */
+export function formNames(form) {
+  return (form?.values ?? []).filter(value => value.text).map(value => value.text)
+}
+
+/** What a crop is built as where no form names its shape (`built_as`): its structures `{ structure, label, by }`
+ *  or states `{ state, by }`, several while people disagree; none once the crop has a form. */
+export const builtAs = crop => formNames(crop?.form).length ? [] : crop?.structure?.values ?? []
+
+/** The state a crop's structure slot holds (`unresolved`), when no form overrides it and the slot is not disputed. */
+export const structureState = crop => {
+  const values = builtAs(crop)
+  return crop?.structure?.status === 'disputed' || values.length !== 1 ? null : values[0]?.state ?? null
+}
+
+/** The form a crop is shown as now: the form the site holds for it, or the character it is written
+ *  as; none while people disagree, while only its structure is given or while nobody has assigned its
+ *  character, so that any form chosen is a claim. */
+export const formOf = crop => crop?.form?.status === 'disputed' || builtAs(crop).length ? ''
+  : formNames(crop?.form)[0] ?? (isUnassigned(crop) ? '' : crop?.written_character ?? crop?.label ?? '')

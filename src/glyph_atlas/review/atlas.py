@@ -720,6 +720,7 @@ class CropStructureEdit(BaseModel):
     head: bool = False
     structure: str | None = Field(default=None, pattern=r"^st:[0-9a-f]{32}$")
     label: str | None = Field(default=None, min_length=1, max_length=640)
+    state: str | None = Field(default=None, min_length=1, max_length=32)
 
 
 class WrittenForEdit(BaseModel):
@@ -1668,7 +1669,8 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
             if edit.crop_version != version:
                 raise HTTPException(409, "This crop was cut again. Reload it.")
         return ledger_call(store.set_crop_structure, key=key, actor=edit.client_id, request=request, crop=unit_id,
-                           crop_version=edit.crop_version, char=edit.char, of=edit.of, head=edit.head, structure=edit.structure, label=edit.label)
+                           crop_version=edit.crop_version, char=edit.char, of=edit.of, head=edit.head, structure=edit.structure,
+                           label=edit.label, state=edit.state)
 
     @api.post("/atlas/forms/{form}/written_for")
     def set_written_for(form: str, edit: WrittenForEdit) -> dict:
