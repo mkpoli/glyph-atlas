@@ -104,9 +104,9 @@ async function build(env: Env, pub: string, counts: Map<number, [number, number]
 }
 
 async function index(env: Env, ctx?: ExecutionContext): Promise<Index> {
-  const { pub, books } = await bookCounts(env);
+  const { pub, books, catalog } = await bookCounts(env);
   if (held?.pub === pub) return held.value;
-  const built = await build(env, pub, books, ctx);
+  const built = catalog ? { pub, books: catalog } : await build(env, pub, books, ctx);
   held = { pub, value: built };
   return built;
 }
