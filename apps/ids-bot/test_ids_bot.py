@@ -113,6 +113,7 @@ def test_reads_the_zi_tools_modifier_after_an_operator():
 
 def test_reads_adjacent_descriptions_without_a_break_between_them():
     assert ids_bot.sequences("⿰木木⿰日曰") == ["⿰木木", "⿰日曰"]
+    assert ids_bot.sequences("大肥魚 順便加下 ⿰土蘇⿰土格𡔔") == ["⿰土蘇", "⿰土格"]
 
 
 def test_needs_a_complete_description():
