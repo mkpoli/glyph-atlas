@@ -136,6 +136,7 @@ function summarizeScope(s: ScopeCounts) {
 // (migration 0031): 0 = cursive (0..1), 1 = unassessed (2..3), 2 = formal (4+ or NULL), matching `groupOf`.
 export const STYLE_GROUP_EXPR = 'CASE WHEN style BETWEEN 0 AND 1 THEN 0 WHEN style BETWEEN 2 AND 3 THEN 1 ELSE 2 END';
 const STYLE_GROUP_INDEX: Record<StyleGroup, number> = { cursive: 0, unassessed: 1, formal: 2 };
+const STYLE_INDEX_GROUP: readonly StyleGroup[] = ['cursive', 'unassessed', 'formal'];
 const STYLE_GROUP_INDICES = [0, 1, 2] as const;
 function styleGroupParam(q: URLSearchParams): StyleGroup | null {
   const value = q.get('style');
@@ -376,18 +377,32 @@ function conditions(f: Filter, skip: { chars?: boolean; book?: boolean; category
 // this way (`glyphsOf`).
 export const BOOK_ROWS = 40000;
 export function bookGlyphsQuery(f: Filter) {
+  const bs = filterBooks(f)!;
   if (f.style) {
     const rest = conditions(f, { book: true, style: true });
-    return { sql: `SELECT count(*) AS n FROM (SELECT kind,char,category,state,quiz,production FROM crops INDEXED BY crop_book_style WHERE book=? AND (${STYLE_GROUP_EXPR})=? AND kind<2 LIMIT ${BOOK_ROWS}) WHERE kind=1${rest.sql}`,
-      values: [f.book!, STYLE_GROUP_INDEX[f.style], ...rest.values] };
+    if (bs.size === 1) {
+      return { sql: `SELECT count(*) AS n FROM (SELECT kind,char,category,state,quiz,production FROM crops INDEXED BY crop_book_style WHERE book=? AND (${STYLE_GROUP_EXPR})=? AND kind<2 LIMIT ${BOOK_ROWS}) WHERE kind=1${rest.sql}`,
+        values: [[...bs][0], STYLE_GROUP_INDEX[f.style], ...rest.values] };
+    }
+    return { sql: `SELECT count(*) AS n FROM (SELECT kind,char,category,state,quiz,production FROM crops INDEXED BY crop_book_style WHERE book IN (SELECT value FROM json_each(?)) AND (${STYLE_GROUP_EXPR})=? AND kind<2 LIMIT ${BOOK_ROWS}) WHERE kind=1${rest.sql}`,
+      values: [JSON.stringify([...bs]), STYLE_GROUP_INDEX[f.style], ...rest.values] };
   }
   const rest = conditions(f, { book: true });
-  const bs = filterBooks(f)!;
   if (bs.size === 1) {
     return { sql: `SELECT count(*) AS n FROM (SELECT kind,char,category,state,quiz,production FROM crops INDEXED BY crop_book_style WHERE book=? AND kind<2 LIMIT ${BOOK_ROWS}) WHERE kind=1${rest.sql}`,
       values: [[...bs][0], ...rest.values] };
   }
   return { sql: `SELECT count(*) AS n FROM (SELECT kind,char,category,state,quiz,production FROM crops INDEXED BY crop_book_style WHERE book IN (SELECT value FROM json_each(?)) AND kind<2 LIMIT ${BOOK_ROWS}) WHERE kind=1${rest.sql}`,
+    values: [JSON.stringify([...bs]), ...rest.values] };
+}
+export function bookGlyphsStylesQuery(f: Filter) {
+  const rest = conditions(f, { book: true, style: true });
+  const bs = filterBooks(f)!;
+  if (bs.size === 1) {
+    return { sql: `SELECT sg, count(*) AS n FROM (SELECT (${STYLE_GROUP_EXPR}) AS sg,kind,char,category,state,quiz,production FROM crops INDEXED BY crop_book_style WHERE book=? AND kind<2 LIMIT ${BOOK_ROWS}) WHERE kind=1${rest.sql} GROUP BY sg`,
+      values: [[...bs][0], ...rest.values] };
+  }
+  return { sql: `SELECT sg, count(*) AS n FROM (SELECT (${STYLE_GROUP_EXPR}) AS sg,kind,char,category,state,quiz,production FROM crops INDEXED BY crop_book_style WHERE book IN (SELECT value FROM json_each(?)) AND kind<2 LIMIT ${BOOK_ROWS}) WHERE kind=1${rest.sql} GROUP BY sg`,
     values: [JSON.stringify([...bs]), ...rest.values] };
 }
 /** The corpus glyphs of a book that a browse filter keeps: counted where the book is small enough to read,
@@ -732,6 +747,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   // The review priorities a crop may hold (`review_priority` gives 0 to 2), and any other a count names.
   const priorities = [...new Set([0, 1, 2, ...cells.flatMap(c => c.priority === null ? [] : [c.priority])])].sort((a, b) => a - b);
   let stages: Stage[], total: number | null, reportedCount = 0;
+  let bookCorpusStyles: Record<StyleGroup, number> | null | undefined = undefined;
   if (flaggedView) {
     // `attention` is every crop waiting for a person, flagged or hard to read; `flagged` the flagged ones.
     // The Flagged view hides crops already looked at in the inspector on `reported=hide`, and counts them.
@@ -806,7 +822,22 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
     const skippedOrHead = (kind: number, f: Filter) => own.filter(row => row.kind === kind && matches(f, row)).length + head.filter(row => row.kind === kind).length;
     let glyphTotal = 0;
     if (corpus) for (const c of glyphs!.cells) if (matches(corpusFilter, { ...c, book: -1, category: null })) glyphTotal += c.n;
-    if (bookGlyphs) glyphTotal += await glyphsOf(env, filter, inBook!, version);
+    if (bookGlyphs) {
+      if (inBook![0] + inBook![1] <= BOOK_ROWS) {
+        const counting = bookGlyphsStylesQuery({ ...filter, style: null });
+        const rows = (await env.ATLAS.prepare(counting.sql).bind(...counting.values).all<{ sg: number; n: number }>()).results;
+        const grouped = emptyStyles();
+        for (const row of rows) {
+          const name = STYLE_INDEX_GROUP[row.sg];
+          if (name) grouped[name] += row.n;
+        }
+        bookCorpusStyles = grouped;
+        glyphTotal += filter.style ? grouped[filter.style] : STYLE_NAMES.reduce((sum, name) => sum + grouped[name], 0);
+      } else {
+        bookCorpusStyles = null;
+        glyphTotal += await glyphsOf(env, filter, inBook!, version);
+      }
+    }
     total = only ? null : head.length + claimed.length + listedCount(filter) - left - skippedOrHead(0, filter) + (corpus ? glyphTotal - skippedOrHead(1, corpusFilter) : bookGlyphs ? glyphTotal : 0);
   }
   const dealt = wantsRows ? await page(env, stages, start(seed), cursor, limit, exclude) : { ids: [], next: null };
@@ -826,13 +857,14 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
     : null;
   // Counts by style group for the current browse filter (excluding style itself), when the publication carries them.
   let styles: Record<StyleGroup, number> | null = null;
-  if (!review && cells.every(c => c.style !== null)) {
+  if (!review && cells.every(c => c.style !== null) && bookCorpusStyles !== null) {
     const byStyle = emptyStyles();
     const unstyled: Filter = { ...filter, style: null, state: flaggedView ? null : wantedState };
     for (const c of cells) {
       if (flaggedView && c.state !== 2 && c.state !== 4) continue;
       if (c.style && matches(unstyled, c)) byStyle[c.style] += c.n;
     }
+    if (bookCorpusStyles) for (const name of STYLE_NAMES) byStyle[name] += bookCorpusStyles[name];
     styles = Object.fromEntries(STYLE_NAMES.map(name => [name, Math.max(0, byStyle[name])])) as Record<StyleGroup, number>;
   }
   // Dealing suspects alone, a round's characters are those with any, each counting the crops the classifier doubts.
