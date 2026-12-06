@@ -14,7 +14,11 @@
   const currentLabel = $derived(item?.written_character ?? item?.label ?? '')
 
   function open(event, targetId) {
-    if (disabled || !onvisit || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+    if (disabled) {
+      event.preventDefault()
+      return
+    }
+    if (!onvisit || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
     event.preventDefault()
     onvisit(targetId)
   }
@@ -25,7 +29,8 @@
     <div class="neighbor-strip">
       {#each previous as entry (entry.id)}
         <a class="neighbor-tile" href={cropAddress(entry.id)} class:disabled={disabled}
-          onpointerenter={() => prefetchCrop(entry.id)} onfocus={() => prefetchCrop(entry.id)}
+          aria-disabled={disabled ? 'true' : undefined} tabindex={disabled ? -1 : undefined}
+          onpointerenter={() => !disabled && prefetchCrop(entry.id)} onfocus={() => !disabled && prefetchCrop(entry.id)}
           onclick={e => open(e, entry.id)}>
           <span class="neighbor-thumb">{#if entry.image}<Glyph item={entry} alt="" />{:else}<span class="neighbor-blank"></span>{/if}</span>
           <span class="neighbor-label" lang="ja">{#if entry.label}<ScriptText text={entry.label} titled={false} />{:else}—{/if}</span>
@@ -37,7 +42,8 @@
       </span>
       {#each next as entry (entry.id)}
         <a class="neighbor-tile" href={cropAddress(entry.id)} class:disabled={disabled}
-          onpointerenter={() => prefetchCrop(entry.id)} onfocus={() => prefetchCrop(entry.id)}
+          aria-disabled={disabled ? 'true' : undefined} tabindex={disabled ? -1 : undefined}
+          onpointerenter={() => !disabled && prefetchCrop(entry.id)} onfocus={() => !disabled && prefetchCrop(entry.id)}
           onclick={e => open(e, entry.id)}>
           <span class="neighbor-thumb">{#if entry.image}<Glyph item={entry} alt="" />{:else}<span class="neighbor-blank"></span>{/if}</span>
           <span class="neighbor-label" lang="ja">{#if entry.label}<ScriptText text={entry.label} titled={false} />{:else}—{/if}</span>

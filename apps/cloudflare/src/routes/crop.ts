@@ -16,6 +16,7 @@ import { cropReadingsFromSlots, READING_PREDICATES } from '../cropReadings';
 import { lineRubies } from '../lineRubies';
 import { keyHeads, RUN_MAX } from '../ledger';
 import { MARKS, codePoints, cropVersion, cropVersions, foundCrop, hydrateCrop, recordIssue, recordQuery, recordState, type FoundCrop, type RecordRow } from '../cropRecords';
+import { readRecords, recordKey, type RecordPointer } from '../records';
 
 type Json = Record<string, any>;
 const json = (value: unknown, status = 200, headers: HeadersInit = {}) => Response.json(value, {
@@ -87,21 +88,44 @@ export const nextCropsQuery = (reach = CONTEXT_REACH) => `SELECT c.id,g.text AS 
 type ContextRow = { id: number; label: string | null };
 type ContextCrop = { id: string; label: string | null; image: string | null; tone: string | null; image_size: [number, number] | null };
 type ContextCrops = { previous: ContextCrop[]; next: ContextCrop[] };
-const formatContextCrops = (prev: ContextRow[], next: ContextRow[], pageBundle: { bySlot: Map<number, Json> } | null): ContextCrops | null => {
-  const toItem = (row: ContextRow): ContextCrop => {
+const placePointer = (place: unknown): RecordPointer | null =>
+  Array.isArray(place) && place.length === 3 ? { object: place[0], offset: place[1], size: place[2] } : null;
+async function buildContextCrops(
+  env: Env,
+  found: FoundCrop,
+  prev: ContextRow[],
+  next: ContextRow[],
+  pageBundle: { bySlot: Map<number, Json> } | null,
+  ctx?: ExecutionContext,
+): Promise<ContextCrops | null> {
+  const pointers: RecordPointer[] = [];
+  for (const row of [...prev, ...next]) {
     const entry = pageBundle?.bySlot.get(slotOf(row.id));
+    if (entry?.retired) continue;
+    const pointer = placePointer(entry?.record_place);
+    if (pointer) pointers.push(pointer);
+  }
+  const records = pointers.length ? await readRecords(env, pointers, ctx) : null;
+  const sourcePageId = found.row.kind === 1 ? (found.record?.source?.page_id ?? null) : null;
+  const toItem = (row: ContextRow): ContextCrop | null => {
+    const entry = pageBundle?.bySlot.get(slotOf(row.id));
+    if (entry?.retired) return null;
+    const pointer = placePointer(entry?.record_place);
+    const rec = pointer ? records?.get(recordKey(pointer)) ?? null : null;
+    if (sourcePageId !== null && rec?.source?.page_id !== sourcePageId) return null;
+    const base = rec ?? entry;
     return {
       id: publicId(row.id),
-      label: row.label ?? entry?.label ?? null,
-      image: entry?.image ?? null,
-      tone: entry?.tone ?? null,
-      image_size: entry?.image_size ?? null,
+      label: row.label ?? base?.written_character ?? base?.label ?? null,
+      image: base?.image ?? null,
+      tone: base?.tone ?? null,
+      image_size: base?.image_size ?? null,
     };
   };
-  const previous = [...prev].reverse().map(toItem);
-  const following = next.map(toItem);
+  const previous = [...prev].reverse().map(toItem).filter((item): item is ContextCrop => item !== null);
+  const following = next.map(toItem).filter((item): item is ContextCrop => item !== null);
   return previous.length || following.length ? { previous, next: following } : null;
-};
+}
 type Prefetched = { slots: Json[]; styles: string[]; events?: Json[]; assertions?: Json[]; prevRows?: ContextRow[]; nextRows?: ContextRow[]; dates?: { document: string | null; value: Json } };
 /** A crop's record for its inspector, with its grapheme, form, structure, reading, word, book's dates and the claims they
  *  rest on. A grapheme claim that holds names the grapheme the crop is filed under, and `own_grapheme` is its character's. */
@@ -144,7 +168,7 @@ export async function inspected(env: Env, found: FoundCrop, ctx?: ExecutionConte
   // A claim of a key of its character's own grapheme, made before the two joined, reads it as no other. A record that
   // names no grapheme is of its character's.
   const character = found.record.grapheme ?? codePoints(found.record.written_character ?? found.record.label ?? '');
-  const [forms, structures, readings, words, transcribed, resolvedDates, heads, changes, pageBundle] = await Promise.all([
+  const [forms, structures, readings, words, transcribed, resolvedDates, heads, changes, contextCrops] = await Promise.all([
     cropFormsFromSlots(env, slots.filter(r => r.predicate === 'has_form')),
     cropStructuresFromSlots(env, slots.filter(r => r.predicate === 'built_as')),
     cropReadingsFromSlots(env, slots.filter(r => READING_SET.has(r.predicate))),
@@ -154,9 +178,10 @@ export async function inspected(env: Env, found: FoundCrop, ctx?: ExecutionConte
     dates ? Promise.resolve(dates) : bookDates(env, document),
     filed ? keyHeads(env, [filed, character]) : Promise.resolve(null),
     cropChangesFromRows(env, events as any, assertions as any),
-    prevRows.length || nextRows.length ? bundle(env, pageOf(id), found.row.rev) : Promise.resolve(null),
+    prevRows.length || nextRows.length
+      ? bundle(env, pageOf(id), found.row.rev).then(pageBundle => buildContextCrops(env, found, prevRows, nextRows, pageBundle, ctx))
+      : Promise.resolve(null),
   ]);
-  const contextCrops = formatContextCrops(prevRows, nextRows, pageBundle);
   const own = heads && (heads.get(filed!) === heads.get(character) ? filed : heads.get(character));
   const record = { ...found.record, ...(filed ? { grapheme: filed, own_grapheme: own } : {}), grapheme_claim: claim, form: forms.get(id) ?? null,
     structure: structures.get(id) ?? null, reading: readings.get(id) ?? null, word: words.get(id) ?? null,
