@@ -68,6 +68,7 @@ export const STAGES = [
       { edition: '金刻本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY000526 新修絫音引證群籍玉篇 十二冊 金邢準撰 金刻本.pdf'), source: 'yupian-jin', status: 'published' }] },
     { title: '大廣益會玉篇', by: '顧野王撰、孫強增字、陳彭年等重修', credit: '千千结', editions: [
       { edition: '宋刊本（元版補刻，三冊，慶應斯道文庫影印）', holder: '宮内庁書陵部', href: 'https://db2.sido.keio.ac.jp/kanseki/bib_detail?bibid=043739', source: 'yupian-shoryobu', credit: '玄晖allen', status: 'published' },
+      { edition: '宋刊本（殘本）', holder: NAJ, credit: '千千结', status: 'planned' },
       { edition: '欽定四庫全書薈要本（清乾隆間摛藻堂寫本影印，三十卷，七冊）', holder: '', href: commons('玉篇卷一~卷三.pdf'), source: 'yupian-songben', status: 'published' },
       { edition: '清康熙四十三年（1704）序張氏澤存堂刊本', holder: '東京大學東洋文化研究所', href: commons('IOC.UTokyo-000112_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷首.pdf'), source: 'yupian-zecuntang', credit: '玄晖allen', status: 'published' },
       { edition: '元延祐二年（1315）圓沙書院刻本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY000524 大廣益會玉篇 六冊 南朝·梁顧野生撰 唐孫強增字 宋陳彭年等重修 元延祐二年圓沙書院刻本.pdf'), source: 'yupian-yuan', status: 'published' },
@@ -121,6 +122,15 @@ export const STAGES = [
       { edition: '十卷（十冊）', holder: '浙江圖書館', href: commons('ZJLib-6264eb840aa54158f3941151-1 重校經史海篇直音十卷 第1冊.pdf'), status: 'planned' }] },
     { title: '重校全補海篇直音', credit: '玄晖allen', editions: [
       { edition: '十二卷首三卷；附新集背篇列部之字一卷（六冊）', holder: '浙江圖書館', href: commons('ZJLib-6264eb860aa54158f3941167-1 重校全補海篇直音十二卷首三卷；附新集背篇列部之字一卷 第1冊.pdf'), status: 'planned' }] },
+    { title: '翰林重攷字義韻律大版海篇', credit: '千千结', editions: [] },
+    { title: '海篇羣玉', credit: '千千结', editions: [] },
+    { title: '重校古本五音類聚四聲切韻直音海篇大全', credit: '千千结', editions: [] },
+    { title: '刻太古遺蹤海篇集韻大全', credit: '千千结', editions: [] },
+    { title: '玉堂釐正字義韻律海篇心鏡', credit: '千千结', editions: [] },
+    { title: '翰林筆削字義韻律鰲頭海篇心鏡', credit: '千千结', editions: [] },
+    { title: '鼎鍥木天考正鼇頭海篇栖鵠', credit: '千千结', editions: [] },
+    { title: '鼎刻台閣攷正遵古韻律海篇大成', credit: '千千结', editions: [] },
+    { title: '新鍥閣老台山葉先生訂釋龍頭切韻海篇心鏡', credit: '千千结', editions: [] },
     { title: '直音篇', by: '章黼', credit: '千千结', editions: [
       { edition: '明成化十七年（1481）刻，嘉靖二十四年、萬曆九年遞修本', holder: HYL, href: harvard(2530911), status: 'planned' },
       { edition: '明萬曆六年（1578）資政左室刊本', holder: NAJ, href: naj(1071459), credit: '玄晖allen', status: 'planned' }] },
@@ -136,6 +146,16 @@ export const STAGES = [
       { edition: '合併字學集韻 明刻本（館藏著錄作明嘉靖間）', holder: NLC, href: commons('NLC892-CBM0512-368901 合併字學集韻 十卷 一卷聲領率譜一卷 第1冊.pdf'), status: 'planned' }] },
     { title: '音韻正訛', by: '孫耀', credit: '千千结', editions: [
       { edition: '明刊本（二冊）', holder: NAJ, href: naj(1071462), credit: '玄晖allen', status: 'planned' }] },
+    { title: '書學正韻', by: '楊桓', credit: '千千结', editions: [] },
+    { title: '同文備考', by: '王應電', credit: '千千结', editions: [] },
+    { title: '古文奇字', by: '朱謀㙔', credit: '千千结', editions: [] },
+    { title: '俗書刊誤', by: '焦竑', credit: '千千结', editions: [] },
+    { title: '字義總略', by: '顧起元', credit: '千千结', editions: [] },
+    { title: '音韻日月燈', by: '呂維祺', credit: '千千结', editions: [] },
+    { title: '字韻合璧', credit: '千千结', editions: [] },
+    { title: '字孳補', credit: '千千结', editions: [] },
+    { title: '古今韻略', by: '邵長蘅', credit: '千千结', editions: [] },
+    { title: '古今通韻', by: '毛奇齡', credit: '千千结', editions: [] },
     { title: '字彙', by: '梅膺祚', credit: '千千结', editions: [
       { edition: '明萬曆四十三年（1615）刊本', holder: HYL, href: harvard(3964984), source: 'zihui-hyl', status: 'published' },
       { edition: '明刊清印本（十四冊）', holder: NAJ, href: commons('NAJDA-278-0100_字彙1.pdf'), source: 'zihui-naj', status: 'published' },
@@ -146,8 +166,10 @@ export const STAGES = [
       { edition: '清畏堂 清康熙間刻本', holder: NLC, href: archive('nlc-892-312002104797-327428'), source: 'zhengzitong-nlc', status: 'published' }] },
     { title: '爾雅', editions: [] },
     { title: '方言', by: '揚雄', editions: [] },
+    { title: '方言疏證', by: '戴震', credit: '千千结', editions: [] },
     { title: '釋名', by: '劉熙', editions: [] },
     { title: '廣雅', by: '張揖', editions: [] },
+    { title: '駢雅訓纂', by: '朱謀㙔撰、魏茂林訓纂', credit: '千千结', editions: [] },
     { title: '經典釋文', by: '陸德明', editions: [] },
     { title: '一切經音義', by: '玄應', editions: [] },
     { title: '一切經音義', by: '慧琳', editions: [] },
@@ -160,6 +182,10 @@ export const STAGES = [
     { title: '說文解字繫傳', by: '徐鍇', credit: '玄晖allen', editions: [
       { edition: '小徐本 述古堂抄本前三十卷配殘宋本後十卷', holder: '', status: 'planned' },
       { edition: '說文解字繫傳通釋四十卷', holder: '國立公共資訊圖書館', href: commons('NLPI-31120002350113 說文解字繫傳通釋(一); 40卷.pdf'), status: 'planned' }] },
+    { title: '說文長箋', by: '趙宧光', credit: '千千结', editions: [] },
+    { title: '說文通詁', credit: '千千结', editions: [] },
+    { title: '說文解字攷異', credit: '千千结', editions: [] },
+    { title: '說文解字注', by: '段玉裁', credit: '千千结', editions: [] },
     { title: '重刊許氏說文解字五音韻譜', by: '李燾', credit: '玄晖allen', editions: [
       { edition: '宋刻元明遞修本（中國書店藏）', holder: '中國書店', status: 'planned' },
       { edition: '重刊許氏說文解字五音韻譜（十二卷）', holder: PKU, href: commons('CADAL02046041 重刊許氏說文解字五音韻譜（一）.djvu'), status: 'planned' }] },
