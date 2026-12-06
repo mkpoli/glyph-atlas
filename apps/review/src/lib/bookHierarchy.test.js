@@ -97,4 +97,29 @@ describe('bookHierarchy', () => {
     expect(tree[0].versions[0].label).toBe('明萬曆二十五年滋蘭館刊本，國立公文書館（內閣文庫）藏')
     expect(tree[0].versions[0].volumes.map(v => v.label)).toEqual(['雅余１', '雅余２'])
   })
+
+  it('handles unclosed outer parens ending with a closed inner pair', () => {
+    expect(splitTrailingParens('書名卷一（清康熙五年（1666）')).toEqual({
+      head: '書名卷一',
+      inner: '清康熙五年（1666）',
+    })
+  })
+
+  it('splits volumes without edition parens even without whitespace', () => {
+    const tree = groupBookHierarchy([
+      { id: 'book-a:1', title: '書名卷一', count: 10 },
+      { id: 'book-a:2', title: '書名卷二', count: 20 },
+    ])
+    expect(tree).toHaveLength(1)
+    expect(tree[0].title).toBe('書名')
+    expect(tree[0].versions[0].volumes.map(v => v.label)).toEqual(['卷一', '卷二'])
+  })
+
+  it('does not sort generic catalogue IDs by numeric item ID', () => {
+    const tree = groupBookHierarchy([
+      { id: 'hl:202', title: '諸士系譜　巻之2', count: 10 },
+      { id: 'hl:900', title: '諸士系譜　巻之1', count: 10 },
+    ])
+    expect(tree[0].versions[0].volumes.map(v => v.label)).toEqual(['巻之1', '巻之2'])
+  })
 })

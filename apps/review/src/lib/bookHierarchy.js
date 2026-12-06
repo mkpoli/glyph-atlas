@@ -36,26 +36,9 @@ const GENERIC_PREFIXES = new Set(['hl', 'hk', 'hng', 'codh', 'ws', 'ndl', 'nlk',
 /**
  * Split balanced trailing full-width parentheses `HEAD（INNER）` -> `{ head, inner }`,
  * handling nested `（…）` inside `INNER` (e.g. `清康熙五年（1666）刊本（十二冊），…`)
- * as well as an unclosed trailing `HEAD（INNER` (e.g. truncated catalogue titles).
+ * as well as an unclosed trailing `HEAD（INNER` (even if `INNER` ends with a closed inner pair).
  */
 export function splitTrailingParens(text) {
-  if (text.endsWith('）')) {
-    let depth = 0
-    for (let i = text.length - 1; i >= 0; i -= 1) {
-      const ch = text[i]
-      if (ch === '）') depth += 1
-      else if (ch === '（') {
-        depth -= 1
-        if (depth === 0) {
-          const head = text.slice(0, i).trim()
-          const inner = text.slice(i + 1, -1).trim()
-          return head && inner ? { head, inner } : null
-        }
-      }
-    }
-    return null
-  }
-  // Fallback for an unclosed outer `（` at the tail (e.g. `雅余 雅余１（明萬曆二十五年…藏`).
   let depth = 0
   let openAt = -1
   for (let i = 0; i < text.length; i += 1) {
@@ -65,10 +48,16 @@ export function splitTrailingParens(text) {
       depth += 1
     } else if (ch === '）' && depth > 0) {
       depth -= 1
-      if (depth === 0) openAt = -1
+      if (depth === 0 && i < text.length - 1) openAt = -1
     }
   }
-  if (depth > 0 && openAt > 0) {
+  if (openAt <= 0) return null
+  if (depth === 0 && text.endsWith('）')) {
+    const head = text.slice(0, openAt).trim()
+    const inner = text.slice(openAt + 1, -1).trim()
+    return head && inner ? { head, inner } : null
+  }
+  if (depth > 0) {
     const head = text.slice(0, openAt).trim()
     const inner = text.slice(openAt + 1).trim()
     return head && inner ? { head, inner } : null
@@ -156,6 +145,16 @@ export function parseBookEntry(item) {
     }
   }
 
+  const volMatch = VOLUME_SPLIT.exec(raw)
+  if (volMatch?.groups?.book && volMatch.groups.volume) {
+    return {
+      book: volMatch.groups.book.trim(),
+      version: '',
+      versionKey: prefix || '',
+      volume: volMatch.groups.volume.trim(),
+    }
+  }
+
   const spaced = SPACE_VOLUME_SPLIT.exec(raw)
   if (spaced?.groups?.book && spaced.groups.volume) {
     return {
@@ -171,9 +170,9 @@ export function parseBookEntry(item) {
 
 const naturalCollator = new Intl.Collator('ja', { numeric: true })
 
-/** Numeric trailing volume index from an id like `guangyun-naj:4` -> `4`, else `null`. */
+/** Numeric trailing volume index for edition-scoped IDs (e.g. `guangyun-naj:4` -> `4`), else `null`. */
 function numericSuffix(id) {
-  if (typeof id !== 'string') return null
+  if (typeof id !== 'string' || !editionPrefix(id)) return null
   const colon = id.lastIndexOf(':')
   if (colon < 0) return null
   const tail = id.slice(colon + 1)
