@@ -121,24 +121,21 @@
 {/snippet}
 
 {#if items?.length}
-  <section class="line-strip" bind:this={root} aria-label={t('line.title')}>
-    <div class="line-heading">
-      <h3>{t('line.title')}</h3>
-      {#if !shift}<button type="button" class="quiet-link" disabled={busy || disabled} onclick={begin}>{t('line.shift')}</button>{/if}
-    </div>
-    <!-- Reading order runs along the strip whichever way the line is written on the page. -->
-    <ul class="line-boxes" style:--boxes={items.length} onkeydown={keydown}>
-      {#each items as item (item.id)}
-        {@const step = steps.get(item.offset)}
-        <li class:here={item.offset === 0} class:source={shift?.offset === item.offset} class:changing={step && !step.kept} class:blank={step?.blank} class:marked={shift?.blanks.has(item.offset)} class:redrawn={shift?.boxes[item.offset]} class:editing={editing === item.offset}>
-          {#if shift}
+  <section class="line-strip" class:active={Boolean(shift)} bind:this={root} aria-label={t('line.title')}>
+    {#if shift}
+      <div class="line-heading">
+        <h3>{t('line.title')}</h3>
+      </div>
+      <!-- Reading order runs along the strip whichever way the line is written on the page. -->
+      <ul class="line-boxes" style:--boxes={items.length} onkeydown={keydown}>
+        {#each items as item (item.id)}
+          {@const step = steps.get(item.offset)}
+          <li class:here={item.offset === 0} class:source={shift?.offset === item.offset} class:changing={step && !step.kept} class:blank={step?.blank} class:marked={shift?.blanks.has(item.offset)} class:redrawn={shift?.boxes[item.offset]} class:editing={editing === item.offset}>
             <button type="button" data-offset={item.offset} disabled={busy || disabled} aria-pressed={shift.tool === 'blank' ? shift.blanks.has(item.offset) : shift.tool === 'box' ? editing === item.offset : shift.offset === item.offset}
               aria-label={item.offset === 0 ? t('line.here', { label: item.label ?? '' }) : t('line.box', { label: item.label ?? '' })} onclick={() => pick(item)}>{@render face(item)}</button>
-          {:else}<div aria-current={item.offset === 0 ? 'true' : undefined}>{@render face(item)}</div>{/if}
-        </li>
-      {/each}
-    </ul>
-    {#if shift}
+          </li>
+        {/each}
+      </ul>
       <p class="line-hint" role="status">{#if shift.offset == null}{t('line.pick')}{:else if !count}{t('line.same')}{:else}{t('line.preview', { count })}{#if plan.steps.some(step => step.kept)}{' '}{t('line.kept')}{/if}{/if}</p>
       <div class="line-tools">
         <span class="line-trim"><span>{t('line.start')}</span>
@@ -163,6 +160,10 @@
         <button type="button" class="quiet-link" disabled={busy} onclick={stop}>{t('common.cancel')}</button>
         <button type="button" class="primary" disabled={busy || disabled || !count} onclick={save}>{busy ? t('common.saving') : t('line.save', { count })}</button>
       </div>
+    {:else}
+      <div class="line-heading">
+        <button type="button" class="quiet-link" disabled={busy || disabled} onclick={begin}>{t('line.shift')}</button>
+      </div>
     {/if}
     {#if error}<p class="line-error" role="alert">{error}</p>{/if}
     {#if notice}<p class="line-note" role="status">{notice}</p>{/if}
@@ -170,7 +171,8 @@
 {/if}
 
 <style>
-  .line-strip{margin:18px 0 0}
+  .line-strip{margin:10px 0 0}
+  .line-strip.active{margin-top:18px}
   .line-heading{display:flex;align-items:baseline;justify-content:space-between;gap:12px;min-height:22px}
   .line-heading h3{margin:0;font-size:12px;font-weight:500;color:var(--muted)}
   .line-boxes{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:repeat(var(--boxes),minmax(0,72px));justify-content:start;gap:4px}
