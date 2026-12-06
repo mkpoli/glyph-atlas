@@ -849,6 +849,7 @@
   "account.overline": "計定",
   "account.signOut": "로그아웃",
   "account.name.title": "表示 이름",
+  "account.name.rename": "이름 變更",
   "account.name.hint": "編輯 記錄에서 내 檢討 옆에 表示되며, 各 配布本에 寄與者로 表記되는 이름입니다.",
   "account.name.save": "貯藏",
   "account.name.saved": "表示 이름을 貯藏했습니다.",

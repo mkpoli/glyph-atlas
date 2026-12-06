@@ -1,5 +1,5 @@
 <script>
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { goto } from '$app/navigation'
   import { addPasskey, authClient, deviceName, passkeys } from '../lib/auth.js'
   import { useSession } from '../lib/session.svelte.js'
@@ -14,7 +14,7 @@
   import Switch from '$components/Switch.svelte'
   const session = useSession()
   const NAMES = { github: 'GitHub', google: 'Google', discord: 'Discord', line: 'LINE', kakao: 'Kakao' }
-  let name = $state(''), accounts = $state([]), keys = $state([]), sessions = $state([]), current = $state('')
+  let name = $state(''), renaming = $state(false), nameInput = $state(null), accounts = $state([]), keys = $state([]), sessions = $state([]), current = $state('')
   let connected = $state({}), standing = $state(null), awards = $state([]), level = $state(null), proposedDocs = $state([]), loaded = $state(false), busy = $state(''), error = $state(''), notice = $state(''), canPasskey = $state(false), email = $state('')
   const user = $derived(session.state.user)
   const prefs = $derived(preferences())
@@ -106,7 +106,20 @@
   const pictureFrom = $derived(!session.state.user?.image ? 'initial' : session.state.user.image.startsWith('/api/avatars/') ? 'upload'
     : session.state.user.image.includes('gravatar.com') ? 'gravatar' : session.state.user.image.includes('avatars.githubusercontent.com') ? 'github'
     : pictured.find(provider => connected[provider]?.image === session.state.user.image) ?? 'other')
-  const rename = event => { event.preventDefault(); return act('name', async client => { const r = await client.updateUser({ name: name.trim() }); await session.refresh(); return r }, t('account.name.saved')) }
+  function startRename() {
+    name = user?.name ?? ''
+    renaming = true
+    tick().then(() => { nameInput?.focus(); nameInput?.select() })
+  }
+  function cancelRename() {
+    renaming = false
+    name = user?.name ?? ''
+  }
+  const rename = async event => {
+    event.preventDefault()
+    await act('name', async client => { const r = await client.updateUser({ name: name.trim() }); await session.refresh(); return r }, t('account.name.saved'))
+    if (!error) renaming = false
+  }
   const link = provider => act(provider, client => client.linkSocial({ provider, callbackURL: location.pathname }))
   const unlink = provider => act(provider, client => client.unlinkAccount({ accountId: accounts.find(account => account.providerId === provider).id }))
   const addKey = () => act('add', client => addPasskey(client), t('account.passkeys.added'))
@@ -142,7 +155,22 @@
   {:else}
     <header class="account-head">
       <span class="avatar large" aria-hidden="true">{#if session.state.user.image}<img src={session.state.user.image} alt="" />{:else}{user.name.slice(0, 1).toUpperCase()}{/if}</span>
-      <div><p class="overline">{t('account.overline')}</p><h1>{user.name}</h1>{#if email && !email.endsWith('.invalid')}<p class="account-email">{email}</p>{/if}</div>
+      <div>
+        <p class="overline">{t('account.overline')}</p>
+        {#if renaming}
+          <form class="account-inline-rename" onsubmit={rename}>
+            <input bind:this={nameInput} bind:value={name} maxlength="64" aria-label={t('account.name.title')} onkeydown={e => { if (e.key === 'Escape') cancelRename() }} />
+            <button type="submit" class="primary" disabled={busy === 'name' || !name.trim() || name.trim() === user.name}>{t('account.name.save')}</button>
+            <button type="button" class="quiet-link" disabled={busy === 'name'} onclick={cancelRename}>{t('common.cancel')}</button>
+          </form>
+        {:else}
+          <div class="account-name-row">
+            <h1>{user.name}</h1>
+            <button type="button" class="quiet-link account-rename-btn" onclick={startRename}>{t('account.name.rename')}</button>
+          </div>
+        {/if}
+        {#if email && !email.endsWith('.invalid')}<p class="account-email">{email}</p>{/if}
+      </div>
       <button class="account-sign-out" onclick={signOut}>{t('account.signOut')}</button>
     </header>
     {#if error}<p class="error-message" role="alert">{error}</p>{/if}
@@ -330,8 +358,13 @@
   .account-head h1 { font-size: 28px; font-weight: 500; letter-spacing: -.6px; margin-top: 4px; }
   .account-email { font-size: 12px; color: var(--muted); margin-top: 4px; }
   .account-sign-out { margin-left: auto; font-size: 12px; white-space: nowrap; }
-  .account-head > div { min-width: 0; }
+  .account-head > div { min-width: 0; flex: 1; }
   .account-head h1 { overflow-wrap: anywhere; }
+  .account-name-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; }
+  .account-rename-btn { font-size: 12px; white-space: nowrap; }
+  .account-inline-rename { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .account-inline-rename input { min-width: 0; flex: 1 1 160px; max-width: 260px; font-size: 15px; padding: 6px 10px; }
+  .account-inline-rename .primary { gap: 0; padding: 7px 14px; font-size: 12px; }
   @media (max-width: 700px) { .account-head { gap: 14px; } .account-head h1 { font-size: 22px; } .avatar.large { width: 44px; height: 44px; } }
   .account-card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 22px 24px; }
   .account-guest { max-width: 440px; width: 100%; margin: 20px auto; padding: 34px 32px 26px; }

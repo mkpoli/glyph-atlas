@@ -881,6 +881,7 @@
   "account.overline": "アカウント",
   "account.signOut": "サインアウト",
   "account.name.title": "表示名",
+  "account.name.rename": "名前を変更",
   "account.name.hint": "履歴でレビューの横に表示され、各リリースでクレジットとして記載される名前です。",
   "account.name.save": "保存",
   "account.name.saved": "表示名を保存しました。",

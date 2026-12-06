@@ -914,6 +914,7 @@
   "account.overline": "Account",
   "account.signOut": "Sign out",
   "account.name.title": "Display name",
+  "account.name.rename": "Rename",
   "account.name.hint": "Shown beside your reviews in the history, and the name you are credited under in each release.",
   "account.name.save": "Save",
   "account.name.saved": "Display name saved.",
