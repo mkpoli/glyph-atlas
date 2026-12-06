@@ -60,7 +60,8 @@ async function posted(path, body, send, options) {
  * and one whose session has lapsed starts another and sends the write again.
  */
 async function write(path, body, { send = fetch, options = {} } = {}) {
-  const { ensureSignedIn } = await import('./session.svelte.js')
+  const { ensureSignedIn, sessionStarted } = await import('./session.svelte.js')
+  await sessionStarted()
   const post = () => posted(path, body, send, options)
   let me = await ensureSignedIn()
   let answered = await post()
