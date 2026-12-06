@@ -5,12 +5,44 @@ from __future__ import annotations
 import json
 import logging
 import struct
+import zlib
 
 import ids_bot
 
 USER = "@idsbot:example"
 ROOM = "!room:example"
 SAMPLE_PNG = ids_bot.PNG_MAGIC + struct.pack(">I4sII", 13, b"IHDR", 1200, 630) + b"\x08\x06\x00\x00\x00"
+
+
+def make_png(width: int, height: int, rgba: tuple[int, int, int, int], *, row0_filter: int = 0) -> bytes:
+    """Build a valid 8-bit RGBA PNG of solid color `rgba` for stitching tests."""
+    bpp = 4
+    pixel = bytes(rgba)
+    row = pixel * width
+    if row0_filter == 0:
+        first = b"\x00" + row
+    elif row0_filter in (1, 4):
+        filt = bytearray(row)
+        for i in range(len(filt) - 1, bpp - 1, -1):
+            filt[i] = (filt[i] - filt[i - bpp]) & 0xFF
+        first = bytes([row0_filter]) + bytes(filt)
+    elif row0_filter == 2:
+        first = b"\x02" + row
+    elif row0_filter == 3:
+        filt = bytearray(row)
+        for i in range(len(filt) - 1, bpp - 1, -1):
+            filt[i] = (filt[i] - (filt[i - bpp] >> 1)) & 0xFF
+        first = b"\x03" + bytes(filt)
+    else:
+        raise ValueError(row0_filter)
+    raw = first + (b"\x00" + row) * (height - 1)
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    return (
+        ids_bot.PNG_MAGIC
+        + ids_bot._png_chunk(b"IHDR", ihdr)
+        + ids_bot._png_chunk(b"IDAT", zlib.compress(raw))
+        + ids_bot._png_chunk(b"IEND", b"")
+    )
 
 
 def message(body: str, sender: str = "@reader:example", msgtype: str = "m.text", **content):
@@ -315,34 +347,60 @@ def test_waits_out_a_rate_limit_on_upload_and_send():
     assert [call[0] for call in matrix.calls] == ["PUT", "PUT"]
 
 
-def test_sends_rendered_card_images_for_each_description():
+def test_combines_multiple_descriptions_into_one_list_image():
     fetched = []
+    card_a = make_png(12, 10, (255, 0, 0, 255), row0_filter=1)
+    card_b = make_png(12, 10, (0, 255, 0, 255), row0_filter=4)
 
     def fetch(seq: str) -> bytes:
         fetched.append(seq)
-        return SAMPLE_PNG
+        return card_a if seq == "⿱⿻韦丷吋" else card_b
 
     matrix = Fake(
-        "mxc://example/card0",
+        "mxc://example/list0",
         {"event_id": "$answer0"},
-        "mxc://example/card1",
-        {"event_id": "$answer1"},
     )
     bot = ids_bot.Bot(matrix, ids_bot.State(), fetch_card=fetch)
     bot.user_id = USER
     bot.answer(ROOM, message("⿱⿻韦丷吋 ⿳⿻韦丷一吋"))
     assert fetched == ["⿱⿻韦丷吋", "⿳⿻韦丷一吋"]
-    assert len(matrix.uploads) == 2
-    assert len(matrix.calls) == 2
-    for idx, seq in enumerate(("⿱⿻韦丷吋", "⿳⿻韦丷一吋")):
-        method, path, _, body = matrix.calls[idx]
-        assert method == "PUT"
-        assert path == (
-            f"/_matrix/client/v3/rooms/%21room%3Aexample/send/m.room.message/{ids_bot.transaction_id('$event', idx)}"
-        )
-        assert body["msgtype"] == "m.image"
-        assert body["body"] == f"{seq}\n{ids_bot.link(seq)}"
-        assert body["url"] == f"mxc://example/card{idx}"
+    assert len(matrix.uploads) == 1
+    assert len(matrix.calls) == 1
+    method, path, _, body = matrix.calls[0]
+    assert method == "PUT"
+    assert path == (
+        f"/_matrix/client/v3/rooms/%21room%3Aexample/send/m.room.message/{ids_bot.transaction_id('$event', 'list')}"
+    )
+    assert body["msgtype"] == "m.image"
+    assert body["url"] == "mxc://example/list0"
+    assert body["info"]["w"] == 12 and body["info"]["h"] == 10 + 8 + 10
+    assert body["body"] == (
+        f"⿱⿻韦丷吋 {ids_bot.link('⿱⿻韦丷吋')}\n"
+        f"⿳⿻韦丷一吋 {ids_bot.link('⿳⿻韦丷一吋')}"
+    )
+
+
+def test_stack_pngs_reconstructs_all_row0_filters_and_falls_back_on_mismatch():
+    cards = [make_png(8, 4, (10 * f, 20 * f, 30 * f, 255), row0_filter=f) for f in range(5)]
+    combined = ids_bot.stack_pngs(cards, divider=2)
+    w, h, bd, ct, raw = ids_bot._parse_png(combined)
+    assert (w, h, bd, ct) == (8, 5 * 4 + 4 * 2, 8, 6)
+    stride = 1 + w * 4
+    # First row of each card should have filter 0 and exact reconstructed RGBA bytes.
+    for idx in range(5):
+        y = idx * (4 + 2)
+        row = raw[y * stride:(y + 1) * stride]
+        assert row[0] == 0
+        assert row[1:5] == bytes((10 * idx, 20 * idx, 30 * idx, 255))
+
+    # Mismatched widths raise CardError, and Bot gracefully falls back to individual cards.
+    wide = make_png(10, 4, (1, 2, 3, 255))
+    narrow = make_png(8, 4, (4, 5, 6, 255))
+    matrix = Fake("mxc://example/c0", {"event_id": "$a0"}, "mxc://example/c1", {"event_id": "$a1"})
+    bot = ids_bot.Bot(matrix, ids_bot.State(), fetch_card=lambda s: wide if s == "⿰木木" else narrow)
+    bot.user_id = USER
+    bot.answer(ROOM, message("⿰木木 ⿱日曰"))
+    assert len(matrix.uploads) == 2 and len(matrix.calls) == 2
 
 
 def test_falls_back_to_link_when_card_fetch_or_upload_fails():
