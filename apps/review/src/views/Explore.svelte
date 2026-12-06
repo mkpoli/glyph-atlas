@@ -40,7 +40,7 @@
   import SiteLinks from '../components/SiteLinks.svelte'
   import RankingStrip from '../components/RankingStrip.svelte'
   import Switch from '../components/Switch.svelte'
-  import { catalogue, character, cropPixels, request, shuffleSeed, number, stored, remember, saveFile, graphemeCounts } from '../lib/client.js'
+  import { catalogue, character, cropPixels, request, shuffleSeed, HOME_FIRST_LIMIT, HOME_SAMPLE_LIMIT, number, stored, remember, saveFile, graphemeCounts } from '../lib/client.js'
   import { paint } from '../lib/collageImage.js'
   import { holderName, licenceName } from '../lib/licence.js'
   import { markForms, unmarkForms } from '../lib/cropForms.js'
@@ -619,7 +619,10 @@
     catalogueRequest?.abort()
     // A further page goes before the corpus glyphs shown after the collection's own crops, so the tiles
     // from the end of those crops on are drawn again, a slice at a time.
-    if (!append) { showInAddress(); clearSelection() }
+    if (!append) {
+      if (previewing && (!bare || showWithheld)) { items = []; sample = []; previewing = false }
+      showInAddress(); clearSelection()
+    }
     const id = ++requestId; loading = true; error = ''; growing = append
     try {
       if (picked && structure) {
@@ -670,13 +673,23 @@
         return
       }
       catalogueRequest = new AbortController()
+      const firstFold = !append && !flagged && !query && !grapheme && !work && !data
       // The corpus half is requested alongside the crops, and deduplicated against them once both are in.
-      const sampled = append ? null : requestSample()
+      const sampled = append ? null : requestSample(firstFold ? HOME_SAMPLE_LIMIT : 60)
+      // Paint the corpus sample as soon as it arrives so cold `/atlas` hits do not hold the skeleton.
+      if (!append && !flagged && sampled) {
+        sampled.then(({ page }) => {
+          if (!closed && id === requestId && !items.length && !previewing && page?.items?.length) {
+            sample = sampleRows(page, [])
+            sampleFault = page.status === 'ok' ? null : page.status
+          }
+        })
+      }
       // A further page continues from the cursor the last one handed back. A view still without the
       // counts by character and by work asks for its rows without them, and reads them once the rows show.
       const light = !append && !flagged && !data?.categories?.length
       const result = await catalogue({ grapheme, document: work, q: query, group: filter, state: flagged ? 'attention' : 'all',
-        reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), cursor: append ? data?.next : null, seed, limit: 60,
+        reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), cursor: append ? data?.next : null, seed, limit: firstFold ? HOME_FIRST_LIMIT : 60,
         facets: light ? 'counts' : null },
         // The rows of a page the server rendered without them are its first screen.
         { signal: catalogueRequest.signal, priority: data ? 'low' : 'high' })
@@ -693,11 +706,17 @@
       // A further page keeps the counts by character and work it came with: they answer the same filters,
       // and replacing them redraws the work menu and regathers thousands of graphemes for every page.
       data = append && data ? { ...result, categories: data.categories, documents: data.documents } : result
+      previewing = false
       reach = append ? Math.min(reach, items.length) : 0
       items = append ? [...items, ...result.items] : result.items
       if (light) readSummary()
-      if (!append) await showSample(id, sampled, result.items)
-    } catch (e) { if (!closed && id === requestId && e.name !== 'AbortError') error = e.message }
+      if (!append) {
+        await showSample(id, sampled, result.items)
+        if (!closed && id === requestId && bare && !showWithheld && (result.items.length || sample.length)) {
+          remember(HOME_PREVIEW_KEY, { v: 1, items: result.items.slice(0, HOME_FIRST_LIMIT), sample: sample.slice(0, 12) })
+        }
+      }
+    } catch (e) { if (!closed && id === requestId && e.name !== 'AbortError') { error = e.message; previewing = false } }
     finally { if (!closed && id === requestId) { loading = false; growing = false } }
   }
   // A page of the books of a gallery grouped by book, the collection's crops and the corpus's together.
@@ -758,9 +777,9 @@
       .catch(() => { if (decadesFor === key) decadesFor = '' })
   }
   /** The homepage's corpus half: bounded, deduplicated against the local rows, never a scan. */
-  function requestSample() {
+  function requestSample(limit = 60) {
     const sampled = !query && !picked && !grapheme && !work
-    const pending = flagged ? request('/atlas/corpus/reviews?state=flagged') : sampled ? layerGallery(60, seed, filter) : null
+    const pending = flagged ? request('/atlas/corpus/reviews?state=flagged') : sampled ? layerGallery(limit, seed, filter) : null
     // Settled here, so a failure waits for `showSample` instead of surfacing as unhandled.
     return pending?.then(page => ({ page }), error => ({ error })) ?? null
   }
@@ -1584,6 +1603,8 @@
   // It is kept under the entry the view opened on, and the one a crop open over it took; one kept with
   // the withheld crops shown otherwise is not used. A view left before its first page was in keeps its
   // shuffle alone, and deals the same crops again; a read on its way is kept as not asked, and asked again.
+  const HOME_PREVIEW_KEY = 'atlas.homePreview'
+  let previewing = $state(false)
   let growing = false, current = entry()
   const capture = () => ({ data, items, error, grapheme, work, seed, query, filter, picked, expand, local, corpus, visual, analysis,
     familyTotal, unassignedCount, corpusTotal, corpusFault, localAfter, corpusAfter, localAnswered, style, styled, dateOrder, bookSort, bookPer, galleryBooks, booksAfter,
@@ -1593,7 +1614,7 @@
     charRunsFor: charRuns?.char === charRunsFor ? charRunsFor : '', confirmedHere, showWithheld, hideReviewed, scrollY })
   beforeNavigate(navigation => {
     if (!addressed) return
-    const state = picking() ? null : display.length && (!loading || growing) ? capture() : picked ? null : { seed, showWithheld, partial: true }
+    const state = picking() ? null : display.length && (!loading && !previewing || growing) ? capture() : picked ? null : { seed, showWithheld, partial: true }
     keepView([current, navigation.type === 'popstate' ? null : entry()], state)
   })
   function restore(back) {
@@ -1647,7 +1668,25 @@
   }
   onMount(() => { if (restored ? restored.data?.categories?.length : !opened && !(first && !first.result.categories?.length)) return; readSummary(); return () => summaryRequest?.abort() })
   // The crop count is read again every half minute while the tab is in view; a hidden tab waits.
-  onMount(() => { const redirected = !back && first ? openEmptyGrapheme(first.result) || openSplit(first.result) : false; if (!collection) readCollection(); if (!groupStats) readGroupStats(); const ssrWithheld = Boolean(opened?.withheldShown ?? first?.withheldShown); if (back?.partial || !restored && (!first && !opened || showWithheld !== ssrWithheld && !flagged)) load(); if (addressed && !redirected) followAddress(); const timer = setInterval(() => { if (!document.hidden) { readCollection(); readGroupStats() } }, 30000); return () => { closed = true; clearInterval(timer); clearTimeout(searchTimer); catalogueRequest?.abort() } })
+  onMount(() => {
+    const redirected = !back && first ? openEmptyGrapheme(first.result) || openSplit(first.result) : false
+    if (!collection) readCollection()
+    if (!groupStats) readGroupStats()
+    const ssrWithheld = Boolean(opened?.withheldShown ?? first?.withheldShown)
+    const needsLoad = back?.partial || !restored && (!first && !opened || showWithheld !== ssrWithheld && !flagged)
+    // Show the last homepage shuffle on frame 1 for returning visitors while the fresh shuffle loads.
+    if (needsLoad && !back?.partial && bare && !showWithheld && !items.length && !sample.length) {
+      const cached = stored(HOME_PREVIEW_KEY, null)
+      if (cached?.v === 1 && (cached.items?.length || cached.sample?.length)) {
+        items = cached.items ?? []; sample = cached.sample ?? []; previewing = true
+        reach = Math.max(reach, items.length + sample.length)
+      }
+    }
+    if (needsLoad) load()
+    if (addressed && !redirected) followAddress()
+    const timer = setInterval(() => { if (!document.hidden) { readCollection(); readGroupStats() } }, 30000)
+    return () => { closed = true; clearInterval(timer); clearTimeout(searchTimer); catalogueRequest?.abort() }
+  })
   // Widening is the reader's choice and only it reloads the gallery; picking a character resets the
   // widening itself and loads once through `pick`.
   // The first run is the widening the page opened with, already loaded.
