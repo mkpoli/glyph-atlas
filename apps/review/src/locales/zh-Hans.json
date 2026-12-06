@@ -519,6 +519,7 @@
   "books.editions.other": "{count}版本",
   "books.volumes.one": "{count}册",
   "books.volumes.other": "{count}册",
+  "books.genre.other": "其他典籍",
   "pages.box.chosen": "字：",
   "pages.box.close": "关闭",
   "pages.box.confirmed": "已确认",

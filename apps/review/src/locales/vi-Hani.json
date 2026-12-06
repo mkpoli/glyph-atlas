@@ -506,6 +506,7 @@
   "books.editions.other": "{count}本",
   "books.volumes.one": "{count}卷",
   "books.volumes.other": "{count}卷",
+  "books.genre.other": "其他",
   "pages.box.chosen": "𡨸：",
   "pages.box.close": "㨂",
   "pages.box.confirmed": "㐌確認",

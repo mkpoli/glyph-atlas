@@ -533,6 +533,7 @@
   "books.editions.other": "{count} editions",
   "books.volumes.one": "{count} volume",
   "books.volumes.other": "{count} volumes",
+  "books.genre.other": "Other works",
   "pages.box.chosen": "Character:",
   "pages.box.close": "Close",
   "pages.box.confirmed": "Confirmed",

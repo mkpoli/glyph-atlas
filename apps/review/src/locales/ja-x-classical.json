@@ -489,6 +489,7 @@
   "books.editions.other": "{count}版本",
   "books.volumes.one": "{count}冊",
   "books.volumes.other": "{count}冊",
+  "books.genre.other": "其の他",
   "pages.box.chosen": "字：",
   "pages.box.close": "閉ヅ",
   "pages.box.confirmed": "確認濟",

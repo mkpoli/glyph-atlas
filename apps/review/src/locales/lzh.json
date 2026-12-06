@@ -496,6 +496,7 @@
   "books.editions.other": "{count}本",
   "books.volumes.one": "{count}冊",
   "books.volumes.other": "{count}冊",
+  "books.genre.other": "其他",
   "pages.box.chosen": "字：",
   "pages.box.close": "闔",
   "pages.box.confirmed": "已驗",

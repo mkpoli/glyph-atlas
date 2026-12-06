@@ -511,6 +511,7 @@
   "books.editions.other": "{count}版本",
   "books.volumes.one": "{count}冊",
   "books.volumes.other": "{count}冊",
+  "books.genre.other": "その他",
   "pages.box.chosen": "文字：",
   "pages.box.close": "閉じる",
   "pages.box.confirmed": "確認済み",

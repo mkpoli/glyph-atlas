@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'bun:test'
-import { groupBookHierarchy, parseBookEntry, splitMidParens, splitTrailingParens } from './bookHierarchy.js'
+import {
+  GENRE_ORDER,
+  classifyBookGenre,
+  genreLabelKey,
+  groupBookHierarchy,
+  groupGenreHierarchy,
+  parseBookEntry,
+  splitMidParens,
+  splitTrailingParens,
+} from './bookHierarchy.js'
 
 describe('bookHierarchy', () => {
   it('balances nested parentheses in trailing edition info', () => {
@@ -121,5 +130,23 @@ describe('bookHierarchy', () => {
       { id: 'hl:900', title: '諸士系譜　巻之1', count: 10 },
     ])
     expect(tree[0].versions[0].volumes.map(v => v.label)).toEqual(['巻之1', '巻之2'])
+  })
+
+  it('groups books into roadmap genres in canonical order with other fallback', () => {
+    const genres = groupGenreHierarchy([
+      { id: 'hl:101', title: '書状', count: 50 },
+      { id: 'yayu-zilanguan:1', title: '雅余 雅余１（明萬曆二十五年滋蘭館刊本，國立公文書館（內閣文庫）藏', count: 22000 },
+      { id: 'guangyun-naj:1', title: '廣韻卷一　上平聲（宋乾道五年刻本，國立公文書館（內閣文庫）藏）', count: 2000 },
+      { id: 'hng:hos', title: '斉民要術', genre: ['agriculture'], count: 400 },
+    ])
+    expect(genres.map(g => g.key)).toEqual(['dictionaries', 'miscellanies', 'technical', 'other'])
+    expect(genres[0].books.map(b => b.title)).toEqual(['廣韻'])
+    expect(genres[1].books.map(b => b.title)).toEqual(['雅余'])
+    expect(genres[2].books.map(b => b.title)).toEqual(['斉民要術'])
+    expect(genres[3].books.map(b => b.title)).toEqual(['書状'])
+    expect(genreLabelKey('dictionaries')).toBe('roadmap.stage.dictionaries')
+    expect(genreLabelKey('other')).toBe('books.genre.other')
+    expect(GENRE_ORDER[0]).toBe('dictionaries')
+    expect(GENRE_ORDER.at(-1)).toBe('other')
   })
 })

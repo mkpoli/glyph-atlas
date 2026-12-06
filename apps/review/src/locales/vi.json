@@ -505,6 +505,7 @@
   "books.editions.other": "{count} bản",
   "books.volumes.one": "{count} quyển",
   "books.volumes.other": "{count} quyển",
+  "books.genre.other": "Tác phẩm khác",
   "pages.box.chosen": "Chữ:",
   "pages.box.close": "Đóng",
   "pages.box.confirmed": "Đã xác nhận",
