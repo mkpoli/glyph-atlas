@@ -5,7 +5,7 @@
   import ProductionBadge from '../components/ProductionBadge.svelte'
   import SourceCredit from '../components/SourceCredit.svelte'
   import { number } from '../lib/client.js'
-  import { bookRecord } from '../lib/pages.js'
+  import { bookRecord, bookExportUrl, bookExportable } from '../lib/pages.js'
   import { t, localize } from '../lib/i18n.svelte.js'
   // One book and its pages: the source credit, then a page number per page with its box count, each
   // opening the page on its photo.
@@ -39,9 +39,19 @@
         {#if book.shelfmark}<span>{book.shelfmark}</span>{/if}
         {#if book.production}<ProductionBadge item={book} />{/if}
         {#if Object.keys(book.dating).length}<DateMark item={book} />{/if}
-        <span>{t('books.pages', { count: book.page_count })} · {t('pages.boxes.count', { count: book.box_count })}</span>
+        <span>{#if book.page_count > 0}{t('books.pages', { count: book.page_count })} · {/if}{t('pages.boxes.count', { count: book.box_count })}</span>
         <span class="copyable"><code>{book.id}</code><CopyValue value={book.id} /></span>
       </p>
+      {#if bookExportable(book)}
+        <div class="book-actions">
+          <span class="book-export-label">{t('books.export')}</span>
+          <a class="export-link" href={bookExportUrl(book.id, 'tsv')} download rel="nofollow" title={t('books.export.tsv')} aria-label={t('books.export.tsv')}>↓ TSV</a>
+          <a class="export-link" href={bookExportUrl(book.id, 'json')} download rel="nofollow" title={t('books.export.json')} aria-label={t('books.export.json')}>↓ JSON</a>
+          {#if !book.pages.length}
+            <a class="export-link" href={localize('/') + '?' + new URLSearchParams({ work: book.id })}>{t('books.explore')} ↗</a>
+          {/if}
+        </div>
+      {/if}
       <SourceCredit item={book} />
     </header>
     {#if book.pages.length}
@@ -71,6 +81,10 @@
   .book-facts{display:flex;flex-wrap:wrap;gap:12px;align-items:baseline;margin:0;font-size:12px;color:var(--muted)}
   .book-facts .copyable{display:inline-flex;align-items:center;gap:4px;color:var(--faint)}
   .book-facts code{font-size:11px}
+  .book-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px}
+  .book-export-label{font-size:11px;color:var(--muted);margin-right:2px}
+  .export-link{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border:1px solid var(--line);border-radius:5px;background:var(--surface);color:var(--ink-soft);font-size:11px;font-weight:500;text-decoration:none;white-space:nowrap}
+  .export-link:hover{border-color:var(--accent);background:var(--accent-light);color:var(--accent)}
   .book-pages-head{font-size:13px;font-weight:500;margin:0 0 8px}
   .book-pages{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:12px}
   /* A page is shown by its photo, in the shape the page has, with its number and its box count below;
