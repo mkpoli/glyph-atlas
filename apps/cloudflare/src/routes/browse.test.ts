@@ -399,6 +399,8 @@ describe('the browse page', () => {
     expect(await ids('/atlas?seed=5&q=U%2B306F')).toEqual(pub(crop(a, 0), crop(a, 1), crop(a, 2), crop(b, 0), crop(b, 4)));
     expect((await ids('/atlas?seed=5&grapheme=U%2B306F')).length).toBe(8);
     expect(await ids('/atlas?seed=5&document=hk:b')).toEqual(pub(crop(b, 0), crop(b, 1), crop(b, 2), crop(b, 4), crop(b, 5)));
+    expect(await ids('/atlas?seed=5&document=hk:a,hk:b')).toEqual(await ids('/atlas?seed=5&document=hk:*'));
+    expect((await get(env, '/atlas?seed=5&document=hk:*&limit=20')).total).toBe(15);
     expect(await ids('/atlas?seed=5&group=kanji')).toEqual(pub(crop(a, 5), crop(a, 6), crop(a, 11), crop(b, 1), crop(b, 2), crop(b, 5)));
     expect(await ids('/atlas?seed=5&state=checked')).toEqual(pub(crop(a, 2), crop(b, 1)));
     expect(await ids('/atlas?seed=5&production=printed/type')).toEqual(pub(crop(a, 3), crop(a, 4), crop(b, 4), crop(b, 5)));
@@ -421,6 +423,13 @@ describe('the browse page', () => {
     for (const seed of [5, 6]) expect((await get(env, `/atlas?purpose=review&seed=${seed}&document=codh:c&limit=5`)).items).toEqual([]);
     expect((await get(env, '/atlas?document=nowhere&limit=5')).items).toEqual([]);
     expect((await get(env, '/atlas?character=X&limit=5')).total).toBe(0);
+    // Edition prefix glob (`hk:*`) and comma-separated multi-document selectors filter across multiple books.
+    const hkPrefix = await get(env, '/atlas?seed=5&document=hk:*&limit=50');
+    expect(hkPrefix.total).toBe(15);
+    expect(new Set(hkPrefix.items.map((item: any) => item.document))).toEqual(new Set(['hk:a', 'hk:b']));
+    const combined = await get(env, '/atlas?seed=5&document=hk:b,codh:c&limit=50');
+    expect(combined.total).toBe(15);
+    expect(new Set(combined.items.map((item: any) => item.document))).toEqual(new Set(['hk:b', 'codh:c']));
   });
 
   it('narrow by script style group across listings, books, graphemes, flagged view, group stats and homepage gallery', async () => {
@@ -864,6 +873,8 @@ describe('the queries', () => {
       [{ ...base, state: 1, named: true }, 0, 'crop_listing', false], [{ ...base, chars: new Set([1, 2]) }, 0, 'crop_deal', false],
       [{ ...base, chars: new Set([1]), state: 0, named: true }, 1, 'crop_deal', true], [{ ...base, book: 1 }, 0, 'crop_book', false],
       [{ ...base, book: 3 }, 0, 'crop_book', false],
+      [{ ...base, books: new Set([1, 2]) }, 0, 'crop_book', false],
+      [{ ...base, books: new Set([1, 2]), style: 'formal' }, 0, 'crop_book_style', false],
       [{ ...base, style: 'cursive' }, 0, 'crop_listing_style', false],
       [{ ...base, category: 2, style: 'formal' }, 0, 'crop_listing_style', false],
       [{ ...base, book: 1, style: 'unassessed' }, 0, 'crop_book_style', false],
