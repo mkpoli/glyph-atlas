@@ -9,7 +9,7 @@
   import ScriptText from './ScriptText.svelte'
   import { graphemeLabel, labelParts } from '$worker/graphemeLabel.ts'
   import { graphemeChoices, graphemeOf, setGrapheme } from '../lib/cropGraphemes.js'
-  import { UNRESOLVED } from '../lib/identity.js'
+  import { isUnassigned, UNRESOLVED } from '../lib/identity.js'
   import { graphemeAddress } from '../lib/addresses.js'
   import { hasCharacterPage } from '../lib/issues.js'
   import { keyText } from '../lib/codePoints.js'
@@ -20,7 +20,7 @@
   let offered = $state({ char: null, own: null, writes: [] }), found = $state([])
   let searching = $state(false), query = $state(''), error = $state(''), pending = $state(false)
   let addButton = $state(null)
-  const written = $derived(item?.written_character ?? item?.label ?? '')
+  const written = $derived(isUnassigned(item) ? '' : item?.written_character ?? item?.label ?? '')
   const shownId = $derived(item?.id ?? null)
   $effect(() => { void shownId; searching = false; query = ''; error = ''; found = [] })
   $effect(() => {
@@ -83,7 +83,7 @@
         }
         key = head.code_point
       }
-      onSaved?.(await setGrapheme(crop, key, ready ? offered.own?.code_point : null), crop, key == null ? null : chosenChar)
+      onSaved?.(await setGrapheme(crop, key, ready ? offered.own?.code_point : fallbackOwn?.code_point ?? null), crop, key == null ? null : chosenChar)
       done = true
     } catch (e) { error = e.message }
     finally { pending = false; setWorking?.(false); if (done && searching) closeSearch() }
