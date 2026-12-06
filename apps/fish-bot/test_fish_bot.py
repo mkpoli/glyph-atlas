@@ -5946,10 +5946,14 @@ def test_user_identity_database_seeds_resolves_and_updates_aliases(tmp_path):
     store = fish_bot.Store(tmp_path / "id.sqlite3")
     # Pre-seeded community identities resolve cross-platform names and GitHub handles.
     assert store.canonical_name("クリス") == "Syzygy"
+    assert store.canonical_name("苑師") == "Syzygy"
+    assert store.canonical_name("苑师") == "Syzygy"
     assert store.canonical_name("NGWU YOH") == "Misura"
     assert store.canonical_name("NGWO YOH") == "Misura"
     assert store.canonical_name("雀師") == "小隹"
     assert store.canonical_name("雀师") == "小隹"
+    assert store.canonical_name("韓師") == "黑砂糖"
+    assert store.canonical_name("hys師") == "黑砂糖"
     assert store.canonical_name("千千結") == "千千结"
     assert store.canonical_name("qqj-jj") == "千千结"
     assert store.canonical_name("♪ まくぽり ☆彡") == "mkpoli"

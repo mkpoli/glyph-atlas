@@ -118,8 +118,9 @@ SEED_IDENTITIES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("mkpoli", "mkpoli", ("まくぽり", "♪ まくぽり ☆彡")),
     ("千千结", "qqj-jj", ("千千結", "qqj-jj")),
     ("Misura", "", ("NGWU YOH", "NGWO YOH", "po1")),
-    ("Syzygy", "syzygyyuan", ("クリス", "syzygyyuan")),
+    ("Syzygy", "syzygyyuan", ("クリス", "syzygyyuan", "苑師", "苑师", "苑先生")),
     ("小隹", "", ("雀師", "雀师")),
+    ("黑砂糖", "", ("韓師", "韩师", "hys師", "韩老币")),
     ("玄晖allen", "", ("玄暉allen", "allen")),
     ("Mugaaaaa", "", ()),
     ("MethylOrange", "", ()),
@@ -1817,10 +1818,27 @@ class Store:
     def _seed_identities(self) -> None:
         now = now_ms()
         for canonical, github, aliases in SEED_IDENTITIES:
-            self.db.execute(
-                "INSERT OR IGNORE INTO identities(canonical, github, aliases, mxids, updated_at) VALUES(?,?,?,?,?)",
-                (canonical, github, json.dumps(list(aliases), ensure_ascii=False), "[]", now),
-            )
+            existing = self.db.execute(
+                "SELECT github, aliases FROM identities WHERE canonical=?", (canonical,)
+            ).fetchone()
+            if existing is None:
+                self.db.execute(
+                    "INSERT INTO identities(canonical, github, aliases, mxids, updated_at) VALUES(?,?,?,?,?)",
+                    (canonical, github, json.dumps(list(aliases), ensure_ascii=False), "[]", now),
+                )
+            else:
+                merged = list(json.loads(str(existing["aliases"]) or "[]"))
+                changed = False
+                for alias in aliases:
+                    if alias not in merged:
+                        merged.append(alias)
+                        changed = True
+                new_gh = str(existing["github"]) or github
+                if changed or new_gh != str(existing["github"]):
+                    self.db.execute(
+                        "UPDATE identities SET github=?, aliases=?, updated_at=? WHERE canonical=?",
+                        (new_gh, json.dumps(merged, ensure_ascii=False), now, canonical),
+                    )
         # Ensure separate contributor aliases never stay attached to mkpoli from an earlier seed.
         row = self.db.execute("SELECT aliases FROM identities WHERE canonical='mkpoli'").fetchone()
         if row is not None:
