@@ -60,7 +60,7 @@ export function bookSays(book: Json, word: string): boolean {
 type Index = { pub: string; books: Json[] };
 const BOOKS_EDGE_SECONDS = 86400;
 const booksEdge = (pub: string) => new Request(`https://glyphatlas.org/_books/v2/${encodeURIComponent(pub)}`);
-let held: { pub: string; read: Promise<Index> } | null = null;
+let held: { pub: string; value: Index } | null = null;
 
 async function build(env: Env, pub: string, counts: Map<number, [number, number]>, ctx?: ExecutionContext): Promise<Index> {
   const edge = booksEdge(pub);
@@ -104,11 +104,10 @@ async function build(env: Env, pub: string, counts: Map<number, [number, number]
 
 async function index(env: Env, ctx?: ExecutionContext): Promise<Index> {
   const { pub, books } = await bookCounts(env);
-  if (held?.pub === pub) return held.read;
-  const read = build(env, pub, books, ctx);
-  held = { pub, read };
-  read.catch(() => { if (held?.read === read) held = null; });
-  return read;
+  if (held?.pub === pub) return held.value;
+  const built = await build(env, pub, books, ctx);
+  held = { pub, value: built };
+  return built;
 }
 
 function list(books: Json[], params: URLSearchParams): Json {

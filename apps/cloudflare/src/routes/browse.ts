@@ -34,18 +34,15 @@ export const publishedAt = (pub: string) =>
 // The pointer is read straight, so a site with no publication yet answers null rather than failing; an
 // isolate keeps what it read for HEALTH_HELD milliseconds.
 const HEALTH_HELD = 5000;
-let healthHeld: { at: number; read: Promise<Json> } | null = null;
-export function health(env: Env, now = Date.now()): Promise<Json> {
-  if (healthHeld && now - healthHeld.at >= 0 && now - healthHeld.at < HEALTH_HELD) return healthHeld.read;
-  const read = env.MEDIA.get('v3/pointer.json').then(async object => {
-    if (!object) return { ok: true, published_at: null };
-    const { pub } = await new Response(object.body.pipeThrough(new DecompressionStream('gzip'))).json() as { pub: string };
-    return { ok: true, published_at: publishedAt(pub) };
-  });
-  const held = { at: now, read };
-  read.catch(() => { if (healthHeld === held) healthHeld = null; });
-  healthHeld = held;
-  return read;
+let healthHeld: { at: number; value: Json } | null = null;
+export async function health(env: Env, now = Date.now()): Promise<Json> {
+  if (healthHeld && now - healthHeld.at >= 0 && now - healthHeld.at < HEALTH_HELD) return healthHeld.value;
+  const object = await env.MEDIA.get('v3/pointer.json');
+  const value = object
+    ? { ok: true, published_at: publishedAt((await new Response(object.body.pipeThrough(new DecompressionStream('gzip'))).json() as { pub: string }).pub) }
+    : { ok: true, published_at: null };
+  if (!healthHeld || healthHeld.at <= now) healthHeld = { at: now, value };
+  return value;
 }
 
 // ---- Material scopes. A scope is `all`, a node of the production tree (everything under it too), or
@@ -488,16 +485,16 @@ export const othersSkipsQuery = () => `SELECT DISTINCT c.id,c.kind,c.char,c.book
 // Skips change only with a round or an undo, each of which moves the catalogue stamps, so an isolate
 // keeps the last read for each reviewer under the publication and the stamps' key.
 type Skipped = Row & { id: number; kind: number; shuffle: number };
-const othersHeld = new Map<string, Promise<Skipped[]>>();
+const othersHeld = new Map<string, Skipped[]>();
 export async function othersSkips(env: Env, reviewer: string | null, version: string): Promise<Skipped[]> {
   const scope = `${(await currentPointer(env)).pub}|${version}|`, key = `${scope}${reviewer ?? ''}`, hit = othersHeld.get(key);
   if (hit) return hit;
-  const read = env.ATLAS.prepare(othersSkipsQuery()).bind(reviewer).all<Skipped>().then(r => r.results);
-  read.catch(() => { if (othersHeld.get(key) === read) othersHeld.delete(key); });
+  const rows = (await env.ATLAS.prepare(othersSkipsQuery()).bind(reviewer).all<Skipped>()).results;
   for (const held of othersHeld.keys()) if (!held.startsWith(scope)) othersHeld.delete(held);
-  othersHeld.set(key, read);
+  othersHeld.delete(key);
+  othersHeld.set(key, rows);
   while (othersHeld.size > 256) othersHeld.delete(othersHeld.keys().next().value!);
-  return read;
+  return rows;
 }
 
 // A standing review from the character inspector, not a round's own verdict: a review event (match,

@@ -12,17 +12,14 @@ type Json = any;
 // reads it again after POINTER_HELD milliseconds, so a new publication shows within a minute.
 export type Pointer = { pub: string; through_gen: number };
 const POINTER_HELD = 60_000;
-let pointer: { at: number; read: Promise<Pointer> } | null = null;
-export function currentPointer(env: Env, now = Date.now()): Promise<Pointer> {
-  if (pointer && now - pointer.at < POINTER_HELD) return pointer.read;
-  const read = env.MEDIA.get('v3/pointer.json').then(async object => {
-    if (!object) throw new Error('v3/pointer.json is missing');
-    return await new Response(object.body.pipeThrough(new DecompressionStream('gzip'))).json() as Pointer;
-  });
-  const held = { at: now, read };
-  read.catch(() => { if (pointer === held) pointer = null; });
-  pointer = held;
-  return read;
+let pointer: { at: number; value: Pointer } | null = null;
+export async function currentPointer(env: Env, now = Date.now()): Promise<Pointer> {
+  if (pointer && now - pointer.at < POINTER_HELD) return pointer.value;
+  const object = await env.MEDIA.get('v3/pointer.json');
+  if (!object) throw new Error('v3/pointer.json is missing');
+  const value = await new Response(object.body.pipeThrough(new DecompressionStream('gzip'))).json() as Pointer;
+  if (!pointer || pointer.at <= now) pointer = { at: now, value };
+  return value;
 }
 
 /** A text's code points as the site keys a grapheme: `U+306F U+3099`. */
@@ -32,29 +29,32 @@ export const codePoints = (value: string) => [...value].map(c => 'U+' + c.codePo
 // (a few hundred kilobytes each) apart from the sample's shards, so a run of homepage visits never
 // pushes the counts out.
 const COUNTS_HELD = 8, SHARDS_HELD = 48, ANSWER_EDGE_SECONDS = 86400;
-const counts = new Map<string, Promise<Json>>(), shards = new Map<string, Promise<Json>>();
-export function answer(env: Env, pub: string, name: string, answers = counts, kept = COUNTS_HELD): Promise<Json> {
-  const key = `v3/pub/${pub}/${name}`, hit = answers.get(key);
-  if (hit) { answers.delete(key); answers.set(key, hit); return hit; }
+const counts = new Map<string, Json>(), shards = new Map<string, Json>();
+export async function answer<T = Json>(env: Env, pub: string, name: string, answers: Map<string, T> = counts, kept = COUNTS_HELD): Promise<T> {
+  const key = `v3/pub/${pub}/${name}`;
+  if (answers.has(key)) {
+    const hit = answers.get(key)!;
+    answers.delete(key);
+    answers.set(key, hit);
+    return hit;
+  }
   // A publication's answers never change once the pointer names it (answers.py moves the pointer last),
   // so the edge keeps each one it served for a day, as it keeps page bundles: an isolate new to a
   // publication reads it from R2 once per location.
-  const read = (async () => {
-    const edge = new Request(`https://glyphatlas.org/_answers/${key}`);
-    let bytes = await caches.default.match(edge).then(hit => hit?.arrayBuffer() ?? null);
-    if (!bytes) {
-      const object = await env.MEDIA.get(key);
-      if (!object) throw new Error(`${key} is missing`);
-      bytes = await new Response(object.body).arrayBuffer();
-      await caches.default.put(edge, new Response(bytes, { headers: { 'cache-control': `public, max-age=${ANSWER_EDGE_SECONDS}, immutable` } }))
-        .catch(() => {});
-    }
-    return await new Response(new Response(bytes).body!.pipeThrough(new DecompressionStream('gzip'))).json();
-  })();
-  read.catch(() => { if (answers.get(key) === read) answers.delete(key); });
-  answers.set(key, read);
+  const edge = new Request(`https://glyphatlas.org/_answers/${key}`);
+  let bytes = await caches.default.match(edge).then(hit => hit?.arrayBuffer() ?? null);
+  if (!bytes) {
+    const object = await env.MEDIA.get(key);
+    if (!object) throw new Error(`${key} is missing`);
+    bytes = await new Response(object.body).arrayBuffer();
+    await caches.default.put(edge, new Response(bytes, { headers: { 'cache-control': `public, max-age=${ANSWER_EDGE_SECONDS}, immutable` } }))
+      .catch(() => {});
+  }
+  const value = await new Response(new Response(bytes).body!.pipeThrough(new DecompressionStream('gzip'))).json() as T;
+  answers.delete(key);
+  answers.set(key, value);
   while (answers.size > kept) answers.delete(answers.keys().next().value!);
-  return read;
+  return value;
 }
 
 // A character's text and the key of the grapheme it is filed under.
@@ -88,22 +88,16 @@ type Delta = { kind: number; char: number; filed: number; book: number; producti
 // A key is read before its deltas, so a copy is never older than the stamps that name it, and a
 // reviewer's own save, which moves the stamps, is read afresh.
 const DELTAS_EDGE_SECONDS = 300;
-let deltasHeld: { key: string; read: Promise<Delta[]> } | null = null;
-export function tallyDeltas(env: Env, pub: string, through: number, stamps: string): Promise<Delta[]> {
+let deltasHeld: { key: string; value: Delta[] } | null = null;
+export async function tallyDeltas(env: Env, pub: string, through: number, stamps: string): Promise<Delta[]> {
   const key = `${pub}|${through}|${stamps}`;
-  if (deltasHeld?.key === key) return deltasHeld.read;
-  const read = (async () => {
-    const edge = new Request(`https://glyphatlas.org/_deltas/${encodeURIComponent(key)}?s=2`);
-    const kept = await caches.default.match(edge).then(hit => hit ? hit.json() as Promise<Delta[]> : null).catch(() => null);
-    if (kept) return kept;
-    const rows = (await env.ATLAS.prepare(tallyDeltasQuery()).bind(through).all<Delta>()).results;
-    await caches.default.put(edge, Response.json(rows, { headers: { 'cache-control': `public, max-age=${DELTAS_EDGE_SECONDS}` } })).catch(() => {});
-    return rows;
-  })();
-  const held = { key, read };
-  read.catch(() => { if (deltasHeld === held) deltasHeld = null; });
-  deltasHeld = held;
-  return read;
+  if (deltasHeld?.key === key) return deltasHeld.value;
+  const edge = new Request(`https://glyphatlas.org/_deltas/${encodeURIComponent(key)}?s=2`);
+  const kept = await caches.default.match(edge).then(hit => hit ? hit.json() as Promise<Delta[]> : null).catch(() => null);
+  const rows = kept ?? (await env.ATLAS.prepare(tallyDeltasQuery()).bind(through).all<Delta>()).results;
+  if (!kept) await caches.default.put(edge, Response.json(rows, { headers: { 'cache-control': `public, max-age=${DELTAS_EDGE_SECONDS}` } })).catch(() => {});
+  deltasHeld = { key, value: rows };
+  return rows;
 }
 
 /** A collected crop count: character, book, production and category (-1 unknown; a review's delta has
@@ -167,15 +161,13 @@ export async function bookCounts(env: Env): Promise<{ pub: string; books: Map<nu
 
 // Productions by id, a few rows the isolate keeps; a count that names one it does not hold reads them
 // again, once. -1 is unknown.
-let productions: Promise<Map<number, string>> | null = null;
+let productions: Map<number, string> | null = null;
 export async function productionKeys(env: Env, ids: Iterable<number> = []): Promise<Map<number, string>> {
-  const read = () => {
-    const pending = env.ATLAS.prepare('SELECT id,key FROM productions').all<{ id: number; key: string }>()
-      .then(r => new Map<number, string>([[-1, 'unknown'], ...r.results.map(row => [row.id, row.key] as [number, string])]));
-    pending.catch(() => { if (productions === pending) productions = null; });
-    return productions = pending;
+  const read = async () => {
+    const r = await env.ATLAS.prepare('SELECT id,key FROM productions').all<{ id: number; key: string }>();
+    return productions = new Map<number, string>([[-1, 'unknown'], ...r.results.map(row => [row.id, row.key] as [number, string])]);
   };
-  let keys = await (productions ?? read());
+  let keys = productions ?? await read();
   if ([...ids].some(id => !keys.has(id))) keys = await read();
   return keys;
 }

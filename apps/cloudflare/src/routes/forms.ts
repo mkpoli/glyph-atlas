@@ -54,16 +54,21 @@ const member = (crop: number, key: string | null, s: ReturnType<typeof settled>,
 
 // Content-named objects never change, so an isolate keeps the last few it read.
 const OBJECTS_HELD = 64;
-const objects = new Map<string, Promise<Json | null>>();
-function object<T>(env: Env, key: string): Promise<T | null> {
-  const hit = objects.get(key);
-  if (hit) { objects.delete(key); objects.set(key, hit); return hit as Promise<T | null>; }
-  const read = env.MEDIA.get(key).then(async found => found
-    ? await new Response(found.body.pipeThrough(new DecompressionStream('gzip'))).json() as Json : null);
-  read.then(found => { if (!found && objects.get(key) === read) objects.delete(key) }, () => { if (objects.get(key) === read) objects.delete(key) });
-  objects.set(key, read);
+const objects = new Map<string, Json>();
+async function object<T>(env: Env, key: string): Promise<T | null> {
+  if (objects.has(key)) {
+    const hit = objects.get(key)!;
+    objects.delete(key);
+    objects.set(key, hit);
+    return hit as T;
+  }
+  const found = await env.MEDIA.get(key);
+  if (!found) return null;
+  const value = await new Response(found.body.pipeThrough(new DecompressionStream('gzip'))).json() as Json;
+  objects.delete(key);
+  objects.set(key, value);
   while (objects.size > OBJECTS_HELD) objects.delete(objects.keys().next().value!);
-  return read as Promise<T | null>;
+  return value as T;
 }
 async function listOf(env: Env, c: Pick<ClusterRow, 'list'>, tools: FormTools): Promise<ListEntry[]> {
   return (await object<{ members: ListEntry[] }>(env, `v3/forms/${c.list}.json.gz`) ?? tools.fail(503, 'The forms publication is incomplete.', { code: 'busy' })).members;

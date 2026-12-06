@@ -77,47 +77,34 @@ const rereads = rereadBudget();
 
 // A reader of gzipped JSON shards in R2 MEDIA that answers what `find` takes from one, or null. The
 // isolate keeps the last `size` shards this reader read until their edge copy expires, at most SHARD_SECONDS.
-// When `find` finds nothing in a copy read from R2 at least RECHECK_SECONDS ago, the shard is read once
-// more straight from R2 if `budget` allows; requests that miss meanwhile wait for that read. Its copy
-// replaces both held ones; when it fails, every waiter gets StorageUnavailable and nothing is kept.
+// Only values already read are kept: a pending read belongs to its request, and workerd drops it if that
+// request ends first. When `find` finds nothing in a copy read from R2 at least RECHECK_SECONDS ago, the
+// shard is read once more straight from R2 if `budget` allows; its copy replaces both held ones, and when
+// it fails the caller gets StorageUnavailable while the previous copy stays held.
 export function heldShards<T>(size = SHARDS_HELD, budget = rereads, ttl = SHARD_SECONDS) {
-  type Held = { expires: number; read: Promise<Read<T>> };
-  const held = new Map<string, Held>();
-  const rereading = new Map<string, Promise<Read<T>>>();
-  const keep = (name: string, entry: Held) => {
+  const held = new Map<string, Read<T>>();
+  const keep = (name: string, entry: Read<T>) => {
     held.delete(name);
     held.set(name, entry);
     while (held.size > size) held.delete(held.keys().next().value!);
   };
-  const hold = (env: Env, name: string, now: number, ctx?: ExecutionContext) => {
-    const entry: Held = { expires: Infinity, read: readShard<T>(env, name, now, false, ctx, ttl) };
-    entry.read.then(read => { entry.expires = read.expires; }, () => { if (held.get(name) === entry) held.delete(name); });
-    keep(name, entry);
-    return entry;
-  };
-  const reread = (env: Env, name: string, now: number, ctx?: ExecutionContext) => {
-    const read = readShard<T>(env, name, now, true, ctx, ttl);
-    rereading.set(name, read);
-    read.then(fresh => keep(name, { expires: fresh.expires, read: Promise.resolve(fresh) }), () => {})
-      .finally(() => rereading.delete(name));
-    return read;
-  };
   return async <R>(env: Env, name: string, find: (shard: T) => R | undefined, ctx?: ExecutionContext,
     now = Date.now()): Promise<R | null> => {
-    let entry = held.get(name);
-    if (entry && now < entry.expires) keep(name, entry);
-    else entry = hold(env, name, now, ctx);
-    const read = await entry.read;
+    let read = held.get(name);
+    if (read && now < read.expires) keep(name, read);
+    else {
+      read = await readShard<T>(env, name, now, false, ctx, ttl);
+      const current = held.get(name);
+      if (!current || current.expires <= read.expires) keep(name, read);
+    }
     const found = read.shard ? find(read.shard) : undefined;
     if (found !== undefined) return found;
-    let fresh = rereading.get(name);
-    if (!fresh) {
-      const age = now - (read.expires - ttl * 1000);
-      if (age < RECHECK_SECONDS * 1000 || !budget(now)) return null;
-      fresh = reread(env, name, now, ctx);
-    }
-    const again = await fresh;
-    return (again.shard ? find(again.shard) : undefined) ?? null;
+    const age = now - (read.expires - ttl * 1000);
+    if (age < RECHECK_SECONDS * 1000 || !budget(now)) return null;
+    const fresh = await readShard<T>(env, name, now, true, ctx, ttl);
+    const current = held.get(name);
+    if (!current || current.expires <= fresh.expires) keep(name, fresh);
+    return (fresh.shard ? find(fresh.shard) : undefined) ?? null;
   };
 }
 
