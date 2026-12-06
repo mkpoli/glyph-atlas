@@ -168,6 +168,7 @@ export const STAGES = [
       { edition: '明萬曆四十三年（1615）刊本', holder: HYL, href: harvard(3964984), source: 'zihui-hyl', status: 'published' },
       { edition: '明刊清印本（十四冊）', holder: NAJ, href: commons('NAJDA-278-0100_字彙1.pdf'), source: 'zihui-naj', status: 'published' },
       { edition: '天明七年（1787）和刻本（十四冊）', holder: NAJ, href: commons('NAJDA-278-0094_字彙1.pdf'), source: 'zihui-edo', status: 'published' },
+      { edition: '十四冊（請求番号 経047-0007）', holder: NAJ, href: naj(1070075), credit: '小隹', status: 'planned' },
       { edition: '浙江圖書館藏刻本（6264eb850aa54158f394115f）', holder: '浙江圖書館', href: commons('ZJLib-6264eb850aa54158f394115f-1 字彙十二集首一卷末一卷韻法直圖一卷；韻法橫圖一卷 第1冊.pdf'), credit: 'クリス', status: 'planned' }] },
     { title: '正字通', by: '張自烈', credit: '千千结', editions: [
       { edition: '清白鹿書院刊本', holder: NAJ, href: commons('NAJDA-278-0124_正字通1.pdf'), source: 'zhengzitong-naj', status: 'published' },
