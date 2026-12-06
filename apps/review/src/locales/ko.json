@@ -974,6 +974,8 @@
   "structure.take": "{form} 여기서 빼기",
   "structure.merge": "{structure}에 합치기",
   "structure.split": "{structure} 분리",
+  "structure.create": "새 구성",
+  "structure.unstructured": "근사 또는 감획 기술은 구성이 될 수 없습니다.",
   "grapheme.disputed": "이견 있음",
   "grapheme.find": "다른 자소 찾기",
   "grapheme.change": "자소 변경",

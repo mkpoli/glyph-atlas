@@ -989,6 +989,8 @@
   "structure.take": "{form}をここから外す",
   "structure.merge": "{structure}に併せる",
   "structure.split": "{structure}を分ける",
+  "structure.create": "構形を作成",
+  "structure.unstructured": "近似や減画の記述は構形にできません。",
   "grapheme.disputed": "異論あり",
   "grapheme.find": "別の字種を探す",
   "grapheme.change": "字種を変更",

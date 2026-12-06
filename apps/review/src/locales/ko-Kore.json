@@ -952,6 +952,8 @@
   "structure.take": "{form} 여기서 빼기",
   "structure.merge": "{structure}에 合치기",
   "structure.split": "{structure} 分離",
+  "structure.create": "새 構成",
+  "structure.unstructured": "近似 또는 減劃 記述은 構成이 될 수 없습니다.",
   "grapheme.disputed": "異見 있음",
   "grapheme.find": "다른 字素 찾기",
   "grapheme.change": "字素 바꾸기",

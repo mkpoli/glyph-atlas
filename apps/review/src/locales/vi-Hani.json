@@ -976,6 +976,8 @@
   "structure.take": "𠬃{form}塊低",
   "structure.merge": "入𠓨{structure}",
   "structure.split": "索{structure}𠚢",
+  "structure.create": "造格扱",
+  "structure.unstructured": "描述近似或減畫空造𠓨格扱。",
   "grapheme.disputed": "羣爭論",
   "grapheme.find": "尋字位恪",
   "grapheme.change": "對字位",

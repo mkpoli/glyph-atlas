@@ -1020,6 +1020,8 @@
   "structure.take": "Take {form} out",
   "structure.merge": "Merge into {structure}",
   "structure.split": "Split {structure} off",
+  "structure.create": "New structure",
+  "structure.unstructured": "An approximate or subtracting description names no structure.",
   "grapheme.disputed": "disputed",
   "grapheme.find": "Find another grapheme",
   "grapheme.change": "Change grapheme",

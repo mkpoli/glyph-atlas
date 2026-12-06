@@ -969,6 +969,8 @@
   "structure.take": "去{form}於此",
   "structure.merge": "併入{structure}",
   "structure.split": "分出{structure}",
+  "structure.create": "新構",
+  "structure.unstructured": "近似減畫之述，不可為構。",
   "grapheme.disputed": "有異議",
   "grapheme.find": "尋字種",
   "grapheme.change": "易字種",

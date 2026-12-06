@@ -967,6 +967,8 @@
   "structure.take": "{form}ヲ此ヨリ外ス",
   "structure.merge": "{structure}ニ併ス",
   "structure.split": "{structure}ヲ分ツ",
+  "structure.create": "構形ヲ作ル",
+  "structure.unstructured": "近似・減畫ノ記述ハ構形ト爲シ難シ。",
   "grapheme.disputed": "異論アリ",
   "grapheme.find": "他ノ字種ヲ尋ヌ",
   "grapheme.change": "字種ヲ改ム",
