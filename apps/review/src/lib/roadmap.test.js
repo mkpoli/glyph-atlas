@@ -120,6 +120,7 @@ describe('roadmap stats', () => {
       '併音連聲韻學集成',
       '古俗字略',
       '合併字學篇韻便覽',
+      '音韻正訛',
       '字彙',
       '正字通',
     ])
@@ -140,5 +141,15 @@ describe('roadmap stats', () => {
     const quanbu = dictionaries.find(w => w.title === '重校全補海篇直音')
     expect(quanbu.credit).toBe('玄晖allen')
     expect(quanbu.editions[0].holder).toBe('浙江圖書館')
+
+    const yinyun = dictionaries.find(w => w.title === '音韻正訛')
+    expect(yinyun.credit).toBe('千千结')
+    expect(yinyun.editions[0].credit).toBe('玄晖allen')
+
+    const technical = STAGES.find(s => s.key === 'technical').works
+    const chem = technical.find(w => w.title === '中國化學會歐洲支會記錄')
+    expect(chem.credit).toBe('MethylOrange')
+    expect(chem.editions[0].credit).toBe('玄晖allen')
+    expect(chem.editions[0].holder).toBe('中國國家圖書館')
   })
 })
