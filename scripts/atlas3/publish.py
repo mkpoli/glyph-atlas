@@ -564,9 +564,9 @@ def take_moves(runs):
 # The runs of crops, read from D1 a batch at a time: those they start, the pairs they end, and the
 # trigrams they are second or third in, found by the pairs before them (`cropRunsQuery`).
 CROP_RUNS = """SELECT r.* FROM runs r WHERE r.first IN ({ids})
-  UNION SELECT r.* FROM runs r WHERE r.second IN ({ids}) AND r.size = 2
-  UNION SELECT t.* FROM runs p CROSS JOIN runs t ON t.first = p.first WHERE p.second IN ({ids}) AND p.size = 2 AND +t.size = 3
-  UNION SELECT t.* FROM runs p CROSS JOIN runs q ON q.second = p.first AND q.size = 2 CROSS JOIN runs t ON t.first = q.first
+  UNION SELECT r.* FROM runs r INDEXED BY run_second WHERE r.second IN ({ids}) AND r.size = 2
+  UNION SELECT t.* FROM runs p INDEXED BY run_second CROSS JOIN runs t ON t.first = p.first WHERE p.second IN ({ids}) AND p.size = 2 AND +t.size = 3
+  UNION SELECT t.* FROM runs p INDEXED BY run_second CROSS JOIN runs q INDEXED BY run_second ON q.second = p.first AND q.size = 2 CROSS JOIN runs t ON t.first = q.first
     WHERE p.second IN ({ids}) AND p.size = 2 AND +t.size = 3"""
 # The head each crop's own family names, and the character it is written with.
 CROP_HEADS = """SELECT k.id, g.text AS char, coalesce(h.text, g.text, f.text) AS head FROM crops k LEFT JOIN graphemes g ON g.id = k.char
