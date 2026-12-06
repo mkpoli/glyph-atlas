@@ -1,48 +1,70 @@
 <script>
-  // The grapheme picker under a crop's character (CropTitle): the grapheme its character is filed under,
-  // each other grapheme the character writes (后 writes 後 too), any already claimed, and a search for a
-  // scribe who wrote one character for another. A click saves at once and files the crop under it;
-  // clicking one's own choice again takes it back, and the crop is filed by its character again. The
-  // picker floats over the inspector, so opening it moves nothing.
+  // The crop's grapheme (字種) row, aligned on the same left-label rail as 讀音, 字樣 and 書體:
+  // the grapheme its character is filed under, any other grapheme it writes (后 writes 後 too),
+  // any already claimed, inline suggested alternative graphemes beside them, and a `+⌕` button
+  // matching CropForm's picker to search for another grapheme. A click saves at once and files the
+  // crop under it; clicking one's own choice again takes it back.
+  import { tick } from 'svelte'
   import CharacterSearch from './CharacterSearch.svelte'
   import ScriptText from './ScriptText.svelte'
-  import { labelParts } from '$worker/graphemeLabel.ts'
+  import { graphemeLabel, labelParts } from '$worker/graphemeLabel.ts'
   import { graphemeChoices, graphemeOf, setGrapheme } from '../lib/cropGraphemes.js'
-  import { t } from '../lib/i18n.svelte.js'
+  import { graphemeAddress } from '../lib/addresses.js'
+  import { hasCharacterPage } from '../lib/issues.js'
+  import { keyText } from '../lib/codePoints.js'
+  import { t, localize } from '../lib/i18n.svelte.js'
   import { signedInUser } from '../lib/session.svelte.js'
 
-  let { item, disabled = false, working = null, saved = null, suggestions = [], close } = $props()
+  let { item, disabled = false, working = null, saved = null, suggestions = [] } = $props()
   let offered = $state({ char: null, own: null, writes: [] }), found = $state([])
-  let query = $state(''), error = $state(''), pending = $state(false), root = $state(null)
-  const written = $derived(item.written_character ?? item.label ?? '')
+  let searching = $state(false), query = $state(''), error = $state(''), pending = $state(false)
+  let addButton = $state(null)
+  const written = $derived(item?.written_character ?? item?.label ?? '')
+  const shownId = $derived(item?.id ?? null)
+  $effect(() => { void shownId; searching = false; query = ''; error = ''; found = [] })
   $effect(() => {
     const asked = written
+    if (!asked) return
     graphemeChoices(asked).then(choices => { if (asked === written) offered = { char: asked, ...choices } })
       .catch(e => { if (asked === written) error = e.message })
   })
-  const claim = $derived(item.grapheme_claim)
+  const claim = $derived(item?.grapheme_claim ?? null)
   const disputed = $derived(claim?.status === 'disputed')
   const ready = $derived(offered.char === written)
+  // Immediate fallback before `graphemeChoices` resolves so the row never renders empty.
+  const fallbackOwn = $derived.by(() => {
+    const filed = item?.grapheme
+    if (filed && typeof filed === 'object' && filed.char) return { code_point: filed.code_point, char: filed.char }
+    if (typeof filed === 'string' && keyText(filed)) return { code_point: filed, char: keyText(filed) }
+    return null
+  })
+  const own = $derived(ready ? offered.own : fallbackOwn)
   // The grapheme the crop is filed under: the claimed one, or its character's while nobody has claimed
   // one or the claims disagree.
-  const current = $derived(claim?.values?.length && !disputed ? claim.values[0].grapheme : ready ? offered.own?.code_point : null)
+  const current = $derived(claim?.values?.length && !disputed ? claim.values[0].grapheme : own?.code_point ?? null)
   const me = $derived(signedInUser()?.id ?? null)
   const chips = $derived.by(() => {
-    const list = ready ? [offered.own, ...offered.writes].filter(Boolean) : []
+    const list = ready ? [offered.own, ...offered.writes].filter(Boolean) : [fallbackOwn].filter(Boolean)
     for (const value of [...(claim?.values ?? []).map(v => ({ char: v.char, code_point: v.grapheme })), ...found])
       if (!list.some(chip => chip.code_point === value.code_point)) list.push(value)
     return list
   })
-  const suggested = $derived(suggestions.filter(cand => cand?.text && !chips.some(chip => chip.char === cand.text)))
+  const currentChip = $derived(chips.find(chip => chip.code_point === current) ?? chips[0] ?? null)
+  const graphemeHref = $derived(currentChip && hasCharacterPage(currentChip.char)
+    ? localize(graphemeAddress(currentChip.code_point, currentChip.char)) : null)
+  // Exclude candidates that already appear as a grapheme chip (or within its display label) or match written.
+  const suggested = $derived(suggestions.filter(cand =>
+    cand?.text && cand.text !== written
+    && !chips.some(chip => chip.char === cand.text || [...graphemeLabel(chip.char)].includes(cand.text))
+  ))
   const claimed = key => Boolean(claim?.values?.some(v => v.grapheme === key))
   const mine = key => Boolean(me && claim?.values?.some(v => v.grapheme === key && v.by?.includes(me)))
 
-  // A pick from search finds its grapheme first; nothing else saves until it has. A save shuts the picker.
+  // A pick from search or suggestions resolves its grapheme first; nothing else saves until it has.
   async function save(key, picked = null, chosenChar = null) {
     if (disabled || pending) return
-    // The crop the claim is made of, which the answer is compared with; the dialog may show another by then.
-    // Capture callbacks before `onSaved` runs, since auto-selecting a form sets `naming` and unmounts this picker.
-    const crop = item, setWorking = working, onSaved = saved, onClose = close
+    // Capture callbacks before `onSaved` runs, since auto-selecting a form sets `naming` and unmounts this row.
+    const crop = item, setWorking = working, onSaved = saved
     pending = true; setWorking?.(true); error = ''
     let done = false
     try {
@@ -60,66 +82,93 @@
       onSaved?.(await setGrapheme(crop, key, ready ? offered.own?.code_point : null), crop, key == null ? null : chosenChar)
       done = true
     } catch (e) { error = e.message }
-    finally { pending = false; setWorking?.(false); if (done) onClose?.() }
+    finally { pending = false; setWorking?.(false); if (done && searching) closeSearch() }
   }
-  // A click on one's own choice takes it back; any other names that grapheme, the one the crop is
-  // already filed under included, which then rests on this reader's claim too.
   const choose = chip => save(mine(chip.code_point) ? null : chip.code_point, null, chip.char)
   function pick(result) { query = ''; save(null, result) }
-  // Escape shuts the picker, from its search too, before it can close the inspector; so does a press
-  // outside it. A save in flight keeps it open, so its error has somewhere to show.
+  function closeSearch(refocus = true) {
+    searching = false
+    if (refocus) tick().then(() => addButton?.focus({ preventScroll: true }))
+  }
   function keydown(event) {
-    if (event.key !== 'Escape' || event.defaultPrevented) return
-    event.preventDefault(); if (!pending) close()
+    if (!searching || event.key !== 'Escape' || event.defaultPrevented) return
+    event.preventDefault(); if (!pending) closeSearch()
   }
-  function pointerdown(event) {
-    if (!pending && root && !root.contains(event.target) && !event.target.closest?.('.glyph-button')) close(false)
-  }
-  // The picker takes the focus as it opens; Tab then reaches its graphemes and its search.
-  $effect(() => { root?.focus({ preventScroll: true }) })
 </script>
 
-<svelte:window onkeydown={keydown} onpointerdown={pointerdown} />
+<svelte:window onkeydown={keydown} />
 
-<div class="grapheme-picker" role="dialog" tabindex="-1" aria-label={t('grapheme.change')} bind:this={root}>
-  <div class="grapheme-row" role="group" aria-label={t('chips.grapheme')}>
-    {#each chips as chip (chip.code_point)}
-      <button type="button" class="grapheme-chip" class:current={chip.code_point === current} class:claimed={claimed(chip.code_point)}
-        aria-pressed={chip.code_point === current} disabled={disabled || pending} title={chip.code_point} onclick={() => choose(chip)}>
-        <ScriptText {...labelParts(chip.char)} titled={false} />
-      </button>
-    {/each}
-    {#if disputed}<span class="grapheme-note">{t('grapheme.disputed')}</span>{/if}
-  </div>
-  {#if suggested.length}
-    <div class="grapheme-suggestions">
-      <span class="grapheme-suggestions-heading">{t('suggestions.heading')}</span>
-      <div class="grapheme-row" role="group" aria-label={t('suggestions.heading')}>
+<div class="grapheme-field">
+  <div class="grapheme-row">
+    <span class="grapheme-label" aria-hidden="true">{t('chips.grapheme')}</span>
+    <div class="grapheme-chips" role="group" aria-label={t('chips.grapheme')}>
+      {#each chips as chip (chip.code_point)}
+        <button type="button" class="grapheme-chip" class:current={chip.code_point === current} class:claimed={claimed(chip.code_point)}
+          aria-pressed={chip.code_point === current} disabled={disabled || pending}
+          title={chip.code_point === current && own && chip.code_point !== own.code_point ? t('grapheme.readAs', { char: written, grapheme: graphemeLabel(chip.char) }) : chip.code_point}
+          onclick={() => choose(chip)}>
+          <ScriptText {...labelParts(chip.char)} titled={false} />
+        </button>
+      {/each}
+      {#if disputed}<span class="grapheme-note">{t('grapheme.disputed')}</span>{/if}
+      {#if suggested.length}
+        <span class="grapheme-sep" aria-hidden="true"></span>
         {#each suggested as cand (cand.text)}
-          <button type="button" class="grapheme-chip" disabled={disabled || pending} onclick={() => pick({ char: cand.text })}>
-            <ScriptText text={cand.text} script={cand.script} />
+          <button type="button" class="grapheme-chip suggested" disabled={disabled || pending}
+            title={t('suggestions.heading')} onclick={() => pick({ char: cand.text })}>
+            <ScriptText text={cand.text} script={cand.script} titled={false} />
           </button>
         {/each}
+      {/if}
+    </div>
+    <button type="button" class="grapheme-add" bind:this={addButton} disabled={disabled || pending}
+      aria-expanded={searching} aria-label={t('grapheme.change')} title={t('grapheme.change')}
+      onclick={() => searching = !searching}><span>+⌕</span></button>
+  </div>
+  {#if searching}
+    <div class="grapheme-picker" role="dialog" aria-label={t('grapheme.find')}>
+      <div class="grapheme-picker-head">
+        <CharacterSearch compact codePoints autofocus bind:value={query} label={t('grapheme.find')} placeholder={t('grapheme.find')} onselect={pick} />
+        {#if graphemeHref && currentChip}
+          <a class="grapheme-link" href={graphemeHref} title={currentChip.code_point}>
+            <ScriptText {...labelParts(currentChip.char)} titled={false} />
+            <span aria-hidden="true">↗</span>
+          </a>
+        {/if}
       </div>
     </div>
   {/if}
-  <CharacterSearch compact codePoints bind:value={query} label={t('grapheme.find')} placeholder={t('grapheme.find')} onselect={pick} />
   {#if error}<span class="grapheme-error" role="alert">{error}</span>{/if}
 </div>
 
 <style>
-  .grapheme-picker{position:absolute;top:100%;left:0;z-index:6;width:min(360px,calc(100vw - 32px));display:flex;flex-direction:column;gap:10px;
-    padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);box-shadow:0 12px 30px var(--shadow-menu)}
-  .grapheme-picker:focus{outline:none}
-  .grapheme-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:39px}
-  .grapheme-suggestions{display:flex;flex-direction:column;gap:6px;padding-top:8px;border-top:1px solid var(--line)}
-  .grapheme-suggestions-heading{font-size:11px;color:var(--muted)}
-  .grapheme-chip{display:inline-flex;align-items:center;padding:4px 10px;font-size:22px;line-height:1.2;
-    font-family:var(--char-font)}
+  .grapheme-field{display:flex;flex-direction:column;gap:8px;margin:10px 0 8px}
+  .grapheme-row{display:flex;align-items:center;gap:12px}
+  .grapheme-label{flex:none;font-size:12px;color:var(--muted)}
+  .grapheme-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:1 1 0;min-width:0;min-height:36px}
+  .grapheme-chip{display:inline-flex;align-items:center;padding:4px 10px;font-size:21px;line-height:1.2;
+    font-family:var(--char-font);transition:border-color 150ms ease-out,background 150ms ease-out,scale 150ms ease-out}
   .grapheme-chip:not(:disabled):hover{border-color:var(--accent)}
+  .grapheme-chip:not(:disabled):active{scale:.97}
+  .grapheme-chip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   .grapheme-chip.current{border:2px solid var(--accent);padding:3px 9px;background:var(--accent-light)}
   .grapheme-chip.claimed:not(.current){border-style:dashed;border-color:var(--accent)}
+  .grapheme-chip.suggested{border-style:dashed;background:var(--surface-subtle);color:var(--muted)}
+  .grapheme-chip.suggested:not(:disabled):hover{color:var(--ink);background:var(--surface)}
+  .grapheme-sep{width:1px;height:20px;background:var(--line);margin:0 2px;flex:none}
   .grapheme-note{font-size:12px;color:var(--muted)}
-  .grapheme-picker :global(.character-search){width:100%;min-width:0}
+  .grapheme-add{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:40px;min-height:36px;padding:4px 10px;
+    font-size:20px;line-height:1.2;color:var(--muted);border-style:dashed;
+    transition:border-color 150ms ease-out,color 150ms ease-out,scale 150ms ease-out}
+  .grapheme-add:not(:disabled):hover,.grapheme-add[aria-expanded="true"]{color:var(--accent);border-color:var(--accent)}
+  .grapheme-add:not(:disabled):active{scale:.97}
+  .grapheme-add:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .grapheme-picker{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+  .grapheme-picker-head{display:flex;align-items:center;gap:10px}
+  .grapheme-picker :global(.character-search){flex:1 1 0;min-width:0}
+  .grapheme-link{flex:none;display:inline-flex;align-items:center;gap:3px;font-size:14px;font-family:var(--char-font);
+    color:var(--accent);text-decoration:none;border-radius:4px;padding:2px 4px;white-space:nowrap}
+  .grapheme-link:hover{text-decoration:underline;text-underline-offset:3px}
+  .grapheme-link:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   .grapheme-error{font-size:12px;color:var(--wrong)}
 </style>

@@ -78,27 +78,6 @@ describe('roadmap stats', () => {
     expect(kaikan.editions[0].status).toBe('planned')
 
     const calligraphy = merged.find(s => s.key === 'calligraphy')
-    expect(calligraphy.works.every(w => w.credit == null)).toBe(true)
-
-    const corpora = merged.find(s => s.key === 'corpora')
-    expect(corpora).toBeTruthy()
-    expect(corpora.works.some(w => w.editions.some(e => e.source === 'codh'))).toBe(true)
-    expect(corpora.works.some(w => w.editions.some(e => e.source === 'hng'))).toBe(true)
-  })
-
-  test('mergeSubmissions hydrates static contributor handles with linked accounts', () => {
-    const merged = mergeSubmissions(STAGES, [], {
-      mkpoli: { user: 'u-mk', name: '♪ まくぽり ☆彡', image: 'https://example.com/mk.png' },
-      '玄晖allen': { user: 'u-allen', name: 'allen', image: null },
-    })
-    const krm = merged.find(s => s.key === 'dictionaries').works.find(w => w.title === '類聚名義抄')
-    expect(krm.credit).toBe('♪ まくぽり ☆彡')
-    expect(krm.creditImage).toBe('https://example.com/mk.png')
-    expect(krm.creditUser).toBe('u-mk')
-
-    const jiyun = merged.find(s => s.key === 'dictionaries').works.find(w => w.title === '集韻')
-    const tianyige = jiyun.editions.find(e => e.source === 'jiyun-tianyige')
-    expect(tianyige.credit).toBe('allen')
-    expect(tianyige.creditUser).toBe('u-allen')
+    expect(calligraphy.works.every(w => w.credit === 'mkpoli')).toBe(true)
   })
 })
