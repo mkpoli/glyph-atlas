@@ -39,10 +39,16 @@ def test_select_gap_pieces_keeps_only_missing_on_page_inked_boxes():
         page_size=(500, 500),
         page_box=CutterBox(60.0, 40.0, 380.0, 420.0),
         inner_areas=(CutterBox(80.0, 60.0, 340.0, 380.0),),
+        gutter_box=CutterBox(245.0, 40.0, 10.0, 420.0),
+        is_spread=True,
     )
     existing = [CutterBox(118.0, 118.0, 44.0, 44.0)]
+    # Inked gutter line at x=245..255
+    dr.rectangle([245, 80, 255, 220], fill=(20, 20, 20))
+    gray = np.asarray(img.convert("L"), dtype=np.uint8)
     pieces = [
         SimpleNamespace(box=CutterBox(10.0, 10.0, 40.0, 40.0)),  # outside page -> drop
+        SimpleNamespace(box=CutterBox(245.0, 100.0, 10.0, 90.0)),  # inside gutter -> drop
         SimpleNamespace(box=CutterBox(120.0, 120.0, 42.0, 42.0)),  # overlaps existing -> drop
         SimpleNamespace(box=CutterBox(260.0, 260.0, 42.0, 42.0)),  # blank paper -> drop
         SimpleNamespace(box=CutterBox(258.0, 118.0, 44.0, 44.0)),  # genuine missing char -> keep
