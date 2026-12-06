@@ -5637,10 +5637,11 @@ def test_deepseek_fallback_offers_all_free_tools_enables_thinking_and_skips_imag
     assert req["thinking"] == {"type": "enabled"}
     assert req["max_tokens"] == 4096
     assert "temperature" not in req
-    # User content must be text-only (no image_url list) and mark the image as not shown.
+    # User content includes the attached image_url block so DeepSeek Flash can see pictures directly.
     user_msg = req["messages"][1]["content"]
-    assert isinstance(user_msg, str)
-    assert "not shown" in user_msg
+    assert isinstance(user_msg, list)
+    assert any(part.get("type") == "image_url" and part["image_url"]["url"] == "data:image/png;base64,AAAA" for part in user_msg)
+    assert "not shown" not in user_msg[0]["text"]
 
     # Visit turns keep thinking disabled and lower token cap.
     ds.act("中文", "", [message_row("隨便聊聊")], {}, task="visit", trigger=0, bot_user_id=USER, lookup=lookup)
