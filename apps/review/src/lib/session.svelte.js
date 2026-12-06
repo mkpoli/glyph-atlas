@@ -15,7 +15,7 @@ let current = null
  * the next crop, and the collection-progress dialog.
  */
 export function createSession(account = { user: null, known: false, providers: [] }) {
-  const state = $state({ ready: false, user: account.user, providers: account.providers, signingIn: false, ink: 'original', advance: false, progress: false })
+  const state = $state({ ready: false, user: account.user, providers: account.providers, signingIn: false, ink: 'original', advance: false, skipReviewed: false, progress: false })
   let starting = null, begun, progressReturn = null
   const session = {
     state,
@@ -29,6 +29,7 @@ export function createSession(account = { user: null, known: false, providers: [
       // Most crops in the collection are right, so a save closes the inspector unless the reader has
       // chosen to go through them in a row.
       state.advance = stored('atlas.advance', false) === true
+      state.skipReviewed = stored('atlas.advance.skipReviewed', false) === true
       // The page arrives knowing who is signed in, or that nobody is. If its server could not tell, the
       // browser asks, waiting out a busy database, so a reader who is signed in is never taken for a new one.
       if (!account.known) try { state.user = (await request('/api/account')).user ?? null } catch { /* Signed out. */ }
@@ -70,6 +71,7 @@ export function createSession(account = { user: null, known: false, providers: [
     signIn() { state.signingIn = true },
     setInk(value) { state.ink = value; remember('atlas.ink', value) },
     setAdvance(value) { state.advance = value; remember('atlas.advance', value) },
+    setSkipReviewed(value) { state.skipReviewed = value; remember('atlas.advance.skipReviewed', value) },
     showProgress(returnTo = null) { progressReturn = returnTo; state.progress = true },
     closeProgress(fallback = null) {
       state.progress = false

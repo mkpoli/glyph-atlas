@@ -48,33 +48,40 @@ export const holdsBundle = (page: number, rev: number) => held.has(bundleKey(pag
 const ENTRIES_PER_PAGE = 2;
 const entryEdge = (page: number, rev: number, slot: number) => new Request(`https://glyphatlas.org/_entries/${page}-${rev}/${slot}`);
 const BUNDLES_HELD = 64, BUNDLE_EDGE_SECONDS = 86400;
-const held = new Map<string, Promise<Bundle | null>>();
+const held = new Map<string, Bundle | null>();
 /** Where the bundles a call read came from: the isolate, the edge, or R2. */
 export type BundleSources = { held: number; edge: number; r2: number };
-export function bundle(env: Env, page: number, rev: number, sources?: BundleSources): Promise<Bundle | null> {
-  const key = bundleKey(page, rev), hit = held.get(key);
-  if (hit) { held.delete(key); held.set(key, hit); if (sources) sources.held++; return hit; }
-  const read = (async () => {
-    const edge = new Request(`https://glyphatlas.org/_bundles/${key}`);
-    let bytes = await caches.default.match(edge).then(hit => hit?.arrayBuffer() ?? null);
-    if (sources) sources[bytes ? 'edge' : 'r2']++;
-    if (!bytes) {
-      const object = await env.MEDIA.get(key);
-      if (!object) return null;
+export async function bundle(env: Env, page: number, rev: number, sources?: BundleSources): Promise<Bundle | null> {
+  const key = bundleKey(page, rev);
+  if (held.has(key)) {
+    const hit = held.get(key)!;
+    held.delete(key);
+    held.set(key, hit);
+    if (sources) sources.held++;
+    return hit;
+  }
+  const edge = new Request(`https://glyphatlas.org/_bundles/${key}`);
+  let bytes = await caches.default.match(edge).then(hit => hit?.arrayBuffer() ?? null);
+  if (sources) sources[bytes ? 'edge' : 'r2']++;
+  let value: Bundle | null = null;
+  if (!bytes) {
+    const object = await env.MEDIA.get(key);
+    if (object) {
       bytes = await new Response(object.body).arrayBuffer();
       await caches.default.put(edge, new Response(bytes, { headers: { 'cache-control': `public, max-age=${BUNDLE_EDGE_SECONDS}, immutable` } }))
         .catch(() => {});
     }
+  }
+  if (bytes) {
     // Bundles are stored gzipped and served with that encoding; the binding hands back the stored bytes.
     const body = await new Response(new Response(bytes).body!.pipeThrough(new DecompressionStream('gzip'))).json() as Json;
-    return { key: body.key, book: body.book, rev: body.rev, page: body.page ?? null,
+    value = { key: body.key, book: body.book, rev: body.rev, page: body.page ?? null,
       bySlot: new Map((body.crops as Entry[]).map(entry => [entry.slot, entry])) };
-  })();
-  // A failed read is not kept, so the next request reads again; a newer read under the key stays.
-  read.catch(() => { if (held.get(key) === read) held.delete(key); });
-  held.set(key, read);
+  }
+  held.delete(key);
+  held.set(key, value);
   while (held.size > BUNDLES_HELD) held.delete(held.keys().next().value!);
-  return read;
+  return value;
 }
 
 // Each crop's bundle entry, by id: from the edge (`entryEdge`) unless the isolate holds its page's bundle or
@@ -107,16 +114,12 @@ export async function cropEntries(env: Env, rows: { id: number; rev: number }[],
 
 // Small code tables (state, style, category, issue), the same for every request until a publication adds a
 // code: a listing that meets a code the isolate does not hold reads the table again, once.
-let codes: Promise<Map<string, string>> | null = null;
-export function codeNames(env: Env, fresh = false): Promise<Map<string, string>> {
-  if (fresh || !codes) {
-    const read = env.ATLAS.prepare(`SELECT field,code,key FROM codes WHERE field IN ('state','style','category','issue')`)
-      .all<{ field: string; code: number; key: string }>()
-      .then(r => new Map(r.results.map(row => [`${row.field}:${row.code}`, row.key])));
-    read.catch(() => { if (codes === read) codes = null; });
-    codes = read;
-  }
-  return codes;
+let codes: Map<string, string> | null = null;
+export async function codeNames(env: Env, fresh = false): Promise<Map<string, string>> {
+  if (!fresh && codes) return codes;
+  const r = await env.ATLAS.prepare(`SELECT field,code,key FROM codes WHERE field IN ('state','style','category','issue')`)
+    .all<{ field: string; code: number; key: string }>();
+  return codes = new Map(r.results.map(row => [`${row.field}:${row.code}`, row.key]));
 }
 
 export type CropRow = { id: number; kind: number; char: string | null; production: string | null; category: number | null;

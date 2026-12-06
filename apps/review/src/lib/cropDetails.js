@@ -1,5 +1,6 @@
 import { t, withText } from './i18n.svelte.js'
 import { productionLabel } from '../components/ProductionBadge.svelte'
+import { CROP_STYLES } from './cropStyle.js'
 import { formNames } from './cropForms.js'
 import { datingLine } from './dating.js'
 
@@ -46,7 +47,8 @@ export function cropDetails(item) {
   // take, the crop still filed under its label. Competing forms are named together.
   const names = formNames(item.form)
   const written = names.length && names.join(' / ') !== item.label ? withText('written.detail', 'form', { form: names.join(' / ') }) : null
-  return [written, productionLabel(item), state, origin,
+  const style = CROP_STYLES.includes(item.style) ? t(`style.kind.${item.style}`) : null
+  return [written, style, productionLabel(item), state, origin,
     [work, page].filter(Boolean).join(' · ') || null, datingLine(item), typeof item.source === 'string' ? item.holder : (item.source?.holder ?? item.holder)]
     .filter(Boolean)
 }

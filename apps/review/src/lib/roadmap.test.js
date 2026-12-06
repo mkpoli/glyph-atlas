@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { STAGES, tally, detailedTally, editionStats, mergeSubmissions, publishedTotals } from './roadmap.js'
+import { STAGES, tally, detailedTally, editionStats, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByVotes } from './roadmap.js'
 
 describe('roadmap stats', () => {
   test('Zihui Bu credits the linked Peking University copy and retains published counts', () => {
@@ -177,5 +177,62 @@ describe('roadmap stats', () => {
     expect(chem.credit).toBe('MethylOrange')
     expect(chem.editions[0].credit).toBe('玄晖allen')
     expect(chem.editions[0].holder).toBe('中國國家圖書館')
+
+    const pianhai = dictionaries.find(w => w.title === '改併五音類聚四聲篇海')
+    expect(pianhai.editions.some(e => e.edition.includes('故善004077-004086') && e.status === 'underway')).toBe(true)
+    expect(pianhai.editions.some(e => e.edition.includes('故善012372-012376'))).toBe(true)
+    expect(pianhai.editions.some(e => e.holder === '京都大学人文科学研究所' && e.edition.includes('1515'))).toBe(true)
+
+    const jiyun = dictionaries.find(w => w.title === '集韻')
+    expect(jiyun.editions.some(e => e.edition === '宋刻金州本' && e.credit === 'クリス')).toBe(true)
+
+    const wuyin = dictionaries.find(w => w.title === '改併五音集韻')
+    expect(wuyin.editions.some(e => e.edition.includes('故善012377-012381') && e.holder === '國立故宮博物院')).toBe(true)
+
+    const kangxi = dictionaries.find(w => w.title === '康熙字典')
+    expect(kangxi.editions.find(e => e.source === 'kangxi-zidian-wul').edition).toContain('清坊刻本')
+    expect(kangxi.editions.some(e => e.edition.includes('A02130') && e.credit === 'クリス')).toBe(true)
+
+    const miscellanies = STAGES.find(s => s.key === 'miscellanies').works
+    const bapu = miscellanies.find(w => w.title === '八譜')
+    expect(bapu.credit).toBe('MethylOrange')
+    expect(bapu.editions[0].holder).toBe('静嘉堂文庫')
+  })
+
+  test('roadmapItemKey generates unique bounded keys for every non-published row and sortWorksByVotes orders stably', () => {
+    const seen = new Set()
+    for (const stage of STAGES) {
+      for (const work of stage.works) {
+        if (!work.editions.length) {
+          const key = roadmapItemKey(work)
+          expect(key.length).toBeGreaterThan(0)
+          expect(key.length).toBeLessThanOrEqual(240)
+          expect(seen.has(key)).toBe(false)
+          seen.add(key)
+        } else {
+          for (const edition of work.editions) {
+            if (edition.status === 'published') continue
+            const key = roadmapItemKey(work, edition)
+            expect(key.length).toBeGreaterThan(0)
+            expect(key.length).toBeLessThanOrEqual(240)
+            expect(key).not.toMatch(/%[0-9a-fA-F]?$/)
+            expect(seen.has(key)).toBe(false)
+            seen.add(key)
+          }
+        }
+      }
+    }
+
+    const wA = { title: '甲', editions: [{ edition: 'A1', status: 'planned' }] }
+    const wB = { title: '乙', editions: [] }
+    const wC = { title: '丙', editions: [{ edition: 'C1', status: 'published', source: 'c-pub' }, { edition: 'C2', status: 'underway', source: 'c-uw' }] }
+    const counts = {
+      [roadmapItemKey(wA, wA.editions[0])]: 2,
+      [roadmapItemKey(wB)]: 5,
+      [roadmapItemKey(wC, wC.editions[0])]: 99,
+      [roadmapItemKey(wC, wC.editions[1])]: 2,
+    }
+    expect(workVoteTotal(wC, counts)).toBe(2)
+    expect(sortWorksByVotes([wA, wB, wC], counts).map(w => w.title)).toEqual(['乙', '甲', '丙'])
   })
 })

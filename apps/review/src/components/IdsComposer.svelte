@@ -32,7 +32,7 @@
   import { ids } from '../lib/layers.js'
   import { componentVariantForms, figuresFor, grassForm, grassIVS, grassShape, variationSequenceMap } from '../lib/partFigures.js'
   import { base, t } from '../lib/i18n.svelte.js'
-  let { start = '', char = '', disabled = false, onuse } = $props()
+  let { start = '', char = '', disabled = false, useLabel = '', onuse } = $props()
 
   // The key that puts each operator, and its name.
   const KEY = Object.fromEntries(Object.entries(KEYS).map(([key, op]) => [op, key]))
@@ -718,7 +718,7 @@
         onselect={selectField} onkeyup={selectField} onclick={selectField}
         onblur={() => { run = false; if (!typed.problem && tree !== null) draft = write(tree) }}
         onkeydown={event => { if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); use() } }} />
-      <button type="button" class="ids-use" disabled={disabled || !usable} onclick={use}>{t('form.ids.use')}</button>
+      <button type="button" class="ids-use" disabled={disabled || !usable} onclick={use}>{useLabel || t('form.ids.use')}</button>
     </div>
   </div>
   <div class="ids-operators" role="group" aria-label={t('form.ids.operators')}>

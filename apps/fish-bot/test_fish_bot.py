@@ -2755,7 +2755,7 @@ def test_a_picture_link_cannot_climb_out_of_the_media_api():
 
 
 def test_a_picture_too_large_in_the_bigger_box_comes_from_the_smaller(monkeypatch):
-    sizes = {"640": 5000, "320": 800}
+    sizes = {"1280": 5000, "640": 5000, "320": 800}
     asked = []
 
     def urlopen(request, timeout=30):
@@ -2767,7 +2767,7 @@ def test_a_picture_too_large_in_the_bigger_box_comes_from_the_smaller(monkeypatc
     monkeypatch.setattr(fish_bot.urllib.request, "urlopen", urlopen)
     matrix = fish_bot.Matrix("http://127.0.0.1:1", "token")
     assert len(matrix.thumbnail("mxc://example/shot", limit=1000)) == 800
-    assert asked == [("640", "480"), ("320", "240")]
+    assert asked == [("1280", "1280"), ("640", "480"), ("320", "240")]
     sizes["320"] = 2000
     with pytest.raises(fish_bot.MatrixError, match="too large"):
         matrix.thumbnail("mxc://example/shot", limit=1000)
@@ -5873,6 +5873,75 @@ def test_working_ack_cooldown_notice_outbox_flush_and_decide_retry_thinking_off(
     assert reqs[0]["thinking"] == {"type": "enabled"}
     assert reqs[1]["thinking"] == {"type": "disabled"}
     assert "temperature" in reqs[1]
+
+
+def test_read_page_extracts_iiif_links_bare_url_uses_room_lang_and_promised_note_triggers_notice(tmp_path):
+    # 1. _html_to_page extracts and prioritizes IIIF manifest links (relative + inline) and skips static assets.
+    html = (
+        b'<html><head><title>Keio Kanseki</title><link rel="stylesheet" href="/app.css"></head>'
+        b'<body><a href="/about">About</a>'
+        b'<a href="/iiif/manifests/kanseki/006679/006679-001/manifest.json">IIIF Manifest</a>'
+        b'<script>const m = "https://db2.sido.keio.ac.jp/iiif/manifests/kanseki/006679/006679-002/manifest.json";</script>'
+        b'</body></html>'
+    )
+    page = fish_bot._html_to_page(html, "text/html", base_url="https://db2.sido.keio.ac.jp/kanseki/bib_detail")
+    assert page["links"][:2] == [
+        "https://db2.sido.keio.ac.jp/iiif/manifests/kanseki/006679/006679-002/manifest.json",
+        "https://db2.sido.keio.ac.jp/iiif/manifests/kanseki/006679/006679-001/manifest.json",
+    ]
+    assert not any(link.endswith(".css") for link in page["links"])
+
+    # 2. Bare URL in a Chinese room uses room language (zh-Hant) instead of English for acks/errors.
+    assert fish_bot._reply_language("https://db2.sido.keio.ac.jp/kanseki/bib_detail?bibid=006679", room_name="中文") == "zh-Hant"
+    assert fish_bot._reply_language("肥鱼 https://example.org", room_name="中文", aliases=("肥鱼",)) == "zh-Hant"
+    assert fish_bot._reply_language("hello https://example.org", room_name="中文") == "en"
+
+    # 3. Chat reply promising "記下來轉給維護端" triggers _notice even when act.feedback is False.
+    bot, _, store = make_bot(tmp_path / "promise-notice", github=FakeGitHub())
+    bot.gemini.act_value = act("好呀，本鯨幫忙記下來轉給維護端～", feedback=False)
+    noticed = []
+    bot._notice = lambda room_id, event_id, prompt, *, direct=False: noticed.append((prompt, direct))
+    store.add_event("$p1", ROOM, "@mkpoli:example", fish_bot.now_ms(), "讓肥魚整一個書單位的導出功能", "m.text", backfilled=False)
+    bot.chat(ROOM, "$p1", fish_bot.Call(mode="auto", prompt="讓肥魚整一個書單位的導出功能"), sender="@mkpoli:example")
+    assert noticed == [("讓肥魚整一個書單位的導出功能", True)]
+
+
+def test_digest_falls_back_to_deepseek_and_pictures_stop_at_bot_reply(tmp_path):
+    # 1. Daily digest falls back to DeepSeek when Gemini purse is spent.
+    bot, matrix, store = make_bot(tmp_path / "ds-digest", github=FakeGitHub())
+    bot.active_rooms.add("!other:example")
+    store.add_event("$o1", "!other:example", "@alice:example", fish_bot.now_ms(), "聊了廣韻版本", "m.text", backfilled=False)
+    bot.gemini.digest = raises(fish_bot.SpendError("Gemini weekly budget reached"))
+
+    class DigestDeepSeek(fish_bot.DeepSeek):
+        def _ask(self, system, text, pictures, *, kind, timeout):
+            assert kind == "digest"
+            return json.dumps({"text": "今日日報：隔壁房聊了廣韻版本 🐳"})
+
+    ds = DigestDeepSeek("key")
+    ds.purse = fish_bot.Purse(store, weekly_usd=2.0, prefix="deepseek:")
+    bot.deepseek = ds
+    bot.post_digest("2026-12-06", ROOM, "Chinese")
+    assert any("今日日報" in msg["body"] for _, msg, _ in matrix.sent)
+    assert store.digested("2026-12-06", ROOM)
+
+    # 2. pictures(stop_at_bot=True) ignores stale images posted before the bot's previous reply.
+    bot2, _, store2 = make_bot(tmp_path / "fresh-img")
+    bot2._images["mxc://example/old"] = "data:image/png;base64,OLD"
+    bot2._images["mxc://example/new"] = "data:image/png;base64,NEW"
+    now = fish_bot.now_ms()
+    store2.add_event("$oldimg", ROOM, "@nagisa:example", now - 60_000, "doll.jpg", "m.image", media="mxc://example/old", backfilled=False)
+    store2.add_event("$botreply", ROOM, USER, now - 30_000, "這是公仔吧～", "m.text", backfilled=False)
+    store2.add_event("$ask", ROOM, "@ngwu:example", now - 10_000, "大肥魚查一下新釋地理備考全書", "m.text", backfilled=False)
+    events = store2.context(ROOM, now + 1000, 10)
+    assert bot2.pictures(events, 4, stop_at_bot=True) == []
+    # A new image posted AFTER the bot's reply IS still attached.
+    store2.add_event("$newimg", ROOM, "@ngwu:example", now - 5_000, "scan.jpg", "m.image", media="mxc://example/new", backfilled=False)
+    events2 = store2.context(ROOM, now + 1000, 10)
+    assert len(bot2.pictures(events2, 4, stop_at_bot=True)) == 1
+    assert bot2.pictures(events2, 4, stop_at_bot=True)[0][1] == "data:image/png;base64,NEW"
+
+
 
 
 

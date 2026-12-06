@@ -61,7 +61,6 @@ export function shortened(key: string): string {
  */
 export function guard({ limiter, store, now = Date.now, log = console.log }: Tools) {
   const held = new Map<string, { record: Strikes | null; read: number }>();
-  const striking = new Map<string, Promise<Strikes | null>>();
   const standing = (record: Strikes | null, at: number) => record && at < record.until + FORGET * 1000 ? record : null;
   const wait = (record: Strikes | null, at: number) => record && at < record.until ? Math.ceil((record.until - at) / 1000) : null;
   const hold = (key: string, record: Strikes | null, at: number) => {
@@ -94,9 +93,7 @@ export function guard({ limiter, store, now = Date.now, log = console.log }: Too
     if (locked) return locked;
     const count = before?.strikes ?? 0;
     if ((await limiter.limit({ key: `${key}|${count}` })).success) return null;
-    let pending = striking.get(key);
-    if (!pending) striking.set(key, pending = strike(key, count, path).finally(() => striking.delete(key)));
-    return wait(await pending, now());
+    return wait(await strike(key, count, path), now());
   };
 }
 
