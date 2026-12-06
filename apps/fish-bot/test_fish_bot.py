@@ -5948,7 +5948,10 @@ def test_user_identity_database_seeds_resolves_and_updates_aliases(tmp_path):
     assert store.canonical_name("クリス") == "Syzygy"
     assert store.canonical_name("NGWU YOH") == "Misura"
     assert store.canonical_name("NGWO YOH") == "Misura"
-    assert store.canonical_name("千千结") == "mkpoli"
+    assert store.canonical_name("雀師") == "小隹"
+    assert store.canonical_name("雀师") == "小隹"
+    assert store.canonical_name("千千結") == "千千结"
+    assert store.canonical_name("qqj-jj") == "千千结"
     assert store.canonical_name("♪ まくぽり ☆彡") == "mkpoli"
     syz = store.find_identity("github.com/syzygyyuan")
     assert syz is not None and syz["canonical"] == "Syzygy" and syz["github"] == "syzygyyuan"

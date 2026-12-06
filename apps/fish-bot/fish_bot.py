@@ -115,9 +115,15 @@ MAX_BUBBLES = 3
 # A call older than this gets no chat answer: the moment has passed.
 CHAT_WINDOW_SECONDS = 600
 SEED_IDENTITIES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
-    ("mkpoli", "mkpoli", ("まくぽり", "♪ まくぽり ☆彡", "千千结", "千千結")),
-    ("Misura", "", ("NGWU YOH", "NGWO YOH")),
+    ("mkpoli", "mkpoli", ("まくぽり", "♪ まくぽり ☆彡")),
+    ("千千结", "qqj-jj", ("千千結", "qqj-jj")),
+    ("Misura", "", ("NGWU YOH", "NGWO YOH", "po1")),
     ("Syzygy", "syzygyyuan", ("クリス", "syzygyyuan")),
+    ("小隹", "", ("雀師", "雀师")),
+    ("玄晖allen", "", ("玄暉allen", "allen")),
+    ("Mugaaaaa", "", ()),
+    ("MethylOrange", "", ()),
+    ("介之慊瘥", "", ()),
 )
 DEFAULT_ALIASES = ("大肥魚", "大肥鱼", "肥魚", "肥鱼", "Big Fat Fish", "魚基米", "鱼基米", "대비어", "딥식이", "딥식아")
 GEMINI_DISPLAY_NAME = "魚基米"
@@ -1815,6 +1821,12 @@ class Store:
                 "INSERT OR IGNORE INTO identities(canonical, github, aliases, mxids, updated_at) VALUES(?,?,?,?,?)",
                 (canonical, github, json.dumps(list(aliases), ensure_ascii=False), "[]", now),
             )
+        # Ensure separate contributor aliases never stay attached to mkpoli from an earlier seed.
+        row = self.db.execute("SELECT aliases FROM identities WHERE canonical='mkpoli'").fetchone()
+        if row is not None:
+            cleaned = [a for a in json.loads(str(row["aliases"]) or "[]") if a not in ("千千结", "千千結")]
+            self.db.execute("UPDATE identities SET aliases=? WHERE canonical='mkpoli'",
+                            (json.dumps(cleaned, ensure_ascii=False),))
         self.db.commit()
 
     @staticmethod
