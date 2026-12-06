@@ -423,6 +423,65 @@ describe('the browse page', () => {
     expect((await get(env, '/atlas?character=X&limit=5')).total).toBe(0);
   });
 
+  it('narrow by script style group across listings, books, graphemes, flagged view, group stats and homepage gallery', async () => {
+    const { env, objects, a, b, c, crop, pub } = await setup((db, cPage) => {
+      const pageOf = (key: string) => (db.query('SELECT id FROM pages WHERE key=?').get(key) as { id: number }).id;
+      const aPage = pageOf('hk:a:1'), bPage = pageOf('hk:b:1');
+      db.exec(`INSERT INTO codes VALUES('style',1,'running'),('style',2,'unassessed'),('style',6,'seal'),('style',7,'regular');`);
+      // Mix styles across collected crops (books a, b) and corpus glyphs (book c):
+      // a0, a1 stay cursive (0); a2 running (1); a3, a4 unassessed (2); a5, a6 formal/regular (7); a9 (HARD) formal (6); b0..b5 unassessed (2).
+      db.exec(`UPDATE crops SET style=1 WHERE id IN (${cropId(aPage, 2)}, ${cropId(cPage, 0)});
+        UPDATE crops SET style=2 WHERE id IN (${cropId(aPage, 3)}, ${cropId(aPage, 4)}, ${cropId(bPage, 0)}, ${cropId(bPage, 1)}, ${cropId(bPage, 2)}, ${cropId(bPage, 3)}, ${cropId(bPage, 4)}, ${cropId(bPage, 5)}, ${cropId(cPage, 4)}, ${cropId(cPage, 5)});
+        UPDATE crops SET style=7 WHERE id IN (${cropId(aPage, 5)}, ${cropId(aPage, 6)}, ${cropId(cPage, 6)}, ${cropId(cPage, 7)});
+        UPDATE crops SET style=6 WHERE id=${cropId(aPage, 9)};`);
+    });
+    // Unnarrowed listing reports style counts for all non-withheld collected crops (15 total).
+    const all = await get(env, '/atlas?seed=5&limit=50');
+    expect(all.style_groups).toEqual(['cursive', 'unassessed', 'formal']);
+    expect(all.styles.cursive + all.styles.unassessed + all.styles.formal).toBe(all.total);
+    expect(all.styles).toEqual({ cursive: 5, unassessed: 7, formal: 3 });
+
+    // Filtering by each style group deals only crops of that group and matches the reported count.
+    for (const group of ['cursive', 'unassessed', 'formal'] as const) {
+      const { seen, body } = await every(env, `/atlas?seed=5&style=${group}`, 3);
+      expect(seen.length).toBe(all.styles[group]);
+      expect(body.total).toBe(all.styles[group]);
+      expect(body.styles).toEqual(all.styles);
+    }
+
+    // Combined with script group and work filter.
+    const formalKanji = await get(env, '/atlas?seed=5&group=kanji&style=formal&limit=20');
+    expect(formalKanji.items.map((i: any) => i.id).sort()).toEqual([publicId(crop(a, 5)), publicId(crop(a, 6))].sort());
+    const formalCorpusBook = await get(env, '/atlas?seed=5&document=codh:c&style=formal&limit=20');
+    expect(formalCorpusBook.items.map((i: any) => i.id).sort()).toEqual([publicId(crop(c, 6)), publicId(crop(c, 7))].sort());
+
+    // Combined with grapheme and flagged view.
+    const formalFlagged = await get(env, '/atlas?seed=5&state=attention&style=formal&limit=20');
+    expect(formalFlagged.items.map((i: any) => i.id).sort()).toEqual([publicId(crop(a, 6)), publicId(crop(a, 9))].sort());
+
+    // Invalid style is rejected with 422.
+    await expect(get(env, '/atlas?style=bogus')).rejects.toMatchObject({ status: 422 });
+
+    // Group stats include per-group style counts combining collected crops and corpus glyphs.
+    const stats = await groupStats(env, ctx, new URL('https://glyphatlas.org/atlas/groups/stats'));
+    const allGroup = stats.groups.find((g: any) => g.group === 'all');
+    expect(allGroup.styles.cursive + allGroup.styles.unassessed + allGroup.styles.formal).toBe(allGroup.total);
+
+    // Homepage gallery filters by style using shard style group and live D1 style.
+    const entries = [
+      [crop(c, 0), 10, 'kana', { id: 'codh:0', label: 'は', proxyable: true, image: '/c0.webp' }, 'cursive'],
+      [crop(c, 4), 20, 'kana', { id: 'codh:4', label: '𛂞', proxyable: true, image: '/c4.webp' }, 'unassessed'],
+      [crop(c, 6), 30, 'kana', { id: 'codh:6', label: '𛂞', proxyable: true, image: '/c6.webp' }, 'formal'],
+    ];
+    objects.set(`v3/pub/${pub}/gallery/index.json.gz`, gz({ pub, pools: { sample: { range: 100, shards: 1, glyphs: 3, categories: { kana: 3 }, styles: { cursive: 1, unassessed: 1, formal: 1 } } } }));
+    objects.set(`v3/pub/${pub}/gallery/sample/0.json.gz`, gz({ pub, entries }));
+    const formalSample = await gallery(env, ctx, new URLSearchParams('limit=24&seed=0&style=formal'));
+    expect(formalSample.items.map((i: any) => i.id)).toEqual([publicId(crop(c, 6))]);
+    const cursiveSample = await gallery(env, ctx, new URLSearchParams('limit=24&seed=0&style=cursive'));
+    expect(cursiveSample.items.map((i: any) => i.id)).toEqual([publicId(crop(c, 0))]);
+    await expect(gallery(env, ctx, new URLSearchParams('style=bogus'))).rejects.toMatchObject({ status: 422 });
+  });
+
   it('show each crop with its form, dating, suspect mark and shape order', async () => {
     const { env, db, a, crop } = await setup();
     db.exec(`INSERT INTO suspects(crop,p,reads_as,label,box) VALUES(${crop(a, 0)},0.9,'ほ','は','{"x":0,"y":0,"w":1,"h":1}'),(${crop(a, 1)},0.8,'ほ','あ',NULL);
@@ -538,7 +597,7 @@ describe('the reviews since the publication', () => {
     // The isolate holds the last key alone; the first comes back from the edge as it was read.
     expect(await tallyDeltas(counted, pub, 0, 'k1')).toEqual(first);
     expect(reads).toBe(2);
-    expect([...edge.keys()].filter(url => url.includes('/_deltas/'))).toEqual(['k1', 'k2'].map(k => `https://glyphatlas.org/_deltas/${encodeURIComponent(`${pub}|0|${k}`)}?s=2`));
+    expect([...edge.keys()].filter(url => url.includes('/_deltas/'))).toEqual(['k1', 'k2'].map(k => `https://glyphatlas.org/_deltas/${encodeURIComponent(`${pub}|0|${k}`)}?s=3`));
   });
 });
 
@@ -804,7 +863,12 @@ describe('the queries', () => {
     for (const [filter, kind, index, tier] of [[base, 0, 'crop_listing', false], [{ ...base, category: 2 }, 0, 'crop_listing', false],
       [{ ...base, state: 1, named: true }, 0, 'crop_listing', false], [{ ...base, chars: new Set([1, 2]) }, 0, 'crop_deal', false],
       [{ ...base, chars: new Set([1]), state: 0, named: true }, 1, 'crop_deal', true], [{ ...base, book: 1 }, 0, 'crop_book', false],
-      [{ ...base, book: 3 }, 0, 'crop_book', false]] as [Filter, 0 | 1, string, boolean][]) {
+      [{ ...base, book: 3 }, 0, 'crop_book', false],
+      [{ ...base, style: 'cursive' }, 0, 'crop_listing_style', false],
+      [{ ...base, category: 2, style: 'formal' }, 0, 'crop_listing_style', false],
+      [{ ...base, book: 1, style: 'unassessed' }, 0, 'crop_book_style', false],
+      [{ ...base, book: 3, style: 'formal' }, 0, 'crop_book_style', false],
+      [{ ...base, chars: new Set([1, 2]), style: 'cursive' }, 0, 'crop_deal_style', false]] as [Filter, 0 | 1, string, boolean][]) {
       const texts = new Map([[1, 'は']]);
       for (const range of [...ranges(filter, kind, [2, 3, 5], tier ? [0] : [0, 1, 2], tier, filter.book === 3),
         ...(filter.chars ? ([[true, null], [false, null], [false, false], [false, true], [null, false], [null, true]] as const)
@@ -820,9 +884,16 @@ describe('the queries', () => {
     expect(plan(counting.sql, counting.values)).not.toMatch(/SCAN crops(?! USING)/);
     // The count reads no more than the cap of the book's rows, whatever the filter keeps.
     expect(counting.sql).toContain(`LIMIT ${BOOK_ROWS}) WHERE kind=1`);
+    const countingStyled = bookGlyphsQuery({ ...base, book: 3, state: 1, style: 'formal' });
+    expect(plan(countingStyled.sql, countingStyled.values)).toContain('USING COVERING INDEX crop_book_style');
+    expect(plan(countingStyled.sql, countingStyled.values)).not.toMatch(/SCAN crops(?! USING)/);
+    expect(countingStyled.sql).toContain(`LIMIT ${BOOK_ROWS}) WHERE kind=1`);
     const flagged = flaggedQuery({ ...base, withheld: true, chars: new Set([4]) });
     expect(plan(flagged.sql, flagged.values)).toContain('crop_flagged');
     expect(plan(flagged.sql, flagged.values)).toContain('event_crop');
+    const flaggedStyled = flaggedQuery({ ...base, withheld: true, style: 'cursive' });
+    expect(plan(flaggedStyled.sql, flaggedStyled.values)).toContain('crop_flagged');
+    expect(plan(flaggedStyled.sql, flaggedStyled.values)).not.toMatch(/SCAN crops(?! USING)/);
     for (const [sql, values, wanted] of [
       [ownSkipsQuery(), ['u1', 0], 'SEARCH k USING INDEX skip_actor'], [othersSkipsQuery(), ['u1'], 'SEARCH c USING INTEGER PRIMARY KEY'],
       [tallyDeltasQuery(), [3], 'USING PRIMARY KEY (gen>?)'],
