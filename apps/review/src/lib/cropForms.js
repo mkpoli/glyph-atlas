@@ -186,7 +186,7 @@ async function setCropStructure(crop, target) {
   } catch (error) { if (error.status) answered(); throw error }
   answered()
   formClaimed(result.replaced_form)
-  return { crop: { ...crop, structure: result.structure, form: result.form } }
+  return { crop: { ...crop, structure: result.structure, form: result.form }, replaced: result.replaced ?? null, replaced_form: result.replaced_form ?? null }
 }
 
 // A form claimed on many crops at once is a batch of form picks, each 48 crops: a claim on each crop and
