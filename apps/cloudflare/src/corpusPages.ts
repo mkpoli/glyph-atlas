@@ -28,7 +28,7 @@ export type CorpusBookBundle = {
   pages: CorpusPageEntry[];
 };
 
-const EDGE_SECONDS = 86400;
+const EDGE_SECONDS = 300;
 const PREFIX = 'v3/corpus-pages';
 const encoder = new TextEncoder();
 
@@ -83,7 +83,7 @@ export async function corpusPageByKey(
 ): Promise<{ book: CorpusBookBundle; page: CorpusPageEntry } | null> {
   if (!pageKey || pageKey.startsWith('corpus:')) return null;
   const map = await readGzipJson<Record<string, string>>(env, corpusMapKey(corpusPageShard(pageKey)), ctx);
-  const bookKey = map?.[pageKey];
+  const bookKey = map && Object.hasOwn(map, pageKey) && typeof map[pageKey] === 'string' ? map[pageKey] : null;
   if (!bookKey) return null;
   const book = await corpusBookPages(env, bookKey, ctx);
   if (!book) return null;

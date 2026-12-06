@@ -89,7 +89,8 @@ async function build(env: Env, pub: string, counts: Map<number, [number, number]
     const found = counts.get(row.id);
     const boxCount = found ? found[0] + found[1] : 0;
     if (!pages && boxCount <= 0) return [];
-    const realPages = (pages ? pages.n - pages.corpus : 0) || (corpusPages[row.key] ?? 0);
+    const corpusCount = Object.hasOwn(corpusPages, row.key) && typeof corpusPages[row.key] === 'number' ? corpusPages[row.key] : 0;
+    const realPages = (pages ? pages.n - pages.corpus : 0) || corpusCount;
     return [bookItem(row, realPages, boxCount, dating.get(row.id) ?? {}, realPages > 0)];
   });
   books.sort((a, b) => {

@@ -570,8 +570,10 @@ describe('a source page', () => {
     expect(view.dates.map((d: any) => d.id)).toEqual(['d1']);
   });
   it('answers 404 for a page it does not hold, or one with no page record', async () => {
-    const { get } = setup();
+    const { get, objects } = setup();
+    objects.set(corpusMapKey(corpusPageShard('constructor')), gzipSync(JSON.stringify({})));
     expect((await get('/atlas/pages/nope')).status).toBe(404);
+    expect((await get('/atlas/pages/constructor')).status).toBe(404);
     expect((await get('/atlas/pages/corpus:codh:x:0')).status).toBe(404);
   });
   it('serves a corpus page from v3/corpus-pages with IIIF image_url and live D1 crop state', async () => {
