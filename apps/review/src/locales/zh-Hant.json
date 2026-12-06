@@ -181,6 +181,8 @@
   "books.export": "索引",
   "books.export.all": "全站索引",
   "books.export.json": "下載JSON索引",
+  "books.export.zip": "下載圖片＋索引ZIP",
+  "books.export.cancel": "取消ZIP下載",
   "books.export.tsv": "下載TSV索引",
   "books.find": "依書名、藏書者或索書號尋找",
   "books.findAria": "尋找書籍",

@@ -178,6 +178,8 @@
   "books.export": "Index",
   "books.export.all": "Full index",
   "books.export.json": "Download JSON index",
+  "books.export.zip": "Download images + index ZIP",
+  "books.export.cancel": "Cancel ZIP download",
   "books.export.tsv": "Download TSV index",
   "books.find": "Find a book by title, holder, shelfmark or date",
   "books.findAria": "Find a book",

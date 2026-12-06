@@ -179,6 +179,8 @@
   "books.export": "索引",
   "books.export.all": "全冊索引",
   "books.export.json": "載JSON索引",
+  "books.export.zip": "載圖象索引ZIP",
+  "books.export.cancel": "止載ZIP",
   "books.export.tsv": "載TSV索引",
   "books.find": "尋冊蹺顔題，𠊛𡨹或記號",
   "books.findAria": "尋冊",
