@@ -560,9 +560,16 @@ def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[t
                     url = f"https://commons.wikimedia.org/wiki/Special:FilePath/{quote(fname.replace(' ', '_'))}#page={index + 1}"
                 if len(embedded) == 1:
                     data = document.extract_image(embedded[0][0])
+                    try:
+                        img = Image.open(io.BytesIO(data["image"])).convert("RGB")
+                    except OSError:
+                        pix = document[index].get_pixmap(dpi=150)
+                        data = {"image": pix.tobytes("jpeg"), "ext": "jpg"}
+                        img = Image.open(io.BytesIO(data["image"])).convert("RGB")
                 elif len(embedded) > 1:
                     pix = document[index].get_pixmap(dpi=150)
                     data = {"image": pix.tobytes("jpeg"), "ext": "jpg"}
+                    img = Image.open(io.BytesIO(data["image"])).convert("RGB")
                 else:
                     continue
                 if resolve(url) is None:
@@ -572,7 +579,7 @@ def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[t
                         images.register(scratch, url)
                     finally:
                         scratch.unlink(missing_ok=True)
-                yield leaf_no, url, None, Image.open(io.BytesIO(data["image"])).convert("RGB")
+                yield leaf_no, url, None, img
 
 
 def halves(image: Image.Image, boxes: list[Box], *, gutter_x: float | None = None) -> list[tuple[str, list[Box]]]:
