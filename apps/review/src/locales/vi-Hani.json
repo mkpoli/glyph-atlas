@@ -983,6 +983,7 @@
   "grapheme.change": "對字位",
   "grapheme.readAs": "{char}特讀羅{grapheme}",
   "form.ids.compose": "曰憑IDS",
+  "form.ids.templates": "扒頭自樣𡨸",
   "form.ids.createFrom": "造IDS自低",
   "form.ids.start": "扒頭自𡨸𣎏𫤢",
   "form.ids.start.load": "載",
