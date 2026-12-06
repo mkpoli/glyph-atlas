@@ -69,6 +69,24 @@ _LINK = re.compile(r"\[\[(?:[^|\]]*\|)?([^\]]*)\]\]")
 _EXTERNAL = re.compile(r"\[(https?://\S+)\s+([^\]]+)\]")
 _LICENCE_HEADER = re.compile(r"^==\s*\{\{\s*int:license-header\s*\}\}\s*==\s*$", re.MULTILINE | re.IGNORECASE)
 _YEAR = re.compile(r"^\s*(\d{3,4})\s*$")
+_SIBU_CONGKAN = re.compile(
+    r"^Sibu[_ ]Congkan(?:[_ ](Xubian|Sanbian))?\d+-[^-]+-(.+?)-(\d+)-(\d+)$"
+)
+_SIBU_SERIES = {None: "四部叢刊本", "Xubian": "四部叢刊續編本", "Sanbian": "四部叢刊三編本"}
+
+
+def document_title(file_name: str) -> str:
+    """Display title for a Commons scan file, normalizing Sibu Congkan filenames to Chinese."""
+    stem = file_name.rsplit(".", 1)[0]
+    match = _SIBU_CONGKAN.match(stem)
+    if not match:
+        return stem
+    series_key, work, total, vol = match.groups()
+    series = _SIBU_SERIES[series_key]
+    work = work.strip()
+    if int(total) > 1:
+        return f"{work}　第{int(vol)}冊（{series}）"
+    return f"{work}（{series}）"
 
 
 class WikiError(RuntimeError):
@@ -523,7 +541,7 @@ def collect_index(
     levels = Counter("missing" if p.quality is None else str(p.quality) for p in scan_pages)
     document = Document(
         id=document_id,
-        title=file_name.rsplit(".", 1)[0],
+        title=document_title(file_name),
         source_refs=refs,
         holder=holder,
         production=production,
