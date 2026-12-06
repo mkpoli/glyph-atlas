@@ -657,7 +657,7 @@
   "quiz.loadMore.saveToLoad": "このラウンドを保存すると、さらに読み込めます",
   "quiz.material.all": "すべての資料種別",
   "quiz.material.aria": "レビュー対象の資料",
-  "quiz.material.excludeMovableType": "活字を除外",
+  "quiz.material.selectedCount": "{count}/{total}件を選択",
   "quiz.material.label": "資料種別",
   "quiz.nextCharacterArrow": "次の文字→",
   "quiz.nextCharacterLabel": "次の文字",

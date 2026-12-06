@@ -665,7 +665,7 @@
   "quiz.loadMore.saveToLoad": "保存本轮后可加载更多",
   "quiz.material.all": "所有材质",
   "quiz.material.aria": "审阅材质",
-  "quiz.material.excludeMovableType": "排除活字印刷",
+  "quiz.material.selectedCount": "已选{count}/{total}项",
   "quiz.material.label": "材质",
   "quiz.nextCharacterArrow": "下一个字 →",
   "quiz.nextCharacterLabel": "下一个字",

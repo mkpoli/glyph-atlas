@@ -653,7 +653,7 @@
   "quiz.loadMore.saveToLoad": "留釯呢底載添",
   "quiz.material.all": "每方式製作",
   "quiz.material.aria": "𤀓蹺方式製作",
-  "quiz.material.excludeMovableType": "類除活字",
+  "quiz.material.selectedCount": "㐌𫾗{count}/{total}",
   "quiz.material.label": "方式製作",
   "quiz.nextCharacterArrow": "𡨸接 →",
   "quiz.nextCharacterLabel": "𡨸接",

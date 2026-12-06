@@ -2,6 +2,7 @@
   import ContributionTerms from '../components/ContributionTerms.svelte'
   import ProductionBadge from '../components/ProductionBadge.svelte'
   import ImageStyleToggle from '../components/ImageStyleToggle.svelte'
+  import MaterialFilter from '../components/MaterialFilter.svelte'
   import Switch from '../components/Switch.svelte'
   import TileSizeSlider from '../components/TileSizeSlider.svelte'
   import QuizGuide from '../components/QuizGuide.svelte'
@@ -45,6 +46,7 @@
     ROUND_BATCH, MORE_BATCH, REFERENCE_LIMIT, mergeReferences,
     QUIZ_TILE_SIZES, QUIZ_CARDS_SIZE, QUIZ_COMPACT_SIZE, QUIZ_CARDS_MIN,
     normalizeQuizTileSize, switchQuizView, resizeQuizTiles, cropSectionForm, groupRoundByForm,
+    normalizeMaterialScope,
   } from '../lib/reviewRounds.js'
   import { t, around, withText, localize, delocalize } from '../lib/i18n.svelte.js'
   import { graphemeAddress, ledTo, unslug } from '../lib/addresses.js'
@@ -132,21 +134,8 @@
     if (nearEnd && hasMore && !error && !loading && !saving && !loadingMore && items.length < roundLimit) loadMore()
   })
   const roundLimit = $derived(data?.review_limit ?? 4096)
-  // The scopes a round can be dealt from, in the order the material menu lists them.
-  const MATERIALS = [
-    ['not:printed/type', () => t('quiz.material.excludeMovableType')],
-    ['handwritten', () => t('production.kind.handwritten')],
-    ['inscribed', () => t('production.kind.inscribed')],
-    ['printed', () => t('production.kind.printed')],
-    ['printed/woodblock', () => t('production.kind.printed_woodblock')],
-    ['printed/type', () => t('production.kind.printed_type')],
-    ['typewritten', () => t('production.kind.typewritten')],
-    ['mixed', () => t('production.kind.mixed')],
-    ['unknown', () => t('production.kind.unknown')],
-    ['all', () => t('quiz.material.all')],
-  ]
-  // A round's material comes from its address; one the menu does not offer falls back to the default.
-  const materialOf = value => MATERIALS.some(([option]) => option === value) ? value : 'not:printed/type'
+  // A round's material comes from its address; an unknown or empty scope falls back to the default.
+  const materialOf = value => normalizeMaterialScope(value)
   let production = $state(materialOf(untrack(() => initialProduction)))
   // The workflow state: selecting crops, or deciding them one at a time; and where in the selected crops the reader is.
   let step = $state('select'), at = $state(0)
@@ -1063,7 +1052,7 @@
       // Crops a publication changed since stay as published; the round keeps its count for them.
       const { refused } = kept ? { refused: 0 } : undoOutcome(await sent)
       // A round stored by an older version may name a scope the menu no longer offers.
-      const target = last.grapheme, only = Boolean(last.suspects), seal = Boolean(last.showSeal), scope = MATERIALS.some(([value]) => value === last.production) ? last.production : production
+      const target = last.grapheme, only = Boolean(last.suspects), seal = Boolean(last.showSeal), scope = last.production ? materialOf(last.production) : production
       completed = Math.max(0, completed - Math.max(0, last.count - refused)); last = null
       saveSessionCombo(stepBackCombo(combo))
       remember('atlas.last-round', null); await load({ target, scope, only, seal })
@@ -1252,12 +1241,7 @@
   <div class="quiz-heading"><div class="target-character" class:pair={labelSize(graphemeChar) === 2} class:trio={labelSize(graphemeChar) === 3} aria-label={t('quiz.targetGrapheme', { grapheme: graphemeName })}>{#if graphemeChar}<ScriptText {...labelParts(graphemeChar)} />{:else}<span lang="ja">字</span>{/if}</div><div class="quiz-title"><div class="quiz-heading-row"><h1>{step === 'select' ? t('quiz.heading.select') : t('quiz.heading.issue')}</h1>{#if step === 'select'}<QuizGuide />{/if}</div>{#if step === 'select'}<p>{around('quiz.selectHint', 'grapheme')[0]}<b>{#if graphemeChar}<ScriptText {...labelParts(graphemeChar)} />{:else}…{/if}</b>{around('quiz.selectHint', 'grapheme')[1]}</p>{/if}{#if members.length > 1}<p class="round-members">{#each members as member, i (i)}{#if i}{' '}{/if}<ScriptText text={member} />{/each}</p>{/if}</div><div class="round-switch"><button class="category-toggle" disabled={saving || loading} onclick={() => categoryOpen = !categoryOpen}>{t('quiz.changeCharacter')}</button><button class="quiet-link" disabled={saving || loading || (!canNext && !recordable)} onclick={pass}>{t('quiz.nextCharacterArrow')}</button></div></div>
   {#if categoryOpen}<div class="round-categories"><input aria-label={t('quiz.findCategory.aria')} placeholder={t('quiz.findCategory.placeholder')} bind:value={search}/><div class="category-options">{#each categories as c (c.label)}<button disabled={saving} onclick={() => chooseCategory(c.label)}><span class:pair={labelSize(c.char) === 2} class:trio={labelSize(c.char) === 3}><ScriptText {...labelParts(c.char)} /></span>{#if c.members.length > 1}<small class="category-members"><ScriptText text={c.members.map(m => m.label).join('')} /></small>{/if}<small>{c.pending}</small></button>{/each}</div></div>{/if}
   <div class="review-options">
-    <label class="review-material">{t('quiz.material.label')}
-      <select aria-label={t('quiz.material.aria')} value={production} disabled={saving || loading || loadingMore}
-        onchange={event => load({ scope: event.currentTarget.value, target: grapheme })}>
-        {#each MATERIALS as [value, label]}<option {value}>{label()}</option>{/each}
-      </select>
-    </label>
+    <MaterialFilter value={production} disabled={saving || loadingMore} onchange={scope => load({ scope, target: grapheme })} />
     <Switch class="seal-toggle" size="sm" checked={showSeal} disabled={saving || loading || selection.length > 0 || step !== 'select'} onclick={toggleShowSeal}>{t('quiz.sealToggle.show')}</Switch>
   </div>
   {#if history.length > 1}
@@ -1378,21 +1362,6 @@
   .update-notice button{white-space:nowrap;background:transparent;color:inherit;border-color:currentColor;font-size:12px}
   .quiz-heading-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
   .review-options{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin:0 0 20px}
-  .review-material{display:flex;align-items:center;gap:10px;margin:0;font-size:12px;color:var(--muted)}
-  /* Branded native select (`appearance: base-select`) with graceful fallback to native dropdown. */
-  .review-material select,
-  .review-material select::picker(select){appearance:base-select}
-  .review-material select{min-width:13em;max-width:100%;padding:7px 12px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font:inherit;cursor:pointer;align-items:center;gap:10px}
-  .review-material select:hover:not(:disabled){border-color:var(--line-strong)}
-  .review-material select:focus-visible{outline:3px solid var(--focus-ring);outline-offset:2px}
-  .review-material select::picker-icon{color:var(--muted);transition:transform .15s}
-  .review-material select:open::picker-icon{transform:rotate(180deg)}
-  .review-material select::picker(select){margin-block-start:4px;padding:6px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);box-shadow:0 12px 30px var(--shadow-menu);font:inherit}
-  .review-material select option{padding:7px 10px;border-radius:5px;color:var(--ink);cursor:pointer;gap:8px}
-  .review-material select option:hover,
-  .review-material select option:focus-visible{background:var(--accent-hover);color:var(--accent)}
-  .review-material select option:checked{background:var(--accent-light);color:var(--accent);font-weight:500}
-  .review-material select option::checkmark{color:var(--accent)}
   /* Scoped to this view on purpose: the skipped state is the round's own, and the tile keeps the
      size and position it had so declining a crop does not reflow the grid under the reader. */
   .quiz-production{display:flex;gap:6px;min-width:0;padding:0 12px 4px}

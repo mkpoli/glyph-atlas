@@ -665,7 +665,7 @@
   "quiz.loadMore.saveToLoad": "請先儲存此輪才能載入更多",
   "quiz.material.all": "所有材質",
   "quiz.material.aria": "審閱材質",
-  "quiz.material.excludeMovableType": "排除活字",
+  "quiz.material.selectedCount": "已選{count}/{total}項",
   "quiz.material.label": "材質",
   "quiz.nextCharacterArrow": "下一個字 →",
   "quiz.nextCharacterLabel": "下一個字",
