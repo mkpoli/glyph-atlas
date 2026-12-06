@@ -5775,6 +5775,50 @@ def test_failed_issue_desk_and_unexpected_errors_reply_instead_of_silence(tmp_pa
     assert [msg["body"] for _, msg, _ in matrix2.sent] == [fish_bot.FAILED_LINES["hard"]["en"]]
 
 
+def test_catch_up_uses_deepseek_budget_and_nudges_empty_content(tmp_path, monkeypatch):
+    # 1. DeepSeek.act nudges once with thinking disabled when first response has empty content.
+    reqs = []
+
+    class EmptyOnceDeepSeek(fish_bot.DeepSeek):
+        def _post(self, body, *, timeout=None, kind="chat"):
+            reqs.append(body)
+            if len(reqs) == 1:
+                return {"choices": [{"message": {"role": "assistant", "content": "", "reasoning_content": "thinking..."}}]}
+            return {"choices": [{"message": {"role": "assistant", "content": '{"say": "補答上來啦！", "react": null, "sticker": null, "issue": false}'}}]}
+
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "empty.sqlite3"), owner="mkpoli")
+    ds = EmptyOnceDeepSeek("key")
+    res = ds.act("中文", "", [message_row("肥鱼，阿密銕治可能是谁")], {}, task="called", trigger=0, bot_user_id=USER, lookup=lookup)
+    assert res.say == ("補答上來啦！",)
+    assert len(reqs) == 2
+    assert reqs[0]["thinking"] == {"type": "enabled"}
+    assert reqs[1]["thinking"] == {"type": "disabled"}
+    assert "tools" not in reqs[1]
+
+    # 2. catch_up runs when Gemini purse is $0.00 as long as DeepSeek purse has >= CATCH_UP_FLOOR.
+    bot, matrix, store, wake = sleeper(tmp_path / "cu-ds", monkeypatch, error=fish_bot.SpendError("Gemini budget gone"))
+    call_her(bot, "$feiyu1", "肥鱼，全补海篇的issue之类的弄了吗")
+    assert store.outcome("$feiyu1")[0] == "deferred"
+    wake()
+    monkeypatch.setattr(bot.gemini.purse, "remaining", lambda: 0.0)
+    bot.gemini.act = raises(fish_bot.SpendError("Gemini budget gone"))
+
+    class CatchUpDeepSeek(fish_bot.DeepSeek):
+        def act(self, *args, **kwargs):
+            return act("剛查好了，已經在 Roadmap 裡囉！")
+
+    ds_cu = CatchUpDeepSeek("key")
+    ds_cu.purse = fish_bot.Purse(store, weekly_usd=2.0, prefix="deepseek:")
+    bot.deepseek = ds_cu
+    bot.catch_up()
+    assert store.outcome("$feiyu1")[0] == "caught-up"
+    assert any("Roadmap" in msg["body"] for _, msg, _ in matrix.sent)
+
+    # 3. Room hourly cap allows lively rooms past 30 calls/hour without dropping 肥鱼.
+    assert fish_bot.CHAT_ROOM_PER_HOUR >= 90
+
+
+
 
 
 
