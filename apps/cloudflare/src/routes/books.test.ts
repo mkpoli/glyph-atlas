@@ -62,12 +62,14 @@ const get = async (env: Env, path: string) => {
 };
 
 describe('the public books', () => {
-  it('lists the books whose pages this site can open, by title', async () => {
+  it('lists all published books by title and marks whether each has openable pages', async () => {
     const { status, body } = await get(await setup(), '/atlas/books');
     expect(status).toBe(200);
-    expect(body.total).toBe(2);
-    expect(body.books.map((book: any) => book.id)).toEqual(['hk:a', 'hl:z']);
-    expect(body.books[0]).toMatchObject({ title: 'Book A', page_count: 2, box_count: 4, cover_url: null });
+    expect(body.total).toBe(3);
+    expect(body.books.map((book: any) => book.id)).toEqual(['hk:a', 'codh:c', 'hl:z']);
+    expect(body.books[0]).toMatchObject({ title: 'Book A', page_count: 2, box_count: 4, cover_url: null, has_pages: true });
+    expect(body.books[1]).toMatchObject({ title: 'Corpus C', page_count: 1, box_count: 2, has_pages: false });
+    expect(body.books[2]).toMatchObject({ title: '別書', page_count: 1, box_count: 1, has_pages: true });
     expect(body.books[0].dating.witness).toMatchObject({ kind: 'printed', start: 1712, label: '1712' });
     expect(body.books[0].dating.composed).toMatchObject({ kind: 'composed', start: 1600, end: 1650 });
   });
@@ -110,7 +112,7 @@ describe('the public books', () => {
     const { status, body } = await get(await setup(), '/atlas/books?limit=5000');
     expect(status).toBe(200);
     expect(body.limit).toBe(5000);
-    expect(body.books).toHaveLength(2);
+    expect(body.books).toHaveLength(3);
   });
 
   it('keeps the book index at the edge per publication and skips D1 on an edge hit', async () => {
@@ -127,13 +129,13 @@ describe('the public books', () => {
       const first = await booksRoute(env, new URL('https://glyphatlas.org/atlas/books?limit=1'), ctx);
       expect(first!.status).toBe(200);
       await Promise.all(waited);
-      expect(edge.has(`https://glyphatlas.org/_books/${pub}`)).toBe(true);
+      expect(edge.has(`https://glyphatlas.org/_books/v2/${pub}`)).toBe(true);
       // A fresh publication with its edge entry pre-populated never touches D1.
       const env2 = await setup();
       const pub2 = `test${publishes}`;
       let d1Calls = 0;
       const counted = { ...env2, ATLAS: { ...env2.ATLAS, batch: async (...args: any[]) => { d1Calls++; return (env2.ATLAS as any).batch(...args); } } } as unknown as Env;
-      edge.set(`https://glyphatlas.org/_books/${pub2}`, Response.json([{ id: 'hk:edge', title: 'Edge Book', dating: {}, page_count: 1, box_count: 2 }]));
+      edge.set(`https://glyphatlas.org/_books/v2/${pub2}`, Response.json([{ id: 'hk:edge', title: 'Edge Book', dating: {}, page_count: 1, box_count: 2, has_pages: true }]));
       const second = await booksRoute(counted, new URL('https://glyphatlas.org/atlas/books?limit=1'), ctx);
       expect((await second!.json() as any).books.map((b: any) => b.id)).toEqual(['hk:edge']);
       expect(d1Calls).toBe(0);

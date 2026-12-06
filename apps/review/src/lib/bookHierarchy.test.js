@@ -8,6 +8,7 @@ import {
   groupBookHierarchy,
   groupGenreHierarchy,
   parseBookEntry,
+  roadmapWorkAnchor,
   splitMidParens,
   splitTrailingParens,
 } from './bookHierarchy.js'
@@ -145,8 +146,11 @@ describe('bookHierarchy', () => {
     ])
     expect(genres.map(g => g.key)).toEqual(['dictionaries', 'corpora', 'miscellanies', 'technical', 'other'])
     expect(genres[0].books.map(b => b.title)).toEqual(['廣韻'])
+    expect(genres[0].books[0].roadmapTitle).toBe('廣韻')
+    expect(roadmapWorkAnchor(genres[0].books[0].roadmapTitle)).toBe('work-廣韻')
     expect(genres[1].corpora.map(c => c.title)).toEqual(['日本古典籍くずし字データセット', 'みんなで翻刻'])
     expect(genres[2].books.map(b => b.title)).toEqual(['雅余'])
+    expect(genres[2].books[0].roadmapTitle).toBe('雅余')
     expect(genres[3].books.map(b => b.title)).toEqual(['斉民要術'])
     expect(genres[4].books.map(b => b.title)).toEqual(['未知古籍'])
     expect(genreLabelKey('dictionaries')).toBe('roadmap.stage.dictionaries')

@@ -326,14 +326,20 @@ export const GENRE_ORDER = [...STAGES.map(stage => stage.key), 'other']
 /** i18n key for a genre heading (reuses `roadmap.stage.*` for roadmap genres). */
 export const genreLabelKey = key => key === 'other' ? 'books.genre.other' : `roadmap.stage.${key}`
 
-// Build source-key, title, and corpus-provenance lookup tables directly from `roadmap.js` STAGES.
+// Build source-key, title, roadmap-work, and corpus-provenance lookup tables directly from `roadmap.js` STAGES.
 const ROADMAP_SOURCE_TO_GENRE = new Map()
 const ROADMAP_TITLE_TO_GENRE = new Map()
+const ROADMAP_SOURCE_TO_WORK = new Map()
+const ROADMAP_TITLE_TO_WORK = new Map()
 const CORPUS_BY_SOURCE = new Map()
 const CORPUS_ORDER = []
 for (const stage of STAGES) {
   for (const work of stage.works) {
-    if (work.title) ROADMAP_TITLE_TO_GENRE.set(work.title.trim(), stage.key)
+    const workTitle = work.title?.trim() ?? ''
+    if (workTitle) {
+      ROADMAP_TITLE_TO_GENRE.set(workTitle, stage.key)
+      ROADMAP_TITLE_TO_WORK.set(workTitle, workTitle)
+    }
     let corpusMeta = null
     if (stage.key === 'corpora') {
       corpusMeta = {
@@ -347,11 +353,36 @@ for (const stage of STAGES) {
     for (const ed of work.editions) {
       if (ed.source) {
         ROADMAP_SOURCE_TO_GENRE.set(ed.source, stage.key)
+        if (workTitle) ROADMAP_SOURCE_TO_WORK.set(ed.source, workTitle)
         if (corpusMeta) CORPUS_BY_SOURCE.set(ed.source, corpusMeta)
       }
-      if (ed.book) ROADMAP_TITLE_TO_GENRE.set(ed.book.trim(), stage.key)
+      if (ed.book) {
+        const bookTitle = ed.book.trim()
+        ROADMAP_TITLE_TO_GENRE.set(bookTitle, stage.key)
+        if (workTitle) ROADMAP_TITLE_TO_WORK.set(bookTitle, workTitle)
+      }
     }
   }
+}
+
+/** Stable HTML anchor ID for a roadmap work row (used for `/books` <-> `/roadmap` deep links). */
+export const roadmapWorkAnchor = title => 'work-' + String(title ?? '').trim().replace(/\s+/g, '-')
+
+/** Resolve the matching `roadmap.js` work title for a grouped book node, or `null`. */
+export function classifyRoadmapWork(bookNode) {
+  for (const ver of bookNode.versions) {
+    for (const vol of ver.volumes) {
+      const id = String(vol.id ?? '')
+      if (ROADMAP_SOURCE_TO_WORK.has(id)) return ROADMAP_SOURCE_TO_WORK.get(id)
+      const colon = id.indexOf(':')
+      if (colon > 0) {
+        const prefix = id.slice(0, colon)
+        if (ROADMAP_SOURCE_TO_WORK.has(prefix)) return ROADMAP_SOURCE_TO_WORK.get(prefix)
+      }
+    }
+  }
+  const title = String(bookNode.title ?? '').trim()
+  return ROADMAP_TITLE_TO_WORK.get(title) ?? null
 }
 
 /** Resolve which roadmap corpus a book belongs to (e.g. `みんなで翻刻`, `CODH`, `HNG`), or `null`. */
@@ -453,7 +484,8 @@ export function groupGenreHierarchy(items, options = {}) {
   for (const book of books) {
     const key = classifyBookGenre(book)
     const corpus = classifyBookCorpus(book)
-    const enrichedBook = corpus ? { ...book, corpus } : { ...book, corpus: null }
+    const roadmapTitle = classifyRoadmapWork(book)
+    const enrichedBook = { ...book, corpus: corpus ?? null, roadmapTitle }
     let group = byGenre.get(key)
     if (!group) {
       group = {
