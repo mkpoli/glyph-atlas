@@ -192,5 +192,10 @@ describe('roadmap stats', () => {
     const kangxi = dictionaries.find(w => w.title === '康熙字典')
     expect(kangxi.editions.find(e => e.source === 'kangxi-zidian-wul').edition).toContain('清坊刻本')
     expect(kangxi.editions.some(e => e.edition.includes('A02130') && e.credit === 'クリス')).toBe(true)
+
+    const miscellanies = STAGES.find(s => s.key === 'miscellanies').works
+    const bapu = miscellanies.find(w => w.title === '八譜')
+    expect(bapu.credit).toBe('MethylOrange')
+    expect(bapu.editions[0].holder).toBe('静嘉堂文庫')
   })
 })
