@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'bun:test'
+import { groupBookHierarchy, parseBookEntry, splitMidParens, splitTrailingParens } from './bookHierarchy.js'
+
+describe('bookHierarchy', () => {
+  it('balances nested parentheses in trailing edition info', () => {
+    const res = splitTrailingParens('字彙補寅集（清康熙五年（1666）刊本（十二冊），Harvard-Yenching Library 藏）')
+    expect(res).toEqual({
+      head: '字彙補寅集',
+      inner: '清康熙五年（1666）刊本（十二冊），Harvard-Yenching Library 藏',
+    })
+  })
+
+  it('splits mid-title edition parens followed by volume', () => {
+    expect(splitMidParens('類聚名義抄（観智院本）仏上')).toEqual({
+      book: '類聚名義抄',
+      version: '観智院本',
+      volume: '仏上',
+    })
+  })
+
+  it('groups multi-version, multi-volume books into BOOK → VERSION → VOLUME', () => {
+    const items = [
+      { id: 'guangyun-naj:1', title: '廣韻卷一　上平聲（宋乾道五年刻本，國立公文書館（內閣文庫）藏）', count: 2000 },
+      { id: 'guangyun-naj:2', title: '廣韻卷二　下平聲（宋乾道五年刻本，國立公文書館（內閣文庫）藏）', count: 1800 },
+      { id: 'guangyun-jusong:1', title: '廣韻卷一　上平聲（宋乾道五年刻本，上海圖書館藏）', count: 1500 },
+      // Volume 4 replacement printing still merges under guangyun-jusong version
+      { id: 'guangyun-jusong:4', title: '廣韻卷四　去聲（元刻配補本，上海圖書館藏）', count: 500 },
+      { id: 'guangyun-jusong:5', title: '廣韻卷五　入聲（宋乾道五年刻本，上海圖書館藏）', count: 1600 },
+      { id: 'yayu-zilanguan:1', title: '雅余 雅余１（明萬曆二十五年滋蘭館刊本，內閣文庫藏）', count: 22708 },
+      { id: 'yayu-zilanguan:2', title: '雅余 雅余２（明萬曆二十五年滋蘭館刊本，內閣文庫藏）', count: 26080 },
+      { id: 'hk:butsurui', title: '物類品隲', count: 310 },
+    ]
+    const tree = groupBookHierarchy(items)
+    const byTitle = new Map(tree.map(b => [b.title, b]))
+
+    const gy = byTitle.get('廣韻')
+    expect(gy.standalone).toBe(false)
+    expect(gy.versions).toHaveLength(2)
+    expect(gy.count).toBe(7400)
+    expect(gy.volumeCount).toBe(5)
+    // guangyun-naj has 3800, guangyun-jusong has 3600
+    expect(gy.versions[0].label).toBe('宋乾道五年刻本，國立公文書館（內閣文庫）藏')
+    expect(gy.versions[0].volumes.map(v => v.label)).toEqual(['卷一　上平聲', '卷二　下平聲'])
+    expect(gy.versions[1].label).toBe('宋乾道五年刻本，上海圖書館藏')
+    expect(gy.versions[1].volumes.map(v => v.id)).toEqual(['guangyun-jusong:1', 'guangyun-jusong:4', 'guangyun-jusong:5'])
+
+    const yy = byTitle.get('雅余')
+    expect(yy.standalone).toBe(false)
+    expect(yy.versions).toHaveLength(1)
+    expect(yy.versions[0].label).toBe('明萬曆二十五年滋蘭館刊本，內閣文庫藏')
+    expect(yy.versions[0].volumes.map(v => v.label)).toEqual(['雅余１', '雅余２'])
+
+    const solo = byTitle.get('物類品隲')
+    expect(solo.standalone).toBe(true)
+    expect(solo.versions[0].volumes[0].id).toBe('hk:butsurui')
+  })
+
+  it('parses Honkoku multi-volume titles without edition parens', () => {
+    expect(parseBookEntry({ id: 'hl:123', title: '諸士系譜　巻之59　と之部2' })).toEqual({
+      book: '諸士系譜',
+      version: '',
+      versionKey: '',
+      volume: '巻之59　と之部2',
+    })
+  })
+
+  it('keeps unrelated standalone documents with identical generic titles separate', () => {
+    const tree = groupBookHierarchy([
+      { id: 'hl:101', title: '書状', count: 50 },
+      { id: 'hl:202', title: '書状', count: 80 },
+    ])
+    expect(tree).toHaveLength(2)
+    expect(tree.every(b => b.standalone)).toBe(true)
+    expect(tree.map(b => b.versions[0].volumes[0].id)).toEqual(['hl:101', 'hl:202'])
+  })
+
+  it('disambiguates duplicate volume labels within a single version', () => {
+    const tree = groupBookHierarchy([
+      { id: 'zhengzitong-hy:1', title: '正字通子集（清康熙九年刊本，Harvard-Yenching Library 藏）', count: 100 },
+      { id: 'zhengzitong-hy:2', title: '正字通子集（清康熙九年刊本，Harvard-Yenching Library 藏）', count: 120 },
+      { id: 'zhengzitong-hy:3', title: '正字通丑集（清康熙九年刊本，Harvard-Yenching Library 藏）', count: 90 },
+    ])
+    expect(tree).toHaveLength(1)
+    expect(tree[0].versions).toHaveLength(1)
+    expect(tree[0].versions[0].volumes.map(v => v.label)).toEqual(['子集 (1)', '子集 (2)', '丑集'])
+  })
+
+  it('handles unclosed trailing edition parentheses (e.g. 雅余)', () => {
+    const tree = groupBookHierarchy([
+      { id: 'yayu-zilanguan:1', title: '雅余 雅余１（明萬曆二十五年滋蘭館刊本，國立公文書館（內閣文庫）藏', count: 22708 },
+      { id: 'yayu-zilanguan:2', title: '雅余 雅余２（明萬曆二十五年滋蘭館刊本，國立公文書館（內閣文庫）藏', count: 26080 },
+    ])
+    expect(tree).toHaveLength(1)
+    expect(tree[0].title).toBe('雅余')
+    expect(tree[0].standalone).toBe(false)
+    expect(tree[0].versions).toHaveLength(1)
+    expect(tree[0].versions[0].label).toBe('明萬曆二十五年滋蘭館刊本，國立公文書館（內閣文庫）藏')
+    expect(tree[0].versions[0].volumes.map(v => v.label)).toEqual(['雅余１', '雅余２'])
+  })
+})
