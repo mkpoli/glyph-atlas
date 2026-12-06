@@ -642,8 +642,11 @@ export function roadmapItemKey(work, edition = null) {
   let raw
   if (edition) {
     if (edition.source) raw = `src:${edition.source}`
-    else if (edition.href) raw = `url:${work?.title ?? ''}|${normalizeUrl(edition.href)}`
-    else raw = `ed:${work?.title ?? ''}|${edition.edition ?? ''}|${edition.holder ?? ''}`
+    else if (edition.href) {
+      let norm = normalizeUrl(edition.href)
+      try { norm = decodeURIComponent(norm) } catch {}
+      raw = `url:${work?.title ?? ''}|${norm}`
+    } else raw = `ed:${work?.title ?? ''}|${edition.edition ?? ''}|${edition.holder ?? ''}`
   } else {
     raw = `work:${work?.title ?? ''}${work?.by ? `|${work.by}` : ''}`
   }

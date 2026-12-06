@@ -6,12 +6,13 @@ import { RoadmapVoteError, listRoadmapVotes, normalizeVoteKey, toggleRoadmapVote
 
 function makeDb() {
   const db = new Database(':memory:');
-  const sql = readFileSync(join(import.meta.dir, '../migrations-atlas/0031_roadmap_votes.sql'), 'utf8');
+  const sql = readFileSync(join(import.meta.dir, '../migrations-atlas/0032_roadmap_votes.sql'), 'utf8');
   db.exec(sql);
   const ATLAS = {
     prepare(query: string) {
       let args: unknown[] = [];
       const stmt = db.query(query);
+      const isSelect = /^\s*SELECT\b/i.test(query);
       return {
         bind(...values: unknown[]) {
           args = values;
@@ -27,27 +28,44 @@ function makeDb() {
           stmt.run(...(args as any[]));
           return { success: true };
         },
+        _exec() {
+          if (isSelect) return { results: stmt.all(...(args as any[])) };
+          stmt.run(...(args as any[]));
+          return { success: true, results: [] };
+        },
       };
+    },
+    async batch(statements: Array<{ _exec(): unknown }>) {
+      return statements.map(s => s._exec());
     },
   };
   return { db, env: { ATLAS } as unknown as Env };
 }
 
 describe('roadmap priority votes', () => {
-  test('normalizeVoteKey rejects empty, control chars, and overly long keys', () => {
+  test('normalizeVoteKey rejects empty, unprefixed, control chars, and overly long keys', () => {
     expect(normalizeVoteKey('  work:說文解字注  ')).toBe('work:說文解字注');
+    expect(normalizeVoteKey('src:yupian-ncl')).toBe('src:yupian-ncl');
     expect(() => normalizeVoteKey('')).toThrow(RoadmapVoteError);
     expect(() => normalizeVoteKey('   ')).toThrow(RoadmapVoteError);
-    expect(() => normalizeVoteKey('bad\nkey')).toThrow(RoadmapVoteError);
-    expect(() => normalizeVoteKey('a'.repeat(241))).toThrow(RoadmapVoteError);
+    expect(() => normalizeVoteKey('arbitrary-key')).toThrow(RoadmapVoteError);
+    expect(() => normalizeVoteKey('work:')).toThrow(RoadmapVoteError);
+    expect(() => normalizeVoteKey('work:bad\nkey')).toThrow(RoadmapVoteError);
+    expect(() => normalizeVoteKey('work:' + 'a'.repeat(240))).toThrow(RoadmapVoteError);
   });
 
-  test('toggles votes per user and aggregates counts accurately', async () => {
+  test('toggles and idempotently sets votes per user and aggregates counts accurately', async () => {
     const { env } = makeDb();
 
     expect(await listRoadmapVotes(env, null)).toEqual({ counts: {}, mine: [] });
 
-    expect(await toggleRoadmapVote(env, 'u1', { item_key: 'ed:篇海|金崇慶本' })).toEqual({
+    expect(await toggleRoadmapVote(env, 'u1', { item_key: 'ed:篇海|金崇慶本', voted: true })).toEqual({
+      item_key: 'ed:篇海|金崇慶本',
+      voted: true,
+      count: 1,
+    });
+    // Idempotent repeat
+    expect(await toggleRoadmapVote(env, 'u1', { item_key: 'ed:篇海|金崇慶本', voted: true })).toEqual({
       item_key: 'ed:篇海|金崇慶本',
       voted: true,
       count: 1,
@@ -70,8 +88,8 @@ describe('roadmap priority votes', () => {
     const anonView = await listRoadmapVotes(env, null);
     expect(anonView).toEqual({ counts: { 'ed:篇海|金崇慶本': 2, 'work:說文長箋': 1 }, mine: [] });
 
-    // Toggle off
-    expect(await toggleRoadmapVote(env, 'u1', { item_key: 'ed:篇海|金崇慶本' })).toEqual({
+    // Explicit unvote
+    expect(await toggleRoadmapVote(env, 'u1', { item_key: 'ed:篇海|金崇慶本', voted: false })).toEqual({
       item_key: 'ed:篇海|金崇慶本',
       voted: false,
       count: 1,
@@ -93,6 +111,10 @@ describe('roadmap priority votes', () => {
     const userPlan = explain('SELECT item_key FROM roadmap_votes WHERE user_id = ?1', 'u1');
     expect(userPlan).toContain('idx_roadmap_votes_user');
     expect(userPlan).not.toContain('TEMP B-TREE');
+
+    const userCountPlan = explain('SELECT COUNT(*) AS total FROM roadmap_votes WHERE user_id = ?1', 'u1');
+    expect(userCountPlan).toContain('idx_roadmap_votes_user');
+    expect(userCountPlan).not.toContain('TEMP B-TREE');
 
     const singlePlan = explain('SELECT COUNT(*) AS votes FROM roadmap_votes WHERE item_key = ?1', 'k1');
     expect(singlePlan).toContain('USING COVERING INDEX');

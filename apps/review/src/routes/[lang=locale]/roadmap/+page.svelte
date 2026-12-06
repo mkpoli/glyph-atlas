@@ -25,16 +25,24 @@
   let myVotes = $state(new Set())
   let pendingVotes = $state(new Set())
   let sortMode = $state('default')
+  const touchedVotes = new Set()
 
   const displayStages = $derived(mergeSubmissions(STAGES, submissions, accounts))
   const summary = $derived(detailedTally(displayStages))
   const count = $derived(summary.editions)
   const liveTotals = $derived(publishedTotals(displayStages, published))
 
+  const voteAriaLabel = (work, edition, voteCount) => {
+    const target = edition ? `${work.title} ${edition.edition}` : work.title
+    const suffix = voteCount > 0 ? ` (${formatNumber(voteCount)})` : ''
+    return `${target} · ${t('roadmap.vote')}${suffix}`
+  }
+
   async function toggleVote(key) {
     if (!key || pendingVotes.has(key)) return
     const wasVoted = myVotes.has(key)
     const prevCount = Number(voteCounts[key] ?? 0)
+    touchedVotes.add(key)
     const nextPending = new Set(pendingVotes); nextPending.add(key); pendingVotes = nextPending
 
     const optimisticMine = new Set(myVotes)
@@ -44,7 +52,7 @@
     voteCounts = { ...voteCounts, [key]: Math.max(0, prevCount + (wasVoted ? -1 : 1)) }
 
     try {
-      const res = await request('/api/roadmap/votes', { item_key: key })
+      const res = await request('/api/roadmap/votes', { item_key: key, voted: !wasVoted })
       const settledMine = new Set(myVotes)
       if (res.voted) settledMine.add(key)
       else settledMine.delete(key)
@@ -78,8 +86,21 @@
     fetch('/api/roadmap/votes', { signal, headers: { accept: 'application/json' } })
       .then(response => response.ok ? response.json() : null)
       .then(payload => {
-        if (payload?.counts && typeof payload.counts === 'object') voteCounts = payload.counts
-        if (Array.isArray(payload?.mine)) myVotes = new Set(payload.mine)
+        if (payload?.counts && typeof payload.counts === 'object') {
+          const merged = { ...payload.counts }
+          for (const k of touchedVotes) {
+            if (k in voteCounts) merged[k] = voteCounts[k]
+          }
+          voteCounts = merged
+        }
+        if (Array.isArray(payload?.mine)) {
+          const mergedMine = new Set(payload.mine)
+          for (const k of touchedVotes) {
+            if (myVotes.has(k)) mergedMine.add(k)
+            else mergedMine.delete(k)
+          }
+          myVotes = mergedMine
+        }
       })
       .catch(() => {})
     return () => controller.abort()
@@ -192,10 +213,10 @@
                           {/if}
                         </td>
                       {/if}
-                      <td class="status-col"><span class="status-cell"><span class="status" data-status={edition.status}>{t(`roadmap.status.${edition.status}`)}</span>{#if voteKey}<button type="button" class="vote-btn" class:voted={isVoted} aria-pressed={isVoted} aria-label={isVoted ? t('roadmap.voted') : t('roadmap.vote')} title={isVoted ? t('roadmap.voted') : t('roadmap.vote')} disabled={pendingVotes.has(voteKey)} onclick={() => toggleVote(voteKey)}><span class="vote-arrow" aria-hidden="true">▲</span>{#if voteCount > 0}<span class="vote-count">{formatNumber(voteCount)}</span>{/if}</button>{/if}</span></td>
+                      <td class="status-col"><span class="status-cell"><span class="status" data-status={edition.status}>{t(`roadmap.status.${edition.status}`)}</span>{#if voteKey}<button type="button" class="vote-btn" class:voted={isVoted} aria-pressed={isVoted} aria-label={voteAriaLabel(work, edition, voteCount)} title={isVoted ? t('roadmap.voted') : t('roadmap.vote')} disabled={pendingVotes.has(voteKey)} onclick={() => toggleVote(voteKey)}><span class="vote-arrow" aria-hidden="true">▲</span>{#if voteCount > 0}<span class="vote-count">{formatNumber(voteCount)}</span>{/if}</button>{/if}</span></td>
                     {:else}
                       <td class="open" colspan={liveTotals.crops > 0 ? 3 : 2}>{t('roadmap.edition.open')}</td>
-                      <td class="status-col"><span class="status-cell"><span class="status" data-status="planned">{t('roadmap.status.planned')}</span><button type="button" class="vote-btn" class:voted={isVoted} aria-pressed={isVoted} aria-label={isVoted ? t('roadmap.voted') : t('roadmap.vote')} title={isVoted ? t('roadmap.voted') : t('roadmap.vote')} disabled={pendingVotes.has(voteKey)} onclick={() => toggleVote(voteKey)}><span class="vote-arrow" aria-hidden="true">▲</span>{#if voteCount > 0}<span class="vote-count">{formatNumber(voteCount)}</span>{/if}</button></span></td>
+                      <td class="status-col"><span class="status-cell"><span class="status" data-status="planned">{t('roadmap.status.planned')}</span><button type="button" class="vote-btn" class:voted={isVoted} aria-pressed={isVoted} aria-label={voteAriaLabel(work, null, voteCount)} title={isVoted ? t('roadmap.voted') : t('roadmap.vote')} disabled={pendingVotes.has(voteKey)} onclick={() => toggleVote(voteKey)}><span class="vote-arrow" aria-hidden="true">▲</span>{#if voteCount > 0}<span class="vote-count">{formatNumber(voteCount)}</span>{/if}</button></span></td>
                     {/if}
                   </tr>
                 {/each}
@@ -285,7 +306,7 @@
   .status[data-status='underway']::before { border-color: var(--accent); background: linear-gradient(90deg, var(--accent) 50%, transparent 50%); }
   .status[data-status='published']::before { border-color: var(--accent); background: var(--accent); }
   .status[data-status='planned'] { color: var(--muted); }
-  .vote-btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 24px; height: 22px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); font: inherit; font-size: 11px; line-height: 1; font-variant-numeric: tabular-nums; cursor: pointer; transition: border-color .15s, color .15s, background-color .15s; }
+  .vote-btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 28px; min-height: 24px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); font: inherit; font-size: 11px; line-height: 1; font-variant-numeric: tabular-nums; cursor: pointer; transition: border-color .15s, color .15s, background-color .15s; }
   .vote-btn:hover { border-color: var(--accent); color: var(--accent); }
   .vote-btn.voted { border-color: var(--accent); background: var(--accent-light); color: var(--accent); font-weight: 600; }
   .vote-btn:disabled { opacity: .6; cursor: progress; }

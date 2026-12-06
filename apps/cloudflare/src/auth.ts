@@ -183,6 +183,8 @@ function build(env: Env, origin: string, paused: boolean) {
             env.ATLAS.prepare('UPDATE actors SET user=? WHERE user=?').bind(newUser.user.id, anonymousUser.user.id),
             env.ATLAS.prepare('INSERT OR IGNORE INTO favourites(user,crop,at) SELECT ?,crop,at FROM favourites WHERE user=?').bind(newUser.user.id, anonymousUser.user.id),
             env.ATLAS.prepare('DELETE FROM favourites WHERE user=?').bind(anonymousUser.user.id),
+            env.ATLAS.prepare('INSERT OR IGNORE INTO roadmap_votes(item_key,user_id,created_at) SELECT item_key,?,created_at FROM roadmap_votes WHERE user_id=?').bind(newUser.user.id, anonymousUser.user.id),
+            env.ATLAS.prepare('DELETE FROM roadmap_votes WHERE user_id=?').bind(anonymousUser.user.id),
           ]);
           // An account made by this sign-in keeps the name the anonymous one wrote under. A name that is
           // an old reviewer id goes with the id, and the anonymous user, left with neither, is renamed.

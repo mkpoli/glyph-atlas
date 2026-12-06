@@ -215,6 +215,7 @@ describe('roadmap stats', () => {
             const key = roadmapItemKey(work, edition)
             expect(key.length).toBeGreaterThan(0)
             expect(key.length).toBeLessThanOrEqual(240)
+            expect(key).not.toMatch(/%[0-9a-fA-F]?$/)
             expect(seen.has(key)).toBe(false)
             seen.add(key)
           }

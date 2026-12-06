@@ -1380,7 +1380,7 @@
   "roadmap.status.underway": "當實現",
   "roadmap.status.planned": "預見",
   "roadmap.vote": "平選優先",
-  "roadmap.voted": "已平選（按以取消）",
+  "roadmap.voted": "㐌平選（按以取消）",
   "roadmap.sort.label": "次序排列",
   "roadmap.sort.default": "默定",
   "roadmap.sort.votes": "依票數",
