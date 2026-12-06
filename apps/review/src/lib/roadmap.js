@@ -8,7 +8,7 @@
 // Status: 'published' (crops are on the site), 'underway' (pages collected or being cut), 'planned'.
 //
 // Editions were checked against each holder's catalogue record or manifest on 2026-11-20
-// (calligraphy entries on 2026-11-30 and 2026-12-01).
+// (calligraphy entries on 2026-11-30 and 2026-12-01); unverified leads are noted inline.
 
 const ndl = pid => `https://dl.ndl.go.jp/pid/${pid}`
 const naj = file => `https://www.digital.archives.go.jp/file/${file}`
@@ -161,7 +161,13 @@ export const STAGES = [
     { title: '字義總略', by: '顧起元', credit: '千千结', editions: [] },
     { title: '音韻日月燈', by: '呂維祺', credit: '千千结', editions: [] },
     { title: '字韻合璧', credit: '千千结', editions: [] },
-    { title: '字孳補', credit: '千千结', editions: [] },
+    // Unverified lead: https://github.com/mkpoli/glyph-atlas/issues/1720, quoting #中文:
+    // https://matrix.to/#/!p6_lnZVhtbE6MQBaiOiuhmjRffza6M-b0s6khTG5Qog
+    // 玄晖allen shared the ÖNB record on 2026-12-07; the issue reports two juan, Tongzhi 9 (1870).
+    // クリス (Syzygy), 2026-12-06, mentioned Google Books and possible 錯簡; no Google Books
+    // item URL was supplied. Edition identity and page order remain uncertain pending scan checks.
+    { title: '字孳補', credit: '千千结', editions: [
+      { edition: '同治九年（1870）二卷（待核）', holder: 'Österreichische Nationalbibliothek', href: 'https://data.onb.ac.at/rep/10387DB9', credit: '玄晖allen', status: 'planned' }] },
     { title: '古今韻略', by: '邵長蘅', credit: '千千结', editions: [] },
     { title: '古今通韻', by: '毛奇齡', credit: '千千结', editions: [] },
     { title: '字彙', by: '梅膺祚', credit: '千千结', editions: [

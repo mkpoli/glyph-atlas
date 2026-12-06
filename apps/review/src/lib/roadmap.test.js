@@ -2,6 +2,20 @@ import { describe, expect, test } from 'bun:test'
 import { STAGES, tally, detailedTally, editionStats, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByVotes } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('Zizibu retains its proposal credit and links the planned ONB copy once', () => {
+    const works = STAGES.find(stage => stage.key === 'dictionaries').works.filter(work => work.title === '字孳補')
+    expect(works).toHaveLength(1)
+    expect(works[0].credit).toBe('千千结')
+    expect(works[0].editions).toEqual([{
+      edition: '同治九年（1870）二卷（待核）',
+      holder: 'Österreichische Nationalbibliothek',
+      href: 'https://data.onb.ac.at/rep/10387DB9',
+      credit: '玄晖allen',
+      status: 'planned',
+    }])
+    expect(editionStats(works[0].editions[0], {})).toBeNull()
+  })
+
   test('Zihui Bu credits the linked Peking University copy and retains published counts', () => {
     const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '字彙補')
     const edition = work.editions.find(edition => edition.href === 'https://archive.org/details/02076801.cn')
