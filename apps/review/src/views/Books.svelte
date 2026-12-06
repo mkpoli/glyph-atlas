@@ -1,5 +1,5 @@
 <script>
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { replaceState } from '$app/navigation'
   import { page } from '$app/state'
   import DateMark from '../components/DateMark.svelte'
@@ -11,12 +11,13 @@
   const genreLabel = key => key === 'other' ? t('books.genre.other') : t(`roadmap.stage.${key}`)
   // The books of the dataset, found by what a reader knows of one: a word of its title, holder,
   // corpus, shelfmark, genre or date. Choosing a book opens its pages.
-  let { initialQuery = '' } = $props()
+  let { initialQuery = '', initial = null } = $props()
   const CATALOGUE_LIMIT = 5000
   const CORPUS_BATCH = 50
   const ORDERS = ['count', 'title']
 
-  let find = $state(initialQuery), books = $state([]), total = $state(0), loading = $state(true), error = $state('')
+  const first = untrack(() => initial)
+  let find = $state(untrack(() => initialQuery)), books = $state(first?.books ?? []), total = $state(first?.total ?? 0), loading = $state(!first), error = $state('')
   let activeGenre = $state(''), order = $state('count'), reversed = $state(false)
   let collapsedGenres = $state(new Set()), corpusLimits = $state({})
   let answered = 0, closed = false, timer
@@ -92,7 +93,7 @@
 
   onMount(() => {
     seen = asked
-    load()
+    if (!first) load()
     return () => { closed = true; clearTimeout(timer) }
   })
 </script>
