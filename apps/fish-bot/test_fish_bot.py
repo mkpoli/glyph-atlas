@@ -5587,6 +5587,136 @@ def test_site_state_roadmap_parses_curated_siku_editions_and_direct_feedback_byp
     assert "洪武正韵" in answered[0][0].prompt
 
 
+def test_deepseek_fallback_offers_all_free_tools_enables_thinking_and_skips_images(tmp_path):
+    class StubCompendium:
+        agent = "bigfatfish"
+
+        def tools(self):
+            return [{"name": "search", "description": "Search rare characters", "inputSchema": {"type": "object", "properties": {"q": {"type": "string"}}, "required": ["q"]}}]
+
+        def writes(self, name):
+            return False
+
+    calls = []
+
+    class RecordingDeepSeek(fish_bot.DeepSeek):
+        def _post(self, body, *, timeout=None, kind="chat"):
+            calls.append(body)
+            return {"choices": [{"message": {
+                "role": "assistant",
+                "content": '{"say": "現在看不了圖喔～", "react": null, "sticker": null, "issue": false}',
+            }}]}
+
+    store = fish_bot.Store(tmp_path / "ds.sqlite3")
+    store.add_event("$img1", ROOM, "@alice:example", fish_bot.now_ms(), "看看這張圖", "m.image",
+                    media="mxc://example/pic", backfilled=False)
+    img_rows = store.context(ROOM, fish_bot.now_ms() + 60_000, 10)
+    lookup = fish_bot.Lookup(
+        FakeWeb(), FakeGitHub(), store,
+        owner="mkpoli", compendium=StubCompendium(),
+        roadmap_endpoint="https://glyphatlas.org/api/roadmap/submissions", roadmap_token="tok",
+    )
+    lookup.offer_compendium = True
+    lookup.allow_roadmap_submit = True
+
+    ds = RecordingDeepSeek("key")
+    result = ds.act(
+        "中文", "", img_rows, {}, task="called", trigger=0, bot_user_id=USER,
+        images=[(0, "data:image/png;base64,AAAA")], lookup=lookup,
+    )
+    assert result.say == ("現在看不了圖喔～",)
+    req = calls[0]
+    tool_names = {t["function"]["name"] for t in req["tools"]}
+    assert {"github_search", "github_read", "github_item", "submit_roadmap_iiif", "read_page", "rare_search"} <= tool_names
+    assert "web_search" not in tool_names
+    assert req["thinking"] == {"type": "enabled"}
+    assert req["max_tokens"] == 4096
+    assert "temperature" not in req
+    # User content must be text-only (no image_url list) and mark the image as not shown.
+    user_msg = req["messages"][1]["content"]
+    assert isinstance(user_msg, str)
+    assert "not shown" in user_msg
+
+    # Visit turns keep thinking disabled and lower token cap.
+    ds.act("中文", "", [message_row("隨便聊聊")], {}, task="visit", trigger=0, bot_user_id=USER, lookup=lookup)
+    visit_req = calls[1]
+    assert visit_req["thinking"] == {"type": "disabled"}
+    assert visit_req["max_tokens"] == 2000
+    assert "temperature" in visit_req
+
+
+def test_issue_desk_falls_back_to_deepseek_decide_on_gemini_spend_error(tmp_path):
+    github = FakeGitHub()
+    bot, matrix, store = make_bot(tmp_path / "issue-ds", github=github)
+    store.add_event("$i1", ROOM, "@alice:example", fish_bot.now_ms(), "@bigfatfish file an issue for broken search", "m.text", backfilled=False)
+
+    def boom(*_, **__):
+        raise fish_bot.SpendError("weekly Gemini budget reached")
+
+    bot.gemini.decide = boom
+
+    ds_reqs = []
+
+    class DecideDeepSeek(fish_bot.DeepSeek):
+        def _post(self, body, *, timeout=None, kind="issue"):
+            ds_reqs.append((kind, body))
+            return {"choices": [{"message": {
+                "role": "assistant",
+                "content": json.dumps({
+                    "open": True, "confidence": 0.95, "title": "Fix broken search",
+                    "body": "## Summary\nSearch fails.", "labels": ["bug"],
+                    "reply": "已幫你開好 issue！", "reason": "Clear bug report.",
+                }),
+            }}]}
+
+    bot.deepseek = DecideDeepSeek("key", repo="mkpoli/glyph-atlas")
+    bot._answer(ROOM, "$i1", fish_bot.Call(mode="auto", prompt="file an issue for broken search", sender="@alice:example"))
+    assert len(github.created) == 1
+    assert github.created[0][0] == "Fix broken search"
+    assert ds_reqs and ds_reqs[0][0] == "issue"
+    assert ds_reqs[0][1]["thinking"] == {"type": "enabled"}
+    assert any("已幫你開好 issue" in msg["body"] for _, msg, _ in matrix.sent)
+
+    # Without DeepSeek configured, SpendError propagates.
+    bot.deepseek = None
+    with pytest.raises(fish_bot.SpendError):
+        bot._answer(ROOM, "$i1", fish_bot.Call(mode="auto", prompt="file an issue", sender="@alice:example"))
+
+
+def test_read_page_falls_back_to_stdlib_fetch_and_blocks_private_hosts(tmp_path, monkeypatch):
+    class SpentGemini(FakeWeb):
+        def fetch(self, url):
+            raise fish_bot.SpendError("Gemini weekly budget reached")
+
+    html_doc = b"<html><head><title>  Test Page </title><style>body{color:red}</style></head><body><script>evil()</script><h1>Hello</h1><p>World &amp; CJK</p></body></html>"
+    page = fish_bot._html_to_page(html_doc, "text/html; charset=utf-8")
+    assert page["title"] == "Test Page"
+    assert "Hello" in page["content"] and "World & CJK" in page["content"]
+    assert "evil" not in page["content"] and "color:red" not in page["content"]
+
+    monkeypatch.setattr(fish_bot, "_fetch_page_text", lambda url, **_: page)
+    lookup = fish_bot.Lookup(SpentGemini(), None, fish_bot.Store(tmp_path / "rp.sqlite3"), owner="mkpoli")
+    res = lookup.run("read_page", '{"url": "https://example.org/doc"}')
+    assert res["title"] == "Test Page"
+    assert "Hello" in res["text"]
+
+    # SSRF guard blocks loopback, private, link-local, localhost, and non-http schemes.
+    for bad in (
+        "http://127.0.0.1:6167/_matrix",
+        "http://localhost/secret",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://10.0.0.5/internal",
+        "http://[::1]/",
+        "file:///etc/passwd",
+    ):
+        with pytest.raises(ValueError):
+            fish_bot._assert_public_url(bad)
+
+    # Public IP literal is accepted without DNS lookup.
+    fish_bot._assert_public_url("https://93.184.216.34/page")
+
+
+
 
 
 

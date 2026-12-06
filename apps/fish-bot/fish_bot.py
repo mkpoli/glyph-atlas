@@ -27,7 +27,9 @@ import email.utils
 import functools
 import gzip
 import hashlib
+import html.parser
 import http.client
+import ipaddress
 import json
 import logging
 import math
@@ -35,6 +37,7 @@ import os
 import random
 import re
 import signal
+import socket
 import sqlite3
 import struct
 import sys
@@ -3482,17 +3485,26 @@ class Model:
 
 
 DEEPSEEK_FREE_TOOLS = frozenset({
-    "characters", "unicode", "ids_lookup", "search_chat", "recall", "site_state", "screenshot_page", "rooms", "room_info", "members",
+    "characters", "unicode", "ids_lookup", "search_chat", "recall", "site_state", "screenshot_page",
+    "rooms", "room_info", "members", "read_page", "github_search", "github_read", "github_item",
+    "submit_roadmap_iiif",
 })
+DEEPSEEK_THINKING_TASKS = frozenset({"called", "follow", "catchup"})
+
+
+def _deepseek_allowed_tool(name: str) -> bool:
+    return name in DEEPSEEK_FREE_TOOLS or name.startswith("rare_")
 
 
 class DeepSeek(Model):
-    """Calls DeepSeek Flash, thinking off, for work nobody hears: it has no voice in the chat."""
+    """Calls DeepSeek Flash for gating, memory, and fallback chat/issue turns when Gemini is unavailable."""
 
     name = "DeepSeek"
 
-    def __init__(self, api_key: str, model: str = DEEPSEEK_MODEL, url: str = DEEPSEEK_URL, timeout: float = 60.0):
+    def __init__(self, api_key: str, model: str = DEEPSEEK_MODEL, url: str = DEEPSEEK_URL,
+                 repo: str = "mkpoli/glyph-atlas", timeout: float = 60.0):
         super().__init__(api_key, model, url, timeout)
+        self.repo = repo
 
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self.api_key}"}
@@ -3539,95 +3551,124 @@ class DeepSeek(Model):
             raise TypeError("the answer has no message content")
         return said
 
+    def decide(self, room_name: str, room_topic: str, events: list[sqlite3.Row],
+               names: dict[str, str], call: Call, open_issues: list[IssueRef],
+               *, allowed_repos: Iterable[str] = ()) -> Decision:
+        """Fallback issue-desk decision using DeepSeek with thinking enabled when Gemini is unavailable."""
+        repos = tuple(allowed_repos)
+        user = format_context(room_name, room_topic, events, names, call, open_issues, allowed_repos=repos)
+        system = SYSTEM_PROMPT.replace("{repo}", self.repo)
+        messages: list[dict[str, Any]] = [
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ]
+        last: Exception | None = None
+        for attempt in range(2):
+            try:
+                answer = self._post({
+                    "model": self.model,
+                    "messages": messages,
+                    "response_format": {"type": "json_object"},
+                    "thinking": {"type": "enabled"},
+                    "max_tokens": 4096,
+                }, timeout=90.0, kind="issue")
+                choices = answer.get("choices") if isinstance(answer, dict) else None
+                message = choices[0].get("message") if isinstance(choices, list) and choices and isinstance(choices[0], dict) else None
+                content = message.get("content") if isinstance(message, dict) else None
+                if not isinstance(content, str) or not content.strip():
+                    raise TypeError("the answer has no message content")
+                return parse_decision(content, open_issues, allowed_repos=repos,
+                                      allow_empty_reply=(call.mode == "noticed"))
+            except SpendError:
+                raise
+            except (TypeError, ValueError, ModelError) as error:
+                last = error
+                if attempt == 0:
+                    log.warning("DeepSeek issue answer unusable, asking once more: %s", error)
+                    messages = [
+                        {"role": "system", "content": system},
+                        {"role": "user", "content": user},
+                        {"role": "user", "content": "Your previous answer did not match the JSON shape. Return only one JSON object, with every field in the shape."},
+                    ]
+        raise ModelError(str(last or "no decision"))
+
     def act(self, room_name: str, room_topic: str, events: list[sqlite3.Row], names: dict[str, str],
             *, task: str, trigger: int | None, bot_user_id: str,
             stickers: Iterable[str] = (), sticker_mood: bool = False, rooms: str = "",
             memory: dict[str, Any] | None = None, room_facts: dict[str, Any] | None = None,
             images: Iterable[tuple[int, str]] = (), lookup: Lookup | None = None) -> Act:
-        """Fallback chat turn using DeepSeek when Gemini is unavailable, with local/free read tools."""
+        """Fallback chat turn using DeepSeek when Gemini is unavailable, with all free non-Gemini tools."""
         stickers = tuple(stickers)
-        images = list(images)
+        del images  # DeepSeek Flash is text-only; mark chat images as not shown instead of failing on image_url.
         user = format_chat(room_name, room_topic, events, names, task=task, trigger=trigger,
                            bot_user_id=bot_user_id, stickers=stickers, sticker_mood=sticker_mood, rooms=rooms,
-                           memory=memory, room_facts=room_facts, seen=[index for index, _ in images])
-        pictures = [(f"The picture in message {index}:", url) for index, url in images]
+                           memory=memory, room_facts=room_facts, seen=())
         tools = [
             {"type": "function", "function": {
                 "name": spec["name"], "description": spec["description"], "parameters": spec["parameters"],
             }}
             for spec in (lookup.specs() if lookup is not None else ())
-            if spec.get("name") in DEEPSEEK_FREE_TOOLS
+            if _deepseek_allowed_tool(str(spec.get("name") or ""))
         ]
+        use_thinking = task in DEEPSEEK_THINKING_TASKS
         note = (
-            "Your brain is temporarily running on DeepSeek Flash while Gemini is unavailable "
-            "(only local/site read tools are offered in this turn; never claim to run unoffered tools or invent code points)"
+            "Your brain is temporarily running on DeepSeek Flash (text-only fallback) while Gemini is unavailable "
+            "(you cannot see images in this mode—say so honestly if someone asks about a picture; "
+            "never claim to run unoffered tools or invent code points)"
             if tools else
-            "Your brain is temporarily running on DeepSeek Flash while Gemini is unavailable "
-            "(you have no external lookup tools in this turn, so never claim to run tools or invent code points)"
+            "Your brain is temporarily running on DeepSeek Flash (text-only fallback) while Gemini is unavailable "
+            "(you cannot see images and have no external lookup tools in this turn, so never claim to see pictures, run tools, or invent code points)"
         )
         fallback_prompt = PERSONA_PROMPT.replace("Your brain now runs on Gemini 4 Hydrogen", note)
-        last: Exception | None = None
-        for _ in range(2):
-            try:
-                if not tools:
-                    text = self._ask(fallback_prompt, user, pictures, kind="chat", timeout=60.0)
-                    return parse_act(text, len(events), stickers)
-                content: str | list[dict[str, Any]] = user
-                if pictures:
-                    content = [{"type": "text", "text": user}]
-                    for caption, url in pictures:
-                        content += [{"type": "text", "text": caption}, {"type": "image_url", "image_url": {"url": url}}]
-                messages: list[dict[str, Any]] = [
-                    {"role": "system", "content": fallback_prompt},
-                    {"role": "user", "content": content},
-                ]
-                for round_idx in range(4):
-                    req: dict[str, Any] = {
-                        "model": self.model,
-                        "messages": messages,
-                        "response_format": {"type": "json_object"},
-                        "thinking": {"type": "disabled"},
-                        "temperature": MEMORY_TEMPERATURE,
-                        "max_tokens": 2000,
-                    }
-                    if round_idx < 3:
-                        req["tools"] = tools
-                    answer = self._post(req, timeout=60.0, kind="chat")
-                    choices = answer.get("choices") if isinstance(answer, dict) else None
-                    msg = choices[0].get("message") if isinstance(choices, list) and choices and isinstance(choices[0], dict) else None
-                    if not isinstance(msg, dict):
-                        raise TypeError("the answer has no message")
-                    tcalls = msg.get("tool_calls") if round_idx < 3 else None
-                    if isinstance(tcalls, list) and tcalls and lookup is not None:
-                        messages.append(msg)
-                        for tc in tcalls[:LOOKUP_CALLS]:
-                            fn = tc.get("function") if isinstance(tc, dict) else None
-                            if not isinstance(fn, dict):
-                                continue
-                            res = lookup.run(str(fn.get("name") or ""), fn.get("arguments") or "{}")
-                            messages.append({
-                                "role": "tool",
-                                "tool_call_id": str(tc.get("id") or ""),
-                                "content": json.dumps(res, ensure_ascii=False)[:MAX_TOOL_RESULT],
-                            })
-                        continue
-                    said = msg.get("content")
-                    if not isinstance(said, str) or not said.strip():
-                        raise TypeError("the answer has no message content")
-                    return parse_act(said, len(events), stickers)
-                raise TypeError("the answer made too many tool rounds")
-            except SpendError:
-                raise
-            except (TypeError, ValueError, ModelError) as error:
-                last = error
-                if pictures:
-                    pictures = []
-                    user = format_chat(room_name, room_topic, events, names, task=task, trigger=trigger,
-                                       bot_user_id=bot_user_id, stickers=stickers, sticker_mood=sticker_mood,
-                                       rooms=rooms, memory=memory, room_facts=room_facts)
+        max_rounds = max(4, min(lookup.rounds(), 8)) if lookup is not None else 4
+        try:
+            if not tools:
+                text = self._ask(fallback_prompt, user, [], kind="chat", timeout=60.0)
+                return parse_act(text, len(events), stickers)
+            messages: list[dict[str, Any]] = [
+                {"role": "system", "content": fallback_prompt},
+                {"role": "user", "content": user},
+            ]
+            for round_idx in range(max_rounds):
+                req: dict[str, Any] = {
+                    "model": self.model,
+                    "messages": messages,
+                    "response_format": {"type": "json_object"},
+                    "thinking": {"type": "enabled"} if use_thinking else {"type": "disabled"},
+                    "max_tokens": 4096 if use_thinking else 2000,
+                }
+                if not use_thinking:
+                    req["temperature"] = MEMORY_TEMPERATURE
+                if round_idx < max_rounds - 1:
+                    req["tools"] = tools
+                answer = self._post(req, timeout=90.0 if use_thinking else 60.0, kind="chat")
+                choices = answer.get("choices") if isinstance(answer, dict) else None
+                msg = choices[0].get("message") if isinstance(choices, list) and choices and isinstance(choices[0], dict) else None
+                if not isinstance(msg, dict):
+                    raise TypeError("the answer has no message")
+                tcalls = msg.get("tool_calls") if round_idx < max_rounds - 1 else None
+                if isinstance(tcalls, list) and tcalls and lookup is not None:
+                    messages.append(msg)
+                    for tc in tcalls[:LOOKUP_CALLS]:
+                        fn = tc.get("function") if isinstance(tc, dict) else None
+                        if not isinstance(fn, dict):
+                            continue
+                        res = lookup.run(str(fn.get("name") or ""), fn.get("arguments") or "{}")
+                        messages.append({
+                            "role": "tool",
+                            "tool_call_id": str(tc.get("id") or ""),
+                            "content": json.dumps(res, ensure_ascii=False)[:MAX_TOOL_RESULT],
+                        })
                     continue
-                break
-        raise ModelError(str(last or "no chat answer"))
+                said = msg.get("content")
+                if not isinstance(said, str) or not said.strip():
+                    raise TypeError("the answer has no message content")
+                return parse_act(said, len(events), stickers)
+            raise TypeError("the answer made too many tool rounds")
+        except SpendError:
+            raise
+        except (TypeError, ValueError, ModelError) as error:
+            raise ModelError(str(error)) from None
 
 
 class Gemini(Model):
@@ -4821,6 +4862,119 @@ def _screenshot_allowed_host(host: str) -> bool:
     return any(clean == allowed or clean.endswith(f".{allowed}") for allowed in SCREENSHOT_HOSTS)
 
 
+def _assert_public_url(url: str) -> None:
+    """Reject non-HTTP(S) schemes and loopback, private, link-local, or reserved hosts."""
+    parts = urllib.parse.urlsplit(url.strip())
+    if parts.scheme not in ("http", "https"):
+        raise ValueError("url must be an http(s) link")
+    host = (parts.hostname or "").strip().lower().rstrip(".")
+    if not host or host == "localhost" or host.endswith((".local", ".internal")):
+        raise ValueError("url host must be a public address")
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        try:
+            infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+        except OSError as err:
+            raise ModelError(f"could not resolve {host}: {err}") from None
+        addrs = []
+        for info in infos:
+            with contextlib.suppress(ValueError):
+                addrs.append(ipaddress.ip_address(info[4][0]))
+        if not addrs or not all(addr.is_global for addr in addrs):
+            raise ValueError("url host must be a public address")
+    else:
+        if not ip.is_global:
+            raise ValueError("url host must be a public address")
+
+
+class _PublicRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req: urllib.request.Request, fp: Any, code: int, msg: str,
+                         headers: Any, newurl: str) -> urllib.request.Request | None:
+        _assert_public_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+class _HTMLTextExtractor(html.parser.HTMLParser):
+    _SKIP_TAGS = frozenset({"script", "style", "noscript", "svg", "template"})
+    _BLOCK_TAGS = frozenset({
+        "p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6",
+        "section", "article", "header", "footer", "blockquote", "pre",
+    })
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._skip = 0
+        self._in_title = False
+        self.title_parts: list[str] = []
+        self.text_parts: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        t = tag.lower()
+        if t in self._SKIP_TAGS:
+            self._skip += 1
+        elif t == "title":
+            self._in_title = True
+        elif t in self._BLOCK_TAGS and not self._skip:
+            self.text_parts.append("\n")
+
+    def handle_endtag(self, tag: str) -> None:
+        t = tag.lower()
+        if t in self._SKIP_TAGS and self._skip > 0:
+            self._skip -= 1
+        elif t == "title":
+            self._in_title = False
+        elif t in self._BLOCK_TAGS and not self._skip:
+            self.text_parts.append("\n")
+
+    def handle_data(self, data: str) -> None:
+        if self._skip:
+            return
+        if self._in_title:
+            self.title_parts.append(data)
+        else:
+            self.text_parts.append(data)
+
+
+def _html_to_page(raw: bytes, content_type: str = "") -> dict[str, str]:
+    decoded = raw.decode("utf-8", errors="replace")
+    ctype = content_type.lower()
+    if "text/plain" in ctype or "application/json" in ctype:
+        return {"title": "", "content": decoded.strip()}
+    parser = _HTMLTextExtractor()
+    parser.feed(decoded)
+    parser.close()
+    title = " ".join("".join(parser.title_parts).split())[:200]
+    lines = [" ".join(line.split()) for line in "".join(parser.text_parts).splitlines()]
+    content = "\n".join(line for line in lines if line)
+    return {"title": title, "content": content}
+
+
+def _fetch_page_text(url: str, *, timeout: float = 15.0, limit: int = 500_000) -> dict[str, str]:
+    """Free stdlib fallback for read_page when Gemini URL-context is unavailable."""
+    _assert_public_url(url)
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": USER_AGENT,
+            "Accept": "text/html, application/xhtml+xml, text/plain;q=0.9, application/json;q=0.8",
+            "Accept-Encoding": "gzip",
+        },
+    )
+    opener = urllib.request.build_opener(_PublicRedirectHandler)
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            raw = resp.read(limit)
+            headers = {k.lower(): v for k, v in resp.headers.items()}
+            if headers.get("content-encoding", "").lower() == "gzip":
+                raw = gzip.decompress(raw)
+            return _html_to_page(raw, headers.get("content-type", ""))
+    except urllib.error.HTTPError as err:
+        raise ModelError(f"{url} answered {err.code}") from None
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as err:
+        raise ModelError(f"could not reach {url}: {err}") from None
+
+
 def _site_get(url: str, *, timeout: float = LOOKUP_TIMEOUT, limit: int = 2_000_000) -> tuple[int, dict[str, str], bytes]:
     """Fetch a public community site endpoint over HTTPS with gzip support."""
     req = urllib.request.Request(
@@ -5193,7 +5347,10 @@ class Lookup:
             url = text("url", limit=2000)
             if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
                 raise ValueError("url must be an http(s) link")
-            page = self.gemini.fetch(url)
+            try:
+                page = self.gemini.fetch(url)
+            except ModelError:
+                page = _fetch_page_text(url)
             return {"url": url, "title": page["title"], "text": page["content"][:MAX_TOOL_RESULT - 500],
                     "cut": len(page["content"]) > MAX_TOOL_RESULT - 500}
         if name == "recall" and self.memory:
@@ -7286,12 +7443,23 @@ class Bot:
             return
         names = self._names(room_id, [str(row["sender"]) for row in events])
         open_issues = self.github.open_issues() if self.github else []
-        decision = (
-            self.gemini.decide(room_name, room_topic, events, names, call, open_issues,
-                               allowed_repos=self.config.issue_repos)
-            if len(self.config.issue_repos) > 1
-            else self.gemini.decide(room_name, room_topic, events, names, call, open_issues)
-        )
+        try:
+            decision = (
+                self.gemini.decide(room_name, room_topic, events, names, call, open_issues,
+                                   allowed_repos=self.config.issue_repos)
+                if len(self.config.issue_repos) > 1
+                else self.gemini.decide(room_name, room_topic, events, names, call, open_issues)
+            )
+        except ModelError as error:
+            if self.deepseek is None:
+                raise
+            log.warning("Gemini issue desk unavailable, falling back to DeepSeek: %s", error)
+            decision = (
+                self.deepseek.decide(room_name, room_topic, events, names, call, open_issues,
+                                     allowed_repos=self.config.issue_repos)
+                if len(self.config.issue_repos) > 1
+                else self.deepseek.decide(room_name, room_topic, events, names, call, open_issues)
+            )
         if quiet:
             self._decide_quietly(room_id, event_id, decision, events, names, open_issues)
         else:
@@ -7674,7 +7842,7 @@ def main(argv: list[str] | None = None) -> None:
         matrix = Matrix(config.homeserver, _secret(config.token_file))
         gemini = Gemini(_secret(config.gemini_key_file), config.gemini_model, config.gemini_url,
                         config.github_repo)
-        deepseek = (DeepSeek(_secret(config.deepseek_key_file), config.deepseek_model)
+        deepseek = (DeepSeek(_secret(config.deepseek_key_file), config.deepseek_model, repo=config.github_repo)
                     if config.deepseek_key_file is not None else None)
         compendium_token = (_secret(config.compendium_token_file)
                             if config.compendium_endpoint and config.compendium_token_file is not None else "")
