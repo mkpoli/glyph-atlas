@@ -118,7 +118,7 @@ DEFAULT_ALIASES = ("大肥魚", "大肥鱼", "肥魚", "肥鱼", "Big Fat Fish",
 GEMINI_DISPLAY_NAME = "魚基米"
 DEEPSEEK_DISPLAY_NAME = "大肥魚"
 # Chat turns answered in one room in an hour, whoever calls.
-CHAT_ROOM_PER_HOUR = 30
+CHAT_ROOM_PER_HOUR = 90
 # A conversation stays open this long after she speaks. While it is, she reads each new line after a
 # short pause and decides whether it is for her; people rarely name the person they are already
 # talking to. Looks that end in silence close it: fewer for bystanders than for the person she was
@@ -3700,7 +3700,24 @@ class DeepSeek(Model):
                     continue
                 said = msg.get("content")
                 if not isinstance(said, str) or not said.strip():
-                    raise TypeError("the answer has no message content")
+                    # DeepSeek thinking or final tool rounds occasionally return empty content;
+                    # nudge once with thinking off and no tools before failing the turn.
+                    nudge = self._post({
+                        "model": self.model,
+                        "messages": [
+                            *messages,
+                            {"role": "user", "content": "Return only one valid JSON object with your final reply now."},
+                        ],
+                        "response_format": {"type": "json_object"},
+                        "thinking": {"type": "disabled"},
+                        "temperature": MEMORY_TEMPERATURE,
+                        "max_tokens": 2000,
+                    }, timeout=60.0, kind="chat")
+                    nchoices = nudge.get("choices") if isinstance(nudge, dict) else None
+                    nmsg = nchoices[0].get("message") if isinstance(nchoices, list) and nchoices and isinstance(nchoices[0], dict) else None
+                    said = nmsg.get("content") if isinstance(nmsg, dict) else None
+                    if not isinstance(said, str) or not said.strip():
+                        raise TypeError("the answer has no message content")
                 return parse_act(said, len(events), stickers)
             raise TypeError("the answer made too many tool rounds")
         except SpendError:
@@ -6739,7 +6756,11 @@ class Bot:
             self.store.finish_deferred(lost, "expired")
         room_id = next((room for room in self.store.deferred_rooms() if room in self.active_rooms
                         and now - self._heard_in.get(room, -MEMORY_IDLE_SECONDS) >= MEMORY_IDLE_SECONDS), None)
-        if room_id is None or self.gemini.purse.remaining() < CATCH_UP_FLOOR:
+        has_budget = (
+            self.gemini.purse.remaining() >= CATCH_UP_FLOOR
+            or (self.deepseek is not None and self.deepseek.purse.remaining() >= CATCH_UP_FLOOR)
+        )
+        if room_id is None or not has_budget:
             return
         rows = self.store.deferred(room_id, CATCH_UP_LINES)
         if not rows:
