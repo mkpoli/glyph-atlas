@@ -121,6 +121,10 @@ export const STAGES = [
       { edition: '元刻本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY000537 古今韻會舉要 三十二冊 宋黃公紹輯 元熊忠舉要 元刻本.pdf'), source: 'yunhui-zhsy', status: 'published' },
       { edition: '明覆元刊本（二十二冊）', holder: NCL, href: commons('NCL-01113_01_古今韻會舉要.pdf'), source: 'yunhui-ncl', status: 'published' }] },
     { title: '增修互注禮部韻略', by: '毛晃增注、毛居正校勘重增', credit: '玄晖allen', editions: [
+      // flyingreimu, 2026-12-07, Matrix #中文 (catalogue details unverified):
+      // https://matrix.to/#/!p6_lnZVhtbE6MQBaiOiuhmjRffza6M-b0s6khTG5Qog
+      // Reference: 1476bb33-b5d5-4408-aa0f-4cdf63b57240-增修互注礼部韵略 宋刻 线善754016-21.zip
+      { edition: '宋刻本（线善754016-21）', holder: '上海圖書館', credit: 'flyingreimu', status: 'planned' },
       { edition: '元至正十五年（1355）刊本（五卷）', holder: NAJ, href: commons('NAJDA-別049-0003 増修互註礼部韻略 巻1.pdf'), status: 'planned' }] },
     { title: '新校經史海篇直音', credit: '千千结', editions: [
       { edition: '明初刊藍印本', holder: NCL, href: commons('NCL-01012 經史海篇直音.pdf'), status: 'planned' },
