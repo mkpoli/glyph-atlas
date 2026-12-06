@@ -129,12 +129,15 @@
   let wasShown = false, loadingDialog = false
   $effect(() => { const now = Boolean(shown); void page.state.inspect; inspector.settle(); if (wasShown && !now) inspector.restoreFocus(); wasShown = now })
   // Load the crop dialog chunk on demand when a non-crop page opens the inspector; `/crop/[id]`
-  // registers it synchronously for SSR.
+  // registers it synchronously for SSR. On a chunk fetch failure (e.g. stale deploy), fall back to
+  // full navigation so the crop page still opens.
   $effect(() => {
-    if (shown && !inspector.dialog && !loadingDialog) {
+    const id = shown?.id
+    if (id && !inspector.dialog && !loadingDialog) {
       loadingDialog = true
       import('$components/CharacterDialog.svelte')
         .then(mod => inspector.registerDialog(mod.default))
+        .catch(() => { if (shown?.id === id) location.reload() })
         .finally(() => { loadingDialog = false })
     }
   })
