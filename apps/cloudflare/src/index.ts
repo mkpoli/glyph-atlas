@@ -22,6 +22,7 @@ import { userAwards } from './awards';
 import { FreezeError, freezeToday, userDailyTasks } from './dailyTasks';
 import { createRoadmapSubmission, isRoadmapBot, linkRoadmapCredit, listRoadmapCreditAccounts, listRoadmapSubmissions, listUserRoadmapSubmissions, previewRoadmapSubmission, RoadmapSubmissionError } from './roadmapSubmissions';
 import { userNotifications } from './notifications';
+import { timelineRoute } from './timeline';
 import { PreferencesError, getPreferences, markNotificationsSeen, updatePreferences } from './preferences';
 import { flagCorpus, flaggedCorpus, reject, reviewerActors, reviewers, submissions } from './routes/admin';
 import { history } from './routes/history';
@@ -270,6 +271,7 @@ const routes = {
         if(!me||me.anonymous)return json({items:[]},200,{'cache-control':'private, no-store'});
         return json({items:await listUserRoadmapSubmissions(env,me.id,integer(q,'limit',50,200))},200,{'cache-control':'private, no-store'});
       }
+      if(path==='/api/timeline')return await timelineRoute(env,url,ctx);
       if(path==='/atlas/history')return json(await history(env,q,(await viewer(env,request))?.id??null,{text,integer}));
       const run=await runsRoute(env,ctx,url);
       if(run)return run;
