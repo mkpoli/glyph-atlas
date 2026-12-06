@@ -51,7 +51,7 @@
   // `opening` is a problem the crop was opened to fix, chosen once it has loaded.
   // `reviewed` hears of a crop a line correction decided, `skipped` of one the reader declined to judge.
   let { id, close, saved, changed = null, reviewed = null, skipped = null, onskip = null, opening = null,
-        previous = null, next = null, position = '', initial = null, preview = null, cited = null } = $props()
+        previous = null, next = null, advanceNext = undefined, position = '', initial = null, preview = null, cited = null } = $props()
   const first = untrack(() => initial)
   const session = useSession(), inspector = useInspector()
   // Going on to the next crop disables the focused save button while it loads, which drops its focus;
@@ -62,7 +62,8 @@
   // The button is enabled on the render after the crop is ready, so focus waits for it.
   $effect(() => { if (refocus && loaded && fresh && !busy && saveButton) { refocus = false; tick().then(() => saveButton?.focus({ preventScroll: true })) } })
   // A crop opened on its own has nowhere to go on to.
-  const advancing = $derived(!onskip && session.state.advance && Boolean(next))
+  const targetNext = $derived(advanceNext === undefined ? next : advanceNext)
+  const advancing = $derived(!onskip && session.state.advance && Boolean(targetNext))
   let dialog, data = $state(first), error = $state(''), busy = $state(false)
   let issues = $state([]), noneSelected = $state(false), correction = $state(null)
   // The main problem chosen; a bad crop can stand beside it.
@@ -308,7 +309,7 @@
     style = null
     if (onskip) { onskip(); return }
     skipped?.(data?.id ?? id)
-    if (advancing) { next(); return }
+    if (advancing) { targetNext(); return }
     close()
   }
 

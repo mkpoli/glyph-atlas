@@ -81,6 +81,7 @@
   "character.save.looksRight.close": "問題なし・閉じる",
   "character.save.looksRight.next": "問題なし・次へ",
   "character.advance.label": "保存したら次へ",
+  "character.advance.skipReviewed": "確認済みをスキップ",
   "character.sourceRights": "出典・権利↗",
   "character.sourceHonkoku": "みんなで翻刻↗",
   "character.sourceCatalogue": "所蔵館の書誌↗",

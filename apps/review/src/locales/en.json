@@ -86,6 +86,7 @@
   "character.save.looksRight.close": "Looks right & close",
   "character.save.looksRight.next": "Looks right & next",
   "character.advance.label": "Next after saving",
+  "character.advance.skipReviewed": "Skip reviewed",
   "character.sourceRights": "Source & rights ↗",
   "character.sourceHonkoku": "Minna de Honkoku ↗",
   "character.sourceCatalogue": "Catalogue record ↗",

@@ -58,6 +58,10 @@ export function createInspector() {
       const item = state.queue[this.index + direction]
       if (item) show(item.id, false)
     },
+    stepTo(targetIndex) {
+      const item = state.queue[targetIndex]
+      if (item) show(item.id, false)
+    },
     /** Back to the list's entry; the layout returns the focus once the dialog has gone. */
     close() {
       // A second close before the first Back lands would leave the list too.

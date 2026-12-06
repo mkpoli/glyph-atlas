@@ -17,6 +17,7 @@
   import SponsorButton from '$components/SponsorButton.svelte'
   import NotificationBell from '$components/NotificationBell.svelte'
   import { createInspector, provideInspector } from '$lib/inspector.svelte.js'
+  import { isReviewedItem, nextInspectIndex } from '$lib/inspectQueue.js'
   import { prefetchCrop, forgetCrop } from '$lib/cropCache.js'
   import { number } from '$lib/client.js'
   import { createSession, provideSession } from '$lib/session.svelte.js'
@@ -50,6 +51,11 @@
   // stale, and handing it to the dialog again (Back, or a link to the same crop) would reopen it at
   // the old revision and have its next save refused; the dialog then reads the crop itself.
   let written = $state({})
+  const advanceIndex = $derived(nextInspectIndex(inspector.queue, index, {
+    skipReviewed: session.state.skipReviewed,
+    isReviewed: item => isReviewedItem(item) || Boolean(written[item.id]),
+  }))
+  const advanceNext = $derived(advanceIndex >= 0 ? () => inspector.stepTo(advanceIndex) : null)
   const initial = $derived(routed && shown?.id === routed.id && !written[routed.id] ? page.data.record : null)
   // The cut a crop page's address cites, for the crop that page shows.
   const cited = $derived(routed && shown?.id === routed.id ? page.data.cited ?? null : null)
@@ -57,7 +63,7 @@
   const preview = $derived(index >= 0 && inspector.queue[index]?.image ? inspector.queue[index] : null)
   // The crops either side are read ahead once this one is on show, so stepping finds them ready.
   $effect(() => {
-    const queue = inspector.queue, near = [queue[index + 1], queue[index - 1]].filter(Boolean)
+    const queue = inspector.queue, near = [...new Set([queue[advanceIndex], queue[index + 1], queue[index - 1]].filter(Boolean))]
     // A moment later, so the crop on show is read first.
     const timer = setTimeout(() => { for (const item of near) prefetchCrop(item.id) }, 400)
     return () => clearTimeout(timer)
@@ -104,7 +110,7 @@
     written = { ...written, [id]: true }
     savedNotice = t('app.saved')
     setTimeout(() => savedNotice = '', 2000)
-    if (session.state.advance && next) next()
+    if (session.state.advance && advanceNext) advanceNext()
     else close()
   }
   // The address bar, not `page.url`: a view may have rewritten the address in place since the page loaded.
@@ -166,7 +172,7 @@
     · <a href={localize('/design')}>{t('nav.design')}</a>
     · <ChatLinks /></p>
 </footer>
-{#if shown}<CharacterDialog id={shown.id} {preview} {changed} {reviewed} {skipped} {close} {saved} opening={inspector.opening} {previous} {next} {position} {initial} {cited} />{/if}
+{#if shown}<CharacterDialog id={shown.id} {preview} {changed} {reviewed} {skipped} {close} {saved} opening={inspector.opening} {previous} {next} {advanceNext} {position} {initial} {cited} />{/if}
 {#if savedNotice}<div class="save-toast" role="status">✓ {savedNotice}</div>{/if}
 <DatabaseStatus />
 {#if exporting}{#await import('$components/ExportReviews.svelte') then { default: ExportReviews }}<ExportReviews close={() => { exporting = false; menuButton?.focus() }} />{/await}{/if}
