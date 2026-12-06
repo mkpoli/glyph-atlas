@@ -3,14 +3,21 @@
 // is drawn where it is shown. Each is drawn once a page, as an SVG in the 1000-unit box the stored
 // drawings use, and kept as an object URL. A part no code point names is drawn by the name the
 // composer knows it by (`parts.js`).
-import { drawingSvg } from 'han-compose/drawing-svg'
-import { composerPainter } from './config.js'
-import { composerText } from './parts.js'
 
 const painted = new Map(), painting = new Map()
 // A sequence that could not be drawn is tried again after five minutes, as `loadDrawing` asks again
 // after a miss, so a failed request does not keep it as text for the whole visit.
 const MISS_MS = 5 * 60 * 1000
+
+// Load han-compose and its outline manifest only when a page actually needs to paint an undrawn IDS,
+// keeping the ~134 KB composer chunk out of routes that only render stored drawings or normal glyphs.
+let renderer = null
+const loadRenderer = () => renderer ??= Promise.all([
+  import('han-compose/drawing-svg'),
+  import('./config.js'),
+  import('./parts.js'),
+]).then(([{ drawingSvg }, { composerPainter }, { composerText }]) => ({ drawingSvg, composerPainter, composerText }))
+  .catch(error => { renderer = null; throw error })
 
 /** The browser's drawing of the description `text`: its URL, null where it cannot be drawn, undefined until known. */
 export const paintedDrawing = text => painted.get(text.normalize('NFC'))
@@ -21,8 +28,11 @@ export function paintDrawing(text) {
   if (painted.has(text)) return Promise.resolve(painted.get(text))
   if (typeof Worker === 'undefined') return Promise.resolve(null)
   // A part no code point names with no drawing is an empty slot (`parts.js`), drawn as the editor's placeholder.
-  if (!painting.has(text)) painting.set(text, composerText(text).then(sequence => composerPainter().paint(sequence)).catch(() => null).then(drawn => {
-    const url = drawn?.d ? URL.createObjectURL(new Blob([drawingSvg(drawn, { placeholders: true })], { type: 'image/svg+xml' })) : null
+  if (!painting.has(text)) painting.set(text, loadRenderer().then(async ({ drawingSvg, composerPainter, composerText }) => {
+    const sequence = await composerText(text)
+    const drawn = await composerPainter().paint(sequence)
+    return drawn?.d ? URL.createObjectURL(new Blob([drawingSvg(drawn, { placeholders: true })], { type: 'image/svg+xml' })) : null
+  }).catch(() => null).then(url => {
     painted.set(text, url)
     painting.delete(text)
     if (url === null) setTimeout(() => painted.delete(text), MISS_MS)
