@@ -399,8 +399,10 @@ def _edge(char: str) -> bool:
 
 def _delimited(text: str, at: int, end: int, after: int = -1) -> bool:
     """Whether a description between `at` and `end` stands apart: at the start, beside a break, or
-    directly after `after`, the end of the description before it (⿰木木⿰日曰)."""
-    return (at == 0 or at == after or _edge(text[at - 1])) and (end >= len(text) or _edge(text[end]))
+    directly after `after`, the end of the description before it (⿰木木⿰日曰, ⿰土蘇⿰土格𡔔)."""
+    if at == after:
+        return True
+    return (at == 0 or _edge(text[at - 1])) and (end >= len(text) or _edge(text[end]))
 
 
 def sequences(text: str) -> list[str]:
