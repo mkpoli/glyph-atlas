@@ -7,8 +7,12 @@
   import { roadmapWorkAnchor } from '$lib/bookHierarchy.js'
 
   const STATUSES = ['published', 'underway', 'planned']
-  // A published copy opens its books on this site; any other opens the holder's scan.
-  const booksAddress = (edition, work) => localize('/books') + '?' + new URLSearchParams({ q: edition.book || edition.source || work.title })
+  // A published copy opens its books on this site; prefix-scoped sources include `:` so `codh` does
+  // not also match `codh-omt` or `codh-tensho`.
+  const sourceQuery = source => source.includes(':') ? source : `${source}:`
+  const booksAddress = (edition, work) => localize('/books') + '?' + new URLSearchParams({
+    q: edition.book || (edition.source ? sourceQuery(edition.source) : work.title),
+  })
   const stageBooksAddress = stageKey => localize('/books') + '?' + new URLSearchParams({ genre: stageKey })
   const workBooksAddress = work => localize('/books') + '?' + new URLSearchParams({ q: work.title })
   const pct = (part, total) => total ? Math.round(part / total * 100) : 0
@@ -116,7 +120,7 @@
             {#each stage.works as work (work.title + (work.by ?? ''))}
               {@const lang = work.lang ?? 'zh-Hant'}
               {@const hasPublished = work.editions.some(ed => ed.status === 'published')}
-              <tbody class="roadmap-work" id={roadmapWorkAnchor(work.title)}>
+              <tbody class="roadmap-work" id={roadmapWorkAnchor(work.title, work.by)}>
                 {#each work.editions.length ? work.editions : [null] as edition, row (row)}
                   {@const stats = edition ? editionStats(edition, published) : null}
                   <tr>

@@ -68,7 +68,7 @@ describe('the public books', () => {
     expect(body.total).toBe(3);
     expect(body.books.map((book: any) => book.id)).toEqual(['hk:a', 'codh:c', 'hl:z']);
     expect(body.books[0]).toMatchObject({ title: 'Book A', page_count: 2, box_count: 4, cover_url: null, has_pages: true });
-    expect(body.books[1]).toMatchObject({ title: 'Corpus C', page_count: 1, box_count: 2, has_pages: false });
+    expect(body.books[1]).toMatchObject({ title: 'Corpus C', page_count: 0, box_count: 2, has_pages: false });
     expect(body.books[2]).toMatchObject({ title: '別書', page_count: 1, box_count: 1, has_pages: true });
     expect(body.books[0].dating.witness).toMatchObject({ kind: 'printed', start: 1712, label: '1712' });
     expect(body.books[0].dating.composed).toMatchObject({ kind: 'composed', start: 1600, end: 1650 });

@@ -162,7 +162,7 @@
         <div class="book-text">
           <a class="book-title" href={itemHref(item)} title={item.title || item.id} lang="ja">{vol.label}</a>
           <span class="book-meta">{#if item.shelfmark}<span class="book-shelfmark">{item.shelfmark}</span>{/if}{#if item.production}<ProductionBadge {item} />{/if}{#if Object.keys(item.dating ?? {}).length}<DateMark {item} />{/if}
-            <span class="book-counts">{t('books.pages', { count: item.page_count })} · {t('pages.boxes.count', { count: item.box_count })}</span></span>
+            <span class="book-counts">{#if item.page_count > 0}{t('books.pages', { count: item.page_count })}{' · '}{/if}{t('pages.boxes.count', { count: item.box_count })}</span></span>
           {#if item.holder || item.licence}<SourceCredit {item} />{/if}
         </div>
       </li>
@@ -180,7 +180,7 @@
           <div class="book-text">
             <a class="book-title" href={itemHref(book)} lang="ja">{book.title || book.id}</a>
             <span class="book-meta">{#if book.shelfmark}<span class="book-shelfmark">{book.shelfmark}</span>{/if}{#if book.production}<ProductionBadge item={book} />{/if}{#if Object.keys(book.dating ?? {}).length}<DateMark item={book} />{/if}
-              <span class="book-counts">{t('books.pages', { count: book.page_count })} · {t('pages.boxes.count', { count: book.box_count })}</span>{#if group.roadmapTitle && !inCorpus}<a class="roadmap-jump" href={roadmapWorkHref(group.roadmapTitle)}>{t('roadmap.title')} ↗</a>{/if}</span>
+              <span class="book-counts">{#if book.page_count > 0}{t('books.pages', { count: book.page_count })}{' · '}{/if}{t('pages.boxes.count', { count: book.box_count })}</span>{#if group.roadmapTitle && !inCorpus}<a class="roadmap-jump" href={roadmapWorkHref(group.roadmapTitle)}>{t('roadmap.title')} ↗</a>{/if}</span>
             {#if book.holder || book.licence}<SourceCredit item={book} />{/if}
           </div>
         </li>
@@ -192,7 +192,7 @@
               <span class="book-group-head">
                 <span class="book-group-title" lang="ja">{group.title}</span>
                 <span class="book-counts">
-                  {#if group.versions.length > 1}{t('books.editions', { count: group.versions.length })}{' · '}{/if}{t('books.volumes', { count: group.volumeCount })}{' · '}{t('books.pages', { count: group.pageCount })}{' · '}{t('pages.boxes.count', { count: group.boxCount })}
+                  {#if group.versions.length > 1}{t('books.editions', { count: group.versions.length })}{' · '}{/if}{t('books.volumes', { count: group.volumeCount })}{#if group.pageCount > 0}{' · '}{t('books.pages', { count: group.pageCount })}{/if}{' · '}{t('pages.boxes.count', { count: group.boxCount })}
                 </span>
               </span>
               {#if group.roadmapTitle && !inCorpus}
@@ -209,7 +209,7 @@
                     <summary class="version-group-summary">
                       <span class="version-group-head">
                         <span class="version-group-title" lang="ja">{ver.label}</span>
-                        <span class="book-counts">{t('books.volumes', { count: ver.volumes.length })} · {t('books.pages', { count: ver.pageCount })} · {t('pages.boxes.count', { count: ver.boxCount })}</span>
+                        <span class="book-counts">{t('books.volumes', { count: ver.volumes.length })}{#if ver.pageCount > 0}{' · '}{t('books.pages', { count: ver.pageCount })}{/if}{' · '}{t('pages.boxes.count', { count: ver.boxCount })}</span>
                       </span>
                     </summary>
                     <ul class="volume-list">
@@ -239,7 +239,7 @@
             <span class="genre-group-title">{genreLabel(genre.key)}</span>
             <span class="genre-summary-end">
               <span class="book-counts">
-                {t('books.found', { count: genre.bookCount })}{' · '}{t('books.volumes', { count: genre.volumeCount })}{' · '}{t('books.pages', { count: genre.pageCount })}{' · '}{t('pages.boxes.count', { count: genre.boxCount })}
+                {t('books.found', { count: genre.bookCount })}{' · '}{t('books.volumes', { count: genre.volumeCount })}{#if genre.pageCount > 0}{' · '}{t('books.pages', { count: genre.pageCount })}{/if}{' · '}{t('pages.boxes.count', { count: genre.boxCount })}
               </span>
               {#if genre.key !== 'other'}
                 <a class="roadmap-jump" href={roadmapStageHref(genre.key)} onclick={e => e.stopPropagation()}>{t('roadmap.title')} ↗</a>
@@ -258,7 +258,7 @@
                     </span>
                     <span class="genre-summary-end">
                       <span class="book-counts">
-                        {t('books.found', { count: corpus.bookCount })}{' · '}{t('books.volumes', { count: corpus.volumeCount })}{' · '}{t('books.pages', { count: corpus.pageCount })}{' · '}{t('pages.boxes.count', { count: corpus.boxCount })}
+                        {t('books.found', { count: corpus.bookCount })}{' · '}{t('books.volumes', { count: corpus.volumeCount })}{#if corpus.pageCount > 0}{' · '}{t('books.pages', { count: corpus.pageCount })}{/if}{' · '}{t('pages.boxes.count', { count: corpus.boxCount })}
                       </span>
                       {#if corpus.title}
                         <a class="roadmap-jump" href={roadmapWorkHref(corpus.title)} onclick={e => e.stopPropagation()}>{t('roadmap.title')} ↗</a>

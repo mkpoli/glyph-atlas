@@ -148,6 +148,8 @@ describe('bookHierarchy', () => {
     expect(genres[0].books.map(b => b.title)).toEqual(['廣韻'])
     expect(genres[0].books[0].roadmapTitle).toBe('廣韻')
     expect(roadmapWorkAnchor(genres[0].books[0].roadmapTitle)).toBe('work-廣韻')
+    expect(roadmapWorkAnchor('一切經音義', '玄應')).toBe('work-一切經音義-玄應')
+    expect(roadmapWorkAnchor('一切經音義', '慧琳')).toBe('work-一切經音義-慧琳')
     expect(genres[1].corpora.map(c => c.title)).toEqual(['日本古典籍くずし字データセット', 'みんなで翻刻'])
     expect(genres[2].books.map(b => b.title)).toEqual(['雅余'])
     expect(genres[2].books[0].roadmapTitle).toBe('雅余')

@@ -365,8 +365,24 @@ for (const stage of STAGES) {
   }
 }
 
-/** Stable HTML anchor ID for a roadmap work row (used for `/books` <-> `/roadmap` deep links). */
-export const roadmapWorkAnchor = title => 'work-' + String(title ?? '').trim().replace(/\s+/g, '-')
+// Count roadmap work title occurrences so duplicate titles (e.g. 玄應 vs 慧琳 `一切經音義`) get unique anchors.
+const ROADMAP_TITLE_COUNTS = new Map()
+for (const stage of STAGES) {
+  for (const work of stage.works) {
+    const wt = work.title?.trim() ?? ''
+    if (wt) ROADMAP_TITLE_COUNTS.set(wt, (ROADMAP_TITLE_COUNTS.get(wt) ?? 0) + 1)
+  }
+}
+
+/** Stable unique HTML anchor ID for a roadmap work row (appends `by` when two works share a title). */
+export function roadmapWorkAnchor(title, by = '') {
+  const cleanTitle = String(title ?? '').trim()
+  const base = 'work-' + cleanTitle.replace(/\s+/g, '-')
+  if (by && (ROADMAP_TITLE_COUNTS.get(cleanTitle) ?? 0) > 1) {
+    return `${base}-${String(by).trim().replace(/\s+/g, '-')}`
+  }
+  return base
+}
 
 /** Resolve the matching `roadmap.js` work title for a grouped book node, or `null`. */
 export function classifyRoadmapWork(bookNode) {

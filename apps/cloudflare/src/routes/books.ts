@@ -77,16 +77,16 @@ async function build(env: Env, pub: string, counts: Map<number, [number, number]
   const pageCounts = new Map((pages.results as PageCountRow[]).map(row => [row.book, row]));
   const dating = new Map<number, Json>();
   for (const row of dates.results as DateRow[]) dating.set(row.book, { ...dating.get(row.book), [row.axis]: axisOf(row) });
-  // Include every published book (both page-browsable books and corpus-only books); `has_pages`
+  // Include every published book (both page-browsable books and corpus-only books); `page_count`
+  // counts real scanned pages (excluding synthetic `corpus:` storage chunks) and `has_pages`
   // tells the UI whether `/books/:id` can open page scans or should open Explore filtered to it.
   const books = (rows.results as BookRow[]).flatMap(row => {
     const pages = pageCounts.get(row.id);
     const found = counts.get(row.id);
     const boxCount = found ? found[0] + found[1] : 0;
     if (!pages && boxCount <= 0) return [];
-    const pageCount = pages?.n ?? 0;
-    const hasPages = Boolean(pages && pages.n > pages.corpus);
-    return [bookItem(row, pageCount, boxCount, dating.get(row.id) ?? {}, hasPages)];
+    const realPages = pages ? pages.n - pages.corpus : 0;
+    return [bookItem(row, realPages, boxCount, dating.get(row.id) ?? {}, realPages > 0)];
   });
   books.sort((a, b) => {
     const x = String(a.title ?? a.id).toLowerCase(), y = String(b.title ?? b.id).toLowerCase();
