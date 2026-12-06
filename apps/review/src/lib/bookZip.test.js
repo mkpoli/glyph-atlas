@@ -80,4 +80,28 @@ describe('bookZip', () => {
     const view = new DataView(bytes.buffer)
     expect(view.getUint16(bytes.length - 22 + 10, true)).toBe(4)
   })
+
+  it('rejects archives exceeding the 65,535-entry standard ZIP limit', () => {
+    const empty = new Uint8Array(0)
+    const tooMany = Array.from({ length: 65536 }, (_, i) => ({ name: `f${i}`, data: empty }))
+    expect(() => buildZip(tooMany)).toThrow(/65535/)
+  })
+
+  it('fails rather than producing an empty image archive when every image request fails', async () => {
+    const cropHash = 'c'.repeat(64)
+    const fetchImpl = async (url) => {
+      if (url.includes('/export?format=json')) {
+        return Response.json({
+          book: { id: 'test:1' },
+          items: [{ id: 'c1', image: `/atlas/media/${cropHash}.webp`, page_image: '' }],
+        })
+      }
+      return new Response('rate limited', { status: 429 })
+    }
+    await expect(buildBookImagesZip('test:1', {
+      fetchImpl,
+      minIntervalMs: 0,
+      sleepImpl: async () => {},
+    })).rejects.toThrow(/Could not download any images/)
+  })
 })

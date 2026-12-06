@@ -21,10 +21,13 @@
     zipController = new AbortController()
     zipState = { done: 0, total: 0, phase: 'downloading' }
     try {
-      await downloadBookImagesZip(book.id, {
+      const result = await downloadBookImagesZip(book.id, {
         signal: zipController.signal,
         onProgress: progress => { if (!closed) zipState = progress },
       })
+      if (!closed && result.skipped > 0) {
+        zipError = `${number(result.skipped)} / ${number(result.total)} skipped`
+      }
     } catch (failure) {
       if (failure?.name !== 'AbortError' && !closed) zipError = failure.message || 'ZIP failed'
     } finally {
