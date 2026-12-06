@@ -40,15 +40,28 @@ def main() -> None:
     store = open_store(directory)
     shards = sorted(path for path in directory.iterdir() if path.is_dir() and len(path.name) == 2)
     read_count = inserted = bad = 0
+    bad_paths: set[Path] = set()
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         for shard in shards:
             paths = sorted(shard.glob("*.json"))
             for start in range(0, len(paths), args.batch):
                 chunk = paths[start:start + args.batch]
                 before = store.total_changes
-                rows = [row for row in pool.map(read, chunk) if row is not None]
-                bad += len(chunk) - len(rows)
-                store.executemany("INSERT OR IGNORE INTO descriptors(key, spec) VALUES (?, ?)", rows)
+                rows = []
+                for path, row in zip(chunk, pool.map(read, chunk), strict=True):
+                    if row is None:
+                        bad += 1
+                        bad_paths.add(path)
+                    else:
+                        rows.append(row)
+                if rows:
+                    store.execute("BEGIN")
+                    try:
+                        store.executemany("INSERT OR IGNORE INTO descriptors(key, spec) VALUES (?, ?)", rows)
+                        store.execute("COMMIT")
+                    except Exception:
+                        store.execute("ROLLBACK")
+                        raise
                 inserted += store.total_changes - before
                 read_count += len(chunk)
                 if read_count // PROGRESS != (read_count - len(chunk)) // PROGRESS:
@@ -59,6 +72,8 @@ def main() -> None:
     removed = 0
     for shard in shards:
         for path in sorted(shard.glob("*.json")):
+            if path in bad_paths:
+                continue
             if store.execute("SELECT 1 FROM descriptors WHERE key = ?", (path.stem,)).fetchone() is None:
                 continue
             path.unlink()

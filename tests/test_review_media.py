@@ -45,6 +45,18 @@ def test_descriptors_live_in_one_store(media):
     assert cache.materialize(key(url)).is_file()
 
 
+def test_legacy_loose_json_descriptor_still_materializes(media):
+    cache, source = media
+    url = cache.local(source, (10, 20, 30, 50))
+    k = key(url)
+    spec = cache._descriptor(k)
+    cache._connection().execute("DELETE FROM descriptors WHERE key = ?", (k,))
+    legacy = cache.directory / k[:2] / f"{k}.json"
+    legacy.parent.mkdir(parents=True, exist_ok=True)
+    legacy.write_text(spec)
+    assert cache.materialize(k).is_file()
+
+
 def test_counting_a_key_does_not_persist_it(media):
     cache, source = media
     url = cache.local(source, (10, 20, 30, 50), write=False)

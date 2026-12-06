@@ -132,9 +132,12 @@ class MediaCache:
     def _descriptor(self, key):
         row = self._connection().execute(
             "SELECT spec FROM descriptors WHERE key = ?", (key,)).fetchone()
-        if row is None:
-            raise FileNotFoundError(f"unknown display crop: {key}")
-        return row[0]
+        if row is not None:
+            return row[0]
+        legacy = self.directory / key[:2] / f"{key}.json"
+        if legacy.is_file():
+            return legacy.read_text()
+        raise FileNotFoundError(f"unknown display crop: {key}")
 
     def materialize(self, key):
         if not re.fullmatch(r"[0-9a-f]{64}", key):
