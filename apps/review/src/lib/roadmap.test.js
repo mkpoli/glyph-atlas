@@ -116,17 +116,43 @@ describe('roadmap stats', () => {
       '改併五音集韻',
       '古今韻會舉要',
       '新校經史海篇直音',
+      '翰林重攷字義韻律大版海篇',
+      '海篇羣玉',
+      '重校古本五音類聚四聲切韻直音海篇大全',
+      '刻太古遺蹤海篇集韻大全',
+      '玉堂釐正字義韻律海篇心鏡',
+      '翰林筆削字義韻律鰲頭海篇心鏡',
+      '鼎鍥木天考正鼇頭海篇栖鵠',
+      '鼎刻台閣攷正遵古韻律海篇大成',
+      '新鍥閣老台山葉先生訂釋龍頭切韻海篇心鏡',
       '直音篇',
       '併音連聲韻學集成',
       '古俗字略',
       '合併字學篇韻便覽',
       '音韻正訛',
+      '書學正韻',
+      '同文備考',
+      '古文奇字',
+      '俗書刊誤',
+      '字義總略',
+      '音韻日月燈',
+      '字韻合璧',
+      '字孳補',
+      '古今韻略',
+      '古今通韻',
       '字彙',
       '正字通',
+      '方言疏證',
+      '駢雅訓纂',
+      '說文長箋',
+      '說文通詁',
+      '說文解字攷異',
+      '說文解字注',
     ])
 
     const yupian = dictionaries.find(w => w.title === '大廣益會玉篇')
     expect(yupian.editions.find(e => e.source === 'yupian-shoryobu').credit).toBe('玄晖allen')
+    expect(yupian.editions.find(e => e.edition === '宋刊本（殘本）').credit).toBe('千千结')
     expect(yupian.editions.find(e => e.source === 'yupian-zecuntang').credit).toBe('玄晖allen')
     expect(yupian.editions.find(e => e.source === 'yupian-songben').credit).toBeUndefined()
 
