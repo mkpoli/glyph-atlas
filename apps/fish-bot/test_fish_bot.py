@@ -3829,7 +3829,8 @@ def test_catching_up_leaves_money_for_who_calls_next(tmp_path, monkeypatch):
 def test_a_call_lost_to_a_failing_model_is_tried_again_ever_later_then_dropped(tmp_path, monkeypatch):
     bot, matrix, store, wake = sleeper(tmp_path, monkeypatch, error=fish_bot.ModelError("Gemini answered 429", status=429))
     call_her(bot, "$one")
-    assert store.outcome("$one")[0] == "deferred" and matrix.sent == []
+    assert store.outcome("$one")[0] == "deferred" and len(matrix.sent) == 1
+    assert matrix.sent[0][1]["body"] == fish_bot.FAILED_LINES["retry"]["zh-Hant"]
     failing = []
 
     def fail(*_, **__):
@@ -3851,7 +3852,9 @@ def test_a_failure_then_an_answer(tmp_path, monkeypatch):
     call_her(bot, "$one")
     wake()
     bot.catch_up()
-    assert store.outcome("$one")[0] == "caught-up" and len(matrix.sent) == 1
+    assert store.outcome("$one")[0] == "caught-up" and len(matrix.sent) == 2
+    assert matrix.sent[0][1]["body"] == fish_bot.FAILED_LINES["retry"]["zh-Hant"]
+    assert "十九畫" in matrix.sent[1][1]["body"]
 
 
 def test_an_answer_to_something_else_does_not_close_an_older_question(tmp_path, monkeypatch):
@@ -5714,6 +5717,62 @@ def test_read_page_falls_back_to_stdlib_fetch_and_blocks_private_hosts(tmp_path,
 
     # Public IP literal is accepted without DNS lookup.
     fish_bot._assert_public_url("https://93.184.216.34/page")
+
+def test_slow_tool_sends_single_ack_before_work_and_result_while_fast_local_tool_does_not(tmp_path):
+    bot, matrix, store = make_bot(tmp_path / "ack")
+    bot.lookup = fish_bot.Lookup(FakeWeb(), FakeGitHub(), store, owner="mkpoli")
+    order = []
+
+    def act_with_slow_tools(room_name, room_topic, events, names, *, lookup=None, **kwargs):
+        order.append(("before_slow", len(matrix.sent)))
+        lookup.run("web_search", '{"query": "廣韻"}')
+        order.append(("after_first_slow", len(matrix.sent)))
+        lookup.run("read_page", '{"url": "https://example.org"}')
+        order.append(("after_second_slow", len(matrix.sent)))
+        return act("查到了！這是結果～")
+
+    bot.gemini.act = act_with_slow_tools
+    store.add_event("$s1", ROOM, "@alice:example", fish_bot.now_ms(), "大肥魚，幫我查一下廣韻", "m.text", backfilled=False)
+    bot.turn(ROOM, "$s1", task="called", reply_to="$s1")
+    # Ack posted once before slow tool work, then final answer posted after.
+    assert order == [("before_slow", 0), ("after_first_slow", 1), ("after_second_slow", 1)]
+    bodies = [msg["body"] for _, msg, _ in matrix.sent]
+    assert bodies[0] == fish_bot.WORKING_LINES["zh-Hant"]
+    assert bodies[-1] == "查到了！這是結果～"
+    assert bot.lookup.on_slow is None
+
+    # Fast local tools (e.g. characters) do not trigger a separate ack bubble.
+    matrix.sent.clear()
+
+    def act_with_fast_tool(room_name, room_topic, events, names, *, lookup=None, **kwargs):
+        lookup.run("characters", '{"text": "魚"}')
+        return act("魚是 U+9B5A")
+
+    bot.gemini.act = act_with_fast_tool
+    store.add_event("$s2", ROOM, "@alice:example", fish_bot.now_ms(), "大肥魚，魚的碼位", "m.text", backfilled=False)
+    bot.turn(ROOM, "$s2", task="called", reply_to="$s2")
+    assert [msg["body"] for _, msg, _ in matrix.sent] == ["魚是 U+9B5A"]
+
+
+def test_failed_issue_desk_and_unexpected_errors_reply_instead_of_silence(tmp_path, monkeypatch):
+    # 1. Chat reply succeeded, then issue desk failed -> user receives issue-failure notice.
+    bot, matrix, _, wake = sleeper(tmp_path / "issue-fail", monkeypatch, act_value=act("收到，我去開 issue！", issue=True))
+    wake()
+    monkeypatch.setattr(bot, "_to_desk", raises(fish_bot.ModelError("GitHub timeout")))
+    call_her(bot, "$if1", "大肥魚，幫我開個 issue")
+    bodies = [msg["body"] for _, msg, _ in matrix.sent]
+    assert bodies[0] == "收到，我去開 issue！"
+    assert bodies[-1] == fish_bot.FAILED_LINES["issue"]["zh-Hant"]
+    # Distinct transaction IDs so Matrix does not deduplicate the failure notice.
+    txns = [txn for _, _, txn in matrix.sent]
+    assert len(set(txns)) == len(txns)
+
+    # 2. Unexpected runtime error on a direct call -> user receives error notice in their language.
+    bot2, matrix2, store2 = make_bot(tmp_path / "hard-fail")
+    bot2.gemini.act = raises(RuntimeError("boom"))
+    call_her(bot2, "$hf1", "bigfatfish, help me check this please")
+    assert store2.outcome("$hf1")[0] == "failed: RuntimeError"
+    assert [msg["body"] for _, msg, _ in matrix2.sent] == [fish_bot.FAILED_LINES["hard"]["en"]]
 
 
 
