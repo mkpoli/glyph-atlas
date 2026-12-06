@@ -114,6 +114,11 @@ CALL_CONTEXT = 60
 MAX_BUBBLES = 3
 # A call older than this gets no chat answer: the moment has passed.
 CHAT_WINDOW_SECONDS = 600
+SEED_IDENTITIES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    ("mkpoli", "mkpoli", ("まくぽり", "♪ まくぽり ☆彡", "千千结", "千千結")),
+    ("Misura", "", ("NGWU YOH", "NGWO YOH")),
+    ("Syzygy", "syzygyyuan", ("クリス", "syzygyyuan")),
+)
 DEFAULT_ALIASES = ("大肥魚", "大肥鱼", "肥魚", "肥鱼", "Big Fat Fish", "魚基米", "鱼基米", "대비어", "딥식이", "딥식아")
 GEMINI_DISPLAY_NAME = "魚基米"
 DEEPSEEK_DISPLAY_NAME = "大肥魚"
@@ -1784,6 +1789,13 @@ class Store:
                 at INTEGER NOT NULL,
                 until INTEGER
             );
+            CREATE TABLE IF NOT EXISTS identities (
+                canonical TEXT PRIMARY KEY,
+                github TEXT NOT NULL DEFAULT '',
+                aliases TEXT NOT NULL DEFAULT '[]',
+                mxids TEXT NOT NULL DEFAULT '[]',
+                updated_at INTEGER NOT NULL
+            );
         """)
         columns = {row["name"] for row in self.db.execute("PRAGMA table_info(events)")}
         for column in ("media", "reply_to"):
@@ -1794,6 +1806,94 @@ class Store:
             if column not in usage_columns:
                 self.db.execute(f"ALTER TABLE usage ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0")
         self.db.commit()
+        self._seed_identities()
+
+    def _seed_identities(self) -> None:
+        now = now_ms()
+        for canonical, github, aliases in SEED_IDENTITIES:
+            self.db.execute(
+                "INSERT OR IGNORE INTO identities(canonical, github, aliases, mxids, updated_at) VALUES(?,?,?,?,?)",
+                (canonical, github, json.dumps(list(aliases), ensure_ascii=False), "[]", now),
+            )
+        self.db.commit()
+
+    @staticmethod
+    def _row_to_identity(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "canonical": str(row["canonical"]),
+            "github": str(row["github"]),
+            "aliases": list(json.loads(str(row["aliases"]) or "[]")),
+            "mxids": list(json.loads(str(row["mxids"]) or "[]")),
+        }
+
+    def list_identities(self) -> list[dict[str, Any]]:
+        rows = self.db.execute("SELECT canonical, github, aliases, mxids FROM identities ORDER BY canonical").fetchall()
+        return [self._row_to_identity(row) for row in rows]
+
+    def find_identity(self, query: str) -> dict[str, Any] | None:
+        needle = query.strip().casefold()
+        if not needle:
+            return None
+        gh_needle = needle.removeprefix("https://github.com/").removeprefix("github.com/").lstrip("@").rstrip("/")
+        for entry in self.list_identities():
+            if entry["canonical"].casefold() == needle:
+                return entry
+            if entry["github"] and entry["github"].casefold() == gh_needle:
+                return entry
+            if any(a.casefold() == needle for a in entry["aliases"]):
+                return entry
+            if any(m.casefold() == needle for m in entry["mxids"]):
+                return entry
+        return None
+
+    def canonical_name(self, name: str, mxid: str = "") -> str:
+        if mxid:
+            by_mxid = self.find_identity(mxid)
+            if by_mxid is not None:
+                return str(by_mxid["canonical"])
+        if name:
+            by_name = self.find_identity(name)
+            if by_name is not None:
+                return str(by_name["canonical"])
+        return name
+
+    def set_identity(self, canonical: str, *, github: str = "", aliases: Iterable[str] = (),
+                     mxids: Iterable[str] = ()) -> dict[str, Any]:
+        clean = canonical.strip()[:80]
+        if not clean:
+            raise ValueError("canonical name must not be empty")
+        clean_gh = github.strip().removeprefix("https://github.com/").removeprefix("http://github.com/").removeprefix("github.com/").lstrip("@").rstrip("/")[:80]
+        existing = self.find_identity(clean)
+        if existing is None:
+            for probe in (clean_gh, *aliases, *mxids):
+                if probe:
+                    existing = self.find_identity(str(probe))
+                    if existing is not None:
+                        break
+        merged_aliases: list[str] = list(existing["aliases"]) if existing else []
+        if existing and existing["canonical"] != clean and existing["canonical"] not in merged_aliases:
+            merged_aliases.append(existing["canonical"])
+        for alias in aliases:
+            a = str(alias).strip()[:80]
+            if a and a != clean and a not in merged_aliases:
+                merged_aliases.append(a)
+        merged_mxids: list[str] = list(existing["mxids"]) if existing else []
+        for mxid in mxids:
+            m = str(mxid).strip()[:120]
+            if m and m.startswith("@") and m not in merged_mxids:
+                merged_mxids.append(m)
+        final_gh = clean_gh or (existing["github"] if existing else "")
+        if existing and existing["canonical"] != clean:
+            self.db.execute("DELETE FROM identities WHERE canonical=?", (existing["canonical"],))
+        self.db.execute(
+            "INSERT INTO identities(canonical, github, aliases, mxids, updated_at) VALUES(?,?,?,?,?) "
+            "ON CONFLICT(canonical) DO UPDATE SET github=excluded.github, aliases=excluded.aliases, "
+            "mxids=excluded.mxids, updated_at=excluded.updated_at",
+            (clean, final_gh, json.dumps(merged_aliases, ensure_ascii=False),
+             json.dumps(merged_mxids, ensure_ascii=False), now_ms()),
+        )
+        self.db.commit()
+        return {"canonical": clean, "github": final_gh, "aliases": merged_aliases, "mxids": merged_mxids}
 
     def close(self) -> None:
         self.db.close()
@@ -3542,7 +3642,7 @@ class Model:
 DEEPSEEK_FREE_TOOLS = frozenset({
     "characters", "unicode", "ids_lookup", "search_chat", "recall", "site_state", "screenshot_page",
     "rooms", "room_info", "members", "read_page", "github_search", "github_read", "github_item",
-    "submit_roadmap_iiif",
+    "submit_roadmap_iiif", "user_identity",
 })
 DEEPSEEK_THINKING_TASKS = frozenset({"called", "follow", "catchup"})
 
@@ -5258,6 +5358,15 @@ class Lookup:
             _tool("search_chat", "Search earlier messages and posted images (with their mxc:// URIs) in the current "
                   "room's chat log. Leave query empty to list recent images.",
                   {"query": {"type": "string", "description": "keywords to search for, or empty for recent images"}}, []),
+            _tool("user_identity", "Look up, list, or update the community user identity database (canonical name, "
+                  "GitHub handle, and cross-platform aliases like Syzygy = クリス, Misura = NGWU YOH, mkpoli = まくぽり / 千千结). "
+                  "Use action='set' whenever someone asks to change their preferred name or link their GitHub account.",
+                  {"action": {"type": "string", "enum": ["list", "lookup", "set"]},
+                   "query": {"type": "string", "description": "name, alias, or GitHub handle for lookup"},
+                   "canonical": {"type": "string", "description": "preferred canonical display name for set"},
+                   "github": {"type": "string", "description": "GitHub username or URL for set"},
+                   "aliases": {"type": "array", "items": {"type": "string"}, "description": "alternate names/handles for set"}},
+                  ["action"]),
             _tool("site_state", "Check the live state of the community's websites (published books/editions, stats, "
                   "characters, ranking, roadmap/collection status on glyphatlas.org; live record search on rare.glyphatlas.org; "
                   "status of ids/han/tangut/khitan/jurchen).",
@@ -5342,7 +5451,7 @@ class Lookup:
             args = json.loads(arguments) if isinstance(arguments, str) else arguments
             if not isinstance(args, dict):
                 raise TypeError("arguments must be a JSON object")
-            if name not in ("characters", "unicode", "ids_lookup", "search_chat", "rooms", "room_info", "members"):
+            if name not in ("characters", "unicode", "ids_lookup", "search_chat", "rooms", "room_info", "members", "user_identity"):
                 now = time.monotonic()
                 self._used = [at for at in self._used if now - at < 3600]
                 if len(self._used) >= self.per_hour:
@@ -5466,6 +5575,22 @@ class Lookup:
             if mode not in ("auto", "ids", "decompose", "components"):
                 raise ValueError("mode must be auto, ids, decompose, or components")
             return ids_data().lookup(text("query", limit=100), mode=mode)
+        if name == "user_identity":
+            action = text("action", limit=16).lower()
+            if action == "list":
+                return {"identities": self.store.list_identities()}
+            if action == "lookup":
+                found = self.store.find_identity(text("query", limit=120))
+                return {"identity": found} if found is not None else {"identity": None}
+            if action == "set":
+                canonical = text("canonical", limit=80)
+                github = text("github", limit=120, required=False)
+                raw_aliases = args.get("aliases")
+                aliases = [str(a) for a in raw_aliases if isinstance(a, str)] if isinstance(raw_aliases, list) else []
+                mxids = [self.caller] if self.caller and self.caller.startswith("@") else []
+                saved = self.store.set_identity(canonical, github=github, aliases=aliases, mxids=mxids)
+                return {"saved": saved}
+            raise ValueError("action must be list, lookup, or set")
         if name == "search_chat":
             if not self.here:
                 return {"messages": []}
@@ -5576,7 +5701,7 @@ class Lookup:
             }
         payload: dict[str, Any] = {"url": url, "stage": stage}
         if credit_name:
-            payload["credit_name"] = credit_name
+            payload["credit_name"] = self.store.canonical_name(credit_name)
         if title:
             payload["title"] = title
         if note:
@@ -7959,11 +8084,11 @@ class Bot:
         for sender in wanted:
             cached = self.store.display_name(room_id, sender)
             if cached:
-                names[sender] = cached
+                names[sender] = self.store.canonical_name(cached, sender)
                 continue
             name = self.matrix.member_name(room_id, sender) or _localpart(sender)
             self.store.set_display_name(room_id, sender, name)
-            names[sender] = name
+            names[sender] = self.store.canonical_name(name, sender)
         return names
 
     def refresh(self, room_id: str, *, limit: int = 50) -> None:

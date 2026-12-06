@@ -2237,7 +2237,7 @@ def test_a_called_turn_looks_something_up_before_it_answers(tmp_path, monkeypatc
                     bot_user_id=USER, lookup=lookup, on_step=lambda: steps.append(1))
     assert act.say == ("It is a script.",) and steps == [1] and web.queries == ["Tangut script"]
     assert [tool["name"] for tool in bodies[0]["tools"]] == [
-        "web_search", "read_page", "characters", "unicode", "ids_lookup", "search_chat", "site_state", "recall",
+        "web_search", "read_page", "characters", "unicode", "ids_lookup", "search_chat", "user_identity", "site_state", "recall",
     ]
     assert bodies[1]["previous_interaction_id"] == "v1_r1"
     assert bodies[1]["input"][0]["type"] == "function_result"
@@ -5940,6 +5940,35 @@ def test_digest_falls_back_to_deepseek_and_pictures_stop_at_bot_reply(tmp_path):
     events2 = store2.context(ROOM, now + 1000, 10)
     assert len(bot2.pictures(events2, 4, stop_at_bot=True)) == 1
     assert bot2.pictures(events2, 4, stop_at_bot=True)[0][1] == "data:image/png;base64,NEW"
+
+
+def test_user_identity_database_seeds_resolves_and_updates_aliases(tmp_path):
+    store = fish_bot.Store(tmp_path / "id.sqlite3")
+    # Pre-seeded community identities resolve cross-platform names and GitHub handles.
+    assert store.canonical_name("クリス") == "Syzygy"
+    assert store.canonical_name("NGWU YOH") == "Misura"
+    assert store.canonical_name("NGWO YOH") == "Misura"
+    assert store.canonical_name("千千结") == "mkpoli"
+    assert store.canonical_name("♪ まくぽり ☆彡") == "mkpoli"
+    syz = store.find_identity("github.com/syzygyyuan")
+    assert syz is not None and syz["canonical"] == "Syzygy" and syz["github"] == "syzygyyuan"
+
+    # Lookup tool supports list, lookup, and set (merging aliases and caller MXID).
+    lookup = fish_bot.Lookup(FakeWeb(), None, store, owner="mkpoli")
+    lookup.caller = "@qq_chris:example"
+    saved = lookup.run("user_identity", {"action": "set", "canonical": "Syzygy", "github": "https://github.com/syzygyyuan", "aliases": ["Chris"]})
+    assert saved["saved"]["github"] == "syzygyyuan"
+    assert "@qq_chris:example" in saved["saved"]["mxids"]
+    assert "クリス" in saved["saved"]["aliases"] and "Chris" in saved["saved"]["aliases"]
+    assert store.canonical_name("Anything", "@qq_chris:example") == "Syzygy"
+
+    # Bot._names canonicalizes Matrix display names automatically.
+    bot, _, bstore = make_bot(tmp_path / "names-id")
+    bstore.set_display_name(ROOM, "@qq_1:example", "クリス")
+    bstore.set_display_name(ROOM, "@tg_2:example", "NGWU YOH")
+    resolved = bot._names(ROOM, ["@qq_1:example", "@tg_2:example"])
+    assert resolved == {"@qq_1:example": "Syzygy", "@tg_2:example": "Misura"}
+
 
 
 
