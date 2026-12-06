@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { STAGES, tally, detailedTally, editionStats, mergeSubmissions, publishedTotals } from './roadmap.js'
+import { STAGES, tally, detailedTally, editionStats, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByVotes } from './roadmap.js'
 
 describe('roadmap stats', () => {
   test('Zihui Bu credits the linked Peking University copy and retains published counts', () => {
@@ -197,5 +197,41 @@ describe('roadmap stats', () => {
     const bapu = miscellanies.find(w => w.title === '八譜')
     expect(bapu.credit).toBe('MethylOrange')
     expect(bapu.editions[0].holder).toBe('静嘉堂文庫')
+  })
+
+  test('roadmapItemKey generates unique bounded keys for every non-published row and sortWorksByVotes orders stably', () => {
+    const seen = new Set()
+    for (const stage of STAGES) {
+      for (const work of stage.works) {
+        if (!work.editions.length) {
+          const key = roadmapItemKey(work)
+          expect(key.length).toBeGreaterThan(0)
+          expect(key.length).toBeLessThanOrEqual(240)
+          expect(seen.has(key)).toBe(false)
+          seen.add(key)
+        } else {
+          for (const edition of work.editions) {
+            if (edition.status === 'published') continue
+            const key = roadmapItemKey(work, edition)
+            expect(key.length).toBeGreaterThan(0)
+            expect(key.length).toBeLessThanOrEqual(240)
+            expect(seen.has(key)).toBe(false)
+            seen.add(key)
+          }
+        }
+      }
+    }
+
+    const wA = { title: '甲', editions: [{ edition: 'A1', status: 'planned' }] }
+    const wB = { title: '乙', editions: [] }
+    const wC = { title: '丙', editions: [{ edition: 'C1', status: 'published', source: 'c-pub' }, { edition: 'C2', status: 'underway', source: 'c-uw' }] }
+    const counts = {
+      [roadmapItemKey(wA, wA.editions[0])]: 2,
+      [roadmapItemKey(wB)]: 5,
+      [roadmapItemKey(wC, wC.editions[0])]: 99,
+      [roadmapItemKey(wC, wC.editions[1])]: 2,
+    }
+    expect(workVoteTotal(wC, counts)).toBe(2)
+    expect(sortWorksByVotes([wA, wB, wC], counts).map(w => w.title)).toEqual(['乙', '甲', '丙'])
   })
 })

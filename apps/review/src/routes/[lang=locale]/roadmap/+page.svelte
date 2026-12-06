@@ -2,8 +2,9 @@
   import { onMount } from 'svelte'
   import Seo from '$components/Seo.svelte'
   import RoadmapProposeCard from '$components/RoadmapProposeCard.svelte'
+  import { request } from '$lib/client.js'
   import { t, localize, formatNumber } from '$lib/i18n.svelte.js'
-  import { HOLDER_LANG, STAGES, detailedTally, editionStats, mergeSubmissions, publishedTotals } from '$lib/roadmap.js'
+  import { HOLDER_LANG, STAGES, detailedTally, editionStats, mergeSubmissions, publishedTotals, roadmapItemKey, sortWorksByVotes } from '$lib/roadmap.js'
   import { roadmapWorkAnchor } from '$lib/bookHierarchy.js'
 
   const STATUSES = ['published', 'underway', 'planned']
@@ -20,10 +21,45 @@
   let published = $state(null)
   let submissions = $state([])
   let accounts = $state(null)
+  let voteCounts = $state({})
+  let myVotes = $state(new Set())
+  let pendingVotes = $state(new Set())
+  let sortMode = $state('default')
+
   const displayStages = $derived(mergeSubmissions(STAGES, submissions, accounts))
   const summary = $derived(detailedTally(displayStages))
   const count = $derived(summary.editions)
   const liveTotals = $derived(publishedTotals(displayStages, published))
+
+  async function toggleVote(key) {
+    if (!key || pendingVotes.has(key)) return
+    const wasVoted = myVotes.has(key)
+    const prevCount = Number(voteCounts[key] ?? 0)
+    const nextPending = new Set(pendingVotes); nextPending.add(key); pendingVotes = nextPending
+
+    const optimisticMine = new Set(myVotes)
+    if (wasVoted) optimisticMine.delete(key)
+    else optimisticMine.add(key)
+    myVotes = optimisticMine
+    voteCounts = { ...voteCounts, [key]: Math.max(0, prevCount + (wasVoted ? -1 : 1)) }
+
+    try {
+      const res = await request('/api/roadmap/votes', { item_key: key })
+      const settledMine = new Set(myVotes)
+      if (res.voted) settledMine.add(key)
+      else settledMine.delete(key)
+      myVotes = settledMine
+      voteCounts = { ...voteCounts, [key]: Number(res.count ?? 0) }
+    } catch {
+      const rolledBack = new Set(myVotes)
+      if (wasVoted) rolledBack.add(key)
+      else rolledBack.delete(key)
+      myVotes = rolledBack
+      voteCounts = { ...voteCounts, [key]: prevCount }
+    } finally {
+      const donePending = new Set(pendingVotes); donePending.delete(key); pendingVotes = donePending
+    }
+  }
 
   onMount(() => {
     const controller = new AbortController()
@@ -39,6 +75,13 @@
         if (payload?.accounts && typeof payload.accounts === 'object') accounts = payload.accounts
       })
       .catch(() => {})
+    fetch('/api/roadmap/votes', { signal, headers: { accept: 'application/json' } })
+      .then(response => response.ok ? response.json() : null)
+      .then(payload => {
+        if (payload?.counts && typeof payload.counts === 'object') voteCounts = payload.counts
+        if (Array.isArray(payload?.mine)) myVotes = new Set(payload.mine)
+      })
+      .catch(() => {})
     return () => controller.abort()
   })
 </script>
@@ -48,11 +91,17 @@
 <article class="roadmap">
   <header class="roadmap-head">
     <h1>{t('roadmap.title')}</h1>
-    <dl class="roadmap-tally">
-      {#each STATUSES as status (status)}
-        <div><dt><span class="status" data-status={status}>{t(`roadmap.status.${status}`)}</span></dt><dd>{formatNumber(count[status])}</dd></div>
-      {/each}
-    </dl>
+    <div class="roadmap-head-right">
+      <dl class="roadmap-tally">
+        {#each STATUSES as status (status)}
+          <div><dt><span class="status" data-status={status}>{t(`roadmap.status.${status}`)}</span></dt><dd>{formatNumber(count[status])}</dd></div>
+        {/each}
+      </dl>
+      <div class="roadmap-sort" role="group" aria-label={t('roadmap.sort.label')}>
+        <button type="button" class:active={sortMode === 'default'} aria-pressed={sortMode === 'default'} onclick={() => { sortMode = 'default' }}>{t('roadmap.sort.default')}</button>
+        <button type="button" class:active={sortMode === 'votes'} aria-pressed={sortMode === 'votes'} onclick={() => { sortMode = 'votes' }}>{t('roadmap.sort.votes')}</button>
+      </div>
+    </div>
   </header>
 
   <section class="roadmap-summary" aria-label={t('roadmap.stats.summary')}>
@@ -117,12 +166,15 @@
                 <th scope="col">{t('roadmap.status')}</th>
               </tr>
             </thead>
-            {#each stage.works as work (work.title + (work.by ?? ''))}
+            {#each (sortMode === 'votes' ? sortWorksByVotes(stage.works, voteCounts) : stage.works) as work (work.title + (work.by ?? ''))}
               {@const lang = work.lang ?? 'zh-Hant'}
               {@const hasPublished = work.editions.some(ed => ed.status === 'published')}
               <tbody class="roadmap-work" id={roadmapWorkAnchor(work.title, work.by)}>
                 {#each work.editions.length ? work.editions : [null] as edition, row (row)}
                   {@const stats = edition ? editionStats(edition, published) : null}
+                  {@const voteKey = (!edition || edition.status !== 'published') ? roadmapItemKey(work, edition) : null}
+                  {@const voteCount = voteKey ? Number(voteCounts[voteKey] ?? 0) : 0}
+                  {@const isVoted = voteKey ? myVotes.has(voteKey) : false}
                   <tr>
                     {#if row === 0}<th scope="rowgroup" rowspan={Math.max(1, work.editions.length)} {lang}>{#if hasPublished}<a class="work-title work-books-link" href={workBooksAddress(work)}>{work.title}</a>{:else}<span class="work-title">{work.title}</span>{/if}{#if work.by}<small>{work.by}</small>{/if}{#if work.credit}<small class="work-credit">{#if work.creditImage}<img class="credit-avatar" src={work.creditImage} alt="" />{/if}{t('roadmap.creditTag', { name: work.credit })}</small>{/if}</th>{/if}
                     {#if edition}
@@ -140,10 +192,10 @@
                           {/if}
                         </td>
                       {/if}
-                      <td><span class="status" data-status={edition.status}>{t(`roadmap.status.${edition.status}`)}</span></td>
+                      <td class="status-col"><span class="status-cell"><span class="status" data-status={edition.status}>{t(`roadmap.status.${edition.status}`)}</span>{#if voteKey}<button type="button" class="vote-btn" class:voted={isVoted} aria-pressed={isVoted} aria-label={isVoted ? t('roadmap.voted') : t('roadmap.vote')} title={isVoted ? t('roadmap.voted') : t('roadmap.vote')} disabled={pendingVotes.has(voteKey)} onclick={() => toggleVote(voteKey)}><span class="vote-arrow" aria-hidden="true">▲</span>{#if voteCount > 0}<span class="vote-count">{formatNumber(voteCount)}</span>{/if}</button>{/if}</span></td>
                     {:else}
                       <td class="open" colspan={liveTotals.crops > 0 ? 3 : 2}>{t('roadmap.edition.open')}</td>
-                      <td><span class="status" data-status="planned">{t('roadmap.status.planned')}</span></td>
+                      <td class="status-col"><span class="status-cell"><span class="status" data-status="planned">{t('roadmap.status.planned')}</span><button type="button" class="vote-btn" class:voted={isVoted} aria-pressed={isVoted} aria-label={isVoted ? t('roadmap.voted') : t('roadmap.vote')} title={isVoted ? t('roadmap.voted') : t('roadmap.vote')} disabled={pendingVotes.has(voteKey)} onclick={() => toggleVote(voteKey)}><span class="vote-arrow" aria-hidden="true">▲</span>{#if voteCount > 0}<span class="vote-count">{formatNumber(voteCount)}</span>{/if}</button></span></td>
                     {/if}
                   </tr>
                 {/each}
@@ -164,10 +216,15 @@
 <style>
   .roadmap { padding: 24px 24px 64px; font-size: 13px; line-height: 1.5; }
   .roadmap-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px 32px; margin-bottom: 18px; }
+  .roadmap-head-right { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
   .roadmap h1 { font-size: 28px; font-weight: 500; letter-spacing: -.6px; margin: 0; }
   .roadmap-tally { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0; }
   .roadmap-tally div { display: flex; align-items: center; gap: 8px; }
   .roadmap-tally dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .roadmap-sort { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; gap: 2px; }
+  .roadmap-sort button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 999px; cursor: pointer; transition: background-color .15s, color .15s; }
+  .roadmap-sort button:hover { color: var(--ink); }
+  .roadmap-sort button.active { background: var(--accent-light); color: var(--accent); font-weight: 600; }
 
   .roadmap-summary { padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 28px; }
   .progress-track { display: flex; height: 6px; border-radius: 999px; background: light-dark(#ececed, #2e2e35); overflow: hidden; margin-bottom: 16px; }
@@ -222,11 +279,17 @@
   .dash { color: var(--muted); }
   .open { color: var(--muted); }
   tbody td:last-child { width: 1%; white-space: nowrap; padding-right: 0; }
+  .status-cell { display: inline-flex; align-items: center; gap: 8px; }
   .status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
   .status::before { content: ''; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--muted); box-sizing: border-box; }
   .status[data-status='underway']::before { border-color: var(--accent); background: linear-gradient(90deg, var(--accent) 50%, transparent 50%); }
   .status[data-status='published']::before { border-color: var(--accent); background: var(--accent); }
   .status[data-status='planned'] { color: var(--muted); }
+  .vote-btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 24px; height: 22px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); font: inherit; font-size: 11px; line-height: 1; font-variant-numeric: tabular-nums; cursor: pointer; transition: border-color .15s, color .15s, background-color .15s; }
+  .vote-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .vote-btn.voted { border-color: var(--accent); background: var(--accent-light); color: var(--accent); font-weight: 600; }
+  .vote-btn:disabled { opacity: .6; cursor: progress; }
+  .vote-arrow { font-size: 8px; line-height: 1; }
 
   @container (width < 700px) {
     thead { display: none; }

@@ -21,6 +21,7 @@ import { connections } from './connections';
 import { userAwards } from './awards';
 import { FreezeError, freezeToday, userDailyTasks } from './dailyTasks';
 import { createRoadmapSubmission, isRoadmapBot, linkRoadmapCredit, listRoadmapCreditAccounts, listRoadmapSubmissions, listUserRoadmapSubmissions, previewRoadmapSubmission, RoadmapSubmissionError } from './roadmapSubmissions';
+import { listRoadmapVotes, RoadmapVoteError, toggleRoadmapVote } from './roadmapVotes';
 import { userNotifications } from './notifications';
 import { timelineRoute } from './timeline';
 import { PreferencesError, getPreferences, markNotificationsSeen, updatePreferences } from './preferences';
@@ -193,6 +194,14 @@ const routes = {
           try{return json(await setFavourite(env,me.id,await body(request),ctx))}
           catch(error){if(error instanceof FavouriteError)throw new Problem(error.status,error.message);if(error instanceof StaleCrop)return staleResponse();throw error}
         }
+        if(path==='/api/roadmap/votes'){
+          const origin=request.headers.get('origin');
+          if(origin&&origin!==url.origin)throw new Problem(403,'Use the site to vote.');
+          const {success}=await env.CLAIMS.limit({key:`vote:${addressKey(request.headers.get('cf-connecting-ip'))}`});
+          if(!success)throw new Problem(429,'Too many votes at once. Wait a minute and try again.');
+          try{return json(await toggleRoadmapVote(env,me.id,await body(request)),200,{'cache-control':'private, no-store'})}
+          catch(error){if(error instanceof RoadmapVoteError)throw new Problem(error.status,error.message);throw error}
+        }
         if(path==='/api/account/claim'){const {status,body:out}=await claim(env,me,String((await body(request)).reviewer??''),request.headers.get('cf-connecting-ip'));return json(out,status)}
         const reviewed=await reviewRoute(env,request,path,me.id);
         if(reviewed)return reviewed;
@@ -270,6 +279,10 @@ const routes = {
         const me=await viewer(env,request);
         if(!me||me.anonymous)return json({items:[]},200,{'cache-control':'private, no-store'});
         return json({items:await listUserRoadmapSubmissions(env,me.id,integer(q,'limit',50,200))},200,{'cache-control':'private, no-store'});
+      }
+      if(path==='/api/roadmap/votes'){
+        const me=await viewer(env,request);
+        return json(await listRoadmapVotes(env,me?.id??null),200,{'cache-control':'private, no-store'});
       }
       if(path==='/api/timeline')return await timelineRoute(env,url,ctx);
       if(path==='/atlas/history')return json(await history(env,q,(await viewer(env,request))?.id??null,{text,integer}));
