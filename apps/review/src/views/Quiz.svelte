@@ -16,7 +16,8 @@
   import Glyph from '../components/Glyph.svelte'
   import CropReview from '../components/CropReview.svelte'
   import CropForm from '../components/CropForm.svelte'
-  import { listGrapheme, markForms, unmarkForms } from '../lib/cropForms.js'
+  import { listGrapheme, markForms, setForm, unmarkForms } from '../lib/cropForms.js'
+  import { UNRESOLVED } from '../lib/identity.js'
   import { CROP_STYLES, styleCrops, styleOf, unstyleCrops } from '../lib/cropStyle.js'
   import QuizFocus from '../components/QuizFocus.svelte'
   import CopyId from '../components/CopyId.svelte'
@@ -678,6 +679,21 @@
       replaceFormDone(done, updated)
       done = updated
     }
+    if (done.kind === 'structure') {
+      saving = true; formError = ''
+      try {
+        const currentItem = items.find(i => i.id === done.item.id) ?? done.item
+        const restore = done.replaced === UNRESOLVED ? { target: { state: UNRESOLVED } }
+          : done.replaced ? { target: { structure: done.replaced } } : { target: null }
+        let res = await setForm(currentItem, restore)
+        if (done.replacedForm) res = await setForm(res.crop, done.replacedForm)
+        items = items.map(i => i.id === done.item.id ? { ...i, structure: res.crop.structure, form: res.crop.form } : i)
+        unmark([done.item.id])
+        replaceFormDone(done, null)
+      } catch (e) { formError = e.message }
+      finally { saving = false }
+      return
+    }
     saving = true; formError = ''
     const left = [...done.batches], claims = { ...done.claims }
     const gone = batch => left.splice(left.indexOf(batch), 1)
@@ -887,9 +903,24 @@
   async function markCurrent(form) {
     if (!current || form == null || saving || loading) return
     const item = current
+    error = ''; errorStatus = 0
+    if (typeof form === 'object' && form.target) {
+      saving = true; formError = ''
+      try {
+        const target = item.crop_version ? item : { ...item, ...await character(item.id) }
+        const res = await setForm(target, form)
+        const label = form.label ?? t('form.structureUnknown')
+        items = items.map(i => i.id === item.id ? { ...i, structure: res.crop.structure, form: res.crop.form } : i)
+        markRecorded([item], 'assigned'); markAs([item], label)
+        pushFormDone({ kind: 'structure', item: res.crop, replaced: res.replaced ?? null, replacedForm: res.replaced_form ?? null, char: label, count: 1 })
+      } catch (e) { error = e.message; errorStatus = e.status ?? 0; return }
+      finally { saving = false }
+      await tick()
+      if (!queue.length) back()
+      return
+    }
     // The form is claimed first, as the inspector's form bar claims it; the correction then names a form
     // of the grapheme as the crop's character, or confirms the character any other form is written as.
-    error = ''; errorStatus = 0
     const failure = await markClaimed(form, [item])
     if (failure) { error = failure.message; errorStatus = failure.status ?? 0; return }
     await tick()
