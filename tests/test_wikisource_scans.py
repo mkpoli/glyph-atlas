@@ -268,3 +268,18 @@ def test_only_page_texts_of_a_wiki_the_reader_knows_become_lines(tmp_path):
     assert scans.write_lines(tmp_path) == 1
     [line] = tables.read(tmp_path / "lines.parquet", scans.Line)
     assert (line.page_id, line.text) == ("ws:zh:scan:k:1", "天地")
+
+
+@pytest.mark.parametrize(
+    ("file_name", "expected"),
+    [
+        ("Sibu Congkan0443-魏徵-羣書治要-16-01.djvu", "羣書治要　第1冊（四部叢刊本）"),
+        ("Sibu_Congkan0086-沈約-竹書紀年-1-1.djvu", "竹書紀年（四部叢刊本）"),
+        ("Sibu Congkan0099-司馬光-資治通鑑-80-01.djvu", "資治通鑑　第1冊（四部叢刊本）"),
+        ("Sibu Congkan Sanbian400-寇準-忠愍公詩集-1-1.djvu", "忠愍公詩集（四部叢刊三編本）"),
+        ("Sibu Congkan Xubian010-作者-書名-4-02.djvu", "書名　第2冊（四部叢刊續編本）"),
+        ("조선어학회 훈민정음.pdf", "조선어학회 훈민정음"),
+    ],
+)
+def test_document_title_normalizes_sibu_congkan_filenames(file_name, expected):
+    assert scans.document_title(file_name) == expected

@@ -208,4 +208,20 @@ describe('bookHierarchy', () => {
     expect(byLabel.get('乙本')).toBe('shared:3,shared:4')
     expect(shared[0].filterKey).toBe('shared:3,shared:4,shared:1,shared:2')
   })
+
+  it('groups Chinese Sibu Congkan titles by work, edition, and volume', () => {
+    const books = groupBookHierarchy([
+      { id: 'ws:zh:scan:00be5f8f65ae0117c6c56e4b', title: '羣書治要　第1冊（四部叢刊本）', count: 4666 },
+      { id: 'ws:zh:scan:7c80bf21b8466a2782a4617d', title: '羣書治要　第2冊（四部叢刊本）', count: 7300 },
+      { id: 'ws:zh:scan:b1d1bf28a13107d398779df1', title: '竹書紀年（四部叢刊本）', count: 5247 },
+      { id: 'ws:zh:scan:9bfab864b0f4324ae29bdda0', title: '忠愍公詩集（四部叢刊三編本）', count: 8363 },
+    ])
+    const byTitle = new Map(books.map(b => [b.title, b]))
+    expect([...byTitle.keys()]).toEqual(['羣書治要', '竹書紀年', '忠愍公詩集'])
+    expect(byTitle.get('羣書治要').versions).toHaveLength(1)
+    expect(byTitle.get('羣書治要').versions[0].label).toBe('四部叢刊本')
+    expect(byTitle.get('羣書治要').versions[0].volumes.map(v => v.label)).toEqual(['第1冊', '第2冊'])
+    expect(byTitle.get('竹書紀年').standalone).toBe(true)
+    expect(byTitle.get('忠愍公詩集').versions[0].label).toBe('四部叢刊三編本')
+  })
 })
