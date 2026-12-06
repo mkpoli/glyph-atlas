@@ -170,7 +170,7 @@ export const STAGES = [
       { edition: '清道光七年（1827）奉旨重刊本（五雲堂，三十二冊）', holder: WUL, href: commons('WUL-ho04_02491_康熙字典_01.pdf'), source: 'kangxi-zidian-wul', status: 'published' },
       { edition: '清刻本（四十冊）', holder: NLK, href: commons('CNTS-00047968173_1_康熙字典.pdf'), source: 'kangxi-zidian-nlk', status: 'published' },
       { edition: '清刻本（三十九冊，上欄附篆文）', holder: NLK, href: commons('CNTS-00047969701_1_康熙字典.pdf'), source: 'kangxi-zidian-nlk2', status: 'published' }] },
-    { title: '奎章全韻', by: '李德懋等奉教編', credit: 'NGWU YOH', editions: [
+    { title: '奎章全韻', by: '李德懋等奉教編', credit: 'Misura', editions: [
       { edition: '朝鮮刊本（御定奎章全韻）', holder: NLK, href: commons('CNTS-00047982686 (御定)奎章全韻.pdf'), status: 'planned' },
       { edition: '朝鮮刊本（御定奎章全韻）', holder: WUL, href: commons('WUL-ho04 02035 御定奎章全韻.pdf'), status: 'planned' }] },
     { title: '全韻玉篇', credit: '玄晖allen', editions: [

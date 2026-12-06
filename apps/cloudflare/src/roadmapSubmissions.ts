@@ -17,6 +17,7 @@ export const ROADMAP_STAGES = [
 /** Known contributor handles on the static Roadmap linked to their Glyph Atlas account IDs. */
 export const STATIC_ROADMAP_CREDIT_ACCOUNTS: Record<string, string> = {
   mkpoli: '77817473-3b96-4101-acd7-c40263b902bb',
+  '千千结': 'b336000a-b95b-44dc-aa07-6caa041d08e9',
   '玄晖allen': '8116c221-a74a-439d-9e02-b043c9c83ca6',
   Mugaaaaa: '87d339f9-8c8b-473c-ac9d-d2c78202bb3a',
   MethylOrange: 'e5a52b96-2959-4873-9574-9835dc277795',
