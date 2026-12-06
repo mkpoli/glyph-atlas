@@ -203,6 +203,54 @@ def books(atlas):
         "SELECT book, sum(kind = 0), sum(kind = 1) FROM crops WHERE kind < 2 GROUP BY book ORDER BY book")}
 
 
+def _hutime_query(conversion):
+    if not conversion:
+        return None
+    try:
+        parsed = json.loads(conversion)
+    except (TypeError, ValueError):
+        return None
+    return parsed.get("query") if isinstance(parsed, dict) else None
+
+
+def book_catalog(atlas, counts):
+    """Precomputed public book index matching `routes/books.ts` (`bookItem`), so `/atlas/books` reads no D1."""
+    page_counts = {
+        book: (n, corpus or 0)
+        for book, n, corpus in atlas.execute(
+            "SELECT book, count(*) AS n, sum(substr(key, 1, 7) = 'corpus:') AS corpus FROM pages GROUP BY book"
+        )
+    }
+    dating = defaultdict(dict)
+    for (book, axis, kind, start, end, precision, qualifier, uncertain,
+         text, label, status, calendar, conversion, source) in atlas.execute(
+        "SELECT book, axis, kind, start, end, precision, qualifier, uncertain, text, label, status, calendar, conversion, source "
+        "FROM book_dates"
+    ):
+        dating[book][axis] = {
+            "kind": kind, "start": start, "end": end, "precision": precision,
+            "qualifier": qualifier, "uncertain": bool(uncertain), "text": text,
+            "label": label, "status": status, "calendar": calendar,
+            "source": source, "hutime": _hutime_query(conversion),
+        }
+    items = []
+    for bid, key, title in atlas.execute("SELECT id, key, title FROM books"):
+        pages = page_counts.get(bid)
+        found = counts.get(str(bid))
+        box_count = (found[0] + found[1]) if found else 0
+        if not pages and box_count <= 0:
+            continue
+        real_pages = (pages[0] - pages[1]) if pages else 0
+        items.append({
+            "id": key, "title": title, "shelfmark": None, "genre": [], "production": None,
+            "holder": None, "attribution": None, "licence": None, "rights_url": None,
+            "dating": dating.get(bid, {}), "cover_url": None,
+            "page_count": real_pages, "box_count": box_count, "has_pages": real_pages > 0,
+        })
+    items.sort(key=lambda item: (str(item["title"] if item["title"] is not None else item["id"]).lower(), item["id"]))
+    return items
+
+
 def pools(atlas):
     """The homepage sample's glyphs, (id, shuffle, category, style_group), by pool: `sample` and each WHOLE group,
     which keeps PER_CHARACTER glyphs of each character spread evenly over its shuffles, so a seed
@@ -496,7 +544,11 @@ def written(atlas, folder, pub, read):
     top.append(write(folder / "facets.json.gz", {"pub": pub, "cell": FACET_CELL, "cells": browse, "chars": named}))
     glyphs, unnamed, glyph_chars = corpus(atlas)
     top.append(write(folder / "corpus.json.gz", {"pub": pub, "cell": CORPUS_CELL, "cells": glyphs, "filed": unnamed, "chars": glyph_chars}))
-    top.append(write(folder / "books.json.gz", {"pub": pub, "cell": ["collected", "corpus"], "books": books(atlas)}))
+    book_counts = books(atlas)
+    top.append(write(folder / "books.json.gz", {
+        "pub": pub, "cell": ["collected", "corpus"], "books": book_counts,
+        "catalog": book_catalog(atlas, book_counts),
+    }))
     # The site's values the status pages show: the collection's progress and the corpus summary.
     # Each only where its source is: a run away from the collection's working folders (a Codespace) keeps
     # the published collection status rather than one read from no folders.
