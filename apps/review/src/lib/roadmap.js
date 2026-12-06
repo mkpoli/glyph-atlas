@@ -36,8 +36,8 @@ const BL = 'British Library'
 const BNF = 'Bibliothèque nationale de France'
 const IOM = 'Institute of Oriental Manuscripts, Russian Academy of Sciences'
 
-/** @typedef {{ edition: string, holder: string, href?: string, book?: string, source?: string, credit?: string, creditImage?: string | null, pageCount?: number | null, status: 'published' | 'underway' | 'planned' }} Edition */
-/** @typedef {{ title: string, by?: string, lang?: string, credit?: string, creditImage?: string | null, editions: Edition[] }} Work */
+/** @typedef {{ edition: string, holder: string, href?: string, book?: string, source?: string, credit?: string, creditImage?: string | null, creditUser?: string | null, pageCount?: number | null, status: 'published' | 'underway' | 'planned' }} Edition */
+/** @typedef {{ title: string, by?: string, lang?: string, credit?: string, creditImage?: string | null, creditUser?: string | null, editions: Edition[] }} Work */
 
 /** @type {{ key: string, defaultCredit?: string, works: Work[] }[]} */
 export const STAGES = [
@@ -179,7 +179,31 @@ export const STAGES = [
     { title: '大南國音字彙', by: 'Huình-Tịnh Paulus Của', lang: 'vi', credit: 'mkpoli', editions: [
       { edition: '西貢 Rey, Curiol & Cie 鉛印本（1895–1896，二卷）', holder: '', href: commons('Đại_Nam_quấc_âm_tự_vị_1.pdf'), source: 'dainam-quac-am-tu-vi', status: 'published' }] },
   ] },
-  { key: 'calligraphy', defaultCredit: 'mkpoli', works: [
+  { key: 'corpora', works: [
+    { title: '日本古典籍くずし字データセット', lang: 'ja', credit: 'mkpoli', editions: [
+      { edition: 'CODH くずし字データセット', holder: '人文学オープンデータ共同利用センター（CODH）', href: 'https://codh.rois.ac.jp/char-shape/', source: 'codh', status: 'published' }] },
+    { title: '古活字データセット', lang: 'ja', credit: 'mkpoli', editions: [
+      { edition: 'CODH 古活字データセット', holder: '人文学オープンデータ共同利用センター（CODH）', href: 'https://codh.rois.ac.jp/kokatsuji/', source: 'codh-omt', status: 'published' }] },
+    { title: '篆書字体データセット', lang: 'ja', credit: 'mkpoli', editions: [
+      { edition: 'CODH 篆書字体データセット', holder: '人文学オープンデータ共同利用センター（CODH）', href: 'https://codh.rois.ac.jp/tensho/', source: 'codh-tensho', status: 'published' }] },
+    { title: 'みんなで翻刻', lang: 'ja', credit: 'mkpoli', editions: [
+      { edition: 'Honkoku-Lines', holder: 'みんなで翻刻', href: 'https://honkoku.org/', source: 'hl', status: 'published' },
+      { edition: 'みんなで翻刻データ', holder: 'みんなで翻刻', href: 'https://honkoku.org/', source: 'hk', status: 'published' }] },
+    { title: 'くずし字データセット（HI Lab）', lang: 'ja', credit: 'mkpoli', editions: [
+      { edition: '東京大学史料編纂所 HI Lab くずし字データセット', holder: '東京大学史料編纂所', href: 'https://www.hi.u-tokyo.ac.jp/', source: 'hi', status: 'published' }] },
+    { title: '漢字字体規範史データセット（HNG）', lang: 'ja', credit: 'mkpoli', editions: [
+      { edition: '基本データセット', holder: '漢字字体規範史データセット保存会', href: 'https://hng-data.org/', source: 'hng', status: 'published' },
+      { edition: '切り出しデータ', holder: '漢字字体規範史データセット保存会', href: 'https://hng-data.org/', source: 'hng-kiridashi', status: 'published' }] },
+    { title: 'Wikisource', lang: 'en', credit: 'mkpoli', editions: [
+      { edition: 'Wikisource digitized texts', holder: 'Wikimedia Foundation', href: 'https://wikisource.org/', source: 'ws', status: 'published' }] },
+    { title: '국립중앙도서관 디지털도서관', lang: 'ko', credit: 'mkpoli', editions: [
+      { edition: '원문보기 디지털 컬렉션', holder: NLK, href: 'https://www.nl.go.kr/', source: 'nlk', status: 'published' }] },
+    { title: '古典中国語コーパス共同研究班', lang: 'ja', credit: 'mkpoli', editions: [
+      { edition: 'Linked kanbun corpora', holder: '古典中国語コーパス共同研究班', source: 'kyodokenkyu', status: 'published' }] },
+    { title: 'The Tangut Collection (EAP140)', lang: 'en', credit: 'mkpoli', editions: [
+      { edition: 'Endangered Archives Programme EAP140', holder: BL, href: 'https://eap.bl.uk/project/EAP140', source: 'eap140', status: 'published' }] },
+  ] },
+  { key: 'calligraphy', works: [
     { title: '高野切', by: '伝紀貫之', lang: 'ja', editions: [
       { edition: '第一種（清雅堂、1944）', holder: NDL, href: ndl(1139769), status: 'underway' },
       { edition: '第二種（清雅堂、1944）', holder: NDL, href: ndl(1139775), status: 'underway' },
@@ -363,7 +387,7 @@ export const STAGES = [
 ]
 
 /** The language a holder's name is written in, where it is not Chinese. */
-export const HOLDER_LANG = { [NDL]: 'ja', [NAJ]: 'ja', [WUL]: 'ja', [TNM]: 'ja', [KNM]: 'ja', [NNM]: 'ja', [KYU]: 'ja', [NLK]: 'ko', '京都大学附属図書館': 'ja', '宮内庁書陵部': 'ja', '国文学研究資料館': 'ja', [HYL]: 'en', [IOM]: 'en', [BL]: 'en', [BNF]: 'fr', '東京大學東洋文化研究所': 'ja' }
+export const HOLDER_LANG = { [NDL]: 'ja', [NAJ]: 'ja', [WUL]: 'ja', [TNM]: 'ja', [KNM]: 'ja', [NNM]: 'ja', [KYU]: 'ja', [NLK]: 'ko', '京都大学附属図書館': 'ja', '宮内庁書陵部': 'ja', '国文学研究資料館': 'ja', '人文学オープンデータ共同利用センター（CODH）': 'ja', 'みんなで翻刻': 'ja', '東京大学史料編纂所': 'ja', '漢字字体規範史データセット保存会': 'ja', '古典中国語コーパス共同研究班': 'ja', 'Wikimedia Foundation': 'en', [HYL]: 'en', [IOM]: 'en', [BL]: 'en', [BNF]: 'fr', '東京大學東洋文化研究所': 'ja' }
 
 function normalizeUrl(raw) {
   if (!raw) return ''
@@ -376,18 +400,36 @@ function normalizeUrl(raw) {
   }
 }
 
+function hydrateAccount(target, accounts) {
+  if (!target?.credit || !accounts) return
+  const acc = accounts[target.credit]
+  if (!acc) return
+  target.credit = acc.name || target.credit
+  if (!target.creditImage && acc.image) target.creditImage = acc.image
+  if (!target.creditUser && acc.user) target.creditUser = acc.user
+}
+
 /**
  * Merge live `/api/roadmap/submissions` rows into their matching stage tables,
- * deduplicating against static `STAGES` editions by `source_key` or normalized URL.
+ * deduplicating against static `STAGES` editions by `source_key` or normalized URL,
+ * and hydrating static contributor handles with live account profiles when linked.
  */
-export function mergeSubmissions(stages = STAGES, submissions = []) {
+export function mergeSubmissions(stages = STAGES, submissions = [], accounts = null) {
   const cloned = stages.map(stage => ({
     ...stage,
-    works: stage.works.map(work => ({
-      ...work,
-      credit: work.credit ?? stage.defaultCredit,
-      editions: work.editions.map(ed => ({ ...ed })),
-    })),
+    works: stage.works.map(work => {
+      const w = {
+        ...work,
+        credit: work.credit ?? stage.defaultCredit,
+        editions: work.editions.map(ed => {
+          const e = { ...ed }
+          hydrateAccount(e, accounts)
+          return e
+        }),
+      }
+      hydrateAccount(w, accounts)
+      return w
+    }),
   }))
 
   if (!Array.isArray(submissions) || !submissions.length) return cloned
