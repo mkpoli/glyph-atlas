@@ -11,6 +11,7 @@ import { composerFile, composerPreflight } from './composer';
 import { datasetsRoute } from './datasets';
 import { typefaceFile } from './typefaces';
 import { MAX_BODY, QueryError, addressKey, boundedText, modelFile, modelInfo, query as imageQuery } from './reverse';
+import { han2idsModelFile } from './han2idsModels';
 import { idsOf, structuresOf, suggest, wordChoices } from './routes/search';
 import { structurePage } from './routes/structure';
 import { auth, claim, providers, viewer } from './auth';
@@ -21,6 +22,7 @@ import { userAwards } from './awards';
 import { FreezeError, freezeToday, userDailyTasks } from './dailyTasks';
 import { createRoadmapSubmission, isRoadmapBot, linkRoadmapCredit, listRoadmapCreditAccounts, listRoadmapSubmissions, listUserRoadmapSubmissions, previewRoadmapSubmission, RoadmapSubmissionError } from './roadmapSubmissions';
 import { userNotifications } from './notifications';
+import { timelineRoute } from './timeline';
 import { PreferencesError, getPreferences, markNotificationsSeen, updatePreferences } from './preferences';
 import { flagCorpus, flaggedCorpus, reject, reviewerActors, reviewers, submissions } from './routes/admin';
 import { history } from './routes/history';
@@ -269,6 +271,7 @@ const routes = {
         if(!me||me.anonymous)return json({items:[]},200,{'cache-control':'private, no-store'});
         return json({items:await listUserRoadmapSubmissions(env,me.id,integer(q,'limit',50,200))},200,{'cache-control':'private, no-store'});
       }
+      if(path==='/api/timeline')return await timelineRoute(env,url,ctx);
       if(path==='/atlas/history')return json(await history(env,q,(await viewer(env,request))?.id??null,{text,integer}));
       const run=await runsRoute(env,ctx,url);
       if(run)return run;
@@ -311,6 +314,11 @@ const routes = {
       if(path.startsWith('/atlas/similar/files/')){
         const file=await modelFile(env,path.slice('/atlas/similar/files/'.length),request,ctx);
         if(!file)throw new Problem(404,'No such model file.');
+        return file;
+      }
+      if(path.startsWith('/atlas/han2ids/models/')){
+        const file=await han2idsModelFile(path.slice('/atlas/han2ids/models/'.length),request,ctx);
+        if(!file)throw new Problem(404,'No such han2ids model file.');
         return file;
       }
       const similar=path.match(/^\/atlas\/characters\/([^/]+)\/similar$/);

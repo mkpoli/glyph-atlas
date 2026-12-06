@@ -300,7 +300,8 @@ export function pageView(record: Json, crops: { row: Listed; entry: Json }[]): J
       code_point: null, image: entry.image ?? null, state: recordState(row.state), issue: recordIssue(row.issue), tone: entry.tone ?? null, image_size: entry.image_size ?? null })) };
 }
 async function sourcePage(env: Env, ctx: ExecutionContext, url: URL, key: string) {
-  const cacheKey = new Request(`${url.origin}${url.pathname}?v=${encodeURIComponent(`${PAGE_SHAPE}:${await catalogueVersion(env)}`)}`);
+  const stamps = await catalogueStamps(env);
+  const cacheKey = new Request(`${url.origin}${url.pathname}?v=${encodeURIComponent(`${PAGE_SHAPE}:${catalogueKey(stamps)}`)}`);
   const cached = await caches.default.match(cacheKey);
   if (cached) return await cached.json() as Json;
   const page = await env.ATLAS.prepare('SELECT id,rev FROM pages WHERE key=?').bind(key).first<{ id: number; rev: number }>();
@@ -308,7 +309,7 @@ async function sourcePage(env: Env, ctx: ExecutionContext, url: URL, key: string
   if (!page || !read?.page) throw new Problem(404, 'This page is not in the published collection.');
   const slots = new Map([...read.bySlot.values()].map(entry => [entry.id, entry.slot]));
   const ids = ((read.page.crops ?? []) as string[]).flatMap(text => slots.has(text) ? [page.id * 2 ** 24 + slots.get(text)!] : []);
-  const [crops, dates] = await Promise.all([listedCrops(env, ids), bookDates(env, read.page.document ?? null)]);
+  const [crops, dates] = await Promise.all([listedCrops(env, ids), bookDates(env, read.page.document ?? null, stamps)]);
   const body = { ...pageView(read.page, ids.flatMap(id => crops.has(id) ? [crops.get(id)!] : [])), ...dates };
   ctx.waitUntil(caches.default.put(cacheKey, Response.json(body, { headers: { 'cache-control': 'public, max-age=60' } })));
   return body;

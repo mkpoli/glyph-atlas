@@ -15,17 +15,13 @@ const CONTEXT_ENGINE = 'Nearby transcription';
 
 // The layout's build id (`codes` field 'build'); an isolate reads it again after BUILD_HELD milliseconds.
 const BUILD_HELD = 60_000;
-let build: { at: number; read: Promise<string> } | null = null;
-export function layoutBuild(env: Env, now = Date.now()): Promise<string> {
-  if (build && now - build.at < BUILD_HELD) return build.read;
-  const read = env.ATLAS.prepare(`SELECT key FROM codes WHERE field='build' AND code=0`).first<{ key: string }>().then(row => {
-    if (!row) throw new Error('glyph-atlas-v3 names no build');
-    return row.key;
-  });
-  const held = { at: now, read };
-  read.catch(() => { if (build === held) build = null; });
-  build = held;
-  return read;
+let build: { at: number; value: string } | null = null;
+export async function layoutBuild(env: Env, now = Date.now()): Promise<string> {
+  if (build && now - build.at < BUILD_HELD) return build.value;
+  const row = await env.ATLAS.prepare(`SELECT key FROM codes WHERE field='build' AND code=0`).first<{ key: string }>();
+  if (!row) throw new Error('glyph-atlas-v3 names no build');
+  if (!build || build.at <= now) build = { at: now, value: row.key };
+  return row.key;
 }
 
 // The crop's readings when they were made on its cut `cut` (its `crops.cut`), else null.

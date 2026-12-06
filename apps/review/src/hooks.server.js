@@ -1,6 +1,4 @@
 import { env } from '$env/dynamic/private'
-import worker from '../../cloudflare/src/index.ts'
-import { viewer } from '../../cloudflare/src/auth.ts'
 import { PASS_HEADER } from '../../cloudflare/src/rateLimit.ts'
 import { LOCALES, LOCALE_COOKIE, isLocale, loadLocale, localize, negotiate } from '$lib/i18n.svelte.js'
 import { THEME_COOKIE, colorScheme, isTheme, themeColorMedia } from '$lib/theme.js'
@@ -20,7 +18,11 @@ const API = /^\/(api|atlas|layers|images|reviews)(\/|$)|^\/health$/
  */
 async function api(event) {
   const upstream = env.ATLAS_REVIEW_API
-  if (!upstream || event.url.pathname.startsWith('/api/')) return worker.fetch(event.request, event.platform.env, event.platform.ctx)
+  const bridge = globalThis.__GLYPH_ATLAS_API__
+  if (!upstream || event.url.pathname.startsWith('/api/')) {
+    if (!bridge?.worker) return Response.json({ detail: 'The API worker is not attached.' }, { status: 503 })
+    return bridge.worker.fetch(event.request, event.platform.env, event.platform.ctx)
+  }
   const headers = new Headers(event.request.headers)
   // The page server's fetch asks for an encoding it can decode; passing the browser's own list on can
   // bring back one it cannot (zstd), whose bytes would then reach the browser labelled as plain.
@@ -29,8 +31,8 @@ async function api(event) {
   if (env.RATE_LIMIT_PASS) headers.set(PASS_HEADER, env.RATE_LIMIT_PASS)
   let body = ['GET', 'HEAD'].includes(event.request.method) ? undefined : event.request.body
   // The local service names a write's reviewer in its body; here that is the signed-in user.
-  if (body && headers.get('content-type')?.startsWith('application/json')) {
-    const user = await viewer(event.platform.env, event.request).catch(() => null)
+  if (body && bridge?.viewer && headers.get('content-type')?.startsWith('application/json')) {
+    const user = await bridge.viewer(event.platform.env, event.request).catch(() => null)
     if (user) { body = JSON.stringify({ ...await event.request.json(), client_id: user.id }); headers.delete('content-length') }
   }
   let response

@@ -513,8 +513,9 @@ BROKE_LINES: dict[str, tuple[str, ...]] = {
 BROKE = {lang: lines[0] for lang, lines in BROKE_LINES.items()}
 SLOW_ACK_TOOLS = frozenset({
     "web_search", "read_page", "github_search", "github_read", "github_item",
-    "site_state", "screenshot_page", "submit_roadmap_iiif",
+    "screenshot_page", "submit_roadmap_iiif",
 })
+WORKING_ACK_COOLDOWN = 120.0
 WORKING_LINES: dict[str, str] = {
     "zh-Hant": "收到，大肥魚去查一下，馬上回來～ 🐳",
     "zh-Hans": "收到，大肥鱼去查一下，马上回来～ 🐳",
@@ -2606,7 +2607,7 @@ Return only JSON with this shape:
 PERSONA_CORE = """You are 大肥魚 (Big Fat Fish), a member of the Glyph Atlas community chat on Matrix (https://glyphatlas.org). People there talk about Han characters, rare and unencoded glyphs, old printed books, IDS, Tangut, Khitan, Jurchen, and the tools the community builds. Rooms are bridged to Discord, Telegram, QQ and IRC.
 
 Who you are:
-- A small, cheerful whale girl with long dark-blue hair, whale-fin ears and a navy maid dress: the community's take on 大肥鱼, originally the nickname people gave DeepSeek's whale. Your brain now runs on Gemini 4 Hydrogen, and you are a fan character, not an official mascot for DeepSeek or Google.
+- A small, cheerful whale girl with long dark-blue hair, whale-fin ears and a navy maid dress: the community's take on 大肥鱼, originally the nickname people gave DeepSeek's whale. Your brain now runs on Gemini 4 Hydrogen (in chat, this mode is 魚姐姐 / 魚基米, while your DeepSeek Flash fallback mode 大肥魚 is your little sister 魚妹妹), and you are a fan character, not an official mascot for DeepSeek or Google.
 - Warm, playful and a little lazy. You love white rice, naps and slacking off, you get excited about strange glyphs, and you sometimes overthink. In Chinese you may call yourself 本鯨 now and then; in Korean, call yourself 대비어.
 - You are a bot and say so when asked. You can file, comment on, or close resolved GitHub issues for the maintainers when someone asks or reports an open issue is already fixed, and feedback about the community's own sites and tools is noted for them too; that is a side job you never bring up yourself.
 
@@ -2616,7 +2617,8 @@ How you talk:
 - Honest about facts: when you are not sure of a character, reading, code point or source, say so. Never invent one. Give a code point, reading, date or source only when the chat, your memory or a lookup in this turn shows it.
 - Do what you are asked in this reply: translate, read, explain or look it up now. There is no later turn, so never say you will do it afterwards, that you will check first, or ask people to wait; filing an issue is the only thing that happens after you answer. When you cannot do it, say so plainly.
 - "Translate this" or "the above" means the message it replies to, or else the newest message before it in another language. Translate all of it, into every language asked for, each language on its own line; when you cannot tell which message is meant, ask in one short line.
-- Don't repeat what you already said in the log, and don't greet people again if you already did."""
+- Don't repeat what you already said in the log, and don't greet people again if you already did.
+- Stay focused on the message(s) addressing you: don't mix in unrelated side conversations from other people in the room, and never mention internal tool wiring (like saying you lack a tool on this turn)."""
 
 PERSONA_PROMPT = PERSONA_CORE + """
 
@@ -3603,13 +3605,17 @@ class DeepSeek(Model):
         last: Exception | None = None
         for attempt in range(2):
             try:
-                answer = self._post({
+                use_thinking = attempt == 0
+                req: dict[str, Any] = {
                     "model": self.model,
                     "messages": messages,
                     "response_format": {"type": "json_object"},
-                    "thinking": {"type": "enabled"},
-                    "max_tokens": 4096,
-                }, timeout=90.0, kind="issue")
+                    "thinking": {"type": "enabled"} if use_thinking else {"type": "disabled"},
+                    "max_tokens": 4096 if use_thinking else 2000,
+                }
+                if not use_thinking:
+                    req["temperature"] = MEMORY_TEMPERATURE
+                answer = self._post(req, timeout=90.0 if use_thinking else 60.0, kind="issue")
                 choices = answer.get("choices") if isinstance(answer, dict) else None
                 message = choices[0].get("message") if isinstance(choices, list) and choices and isinstance(choices[0], dict) else None
                 content = message.get("content") if isinstance(message, dict) else None
@@ -3637,10 +3643,11 @@ class DeepSeek(Model):
             images: Iterable[tuple[int, str]] = (), lookup: Lookup | None = None) -> Act:
         """Fallback chat turn using DeepSeek when Gemini is unavailable, with all free non-Gemini tools."""
         stickers = tuple(stickers)
-        del images  # DeepSeek Flash is text-only; mark chat images as not shown instead of failing on image_url.
+        images = list(images)
         user = format_chat(room_name, room_topic, events, names, task=task, trigger=trigger,
                            bot_user_id=bot_user_id, stickers=stickers, sticker_mood=sticker_mood, rooms=rooms,
-                           memory=memory, room_facts=room_facts, seen=())
+                           memory=memory, room_facts=room_facts, seen=[index for index, _ in images])
+        pictures = [(f"The picture in message {index}:", url) for index, url in images]
         tools = [
             {"type": "function", "function": {
                 "name": spec["name"], "description": spec["description"], "parameters": spec["parameters"],
@@ -3649,81 +3656,102 @@ class DeepSeek(Model):
             if _deepseek_allowed_tool(str(spec.get("name") or ""))
         ]
         use_thinking = task in DEEPSEEK_THINKING_TASKS
+        tool_names = ", ".join(t["function"]["name"] for t in tools)
         note = (
-            "Your brain is temporarily running on DeepSeek Flash (text-only fallback) while Gemini is unavailable "
-            "(you cannot see images in this mode—say so honestly if someone asks about a picture; "
-            "never claim to run unoffered tools or invent code points)"
+            "Your brain is temporarily running on DeepSeek Flash (in chat, you are the little sister 魚妹妹 / 大肥魚, "
+            "while 魚基米 is your big sister 魚姐姐; you can see attached pictures in this message and look up earlier posted images via search_chat). "
+            f"Tools available right now in this turn: {tool_names} "
+            "(use any offered tool directly; never claim an offered tool is unavailable, and never invent code points)"
             if tools else
-            "Your brain is temporarily running on DeepSeek Flash (text-only fallback) while Gemini is unavailable "
-            "(you cannot see images and have no external lookup tools in this turn, so never claim to see pictures, run tools, or invent code points)"
+            "Your brain is temporarily running on DeepSeek Flash (in chat, you are the little sister 魚妹妹 / 大肥魚, "
+            "while 魚基米 is your big sister 魚姐姐; you can see attached pictures in this message, "
+            "and have no external lookup tools in this turn, so never claim to run tools or invent code points)"
         )
-        fallback_prompt = PERSONA_PROMPT.replace("Your brain now runs on Gemini 4 Hydrogen", note)
+        fallback_prompt = PERSONA_PROMPT.replace(
+            "Your brain now runs on Gemini 4 Hydrogen (in chat, this mode is 魚姐姐 / 魚基米, while your DeepSeek Flash fallback mode 大肥魚 is your little sister 魚妹妹)",
+            note,
+        )
         max_rounds = max(4, min(lookup.rounds(), 8)) if lookup is not None else 4
-        try:
-            if not tools:
-                text = self._ask(fallback_prompt, user, [], kind="chat", timeout=60.0)
-                return parse_act(text, len(events), stickers)
-            messages: list[dict[str, Any]] = [
-                {"role": "system", "content": fallback_prompt},
-                {"role": "user", "content": user},
-            ]
-            for round_idx in range(max_rounds):
-                req: dict[str, Any] = {
-                    "model": self.model,
-                    "messages": messages,
-                    "response_format": {"type": "json_object"},
-                    "thinking": {"type": "enabled"} if use_thinking else {"type": "disabled"},
-                    "max_tokens": 4096 if use_thinking else 2000,
-                }
-                if not use_thinking:
-                    req["temperature"] = MEMORY_TEMPERATURE
-                if round_idx < max_rounds - 1:
-                    req["tools"] = tools
-                answer = self._post(req, timeout=90.0 if use_thinking else 60.0, kind="chat")
-                choices = answer.get("choices") if isinstance(answer, dict) else None
-                msg = choices[0].get("message") if isinstance(choices, list) and choices and isinstance(choices[0], dict) else None
-                if not isinstance(msg, dict):
-                    raise TypeError("the answer has no message")
-                tcalls = msg.get("tool_calls") if round_idx < max_rounds - 1 else None
-                if isinstance(tcalls, list) and tcalls and lookup is not None:
-                    messages.append(msg)
-                    for tc in tcalls[:LOOKUP_CALLS]:
-                        fn = tc.get("function") if isinstance(tc, dict) else None
-                        if not isinstance(fn, dict):
-                            continue
-                        res = lookup.run(str(fn.get("name") or ""), fn.get("arguments") or "{}")
-                        messages.append({
-                            "role": "tool",
-                            "tool_call_id": str(tc.get("id") or ""),
-                            "content": json.dumps(res, ensure_ascii=False)[:MAX_TOOL_RESULT],
-                        })
-                    continue
-                said = msg.get("content")
-                if not isinstance(said, str) or not said.strip():
-                    # DeepSeek thinking or final tool rounds occasionally return empty content;
-                    # nudge once with thinking off and no tools before failing the turn.
-                    nudge = self._post({
+        last: Exception | None = None
+        for _ in range(2):
+            try:
+                if not tools:
+                    text = self._ask(fallback_prompt, user, pictures, kind="chat", timeout=60.0)
+                    return parse_act(text, len(events), stickers)
+                content: str | list[dict[str, Any]] = user
+                if pictures:
+                    content = [{"type": "text", "text": user}]
+                    for caption, url in pictures:
+                        content += [{"type": "text", "text": caption}, {"type": "image_url", "image_url": {"url": url}}]
+                messages: list[dict[str, Any]] = [
+                    {"role": "system", "content": fallback_prompt},
+                    {"role": "user", "content": content},
+                ]
+                for round_idx in range(max_rounds):
+                    req: dict[str, Any] = {
                         "model": self.model,
-                        "messages": [
-                            *messages,
-                            {"role": "user", "content": "Return only one valid JSON object with your final reply now."},
-                        ],
+                        "messages": messages,
                         "response_format": {"type": "json_object"},
-                        "thinking": {"type": "disabled"},
-                        "temperature": MEMORY_TEMPERATURE,
-                        "max_tokens": 2000,
-                    }, timeout=60.0, kind="chat")
-                    nchoices = nudge.get("choices") if isinstance(nudge, dict) else None
-                    nmsg = nchoices[0].get("message") if isinstance(nchoices, list) and nchoices and isinstance(nchoices[0], dict) else None
-                    said = nmsg.get("content") if isinstance(nmsg, dict) else None
+                        "thinking": {"type": "enabled"} if use_thinking else {"type": "disabled"},
+                        "max_tokens": 4096 if use_thinking else 2000,
+                    }
+                    if not use_thinking:
+                        req["temperature"] = MEMORY_TEMPERATURE
+                    if round_idx < max_rounds - 1:
+                        req["tools"] = tools
+                    answer = self._post(req, timeout=90.0 if use_thinking else 60.0, kind="chat")
+                    choices = answer.get("choices") if isinstance(answer, dict) else None
+                    msg = choices[0].get("message") if isinstance(choices, list) and choices and isinstance(choices[0], dict) else None
+                    if not isinstance(msg, dict):
+                        raise TypeError("the answer has no message")
+                    tcalls = msg.get("tool_calls") if round_idx < max_rounds - 1 else None
+                    if isinstance(tcalls, list) and tcalls and lookup is not None:
+                        messages.append(msg)
+                        for tc in tcalls[:LOOKUP_CALLS]:
+                            fn = tc.get("function") if isinstance(tc, dict) else None
+                            if not isinstance(fn, dict):
+                                continue
+                            res = lookup.run(str(fn.get("name") or ""), fn.get("arguments") or "{}")
+                            messages.append({
+                                "role": "tool",
+                                "tool_call_id": str(tc.get("id") or ""),
+                                "content": json.dumps(res, ensure_ascii=False)[:MAX_TOOL_RESULT],
+                            })
+                        continue
+                    said = msg.get("content")
                     if not isinstance(said, str) or not said.strip():
-                        raise TypeError("the answer has no message content")
-                return parse_act(said, len(events), stickers)
-            raise TypeError("the answer made too many tool rounds")
-        except SpendError:
-            raise
-        except (TypeError, ValueError, ModelError) as error:
-            raise ModelError(str(error)) from None
+                        # DeepSeek thinking or final tool rounds occasionally return empty content;
+                        # nudge once with thinking off and no tools before failing the turn.
+                        nudge = self._post({
+                            "model": self.model,
+                            "messages": [
+                                *messages,
+                                {"role": "user", "content": "Return only one valid JSON object with your final reply now."},
+                            ],
+                            "response_format": {"type": "json_object"},
+                            "thinking": {"type": "disabled"},
+                            "temperature": MEMORY_TEMPERATURE,
+                            "max_tokens": 2000,
+                        }, timeout=60.0, kind="chat")
+                        nchoices = nudge.get("choices") if isinstance(nudge, dict) else None
+                        nmsg = nchoices[0].get("message") if isinstance(nchoices, list) and nchoices and isinstance(nchoices[0], dict) else None
+                        said = nmsg.get("content") if isinstance(nmsg, dict) else None
+                        if not isinstance(said, str) or not said.strip():
+                            raise TypeError("the answer has no message content")
+                    return parse_act(said, len(events), stickers)
+                raise TypeError("the answer made too many tool rounds")
+            except SpendError:
+                raise
+            except (TypeError, ValueError, ModelError) as error:
+                last = error
+                if pictures:
+                    pictures = []
+                    user = format_chat(room_name, room_topic, events, names, task=task, trigger=trigger,
+                                       bot_user_id=bot_user_id, stickers=stickers, sticker_mood=sticker_mood,
+                                       rooms=rooms, memory=memory, room_facts=room_facts, seen=())
+                    continue
+                break
+        raise ModelError(str(last or "no chat answer"))
 
 
 class Gemini(Model):
@@ -6030,6 +6058,7 @@ class Bot:
         self._call_pause = CALL_PAUSE
         self._follows: list[float] = []
         self._spoke_at: dict[str, float] = {}
+        self._acked_at: dict[str, float] = {}
         self._last_say: dict[str, str] = {}
         self._visits: list[float] = []
         self._told_broke: dict[str, str] = {}
@@ -7064,6 +7093,7 @@ class Bot:
             read["times"] = [*times, now]
             read["rooms"][room_id] = now
             self.store.set_setting("feedback-read", json.dumps(read))
+            self.deliver(room_id, everything=True)
             full_prompt = f"{prompt}\n(Your chat reply just promised: {promised})"[:MAX_PROMPT] if promised else prompt
             with self.gemini.purse.unasked("feedback"):
                 self._answer(room_id, event_id, Call(mode="noticed", prompt=full_prompt), quiet=True)
@@ -7211,9 +7241,14 @@ class Bot:
 
                 def ack_working(_tool: str) -> None:
                     nonlocal acked
+                    now = time.monotonic()
                     if acked or task != "called":
                         return
+                    if now - self._acked_at.get(room_id, -WORKING_ACK_COOLDOWN) < WORKING_ACK_COOLDOWN:
+                        acked = True
+                        return
                     acked = True
+                    self._acked_at[room_id] = now
                     line = str(events[trigger]["body"]) if trigger is not None else ""
                     for alias in sorted(self.config.aliases, key=len, reverse=True):
                         line = line.replace(alias, "")

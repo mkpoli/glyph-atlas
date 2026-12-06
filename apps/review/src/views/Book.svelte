@@ -1,5 +1,5 @@
 <script>
-  import { onMount } from 'svelte'
+  import { untrack } from 'svelte'
   import CopyValue from '../components/CopyValue.svelte'
   import DateMark from '../components/DateMark.svelte'
   import ProductionBadge from '../components/ProductionBadge.svelte'
@@ -10,20 +10,28 @@
   // One book and its pages: the source credit, then a page number per page with its box count, each
   // opening the page on its photo.
   let { bookId = '', initial = null } = $props()
-  let book = $state(initial), error = $state(''), closed = false
+  let book = $state(untrack(() => initial?.id === bookId ? initial : null)), error = $state(''), closed = false
+  let generation = 0
 
-  async function load() {
+  async function load(id = bookId) {
+    const current = ++generation
     error = ''
-    try { const result = await bookRecord(bookId); if (!closed) book = result }
-    catch (failure) { if (!closed) error = failure.message }
+    try { const result = await bookRecord(id); if (!closed && current === generation) book = result }
+    catch (failure) { if (!closed && current === generation) error = failure.message }
   }
 
-  onMount(() => { if (!book) load(); return () => { closed = true } })
+  $effect(() => {
+    const id = bookId
+    closed = false
+    if (id && initial?.id === id) { generation++; book = initial; error = '' }
+    else if (id) { book = null; load(id) }
+    return () => { closed = true }
+  })
 </script>
 
 <section class="explore book">
   <a class="quiet-link" href={localize('/books')}>← {t('books.back')}</a>
-  {#if error}<div class="error-message" role="alert">{error}<button onclick={load}>{t('common.retry')}</button></div>{/if}
+  {#if error}<div class="error-message" role="alert">{error}<button onclick={() => load()}>{t('common.retry')}</button></div>{/if}
   {#if book}
     <header class="book-head">
       <h1 lang="ja">{book.title || book.id}</h1>

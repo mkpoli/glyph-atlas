@@ -30,6 +30,7 @@
   import { needsFormHint, preselectForm, similarForms } from '../lib/lookAlikes.js'
   import { composable, proposed, standing, structureTarget } from '../lib/structures.js'
   import { isDescription } from '../lib/ids.js'
+  import { idsCard } from '../lib/idsCard.js'
   import { chipsOf, groupForms } from '../lib/formOffers.js'
   import { jiboStructureMap } from '../lib/kanaJibo.js'
   import { NO_FORMS, barKey, foldGroups, listedOf } from '../lib/graphemeBar.js'
@@ -216,6 +217,7 @@
     return out
   })
   function openComposer(start = null) {
+    if (disabled || !ready) return
     picking = false
     composing = true
     composeStart = start
@@ -227,6 +229,19 @@
     templateChar = tpl.key
     composeStart = tpl.start
     composeSeq += 1
+  }
+  const composeFrom = start => openComposer(start)
+  function chipCard(form) {
+    const char = typeof form === 'string' ? form : form.char
+    const lang = typeof form === 'string' ? '' : form.lang ?? ''
+    const script = typeof form === 'string' ? '' : form.script ?? ''
+    const oncompose = disabled || !ready ? null : composeFrom
+    if (isDescription(char)) return { text: char, lang, oncompose }
+    if (!composable(char)) return null
+    const stands = structureOf.get(char)
+    const text = (stands?.part ?? stands)?.label ?? ''
+    const meta = [form?.mj, form?.regions].filter(Boolean).join(' · ')
+    return { text, char, script, lang, meta, oncompose }
   }
   // A derived option names how it was made: each substitution of its first route, as made; a
   // registered figure names its sequence and its MJ figure; a regional shape names its regions.
@@ -270,14 +285,16 @@
       {#each likely as item (item.char)}
         {@const form = barByChar.get(item.char)}
         {@const shortcut = keyOf.get(item.char)}
+        {@const cardInfo = chipCard(form ?? item.char)}
         <button type="button" class="form-similar-chip" class:chosen={chosen === item.char} class:current={current === item.char && chosen == null}
           {disabled} aria-pressed={chosen === item.char || (current === item.char && chosen == null)}
           aria-keyshortcuts={shortcut}
           title={similarTitle(item)} aria-label={similarTitle(item)}
+          {@attach cardInfo ? idsCard(cardInfo.text, cardInfo) : idsCard('')}
           onclick={() => choose(item.char)}
           onpointerenter={() => hoveredSimilar = item.char} onpointerleave={() => { if (hoveredSimilar === item.char) hoveredSimilar = null }}
           onfocus={() => hoveredSimilar = item.char} onblur={() => { if (hoveredSimilar === item.char) hoveredSimilar = null }}>
-          <FormText text={item.char} script={form?.script ?? ''} lang={form?.lang ?? ''} /><small aria-hidden="true">{item.count}/{item.total}</small>{#if shortcut}<kbd aria-hidden="true">{shortcut}</kbd>{/if}
+          <FormText text={item.char} script={form?.script ?? ''} lang={form?.lang ?? ''} card={!cardInfo} /><small aria-hidden="true">{item.count}/{item.total}</small>{#if shortcut}<kbd aria-hidden="true">{shortcut}</kbd>{/if}
         </button>
       {/each}
     </div>
@@ -285,7 +302,7 @@
   <div class="form-row copyable" class:captioned>
     <span class="form-label" aria-hidden="true">{t('chips.forms')}</span>
     {#if !ready && failed}<p class="form-unread" role="alert">{t('layers.readError')}<button type="button" class="quiet-link" onclick={() => attempt++}>{t('common.retry')}</button></p>{/if}
-    <FormChips groups={shownGroups} open={shapes} onopen={leaveOpen} {chosen} {current} linked={hoveredSimilar} {disabled} label={whole && !current ? t('corpus.assign.label') : t('quiz.forms.label', { char: written })} title={chipTitle} onchoose={choose}>
+    <FormChips groups={shownGroups} open={shapes} onopen={leaveOpen} {chosen} {current} linked={hoveredSimilar} {disabled} label={whole && !current ? t('corpus.assign.label') : t('quiz.forms.label', { char: written })} title={chipTitle} card={chipCard} oncompose={disabled || !ready ? null : composeFrom} onchoose={choose}>
       {#if !others}<CopyValue value={open ? open.label ?? written : chosen ?? (current || (unassigned ? '' : subject ?? written))} />{/if}
       {#if hidden}<button type="button" class="form-more" aria-expanded={expanded} onclick={() => expanded = !expanded}>{expanded ? '−' : '+'}{hidden}<small>· {t('chips.structure')} {folded.hidden.length}</small></button>{/if}
     </FormChips>
