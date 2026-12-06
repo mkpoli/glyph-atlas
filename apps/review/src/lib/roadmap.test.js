@@ -2,6 +2,15 @@ import { describe, expect, test } from 'bun:test'
 import { STAGES, tally, detailedTally, editionStats, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByVotes } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('Zhejiang Library Zihui has a readable edition label and retains its source link', () => {
+    const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '字彙')
+    const edition = work.editions.find(edition => edition.holder === '浙江圖書館')
+    expect(edition.edition).toBe('浙江圖書館藏刻本')
+    expect(decodeURIComponent(edition.href)).toBe('https://commons.wikimedia.org/wiki/File:ZJLib-6264eb850aa54158f394115f-1_字彙十二集首一卷末一卷韻法直圖一卷；韻法橫圖一卷_第1冊.pdf')
+    expect(edition.credit).toBe('クリス')
+    expect(edition.status).toBe('planned')
+  })
+
   test('Zihui Bu credits the linked Peking University copy and retains published counts', () => {
     const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '字彙補')
     const edition = work.editions.find(edition => edition.href === 'https://archive.org/details/02076801.cn')
