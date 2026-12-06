@@ -5,7 +5,7 @@
   let { oncreated = () => {} } = $props()
 
   const session = useSession()
-  const STAGES = ['dictionaries', 'corpora', 'calligraphy', 'collections', 'miscellanies', 'technical', 'gazetteers']
+  const STAGES = ['dictionaries', 'calligraphy', 'collections', 'miscellanies', 'technical', 'gazetteers']
 
   let url = $state('')
   let checking = $state(false)

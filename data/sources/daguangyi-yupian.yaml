@@ -183,9 +183,9 @@ copies:
         kind: unknown
         evidence: https://kanseki.ioc.u-tokyo.ac.jp/user/query_detail_im.php?nu=148400
   - id: songben
-    of: 欽定四庫全書薈要本
-    printing: 欽定四庫全書薈要本（清乾隆間摛藻堂寫本影印，三十卷，七冊）
-    title: 大廣益會玉篇 三十卷（欽定四庫全書薈要本，七冊）
+    of: Wikimedia Commons 影印本
+    printing: 覆宋本（三十卷，七冊）
+    title: 大廣益會玉篇 三十卷（覆宋本，七冊）
     kind: commons-pdf
     files:
       - 玉篇卷一~卷三.pdf
@@ -196,7 +196,7 @@ copies:
       - 玉篇卷二十二~卷二十五.pdf
       - 玉篇卷二十六~卷三十.pdf
     repository: https://commons.wikimedia.org/wiki/File:玉篇卷一~卷三.pdf
-    attribution: 欽定四庫全書薈要本《大廣益會玉篇》三十卷（摛藻堂寫本影印，Wikimedia Commons 玉篇卷一~卷三–玉篇卷二十六~卷三十）
+    attribution: 覆宋本《大廣益會玉篇》三十卷（Wikimedia Commons 玉篇卷一~卷三–玉篇卷二十六~卷三十）
     licence: PD
     licence_evidence: https://commons.wikimedia.org/wiki/File:玉篇卷一~卷三.pdf
     image_kind: flat-reproduction

@@ -199,7 +199,6 @@ UNIT_ID_PREFIXES = {
     "yp-jin:": "yupian-jin",
     "ph-zhiyuan:": "pianhai-zhiyuan",
     "ph-taihe:": "pianhai-taihe",
-    "ph-chenghua:": "pianhai-chenghua",
     "yayu-naj:": "yayu-zilanguan",
 }
 
@@ -287,7 +286,6 @@ ID_FAMILIES = {
     "yupian-jin": "yupian-jin",
     "pianhai-zhiyuan": "pianhai-zhiyuan",
     "pianhai-taihe": "pianhai-taihe",
-    "pianhai-chenghua": "pianhai-chenghua",
     "yayu-zilanguan": "yayu-zilanguan",
     "codh-tensho": "codh-tensho",
     "nogeoldae-eonhae": "nogeoldae-eonhae",
@@ -673,11 +671,6 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "name": "pianhai-taihe",
         "note": "泰和五音新改併類聚四聲篇（金泰和荊國器刊本，國家圖書館（臺北）藏）headwords aligned against 《篇海字头索引》 "
                 "(scripts/cut_stream_headwords.py --reader pianhai). A label is the index's headword; the print may show a variant of it.",
-    },
-    {
-        "name": "pianhai-chenghua",
-        "note": "成化丁亥重刊改併五音類聚四聲篇海（明成化三年1467重刊本，九冊，北京大學圖書館藏 via Internet Archive 02076727.cn–02076735.cn）"
-                "headwords aligned against 《篇海字头索引》 (scripts/cut_stream_headwords.py --reader pianhai, keep-all-cuts).",
     },
     {
         "name": "yupian-jin",

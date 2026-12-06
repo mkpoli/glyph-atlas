@@ -255,6 +255,7 @@
     </div>
   {/if}
   <div class="form-row copyable" class:captioned>
+    <span class="form-label" aria-hidden="true">{t('chips.forms')}</span>
     {#if !ready && failed}<p class="form-unread" role="alert">{t('layers.readError')}<button type="button" class="quiet-link" onclick={() => attempt++}>{t('common.retry')}</button></p>{/if}
     <FormChips groups={shownGroups} open={shapes} onopen={leaveOpen} {chosen} {current} linked={hoveredSimilar} {disabled} label={whole && !current ? t('corpus.assign.label') : t('quiz.forms.label', { char: written })} title={chipTitle} onchoose={choose}>
       {#if !others}<CopyValue value={open ? open.label ?? written : chosen ?? (current || (unassigned ? '' : subject ?? written))} />{/if}
@@ -330,7 +331,9 @@
   .form-similar-chip kbd{font-family:ui-monospace,monospace;font-size:9px;color:var(--muted)}
   @media(max-width:700px){.form-similar-chip{font-size:17px;padding:5px 8px}.form-similar-chip.chosen{padding:4px 7px}.form-similar-chip kbd{display:none}}
   @media(hover:none) and (pointer:coarse){.form-similar-chip kbd{display:none}}
-  .form-row{display:flex;gap:8px;align-items:flex-start}
+  .form-row{display:flex;gap:12px;align-items:flex-start}
+  .form-label{flex:none;font-size:12px;line-height:1.4;color:var(--muted);padding-top:8px}
+  .form-row.captioned .form-label{padding-top:26px}
   .form-row :global(.copy-value){align-self:center}
   /* A caption stands above each group's chips: the controls beside them keep to the chips' line. */
   .form-row.captioned .form-add{margin-top:20px}

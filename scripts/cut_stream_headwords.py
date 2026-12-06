@@ -53,7 +53,6 @@ from glyph_atlas.schema import (
     Rights,
     Script,
     Unit,
-    UnitRole,
 )
 
 RUN = Path("models/align/runs/collection-v2.yaml")
@@ -74,7 +73,6 @@ class StreamEntry:
     gloss: int
     encoded: bool
     meta: dict
-    role: UnitRole = UnitRole.HEADWORD
 
 
 def read_stream(kind: str, table: Path, edition: str | None = None) -> list[StreamEntry]:
@@ -562,16 +560,9 @@ def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[t
                     url = f"https://commons.wikimedia.org/wiki/Special:FilePath/{quote(fname.replace(' ', '_'))}#page={index + 1}"
                 if len(embedded) == 1:
                     data = document.extract_image(embedded[0][0])
-                    try:
-                        img = Image.open(io.BytesIO(data["image"])).convert("RGB")
-                    except OSError:
-                        pix = document[index].get_pixmap(dpi=150)
-                        data = {"image": pix.tobytes("jpeg"), "ext": "jpg"}
-                        img = Image.open(io.BytesIO(data["image"])).convert("RGB")
                 elif len(embedded) > 1:
                     pix = document[index].get_pixmap(dpi=150)
                     data = {"image": pix.tobytes("jpeg"), "ext": "jpg"}
-                    img = Image.open(io.BytesIO(data["image"])).convert("RGB")
                 else:
                     continue
                 if resolve(url) is None:
@@ -581,7 +572,7 @@ def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[t
                         images.register(scratch, url)
                     finally:
                         scratch.unlink(missing_ok=True)
-                yield leaf_no, url, None, img
+                yield leaf_no, url, None, Image.open(io.BytesIO(data["image"])).convert("RGB")
 
 
 def halves(image: Image.Image, boxes: list[Box], *, gutter_x: float | None = None) -> list[tuple[str, list[Box]]]:
@@ -1191,7 +1182,7 @@ def main() -> int:
         ))
         units.append(Unit(
             id=f"{line_id}:0", document_id=doc_id, page_id=page_id, line_id=line_id, seq=0,
-            box=box, role=entry.role, text_source=entry.char,
+            box=box, text_source=entry.char,
             unicode=f"U+{ord(entry.char):04X}" if entry.encoded else None,
             classification=Classification.IDENTIFIED if entry.encoded else Classification.UNIDENTIFIED,
             script=Script.HAN, method="detect-align", review=ReviewState.MACHINE,

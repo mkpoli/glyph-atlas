@@ -6,7 +6,6 @@
   // round, or put in order of title, and the choice is kept for the next visit.
   import { t, locale } from '../lib/i18n.svelte.js'
   import { number } from '../lib/client.js'
-  import { groupBookHierarchy } from '../lib/bookHierarchy.js'
 
   let { works = [], value = '', onchange = () => {} } = $props()
   let open = $state(false), find = $state(''), root = $state(null), field = $state(null), toggleButton = $state(null), list = $state(null)
@@ -22,15 +21,9 @@
   const titles = $derived(new Intl.Collator(locale(), { numeric: true }))
   const name = work => work.title ?? work.id
   const size = work => work.count ?? work.total
-  const query = $derived(find.trim().toLowerCase())
-  const filtered = $derived(query ? works.filter(work => name(work).toLowerCase().includes(query) || work.id.toLowerCase().includes(query)) : works)
-  const hierarchy = $derived(groupBookHierarchy(filtered, {
-    countOf: size,
-    sortBooks: (a, b) => (reversed ? -1 : 1) * (order === 'title' ? titles.compare(a.title, b.title) : b.count - a.count)
-      || titles.compare(a.title, b.title) || a.key.localeCompare(b.key),
-  }))
-  const versionHasValue = ver => Boolean(value) && ver.volumes.some(vol => vol.id === value)
-  const bookHasValue = book => Boolean(value) && book.versions.some(versionHasValue)
+  const shown = $derived(works.filter(work => name(work).toLowerCase().includes(find.trim().toLowerCase()))
+    .toSorted((a, b) => (reversed ? -1 : 1) * (order === 'title' ? titles.compare(name(a), name(b)) : size(b) - size(a))
+      || titles.compare(name(a), name(b)) || a.id.localeCompare(b.id)))
 
   // Choosing the order in use turns it round.
   function sort(by) {
@@ -78,51 +71,12 @@
           <button aria-pressed={order === by} onclick={() => sort(by)}>{t(`explore.works.order.${by}`)}{#if order === by}<span>{(by === 'title') === reversed ? '↓' : '↑'}</span>{/if}</button>
         {/each}
       </div>
-      <ul class="work-list" bind:this={list}>
+      <ul bind:this={list}>
         <li><button class:chosen={!value} onclick={() => choose(null)}>{t('explore.works.all')}</button></li>
-        {#each hierarchy as book (book.key)}
-          {#if book.standalone}
-            {@const work = book.versions[0].volumes[0].item}
-            <li><button class:chosen={work.id === value} onclick={() => choose(work)} title={work.title ?? work.id}>
-              <span lang="ja">{name(work)}</span><small>{number(size(work))}</small>
-            </button></li>
-          {:else}
-            <li class="work-group-item">
-              <details class="work-book" open={Boolean(query) || bookHasValue(book)}>
-                <summary class="work-summary work-book-summary" title={book.title}>
-                  <span class="work-group-label" lang="ja">{book.title}</span>
-                  <small>{number(book.count)}</small>
-                </summary>
-                <div class="work-book-body">
-                  {#each book.versions as ver (ver.key)}
-                    {#if ver.label}
-                      <details class="work-version" open={Boolean(query) || book.versions.length === 1 || versionHasValue(ver)}>
-                        <summary class="work-summary work-version-summary" title={ver.label}>
-                          <span class="work-group-label" lang="ja">{ver.label}</span>
-                          <small>{number(ver.count)}</small>
-                        </summary>
-                        <ul class="work-volumes">
-                          {#each ver.volumes as vol (vol.id)}
-                            <li><button class:chosen={vol.id === value} onclick={() => choose(vol.item)} title={vol.item.title ?? vol.id}>
-                              <span lang="ja">{vol.label}</span><small>{number(vol.count)}</small>
-                            </button></li>
-                          {/each}
-                        </ul>
-                      </details>
-                    {:else}
-                      <ul class="work-volumes work-volumes-direct">
-                        {#each ver.volumes as vol (vol.id)}
-                          <li><button class:chosen={vol.id === value} onclick={() => choose(vol.item)} title={vol.item.title ?? vol.id}>
-                            <span lang="ja">{vol.label}</span><small>{number(vol.count)}</small>
-                          </button></li>
-                        {/each}
-                      </ul>
-                    {/if}
-                  {/each}
-                </div>
-              </details>
-            </li>
-          {/if}
+        {#each shown as work (work.id)}
+          <li><button class:chosen={work.id === value} onclick={() => choose(work)} title={work.title ?? work.id}>
+            <span lang="ja">{name(work)}</span><small>{number(size(work))}</small>
+          </button></li>
         {:else}
           <li class="work-none">{t('explore.works.none')}</li>
         {/each}
@@ -136,35 +90,17 @@
   .work-toggle{display:flex;align-items:center;gap:14px;max-width:260px;border:0;background:transparent;padding:8px 0;font-size:12px}
   .work-toggle>span:last-child{color:var(--muted)}
   .work-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .work-menu{position:absolute;top:42px;left:0;z-index:8;width:400px;max-width:calc(100vw - 32px);padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--surface);box-shadow:0 14px 40px var(--shadow-soft)}
+  .work-menu{position:absolute;top:42px;left:0;z-index:8;width:360px;max-width:calc(100vw - 32px);padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--surface);box-shadow:0 14px 40px var(--shadow-soft)}
   .work-menu input{width:100%;font-size:13px;padding:9px 10px}
   .work-order{display:flex;gap:4px;margin-top:8px}
   .work-menu .work-order button{width:auto;gap:4px;padding:4px 8px;font-size:11px;color:var(--muted)}
   .work-menu .work-order button[aria-pressed="true"]{background:var(--accent-light);color:var(--accent)}
-  .work-list{list-style:none;margin:8px 0 0;padding:0;max-height:380px;overflow:auto}
-  .work-menu button{display:flex;align-items:baseline;gap:12px;width:100%;border:0;border-radius:5px;background:transparent;padding:7px 10px;text-align:left;font-size:13px}
+  .work-menu ul{list-style:none;margin:8px 0 0;padding:0;max-height:340px;overflow:auto}
+  .work-menu button{display:flex;align-items:baseline;gap:12px;width:100%;border:0;border-radius:5px;background:transparent;padding:8px 10px;text-align:left;font-size:13px}
   .work-menu button:hover,.work-menu button.chosen{background:var(--accent-light);color:var(--accent)}
   .work-menu li button span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .work-menu small{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;flex-shrink:0}
-  .work-summary{list-style:none;display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:5px;cursor:pointer;font-size:13px;user-select:none}
-  .work-summary::-webkit-details-marker{display:none}
-  .work-summary:hover{background:var(--accent-light);color:var(--accent)}
-  .work-summary::before{content:'';flex:none;width:10px;height:10px;background:currentColor;color:var(--muted);mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.25 6 7.75l3.5-3.5' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.25 6 7.75l3.5-3.5' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;transform:rotate(-90deg)}
-  details[open]>.work-summary::before{transform:rotate(0deg)}
-  .work-book-summary{font-weight:500}
-  .work-version-summary{font-size:12px;color:var(--ink-soft);padding:6px 10px 6px 22px}
-  .work-group-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .work-volumes{list-style:none;margin:0;padding:0 0 4px 28px}
-  .work-volumes-direct{padding-left:18px}
-  .work-volumes button{padding:5px 10px;font-size:12px}
+  .work-menu small{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
   .work-none{padding:10px;font-size:12px;color:var(--muted)}
-  @media(prefers-reduced-motion:no-preference){
-    .work-summary::before{transition:transform .16s ease}
-    @supports(interpolate-size:allow-keywords){
-      .work-book::details-content,.work-version::details-content{interpolate-size:allow-keywords;block-size:0;overflow:clip;contain:layout;transition:block-size .18s ease,content-visibility .18s allow-discrete}
-      .work-book[open]::details-content,.work-version[open]::details-content{block-size:auto}
-    }
-  }
   /* On a narrow screen the control may start a line or end one, so the menu spans the toolbar, under the button. */
   @media(max-width:700px){.work-menu .work-order button{padding:9px 12px;font-size:12px}.work-control{position:static;padding-left:12px}.work-toggle{max-width:160px;font-size:11px}.work-menu{top:auto;left:0;right:0;width:auto;max-width:none;margin-top:6px}}
 </style>
