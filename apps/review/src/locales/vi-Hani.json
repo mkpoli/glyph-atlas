@@ -511,6 +511,8 @@
   "books.export": "索引",
   "books.export.tsv": "載TSV索引",
   "books.export.json": "載JSON索引",
+  "books.export.zip": "載圖象索引ZIP",
+  "books.export.cancel": "止載ZIP",
   "books.explore": "看字形",
   "pages.box.chosen": "𡨸：",
   "pages.box.close": "㨂",

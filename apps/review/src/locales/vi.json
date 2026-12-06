@@ -510,6 +510,8 @@
   "books.export": "Chỉ mục",
   "books.export.tsv": "Tải chỉ mục TSV",
   "books.export.json": "Tải chỉ mục JSON",
+  "books.export.zip": "Tải ZIP ảnh và chỉ mục",
+  "books.export.cancel": "Hủy tải ZIP",
   "books.explore": "Xem mặt chữ",
   "pages.box.chosen": "Chữ:",
   "pages.box.close": "Đóng",

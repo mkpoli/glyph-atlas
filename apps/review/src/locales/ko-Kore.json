@@ -530,6 +530,8 @@
   "books.export": "索引",
   "books.export.tsv": "TSV 索引 下載",
   "books.export.json": "JSON 索引 下載",
+  "books.export.zip": "畫像·索引 ZIP 下載",
+  "books.export.cancel": "ZIP 下載 取消",
   "books.explore": "字形 閱覽",
   "pages.box.chosen": "文字:",
   "pages.box.close": "닫기",
