@@ -2289,3 +2289,16 @@ def test_pack_corpus_images_repacks_external_crops_and_publishes_with_media(monk
     capsys.readouterr()
     run(publish, monkeypatch, tmp_path / "repack" / "records.sqlite")
     assert "nothing changed" in capsys.readouterr().out
+
+
+def test_crop_runs_uses_run_second_index_even_for_100_id_batch():
+    import publish
+
+    db = sqlite3.connect(":memory:")
+    schema = Path(__file__).resolve().parents[1] / "apps/cloudflare/migrations-atlas-runs/0001_init.sql"
+    db.executescript(schema.read_text())
+    ids_sql = ",".join(str(i) for i in range(1, 101))
+    plan = [row[3] for row in db.execute(f"EXPLAIN QUERY PLAN {publish.CROP_RUNS.format(ids=ids_sql)}")]
+    assert any("INDEX run_second" in line for line in plan), plan
+    assert not any("PRIMARY KEY (size=?)" in line or "SCAN runs" in line for line in plan), plan
+
