@@ -946,6 +946,15 @@ describe('the queries', () => {
     const exprMatches = browseStyleSql.match(new RegExp(STYLE_GROUP_EXPR.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')) ?? [];
     expect(exprMatches).toHaveLength(3);
 
+    const needsCost = (sql: string) => /CREATE\s+(?:UNIQUE\s+)?INDEX\b[\s\S]*?\bON\s+(?:["`[]?(?:crops|runs)["`\]]?)(?![\w$])/i.test(sql);
+    const hasCost = (sql: string) => /--\s*cost:\s*[^\n]*\d[\d.,kKmM]*[^\n]*\$\d/i.test(sql);
+
+    expect(needsCost('CREATE INDEX x ON "crops"(shuffle);')).toBe(true);
+    expect(needsCost('CREATE INDEX x ON [runs](first);')).toBe(true);
+    expect(needsCost('CREATE INDEX x ON books(key);')).toBe(false);
+    expect(hasCost('-- cost:')).toBe(false);
+    expect(hasCost('-- cost: ~681k rows ($0.68)')).toBe(true);
+
     for (const dirName of ['migrations-atlas', 'migrations-atlas-runs'] as const) {
       const dir = new URL(`../../${dirName}/`, import.meta.url);
       for (const file of readdirSync(dir).filter(f => /^\d{4}_.*\.sql$/.test(f)).sort()) {
@@ -953,8 +962,8 @@ describe('the queries', () => {
         if (dirName === 'migrations-atlas' && num <= 31) continue;
         if (dirName === 'migrations-atlas-runs' && num <= 1) continue;
         const sql = readFileSync(new URL(file, dir), 'utf8');
-        if (/CREATE\s+(?:UNIQUE\s+)?INDEX\b[\s\S]*?\bON\s+(?:crops|runs)\b/i.test(sql)) {
-          expect(sql, `${dirName}/${file} creates an index on crops/runs without a -- cost: estimate`).toMatch(/--\s*cost:/i);
+        if (needsCost(sql)) {
+          expect(hasCost(sql), `${dirName}/${file} creates an index on crops/runs without a -- cost: row/dollar estimate`).toBe(true);
         }
       }
     }
