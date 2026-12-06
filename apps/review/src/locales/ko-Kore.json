@@ -957,6 +957,7 @@
   "grapheme.change": "字素 바꾸기",
   "grapheme.readAs": "{char}, {grapheme}(으)로 읽음",
   "form.ids.compose": "IDS로 쓰기",
+  "form.ids.createFrom": "이것으로 IDS 만들기",
   "form.ids.start": "旣存 글자에서 始作",
   "form.ids.start.load": "불러오기",
   "form.ids.start.shapes": "{char}의 構成 記述",

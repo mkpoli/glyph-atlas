@@ -994,6 +994,7 @@
   "grapheme.change": "字種を変更",
   "grapheme.readAs": "{char}を{grapheme}と読む",
   "form.ids.compose": "IDSで書く",
+  "form.ids.createFrom": "これからIDSを作る",
   "form.ids.start": "既存の字から始める",
   "form.ids.start.load": "読み込む",
   "form.ids.start.shapes": "{char}の構成記述",
