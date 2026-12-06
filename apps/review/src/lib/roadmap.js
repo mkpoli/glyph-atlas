@@ -149,6 +149,21 @@ export const STAGES = [
     { title: '經典釋文', by: '陸德明', editions: [] },
     { title: '一切經音義', by: '玄應', editions: [] },
     { title: '一切經音義', by: '慧琳', editions: [] },
+    { title: '說文解字', by: '許慎', credit: 'Kushim Jiang', editions: [
+      { edition: '同治十二年（1873）番禺陳昌治校刊本', holder: '京都大学人文科学研究所', book: '說文解字', source: 'codh-tensho:TE00039', credit: 'mkpoli', status: 'published' },
+      { edition: '同治十二年（1873）番禺陳昌治校刊本（十五卷）', holder: NLC, href: commons('NLC892-312002098744-312888 說文解字 十五卷 第1冊.pdf'), credit: '玄晖allen', status: 'planned' },
+      { edition: '大徐本 額勒布舊藏宋本', holder: '', credit: '玄晖allen', status: 'planned' },
+      { edition: '唐寫本說文解字木部箋異（光緒十三年長洲張氏儀許廬刊本，ホ04 00621 0002）', holder: WUL, credit: '玄晖allen', status: 'underway' },
+      { edition: '唐寫本說文解字木部箋異（莫友芝箋異）', holder: NCL, href: commons('NCL-00958 唐寫本說文解字木部箋異.pdf'), credit: 'NGWU YOH', status: 'planned' }] },
+    { title: '說文解字繫傳', by: '徐鍇', credit: '玄晖allen', editions: [
+      { edition: '小徐本 述古堂抄本前三十卷配殘宋本後十卷', holder: '', status: 'planned' },
+      { edition: '說文解字繫傳通釋四十卷', holder: '國立公共資訊圖書館', href: commons('NLPI-31120002350113 說文解字繫傳通釋(一); 40卷.pdf'), status: 'planned' }] },
+    { title: '重刊許氏說文解字五音韻譜', by: '李燾', credit: '玄晖allen', editions: [
+      { edition: '宋刻元明遞修本（中國書店藏）', holder: '中國書店', status: 'planned' },
+      { edition: '重刊許氏說文解字五音韻譜（十二卷）', holder: PKU, href: commons('CADAL02046041 重刊許氏說文解字五音韻譜（一）.djvu'), status: 'planned' }] },
+    { title: '說文解字韻譜', by: '徐鍇', credit: '玄晖allen', editions: [
+      { edition: '十卷本 康熙五十五年（1716）常熟陸琪抄本', holder: NCL, status: 'planned' },
+      { edition: '說文解字韻譜十卷', holder: NLC, href: commons('NLC892-002278579-313682 說文解字韻譜 十卷 第1冊.pdf'), status: 'planned' }] },
     { title: '干祿字書', by: '顏元孫', editions: [
       { edition: '干祿字書一卷刻本', holder: NDL, href: commons('NDL2539641 干祿字書1卷.pdf'), source: 'ganlu-zishu-ndl', status: 'published' }] },
     { title: '五經文字', by: '張參', editions: [
