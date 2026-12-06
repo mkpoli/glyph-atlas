@@ -145,6 +145,7 @@ def test_import_kandian_zip_aligns_and_filters(tmp_path: Path) -> None:
     lines = list(tables.read(out_dir / "lines.parquet", Line))
     units = list(tables.read(out_dir / "units.parquet", Unit))
     assert docs[0].id == "yayu-zilanguan:1"
+    assert docs[0].title == "雅余 雅余１（明萬曆二十五年滋蘭館刊本，內閣文庫藏）"
     assert pages[0].image == "https://example.org/img/1.jpg"
     assert len(lines) == 1
     assert units[0].unicode == "U+96C5"
