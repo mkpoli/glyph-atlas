@@ -79,9 +79,9 @@ export const STAGES = [
       { edition: '明宣德六年（1431）清江書堂刊本', holder: NDL, href: ndl(2592019), source: 'yupian-ming', status: 'published' },
       { edition: '明宣德十年（1435）圓沙書院覆元泰定二年刊本（三十卷，八冊）', holder: NCL, href: commons('NCL-00969 大廣益會玉篇.pdf'), status: 'planned' },
       { edition: '明正德十四年（1519）詹氏進德堂刊後代修補本（三十卷，四冊）', holder: NCL, href: commons('NCL-00970 大廣益會玉篇.pdf'), status: 'planned' },
-      { edition: '明司禮監刊本（三十卷，十冊）', holder: NCL, href: commons('NCL-00971 大廣益會玉篇.pdf'), status: 'planned' }] },
+      { edition: '明司禮監刊本（三十卷，十冊）', holder: NCL, href: commons('NCL-00971 大廣益會玉篇.pdf'), status: 'underway' }] },
     { title: '類篇', by: '司馬光等', credit: '千千结', editions: [
-      { edition: '明鈔本', holder: NPM, credit: 'クリス', status: 'planned' },
+      { edition: '明鈔本（故善014139-014145）', holder: NPM, credit: 'クリス', status: 'underway' },
       { edition: '清初毛氏汲古閣影宋抄本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY100362 類篇 宋司馬光等撰 清初毛氏汲古閣影宋抄本.pdf'), source: 'leipian-zhsy', status: 'published' },
       { edition: '清康熙四十五年（1706）揚州詩局刻本', holder: '天津圖書館', href: commons('NLC892-GBZX0301012293-286461 類篇四十五卷 十卷 第1冊.pdf'), source: 'leipian-qing', credit: '玄晖allen', status: 'published' },
       { edition: '清康熙四十五年（1706）揚州詩局刻本（二十四冊）', holder: NAJ, href: commons('NAJDA-278-0093_類篇1.pdf'), source: 'leipian-naj', status: 'published' },
@@ -107,7 +107,7 @@ export const STAGES = [
       { edition: '原本廣韻（四庫全書本，五卷）', holder: '', href: commons('原本廣韻卷一.pdf'), source: 'guangyun-siku', status: 'published' }] },
     { title: '集韻', by: '丁度等', credit: '千千结', editions: [
       { edition: '宋刻本（中華再造善本影印）', holder: NLC, href: commons('ZHSY000075 集韻十卷 (宋)丁度等 撰 宋刻本.pdf'), source: 'jiyun-song', status: 'published' },
-      { edition: '宋刻金州本', holder: '宮内庁書陵部', credit: 'クリス', status: 'planned' },
+      { edition: '宋刻金州本', holder: '宮内庁書陵部', href: 'https://db2.sido.keio.ac.jp/kanseki/bib_detail?bibid=006679', credit: 'クリス', status: 'planned' },
       { edition: '清影宋抄本', holder: '天一閣博物院', href: commons('Tianyige-330000-1705-0000003 集韻十卷 宋丁度等脩定 清影宋抄本.pdf'), source: 'jiyun-tianyige', credit: '玄晖allen', status: 'published' },
       { edition: '清康熙四十五年（1706）揚州使院刊本', holder: WUL, href: commons('WUL-ho04_00021 集韻 01.pdf'), source: 'jiyun-wul', credit: '玄晖allen', status: 'published' },
       { edition: '清康熙四十五年（1706）揚州使院刊本', holder: NCL, href: commons('NCL-01074 01 集韻.pdf'), source: 'jiyun-qing', status: 'published' }] },
@@ -169,7 +169,7 @@ export const STAGES = [
       { edition: '明刊清印本（十四冊）', holder: NAJ, href: commons('NAJDA-278-0100_字彙1.pdf'), source: 'zihui-naj', status: 'published' },
       { edition: '天明七年（1787）和刻本（十四冊）', holder: NAJ, href: commons('NAJDA-278-0094_字彙1.pdf'), source: 'zihui-edo', status: 'published' },
       { edition: '十四冊（請求番号 経047-0007）', holder: NAJ, href: naj(1070075), credit: '小隹', status: 'planned' },
-      { edition: '浙江圖書館藏刻本（6264eb850aa54158f394115f）', holder: '浙江圖書館', href: commons('ZJLib-6264eb850aa54158f394115f-1 字彙十二集首一卷末一卷韻法直圖一卷；韻法橫圖一卷 第1冊.pdf'), credit: 'クリス', status: 'planned' }] },
+      { edition: '明萬曆四十三年（1615）刻本（十四冊，善000851）', holder: '浙江圖書館', href: commons('ZJLib-6264eb850aa54158f394115f-1 字彙十二集首一卷末一卷韻法直圖一卷；韻法橫圖一卷 第1冊.pdf'), credit: 'クリス', status: 'planned' }] },
     { title: '正字通', by: '張自烈', credit: '千千结', editions: [
       { edition: '清白鹿書院刊本', holder: NAJ, href: commons('NAJDA-278-0124_正字通1.pdf'), source: 'zhengzitong-naj', status: 'published' },
       { edition: '清畏堂刊本 康熙二十四年（1685）序', holder: HYL, href: harvard(4322345), source: 'zhengzitong-hyl', status: 'published' },
