@@ -136,9 +136,9 @@ def test_import_kandian_zip_aligns_and_filters(tmp_path: Path) -> None:
     assert stats["documents"] == 1
     assert stats["pages"] == 1
     assert stats["lines"] == 1
-    assert stats["units"] == 1
+    assert stats["units"] == 2
     assert stats["sift_aligned"] == 1
-    assert stats["skipped_low_conf"] == 1
+    assert stats["low_confidence"] == 1
 
     docs = list(tables.read(out_dir / "documents.parquet", Document))
     pages = list(tables.read(out_dir / "pages.parquet", Page))
@@ -148,6 +148,11 @@ def test_import_kandian_zip_aligns_and_filters(tmp_path: Path) -> None:
     assert pages[0].image == "https://example.org/img/1.jpg"
     assert len(lines) == 1
     assert units[0].unicode == "U+96C5"
+    assert units[0].classification.value == "identified"
+    assert units[1].unicode is None
+    assert units[1].text_source == "餘"
+    assert units[1].classification.value == "ambiguous"
+    assert units[1].meta["low_confidence"] is True
     # [100, 40, 160, 100] in 2x-upscaled crop [50:, 30:] -> [100, 50, 130, 80] in NAJ coords (w=30, h=30)
     assert abs(units[0].box.x - 100) <= 4
     assert abs(units[0].box.y - 50) <= 4

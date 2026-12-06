@@ -348,7 +348,7 @@ def import_kandian_zip(
         units: list[Unit] = []
         sift_aligned = 0
         fallback_aligned = 0
-        skipped_low_conf = 0
+        low_confidence = 0
 
         doc_ids_by_vol = {i + 1: doc.id for i, doc in enumerate(documents)}
 
@@ -394,20 +394,30 @@ def import_kandian_zip(
                 line_units: list[Unit] = []
                 for char_idx, word in enumerate(raw_words):
                     ch = str(word.get("text") or "").strip()
-                    if len(ch) != 1 or ch in PUNCTUATION_CHARS:
-                        continue
-                    conf = float(word.get("confidence") or 0.0)
-                    det_conf = float(word.get("det_confidence") or 0.0)
-                    if conf < min_confidence or det_conf < min_det_confidence:
-                        skipped_low_conf += 1
+                    if len(ch) == 1 and ch in PUNCTUATION_CHARS:
                         continue
                     box = map_rect(mat, word.get("position") or [], ap.width, ap.height)
                     if box is None:
                         continue
-                    script = refs.script_of(ch)
-                    if script is Script.UNKNOWN:
-                        script = Script.HAN
+                    conf = float(word.get("confidence") or 0.0)
+                    det_conf = float(word.get("det_confidence") or 0.0)
+                    is_confident = len(ch) == 1 and conf >= min_confidence and det_conf >= min_det_confidence
+                    if is_confident:
+                        unicode_val: str | None = f"U+{ord(ch):04X}"
+                        classification = Classification.IDENTIFIED
+                        script = refs.script_of(ch)
+                        if script is Script.UNKNOWN:
+                            script = Script.HAN
+                    else:
+                        low_confidence += 1
+                        unicode_val = None
+                        classification = Classification.AMBIGUOUS if ch else Classification.UNIDENTIFIED
+                        script = refs.script_of(ch[0]) if ch else Script.HAN
+                        if script is Script.UNKNOWN:
+                            script = Script.HAN
                     meta: dict[str, Any] = {"kandian_page": ap.page_no}
+                    if not is_confident:
+                        meta["low_confidence"] = True
                     choices = str(word.get("choices") or "").strip()
                     if choices:
                         meta["kandian_choices"] = choices
@@ -421,9 +431,9 @@ def import_kandian_zip(
                             box=box,
                             kind=UnitKind.CHAR,
                             granularity="char",
-                            text_source=ch,
-                            unicode=f"U+{ord(ch):04X}",
-                            classification=Classification.IDENTIFIED,
+                            text_source=ch or None,
+                            unicode=unicode_val,
+                            classification=classification,
                             script=script,
                             method="import",
                             confidence=Confidence(
@@ -466,7 +476,7 @@ def import_kandian_zip(
         "units": len(units),
         "sift_aligned": sift_aligned,
         "fallback_aligned": fallback_aligned,
-        "skipped_low_conf": skipped_low_conf,
+        "low_confidence": low_confidence,
     }
 
 

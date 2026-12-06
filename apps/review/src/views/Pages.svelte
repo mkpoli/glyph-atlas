@@ -1,6 +1,5 @@
 <script>
   import { onMount, tick, untrack } from 'svelte'
-  import DrawnBoxDialog from '../components/DrawnBoxDialog.svelte'
   import ReferenceGlyph from '../components/ReferenceGlyph.svelte'
   import SourceCredit from '../components/SourceCredit.svelte'
   import CopyValue from '../components/CopyValue.svelte'
@@ -14,7 +13,12 @@
   // for its character. `focus` is a crop the page opens on, marked and centred. `initial` is the page
   // as the server rendered it, shown at once.
   let { pageId = '', focus = '', initial = null, inspect } = $props()
-  let data = $state(null), error = $state(''), notice = $state('')
+  const first = untrack(() => initial?.id === pageId ? initial : null)
+  let data = $state(first), error = $state(''), notice = $state('')
+  // Hold sidebar crop thumbnails back until the main page photo finishes (or times out), so dozens of
+  // tiny thumbnails do not starve the primary page photo over HTTP/2.
+  let thumbsReady = $state(Boolean(first && !first.image_url))
+  let pageImg = $state(null)
   let stage = $state(null), list = $state(null), scale = $state(1), tx = $state(0), ty = $state(0), fitted = 1
   let drawing = $state(false), draft = $state(null), busy = $state(false), open = $state(null)
   let drag = null, closed = false, generation = 0
@@ -148,8 +152,23 @@
   $effect(() => {
     const id = pageId
     closed = false
-    if (id && initial?.id === id) { generation++; data = initial; drawing = false; tick().then(() => { if (!closed) { fit(); centreFocus() } }) }
-    else if (id) { data = null; drawing = false; loadPage(id) }
+    if (id && initial?.id === id) {
+      generation++
+      data = initial; drawing = false; thumbsReady = !initial.image_url
+      tick().then(() => { if (!closed) { fit(); centreFocus() } })
+    } else if (id) {
+      data = null; drawing = false; thumbsReady = false; loadPage(id)
+    }
+  })
+  // If the main page photo is already cached/loaded on hydrate, or stalled on an external IIIF server,
+  // release sidebar thumbnails without waiting forever.
+  $effect(() => {
+    const page = data
+    if (!page || thumbsReady) return
+    if (!page.image_url) { thumbsReady = true; return }
+    if (pageImg?.complete && pageImg.getAttribute('src') === page.image_url) { thumbsReady = true; return }
+    const timer = setTimeout(() => { thumbsReady = true }, 2000)
+    return () => clearTimeout(timer)
   })
   // Another crop of the same page opens on it without reloading the page.
   $effect(() => {
@@ -209,7 +228,7 @@
            onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={() => { drag = null; draft = null }}>
         <!-- A page with no photo is a blank sheet of its size, its boxes where they stand on it. -->
         <div class="page-sheet" class:blank={!data.image_url} style="width:{data.width}px;height:{data.height}px;transform:translate({tx}px,{ty}px) scale({scale})">
-          {#if data.image_url}<img src={data.image_url} alt={t('pages.photoAlt', { number: data.seq + 1 })} draggable="false" />{/if}
+          {#if data.image_url}<img bind:this={pageImg} src={data.image_url} alt={t('pages.photoAlt', { number: data.seq + 1 })} draggable="false" fetchpriority="high" decoding="async" onload={() => thumbsReady = true} onerror={() => thumbsReady = true} />{/if}
           <svg viewBox="0 0 {data.width} {data.height}" aria-hidden="true">
             {#each data.units as unit (unit.id)}
               {#if unit.box}
@@ -230,7 +249,7 @@
           <ul>
             {#each data.units as unit (unit.id)}
               <li><button onclick={() => choose(unit)} class:manual={onPage(unit) && !unit.proposed} class:proposed={unit.proposed} class:focused={unit.id === focus}>
-                <span class="box-glyph">{#if unit.image}<img src={unit.image} alt="" loading="lazy" />{:else if unit.character}<ReferenceGlyph char={unit.character} code_point={unit.code_point ?? ''} size="sm" />{:else}<span class="box-none">?</span>{/if}</span>
+                <span class="box-glyph" style:background={unit.tone ?? undefined}>{#if unit.image && thumbsReady}<img src={unit.image} alt="" loading="lazy" decoding="async" fetchpriority="low" />{:else if !unit.image && unit.character}<ReferenceGlyph char={unit.character} code_point={unit.code_point ?? ''} size="sm" />{:else if !unit.image}<span class="box-none">?</span>{/if}</span>
                 <span class="box-name">{unitLabel(unit)}</span>
                 <small>{origin(unit)}</small>
               </button></li>
@@ -241,7 +260,7 @@
     </div>
   {:else if !error}<p class="find-count" role="status">{t('pages.loading')}</p>{/if}
 </section>
-{#if open && data}<DrawnBoxDialog unit={open} page={data} close={() => open = null} {changed} />{/if}
+{#if open && data}{#await import('../components/DrawnBoxDialog.svelte') then { default: DrawnBoxDialog }}<DrawnBoxDialog unit={open} page={data} close={() => open = null} {changed} />{/await}{/if}
 {#if notice}<div class="save-toast" role="status">✓ {notice}</div>{/if}
 
 <style>

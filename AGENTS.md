@@ -8,3 +8,12 @@ When adding a book or corpus to Glyph Atlas, keep every cut—including low-conf
 - Leaving a doubtful crop unlabelled (blank) is always preferable to omitting the crop.
 - Glyph Atlas has a dedicated on-site review system for correcting errors and supports batch relabelling and recuts as models and infrastructure improve; an omitted cut can never be reviewed or corrected.
 - Automated checks (`han2ids`, visual similarity, posterior scores) belong in metadata, confidence scores, or review flags—never as a gate that deletes crops from a book's dataset.
+
+## Mandatory UI PR screenshot gate
+
+Never report a PR with visible UI changes as ready without capturing, inspecting, and embedding 2x light and dark screenshots:
+
+- Start a local preview via `devrun bunx vite preview --host 127.0.0.1 --port <free-port>` and capture 2x (`deviceScaleFactor: 2`) light and dark PNGs using `apps/review/tools/browser.mjs` against real or realistic live-shaped API responses.
+- Inspect every captured PNG directly (read the image) and fix any visual or data defects before pushing; do not leave screenshots as an unchecked gap.
+- Push the verified PNGs to the orphan `pr-assets` branch under `pr-<n>/` (off the feature branch) and embed `https://github.com/mkpoli/glyph-atlas/raw/pr-assets/pr-<n>/...` in the PR description.
+- Stop the `devrun` server cleanly (`devrun stop <port>`) once capture is done.

@@ -116,20 +116,86 @@ describe('roadmap stats', () => {
       '改併五音集韻',
       '古今韻會舉要',
       '新校經史海篇直音',
+      '翰林重攷字義韻律大版海篇',
+      '海篇羣玉',
+      '重校古本五音類聚四聲切韻直音海篇大全',
+      '刻太古遺蹤海篇集韻大全',
+      '玉堂釐正字義韻律海篇心鏡',
+      '翰林筆削字義韻律鰲頭海篇心鏡',
+      '鼎鍥木天考正鼇頭海篇栖鵠',
+      '鼎刻台閣攷正遵古韻律海篇大成',
+      '新鍥閣老台山葉先生訂釋龍頭切韻海篇心鏡',
       '直音篇',
       '併音連聲韻學集成',
       '古俗字略',
       '合併字學篇韻便覽',
+      '音韻正訛',
+      '書學正韻',
+      '同文備考',
+      '古文奇字',
+      '俗書刊誤',
+      '字義總略',
+      '音韻日月燈',
+      '字韻合璧',
+      '字孳補',
+      '古今韻略',
+      '古今通韻',
       '字彙',
       '正字通',
+      '方言疏證',
+      '駢雅訓纂',
+      '說文長箋',
+      '說文通詁',
+      '說文解字攷異',
+      '說文解字注',
     ])
 
     const yupian = dictionaries.find(w => w.title === '大廣益會玉篇')
     expect(yupian.editions.find(e => e.source === 'yupian-shoryobu').credit).toBe('玄晖allen')
+    expect(yupian.editions.find(e => e.edition === '宋刊本（殘本）').credit).toBe('千千结')
     expect(yupian.editions.find(e => e.source === 'yupian-zecuntang').credit).toBe('玄晖allen')
     expect(yupian.editions.find(e => e.source === 'yupian-songben').credit).toBeUndefined()
 
     const gyujang = dictionaries.find(w => w.title === '奎章全韻')
     expect(gyujang.credit).toBe('Misura')
+    expect(gyujang.editions.some(e => e.holder === '國家圖書館（臺北）')).toBe(true)
+
+    const chongjiao = dictionaries.find(w => w.title === '重校經史海篇直音')
+    expect(chongjiao.credit).toBe('玄晖allen')
+    expect(chongjiao.editions[0].holder).toBe('浙江圖書館')
+
+    const quanbu = dictionaries.find(w => w.title === '重校全補海篇直音')
+    expect(quanbu.credit).toBe('玄晖allen')
+    expect(quanbu.editions[0].holder).toBe('浙江圖書館')
+
+    const yinyun = dictionaries.find(w => w.title === '音韻正訛')
+    expect(yinyun.credit).toBe('千千结')
+    expect(yinyun.editions[0].credit).toBe('玄晖allen')
+
+    const technical = STAGES.find(s => s.key === 'technical').works
+    const chem = technical.find(w => w.title === '中國化學會歐洲支會記錄')
+    expect(chem.credit).toBe('MethylOrange')
+    expect(chem.editions[0].credit).toBe('玄晖allen')
+    expect(chem.editions[0].holder).toBe('中國國家圖書館')
+
+    const pianhai = dictionaries.find(w => w.title === '改併五音類聚四聲篇海')
+    expect(pianhai.editions.some(e => e.edition.includes('故善004077-004086') && e.status === 'underway')).toBe(true)
+    expect(pianhai.editions.some(e => e.edition.includes('故善012372-012376'))).toBe(true)
+    expect(pianhai.editions.some(e => e.holder === '京都大学人文科学研究所' && e.edition.includes('1515'))).toBe(true)
+
+    const jiyun = dictionaries.find(w => w.title === '集韻')
+    expect(jiyun.editions.some(e => e.edition === '宋刻金州本' && e.credit === 'クリス')).toBe(true)
+
+    const wuyin = dictionaries.find(w => w.title === '改併五音集韻')
+    expect(wuyin.editions.some(e => e.edition.includes('故善012377-012381') && e.holder === '國立故宮博物院')).toBe(true)
+
+    const kangxi = dictionaries.find(w => w.title === '康熙字典')
+    expect(kangxi.editions.find(e => e.source === 'kangxi-zidian-wul').edition).toContain('清坊刻本')
+    expect(kangxi.editions.some(e => e.edition.includes('A02130') && e.credit === 'クリス')).toBe(true)
+
+    const miscellanies = STAGES.find(s => s.key === 'miscellanies').works
+    const bapu = miscellanies.find(w => w.title === '八譜')
+    expect(bapu.credit).toBe('MethylOrange')
+    expect(bapu.editions[0].holder).toBe('静嘉堂文庫')
   })
 })

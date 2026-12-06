@@ -2,6 +2,7 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "glyph-atlas",
   "main": "src/entry.js",
+  "minify": true,
   "account_id": "5e6d5236e83c2395b253db1ec8e28a3e",
   "compatibility_date": "2026-09-22",
   "compatibility_flags": ["nodejs_compat"],

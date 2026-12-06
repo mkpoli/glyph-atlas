@@ -1,19 +1,60 @@
 <script>
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { replaceState } from '$app/navigation'
   import { page } from '$app/state'
   import DateMark from '../components/DateMark.svelte'
   import ProductionBadge from '../components/ProductionBadge.svelte'
   import SourceCredit from '../components/SourceCredit.svelte'
   import { bookList } from '../lib/pages.js'
-  import { groupBookHierarchy } from '../lib/bookHierarchy.js'
-  import { t, localize } from '../lib/i18n.svelte.js'
+  import { bookMatchesQuery, groupGenreHierarchy, roadmapWorkAnchor } from '../lib/bookHierarchy.js'
+  import { t, locale, localize } from '../lib/i18n.svelte.js'
+  const genreLabel = key => key === 'other' ? t('books.genre.other') : t(`roadmap.stage.${key}`)
+  const itemHref = item => item.has_pages === false
+    ? localize('/') + '?' + new URLSearchParams({ work: item.id })
+    : localize('/books/' + encodeURIComponent(item.id))
+  const roadmapStageHref = key => localize('/roadmap') + '#stage-' + encodeURIComponent(key)
+  const roadmapWorkHref = title => localize('/roadmap') + '#' + encodeURIComponent(roadmapWorkAnchor(title))
   // The books of the dataset, found by what a reader knows of one: a word of its title, holder,
-  // shelfmark, genre or date. Choosing a book opens its pages.
-  let { initialQuery = '' } = $props()
-  let find = $state(initialQuery), books = $state([]), total = $state(0), loading = $state(true), error = $state('')
+  // corpus, shelfmark, genre or date. Choosing a book opens its pages.
+  let { initialQuery = '', initial = null } = $props()
+  const CATALOGUE_LIMIT = 5000
+  const CORPUS_BATCH = 50
+  const ORDERS = ['count', 'title']
+
+  const first = untrack(() => initial)
+  let find = $state(untrack(() => initialQuery)), books = $state(first?.books ?? []), total = $state(first?.total ?? 0), loading = $state(!first), error = $state('')
+  let activeGenre = $state(''), order = $state('count'), reversed = $state(false)
+  let collapsedGenres = $state(new Set()), corpusLimits = $state({})
   let answered = 0, closed = false, timer
-  const hierarchy = $derived(groupBookHierarchy(books, { countOf: b => b.box_count ?? 0 }))
+
+  const titles = $derived(new Intl.Collator(locale(), { numeric: true }))
+  const query = $derived(find.trim())
+  const filteredBooks = $derived(query ? books.filter(b => bookMatchesQuery(b, query)) : books)
+  const sortBooks = $derived((a, b) => (reversed ? -1 : 1) * (order === 'title' ? titles.compare(a.title, b.title) : b.boxCount - a.boxCount)
+    || titles.compare(a.title, b.title) || a.key.localeCompare(b.key))
+  const allGenres = $derived(groupGenreHierarchy(filteredBooks, { countOf: b => b.box_count ?? 0, sortBooks }))
+  const effectiveGenre = $derived(activeGenre && allGenres.some(g => g.key === activeGenre) ? activeGenre : '')
+  const genres = $derived(effectiveGenre ? allGenres.filter(g => g.key === effectiveGenre) : allGenres)
+  const matchedBookCount = $derived(allGenres.reduce((sum, g) => sum + g.bookCount, 0))
+
+  function toggleGenre(key, isOpen) {
+    if (query) return
+    const next = new Set(collapsedGenres)
+    if (isOpen) next.delete(key)
+    else next.add(key)
+    collapsedGenres = next
+  }
+
+  function sortBy(by) {
+    reversed = by === order ? !reversed : false
+    order = by
+  }
+
+  const corpusShown = key => corpusLimits[key] ?? CORPUS_BATCH
+  function showMoreCorpus(key) {
+    corpusLimits = { ...corpusLimits, [key]: corpusShown(key) + CORPUS_BATCH }
+  }
+
   const firstCover = book => {
     for (const ver of book.versions) {
       for (const vol of ver.volumes) {
@@ -22,25 +63,36 @@
     }
     return ''
   }
-  // The query the address holds. A search writes it as the reader types, and a link to another
-  // query, or Back, brings one in. A query the field already holds is this view's own write, so it
-  // is not searched again.
+  // The query & genre the address holds. A search writes `q` as the reader types, and a link from
+  // `/roadmap` or Back brings `q` or `genre` in.
   const asked = $derived(page.url.searchParams.get('q')?.trim() ?? '')
-  let seen = null
+  const askedGenre = $derived(page.url.searchParams.get('genre')?.trim() ?? '')
+  let seen = null, seenGenre = null
   $effect(() => {
     const wanted = asked
-    if (seen !== null && wanted !== seen && wanted !== find.trim()) { find = wanted; load() }
+    if (seen !== null && wanted !== seen && wanted !== find.trim()) find = wanted
     seen = wanted
   })
+  $effect(() => {
+    const wantedGenre = askedGenre
+    if (wantedGenre !== seenGenre) activeGenre = wantedGenre
+    seenGenre = wantedGenre
+  })
 
-  const address = query => localize('/books') + (query ? '?' + new URLSearchParams({ q: query }) : '')
+  const address = (q, g = activeGenre) => {
+    const params = new URLSearchParams()
+    if (q) params.set('q', q)
+    if (g) params.set('genre', g)
+    const qs = params.toString()
+    return localize('/books') + (qs ? '?' + qs : '')
+  }
 
   async function load({ append = false } = {}) {
-    const query = find.trim(), current = ++answered
+    const current = ++answered
     loading = true
     error = ''
     try {
-      const result = await bookList(query, append ? books.length : 0)
+      const result = await bookList('', append ? books.length : 0, CATALOGUE_LIMIT)
       if (closed || current !== answered) return
       books = append ? [...books, ...result.books] : result.books
       total = result.total
@@ -48,31 +100,58 @@
     finally { if (!closed && current === answered) loading = false }
   }
 
-  function search() {
+  function onSearchInput() {
     clearTimeout(timer)
     timer = setTimeout(() => {
       replaceState(address(find.trim()), page.state)
-      load()
-    }, 200)
+    }, 250)
   }
 
   onMount(() => {
     seen = asked
-    load()
+    if (!first) load()
     return () => { closed = true; clearTimeout(timer) }
   })
 </script>
 
 <section class="explore books">
   <header class="books-head">
-    <h1>{t('books.heading')}</h1>
-    <input class="books-find" type="search" bind:value={find} oninput={search} placeholder={t('books.find')}
+    <div class="books-title-row">
+      <h1>{t('books.heading')}</h1>
+      <a class="books-roadmap-link" href={localize('/roadmap')}>{t('roadmap.title')} →</a>
+    </div>
+    <input class="books-find" type="search" bind:value={find} oninput={onSearchInput} placeholder={t('books.find')}
            aria-label={t('books.findAria')} autocomplete="off" />
-    {#if !loading && !error && total}<p class="find-count" role="status">{t('books.found', { count: total })}</p>{/if}
+    {#if !loading && !error && books.length}
+      <div class="books-controls">
+        {#if allGenres.length > 1}
+          <div class="genre-chips" role="group" aria-label={t('books.heading')}>
+            <button class="genre-chip" aria-pressed={!effectiveGenre} onclick={() => { activeGenre = ''; replaceState(address(find.trim(), ''), page.state) }}>
+              {t('explore.works.all')}<span>{matchedBookCount}</span>
+            </button>
+            {#each allGenres as g (g.key)}
+              <button class="genre-chip" aria-pressed={effectiveGenre === g.key} onclick={() => { const next = effectiveGenre === g.key ? '' : g.key; activeGenre = next; replaceState(address(find.trim(), next), page.state) }}>
+                {genreLabel(g.key)}<span>{g.bookCount}</span>
+              </button>
+            {/each}
+          </div>
+        {/if}
+        <div class="books-toolbar-end">
+          <p class="find-count" role="status">{t('books.found', { count: matchedBookCount })}</p>
+          <div class="books-order" role="group" aria-label={t('explore.works.order')}>
+            {#each ORDERS as by (by)}
+              <button aria-pressed={order === by} onclick={() => sortBy(by)}>
+                {t(`explore.works.order.${by}`)}{#if order === by}<span>{(by === 'title') === reversed ? '↓' : '↑'}</span>{/if}
+              </button>
+            {/each}
+          </div>
+        </div>
+      </div>
+    {/if}
   </header>
   {#if error}<div class="error-message" role="alert">{error}<button onclick={() => load()}>{t('common.retry')}</button></div>{/if}
   {#if loading && !books.length}<p class="find-count" role="status">{t('books.loading')}</p>
-  {:else if !books.length && !error && find.trim()}<div class="empty"><span class="empty-mark">∅</span><h2>{t('books.none', { query: find.trim() })}</h2></div>
+  {:else if !filteredBooks.length && !error && query}<div class="empty"><span class="empty-mark">∅</span><h2>{t('books.none', { query })}</h2></div>
   {:else if !books.length && !error}<div class="empty"><span class="empty-mark">∅</span><h2>{t('books.empty')}</h2></div>
   {:else}
     {#snippet volumeCard(vol)}
@@ -82,88 +161,185 @@
           <img src={item.cover_url} alt="" loading="lazy" decoding="async" />
         </span>{/if}
         <div class="book-text">
-          <a class="book-title" href={localize('/books/' + encodeURIComponent(item.id))} title={item.title || item.id} lang="ja">{vol.label}</a>
+          <a class="book-title" href={itemHref(item)} title={item.title || item.id} lang="ja">{vol.label}</a>
           <span class="book-meta">{#if item.shelfmark}<span class="book-shelfmark">{item.shelfmark}</span>{/if}{#if item.production}<ProductionBadge {item} />{/if}{#if Object.keys(item.dating ?? {}).length}<DateMark {item} />{/if}
-            <span class="book-counts">{t('books.pages', { count: item.page_count })} · {t('pages.boxes.count', { count: item.box_count })}</span></span>
+            <span class="book-counts">{#if item.page_count > 0}{t('books.pages', { count: item.page_count })}{' · '}{/if}{t('pages.boxes.count', { count: item.box_count })}</span></span>
           {#if item.holder || item.licence}<SourceCredit {item} />{/if}
         </div>
       </li>
     {/snippet}
-    <ul class="book-list">
-      {#each hierarchy as group (group.key)}
-        {#if group.standalone}
-          {@const book = group.versions[0].volumes[0].item}
-          <li class="book-card" class:no-cover={!book.cover_url}>
-            <!-- The cover is hidden from a screen reader and out of the tab order: the title below opens
-                 the same book, and the photo says nothing it does not. A book without one takes the row. -->
-            {#if book.cover_url}<span class="book-cover" role="presentation">
-              <img src={book.cover_url} alt="" loading="lazy" decoding="async" />
-            </span>{/if}
-            <div class="book-text">
-              <a class="book-title" href={localize('/books/' + encodeURIComponent(book.id))} lang="ja">{book.title || book.id}</a>
-              <span class="book-meta">{#if book.shelfmark}<span class="book-shelfmark">{book.shelfmark}</span>{/if}{#if book.production}<ProductionBadge item={book} />{/if}{#if Object.keys(book.dating).length}<DateMark item={book} />{/if}
-                <span class="book-counts">{t('books.pages', { count: book.page_count })} · {t('pages.boxes.count', { count: book.box_count })}</span></span>
-              {#if book.holder || book.licence}<SourceCredit item={book} />{/if}
-            </div>
-          </li>
-        {:else}
-          {@const cover = firstCover(group)}
-          <li class="book-group-item">
-            <details class="book-group" open={Boolean(find.trim())}>
-              <summary class="book-group-summary">
-                <span class="book-group-head">
-                  <span class="book-group-title" lang="ja">{group.title}</span>
-                  <span class="book-counts">
-                    {#if group.versions.length > 1}{t('books.editions', { count: group.versions.length })}{' · '}{/if}{t('books.volumes', { count: group.volumeCount })}{' · '}{t('books.pages', { count: group.pageCount })}{' · '}{t('pages.boxes.count', { count: group.boxCount })}
-                  </span>
+
+    {#snippet bookItem(group, inCorpus = false)}
+      {#if group.standalone}
+        {@const book = group.versions[0].volumes[0].item}
+        <li class="book-card" class:no-cover={!book.cover_url}>
+          <!-- The cover is hidden from a screen reader and out of the tab order: the title below opens
+               the same book, and the photo says nothing it does not. A book without one takes the row. -->
+          {#if book.cover_url}<span class="book-cover" role="presentation">
+            <img src={book.cover_url} alt="" loading="lazy" decoding="async" />
+          </span>{/if}
+          <div class="book-text">
+            <a class="book-title" href={itemHref(book)} lang="ja">{book.title || book.id}</a>
+            <span class="book-meta">{#if book.shelfmark}<span class="book-shelfmark">{book.shelfmark}</span>{/if}{#if book.production}<ProductionBadge item={book} />{/if}{#if Object.keys(book.dating ?? {}).length}<DateMark item={book} />{/if}
+              <span class="book-counts">{#if book.page_count > 0}{t('books.pages', { count: book.page_count })}{' · '}{/if}{t('pages.boxes.count', { count: book.box_count })}</span>{#if group.roadmapTitle && !inCorpus}<a class="roadmap-jump" href={roadmapWorkHref(group.roadmapTitle)}>{t('roadmap.title')} ↗</a>{/if}</span>
+            {#if book.holder || book.licence}<SourceCredit item={book} />{/if}
+          </div>
+        </li>
+      {:else}
+        {@const cover = firstCover(group)}
+        <li class="book-group-item">
+          <details class="book-group" open={Boolean(query)}>
+            <summary class="book-group-summary">
+              <span class="book-group-head">
+                <span class="book-group-title" lang="ja">{group.title}</span>
+                <span class="book-counts">
+                  {#if group.versions.length > 1}{t('books.editions', { count: group.versions.length })}{' · '}{/if}{t('books.volumes', { count: group.volumeCount })}{#if group.pageCount > 0}{' · '}{t('books.pages', { count: group.pageCount })}{/if}{' · '}{t('pages.boxes.count', { count: group.boxCount })}
                 </span>
-                {#if cover}<span class="book-cover group-cover" role="presentation">
-                  <img src={cover} alt="" loading="lazy" decoding="async" />
-                </span>{/if}
-              </summary>
-              <div class="book-group-body">
-                {#each group.versions as ver (ver.key)}
-                  {#if ver.label}
-                    <details class="version-group" open={Boolean(find.trim()) || group.versions.length === 1}>
-                      <summary class="version-group-summary">
-                        <span class="version-group-head">
-                          <span class="version-group-title" lang="ja">{ver.label}</span>
-                          <span class="book-counts">{t('books.volumes', { count: ver.volumes.length })} · {t('books.pages', { count: ver.pageCount })} · {t('pages.boxes.count', { count: ver.boxCount })}</span>
-                        </span>
-                      </summary>
-                      <ul class="volume-list">
-                        {#each ver.volumes as vol (vol.id)}
-                          {@render volumeCard(vol)}
-                        {/each}
-                      </ul>
-                    </details>
-                  {:else}
-                    <ul class="volume-list volume-list-direct">
+              </span>
+              {#if group.roadmapTitle && !inCorpus}
+                <a class="roadmap-jump" href={roadmapWorkHref(group.roadmapTitle)} onclick={e => e.stopPropagation()}>{t('roadmap.title')} ↗</a>
+              {/if}
+              {#if cover}<span class="book-cover group-cover" role="presentation">
+                <img src={cover} alt="" loading="lazy" decoding="async" />
+              </span>{/if}
+            </summary>
+            <div class="book-group-body">
+              {#each group.versions as ver (ver.key)}
+                {#if ver.label}
+                  <details class="version-group" open={Boolean(query) || group.versions.length === 1}>
+                    <summary class="version-group-summary">
+                      <span class="version-group-head">
+                        <span class="version-group-title" lang="ja">{ver.label}</span>
+                        <span class="book-counts">{t('books.volumes', { count: ver.volumes.length })}{#if ver.pageCount > 0}{' · '}{t('books.pages', { count: ver.pageCount })}{/if}{' · '}{t('pages.boxes.count', { count: ver.boxCount })}</span>
+                      </span>
+                    </summary>
+                    <ul class="volume-list">
                       {#each ver.volumes as vol (vol.id)}
                         {@render volumeCard(vol)}
                       {/each}
                     </ul>
+                  </details>
+                {:else}
+                  <ul class="volume-list volume-list-direct">
+                    {#each ver.volumes as vol (vol.id)}
+                      {@render volumeCard(vol)}
+                    {/each}
+                  </ul>
+                {/if}
+              {/each}
+            </div>
+          </details>
+        </li>
+      {/if}
+    {/snippet}
+
+    <div class="genre-list">
+      {#each genres as genre (genre.key)}
+        <details class="genre-group" open={Boolean(query) || !collapsedGenres.has(genre.key)} ontoggle={e => toggleGenre(genre.key, e.currentTarget.open)}>
+          <summary class="genre-group-summary">
+            <span class="genre-group-title">{genreLabel(genre.key)}</span>
+            <span class="genre-summary-end">
+              <span class="book-counts">
+                {t('books.found', { count: genre.bookCount })}{' · '}{t('books.volumes', { count: genre.volumeCount })}{#if genre.pageCount > 0}{' · '}{t('books.pages', { count: genre.pageCount })}{/if}{' · '}{t('pages.boxes.count', { count: genre.boxCount })}
+              </span>
+              {#if genre.key !== 'other'}
+                <a class="roadmap-jump" href={roadmapStageHref(genre.key)} onclick={e => e.stopPropagation()}>{t('roadmap.title')} ↗</a>
+              {/if}
+            </span>
+          </summary>
+          {#if genre.corpora?.length}
+            <div class="corpus-list">
+              {#each genre.corpora as corpus (corpus.key)}
+                {@const limit = query ? corpus.books.length : corpusShown(corpus.key)}
+                <details class="corpus-group" open={Boolean(query) || (genre.corpora.length === 1 && corpus.books.length <= CORPUS_BATCH)}>
+                  <summary class="corpus-group-summary">
+                    <span class="corpus-group-head">
+                      <span class="corpus-group-title" lang={corpus.lang}>{corpus.title || t('books.genre.other')}</span>
+                      {#if corpus.holder && corpus.holder !== corpus.title}<span class="corpus-source-holder">{corpus.holder}</span>{/if}
+                    </span>
+                    <span class="genre-summary-end">
+                      <span class="book-counts">
+                        {t('books.found', { count: corpus.bookCount })}{' · '}{t('books.volumes', { count: corpus.volumeCount })}{#if corpus.pageCount > 0}{' · '}{t('books.pages', { count: corpus.pageCount })}{/if}{' · '}{t('pages.boxes.count', { count: corpus.boxCount })}
+                      </span>
+                      {#if corpus.title}
+                        <a class="roadmap-jump" href={roadmapWorkHref(corpus.title)} onclick={e => e.stopPropagation()}>{t('roadmap.title')} ↗</a>
+                      {/if}
+                    </span>
+                  </summary>
+                  <ul class="book-list corpus-book-list">
+                    {#each corpus.books.slice(0, limit) as group (group.key)}
+                      {@render bookItem(group, true)}
+                    {/each}
+                  </ul>
+                  {#if corpus.books.length > limit}
+                    <div class="corpus-more-wrap">
+                      <button class="corpus-more" onclick={() => showMoreCorpus(corpus.key)}>
+                        {t('books.more')} ({limit} / {corpus.books.length})
+                      </button>
+                    </div>
                   {/if}
-                {/each}
-              </div>
-            </details>
-          </li>
-        {/if}
+                </details>
+              {/each}
+            </div>
+          {:else}
+            <ul class="book-list">
+              {#each genre.books as group (group.key)}
+                {@render bookItem(group)}
+              {/each}
+            </ul>
+          {/if}
+        </details>
       {/each}
-    </ul>
-    {#if books.length < total}
-      <button class="books-more" onclick={() => load({ append: true })} disabled={loading}>{t('books.more')}</button>
-    {/if}
+    </div>
+  {/if}
+  {#if books.length < total && !error}
+    <button class="books-more" onclick={() => load({ append: true })} disabled={loading}>{t('books.more')}</button>
   {/if}
 </section>
 
 <style>
   .books{padding-bottom:48px}
   .books-head{display:grid;gap:10px;margin-bottom:18px}
+  .books-title-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
   .books-head h1{font-size:28px;font-weight:500;letter-spacing:-.6px;margin:0}
+  .books-roadmap-link{font-size:13px;color:var(--accent);text-decoration:none}
+  .books-roadmap-link:hover{text-decoration:underline}
+  .genre-summary-end{display:inline-flex;align-items:center;gap:10px;margin-left:auto;flex-wrap:wrap}
+  .roadmap-jump{font-size:11px;color:var(--accent);text-decoration:none;white-space:nowrap}
+  .roadmap-jump:hover{text-decoration:underline}
   .books-find{width:100%;font-size:14px;padding:10px 12px;border-color:var(--line-strong)}
-  .book-list{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+  .books-controls{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+  .genre-chips{display:flex;flex-wrap:wrap;gap:6px}
+  .genre-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink-soft);font-size:12px;cursor:pointer}
+  .genre-chip span{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .genre-chip:hover,.genre-chip[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-light);color:var(--accent)}
+  .genre-chip[aria-pressed="true"] span{color:var(--accent)}
+  .books-toolbar-end{display:flex;align-items:center;gap:12px;margin-left:auto}
+  .books-toolbar-end .find-count{margin:0}
+  .books-order{display:flex;gap:4px}
+  .books-order button{display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border:1px solid var(--line);border-radius:5px;background:transparent;font-size:11px;color:var(--muted);cursor:pointer}
+  .books-order button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-light);color:var(--accent)}
+  .genre-list{display:grid;gap:18px}
+  .genre-group{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .genre-group-summary{padding:11px 12px;background:var(--surface-sunken);flex-wrap:wrap;gap:8px 12px}
+  .genre-group[open]>.genre-group-summary{border-bottom:1px solid var(--line)}
+  .genre-group-title{font-size:14px;font-weight:600;color:var(--ink)}
+  .genre-group-summary .book-counts,.corpus-group-summary .book-counts{margin-left:auto}
+  .corpus-list{display:grid}
+  .corpus-group{border-bottom:1px solid var(--line)}
+  .corpus-group:last-child{border-bottom:0}
+  .corpus-group-summary{padding:11px 12px 11px 20px;flex-wrap:wrap;gap:6px 12px}
+  .corpus-group[open]>.corpus-group-summary{border-bottom:1px solid var(--line);background:var(--surface-sunken)}
+  .corpus-group-summary:hover{background:var(--surface-sunken)}
+  .corpus-group-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;min-width:0}
+  .corpus-group-title{font-size:14px;font-weight:500;color:var(--ink)}
+  .corpus-source-holder{font-size:11px;color:var(--muted)}
+  .corpus-book-list{padding-left:18px}
+  .corpus-more-wrap{padding:10px 12px 12px 28px;border-top:1px solid var(--line)}
+  .corpus-more{font-size:12px;padding:6px 12px}
+  .book-list{list-style:none;margin:0;padding:0}
   .book-card{display:grid;grid-template-columns:63px minmax(0,1fr);gap:16px;align-items:center;padding:12px 10px;border-bottom:1px solid var(--line);font-size:13px}
+  .book-list>.book-card:last-child,.book-list>.book-group-item:last-child{border-bottom:0}
   .book-card.no-cover{grid-template-columns:minmax(0,1fr)}
   /* The cover is the book's first page, small: it stands where the first letter of the title is, and
      keeps that height on every row. */
@@ -176,12 +352,12 @@
   .book-counts{font-size:11px;color:var(--ink-soft);font-variant-numeric:tabular-nums}
   .book-card :global(.source-credit){margin-top:2px}
   .book-group-item{border-bottom:1px solid var(--line)}
-  .book-group-summary,.version-group-summary{list-style:none;display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none}
-  .book-group-summary::-webkit-details-marker,.version-group-summary::-webkit-details-marker{display:none}
+  .genre-group-summary,.corpus-group-summary,.book-group-summary,.version-group-summary{list-style:none;display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none}
+  .genre-group-summary::-webkit-details-marker,.corpus-group-summary::-webkit-details-marker,.book-group-summary::-webkit-details-marker,.version-group-summary::-webkit-details-marker{display:none}
   .book-group-summary{padding:12px 10px}
   .book-group-summary:hover,.version-group-summary:hover{background:var(--surface-sunken)}
-  .book-group-summary::before,.version-group-summary::before{content:'';flex:none;width:12px;height:12px;background:currentColor;color:var(--muted);mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.25 6 7.75l3.5-3.5' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.25 6 7.75l3.5-3.5' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;transform:rotate(-90deg)}
-  details[open]>.book-group-summary::before,details[open]>.version-group-summary::before{transform:rotate(0deg)}
+  .genre-group-summary::before,.corpus-group-summary::before,.book-group-summary::before,.version-group-summary::before{content:'';flex:none;width:12px;height:12px;background:currentColor;color:var(--muted);mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.25 6 7.75l3.5-3.5' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.25 6 7.75l3.5-3.5' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;transform:rotate(-90deg)}
+  details[open]>.genre-group-summary::before,details[open]>.corpus-group-summary::before,details[open]>.book-group-summary::before,details[open]>.version-group-summary::before{transform:rotate(0deg)}
   .book-group-head,.version-group-head{display:grid;gap:3px;min-width:0;flex:1}
   .book-group-title{font-size:16px;font-weight:500}
   .group-cover{width:42px;height:56px}
@@ -198,10 +374,10 @@
   .volume-card .book-title{font-size:14px}
   .books-more{margin-top:14px;font-size:12px;padding:9px 16px}
   @media(prefers-reduced-motion:no-preference){
-    .book-group-summary::before,.version-group-summary::before{transition:transform .16s ease}
+    .genre-group-summary::before,.corpus-group-summary::before,.book-group-summary::before,.version-group-summary::before{transition:transform .16s ease}
     @supports(interpolate-size:allow-keywords){
-      .book-group::details-content,.version-group::details-content{interpolate-size:allow-keywords;block-size:0;overflow:clip;contain:layout;transition:block-size .18s ease,content-visibility .18s allow-discrete}
-      .book-group[open]::details-content,.version-group[open]::details-content{block-size:auto}
+      .genre-group::details-content,.corpus-group::details-content,.book-group::details-content,.version-group::details-content{interpolate-size:allow-keywords;block-size:0;overflow:clip;contain:layout;transition:block-size .18s ease,content-visibility .18s allow-discrete}
+      .genre-group[open]::details-content,.corpus-group[open]::details-content,.book-group[open]::details-content,.version-group[open]::details-content{block-size:auto}
     }
   }
 </style>

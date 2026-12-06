@@ -11,7 +11,6 @@
   import { afterNavigate, beforeNavigate, goto, pushState } from '$app/navigation'
   import { noteArrival, noteNavigation } from '$lib/keptViews.js'
   import { page } from '$app/state'
-  import CharacterDialog from '$components/CharacterDialog.svelte'
   import DatabaseStatus from '$components/DatabaseStatus.svelte'
   import SiteSelect from '$components/SiteSelect.svelte'
   import SponsorButton from '$components/SponsorButton.svelte'
@@ -127,8 +126,21 @@
   beforeNavigate(navigation => noteNavigation(navigation.type))
   afterNavigate(navigation => { menu = false; inspector.forget(); noteArrival(navigation.type) })
   // Once the dialog has gone, by its close button or by Back, the focus returns to what opened it.
-  let wasShown = false
+  let wasShown = false, loadingDialog = false
   $effect(() => { const now = Boolean(shown); void page.state.inspect; inspector.settle(); if (wasShown && !now) inspector.restoreFocus(); wasShown = now })
+  // Load the crop dialog chunk on demand when a non-crop page opens the inspector; `/crop/[id]`
+  // registers it synchronously for SSR. On a chunk fetch failure (e.g. stale deploy), fall back to
+  // full navigation so the crop page still opens.
+  $effect(() => {
+    const id = shown?.id
+    if (id && !inspector.dialog && !loadingDialog) {
+      loadingDialog = true
+      import('$components/CharacterDialog.svelte')
+        .then(mod => inspector.registerDialog(mod.default))
+        .catch(() => { if (shown?.id === id) location.reload() })
+        .finally(() => { loadingDialog = false })
+    }
+  })
   onMount(() => {
     theme = document.documentElement.dataset.theme || 'system'; showThemeColor(theme)
     typeface = document.documentElement.dataset.typeface || 'sans'
@@ -164,10 +176,11 @@
     · <a href={localize('/privacy')}><LinkMark name="privacy" />{t('footer.privacy')}</a>
     · <a href={localize('/datasets')}>{t('datasets.title')}</a>
     · <a href={localize('/roadmap')}>{t('roadmap.title')}</a>
+    · <a href={localize('/timeline')}>{t('timeline.title')}</a>
     · <a href={localize('/design')}>{t('nav.design')}</a>
     · <ChatLinks /></p>
 </footer>
-{#if shown}<CharacterDialog id={shown.id} {preview} {changed} {reviewed} {skipped} {close} {saved} opening={inspector.opening} {previous} {next} {position} {initial} {cited} />{/if}
+{#if shown && inspector.dialog}{@const Dialog = inspector.dialog}<Dialog id={shown.id} {preview} {changed} {reviewed} {skipped} {close} {saved} opening={inspector.opening} {previous} {next} {position} {initial} {cited} />{/if}
 {#if savedNotice}<div class="save-toast" role="status">✓ {savedNotice}</div>{/if}
 <DatabaseStatus />
 {#if exporting}{#await import('$components/ExportReviews.svelte') then { default: ExportReviews }}<ExportReviews close={() => { exporting = false; menuButton?.focus() }} />{/await}{/if}
