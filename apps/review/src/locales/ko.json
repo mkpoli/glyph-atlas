@@ -552,6 +552,8 @@
   "books.export": "색인",
   "books.export.tsv": "TSV 색인 내려받기",
   "books.export.json": "JSON 색인 내려받기",
+  "books.export.zip": "이미지+색인 ZIP 내려받기",
+  "books.export.cancel": "ZIP 내려받기 취소",
   "books.explore": "자형 보기",
   "pages.box.chosen": "글자:",
   "pages.box.close": "닫기",

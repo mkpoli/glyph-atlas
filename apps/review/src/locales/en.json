@@ -538,6 +538,8 @@
   "books.export": "Index",
   "books.export.tsv": "Download TSV index",
   "books.export.json": "Download JSON index",
+  "books.export.zip": "Download images + index ZIP",
+  "books.export.cancel": "Cancel ZIP download",
   "books.explore": "Browse crops",
   "pages.box.chosen": "Character:",
   "pages.box.close": "Close",

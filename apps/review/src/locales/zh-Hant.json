@@ -524,6 +524,8 @@
   "books.export": "索引",
   "books.export.tsv": "下載TSV索引",
   "books.export.json": "下載JSON索引",
+  "books.export.zip": "下載圖片＋索引ZIP",
+  "books.export.cancel": "取消ZIP下載",
   "books.explore": "瀏覽切字",
   "pages.box.chosen": "字：",
   "pages.box.close": "關閉",
