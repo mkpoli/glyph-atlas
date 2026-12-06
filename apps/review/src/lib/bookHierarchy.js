@@ -230,7 +230,10 @@ export function groupBookHierarchy(items, { countOf = x => x.count ?? x.total ??
     const boxes = Number(item.box_count ?? count)
 
     const isUngrouped = !parsed.version && !parsed.volume
-    const bookKey = isUngrouped ? `${parsed.book}::${item.id}` : parsed.book
+    const corpus = itemCorpus(item)
+    const bookKey = isUngrouped
+      ? `${parsed.book}::${item.id}`
+      : (corpus ? `corpus:${corpus.key}::${parsed.book}` : parsed.book)
 
     let bookNode = bookMap.get(bookKey)
     if (!bookNode) {
@@ -391,6 +394,7 @@ export function bookMatchesQuery(item, query) {
     item?.holder,
     corpus?.title,
     corpus?.holder,
+    ...(Array.isArray(item?.genre) ? item.genre : []),
     ...Object.values(item?.dating ?? {}).flatMap(d => [d?.text, d?.label]),
   ].filter(Boolean).map(v => String(v).toLowerCase())
   return words.every(word => haystacks.some(h => h.includes(word)))

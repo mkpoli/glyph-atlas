@@ -258,9 +258,9 @@
         </details>
       {/each}
     </div>
-    {#if books.length < total}
-      <button class="books-more" onclick={() => load({ append: true })} disabled={loading}>{t('books.more')}</button>
-    {/if}
+  {/if}
+  {#if books.length < total && !error}
+    <button class="books-more" onclick={() => load({ append: true })} disabled={loading}>{t('books.more')}</button>
   {/if}
 </section>
 

@@ -153,7 +153,20 @@ describe('bookHierarchy', () => {
     expect(genreLabelKey('other')).toBe('books.genre.other')
     expect(bookMatchesQuery({ id: 'hl:101', title: '書状' }, '翻刻')).toBe(true)
     expect(bookMatchesQuery({ id: 'codh:20001', title: '虚南留別志' }, 'CODH')).toBe(true)
+    expect(bookMatchesQuery({ id: 'hk:1', title: '和歌集', genre: ['poetry'] }, 'poetry')).toBe(true)
     expect(GENRE_ORDER[0]).toBe('dictionaries')
     expect(GENRE_ORDER.at(-1)).toBe('other')
+  })
+
+  it('keeps same-titled volumes from different corpora under their own corpus', () => {
+    const genres = groupGenreHierarchy([
+      { id: 'codh:1', title: '書状 巻一', count: 10 },
+      { id: 'hk:2', title: '書状 巻二', count: 20 },
+    ])
+    expect(genres).toHaveLength(1)
+    expect(genres[0].key).toBe('corpora')
+    expect(genres[0].corpora.map(c => c.key)).toEqual(['hl', 'codh'])
+    expect(genres[0].corpora[0].books[0].versions[0].volumes.map(v => v.id)).toEqual(['hk:2'])
+    expect(genres[0].corpora[1].books[0].versions[0].volumes.map(v => v.id)).toEqual(['codh:1'])
   })
 })
