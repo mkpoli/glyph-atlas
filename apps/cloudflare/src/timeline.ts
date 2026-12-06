@@ -53,7 +53,7 @@ export async function siteTimelineStats(env: Env, now = new Date().toISOString()
     ).all<{ day: string; total: number; named: number }>(),
   ]);
 
-  let published: Record<string, number> = {};
+  let published: Record<string, unknown> = {};
   const collectionRaw = (atlasBatch[0].results[0] as { value?: string } | undefined)?.value;
   if (collectionRaw) {
     try {
@@ -61,6 +61,19 @@ export async function siteTimelineStats(env: Env, now = new Date().toISOString()
       if (parsed?.published && typeof parsed.published === 'object') published = parsed.published;
     } catch { /* Ignore malformed cache entry. */ }
   }
+
+  const safeNum = (v: unknown): number => {
+    const n = Number(v ?? 0);
+    return Number.isFinite(n) ? n : 0;
+  };
+  const countSources = (p: Record<string, unknown>): number => {
+    const d = p.dictionaries;
+    if (typeof d === 'number' && Number.isFinite(d)) return d;
+    if (Array.isArray(d)) return d.length;
+    if (d && typeof d === 'object') return Object.keys(d).length;
+    if (p.by_prefix && typeof p.by_prefix === 'object') return Object.keys(p.by_prefix).length;
+    return 0;
+  };
 
   const standingRow = (atlasBatch[1].results[0] as { contributors?: number; decisions?: number } | undefined) ?? {};
   const proposalRow = (atlasBatch[2].results[0] as { n?: number } | undefined) ?? {};
@@ -70,8 +83,8 @@ export async function siteTimelineStats(env: Env, now = new Date().toISOString()
   const user_growth: UserGrowthPoint[] = [];
   for (const row of userRes.results) {
     if (!row.day) continue;
-    const named = Number(row.named ?? 0);
-    const total = Number(row.total ?? 0);
+    const named = safeNum(row.named);
+    const total = safeNum(row.total);
     cumNamed += named;
     cumTotal += total;
     user_growth.push({
@@ -86,16 +99,16 @@ export async function siteTimelineStats(env: Env, now = new Date().toISOString()
   return {
     at: now,
     totals: {
-      crops: Number(published.crops ?? 0),
-      pages: Number(published.pages ?? 0),
-      books: Number(published.books ?? 0),
-      graphemes: Number(published.graphemes ?? 0),
-      dictionaries: Number(published.dictionaries ?? 0),
+      crops: safeNum(published.crops),
+      pages: safeNum(published.pages),
+      books: safeNum(published.books),
+      graphemes: safeNum(published.graphemes),
+      dictionaries: countSources(published),
       users_named: cumNamed,
       users_total: cumTotal,
-      contributors: Number(standingRow.contributors ?? 0),
-      decisions: Number(standingRow.decisions ?? 0),
-      roadmap_proposals: Number(proposalRow.n ?? 0),
+      contributors: safeNum(standingRow.contributors),
+      decisions: safeNum(standingRow.decisions),
+      roadmap_proposals: safeNum(proposalRow.n),
     },
     user_growth,
   };

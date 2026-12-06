@@ -28,7 +28,7 @@
   const chart = $derived.by(() => {
     const pts = stats?.user_growth ?? []
     if (pts.length < 2) return null
-    const w = 640, h = 150, padX = 12, padY = 14
+    const w = 840, h = 140, padX = 4, padY = 12
     const maxY = Math.max(1, pts[pts.length - 1].cum_named)
     const coords = pts.map((p, i) => {
       const x = padX + (i / (pts.length - 1)) * (w - padX * 2)
@@ -72,23 +72,23 @@
         <div>
           <dt>{t('timeline.metric.crops')}</dt>
           <dd><strong>{formatNumber(stats.totals.crops)}</strong></dd>
-          <dd class="sub">{t('timeline.metric.pagesBooks', { pages: formatNumber(stats.totals.pages), books: formatNumber(stats.totals.books) })}</dd>
+          <dd class="sub">{t('timeline.metric.pagesBooks', { pages: stats.totals.pages, books: stats.totals.books })}</dd>
         </div>
         <div>
           <dt>{t('timeline.metric.graphemes')}</dt>
           <dd><strong>{formatNumber(stats.totals.graphemes)}</strong></dd>
-          <dd class="sub">{t('timeline.metric.dictionaries', { count: formatNumber(stats.totals.dictionaries) })}</dd>
+          <dd class="sub">{t('timeline.metric.dictionaries', { count: stats.totals.dictionaries })}</dd>
         </div>
         <div>
           <dt>{t('timeline.metric.contributors')}</dt>
           <dd><strong>{formatNumber(stats.totals.users_named)}</strong></dd>
-          <dd class="sub">{t('timeline.metric.decisions', { count: formatNumber(stats.totals.decisions) })}</dd>
+          <dd class="sub">{t('timeline.metric.decisions', { count: stats.totals.decisions })}</dd>
         </div>
         {#if chatTotal > 0}
           <div>
             <dt>{t('timeline.metric.community')}</dt>
             <dd><strong>{formatNumber(chatTotal)}</strong></dd>
-            <dd class="sub"><a href={localize('/contact')}>{t('timeline.metric.platforms')} ↗</a></dd>
+            <dd class="sub"><a href={localize('/contact')}>{t('timeline.metric.platforms')}{'\u00A0'}↗</a></dd>
           </div>
         {/if}
       </dl>
@@ -104,11 +104,12 @@
       <svg
         class="growth-svg"
         viewBox={`0 0 ${chart.w} ${chart.h}`}
+        preserveAspectRatio="none"
         role="img"
-        aria-label={t('timeline.growth.aria', { start: chart.first.day, end: chart.last.day, count: formatNumber(chart.last.cum_named) })}
+        aria-label={t('timeline.growth.aria', { start: chart.first.day, end: chart.last.day, count: chart.last.cum_named })}
       >
         <polygon class="growth-area" points={chart.area} />
-        <polyline class="growth-line" points={chart.line} />
+        <polyline class="growth-line" vector-effect="non-scaling-stroke" points={chart.line} />
       </svg>
     </section>
   {/if}
