@@ -31,7 +31,7 @@
 
 <section class="explore book">
   <a class="quiet-link" href={localize('/books')}>← {t('books.back')}</a>
-  {#if error}<div class="error-message" role="alert">{error}<button onclick={load}>{t('common.retry')}</button></div>{/if}
+  {#if error}<div class="error-message" role="alert">{error}<button onclick={() => load()}>{t('common.retry')}</button></div>{/if}
   {#if book}
     <header class="book-head">
       <h1 lang="ja">{book.title || book.id}</h1>
