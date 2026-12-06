@@ -1576,5 +1576,11 @@
   "roadmap.propose.note": "備考",
   "roadmap.propose.notePlaceholder": "背景や提案理由（任意）",
   "roadmap.propose.duplicateBook": "すでにコーパスに収録済みです（{key}）。",
-  "roadmap.propose.duplicateSubmission": "すでに提案済みです：{title}"
+  "roadmap.propose.duplicateSubmission": "すでに提案済みです：{title}",
+  "about.title": "概要",
+  "about.intro": "字形大図譜は、漢字文化圏の前近代文献を対象とした字形データセットです。中国・朝鮮半島・日本・ベトナムの漢字と関連文字を収録しています。",
+  "about.records.title": "収録内容",
+  "about.records.body": "各記録はページ画像上の1字に対応し、切り出し矩形、翻刻テキスト、Unicode符号位置またはIDS構造、異体字形、制作方式・ジャンル・年代などの書誌メタデータを保持します。",
+  "about.licensing.title": "ライセンス",
+  "about.links.title": "関連ページ"
 }

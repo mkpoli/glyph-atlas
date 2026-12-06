@@ -1563,5 +1563,11 @@
   "roadmap.propose.note": "註釋",
   "roadmap.propose.notePlaceholder": "背景或理由（隨𫾗）",
   "roadmap.propose.duplicateBook": "㐌𣎏𥪝庫語料（{key}）。",
-  "roadmap.propose.duplicateSubmission": "㐌特提出：{title}。"
+  "roadmap.propose.duplicateSubmission": "㐌特提出：{title}。",
+  "about.title": "介紹",
+  "about.intro": "Glyph Atlas𪜀部與料形𡨸𧵑文本前現代𥪝塳文化𡨸漢，𠁀𡨸漢吧各系𡨸曰共𠇍𦓡在中國、朝鮮、日本吧越南。",
+  "about.records.title": "內容本𥱬",
+  "about.records.body": "每本𥱬對應𠇍𠬠𡨸曰𨕭影張冊，留框割、文本翻音、點碼Unicode或構造IDS、樣異體吧超與料書目如形式製作、體類吧年代。",
+  "about.licensing.title": "紙法",
+  "about.links.title": "各張預案"
 }

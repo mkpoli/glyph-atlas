@@ -1562,5 +1562,11 @@
   "roadmap.propose.note": "Ghi chú",
   "roadmap.propose.notePlaceholder": "Thông tin bổ sung hoặc lý do (không bắt buộc)",
   "roadmap.propose.duplicateBook": "Đã có trong kho ngữ liệu ({key}).",
-  "roadmap.propose.duplicateSubmission": "Đã được đề xuất: {title}."
+  "roadmap.propose.duplicateSubmission": "Đã được đề xuất: {title}.",
+  "about.title": "Giới thiệu",
+  "about.intro": "Glyph Atlas là bộ dữ liệu hình chữ của văn bản tiền hiện đại trong vùng văn hóa chữ Hán, gồm chữ Hán và các hệ chữ viết cùng với nó tại Trung Quốc, Triều Tiên, Nhật Bản và Việt Nam.",
+  "about.records.title": "Nội dung bản ghi",
+  "about.records.body": "Mỗi bản ghi tương ứng với một chữ viết trên ảnh trang sách, lưu khung cắt, văn bản phiên âm, điểm mã Unicode hoặc cấu trúc IDS, dạng dị thể và siêu dữ liệu thư mục như hình thức chế tác, thể loại và niên đại.",
+  "about.licensing.title": "Giấy phép",
+  "about.links.title": "Các trang dự án"
 }

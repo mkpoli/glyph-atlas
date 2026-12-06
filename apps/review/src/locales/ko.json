@@ -1576,5 +1576,11 @@
   "roadmap.propose.note": "메모",
   "roadmap.propose.notePlaceholder": "참고 정보 또는 제안 이유 (선택 사항)",
   "roadmap.propose.duplicateBook": "이미 말뭉치에 수록되어 있습니다 ({key}).",
-  "roadmap.propose.duplicateSubmission": "이미 제안된 자료입니다: {title}."
+  "roadmap.propose.duplicateSubmission": "이미 제안된 자료입니다: {title}.",
+  "about.title": "소개",
+  "about.intro": "Glyph Atlas는 한자문화권 전근대 문헌의 자형 데이터셋으로, 중국·한반도·일본·베트남의 한자와 관련 문자를 수록합니다.",
+  "about.records.title": "수록 내용",
+  "about.records.body": "각 기록은 페이지 이미지 위의 글자 하나에 해당하며, 자르기 영역, 판독문, 유니코드 코드 포인트 또는 IDS 구조, 이체자형, 제작 방식·장르·연대 등의 서지 메타데이터를 담습니다.",
+  "about.licensing.title": "라이선스",
+  "about.links.title": "관련 페이지"
 }

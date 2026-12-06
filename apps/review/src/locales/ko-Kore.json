@@ -1576,5 +1576,11 @@
   "roadmap.propose.note": "備考",
   "roadmap.propose.notePlaceholder": "背景 또는 理由 (選擇 事項)",
   "roadmap.propose.duplicateBook": "이미 말뭉치에 있습니다 ({key}).",
-  "roadmap.propose.duplicateSubmission": "이미 提案된 資料입니다: {title}."
+  "roadmap.propose.duplicateSubmission": "이미 提案된 資料입니다: {title}.",
+  "about.title": "紹介",
+  "about.intro": "Glyph Atlas는 漢字文化圈 前近代 文獻의 字形 데이터셋으로, 中國·韓半島·日本·베트남의 漢字와 關聯 文字를 收錄합니다.",
+  "about.records.title": "收錄 內容",
+  "about.records.body": "各 記錄은 페이지 이미지 위의 글자 하나에 該當하며, 자르기 領域, 判讀文, 유니코드 코드 포인트 또는 IDS 構造, 異體字形, 製作 方式·장르·年代 等의 書誌 메타데이터를 담습니다.",
+  "about.licensing.title": "라이선스",
+  "about.links.title": "關聯 페이지"
 }

@@ -1576,5 +1576,11 @@
   "roadmap.propose.note": "備考",
   "roadmap.propose.notePlaceholder": "背景又ハ事由（任意）",
   "roadmap.propose.duplicateBook": "既ニ集成ニ收メラル（{key}）。",
-  "roadmap.propose.duplicateSubmission": "既ニ提案濟：{title}。"
+  "roadmap.propose.duplicateSubmission": "既ニ提案濟：{title}。",
+  "about.title": "概要",
+  "about.intro": "字形大圖譜ハ漢字文化圈ノ前近代文獻ニ係ル字形資料集ニシテ、中國・朝鮮半島・日本・越南ノ漢字及ビ關聯文字ヲ收錄ス。",
+  "about.records.title": "收錄ノ內容",
+  "about.records.body": "各記錄ハ頁圖像上ノ一字ニ對應シ、切出矩形・翻刻文・Unicode符號位置或ハIDS構造・異體字形並ニ製作方式・體裁・年代等ノ書誌情報ヲ保持ス。",
+  "about.licensing.title": "許諾",
+  "about.links.title": "關聯ノ頁"
 }

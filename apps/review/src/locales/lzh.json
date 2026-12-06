@@ -1578,5 +1578,11 @@
   "roadmap.propose.note": "附記",
   "roadmap.propose.notePlaceholder": "緣由或所據（可略）",
   "roadmap.propose.duplicateBook": "群籍已收（{key}）。",
-  "roadmap.propose.duplicateSubmission": "已有薦者：《{title}》。"
+  "roadmap.propose.duplicateSubmission": "已有薦者：《{title}》。",
+  "about.title": "緣起",
+  "about.intro": "字形大圖譜者，漢字文化圈前近代文獻之字形錄也，凡中土、朝鮮、日本、越南之漢字及諸相關文字皆在所收。",
+  "about.records.title": "所錄",
+  "about.records.body": "每條當頁像一字，具載裁框、釋文、Unicode碼位或IDS構形、異體字形，並記刊寫方式、體裁、年代等書目。",
+  "about.licensing.title": "許用",
+  "about.links.title": "諸頁"
 }
