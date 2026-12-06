@@ -1,6 +1,6 @@
-"""Fill missed columns and character gaps on published `hl:` (`honkoku-lines`) pages using `glyph-cutter`.
+"""Fill missed columns and character gaps on published pages using `glyph-cutter`.
 
-Reads existing published `hl:` page bundles (`work/atlas-v3/out/pages/<id>-<rev>.json.gz`),
+Reads existing published page bundles (`work/atlas-v3/out/pages/<id>-<rev>.json.gz`),
 runs `glyph-cutter` v0.4 (`layout_profile` + per-column Kai/Cursive routing) on cached page scans,
 and emits unlabelled `Unit` records only for genuinely missing on-page characters that do not
 overlap any existing published crop.
@@ -12,6 +12,9 @@ Usage:
 
     # All sparse/gapped published `hl:` pages:
     uv run python scripts/fill_honkoku_gaps.py work/honkoku-gapfill --device cuda
+
+    # Other published corpora (`ws:`, `ndl:`, `hk:`):
+    uv run python scripts/fill_honkoku_gaps.py work/ws-gapfill --prefix ws: --device cuda
 """
 
 from __future__ import annotations
@@ -173,12 +176,52 @@ def _union_box(boxes: list[Box]) -> Box:
     return Box(x=x1, y=y1, w=max(1, x2 - x1), h=max(1, y2 - y1))
 
 
+def gap_unit_id(pkey: str, seq: int) -> str:
+    if pkey.startswith("hl:"):
+        return f"hl-gap:{pkey}:{seq}"
+    return f"gap:{pkey}:{seq}"
+
+
+def parse_seq_index(pkey: str, pmeta: dict) -> int:
+    if pmeta.get("canvas_index") is not None:
+        return int(pmeta["canvas_index"])
+    tail = pkey.rsplit(":", 1)[-1]
+    digits = "".join(ch for ch in tail if ch.isdigit())
+    return int(digits) if digits else 0
+
+
+def document_from_bundle(pkey: str, pmeta: dict, crops: list[dict]) -> Document:
+    doc_id = pmeta.get("document") or pkey.rsplit(":", 1)[0]
+    first_crop = next((c for c in crops if isinstance(c, dict)), {})
+    lic = pmeta.get("licence") or first_crop.get("licence")
+    attribution = pmeta.get("attribution") or first_crop.get("attribution")
+    rights_url = pmeta.get("rights_url") or first_crop.get("rights_url")
+    image_rights = (
+        Rights(
+            licence=Licence(lic),
+            attribution=attribution,
+            evidence=rights_url,
+        )
+        if lic
+        else None
+    )
+    return Document(
+        id=doc_id,
+        title=pmeta.get("title") or first_crop.get("source") or doc_id,
+        holder=pmeta.get("holder"),
+        manifest=pmeta.get("manifest"),
+        image_rights=image_rights,
+        meta={k: pmeta[k] for k in ("catalogue_url",) if pmeta.get(k)},
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("output", type=Path, help="Output dataset directory for gap-fill units")
     parser.add_argument("--atlas-db", type=Path, default=Path("work/atlas-v3/out/atlas.sqlite"))
     parser.add_argument("--pages-dir", type=Path, default=Path("work/atlas-v3/out/pages"))
     parser.add_argument("--image-root", type=Path, default=Path("cache/images"))
+    parser.add_argument("--prefix", default="hl:", help="Page key prefix to scan (default: hl:)")
     parser.add_argument("--page", action="append", dest="pages", default=None, help="Specific page key(s)")
     parser.add_argument("--book", action="append", dest="books", default=None, help="Specific book key(s)")
     parser.add_argument("--max-crops", type=int, default=120)
@@ -205,7 +248,10 @@ def main(argv: list[str] | None = None) -> int:
             args.books,
         ).fetchall()
     else:
-        rows = conn.execute("SELECT id, key, book, rev FROM pages WHERE key LIKE 'hl:%' ORDER BY id").fetchall()
+        rows = conn.execute(
+            "SELECT id, key, book, rev FROM pages WHERE key LIKE ? ORDER BY id",
+            (f"{args.prefix}%",),
+        ).fetchall()
     conn.close()
 
     providers = ["CUDAExecutionProvider", "CPUExecutionProvider"] if args.device == "cuda" else ["CPUExecutionProvider"]
@@ -234,14 +280,18 @@ def main(argv: list[str] | None = None) -> int:
         crops = pdata.get("crops") or []
         pw = int(pmeta.get("width") or 0)
 
-        if not args.pages and not is_gapped_page(
-            crops, pw, max_crops=args.max_crops, min_gap=args.min_gap, min_span=args.min_span
-        ):
-            continue
-
         sha = next((c.get("image_sha256") for c in crops if c.get("image_sha256")), None)
         img_path = _find_cached_image(args.image_root, sha or "")
         if img_path is None:
+            continue
+
+        if pw <= 0:
+            with Image.open(img_path) as im_head:
+                pw = im_head.size[0]
+
+        if not args.pages and not is_gapped_page(
+            crops, pw, max_crops=args.max_crops, min_gap=args.min_gap, min_span=args.min_span
+        ):
             continue
 
         gapped_checked += 1
@@ -281,28 +331,11 @@ def main(argv: list[str] | None = None) -> int:
             continue
 
         pages_filled += 1
-        doc_id = pmeta.get("document") or pkey.rsplit(":", 1)[0]
+        doc = document_from_bundle(pkey, pmeta, crops)
+        doc_id = doc.id
         if doc_id not in docs_by_id:
-            lic = pmeta.get("licence")
-            image_rights = (
-                Rights(
-                    licence=Licence(lic),
-                    attribution=pmeta.get("attribution"),
-                    evidence=pmeta.get("rights_url"),
-                )
-                if lic
-                else None
-            )
-            docs_by_id[doc_id] = Document(
-                id=doc_id,
-                source="honkoku",
-                title=pmeta.get("title") or doc_id,
-                holder=pmeta.get("holder"),
-                manifest=pmeta.get("manifest"),
-                image_rights=image_rights,
-                meta={k: pmeta[k] for k in ("catalogue_url",) if pmeta.get(k)},
-            )
-        seq_idx = int(pmeta.get("canvas_index") if pmeta.get("canvas_index") is not None else pkey.rsplit(":", 1)[-1])
+            docs_by_id[doc_id] = doc
+        seq_idx = parse_seq_index(pkey, pmeta)
         out_pages.append(
             Page(
                 id=pkey,
@@ -332,7 +365,7 @@ def main(argv: list[str] | None = None) -> int:
         for seq, box in enumerate(new_boxes):
             out_units.append(
                 Unit(
-                    id=f"hl-gap:{pkey}:{seq}",
+                    id=gap_unit_id(pkey, seq),
                     document_id=doc_id,
                     page_id=pkey,
                     line_id=line_id,
