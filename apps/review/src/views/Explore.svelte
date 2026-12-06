@@ -64,7 +64,7 @@
   import { roundAddress } from '../lib/reviewRounds.js'
   import { hasCharacterPage, pointOf } from '../lib/issues.js'
   import BulkBar from '../components/BulkBar.svelte'
-  import { cardTargets, cardTiers, galleryCount } from '../lib/cardTiers.js'
+  import { cardTargets, cardTiers, galleryCount, isSeal } from '../lib/cardTiers.js'
   import { WIDENED_CAP } from '$worker/graphemeTotals.ts'
   import { afterBurst, countsMoved, latest, listDone, owed, savedTile, withSummary } from '../lib/galleryCounts.js'
   // `initial` is the collection page the server rendered: the seed it shuffled with, the filters in the
@@ -1874,7 +1874,7 @@
     </div>
     <div class="view-actions">
       <!-- A round asks about one written character, so it is offered only for a grapheme of one form. -->
-      {#if chosenGrapheme && !flagged}<a class="quiet-link" href={localize(roundAddress(chosenGrapheme.key))}><ScriptLine line={{ ...withText('explore.reviewGrapheme', 'grapheme', { grapheme: chosenGrapheme.char }), ...labelParts(chosenGrapheme.char) }} /></a>{/if}
+      {#if chosenGrapheme && !flagged}<a class="quiet-link" href={localize(roundAddress(chosenGrapheme.key, '', false, isSeal(chosenGrapheme.char)))}><ScriptLine line={{ ...withText('explore.reviewGrapheme', 'grapheme', { grapheme: chosenGrapheme.char }), ...labelParts(chosenGrapheme.char) }} /></a>{/if}
       {#if reviewer}<button type="button" class="select-toggle" aria-pressed={selecting} aria-keyshortcuts="S" title={t('bulk.mode.about')} onclick={() => selecting ? stopSelecting() : startSelecting()}><svg class="select-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="11" height="11" rx="2.5"/><path class="select-check" d="M6.2 8.6l1.9 1.9 3.2-3.4"/><path class="select-stack" d="M8 17h7.5A1.5 1.5 0 0 0 17 15.5V8"/></svg><span>{t('bulk.select')}</span>{#if selecting && selected.size}<small class="select-count">{formatNumber(selected.size)}</small>{/if}</button>{/if}
       <button class="shuffle sheet-save" onclick={saveSheet} disabled={!sheetable} aria-disabled={Boolean(sheeting)} aria-busy={Boolean(sheeting)} title={t('explore.sheet.save')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>{#if sheeting}<span class="sheet-count">{sheeting.done} / {sheeting.total}</span>{:else if sheetFailed}<span role="alert">{t('explore.sheet.failed')}</span>{:else}{t('explore.sheet.save')}{/if}</button>
     </div>
