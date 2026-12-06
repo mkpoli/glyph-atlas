@@ -5875,6 +5875,38 @@ def test_working_ack_cooldown_notice_outbox_flush_and_decide_retry_thinking_off(
     assert "temperature" in reqs[1]
 
 
+def test_read_page_extracts_iiif_links_bare_url_uses_room_lang_and_promised_note_triggers_notice(tmp_path):
+    # 1. _html_to_page extracts and prioritizes IIIF manifest links (relative + inline) and skips static assets.
+    html = (
+        b'<html><head><title>Keio Kanseki</title><link rel="stylesheet" href="/app.css"></head>'
+        b'<body><a href="/about">About</a>'
+        b'<a href="/iiif/manifests/kanseki/006679/006679-001/manifest.json">IIIF Manifest</a>'
+        b'<script>const m = "https://db2.sido.keio.ac.jp/iiif/manifests/kanseki/006679/006679-002/manifest.json";</script>'
+        b'</body></html>'
+    )
+    page = fish_bot._html_to_page(html, "text/html", base_url="https://db2.sido.keio.ac.jp/kanseki/bib_detail")
+    assert page["links"][:2] == [
+        "https://db2.sido.keio.ac.jp/iiif/manifests/kanseki/006679/006679-002/manifest.json",
+        "https://db2.sido.keio.ac.jp/iiif/manifests/kanseki/006679/006679-001/manifest.json",
+    ]
+    assert not any(link.endswith(".css") for link in page["links"])
+
+    # 2. Bare URL in a Chinese room uses room language (zh-Hant) instead of English for acks/errors.
+    assert fish_bot._reply_language("https://db2.sido.keio.ac.jp/kanseki/bib_detail?bibid=006679", room_name="中文") == "zh-Hant"
+    assert fish_bot._reply_language("肥鱼 https://example.org", room_name="中文", aliases=("肥鱼",)) == "zh-Hant"
+    assert fish_bot._reply_language("hello https://example.org", room_name="中文") == "en"
+
+    # 3. Chat reply promising "記下來轉給維護端" triggers _notice even when act.feedback is False.
+    bot, _, store = make_bot(tmp_path / "promise-notice", github=FakeGitHub())
+    bot.gemini.act_value = act("好呀，本鯨幫忙記下來轉給維護端～", feedback=False)
+    noticed = []
+    bot._notice = lambda room_id, event_id, prompt, *, direct=False: noticed.append((prompt, direct))
+    store.add_event("$p1", ROOM, "@mkpoli:example", fish_bot.now_ms(), "讓肥魚整一個書單位的導出功能", "m.text", backfilled=False)
+    bot.chat(ROOM, "$p1", fish_bot.Call(mode="auto", prompt="讓肥魚整一個書單位的導出功能"), sender="@mkpoli:example")
+    assert noticed == [("讓肥魚整一個書單位的導出功能", True)]
+
+
+
 
 
 

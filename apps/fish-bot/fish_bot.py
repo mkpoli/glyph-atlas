@@ -683,6 +683,22 @@ def language_of(text: str) -> str:
     return "en"
 
 
+_URL_RE = re.compile(r"https?://\S+", re.IGNORECASE)
+_HAS_LETTER_RE = re.compile(rf"[A-Za-z{HAN}\u3040-\u30ff\uac00-\ud7af]")
+
+
+def _reply_language(line: str, *, room_name: str = "", aliases: Iterable[str] = ()) -> str:
+    """Detect reply language, ignoring bot aliases and bare URLs, falling back to room_name."""
+    cleaned = _URL_RE.sub("", line)
+    for alias in sorted(aliases, key=len, reverse=True):
+        cleaned = cleaned.replace(alias, "")
+    if _HAS_LETTER_RE.search(cleaned) or VIETNAMESE.search(cleaned):
+        return language_of(cleaned)
+    if room_name and (_HAS_LETTER_RE.search(room_name) or VIETNAMESE.search(room_name)):
+        return language_of(room_name)
+    return "en"
+
+
 def _finite(value: Any, default: float) -> float:
     try:
         number = float(value)
@@ -4853,7 +4869,7 @@ COMMUNITY_SITES: dict[str, str] = {
 }
 ATLAS_CROP_URL = re.compile(r"https?://glyphatlas\.org/(?:[a-z]{2}(?:-[A-Za-z]{2,4})?/)?crop/([^/?#\s]+)", re.IGNORECASE)
 ROADMAP_JS_URL = "https://raw.githubusercontent.com/mkpoli/glyph-atlas/main/apps/review/src/lib/roadmap.js"
-PROMISED_NOTE_RE = re.compile(r"记下来|記下來|记进|記進|记成|記成|补标|補標|补记|補記|开好|開好|\b(?:noted|filed|logged|recorded)\b", re.IGNORECASE)
+PROMISED_NOTE_RE = re.compile(r"记下来|記下來|记进|記進|记成|記成|补标|補標|补记|補記|开好|開好|转给维护|轉給維護|\b(?:noted|filed|logged|recorded)\b", re.IGNORECASE)
 _CJK_FOLD = str.maketrans("库韵广类龙龛鉴汇补书馆图说释经传记录音韵字", "庫韻廣類龍龕鑑彙補書館圖說釋經傳記錄音韻字")
 
 
@@ -4978,6 +4994,11 @@ class _PublicRedirectHandler(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+_IIIF_LINK_RE = re.compile(r"iiif|manifest|info\.json|mirador|viewer|\.pdf\b", re.IGNORECASE)
+_INLINE_MANIFEST_RE = re.compile(r"https?://[^\s\"'<>\\]+?(?:manifest(?:\.json)?|iiif/[^\s\"'<>\\]+?\.json)", re.IGNORECASE)
+_ASSET_EXT_RE = re.compile(r"\.(?:css|js|png|jpe?g|gif|svg|ico|woff2?|ttf|eot)(?:[?#]|$)", re.IGNORECASE)
+
+
 class _HTMLTextExtractor(html.parser.HTMLParser):
     _SKIP_TAGS = frozenset({"script", "style", "noscript", "svg", "template"})
     _BLOCK_TAGS = frozenset({
@@ -4991,9 +5012,14 @@ class _HTMLTextExtractor(html.parser.HTMLParser):
         self._in_title = False
         self.title_parts: list[str] = []
         self.text_parts: list[str] = []
+        self.hrefs: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         t = tag.lower()
+        if t in ("a", "link"):
+            href = dict(attrs).get("href")
+            if isinstance(href, str) and href.strip():
+                self.hrefs.append(href.strip())
         if t in self._SKIP_TAGS:
             self._skip += 1
         elif t == "title":
@@ -5019,21 +5045,38 @@ class _HTMLTextExtractor(html.parser.HTMLParser):
             self.text_parts.append(data)
 
 
-def _html_to_page(raw: bytes, content_type: str = "") -> dict[str, str]:
+def _html_to_page(raw: bytes, content_type: str = "", *, base_url: str = "") -> dict[str, Any]:
     decoded = raw.decode("utf-8", errors="replace")
     ctype = content_type.lower()
     if "text/plain" in ctype or "application/json" in ctype:
-        return {"title": "", "content": decoded.strip()}
+        return {"title": "", "content": decoded.strip(), "links": []}
     parser = _HTMLTextExtractor()
     parser.feed(decoded)
     parser.close()
     title = " ".join("".join(parser.title_parts).split())[:200]
     lines = [" ".join(line.split()) for line in "".join(parser.text_parts).splitlines()]
     content = "\n".join(line for line in lines if line)
-    return {"title": title, "content": content}
+    priority: list[str] = []
+    regular: list[str] = []
+    seen: set[str] = set()
+    candidates = [*_INLINE_MANIFEST_RE.findall(decoded), *parser.hrefs]
+    for raw_href in candidates:
+        href = urllib.parse.urljoin(base_url, raw_href) if base_url else raw_href
+        parts = urllib.parse.urlsplit(href)
+        if parts.scheme not in ("http", "https") or href in seen:
+            continue
+        if _ASSET_EXT_RE.search(parts.path) and not _IIIF_LINK_RE.search(href):
+            continue
+        seen.add(href)
+        if _IIIF_LINK_RE.search(href):
+            priority.append(href)
+        else:
+            regular.append(href)
+    links = (priority + regular)[:20]
+    return {"title": title, "content": content, "links": links}
 
 
-def _fetch_page_text(url: str, *, timeout: float = 15.0, limit: int = 500_000) -> dict[str, str]:
+def _fetch_page_text(url: str, *, timeout: float = 15.0, limit: int = 500_000) -> dict[str, Any]:
     """Free stdlib fallback for read_page when Gemini URL-context is unavailable."""
     _assert_public_url(url)
     req = urllib.request.Request(
@@ -5051,7 +5094,8 @@ def _fetch_page_text(url: str, *, timeout: float = 15.0, limit: int = 500_000) -
             headers = {k.lower(): v for k, v in resp.headers.items()}
             if headers.get("content-encoding", "").lower() == "gzip":
                 raw = gzip.decompress(raw)
-            return _html_to_page(raw, headers.get("content-type", ""))
+            final_url = resp.geturl() if hasattr(resp, "geturl") else url
+            return _html_to_page(raw, headers.get("content-type", ""), base_url=final_url)
     except urllib.error.HTTPError as err:
         raise ModelError(f"{url} answered {err.code}") from None
     except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as err:
@@ -5437,8 +5481,15 @@ class Lookup:
                 page = self.gemini.fetch(url)
             except ModelError:
                 page = _fetch_page_text(url)
-            return {"url": url, "title": page["title"], "text": page["content"][:MAX_TOOL_RESULT - 500],
-                    "cut": len(page["content"]) > MAX_TOOL_RESULT - 500}
+            out: dict[str, Any] = {
+                "url": url,
+                "title": page["title"],
+                "text": page["content"][:MAX_TOOL_RESULT - 500],
+                "cut": len(page["content"]) > MAX_TOOL_RESULT - 500,
+            }
+            if page.get("links"):
+                out["links"] = page["links"]
+            return out
         if name == "recall" and self.memory:
             return self.recall(text("query"))
         if name == "site_state":
@@ -6382,9 +6433,8 @@ class Bot:
         """Tell a caller when a turn or issue-desk action failed instead of leaving them with silence."""
         with contextlib.suppress(MatrixError):
             self.matrix.typing(room_id, self.user_id, timeout_ms=0)
-        for alias in sorted(self.config.aliases, key=len, reverse=True):
-            line = line.replace(alias, "")
-        text = FAILED_LINES[kind][language_of(line)]
+        room_name, _ = self.store.room(room_id)
+        text = FAILED_LINES[kind][_reply_language(line, room_name=room_name, aliases=self.config.aliases)]
         with contextlib.suppress(MatrixError):
             self._tell(room_id, event_id, text, tag=f"failed-{kind}")
 
@@ -7066,7 +7116,7 @@ class Bot:
         self.store.mark_handled(event_id, "chatted")
         if act is not None and (act.issue or act.pr):
             self._to_desk(room_id, event_id, call.prompt, sender, draft=act.pr)
-        elif act is not None and act.feedback:
+        elif act is not None and (act.feedback or (act.say and PROMISED_NOTE_RE.search(" ".join(act.say)))):
             self._notice(room_id, event_id, call.prompt, direct=True)
 
     def _notice(self, room_id: str, event_id: str, prompt: str, *, direct: bool = False) -> None:
@@ -7250,10 +7300,9 @@ class Bot:
                     acked = True
                     self._acked_at[room_id] = now
                     line = str(events[trigger]["body"]) if trigger is not None else ""
-                    for alias in sorted(self.config.aliases, key=len, reverse=True):
-                        line = line.replace(alias, "")
+                    lang = _reply_language(line, room_name=room_name, aliases=self.config.aliases)
                     with contextlib.suppress(MatrixError):
-                        self._tell(room_id, event_id, WORKING_LINES[language_of(line)], tag="working")
+                        self._tell(room_id, event_id, WORKING_LINES[lang], tag="working")
 
                 self.lookup.on_slow = ack_working if task == "called" else None
             images = self.pictures(events, 1 if short else IMAGES_VISIT if task == "visit" else IMAGES_CALLED,
