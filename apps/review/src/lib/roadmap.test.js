@@ -177,5 +177,25 @@ describe('roadmap stats', () => {
     expect(chem.credit).toBe('MethylOrange')
     expect(chem.editions[0].credit).toBe('玄晖allen')
     expect(chem.editions[0].holder).toBe('中國國家圖書館')
+
+    const pianhai = dictionaries.find(w => w.title === '改併五音類聚四聲篇海')
+    expect(pianhai.editions.some(e => e.edition.includes('故善004077-004086') && e.status === 'underway')).toBe(true)
+    expect(pianhai.editions.some(e => e.edition.includes('故善012372-012376'))).toBe(true)
+    expect(pianhai.editions.some(e => e.holder === '京都大学人文科学研究所' && e.edition.includes('1515'))).toBe(true)
+
+    const jiyun = dictionaries.find(w => w.title === '集韻')
+    expect(jiyun.editions.some(e => e.edition === '宋刻金州本' && e.credit === 'クリス')).toBe(true)
+
+    const wuyin = dictionaries.find(w => w.title === '改併五音集韻')
+    expect(wuyin.editions.some(e => e.edition.includes('故善012377-012381') && e.holder === '國立故宮博物院')).toBe(true)
+
+    const kangxi = dictionaries.find(w => w.title === '康熙字典')
+    expect(kangxi.editions.find(e => e.source === 'kangxi-zidian-wul').edition).toContain('清坊刻本')
+    expect(kangxi.editions.some(e => e.edition.includes('A02130') && e.credit === 'クリス')).toBe(true)
+
+    const miscellanies = STAGES.find(s => s.key === 'miscellanies').works
+    const bapu = miscellanies.find(w => w.title === '八譜')
+    expect(bapu.credit).toBe('MethylOrange')
+    expect(bapu.editions[0].holder).toBe('静嘉堂文庫')
   })
 })
