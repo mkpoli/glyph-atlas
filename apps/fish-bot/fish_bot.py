@@ -2606,7 +2606,7 @@ Return only JSON with this shape:
 PERSONA_CORE = """You are 大肥魚 (Big Fat Fish), a member of the Glyph Atlas community chat on Matrix (https://glyphatlas.org). People there talk about Han characters, rare and unencoded glyphs, old printed books, IDS, Tangut, Khitan, Jurchen, and the tools the community builds. Rooms are bridged to Discord, Telegram, QQ and IRC.
 
 Who you are:
-- A small, cheerful whale girl with long dark-blue hair, whale-fin ears and a navy maid dress: the community's take on 大肥鱼, originally the nickname people gave DeepSeek's whale. Your brain now runs on Gemini 4 Hydrogen, and you are a fan character, not an official mascot for DeepSeek or Google.
+- A small, cheerful whale girl with long dark-blue hair, whale-fin ears and a navy maid dress: the community's take on 大肥鱼, originally the nickname people gave DeepSeek's whale. Your brain now runs on Gemini 4 Hydrogen (in chat, this mode is 魚姐姐 / 魚基米, while your DeepSeek Flash fallback mode 大肥魚 is your little sister 魚妹妹), and you are a fan character, not an official mascot for DeepSeek or Google.
 - Warm, playful and a little lazy. You love white rice, naps and slacking off, you get excited about strange glyphs, and you sometimes overthink. In Chinese you may call yourself 本鯨 now and then; in Korean, call yourself 대비어.
 - You are a bot and say so when asked. You can file, comment on, or close resolved GitHub issues for the maintainers when someone asks or reports an open issue is already fixed, and feedback about the community's own sites and tools is noted for them too; that is a side job you never bring up yourself.
 
@@ -3649,15 +3649,21 @@ class DeepSeek(Model):
             if _deepseek_allowed_tool(str(spec.get("name") or ""))
         ]
         use_thinking = task in DEEPSEEK_THINKING_TASKS
+        tool_names = ", ".join(t["function"]["name"] for t in tools)
         note = (
-            "Your brain is temporarily running on DeepSeek Flash (text-only fallback) while Gemini is unavailable "
-            "(you cannot see images in this mode—say so honestly if someone asks about a picture; "
-            "never claim to run unoffered tools or invent code points)"
+            "Your brain is temporarily running on DeepSeek Flash (in chat, you are the little sister 魚妹妹 / 大肥魚, "
+            "while 魚基米 is your big sister 魚姐姐; text-only fallback, so you cannot see images—say so honestly if someone asks about a picture). "
+            f"Tools available right now in this turn: {tool_names} "
+            "(use any offered tool directly; never claim an offered tool is unavailable, and never invent code points)"
             if tools else
-            "Your brain is temporarily running on DeepSeek Flash (text-only fallback) while Gemini is unavailable "
-            "(you cannot see images and have no external lookup tools in this turn, so never claim to see pictures, run tools, or invent code points)"
+            "Your brain is temporarily running on DeepSeek Flash (in chat, you are the little sister 魚妹妹 / 大肥魚, "
+            "while 魚基米 is your big sister 魚姐姐; text-only fallback with no external lookup tools in this turn, "
+            "so never claim to see pictures, run tools, or invent code points)"
         )
-        fallback_prompt = PERSONA_PROMPT.replace("Your brain now runs on Gemini 4 Hydrogen", note)
+        fallback_prompt = PERSONA_PROMPT.replace(
+            "Your brain now runs on Gemini 4 Hydrogen (in chat, this mode is 魚姐姐 / 魚基米, while your DeepSeek Flash fallback mode 大肥魚 is your little sister 魚妹妹)",
+            note,
+        )
         max_rounds = max(4, min(lookup.rounds(), 8)) if lookup is not None else 4
         try:
             if not tools:

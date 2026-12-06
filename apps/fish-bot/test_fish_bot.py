@@ -4970,6 +4970,8 @@ def test_deepseek_fallback_act_identifies_as_deepseek_not_gemini():
     act = ds.act("中文", "", [message_row("大肥魚")], {}, task="called", trigger=0, bot_user_id=USER)
     assert act.say == ("大肥魚來啦！",)
     assert seen and "DeepSeek Flash" in seen[0] and "Gemini 4 Hydrogen" not in seen[0]
+    assert "魚妹妹" in seen[0] and "魚姐姐" in seen[0]
+    assert "魚姐姐" in fish_bot.PERSONA_PROMPT and "魚妹妹" in fish_bot.PERSONA_PROMPT
 
 
 def test_deepseek_fallback_act_runs_local_free_tools(tmp_path):
