@@ -247,7 +247,10 @@ def book_catalog(atlas, counts):
             "dating": dating.get(bid, {}), "cover_url": None,
             "page_count": real_pages, "box_count": box_count, "has_pages": real_pages > 0,
         })
-    items.sort(key=lambda item: (str(item["title"] if item["title"] is not None else item["id"]).lower(), item["id"]))
+    items.sort(key=lambda item: (
+        str(item["title"] if item["title"] is not None else item["id"]).lower().encode("utf-16-be"),
+        item["id"].encode("utf-16-be"),
+    ))
     return items
 
 
