@@ -602,3 +602,18 @@ def test_format_chat_notice_uses_chat_note_or_tldr_or_title():
     )
     assert "Codex" not in stripped and "Roadmap: add Siku Quanshu Guangyun edition" in stripped
 
+
+def test_effort_tiering_and_declined_uncount(tmp_path):
+    cfg = w.Config(repos=(w.Repo("mkpoli/glyph-atlas", tmp_path),), worktrees=tmp_path / "wt",
+                   state=tmp_path / "state", codex=tmp_path / "codex", codex_home=tmp_path / "home")
+    assert cfg.per_week == 50
+    assert w.effort_for_issue(cfg, {"title": "Add 重刊详校篇海 to roadmap", "labels": [{"name": "enhancement"}]}) == "low"
+    assert w.effort_for_issue(cfg, {"title": "Avoid IME conflict in review", "labels": [{"name": "bug"}]}) == "high"
+    worker = w.Worker(cfg)
+    cfg.state.mkdir(parents=True, exist_ok=True)
+    worker._count()
+    assert worker._made().get(w.this_week()) == 1
+    worker._uncount()
+    assert worker._made().get(w.this_week()) == 0
+
+

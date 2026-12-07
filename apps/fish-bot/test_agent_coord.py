@@ -137,3 +137,12 @@ def test_config_load_ignores_legacy_herdr_keys(tmp_path):
     cfg = c.Config.load(cfg_file)
     assert cfg.label == "fish-pr"
     assert len(cfg.repos) == 1 and cfg.repos[0].name == "mkpoli/glyph-atlas"
+
+
+def test_triage_routes_live_ops_wrong_repo_and_open_ended_issues():
+    assert c.triage_issue("mkpoli/glyph-atlas", {"title": "Update rare.glyphatlas.org R+148E to U+314A9"}, "fish-pr") == ("live_ops", "live-ops")
+    assert c.triage_issue("mkpoli/glyph-atlas", {"title": "Support linking one evidence to multiple rare.glyphatlas.org entries"}, "fish-pr") == ("wrong_repo", "wrong-repo")
+    assert c.triage_issue("mkpoli/glyph-atlas", {"title": "Evaluate 明内府本《说文解字五音韵谱》 for roadmap"}, "fish-pr") == ("needs_spec", "needs-spec")
+    assert c.triage_issue("mkpoli/glyph-atlas", {"title": "Avoid IME conflict for Next shortcut in glyph review"}, "fish-pr") == ("label", "fish-pr")
+    assert c.triage_issue("mkpoli/unencoded-db", {"title": "Support linking one evidence to multiple rare.glyphatlas.org entries"}, "fish-pr") == ("label", "fish-pr")
+

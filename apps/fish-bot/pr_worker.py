@@ -25,6 +25,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 from collections.abc import Callable
 from pathlib import Path
@@ -127,7 +128,7 @@ class Config:
     codex_home: Path
     tools: Path | None = None
     label: str = "fish-pr"
-    per_week: int = 21
+    per_week: int = 50
     minutes: int = 40
     model: str = "gpt-6-astra"
     effort: str = "high"
@@ -170,12 +171,38 @@ class Config:
         )
 
 
+TRANSIENT_GH_RE = re.compile(r"TLS handshake timeout|EOF|connection reset|502|503|504|499", re.IGNORECASE)
+LIGHTWEIGHT_ISSUE_RE = re.compile(
+    r"\b(?:roadmap|edition|source link|attribution|credit|documentation)\b|路線圖|路线图|版本|書源|书源",
+    re.IGNORECASE,
+)
+
+
+def effort_for_issue(config: Config, issue: dict[str, Any]) -> str:
+    """Use lower reasoning effort for simple metadata/roadmap issues, keeping full effort for code fixes."""
+    if config.effort != "high":
+        return config.effort
+    title = str(issue.get("title") or "")
+    labels = {str(item.get("name", "")).strip().lower() for item in issue.get("labels") or [] if isinstance(item, dict)}
+    if "bug" not in labels and ("documentation" in labels or LIGHTWEIGHT_ISSUE_RE.search(title)):
+        return "low"
+    return config.effort
+
+
 def run(args: list[str], *, cwd: Path | None = None, timeout: float = 180, check: bool = True) -> str:
-    done = subprocess.run(args, cwd=cwd, timeout=timeout, capture_output=True, text=True, stdin=subprocess.DEVNULL,
-                          check=False)
-    if check and done.returncode != 0:
-        raise RuntimeError(f"{' '.join(args[:3])} failed: {(done.stderr or done.stdout).strip()[-300:]}")
-    return done.stdout
+    attempts = 3 if args and args[0] == "gh" else 1
+    last_err = ""
+    for attempt in range(attempts):
+        done = subprocess.run(args, cwd=cwd, timeout=timeout, capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                              check=False)
+        if done.returncode == 0 or not check:
+            return done.stdout
+        last_err = (done.stderr or done.stdout).strip()[-300:]
+        if attempt + 1 < attempts and TRANSIENT_GH_RE.search(last_err):
+            time.sleep(2.0 * (attempt + 1))
+            continue
+        break
+    raise RuntimeError(f"{' '.join(args[:3])} failed: {last_err}")
 
 
 class Hub:
@@ -539,6 +566,14 @@ class Worker:
         fresh.write_text(json.dumps(made), encoding="utf-8")
         fresh.replace(self.config.state / "made.json")
 
+    def _uncount(self) -> None:
+        week = this_week()
+        current = int(self._made().get(week, 0))
+        made = {week: max(0, current - 1)}
+        fresh = self.config.state / "made.json.new"
+        fresh.write_text(json.dumps(made), encoding="utf-8")
+        fresh.replace(self.config.state / "made.json")
+
     def once(self) -> int:
         """Take the labelled issues in turn, oldest first, up to the week's limit. One run at a time."""
         self.config.state.mkdir(parents=True, exist_ok=True)
@@ -590,6 +625,8 @@ class Worker:
             notify_chat(self.config, notice)
         except Refused as refusal:
             declined = isinstance(refusal, Declined)
+            if declined:
+                self._uncount()
             log.info("%s#%s: no draft: %s", repo.name, number, refusal)
             reason = tidy(str(refusal), MAX_COMMENT)
             if leaks(reason, kept_back(self.config)):
@@ -624,7 +661,8 @@ class Worker:
                   .replace("{issue}", data))
         (worktree / NOTES).mkdir()
         pointer = (worktree / ".git").read_bytes()
-        self.agent(self.config, repo, worktree, prompt, self.config.state / "logs" / f"{repo.name.replace('/', '-')}-{number}.log")
+        run_config = dataclasses.replace(self.config, effort=effort_for_issue(self.config, issue))
+        self.agent(run_config, repo, worktree, prompt, self.config.state / "logs" / f"{repo.name.replace('/', '-')}-{number}.log")
         link = worktree / ".git"
         if link.is_symlink() or not link.is_file() or link.read_bytes() != pointer:
             # Git must not be run here any more: it would follow the pointer to wherever it now leads.
