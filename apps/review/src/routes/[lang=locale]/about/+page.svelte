@@ -27,6 +27,7 @@
   <section>
     <h2>{t('about.links.title')}</h2>
     <ul class="about-links">
+      <li><a href={localize('/hierarchy')}>{t('hierarchy.title')}</a></li>
       <li><a href={localize('/datasets')}>{t('datasets.title')}</a></li>
       <li><a href={localize('/roadmap')}>{t('roadmap.title')}</a></li>
       <li><a href={localize('/design')}>{t('nav.design')}</a></li>
