@@ -21,8 +21,8 @@
       id: 'utsu',
       pair: '欝 (U+6B1D) / 鬱 (U+9B31)',
       links: [
-        { label: '欝', path: '/grapheme/U+6B1D' },
         { label: '鬱', path: '/grapheme/U+9B31' },
+        { label: '欝', path: '/character/U+6B1D' },
       ],
     },
     {
