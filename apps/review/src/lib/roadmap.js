@@ -233,6 +233,8 @@ export const STAGES = [
       { edition: '朝鮮刊本（御定奎章全韻）', holder: NLK, href: commons('CNTS-00047982686 (御定)奎章全韻.pdf'), status: 'planned' },
       { edition: '朝鮮刊本（御定奎章全韻）', holder: WUL, href: commons('WUL-ho04 02035 御定奎章全韻.pdf'), status: 'planned' }] },
     { title: '全韻玉篇', credit: '玄晖allen', editions: [
+      // Syzygy, 2026-12-07, #中文 (issue #1758): catalogue details await verification.
+      { edition: '楊紹和舊藏本（NCL-01060）', holder: NCL, href: commons('NCL-01060 全韻玉篇.pdf'), credit: 'Syzygy', status: 'planned' },
       { edition: '朝鮮刊本（二冊）', holder: WUL, href: commons('WUL-ho04 00990 全韻玉篇 1.pdf'), status: 'planned' },
       { edition: '朝鮮刊本', holder: NLK, href: commons('CNTS-00047969688 1 全韻玉篇.pdf'), status: 'planned' }] },
     { title: '大南國音字彙', by: 'Huình-Tịnh Paulus Của', lang: 'vi', credit: 'mkpoli', editions: [

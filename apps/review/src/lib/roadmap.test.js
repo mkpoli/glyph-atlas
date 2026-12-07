@@ -2,6 +2,20 @@ import { describe, expect, test } from 'bun:test'
 import { STAGES, tally, detailedTally, editionStats, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByVotes } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('Quanyun Yupian includes the recommended NCL scan alongside existing editions', () => {
+    const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '全韻玉篇')
+    const href = 'https://commons.wikimedia.org/wiki/File:NCL-01060_%E5%85%A8%E9%9F%BB%E7%8E%89%E7%AF%87.pdf'
+    const editions = work.editions.filter(edition => edition.href === href)
+    expect(editions).toHaveLength(1)
+    expect(editions[0]).toEqual({
+      edition: '楊紹和舊藏本（NCL-01060）', holder: '國家圖書館（臺北）',
+      href, credit: 'Syzygy', status: 'planned',
+    })
+    expect(work.credit).toBe('玄晖allen')
+    expect(work.editions.some(edition => edition.href.includes('WUL-ho04'))).toBe(true)
+    expect(work.editions.some(edition => edition.href.includes('CNTS-00047969688'))).toBe(true)
+  })
+
   test('Zihui Bu credits the linked Peking University copy and retains published counts', () => {
     const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '字彙補')
     const edition = work.editions.find(edition => edition.href === 'https://archive.org/details/02076801.cn')
