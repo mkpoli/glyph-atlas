@@ -190,6 +190,36 @@ describe('the public books', () => {
       ],
     });
   });
+
+  it('serves the precomputed catalog from books.json.gz without querying D1', async () => {
+    const pub = `catalog${++publishes}`;
+    const catalog = [
+      { id: 'hk:a', title: 'Book A', shelfmark: null, genre: [], production: null, holder: null, attribution: null,
+        licence: null, rights_url: null, dating: {}, cover_url: null, page_count: 2, box_count: 4, has_pages: true },
+      { id: 'codh:c', title: 'Corpus C', shelfmark: null, genre: [], production: null, holder: null, attribution: null,
+        licence: null, rights_url: null, dating: {}, cover_url: null, page_count: 0, box_count: 2, has_pages: false },
+    ];
+    const objects = new Map<string, Uint8Array>([
+      [`v3/pub/${pub}/books.json.gz`, gzipSync(JSON.stringify({ pub, books: { 1: [4, 0], 2: [0, 2] }, catalog }))],
+      ['v3/pointer.json', gzipSync(JSON.stringify({ pub, through_gen: 0 }))],
+      ['v3/corpus-pages/index.json.gz', gzipSync(JSON.stringify({ 'codh:c': 2 }))],
+    ]);
+    let d1Calls = 0;
+    const env = {
+      ATLAS: {
+        prepare: () => { d1Calls++; throw new Error('unexpected D1 prepare'); },
+        batch: async () => { d1Calls++; throw new Error('unexpected D1 batch'); },
+      },
+      MEDIA: { get: async (key: string) => { const bytes = objects.get(key); return bytes ? { body: new Response(bytes).body } : null; } },
+    } as unknown as Env;
+    await currentPointer(env, 1e13 + publishes * 120_000);
+    const { status, body } = await get(env, '/atlas/books');
+    expect(status).toBe(200);
+    expect(body.total).toBe(2);
+    expect(body.books.map((b: any) => b.id)).toEqual(['hk:a', 'codh:c']);
+    expect(body.books[1]).toMatchObject({ id: 'codh:c', page_count: 2, has_pages: true });
+    expect(d1Calls).toBe(0);
+  });
 });
 
 describe('per-book index export', () => {

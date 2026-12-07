@@ -107,10 +107,19 @@ async function build(env: Env, pub: string, counts: Map<number, [number, number]
   return { pub, books };
 }
 
+async function withCorpusPages(env: Env, catalog: Json[], ctx?: ExecutionContext): Promise<Json[]> {
+  const corpusPages = await corpusPageIndex(env, ctx);
+  return catalog.map(item => {
+    if (item.page_count > 0) return item;
+    const corpusCount = Object.hasOwn(corpusPages, item.id) && typeof corpusPages[item.id] === 'number' ? corpusPages[item.id] : 0;
+    return corpusCount > 0 ? { ...item, page_count: corpusCount, has_pages: true } : item;
+  });
+}
+
 async function index(env: Env, ctx?: ExecutionContext): Promise<Index> {
-  const { pub, books } = await bookCounts(env);
+  const { pub, books, catalog } = await bookCounts(env);
   if (held?.pub === pub) return held.value;
-  const built = await build(env, pub, books, ctx);
+  const built = catalog ? { pub, books: await withCorpusPages(env, catalog, ctx) } : await build(env, pub, books, ctx);
   held = { pub, value: built };
   return built;
 }

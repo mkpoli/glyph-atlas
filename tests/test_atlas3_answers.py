@@ -250,8 +250,16 @@ def test_browse_corpus_and_book_counts_name_characters_by_grapheme(corpus_layout
     assert glyphs["chars"][str(char["한"])] == ["한", "U+D55C"]
     # The crops with no character by family are stated even where there are none: a missing list is no empty one.
     assert glyphs["filed"] == []
-    assert answer(root, "books.json.gz")["books"] == {str(book["book:a"]): [2, 0], str(book["book:b"]): [1, 0],
-                                                    str(book["codh:b"]): [0, 3], str(book["kor:b"]): [0, 1]}
+    books_doc = answer(root, "books.json.gz")
+    assert books_doc["books"] == {str(book["book:a"]): [2, 0], str(book["book:b"]): [1, 0],
+                                  str(book["codh:b"]): [0, 3], str(book["kor:b"]): [0, 1]}
+    catalog_by_id = {item["id"]: item for item in books_doc["catalog"]}
+    assert set(catalog_by_id) == {"book:a", "book:b", "codh:b", "kor:b"}
+    assert catalog_by_id["book:a"]["box_count"] == 2
+    assert catalog_by_id["book:a"]["has_pages"] is True
+    assert catalog_by_id["codh:b"]["box_count"] == 3
+    assert catalog_by_id["codh:b"]["page_count"] == 0
+    assert catalog_by_id["codh:b"]["has_pages"] is False
 
 
 def test_the_homepage_sample_copies_each_record_once_and_shards_it_by_shuffle(corpus_layout, monkeypatch):
