@@ -1327,6 +1327,8 @@
   "quiz.skipCharacter": "글자 {number} 건너뛰기",
   "quiz.skipSelected": "선택한 항목 {skip}",
   "quiz.skippedNotSaved": "{count}개 건너뜀 · 저장되지 않음",
+  "quiz.style.aria": "검토할 서체",
+  "quiz.style.except": "{style} 제외",
   "quiz.suspect.doubtful": "확인 필요",
   "quiz.suspect.none": "의심스러운 크롭이 더 없습니다.",
   "quiz.suspect.readsAs": "{character}처럼 보임",

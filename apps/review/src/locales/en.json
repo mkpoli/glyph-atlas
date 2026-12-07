@@ -1427,6 +1427,8 @@
   "quiz.skipCharacter": "Skip character {number}",
   "quiz.skipSelected": "{skip} selected",
   "quiz.skippedNotSaved": "{count} skipped · not saved",
+  "quiz.style.aria": "Review script styles",
+  "quiz.style.except": "Except {style}",
   "quiz.suspect.doubtful": "Doubtful",
   "quiz.suspect.none": "No suspects are left here.",
   "quiz.suspect.readsAs": "Reads as {character}",

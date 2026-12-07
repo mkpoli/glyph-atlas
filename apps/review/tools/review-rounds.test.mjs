@@ -5,6 +5,7 @@ import {
   QUIZ_TILE_SIZES, QUIZ_CARDS_SIZE, QUIZ_COMPACT_SIZE, QUIZ_CARDS_MIN,
   normalizeQuizTileSize, switchQuizView, resizeQuizTiles, cropSectionForm, groupRoundByForm,
   QUIZ_MATERIALS, DEFAULT_QUIZ_MATERIALS, materialsFromScope, scopeFromMaterials, normalizeMaterialScope,
+  QUIZ_STYLES, stylesFromScope, scopeFromStyles, normalizeStyleScope,
 } from '../src/lib/reviewRounds.js'
 
 const categories = [{ label: '仮', pending: 1 }, { label: '假', pending: 5 },
@@ -168,4 +169,18 @@ test('material multiselect helpers parse and serialize single, multi, default, a
   assert.equal(scopeFromMaterials(['printed/woodblock', 'handwritten']), 'handwritten,printed/woodblock')
   assert.equal(normalizeMaterialScope('printed/woodblock,handwritten'), 'handwritten,printed/woodblock')
   assert.equal(normalizeMaterialScope('bogus'), 'not:printed/type')
+})
+
+test('style multiselect helpers parse and serialize single, exclusion, and all scopes', () => {
+  assert.deepEqual(stylesFromScope(''), QUIZ_STYLES)
+  assert.deepEqual(stylesFromScope('all'), QUIZ_STYLES)
+  assert.deepEqual(stylesFromScope('not:cursive'), ['unassessed', 'formal'])
+  assert.deepEqual(stylesFromScope('formal,unassessed'), ['unassessed', 'formal'])
+  assert.deepEqual(stylesFromScope('formal'), ['formal'])
+  assert.equal(scopeFromStyles(QUIZ_STYLES), '')
+  assert.equal(scopeFromStyles(['unassessed', 'formal']), 'not:cursive')
+  assert.equal(scopeFromStyles(['formal']), 'formal')
+  assert.equal(normalizeStyleScope('formal,unassessed'), 'not:cursive')
+  assert.equal(normalizeStyleScope('bogus'), '')
+  assert.equal(roundAddress('U+6625', 'handwritten', false, false, 'not:cursive'), '/review/U+6625?production=handwritten&style=not:cursive')
 })

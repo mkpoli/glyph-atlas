@@ -1314,6 +1314,8 @@
   "quiz.skipCharacter": "𠬃過𡨸{number}",
   "quiz.skipSelected": "{skip}各目㐌𫾗",
   "quiz.skippedNotSaved": "{count}㐌𠬃過 · 𣗓留",
+  "quiz.style.aria": "體字閱",
+  "quiz.style.except": "除{style}",
   "quiz.suspect.doubtful": "勤䀡吏",
   "quiz.suspect.none": "空羣塳割𠎬疑𱜢於低。",
   "quiz.suspect.readsAs": "固體羅{character}",

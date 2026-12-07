@@ -1329,6 +1329,8 @@
   "quiz.skipCharacter": "置第{number}字",
   "quiz.skipSelected": "{skip}所擇",
   "quiz.skippedNotSaved": "置{count} · 未存",
+  "quiz.style.aria": "所校書體",
+  "quiz.style.except": "除{style}",
   "quiz.suspect.doubtful": "疑",
   "quiz.suspect.none": "此無可疑",
   "quiz.suspect.readsAs": "疑作{character}",

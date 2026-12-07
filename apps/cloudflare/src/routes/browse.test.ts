@@ -703,6 +703,22 @@ describe('review rounds', () => {
     expect(counts.categories.find((x: any) => x.label === SEAL)).toMatchObject({ grapheme: 'U+6240', pending: 1 });
   });
 
+  it('excludes and combines script style groups in review rounds and category counts', async () => {
+    const { env } = await setup();
+    const all = await every(env, '/atlas?purpose=review&grapheme=U%2B306F&state=pending&seed=11&production=all', 10);
+    const cursive = await every(env, '/atlas?purpose=review&grapheme=U%2B306F&state=pending&seed=11&production=all&style=cursive', 10);
+    const noCursive = await every(env, '/atlas?purpose=review&grapheme=U%2B306F&state=pending&seed=11&production=all&style=not:cursive', 10);
+    const explicit = await every(env, '/atlas?purpose=review&grapheme=U%2B306F&state=pending&seed=11&production=all&style=formal,unassessed', 10);
+    expect(noCursive.seen).toEqual(explicit.seen);
+    expect(noCursive.seen.length + cursive.seen.length).toBe(all.seen.length);
+    expect(noCursive.seen.every((id: string) => !cursive.seen.includes(id))).toBe(true);
+    const countsAll = await get(env, '/atlas?purpose=review&limit=0&state=pending&production=all');
+    const countsNoCursive = await get(env, '/atlas?purpose=review&limit=0&state=pending&production=all&style=not:cursive');
+    const countsCursive = await get(env, '/atlas?purpose=review&limit=0&state=pending&production=all&style=cursive');
+    expect(countsNoCursive.counts.pending + countsCursive.counts.pending).toBe(countsAll.counts.pending);
+    await expect(get(env, '/atlas?purpose=review&limit=0&style=not:cursive,not:unassessed,not:formal')).rejects.toMatchObject({ status: 422 });
+  });
+
   it('deal a member’s crops alone under its key, on every page, whatever a claim files them under', async () => {
     const { env, db } = await setup();
     const key = 'U%2B1B09E', dealt = async (round: string) => every(env, `/atlas?purpose=review&grapheme=${round}&state=pending&seed=11`, 1);
@@ -887,7 +903,10 @@ describe('the queries', () => {
       [{ ...base, category: 2, style: 'formal' }, 0, 'crop_listing_style', false],
       [{ ...base, book: 1, style: 'unassessed' }, 0, 'crop_book_style', false],
       [{ ...base, book: 3, style: 'formal' }, 0, 'crop_book_style', false],
-      [{ ...base, chars: new Set([1, 2]), style: 'cursive' }, 0, 'crop_deal_style', false]] as [Filter, 0 | 1, string, boolean][]) {
+      [{ ...base, chars: new Set([1, 2]), style: 'cursive' }, 0, 'crop_deal_style', false],
+      [{ ...base, chars: new Set([1, 2]), styles: new Set(['unassessed', 'formal']) }, 0, 'crop_deal_style', false],
+      [{ ...base, styles: new Set(['unassessed', 'formal']) }, 0, 'crop_listing_style', false],
+      [{ ...base, book: 3, styles: new Set(['unassessed', 'formal']) }, 0, 'crop_book_style', false]] as [Filter, 0 | 1, string, boolean][]) {
       const texts = new Map([[1, 'は']]);
       for (const range of [...ranges(filter, kind, [2, 3, 5], tier ? [0] : [0, 1, 2], tier, filter.book === 3),
         ...(filter.chars ? ([[true, null], [false, null], [false, false], [false, true], [null, false], [null, true]] as const)
@@ -909,6 +928,7 @@ describe('the queries', () => {
     expect(countingStyled.sql).toContain(`LIMIT ${BOOK_ROWS}) WHERE kind=1`);
     for (const q of [
       bookGlyphsQuery({ ...base, books: new Set([1, 3]), style: 'formal' }),
+      bookGlyphsQuery({ ...base, book: 3, state: 1, styles: new Set(['unassessed', 'formal']) }),
       bookGlyphsStylesQuery({ ...base, book: 3 }),
       bookGlyphsStylesQuery({ ...base, books: new Set([1, 3]) }),
     ]) {

@@ -1390,6 +1390,8 @@
   "quiz.skipCharacter": "跳过第{number}字",
   "quiz.skipSelected": "{skip}所选",
   "quiz.skippedNotSaved": "已跳过{count}个 · 未保存",
+  "quiz.style.aria": "审阅书体",
+  "quiz.style.except": "排除{style}",
   "quiz.suspect.doubtful": "存疑",
   "quiz.suspect.none": "这里没有可疑项了。",
   "quiz.suspect.readsAs": "疑为{character}",
