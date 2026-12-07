@@ -878,6 +878,8 @@
     const wanted = ids.filter(id => items.some(i => i.id === id))
     if (!wanted.length) return
     const skippingCurrent = step !== 'select' && current && wanted.includes(current.id)
+    const activeTile = step === 'select' && hideSkipped ? document.activeElement?.closest?.('.quiz-grid .quiz-tile') : null
+    const restoreFocusIdx = activeTile && wanted.includes(activeTile.dataset.unit) ? ordered.findIndex(i => i.id === activeTile.dataset.unit) : -1
     skipped = { ...skipped, ...Object.fromEntries(wanted.map(id => [id, true])) }
     choices = without(choices, wanted)
     // On the selection screen a skip also leaves the selection; in the one-crop steps the crop keeps
@@ -886,6 +888,15 @@
     error = ''; errorStatus = 0
     if (skippingCurrent && focusIndex < queue.length - 1) move(1)
     else if (skippingCurrent) step = 'issue'
+    else if (restoreFocusIdx >= 0) {
+      tick().then(() => {
+        const nextItem = ordered[Math.min(restoreFocusIdx, ordered.length - 1)]
+        const nextBtn = nextItem
+          ? document.querySelector(`.quiz-tile[data-unit="${CSS.escape(nextItem.id)}"] .quiz-choice`)
+          : document.querySelector('.all-skipped-notice button')
+        nextBtn?.focus({ preventScroll: true })
+      })
+    }
   }
   // A crop names the pixels it was shown with: a local crop by its page hash, a corpus glyph by its
   // source revision, which covers its box and image.
