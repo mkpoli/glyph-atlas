@@ -46,7 +46,7 @@
     dealtRound, firstCrops, nextGrapheme, roundGraphemes, graphemeText, roundAddress,
     ROUND_BATCH, MORE_BATCH, REFERENCE_LIMIT, mergeReferences,
     QUIZ_TILE_SIZES, QUIZ_CARDS_SIZE, QUIZ_COMPACT_SIZE, QUIZ_CARDS_MIN,
-    normalizeQuizTileSize, switchQuizView, resizeQuizTiles, cropSectionForm, groupRoundByForm,
+    normalizeQuizTileSize, switchQuizView, resizeQuizTiles, cropSectionForm, groupRoundByForm, visibleRoundItems,
     normalizeMaterialScope,
   } from '../lib/reviewRounds.js'
   import { t, around, withText, localize, delocalize } from '../lib/i18n.svelte.js'
@@ -1184,12 +1184,15 @@
   let tileSize = $state(QUIZ_CARDS_SIZE)
   let cardsSize = QUIZ_CARDS_SIZE, compactSize = QUIZ_COMPACT_SIZE
   let groupByForm = $state(true)
+  let hideSkipped = $state(false)
   const compact = $derived(view === 'compact')
   const sizeIndex = $derived(Math.max(0, QUIZ_TILE_SIZES.indexOf(tileSize)))
   const gridGap = $derived(compact ? (tileSize <= 60 ? 5 : tileSize <= 96 ? 6 : 8) : (tileSize <= 124 ? 10 : 12))
-  const formSections = $derived(groupRoundByForm(items, members, graphemeChar))
+  const skippedCount = $derived(items.filter(i => skipped[i.id]).length)
+  const visibleItems = $derived(visibleRoundItems(items, skipped, hideSkipped))
+  const formSections = $derived(groupRoundByForm(visibleItems, members, graphemeChar))
   const sectioned = $derived(groupByForm && formSections.length > 1)
-  const sections = $derived(sectioned ? formSections : [{ key: 'all', form: '', jibo: null, items }])
+  const sections = $derived(sectioned ? formSections : [{ key: 'all', form: '', jibo: null, items: visibleItems }])
   // Visual/DOM order of tiles, used by Shift-click range selection, keyboard picks and inspector stepping.
   const ordered = $derived(sections.flatMap(section => section.items))
   const indexById = $derived(new Map(ordered.map((item, i) => [item.id, i])))
@@ -1211,6 +1214,11 @@
     groupByForm = !groupByForm
     anchor = null
     remember('atlas.quiz.group-by-form', groupByForm)
+  }
+  function toggleHideSkipped() {
+    hideSkipped = !hideSkipped
+    anchor = null
+    remember('atlas.quiz.hide-skipped', hideSkipped)
   }
   function sectionStatus(section) {
     const open = section.items.filter(i => selectable(i.id))
@@ -1260,6 +1268,7 @@
     const resolved = resizeQuizTiles(savedSize, savedView)
     view = resolved.view; tileSize = resolved.size
     groupByForm = stored('atlas.quiz.group-by-form', true) !== false
+    hideSkipped = stored('atlas.quiz.hide-skipped', false) === true
     const kept = carried(), round = page.state.round
     if (kept) resume(kept)
     else if (round) load({ target: round.grapheme || null, scope: materialOf(round.production), how: 'replace', only: Boolean(round.suspects), seal: Boolean(round.showSeal) })
@@ -1321,6 +1330,7 @@
       <span class="keyboard-hint">{t('quiz.keyboardHint.pickCrop')}</span>
       <div class="quiz-view-controls">
         <ImageStyleToggle ink={session.state.ink} onchange={value => session.setInk(value)} />
+        <button type="button" class="form-group-toggle hide-skipped-toggle" aria-pressed={hideSkipped} onclick={toggleHideSkipped}>{t('quiz.hideSkipped')}{#if skippedCount > 0}{' '}({number(skippedCount)}){/if}</button>
         <button type="button" class="form-group-toggle" aria-pressed={groupByForm} onclick={toggleGroupByForm}>{t('quiz.groupByForm')}</button>
         <div class="layout-toggle quiz-mode-toggle" role="group" aria-label={t('quiz.view.label')}>
           {#each [['cards', () => t('quiz.view.cards')], ['compact', () => t('quiz.view.compact')]] as [value, label]}
@@ -1332,6 +1342,11 @@
     </div>
     {#key roundId}<div class="quiz-grid" class:compact class:tight={compact && tileSize <= 60} class:sectioned={!loading && sectioned} style:--quiz-tile-w={`${tileSize}px`} style:--quiz-gap={`${gridGap}px`} aria-label={t('quiz.grid.label')} aria-busy={loading}>
       {#if loading}{#each Array(compact ? 24 : 12) as _}<div class="quiz-skeleton"></div>{/each}
+      {:else if items.length && !visibleItems.length}
+        <div class="all-skipped-notice" role="status">
+          <span>{t('quiz.allSkippedHidden', { count: skippedCount })}</span>
+          <button type="button" class="quiet-link" onclick={toggleHideSkipped}>{t('quiz.showSkipped')}</button>
+        </div>
       {:else if sectioned}
         {#each sections as section (section.key)}
           {@const status = sectionStatus(section)}
@@ -1448,6 +1463,7 @@
   :global(html:not([data-hydrated])) .quiz-view-controls { visibility: hidden; }
   .form-group-toggle { border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 11px; padding: 6px 10px; color: var(--muted); white-space: nowrap; }
   .form-group-toggle[aria-pressed="true"] { background: var(--surface-selected); border-color: var(--line-strong); color: var(--ink); }
+  .all-skipped-notice { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 28px 16px; border: 1px dashed var(--line); border-radius: 8px; background: var(--surface-skipped); color: var(--muted); font-size: 13px; }
 
   /* Grid sizing driven by --quiz-tile-w with auto-fill so small form sections keep uniform tile width. */
   .quiz-grid:not(.sectioned),

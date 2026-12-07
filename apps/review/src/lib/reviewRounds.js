@@ -75,6 +75,12 @@ export function groupRoundByForm(items, members = [], fallback = '') {
     return a.form < b.form ? -1 : a.form > b.form ? 1 : 0
   })
 }
+
+/** Return the round crops shown in the grid, omitting skipped crops when `hideSkipped` is enabled. */
+export function visibleRoundItems(items, skipped = {}, hideSkipped = false) {
+  if (!hideSkipped) return items
+  return items.filter(item => !skipped?.[item.id])
+}
 export const automaticCategories = categories => categories.filter(c => c.pending >= MIN_ROUND_SIZE)
 
 /** Ordered material options offered by Quick Review's material multiselect filter. */
