@@ -1,0 +1,93 @@
+# Weekly full-atlas index export (TSV.gz + Parquet) directly from Cloudflare D1 + R2
+# to R2 (`glyph-atlas/datasets/atlas/<version>/`), with zero local upload bandwidth.
+#
+# Required repository secrets (shared with publish-datasets.yml):
+#   - R2_ACCOUNT_ID                Cloudflare account ID
+#   - CLOUDFLARE_API_TOKEN         API token with D1 Read permission on glyph-atlas-v3
+#   - R2_MEDIA_ACCESS_KEY_ID       R2 S3 access key for the `glyph-atlas` bucket
+#   - R2_MEDIA_SECRET_ACCESS_KEY   R2 S3 secret key for the `glyph-atlas` bucket
+name: publish-atlas-index
+
+on:
+  schedule:
+    - cron: '0 2 * * 0'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version tag (blank for UTC YYYY-MM-DD)
+        type: string
+        default: ''
+      skip_unchanged:
+        description: Skip publishing if content_sha256 matches latest R2 release
+        type: boolean
+        default: true
+      dry_run:
+        description: Build and print planned uploads without writing remotely
+        type: boolean
+        default: false
+
+# Share concurrency group with publish-datasets so the two workflows never race on datasets/index.json.
+concurrency:
+  group: publish-datasets
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish-index:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      VERSION_INPUT: ${{ inputs.version || '' }}
+      SKIP_UNCHANGED: ${{ github.event_name == 'schedule' && 'true' || inputs.skip_unchanged }}
+      DRY_RUN: ${{ github.event_name == 'schedule' && 'false' || inputs.dry_run }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      RCLONE_CONFIG_R2_TYPE: s3
+      RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+      RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_MEDIA_ACCESS_KEY_ID }}
+      RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_MEDIA_SECRET_ACCESS_KEY }}
+      RCLONE_CONFIG_R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+      RCLONE_CONFIG_R2_NO_CHECK_BUCKET: 'true'
+      RCLONE_CONFIG_R2_ACL: private
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install Python environment
+        run: uv sync --frozen --no-dev
+
+      - name: Install rclone
+        run: |
+          if ! command -v rclone >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq rclone
+          fi
+
+      - name: Export and publish full atlas index
+        run: |
+          version="${VERSION_INPUT:-$(date -u +%Y-%m-%d)}"
+          args=(--source cloud --version "$version" --out out/datasets --publish-r2)
+          [ "$SKIP_UNCHANGED" = "false" ] && args+=(--force)
+          [ "$DRY_RUN" = "true" ] && args+=(--dry-run)
+          uv run --no-dev python scripts/export_atlas_index.py "${args[@]}"
+
+          python3 - "out/datasets/atlas/${version}/manifest.json" <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, sys
+          m = json.load(open(sys.argv[1], encoding="utf-8"))
+          c = m["counts"]
+          print(f"### Full Atlas Index `{m['version']}`")
+          print(f"- Crops: **{c['crops']:,}** ({c['checked']:,} checked)")
+          print(f"- Distinct characters: **{c['distinct_chars']:,}**")
+          print(f"- Books: **{c['books']:,}**")
+          print(f"- Bundles: **{c['bundles']:,}** (missing: {c['missing_bundles']})")
+          print(f"- Content SHA-256: `{m.get('content_sha256', '')[:16]}...`")
+          for f in m["files"]:
+              print(f"- `{f['name']}` ({f['bytes'] / (1024 * 1024):.2f} MiB)")
+          PY
+          rm -rf out/datasets/atlas

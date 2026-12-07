@@ -3,6 +3,7 @@
   import ProductionBadge from '../components/ProductionBadge.svelte'
   import ImageStyleToggle from '../components/ImageStyleToggle.svelte'
   import MaterialFilter from '../components/MaterialFilter.svelte'
+  import QuizStyleFilter from '../components/QuizStyleFilter.svelte'
   import Switch from '../components/Switch.svelte'
   import TileSizeSlider from '../components/TileSizeSlider.svelte'
   import QuizGuide from '../components/QuizGuide.svelte'
@@ -47,7 +48,7 @@
     ROUND_BATCH, MORE_BATCH, REFERENCE_LIMIT, mergeReferences,
     QUIZ_TILE_SIZES, QUIZ_CARDS_SIZE, QUIZ_COMPACT_SIZE, QUIZ_CARDS_MIN,
     normalizeQuizTileSize, switchQuizView, resizeQuizTiles, cropSectionForm, groupRoundByForm, visibleRoundItems,
-    normalizeMaterialScope,
+    normalizeMaterialScope, normalizeStyleScope,
   } from '../lib/reviewRounds.js'
   import { t, around, withText, localize, delocalize } from '../lib/i18n.svelte.js'
   import { graphemeAddress, ledTo, unslug } from '../lib/addresses.js'
@@ -149,6 +150,10 @@
   // Small seal crops are hidden in Quick Review by default (`group=not:seal`); the switch shows them (`group=all`).
   let showSeal = $state(false)
   const sealParam = seal => seal ? {} : { group: 'not:seal' }
+  // Script styles excluded or selected in Quick Review (`''` for all, `not:cursive` to exclude cursive, etc.).
+  const styleOfScope = value => normalizeStyleScope(value)
+  let styleScope = $state('')
+  const styleQueryParam = value => value ? { style: value } : {}
   // Turning the choice leaves the round as any way out does, its crops recorded; Back returns to it.
   async function toggleSuspects() {
     if (saving || loading || selection.length || step !== 'select') return
@@ -163,6 +168,13 @@
     const seal = !showSeal
     await load({ target: grapheme || null, seal })
     if (showSeal === seal) remember('atlas.quiz.show-seal', seal)
+  }
+  async function changeStyle(next) {
+    const normalized = styleOfScope(next)
+    if (normalized === styleScope || saving || loading || selection.length || step !== 'select') return
+    if (!(await record())) return
+    await load({ target: grapheme || null, style: normalized })
+    if (styleScope === normalized) remember('atlas.quiz.style', normalized)
   }
   const selection = $derived(Object.keys(selected).filter(id => selected[id]))
   // A crop skipped in the review step stays selected so the reader can go back to it, but it is no
@@ -202,7 +214,7 @@
   const canNext = $derived(rounds.some(c => c.pending > 0 && c.label !== grapheme))
   function snapshot() {
     return $state.snapshot({ grapheme, members, items, choices, selected, skipped, recorded, keptHere, markedAs, formStack, suggestions, contextSuggestions,
-      roundId, roundSeed, hasMore, nextCursor, onlySuspects, showSeal, production, summary: data, entry })
+      roundId, roundSeed, hasMore, nextCursor, onlySuspects, showSeal, styleScope, production, summary: data, entry })
   }
   function checkpoint() {
     if (historyIndex >= 0) history[historyIndex] = snapshot()
@@ -211,7 +223,7 @@
     production = round.production; data = round.summary
     grapheme = round.grapheme; members = round.members; items = round.items; choices = round.choices; selected = round.selected
     skipped = round.skipped; recorded = round.recorded ?? {}; keptHere = round.keptHere ?? {}; markedAs = round.markedAs ?? {}; suggestions = round.suggestions; contextSuggestions = round.contextSuggestions
-    roundId = round.roundId; roundSeed = round.roundSeed; hasMore = round.hasMore; nextCursor = round.nextCursor ?? null; onlySuspects = round.onlySuspects ?? false; showSeal = round.showSeal ?? false
+    roundId = round.roundId; roundSeed = round.roundSeed; hasMore = round.hasMore; nextCursor = round.nextCursor ?? null; onlySuspects = round.onlySuspects ?? false; showSeal = round.showSeal ?? false; styleScope = styleOfScope(round.styleScope ?? '')
     entry = round.entry ?? null
     loaded = {}; failed = {}; viewed = {}; step = 'select'; at = 0; error = ''; errorStatus = 0; categoryOpen = false
     anchor = null; formStack = round.formStack ?? []; formDismissed = false; formError = ''
@@ -234,9 +246,9 @@
   function address(how) {
     // Back or Forward came while this round was being dealt or saved: the page follows that entry instead.
     if (page.state !== followedState) return
-    const state = { round: { entry, grapheme, production, suspects: onlySuspects, showSeal } }
+    const state = { round: { entry, grapheme, production, suspects: onlySuspects, showSeal, style: styleScope } }
     followedState = state
-    ;(how === 'push' && addressed ? pushState : replaceState)(localize(roundAddress(grapheme, production, onlySuspects, showSeal)), state)
+    ;(how === 'push' && addressed ? pushState : replaceState)(localize(roundAddress(grapheme, production, onlySuspects, showSeal, styleScope)), state)
     addressed = true
   }
   // Back and Forward bring the entry's round back, once nothing is being dealt or saved: from this page's
@@ -256,30 +268,33 @@
       : group === 'not:seal' ? false
       : key && isSeal(graphemeText(key)) ? true
       : !key && stored('atlas.quiz.show-seal', false) === true
+    const rawStyle = query.get('style')
+    const style = rawStyle !== null ? styleOfScope(rawStyle) : (!key ? styleOfScope(stored('atlas.quiz.style', '')) : '')
     return { entry: null, grapheme: key ?? '', production: query.get('production') ?? '',
       suspects: query.get('suspects') === 'only' || !key && stored('atlas.quiz.suspects-only', false) === true,
-      showSeal: seal }
+      showSeal: seal, style }
   }
   function follow(round) {
     if (round.entry && round.entry === entry) return
+    const nextStyle = styleOfScope(round.style ?? '')
     const index = round.entry ? history.findIndex(each => each.entry === round.entry)
       : history.findLastIndex(each => each.grapheme === round.grapheme && each.production === materialOf(round.production)
-        && each.onlySuspects === Boolean(round.suspects) && each.showSeal === Boolean(round.showSeal))
+        && each.onlySuspects === Boolean(round.suspects) && each.showSeal === Boolean(round.showSeal) && each.styleScope === nextStyle)
     if (index >= 0 && index === historyIndex) address('replace')
     else if (index >= 0) visit(index, { followed: true })
-    else load({ target: round.grapheme || null, scope: materialOf(round.production), how: 'replace', only: Boolean(round.suspects), seal: Boolean(round.showSeal) })
+    else load({ target: round.grapheme || null, scope: materialOf(round.production), how: 'replace', only: Boolean(round.suspects), seal: Boolean(round.showSeal), style: nextStyle })
   }
   async function chooseCategory(target) {
     categoryOpen = false
     if (target === grapheme || saving) return
     if (!(await record())) return
-    const previous = history.findLastIndex(round => round.grapheme === target && round.production === production && round.onlySuspects === onlySuspects && round.showSeal === showSeal)
+    const previous = history.findLastIndex(round => round.grapheme === target && round.production === production && round.onlySuspects === onlySuspects && round.showSeal === showSeal && round.styleScope === styleScope)
     if (previous >= 0) visit(previous)
     else load({ target })
   }
   /** Deals a round: of `target`, or the next. A target's key may have been a grapheme's and be a member's since
    *  (one an address or a kept round names): its grapheme's round is dealt. */
-  async function load({ target = null, replace = false, scope = production, seed: dealt = null, how = replace ? 'replace' : 'push', only = onlySuspects, seal = showSeal } = {}) {
+  async function load({ target = null, replace = false, scope = production, seed: dealt = null, how = replace ? 'replace' : 'push', only = onlySuspects, seal = showSeal, style = styleScope } = {}) {
     checkpoint()
     // A round dealt again in place keeps its history entry.
     const kept = replace ? entry : null
@@ -287,7 +302,7 @@
     loading = true; loadingMore = false; error = ''; errorStatus = 0; categoryOpen = false
     try {
       const [summary, named] = await Promise.all([
-        catalogue({ purpose: 'review', production: scope, limit: 0, state: 'pending', ...suspectsParam(only), ...sealParam(seal) }),
+        catalogue({ purpose: 'review', production: scope, limit: 0, state: 'pending', ...suspectsParam(only), ...sealParam(seal), ...styleQueryParam(style) }),
         target ? layerCharacter(target, 'none').then(ledTo).catch(() => target) : target])
       if (closed || id !== requestId) return
       // A summary of suspects alone counts for a round it deals, and not for the one on screen.
@@ -303,18 +318,18 @@
       // A grapheme whose count promised crops that cannot be dealt gives way to the next one.
       const seed = dealt ?? randomSeed(), available = roundGraphemes(summary.categories).filter(c => c.pending > 0)
       const round = await dealtRound(available, named,
-        left => nextGrapheme(left, scope === production ? grapheme : '', history.filter(r => r.production === scope), randomSeed()),
+        left => nextGrapheme(left, scope === production ? grapheme : '', history.filter(r => r.production === scope && r.styleScope === style), randomSeed()),
         key => firstCrops(cursor => catalogue({ purpose: 'review', production: scope, grapheme: key, state: 'pending', limit: ROUND_BATCH, seed,
-          ...suspectsParam(only), ...sealParam(seal), ...(cursor ? { cursor } : {}) }), away), () => closed || id !== requestId)
+          ...suspectsParam(only), ...sealParam(seal), ...styleQueryParam(style), ...(cursor ? { cursor } : {}) }), away), () => closed || id !== requestId)
       if (closed || id !== requestId) return
       const { chosen, result } = round
-      // Opened on suspects alone, or taken to a material/script filter, with none to deal, a round deals the rest.
-      if (!chosen && only && (!grapheme || scope !== production || seal !== showSeal)) return await load({ target, replace, scope, seed: dealt, how, only: false, seal })
+      // Opened on suspects alone, or taken to a material/script/style filter, with none to deal, a round deals the rest.
+      if (!chosen && only && (!grapheme || scope !== production || seal !== showSeal || style !== styleScope)) return await load({ target, replace, scope, seed: dealt, how, only: false, seal, style })
       if (!chosen) {
-        if (scope !== production || seal !== showSeal) {
+        if (scope !== production || seal !== showSeal || style !== styleScope) {
           restoreRound({ grapheme: '', members: [], items: [], choices: {}, selected: {}, skipped: {}, suggestions: {},
             contextSuggestions: {}, roundId: crypto.randomUUID(), roundSeed: randomSeed(), hasMore: false,
-            onlySuspects: only, showSeal: seal, production: scope, summary })
+            onlySuspects: only, showSeal: seal, styleScope: style, production: scope, summary })
           historyIndex = -1
           address(how)
         } else {
@@ -327,7 +342,7 @@
       }
       restoreRound({ grapheme: chosen, members: result.grapheme?.members ?? [graphemeText(chosen)], items: arranged(numbered(unique(result.items), 0, graphemeText(chosen))), choices: {}, selected: {}, skipped: {},
         suggestions: {}, contextSuggestions: {}, roundId: crypto.randomUUID(), roundSeed: seed,
-        hasMore: Boolean(result.next), nextCursor: result.next ?? null, onlySuspects: only, showSeal: seal,
+        hasMore: Boolean(result.next), nextCursor: result.next ?? null, onlySuspects: only, showSeal: seal, styleScope: style,
         production: scope, summary })
       entry = kept ?? crypto.randomUUID()
       address(how)
@@ -354,7 +369,7 @@
       // A page asks for no more than the batch has room for, since the cursor moves past every crop dealt.
       while (additions.length < batchLimit && cursor) {
         const room = batchLimit - additions.length
-        const result = await catalogue({ purpose: 'review', production, grapheme, state: 'pending', limit: room, cursor, seed: roundSeed, ...suspectsParam(onlySuspects), ...sealParam(showSeal) })
+        const result = await catalogue({ purpose: 'review', production, grapheme, state: 'pending', limit: room, cursor, seed: roundSeed, ...suspectsParam(onlySuspects), ...sealParam(showSeal), ...styleQueryParam(styleScope) })
         if (closed || id !== requestId || round !== roundId) return
         const fresh = unique(result.items).filter(item => !seen.has(item.id))
         additions.push(...fresh)
@@ -377,8 +392,8 @@
     if (!target) { references = []; return }
     try {
       const [checked, seen] = await Promise.all([
-        catalogue({ purpose: 'review', production: scope, grapheme: target, state: 'checked', limit: REFERENCE_LIMIT, seed: roundSeed, ...sealParam(showSeal) }),
-        catalogue({ purpose: 'review', production: scope, grapheme: target, state: 'seen', limit: REFERENCE_LIMIT, seed: roundSeed, ...sealParam(showSeal) }),
+        catalogue({ purpose: 'review', production: scope, grapheme: target, state: 'checked', limit: REFERENCE_LIMIT, seed: roundSeed, ...sealParam(showSeal), ...styleQueryParam(styleScope) }),
+        catalogue({ purpose: 'review', production: scope, grapheme: target, state: 'seen', limit: REFERENCE_LIMIT, seed: roundSeed, ...sealParam(showSeal), ...styleQueryParam(styleScope) }),
       ])
       if (closed || round !== roundId) return
       references = mergeReferences(checked.items ?? [], seen.items ?? [])
@@ -1029,7 +1044,7 @@
   const CARRIED = 'atlas.quiz.carried'
   function reloadKeepingRound() {
     try {
-      sessionStorage.setItem(CARRIED, JSON.stringify({ at: Date.now(), grapheme, production, suspects: onlySuspects, showSeal, seed: roundSeed,
+      sessionStorage.setItem(CARRIED, JSON.stringify({ at: Date.now(), grapheme, production, suspects: onlySuspects, showSeal, style: styleScope, seed: roundSeed,
         ...$state.snapshot({ choices, selected, skipped }) }))
     } catch { /* The page reloads without the choices. */ }
     location.reload()
@@ -1041,7 +1056,7 @@
     catch { return null }
   }
   async function resume(round) {
-    await load({ target: round.grapheme || null, scope: materialOf(round.production), seed: round.seed, how: 'replace', only: Boolean(round.suspects), seal: Boolean(round.showSeal) })
+    await load({ target: round.grapheme || null, scope: materialOf(round.production), seed: round.seed, how: 'replace', only: Boolean(round.suspects), seal: Boolean(round.showSeal), style: styleOfScope(round.style ?? '') })
     // Only the crops dealt again: a crop decided elsewhere meanwhile has left the round.
     const dealt = new Set(items.map(item => item.id))
     const here = map => Object.fromEntries(Object.entries(map ?? {}).filter(([id]) => dealt.has(id)))
@@ -1075,7 +1090,7 @@
     saving = true; error = ''; errorStatus = 0
     try {
       const kept = await keptWhilePaused(request('/atlas/rounds', { id: roundId, grapheme, answers, seen, skipped: passed }))
-      last = { id: roundId, count: answers.length, grapheme, production, suspects: onlySuspects, showSeal }
+      last = { id: roundId, count: answers.length, grapheme, production, suspects: onlySuspects, showSeal, style: styleScope }
       remember('atlas.last-round', last); completed += answers.length
       saveSessionCombo(advanceCombo(combo))
       if (!kept) announceSaved(answers.length + seen.length + passed.length, graphemeName)
@@ -1098,7 +1113,7 @@
     saving = true; error = ''; errorStatus = 0
     try {
       const kept = await keptWhilePaused(request('/atlas/rounds', { id: roundId, grapheme, seen, skipped: passed }))
-      last = { id: roundId, count: 0, grapheme, production, suspects: onlySuspects, showSeal }
+      last = { id: roundId, count: 0, grapheme, production, suspects: onlySuspects, showSeal, style: styleScope }
       remember('atlas.last-round', last)
       saveSessionCombo(advanceCombo(combo))
       if (!kept) announceSaved(seen.length + passed.length, graphemeName)
@@ -1122,10 +1137,10 @@
       // Crops a publication changed since stay as published; the round keeps its count for them.
       const { refused } = kept ? { refused: 0 } : undoOutcome(await sent)
       // A round stored by an older version may name a scope the menu no longer offers.
-      const target = last.grapheme, only = Boolean(last.suspects), seal = Boolean(last.showSeal), scope = last.production ? materialOf(last.production) : production
+      const target = last.grapheme, only = Boolean(last.suspects), seal = Boolean(last.showSeal), style = styleOfScope(last.style ?? ''), scope = last.production ? materialOf(last.production) : production
       completed = Math.max(0, completed - Math.max(0, last.count - refused)); last = null
       saveSessionCombo(stepBackCombo(combo))
-      remember('atlas.last-round', null); await load({ target, scope, only, seal })
+      remember('atlas.last-round', null); await load({ target, scope, only, seal, style })
       if (refused) error = t('review.undoRefused', { count: refused })
     } catch (e) { error = e.message; errorStatus = e.status ?? 0 }
     finally { saving = false }
@@ -1282,8 +1297,8 @@
     hideSkipped = stored('atlas.quiz.hide-skipped', false) === true
     const kept = carried(), round = page.state.round
     if (kept) resume(kept)
-    else if (round) load({ target: round.grapheme || null, scope: materialOf(round.production), how: 'replace', only: Boolean(round.suspects), seal: Boolean(round.showSeal) })
-    else { const at = locationRound(); load({ target: initialGrapheme || null, how: 'replace', only: at.suspects, seal: at.showSeal }) }
+    else if (round) load({ target: round.grapheme || null, scope: materialOf(round.production), how: 'replace', only: Boolean(round.suspects), seal: Boolean(round.showSeal), style: styleOfScope(round.style ?? '') })
+    else { const at = locationRound(); load({ target: initialGrapheme || null, how: 'replace', only: at.suspects, seal: at.showSeal, style: at.style }) }
     return () => { closed = true }
   })
 </script>
@@ -1321,6 +1336,7 @@
   {#if categoryOpen}<div class="round-categories"><input aria-label={t('quiz.findCategory.aria')} placeholder={t('quiz.findCategory.placeholder')} bind:value={search}/><div class="category-options">{#each categories as c (c.label)}<button disabled={saving} onclick={() => chooseCategory(c.label)}><span class:pair={labelSize(c.char) === 2} class:trio={labelSize(c.char) === 3}><ScriptText {...labelParts(c.char)} /></span>{#if c.members.length > 1}<small class="category-members"><ScriptText text={c.members.map(m => m.label).join('')} /></small>{/if}<small>{c.pending}</small></button>{/each}</div></div>{/if}
   <div class="review-options">
     <MaterialFilter value={production} disabled={saving || loadingMore} onchange={scope => load({ scope, target: grapheme })} />
+    <QuizStyleFilter value={styleScope} disabled={saving || loading || selection.length > 0 || step !== 'select'} onchange={changeStyle} />
     <Switch class="seal-toggle" size="sm" checked={showSeal} disabled={saving || loading || selection.length > 0 || step !== 'select'} onclick={toggleShowSeal}>{t('quiz.sealToggle.show')}</Switch>
   </div>
   {#if history.length > 1}

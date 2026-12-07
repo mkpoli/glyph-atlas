@@ -130,10 +130,42 @@ export function normalizeMaterialScope(scope) {
   return scopeFromMaterials(materialsFromScope(scope))
 }
 
+/** Ordered script style groups offered by Quick Review's style multiselect filter. */
+export const QUIZ_STYLES = ['cursive', 'unassessed', 'formal']
+
+/** Parse a `style` scope string into selected `QUIZ_STYLES` keys. */
+export function stylesFromScope(scope) {
+  if (!scope || scope === 'all') return [...QUIZ_STYLES]
+  const terms = String(scope).split(',').map(s => s.trim()).filter(Boolean)
+  if (!terms.length) return [...QUIZ_STYLES]
+  const positives = terms.filter(t => !t.startsWith('not:'))
+  const negatives = new Set(terms.filter(t => t.startsWith('not:')).map(t => t.slice(4)))
+  const matched = QUIZ_STYLES.filter(key => !negatives.has(key) && (!positives.length || positives.includes(key)))
+  return matched.length ? matched : [...QUIZ_STYLES]
+}
+
+/** Serialize selected `QUIZ_STYLES` keys into a canonical `style` scope string (`''` for all, `not:<group>` for 1 excluded, or `<group>`). */
+export function scopeFromStyles(selected) {
+  const picked = new Set(selected)
+  const ordered = QUIZ_STYLES.filter(s => picked.has(s))
+  if (!ordered.length || ordered.length === QUIZ_STYLES.length) return ''
+  if (ordered.length === QUIZ_STYLES.length - 1) {
+    const excluded = QUIZ_STYLES.find(s => !picked.has(s))
+    return `not:${excluded}`
+  }
+  return ordered.join(',')
+}
+
+/** Normalize a URL/stored `style` scope to a canonical scope string. */
+export function normalizeStyleScope(scope) {
+  if (!scope) return ''
+  return scopeFromStyles(stylesFromScope(scope))
+}
+
 /** A round's address, as the site writes a grapheme's (`U+85CF`, `U+304B-U+309A`), with its material, whether
- * it deals suspects alone, and whether it shows small seal script (hidden by default). */
-export function roundAddress(key, production, suspects = false, showSeal = false) {
-  const query = [production && 'production=' + production, suspects && 'suspects=only', showSeal && 'group=all'].filter(Boolean).join('&')
+ * it deals suspects alone, whether it shows small seal script (hidden by default), and its script style filter. */
+export function roundAddress(key, production, suspects = false, showSeal = false, style = '') {
+  const query = [production && 'production=' + production, style && 'style=' + style, suspects && 'suspects=only', showSeal && 'group=all'].filter(Boolean).join('&')
   return '/review' + (key ? '/' + key.split(' ').join('-') : '') + (query ? '?' + query : '')
 }
 

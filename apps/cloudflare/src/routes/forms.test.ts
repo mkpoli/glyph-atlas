@@ -138,6 +138,35 @@ describe('the forms routes on glyph-atlas-v3', () => {
       .concat([['は', (counted.get('は') ?? 0) - glyphs.length]]).filter(([, n]) => n !== 0)));
   });
 
+  it('records the script style a decision names, leaves it when one names none, and puts it back on undo', async () => {
+    const { fresh, get, decide } = both();
+    const family = async () => (await get(`/atlas/forms/families/${encodeURIComponent(FAMILY)}`, 'order=shape')).items;
+    const clusterStyle = async (key: string) => (await family()).find((c: any) => c.id === key).style;
+    const members = async () => (await get('/atlas/forms/clusters/' + 'U+306F/0'.split('/').map(encodeURIComponent).join('/'), 'offset=0&limit=500&order=typical')).items;
+    expect(await clusterStyle('U+306F/0')).toBeNull();
+    // 楷書 on the cluster: its glyphs take it, none of them naming its own.
+    expect(await decide({ kind: 'cluster', cluster: 'U+306F/0', form: '𛂞', style: 'regular' })).toMatchObject({ style: 'regular' });
+    expect(await clusterStyle('U+306F/0')).toBe('regular');
+    expect((await members()).every((m: any) => m.style === 'regular')).toBe(true);
+    // 行書 on one glyph, then a cluster decision that names no style: both keep what they had.
+    expect(await decide({ kind: 'glyph', units: ['codh:1-3'], form: '𛂙', style: 'running' })).toMatchObject({ style: 'running' });
+    expect((await members()).find((m: any) => m.id === byOld.get('codh:1-3')).style).toBe('running');
+    await decide({ kind: 'glyph', units: ['codh:1-3'], form: '𛂙' });
+    expect((await members()).find((m: any) => m.id === byOld.get('codh:1-3')).style).toBe('running');
+    expect(await decide({ kind: 'cluster', cluster: 'U+306F/0', form: 'は' })).toMatchObject({ style: null });
+    expect(await clusterStyle('U+306F/0')).toBe('regular');
+    // A null clears it, and the undo puts back the style the decision found.
+    const cleared = await decide({ kind: 'cluster', cluster: 'U+306F/0', form: 'は', style: null });
+    expect(await clusterStyle('U+306F/0')).toBeNull();
+    expect(cleared.undo).toMatchObject([{ kind: 'cluster', cluster: 'U+306F/0', style: 'regular' }]);
+    expect(await decide(cleared.undo[0])).toMatchObject({ style: 'regular' });
+    expect(await clusterStyle('U+306F/0')).toBe('regular');
+    const sent = (body: object) => formsRoute(fresh.env, new Request('https://atlas.test/atlas/forms/decisions', { method: 'POST', body: JSON.stringify(body) }),
+      '/atlas/forms/decisions', new URLSearchParams(), tools, ctx(), 'u1');
+    await expect(sent({ kind: 'cluster', cluster: 'U+306F/0', form: 'は', style: 'italic' })).rejects.toThrow('422 Unknown style.');
+    await expect(sent({ kind: 'inherit', units: [byOld.get('codh:1-3')], style: 'regular' })).rejects.toThrow('422 Following the cluster takes no style.');
+  });
+
   it('give a glyph its base character back when no decision names a form for it, and leave a reviewed one alone', async () => {
     const { fresh } = both();
     const first = glyphs[0], reviewed = glyphs[1];

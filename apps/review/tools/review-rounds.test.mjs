@@ -5,6 +5,7 @@ import {
   QUIZ_TILE_SIZES, QUIZ_CARDS_SIZE, QUIZ_COMPACT_SIZE, QUIZ_CARDS_MIN,
   normalizeQuizTileSize, switchQuizView, resizeQuizTiles, cropSectionForm, groupRoundByForm, visibleRoundItems,
   QUIZ_MATERIALS, DEFAULT_QUIZ_MATERIALS, materialsFromScope, scopeFromMaterials, normalizeMaterialScope,
+  QUIZ_STYLES, stylesFromScope, scopeFromStyles, normalizeStyleScope,
 } from '../src/lib/reviewRounds.js'
 
 const categories = [{ label: '仮', pending: 1 }, { label: '假', pending: 5 },
@@ -176,4 +177,18 @@ test('visibleRoundItems keeps skipped crops by default and omits them when hideS
   assert.deepEqual(visibleRoundItems(crops, skipped, false).map(i => i.id), ['c1', 'c2', 'c3'])
   assert.deepEqual(visibleRoundItems(crops, skipped, true).map(i => i.id), ['c1', 'c3'])
   assert.deepEqual(visibleRoundItems(crops, { c1: true, c2: true, c3: true }, true), [])
+})
+
+test('style multiselect helpers parse and serialize single, exclusion, and all scopes', () => {
+  assert.deepEqual(stylesFromScope(''), QUIZ_STYLES)
+  assert.deepEqual(stylesFromScope('all'), QUIZ_STYLES)
+  assert.deepEqual(stylesFromScope('not:cursive'), ['unassessed', 'formal'])
+  assert.deepEqual(stylesFromScope('formal,unassessed'), ['unassessed', 'formal'])
+  assert.deepEqual(stylesFromScope('formal'), ['formal'])
+  assert.equal(scopeFromStyles(QUIZ_STYLES), '')
+  assert.equal(scopeFromStyles(['unassessed', 'formal']), 'not:cursive')
+  assert.equal(scopeFromStyles(['formal']), 'formal')
+  assert.equal(normalizeStyleScope('formal,unassessed'), 'not:cursive')
+  assert.equal(normalizeStyleScope('bogus'), '')
+  assert.equal(roundAddress('U+6625', 'handwritten', false, false, 'not:cursive'), '/review/U+6625?production=handwritten&style=not:cursive')
 })

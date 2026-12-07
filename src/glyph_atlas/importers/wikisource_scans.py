@@ -73,20 +73,37 @@ _SIBU_CONGKAN = re.compile(
     r"^Sibu[_ ]Congkan(?:[_ ](Xubian|Sanbian))?\d+-[^-]+-(.+?)-(\d+)-(\d+)$"
 )
 _SIBU_SERIES = {None: "四部叢刊本", "Xubian": "四部叢刊續編本", "Sanbian": "四部叢刊三編本"}
+_COMMONS_PREFIXES = (
+    (re.compile(r"^CADAL\d+[\s_]+(.+)$"), "CADAL"),
+    (re.compile(r"^Harvard[\s_]+drs[\s_]+\d+[\s_]+(.+)$", re.IGNORECASE), "哈佛大學圖書館藏"),
+    (re.compile(r"^WUL-bunko\d+[\s_]+\S+[\s_]+(.+)$", re.IGNORECASE), "早稻田大學圖書館藏"),
+    (re.compile(r"^NPM外交部寄存條約影像[\s_]+\d+[\s_]+(.+)$"), "國立故宮博物院藏"),
+)
+_CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\U00017000-\U000187ff\U00020000-\U0003ffff]")
 
 
-def document_title(file_name: str) -> str:
-    """Display title for a Commons scan file, normalizing Sibu Congkan filenames to Chinese."""
+def document_title(file_name: str, work_title: str | None = None) -> str:
+    """Display title for a Commons scan file, normalizing repository filenames to native titles."""
     stem = file_name.rsplit(".", 1)[0]
     match = _SIBU_CONGKAN.match(stem)
-    if not match:
-        return stem
-    series_key, work, total, vol = match.groups()
-    series = _SIBU_SERIES[series_key]
-    work = work.strip()
-    if int(total) > 1:
-        return f"{work}　第{int(vol)}冊（{series}）"
-    return f"{work}（{series}）"
+    if match:
+        series_key, work, total, vol = match.groups()
+        series = _SIBU_SERIES[series_key]
+        work = work.strip()
+        if int(total) > 1:
+            return f"{work}　第{int(vol)}冊（{series}）"
+        return f"{work}（{series}）"
+    for pattern, source in _COMMONS_PREFIXES:
+        hit = pattern.match(stem)
+        if hit:
+            rest = hit.group(1).strip()
+            if source == "國立故宮博物院藏":
+                rest = re.sub(r"\s+\d{3}(?=[^\d\s])", "　", rest)
+                rest = re.sub(r"\([^)]*\)$", "", rest).strip()
+            return f"{rest}（{source}）"
+    if work_title and not _CJK.search(stem) and _CJK.search(work_title):
+        return work_title.strip()
+    return stem
 
 
 class WikiError(RuntimeError):
@@ -538,10 +555,11 @@ def collect_index(
     for work in works:
         refs[f"wikisource-text:{work['title']}"] = work["url"]
 
+    work_title = plain(field_of(index["wikitext"], "제목") or field_of(index["wikitext"], "Title"))
     levels = Counter("missing" if p.quality is None else str(p.quality) for p in scan_pages)
     document = Document(
         id=document_id,
-        title=document_title(file_name),
+        title=document_title(file_name, work_title),
         source_refs=refs,
         holder=holder,
         production=production,
@@ -563,7 +581,7 @@ def collect_index(
                         "pagecount": commons["pagecount"], "bytes": commons["size"], "sha1": commons["sha1"],
                         "mime": commons["mime"], "extmetadata": commons["extmetadata"]},
             "index": {"title": index["title"], "revision": index["revision"],
-                      "work_title": plain(field_of(index["wikitext"], "제목") or field_of(index["wikitext"], "Title")),
+                      "work_title": work_title,
                       "publisher": plain(field_of(index["wikitext"], "출판사") or field_of(index["wikitext"], "Publisher")),
                       "year": field_of(index["wikitext"], "연도") or field_of(index["wikitext"], "Year"),
                       "progress": field_of(index["wikitext"], "진행 상황") or field_of(index["wikitext"], "Progress")},

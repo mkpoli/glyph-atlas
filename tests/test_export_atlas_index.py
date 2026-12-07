@@ -1,0 +1,154 @@
+from __future__ import annotations
+
+import gzip
+import json
+import sqlite3
+from pathlib import Path
+
+import pyarrow.parquet as pq
+import pytest
+
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import export_atlas_index as exp
+
+
+def _make_local_mirror(tmp_path: Path) -> Path:
+    out = tmp_path / "out"
+    (out / "pages").mkdir(parents=True)
+    db = sqlite3.connect(out / "atlas.sqlite")
+    db.executescript(
+        """
+        CREATE TABLE books(id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, title TEXT);
+        CREATE TABLE pages(id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, book INTEGER NOT NULL, rev INTEGER NOT NULL);
+        CREATE TABLE graphemes(id INTEGER PRIMARY KEY, text TEXT NOT NULL UNIQUE, head INTEGER);
+        CREATE TABLE codes(field TEXT NOT NULL, code INTEGER NOT NULL, key TEXT NOT NULL, PRIMARY KEY(field, code));
+        CREATE TABLE crops(id INTEGER PRIMARY KEY, kind INTEGER NOT NULL, book INTEGER NOT NULL, char INTEGER, category INTEGER, state INTEGER NOT NULL);
+        CREATE TABLE reviews(crop INTEGER PRIMARY KEY, x INTEGER, y INTEGER, w INTEGER, h INTEGER);
+
+        INSERT INTO books VALUES (1, 'codh-tensho:TE00039', '說文解字'), (2, 'guangyun-chongxiu:1', '廣韻卷一');
+        INSERT INTO pages VALUES
+            (10, 'codh-tensho:TE00039:p0002', 1, 1),
+            (11, 'corpus:gy-chongxiu:guangyun-chongxiu:1:0', 2, 1);
+        INSERT INTO graphemes VALUES (1, '說', 1), (2, '説', 1), (3, '東', 3);
+        INSERT INTO codes VALUES ('state', 0, 'pending'), ('state', 1, 'confirmed'), ('category', 1, 'seal'), ('category', 2, 'kanji');
+        """
+    )
+    c1 = (10 << exp.PAGE_SHIFT) + 0
+    c2 = (10 << exp.PAGE_SHIFT) + 1
+    c3 = (11 << exp.PAGE_SHIFT) + 0
+    db.executemany(
+        "INSERT INTO crops VALUES (?, ?, ?, ?, ?, ?)",
+        [
+            (c1, 0, 1, 2, 1, 1),
+            (c2, 0, 1, None, 1, 0),  # unlabelled crop kept per 寧濫毋缺
+            (c3, 1, 2, 3, 2, 1),
+        ],
+    )
+    db.execute("INSERT INTO reviews VALUES (?, 11, 22, 33, 44)", (c1,))
+    db.commit()
+    db.close()
+
+    photo = "/atlas/media/" + "a" * 64 + ".webp"
+    bundle10 = {
+        "key": "codh-tensho:TE00039:p0002",
+        "book": 1,
+        "rev": 1,
+        "page": {"page_number": 2, "width": 2400, "height": 2000, "photo": photo, "licence": "PD"},
+        "crops": [
+            {"slot": 0, "id": "te:0", "line_id": "l1", "box": {"x": 1, "y": 2, "w": 3, "h": 4}, "image": "/atlas/media/c1.webp"},
+            {"slot": 1, "id": "te:1", "line_id": "l2", "box": {"x": 5, "y": 6, "w": 7, "h": 8}, "image": "/atlas/media/c2.webp"},
+        ],
+    }
+    (out / "pages" / "10-1.json.gz").write_bytes(gzip.compress(json.dumps(bundle10).encode("utf-8")))
+
+    bundle11 = {
+        "key": "corpus:gy-chongxiu:guangyun-chongxiu:1:0",
+        "book": 2,
+        "rev": 1,
+        "page": None,
+        "crops": [{"slot": 0, "id": "gy:0", "record_place": ["packs/gy.bin", 0, 100]}],
+    }
+    (out / "pages" / "11-1.json.gz").write_bytes(gzip.compress(json.dumps(bundle11).encode("utf-8")))
+
+    rec_db = sqlite3.connect(out / "records.sqlite")
+    rec_db.execute("CREATE TABLE records(object TEXT, offset INTEGER, size INTEGER, text TEXT NOT NULL, PRIMARY KEY(object, offset, size))")
+    rec_db.execute(
+        "INSERT INTO records VALUES (?, ?, ?, ?)",
+        (
+            "packs/gy.bin",
+            0,
+            100,
+            json.dumps(
+                {
+                    "id": "gy:0",
+                    "char": "東",
+                    "licence": "PD",
+                    "source": {"page_id": "guangyun-chongxiu:12", "line_id": "gy:l1"},
+                    "box": {"x": 100, "y": 200, "w": 50, "h": 60},
+                    "image": "/atlas/media/c3.webp",
+                }
+            ),
+        ),
+    )
+    rec_db.commit()
+    rec_db.close()
+    return out
+
+
+def test_export_atlas_index_streams_paged_and_corpus_crops(tmp_path: Path) -> None:
+    out_dir = _make_local_mirror(tmp_path)
+    src = exp.LocalSource(out_dir)
+    try:
+        release = exp.export_atlas_index(src, tmp_path / "dist", "2026-12-07")
+    finally:
+        src.close()
+
+    manifest = json.loads((release / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["script"] == "atlas"
+    assert manifest["counts"]["crops"] == 3
+    assert manifest["counts"]["checked"] == 2
+    assert manifest["counts"]["books"] == 2
+    assert manifest["counts"]["distinct_chars"] == 2
+
+    with gzip.open(release / "atlas-index-2026-12-07.tsv.gz", "rt", encoding="utf-8") as f:
+        lines = [line.rstrip("\n") for line in f]
+    assert lines[0] == "\t".join(exp.TSV_COLUMNS)
+    assert len(lines) == 4
+
+    table = pq.read_table(release / "atlas-index-2026-12-07.parquet")
+    rows = table.to_pylist()
+    assert len(rows) == 3
+    # Live redrawn box (11,22,33,44) and grapheme head '說' override bundle box.
+    assert rows[0]["char"] == "説"
+    assert rows[0]["head"] == "說"
+    assert (rows[0]["x"], rows[0]["y"], rows[0]["w"], rows[0]["h"]) == (11, 22, 33, 44)
+    assert rows[0]["page_width"] == 2400
+    # Unlabelled crop kept (寧濫毋缺).
+    assert rows[1]["char"] == ""
+    # Corpus crop resolved from pack record.
+    assert rows[2]["char"] == "東"
+    assert rows[2]["page_id"] == "guangyun-chongxiu:12"
+    assert rows[2]["page_number"] == 12
+    assert rows[2]["kind"] == "corpus"
+
+
+def test_select_retained_versions_keeps_four_weekly_and_twelve_monthly() -> None:
+    versions = [
+        "2026-12-27", "2026-12-20", "2026-12-13", "2026-12-06",
+        "2026-11-29", "2026-11-01", "2026-10-04", "2025-11-02",
+    ]
+    kept = exp.select_retained_versions(versions, weekly_keep=4, monthly_keep=2)
+    assert "2026-12-27" in kept
+    assert "2026-12-06" in kept
+    assert "2026-11-01" in kept  # first of 2026-11
+    assert "2026-11-29" not in kept
+    assert "2026-10-04" not in kept
+
+
+def test_coalesce_ranges_merges_adjacent_pointers() -> None:
+    ranges = exp.coalesce_ranges([("p.bin", 0, 100), ("p.bin", 200, 100), ("p.bin", 5_000_000, 50)])
+    assert len(ranges) == 2
+    assert ranges[0][:3] == ("p.bin", 0, 300)
+    assert ranges[1][:3] == ("p.bin", 5_000_000, 5_000_050)
