@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {
   dealtRound, firstCrops, nextGrapheme, mergeReferences, roundGraphemes, roundAddress,
   QUIZ_TILE_SIZES, QUIZ_CARDS_SIZE, QUIZ_COMPACT_SIZE, QUIZ_CARDS_MIN,
-  normalizeQuizTileSize, switchQuizView, resizeQuizTiles, cropSectionForm, groupRoundByForm,
+  normalizeQuizTileSize, switchQuizView, resizeQuizTiles, cropSectionForm, groupRoundByForm, visibleRoundItems,
   QUIZ_MATERIALS, DEFAULT_QUIZ_MATERIALS, materialsFromScope, scopeFromMaterials, normalizeMaterialScope,
   QUIZ_STYLES, stylesFromScope, scopeFromStyles, normalizeStyleScope,
 } from '../src/lib/reviewRounds.js'
@@ -169,6 +169,14 @@ test('material multiselect helpers parse and serialize single, multi, default, a
   assert.equal(scopeFromMaterials(['printed/woodblock', 'handwritten']), 'handwritten,printed/woodblock')
   assert.equal(normalizeMaterialScope('printed/woodblock,handwritten'), 'handwritten,printed/woodblock')
   assert.equal(normalizeMaterialScope('bogus'), 'not:printed/type')
+})
+
+test('visibleRoundItems keeps skipped crops by default and omits them when hideSkipped is enabled', () => {
+  const crops = [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }]
+  const skipped = { c2: true }
+  assert.deepEqual(visibleRoundItems(crops, skipped, false).map(i => i.id), ['c1', 'c2', 'c3'])
+  assert.deepEqual(visibleRoundItems(crops, skipped, true).map(i => i.id), ['c1', 'c3'])
+  assert.deepEqual(visibleRoundItems(crops, { c1: true, c2: true, c3: true }, true), [])
 })
 
 test('style multiselect helpers parse and serialize single, exclusion, and all scopes', () => {
