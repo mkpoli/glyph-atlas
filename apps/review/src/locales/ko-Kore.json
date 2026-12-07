@@ -176,6 +176,7 @@
   "books.empty": "아직 冊이 없습니다",
   "books.explore": "字形 閱覽",
   "books.export": "索引",
+  "books.export.all": "全體索引",
   "books.export.json": "JSON 索引 下載",
   "books.export.tsv": "TSV 索引 下載",
   "books.find": "書名・所藏者・請求記號로 찾기",

@@ -80,6 +80,7 @@
     <div class="dataset-list">
       {#each entries as entry (entry.script)}
         {@const archive = (entry.files ?? []).find(f => f.kind === 'archive')}
+        {@const tsv = (entry.files ?? []).find(f => f.kind === 'tsv')}
         {@const parquets = (entry.files ?? []).filter(f => f.kind === 'parquet')}
         <section class="dataset-card">
           <div class="card-head">
@@ -120,13 +121,22 @@
                 {t('datasets.archive')} ({formatBytes(archive.bytes)})
               </a>
             {/if}
+            {#if tsv}
+              <a class="download-primary" href={fileUrl(entry, tsv.name)} download>
+                TSV.gz ({formatBytes(tsv.bytes)})
+              </a>
+            {/if}
             {#each parquets as pq, i (pq.name)}
               <a class="download-secondary" href={fileUrl(entry, pq.name)} download>
                 {parquets.length > 1 ? `${t('datasets.parquet')} #${i + 1}` : t('datasets.parquet')} ({formatBytes(pq.bytes)})
               </a>
             {/each}
             <a class="download-link" href={fileUrl(entry, 'manifest.json')} target="_blank" rel="noopener">manifest.json</a>
-            <a class="download-link" href={fileUrl(entry, 'ATTRIBUTION.md')} target="_blank" rel="noopener">ATTRIBUTION.md</a>
+            {#if (entry.files ?? []).some(f => f.name === 'ATTRIBUTION.md')}
+              <a class="download-link" href={fileUrl(entry, 'ATTRIBUTION.md')} target="_blank" rel="noopener">ATTRIBUTION.md</a>
+            {:else if (entry.files ?? []).some(f => f.name === 'README.md')}
+              <a class="download-link" href={fileUrl(entry, 'README.md')} target="_blank" rel="noopener">README.md</a>
+            {/if}
           </div>
 
           <div class="snippets">

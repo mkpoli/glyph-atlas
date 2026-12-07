@@ -179,6 +179,7 @@
   "books.empty": "尚无书籍",
   "books.explore": "浏览切字",
   "books.export": "索引",
+  "books.export.all": "全站索引",
   "books.export.json": "下载JSON索引",
   "books.export.tsv": "下载TSV索引",
   "books.find": "按书名、藏书者或索书号查找",

@@ -176,6 +176,7 @@
   "books.empty": "아직 책이 없습니다",
   "books.explore": "자형 보기",
   "books.export": "색인",
+  "books.export.all": "전체 색인",
   "books.export.json": "JSON 색인 내려받기",
   "books.export.tsv": "TSV 색인 내려받기",
   "books.find": "서명, 소장자 또는 청구기호로 찾기",
