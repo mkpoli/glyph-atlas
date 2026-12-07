@@ -2,6 +2,17 @@ import { describe, expect, test } from 'bun:test'
 import { STAGES, tally, detailedTally, editionStats, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByVotes } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('Wuhouqing Zihai is planned with the proposed Commons scan and contributor credit', () => {
+    const works = STAGES.find(stage => stage.key === 'dictionaries').works.filter(work => work.title === '五侯鯖字海')
+    expect(works).toHaveLength(1)
+    expect(works[0].credit).toBe('玄晖allen')
+    expect(works[0].editions).toHaveLength(1)
+    const edition = works[0].editions[0]
+    expect(decodeURI(edition.href)).toBe('https://commons.wikimedia.org/wiki/File:NAJDA-278-0107_精刻海若湯先生校訂音釋五侯鯖字海1.pdf')
+    expect(edition.status).toBe('planned')
+    expect(editionStats(edition, {})).toBeNull()
+  })
+
   test('Zihui Bu credits the linked Peking University copy and retains published counts', () => {
     const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '字彙補')
     const edition = work.editions.find(edition => edition.href === 'https://archive.org/details/02076801.cn')
