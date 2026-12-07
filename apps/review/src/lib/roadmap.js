@@ -221,9 +221,9 @@ export const STAGES = [
     { title: '中原音韻', by: '周德清', credit: 'mkpoli', editions: [
       { edition: '明刻本（明王文璧增註，二卷）', holder: '南京圖書館', href: commons('NJlib-0117745-0001_中原音韻二卷.pdf'), source: 'zhongyuan-yinyun-njlib', status: 'published' }] },
     { title: '蒙古字韻', credit: 'mkpoli', editions: [] },
-    // Proposed by 玄晖allen, 2026-12-07: https://github.com/mkpoli/glyph-atlas/issues/1752
+    // Proposed for Kushim Jiang (requested by 玄晖allen in #zh, 2026-12-07): https://github.com/mkpoli/glyph-atlas/issues/1752
     // Edition title follows the supplied Commons filename; catalogue metadata is unverified.
-    { title: '五侯鯖字海', credit: '玄晖allen', editions: [
+    { title: '五侯鯖字海', credit: 'Kushim Jiang', editions: [
       { edition: '精刻海若湯先生校訂音釋五侯鯖字海（NAJDA-278-0107）', holder: '', href: commons('NAJDA-278-0107_精刻海若湯先生校訂音釋五侯鯖字海1.pdf'), status: 'planned' }] },
     { title: '字彙補', by: '吳任臣', editions: [
       { edition: '清康熙五年（1666）刊本（十二冊）', holder: PKU, href: archive('02076801.cn'), source: 'zihuibu-hyl', status: 'published' }] },

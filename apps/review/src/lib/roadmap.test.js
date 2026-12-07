@@ -5,7 +5,7 @@ describe('roadmap stats', () => {
   test('Wuhouqing Zihai is planned with the proposed Commons scan and contributor credit', () => {
     const works = STAGES.find(stage => stage.key === 'dictionaries').works.filter(work => work.title === '五侯鯖字海')
     expect(works).toHaveLength(1)
-    expect(works[0].credit).toBe('玄晖allen')
+    expect(works[0].credit).toBe('Kushim Jiang')
     expect(works[0].editions).toHaveLength(1)
     const edition = works[0].editions[0]
     expect(decodeURI(edition.href)).toBe('https://commons.wikimedia.org/wiki/File:NAJDA-278-0107_精刻海若湯先生校訂音釋五侯鯖字海1.pdf')
