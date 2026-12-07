@@ -21,6 +21,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -29,6 +30,29 @@ log = logging.getLogger("agent-coord")
 
 REPO_RE = re.compile(r"[\w.-]+/[\w.-]+")
 LABEL_RE = re.compile(r"[a-z][a-z0-9-]{1,30}")
+TRANSIENT_GH_RE = re.compile(r"TLS handshake timeout|EOF|connection reset|502|503|504|499", re.IGNORECASE)
+RARE_RECORD_RE = re.compile(r"\bR\+[0-9A-F]{4}\b", re.IGNORECASE)
+RARE_SITE_RE = re.compile(r"rare\.glyphatlas\.org|珍字集[覽览]", re.IGNORECASE)
+OPEN_ENDED_TITLE_RE = re.compile(r"^(?:consider|evaluate|discuss|question)\b", re.IGNORECASE)
+SKIP_TRIAGE_LABELS = frozenset({"needs-spec", "wontfix", "live-ops", "wrong-repo"})
+
+
+def triage_issue(repo_name: str, issue: dict[str, Any], default_label: str) -> tuple[str, str]:
+    """Classify an issue before labelling for fish-pr: returns (action, label_to_add)."""
+    labels = {str(item.get("name", "")).strip().lower() for item in issue.get("labels") or [] if isinstance(item, dict)}
+    if labels & SKIP_TRIAGE_LABELS:
+        return "triaged_skip", ""
+    title = str(issue.get("title") or "")
+    body = str(issue.get("body") or "")
+    combined = f"{title}\n{body}"
+    if RARE_RECORD_RE.search(title) or (RARE_RECORD_RE.search(combined) and RARE_SITE_RE.search(combined)):
+        return "live_ops", "live-ops"
+    if (repo_name == "mkpoli/glyph-atlas" and RARE_SITE_RE.search(title)
+            and "fish-bot" not in combined.lower() and "roadmap" not in title.lower()):
+        return "wrong_repo", "wrong-repo"
+    if OPEN_ENDED_TITLE_RE.search(title.strip()):
+        return "needs_spec", "needs-spec"
+    return "label", default_label
 
 
 @dataclasses.dataclass(frozen=True)
@@ -42,7 +66,7 @@ class Config:
     repos: tuple[Repo, ...]
     state: Path
     label: str = "fish-pr"
-    auto_label_per_week: int = 35
+    auto_label_per_week: int = 50
     trusted_authors: tuple[str, ...] = ("mkpoli",)
 
     @classmethod
@@ -77,11 +101,19 @@ def this_week() -> str:
 
 
 def run(args: list[str], *, env: dict[str, str] | None = None, timeout: float = 60, check: bool = True) -> str:
-    done = subprocess.run(args, env=env, timeout=timeout, capture_output=True, text=True,
-                          stdin=subprocess.DEVNULL, check=False)
-    if check and done.returncode != 0:
-        raise RuntimeError(f"{' '.join(args[:3])} failed: {(done.stderr or done.stdout).strip()[-300:]}")
-    return done.stdout
+    attempts = 3 if args and args[0] == "gh" else 1
+    last_err = ""
+    for attempt in range(attempts):
+        done = subprocess.run(args, env=env, timeout=timeout, capture_output=True, text=True,
+                              stdin=subprocess.DEVNULL, check=False)
+        if done.returncode == 0 or not check:
+            return done.stdout
+        last_err = (done.stderr or done.stdout).strip()[-300:]
+        if attempt + 1 < attempts and TRANSIENT_GH_RE.search(last_err):
+            time.sleep(2.0 * (attempt + 1))
+            continue
+        break
+    raise RuntimeError(f"{' '.join(args[:3])} failed: {last_err}")
 
 
 class Hub:
@@ -197,6 +229,17 @@ class Coordinator:
                     if issue_has_pr(number, prs):
                         seen[key] = {"action": "has_pr", "at": day}
                         counts["skipped"] += 1
+                        continue
+                    action, target_label = triage_issue(repo.name, issue, prefix)
+                    if action != "label":
+                        if target_label and not dry_run:
+                            try:
+                                self.hub.add_label(repo.name, number, target_label)
+                            except (RuntimeError, subprocess.SubprocessError) as error:
+                                log.info("could not add triage label %s to %s: %s", target_label, key, error)
+                        seen[key] = {"action": action, "label": target_label, "at": day}
+                        counts["skipped"] += 1
+                        log.info("triaged %s as %s (not labelling %s)", key, action, prefix)
                         continue
                     if labelled_this_week >= self.config.auto_label_per_week:
                         log.info("weekly auto-label cap (%s) reached; %s waits", self.config.auto_label_per_week, key)
