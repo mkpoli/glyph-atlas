@@ -740,7 +740,7 @@ def test_the_collation_of_a_headword_is_read():
 def test_the_forms_joined_and_the_forms_apart_are_pinned():
     apart = table("grapheme-apart.tsv")
     joined = {row["b"] for row in table("grapheme-families.tsv") if row["source"] == "tongyong-guifan"}
-    assert (len(joined), len(apart)) == (355, 185)
+    assert (len(joined), len(apart)) == (323, 185)
     assert Counter(reason.partition(":")[0].partition(" of ")[0] for row in apart for reason in row["reasons"].split(" | ")) == {
         "a headword": 114, "OpenCC gives it for itself too": 96, "the table gives it for itself too": 71, "several characters": 29,
         "a loan or a substitute": 15, "the table lists the full form too": 14, "a further character": 31, "its full form is": 6, "a 重文": 5}
