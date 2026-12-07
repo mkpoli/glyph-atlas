@@ -887,8 +887,8 @@ class Config:
     deepseek_key_file: Path | None = None
     compendium_endpoint: str = ""
     compendium_token_file: Path | None = None
-    compendium_writes_per_hour: int = 10
-    compendium_writes_per_person_per_hour: int = 4
+    compendium_writes_per_hour: int = 60
+    compendium_writes_per_person_per_hour: int = 25
     roadmap_endpoint: str = "https://glyphatlas.org"
     roadmap_token_file: Path | None = None
     deepseek_model: str = DEEPSEEK_MODEL
@@ -1046,8 +1046,8 @@ class Config:
             deepseek_key_file=path_field(deepseek, "api_key_file", cls.deepseek_key_file),
             compendium_endpoint=compendium_endpoint,
             compendium_token_file=path_field(compendium, "token_file", cls.compendium_token_file),
-            compendium_writes_per_hour=max(0, min(100, int(field(compendium, "writes_per_hour", cls.compendium_writes_per_hour)))),
-            compendium_writes_per_person_per_hour=max(0, min(50, int(field(compendium, "writes_per_person_per_hour",
+            compendium_writes_per_hour=max(0, min(200, int(field(compendium, "writes_per_hour", cls.compendium_writes_per_hour)))),
+            compendium_writes_per_person_per_hour=max(0, min(100, int(field(compendium, "writes_per_person_per_hour",
                                                                               cls.compendium_writes_per_person_per_hour)))),
             roadmap_endpoint=roadmap_endpoint,
             roadmap_token_file=path_field(roadmap, "token_file", cls.roadmap_token_file),
@@ -2676,6 +2676,12 @@ def normalize_title(title: str) -> str:
     return " ".join(re.findall(r"[\w]+", title.casefold()))
 
 
+_TITLE_STOPWORDS = frozenset({
+    "add", "to", "the", "a", "an", "for", "of", "in", "on", "and",
+    "roadmap", "issue", "support", "request", "suggestion", "book", "edition", "corpus",
+})
+
+
 def similar_title(left: str, right: str) -> bool:
     """Whether two issue titles describe the same request closely enough to refuse a duplicate."""
     a, b = normalize_title(left), normalize_title(right)
@@ -2683,10 +2689,13 @@ def similar_title(left: str, right: str) -> bool:
         return False
     if a == b:
         return True
-    tokens_a, tokens_b = set(a.split()), set(b.split())
+    raw_a, raw_b = a.split(), b.split()
+    kept_a = [t for t in raw_a if t not in _TITLE_STOPWORDS] or raw_a
+    kept_b = [t for t in raw_b if t not in _TITLE_STOPWORDS] or raw_b
+    tokens_a, tokens_b = set(kept_a), set(kept_b)
     union = tokens_a | tokens_b
     jaccard = len(tokens_a & tokens_b) / len(union) if union else 0.0
-    ratio = difflib.SequenceMatcher(None, a, b).ratio()
+    ratio = difflib.SequenceMatcher(None, " ".join(kept_a), " ".join(kept_b)).ratio()
     return jaccard >= 0.6 or ratio >= 0.8
 
 
@@ -5064,6 +5073,15 @@ def _parse_roadmap_js(text: str) -> list[dict[str, str]]:
         tm = re.search(r"title:\s*'([^']+)'", line)
         if tm and "editions:" in line:
             cur_title = tm.group(1)
+            if re.search(r"editions:\s*\[\s*\]", line):
+                cm = re.search(r"credit:\s*'([^']+)'", line)
+                entries.append({
+                    "title": cur_title,
+                    "edition": "(版本待定)",
+                    "source": "",
+                    "status": "proposed",
+                    **({"credit": cm.group(1)} if cm else {}),
+                })
         em = re.search(r"edition:\s*'([^']+)'", line)
         if em:
             sm = re.search(r"status:\s*'([^']+)'", line)
@@ -5367,7 +5385,7 @@ class Lookup:
     def __init__(self, gemini: Gemini, github: GitHub | None, store: Store, *, owner: str,
                  rooms: Any = frozenset, per_hour: int = 120, memory: bool = True,
                  community: Community | None = None, compendium: Compendium | None = None,
-                 compendium_writes: tuple[int, int] = (10, 4), matrix: Matrix | None = None,
+                 compendium_writes: tuple[int, int] = (60, 25), matrix: Matrix | None = None,
                  roadmap_endpoint: str = "", roadmap_token: str = ""):
         self.gemini = gemini
         self.memory = memory
@@ -7533,10 +7551,12 @@ class Bot:
                         self._tell(room_id, event_id, WORKING_LINES[lang], tag="working")
 
                 self.lookup.on_slow = ack_working if task == "called" else None
-            stop_at_bot = task in ("called", "follow") and not (trigger is not None and _column(events[trigger], "reply_to"))
+            trigger_reply_to = (str(_column(events[trigger], "reply_to") or "")
+                                if trigger is not None and 0 <= trigger < len(events) else "")
+            stop_at_bot = task in ("called", "follow") and not trigger_reply_to
             images = self.pictures(events, 1 if short else IMAGES_VISIT if task == "visit" else IMAGES_CALLED,
                                    lines=min(IMAGE_LINES, len(events) - (trigger or 0)) if task == "visit" else IMAGE_LINES,
-                                   stop_at_bot=stop_at_bot)
+                                   stop_at_bot=stop_at_bot, reply_to=trigger_reply_to, trigger=trigger)
             gated = self._gate(task, room_name, room_topic, events, names, trigger=trigger, images=images)
             if gated is not None:
                 if gated.react and gated.react_to is not None:
@@ -7623,40 +7643,82 @@ class Bot:
                 with contextlib.suppress(MatrixError):
                     self.matrix.typing(room_id, self.user_id, timeout_ms=0)
 
+    def _picture_for_row(self, row: sqlite3.Row, fetches_left: list[int]) -> str:
+        media = _media(row)
+        crop_match = None if media else ATLAS_CROP_URL.search(str(row["body"] or ""))
+        key = media or (f"crop:{crop_match.group(1)}" if crop_match else "")
+        if not key or key in self._broken_images:
+            return ""
+        url = self._images.get(key)
+        if url is None:
+            if fetches_left[0] <= 0:
+                return ""
+            fetches_left[0] -= 1
+            url = self._picture_url(media) if media else self._crop_picture_url(crop_match.group(1))
+            if not url:
+                self._broken_images[key] = True
+                while len(self._broken_images) > 1024:
+                    self._broken_images.pop(next(iter(self._broken_images)))
+                return ""
+            self._images[key] = url
+            while sum(len(cached) for cached in self._images.values()) > IMAGE_CACHE_BYTES or len(self._images) > 256:
+                self._images.pop(next(iter(self._images)))
+        return url
+
     def pictures(self, events: list[sqlite3.Row], count: int, *, lines: int = IMAGE_LINES,
-                 fetches: int = IMAGE_LINES, stop_at_bot: bool = False) -> list[tuple[int, str]]:
+                 fetches: int = IMAGE_LINES, stop_at_bot: bool = False,
+                 reply_to: str = "", trigger: int | None = None) -> list[tuple[int, str]]:
         """The newest pictures people posted among the last lines (including linked glyphatlas.org
-        crop pages), as data URLs the model can read, oldest first."""
+        crop pages and any explicitly replied-to image), as data URLs the model can read, oldest first."""
         found: list[tuple[int, str]] = []
+        seen_indices: set[int] = set()
+        fetches_left = [fetches]
+
+        if reply_to and count > 0:
+            ref_idx = next(
+                (i for i, row in enumerate(events) if str(_column(row, "event_id") or "") == reply_to),
+                None,
+            )
+            candidates: list[tuple[int, sqlite3.Row]] = []
+            if ref_idx is not None:
+                candidates.append((ref_idx, events[ref_idx]))
+                ref_sender = str(events[ref_idx]["sender"])
+                ref_ts = int(_column(events[ref_idx], "ts") or 0)
+                for adj in (ref_idx - 1, ref_idx + 1):
+                    if 0 <= adj < len(events) and str(events[adj]["sender"]) == ref_sender:
+                        adj_ts = int(_column(events[adj], "ts") or 0)
+                        if not ref_ts or not adj_ts or abs(adj_ts - ref_ts) <= 120_000:
+                            candidates.append((adj, events[adj]))
+            elif trigger is not None and self.store is not None:
+                stored = self.store.db.execute("SELECT * FROM events WHERE event_id=?", (reply_to,)).fetchone()
+                if stored is not None:
+                    candidates.append((trigger, stored))
+            for idx, row in candidates:
+                if idx in seen_indices:
+                    continue
+                url = self._picture_for_row(row, fetches_left)
+                if url:
+                    found.append((idx, url))
+                    seen_indices.add(idx)
+                    break
+
         for index in range(len(events) - 1, max(-1, len(events) - 1 - lines), -1):
+            if len(found) >= count:
+                break
+            if index in seen_indices:
+                continue
             row = events[index]
             if row["sender"] == self.user_id:
                 if stop_at_bot and not _media(row):
                     break
                 continue
-            media = _media(row)
-            crop_match = None if media else ATLAS_CROP_URL.search(str(row["body"] or ""))
-            key = media or (f"crop:{crop_match.group(1)}" if crop_match else "")
-            if not key or key in self._broken_images:
+            url = self._picture_for_row(row, fetches_left)
+            if not url:
                 continue
-            url = self._images.get(key)
-            if url is None:
-                if fetches <= 0:
-                    continue
-                fetches -= 1
-                url = self._picture_url(media) if media else self._crop_picture_url(crop_match.group(1))
-                if not url:
-                    self._broken_images[key] = True
-                    while len(self._broken_images) > 1024:
-                        self._broken_images.pop(next(iter(self._broken_images)))
-                    continue
-                self._images[key] = url
-                while sum(len(cached) for cached in self._images.values()) > IMAGE_CACHE_BYTES or len(self._images) > 256:
-                    self._images.pop(next(iter(self._images)))
             found.append((index, url))
-            if len(found) == count:
-                break
-        return found[::-1]
+            seen_indices.add(index)
+        found.sort(key=lambda item: item[0])
+        return found
 
     def _crop_picture_url(self, crop_id: str) -> str:
         """Fetch the glyph crop image for a linked glyphatlas.org/crop/<id> page as a data URL."""
@@ -7979,8 +8041,11 @@ class Bot:
                     self._tell(room_id, event_id, text)
                 self.store.mark_handled(event_id, "commented")
                 return
+            link = f"#{duplicate.number}: {duplicate.url}"
+            dup_reply = decision.reply.strip()
+            dup_text = f"{dup_reply[:MAX_REPLY - len(link) - 2]}\n\n{link}".strip() if dup_reply else f"That is already open as {link}"
             self._tell(room_id, event_id, self._queue(room_id, duplicate, asker) if asker is not None
-                       else f"That is already open as #{duplicate.number}: {duplicate.url}")
+                       else dup_text)
             self.store.mark_handled(event_id, "duplicate")
             return
         if not decision.open:
@@ -8103,8 +8168,16 @@ class Bot:
             if duplicate is None:
                 duplicate = find_duplicate(decision.title, open_issues)
             if duplicate is not None:
+                link = f"#{duplicate.number}: {duplicate.url}"
+                last_body = str(events[-1]["body"]) if events else ""
+                lang = _reply_language(last_body, aliases=self.config.aliases)
+                dup_text = {
+                    "zh-Hans": f"这个已经开过 issue 啦，看这里：{link}",
+                    "zh-Hant": f"這個已經開過 issue 啦，看這裡：{link}",
+                    "ja": f"すでに同じ issue が立っています：{link}",
+                }.get(lang, f"That is already open as {link}")
                 self._tell(room_id, event_id, self._queue(room_id, duplicate, asker) if asker is not None
-                           else f"That is already open as #{duplicate.number}: {duplicate.url}")
+                           else dup_text)
                 self.store.mark_handled(event_id, "duplicate")
                 return
         today = local_day(now_ms())
