@@ -177,6 +177,7 @@
     · {around('footer.code', 'license')[0]}<a href="https://github.com/mkpoli/glyph-atlas/blob/main/LICENSE" rel="noopener" target="_blank"><LinkMark name="code" />MIT</a>{around('footer.code', 'license')[1]}
     · <a href="https://github.com/mkpoli/glyph-atlas" rel="noopener" target="_blank"><LinkMark name="github" />GitHub</a>
     · <a href={localize('/about')}>{t('about.title')}</a>
+    · <a href={localize('/hierarchy')}>{t('hierarchy.title')}</a>
     · <a href={localize('/privacy')}><LinkMark name="privacy" />{t('footer.privacy')}</a>
     · <a href={localize('/datasets')}>{t('datasets.title')}</a>
     · <a href={localize('/roadmap')}>{t('roadmap.title')}</a>
