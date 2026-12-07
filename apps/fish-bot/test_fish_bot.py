@@ -2237,7 +2237,7 @@ def test_a_called_turn_looks_something_up_before_it_answers(tmp_path, monkeypatc
                     bot_user_id=USER, lookup=lookup, on_step=lambda: steps.append(1))
     assert act.say == ("It is a script.",) and steps == [1] and web.queries == ["Tangut script"]
     assert [tool["name"] for tool in bodies[0]["tools"]] == [
-        "web_search", "read_page", "read_pdf", "characters", "unicode", "ids_lookup", "search_chat", "user_identity", "work_overview", "site_state", "recall",
+        "web_search", "read_page", "read_pdf", "characters", "unicode", "ids_lookup", "search_chat", "user_identity", "render_diagram", "work_overview", "site_state", "recall",
     ]
     assert bodies[1]["previous_interaction_id"] == "v1_r1"
     assert bodies[1]["input"][0]["type"] == "function_result"
@@ -6199,6 +6199,28 @@ def test_work_overview_reads_scoped_agents_and_open_issues(tmp_path, monkeypatch
     assert res["total_open_issues"] == 1 and res["total_open_prs"] == 1
     assert res["repos"][0]["fish_pr_queued"] == 1 and res["repos"][0]["draft_prs"] == 1
     assert res["active_project_agents"] == [{"project": "glyph-atlas", "task": "glyph-hierarchy-policy", "status": "working"}]
+
+
+def test_render_diagram_queues_png_image(tmp_path, monkeypatch):
+    _, _, store = make_bot(tmp_path / "diagram")
+    png = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\x0dIHDR" + fish_bot.struct.pack(">II", 640, 480) + b"\x08\x02\x00\x00\x00"
+
+    class FakeResp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self, _n=-1):
+            return png
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", lambda req, timeout=20.0: FakeResp())
+    lookup = fish_bot.Lookup(FakeGemini(), None, store, owner="mkpoli")
+    res = lookup.run("render_diagram", {"mermaid": 'flowchart TD\nA["重刊詳校篇海"]-->B["字彙"]', "title": "pedigree"})
+    assert res == {"ok": True, "posted": True, "filename": "pedigree.png", "width": 640, "height": 480}
+    assert len(lookup.pending_images) == 1 and lookup.pending_images[0][2] == "pedigree.png"
+
 
 
 
