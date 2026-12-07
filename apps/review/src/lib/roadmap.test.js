@@ -2,6 +2,22 @@ import { describe, expect, test } from 'bun:test'
 import { STAGES, tally, detailedTally, editionStats, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByVotes } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('Jeonun Okpyeon identifies the NLK edition without changing the Waseda copy', () => {
+    const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '全韻玉篇')
+    expect(work.credit).toBe('玄晖allen')
+    expect(work.editions).toHaveLength(2)
+    expect(work.editions.find(edition => edition.holder === '국립중앙도서관')).toEqual({
+      edition: '乙巳新刊完山藏板', holder: '국립중앙도서관',
+      href: 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent('CNTS-00047969688_1_全韻玉篇.pdf'),
+      credit: 'Syzygy', status: 'planned',
+    })
+    expect(work.editions.find(edition => edition.holder === '早稲田大学図書館')).toEqual({
+      edition: '朝鮮刊本（二冊）', holder: '早稲田大学図書館',
+      href: 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent('WUL-ho04_00990_全韻玉篇_1.pdf'),
+      status: 'planned',
+    })
+  })
+
   test('Zihui Bu credits the linked Peking University copy and retains published counts', () => {
     const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '字彙補')
     const edition = work.editions.find(edition => edition.href === 'https://archive.org/details/02076801.cn')

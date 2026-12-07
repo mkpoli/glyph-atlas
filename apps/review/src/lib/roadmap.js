@@ -234,7 +234,9 @@ export const STAGES = [
       { edition: '朝鮮刊本（御定奎章全韻）', holder: WUL, href: commons('WUL-ho04 02035 御定奎章全韻.pdf'), status: 'planned' }] },
     { title: '全韻玉篇', credit: '玄晖allen', editions: [
       { edition: '朝鮮刊本（二冊）', holder: WUL, href: commons('WUL-ho04 00990 全韻玉篇 1.pdf'), status: 'planned' },
-      { edition: '朝鮮刊本', holder: NLK, href: commons('CNTS-00047969688 1 全韻玉篇.pdf'), status: 'planned' }] },
+      // Edition identification: Syzygy, Matrix #中文, 2026-12-07 (catalogue verification pending).
+      // https://github.com/mkpoli/glyph-atlas/issues/1759
+      { edition: '乙巳新刊完山藏板', holder: NLK, href: commons('CNTS-00047969688 1 全韻玉篇.pdf'), credit: 'Syzygy', status: 'planned' }] },
     { title: '大南國音字彙', by: 'Huình-Tịnh Paulus Của', lang: 'vi', credit: 'mkpoli', editions: [
       { edition: '西貢 Rey, Curiol & Cie 鉛印本（1895–1896，二卷）', holder: '', href: commons('Đại_Nam_quấc_âm_tự_vị_1.pdf'), source: 'dainam-quac-am-tu-vi', status: 'published' }] },
   ] },
