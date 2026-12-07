@@ -6036,9 +6036,9 @@ def test_roadmap_tbd_reply_images_and_title_dedupe(tmp_path):
     pics = bot.pictures(events, 1, reply_to="$old_img", trigger=1)
     assert pics == [(1, "data:image/png;base64,OLD")]
 
-    # 4. Compendium write defaults allow batch curation sessions.
-    assert bot.config.compendium_writes_per_hour >= 60
-    assert bot.config.compendium_writes_per_person_per_hour >= 25
+    # 4. Compendium write defaults are unlimited (0 = no hourly cap for our own site).
+    assert bot.config.compendium_writes_per_hour == 0
+    assert bot.config.compendium_writes_per_person_per_hour == 0
 
 
 def test_read_page_js_shell_falls_back_to_browser_reader(tmp_path, monkeypatch):
