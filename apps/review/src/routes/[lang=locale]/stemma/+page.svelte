@@ -309,6 +309,10 @@
       <span class="meta-divider">·</span>
       <span><strong>{formatNumber(multiWorks.length)}</strong> multi-edition stemmata</span>
       <span class="meta-divider">·</span>
+      <a href={localize('/books')}>{t('nav.books')} →</a>
+      <span class="meta-divider">·</span>
+      <a href={localize('/datasets')}>{t('datasets.title')} →</a>
+      <span class="meta-divider">·</span>
       <span><strong>{formatNumber(totalCrops)}</strong> dictionary crops</span>
       <span class="meta-divider">·</span>
       <span><strong>{formatNumber(alignedTotal)}</strong> aligned collation crops</span>

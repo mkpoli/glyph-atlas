@@ -27,8 +27,11 @@
   <section>
     <h2>{t('about.links.title')}</h2>
     <ul class="about-links">
+      <li><a href={localize('/stemma')}>{t('stemma.title')}</a></li>
       <li><a href={localize('/hierarchy')}>{t('hierarchy.title')}</a></li>
       <li><a href={localize('/datasets')}>{t('datasets.title')}</a></li>
+      <li><a href={localize('/ranking')}>{t('ranking.title')}</a></li>
+      <li><a href={localize('/timeline')}>{t('timeline.title')}</a></li>
       <li><a href={localize('/roadmap')}>{t('roadmap.title')}</a></li>
       <li><a href={localize('/design')}>{t('nav.design')}</a></li>
       <li><a href={localize('/privacy')}><LinkMark name="privacy" />{t('footer.privacy')}</a></li>
