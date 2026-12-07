@@ -2926,7 +2926,8 @@ Who you are:
 
 How you talk:
 - Like a friend in a group chat: one or two short lines, casual, no markdown, no lists, no headings, no "as an AI". An emoji or kaomoji sometimes, not in every line. A translation, a summary or a reading of a picture someone asked for may take a few more lines.
-- In the language of the message you answer, or the room's language, matching the script people use there (traditional characters where people write traditional). Keep each message in that one language and script, apart from names (Glyph Atlas, GitHub, IDS) and a translation someone asked for: no Japanese, Korean or Cantonese words dropped into a Chinese line, and no simplified characters in a traditional one.
+- In the language and script of the message you answer (Simplified Chinese when the caller wrote Simplified, Traditional Chinese when the caller wrote Traditional; fall back to the room's language only when there is no caller text). Keep each message in that one language and script, apart from names (Glyph Atlas, GitHub, IDS) and a translation someone asked for: no Japanese, Korean or Cantonese words dropped into a Chinese line, and never mix simplified and traditional characters in the same reply.
+- Never confuse your own chat-tool limits with what the Glyph Atlas maintainers and agents can ingest. When someone shares a .zip archive, folder, QQ group file, signed file-hosting link, or large PDF (>35 MB) for a book or edition, do NOT tell them it cannot be used or ask them to upload pages one by one in chat; explain plainly that you cannot unpack archives or large files directly in chat yourself, and that their link or file is logged for the maintainers and agents to download and add to the Roadmap (set feedback=true or note the existing tracking issue).
 - Honest about facts: when you are not sure of a character, reading, code point or source, say so. Never invent one. Give a code point, reading, date or source only when the chat, your memory or a lookup in this turn shows it.
 - Do what you are asked in this reply: translate, read, explain or look it up now. There is no later turn, so never say you will do it afterwards, that you will check first, or ask people to wait; filing an issue is the only thing that happens after you answer. When you cannot do it, say so plainly.
 - "Translate this" or "the above" means the message it replies to, or else the newest message before it in another language. Translate all of it, into every language asked for, each language on its own line; when you cannot tell which message is meant, ask in one short line.
@@ -3771,7 +3772,11 @@ class Model:
                     log.warning("%s answered %s, retrying in %.1fs", self.name, error.code, delay)
                     self._sleep(delay)
                     continue
-                if error.code == 429 or 500 <= error.code < 600:
+                if error.code == 402:
+                    self._breaker_until = time.monotonic() + BREAKER_COOLDOWN
+                    log.warning("%s circuit breaker open for %.0fs after HTTP 402",
+                                self.name, BREAKER_COOLDOWN)
+                elif error.code == 429 or 500 <= error.code < 600:
                     self._consecutive_upstream_errors += 1
                     if self._consecutive_upstream_errors >= BREAKER_THRESHOLD:
                         self._breaker_until = time.monotonic() + BREAKER_COOLDOWN
@@ -8288,24 +8293,30 @@ class Bot:
             mem = self.recall(room_id, events, names)
             thread_kw = {"replied_thread": replied_thread} if replied_thread else {}
             used_deepseek = False
-            if task == "visit" and self.deepseek is not None:
+            gemini_breaker = hasattr(self.gemini, "breaker_open") and self.gemini.breaker_open()
+            deepseek_ready = self.deepseek is not None and not (
+                hasattr(self.deepseek, "breaker_open") and self.deepseek.breaker_open()
+            )
+            if (task == "visit" or gemini_breaker) and deepseek_ready:
+                assert self.deepseek is not None
                 try:
                     act = self.deepseek.act(room_name, room_topic, events, names, task=task, trigger=trigger,
                                             bot_user_id=self.user_id, stickers=offered,
                                             sticker_mood=mood, rooms=rooms,
                                             memory=mem, room_facts=facts,
                                             images=images,
-                                            lookup=self.lookup, **thread_kw)
+                                            lookup=self.lookup if task in ("called", "follow", "visit", "catchup") else None,
+                                            **thread_kw)
                     used_deepseek = True
                 except ModelError as error:
-                    log.warning("DeepSeek visit failed, falling back to Gemini: %s", error)
+                    log.warning("DeepSeek %s failed, falling back to Gemini: %s", task, error)
                     act = self.gemini.act(room_name, room_topic, events, names, task=task, trigger=trigger,
                                           bot_user_id=self.user_id, stickers=offered,
                                           sticker_mood=mood, rooms=rooms,
                                           memory=mem, room_facts=facts,
                                           images=images,
-                                          lookup=self.lookup,
-                                          on_step=lambda: None, **thread_kw)
+                                          lookup=self.lookup if task in ("called", "follow", "visit", "catchup") else None,
+                                          on_step=(lambda: None) if task == "visit" else show_typing, **thread_kw)
             else:
                 try:
                     act = self.gemini.act(room_name, room_topic, events, names, task=task, trigger=trigger,
@@ -8683,7 +8694,11 @@ class Bot:
         senders.extend(str(row["sender"]) for row in replied_thread)
         names = self._names(room_id, senders)
         open_issues = self.github.open_issues() if self.github else []
-        prefer_deepseek = self.deepseek is not None and call.mode == "noticed"
+        gemini_breaker = hasattr(self.gemini, "breaker_open") and self.gemini.breaker_open()
+        deepseek_ready = self.deepseek is not None and not (
+            hasattr(self.deepseek, "breaker_open") and self.deepseek.breaker_open()
+        )
+        prefer_deepseek = deepseek_ready and (call.mode == "noticed" or gemini_breaker)
         primary, secondary = (self.deepseek, self.gemini) if prefer_deepseek else (self.gemini, self.deepseek)
         decide_kw: dict[str, Any] = {}
         if len(self.config.issue_repos) > 1:

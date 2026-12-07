@@ -6314,6 +6314,51 @@ def test_system_prompt_forbids_cantonese_and_requires_reply_thread_grounding():
     assert "replied_thread" in fish_bot.PERSONA_PROMPT
 
 
+def test_http_402_opens_circuit_breaker_and_bot_bypasses_gemini(tmp_path, monkeypatch):
+    gemini = paid_gemini("key")
+    monkeypatch.setattr(fish_bot, "_require_service", lambda: None)
+
+    def raise_402(_req, timeout=None):
+        raise fish_bot.urllib.error.HTTPError(
+            gemini.url, 402, "Payment Required", {}, io.BytesIO(b'{"error":"credits depleted"}')
+        )
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", raise_402)
+    assert not gemini.breaker_open()
+    with pytest.raises(fish_bot.SpendError) as exc:
+        gemini._send({"x": 1})
+    assert exc.value.status == 402
+    assert gemini.breaker_open()
+
+    # When Gemini's breaker is open and DeepSeek is ready, turn() and _answer() route straight to DeepSeek.
+    cfg = fish_bot.Config(
+        user_id=USER, display_name="Big Fat Fish", room_cooldown_seconds=0,
+        context_messages=10, min_confidence=0.7, max_issues_per_day=5,
+    )
+    dec = fish_bot.Decision(open=False, confidence=0.2, title="", body="", labels=(), reply="", reason="no", duplicate_of=None)
+    bot, _matrix, store = make_bot(tmp_path, decision_value=dec, github=FakeGitHub(), config=cfg)
+    bot.gemini.breaker_open = lambda: True
+    bot.deepseek = FakeGemini(decision=dec, act=fish_bot.Act(say=("直接走备用模型！",), react_to=None, react="", issue=False))
+    bot.deepseek.breaker_open = lambda: False
+    room = "!zh:example"
+    store.set_room(room, "中文", "")
+    store.add_event("$e1", room, "@allen:example", 1_000, "肥鱼你好", "m.text", backfilled=False)
+
+    act = bot.turn(room, "$e1", task="called", reply_to="$e1")
+    assert act is not None and act.say == ("直接走备用模型！",)
+    assert len(bot.gemini.turns) == 0
+    assert len(bot.deepseek.turns) == 1
+
+    bot._answer(room, "$e1", fish_bot.Call("auto", "check"), quiet=False)
+    assert len(bot.gemini.calls) == 0
+    assert len(bot.deepseek.calls) == 1
+
+
+def test_persona_core_distinguishes_chat_limits_from_maintainer_ingestion_and_matches_script():
+    assert ".zip archive" in fish_bot.PERSONA_CORE
+    assert "Simplified Chinese when the caller wrote Simplified" in fish_bot.PERSONA_CORE
+
+
 
 
 
