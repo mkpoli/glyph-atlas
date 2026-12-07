@@ -832,9 +832,10 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
     const left = claims.filter(row => away.has(row.id) && row.state !== null && row.quiz !== null
       && matches(filter, { ...row, state: row.state, quiz: row.quiz, style: groupOf(row.style) })).length;
     for (const id of [...away, ...claimed.map(row => row.id)]) exclude.add(id);
-    const tiered = review && !styles && seed % 5 !== 0;
+    const splitReview = review && seed % 5 !== 0;
+    const tiered = splitReview && !styles;
     const texts = scoped && wantedState === 0 ? new Map(members!.ids.map((id, i) => [id, members!.texts[i]])) : null;
-    const split = texts && (tiered || only) ? texts : null;
+    const split = texts && (splitReview || only) ? texts : null;
     const doubted = split && { marked: true, agreed: null, texts: split }, trusted = split && { marked: false, agreed: null, texts: split };
     // The collected crops not doubted, in two parts: those not agreed, and those agreed.
     const open = texts && { marked: split ? false : null, agreed: false, texts }, settled = texts && { marked: split ? false : null, agreed: true, texts };

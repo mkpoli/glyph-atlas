@@ -63,11 +63,11 @@
       {#each QUIZ_STYLES as group (group)}
         {@const checked = selectedSet.has(group)}
         {@const locked = checked && selected.length === 1}
-        <label class="style-scope-option" class:checked class:locked>
+        <label class="style-scope-option" class:checked class:locked={locked || disabled}>
           <input
             type="checkbox"
             {checked}
-            disabled={locked}
+            disabled={disabled || locked}
             onchange={() => toggle(group)}
           />
           <span class="style-scope-option-text">
@@ -79,7 +79,7 @@
     </div>
     {#if !allSelected}
       <div class="style-scope-footer">
-        <button type="button" class="style-scope-all" onclick={selectAll}>{t('styleFilter.all')}</button>
+        <button type="button" class="style-scope-all" {disabled} onclick={selectAll}>{t('styleFilter.all')}</button>
       </div>
     {/if}
   </div>
