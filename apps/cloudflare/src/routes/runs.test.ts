@@ -414,6 +414,12 @@ describe('runs on the new layout', () => {
     expect(longIterPlan).toContain('CO-ROUTINE a');
     expect(longIterPlan).toContain('SEARCH runs USING PRIMARY KEY (size=? AND graphemes=?)');
     expect(longIterPlan).toMatch(/INDEX run_first \(first=\?\)/);
+    // `cropRunsQuery` must use `run_second` for pair lookups instead of scanning PRIMARY KEY (size=?).
+    const cropPlan = plan(f.runsDb, cropRunsQuery(), [101]).join('; ');
+    expect(cropPlan).toMatch(/INDEX run_first \(first=\?\)/);
+    expect(cropPlan).toMatch(/INDEX run_second \(second=\?/);
+    expect(cropPlan).not.toContain('PRIMARY KEY (size=?)');
+    expect(cropPlan).not.toMatch(/SCAN runs\b/);
   });
 
   it('associates iteration-mark (踊り字) variants bidirectionally in /atlas/runs/related', async () => {
