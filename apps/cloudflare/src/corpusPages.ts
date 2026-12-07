@@ -80,13 +80,19 @@ export async function corpusPageByKey(
   env: Env,
   pageKey: string,
   ctx?: ExecutionContext,
-): Promise<{ book: CorpusBookBundle; page: CorpusPageEntry } | null> {
+): Promise<{ book: CorpusBookBundle; page: CorpusPageEntry; previous: string | null; next: string | null } | null> {
   if (!pageKey || pageKey.startsWith('corpus:')) return null;
   const map = await readGzipJson<Record<string, string>>(env, corpusMapKey(corpusPageShard(pageKey)), ctx);
   const bookKey = map && Object.hasOwn(map, pageKey) && typeof map[pageKey] === 'string' ? map[pageKey] : null;
   if (!bookKey) return null;
   const book = await corpusBookPages(env, bookKey, ctx);
   if (!book) return null;
-  const page = book.pages.find(p => p.id === pageKey);
-  return page ? { book, page } : null;
+  const idx = book.pages.findIndex(p => p.id === pageKey);
+  if (idx < 0) return null;
+  return {
+    book,
+    page: book.pages[idx],
+    previous: idx > 0 ? book.pages[idx - 1].id : null,
+    next: idx + 1 < book.pages.length ? book.pages[idx + 1].id : null,
+  };
 }
