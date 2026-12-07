@@ -191,6 +191,12 @@ function localeShards() {
   return {
     name: 'locale-shards',
     resolveId: id => id === 'locale-shards' ? LOCALE_MODULE : null,
+    handleHotUpdate({ file, server }) {
+      if (!file.startsWith(LOCALES_DIR) || !file.endsWith('.json')) return
+      cache = null
+      const mod = server.moduleGraph.getModuleById(LOCALE_MODULE)
+      if (mod) server.moduleGraph.invalidateModule(mod)
+    },
     configureServer(server) {
       server.middlewares.use((request, response, next) => {
         const path = (request.url ?? '').split('?')[0]

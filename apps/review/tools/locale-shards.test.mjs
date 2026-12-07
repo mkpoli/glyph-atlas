@@ -23,7 +23,7 @@ plugin({
 mock.module('locale-shards', () => ({
   SHARDS: {
     'zh-Hans': ['/locale-shards/zh-Hans.0.aaaa1111.json', '/locale-shards/zh-Hans.1.bbbb2222.json'],
-    ja: ['/locale-shards/ja.0.cccc3333.json', '/locale-shards/ja.1.dddd4444.json'],
+    ko: ['/locale-shards/ko.0.cccc3333.json', '/locale-shards/ko.1.dddd4444.json'],
   },
 }))
 
@@ -60,10 +60,12 @@ describe('sharded locale loading', () => {
     const prevWindow = globalThis.window
     globalThis.window = {}
     try {
-      const failingFetch = async () => { throw new TypeError('Failed to fetch') }
+      let attempts = 0
+      const failingFetch = async () => { attempts++; throw new TypeError('Failed to fetch') }
       const data = { forms: true, books: true }
-      const result = await layoutLoad({ data, url: new URL('https://glyphatlas.org/ja/crop/3dh00000'), fetch: failingFetch })
+      const result = await layoutLoad({ data, url: new URL('https://glyphatlas.org/ko/crop/3dh00000'), fetch: failingFetch })
       expect(result).toBe(data)
+      expect(attempts).toBeGreaterThanOrEqual(4)
     } finally {
       if (prevWindow === undefined) delete globalThis.window
       else globalThis.window = prevWindow
