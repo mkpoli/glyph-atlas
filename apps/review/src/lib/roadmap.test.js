@@ -125,6 +125,7 @@ describe('roadmap stats', () => {
       '鼎鍥木天考正鼇頭海篇栖鵠',
       '鼎刻台閣攷正遵古韻律海篇大成',
       '新鍥閣老台山葉先生訂釋龍頭切韻海篇心鏡',
+      '篇海類編',
       '直音篇',
       '併音連聲韻學集成',
       '古俗字略',
@@ -234,5 +235,34 @@ describe('roadmap stats', () => {
     }
     expect(workVoteTotal(wC, counts)).toBe(2)
     expect(sortWorksByVotes([wA, wB, wC], counts).map(w => w.title)).toEqual(['乙', '甲', '丙'])
+  })
+
+  test('2026-12-07 consolidated roadmap additions and edition updates are present', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+
+    const haipian = dicts.find(w => w.title === '新校經史海篇直音')
+    expect(haipian.editions.some(e => e.href === 'https://gj.tianyige.com.cn/#/SearchPage/eb9122734a2bd487ead993c983958cd7')).toBe(true)
+
+    const jeonun = dicts.find(w => w.title === '全韻玉篇')
+    expect(jeonun.editions.some(e => e.edition.includes('楊紹和舊藏') && e.credit === 'Syzygy')).toBe(true)
+    expect(jeonun.editions.some(e => e.edition.includes('己卯新刊春坊藏板'))).toBe(true)
+    expect(jeonun.editions.some(e => e.edition === '乙巳新刊完山藏板')).toBe(true)
+
+    const xiangjiao = dicts.find(w => w.title === '重刊詳校篇海')
+    expect(xiangjiao.credit).toBe('Syzygy')
+    expect(xiangjiao.editions[0].href).toBe('https://dl.ndl.go.jp/pid/2609259')
+    expect(xiangjiao.editions[0].credit).toBe('玄晖allen')
+
+    const wuhouqing = dicts.find(w => w.title === '五侯鯖字海')
+    expect(wuhouqing.credit).toBe('Kushim Jiang')
+    expect(wuhouqing.editions[0].href).toContain('NAJDA-278-0107')
+
+    const leibian = dicts.find(w => w.title === '篇海類編')
+    expect(leibian.credit).toBe('千千结')
+    expect(leibian.editions[0].href).toContain('NLC892-411999032211-163685')
+
+    const wuyin = dicts.find(w => w.title === '重刊許氏說文解字五音韻譜')
+    expect(wuyin.editions.some(e => e.edition.includes('善000804') && e.href.includes('6264eb870aa54158f394117c'))).toBe(true)
+    expect(wuyin.editions.some(e => e.edition.includes('021-37-12') && e.holder === '龍谷大学図書館')).toBe(true)
   })
 })

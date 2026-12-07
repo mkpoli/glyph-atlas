@@ -125,7 +125,8 @@ export const STAGES = [
     { title: '新校經史海篇直音', credit: '千千结', editions: [
       { edition: '明初刊藍印本', holder: NCL, href: commons('NCL-01012 經史海篇直音.pdf'), status: 'planned' },
       { edition: '明刊本', holder: HYL, href: harvard(4006515), status: 'planned' },
-      { edition: '明刊本', holder: NAJ, href: naj(1072081), status: 'planned' }] },
+      { edition: '明刊本', holder: NAJ, href: naj(1072081), status: 'planned' },
+      { edition: '天一閣藏本', holder: '天一閣博物院', href: 'https://gj.tianyige.com.cn/#/SearchPage/eb9122734a2bd487ead993c983958cd7', credit: '千千结', status: 'planned' }] },
     { title: '重校經史海篇直音', credit: '玄晖allen', editions: [
       { edition: '十卷（十冊）', holder: '浙江圖書館', href: commons('ZJLib-6264eb840aa54158f3941151-1 重校經史海篇直音十卷 第1冊.pdf'), status: 'planned' }] },
     { title: '重校全補海篇直音', credit: '玄晖allen', editions: [
@@ -139,6 +140,12 @@ export const STAGES = [
     { title: '鼎鍥木天考正鼇頭海篇栖鵠', credit: '千千结', editions: [] },
     { title: '鼎刻台閣攷正遵古韻律海篇大成', credit: '千千结', editions: [] },
     { title: '新鍥閣老台山葉先生訂釋龍頭切韻海篇心鏡', credit: '千千结', editions: [] },
+    { title: '篇海類編', by: '題宋濂撰', credit: '千千结', editions: [
+      { edition: '明刻本（十二冊）', holder: NLC, href: commons('NLC892-411999032211-163685 篇海類編 第1冊.pdf'), status: 'planned' }] },
+    { title: '重刊詳校篇海', by: '李登編、趙年伯訂', credit: 'Syzygy', editions: [
+      { edition: '明萬曆三十六年（1608）序刊本（唐大十冊）', holder: NDL, href: ndl(2609259), credit: '玄晖allen', status: 'planned' }] },
+    { title: '五侯鯖字海', by: '湯顯祖校訂', credit: 'Kushim Jiang', editions: [
+      { edition: '明刊本（請求番号 278-0107）', holder: NAJ, href: commons('NAJDA-278-0107 精刻海若湯先生校訂音釈五侯鯖字海1.pdf'), credit: '玄晖allen', status: 'planned' }] },
     { title: '直音篇', by: '章黼', credit: '千千结', editions: [
       { edition: '明成化十七年（1481）刻，嘉靖二十四年、萬曆九年遞修本', holder: HYL, href: harvard(2530911), status: 'planned' },
       { edition: '明萬曆六年（1578）資政左室刊本', holder: NAJ, href: naj(1071459), credit: '玄晖allen', status: 'planned' }] },
@@ -196,8 +203,11 @@ export const STAGES = [
     { title: '說文通詁', credit: '千千结', editions: [] },
     { title: '說文解字攷異', credit: '千千结', editions: [] },
     { title: '說文解字注', by: '段玉裁', credit: '千千结', editions: [] },
+    // Note (#1770): NAJ 278-0151 (Sun Fu print) and 046-0014 (Yifan reprint) are NOT Ming Neifu prints.
     { title: '重刊許氏說文解字五音韻譜', by: '李燾', credit: '玄晖allen', editions: [
       { edition: '宋刻元明遞修本（中國書店藏）', holder: '中國書店', status: 'planned' },
+      { edition: '明內府刻本（十二卷，八冊，善000804）', holder: '浙江圖書館', href: commons('ZJLib-6264eb870aa54158f394117c-1 重刊許氏說文解字五音韻譜十二卷 第1冊.pdf'), credit: 'Syzygy', status: 'planned' },
+      { edition: '明內府刻本（請求番号 021-37-12）', holder: '龍谷大学図書館', credit: 'Syzygy', status: 'planned' },
       { edition: '重刊許氏說文解字五音韻譜（十二卷）', holder: PKU, href: commons('CADAL02046041 重刊許氏說文解字五音韻譜（一）.djvu'), status: 'planned' }] },
     { title: '說文解字韻譜', by: '徐鍇', credit: '玄晖allen', editions: [
       { edition: '十卷本 康熙五十五年（1716）常熟陸琪抄本', holder: NCL, status: 'planned' },
@@ -233,8 +243,9 @@ export const STAGES = [
       { edition: '朝鮮刊本（御定奎章全韻）', holder: NLK, href: commons('CNTS-00047982686 (御定)奎章全韻.pdf'), status: 'planned' },
       { edition: '朝鮮刊本（御定奎章全韻）', holder: WUL, href: commons('WUL-ho04 02035 御定奎章全韻.pdf'), status: 'planned' }] },
     { title: '全韻玉篇', credit: '玄晖allen', editions: [
-      { edition: '朝鮮刊本（二冊）', holder: WUL, href: commons('WUL-ho04 00990 全韻玉篇 1.pdf'), status: 'planned' },
-      { edition: '朝鮮刊本', holder: NLK, href: commons('CNTS-00047969688 1 全韻玉篇.pdf'), status: 'planned' }] },
+      { edition: '朝鮮舊刊本（楊紹和舊藏，二冊）', holder: NCL, href: commons('NCL-01060 全韻玉篇.pdf'), credit: 'Syzygy', status: 'planned' },
+      { edition: '己卯新刊春坊藏板（二冊）', holder: WUL, href: commons('WUL-ho04 00990 全韻玉篇 1.pdf'), status: 'planned' },
+      { edition: '乙巳新刊完山藏板', holder: NLK, href: commons('CNTS-00047969688 1 全韻玉篇.pdf'), status: 'planned' }] },
     { title: '大南國音字彙', by: 'Huình-Tịnh Paulus Của', lang: 'vi', credit: 'mkpoli', editions: [
       { edition: '西貢 Rey, Curiol & Cie 鉛印本（1895–1896，二卷）', holder: '', href: commons('Đại_Nam_quấc_âm_tự_vị_1.pdf'), source: 'dainam-quac-am-tu-vi', status: 'published' }] },
   ] },
