@@ -820,6 +820,70 @@ def _split_gap_ranges(lo: int, hi: int, weights: list[int]) -> list[tuple[int, i
     return out
 
 
+GLOSS_PENALTY = 0.25
+
+
+def is_double_column_gloss(patch: np.ndarray, w: int, h: int) -> bool:
+    """Return True if a candidate crop looks like a 2x2 or flat 1x2 double-line interlinear gloss (`雙行小字`)."""
+    if patch.ndim != 2 or patch.shape[0] < 20 or patch.shape[1] < 20 or w <= 0 or h <= 0:
+        return False
+    bg = float(np.percentile(patch, 85))
+    ink = (patch < max(30.0, bg - 35.0)).astype(np.float32)
+    xs = np.where(ink.mean(axis=0) > 0.02)[0]
+    ys = np.where(ink.mean(axis=1) > 0.02)[0]
+    if len(xs) < 10 or len(ys) < 10:
+        return False
+    ink = ink[ys[0] : ys[-1] + 1, xs[0] : xs[-1] + 1]
+    ih, iw = ink.shape
+    vband = ink.mean(axis=0)[int(iw * 0.35) : int(iw * 0.65) + 1]
+    hband = ink.mean(axis=1)[int(ih * 0.35) : int(ih * 0.65) + 1]
+    if len(vband) == 0 or len(hband) == 0:
+        return False
+    v_min = float(vband.min())
+    h_min = float(hband.min())
+    vx = int(iw * 0.35) + int(np.argmin(vband))
+    hy = int(ih * 0.35) + int(np.argmin(hband))
+    if v_min <= 0.02 and h_min <= 0.02:
+        q_inks = (
+            float(ink[:hy, :vx].mean()),
+            float(ink[:hy, vx:].mean()),
+            float(ink[hy:, :vx].mean()),
+            float(ink[hy:, vx:].mean()),
+        )
+        if min(q_inks) >= 0.06:
+            return True
+    return (
+        v_min == 0.0
+        and (h / w) < 0.75
+        and min(float(ink[:, :vx].mean()), float(ink[:, vx:].mean())) >= 0.06
+    )
+
+
+def detect_gloss_candidates(image: Image.Image, candidates: list[tuple[int, int, Box]]) -> list[bool]:
+    """Flag candidate boxes that resemble merged double-line interlinear glosses (`雙行小字`)."""
+    gray = np.asarray(image.convert("L"), dtype=np.float32)
+    ih, iw = gray.shape
+    flags: list[bool] = []
+    for _, _, b in candidates:
+        x1 = max(0, min(iw, b.x))
+        y1 = max(0, min(ih, b.y))
+        x2 = max(x1, min(iw, b.x + b.w))
+        y2 = max(y1, min(ih, b.y + b.h))
+        flags.append(is_double_column_gloss(gray[y1:y2, x1:x2], b.w, b.h))
+    return flags
+
+
+def apply_gloss_penalty(alike: np.ndarray, gloss_flags: list[bool], penalty: float = GLOSS_PENALTY) -> np.ndarray:
+    """Apply a soft similarity penalty to double-line gloss candidates without dropping any box."""
+    if not any(gloss_flags):
+        return alike
+    out = alike.copy()
+    for j, flagged in enumerate(gloss_flags):
+        if flagged and j < out.shape[1]:
+            out[:, j] = out[:, j] - penalty
+    return out
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("source")
@@ -955,6 +1019,7 @@ def main() -> int:
                 misses += 1
                 continue
             page.candidates = tape.recut(big, page)
+            gloss_flags = detect_gloss_candidates(big, page.candidates)
             crops = np.stack([classifier.features(big.crop((b.x, b.y, b.x + b.w, b.y + b.h))) for _, _, b in page.candidates])
 
             loc = None
@@ -977,7 +1042,7 @@ def main() -> int:
                 tape.Slot(char=x.char if len(x.char) == 1 else None, gloss=x.gloss, entry=idx)
                 for idx, x in enumerate(stream[s:e], s)
             ]
-            alike = tape.similarity(slots, crops, anchors)
+            alike = apply_gloss_penalty(tape.similarity(slots, crops, anchors), gloss_flags)
             best_cost, h_best, r_best = min(
                 (tape.solve(slots, page, alike, h * page.pitch, r * page.pitch)[1] / len(slots), h, r)
                 for h in heads
@@ -988,6 +1053,7 @@ def main() -> int:
                 "leaf": leaf, "side": side, "url": url, "canvas": canvas, "size": image.size,
                 "start": raw_s, "end": raw_e, "slice": (s, e), "chain": chain_len, "chain_score": round(chain_score, 2),
                 "cost": float(best_cost), "head": h_best, "row": r_best, "page": page, "crops": crops, "slots": slots, "alike": alike,
+                "gloss_flags": gloss_flags,
                 "good": good,
             })
             if good:
@@ -1066,7 +1132,7 @@ def main() -> int:
                     tape.Slot(char=x.char if len(x.char) == 1 else None, gloss=x.gloss, entry=idx)
                     for idx, x in enumerate(stream[s:e], s)
                 ]
-                alike = tape.similarity(slots, f["crops"], anchors)
+                alike = apply_gloss_penalty(tape.similarity(slots, f["crops"], anchors), f.get("gloss_flags") or [])
                 best_cost, h_best, r_best = min(
                     (tape.solve(slots, f["page"], alike, h * f["page"].pitch, r * f["page"].pitch)[1] / len(slots), h, r)
                     for h in heads
