@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { claimedGrapheme, graphemeState, isGraphemeUnknown, readAs, UNRESOLVED, withGraphemeClaim } from '../src/lib/identity.js'
 import { builtAs, formOf, structureState } from '../src/lib/formState.js'
+import { groupCropsByStructure } from '../src/lib/structureCrops.js'
 
 describe('three-layer unknown states', () => {
   it('recognises an unresolved grapheme claim without filing a named grapheme', () => {
@@ -42,5 +43,20 @@ describe('three-layer unknown states', () => {
     expect(builtAs(crop)).toEqual([{ structure: 'st:abc', label: '⿱山夆', by: ['reader'] }])
     expect(structureState(crop)).toBeNull()
     expect(formOf(crop)).toBe('')
+  })
+
+  it('places built_as unresolved crops in a distinct Unknown structure group ahead of unstructured crops', () => {
+    const items = [
+      { id: 'c-none', label: '?', written_character: null, identity_status: 'unassigned' },
+      { id: 'c-unk', label: '峰', written_character: '峰', structure: { status: 'asserted', values: [{ state: UNRESOLVED, by: ['r'] }] } },
+      { id: 'c-named', label: '峰', written_character: '峰' },
+    ]
+    const structureOf = new Map([['峰', { id: 'st:beside', label: '⿰山夆' }]])
+    const sections = groupCropsByStructure(items, structureOf, ['峰'])
+    expect(sections.map(s => ({ id: s.structure?.id ?? null, unresolved: Boolean(s.structure?.unresolved), ids: s.items.map(i => i.id) }))).toEqual([
+      { id: 'st:beside', unresolved: false, ids: ['c-named'] },
+      { id: '__unresolved__', unresolved: true, ids: ['c-unk'] },
+      { id: null, unresolved: false, ids: ['c-none'] },
+    ])
   })
 })
