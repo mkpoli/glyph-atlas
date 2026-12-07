@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, mock } from 'bun:test'
 import { plugin } from 'bun'
 import { readdirSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
@@ -34,6 +34,7 @@ plugin({
   },
 })
 
+mock.module('locale-shards', () => ({ SHARDS: {} }))
 const { formatCompactNumber, useLocale } = await import('../src/lib/i18n.svelte.js')
 const { default: ScriptStats } = await import('../src/components/ScriptStats.svelte')
 

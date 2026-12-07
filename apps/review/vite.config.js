@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { cpSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -157,8 +158,66 @@ function han2idsDevAssets() {
   }
 }
 
+// Each non-English locale catalogue (`src/locales/<tag>.json`), split into small content-hashed
+// JSON shards (~20–27 KB raw, ~7–9 KB compressed) so slow or lossy connections fetch and retry
+// small static files instead of one monolithic ~100 KB JS chunk.
+const LOCALES_DIR = fileURLToPath(new URL('./src/locales/', import.meta.url))
+const LOCALE_SHARDS = 4, LOCALE_PREFIX = '/locale-shards/', LOCALE_MODULE = '\0locale-shards'
+function buildLocaleShards() {
+  const byTag = {}, files = new Map()
+  for (const name of readdirSync(LOCALES_DIR).filter(f => f.endsWith('.json') && f !== 'en.json').sort()) {
+    const tag = name.slice(0, -5)
+    const { '@locale': _meta, ...messages } = JSON.parse(readFileSync(join(LOCALES_DIR, name), 'utf8'))
+    const buckets = Array.from({ length: LOCALE_SHARDS }, () => ({ data: {}, bytes: 0 }))
+    for (const [key, value] of Object.entries(messages)) {
+      let lightest = buckets[0]
+      for (const b of buckets) if (b.bytes < lightest.bytes) lightest = b
+      lightest.data[key] = value
+      lightest.bytes += Buffer.byteLength(key) + Buffer.byteLength(String(value)) + 6
+    }
+    byTag[tag] = buckets.map((bucket, n) => {
+      const source = JSON.stringify(bucket.data)
+      const hash = createHash('sha256').update(source).digest('hex').slice(0, 8)
+      const fileName = `locale-shards/${tag}.${n}.${hash}.json`
+      files.set(`/${fileName}`, source)
+      return { fileName, url: `/${fileName}`, source }
+    })
+  }
+  return { byTag, files }
+}
+function localeShards() {
+  let cache = null, emitted = false
+  const built = () => cache ??= buildLocaleShards()
+  return {
+    name: 'locale-shards',
+    resolveId: id => id === 'locale-shards' ? LOCALE_MODULE : null,
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        const path = (request.url ?? '').split('?')[0]
+        if (!path.startsWith(LOCALE_PREFIX)) return next()
+        const source = built().files.get(path)
+        if (!source) return next()
+        response.setHeader('content-type', 'application/json; charset=utf-8')
+        response.end(source)
+      })
+    },
+    load(id) {
+      if (id !== LOCALE_MODULE) return null
+      if (this.environment?.name !== 'client') return 'export const SHARDS = {}'
+      const { byTag } = built()
+      if (!emitted && this.meta && !this.meta.watchMode) {
+        emitted = true
+        for (const list of Object.values(byTag))
+          for (const shard of list) this.emitFile({ type: 'asset', fileName: shard.fileName, source: shard.source })
+      }
+      const urls = Object.fromEntries(Object.entries(byTag).map(([tag, list]) => [tag, list.map(s => s.url)]))
+      return `export const SHARDS = ${JSON.stringify(urls)}`
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [externalWasm, composerOutlines(), kanjiReadings(), han2idsDevAssets(), sveltekit()],
+  plugins: [externalWasm, composerOutlines(), kanjiReadings(), localeShards(), han2idsDevAssets(), sveltekit()],
   define: { __ORT_VERSION__: JSON.stringify(ort.version) },
   build: { target: 'es2022', sourcemap: false },
   worker: { format: 'es', plugins: () => [externalWasm] },
