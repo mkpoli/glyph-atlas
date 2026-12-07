@@ -114,17 +114,18 @@ CALL_CONTEXT = 60
 MAX_BUBBLES = 3
 # A call older than this gets no chat answer: the moment has passed.
 CHAT_WINDOW_SECONDS = 600
-SEED_IDENTITIES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
-    ("mkpoli", "mkpoli", ("まくぽり", "♪ まくぽり ☆彡")),
-    ("千千结", "qqj-jj", ("千千結", "qqj-jj")),
-    ("Misura", "", ("NGWU YOH", "NGWO YOH", "po1")),
-    ("Syzygy", "syzygyyuan", ("クリス", "syzygyyuan", "苑師", "苑师", "苑先生")),
-    ("小隹", "", ("雀師", "雀师")),
-    ("黑砂糖", "", ("韓師", "韩师", "hys師", "韩老币")),
-    ("玄晖allen", "", ("玄暉allen", "allen")),
-    ("Mugaaaaa", "", ()),
-    ("MethylOrange", "", ()),
-    ("介之慊瘥", "", ()),
+# (canonical, github, account_id, aliases)
+SEED_IDENTITIES: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
+    ("mkpoli", "mkpoli", "77817473-3b96-4101-acd7-c40263b902bb", ("まくぽり", "♪ まくぽり ☆彡")),
+    ("千千结", "qqj-jj", "b336000a-b95b-44dc-aa07-6caa041d08e9", ("千千結", "qqj-jj")),
+    ("Misura", "", "", ("NGWU YOH", "NGWO YOH", "po1")),
+    ("Syzygy", "syzygyyuan", "e75fdfb0-fbeb-435b-8762-7b009c718a28", ("クリス", "syzygyyuan", "苑師", "苑师", "苑先生")),
+    ("小隹", "", "c8983fcd-92f3-4474-891e-cd7a9325ef64", ("雀師", "雀师")),
+    ("黑砂糖", "", "", ("韓師", "韩师", "hys師", "韩老币")),
+    ("玄晖allen", "", "8116c221-a74a-439d-9e02-b043c9c83ca6", ("玄暉allen", "allen")),
+    ("Mugaaaaa", "", "87d339f9-8c8b-473c-ac9d-d2c78202bb3a", ()),
+    ("MethylOrange", "", "e5a52b96-2959-4873-9574-9835dc277795", ()),
+    ("介之慊瘥", "", "136a05ea-32d8-4f57-95c5-d59520ab8500", ()),
 )
 DEFAULT_ALIASES = ("大肥魚", "大肥鱼", "肥魚", "肥鱼", "Big Fat Fish", "魚基米", "鱼基米", "대비어", "딥식이", "딥식아")
 GEMINI_DISPLAY_NAME = "魚基米"
@@ -1799,6 +1800,7 @@ class Store:
             CREATE TABLE IF NOT EXISTS identities (
                 canonical TEXT PRIMARY KEY,
                 github TEXT NOT NULL DEFAULT '',
+                account_id TEXT NOT NULL DEFAULT '',
                 aliases TEXT NOT NULL DEFAULT '[]',
                 mxids TEXT NOT NULL DEFAULT '[]',
                 updated_at INTEGER NOT NULL
@@ -1812,19 +1814,22 @@ class Store:
         for column in ("tokens_cached", "tokens_thought"):
             if column not in usage_columns:
                 self.db.execute(f"ALTER TABLE usage ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0")
+        id_columns = {row["name"] for row in self.db.execute("PRAGMA table_info(identities)")}
+        if "account_id" not in id_columns:
+            self.db.execute("ALTER TABLE identities ADD COLUMN account_id TEXT NOT NULL DEFAULT ''")
         self.db.commit()
         self._seed_identities()
 
     def _seed_identities(self) -> None:
         now = now_ms()
-        for canonical, github, aliases in SEED_IDENTITIES:
+        for canonical, github, account_id, aliases in SEED_IDENTITIES:
             existing = self.db.execute(
-                "SELECT github, aliases FROM identities WHERE canonical=?", (canonical,)
+                "SELECT github, account_id, aliases FROM identities WHERE canonical=?", (canonical,)
             ).fetchone()
             if existing is None:
                 self.db.execute(
-                    "INSERT INTO identities(canonical, github, aliases, mxids, updated_at) VALUES(?,?,?,?,?)",
-                    (canonical, github, json.dumps(list(aliases), ensure_ascii=False), "[]", now),
+                    "INSERT INTO identities(canonical, github, account_id, aliases, mxids, updated_at) VALUES(?,?,?,?,?,?)",
+                    (canonical, github, account_id, json.dumps(list(aliases), ensure_ascii=False), "[]", now),
                 )
             else:
                 merged = list(json.loads(str(existing["aliases"]) or "[]"))
@@ -1834,10 +1839,11 @@ class Store:
                         merged.append(alias)
                         changed = True
                 new_gh = str(existing["github"]) or github
-                if changed or new_gh != str(existing["github"]):
+                new_acc = str(existing["account_id"]) or account_id
+                if changed or new_gh != str(existing["github"]) or new_acc != str(existing["account_id"]):
                     self.db.execute(
-                        "UPDATE identities SET github=?, aliases=?, updated_at=? WHERE canonical=?",
-                        (new_gh, json.dumps(merged, ensure_ascii=False), now, canonical),
+                        "UPDATE identities SET github=?, account_id=?, aliases=?, updated_at=? WHERE canonical=?",
+                        (new_gh, new_acc, json.dumps(merged, ensure_ascii=False), now, canonical),
                     )
         # Ensure separate contributor aliases never stay attached to mkpoli from an earlier seed.
         row = self.db.execute("SELECT aliases FROM identities WHERE canonical='mkpoli'").fetchone()
@@ -1852,12 +1858,15 @@ class Store:
         return {
             "canonical": str(row["canonical"]),
             "github": str(row["github"]),
+            "account_id": str(row["account_id"]),
             "aliases": list(json.loads(str(row["aliases"]) or "[]")),
             "mxids": list(json.loads(str(row["mxids"]) or "[]")),
         }
 
     def list_identities(self) -> list[dict[str, Any]]:
-        rows = self.db.execute("SELECT canonical, github, aliases, mxids FROM identities ORDER BY canonical").fetchall()
+        rows = self.db.execute(
+            "SELECT canonical, github, account_id, aliases, mxids FROM identities ORDER BY canonical"
+        ).fetchall()
         return [self._row_to_identity(row) for row in rows]
 
     def find_identity(self, query: str) -> dict[str, Any] | None:
@@ -1869,6 +1878,8 @@ class Store:
             if entry["canonical"].casefold() == needle:
                 return entry
             if entry["github"] and entry["github"].casefold() == gh_needle:
+                return entry
+            if entry["account_id"] and entry["account_id"].casefold() == needle:
                 return entry
             if any(a.casefold() == needle for a in entry["aliases"]):
                 return entry
@@ -1887,15 +1898,16 @@ class Store:
                 return str(by_name["canonical"])
         return name
 
-    def set_identity(self, canonical: str, *, github: str = "", aliases: Iterable[str] = (),
-                     mxids: Iterable[str] = ()) -> dict[str, Any]:
+    def set_identity(self, canonical: str, *, github: str = "", account_id: str = "",
+                     aliases: Iterable[str] = (), mxids: Iterable[str] = ()) -> dict[str, Any]:
         clean = canonical.strip()[:80]
         if not clean:
             raise ValueError("canonical name must not be empty")
         clean_gh = github.strip().removeprefix("https://github.com/").removeprefix("http://github.com/").removeprefix("github.com/").lstrip("@").rstrip("/")[:80]
+        clean_acc = account_id.strip()[:80]
         existing = self.find_identity(clean)
         if existing is None:
-            for probe in (clean_gh, *aliases, *mxids):
+            for probe in (clean_gh, clean_acc, *aliases, *mxids):
                 if probe:
                     existing = self.find_identity(str(probe))
                     if existing is not None:
@@ -1913,17 +1925,24 @@ class Store:
             if m and m.startswith("@") and m not in merged_mxids:
                 merged_mxids.append(m)
         final_gh = clean_gh or (existing["github"] if existing else "")
+        final_acc = clean_acc or (existing["account_id"] if existing else "")
         if existing and existing["canonical"] != clean:
             self.db.execute("DELETE FROM identities WHERE canonical=?", (existing["canonical"],))
         self.db.execute(
-            "INSERT INTO identities(canonical, github, aliases, mxids, updated_at) VALUES(?,?,?,?,?) "
-            "ON CONFLICT(canonical) DO UPDATE SET github=excluded.github, aliases=excluded.aliases, "
-            "mxids=excluded.mxids, updated_at=excluded.updated_at",
-            (clean, final_gh, json.dumps(merged_aliases, ensure_ascii=False),
+            "INSERT INTO identities(canonical, github, account_id, aliases, mxids, updated_at) VALUES(?,?,?,?,?,?) "
+            "ON CONFLICT(canonical) DO UPDATE SET github=excluded.github, account_id=excluded.account_id, "
+            "aliases=excluded.aliases, mxids=excluded.mxids, updated_at=excluded.updated_at",
+            (clean, final_gh, final_acc, json.dumps(merged_aliases, ensure_ascii=False),
              json.dumps(merged_mxids, ensure_ascii=False), now_ms()),
         )
         self.db.commit()
-        return {"canonical": clean, "github": final_gh, "aliases": merged_aliases, "mxids": merged_mxids}
+        return {
+            "canonical": clean,
+            "github": final_gh,
+            "account_id": final_acc,
+            "aliases": merged_aliases,
+            "mxids": merged_mxids,
+        }
 
     def close(self) -> None:
         self.db.close()
@@ -5400,12 +5419,14 @@ class Lookup:
                   "room's chat log. Leave query empty to list recent images.",
                   {"query": {"type": "string", "description": "keywords to search for, or empty for recent images"}}, []),
             _tool("user_identity", "Look up, list, or update the community user identity database (canonical name, "
-                  "GitHub handle, and cross-platform aliases like Syzygy = クリス, Misura = NGWU YOH, mkpoli = まくぽり / 千千结). "
-                  "Use action='set' whenever someone asks to change their preferred name or link their GitHub account.",
+                  "GitHub handle, Glyph Atlas account_id, and cross-platform aliases like Syzygy = クリス / 苑師, "
+                  "Misura = NGWU YOH, 小隹 = 雀師, 黑砂糖 = 韓師, mkpoli = まくぽり). "
+                  "Use action='set' whenever someone asks to change their preferred name or link their GitHub/Glyph Atlas account.",
                   {"action": {"type": "string", "enum": ["list", "lookup", "set"]},
-                   "query": {"type": "string", "description": "name, alias, or GitHub handle for lookup"},
+                   "query": {"type": "string", "description": "name, alias, GitHub handle, or Glyph Atlas account_id for lookup"},
                    "canonical": {"type": "string", "description": "preferred canonical display name for set"},
                    "github": {"type": "string", "description": "GitHub username or URL for set"},
+                   "account_id": {"type": "string", "description": "Glyph Atlas account UUID for set"},
                    "aliases": {"type": "array", "items": {"type": "string"}, "description": "alternate names/handles for set"}},
                   ["action"]),
             _tool("site_state", "Check the live state of the community's websites (published books/editions, stats, "
@@ -5626,10 +5647,11 @@ class Lookup:
             if action == "set":
                 canonical = text("canonical", limit=80)
                 github = text("github", limit=120, required=False)
+                account_id = text("account_id", limit=80, required=False)
                 raw_aliases = args.get("aliases")
                 aliases = [str(a) for a in raw_aliases if isinstance(a, str)] if isinstance(raw_aliases, list) else []
                 mxids = [self.caller] if self.caller and self.caller.startswith("@") else []
-                saved = self.store.set_identity(canonical, github=github, aliases=aliases, mxids=mxids)
+                saved = self.store.set_identity(canonical, github=github, account_id=account_id, aliases=aliases, mxids=mxids)
                 return {"saved": saved}
             raise ValueError("action must be list, lookup, or set")
         if name == "search_chat":
