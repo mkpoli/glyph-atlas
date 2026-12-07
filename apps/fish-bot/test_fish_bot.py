@@ -6041,6 +6041,28 @@ def test_roadmap_tbd_reply_images_and_title_dedupe(tmp_path):
     assert bot.config.compendium_writes_per_person_per_hour >= 25
 
 
+def test_read_page_js_shell_falls_back_to_browser_reader(tmp_path, monkeypatch):
+    _, _, store = make_bot(tmp_path / "js-reader")
+    assert fish_bot._looks_like_js_shell("https://dl.ndl.go.jp/pid/2609259", {"content": "国立国会図書館デジタルコレクション"})
+    assert fish_bot._looks_like_js_shell("https://gj.tianyige.com.cn/#/SearchPage/abc", {"content": "loading"})
+    assert not fish_bot._looks_like_js_shell("https://example.com/article", {"content": "A" * 500})
+
+    class StubGemini(FakeGemini):
+        def fetch(self, url):
+            return {"title": "国立国会図書館", "content": "Please enable JavaScript."}
+
+    monkeypatch.setattr(
+        fish_bot,
+        "_fetch_rendered_page",
+        lambda url: {"title": "重刊詳校篇海", "content": "重刊詳校篇海5卷【全号まとめ】" + "x" * 200, "links": [url], "rendered": True},
+    )
+    lookup = fish_bot.Lookup(StubGemini(), None, store, owner="mkpoli")
+    res = lookup.run("read_page", {"url": "https://dl.ndl.go.jp/pid/2609259"})
+    assert res["title"] == "重刊詳校篇海"
+    assert res.get("rendered") is True
+
+
+
 
 
 

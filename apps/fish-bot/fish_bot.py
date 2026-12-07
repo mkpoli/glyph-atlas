@@ -5273,6 +5273,59 @@ def _html_to_page(raw: bytes, content_type: str = "", *, base_url: str = "") -> 
     return {"title": title, "content": content, "links": links}
 
 
+JINA_READER_URL = "https://r.jina.ai/"
+_JS_SHELL_RE = re.compile(
+    r"enable javascript|javascript is required|javascript must be enabled|please turn on javascript|"
+    r"loading\.\.\.|requires javascript|国立国会図書館デジタルコレクション",
+    re.IGNORECASE,
+)
+
+
+def _looks_like_js_shell(url: str, page: dict[str, Any]) -> bool:
+    """Whether a fetched page looks like an unrendered JavaScript SPA shell."""
+    content = str(page.get("content") or "").strip()
+    if "#/" in url or "dl.ndl.go.jp/pid/" in url:
+        return len(content) < 800
+    if not content:
+        return True
+    return len(content) < 400 and bool(_JS_SHELL_RE.search(content))
+
+
+def _fetch_rendered_page(url: str, *, timeout: float = 25.0, limit: int = 500_000) -> dict[str, Any]:
+    """Fetch a JavaScript-rendered page as Markdown via headless-browser reader (r.jina.ai)."""
+    _assert_public_url(url)
+    req = urllib.request.Request(
+        f"{JINA_READER_URL}{url}",
+        headers={
+            "User-Agent": USER_AGENT,
+            "Accept": "text/plain, text/markdown;q=0.9",
+            "Accept-Encoding": "gzip",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read(limit)
+            headers = {k.lower(): v for k, v in resp.headers.items()}
+            if headers.get("content-encoding", "").lower() == "gzip":
+                raw = gzip.decompress(raw)
+    except urllib.error.HTTPError as err:
+        raise ModelError(f"browser reader answered {err.code} for {url}") from None
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as err:
+        raise ModelError(f"browser reader could not reach {url}: {err}") from None
+    text = raw.decode("utf-8", errors="replace").strip()
+    title = ""
+    content = text
+    m_title = re.search(r"^Title:\s*(.+)$", text, re.MULTILINE)
+    if m_title:
+        title = m_title.group(1).strip()
+    marker = "Markdown Content:"
+    idx = text.find(marker)
+    if idx >= 0:
+        content = text[idx + len(marker):].strip()
+    links = list(dict.fromkeys(re.findall(r"https?://[^\s)\"'>]+", content)))[:20]
+    return {"title": title, "content": content, "links": links, "rendered": True}
+
+
 def _fetch_page_text(url: str, *, timeout: float = 15.0, limit: int = 500_000) -> dict[str, Any]:
     """Free stdlib fallback for read_page when Gemini URL-context is unavailable."""
     _assert_public_url(url)
@@ -5420,7 +5473,9 @@ class Lookup:
             _tool("web_search", "Search the web. Returns titles, links, dates and summaries.",
                   {"query": {"type": "string", "description": "the search query, in any language; site: and lang: work"}},
                   ["query"]),
-            _tool("read_page", "Read a web page as text.", {"url": {"type": "string"}}, ["url"]),
+            _tool("read_page", "Read a web page as text (automatically falls back to a headless browser for JS SPAs; "
+                  "set render=true to force browser rendering).",
+                  {"url": {"type": "string"}, "render": {"type": "boolean"}}, ["url"]),
             _tool("characters", "Code point, Unicode name, block and version of each character in a short text, "
                   "or of code points written as U+XXXX.",
                   {"text": {"type": "string"}}, ["text"]),
@@ -5702,16 +5757,33 @@ class Lookup:
             url = text("url", limit=2000)
             if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
                 raise ValueError("url must be an http(s) link")
-            try:
-                page = self.gemini.fetch(url)
-            except ModelError:
-                page = _fetch_page_text(url)
+            force_render = args.get("render") is True
+            if force_render:
+                try:
+                    page = _fetch_rendered_page(url)
+                except ModelError:
+                    page = _fetch_page_text(url)
+            else:
+                try:
+                    page = self.gemini.fetch(url)
+                except ModelError:
+                    try:
+                        page = _fetch_page_text(url)
+                    except ModelError:
+                        page = _fetch_rendered_page(url)
+                if not page.get("rendered") and _looks_like_js_shell(url, page):
+                    with contextlib.suppress(ModelError):
+                        rendered = _fetch_rendered_page(url)
+                        if len(rendered.get("content") or "") > len(page.get("content") or ""):
+                            page = rendered
             out: dict[str, Any] = {
                 "url": url,
                 "title": page["title"],
                 "text": page["content"][:MAX_TOOL_RESULT - 500],
                 "cut": len(page["content"]) > MAX_TOOL_RESULT - 500,
             }
+            if page.get("rendered"):
+                out["rendered"] = True
             if page.get("links"):
                 out["links"] = page["links"]
             return out
