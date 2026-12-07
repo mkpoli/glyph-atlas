@@ -890,8 +890,8 @@ class Config:
     deepseek_key_file: Path | None = None
     compendium_endpoint: str = ""
     compendium_token_file: Path | None = None
-    compendium_writes_per_hour: int = 60
-    compendium_writes_per_person_per_hour: int = 25
+    compendium_writes_per_hour: int = 0
+    compendium_writes_per_person_per_hour: int = 0
     roadmap_endpoint: str = "https://glyphatlas.org"
     roadmap_token_file: Path | None = None
     deepseek_model: str = DEEPSEEK_MODEL
@@ -5578,7 +5578,7 @@ class Lookup:
     def __init__(self, gemini: Gemini, github: GitHub | None, store: Store, *, owner: str,
                  rooms: Any = frozenset, per_hour: int = 120, memory: bool = True,
                  community: Community | None = None, compendium: Compendium | None = None,
-                 compendium_writes: tuple[int, int] = (60, 25), matrix: Matrix | None = None,
+                 compendium_writes: tuple[int, int] = (0, 0), matrix: Matrix | None = None,
                  roadmap_endpoint: str = "", roadmap_token: str = ""):
         self.gemini = gemini
         self.memory = memory
@@ -5773,8 +5773,8 @@ class Lookup:
                 done = self.store.compendium_done(key, now_ms() - COMPENDIUM_REPEAT_HOURS * 3_600_000)
                 if done is not None:
                     return {"already_added": "this exact addition was made already; its answer then:", "answer": done[:2000]}
-            if (self.store.compendium_writes(hour_ago) >= self.compendium_writes[0]
-                    or self.store.compendium_writes(hour_ago, self.caller) >= self.compendium_writes[1]):
+            if ((self.compendium_writes[0] > 0 and self.store.compendium_writes(hour_ago) >= self.compendium_writes[0])
+                    or (self.compendium_writes[1] > 0 and self.store.compendium_writes(hour_ago, self.caller) >= self.compendium_writes[1])):
                 return {"error": "enough has been added to or changed in 珍字集覽 this hour; say so and offer to do it later"}
             call_args = self._inline_mxc(args)
             row = self.store.log_compendium(self.here, self.caller, name, key, written)
