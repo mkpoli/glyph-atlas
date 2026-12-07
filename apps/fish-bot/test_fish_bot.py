@@ -2237,7 +2237,7 @@ def test_a_called_turn_looks_something_up_before_it_answers(tmp_path, monkeypatc
                     bot_user_id=USER, lookup=lookup, on_step=lambda: steps.append(1))
     assert act.say == ("It is a script.",) and steps == [1] and web.queries == ["Tangut script"]
     assert [tool["name"] for tool in bodies[0]["tools"]] == [
-        "web_search", "read_page", "characters", "unicode", "ids_lookup", "search_chat", "user_identity", "site_state", "recall",
+        "web_search", "read_page", "read_pdf", "characters", "unicode", "ids_lookup", "search_chat", "user_identity", "site_state", "recall",
     ]
     assert bodies[1]["previous_interaction_id"] == "v1_r1"
     assert bodies[1]["input"][0]["type"] == "function_result"
@@ -6107,6 +6107,46 @@ def test_rare_picture_marks_scale_from_normalized_fractions_to_pixels(tmp_path):
     pic = inlined["sightings"][0]["pictures"][0]
     assert pic["url"].startswith("data:image/png;base64,")
     assert pic["marks"] == [[200, 300, 80, 120]]
+
+
+def test_read_pdf_tool_commons_resolution_and_mfile_ingestion(tmp_path, monkeypatch):
+    assert fish_bot._parse_page_range("1-20", 50) == (1, 10)
+    assert fish_bot._parse_page_range("12", 50) == (12, 12)
+    monkeypatch.setattr(
+        fish_bot,
+        "_site_json",
+        lambda url, timeout=10.0: {"query": {"pages": {"1": {"imageinfo": [{"url": "https://upload.wikimedia.org/test.pdf"}]}}}},
+    )
+    assert fish_bot._resolve_pdf_url("https://commons.wikimedia.org/wiki/File:Test.pdf") == "https://upload.wikimedia.org/test.pdf"
+
+    bot, matrix, store = make_bot(tmp_path / "pdf-tool")
+    ev = {
+        "type": "m.room.message", "event_id": "$pdf1", "sender": "@alice:example",
+        "origin_server_ts": 1000,
+        "content": {"msgtype": "m.file", "body": "book.pdf", "url": "mxc://example/bookpdf"},
+    }
+    bot.ingest(ROOM, ev, backfilled=False)
+    rows = store.context(ROOM, 2000, 10)
+    assert rows[-1]["media"] == "mxc://example/bookpdf"
+    assert bot.pictures(rows, 2) == []
+
+    matrix.download = lambda _mxc: b"%PDF-1.4\nfake"
+    monkeypatch.setattr(fish_bot.shutil, "which", lambda name: f"/usr/bin/{name}")
+
+    def fake_run(cmd, **kwargs):
+        if cmd[0] == "pdfinfo":
+            return fish_bot.subprocess.CompletedProcess(cmd, 0, stdout="Pages: 3\nTitle: 漢語方音字匯\n", stderr="")
+        if cmd[0] == "pdftotext":
+            return fish_bot.subprocess.CompletedProcess(cmd, 0, stdout="第一頁\f這裡有訓讀字𣙕\f第三頁", stderr="")
+        return fish_bot.subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(fish_bot.subprocess, "run", fake_run)
+    lookup = fish_bot.Lookup(FakeGemini(), None, store, owner="mkpoli", matrix=matrix)
+    lookup.here = ROOM
+    res = lookup.run("read_pdf", {"source": "mxc://example/bookpdf", "query": "訓讀"})
+    assert res["pages"] == 3 and res["title"] == "漢語方音字匯"
+    assert res["matches"] and res["matches"][0]["page"] == 2
+
 
 
 
