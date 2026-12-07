@@ -685,7 +685,7 @@ def _join_yixiezi(
             refuse("a variant in some senses only, or a different character", edges[0])
         elif pair in merged:
             refuse("a simplified form that also writes itself", edges[0])
-        elif full and ties[other] != {key}:
+        elif full and (ties[other] != {key} or (related_ties.get(other, set()) - {key} and len({edge.source for edge in edges}) < 2)):
             refuse("the full form of a reduced form that writes another character too", edges[0])
         elif any(units[key].members & standard and units[other].members & standard
                  and not any(_stated_by(name, edge) for edge in edges) for name, standard in standards.items()):

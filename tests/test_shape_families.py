@@ -433,13 +433,19 @@ def test_a_standalone_simplification_or_related_only_edge_does_not_block_a_whole
     assert grouped(rows, jis="鬱") == {"鬱": "欝鬱"}
     assert writers(rows) == {"欝": "郁"}
 
-    # A single-source whole edge still does not bypass a RELATED_ONLY tie to another family.
+    # A single-source whole edge still does not bypass a RELATED_ONLY tie on either side.
     single_source = [
         edge("芃", "梵", "variant", "cjkvi-variants", "芃→梵 hydzd/variant"),
         edge("芃", "甲", "variant", "cjkvi-variants", "芃→甲 cjkvi/variant"),
         edge("梵", "乙", "specialized-semantic", "wikidata", "Q2"),
     ]
     assert grouped(single_source) == {}
+
+    full_to_reduced = [
+        edge("甲", "乙", "simplified", "unihan", "甲→乙 kSimplifiedVariant"),
+        edge("乙", "丙", "variant", "cjkvi-variants", "乙→丙 cjkvi/variant"),
+    ]
+    assert grouped(full_to_reduced) == {}
 
 
 def test_the_site_puts_utsu_variants_in_one_grapheme():

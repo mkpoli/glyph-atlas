@@ -14,7 +14,7 @@
 #   unihan: Unihan_IRGSources.txt kIRG_JSource J0 (JIS X 0208) of Unicode 18.0.0, for the representative and for which reductions need a second source; Unihan_Readings.txt, for the forms with no reading or definition of their own
 # role: merge joins a and b; corroborates is the second source a reduction between two JIS X 0208 characters needs; writes says the end outside the family, a form that writes several characters, writes this one too; stands-for says the end outside the family, a form with no reading or definition of its own, stands for this one; seal says b, a small seal character, is a member by a, the Han character Unicode gives as its modern equivalent.
 # columns: head, a, b, relation, source, role, detail
-# families: 19026 (271 curated), characters: 67626, writers: 1681, rows: 78192
+# families: 19026 (271 curated), characters: 67625, writers: 1682, rows: 78192
 head	a	b	relation	source	role	detail
 U+3401	㐁	𠀬	variant	cjkvi-variants	merge	㐁→𠀬 hydzd/variant | 㐁→𠀬 koseki/variant | 㐁→𠀬 twedu/variant
 U+3401	㐁	𠀬	variant	wikidata	merge	Q109781829; P248 Q10427532 | Q109797207; P248 Q10427532
@@ -69673,7 +69673,7 @@ U+21844	𡡄	𡢯	variant	wikidata	merge	Q109810179; P248 Q55686705 | Q109810337
 U+21849	𡡉	𭚅	variant	wikidata	merge	Q109810185; P248 Q837315 | Q109958183; P248 Q837315
 U+21857	𡡗	𿒧	small-seal	unicode-ucd	seal	𿒧→𡡗 kSEAL_MCJK
 U+21858	𡡘	𿓗	small-seal	unicode-ucd	seal	𿓗→𡡘 kSEAL_MCJK
-U+21864	𡡤	𡚫	simplified	cjkvi-variants	merge	𡚫→𡡤 cjkvi/traditional | 𡡤→𡚫 cjkvi/simplified
+U+21864	𡡤	𡚫	simplified	cjkvi-variants	stands-for	𡚫→𡡤 cjkvi/traditional | 𡡤→𡚫 cjkvi/simplified
 U+2187D	𡡽	𡣔	variant	cjkvi-variants	merge	𡣔→𡡽 hydzd/variant | 𡣔→𡡽 koseki/variant | 𡣔→𡡽 twedu/variant
 U+2187D	𡡽	𡣔	variant	wikidata	merge	Q109810271; P248 Q10427532 | Q109810384; P248 Q10427532
 U+2187D	𡣊	𡣔	variant	cjkvi-variants	merge	𡣔→𡣊 hydzd/variant
