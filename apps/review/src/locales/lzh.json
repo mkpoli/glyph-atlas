@@ -1617,5 +1617,7 @@
   "about.records.title": "所錄",
   "about.records.body": "每條當頁像一字，具載裁框、釋文、Unicode碼位或IDS構形、異體字形，並記刊寫方式、體裁、年代等書目。",
   "about.licensing.title": "許用",
-  "about.links.title": "諸頁"
+  "about.links.title": "諸頁",
+  "stemma.title": "版本系譜",
+  "stemma.description": "歷代字書韻書版本系譜與對校：字頭次序、支序共有、版刻字形及跨書源流。"
 }

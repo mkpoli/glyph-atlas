@@ -1615,5 +1615,7 @@
   "about.records.title": "수록 내용",
   "about.records.body": "각 기록은 페이지 이미지 위의 글자 하나에 해당하며, 자르기 영역, 판독문, 유니코드 코드 포인트 또는 IDS 구조, 이체자형, 제작 방식·장르·연대 등의 서지 메타데이터를 담습니다.",
   "about.licensing.title": "라이선스",
-  "about.links.title": "관련 페이지"
+  "about.links.title": "관련 페이지",
+  "stemma.title": "판본 계보",
+  "stemma.description": "고전 자서·운서의 판본 계보 및 대교 분석: 표제자 배열 역전, 계통 분기, 판각 자체 비교, 서목 간 계보."
 }

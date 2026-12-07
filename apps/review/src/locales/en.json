@@ -1815,5 +1815,7 @@
   "hierarchy.rulings.title": "Proposing a merge or split",
   "hierarchy.rulings.body": "When conservative automated guards keep true variants apart or an upstream table links unrelated characters, open a GitHub issue with dictionary evidence (such as Shuowen Jiezi, Guangyun, or historical attestations). Approved decisions are recorded with attribution and date in grapheme-rulings.tsv or graphemes.yaml.",
   "hierarchy.rulings.issues": "GitHub Issues",
-  "hierarchy.rulings.rare": "Rare Character Compendium"
+  "hierarchy.rulings.rare": "Rare Character Compendium",
+  "stemma.title": "Edition stemmatology",
+  "stemma.description": "Computational stemmatology and edition collation across classical dictionaries: headword order inversions, parsimony splits, woodblock similarity, and cross-book lineage."
 }

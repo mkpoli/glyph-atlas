@@ -1675,5 +1675,7 @@
   "hierarchy.rulings.title": "統合・分離の提案方法",
   "hierarchy.rulings.body": "保守的な自動ルールにより同字の異写が分離されたままの場合や、外部典拠の誤りで別字が結ばれている場合は、『説文解字』『広韻』や古籍用例などの根拠を添えてGitHub Issueで提案してください。承認された判断は署名・日付付きでgrapheme-rulings.tsvまたはgraphemes.yamlに反映されます。",
   "hierarchy.rulings.issues": "GitHub Issue",
-  "hierarchy.rulings.rare": "珍字集覧"
+  "hierarchy.rulings.rare": "珍字集覧",
+  "stemma.title": "版本系譜",
+  "stemma.description": "古典字書・韻書の版本系譜と校合分析：見出し字の配列異同、共有異文、版木字形比較、書目間の系統関係。"
 }

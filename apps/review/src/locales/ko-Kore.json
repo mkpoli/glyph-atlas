@@ -1615,5 +1615,7 @@
   "about.records.title": "收錄 內容",
   "about.records.body": "各 記錄은 페이지 이미지 위의 글자 하나에 該當하며, 자르기 領域, 判讀文, 유니코드 코드 포인트 또는 IDS 構造, 異體字形, 製作 方式·장르·年代 等의 書誌 메타데이터를 담습니다.",
   "about.licensing.title": "라이선스",
-  "about.links.title": "關聯 페이지"
+  "about.links.title": "關聯 페이지",
+  "stemma.title": "版本系譜",
+  "stemma.description": "古典字書・韻書의 版本系譜 및 對校分析."
 }
