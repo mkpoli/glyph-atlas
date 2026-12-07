@@ -27,7 +27,7 @@ function d1(db: Database) {
 }
 
 let publishes = 0;
-async function setup() {
+async function setup(extraObjects?: [string, Uint8Array][]) {
   const db = new Database(':memory:');
   const migrations = new URL('../../migrations-atlas/', import.meta.url);
   for (const file of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort())
@@ -47,6 +47,7 @@ async function setup() {
   const objects = new Map<string, Uint8Array>([
     [`v3/pub/${pub}/books.json.gz`, gzipSync(JSON.stringify({ pub, books: { 1: [4, 0], 2: [2, 0], 3: [1, 0] } }))],
     ['v3/pointer.json', gzipSync(JSON.stringify({ pub, through_gen: 0 }))],
+    ...(extraObjects ?? []),
   ]);
   const bucket = { get: async (key: string) => {
     const bytes = objects.get(key);
@@ -130,13 +131,13 @@ describe('the public books', () => {
       const first = await booksRoute(env, new URL('https://glyphatlas.org/atlas/books?limit=1'), ctx);
       expect(first!.status).toBe(200);
       await Promise.all(waited);
-      expect(edge.has(`https://glyphatlas.org/_books/v2/${pub}`)).toBe(true);
+      expect(edge.has(`https://glyphatlas.org/_books/v3/${pub}`)).toBe(true);
       // A fresh publication with its edge entry pre-populated never touches D1.
       const env2 = await setup();
       const pub2 = `test${publishes}`;
       let d1Calls = 0;
       const counted = { ...env2, ATLAS: { ...env2.ATLAS, batch: async (...args: any[]) => { d1Calls++; return (env2.ATLAS as any).batch(...args); } } } as unknown as Env;
-      edge.set(`https://glyphatlas.org/_books/v2/${pub2}`, Response.json([{ id: 'hk:edge', title: 'Edge Book', dating: {}, page_count: 1, box_count: 2, has_pages: true }]));
+      edge.set(`https://glyphatlas.org/_books/v3/${pub2}`, Response.json([{ id: 'hk:edge', title: 'Edge Book', dating: {}, page_count: 1, box_count: 2, has_pages: true }]));
       const second = await booksRoute(counted, new URL('https://glyphatlas.org/atlas/books?limit=1'), ctx);
       expect((await second!.json() as any).books.map((b: any) => b.id)).toEqual(['hk:edge']);
       expect(d1Calls).toBe(0);
@@ -159,6 +160,35 @@ describe('the public books', () => {
     const { status, body } = await get(await setup(), '/atlas/books/codh%3Ac');
     expect(status).toBe(200);
     expect(body).toMatchObject({ id: 'codh:c', page_count: 0, box_count: 1, has_pages: false, pages: [] });
+  });
+
+  it('serves real IIIF pages for corpus-only books when v3/corpus-pages exists in R2', async () => {
+    const env = await setup([
+      ['v3/corpus-pages/index.json.gz', gzipSync(JSON.stringify({ 'codh:c': 2 }))],
+      ['v3/corpus-pages/books/codh:c.json.gz', gzipSync(JSON.stringify({
+        document: 'codh:c',
+        title: 'Corpus Book',
+        holder: 'CODH',
+        shelfmark: 'S-1',
+        licence: 'CC-BY-SA',
+        pages: [
+          { id: 'codh:c:p1', seq: 0, page_number: 1, width: 2000, height: 3000, service: 'https://codh.example/iiif/p1', source_url: null, units: [[102 * 2 ** 24, 10, 20, 30, 40, 'l1']] },
+          { id: 'codh:c:p2', seq: 1, page_number: 2, width: 2000, height: 3000, service: 'https://codh.example/iiif/p2', source_url: null, units: [] },
+        ],
+      }))],
+    ]);
+    const listed = await get(env, '/atlas/books?limit=50');
+    const codh = listed.body.books.find((b: any) => b.id === 'codh:c');
+    expect(codh).toMatchObject({ id: 'codh:c', page_count: 2, has_pages: true });
+    const detail = await get(env, '/atlas/books/codh%3Ac');
+    expect(detail.status).toBe(200);
+    expect(detail.body).toMatchObject({
+      id: 'codh:c', page_count: 2, has_pages: true, holder: 'CODH', shelfmark: 'S-1', licence: 'CC-BY-SA',
+      pages: [
+        { id: 'codh:c:p1', seq: 0, units: 1, width: 2000, height: 3000, thumb_url: null },
+        { id: 'codh:c:p2', seq: 1, units: 0, width: 2000, height: 3000, thumb_url: null },
+      ],
+    });
   });
 });
 

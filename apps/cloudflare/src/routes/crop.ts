@@ -7,6 +7,7 @@ import { cropParam, movedPathResponse } from '../atlas3Crops';
 import { catalogueKey, catalogueStamps, catalogueVersion, type CatalogueStamps } from '../atlas3Stamps';
 import { cropVotes, restoreVotes } from '../atlas3Votes';
 import { Problem } from '../busy';
+import { corpusPageByKey } from '../corpusPages';
 import { bibtex, citedVersion, cropEntry, csl, FORMATS, hayagriva, type Day, type Format } from '../citation';
 import { axisOf } from '../dating';
 import { honkokuPage } from '../honkoku';
@@ -286,6 +287,16 @@ async function listedCrops(env: Env, ids: number[]): Promise<Map<number, { row: 
     return entry && !entry.retired ? [[row.id, { row, entry }] as const] : [];
   }));
 }
+export const listedCorpusCropsQuery = () => `SELECT c.id,s.key AS state,c.revision-${MARKS('c')} AS revision,g.text AS char,0 AS rev,r.x,r.y,r.w,r.h,
+  CASE WHEN s.key='flagged' THEN (SELECT i.key FROM events e LEFT JOIN codes i ON i.field='issue' AND i.code=coalesce(e.kept_issue,e.issue)
+    WHERE e.crop=c.id ORDER BY e.revision DESC LIMIT 1) END AS issue
+  FROM json_each(?1) j JOIN crops c ON c.id=j.value AND c.kind<2
+  LEFT JOIN codes s ON s.field='state' AND s.code=c.state LEFT JOIN graphemes g ON g.id=c.char LEFT JOIN reviews r ON r.crop=c.id`;
+async function listedCorpusCrops(env: Env, ids: number[]): Promise<Map<number, Listed>> {
+  if (!ids.length) return new Map();
+  const rows = (await env.ATLAS.prepare(listedCorpusCropsQuery()).bind(JSON.stringify(ids)).all<Listed>()).results;
+  return new Map(rows.map(row => [row.id, row]));
+}
 const boxOf = (row: Listed, entry: Json) => row.x !== null ? { x: row.x, y: row.y, w: row.w, h: row.h } : entry.box ?? null;
 
 // A crop's neighbours on its line, in reading order: the pairs `runs` holds are followed forward by their
@@ -363,11 +374,45 @@ async function sourcePage(env: Env, ctx: ExecutionContext, url: URL, key: string
   if (cached) return await cached.json() as Json;
   const page = await env.ATLAS.prepare('SELECT id,rev FROM pages WHERE key=?').bind(key).first<{ id: number; rev: number }>();
   const read = page ? await bundle(env, page.id, page.rev) : null;
-  if (!page || !read?.page) throw new Problem(404, 'This page is not in the published collection.');
-  const slots = new Map([...read.bySlot.values()].map(entry => [entry.id, entry.slot]));
-  const ids = ((read.page.crops ?? []) as string[]).flatMap(text => slots.has(text) ? [page.id * 2 ** 24 + slots.get(text)!] : []);
-  const [crops, dates] = await Promise.all([listedCrops(env, ids), bookDates(env, read.page.document ?? null, stamps)]);
-  const body = { ...pageView(read.page, ids.flatMap(id => crops.has(id) ? [crops.get(id)!] : [])), ...dates };
+  if (page && read?.page) {
+    const slots = new Map([...read.bySlot.values()].map(entry => [entry.id, entry.slot]));
+    const ids = ((read.page.crops ?? []) as string[]).flatMap(text => slots.has(text) ? [page.id * 2 ** 24 + slots.get(text)!] : []);
+    const [crops, dates] = await Promise.all([listedCrops(env, ids), bookDates(env, read.page.document ?? null, stamps)]);
+    const body = { ...pageView(read.page, ids.flatMap(id => crops.has(id) ? [crops.get(id)!] : [])), ...dates };
+    ctx.waitUntil(caches.default.put(cacheKey, Response.json(body, { headers: { 'cache-control': 'public, max-age=60' } })));
+    return body;
+  }
+  const corpus = await corpusPageByKey(env, key, ctx);
+  if (!corpus) throw new Problem(404, 'This page is not in the published collection.');
+  const { book, page: cp } = corpus;
+  const [rows, dates] = await Promise.all([
+    listedCorpusCrops(env, cp.units.map(u => u[0])),
+    bookDates(env, book.document, stamps),
+  ]);
+  const record: Json = {
+    id: cp.id,
+    document: book.document,
+    title: book.title,
+    page_number: cp.page_number,
+    width: cp.width,
+    height: cp.height,
+    service: cp.service,
+    photo: null,
+    source_url: cp.source_url,
+    holder: book.holder ?? null,
+    shelfmark: book.shelfmark ?? null,
+    production: book.production ?? null,
+    attribution: book.attribution ?? null,
+    licence: book.licence ?? null,
+    rights_url: book.rights_url ?? null,
+  };
+  const crops = cp.units.flatMap(([id, x, y, w, h, lineId]) => {
+    const row = rows.get(id);
+    if (!row) return [];
+    const box = x !== null && y !== null && w !== null && h !== null ? { x, y, w, h } : null;
+    return [{ row, entry: { line_id: lineId, box } }];
+  });
+  const body = { ...pageView(record, crops), ...dates };
   ctx.waitUntil(caches.default.put(cacheKey, Response.json(body, { headers: { 'cache-control': 'public, max-age=60' } })));
   return body;
 }
