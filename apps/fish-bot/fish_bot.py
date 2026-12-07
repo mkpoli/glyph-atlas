@@ -2273,6 +2273,13 @@ class Store:
         row = self.db.execute("SELECT MAX(created_at) AS at FROM issues").fetchone()
         return int(row["at"]) if row and row["at"] is not None else 0
 
+    def recent_room_issue(self, room_id: str, since_ms: int) -> int | None:
+        row = self.db.execute(
+            "SELECT number FROM issues WHERE room_id=? AND created_at>=? ORDER BY created_at DESC LIMIT 1",
+            (room_id, since_ms),
+        ).fetchone()
+        return int(row["number"]) if row is not None else None
+
     def issues_today(self, day: str) -> int:
         start = datetime.datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=JST)
         end = start + datetime.timedelta(days=1)
@@ -5019,6 +5026,10 @@ COMMUNITY_SITES: dict[str, str] = {
 ATLAS_CROP_URL = re.compile(r"https?://glyphatlas\.org/(?:[a-z]{2}(?:-[A-Za-z]{2,4})?/)?crop/([^/?#\s]+)", re.IGNORECASE)
 ROADMAP_JS_URL = "https://raw.githubusercontent.com/mkpoli/glyph-atlas/main/apps/review/src/lib/roadmap.js"
 PROMISED_NOTE_RE = re.compile(r"记下来|記下來|记进|記進|记成|記成|补标|補標|补记|補記|开好|開好|转给维护|轉給維護|\b(?:noted|filed|logged|recorded)\b", re.IGNORECASE)
+FOLLOWUP_ISSUE_RE = re.compile(
+    r"https?://|#\d+\b|提[议議]者|署名|第一[册冊]|[后後][面边邊][几幾][册冊]|[补補]充|[链連][接結]|改成|[补補]上",
+    re.IGNORECASE,
+)
 _CJK_FOLD = str.maketrans("库韵广类龙龛鉴汇补书馆图说释经传记录音韵字", "庫韻廣類龍龕鑑彙補書館圖說釋經傳記錄音韻字")
 
 
@@ -7303,7 +7314,14 @@ class Bot:
         self.store.mark_handled(event_id, "chatted")
         if act is not None and (act.issue or act.pr):
             self._to_desk(room_id, event_id, call.prompt, sender, draft=act.pr)
-        elif act is not None and (act.feedback or (act.say and PROMISED_NOTE_RE.search(" ".join(act.say)))):
+        elif act is not None and (
+            act.feedback
+            or (act.say and PROMISED_NOTE_RE.search(" ".join(act.say)))
+            or (
+                bool(FOLLOWUP_ISSUE_RE.search(call.prompt))
+                and self.store.recent_room_issue(room_id, now_ms() - 3_600_000) is not None
+            )
+        ):
             self._notice(room_id, event_id, call.prompt, direct=True)
 
     def _notice(self, room_id: str, event_id: str, prompt: str, *, direct: bool = False) -> None:
@@ -7320,7 +7338,8 @@ class Bot:
             filed = self.store.last_issue_at()
             promised = self._last_say.pop(room_id, "") if direct else ""
             promised_note = bool(promised and PROMISED_NOTE_RE.search(promised))
-            cooldown_hit = (not promised_note) and (
+            recent_followup = bool(direct and self.store.recent_room_issue(room_id, now - 3_600_000) is not None)
+            cooldown_hit = (not promised_note and not recent_followup) and (
                 now - last < NOTICE_ROOM_SECONDS * 1000
                 or (filed and now - filed < ISSUE_INTERVAL_SECONDS * 1000)
             )
@@ -7927,7 +7946,9 @@ class Bot:
                     comment_body(decision.comment, room_id, room_name, local_day(now_ms())),
                 )
                 log.info("commented on #%s from %s", duplicate.number, room_id)
-                if asker is not None:
+                label = self.config.draft_label
+                already_queued = bool(label and any(name.startswith(label) for name in duplicate.labels))
+                if asker is not None and not already_queued:
                     self._tell(room_id, event_id, self._queue(room_id, duplicate, asker))
                 else:
                     link = f"#{duplicate.number}: {url}"
