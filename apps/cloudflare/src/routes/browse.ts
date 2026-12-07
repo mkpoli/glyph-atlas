@@ -745,7 +745,9 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   const exclude = new Set<number>(own.filter(row => !inRound || (row.char !== null && inRound.has(row.char))).map(row => row.id));
   const wantsRows = limit > 0;
   // The review priorities a crop may hold (`review_priority` gives 0 to 2), and any other a count names.
-  const priorities = [...new Set([0, 1, 2, ...cells.flatMap(c => c.priority === null ? [] : [c.priority])])].sort((a, b) => a - b);
+  const prioritySet = new Set([0, 1, 2]);
+  for (const c of cells) if (c.priority !== null) prioritySet.add(c.priority);
+  const priorities = [...prioritySet].sort((a, b) => a - b);
   let stages: Stage[], total: number | null, reportedCount = 0;
   let bookCorpusStyles: Record<StyleGroup, number> | null | undefined = undefined;
   if (flaggedView) {
