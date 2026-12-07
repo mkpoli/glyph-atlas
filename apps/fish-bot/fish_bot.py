@@ -3185,12 +3185,12 @@ def format_chat(room_name: str, room_topic: str, events: list[sqlite3.Row], name
     messages.reverse()
     payload = {
         "room": {"name": room_name[:200], "topic": room_topic[:500], **(room_facts or {})},
-        "now": stamp(now_ms()),
-        "messages": messages,
         **({"memory": memory} if memory else {}),
         "stickers": {sticker.name: sticker.meaning for sticker in STICKERS if sticker.name in set(stickers)},
         "sticker_mood": sticker_mood,
+        "messages": messages,
         "task": CHAT_TASKS[task].replace("{trigger}", str(trigger)).replace("{rooms}", rooms),
+        "now": stamp(now_ms()),
     }
     return json.dumps(payload, ensure_ascii=False)
 
@@ -3713,6 +3713,11 @@ class Model:
             except SpendError:
                 raise
             except (TypeError, ValueError, ModelError) as error:
+                if isinstance(error, ModelError) and (
+                    error.status in (429, 502, 503, 504)
+                    or "circuit breaker" in str(error).lower()
+                ):
+                    raise
                 last = error
                 log.warning("memory answer unusable: %s", error)
                 if not pictures:
@@ -3765,6 +3770,11 @@ class Model:
             except SpendError:
                 raise
             except (TypeError, ValueError, ModelError) as error:
+                if isinstance(error, ModelError) and (
+                    error.status in (429, 502, 503, 504)
+                    or "circuit breaker" in str(error).lower()
+                ):
+                    raise
                 last = error
                 if pictures:
                     pictures = []
@@ -3877,6 +3887,11 @@ class DeepSeek(Model):
             except SpendError:
                 raise
             except (TypeError, ValueError, ModelError) as error:
+                if isinstance(error, ModelError) and (
+                    error.status in (429, 502, 503, 504)
+                    or "circuit breaker" in str(error).lower()
+                ):
+                    raise
                 last = error
                 if attempt == 0:
                     log.warning("DeepSeek issue answer unusable, asking once more: %s", error)
@@ -3903,6 +3918,11 @@ class DeepSeek(Model):
             except SpendError:
                 raise
             except (TypeError, ValueError, ModelError) as error:
+                if isinstance(error, ModelError) and (
+                    error.status in (429, 502, 503, 504)
+                    or "circuit breaker" in str(error).lower()
+                ):
+                    raise
                 last = error
                 log.warning("DeepSeek digest answer unusable: %s", error)
         raise ModelError(str(last or "no digest"))
@@ -4014,6 +4034,11 @@ class DeepSeek(Model):
             except SpendError:
                 raise
             except (TypeError, ValueError, ModelError) as error:
+                if isinstance(error, ModelError) and (
+                    error.status in (429, 502, 503, 504)
+                    or "circuit breaker" in str(error).lower()
+                ):
+                    raise
                 last = error
                 if pictures:
                     pictures = []
@@ -4098,6 +4123,11 @@ class Gemini(Model):
             except SpendError:
                 raise
             except (TypeError, ValueError, ModelError) as error:
+                if isinstance(error, ModelError) and (
+                    error.status in (429, 502, 503, 504)
+                    or "circuit breaker" in str(error).lower()
+                ):
+                    raise
                 last = error
                 if attempt == 0:
                     log.warning("model answer unusable, asking once more: %s", error)
@@ -4195,6 +4225,11 @@ class Gemini(Model):
             except SpendError:
                 raise
             except (TypeError, ValueError, ModelError) as error:
+                if isinstance(error, ModelError) and (
+                    error.status in (429, 502, 503, 504)
+                    or "circuit breaker" in str(error).lower()
+                ):
+                    raise
                 last = error
                 log.warning("chat answer unusable: %s", error)
                 if (isinstance(error, ModelError) and error.status == 400 and lookup is not None
@@ -4319,6 +4354,11 @@ class Gemini(Model):
             except SpendError:
                 raise
             except (TypeError, ValueError, ModelError) as error:
+                if isinstance(error, ModelError) and (
+                    error.status in (429, 502, 503, 504)
+                    or "circuit breaker" in str(error).lower()
+                ):
+                    raise
                 last = error
                 log.warning("digest answer unusable: %s", error)
         raise ModelError(str(last or "no digest"))
@@ -4345,6 +4385,11 @@ class Gemini(Model):
             except SpendError:
                 raise
             except (TypeError, ValueError, ModelError) as error:
+                if isinstance(error, ModelError) and (
+                    error.status in (429, 502, 503, 504)
+                    or "circuit breaker" in str(error).lower()
+                ):
+                    raise
                 last = error
                 log.warning("catch-up answer unusable: %s", error)
         raise ModelError(str(last or "no catch-up"))
@@ -5647,6 +5692,7 @@ class Lookup:
         self.pending_images: list[tuple[bytes, str, str, int, int]] = []
         self._screenshots: list[float] = []
         self._roadmap_cache: tuple[float, list[dict[str, str]]] = (0.0, [])
+        self._overview_cache: dict[str, tuple[float, dict[str, Any]]] = {}
         self.community = community
         self.here = ""
         self.rooms = rooms
@@ -6263,6 +6309,11 @@ class Lookup:
 
     def _work_overview(self, repo_filter: str = "") -> dict[str, Any]:
         """Aggregate open GitHub issues/PRs and active project-scoped agents across community repos."""
+        cache_key = repo_filter.strip().lower()
+        cached = self._overview_cache.get(cache_key)
+        now_m = time.monotonic()
+        if cached and now_m - cached[0] < 60.0:
+            return cached[1]
         repos = ("mkpoli/glyph-atlas", "mkpoli/unencoded-db", "mkpoli/han-compose", "mkpoli/ids-input")
         rf = repo_filter.strip().lower()
         if rf:
@@ -6323,13 +6374,15 @@ class Lookup:
                             if isinstance(a, dict) and (not rf or rf in str(a.get("project") or "").lower())
                         ],
                     }
-        return {
+        overview = {
             "total_open_issues": total_issues,
             "total_open_prs": total_prs,
             "repos": repo_summaries,
             "active_project_agents": agents_data["agents"],
             "agents_updated_at": agents_data["updated_at"],
         }
+        self._overview_cache[cache_key] = (now_m, overview)
+        return overview
 
     def _screenshot_page(self, url: str, *, full_page: bool = False, dark: bool = False) -> dict[str, Any]:
         if not self.allow_screenshot:
@@ -7795,15 +7848,17 @@ class Bot:
             self.store.mark_digested(day, room_id)
             return
         room_name, _ = self._room(room_id)
-        try:
+        if self.deepseek is not None:
+            try:
+                with self.deepseek.purse.unasked("digest"):
+                    digest = self.deepseek.digest(language, room_name, changes, others)
+            except ModelError as error:
+                log.warning("DeepSeek digest unavailable, falling back to Gemini: %s", error)
+                with self.gemini.purse.unasked("digest"):
+                    digest = self.gemini.digest(language, room_name, changes, others)
+        else:
             with self.gemini.purse.unasked("digest"):
                 digest = self.gemini.digest(language, room_name, changes, others)
-        except ModelError as error:
-            if self.deepseek is None:
-                raise
-            log.warning("Gemini digest unavailable, falling back to DeepSeek: %s", error)
-            with self.deepseek.purse.unasked("digest"):
-                digest = self.deepseek.digest(language, room_name, changes, others)
         self._post(room_id, digest, "fish-d-" + hashlib.sha256(f"{day}{room_id}".encode()).hexdigest()[:36])
         self.store.mark_digested(day, room_id)
 
@@ -8104,25 +8159,44 @@ class Bot:
             mood = self._random() < STICKER_MOOD
             mem = self.recall(room_id, events, names)
             used_deepseek = False
-            try:
-                act = self.gemini.act(room_name, room_topic, events, names, task=task, trigger=trigger,
-                                      bot_user_id=self.user_id, stickers=offered,
-                                      sticker_mood=mood, rooms=rooms,
-                                      memory=mem, room_facts=facts,
-                                      images=images,
-                                      lookup=self.lookup if task in ("called", "follow", "visit", "catchup") else None,
-                                      on_step=(lambda: None) if task == "visit" else show_typing)
-            except ModelError as error:
-                if self.deepseek is None:
-                    raise
-                log.warning("Gemini could not answer, falling back to DeepSeek: %s", error)
-                act = self.deepseek.act(room_name, room_topic, events, names, task=task, trigger=trigger,
-                                        bot_user_id=self.user_id, stickers=offered,
-                                        sticker_mood=mood, rooms=rooms,
-                                        memory=mem, room_facts=facts,
-                                        images=images,
-                                        lookup=self.lookup if task in ("called", "follow", "visit", "catchup") else None)
-                used_deepseek = True
+            if task == "visit" and self.deepseek is not None:
+                try:
+                    act = self.deepseek.act(room_name, room_topic, events, names, task=task, trigger=trigger,
+                                            bot_user_id=self.user_id, stickers=offered,
+                                            sticker_mood=mood, rooms=rooms,
+                                            memory=mem, room_facts=facts,
+                                            images=images,
+                                            lookup=self.lookup)
+                    used_deepseek = True
+                except ModelError as error:
+                    log.warning("DeepSeek visit failed, falling back to Gemini: %s", error)
+                    act = self.gemini.act(room_name, room_topic, events, names, task=task, trigger=trigger,
+                                          bot_user_id=self.user_id, stickers=offered,
+                                          sticker_mood=mood, rooms=rooms,
+                                          memory=mem, room_facts=facts,
+                                          images=images,
+                                          lookup=self.lookup,
+                                          on_step=lambda: None)
+            else:
+                try:
+                    act = self.gemini.act(room_name, room_topic, events, names, task=task, trigger=trigger,
+                                          bot_user_id=self.user_id, stickers=offered,
+                                          sticker_mood=mood, rooms=rooms,
+                                          memory=mem, room_facts=facts,
+                                          images=images,
+                                          lookup=self.lookup if task in ("called", "follow", "visit", "catchup") else None,
+                                          on_step=(lambda: None) if task == "visit" else show_typing)
+                except ModelError as error:
+                    if self.deepseek is None:
+                        raise
+                    log.warning("Gemini could not answer, falling back to DeepSeek: %s", error)
+                    act = self.deepseek.act(room_name, room_topic, events, names, task=task, trigger=trigger,
+                                            bot_user_id=self.user_id, stickers=offered,
+                                            sticker_mood=mood, rooms=rooms,
+                                            memory=mem, room_facts=facts,
+                                            images=images,
+                                            lookup=self.lookup if task in ("called", "follow", "visit", "catchup") else None)
+                    used_deepseek = True
             if act.say or act.sticker:
                 self._set_persona_name(DEEPSEEK_DISPLAY_NAME if used_deepseek else GEMINI_DISPLAY_NAME)
             if task == "visit":
@@ -8469,22 +8543,26 @@ class Bot:
             return
         names = self._names(room_id, [str(row["sender"]) for row in events])
         open_issues = self.github.open_issues() if self.github else []
+        prefer_deepseek = self.deepseek is not None and call.mode == "noticed"
+        primary, secondary = (self.deepseek, self.gemini) if prefer_deepseek else (self.gemini, self.deepseek)
         try:
             decision = (
-                self.gemini.decide(room_name, room_topic, events, names, call, open_issues,
-                                   allowed_repos=self.config.issue_repos)
+                primary.decide(room_name, room_topic, events, names, call, open_issues,
+                               allowed_repos=self.config.issue_repos)
                 if len(self.config.issue_repos) > 1
-                else self.gemini.decide(room_name, room_topic, events, names, call, open_issues)
+                else primary.decide(room_name, room_topic, events, names, call, open_issues)
             )
         except ModelError as error:
-            if self.deepseek is None:
+            if secondary is None:
                 raise
-            log.warning("Gemini issue desk unavailable, falling back to DeepSeek: %s", error)
+            log.warning("%s issue desk unavailable, falling back to %s: %s",
+                        "DeepSeek" if prefer_deepseek else "Gemini",
+                        "Gemini" if prefer_deepseek else "DeepSeek", error)
             decision = (
-                self.deepseek.decide(room_name, room_topic, events, names, call, open_issues,
-                                     allowed_repos=self.config.issue_repos)
+                secondary.decide(room_name, room_topic, events, names, call, open_issues,
+                                 allowed_repos=self.config.issue_repos)
                 if len(self.config.issue_repos) > 1
-                else self.deepseek.decide(room_name, room_topic, events, names, call, open_issues)
+                else secondary.decide(room_name, room_topic, events, names, call, open_issues)
             )
         if quiet:
             self._decide_quietly(room_id, event_id, decision, events, names, open_issues)
