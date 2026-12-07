@@ -93,7 +93,7 @@ export async function handle({ event, resolve }) {
     const typeface = isTypeface(event.cookies.get(TYPEFACE_COOKIE)) ? event.cookies.get(TYPEFACE_COOKIE) : 'sans'
     const strippedPath = '/' + rest.join('/')
     const bridge = globalThis.__GLYPH_ATLAS_API__
-    const edgeCache = typeof caches !== 'undefined' && !env.ATLAS_REVIEW_API && event.platform?.env && event.platform?.ctx && bridge?.catalogueVersion && isCacheableHtmlRequest(event.request, strippedPath)
+    const edgeCache = typeof caches !== 'undefined' && !env.ATLAS_REVIEW_API && !event.isDataRequest && !event.isSubRequest && event.platform?.env && event.platform?.ctx && bridge?.catalogueVersion && isCacheableHtmlRequest(event.request, strippedPath)
       ? caches.default
       : null
     let cacheKey = null

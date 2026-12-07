@@ -13,7 +13,7 @@ const PUBLIC_HTML_PATH = /^\/(books(\/[^/]+)?|pages\/[^/]+|crop\/[^/]+|character
 /** Whether an incoming request is eligible for the anonymous SSR HTML edge cache. */
 export function isCacheableHtmlRequest(request, strippedPath) {
   if (request.method !== 'GET') return false
-  if (strippedPath.endsWith('/__data.json')) return false
+  if (strippedPath.endsWith('/__data.json') || new URL(request.url).pathname.endsWith('/__data.json')) return false
   if (!PUBLIC_HTML_PATH.test(strippedPath)) return false
   if (request.headers.has('authorization')) return false
   const cookie = request.headers.get('cookie') ?? ''

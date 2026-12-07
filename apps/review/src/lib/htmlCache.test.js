@@ -21,6 +21,7 @@ describe('htmlCache', () => {
     expect(isCacheableHtmlRequest(req('https://glyphatlas.org/zh-Hant/books', { headers: { cookie: '__Secure-better-auth.session_token=abc' } }), '/books')).toBe(false)
     expect(isCacheableHtmlRequest(req('https://glyphatlas.org/zh-Hant/books', { headers: { cookie: 'atlas.theme=dark; atlas-wrote=1' } }), '/books')).toBe(false)
     expect(isCacheableHtmlRequest(req('https://glyphatlas.org/zh-Hant/books', { headers: { authorization: 'Bearer tok' } }), '/books')).toBe(false)
+    expect(isCacheableHtmlRequest(req('https://glyphatlas.org/zh-Hant/books/__data.json?x-sveltekit-invalidated=11'), '/books')).toBe(false)
     for (const path of ['/', '/account', '/admin', '/favourites', '/review', '/sign-in', '/history', '/flagged', '/books/__data.json']) {
       expect(isCacheableHtmlRequest(req(), path)).toBe(false)
     }
