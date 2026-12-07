@@ -1388,6 +1388,8 @@
   "quiz.skipCharacter": "文字{number}をスキップ",
   "quiz.skipSelected": "選択済みを{skip}",
   "quiz.skippedNotSaved": "{count}件スキップ · 未保存",
+  "quiz.style.aria": "レビュー対象の書体",
+  "quiz.style.except": "{style}を除く",
   "quiz.suspect.doubtful": "要確認",
   "quiz.suspect.none": "疑わしいものはもうありません。",
   "quiz.suspect.readsAs": "{character}に見える",

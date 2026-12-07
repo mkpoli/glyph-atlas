@@ -1328,6 +1328,8 @@
   "quiz.skipCharacter": "文字 {number} 건너뛰기",
   "quiz.skipSelected": "選擇 項目 {skip}",
   "quiz.skippedNotSaved": "{count}件 건너뜀 · 貯藏 안 됨",
+  "quiz.style.aria": "檢討할 書體",
+  "quiz.style.except": "{style} 除外",
   "quiz.suspect.doubtful": "確認 必要",
   "quiz.suspect.none": "疑心스러운 크롭이 더 없습니다.",
   "quiz.suspect.readsAs": "{character}처럼 보임",

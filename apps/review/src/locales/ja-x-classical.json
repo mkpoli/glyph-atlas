@@ -1328,6 +1328,8 @@
   "quiz.skipCharacter": "第{number}字ヲ保留ス",
   "quiz.skipSelected": "選ビタルヲ{skip}",
   "quiz.skippedNotSaved": "保留{count} · 保存セズ",
+  "quiz.style.aria": "校閱書體",
+  "quiz.style.except": "{style}ヲ除ク",
   "quiz.suspect.doubtful": "疑ハシ",
   "quiz.suspect.none": "疑ハシキモノ最早無之",
   "quiz.suspect.readsAs": "{character}ニ似タリ",
