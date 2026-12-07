@@ -6148,6 +6148,25 @@ def test_read_pdf_tool_commons_resolution_and_mfile_ingestion(tmp_path, monkeypa
     assert res["matches"] and res["matches"][0]["page"] == 2
 
 
+def test_search_chat_supports_sender_alias_hours_and_total_matches(tmp_path):
+    _, _, store = make_bot(tmp_path / "chat-hist")
+    now = fish_bot.now_ms()
+    store.db.execute("INSERT OR REPLACE INTO people(room_id, user_id, display_name) VALUES(?,?,?)", (ROOM, "@ngwu:example", "NGWU YOH"))
+    store.db.execute("INSERT OR REPLACE INTO people(room_id, user_id, display_name) VALUES(?,?,?)", (ROOM, "@other:example", "Someone"))
+    store.add_event("$e1", ROOM, "@ngwu:example", now - 72 * 3_600_000, "R+148D 解析錯了", "m.text", backfilled=False)
+    store.add_event("$e2", ROOM, "@ngwu:example", now - 2 * 3_600_000, "R+1496 解析錯了", "m.text", backfilled=False)
+    store.add_event("$e3", ROOM, "@other:example", now - 1 * 3_600_000, "R+1498 解析錯了", "m.text", backfilled=False)
+    lookup = fish_bot.Lookup(FakeGemini(), None, store, owner="mkpoli")
+    lookup.here = ROOM
+    all_res = lookup.run("search_chat", {"query": "解析錯了", "limit": 1})
+    assert all_res["total_matches"] == 3 and len(all_res["messages"]) == 1
+    by_alias = lookup.run("search_chat", {"sender": "Misura", "query": "解析錯了"})
+    assert by_alias["total_matches"] == 2
+    recent_only = lookup.run("search_chat", {"sender": "NGWU YOH", "hours": 24})
+    assert recent_only["total_matches"] == 1 and "R+1496" in recent_only["messages"][0]["body"]
+
+
+
 
 
 
