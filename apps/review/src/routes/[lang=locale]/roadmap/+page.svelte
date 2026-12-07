@@ -4,10 +4,11 @@
   import RoadmapProposeCard from '$components/RoadmapProposeCard.svelte'
   import { request } from '$lib/client.js'
   import { t, localize, formatNumber } from '$lib/i18n.svelte.js'
-  import { HOLDER_LANG, STAGES, detailedTally, editionStats, mergeSubmissions, publishedTotals, roadmapItemKey, sortWorksByVotes } from '$lib/roadmap.js'
+  import { HOLDER_LANG, STAGES, detailedTally, editionStats, filterStagesByStatus, mergeSubmissions, publishedTotals, roadmapItemKey, sortWorksByVotes } from '$lib/roadmap.js'
   import { roadmapWorkAnchor } from '$lib/bookHierarchy.js'
 
   const STATUSES = ['published', 'underway', 'planned']
+  const VALID_FILTERS = new Set(['published', 'underway', 'planned', 'open'])
   // A published copy opens its books on this site; prefix-scoped sources include `:` so `codh` does
   // not also match `codh-omt` or `codh-tensho`.
   const sourceQuery = source => source.includes(':') ? source : `${source}:`
@@ -25,12 +26,24 @@
   let myVotes = $state(new Set())
   let pendingVotes = $state(new Set())
   let sortMode = $state('default')
+  let statusFilter = $state(null)
   const touchedVotes = new Set()
 
   const displayStages = $derived(mergeSubmissions(STAGES, submissions, accounts))
+  const visibleStages = $derived(filterStagesByStatus(displayStages, statusFilter))
   const summary = $derived(detailedTally(displayStages))
   const count = $derived(summary.editions)
   const liveTotals = $derived(publishedTotals(displayStages, published))
+
+  function toggleStatusFilter(next) {
+    statusFilter = statusFilter === next ? null : next
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href)
+      if (statusFilter) url.searchParams.set('status', statusFilter)
+      else url.searchParams.delete('status')
+      window.history.replaceState(window.history.state, '', url)
+    }
+  }
 
   const voteAriaLabel = (work, edition, voteCount) => {
     const target = edition ? `${work.title} ${edition.edition}` : work.title
@@ -70,6 +83,8 @@
   }
 
   onMount(() => {
+    const initialStatus = new URLSearchParams(window.location.search).get('status')
+    if (initialStatus && VALID_FILTERS.has(initialStatus)) statusFilter = initialStatus
     const controller = new AbortController()
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10000)])
     fetch('/atlas/collection/status', { signal, headers: { accept: 'application/json' } })
@@ -113,11 +128,20 @@
   <header class="roadmap-head">
     <h1>{t('roadmap.title')}</h1>
     <div class="roadmap-head-right">
-      <dl class="roadmap-tally">
+      <div class="roadmap-tally" role="group" aria-label={t('roadmap.status')}>
         {#each STATUSES as status (status)}
-          <div><dt><span class="status" data-status={status}>{t(`roadmap.status.${status}`)}</span></dt><dd>{formatNumber(count[status])}</dd></div>
+          <button
+            type="button"
+            class="tally-btn"
+            class:active={statusFilter === status}
+            aria-pressed={statusFilter === status}
+            onclick={() => toggleStatusFilter(status)}
+          >
+            <span class="status" data-status={status}>{t(`roadmap.status.${status}`)}</span>
+            <span class="tally-count">{formatNumber(count[status])}</span>
+          </button>
         {/each}
-      </dl>
+      </div>
       <div class="roadmap-sort" role="group" aria-label={t('roadmap.sort.label')}>
         <button type="button" class:active={sortMode === 'default'} aria-pressed={sortMode === 'default'} onclick={() => { sortMode = 'default' }}>{t('roadmap.sort.default')}</button>
         <button type="button" class:active={sortMode === 'votes'} aria-pressed={sortMode === 'votes'} onclick={() => { sortMode = 'votes' }}>{t('roadmap.sort.votes')}</button>
@@ -134,12 +158,21 @@
       <div>
         <dt>{t('roadmap.stats.editions')}</dt>
         <dd><strong>{formatNumber(count.published)}</strong><span class="denom"> / {formatNumber(count.total)}</span> <span class="pct">{pct(count.published, count.total)}%</span></dd>
-        <dd class="sub">{t('roadmap.stats.editionsBreakdown', { chosen: count.chosen, open: count.open })}</dd>
+        <dd class="sub">
+          <span>{t('roadmap.stats.editionsBreakdown', { chosen: count.chosen, open: count.open })}</span>
+          {#if count.open > 0}
+            <button type="button" class="sub-filter" class:active={statusFilter === 'open'} aria-pressed={statusFilter === 'open'} onclick={() => toggleStatusFilter('open')}>{t('roadmap.edition.open')}</button>
+          {/if}
+        </dd>
       </div>
       <div>
         <dt>{t('roadmap.stats.works')}</dt>
         <dd><strong>{formatNumber(summary.works.published)}</strong><span class="denom"> / {formatNumber(summary.works.total)}</span> <span class="pct">{pct(summary.works.published, summary.works.total)}%</span></dd>
-        <dd class="sub">{t('roadmap.stats.worksBreakdown', { underway: summary.works.underway, planned: summary.works.planned })}</dd>
+        <dd class="sub sub-filters">
+          <button type="button" class="sub-filter" class:active={statusFilter === 'underway'} aria-pressed={statusFilter === 'underway'} onclick={() => toggleStatusFilter('underway')}>{t('roadmap.status.underway')} {formatNumber(summary.works.underway)}</button>
+          <span aria-hidden="true">·</span>
+          <button type="button" class="sub-filter" class:active={statusFilter === 'planned'} aria-pressed={statusFilter === 'planned'} onclick={() => toggleStatusFilter('planned')}>{t('roadmap.status.planned')} {formatNumber(summary.works.planned)}</button>
+        </dd>
       </div>
       <div>
         <dt>{t('roadmap.stats.holders')}</dt>
@@ -157,7 +190,7 @@
 
   <RoadmapProposeCard oncreated={item => { submissions = [item, ...submissions] }} />
 
-  {#each displayStages as stage, index (stage.key)}
+  {#each visibleStages as stage, index (stage.key)}
     {@const stageStats = summary.byStage[stage.key]}
     <section class="stage" id="stage-{stage.key}">
       <div class="stage-head">
@@ -239,9 +272,12 @@
   .roadmap-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px 32px; margin-bottom: 18px; }
   .roadmap-head-right { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
   .roadmap h1 { font-size: 28px; font-weight: 500; letter-spacing: -.6px; margin: 0; }
-  .roadmap-tally { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0; }
-  .roadmap-tally div { display: flex; align-items: center; gap: 8px; }
-  .roadmap-tally dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .roadmap-tally { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+  .tally-btn { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; border: 1px solid transparent; background: transparent; color: inherit; font: inherit; cursor: pointer; transition: border-color .15s, background-color .15s, color .15s; }
+  .tally-btn:hover { border-color: var(--line); }
+  .tally-btn.active { border-color: var(--accent); background: var(--accent-light); color: var(--accent); }
+  .tally-btn.active .status { color: var(--accent); }
+  .tally-count { font-variant-numeric: tabular-nums; font-weight: 600; }
   .roadmap-sort { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; gap: 2px; }
   .roadmap-sort button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 999px; cursor: pointer; transition: background-color .15s, color .15s; }
   .roadmap-sort button:hover { color: var(--ink); }
@@ -257,7 +293,10 @@
   .summary-grid strong { font-size: 20px; font-weight: 500; letter-spacing: -.4px; }
   .summary-grid .denom { color: var(--muted); font-size: 13px; }
   .summary-grid .pct { font-size: 12px; color: var(--accent); font-weight: 500; margin-inline-start: 4px; }
-  .summary-grid .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .summary-grid .sub { font-size: 11px; color: var(--muted); margin-top: 2px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+  .sub-filter { border: 0; background: transparent; color: inherit; font: inherit; padding: 1px 6px; margin: -1px -4px; border-radius: 999px; cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 2px; transition: background-color .15s, color .15s; }
+  .sub-filter:hover { color: var(--accent); text-decoration-color: currentColor; }
+  .sub-filter.active { background: var(--accent-light); color: var(--accent); font-weight: 600; text-decoration: none; }
 
   .stage + .stage { margin-top: 32px; }
   .credit-avatar { width: 15px; height: 15px; border-radius: 50%; object-fit: cover; vertical-align: -3px; margin-inline-end: 4px; }

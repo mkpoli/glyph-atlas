@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { STAGES, tally, detailedTally, editionStats, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByVotes } from './roadmap.js'
+import { STAGES, tally, detailedTally, editionStats, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByVotes, filterStagesByStatus } from './roadmap.js'
 
 describe('roadmap stats', () => {
   test('Zihui Bu credits the linked Peking University copy and retains published counts', () => {
@@ -264,5 +264,20 @@ describe('roadmap stats', () => {
     const wuyin = dicts.find(w => w.title === '重刊許氏說文解字五音韻譜')
     expect(wuyin.editions.some(e => e.edition.includes('善000804') && e.href.includes('6264eb870aa54158f394117c'))).toBe(true)
     expect(wuyin.editions.some(e => e.edition.includes('021-37-12') && e.holder === '龍谷大学図書館')).toBe(true)
+  })
+
+  test('filterStagesByStatus filters editions and open works cleanly without mutating STAGES', () => {
+    const basic = tally()
+    const underwayStages = filterStagesByStatus(STAGES, 'underway')
+    const underwayEditions = underwayStages.flatMap(s => s.works.flatMap(w => w.editions))
+    expect(underwayEditions.length).toBe(basic.underway)
+    expect(underwayEditions.every(e => e.status === 'underway')).toBe(true)
+
+    const openStages = filterStagesByStatus(STAGES, 'open')
+    const openWorks = openStages.flatMap(s => s.works)
+    expect(openWorks.length).toBe(detailedTally().editions.open)
+    expect(openWorks.every(w => w.editions.length === 0)).toBe(true)
+
+    expect(filterStagesByStatus(STAGES, null)).toBe(STAGES)
   })
 })
