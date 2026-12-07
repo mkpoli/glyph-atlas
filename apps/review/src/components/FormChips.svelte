@@ -57,6 +57,10 @@
     {/if}
   {:else}
     {#each forms as form (charOf(form))}{@render chip(form)}{/each}
+    {#if unknown}
+      <button type="button" class="form-chip form-open form-unknown-chip" class:chosen={unknown.chosen} class:current={unknown.current} {disabled}
+        aria-pressed={unknown.chosen || unknown.current} title={unknown.title} aria-label={unknown.title} onclick={() => onunknown()}>？</button>
+    {/if}
   {/if}
   {@render children?.()}
 </div>

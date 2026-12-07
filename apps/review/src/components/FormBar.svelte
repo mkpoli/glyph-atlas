@@ -12,7 +12,7 @@
   import { jiboStructureMap } from '../lib/kanaJibo.js'
   import { t } from '../lib/i18n.svelte.js'
   let { count = 0, confirmable = count, items = [], forms = [], grapheme = '', busy = false, error = '', done = null, style = $bindable(null),
-    onconfirm = null, onassign, onstyle, onclear, onundo, ondismiss } = $props()
+    onconfirm = null, onassign, onunknown = null, onstyle, onclear, onundo, ondismiss } = $props()
   let query = $state(''), target = $state('')
   const formGroups = $derived.by(() => {
     const map = jiboStructureMap(forms)
@@ -30,7 +30,7 @@
   {#if count}
     <b class="selection-count">{t('bulk.selected', { count })}</b>
     {#if onconfirm}<button type="button" class="bulk-confirm" class:primary={!target && confirmable > 0} disabled={busy || !confirmable} onclick={onconfirm} title={t('bulk.looksRight.about')}><span aria-hidden="true">✓</span> {t('bulk.looksRight')}</button>{/if}
-    <FormChips {forms} groups={formGroups} disabled={busy} label={t('quiz.forms.label', { char: graphemeLabel(grapheme) })} title={char => t('bulk.apply', { char })} onchoose={onassign} />
+    <FormChips {forms} groups={formGroups} unknown={onunknown ? { label: formGroups ? t('form.structureUnknown.short') : '', title: t('form.structureUnknown.title'), chosen: false, current: false } : null} {onunknown} disabled={busy} label={t('quiz.forms.label', { char: graphemeLabel(grapheme) })} title={char => t('bulk.apply', { char })} onchoose={onassign} />
     <div class="form-assign">
       <CharacterSearch compact bind:value={query} label={t('bulk.character.label')} placeholder={t('bulk.character.placeholder')}
         oninput={() => target = ''} onselect={item => { target = item.char; query = item.char }} />

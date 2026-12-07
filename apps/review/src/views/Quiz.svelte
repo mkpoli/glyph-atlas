@@ -601,6 +601,29 @@
     const created = formStack.length > beforeCount ? formStack.at(-1) : null
     if (style && !formError) await styleChosen(marked, style, created)
   }
+  /** Mark the selected crops as grapheme known, structure and form unknown (`built_as = unresolved`). */
+  async function markSelectionUnknown() {
+    if (saving || loading || step !== 'select') return
+    const chosen = markable.map(id => items.find(i => i.id === id)).filter(i => i && selectable(i.id))
+    if (!chosen.length) return
+    saving = true; formError = ''
+    const entries = [], label = t('form.structureUnknown')
+    try {
+      for (const item of chosen) {
+        try {
+          const target = item.crop_version ? item : { ...item, ...await character(item.id) }
+          const res = await setForm(target, { target: { state: UNRESOLVED } })
+          items = items.map(i => i.id === item.id ? { ...i, structure: res.crop.structure, form: res.crop.form } : i)
+          entries.push({ item: res.crop, replaced: res.replaced ?? null, replacedForm: res.replaced_form ?? null })
+        } catch (e) { if (!formError) formError = e.message }
+      }
+      if (entries.length) {
+        const savedItems = entries.map(entry => entry.item)
+        markRecorded(savedItems, 'assigned'); markAs(savedItems, label)
+        pushFormDone({ kind: 'structures', entries, char: label, count: entries.length })
+      }
+    } finally { saving = false }
+  }
   const confirmable = $derived(step === 'select' && markable.length
     ? confirmationPlan(markable.map(id => items.find(i => i.id === id)).filter(i => i && selectable(i.id))).crops.length : 0)
   /** Confirm every selected crop as the character it is labelled with ("Looks right"), matching Explore's BulkBar. */
@@ -679,19 +702,24 @@
       replaceFormDone(done, updated)
       done = updated
     }
-    if (done.kind === 'structure') {
+    if (done.kind === 'structure' || done.kind === 'structures') {
+      const entries = done.kind === 'structure' ? [{ item: done.item, replaced: done.replaced, replacedForm: done.replacedForm }] : done.entries
       saving = true; formError = ''
+      const leftEntries = []
       try {
-        const currentItem = items.find(i => i.id === done.item.id) ?? done.item
-        const restore = done.replaced === UNRESOLVED ? { target: { state: UNRESOLVED } }
-          : done.replaced ? { target: { structure: done.replaced } } : { target: null }
-        let res = await setForm(currentItem, restore)
-        if (done.replacedForm) res = await setForm(res.crop, done.replacedForm)
-        items = items.map(i => i.id === done.item.id ? { ...i, structure: res.crop.structure, form: res.crop.form } : i)
-        unmark([done.item.id])
-        replaceFormDone(done, null)
-      } catch (e) { formError = e.message }
-      finally { saving = false }
+        for (const entry of entries) {
+          try {
+            const currentItem = items.find(i => i.id === entry.item.id) ?? entry.item
+            const restore = entry.replaced === UNRESOLVED ? { target: { state: UNRESOLVED } }
+              : entry.replaced ? { target: { structure: entry.replaced } } : { target: null }
+            let res = await setForm(currentItem, restore)
+            if (entry.replacedForm) res = await setForm(res.crop, entry.replacedForm)
+            items = items.map(i => i.id === entry.item.id ? { ...i, structure: res.crop.structure, form: res.crop.form } : i)
+            unmark([entry.item.id])
+          } catch (e) { leftEntries.push(entry); if (!formError) formError = e.message }
+        }
+        replaceFormDone(done, leftEntries.length ? { ...done, kind: 'structures', entries: leftEntries, count: leftEntries.length } : null)
+      } finally { saving = false }
       return
     }
     saving = true; formError = ''
@@ -1374,7 +1402,7 @@
 
   {#if step === 'select' && !loading && !items.length}<div class="empty"><span class="empty-mark">字</span><h2>{categories.length ? t('quiz.empty.chooseCharacter') : t('quiz.empty.allCaughtUp')}</h2>{#if categories.length}<button class="primary" onclick={() => categoryOpen = true}>{t('quiz.chooseCharacterButton')}</button>{:else}<a href={localize('/flagged')} class="primary">{t('quiz.reviewFlagged')}</a>{/if}</div>
   {:else}<div class="quiz-actionbar">{#if step === 'select' && (markable.length || formDone || formError)}<FormBar count={markable.length} {confirmable} items={markableItems} forms={barForms} grapheme={graphemeChar} busy={saving} error={formError} done={formDone} bind:style={formStyle}
-    onconfirm={confirmSelection} onassign={markSelection} onstyle={styleSelection} onclear={clearSelection} onundo={() => undoForm()} ondismiss={() => { formDismissed = true; formError = '' }} />{/if}<div class="round-selection"><span class="selection-dot" class:has-flags={decided > 0}></span><strong>{t('quiz.decided', { count: decided })}</strong>{#if undecided}<span>{t('quiz.undecided', { count: undecided })}</span>{/if}{#if Object.keys(skipped).length}<small>{t('quiz.skippedNotSaved', { count: Object.keys(skipped).length })}</small>{/if}{#if Object.keys(failed).length}<small>{t('quiz.unavailableCount', { count: Object.keys(failed).length })}</small>{/if}</div><div class="quiz-submit">
+    onconfirm={confirmSelection} onassign={markSelection} onunknown={markSelectionUnknown} onstyle={styleSelection} onclear={clearSelection} onundo={() => undoForm()} ondismiss={() => { formDismissed = true; formError = '' }} />{/if}<div class="round-selection"><span class="selection-dot" class:has-flags={decided > 0}></span><strong>{t('quiz.decided', { count: decided })}</strong>{#if undecided}<span>{t('quiz.undecided', { count: undecided })}</span>{/if}{#if Object.keys(skipped).length}<small>{t('quiz.skippedNotSaved', { count: Object.keys(skipped).length })}</small>{/if}{#if Object.keys(failed).length}<small>{t('quiz.unavailableCount', { count: Object.keys(failed).length })}</small>{/if}</div><div class="quiz-submit">
     <span class="keyboard-hint">{step === 'select' ? t('quiz.keyboardHint.select') : t('quiz.keyboardHint.forms') + ' · ' + (offersSuggestions(currentIssue) ? t('quiz.keyboardHint.correct') + ' · ' + t('quiz.keyboardHint.issues') : t('quiz.keyboardHint.issues'))}</span>
     {#if step === 'select'}<button class="quiet-link skip-selected" disabled={loading || saving || exhausted || (!decidable.length && !selection.length)} onclick={() => skip(selection.length ? selection : decidable.map(i => i.id))} title={skipHint()}>{selection.length ? t('quiz.skipSelected', { skip: skipLabel() }) : skipLabel()}</button>{/if}
     {#if exhausted || !openSelection.length}<button class="primary next-round" disabled={loading || saving || (!canNext && !recordable)} onclick={pass}>{t('quiz.nextCharacterLabel')} <span>→</span></button>
