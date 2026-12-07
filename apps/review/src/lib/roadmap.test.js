@@ -2,6 +2,16 @@ import { describe, expect, test } from 'bun:test'
 import { STAGES, tally, detailedTally, editionStats, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByVotes } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('Chongkan Xiangjiao Pianhai is a separate planned work credited to Syzygy', () => {
+    const dictionaries = STAGES.find(s => s.key === 'dictionaries')
+    const works = dictionaries.works.filter(w => w.title === '重刊詳校篇海')
+    expect(works).toHaveLength(1)
+    expect(works[0].credit).toBe('Syzygy')
+    expect(works[0].editions).toEqual([])
+    expect(tally([{ ...dictionaries, works }])).toEqual({ published: 0, underway: 0, planned: 1 })
+    expect(dictionaries.works.some(w => w.title === '改併五音類聚四聲篇海')).toBe(true)
+  })
+
   test('Zihui Bu credits the linked Peking University copy and retains published counts', () => {
     const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '字彙補')
     const edition = work.editions.find(edition => edition.href === 'https://archive.org/details/02076801.cn')

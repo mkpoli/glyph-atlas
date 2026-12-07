@@ -67,6 +67,8 @@ export const STAGES = [
       { edition: '明正德十年（1515）刊本（附正德十一年《切韻指南》）', holder: '京都大学人文科学研究所', href: 'http://kanji.zinbun.kyoto-u.ac.jp/db-machine/toho/html/A040menu.html', credit: '玄晖allen', status: 'planned' },
       { edition: '明萬曆己丑（1589）重刊本（芝山開元寺）', holder: NDL, href: ndl(2552924), status: 'planned' },
       { edition: '明萬曆十七年（1589）刊本（近衛文庫）', holder: '京都大学附属図書館', href: 'https://rmda.kulib.kyoto-u.ac.jp/item/rb00008716', status: 'planned' }] },
+    // Syzygy, 2026-12-07: https://github.com/mkpoli/glyph-atlas/issues/1765 (scan pending).
+    { title: '重刊詳校篇海', credit: 'Syzygy', editions: [] },
     { title: '新修累音引證群籍玉篇', by: '邢準', credit: '千千结', editions: [
       { edition: '金刻本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY000526 新修絫音引證群籍玉篇 十二冊 金邢準撰 金刻本.pdf'), source: 'yupian-jin', status: 'published' }] },
     { title: '原本玉篇殘卷', by: '顧野王', credit: 'Syzygy', editions: [] },
