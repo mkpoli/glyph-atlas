@@ -4,6 +4,7 @@ import site from '../../review/.svelte-kit/cloudflare/_worker.js';
 import worker from './index.ts';
 import { providers, viewer } from './auth.ts';
 import { formsAvailable } from './routes/forms.ts';
+import { catalogueVersion } from './atlas3Stamps.ts';
 import { hourly } from './accounts.ts';
 import { grantAwards } from './awards.ts';
 import { writesPaused } from './freeze.ts';
@@ -13,7 +14,7 @@ import { refreshStandings } from './routes/ranking.ts';
 
 // Expose the API worker and server helpers to SvelteKit without bundling apps/cloudflare
 // (and its better-auth / zod / kysely dependency tree) a second time inside apps/review.
-globalThis.__GLYPH_ATLAS_API__ = { worker, viewer, providers, formsAvailable };
+globalThis.__GLYPH_ATLAS_API__ = { worker, viewer, providers, formsAvailable, catalogueVersion };
 
 // The OAuth calls another server makes (the Matrix homeserver exchanging a sign-in code) post forms
 // with no Origin, which the site's cross-site form check refuses; they go to the API directly.
