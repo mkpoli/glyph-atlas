@@ -6086,6 +6086,30 @@ def test_picture_caption_sender_priority_and_localized_queue(tmp_path):
     assert "A draft was asked for already" in en_msg
 
 
+def test_rare_picture_marks_scale_from_normalized_fractions_to_pixels(tmp_path):
+    # Minimal 800x600 PNG header (signature + IHDR)
+    png_800x600 = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\x0dIHDR" + fish_bot.struct.pack(">II", 800, 600) + b"\x08\x02\x00\x00\x00"
+    assert fish_bot._image_dimensions(png_800x600) == (800, 600)
+    assert fish_bot._normalize_marks([[0.25, 0.5, 0.1, 0.2]], (800, 600)) == [[200, 300, 80, 120]]
+    assert fish_bot._normalize_marks([[750, 580, 100, 50]], (800, 600)) == [[750, 580, 50, 20]]
+
+    _, matrix, store = make_bot(tmp_path / "rare-crops")
+    matrix.download = lambda _mxc: png_800x600
+    store.add_event("$img", ROOM, "@alice:example", 1000, "[image] scan.png", "m.image", backfilled=False, media="mxc://example/scan")
+    lookup = fish_bot.Lookup(FakeGemini(), None, store, owner="mkpoli", matrix=matrix)
+    lookup.here = ROOM
+    payload = {
+        "sightings": [{
+            "pictures": [{"url": "mxc://example/scan", "marks": [[0.25, 0.5, 0.1, 0.2]]}],
+        }]
+    }
+    inlined = lookup._inline_mxc(payload)
+    pic = inlined["sightings"][0]["pictures"][0]
+    assert pic["url"].startswith("data:image/png;base64,")
+    assert pic["marks"] == [[200, 300, 80, 120]]
+
+
+
 
 
 
