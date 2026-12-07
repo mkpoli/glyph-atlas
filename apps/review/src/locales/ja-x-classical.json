@@ -1615,5 +1615,7 @@
   "about.records.title": "收錄ノ內容",
   "about.records.body": "各記錄ハ頁圖像上ノ一字ニ對應シ、切出矩形・翻刻文・Unicode符號位置或ハIDS構造・異體字形並ニ製作方式・體裁・年代等ノ書誌情報ヲ保持ス。",
   "about.licensing.title": "許諾",
-  "about.links.title": "關聯ノ頁"
+  "about.links.title": "關聯ノ頁",
+  "stemma.title": "版本系譜",
+  "stemma.description": "古典字書・韻書の版本系譜と校合分析。"
 }

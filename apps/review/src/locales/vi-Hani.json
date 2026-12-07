@@ -1602,5 +1602,7 @@
   "about.records.title": "內容本𥱬",
   "about.records.body": "每本𥱬對應𠇍𠬠𡨸曰𨕭影張冊，留框割、文本翻音、點碼Unicode或構造IDS、樣異體吧超與料書目如形式製作、體類吧年代。",
   "about.licensing.title": "紙法",
-  "about.links.title": "各張預案"
+  "about.links.title": "各張預案",
+  "stemma.title": "版本系譜",
+  "stemma.description": "古典字書韻書版本系譜與對校分析。"
 }

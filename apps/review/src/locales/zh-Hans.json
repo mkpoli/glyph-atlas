@@ -1678,5 +1678,7 @@
   "hierarchy.rulings.title": "如何提议合并或拆分字种",
   "hierarchy.rulings.body": "若自动规则的保守防线挡住了确属异写的一对字，或上游资料表误连了不同字，欢迎携带字书与文献依据（如《说文解字》《广韵》或古籍用例）提交GitHub Issue。确认后的裁定会附署名与日期记入grapheme-rulings.tsv或graphemes.yaml。",
   "hierarchy.rulings.issues": "GitHub议题",
-  "hierarchy.rulings.rare": "珍字集览"
+  "hierarchy.rulings.rare": "珍字集览",
+  "stemma.title": "版本系谱",
+  "stemma.description": "古典字书与韵书版本系谱与对校分析：字头次序颠倒、支序共有字头、版刻字形比对与跨书系谱。"
 }

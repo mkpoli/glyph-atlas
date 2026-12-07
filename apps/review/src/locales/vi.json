@@ -1601,5 +1601,7 @@
   "about.records.title": "Nội dung bản ghi",
   "about.records.body": "Mỗi bản ghi tương ứng với một chữ viết trên ảnh trang sách, lưu khung cắt, văn bản phiên âm, điểm mã Unicode hoặc cấu trúc IDS, dạng dị thể và siêu dữ liệu thư mục như hình thức chế tác, thể loại và niên đại.",
   "about.licensing.title": "Giấy phép",
-  "about.links.title": "Các trang dự án"
+  "about.links.title": "Các trang dự án",
+  "stemma.title": "Phả hệ văn bản",
+  "stemma.description": "Phân tích phả hệ văn bản và đối chiếu ấn bản các tự thư, vận thư cổ điển."
 }
