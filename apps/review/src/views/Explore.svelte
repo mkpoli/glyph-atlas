@@ -1727,7 +1727,7 @@
   {@const head = section.head}{@const tiles = sectionTiles(section)}{@const offered = sectionOffered(tiles)}{@const state = sectionChosen(selected, tiles, offered)}
   {#if head?.structureGroup && head.structureStart}
     <div class="structure-group-heading">
-      {#if head.structure}<span class="structure-group-label"><IdsLabel text={head.structure.label} /></span>{:else}<span class="structure-group-label none">{t('explore.structure.none')}</span>{/if}
+      {#if head.structure?.unresolved}<span class="structure-group-label none">{t('form.structureUnknown')}</span>{:else if head.structure}<span class="structure-group-label"><IdsLabel text={head.structure.label} /></span>{:else}<span class="structure-group-label none">{t('explore.structure.none')}</span>{/if}
       <span class="structure-group-count">{t('explore.meta.glyphs', { count: head.structureCount })}</span>
     </div>
   {/if}
@@ -1735,7 +1735,7 @@
     {#if reviewer && tiles.length}<button class="section-select" role="checkbox" aria-disabled={!offered.length && state === 'none'} aria-checked={state === 'some' ? 'mixed' : state === 'all'} aria-label={`${t('bulk.selectUnreviewed')} · ${section.heading}`} title={t('bulk.selectUnreviewed')} onclick={() => chooseSection(tiles, offered)}><span aria-hidden="true">{state === 'all' ? '✓' : state === 'some' ? '–' : ''}</span></button>{/if}
     {#if head?.structureGroup}
       {#if head.layout}<span class="sub-layout"><IdsLabel text={head.layout.label} caption /></span>{/if}
-      {#if head.form}<span class="sub-form"><FormText text={head.form} /></span>{:else}<span class="sub-form unassigned">{t('corpus.unassigned')}</span>{/if}
+      {#if head.form}<span class="sub-form"><FormText text={head.form} /></span>{:else if head.structure?.unresolved}<span class="sub-form unassigned">{t('form.structureUnknown')}</span>{:else}<span class="sub-form unassigned">{t('corpus.unassigned')}</span>{/if}
       <span>{t('explore.meta.glyphs', { count: head.count })}</span>
     {:else if head.book}<span class="book-title" lang={head.book.document === 'unrecorded' ? undefined : 'ja'}>{head.text}</span>{:else}<span>{section.heading}</span>{/if}
     {#if head.date}<span>{head.date}</span>{/if}{#if head.book}<span>{t('explore.meta.glyphs', { count: head.count })}</span>{/if}
