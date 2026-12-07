@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'bun:test'
+import {
+  boxChanged,
+  buildBatchRequest,
+  clampPageBox,
+  editHasChanges,
+  handlePositions,
+  movePageBox,
+  resizePageBox,
+} from './pageBatchEdit.js'
+
+describe('pageBatchEdit geometry', () => {
+  it('moves and clamps a box within page bounds without shrinking it', () => {
+    const box = { x: 100, y: 80, w: 60, h: 70 }
+    expect(movePageBox(box, 20, -10, 500, 400)).toEqual({ x: 120, y: 70, w: 60, h: 70 })
+    expect(movePageBox(box, -200, 500, 500, 400)).toEqual({ x: 0, y: 330, w: 60, h: 70 })
+  })
+
+  it('resizes from all corners and edges with minSize enforcement', () => {
+    const box = { x: 100, y: 100, w: 80, h: 80 }
+    expect(resizePageBox(box, 'nw', -20, 10, 500, 400)).toEqual({ x: 80, y: 110, w: 100, h: 70 })
+    expect(resizePageBox(box, 'se', 30, -20, 500, 400)).toEqual({ x: 100, y: 100, w: 110, h: 60 })
+    expect(resizePageBox(box, 'w', 200, 0, 500, 400, 10)).toEqual({ x: 170, y: 100, w: 10, h: 80 })
+  })
+
+  it('computes 8 handle coordinates and detects box changes', () => {
+    const box = { x: 10, y: 20, w: 40, h: 60 }
+    expect(handlePositions(box)).toHaveLength(8)
+    expect(boxChanged(box, { x: 10, y: 20, w: 40, h: 60 })).toBe(false)
+    expect(boxChanged(box, { x: 11, y: 20, w: 40, h: 60 })).toBe(true)
+    expect(clampPageBox({ x: -5, y: -5, w: 1000, h: 1000 }, 200, 150)).toEqual({ x: 0, y: 0, w: 200, h: 150 })
+  })
+})
+
+describe('pageBatchEdit request builder', () => {
+  const detail = {
+    id: 'c_123',
+    revision: 2,
+    written_character: '鯼',
+    label: '鯼',
+    origin: 'corpus',
+    box: { x: 10, y: 20, w: 80, h: 80 },
+  }
+  const pixels = { source_revision: 'abc123' }
+
+  it('routes box-only adjustments to /atlas/characters/:id with match verdict', () => {
+    const edit = { box: { x: 15, y: 22, w: 80, h: 80 }, character: '鯼', badCrop: false }
+    expect(editHasChanges({ box: detail.box, character: '鯼' }, edit)).toBe(true)
+    const req = buildBatchRequest(detail, edit, pixels, 'sub-1')
+    expect(req).toEqual({
+      route: '/atlas/characters/c_123',
+      payload: {
+        id: 'sub-1',
+        revision: 2,
+        source_revision: 'abc123',
+        verdict: 'match',
+        issue: null,
+        box: { x: 15, y: 22, w: 80, h: 80 },
+        shown: '鯼',
+      },
+    })
+  })
+
+  it('routes character relabels (+ optional box) to /layers/units/:id', () => {
+    const edit = { box: { x: 12, y: 20, w: 80, h: 80 }, character: '緃', badCrop: false }
+    const req = buildBatchRequest(detail, edit, pixels, 'sub-2')
+    expect(req).toEqual({
+      route: '/layers/units/c_123',
+      payload: {
+        id: 'sub-2',
+        revision: 2,
+        source_revision: 'abc123',
+        verdict: 'wrong',
+        issue: 'character',
+        character: '緃',
+        box: { x: 12, y: 20, w: 80, h: 80 },
+      },
+    })
+  })
+
+  it('routes bad_crop marks without a new box to /atlas/characters/:id', () => {
+    const edit = { box: detail.box, character: '鯼', badCrop: true }
+    const req = buildBatchRequest(detail, edit, pixels, 'sub-3')
+    expect(req).toEqual({
+      route: '/atlas/characters/c_123',
+      payload: {
+        id: 'sub-3',
+        revision: 2,
+        source_revision: 'abc123',
+        verdict: 'wrong',
+        issue: 'crop',
+      },
+    })
+  })
+})
