@@ -947,7 +947,7 @@ def test_a_pull_request_asked_for_an_open_issue_labels_that_one(tmp_path):
     bot, matrix, _, github = drafting_bot(tmp_path, decision(duplicate_of=12), issues=[known])
     ask_for_a_draft(bot)
     assert not github.created and github.labelled == [(12, "fish-pr")]
-    assert [text for text in sent_texts(matrix) if "queued for #12" in text]
+    assert [text for text in sent_texts(matrix) if "#12" in text and ("queued for #12" in text or "草稿 PR" in text)]
 
 
 @pytest.mark.parametrize("label", ["fish-pr", "fish-pr-opened", "fish-pr-declined"])
@@ -956,7 +956,7 @@ def test_an_issue_a_draft_was_asked_for_is_not_asked_again(tmp_path, label):
     bot, matrix, store, github = drafting_bot(tmp_path, decision(duplicate_of=12), issues=[known])
     ask_for_a_draft(bot)
     assert not getattr(github, "labelled", []) and store.drafts_since(0) == 0
-    assert [text for text in sent_texts(matrix) if "asked for already" in text]
+    assert [text for text in sent_texts(matrix) if "asked for already" in text or "已經排上草稿 PR" in text]
 
 
 def test_one_person_asks_for_one_draft_a_day_and_all_for_a_few(tmp_path):
@@ -967,11 +967,11 @@ def test_one_person_asks_for_one_draft_a_day_and_all_for_a_few(tmp_path):
     ask_for_a_draft(bot, "$a", sender="@one:example")
     bot.gemini.decision = decision(duplicate_of=2)
     ask_for_a_draft(bot, "$b", sender="@one:example")
-    assert github.labelled == [(1, "fish-pr")] and "waits as an issue" in sent_texts(matrix)[-1]
+    assert github.labelled == [(1, "fish-pr")] and ("waits as an issue" in sent_texts(matrix)[-1] or "額度用完" in sent_texts(matrix)[-1])
     ask_for_a_draft(bot, "$c", sender="@two:example")
     bot.gemini.decision = decision(duplicate_of=3)
     ask_for_a_draft(bot, "$d", sender="@three:example")
-    assert github.labelled == [(1, "fish-pr"), (2, "fish-pr")] and "waits as an issue" in sent_texts(matrix)[-1]
+    assert github.labelled == [(1, "fish-pr"), (2, "fish-pr")] and ("waits as an issue" in sent_texts(matrix)[-1] or "額度用完" in sent_texts(matrix)[-1])
 
 
 def test_a_label_that_cannot_be_put_leaves_the_issue_and_says_so(tmp_path):
@@ -980,7 +980,7 @@ def test_a_label_that_cannot_be_put_leaves_the_issue_and_says_so(tmp_path):
     github.error = fish_bot.GitHubError("timed out")
     ask_for_a_draft(bot)
     assert store.drafts_since(0) == 1 and len(store.drafts_waiting()) == 1
-    assert "may not have been queued" in sent_texts(matrix)[-1]
+    assert "may not have been queued" in sent_texts(matrix)[-1] or "排隊時卡了一下" in sent_texts(matrix)[-1]
 
 
 def test_asking_again_for_an_issue_takes_nothing_from_the_count(tmp_path):
@@ -1015,7 +1015,7 @@ def test_drafts_are_off_without_a_label(tmp_path):
     config = fish_bot.Config(user_id=USER, room_cooldown_seconds=0, context_messages=20, draft_label="")
     bot, matrix, _, github = drafting_bot(tmp_path, decision(duplicate_of=12), issues=[known], config=config)
     ask_for_a_draft(bot)
-    assert not getattr(github, "labelled", []) and "not set up" in sent_texts(matrix)[-1]
+    assert not getattr(github, "labelled", []) and ("not set up" in sent_texts(matrix)[-1] or "還沒開草稿 PR" in sent_texts(matrix)[-1])
 
 
 @pytest.mark.parametrize("labels, comments, said", [
@@ -2696,7 +2696,7 @@ def test_the_model_gets_pictures_after_the_json(monkeypatch):
     model.act("Room", "", rows, {}, task="called", trigger=0, bot_user_id=USER, images=[(0, "data:image/png;base64,AA")])
     content = bodies[0]["input"]
     assert json.loads(content[0]["text"])["messages"][0]["image"] == "attached below"
-    assert content[1] == {"type": "text", "text": "The picture in message 0:"}
+    assert content[1]["type"] == "text" and content[1]["text"].startswith("The picture in message 0")
     assert content[2] == {"type": "image", "mime_type": "image/png", "data": "AA"}
 
 
@@ -6060,6 +6060,31 @@ def test_read_page_js_shell_falls_back_to_browser_reader(tmp_path, monkeypatch):
     res = lookup.run("read_page", {"url": "https://dl.ndl.go.jp/pid/2609259"})
     assert res["title"] == "重刊詳校篇海"
     assert res.get("rendered") is True
+
+
+def test_picture_caption_sender_priority_and_localized_queue(tmp_path):
+    bot, _, _ = make_bot(tmp_path / "ctx-voice", github=FakeGitHub())
+    bot.config = fish_bot.dataclasses.replace(bot.config, draft_label="fish-pr")
+    bot._images["mxc://example/alice"] = "data:image/png;base64,ALICE"
+    bot._images["mxc://example/bob"] = "data:image/png;base64,BOB"
+    events = [
+        {"event_id": "$a1", "sender": "@alice:example", "ts": 100_000, "body": "[image] a.png", "media": "mxc://example/alice"},
+        {"event_id": "$b1", "sender": "@bob:example", "ts": 110_000, "body": "[image] b.png", "media": "mxc://example/bob"},
+        {"event_id": "$a2", "sender": "@alice:example", "ts": 120_000, "body": "大肥鱼，你看这个字像什么", "media": ""},
+    ]
+    # Trigger sender's own recent image wins when count=1 and no reply_to is set.
+    pics = bot.pictures(events, 1, stop_at_bot=True, trigger=2)
+    assert pics == [(0, "data:image/png;base64,ALICE")]
+    cap = fish_bot._picture_caption(events, {"@alice:example": "渚"}, 0, trigger=2)
+    assert "by 渚" in cap and "20s earlier" in cap
+
+    # Localized _queue avoids robotic English "A draft was asked for already."
+    already = fish_bot.IssueRef(1752, "Add 五侯鯖字海", ("fish-pr",), "https://github.com/mkpoli/glyph-atlas/issues/1752")
+    zh_msg = bot._queue(ROOM, already, "@alice:example", lang="zh-Hans")
+    assert "A draft was asked for already" not in zh_msg and "#1752" in zh_msg
+    en_msg = bot._queue(ROOM, already, "@alice:example", lang="en")
+    assert "A draft was asked for already" in en_msg
+
 
 
 
