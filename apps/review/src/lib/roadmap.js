@@ -9,6 +9,7 @@
 //
 // Editions were checked against each holder's catalogue record or manifest on 2026-11-20
 // (calligraphy entries on 2026-11-30 and 2026-12-01).
+// Tentative community identifications are marked in the edition statement and cited inline.
 
 const ndl = pid => `https://dl.ndl.go.jp/pid/${pid}`
 const naj = file => `https://www.digital.archives.go.jp/file/${file}`
@@ -233,7 +234,9 @@ export const STAGES = [
       { edition: '朝鮮刊本（御定奎章全韻）', holder: NLK, href: commons('CNTS-00047982686 (御定)奎章全韻.pdf'), status: 'planned' },
       { edition: '朝鮮刊本（御定奎章全韻）', holder: WUL, href: commons('WUL-ho04 02035 御定奎章全韻.pdf'), status: 'planned' }] },
     { title: '全韻玉篇', credit: '玄晖allen', editions: [
-      { edition: '朝鮮刊本（二冊）', holder: WUL, href: commons('WUL-ho04 00990 全韻玉篇 1.pdf'), status: 'planned' },
+      // Tentative identification by Syzygy, 2026-12-07; catalogue/scan confirmation pending.
+      // https://matrix.to/#/!p6_lnZVhtbE6MQBaiOiuhmjRffza6M-b0s6khTG5Qog (quoted in issue #1760).
+      { edition: '朝鮮刊本（二冊，疑為己卯新刊春坊藏板）', holder: WUL, href: commons('WUL-ho04 00990 全韻玉篇 1.pdf'), credit: 'Syzygy', status: 'planned' },
       { edition: '朝鮮刊本', holder: NLK, href: commons('CNTS-00047969688 1 全韻玉篇.pdf'), status: 'planned' }] },
     { title: '大南國音字彙', by: 'Huình-Tịnh Paulus Của', lang: 'vi', credit: 'mkpoli', editions: [
       { edition: '西貢 Rey, Curiol & Cie 鉛印本（1895–1896，二卷）', holder: '', href: commons('Đại_Nam_quấc_âm_tự_vị_1.pdf'), source: 'dainam-quac-am-tu-vi', status: 'published' }] },
