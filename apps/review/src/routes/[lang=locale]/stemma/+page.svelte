@@ -115,9 +115,18 @@
   }
 
   function charHref(ch) {
+    if (!ch) return localize('/')
+    const chars = [...ch]
+    if (chars.length !== 1) return localize('/grapheme/' + encodeURIComponent(ch))
     const cp = ch.codePointAt(0)
-    if (!cp) return localize('/')
+    if (!cp || (cp >= 0xE000 && cp <= 0xF8FF) || (cp >= 0x2FF0 && cp <= 0x2FFF)) {
+      return localize('/grapheme/' + encodeURIComponent(ch))
+    }
     return localize('/character/U+' + cp.toString(16).toUpperCase().padStart(4, '0'))
+  }
+
+  function cropHref(pid) {
+    return pid ? localize('/crop/' + encodeURIComponent(pid)) : localize('/')
   }
 
   function shortTag(id) {
@@ -452,8 +461,24 @@
                       <td class="swap-cell">
                         <a href={charHref(inv.a)}>{inv.a}</a> ↔ <a href={charHref(inv.b)}>{inv.b}</a>
                       </td>
-                      <td>{#each inv.a_before_b as id}<span class="pill-tag pos">{shortTag(id)}</span>{/each}</td>
-                      <td>{#each inv.b_before_a as id}<span class="pill-tag neg">{shortTag(id)}</span>{/each}</td>
+                      <td>
+                        {#each inv.a_before_b as id}
+                          {#if inv.crops_a?.[id]}
+                            <a class="pill-tag pos" href={cropHref(inv.crops_a[id])} title={`檢視 ${edMap[id]?.label}「${inv.a}」切圖與書影`}>{shortTag(id)}</a>
+                          {:else}
+                            <span class="pill-tag pos">{shortTag(id)}</span>
+                          {/if}
+                        {/each}
+                      </td>
+                      <td>
+                        {#each inv.b_before_a as id}
+                          {#if inv.crops_a?.[id]}
+                            <a class="pill-tag neg" href={cropHref(inv.crops_a[id])} title={`檢視 ${edMap[id]?.label}「${inv.a}」切圖與書影`}>{shortTag(id)}</a>
+                          {:else}
+                            <span class="pill-tag neg">{shortTag(id)}</span>
+                          {/if}
+                        {/each}
+                      </td>
                     </tr>
                   {/each}
                 </tbody>
@@ -529,31 +554,51 @@
             </div>
           </div>
 
-          <p class="overline" style="margin:10px 0 8px;">差異最大字頭 · Most Visually Divergent</p>
+          <p class="overline" style="margin:10px 0 8px;">差異最大字頭 · Most Visually Divergent (click glyph to open crop &amp; page scan)</p>
           <div class="diff-grid">
             {#each pairDiff.divergent as item}
-              <a class="diff-card" href={charHref(item.char)}>
-                <div class="top"><span class="ch">{item.char}</span><span class="sc">d={item.dist.toFixed(3)}</span></div>
-                <div class="imgs">
-                  <div class="img-box"><img class="glyph-image" src={item.img_a} alt={item.char} loading="lazy" /></div>
-                  <div class="img-box"><img class="glyph-image" src={item.img_b} alt={item.char} loading="lazy" /></div>
+              <div class="diff-card">
+                <div class="top">
+                  <a class="ch" href={charHref(item.char)} title={`所有「${item.char}」字形`}>{item.char}</a>
+                  <span class="sc">d={item.dist.toFixed(3)}</span>
                 </div>
-                <div class="lbls"><span>#{a + 1}</span><span>#{b + 1}</span></div>
-              </a>
+                <div class="imgs">
+                  <a class="img-box" href={cropHref(item.crop_a)} title={`檢視 #${a + 1} ${edMap[edIds[a]]?.label}「${item.char}」切圖與書影・修正`}>
+                    <img class="glyph-image" src={item.img_a} alt={`${item.char} #${a + 1}`} loading="lazy" />
+                  </a>
+                  <a class="img-box" href={cropHref(item.crop_b)} title={`檢視 #${b + 1} ${edMap[edIds[b]]?.label}「${item.char}」切圖與書影・修正`}>
+                    <img class="glyph-image" src={item.img_b} alt={`${item.char} #${b + 1}`} loading="lazy" />
+                  </a>
+                </div>
+                <div class="lbls">
+                  <a href={cropHref(item.crop_a)}>#{a + 1} ↗</a>
+                  <a href={cropHref(item.crop_b)}>#{b + 1} ↗</a>
+                </div>
+              </div>
             {/each}
           </div>
 
           <p class="overline" style="margin:18px 0 8px;">字形最相近字頭 · Most Visually Identical</p>
           <div class="diff-grid">
             {#each pairDiff.similar as item}
-              <a class="diff-card" href={charHref(item.char)}>
-                <div class="top"><span class="ch">{item.char}</span><span class="sc">d={item.dist.toFixed(3)}</span></div>
-                <div class="imgs">
-                  <div class="img-box"><img class="glyph-image" src={item.img_a} alt={item.char} loading="lazy" /></div>
-                  <div class="img-box"><img class="glyph-image" src={item.img_b} alt={item.char} loading="lazy" /></div>
+              <div class="diff-card">
+                <div class="top">
+                  <a class="ch" href={charHref(item.char)} title={`所有「${item.char}」字形`}>{item.char}</a>
+                  <span class="sc">d={item.dist.toFixed(3)}</span>
                 </div>
-                <div class="lbls"><span>#{a + 1}</span><span>#{b + 1}</span></div>
-              </a>
+                <div class="imgs">
+                  <a class="img-box" href={cropHref(item.crop_a)} title={`檢視 #${a + 1} ${edMap[edIds[a]]?.label}「${item.char}」切圖與書影・修正`}>
+                    <img class="glyph-image" src={item.img_a} alt={`${item.char} #${a + 1}`} loading="lazy" />
+                  </a>
+                  <a class="img-box" href={cropHref(item.crop_b)} title={`檢視 #${b + 1} ${edMap[edIds[b]]?.label}「${item.char}」切圖與書影・修正`}>
+                    <img class="glyph-image" src={item.img_b} alt={`${item.char} #${b + 1}`} loading="lazy" />
+                  </a>
+                </div>
+                <div class="lbls">
+                  <a href={cropHref(item.crop_a)}>#{a + 1} ↗</a>
+                  <a href={cropHref(item.crop_b)}>#{b + 1} ↗</a>
+                </div>
+              </div>
             {/each}
           </div>
         </section>
@@ -978,6 +1023,7 @@
   .diff-card:hover { background: var(--accent-tile); }
   .diff-card .top { display: flex; justify-content: space-between; align-items: baseline; }
   .diff-card .ch { font-family: var(--char-font); font-size: 19px; font-weight: 500; line-height: 1; }
+  .diff-card .ch:hover { color: var(--accent); }
   .diff-card .sc { font-family: var(--ga-font-mono); font-size: var(--ga-text-xs); color: var(--muted); }
   .diff-card .imgs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .diff-card .img-box {
@@ -990,7 +1036,9 @@
     justify-content: center;
     overflow: hidden;
     padding: 3px;
+    transition: border-color 0.14s, transform 0.14s;
   }
+  .diff-card .img-box:hover { border-color: var(--accent); transform: scale(1.03); }
   .diff-card img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
   .diff-card .lbls {
     display: grid;
@@ -998,9 +1046,10 @@
     gap: 6px;
     font-family: var(--ga-font-mono);
     font-size: var(--ga-text-2xs);
-    color: var(--faint);
+    color: var(--muted);
     text-align: center;
   }
+  .diff-card .lbls a:hover { color: var(--accent); }
   .legend {
     display: flex;
     gap: 16px;
