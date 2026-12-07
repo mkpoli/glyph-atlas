@@ -6357,6 +6357,38 @@ def test_http_402_opens_circuit_breaker_and_bot_bypasses_gemini(tmp_path, monkey
 def test_persona_core_distinguishes_chat_limits_from_maintainer_ingestion_and_matches_script():
     assert ".zip archive" in fish_bot.PERSONA_CORE
     assert "Simplified Chinese when the caller wrote Simplified" in fish_bot.PERSONA_CORE
+    assert "NEVER argue back" in fish_bot.PERSONA_CORE
+    assert "comment on" in fish_bot.PERSONA_PROMPT
+    assert "bystander commentary" in fish_bot.FOLLOW_GATE_PROMPT
+
+
+def test_reply_script_hint_in_format_chat_and_format_context():
+    simp_rows = [message_row("给肥鱼吃饭饭🍚", ts=1)]
+    chat_simp = json.loads(fish_bot.format_chat(
+        "中文", "", simp_rows, {"@reader:example": "玄晖allen"},
+        task="called", trigger=0, bot_user_id=USER,
+    ))
+    assert chat_simp["reply_script"].startswith("zh-Hans")
+
+    trad_rows = [message_row("想做下文字的切圖數排行", ts=1)]
+    chat_trad = json.loads(fish_bot.format_chat(
+        "中文", "", trad_rows, {"@reader:example": "胡妹"},
+        task="called", trigger=0, bot_user_id=USER,
+    ))
+    assert chat_trad["reply_script"].startswith("zh-Hant")
+
+    neutral_rows = [message_row("OK 123", ts=1)]
+    chat_neutral = json.loads(fish_bot.format_chat(
+        "中文", "", neutral_rows, {"@reader:example": "Alice"},
+        task="called", trigger=0, bot_user_id=USER,
+    ))
+    assert "reply_script" not in chat_neutral
+
+    ctx_simp = json.loads(fish_bot.format_context(
+        "中文", "", simp_rows, {"@reader:example": "玄晖allen"},
+        fish_bot.Call("auto", "请给 #1725 补一条留言"), [],
+    ))
+    assert ctx_simp["reply_script"].startswith("zh-Hans")
 
 
 
