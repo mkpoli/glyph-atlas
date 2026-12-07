@@ -120,7 +120,7 @@
   let localeSwitch = 0
   async function chooseLocale(tag) {
     const token = ++localeSwitch
-    await loadLocale(tag)
+    try { await loadLocale(tag) } catch { /* navigate anyway; SSR or next load will recover */ }
     if (token !== localeSwitch) return
     setLocale(tag); menu = false; goto(localize(delocalize(location.pathname).path, tag) + location.search, { noScroll: true, keepFocus: true })
   }

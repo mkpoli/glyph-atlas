@@ -6,3 +6,5 @@
   Cache-Control: public, max-age=31536000, immutable
 /fonts/drawn/*.woff2
   Cache-Control: public, max-age=31536000, immutable
+/locale-shards/*.json
+  Cache-Control: public, max-age=31536000, immutable

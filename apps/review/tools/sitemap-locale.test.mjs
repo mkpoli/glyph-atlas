@@ -29,6 +29,7 @@ plugin({
   },
 })
 
+mock.module('locale-shards', () => ({ SHARDS: {} }))
 const i18n = await import('../src/lib/i18n.svelte.js')
 mock.module('$lib/i18n.svelte.js', () => i18n)
 mock.module('$lib/sitemap.js', () => ({
