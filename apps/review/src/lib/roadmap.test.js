@@ -78,7 +78,7 @@ describe('roadmap stats', () => {
     expect(kaikan.editions[0].status).toBe('planned')
 
     const calligraphy = merged.find(s => s.key === 'calligraphy')
-    expect(calligraphy.works.every(w => w.credit == null)).toBe(true)
+    expect(calligraphy.works.filter(w => w.credit != null).map(w => [w.title, w.credit])).toEqual([['大般涅槃經', '老赵']])
 
     const corpora = merged.find(s => s.key === 'corpora')
     expect(corpora).toBeTruthy()

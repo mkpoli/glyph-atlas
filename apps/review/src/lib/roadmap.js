@@ -365,6 +365,8 @@ export const STAGES = [
     { title: '真草千字文', by: '智永', editions: [
       { edition: '墨拓智永書真草千文 冊', holder: NPM, href: commons('NPM-故帖000004 墨拓智永書真草千文 冊.pdf'), status: 'planned' },
       { edition: '宋拓智永真草千字文', holder: KNM, href: colbase('kyohaku/B%E7%94%B2338'), status: 'planned' }] },
+    { title: '大般涅槃經', credit: '老赵', editions: [
+      { edition: '隋代敦煌寫經楷書卷（F1982.2）', holder: 'Freer Gallery of Art', href: 'https://asia-archive.si.edu/object/F1982.2/', status: 'planned' }] },
     { title: '孔子廟堂碑', by: '虞世南', editions: [
       { edition: '宋搨夫子廟堂碑 冊', holder: NPM, href: commons('NPM-故帖000041 宋搨夫子廟堂碑 冊.pdf'), status: 'planned' },
       { edition: '虞世南孔子廟堂碑（日本書道學院，1944）', holder: NDL, href: ndl(1139431), status: 'planned' }] },
