@@ -14,25 +14,35 @@ type Json = any;
 export type Pointer = { pub: string; through_gen: number };
 const POINTER_HELD = 60_000, POINTER_EDGE_SECONDS = 60;
 const POINTER_EDGE = new Request('https://glyphatlas.org/_answers/v3/pointer.json');
-let pointer: { at: number; value: Pointer } | null = null;
+let pointer: { until: number; value: Pointer } | null = null;
 export async function currentPointer(env: Env, now?: number): Promise<Pointer> {
   const clock = now ?? Date.now();
-  if (pointer && clock - pointer.at < POINTER_HELD) return pointer.value;
-  let bytes = now === undefined && typeof caches !== 'undefined'
-    ? await caches.default.match(POINTER_EDGE).then(hit => hit?.arrayBuffer() ?? null).catch(() => null)
-    : null;
+  if (pointer && clock < pointer.until) return pointer.value;
+  const hit = now === undefined && typeof caches !== 'undefined'
+    ? await caches.default.match(POINTER_EDGE).catch(() => undefined)
+    : undefined;
+  let bytes: ArrayBuffer | null = hit ? await hit.arrayBuffer().catch(() => null) : null;
+  let until = clock + POINTER_HELD;
+  if (hit && bytes) {
+    const cachedAt = Number(hit.headers.get('x-cached-at'));
+    if (Number.isFinite(cachedAt)) until = Math.min(until, cachedAt + POINTER_HELD);
+    else {
+      const age = Number(hit.headers.get('age'));
+      if (Number.isFinite(age) && age > 0) until = Math.min(until, clock + Math.max(0, POINTER_HELD - age * 1000));
+    }
+  }
   if (!bytes) {
     const object = await env.MEDIA.get('v3/pointer.json');
     if (!object) throw new Error('v3/pointer.json is missing');
     bytes = await new Response(object.body).arrayBuffer();
     if (typeof caches !== 'undefined') {
       await caches.default.put(POINTER_EDGE, new Response(bytes, {
-        headers: { 'cache-control': `public, max-age=${POINTER_EDGE_SECONDS}` },
+        headers: { 'cache-control': `public, max-age=${POINTER_EDGE_SECONDS}`, 'x-cached-at': String(clock) },
       })).catch(() => {});
     }
   }
   const value = await new Response(new Response(bytes).body!.pipeThrough(new DecompressionStream('gzip'))).json() as Pointer;
-  if (!pointer || pointer.at <= clock) pointer = { at: clock, value };
+  if (!pointer || pointer.until <= clock) pointer = { until, value };
   return value;
 }
 

@@ -80,21 +80,11 @@ export async function setAvatar(env: Env, me: Viewer, source: string, request: R
 }
 
 /** An uploaded picture, which never changes under its name. */
-export async function avatar(env: Env, user: string, name: string, ext: AvatarExt = 'webp', ctx?: ExecutionContext): Promise<Response> {
-  const edge = new Request(`https://glyphatlas.org/_avatars/${encodeURIComponent(user)}/${encodeURIComponent(name)}.${ext}`);
-  if (typeof caches !== 'undefined') {
-    const hit = await caches.default.match(edge).catch(() => null);
-    if (hit) return hit;
-  }
+export async function avatar(env: Env, user: string, name: string, ext: AvatarExt = 'webp'): Promise<Response> {
   const object = await env.MEDIA.get(`avatars/${user}/${name}.${ext}`);
   if (!object) return new Response('Not found', { status: 404 });
-  const response = new Response(object.body, { headers: { 'content-type': EXT_TYPES[ext], 'cache-control': 'public, max-age=31536000, immutable',
+  return new Response(object.body, { headers: { 'content-type': EXT_TYPES[ext], 'cache-control': 'public, max-age=31536000, immutable',
     'x-content-type-options': 'nosniff' } });
-  if (typeof caches !== 'undefined') {
-    const put = caches.default.put(edge, response.clone()).catch(() => {});
-    if (ctx) ctx.waitUntil(put); else await put;
-  }
-  return response;
 }
 
 /** Where a user's picture is now, for a sister site to show beside their name. An anonymous or banned user,

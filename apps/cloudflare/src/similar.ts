@@ -17,26 +17,35 @@ export type Items = (env: Env, ids: number[]) => Promise<Json[]>;
 // The pointer changes only when a new revision is published; the edge and each isolate reread it after this long.
 const POINTER_SECONDS = 300, SHARD_EDGE_SECONDS = 86400, SHARDS_HELD = 32;
 const POINTER_EDGE = new Request('https://glyphatlas.org/_similar/current.json');
-let pointer: (Pointer & { read: number }) | null = null;
+let pointer: (Pointer & { until: number }) | null = null;
 const shards = new Map<string, Record<string, Entry>>();
 
 async function current(env: Env, ctx?: ExecutionContext): Promise<Pointer | null> {
-  if (pointer && Date.now() - pointer.read < POINTER_SECONDS * 1000) return pointer;
-  let value: Pointer | null = typeof caches !== 'undefined'
-    ? await caches.default.match(POINTER_EDGE).then(hit => hit ? hit.json<Pointer>() : null).catch(() => null)
-    : null;
+  const clock = Date.now();
+  if (pointer && clock < pointer.until) return pointer;
+  const hit = typeof caches !== 'undefined' ? await caches.default.match(POINTER_EDGE).catch(() => undefined) : undefined;
+  let value: Pointer | null = hit ? await hit.json<Pointer>().catch(() => null) : null;
+  let until = clock + POINTER_SECONDS * 1000;
+  if (hit && value) {
+    const cachedAt = Number(hit.headers.get('x-cached-at'));
+    if (Number.isFinite(cachedAt)) until = Math.min(until, cachedAt + POINTER_SECONDS * 1000);
+    else {
+      const age = Number(hit.headers.get('age'));
+      if (Number.isFinite(age) && age > 0) until = Math.min(until, clock + Math.max(0, POINTER_SECONDS * 1000 - age * 1000));
+    }
+  }
   if (!value) {
     const object = await env.MEDIA.get('similar/current.json');
     if (!object) return null;
     value = await object.json<Pointer>();
     if (typeof caches !== 'undefined') {
       const put = caches.default.put(POINTER_EDGE, Response.json(value, {
-        headers: { 'cache-control': `public, max-age=${POINTER_SECONDS}` },
+        headers: { 'cache-control': `public, max-age=${POINTER_SECONDS}`, 'x-cached-at': String(clock) },
       })).catch(() => {});
       if (ctx) ctx.waitUntil(put); else await put;
     }
   }
-  pointer = { ...value, read: Date.now() };
+  pointer = { ...value, until };
   return pointer;
 }
 
