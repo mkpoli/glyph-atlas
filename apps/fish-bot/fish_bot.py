@@ -5217,6 +5217,7 @@ ROADMAP_STAGES = ("dictionaries", "calligraphy", "collections", "miscellanies", 
 ROADMAP_OPEN_RIGHTS = (
     "publicdomain", "public domain", "creativecommons.org/publicdomain", "creativecommons.org/licenses/by",
     "rightsstatements.org/vocab/noc", "cc0", "pdm", "パブリックドメイン", "公有領域", "公有领域",
+    "dl.ndl.go.jp/ja/help_iiif", "dl.ndl.go.jp/en/help_iiif",
 )
 ROADMAP_RESTRICTED_RIGHTS = (
     "all-rights-reserved", "all rights reserved", "in-copyright", "rightsstatements.org/vocab/inc",
