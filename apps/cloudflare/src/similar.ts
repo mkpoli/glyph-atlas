@@ -14,21 +14,76 @@ type Pointer = { revision: string; shard_digits: number; id_format?: 'public' };
 /** Listing items for crops by integer id, in the order asked; a crop that has none is left out. */
 export type Items = (env: Env, ids: number[]) => Promise<Json[]>;
 
-// The pointer changes only when a new revision is published; an isolate rereads it after this long.
-const POINTER_SECONDS = 300;
-let pointer: (Pointer & { read: number }) | null = null;
+// The pointer changes only when a new revision is published; the edge and each isolate reread it after this long.
+const POINTER_SECONDS = 300, SHARD_EDGE_SECONDS = 86400, SHARDS_HELD = 32;
+const POINTER_EDGE = new Request('https://glyphatlas.org/_similar/current.json');
+let pointer: (Pointer & { until: number }) | null = null;
+const shards = new Map<string, Record<string, Entry>>();
 
-async function current(env: Env): Promise<Pointer | null> {
-  if (pointer && Date.now() - pointer.read < POINTER_SECONDS * 1000) return pointer;
-  const object = await env.MEDIA.get('similar/current.json');
-  if (!object) return null;
-  const value = await object.json<Pointer>();
-  pointer = { ...value, read: Date.now() };
+async function current(env: Env, ctx?: ExecutionContext): Promise<Pointer | null> {
+  const clock = Date.now();
+  if (pointer && clock < pointer.until) return pointer;
+  const hit = typeof caches !== 'undefined' ? await caches.default.match(POINTER_EDGE).catch(() => undefined) : undefined;
+  let value: Pointer | null = hit ? await hit.json<Pointer>().catch(() => null) : null;
+  let until = clock + POINTER_SECONDS * 1000;
+  if (hit && value) {
+    const cachedAt = Number(hit.headers.get('x-cached-at'));
+    if (Number.isFinite(cachedAt)) until = Math.min(until, cachedAt + POINTER_SECONDS * 1000);
+    else {
+      const age = Number(hit.headers.get('age'));
+      if (Number.isFinite(age) && age > 0) until = Math.min(until, clock + Math.max(0, POINTER_SECONDS * 1000 - age * 1000));
+    }
+  }
+  if (!value) {
+    const object = await env.MEDIA.get('similar/current.json');
+    if (!object) return null;
+    value = await object.json<Pointer>();
+    if (typeof caches !== 'undefined') {
+      const put = caches.default.put(POINTER_EDGE, Response.json(value, {
+        headers: { 'cache-control': `public, max-age=${POINTER_SECONDS}`, 'x-cached-at': String(clock) },
+      })).catch(() => {});
+      if (ctx) ctx.waitUntil(put); else await put;
+    }
+  }
+  pointer = { ...value, until };
   return pointer;
 }
 
 export function resetPointer() {
   pointer = null;
+  shards.clear();
+  if (typeof caches !== 'undefined' && typeof (caches.default as any).delete === 'function') {
+    void (caches.default as any).delete(POINTER_EDGE).catch(() => {});
+  }
+}
+
+async function readShard(env: Env, key: string, ctx?: ExecutionContext): Promise<Record<string, Entry> | null> {
+  if (shards.has(key)) {
+    const hit = shards.get(key)!;
+    shards.delete(key);
+    shards.set(key, hit);
+    return hit;
+  }
+  const edge = new Request(`https://glyphatlas.org/_similar/${key}`);
+  let bytes = typeof caches !== 'undefined'
+    ? await caches.default.match(edge).then(hit => hit?.arrayBuffer() ?? null).catch(() => null)
+    : null;
+  if (!bytes) {
+    const object = await env.MEDIA.get(key);
+    if (!object) return null;
+    bytes = await new Response(object.body).arrayBuffer();
+    if (typeof caches !== 'undefined') {
+      const put = caches.default.put(edge, new Response(bytes, {
+        headers: { 'cache-control': `public, max-age=${SHARD_EDGE_SECONDS}, immutable` },
+      })).catch(() => {});
+      if (ctx) ctx.waitUntil(put); else await put;
+    }
+  }
+  const shard = JSON.parse(await new Response(new Response(bytes).body!.pipeThrough(new DecompressionStream('gzip'))).text()) as Record<string, Entry>;
+  shards.delete(key);
+  shards.set(key, shard);
+  while (shards.size > SHARDS_HELD) shards.delete(shards.keys().next().value!);
+  return shard;
 }
 
 export async function shardOf(id: string, digits: number): Promise<string> {
@@ -50,13 +105,12 @@ export async function textIdOf(env: Env, crop: number): Promise<string | null> {
 /** Neighbour lists use public crop ids, or the original source id for an older publication. */
 export async function similarCrops(env: Env, crop: number | null, limit: number, items: Items, ctx?: ExecutionContext): Promise<Json> {
   const empty = { revision: null, similar: [], filed_differently: [] };
-  const at = await current(env);
+  const at = await current(env, ctx);
   if (!at) return empty;
   const id = crop === null ? null : at.id_format === 'public' ? publicId(crop) : await textIdOf(env, crop);
   if (id === null) return { ...empty, revision: at.revision };
-  const object = await env.MEDIA.get(`similar/${at.revision}/${await shardOf(id, at.shard_digits)}.json.gz`);
-  if (!object) return { ...empty, revision: at.revision };
-  const shard = JSON.parse(await new Response(object.body.pipeThrough(new DecompressionStream('gzip'))).text());
+  const shard = await readShard(env, `similar/${at.revision}/${await shardOf(id, at.shard_digits)}.json.gz`, ctx);
+  if (!shard) return { ...empty, revision: at.revision };
   const entry: Entry = shard[id] ?? {};
   const known = new Map<string, Json | null>();
   const similar = await resolveNeighbours(env, entry.similar ?? [], limit, items, known, undefined, ctx);

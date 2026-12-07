@@ -52,8 +52,8 @@ function settled(c: ClusterRow, row: Own | undefined) {
 const member = (crop: number, key: string | null, s: ReturnType<typeof settled>, tone: string | null, size: [number, number] | null) =>
   ({ id: publicId(crop), image: image(key), form: s.form, basis: s.basis, reported: s.issue, character: s.character, tone, image_size: size });
 
-// Content-named objects never change, so an isolate keeps the last few it read.
-const OBJECTS_HELD = 64;
+// Content-named objects never change, so the edge and each isolate keep the ones they read.
+const OBJECTS_HELD = 64, OBJECT_EDGE_SECONDS = 86400;
 const objects = new Map<string, Json>();
 async function object<T>(env: Env, key: string): Promise<T | null> {
   if (objects.has(key)) {
@@ -62,9 +62,21 @@ async function object<T>(env: Env, key: string): Promise<T | null> {
     objects.set(key, hit);
     return hit as T;
   }
-  const found = await env.MEDIA.get(key);
-  if (!found) return null;
-  const value = await new Response(found.body.pipeThrough(new DecompressionStream('gzip'))).json() as Json;
+  const edge = new Request(`https://glyphatlas.org/_forms/${key}`);
+  let bytes = typeof caches !== 'undefined'
+    ? await caches.default.match(edge).then(hit => hit?.arrayBuffer() ?? null).catch(() => null)
+    : null;
+  if (!bytes) {
+    const found = await env.MEDIA.get(key);
+    if (!found) return null;
+    bytes = await new Response(found.body).arrayBuffer();
+    if (typeof caches !== 'undefined') {
+      await caches.default.put(edge, new Response(bytes, {
+        headers: { 'cache-control': `public, max-age=${OBJECT_EDGE_SECONDS}, immutable` },
+      })).catch(() => {});
+    }
+  }
+  const value = await new Response(new Response(bytes).body!.pipeThrough(new DecompressionStream('gzip'))).json() as Json;
   objects.delete(key);
   objects.set(key, value);
   while (objects.size > OBJECTS_HELD) objects.delete(objects.keys().next().value!);
@@ -461,8 +473,10 @@ export const stateQuery = () => `SELECT s.loading,s.lists,(SELECT revision FROM 
   (SELECT max(seq) FROM form_decisions) AS decision,EXISTS(SELECT 1 FROM corpus_follow) AS following,
   (SELECT max(rowid) FROM ledger_submissions) AS ledger,(SELECT max(id) FROM events) AS event,
   (SELECT max(rowid) FROM imports) AS publication FROM form_state s WHERE s.id=0`;
-async function cached(url: URL, state: FormsState, key: string, read: () => Promise<Json | null>, ctx: ExecutionContext) {
-  const request = new Request(`${url.origin}/atlas/forms/cached/${key}?v=${encodeURIComponent(`${FORMS_SHAPE}:${state.lists}:${state.revision}:${state.decision ?? 0}`)}`);
+let heldCodes: { key: string; value: Json } | null = null;
+async function cached(url: URL, state: FormsState, key: string, read: () => Promise<Json | null>, ctx: ExecutionContext, byDecision = true) {
+  const version = byDecision ? `${FORMS_SHAPE}:${state.lists}:${state.revision}:${state.decision ?? 0}` : `${FORMS_SHAPE}:${state.lists}:${state.revision}`;
+  const request = new Request(`${url.origin}/atlas/forms/cached/${key}?v=${encodeURIComponent(version)}`);
   const hit = await caches.default.match(request);
   if (hit) return hit.json<Json>();
   const value = await read();
@@ -519,7 +533,11 @@ export async function formsRoute(env: Env, request: Request, path: string, q: UR
   if (path === '/atlas/forms/families')
     return (await cached(url, state, 'families', () => families(env), ctx)) ?? tools.fail(404, 'No clustering has been published.');
   if (path === '/atlas/forms/codes') {
-    const value = (await cached(url, state, 'codes', () => codes(env), ctx)) ?? tools.fail(404, 'No clustering has been published.');
+    const version = `${state.lists}:${state.revision ?? ''}`;
+    const value = heldCodes?.key === version
+      ? heldCodes.value
+      : (await cached(url, state, 'codes', () => codes(env), ctx, false)) ?? tools.fail(404, 'No clustering has been published.');
+    if (heldCodes?.key !== version) heldCodes = { key: version, value };
     // Every page asks for these; the browser keeps them a few minutes.
     return Response.json(value, { headers: { 'cache-control': 'public, max-age=300', 'x-content-type-options': 'nosniff' } });
   }
