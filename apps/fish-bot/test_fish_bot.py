@@ -5977,6 +5977,35 @@ def test_user_identity_database_seeds_resolves_and_updates_aliases(tmp_path):
     assert resolved == {"@qq_1:example": "Syzygy", "@tg_2:example": "Misura"}
 
 
+def test_followup_link_after_recent_issue_triggers_notice_and_draft_comment_keeps_reply(tmp_path):
+    # 1. Follow-up URL or volume note after a recently filed issue triggers _notice even when feedback=False.
+    bot, _, store = make_bot(tmp_path / "followup-issue", github=FakeGitHub())
+    store.add_issue("mkpoli/glyph-atlas", 1752, "Add 五侯鯖字海", "https://github.com/mkpoli/glyph-atlas/issues/1752", ROOM, "$orig")
+    bot.gemini.act_value = act("明白啦，多谢提醒！", feedback=False)
+    noticed = []
+    bot._notice = lambda room_id, event_id, prompt, *, direct=False: noticed.append((prompt, direct))
+    store.add_event("$fu1", ROOM, "@allen:example", fish_bot.now_ms(), "肥鱼 上面链接只是第一册 后面几册你可以类推", "m.text", backfilled=False)
+    bot.chat(ROOM, "$fu1", fish_bot.Call(mode="auto", prompt="上面链接只是第一册 后面几册你可以类推"), sender="@allen:example")
+    assert noticed == [("上面链接只是第一册 后面几册你可以类推", True)]
+
+    # 2. Commenting on an issue that ALREADY has the draft-pr label replies with decision.reply + comment URL
+    #    instead of the raw English "A draft was asked for already." message.
+    existing = fish_bot.IssueRef(1752, "Add 五侯鯖字海", ("draft-pr",), "https://github.com/mkpoli/glyph-atlas/issues/1752")
+    github = FakeGitHub(issues=[existing])
+    bot2, matrix2, store2 = make_bot(tmp_path / "draft-comment", github=github)
+    bot2.config = fish_bot.dataclasses.replace(bot2.config, draft_label="draft-pr")
+    dec = decision(
+        open=False, duplicate_of=1752,
+        comment="Update proposer credit to Kushim Jiang.",
+        reply="已把提議者改為 Kushim Jiang 補充到 #1752 囉！",
+    )
+    bot2._decide(ROOM, "$fu2", fish_bot.Call(mode="draft", prompt="提议者记Kushim Jiang吧", sender="@allen:example"), dec, [], {}, [existing])
+    assert len(github.commented) == 1
+    assert any("Kushim Jiang" in msg["body"] and "A draft was asked for already" not in msg["body"] for _, msg, _ in matrix2.sent)
+    assert store2.outcome("$fu2")[0] == "commented"
+
+
+
 
 
 
