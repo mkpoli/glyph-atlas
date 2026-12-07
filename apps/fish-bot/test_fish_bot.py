@@ -5959,6 +5959,9 @@ def test_user_identity_database_seeds_resolves_and_updates_aliases(tmp_path):
     assert store.canonical_name("♪ まくぽり ☆彡") == "mkpoli"
     syz = store.find_identity("github.com/syzygyyuan")
     assert syz is not None and syz["canonical"] == "Syzygy" and syz["github"] == "syzygyyuan"
+    assert syz["account_id"] == "e75fdfb0-fbeb-435b-8762-7b009c718a28"
+    assert store.find_identity("e75fdfb0-fbeb-435b-8762-7b009c718a28")["canonical"] == "Syzygy"
+    assert store.find_identity("雀師")["account_id"] == "c8983fcd-92f3-4474-891e-cd7a9325ef64"
 
     # Lookup tool supports list, lookup, and set (merging aliases and caller MXID).
     lookup = fish_bot.Lookup(FakeWeb(), None, store, owner="mkpoli")
