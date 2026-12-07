@@ -5,6 +5,14 @@
   import CopyValue from '../components/CopyValue.svelte'
   import { viewerLinks } from '../lib/iiifViewers.js'
   import { pageRecord, drawBox } from '../lib/pages.js'
+  import { character as fetchCharacter, cropPixels, request } from '../lib/client.js'
+  import {
+    buildBatchRequest,
+    editHasChanges,
+    handlePositions,
+    movePageBox,
+    resizePageBox,
+  } from '../lib/pageBatchEdit.js'
   import { t, localize } from '../lib/i18n.svelte.js'
   // A page with every box drawn over its photo: on the site, the published page and its crops, the
   // photo from the holder's IIIF image service or, for a page no service serves, the site's own
@@ -21,8 +29,84 @@
   let pageImg = $state(null)
   let stage = $state(null), list = $state(null), scale = $state(1), tx = $state(0), ty = $state(0), fitted = 1
   let drawing = $state(false), draft = $state(null), busy = $state(false), open = $state(null)
+  let editing = $state(false), selectedId = $state(null), edits = $state({}), saveProgress = $state(null)
   let drag = null, closed = false, generation = 0
   const MIN_BOX = 3
+
+  const unitById = id => data?.units?.find(u => u.id === id) ?? null
+  const effectiveBox = unit => (unit ? (edits[unit.id]?.box ?? unit.box) : null)
+  const effectiveChar = unit => (unit ? (edits[unit.id]?.character ?? unit.character ?? '') : '')
+  const isEdited = unit => Boolean(unit && editHasChanges(unit, edits[unit.id]))
+  const dirtyEntries = $derived(
+    data ? data.units.filter(u => editHasChanges(u, edits[u.id])).map(u => ({ unit: u, edit: edits[u.id] })) : []
+  )
+  const dirtyCount = $derived(dirtyEntries.length)
+  const selectedUnit = $derived(editing && selectedId ? unitById(selectedId) : null)
+  const selectedBox = $derived(selectedUnit ? effectiveBox(selectedUnit) : null)
+
+  function toggleEditing() {
+    if (!data?.units?.length) return
+    editing = !editing
+    if (editing) {
+      drawing = false
+      if (!selectedId && focus && unitById(focus)) selectedId = focus
+    } else {
+      selectedId = null
+    }
+  }
+
+  function updateEdit(unit, patch) {
+    const prev = edits[unit.id] ?? { box: unit.box ? { ...unit.box } : null, character: unit.character ?? '', badCrop: false }
+    const next = { ...prev, ...patch }
+    const copy = { ...edits }
+    if (editHasChanges(unit, next)) copy[unit.id] = next
+    else delete copy[unit.id]
+    edits = copy
+  }
+
+  function resetUnit(unit) {
+    if (!unit || !edits[unit.id]) return
+    const copy = { ...edits }
+    delete copy[unit.id]
+    edits = copy
+  }
+
+  function discardBatch() {
+    edits = {}
+    error = ''
+  }
+
+  async function saveBatch() {
+    const items = dirtyEntries
+    if (!items.length || busy) return
+    busy = true
+    error = ''
+    saveProgress = { done: 0, total: items.length }
+    let saved = 0
+    const failed = []
+    for (const { unit, edit } of items) {
+      try {
+        const detail = await fetchCharacter(unit.id)
+        const req = buildBatchRequest(detail, edit, cropPixels(detail))
+        if (req) {
+          await request(req.route, req.payload)
+          saved++
+        }
+        const copy = { ...edits }
+        delete copy[unit.id]
+        edits = copy
+      } catch (e) {
+        failed.push(`${unitLabel(unit)}: ${e.message}`)
+      }
+      saveProgress = { done: saveProgress.done + 1, total: items.length }
+    }
+    saveProgress = null
+    busy = false
+    if (failed.length) error = failed.join(' · ')
+    if (saved > 0) {
+      changed(t('pages.batch.saved', { count: saved }))
+    }
+  }
 
   async function loadPage(id, { keepView = false } = {}) {
     const current = ++generation
@@ -87,11 +171,37 @@
   function down(e) {
     if (e.button !== 0 || !data || busy) return
     stage.setPointerCapture(e.pointerId)
+    if (editing) {
+      const handle = e.target?.dataset?.handle
+      if (handle && selectedUnit && selectedBox) {
+        drag = { kind: 'resize', unit: selectedUnit, handle, start: point(e), origin: { ...selectedBox } }
+        return
+      }
+      const uid = e.target?.dataset?.unit
+      if (uid && uid === selectedId && selectedUnit && selectedBox) {
+        drag = { kind: 'move', unit: selectedUnit, start: point(e), origin: { ...selectedBox }, moved: false }
+        return
+      }
+    }
     if (drawing && data.drawable) { const start = point(e); drag = { kind: 'draw', start }; draft = rectangle(start, start) }
     else drag = { kind: 'pan', x: e.clientX, y: e.clientY, tx, ty, moved: false, target: e.target }
   }
   function move(e) {
     if (!drag) return
+    if (drag.kind === 'resize') {
+      const cur = point(e)
+      const next = resizePageBox(drag.origin, drag.handle, cur.x - drag.start.x, cur.y - drag.start.y, data.width, data.height)
+      updateEdit(drag.unit, { box: next })
+      return
+    }
+    if (drag.kind === 'move') {
+      const cur = point(e)
+      const dx = cur.x - drag.start.x, dy = cur.y - drag.start.y
+      if (Math.abs(dx) + Math.abs(dy) > 1) drag.moved = true
+      const next = movePageBox(drag.origin, dx, dy, data.width, data.height)
+      updateEdit(drag.unit, { box: next })
+      return
+    }
     if (drag.kind === 'draw') { draft = rectangle(drag.start, point(e)); return }
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y
     if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true
@@ -101,10 +211,17 @@
     const finished = drag
     drag = null
     if (!finished) return
+    if (finished.kind === 'resize' || finished.kind === 'move') return
     if (finished.kind === 'pan') {
-      // A click on a box without a drag opens it.
+      // A click on a box without a drag selects it in batch edit mode, or opens its inspector.
       const id = !finished.moved && finished.target?.dataset?.unit
-      if (id) choose(data.units.find(unit => unit.id === id))
+      if (id) {
+        const unit = unitById(id)
+        if (editing) selectedId = unit?.id ?? null
+        else choose(unit)
+      } else if (!finished.moved && editing) {
+        selectedId = null
+      }
       return
     }
     const box = draft
@@ -122,8 +239,21 @@
   // A box drawn here or proposed by the mark detector is named in the dialog; a box that came with
   // the dataset has its own reviewer.
   const onPage = unit => unit.manual || unit.detected
+  function centreUnit(unit) {
+    const box = effectiveBox(unit)
+    if (!stage || !box) return
+    const r = stage.getBoundingClientRect()
+    scale = Math.min(8, Math.max(fitted, Math.min(r.width, r.height) / (Math.max(box.w, box.h) * 10)))
+    tx = r.width / 2 - (box.x + box.w / 2) * scale
+    ty = r.height / 2 - (box.y + box.h / 2) * scale
+  }
   function choose(unit) {
     if (!unit) return
+    if (editing) {
+      selectedId = unit.id
+      centreUnit(unit)
+      return
+    }
     if (onPage(unit)) open = unit
     else inspect(unit.id, data.units.filter(item => item.character && !onPage(item)).map(item => ({ id: item.id })),
       (_id, result) => { if (result && data) loadPage(data.id, { keepView: true }) })
@@ -135,11 +265,23 @@
   }
   function keys(e) {
     if (!data || open || e.target.closest?.('input,textarea,select,dialog')) return
-    if (e.key === 'd' || e.key === 'D') { if (data.drawable) { drawing = !drawing; e.preventDefault() } }
+    if (e.key === 'e' || e.key === 'E') { if (data.units?.length) { toggleEditing(); e.preventDefault() } }
+    else if (e.key === 'd' || e.key === 'D') { if (data.drawable) { drawing = !drawing; if (drawing) editing = false; e.preventDefault() } }
+    else if (editing && selectedUnit && selectedBox && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+      const step = e.shiftKey ? 10 : 2
+      const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0
+      const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
+      updateEdit(selectedUnit, { box: movePageBox(selectedBox, dx, dy, data.width, data.height) })
+      e.preventDefault()
+    }
     else if (e.key === '+' || e.key === '=') { zoomCentre(1.25); e.preventDefault() }
     else if (e.key === '-') { zoomCentre(0.8); e.preventDefault() }
     else if (e.key === '0') { fit(); e.preventDefault() }
-    else if (e.key === 'Escape' && drag?.kind === 'draw') { drag = null; draft = null }
+    else if (e.key === 'Escape') {
+      if (drag?.kind === 'draw') { drag = null; draft = null }
+      else if (selectedId) selectedId = null
+      else if (editing && dirtyCount === 0) editing = false
+    }
   }
 
   // Registered by hand because the wheel has to be non-passive to keep the page from scrolling.
@@ -154,10 +296,10 @@
     closed = false
     if (id && initial?.id === id) {
       generation++
-      data = initial; drawing = false; thumbsReady = !initial.image_url
+      data = initial; drawing = false; editing = false; selectedId = null; edits = {}; thumbsReady = !initial.image_url
       tick().then(() => { if (!closed) { fit(); centreFocus() } })
     } else if (id) {
-      data = null; drawing = false; thumbsReady = false; loadPage(id)
+      data = null; drawing = false; editing = false; selectedId = null; edits = {}; thumbsReady = false; loadPage(id)
     }
   })
   // If the main page photo is already cached/loaded on hydrate, or stalled on an external IIIF server,
@@ -200,8 +342,19 @@
       <a class="quiet-link" href={data.document_id ? localize('/books/' + encodeURIComponent(data.document_id)) : localize('/books')}>← {t('books.back')}</a>
       <strong class="page-title">{data.document_title ?? data.document_id} · {t('pages.pageNumber', { number: data.seq + 1 })}</strong>
       <span class="toolbar-space"></span>
+      {#if data.units?.length}
+        <button class="draw-toggle" class:active={editing} aria-pressed={editing} onclick={toggleEditing}>
+          {editing ? t('pages.batch.on') : t('pages.batch.off')} <kbd>E</kbd>
+        </button>
+      {/if}
+      {#if editing && dirtyCount > 0}
+        <button class="batch-save" disabled={busy} onclick={saveBatch}>
+          {saveProgress ? t('pages.batch.saving', saveProgress) : t('pages.batch.save', { count: dirtyCount })}
+        </button>
+        <button class="batch-discard" disabled={busy} onclick={discardBatch}>{t('pages.batch.discard')}</button>
+      {/if}
       {#if data.drawable}
-        <button class="draw-toggle" class:active={drawing} aria-pressed={drawing} onclick={() => drawing = !drawing}
+        <button class="draw-toggle" class:active={drawing} aria-pressed={drawing} onclick={() => { drawing = !drawing; if (drawing) editing = false }}
                 title={t('pages.draw.hint')}>{drawing ? t('pages.draw.on') : t('pages.draw.off')} <kbd>D</kbd></button>
       {/if}
       <div class="zoom-controls">
@@ -231,27 +384,66 @@
           {#if data.image_url}<img bind:this={pageImg} src={data.image_url} alt={t('pages.photoAlt', { number: data.seq + 1 })} draggable="false" fetchpriority="high" decoding="async" onload={() => thumbsReady = true} onerror={() => thumbsReady = true} />{/if}
           <svg viewBox="0 0 {data.width} {data.height}" aria-hidden="true">
             {#each data.units as unit (unit.id)}
-              {#if unit.box}
-                <rect data-unit={unit.id} class="unit-box" class:manual={unit.manual || (unit.detected && !unit.proposed)} class:proposed={unit.proposed} class:unidentified={!unit.character}
-                      class:focused={unit.id === focus} x={unit.box.x} y={unit.box.y} width={unit.box.w} height={unit.box.h} vector-effect="non-scaling-stroke" />
+              {@const box = effectiveBox(unit)}
+              {#if box}
+                <rect data-unit={unit.id} class="unit-box"
+                      class:manual={unit.manual || (unit.detected && !unit.proposed)}
+                      class:proposed={unit.proposed}
+                      class:unidentified={!effectiveChar(unit)}
+                      class:focused={unit.id === focus}
+                      class:edited={isEdited(unit)}
+                      class:bad-crop={Boolean(edits[unit.id]?.badCrop)}
+                      class:selected={editing && unit.id === selectedId}
+                      x={box.x} y={box.y} width={box.w} height={box.h} vector-effect="non-scaling-stroke" />
               {/if}
             {/each}
+            {#if editing && selectedUnit && selectedBox}
+              {@const r = Math.max(4, 5.5 / scale)}
+              {#each handlePositions(selectedBox) as h (h.name)}
+                <rect data-handle={h.name} class="resize-handle handle-{h.name}"
+                      x={h.x - r} y={h.y - r} width={r * 2} height={r * 2} vector-effect="non-scaling-stroke" />
+              {/each}
+            {/if}
             {#if draft}<rect class="draft-box" x={draft.x} y={draft.y} width={draft.w} height={draft.h} vector-effect="non-scaling-stroke" />{/if}
           </svg>
         </div>
         {#if !data.image_url}<p class="stage-status">{t('pages.photoMissing')}</p>{/if}
-        {#if busy}<p class="stage-status" role="status">{t('common.saving')}</p>{/if}
+        {#if busy}<p class="stage-status" role="status">{saveProgress ? t('pages.batch.saving', saveProgress) : t('common.saving')}</p>{/if}
       </div>
       <aside class="page-boxes" bind:this={list}>
         <h2>{t('pages.boxes.count', { count: data.units.length })}{#if proposedCount}<span class="proposed-count">{t('pages.boxes.proposed', { count: proposedCount })}</span>{/if}</h2>
+        {#if editing && selectedUnit && selectedBox}
+          <div class="batch-panel">
+            <label class="batch-field">
+              <span>{t('pages.batch.character')}</span>
+              <input type="text" value={effectiveChar(selectedUnit)}
+                     oninput={e => updateEdit(selectedUnit, { character: e.currentTarget.value })} />
+            </label>
+            <div class="batch-coords">{selectedBox.x}, {selectedBox.y} · {selectedBox.w}×{selectedBox.h}</div>
+            <div class="batch-actions">
+              <button class="batch-flag" class:active={Boolean(edits[selectedUnit.id]?.badCrop)}
+                      aria-pressed={Boolean(edits[selectedUnit.id]?.badCrop)}
+                      onclick={() => updateEdit(selectedUnit, { badCrop: !edits[selectedUnit.id]?.badCrop })}>
+                {t('pages.batch.badCrop')}
+              </button>
+              <button class="batch-reset" disabled={!isEdited(selectedUnit)} onclick={() => resetUnit(selectedUnit)}>
+                {t('pages.batch.reset')}
+              </button>
+            </div>
+          </div>
+        {/if}
         {#if data.drawable}<p class="page-note">{t('pages.draw.hint')}</p>{/if}
         {#if data.units.length}
           <ul>
             {#each data.units as unit (unit.id)}
-              <li><button onclick={() => choose(unit)} class:manual={onPage(unit) && !unit.proposed} class:proposed={unit.proposed} class:focused={unit.id === focus}>
+              <li><button onclick={() => choose(unit)}
+                          class:manual={onPage(unit) && !unit.proposed}
+                          class:proposed={unit.proposed}
+                          class:focused={unit.id === focus || (editing && unit.id === selectedId)}
+                          class:edited={isEdited(unit)}>
                 <span class="box-glyph" style:background={unit.tone ?? undefined}>{#if unit.image && thumbsReady}<img src={unit.image} alt="" loading="lazy" decoding="async" fetchpriority="low" />{:else if !unit.image && unit.character}<ReferenceGlyph char={unit.character} code_point={unit.code_point ?? ''} size="sm" />{:else if !unit.image}<span class="box-none">?</span>{/if}</span>
-                <span class="box-name">{unitLabel(unit)}</span>
-                <small>{origin(unit)}</small>
+                <span class="box-name">{edits[unit.id]?.character?.trim() || unitLabel(unit)}</span>
+                <small>{isEdited(unit) ? t('pages.batch.modified') : origin(unit)}</small>
               </button></li>
             {/each}
           </ul>
@@ -278,6 +470,8 @@
   .draw-toggle{display:flex;align-items:center;gap:10px;font-size:12px;padding:8px 14px}
   .draw-toggle.active{background:var(--accent-solid);border-color:var(--accent-solid);color:var(--on-color)}
   .draw-toggle kbd{font:inherit;font-size:10px;border:1px solid currentColor;border-radius:3px;padding:1px 5px;opacity:.7}
+  .batch-save{font-size:12px;padding:8px 14px;background:var(--accent-solid);border-color:var(--accent-solid);color:var(--on-color);font-weight:500}
+  .batch-discard{font-size:12px;padding:8px 12px}
   .zoom-controls{display:flex}
   .zoom-controls button{font-size:12px;padding:7px 11px;border-radius:0;min-width:36px;font-variant-numeric:tabular-nums}
   .zoom-controls button:first-child{border-radius:6px 0 0 6px}
@@ -297,9 +491,25 @@
   .unit-box.unidentified{stroke-dasharray:5 3}
   .unit-box.focused{fill:light-dark(#6356e533, #6356e533);stroke:var(--accent-solid);stroke-width:3}
   .unit-box.proposed{fill:light-dark(#0e8a7a2e, #0e8a7a2e);stroke:light-dark(#0e8a7a, #0e8a7a);stroke-width:2.5;stroke-dasharray:3 2}
+  .unit-box.edited{fill:light-dark(#0e8a7a29, #0e8a7a29);stroke:light-dark(#0e8a7a, #0e8a7a);stroke-width:2.5}
+  .unit-box.bad-crop{fill:light-dark(#d9302526, #d9302526);stroke:light-dark(#d93025, #d93025);stroke-dasharray:4 2}
+  .unit-box.selected{fill:light-dark(#6356e533, #6356e533);stroke:var(--accent-solid);stroke-width:3;cursor:move}
+  .resize-handle{fill:#fff;stroke:var(--accent-solid);stroke-width:2}
+  .handle-nw,.handle-se{cursor:nwse-resize}
+  .handle-ne,.handle-sw{cursor:nesw-resize}
+  .handle-n,.handle-s{cursor:ns-resize}
+  .handle-e,.handle-w{cursor:ew-resize}
   .page-stage.drawing .unit-box{pointer-events:none}
   .draft-box{fill:light-dark(#6356e526, #6356e526);stroke:var(--accent-solid);stroke-width:2;stroke-dasharray:4 3}
   .stage-status{position:absolute;left:12px;bottom:12px;background:var(--toast-surface);color:var(--on-color);border-radius:20px;padding:6px 14px;font-size:12px}
+  .batch-panel{display:grid;gap:8px;padding:10px;margin:8px 0 4px;border:1px solid var(--line);border-radius:8px;background:var(--surface-badge)}
+  .batch-field{display:grid;gap:4px;font-size:11px;color:var(--muted)}
+  .batch-field input{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font-size:15px}
+  .batch-coords{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .batch-actions{display:flex;gap:6px}
+  .batch-actions button{flex:1;font-size:11px;padding:6px 8px}
+  .batch-flag.active{background:light-dark(#d93025, #e05246);border-color:transparent;color:#fff}
+  .page-boxes li button.edited small{color:light-dark(#0e8a7a, #3ec4b2);font-weight:600}
   .page-note{font-size:12px;color:var(--muted)}
   .page-note.missing{padding:40px;text-align:center}
   .page-boxes{overflow:auto;border-left:1px solid var(--line);padding-left:16px}
