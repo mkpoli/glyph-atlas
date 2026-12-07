@@ -42,6 +42,8 @@ def test_descriptors_live_in_one_store(media):
     directory = images.cache_root() / "display-crops"
     assert (directory / "descriptors.sqlite").is_file()
     assert not list(directory.rglob("*.json"))
+    spec = cache.descriptor(key(url))
+    assert spec["box"] == [10, 20, 30, 50]
     assert cache.materialize(key(url)).is_file()
 
 

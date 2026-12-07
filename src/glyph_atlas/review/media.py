@@ -139,6 +139,10 @@ class MediaCache:
             return legacy.read_text()
         raise FileNotFoundError(f"unknown display crop: {key}")
 
+    def descriptor(self, key):
+        """Return the parsed descriptor dict for `key` from SQLite (or legacy `.json` fallback)."""
+        return json.loads(self._descriptor(key))
+
     def materialize(self, key):
         if not re.fullmatch(r"[0-9a-f]{64}", key):
             raise FileNotFoundError("unknown display crop")
