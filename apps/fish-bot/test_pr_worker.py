@@ -562,7 +562,7 @@ def test_claude_sandbox_flags_and_forbidden_agent_configs(site, tmp_path):
     inner.mkdir()
     worktree = tmp_path / "wt"
     worktree.mkdir()
-    cfg = w.dataclasses.replace(config, claude=fake_claude, backends=("claude",))
+    cfg = w.dataclasses.replace(config, claude=fake_claude, backends=("claude",), network=False)
     cmd = w.claude_sandbox(cfg, worktree, "hello", inner)
     assert "--disallowedTools" in cmd and "WebFetch,WebSearch" in cmd
     assert "DISABLE_AUTOUPDATER" in cmd and "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC" in cmd
@@ -615,5 +615,35 @@ def test_effort_tiering_and_declined_uncount(tmp_path):
     assert worker._made().get(w.this_week()) == 1
     worker._uncount()
     assert worker._made().get(w.this_week()) == 0
+
+
+def test_sandbox_enables_network_and_mounts_browsers(tmp_path):
+    browsers = tmp_path / "browsers"
+    browsers.mkdir()
+    codex = tmp_path / "codex"
+    codex.write_text("#!/bin/sh\n", encoding="utf-8")
+    claude = tmp_path / "claude"
+    claude.write_text("#!/bin/sh\n", encoding="utf-8")
+    cfg = w.Config(
+        repos=(w.Repo("mkpoli/glyph-atlas", tmp_path),),
+        worktrees=tmp_path / "wt",
+        state=tmp_path / "state",
+        codex=codex,
+        codex_home=tmp_path / "codex-home",
+        claude=claude,
+        network=True,
+        browsers=browsers,
+    )
+    cmd = w.sandbox(cfg, tmp_path / "work", "prompt")
+    assert "sandbox_workspace_write.network_access=true" in cmd
+    assert w.BOX_BROWSERS in cmd
+    assert "PLAYWRIGHT_BROWSERS_PATH" in cmd
+    ccmd = w.claude_sandbox(cfg, tmp_path / "work", "prompt", tmp_path / "inner")
+    assert "--disallowedTools" not in ccmd
+    assert w.BOX_BROWSERS in ccmd
+    offline_cfg = w.dataclasses.replace(cfg, network=False, browsers=None)
+    assert "sandbox_workspace_write.network_access=true" not in w.sandbox(offline_cfg, tmp_path / "work", "prompt")
+    assert "--disallowedTools" in w.claude_sandbox(offline_cfg, tmp_path / "work", "prompt", tmp_path / "inner")
+
 
 
