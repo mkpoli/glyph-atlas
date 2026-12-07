@@ -176,6 +176,7 @@
   "books.empty": "典籍はまだありません",
   "books.explore": "字形を閲覧",
   "books.export": "索引",
+  "books.export.all": "全典籍索引",
   "books.export.json": "JSON索引をダウンロード",
   "books.export.tsv": "TSV索引をダウンロード",
   "books.find": "書名・所蔵者・請求記号・年代で探す",

@@ -177,6 +177,7 @@
   "books.empty": "書未ダ無シ",
   "books.explore": "觀字形",
   "books.export": "索引",
+  "books.export.all": "全書索引",
   "books.export.json": "載JSON索引",
   "books.export.tsv": "載TSV索引",
   "books.find": "以書名・藏者・請求記號尋之",

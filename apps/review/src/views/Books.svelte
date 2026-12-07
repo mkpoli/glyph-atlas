@@ -26,6 +26,15 @@
   let activeGenre = $state(''), order = $state('count'), reversed = $state(false)
   let collapsedGenres = $state(new Set()), corpusLimits = $state({})
   let answered = 0, closed = false, timer
+  let atlasExport = $state(null)
+
+  const formatSize = bytes => {
+    if (!Number.isFinite(bytes) || bytes <= 0) return ''
+    const mib = bytes / (1024 * 1024)
+    return mib >= 10 ? `${mib.toFixed(0)} MiB` : `${mib.toFixed(1)} MiB`
+  }
+  const atlasFile = kind => atlasExport?.files?.find(f => f.kind === kind) ?? null
+  const atlasHref = file => `/atlas/datasets/atlas/${encodeURIComponent(atlasExport.latest)}/${encodeURIComponent(file.name)}`
 
   const titles = $derived(new Intl.Collator(locale(), { numeric: true }))
   const query = $derived(find.trim())
@@ -110,7 +119,12 @@
   onMount(() => {
     seen = asked
     if (!first) load()
-    return () => { closed = true; clearTimeout(timer) }
+    const controller = new AbortController()
+    fetch('/atlas/datasets/index.json', { signal: controller.signal, headers: { accept: 'application/json' } })
+      .then(r => r.ok ? r.json() : null)
+      .then(data => { if (!closed && data?.datasets?.atlas?.latest) atlasExport = data.datasets.atlas })
+      .catch(() => {})
+    return () => { closed = true; clearTimeout(timer); controller.abort() }
   })
 </script>
 
@@ -119,6 +133,21 @@
     <div class="books-title-row">
       <h1>{t('books.heading')}</h1>
       <div class="books-title-links">
+        {#if atlasExport}
+          {@const tsv = atlasFile('tsv')}
+          {@const pq = atlasFile('parquet')}
+          {#if tsv || pq}
+            <span class="atlas-export-group">
+              <span class="atlas-export-label">{t('books.export.all')}</span>
+              {#if tsv}
+                <a class="export-pill" href={atlasHref(tsv)} download rel="nofollow" title={`${t('books.export.all')} · ${atlasExport.latest} (${formatSize(tsv.bytes)})`}>TSV.gz</a>
+              {/if}
+              {#if pq}
+                <a class="export-pill" href={atlasHref(pq)} download rel="nofollow" title={`${t('books.export.all')} · ${atlasExport.latest} (${formatSize(pq.bytes)})`}>Parquet</a>
+              {/if}
+            </span>
+          {/if}
+        {/if}
         <a class="books-roadmap-link" href={localize('/stemma')}>{t('stemma.title')} →</a>
         <a class="books-roadmap-link" href={localize('/roadmap')}>{t('roadmap.title')} →</a>
       </div>
@@ -312,6 +341,8 @@
   .books{padding-bottom:48px}
   .books-head{display:grid;gap:10px;margin-bottom:18px}
   .books-title-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .atlas-export-group{display:inline-flex;align-items:center;gap:5px}
+  .atlas-export-label{font-size:11px;color:var(--muted)}
   .books-title-links{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
   .books-head h1{font-size:28px;font-weight:500;letter-spacing:-.6px;margin:0}
   .books-roadmap-link{font-size:13px;color:var(--accent);text-decoration:none}

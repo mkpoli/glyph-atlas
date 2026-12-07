@@ -176,6 +176,7 @@
   "books.empty": "No books yet",
   "books.explore": "Browse crops",
   "books.export": "Index",
+  "books.export.all": "Full index",
   "books.export.json": "Download JSON index",
   "books.export.tsv": "Download TSV index",
   "books.find": "Find a book by title, holder, shelfmark or date",
