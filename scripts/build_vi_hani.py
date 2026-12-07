@@ -50,7 +50,12 @@ KEEP = {"CODH", "U", "Unicode", "HI", "Lab", "Minna", "de", "Honkoku", "JSON", "
         "Cloudflare", "Web", "Analytics", "Email", "Service", "GitHub", "Google", "Discord", "LINE", "Kakao", "IP", "cookie",
         "mkpoli", "mkpo", "li", "anon", "a", "b", "c", "HuTime", "hutime", "ap", "MB", "Glyph", "Atlas", "CSL", "web", "JavaScript", "IIIF", "Curation", "Viewer", "Universal", "Manifest",
         "Element", "Matrix", "matrix", "glyphatlas", "contact", "Vultr", "IRC", "Libera", "Chat", "Telegram", "QQ", "issue", "pull", "request",
-        "Noto", "Sans", "CJK", "JP", "Plangothic", "SIL", "OFL", "KanjiVG", "Hugging", "Face", "tar", "gz", "Parquet", "Kaggle"}
+        "Noto", "Sans", "CJK", "JP", "Plangothic", "SIL", "OFL", "KanjiVG", "Hugging", "Face", "tar", "gz", "Parquet", "Kaggle",
+        "A", "Ainu", "atlas", "Bot", "bot", "character", "CJKVI", "CNS", "drawn", "families", "fish", "forms", "GB", "glyph", "grapheme",
+        "graphemes", "han", "has", "HDIC", "hentaigana", "HNG", "ids", "IRG", "IVD", "IVS", "JIS", "Joho", "Kokatsuji",
+        "kSEAL", "kZVariant", "len", "manifest", "MCJK", "Misura", "MJ", "Moji", "My", "gish", "NDL", "NFC", "OIDC", "one",
+        "PUA", "py", "Python", "roadmap", "Ruiju", "rulings", "shape", "shinjitai", "src", "SvelteKit", "ties", "Top", "TSV", "tsv",
+        "two", "UCS", "UCV", "Unihan", "URL", "Wikidata", "Workshop", "y", "yaml", "Yitizi"}
 
 KAIKKI = "https://kaikki.org/dictionary/Vietnamese/kaikki.org-dictionary-Vietnamese.jsonl"
 UNIHAN = "https://www.unicode.org/Public/18.0.0/ucd/Unihan.zip"
@@ -64,7 +69,7 @@ HAN = r"㐀-䶿一-鿿豈-﫿\U00020000-\U0003ffff"
 # What joins Han text the way a Han character does: the description operators, ？ and full-width marks.
 HANLIKE = HAN + "⿰-⿿㇯〾？，。：；、"
 VIETNAMESE = "A-Za-zÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝàáâãèéêìíòóôõùúýĂăĐđĨĩŨũƠơƯưẠ-ỹ"
-WORD = re.compile(rf"\{{\w+\}}|[{VIETNAMESE}]+")
+WORD = re.compile(rf"\{{\w+\}}|U\+[0-9A-Fa-f]+|[{VIETNAMESE}]+")
 
 
 HEADER = ["word", "hannom", "source", "note"]
@@ -97,7 +102,7 @@ def spell(text: str, table: dict[str, str], missing: set[str], used: set[str] | 
     for match in WORD.finditer(text):
         token = match.group()
         between = text[at:match.start()]
-        convertible = not token.startswith("{") and token not in KEEP
+        convertible = not token.startswith("{") and not token.startswith("U+") and token not in KEEP
         if convertible and between == " " and pieces and isinstance(pieces[-1], list):
             pieces[-1].append(token)
         else:
@@ -220,7 +225,8 @@ def font(catalogue: dict) -> None:
     from fontTools.ttLib import TTFont
 
     text = "".join(v for v in catalogue.values() if isinstance(v, str)) + LOCALE["name"]
-    wanted = sorted({ord(c) for c in text if ord(c) >= 0x20000})
+    # Supplementary CJK ideographs only; Unicode 18.0 Small Seal (U+3D000+) uses its own font.
+    wanted = sorted({ord(c) for c in text if 0x20000 <= ord(c) < 0x3D000})
     if not wanted:
         raise SystemExit("The catalogue has no character for the webfont to draw")
     parts, covered = [], set()

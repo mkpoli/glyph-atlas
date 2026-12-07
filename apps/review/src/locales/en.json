@@ -1556,7 +1556,6 @@
   "roadmap.stats.stageProgress": "{published} / {total} editions · {works} works",
   "roadmap.stats.summary": "Roadmap progress summary",
   "roadmap.stats.works": "Works covered",
-  "roadmap.stats.worksBreakdown": "{underway} under way · {planned} planned",
   "roadmap.status": "Status",
   "roadmap.status.planned": "Planned",
   "roadmap.status.published": "Published",
