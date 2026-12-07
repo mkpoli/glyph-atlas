@@ -360,16 +360,14 @@ const filterStyleIndices = (f: Filter): number[] | null => {
   return s ? s.map(g => STYLE_GROUP_INDEX[g]) : null;
 };
 type Row = { char: number | null; book: number; production: number | null; category: number | null; style?: StyleGroup | null; state: number; quiz: number };
-const matches = (f: Filter, r: Row) => {
-  const bs = filterBooks(f);
-  const st = filterStyles(f);
-  return (f.chars === null || (r.char !== null && f.chars.has(r.char))) && (!f.named || (r.char ?? -1) !== -1)
-    && (bs === null || bs.has(r.book)) && (f.category === null || (r.category ?? -1) === f.category)
-    && (f.excludeCategory == null || (r.category ?? -1) !== f.excludeCategory)
-    && (st === null || r.style == null || st.includes(r.style))
-    && (f.state === null || r.state === f.state) && (f.withheld || r.quiz === 1)
-    && (f.productions === null || f.productions.has(r.production ?? -1));
-};
+const matches = (f: Filter, r: Row) =>
+  (f.chars === null || (r.char !== null && f.chars.has(r.char))) && (!f.named || (r.char ?? -1) !== -1)
+  && (f.books !== undefined ? (f.books === null || f.books.has(r.book)) : (f.book === null || r.book === f.book))
+  && (f.category === null || (r.category ?? -1) === f.category)
+  && (f.excludeCategory == null || (r.category ?? -1) !== f.excludeCategory)
+  && (f.styles ? (r.style == null || f.styles.has(r.style)) : (!f.style || r.style == null || r.style === f.style))
+  && (f.state === null || r.state === f.state) && (f.withheld || r.quiz === 1)
+  && (f.productions === null || f.productions.has(r.production ?? -1));
 
 // A filter's conditions on the crops columns, beside the index range a listing reads.
 function conditions(f: Filter, skip: { chars?: boolean; book?: boolean; category?: boolean; style?: boolean } = {}, column = (name: string) => name) {
@@ -698,13 +696,14 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   const kept = listingKey ? await caches.default.match(listingKey) : undefined;
   if (kept) { timing.step('listing-hit'); return await kept.json(); }
   // The productions are read beside the counts; a count naming one the isolate does not hold reads them again.
-  const [{ cells, chars }, held, known] = await Promise.all([collectedCounts(env, version, timing), codeNames(env),
+  const [{ cells, chars, meta }, held, known] = await Promise.all([collectedCounts(env, version, timing), codeNames(env),
     timing.beside('productions', productionKeys(env))]);
-  const keys = cells.some(c => !known.has(c.production))
-    ? await timing.beside('productions-again', productionKeys(env, cells.map(c => c.production))) : known;
+  const missingProductions = [...meta.productions].some(p => !known.has(p));
+  const keys = missingProductions
+    ? await timing.beside('productions-again', productionKeys(env, meta.productions)) : known;
   // A publication may add a code the isolate does not hold yet: the table is read again, once.
-  const names = cells.some(c => !held.has(`state:${c.state}`) || (c.category !== null && c.category !== -1 && !held.has(`category:${c.category}`)))
-    ? await timing.beside('codes-again', codeNames(env, true)) : held;
+  const missingCodes = [...meta.states].some(s => !held.has(`state:${s}`)) || [...meta.categories].some(cat => !held.has(`category:${cat}`));
+  const names = missingCodes ? await timing.beside('codes-again', codeNames(env, true)) : held;
   timing.step('counts');
   const code = (field: string, key: string) => {
     for (const [k, v] of names) if (v === key && k.startsWith(field + ':')) return Number(k.slice(field.length + 1));
@@ -719,7 +718,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   // it under another among them, lists the family it is a member of; a small seal character's lists that
   // character alone. A family is as the tables stand, whatever graphemes the publication counted its
   // characters under (`familyQuery`). A name the site holds no crop of names none.
-  const byText = new Map([...chars].map(([id, info]) => [info.text, id]));
+  let byText: Map<string, number> | null = null;
   let named: Set<number> | null = null, written: Set<number> | null = null;
   const narrow = (ids: Iterable<number>) => { const next = new Set(ids); named = named === null ? next : new Set([...named].filter(id => next.has(id))); };
   if (members) narrow(members.ids);
@@ -733,6 +732,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
     narrow(family);
   }
   for (const value of [character, searched]) if (value) {
+    byText ??= new Map([...chars].map(([id, info]) => [info.text, id]));
     const id = byText.get(value) ?? (await env.ATLAS.prepare(graphemeQuery()).bind(value).first<{ id: number }>())?.id;
     const ids = id === undefined ? [] : [id];
     narrow(ids);
@@ -783,9 +783,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   const exclude = new Set<number>(own.filter(row => !inRound || (row.char !== null && inRound.has(row.char))).map(row => row.id));
   const wantsRows = limit > 0;
   // The review priorities a crop may hold (`review_priority` gives 0 to 2), and any other a count names.
-  const prioritySet = new Set([0, 1, 2]);
-  for (const c of cells) if (c.priority !== null) prioritySet.add(c.priority);
-  const priorities = [...prioritySet].sort((a, b) => a - b);
+  const priorities = meta.priorities;
   let stages: Stage[], total: number | null, reportedCount = 0;
   let bookCorpusStyles: Record<StyleGroup, number> | null | undefined = undefined;
   if (flaggedView) {
@@ -892,13 +890,16 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   items = items.filter(item => item.origin !== 'corpus' || item.proxyable);
   // How many withheld crops browsing left out, of a character, a book or a family where one is named;
   // with a script or a state chosen the count is not known.
-  const withheldCount = !review && !withheld && !rawGroup && stateParam === 'all'
-    ? listedCount({ chars: named, book, books, category: null, styles, state: null, withheld: true, productions, named: false })
-      - listedCount({ chars: named, book, books, category: null, styles, state: null, withheld: false, productions, named: false })
-    : null;
+  let withheldCount: number | null = null;
+  if (!review && !withheld && !rawGroup && stateParam === 'all') {
+    const withheldFilter: Filter = { chars: named, book, books, category: null, styles, state: null, withheld: true, productions, named: false };
+    let hidden = 0;
+    for (const c of cells) if (c.quiz !== 1 && matches(withheldFilter, c)) hidden += c.n;
+    withheldCount = hidden;
+  }
   // Counts by style group for the current browse filter (excluding style itself), when the publication carries them.
   let styleCounts: Record<StyleGroup, number> | null = null;
-  if (!review && cells.every(c => c.style !== null) && bookCorpusStyles !== null) {
+  if (!review && meta.hasStyles && bookCorpusStyles !== null) {
     const byStyle = emptyStyles();
     const unstyled: Filter = { ...filter, style: null, styles: null, state: flaggedView ? null : wantedState };
     for (const c of cells) {
@@ -974,10 +975,12 @@ async function countFacets(env: Env, { cells, chars, glyphs, own, counted, state
     const entry = documents.get(book) ?? { id: '', title: null, ...empty() };
     entry.total += n; entry[state] += n; documents.set(book, entry);
   };
-  const stored = new Map<string, { char: number; book: number | null; state: StateName; n: number }>();
+  const stateIdx: Record<StateName, number> = { pending: 0, seen: 1, flagged: 2, checked: 3, hard: 4, skipped: 5 };
+  const storedKey = (char: number, book: number | null, state: StateName) => (char + 1) * 0x1000000 + ((book ?? -1) + 1) * 8 + stateIdx[state];
+  const stored = new Map<number, { char: number; book: number | null; state: StateName; n: number }>();
   for (const c of cells) {
     if (!matches(counted, c)) continue;
-    const state = stateOf.get(c.state) ?? 'pending', book = review ? null : c.book, key = `${c.char}:${book}:${state}`;
+    const state = stateOf.get(c.state) ?? 'pending', book = review ? null : c.book, key = storedKey(c.char, book, state);
     const found = stored.get(key);
     if (found) found.n += c.n; else stored.set(key, { char: c.char, book, state, n: c.n });
   }
@@ -986,20 +989,28 @@ async function countFacets(env: Env, { cells, chars, glyphs, own, counted, state
   for (const [key, n] of skipped) {
     const [kind, char] = key.split(':').map(Number);
     if (kind !== 0) continue;
-    const pending = stored.get(`${char}:null:pending`), moved = Math.min(n, pending?.n ?? 0);
+    const pending = stored.get(storedKey(char, null, 'pending')), moved = Math.min(n, pending?.n ?? 0);
     if (!moved) continue;
     pending!.n -= moved;
-    const target = stored.get(`${char}:null:skipped`) ?? { char, book: null, state: 'skipped' as StateName, n: 0 };
-    target.n += moved; stored.set(`${char}:null:skipped`, target);
+    const skey = storedKey(char, null, 'skipped');
+    const target = stored.get(skey) ?? { char, book: null, state: 'skipped' as StateName, n: 0 };
+    target.n += moved; stored.set(skey, target);
   }
   for (const row of stored.values()) if (row.n > 0) add(row.char, row.state, row.n, row.book);
   if (glyphs) {
     const pending = new Map<number, number>();
     for (const c of glyphs.cells) {
-      const found = glyphs.chars.get(c.char);
-      if (excludeGroup && found && categoryOf(found.text) === excludeGroup) continue;
-      if (c.state === 0 && matches({ ...counted, state: null, excludeCategory: null }, { ...c, book: -1, category: null }))
-        pending.set(c.char, (pending.get(c.char) ?? 0) + c.n);
+      if (c.state !== 0) continue;
+      if (counted.chars !== null && !counted.chars.has(c.char)) continue;
+      if (counted.named && c.char === -1) continue;
+      if (!counted.withheld && c.quiz !== 1) continue;
+      if (counted.productions !== null && !counted.productions.has(c.production ?? -1)) continue;
+      if (counted.styles ? (c.style != null && !counted.styles.has(c.style)) : (counted.style && c.style != null && c.style !== counted.style)) continue;
+      if (excludeGroup) {
+        const found = glyphs.chars.get(c.char);
+        if (found && categoryOf(found.text) === excludeGroup) continue;
+      }
+      pending.set(c.char, (pending.get(c.char) ?? 0) + c.n);
     }
     for (const [char, n] of pending) {
       const moved = Math.min(skipped.get(`1:${char}`) ?? 0, n);
