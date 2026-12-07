@@ -2237,7 +2237,7 @@ def test_a_called_turn_looks_something_up_before_it_answers(tmp_path, monkeypatc
                     bot_user_id=USER, lookup=lookup, on_step=lambda: steps.append(1))
     assert act.say == ("It is a script.",) and steps == [1] and web.queries == ["Tangut script"]
     assert [tool["name"] for tool in bodies[0]["tools"]] == [
-        "web_search", "read_page", "read_pdf", "characters", "unicode", "ids_lookup", "search_chat", "user_identity", "site_state", "recall",
+        "web_search", "read_page", "read_pdf", "characters", "unicode", "ids_lookup", "search_chat", "user_identity", "work_overview", "site_state", "recall",
     ]
     assert bodies[1]["previous_interaction_id"] == "v1_r1"
     assert bodies[1]["input"][0]["type"] == "function_result"
@@ -6164,6 +6164,42 @@ def test_search_chat_supports_sender_alias_hours_and_total_matches(tmp_path):
     assert by_alias["total_matches"] == 2
     recent_only = lookup.run("search_chat", {"sender": "NGWU YOH", "hours": 24})
     assert recent_only["total_matches"] == 1 and "R+1496" in recent_only["messages"][0]["body"]
+
+
+def test_work_overview_reads_scoped_agents_and_open_issues(tmp_path, monkeypatch):
+    _, _, store = make_bot(tmp_path / "overview")
+    agents_file = tmp_path / "agents.json"
+    agents_file.write_text(
+        fish_bot.json.dumps({
+            "updated_at": "2026-12-07T13:30:00+00:00",
+            "agents": [
+                {"project": "glyph-atlas", "task": "glyph-hierarchy-policy", "status": "working"},
+                {"project": "unencoded-db", "task": "multi-char-evidence", "status": "working"},
+            ],
+        }),
+        encoding="utf-8",
+    )
+
+    class FakeResp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return fish_bot.json.dumps([
+                {"number": 1772, "title": "Fix IME shortcut", "labels": [{"name": "fish-pr"}]},
+                {"number": 1774, "title": "Roadmap batch", "draft": True, "pull_request": {}},
+            ]).encode()
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", lambda req, timeout=10.0: FakeResp())
+    lookup = fish_bot.Lookup(FakeGemini(), None, store, owner="mkpoli", agents_status_path=agents_file)
+    res = lookup.run("work_overview", {"repo": "glyph-atlas"})
+    assert res["total_open_issues"] == 1 and res["total_open_prs"] == 1
+    assert res["repos"][0]["fish_pr_queued"] == 1 and res["repos"][0]["draft_prs"] == 1
+    assert res["active_project_agents"] == [{"project": "glyph-atlas", "task": "glyph-hierarchy-policy", "status": "working"}]
+
 
 
 

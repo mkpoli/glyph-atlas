@@ -68,6 +68,8 @@ class Config:
     label: str = "fish-pr"
     auto_label_per_week: int = 50
     trusted_authors: tuple[str, ...] = ("mkpoli",)
+    status_dest: str = ""
+    status_ssh_key: str = ""
 
     @classmethod
     def load(cls, path: Path) -> Config:
@@ -88,6 +90,8 @@ class Config:
             label=label,
             auto_label_per_week=max(0, min(350, int(raw.get("auto_label_per_week", cls.auto_label_per_week)))),
             trusted_authors=tuple(a.strip().lower() for a in authors_raw),
+            status_dest=str(raw.get("status_dest", "")).strip(),
+            status_ssh_key=str(Path(str(raw["status_ssh_key"])).expanduser()) if raw.get("status_ssh_key") else "",
         )
 
 
@@ -132,6 +136,80 @@ class Hub:
 
     def add_label(self, repo: str, number: int, label: str) -> None:
         run(["gh", "issue", "edit", str(number), "-R", repo, "--add-label", label])
+
+
+def _match_project_repo(cwd: str, repos: tuple[Repo, ...]) -> str | None:
+    """Return short project name if `cwd` is strictly inside one of `repos` (or its worktrees), else None."""
+    if not cwd:
+        return None
+    try:
+        resolved = Path(cwd).expanduser().resolve()
+    except OSError:
+        return None
+    for repo in repos:
+        short = repo.name.split("/", 1)[-1]
+        base = repo.path.expanduser().resolve()
+        if resolved == base or base in resolved.parents:
+            return short
+        wt_root = base.parent / "worktrees"
+        if wt_root in resolved.parents:
+            rel = resolved.relative_to(wt_root).parts
+            if rel and rel[0].startswith(f"{short}-"):
+                return short
+    return None
+
+
+def collect_project_agents(repos: tuple[Repo, ...], *, runner: Any = run) -> dict[str, Any]:
+    """Collect sanitized status of running Herdr agents strictly inside configured project repos."""
+    updated_at = datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds")
+    try:
+        agents_raw = json.loads(runner(["herdr", "agent", "list"], timeout=15) or "{}")
+    except (RuntimeError, ValueError, OSError, subprocess.SubprocessError):
+        return {"updated_at": updated_at, "agents": []}
+    agents_list = (agents_raw.get("result") or {}).get("agents") or []
+    tab_labels: dict[str, str] = {}
+    ws_ids = {str(a.get("workspace_id") or "") for a in agents_list if a.get("workspace_id")}
+    for ws_id in sorted(ws_ids):
+        try:
+            tabs_raw = json.loads(runner(["herdr", "tab", "list", "--workspace", ws_id], timeout=15) or "{}")
+            for tab in (tabs_raw.get("result") or {}).get("tabs") or []:
+                tid = str(tab.get("tab_id") or "")
+                lbl = str(tab.get("label") or "").strip()
+                if tid and lbl:
+                    tab_labels[tid] = lbl
+        except (RuntimeError, ValueError, OSError, subprocess.SubprocessError):
+            continue
+    out: list[dict[str, str]] = []
+    for agent in agents_list:
+        cwd = str(agent.get("foreground_cwd") or agent.get("cwd") or "")
+        project = _match_project_repo(cwd, repos)
+        if not project:
+            continue
+        status = str(agent.get("agent_status") or "unknown")
+        tab_id = str(agent.get("tab_id") or "")
+        task_name = str(agent.get("name") or tab_labels.get(tab_id) or project).strip()
+        out.append({"project": project, "task": task_name[:60], "status": status})
+    out.sort(key=lambda item: (0 if item["status"] == "working" else 1, item["project"], item["task"]))
+    return {"updated_at": updated_at, "agents": out}
+
+
+def publish_agent_status(config: Config, *, runner: Any = run) -> None:
+    """Write sanitized project-only agent snapshot locally and scp to status_dest when configured."""
+    if not config.status_dest:
+        return
+    snapshot = collect_project_agents(config.repos, runner=runner)
+    config.state.mkdir(parents=True, exist_ok=True)
+    snap_path = config.state / "agents.json"
+    snap_path.write_text(json.dumps(snapshot, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.chmod(snap_path, 0o644)
+    cmd = ["scp", "-q"]
+    if config.status_ssh_key:
+        cmd += ["-i", config.status_ssh_key]
+    cmd += [str(snap_path), config.status_dest]
+    try:
+        runner(cmd, timeout=20)
+    except (RuntimeError, OSError, subprocess.SubprocessError) as error:
+        log.warning("could not publish agent status to %s: %s", config.status_dest, error)
 
 
 def issue_has_pr(number: int, prs: list[dict[str, Any]]) -> bool:
@@ -265,6 +343,7 @@ class Coordinator:
             if not dry_run:
                 state["labelled"] = {week: labelled_this_week}
                 self._save_state(state)
+                publish_agent_status(self.config)
         return counts
 
 
