@@ -118,7 +118,10 @@
   <header class="books-head">
     <div class="books-title-row">
       <h1>{t('books.heading')}</h1>
-      <a class="books-roadmap-link" href={localize('/roadmap')}>{t('roadmap.title')} →</a>
+      <div class="books-title-links">
+        <a class="books-roadmap-link" href={localize('/stemma')}>{t('stemma.title')} →</a>
+        <a class="books-roadmap-link" href={localize('/roadmap')}>{t('roadmap.title')} →</a>
+      </div>
     </div>
     <input class="books-find" type="search" bind:value={find} oninput={onSearchInput} placeholder={t('books.find')}
            aria-label={t('books.findAria')} autocomplete="off" />
@@ -309,6 +312,7 @@
   .books{padding-bottom:48px}
   .books-head{display:grid;gap:10px;margin-bottom:18px}
   .books-title-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .books-title-links{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
   .books-head h1{font-size:28px;font-weight:500;letter-spacing:-.6px;margin:0}
   .books-roadmap-link{font-size:13px;color:var(--accent);text-decoration:none}
   .books-roadmap-link:hover{text-decoration:underline}
