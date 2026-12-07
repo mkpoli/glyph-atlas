@@ -23,6 +23,8 @@ export const bookExportable = item =>
   item?.box_count > 0 && item.box_count <= BOOK_EXPORT_MAX_CROPS && (item.page_count ?? 0) <= BOOK_EXPORT_MAX_PAGES
 export const pageRecord = id => request('/atlas/pages/' + encodeURIComponent(id))
 export const drawBox = (pageId, body) => request('/atlas/pages/' + encodeURIComponent(pageId) + '/units', body)
+export const updateManualBox = (pageId, unitId, body) =>
+  request('/atlas/pages/' + encodeURIComponent(pageId) + '/units/' + encodeURIComponent(unitId), body)
 /** A character named for a drawn box goes through the character layer, as any identity correction does. */
 export const nameCharacter = (unitId, body) => request('/layers/units/' + encodeURIComponent(unitId), body)
 /** Keeping a proposed box records that a person saw a mark there, so a newer proposer never retires it. */
