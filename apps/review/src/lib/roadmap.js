@@ -184,12 +184,28 @@ export const STAGES = [
     { title: '爾雅', editions: [] },
     { title: '方言', by: '揚雄', editions: [] },
     { title: '方言疏證', by: '戴震', credit: '千千结', editions: [] },
+    { title: '續方言', by: '杭世駿', credit: '千千结', editions: [
+      { edition: '清乾隆間刻本（二卷）', holder: NLC, status: 'planned' },
+      { edition: '清光緒間思賢講舍刻本（二卷，程際盛纂補一卷）', holder: NLC, status: 'planned' }] },
+    { title: '續方言新校補', by: '張慎儀', credit: '千千结', editions: [
+      { edition: '清光緒間刻本（二卷）', holder: NLC, status: 'planned' }] },
+    { title: '續方言又補', by: '徐乃昌', credit: '千千结', editions: [
+      { edition: '清光緒二十一年（1895）南陵徐氏刻本（二卷）', holder: NLC, status: 'planned' }] },
+    { title: '蜀方言', by: '張慎儀', credit: '千千结', editions: [
+      { edition: '清刻本（二卷）', holder: NLC, status: 'planned' }] },
     { title: '釋名', by: '劉熙', editions: [] },
     { title: '廣雅', by: '張揖', editions: [] },
     { title: '駢雅訓纂', by: '朱謀㙔撰、魏茂林訓纂', credit: '千千结', editions: [] },
     { title: '經典釋文', by: '陸德明', editions: [] },
-    { title: '一切經音義', by: '玄應', editions: [] },
-    { title: '一切經音義', by: '慧琳', editions: [] },
+    { title: '一切經音義', by: '玄應', editions: [
+      { edition: '高麗藏本（增上寺三大藏，十四冊）', holder: '増上寺', href: 'https://jodoshuzensho.jp/zojoji/koryo/manifests/094/459/1030/koryo_094_459_1030.json', credit: '玄晖allen', status: 'planned' }] },
+    { title: '一切經音義', by: '慧琳', editions: [
+      { edition: '高麗藏本（京城帝國大學法文學部影印，1931，百卷，二十五冊）', holder: NDL, href: ndl(1240226), credit: '玄晖allen', status: 'planned' },
+      { edition: '高麗藏本（增上寺三大藏）', holder: '増上寺', href: 'https://jodoshuzensho.jp/zojoji/koryo/manifests/122/630/1333/koryo_122_630_1333.json', credit: '玄晖allen', status: 'planned' }] },
+    { title: '續一切經音義', by: '希麟', credit: '玄晖allen', editions: [
+      { edition: '高麗藏本（增上寺三大藏，三冊）', holder: '増上寺', href: 'https://jodoshuzensho.jp/zojoji/koryo/manifests/121/629/1330/koryo_121_629_1330.json', status: 'planned' }] },
+    { title: '四分律音義', credit: '小隹', editions: [] },
+    { title: '四分律名義標釋', credit: '小隹', editions: [] },
     { title: '說文解字', by: '許慎', credit: 'Kushim Jiang', editions: [
       { edition: '同治十二年（1873）番禺陳昌治校刊本', holder: '京都大学人文科学研究所', book: '說文解字', source: 'codh-tensho:TE00039', credit: 'mkpoli', status: 'published' },
       { edition: '同治十二年（1873）番禺陳昌治校刊本（十五卷）', holder: NLC, href: commons('NLC892-312002098744-312888 說文解字 十五卷 第1冊.pdf'), credit: '玄晖allen', status: 'planned' },
@@ -208,6 +224,7 @@ export const STAGES = [
       { edition: '宋刻元明遞修本（中國書店藏）', holder: '中國書店', status: 'planned' },
       { edition: '明內府刻本（十二卷，八冊，善000804）', holder: '浙江圖書館', href: commons('ZJLib-6264eb870aa54158f394117c-1 重刊許氏說文解字五音韻譜十二卷 第1冊.pdf'), credit: 'Syzygy', status: 'planned' },
       { edition: '明內府刻本（請求番号 021-37-12）', holder: '龍谷大学図書館', credit: 'Syzygy', status: 'planned' },
+      { edition: '明天啓七年（1627）世裕堂刻本', holder: 'Bayerische Staatsbibliothek', credit: '千千结', status: 'planned' },
       { edition: '重刊許氏說文解字五音韻譜（十二卷）', holder: PKU, href: commons('CADAL02046041 重刊許氏說文解字五音韻譜（一）.djvu'), status: 'planned' }] },
     { title: '說文解字韻譜', by: '徐鍇', credit: '玄晖allen', editions: [
       { edition: '十卷本 康熙五十五年（1716）常熟陸琪抄本', holder: NCL, status: 'planned' },
