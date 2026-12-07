@@ -42,7 +42,10 @@ variant of 時 and of 算, 弁 the 新字体 of 辨, 辯 and 瓣, and both stay 
 group to the one family it is tied to when
 
 1. every relation of `refs.WRITTEN_FOR` it has with a character outside itself leads into that
-   family, so it is a variant of nothing else;
+   family, so it is a variant of nothing else. A `simplified` edge from an unsimplified character to
+   a `STANDALONE` form (欝→郁, 乹→干) does not tie the unsimplified side to that merger, and a
+   `RELATED_ONLY` edge (欝→𬅜, 栁→桺) does not block a join that two or more independent sources state
+   whole;
 2. at least one of those is a statement of the whole character (`WHOLE`): a variant, a full
    equivalent, a semantic, `z` or compatibility variant, a simplified, 新字体, regional or 隸定 form.
    cjkvi's 関連字 and 原規格分離 tables (`RELATED_ONLY`) say two characters are related, not that
@@ -570,6 +573,14 @@ def families(
     return sorted(found.values(), key=lambda family: ord(family.head))
 
 
+def _related_only(row: Mapping[str, str]) -> bool:
+    """Whether every counting claim of a cjkvi-variants row comes from a 関連字 or 原規格分離 table."""
+    if row["source"] != "cjkvi-variants":
+        return False
+    claims = [claim for claim in row["detail"].split(" | ") if refs._counts(row["relation"], claim)]
+    return bool(claims) and all(claim.split()[1:2] and claim.split()[1] in RELATED_ONLY for claim in claims)
+
+
 def _whole(row: Mapping[str, str], standalone: set[str]) -> bool:
     """Whether a row states one character written whole for the other (rules 2 and 4)."""
     if row["relation"] not in WHOLE or (row["relation"] == "simplified" and row["b"] in standalone):
@@ -613,6 +624,7 @@ def _join_yixiezi(
         return group[char]
 
     ties: dict[int, set[int]] = {}
+    related_ties: dict[int, set[int]] = {}
     whole: dict[frozenset[int], list[Edge]] = {}
     # Each reduced form's statements of the characters it is written for, a merger's too (后 for 後).
     reduced: dict[str, list[Edge]] = {}
@@ -646,7 +658,12 @@ def _join_yixiezi(
         if relation not in refs.WRITTEN_FOR or not any(
                 refs._counts(relation, claim) for claim in row["detail"].split(" | ")):
             continue
-        ties.setdefault(id(left), set()).add(id(right))
+        if _related_only(row):
+            related_ties.setdefault(id(left), set()).add(id(right))
+            related_ties.setdefault(id(right), set()).add(id(left))
+            continue
+        if not (relation == "simplified" and b in standalone):
+            ties.setdefault(id(left), set()).add(id(right))
         ties.setdefault(id(right), set()).add(id(left))
         if _whole(row, standalone):
             whole.setdefault(pair, []).append(Edge(a, b, relation, row["source"], row["detail"]))
@@ -661,6 +678,8 @@ def _join_yixiezi(
         if pair not in whole:
             continue
         edges = sorted(whole[pair], key=lambda edge: (ord(edge.a), ord(edge.b), edge.source, edge.relation))
+        if related_ties.get(key, set()) - {other} and len({edge.source for edge in edges}) < 2:
+            continue
         full = all(edge.relation in REDUCED_FORM and edge.a in units[key].members for edge in edges)
         if pair in apart:
             refuse("a variant in some senses only, or a different character", edges[0])

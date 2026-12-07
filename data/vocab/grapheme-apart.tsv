@@ -1,7 +1,7 @@
 # The 简体字 of the 通用规范汉字表 and the 新字体 of the 常用漢字表 that are not in the grapheme of their full
 # form, with the rules of src/glyph_atlas/shape_families.py that keep them apart; the sources of the edges as
 # in grapheme-families.tsv.
-# standard forms: 608, joined: 423, apart: 185
+# standard forms: 576, joined: 391, apart: 185
 form	full	reasons	sources
 厂	廠	OpenCC gives it for itself too | a headword of the guangyun with another reading	cjkvi-variants opencc tongyong-guifan unihan yitizi
 卜	蔔	the table gives it for itself too | OpenCC gives it for itself too | a headword of the guangyun with another reading	cjkvi-variants opencc tongyong-guifan unihan
