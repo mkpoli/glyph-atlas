@@ -108,7 +108,7 @@ def test_reads_a_variation_selector_with_its_component():
 
 def test_reads_the_zi_tools_modifier_after_an_operator():
     assert ids_bot.sequences("⿻[1:]丨日") == ["⿻[1:]丨日"]
-    assert ids_bot.sequences("⿻[1.]丨日") == []
+    assert ids_bot.sequences("⿻[1.]丨日") == ["⿻[1.]丨日"]
 
 
 def test_reads_adjacent_descriptions_without_a_break_between_them():
@@ -130,18 +130,19 @@ def test_leaves_fragments_of_an_incomplete_operator_run_alone():
 
 
 def test_reads_separate_descriptions_around_an_incomplete_operator_run():
-    for separator in (" ", "?", "\n"):
+    for separator in (" ", "\n", "\u3000"):
         text = "⿰木木" + separator + "⿰⿱⿴排字" + separator + "⿱日月"
         assert ids_bot.sequences(text) == ["⿰木木", "⿱日月"]
     assert ids_bot.sequences("⿰⿱⿴排字木木⿱日月") == ["⿰⿱⿴排字木木", "⿱日月"]
 
 
-def test_leaves_descriptions_whose_components_would_cut_their_url_alone():
-    assert ids_bot.sequences("⿰木.木") == []
-    assert ids_bot.sequences("⿰木/木") == []
-    assert ids_bot.sequences("⿰木?木") == []
-    assert ids_bot.sequences("⿰木#木") == []
-    assert ids_bot.sequences("⿰木%木") == []
+def test_composes_descriptions_with_punctuation_components_and_safe_links():
+    assert ids_bot.sequences("⿱⿲0.9魚") == ["⿱⿲0.9魚"]
+    assert ids_bot.sequences("⿱⿲0.⿱.9魚") == ["⿱⿲0.⿱.9魚"]
+    assert ids_bot.link("⿱⿲0.9魚") == "https://ids.mkpo.li/%E2%BF%B1%E2%BF%B20.9%E9%AD%9A"
+    for seq in ("⿲木/木", "⿲木?木", "⿲木#木", "⿲木%木"):
+        assert ids_bot.sequences(seq) == [seq]
+        assert ids_bot.link(seq).startswith("https://ids.mkpo.li/?ids=")
 
 
 def test_reads_hangul_jamo_clusters_and_korean_tone_marks():
@@ -207,7 +208,8 @@ def test_reads_custom_components_and_literal_braces_fallback():
     assert ids_bot.sequences("⿾&1;") == []
     assert ids_bot.sequences("how about ⿳{1}?") == ["⿳{1}"]
     assert ids_bot.sequences("⿳{1}abc") == []
-    assert ids_bot.sequences("⿰#(-𠃌㇉)木") == []
+    assert ids_bot.sequences("⿰#(-𠃌㇉)木") == ["⿰#(-𠃌㇉)木"]
+    assert ids_bot.link("⿰#(-𠃌㇉)木").startswith("https://ids.mkpo.li/?ids=")
 
 
 def test_leaves_unassigned_ideographs_joined_to_prose_and_incomplete_slots_alone():

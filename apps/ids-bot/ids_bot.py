@@ -52,9 +52,9 @@ OPERATORS = {
     "⿺": 2, "⿻": 2, "⿼": 2, "⿽": 2, "⿾": 1, "⿿": 1, "㇯": 2, "〾": 1,
 }
 EMPTY = frozenset("⬚＋")
-# Characters that would end or cut the destination path, so a link carrying them could not open. The
-# Workshop reads them as components in its editor; the bot leaves descriptions holding them alone.
-UNSAFE = frozenset("./?#%")
+# Characters that cannot appear in a plain URL path segment on ids.mkpo.li; sequences containing
+# them still compose and render via /og/<encoded>.png, and link via /?ids=<encoded>.
+PATH_UNSAFE = frozenset("/?#%")
 # The operators a zi.tools modifier may follow (its `MODIFIABLE`), and the characters one holds.
 MODIFIABLE = frozenset("⿻⿴⿵⿶⿷⿼㇯")
 MODIFIER = re.compile(r"[0-9:,._xabcdlr|-]+")
@@ -283,11 +283,11 @@ def _tones_end(text: str, at: int) -> int:
 def _component(char: str) -> bool:
     """Whether the Workshop reads `char` as a component: one graphic character, no operator or slot.
 
-    The Workshop draws mixed-script descriptions, so a component is any character a message can carry
-    against the Unicode version this Python knows: an unassigned code point is read as a component the
-    Workshop may know by a later version. A character that would break the answer's URL is refused.
+    The Workshop draws mixed-script descriptions, so a component is any graphic character a message
+    can carry against the Unicode version this Python knows: an unassigned code point is read as a
+    component the Workshop may know by a later version.
     """
-    if char in OPERATORS or char in EMPTY or char in UNSAFE or char in IGNORABLE or _selector(char):
+    if char in OPERATORS or char in EMPTY or char in IGNORABLE or _selector(char):
         return False
     category = unicodedata.category(char)
     return not category.startswith("Z") and category not in ("Cc", "Cf", "Cs")
@@ -425,7 +425,7 @@ def sequences(text: str) -> list[str]:
             end = description_end(text, at)
             if end > 0 and _delimited(text, at, end, after):
                 sequence = text[at:end]
-                if UNSAFE.isdisjoint(sequence) and sequence not in seen:
+                if sequence not in seen:
                     seen.add(sequence)
                     found.append(sequence)
                 after = end
@@ -473,7 +473,10 @@ def wanted(event: dict[str, Any], user_id: str) -> list[str]:
 
 def link(sequence: str) -> str:
     """The Workshop page a description opens, percent-encoded so plain-text clients keep it clickable."""
-    return WORKSHOP + urllib.parse.quote(sequence, safe="")
+    encoded = urllib.parse.quote(sequence, safe="")
+    if not PATH_UNSAFE.isdisjoint(sequence):
+        return f"{WORKSHOP}?ids={encoded}"
+    return WORKSHOP + encoded
 
 
 def card_url(sequence: str) -> str:
