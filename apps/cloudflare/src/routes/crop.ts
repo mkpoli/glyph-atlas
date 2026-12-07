@@ -348,7 +348,7 @@ async function line(env: Env, ctx: ExecutionContext, url: URL, id: number, name:
 // record), a page carries its book's dates and its page on みんなで翻刻. A page is named by its key.
 const PAGE_IMAGE = 3000;
 // Part of the edge key of a page's answer: moves when the answer gains or changes a field.
-const PAGE_SHAPE = 3;
+const PAGE_SHAPE = 4;
 // A hosted photo is named by its path among the site's images and by nothing else.
 const hostedPhoto = (photo: unknown) => typeof photo === 'string' && /^\/atlas\/media\/[a-f0-9]{64}\.webp$/.test(photo) ? photo : null;
 function photoRequest(service: string, width: unknown, height: unknown) {
@@ -384,7 +384,7 @@ async function sourcePage(env: Env, ctx: ExecutionContext, url: URL, key: string
   }
   const corpus = await corpusPageByKey(env, key, ctx);
   if (!corpus) throw new Problem(404, 'This page is not in the published collection.');
-  const { book, page: cp } = corpus;
+  const { book, page: cp, previous, next } = corpus;
   const [rows, dates] = await Promise.all([
     listedCorpusCrops(env, cp.units.map(u => u[0])),
     bookDates(env, book.document, stamps),
@@ -399,6 +399,8 @@ async function sourcePage(env: Env, ctx: ExecutionContext, url: URL, key: string
     service: cp.service,
     photo: null,
     source_url: cp.source_url,
+    previous,
+    next,
     holder: book.holder ?? null,
     shelfmark: book.shelfmark ?? null,
     production: book.production ?? null,
