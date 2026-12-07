@@ -2,6 +2,20 @@ import { describe, expect, test } from 'bun:test'
 import { STAGES, tally, detailedTally, editionStats, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByVotes } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('Xinjiao Haipian includes the proposed Tianyige copy alongside existing editions', () => {
+    const work = STAGES.find(stage => stage.key === 'dictionaries').works.find(work => work.title === '新校經史海篇直音')
+    expect(work.credit).toBe('千千结')
+    expect(work.editions).toHaveLength(4)
+    expect(work.editions.filter(edition => edition.holder === '天一閣博物院')).toEqual([
+      {
+        edition: '天一閣藏本',
+        holder: '天一閣博物院',
+        href: 'https://gj.tianyige.com.cn/#/SearchPage/eb9122734a2bd487ead993c983958cd7',
+        status: 'planned',
+      },
+    ])
+  })
+
   test('Zihui Bu credits the linked Peking University copy and retains published counts', () => {
     const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '字彙補')
     const edition = work.editions.find(edition => edition.href === 'https://archive.org/details/02076801.cn')

@@ -123,6 +123,8 @@ export const STAGES = [
     { title: '增修互注禮部韻略', by: '毛晃增注、毛居正校勘重增', credit: '玄晖allen', editions: [
       { edition: '元至正十五年（1355）刊本（五卷）', holder: NAJ, href: commons('NAJDA-別049-0003 増修互註礼部韻略 巻1.pdf'), status: 'planned' }] },
     { title: '新校經史海篇直音', credit: '千千结', editions: [
+      // 千千结, 2026-12-07, issue #1750: supplied link; catalogue metadata unverified.
+      { edition: '天一閣藏本', holder: '天一閣博物院', href: 'https://gj.tianyige.com.cn/#/SearchPage/eb9122734a2bd487ead993c983958cd7', status: 'planned' },
       { edition: '明初刊藍印本', holder: NCL, href: commons('NCL-01012 經史海篇直音.pdf'), status: 'planned' },
       { edition: '明刊本', holder: HYL, href: harvard(4006515), status: 'planned' },
       { edition: '明刊本', holder: NAJ, href: naj(1072081), status: 'planned' }] },
