@@ -2104,7 +2104,7 @@ class Store:
         rows = self.db.execute(
             "SELECT e.event_id, e.sender, e.ts, e.body, e.media, e.reply_to, "
             "r.sender AS reply_sender, substr(r.body, 1, 300) AS reply_body FROM events e "
-            "LEFT JOIN events r ON r.event_id = e.reply_to AND e.reply_to <> '' "
+            "LEFT JOIN events r ON r.event_id = e.reply_to AND r.room_id = e.room_id AND e.reply_to <> '' "
             "WHERE e.room_id=? AND e.ts<=? AND e.body<>'' ORDER BY e.ts DESC LIMIT ?",
             (room_id, before_ts, limit),
         ).fetchall()
@@ -2113,7 +2113,7 @@ class Store:
     def reply_thread(self, room_id: str, event_id: str, *, max_ancestors: int = 4,
                      follow_window_ms: int = 120_000) -> list[sqlite3.Row]:
         """Walk up reply_to ancestors from event_id (oldest first) plus immediate same-sender
-        follow-up lines right after event_id (such as an issue link posted seconds later)."""
+        unthreaded follow-up lines right after event_id (such as an issue link posted seconds later)."""
         if not event_id:
             return []
         chain: list[sqlite3.Row] = []
@@ -2139,9 +2139,11 @@ class Store:
         followups = self.db.execute(
             "SELECT event_id, sender, ts, body, media, reply_to FROM events "
             "WHERE room_id=? AND sender=? AND ts>=? AND ts<=? AND event_id<>? AND body<>'' "
+            "AND (reply_to='' OR reply_to=?) "
             "ORDER BY ts ASC LIMIT 2",
             (room_id, str(target["sender"]), int(target["ts"]),
-             int(target["ts"]) + follow_window_ms, str(target["event_id"])),
+             int(target["ts"]) + follow_window_ms, str(target["event_id"]),
+             str(target["event_id"])),
         ).fetchall()
         for row in followups:
             eid = str(row["event_id"])
@@ -3825,14 +3827,16 @@ class Model:
 
     def gate(self, room_name: str, room_topic: str, events: list[sqlite3.Row], names: dict[str, str],
              *, task: str, trigger: int | None, bot_user_id: str,
-             images: Iterable[tuple[int, str]] = ()) -> tuple[bool, int, bool]:
+             images: Iterable[tuple[int, str]] = (),
+             replied_thread: Iterable[sqlite3.Row] = ()) -> tuple[bool, int, bool]:
         """Cheap pre-check for unasked visit and follow-up turns: (should_call_gemini, interest, feedback).
         For visit turns with interest == REACT_INTEREST and a valid emoji reaction on another user's message,
         records it in _last_gate_react and returns proceed=False so Gemini does not need to wake up."""
         self._last_gate_react = (None, "")
         images = list(images)
         user = format_chat(room_name, room_topic, events, names, task=task, trigger=trigger,
-                           bot_user_id=bot_user_id, seen=[index for index, _ in images])
+                           bot_user_id=bot_user_id, seen=[index for index, _ in images],
+                           replied_thread=replied_thread)
         pictures = [(_picture_caption(events, names, index, trigger), url) for index, url in images]
         prompt = VISIT_GATE_PROMPT if task == "visit" else FOLLOW_GATE_PROMPT
         last: Exception | None = None
@@ -8131,15 +8135,18 @@ class Bot:
         self._answer(room_id, event_id, Call(mode="draft" if draft else "auto", prompt=full_prompt, sender=sender))
 
     def _gate(self, task: str, room_name: str, room_topic: str, events: list[sqlite3.Row], names: dict[str, str],
-              *, trigger: int | None, images: list[tuple[int, str]]) -> Act | None:
+              *, trigger: int | None, images: list[tuple[int, str]],
+              replied_thread: Iterable[sqlite3.Row] = ()) -> Act | None:
         """Screen unasked visit and follow-up turns with DeepSeek before spending a Gemini call.
         Returns a quiet Act when DeepSeek says to stay quiet, or None to proceed with Gemini."""
         if self.deepseek is None or task not in ("visit", "follow"):
             return None
         try:
+            gate_kw = {"replied_thread": replied_thread} if replied_thread else {}
             proceed, interest, feedback = self.deepseek.gate(
                 room_name, room_topic, events, names, task=task, trigger=trigger,
                 bot_user_id=self.user_id, images=images if task == "visit" else (),
+                **gate_kw,
             )
         except SpendError as error:
             if error.status != 402:
@@ -8256,10 +8263,9 @@ class Bot:
                 self.lookup.on_slow = ack_working if task == "called" else None
             trigger_reply_to = (str(_column(events[trigger], "reply_to") or "")
                                 if trigger is not None and 0 <= trigger < len(events) else "")
-            event_ids = {str(_column(row, "event_id") or "") for row in events}
             replied_thread = (
                 self.store.reply_thread(room_id, trigger_reply_to)
-                if trigger_reply_to and trigger_reply_to not in event_ids
+                if trigger_reply_to
                 else []
             )
             if replied_thread:
@@ -8270,7 +8276,8 @@ class Bot:
             images = self.pictures(events, 1 if short else IMAGES_VISIT if task == "visit" else IMAGES_CALLED,
                                    lines=min(IMAGE_LINES, len(events) - (trigger or 0)) if task == "visit" else IMAGE_LINES,
                                    stop_at_bot=stop_at_bot, reply_to=trigger_reply_to, trigger=trigger)
-            gated = self._gate(task, room_name, room_topic, events, names, trigger=trigger, images=images)
+            gated = self._gate(task, room_name, room_topic, events, names, trigger=trigger, images=images,
+                               replied_thread=replied_thread)
             if gated is not None:
                 if gated.react and gated.react_to is not None:
                     self.perform(room_id, event_id, gated, events, task=task, reply_to=reply_to, typed=0.0)
@@ -8668,7 +8675,7 @@ class Bot:
         trigger_reply_to = str(trigger["reply_to"] or "") if trigger else ""
         replied_thread = (
             self.store.reply_thread(room_id, trigger_reply_to)
-            if trigger_reply_to and trigger_reply_to not in event_ids
+            if trigger_reply_to
             else []
         )
         senders = [str(row["sender"]) for row in events]

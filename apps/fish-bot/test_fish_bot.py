@@ -6237,9 +6237,21 @@ def test_store_reply_thread_walks_ancestors_and_same_sender_followup(tmp_path):
     store.add_event("$e5", room, USER, 6_000, "已记进 issue #1770: https://github.com/mkpoli/glyph-atlas/issues/1770", "m.text", backfilled=False)
     # Unrelated chatter right after from another user must NOT be pulled into the thread.
     store.add_event("$e6", room, "@other:example", 7_000, "unrelated side chat", "m.text", backfilled=False)
+    # Same-sender message explicitly replying to a DIFFERENT conversation must NOT be pulled in.
+    store.add_event("$e7", room, USER, 8_000, "replying to another thread", "m.text", backfilled=False, reply_to="$e6")
 
     thread = store.reply_thread(room, "$e4")
     assert [row["event_id"] for row in thread] == ["$e1", "$e2", "$e3", "$e4", "$e5"]
+
+
+def test_store_context_does_not_leak_cross_room_reply_target(tmp_path):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    store.add_event("$secret", "!private:example", "@mod:example", 1_000, "private note", "m.text", backfilled=False)
+    store.add_event("$pub", "!public:example", "@user:example", 2_000, "forged cross-room reply", "m.text", backfilled=False, reply_to="$secret")
+    rows = store.context("!public:example", 3_000, 10)
+    assert len(rows) == 1
+    assert not rows[0]["reply_body"]
+    assert not rows[0]["reply_sender"]
 
 
 def test_format_context_preserves_reply_to_trigger_index_and_replied_thread(tmp_path):
