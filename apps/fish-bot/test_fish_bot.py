@@ -6008,6 +6008,40 @@ def test_followup_link_after_recent_issue_triggers_notice_and_draft_comment_keep
     assert store2.outcome("$fu2")[0] == "commented"
 
 
+def test_roadmap_tbd_reply_images_and_title_dedupe(tmp_path):
+    # 1. _parse_roadmap_js includes works with editions: [] (e.g. 說文解字注).
+    sample_js = """
+    { title: '說文解字注', by: '段玉裁', credit: '千千结', editions: [] },
+    { title: '全韻玉篇', editions: [
+        { edition: '乙巳新刊完山藏板', status: 'published', source: 'nlk' },
+    ] },
+    """
+    parsed = fish_bot._parse_roadmap_js(sample_js)
+    assert any(e["title"] == "說文解字注" and e["status"] == "proposed" and e.get("credit") == "千千结" for e in parsed)
+    assert any(e["title"] == "全韻玉篇" and e["edition"] == "乙巳新刊完山藏板" for e in parsed)
+
+    # 2. similar_title ignores boilerplate words so two distinct books never collide.
+    assert not fish_bot.similar_title("Add 《篇海类编》 to roadmap", "Add 《重刊详校篇海》 to roadmap")
+    assert fish_bot.similar_title("Add 《篇海类编》 to roadmap", "《篇海类编》 roadmap")
+
+    # 3. pictures() prioritizes an explicitly replied-to image even when older than newer images.
+    bot, _, store = make_bot(tmp_path / "reply-img")
+    bot._images["mxc://example/old"] = "data:image/png;base64,OLD"
+    bot._images["mxc://example/new"] = "data:image/png;base64,NEW"
+    store.add_event("$old_img", ROOM, "@alice:example", 1000, "[image] old.png", "m.image", backfilled=False, media="mxc://example/old")
+    events = [
+        {"event_id": "$new_img", "sender": "@bob:example", "ts": 5000, "body": "[image] new.png", "media": "mxc://example/new"},
+        {"event_id": "$ask", "sender": "@carol:example", "ts": 6000, "body": "肥鱼看这个图", "media": "", "reply_to": "$old_img"},
+    ]
+    pics = bot.pictures(events, 1, reply_to="$old_img", trigger=1)
+    assert pics == [(1, "data:image/png;base64,OLD")]
+
+    # 4. Compendium write defaults allow batch curation sessions.
+    assert bot.config.compendium_writes_per_hour >= 60
+    assert bot.config.compendium_writes_per_person_per_hour >= 25
+
+
+
 
 
 
