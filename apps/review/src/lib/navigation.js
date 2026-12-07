@@ -8,6 +8,7 @@ export const SECONDARY_NAV_GROUPS = [
     items: [
       { path: '/stemma', labelKey: 'stemma.title' },
       { path: '/datasets', labelKey: 'datasets.title' },
+      { path: '/crop-counts', labelKey: 'cropCounts.title' },
       { path: '/hierarchy', labelKey: 'hierarchy.title' },
     ],
   },

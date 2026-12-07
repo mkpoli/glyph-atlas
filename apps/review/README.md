@@ -3,6 +3,7 @@
 A character atlas over the local Atlas review journal.
 
 - **Explore** shows shuffled character crops, with character filters and kana/kanji groups.
+- **Crop counts**, under **Research**, ranks graphemes by their collection and corpus crop totals, with most-first and fewest-first sorting and links to their galleries. Forms filed under the same grapheme count together, including crops without a written character that are filed under that grapheme; crops without any grapheme do not enter the ranking.
 - **Quick review** deals crops by grapheme, 48 to a round and 24 more on request. Select mismatches, choose an illustrated error type, then save. **Select all** handles rounds with widespread errors.
 - **Flagged** collects unresolved human decisions. The character reviewer advances through the visible collection after each save, preserving its order and scroll position.
 - **Books** finds a book by a word of its title or date, and opens it: the book's pages, each with its
