@@ -141,6 +141,28 @@ def styled(atlas):
     return "style" in {r[1] for r in atlas.execute("PRAGMA table_info(form_clusters)")}
 
 
+def pull_styles(atlas):
+    """Current non-null styles from glyph-atlas-v3's materialized forms tables, keyed by cluster key and
+    crop id, for when `pull_decisions()` brought in site decisions after the local copy was made.
+    Reading the materialized tables preserves the distinction between a decision that omitted `style`
+    and one that explicitly cleared it to NULL."""
+    if not styled(atlas):
+        return {}, {}
+    cluster_styles, last = {}, 0
+    while rows := query("glyph-atlas-v3", f"SELECT id, key, style FROM form_clusters WHERE style IS NOT NULL "
+                                          f"AND id > {last} ORDER BY id LIMIT {DECISION_ROWS}"):
+        for r in rows:
+            cluster_styles[r["key"]] = r["style"]
+        last = rows[-1]["id"]
+    glyph_styles, last = {}, 0
+    while rows := query("glyph-atlas-v3", f"SELECT crop, style FROM form_glyphs WHERE style IS NOT NULL "
+                                          f"AND crop > {last} ORDER BY crop LIMIT {DECISION_ROWS}"):
+        for r in rows:
+            glyph_styles[r["crop"]] = r["style"]
+        last = rows[-1]["crop"]
+    return cluster_styles, glyph_styles
+
+
 def styles_of(atlas, table, key):
     """Each row's script style by `key`, when the copy has the column; a copy from before migration 0032
     has none. The load carries a style the way it carries a decision: the row a glyph or cluster had keeps
@@ -238,11 +260,11 @@ def cluster_decisions_by_crop(atlas):
     latest, order, says, missing = {}, {}, {}, []
     # A layout before migration 0006 has no `list`: every decision there came with the history.
     listed_by = "list" if "list" in {r[1] for r in atlas.execute("PRAGMA table_info(form_decisions)")} else "NULL"
-    for n, (identity, family, form, issue, character, written, crops, listed) in enumerate(atlas.execute(
-            f"SELECT id, family, form, issue, character, written_family, crops, {listed_by} FROM form_decisions "
+    for n, (identity, family, cluster, form, issue, character, written, crops, listed) in enumerate(atlas.execute(
+            f"SELECT id, family, cluster, form, issue, character, written_family, crops, {listed_by} FROM form_decisions "
             "WHERE kind='cluster' ORDER BY at, seq")):
         order[identity] = n
-        says[identity] = (applies(None, (form, issue, character, written)), family)
+        says[identity] = (applies(None, (form, issue, character, written)), family, cluster)
         members = json.loads(crops or "[]")
         if not members and listed:
             path = OUT / "forms" / f"{listed}.json.gz"
@@ -487,7 +509,7 @@ class Facts:
                          f"{f', {len(failed)} of them failed (no tile)' if failed else ''}")
         return {identity: key for identity, key in keys.items() if key not in failed}
 
-    def forms(self, directory, corpus_root, send, workers, missing_tiles=0):
+    def forms(self, directory, corpus_root, send, workers, missing_tiles=0, live_styles=None):
         report = self.report
         if not has(self.atlas, "form_decisions"):
             sys.exit("the local copy has no form_decisions; load the history (load_history.py) first")
@@ -508,7 +530,10 @@ class Facts:
             return mark
         report.table("form_families", len(data["families"]))
         report.table("form_clusters", sum(len(f["clusters"]) for f in data["families"].values()))
-        cluster_styles, glyph_styles = styles_of(self.atlas, "form_clusters", "key"), styles_of(self.atlas, "form_glyphs", "crop")
+        cluster_styles, glyph_styles = (
+            live_styles if live_styles is not None
+            else (styles_of(self.atlas, "form_clusters", "key"), styles_of(self.atlas, "form_glyphs", "crop"))
+        )
         cluster_rows, lists, glyphs, counts, of_family, families = [], {}, [], Counter(), {}, {}
         carried, older, carrying = set(), 0, Counter()
         for cp, family in sorted(data["families"].items()):
@@ -548,7 +573,7 @@ class Facts:
                     if mine:
                         glyphs.append((crop, cp, n, *own, glyph_styles.get(crop), mine[5], mark))
                     elif mark:
-                        glyphs.append((crop, cp, n, *says[mark][0], glyph_styles.get(crop), mark, mark))
+                        glyphs.append((crop, cp, n, *says[mark][0], glyph_styles.get(crop) or cluster_styles.get(says[mark][2]), mark, mark))
             families[cp] = family
         stray = sorted(k for k in decided_last if k not in carried)
         report.note(f"form_decisions: {len(carried)} clusters take their latest cluster decision by key, {older} of them "
@@ -569,7 +594,7 @@ class Facts:
                 family, *own, decision = mine
                 outside.append((crop, family, None, *own, glyph_styles.get(crop), decision, mark))
             else:
-                outside.append((crop, says[mark][1], None, *says[mark][0], glyph_styles.get(crop), mark, mark))
+                outside.append((crop, says[mark][1], None, *says[mark][0], glyph_styles.get(crop) or cluster_styles.get(says[mark][2]), mark, mark))
         report.note(f"form_glyphs: {len(glyphs)} clustered glyphs and {len(outside)} outside the clustering with their own "
                     f"or a carried decision; {carrying['clustered']} clustered and {carrying['outside']} outside carry a "
                     f"cluster decision their cluster has not had since; {gone} decisions on crops no longer live left out")
@@ -887,11 +912,12 @@ def main():
         if problem := guard(atlas):
             sys.exit(problem)
         migrate(atlas, build)
+    live_styles = pull_styles(atlas) if pulled else None
 
     facts = Facts(mirror, atlas, build)
     if args.votes:
         facts.votes()
-    facts.forms(args.clusters, args.corpus_root, not dry, args.workers, args.missing_tiles)
+    facts.forms(args.clusters, args.corpus_root, not dry, args.workers, args.missing_tiles, live_styles=live_styles)
     groups, written = facts.groups(args.defer_crops)
     digest = hashlib.sha256(b"defer-crops" if args.defer_crops else b"")
     for g in groups:
