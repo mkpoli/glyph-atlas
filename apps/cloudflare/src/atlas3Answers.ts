@@ -12,14 +12,27 @@ type Json = any;
 // The publication the answers come from, `v3/pointer.json` (scripts/atlas3/answers.py). An isolate
 // reads it again after POINTER_HELD milliseconds, so a new publication shows within a minute.
 export type Pointer = { pub: string; through_gen: number };
-const POINTER_HELD = 60_000;
+const POINTER_HELD = 60_000, POINTER_EDGE_SECONDS = 60;
+const POINTER_EDGE = new Request('https://glyphatlas.org/_answers/v3/pointer.json');
 let pointer: { at: number; value: Pointer } | null = null;
-export async function currentPointer(env: Env, now = Date.now()): Promise<Pointer> {
-  if (pointer && now - pointer.at < POINTER_HELD) return pointer.value;
-  const object = await env.MEDIA.get('v3/pointer.json');
-  if (!object) throw new Error('v3/pointer.json is missing');
-  const value = await new Response(object.body.pipeThrough(new DecompressionStream('gzip'))).json() as Pointer;
-  if (!pointer || pointer.at <= now) pointer = { at: now, value };
+export async function currentPointer(env: Env, now?: number): Promise<Pointer> {
+  const clock = now ?? Date.now();
+  if (pointer && clock - pointer.at < POINTER_HELD) return pointer.value;
+  let bytes = now === undefined && typeof caches !== 'undefined'
+    ? await caches.default.match(POINTER_EDGE).then(hit => hit?.arrayBuffer() ?? null).catch(() => null)
+    : null;
+  if (!bytes) {
+    const object = await env.MEDIA.get('v3/pointer.json');
+    if (!object) throw new Error('v3/pointer.json is missing');
+    bytes = await new Response(object.body).arrayBuffer();
+    if (typeof caches !== 'undefined') {
+      await caches.default.put(POINTER_EDGE, new Response(bytes, {
+        headers: { 'cache-control': `public, max-age=${POINTER_EDGE_SECONDS}` },
+      })).catch(() => {});
+    }
+  }
+  const value = await new Response(new Response(bytes).body!.pipeThrough(new DecompressionStream('gzip'))).json() as Pointer;
+  if (!pointer || pointer.at <= clock) pointer = { at: clock, value };
   return value;
 }
 
