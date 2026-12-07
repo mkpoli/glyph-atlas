@@ -684,3 +684,26 @@ export function sortWorksByVotes(works, voteCounts = null) {
     .sort((a, b) => (b.votes - a.votes) || (a.index - b.index))
     .map(entry => entry.work)
 }
+
+/** Filter roadmap stages and editions by status ('published' | 'underway' | 'planned' | 'open'). */
+export function filterStagesByStatus(stages = STAGES, statusFilter = null) {
+  if (!statusFilter) return stages
+  const out = []
+  for (const stage of stages) {
+    const works = []
+    for (const work of stage.works) {
+      if (statusFilter === 'open') {
+        if (!work.editions.length) works.push(work)
+        continue
+      }
+      if (!work.editions.length) {
+        if (statusFilter === 'planned') works.push(work)
+        continue
+      }
+      const matched = work.editions.filter(ed => ed.status === statusFilter)
+      if (matched.length) works.push({ ...work, editions: matched })
+    }
+    if (works.length) out.push({ ...stage, works })
+  }
+  return out
+}
