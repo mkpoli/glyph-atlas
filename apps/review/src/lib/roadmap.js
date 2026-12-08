@@ -244,6 +244,7 @@ export const STAGES = [
     { title: '六書故', by: '戴侗', editions: [
       { edition: '六書故三十三卷刻本', holder: NLC, href: commons('NLC892-412004000220-141165 六書故 六書通釋 第1冊.pdf'), status: 'planned' }] },
     { title: '洪武正韻', by: '樂韶鳳等', editions: [
+      { edition: '八十韻本 明初刊本（十六卷，卷四至六配明抄本，索書號16636）', holder: NLC, credit: '玄晖allen', status: 'underway' },
       { edition: '欽定四庫全書本（清乾隆間寫本影印）', holder: '', href: commons('洪武正韻卷一.pdf'), source: 'hongwu-zhengyun-commons', status: 'published' }] },
     { title: '中原音韻', by: '周德清', credit: 'mkpoli', editions: [
       { edition: '明刻本（明王文璧增註，二卷）', holder: '南京圖書館', href: commons('NJlib-0117745-0001_中原音韻二卷.pdf'), source: 'zhongyuan-yinyun-njlib', status: 'published' }] },

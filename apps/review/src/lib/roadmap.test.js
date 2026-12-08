@@ -270,6 +270,15 @@ describe('roadmap stats', () => {
     expect(wuyin.editions.some(e => e.edition.includes('021-37-12') && e.holder === '龍谷大学図書館')).toBe(true)
   })
 
+  test('洪武正韻 lists the 80-rhyme early Ming copy beside the Siku witness', () => {
+    const work = STAGES.flatMap(stage => stage.works).find(w => w.title === '洪武正韻')
+    const eighty = work.editions.find(e => e.edition.startsWith('八十韻本'))
+    expect(eighty.holder).toBe('中國國家圖書館')
+    expect(eighty.edition).toContain('16636')
+    expect(eighty.credit).toBe('玄晖allen')
+    expect(work.editions.find(e => e.source === 'hongwu-zhengyun-commons').status).toBe('published')
+  })
+
   test('filterStagesByStatus filters editions and open works cleanly without mutating STAGES', () => {
     const basic = tally()
     const underwayStages = filterStagesByStatus(STAGES, 'underway')
