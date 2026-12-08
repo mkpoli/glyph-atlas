@@ -285,3 +285,13 @@ describe('roadmap stats', () => {
     expect(filterStagesByStatus(STAGES, null)).toBe(STAGES)
   })
 })
+
+describe('roadmap editions', () => {
+  test('Shiming lists both Ming Jiajing reprint lines as planned candidates', () => {
+    const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '釋名')
+    expect(work.editions).toHaveLength(2)
+    expect(work.editions.map(e => e.edition).join()).toContain('善09257')
+    expect(work.editions.map(e => e.edition).join()).toContain('善04994')
+    expect(work.editions.every(e => e.holder === '中國國家圖書館' && e.status === 'planned')).toBe(true)
+  })
+})

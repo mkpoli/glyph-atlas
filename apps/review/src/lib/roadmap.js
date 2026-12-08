@@ -193,7 +193,11 @@ export const STAGES = [
       { edition: '清光緒二十一年（1895）南陵徐氏刻本（二卷）', holder: NLC, status: 'planned' }] },
     { title: '蜀方言', by: '張慎儀', credit: '千千结', editions: [
       { edition: '清刻本（二卷）', holder: NLC, status: 'planned' }] },
-    { title: '釋名', by: '劉熙', editions: [] },
+    // Note (#1838): both are Ming Jiajing reprints of the Song 陳道人書籍鋪 print; Syzygy suspects one
+    // re-cut the other but they are not the same blocks, and the base text is still undecided.
+    { title: '釋名', by: '劉熙', editions: [
+      { edition: '明嘉靖間翻宋臨安府陳道人書籍鋪刻本（善09257，與善07310同版）', holder: NLC, credit: 'Syzygy', status: 'planned' },
+      { edition: '明嘉靖間翻宋臨安府陳道人書籍鋪刻本（善04994，湖南圖書館藏同版；四部叢刊影印本多呂柟序）', holder: NLC, credit: 'Syzygy', status: 'planned' }] },
     { title: '廣雅', by: '張揖', editions: [] },
     { title: '駢雅訓纂', by: '朱謀㙔撰、魏茂林訓纂', credit: '千千结', editions: [] },
     { title: '經典釋文', by: '陸德明', editions: [] },
