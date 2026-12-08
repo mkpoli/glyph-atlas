@@ -187,10 +187,14 @@ export const STAGES = [
     { title: '續方言', by: '杭世駿', credit: '千千结', editions: [
       { edition: '清乾隆間刻本（二卷）', holder: NLC, status: 'planned' },
       { edition: '清光緒間思賢講舍刻本（二卷，程際盛纂補一卷）', holder: NLC, status: 'planned' }] },
+    { title: '續方言疏證', by: '沈齡', credit: '千千结', editions: [
+      { edition: '清光緒十二年（1886）刻本（二卷，二冊）', holder: NLC, href: archive('nlc-892-312002085613-327796'), status: 'planned' }] },
     { title: '續方言新校補', by: '張慎儀', credit: '千千结', editions: [
       { edition: '清光緒間刻本（二卷）', holder: NLC, status: 'planned' }] },
     { title: '續方言又補', by: '徐乃昌', credit: '千千结', editions: [
       { edition: '清光緒二十一年（1895）南陵徐氏刻本（二卷）', holder: NLC, status: 'planned' }] },
+    { title: '廣續方言', by: '程先甲', credit: '千千结', editions: [
+      { edition: '清光緒二十三年（1897）刻本（四卷，二冊）', holder: NLC, href: archive('nlc-892-312002085618-327799'), status: 'planned' }] },
     { title: '蜀方言', by: '張慎儀', credit: '千千结', editions: [
       { edition: '清刻本（二卷）', holder: NLC, status: 'planned' }] },
     { title: '釋名', by: '劉熙', editions: [] },
