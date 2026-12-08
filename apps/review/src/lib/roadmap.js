@@ -215,7 +215,11 @@ export const STAGES = [
     { title: '說文解字繫傳', by: '徐鍇', credit: '玄晖allen', editions: [
       { edition: '小徐本 述古堂抄本前三十卷配殘宋本後十卷', holder: '', status: 'planned' },
       { edition: '說文解字繫傳通釋四十卷', holder: '國立公共資訊圖書館', href: commons('NLPI-31120002350113 說文解字繫傳通釋(一); 40卷.pdf'), status: 'planned' }] },
-    { title: '說文長箋', by: '趙宧光', credit: '千千结', editions: [] },
+    { title: '說文長箋', by: '趙宧光', credit: '千千结', editions: [
+      { edition: '明萬曆丙午（1606）趙宧光初刻本（殘本，存六十四卷：卷一至五十、卷七十七至八十五、卷九十二至九十六）', holder: '四川省圖書館', credit: 'Syzygy', status: 'planned' },
+      { edition: '明崇禎四年（1631）趙均小宛堂重刻本', holder: '', credit: 'Syzygy', status: 'planned' },
+      { edition: '明崇禎六年（1633）徐氏介石居刊本（原江蘇省立國學圖書館藏一部八十册，今未見著録，存疑）', holder: '', credit: 'Syzygy', status: 'planned' },
+      { edition: '清康熙甲申（1704）程氏刻本', holder: '', credit: 'Syzygy', status: 'planned' }] },
     { title: '說文通詁', credit: '千千结', editions: [] },
     { title: '說文解字攷異', credit: '千千结', editions: [] },
     { title: '說文解字注', by: '段玉裁', credit: '千千结', editions: [] },

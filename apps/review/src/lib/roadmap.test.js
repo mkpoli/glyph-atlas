@@ -177,6 +177,14 @@ describe('roadmap stats', () => {
     expect(yinyun.credit).toBe('千千结')
     expect(yinyun.editions[0].credit).toBe('玄晖allen')
 
+    const changjian = dictionaries.find(w => w.title === '說文長箋')
+    expect(changjian.credit).toBe('千千结')
+    expect(changjian.editions).toHaveLength(4)
+    expect(changjian.editions.every(e => e.credit === 'Syzygy' && e.status === 'planned')).toBe(true)
+    expect(changjian.editions.find(e => e.edition.includes('萬曆丙午')).holder).toBe('四川省圖書館')
+    expect(changjian.editions.some(e => e.edition.includes('小宛堂'))).toBe(true)
+    expect(changjian.editions.find(e => e.edition.includes('介石居')).edition).toContain('存疑')
+
     const technical = STAGES.find(s => s.key === 'technical').works
     const chem = technical.find(w => w.title === '中國化學會歐洲支會記錄')
     expect(chem.credit).toBe('MethylOrange')
