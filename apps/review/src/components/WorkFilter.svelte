@@ -3,7 +3,8 @@
   // work, so a work with nothing to show is not offered. `count` is the number each row shows. A chosen
   // work keeps its name after a refresh drops it from the list, so the toggle never claims all works
   // while one is still applied. The list runs from the work with most crops down; it can be turned
-  // round, or put in order of title, and the choice is kept for the next visit.
+  // round, or put in order of title, and the choice is kept for the next visit. The search and how far
+  // the list was scrolled outlast the menu, so reopening it picks up where the last search left off.
   import { t, locale } from '../lib/i18n.svelte.js'
   import { number } from '../lib/client.js'
   import { bookMatchesQuery, findWorkLabel, groupGenreHierarchy } from '../lib/bookHierarchy.js'
@@ -11,7 +12,7 @@
 
   let { works = [], value = '', onchange = () => {} } = $props()
   let open = $state(false), find = $state(''), root = $state(null), field = $state(null), toggleButton = $state(null), list = $state(null)
-  let named = $state(null)
+  let named = $state(null), scrolled = 0
   const ORDERS = ['count', 'title']
   const KEPT = 'explore.works.order'
   let order = $state('count'), reversed = $state(false)
@@ -45,10 +46,19 @@
     if (list) list.scrollTop = 0
   }
 
+  // The list is rebuilt each time the menu opens; it goes back to where it was left.
+  $effect(() => { if (list) list.scrollTop = scrolled })
+
+  function clear() {
+    find = ''
+    scrolled = 0
+    if (list) list.scrollTop = 0
+    field?.focus()
+  }
+
   function choose(work) {
     named = work
     open = false
-    find = ''
     toggleButton?.focus()
     onchange(work?.id ?? '')
   }
@@ -77,7 +87,11 @@
   </button>
   {#if open}
     <div class="work-menu" role="dialog" aria-label={t('explore.works.label')}>
-      <input bind:this={field} bind:value={find} aria-label={t('explore.works.find')} placeholder={t('explore.works.find')} />
+      <div class="work-find">
+        <input bind:this={field} bind:value={find} aria-label={t('explore.works.find')} placeholder={t('explore.works.find')}
+               oninput={() => { if (list) list.scrollTop = 0 }} />
+        {#if find}<button type="button" class="work-clear" aria-label={t('search.clear')} title={t('search.clear')} onclick={clear}>×</button>{/if}
+      </div>
       <div class="work-order" role="group" aria-label={t('explore.works.order')}>
         {#each ORDERS as by (by)}
           <button aria-pressed={order === by} onclick={() => sort(by)}>{t(`explore.works.order.${by}`)}{#if order === by}<span>{(by === 'title') === reversed ? '↓' : '↑'}</span>{/if}</button>
@@ -135,7 +149,7 @@
           </li>
         {/if}
       {/snippet}
-      <ul class="work-list" bind:this={list}>
+      <ul class="work-list" bind:this={list} onscroll={() => { scrolled = list.scrollTop }}>
         <li><button class:chosen={!value} onclick={() => choose(null)}>{t('explore.works.all')}</button></li>
         {#each genres as genre (genre.key)}
           <li class="work-genre-item">
@@ -185,7 +199,9 @@
   .work-toggle>span:last-child{color:var(--muted)}
   .work-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .work-menu{position:absolute;top:42px;left:0;z-index:8;width:410px;max-width:calc(100vw - 32px);padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--surface);box-shadow:0 14px 40px var(--shadow-soft)}
-  .work-menu input{width:100%;font-size:13px;padding:9px 10px}
+  .work-find{position:relative}
+  .work-menu input{width:100%;font-size:13px;padding:9px 34px 9px 10px}
+  .work-menu .work-clear{position:absolute;top:50%;right:4px;transform:translateY(-50%);display:grid;place-items:center;width:26px;height:26px;padding:0;font-size:16px;line-height:1;color:var(--muted)}
   .work-order{display:flex;gap:4px;margin-top:8px}
   .work-menu .work-order button{width:auto;gap:4px;padding:4px 8px;font-size:11px;color:var(--muted)}
   .work-menu .work-order button[aria-pressed="true"]{background:var(--accent-light);color:var(--accent)}

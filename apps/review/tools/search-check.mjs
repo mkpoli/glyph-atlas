@@ -63,8 +63,16 @@ try {
   await browser.evaluate(`document.querySelectorAll('.work-menu li button')[1].click()`)
   await browser.waitFor(`document.querySelector('.work-name').textContent === 'Calibration book A'`)
   await browser.waitFor(`${units}.length > 0 && ${units}.every(id => id.startsWith('doc-1:'))`, 15000)
+  // Reopened, the menu still holds the last search, and its clear button empties the box and the list.
   await browser.evaluate(`document.querySelector('.work-toggle').click()`)
   await browser.waitFor(`document.querySelector('.work-menu li button') !== null`)
+  const kept = await browser.evaluate(`document.querySelector('.work-menu input').value`)
+  assert(kept === 'book a', `the reopened work menu holds ${JSON.stringify(kept)}`)
+  await browser.evaluate(typeInto('.work-menu input', 'no such work'))
+  await browser.waitFor(`document.querySelector('.work-none') !== null`)
+  await browser.evaluate(`document.querySelector('.work-clear').click()`)
+  await browser.waitFor(`document.querySelector('.work-menu input').value === '' && document.querySelector('.work-none') === null`)
+  assert(await browser.evaluate(`document.activeElement === document.querySelector('.work-menu input')`), 'clearing leaves the box focused')
   await browser.evaluate(`document.querySelector('.work-menu li button').click()`)
   await browser.waitFor(`document.querySelector('.work-name').textContent === 'All works'`)
 
