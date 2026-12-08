@@ -247,6 +247,12 @@ export const STAGES = [
       { edition: '欽定四庫全書本（清乾隆間寫本影印）', holder: '', href: commons('洪武正韻卷一.pdf'), source: 'hongwu-zhengyun-commons', status: 'published' }] },
     { title: '中原音韻', by: '周德清', credit: 'mkpoli', editions: [
       { edition: '明刻本（明王文璧增註，二卷）', holder: '南京圖書館', href: commons('NJlib-0117745-0001_中原音韻二卷.pdf'), source: 'zhongyuan-yinyun-njlib', status: 'published' }] },
+    // Note (#1825, Syzygy): the only witness is the 清抄本 in the British Library; every reproduction derives from it:
+    //   壶井义正 ed.《影印大英博物馆藏旧钞本蒙古字韵二卷》(Kansai University; 石滨纯太郎's 1921 British Museum photographs);
+    //   罗常培、蔡美彪《写本蒙古字韵》in《八思巴字与元代汉语》(于道泉's photographs, gaps filled from the 下卷 pages and one page from 广松健二郎);
+    //   韩国学中央研究院 编集《蒙古字韵》and 郑光《〈蒙古字韵〉研究》(tr. 曹睿炯), both from the British Library's 1996 microfilm;
+    //   《续修四库全书》, reprinting the 關西大學東西學術研究所 昭和三十一年景印本.
+    // Edition left open until the British Library or the Korean institute publishes a scan or IIIF manifest.
     { title: '蒙古字韻', credit: 'mkpoli', editions: [] },
     { title: '字彙補', by: '吳任臣', editions: [
       { edition: '清康熙五年（1666）刊本（十二冊）', holder: PKU, href: archive('02076801.cn'), source: 'zihuibu-hyl', status: 'published' }] },
