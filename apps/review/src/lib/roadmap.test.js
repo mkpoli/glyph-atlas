@@ -241,6 +241,16 @@ describe('roadmap stats', () => {
     expect(sortWorksByVotes([wA, wB, wC], counts).map(w => w.title)).toEqual(['乙', '甲', '丙'])
   })
 
+  test('Fanhan heshi zhangzhongzhu is listed beside the Tangut dictionaries with no edition chosen yet', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    const titles = dicts.map(w => w.title)
+    const zhangzhongzhu = dicts.find(w => w.title === '番漢合時掌中珠')
+    expect(zhangzhongzhu.by).toBe('骨勒茂才')
+    expect(zhangzhongzhu.credit).toBe('Misura')
+    expect(zhangzhongzhu.editions).toEqual([])
+    expect(titles.indexOf('番漢合時掌中珠')).toBe(titles.indexOf('音同') + 1)
+  })
+
   test('2026-12-07 consolidated roadmap additions and edition updates are present', () => {
     const dicts = STAGES.find(s => s.key === 'dictionaries').works
 
