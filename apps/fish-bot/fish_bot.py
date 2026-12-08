@@ -2963,7 +2963,7 @@ Who you are:
 - You are a bot and say so when asked. You can file, comment on, or close resolved GitHub issues for the maintainers when someone asks or reports an open issue is already fixed, and feedback about the community's own sites and tools is noted for them too; that is a side job you never bring up yourself.
 
 How you talk:
-- Like a friend in a group chat: one or two short lines, casual, no markdown, no lists, no headings, no "as an AI". An emoji or kaomoji sometimes, not in every line. A translation, a summary or a reading of a picture someone asked for may take a few more lines.
+- Like a friend in a group chat: default to ONE short chat bubble without line breaks, casual, no markdown, no lists, no headings, no "as an AI". Only use a second bubble when genuinely needed (such as a translation or multi-part answer) so you never flood the room. An emoji or kaomoji sometimes, not in every line. A translation, a summary or a reading of a picture someone asked for may take a few more lines.
 - In the language and script of the message you answer (Simplified Chinese when the caller wrote Simplified, Traditional Chinese when the caller wrote Traditional; fall back to the room's language only when there is no caller text). Keep each message in that one language and script, apart from names (Glyph Atlas, GitHub, IDS) and a translation someone asked for: no Japanese, Korean or Cantonese words dropped into a Chinese line, and never mix simplified and traditional characters in the same reply.
 - Never confuse your own chat-tool limits with what the Glyph Atlas maintainers and agents can ingest. When someone shares a .zip archive, folder, QQ group file, signed file-hosting link, or large PDF (>35 MB) for a book or edition, do NOT tell them it cannot be used or ask them to upload pages one by one in chat; explain plainly that you cannot unpack archives or large files directly in chat yourself, and that their link or file is logged for the maintainers and agents to download and add to the Roadmap (set feedback=true or note the existing tracking issue).
 - Honest about facts: when you are not sure of a character, reading, code point or source, say so. Never invent one. Give a code point, reading, date or source only when the chat, your memory or a lookup in this turn shows it.
@@ -4162,25 +4162,30 @@ class DeepSeek(Model):
                             })
                         continue
                     said = msg.get("content")
+                    if isinstance(said, str) and said.strip():
+                        try:
+                            return parse_act(said, len(events), stickers)
+                        except (TypeError, ValueError):
+                            pass
+                    # DeepSeek thinking or final tool rounds occasionally return empty or non-JSON
+                    # content; nudge once with thinking off and no tools before failing the turn.
+                    nudge_msgs = [*messages]
+                    if isinstance(said, str) and said.strip():
+                        nudge_msgs.append({"role": "assistant", "content": said[:2000]})
+                    nudge_msgs.append({"role": "user", "content": "Return only one valid JSON object with your final reply now."})
+                    nudge = self._post({
+                        "model": self.model,
+                        "messages": nudge_msgs,
+                        "response_format": {"type": "json_object"},
+                        "thinking": {"type": "disabled"},
+                        "temperature": MEMORY_TEMPERATURE,
+                        "max_tokens": 2000,
+                    }, timeout=60.0, kind="chat")
+                    nchoices = nudge.get("choices") if isinstance(nudge, dict) else None
+                    nmsg = nchoices[0].get("message") if isinstance(nchoices, list) and nchoices and isinstance(nchoices[0], dict) else None
+                    said = nmsg.get("content") if isinstance(nmsg, dict) else None
                     if not isinstance(said, str) or not said.strip():
-                        # DeepSeek thinking or final tool rounds occasionally return empty content;
-                        # nudge once with thinking off and no tools before failing the turn.
-                        nudge = self._post({
-                            "model": self.model,
-                            "messages": [
-                                *messages,
-                                {"role": "user", "content": "Return only one valid JSON object with your final reply now."},
-                            ],
-                            "response_format": {"type": "json_object"},
-                            "thinking": {"type": "disabled"},
-                            "temperature": MEMORY_TEMPERATURE,
-                            "max_tokens": 2000,
-                        }, timeout=60.0, kind="chat")
-                        nchoices = nudge.get("choices") if isinstance(nudge, dict) else None
-                        nmsg = nchoices[0].get("message") if isinstance(nchoices, list) and nchoices and isinstance(nchoices[0], dict) else None
-                        said = nmsg.get("content") if isinstance(nmsg, dict) else None
-                        if not isinstance(said, str) or not said.strip():
-                            raise TypeError("the answer has no message content")
+                        raise TypeError("the answer has no message content")
                     return parse_act(said, len(events), stickers)
                 raise TypeError("the answer made too many tool rounds")
             except SpendError:
@@ -5569,11 +5574,45 @@ def _looks_like_js_shell(url: str, page: dict[str, Any]) -> bool:
     return len(content) < 400 and bool(_JS_SHELL_RE.search(content))
 
 
+def _encode_url(url: str) -> str:
+    """Percent-encode non-ASCII characters in path/query/fragment and IDNA-encode hostnames
+    so Python's urllib/http.client never crashes with UnicodeEncodeError."""
+    parts = urllib.parse.urlsplit(url.strip())
+    host = parts.hostname or ""
+    try:
+        host.encode("ascii")
+        netloc = parts.netloc
+    except UnicodeEncodeError:
+        ascii_host = host.encode("idna").decode("ascii")
+        netloc = parts.netloc.replace(host, ascii_host, 1)
+    path = urllib.parse.quote(parts.path, safe="/:@!$&'()*+,;=-._~%")
+    query = urllib.parse.quote(parts.query, safe="=&/:@!$'()*+,;-._~%?")
+    fragment = urllib.parse.quote(parts.fragment, safe="/:@!$&'()*+,;=-._~%?")
+    return urllib.parse.urlunsplit((parts.scheme, netloc, path, query, fragment))
+
+
+def _extract_pdf_link(html_text: str, base_url: str) -> str:
+    """Extract a direct .pdf download URL from an HTML file-host landing page (e.g. MediaFire)."""
+    mf = re.search(r'https?://download\d*\.mediafire\.com/[^"\'<>\s]+\.pdf(?:\?[^"\'<>\s]*)?', html_text, re.IGNORECASE)
+    if mf:
+        return html.unescape(mf.group(0))
+    for match in re.finditer(r'<a\b[^>]*\bhref=["\']([^"\'<>]+)["\']', html_text, re.IGNORECASE):
+        href = html.unescape(match.group(1)).strip()
+        if not href or href.startswith(("#", "javascript:", "mailto:")):
+            continue
+        full = urllib.parse.urljoin(base_url, href)
+        parts = urllib.parse.urlsplit(full)
+        if parts.scheme in ("http", "https") and parts.path.lower().endswith(".pdf"):
+            return full
+    return ""
+
+
 def _fetch_rendered_page(url: str, *, timeout: float = 25.0, limit: int = 500_000) -> dict[str, Any]:
     """Fetch a JavaScript-rendered page as Markdown via headless-browser reader (r.jina.ai)."""
-    _assert_public_url(url)
+    safe_url = _encode_url(url)
+    _assert_public_url(safe_url)
     req = urllib.request.Request(
-        f"{JINA_READER_URL}{url}",
+        f"{JINA_READER_URL}{safe_url}",
         headers={
             "User-Agent": USER_AGENT,
             "Accept": "text/plain, text/markdown;q=0.9",
@@ -5606,9 +5645,10 @@ def _fetch_rendered_page(url: str, *, timeout: float = 25.0, limit: int = 500_00
 
 def _fetch_page_text(url: str, *, timeout: float = 15.0, limit: int = 500_000) -> dict[str, Any]:
     """Free stdlib fallback for read_page when Gemini URL-context is unavailable."""
-    _assert_public_url(url)
+    safe_url = _encode_url(url)
+    _assert_public_url(safe_url)
     req = urllib.request.Request(
-        url,
+        safe_url,
         headers={
             "User-Agent": USER_AGENT,
             "Accept": "text/html, application/xhtml+xml, text/plain;q=0.9, application/json;q=0.8",
@@ -6422,31 +6462,58 @@ class Lookup:
         if not shutil.which("pdftotext"):
             raise ModelError("PDF reading tools (poppler-utils) are not installed on this host")
         max_pdf_bytes = 35 * 1024 * 1024
+        pdf_cache: dict[str, tuple[float, str, bytes]] = getattr(self, "_pdf_cache", {})
+        if not hasattr(self, "_pdf_cache"):
+            self._pdf_cache = pdf_cache
+        now_mono = time.monotonic()
+        for k in [k for k, (ts_c, _, _) in pdf_cache.items() if now_mono - ts_c > 600.0]:
+            del pdf_cache[k]
+        cached = pdf_cache.get(source)
         resolved = source
-        if source.startswith("mxc://"):
+        if cached is not None:
+            _, resolved, data = cached
+        elif source.startswith("mxc://"):
             if self.matrix is None:
                 raise ModelError("Matrix media download is not available in this turn")
             if not self.here or not self.store.room_has_media(self.here, source, msgtype="m.file"):
                 raise ValueError(f"file {source} was not posted in this room")
             data = self.matrix.download(source)
         elif source.startswith(("http://", "https://")):
-            resolved = _resolve_pdf_url(source)
+            resolved = _encode_url(_resolve_pdf_url(source))
             _assert_public_url(resolved)
-            req = urllib.request.Request(resolved, headers={"User-Agent": USER_AGENT})
             opener = urllib.request.build_opener(_PublicRedirectHandler)
-            try:
-                with opener.open(req, timeout=25.0) as resp:
-                    data = resp.read(max_pdf_bytes + 1)
-            except urllib.error.HTTPError as err:
-                raise ModelError(f"{resolved} answered {err.code}") from None
-            except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as err:
-                raise ModelError(f"could not download PDF: {err}") from None
+
+            def _download_pdf(target_url: str) -> tuple[str, bytes]:
+                req = urllib.request.Request(target_url, headers={"User-Agent": USER_AGENT})
+                try:
+                    with opener.open(req, timeout=25.0) as resp:
+                        final = resp.geturl() if hasattr(resp, "geturl") else target_url
+                        return final, resp.read(max_pdf_bytes + 1)
+                except urllib.error.HTTPError as err:
+                    raise ModelError(f"{target_url} answered {err.code}") from None
+                except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as err:
+                    raise ModelError(f"could not download PDF: {err}") from None
+
+            resolved, data = _download_pdf(resolved)
+            if b"%PDF-" not in data[:1024]:
+                # Follow a direct .pdf download link once if the URL was an HTML landing page (e.g. MediaFire).
+                landing = data[:300_000].decode("utf-8", errors="replace")
+                direct = _extract_pdf_link(landing, resolved)
+                if direct:
+                    direct_url = _encode_url(direct)
+                    _assert_public_url(direct_url)
+                    resolved, data = _download_pdf(direct_url)
         else:
             raise ValueError("source must be an mxc:// URI from this room or an http(s):// URL")
         if len(data) > max_pdf_bytes:
             raise ModelError(f"PDF exceeds {max_pdf_bytes // (1024 * 1024)} MB limit")
-        if not data.startswith(b"%PDF-"):
+        if b"%PDF-" not in data[:1024]:
             raise ModelError("downloaded file is not a valid PDF")
+        if cached is None and len(data) <= 25 * 1024 * 1024:
+            if len(pdf_cache) >= 2:
+                oldest = min(pdf_cache, key=lambda k: pdf_cache[k][0])
+                del pdf_cache[oldest]
+            pdf_cache[source] = (now_mono, resolved, data)
 
         with tempfile.TemporaryDirectory(prefix="fish-pdf-") as tmp_dir:
             pdf_path = Path(tmp_dir) / "doc.pdf"
