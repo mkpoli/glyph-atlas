@@ -217,7 +217,15 @@ export const STAGES = [
       { edition: '說文解字繫傳通釋四十卷', holder: '國立公共資訊圖書館', href: commons('NLPI-31120002350113 說文解字繫傳通釋(一); 40卷.pdf'), status: 'planned' }] },
     { title: '說文長箋', by: '趙宧光', credit: '千千结', editions: [] },
     { title: '說文通詁', credit: '千千结', editions: [] },
-    { title: '說文解字攷異', credit: '千千结', editions: [] },
+    // 刊本 is the base text for cutting; the manuscripts are fragmentary and serve for collation (#1829).
+    // 《說文解字考異三編》（王仁俊撰） survives only as a manuscript with no public images, so it is not collected yet.
+    { title: '說文解字攷異', by: '姚覲元', credit: '千千结', editions: [
+      { edition: '清光緒初姚氏咫進齋刊本', holder: '', credit: 'Syzygy', status: 'planned' },
+      { edition: '稿本（二部）', holder: NLC, credit: 'Syzygy', status: 'planned' },
+      { edition: '清姚覲元批校稿本（殘存四卷，卷一至四）', holder: '浙江圖書館', credit: 'Syzygy', status: 'planned' },
+      { edition: '稿本（殘一卷，卷四上）', holder: '旅順圖書館', credit: 'Syzygy', status: 'planned' },
+      { edition: '清道光十三年（1833）許槤跋自抄本', holder: '上海圖書館', credit: 'Syzygy', status: 'planned' },
+      { edition: '清葉名灃寶芸齋抄本，清沈樹鏞校（殘存十三卷，缺卷七、八）', holder: NLC, credit: 'Syzygy', status: 'planned' }] },
     { title: '說文解字注', by: '段玉裁', credit: '千千结', editions: [] },
     // Note (#1770): NAJ 278-0151 (Sun Fu print) and 046-0014 (Yifan reprint) are NOT Ming Neifu prints.
     { title: '重刊許氏說文解字五音韻譜', by: '李燾', credit: '玄晖allen', editions: [

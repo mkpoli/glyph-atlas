@@ -12,6 +12,14 @@ describe('roadmap stats', () => {
     expect(editionStats(edition, { by_prefix: { 'zihuibu-hyl': counts } })).toEqual(counts)
   })
 
+  test('Shuowen Kaoyi lists the Zhijinzhai print first, ahead of the manuscripts for collation', () => {
+    const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '說文解字攷異')
+    expect(work.by).toBe('姚覲元')
+    expect(work.editions).toHaveLength(6)
+    expect(work.editions[0].edition).toBe('清光緒初姚氏咫進齋刊本')
+    expect(work.editions.every(edition => edition.status === 'planned' && edition.credit === 'Syzygy')).toBe(true)
+  })
+
   test('detailedTally matches tally and tracks works, holders and stages', () => {
     const basic = tally()
     const full = detailedTally()
