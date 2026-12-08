@@ -202,6 +202,11 @@ describe('roadmap stats', () => {
     const bapu = miscellanies.find(w => w.title === '八譜')
     expect(bapu.credit).toBe('MethylOrange')
     expect(bapu.editions[0].holder).toBe('静嘉堂文庫')
+
+    const collections = STAGES.find(s => s.key === 'collections').works
+    const libai = collections.find(w => w.title === '李太白文集')
+    expect(libai.credit).toBe('千千结')
+    expect(libai.editions).toEqual([{ edition: '南宋蜀刻本（三十卷）', holder: '中國國家圖書館', status: 'planned' }])
   })
 
   test('roadmapItemKey generates unique bounded keys for every non-published row and sortWorksByVotes orders stably', () => {

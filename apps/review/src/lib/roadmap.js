@@ -461,6 +461,8 @@ export const STAGES = [
       { edition: '天長点（貴重図書複製会）', holder: NDL, href: ndl(1014828), status: 'underway' }] },
     { title: '平家物語 : 真字熱田本', lang: 'ja', credit: 'mkpoli', editions: [
       { edition: '真字熱田本（十二巻）', holder: NDL, href: 'https://ndlsearch.ndl.go.jp/books/R100000002-I000000703325', status: 'underway' }] },
+    { title: '李太白文集', by: '李白', credit: '千千结', editions: [
+      { edition: '南宋蜀刻本（三十卷）', holder: NLC, status: 'planned' }] },
   ] },
   { key: 'miscellanies', works: [
     { title: '雅余', credit: '宇宙微光', editions: [
