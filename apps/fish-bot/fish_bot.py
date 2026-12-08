@@ -5630,6 +5630,58 @@ def _fetch_page_text(url: str, *, timeout: float = 15.0, limit: int = 500_000) -
         raise ModelError(f"could not reach {url}: {err}") from None
 
 
+def _mediawiki_search(host: str, query: str, limit: int, *, timeout: float = 10.0) -> list[dict[str, Any]]:
+    """Query a MediaWiki site's official action=query&list=search API."""
+    params = urllib.parse.urlencode({
+        "action": "query",
+        "list": "search",
+        "srsearch": query[:200],
+        "srlimit": str(limit),
+        "utf8": "1",
+        "format": "json",
+    })
+    url = f"https://{host}/w/api.php?{params}"
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": USER_AGENT, "Accept": "application/json", "Accept-Encoding": "gzip"},
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        raw = resp.read(200_000)
+        if (resp.headers.get("Content-Encoding") or "").lower() == "gzip":
+            raw = gzip.decompress(raw)
+    data = json.loads(raw.decode("utf-8", errors="replace"))
+    hits = (data.get("query") or {}).get("search") or []
+    results: list[dict[str, Any]] = []
+    for item in hits:
+        if not isinstance(item, dict) or not item.get("title"):
+            continue
+        title = str(item["title"])
+        snippet = html.unescape(re.sub(r"<[^>]+>", "", str(item.get("snippet") or ""))).strip()
+        page_url = f"https://{host}/wiki/{urllib.parse.quote(title.replace(' ', '_'), safe='/:@')}"
+        results.append({"title": title[:200], "url": page_url, "summary": snippet[:500]})
+    return results
+
+
+def _free_web_search(query: str, count: int = 5) -> list[dict[str, Any]]:
+    """Free official MediaWiki fallback for web_search when Gemini grounding is unavailable."""
+    has_han = bool(re.search(f"[{HAN}]", query))
+    hosts = ("zh.wikipedia.org", "zh.wikisource.org") if has_han else ("en.wikipedia.org",)
+    results: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for host in hosts:
+        remaining = count - len(results)
+        if remaining <= 0:
+            break
+        try:
+            for item in _mediawiki_search(host, query, remaining):
+                if item["url"] not in seen:
+                    seen.add(item["url"])
+                    results.append(item)
+        except Exception as err:
+            log.debug("free web_search on %s failed: %s", host, err)
+    return results[:count]
+
+
 def _site_get(url: str, *, timeout: float = LOOKUP_TIMEOUT, limit: int = 2_000_000) -> tuple[int, dict[str, str], bytes]:
     """Fetch a public community site endpoint over HTTPS with gzip support."""
     req = urllib.request.Request(
@@ -6213,25 +6265,44 @@ class Lookup:
                 return self.community.info(room_id)
             return self.community.members(room_id, text("query", limit=100, required=False))
         if name == "web_search":
-            return {"results": self.gemini.search(text("query"))}
+            q = text("query")
+            gemini_open = hasattr(self.gemini, "breaker_open") and self.gemini.breaker_open()
+            if gemini_open:
+                results = _free_web_search(q)
+                if results:
+                    return {"results": results, "source": "wikimedia-fallback"}
+                raise ModelError("web search unavailable while Gemini circuit breaker is open")
+            try:
+                return {"results": self.gemini.search(q)}
+            except ModelError as err:
+                results = _free_web_search(q)
+                if results:
+                    return {"results": results, "source": "wikimedia-fallback"}
+                raise err
         if name == "read_page":
             url = text("url", limit=2000)
             if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
                 raise ValueError("url must be an http(s) link")
             force_render = args.get("render") is True
+            gemini_open = hasattr(self.gemini, "breaker_open") and self.gemini.breaker_open()
             if force_render:
                 try:
                     page = _fetch_rendered_page(url)
                 except ModelError:
                     page = _fetch_page_text(url)
             else:
-                try:
-                    page = self.gemini.fetch(url)
-                except ModelError:
+                page = None
+                if not gemini_open:
+                    with contextlib.suppress(ModelError):
+                        page = self.gemini.fetch(url)
+                if page is None:
                     try:
                         page = _fetch_page_text(url)
-                    except ModelError:
-                        page = _fetch_rendered_page(url)
+                    except ModelError as primary_err:
+                        try:
+                            page = _fetch_rendered_page(url)
+                        except ModelError:
+                            raise primary_err from None
                 if not page.get("rendered") and _looks_like_js_shell(url, page):
                     with contextlib.suppress(ModelError):
                         rendered = _fetch_rendered_page(url)
@@ -8066,8 +8137,26 @@ class Bot:
             self._post(room_id, EMPTY_RECAP, f"fish-e-{hashlib.sha256(reply_to.encode()).hexdigest()[:36]}", reply_to=reply_to)
             self.store.mark_handled(reply_to, "chatted")
             return
-        text = self.gemini.recap("the language of the request, or the room's language when there is none", material,
-                                 [str(row["text"]) for row in notes], request)
+        lang_hint = "the language of the request, or the room's language when there is none"
+        note_texts = [str(row["text"]) for row in notes]
+        gemini_breaker = hasattr(self.gemini, "breaker_open") and self.gemini.breaker_open()
+        deepseek_ready = self.deepseek is not None and not (
+            hasattr(self.deepseek, "breaker_open") and self.deepseek.breaker_open()
+        )
+        if gemini_breaker and deepseek_ready:
+            assert self.deepseek is not None
+            try:
+                text = self.deepseek.recap(lang_hint, material, note_texts, request)
+            except ModelError:
+                text = self.gemini.recap(lang_hint, material, note_texts, request)
+        else:
+            try:
+                text = self.gemini.recap(lang_hint, material, note_texts, request)
+            except ModelError as error:
+                if self.deepseek is None:
+                    raise
+                log.warning("Gemini recap unavailable, falling back to DeepSeek: %s", error)
+                text = self.deepseek.recap(lang_hint, material, note_texts, request)
         self.store.mark_handled(reply_to, "recapped")
         key = hashlib.sha256(f"{room_id}{reply_to}".encode()).hexdigest()[:36]
         self._post(room_id, text, f"fish-c-{key}", reply_to=reply_to)

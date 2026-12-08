@@ -6391,6 +6391,62 @@ def test_reply_script_hint_in_format_chat_and_format_context():
     assert ctx_simp["reply_script"].startswith("zh-Hans")
 
 
+def test_read_page_bypasses_open_breaker_and_preserves_primary_404(tmp_path, monkeypatch):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    gemini = FakeGemini()
+    gemini.breaker_open = lambda: True
+    fetch_called = False
+
+    def fail_fetch(_url):
+        nonlocal fetch_called
+        fetch_called = True
+        raise AssertionError("gemini.fetch must not be called while breaker is open")
+
+    gemini.fetch = fail_fetch
+    monkeypatch.setattr(fish_bot, "_fetch_page_text", lambda url: (_ for _ in ()).throw(fish_bot.ModelError(f"{url} answered 404")))
+    monkeypatch.setattr(fish_bot, "_fetch_rendered_page", lambda url: (_ for _ in ()).throw(fish_bot.ModelError(f"browser reader answered 401 for {url}")))
+    lookup = fish_bot.Lookup(gemini, None, store, owner="mkpoli")
+    res = lookup.run("read_page", {"url": "https://zh.wikipedia.org/wiki/Nonexistent"})
+    assert not fetch_called
+    assert "404" in res["error"]
+    assert "401" not in res["error"]
+
+
+def test_web_search_uses_free_fallback_when_gemini_breaker_open(tmp_path, monkeypatch):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    gemini = FakeGemini()
+    gemini.breaker_open = lambda: True
+    gemini.search = lambda _q: (_ for _ in ()).throw(AssertionError("gemini.search must not run while breaker is open"))
+    monkeypatch.setattr(
+        fish_bot, "_free_web_search",
+        lambda q, count=5: [{"title": "說文長箋", "url": "https://zh.wikipedia.org/wiki/說文長箋", "summary": "明代趙宦光撰"}],
+    )
+    lookup = fish_bot.Lookup(gemini, None, store, owner="mkpoli")
+    res = lookup.run("web_search", {"query": "說文長箋"})
+    assert res["source"] == "wikimedia-fallback"
+    assert res["results"][0]["title"] == "說文長箋"
+
+
+def test_post_recap_falls_back_to_deepseek_when_gemini_breaker_open(tmp_path):
+    bot, matrix, store = make_bot(tmp_path)
+    room = "!zh:example"
+    bot.active_rooms.add(room)
+    store.set_room(room, "中文", "")
+    store.db.execute(
+        "INSERT INTO episodes(room_id, start_ts, end_ts, people, summary, created_at) VALUES(?,?,?,?,?,?)",
+        (room, 1_000, 2_000, "クリス", "討論了說文長箋", 2_000),
+    )
+    store.db.commit()
+    bot.gemini.breaker_open = lambda: True
+    bot.gemini.recap = lambda *a, **kw: (_ for _ in ()).throw(AssertionError("gemini.recap must not run while breaker is open"))
+    bot.deepseek = FakeGemini()
+    bot.deepseek.breaker_open = lambda: False
+    bot.deepseek.recap = lambda *a, **kw: "這是 DeepSeek 整理的前情提要！"
+
+    bot.post_recap(room, reply_to="$ask", request="前情提要")
+    assert any("DeepSeek 整理的前情提要" in content.get("body", "") for _, content, _ in matrix.sent)
+
+
 
 
 
