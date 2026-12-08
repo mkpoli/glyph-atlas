@@ -5,9 +5,10 @@
   // while one is still applied. The list runs from the work with most crops down; it can be turned
   // round, or put in order of title, and the choice is kept for the next visit. The search and how far
   // the list was scrolled outlast the menu, so reopening it picks up where the last search left off.
+  // A work whose crops are all reviewed carries a tick, and a chosen volume can step to the one before or after it in its edition.
   import { t, locale } from '../lib/i18n.svelte.js'
   import { number } from '../lib/client.js'
-  import { bookMatchesQuery, findWorkLabel, groupGenreHierarchy } from '../lib/bookHierarchy.js'
+  import { bookMatchesQuery, findWorkLabel, groupGenreHierarchy, neighbourVolumes, workProgress, workReviewed } from '../lib/bookHierarchy.js'
   const genreLabel = key => key === 'other' ? t('books.genre.other') : t(`roadmap.stage.${key}`)
 
   let { works = [], value = '', onchange = () => {} } = $props()
@@ -37,6 +38,12 @@
   const bookHasValue = book => Boolean(value) && (book.filterKey === value || book.versions.some(versionHasValue))
   const corpusHasValue = corpus => Boolean(value) && corpus.books.some(bookHasValue)
   const genreHasValue = genre => Boolean(value) && genre.books.some(bookHasValue)
+  const around = $derived(neighbourVolumes(allGenres, value))
+  // A row's hover text: its title, then how many of its crops are reviewed and how many are left.
+  const rowTitle = work => {
+    const { reviewed, left } = workProgress(work)
+    return reviewed + left ? `${work.title ?? work.id}\n${t('explore.works.progress', { reviewed: number(reviewed), left: number(left) })}` : (work.title ?? work.id)
+  }
 
   // Choosing the order in use turns it round.
   function sort(by) {
@@ -83,6 +90,11 @@
     onchange(work?.id ?? '')
   }
 
+  function step(work) {
+    named = work
+    onchange(work.id)
+  }
+
   function left(event) {
     // A press on a button gives it no focus in Safari, so focus that goes nowhere has not left the menu.
     if (open && event.relatedTarget && !root?.contains(event.relatedTarget)) close()
@@ -105,6 +117,12 @@
   <button class="work-toggle" bind:this={toggleButton} aria-expanded={open} aria-label={t('explore.works.label')} onclick={toggle}>
     <span class="work-name" lang={chosen ? 'ja' : undefined}>{chosen ? (chosen.title ?? chosen.id) : t('explore.works.all')}</span><span aria-hidden="true">⌄</span>
   </button>
+  {#if around.prev || around.next}
+    <span class="work-step">
+      <button aria-label={t('explore.works.previous')} title={around.prev ? `${t('explore.works.previous')}: ${around.prev.title ?? around.prev.id}` : t('explore.works.previous')} disabled={!around.prev} onclick={() => step(around.prev)}>‹</button>
+      <button aria-label={t('explore.works.next')} title={around.next ? `${t('explore.works.next')}: ${around.next.title ?? around.next.id}` : t('explore.works.next')} disabled={!around.next} onclick={() => step(around.next)}>›</button>
+    </span>
+  {/if}
   {#if open}
     <div class="work-menu" role="dialog" aria-label={t('explore.works.label')}>
       <div class="work-find">
@@ -117,11 +135,14 @@
           <button aria-pressed={order === by} onclick={() => sort(by)}>{t(`explore.works.order.${by}`)}{#if order === by}<span>{(by === 'title') === reversed ? '↓' : '↑'}</span>{/if}</button>
         {/each}
       </div>
+      {#snippet mark(work)}
+        {#if workReviewed(work)}<i class="work-done" role="img" aria-label={t('explore.works.reviewed')} title={t('explore.works.reviewed')}>✓</i>{/if}
+      {/snippet}
       {#snippet bookNode(book)}
         {#if book.standalone}
           {@const work = book.versions[0].volumes[0].item}
-          <li><button class:chosen={work.id === value} onclick={() => choose(work)} title={work.title ?? work.id}>
-            <span lang="ja">{name(work)}</span><small>{number(size(work))}</small>
+          <li><button class:chosen={work.id === value} onclick={() => choose(work)} title={rowTitle(work)}>
+            <span lang="ja">{name(work)}</span>{@render mark(work)}<small>{number(size(work))}</small>
           </button></li>
         {:else}
           <li class="work-group-item">
@@ -148,8 +169,8 @@
                       </summary>
                       <ul class="work-volumes">
                         {#each ver.volumes as vol (vol.id)}
-                          <li><button class:chosen={vol.id === value} onclick={() => choose(vol.item)} title={vol.item.title ?? vol.id}>
-                            <span lang="ja">{vol.label}</span><small>{number(vol.count)}</small>
+                          <li><button class:chosen={vol.id === value} onclick={() => choose(vol.item)} title={rowTitle(vol.item)}>
+                            <span lang="ja">{vol.label}</span>{@render mark(vol.item)}<small>{number(vol.count)}</small>
                           </button></li>
                         {/each}
                       </ul>
@@ -157,8 +178,8 @@
                   {:else}
                     <ul class="work-volumes work-volumes-direct">
                       {#each ver.volumes as vol (vol.id)}
-                        <li><button class:chosen={vol.id === value} onclick={() => choose(vol.item)} title={vol.item.title ?? vol.id}>
-                          <span lang="ja">{vol.label}</span><small>{number(vol.count)}</small>
+                        <li><button class:chosen={vol.id === value} onclick={() => choose(vol.item)} title={rowTitle(vol.item)}>
+                          <span lang="ja">{vol.label}</span>{@render mark(vol.item)}<small>{number(vol.count)}</small>
                         </button></li>
                       {/each}
                     </ul>
@@ -221,6 +242,12 @@
   .work-toggle{display:flex;align-items:center;gap:14px;max-width:260px;border:0;background:transparent;padding:8px 0;font-size:12px}
   .work-toggle>span:last-child{color:var(--muted)}
   .work-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .work-control:has(.work-step){display:flex;align-items:center;gap:6px}
+  .work-step{display:flex;flex:none;gap:2px}
+  .work-step button{width:24px;height:24px;padding:0;border:1px solid var(--line);border-radius:5px;background:transparent;font-size:15px;line-height:1;color:var(--ink-soft)}
+  .work-step button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+  .work-step button:disabled{opacity:.35;cursor:default}
+  .work-done{flex:none;font-style:normal;font-size:11px;color:var(--accent)}
   .work-menu{position:absolute;top:42px;left:0;z-index:8;width:410px;max-width:calc(100vw - 32px);padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--surface);box-shadow:0 14px 40px var(--shadow-soft)}
   .work-find{position:relative}
   .work-menu input{width:100%;font-size:13px;padding:9px 34px 9px 10px}

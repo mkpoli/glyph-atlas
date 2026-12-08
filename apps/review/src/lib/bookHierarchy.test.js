@@ -9,11 +9,14 @@ import {
   genreLabelKey,
   groupBookHierarchy,
   groupGenreHierarchy,
+  neighbourVolumes,
   parseBookEntry,
   roadmapWorkAnchor,
   splitMidParens,
   splitTrailingParens,
   versionFilterKey,
+  workProgress,
+  workReviewed,
 } from './bookHierarchy.js'
 
 describe('bookHierarchy', () => {
@@ -223,5 +226,30 @@ describe('bookHierarchy', () => {
     expect(byTitle.get('羣書治要').versions[0].volumes.map(v => v.label)).toEqual(['第1冊', '第2冊'])
     expect(byTitle.get('竹書紀年').standalone).toBe(true)
     expect(byTitle.get('忠愍公詩集').versions[0].label).toBe('四部叢刊三編本')
+  })
+
+  it('tells a fully reviewed work from one with crops left', () => {
+    expect(workProgress({ total: 10, checked: 6, flagged: 1, hard: 1, pending: 1, seen: 0, skipped: 1 })).toEqual({ reviewed: 8, left: 2 })
+    expect(workReviewed({ total: 8, checked: 7, flagged: 1, pending: 0, seen: 0, skipped: 0 })).toBe(true)
+    expect(workReviewed({ total: 8, checked: 7, pending: 1 })).toBe(false)
+    // Nothing collected yet is not reviewed, even with nothing left.
+    expect(workReviewed({ total: 5 })).toBe(false)
+  })
+
+  it('finds the volumes before and after one within its edition', () => {
+    const genres = groupGenreHierarchy([
+      { id: 'zzt:2', title: '正字通丑集（白鹿書院刊本）', count: 117 },
+      { id: 'zzt:1', title: '正字通子集（白鹿書院刊本）', count: 100 },
+      { id: 'zzt:3', title: '正字通寅集（白鹿書院刊本）', count: 90 },
+      { id: 'other', title: '竹書紀年', count: 5 },
+    ])
+    expect(neighbourVolumes(genres, 'zzt:2')).toEqual({
+      prev: { id: 'zzt:1', title: '正字通子集（白鹿書院刊本）', count: 100 },
+      next: { id: 'zzt:3', title: '正字通寅集（白鹿書院刊本）', count: 90 },
+    })
+    expect(neighbourVolumes(genres, 'zzt:1').prev).toBeNull()
+    expect(neighbourVolumes(genres, 'zzt:3').next).toBeNull()
+    expect(neighbourVolumes(genres, 'other')).toEqual({ prev: null, next: null })
+    expect(neighbourVolumes(genres, '')).toEqual({ prev: null, next: null })
   })
 })
