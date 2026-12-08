@@ -194,7 +194,11 @@ export const STAGES = [
     { title: '蜀方言', by: '張慎儀', credit: '千千结', editions: [
       { edition: '清刻本（二卷）', holder: NLC, status: 'planned' }] },
     { title: '釋名', by: '劉熙', editions: [] },
-    { title: '廣雅', by: '張揖', editions: [] },
+    // Note (#1840): NLC fid 0132 is catalogued as 《博雅》 (the taboo title), 明正德刻本, 8行15字, microfilm only
+    // (平館藏書縮微品 CBM2188, no IIIF). Syzygy proposed it as the 正德十五年（1520）皇甫錄世業堂刻本; that it is
+    // the 世業堂 print, and that this reel is that print, is not yet confirmed, so the edition keeps the catalogue's words.
+    { title: '廣雅', by: '張揖', editions: [
+      { edition: '博雅 明正德刻本（八行十五字，平館藏書縮微品 CBM2188）', holder: NLC, credit: 'Syzygy', status: 'planned' }] },
     { title: '駢雅訓纂', by: '朱謀㙔撰、魏茂林訓纂', credit: '千千结', editions: [] },
     { title: '經典釋文', by: '陸德明', editions: [] },
     { title: '一切經音義', by: '玄應', editions: [

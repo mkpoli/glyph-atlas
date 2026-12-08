@@ -12,6 +12,16 @@ describe('roadmap stats', () => {
     expect(editionStats(edition, { by_prefix: { 'zihuibu-hyl': counts } })).toEqual(counts)
   })
 
+  test('Guangya lists the NLC Zhengde microfilm proposed for the 世業堂 print', () => {
+    const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '廣雅')
+    expect(work.editions).toHaveLength(1)
+    const [edition] = work.editions
+    expect(edition.holder).toBe('中國國家圖書館')
+    expect(edition.edition).toContain('CBM2188')
+    expect(edition.credit).toBe('Syzygy')
+    expect(edition.status).toBe('planned')
+  })
+
   test('detailedTally matches tally and tracks works, holders and stages', () => {
     const basic = tally()
     const full = detailedTally()
