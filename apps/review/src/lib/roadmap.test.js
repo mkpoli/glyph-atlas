@@ -270,6 +270,15 @@ describe('roadmap stats', () => {
     expect(wuyin.editions.some(e => e.edition.includes('021-37-12') && e.holder === '龍谷大学図書館')).toBe(true)
   })
 
+  test('合併字學篇韻便覽 CADAL copy is the 西北師範大學 1606 張元善刻本', () => {
+    const work = STAGES.find(s => s.key === 'dictionaries').works.find(w => w.title === '合併字學篇韻便覽')
+    const cadal = work.editions.find(e => e.href.includes('CADAL02046203'))
+    expect(cadal.holder).toBe('西北師範大學圖書館')
+    expect(cadal.edition).toBe('明萬曆三十四年（1606）張元善刻本')
+    expect(work.editions.some(e => e.edition === '版本未詳')).toBe(false)
+    expect(work.editions).toHaveLength(3)
+  })
+
   test('filterStagesByStatus filters editions and open works cleanly without mutating STAGES', () => {
     const basic = tally()
     const underwayStages = filterStagesByStatus(STAGES, 'underway')
