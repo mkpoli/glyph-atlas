@@ -183,7 +183,8 @@ export const STAGES = [
       { edition: '清畏堂 清康熙間刻本', holder: NLC, href: archive('nlc-892-312002104797-327428'), source: 'zhengzitong-nlc', status: 'published' }] },
     { title: '爾雅', editions: [] },
     { title: '方言', by: '揚雄', editions: [] },
-    { title: '方言疏證', by: '戴震', credit: '千千结', editions: [] },
+    { title: '方言疏證', by: '戴震', credit: '千千结', editions: [
+      { edition: '微波榭叢書本（清乾隆間孔繼涵刻，戴氏遺書本）', holder: '', credit: 'Syzygy', status: 'planned' }] },
     { title: '續方言', by: '杭世駿', credit: '千千结', editions: [
       { edition: '清乾隆間刻本（二卷）', holder: NLC, status: 'planned' },
       { edition: '清光緒間思賢講舍刻本（二卷，程際盛纂補一卷）', holder: NLC, status: 'planned' }] },

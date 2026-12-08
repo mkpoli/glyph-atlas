@@ -165,6 +165,12 @@ describe('roadmap stats', () => {
     expect(gyujang.credit).toBe('Misura')
     expect(gyujang.editions.some(e => e.holder === '國家圖書館（臺北）')).toBe(true)
 
+    const fangyanShuzheng = dictionaries.find(w => w.title === '方言疏證')
+    expect(fangyanShuzheng.editions).toHaveLength(1)
+    expect(fangyanShuzheng.editions[0].edition).toContain('微波榭')
+    expect(fangyanShuzheng.editions[0].credit).toBe('Syzygy')
+    expect(fangyanShuzheng.editions[0].status).toBe('planned')
+
     const chongjiao = dictionaries.find(w => w.title === '重校經史海篇直音')
     expect(chongjiao.credit).toBe('玄晖allen')
     expect(chongjiao.editions[0].holder).toBe('浙江圖書館')
