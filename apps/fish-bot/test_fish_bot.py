@@ -6447,6 +6447,77 @@ def test_post_recap_falls_back_to_deepseek_when_gemini_breaker_open(tmp_path):
     assert any("DeepSeek 整理的前情提要" in content.get("body", "") for _, content, _ in matrix.sent)
 
 
+def test_encode_url_handles_cjk_without_double_encoding():
+    raw = "https://commons.wikimedia.org/wiki/File:廣續方言.pdf"
+    encoded = fish_bot._encode_url(raw)
+    assert encoded.isascii()
+    assert "%E5%BB%A3%E7%BA%8C%E6%96%B9%E8%A8%80.pdf" in encoded
+    # Already-encoded URL stays identical (no %25 double encoding).
+    assert fish_bot._encode_url(encoded) == encoded
+
+
+def test_extract_pdf_link_and_read_pdf_landing_page_with_cache(tmp_path, monkeypatch):
+    mf_html = '<html><body><a id="downloadButton" href="https://download2260.mediafire.com/abc/quocamtantu.pdf">Download</a></body></html>'
+    assert fish_bot._extract_pdf_link(mf_html, "https://www.mediafire.com/file/xyz/quocamtantu.pdf/file") == (
+        "https://download2260.mediafire.com/abc/quocamtantu.pdf"
+    )
+    calls = []
+
+    class FakeResp:
+        def __init__(self, url, data):
+            self._url = url
+            self._data = data
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def geturl(self):
+            return self._url
+
+        def read(self, _n=-1):
+            return self._data
+
+    class FakeOpener:
+        def open(self, req, timeout=25.0):
+            calls.append(req.full_url)
+            if "download2260.mediafire.com" in req.full_url:
+                return FakeResp(req.full_url, b"%PDF-1.4\n%%EOF\n")
+            return FakeResp(req.full_url, mf_html.encode("utf-8"))
+
+    monkeypatch.setattr(fish_bot, "_assert_public_url", lambda _u: None)
+    monkeypatch.setattr(fish_bot.urllib.request, "build_opener", lambda *_a: FakeOpener())
+    monkeypatch.setattr(fish_bot.shutil, "which", lambda name: "/usr/bin/" + name if name in ("pdftotext", "pdfinfo") else None)
+    monkeypatch.setattr(
+        fish_bot.subprocess, "run",
+        lambda cmd, **kw: type("P", (), {"stdout": "Pages: 16\n" if "pdfinfo" in cmd[0] else "text", "returncode": 0})(),
+    )
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    lookup = fish_bot.Lookup(FakeGemini(), None, store, owner="mkpoli")
+    url = "https://www.mediafire.com/file/xyz/quocamtantu.pdf/file"
+    res1 = lookup._read_pdf(url, pages="1-2")
+    res2 = lookup._read_pdf(url, pages="3-4")
+    assert res1["pages"] == 16 and res2["pages"] == 16
+    assert len(calls) == 2  # 1 landing page + 1 direct PDF; second _read_pdf hit cache!
+
+
+def test_deepseek_act_nudges_on_non_json_prose_reply(tmp_path):
+    ds = fish_bot.DeepSeek("key")
+    ds.purse = OpenPurse()
+    replies = iter([
+        {"choices": [{"message": {"content": "好的我查到了，不是 JSON 格式"}}]},
+        {"choices": [{"message": {"content": json.dumps({"say": "查到了！", "react": None, "sticker": None, "issue": False, "feedback": False, "pr": False, "recap": False, "remember": False})}}]},
+    ])
+    ds._post = lambda body, **kw: next(replies)
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    lookup = fish_bot.Lookup(FakeGemini(), None, store, owner="mkpoli")
+    act = ds.act("中文", "", [message_row("查一下", ts=1)], {"@reader:example": "Alice"},
+                 task="called", trigger=0, bot_user_id=USER, lookup=lookup)
+    assert act.say == ("查到了！",)
+
+
 
 
 
