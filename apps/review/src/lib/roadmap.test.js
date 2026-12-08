@@ -241,6 +241,14 @@ describe('roadmap stats', () => {
     expect(sortWorksByVotes([wA, wB, wC], counts).map(w => w.title)).toEqual(['乙', '甲', '丙'])
   })
 
+  test('干祿字書 lists the Song re-carved stone rubbing leads as planned editions (#1844)', () => {
+    const ganlu = STAGES.find(s => s.key === 'dictionaries').works.find(w => w.title === '干祿字書')
+    expect(ganlu.editions.find(e => e.source === 'ganlu-zishu-ndl').status).toBe('published')
+    const rubbings = ganlu.editions.filter(e => e.edition.startsWith('宋重刻石拓本'))
+    expect(rubbings.map(e => e.holder)).toEqual(['故宮博物院', '中國國家圖書館', '국립중앙도서관'])
+    expect(rubbings.every(e => e.status === 'planned' && e.credit === 'Syzygy' && !e.source && !e.href)).toBe(true)
+  })
+
   test('2026-12-07 consolidated roadmap additions and edition updates are present', () => {
     const dicts = STAGES.find(s => s.key === 'dictionaries').works
 

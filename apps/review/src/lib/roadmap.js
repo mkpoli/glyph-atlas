@@ -229,8 +229,13 @@ export const STAGES = [
     { title: '說文解字韻譜', by: '徐鍇', credit: '玄晖allen', editions: [
       { edition: '十卷本 康熙五十五年（1716）常熟陸琪抄本', holder: NCL, status: 'planned' },
       { edition: '說文解字韻譜十卷', holder: NLC, href: commons('NLC892-002278579-313682 說文解字韻譜 十卷 第1冊.pdf'), status: 'planned' }] },
+    // Note (#1844): a rubbing of the Song re-carved stone is wanted as its own edition; no base image is chosen yet
+    // and no Commons scan was found, so the three leads below are listed with copyright and quality still open.
     { title: '干祿字書', by: '顏元孫', editions: [
-      { edition: '干祿字書一卷刻本', holder: NDL, href: commons('NDL2539641 干祿字書1卷.pdf'), source: 'ganlu-zishu-ndl', status: 'published' }] },
+      { edition: '干祿字書一卷刻本', holder: NDL, href: commons('NDL2539641 干祿字書1卷.pdf'), source: 'ganlu-zishu-ndl', status: 'published' },
+      { edition: '宋重刻石拓本（紫禁城出版社影印，版權待定）', holder: PM, credit: 'Syzygy', status: 'planned' },
+      { edition: '宋重刻石拓本（河北教育出版社影印，版權待定）', holder: NLC, credit: 'Syzygy', status: 'planned' },
+      { edition: '宋重刻石拓本（殘泐不全）', holder: NLK, credit: 'Syzygy', status: 'planned' }] },
     { title: '五經文字', by: '張參', editions: [
       { edition: '五經文字三卷刻本', holder: WUL, href: commons('WUL-ro12_00250_五經文字_1.pdf'), source: 'wujing-wenzi-wul', status: 'published' }] },
     { title: '九經字樣', by: '唐玄度', editions: [
