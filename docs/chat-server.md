@@ -527,6 +527,12 @@ Fill them:
   **Metadata: read-only**. No other repository or permission is needed: the same token reads the
   public repositories for lookups. Without this file the bot still chats and looks up the web, but it
   neither files nor reads GitHub.
+- `library.env` — optional Cloudflare Access service token (`CF_ACCESS_CLIENT_ID` and
+  `CF_ACCESS_CLIENT_SECRET`, same `KEY=VALUE` format as `~/.config/philology-library/agent.env`),
+  named in `[library]` with `endpoint = "https://library.mkpo.li/mcp"`. Grants read-only MCP access
+  (`lib_search_library`, `lib_get_record`, `lib_read_page`, `lib_list_categories`) and intercepts
+  `library.mkpo.li` links passed to `read_page`. Permissions follow the service token's account in
+  the library's admin panel.
 
 On Discord she has a bot of her own, the private Discord application 大肥魚 (ID 1573231606041411648)
 with the Server Members and Message Content intents, added to the Glyph Atlas server. Her Matrix
