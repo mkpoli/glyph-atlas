@@ -6358,6 +6358,8 @@ def test_persona_core_distinguishes_chat_limits_from_maintainer_ingestion_and_ma
     assert ".zip archive" in fish_bot.PERSONA_CORE
     assert "Simplified Chinese when the caller wrote Simplified" in fish_bot.PERSONA_CORE
     assert "NEVER argue back" in fish_bot.PERSONA_CORE
+    assert "Never assume the script or language of a picture from the room's language" in fish_bot.PERSONA_CORE
+    assert "Never volunteer a paleography analysis" in fish_bot.CHAT_TASKS["visit"]
     assert "comment on" in fish_bot.PERSONA_PROMPT
     assert "bystander commentary" in fish_bot.FOLLOW_GATE_PROMPT
 
