@@ -2,7 +2,13 @@
 // Keeps a clean JSON API so both the /roadmap UI and chat bots (e.g. fish-bot) can preview
 // and submit IIIF manifests with account-linked contributor credit and indexed duplicate checks.
 import { people } from './accounts';
-import { fetchIiifManifest, IiifError, type ParsedIiifManifest } from './iiifManifest';
+import {
+  canonicalizeManifestUrl,
+  fetchIiifManifest,
+  IiifError,
+  validatePublicHttpsUrl,
+  type ParsedIiifManifest,
+} from './iiifManifest';
 
 export const ROADMAP_STAGES = [
   'dictionaries',
@@ -264,14 +270,77 @@ export async function linkRoadmapCredit(env: Env, submissionId: string, userId: 
   return item;
 }
 
-/** Resolve and validate an IIIF manifest URL without writing to the database. */
+const MXC_URI_RE = /^mxc:\/\/[a-zA-Z0-9._-]+(?::\d+)?\/[a-zA-Z0-9._-]+$/;
+const DIRECT_FILE_EXT_RE = /\.(?:pdf|djvu|zip)$/i;
+
+/** Recognize Matrix mxc:// uploads, QQ group file links (*.ftn.qq.com), file.mkpo.li, and direct PDF/ZIP/DJVU URLs
+ *  so chat-shared scans can be added to the Roadmap without fetching multi-hundred-MB payloads as IIIF JSON. */
+export function parseDirectFileSubmission(rawUrl: string): ParsedIiifManifest | null {
+  const trimmed = rawUrl.trim();
+  if (trimmed.startsWith('mxc://')) {
+    if (!MXC_URI_RE.test(trimmed) || trimmed.length > 512) {
+      throw new RoadmapSubmissionError(400, 'Enter a valid mxc:// media URI.');
+    }
+    return {
+      manifest_url: trimmed,
+      canonical_url: trimmed,
+      source_url: null,
+      title: 'Matrix Upload',
+      holder: 'Matrix',
+      rights: null,
+      page_count: 0,
+      iiif_version: 3,
+    };
+  }
+  let u: URL;
+  try {
+    u = validatePublicHttpsUrl(trimmed);
+  } catch {
+    return null;
+  }
+  const host = u.hostname.toLowerCase();
+  const isQqFile = host === 'ftn.qq.com' || host.endsWith('.ftn.qq.com');
+  const isFileDrop = host === 'file.mkpo.li';
+  const isDirectExt = DIRECT_FILE_EXT_RE.test(u.pathname);
+  if (!isQqFile && !isFileDrop && !isDirectExt) return null;
+
+  const rawSegment = u.pathname.split('/').filter(Boolean).pop() ?? '';
+  let decodedName = '';
+  try {
+    decodedName = decodeURIComponent(rawSegment);
+  } catch {
+    decodedName = rawSegment;
+  }
+  const looksLikeFilename = decodedName.includes('.') && decodedName.length <= 200;
+  const holder = isQqFile ? 'QQ Group File' : isFileDrop ? 'file.mkpo.li' : host;
+  const title = looksLikeFilename
+    ? decodedName.replace(DIRECT_FILE_EXT_RE, '').trim() || decodedName
+    : holder;
+  return {
+    manifest_url: u.href,
+    canonical_url: canonicalizeManifestUrl(trimmed),
+    source_url: u.href,
+    title,
+    holder,
+    rights: null,
+    page_count: 0,
+    iiif_version: 3,
+  };
+}
+
+/** Resolve and validate an IIIF manifest URL (or direct QQ/Matrix/PDF file URL) without writing to the database. */
 export async function previewRoadmapSubmission(
   env: Env,
   rawUrl: unknown,
   fetcher: typeof fetch = fetch,
 ): Promise<ParsedIiifManifest & { duplicate: DuplicateInfo | null }> {
   const url = typeof rawUrl === 'string' ? rawUrl.trim() : '';
-  if (!url) throw new RoadmapSubmissionError(400, 'Provide an IIIF manifest URL or library page URL.');
+  if (!url) throw new RoadmapSubmissionError(400, 'Provide an IIIF manifest URL, library page URL, or direct file URL.');
+  const direct = parseDirectFileSubmission(url);
+  if (direct) {
+    const duplicate = await findDuplicate(env, direct);
+    return { ...direct, duplicate };
+  }
   let manifest: ParsedIiifManifest;
   try {
     manifest = await fetchIiifManifest(url, fetcher);
