@@ -87,6 +87,7 @@ copies:
         kind: publication
         evidence: 中華再造善本著錄（Wikimedia Commons ZHSY100362）
   - id: qing
+    lineage: yangzhou-1706
     of: 天津圖書館藏
     printing: 清康熙四十五年揚州詩局刻本
     title: 類篇 四十五卷 清康熙四十五年（1706）揚州詩局刻本（全14冊）
@@ -161,6 +162,7 @@ copies:
         kind: publication
         evidence: 中國國家圖書館古籍著錄（Wikimedia Commons NLC892-312002104694）
   - id: naj
+    lineage: yangzhou-1706
     of: 国立公文書館（内閣文庫）藏
     printing: 清康熙四十五年（1706）揚州詩局刻本（二十四冊）
     title: 類篇（清康熙四十五年揚州詩局刻本，国立公文書館内閣文庫藏）

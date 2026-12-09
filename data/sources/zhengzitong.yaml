@@ -92,6 +92,7 @@ copies:
         kind: publication
         evidence: 国立公文書館デジタルアーカイブ著錄（278-0124，item 4051942）
   - id: nlc
+    lineage: qingweitang
     of: 中國國家圖書館藏
     printing: 清畏堂清康熙間刻本（三十二冊）
     title: 正字通（清畏堂清康熙間刻本，中國國家圖書館藏）
@@ -147,6 +148,7 @@ copies:
         kind: publication
         evidence: 中國國家圖書館善本著錄（NLC892-312002104797，清畏堂清康熙間刻本）
   - id: hyl
+    lineage: qingweitang
     of: 哈佛燕京圖書館藏
     printing: 清畏堂刊本 康熙二十四年（1685）序（十三冊）
     title: 正字通（清畏堂康熙二十四年序刊本，哈佛燕京圖書館藏）
