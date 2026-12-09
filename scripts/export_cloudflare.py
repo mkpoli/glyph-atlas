@@ -241,18 +241,25 @@ class PagePhotos:
     """What gives a page its hosted photograph: the URL of the whole page image as the site serves it,
     packed with the crops, or None.
 
-    A page has one when its document is among `hosted` (the sources' `hosted_pages`), no IIIF service
-    serves its image, its document's image licence lets the site serve crops of it, and the file is in
-    the image cache. Every other page is left as it is: one with a service is shown from the service.
+    A page has one when its document is not opted out (`host_pages: false` or `unhosted_pages`), its
+    document's image licence lets the site serve crops of it, and the file is in the image cache.
+    Pages whose image is not cached fall back to their IIIF service when one is recorded.
     """
 
-    def __init__(self, media, packs, hosted=None):
+    def __init__(self, media, packs, unhosted=None, unhosted_sources=None):
         self.media, self.packs = media, packs
-        self.hosted = registry.hosted_documents() if hosted is None else hosted
+        self.unhosted = registry.unhosted_documents() if unhosted is None else frozenset(unhosted)
+        self.unhosted_sources = registry.unhosted_sources() if unhosted_sources is None else frozenset(unhosted_sources)
 
     def __call__(self, page, doc):
-        if (doc is None or page.document_id not in self.hosted or images.service_of(page.image or "")
-                or not doc.image_rights or str(doc.image_rights.licence) not in PROXYABLE):
+        if (doc is None
+                or registry.is_page_hosting_opted_out(
+                    page.document_id,
+                    unhosted=self.unhosted,
+                    unhosted_source_ids=self.unhosted_sources,
+                )
+                or not doc.image_rights
+                or str(doc.image_rights.licence) not in PROXYABLE):
             return None
         path = page_file(page)
         if path is None:

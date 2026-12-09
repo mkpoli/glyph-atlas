@@ -53,8 +53,9 @@ left as it was, since retirement says nothing about whether its labels were wron
 ### sources
 
 One row per upstream, from `data/sources/*.yaml`: `id`, `name`, `publisher`, `kind`, `url`, `licence`,
-`attribution`, `version`, `doi`, `released`, and `hosted_pages`: the ids of its documents whose page
-images the site serves from its own copy (docs/licensing.md, Hosted page photographs).
+`attribution`, `version`, `doi`, `released`, `host_pages` (default `true`; set `false` to opt the
+whole source out of hosted page photographs), and `unhosted_pages`: document ids opted out of hosted
+page photographs (docs/licensing.md, Hosted page photographs).
 
 ### documents
 

@@ -1170,7 +1170,7 @@
   "pages.order.verticalRtlHint": "오른쪽에서 왼쪽, 위에서 아래로 정렬",
   "pages.pageNumber": "{number}페이지",
   "pages.photoAlt": "{number}페이지 사진",
-  "pages.photoMissing": "이 페이지의 사진이 로컬 이미지 캐시에 없습니다.",
+  "pages.photoMissing": "이 페이지의 사진을 표시할 수 없습니다.",
   "pages.previous": "← 이전 페이지",
   "pages.source.curationViewer": "IIIF Curation Viewer ↗",
   "pages.source.manifest": "IIIF 매니페스트 ↗",

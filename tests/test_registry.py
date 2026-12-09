@@ -30,8 +30,10 @@ def test_every_source_declares_a_licence_and_attribution():
         assert source.attribution
 
 
-def test_only_the_documents_a_source_names_have_their_pages_hosted():
-    hosted = registry.hosted_documents()
-    assert "codh-tensho:TE00039" in hosted
-    # The Tangut plates are scans of a printed edition whose hosting nobody has decided.
-    assert not any(document.startswith("ecang-heishuicheng:") for document in hosted)
+def test_page_hosting_is_opt_out_by_default():
+    assert not registry.is_page_hosting_opted_out("codh-tensho:TE00039")
+    assert not registry.is_page_hosting_opted_out("zhengzitong-naj:3")
+    # The Tangut plates are reader-supplied scans intentionally opted out of whole-page hosting.
+    assert "ecang-heishuicheng" in registry.unhosted_sources()
+    assert registry.is_page_hosting_opted_out("ecang-heishuicheng:inv-207")
+    assert registry.is_page_hosting_opted_out("ecang-heishuicheng:inv-208")
