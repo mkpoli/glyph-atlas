@@ -1842,6 +1842,8 @@
   "word.label": "단어",
   "word.probable": "자형 추정",
   "written.detail": "자형 {form}",
+  "rareLink.aria": "{char}을(를) 진자집람에 등록",
+  "rareLink.text": "진자집람에 등록 ↗",
   "ziLink.aria": "zi.tools에서 {char} 찾아보기",
   "ziLink.text": "zi.tools ↗"
 }

@@ -1842,6 +1842,8 @@
   "word.label": "單語",
   "word.probable": "字形 推定",
   "written.detail": "字形 {form}",
+  "rareLink.aria": "{char}을(를) 珍字集覽에 登錄",
+  "rareLink.text": "珍字集覽에 登錄 ↗",
   "ziLink.aria": "zi.tools에서 {char} 찾기",
   "ziLink.text": "zi.tools ↗"
 }

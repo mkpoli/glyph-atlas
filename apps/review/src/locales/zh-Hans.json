@@ -1845,6 +1845,8 @@
   "word.label": "词",
   "word.probable": "字形待考",
   "written.detail": "字形：{form}",
+  "rareLink.aria": "将{char}收录至珍字集览",
+  "rareLink.text": "收录至珍字集览 ↗",
   "ziLink.aria": "在zi.tools上查询{char}",
   "ziLink.text": "zi.tools ↗"
 }

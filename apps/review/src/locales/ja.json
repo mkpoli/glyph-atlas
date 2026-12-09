@@ -1842,6 +1842,8 @@
   "word.label": "語",
   "word.probable": "字形は推定",
   "written.detail": "字形：{form}",
+  "rareLink.aria": "{char}を珍字集覧に登録",
+  "rareLink.text": "珍字集覧に登録↗",
   "ziLink.aria": "zi.toolsで{char}を検索",
   "ziLink.text": "zi.tools↗"
 }

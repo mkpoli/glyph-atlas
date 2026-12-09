@@ -1829,6 +1829,8 @@
   "word.label": "詞語",
   "word.probable": "樣𡨸推斷",
   "written.detail": "曰羅{form}",
+  "rareLink.aria": "添{char}𠓨珍字集覽",
+  "rareLink.text": "添𠓨珍字集覽 ↗",
   "ziLink.aria": "查{char}𨕭zi.tools",
   "ziLink.text": "zi.tools ↗"
 }

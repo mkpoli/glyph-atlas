@@ -1828,6 +1828,8 @@
   "word.label": "Từ ngữ",
   "word.probable": "dạng chữ suy đoán",
   "written.detail": "Viết là {form}",
+  "rareLink.aria": "Thêm {char} vào Trân tự tập lãm",
+  "rareLink.text": "Thêm vào Trân tự tập lãm ↗",
   "ziLink.aria": "Tra {char} trên zi.tools",
   "ziLink.text": "zi.tools ↗"
 }

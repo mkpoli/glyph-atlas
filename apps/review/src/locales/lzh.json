@@ -1844,6 +1844,8 @@
   "word.label": "詞",
   "word.probable": "字形待考",
   "written.detail": "作{form}",
+  "rareLink.aria": "以{char}錄入珍字集覽",
+  "rareLink.text": "錄入珍字集覽 ↗",
   "ziLink.aria": "於zi.tools查{char}",
   "ziLink.text": "zi.tools ↗"
 }
