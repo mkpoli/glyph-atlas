@@ -32,6 +32,7 @@ import { listingItems } from './atlas3Listing';
 import { StaleCrop, staleResponse } from './atlas3Crops';
 import { Problem, READ_BUDGET, RETRY_AFTER, StorageUnavailable, described, retried, transient } from './busy';
 import { reviewRoute } from './routes/review';
+import { pageCropsRoute } from './routes/pageCrops';
 import { pausedCallback, pausedResponse, pausedSignOut, writes, writesPaused } from './freeze';
 import { claimRead, claimWrite, type ClaimTools } from './routes/claims';
 import { FavouriteError, favouriteCrops, favouriteIds, setFavourite } from './routes/favourites';
@@ -203,6 +204,8 @@ const routes = {
           catch(error){if(error instanceof RoadmapVoteError)throw new Problem(error.status,error.message);throw error}
         }
         if(path==='/api/account/claim'){const {status,body:out}=await claim(env,me,String((await body(request)).reviewer??''),request.headers.get('cf-connecting-ip'));return json(out,status)}
+        const pageCropped=await pageCropsRoute(env,request,path,me.id);
+        if(pageCropped)return pageCropped;
         const reviewed=await reviewRoute(env,request,path,me.id);
         if(reviewed)return reviewed;
         const claimed=await claimWrite(env,request,path,me,claimTools,async()=>{

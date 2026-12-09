@@ -51,6 +51,7 @@ export function boxChanged(a, b) {
 /** Return true when a draft edit differs from the unit's current state on the page. */
 export function editHasChanges(unit, edit) {
   if (!unit || !edit) return false
+  if (edit.retire) return true
   const origChar = (unit.character ?? '').trim()
   const nextChar = (edit.character ?? '').trim()
   if (nextChar && nextChar !== origChar) return true
