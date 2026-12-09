@@ -245,6 +245,7 @@
   .work-toggle>span:last-child{color:var(--muted)}
   .work-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .work-control:has(.work-step){display:flex;align-items:center;gap:6px}
+  .work-control:has(.work-step) .work-toggle{min-width:0;flex:0 1 auto}
   .work-step{display:flex;flex:none;gap:2px}
   .work-step button{display:grid;place-items:center;min-inline-size:24px;min-block-size:24px;padding:0;border:1px solid var(--line);border-radius:5px;background:transparent;font-size:15px;line-height:1;color:var(--ink-soft)}
   .work-step button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}

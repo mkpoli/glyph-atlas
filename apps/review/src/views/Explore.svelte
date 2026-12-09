@@ -1913,6 +1913,7 @@
   /* A chosen character sits in the box as a chip, so the box widens to keep room for typing beside it. */
   .collection-toolbar .toolbar-query :global(.character-search:has(.find-token)){flex-basis:320px}
   .toolbar-query :global(.work-control){flex:0 1 auto;min-width:96px;max-width:260px;border-left:0;padding-left:0}
+  .toolbar-query :global(.work-control:has(.work-step)){max-width:320px}
   .toolbar-query :global(.work-toggle){max-width:100%}
   .toolbar-view .quiet-link{white-space:nowrap}
   .collection-toolbar .toolbar-query .filter-tabs{flex-wrap:nowrap;gap:4px;margin-left:auto}
