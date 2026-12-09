@@ -35,6 +35,7 @@ from typing import Any
 
 import pyarrow as pa
 import pyarrow.dataset as ds
+import pyarrow.parquet as pq
 
 from glyph_atlas import images, registry
 from glyph_atlas.corpus.api import PROXYABLE
@@ -142,25 +143,80 @@ def _hosted_photo(value: Any) -> str | None:
     return None
 
 
-def _page_file(prow: dict[str, Any], corpus_name: str, resolver: CropResolver) -> Path | None:
-    """The cached or local file of a page image: checksum in image cache, URL in image cache, or corpus `file:`."""
-    sha = prow.get("sha256")
+def _load_image_index() -> dict[str, str]:
+    """Read `cache/images/index.parquet` once via PyArrow to map active URLs to sha256."""
+    idx_path = images.images_root() / "index.parquet"
+    if not idx_path.exists():
+        return {}
+    tbl = pq.read_table(idx_path, columns=["url", "sha256", "superseded_by"])
+    url_to_sha: dict[str, str] = {}
+    for url, sha, sup in zip(
+        tbl["url"].to_pylist(),
+        tbl["sha256"].to_pylist(),
+        tbl["superseded_by"].to_pylist(),
+        strict=False,
+    ):
+        if sup is None and url and sha:
+            url_to_sha[url] = sha
+    return url_to_sha
+
+
+def _cached_by_sha(sha: str | None, img_root: Path) -> Path | None:
     if isinstance(sha, str) and len(sha) >= 2:
-        for candidate in sorted((images.images_root() / sha[:2]).glob(f"{sha}.*")):
+        for candidate in sorted((img_root / sha[:2]).glob(f"{sha}.*")):
             if candidate.is_file():
                 return candidate
+    return None
+
+
+def _page_file(
+    prow: dict[str, Any],
+    corpus_name: str,
+    resolver: CropResolver,
+    url_to_sha: dict[str, str],
+    img_root: Path,
+) -> Path | None:
+    """The cached or local file of a page image: checksum in image cache, URL in image cache, or corpus `file:`."""
+    found = _cached_by_sha(prow.get("sha256"), img_root)
+    if found is not None:
+        return found
     img = prow.get("image")
     if not img:
         return None
     img_str = str(img)
-    found = images.path_for(img_str)
+    found = _cached_by_sha(url_to_sha.get(img_str), img_root)
     if found is not None:
         return found
     return resolver.page_image_path(img_str, corpus_name)
 
 
-def _write_photo_packs(pack_dir: Path, keys: list[str], media: MediaCache) -> int:
+def _mapped_media_keys(media_dir: Path | None, keys: list[str]) -> set[str]:
+    """Keys already present in `out/media/<prefix>.json.gz` shards."""
+    if media_dir is None or not media_dir.exists():
+        return set()
+    needed_prefixes = {k[:3] for k in keys if len(k) >= 3}
+    mapped: set[str] = set()
+    for prefix in sorted(needed_prefixes):
+        shard_file = media_dir / f"{prefix}.json.gz"
+        if not shard_file.exists():
+            continue
+        shard = json.loads(gzip.decompress(shard_file.read_bytes()))
+        for rest in shard.get("keys", ()):
+            mapped.add(prefix + rest)
+    return mapped
+
+
+def _write_photo_packs(
+    pack_dir: Path,
+    keys: list[str],
+    media: MediaCache,
+    *,
+    existing_media_dir: Path | None = None,
+) -> int:
     """Materialize hosted page photos into content-addressed packs and a `media.sqlite` for `media_map.py`."""
+    unique_keys = sorted(set(keys))
+    already_mapped = _mapped_media_keys(existing_media_dir, unique_keys)
+    to_pack = [k for k in unique_keys if k not in already_mapped]
     packs_dir = pack_dir / "packs"
     packs_dir.mkdir(parents=True, exist_ok=True)
     buf = bytearray()
@@ -176,12 +232,15 @@ def _write_photo_packs(pack_dir: Path, keys: list[str], media: MediaCache) -> in
         buf.clear()
         pending.clear()
 
-    for key in sorted(set(keys)):
+    total = len(to_pack)
+    for i, key in enumerate(to_pack, 1):
         raw = media.materialize(key).read_bytes()
         if buf and len(buf) + len(raw) > PACK_LIMIT:
             flush()
         pending.append((key, len(buf), len(raw)))
         buf.extend(raw)
+        if i % 500 == 0 or i == total:
+            print(f"packed {i}/{total} page photos", flush=True)
     flush()
 
     db_path = pack_dir / "media.sqlite"
@@ -205,13 +264,18 @@ def build(
     mirror_path: Path,
     out_dir: Path,
     *,
-    hosted: Collection[str] | None = None,
+    unhosted: Collection[str] | None = None,
+    unhosted_sources: Collection[str] | None = None,
     media: MediaCache | None = None,
     pack_dir: Path | None = None,
+    existing_media_dir: Path | None = None,
 ) -> dict[str, int]:
     corpus_books = _load_corpus_only_books(atlas_path)
     mirror = sqlite3.connect(f"file:{mirror_path}?mode=ro", uri=True)
-    hosted_docs = registry.hosted_documents() if hosted is None else frozenset(hosted)
+    unhosted_docs = registry.unhosted_documents() if unhosted is None else frozenset(unhosted)
+    unhosted_srcs = registry.unhosted_sources() if unhosted_sources is None else frozenset(unhosted_sources)
+    img_root = images.images_root()
+    url_to_sha = _load_image_index()
     resolver = CropResolver(corpus_root)
     media_cache = media
     registered_photo_keys: set[str] = set()
@@ -269,7 +333,12 @@ def build(
             built_pages: list[dict[str, Any]] = []
             doc_meta = docs_by_id.get(doc_id)
             rights = _extract_rights(doc_meta)
-            can_host_photo = doc_id in hosted_docs and rights.get("licence") in PROXYABLE
+            opted_out = registry.is_page_hosting_opted_out(
+                doc_id,
+                unhosted=unhosted_docs,
+                unhosted_source_ids=unhosted_srcs,
+            )
+            can_host_photo = not opted_out and rights.get("licence") in PROXYABLE
             doc_pages.sort(key=lambda r: (r.get("seq") if isinstance(r.get("seq"), int) else 10**9, str(r["id"])))
             for idx, prow in enumerate(doc_pages):
                 pid = str(prow["id"])
@@ -277,10 +346,10 @@ def build(
                 img = prow.get("image")
                 service = images.service_of(str(img)) if img else None
                 photo: str | None = None
-                if service is None:
+                if service is None and not opted_out:
                     photo = _hosted_photo(prow.get("photo"))
                     if photo is None and can_host_photo:
-                        path = _page_file(prow, entry.name, resolver)
+                        path = _page_file(prow, entry.name, resolver, url_to_sha, img_root)
                         if path is not None:
                             if media_cache is None:
                                 media_cache = MediaCache(corpus_root=corpus_root)
@@ -376,7 +445,7 @@ def build(
 
     packed = 0
     if pack_dir is not None and pack_keys and media_cache is not None:
-        packed = _write_photo_packs(pack_dir, pack_keys, media_cache)
+        packed = _write_photo_packs(pack_dir, pack_keys, media_cache, existing_media_dir=existing_media_dir)
 
     return {
         "books": len(index),
@@ -424,7 +493,14 @@ def main() -> None:
     args = ap.parse_args()
 
     out_dir = OUT / "corpus-pages"
-    stats = build(CORPUS_ROOT, OUT / "atlas.sqlite", OUT / "mirror.sqlite", out_dir, pack_dir=args.pack_dir)
+    stats = build(
+        CORPUS_ROOT,
+        OUT / "atlas.sqlite",
+        OUT / "mirror.sqlite",
+        out_dir,
+        pack_dir=args.pack_dir,
+        existing_media_dir=OUT / "media",
+    )
     print(
         f"built {stats['books']} corpus books, {stats['pages']} pages, {stats['units']} published units, "
         f"{stats['hosted_photos']} hosted photos ({stats['packed_photos']} packed) -> {out_dir}",

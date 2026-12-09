@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from pathlib import Path
 
 import yaml
@@ -20,6 +21,27 @@ def load(folder: Path = SOURCES) -> list[Source]:
     return found
 
 
-def hosted_documents(folder: Path = SOURCES) -> frozenset[str]:
-    """The documents whose page images the site serves from its own copy: every source's `hosted_pages`."""
-    return frozenset(document for source in load(folder) for document in source.hosted_pages)
+def unhosted_documents(folder: Path = SOURCES) -> frozenset[str]:
+    """The document ids explicitly opted out of hosted whole-page photographs (`unhosted_pages`)."""
+    return frozenset(document for source in load(folder) for document in source.unhosted_pages)
+
+
+def unhosted_sources(folder: Path = SOURCES) -> frozenset[str]:
+    """The source ids whose documents are all opted out of hosted whole-page photographs (`host_pages: false`)."""
+    return frozenset(source.id for source in load(folder) if not source.host_pages)
+
+
+def is_page_hosting_opted_out(
+    document_id: str,
+    *,
+    unhosted: Collection[str] | None = None,
+    unhosted_source_ids: Collection[str] | None = None,
+    folder: Path = SOURCES,
+) -> bool:
+    """Whether `document_id` has opted out of hosted whole-page photographs."""
+    docs = unhosted_documents(folder) if unhosted is None else unhosted
+    if document_id in docs:
+        return True
+    sources = unhosted_sources(folder) if unhosted_source_ids is None else unhosted_source_ids
+    prefix = document_id.split(":", 1)[0]
+    return prefix in sources

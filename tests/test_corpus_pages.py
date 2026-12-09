@@ -100,11 +100,19 @@ def test_build_emits_iiif_hosted_non_iiif_and_plain_corpus_pages(
             },
             {
                 "id": "nlc:unlisted",
-                "title": "Unlisted NLC Book",
+                "title": "Opted-Out NLC Book",
                 "holder": "NLC",
                 "shelfmark": None,
                 "production": None,
                 "image_rights": json.dumps({"licence": "PD", "attribution": "NLC"}),
+            },
+            {
+                "id": "ecang-heishuicheng:inv-207",
+                "title": "Opted-Out Source Book",
+                "holder": "IOM RAS",
+                "shelfmark": None,
+                "production": None,
+                "image_rights": json.dumps({"licence": "PD", "attribution": "IOM RAS"}),
             },
         ],
     )
@@ -175,6 +183,17 @@ def test_build_emits_iiif_hosted_non_iiif_and_plain_corpus_pages(
                 "width": 320,
                 "height": 240,
                 "sha256": held.sha256,
+                "photo": direct_photo,  # suppressed because document opted out
+            },
+            {
+                "id": "ecang-heishuicheng:inv-207:p1",
+                "document_id": "ecang-heishuicheng:inv-207",
+                "seq": 0,
+                "canvas": None,
+                "image": held.url,
+                "width": 320,
+                "height": 240,
+                "sha256": held.sha256,
                 "photo": None,
             },
         ],
@@ -207,7 +226,8 @@ def test_build_emits_iiif_hosted_non_iiif_and_plain_corpus_pages(
             (1, "iiif:book", "IIIF Book"),
             (2, "nlc:hosted", "Hosted NLC Book"),
             (3, "nlc:restricted", "Restricted NLC Book"),
-            (4, "nlc:unlisted", "Unlisted NLC Book"),
+            (4, "nlc:unlisted", "Opted-Out NLC Book"),
+            (5, "ecang-heishuicheng:inv-207", "Opted-Out Source Book"),
         ],
         {"u-iiif-1": 101, "u-nlc-1": 202},
     )
@@ -220,27 +240,28 @@ def test_build_emits_iiif_hosted_non_iiif_and_plain_corpus_pages(
         atlas_path,
         mirror_path,
         out_dir,
-        hosted={"iiif:book", "nlc:hosted", "nlc:restricted"},
+        unhosted={"nlc:unlisted"},
+        unhosted_sources={"ecang-heishuicheng"},
         media=media,
         pack_dir=pack_dir,
     )
 
     assert stats == {
-        "books": 4,
-        "pages": 6,
+        "books": 5,
+        "pages": 7,
         "units": 2,
         "hosted_photos": 2,
         "packed_photos": 1,
     }
 
-    # IIIF book keeps its IIIF service and omits photo even though the book is in `hosted`.
+    # IIIF book keeps its IIIF service and omits photo.
     iiif_bundle = _read_gz_json(out_dir / "books" / "iiif:book.json.gz")
     assert len(iiif_bundle["pages"]) == 1
     assert iiif_bundle["pages"][0]["service"] == "https://dl.ndl.go.jp/api/iiif/2540585/R0000003"
     assert "photo" not in iiif_bundle["pages"][0]
     assert iiif_bundle["pages"][0]["units"] == [[101, 10, 20, 30, 40, "l1"]]
 
-    # Hosted non-IIIF book: p1 gets MediaCache photo, p2 keeps direct valid photo, p3 rejects invalid photo.
+    # Non-IIIF book not opted out: p1 gets MediaCache photo, p2 keeps direct valid photo, p3 rejects invalid photo.
     hosted_bundle = _read_gz_json(out_dir / "books" / "nlc:hosted.json.gz")
     p1, p2, p3 = hosted_bundle["pages"]
     assert p1["service"] is None
@@ -251,7 +272,7 @@ def test_build_emits_iiif_hosted_non_iiif_and_plain_corpus_pages(
     assert p3["service"] is None
     assert "photo" not in p3
 
-    # Restricted licence and unlisted books still emit their pages (never skipped), without photo.
+    # Restricted licence and opted-out books still emit their pages (never skipped), without photo.
     restricted_bundle = _read_gz_json(out_dir / "books" / "nlc:restricted.json.gz")
     assert restricted_bundle["pages"][0]["service"] is None
     assert "photo" not in restricted_bundle["pages"][0]
@@ -259,6 +280,10 @@ def test_build_emits_iiif_hosted_non_iiif_and_plain_corpus_pages(
     unlisted_bundle = _read_gz_json(out_dir / "books" / "nlc:unlisted.json.gz")
     assert unlisted_bundle["pages"][0]["service"] is None
     assert "photo" not in unlisted_bundle["pages"][0]
+
+    opted_out_source_bundle = _read_gz_json(out_dir / "books" / "ecang-heishuicheng:inv-207.json.gz")
+    assert opted_out_source_bundle["pages"][0]["service"] is None
+    assert "photo" not in opted_out_source_bundle["pages"][0]
 
     # Packed photo bytes and media.sqlite match the key emitted on nlc:hosted:p1.
     expected_key = p1["photo"].removeprefix("/atlas/media/").removesuffix(".webp")
