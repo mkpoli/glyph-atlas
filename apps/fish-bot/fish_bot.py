@@ -1493,7 +1493,7 @@ STICKERS = (
     Sticker("glasses", "pushing up gleaming round glasses with a knowing smirk: scholar mode, actually, nerd", "",
             "58fc3a1c8c5eadce2522c7b2f9b21b55e64a10f9bc7dd883b20084be8ff599d9"),
     Sticker("dead", "dramatically collapsed flat with X-eyes and a golden halo: fainted, out of budget, offline", "",
-            "5620d24d6f2b01a0ae6461da1a3101e1ce0ce857693afb7e20d7e69cea450ccb"),
+            "42d151838b58a9f69a5f81ba7e145e321284914b499248f4d5fa19268a040e5b"),
     Sticker("cozy", "snuggled up inside a fluffy whale-print blanket smiling sleepily: cozy, nap, comfy", "",
             "271211fd0e4bc59ae9426132b7a796e571cea33554c13905636996dd28516ece"),
     Sticker("lurk", "half-submerged in blue water ripples peeking out curiously: lurking, diving, watching", "",
