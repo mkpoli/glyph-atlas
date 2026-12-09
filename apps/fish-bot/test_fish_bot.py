@@ -6816,6 +6816,9 @@ def test_issue_body_excludes_unrelated_bystanders_when_body_names_proposer():
     assert "玄晖allen" not in body
     assert "千千结" not in body
     assert "Scope each issue strictly to ONE single topic" in fish_bot.SYSTEM_PROMPT
+def test_persona_core_includes_community_project_aliases():
+    for token in ("字形大圖譜", "字譜網", "GlyphAtlas", "珍字集覽", "RCC", "compendium", "ids.mkpo.li"):
+        assert token in fish_bot.PERSONA_CORE
 
 
 
