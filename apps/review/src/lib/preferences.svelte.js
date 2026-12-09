@@ -21,12 +21,15 @@ const state = $state({
   user: null,
   loaded: false,
 })
+let revision = 0
 
 export const preferences = () => state.values
 export const preferencesLoaded = () => state.loaded
+export const preferencesRevision = () => revision
 
-/** Apply preferences returned by `/api/account/bootstrap` without an extra `/api/account/preferences` request. */
-export function hydratePreferences(user, values) {
+/** Apply preferences returned by `/api/account/bootstrap` without overwriting a newer save or forced read. */
+export function hydratePreferences(user, values, before = revision) {
+  if (revision !== before) return state.values
   const key = user && !user.anonymous ? user.id : 'guest'
   state.user = key
   state.values = key === 'guest' ? readLocal() : { ...DEFAULT_PREFERENCES, ...(values ?? {}) }
@@ -86,6 +89,7 @@ export async function loadPreferences(user, force = false) {
     if (!response.ok || state.user !== key) return state.values
     state.values = { ...DEFAULT_PREFERENCES, ...(await response.json()) }
     state.loaded = true
+    revision++
   } catch { /* Keep current values until next read. */ }
   return state.values
 }
@@ -97,6 +101,7 @@ export async function savePreferences(user, patch) {
     const next = { ...state.values, ...patch }
     state.values = next
     state.loaded = true
+    revision++
     writeLocal(next)
     return next
   }
@@ -111,5 +116,6 @@ export async function savePreferences(user, patch) {
   }
   state.values = { ...DEFAULT_PREFERENCES, ...value }
   state.loaded = true
+  revision++
   return state.values
 }

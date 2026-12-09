@@ -25,9 +25,9 @@ export function hydrateFavourites(user, list, before = saved) {
 }
 
 /** Read the user's stars, unless they are the ones already held. */
-export async function loadFavourites(user) {
+export async function loadFavourites(user, force = false) {
   const id = user?.id ?? null
-  if (id === state.user) return
+  if (!force && id === state.user) return
   state.user = id
   if (!id) { state.ids = new Set(); return }
   await read(id)
