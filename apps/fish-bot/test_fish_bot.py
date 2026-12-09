@@ -2241,7 +2241,7 @@ def test_a_called_turn_looks_something_up_before_it_answers(tmp_path, monkeypatc
                     bot_user_id=USER, lookup=lookup, on_step=lambda: steps.append(1))
     assert act.say == ("It is a script.",) and steps == [1] and web.queries == ["Tangut script"]
     assert [tool["name"] for tool in bodies[0]["tools"]] == [
-        "web_search", "read_page", "read_pdf", "characters", "unicode", "ids_lookup", "search_chat", "user_identity", "render_diagram", "work_overview", "site_state", "recall",
+        "web_search", "read_page", "read_pdf", "read_file", "characters", "unicode", "ids_lookup", "search_chat", "user_identity", "render_diagram", "work_overview", "site_state", "recall",
     ]
     assert bodies[1]["previous_interaction_id"] == "v1_r1"
     assert bodies[1]["input"][0]["type"] == "function_result"
@@ -6518,6 +6518,133 @@ def test_deepseek_act_nudges_on_non_json_prose_reply(tmp_path):
     act = ds.act("中文", "", [message_row("查一下", ts=1)], {"@reader:example": "Alice"},
                  task="called", trigger=0, bot_user_id=USER, lookup=lookup)
     assert act.say == ("查到了！",)
+
+
+def test_read_file_mxc_txt_slice_search_cache_and_room_guard(tmp_path):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    mxc = "mxc://glyphatlas.org/guangyun_txt"
+    store.add_event("$f1", "!zh:example", "@chris:example", 1000, "廣韻韻字表.txt", "m.file", backfilled=False, media=mxc)
+    content = "東\t德紅切\t東凍菄\n冬\t都宗切\t冬鼕彤\n鍾\t職容切\t鍾龍春\n".encode("utf-8")
+    downloads: list[str] = []
+
+    class FakeMatrix:
+        def download(self, uri: str) -> bytes:
+            downloads.append(uri)
+            return content
+
+    lookup = fish_bot.Lookup(FakeGemini(), None, store, owner="mkpoli", matrix=FakeMatrix())
+    lookup.here = "!zh:example"
+
+    res1 = lookup.run("read_file", {"source": mxc, "lines": "1-2"})
+    assert res1["filename"] == "廣韻韻字表.txt"
+    assert res1["format"] == "txt"
+    assert res1["total_lines"] == 3
+    assert "德紅切" in res1["text"] and "職容切" not in res1["text"]
+    assert res1["cut"] is True
+
+    # Query with Simplified Chinese matches Traditional content via _fold_cjk, hitting cache
+    res2 = lookup.run("read_file", {"source": mxc, "query": "龙"})
+    assert res2["total_matches"] == 1
+    assert res2["matches"][0]["line"] == 3
+    assert "職容切" in res2["matches"][0]["text"]
+    assert downloads == [mxc]
+
+    # Cross-room access is blocked
+    lookup.here = "!other:example"
+    blocked = lookup.run("read_file", {"source": mxc})
+    assert "error" in blocked and "not posted in this room" in blocked["error"]
+
+
+def test_read_file_extracts_gb18030_office_epub_rtf_and_archives():
+    import gzip
+    import io
+    import tarfile
+    import zipfile
+
+    # GB18030 text
+    gb_res = fish_bot._extract_file_text("广韵漏切核对表\n东 德红切".encode("gb18030"), "table.txt")
+    assert gb_res["encoding"] == "gb18030"
+    assert "广韵漏切核对表" in gb_res["text"]
+
+    # DOCX
+    docx_buf = io.BytesIO()
+    with zipfile.ZipFile(docx_buf, "w") as zf:
+        zf.writestr("word/document.xml", (
+            '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            '<w:body><w:p><w:r><w:t>說文解字</w:t></w:r></w:p></w:body></w:document>'
+        ))
+    docx_res = fish_bot._extract_file_text(docx_buf.getvalue(), "notes.docx")
+    assert docx_res["format"] == "docx" and "說文解字" in docx_res["text"]
+
+    # XLSX
+    xlsx_buf = io.BytesIO()
+    with zipfile.ZipFile(xlsx_buf, "w") as zf:
+        zf.writestr("xl/workbook.xml", '<workbook><sheets><sheet name="韻目"/></sheets></workbook>')
+        zf.writestr("xl/sharedStrings.xml", '<sst><si><t>東韻</t></si><si><t>德紅切</t></si></sst>')
+        zf.writestr("xl/worksheets/sheet1.xml", (
+            '<worksheet><sheetData><row><c t="s"><v>0</v></c><c t="s"><v>1</v></c></row></sheetData></worksheet>'
+        ))
+    xlsx_res = fish_bot._extract_file_text(xlsx_buf.getvalue(), "rhyme.xlsx")
+    assert xlsx_res["format"] == "xlsx"
+    assert "=== 韻目 ===" in xlsx_res["text"] and "東韻\t德紅切" in xlsx_res["text"]
+
+    # PPTX
+    pptx_buf = io.BytesIO()
+    with zipfile.ZipFile(pptx_buf, "w") as zf:
+        zf.writestr("ppt/presentation.xml", "<presentation/>")
+        zf.writestr("ppt/slides/slide1.xml", '<sld><txBody><t>字形大圖譜簡報</t></txBody></sld>')
+    pptx_res = fish_bot._extract_file_text(pptx_buf.getvalue(), "deck.pptx")
+    assert pptx_res["format"] == "pptx" and "字形大圖譜簡報" in pptx_res["text"]
+
+    # ODT
+    odt_buf = io.BytesIO()
+    with zipfile.ZipFile(odt_buf, "w") as zf:
+        zf.writestr("mimetype", "application/vnd.oasis.opendocument.text")
+        zf.writestr("content.xml", '<doc><p>廣韻校勘記</p></doc>')
+    odt_res = fish_bot._extract_file_text(odt_buf.getvalue(), "doc.odt")
+    assert odt_res["format"] == "odt" and "廣韻校勘記" in odt_res["text"]
+
+    # EPUB
+    epub_buf = io.BytesIO()
+    with zipfile.ZipFile(epub_buf, "w") as zf:
+        zf.writestr("META-INF/container.xml", "<container/>")
+        zf.writestr("ch1.xhtml", "<html><body><h1>第一章</h1><p>切韻序</p></body></html>")
+    epub_res = fish_bot._extract_file_text(epub_buf.getvalue(), "book.epub")
+    assert epub_res["format"] == "epub" and "切韻序" in epub_res["text"]
+
+    # RTF
+    rtf_res = fish_bot._extract_file_text(rb"{\rtf1\ansi \u28450? Hello\par World}", "note.rtf")
+    assert rtf_res["format"] == "rtf" and "漢" in rtf_res["text"] and "World" in rtf_res["text"]
+
+    # Multi-file ZIP lists members, then extracts requested member
+    zip_buf = io.BytesIO()
+    with zipfile.ZipFile(zip_buf, "w") as zf:
+        zf.writestr("a.txt", "alpha")
+        zf.writestr("b.tsv", "字\t反切\n東\t德紅切")
+    zlist = fish_bot._extract_file_text(zip_buf.getvalue(), "bundle.zip")
+    assert zlist["kind"] == "archive" and zlist["total_members"] == 2
+    zmem = fish_bot._extract_file_text(zip_buf.getvalue(), "bundle.zip", member="b.tsv")
+    assert zmem["archive_member"] == "b.tsv" and "德紅切" in zmem["text"]
+
+    # Gzipped text
+    gz_bytes = gzip.compress("玉篇反切表".encode("utf-8"))
+    gz_res = fish_bot._extract_file_text(gz_bytes, "yupian.txt.gz")
+    assert gz_res["compressed"] == "gzip" and "玉篇反切表" in gz_res["text"]
+
+    # Tar.gz single file auto-extracted
+    tgz_buf = io.BytesIO()
+    with tarfile.open(fileobj=tgz_buf, mode="w:gz") as tf:
+        payload = "集韻條目".encode("utf-8")
+        info = tarfile.TarInfo("jiyun.txt")
+        info.size = len(payload)
+        tf.addfile(info, io.BytesIO(payload))
+    tgz_res = fish_bot._extract_file_text(tgz_buf.getvalue(), "jiyun.tar.gz")
+    assert tgz_res["archive_member"] == "jiyun.txt" and "集韻條目" in tgz_res["text"]
+
+    # Binary NUL bytes rejected
+    with pytest.raises(fish_bot.ModelError, match="binary"):
+        fish_bot._extract_file_text(b"\x00\x01\x02\x03binary", "dump.bin")
+
 
 
 
