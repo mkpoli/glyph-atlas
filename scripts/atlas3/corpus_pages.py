@@ -362,7 +362,8 @@ def build(
                         path = _page_file(prow, entry.name, resolver, url_to_sha, img_root)
                         if path is not None:
                             if media_cache is None:
-                                media_cache = MediaCache(corpus_root=corpus_root)
+                                cache_dir = pack_dir / "media-cache" if pack_dir is not None else None
+                                media_cache = MediaCache(corpus_root=corpus_root, directory=cache_dir)
                             photo = media_cache.local(
                                 path,
                                 edge=PAGE_PHOTO_EDGE,
