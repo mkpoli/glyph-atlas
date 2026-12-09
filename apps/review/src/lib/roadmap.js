@@ -294,7 +294,7 @@ export const STAGES = [
     { title: '六書故', by: '戴侗', volumes: '33卷', desc: '宋末元初戴侗撰，依九類（數、天文、地理、人、動物、植物、工事、雜、疑）重編《說文》並參引鐘鼎古文。', editions: [
       { edition: '六書故三十三卷刻本', holder: NLC, href: commons('NLC892-412004000220-141165 六書故 六書通釋 第1冊.pdf'), status: 'planned' }] },
     { title: '六書統', by: '楊桓', volumes: '20卷', desc: '元大德間楊桓撰，依六書分類統攝古文、大篆、小篆字形。', credit: '千千结', editions: [
-      { edition: '元至大元年（1308）江浙行省儒學刻元明遞修本（善本書號03294）', holder: NLC, credit: '玄晖allen', brief: '國圖中華古籍資源庫著錄元刻元明遞修本。', sources: ['#1855 (玄晖allen)'], status: 'planned' },
+      { edition: '元至大元年（1308）江浙行省儒學刻元明遞修本（善本書號03294，十六冊）', holder: NLC, href: commons('NLC892-412004000216-117813 六書統 第1冊.pdf'), credit: '玄晖allen', brief: '國圖中華古籍資源庫著錄元刻元明遞修本。', sources: ['#1855 (玄晖allen)', '#1905 (玄晖allen)'], status: 'planned' },
       { edition: '元至大元年（1308）江浙行省儒學刻元明遞修本（二十卷）', holder: '南京圖書館', href: commons('NJlib-0112127-0001_六書統二十卷.pdf'), credit: '玄晖allen', brief: '與國圖藏本同屬至大刻元明遞修本，可據補缺葉。', sources: ['#1892 (玄晖allen)'], status: 'planned' }] },
     { title: '六書正譌', by: '周伯琦', volumes: '5卷', desc: '元至正十一年（1351）周伯琦撰，按平上去入韻次以小篆正定俗體訛字。', credit: '千千结', editions: [
       { edition: '明崇禎七年（1634）胡正言十竹齋刻本（五卷，胡正言篆刻）', holder: '', credit: '千千结', brief: '胡正言十竹齋篆刻本；另存元至正十五年（1355）平江郡守高德基刊本及內閣文庫藏本。', sources: ['#1855 (千千结, Syzygy)'], status: 'planned' },
@@ -320,6 +320,9 @@ export const STAGES = [
       { edition: '朝鮮舊刊本（楊紹和舊藏，二冊）', holder: NCL, href: commons('NCL-01060 全韻玉篇.pdf'), credit: 'Syzygy', status: 'planned' },
       { edition: '己卯新刊春坊藏板（二冊）', holder: WUL, href: commons('WUL-ho04 00990 全韻玉篇 1.pdf'), status: 'planned' },
       { edition: '乙巳新刊完山藏板', holder: NLK, href: commons('CNTS-00047969688 1 全韻玉篇.pdf'), status: 'planned' }] },
+    { title: '字典釋要', by: '池錫永', volumes: '2卷', desc: '1909年刊行的近代朝鮮漢韓字典，承接《全韻玉篇》與《康熙字典》並影響《新字典》的漢字訓音系統。', sources: ['#1899 (Syzygy)'], credit: 'Syzygy', editions: [] },
+    { title: '新字典', by: '朝鮮光文會編（崔南善主編）', volumes: '1冊', desc: '1915年朝鮮光文會初版之近代漢韓字典，為現代韓國漢字訓音系統的重要源頭。', sources: ['#1899 (Syzygy)'], credit: 'Syzygy', editions: [
+      { edition: '新文館刊本（1928年印，259頁）', holder: NDL, href: ndl(1086132), credit: 'Syzygy', brief: '1915年初版系統之1928年新文館印本，國會圖書館公開掃描。', sources: ['#1899 (Syzygy, 玄晖allen)'], status: 'planned' }] },
     { title: '大南國音字彙', by: 'Huình-Tịnh Paulus Của', lang: 'vi', volumes: '2卷', desc: '1895–1896年於西貢刊行之首部越南國語字單語辭典，兼附漢字與喃字對照。', credit: 'mkpoli', editions: [
       { edition: '西貢 Rey, Curiol & Cie 鉛印本（1895–1896，二卷）', holder: '', href: commons('Đại_Nam_quấc_âm_tự_vị_1.pdf'), source: 'dainam-quac-am-tu-vi', status: 'published' }] },
   ] },
