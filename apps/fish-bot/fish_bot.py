@@ -82,6 +82,7 @@ MAX_REPLY = 3000
 MAX_MESSAGE = 1800
 MAX_PROMPT = 800
 MAX_CONTEXT_CHARS = 40_000
+MAX_MESSAGE_CHARS = 8_000
 # A room may be called once a minute; an issue may be filed once every ten minutes, at most five a
 # day. The limits stop a mention storm or a prompt injection from turning the tracker into noise.
 ISSUE_INTERVAL_SECONDS = 30
@@ -2900,7 +2901,7 @@ def format_context(room_name: str, room_topic: str, events: list[sqlite3.Row],
     for index in range(len(events) - 1, -1, -1):
         event = events[index]
         sender = str(event["sender"])
-        body = str(event["body"])[:2_000]
+        body = str(event["body"])[:MAX_MESSAGE_CHARS]
         label = names.get(sender, _localpart(sender))
         total += len(body) + len(f"{label[:100]} ({sender})") + 24
         if total > MAX_CONTEXT_CHARS and kept:
@@ -2918,7 +2919,7 @@ def format_context(room_name: str, room_topic: str, events: list[sqlite3.Row],
             "i": index,
             "time": stamp(int(event["ts"])),
             "sender": f"{label[:100]} ({sender})",
-            "body": str(event["body"])[:2_000],
+            "body": str(event["body"])[:MAX_MESSAGE_CHARS],
         }
         target = _column(event, "reply_to")
         if target and target in position:
@@ -3350,7 +3351,7 @@ def format_chat(room_name: str, room_topic: str, events: list[sqlite3.Row], name
         row = events[index]
         sender = str(row["sender"])
         label = "大肥魚 (you)" if sender == bot_user_id else names.get(sender, _localpart(sender))[:100]
-        total += min(len(str(row["body"])), 1_500) + len(label) + 24
+        total += min(len(str(row["body"])), MAX_MESSAGE_CHARS) + len(label) + 24
         if total > MAX_CONTEXT_CHARS // 2 and kept:
             break
         kept.append((index, row, label))
@@ -3360,7 +3361,7 @@ def format_chat(room_name: str, room_topic: str, events: list[sqlite3.Row], name
     messages = []
     for index, row, label in kept:
         sender = str(row["sender"])
-        message = {"i": index, "time": stamp(int(row["ts"])), "sender": label, "body": str(row["body"])[:1_500]}
+        message = {"i": index, "time": stamp(int(row["ts"])), "sender": label, "body": str(row["body"])[:MAX_MESSAGE_CHARS]}
         target = _column(row, "reply_to")
         if target and target in position:
             message["reply_to"] = position[target]
@@ -3392,7 +3393,7 @@ def format_chat(room_name: str, room_topic: str, events: list[sqlite3.Row], name
         thread_msgs.append({
             "time": stamp(int(row["ts"])),
             "sender": label,
-            "body": str(row["body"])[:1_500],
+            "body": str(row["body"])[:MAX_MESSAGE_CHARS],
         })
     trigger_body = str(events[trigger]["body"]) if trigger is not None and 0 <= trigger < len(events) else ""
     trigger_msg = None
@@ -6542,7 +6543,7 @@ class Lookup:
                         "sender": self.store.display_name(self.here, str(r["sender"]))
                         or self.store.any_display_name(str(r["sender"]))
                         or _localpart(str(r["sender"])),
-                        "body": str(r["body"])[:500],
+                        "body": str(r["body"])[:2_000 if len(rows) > 5 else 4_000],
                         **({"media": str(r["media"])} if _media(r) else {}),
                     }
                     for r in rows
