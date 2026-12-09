@@ -9860,10 +9860,7 @@ class Bot:
                 now - last < NOTICE_ROOM_SECONDS * 1000
                 or (filed and now - filed < ISSUE_INTERVAL_SECONDS * 1000)
             )
-            daily_hit = (not has_ref_id) and (
-                len(times) >= NOTICES_PER_DAY
-                or self.store.issues_today(local_day(now)) >= self.config.max_issues_per_day - ISSUES_KEPT_FOR_ASKS
-            )
+            daily_hit = (not has_ref_id) and (len(times) >= NOTICES_PER_DAY)
             if daily_hit or cooldown_hit:
                 return
             read["times"] = [*times, now]
@@ -10794,10 +10791,6 @@ class Bot:
                 self.store.mark_handled(event_id, "duplicate")
                 return
         today = local_day(now_ms())
-        if self.store.issues_today(today) >= self.config.max_issues_per_day:
-            self._tell(room_id, event_id, "I've reached today's issue limit. Try again tomorrow.")
-            self.store.mark_handled(event_id, "daily-limit")
-            return
         room_name, _ = self._room(room_id)
         body = issue_body(decision, room_id, room_name, events, names, day or today,
                           bot_user_id=self.user_id)
