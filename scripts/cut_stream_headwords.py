@@ -1061,7 +1061,7 @@ def main() -> int:
                     aligned_idx = set(init_pairs.values())
                     kept_idx = [
                         ci for ci, (_, _, cb) in enumerate(page.candidates)
-                        if ci in aligned_idx or not any(tape._overlap_ratio(cb, rb) > 0.35 for _, _, rb in recovered)
+                        if ci in aligned_idx or not any(tape.overlap_ratio(cb, rb) > 0.35 for _, _, rb in recovered)
                     ]
                     new_feats = [classifier.features(big.crop((b.x, b.y, b.x + b.w, b.y + b.h))) for _, _, b in recovered]
                     new_flags = detect_gloss_candidates(big, recovered)

@@ -369,7 +369,8 @@ def _trim_vertical_gaps(row_has_ink: np.ndarray, min_gap: int = BLANK) -> tuple[
     return top, bot
 
 
-def _overlap_ratio(a: Box, b: Box) -> float:
+def overlap_ratio(a: Box, b: Box) -> float:
+    """Intersection area over the smaller box's area, in [0, 1]."""
     ix = min(a.x + a.w, b.x + b.w) - max(a.x, b.x)
     iy = min(a.y + a.h, b.y + b.h) - max(a.y, b.y)
     if ix <= 0 or iy <= 0:
@@ -389,14 +390,15 @@ def recover_gaps(
     *,
     min_similarity: float = 0.20,
     max_gap_slots: int = 12,
-    edge_slots: int = 2,
+    edge_slots: int = 0,
 ) -> list[tuple[float, int, Box]]:
     """Recover missed headword boxes between aligned anchors on a half-leaf using table-guided local search.
 
-    For each unaligned slot between consecutive anchors in `pairs` (plus up to `edge_slots` before the first
-    and after the last anchor), interpolates its expected tape position from the intervening gloss lengths,
-    snaps candidate windows to the column's ink, and accepts the highest-similarity non-overlapping match
-    above `min_similarity`. Returns `(place, column, box)` candidates ready to merge into `page.candidates`.
+    For each unaligned slot strictly between consecutive anchors in `pairs` (and optionally up to `edge_slots`
+    before the first and after the last anchor), interpolates its expected tape position from the intervening
+    gloss lengths, snaps candidate windows to the column's ink, and accepts the highest-similarity
+    non-overlapping match above `min_similarity`. Returns `(place, column, box)` candidates ready to merge
+    into `page.candidates`.
     """
     required = ("columns", "middle", "pitch", "gloss", "top", "bottom", "candidates")
     if not all(hasattr(page, attr) for attr in required) or len(pairs) < 2 or not page.columns:
@@ -405,11 +407,9 @@ def recover_gaps(
     if col_h <= 0:
         return []
 
-    levels = np.asarray(image.convert("L"), float)
-    ink = levels < 0.55 * np.percentile(levels, 1) + 0.45 * np.percentile(levels, 60)
-    H, W = ink.shape
     pitch = float(page.pitch)
     gloss = float(page.gloss)
+    tilt = float(getattr(page, "tilt", 0.0))
     first_col = page.columns[0]
     col_set = set(page.columns)
 
@@ -419,6 +419,57 @@ def recover_gaps(
     box_h = float(np.clip(med_h, 1.2 * gloss, 2.2 * gloss))
     search_r = 1.5 * max(head, box_h)
 
+    def step_len(j: int) -> float:
+        return head + float(np.ceil(slots[j].gloss / 2)) * row
+
+    # Build (gap_id, slot_idx, predicted_place, lo_bound, hi_bound) targets before touching image pixels.
+    targets: list[tuple[int, int, float, float, float]] = []
+    anchor_list = [(si, float(page.candidates[ci][0])) for si, ci in pair_items]
+    max_place = (first_col - page.columns[-1] + 1) * col_h
+    gap_id = 0
+    if edge_slots > 0:
+        s_first, p_first = anchor_list[0]
+        acc = 0.0
+        for j in range(s_first - 1, max(-1, s_first - 1 - edge_slots), -1):
+            acc += step_len(j)
+            pred = p_first - acc
+            if pred + search_r > 0 and slots[j].entry >= 0 and anchors(slots[j].char) is not None:
+                targets.append((gap_id, j, pred, max(0.0, pred - search_r), p_first - 0.4 * box_h))
+        gap_id += 1
+    for idx in range(len(anchor_list) - 1):
+        s0, p0 = anchor_list[idx]
+        s1, p1 = anchor_list[idx + 1]
+        if not (1 < s1 - s0 <= max_gap_slots + 1):
+            continue
+        cum = [0.0]
+        for j in range(s0, s1):
+            cum.append(cum[-1] + step_len(j))
+        total_exp = cum[-1]
+        if total_exp <= 0:
+            continue
+        for k, j in enumerate(range(s0 + 1, s1), start=1):
+            if slots[j].entry < 0 or anchors(slots[j].char) is None:
+                continue
+            pred = p0 + (p1 - p0) * (cum[k] / total_exp)
+            targets.append((gap_id, j, pred, p0 + 0.4 * box_h, p1 - 0.4 * box_h))
+        gap_id += 1
+    if edge_slots > 0:
+        s_last, p_last = anchor_list[-1]
+        acc = 0.0
+        for j in range(s_last + 1, min(len(slots), s_last + 1 + edge_slots)):
+            acc += step_len(j - 1)
+            pred = p_last + acc
+            if pred - search_r < max_place and slots[j].entry >= 0 and anchors(slots[j].char) is not None:
+                targets.append((gap_id, j, pred, p_last + 0.4 * box_h, min(max_place, pred + search_r)))
+
+    if not targets:
+        return []
+
+    levels = np.asarray(image.convert("L"), float)
+    ink = levels < 0.55 * np.percentile(levels, 1) + 0.45 * np.percentile(levels, 60)
+    H, W = ink.shape
+    min_gap = max(BLANK, round(0.14 * box_h))
+
     def tape_to_col_y(place: float) -> tuple[int, float] | None:
         if place < 0:
             return None
@@ -426,8 +477,9 @@ def recover_gaps(
         c = first_col - k
         if c not in col_set:
             return None
-        y = page.top + (place - k * col_h)
-        if y < page.top - 0.3 * box_h or y + 0.5 * box_h > page.bottom + 0.3 * box_h:
+        y_down = page.top + (place - k * col_h)
+        y = y_down - page.middle(c, y_down) * tilt
+        if y + 0.5 * box_h > page.bottom + 0.3 * box_h:
             return None
         return c, y
 
@@ -444,7 +496,7 @@ def recover_gaps(
         row_has = sub.sum(1) > max(1.0, INK * (x1 - x0))
         if not row_has.any():
             return None
-        r_top, r_bot = _trim_vertical_gaps(row_has, min_gap=max(3, BLANK - 1))
+        r_top, r_bot = _trim_vertical_gaps(row_has, min_gap=min_gap)
         if r_bot - r_top + 1 < 0.60 * box_h:
             return None
         cols = np.where(sub[r_top:r_bot + 1].sum(0) > 0)[0]
@@ -455,59 +507,19 @@ def recover_gaps(
             return None
         return Box(x=int(x0 + cols[0]), y=int(y0 + r_top), w=bw, h=int(r_bot - r_top + 1))
 
-    def step_len(j: int) -> float:
-        return head + float(np.ceil(slots[j].gloss / 2)) * row
-
-    # Build (slot_idx, predicted_place, lo_bound, hi_bound) targets for interior gaps and edges.
-    targets: list[tuple[int, float, float, float]] = []
-    anchor_list = [(si, float(page.candidates[ci][0])) for si, ci in pair_items]
-    # Leading edge before first anchor
-    s_first, p_first = anchor_list[0]
-    acc = 0.0
-    for j in range(s_first - 1, max(-1, s_first - 1 - edge_slots), -1):
-        acc += step_len(j)
-        pred = p_first - acc
-        if pred >= 0:
-            targets.append((j, pred, max(0.0, pred - search_r), p_first - 0.4 * box_h))
-    # Interior gaps
-    for idx in range(len(anchor_list) - 1):
-        s0, p0 = anchor_list[idx]
-        s1, p1 = anchor_list[idx + 1]
-        if not (1 < s1 - s0 <= max_gap_slots + 1):
-            continue
-        cum = [0.0]
-        for j in range(s0, s1):
-            cum.append(cum[-1] + step_len(j))
-        total_exp = cum[-1]
-        if total_exp <= 0:
-            continue
-        for k, j in enumerate(range(s0 + 1, s1), start=1):
-            pred = p0 + (p1 - p0) * (cum[k] / total_exp)
-            targets.append((j, pred, p0 + 0.4 * box_h, p1 - 0.4 * box_h))
-    # Trailing edge after last anchor
-    s_last, p_last = anchor_list[-1]
-    max_place = len(page.columns) * col_h
-    acc = 0.0
-    for j in range(s_last + 1, min(len(slots), s_last + 1 + edge_slots)):
-        acc += step_len(j - 1)
-        pred = p_last + acc
-        if pred < max_place:
-            targets.append((j, pred, p_last + 0.4 * box_h, min(max_place, pred + search_r)))
-
     recovered: list[tuple[float, int, Box]] = []
+    gap_floor: dict[int, float] = {}
     offsets = np.linspace(-search_r, search_r, 13)
-    for j, pred, lo_p, hi_p in sorted(targets, key=lambda t: t[0]):
-        slot = slots[j]
-        if slot.entry < 0:
-            continue
-        sv = anchors(slot.char)
+    for gid, j, pred, lo_p, hi_p in sorted(targets, key=lambda t: t[1]):
+        sv = anchors(slots[j].char)
         if sv is None:
             continue
+        cur_lo = max(lo_p, gap_floor.get(gid, lo_p))
         best: tuple[float, float, float, int, Box] | None = None
         seen_boxes: set[tuple[int, int, int, int]] = set()
         for d in offsets:
             pl = pred + float(d)
-            if pl <= lo_p or pl >= hi_p:
+            if pl < cur_lo or pl > hi_p:
                 continue
             cy = tape_to_col_y(pl)
             if cy is None:
@@ -520,17 +532,18 @@ def recover_gaps(
             if key in seen_boxes:
                 continue
             seen_boxes.add(key)
-            if any(_overlap_ratio(b, eb) > 0.25 for eb in aligned_boxes):
+            if any(overlap_ratio(b, eb) > 0.25 for eb in aligned_boxes):
                 continue
-            if any(_overlap_ratio(b, rb) > 0.25 for _, _, rb in recovered):
+            if any(overlap_ratio(b, rb) > 0.25 for _, _, rb in recovered):
                 continue
             vec = features(image.crop((b.x, b.y, b.x + b.w, b.y + b.h)))
             sim = float(vec @ sv)
             score = sim - 0.05 * abs(float(d)) / max(1.0, box_h)
             if best is None or score > best[0]:
-                actual_place = (first_col - c) * col_h + (b.y - page.top)
+                actual_place = (first_col - c) * col_h + (b.y + (b.x + b.w / 2) * tilt - page.top)
                 best = (score, sim, actual_place, c, b)
         if best is not None and best[1] >= min_similarity:
             recovered.append((best[2], best[3], best[4]))
+            gap_floor[gid] = best[2] + 0.4 * box_h
 
     return sorted(recovered, key=lambda z: z[0])
