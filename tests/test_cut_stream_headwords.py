@@ -117,3 +117,30 @@ def test_longkan_reader_expands_heads_and_filters_edition(tmp_path: Path) -> Non
     ]
     koryo = _MOD.read_stream("longkan", tmp_path, edition="高丽本")
     assert [e.char for e in koryo] == ["𨬒", "銎", "⿰金東", "鏒"]
+
+
+def test_yuansha_yupian_reader_handles_placeholders_metadata_and_syp_gloss(tmp_path: Path) -> None:
+    tsv_path = tmp_path / "圆沙大广益会玉篇_合册页码.tsv"
+    tsv_path.write_text(
+        "\ufeff序号\t字头\t合页\t册\t页码\t卷\t部首\t部序\t类型\t属字\t提示\n"
+        "1\t一\t42\t3-1\t42\t1\t一\t1\t正字\t\t\n"
+        "2\t弌\t42\t3-1\t42\t1\t一\t1\t古文\t一\t\n"
+        "13\t□\t43\t3-1\t43\t1\t上\t2\t古文\t帝\t\n"
+        "14\t旁\t43\t3-1\t43\t1\t上\t2\t正字\t\t測試提示\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "SYP.tsv").write_text(
+        "SYID\tSY_vol_radical\tSY_radical\tEntry\tSY_def\n"
+        "SY00001\tv1#1\t一\t一\t於悉切說文曰惟初太始道立於一\n",
+        encoding="utf-8",
+    )
+    entries = _MOD.read_stream("yuansha-yupian", tmp_path)
+    assert [(e.entry_id, e.char, e.encoded, e.gloss, e.volume) for e in entries] == [
+        ("ys-00001", "一", True, 14, "1"),
+        ("ys-00002", "弌", True, 2, "1"),
+        ("ys-00013", "", False, 2, "1"),
+        ("ys-00014", "旁", True, 6, "1"),
+    ]
+    assert entries[1].meta["parent"] == "一"
+    assert entries[3].meta["note"] == "測試提示"
+    assert entries[3].meta["hepage"] == "43"

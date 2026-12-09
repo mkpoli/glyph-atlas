@@ -209,6 +209,78 @@ def read_stream(kind: str, table: Path, edition: str | None = None) -> list[Stre
                 },
             ))
         return out
+    if kind == "yuansha-yupian":
+        if table.is_dir():
+            direct = table / "圆沙大广益会玉篇_合册页码.tsv"
+            tsv = direct if direct.exists() else next(table.glob("*.tsv"), None)
+            if tsv is None:
+                raise FileNotFoundError(f"no Yuansha Yupian TSV under {table}")
+        else:
+            tsv = table
+        syp_gloss: dict[tuple[str, str] | str, int] = {}
+        syp_path = tsv.parent / "SYP.tsv"
+        if syp_path.is_file():
+            syp_header: list[str] | None = None
+            for line in syp_path.read_text(encoding="utf-8").splitlines():
+                if not line.strip() or line.startswith("#"):
+                    continue
+                parts = line.split("\t")
+                if syp_header is None:
+                    syp_header = parts
+                    continue
+                srow = dict(zip(syp_header, parts, strict=False))
+                sch = srow.get("Entry", "").strip()
+                if not sch:
+                    continue
+                m = re.match(r"v(\d+)#", srow.get("SY_vol_radical", ""))
+                svol = m.group(1) if m else "1"
+                g = len(re.sub(r"[^\u3400-\u9FFF\uF900-\uFAFF\U00020000-\U0003FFFF]", "", srow.get("SY_def", "")))
+                syp_gloss.setdefault((svol, sch), g)
+                syp_gloss.setdefault(sch, g)
+        out = []
+        with tsv.open(encoding="utf-8-sig", newline="") as handle:
+            for row_num, row in enumerate(csv.DictReader(handle, delimiter="\t"), 1):
+                seq_str = (row.get("序号") or "").strip()
+                entry_id = f"ys-{int(seq_str):05d}" if seq_str.isdigit() else f"ys-{row_num:05d}"
+                vol = (row.get("卷") or "1").strip() or "1"
+                raw_char = (row.get("字头") or "").strip()
+                char = "" if raw_char in ("", "□") else raw_char
+                one = len(char) == 1
+                cp = ord(char) if one else 0
+                pua = (0xE000 <= cp <= 0xF8FF) or (0xF0000 <= cp <= 0xFFFFD) or (0x100000 <= cp <= 0x10FFFD)
+                encoded = one and not pua
+                typ = (row.get("类型") or "").strip()
+                if typ and typ != "正字":
+                    gloss = 2
+                elif encoded:
+                    gloss = syp_gloss.get((vol, char), syp_gloss.get(char, 6))
+                else:
+                    gloss = 6
+                meta = {
+                    "entry_id": entry_id,
+                    "volume": vol,
+                    "radical": (row.get("部首") or "").strip(),
+                    "rad_seq": (row.get("部序") or "").strip(),
+                    "type": typ,
+                    "hepage": (row.get("合页") or "").strip(),
+                    "ce": (row.get("册") or "").strip(),
+                    "page": (row.get("页码") or "").strip(),
+                }
+                parent = (row.get("属字") or "").strip()
+                if parent:
+                    meta["parent"] = parent
+                note = (row.get("提示") or "").strip()
+                if note:
+                    meta["note"] = note
+                out.append(StreamEntry(
+                    entry_id=entry_id,
+                    volume=vol,
+                    char=char,
+                    gloss=gloss,
+                    encoded=encoded,
+                    meta=meta,
+                ))
+        return out
     if kind == "kanripo":
         out = []
         files = sorted(table.glob("KR*_*.txt"))
@@ -915,7 +987,7 @@ def main() -> int:
     anchors = tape.Anchors(args.fonts.split(","), classifier.features)
 
     # Precompute font anchor matrix once for the entire stream.
-    vecs = [anchors(e.char) if len(e.char) == 1 else None for e in stream]
+    vecs = [anchors(e.char) if e.encoded and len(e.char) == 1 else None for e in stream]
     dim = next(v.shape[0] for v in vecs if v is not None)
     mat = np.zeros((len(stream), dim), dtype=np.float32)
     valid = np.zeros(len(stream), dtype=bool)
@@ -1039,7 +1111,7 @@ def main() -> int:
             s = max(0, raw_s - pad)
             e = min(len(stream), raw_e + pad)
             slots = [
-                tape.Slot(char=x.char if len(x.char) == 1 else None, gloss=x.gloss, entry=idx)
+                tape.Slot(char=x.char if x.encoded and len(x.char) == 1 else None, gloss=x.gloss, entry=idx)
                 for idx, x in enumerate(stream[s:e], s)
             ]
             alike = apply_gloss_penalty(tape.similarity(slots, crops, anchors), gloss_flags)
