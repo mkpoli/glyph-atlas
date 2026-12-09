@@ -201,6 +201,7 @@ UNIT_ID_PREFIXES = {
     "ph-taihe:": "pianhai-taihe",
     "ph-chenghua:": "pianhai-chenghua",
     "yayu-naj:": "yayu-zilanguan",
+    "gc:": "gunjin-chokuyu",
 }
 
 #: Which page/line numbering convention a corpus publishes under. Two records are only
@@ -289,6 +290,7 @@ ID_FAMILIES = {
     "pianhai-taihe": "pianhai-taihe",
     "pianhai-chenghua": "pianhai-chenghua",
     "yayu-zilanguan": "yayu-zilanguan",
+    "gunjin-chokuyu": "gunjin-chokuyu",
     "codh-tensho": "codh-tensho",
     "nogeoldae-eonhae": "nogeoldae-eonhae",
     "wikisource-ko-glyphs": "wikisource-ko-glyphs",
@@ -624,6 +626,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "name": "yayu-zilanguan",
         "note": "雅余八卷（明萬曆二十五年 1597 滋蘭館刊本，國立公文書館內閣文庫藏 子135-0005）character crops from Kandian Guji OCR "
                 "aligned onto NAJ IIIF scans (glyph_atlas.importers.kandian).",
+    },
+    {
+        "name": "gunjin-chokuyu",
+        "note": "陸海軍人へ勅諭寫（軍人勅諭，明治十五年 1882 一月四日勅諭・大阪鎮臺參謀部御用銅石版所水口臥龍舘石版，個人蔵・zeb寄贈）"
+                "detected and classified on GPU with keep-all-cuts (2,768 cuts: 2,319 labelled, 449 unlabelled).",
     },
     {
         "name": "wuyin-jiyun-jin",
