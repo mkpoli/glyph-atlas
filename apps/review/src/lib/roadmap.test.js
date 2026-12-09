@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { STAGES, tally, detailedTally, editionStats, editionVolumes, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByVotes, filterStagesByStatus } from './roadmap.js'
+import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByVotes, filterStagesByStatus } from './roadmap.js'
 
 describe('roadmap stats', () => {
   test('Zihui Bu credits the linked Peking University copy and retains published counts', () => {
@@ -144,6 +144,7 @@ describe('roadmap stats', () => {
       '改併五音類聚四聲篇海',
       '新修累音引證群籍玉篇',
       '大廣益會玉篇',
+      '倭玉篇',
       '類篇',
       '廣韻',
       '集韻',
@@ -421,7 +422,8 @@ describe('roadmap stats', () => {
     expect(dicts.find(w => w.title === '新集藏經音義隨函錄').by).toBe('可洪')
     expect(dicts.find(w => w.title === '字林考逸').credit).toBe('Syzygy')
     expect(dicts.find(w => w.title === '六書統').editions.some(e => e.holder === '南京圖書館' && e.href.includes('NJlib-0112127-0001'))).toBe(true)
-    expect(dicts.find(w => w.title === '孝經').editions[0].edition).toBe('北宋刻本')
+    expect(dicts.find(w => w.title === '孝經')).toBeUndefined()
+    expect(STAGES.find(s => s.key === 'classics').works.find(w => w.title === '孝經').editions[0].edition).toBe('北宋刻本')
     expect(STAGES.find(s => s.key === 'collections').works.find(w => w.title === '范文正公集').editions[0].edition).toBe('北宋刻本')
     expect(STAGES.find(s => s.key === 'miscellanies').works.find(w => w.title === '通典').editions[0].edition).toBe('北宋刻本')
   })
@@ -435,6 +437,92 @@ describe('roadmap stats', () => {
     expect(dicts.find(w => w.title === '字典釋要').credit).toBe('Syzygy')
   })
 
+  test('聚分韻略 consolidates the 1481 and 1674 editions under one work and deduplicates live submissions', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    const jubun = dicts.find(w => w.title === '聚分韻略')
+    expect(jubun).toBeDefined()
+    expect(jubun.editions.map(e => e.edition)).toEqual([
+      '文明十三年（1481年）薩陽和泉莊本',
+      '延寶二年（1674年）洛下書林本',
+    ])
+    const merged = mergeSubmissions(STAGES, [
+      {
+        id: 'sub-1',
+        stage: 'dictionaries',
+        title: '聚分韻略（文明十三年本）',
+        edition: null,
+        source_url: 'https://dl.ndl.go.jp/pid/2532112',
+        manifest_url: 'https://dl.ndl.go.jp/api/iiif/2532112/manifest.json',
+        canonical_url: 'https://dl.ndl.go.jp/api/iiif/2532112/manifest.json',
+        status: 'planned',
+        credit: { name: '小隹', image: '/api/avatars/test.webp' },
+      },
+      {
+        id: 'sub-2',
+        stage: 'dictionaries',
+        title: '聚分韻略（延寶二年本）',
+        edition: null,
+        source_url: 'https://kokusho.nijl.ac.jp/biblio/100334589/',
+        manifest_url: 'https://kokusho.nijl.ac.jp/biblio/100334589/manifest',
+        canonical_url: 'https://kokusho.nijl.ac.jp/biblio/100334589/manifest',
+        status: 'planned',
+        credit: { name: '小隹', image: '/api/avatars/test.webp' },
+      },
+      {
+        id: 'sub-3',
+        stage: 'dictionaries',
+        title: 'File:Tianyige-330000-1705-0000321_同文備攷八卷首三卷聲韻會通_韻要粗釋四卷_明王應電撰_明嘉靖刻本',
+        edition: null,
+        source_url: 'https://commons.wikimedia.org/wiki/File:Tianyige-330000-1705-0000321_%E5%90%8C%E6%96%87%E5%82%99%E6%94%B7%E5%85%AB%E5%8D%B7%E9%A6%96%E4%B8%89%E5%8D%B7%E8%81%B2%E9%9F%BB%E6%9C%83%E9%80%9A_%E9%9F%BB%E8%A6%81%E7%B2%97%E9%87%8B%E5%9B%9B%E5%8D%B7_%E6%98%8E%E7%8E%8B%E6%87%89%E9%9B%BB%E6%92%B0_%E6%98%8E%E5%98%89%E9%9D%96%E5%88%BB%E6%9C%AC.pdf',
+        manifest_url: 'https://commons.wikimedia.org/wiki/File:Tianyige-330000-1705-0000321_%E5%90%8C%E6%96%87%E5%82%99%E6%94%B7%E5%85%AB%E5%8D%B7%E9%A6%96%E4%B8%89%E5%8D%B7%E8%81%B2%E9%9F%BB%E6%9C%83%E9%80%9A_%E9%9F%BB%E8%A6%81%E7%B2%97%E9%87%8B%E5%9B%9B%E5%8D%B7_%E6%98%8E%E7%8E%8B%E6%87%89%E9%9B%BB%E6%92%B0_%E6%98%8E%E5%98%89%E9%9D%96%E5%88%BB%E6%9C%AC.pdf',
+        canonical_url: 'https://commons.wikimedia.org/wiki/File:Tianyige-330000-1705-0000321_%E5%90%8C%E6%96%87%E5%82%99%E6%94%B7%E5%85%AB%E5%8D%B7%E9%A6%96%E4%B8%89%E5%8D%B7%E8%81%B2%E9%9F%BB%E6%9C%83%E9%80%9A_%E9%9F%BB%E8%A6%81%E7%B2%97%E9%87%8B%E5%9B%9B%E5%8D%B7_%E6%98%8E%E7%8E%8B%E6%87%89%E9%9B%BB%E6%92%B0_%E6%98%8E%E5%98%89%E9%9D%96%E5%88%BB%E6%9C%AC.pdf',
+        status: 'planned',
+        credit: { name: '玄晖allen', image: null },
+      },
+    ])
+    const mergedDicts = merged.find(s => s.key === 'dictionaries').works
+    expect(mergedDicts.filter(w => w.title.includes('聚分韻略'))).toHaveLength(1)
+    expect(mergedDicts.filter(w => w.title.includes('同文備'))).toHaveLength(1)
+  })
+
+  test('倭玉篇 lists verified NDL and Kokusho DB editions', () => {
+    const wagyokuhen = STAGES.find(s => s.key === 'dictionaries').works.find(w => w.title === '倭玉篇')
+    expect(wagyokuhen).toBeDefined()
+    expect(wagyokuhen.credit).toBe('千千结')
+    expect(wagyokuhen.editions).toHaveLength(7)
+    expect(wagyokuhen.editions.every(e => e.status === 'planned' && /^https:\/\//.test(e.href))).toBe(true)
+  })
+
+  test('groupStagesByDivision maps every stage into the 四部 hierarchy plus corpora (#1930)', () => {
+    const summary = detailedTally(STAGES)
+    const grouped = groupStagesByDivision(STAGES, summary)
+    expect(grouped.map(d => d.key)).toEqual(DIVISIONS.map(d => d.key))
+    expect(grouped.find(d => d.key === 'jing').stages.map(s => s.key)).toEqual(['dictionaries', 'classics'])
+    expect(grouped.find(d => d.key === 'shi').stages.map(s => s.key)).toEqual(['histories', 'gazetteers'])
+    expect(grouped.find(d => d.key === 'zi').stages.map(s => s.key)).toEqual(['calligraphy', 'technical', 'miscellanies'])
+    expect(grouped.find(d => d.key === 'ji').stages.map(s => s.key)).toEqual(['collections'])
+    expect(grouped.find(d => d.key === 'corpora').stages.map(s => s.key)).toEqual(['corpora'])
+    const totalWorks = grouped.reduce((acc, d) => acc + d.stats.works, 0)
+    expect(totalWorks).toBe(summary.works.total)
+    expect(grouped.find(d => d.key === 'jing').defaultOpen).toBe(true)
+    expect(grouped.find(d => d.key === 'zi').defaultOpen).toBe(false)
+    const found = filterStagesByQuery(STAGES, '孝經')
+    expect(found).toHaveLength(1)
+    expect(found[0].key).toBe('classics')
+    expect(filterStagesByQuery(STAGES, '不存在的書名xyz')).toHaveLength(0)
+  })
+
+  test('增續大廣益會玉篇大全 and 日本大玉篇 list verified Edo/Meiji Japanese Yupian editions', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    const taizen = dicts.find(w => w.title === '增續大廣益會玉篇大全')
+    const nihon = dicts.find(w => w.title === '日本大玉篇')
+    expect(taizen?.credit).toBe('玄晖allen')
+    expect(taizen?.editions).toHaveLength(2)
+    expect(nihon?.credit).toBe('玄晖allen')
+    expect(nihon?.editions).toHaveLength(2)
+    expect([...taizen.editions, ...nihon.editions].every(e => e.status === 'planned' && /^https:\/\//.test(e.href))).toBe(true)
+  })
+
   test('every non-calligraphy roadmap work has a concise bibliographic description', () => {
     for (const stage of STAGES) {
       if (stage.key === 'calligraphy') continue
@@ -442,6 +530,17 @@ describe('roadmap stats', () => {
         expect(typeof work.desc).toBe('string')
         expect(work.desc.length).toBeGreaterThan(4)
       }
+    }
+  })
+
+  test('古本節用集 lists verified NDL witnesses across 伊勢本, 印度本, and 乾本 lineages', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    const kohon = dicts.find(w => w.title === '古本節用集')
+    expect(kohon).toBeTruthy()
+    expect(kohon.lang).toBe('ja')
+    expect(kohon.editions).toHaveLength(7)
+    for (const pid of ['2532120', '1185934', '2540645', '2532232', '3439535', '1112421']) {
+      expect(kohon.editions.some(e => e.href === `https://dl.ndl.go.jp/pid/${pid}`)).toBe(true)
     }
   })
 })

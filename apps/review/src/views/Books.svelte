@@ -26,7 +26,20 @@
   const first = untrack(() => initial)
   let find = $state(untrack(() => initialQuery)), books = $state(first?.books ?? []), total = $state(first?.total ?? 0), loading = $state(!first), error = $state('')
   let activeGenre = $state(''), order = $state('count'), reversed = $state(false)
-  let collapsedGenres = $state(new Set()), corpusLimits = $state({})
+  let collapsedGenres = $state(new Set()), openBooks = $state(new Set()), toggledCorpora = $state(new Map()), corpusLimits = $state({})
+  const toggleBook = (key, isOpen) => {
+    if (query || openBooks.has(key) === isOpen) return
+    const next = new Set(openBooks)
+    if (isOpen) next.add(key); else next.delete(key)
+    openBooks = next
+  }
+  const corpusOpen = (corpus, solo) => Boolean(query) || (toggledCorpora.has(corpus.key) ? toggledCorpora.get(corpus.key) : (solo && corpus.books.length <= CORPUS_BATCH))
+  const toggleCorpus = (corpus, solo, isOpen) => {
+    if (query || corpusOpen(corpus, solo) === isOpen) return
+    const next = new Map(toggledCorpora)
+    next.set(corpus.key, isOpen)
+    toggledCorpora = next
+  }
   let answered = 0, closed = false, timer
   let atlasExport = $state(null)
 
@@ -253,8 +266,9 @@
         </li>
       {:else}
         {@const cover = firstCover(group)}
+        {@const bookIsOpen = Boolean(query) || openBooks.has(group.key)}
         <li class="book-group-item">
-          <details class="book-group" open={Boolean(query)}>
+          <details class="book-group" open={bookIsOpen} ontoggle={e => toggleBook(group.key, e.currentTarget.open)}>
             <summary class="book-group-summary">
               <span class="book-group-head">
                 <span class="book-group-title" lang="ja">{group.title}</span>
@@ -274,6 +288,7 @@
                 <img src={cover} alt="" loading="lazy" decoding="async" />
               </span>{/if}
             </summary>
+            {#if bookIsOpen}
             <div class="book-group-body">
               {#each group.versions as ver (ver.key)}
                 {#if ver.label}
@@ -302,6 +317,7 @@
                 {/if}
               {/each}
             </div>
+            {/if}
           </details>
         </li>
       {/if}
@@ -325,7 +341,8 @@
             <div class="corpus-list">
               {#each genre.corpora as corpus (corpus.key)}
                 {@const limit = query ? corpus.books.length : corpusShown(corpus.key)}
-                <details class="corpus-group" open={Boolean(query) || (genre.corpora.length === 1 && corpus.books.length <= CORPUS_BATCH)}>
+                {@const isCorpusOpen = corpusOpen(corpus, genre.corpora.length === 1)}
+                <details class="corpus-group" open={isCorpusOpen} ontoggle={e => toggleCorpus(corpus, genre.corpora.length === 1, e.currentTarget.open)}>
                   <summary class="corpus-group-summary">
                     <span class="corpus-group-head">
                       <span class="corpus-group-title" lang={corpus.lang}>{corpus.title || t('books.genre.other')}</span>
@@ -340,6 +357,7 @@
                       {/if}
                     </span>
                   </summary>
+                  {#if isCorpusOpen}
                   <ul class="book-list corpus-book-list">
                     {#each corpus.books.slice(0, limit) as group (group.key)}
                       {@render bookItem(group, true)}
@@ -351,6 +369,7 @@
                         {t('books.more')} ({limit} / {corpus.books.length})
                       </button>
                     </div>
+                  {/if}
                   {/if}
                 </details>
               {/each}
@@ -457,8 +476,8 @@
   @media(prefers-reduced-motion:no-preference){
     .genre-group-summary::before,.corpus-group-summary::before,.book-group-summary::before,.version-group-summary::before{transition:transform .16s ease}
     @supports(interpolate-size:allow-keywords){
-      .genre-group::details-content,.corpus-group::details-content,.book-group::details-content,.version-group::details-content{interpolate-size:allow-keywords;block-size:0;overflow:clip;contain:layout;transition:block-size .18s ease,content-visibility .18s allow-discrete}
-      .genre-group[open]::details-content,.corpus-group[open]::details-content,.book-group[open]::details-content,.version-group[open]::details-content{block-size:auto}
+      .genre-group::details-content,.version-group::details-content{interpolate-size:allow-keywords;block-size:0;overflow:clip;contain:layout;transition:block-size .18s ease,content-visibility .18s allow-discrete}
+      .genre-group[open]::details-content,.version-group[open]::details-content{block-size:auto}
     }
   }
 </style>

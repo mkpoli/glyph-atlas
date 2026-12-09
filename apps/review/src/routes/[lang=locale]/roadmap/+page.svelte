@@ -4,7 +4,7 @@
   import RoadmapProposeCard from '$components/RoadmapProposeCard.svelte'
   import { request } from '$lib/client.js'
   import { t, localize, formatNumber } from '$lib/i18n.svelte.js'
-  import { HOLDER_LANG, STAGES, detailedTally, editionStats, editionVolumes, filterStagesByStatus, mergeSubmissions, publishedTotals, roadmapItemKey, sortWorksByVotes } from '$lib/roadmap.js'
+  import { HOLDER_LANG, STAGES, detailedTally, editionStats, editionVolumes, filterStagesByQuery, filterStagesByStatus, groupStagesByDivision, mergeSubmissions, publishedTotals, roadmapItemKey, sortWorksByVotes } from '$lib/roadmap.js'
   import { roadmapWorkAnchor } from '$lib/bookHierarchy.js'
 
   const STATUSES = ['published', 'underway', 'planned']
@@ -27,8 +27,11 @@
   let pendingVotes = $state(new Set())
   let sortMode = $state('default')
   let statusFilter = $state(null)
+  let searchQuery = $state('')
   let openVolumes = $state(new Set())
   let volumesBySource = $state({})
+  let openDivisions = $state(new Set(['jing']))
+  let openStages = $state(new Set(['dictionaries']))
   const touchedVotes = new Set()
 
   async function toggleVolumes(edition, work) {
@@ -62,10 +65,52 @@
   }
 
   const displayStages = $derived(mergeSubmissions(STAGES, submissions, accounts))
-  const visibleStages = $derived(filterStagesByStatus(displayStages, statusFilter))
+  const hasActiveFilter = $derived(Boolean(statusFilter) || searchQuery.trim().length > 0)
+  const visibleStages = $derived(filterStagesByQuery(filterStagesByStatus(displayStages, statusFilter), searchQuery))
   const summary = $derived(detailedTally(displayStages))
+  const visibleDivisions = $derived(groupStagesByDivision(visibleStages, summary))
   const count = $derived(summary.editions)
   const liveTotals = $derived(publishedTotals(displayStages, published))
+  const allExpanded = $derived(
+    visibleDivisions.length > 0
+      && visibleDivisions.every(d => (hasActiveFilter || openDivisions.has(d.key)) && d.stages.every(s => hasActiveFilter || openStages.has(s.key)))
+  )
+
+  function toggleAllSections() {
+    if (allExpanded) {
+      openDivisions = new Set()
+      openStages = new Set()
+    } else {
+      openDivisions = new Set(visibleDivisions.map(d => d.key))
+      openStages = new Set(visibleDivisions.flatMap(d => d.stages.map(s => s.key)))
+    }
+  }
+
+  function handleDivisionToggle(key, isOpen) {
+    if (hasActiveFilter) return
+    const next = new Set(openDivisions)
+    if (isOpen) {
+      next.add(key)
+      // When opening a collapsed division that has no open subcategory yet, open its subcategories so its works are visible right away.
+      const div = visibleDivisions.find(d => d.key === key)
+      if (div && !div.stages.some(s => openStages.has(s.key))) {
+        const nextStages = new Set(openStages)
+        for (const s of div.stages) nextStages.add(s.key)
+        openStages = nextStages
+      }
+    } else {
+      next.delete(key)
+    }
+    openDivisions = next
+  }
+
+  function handleStageToggle(key, isOpen) {
+    if (hasActiveFilter) return
+    const next = new Set(openStages)
+    if (isOpen) next.add(key)
+    else next.delete(key)
+    openStages = next
+  }
 
   function toggleStatusFilter(next) {
     statusFilter = statusFilter === next ? null : next
@@ -117,6 +162,22 @@
   onMount(() => {
     const initialStatus = new URLSearchParams(window.location.search).get('status')
     if (initialStatus && VALID_FILTERS.has(initialStatus)) statusFilter = initialStatus
+    const hash = window.location.hash.slice(1)
+    if (hash.startsWith('stage-')) {
+      const stageKey = hash.slice('stage-'.length)
+      const parentDiv = visibleDivisions.find(d => d.stages.some(s => s.key === stageKey))
+      if (parentDiv) {
+        openDivisions = new Set([...openDivisions, parentDiv.key])
+        openStages = new Set([...openStages, stageKey])
+      }
+    } else if (hash.startsWith('division-')) {
+      const divKey = hash.slice('division-'.length)
+      const parentDiv = visibleDivisions.find(d => d.key === divKey)
+      if (parentDiv) {
+        openDivisions = new Set([...openDivisions, parentDiv.key])
+        openStages = new Set([...openStages, ...parentDiv.stages.map(s => s.key)])
+      }
+    }
     const controller = new AbortController()
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10000)])
     fetch('/atlas/collection/status', { signal, headers: { accept: 'application/json' } })
@@ -178,6 +239,9 @@
         <button type="button" class:active={sortMode === 'default'} aria-pressed={sortMode === 'default'} onclick={() => { sortMode = 'default' }}>{t('roadmap.sort.default')}</button>
         <button type="button" class:active={sortMode === 'votes'} aria-pressed={sortMode === 'votes'} onclick={() => { sortMode = 'votes' }}>{t('roadmap.sort.votes')}</button>
       </div>
+      <button type="button" class="toggle-all-btn" aria-expanded={allExpanded} onclick={toggleAllSections}>
+        {allExpanded ? t('roadmap.collapseAll') : t('roadmap.expandAll')}
+      </button>
     </div>
   </header>
 
@@ -222,105 +286,153 @@
 
   <RoadmapProposeCard oncreated={item => { submissions = [item, ...submissions] }} />
 
-  {#each visibleStages as stage, index (stage.key)}
-    {@const stageStats = summary.byStage[stage.key]}
-    <section class="stage" id="stage-{stage.key}">
-      <div class="stage-head">
-        <h2><span class="stage-order">{index + 1}</span>{t(`roadmap.stage.${stage.key}`)}</h2>
-        {#if stageStats.editions.total > 0}
-          <div class="stage-meta">
-            {#if stageStats.editions.published > 0}
-              <a class="stage-books-link" href={stageBooksAddress(stage.key)}>{t('nav.books')} →</a>
-            {/if}
-            <span>{t('roadmap.stats.stageProgress', { published: stageStats.editions.published, total: stageStats.editions.total, works: stageStats.works.total })}</span>
-            <span class="mini-track" aria-hidden="true">
-              <span class="bar-published" style:width="{stageStats.editions.published / stageStats.editions.total * 100}%"></span>
-              <span class="bar-underway" style:width="{stageStats.editions.underway / stageStats.editions.total * 100}%"></span>
+  <div class="roadmap-search">
+    <input
+      type="search"
+      bind:value={searchQuery}
+      placeholder={t('roadmap.search.placeholder')}
+      aria-label={t('roadmap.search.placeholder')}
+    />
+    {#if searchQuery.trim()}
+      <button type="button" class="search-clear" aria-label={t('roadmap.search.clear')} onclick={() => { searchQuery = '' }}>×</button>
+    {/if}
+  </div>
+
+  {#if visibleDivisions.length}
+  <div class="roadmap-tree" aria-label={t('roadmap.title')}>
+    {#each visibleDivisions as division, divIndex (division.key)}
+      {@const divOpen = hasActiveFilter || openDivisions.has(division.key)}
+      <details
+        class="division"
+        id="division-{division.key}"
+        open={divOpen}
+        ontoggle={e => handleDivisionToggle(division.key, e.currentTarget.open)}
+      >
+        <summary class="division-head">
+          <span class="division-title"><span class="stage-order">{divIndex + 1}</span>{t(`roadmap.division.${division.key}`)}</span>
+          {#if division.stats.editions.total > 0}
+            <span class="stage-meta">
+              <span>{t('roadmap.stats.stageProgress', { published: division.stats.editions.published, total: division.stats.editions.total, works: division.stats.works })}</span>
+              <span class="mini-track" aria-hidden="true">
+                <span class="bar-published" style:width="{division.stats.editions.published / division.stats.editions.total * 100}%"></span>
+                <span class="bar-underway" style:width="{division.stats.editions.underway / division.stats.editions.total * 100}%"></span>
+              </span>
             </span>
-          </div>
-        {/if}
-      </div>
-      {#if stage.works.length}
-        <div class="table-wrapper" tabindex="0" role="region" aria-label={t(`roadmap.stage.${stage.key}`)}>
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">{t('roadmap.work')}</th>
-                <th scope="col">{t('roadmap.edition')}</th>
-                <th scope="col">{t('roadmap.holder')}</th>
-                {#if liveTotals.crops > 0}<th scope="col" class="num-col">{t('roadmap.stats.crops')}</th>{/if}
-                <th scope="col">{t('roadmap.status')}</th>
-              </tr>
-            </thead>
-            {#each (sortMode === 'votes' ? sortWorksByVotes(stage.works, voteCounts) : stage.works) as work (work.title + (work.by ?? ''))}
-              {@const lang = work.lang ?? 'zh-Hant'}
-              {@const hasPublished = work.editions.some(ed => ed.status === 'published')}
-              <tbody class="roadmap-work" id={roadmapWorkAnchor(work.title, work.by)}>
-                {#each work.editions.length ? work.editions : [null] as edition, row (row)}
-                  {@const stats = edition ? editionStats(edition, published) : null}
-                  {@const voteKey = (!edition || edition.status !== 'published') ? roadmapItemKey(work, edition) : null}
-                  {@const voteCount = voteKey ? Number(voteCounts[voteKey] ?? 0) : 0}
-                  {@const isVoted = voteKey ? myVotes.has(voteKey) : false}
-                  <tr>
-                    {#if row === 0}<th scope="rowgroup" rowspan={Math.max(1, work.editions.length)} {lang}>{#if hasPublished}<a class="work-title work-books-link" href={workBooksAddress(work)}>{work.title}</a>{:else}<span class="work-title">{work.title}</span>{/if}{#if work.by || work.volumes}<small class="work-meta">{#if work.by}<span>{work.by}</span>{/if}{#if work.by && work.volumes}<span aria-hidden="true"> · </span>{/if}{#if work.volumes}<span class="work-volumes">{work.volumes}</span>{/if}</small>{/if}{#if work.desc}<p class="work-desc">{work.desc}{#if work.sources?.length}<span class="brief-src">（{work.sources.join('；')}）</span>{/if}</p>{/if}{#if work.credit}<small class="work-credit">{#if work.creditImage}<img class="credit-avatar" src={work.creditImage} alt="" />{/if}{t('roadmap.creditTag', { name: work.credit })}</small>{/if}</th>{/if}
-                    {#if edition}
-                      {@const hasLiveBooks = edition.status === 'published' || (stats && stats.crops > 0)}
-                      {@const canExpandVolumes = Boolean(edition.source && stats && stats.books > 1)}
-                      {@const volumesOpen = canExpandVolumes && openVolumes.has(edition.source)}
-                      {@const volState = volumesOpen ? volumesBySource[edition.source] : null}
-                      {@const volProgress = edition.totalVolumes && stats && stats.books < edition.totalVolumes ? `${formatNumber(stats.books)}/${formatNumber(edition.totalVolumes)}` : null}
-                      <td class="edition" {lang}>
-                        <div>{#if hasLiveBooks}<a href={booksAddress(edition, work)}>{edition.edition}</a>{#if edition.href} <a class="ext-scan" href={edition.href} rel="noopener" target="_blank" title={edition.holder || edition.edition} aria-label={edition.holder || edition.edition}>↗</a>{/if}{:else if edition.href}<a href={edition.href} rel="noopener" target="_blank">{edition.edition}<span aria-hidden="true"> ↗</span></a>{:else}{edition.edition}{/if}{#if edition.volumes}<span class="edition-volumes">{edition.volumes}</span>{/if}{#if edition.credit && edition.credit !== work.credit}<span class="edition-credit">{#if edition.creditImage}<img class="credit-avatar" src={edition.creditImage} alt="" />{/if}{t('roadmap.creditTag', { name: edition.credit })}</span>{/if}</div>
-                        {#if edition.brief}
-                          <p class="edition-brief">{edition.brief}{#if edition.sources?.length}<span class="brief-src">（{edition.sources.join('；')}）</span>{/if}</p>
-                        {/if}
-                        {#if volumesOpen}
-                          <div class="volume-list" aria-busy={volState?.status === 'loading'}>
-                            {#if volState?.status === 'loading'}
-                              <span class="vol-loading">…</span>
-                            {:else if volState?.items?.length}
-                              {#each volState.items as vol (vol.id)}
-                                <a class="vol-chip" class:empty={vol.crops === 0} href={localize(`/books/${encodeURIComponent(vol.id)}`)} title={`${vol.title} · ${t('roadmap.stats.editionPages', { pages: vol.pages })} · ${formatNumber(vol.crops)}`}>
-                                  <span class="vol-label">{vol.label}</span>
-                                  <span class="vol-meta">{formatNumber(vol.crops)}</span>
-                                </a>
-                              {/each}
-                              {#if volState.total > volState.items.length}
-                                <a class="vol-more" href={booksAddress(edition, work)}>{t('nav.books')} ({formatNumber(volState.total)}) →</a>
-                              {/if}
-                            {:else}
-                              <a class="vol-more" href={booksAddress(edition, work)}>{t('nav.books')} →</a>
-                            {/if}
-                          </div>
-                        {/if}
-                      </td>
-                      <td class="holder" lang={HOLDER_LANG[edition.holder] ?? 'zh-Hant'}>{edition.holder}</td>
-                      {#if liveTotals.crops > 0}
-                        <td class="edition-stats num-col" data-label={t('roadmap.stats.crops')}>
-                          {#if stats}
-                            <strong>{formatNumber(stats.crops)}</strong>
-                            <small>{t('roadmap.stats.editionPages', { pages: stats.pages })}{#if canExpandVolumes} · <button type="button" class="volumes-toggle" class:open={volumesOpen} aria-expanded={volumesOpen} onclick={() => toggleVolumes(edition, work)}>{volProgress ? `${volProgress}${t('roadmap.stats.editionVolumes', { volumes: '' })}` : t('roadmap.stats.editionVolumes', { volumes: stats.books })}<span class="volumes-caret" aria-hidden="true">{volumesOpen ? '▾' : '▸'}</span></button>{:else if stats.books > 1} · {t('roadmap.stats.editionVolumes', { volumes: stats.books })}{/if}</small>
-                          {:else if edition.pageCount}
-                            <small>{t('roadmap.stats.editionPages', { pages: edition.pageCount })}</small>
-                          {:else}
-                            <span class="dash">—</span>
-                          {/if}
-                        </td>
-                      {/if}
-                      <td class="status-col"><span class="status-cell"><span class="status" data-status={edition.status}>{t(`roadmap.status.${edition.status}`)}</span>{#if voteKey}<button type="button" class="vote-btn" class:voted={isVoted} aria-pressed={isVoted} aria-label={voteAriaLabel(work, edition, voteCount)} title={isVoted ? t('roadmap.voted') : t('roadmap.vote')} disabled={pendingVotes.has(voteKey)} onclick={() => toggleVote(voteKey)}><span class="vote-arrow" aria-hidden="true">▲</span>{#if voteCount > 0}<span class="vote-count">{formatNumber(voteCount)}</span>{/if}</button>{/if}</span></td>
-                    {:else}
-                      <td class="open" colspan={liveTotals.crops > 0 ? 3 : 2}>{t('roadmap.edition.open')}</td>
-                      <td class="status-col"><span class="status-cell"><span class="status" data-status="planned">{t('roadmap.status.planned')}</span><button type="button" class="vote-btn" class:voted={isVoted} aria-pressed={isVoted} aria-label={voteAriaLabel(work, null, voteCount)} title={isVoted ? t('roadmap.voted') : t('roadmap.vote')} disabled={pendingVotes.has(voteKey)} onclick={() => toggleVote(voteKey)}><span class="vote-arrow" aria-hidden="true">▲</span>{#if voteCount > 0}<span class="vote-count">{formatNumber(voteCount)}</span>{/if}</button></span></td>
+          {/if}
+        </summary>
+        <div class="division-body">
+          {#each division.stages as stage, stageIndex (stage.key)}
+            {@const stageStats = summary.byStage[stage.key]}
+            {@const stageOpen = hasActiveFilter || openStages.has(stage.key)}
+            <details
+              class="stage"
+              id="stage-{stage.key}"
+              open={stageOpen}
+              ontoggle={e => handleStageToggle(stage.key, e.currentTarget.open)}
+            >
+              <summary class="stage-head">
+                <span class="stage-title"><span class="stage-order">{divIndex + 1}.{stageIndex + 1}</span>{t(`roadmap.stage.${stage.key}`)}</span>
+                {#if stageStats.editions.total > 0}
+                  <span class="stage-meta">
+                    {#if stageStats.editions.published > 0}
+                      <a class="stage-books-link" href={stageBooksAddress(stage.key)} onclick={e => e.stopPropagation()}>{t('nav.books')} →</a>
                     {/if}
-                  </tr>
-                {/each}
-              </tbody>
-            {/each}
-          </table>
+                    <span>{t('roadmap.stats.stageProgress', { published: stageStats.editions.published, total: stageStats.editions.total, works: stageStats.works.total })}</span>
+                    <span class="mini-track" aria-hidden="true">
+                      <span class="bar-published" style:width="{stageStats.editions.published / stageStats.editions.total * 100}%"></span>
+                      <span class="bar-underway" style:width="{stageStats.editions.underway / stageStats.editions.total * 100}%"></span>
+                    </span>
+                  </span>
+                {/if}
+              </summary>
+              {#if stage.works.length}
+                <div class="table-wrapper" tabindex="0" role="region" aria-label={t(`roadmap.stage.${stage.key}`)}>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th scope="col">{t('roadmap.work')}</th>
+                        <th scope="col">{t('roadmap.edition')}</th>
+                        <th scope="col">{t('roadmap.holder')}</th>
+                        {#if liveTotals.crops > 0}<th scope="col" class="num-col">{t('roadmap.stats.crops')}</th>{/if}
+                        <th scope="col">{t('roadmap.status')}</th>
+                      </tr>
+                    </thead>
+                    {#each (sortMode === 'votes' ? sortWorksByVotes(stage.works, voteCounts) : stage.works) as work (work.title + (work.by ?? ''))}
+                      {@const lang = work.lang ?? 'zh-Hant'}
+                      {@const hasPublished = work.editions.some(ed => ed.status === 'published')}
+                      <tbody class="roadmap-work" id={roadmapWorkAnchor(work.title, work.by)}>
+                        {#each work.editions.length ? work.editions : [null] as edition, row (row)}
+                          {@const stats = edition ? editionStats(edition, published) : null}
+                          {@const voteKey = (!edition || edition.status !== 'published') ? roadmapItemKey(work, edition) : null}
+                          {@const voteCount = voteKey ? Number(voteCounts[voteKey] ?? 0) : 0}
+                          {@const isVoted = voteKey ? myVotes.has(voteKey) : false}
+                          <tr>
+                            {#if row === 0}<th scope="rowgroup" rowspan={Math.max(1, work.editions.length)} {lang}>{#if hasPublished}<a class="work-title work-books-link" href={workBooksAddress(work)}>{work.title}</a>{:else}<span class="work-title">{work.title}</span>{/if}{#if work.by || work.volumes}<small class="work-meta">{#if work.by}<span>{work.by}</span>{/if}{#if work.by && work.volumes}<span aria-hidden="true"> · </span>{/if}{#if work.volumes}<span class="work-volumes">{work.volumes}</span>{/if}</small>{/if}{#if work.desc}<p class="work-desc">{work.desc}{#if work.sources?.length}<span class="brief-src">（{work.sources.join('；')}）</span>{/if}</p>{/if}{#if work.credit}<small class="work-credit">{#if work.creditImage}<img class="credit-avatar" src={work.creditImage} alt="" />{/if}{t('roadmap.creditTag', { name: work.credit })}</small>{/if}</th>{/if}
+                            {#if edition}
+                              {@const hasLiveBooks = edition.status === 'published' || (stats && stats.crops > 0)}
+                              {@const canExpandVolumes = Boolean(edition.source && stats && stats.books > 1)}
+                              {@const volumesOpen = canExpandVolumes && openVolumes.has(edition.source)}
+                              {@const volState = volumesOpen ? volumesBySource[edition.source] : null}
+                              {@const volProgress = edition.totalVolumes && stats && stats.books < edition.totalVolumes ? `${formatNumber(stats.books)}/${formatNumber(edition.totalVolumes)}` : null}
+                              <td class="edition" {lang}>
+                                <div>{#if hasLiveBooks}<a href={booksAddress(edition, work)}>{edition.edition}</a>{#if edition.href} <a class="ext-scan" href={edition.href} rel="noopener" target="_blank" title={edition.holder || edition.edition} aria-label={edition.holder || edition.edition}>↗</a>{/if}{:else if edition.href}<a href={edition.href} rel="noopener" target="_blank">{edition.edition}<span aria-hidden="true"> ↗</span></a>{:else}{edition.edition}{/if}{#if edition.volumes}<span class="edition-volumes">{edition.volumes}</span>{/if}{#if edition.credit && edition.credit !== work.credit}<span class="edition-credit">{#if edition.creditImage}<img class="credit-avatar" src={edition.creditImage} alt="" />{/if}{t('roadmap.creditTag', { name: edition.credit })}</span>{/if}</div>
+                                {#if edition.brief}
+                                  <p class="edition-brief">{edition.brief}{#if edition.sources?.length}<span class="brief-src">（{edition.sources.join('；')}）</span>{/if}</p>
+                                {/if}
+                                {#if volumesOpen}
+                                  <div class="volume-list" aria-busy={volState?.status === 'loading'}>
+                                    {#if volState?.status === 'loading'}
+                                      <span class="vol-loading">…</span>
+                                    {:else if volState?.items?.length}
+                                      {#each volState.items as vol (vol.id)}
+                                        <a class="vol-chip" class:empty={vol.crops === 0} href={localize(`/books/${encodeURIComponent(vol.id)}`)} title={`${vol.title} · ${t('roadmap.stats.editionPages', { pages: vol.pages })} · ${formatNumber(vol.crops)}`}>
+                                          <span class="vol-label">{vol.label}</span>
+                                          <span class="vol-meta">{formatNumber(vol.crops)}</span>
+                                        </a>
+                                      {/each}
+                                      {#if volState.total > volState.items.length}
+                                        <a class="vol-more" href={booksAddress(edition, work)}>{t('nav.books')} ({formatNumber(volState.total)}) →</a>
+                                      {/if}
+                                    {:else}
+                                      <a class="vol-more" href={booksAddress(edition, work)}>{t('nav.books')} →</a>
+                                    {/if}
+                                  </div>
+                                {/if}
+                              </td>
+                              <td class="holder" lang={HOLDER_LANG[edition.holder] ?? 'zh-Hant'}>{edition.holder}</td>
+                              {#if liveTotals.crops > 0}
+                                <td class="edition-stats num-col" data-label={t('roadmap.stats.crops')}>
+                                  {#if stats}
+                                    <strong>{formatNumber(stats.crops)}</strong>
+                                    <small>{t('roadmap.stats.editionPages', { pages: stats.pages })}{#if canExpandVolumes} · <button type="button" class="volumes-toggle" class:open={volumesOpen} aria-expanded={volumesOpen} onclick={() => toggleVolumes(edition, work)}>{volProgress ? `${volProgress}${t('roadmap.stats.editionVolumes', { volumes: '' })}` : t('roadmap.stats.editionVolumes', { volumes: stats.books })}<span class="volumes-caret" aria-hidden="true">{volumesOpen ? '▾' : '▸'}</span></button>{:else if stats.books > 1} · {t('roadmap.stats.editionVolumes', { volumes: stats.books })}{/if}</small>
+                                  {:else if edition.pageCount}
+                                    <small>{t('roadmap.stats.editionPages', { pages: edition.pageCount })}</small>
+                                  {:else}
+                                    <span class="dash">—</span>
+                                  {/if}
+                                </td>
+                              {/if}
+                              <td class="status-col"><span class="status-cell"><span class="status" data-status={edition.status}>{t(`roadmap.status.${edition.status}`)}</span>{#if voteKey}<button type="button" class="vote-btn" class:voted={isVoted} aria-pressed={isVoted} aria-label={voteAriaLabel(work, edition, voteCount)} title={isVoted ? t('roadmap.voted') : t('roadmap.vote')} disabled={pendingVotes.has(voteKey)} onclick={() => toggleVote(voteKey)}><span class="vote-arrow" aria-hidden="true">▲</span>{#if voteCount > 0}<span class="vote-count">{formatNumber(voteCount)}</span>{/if}</button>{/if}</span></td>
+                            {:else}
+                              <td class="open" colspan={liveTotals.crops > 0 ? 3 : 2}>{t('roadmap.edition.open')}</td>
+                              <td class="status-col"><span class="status-cell"><span class="status" data-status="planned">{t('roadmap.status.planned')}</span><button type="button" class="vote-btn" class:voted={isVoted} aria-pressed={isVoted} aria-label={voteAriaLabel(work, null, voteCount)} title={isVoted ? t('roadmap.voted') : t('roadmap.vote')} disabled={pendingVotes.has(voteKey)} onclick={() => toggleVote(voteKey)}><span class="vote-arrow" aria-hidden="true">▲</span>{#if voteCount > 0}<span class="vote-count">{formatNumber(voteCount)}</span>{/if}</button></span></td>
+                            {/if}
+                          </tr>
+                        {/each}
+                      </tbody>
+                    {/each}
+                  </table>
+                </div>
+              {/if}
+            </details>
+          {/each}
         </div>
-      {/if}
-    </section>
-  {/each}
+      </details>
+    {/each}
+  </div>
+  {:else}
+    <p class="roadmap-empty">{t('roadmap.search.empty')}</p>
+  {/if}
 
   <section class="roadmap-acknowledgements" aria-labelledby="roadmap-ack-heading">
     <h2 id="roadmap-ack-heading">{t('roadmap.acknowledgements.title')}</h2>
@@ -343,6 +455,9 @@
   .roadmap-sort button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 999px; cursor: pointer; transition: background-color .15s, color .15s; }
   .roadmap-sort button:hover { color: var(--ink); }
   .roadmap-sort button.active { background: var(--accent-light); color: var(--accent); font-weight: 600; }
+  .toggle-all-btn { border: 1px solid var(--line); background: transparent; color: var(--muted); font: inherit; font-size: 12px; padding: 4px 12px; border-radius: 999px; cursor: pointer; transition: border-color .15s, color .15s, background-color .15s; }
+  .toggle-all-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .toggle-all-btn[aria-expanded='true'] { border-color: var(--accent); background: var(--accent-light); color: var(--accent); font-weight: 500; }
 
   .roadmap-summary { padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 28px; }
   .progress-track { display: flex; height: 6px; border-radius: 999px; background: light-dark(#ececed, #2e2e35); overflow: hidden; margin-bottom: 16px; }
@@ -359,16 +474,44 @@
   .sub-filter:hover { color: var(--accent); text-decoration-color: currentColor; }
   .sub-filter.active { background: var(--accent-light); color: var(--accent); font-weight: 600; text-decoration: none; }
 
-  .stage + .stage { margin-top: 32px; }
+  .roadmap-search { position: relative; margin-bottom: 16px; }
+  .roadmap-search input { width: 100%; box-sizing: border-box; padding: 9px 36px 9px 14px; border: 1px solid var(--line); border-radius: 10px; background: light-dark(#fff, #16161b); color: var(--ink); font: inherit; font-size: 13px; transition: border-color .15s; }
+  .roadmap-search input:focus { outline: none; border-color: var(--accent); }
+  .search-clear { position: absolute; inset-inline-end: 8px; inset-block-start: 50%; transform: translateY(-50%); border: 0; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; padding: 4px 6px; cursor: pointer; }
+  .search-clear:hover { color: var(--ink); }
+  .roadmap-empty { padding: 28px 16px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 12px; margin: 0; }
+  .roadmap-tree { display: flex; flex-direction: column; gap: 14px; }
+  .division { border: 1px solid var(--line); border-radius: 12px; background: light-dark(#fff, #16161b); scroll-margin-top: 72px; }
+  .division-head, .stage-head { list-style: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; cursor: pointer; user-select: none; }
+  .division-head::-webkit-details-marker, .stage-head::-webkit-details-marker { display: none; }
+  .division-head { padding: 12px 16px; border-radius: 11px; transition: background-color .15s; }
+  .division-head:hover { background: light-dark(#f8f8fa, #1e1e26); }
+  .division[open] > .division-head { border-bottom: 1px solid var(--line); border-end-start-radius: 0; border-end-end-radius: 0; }
+  .division-title, .stage-title { display: inline-flex; align-items: center; gap: 8px; }
+  .division-title { font-size: 16px; font-weight: 600; }
+  .stage-title { font-size: 14.5px; font-weight: 600; }
+  .division-title::before, .stage-title::before { content: ''; inline-size: 0.9em; block-size: 0.9em; flex-shrink: 0; background-color: var(--muted); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 5.5L8 10l4.5-4.5' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat center / contain; rotate: -90deg; }
+  .division[open] > .division-head .division-title::before,
+  .stage[open] > .stage-head .stage-title::before { rotate: 0deg; background-color: var(--accent); }
+  @media (prefers-reduced-motion: no-preference) {
+    .division-title::before, .stage-title::before { transition: rotate .18s ease, background-color .18s ease; }
+    .division::details-content, .stage::details-content { transition: block-size .24s ease, content-visibility .24s ease allow-discrete, display .24s ease allow-discrete; }
+  }
+  .division::details-content, .stage::details-content { interpolate-size: allow-keywords; overflow: clip; contain: layout; }
+  .division:not([open])::details-content, .stage:not([open])::details-content { block-size: 0; }
+  .division-body { padding: 8px 16px 14px; display: flex; flex-direction: column; gap: 12px; }
+  .stage { scroll-margin-top: 72px; }
+  .stage + .stage { padding-top: 6px; border-top: 1px dashed var(--line); }
+  .stage-head { padding: 6px 6px 8px; border-radius: 8px; transition: background-color .15s; }
+  .stage-head:hover { background: light-dark(#f8f8fa, #1e1e26); }
+  .stage[open] > .stage-head { border-bottom: 1px solid var(--line); border-end-start-radius: 0; border-end-end-radius: 0; }
   .credit-avatar { width: 15px; height: 15px; border-radius: 50%; object-fit: cover; vertical-align: -3px; margin-inline-end: 4px; }
   .work-credit { font-size: 11px; color: var(--muted); }
   .edition-credit { display: inline-block; margin-inline-start: 8px; font-size: 11px; color: var(--muted); }
   .roadmap-acknowledgements { margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--line); }
   .roadmap-acknowledgements h2 { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
   .roadmap-acknowledgements p { margin: 0; color: var(--muted); font-size: 13px; }
-  .stage-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 20px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
-  .stage h2 { display: flex; align-items: baseline; gap: 10px; font-size: 16px; font-weight: 600; margin: 0; }
-  .stage-order { color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 400; }
+  .stage-order { color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 400; font-size: 12px; }
   .stage-meta { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .mini-track { display: inline-flex; width: 64px; height: 4px; border-radius: 999px; background: light-dark(#ececed, #2e2e35); overflow: hidden; }
 

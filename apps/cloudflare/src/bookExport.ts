@@ -9,6 +9,7 @@ import { codePoints, recordState } from './cropRecords';
 import { axisOf } from './dating';
 import { OPEN } from './open';
 import { recordKey, recordRanges, type RecordPointer } from './records';
+import { listBookPageOrders } from './routes/pageCrops';
 
 type Json = Record<string, any>;
 export type ExportFormat = 'tsv' | 'json';
@@ -44,13 +45,15 @@ export type ExportItem = {
   page_width: number | null;
   page_height: number | null;
   context_image: string;
+  /** Internal reading-order rank on the page (manual override or published page order). */
+  _order: number | null;
   /** Internal sort key (crop slot on its page/chunk). */
   _slot: number;
   /** Internal numeric crop id tie-breaker. */
   _id: number;
 };
 
-const EXPORT_SHAPE = 2;
+const EXPORT_SHAPE = 3;
 const EXPORT_EDGE_SECONDS = 300;
 const BUNDLE_CONCURRENCY = 6;
 const PAGE_IMAGE_MAX = 3000;
@@ -129,7 +132,7 @@ const safeFilename = (bookKey: string, format: ExportFormat): string => {
   return `${stem}-index.${format}`;
 };
 
-export function formatExportTsv(bookKey: string, items: Omit<ExportItem, '_slot' | '_id'>[]): string {
+export function formatExportTsv(bookKey: string, items: Omit<ExportItem, '_order' | '_slot' | '_id'>[]): string {
   const lines = [
     'id\tchar\thead\tcode_point\tbook\tpage_id\tpage_number\tline_id\tx\ty\tw\th\tstate\timage\tpage_image\tpage_width\tpage_height\tcontext_image',
   ];
@@ -158,12 +161,39 @@ export function formatExportTsv(bookKey: string, items: Omit<ExportItem, '_slot'
   return lines.join('\n') + '\n';
 }
 
+/** Natural numeric-aware comparator for `line_id` so `c2` sorts before `c10` and `L2` before `L10`. */
+export function compareNatural(a: string, b: string): number {
+  if (a === b) return 0;
+  let ia = 0, ib = 0;
+  while (ia < a.length && ib < b.length) {
+    const ca = a.charCodeAt(ia), cb = b.charCodeAt(ib);
+    const da = ca >= 48 && ca <= 57, db = cb >= 48 && cb <= 57;
+    if (da && db) {
+      let ja = ia, jb = ib;
+      while (ja < a.length && a.charCodeAt(ja) >= 48 && a.charCodeAt(ja) <= 57) ja++;
+      while (jb < b.length && b.charCodeAt(jb) >= 48 && b.charCodeAt(jb) <= 57) jb++;
+      const na = Number(a.slice(ia, ja)), nb = Number(b.slice(ib, jb));
+      if (na !== nb) return na - nb;
+      if (ja - ia !== jb - ib) return (ja - ia) - (jb - ib);
+      ia = ja; ib = jb;
+      continue;
+    }
+    if (ca !== cb) return ca - cb;
+    ia++; ib++;
+  }
+  return a.length - b.length;
+}
+
 function compareItems(a: ExportItem, b: ExportItem): number {
   const pa = a.page_number ?? Number.MAX_SAFE_INTEGER;
   const pb = b.page_number ?? Number.MAX_SAFE_INTEGER;
   if (pa !== pb) return pa - pb;
   if (a.page_id !== b.page_id) return a.page_id < b.page_id ? -1 : 1;
-  if (a.line_id !== b.line_id) return a.line_id < b.line_id ? -1 : 1;
+  const oa = a._order ?? Number.MAX_SAFE_INTEGER;
+  const ob = b._order ?? Number.MAX_SAFE_INTEGER;
+  if (oa !== ob) return oa - ob;
+  const lineCmp = compareNatural(a.line_id, b.line_id);
+  if (lineCmp !== 0) return lineCmp;
   if (a._slot !== b._slot) return a._slot - b._slot;
   return a._id - b._id;
 }
@@ -206,8 +236,12 @@ export async function exportBook(
   const book = await env.ATLAS.prepare('SELECT id,key,title FROM books WHERE key=?').bind(key).first<BookRow>();
   if (!book) throw new Problem(404, `No book ${key}.`);
 
-  const version = await catalogueVersion(env);
-  const edge = exportEdge(url.origin, key, format, version);
+  const [version, pageOrderData] = await Promise.all([
+    catalogueVersion(env),
+    listBookPageOrders(env, book.key),
+  ]);
+  const pageOrders = pageOrderData.orders;
+  const edge = exportEdge(url.origin, key, format, `${version}:o${pageOrders.size}:${pageOrderData.maxUpdatedAt}`);
   if (typeof caches !== 'undefined') {
     const hit = await caches.default.match(edge).catch(() => null);
     if (hit) return hit;
@@ -267,6 +301,12 @@ export async function exportBook(
       if (!bookLicence && typeof data?.page?.licence === 'string' && data.page.licence) bookLicence = data.page.licence;
       if (!bookAttribution && typeof data?.page?.attribution === 'string' && data.page.attribution) bookAttribution = data.page.attribution;
 
+      const manualOrder = isCorpusChunk ? null : (pageOrders.get(page.key) ?? null);
+      const manualRank = manualOrder ? new Map(manualOrder.map((id, idx) => [id, idx])) : null;
+      const publishedRank = !isCorpusChunk && !manualRank && Array.isArray(data?.page?.crops)
+        ? new Map((data.page.crops as string[]).map((textId, idx) => [textId, idx]))
+        : null;
+
       for (const row of rowsOnPage) {
         const slot = slotOf(row.id);
         const entry = data?.bySlot.get(slot);
@@ -280,10 +320,14 @@ export async function exportBook(
         const char = row.char ?? (typeof entry?.label === 'string' ? entry.label : '');
         const head = row.head ?? char;
         const pageId = isCorpusChunk ? '' : page.key;
+        const pid = publicId(row.id);
+        const orderRank = manualRank
+          ? (manualRank.get(pid) ?? null)
+          : (publishedRank && typeof entry?.id === 'string' ? (publishedRank.get(entry.id) ?? null) : null);
         if (!bookLicence && typeof entry?.licence === 'string' && entry.licence) bookLicence = entry.licence;
         if (!bookAttribution && typeof entry?.attribution === 'string' && entry.attribution) bookAttribution = entry.attribution;
         items.push({
-          id: publicId(row.id),
+          id: pid,
           char,
           head,
           code_point: char ? codePoints(char) : '',
@@ -297,6 +341,7 @@ export async function exportBook(
           page_width: pageW,
           page_height: pageH,
           context_image: contextImageUrl(entry?.context_image),
+          _order: orderRank,
           _slot: slot,
           _id: row.id,
         });
@@ -324,6 +369,7 @@ export async function exportBook(
     }
     const decoder = new TextDecoder();
     const resolvedKeys = new Set<string>();
+    const corpusRankMaps = new Map<string, Map<string, number>>();
     const pushCorpusItem = (row: ExportCropRow, slot: number, rec: Json | null) => {
       const char = row.char
         ?? (typeof rec?.written_character === 'string' && rec.written_character ? rec.written_character : null)
@@ -337,8 +383,19 @@ export async function exportBook(
       if (!bookLicence && typeof rec?.licence === 'string' && rec.licence) bookLicence = rec.licence;
       if (!bookAttribution && typeof rec?.attribution === 'string' && rec.attribution) bookAttribution = rec.attribution;
       const service = typeof rec?.source?.image_service === 'string' && rec.source.image_service ? rec.source.image_service : '';
+      const pid = publicId(row.id);
+      const corpusPageOrder = pageId ? pageOrders.get(pageId) : undefined;
+      let orderRank: number | null = null;
+      if (corpusPageOrder) {
+        let rankMap = corpusRankMaps.get(pageId);
+        if (!rankMap) {
+          rankMap = new Map(corpusPageOrder.map((id, idx) => [id, idx]));
+          corpusRankMaps.set(pageId, rankMap);
+        }
+        orderRank = rankMap.get(pid) ?? null;
+      }
       items.push({
-        id: publicId(row.id),
+        id: pid,
         char,
         head,
         code_point: char ? codePoints(char) : '',
@@ -352,6 +409,7 @@ export async function exportBook(
         page_width: null,
         page_height: null,
         context_image: contextImageUrl(rec?.context_image),
+        _order: orderRank,
         _slot: slot,
         _id: row.id,
       });
@@ -379,7 +437,7 @@ export async function exportBook(
   }
 
   items.sort(compareItems);
-  const cleanItems = items.map(({ _slot: _, _id: __, ...rest }) => rest);
+  const cleanItems = items.map(({ _order: _, _slot: __, _id: ___, ...rest }) => rest);
 
   const dating: Json = {};
   for (const row of datesRes.results as DateRow[]) dating[row.axis] = axisOf(row);

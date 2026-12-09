@@ -3,10 +3,9 @@ import { Database } from 'bun:sqlite';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { d1 } from '../forms.test';
-import { listPageCrops, pageCropsRoute } from './pageCrops';
+import { applyPageOrder, getPageOrder, listBookPageOrders, listPageCrops, pageCropsRoute } from './pageCrops';
 import { setStyles } from './review';
 import { publicId } from '../atlas3';
-import type { Env } from '../env';
 
 function fakeD1(db: Database) {
   const prep = (sql: string, params: any[] = []) => ({
@@ -29,6 +28,7 @@ function setupEnv() {
     CREATE TABLE actor_stats(actor INTEGER PRIMARY KEY, reviews INTEGER, rounds INTEGER, at INTEGER);
   `);
   db.exec(readFileSync(join(migDir, '0034_page_crops.sql'), 'utf8'));
+  db.exec(readFileSync(join(migDir, '0037_page_order.sql'), 'utf8'));
   const env = { ATLAS: fakeD1(db) } as unknown as Env;
   return { db, env };
 }
@@ -109,6 +109,80 @@ describe('pageCropsRoute', () => {
     expect(retireRes?.status).toBe(200);
     expect(await listPageCrops(env, pageKey)).toHaveLength(0);
     expect(db.query('SELECT reviews FROM actor_stats').get()).toEqual({ reviews: 0 });
+  });
+
+  it('saves, updates, and resets manual reading order while preserving unlisted crops', async () => {
+    const { db, env } = setupEnv();
+    const pageKey = 'yupian:27';
+    const orderPath = `/atlas/pages/${encodeURIComponent(pageKey)}/order`;
+
+    expect(await getPageOrder(env, pageKey)).toBeNull();
+
+    // Save initial custom reading order.
+    const saveRes = await pageCropsRoute(
+      env,
+      new Request(`https://glyphatlas.org${orderPath}`, {
+        method: 'POST',
+        body: JSON.stringify({ crop_ids: ['c3', 'c1', 'c2'], document_id: 'yupian' }),
+      }),
+      orderPath,
+      'user-1',
+    );
+    expect(saveRes?.status).toBe(200);
+    expect(await saveRes!.json()).toEqual({ custom: true, crop_ids: ['c3', 'c1', 'c2'], revision: 1 });
+    expect(db.query('SELECT reviews FROM actor_stats').get()).toEqual({ reviews: 1 });
+
+    const loaded = await getPageOrder(env, pageKey);
+    expect(loaded).toEqual({ crop_ids: ['c3', 'c1', 'c2'], revision: 1 });
+
+    // applyPageOrder orders listed crops and appends any unlisted crops without dropping them.
+    const units = [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }, { id: 'mc:new' }];
+    expect(applyPageOrder(units, loaded!.crop_ids).map(u => u.id)).toEqual(['c3', 'c1', 'c2', 'mc:new']);
+
+    // listBookPageOrders returns the saved page order for book export.
+    const bookOrders = await listBookPageOrders(env, 'yupian');
+    expect(bookOrders.orders.get(pageKey)).toEqual(['c3', 'c1', 'c2']);
+    expect(bookOrders.maxUpdatedAt).toBeGreaterThan(0);
+
+    // Update increments revision.
+    const updateRes = await pageCropsRoute(
+      env,
+      new Request(`https://glyphatlas.org${orderPath}`, {
+        method: 'POST',
+        body: JSON.stringify({ crop_ids: ['c2', 'c3', 'c1'], document_id: 'yupian' }),
+      }),
+      orderPath,
+      'user-1',
+    );
+    expect(updateRes?.status).toBe(200);
+    expect(await updateRes!.json()).toEqual({ custom: true, crop_ids: ['c2', 'c3', 'c1'], revision: 2 });
+
+    // Duplicate IDs are rejected.
+    await expect(
+      pageCropsRoute(
+        env,
+        new Request(`https://glyphatlas.org${orderPath}`, {
+          method: 'POST',
+          body: JSON.stringify({ crop_ids: ['c1', 'c1'] }),
+        }),
+        orderPath,
+        'user-1',
+      ),
+    ).rejects.toThrow(/Duplicate crop ID/);
+
+    // Reset clears the override.
+    const resetRes = await pageCropsRoute(
+      env,
+      new Request(`https://glyphatlas.org${orderPath}`, {
+        method: 'POST',
+        body: JSON.stringify({ reset: true }),
+      }),
+      orderPath,
+      'user-1',
+    );
+    expect(resetRes?.status).toBe(200);
+    expect(await resetRes!.json()).toEqual({ custom: false, crop_ids: [], revision: 0 });
+    expect(await getPageOrder(env, pageKey)).toBeNull();
   });
 
   it('tracks script style assignments in actor_stats and decrements when the same user clears to unassessed', async () => {

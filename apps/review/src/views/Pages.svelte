@@ -4,7 +4,7 @@
   import SourceCredit from '../components/SourceCredit.svelte'
   import CopyValue from '../components/CopyValue.svelte'
   import { viewerLinks } from '../lib/iiifViewers.js'
-  import { pageRecord, drawBox, updateManualBox } from '../lib/pages.js'
+  import { pageRecord, drawBox, updateManualBox, savePageOrder } from '../lib/pages.js'
   import { character as fetchCharacter, cropPixels, request } from '../lib/client.js'
   import {
     buildBatchRequest,
@@ -13,6 +13,7 @@
     movePageBox,
     resizePageBox,
   } from '../lib/pageBatchEdit.js'
+  import { moveUnitOrder, orderChanged, sortUnitsByReadingOrder } from '../lib/readingOrder.js'
   import { t, localize } from '../lib/i18n.svelte.js'
   // A page with every box drawn over its photo: on the site, the published page and its crops, the
   // photo from the holder's IIIF image service or, for a page no service serves, the site's own
@@ -30,10 +31,26 @@
   let stage = $state(null), list = $state(null), scale = $state(1), tx = $state(0), ty = $state(0), fitted = 1
   let drawing = $state(false), draft = $state(null), busy = $state(false), open = $state(null)
   let editing = $state(false), adding = $state(false), selectedId = $state(null), edits = $state({}), newBoxes = $state([]), saveProgress = $state(null)
+  let orderIds = $state(null), orderReset = $state(false), showNumbers = $state(false)
+  let dragIndex = $state(-1), dropIndex = $state(-1)
   let drag = null, closed = false, generation = 0
   const MIN_BOX = 3
 
-  const allUnits = $derived([...(data?.units ?? []), ...newBoxes])
+  const rawUnits = $derived([...(data?.units ?? []), ...newBoxes])
+  const allUnits = $derived.by(() => {
+    if (!orderIds) return rawUnits
+    const byId = new Map(rawUnits.map(u => [u.id, u]))
+    const ordered = []
+    const seen = new Set()
+    for (const id of orderIds) {
+      const unit = byId.get(id)
+      if (unit && !seen.has(id)) { ordered.push(unit); seen.add(id) }
+    }
+    for (const unit of rawUnits) {
+      if (!seen.has(unit.id)) ordered.push(unit)
+    }
+    return ordered
+  })
   const unitById = id => allUnits.find(u => u.id === id) ?? null
   const isManualCrop = unit => Boolean(unit && (unit.isNew || String(unit.id).startsWith('mc:')))
   const effectiveBox = unit => (unit ? (unit.isNew ? unit.box : (edits[unit.id]?.box ?? unit.box)) : null)
@@ -43,9 +60,15 @@
     ...(data ? data.units.filter(u => editHasChanges(u, edits[u.id])).map(u => ({ unit: u, edit: edits[u.id] })) : []),
     ...newBoxes.map(u => ({ unit: u, edit: { box: u.box, character: u.character } })),
   ])
-  const dirtyCount = $derived(dirtyEntries.length)
+  const baselineOrderIds = $derived((data?.units ?? []).map(u => u.id))
+  const orderDirty = $derived(
+    orderReset || (orderIds !== null && orderChanged(baselineOrderIds, allUnits.map(u => u.id))),
+  )
+  const dirtyCount = $derived(dirtyEntries.length + (orderDirty ? 1 : 0))
   const selectedUnit = $derived(editing && selectedId ? unitById(selectedId) : null)
+  const selectedIndex = $derived(selectedUnit ? allUnits.findIndex(u => u.id === selectedUnit.id) : -1)
   const selectedBox = $derived(selectedUnit ? effectiveBox(selectedUnit) : null)
+  const badgeFontSize = $derived(Math.max(10, Math.min(28, Math.round(12 / Math.max(scale, 0.25)))))
 
   function toggleEditing() {
     if (!data) return
@@ -85,9 +108,38 @@
     edits = copy
   }
 
+  function autoSort(direction) {
+    if (!allUnits.length || busy) return
+    const sorted = sortUnitsByReadingOrder(allUnits, effectiveBox, direction)
+    orderIds = sorted.map(u => u.id)
+    orderReset = false
+  }
+
+  function moveInOrder(fromIndex, toIndex) {
+    if (busy) return
+    const ids = allUnits.map(u => u.id)
+    if (fromIndex < 0 || fromIndex >= ids.length) return
+    const clamped = Math.max(0, Math.min(ids.length - 1, toIndex))
+    if (clamped === fromIndex) return
+    orderIds = moveUnitOrder(ids, fromIndex, clamped)
+    orderReset = false
+  }
+
+  function resetOrder() {
+    if (busy) return
+    if (orderIds !== null) {
+      orderIds = null
+      orderReset = false
+    } else if (data?.order_custom) {
+      orderReset = !orderReset
+    }
+  }
+
   function discardBatch() {
     edits = {}
     newBoxes = []
+    orderIds = null
+    orderReset = false
     adding = false
     if (selectedId && String(selectedId).startsWith('new:')) selectedId = null
     error = ''
@@ -95,21 +147,30 @@
 
   async function saveBatch() {
     const items = dirtyEntries
-    if (!items.length || busy) return
+    const hasOrderWork = orderDirty
+    if ((!items.length && !hasOrderWork) || busy) return
     busy = true
     error = ''
-    saveProgress = { done: 0, total: items.length }
+    const total = items.length + (hasOrderWork ? 1 : 0)
+    saveProgress = { done: 0, total }
     let saved = 0
     const failed = []
+    const createdIdMap = new Map()
+    const retiredIds = new Set()
+    const orderSnapshot = allUnits.map(u => u.id)
     for (const { unit, edit } of items) {
       try {
         if (unit.isNew) {
-          await drawBox(data.id, {
+          const created = await drawBox(data.id, {
             box: unit.box,
             character: (unit.character ?? '').trim() || null,
             document_id: data.document_id ?? null,
             idempotency_key: unit.idemKey,
           })
+          if (created?.item?.id) {
+            createdIdMap.set(unit.id, created.item.id)
+            if (orderIds) orderIds = orderIds.map(id => (id === unit.id ? created.item.id : id))
+          }
           saved++
           newBoxes = newBoxes.filter(b => b.id !== unit.id)
           if (selectedId === unit.id) selectedId = null
@@ -119,6 +180,7 @@
             character: (edit.character ?? unit.character ?? '').trim() || null,
             ...(edit.retire ? { active: false } : {}),
           })
+          if (edit.retire) retiredIds.add(unit.id)
           saved++
           const copy = { ...edits }
           delete copy[unit.id]
@@ -137,7 +199,32 @@
       } catch (e) {
         failed.push(`${unitLabel(unit)}: ${e.message}`)
       }
-      saveProgress = { done: saveProgress.done + 1, total: items.length }
+      saveProgress = { done: saveProgress.done + 1, total }
+    }
+    if (hasOrderWork) {
+      try {
+        if (orderReset) {
+          await savePageOrder(data.id, { reset: true })
+          orderReset = false
+          orderIds = null
+          saved++
+        } else {
+          const resolvedIds = orderSnapshot
+            .map(id => createdIdMap.get(id) ?? id)
+            .filter(id => !retiredIds.has(id) && !String(id).startsWith('new:'))
+          if (resolvedIds.length) {
+            await savePageOrder(data.id, {
+              crop_ids: resolvedIds,
+              document_id: data.document_id ?? null,
+            })
+            orderIds = null
+            saved++
+          }
+        }
+      } catch (e) {
+        failed.push(`${t('pages.order.title')}: ${e.message}`)
+      }
+      saveProgress = { done: saveProgress.done + 1, total }
     }
     saveProgress = null
     busy = false
@@ -356,10 +443,10 @@
     closed = false
     if (id && initial?.id === id) {
       generation++
-      data = initial; drawing = false; editing = false; adding = false; selectedId = null; edits = {}; newBoxes = []; thumbsReady = !initial.image_url
+      data = initial; drawing = false; editing = false; adding = false; selectedId = null; edits = {}; newBoxes = []; orderIds = null; orderReset = false; thumbsReady = !initial.image_url
       tick().then(() => { if (!closed) { fit(); centreFocus() } })
     } else if (id) {
-      data = null; drawing = false; editing = false; adding = false; selectedId = null; edits = {}; newBoxes = []; thumbsReady = false; loadPage(id)
+      data = null; drawing = false; editing = false; adding = false; selectedId = null; edits = {}; newBoxes = []; orderIds = null; orderReset = false; thumbsReady = false; loadPage(id)
     }
   })
   // If the main page photo is already cached/loaded on hydrate, or stalled on an external IIIF server,
@@ -420,6 +507,10 @@
         <button class="draw-toggle" class:active={drawing} aria-pressed={drawing} onclick={() => { drawing = !drawing; if (drawing) { editing = false; adding = false } }}
                 title={t('pages.draw.hint')}>{drawing ? t('pages.draw.on') : t('pages.draw.off')} <kbd>D</kbd></button>
       {/if}
+      {#if !editing}
+        <button class="draw-toggle" class:active={showNumbers} aria-pressed={showNumbers} onclick={() => showNumbers = !showNumbers}
+                title={t('pages.order.showNumbers')}># {t('pages.order.numbers')}</button>
+      {/if}
       <div class="zoom-controls">
         <button aria-label={t('pages.zoom.out')} onclick={() => zoomCentre(0.8)}>−</button>
         <button aria-label={t('pages.zoom.fit')} onclick={fit}>{Math.round(scale * 100)}%</button>
@@ -446,7 +537,7 @@
         <div class="page-sheet" class:blank={!data.image_url} style="width:{data.width}px;height:{data.height}px;transform:translate({tx}px,{ty}px) scale({scale})">
           {#if data.image_url}<img bind:this={pageImg} src={data.image_url} alt={t('pages.photoAlt', { number: data.seq + 1 })} draggable="false" fetchpriority="high" decoding="async" onload={() => thumbsReady = true} onerror={() => thumbsReady = true} />{/if}
           <svg viewBox="0 0 {data.width} {data.height}" aria-hidden="true">
-            {#each allUnits as unit (unit.id)}
+            {#each allUnits as unit, idx (unit.id)}
               {@const box = effectiveBox(unit)}
               {#if box}
                 <rect data-unit={unit.id} class="unit-box"
@@ -458,6 +549,11 @@
                       class:bad-crop={Boolean(edits[unit.id]?.badCrop || edits[unit.id]?.retire)}
                       class:selected={editing && unit.id === selectedId}
                       x={box.x} y={box.y} width={box.w} height={box.h} vector-effect="non-scaling-stroke" />
+                {#if editing || showNumbers}
+                  <g class="order-badge" class:selected={editing && unit.id === selectedId}>
+                    <text x={box.x + box.w - 2} y={box.y + badgeFontSize} font-size={badgeFontSize} text-anchor="end">{idx + 1}</text>
+                  </g>
+                {/if}
               {/if}
             {/each}
             {#if editing && selectedUnit && selectedBox}
@@ -475,6 +571,24 @@
       </div>
       <aside class="page-boxes" bind:this={list}>
         <h2>{t('pages.boxes.count', { count: allUnits.length })}{#if proposedCount}<span class="proposed-count">{t('pages.boxes.proposed', { count: proposedCount })}</span>{/if}</h2>
+        {#if editing && allUnits.length > 1}
+          <div class="order-toolbar" role="group" aria-label={t('pages.order.title')}>
+            <span class="order-label">{t('pages.order.title')}</span>
+            <div class="order-buttons">
+              <button type="button" onclick={() => autoSort('vertical-rtl')} title={t('pages.order.verticalRtlHint')}>
+                ↓← {t('pages.order.verticalRtl')}
+              </button>
+              <button type="button" onclick={() => autoSort('horizontal-ltr')} title={t('pages.order.horizontalLtrHint')}>
+                →↓ {t('pages.order.horizontalLtr')}
+              </button>
+              {#if orderIds !== null || data.order_custom}
+                <button type="button" class:active={orderReset} onclick={resetOrder}>
+                  {orderReset ? t('pages.order.resetting') : t('pages.order.reset')}
+                </button>
+              {/if}
+            </div>
+          </div>
+        {/if}
         {#if editing && selectedUnit && selectedBox}
           <div class="batch-panel">
             <label class="batch-field">
@@ -482,6 +596,25 @@
               <input type="text" value={effectiveChar(selectedUnit)}
                      oninput={e => updateEdit(selectedUnit, { character: e.currentTarget.value })} />
             </label>
+            {#if allUnits.length > 1 && selectedIndex >= 0}
+              <div class="order-seq-row">
+                <label class="order-seq-field">
+                  <span>{t('pages.order.sequence')}</span>
+                  <input type="number" min="1" max={allUnits.length} value={selectedIndex + 1}
+                         onchange={e => {
+                           const val = Number(e.currentTarget.value)
+                           if (Number.isFinite(val)) moveInOrder(selectedIndex, Math.round(val) - 1)
+                         }} />
+                  <span class="order-seq-total">/ {allUnits.length}</span>
+                </label>
+                <div class="order-nudge">
+                  <button type="button" aria-label={t('pages.order.moveUp')} disabled={selectedIndex <= 0}
+                          onclick={() => moveInOrder(selectedIndex, selectedIndex - 1)}>↑</button>
+                  <button type="button" aria-label={t('pages.order.moveDown')} disabled={selectedIndex >= allUnits.length - 1}
+                          onclick={() => moveInOrder(selectedIndex, selectedIndex + 1)}>↓</button>
+                </div>
+              </div>
+            {/if}
             <div class="batch-coords">{selectedBox.x}, {selectedBox.y} · {selectedBox.w}×{selectedBox.h}</div>
             <div class="batch-actions">
               {#if isManualCrop(selectedUnit)}
@@ -507,16 +640,41 @@
         {#if data.drawable && !editing}<p class="page-note">{t('pages.draw.hint')}</p>{/if}
         {#if allUnits.length}
           <ul>
-            {#each allUnits as unit (unit.id)}
-              <li><button onclick={() => choose(unit)}
-                          class:manual={onPage(unit) && !unit.proposed}
-                          class:proposed={unit.proposed}
-                          class:focused={unit.id === focus || (editing && unit.id === selectedId)}
-                          class:edited={isEdited(unit)}>
-                <span class="box-glyph" style:background={unit.tone ?? undefined}>{#if unit.image && thumbsReady}<img src={unit.image} alt="" loading="lazy" decoding="async" fetchpriority="low" />{:else if !unit.image && effectiveChar(unit)}<ReferenceGlyph char={effectiveChar(unit)} code_point={unit.code_point ?? ''} size="sm" />{:else if !unit.image}<span class="box-none">?</span>{/if}</span>
-                <span class="box-name">{effectiveChar(unit) || unitLabel(unit)}</span>
-                <small>{unit.isNew ? t('pages.batch.new') : isEdited(unit) ? t('pages.batch.modified') : origin(unit)}</small>
-              </button></li>
+            {#each allUnits as unit, idx (unit.id)}
+              <li class:drop-target={editing && dropIndex === idx && dragIndex !== idx}
+                  draggable={editing}
+                  ondragstart={e => {
+                    if (!editing) return
+                    dragIndex = idx
+                    e.dataTransfer?.setData('text/plain', unit.id)
+                  }}
+                  ondragover={e => {
+                    if (!editing || dragIndex < 0) return
+                    e.preventDefault()
+                    dropIndex = idx
+                  }}
+                  ondragleave={() => { if (dropIndex === idx) dropIndex = -1 }}
+                  ondrop={e => {
+                    if (!editing || dragIndex < 0) return
+                    e.preventDefault()
+                    const from = dragIndex
+                    dragIndex = -1
+                    dropIndex = -1
+                    moveInOrder(from, idx)
+                  }}
+                  ondragend={() => { dragIndex = -1; dropIndex = -1 }}>
+                <button onclick={() => choose(unit)}
+                        class:manual={onPage(unit) && !unit.proposed}
+                        class:proposed={unit.proposed}
+                        class:focused={unit.id === focus || (editing && unit.id === selectedId)}
+                        class:edited={isEdited(unit)}>
+                  {#if editing}<span class="drag-grip" aria-hidden="true">⋮⋮</span>{/if}
+                  <span class="box-seq">{idx + 1}</span>
+                  <span class="box-glyph" style:background={unit.tone ?? undefined}>{#if unit.image && thumbsReady}<img src={unit.image} alt="" loading="lazy" decoding="async" fetchpriority="low" />{:else if !unit.image && effectiveChar(unit)}<ReferenceGlyph char={effectiveChar(unit)} code_point={unit.code_point ?? ''} size="sm" />{:else if !unit.image}<span class="box-none">?</span>{/if}</span>
+                  <span class="box-name">{effectiveChar(unit) || unitLabel(unit)}</span>
+                  <small>{unit.isNew ? t('pages.batch.new') : isEdited(unit) ? t('pages.batch.modified') : origin(unit)}</small>
+                </button>
+              </li>
             {/each}
           </ul>
         {/if}
@@ -598,6 +756,23 @@
   .page-boxes .manual small{color:var(--accent)}
   .page-boxes .proposed small,.proposed-count{color:var(--proposed)}
   .proposed-count::before{content:'·';margin:0 6px;color:var(--muted)}
+  .order-badge{pointer-events:none}
+  .order-badge text{fill:light-dark(#5a3900, #5a3900);stroke:light-dark(#fff, #fff);stroke-width:3px;paint-order:stroke;font-weight:700;font-variant-numeric:tabular-nums}
+  .order-badge.selected text{fill:var(--accent-solid)}
+  .order-toolbar{display:grid;gap:6px;padding:8px 10px;margin:8px 0 4px;border:1px solid var(--line);border-radius:8px;background:var(--surface-badge)}
+  .order-label{font-size:11px;color:var(--muted);font-weight:500}
+  .order-buttons{display:flex;flex-wrap:wrap;gap:5px}
+  .order-buttons button{font-size:11px;padding:4px 8px}
+  .order-buttons button.active{background:light-dark(#d93025, #e05246);border-color:transparent;color:#fff}
+  .order-seq-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
+  .order-seq-field{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted)}
+  .order-seq-field input{width:54px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font-size:12px;font-variant-numeric:tabular-nums}
+  .order-seq-total{font-variant-numeric:tabular-nums;color:var(--muted)}
+  .order-nudge{display:flex;gap:4px}
+  .order-nudge button{font-size:11px;padding:4px 8px;min-width:26px}
+  .drag-grip{color:var(--muted);font-size:11px;cursor:grab;user-select:none;letter-spacing:-1px}
+  .box-seq{min-width:20px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;text-align:right;flex:none}
+  .page-boxes li.drop-target{border-top:2px solid var(--accent-solid)}
   @media(max-width:700px){
     .page-view{height:calc(100dvh - 73px);padding:0 16px 12px}
     .page-workspace{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}

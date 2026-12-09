@@ -2,6 +2,7 @@
   import ScriptLegend from './ScriptLegend.svelte'
   import { chronologyAddress } from '../lib/chronology.js'
   import ZiLink from './ZiLink.svelte'
+  import RareLink from './RareLink.svelte'
   import Cite from './Cite.svelte'
   import { characterEntry } from '$worker/citation.ts'
   import { labelParts } from '$worker/graphemeLabel.ts'
@@ -133,7 +134,7 @@
 
 {#snippet choice(member)}
   {@const title = isSeal(member.char) ? sealTitle(member) : glyphCount(member)}
-  <div class="member-choice">{#if !whole && member.code_point === card.code_point}<span class="member" aria-current="page" {title}>{@render form(member)}</span><ZiLink character={member.char} compact />
+  <div class="member-choice">{#if !whole && member.code_point === card.code_point}<span class="member" aria-current="page" {title}>{@render form(member)}</span><ZiLink character={member.char} compact /><RareLink character={member.char} grapheme={grapheme?.char} compact />
     {:else}<a class="member" href={localize(characterAddress(member.code_point, narrowed))} {title}
       aria-label={crops(member) ? `${t('chips.showCharacter', { char: member.char })} · ${formatNumber(crops(member))}`
         : t('chips.showCharacter', { char: member.char })}>{@render form(member)}</a>{/if}</div>
@@ -145,7 +146,7 @@
       <span class="layer-label">{t('chips.grapheme')}</span>
       <div class="variant-chips">
         {#if selfGrapheme || whole}
-          <div class="member-choice">{#if whole && !structure}<span class="variant" aria-current="page" title={glyphCount(grapheme)}>{@render head()}</span><ZiLink character={grapheme.char} compact />
+          <div class="member-choice">{#if whole && !structure}<span class="variant" aria-current="page" title={glyphCount(grapheme)}>{@render head()}</span><ZiLink character={grapheme.char} compact /><RareLink character={grapheme.char} compact />
             {:else}<a class="variant" href={localize(graphemeAddress(grapheme.code_point, grapheme.char, narrowed))} title={glyphCount(grapheme)}>{@render head()}</a>{/if}</div>
         {/if}
         {#each writes as v (v.code_point)}
