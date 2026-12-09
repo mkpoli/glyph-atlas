@@ -151,6 +151,7 @@ describe('roadmap stats', () => {
       '廣續方言',
       '蜀方言',
       '駢雅訓纂',
+      '新集藏經音義隨函錄',
       '說文長箋',
       '說文通詁',
       '說文解字攷異',
@@ -345,6 +346,10 @@ describe('roadmap stats', () => {
     const shiming = dicts.find(w => w.title === '釋名')
     expect(shiming.editions[0].sources).toEqual(['#1838 (Syzygy)'])
 
+    const tongwen = dicts.find(w => w.title === '同文備考')
+    expect(tongwen.editions[0].edition).toContain('明嘉靖刻本')
+    expect(tongwen.editions[0].brief).not.toContain('同文集舉要')
+
     const merged = mergeSubmissions(STAGES, [], null)
     const mergedGuangyun = merged.find(s => s.key === 'dictionaries').works.find(w => w.title === '廣韻')
     expect(mergedGuangyun.volumes).toBe('5卷')
@@ -371,5 +376,19 @@ describe('roadmap stats', () => {
     for (const label of ['南監本', '北監本', '汲古閣刻《十七史》本', '武英殿', '金陵書局', '五省官書局'])
       expect(editions.some(e => e.includes(label))).toBe(true)
     expect(sanguozhi.editions.every(e => e.status === 'planned' && e.sources[0] === '#1882 (Syzygy)')).toBe(true)
+  })
+
+  test('2026-12-09 evening roadmap batch (#1877, #1879, #1880, #1885, #1887, #1892) is present', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    const erya = dicts.find(w => w.title === '爾雅').editions
+    for (const label of ['南監本', '北監本', '武英殿本', '廣雅書局'])
+      expect(erya.some(e => e.edition.includes(label) && e.status === 'planned')).toBe(true)
+    expect(dicts.find(w => w.title === '方言疏證').editions[0].brief).not.toContain('戴氏遺書')
+    expect(dicts.find(w => w.title === '新集藏經音義隨函錄').by).toBe('可洪')
+    expect(dicts.find(w => w.title === '字林考逸').credit).toBe('Syzygy')
+    expect(dicts.find(w => w.title === '六書統').editions.some(e => e.holder === '南京圖書館' && e.href.includes('NJlib-0112127-0001'))).toBe(true)
+    expect(dicts.find(w => w.title === '孝經').editions[0].edition).toBe('北宋刻本')
+    expect(STAGES.find(s => s.key === 'collections').works.find(w => w.title === '范文正公集').editions[0].edition).toBe('北宋刻本')
+    expect(STAGES.find(s => s.key === 'miscellanies').works.find(w => w.title === '通典').editions[0].edition).toBe('北宋刻本')
   })
 })

@@ -8,6 +8,7 @@ import { catalogueKey, catalogueStamps, catalogueVersion, type CatalogueStamps }
 import { cropVotes, restoreVotes } from '../atlas3Votes';
 import { Problem } from '../busy';
 import { corpusPageByKey } from '../corpusPages';
+import { listPageCrops } from './pageCrops';
 import { bibtex, citedVersion, cropEntry, csl, FORMATS, hayagriva, type Day, type Format } from '../citation';
 import { axisOf } from '../dating';
 import { honkokuPage } from '../honkoku';
@@ -363,15 +364,16 @@ export function pageView(record: Json, crops: { row: Listed; entry: Json }[]): J
   const honkoku = honkokuPage({ page_number }, document);
   return { ...rest, document_id: document, document_title: title, seq: page_number - 1, service: service ?? null,
     ...(honkoku ? { honkoku_url: honkoku } : {}),
-    image_url: service ? photoRequest(service, record.width, record.height) : hostedPhoto(photo), drawable: false,
+    image_url: service ? photoRequest(service, record.width, record.height) : hostedPhoto(photo), drawable: true,
     units: crops.map(({ row, entry }) => ({ id: publicId(row.id), line_id: entry.line_id ?? null, box: boxOf(row, entry), character: row.char,
       code_point: null, image: entry.image ?? null, state: recordState(row.state), issue: recordIssue(row.issue), tone: entry.tone ?? null, image_size: entry.image_size ?? null })) };
 }
 async function sourcePage(env: Env, ctx: ExecutionContext, url: URL, key: string) {
   const stamps = await catalogueStamps(env);
   const cacheKey = new Request(`${url.origin}${url.pathname}?v=${encodeURIComponent(`${PAGE_SHAPE}:${catalogueKey(stamps)}`)}`);
-  const cached = await caches.default.match(cacheKey);
-  if (cached) return await cached.json() as Json;
+  const [cached, manual] = await Promise.all([caches.default.match(cacheKey), listPageCrops(env, key)]);
+  const withManual = (base: Json) => (manual.length ? { ...base, units: [...(base.units ?? []), ...manual] } : base);
+  if (cached) return withManual(await cached.json() as Json);
   const page = await env.ATLAS.prepare('SELECT id,rev FROM pages WHERE key=?').bind(key).first<{ id: number; rev: number }>();
   const read = page ? await bundle(env, page.id, page.rev) : null;
   if (page && read?.page) {
@@ -380,7 +382,7 @@ async function sourcePage(env: Env, ctx: ExecutionContext, url: URL, key: string
     const [crops, dates] = await Promise.all([listedCrops(env, ids), bookDates(env, read.page.document ?? null, stamps)]);
     const body = { ...pageView(read.page, ids.flatMap(id => crops.has(id) ? [crops.get(id)!] : [])), ...dates };
     ctx.waitUntil(caches.default.put(cacheKey, Response.json(body, { headers: { 'cache-control': 'public, max-age=60' } })));
-    return body;
+    return withManual(body);
   }
   const corpus = await corpusPageByKey(env, key, ctx);
   if (!corpus) throw new Problem(404, 'This page is not in the published collection.');
@@ -416,7 +418,7 @@ async function sourcePage(env: Env, ctx: ExecutionContext, url: URL, key: string
   });
   const body = { ...pageView(record, crops), ...dates };
   ctx.waitUntil(caches.default.put(cacheKey, Response.json(body, { headers: { 'cache-control': 'public, max-age=60' } })));
-  return body;
+  return withManual(body);
 }
 
 const segment = (raw: string, message: string) => { try { return decodeURIComponent(raw) } catch { throw new Problem(404, message) } };
