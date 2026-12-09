@@ -7235,6 +7235,52 @@ def test_cut_glyphs_runs_cli_caches_crops_posts_selected_and_blocks_cross_room(t
     assert "error" in blocked and "not posted in this room" in blocked["error"]
 
 
+def test_read_file_supports_caj_via_caj2pdf_and_djvu_via_djvutxt(tmp_path, monkeypatch):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    mxc_caj = "mxc://glyphatlas.org/paper_caj"
+    mxc_djvu = "mxc://glyphatlas.org/book_djvu"
+    store.add_event("$caj1", "!zh:example", "@u:example", 1000, "說文韻譜考.caj", "m.file", backfilled=False, media=mxc_caj)
+    store.add_event("$djvu1", "!zh:example", "@u:example", 1001, "廣韻.djvu", "m.file", backfilled=False, media=mxc_djvu)
+
+    fake_caj2pdf = tmp_path / "caj2pdf"
+    fake_caj2pdf.write_text("#!/bin/sh\n", encoding="utf-8")
+    monkeypatch.setenv("CAJ2PDF_BIN", str(fake_caj2pdf))
+
+    class FakeMatrix:
+        def download(self, uri: str) -> bytes:
+            return b"CAJ\x00dummy" if uri == mxc_caj else b"AT&TFORMdummy"
+
+    def fake_run(cmd, **kw):
+        if cmd[0] == str(fake_caj2pdf):
+            out_pdf = fish_bot.Path(cmd[cmd.index("-o") + 1])
+            out_pdf.write_bytes(b"%PDF-1.4 converted")
+            return type("P", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+        if cmd[0] == "pdfinfo":
+            return type("P", (), {"returncode": 0, "stdout": "Pages: 4\n", "stderr": ""})()
+        if cmd[0] == "pdftotext":
+            return type("P", (), {"returncode": 0, "stdout": "說文韻譜考正文內容", "stderr": ""})()
+        if cmd[0] == "djvutxt":
+            return type("P", (), {"returncode": 0, "stdout": "廣韻上平聲\n東 德紅切\n", "stderr": ""})()
+        raise AssertionError(f"unexpected cmd {cmd}")
+
+    monkeypatch.setattr(fish_bot.subprocess, "run", fake_run)
+    monkeypatch.setattr(fish_bot.shutil, "which", lambda name: f"/usr/bin/{name}" if name in ("pdftotext", "pdfinfo", "djvutxt") else None)
+
+    lookup = fish_bot.Lookup(FakeGemini(), None, store, owner="mkpoli", matrix=FakeMatrix())
+    lookup.here = "!zh:example"
+
+    res_caj = lookup.run("read_file", {"source": mxc_caj})
+    assert res_caj["format"] == "caj"
+    assert res_caj["pages"] == 4
+    assert "說文韻譜考正文內容" in res_caj["text"]
+
+    res_djvu = lookup.run("read_file", {"source": mxc_djvu, "query": "德紅切"})
+    assert res_djvu["format"] == "djvu"
+    assert res_djvu["total_matches"] == 1
+    assert res_djvu["matches"][0]["line"] == 2
+
+
+
 
 
 

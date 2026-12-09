@@ -272,7 +272,7 @@ export async function linkRoadmapCredit(env: Env, submissionId: string, userId: 
 }
 
 const MXC_URI_RE = /^mxc:\/\/[a-zA-Z0-9._-]+(?::\d+)?\/[a-zA-Z0-9._-]+$/;
-const DIRECT_FILE_EXT_RE = /\.(?:pdf|djvu|zip)$/i;
+const DIRECT_FILE_EXT_RE = /\.(?:pdf|djvu|caj|zip)$/i;
 
 /** Recognize Matrix mxc:// uploads, QQ group file links (*.ftn.qq.com), file.mkpo.li, and direct PDF/ZIP/DJVU URLs
  *  so chat-shared scans can be added to the Roadmap without fetching multi-hundred-MB payloads as IIIF JSON. */

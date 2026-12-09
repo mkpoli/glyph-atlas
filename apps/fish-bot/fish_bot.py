@@ -6685,7 +6685,7 @@ class Lookup:
                   "http(s):// file URL. Supports plain text (.txt, .tsv, .csv, .md, .json, .jsonl, .yaml, .xml, .html, "
                   ".rtf, source code, wordlists with UTF-8/UTF-16/GB18030/Big5/Shift-JIS/EUC-KR decoding), Office/ebook "
                   "documents (.docx, .xlsx, .pptx, .odt, .ods, .odp, .epub), archives (.zip, .tar, .tar.gz, .tgz, .gz), "
-                  "and PDFs (delegates to read_pdf).",
+                  "DjVu (.djvu), CAJ (.caj), and PDFs (delegates to read_pdf).",
                   {
                       "source": {"type": "string", "description": "mxc:// URI from this room or public https:// file URL."},
                       "lines": {"type": "string", "description": "1-based line range like '1-120' or '200-350' (default '1-120', max 250 lines)."},
@@ -7483,6 +7483,16 @@ class Lookup:
         if b"%PDF-" in data[:1024] or filename.lower().endswith(".pdf"):
             return self._read_pdf(source, query=query)
 
+        # DjVu (.djvu) via djvulibre-bin (djvutxt / ddjvu)
+        if data[:8] == b"AT&TFORM" or filename.lower().endswith(".djvu"):
+            return self._read_djvu(data, source=source, resolved=resolved, filename=filename or "doc.djvu",
+                                   lines=lines, query=query)
+
+        # CNKI CAJ (.caj) via PDF-wrapped detection or caj2pdf conversion
+        if filename.lower().endswith(".caj") or data[:3] in (b"CAJ", b"HN\x00"):
+            return self._read_caj(data, source=source, resolved=resolved, filename=filename or "doc.caj",
+                                  pages="1-5", query=query)
+
         extracted = _extract_file_text(data, filename, member=member)
         out: dict[str, Any] = {
             "source": source,
@@ -7529,6 +7539,142 @@ class Lookup:
         out["text"] = sliced[:cap]
         out["cut"] = len(sliced) > cap or end < len(all_lines)
         return out
+
+    @staticmethod
+    def _resolve_caj2pdf_bin() -> str:
+        for candidate in (
+            os.environ.get("CAJ2PDF_BIN", "").strip(),
+            "/opt/caj2pdf/.venv/bin/caj2pdf",
+            "/opt/caj2pdf/caj2pdf",
+            shutil.which("caj2pdf") or "",
+        ):
+            if candidate and Path(candidate).is_file():
+                return candidate
+        return ""
+
+    def _read_caj(self, data: bytes, *, source: str, resolved: str, filename: str,
+                  pages: str = "1-5", query: str = "") -> dict[str, Any]:
+        """Read a CNKI .caj file by detecting PDF-wrapped CAJ or converting via caj2pdf into pdftotext."""
+        with tempfile.TemporaryDirectory(prefix="fish-caj-") as tmp_dir:
+            tmp = Path(tmp_dir)
+            pdf_path = tmp / "doc.pdf"
+            if b"%PDF-" in data[:1024]:
+                pdf_path.write_bytes(data[data.index(b"%PDF-"):])
+            else:
+                caj_bin = self._resolve_caj2pdf_bin()
+                if not caj_bin:
+                    raise ModelError("CAJ conversion tool (caj2pdf) is not installed on this host")
+                in_caj = tmp / "input.caj"
+                in_caj.write_bytes(data)
+                try:
+                    proc = subprocess.run(
+                        [caj_bin, "convert", str(in_caj), "-o", str(pdf_path)],
+                        capture_output=True, text=True, timeout=60, check=False,
+                    )
+                except subprocess.TimeoutExpired:
+                    raise ModelError("caj2pdf conversion timed out on this CAJ file") from None
+                except OSError as err:
+                    raise ModelError(f"could not run caj2pdf: {err}") from None
+                if proc.returncode != 0 or not pdf_path.is_file():
+                    detail = ((proc.stderr or proc.stdout or "").strip().splitlines() or [f"exit {proc.returncode}"])[-1][:200]
+                    raise ModelError(f"caj2pdf conversion failed: {detail}")
+
+            if not shutil.which("pdftotext"):
+                raise ModelError("PDF reading tools (poppler-utils) are not installed on this host")
+            page_count = 0
+            if shutil.which("pdfinfo"):
+                with contextlib.suppress(subprocess.TimeoutExpired, OSError):
+                    info = subprocess.run(["pdfinfo", str(pdf_path)], capture_output=True, text=True, timeout=15, check=False)
+                    for ln in info.stdout.splitlines():
+                        if ln.startswith("Pages:"):
+                            with contextlib.suppress(ValueError):
+                                page_count = int(ln.split(":", 1)[1].strip())
+            out: dict[str, Any] = {
+                "source": source,
+                "url": resolved,
+                "filename": filename,
+                "format": "caj",
+                "pages": page_count,
+                "size_bytes": len(data),
+            }
+            if query:
+                proc = subprocess.run(["pdftotext", str(pdf_path), "-"], capture_output=True, text=True, timeout=30, check=False)
+                all_pages = proc.stdout.split("\f")
+                qfold = _fold_cjk(query)
+                matches: list[dict[str, Any]] = []
+                for idx, page_text in enumerate(all_pages, 1):
+                    if not page_text.strip():
+                        continue
+                    pos = _fold_cjk(page_text).find(qfold)
+                    if pos >= 0:
+                        snippet = re.sub(r"\s+", " ", page_text[max(0, pos - 60):pos + len(query) + 100]).strip()
+                        matches.append({"page": idx, "snippet": snippet})
+                        if len(matches) >= 15:
+                            break
+                out["query"] = query
+                out["matches"] = matches
+                return out
+            start, end = _parse_page_range(pages, page_count)
+            proc = subprocess.run(
+                ["pdftotext", "-f", str(start), "-l", str(end), str(pdf_path), "-"],
+                capture_output=True, text=True, timeout=25, check=False,
+            )
+            extracted = proc.stdout.strip()
+            out["range"] = f"{start}-{end}" if start != end else str(start)
+            out["text"] = extracted[:MAX_TOOL_RESULT - 600]
+            out["cut"] = len(extracted) > MAX_TOOL_RESULT - 600
+            if not extracted:
+                out["scanned"] = True
+                out["note"] = "Converted CAJ has no embedded text layer (scanned images)."
+            return out
+
+    def _read_djvu(self, data: bytes, *, source: str, resolved: str, filename: str,
+                   lines: str = "1-120", query: str = "") -> dict[str, Any]:
+        """Extract or search text from a .djvu file using djvutxt (djvulibre-bin)."""
+        if not shutil.which("djvutxt"):
+            raise ModelError("DjVu reading tool (djvutxt / djvulibre-bin) is not installed on this host")
+        with tempfile.TemporaryDirectory(prefix="fish-djvu-") as tmp_dir:
+            djvu_path = Path(tmp_dir) / "doc.djvu"
+            djvu_path.write_bytes(data)
+            try:
+                proc = subprocess.run(["djvutxt", str(djvu_path)], capture_output=True, text=True, timeout=30, check=False)
+            except subprocess.TimeoutExpired:
+                raise ModelError("djvutxt timed out on this DjVu file") from None
+            except OSError as err:
+                raise ModelError(f"could not run djvutxt: {err}") from None
+            text_content = proc.stdout or ""
+            all_lines = text_content.splitlines()
+            out: dict[str, Any] = {
+                "source": source,
+                "url": resolved,
+                "filename": filename,
+                "format": "djvu",
+                "size_bytes": len(data),
+                "total_lines": len(all_lines),
+            }
+            if query:
+                qfold = _fold_cjk(query)
+                matches: list[dict[str, Any]] = []
+                total_matches = 0
+                for idx, ln in enumerate(all_lines, 1):
+                    if qfold in _fold_cjk(ln):
+                        total_matches += 1
+                        if len(matches) < 25:
+                            matches.append({"line": idx, "text": ln[:300]})
+                out["query"] = query
+                out["total_matches"] = total_matches
+                out["matches"] = matches
+                return out
+            start, end = _parse_line_range(lines, len(all_lines))
+            sliced = "\n".join(all_lines[start - 1:end]) if all_lines else ""
+            cap = MAX_TOOL_RESULT - 600
+            out["lines"] = f"{start}-{end}" if start != end else str(start)
+            out["text"] = sliced[:cap]
+            out["cut"] = len(sliced) > cap or end < len(all_lines)
+            if not sliced.strip():
+                out["scanned"] = True
+                out["note"] = "This DjVu file has no embedded text layer (scanned images)."
+            return out
 
     def _resolve_glyph_cutter_bin(self) -> str:
         """Resolve the glyph-cutter CLI path if configured or installed on this host."""
