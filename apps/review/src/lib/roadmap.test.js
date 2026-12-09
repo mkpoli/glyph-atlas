@@ -536,6 +536,27 @@ describe('roadmap stats', () => {
     }
   })
 
+  test('normalizeUrl deduplicates www.dl.ndl.go.jp IIIF manifests and open dictionaries link verified Commons scans', () => {
+    const merged = mergeSubmissions(STAGES, [{
+      id: 'sub-ndl-www',
+      stage: 'dictionaries',
+      title: '古本節用集 文明本（室町中期写本）',
+      edition: null,
+      source_url: 'https://www.dl.ndl.go.jp/api/iiif/1286982/manifest.json',
+      manifest_url: 'https://www.dl.ndl.go.jp/api/iiif/1286982/manifest.json',
+      canonical_url: 'https://www.dl.ndl.go.jp/api/iiif/1286982/manifest.json',
+      status: 'planned',
+      credit: { name: '玄晖allen', image: null },
+    }])
+    const dicts = merged.find(s => s.key === 'dictionaries').works
+    expect(dicts.filter(w => w.title.includes('古本節用集'))).toHaveLength(1)
+    for (const title of ['番漢合時掌中珠', '玉堂釐正字義韻律海篇心鏡', '字韻合璧', '字林考逸', '說文解字注', '字典釋要']) {
+      const work = dicts.find(w => w.title === title)
+      expect(work?.editions.length).toBeGreaterThanOrEqual(1)
+      expect(work?.editions[0].href).toContain('commons.wikimedia.org')
+    }
+  })
+
   test('every non-calligraphy roadmap work has a concise bibliographic description', () => {
     for (const stage of STAGES) {
       if (stage.key === 'calligraphy') continue
