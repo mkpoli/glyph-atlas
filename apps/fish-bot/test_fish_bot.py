@@ -7235,6 +7235,53 @@ def test_cut_glyphs_runs_cli_caches_crops_posts_selected_and_blocks_cross_room(t
     assert "error" in blocked and "not posted in this room" in blocked["error"]
 
 
+def test_codex_vision_runs_local_cli_and_blocks_cross_room(tmp_path, monkeypatch):
+    fake_codex = tmp_path / "codex"
+    fake_codex.write_text("#!/bin/sh\n", encoding="utf-8")
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    mxc = "mxc://glyphatlas.org/hard_glyph"
+    store.add_event("$img1", "!zh:example", "@u:example", 1000, "glyph.png", "m.image", backfilled=False, media=mxc)
+    png_1x1 = (
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+        b"\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc```\x00\x00\x00\x04\x00\x01"
+        b"\xf6\x178U\x00\x00\x00\x00IEND\xaeB`\x82"
+    )
+
+    class FakeMatrix:
+        def download(self, uri: str) -> bytes:
+            return png_1x1
+
+    seen: list[tuple[list[str], object]] = []
+
+    def fake_run(cmd, **kw):
+        seen.append((list(cmd), kw.get("stdin")))
+        out_path = fish_bot.Path(cmd[cmd.index("-o") + 1])
+        out_path.write_text("這個草書字形是「鬱」的省寫。", encoding="utf-8")
+        return type("P", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+    monkeypatch.setattr(fish_bot.subprocess, "run", fake_run)
+    lookup = fish_bot.Lookup(
+        FakeGemini(), None, store, owner="mkpoli", matrix=FakeMatrix(),
+        codex_vision_bin=str(fake_codex), codex_vision_model="gpt-6-astra", codex_vision_effort="high",
+    )
+    lookup.here = "!zh:example"
+    assert "codex_vision" in fish_bot.DEEPSEEK_FREE_TOOLS
+    assert any(spec["name"] == "codex_vision" for spec in lookup.specs())
+
+    res = lookup.run("codex_vision", {"sources": [mxc], "question": "辨識這個草書字形", "effort": "xhigh"})
+    assert "鬱" in res["answer"]
+    assert res["model"] == "gpt-6-astra" and res["effort"] == "xhigh"
+    assert res["images_analyzed"] == 1
+    cmd, stdin_val = seen[0]
+    assert stdin_val == fish_bot.subprocess.DEVNULL
+    assert "--sandbox" in cmd and "read-only" in cmd and "--" in cmd
+
+    lookup.here = "!other:example"
+    blocked = lookup.run("codex_vision", {"sources": [mxc], "question": "peek"})
+    assert "error" in blocked and "not posted in this room" in blocked["error"]
+
+
+
 
 
 
