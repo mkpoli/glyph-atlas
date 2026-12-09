@@ -27,6 +27,10 @@ export const MILESTONES = [
   { id: 'dictionary_wave', date: '2026-12-02', category: 'corpora', major: true, ref: '#1443', href: 'https://github.com/mkpoli/glyph-atlas/pull/1443', route: '/roadmap' },
   { id: 'gamification', date: '2026-12-03', category: 'site', ref: '#1501', href: 'https://github.com/mkpoli/glyph-atlas/pull/1501', route: '/ranking' },
   { id: 'roadmap_iiif', date: '2026-12-05', category: 'community', ref: '#1604', href: 'https://github.com/mkpoli/glyph-atlas/pull/1604', route: '/roadmap' },
+  { id: 'stemma_launch', date: '2026-12-07', category: 'site', major: true, ref: '#1790', href: 'https://github.com/mkpoli/glyph-atlas/pull/1790', route: '/stemma' },
+  { id: 'atlas_exports', date: '2026-12-08', category: 'corpora', ref: '#1813', href: 'https://github.com/mkpoli/glyph-atlas/pull/1813', route: '/datasets' },
+  { id: 'live_page_cutting', date: '2026-12-09', category: 'site', ref: '#1802', href: 'https://github.com/mkpoli/glyph-atlas/pull/1802', route: '/books' },
+  { id: 'public_release_x', date: '2026-12-09', category: 'community', major: true, ref: 'X', href: 'https://x.com/mkpoli/status/2130578996866019580', route: '/' },
 ]
 
 const DAY = 864e5
