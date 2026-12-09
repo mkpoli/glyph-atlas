@@ -5482,10 +5482,10 @@ def test_submit_roadmap_iiif_rights_gate_duplicate_and_submission(tmp_path, monk
     lookup.allow_roadmap_submit = True
     assert any(spec["name"] == "submit_roadmap_iiif" for spec in lookup.specs())
 
-    # 1. All-Rights-Reserved is blocked at preview without posting a submission.
+    # 1. Non-open rights are NOT blocked by the bot (maintainers judge licensing).
     arr = lookup.run("submit_roadmap_iiif", {"url": "https://kokusho.nijl.ac.jp/biblio/300083291/1"})
-    assert arr["ok"] is False and arr["status"] == "restrictive_rights"
-    assert [c[0] for c in calls] == ["/api/roadmap/submissions/preview"]
+    assert arr["ok"] is True
+    assert [c[0] for c in calls] == ["/api/roadmap/submissions/preview", "/api/roadmap/submissions"]
 
     # 2. Duplicate is returned without re-submitting.
     dup = lookup.run("submit_roadmap_iiif", {"url": "https://kokusho.nijl.ac.jp/biblio/dup/1"})
@@ -6521,7 +6521,7 @@ def test_deepseek_act_nudges_on_non_json_prose_reply(tmp_path):
 
 
 def test_no_copyright_claims_and_ref_id_bypasses_daily_notice_cap(tmp_path):
-    assert "Never make copyright, public-domain, or licensing claims" in fish_bot.PERSONA_CORE
+    assert "Never check, guess, mention, or reject anything on copyright" in fish_bot.PERSONA_CORE
     assert "Reference ID" in fish_bot.SYSTEM_PROMPT
 
     dec = fish_bot.Decision(
