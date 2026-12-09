@@ -324,7 +324,8 @@ describe('roadmap stats', () => {
     expect(yunhui.editions.find(e => e.source === 'yunhui-ncl').status).toBe('underway')
 
     const bianlan = dicts.find(w => w.title === '合併字學篇韻便覽')
-    expect(bianlan.editions).toHaveLength(1)
+    expect(bianlan.editions).toHaveLength(2)
+    expect(bianlan.editions.some(e => e.edition.includes('奎中4205-v.1-9'))).toBe(true)
     expect(bianlan.editions[0].holder).toBe('西北師範大學圖書館')
     expect(bianlan.editions[0].edition).toContain('NCL-01151')
     expect(bianlan.editions[0].edition).toContain('CBM0512')
