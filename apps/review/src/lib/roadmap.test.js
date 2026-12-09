@@ -165,6 +165,12 @@ describe('roadmap stats', () => {
     expect(yupian.editions.find(e => e.source === 'yupian-zecuntang').credit).toBe('玄晖allen')
     expect(yupian.editions.find(e => e.source === 'yupian-songben').credit).toBeUndefined()
 
+    const liushutong = dictionaries.find(w => w.title === '六書統')
+    const liushutongNjlib = liushutong.editions.find(e => e.holder === '南京圖書館')
+    expect(liushutongNjlib.href).toBe('https://commons.wikimedia.org/wiki/File:NJlib-0112127-0001_%E5%85%AD%E6%9B%B8%E7%B5%B1%E4%BA%8C%E5%8D%81%E5%8D%B7.pdf')
+    expect(liushutongNjlib.credit).toBe('玄晖allen')
+    expect(liushutongNjlib.status).toBe('planned')
+
     const gyujang = dictionaries.find(w => w.title === '奎章全韻')
     expect(gyujang.credit).toBe('Misura')
     expect(gyujang.editions.some(e => e.holder === '國家圖書館（臺北）')).toBe(true)
