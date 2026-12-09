@@ -15,7 +15,9 @@
   // reciprocal set, as they do in the sitemap.
   const alternates = $derived(HREFLANG.some(locale => locale.tag === tag)
     ? HREFLANG.map(locale => ({ tag: locale.tag, href: page.url.origin + localize(path, locale.tag) })) : [])
-  const picture = $derived(image ? new URL(image, page.url.origin).href : null)
+  const DEFAULT_IMAGE = '/og-image.png'
+  const picture = $derived(new URL(image || DEFAULT_IMAGE, page.url.origin).href)
+  const isDefaultPicture = $derived(!image)
   // A JSON-LD block is script text: `<` is escaped so no value can close the element.
   const ld = $derived(data ? JSON.stringify({ '@context': 'https://schema.org', ...data }).replaceAll('<', '\\u003c') : null)
 </script>
@@ -32,6 +34,8 @@
   <meta property="og:description" content={description} />
   <meta property="og:type" content={type} />
   <meta property="og:url" content={canonical} />
-  {#if picture}<meta property="og:image" content={picture} /><meta name="twitter:card" content="summary_large_image" />{:else}<meta name="twitter:card" content="summary" />{/if}
+  <meta property="og:image" content={picture} />
+  {#if isDefaultPicture}<meta property="og:image:width" content="1344" /><meta property="og:image:height" content="756" /><meta property="og:image:alt" content={site} />{/if}
+  <meta name="twitter:card" content="summary_large_image" />
   {#if ld}{@html `<script type="application/ld+json">${ld}</script>`}{/if}
 </svelte:head>
