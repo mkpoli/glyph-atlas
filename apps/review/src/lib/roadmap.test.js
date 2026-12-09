@@ -434,4 +434,14 @@ describe('roadmap stats', () => {
     expect(xinzidian.editions[0].href).toBe('https://dl.ndl.go.jp/pid/1086132')
     expect(dicts.find(w => w.title === '字典釋要').credit).toBe('Syzygy')
   })
+
+  test('every non-calligraphy roadmap work has a concise bibliographic description', () => {
+    for (const stage of STAGES) {
+      if (stage.key === 'calligraphy') continue
+      for (const work of stage.works) {
+        expect(typeof work.desc).toBe('string')
+        expect(work.desc.length).toBeGreaterThan(4)
+      }
+    }
+  })
 })
