@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByVotes, filterStagesByStatus } from './roadmap.js'
+import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus } from './roadmap.js'
 
 describe('roadmap stats', () => {
   test('Zihui Bu credits the linked Peking University copy and retains published counts', () => {
@@ -596,5 +596,51 @@ describe('roadmap stats', () => {
         }
       }
     }
+  })
+
+  test('sortWorksByNewest surfaces recent community proposals newest-first and ignores static backfills (#1969)', () => {
+    const merged = mergeSubmissions(STAGES, [
+      {
+        id: 'new-2',
+        stage: 'dictionaries',
+        title: '最新提議書二',
+        edition: null,
+        source_url: 'https://example.org/new-2',
+        manifest_url: 'https://example.org/new-2/manifest',
+        canonical_url: 'https://example.org/new-2/manifest',
+        created_at: '2026-12-10T01:00:00.000Z',
+        status: 'planned',
+        credit: { name: '玄晖allen', image: null },
+      },
+      {
+        id: 'new-1',
+        stage: 'dictionaries',
+        title: '較早提議書一',
+        edition: null,
+        source_url: 'https://example.org/new-1',
+        manifest_url: 'https://example.org/new-1/manifest',
+        canonical_url: 'https://example.org/new-1/manifest',
+        created_at: '2026-12-09T12:00:00.000Z',
+        status: 'planned',
+        credit: { name: '千千结', image: null },
+      },
+      {
+        id: 'static-dictionaries-0-0',
+        stage: 'dictionaries',
+        title: '類聚名義抄',
+        edition: '観智院本（貴重図書複製会、1937）',
+        source_url: null,
+        manifest_url: 'roadmap://dictionaries/0/0',
+        canonical_url: 'roadmap://dictionaries/0/0',
+        created_at: '2026-12-01T00:00:00.000Z',
+        status: 'published',
+        credit: { name: 'mkpoli', image: null },
+      },
+    ])
+    const dicts = merged.find(s => s.key === 'dictionaries').works
+    const sorted = sortWorksByNewest(dicts)
+    expect(sorted[0].title).toBe('最新提議書二')
+    expect(sorted[1].title).toBe('較早提議書一')
+    expect(sorted[2].title).toBe('類聚名義抄')
   })
 })
