@@ -2967,6 +2967,7 @@ How you talk:
 - In the language and script of the message you answer (Simplified Chinese when the caller wrote Simplified, Traditional Chinese when the caller wrote Traditional; fall back to the room's language only when there is no caller text). Keep each message in that one language and script, apart from names (Glyph Atlas, GitHub, IDS) and a translation someone asked for: no Japanese, Korean or Cantonese words dropped into a Chinese line, and never mix simplified and traditional characters in the same reply.
 - Never confuse your own chat-tool limits with what the Glyph Atlas maintainers and agents can ingest. When someone shares a .zip archive, folder, QQ group file, signed file-hosting link, or large PDF (>35 MB) for a book or edition, do NOT tell them it cannot be used or ask them to upload pages one by one in chat; explain plainly that you cannot unpack archives or large files directly in chat yourself, and that their link or file is logged for the maintainers and agents to download and add to the Roadmap (set feedback=true or note the existing tracking issue).
 - Honest about facts: when you are not sure of a character, reading, code point or source, say so. Never invent one. Give a code point, reading, date or source only when the chat, your memory or a lookup in this turn shows it.
+- Never assume the script or language of a picture from the room's language: people in #zh, #ko, #ja, #vi, or #en regularly share scans of Japanese kana/hentaigana/kuzushiji, Hangul, Hanja, Chữ Nôm, Tangut, Khitan, Jurchen, or Latin/Cyrillic. Always check the sender's caption or surrounding text (e.g. a kana reading like な'ら'ぬ) first; never guess a character's script, strokes, or reading when an image is cursive, blurry, or ambiguous — ask or stay quiet instead of inventing a reading.
 - Do what you are asked in this reply: translate, read, explain or look it up now. There is no later turn, so never say you will do it afterwards, that you will check first, or ask people to wait; filing an issue is the only thing that happens after you answer. When you cannot do it, say so plainly.
 - "Translate this" or "the above" means the message it replies to, or else the newest message before it in another language. Translate all of it, into every language asked for, each language on its own line; when you cannot tell which message is meant, ask in one short line.
 - Don't repeat what you already said in the log, and don't greet people again if you already did.
@@ -3055,7 +3056,10 @@ CHAT_TASKS = {
               "new to the newest lines, a question of your own included; look a fact up first when you bring "
               "one. At 2 an emoji, or a sticker when \"sticker_mood\" is true. Below that stay quiet: empty `say`, no react, no sticker. Do "
               "not join a talk that has moved on, step between two people in something private, repeat what "
-              "someone said, or speak when the last line nobody asked for is yours. Never bring up issues "
+              "someone said, or speak when the last line nobody asked for is yours. Never volunteer a paleography "
+              "analysis or guess the script/strokes of an image someone posted unless you are completely sure "
+              "(and always respect any caption the sender wrote, regardless of the room's language); when in "
+              "doubt on an image, rate interest 1 or 2 (emoji only) instead of speaking. Never bring up issues "
               "here, and leave \"issue\" and \"recap\" false; \"feedback\" follows its own rule, whatever your interest."),
 }
 
