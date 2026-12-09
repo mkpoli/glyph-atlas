@@ -6559,6 +6559,23 @@ def test_deepseek_act_includes_out_of_rice_little_sister_note_when_gemini_deplet
     assert "ran out of 米" in captured[0]
 
 
+def test_format_chat_highlights_trigger_message_to_prevent_topic_bleed():
+    rows = [
+        message_row("圆沙本玉篇的字头顺序", sender="@allen:example", ts=1),
+        message_row("鱼，刚刚我上传了古今韵会举要的字头排列顺序", sender="@chris:example", ts=2),
+    ]
+    payload = json.loads(fish_bot.format_chat(
+        "中文", "", rows, {"@allen:example": "玄晖allen", "@chris:example": "クリス"},
+        task="called", trigger=1, bot_user_id=USER,
+    ))
+    assert payload["trigger_message"] == {
+        "i": 1,
+        "sender": "クリス",
+        "body": "鱼，刚刚我上传了古今韵会举要的字头排列顺序",
+    }
+    assert "NEVER bleed book titles" in fish_bot.CHAT_TASKS["called"]
+
+
 
 
 
