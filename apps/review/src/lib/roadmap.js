@@ -197,7 +197,7 @@ export const STAGES = [
     { title: '方言', by: '揚雄', volumes: '13卷', desc: '西漢揚雄採錄各地殊語編纂之《輶軒使者絕代語釋別國方言》，晉郭璞作注。', editions: [
       { edition: '輶軒使者絕代語釋別國方言 宋慶元六年（1200）尋陽郡齋刻本（十三卷，索書號11274）', holder: NLC, credit: '玄晖allen', status: 'underway' }] },
     { title: '方言疏證', by: '戴震', volumes: '13卷', desc: '清乾隆間戴震據《永樂大典》本參校諸書而成之《方言》集釋定本。', credit: '千千结', editions: [
-      { edition: '微波榭刻本（清乾隆間曲阜孔繼涵刻，十行二十一字白口四周雙邊單魚尾）', holder: NLC, href: commons('NLC892-312002085598-327789 輶軒使者絕代語釋別國方言 十三卷 曲阜孔繼涵微波榭清乾隆間刻本 第1冊.pdf'), credit: 'Syzygy', brief: '孔繼涵微波榭原刻底本（同版換版心亦可單印，不必專題《戴氏遺書》）；另見光緒八年汗青簃本、民國四川大學重修本及四部備要本。', sources: ['#1835 (Syzygy, 玄晖allen)'], status: 'planned' },
+      { edition: '微波榭刻本（清乾隆間曲阜孔繼涵刻，十行二十一字白口四周雙邊單魚尾）', holder: NLC, href: commons('NLC892-312002085598-327789 輶軒使者絕代語釋別國方言 十三卷 曲阜孔繼涵微波榭清乾隆間刻本 第1冊.pdf'), credit: 'Syzygy', brief: '孔繼涵微波榭原刻底本；另見光緒八年汗青簃本、民國四川大學重修本及四部備要本。', sources: ['#1835 (Syzygy, 玄晖allen)'], status: 'planned' },
       { edition: '聚珍倣宋版（1936，十三卷）', holder: NCL, href: commons('NCL-002512090 方言疏證 十三卷 v.1.pdf'), status: 'planned' }] },
     { title: '續方言', by: '杭世駿', volumes: '2卷', desc: '清乾隆間杭世駿輯錄先秦至漢魏古籍中所見方言俗語，以續揚雄《方言》。', credit: '千千结', editions: [
       { edition: '清乾隆間刻本（二卷）', holder: NLC, href: commons('NLC892-312002085607-327793 續方言 二卷.pdf'), status: 'planned' },
