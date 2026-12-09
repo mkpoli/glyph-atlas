@@ -318,10 +318,18 @@ export const STAGES = [
       { edition: '六書故三十三卷刻本', holder: NLC, href: commons('NLC892-412004000220-141165 六書故 六書通釋 第1冊.pdf'), status: 'planned' }] },
     { title: '六書統', by: '楊桓', volumes: '20卷', desc: '元大德間楊桓撰，依六書分類統攝古文、大篆、小篆字形。', credit: '千千结', editions: [
       { edition: '元至大元年（1308）江浙行省儒學刻元明遞修本（善本書號03294，十六冊）', holder: NLC, href: commons('NLC892-412004000216-117813 六書統 第1冊.pdf'), credit: '玄晖allen', brief: '國圖中華古籍資源庫著錄元刻元明遞修本。', sources: ['#1855 (玄晖allen)', '#1905 (玄晖allen)'], status: 'planned' },
-      { edition: '元至大元年（1308）江浙行省儒學刻元明遞修本（二十卷）', holder: '南京圖書館', href: commons('NJlib-0112127-0001_六書統二十卷.pdf'), credit: '玄晖allen', brief: '與國圖藏本同屬至大刻元明遞修本，可據補缺葉。', sources: ['#1892 (玄晖allen)'], status: 'planned' }] },
+      { edition: '元至大元年（1308）江浙行省儒學刻元明遞修本（二十卷）', holder: '南京圖書館', href: commons('NJlib-0112127-0001_六書統二十卷.pdf'), credit: '玄晖allen', brief: '與國圖藏本同屬至大刻元明遞修本，可據補缺葉。', sources: ['#1892 (玄晖allen)'], status: 'planned' },
+      { edition: '明刊本（十三冊，請求番号 経049-0001，紅葉山文庫舊藏）', holder: NAJ, href: naj(1070016), credit: '千千结', brief: '內閣文庫藏紅葉山文庫舊藏明刊本，十三冊全公開。', status: 'planned' }] },
     { title: '六書正譌', by: '周伯琦', volumes: '5卷', desc: '元至正十一年（1351）周伯琦撰，按平上去入韻次以小篆正定俗體訛字。', credit: '千千结', editions: [
       { edition: '明崇禎七年（1634）胡正言十竹齋刻本（五卷，胡正言篆刻）', holder: '南京圖書館', credit: '千千结', brief: '胡正言十竹齋篆刻本；另存元至正十五年（1355）平江郡守高德基刊本及內閣文庫藏本。', sources: ['#1855 (千千结, Syzygy)'], status: 'planned' },
       { edition: '華盛頓大學圖書館藏本（HathiTrust wau.39352044208189）', holder: 'University of Washington Libraries', href: 'https://babel.hathitrust.org/cgi/pt?id=wau.39352044208189', credit: '玄晖allen', brief: '千千结所傳掃描即源出此本。', sources: ['#1855 (玄晖allen)'], status: 'planned' }] },
+    { title: '六書彙編', volumes: '24卷', desc: '二十四卷本六書字形彙編，收錄歷代古文篆隸字體。', sources: ['#1945 (千千结)'], credit: '千千结', editions: [
+      { edition: '上海圖書館藏本（二十四卷，Wikimedia Commons分冊PDF）', holder: '上海圖書館', href: commons('Shanghai 六書彙編二十四卷 part 01.pdf'), sources: ['#1945 (千千结)'], status: 'planned' }] },
+    { title: '六書精蘊', by: '魏校', volumes: '6卷（附音釋1卷）', desc: '明正德嘉靖間魏校撰，以六書析論古文大篆字源，附徐官《音釋》一卷。', sources: ['#1945 (千千结)'], credit: '千千结', editions: [
+      { edition: '明刊本（六卷，請求番号 278-0102，六冊）', holder: NAJ, href: commons('NAJDA-278-0102 六書精薀1.pdf'), aliases: [naj(1070018), ...Array.from({ length: 5 }, (_, i) => commons(`NAJDA-278-0102 六書精薀${i + 2}.pdf`))], credit: '玄晖allen', brief: '內閣文庫藏全六冊（Wikimedia Commons 1–6冊；天一閣本僅存卷四、卷五）。', sources: ['#1945 (玄晖allen, 千千结)'], status: 'planned' }] },
+    { title: '六書通', by: '閔齊伋撰、畢弘述訂', volumes: '10卷', desc: '清順治間閔齊伋輯、畢弘述增訂之篆文字典，按韻編排歷代印篆、古文異體。', sources: ['#1945 (千千结)'], credit: '千千结', editions: [
+      { edition: '訂正六書通（十卷，CADAL掃描本）', holder: '', href: commons('CADAL3006632 訂正六書通.djvu'), sources: ['#1945 (千千结)'], status: 'planned' },
+      { edition: '明治二十七年（1894）刊本（上冊54コマ）', holder: NDL, href: ndl(853280), sources: ['#1945 (千千结)'], status: 'planned' }] },
     { title: '洪武正韻', by: '樂韶鳳等', volumes: '16卷', desc: '明洪武八年（1375）奉勅編纂的官修韻書，定本76韻，另有早期80韻本存世。', editions: [
       { edition: '欽定四庫全書本（清乾隆間寫本影印）', holder: '', href: commons('洪武正韻卷一.pdf'), source: 'hongwu-zhengyun-commons', brief: '七十六韻定本系統。', status: 'published' },
       { edition: '八十韻本 明初刊本（十六卷，卷四至六配明抄本，索書號16636）', holder: NLC, credit: '玄晖allen', brief: '明初八十韻本孤罕見證，卷四至六配明抄本。', sources: ['#1834 (玄晖allen)'], status: 'underway' }] },
