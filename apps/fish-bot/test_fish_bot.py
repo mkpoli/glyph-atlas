@@ -6520,6 +6520,12 @@ def test_deepseek_act_nudges_on_non_json_prose_reply(tmp_path):
     assert act.say == ("查到了！",)
 
 
+def test_persona_core_includes_community_project_aliases():
+    for token in ("字形大圖譜", "字譜網", "GlyphAtlas", "珍字集覽", "RCC", "compendium", "ids.mkpo.li"):
+        assert token in fish_bot.PERSONA_CORE
+
+
+
 
 
 
