@@ -1068,3 +1068,83 @@ export async function citeCharacter(env: Env, ctx: ExecutionContext, url: URL, k
   ctx.waitUntil(caches.default.put(key, new Response(body, { headers: { ...headers, 'cache-control': `public, max-age=${CITE_TTL}` } })));
   return new Response(body, { headers: { ...headers, 'cache-control': 'no-cache' } });
 }
+
+const DESCRIBED_START = '\u2FF0';
+const DESCRIBED_END = '\u3000';
+const DESCRIBED_CHUNK = 200;
+const DESCRIBED_MAX_CHUNKS = 5;
+
+export const describedGraphemesQuery = (after: boolean) => `SELECT g.id,g.text,h.text AS head
+  FROM graphemes g LEFT JOIN graphemes h ON h.id=g.head
+  WHERE g.text${after ? '>' : '>='}? AND g.text<?
+  ORDER BY g.text ASC LIMIT ?`;
+
+export const describedCheckedCountsQuery = () => `SELECT char,count(*) AS n FROM crops
+  WHERE char IN (SELECT value FROM json_each(?)) AND kind<2 AND state=1 AND quiz=1
+  GROUP BY char`;
+
+export type DescribedItem = { ids: string; code_point: string; checked_count: number; grapheme: string | null };
+
+/** Unencoded IDS descriptions in `graphemes` with at least `min_checked` reviewed, non-withheld crops
+ *  (`/layers/described?min_checked=2&limit=50&after=`), paged by IDS text over the `graphemes(text)`
+ *  index and counted from the covering `crop_char` index. */
+export async function describedIds(env: Env, q: URLSearchParams): Promise<{ min_checked: number; items: DescribedItem[]; next: string | null }> {
+  const minChecked = integer(q, 'min_checked', 2, 100);
+  if (minChecked < 1) throw new Problem(422, 'Invalid min_checked.');
+  const limit = integer(q, 'limit', 50, 100);
+  if (limit < 1) throw new Problem(422, 'Invalid limit.');
+  const rawAfter = q.get('after');
+  if (rawAfter !== null && (rawAfter.length > 128 || rawAfter < DESCRIBED_START || rawAfter >= DESCRIBED_END)) {
+    throw new Problem(422, 'Invalid after.');
+  }
+
+  let cursor: string | null = rawAfter;
+  const items: DescribedItem[] = [];
+  let next: string | null = null;
+
+  for (let chunk = 0; chunk < DESCRIBED_MAX_CHUNKS && items.length < limit; chunk++) {
+    const rows = (await env.ATLAS.prepare(describedGraphemesQuery(cursor !== null))
+      .bind(cursor ?? DESCRIBED_START, DESCRIBED_END, DESCRIBED_CHUNK)
+      .all<{ id: number; text: string; head: string | null }>()).results;
+    if (!rows.length) { next = null; break; }
+
+    const valid = rows.filter(row => idsCharacter(row.text));
+    const counts = new Map<number, number>();
+    if (valid.length) {
+      const counted = (await env.ATLAS.prepare(describedCheckedCountsQuery())
+        .bind(JSON.stringify(valid.map(row => row.id)))
+        .all<{ char: number; n: number }>()).results;
+      for (const row of counted) counts.set(row.char, row.n);
+    }
+
+    let filled = false;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const n = counts.get(row.id) ?? 0;
+      if (n >= minChecked) {
+        items.push({
+          ids: row.text,
+          code_point: cp(row.text),
+          checked_count: n,
+          grapheme: row.head && row.head !== row.text ? row.head : null,
+        });
+        if (items.length >= limit) {
+          const hasMore = i + 1 < rows.length || rows.length === DESCRIBED_CHUNK;
+          next = hasMore ? row.text : null;
+          filled = true;
+          break;
+        }
+      }
+    }
+    if (filled) break;
+
+    if (rows.length < DESCRIBED_CHUNK) {
+      next = null;
+      break;
+    }
+    cursor = rows[rows.length - 1].text;
+    next = cursor;
+  }
+
+  return { min_checked: minChecked, items, next };
+}
