@@ -609,12 +609,16 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
   const byStage = new Map(cloned.map(stage => [stage.key, stage]))
   const bySource = new Map()
   const byUrl = new Map()
+  const byTitleEdition = new Map()
+  const byTitle = new Map()
   for (const stage of cloned) {
     for (const work of stage.works) {
+      byTitle.set(`${stage.key}\0${work.title}`, work)
       for (const edition of work.editions) {
         if (edition.source) bySource.set(edition.source, edition)
         const norm = normalizeUrl(edition.href)
         if (norm) byUrl.set(norm, edition)
+        if (edition.edition) byTitleEdition.set(`${stage.key}\0${work.title}\0${edition.edition}`, edition)
       }
     }
   }
@@ -628,6 +632,8 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
       || byUrl.get(normalizeUrl(item.source_url))
       || byUrl.get(normalizeUrl(item.manifest_url))
       || byUrl.get(normalizeUrl(item.canonical_url))
+      || (item.edition ? byTitleEdition.get(`${item.stage}\0${item.title}\0${item.edition}`) : null)
+      || (!item.edition ? byTitle.get(`${item.stage}\0${item.title}`) : null)
       || null
 
     if (matched) {
