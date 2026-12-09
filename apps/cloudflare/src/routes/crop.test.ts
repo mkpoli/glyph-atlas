@@ -638,6 +638,85 @@ describe('a source page', () => {
     expect(plan).toContain('SEARCH c USING INTEGER PRIMARY KEY');
     expect(plan).not.toMatch(/SCAN c\b/);
   });
+  it('serves a non-IIIF corpus page with a hosted photo, and returns image_url: null when neither is valid', async () => {
+    const { get, objects, ids } = setup();
+    const hostedKey = 'nlc:book:p1', plainKey = 'nlc:book:p2', badPhotoKey = 'nlc:book:p3';
+    const hostedMedia = `/atlas/media/${'c'.repeat(64)}.webp`;
+    for (const key of [hostedKey, plainKey, badPhotoKey]) {
+      const shard = corpusPageShard(key);
+      const prev = objects.has(corpusMapKey(shard))
+        ? JSON.parse(Bun.gunzipSync(objects.get(corpusMapKey(shard))!).toString())
+        : {};
+      objects.set(corpusMapKey(shard), gzipSync(JSON.stringify({ ...prev, [key]: 'nlc:book' })));
+    }
+    objects.set(corpusBookKey('nlc:book'), gzipSync(JSON.stringify({
+      document: 'nlc:book',
+      title: 'NLC Hosted Test',
+      holder: 'NLC',
+      licence: 'PD',
+      pages: [{
+        id: hostedKey,
+        seq: 0,
+        page_number: 1,
+        width: 2400,
+        height: 3600,
+        service: null,
+        photo: hostedMedia,
+        source_url: 'https://nlc.example/p1',
+        units: [[ids.glyph, 10, 20, 30, 40, 'l-nlc']],
+      }, {
+        id: plainKey,
+        seq: 1,
+        page_number: 2,
+        width: 2400,
+        height: 3600,
+        service: null,
+        source_url: null,
+        units: [],
+      }, {
+        id: badPhotoKey,
+        seq: 2,
+        page_number: 3,
+        width: 2400,
+        height: 3600,
+        service: null,
+        photo: 'https://evil.example/scan.jpg',
+        source_url: null,
+        units: [],
+      }],
+    })));
+
+    const hostedRes = await get(`/atlas/pages/${encodeURIComponent(hostedKey)}`);
+    expect(hostedRes.status).toBe(200);
+    expect(await hostedRes.json()).toMatchObject({
+      id: hostedKey,
+      document_id: 'nlc:book',
+      service: null,
+      image_url: hostedMedia,
+      previous: null,
+      next: plainKey,
+    });
+
+    const plainRes = await get(`/atlas/pages/${encodeURIComponent(plainKey)}`);
+    expect(plainRes.status).toBe(200);
+    expect(await plainRes.json()).toMatchObject({
+      id: plainKey,
+      document_id: 'nlc:book',
+      service: null,
+      image_url: null,
+      previous: hostedKey,
+      next: badPhotoKey,
+    });
+
+    const badRes = await get(`/atlas/pages/${encodeURIComponent(badPhotoKey)}`);
+    expect(badRes.status).toBe(200);
+    expect(await badRes.json()).toMatchObject({
+      id: badPhotoKey,
+      document_id: 'nlc:book',
+      service: null,
+      image_url: null,
+    });
+  });
 });
 
 describe('a crop\'s model votes', () => {

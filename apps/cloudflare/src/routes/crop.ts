@@ -349,7 +349,7 @@ async function line(env: Env, ctx: ExecutionContext, url: URL, id: number, name:
 // record), a page carries its book's dates and its page on みんなで翻刻. A page is named by its key.
 const PAGE_IMAGE = 3000;
 // Part of the edge key of a page's answer: moves when the answer gains or changes a field.
-const PAGE_SHAPE = 4;
+const PAGE_SHAPE = 5;
 // A hosted photo is named by its path among the site's images and by nothing else.
 const hostedPhoto = (photo: unknown) => typeof photo === 'string' && /^\/atlas\/media\/[a-f0-9]{64}\.webp$/.test(photo) ? photo : null;
 function photoRequest(service: string, width: unknown, height: unknown) {
@@ -399,7 +399,7 @@ async function sourcePage(env: Env, ctx: ExecutionContext, url: URL, key: string
     width: cp.width,
     height: cp.height,
     service: cp.service,
-    photo: null,
+    photo: hostedPhoto(cp.photo),
     source_url: cp.source_url,
     previous,
     next,
