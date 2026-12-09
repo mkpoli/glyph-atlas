@@ -1646,6 +1646,8 @@
   "word.label": "단어",
   "word.probable": "자형 추정",
   "written.detail": "자형 {form}",
+  "rareLink.aria": "{char}을(를) 진자집람에 등록",
+  "rareLink.text": "진자집람에 등록 ↗",
   "ziLink.aria": "zi.tools에서 {char} 찾아보기",
   "ziLink.text": "zi.tools ↗",
   "hierarchy.case.compat.body": "NFC에서 분해되는 호환 한자는 대응하는 통합 한자를 나타냅니다. U+F96F와 U+F9A1은 說(U+8AAA)로, U+FA55는 등록된 Moji_Joho 이체자 시퀀스 突(U+7A81 U+E0103)로 정규화됩니다. 호환 한자 블록 안에서 분해되지 않는 통합 한자 12자(﨎 U+FA0E 등)는 일반 문자로 유지됩니다.",

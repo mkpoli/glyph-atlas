@@ -1633,6 +1633,8 @@
   "word.label": "詞語",
   "word.probable": "樣𡨸推斷",
   "written.detail": "曰羅{form}",
+  "rareLink.aria": "添{char}𠓨珍字集覽",
+  "rareLink.text": "添𠓨珍字集覽 ↗",
   "ziLink.aria": "查{char}𨕭zi.tools",
   "ziLink.text": "zi.tools ↗",
   "hierarchy.case.compat.body": "各𡨸表意相適𣎏映射分呂蹺NFC代面朱𡨸表意統一相應：U+F96F吧U+F9A1特準化成說（U+8AAA），羣U+FA55特準化成圮變體Moji_Joho㐌登記突（U+7A81 U+E0103）。𨒒𠄩𡨸表意統一空𣎏映射分呂𥪝塊相適（如﨎U+FA0E）𫪏特處理如各𡨸通常。",

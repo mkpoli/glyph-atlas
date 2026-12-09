@@ -1632,6 +1632,8 @@
   "word.label": "Từ ngữ",
   "word.probable": "dạng chữ suy đoán",
   "written.detail": "Viết là {form}",
+  "rareLink.aria": "Thêm {char} vào Trân tự tập lãm",
+  "rareLink.text": "Thêm vào Trân tự tập lãm ↗",
   "ziLink.aria": "Tra {char} trên zi.tools",
   "ziLink.text": "zi.tools ↗",
   "hierarchy.case.compat.body": "Các chữ biểu ý tương thích có ánh xạ phân rã theo NFC đại diện cho chữ biểu ý thống nhất tương ứng: U+F96F và U+F9A1 được chuẩn hóa thành 說 (U+8AAA), còn U+FA55 được chuẩn hóa thành dãy biến thể Moji_Joho đã đăng ký 突 (U+7A81 U+E0103). Mười hai chữ biểu ý thống nhất không có ánh xạ phân rã trong khối tương thích (như 﨎 U+FA0E) vẫn được xử lý như các chữ thông thường.",

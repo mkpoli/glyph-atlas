@@ -1646,6 +1646,8 @@
   "word.label": "單語",
   "word.probable": "字形 推定",
   "written.detail": "字形 {form}",
+  "rareLink.aria": "{char}을(를) 珍字集覽에 登錄",
+  "rareLink.text": "珍字集覽에 登錄 ↗",
   "ziLink.aria": "zi.tools에서 {char} 찾기",
   "ziLink.text": "zi.tools ↗",
   "hierarchy.case.compat.body": "NFC에서 分解되는 互換 漢字는 對應하는 統合 漢字를 나타냅니다. U+F96F와 U+F9A1은 說(U+8AAA)로, U+FA55는 登錄된 Moji_Joho 異體字 列인 突(U+7A81 U+E0103)로 正規化됩니다. 互換 漢字 블록에 있는 分解되지 않는 統合 漢字 12字(﨎 U+FA0E 等)는 一般 文字로 維持됩니다.",

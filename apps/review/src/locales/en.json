@@ -1846,6 +1846,8 @@
   "word.label": "Word",
   "word.probable": "probable form",
   "written.detail": "Written {form}",
+  "rareLink.aria": "Add {char} to the Rare Character Compendium",
+  "rareLink.text": "Add to Rare Compendium ↗",
   "ziLink.aria": "Look up {char} on zi.tools",
   "ziLink.text": "zi.tools ↗"
 }

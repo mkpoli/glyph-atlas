@@ -1648,6 +1648,8 @@
   "word.label": "詞",
   "word.probable": "字形待考",
   "written.detail": "作{form}",
+  "rareLink.aria": "以{char}錄入珍字集覽",
+  "rareLink.text": "錄入珍字集覽 ↗",
   "ziLink.aria": "於zi.tools查{char}",
   "ziLink.text": "zi.tools ↗",
   "hierarchy.case.compat.body": "兼容漢字之可依NFC分解者，歸其統一漢字：U+F96F、U+F9A1歸說（U+8AAA），U+FA55歸Moji_Joho所登錄之異體序列突（U+7A81 U+E0103）。兼容區中十二不可分解之統一漢字，如﨎（U+FA0E），仍以常字錄之。",

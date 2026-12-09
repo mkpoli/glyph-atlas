@@ -1709,6 +1709,8 @@
   "word.label": "詞",
   "word.probable": "字形待考",
   "written.detail": "字形：{form}",
+  "rareLink.aria": "將{char}收錄至珍字集覽",
+  "rareLink.text": "收錄至珍字集覽 ↗",
   "ziLink.aria": "在zi.tools查詢{char}",
   "ziLink.text": "zi.tools ↗",
   "timeline.category.all": "全部",

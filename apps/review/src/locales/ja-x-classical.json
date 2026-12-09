@@ -1646,6 +1646,8 @@
   "word.label": "語",
   "word.probable": "字形ハ推定",
   "written.detail": "字形：{form}",
+  "rareLink.aria": "{char}ヲ珍字集覽ニ登錄ス",
+  "rareLink.text": "珍字集覽ニ登錄 ↗",
   "ziLink.aria": "zi.toolsニ於テ{char}ヲ引ク",
   "ziLink.text": "zi.tools ↗",
   "hierarchy.case.compat.body": "NFCニ依リ正規分解セラルル互換漢字ハ對應スル統合漢字ヲ表ス。U+F96F及ビU+F9A1ハ「說」（U+8AAA）ヘ、U+FA55ハ登錄濟ノMoji_Joho異體字列「突」（U+7A81 U+E0103）ヘ正規化セラル。互換漢字ぶろっく内ニテ正規分解セラレザル十二ノ統合漢字（﨎 U+FA0E等）ハ通常ノ文字トシテ殘ル。",
