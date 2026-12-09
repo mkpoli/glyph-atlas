@@ -165,6 +165,9 @@ describe('roadmap stats', () => {
     expect(yupian.editions.find(e => e.source === 'yupian-zecuntang').credit).toBe('玄晖allen')
     expect(yupian.editions.find(e => e.source === 'yupian-songben').credit).toBeUndefined()
 
+    const tongwen = dictionaries.find(w => w.title === '同文備考')
+    expect(tongwen.editions.find(e => e.edition.includes('明嘉靖刻本'))).toMatchObject({ credit: '千千结', status: 'planned' })
+
     const gyujang = dictionaries.find(w => w.title === '奎章全韻')
     expect(gyujang.credit).toBe('Misura')
     expect(gyujang.editions.some(e => e.holder === '國家圖書館（臺北）')).toBe(true)
