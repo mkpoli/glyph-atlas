@@ -1,5 +1,6 @@
 <script>
   import { onMount } from 'svelte'
+  import { page } from '$app/state'
   import Seo from '$components/Seo.svelte'
   import { t, formatNumber } from '$lib/i18n.svelte.js'
 
@@ -59,7 +60,21 @@
   })
 </script>
 
-<Seo title={t('datasets.title')} />
+<Seo title={t('datasets.title')} data={{
+  '@type': 'Dataset',
+  name: t('app.name'),
+  alternateName: ['Glyph Atlas', '字形大圖譜', '字形大図譜'],
+  description: t('meta.description'),
+  url: page.url.origin + '/datasets',
+  license: 'https://creativecommons.org/licenses/by-sa/4.0/',
+  isAccessibleForFree: true,
+  creator: { '@type': 'Person', name: 'mkpoli', url: 'https://mkpo.li/' },
+  distribution: [{
+    '@type': 'DataDownload',
+    encodingFormat: 'application/json',
+    contentUrl: page.url.origin + '/atlas/datasets/index.json',
+  }],
+}} />
 
 <article class="datasets">
   <header class="datasets-head">

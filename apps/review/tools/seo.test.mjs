@@ -102,21 +102,26 @@ describe('search indexing', () => {
   it('uses the default OG card image unless a page supplies its own image', () => {
     page.url = new URL('https://atlas.test/en')
     const defaultHead = render(Seo).head
+    expect(defaultHead).toContain('property="og:locale" content="en_US"')
+    expect(defaultHead).toContain('property="og:locale:alternate" content="ja_JP"')
     expect(defaultHead).toContain('property="og:image" content="https://atlas.test/og-image.png"')
+    expect(defaultHead).toContain('property="og:image:type" content="image/png"')
     expect(defaultHead).toContain('property="og:image:width" content="1344"')
     expect(defaultHead).toContain('property="og:image:height" content="756"')
     expect(defaultHead).toContain('property="og:image:alt" content="app.name"')
     expect(defaultHead).toContain('name="twitter:card" content="summary_large_image"')
+    expect(defaultHead).toContain('name="twitter:image" content="https://atlas.test/og-image.png"')
 
     const customHead = render(Seo, { props: { image: '/atlas/media/example.webp' } }).head
     expect(customHead).toContain('property="og:image" content="https://atlas.test/atlas/media/example.webp"')
+    expect(customHead).toContain('name="twitter:image" content="https://atlas.test/atlas/media/example.webp"')
     expect(customHead).not.toContain('property="og:image:width"')
     expect(customHead).not.toContain('property="og:image:height"')
     expect(customHead).toContain('name="twitter:card" content="summary_large_image"')
   })
   it('lists public landing pages and form families in each language', async () => {
     const paths = await pagePaths(() => {})
-    expect(paths).toEqual(['/', '/contact', '/privacy', '/ranking', '/roadmap', '/forms/U+304B'])
+    expect(paths).toEqual(['/', '/about', '/contact', '/datasets', '/hierarchy', '/privacy', '/ranking', '/roadmap', '/stemma', '/timeline', '/forms/U+304B'])
     const body = await urlset('https://atlas.test', paths, LOCALES.map(locale => locale.tag)).text()
     for (const tag of LOCALES.map(locale => locale.tag)) {
       for (const path of paths) expect(body).toContain(`<loc>https://atlas.test${localize(path, tag)}</loc>`)
