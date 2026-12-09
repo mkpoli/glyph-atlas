@@ -335,6 +335,8 @@ export const STAGES = [
     { title: '六書通', by: '閔齊伋撰、畢弘述訂', volumes: '10卷', desc: '清順治間閔齊伋輯、畢弘述增訂之篆文字典，按韻編排歷代印篆、古文異體。', sources: ['#1945 (千千结)'], credit: '千千结', editions: [
       { edition: '訂正六書通（十卷，CADAL掃描本）', holder: '', href: commons('CADAL3006632 訂正六書通.djvu'), sources: ['#1945 (千千结)'], status: 'planned' },
       { edition: '明治二十七年（1894）刊本（上冊54コマ）', holder: NDL, href: ndl(853280), sources: ['#1945 (千千结)'], status: 'planned' }] },
+    { title: '六書賦音義', by: '張士佩', volumes: '20卷', desc: '明萬曆間張士佩撰，以賦體分類排比字形並附音義訓釋，保存明代字書俗字與正體對照。', credit: '千千结', editions: [
+      { edition: '明萬曆三十三年（1605）序刊本（二十卷，請求番号 278-0191，八冊）', holder: NAJ, href: commons('NAJDA-278-0191 六書賦音義1.pdf'), aliases: Array.from({ length: 7 }, (_, i) => commons(`NAJDA-278-0191 六書賦音義${i + 2}.pdf`)), credit: '千千结', brief: '內閣文庫藏全八冊（Wikimedia Commons 1–8冊完備）。', status: 'planned' }] },
     { title: '洪武正韻', by: '樂韶鳳等', volumes: '16卷', desc: '明洪武八年（1375）奉勅編纂的官修韻書，定本76韻，另有早期80韻本存世。', editions: [
       { edition: '欽定四庫全書本（清乾隆間寫本影印）', holder: '', href: commons('洪武正韻卷一.pdf'), source: 'hongwu-zhengyun-commons', brief: '七十六韻定本系統。', status: 'published' },
       { edition: '八十韻本 明初刊本（十六卷，卷四至六配明抄本，索書號16636）', holder: NLC, credit: '玄晖allen', brief: '明初八十韻本孤罕見證，卷四至六配明抄本。', sources: ['#1834 (玄晖allen)'], status: 'underway' }] },
@@ -566,8 +568,6 @@ export const STAGES = [
       { edition: '北宋刻本', holder: '', credit: 'Syzygy', brief: '北宋刻本取樣，藏本與掃描待定。', sources: ['#1885 (Syzygy)'], status: 'planned' }] },
   ] },
   { key: 'miscellanies', works: [
-    { title: '通典', by: '杜佑', volumes: '200卷', desc: '唐杜佑撰，貞元十七年（801）成書，分食貨、選舉、職官、禮、樂、兵、刑、州郡、邊防九門，為典章制度通史之祖。', editions: [
-      { edition: '北宋刻本', holder: '', credit: 'Syzygy', brief: '北宋刻本取樣，藏本與掃描待定。', sources: ['#1885 (Syzygy)'], status: 'planned' }] },
     { title: '雅余', volumes: '8卷', desc: '明萬曆間滋蘭館刊行之雜記文集，保留明代書坊刻工字體特徵。', credit: '宇宙微光', editions: [
       { edition: '明萬曆二十五年（1597）滋蘭館刊本（八卷）', holder: NAJ, href: naj(1078963), source: 'yayu-zilanguan', status: 'published' }] },
     { title: '八譜', by: '海上随鷗', lang: 'ja', volumes: '6冊', desc: '江戸後期・海上随鷗の写本資料。多数の新造字・奇字を収める。', credit: 'MethylOrange', editions: [
@@ -595,6 +595,8 @@ export const STAGES = [
       { edition: '清乾隆四年（1739）武英殿刻《二十四史》本（殿本）', holder: '', credit: 'Syzygy', brief: '據北監本校刻，並附考證。', sources: ['#1882 (Syzygy)'], status: 'planned' },
       { edition: '清同治間金陵書局活字本', holder: '', credit: 'Syzygy', brief: '清末官辦書局本，據南監馮夢禎本排印。', sources: ['#1882 (Syzygy)'], status: 'planned' },
       { edition: '清五省官書局合刻《二十四史》本（江南書局刻）', holder: '', credit: 'Syzygy', brief: '清末官辦書局本，底本為汲古閣本。', sources: ['#1882 (Syzygy)'], status: 'planned' }] },
+    { title: '通典', by: '杜佑', volumes: '200卷', desc: '唐杜佑撰，貞元十七年（801）成書，分食貨、選舉、職官、禮、樂、兵、刑、州郡、邊防九門，為典章制度通史之祖（《四庫總目》史部政書類）。', editions: [
+      { edition: '北宋刻本', holder: '', credit: 'Syzygy', brief: '北宋刻本取樣，藏本與掃描待定。', sources: ['#1885 (Syzygy)'], status: 'planned' }] },
   ] },
   { key: 'gazetteers', works: [] },
 ]

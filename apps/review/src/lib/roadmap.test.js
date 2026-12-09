@@ -196,6 +196,7 @@ describe('roadmap stats', () => {
       '六書彙編',
       '六書精蘊',
       '六書通',
+      '六書賦音義',
     ])
 
     const yupian = dictionaries.find(w => w.title === '大廣益會玉篇')
@@ -428,7 +429,8 @@ describe('roadmap stats', () => {
     expect(dicts.find(w => w.title === '孝經')).toBeUndefined()
     expect(STAGES.find(s => s.key === 'classics').works.find(w => w.title === '孝經').editions[0].edition).toBe('北宋刻本')
     expect(STAGES.find(s => s.key === 'collections').works.find(w => w.title === '范文正公集').editions[0].edition).toBe('北宋刻本')
-    expect(STAGES.find(s => s.key === 'miscellanies').works.find(w => w.title === '通典').editions[0].edition).toBe('北宋刻本')
+    expect(STAGES.find(s => s.key === 'miscellanies').works.find(w => w.title === '通典')).toBeUndefined()
+    expect(STAGES.find(s => s.key === 'histories').works.find(w => w.title === '通典').editions[0].edition).toBe('北宋刻本')
   })
 
   test('六書統 links NLC 03294 Commons scan (#1905) and Korean dictionaries 新字典 / 字典釋要 are listed (#1899)', () => {
