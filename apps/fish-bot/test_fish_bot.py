@@ -7235,6 +7235,16 @@ def test_cut_glyphs_runs_cli_caches_crops_posts_selected_and_blocks_cross_room(t
     assert "error" in blocked and "not posted in this room" in blocked["error"]
 
 
+def test_language_of_does_not_misfire_japanese_on_kana_handle_in_chinese():
+    forwarded = "[群聊的聊天记录]\n> クリス: 收录一下朝鲜光文会的《新字典》和《字典释要》好了"
+    assert fish_bot.language_of(forwarded) == "zh-Hans"
+    hant_with_handle = "まくぽり剛才在字形大圖譜發佈了一批新書與校對更新，大家快去看看"
+    assert fish_bot.language_of(hant_with_handle) == "zh-Hant"
+    assert fish_bot.language_of("こんにちは") == "ja"
+    assert fish_bot.language_of("日本語のテスト") == "ja"
+
+
+
 
 
 
