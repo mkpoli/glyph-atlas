@@ -543,6 +543,15 @@ export const STAGES = [
     { title: '中國化學會歐洲支會記錄', credit: 'MethylOrange', editions: [
       { edition: '清光緒三十四年（1908）印本（一冊）', holder: NLC, href: commons('NLC416-13jh009201-62277 中國化學會歐洲支會記錄.pdf'), credit: '玄晖allen', status: 'planned' }] },
   ] },
+  { key: 'histories', works: [
+    { title: '三國志', by: '陳壽撰、裴松之注', volumes: '65卷', desc: '西晉陳壽撰紀傳體史書，記魏、蜀、吳三國史事，南朝宋裴松之作注，為「前四史」之一。', credit: 'Syzygy', editions: [
+      { edition: '明南京國子監《二十一史》本（南監本）', holder: '', credit: 'Syzygy', brief: '嘉靖以後以宋元舊版修補印行，後經馮夢禎在南京國子監任內校刊。', sources: ['#1882 (Syzygy)'], status: 'planned' },
+      { edition: '明萬曆間北京國子監刻本（北監本）', holder: '', credit: 'Syzygy', sources: ['#1882 (Syzygy)'], status: 'planned' },
+      { edition: '明毛氏汲古閣刻《十七史》本', holder: '', credit: 'Syzygy', sources: ['#1882 (Syzygy)'], status: 'planned' },
+      { edition: '清乾隆四年（1739）武英殿刻《二十四史》本（殿本）', holder: '', credit: 'Syzygy', brief: '據北監本校刻，並附考證。', sources: ['#1882 (Syzygy)'], status: 'planned' },
+      { edition: '清同治間金陵書局活字本', holder: '', credit: 'Syzygy', brief: '清末官辦書局本，據南監馮夢禎本排印。', sources: ['#1882 (Syzygy)'], status: 'planned' },
+      { edition: '清五省官書局合刻《二十四史》本（江南書局刻）', holder: '', credit: 'Syzygy', brief: '清末官辦書局本，底本為汲古閣本。', sources: ['#1882 (Syzygy)'], status: 'planned' }] },
+  ] },
   { key: 'gazetteers', works: [] },
 ]
 

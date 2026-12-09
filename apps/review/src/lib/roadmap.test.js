@@ -370,6 +370,14 @@ describe('roadmap stats', () => {
     expect(STAGES.find(s => s.key === 'miscellanies').works.some(w => w.title === '解観左券')).toBe(true)
   })
 
+  test('the 三國志 history sample (#1882) lists the Ming/Qing official and Jiguge editions', () => {
+    const sanguozhi = STAGES.find(s => s.key === 'histories').works.find(w => w.title === '三國志')
+    const editions = sanguozhi.editions.map(e => e.edition)
+    for (const label of ['南監本', '北監本', '汲古閣刻《十七史》本', '武英殿', '金陵書局', '五省官書局'])
+      expect(editions.some(e => e.includes(label))).toBe(true)
+    expect(sanguozhi.editions.every(e => e.status === 'planned' && e.sources[0] === '#1882 (Syzygy)')).toBe(true)
+  })
+
   test('2026-12-09 evening roadmap batch (#1877, #1879, #1880, #1885, #1887, #1892) is present', () => {
     const dicts = STAGES.find(s => s.key === 'dictionaries').works
     const erya = dicts.find(w => w.title === '爾雅').editions
