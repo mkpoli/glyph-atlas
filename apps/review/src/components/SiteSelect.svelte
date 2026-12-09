@@ -1,15 +1,20 @@
 <script>
-  // The logo as a select of the input sites, with a line on to the gallery of writing-system projects.
+  // The logo as a select of ecosystem sites, with a line on to the gallery of writing-system projects.
   import { t, locale, localize } from '$lib/i18n.svelte.js'
+  import { RARE_SITE, rareLocale } from '$lib/rareLink.js'
 
   let { children } = $props()
 
-  const SITES = [
+  const rareHref = $derived(`${RARE_SITE}/${rareLocale(locale())}`)
+  const failsHref = $derived(`https://writing-fails.mkpo.li/${rareLocale(locale()) === 'en' ? '' : `${rareLocale(locale())}/`}`)
+  const sites = $derived([
+    { name: 'Rare Character Compendium', href: rareHref, logo: '/sites/rare-compendium.svg' },
+    { name: 'Writing Fails', href: failsHref, logo: '/sites/writing-fails.svg' },
     { name: 'Tangut Input', href: 'https://tangut.mkpo.li/', logo: '/sites/tangut-input.svg' },
     { name: 'Jurchen Input', href: 'https://jurchen.mkpo.li/', logo: '/sites/jurchen-input.svg' },
     { name: 'Han Input', href: 'https://han.mkpo.li/', logo: '/sites/han-input.svg' },
     { name: 'IDS Workshop', href: 'https://ids.mkpo.li/', logo: '/sites/ids-workshop.svg' },
-  ]
+  ])
   // The gallery has pages in these languages; each other locale goes to the closest one, and the rest to the English root.
   const GALLERY = { ja: 'ja/', 'ja-x-classical': 'ja/', 'zh-Hans': 'zh-Hans/', 'zh-Hant': 'zh-Hant/', lzh: 'zh-Hant/', 'vi-Hani': 'zh-Hant/', ko: 'ko/', 'ko-Kore': 'ko/' }
   const more = $derived(`https://moji.mkpo.li/${GALLERY[locale()] ?? ''}`)
@@ -80,7 +85,7 @@
         {@render symbol()}<span>{t('app.name')}</span>
         <svg class="site-tick" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5"/></svg>
       </a>
-      {#each SITES as site (site.href)}
+      {#each sites as site (site.href)}
         <a role="menuitem" tabindex="-1" href={site.href} onclick={() => hide()}><img src={site.logo} alt="" width="28" height="28" /><span>{site.name}</span></a>
       {/each}
       <a class="site-more" role="menuitem" tabindex="-1" href={more} onclick={() => hide()}><span>{t('app.sites.more')}</span><span class="site-out" aria-hidden="true">↗</span></a>
