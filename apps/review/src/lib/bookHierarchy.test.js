@@ -6,6 +6,7 @@ import {
   classifyBookCorpus,
   classifyBookGenre,
   findWorkLabel,
+  findWorkNode,
   genreLabelKey,
   groupBookHierarchy,
   groupGenreHierarchy,
@@ -234,6 +235,17 @@ describe('bookHierarchy', () => {
     expect(workReviewed({ total: 8, checked: 7, pending: 1 })).toBe(false)
     // Nothing collected yet is not reviewed, even with nothing left.
     expect(workReviewed({ total: 5 })).toBe(false)
+    // Aggregated book/edition nodes carry summed reviewed/left counts.
+    const genres = groupGenreHierarchy([
+      { id: 'zzt:1', title: '正字通子集（白鹿書院刊本）', count: 100, checked: 100, pending: 0 },
+      { id: 'zzt:2', title: '正字通丑集（白鹿書院刊本）', count: 120, checked: 40, flagged: 10, pending: 70 },
+    ])
+    const book = genres[0].books[0]
+    const ver = book.versions[0]
+    expect(workProgress(ver)).toEqual({ reviewed: 150, left: 70 })
+    expect(workProgress(book)).toEqual({ reviewed: 150, left: 70 })
+    expect(workReviewed(ver)).toBe(false)
+    expect(findWorkNode(genres, book.filterKey)).toBe(book)
   })
 
   it('finds the volumes before and after one within its edition', () => {
