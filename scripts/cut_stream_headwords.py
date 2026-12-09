@@ -1049,11 +1049,38 @@ def main() -> int:
                 for r in rows_grid
             )
             good = best_cost <= COST
+            recovered_count = 0
+            if good:
+                init_pairs, _ = tape.solve(slots, page, alike, h_best * page.pitch, r_best * page.pitch)
+                recovered = tape.recover_gaps(
+                    big, page, slots, init_pairs, anchors, classifier.features,
+                    h_best * page.pitch, r_best * page.pitch,
+                )
+                if recovered:
+                    recovered_count = len(recovered)
+                    aligned_idx = set(init_pairs.values())
+                    kept_idx = [
+                        ci for ci, (_, _, cb) in enumerate(page.candidates)
+                        if ci in aligned_idx or not any(tape._overlap_ratio(cb, rb) > 0.35 for _, _, rb in recovered)
+                    ]
+                    new_feats = [classifier.features(big.crop((b.x, b.y, b.x + b.w, b.y + b.h))) for _, _, b in recovered]
+                    new_flags = detect_gloss_candidates(big, recovered)
+                    merged = [
+                        (page.candidates[ci], crops[ci], gloss_flags[ci]) for ci in kept_idx
+                    ] + [
+                        (cand, feat, flag) for cand, feat, flag in zip(recovered, new_feats, new_flags)
+                    ]
+                    merged.sort(key=lambda item: item[0][0])
+                    page.candidates = [item[0] for item in merged]
+                    crops = np.stack([item[1] for item in merged])
+                    gloss_flags = [item[2] for item in merged]
+                    alike = apply_gloss_penalty(tape.similarity(slots, crops, anchors), gloss_flags)
+                    best_cost = tape.solve(slots, page, alike, h_best * page.pitch, r_best * page.pitch)[1] / len(slots)
             found.append({
                 "leaf": leaf, "side": side, "url": url, "canvas": canvas, "size": image.size,
                 "start": raw_s, "end": raw_e, "slice": (s, e), "chain": chain_len, "chain_score": round(chain_score, 2),
                 "cost": float(best_cost), "head": h_best, "row": r_best, "page": page, "crops": crops, "slots": slots, "alike": alike,
-                "gloss_flags": gloss_flags,
+                "gloss_flags": gloss_flags, "recovered": recovered_count,
                 "good": good,
             })
             if good:
@@ -1063,7 +1090,7 @@ def main() -> int:
                 misses += 1
             print(json.dumps({
                 "leaf": leaf, "side": side, "span": [raw_s, raw_e], "chain": chain_len,
-                "cost": round(best_cost, 2), "good": good,
+                "cost": round(best_cost, 2), "recovered": recovered_count, "good": good,
             }), flush=True)
 
     if args.mode == "sparse":
@@ -1164,7 +1191,7 @@ def main() -> int:
     report = []
 
     for k, f in enumerate(found):
-        row = {key: f[key] for key in ("leaf", "side", "skipped", "start", "end", "chain", "chain_score", "cost") if key in f}
+        row = {key: f[key] for key in ("leaf", "side", "skipped", "start", "end", "chain", "chain_score", "cost", "recovered") if key in f}
         if k in in_order:
             row["kept"] = 0
             if args.mode == "sparse":
