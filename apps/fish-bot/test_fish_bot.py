@@ -2241,7 +2241,7 @@ def test_a_called_turn_looks_something_up_before_it_answers(tmp_path, monkeypatc
                     bot_user_id=USER, lookup=lookup, on_step=lambda: steps.append(1))
     assert act.say == ("It is a script.",) and steps == [1] and web.queries == ["Tangut script"]
     assert [tool["name"] for tool in bodies[0]["tools"]] == [
-        "web_search", "read_page", "read_pdf", "characters", "unicode", "ids_lookup", "search_chat", "user_identity", "render_diagram", "work_overview", "site_state", "recall",
+        "web_search", "read_page", "read_pdf", "characters", "unicode", "ids_lookup", "search_chat", "chat_overview", "user_identity", "render_diagram", "work_overview", "site_state", "recall",
     ]
     assert bodies[1]["previous_interaction_id"] == "v1_r1"
     assert bodies[1]["input"][0]["type"] == "function_result"
@@ -6938,6 +6938,93 @@ def test_submit_roadmap_iiif_accepts_qq_file_and_room_mxc(tmp_path, monkeypatch)
     lookup.here = "!other:example"
     blocked = lookup.run("submit_roadmap_iiif", {"url": mxc, "title": "blocked"})
     assert "error" in blocked and "not posted in this room" in blocked["error"]
+def test_recent_chat_overview_spans_24h_and_orders_rooms(tmp_path):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    now = fish_bot.now_ms()
+    store.set_room("!zh:example", "中文", "")
+    store.set_room("!dev:example", "開發", "")
+    store.set_display_name("!zh:example", "@alice:example", "千千結")
+    store.set_display_name("!zh:example", "@bob:example", "玄暉")
+    store.set_display_name("!dev:example", "@dev:example", "まくぽり")
+
+    # Old message (30h ago) should be excluded
+    store.add_event("$old", "!zh:example", "@alice:example", now - 30 * 3_600_000, "三十小時前的舊話題", "m.text", backfilled=False)
+
+    # 24 messages spanning the last 24 hours in !zh:example
+    for i in range(24):
+        ts = now - (23 - i) * 3_600_000 + 60_000
+        if i == 0:
+            body = "今天凌晨討論了《說文解字攷異》的版本線索 https://example.org/shuowen"
+        elif i == 12:
+            body = "下午提交了《洪武正韻》與《續方言疏證》的整理進度 #1842"
+        elif i == 23:
+            body = "晚上補上了高麗諺解本和《五音韻譜》的路線圖條目"
+        elif i % 3 == 0:
+            body = "收到，大肥魚去查一下，馬上回來～ 🐳"
+        else:
+            body = "嗯"
+        sender = "@alice:example" if i % 2 == 0 else "@bob:example"
+        store.add_event(f"$zh{i}", "!zh:example", sender, ts, body, "m.text", backfilled=False)
+
+    # 3 recent messages in !dev:example
+    for j in range(3):
+        store.add_event(f"$dev{j}", "!dev:example", "@dev:example", now - (3 - j) * 3_600_000,
+                        f"發佈了新版字形瀏覽與快速校對更新 #{j + 1}", "m.text", backfilled=False)
+
+    # Episode inside 24h window
+    store.db.execute(
+        "INSERT INTO episodes(room_id, start_ts, end_ts, people, summary, created_at) VALUES(?,?,?,?,?,?)",
+        ("!zh:example", now - 10 * 3_600_000, now - 8 * 3_600_000, "千千結、玄暉",
+         "大家討論了說文解字攷異與續方言疏證的版本來源", now - 8 * 3_600_000),
+    )
+    store.db.commit()
+
+    overview = store.recent_chat_overview(
+        ["!zh:example", "!dev:example"], hours=24, current_room="!dev:example", per_room_limit=6,
+    )
+    assert overview["total_messages"] == 27
+    assert overview["active_rooms"] == 2
+    # Current room (!dev:example) comes first even though !zh:example has more messages
+    assert [r["room"] for r in overview["rooms"]] == ["開發", "中文"]
+
+    zh = overview["rooms"][1]
+    assert zh["message_count"] == 24
+    assert zh["participant_count"] == 2
+    assert set(zh["top_participants"]) == {"千千結", "玄暉"}
+    assert len(zh["episodes"]) == 1
+    assert "說文解字攷異" in zh["episodes"][0]["summary"]
+    bodies = [h["body"] for h in zh["highlights"]]
+    assert any("《說文解字攷異》" in b for b in bodies)
+    assert any("《洪武正韻》" in b for b in bodies)
+    assert any("《五音韻譜》" in b for b in bodies)
+    assert not any("三十小時前" in b for b in bodies)
+
+
+def test_lookup_chat_overview_is_free_and_respects_all_rooms_flag(tmp_path):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    now = fish_bot.now_ms()
+    store.set_room("!zh:example", "中文", "")
+    store.set_room("!dev:example", "開發", "")
+    store.add_event("$z1", "!zh:example", "@u1:example", now - 1_000_000, "中文群今天討論方言疏證", "m.text", backfilled=False)
+    store.add_event("$d1", "!dev:example", "@u2:example", now - 500_000, "開發群今天上線新功能", "m.text", backfilled=False)
+
+    lookup = fish_bot.Lookup(
+        FakeGemini(), None, store, owner="mkpoli",
+        rooms=lambda: {"!zh:example", "!dev:example"},
+    )
+    lookup.here = "!zh:example"
+
+    assert "chat_overview" in fish_bot.DEEPSEEK_FREE_TOOLS
+    assert any(spec["name"] == "chat_overview" for spec in lookup.specs())
+
+    both = lookup.run("chat_overview", {"hours": 24})
+    assert both["total_messages"] == 2
+    assert [r["room"] for r in both["rooms"]] == ["中文", "開發"]
+    assert lookup._used == []  # Local SQLite read does not consume hourly external lookup budget
+
+    single = lookup.run("chat_overview", {"hours": 24, "all_rooms": False})
+    assert single["total_messages"] == 1
+    assert [r["room"] for r in single["rooms"]] == ["中文"]
 
 
 
