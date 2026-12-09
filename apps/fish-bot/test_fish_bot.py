@@ -6957,6 +6957,18 @@ def test_submit_roadmap_iiif_accepts_qq_file_and_room_mxc(tmp_path, monkeypatch)
     lookup.here = "!other:example"
     blocked = lookup.run("submit_roadmap_iiif", {"url": mxc, "title": "blocked"})
     assert "error" in blocked and "not posted in this room" in blocked["error"]
+
+    # Multi-volume works combine extra_urls into one Roadmap entry note instead of creating N rows.
+    lookup.here = "!zh:example"
+    r3 = lookup.run("submit_roadmap_iiif", {
+        "url": "https://dl.ndl.go.jp/pid/3438233",
+        "extra_urls": ["https://dl.ndl.go.jp/pid/3438234", "https://dl.ndl.go.jp/pid/3438235"],
+        "title": "色葉字類抄（黑川本）",
+        "note": "三卷本",
+    })
+    assert r3["ok"] is True
+    assert "Additional volumes (3 total):" in calls[-1][1]["note"]
+    assert "3438235" in calls[-1][1]["note"]
 def test_recent_chat_overview_spans_24h_and_orders_rooms(tmp_path):
     store = fish_bot.Store(tmp_path / "chat.sqlite3")
     now = fish_bot.now_ms()
