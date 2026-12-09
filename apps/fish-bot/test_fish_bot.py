@@ -6520,6 +6520,29 @@ def test_deepseek_act_nudges_on_non_json_prose_reply(tmp_path):
     assert act.say == ("查到了！",)
 
 
+def test_long_multi_url_message_is_not_truncated_in_chat_context_or_search(tmp_path):
+    urls = [f"https://example.org/iiif/volume-{i:04d}/manifest.json" for i in range(1119, 1149)]
+    long_body = "\n".join(urls)
+    assert len(long_body) > 1500
+
+    row = message_row(long_body, sender="@allen:example", ts=1000)
+    chat_payload = json.loads(fish_bot.format_chat("中文", "", [row], {"@allen:example": "玄晖allen"},
+                                                   task="called", trigger=0, bot_user_id=USER))
+    assert "volume-1148" in chat_payload["messages"][0]["body"]
+
+    ctx_payload = json.loads(fish_bot.format_context("中文", "", [row], {"@allen:example": "玄晖allen"},
+                                                     fish_bot.Call("issue", "file"), []))
+    assert "volume-1148" in ctx_payload["messages"][0]["body"]
+
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    store.add_event("$u30", "!zh:example", "@allen:example", 1000, long_body, "m.text", backfilled=False)
+    lookup = fish_bot.Lookup(FakeGemini(), None, store, owner="mkpoli")
+    lookup.here = "!zh:example"
+    found = lookup.run("search_chat", {"query": "volume-1119", "limit": 5})
+    assert "volume-1148" in found["messages"][0]["body"]
+
+
+
 
 
 
