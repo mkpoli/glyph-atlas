@@ -8,9 +8,10 @@
   import AwardBadgeIcon from '$components/AwardBadgeIcon.svelte'
   import DailyTasksCard from '$components/DailyTasksCard.svelte'
   const session = useSession()
-  const KINDS = ['all', 'reviews', 'written_forms', 'form_decisions', 'claims', 'rulings', 'documents']
+  const KINDS = ['all', 'reviews', 'written_forms', 'form_decisions', 'claims', 'rulings', 'documents', 'streak']
   let kind = $state('all'), items = $state([]), mine = $state(null), loading = $state(true), error = $state('')
   const initial = name => [...(name || '?')][0].toUpperCase()
+  const formatTotal = (count, selected = kind) => t(selected === 'streak' ? 'ranking.streak' : 'ranking.total', { count })
 
   function readKind() {
     const raw = page.url.searchParams.get('kind')
@@ -76,7 +77,7 @@
           <small>{t('ranking.me.unranked')}</small>
         {/if}
       </span>
-      <span class="ranking-total">{t('ranking.total', { count: mine.total })}</span>
+      <span class="ranking-total" class:streak-total={kind === 'streak' && mine.total > 0}>{#if kind === 'streak' && mine.total > 0}<span aria-hidden="true">🔥</span> {/if}{formatTotal(mine.total, kind)}</span>
     </div>
   {/if}
 
@@ -90,10 +91,19 @@
           <span class="ranking-place">{number(row.place)}</span>
           <span class="avatar ranking-avatar" class:unnamed={row.anonymous} aria-hidden="true">{#if row.image}<img src={row.image} alt="" loading="lazy" referrerpolicy="no-referrer" />{:else}{row.anonymous ? '?' : initial(row.name)}{/if}</span>
           <span class="ranking-who">
-            {#if row.anonymous}<span>{t('ranking.anonymous')}</span>{#if row.name}<small>{row.name}</small>{/if}{:else}<span class="ranking-name-row"><span>{row.name}</span>{#if row.badge}<span class="ranking-badge"><AwardBadgeIcon badge={row.badge} size={14} /><span>{t(`awards.badge.${row.badge}`)}</span></span>{/if}</span>{/if}
+            {#if row.anonymous}
+              <span class="ranking-name-row"><span>{t('ranking.anonymous')}</span>{#if kind !== 'streak' && row.streak > 0}<span class="ranking-streak" title={t('ranking.streak', { count: row.streak })} aria-label={t('ranking.streak', { count: row.streak })}><span aria-hidden="true">🔥</span><span>{number(row.streak)}</span></span>{/if}</span>
+              {#if row.name}<small>{row.name}</small>{/if}
+            {:else}
+              <span class="ranking-name-row">
+                <span>{row.name}</span>
+                {#if row.badge}<span class="ranking-badge"><AwardBadgeIcon badge={row.badge} size={14} /><span>{t(`awards.badge.${row.badge}`)}</span></span>{/if}
+                {#if kind !== 'streak' && row.streak > 0}<span class="ranking-streak" title={t('ranking.streak', { count: row.streak })} aria-label={t('ranking.streak', { count: row.streak })}><span aria-hidden="true">🔥</span><span>{number(row.streak)}</span></span>{/if}
+              </span>
+            {/if}
           </span>
           {#if row.user}<a class="quiet-link ranking-history" href={localize('/history') + '?user=' + encodeURIComponent(row.user)}>{t('nav.history')} ↗</a>{/if}
-          <span class="ranking-total">{t('ranking.total', { count: row.total })}</span>
+          <span class="ranking-total" class:streak-total={kind === 'streak'}>{#if kind === 'streak'}<span aria-hidden="true">🔥</span> {/if}{formatTotal(row.total, kind)}</span>
         </li>
       {/each}
     </ol>
@@ -124,10 +134,12 @@
   .podium .ranking-avatar { box-shadow: 0 0 0 2px var(--medal, var(--accent-light)); }
   .ranking-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .ranking-who > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ranking-name-row { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+  .ranking-name-row { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; min-width: 0; }
   .ranking-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; padding: 2px 7px 2px 4px; border-radius: 999px; border: 1px solid var(--accent-light); background: var(--accent-hover); color: var(--accent); font-weight: 500; white-space: nowrap; flex-shrink: 0; }
+  .ranking-streak { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; padding: 2px 7px; border-radius: 999px; background: color-mix(in srgb, #e07020 14%, transparent); color: light-dark(#c45100, #f5a25d); border: 1px solid color-mix(in srgb, #e07020 35%, transparent); white-space: nowrap; flex-shrink: 0; }
   .ranking-who small { font-size: 10px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
   .ranking-history { font-size: 11px; white-space: nowrap; }
   .ranking-total { flex: 0 0 auto; font-variant-numeric: tabular-nums; font-weight: 500; }
+  .ranking-total.streak-total { color: light-dark(#c45100, #f5a25d); }
   @media (max-width: 700px) { .ranking-history { display: none; } .ranking-list li { gap: 10px; } }
 </style>
