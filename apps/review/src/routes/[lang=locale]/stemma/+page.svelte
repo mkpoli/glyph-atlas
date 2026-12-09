@@ -23,6 +23,9 @@
   let pairB = $state(1)
   let cbLevel = $state('work')
   let cbAlgo = $state('upgma_idf')
+  // Live crop metadata hydrated from `/atlas/characters/<id>` so redrawn/recut crops reflect fixes immediately.
+  let liveCrops = $state({})
+  const liveRequested = new Set()
 
   const edMap = $derived(data ? Object.fromEntries(data.stage1.editions.map(e => [e.id, e])) : {})
   const workMap = $derived(data ? Object.fromEntries(data.stage1.works.map(w => [w.id, w])) : {})
@@ -93,6 +96,63 @@
     const [a, b] = pairOrdered
     return wVis.pair_diffs[`${edIds[a]}|${edIds[b]}`] ?? null
   })
+
+  $effect(() => {
+    if (activeTab !== 'editions' || !pairDiff) return
+    const ids = []
+    for (const grp of [pairDiff.divergent, pairDiff.similar]) {
+      for (const item of grp ?? []) {
+        if (item.crop_a && !liveRequested.has(item.crop_a)) ids.push(item.crop_a)
+        if (item.crop_b && !liveRequested.has(item.crop_b)) ids.push(item.crop_b)
+      }
+    }
+    if (!ids.length) return
+    for (const id of ids) liveRequested.add(id)
+    let cursor = 0
+    const workers = Array.from({ length: Math.min(6, ids.length) }, async () => {
+      while (cursor < ids.length) {
+        const id = ids[cursor++]
+        try {
+          const res = await fetch(`/atlas/characters/${encodeURIComponent(id)}`, {
+            headers: { accept: 'application/json' },
+          })
+          if (!res.ok) continue
+          liveCrops[id] = await res.json()
+        } catch {}
+      }
+    })
+    void Promise.all(workers)
+  })
+
+  function liveCropView(pid, fallbackImg) {
+    const live = pid ? liveCrops[pid] : null
+    const checked = live?.state === 'checked'
+    if (live?.revision > 0 && live.context_image && live.context_box && live.box) {
+      const c = live.context_box
+      const b = live.box
+      if (
+        c.w > 0 && c.h > 0 && b.w > 0 && b.h > 0 &&
+        b.x >= c.x && b.y >= c.y &&
+        b.x + b.w <= c.x + c.w && b.y + b.h <= c.y + c.h
+      ) {
+        const rx = (b.x - c.x) / c.w
+        const ry = (b.y - c.y) / c.h
+        const rw = b.w / c.w
+        const rh = b.h / c.h
+        const aspect = b.w / b.h
+        const wrapW = aspect >= 1 ? 100 : aspect * 100
+        const wrapH = aspect >= 1 ? 100 / aspect : 100
+        return {
+          mode: 'window',
+          src: live.context_image,
+          checked,
+          wrapStyle: `width:${wrapW.toFixed(2)}%;height:${wrapH.toFixed(2)}%`,
+          imgStyle: `width:${(100 / rw).toFixed(2)}%;height:${(100 / rh).toFixed(2)}%;left:${((-rx / rw) * 100).toFixed(2)}%;top:${((-ry / rh) * 100).toFixed(2)}%`,
+        }
+      }
+    }
+    return { mode: 'image', src: live?.image || fallbackImg, checked }
+  }
 
   function syncUrl() {
     try {
@@ -601,6 +661,8 @@
           <p class="overline" style="margin:10px 0 8px;">差異最大字頭 · Most Visually Divergent (click glyph to open crop &amp; page scan)</p>
           <div class="diff-grid">
             {#each pairDiff.divergent as item}
+              {@const viewA = liveCropView(item.crop_a, item.img_a)}
+              {@const viewB = liveCropView(item.crop_b, item.img_b)}
               <div class="diff-card">
                 <div class="top">
                   <a class="ch" href={charHref(item.char)} title={`所有「${item.char}」字形`}>{item.char}</a>
@@ -608,15 +670,23 @@
                 </div>
                 <div class="imgs">
                   <a class="img-box" href={cropHref(item.crop_a)} title={`檢視 #${a + 1} ${edMap[edIds[a]]?.label}「${item.char}」切圖與書影・修正`}>
-                    <img class="glyph-image" src={item.img_a} alt={`${item.char} #${a + 1}`} loading="lazy" />
+                    {#if viewA.mode === 'window'}
+                      <span class="crop-win" style={viewA.wrapStyle}><img class="glyph-image crop-win-img" src={viewA.src} alt={`${item.char} #${a + 1}`} style={viewA.imgStyle} loading="lazy" /></span>
+                    {:else}
+                      <img class="glyph-image" src={viewA.src} alt={`${item.char} #${a + 1}`} loading="lazy" />
+                    {/if}
                   </a>
                   <a class="img-box" href={cropHref(item.crop_b)} title={`檢視 #${b + 1} ${edMap[edIds[b]]?.label}「${item.char}」切圖與書影・修正`}>
-                    <img class="glyph-image" src={item.img_b} alt={`${item.char} #${b + 1}`} loading="lazy" />
+                    {#if viewB.mode === 'window'}
+                      <span class="crop-win" style={viewB.wrapStyle}><img class="glyph-image crop-win-img" src={viewB.src} alt={`${item.char} #${b + 1}`} style={viewB.imgStyle} loading="lazy" /></span>
+                    {:else}
+                      <img class="glyph-image" src={viewB.src} alt={`${item.char} #${b + 1}`} loading="lazy" />
+                    {/if}
                   </a>
                 </div>
                 <div class="lbls">
-                  <a href={cropHref(item.crop_a)}>#{a + 1} ↗</a>
-                  <a href={cropHref(item.crop_b)}>#{b + 1} ↗</a>
+                  <a href={cropHref(item.crop_a)}>#{a + 1}{#if viewA.checked} <span class="chk" title="Checked / fixed">✓</span>{/if} ↗</a>
+                  <a href={cropHref(item.crop_b)}>#{b + 1}{#if viewB.checked} <span class="chk" title="Checked / fixed">✓</span>{/if} ↗</a>
                 </div>
               </div>
             {/each}
@@ -625,6 +695,8 @@
           <p class="overline" style="margin:18px 0 8px;">字形最相近字頭 · Most Visually Identical</p>
           <div class="diff-grid">
             {#each pairDiff.similar as item}
+              {@const viewA = liveCropView(item.crop_a, item.img_a)}
+              {@const viewB = liveCropView(item.crop_b, item.img_b)}
               <div class="diff-card">
                 <div class="top">
                   <a class="ch" href={charHref(item.char)} title={`所有「${item.char}」字形`}>{item.char}</a>
@@ -632,15 +704,23 @@
                 </div>
                 <div class="imgs">
                   <a class="img-box" href={cropHref(item.crop_a)} title={`檢視 #${a + 1} ${edMap[edIds[a]]?.label}「${item.char}」切圖與書影・修正`}>
-                    <img class="glyph-image" src={item.img_a} alt={`${item.char} #${a + 1}`} loading="lazy" />
+                    {#if viewA.mode === 'window'}
+                      <span class="crop-win" style={viewA.wrapStyle}><img class="glyph-image crop-win-img" src={viewA.src} alt={`${item.char} #${a + 1}`} style={viewA.imgStyle} loading="lazy" /></span>
+                    {:else}
+                      <img class="glyph-image" src={viewA.src} alt={`${item.char} #${a + 1}`} loading="lazy" />
+                    {/if}
                   </a>
                   <a class="img-box" href={cropHref(item.crop_b)} title={`檢視 #${b + 1} ${edMap[edIds[b]]?.label}「${item.char}」切圖與書影・修正`}>
-                    <img class="glyph-image" src={item.img_b} alt={`${item.char} #${b + 1}`} loading="lazy" />
+                    {#if viewB.mode === 'window'}
+                      <span class="crop-win" style={viewB.wrapStyle}><img class="glyph-image crop-win-img" src={viewB.src} alt={`${item.char} #${b + 1}`} style={viewB.imgStyle} loading="lazy" /></span>
+                    {:else}
+                      <img class="glyph-image" src={viewB.src} alt={`${item.char} #${b + 1}`} loading="lazy" />
+                    {/if}
                   </a>
                 </div>
                 <div class="lbls">
-                  <a href={cropHref(item.crop_a)}>#{a + 1} ↗</a>
-                  <a href={cropHref(item.crop_b)}>#{b + 1} ↗</a>
+                  <a href={cropHref(item.crop_a)}>#{a + 1}{#if viewA.checked} <span class="chk" title="Checked / fixed">✓</span>{/if} ↗</a>
+                  <a href={cropHref(item.crop_b)}>#{b + 1}{#if viewB.checked} <span class="chk" title="Checked / fixed">✓</span>{/if} ↗</a>
                 </div>
               </div>
             {/each}
@@ -1127,6 +1207,8 @@
   }
   .diff-card .img-box:hover { border-color: var(--accent); transform: scale(1.03); }
   .diff-card img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+  .crop-win { position: relative; display: block; overflow: hidden; }
+  .diff-card img.crop-win-img { position: absolute; max-width: none; max-height: none; object-fit: fill; }
   .diff-card .lbls {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -1137,6 +1219,7 @@
     text-align: center;
   }
   .diff-card .lbls a:hover { color: var(--accent); }
+  .chk { color: var(--good); font-weight: 700; }
   .legend {
     display: flex;
     gap: 16px;
