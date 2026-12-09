@@ -102,6 +102,40 @@ describe('roadmap stats', () => {
     expect(tianyige.creditUser).toBe('u-allen')
   })
 
+  test('mergeSubmissions deduplicates backfilled static roadmap:// entries by stage, title, and edition', () => {
+    const histories = STAGES.find(s => s.key === 'histories')
+    const sgz = histories.works.find(w => w.title === '三國志')
+    const beforeEditions = sgz.editions.length
+    const merged = mergeSubmissions(STAGES, [
+      {
+        id: 'static-histories-0-0',
+        manifest_url: 'roadmap://histories/0/0',
+        canonical_url: 'roadmap://histories/0/0',
+        source_url: null,
+        title: '三國志',
+        edition: sgz.editions[0].edition,
+        stage: 'histories',
+        status: 'planned',
+        credit: { user: 'u-syz', name: 'Syzygy', image: null, anonymous: false },
+      },
+      {
+        id: 'static-dictionaries-5',
+        manifest_url: 'roadmap://dictionaries/5',
+        canonical_url: 'roadmap://dictionaries/5',
+        source_url: null,
+        title: '番漢合時掌中珠',
+        edition: null,
+        stage: 'dictionaries',
+        status: 'planned',
+        credit: { user: null, name: 'Misura', image: null, anonymous: false },
+      },
+    ])
+    const mergedSgz = merged.find(s => s.key === 'histories').works.find(w => w.title === '三國志')
+    expect(mergedSgz.editions.length).toBe(beforeEditions)
+    const mergedDict = merged.find(s => s.key === 'dictionaries')
+    expect(mergedDict.works.filter(w => w.title === '番漢合時掌中珠').length).toBe(1)
+  })
+
   test('credits match attested proposals only', () => {
     const dictionaries = STAGES.find(s => s.key === 'dictionaries').works
     const qqjTitles = dictionaries.filter(w => w.credit === '千千结').map(w => w.title)

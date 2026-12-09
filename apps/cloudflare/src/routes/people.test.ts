@@ -115,6 +115,7 @@ const dating = { kind: 'copied', start: 1700, end: 1710, precision: 'decade', qu
 
 function newDatabases() {
   const atlas = withUndo(migrated('migrations-atlas')), accounts = migrated('migrations-accounts');
+  atlas.exec('DELETE FROM roadmap_submissions');
   const user = accounts.prepare(`INSERT INTO "user"(id,name,email,emailVerified,image,createdAt,updatedAt,isAnonymous,role) VALUES(?,?,?,1,?,?,?,?,?)`);
   for (const u of users) user.run(u.id, u.name, u.email, u.image, u.created, u.created, u.anonymous, u.role);
   const actorId = new Map(actors.map((a, i) => [a.key, i + 1]));
@@ -393,7 +394,7 @@ describe('the ranking', () => {
     expect((await rankingRows(env, 'all')).map(r => [r.place, r.name, r.total])).toEqual([[1, 'anon-00aa11', 3], [2, null, 1]]);
     expect(await rankingMe(env, 'u1', 'all')).toEqual({
       kind: 'all', place: 1, total: 6,
-      reviews: 4, written_forms: 0, form_decisions: 1, claims: 1, rulings: 0, all_total: 6,
+      reviews: 4, written_forms: 0, form_decisions: 1, claims: 1, rulings: 0, documents: 0, all_total: 6,
       hidden: true,
     });
     expect(await rankingMe(env, 'u1', 'written_forms')).toMatchObject({ kind: 'written_forms', place: null, total: 0, hidden: true });

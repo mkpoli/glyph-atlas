@@ -241,11 +241,32 @@ export async function userDailyTasks(env: Env, userId: string, nowMs = Date.now(
   let todayForms = 0;
   let todayClaims = 0;
 
+  const sinceMs = nowMs - WINDOW_DAYS * DAY_MS;
+  const sinceIso = new Date(sinceMs).toISOString();
+
+  const [pageCropRes, docRes] = await env.ATLAS.batch([
+    env.ATLAS.prepare(
+      'SELECT created_at AS at FROM page_crops WHERE user=? AND active=1 AND created_at>=?',
+    ).bind(userId, sinceMs),
+    env.ATLAS.prepare(
+      `SELECT created_at AS at FROM roadmap_submissions WHERE submitted_by=? AND status<>'rejected' AND created_at>=?`,
+    ).bind(userId, sinceIso),
+  ]);
+  for (const row of pageCropRes.results as { at: number }[]) {
+    const day = localDateKey(row.at, tz);
+    if (!day) continue;
+    activeDates.add(day);
+    if (day === today) todayReviews++;
+  }
+  for (const row of docRes.results as { at: string }[]) {
+    const day = localDateKey(row.at, tz);
+    if (!day) continue;
+    activeDates.add(day);
+  }
+
   if (actorRows.length) {
     const actorIds = actorRows.map(r => r.id);
     const actorKeys = actorRows.map(r => r.key);
-    const sinceMs = nowMs - WINDOW_DAYS * DAY_MS;
-    const sinceIso = new Date(sinceMs).toISOString();
 
     const [subRes, formRes, claimRes, actionRes] = await env.ATLAS.batch([
       env.ATLAS.prepare(
