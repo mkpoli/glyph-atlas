@@ -6520,6 +6520,72 @@ def test_deepseek_act_nudges_on_non_json_prose_reply(tmp_path):
     assert act.say == ("查到了！",)
 
 
+def test_cut_glyphs_runs_cli_caches_crops_posts_selected_and_blocks_cross_room(tmp_path, monkeypatch):
+    fake_bin = tmp_path / "glyph-cutter"
+    fake_bin.write_text("#!/bin/sh\n", encoding="utf-8")
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    mxc = "mxc://glyphatlas.org/page2_scan"
+    store.add_event("$img1", "!zh:example", "@ngwu:example", 1000, "page2.png", "m.image", backfilled=False, media=mxc)
+    png_1x1 = (
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+        b"\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc```\x00\x00\x00\x04\x00\x01"
+        b"\xf6\x178U\x00\x00\x00\x00IEND\xaeB`\x82"
+    )
+
+    class FakeMatrix:
+        def download(self, uri: str) -> bytes:
+            return png_1x1
+
+    calls: list[list[str]] = []
+
+    def fake_run(cmd, **kw):
+        calls.append(list(cmd))
+        out_dir = fish_bot.Path(cmd[cmd.index("--out") + 1])
+        crop_dir = out_dir / "crops" / "input" / "p0001"
+        crop_dir.mkdir(parents=True, exist_ok=True)
+        (crop_dir / "0001.png").write_bytes(png_1x1)
+        (crop_dir / "0002.png").write_bytes(png_1x1)
+        rows = [
+            {"mode": "page", "page": 1, "page_size": [1000, 2000], "index": 1,
+             "box": [100, 200, 80, 100], "probability": 0.99, "file": "crops/input/p0001/0001.png"},
+            {"mode": "page", "page": 1, "page_size": [1000, 2000], "index": 2,
+             "box": [100, 320, 80, 100], "probability": 0.97, "file": "crops/input/p0001/0002.png"},
+        ]
+        (out_dir / "manifest.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+        return type("P", (), {"returncode": 0, "stdout": "2 crops\n", "stderr": ""})()
+
+    monkeypatch.setattr(fish_bot.subprocess, "run", fake_run)
+
+    lookup = fish_bot.Lookup(
+        FakeGemini(), None, store, owner="mkpoli", matrix=FakeMatrix(),
+        glyph_cutter_bin=str(fake_bin), glyph_cutter_device="cpu",
+    )
+    lookup.here = "!zh:example"
+    assert "cut_glyphs" in fish_bot.DEEPSEEK_FREE_TOOLS
+    assert any(spec["name"] == "cut_glyphs" for spec in lookup.specs())
+
+    res1 = lookup.run("cut_glyphs", {"source": mxc, "reading": "rtl", "index": 2})
+    assert res1["total_crops"] == 2
+    assert res1["width"] == 1000 and res1["height"] == 2000
+    assert res1["selected"]["index"] == 2
+    assert res1["selected"]["marks"] == [[0.1, 0.16, 0.08, 0.05]]
+    assert res1["crop_posted"] is True
+    assert len(lookup.pending_images) == 1
+    assert lookup.pending_images[0][2] == "glyph-crop-2.png"
+
+    # Second call for index 1 hits cache without re-running glyph-cutter
+    res2 = lookup.run("cut_glyphs", {"source": mxc, "reading": "rtl", "index": 1})
+    assert res2["selected"]["index"] == 1
+    assert res2["selected"]["marks"] == [[0.1, 0.1, 0.08, 0.05]]
+    assert len(calls) == 1
+
+    # Cross-room access is blocked even when cached
+    lookup.here = "!other:example"
+    blocked = lookup.run("cut_glyphs", {"source": mxc, "reading": "rtl", "index": 1})
+    assert "error" in blocked and "not posted in this room" in blocked["error"]
+
+
+
 
 
 
