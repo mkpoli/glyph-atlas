@@ -294,7 +294,7 @@ export const STAGES = [
     { title: '六書故', by: '戴侗', volumes: '33卷', desc: '宋末元初戴侗撰，依九類（數、天文、地理、人、動物、植物、工事、雜、疑）重編《說文》並參引鐘鼎古文。', editions: [
       { edition: '六書故三十三卷刻本', holder: NLC, href: commons('NLC892-412004000220-141165 六書故 六書通釋 第1冊.pdf'), status: 'planned' }] },
     { title: '六書統', by: '楊桓', volumes: '20卷', desc: '元大德間楊桓撰，依六書分類統攝古文、大篆、小篆字形。', credit: '千千结', editions: [
-      { edition: '元至大元年（1308）江浙行省儒學刻元明遞修本（善本書號03294）', holder: NLC, credit: '玄晖allen', brief: '國圖中華古籍資源庫著錄元刻元明遞修本。', sources: ['#1855 (玄晖allen)'], status: 'planned' },
+      { edition: '元至大元年（1308）江浙行省儒學刻元明遞修本（善本書號03294，十六冊）', holder: NLC, href: commons('NLC892-412004000216-117813 六書統 第1冊.pdf'), credit: '玄晖allen', brief: '國圖中華古籍資源庫著錄元刻元明遞修本。', sources: ['#1855 (玄晖allen)', '#1905 (玄晖allen)'], status: 'planned' },
       { edition: '元至大元年（1308）江浙行省儒學刻元明遞修本（二十卷）', holder: '南京圖書館', href: commons('NJlib-0112127-0001_六書統二十卷.pdf'), credit: '玄晖allen', brief: '與國圖藏本同屬至大刻元明遞修本，可據補缺葉。', sources: ['#1892 (玄晖allen)'], status: 'planned' }] },
     { title: '六書正譌', by: '周伯琦', volumes: '5卷', desc: '元至正十一年（1351）周伯琦撰，按平上去入韻次以小篆正定俗體訛字。', credit: '千千结', editions: [
       { edition: '明崇禎七年（1634）胡正言十竹齋刻本（五卷，胡正言篆刻）', holder: '', credit: '千千结', brief: '胡正言十竹齋篆刻本；另存元至正十五年（1355）平江郡守高德基刊本及內閣文庫藏本。', sources: ['#1855 (千千结, Syzygy)'], status: 'planned' },

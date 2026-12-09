@@ -391,4 +391,13 @@ describe('roadmap stats', () => {
     expect(STAGES.find(s => s.key === 'collections').works.find(w => w.title === '范文正公集').editions[0].edition).toBe('北宋刻本')
     expect(STAGES.find(s => s.key === 'miscellanies').works.find(w => w.title === '通典').editions[0].edition).toBe('北宋刻本')
   })
+
+  test('六書統 links the NLC 03294 copy to its Commons scan and keeps the Nanjing copy separate (#1905)', () => {
+    const editions = STAGES.find(s => s.key === 'dictionaries').works.find(w => w.title === '六書統').editions
+    const nlc = editions.filter(e => e.edition.includes('03294'))
+    expect(nlc).toHaveLength(1)
+    expect(nlc[0].holder).toBe('中國國家圖書館')
+    expect(nlc[0].href).toBe('https://commons.wikimedia.org/wiki/File:' + encodeURIComponent('NLC892-412004000216-117813_六書統_第1冊.pdf'))
+    expect(editions.filter(e => e.holder === '南京圖書館')).toHaveLength(1)
+  })
 })
