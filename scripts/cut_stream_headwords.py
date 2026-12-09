@@ -1470,7 +1470,22 @@ def main() -> int:
     args.output.mkdir(parents=True, exist_ok=True)
     command = " ".join(["scripts/cut_stream_headwords.py", *sys.argv[1:]])
     order = sorted(documents, key=lambda v: (len(v), v))
-    tables.write(args.output / "documents.parquet", [documents[v] for v in order], Document)
+    from glyph_atlas import cutter_meta
+
+    stream_features = ["gloss-penalty", "recover-gaps"]
+    if args.layout:
+        stream_features.extend(["paper-sheet", "gutter"])
+    stamped_docs = cutter_meta.stamp_documents(
+        [documents[v] for v in order],
+        cutter_meta.build_cutter_meta(
+            "cut_stream_headwords",
+            segmentation=SEGMENTATION,
+            layout=args.layout,
+            features=stream_features,
+            extra={"mode": args.mode, "reader": args.reader},
+        ),
+    )
+    tables.write(args.output / "documents.parquet", stamped_docs, Document)
     tables.write(args.output / "pages.parquet", [pages[leaf] for leaf in sorted(pages)], Page)
     tables.write(args.output / "lines.parquet", lines, Line)
     tables.write(args.output / "units.parquet", units, Unit, command=command)

@@ -36,7 +36,7 @@ from glyph_cutter.schema import Box as CutterBox
 from glyph_cutter.schema import Detection, PageLayout
 from PIL import Image
 
-from glyph_atlas import layout_profile, tables
+from glyph_atlas import cutter_meta, layout_profile, tables
 from glyph_atlas.schema import Box, Document, Licence, Line, Page, ReviewState, Rights, Script, Unit
 
 PROPOSER = "glyph-cutter-gapfill-v1"
@@ -478,7 +478,16 @@ def main(argv: list[str] | None = None) -> int:
             )
 
     args.output.mkdir(parents=True, exist_ok=True)
-    tables.write(args.output / "documents.parquet", list(docs_by_id.values()), Document)
+    stamped_docs = cutter_meta.stamp_documents(
+        list(docs_by_id.values()),
+        cutter_meta.build_cutter_meta(
+            "fill_honkoku_gaps",
+            segmentation=PROPOSER,
+            layout=True,
+            features=("paper-sheet", "gutter", "nonchar-chroma", "line-support"),
+        ),
+    )
+    tables.write(args.output / "documents.parquet", stamped_docs, Document)
     tables.write(args.output / "pages.parquet", out_pages, Page)
     tables.write(args.output / "lines.parquet", out_lines, Line)
     tables.write(args.output / "units.parquet", out_units, Unit)
