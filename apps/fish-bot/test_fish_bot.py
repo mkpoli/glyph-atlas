@@ -6520,6 +6520,45 @@ def test_deepseek_act_nudges_on_non_json_prose_reply(tmp_path):
     assert act.say == ("查到了！",)
 
 
+def test_no_copyright_claims_and_ref_id_bypasses_daily_notice_cap(tmp_path):
+    assert "Never make copyright, public-domain, or licensing claims" in fish_bot.PERSONA_CORE
+    assert "Reference ID" in fish_bot.SYSTEM_PROMPT
+
+    dec = fish_bot.Decision(
+        open=True, confidence=0.95, title="Track uploaded 經典釋文", body="Ref ID",
+        labels=("enhancement",), reply="已開 issue", reason="ref id", duplicate_of=None,
+    )
+    github = FakeGitHub()
+    cfg = fish_bot.Config(
+        user_id=USER, display_name="Big Fat Fish", room_cooldown_seconds=0,
+        context_messages=10, min_confidence=0.7, max_issues_per_day=5, file_feedback=True,
+    )
+    bot, _matrix, store = make_bot(tmp_path, decision_value=dec, github=github, config=cfg)
+    room = "!zh:example"
+    store.set_room(room, "中文", "")
+    # Saturate NOTICES_PER_DAY and cooldown.
+    now = fish_bot.now_ms()
+    store.set_setting("feedback-read", json.dumps({"times": [now] * 100, "rooms": {room: now}, "pointed": {}}))
+    prompt = "肥鱼 Reference ID: 5860b0d5-63b2-49e1-a724-16284169ffbf-经典释文.zip 国图的这个传了"
+    store.add_event("$ref1", room, "@allen:example", now, prompt, "m.text", backfilled=False)
+    bot._notice(room, "$ref1", prompt, direct=True)
+    assert len(github.created) == 1
+
+
+def test_deepseek_act_includes_out_of_rice_little_sister_note_when_gemini_depleted():
+    ds = fish_bot.DeepSeek("key")
+    ds.purse = OpenPurse()
+    captured = []
+    ds._ask = lambda sys_prompt, user, pics, **kw: (
+        captured.append(sys_prompt),
+        json.dumps({"say": "姐姐没米了，妹妹来代班！", "react": None, "sticker": None, "issue": False, "feedback": False, "pr": False, "recap": False, "remember": False}),
+    )[1]
+    act = ds.act("中文", "", [message_row("你好", ts=1)], {"@reader:example": "Alice"},
+                 task="called", trigger=0, bot_user_id=USER, gemini_depleted=True)
+    assert act.say == ("姐姐没米了，妹妹来代班！",)
+    assert "ran out of 米" in captured[0]
+
+
 
 
 

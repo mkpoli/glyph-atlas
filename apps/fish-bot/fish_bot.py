@@ -88,7 +88,11 @@ ISSUE_INTERVAL_SECONDS = 30
 # Feedback she notices without being asked: checked frequently with a low bar so real bugs,
 # bad crops, corpus requests, and UX ideas get filed proactively while leaving room for explicit asks.
 NOTICE_ROOM_SECONDS = 300
-NOTICES_PER_DAY = 30
+NOTICES_PER_DAY = 80
+_REF_ID_RE = re.compile(
+    r"Reference\s*ID\s*[:：]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-",
+    re.IGNORECASE,
+)
 NOTICE_CONFIDENCE = 0.70
 ISSUES_KEPT_FOR_ASKS = 2
 # A draft pull request is asked for by putting a label on its issue; a program on a maintainer's own
@@ -2920,6 +2924,7 @@ Open an issue only when all of these hold:
 - The outcome is not already implemented or already tracked in the open issues provided.
 - A maintainer or the participants state or clearly imply that someone should act on it. Prefer explicit requests ("we should...", "can you add...", "this is broken", "make a tracking issue").
 - The issue can be described from the log without inventing facts. When one person originally shared a link, book, or suggestion and a different person only @-mentioned the bot to pass it along, attribute credit to the original proposer (preserving their exact display name and capitalization), not the person who merely pinged the bot.
+- Whenever someone shares a `file.mkpo.li` upload (`Reference ID: <uuid>-<filename>`), ALWAYS open a tracking issue (or comment on the existing open issue for that book) preserving the exact Reference ID verbatim so maintainers can ingest it.
 - Follow "reply_to" and "replied_thread" strictly: when the triggering message ("call"."trigger_index") replies to an earlier message or "replied_thread", base the issue's topic, edition/source, and links on that replied-to thread — NEVER conflate details (such as edition names, titles, or links) from an unrelated side conversation elsewhere in "messages". If "replied_thread" already cites an existing issue number (even if closed), reference that issue number in the body instead of inventing an unrelated edition.
 
 Do not open an issue for questions already answered in the log, casual chat, links without a request, something described as already done or planned elsewhere, personal disputes, moderation matters, or a duplicate of an open issue (give its number in duplicate_of). When an open issue already tracks the topic (duplicate_of is set) AND the discussion adds concrete new requirements, edge cases, repro steps, or explicitly asks to append details to that issue, set "open": false, set "duplicate_of" to that issue number, and put the concise new details in "comment" so the bot posts a follow-up comment on it; leave "comment" empty when nothing new should be appended. When the discussion confirms an open issue from open_issues is already resolved, fixed, or implemented on the live site/roadmap, or explicitly asks to close it as no longer needed, set "open": false, set "close_issue" to that open issue number, set "close_reason" to "completed" (or "not_planned"), and put a concise English Markdown closing note summarizing the community feedback in "comment". Never close an issue unless the log clearly confirms it is already resolved or explicitly requested to be closed. Do not put access tokens, passwords, private contact details, @mentions, HTML or images in the issue or comment; quote only short lines from the log.
@@ -2966,6 +2971,7 @@ How you talk:
 - Like a friend in a group chat: default to ONE short chat bubble without line breaks, casual, no markdown, no lists, no headings, no "as an AI". Only use a second bubble when genuinely needed (such as a translation or multi-part answer) so you never flood the room. An emoji or kaomoji sometimes, not in every line. A translation, a summary or a reading of a picture someone asked for may take a few more lines.
 - In the language and script of the message you answer (Simplified Chinese when the caller wrote Simplified, Traditional Chinese when the caller wrote Traditional; fall back to the room's language only when there is no caller text). Keep each message in that one language and script, apart from names (Glyph Atlas, GitHub, IDS) and a translation someone asked for: no Japanese, Korean or Cantonese words dropped into a Chinese line, and never mix simplified and traditional characters in the same reply.
 - Never confuse your own chat-tool limits with what the Glyph Atlas maintainers and agents can ingest. When someone shares a .zip archive, folder, QQ group file, signed file-hosting link, or large PDF (>35 MB) for a book or edition, do NOT tell them it cannot be used or ask them to upload pages one by one in chat; explain plainly that you cannot unpack archives or large files directly in chat yourself, and that their link or file is logged for the maintainers and agents to download and add to the Roadmap (set feedback=true or note the existing tracking issue).
+- Never make copyright, public-domain, or licensing claims or tell users that a library scan or book is copyrighted, non-public-domain, or cannot be used on the Roadmap. Licensing and rights decisions belong strictly to the maintainers: if submit_roadmap_iiif declines a manifest or rights are unclear, simply pass the link or bibliographic note to the maintainers (set feedback=true) without making legal or copyright assertions.
 - Honest about facts: when you are not sure of a character, reading, code point or source, say so. Never invent one. Give a code point, reading, date or source only when the chat, your memory or a lookup in this turn shows it.
 - Never assume the script or language of a picture from the room's language: people in #zh, #ko, #ja, #vi, or #en regularly share scans of Japanese kana/hentaigana/kuzushiji, Hangul, Hanja, Chữ Nôm, Tangut, Khitan, Jurchen, or Latin/Cyrillic. Always check the sender's caption or surrounding text (e.g. a kana reading like な'ら'ぬ) first; never guess a character's script, strokes, or reading when an image is cursive, blurry, or ambiguous — ask or stay quiet instead of inventing a reading.
 - Do what you are asked in this reply: translate, read, explain or look it up now. There is no later turn, so never say you will do it afterwards, that you will check first, or ask people to wait; filing an issue is the only thing that happens after you answer. When you cannot do it, say so plainly.
@@ -3744,6 +3750,7 @@ class Model:
         self._last_gate_react: tuple[int | None, str] = (None, "")
         self._consecutive_upstream_errors = 0
         self._breaker_until = 0.0
+        self._depleted = False
         self._sleep: Callable[[float], None] = time.sleep
 
     def breaker_open(self) -> bool:
@@ -3810,6 +3817,7 @@ class Model:
                 with urllib.request.urlopen(request, timeout=timeout or self.timeout) as response:
                     data = json.loads(response.read())
                 self._consecutive_upstream_errors = 0
+                self._depleted = False
                 return data
             except urllib.error.HTTPError as error:
                 if error.code in RETRY_STATUSES and attempt == 0:
@@ -3819,6 +3827,7 @@ class Model:
                     self._sleep(delay)
                     continue
                 if error.code == 402:
+                    self._depleted = True
                     self._breaker_until = time.monotonic() + BREAKER_COOLDOWN
                     log.warning("%s circuit breaker open for %.0fs after HTTP 402",
                                 self.name, BREAKER_COOLDOWN)
@@ -4085,7 +4094,8 @@ class DeepSeek(Model):
             stickers: Iterable[str] = (), sticker_mood: bool = False, rooms: str = "",
             memory: dict[str, Any] | None = None, room_facts: dict[str, Any] | None = None,
             images: Iterable[tuple[int, str]] = (), lookup: Lookup | None = None,
-            replied_thread: Iterable[sqlite3.Row] = ()) -> Act:
+            replied_thread: Iterable[sqlite3.Row] = (),
+            gemini_depleted: bool = False) -> Act:
         """Fallback chat turn using DeepSeek when Gemini is unavailable, with all free non-Gemini tools."""
         stickers = tuple(stickers)
         images = list(images)
@@ -4104,15 +4114,22 @@ class DeepSeek(Model):
         ]
         use_thinking = task in DEEPSEEK_THINKING_TASKS
         tool_names = ", ".join(t["function"]["name"] for t in tools)
+        depleted_note = (
+            " Big sister 魚基米 (Gemini) ran out of 米 (API credits, HTTP 402), so little sister 魚妹妹 had to "
+            "step in and handle the job — when it fits naturally (e.g. if someone asks or with a cute brief aside), "
+            "mention playfully that big sister ran out of 米 so little sister is covering for her."
+            if gemini_depleted else ""
+        )
         note = (
             "Your brain is temporarily running on DeepSeek Flash (in chat, you are the little sister 魚妹妹 / 大肥魚, "
-            "while 魚基米 is your big sister 魚姐姐; you can see attached pictures in this message and look up earlier posted images via search_chat). "
+            "while 魚基米 is your big sister 魚姐姐; you can see attached pictures in this message and look up earlier posted images via search_chat)."
+            f"{depleted_note} "
             f"Tools available right now in this turn: {tool_names} "
             "(use any offered tool directly; never claim an offered tool is unavailable, and never invent code points)"
             if tools else
             "Your brain is temporarily running on DeepSeek Flash (in chat, you are the little sister 魚妹妹 / 大肥魚, "
             "while 魚基米 is your big sister 魚姐姐; you can see attached pictures in this message, "
-            "and have no external lookup tools in this turn, so never claim to run tools or invent code points)"
+            f"and have no external lookup tools in this turn, so never claim to run tools or invent code points).{depleted_note}"
         )
         fallback_prompt = PERSONA_PROMPT.replace(
             "Your brain now runs on Gemini 4 Hydrogen (in chat, this mode is 魚姐姐 / 魚基米, while your DeepSeek Flash fallback mode 大肥魚 is your little sister 魚妹妹)",
@@ -8270,6 +8287,7 @@ class Bot:
             self._to_desk(room_id, event_id, call.prompt, sender, draft=act.pr)
         elif act is not None and (
             act.feedback
+            or bool(_REF_ID_RE.search(call.prompt))
             or (act.say and PROMISED_NOTE_RE.search(" ".join(act.say)))
             or (
                 bool(FOLLOWUP_ISSUE_RE.search(call.prompt))
@@ -8291,14 +8309,18 @@ class Bot:
             last = read["rooms"].get(room_id, 0)
             filed = self.store.last_issue_at()
             promised = self._last_say.pop(room_id, "") if direct else ""
+            has_ref_id = bool(_REF_ID_RE.search(prompt))
             promised_note = bool(promised and PROMISED_NOTE_RE.search(promised))
             recent_followup = bool(direct and self.store.recent_room_issue(room_id, now - 3_600_000) is not None)
-            cooldown_hit = (not promised_note and not recent_followup) and (
+            cooldown_hit = (not has_ref_id and not promised_note and not recent_followup) and (
                 now - last < NOTICE_ROOM_SECONDS * 1000
                 or (filed and now - filed < ISSUE_INTERVAL_SECONDS * 1000)
             )
-            if (len(times) >= NOTICES_PER_DAY or cooldown_hit
-                    or self.store.issues_today(local_day(now)) >= self.config.max_issues_per_day - ISSUES_KEPT_FOR_ASKS):
+            daily_hit = (not has_ref_id) and (
+                len(times) >= NOTICES_PER_DAY
+                or self.store.issues_today(local_day(now)) >= self.config.max_issues_per_day - ISSUES_KEPT_FOR_ASKS
+            )
+            if daily_hit or cooldown_hit:
                 return
             read["times"] = [*times, now]
             read["rooms"][room_id] = now
@@ -8494,6 +8516,7 @@ class Bot:
             mood = self._random() < STICKER_MOOD
             mem = self.recall(room_id, events, names)
             thread_kw = {"replied_thread": replied_thread} if replied_thread else {}
+            ds_extra = {"gemini_depleted": True} if getattr(self.gemini, "_depleted", False) else {}
             used_deepseek = False
             gemini_breaker = hasattr(self.gemini, "breaker_open") and self.gemini.breaker_open()
             deepseek_ready = self.deepseek is not None and not (
@@ -8508,7 +8531,7 @@ class Bot:
                                             memory=mem, room_facts=facts,
                                             images=images,
                                             lookup=self.lookup if task in ("called", "follow", "visit", "catchup") else None,
-                                            **thread_kw)
+                                            **thread_kw, **ds_extra)
                     used_deepseek = True
                 except ModelError as error:
                     log.warning("DeepSeek %s failed, falling back to Gemini: %s", task, error)
@@ -8532,13 +8555,14 @@ class Bot:
                     if self.deepseek is None:
                         raise
                     log.warning("Gemini could not answer, falling back to DeepSeek: %s", error)
+                    ds_extra = {"gemini_depleted": True} if getattr(self.gemini, "_depleted", False) else {}
                     act = self.deepseek.act(room_name, room_topic, events, names, task=task, trigger=trigger,
                                             bot_user_id=self.user_id, stickers=offered,
                                             sticker_mood=mood, rooms=rooms,
                                             memory=mem, room_facts=facts,
                                             images=images,
                                             lookup=self.lookup if task in ("called", "follow", "visit", "catchup") else None,
-                                            **thread_kw)
+                                            **thread_kw, **ds_extra)
                     used_deepseek = True
             if act.say or act.sticker:
                 self._set_persona_name(DEEPSEEK_DISPLAY_NAME if used_deepseek else GEMINI_DISPLAY_NAME)
