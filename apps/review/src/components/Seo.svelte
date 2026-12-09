@@ -16,11 +16,17 @@
   const alternates = $derived(HREFLANG.some(locale => locale.tag === tag)
     ? HREFLANG.map(locale => ({ tag: locale.tag, href: page.url.origin + localize(path, locale.tag) })) : [])
   const DEFAULT_IMAGE = '/og-image.png'
+  const OG_PAGES = new Set(['/about', '/contact', '/datasets', '/hierarchy', '/ranking', '/roadmap', '/stemma', '/timeline'])
   const OG_LOCALE = { en: 'en_US', ja: 'ja_JP', 'zh-Hant': 'zh_TW', 'zh-Hans': 'zh_CN', ko: 'ko_KR', vi: 'vi_VN' }
   const ogLocale = $derived(OG_LOCALE[tag] ?? null)
   const ogAlternates = $derived(ogLocale ? HREFLANG.map(locale => OG_LOCALE[locale.tag]).filter(code => code && code !== ogLocale) : [])
-  const picture = $derived(new URL(image || DEFAULT_IMAGE, page.url.origin).href)
-  const isDefaultPicture = $derived(!image)
+  const pageCard = $derived(!image && OG_PAGES.has(path) ? `/og/${tag || 'en'}/${path.slice(1)}.jpg` : null)
+  const picture = $derived(new URL(image || pageCard || DEFAULT_IMAGE, page.url.origin).href)
+  const cardMeta = $derived(
+    pageCard ? { type: 'image/jpeg', width: '1200', height: '630', alt: title ? `${title} · ${site}` : site }
+      : !image ? { type: 'image/png', width: '1344', height: '756', alt: site }
+      : null,
+  )
   // A JSON-LD block is script text: `<` is escaped so no value can close the element.
   const ld = $derived(data ? JSON.stringify({ '@context': 'https://schema.org', ...data }).replaceAll('<', '\\u003c') : null)
 </script>
@@ -39,11 +45,11 @@
   <meta property="og:url" content={canonical} />
   {#if ogLocale}<meta property="og:locale" content={ogLocale} />{#each ogAlternates as altLocale (altLocale)}<meta property="og:locale:alternate" content={altLocale} />{/each}{/if}
   <meta property="og:image" content={picture} />
-  {#if isDefaultPicture}<meta property="og:image:type" content="image/png" /><meta property="og:image:width" content="1344" /><meta property="og:image:height" content="756" /><meta property="og:image:alt" content={site} />{/if}
+  {#if cardMeta}<meta property="og:image:type" content={cardMeta.type} /><meta property="og:image:width" content={cardMeta.width} /><meta property="og:image:height" content={cardMeta.height} /><meta property="og:image:alt" content={cardMeta.alt} />{/if}
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content={title || site} />
   <meta name="twitter:description" content={description} />
   <meta name="twitter:image" content={picture} />
-  {#if isDefaultPicture}<meta name="twitter:image:alt" content={site} />{/if}
+  {#if cardMeta}<meta name="twitter:image:alt" content={cardMeta.alt} />{/if}
   {#if ld}{@html `<script type="application/ld+json">${ld}</script>`}{/if}
 </svelte:head>
