@@ -6864,6 +6864,25 @@ def test_clear_deferred_for_sender_drops_superseded_calls_only_for_that_sender(t
     assert cleared == ["$c1"]
     remaining = [str(r["event_id"]) for r in store.deferred("!zh:example", 10)]
     assert remaining == ["$c2"]
+
+
+def test_read_pdf_pdftoppm_timeout_returns_graceful_result_instead_of_crashing(tmp_path, monkeypatch):
+    import subprocess
+
+    class FakeResp:
+        def __init__(self, url: str, body: bytes):
+            self._url = url
+            self._body = body
+
+        def geturl(self):
+            return self._url
+
+        def read(self, n=-1):
+            return self._body if n < 0 else self._body[:n]
+
+        def __enter__(self):
+            return self
+
         def __exit__(self, *a):
             return False
 

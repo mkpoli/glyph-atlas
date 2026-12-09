@@ -9760,7 +9760,7 @@ class Bot:
                 self._spoke_at[room_id] = time.monotonic()
             if act.say or act.sticker or sent_image:
                 self._listen(room_id, sender)
-            if act.say and task in ("called", "follow") and sender and trigger is not None and 0 <= trigger < len(events):
+            if act.say and task == "follow" and sender and trigger is not None and 0 <= trigger < len(events):
                 self.store.clear_deferred_for_sender(room_id, sender, before_ts=int(events[trigger]["ts"]))
             return act
         finally:
