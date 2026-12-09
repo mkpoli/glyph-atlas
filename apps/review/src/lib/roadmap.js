@@ -195,7 +195,7 @@ export const STAGES = [
       { edition: '歸雲別集本 清道光十三年（1833）寶善堂', holder: '清華大學圖書館', href: commons('CADAL01024820 歸雲別集·古俗字略.djvu'), status: 'planned' }] },
     { title: '合併字學篇韻便覽', by: '徐孝輯、張元善校刊', volumes: '10卷（附聲領率譜1卷）', desc: '明萬曆間成書的字韻合編工具書，上編字學篇海、下編韻學集韻。', credit: '千千结', editions: [
       { edition: '明萬曆三十四年（1606）永城張元善校刊本（《合併字學集韻》，臺圖藏原書 NCL-01151，國圖藏北平圖書館舊藏縮微膠片 CBM0512）', holder: '西北師範大學圖書館', href: commons('CADAL02046203 合併字學篇韻便覽（一）.djvu'), credit: 'Syzygy', brief: '國圖著錄作「明嘉靖間」者實為北平圖書館舊藏同本縮微膠片，原書今藏臺圖，與西北師大藏本同屬1606年張元善刻本。', sources: ['#1826 (Syzygy)'], status: 'planned' },
-      { edition: '朝鮮宣祖四十一年（1608）木板重刊本（《合併字學集篇韻便覽》，含《集篇》《集韻》兩部，奎中4205-v.1-9，存9卷9冊）', holder: '서울대학교 규장각한국학연구원', credit: '千千结', brief: '奎章閣藏徐孝・張元善校刊重刻本，含《集篇》《集韻》兩部；原全10卷，今存9卷9冊（缺卷十及補遺），擬與1606年本並收對校。', sources: ['#1977 (千千结, 玄晖allen)'], status: 'planned' }] },
+      { edition: '朝鮮宣祖四十一年（1608）木板重刊本（《合併字學集篇》，奎中4205-v.1-9，存9卷9冊）', holder: '서울대학교 규장각한국학연구원', credit: '千千结', brief: '奎章閣藏徐孝・張元善校刊重刻本《合併字學集篇》；原全10卷，今存9卷9冊（缺卷十及補遺），擬與1606年本並收對校。', sources: ['#1977 (千千结, 玄晖allen)', '#1985 (玄晖allen)'], status: 'planned' }] },
     { title: '音韻正訛', by: '孫耀', volumes: '4卷', desc: '明代孫耀撰音韻正字之書，辨析字音與字形訛誤。', credit: '千千结', editions: [
       { edition: '明刊本（二冊）', holder: NAJ, href: naj(1071462), credit: '玄晖allen', status: 'planned' }] },
     { title: '書學正韻', by: '楊桓', volumes: '36卷', desc: '元代楊桓撰大型篆書韻書，以小篆、古文歸入韻部並釋其六書構造。', credit: '千千结', editions: [
