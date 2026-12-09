@@ -6277,10 +6277,10 @@ class Lookup:
         if self.allow_roadmap_submit and self.roadmap_endpoint and self.roadmap_token:
             tools.append(_tool(
                 "submit_roadmap_iiif",
-                "Preview and submit any IIIF manifest or library page "
-                "(NIJL Kokusho, NDL, Internet Archive, Gallica, Kyoto RMDA, etc.) directly to the glyphatlas.org Roadmap "
-                "with the requester's credit_name. Never blocks on copyright (maintainers handle licensing); skips duplicates.",
-                {"url": {"type": "string", "description": "https:// IIIF manifest URL or library landing page URL"},
+                "Preview and submit any IIIF manifest, library page (NIJL Kokusho, NDL, Internet Archive, Gallica, "
+                "Kyoto RMDA, etc.), QQ group file link (*.ftn.qq.com), Matrix mxc:// file, file.mkpo.li link, or direct PDF "
+                "URL directly to the glyphatlas.org Roadmap with the requester's credit_name. Never blocks on copyright (maintainers handle licensing); pass title for QQ/Matrix files.",
+                {"url": {"type": "string", "description": "https:// IIIF manifest, library page, QQ group file (*.ftn.qq.com), file.mkpo.li, direct PDF URL, or mxc:// URI from this room"},
                  "credit_name": {"type": "string", "description": "display name of the chat member who originally suggested or shared this document (preserve exact capitalization; do not credit someone who only pinged the bot)"},
                  "stage": {"type": "string", "enum": list(ROADMAP_STAGES),
                            "description": "roadmap category (default: dictionaries)"},
@@ -6703,8 +6703,10 @@ class Lookup:
                              title: str = "", note: str = "") -> dict[str, Any]:
         if not (self.allow_roadmap_submit and self.roadmap_endpoint and self.roadmap_token):
             raise ValueError("roadmap submission is not configured for this turn")
-        if not url.startswith("https://"):
-            raise ValueError("url must start with https://")
+        if not url.startswith(("https://", "mxc://")):
+            raise ValueError("url must start with https:// or mxc://")
+        if url.startswith("mxc://") and (not self.here or not self.store.room_has_media(self.here, url, msgtype="m.file")):
+            raise ValueError(f"file {url} was not posted in this room")
         if stage not in ROADMAP_STAGES:
             raise ValueError(f"stage must be one of {', '.join(ROADMAP_STAGES)}")
         roadmap_url = f"{self.roadmap_endpoint.rstrip('/')}/roadmap"

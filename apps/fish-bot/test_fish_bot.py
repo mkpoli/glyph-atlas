@@ -6899,6 +6899,45 @@ def test_clear_deferred_for_sender_drops_superseded_calls_only_for_that_sender(t
     assert "timed out" in res["render_error"]
     ppm_cmd = next(c for c in seen_cmds if c[0] == "pdftoppm")
     assert "-scale-to" in ppm_cmd and "1600" in ppm_cmd
+def test_submit_roadmap_iiif_accepts_qq_file_and_room_mxc(tmp_path, monkeypatch):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    mxc = "mxc://glyphatlas.org/tongwenbeikao"
+    store.add_event("$f1", "!zh:example", "@qq:example", 1000, "同文備攷.pdf", "m.file", backfilled=False, media=mxc)
+    calls: list[tuple[str, dict]] = []
+
+    def fake_post(endpoint, path, token, body):
+        calls.append((path, dict(body)))
+        if path.endswith("/preview"):
+            is_mxc = body["url"].startswith("mxc://")
+            return 200, {
+                "title": "Matrix Upload" if is_mxc else "QQ Group File",
+                "holder": "Matrix" if is_mxc else "QQ Group File",
+                "rights": None,
+                "page_count": 0,
+                "duplicate": None,
+            }
+        return 201, {"item": {"id": "sub-1", "title": body.get("title") or "ok", "manifest_url": body["url"]}}
+
+    monkeypatch.setattr(fish_bot, "_roadmap_post", fake_post)
+    lookup = fish_bot.Lookup(
+        FakeGemini(), None, store, owner="mkpoli",
+        roadmap_endpoint="https://glyphatlas.org", roadmap_token="tok",
+    )
+    lookup.allow_roadmap_submit = True
+    lookup.here = "!zh:example"
+
+    qq_url = "https://njc-download.ftn.qq.com/ftn_handler/30d7e89f1155"
+    r1 = lookup.run("submit_roadmap_iiif", {"url": qq_url, "title": "同文備攷（明嘉靖刻本）", "credit_name": "千千结"})
+    assert r1["ok"] is True
+    assert r1["item"]["manifest_url"] == qq_url
+
+    r2 = lookup.run("submit_roadmap_iiif", {"url": mxc, "title": "同文備攷（明嘉靖刻本）"})
+    assert r2["ok"] is True
+    assert r2["item"]["manifest_url"] == mxc
+
+    lookup.here = "!other:example"
+    blocked = lookup.run("submit_roadmap_iiif", {"url": mxc, "title": "blocked"})
+    assert "error" in blocked and "not posted in this room" in blocked["error"]
 
 
 
