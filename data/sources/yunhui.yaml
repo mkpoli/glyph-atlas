@@ -48,6 +48,7 @@ volumes:
 register: kanbun
 copies:
   - id: zhsy
+    lineage: yuan-recension
     of: 中國國家圖書館藏
     printing: 元刻本
     title: 古今韻會舉要 三十卷 元刻本（中華再造善本影印）
@@ -72,6 +73,7 @@ copies:
         kind: publication
         evidence: 中華再造善本著錄（Wikimedia Commons ZHSY000537）
   - id: ncl
+    lineage: yuan-recension
     of: 國家圖書館（臺北）藏
     printing: 明覆元刊本（二十二冊）
     title: 古今韻會舉要（明覆元刊本，國家圖書館藏）
@@ -118,6 +120,7 @@ copies:
         kind: publication
         evidence: 國家圖書館（臺北）善本古籍著錄（NCL-01113）
   - id: ncl-yuan
+    lineage: yuan-recension
     of: 國家圖書館（臺北）藏
     printing: 元刊本
     title: 古今韻會舉要（元刊本，國家圖書館藏）

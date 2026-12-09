@@ -48,6 +48,7 @@ volumes:
 register: kanbun
 copies:
   - id: yuan
+    lineage: yuansha
     of: 中國國家圖書館藏
     printing: 元延祐二年圓沙書院刻本
     title: 大廣益會玉篇 三十卷 元延祐二年（1315）圓沙書院刻本（中華再造善本影印）
@@ -254,6 +255,7 @@ copies:
         kind: publication
         evidence: https://commons.wikimedia.org/wiki/File:NCL-00970_大廣益會玉篇.pdf
   - id: ncl-yuansha
+    lineage: yuansha
     of: 國家圖書館（臺北）藏
     printing: 明宣德十年（1435）圓沙書院覆元泰定二年刊本（三十卷，八冊）
     title: 大廣益會玉篇 三十卷（明宣德十年圓沙書院覆元刊本，八冊）
