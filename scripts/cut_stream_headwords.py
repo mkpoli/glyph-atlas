@@ -524,6 +524,31 @@ def read_stream(kind: str, table: Path, edition: str | None = None) -> list[Stre
                     },
                 ))
         return out
+    if kind == "plain-list":
+        txt_file = next(table.glob("*.txt"), None) if table.is_dir() else table
+        if txt_file is None or not txt_file.is_file():
+            raise FileNotFoundError(f"no headword list under {table}")
+        out = []
+        seq = 0
+        for raw in txt_file.read_text(encoding="utf-8-sig").splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            seq += 1
+            char = "" if line == "□" else line
+            one = len(char) == 1
+            cp = ord(char) if one else 0
+            pua = (0xE000 <= cp <= 0xF8FF) or (0xF0000 <= cp <= 0xFFFFD) or (0x100000 <= cp <= 0x10FFFD)
+            encoded = one and not pua
+            out.append(StreamEntry(
+                entry_id=f"pl-{seq:05d}",
+                volume="1",
+                char=char,
+                gloss=40,
+                encoded=encoded,
+                meta={"entry_id": f"pl-{seq:05d}", "volume": "1", "seq": seq},
+            ))
+        return out
     raise SystemExit(f"unknown stream reader {kind!r}")
 
 
