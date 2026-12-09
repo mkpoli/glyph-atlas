@@ -47,14 +47,13 @@ export function restoreVotes(engines: { name: string }[] | null, found: StoredVo
   if (found?.context) out.context = { ...found.context, status: 'ready', basis: 'transcription',
     candidates: found.context.candidates.map(([text, offset, before, after]: Json[]) =>
       ({ text, engine: CONTEXT_ENGINE, offset, before, after })) };
-  if (found?.edition?.candidates?.length) {
-    out.edition = {
-      status: 'ready',
-      basis: 'same-lineage',
-      candidates: found.edition.candidates.map((c: Json) => Array.isArray(c)
+  if (Array.isArray(found?.edition?.candidates) && found.edition.candidates.length) {
+    const items = found.edition.candidates
+      .filter((c: Json) => Array.isArray(c) ? Boolean(c[0]) : Boolean(c && typeof c === 'object' && c.text))
+      .map((c: Json) => Array.isArray(c)
         ? { text: c[0], source_edition: c[1], source_crop_id: c[2], match_kind: c[3] ?? 'exact-anchor', engine: EDITION_ENGINE }
-        : { ...c, engine: c.engine ?? EDITION_ENGINE }),
-    };
+        : { ...c, engine: c.engine ?? EDITION_ENGINE });
+    if (items.length) out.edition = { status: 'ready', basis: 'same-lineage', candidates: items };
   }
   return out;
 }

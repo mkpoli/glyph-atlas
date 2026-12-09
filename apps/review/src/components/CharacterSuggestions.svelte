@@ -7,7 +7,7 @@
   import { similar } from '../lib/client.js'
   import { lookAlikeLabels } from '../lib/lookAlikes.js'
   import { arrange } from '../lib/suggestionOrder.js'
-  import { t } from '../lib/i18n.svelte.js'
+  import { t, localize } from '../lib/i18n.svelte.js'
   // What a wrong or joined crop holds: the characters the recognisers suggest, for a wrong one the
   // characters its look-alikes are filed under, any character detected on demand via han2ids, and
   // any other picked from the character search. A joined crop's characters are picked one after another, or typed as a
@@ -103,7 +103,7 @@
     {#if editionCandidates.length}
       <div class="edition-hints" role="group" aria-label={t('suggestions.edition.tag')}>
         <span class="edition-tag">{t('suggestions.edition.tag')}</span>
-        {#each editionCandidates as item (item.source_crop_id + ':' + item.text)}
+        {#each editionCandidates as item, i ((item.source_crop_id ?? '') + ':' + item.text + ':' + i)}
           <span class="edition-hint">
             {#if item.text !== label && (joined ? !isSingle(item.text) : isSingle(item.text))}
               <button type="button" class="edition-char" class:chosen={value === item.text} {disabled} aria-pressed={value === item.text}
@@ -113,7 +113,8 @@
             {/if}
             {#if item.source_edition}<span class="edition-source">{item.source_edition}</span>{/if}
             {#if item.source_crop_id}
-              <a class="edition-link" href={'/crop/' + encodeURIComponent(item.source_crop_id)} target="_blank" rel="noopener">{t('suggestions.edition.view')}</a>
+              <a class="edition-link" href={localize('/crop/' + encodeURIComponent(item.source_crop_id))} target="_blank" rel="noopener"
+                aria-label={`${t('suggestions.edition.view')} ${item.text}${item.source_edition ? ' (' + item.source_edition + ')' : ''}`}>{t('suggestions.edition.view')}</a>
             {/if}
           </span>
         {/each}
@@ -156,12 +157,12 @@
   .edition-hints{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 10px;font-size:12px;color:var(--muted)}
   .edition-tag{padding:1px 7px;border-radius:999px;background:var(--accent-light);color:var(--accent);font-size:11px;font-weight:600}
   .edition-hint{display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border:1px solid var(--line);border-radius:7px;background:var(--surface)}
-  .edition-char{font-size:16px;line-height:1.1;color:var(--ink);background:none;border:0;padding:1px 3px;border-radius:4px;cursor:pointer}
+  .edition-char{display:inline-flex;align-items:center;justify-content:center;min-width:24px;min-height:24px;font-size:16px;line-height:1.1;color:var(--ink);background:none;border:0;padding:1px 4px;border-radius:4px;cursor:pointer}
   .edition-char:hover:not(:disabled){color:var(--accent)}
   .edition-char.chosen{color:var(--accent);background:var(--accent-light)}
   .edition-char.static{cursor:default}
   .edition-source{font-size:11px;color:var(--muted)}
-  .edition-link{font-size:11px;color:var(--accent);text-decoration:none}
+  .edition-link{display:inline-flex;align-items:center;min-height:24px;padding:0 4px;font-size:11px;color:var(--accent);text-decoration:none}
   .edition-link:hover{text-decoration:underline}
   .suggestion-choice{display:flex;flex-direction:column;align-items:center;gap:4px}
   .suggestion-options{display:flex;flex-wrap:wrap;gap:8px}
