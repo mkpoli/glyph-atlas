@@ -5947,7 +5947,7 @@ class _PublicRedirectHandler(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-_IIIF_LINK_RE = re.compile(r"iiif|manifest|info\.json|mirador|viewer|\.pdf\b", re.IGNORECASE)
+_IIIF_LINK_RE = re.compile(r"iiif|manifest|info\.json|mirador|viewer|digital\.archives\.go\.jp/img/\d+|\.pdf\b", re.IGNORECASE)
 _INLINE_MANIFEST_RE = re.compile(r"https?://[^\s\"'<>\\]+?(?:manifest(?:\.json)?|iiif/[^\s\"'<>\\]+?\.json)", re.IGNORECASE)
 _ASSET_EXT_RE = re.compile(r"\.(?:css|js|png|jpe?g|gif|svg|ico|woff2?|ttf|eot)(?:[?#]|$)", re.IGNORECASE)
 

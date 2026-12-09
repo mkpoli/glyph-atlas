@@ -377,7 +377,14 @@ export async function createRoadmapSubmission(
   const edition = cleanOptionalText(input.edition, 300);
   const holder = cleanOptionalText(input.holder, 200) ?? preview.holder;
   const stage = parseStage(input.stage);
-  const note = cleanOptionalText(input.note, 1000);
+  const rawNote = cleanOptionalText(input.note, 1000);
+  let note = rawNote;
+  if (preview.volume_manifests && preview.volume_manifests.length > 1) {
+    const volSummary = `${preview.volume_manifests.length} volumes: ${preview.volume_manifests.join(', ')}`;
+    if (!note || !note.includes(preview.volume_manifests[0])) {
+      note = (note ? `${note}\n${volSummary}` : volSummary).slice(0, 1000);
+    }
+  }
   const creditName = userId === null ? cleanOptionalText(input.credit_name, 100) : null;
   const submittedBy = userId ?? (creditName ? await matchUserByDisplayName(env, creditName) : null);
   const id = crypto.randomUUID();
