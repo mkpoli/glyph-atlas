@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { STAGES, tally, detailedTally, editionStats, editionVolumes, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByVotes, filterStagesByStatus } from './roadmap.js'
+import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByVotes, filterStagesByStatus } from './roadmap.js'
 
 describe('roadmap stats', () => {
   test('Zihui Bu credits the linked Peking University copy and retains published counts', () => {
@@ -491,6 +491,25 @@ describe('roadmap stats', () => {
     expect(wagyokuhen.credit).toBe('千千结')
     expect(wagyokuhen.editions).toHaveLength(5)
     expect(wagyokuhen.editions.every(e => e.status === 'planned' && /^https:\/\//.test(e.href))).toBe(true)
+  })
+
+  test('groupStagesByDivision maps every stage into the 四部 hierarchy plus corpora (#1930)', () => {
+    const summary = detailedTally(STAGES)
+    const grouped = groupStagesByDivision(STAGES, summary)
+    expect(grouped.map(d => d.key)).toEqual(DIVISIONS.map(d => d.key))
+    expect(grouped.find(d => d.key === 'jing').stages.map(s => s.key)).toEqual(['dictionaries', 'classics'])
+    expect(grouped.find(d => d.key === 'shi').stages.map(s => s.key)).toEqual(['histories', 'gazetteers'])
+    expect(grouped.find(d => d.key === 'zi').stages.map(s => s.key)).toEqual(['calligraphy', 'technical', 'miscellanies'])
+    expect(grouped.find(d => d.key === 'ji').stages.map(s => s.key)).toEqual(['collections'])
+    expect(grouped.find(d => d.key === 'corpora').stages.map(s => s.key)).toEqual(['corpora'])
+    const totalWorks = grouped.reduce((acc, d) => acc + d.stats.works, 0)
+    expect(totalWorks).toBe(summary.works.total)
+    expect(grouped.find(d => d.key === 'jing').defaultOpen).toBe(true)
+    expect(grouped.find(d => d.key === 'zi').defaultOpen).toBe(false)
+    const found = filterStagesByQuery(STAGES, '孝經')
+    expect(found).toHaveLength(1)
+    expect(found[0].key).toBe('classics')
+    expect(filterStagesByQuery(STAGES, '不存在的書名xyz')).toHaveLength(0)
   })
 
   test('every non-calligraphy roadmap work has a concise bibliographic description', () => {
