@@ -48,15 +48,17 @@ export const STAGES = [
       { edition: '高山寺本（崇文叢書、1926–1927）', holder: NDL, book: '篆隷萬象名義', source: 'hdic-ktb', brief: '永久二年（1114）書写の高山寺蔵孤本（国宝）の影印。', status: 'published' }] },
     { title: '新撰字鏡', by: '昌住', lang: 'ja', volumes: '12巻', desc: '平安時代前期（寛平・昌泰年間）成立の部首別漢和辞書。万葉仮名による和訓と国字を多く収める。', credit: 'mkpoli', editions: [
       { edition: '天治本（六合館、1916）', holder: NDL, book: '新撰字鏡', source: 'hdic-tsj', brief: '天治元年（1124）写本の複製。完本に近い十二巻本系統。', status: 'published' }] },
-    { title: '古本節用集', lang: 'ja', desc: '室町中期成立のいろは引国語辞書群。イ部巻頭語の別により伊勢本・印度本・乾本の三系統に大別され、中世末期の漢字字体・仮名遣い・語彙の標準を伝える。', credit: 'mkpoli', editions: [
+    { title: '古本節用集（伊勢本）', lang: 'ja', desc: '室町中期成立のいろは引国語辞書群のうち、イ部巻頭語に「伊勢」を置く伊勢本系諸本。', credit: 'mkpoli', editions: [
       { edition: '文明本（室町中期写本，〔雑字類書〕，WA16-21）', holder: NDL, href: ndl(1286982), credit: '玄晖allen', brief: '伊勢本系最古層の大規模写本。国立国会図書館蔵（題簽『雑字類書』、589コマ）。呉音（墨）・漢音（朱）の音注を備える。', status: 'planned' },
       { edition: '饅頭屋本（室町末期・林宗二刊，WA6-71）', holder: NDL, href: ndl(2532120), brief: '伊勢本系古版本の代表。奈良の饅頭屋林宗二刊と伝える（105コマ）。', status: 'planned' },
       { edition: '天正十八年本（1590堺刊，岩崎文庫蔵本・貴重図書影本刊行会複製，1937）', holder: NDL, href: ndl(1185934), brief: '伊勢本系（堺本）の刊記ある最古期版本。岡田希雄解説・便利堂コロタイプ複製（上51コマ・下pid/1185942）。', status: 'planned' },
       { edition: '伊京集（室町末期写本，WA16-18）', holder: NDL, href: ndl(2540645), brief: '伊勢本系の古写本（72コマ，乱丁あり）。', status: 'planned' },
-      { edition: '室町末期写本（国立国会図書館蔵，WA16-22）', holder: NDL, href: ndl(2532232), brief: '伊勢本系に属する独自系統の古写本（124コマ）。', status: 'planned' },
+      { edition: '室町末期写本（国立国会図書館蔵，WA16-22）', holder: NDL, href: ndl(2532232), brief: '伊勢本系に属する独自系統の古写本（124コマ）。', status: 'planned' }] },
+    { title: '古本節用集（印度本）', lang: 'ja', desc: '室町中期成立のいろは引国語辞書群のうち、イ部巻頭語に「印度」を置く印度本系諸本。', credit: '小隹', editions: [
       { edition: '黒本本（尊経閣文庫蔵室町写本・尊経閣叢刊複製，1937）', holder: NDL, href: ndl(3439535), brief: '印度本系の代表古写本。前田育徳会尊経閣文庫蔵本の育徳財団コロタイプ複製（115コマ）。', status: 'planned' },
-      { edition: '易林本（慶長二年・1597刊，日本古典全集複製，1929）', holder: NDL, href: ndl(1112421), brief: '乾本系の代表版本。慶長二年易林跋刊本の複製で、近世節用集の祖となった（148コマ）。', status: 'planned' },
       { edition: '弘治二年本（1556写本・南葵文庫蔵）', holder: '東京大学総合図書館', href: 'https://da.dl.itc.u-tokyo.ac.jp/portal/assets/acc771a6-06c4-2429-4cfc-3906ad806a1b', aliases: ['https://da.dl.itc.u-tokyo.ac.jp/portal/repo/iiif/acc771a6-06c4-2429-4cfc-3906ad806a1b/manifest'], credit: '玄晖allen', brief: '印度本系（弘治二年本）の重要古写本。東京大学デジタルアーカイブズ公開。', status: 'planned' }] },
+    { title: '古本節用集（乾本）', lang: 'ja', desc: '室町末期成立のいろは引国語辞書群のうち、乾坤門から始まる乾本系諸本。近世節用集の祖となった。', credit: '小隹', editions: [
+      { edition: '易林本（慶長二年・1597刊，日本古典全集複製，1929）', holder: NDL, href: ndl(1112421), brief: '乾本系の代表版本。慶長二年易林跋刊本の複製で、近世節用集の祖となった（148コマ）。', status: 'planned' }] },
     { title: '色葉字類抄', by: '橘忠兼', lang: 'ja', volumes: '2巻／3巻', desc: '平安時代末期に橘忠兼が編纂したいろは引・意義分類併用の古辞書。前田本・黒川本の二大系統を伝える。', sources: ['#1961 (玄晖allen)'], credit: '玄晖allen', editions: [
       { edition: '前田本（尊経閣叢刊，上下二冊）', holder: NDL, href: ndl(1885583), aliases: [ndl(1885605)], credit: '玄晖allen', brief: '二巻本系統代表写本（上 pid/1885583・下 pid/1885605）。', sources: ['#1961 (玄晖allen)'], status: 'planned' },
       { edition: '黒川本（日本古典全集，全三冊）', holder: NDL, href: ndl(3438233), aliases: [ndl(3438234), ndl(3438235)], credit: '玄晖allen', brief: '三巻本系統代表写本（一〜三 pid/3438233–3438235）。', sources: ['#1961 (玄晖allen)'], status: 'planned' }] },

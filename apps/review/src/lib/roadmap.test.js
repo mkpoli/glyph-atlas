@@ -551,7 +551,7 @@ describe('roadmap stats', () => {
       credit: { name: '玄晖allen', image: null },
     }])
     const dicts = merged.find(s => s.key === 'dictionaries').works
-    expect(dicts.filter(w => w.title.includes('古本節用集'))).toHaveLength(1)
+    expect(dicts.filter(w => w.title.includes('古本節用集'))).toHaveLength(3)
     for (const title of ['番漢合時掌中珠', '玉堂釐正字義韻律海篇心鏡', '字韻合璧', '字林考逸', '說文解字注', '字典釋要']) {
       const work = dicts.find(w => w.title === title)
       expect(work?.editions.length).toBeGreaterThanOrEqual(1)
@@ -571,12 +571,15 @@ describe('roadmap stats', () => {
 
   test('古本節用集 lists verified NDL witnesses across 伊勢本, 印度本, and 乾本 lineages', () => {
     const dicts = STAGES.find(s => s.key === 'dictionaries').works
-    const kohon = dicts.find(w => w.title === '古本節用集')
-    expect(kohon).toBeTruthy()
-    expect(kohon.lang).toBe('ja')
-    expect(kohon.editions).toHaveLength(8)
-    for (const pid of ['2532120', '1185934', '2540645', '2532232', '3439535', '1112421']) {
-      expect(kohon.editions.some(e => e.href === `https://dl.ndl.go.jp/pid/${pid}`)).toBe(true)
+    const ise = dicts.find(w => w.title === '古本節用集（伊勢本）')
+    const indo = dicts.find(w => w.title === '古本節用集（印度本）')
+    const inui = dicts.find(w => w.title === '古本節用集（乾本）')
+    expect(ise?.editions).toHaveLength(5)
+    expect(indo?.editions).toHaveLength(2)
+    expect(inui?.editions).toHaveLength(1)
+    const allEditions = [...ise.editions, ...indo.editions, ...inui.editions]
+    for (const pid of ['1286982', '2532120', '1185934', '2540645', '2532232', '3439535', '1112421']) {
+      expect(allEditions.some(e => e.href === `https://dl.ndl.go.jp/pid/${pid}`)).toBe(true)
     }
   })
 
