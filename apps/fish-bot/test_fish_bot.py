@@ -6715,6 +6715,29 @@ def test_lookup_philology_library_tools_and_read_page_intercept(tmp_path):
         ("get_record", {"id": "item-42"}),
     ]
 
+def test_notice_after_chat_posts_only_compact_issue_link(tmp_path):
+    issue = fish_bot.IssueRef(1829, "Add 說文解字考異 editions", (), "https://github.com/mkpoli/glyph-atlas/issues/1829")
+    dec = fish_bot.Decision(
+        open=False, confidence=0.9, title="", body="", labels=(),
+        reply="对哦，路线图上本来就有《說文解字攷異》这一条，版本还标着待定～那我把版本线索补到 #1829 下面🐳",
+        reason="dup", duplicate_of=1829, comment="Added edition notes.",
+    )
+    github = FakeGitHub(issues=[issue])
+    github.comment_issue = lambda number, body: f"https://github.com/mkpoli/glyph-atlas/issues/{number}#issuecomment-1"
+    cfg = fish_bot.Config(
+        user_id=USER, display_name="Big Fat Fish", room_cooldown_seconds=0,
+        context_messages=10, min_confidence=0.7, max_issues_per_day=5, file_feedback=True,
+    )
+    bot, matrix, store = make_bot(tmp_path, decision_value=dec, github=github, config=cfg)
+    room = "!zh:example"
+    store.set_room(room, "中文", "")
+    store.add_event("$e1", room, "@chris:example", 1_000, "把版本线索补到那条下面", "m.text", backfilled=False)
+    bot._last_say[room] = "你说得对，路线图上真有《說文解字攷異》这条，我把版本线索补到那条下面就好。"
+
+    bot._notice(room, "$e1", "把版本线索补到那条下面", direct=True)
+    assert len(matrix.sent) == 1
+    body = matrix.sent[0][1]["body"]
+    assert body == "#1829: https://github.com/mkpoli/glyph-atlas/issues/1829#issuecomment-1"
 
 
 

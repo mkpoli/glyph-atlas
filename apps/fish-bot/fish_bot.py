@@ -5516,7 +5516,12 @@ COMMUNITY_SITES: dict[str, str] = {
 }
 ATLAS_CROP_URL = re.compile(r"https?://glyphatlas\.org/(?:[a-z]{2}(?:-[A-Za-z]{2,4})?/)?crop/([^/?#\s]+)", re.IGNORECASE)
 ROADMAP_JS_URL = "https://raw.githubusercontent.com/mkpoli/glyph-atlas/main/apps/review/src/lib/roadmap.js"
-PROMISED_NOTE_RE = re.compile(r"记下来|記下來|记进|記進|记成|記成|补标|補標|补记|補記|开好|開好|转给维护|轉給維護|\b(?:noted|filed|logged|recorded)\b", re.IGNORECASE)
+PROMISED_NOTE_RE = re.compile(
+    r"记下来|記下來|记进|記進|记成|記成|补标|補標|补记|補記|补到|補到|补进|補進|补上|補上|写进|寫進"
+    r"|开好|開好|开个\s*issue|開個\s*issue|开成\s*issue|開成\s*issue|转给维护|轉給維護"
+    r"|\b(?:noted|filed|logged|recorded)\b",
+    re.IGNORECASE,
+)
 FOLLOWUP_ISSUE_RE = re.compile(
     r"https?://|#\d+\b|提[议議]者|署名|第一[册冊]|[后後][面边邊][几幾][册冊]|[补補]充|[链連][接結]|改成|[补補]上",
     re.IGNORECASE,
@@ -8080,7 +8085,7 @@ class Bot:
                 if act is not None and (act.issue or act.pr) and partner:
                     self._to_desk(room_id, event_id, body, sender, draft=act.pr)
                 elif act is not None and act.feedback:
-                    self._notice(room_id, event_id, body)
+                    self._notice(room_id, event_id, body, after_chat=bool(act.say))
             except ModelError as error:
                 log.info("not followed in %s: %s", room_id, error)
                 if partner and not turned:
@@ -8515,7 +8520,8 @@ class Bot:
         ):
             self._notice(room_id, event_id, call.prompt, direct=True)
 
-    def _notice(self, room_id: str, event_id: str, prompt: str, *, direct: bool = False) -> None:
+    def _notice(self, room_id: str, event_id: str, prompt: str, *, direct: bool = False,
+                after_chat: bool = False) -> None:
         """Hand feedback to the issue desk: silent unless an issue is opened, commented, or closed.
         Direct calls to the bot with feedback bypass the unasked-feedback per-room and interval cooldowns
         so follow-up remarks right after an issue is filed are appended instead of silently dropped."""
@@ -8527,7 +8533,7 @@ class Bot:
             times = [at for at in read["times"] if now - at < 86_400_000]
             last = read["rooms"].get(room_id, 0)
             filed = self.store.last_issue_at()
-            promised = self._last_say.pop(room_id, "") if direct else ""
+            promised = self._last_say.pop(room_id, "") if (direct or after_chat) else ""
             promised_note = bool(promised and PROMISED_NOTE_RE.search(promised))
             recent_followup = bool(direct and self.store.recent_room_issue(room_id, now - 3_600_000) is not None)
             cooldown_hit = (not promised_note and not recent_followup) and (
@@ -8542,8 +8548,12 @@ class Bot:
             self.store.set_setting("feedback-read", json.dumps(read))
             self.deliver(room_id, everything=True)
             full_prompt = f"{prompt}\n(Your chat reply just promised: {promised})"[:MAX_PROMPT] if promised else prompt
-            with self.gemini.purse.unasked("feedback"):
-                self._answer(room_id, event_id, Call(mode="noticed", prompt=full_prompt), quiet=True)
+            self._after_chat_event = event_id if promised_note else ""
+            try:
+                with self.gemini.purse.unasked("feedback"):
+                    self._answer(room_id, event_id, Call(mode="noticed", prompt=full_prompt), quiet=True)
+            finally:
+                self._after_chat_event = ""
         except SpendError as error:
             log.info("feedback in %s not read: %s", room_id, error)
         except Exception:
@@ -9157,15 +9167,18 @@ class Bot:
                         "Gemini" if prefer_deepseek else "DeepSeek", error)
             decision = secondary.decide(room_name, room_topic, events, names, call, open_issues, **decide_kw)
         if quiet:
-            self._decide_quietly(room_id, event_id, decision, events, names, open_issues)
+            after_chat = getattr(self, "_after_chat_event", "") == event_id
+            self._decide_quietly(room_id, event_id, decision, events, names, open_issues, after_chat=after_chat)
         else:
             self._decide(room_id, event_id, call, decision, events, names, open_issues)
 
     def _decide_quietly(self, room_id: str, event_id: str, decision: Decision, events: list[sqlite3.Row],
-                        names: dict[str, str], open_issues: list[IssueRef]) -> None:
+                        names: dict[str, str], open_issues: list[IssueRef], *,
+                        after_chat: bool = False) -> None:
         """What comes of feedback nobody asked to have filed: an issue when it is new and clear,
         closing an open issue confirmed resolved, a pointer to the open one once a day, and otherwise
-        nothing, neither said nor kept."""
+        nothing, neither said nor kept. When `after_chat` is True (the bot just answered in chat
+        seconds earlier), post only the compact issue link to avoid repeating the chat reply."""
         if decision.close_issue is not None and self.github is not None and decision.confidence >= NOTICE_CONFIDENCE:
             target = next((item for item in open_issues if item.number == decision.close_issue), None)
             if target is not None:
@@ -9179,7 +9192,7 @@ class Bot:
                 log.info("closed #%s from feedback in %s", target.number, room_id)
                 link = f"#{target.number}: {url}"
                 reply = decision.reply.strip()
-                text = f"{reply[:MAX_REPLY - len(link) - 2]}\n\n{link}".strip() if reply else f"Closed {link}"
+                text = link if after_chat else (f"{reply[:MAX_REPLY - len(link) - 2]}\n\n{link}".strip() if reply else f"Closed {link}")
                 self._tell(room_id, event_id, text)
                 return
         duplicate = next((item for item in open_issues if item.number == decision.duplicate_of), None)
@@ -9197,14 +9210,16 @@ class Bot:
                 self.store.set_setting("feedback-read", json.dumps(read))
                 log.info("commented on #%s from feedback in %s", duplicate.number, room_id)
                 link = f"#{duplicate.number}: {url}"
-                self._tell(room_id, event_id, f"{decision.reply.strip()[:MAX_REPLY - len(link) - 2]}\n\n{link}".strip())
+                text = link if after_chat else f"{decision.reply.strip()[:MAX_REPLY - len(link) - 2]}\n\n{link}".strip()
+                self._tell(room_id, event_id, text)
                 return
             read = self._feedback_read()
             if f"{room_id}#{duplicate.number}" not in read["pointed"]:
                 read["pointed"][f"{room_id}#{duplicate.number}"] = now_ms()
                 self.store.set_setting("feedback-read", json.dumps(read))
                 link = f"#{duplicate.number}: {duplicate.url}"
-                self._tell(room_id, event_id, f"{decision.reply.strip()[:MAX_REPLY - len(link) - 2]}\n\n{link}".strip())
+                text = link if after_chat else f"{decision.reply.strip()[:MAX_REPLY - len(link) - 2]}\n\n{link}".strip()
+                self._tell(room_id, event_id, text)
             return
         if not decision.open or decision.confidence < NOTICE_CONFIDENCE:
             log.info("feedback in %s not filed: %s", room_id, decision.reason[:200])
@@ -9226,7 +9241,7 @@ class Bot:
         read["pointed"][f"{room_id}#{issue.number}"] = now_ms()
         self.store.set_setting("feedback-read", json.dumps(read))
         log.info("filed #%s from feedback in %s", issue.number, room_id)
-        self._tell(room_id, event_id, reply_for(decision, issue))
+        self._tell(room_id, event_id, f"#{issue.number}: {issue.url}" if after_chat else reply_for(decision, issue))
 
     def _decide(self, room_id: str, event_id: str, call: Call, decision: Decision,
                 events: list[sqlite3.Row], names: dict[str, str], open_issues: list[IssueRef]) -> None:
