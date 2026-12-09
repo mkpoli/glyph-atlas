@@ -118,6 +118,14 @@ describe('search indexing', () => {
     expect(customHead).not.toContain('property="og:image:width"')
     expect(customHead).not.toContain('property="og:image:height"')
     expect(customHead).toContain('name="twitter:card" content="summary_large_image"')
+
+    page.url = new URL('https://atlas.test/zh-Hant/roadmap')
+    const roadmapHead = render(Seo, { props: { title: '收錄計畫' } }).head
+    expect(roadmapHead).toContain('property="og:image" content="https://atlas.test/og/zh-Hant/roadmap.jpg"')
+    expect(roadmapHead).toContain('property="og:image:type" content="image/jpeg"')
+    expect(roadmapHead).toContain('property="og:image:width" content="1200"')
+    expect(roadmapHead).toContain('property="og:image:height" content="630"')
+    expect(roadmapHead).toContain('name="twitter:image" content="https://atlas.test/og/zh-Hant/roadmap.jpg"')
   })
   it('lists public landing pages and form families in each language', async () => {
     const paths = await pagePaths(() => {})
