@@ -196,6 +196,7 @@ describe('roadmap stats', () => {
       '六書彙編',
       '六書精蘊',
       '六書通',
+      '六書賦音義',
     ])
 
     const yupian = dictionaries.find(w => w.title === '大廣益會玉篇')
@@ -426,9 +427,10 @@ describe('roadmap stats', () => {
     expect(dicts.find(w => w.title === '字林考逸').credit).toBe('Syzygy')
     expect(dicts.find(w => w.title === '六書統').editions.some(e => e.holder === '南京圖書館' && e.href.includes('NJlib-0112127-0001'))).toBe(true)
     expect(dicts.find(w => w.title === '孝經')).toBeUndefined()
-    expect(STAGES.find(s => s.key === 'classics').works.find(w => w.title === '孝經').editions[0].edition).toBe('北宋刻本')
+    expect(STAGES.find(s => s.key === 'classics').works.find(w => w.title === '孝經').editions.some(e => e.edition === '北宋刻本')).toBe(true)
     expect(STAGES.find(s => s.key === 'collections').works.find(w => w.title === '范文正公集').editions[0].edition).toBe('北宋刻本')
-    expect(STAGES.find(s => s.key === 'miscellanies').works.find(w => w.title === '通典').editions[0].edition).toBe('北宋刻本')
+    expect(STAGES.find(s => s.key === 'miscellanies').works.find(w => w.title === '通典')).toBeUndefined()
+    expect(STAGES.find(s => s.key === 'histories').works.find(w => w.title === '通典').editions[0].edition).toBe('北宋刻本')
   })
 
   test('六書統 links NLC 03294 Commons scan (#1905) and Korean dictionaries 新字典 / 字典釋要 are listed (#1899)', () => {
@@ -572,9 +574,27 @@ describe('roadmap stats', () => {
     const kohon = dicts.find(w => w.title === '古本節用集')
     expect(kohon).toBeTruthy()
     expect(kohon.lang).toBe('ja')
-    expect(kohon.editions).toHaveLength(7)
+    expect(kohon.editions).toHaveLength(8)
     for (const pid of ['2532120', '1185934', '2540645', '2532232', '3439535', '1112421']) {
       expect(kohon.editions.some(e => e.href === `https://dl.ndl.go.jp/pid/${pid}`)).toBe(true)
+    }
+  })
+
+  test('roadmap credits and sources use canonical contributor names instead of raw chat aliases', () => {
+    const forbidden = ['クリス', '千千結', '玄暉allen', 'NGWU YOH', '苑師', '苑师', '苑先生', 'syzygyyuan', '雀師', '雀师']
+    for (const stage of STAGES) {
+      for (const work of stage.works) {
+        const fields = [
+          work.credit,
+          ...(work.sources ?? []),
+          ...work.editions.flatMap(e => [e.credit, ...(e.sources ?? [])]),
+        ].filter(Boolean)
+        for (const text of fields) {
+          for (const alias of forbidden) {
+            expect(text, `alias "${alias}" leaked in ${work.title}`).not.toContain(alias)
+          }
+        }
+      }
     }
   })
 })
