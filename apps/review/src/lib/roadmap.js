@@ -105,6 +105,7 @@ export const STAGES = [
       { edition: '安永九年（1780）浪速書林刊本（會玉篇大全，全760コマ）', holder: '高知県立高知城歴史博物館', href: 'https://kokusho.nijl.ac.jp/biblio/100064614/', brief: '浪速書林合刻安永九年版。国書データベース公開（DOI 10.20730/100064614）。', status: 'planned' },
       { edition: '天保五年（1834）刊本（全766コマ）', holder: '筑波大学附属図書館', href: 'https://kokusho.nijl.ac.jp/biblio/100334604/', brief: '天保五年版。国書データベース公開（DOI 10.20730/100334604）。', status: 'planned' }] },
     { title: '日本大玉篇', by: '石川鴻斎', lang: 'ja', volumes: '3巻（上・中・下）', desc: '明治二十四年（1891）石川鴻斎編・博文館刊の漢和字典（『増訂篆文詳註 日本大玉篇』）。篆文・字音・詳註を併録し近代初期の漢字字体を伝える。', credit: '玄晖allen', editions: [
+      { edition: '明治二十四年（1891）銅版 篆文詳註日本大玉篇（請求番号 199-0391，全3冊，239/242/265コマ）', holder: NAJ, href: 'https://www.digital.archives.go.jp/api/iiif/4984644/manifest.json', aliases: ['https://www.digital.archives.go.jp/api/iiif/4984645/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/4984646/manifest.json'], credit: '玄晖allen', brief: '内閣文庫蔵全三冊完備（国立公文書館 IIIF 4984644–4984646）。', status: 'planned' },
       { edition: '明治二十四年（1891）博文館刊 増訂篆文詳註 日本大玉篇（再版，上巻241コマ）', holder: NDL, href: ndl(2938230), brief: '国立国会図書館デジタルコレクション公開（PDM）。', status: 'planned' },
       { edition: '早稲田大学図書館蔵本（ホ04 01805，全3冊）', holder: WUL, href: commons('WUL-ho04 01805 日本大玉篇 1.pdf'), brief: 'Wikimedia Commons転載の早稲田大学図書館蔵全三冊本。', status: 'planned' }] },
     { title: '類篇', by: '司馬光等', volumes: '45卷（目錄1卷）', desc: '北宋治平三年（1066）成書的官修字書，與《集韻》相表裏，依《說文》540部編排，收字三萬餘。', credit: '千千结', editions: [
@@ -197,7 +198,7 @@ export const STAGES = [
     { title: '古文奇字', by: '朱謀㙔', volumes: '2卷', desc: '明萬曆間朱謀㙔輯錄古文奇字並加考釋。', credit: '千千结', editions: [
       { edition: '明萬曆刻本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY100333 古文奇字 明萬曆刻本.pdf'), status: 'planned' }] },
     { title: '俗書刊誤', by: '焦竑', volumes: '12卷', desc: '明萬曆間焦竑撰正字專書，分平上去入辨正通行俗字、字畫及讀音訛誤。', credit: '千千结', editions: [
-      { edition: '刻本（優先目標，藏本與掃描待定）', holder: '', credit: 'Syzygy', brief: '《俗書刊誤》存世有刻本，裁切優先取刻本而非抄本。', status: 'planned' },
+      { edition: '明萬曆間見過齋刻本（請求番号 漢13426，齋號與索書號待核）', holder: NAJ, credit: 'Syzygy', brief: '《俗書刊誤》優先採用明萬曆刻本而非抄本；藏本索書號與影像待核實。', sources: ['#1959 (Syzygy)'], status: 'planned' },
       { edition: '清抄四庫全書本（十二卷，一冊，善000857）', holder: '浙江圖書館', href: commons('ZJLib-6264eb840aa54158f394114b 俗書刊誤十二卷.pdf'), brief: '清抄四庫全書本，作參照用，不作優先裁切底本。', status: 'planned' }] },
     { title: '字義總略', by: '顧充', volumes: '4卷', desc: '明萬曆間顧充撰字書，分門辨析形似、音同與偏旁易混之字。', credit: '千千结', editions: [
       { edition: '明萬曆三十六年（1608）古虞顧氏重刊本（四卷，四冊）', holder: NCL, href: commons('NCL-01031 字義總略.pdf'), status: 'planned' },
@@ -291,7 +292,7 @@ export const STAGES = [
       { edition: '清道光十三年（1833）許槤跋自抄本', holder: '上海圖書館', credit: 'Syzygy', status: 'planned' },
       { edition: '清葉名灃寶芸齋抄本，清沈樹鏞校（殘存十三卷，缺卷七、八）', holder: NLC, credit: 'Syzygy', status: 'planned' }] },
     { title: '說文解字注', by: '段玉裁', volumes: '30卷', desc: '清嘉慶二十年（1815）經韻樓刻成，集乾嘉小學之大成，詳考字形、本義、引申與古音。', credit: '千千结', editions: [
-      { edition: '經韻樓刻本系統（CADAL掃描分冊）', holder: '', href: commons('CADAL09010233 說文解字注·（一）.djvu'), status: 'planned' }] },
+      { edition: '清嘉慶二十年（1815）經韻樓刻本系統（CADAL掃描分冊，印次待核）', holder: '', href: commons('CADAL09010233 說文解字注·（一）.djvu'), status: 'planned' }] },
     { title: '重刊許氏說文解字五音韻譜', by: '李燾', volumes: '12卷', desc: '南宋李燾依《集韻》韻次重編《說文》540部以便檢字，宋元明間廣為流行。', credit: '玄晖allen', editions: [
       { edition: '宋刻元明遞修本（中國書店藏）', holder: '中國書店', status: 'planned' },
       { edition: '明內府刻本（十二卷，八冊，善000804）', holder: '浙江圖書館', href: commons('ZJLib-6264eb870aa54158f394117c-1 重刊許氏說文解字五音韻譜十二卷 第1冊.pdf'), credit: 'Syzygy', brief: '明內府刻本見證；內閣文庫278-0151及046-0014非內府本。', sources: ['#1770 (Syzygy)'], status: 'planned' },
@@ -586,6 +587,7 @@ export const STAGES = [
   ] },
   { key: 'classics', works: [
     { title: '孝經', volumes: '1卷（18章）', desc: '儒家論孝道之經典，凡十八章，列為十三經之一。', editions: [
+      { edition: '唐開成石經本（唐開成二年（837）刻石）', holder: '', credit: 'Syzygy', brief: '唐開成石經本（九經並孝經論語爾雅），楷書上石，供唐代定本字形參照。', status: 'planned' },
       { edition: '北宋刻本', holder: '', credit: 'Syzygy', brief: '北宋刻本取樣，藏本與掃描待定。', sources: ['#1885 (Syzygy)'], status: 'planned' }] },
   ] },
   { key: 'histories', works: [

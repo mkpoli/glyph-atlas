@@ -427,7 +427,7 @@ describe('roadmap stats', () => {
     expect(dicts.find(w => w.title === '字林考逸').credit).toBe('Syzygy')
     expect(dicts.find(w => w.title === '六書統').editions.some(e => e.holder === '南京圖書館' && e.href.includes('NJlib-0112127-0001'))).toBe(true)
     expect(dicts.find(w => w.title === '孝經')).toBeUndefined()
-    expect(STAGES.find(s => s.key === 'classics').works.find(w => w.title === '孝經').editions[0].edition).toBe('北宋刻本')
+    expect(STAGES.find(s => s.key === 'classics').works.find(w => w.title === '孝經').editions.some(e => e.edition === '北宋刻本')).toBe(true)
     expect(STAGES.find(s => s.key === 'collections').works.find(w => w.title === '范文正公集').editions[0].edition).toBe('北宋刻本')
     expect(STAGES.find(s => s.key === 'miscellanies').works.find(w => w.title === '通典')).toBeUndefined()
     expect(STAGES.find(s => s.key === 'histories').works.find(w => w.title === '通典').editions[0].edition).toBe('北宋刻本')
@@ -524,7 +524,7 @@ describe('roadmap stats', () => {
     expect(taizen?.credit).toBe('玄晖allen')
     expect(taizen?.editions).toHaveLength(2)
     expect(nihon?.credit).toBe('玄晖allen')
-    expect(nihon?.editions).toHaveLength(2)
+    expect(nihon?.editions).toHaveLength(3)
     expect([...taizen.editions, ...nihon.editions].every(e => e.status === 'planned' && /^https:\/\//.test(e.href))).toBe(true)
   })
 
