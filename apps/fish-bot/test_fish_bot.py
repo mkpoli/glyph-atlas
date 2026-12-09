@@ -7534,3 +7534,38 @@ def test_translate_http_server_end_to_end():
 
 
 
+def test_image_dimensions_and_thumbnail_skips_oversized_pixel_box(monkeypatch):
+    import struct
+
+    def make_png_header(w: int, h: int) -> bytes:
+        return b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", w, h) + b"\x08\x02\x00\x00\x00"
+
+    assert fish_bot._image_dimensions(make_png_header(1200, 9500)) == (1200, 9500)
+    assert fish_bot._image_dimensions(make_png_header(800, 600)) == (800, 600)
+
+    tall_png = make_png_header(1200, 9500)
+    scaled_png = make_png_header(100, 600)
+    calls: list[str] = []
+
+    class FakeResp:
+        def __init__(self, payload: bytes) -> None:
+            self._payload = payload
+
+        def read(self, _n: int = -1) -> bytes:
+            return self._payload
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    def fake_urlopen(req, timeout=None):
+        calls.append(req.full_url)
+        return FakeResp(tall_png if "width=1280" in req.full_url else scaled_png)
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", fake_urlopen)
+    matrix = fish_bot.Matrix("https://matrix.example", "tok")
+    got = matrix.thumbnail("mxc://matrix.example/tall123")
+    assert got == scaled_png
+    assert len(calls) == 2
