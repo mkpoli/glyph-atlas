@@ -208,6 +208,18 @@ describe('roadmap stats', () => {
     expect(bapu.editions[0].holder).toBe('静嘉堂文庫')
   })
 
+  test('Northern Song prints of 孝經, 范文正公集 and 通典 are planned, with 孝經 beside 爾雅', () => {
+    const dictionaries = STAGES.find(s => s.key === 'dictionaries').works
+    const erya = dictionaries.findIndex(w => w.title === '爾雅')
+    expect(dictionaries[erya + 1].title).toBe('孝經')
+    const placed = { 孝經: 'dictionaries', 范文正公集: 'collections', 通典: 'miscellanies' }
+    for (const [title, key] of Object.entries(placed)) {
+      const work = STAGES.find(s => s.key === key).works.find(w => w.title === title)
+      expect(work.editions).toHaveLength(1)
+      expect(work.editions[0]).toMatchObject({ edition: '北宋刻本', holder: '', credit: 'Syzygy', status: 'planned' })
+    }
+  })
+
   test('roadmapItemKey generates unique bounded keys for every non-published row and sortWorksByVotes orders stably', () => {
     const seen = new Set()
     for (const stage of STAGES) {
