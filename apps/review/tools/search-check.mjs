@@ -60,19 +60,34 @@ try {
   await browser.waitFor(`document.querySelector('.work-none') !== null`)
   await browser.evaluate(typeInto('.work-menu input', 'book a'))
   await browser.waitFor(`document.querySelectorAll('.work-menu li button').length === 2`)
+  // Cap the list height so even the two-row fixture overflows, then scroll before picking a work.
+  await browser.evaluate(`(() => {
+    const s = document.createElement('style')
+    s.id = 'test-work-list-scroll'
+    s.textContent = '.work-list { max-height: 28px !important; }'
+    document.head.appendChild(s)
+    const list = document.querySelector('.work-list')
+    list.scrollTop = 24
+    list.dispatchEvent(new Event('scroll'))
+  })()`)
   await browser.evaluate(`document.querySelectorAll('.work-menu li button')[1].click()`)
   await browser.waitFor(`document.querySelector('.work-name').textContent === 'Calibration book A'`)
   await browser.waitFor(`${units}.length > 0 && ${units}.every(id => id.startsWith('doc-1:'))`, 15000)
-  // Reopened, the menu still holds the last search, and its clear button empties the box and the list.
+  // Reopened, the menu still holds the last search and scroll offset, and its clear button resets both.
   await browser.evaluate(`document.querySelector('.work-toggle').click()`)
   await browser.waitFor(`document.querySelector('.work-menu li button') !== null`)
   const kept = await browser.evaluate(`document.querySelector('.work-menu input').value`)
   assert(kept === 'book a', `the reopened work menu holds ${JSON.stringify(kept)}`)
+  const keptScroll = await browser.evaluate(`document.querySelector('.work-list').scrollTop`)
+  assert(keptScroll > 0, `the reopened work list scrollTop is ${keptScroll}, expected > 0`)
   await browser.evaluate(typeInto('.work-menu input', 'no such work'))
   await browser.waitFor(`document.querySelector('.work-none') !== null`)
   await browser.evaluate(`document.querySelector('.work-clear').click()`)
   await browser.waitFor(`document.querySelector('.work-menu input').value === '' && document.querySelector('.work-none') === null`)
   assert(await browser.evaluate(`document.activeElement === document.querySelector('.work-menu input')`), 'clearing leaves the box focused')
+  const resetScroll = await browser.evaluate(`document.querySelector('.work-list').scrollTop`)
+  assert(resetScroll === 0, `clearing left scrollTop at ${resetScroll}`)
+  await browser.evaluate(`document.getElementById('test-work-list-scroll')?.remove()`)
   await browser.evaluate(`document.querySelector('.work-menu li button').click()`)
   await browser.waitFor(`document.querySelector('.work-name').textContent === 'All works'`)
 

@@ -12,7 +12,7 @@
 
   let { works = [], value = '', onchange = () => {} } = $props()
   let open = $state(false), find = $state(''), root = $state(null), field = $state(null), toggleButton = $state(null), list = $state(null)
-  let named = $state(null), scrolled = 0
+  let named = $state(null), scrolled = 0, restoring = false
   const ORDERS = ['count', 'title']
   const KEPT = 'explore.works.order'
   let order = $state('count'), reversed = $state(false)
@@ -43,45 +43,65 @@
     reversed = by === order ? !reversed : false
     order = by
     try { localStorage.setItem(KEPT, JSON.stringify({ order, reversed })) } catch { /* not kept */ }
+    scrolled = 0
+    restoring = false
     if (list) list.scrollTop = 0
   }
 
-  // The list is rebuilt each time the menu opens; it goes back to where it was left.
-  $effect(() => { if (list) list.scrollTop = scrolled })
+  // The list is rebuilt each time the menu opens; restore its scroll position once layout settles.
+  $effect(() => {
+    if (!list || !scrolled) return
+    const target = scrolled
+    restoring = true
+    const apply = () => {
+      if (!list || !restoring) return
+      list.scrollTop = target
+    }
+    apply()
+    const frame = requestAnimationFrame(apply)
+    const timer = setTimeout(() => { apply(); restoring = false }, 220)
+    return () => { cancelAnimationFrame(frame); clearTimeout(timer); restoring = false }
+  })
 
   function clear() {
     find = ''
     scrolled = 0
+    restoring = false
     if (list) list.scrollTop = 0
     field?.focus()
   }
 
+  function close() {
+    if (list && !restoring) scrolled = list.scrollTop
+    open = false
+  }
+
   function choose(work) {
     named = work
-    open = false
+    close()
     toggleButton?.focus()
     onchange(work?.id ?? '')
   }
 
   function left(event) {
     // A press on a button gives it no focus in Safari, so focus that goes nowhere has not left the menu.
-    if (open && event.relatedTarget && !root?.contains(event.relatedTarget)) open = false
+    if (open && event.relatedTarget && !root?.contains(event.relatedTarget)) close()
   }
 
   function toggle() {
-    open = !open
-    if (open) queueMicrotask(() => field?.focus())
+    if (open) close()
+    else { open = true; queueMicrotask(() => field?.focus()) }
   }
 
   function outside(event) {
-    if (open && !root?.contains(event.target)) open = false
+    if (open && !root?.contains(event.target)) close()
   }
 </script>
 
 <svelte:window onpointerdown={outside} />
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="work-control" bind:this={root} onfocusout={left} onkeydown={e => { if (e.key === 'Escape' && open) { e.preventDefault(); open = false; toggleButton?.focus() } }}>
+<div class="work-control" bind:this={root} onfocusout={left} onkeydown={e => { if (e.key === 'Escape' && open) { e.preventDefault(); close(); toggleButton?.focus() } }}>
   <button class="work-toggle" bind:this={toggleButton} aria-expanded={open} aria-label={t('explore.works.label')} onclick={toggle}>
     <span class="work-name" lang={chosen ? 'ja' : undefined}>{chosen ? (chosen.title ?? chosen.id) : t('explore.works.all')}</span><span aria-hidden="true">⌄</span>
   </button>
@@ -89,7 +109,7 @@
     <div class="work-menu" role="dialog" aria-label={t('explore.works.label')}>
       <div class="work-find">
         <input bind:this={field} bind:value={find} aria-label={t('explore.works.find')} placeholder={t('explore.works.find')}
-               oninput={() => { if (list) list.scrollTop = 0 }} />
+               oninput={() => { scrolled = 0; restoring = false; if (list) list.scrollTop = 0 }} />
         {#if find}<button type="button" class="work-clear" aria-label={t('search.clear')} title={t('search.clear')} onclick={clear}>×</button>{/if}
       </div>
       <div class="work-order" role="group" aria-label={t('explore.works.order')}>
@@ -149,7 +169,10 @@
           </li>
         {/if}
       {/snippet}
-      <ul class="work-list" bind:this={list} onscroll={() => { scrolled = list.scrollTop }}>
+      <ul class="work-list" bind:this={list}
+          onwheel={() => { restoring = false }}
+          onpointerdown={() => { restoring = false }}
+          onscroll={e => { if (!restoring) scrolled = e.currentTarget.scrollTop }}>
         <li><button class:chosen={!value} onclick={() => choose(null)}>{t('explore.works.all')}</button></li>
         {#each genres as genre (genre.key)}
           <li class="work-genre-item">
