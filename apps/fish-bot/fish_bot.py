@@ -2983,6 +2983,7 @@ Open an issue only when all of these hold:
 - The issue can be described from the log without inventing facts. When one person originally shared a link, book, or suggestion and a different person only @-mentioned the bot to pass it along, attribute credit to the original proposer (preserving their exact display name and capitalization), not the person who merely pinged the bot.
 - Whenever someone shares a `file.mkpo.li` upload (`Reference ID: <uuid>-<filename>`), ALWAYS open a tracking issue (or comment on the existing open issue for that book) preserving the exact Reference ID verbatim so maintainers can ingest it.
 - Follow "reply_to" and "replied_thread" strictly: when the triggering message ("call"."trigger_index") replies to an earlier message or "replied_thread", base the issue's topic, edition/source, and links on that replied-to thread — NEVER conflate details (such as edition names, titles, or links) from an unrelated side conversation elsewhere in "messages". If "replied_thread" already cites an existing issue number (even if closed), reference that issue number in the body instead of inventing an unrelated edition.
+- Scope each issue strictly to ONE single topic: NEVER mention unrelated topics, other books/editions, side conversations, or "related but separate" issues from elsewhere in the chat slice in the title, body, background, notes, or comments. Keep every section focused solely on the requested item.
 
 Do not open an issue for questions already answered in the log, casual chat, links without a request, something described as already done or planned elsewhere, personal disputes, moderation matters, or a duplicate of an open issue (give its number in duplicate_of). When an open issue already tracks the topic (duplicate_of is set) AND the discussion adds concrete new requirements, edge cases, repro steps, or explicitly asks to append details to that issue, set "open": false, set "duplicate_of" to that issue number, and put the concise new details in "comment" so the bot posts a follow-up comment on it; leave "comment" empty when nothing new should be appended. When the discussion confirms an open issue from open_issues is already resolved, fixed, or implemented on the live site/roadmap, or explicitly asks to close it as no longer needed, set "open": false, set "close_issue" to that open issue number, set "close_reason" to "completed" (or "not_planned"), and put a concise English Markdown closing note summarizing the community feedback in "comment". Never close an issue unless the log clearly confirms it is already resolved or explicitly requested to be closed. Do not put access tokens, passwords, private contact details, @mentions, HTML or images in the issue or comment; quote only short lines from the log.
 
@@ -7383,22 +7384,27 @@ def call_of(event: dict[str, Any], user_id: str, display_name: str,
 def issue_body(decision: Decision, room_id: str, room_name: str, events: list[sqlite3.Row],
                names: dict[str, str], day: str, *, bot_user_id: str = "") -> str:
     """The model's body with a provenance footer a maintainer can follow back to the room."""
-    participants = []
+    body_text = decision.body.strip()
+    body_fold = body_text.casefold()
+    mentioned: list[str] = []
+    fallback: list[str] = []
     for event in reversed(events):
         sender = str(event["sender"])
         if sender == bot_user_id:
             continue
         display = names.get(sender, _localpart(sender))[:100]
         label = f"{display} ({sender})" if platform_of(sender) == "Matrix" else display
-        if label not in participants:
-            participants.append(label)
-        if len(participants) == 5:
-            break
+        if display and display.casefold() in body_fold:
+            if label not in mentioned and len(mentioned) < 5:
+                mentioned.append(label)
+        if label not in fallback and len(fallback) < 5:
+            fallback.append(label)
+    participants = mentioned or fallback
     people = ", ".join(participants) if participants else "the room"
     label = (room_name or "Matrix room").replace("[", "\\[").replace("]", "\\]")
     room = f"[#{label}]({_room_link(room_id)})"
     footer = f"\n\n---\nFrom the Matrix discussion in {room} on {day}. Participants: {people}."
-    body = decision.body.strip()
+    body = body_text
     if footer.strip() not in body:
         body = body[:max(0, MAX_BODY - len(footer))].rstrip() + footer
     return body[:MAX_BODY]

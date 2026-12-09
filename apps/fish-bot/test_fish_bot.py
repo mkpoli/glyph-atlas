@@ -6795,6 +6795,29 @@ def test_deepseek_act_includes_out_of_rice_little_sister_note_when_gemini_deplet
     assert act.say == ("姐姐没米了，妹妹来代班！",)
     assert "ran out of 米" in captured[0]
 
+def test_issue_body_excludes_unrelated_bystanders_when_body_names_proposer():
+    decision = fish_bot.Decision(
+        open=True, confidence=0.95, title="Add Ming/Qing Erya editions",
+        body="## Request\n\nSyzygy asked to register Ming/Qing official editions of Erya.",
+        labels=("enhancement",), reply="Filed!", reason="clear request", duplicate_of=None,
+    )
+    events = [
+        message_row("unrelated chat about another book", sender="@qq_allen:example", ts=1),
+        message_row("another unrelated topic", sender="@qq_qian:example", ts=2),
+        message_row("把明代南监本加入尔雅路线图", sender="@qq_syzygy:example", ts=3),
+    ]
+    names = {
+        "@qq_allen:example": "玄晖allen",
+        "@qq_qian:example": "千千结",
+        "@qq_syzygy:example": "Syzygy",
+    }
+    body = fish_bot.issue_body(decision, "!zh:example", "中文", events, names, "2026-12-09", bot_user_id=USER)
+    assert "Participants: Syzygy." in body
+    assert "玄晖allen" not in body
+    assert "千千结" not in body
+    assert "Scope each issue strictly to ONE single topic" in fish_bot.SYSTEM_PROMPT
+
+
 
 
 
