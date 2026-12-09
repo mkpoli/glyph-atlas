@@ -333,4 +333,21 @@ describe('roadmap stats', () => {
     ], 'zihui-hyl', '字彙')
     expect(zihui.map(v => v.label)).toEqual(['丑集 (5)', '丑集 (6)'])
   })
+
+  test('works and editions expose structured volumes, descriptions, version briefs, and sources', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    const guangyun = dicts.find(w => w.title === '廣韻')
+    expect(guangyun.volumes).toBe('5卷')
+    expect(guangyun.desc).toContain('206韻')
+    const yunhui = dicts.find(w => w.title === '古今韻會舉要')
+    expect(yunhui.editions.find(e => e.source === 'yunhui-zhsy').totalVolumes).toBe(30)
+    expect(yunhui.editions.find(e => e.source === 'yunhui-zhsy').brief).toContain('29卷')
+    const shiming = dicts.find(w => w.title === '釋名')
+    expect(shiming.editions[0].sources).toEqual(['#1838 (Syzygy)'])
+
+    const merged = mergeSubmissions(STAGES, [], null)
+    const mergedGuangyun = merged.find(s => s.key === 'dictionaries').works.find(w => w.title === '廣韻')
+    expect(mergedGuangyun.volumes).toBe('5卷')
+    expect(mergedGuangyun.desc).toBe(guangyun.desc)
+  })
 })
