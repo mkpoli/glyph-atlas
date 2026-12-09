@@ -1556,6 +1556,57 @@ class LibraryError(Exception):
     """文献学書庫 (philology-library) did not answer."""
 
 
+MAX_IMAGE_DIM = 8192
+
+
+def _image_dimensions(data: bytes) -> tuple[int, int] | None:
+    """Return (width, height) from PNG/GIF/JPEG/WebP headers using stdlib only, or None if unknown."""
+    if len(data) < 24:
+        return None
+    if data.startswith(b"\x89PNG\r\n\x1a\n") and data[12:16] == b"IHDR":
+        w, h = struct.unpack(">II", data[16:24])
+        return (w, h) if w > 0 and h > 0 else None
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        w, h = struct.unpack("<HH", data[6:10])
+        return (w, h) if w > 0 and h > 0 else None
+    if data.startswith(b"RIFF") and data[8:12] == b"WEBP" and len(data) >= 30:
+        chunk = data[12:16]
+        if chunk == b"VP8X":
+            w = 1 + int.from_bytes(data[24:27], "little")
+            h = 1 + int.from_bytes(data[27:30], "little")
+            return (w, h)
+        if chunk == b"VP8 " and len(data) >= 30:
+            w, h = struct.unpack("<HH", data[26:30])
+            return (w & 0x3FFF, h & 0x3FFF)
+        if chunk == b"VP8L" and len(data) >= 25:
+            bits = int.from_bytes(data[21:25], "little")
+            return ((bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1)
+    if data.startswith(b"\xff\xd8"):
+        i = 2
+        n = len(data)
+        while i + 4 <= n:
+            if data[i] != 0xFF:
+                break
+            while i < n and data[i] == 0xFF:
+                i += 1
+            if i >= n:
+                break
+            marker = data[i]
+            i += 1
+            if marker in (0xD8, 0xD9, 0x01) or (0xD0 <= marker <= 0xD7):
+                continue
+            if i + 2 > n:
+                break
+            seg_len = struct.unpack(">H", data[i:i + 2])[0]
+            if seg_len < 2 or i + seg_len > n:
+                break
+            if marker in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF) and seg_len >= 7:
+                h, w = struct.unpack(">HH", data[i + 3:i + 7])
+                return (w, h) if w > 0 and h > 0 else None
+            i += seg_len
+    return None
+
+
 class Matrix:
     """The handful of client API calls the bot makes, over the standard library."""
 
@@ -1722,8 +1773,8 @@ class Matrix:
         return uri
 
     def thumbnail(self, mxc: str, limit: int = MAX_IMAGE_BYTES) -> bytes:
-        """The largest of the homeserver's scaled thumbnails within `limit` bytes, through its
-        authenticated media API."""
+        """The largest of the homeserver's scaled thumbnails within `limit` bytes and `MAX_IMAGE_DIM`
+        pixels per side, through its authenticated media API."""
         match = re.fullmatch(r"mxc://([A-Za-z0-9.:-]+)/([A-Za-z0-9_-]+)", mxc)
         if not match or match.group(1).strip(".") == "":
             raise MatrixError(None, "not an mxc URI")
@@ -1738,7 +1789,8 @@ class Matrix:
                 raise MatrixError(error.code, f"thumbnail refused: {error.reason}") from None
             except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as error:
                 raise MatrixError(None, f"thumbnail failed: {getattr(error, 'reason', error)}") from None
-            if len(data) <= limit:
+            dims = _image_dimensions(data)
+            if len(data) <= limit and (dims is None or max(dims) <= MAX_IMAGE_DIM):
                 return data
         raise MatrixError(None, "the image is too large")
 
