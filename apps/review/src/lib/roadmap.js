@@ -57,6 +57,8 @@ export const STAGES = [
     { title: '古本節用集（印度本）', lang: 'ja', desc: '室町中期成立のいろは引国語辞書群のうち、イ部巻頭語に「印度」を置く印度本系諸本。', credit: '小隹', editions: [
       { edition: '黒本本（尊経閣文庫蔵室町写本・尊経閣叢刊複製，1937）', holder: NDL, href: ndl(3439535), brief: '印度本系の代表古写本。前田育徳会尊経閣文庫蔵本の育徳財団コロタイプ複製（115コマ）。', status: 'planned' },
       { edition: '弘治二年本（1556写本・南葵文庫蔵）', holder: '東京大学総合図書館', href: 'https://da.dl.itc.u-tokyo.ac.jp/portal/assets/acc771a6-06c4-2429-4cfc-3906ad806a1b', aliases: ['https://da.dl.itc.u-tokyo.ac.jp/portal/repo/iiif/acc771a6-06c4-2429-4cfc-3906ad806a1b/manifest'], credit: '玄晖allen', brief: '印度本系（弘治二年本）の重要古写本。東京大学デジタルアーカイブズ公開。', status: 'planned' }] },
+    { title: '合類大節用集', by: '槙島昭武', lang: 'ja', volumes: '10巻', desc: '江戸中期・槙島昭武編の増補節用集（『書言字考節用集』系）。近世漢字字体と和訓を豊富に収める。', credit: '小隹', editions: [
+      { edition: '享保二年（1717）本（531コマ）', holder: '立教大学池袋図書館', href: 'https://kokusho.nijl.ac.jp/biblio/100296176', aliases: ['https://kokusho.nijl.ac.jp/biblio/100296176/manifest'], credit: '小隹', brief: '国書データベース公開（biblio 100296176，531コマ）。', status: 'planned' }] },
     { title: '古本節用集（乾本）', lang: 'ja', desc: '室町末期成立のいろは引国語辞書群のうち、乾坤門から始まる乾本系諸本。近世節用集の祖となった。', credit: '小隹', editions: [
       { edition: '易林本（慶長二年・1597刊，日本古典全集複製，1929）', holder: NDL, href: ndl(1112421), brief: '乾本系の代表版本。慶長二年易林跋刊本の複製で、近世節用集の祖となった（148コマ）。', status: 'planned' }] },
     { title: '色葉字類抄', by: '橘忠兼', lang: 'ja', volumes: '2巻／3巻', desc: '平安時代末期に橘忠兼が編纂したいろは引・意義分類併用の古辞書。前田本・黒川本の二大系統を伝える。', sources: ['#1961 (玄晖allen)'], credit: '玄晖allen', editions: [
@@ -210,8 +212,8 @@ export const STAGES = [
       { edition: '清康熙四十二年（1703）古虞顧氏刻本（四卷，四冊）', holder: NLC, href: commons('NLC892-312002104731-327379 重刊字義總略 四卷 第1冊.pdf'), status: 'planned' }] },
     { title: '音韻日月燈', by: '呂維祺', volumes: '64卷', desc: '明崇禎間呂維祺撰、弟呂維祮詮釋，合《韻母》《同文鐸》《韻鑰》三編，統論等韻與韻書。', credit: '千千结', editions: [
       { edition: '明崇禎刻本（六十四卷，十二冊）', holder: '天一閣博物院', href: commons('Tianyige-330000-1705-0000323 音韻日月燈六十四卷 明呂維祺著 明呂維祮詮 明崇禎刻本.pdf'), status: 'planned' }] },
-    { title: '字韻合璧', desc: '清代字韻合編工具書（《新刻瑞樟軒訂正字韻合璧》）。', credit: '千千结', editions: [
-      { edition: '新刻瑞樟軒訂正字韻合璧（CADAL掃描分冊）', holder: '', href: commons('CADAL02046346 新刻瑞樟軒訂正字韻合璧（一）.djvu'), status: 'planned' }] },
+    { title: '字韻合璧', by: '朱孔陽', volumes: '20卷', desc: '明末朱孔陽輯字韻合編工具書（《新刻瑞樟軒訂正字韻合璧》）。', credit: '千千结', editions: [
+      { edition: '明崇禎刻本（新刻瑞樟軒訂正字韻合璧二十卷，CADAL掃描分冊）', holder: '湖南圖書館', href: commons('CADAL02046346 新刻瑞樟軒訂正字韻合璧（一）.djvu'), credit: 'Syzygy', status: 'planned' }] },
     { title: '字孳補', volumes: '2卷', desc: '清同治九年（1870）刻本字書；奧地利國家圖書館（ÖNB）與Google Books均見掃描，後者疑有錯簡。', sources: ['#1720 (Syzygy, 玄晖allen)'], credit: '千千结', editions: [
       { edition: '同治九年（1870）刻本（二卷）', holder: 'Österreichische Nationalbibliothek', href: 'https://data.onb.ac.at/rep/10387DB9', credit: '玄晖allen', status: 'planned' }] },
     { title: '古今韻略', by: '邵長蘅', volumes: '5卷', desc: '清康熙間邵長蘅據平水韻編撰之詩韻書，兼採《廣韻》《集韻》考訂字義。', credit: '千千结', editions: [
@@ -269,8 +271,8 @@ export const STAGES = [
     { title: '續一切經音義', by: '希麟', volumes: '10卷', desc: '遼代釋希麟撰，續補慧琳《一切經音義》所未及之新譯佛經音義。', credit: '玄晖allen', editions: [
       { edition: '高麗藏本（增上寺三大藏，三冊）', holder: '増上寺', href: 'https://jodoshuzensho.jp/zojoji/koryo/manifests/121/629/1330/koryo_121_629_1330.json', status: 'planned' }] },
     { title: '新集藏經音義隨函錄', by: '可洪', volumes: '30卷', desc: '後晉可洪撰佛經音義，又稱《可洪音義》，天福五年（940）成書，依藏經函次逐經摘錄難字，辨析寫本俗字與異體。', sources: ['#1887 (千千结, 玄晖allen)'], credit: '千千结', editions: [] },
-    { title: '字林考逸', by: '任大椿輯、陶方琦補', volumes: '8卷（附補本1卷）', desc: '清任大椿輯錄晉呂忱《字林》佚文與反切（陶方琦續補），取自《原本玉篇》殘卷、《經典釋文》及《一切經音義》等古籍引文。', sources: ['#1877 (Syzygy)'], credit: 'Syzygy', editions: [
-      { edition: '清刻本（Wikimedia Commons分冊）', holder: '', href: commons('字林考逸(一).djvu'), status: 'planned' }] },
+    { title: '字林考逸', by: '任大椿撰、陶方琦補本、諸可寶補附錄', volumes: '8卷（附錄1卷、補本1卷、附錄1卷）', desc: '清任大椿輯錄晉呂忱《字林》佚文與反切（陶方琦續補、諸可寶補附錄），取自《原本玉篇》殘卷、《經典釋文》及《一切經音義》等古籍引文。', sources: ['#1877 (Syzygy)'], credit: 'Syzygy', editions: [
+      { edition: '清光緒十六年（1890）江蘇書局刊本（Wikimedia Commons分冊）', holder: '華東師範大學圖書館', href: commons('字林考逸(一).djvu'), status: 'planned' }] },
     { title: '四分律音義', desc: '佛典律部《四分律》音義專書，保存唐宋佛經字音與俗字形，具體版本待核。', credit: '小隹', editions: [] },
     { title: '四分律名義標釋', volumes: '40卷', desc: '明代釋弘贊輯釋《四分律》名相與字義之專書。', credit: '小隹', editions: [] },
     { title: '說文解字', by: '許慎', volumes: '15卷（540部）', desc: '東漢永元十二年（100）許慎撰，中國首部按部首系統分析小篆字形與本義之字書，今通行北宋徐鉉校定大徐本。', credit: 'Kushim Jiang', editions: [
@@ -326,6 +328,7 @@ export const STAGES = [
     { title: '集篆古文韻海', by: '杜從古', volumes: '5卷', desc: '宋代杜從古輯錄歷代篆書與古文奇字，按四聲韻部排列。', credit: 'Syzygy', editions: [
       { edition: '清嘉慶元年（1796）項世英抄本（二冊）', holder: NLC, href: commons('NLC892-411999014686-116138 集篆古文韻海 第1冊.pdf'), status: 'planned' }] },
     { title: '集鐘鼎古文韻選', by: '釋道泰', volumes: '5卷', desc: '明代釋道泰輯錄鐘鼎彝器古文，按四聲韻次編排。', credit: 'Syzygy', editions: [] },
+    { title: '金石韻府', by: '朱雲撰、俞顯卿增訂', volumes: '5卷', desc: '明代朱雲輯錄鐘鼎碑刻古文奇字，按平上去入韻次編排，為清《訂正六書通》之重要底本。', credit: 'Syzygy', editions: [] },
     { title: '六書故', by: '戴侗', volumes: '33卷', desc: '宋末元初戴侗撰，依九類（數、天文、地理、人、動物、植物、工事、雜、疑）重編《說文》並參引鐘鼎古文。', editions: [
       { edition: '六書故三十三卷刻本', holder: NLC, href: commons('NLC892-412004000220-141165 六書故 六書通釋 第1冊.pdf'), status: 'planned' }] },
     { title: '六書統', by: '楊桓', volumes: '20卷', desc: '元大德間楊桓撰，依六書分類統攝古文、大篆、小篆字形。', credit: '千千结', editions: [
@@ -340,8 +343,8 @@ export const STAGES = [
     { title: '六書精蘊', by: '魏校', volumes: '6卷（附音釋1卷）', desc: '明正德嘉靖間魏校撰，以六書析論古文大篆字源，附徐官《音釋》一卷。', sources: ['#1945 (千千结)'], credit: '千千结', editions: [
       { edition: '明刊本（六卷，請求番号 278-0102，六冊）', holder: NAJ, href: commons('NAJDA-278-0102 六書精薀1.pdf'), aliases: [naj(1070018), ...Array.from({ length: 5 }, (_, i) => commons(`NAJDA-278-0102 六書精薀${i + 2}.pdf`))], credit: '玄晖allen', brief: '內閣文庫藏全六冊（Wikimedia Commons 1–6冊；天一閣本僅存卷四、卷五）。', sources: ['#1945 (玄晖allen, 千千结)'], status: 'planned' }] },
     { title: '六書通', by: '閔齊伋撰、畢弘述訂', volumes: '10卷', desc: '清順治間閔齊伋輯、畢弘述增訂之篆文字典，按韻編排歷代印篆、古文異體。', sources: ['#1945 (千千结)'], credit: '千千结', editions: [
-      { edition: '訂正六書通（十卷，CADAL掃描本）', holder: '', href: commons('CADAL3006632 訂正六書通.djvu'), sources: ['#1945 (千千结)'], status: 'planned' },
-      { edition: '明治二十七年（1894）刊本（上冊54コマ）', holder: NDL, href: ndl(853280), sources: ['#1945 (千千结)'], status: 'planned' }] },
+      { edition: '訂正六書通（十卷，CADAL掃描本）', holder: '', href: commons('CADAL3006632 訂正六書通.djvu'), brief: '另有中國人民大學圖書館藏清康熙五十九年（1720）基聞堂刻本（勝於乾隆刻本）。', sources: ['#1945 (千千结)'], status: 'planned' },
+      { edition: '明治二十七年（1894）刊本（上・中・下三冊）', holder: NDL, href: ndl(853280), aliases: [ndl(853281), ndl(853282)], credit: '玄晖allen', brief: '國立國會圖書館藏全三冊（上冊pid/853280・中冊pid/853281・下冊pid/853282）。', sources: ['#1945 (千千结, 玄晖allen)'], status: 'planned' }] },
     { title: '六書賦音義', by: '張士佩', volumes: '20卷', desc: '明萬曆間張士佩撰，以賦體分類排比字形並附音義訓釋，保存明代字書俗字與正體對照。', credit: '千千结', editions: [
       { edition: '明萬曆三十三年（1605）序刊本（二十卷，請求番号 278-0191，八冊）', holder: NAJ, href: commons('NAJDA-278-0191 六書賦音義1.pdf'), aliases: Array.from({ length: 7 }, (_, i) => commons(`NAJDA-278-0191 六書賦音義${i + 2}.pdf`)), credit: '千千结', brief: '內閣文庫藏全八冊（Wikimedia Commons 1–8冊完備）。', status: 'planned' }] },
     { title: '六書本義', by: '趙撝謙', volumes: '12卷（首1卷，附童蒙習句1卷）', desc: '明洪武間趙撝謙撰六書專書，析論象形、指事、會意、諧聲、轉注、假借源流。', sources: ['#1964 (玄晖allen)'], credit: '玄晖allen', editions: [
@@ -612,7 +615,7 @@ export const STAGES = [
 ]
 
 /** The language a holder's name is written in, where it is not Chinese. */
-export const HOLDER_LANG = { [NDL]: 'ja', [NAJ]: 'ja', [WUL]: 'ja', [TNM]: 'ja', [KNM]: 'ja', [NNM]: 'ja', [KYU]: 'ja', [NLK]: 'ko', '京都大学附属図書館': 'ja', '筑波大学附属図書館': 'ja', '京都大学人文科学研究所': 'ja', '宮内庁書陵部': 'ja', '静嘉堂文庫': 'ja', '西尾市岩瀬文庫': 'ja', '高知県立高知城歴史博物館': 'ja', '国文学研究資料館': 'ja', '人文学オープンデータ共同利用センター（CODH）': 'ja', 'みんなで翻刻': 'ja', '東京大学史料編纂所': 'ja', '東京大学総合図書館': 'ja', '漢字字体規範史データセット保存会': 'ja', '古典中国語コーパス共同研究班': 'ja', 'Wikimedia Foundation': 'en', [HYL]: 'en', [IOM]: 'en', [BL]: 'en', [BNF]: 'fr', 'Freer Gallery of Art': 'en', 'Österreichische Nationalbibliothek': 'de', 'University of Washington Libraries': 'en', '東京大學東洋文化研究所': 'ja', '個人蔵（zeb寄贈）': 'ja' }
+export const HOLDER_LANG = { [NDL]: 'ja', [NAJ]: 'ja', [WUL]: 'ja', [TNM]: 'ja', [KNM]: 'ja', [NNM]: 'ja', [KYU]: 'ja', [NLK]: 'ko', '京都大学附属図書館': 'ja', '筑波大学附属図書館': 'ja', '京都大学人文科学研究所': 'ja', '宮内庁書陵部': 'ja', '静嘉堂文庫': 'ja', '西尾市岩瀬文庫': 'ja', '高知県立高知城歴史博物館': 'ja', '国文学研究資料館': 'ja', '人文学オープンデータ共同利用センター（CODH）': 'ja', 'みんなで翻刻': 'ja', '東京大学史料編纂所': 'ja', '東京大学総合図書館': 'ja', '立教大学池袋図書館': 'ja', '漢字字体規範史データセット保存会': 'ja', '古典中国語コーパス共同研究班': 'ja', 'Wikimedia Foundation': 'en', [HYL]: 'en', [IOM]: 'en', [BL]: 'en', [BNF]: 'fr', 'Freer Gallery of Art': 'en', 'Österreichische Nationalbibliothek': 'de', 'University of Washington Libraries': 'en', '東京大學東洋文化研究所': 'ja', '個人蔵（zeb寄贈）': 'ja' }
 
 function normalizeUrl(raw) {
   if (!raw) return ''
