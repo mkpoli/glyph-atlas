@@ -4,7 +4,7 @@
   import RoadmapProposeCard from '$components/RoadmapProposeCard.svelte'
   import { request } from '$lib/client.js'
   import { t, localize, formatNumber } from '$lib/i18n.svelte.js'
-  import { HOLDER_LANG, STAGES, detailedTally, editionStats, editionVolumes, filterStagesByQuery, filterStagesByStatus, groupStagesByDivision, mergeSubmissions, publishedTotals, roadmapItemKey, sortWorksByVotes } from '$lib/roadmap.js'
+  import { HOLDER_LANG, STAGES, detailedTally, editionStats, editionVolumes, filterStagesByQuery, filterStagesByStatus, groupStagesByDivision, mergeSubmissions, publishedTotals, roadmapItemKey, sortWorksByNewest, sortWorksByVotes } from '$lib/roadmap.js'
   import { roadmapWorkAnchor } from '$lib/bookHierarchy.js'
 
   const STATUSES = ['published', 'underway', 'planned']
@@ -237,6 +237,7 @@
       </div>
       <div class="roadmap-sort" role="group" aria-label={t('roadmap.sort.label')}>
         <button type="button" class:active={sortMode === 'default'} aria-pressed={sortMode === 'default'} onclick={() => { sortMode = 'default' }}>{t('roadmap.sort.default')}</button>
+        <button type="button" class:active={sortMode === 'newest'} aria-pressed={sortMode === 'newest'} onclick={() => { sortMode = 'newest' }}>{t('roadmap.sort.newest')}</button>
         <button type="button" class:active={sortMode === 'votes'} aria-pressed={sortMode === 'votes'} onclick={() => { sortMode = 'votes' }}>{t('roadmap.sort.votes')}</button>
       </div>
       <button type="button" class="toggle-all-btn" aria-expanded={allExpanded} onclick={toggleAllSections}>
@@ -357,7 +358,7 @@
                         <th scope="col">{t('roadmap.status')}</th>
                       </tr>
                     </thead>
-                    {#each (sortMode === 'votes' ? sortWorksByVotes(stage.works, voteCounts) : stage.works) as work (work.title + (work.by ?? ''))}
+                    {#each (sortMode === 'votes' ? sortWorksByVotes(stage.works, voteCounts) : sortMode === 'newest' ? sortWorksByNewest(stage.works) : stage.works) as work (work.title + (work.by ?? ''))}
                       {@const lang = work.lang ?? 'zh-Hant'}
                       {@const hasPublished = work.editions.some(ed => ed.status === 'published')}
                       <tbody class="roadmap-work" id={roadmapWorkAnchor(work.title, work.by)}>

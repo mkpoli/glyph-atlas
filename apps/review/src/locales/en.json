@@ -1491,6 +1491,8 @@
   "ranking.title": "Reviewers",
   "ranking.total.one": "{count} decision",
   "ranking.total.other": "{count} decisions",
+  "rareLink.aria": "Add {char} to the Rare Character Compendium",
+  "rareLink.text": "Add to Rare Compendium ↗",
   "reading.add": "Add reading",
   "reading.clear": "Clear",
   "reading.confirm": "Check",
@@ -1571,6 +1573,7 @@
   "roadmap.search.placeholder": "Search works, editions, or holders…",
   "roadmap.sort.default": "Default",
   "roadmap.sort.label": "Sort order",
+  "roadmap.sort.newest": "Newest",
   "roadmap.sort.votes": "Most voted",
   "roadmap.stage.calligraphy": "Calligraphy",
   "roadmap.stage.classics": "Confucian Classics",
@@ -1896,8 +1899,6 @@
   "word.label": "Word",
   "word.probable": "probable form",
   "written.detail": "Written {form}",
-  "rareLink.aria": "Add {char} to the Rare Character Compendium",
-  "rareLink.text": "Add to Rare Compendium ↗",
   "ziLink.aria": "Look up {char} on zi.tools",
   "ziLink.text": "zi.tools ↗"
 }

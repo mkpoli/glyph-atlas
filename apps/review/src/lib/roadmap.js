@@ -688,10 +688,12 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
     }
   }
 
-  for (const item of [...submissions].reverse()) {
+  for (const item of submissions) {
     if (!item || item.status === 'rejected') continue
     const creditName = item.credit?.name ?? null
     const creditImage = item.credit?.image ?? null
+    const isBackfill = typeof item.id === 'string' && (item.id.startsWith('static-') || item.id.startsWith('backfill-'))
+    const submittedAt = !isBackfill && item.created_at ? item.created_at : null
 
     const matched = (item.source_key && bySource.get(item.source_key))
       || byUrl.get(normalizeUrl(item.source_url))
@@ -705,6 +707,9 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
       if (!matched.credit && creditName) matched.credit = creditName
       if (!matched.creditImage && creditImage && (!matched.credit || matched.credit === creditName)) {
         matched.creditImage = creditImage
+      }
+      if (submittedAt && (!matched.submittedAt || submittedAt > matched.submittedAt)) {
+        matched.submittedAt = submittedAt
       }
       continue
     }
@@ -720,17 +725,22 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
       credit: creditName || undefined,
       creditImage,
       pageCount: item.page_count ?? null,
+      submittedAt,
       status: item.status === 'published' || item.status === 'underway' ? item.status : 'planned',
     }
 
     const existingWork = stage.works.find(w => w.title === item.title)
     if (existingWork) {
       existingWork.editions.push(newEdition)
+      if (submittedAt && (!existingWork.submittedAt || submittedAt > existingWork.submittedAt)) {
+        existingWork.submittedAt = submittedAt
+      }
     } else {
       stage.works.push({
         title: item.title,
         credit: creditName || undefined,
         creditImage,
+        submittedAt,
         editions: [newEdition],
       })
     }
@@ -851,6 +861,26 @@ export function sortWorksByVotes(works, voteCounts = null) {
   return works
     .map((work, index) => ({ work, index, votes: workVoteTotal(work, voteCounts) }))
     .sort((a, b) => (b.votes - a.votes) || (a.index - b.index))
+    .map(entry => entry.work)
+}
+
+/** Return works sorted newest-first by latest community submission timestamp, preserving original order for un-timestamped works. */
+export function sortWorksByNewest(works) {
+  if (!works?.length) return works
+  return works
+    .map((work, index) => {
+      let latest = work.submittedAt ?? ''
+      for (const ed of work.editions ?? []) {
+        if (ed.submittedAt && ed.submittedAt > latest) latest = ed.submittedAt
+      }
+      return { work, index, latest }
+    })
+    .sort((a, b) => {
+      if (a.latest && b.latest) return b.latest.localeCompare(a.latest) || (a.index - b.index)
+      if (a.latest) return -1
+      if (b.latest) return 1
+      return a.index - b.index
+    })
     .map(entry => entry.work)
 }
 
