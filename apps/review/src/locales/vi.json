@@ -178,6 +178,8 @@
   "books.export": "Chỉ mục",
   "books.export.all": "Toàn bộ chỉ mục",
   "books.export.json": "Tải chỉ mục JSON",
+  "books.export.zip": "Tải ZIP ảnh và chỉ mục",
+  "books.export.cancel": "Hủy tải ZIP",
   "books.export.tsv": "Tải chỉ mục TSV",
   "books.find": "Tìm sách theo nhan đề, người giữ hoặc ký hiệu",
   "books.findAria": "Tìm sách",

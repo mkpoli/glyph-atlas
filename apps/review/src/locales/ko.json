@@ -178,6 +178,8 @@
   "books.export": "색인",
   "books.export.all": "전체 색인",
   "books.export.json": "JSON 색인 내려받기",
+  "books.export.zip": "이미지+색인 ZIP 내려받기",
+  "books.export.cancel": "ZIP 내려받기 취소",
   "books.export.tsv": "TSV 색인 내려받기",
   "books.find": "서명, 소장자 또는 청구기호로 찾기",
   "books.findAria": "책 찾기",

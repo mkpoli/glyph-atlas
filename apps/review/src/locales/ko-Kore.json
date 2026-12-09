@@ -178,6 +178,8 @@
   "books.export": "索引",
   "books.export.all": "全體索引",
   "books.export.json": "JSON 索引 下載",
+  "books.export.zip": "畫像·索引 ZIP 下載",
+  "books.export.cancel": "ZIP 下載 取消",
   "books.export.tsv": "TSV 索引 下載",
   "books.find": "書名・所藏者・請求記號로 찾기",
   "books.findAria": "冊 찾기",
