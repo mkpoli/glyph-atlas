@@ -193,6 +193,9 @@ describe('roadmap stats', () => {
       '說文解字注',
       '六書統',
       '六書正譌',
+      '六書彙編',
+      '六書精蘊',
+      '六書通',
     ])
 
     const yupian = dictionaries.find(w => w.title === '大廣益會玉篇')
@@ -521,6 +524,16 @@ describe('roadmap stats', () => {
     expect(nihon?.credit).toBe('玄晖allen')
     expect(nihon?.editions).toHaveLength(2)
     expect([...taizen.editions, ...nihon.editions].every(e => e.status === 'planned' && /^https:\/\//.test(e.href))).toBe(true)
+  })
+
+  test('六書彙編, 六書精蘊, and 六書通 (#1945) list verified Commons/NDL scans', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    for (const title of ['六書彙編', '六書精蘊', '六書通']) {
+      const work = dicts.find(w => w.title === title)
+      expect(work?.credit).toBe('千千结')
+      expect(work?.editions.length).toBeGreaterThanOrEqual(1)
+      expect(work?.editions.every(e => e.status === 'planned' && /^https:\/\//.test(e.href))).toBe(true)
+    }
   })
 
   test('every non-calligraphy roadmap work has a concise bibliographic description', () => {
