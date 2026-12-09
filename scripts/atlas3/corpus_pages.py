@@ -1,6 +1,7 @@
-"""Build and upload real IIIF page indexes for corpus-only books (`v3/corpus-pages/`).
+"""Build and upload real page indexes for corpus-only books (`v3/corpus-pages/`).
 
     ATLAS3_DIR=work/atlas-v3 uv run python scripts/atlas3/corpus_pages.py
+    ATLAS3_DIR=work/atlas-v3 uv run python scripts/atlas3/corpus_pages.py --pack-dir work/atlas-v3/corpus-page-photos
     ATLAS3_DIR=work/atlas-v3 uv run python scripts/atlas3/corpus_pages.py --send
 
 Corpus glyphs live in synthetic 256-glyph storage chunks (`corpus:*`) in D1 `pages`, so their
@@ -10,27 +11,35 @@ published unit IDs through `out/mirror.sqlite` to emit:
 
 - `v3/corpus-pages/index.json.gz` — `{ bookKey: pageCount }` for `/atlas/books`
 - `v3/corpus-pages/map/<0..f>.json.gz` — FNV-1a sharded `{ pageKey: bookKey }` for `/atlas/pages/:key`
-- `v3/corpus-pages/books/<bookKey>.json.gz` — per-book page list, IIIF service URLs, and unit boxes
+- `v3/corpus-pages/books/<bookKey>.json.gz` — per-book page list, IIIF service URLs or hosted page
+  photographs (`/atlas/media/<sha256>.webp`), and unit boxes
 """
 
 from __future__ import annotations
 
 import argparse
 import gzip
+import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
 import sys
 import time
 from collections import defaultdict
+from collections.abc import Collection
 from pathlib import Path
 from typing import Any
 
+import pyarrow as pa
 import pyarrow.dataset as ds
 
-from glyph_atlas import images
+from glyph_atlas import images, registry
+from glyph_atlas.corpus.api import PROXYABLE
+from glyph_atlas.corpus.crops import CropResolver
+from glyph_atlas.review.media import MediaCache
 
 REPO = Path(__file__).resolve().parents[2]
 HERE = Path(os.environ.get("ATLAS3_DIR", str(REPO / "work" / "atlas-v3"))).resolve()
@@ -39,6 +48,10 @@ CORPUS_ROOT = Path(os.environ.get("CORPUS_ROOT", str(REPO / "work"))).resolve()
 R2_REMOTE = os.environ.get("ATLAS3_R2_REMOTE", "r2")
 BUCKET = os.environ.get("ATLAS3_BUCKET", "glyph-atlas")
 R2_PREFIX = "v3/corpus-pages"
+PAGE_PHOTO_EDGE = 3000
+PAGE_PHOTO_QUALITY = 80
+PACK_LIMIT = 32 * 1024**2
+_HOSTED_PHOTO_RE = re.compile(r"^/atlas/media/[a-f0-9]{64}\.webp$")
 
 
 def fnv1a_shard(key: str) -> str:
@@ -119,13 +132,89 @@ def _clean_box(box: Any) -> list[int] | None:
     if isinstance(box, dict):
         x, y, w, h = box.get("x"), box.get("y"), box.get("w"), box.get("h")
         if all(isinstance(v, (int, float)) for v in (x, y, w, h)) and w > 0 and h > 0:
-            return [int(round(x)), int(round(y)), int(round(w)), int(round(h))]
+            return [round(x), round(y), round(w), round(h)]
     return None
 
 
-def build(corpus_root: Path, atlas_path: Path, mirror_path: Path, out_dir: Path) -> dict[str, int]:
+def _hosted_photo(value: Any) -> str | None:
+    if isinstance(value, str) and _HOSTED_PHOTO_RE.match(value):
+        return value
+    return None
+
+
+def _page_file(prow: dict[str, Any], corpus_name: str, resolver: CropResolver) -> Path | None:
+    """The cached or local file of a page image: checksum in image cache, URL in image cache, or corpus `file:`."""
+    sha = prow.get("sha256")
+    if isinstance(sha, str) and len(sha) >= 2:
+        for candidate in sorted((images.images_root() / sha[:2]).glob(f"{sha}.*")):
+            if candidate.is_file():
+                return candidate
+    img = prow.get("image")
+    if not img:
+        return None
+    img_str = str(img)
+    found = images.path_for(img_str)
+    if found is not None:
+        return found
+    return resolver.page_image_path(img_str, corpus_name)
+
+
+def _write_photo_packs(pack_dir: Path, keys: list[str], media: MediaCache) -> int:
+    """Materialize hosted page photos into content-addressed packs and a `media.sqlite` for `media_map.py`."""
+    packs_dir = pack_dir / "packs"
+    packs_dir.mkdir(parents=True, exist_ok=True)
+    buf = bytearray()
+    pending: list[tuple[str, int, int]] = []
+    rows: list[tuple[str, str, int, int, str]] = []
+
+    def flush() -> None:
+        if not buf:
+            return
+        name = f"packs/{hashlib.sha256(buf).hexdigest()}.bin"
+        (pack_dir / name).write_bytes(buf)
+        rows.extend((k, name, off, sz, "image/webp") for k, off, sz in pending)
+        buf.clear()
+        pending.clear()
+
+    for key in sorted(set(keys)):
+        raw = media.materialize(key).read_bytes()
+        if buf and len(buf) + len(raw) > PACK_LIMIT:
+            flush()
+        pending.append((key, len(buf), len(raw)))
+        buf.extend(raw)
+    flush()
+
+    db_path = pack_dir / "media.sqlite"
+    db_path.unlink(missing_ok=True)
+    db = sqlite3.connect(db_path)
+    try:
+        db.execute(
+            "CREATE TABLE media (key TEXT PRIMARY KEY, object TEXT NOT NULL, offset INTEGER NOT NULL, "
+            "size INTEGER NOT NULL, content_type TEXT NOT NULL)"
+        )
+        db.executemany("INSERT INTO media VALUES (?, ?, ?, ?, ?)", rows)
+        db.commit()
+    finally:
+        db.close()
+    return len(rows)
+
+
+def build(
+    corpus_root: Path,
+    atlas_path: Path,
+    mirror_path: Path,
+    out_dir: Path,
+    *,
+    hosted: Collection[str] | None = None,
+    media: MediaCache | None = None,
+    pack_dir: Path | None = None,
+) -> dict[str, int]:
     corpus_books = _load_corpus_only_books(atlas_path)
     mirror = sqlite3.connect(f"file:{mirror_path}?mode=ro", uri=True)
+    hosted_docs = registry.hosted_documents() if hosted is None else frozenset(hosted)
+    resolver = CropResolver(corpus_root)
+    media_cache = media
+    registered_photo_keys: set[str] = set()
 
     # Candidate directories per bookKey: pick the directory with the most published units in mirror.sqlite.
     best_book: dict[str, tuple[int, dict[str, Any]]] = {}
@@ -138,9 +227,9 @@ def build(corpus_root: Path, atlas_path: Path, mirror_path: Path, out_dir: Path)
             continue
         try:
             page_rows = _read_parquet_rows(
-                pfiles, ["id", "document_id", "seq", "canvas", "image", "width", "height"]
+                pfiles, ["id", "document_id", "seq", "canvas", "image", "width", "height", "sha256", "photo"]
             )
-        except Exception as exc:
+        except (OSError, ValueError, pa.ArrowException) as exc:
             print(f"skip {entry.name}: {exc}", file=sys.stderr)
             continue
 
@@ -178,12 +267,30 @@ def build(corpus_root: Path, atlas_path: Path, mirror_path: Path, out_dir: Path)
         for doc_id, doc_pages in pages_by_doc.items():
             matched_units = 0
             built_pages: list[dict[str, Any]] = []
+            doc_meta = docs_by_id.get(doc_id)
+            rights = _extract_rights(doc_meta)
+            can_host_photo = doc_id in hosted_docs and rights.get("licence") in PROXYABLE
             doc_pages.sort(key=lambda r: (r.get("seq") if isinstance(r.get("seq"), int) else 10**9, str(r["id"])))
             for idx, prow in enumerate(doc_pages):
                 pid = str(prow["id"])
                 seq = prow["seq"] if isinstance(prow.get("seq"), int) and prow["seq"] >= 0 else idx
                 img = prow.get("image")
                 service = images.service_of(str(img)) if img else None
+                photo: str | None = None
+                if service is None:
+                    photo = _hosted_photo(prow.get("photo"))
+                    if photo is None and can_host_photo:
+                        path = _page_file(prow, entry.name, resolver)
+                        if path is not None:
+                            if media_cache is None:
+                                media_cache = MediaCache(corpus_root=corpus_root)
+                            photo = media_cache.local(
+                                path,
+                                edge=PAGE_PHOTO_EDGE,
+                                quality=PAGE_PHOTO_QUALITY,
+                                scope=doc_id,
+                            )
+                            registered_photo_keys.add(photo.rsplit("/", 1)[-1].removesuffix(".webp"))
                 raw_units = units_by_page.get(pid, [])
                 raw_units.sort(key=lambda u: (u.get("seq") if isinstance(u.get("seq"), int) else 10**9, str(u["id"])))
                 packed_units: list[list[Any]] = []
@@ -198,24 +305,23 @@ def build(corpus_root: Path, atlas_path: Path, mirror_path: Path, out_dir: Path)
                         packed_units.append([cid, box[0], box[1], box[2], box[3], line_id])
                     else:
                         packed_units.append([cid, None, None, None, None, line_id])
-                built_pages.append(
-                    {
-                        "id": pid,
-                        "seq": seq,
-                        "page_number": seq + 1,
-                        "width": int(prow["width"]) if isinstance(prow.get("width"), (int, float)) and prow["width"] > 0 else None,
-                        "height": int(prow["height"]) if isinstance(prow.get("height"), (int, float)) and prow["height"] > 0 else None,
-                        "service": service,
-                        "source_url": str(prow["canvas"]) if prow.get("canvas") else None,
-                        "units": packed_units,
-                    }
-                )
+                page_entry: dict[str, Any] = {
+                    "id": pid,
+                    "seq": seq,
+                    "page_number": seq + 1,
+                    "width": int(prow["width"]) if isinstance(prow.get("width"), (int, float)) and prow["width"] > 0 else None,
+                    "height": int(prow["height"]) if isinstance(prow.get("height"), (int, float)) and prow["height"] > 0 else None,
+                    "service": service,
+                    "source_url": str(prow["canvas"]) if prow.get("canvas") else None,
+                    "units": packed_units,
+                }
+                if photo:
+                    page_entry["photo"] = photo
+                built_pages.append(page_entry)
             if not built_pages:
                 continue
             prev = best_book.get(doc_id)
             if prev is None or matched_units > prev[0] or (matched_units == prev[0] and len(built_pages) > len(prev[1]["pages"])):
-                doc_meta = docs_by_id.get(doc_id)
-                rights = _extract_rights(doc_meta)
                 best_book[doc_id] = (
                     matched_units,
                     {
@@ -239,6 +345,8 @@ def build(corpus_root: Path, atlas_path: Path, mirror_path: Path, out_dir: Path)
     shards: dict[str, dict[str, str]] = {f"{i:x}": {} for i in range(16)}
     total_pages = 0
     total_units = 0
+    hosted_photos = 0
+    pack_keys: list[str] = []
 
     for doc_id in sorted(best_book):
         matched_units, payload = best_book[doc_id]
@@ -249,6 +357,11 @@ def build(corpus_root: Path, atlas_path: Path, mirror_path: Path, out_dir: Path)
         total_units += matched_units
         for p in payload["pages"]:
             shards[fnv1a_shard(p["id"])][p["id"]] = doc_id
+            if photo_url := p.get("photo"):
+                hosted_photos += 1
+                key = photo_url.rsplit("/", 1)[-1].removesuffix(".webp")
+                if key in registered_photo_keys:
+                    pack_keys.append(key)
         (books_dir / f"{doc_id}.json.gz").write_bytes(
             gzip.compress(json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
         )
@@ -261,7 +374,17 @@ def build(corpus_root: Path, atlas_path: Path, mirror_path: Path, out_dir: Path)
             gzip.compress(json.dumps(mapping, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
         )
 
-    return {"books": len(index), "pages": total_pages, "units": total_units}
+    packed = 0
+    if pack_dir is not None and pack_keys and media_cache is not None:
+        packed = _write_photo_packs(pack_dir, pack_keys, media_cache)
+
+    return {
+        "books": len(index),
+        "pages": total_pages,
+        "units": total_units,
+        "hosted_photos": hosted_photos,
+        "packed_photos": packed,
+    }
 
 
 def upload_dir(local_dir: Path, r2_subprefix: str) -> None:
@@ -292,12 +415,19 @@ def upload_dir(local_dir: Path, r2_subprefix: str) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--send", action="store_true", help="upload generated corpus-pages bundles to R2")
+    ap.add_argument(
+        "--pack-dir",
+        type=Path,
+        default=None,
+        help="materialize hosted non-IIIF page photographs into content-addressed packs and media.sqlite",
+    )
     args = ap.parse_args()
 
     out_dir = OUT / "corpus-pages"
-    stats = build(CORPUS_ROOT, OUT / "atlas.sqlite", OUT / "mirror.sqlite", out_dir)
+    stats = build(CORPUS_ROOT, OUT / "atlas.sqlite", OUT / "mirror.sqlite", out_dir, pack_dir=args.pack_dir)
     print(
-        f"built {stats['books']} corpus books, {stats['pages']} pages, {stats['units']} published units -> {out_dir}",
+        f"built {stats['books']} corpus books, {stats['pages']} pages, {stats['units']} published units, "
+        f"{stats['hosted_photos']} hosted photos ({stats['packed_photos']} packed) -> {out_dir}",
         flush=True,
     )
     if args.send:
