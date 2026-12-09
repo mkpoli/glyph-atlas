@@ -7332,6 +7332,151 @@ def test_codex_vision_runs_local_cli_and_blocks_cross_room(tmp_path, monkeypatch
 
 
 
+def test_config_translate_section(tmp_path):
+    token_file = tmp_path / "translate-token"
+    token_file.write_text("secret-token\n", encoding="utf-8")
+    cfg_path = tmp_path / "config.toml"
+    cfg_path.write_text(
+        '[translate]\nlisten = "127.0.0.1:29340"\ntoken_file = "translate-token"\nmax_per_hour = 90\n',
+        encoding="utf-8",
+    )
+    cfg = fish_bot.Config.load(cfg_path)
+    assert cfg.translate_listen == "127.0.0.1:29340"
+    assert cfg.translate_token_file == token_file
+    assert cfg.translate_max_per_hour == 90
+
+    bad_missing_token = tmp_path / "bad_missing.toml"
+    bad_missing_token.write_text('[translate]\nlisten = "127.0.0.1:29340"\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="translate.token_file"):
+        fish_bot.Config.load(bad_missing_token)
+
+    bad_listen = tmp_path / "bad_listen.toml"
+    bad_listen.write_text(
+        '[translate]\nlisten = "not-a-host-port"\ntoken_file = "translate-token"\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="translate.listen"):
+        fish_bot.Config.load(bad_listen)
+
+
+def test_model_translate_parses_json_and_null():
+    ds = fish_bot.DeepSeek("key")
+    ds.purse = OpenPurse()
+    ds._ask = lambda system, user, pics, **kw: json.dumps({"translation": "大家好，看看這個新字形！"})
+    assert ds.translate("Hello everyone, check this new glyph!") == "大家好，看看這個新字形！"
+
+    ds._ask = lambda system, user, pics, **kw: json.dumps({"translation": None})
+    assert ds.translate("這句已經是中文了") is None
+
+    ds._ask = lambda system, user, pics, **kw: json.dumps({"translation": 123})
+    with pytest.raises(TypeError):
+        ds.translate("bad")
+
+
+def test_translate_service_prefers_deepseek_and_falls_back_to_gemini(tmp_path):
+    calls: list[tuple[str, str]] = []
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+
+    class FakeModel(fish_bot.Model):
+        def __init__(self, name: str, result: str | None | Exception):
+            super().__init__("k", "m", "http://example")
+            self.name = name
+            self.result = result
+            self.purse = fish_bot.Purse(store, 10.0)
+
+        def translate(self, text: str, *, target_language: str = "zh-Hant", sender: str = "", room: str = "") -> str | None:
+            calls.append((self.name, self.purse.work if self.purse else ""))
+            if isinstance(self.result, Exception):
+                raise self.result
+            return self.result
+
+    try:
+        ds = FakeModel("DeepSeek", "繁體翻譯")
+        gm = FakeModel("Gemini", "備用翻譯")
+        svc = fish_bot.TranslateService(gm, ds, token="tok", max_per_hour=5)
+        assert svc.translate("hello") == "繁體翻譯"
+        assert calls == [("DeepSeek", "translate")]
+
+        calls.clear()
+        ds.result = fish_bot.ModelError("upstream 503", status=503)
+        assert svc.translate("hello") == "備用翻譯"
+        assert calls == [("DeepSeek", "translate"), ("Gemini", "translate")]
+    finally:
+        store.close()
+
+
+def test_translate_http_server_end_to_end():
+    class FakeModel(fish_bot.Model):
+        def __init__(self):
+            super().__init__("k", "m", "http://example")
+            self.mode = "ok"
+
+        def translate(self, text: str, *, target_language: str = "zh-Hant", sender: str = "", room: str = "") -> str | None:
+            if self.mode == "skip":
+                return None
+            if self.mode == "broke":
+                raise fish_bot.SpendError("budget spent")
+            return f"譯({target_language}): {text}"
+
+    model = FakeModel()
+    svc = fish_bot.TranslateService(model, None, token="super-secret", max_per_hour=3)
+    server, _thread = fish_bot.start_translate_server("127.0.0.1:0", svc)
+    port = server.server_address[1]
+
+    def request(method: str, path: str, body: bytes = b"", headers: dict[str, str] | None = None) -> tuple[int, dict]:
+        conn = fish_bot.http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        try:
+            conn.request(method, path, body=body if body else None, headers=headers or {})
+            resp = conn.getresponse()
+            return resp.status, json.loads(resp.read())
+        finally:
+            conn.close()
+
+    try:
+        status, data = request("GET", "/health")
+        assert status == 200
+        assert data == {"ok": True}
+
+        # Unauthorized
+        status, data = request("POST", "/translate", b'{"text":"hello"}', {"Content-Type": "application/json"})
+        assert status == 401
+
+        auth = {"Content-Type": "application/json", "Authorization": "Bearer super-secret"}
+
+        # Missing text
+        status, data = request("POST", "/translate", b'{"text":"   "}', auth)
+        assert status == 400
+
+        # Valid translation
+        status, data = request(
+            "POST",
+            "/translate",
+            json.dumps({"text": "Good morning", "target_language": "zh-Hant", "sender": "Alice", "room": "en"}).encode(),
+            auth,
+        )
+        assert status == 200
+        assert data == {"translation": "譯(zh-Hant): Good morning", "skipped": False}
+
+        # Already Chinese -> skipped
+        model.mode = "skip"
+        status, data = request("POST", "/translate", json.dumps({"text": "早安"}).encode(), auth)
+        assert status == 200
+        assert data == {"translation": None, "skipped": True}
+
+        # Budget spent -> 503
+        model.mode = "broke"
+        status, data = request("POST", "/translate", json.dumps({"text": "Hello"}).encode(), auth)
+        assert status == 503
+
+        # Rate limit exceeded (4th call in the hour; max_per_hour=3) -> 429
+        model.mode = "ok"
+        status, data = request("POST", "/translate", json.dumps({"text": "Again"}).encode(), auth)
+        assert status == 429
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 
 
 
