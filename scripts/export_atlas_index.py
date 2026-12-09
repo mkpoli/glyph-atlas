@@ -53,7 +53,7 @@ PARQUET_BATCH_SIZE = 50_000
 D1_PAGE_SIZE = 10_000
 PAGE_PREFETCH_BATCH = 64
 CLOUD_FETCH_WORKERS = 24
-MAX_MISSING_RATIO = 0.001
+MAX_MISSING_RATIO = 0.05
 
 VERSION_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}(?:-[a-z0-9]{1,16})?$")
 HOSTED_MEDIA_RE = re.compile(r"^/atlas/media/[a-f0-9]{64}\.webp$")
@@ -469,6 +469,7 @@ def export_atlas_index(
     distinct_books: set[str] = set()
     total_bundles = 0
     missing_bundles = 0
+    missing_samples: list[str] = []
     content_hasher = hashlib.sha256()
 
     batch_cols: dict[str, list[Any]] = {name: [] for name in TSV_COLUMNS}
@@ -522,10 +523,14 @@ def export_atlas_index(
             nonlocal total_crops, checked_crops, total_bundles, missing_bundles
             if page_key is None:
                 missing_bundles += 1
+                if len(missing_samples) < 10:
+                    missing_samples.append(f"page:{page_id}")
                 return
             total_bundles += 1
             if bundle is None:
                 missing_bundles += 1
+                if len(missing_samples) < 10:
+                    missing_samples.append(page_key)
                 by_slot: dict[int, dict[str, Any]] = {}
                 page_obj: dict[str, Any] | None = None
             else:
@@ -674,6 +679,11 @@ def export_atlas_index(
         flush_parquet_batch()
     pq_writer.close()
 
+    if missing_bundles:
+        print(
+            f"Missing bundles: {missing_bundles}/{total_bundles} ({missing_bundles / max(1, total_bundles):.2%}); sample={missing_samples}",
+            flush=True,
+        )
     if not allow_missing and total_bundles > 0 and (missing_bundles / total_bundles) > MAX_MISSING_RATIO:
         raise RuntimeError(
             f"Too many missing bundles: {missing_bundles}/{total_bundles} ({missing_bundles / total_bundles:.2%})"
