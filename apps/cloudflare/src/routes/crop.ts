@@ -221,8 +221,9 @@ async function suggestions(env: Env, ctx: ExecutionContext, found: FoundCrop, q:
   const votes = await cropVotes(env, row.id, row.cut, ctx);
   const engines = votes?.models == null ? null : await modelEngines(env, votes.models);
   const restored = restoreVotes(engines, votes);
-  if (!context && q.get('include') === 'context') return { ...restored.visual, context: restored.context };
-  return context ? restored.context : restored.visual;
+  const edition = restored.edition ? { edition: restored.edition } : {};
+  if (!context && q.get('include') === 'context') return { ...restored.visual, context: restored.context, ...edition };
+  return context ? restored.context : { ...restored.visual, ...edition };
 }
 
 // A citation of a crop at one of its evidence versions (`?v=`, as `versionToken` names it; the current one

@@ -59,11 +59,12 @@
     similar(id).then(result => { if (targetId === id) alike = { id, result } }, () => {})
   })
   const lookAlikes = $derived(issue === 'character' && alike.id === targetId ? lookAlikeLabels(alike.result, label) : [])
+  const editionCandidates = $derived((result?.edition?.candidates || []).filter(c => c?.text))
   let order = [], previousKey = null
   $effect(() => {
     const key = targetId + ':' + (joined ? 'multiple' : 'single')
     const detected = han2ids.id === targetId ? (han2ids.reading?.candidates || []) : []
-    const incoming = [...detected, ...(result?.candidates || []), ...(contextResult?.candidates || [])]
+    const incoming = [...editionCandidates, ...detected, ...(result?.candidates || []), ...(contextResult?.candidates || [])]
       .filter(c => c.text && c.text !== label && (joined ? !isSingle(c.text) : isSingle(c.text)))
     const texts = new Set(incoming.map(c => c.text))
     scripts = Object.fromEntries(incoming.filter(c => c.script).map(c => [c.text, c.script]))
@@ -99,6 +100,25 @@
     {:else if han2ids.error}
       <p class="han2ids-error" role="alert">{han2ids.error}</p>
     {/if}
+    {#if editionCandidates.length}
+      <div class="edition-hints" role="group" aria-label={t('suggestions.edition.tag')}>
+        <span class="edition-tag">{t('suggestions.edition.tag')}</span>
+        {#each editionCandidates as item (item.source_crop_id + ':' + item.text)}
+          <span class="edition-hint">
+            {#if item.text !== label && (joined ? !isSingle(item.text) : isSingle(item.text))}
+              <button type="button" class="edition-char" class:chosen={value === item.text} {disabled} aria-pressed={value === item.text}
+                onclick={() => choose(value === item.text ? null : item.text, false)}><ScriptText text={item.text} script={scripts[item.text]} /></button>
+            {:else}
+              <span class="edition-char static"><ScriptText text={item.text} script={scripts[item.text]} /></span>
+            {/if}
+            {#if item.source_edition}<span class="edition-source">{item.source_edition}</span>{/if}
+            {#if item.source_crop_id}
+              <a class="edition-link" href={'/crop/' + encodeURIComponent(item.source_crop_id)} target="_blank" rel="noopener">{t('suggestions.edition.view')}</a>
+            {/if}
+          </span>
+        {/each}
+      </div>
+    {/if}
     {#if candidates.length || picked}
       <div class="suggestion-options">
         {#each candidates as text (text)}
@@ -133,6 +153,16 @@
   .han2ids-tag{padding:1px 6px;border-radius:999px;background:var(--accent-light);color:var(--accent);font-size:11px;font-weight:600}
   .han2ids-ids{font-size:15px;color:var(--ink)}
   .han2ids-conf{font-variant-numeric:tabular-nums}
+  .edition-hints{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 10px;font-size:12px;color:var(--muted)}
+  .edition-tag{padding:1px 7px;border-radius:999px;background:var(--accent-light);color:var(--accent);font-size:11px;font-weight:600}
+  .edition-hint{display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border:1px solid var(--line);border-radius:7px;background:var(--surface)}
+  .edition-char{font-size:16px;line-height:1.1;color:var(--ink);background:none;border:0;padding:1px 3px;border-radius:4px;cursor:pointer}
+  .edition-char:hover:not(:disabled){color:var(--accent)}
+  .edition-char.chosen{color:var(--accent);background:var(--accent-light)}
+  .edition-char.static{cursor:default}
+  .edition-source{font-size:11px;color:var(--muted)}
+  .edition-link{font-size:11px;color:var(--accent);text-decoration:none}
+  .edition-link:hover{text-decoration:underline}
   .suggestion-choice{display:flex;flex-direction:column;align-items:center;gap:4px}
   .suggestion-options{display:flex;flex-wrap:wrap;gap:8px}
   .character-suggestions :global(.script-legend){margin-top:12px}

@@ -1701,6 +1701,8 @@
   "styleFilter.cursive": "行書·草書",
   "styleFilter.formal": "楷書·印刷體",
   "styleFilter.label": "書體",
+  "suggestions.edition.tag": "同一 系統板",
+  "suggestions.edition.view": "보기",
   "suggestions.finding": "提案 찾는 中…",
   "suggestions.han2ids.detect": "han2ids로 判別",
   "suggestions.han2ids.failed": "han2ids로 이 切片을 읽지 못했습니다.",

@@ -1704,6 +1704,8 @@
   "styleFilter.cursive": "行书、草书",
   "styleFilter.formal": "楷书、印刷体",
   "styleFilter.label": "书体",
+  "suggestions.edition.tag": "同系统版本",
+  "suggestions.edition.view": "查看",
   "suggestions.finding": "正在查找建议…",
   "suggestions.han2ids.detect": "用han2ids识别",
   "suggestions.han2ids.failed": "无法用han2ids识别该裁片。",

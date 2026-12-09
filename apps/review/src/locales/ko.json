@@ -1701,6 +1701,8 @@
   "styleFilter.cursive": "행서·초서",
   "styleFilter.formal": "해서·인쇄체",
   "styleFilter.label": "서체",
+  "suggestions.edition.tag": "동일 계통판",
+  "suggestions.edition.view": "보기",
   "suggestions.finding": "제안 찾는 중…",
   "suggestions.han2ids.detect": "han2ids로 판별",
   "suggestions.han2ids.failed": "han2ids로 이 절편을 읽지 못했습니다.",
