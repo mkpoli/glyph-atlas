@@ -61,16 +61,20 @@ export const structureKey = (name: string) => isSequence(name) ? name.normalize(
 export const compatibility = (char: string) => /^\p{Script=Han}$/u.test(char) && char.normalize('NFC') !== char;
 let figures: Map<string, string> | null = null;
 /** What a compatibility ideograph is written as: the Moji_Joho sequence of the figure the
- *  MJ文字情報一覧表 implements as it (突 U+FA55 is 突 U+7A81 U+E0103), or with none its unified ideograph
- *  (說 U+F96F is 說 U+8AAA). Inside a longer text, the base of a sequence or a part of a description, it
- *  is its unified ideograph. */
+ *  MJ文字情報一覧表 implements as it (突 U+FA55 is 突 U+7A81 U+E0103, 艹 U+FA5D is 艹 U+8279 U+E0103,
+ *  艹 U+FA5E is 艹 U+8279 U+E0104), or with none its unified ideograph (說 U+F96F is 說 U+8AAA).
+ *  When already followed by a variation selector, only the base is unified. */
 export function standsFor(char: string): string {
-  if (!compatibility(char)) return [...char].map(c => compatibility(c) ? c.normalize('NFC') : c).join('');
   figures ??= new Map(MOJI_JOHO.split(' ').map(pair => {
     const [code, selector] = pair.split(':').map(hex => String.fromCodePoint(parseInt(hex, 16)));
     return [code, code.normalize('NFC') + selector];
   }));
-  return figures.get(char) ?? char.normalize('NFC');
+  if (compatibility(char)) return figures.get(char) ?? char.normalize('NFC');
+  const chars = [...char];
+  return chars.map((c, i) => {
+    if (!compatibility(c)) return c;
+    return selector(chars[i + 1]) ? c.normalize('NFC') : (figures!.get(c) ?? c.normalize('NFC'));
+  }).join('');
 }
 
 /** What is wrong with a written form: `character` (not one character nor a description), `component`

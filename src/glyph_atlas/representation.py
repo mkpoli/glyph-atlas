@@ -204,11 +204,18 @@ def figures() -> dict[str, str]:
 
 def stands_for(char: str) -> str:
     """What a compatibility ideograph is written as: its registered figure's sequence, or with none
-    its unified ideograph. Inside a longer text, the base of a sequence or a part of a description,
-    it is its unified ideograph."""
+    its unified ideograph. When already followed by a variation selector, only the base is unified."""
     if compatibility(char):
         return figures().get(char) or unicodedata.normalize("NFC", char)
-    return "".join(unicodedata.normalize("NFC", c) if compatibility(c) else c for c in char)
+    table = figures()
+    out: list[str] = []
+    for i, c in enumerate(char):
+        if compatibility(c):
+            has_selector = i + 1 < len(char) and _selector(char[i + 1])
+            out.append(unicodedata.normalize("NFC", c) if has_selector else (table.get(c) or unicodedata.normalize("NFC", c)))
+        else:
+            out.append(c)
+    return "".join(out)
 
 
 @dataclass(frozen=True)
