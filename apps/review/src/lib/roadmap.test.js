@@ -361,6 +361,10 @@ describe('roadmap stats', () => {
     expect(dicts.find(w => w.title === '方言').editions[0].status).toBe('underway')
     expect(dicts.find(w => w.title === '經典釋文').editions[0].status).toBe('underway')
     expect(dicts.find(w => w.title === '說文解字').editions.some(e => e.edition.includes('09588') && e.status === 'underway')).toBe(true)
+    const erya = dicts.find(w => w.title === '爾雅').editions
+    for (const label of ['南監本', '北監本', '武英殿本', '廣雅書局'])
+      expect(erya.some(e => e.edition.includes(label) && e.status === 'planned' && e.sources?.includes('#1880 (Syzygy)'))).toBe(true)
+    expect(erya.some(e => e.edition.includes('南昌府學'))).toBe(false)
     expect(STAGES.find(s => s.key === 'calligraphy').works.some(w => w.title === '大般涅槃經' && w.credit === '老赵')).toBe(true)
     expect(STAGES.find(s => s.key === 'miscellanies').works.some(w => w.title === '解観左券')).toBe(true)
   })
