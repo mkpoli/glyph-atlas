@@ -579,4 +579,22 @@ describe('roadmap stats', () => {
       expect(kohon.editions.some(e => e.href === `https://dl.ndl.go.jp/pid/${pid}`)).toBe(true)
     }
   })
+
+  test('roadmap credits and sources use canonical contributor names instead of raw chat aliases', () => {
+    const forbidden = ['クリス', '千千結', '玄暉allen', 'NGWU YOH', '苑師', '苑师', '苑先生', 'syzygyyuan', '雀師', '雀师']
+    for (const stage of STAGES) {
+      for (const work of stage.works) {
+        const fields = [
+          work.credit,
+          ...(work.sources ?? []),
+          ...work.editions.flatMap(e => [e.credit, ...(e.sources ?? [])]),
+        ].filter(Boolean)
+        for (const text of fields) {
+          for (const alias of forbidden) {
+            expect(text, `alias "${alias}" leaked in ${work.title}`).not.toContain(alias)
+          }
+        }
+      }
+    }
+  })
 })
