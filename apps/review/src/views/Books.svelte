@@ -28,18 +28,18 @@
   let activeGenre = $state(''), order = $state('count'), reversed = $state(false)
   let collapsedGenres = $state(new Set()), openBooks = $state(new Set()), toggledCorpora = $state(new Map()), corpusLimits = $state({})
   const toggleBook = (key, isOpen) => {
-    if (query) return
+    if (query || openBooks.has(key) === isOpen) return
     const next = new Set(openBooks)
     if (isOpen) next.add(key); else next.delete(key)
     openBooks = next
   }
-  const toggleCorpus = (key, isOpen) => {
-    if (query) return
+  const corpusOpen = (corpus, solo) => Boolean(query) || (toggledCorpora.has(corpus.key) ? toggledCorpora.get(corpus.key) : (solo && corpus.books.length <= CORPUS_BATCH))
+  const toggleCorpus = (corpus, solo, isOpen) => {
+    if (query || corpusOpen(corpus, solo) === isOpen) return
     const next = new Map(toggledCorpora)
-    next.set(key, isOpen)
+    next.set(corpus.key, isOpen)
     toggledCorpora = next
   }
-  const corpusOpen = (corpus, solo) => Boolean(query) || (toggledCorpora.has(corpus.key) ? toggledCorpora.get(corpus.key) : (solo && corpus.books.length <= CORPUS_BATCH))
   let answered = 0, closed = false, timer
   let atlasExport = $state(null)
 
@@ -342,7 +342,7 @@
               {#each genre.corpora as corpus (corpus.key)}
                 {@const limit = query ? corpus.books.length : corpusShown(corpus.key)}
                 {@const isCorpusOpen = corpusOpen(corpus, genre.corpora.length === 1)}
-                <details class="corpus-group" open={isCorpusOpen} ontoggle={e => toggleCorpus(corpus.key, e.currentTarget.open)}>
+                <details class="corpus-group" open={isCorpusOpen} ontoggle={e => toggleCorpus(corpus, genre.corpora.length === 1, e.currentTarget.open)}>
                   <summary class="corpus-group-summary">
                     <span class="corpus-group-head">
                       <span class="corpus-group-title" lang={corpus.lang}>{corpus.title || t('books.genre.other')}</span>
@@ -476,8 +476,8 @@
   @media(prefers-reduced-motion:no-preference){
     .genre-group-summary::before,.corpus-group-summary::before,.book-group-summary::before,.version-group-summary::before{transition:transform .16s ease}
     @supports(interpolate-size:allow-keywords){
-      .genre-group::details-content,.corpus-group::details-content,.book-group::details-content,.version-group::details-content{interpolate-size:allow-keywords;block-size:0;overflow:clip;contain:layout;transition:block-size .18s ease,content-visibility .18s allow-discrete}
-      .genre-group[open]::details-content,.corpus-group[open]::details-content,.book-group[open]::details-content,.version-group[open]::details-content{block-size:auto}
+      .genre-group::details-content,.version-group::details-content{interpolate-size:allow-keywords;block-size:0;overflow:clip;contain:layout;transition:block-size .18s ease,content-visibility .18s allow-discrete}
+      .genre-group[open]::details-content,.version-group[open]::details-content{block-size:auto}
     }
   }
 </style>
