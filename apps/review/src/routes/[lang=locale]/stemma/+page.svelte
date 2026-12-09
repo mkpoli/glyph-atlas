@@ -98,20 +98,39 @@
   })
 
   $effect(() => {
-    if (activeTab !== 'editions' || !pairDiff) return
+    if (activeTab !== 'editions') return
     const ids = []
-    for (const grp of [pairDiff.divergent, pairDiff.similar]) {
-      for (const item of grp ?? []) {
-        if (item.crop_a && !liveRequested.has(item.crop_a)) ids.push(item.crop_a)
-        if (item.crop_b && !liveRequested.has(item.crop_b)) ids.push(item.crop_b)
+    if (pairDiff) {
+      for (const grp of [pairDiff.divergent, pairDiff.similar]) {
+        for (const item of grp ?? []) {
+          if (item.crop_a && !liveRequested.has(item.crop_a)) ids.push(item.crop_a)
+          if (item.crop_b && !liveRequested.has(item.crop_b)) ids.push(item.crop_b)
+        }
       }
     }
-    if (!ids.length) return
-    for (const id of ids) liveRequested.add(id)
+    if (wStr) {
+      for (const cv of (wStr.critical_variants ?? []).slice(0, 10)) {
+        for (const f of cv.forms ?? []) {
+          for (const id of f.editions ?? []) {
+            const pid = f.crops?.[id]
+            if (pid && !liveRequested.has(pid)) ids.push(pid)
+          }
+        }
+      }
+      for (const inv of (wStr.critical_inversions ?? []).slice(0, 10)) {
+        for (const id of [...(inv.a_before_b ?? []), ...(inv.b_before_a ?? [])]) {
+          const pid = inv.crops_a?.[id]
+          if (pid && !liveRequested.has(pid)) ids.push(pid)
+        }
+      }
+    }
+    const uniqueIds = [...new Set(ids)]
+    if (!uniqueIds.length) return
+    for (const id of uniqueIds) liveRequested.add(id)
     let cursor = 0
-    const workers = Array.from({ length: Math.min(6, ids.length) }, async () => {
-      while (cursor < ids.length) {
-        const id = ids[cursor++]
+    const workers = Array.from({ length: Math.min(6, uniqueIds.length) }, async () => {
+      while (cursor < uniqueIds.length) {
+        const id = uniqueIds[cursor++]
         try {
           const res = await fetch(`/atlas/characters/${encodeURIComponent(id)}`, {
             headers: { accept: 'application/json' },
@@ -349,6 +368,22 @@
   path="/stemma"
 />
 
+{#snippet cropPill(pid, label, cls, title)}
+  {@const v = liveCropView(pid, '')}
+  <a class={`pill-tag pill-crop ${cls}`} href={cropHref(pid)} {title}>
+    {#if v.src}
+      <span class="mini-crop">
+        {#if v.mode === 'window'}
+          <span class="crop-win" style={v.wrapStyle}><img class="glyph-image crop-win-img" src={v.src} alt="" style={v.imgStyle} loading="lazy" /></span>
+        {:else}
+          <img class="glyph-image" src={v.src} alt="" loading="lazy" />
+        {/if}
+      </span>
+    {/if}
+    <span>{label}{#if v.checked} <span class="chk" title="Checked / fixed">✓</span>{/if}</span>
+  </a>
+{/snippet}
+
 <div class="stemma-page">
   <header class="stemma-head">
     <div>
@@ -536,7 +571,7 @@
                       <td>
                         {#each inv.a_before_b as id}
                           {#if inv.crops_a?.[id]}
-                            <a class="pill-tag pos" href={cropHref(inv.crops_a[id])} title={`檢視 ${edMap[id]?.label}「${inv.a}」切圖與書影`}>{shortTag(id)}</a>
+                            {@render cropPill(inv.crops_a[id], shortTag(id), 'pos', `檢視 ${edMap[id]?.label}「${inv.a}」切圖與書影`)}
                           {:else}
                             <span class="pill-tag pos">{shortTag(id)}</span>
                           {/if}
@@ -545,7 +580,7 @@
                       <td>
                         {#each inv.b_before_a as id}
                           {#if inv.crops_a?.[id]}
-                            <a class="pill-tag neg" href={cropHref(inv.crops_a[id])} title={`檢視 ${edMap[id]?.label}「${inv.a}」切圖與書影`}>{shortTag(id)}</a>
+                            {@render cropPill(inv.crops_a[id], shortTag(id), 'neg', `檢視 ${edMap[id]?.label}「${inv.a}」切圖與書影`)}
                           {:else}
                             <span class="pill-tag neg">{shortTag(id)}</span>
                           {/if}
@@ -597,7 +632,7 @@
                             <a class="var-ch" href={charHref(f.form)}>{f.form}</a>
                             {#each f.editions as id}
                               {#if f.crops?.[id]}
-                                <a class="pill-tag" class:pos={fi === 0} class:neg={fi > 0} href={cropHref(f.crops[id])} title={`檢視 ${edMap[id]?.label}「${f.form}」切圖與書影`}>{shortTag(id)}</a>
+                                {@render cropPill(f.crops[id], shortTag(id), fi === 0 ? 'pos' : 'neg', `檢視 ${edMap[id]?.label}「${f.form}」切圖與書影`)}
                               {:else}
                                 <span class="pill-tag" class:pos={fi === 0} class:neg={fi > 0}>{shortTag(id)}</span>
                               {/if}
@@ -1208,7 +1243,29 @@
   .diff-card .img-box:hover { border-color: var(--accent); transform: scale(1.03); }
   .diff-card img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
   .crop-win { position: relative; display: block; overflow: hidden; }
-  .diff-card img.crop-win-img { position: absolute; max-width: none; max-height: none; object-fit: fill; }
+  img.crop-win-img { position: absolute; max-width: none; max-height: none; object-fit: fill; }
+  .pill-crop {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px 2px 2px;
+    vertical-align: middle;
+  }
+  .mini-crop {
+    width: 22px;
+    height: 22px;
+    flex: 0 0 22px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--scan-paper);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    overflow: hidden;
+    padding: 1px;
+  }
+  .mini-crop img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+  .mini-crop img.crop-win-img { max-width: none; max-height: none; }
   .diff-card .lbls {
     display: grid;
     grid-template-columns: 1fr 1fr;
