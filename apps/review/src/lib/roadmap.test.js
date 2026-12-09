@@ -382,6 +382,10 @@ describe('roadmap stats', () => {
 
     const tongwen = dicts.find(w => w.title === '同文備考')
     expect(tongwen.editions[0].edition).toContain('明嘉靖刻本')
+    expect(tongwen.editions[0].holder).toBe('天一閣博物院')
+    expect(decodeURI(tongwen.editions[0].href)).toBe(
+      'https://commons.wikimedia.org/wiki/File:Tianyige-330000-1705-0000321_同文備攷八卷首三卷聲韻會通_韻要粗釋四卷_明王應電撰_明嘉靖刻本.pdf',
+    )
     expect(tongwen.editions[0].brief).not.toContain('同文集舉要')
 
     const merged = mergeSubmissions(STAGES, [], null)
