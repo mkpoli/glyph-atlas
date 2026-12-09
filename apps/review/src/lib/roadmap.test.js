@@ -489,7 +489,7 @@ describe('roadmap stats', () => {
     const wagyokuhen = STAGES.find(s => s.key === 'dictionaries').works.find(w => w.title === '倭玉篇')
     expect(wagyokuhen).toBeDefined()
     expect(wagyokuhen.credit).toBe('千千结')
-    expect(wagyokuhen.editions).toHaveLength(6)
+    expect(wagyokuhen.editions).toHaveLength(7)
     expect(wagyokuhen.editions.every(e => e.status === 'planned' && /^https:\/\//.test(e.href))).toBe(true)
   })
 
