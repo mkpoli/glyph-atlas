@@ -2467,6 +2467,20 @@ class Store:
             self.db.execute("DELETE FROM deferred WHERE event_id=?", (event_id,))
             self.mark_handled(event_id, outcome)
 
+    def clear_deferred_for_sender(self, room_id: str, sender: str, *, before_ts: int) -> list[str]:
+        """Drop pending deferred calls from the same sender in this room already superseded by a live reply."""
+        if not sender:
+            return []
+        rows = self.db.execute(
+            "SELECT d.event_id FROM deferred d JOIN events e ON e.event_id=d.event_id "
+            "WHERE d.room_id=? AND d.sender=? AND e.ts<=?",
+            (room_id, sender, before_ts),
+        ).fetchall()
+        ids = [str(r["event_id"]) for r in rows]
+        if ids:
+            self.finish_deferred(ids, "superseded")
+        return ids
+
     def old_deferred(self, before: int, tries: int) -> list[str]:
         """The kept calls from before a time, or tried more often than this."""
         return [str(row["event_id"]) for row in self.db.execute(
@@ -8872,6 +8886,8 @@ class Bot:
                 self._spoke_at[room_id] = time.monotonic()
             if act.say or act.sticker or sent_image:
                 self._listen(room_id, sender)
+            if act.say and task in ("called", "follow") and sender and trigger is not None and 0 <= trigger < len(events):
+                self.store.clear_deferred_for_sender(room_id, sender, before_ts=int(events[trigger]["ts"]))
             return act
         finally:
             if self.lookup is not None:

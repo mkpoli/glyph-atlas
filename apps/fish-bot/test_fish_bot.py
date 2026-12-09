@@ -6839,6 +6839,18 @@ def test_long_multi_url_message_is_not_truncated_in_chat_context_or_search(tmp_p
     lookup.here = "!zh:example"
     found = lookup.run("search_chat", {"query": "volume-1119", "limit": 5})
     assert "volume-1148" in found["messages"][0]["body"]
+def test_clear_deferred_for_sender_drops_superseded_calls_only_for_that_sender(tmp_path):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    now = fish_bot.now_ms()
+    store.add_event("$c1", "!zh:example", "@xiaozhui:example", now - 60_000, "小瘦魚為何叫不了IDS bot", "m.text", backfilled=False)
+    store.add_event("$c2", "!zh:example", "@other:example", now - 50_000, "大肥魚幫我查一下", "m.text", backfilled=False)
+    store.defer("$c1", "!zh:example", "@xiaozhui:example", wait_ms=0)
+    store.defer("$c2", "!zh:example", "@other:example", wait_ms=0)
+
+    cleared = store.clear_deferred_for_sender("!zh:example", "@xiaozhui:example", before_ts=now)
+    assert cleared == ["$c1"]
+    remaining = [str(r["event_id"]) for r in store.deferred("!zh:example", 10)]
+    assert remaining == ["$c2"]
 
 
 
