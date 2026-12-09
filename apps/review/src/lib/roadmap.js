@@ -831,6 +831,30 @@ export function filterStagesByStatus(stages = STAGES, statusFilter = null) {
   return out
 }
 
+/**
+ * Filter roadmap stages and works by a free-text keyword query across work title, author,
+ * description, edition label, holder, and brief (space-separated tokens must all match).
+ */
+export function filterStagesByQuery(stages = STAGES, query = '') {
+  const tokens = String(query ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean)
+  if (!tokens.length) return stages
+  const out = []
+  for (const stage of stages) {
+    const works = []
+    for (const work of stage.works) {
+      const haystack = [
+        work.title,
+        work.by,
+        work.desc,
+        ...(work.editions ?? []).flatMap(ed => [ed.edition, ed.holder, ed.brief]),
+      ].filter(Boolean).join(' ').toLowerCase()
+      if (tokens.every(tok => haystack.includes(tok))) works.push(work)
+    }
+    if (works.length) out.push({ ...stage, works })
+  }
+  return out
+}
+
 const VOLUME_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 
 /**
@@ -871,4 +895,79 @@ export function editionVolumes(books = [], source = '', workTitle = '') {
     ...rest,
     label: (counts.get(label) ?? 0) > 1 ? `${label} (${suffix})` : label,
   }))
+}
+
+/**
+ * Top-level roadmap divisions following the 《中國古籍總目》 四部 (經・史・子・集) hierarchy,
+ * with modern digital corpora grouped separately at the end.
+ */
+export const DIVISIONS = [
+  { key: 'jing', stages: ['dictionaries', 'classics'], defaultOpen: true },
+  { key: 'shi', stages: ['histories', 'gazetteers'], defaultOpen: false },
+  { key: 'zi', stages: ['calligraphy', 'technical', 'miscellanies'], defaultOpen: false },
+  { key: 'ji', stages: ['collections'], defaultOpen: false },
+  { key: 'corpora', stages: ['corpora'], defaultOpen: false },
+]
+
+/** Group roadmap stages into top-level 四部 divisions with aggregate edition/work counts. */
+export function groupStagesByDivision(stages = STAGES, summary = null) {
+  const stageMap = new Map(stages.map(s => [s.key, s]))
+  const assigned = new Set()
+  const out = []
+
+  for (const div of DIVISIONS) {
+    const matchedStages = []
+    for (const key of div.stages) {
+      const stage = stageMap.get(key)
+      if (stage) {
+        matchedStages.push(stage)
+        assigned.add(key)
+      }
+    }
+    if (!matchedStages.length) continue
+    let works = 0
+    let published = 0
+    let underway = 0
+    let planned = 0
+    let total = 0
+    for (const s of matchedStages) {
+      const st = summary?.byStage?.[s.key]
+      if (st) {
+        works += st.works.total
+        published += st.editions.published
+        underway += st.editions.underway
+        planned += st.editions.planned
+        total += st.editions.total
+      } else {
+        works += s.works.length
+        for (const w of s.works) {
+          if (!w.editions.length) {
+            planned += 1
+            total += 1
+          } else {
+            for (const ed of w.editions) {
+              total += 1
+              if (ed.status === 'published') published += 1
+              else if (ed.status === 'underway') underway += 1
+              else planned += 1
+            }
+          }
+        }
+      }
+    }
+    out.push({
+      key: div.key,
+      defaultOpen: div.defaultOpen,
+      stages: matchedStages,
+      stats: { works, editions: { published, underway, planned, total } },
+    })
+  }
+
+  const leftovers = stages.filter(s => !assigned.has(s.key))
+  if (leftovers.length) {
+    const zi = out.find(d => d.key === 'zi')
+    if (zi) zi.stages.push(...leftovers)
+    else out.push({ key: 'zi', defaultOpen: false, stages: leftovers, stats: { works: 0, editions: { published: 0, underway: 0, planned: 0, total: 0 } } })
+  }
+  return out
 }
