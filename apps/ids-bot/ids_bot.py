@@ -813,12 +813,15 @@ class Bot:
         *,
         refresh_seconds: float = REFRESH_SECONDS,
         fetch_card: Callable[[str], bytes] = fetch_card,
+        dedup_seconds: float = 90.0,
     ):
         self.matrix = matrix
         self.state = state
         self.refresh_seconds = refresh_seconds
         self._fetch_card = fetch_card
         self._card_cache: OrderedDict[str, tuple[str, int, int, int]] = OrderedDict()
+        self._dedup_seconds = dedup_seconds
+        self._recent: dict[tuple[str, str], float] = {}
         self.user_id = ""
         self._joined_at = 0.0
 
@@ -954,6 +957,19 @@ class Bot:
         event_id = event.get("event_id")
         if not descriptions or not isinstance(event_id, str):
             return
+        if self._dedup_seconds > 0:
+            now = time.monotonic()
+            cutoff = now - self._dedup_seconds
+            self._recent = {k: ts for k, ts in self._recent.items() if ts > cutoff}
+            sender = str(event.get("sender") or "")
+            localpart = sender[1:].split(":", 1)[0].lower() if sender.startswith("@") else sender.lower()
+            is_bot_sender = localpart == "bigfatfish" or localpart.endswith(("bot", "_bot", "-bot"))
+            if is_bot_sender:
+                descriptions = [seq for seq in descriptions if (room_id, seq) not in self._recent]
+                if not descriptions:
+                    return
+            for seq in descriptions:
+                self._recent[(room_id, seq)] = now
         fallback: list[str] = []
         if len(descriptions) == 1:
             if not self._send_single_card(room_id, event_id, descriptions[0], 0):
