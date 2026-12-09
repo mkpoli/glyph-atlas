@@ -12,7 +12,12 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from glyph_atlas.edition_suggestions import load_lineages, read_edition_tsv, suggest_for_lineage
+from glyph_atlas.edition_suggestions import (
+    load_excluded_volumes,
+    load_lineages,
+    read_edition_tsv,
+    suggest_for_lineage,
+)
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -23,10 +28,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--headwords", type=Path, default=REPO / "out/edition-headwords")
     parser.add_argument("--out", type=Path, default=REPO / "out/edition-headwords/cross-edition-suggestions.json")
     parser.add_argument("--corpus", help="restrict to one corpus (e.g. yunhui, guangyun)")
-    parser.add_argument("--min-bracket-anchors", type=int, default=1)
+    parser.add_argument("--min-bracket-anchors", type=int, default=2)
     args = parser.parse_args(argv)
+    if args.min_bracket_anchors < 1:
+        parser.error("--min-bracket-anchors must be >= 1")
 
     lineages = load_lineages(args.sources)
+    excluded_volumes = load_excluded_volumes(args.sources)
     all_suggestions: list[dict] = []
     summary: dict[str, dict] = {}
 
@@ -43,6 +51,7 @@ def main(argv: list[str] | None = None) -> int:
         found = suggest_for_lineage(
             f"{corpus}:{lineage}",
             editions,
+            excluded_volumes=excluded_volumes,
             min_bracket_anchors=args.min_bracket_anchors,
         )
         kinds = Counter(s.match_kind for s in found)

@@ -142,6 +142,7 @@ copies:
       - {volume: "3", label: 上聲卷第三}
       - volume: "4"
         label: 去聲卷第四
+        lineage: null
         printing: 元刻配補本
         title: 鉅宋廣韻 卷四（元刻配補本，上海圖書館藏・中華再造善本影印）
         dating:
