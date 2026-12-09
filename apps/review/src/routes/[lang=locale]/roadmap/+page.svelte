@@ -262,14 +262,18 @@
                   {@const voteCount = voteKey ? Number(voteCounts[voteKey] ?? 0) : 0}
                   {@const isVoted = voteKey ? myVotes.has(voteKey) : false}
                   <tr>
-                    {#if row === 0}<th scope="rowgroup" rowspan={Math.max(1, work.editions.length)} {lang}>{#if hasPublished}<a class="work-title work-books-link" href={workBooksAddress(work)}>{work.title}</a>{:else}<span class="work-title">{work.title}</span>{/if}{#if work.by}<small>{work.by}</small>{/if}{#if work.credit}<small class="work-credit">{#if work.creditImage}<img class="credit-avatar" src={work.creditImage} alt="" />{/if}{t('roadmap.creditTag', { name: work.credit })}</small>{/if}</th>{/if}
+                    {#if row === 0}<th scope="rowgroup" rowspan={Math.max(1, work.editions.length)} {lang}>{#if hasPublished}<a class="work-title work-books-link" href={workBooksAddress(work)}>{work.title}</a>{:else}<span class="work-title">{work.title}</span>{/if}{#if work.by || work.volumes}<small class="work-meta">{#if work.by}<span>{work.by}</span>{/if}{#if work.by && work.volumes}<span aria-hidden="true"> · </span>{/if}{#if work.volumes}<span class="work-volumes">{work.volumes}</span>{/if}</small>{/if}{#if work.desc}<p class="work-desc">{work.desc}{#if work.sources?.length}<span class="brief-src">（{work.sources.join('；')}）</span>{/if}</p>{/if}{#if work.credit}<small class="work-credit">{#if work.creditImage}<img class="credit-avatar" src={work.creditImage} alt="" />{/if}{t('roadmap.creditTag', { name: work.credit })}</small>{/if}</th>{/if}
                     {#if edition}
                       {@const hasLiveBooks = edition.status === 'published' || (stats && stats.crops > 0)}
                       {@const canExpandVolumes = Boolean(edition.source && stats && stats.books > 1)}
                       {@const volumesOpen = canExpandVolumes && openVolumes.has(edition.source)}
                       {@const volState = volumesOpen ? volumesBySource[edition.source] : null}
+                      {@const volProgress = edition.totalVolumes && stats && stats.books < edition.totalVolumes ? `${formatNumber(stats.books)}/${formatNumber(edition.totalVolumes)}` : null}
                       <td class="edition" {lang}>
-                        <div>{#if hasLiveBooks}<a href={booksAddress(edition, work)}>{edition.edition}</a>{#if edition.href} <a class="ext-scan" href={edition.href} rel="noopener" target="_blank" title={edition.holder || edition.edition} aria-label={edition.holder || edition.edition}>↗</a>{/if}{:else if edition.href}<a href={edition.href} rel="noopener" target="_blank">{edition.edition}<span aria-hidden="true"> ↗</span></a>{:else}{edition.edition}{/if}{#if edition.credit && edition.credit !== work.credit}<span class="edition-credit">{#if edition.creditImage}<img class="credit-avatar" src={edition.creditImage} alt="" />{/if}{t('roadmap.creditTag', { name: edition.credit })}</span>{/if}</div>
+                        <div>{#if hasLiveBooks}<a href={booksAddress(edition, work)}>{edition.edition}</a>{#if edition.href} <a class="ext-scan" href={edition.href} rel="noopener" target="_blank" title={edition.holder || edition.edition} aria-label={edition.holder || edition.edition}>↗</a>{/if}{:else if edition.href}<a href={edition.href} rel="noopener" target="_blank">{edition.edition}<span aria-hidden="true"> ↗</span></a>{:else}{edition.edition}{/if}{#if edition.volumes}<span class="edition-volumes">{edition.volumes}</span>{/if}{#if edition.credit && edition.credit !== work.credit}<span class="edition-credit">{#if edition.creditImage}<img class="credit-avatar" src={edition.creditImage} alt="" />{/if}{t('roadmap.creditTag', { name: edition.credit })}</span>{/if}</div>
+                        {#if edition.brief}
+                          <p class="edition-brief">{edition.brief}{#if edition.sources?.length}<span class="brief-src">（{edition.sources.join('；')}）</span>{/if}</p>
+                        {/if}
                         {#if volumesOpen}
                           <div class="volume-list" aria-busy={volState?.status === 'loading'}>
                             {#if volState?.status === 'loading'}
@@ -295,7 +299,7 @@
                         <td class="edition-stats num-col" data-label={t('roadmap.stats.crops')}>
                           {#if stats}
                             <strong>{formatNumber(stats.crops)}</strong>
-                            <small>{t('roadmap.stats.editionPages', { pages: stats.pages })}{#if canExpandVolumes} · <button type="button" class="volumes-toggle" class:open={volumesOpen} aria-expanded={volumesOpen} onclick={() => toggleVolumes(edition, work)}>{t('roadmap.stats.editionVolumes', { volumes: stats.books })}<span class="volumes-caret" aria-hidden="true">{volumesOpen ? '▾' : '▸'}</span></button>{:else if stats.books > 1} · {t('roadmap.stats.editionVolumes', { volumes: stats.books })}{/if}</small>
+                            <small>{t('roadmap.stats.editionPages', { pages: stats.pages })}{#if canExpandVolumes} · <button type="button" class="volumes-toggle" class:open={volumesOpen} aria-expanded={volumesOpen} onclick={() => toggleVolumes(edition, work)}>{volProgress ? `${volProgress}${t('roadmap.stats.editionVolumes', { volumes: '' })}` : t('roadmap.stats.editionVolumes', { volumes: stats.books })}<span class="volumes-caret" aria-hidden="true">{volumesOpen ? '▾' : '▸'}</span></button>{:else if stats.books > 1} · {t('roadmap.stats.editionVolumes', { volumes: stats.books })}{/if}</small>
                           {:else if edition.pageCount}
                             <small>{t('roadmap.stats.editionPages', { pages: edition.pageCount })}</small>
                           {:else}
@@ -385,7 +389,12 @@
   .ext-scan { margin-inline-start: 4px; color: var(--muted); text-decoration: none !important; font-size: 12px; }
   .ext-scan:hover { color: var(--accent); }
   tbody th small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .work-volumes { font-variant-numeric: tabular-nums; }
+  .work-desc { margin: 5px 0 0; font-family: var(--ui-font, inherit); font-size: 11.5px; line-height: 1.45; color: var(--muted); }
   .edition { font-family: var(--char-font); font-size: 14px; }
+  .edition-volumes { display: inline-block; margin-inline-start: 6px; padding: 0 5px; border-radius: 4px; background: light-dark(#f2f2f5, #25252d); color: var(--muted); font-family: var(--ui-font, inherit); font-size: 11px; font-variant-numeric: tabular-nums; vertical-align: 1px; }
+  .edition-brief { margin: 3px 0 0; font-family: var(--ui-font, inherit); font-size: 11.5px; line-height: 1.45; color: var(--muted); }
+  .brief-src { opacity: .8; font-size: 11px; }
   .edition a { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
   .edition a:hover { text-decoration-color: currentColor; }
   .holder { width: 22%; color: var(--muted); }
