@@ -144,6 +144,7 @@ describe('roadmap stats', () => {
       '改併五音類聚四聲篇海',
       '新修累音引證群籍玉篇',
       '大廣益會玉篇',
+      '倭玉篇',
       '類篇',
       '廣韻',
       '集韻',
@@ -482,6 +483,14 @@ describe('roadmap stats', () => {
     const mergedDicts = merged.find(s => s.key === 'dictionaries').works
     expect(mergedDicts.filter(w => w.title.includes('聚分韻略'))).toHaveLength(1)
     expect(mergedDicts.filter(w => w.title.includes('同文備'))).toHaveLength(1)
+  })
+
+  test('倭玉篇 lists verified NDL and Kokusho DB editions', () => {
+    const wagyokuhen = STAGES.find(s => s.key === 'dictionaries').works.find(w => w.title === '倭玉篇')
+    expect(wagyokuhen).toBeDefined()
+    expect(wagyokuhen.credit).toBe('千千结')
+    expect(wagyokuhen.editions).toHaveLength(5)
+    expect(wagyokuhen.editions.every(e => e.status === 'planned' && /^https:\/\//.test(e.href))).toBe(true)
   })
 
   test('every non-calligraphy roadmap work has a concise bibliographic description', () => {
