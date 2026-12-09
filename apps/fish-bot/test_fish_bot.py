@@ -643,7 +643,7 @@ def test_ingest_skips_an_edit(tmp_path):
     assert store.event_count(ROOM) == 0
 
 
-def test_daily_limit_stops_a_file(tmp_path):
+def test_issues_are_not_blocked_by_daily_cap(tmp_path):
     github = FakeGitHub()
     config = fish_bot.Config(user_id=USER, display_name="Big Fat Fish", room_cooldown_seconds=0,
                              context_messages=20, max_issues_per_day=0)
@@ -651,9 +651,9 @@ def test_daily_limit_stops_a_file(tmp_path):
     trigger = event("!fish issue this should be fixed", event_id="$call")
     bot.ingest(ROOM, trigger, backfilled=False)
     bot.answer(ROOM, trigger)
-    assert github.created == []
-    assert store.outcome("$call")[0] == "daily-limit"
-    assert "issue limit" in matrix.sent[0][1]["body"]
+    assert len(github.created) == 1
+    assert store.outcome("$call")[0] == "opened"
+    assert "issue limit" not in matrix.sent[0][1]["body"]
 
 
 def test_call_budget_stops_a_second_call(tmp_path):
@@ -869,7 +869,7 @@ def test_feedback_already_open_is_pointed_to_once(tmp_path):
     assert len([text for text in sent_texts(matrix) if "/issues/12" in text]) == 1
 
 
-def test_feedback_is_read_seldom_and_leaves_issues_for_those_who_ask(tmp_path):
+def test_feedback_is_read_seldom_and_not_blocked_by_issue_count(tmp_path):
     bot, _, store, github = noticing_bot(tmp_path, decision(open=False))
     report(bot)
     report(bot, "$second")
@@ -880,7 +880,7 @@ def test_feedback_is_read_seldom_and_leaves_issues_for_those_who_ask(tmp_path):
     store.db.execute("UPDATE issues SET created_at=?", (fish_bot.now_ms() - 3_600_000,))
     store.db.commit()
     report(bot, "$third")
-    assert len(bot.gemini.calls) == 1 and not github.created
+    assert len(bot.gemini.calls) == 2 and not github.created
 
 
 def test_the_limits_on_reading_feedback_outlive_a_restart(tmp_path):
