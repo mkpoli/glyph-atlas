@@ -145,20 +145,24 @@ def _hosted_photo(value: Any) -> str | None:
 
 
 def _load_image_index() -> dict[str, str]:
-    """Read `cache/images/index.parquet` once via PyArrow to map active URLs to sha256."""
+    """Read `cache/images/index.parquet` once via PyArrow to map active URLs and IIIF services to sha256."""
     idx_path = images.images_root() / "index.parquet"
     if not idx_path.exists():
         return {}
-    tbl = pq.read_table(idx_path, columns=["url", "sha256", "superseded_by"])
+    tbl = pq.read_table(idx_path, columns=["url", "service", "sha256", "superseded_by"])
     url_to_sha: dict[str, str] = {}
-    for url, sha, sup in zip(
+    for url, service, sha, sup in zip(
         tbl["url"].to_pylist(),
+        tbl["service"].to_pylist(),
         tbl["sha256"].to_pylist(),
         tbl["superseded_by"].to_pylist(),
         strict=False,
     ):
-        if sup is None and url and sha:
-            url_to_sha[url] = sha
+        if sup is None and sha:
+            if url:
+                url_to_sha[url] = sha
+            if service:
+                url_to_sha[service] = sha
     return url_to_sha
 
 
@@ -182,7 +186,7 @@ def _page_file(
     url_to_sha: dict[str, str],
     img_root: Path,
 ) -> Path | None:
-    """The cached or local file of a page image: checksum in image cache, URL in image cache, or corpus `file:`."""
+    """The cached or local file of a page image: checksum in image cache, URL/service in image cache, or `file:`."""
     found = _cached_by_sha(prow.get("sha256"), img_root)
     if found is not None:
         return found
@@ -190,10 +194,17 @@ def _page_file(
     if not img:
         return None
     img_str = str(img)
-    found = _cached_by_sha(url_to_sha.get(img_str), img_root)
+    sha = url_to_sha.get(img_str)
+    if sha is None:
+        svc = images.service_of(img_str)
+        if svc:
+            sha = url_to_sha.get(svc)
+    found = _cached_by_sha(sha, img_root)
     if found is not None:
         return found
-    return resolver.page_image_path(img_str, corpus_name)
+    if img_str.startswith("file:"):
+        return resolver.page_image_path(img_str, corpus_name)
+    return None
 
 
 def _mapped_media_keys(media_dir: Path | None, keys: list[str]) -> set[str]:
