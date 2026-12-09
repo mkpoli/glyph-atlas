@@ -345,6 +345,10 @@ describe('roadmap stats', () => {
     const shiming = dicts.find(w => w.title === '釋名')
     expect(shiming.editions[0].sources).toEqual(['#1838 (Syzygy)'])
 
+    const tongwen = dicts.find(w => w.title === '同文備考')
+    expect(tongwen.editions[0].edition).toContain('明嘉靖刻本')
+    expect(tongwen.editions[0].brief).not.toContain('同文集舉要')
+
     const merged = mergeSubmissions(STAGES, [], null)
     const mergedGuangyun = merged.find(s => s.key === 'dictionaries').works.find(w => w.title === '廣韻')
     expect(mergedGuangyun.volumes).toBe('5卷')

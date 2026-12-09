@@ -165,7 +165,8 @@ export const STAGES = [
     { title: '書學正韻', by: '楊桓', credit: '千千结', editions: [
       { edition: '元刻明修本（中華再造善本影印，二十四冊）', holder: ZHSY, href: commons('ZHSY000538 書學正韻 二十四冊 元楊桓撰 元刻明修本.pdf'), status: 'planned' },
       { edition: '元至大間江浙行省刊後至元二年（1336）余謙及明代遞修本（存三卷，三冊）', holder: NCL, href: commons('NCL-01122 書學正韻.pdf'), status: 'planned' }] },
-    { title: '同文備考', by: '王應電', credit: '千千结', editions: [] },
+    { title: '同文備考', by: '王應電', volumes: '8卷（首3卷，附聲韻會通・韻要粗釋4卷）', desc: '明嘉靖間王應電撰，依六書體例析論篆體並附《聲韻會通》《韻要粗釋》。', credit: '千千结', editions: [
+      { edition: '同文備攷八卷首三卷 聲韻會通 韻要粗釋四卷 明嘉靖刻本', holder: '', credit: '千千结', brief: '千千结分享之明嘉靖刻本PDF掃描，待取得影像後核驗清晰度。', sources: ['#1876 (千千结)'], status: 'planned' }] },
     { title: '古文奇字', by: '朱謀㙔', credit: '千千结', editions: [
       { edition: '明萬曆刻本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY100333 古文奇字 明萬曆刻本.pdf'), status: 'planned' }] },
     { title: '俗書刊誤', by: '焦竑', credit: '千千结', editions: [
