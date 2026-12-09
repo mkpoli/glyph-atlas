@@ -103,54 +103,42 @@ export function claimsAt<T extends FiledAt>(rows: T[], grapheme: string, members
   return { away: rows.filter(r => r.head !== grapheme && inFamily(r)), here: rows.filter(r => r.head === grapheme && !inFamily(r)) };
 }
 /** Narrow a 7-part `catalogueKey` (`gen:import:event:submission:undos:ledger:decision`) to the stamps
- *  that can change `filedClaims` (`gen:import:event:ledger`), leaving other keys untouched. */
+ *  that can change `filedClaims` (`gen:import:event:ledger:decision`), leaving other keys untouched. */
 export function claimsVersion(version: string): string {
   const parts = version.split(':');
-  return parts.length === 7 ? `${parts[0]}:${parts[1]}:${parts[2]}:${parts[5]}` : version;
+  return parts.length === 7 ? `${parts[0]}:${parts[1]}:${parts[2]}:${parts[5]}:${parts[6]}` : version;
 }
+const CLAIMS_TTL_MS = 3600_000;
 let claimsSeq = 0;
-const claimsMemory = new WeakMap<D1Database, { key: string; rows: FiledAt[]; seq: number }>();
-const claimsInflight = new WeakMap<D1Database, Map<string, Promise<FiledAt[]>>>();
+// Keep only settled values (never in-flight promises, which belong to their request in workerd).
+const claimsMemory = new WeakMap<D1Database, { key: string; rows: FiledAt[]; seq: number; until: number }>();
 /** The crops grapheme claims file (`filedClaims`) as of a catalogue version, narrowed to the stamps
- *  that can change them (`claimsVersion`): kept in the isolate when `CATALOGUE_LAG > 0`, deduplicated
- *  in flight across concurrent requests, and backed by the edge cache. */
-export async function filedClaimsKept(env: Env, version: string): Promise<FiledAt[]> {
+ *  that can change them (`claimsVersion`): kept in the isolate when `CATALOGUE_LAG > 0` (up to an
+ *  hour, matching the edge TTL) and backed by the edge cache. */
+export async function filedClaimsKept(env: Env, version: string, now = Date.now()): Promise<FiledAt[]> {
   const key = claimsVersion(version);
   const keepInIsolate = Number(env.CATALOGUE_LAG) > 0;
   if (keepInIsolate) {
     const mem = claimsMemory.get(env.ATLAS);
-    if (mem?.key === key) return mem.rows;
+    if (mem && mem.key === key && mem.until > now) return mem.rows;
   }
-  let inflight = claimsInflight.get(env.ATLAS);
-  const pending = inflight?.get(key);
-  if (pending) return pending;
 
   const seq = ++claimsSeq;
   const edge = new Request(`https://glyphatlas.org/_claims/${encodeURIComponent(key)}`);
   const remember = (rows: FiledAt[]) => {
     if (keepInIsolate && seq > (claimsMemory.get(env.ATLAS)?.seq ?? 0)) {
-      claimsMemory.set(env.ATLAS, { key, rows, seq });
+      claimsMemory.set(env.ATLAS, { key, rows, seq, until: now + CLAIMS_TTL_MS });
     }
   };
-  const load = (async () => {
-    const kept = await caches.default.match(edge).then(hit => hit ? hit.json() as Promise<FiledAt[]> : null).catch(() => null);
-    if (kept) {
-      remember(kept);
-      return kept;
-    }
-    const rows = await filedClaims(env);
-    remember(rows);
-    await caches.default.put(edge, Response.json(rows, { headers: { 'cache-control': 'public, max-age=3600' } })).catch(() => {});
-    return rows;
-  })();
-
-  if (!inflight) { inflight = new Map(); claimsInflight.set(env.ATLAS, inflight); }
-  inflight.set(key, load);
-  try {
-    return await load;
-  } finally {
-    if (inflight.get(key) === load) inflight.delete(key);
+  const kept = await caches.default.match(edge).then(hit => hit ? hit.json() as Promise<FiledAt[]> : null).catch(() => null);
+  if (kept) {
+    remember(kept);
+    return kept;
   }
+  const rows = await filedClaims(env);
+  remember(rows);
+  await caches.default.put(edge, Response.json(rows, { headers: { 'cache-control': 'public, max-age=3600' } })).catch(() => {});
+  return rows;
 }
 /** Every crop a grapheme claim files, with the key of the head of the family it files it under now. */
 export async function filedClaims(env: Env): Promise<FiledAt[]> {
