@@ -51,13 +51,13 @@ describe('roadmap stats', () => {
         credit: { name: '玄晖allen', image: 'https://example.com/a.png' },
       },
       {
-        id: 'backfill-1603',
-        title: '解観左券',
-        edition: '海上随鷗（国書データベース 300080902）',
+        id: 'proposal-sample-1',
+        title: '奇字雑録',
+        edition: '写本（国書データベース 300099999）',
         holder: '国文学研究資料館',
         source_key: null,
-        source_url: 'https://kokusho.nijl.ac.jp/biblio/300080902/1?ln=ja',
-        manifest_url: 'https://kokusho.nijl.ac.jp/biblio/300080902/manifest',
+        source_url: 'https://kokusho.nijl.ac.jp/biblio/300099999/1?ln=ja',
+        manifest_url: 'https://kokusho.nijl.ac.jp/biblio/300099999/manifest',
         page_count: 38,
         stage: 'miscellanies',
         status: 'planned',
@@ -71,14 +71,14 @@ describe('roadmap stats', () => {
     expect(jiyun.editions.find(e => e.source === 'jiyun-tianyige').creditImage).toBe('https://example.com/a.png')
 
     const miscellanies = merged.find(s => s.key === 'miscellanies')
-    const kaikan = miscellanies.works.find(w => w.title === '解観左券')
-    expect(kaikan).toBeTruthy()
-    expect(kaikan.credit).toBe('ammonia')
-    expect(kaikan.editions[0].pageCount).toBe(38)
-    expect(kaikan.editions[0].status).toBe('planned')
+    const sample = miscellanies.works.find(w => w.title === '奇字雑録')
+    expect(sample).toBeTruthy()
+    expect(sample.credit).toBe('ammonia')
+    expect(sample.editions[0].pageCount).toBe(38)
+    expect(sample.editions[0].status).toBe('planned')
 
     const calligraphy = merged.find(s => s.key === 'calligraphy')
-    expect(calligraphy.works.every(w => w.credit == null)).toBe(true)
+    expect(calligraphy.works.filter(w => w.credit != null).map(w => [w.title, w.credit])).toEqual([['大般涅槃經', '老赵']])
 
     const corpora = merged.find(s => s.key === 'corpora')
     expect(corpora).toBeTruthy()
@@ -349,5 +349,19 @@ describe('roadmap stats', () => {
     const mergedGuangyun = merged.find(s => s.key === 'dictionaries').works.find(w => w.title === '廣韻')
     expect(mergedGuangyun.volumes).toBe('5卷')
     expect(mergedGuangyun.desc).toBe(guangyun.desc)
+  })
+
+  test('consolidated backlog additions (#1603, #1720, #1725, #1735, #1743, #1762, #1780, #1861) are present', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    expect(dicts.find(w => w.title === '廣韻').editions.find(e => e.source === 'guangyun-chongxiu').edition).toContain('四庫全書本')
+    expect(dicts.find(w => w.title === '增修互注禮部韻略').editions.some(e => e.edition.includes('754016-21') && e.status === 'underway')).toBe(true)
+    expect(dicts.find(w => w.title === '字孳補').editions[0].href).toBe('https://data.onb.ac.at/rep/10387DB9')
+    expect(dicts.find(w => w.title === '集篆古文韻海').credit).toBe('Syzygy')
+    expect(dicts.find(w => w.title === '爾雅').editions[0].status).toBe('underway')
+    expect(dicts.find(w => w.title === '方言').editions[0].status).toBe('underway')
+    expect(dicts.find(w => w.title === '經典釋文').editions[0].status).toBe('underway')
+    expect(dicts.find(w => w.title === '說文解字').editions.some(e => e.edition.includes('09588') && e.status === 'underway')).toBe(true)
+    expect(STAGES.find(s => s.key === 'calligraphy').works.some(w => w.title === '大般涅槃經' && w.credit === '老赵')).toBe(true)
+    expect(STAGES.find(s => s.key === 'miscellanies').works.some(w => w.title === '解観左券')).toBe(true)
   })
 })
