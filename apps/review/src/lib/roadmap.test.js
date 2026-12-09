@@ -524,7 +524,7 @@ describe('roadmap stats', () => {
     expect(taizen?.credit).toBe('玄晖allen')
     expect(taizen?.editions).toHaveLength(2)
     expect(nihon?.credit).toBe('玄晖allen')
-    expect(nihon?.editions).toHaveLength(3)
+    expect(nihon?.editions).toHaveLength(2)
     expect([...taizen.editions, ...nihon.editions].every(e => e.status === 'planned' && /^https:\/\//.test(e.href))).toBe(true)
   })
 
@@ -574,7 +574,7 @@ describe('roadmap stats', () => {
     const kohon = dicts.find(w => w.title === '古本節用集')
     expect(kohon).toBeTruthy()
     expect(kohon.lang).toBe('ja')
-    expect(kohon.editions).toHaveLength(7)
+    expect(kohon.editions).toHaveLength(8)
     for (const pid of ['2532120', '1185934', '2540645', '2532232', '3439535', '1112421']) {
       expect(kohon.editions.some(e => e.href === `https://dl.ndl.go.jp/pid/${pid}`)).toBe(true)
     }

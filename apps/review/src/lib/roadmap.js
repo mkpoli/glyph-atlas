@@ -55,7 +55,11 @@ export const STAGES = [
       { edition: '伊京集（室町末期写本，WA16-18）', holder: NDL, href: ndl(2540645), brief: '伊勢本系の古写本（72コマ，乱丁あり）。', status: 'planned' },
       { edition: '室町末期写本（国立国会図書館蔵，WA16-22）', holder: NDL, href: ndl(2532232), brief: '伊勢本系に属する独自系統の古写本（124コマ）。', status: 'planned' },
       { edition: '黒本本（尊経閣文庫蔵室町写本・尊経閣叢刊複製，1937）', holder: NDL, href: ndl(3439535), brief: '印度本系の代表古写本。前田育徳会尊経閣文庫蔵本の育徳財団コロタイプ複製（115コマ）。', status: 'planned' },
-      { edition: '易林本（慶長二年・1597刊，日本古典全集複製，1929）', holder: NDL, href: ndl(1112421), brief: '乾本系の代表版本。慶長二年易林跋刊本の複製で、近世節用集の祖となった（148コマ）。', status: 'planned' }] },
+      { edition: '易林本（慶長二年・1597刊，日本古典全集複製，1929）', holder: NDL, href: ndl(1112421), brief: '乾本系の代表版本。慶長二年易林跋刊本の複製で、近世節用集の祖となった（148コマ）。', status: 'planned' },
+      { edition: '弘治二年本（1556写本・南葵文庫蔵）', holder: '東京大学総合図書館', href: 'https://da.dl.itc.u-tokyo.ac.jp/portal/assets/acc771a6-06c4-2429-4cfc-3906ad806a1b', aliases: ['https://da.dl.itc.u-tokyo.ac.jp/portal/repo/iiif/acc771a6-06c4-2429-4cfc-3906ad806a1b/manifest'], credit: '玄晖allen', brief: '印度本系（弘治二年本）の重要古写本。東京大学デジタルアーカイブズ公開。', status: 'planned' }] },
+    { title: '色葉字類抄', by: '橘忠兼', lang: 'ja', volumes: '2巻／3巻', desc: '平安時代末期に橘忠兼が編纂したいろは引・意義分類併用の古辞書。前田本・黒川本の二大系統を伝える。', sources: ['#1961 (玄晖allen)'], credit: '玄晖allen', editions: [
+      { edition: '前田本（尊経閣叢刊，上下二冊）', holder: NDL, href: ndl(1885583), aliases: [ndl(1885605)], credit: '玄晖allen', brief: '二巻本系統代表写本（上 pid/1885583・下 pid/1885605）。', sources: ['#1961 (玄晖allen)'], status: 'planned' },
+      { edition: '黒川本（日本古典全集，全三冊）', holder: NDL, href: ndl(3438233), aliases: [ndl(3438234), ndl(3438235)], credit: '玄晖allen', brief: '三巻本系統代表写本（一〜三 pid/3438233–3438235）。', sources: ['#1961 (玄晖allen)'], status: 'planned' }] },
     { title: '新式 節用辞典', by: '山田武太郎', lang: 'ja', volumes: '1冊', desc: '明治中期のいろは引国語辞書。近代初期の漢字字体と仮名遣いを反映する。', credit: 'mkpoli', editions: [
       { edition: '春陽堂（1892）', holder: NDL, href: ndl(2938260), status: 'underway' }] },
     { title: '聚分韻略', by: '虎關師錬', lang: 'ja', volumes: '5巻', desc: '鎌倉時代後期に虎関師錬が編纂した漢詩作法用の韻書。韻目ごとに意義分類を施し、室町・江戸期に広く翻刻された。', credit: '小隹', editions: [
@@ -105,8 +109,7 @@ export const STAGES = [
       { edition: '安永九年（1780）浪速書林刊本（會玉篇大全，全760コマ）', holder: '高知県立高知城歴史博物館', href: 'https://kokusho.nijl.ac.jp/biblio/100064614/', brief: '浪速書林合刻安永九年版。国書データベース公開（DOI 10.20730/100064614）。', status: 'planned' },
       { edition: '天保五年（1834）刊本（全766コマ）', holder: '筑波大学附属図書館', href: 'https://kokusho.nijl.ac.jp/biblio/100334604/', brief: '天保五年版。国書データベース公開（DOI 10.20730/100334604）。', status: 'planned' }] },
     { title: '日本大玉篇', by: '石川鴻斎', lang: 'ja', volumes: '3巻（上・中・下）', desc: '明治二十四年（1891）石川鴻斎編・博文館刊の漢和字典（『増訂篆文詳註 日本大玉篇』）。篆文・字音・詳註を併録し近代初期の漢字字体を伝える。', credit: '玄晖allen', editions: [
-      { edition: '明治二十四年（1891）銅版 篆文詳註日本大玉篇（請求番号 199-0391，全3冊，239/242/265コマ）', holder: NAJ, href: 'https://www.digital.archives.go.jp/api/iiif/4984644/manifest.json', aliases: ['https://www.digital.archives.go.jp/api/iiif/4984645/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/4984646/manifest.json'], credit: '玄晖allen', brief: '内閣文庫蔵全三冊完備（国立公文書館 IIIF 4984644–4984646）。', status: 'planned' },
-      { edition: '明治二十四年（1891）博文館刊 増訂篆文詳註 日本大玉篇（再版，上巻241コマ）', holder: NDL, href: ndl(2938230), brief: '国立国会図書館デジタルコレクション公開（PDM）。', status: 'planned' },
+      { edition: '明治二十四年（1891）銅版 篆文詳註日本大玉篇（請求番号 199-0391，全3冊，239/242/265コマ）', holder: NAJ, href: 'https://www.digital.archives.go.jp/api/iiif/4984644/manifest.json', aliases: ['https://www.digital.archives.go.jp/api/iiif/4984645/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/4984646/manifest.json'], credit: '玄晖allen', brief: '内閣文庫蔵全三冊完備（国立公文書館 IIIF 4984644–4984646）。', sources: ['#1963 (玄晖allen)'], status: 'planned' },
       { edition: '早稲田大学図書館蔵本（ホ04 01805，全3冊）', holder: WUL, href: commons('WUL-ho04 01805 日本大玉篇 1.pdf'), brief: 'Wikimedia Commons転載の早稲田大学図書館蔵全三冊本。', status: 'planned' }] },
     { title: '類篇', by: '司馬光等', volumes: '45卷（目錄1卷）', desc: '北宋治平三年（1066）成書的官修字書，與《集韻》相表裏，依《說文》540部編排，收字三萬餘。', credit: '千千结', editions: [
       { edition: '明鈔本（故善014139-014145）', holder: NPM, credit: 'Syzygy', brief: '明景抄宋刊大字本，存宋本版式與字形面貌。', status: 'underway' },
@@ -198,7 +201,7 @@ export const STAGES = [
     { title: '古文奇字', by: '朱謀㙔', volumes: '2卷', desc: '明萬曆間朱謀㙔輯錄古文奇字並加考釋。', credit: '千千结', editions: [
       { edition: '明萬曆刻本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY100333 古文奇字 明萬曆刻本.pdf'), status: 'planned' }] },
     { title: '俗書刊誤', by: '焦竑', volumes: '12卷', desc: '明萬曆間焦竑撰正字專書，分平上去入辨正通行俗字、字畫及讀音訛誤。', credit: '千千结', editions: [
-      { edition: '明萬曆間見過齋刻本（請求番号 漢13426，齋號與索書號待核）', holder: NAJ, credit: 'Syzygy', brief: '《俗書刊誤》優先採用明萬曆刻本而非抄本；藏本索書號與影像待核實。', sources: ['#1959 (Syzygy)'], status: 'planned' },
+      { edition: '明萬曆間見過齋刻本（請求番号 経049-0004，與《六書本義》合刻，六冊）', holder: NAJ, credit: 'Syzygy', brief: '《俗書刊誤》優先採用明萬曆見過齋刻本而非抄本（著錄：12卷首1卷俗書刊誤12卷童蒙習句1卷）。', sources: ['#1959 (Syzygy, 玄晖allen)'], status: 'planned' },
       { edition: '清抄四庫全書本（十二卷，一冊，善000857）', holder: '浙江圖書館', href: commons('ZJLib-6264eb840aa54158f394114b 俗書刊誤十二卷.pdf'), brief: '清抄四庫全書本，作參照用，不作優先裁切底本。', status: 'planned' }] },
     { title: '字義總略', by: '顧充', volumes: '4卷', desc: '明萬曆間顧充撰字書，分門辨析形似、音同與偏旁易混之字。', credit: '千千结', editions: [
       { edition: '明萬曆三十六年（1608）古虞顧氏重刊本（四卷，四冊）', holder: NCL, href: commons('NCL-01031 字義總略.pdf'), status: 'planned' },
@@ -339,6 +342,8 @@ export const STAGES = [
       { edition: '明治二十七年（1894）刊本（上冊54コマ）', holder: NDL, href: ndl(853280), sources: ['#1945 (千千结)'], status: 'planned' }] },
     { title: '六書賦音義', by: '張士佩', volumes: '20卷', desc: '明萬曆間張士佩撰，以賦體分類排比字形並附音義訓釋，保存明代字書俗字與正體對照。', credit: '千千结', editions: [
       { edition: '明萬曆三十三年（1605）序刊本（二十卷，請求番号 278-0191，八冊）', holder: NAJ, href: commons('NAJDA-278-0191 六書賦音義1.pdf'), aliases: Array.from({ length: 7 }, (_, i) => commons(`NAJDA-278-0191 六書賦音義${i + 2}.pdf`)), credit: '千千结', brief: '內閣文庫藏全八冊（Wikimedia Commons 1–8冊完備）。', status: 'planned' }] },
+    { title: '六書本義', by: '趙撝謙', volumes: '12卷（首1卷，附童蒙習句1卷）', desc: '明洪武間趙撝謙撰六書專書，析論象形、指事、會意、諧聲、轉注、假借源流。', sources: ['#1964 (玄晖allen)'], credit: '玄晖allen', editions: [
+      { edition: '明萬曆間見過齋刻本（請求番号 経049-0004，與《俗書刊誤》合刻，六冊）', holder: NAJ, credit: '玄晖allen', brief: '內閣文庫藏見過齋刻本，與焦竑《俗書刊誤》合刻。', sources: ['#1964 (玄晖allen)'], status: 'planned' }] },
     { title: '洪武正韻', by: '樂韶鳳等', volumes: '16卷', desc: '明洪武八年（1375）奉勅編纂的官修韻書，定本76韻，另有早期80韻本存世。', editions: [
       { edition: '欽定四庫全書本（清乾隆間寫本影印）', holder: '', href: commons('洪武正韻卷一.pdf'), source: 'hongwu-zhengyun-commons', brief: '七十六韻定本系統。', status: 'published' },
       { edition: '八十韻本 明初刊本（十六卷，卷四至六配明抄本，索書號16636）', holder: NLC, credit: '玄晖allen', brief: '明初八十韻本孤罕見證，卷四至六配明抄本。', sources: ['#1834 (玄晖allen)'], status: 'underway' }] },
@@ -605,7 +610,7 @@ export const STAGES = [
 ]
 
 /** The language a holder's name is written in, where it is not Chinese. */
-export const HOLDER_LANG = { [NDL]: 'ja', [NAJ]: 'ja', [WUL]: 'ja', [TNM]: 'ja', [KNM]: 'ja', [NNM]: 'ja', [KYU]: 'ja', [NLK]: 'ko', '京都大学附属図書館': 'ja', '筑波大学附属図書館': 'ja', '京都大学人文科学研究所': 'ja', '宮内庁書陵部': 'ja', '静嘉堂文庫': 'ja', '西尾市岩瀬文庫': 'ja', '高知県立高知城歴史博物館': 'ja', '国文学研究資料館': 'ja', '人文学オープンデータ共同利用センター（CODH）': 'ja', 'みんなで翻刻': 'ja', '東京大学史料編纂所': 'ja', '漢字字体規範史データセット保存会': 'ja', '古典中国語コーパス共同研究班': 'ja', 'Wikimedia Foundation': 'en', [HYL]: 'en', [IOM]: 'en', [BL]: 'en', [BNF]: 'fr', 'Freer Gallery of Art': 'en', 'Österreichische Nationalbibliothek': 'de', 'University of Washington Libraries': 'en', '東京大學東洋文化研究所': 'ja', '個人蔵（zeb寄贈）': 'ja' }
+export const HOLDER_LANG = { [NDL]: 'ja', [NAJ]: 'ja', [WUL]: 'ja', [TNM]: 'ja', [KNM]: 'ja', [NNM]: 'ja', [KYU]: 'ja', [NLK]: 'ko', '京都大学附属図書館': 'ja', '筑波大学附属図書館': 'ja', '京都大学人文科学研究所': 'ja', '宮内庁書陵部': 'ja', '静嘉堂文庫': 'ja', '西尾市岩瀬文庫': 'ja', '高知県立高知城歴史博物館': 'ja', '国文学研究資料館': 'ja', '人文学オープンデータ共同利用センター（CODH）': 'ja', 'みんなで翻刻': 'ja', '東京大学史料編纂所': 'ja', '東京大学総合図書館': 'ja', '漢字字体規範史データセット保存会': 'ja', '古典中国語コーパス共同研究班': 'ja', 'Wikimedia Foundation': 'en', [HYL]: 'en', [IOM]: 'en', [BL]: 'en', [BNF]: 'fr', 'Freer Gallery of Art': 'en', 'Österreichische Nationalbibliothek': 'de', 'University of Washington Libraries': 'en', '東京大學東洋文化研究所': 'ja', '個人蔵（zeb寄贈）': 'ja' }
 
 function normalizeUrl(raw) {
   if (!raw) return ''
@@ -616,6 +621,9 @@ function normalizeUrl(raw) {
     if (host === 'dl.ndl.go.jp') {
       const m = u.pathname.match(/\/(?:api\/iiif|info:ndljp\/pid|pid)\/(\d+)/)
       if (m) return `https://dl.ndl.go.jp/pid/${m[1]}`
+    }
+    if (host === 'commons.wikimedia.org' && u.pathname.startsWith('/wiki/Special:FilePath/')) {
+      return `https://commons.wikimedia.org/wiki/File:${u.pathname.slice('/wiki/Special:FilePath/'.length)}`
     }
     return u.origin.toLowerCase() + u.pathname.replace(/\/+$/, '') + u.search
   } catch {
