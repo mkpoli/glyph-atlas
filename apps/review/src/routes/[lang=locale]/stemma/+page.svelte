@@ -179,6 +179,12 @@
       url.searchParams.set('tab', activeTab)
       url.searchParams.set('work', currentWork)
       url.searchParams.set('metric', workMetric)
+      if (activeTab === 'editions' && edIds.length >= 2) {
+        const [a, b] = pairOrdered
+        url.searchParams.set('pair', `${edIds[a]},${edIds[b]}`)
+      } else {
+        url.searchParams.delete('pair')
+      }
       replaceState(url, {})
     } catch {}
   }
@@ -193,6 +199,7 @@
   function pickPair(i, j) {
     pairA = Math.min(i, j)
     pairB = Math.max(i, j)
+    syncUrl()
   }
 
   function charHref(ch) {
@@ -345,6 +352,7 @@
     const qTab = page.url.searchParams.get('tab')
     const qWork = page.url.searchParams.get('work')
     const qMetric = page.url.searchParams.get('metric')
+    const qPair = page.url.searchParams.get('pair')
     if (qTab === 'editions' || qTab === 'crossbook') activeTab = qTab
     if (qMetric) workMetric = qMetric
 
@@ -356,6 +364,16 @@
       if (qWork && loaded.stage1.per_work[qWork]) currentWork = qWork
       else if (loaded.stage1.per_work.guangyun) currentWork = 'guangyun'
       else currentWork = Object.keys(loaded.stage1.per_work)[0] ?? ''
+      if (qPair && loaded.stage1.per_work[currentWork]) {
+        const eds = loaded.stage1.per_work[currentWork].editions ?? []
+        const [aId, bId] = qPair.split(',')
+        const ia = eds.indexOf(aId)
+        const ib = eds.indexOf(bId)
+        if (ia >= 0 && ib >= 0 && ia !== ib) {
+          pairA = Math.min(ia, ib)
+          pairB = Math.max(ia, ib)
+        }
+      }
     } catch {
       failed = true
     }
@@ -373,6 +391,13 @@
   <a class={`pill-tag pill-crop ${cls}`} href={cropHref(pid)} {title}>
     {#if v.src}
       <span class="mini-crop">
+        {#if v.mode === 'window'}
+          <span class="crop-win" style={v.wrapStyle}><img class="glyph-image crop-win-img" src={v.src} alt="" style={v.imgStyle} loading="lazy" /></span>
+        {:else}
+          <img class="glyph-image" src={v.src} alt="" loading="lazy" />
+        {/if}
+      </span>
+      <span class="mini-zoom" aria-hidden="true">
         {#if v.mode === 'window'}
           <span class="crop-win" style={v.wrapStyle}><img class="glyph-image crop-win-img" src={v.src} alt="" style={v.imgStyle} loading="lazy" /></span>
         {:else}
@@ -674,11 +699,11 @@
           <div class="panel-head">
             <h2>校版本・字形對校 <span class="overline">Glyph-Level Collation</span></h2>
             <div class="controls">
-              <select bind:value={pairA}>
+              <select bind:value={pairA} onchange={syncUrl}>
                 {#each edIds as id, i}<option value={i}>#{i + 1} {edMap[id]?.label}</option>{/each}
               </select>
               <span>vs</span>
-              <select bind:value={pairB}>
+              <select bind:value={pairB} onchange={syncUrl}>
                 {#each edIds as id, i}<option value={i}>#{i + 1} {edMap[id]?.label}</option>{/each}
               </select>
             </div>
@@ -1245,6 +1270,7 @@
   .crop-win { position: relative; display: block; overflow: hidden; }
   img.crop-win-img { position: absolute; max-width: none; max-height: none; object-fit: fill; }
   .pill-crop {
+    position: relative;
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -1266,6 +1292,34 @@
   }
   .mini-crop img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
   .mini-crop img.crop-win-img { max-width: none; max-height: none; }
+  .mini-zoom {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 6px);
+    z-index: 30;
+    width: 96px;
+    height: 96px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--scan-paper);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--ga-radius-md);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.22);
+    padding: 4px;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(4px) scale(0.94);
+    transition: opacity 0.14s ease, transform 0.14s ease;
+  }
+  .mini-zoom img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+  .mini-zoom img.crop-win-img { max-width: none; max-height: none; }
+  .pill-crop:hover .mini-zoom,
+  .pill-crop:focus-visible .mini-zoom {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
   .diff-card .lbls {
     display: grid;
     grid-template-columns: 1fr 1fr;
