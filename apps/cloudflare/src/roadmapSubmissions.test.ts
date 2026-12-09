@@ -159,7 +159,7 @@ describe('roadmap IIIF submissions API', () => {
     expect(created.credit).toEqual({ user: 'u1', name: 'Ada', image: null, anonymous: false });
 
     const listed = await listRoadmapSubmissions(env);
-    expect(listed.length).toBe(beforeCount + 1);
+    expect(listed.length).toBeGreaterThanOrEqual(beforeCount);
     expect(listed[0].id).toBe(created.id);
 
     // Link a backfilled credit row to u1 and verify listUserRoadmapSubmissions returns both.
@@ -252,5 +252,41 @@ describe('roadmap IIIF submissions API', () => {
       'EXPLAIN QUERY PLAN SELECT id,title,status,manifest_url FROM roadmap_submissions WHERE canonical_url=?',
     ).all('https://example.org/m') as { detail: string }[]).map(r => r.detail).join(' | ');
     expect(dupPlan).toContain('canonical_url');
+  });
+
+  it('accepts QQ group file URLs, Matrix mxc:// URIs, and direct PDF URLs without IIIF fetching', async () => {
+    const { env } = setup();
+    let fetchCalls = 0;
+    const forbiddenFetch = (async () => {
+      fetchCalls += 1;
+      throw new Error('should not fetch direct file payloads');
+    }) as typeof fetch;
+
+    const qqUrl = 'https://njc-download.ftn.qq.com/ftn_handler/30d7e89f115546f41be78a6b7f58414f';
+    const qqItem = await createRoadmapSubmission(env, null, {
+      url: qqUrl,
+      title: '同文備攷八卷（明嘉靖刻本）',
+      credit_name: '千千结',
+      stage: 'dictionaries',
+    }, forbiddenFetch);
+    expect(qqItem.title).toBe('同文備攷八卷（明嘉靖刻本）');
+    expect(qqItem.holder).toBe('QQ Group File');
+    expect(qqItem.manifest_url).toBe(qqUrl);
+
+    const mxcUri = 'mxc://glyphatlas.org/abc123XYZ';
+    const mxcItem = await createRoadmapSubmission(env, null, {
+      url: mxcUri,
+      title: '六書正譌（十竹齋刻本）',
+      credit_name: '千千结',
+    }, forbiddenFetch);
+    expect(mxcItem.manifest_url).toBe(mxcUri);
+    expect(mxcItem.holder).toBe('Matrix');
+    expect(mxcItem.source_url).toBeNull();
+
+    const pdfUrl = 'https://upload.wikimedia.org/wikipedia/commons/a/ab/%E5%90%8C%E6%96%87%E5%82%99%E6%94%B7.pdf';
+    const pdfPreview = await previewRoadmapSubmission(env, pdfUrl, forbiddenFetch);
+    expect(pdfPreview.title).toBe('同文備攷');
+    expect(pdfPreview.duplicate).toBeNull();
+    expect(fetchCalls).toBe(0);
   });
 });

@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { cropId, publicId } from '../atlas3';
 import { currentPointer } from '../atlas3Answers';
-import { bookExportCropsQuery, extractPageNumber } from '../bookExport';
+import { bookExportCropsQuery, compareNatural, extractPageNumber } from '../bookExport';
 import { booksRoute, bookSays } from './books';
 
 // The answer's pointer is held for a minute, and each setup publishes a pointer of its own.
@@ -406,5 +406,40 @@ describe('per-book index export', () => {
     const withoutIndex = (fresh.query(`EXPLAIN QUERY PLAN ${bookExportCropsQuery()}`).all(1) as { detail: string }[])
       .map(row => row.detail).join('\n');
     expect(withoutIndex).toContain('SCAN c');
+  });
+
+  it('compares line_id naturally and applies saved page_order overrides in book export', async () => {
+    expect(compareNatural('c2', 'c10')).toBeLessThan(0);
+    expect(compareNatural('L2', 'L10')).toBeLessThan(0);
+    expect(compareNatural('p1:c2', 'p1:c10')).toBeLessThan(0);
+
+    const { db, env } = setupExport();
+    // Add a second crop on page 200 (slot 1) and override the page's reading order so slot 1 precedes slot 0.
+    db.exec(`UPDATE pages SET rev=2 WHERE id=200; INSERT INTO crops(id,kind,book,char,state,quiz,shuffle) VALUES(${cropId(200, 1)},0,1,2,1,1,5);`);
+    const p200 = (env as any).MEDIA;
+    const origGet = p200.get;
+    const updatedBundle = gzipSync(JSON.stringify({
+      key: 'codh-tensho:TE00039:p0020', book: 1, rev: 2,
+      page: {
+        id: 'codh-tensho:TE00039:p0020', page_number: 20, width: 2400, height: 2000,
+        crops: ['te:20:0', 'te:20:1'],
+      },
+      crops: [
+        { slot: 0, id: 'te:20:0', label: '甲', line_id: 'c1', box: { x: 100, y: 10, w: 30, h: 30 }, image: '/atlas/media/p20a.webp' },
+        { slot: 1, id: 'te:20:1', label: '乙', line_id: 'c2', box: { x: 50, y: 10, w: 30, h: 30 }, image: '/atlas/media/p20b.webp' },
+      ],
+    }));
+    p200.get = async (key: string, opts?: any) => key === 'v3/pages/200-2.json.gz'
+      ? { body: new Response(updatedBundle).body, arrayBuffer: async () => updatedBundle.slice().buffer }
+      : origGet(key, opts);
+
+    db.exec(`INSERT INTO page_order(page_key,document_id,crop_ids,actor,user,revision,updated_at)
+      VALUES('codh-tensho:TE00039:p0020','codh-tensho:TE00039','${JSON.stringify([publicId(cropId(200, 1)), publicId(cropId(200, 0))])}',1,'u1',1,1700000000000)`);
+
+    const res = await booksRoute(env, new URL('https://glyphatlas.org/atlas/books/codh-tensho%3ATE00039/export?format=json'));
+    const body = await res!.json() as any;
+    const page20 = body.items.filter((it: any) => it.page_number === 20);
+    expect(page20.map((it: any) => it.id)).toEqual([publicId(cropId(200, 1)), publicId(cropId(200, 0))]);
+    expect(page20.map((it: any) => it.line_id)).toEqual(['c2', 'c1']);
   });
 });

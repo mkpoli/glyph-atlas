@@ -2241,7 +2241,7 @@ def test_a_called_turn_looks_something_up_before_it_answers(tmp_path, monkeypatc
                     bot_user_id=USER, lookup=lookup, on_step=lambda: steps.append(1))
     assert act.say == ("It is a script.",) and steps == [1] and web.queries == ["Tangut script"]
     assert [tool["name"] for tool in bodies[0]["tools"]] == [
-        "web_search", "read_page", "read_pdf", "characters", "unicode", "ids_lookup", "search_chat", "user_identity", "render_diagram", "work_overview", "site_state", "recall",
+        "web_search", "read_page", "read_pdf", "read_file", "characters", "unicode", "ids_lookup", "search_chat", "chat_overview", "user_identity", "render_diagram", "work_overview", "site_state", "recall",
     ]
     assert bodies[1]["previous_interaction_id"] == "v1_r1"
     assert bodies[1]["input"][0]["type"] == "function_result"
@@ -5482,10 +5482,10 @@ def test_submit_roadmap_iiif_rights_gate_duplicate_and_submission(tmp_path, monk
     lookup.allow_roadmap_submit = True
     assert any(spec["name"] == "submit_roadmap_iiif" for spec in lookup.specs())
 
-    # 1. All-Rights-Reserved is blocked at preview without posting a submission.
+    # 1. Non-open rights are NOT blocked by the bot (maintainers judge licensing).
     arr = lookup.run("submit_roadmap_iiif", {"url": "https://kokusho.nijl.ac.jp/biblio/300083291/1"})
-    assert arr["ok"] is False and arr["status"] == "restrictive_rights"
-    assert [c[0] for c in calls] == ["/api/roadmap/submissions/preview"]
+    assert arr["ok"] is True
+    assert [c[0] for c in calls] == ["/api/roadmap/submissions/preview", "/api/roadmap/submissions"]
 
     # 2. Duplicate is returned without re-submitting.
     dup = lookup.run("submit_roadmap_iiif", {"url": "https://kokusho.nijl.ac.jp/biblio/dup/1"})
@@ -6606,6 +6606,19 @@ def test_philology_library_mcp_headers_tools_and_html_wall(monkeypatch):
         def __init__(self, ct: str, body: str):
             self.headers = {"Content-Type": ct}
             self._body = body.encode("utf-8")
+def test_read_pdf_pdftoppm_timeout_returns_graceful_result_instead_of_crashing(tmp_path, monkeypatch):
+    import subprocess
+
+    class FakeResp:
+        def __init__(self, url: str, body: bytes):
+            self._url = url
+            self._body = body
+
+        def geturl(self):
+            return self._url
+
+        def read(self, n=-1):
+            return self._body if n < 0 else self._body[:n]
 
         def __enter__(self):
             return self
@@ -6714,6 +6727,771 @@ def test_lookup_philology_library_tools_and_read_page_intercept(tmp_path):
         ("search_library", {"query": "白文"}),
         ("get_record", {"id": "item-42"}),
     ]
+
+def test_notice_after_chat_posts_only_compact_issue_link(tmp_path):
+    issue = fish_bot.IssueRef(1829, "Add 說文解字考異 editions", (), "https://github.com/mkpoli/glyph-atlas/issues/1829")
+    dec = fish_bot.Decision(
+        open=False, confidence=0.9, title="", body="", labels=(),
+        reply="对哦，路线图上本来就有《說文解字攷異》这一条，版本还标着待定～那我把版本线索补到 #1829 下面🐳",
+        reason="dup", duplicate_of=1829, comment="Added edition notes.",
+    )
+    github = FakeGitHub(issues=[issue])
+    github.comment_issue = lambda number, body: f"https://github.com/mkpoli/glyph-atlas/issues/{number}#issuecomment-1"
+    cfg = fish_bot.Config(
+        user_id=USER, display_name="Big Fat Fish", room_cooldown_seconds=0,
+        context_messages=10, min_confidence=0.7, max_issues_per_day=5, file_feedback=True,
+    )
+    bot, matrix, store = make_bot(tmp_path, decision_value=dec, github=github, config=cfg)
+    room = "!zh:example"
+    store.set_room(room, "中文", "")
+    store.add_event("$e1", room, "@chris:example", 1_000, "把版本线索补到那条下面", "m.text", backfilled=False)
+    bot._last_say[room] = "你说得对，路线图上真有《說文解字攷異》这条，我把版本线索补到那条下面就好。"
+
+    bot._notice(room, "$e1", "把版本线索补到那条下面", direct=True)
+    assert len(matrix.sent) == 1
+    body = matrix.sent[0][1]["body"]
+    assert body == "#1829: https://github.com/mkpoli/glyph-atlas/issues/1829#issuecomment-1"
+
+
+def test_format_chat_highlights_trigger_message_to_prevent_topic_bleed():
+    rows = [
+        message_row("圆沙本玉篇的字头顺序", sender="@allen:example", ts=1),
+        message_row("鱼，刚刚我上传了古今韵会举要的字头排列顺序", sender="@chris:example", ts=2),
+    ]
+    payload = json.loads(fish_bot.format_chat(
+        "中文", "", rows, {"@allen:example": "玄晖allen", "@chris:example": "クリス"},
+        task="called", trigger=1, bot_user_id=USER,
+    ))
+    assert payload["trigger_message"] == {
+        "i": 1,
+        "sender": "クリス",
+        "body": "鱼，刚刚我上传了古今韵会举要的字头排列顺序",
+    }
+    assert "NEVER bleed book titles" in fish_bot.CHAT_TASKS["called"]
+
+
+def test_no_copyright_claims_and_ref_id_bypasses_daily_notice_cap(tmp_path):
+    assert "Never check, guess, mention, or reject anything on copyright" in fish_bot.PERSONA_CORE
+    assert "Reference ID" in fish_bot.SYSTEM_PROMPT
+
+    dec = fish_bot.Decision(
+        open=True, confidence=0.95, title="Track uploaded 經典釋文", body="Ref ID",
+        labels=("enhancement",), reply="已開 issue", reason="ref id", duplicate_of=None,
+    )
+    github = FakeGitHub()
+    cfg = fish_bot.Config(
+        user_id=USER, display_name="Big Fat Fish", room_cooldown_seconds=0,
+        context_messages=10, min_confidence=0.7, max_issues_per_day=5, file_feedback=True,
+    )
+    bot, _matrix, store = make_bot(tmp_path, decision_value=dec, github=github, config=cfg)
+    room = "!zh:example"
+    store.set_room(room, "中文", "")
+    # Saturate NOTICES_PER_DAY and cooldown.
+    now = fish_bot.now_ms()
+    store.set_setting("feedback-read", json.dumps({"times": [now] * 100, "rooms": {room: now}, "pointed": {}}))
+    prompt = "肥鱼 Reference ID: 5860b0d5-63b2-49e1-a724-16284169ffbf-经典释文.zip 国图的这个传了"
+    store.add_event("$ref1", room, "@allen:example", now, prompt, "m.text", backfilled=False)
+    bot._notice(room, "$ref1", prompt, direct=True)
+    assert len(github.created) == 1
+
+
+def test_deepseek_act_includes_out_of_rice_little_sister_note_when_gemini_depleted():
+    ds = fish_bot.DeepSeek("key")
+    ds.purse = OpenPurse()
+    captured = []
+    ds._ask = lambda sys_prompt, user, pics, **kw: (
+        captured.append(sys_prompt),
+        json.dumps({"say": "姐姐没米了，妹妹来代班！", "react": None, "sticker": None, "issue": False, "feedback": False, "pr": False, "recap": False, "remember": False}),
+    )[1]
+    act = ds.act("中文", "", [message_row("你好", ts=1)], {"@reader:example": "Alice"},
+                 task="called", trigger=0, bot_user_id=USER, gemini_depleted=True)
+    assert act.say == ("姐姐没米了，妹妹来代班！",)
+    assert "ran out of 米" in captured[0]
+
+def test_issue_body_excludes_unrelated_bystanders_when_body_names_proposer():
+    decision = fish_bot.Decision(
+        open=True, confidence=0.95, title="Add Ming/Qing Erya editions",
+        body="## Request\n\nSyzygy asked to register Ming/Qing official editions of Erya.",
+        labels=("enhancement",), reply="Filed!", reason="clear request", duplicate_of=None,
+    )
+    events = [
+        message_row("unrelated chat about another book", sender="@qq_allen:example", ts=1),
+        message_row("another unrelated topic", sender="@qq_qian:example", ts=2),
+        message_row("把明代南监本加入尔雅路线图", sender="@qq_syzygy:example", ts=3),
+    ]
+    names = {
+        "@qq_allen:example": "玄晖allen",
+        "@qq_qian:example": "千千结",
+        "@qq_syzygy:example": "Syzygy",
+    }
+    body = fish_bot.issue_body(decision, "!zh:example", "中文", events, names, "2026-12-09", bot_user_id=USER)
+    assert "Participants: Syzygy." in body
+    assert "玄晖allen" not in body
+    assert "千千结" not in body
+    assert "Scope each issue strictly to ONE single topic" in fish_bot.SYSTEM_PROMPT
+def test_persona_core_includes_community_project_aliases():
+    for token in ("字形大圖譜", "字譜網", "GlyphAtlas", "珍字集覽", "RCC", "compendium", "ids.mkpo.li"):
+        assert token in fish_bot.PERSONA_CORE
+def test_long_multi_url_message_is_not_truncated_in_chat_context_or_search(tmp_path):
+    urls = [f"https://example.org/iiif/volume-{i:04d}/manifest.json" for i in range(1119, 1149)]
+    long_body = "\n".join(urls)
+    assert len(long_body) > 1500
+
+    row = message_row(long_body, sender="@allen:example", ts=1000)
+    chat_payload = json.loads(fish_bot.format_chat("中文", "", [row], {"@allen:example": "玄晖allen"},
+                                                   task="called", trigger=0, bot_user_id=USER))
+    assert "volume-1148" in chat_payload["messages"][0]["body"]
+
+    ctx_payload = json.loads(fish_bot.format_context("中文", "", [row], {"@allen:example": "玄晖allen"},
+                                                     fish_bot.Call("issue", "file"), []))
+    assert "volume-1148" in ctx_payload["messages"][0]["body"]
+
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    store.add_event("$u30", "!zh:example", "@allen:example", 1000, long_body, "m.text", backfilled=False)
+    lookup = fish_bot.Lookup(FakeGemini(), None, store, owner="mkpoli")
+    lookup.here = "!zh:example"
+    found = lookup.run("search_chat", {"query": "volume-1119", "limit": 5})
+    assert "volume-1148" in found["messages"][0]["body"]
+def test_clear_deferred_for_sender_drops_superseded_calls_only_for_that_sender(tmp_path):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    now = fish_bot.now_ms()
+    store.add_event("$c1", "!zh:example", "@xiaozhui:example", now - 60_000, "小瘦魚為何叫不了IDS bot", "m.text", backfilled=False)
+    store.add_event("$c2", "!zh:example", "@other:example", now - 50_000, "大肥魚幫我查一下", "m.text", backfilled=False)
+    store.defer("$c1", "!zh:example", "@xiaozhui:example", wait_ms=0)
+    store.defer("$c2", "!zh:example", "@other:example", wait_ms=0)
+
+    cleared = store.clear_deferred_for_sender("!zh:example", "@xiaozhui:example", before_ts=now)
+    assert cleared == ["$c1"]
+    remaining = [str(r["event_id"]) for r in store.deferred("!zh:example", 10)]
+    assert remaining == ["$c2"]
+
+
+def test_read_pdf_pdftoppm_timeout_returns_graceful_result_instead_of_crashing(tmp_path, monkeypatch):
+    import subprocess
+
+    class FakeResp:
+        def __init__(self, url: str, body: bytes):
+            self._url = url
+            self._body = body
+
+        def geturl(self):
+            return self._url
+
+        def read(self, n=-1):
+            return self._body if n < 0 else self._body[:n]
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    class FakeOpener:
+        def open(self, req, timeout=25.0):
+            return FakeResp(req.full_url, b"%PDF-1.4 scanned book")
+
+    seen_cmds: list[list[str]] = []
+
+    def fake_run(cmd, **kw):
+        seen_cmds.append(list(cmd))
+        if cmd[0] == "pdfinfo":
+            return type("P", (), {"stdout": "Pages: 80\n", "returncode": 0})()
+        if cmd[0] == "pdftotext":
+            return type("P", (), {"stdout": "", "returncode": 0})()
+        if cmd[0] == "pdftoppm":
+            raise subprocess.TimeoutExpired(cmd, 35)
+        raise AssertionError(f"unexpected cmd {cmd}")
+
+    monkeypatch.setattr(fish_bot, "_assert_public_url", lambda _u: None)
+    monkeypatch.setattr(fish_bot.urllib.request, "build_opener", lambda *_a: FakeOpener())
+    monkeypatch.setattr(fish_bot.shutil, "which", lambda name: "/usr/bin/" + name if name in ("pdftotext", "pdfinfo", "pdftoppm") else None)
+    monkeypatch.setattr(fish_bot.subprocess, "run", fake_run)
+
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    lookup = fish_bot.Lookup(FakeGemini(), None, store, owner="mkpoli")
+    res = lookup.run("read_pdf", {"source": "https://example.org/songyang.pdf", "render_page": 3})
+    assert "error" not in res
+    assert res["pages"] == 80
+    assert res["scanned"] is True
+    assert res["rendered_page"] == 3
+    assert res["rendered_posted"] is False
+    assert "timed out" in res["render_error"]
+    ppm_cmd = next(c for c in seen_cmds if c[0] == "pdftoppm")
+    assert "-scale-to" in ppm_cmd and "1600" in ppm_cmd
+def test_submit_roadmap_iiif_accepts_qq_file_and_room_mxc(tmp_path, monkeypatch):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    mxc = "mxc://glyphatlas.org/tongwenbeikao"
+    store.add_event("$f1", "!zh:example", "@qq:example", 1000, "同文備攷.pdf", "m.file", backfilled=False, media=mxc)
+    calls: list[tuple[str, dict]] = []
+
+    def fake_post(endpoint, path, token, body):
+        calls.append((path, dict(body)))
+        if path.endswith("/preview"):
+            is_mxc = body["url"].startswith("mxc://")
+            return 200, {
+                "title": "Matrix Upload" if is_mxc else "QQ Group File",
+                "holder": "Matrix" if is_mxc else "QQ Group File",
+                "rights": None,
+                "page_count": 0,
+                "duplicate": None,
+            }
+        return 201, {"item": {"id": "sub-1", "title": body.get("title") or "ok", "manifest_url": body["url"]}}
+
+    monkeypatch.setattr(fish_bot, "_roadmap_post", fake_post)
+    lookup = fish_bot.Lookup(
+        FakeGemini(), None, store, owner="mkpoli",
+        roadmap_endpoint="https://glyphatlas.org", roadmap_token="tok",
+    )
+    lookup.allow_roadmap_submit = True
+    lookup.here = "!zh:example"
+
+    qq_url = "https://njc-download.ftn.qq.com/ftn_handler/30d7e89f1155"
+    r1 = lookup.run("submit_roadmap_iiif", {"url": qq_url, "title": "同文備攷（明嘉靖刻本）", "credit_name": "千千结"})
+    assert r1["ok"] is True
+    assert r1["item"]["manifest_url"] == qq_url
+
+    r2 = lookup.run("submit_roadmap_iiif", {"url": mxc, "title": "同文備攷（明嘉靖刻本）"})
+    assert r2["ok"] is True
+    assert r2["item"]["manifest_url"] == mxc
+
+    lookup.here = "!other:example"
+    blocked = lookup.run("submit_roadmap_iiif", {"url": mxc, "title": "blocked"})
+    assert "error" in blocked and "not posted in this room" in blocked["error"]
+def test_recent_chat_overview_spans_24h_and_orders_rooms(tmp_path):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    now = fish_bot.now_ms()
+    store.set_room("!zh:example", "中文", "")
+    store.set_room("!dev:example", "開發", "")
+    store.set_display_name("!zh:example", "@alice:example", "千千結")
+    store.set_display_name("!zh:example", "@bob:example", "玄暉")
+    store.set_display_name("!dev:example", "@dev:example", "まくぽり")
+
+    # Old message (30h ago) should be excluded
+    store.add_event("$old", "!zh:example", "@alice:example", now - 30 * 3_600_000, "三十小時前的舊話題", "m.text", backfilled=False)
+
+    # 24 messages spanning the last 24 hours in !zh:example
+    for i in range(24):
+        ts = now - (23 - i) * 3_600_000 + 60_000
+        if i == 0:
+            body = "今天凌晨討論了《說文解字攷異》的版本線索 https://example.org/shuowen"
+        elif i == 12:
+            body = "下午提交了《洪武正韻》與《續方言疏證》的整理進度 #1842"
+        elif i == 23:
+            body = "晚上補上了高麗諺解本和《五音韻譜》的路線圖條目"
+        elif i % 3 == 0:
+            body = "收到，大肥魚去查一下，馬上回來～ 🐳"
+        else:
+            body = "嗯"
+        sender = "@alice:example" if i % 2 == 0 else "@bob:example"
+        store.add_event(f"$zh{i}", "!zh:example", sender, ts, body, "m.text", backfilled=False)
+
+    # 3 recent messages in !dev:example
+    for j in range(3):
+        store.add_event(f"$dev{j}", "!dev:example", "@dev:example", now - (3 - j) * 3_600_000,
+                        f"發佈了新版字形瀏覽與快速校對更新 #{j + 1}", "m.text", backfilled=False)
+
+    # Episode inside 24h window
+    store.db.execute(
+        "INSERT INTO episodes(room_id, start_ts, end_ts, people, summary, created_at) VALUES(?,?,?,?,?,?)",
+        ("!zh:example", now - 10 * 3_600_000, now - 8 * 3_600_000, "千千結、玄暉",
+         "大家討論了說文解字攷異與續方言疏證的版本來源", now - 8 * 3_600_000),
+    )
+    store.db.commit()
+
+    overview = store.recent_chat_overview(
+        ["!zh:example", "!dev:example"], hours=24, current_room="!dev:example", per_room_limit=6,
+    )
+    assert overview["total_messages"] == 27
+    assert overview["active_rooms"] == 2
+    # Current room (!dev:example) comes first even though !zh:example has more messages
+    assert [r["room"] for r in overview["rooms"]] == ["開發", "中文"]
+
+    zh = overview["rooms"][1]
+    assert zh["message_count"] == 24
+    assert zh["participant_count"] == 2
+    assert set(zh["top_participants"]) == {"千千結", "玄暉"}
+    assert len(zh["episodes"]) == 1
+    assert "說文解字攷異" in zh["episodes"][0]["summary"]
+    bodies = [h["body"] for h in zh["highlights"]]
+    assert any("《說文解字攷異》" in b for b in bodies)
+    assert any("《洪武正韻》" in b for b in bodies)
+    assert any("《五音韻譜》" in b for b in bodies)
+    assert not any("三十小時前" in b for b in bodies)
+
+
+def test_lookup_chat_overview_is_free_and_respects_all_rooms_flag(tmp_path):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    now = fish_bot.now_ms()
+    store.set_room("!zh:example", "中文", "")
+    store.set_room("!dev:example", "開發", "")
+    store.add_event("$z1", "!zh:example", "@u1:example", now - 1_000_000, "中文群今天討論方言疏證", "m.text", backfilled=False)
+    store.add_event("$d1", "!dev:example", "@u2:example", now - 500_000, "開發群今天上線新功能", "m.text", backfilled=False)
+
+    lookup = fish_bot.Lookup(
+        FakeGemini(), None, store, owner="mkpoli",
+        rooms=lambda: {"!zh:example", "!dev:example"},
+    )
+    lookup.here = "!zh:example"
+
+    assert "chat_overview" in fish_bot.DEEPSEEK_FREE_TOOLS
+    assert any(spec["name"] == "chat_overview" for spec in lookup.specs())
+
+    both = lookup.run("chat_overview", {"hours": 24})
+    assert both["total_messages"] == 2
+    assert [r["room"] for r in both["rooms"]] == ["中文", "開發"]
+    assert lookup._used == []  # Local SQLite read does not consume hourly external lookup budget
+
+    single = lookup.run("chat_overview", {"hours": 24, "all_rooms": False})
+    assert single["total_messages"] == 1
+    assert [r["room"] for r in single["rooms"]] == ["中文"]
+def test_read_file_mxc_txt_slice_search_cache_and_room_guard(tmp_path):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    mxc = "mxc://glyphatlas.org/guangyun_txt"
+    store.add_event("$f1", "!zh:example", "@chris:example", 1000, "廣韻韻字表.txt", "m.file", backfilled=False, media=mxc)
+    content = "東\t德紅切\t東凍菄\n冬\t都宗切\t冬鼕彤\n鍾\t職容切\t鍾龍春\n".encode("utf-8")
+    downloads: list[str] = []
+
+    class FakeMatrix:
+        def download(self, uri: str) -> bytes:
+            downloads.append(uri)
+            return content
+
+    lookup = fish_bot.Lookup(FakeGemini(), None, store, owner="mkpoli", matrix=FakeMatrix())
+    lookup.here = "!zh:example"
+
+    res1 = lookup.run("read_file", {"source": mxc, "lines": "1-2"})
+    assert res1["filename"] == "廣韻韻字表.txt"
+    assert res1["format"] == "txt"
+    assert res1["total_lines"] == 3
+    assert "德紅切" in res1["text"] and "職容切" not in res1["text"]
+    assert res1["cut"] is True
+
+    # Query with Simplified Chinese matches Traditional content via _fold_cjk, hitting cache
+    res2 = lookup.run("read_file", {"source": mxc, "query": "龙"})
+    assert res2["total_matches"] == 1
+    assert res2["matches"][0]["line"] == 3
+    assert "職容切" in res2["matches"][0]["text"]
+    assert downloads == [mxc]
+
+    # Cross-room access is blocked
+    lookup.here = "!other:example"
+    blocked = lookup.run("read_file", {"source": mxc})
+    assert "error" in blocked and "not posted in this room" in blocked["error"]
+
+
+def test_read_file_extracts_gb18030_office_epub_rtf_and_archives():
+    import gzip
+    import io
+    import tarfile
+    import zipfile
+
+    # GB18030 text
+    gb_res = fish_bot._extract_file_text("广韵漏切核对表\n东 德红切".encode("gb18030"), "table.txt")
+    assert gb_res["encoding"] == "gb18030"
+    assert "广韵漏切核对表" in gb_res["text"]
+
+    # DOCX
+    docx_buf = io.BytesIO()
+    with zipfile.ZipFile(docx_buf, "w") as zf:
+        zf.writestr("word/document.xml", (
+            '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            '<w:body><w:p><w:r><w:t>說文解字</w:t></w:r></w:p></w:body></w:document>'
+        ))
+    docx_res = fish_bot._extract_file_text(docx_buf.getvalue(), "notes.docx")
+    assert docx_res["format"] == "docx" and "說文解字" in docx_res["text"]
+
+    # XLSX
+    xlsx_buf = io.BytesIO()
+    with zipfile.ZipFile(xlsx_buf, "w") as zf:
+        zf.writestr("xl/workbook.xml", '<workbook><sheets><sheet name="韻目"/></sheets></workbook>')
+        zf.writestr("xl/sharedStrings.xml", '<sst><si><t>東韻</t></si><si><t>德紅切</t></si></sst>')
+        zf.writestr("xl/worksheets/sheet1.xml", (
+            '<worksheet><sheetData><row><c t="s"><v>0</v></c><c t="s"><v>1</v></c></row></sheetData></worksheet>'
+        ))
+    xlsx_res = fish_bot._extract_file_text(xlsx_buf.getvalue(), "rhyme.xlsx")
+    assert xlsx_res["format"] == "xlsx"
+    assert "=== 韻目 ===" in xlsx_res["text"] and "東韻\t德紅切" in xlsx_res["text"]
+
+    # PPTX
+    pptx_buf = io.BytesIO()
+    with zipfile.ZipFile(pptx_buf, "w") as zf:
+        zf.writestr("ppt/presentation.xml", "<presentation/>")
+        zf.writestr("ppt/slides/slide1.xml", '<sld><txBody><t>字形大圖譜簡報</t></txBody></sld>')
+    pptx_res = fish_bot._extract_file_text(pptx_buf.getvalue(), "deck.pptx")
+    assert pptx_res["format"] == "pptx" and "字形大圖譜簡報" in pptx_res["text"]
+
+    # ODT
+    odt_buf = io.BytesIO()
+    with zipfile.ZipFile(odt_buf, "w") as zf:
+        zf.writestr("mimetype", "application/vnd.oasis.opendocument.text")
+        zf.writestr("content.xml", '<doc><p>廣韻校勘記</p></doc>')
+    odt_res = fish_bot._extract_file_text(odt_buf.getvalue(), "doc.odt")
+    assert odt_res["format"] == "odt" and "廣韻校勘記" in odt_res["text"]
+
+    # EPUB
+    epub_buf = io.BytesIO()
+    with zipfile.ZipFile(epub_buf, "w") as zf:
+        zf.writestr("META-INF/container.xml", "<container/>")
+        zf.writestr("ch1.xhtml", "<html><body><h1>第一章</h1><p>切韻序</p></body></html>")
+    epub_res = fish_bot._extract_file_text(epub_buf.getvalue(), "book.epub")
+    assert epub_res["format"] == "epub" and "切韻序" in epub_res["text"]
+
+    # RTF
+    rtf_res = fish_bot._extract_file_text(rb"{\rtf1\ansi \u28450? Hello\par World}", "note.rtf")
+    assert rtf_res["format"] == "rtf" and "漢" in rtf_res["text"] and "World" in rtf_res["text"]
+
+    # Multi-file ZIP lists members, then extracts requested member
+    zip_buf = io.BytesIO()
+    with zipfile.ZipFile(zip_buf, "w") as zf:
+        zf.writestr("a.txt", "alpha")
+        zf.writestr("b.tsv", "字\t反切\n東\t德紅切")
+    zlist = fish_bot._extract_file_text(zip_buf.getvalue(), "bundle.zip")
+    assert zlist["kind"] == "archive" and zlist["total_members"] == 2
+    zmem = fish_bot._extract_file_text(zip_buf.getvalue(), "bundle.zip", member="b.tsv")
+    assert zmem["archive_member"] == "b.tsv" and "德紅切" in zmem["text"]
+
+    # Gzipped text
+    gz_bytes = gzip.compress("玉篇反切表".encode("utf-8"))
+    gz_res = fish_bot._extract_file_text(gz_bytes, "yupian.txt.gz")
+    assert gz_res["compressed"] == "gzip" and "玉篇反切表" in gz_res["text"]
+
+    # Tar.gz single file auto-extracted
+    tgz_buf = io.BytesIO()
+    with tarfile.open(fileobj=tgz_buf, mode="w:gz") as tf:
+        payload = "集韻條目".encode("utf-8")
+        info = tarfile.TarInfo("jiyun.txt")
+        info.size = len(payload)
+        tf.addfile(info, io.BytesIO(payload))
+    tgz_res = fish_bot._extract_file_text(tgz_buf.getvalue(), "jiyun.tar.gz")
+    assert tgz_res["archive_member"] == "jiyun.txt" and "集韻條目" in tgz_res["text"]
+
+    # Binary NUL bytes rejected
+    with pytest.raises(fish_bot.ModelError, match="binary"):
+        fish_bot._extract_file_text(b"\x00\x01\x02\x03binary", "dump.bin")
+
+
+def test_cut_glyphs_runs_cli_caches_crops_posts_selected_and_blocks_cross_room(tmp_path, monkeypatch):
+    fake_bin = tmp_path / "glyph-cutter"
+    fake_bin.write_text("#!/bin/sh\n", encoding="utf-8")
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    mxc = "mxc://glyphatlas.org/page2_scan"
+    store.add_event("$img1", "!zh:example", "@ngwu:example", 1000, "page2.png", "m.image", backfilled=False, media=mxc)
+    png_1x1 = (
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+        b"\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc```\x00\x00\x00\x04\x00\x01"
+        b"\xf6\x178U\x00\x00\x00\x00IEND\xaeB`\x82"
+    )
+
+    class FakeMatrix:
+        def download(self, uri: str) -> bytes:
+            return png_1x1
+
+    calls: list[list[str]] = []
+
+    def fake_run(cmd, **kw):
+        calls.append(list(cmd))
+        out_dir = fish_bot.Path(cmd[cmd.index("--out") + 1])
+        crop_dir = out_dir / "crops" / "input" / "p0001"
+        crop_dir.mkdir(parents=True, exist_ok=True)
+        (crop_dir / "0001.png").write_bytes(png_1x1)
+        (crop_dir / "0002.png").write_bytes(png_1x1)
+        rows = [
+            {"mode": "page", "page": 1, "page_size": [1000, 2000], "index": 1,
+             "box": [100, 200, 80, 100], "probability": 0.99, "file": "crops/input/p0001/0001.png"},
+            {"mode": "page", "page": 1, "page_size": [1000, 2000], "index": 2,
+             "box": [100, 320, 80, 100], "probability": 0.97, "file": "crops/input/p0001/0002.png"},
+        ]
+        (out_dir / "manifest.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+        return type("P", (), {"returncode": 0, "stdout": "2 crops\n", "stderr": ""})()
+
+    monkeypatch.setattr(fish_bot.subprocess, "run", fake_run)
+
+    lookup = fish_bot.Lookup(
+        FakeGemini(), None, store, owner="mkpoli", matrix=FakeMatrix(),
+        glyph_cutter_bin=str(fake_bin), glyph_cutter_device="cpu",
+    )
+    lookup.here = "!zh:example"
+    assert "cut_glyphs" in fish_bot.DEEPSEEK_FREE_TOOLS
+    assert any(spec["name"] == "cut_glyphs" for spec in lookup.specs())
+
+    res1 = lookup.run("cut_glyphs", {"source": mxc, "reading": "rtl", "index": 2})
+    assert res1["total_crops"] == 2
+    assert res1["width"] == 1000 and res1["height"] == 2000
+    assert res1["selected"]["index"] == 2
+    assert res1["selected"]["marks"] == [[0.1, 0.16, 0.08, 0.05]]
+    assert res1["crop_posted"] is True
+    assert len(lookup.pending_images) == 1
+    assert lookup.pending_images[0][2] == "glyph-crop-2.png"
+
+    # Second call for index 1 hits cache without re-running glyph-cutter
+    res2 = lookup.run("cut_glyphs", {"source": mxc, "reading": "rtl", "index": 1})
+    assert res2["selected"]["index"] == 1
+    assert res2["selected"]["marks"] == [[0.1, 0.1, 0.08, 0.05]]
+    assert len(calls) == 1
+
+    # Cross-room access is blocked even when cached
+    lookup.here = "!other:example"
+    blocked = lookup.run("cut_glyphs", {"source": mxc, "reading": "rtl", "index": 1})
+    assert "error" in blocked and "not posted in this room" in blocked["error"]
+
+
+def test_language_of_does_not_misfire_japanese_on_kana_handle_in_chinese():
+    forwarded = "[群聊的聊天记录]\n> クリス: 收录一下朝鲜光文会的《新字典》和《字典释要》好了"
+    assert fish_bot.language_of(forwarded) == "zh-Hans"
+    hant_with_handle = "まくぽり剛才在字形大圖譜發佈了一批新書與校對更新，大家快去看看"
+    assert fish_bot.language_of(hant_with_handle) == "zh-Hant"
+    assert fish_bot.language_of("こんにちは") == "ja"
+    assert fish_bot.language_of("日本語のテスト") == "ja"
+def test_read_file_supports_caj_via_caj2pdf_and_djvu_via_djvutxt(tmp_path, monkeypatch):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    mxc_caj = "mxc://glyphatlas.org/paper_caj"
+    mxc_djvu = "mxc://glyphatlas.org/book_djvu"
+    store.add_event("$caj1", "!zh:example", "@u:example", 1000, "說文韻譜考.caj", "m.file", backfilled=False, media=mxc_caj)
+    store.add_event("$djvu1", "!zh:example", "@u:example", 1001, "廣韻.djvu", "m.file", backfilled=False, media=mxc_djvu)
+
+    fake_caj2pdf = tmp_path / "caj2pdf"
+    fake_caj2pdf.write_text("#!/bin/sh\n", encoding="utf-8")
+    monkeypatch.setenv("CAJ2PDF_BIN", str(fake_caj2pdf))
+
+    class FakeMatrix:
+        def download(self, uri: str) -> bytes:
+            return b"CAJ\x00dummy" if uri == mxc_caj else b"AT&TFORMdummy"
+
+    def fake_run(cmd, **kw):
+        if cmd[0] == str(fake_caj2pdf):
+            out_pdf = fish_bot.Path(cmd[cmd.index("-o") + 1])
+            out_pdf.write_bytes(b"%PDF-1.4 converted")
+            return type("P", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+        if cmd[0] == "pdfinfo":
+            return type("P", (), {"returncode": 0, "stdout": "Pages: 4\n", "stderr": ""})()
+        if cmd[0] == "pdftotext":
+            return type("P", (), {"returncode": 0, "stdout": "說文韻譜考正文內容", "stderr": ""})()
+        if cmd[0] == "djvutxt":
+            return type("P", (), {"returncode": 0, "stdout": "廣韻上平聲\n東 德紅切\n", "stderr": ""})()
+        raise AssertionError(f"unexpected cmd {cmd}")
+
+    monkeypatch.setattr(fish_bot.subprocess, "run", fake_run)
+    monkeypatch.setattr(fish_bot.shutil, "which", lambda name: f"/usr/bin/{name}" if name in ("pdftotext", "pdfinfo", "djvutxt") else None)
+
+    lookup = fish_bot.Lookup(FakeGemini(), None, store, owner="mkpoli", matrix=FakeMatrix())
+    lookup.here = "!zh:example"
+
+    res_caj = lookup.run("read_file", {"source": mxc_caj})
+    assert res_caj["format"] == "caj"
+    assert res_caj["pages"] == 4
+    assert "說文韻譜考正文內容" in res_caj["text"]
+
+    res_djvu = lookup.run("read_file", {"source": mxc_djvu, "query": "德紅切"})
+    assert res_djvu["format"] == "djvu"
+    assert res_djvu["total_matches"] == 1
+    assert res_djvu["matches"][0]["line"] == 2
+def test_codex_vision_runs_local_cli_and_blocks_cross_room(tmp_path, monkeypatch):
+    fake_codex = tmp_path / "codex"
+    fake_codex.write_text("#!/bin/sh\n", encoding="utf-8")
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    mxc = "mxc://glyphatlas.org/hard_glyph"
+    store.add_event("$img1", "!zh:example", "@u:example", 1000, "glyph.png", "m.image", backfilled=False, media=mxc)
+    png_1x1 = (
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+        b"\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc```\x00\x00\x00\x04\x00\x01"
+        b"\xf6\x178U\x00\x00\x00\x00IEND\xaeB`\x82"
+    )
+
+    class FakeMatrix:
+        def download(self, uri: str) -> bytes:
+            return png_1x1
+
+    seen: list[tuple[list[str], object]] = []
+
+    def fake_run(cmd, **kw):
+        seen.append((list(cmd), kw.get("stdin")))
+        out_path = fish_bot.Path(cmd[cmd.index("-o") + 1])
+        out_path.write_text("這個草書字形是「鬱」的省寫。", encoding="utf-8")
+        return type("P", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+    monkeypatch.setattr(fish_bot.subprocess, "run", fake_run)
+    lookup = fish_bot.Lookup(
+        FakeGemini(), None, store, owner="mkpoli", matrix=FakeMatrix(),
+        codex_vision_bin=str(fake_codex), codex_vision_model="gpt-6-astra", codex_vision_effort="high",
+    )
+    lookup.here = "!zh:example"
+    assert "codex_vision" in fish_bot.DEEPSEEK_FREE_TOOLS
+    assert any(spec["name"] == "codex_vision" for spec in lookup.specs())
+
+    res = lookup.run("codex_vision", {"sources": [mxc], "question": "辨識這個草書字形", "effort": "xhigh"})
+    assert "鬱" in res["answer"]
+    assert res["model"] == "gpt-6-astra" and res["effort"] == "xhigh"
+    assert res["images_analyzed"] == 1
+    cmd, stdin_val = seen[0]
+    assert stdin_val == fish_bot.subprocess.DEVNULL
+    assert "--sandbox" in cmd and "read-only" in cmd and "--" in cmd
+
+    lookup.here = "!other:example"
+    blocked = lookup.run("codex_vision", {"sources": [mxc], "question": "peek"})
+    assert "error" in blocked and "not posted in this room" in blocked["error"]
+
+
+
+def test_config_translate_section(tmp_path):
+    token_file = tmp_path / "translate-token"
+    token_file.write_text("secret-token\n", encoding="utf-8")
+    cfg_path = tmp_path / "config.toml"
+    cfg_path.write_text(
+        '[translate]\nlisten = "127.0.0.1:29340"\ntoken_file = "translate-token"\nmax_per_hour = 90\n',
+        encoding="utf-8",
+    )
+    cfg = fish_bot.Config.load(cfg_path)
+    assert cfg.translate_listen == "127.0.0.1:29340"
+    assert cfg.translate_token_file == token_file
+    assert cfg.translate_max_per_hour == 90
+
+    bad_missing_token = tmp_path / "bad_missing.toml"
+    bad_missing_token.write_text('[translate]\nlisten = "127.0.0.1:29340"\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="translate.token_file"):
+        fish_bot.Config.load(bad_missing_token)
+
+    bad_listen = tmp_path / "bad_listen.toml"
+    bad_listen.write_text(
+        '[translate]\nlisten = "not-a-host-port"\ntoken_file = "translate-token"\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="translate.listen"):
+        fish_bot.Config.load(bad_listen)
+
+    bad_port_zero = tmp_path / "bad_port_zero.toml"
+    bad_port_zero.write_text(
+        '[translate]\nlisten = "127.0.0.1:0"\ntoken_file = "translate-token"\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="between 1 and 65535"):
+        fish_bot.Config.load(bad_port_zero)
+
+
+def test_model_translate_parses_json_and_null():
+    ds = fish_bot.DeepSeek("key")
+    ds.purse = OpenPurse()
+    ds._ask = lambda system, user, pics, **kw: json.dumps({"translation": "大家好，看看這個新字形！"})
+    assert ds.translate("Hello everyone, check this new glyph!") == "大家好，看看這個新字形！"
+
+    ds._ask = lambda system, user, pics, **kw: json.dumps({"translation": None})
+    assert ds.translate("這句已經是中文了") is None
+
+    ds._ask = lambda system, user, pics, **kw: json.dumps({"translation": 123})
+    with pytest.raises(TypeError):
+        ds.translate("bad")
+
+
+def test_translate_service_prefers_deepseek_and_falls_back_to_gemini(tmp_path):
+    calls: list[tuple[str, str]] = []
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+
+    class FakeModel(fish_bot.Model):
+        def __init__(self, name: str, result: str | None | Exception):
+            super().__init__("k", "m", "http://example")
+            self.name = name
+            self.result = result
+            self.purse = fish_bot.Purse(store, 10.0)
+
+        def translate(self, text: str, *, target_language: str = "zh-Hant", sender: str = "", room: str = "") -> str | None:
+            calls.append((self.name, self.purse.work if self.purse else ""))
+            if isinstance(self.result, Exception):
+                raise self.result
+            return self.result
+
+    try:
+        ds = FakeModel("DeepSeek", "繁體翻譯")
+        gm = FakeModel("Gemini", "備用翻譯")
+        svc = fish_bot.TranslateService(gm, ds, token="tok", max_per_hour=5)
+        assert svc.translate("hello") == "繁體翻譯"
+        assert calls == [("DeepSeek", "translate")]
+
+        calls.clear()
+        ds.result = fish_bot.ModelError("upstream 503", status=503)
+        assert svc.translate("hello") == "備用翻譯"
+        assert calls == [("DeepSeek", "translate"), ("Gemini", "translate")]
+    finally:
+        store.close()
+
+
+def test_translate_http_server_end_to_end():
+    class FakeModel(fish_bot.Model):
+        def __init__(self):
+            super().__init__("k", "m", "http://example")
+            self.mode = "ok"
+
+        def translate(self, text: str, *, target_language: str = "zh-Hant", sender: str = "", room: str = "") -> str | None:
+            if self.mode == "skip":
+                return None
+            if self.mode == "broke":
+                raise fish_bot.SpendError("budget spent")
+            return f"譯({target_language}): {text}"
+
+    model = FakeModel()
+    svc = fish_bot.TranslateService(model, None, token="super-secret", max_per_hour=3)
+    server, _thread = fish_bot.start_translate_server("127.0.0.1:0", svc)
+    port = server.server_address[1]
+
+    def request(method: str, path: str, body: bytes = b"", headers: dict[str, str] | None = None) -> tuple[int, dict]:
+        conn = fish_bot.http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        try:
+            conn.request(method, path, body=body if body else None, headers=headers or {})
+            resp = conn.getresponse()
+            return resp.status, json.loads(resp.read())
+        finally:
+            conn.close()
+
+    try:
+        status, data = request("GET", "/health")
+        assert status == 200
+        assert data == {"ok": True}
+
+        # Unauthorized (missing token and non-ASCII header value)
+        status, data = request("POST", "/translate", b'{"text":"hello"}', {"Content-Type": "application/json"})
+        assert status == 401
+        status, data = request(
+            "POST",
+            "/translate",
+            b'{"text":"hello"}',
+            {"Content-Type": "application/json", "Authorization": "Bearer \xe9\xe8"},
+        )
+        assert status == 401
+
+        auth = {"Content-Type": "application/json", "Authorization": "Bearer super-secret"}
+
+        # Missing text and overly long text
+        status, data = request("POST", "/translate", b'{"text":"   "}', auth)
+        assert status == 400
+        status, data = request("POST", "/translate", json.dumps({"text": "a" * 4001}).encode(), auth)
+        assert status == 400
+
+        # Valid translation
+        status, data = request(
+            "POST",
+            "/translate",
+            json.dumps({"text": "Good morning", "target_language": "zh-Hant", "sender": "Alice", "room": "en"}).encode(),
+            auth,
+        )
+        assert status == 200
+        assert data == {"translation": "譯(zh-Hant): Good morning", "skipped": False}
+
+        # Already Chinese -> skipped
+        model.mode = "skip"
+        status, data = request("POST", "/translate", json.dumps({"text": "早安"}).encode(), auth)
+        assert status == 200
+        assert data == {"translation": None, "skipped": True}
+
+        # Budget spent -> 503
+        model.mode = "broke"
+        status, data = request("POST", "/translate", json.dumps({"text": "Hello"}).encode(), auth)
+        assert status == 503
+
+        # Rate limit exceeded (4th call in the hour; max_per_hour=3) -> 429
+        model.mode = "ok"
+        status, data = request("POST", "/translate", json.dumps({"text": "Again"}).encode(), auth)
+        assert status == 429
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 

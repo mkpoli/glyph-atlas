@@ -144,7 +144,7 @@ export function levelProgress(points: number): LevelProgress {
 /** Badges a contributor's standing + rank place qualify for. `isLaunch` also grants `founding_contributor`. */
 export function eligibleBadges(row: StandingRow, isLaunch: boolean, place: number | null = null): string[] {
   const earned: string[] = [];
-  const activeKinds = [row.reviews, row.written_forms, row.form_decisions, row.claims, row.rulings].filter(n => n > 0).length;
+  const activeKinds = [row.reviews, row.written_forms, row.form_decisions, row.claims, row.rulings, row.documents].filter(n => n > 0).length;
 
   for (const badge of BADGES) {
     if (badge.category === 'special') {
@@ -196,8 +196,9 @@ function localParts(ms: number, timeZone: string): { day: string; hour: number; 
 export async function grantAwards(env: Env, now = new Date().toISOString()): Promise<{ granted: number; retro: boolean }> {
   const nowMs = Date.parse(now);
   const sinceMs = (Number.isNaN(nowMs) ? Date.now() : nowMs) - THIRTY_DAYS_MS;
+  const sinceIso = new Date(sinceMs).toISOString();
 
-  const [launchRow, standingsRes, existingRes, recentSubsRes] = await Promise.all([
+  const [launchRow, standingsRes, existingRes, recentSubsRes, recentFormsRes, recentClaimsRes, recentRulingsRes, recentCropsRes, recentDocsRes] = await Promise.all([
     env.ATLAS.prepare('SELECT value FROM site WHERE key=?').bind(AWARDS_LAUNCH_KEY).first<{ value: string }>(),
     env.ATLAS.prepare(
       'SELECT key,user,actor,reviews,written_forms,form_decisions,claims,rulings,documents,total FROM standings ORDER BY total DESC,key',
@@ -206,7 +207,36 @@ export async function grantAwards(env: Env, now = new Date().toISOString()): Pro
     env.ATLAS.prepare(
       'SELECT a.user, s.at FROM submissions s JOIN actors a ON a.id=s.actor WHERE s.at>=? AND s.undone=0 AND a.user IS NOT NULL',
     ).bind(sinceMs).all<{ user: string; at: number }>(),
+    env.ATLAS.prepare(
+      'SELECT a.user, f.at FROM form_decisions f JOIN actors a ON a.key=f.actor WHERE f.at>=? AND a.user IS NOT NULL',
+    ).bind(sinceIso).all<{ user: string; at: string }>(),
+    env.ATLAS.prepare(
+      `SELECT a.user, x.asserted_at AS at FROM assertions x JOIN actors a ON a.key=x.asserted_by
+       WHERE x.asserted_at>=? AND x.submission IS NOT NULL AND x.legacy IS NULL AND x.predicate<>'represented_by'
+         AND a.user IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM assertion_actions r WHERE r.assertion=x.id AND r.action='retract')`,
+    ).bind(sinceIso).all<{ user: string; at: string }>(),
+    env.ATLAS.prepare(
+      `SELECT a.user, x.at FROM assertion_actions x JOIN actors a ON a.key=x.actor
+       WHERE x.at>=? AND x.action IN ('accept','reject','adjudicate') AND a.user IS NOT NULL`,
+    ).bind(sinceIso).all<{ user: string; at: string }>(),
+    env.ATLAS.prepare(
+      'SELECT user, created_at AS at FROM page_crops WHERE created_at>=? AND active=1 AND user IS NOT NULL',
+    ).bind(sinceMs).all<{ user: string; at: number }>(),
+    env.ATLAS.prepare(
+      `SELECT submitted_by AS user, created_at AS at FROM roadmap_submissions
+       WHERE created_at>=? AND submitted_by IS NOT NULL AND status<>'rejected'`,
+    ).bind(sinceIso).all<{ user: string; at: string }>(),
   ]);
+
+  const recentEvents: Array<{ user: string; at: number }> = [
+    ...recentSubsRes.results,
+    ...recentCropsRes.results,
+  ];
+  for (const row of [...recentFormsRes.results, ...recentClaimsRes.results, ...recentRulingsRes.results, ...recentDocsRes.results]) {
+    const ms = Date.parse(row.at);
+    if (!Number.isNaN(ms)) recentEvents.push({ user: row.user, at: ms });
+  }
 
   const isLaunch = !launchRow;
   const heldByUser = new Map<string, Set<string>>();
@@ -216,9 +246,9 @@ export async function grantAwards(env: Env, now = new Date().toISOString()): Pro
     set.add(r.badge);
   }
 
-  // Load saved timezones for users who had recent submissions (bounded batches of 100).
+  // Load saved timezones for users who had recent activity (bounded batches of 100).
   const tzByUser = new Map<string, string>();
-  const recentUsers = [...new Set(recentSubsRes.results.map(r => r.user))];
+  const recentUsers = [...new Set(recentEvents.map(r => r.user))];
   if (recentUsers.length && env.ACCOUNTS) {
     for (let i = 0; i < recentUsers.length; i += IN_LIST) {
       const part = recentUsers.slice(i, i + IN_LIST);
@@ -229,9 +259,9 @@ export async function grantAwards(env: Env, now = new Date().toISOString()): Pro
     }
   }
 
-  // Aggregate rhythm / scribe-habit signals per user.
+  // Aggregate rhythm / scribe-habit signals per user across all contribution kinds.
   const rhythmByUser = new Map<string, { days: Set<string>; night: boolean; early: boolean; sat: boolean; sun: boolean }>();
-  for (const row of recentSubsRes.results) {
+  for (const row of recentEvents) {
     const tz = tzByUser.get(row.user) ?? 'UTC';
     const parts = localParts(row.at, tz);
     if (!parts) continue;

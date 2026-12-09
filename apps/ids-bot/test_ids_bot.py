@@ -612,3 +612,21 @@ def test_reuses_uploaded_card_for_repeated_descriptions():
     assert fetches == 1
     assert len(matrix.uploads) == 1
     assert [call[3]["url"] for call in matrix.calls] == ["mxc://example/card0", "mxc://example/card0"]
+
+
+def test_suppresses_recent_bot_echo_in_same_room_but_renders_new_ids():
+    matrix = Fake("mxc://example/card0", {"event_id": "$a1"}, "mxc://example/card1", {"event_id": "$a2"})
+    bot = ids_bot.Bot(matrix, ids_bot.State(), fetch_card=lambda _s: SAMPLE_PNG, dedup_seconds=90.0)
+    bot.user_id = USER
+
+    bot.answer(ROOM, message("⿴🐟🐋"))
+    echo = message("⿴🐟🐋 這回輪到小魚把本鯨圈進肚子裏了", sender="@bigfatfish:glyphatlas.org")
+    echo["event_id"] = "$fish1"
+    bot.answer(ROOM, echo)
+    assert len(matrix.calls) == 1
+
+    fresh = message("⿰木功", sender="@bigfatfish:glyphatlas.org")
+    fresh["event_id"] = "$fish2"
+    bot.answer(ROOM, fresh)
+    assert len(matrix.calls) == 2
+

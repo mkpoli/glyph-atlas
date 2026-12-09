@@ -196,6 +196,7 @@
           {#if standing.form_decisions > 0}<div><dt>{t('ranking.kind.form_decisions')}</dt><dd>{number(standing.form_decisions)}</dd></div>{/if}
           {#if standing.claims > 0}<div><dt>{t('ranking.kind.claims')}</dt><dd>{number(standing.claims)}</dd></div>{/if}
           {#if standing.rulings > 0}<div><dt>{t('ranking.kind.rulings')}</dt><dd>{number(standing.rulings)}</dd></div>{/if}
+          {#if standing.documents > 0}<div><dt>{t('ranking.kind.documents')}</dt><dd>{number(standing.documents)}</dd></div>{/if}
         </dl>
       </div>
     {/if}

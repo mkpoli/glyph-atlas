@@ -18,15 +18,23 @@ export const MILESTONES = [
   { id: 'web_launch', date: '2026-09-26', category: 'site', major: true, ref: '8a4204f9e', href: 'https://github.com/mkpoli/glyph-atlas/commit/8a4204f9e', route: '/' },
   { id: 'accounts_krm', date: '2026-10-01', category: 'site', ref: '0c313d25e', href: 'https://github.com/mkpoli/glyph-atlas/commit/0c313d25e', route: '/account' },
   { id: 'visual_search', date: '2026-10-03', category: 'site', ref: '7e10c3c18', href: 'https://github.com/mkpoli/glyph-atlas/commit/7e10c3c18' },
+  { id: 'reviews_1000', date: '2026-10-04', category: 'community', route: '/ranking' },
   { id: 'chat_bridges', date: '2026-10-25', category: 'community', major: true, ref: '3b02453e6', href: 'https://github.com/mkpoli/glyph-atlas/commit/3b02453e6', route: '/contact' },
   { id: 'qq_mirror', date: '2026-11-01', category: 'community', ref: '04b49bc12', href: 'https://github.com/mkpoli/glyph-atlas/commit/04b49bc12', route: '/contact' },
   { id: 'ids_workshop', date: '2026-11-07', category: 'community', ref: '15a319027', href: 'https://github.com/mkpoli/glyph-atlas/commit/15a319027' },
   { id: 'tangut_tongyin', date: '2026-11-16', category: 'corpora', ref: '1b9e61c1a', href: 'https://github.com/mkpoli/glyph-atlas/commit/1b9e61c1a' },
   { id: 'fish_bot', date: '2026-11-17', category: 'community', ref: '1ccfe4971', href: 'https://github.com/mkpoli/glyph-atlas/commit/1ccfe4971' },
   { id: 'roadmap_guangyun', date: '2026-11-20', category: 'corpora', ref: '32b954eb3', href: 'https://github.com/mkpoli/glyph-atlas/commit/32b954eb3', route: '/roadmap' },
+  { id: 'accounts_50', date: '2026-11-25', category: 'community', route: '/ranking' },
   { id: 'dictionary_wave', date: '2026-12-02', category: 'corpora', major: true, ref: '#1443', href: 'https://github.com/mkpoli/glyph-atlas/pull/1443', route: '/roadmap' },
   { id: 'gamification', date: '2026-12-03', category: 'site', ref: '#1501', href: 'https://github.com/mkpoli/glyph-atlas/pull/1501', route: '/ranking' },
+  { id: 'reviews_5000', date: '2026-12-04', category: 'community', route: '/ranking' },
   { id: 'roadmap_iiif', date: '2026-12-05', category: 'community', ref: '#1604', href: 'https://github.com/mkpoli/glyph-atlas/pull/1604', route: '/roadmap' },
+  { id: 'publications_100', date: '2026-12-06', category: 'corpora', major: true, route: '/roadmap' },
+  { id: 'stemma_launch', date: '2026-12-07', category: 'site', major: true, ref: '#1790', href: 'https://github.com/mkpoli/glyph-atlas/pull/1790', route: '/stemma' },
+  { id: 'atlas_exports', date: '2026-12-08', category: 'corpora', ref: '#1813', href: 'https://github.com/mkpoli/glyph-atlas/pull/1813', route: '/datasets' },
+  { id: 'live_page_cutting', date: '2026-12-09', category: 'site', ref: '#1802', href: 'https://github.com/mkpoli/glyph-atlas/pull/1802', route: '/books' },
+  { id: 'public_release_x', date: '2026-12-09', category: 'community', major: true, ref: 'X', href: 'https://x.com/mkpoli/status/2130578996866019580', route: '/' },
 ]
 
 const DAY = 864e5

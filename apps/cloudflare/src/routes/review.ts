@@ -482,6 +482,13 @@ function styleStatements(env: Env, { crop, key, signature, actor, at, revision, 
     env.ATLAS.prepare(`INSERT INTO touched(crop,gen) SELECT c.id,${GEN} FROM crops c WHERE c.id=?1 AND c.revision=?2 ${LISTED}`)
       .bind(crop, revision + 1),
     env.ATLAS.prepare(tally('', 'c.revision=?2')).bind(crop, revision + 1),
+    ...(style !== 'unassessed'
+      ? [actorStats(env, actor, 1, 0, at)]
+      : [env.ATLAS.prepare(`UPDATE actor_stats SET reviews=max(0, coalesce(reviews,0)-1)
+          WHERE actor=?3
+            AND (SELECT p.actor FROM events p WHERE p.crop=?1 AND p.kind=${STYLE_KIND} AND p.revision<=?2 ORDER BY p.revision DESC LIMIT 1)=?3
+            AND (SELECT p.style IS NOT NULL FROM events p WHERE p.crop=?1 AND p.kind=${STYLE_KIND} AND p.revision<=?2 ORDER BY p.revision DESC LIMIT 1)=1`)
+          .bind(crop, revision, actor)]),
   ];
 }
 

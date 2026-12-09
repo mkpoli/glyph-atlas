@@ -6,9 +6,10 @@
   import { useSession } from '../lib/session.svelte.js'
   import AwardBadgeIcon from './AwardBadgeIcon.svelte'
 
+  let { initial = null, bootstrapping = false } = $props()
   const session = useSession()
   let open = $state(false), items = $state([]), unread = $state(0), loaded = $state(false), busy = $state(false)
-  let root, trigger, fetchedKey = null
+  let root, trigger, fetchedKey = null, consumedInitial = null
 
   const user = $derived(session.state.user)
   const prefs = $derived(preferences())
@@ -29,10 +30,11 @@
   }
 
   $effect(() => {
-    if (!session.state.ready) return
+    if (!session.state.ready || bootstrapping) return
     const key = visible ? `${user.id}:${wantAwards ? 1 : 0}:${wantWork ? 1 : 0}` : null
     if (!key) {
       fetchedKey = null
+      if (initial) consumedInitial = initial
       items = []
       unread = 0
       open = false
@@ -40,6 +42,13 @@
     }
     if (fetchedKey === key) return
     fetchedKey = key
+    if (initial && initial !== consumedInitial && initial.userId === user.id && !initial.data.muted) {
+      consumedInitial = initial
+      items = initial.data.items ?? []
+      unread = initial.data.unread ?? 0
+      loaded = true
+      return
+    }
     load(key)
   })
 
