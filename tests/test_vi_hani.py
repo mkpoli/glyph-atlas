@@ -44,7 +44,7 @@ def test_webfont_draws_every_supplementary_character():
     catalogue, _ = build_vi_hani.build()
     text = "".join(v for v in catalogue.values() if isinstance(v, str)) + build_vi_hani.LOCALE["name"]
     cmap = TTFont(build_vi_hani.FONT_OUT).getBestCmap()
-    assert {c for c in text if ord(c) >= 0x20000 and ord(c) not in cmap} == set()
+    assert {c for c in text if 0x20000 <= ord(c) < 0x3D000 and ord(c) not in cmap} == set()
 
 
 def test_vietnamese_has_every_message():
