@@ -92,6 +92,12 @@ export const STAGES = [
       { edition: '明宣德十年（1435）圓沙書院覆元泰定二年刊本（三十卷，八冊）', holder: NCL, href: commons('NCL-00969 大廣益會玉篇.pdf'), status: 'planned' },
       { edition: '明正德十四年（1519）詹氏進德堂刊後代修補本（三十卷，四冊）', holder: NCL, href: commons('NCL-00970 大廣益會玉篇.pdf'), status: 'planned' },
       { edition: '明司禮監刊本（三十卷，十冊）', holder: NCL, href: commons('NCL-00971 大廣益會玉篇.pdf'), brief: '明代內府司禮監刻本，字大行疏，刻工精整。', status: 'underway' }] },
+    { title: '倭玉篇', lang: 'ja', volumes: '3巻', desc: '『大広益会玉篇』を母胎に室町時代から江戸前期にかけて日本で独自に発展した部首別漢和辞書（別称『和玉篇』『篇目次第』）。音訓・国字・中世以降の通行字体を豊富に伝える。', credit: '千千结', editions: [
+      { edition: '慶長古活字版 和玉篇（三巻三冊，WA7-13）', holder: NDL, href: ndl(2543703), brief: '慶長年間刊古活字版。巻一（pid/2543703，73コマ）・巻二（pid/2543704，72コマ）・巻三（pid/2543705，105コマ）の三冊完備。', status: 'planned' },
+      { edition: '慶長十八年（1613）刊本（三巻）', holder: '西尾市岩瀬文庫', href: 'https://kokusho.nijl.ac.jp/biblio/100067284/', brief: '慶長十八年整版本。国書データベース公開（252コマ，DOI 10.20730/100067284）。', status: 'planned' },
+      { edition: '寛永七年（1630）杉田良庵玄与刊本（京都刊，小泉吉永旧蔵）', holder: '国文学研究資料館', href: 'https://kokusho.nijl.ac.jp/biblio/100276421/', brief: '寛永期京都整版本。国書データベース公開（134コマ，DOI 10.20730/100276421）。', status: 'planned' },
+      { edition: '江戸前期刊本 倭玉篇（三巻，WB1-5）', holder: NDL, href: ndl(2532372), brief: '江戸前期整版本（245コマ）。', status: 'planned' },
+      { edition: '延宝二年（1674）松会刊 新刊画引和玉篇（三巻，わ813-31）', holder: NDL, href: ndl(13392541), brief: '画引索引を備えた江戸前期刊本（97コマ）。', status: 'planned' }] },
     { title: '類篇', by: '司馬光等', volumes: '45卷（目錄1卷）', desc: '北宋治平三年（1066）成書的官修字書，與《集韻》相表裏，依《說文》540部編排，收字三萬餘。', credit: '千千结', editions: [
       { edition: '明鈔本（故善014139-014145）', holder: NPM, credit: 'Syzygy', brief: '明景抄宋刊大字本，存宋本版式與字形面貌。', status: 'underway' },
       { edition: '清初毛氏汲古閣影宋抄本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY100362 類篇 宋司馬光等撰 清初毛氏汲古閣影宋抄本.pdf'), source: 'leipian-zhsy', status: 'published' },
@@ -572,7 +578,7 @@ export const STAGES = [
 ]
 
 /** The language a holder's name is written in, where it is not Chinese. */
-export const HOLDER_LANG = { [NDL]: 'ja', [NAJ]: 'ja', [WUL]: 'ja', [TNM]: 'ja', [KNM]: 'ja', [NNM]: 'ja', [KYU]: 'ja', [NLK]: 'ko', '京都大学附属図書館': 'ja', '筑波大学附属図書館': 'ja', '京都大学人文科学研究所': 'ja', '宮内庁書陵部': 'ja', '静嘉堂文庫': 'ja', '国文学研究資料館': 'ja', '人文学オープンデータ共同利用センター（CODH）': 'ja', 'みんなで翻刻': 'ja', '東京大学史料編纂所': 'ja', '漢字字体規範史データセット保存会': 'ja', '古典中国語コーパス共同研究班': 'ja', 'Wikimedia Foundation': 'en', [HYL]: 'en', [IOM]: 'en', [BL]: 'en', [BNF]: 'fr', 'Freer Gallery of Art': 'en', 'Österreichische Nationalbibliothek': 'de', 'University of Washington Libraries': 'en', '東京大學東洋文化研究所': 'ja', '個人蔵（zeb寄贈）': 'ja' }
+export const HOLDER_LANG = { [NDL]: 'ja', [NAJ]: 'ja', [WUL]: 'ja', [TNM]: 'ja', [KNM]: 'ja', [NNM]: 'ja', [KYU]: 'ja', [NLK]: 'ko', '京都大学附属図書館': 'ja', '筑波大学附属図書館': 'ja', '京都大学人文科学研究所': 'ja', '宮内庁書陵部': 'ja', '静嘉堂文庫': 'ja', '西尾市岩瀬文庫': 'ja', '国文学研究資料館': 'ja', '人文学オープンデータ共同利用センター（CODH）': 'ja', 'みんなで翻刻': 'ja', '東京大学史料編纂所': 'ja', '漢字字体規範史データセット保存会': 'ja', '古典中国語コーパス共同研究班': 'ja', 'Wikimedia Foundation': 'en', [HYL]: 'en', [IOM]: 'en', [BL]: 'en', [BNF]: 'fr', 'Freer Gallery of Art': 'en', 'Österreichische Nationalbibliothek': 'de', 'University of Washington Libraries': 'en', '東京大學東洋文化研究所': 'ja', '個人蔵（zeb寄贈）': 'ja' }
 
 function normalizeUrl(raw) {
   if (!raw) return ''
