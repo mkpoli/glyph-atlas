@@ -243,6 +243,8 @@ export const STAGES = [
       { edition: '新集古文四聲韻五卷刻本', holder: WUL, href: commons('WUL-ho04_00037_新集古文四聲韻_1.pdf'), source: 'guwen-sishengyun-wul', status: 'published' }] },
     { title: '六書故', by: '戴侗', editions: [
       { edition: '六書故三十三卷刻本', holder: NLC, href: commons('NLC892-412004000220-141165 六書故 六書通釋 第1冊.pdf'), status: 'planned' }] },
+    { title: '六書統', by: '楊桓', credit: '千千结', editions: [] },
+    { title: '六書正譌', by: '周伯琦', credit: '千千结', editions: [] },
     { title: '洪武正韻', by: '樂韶鳳等', editions: [
       { edition: '欽定四庫全書本（清乾隆間寫本影印）', holder: '', href: commons('洪武正韻卷一.pdf'), source: 'hongwu-zhengyun-commons', status: 'published' }] },
     { title: '中原音韻', by: '周德清', credit: 'mkpoli', editions: [

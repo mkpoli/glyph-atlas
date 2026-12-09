@@ -153,6 +153,8 @@ describe('roadmap stats', () => {
       '說文通詁',
       '說文解字攷異',
       '說文解字注',
+      '六書統',
+      '六書正譌',
     ])
 
     const yupian = dictionaries.find(w => w.title === '大廣益會玉篇')
