@@ -228,6 +228,7 @@ export const STAGES = [
       { edition: '高麗藏本（增上寺三大藏）', holder: '増上寺', href: 'https://jodoshuzensho.jp/zojoji/koryo/manifests/122/630/1333/koryo_122_630_1333.json', credit: '玄晖allen', status: 'planned' }] },
     { title: '續一切經音義', by: '希麟', credit: '玄晖allen', editions: [
       { edition: '高麗藏本（增上寺三大藏，三冊）', holder: '増上寺', href: 'https://jodoshuzensho.jp/zojoji/koryo/manifests/121/629/1330/koryo_121_629_1330.json', status: 'planned' }] },
+    { title: '新集藏經音義隨函錄', by: '可洪', volumes: '30卷', desc: '後晉可洪撰佛經音義，又稱《可洪音義》，天福五年（940）成書，依藏經函次逐經摘錄難字，辨析寫本俗字與異體。', sources: ['#1887 (千千结, 玄晖allen)'], credit: '千千结', editions: [] },
     { title: '四分律音義', credit: '小隹', editions: [] },
     { title: '四分律名義標釋', credit: '小隹', editions: [] },
     { title: '說文解字', by: '許慎', volumes: '15卷（540部）', desc: '東漢永元十二年（100）許慎撰，中國首部按部首系統分析小篆字形與本義之字書，今通行北宋徐鉉校定大徐本。', credit: 'Kushim Jiang', editions: [

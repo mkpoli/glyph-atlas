@@ -151,6 +151,7 @@ describe('roadmap stats', () => {
       '廣續方言',
       '蜀方言',
       '駢雅訓纂',
+      '新集藏經音義隨函錄',
       '說文長箋',
       '說文通詁',
       '說文解字攷異',
@@ -191,6 +192,12 @@ describe('roadmap stats', () => {
     expect(pianhai.editions.some(e => e.edition.includes('故善004077-004086') && e.status === 'underway')).toBe(true)
     expect(pianhai.editions.some(e => e.edition.includes('故善012372-012376'))).toBe(true)
     expect(pianhai.editions.some(e => e.holder === '京都大学人文科学研究所' && e.edition.includes('1515'))).toBe(true)
+
+    const kehong = dictionaries.find(w => w.title === '新集藏經音義隨函錄')
+    expect(kehong.by).toBe('可洪')
+    expect(kehong.desc).toContain('可洪音義')
+    expect(kehong.sources).toEqual(['#1887 (千千结, 玄晖allen)'])
+    expect(kehong.editions).toEqual([])
 
     const jiyun = dictionaries.find(w => w.title === '集韻')
     expect(jiyun.editions.some(e => e.edition === '宋刻金州本' && e.credit === 'Syzygy')).toBe(true)
