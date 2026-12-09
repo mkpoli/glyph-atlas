@@ -6606,6 +6606,19 @@ def test_philology_library_mcp_headers_tools_and_html_wall(monkeypatch):
         def __init__(self, ct: str, body: str):
             self.headers = {"Content-Type": ct}
             self._body = body.encode("utf-8")
+def test_read_pdf_pdftoppm_timeout_returns_graceful_result_instead_of_crashing(tmp_path, monkeypatch):
+    import subprocess
+
+    class FakeResp:
+        def __init__(self, url: str, body: bytes):
+            self._url = url
+            self._body = body
+
+        def geturl(self):
+            return self._url
+
+        def read(self, n=-1):
+            return self._body if n < 0 else self._body[:n]
 
         def __enter__(self):
             return self
@@ -6851,6 +6864,41 @@ def test_clear_deferred_for_sender_drops_superseded_calls_only_for_that_sender(t
     assert cleared == ["$c1"]
     remaining = [str(r["event_id"]) for r in store.deferred("!zh:example", 10)]
     assert remaining == ["$c2"]
+        def __exit__(self, *a):
+            return False
+
+    class FakeOpener:
+        def open(self, req, timeout=25.0):
+            return FakeResp(req.full_url, b"%PDF-1.4 scanned book")
+
+    seen_cmds: list[list[str]] = []
+
+    def fake_run(cmd, **kw):
+        seen_cmds.append(list(cmd))
+        if cmd[0] == "pdfinfo":
+            return type("P", (), {"stdout": "Pages: 80\n", "returncode": 0})()
+        if cmd[0] == "pdftotext":
+            return type("P", (), {"stdout": "", "returncode": 0})()
+        if cmd[0] == "pdftoppm":
+            raise subprocess.TimeoutExpired(cmd, 35)
+        raise AssertionError(f"unexpected cmd {cmd}")
+
+    monkeypatch.setattr(fish_bot, "_assert_public_url", lambda _u: None)
+    monkeypatch.setattr(fish_bot.urllib.request, "build_opener", lambda *_a: FakeOpener())
+    monkeypatch.setattr(fish_bot.shutil, "which", lambda name: "/usr/bin/" + name if name in ("pdftotext", "pdfinfo", "pdftoppm") else None)
+    monkeypatch.setattr(fish_bot.subprocess, "run", fake_run)
+
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    lookup = fish_bot.Lookup(FakeGemini(), None, store, owner="mkpoli")
+    res = lookup.run("read_pdf", {"source": "https://example.org/songyang.pdf", "render_page": 3})
+    assert "error" not in res
+    assert res["pages"] == 80
+    assert res["scanned"] is True
+    assert res["rendered_page"] == 3
+    assert res["rendered_posted"] is False
+    assert "timed out" in res["render_error"]
+    ppm_cmd = next(c for c in seen_cmds if c[0] == "pdftoppm")
+    assert "-scale-to" in ppm_cmd and "1600" in ppm_cmd
 
 
 
