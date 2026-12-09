@@ -6544,6 +6544,11 @@ env_file = "{env_file}"
     with pytest.raises(ValueError, match="https URL"):
         fish_bot.Config.load(bad_cfg)
 
+    bare_https = tmp_path / "bare.toml"
+    bare_https.write_text('[library]\nendpoint = "https://"\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="https URL"):
+        fish_bot.Config.load(bare_https)
+
     missing_creds = tmp_path / "missing.toml"
     missing_creds.write_text('[library]\nendpoint = "https://library.mkpo.li/mcp"\n', encoding="utf-8")
     with pytest.raises(ValueError, match="CF_ACCESS_CLIENT_ID"):
@@ -6608,20 +6613,24 @@ def test_philology_library_mcp_headers_tools_and_html_wall(monkeypatch):
         def __exit__(self, *args):
             return False
 
-        def read(self):
+        def read(self, _n=-1):
             return self._body
 
-    def fake_urlopen(req, timeout=25.0):
-        seen_headers.append({k.lower(): v for k, v in req.header_items()})
-        ct, body = next(responses)
-        return FakeResp(ct, body)
+    class FakeOpener:
+        def open(self, req, timeout=25.0):
+            seen_headers.append({k.lower(): v for k, v in req.header_items()})
+            ct, body = next(responses)
+            return FakeResp(ct, body)
 
-    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(fish_bot.urllib.request, "build_opener", lambda *_a: FakeOpener())
     lib = fish_bot.PhilologyLibrary("https://library.mkpo.li", "cid-1", "csec-2")
     assert lib.endpoint == "https://library.mkpo.li/mcp"
     assert lib.base_url == "https://library.mkpo.li"
+    assert lib.matches_host("http://library.mkpo.li:443/items/item-1")
+    assert lib.matches_host("https://x@library.mkpo.li./items/item-1")
     assert lib.item_id_from_url("https://library.mkpo.li/items/item-bdee06da-a5d5?q=%E7%99%BD%E6%96%87") == "item-bdee06da-a5d5"
     assert lib.item_id_from_url("https://library.mkpo.li/items/new") is None
+    assert lib.item_id_from_url("https://library.mkpo.li/items/%20") is None
     assert lib.item_id_from_url("https://library.mkpo.li/items/item-1/edit") is None
     assert lib.item_id_from_url("https://other.example/items/item-1") is None
 
@@ -6634,11 +6643,21 @@ def test_philology_library_mcp_headers_tools_and_html_wall(monkeypatch):
     assert answer["result"]["record"]["title"] == "中国白族白文文献释读"
 
     # HTML Cloudflare Access login wall must raise LibraryError.
-    monkeypatch.setattr(
-        fish_bot.urllib.request, "urlopen",
-        lambda req, timeout=25.0: FakeResp("text/html; charset=utf-8", "<!doctype html><html><title>Sign in</title></html>"),
-    )
+    class HtmlOpener:
+        def open(self, req, timeout=25.0):
+            return FakeResp("text/html; charset=utf-8", "<!doctype html><html><title>Sign in</title></html>")
+
+    monkeypatch.setattr(fish_bot.urllib.request, "build_opener", lambda *_a: HtmlOpener())
     with pytest.raises(fish_bot.LibraryError, match="login page"):
+        lib.call("get_record", {"id": "item-bdee06da-a5d5"})
+
+    # 302 redirect (Cloudflare Access login) must raise LibraryError without following.
+    class RedirectOpener:
+        def open(self, req, timeout=25.0):
+            raise urllib.error.HTTPError(req.full_url, 302, "Found", {}, None)
+
+    monkeypatch.setattr(fish_bot.urllib.request, "build_opener", lambda *_a: RedirectOpener())
+    with pytest.raises(fish_bot.LibraryError, match="redirected"):
         lib.call("get_record", {"id": "item-bdee06da-a5d5"})
 
 
@@ -6686,6 +6705,10 @@ def test_lookup_philology_library_tools_and_read_page_intercept(tmp_path):
     assert r2["result"]["items"][0]["id"] == "item-1"
     r3 = lookup.run("lib_get_record", {"id": "item-42"})
     assert r3["result"]["record"]["id"] == "item-42"
+    assert fish_bot._deepseek_allowed_tool("lib_search_library") is True
+    lookup.allow_screenshot = True
+    shot_err = lookup.run("screenshot_page", {"url": "https://library.mkpo.li/items/item-42"})
+    assert "error" in shot_err and "private philology-library" in shot_err["error"]
     assert lib.calls == [
         ("get_record", {"id": "item-bdee06da-a5d5"}),
         ("search_library", {"query": "白文"}),

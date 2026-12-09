@@ -404,6 +404,7 @@ COMPENDIUM_TOOLS_SECONDS = 3600
 COMPENDIUM_ROUNDS = 2
 LIBRARY_TIMEOUT = 25.0
 LIBRARY_TOOLS_SECONDS = 3600
+LIBRARY_MAX_BYTES = 2 * 1024 * 1024
 # The lines before a call that are read, with the caller's own, for talk of the compendium: an answer
 # to her own question ("好") has none of its words.
 COMPENDIUM_RECENT = 6
@@ -1025,8 +1026,10 @@ class Config:
         if not isinstance(library, dict):
             raise TypeError("library must be a table")
         library_endpoint = str(library.get("endpoint", "")).strip()
-        if library_endpoint and not library_endpoint.startswith("https://"):
-            raise ValueError("library.endpoint must be an https URL")
+        if library_endpoint:
+            lib_parts = urllib.parse.urlsplit(library_endpoint)
+            if lib_parts.scheme != "https" or not lib_parts.hostname or lib_parts.username is not None or lib_parts.password is not None:
+                raise ValueError("library.endpoint must be an https URL without credentials")
         roadmap = raw.get("roadmap") or {}
         if not isinstance(roadmap, dict):
             raise TypeError("roadmap must be a table")
@@ -3997,7 +4000,7 @@ DEEPSEEK_THINKING_TASKS = frozenset({"called", "follow", "catchup"})
 
 
 def _deepseek_allowed_tool(name: str) -> bool:
-    return name in DEEPSEEK_FREE_TOOLS or name.startswith("rare_")
+    return name in DEEPSEEK_FREE_TOOLS or name.startswith(("rare_", "lib_"))
 
 
 class DeepSeek(Model):
@@ -5388,12 +5391,15 @@ class PhilologyLibrary:
     def __init__(self, endpoint: str, client_id: str = "", client_secret: str = "",
                  timeout: float = LIBRARY_TIMEOUT):
         parts = urllib.parse.urlsplit(endpoint.strip())
-        if parts.scheme != "https" or not parts.netloc:
-            raise ValueError("library endpoint must be an https URL")
+        if parts.scheme != "https" or not parts.hostname or parts.username is not None or parts.password is not None:
+            raise ValueError("library endpoint must be an https URL without credentials")
+        host = parts.hostname.rstrip(".").lower()
+        netloc = f"{host}:{parts.port}" if parts.port and parts.port != 443 else host
         path = parts.path.rstrip("/")
         if not path:
             path = "/mcp"
-        self.base_url = f"{parts.scheme}://{parts.netloc}"
+        self._host = host
+        self.base_url = f"https://{netloc}"
         self.endpoint = f"{self.base_url}{path}"
         self.client_id = client_id.strip()
         self.client_secret = client_secret.strip()
@@ -5403,17 +5409,18 @@ class PhilologyLibrary:
         self._tools_at = -float(LIBRARY_TOOLS_SECONDS)
         self._number = 0
 
-    def matches_origin(self, url: str) -> bool:
+    def matches_host(self, url: str) -> bool:
         parts = urllib.parse.urlsplit(url.strip())
-        return parts.scheme.lower() == "https" and parts.netloc.lower() == urllib.parse.urlsplit(self.base_url).netloc.lower()
+        return parts.scheme.lower() in ("http", "https") and (parts.hostname or "").rstrip(".").lower() == self._host
 
     def item_id_from_url(self, url: str) -> str | None:
-        if not self.matches_origin(url):
+        if not self.matches_host(url):
             return None
         parts = urllib.parse.urlsplit(url.strip())
         segments = [seg for seg in parts.path.split("/") if seg]
         if len(segments) == 2 and segments[0] == "items" and segments[1] != "new":
-            return urllib.parse.unquote(segments[1])
+            item_id = urllib.parse.unquote(segments[1]).strip()
+            return item_id or None
         return None
 
     def _send(self, method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -5430,11 +5437,17 @@ class PhilologyLibrary:
             headers["CF-Access-Client-Secret"] = self.client_secret
         body = {"jsonrpc": "2.0", "id": self._number, "method": method, **({"params": params} if params else {})}
         request = urllib.request.Request(self.endpoint, data=json.dumps(body, ensure_ascii=False).encode(), headers=headers)
+        opener = urllib.request.build_opener(_NoRedirect)
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            with opener.open(request, timeout=self.timeout) as response:
                 content_type = (response.headers.get("Content-Type") or "").lower()
-                raw = response.read().decode("utf-8", errors="replace")
+                raw_bytes = response.read(LIBRARY_MAX_BYTES + 1)
+                if len(raw_bytes) > LIBRARY_MAX_BYTES:
+                    raise LibraryError(f"philology-library response exceeded {LIBRARY_MAX_BYTES // (1024 * 1024)} MB limit")
+                raw = raw_bytes.decode("utf-8", errors="replace")
         except urllib.error.HTTPError as error:
+            if 300 <= error.code < 400:
+                raise LibraryError(f"philology-library redirected ({error.code}); check Cloudflare Access service token") from None
             payload = ""
             try:
                 payload = (error.read() or b"").decode(errors="replace")[:300]
@@ -6256,7 +6269,7 @@ class Lookup:
                     schema = _function_schema(tool.get("inputSchema"))
                     tools.append(_tool(
                         f"lib_{tool['name']}",
-                        f"文献学書庫 (philology-library): {tool.get('description', '')}",
+                        f"文献学書庫 (philology-library): {tool.get('description') or ''}",
                         dict(schema.get("properties", {})),
                         list(schema.get("required", [])),
                     ))
@@ -6355,7 +6368,7 @@ class Lookup:
         if name not in allowed:
             raise ValueError(f"no philology-library tool named {name}")
         answer = self.library.call(name, args)
-        if not self._library_told and self.library.instructions:
+        if not self._library_told and "error" not in answer and self.library.instructions:
             self._library_told = True
             answer = {"instructions": self.library.instructions, **answer}
         return answer
@@ -6523,14 +6536,15 @@ class Lookup:
             url = text("url", limit=2000)
             if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
                 raise ValueError("url must be an http(s) link")
-            if self.library is not None and self.library.matches_origin(url):
+            if self.library is not None and self.library.matches_host(url):
                 item_id = self.library.item_id_from_url(url)
                 if item_id:
                     return self._library("get_record", {"id": item_id})
-                qs = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+                parsed = urllib.parse.urlsplit(url)
+                qs = urllib.parse.parse_qs(parsed.query)
                 query_val = (qs.get("q") or [""])[0].strip()
                 cat_val = (qs.get("c") or [""])[0].strip()
-                if query_val or cat_val:
+                if parsed.path in ("", "/", "/api/items") and (query_val or cat_val):
                     search_args: dict[str, Any] = {}
                     if query_val:
                         search_args["query"] = query_val
@@ -6697,6 +6711,8 @@ class Lookup:
                 raise ValueError(f"file {source} was not posted in this room")
             data = self.matrix.download(source)
         elif source.startswith(("http://", "https://")):
+            if self.library is not None and self.library.matches_host(source):
+                raise ValueError("private philology-library PDFs cannot be fetched with read_pdf; use lib_get_record and lib_read_page instead")
             resolved = _encode_url(_resolve_pdf_url(source))
             _assert_public_url(resolved)
             opener = urllib.request.build_opener(_PublicRedirectHandler)
@@ -6905,6 +6921,8 @@ class Lookup:
     def _screenshot_page(self, url: str, *, full_page: bool = False, dark: bool = False) -> dict[str, Any]:
         if not self.allow_screenshot:
             raise ValueError("screenshots are only available on direct calls")
+        if self.library is not None and self.library.matches_host(url):
+            raise ValueError("cannot screenshot the private philology-library")
         if self.pending_images:
             return {"error": "a screenshot is already queued for this turn"}
         now = time.monotonic()
@@ -7411,7 +7429,7 @@ class Bot:
                                  agent=_compendium_agent(config.display_name, config.gemini_model))
                       if config.compendium_endpoint else None)
         library = None
-        if config.library_endpoint:
+        if config.lookup_enabled and config.library_endpoint:
             lib_id, lib_secret = _library_credentials(config)
             library = PhilologyLibrary(config.library_endpoint, lib_id, lib_secret)
         self.community = Community(matrix, {config.user_id, *config.ignored_senders},
