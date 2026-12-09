@@ -64,7 +64,8 @@ export const STAGES = [
     { title: '音同', volumes: '1巻', desc: '西夏文同音字字典，按聲母九品編排，用於檢索西夏文字音與字形。', credit: 'mkpoli', editions: [
       { edition: '甲種本（Инв. № 207），《俄藏黑水城文獻》第7冊', holder: IOM, book: '音同（甲種本）', source: 'ecang-heishuicheng:inv-207', brief: '西夏刻本甲種，保留早期編排體例。', status: 'published' },
       { edition: '乙種本（Инв. № 208, 209, 4775），《俄藏黑水城文獻》第7冊', holder: IOM, book: '音同（乙種本）', source: 'ecang-heishuicheng:inv-208', brief: '西夏刻本乙種，合三件殘卷拼合。', status: 'published' }] },
-    { title: '番漢合時掌中珠', by: '骨勒茂才', volumes: '1巻', desc: '西夏乾祐二十一年（1190）編纂的西夏文、漢文對照分類詞書，附漢字與西夏字雙向注音。', credit: 'Misura', editions: [] },
+    { title: '番漢合時掌中珠', by: '骨勒茂才', volumes: '1巻', desc: '西夏乾祐二十一年（1190）編纂的西夏文、漢文對照分類詞書，附漢字與西夏字雙向注音。', credit: 'Misura', editions: [
+      { edition: '影印本（CNTS-00047969697）', holder: NLK, href: commons('CNTS-00047969697 番漢合時掌中珠.pdf'), status: 'planned' }] },
     { title: '龍龕手鏡', by: '釋行均', volumes: '4卷', desc: '遼統和十五年（997）成書的佛經音義字書，按部首與四聲排列，廣收俗體與異體字。', credit: '千千结', editions: [
       { edition: '高麗本（京城帝國大學法文學部影印，1929，卷一・三・四）', holder: NDL, href: ndl(1194507), source: 'longkan-goryeo', credit: '玄晖allen', brief: '高麗刻本保留原題《龍龕手鏡》，存卷一、三、四，保留大量遼代俗字形。', status: 'published' },
       { edition: '宋刻本（中華再造善本影印）', holder: NLC, href: commons('ZHSY000072 龍龕手鑑四卷 (遼)釋行均 撰 宋刻本.pdf'), source: 'longkan-song', brief: '避宋太祖祖父趙敬諱改題《龍龕手鑑》，為現存最早宋刻本之一。', status: 'published' },
@@ -163,7 +164,8 @@ export const STAGES = [
     { title: '海篇羣玉', desc: '明代海篇系字書之一，具體存世版本待核。', credit: '千千结', editions: [] },
     { title: '重校古本五音類聚四聲切韻直音海篇大全', desc: '明代坊刻海篇大全系統字書，兼收切韻與直音，具體底本待核。', credit: '千千结', editions: [] },
     { title: '刻太古遺蹤海篇集韻大全', desc: '明代坊刻海篇集韻大全系統字書，具體底本待核。', credit: '千千结', editions: [] },
-    { title: '玉堂釐正字義韻律海篇心鏡', desc: '明代坊刻海篇心鏡系統字書，具體底本待核。', credit: '千千结', editions: [] },
+    { title: '玉堂釐正字義韻律海篇心鏡', desc: '明代坊刻海篇心鏡系統字書，收錄俗字與正韻直音。', credit: '千千结', editions: [
+      { edition: '明刊本（NCL-01042）', holder: NCL, href: commons('NCL-01042 玉堂釐正字義韻律海篇心鏡.pdf'), status: 'planned' }] },
     { title: '翰林筆削字義韻律鰲頭海篇心鏡', desc: '明代坊刻海篇心鏡系統字書，上欄附鰲頭增釋，具體底本待核。', credit: '千千结', editions: [] },
     { title: '鼎鍥木天考正鼇頭海篇栖鵠', desc: '明代坊刻鼇頭海篇系統字書，具體底本待核。', credit: '千千结', editions: [] },
     { title: '鼎刻台閣攷正遵古韻律海篇大成', desc: '明代坊刻海篇大成系統字書，具體底本待核。', credit: '千千结', editions: [] },
@@ -201,7 +203,8 @@ export const STAGES = [
       { edition: '清康熙四十二年（1703）古虞顧氏刻本（四卷，四冊）', holder: NLC, href: commons('NLC892-312002104731-327379 重刊字義總略 四卷 第1冊.pdf'), status: 'planned' }] },
     { title: '音韻日月燈', by: '呂維祺', volumes: '64卷', desc: '明崇禎間呂維祺撰、弟呂維祮詮釋，合《韻母》《同文鐸》《韻鑰》三編，統論等韻與韻書。', credit: '千千结', editions: [
       { edition: '明崇禎刻本（六十四卷，十二冊）', holder: '天一閣博物院', href: commons('Tianyige-330000-1705-0000323 音韻日月燈六十四卷 明呂維祺著 明呂維祮詮 明崇禎刻本.pdf'), status: 'planned' }] },
-    { title: '字韻合璧', desc: '清代字韻合編工具書，具體底本待核。', credit: '千千结', editions: [] },
+    { title: '字韻合璧', desc: '清代字韻合編工具書（《新刻瑞樟軒訂正字韻合璧》）。', credit: '千千结', editions: [
+      { edition: '新刻瑞樟軒訂正字韻合璧（CADAL掃描分冊）', holder: '', href: commons('CADAL02046346 新刻瑞樟軒訂正字韻合璧（一）.djvu'), status: 'planned' }] },
     { title: '字孳補', volumes: '2卷', desc: '清同治九年（1870）刻本字書；奧地利國家圖書館（ÖNB）與Google Books均見掃描，後者疑有錯簡。', sources: ['#1720 (Syzygy, 玄晖allen)'], credit: '千千结', editions: [
       { edition: '同治九年（1870）刻本（二卷）', holder: 'Österreichische Nationalbibliothek', href: 'https://data.onb.ac.at/rep/10387DB9', credit: '玄晖allen', status: 'planned' }] },
     { title: '古今韻略', by: '邵長蘅', volumes: '5卷', desc: '清康熙間邵長蘅據平水韻編撰之詩韻書，兼採《廣韻》《集韻》考訂字義。', credit: '千千结', editions: [
@@ -259,7 +262,8 @@ export const STAGES = [
     { title: '續一切經音義', by: '希麟', volumes: '10卷', desc: '遼代釋希麟撰，續補慧琳《一切經音義》所未及之新譯佛經音義。', credit: '玄晖allen', editions: [
       { edition: '高麗藏本（增上寺三大藏，三冊）', holder: '増上寺', href: 'https://jodoshuzensho.jp/zojoji/koryo/manifests/121/629/1330/koryo_121_629_1330.json', status: 'planned' }] },
     { title: '新集藏經音義隨函錄', by: '可洪', volumes: '30卷', desc: '後晉可洪撰佛經音義，又稱《可洪音義》，天福五年（940）成書，依藏經函次逐經摘錄難字，辨析寫本俗字與異體。', sources: ['#1887 (千千结, 玄晖allen)'], credit: '千千结', editions: [] },
-    { title: '字林考逸', by: '任大椿輯、陶方琦補', volumes: '8卷（附補本1卷）', desc: '清任大椿輯錄晉呂忱《字林》佚文與反切（陶方琦續補），取自《原本玉篇》殘卷、《經典釋文》及《一切經音義》等古籍引文。', sources: ['#1877 (Syzygy)'], credit: 'Syzygy', editions: [] },
+    { title: '字林考逸', by: '任大椿輯、陶方琦補', volumes: '8卷（附補本1卷）', desc: '清任大椿輯錄晉呂忱《字林》佚文與反切（陶方琦續補），取自《原本玉篇》殘卷、《經典釋文》及《一切經音義》等古籍引文。', sources: ['#1877 (Syzygy)'], credit: 'Syzygy', editions: [
+      { edition: '清刻本（Wikimedia Commons分冊）', holder: '', href: commons('字林考逸(一).djvu'), status: 'planned' }] },
     { title: '四分律音義', desc: '佛典律部《四分律》音義專書，保存唐宋佛經字音與俗字形，具體版本待核。', credit: '小隹', editions: [] },
     { title: '四分律名義標釋', volumes: '40卷', desc: '明代釋弘贊輯釋《四分律》名相與字義之專書。', credit: '小隹', editions: [] },
     { title: '說文解字', by: '許慎', volumes: '15卷（540部）', desc: '東漢永元十二年（100）許慎撰，中國首部按部首系統分析小篆字形與本義之字書，今通行北宋徐鉉校定大徐本。', credit: 'Kushim Jiang', editions: [
@@ -285,7 +289,8 @@ export const STAGES = [
       { edition: '稿本（殘一卷，卷四上）', holder: '旅順圖書館', credit: 'Syzygy', status: 'planned' },
       { edition: '清道光十三年（1833）許槤跋自抄本', holder: '上海圖書館', credit: 'Syzygy', status: 'planned' },
       { edition: '清葉名灃寶芸齋抄本，清沈樹鏞校（殘存十三卷，缺卷七、八）', holder: NLC, credit: 'Syzygy', status: 'planned' }] },
-    { title: '說文解字注', by: '段玉裁', volumes: '30卷', desc: '清嘉慶二十年（1815）經韻樓刻成，集乾嘉小學之大成，詳考字形、本義、引申與古音。', credit: '千千结', editions: [] },
+    { title: '說文解字注', by: '段玉裁', volumes: '30卷', desc: '清嘉慶二十年（1815）經韻樓刻成，集乾嘉小學之大成，詳考字形、本義、引申與古音。', credit: '千千结', editions: [
+      { edition: '經韻樓刻本系統（CADAL掃描分冊）', holder: '', href: commons('CADAL09010233 說文解字注·（一）.djvu'), status: 'planned' }] },
     { title: '重刊許氏說文解字五音韻譜', by: '李燾', volumes: '12卷', desc: '南宋李燾依《集韻》韻次重編《說文》540部以便檢字，宋元明間廣為流行。', credit: '玄晖allen', editions: [
       { edition: '宋刻元明遞修本（中國書店藏）', holder: '中國書店', status: 'planned' },
       { edition: '明內府刻本（十二卷，八冊，善000804）', holder: '浙江圖書館', href: commons('ZJLib-6264eb870aa54158f394117c-1 重刊許氏說文解字五音韻譜十二卷 第1冊.pdf'), credit: 'Syzygy', brief: '明內府刻本見證；內閣文庫278-0151及046-0014非內府本。', sources: ['#1770 (Syzygy)'], status: 'planned' },
@@ -351,7 +356,8 @@ export const STAGES = [
       { edition: '朝鮮舊刊本（楊紹和舊藏，二冊）', holder: NCL, href: commons('NCL-01060 全韻玉篇.pdf'), credit: 'Syzygy', status: 'planned' },
       { edition: '己卯新刊春坊藏板（二冊）', holder: WUL, href: commons('WUL-ho04 00990 全韻玉篇 1.pdf'), status: 'planned' },
       { edition: '乙巳新刊完山藏板', holder: NLK, href: commons('CNTS-00047969688 1 全韻玉篇.pdf'), status: 'planned' }] },
-    { title: '字典釋要', by: '池錫永', volumes: '2卷', desc: '1909年刊行的近代朝鮮漢韓字典，承接《全韻玉篇》與《康熙字典》並影響《新字典》的漢字訓音系統。', sources: ['#1899 (Syzygy)'], credit: 'Syzygy', editions: [] },
+    { title: '字典釋要', by: '池錫永', volumes: '2卷', desc: '1909年刊行的近代朝鮮漢韓字典，承接《全韻玉篇》與《康熙字典》並影響《新字典》的漢字訓音系統。', sources: ['#1899 (Syzygy)'], credit: 'Syzygy', editions: [
+      { edition: '1909年刊本（CNTS-00047982683）', holder: NLK, href: commons('CNTS-00047982683 字典釋要.pdf'), status: 'planned' }] },
     { title: '新字典', by: '朝鮮光文會編（崔南善主編）', volumes: '1冊', desc: '1915年朝鮮光文會初版之近代漢韓字典，為現代韓國漢字訓音系統的重要源頭。', sources: ['#1899 (Syzygy)'], credit: 'Syzygy', editions: [
       { edition: '新文館刊本（1928年印，259頁）', holder: NDL, href: ndl(1086132), credit: 'Syzygy', brief: '1915年初版系統之1928年新文館印本，國會圖書館公開掃描。', sources: ['#1899 (Syzygy, 玄晖allen)'], status: 'planned' }] },
     { title: '大南國音字彙', by: 'Huình-Tịnh Paulus Của', lang: 'vi', volumes: '2卷', desc: '1895–1896年於西貢刊行之首部越南國語字單語辭典，兼附漢字與喃字對照。', credit: 'mkpoli', editions: [
@@ -601,6 +607,11 @@ function normalizeUrl(raw) {
   try {
     const u = new URL(raw)
     u.hash = ''
+    const host = u.hostname.toLowerCase().replace(/^www\./, '')
+    if (host === 'dl.ndl.go.jp') {
+      const m = u.pathname.match(/\/(?:api\/iiif|info:ndljp\/pid|pid)\/(\d+)/)
+      if (m) return `https://dl.ndl.go.jp/pid/${m[1]}`
+    }
     return u.origin.toLowerCase() + u.pathname.replace(/\/+$/, '') + u.search
   } catch {
     return String(raw).trim().replace(/\/+$/, '')
