@@ -5,7 +5,7 @@ import { gzipSync } from 'node:zlib';
 import { d1 } from './forms.test';
 import { bundleKey, cropId, publicId } from './atlas3';
 import { currentPointer } from './atlas3Answers';
-import { SHARDS, characterCounts, cursorOf, familyClaims, filedCell, filedClaimsQuery, filedCounts, galleryPage, rangeQuery, tallyQuery,
+import { SHARDS, characterCounts, claimsVersion, cursorOf, familyClaims, filedCell, filedClaimsKept, filedClaimsQuery, filedCounts, galleryPage, rangeQuery, tallyQuery,
   type GalleryQuery } from './atlas3Gallery';
 
 const databases: Database[] = [];
@@ -148,6 +148,61 @@ describe('crops a grapheme claim files', () => {
     const plan = (db.query(`EXPLAIN QUERY PLAN ${filedClaimsQuery()}`).all() as { detail: string }[]).map(r => r.detail).join(' | ');
     expect(plan).toContain('current_claim_object');
     expect(plan).toContain('INTEGER PRIMARY KEY');
+  });
+
+  it('narrows catalogueVersion to claim-affecting stamps, deduplicates in flight, and caches in the isolate', async () => {
+    expect(claimsVersion('1:2:3:4:5:6:7')).toBe('1:2:3:6');
+    expect(claimsVersion('1:2:3:99:88:6:77')).toBe('1:2:3:6');
+    expect(claimsVersion('custom-key')).toBe('custom-key');
+
+    const { env } = claimed();
+    let d1Reads = 0;
+    const basePrepare = env.ATLAS.prepare.bind(env.ATLAS);
+    const countedAtlas = {
+      ...env.ATLAS,
+      prepare: (sql: string) => {
+        if (sql.includes("predicate='has_grapheme'")) d1Reads++;
+        return basePrepare(sql);
+      },
+    } as unknown as D1Database;
+    const cachedEnv = { ...env, ATLAS: countedAtlas, CATALOGUE_LAG: '60' } as Env;
+
+    // Concurrent calls for the same claim stamps share one D1 read (single-flight).
+    const [a, b] = await Promise.all([
+      filedClaimsKept(cachedEnv, '1:2:3:10:0:6:1'),
+      filedClaimsKept(cachedEnv, '1:2:3:11:2:6:9'),
+    ]);
+    expect(d1Reads).toBe(1);
+    expect(a).toEqual(b);
+    expect(a.length).toBeGreaterThan(0);
+
+    // Subsequent call with only submission/undos/decision changed hits isolate memory (0 D1 reads).
+    const c = await filedClaimsKept(cachedEnv, '1:2:3:99:5:6:42');
+    expect(d1Reads).toBe(1);
+    expect(c).toBe(a);
+
+    // Bumping event or ledger invalidates the isolate cache and re-reads D1.
+    await filedClaimsKept(cachedEnv, '1:2:4:99:5:6:42');
+    expect(d1Reads).toBe(2);
+    await filedClaimsKept(cachedEnv, '1:2:4:99:5:7:42');
+    expect(d1Reads).toBe(3);
+
+    // A transient D1 failure is not cached: the next call retries cleanly.
+    let failOnce = true;
+    const flakyAtlas = {
+      ...env.ATLAS,
+      prepare: (sql: string) => {
+        if (failOnce && sql.includes("predicate='has_grapheme'")) {
+          failOnce = false;
+          return { all: async () => { throw new Error('transient D1 error'); } };
+        }
+        return basePrepare(sql);
+      },
+    } as unknown as D1Database;
+    const flakyEnv = { ...env, ATLAS: flakyAtlas, CATALOGUE_LAG: '60' } as Env;
+    await expect(filedClaimsKept(flakyEnv, '1:2:3:0:0:6:0')).rejects.toThrow('transient D1 error');
+    const recovered = await filedClaimsKept(flakyEnv, '1:2:3:0:0:6:0');
+    expect(recovered.length).toBeGreaterThan(0);
   });
 });
 

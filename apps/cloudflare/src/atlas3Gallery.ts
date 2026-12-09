@@ -102,16 +102,55 @@ export function claimsAt<T extends FiledAt>(rows: T[], grapheme: string, members
   const inFamily = (r: Filed) => r.char !== null ? own.has(r.char) : r.family !== null && own.has(r.family);
   return { away: rows.filter(r => r.head !== grapheme && inFamily(r)), here: rows.filter(r => r.head === grapheme && !inFamily(r)) };
 }
-/** The crops grapheme claims file (`filedClaims`) as of a catalogue version, which every claim, review and
- *  publication moves: the edge keeps each version's, so the cards, galleries and counts of a version read
- *  them from D1 once per location. */
+/** Narrow a 7-part `catalogueKey` (`gen:import:event:submission:undos:ledger:decision`) to the stamps
+ *  that can change `filedClaims` (`gen:import:event:ledger`), leaving other keys untouched. */
+export function claimsVersion(version: string): string {
+  const parts = version.split(':');
+  return parts.length === 7 ? `${parts[0]}:${parts[1]}:${parts[2]}:${parts[5]}` : version;
+}
+let claimsSeq = 0;
+const claimsMemory = new WeakMap<D1Database, { key: string; rows: FiledAt[]; seq: number }>();
+const claimsInflight = new WeakMap<D1Database, Map<string, Promise<FiledAt[]>>>();
+/** The crops grapheme claims file (`filedClaims`) as of a catalogue version, narrowed to the stamps
+ *  that can change them (`claimsVersion`): kept in the isolate when `CATALOGUE_LAG > 0`, deduplicated
+ *  in flight across concurrent requests, and backed by the edge cache. */
 export async function filedClaimsKept(env: Env, version: string): Promise<FiledAt[]> {
-  const edge = new Request(`https://glyphatlas.org/_claims/${encodeURIComponent(version)}`);
-  const kept = await caches.default.match(edge).then(hit => hit ? hit.json() as Promise<FiledAt[]> : null).catch(() => null);
-  if (kept) return kept;
-  const rows = await filedClaims(env);
-  await caches.default.put(edge, Response.json(rows, { headers: { 'cache-control': 'public, max-age=3600' } })).catch(() => {});
-  return rows;
+  const key = claimsVersion(version);
+  const keepInIsolate = Number(env.CATALOGUE_LAG) > 0;
+  if (keepInIsolate) {
+    const mem = claimsMemory.get(env.ATLAS);
+    if (mem?.key === key) return mem.rows;
+  }
+  let inflight = claimsInflight.get(env.ATLAS);
+  const pending = inflight?.get(key);
+  if (pending) return pending;
+
+  const seq = ++claimsSeq;
+  const edge = new Request(`https://glyphatlas.org/_claims/${encodeURIComponent(key)}`);
+  const remember = (rows: FiledAt[]) => {
+    if (keepInIsolate && seq > (claimsMemory.get(env.ATLAS)?.seq ?? 0)) {
+      claimsMemory.set(env.ATLAS, { key, rows, seq });
+    }
+  };
+  const load = (async () => {
+    const kept = await caches.default.match(edge).then(hit => hit ? hit.json() as Promise<FiledAt[]> : null).catch(() => null);
+    if (kept) {
+      remember(kept);
+      return kept;
+    }
+    const rows = await filedClaims(env);
+    remember(rows);
+    await caches.default.put(edge, Response.json(rows, { headers: { 'cache-control': 'public, max-age=3600' } })).catch(() => {});
+    return rows;
+  })();
+
+  if (!inflight) { inflight = new Map(); claimsInflight.set(env.ATLAS, inflight); }
+  inflight.set(key, load);
+  try {
+    return await load;
+  } finally {
+    if (inflight.get(key) === load) inflight.delete(key);
+  }
 }
 /** Every crop a grapheme claim files, with the key of the head of the family it files it under now. */
 export async function filedClaims(env: Env): Promise<FiledAt[]> {
