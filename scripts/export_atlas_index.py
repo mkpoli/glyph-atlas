@@ -353,7 +353,8 @@ class LocalSource:
         path = self.out_dir / "pages" / f"{page_id}-{rev}.json.gz"
         if not path.exists():
             return None
-        return json.loads(gzip.decompress(path.read_bytes()))
+        raw = path.read_bytes()
+        return json.loads(gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw)
 
     def fetch_pack_records(self, pointers: list[tuple[str, int, int]]) -> dict[tuple[str, int, int], dict[str, Any]]:
         found: dict[tuple[str, int, int], dict[str, Any]] = {}
@@ -388,7 +389,8 @@ class CloudSource:
         raw = self.r2.get_bytes(f"v3/pages/{page_id}-{rev}.json.gz")
         if raw is None:
             return None
-        return json.loads(gzip.decompress(raw))
+        # R2 serves `v3/pages/*.json.gz` with Content-Encoding: gzip, which httpx auto-decompresses.
+        return json.loads(gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw)
 
     def fetch_pack_records(self, pointers: list[tuple[str, int, int]]) -> dict[tuple[str, int, int], dict[str, Any]]:
         found: dict[tuple[str, int, int], dict[str, Any]] = {}
