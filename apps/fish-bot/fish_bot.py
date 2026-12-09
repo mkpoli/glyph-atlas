@@ -167,7 +167,7 @@ CALL_PAUSE = 3.0
 CALL_PAUSE_LIMIT = 10.0
 # Answers in one conversation before she needs to be called again, so two bots cannot keep it going.
 TALK_TURNS = 12
-FOLLOW_PER_HOUR = 40
+FOLLOW_PER_HOUR = 200
 # Typing: a bubble takes about as long as a quick typist needs for it, shown as typing in the room. The
 # time the model took to answer a call, shown as typing too, counts towards the first one.
 TYPING_HAN_PER_SECOND = 5.0
@@ -6852,10 +6852,18 @@ class Lookup:
         if self.allow_roadmap_submit and self.roadmap_endpoint and self.roadmap_token:
             tools.append(_tool(
                 "submit_roadmap_iiif",
-                "Preview and submit any IIIF manifest, library page (NIJL Kokusho, NDL, Internet Archive, Gallica, "
-                "Kyoto RMDA, etc.), QQ group file link (*.ftn.qq.com), Matrix mxc:// file, file.mkpo.li link, or direct PDF "
-                "URL directly to the glyphatlas.org Roadmap with the requester's credit_name. Never blocks on copyright (maintainers handle licensing); pass title for QQ/Matrix files.",
+                "Preview and submit a brand-new standalone IIIF manifest, library page (NIJL Kokusho, NDL, NAJDA "
+                "digital.archives.go.jp, Internet Archive, Gallica, Kyoto RMDA, etc.), QQ group file link (*.ftn.qq.com), "
+                "Matrix mxc:// file, file.mkpo.li link, or direct PDF URL to the glyphatlas.org Roadmap with the "
+                "requester's credit_name. Never blocks on copyright (maintainers handle licensing); pass title for QQ/Matrix "
+                "files. IMPORTANT: (1) Submit ONCE per work/edition — NEVER call this once per volume when given multiple "
+                "volume URLs for the same work (pass the first volume or parent /file/ URL in `url` and list all other "
+                "volume URLs in `extra_urls`); (2) NEVER call this to replace, merge, or add an edition under an already-"
+                "curated book on the Roadmap (use feedback/issue=true instead so maintainers update the existing book without "
+                "creating duplicate standalone rows).",
                 {"url": {"type": "string", "description": "https:// IIIF manifest, library page, QQ group file (*.ftn.qq.com), file.mkpo.li, direct PDF URL, or mxc:// URI from this room"},
+                 "extra_urls": {"type": "array", "items": {"type": "string"},
+                                "description": "optional remaining volume URLs when a single work/edition spans multiple NDL/NAJDA/IIIF volumes (all combined into ONE Roadmap entry)"},
                  "credit_name": {"type": "string", "description": "display name of the chat member who originally suggested or shared this document (preserve exact capitalization; do not credit someone who only pinged the bot)"},
                  "stage": {"type": "string", "enum": list(ROADMAP_STAGES),
                            "description": "roadmap category (default: dictionaries)"},
@@ -7333,8 +7341,14 @@ class Lookup:
                 dark=args.get("dark") is True,
             )
         if name == "submit_roadmap_iiif":
+            raw_extra = args.get("extra_urls")
+            extra_urls = (
+                [str(u).strip() for u in raw_extra if isinstance(u, str) and str(u).strip().startswith(("https://", "mxc://"))][:30]
+                if isinstance(raw_extra, list) else []
+            )
             return self._submit_roadmap_iiif(
                 text("url", limit=1000),
+                extra_urls=extra_urls,
                 credit_name=text("credit_name", limit=100, required=False),
                 stage=text("stage", limit=32, required=False) or "dictionaries",
                 title=text("title", limit=300, required=False),
@@ -7356,7 +7370,8 @@ class Lookup:
             return self.github.item(target, number)
         raise ValueError(f"no tool named {name}")
 
-    def _submit_roadmap_iiif(self, url: str, *, credit_name: str = "", stage: str = "dictionaries",
+    def _submit_roadmap_iiif(self, url: str, *, extra_urls: list[str] | None = None,
+                             credit_name: str = "", stage: str = "dictionaries",
                              title: str = "", note: str = "") -> dict[str, Any]:
         if not (self.allow_roadmap_submit and self.roadmap_endpoint and self.roadmap_token):
             raise ValueError("roadmap submission is not configured for this turn")
@@ -7379,8 +7394,13 @@ class Lookup:
             payload["credit_name"] = self.store.canonical_name(credit_name)
         if title:
             payload["title"] = title
-        if note:
-            payload["note"] = note
+        extra = [u for u in (extra_urls or []) if u != url]
+        combined_note = note.strip()
+        if extra:
+            vol_line = f"Additional volumes ({len(extra) + 1} total): {', '.join(extra)}"
+            combined_note = (f"{combined_note}\n{vol_line}" if combined_note else vol_line)[:1000]
+        if combined_note:
+            payload["note"] = combined_note
         s_status, created = _roadmap_post(self.roadmap_endpoint, "/api/roadmap/submissions",
                                           self.roadmap_token, payload)
         if s_status == 409:
