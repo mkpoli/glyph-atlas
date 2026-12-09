@@ -5852,7 +5852,7 @@ MICROLINK_URL = "https://api.microlink.io/"
 SCREENSHOT_HOSTS = ("glyphatlas.org", "mkpo.li", "github.com")
 SCREENSHOT_MAX_BYTES = 8 * 1024 * 1024
 SCREENSHOT_PER_HOUR = 6
-ROADMAP_STAGES = ("dictionaries", "calligraphy", "collections", "miscellanies", "technical", "histories", "gazetteers")
+ROADMAP_STAGES = ("dictionaries", "calligraphy", "collections", "miscellanies", "technical", "classics", "histories", "gazetteers")
 ROADMAP_OPEN_RIGHTS = (
     "publicdomain", "public domain", "creativecommons.org/publicdomain", "creativecommons.org/licenses/by",
     "rightsstatements.org/vocab/noc", "cc0", "pdm", "パブリックドメイン", "公有領域", "公有领域",

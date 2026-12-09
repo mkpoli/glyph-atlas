@@ -17,6 +17,7 @@ export const ROADMAP_STAGES = [
   'collections',
   'miscellanies',
   'technical',
+  'classics',
   'histories',
   'gazetteers',
 ] as const;
