@@ -408,6 +408,25 @@ describe('per-book index export', () => {
     expect(withoutIndex).toContain('SCAN c');
   });
 
+  it('uses covering index pages_book for book-scoped page lookups and counts', () => {
+    const { db } = setupExport();
+    const explain = (sql: string, ...args: unknown[]) =>
+      (db.query(`EXPLAIN QUERY PLAN ${sql}`).all(...(args as any[])) as { detail: string }[])
+        .map(row => row.detail).join('\n');
+
+    const exportPlan = explain('SELECT id,key,rev FROM pages WHERE book=?', 1);
+    expect(exportPlan).toContain('USING COVERING INDEX pages_book');
+    expect(exportPlan).not.toContain('SCAN pages');
+
+    const bookPlan = explain("SELECT id,key FROM pages WHERE book=? AND substr(key,1,7)<>'corpus:'", 1);
+    expect(bookPlan).toContain('USING COVERING INDEX pages_book');
+    expect(bookPlan).not.toContain('SCAN pages');
+
+    const countPlan = explain("SELECT book,count(*) AS n,sum(substr(key,1,7)='corpus:') AS corpus FROM pages GROUP BY book");
+    expect(countPlan).toContain('USING COVERING INDEX pages_book');
+    expect(countPlan).not.toContain('USE TEMP B-TREE');
+  });
+
   it('compares line_id naturally and applies saved page_order overrides in book export', async () => {
     expect(compareNatural('c2', 'c10')).toBeLessThan(0);
     expect(compareNatural('L2', 'L10')).toBeLessThan(0);
