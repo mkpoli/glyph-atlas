@@ -252,9 +252,12 @@ describe('per-book index export', () => {
       id: 'gy-chongxiu:w101a0101:0',
       label: '東',
       char: '東',
+      licence: 'PD',
+      attribution: '大宋重修廣韻五卷',
       source: { page_id: 'guangyun-chongxiu:12', line_id: 'gy-chongxiu:w101a0101' },
       box: { x: 100, y: 200, w: 50, h: 60 },
       image: '/atlas/media/aaa.webp',
+      context_image: '/atlas/media/1111111111111111111111111111111111111111111111111111111111111111.webp',
     });
     const packRecord2 = JSON.stringify({
       id: 'gy-chongxiu:w101a0102:0',
@@ -273,12 +276,19 @@ describe('per-book index export', () => {
     const objects = new Map<string, Uint8Array>([
       ['v3/pages/200-1.json.gz', gzipSync(JSON.stringify({
         key: 'codh-tensho:TE00039:p0020', book: 1, rev: 1,
-        page: { id: 'codh-tensho:TE00039:p0020', page_number: 20 },
+        page: {
+          id: 'codh-tensho:TE00039:p0020', page_number: 20, width: 2400, height: 2000,
+          photo: '/atlas/media/2222222222222222222222222222222222222222222222222222222222222222.webp',
+          licence: 'PD', attribution: '京都大学人文科学研究所',
+        },
         crops: [{ slot: 0, id: 'te:20:0', label: 'old', line_id: 'l20', box: { x: 1, y: 2, w: 3, h: 4 }, image: '/atlas/media/p20.webp' }],
       }))],
       ['v3/pages/201-1.json.gz', gzipSync(JSON.stringify({
         key: 'codh-tensho:TE00039:p0002', book: 1, rev: 1,
-        page: { id: 'codh-tensho:TE00039:p0002', page_number: 2 },
+        page: {
+          id: 'codh-tensho:TE00039:p0002', page_number: 2, width: 4000, height: 3000,
+          service: 'https://example.org/iiif/p2',
+        },
         crops: [{ slot: 0, id: 'te:2:0', line_id: 'l2', box: { x: 5, y: 6, w: 7, h: 8 }, image: '/atlas/media/p2.webp' }],
       }))],
       ['v3/pages/202-1.json.gz', gzipSync(JSON.stringify({
@@ -320,18 +330,23 @@ describe('per-book index export', () => {
     expect(jsonRes!.headers.get('content-disposition')).toBe('attachment; filename="codh-tensho_TE00039-index.json"');
     expect(jsonRes!.headers.get('access-control-allow-origin')).toBe('*');
     const body = await jsonRes!.json() as any;
-    expect(body.book).toMatchObject({ id: 'codh-tensho:TE00039', title: '說文解字', page_count: 2, box_count: 2 });
+    expect(body.book).toMatchObject({
+      id: 'codh-tensho:TE00039', title: '說文解字', licence: 'PD', attribution: '京都大学人文科学研究所', page_count: 2, box_count: 2,
+    });
     // Page 2 sorts before page 20; unlabelled crop is kept (寧濫毋缺); page 20 takes live redrawn box (11,22,33,44) and grapheme head '說'.
     expect(body.items).toEqual([
       {
         id: publicId(cropId(201, 0)), char: '', head: '', code_point: '',
         page_id: 'codh-tensho:TE00039:p0002', page_number: 2, line_id: 'l2',
         box: { x: 5, y: 6, w: 7, h: 8 }, state: 'pending', image: '/atlas/media/p2.webp',
+        page_image: 'https://example.org/iiif/p2/full/3000,/0/default.jpg', page_width: 4000, page_height: 3000, context_image: '',
       },
       {
         id: publicId(cropId(200, 0)), char: '説', head: '說', code_point: 'U+8AAC',
         page_id: 'codh-tensho:TE00039:p0020', page_number: 20, line_id: 'l20',
         box: { x: 11, y: 22, w: 33, h: 44 }, state: 'confirmed', image: '/atlas/media/p20.webp',
+        page_image: '/atlas/media/2222222222222222222222222222222222222222222222222222222222222222.webp',
+        page_width: 2400, page_height: 2000, context_image: '',
       },
     ]);
 
@@ -339,10 +354,10 @@ describe('per-book index export', () => {
     expect(tsvRes!.status).toBe(200);
     expect(tsvRes!.headers.get('content-type')).toContain('text/tab-separated-values');
     expect(tsvRes!.headers.get('content-disposition')).toBe('attachment; filename="codh-tensho_TE00039-index.tsv"');
-    const lines = (await tsvRes!.text()).trimEnd().split('\n');
-    expect(lines[0]).toBe('id\tchar\thead\tcode_point\tbook\tpage_id\tpage_number\tline_id\tx\ty\tw\th\tstate\timage');
+    const lines = (await tsvRes!.text()).replace(/\n$/, '').split('\n');
+    expect(lines[0]).toBe('id\tchar\thead\tcode_point\tbook\tpage_id\tpage_number\tline_id\tx\ty\tw\th\tstate\timage\tpage_image\tpage_width\tpage_height\tcontext_image');
     expect(lines).toHaveLength(3);
-    expect(lines[2]).toContain('\t説\t說\tU+8AAC\tcodh-tensho:TE00039\tcodh-tensho:TE00039:p0020\t20\tl20\t11\t22\t33\t44\tconfirmed\t/atlas/media/p20.webp');
+    expect(lines[2]).toContain('\t説\t說\tU+8AAC\tcodh-tensho:TE00039\tcodh-tensho:TE00039:p0020\t20\tl20\t11\t22\t33\t44\tconfirmed\t/atlas/media/p20.webp\t/atlas/media/2222222222222222222222222222222222222222222222222222222222222222.webp\t2400\t2000\t');
   });
 
   it('exports a corpus-only dictionary book by resolving coalesced pack records in page order without per-record cache lookups', async () => {

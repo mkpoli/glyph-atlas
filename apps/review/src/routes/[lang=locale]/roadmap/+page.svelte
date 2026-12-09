@@ -4,7 +4,7 @@
   import RoadmapProposeCard from '$components/RoadmapProposeCard.svelte'
   import { request } from '$lib/client.js'
   import { t, localize, formatNumber } from '$lib/i18n.svelte.js'
-  import { HOLDER_LANG, STAGES, detailedTally, editionStats, filterStagesByStatus, mergeSubmissions, publishedTotals, roadmapItemKey, sortWorksByVotes } from '$lib/roadmap.js'
+  import { HOLDER_LANG, STAGES, detailedTally, editionStats, editionVolumes, filterStagesByStatus, mergeSubmissions, publishedTotals, roadmapItemKey, sortWorksByVotes } from '$lib/roadmap.js'
   import { roadmapWorkAnchor } from '$lib/bookHierarchy.js'
 
   const STATUSES = ['published', 'underway', 'planned']
@@ -27,7 +27,39 @@
   let pendingVotes = $state(new Set())
   let sortMode = $state('default')
   let statusFilter = $state(null)
+  let openVolumes = $state(new Set())
+  let volumesBySource = $state({})
   const touchedVotes = new Set()
+
+  async function toggleVolumes(edition, work) {
+    const source = edition?.source
+    if (!source) return
+    const next = new Set(openVolumes)
+    if (next.has(source)) {
+      next.delete(source)
+      openVolumes = next
+      return
+    }
+    next.add(source)
+    openVolumes = next
+    if (volumesBySource[source]?.status === 'loaded' || volumesBySource[source]?.status === 'loading') return
+    volumesBySource = { ...volumesBySource, [source]: { status: 'loading', items: [], total: 0 } }
+    try {
+      const q = sourceQuery(source)
+      const res = await fetch(`/atlas/books?${new URLSearchParams({ q, limit: '200' })}`, {
+        headers: { accept: 'application/json' },
+      })
+      if (!res.ok) throw new Error(String(res.status))
+      const payload = await res.json()
+      const items = editionVolumes(payload?.books ?? [], source, work?.title ?? '')
+      volumesBySource = {
+        ...volumesBySource,
+        [source]: { status: 'loaded', items, total: Number(payload?.total ?? items.length) },
+      }
+    } catch {
+      volumesBySource = { ...volumesBySource, [source]: { status: 'error', items: [], total: 0 } }
+    }
+  }
 
   const displayStages = $derived(mergeSubmissions(STAGES, submissions, accounts))
   const visibleStages = $derived(filterStagesByStatus(displayStages, statusFilter))
@@ -230,15 +262,44 @@
                   {@const voteCount = voteKey ? Number(voteCounts[voteKey] ?? 0) : 0}
                   {@const isVoted = voteKey ? myVotes.has(voteKey) : false}
                   <tr>
-                    {#if row === 0}<th scope="rowgroup" rowspan={Math.max(1, work.editions.length)} {lang}>{#if hasPublished}<a class="work-title work-books-link" href={workBooksAddress(work)}>{work.title}</a>{:else}<span class="work-title">{work.title}</span>{/if}{#if work.by}<small>{work.by}</small>{/if}{#if work.credit}<small class="work-credit">{#if work.creditImage}<img class="credit-avatar" src={work.creditImage} alt="" />{/if}{t('roadmap.creditTag', { name: work.credit })}</small>{/if}</th>{/if}
+                    {#if row === 0}<th scope="rowgroup" rowspan={Math.max(1, work.editions.length)} {lang}>{#if hasPublished}<a class="work-title work-books-link" href={workBooksAddress(work)}>{work.title}</a>{:else}<span class="work-title">{work.title}</span>{/if}{#if work.by || work.volumes}<small class="work-meta">{#if work.by}<span>{work.by}</span>{/if}{#if work.by && work.volumes}<span aria-hidden="true"> · </span>{/if}{#if work.volumes}<span class="work-volumes">{work.volumes}</span>{/if}</small>{/if}{#if work.desc}<p class="work-desc">{work.desc}{#if work.sources?.length}<span class="brief-src">（{work.sources.join('；')}）</span>{/if}</p>{/if}{#if work.credit}<small class="work-credit">{#if work.creditImage}<img class="credit-avatar" src={work.creditImage} alt="" />{/if}{t('roadmap.creditTag', { name: work.credit })}</small>{/if}</th>{/if}
                     {#if edition}
-                      <td class="edition" {lang}>{#if edition.status === 'published'}<a href={booksAddress(edition, work)}>{edition.edition}</a>{#if edition.href} <a class="ext-scan" href={edition.href} rel="noopener" target="_blank" title={edition.holder || edition.edition} aria-label={edition.holder || edition.edition}>↗</a>{/if}{:else if edition.href}<a href={edition.href} rel="noopener" target="_blank">{edition.edition}<span aria-hidden="true"> ↗</span></a>{:else}{edition.edition}{/if}{#if edition.credit && edition.credit !== work.credit}<span class="edition-credit">{#if edition.creditImage}<img class="credit-avatar" src={edition.creditImage} alt="" />{/if}{t('roadmap.creditTag', { name: edition.credit })}</span>{/if}</td>
+                      {@const hasLiveBooks = edition.status === 'published' || (stats && stats.crops > 0)}
+                      {@const canExpandVolumes = Boolean(edition.source && stats && stats.books > 1)}
+                      {@const volumesOpen = canExpandVolumes && openVolumes.has(edition.source)}
+                      {@const volState = volumesOpen ? volumesBySource[edition.source] : null}
+                      {@const volProgress = edition.totalVolumes && stats && stats.books < edition.totalVolumes ? `${formatNumber(stats.books)}/${formatNumber(edition.totalVolumes)}` : null}
+                      <td class="edition" {lang}>
+                        <div>{#if hasLiveBooks}<a href={booksAddress(edition, work)}>{edition.edition}</a>{#if edition.href} <a class="ext-scan" href={edition.href} rel="noopener" target="_blank" title={edition.holder || edition.edition} aria-label={edition.holder || edition.edition}>↗</a>{/if}{:else if edition.href}<a href={edition.href} rel="noopener" target="_blank">{edition.edition}<span aria-hidden="true"> ↗</span></a>{:else}{edition.edition}{/if}{#if edition.volumes}<span class="edition-volumes">{edition.volumes}</span>{/if}{#if edition.credit && edition.credit !== work.credit}<span class="edition-credit">{#if edition.creditImage}<img class="credit-avatar" src={edition.creditImage} alt="" />{/if}{t('roadmap.creditTag', { name: edition.credit })}</span>{/if}</div>
+                        {#if edition.brief}
+                          <p class="edition-brief">{edition.brief}{#if edition.sources?.length}<span class="brief-src">（{edition.sources.join('；')}）</span>{/if}</p>
+                        {/if}
+                        {#if volumesOpen}
+                          <div class="volume-list" aria-busy={volState?.status === 'loading'}>
+                            {#if volState?.status === 'loading'}
+                              <span class="vol-loading">…</span>
+                            {:else if volState?.items?.length}
+                              {#each volState.items as vol (vol.id)}
+                                <a class="vol-chip" class:empty={vol.crops === 0} href={localize(`/books/${encodeURIComponent(vol.id)}`)} title={`${vol.title} · ${t('roadmap.stats.editionPages', { pages: vol.pages })} · ${formatNumber(vol.crops)}`}>
+                                  <span class="vol-label">{vol.label}</span>
+                                  <span class="vol-meta">{formatNumber(vol.crops)}</span>
+                                </a>
+                              {/each}
+                              {#if volState.total > volState.items.length}
+                                <a class="vol-more" href={booksAddress(edition, work)}>{t('nav.books')} ({formatNumber(volState.total)}) →</a>
+                              {/if}
+                            {:else}
+                              <a class="vol-more" href={booksAddress(edition, work)}>{t('nav.books')} →</a>
+                            {/if}
+                          </div>
+                        {/if}
+                      </td>
                       <td class="holder" lang={HOLDER_LANG[edition.holder] ?? 'zh-Hant'}>{edition.holder}</td>
                       {#if liveTotals.crops > 0}
                         <td class="edition-stats num-col" data-label={t('roadmap.stats.crops')}>
                           {#if stats}
                             <strong>{formatNumber(stats.crops)}</strong>
-                            <small>{t('roadmap.stats.editionPages', { pages: stats.pages })}{#if stats.books > 1} · {t('roadmap.stats.editionVolumes', { volumes: stats.books })}{/if}</small>
+                            <small>{t('roadmap.stats.editionPages', { pages: stats.pages })}{#if canExpandVolumes} · <button type="button" class="volumes-toggle" class:open={volumesOpen} aria-expanded={volumesOpen} onclick={() => toggleVolumes(edition, work)}>{volProgress ? `${volProgress}${t('roadmap.stats.editionVolumes', { volumes: '' })}` : t('roadmap.stats.editionVolumes', { volumes: stats.books })}<span class="volumes-caret" aria-hidden="true">{volumesOpen ? '▾' : '▸'}</span></button>{:else if stats.books > 1} · {t('roadmap.stats.editionVolumes', { volumes: stats.books })}{/if}</small>
                           {:else if edition.pageCount}
                             <small>{t('roadmap.stats.editionPages', { pages: edition.pageCount })}</small>
                           {:else}
@@ -328,7 +389,12 @@
   .ext-scan { margin-inline-start: 4px; color: var(--muted); text-decoration: none !important; font-size: 12px; }
   .ext-scan:hover { color: var(--accent); }
   tbody th small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .work-volumes { font-variant-numeric: tabular-nums; }
+  .work-desc { margin: 5px 0 0; font-family: var(--ui-font, inherit); font-size: 11.5px; line-height: 1.45; color: var(--muted); }
   .edition { font-family: var(--char-font); font-size: 14px; }
+  .edition-volumes { display: inline-block; margin-inline-start: 6px; padding: 0 5px; border-radius: 4px; background: light-dark(#f2f2f5, #25252d); color: var(--muted); font-family: var(--ui-font, inherit); font-size: 11px; font-variant-numeric: tabular-nums; vertical-align: 1px; }
+  .edition-brief { margin: 3px 0 0; font-family: var(--ui-font, inherit); font-size: 11.5px; line-height: 1.45; color: var(--muted); }
+  .brief-src { opacity: .8; font-size: 11px; }
   .edition a { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
   .edition a:hover { text-decoration-color: currentColor; }
   .holder { width: 22%; color: var(--muted); }
@@ -336,6 +402,19 @@
   .edition-stats { width: 13%; }
   .edition-stats strong { display: block; font-weight: 500; font-size: 13px; }
   .edition-stats small { display: block; color: var(--muted); font-size: 11px; }
+  .volumes-toggle { display: inline-flex; align-items: center; gap: 2px; padding: 0 4px; margin: 0 -4px; border: 0; border-radius: 4px; background: transparent; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); text-underline-offset: 2px; transition: background-color .15s; }
+  .volumes-toggle:hover, .volumes-toggle.open { background: var(--accent-light); text-decoration: none; }
+  .volumes-caret { font-size: 10px; line-height: 1; }
+  .volume-list { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; font-family: var(--ui-font, inherit); }
+  .vol-chip { display: inline-flex; align-items: baseline; gap: 5px; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--line); background: light-dark(#fafafb, #1e1e24); color: var(--ink); font-size: 11px; line-height: 1.4; text-decoration: none !important; font-variant-numeric: tabular-nums; transition: border-color .15s, background-color .15s, color .15s; }
+  .vol-chip:hover { border-color: var(--accent); background: var(--accent-light); color: var(--accent); }
+  .vol-chip.empty { border-style: dashed; color: var(--muted); opacity: .7; }
+  .vol-label { font-family: var(--char-font); font-size: 12px; }
+  .vol-meta { color: var(--muted); font-size: 10px; }
+  .vol-chip:hover .vol-meta { color: var(--accent); }
+  .vol-more { display: inline-flex; align-items: center; padding: 2px 6px; font-size: 11px; color: var(--accent); text-decoration: none !important; }
+  .vol-more:hover { text-decoration: underline !important; }
+  .vol-loading { font-size: 11px; color: var(--muted); }
   .dash { color: var(--muted); }
   .open { color: var(--muted); }
   tbody td:last-child { width: 1%; white-space: nowrap; padding-right: 0; }

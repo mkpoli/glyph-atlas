@@ -6357,6 +6357,167 @@ def test_http_402_opens_circuit_breaker_and_bot_bypasses_gemini(tmp_path, monkey
 def test_persona_core_distinguishes_chat_limits_from_maintainer_ingestion_and_matches_script():
     assert ".zip archive" in fish_bot.PERSONA_CORE
     assert "Simplified Chinese when the caller wrote Simplified" in fish_bot.PERSONA_CORE
+    assert "NEVER argue back" in fish_bot.PERSONA_CORE
+    assert "Never assume the script or language of a picture from the room's language" in fish_bot.PERSONA_CORE
+    assert "Never volunteer a paleography analysis" in fish_bot.CHAT_TASKS["visit"]
+    assert "comment on" in fish_bot.PERSONA_PROMPT
+    assert "bystander commentary" in fish_bot.FOLLOW_GATE_PROMPT
+
+
+def test_reply_script_hint_in_format_chat_and_format_context():
+    simp_rows = [message_row("给肥鱼吃饭饭🍚", ts=1)]
+    chat_simp = json.loads(fish_bot.format_chat(
+        "中文", "", simp_rows, {"@reader:example": "玄晖allen"},
+        task="called", trigger=0, bot_user_id=USER,
+    ))
+    assert chat_simp["reply_script"].startswith("zh-Hans")
+
+    trad_rows = [message_row("想做下文字的切圖數排行", ts=1)]
+    chat_trad = json.loads(fish_bot.format_chat(
+        "中文", "", trad_rows, {"@reader:example": "胡妹"},
+        task="called", trigger=0, bot_user_id=USER,
+    ))
+    assert chat_trad["reply_script"].startswith("zh-Hant")
+
+    neutral_rows = [message_row("OK 123", ts=1)]
+    chat_neutral = json.loads(fish_bot.format_chat(
+        "中文", "", neutral_rows, {"@reader:example": "Alice"},
+        task="called", trigger=0, bot_user_id=USER,
+    ))
+    assert "reply_script" not in chat_neutral
+
+    ctx_simp = json.loads(fish_bot.format_context(
+        "中文", "", simp_rows, {"@reader:example": "玄晖allen"},
+        fish_bot.Call("auto", "请给 #1725 补一条留言"), [],
+    ))
+    assert ctx_simp["reply_script"].startswith("zh-Hans")
+
+
+def test_read_page_bypasses_open_breaker_and_preserves_primary_404(tmp_path, monkeypatch):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    gemini = FakeGemini()
+    gemini.breaker_open = lambda: True
+    fetch_called = False
+
+    def fail_fetch(_url):
+        nonlocal fetch_called
+        fetch_called = True
+        raise AssertionError("gemini.fetch must not be called while breaker is open")
+
+    gemini.fetch = fail_fetch
+    monkeypatch.setattr(fish_bot, "_fetch_page_text", lambda url: (_ for _ in ()).throw(fish_bot.ModelError(f"{url} answered 404")))
+    monkeypatch.setattr(fish_bot, "_fetch_rendered_page", lambda url: (_ for _ in ()).throw(fish_bot.ModelError(f"browser reader answered 401 for {url}")))
+    lookup = fish_bot.Lookup(gemini, None, store, owner="mkpoli")
+    res = lookup.run("read_page", {"url": "https://zh.wikipedia.org/wiki/Nonexistent"})
+    assert not fetch_called
+    assert "404" in res["error"]
+    assert "401" not in res["error"]
+
+
+def test_web_search_uses_free_fallback_when_gemini_breaker_open(tmp_path, monkeypatch):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    gemini = FakeGemini()
+    gemini.breaker_open = lambda: True
+    gemini.search = lambda _q: (_ for _ in ()).throw(AssertionError("gemini.search must not run while breaker is open"))
+    monkeypatch.setattr(
+        fish_bot, "_free_web_search",
+        lambda q, count=5: [{"title": "說文長箋", "url": "https://zh.wikipedia.org/wiki/說文長箋", "summary": "明代趙宦光撰"}],
+    )
+    lookup = fish_bot.Lookup(gemini, None, store, owner="mkpoli")
+    res = lookup.run("web_search", {"query": "說文長箋"})
+    assert res["source"] == "wikimedia-fallback"
+    assert res["results"][0]["title"] == "說文長箋"
+
+
+def test_post_recap_falls_back_to_deepseek_when_gemini_breaker_open(tmp_path):
+    bot, matrix, store = make_bot(tmp_path)
+    room = "!zh:example"
+    bot.active_rooms.add(room)
+    store.set_room(room, "中文", "")
+    store.db.execute(
+        "INSERT INTO episodes(room_id, start_ts, end_ts, people, summary, created_at) VALUES(?,?,?,?,?,?)",
+        (room, 1_000, 2_000, "クリス", "討論了說文長箋", 2_000),
+    )
+    store.db.commit()
+    bot.gemini.breaker_open = lambda: True
+    bot.gemini.recap = lambda *a, **kw: (_ for _ in ()).throw(AssertionError("gemini.recap must not run while breaker is open"))
+    bot.deepseek = FakeGemini()
+    bot.deepseek.breaker_open = lambda: False
+    bot.deepseek.recap = lambda *a, **kw: "這是 DeepSeek 整理的前情提要！"
+
+    bot.post_recap(room, reply_to="$ask", request="前情提要")
+    assert any("DeepSeek 整理的前情提要" in content.get("body", "") for _, content, _ in matrix.sent)
+
+
+def test_encode_url_handles_cjk_without_double_encoding():
+    raw = "https://commons.wikimedia.org/wiki/File:廣續方言.pdf"
+    encoded = fish_bot._encode_url(raw)
+    assert encoded.isascii()
+    assert "%E5%BB%A3%E7%BA%8C%E6%96%B9%E8%A8%80.pdf" in encoded
+    # Already-encoded URL stays identical (no %25 double encoding).
+    assert fish_bot._encode_url(encoded) == encoded
+
+
+def test_extract_pdf_link_and_read_pdf_landing_page_with_cache(tmp_path, monkeypatch):
+    mf_html = '<html><body><a id="downloadButton" href="https://download2260.mediafire.com/abc/quocamtantu.pdf">Download</a></body></html>'
+    assert fish_bot._extract_pdf_link(mf_html, "https://www.mediafire.com/file/xyz/quocamtantu.pdf/file") == (
+        "https://download2260.mediafire.com/abc/quocamtantu.pdf"
+    )
+    calls = []
+
+    class FakeResp:
+        def __init__(self, url, data):
+            self._url = url
+            self._data = data
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def geturl(self):
+            return self._url
+
+        def read(self, _n=-1):
+            return self._data
+
+    class FakeOpener:
+        def open(self, req, timeout=25.0):
+            calls.append(req.full_url)
+            if "download2260.mediafire.com" in req.full_url:
+                return FakeResp(req.full_url, b"%PDF-1.4\n%%EOF\n")
+            return FakeResp(req.full_url, mf_html.encode("utf-8"))
+
+    monkeypatch.setattr(fish_bot, "_assert_public_url", lambda _u: None)
+    monkeypatch.setattr(fish_bot.urllib.request, "build_opener", lambda *_a: FakeOpener())
+    monkeypatch.setattr(fish_bot.shutil, "which", lambda name: "/usr/bin/" + name if name in ("pdftotext", "pdfinfo") else None)
+    monkeypatch.setattr(
+        fish_bot.subprocess, "run",
+        lambda cmd, **kw: type("P", (), {"stdout": "Pages: 16\n" if "pdfinfo" in cmd[0] else "text", "returncode": 0})(),
+    )
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    lookup = fish_bot.Lookup(FakeGemini(), None, store, owner="mkpoli")
+    url = "https://www.mediafire.com/file/xyz/quocamtantu.pdf/file"
+    res1 = lookup._read_pdf(url, pages="1-2")
+    res2 = lookup._read_pdf(url, pages="3-4")
+    assert res1["pages"] == 16 and res2["pages"] == 16
+    assert len(calls) == 2  # 1 landing page + 1 direct PDF; second _read_pdf hit cache!
+
+
+def test_deepseek_act_nudges_on_non_json_prose_reply(tmp_path):
+    ds = fish_bot.DeepSeek("key")
+    ds.purse = OpenPurse()
+    replies = iter([
+        {"choices": [{"message": {"content": "好的我查到了，不是 JSON 格式"}}]},
+        {"choices": [{"message": {"content": json.dumps({"say": "查到了！", "react": None, "sticker": None, "issue": False, "feedback": False, "pr": False, "recap": False, "remember": False})}}]},
+    ])
+    ds._post = lambda body, **kw: next(replies)
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    lookup = fish_bot.Lookup(FakeGemini(), None, store, owner="mkpoli")
+    act = ds.act("中文", "", [message_row("查一下", ts=1)], {"@reader:example": "Alice"},
+                 task="called", trigger=0, bot_user_id=USER, lookup=lookup)
+    assert act.say == ("查到了！",)
 
 
 

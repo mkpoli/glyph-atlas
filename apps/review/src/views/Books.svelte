@@ -5,7 +5,9 @@
   import DateMark from '../components/DateMark.svelte'
   import ProductionBadge from '../components/ProductionBadge.svelte'
   import SourceCredit from '../components/SourceCredit.svelte'
+  import { number } from '../lib/client.js'
   import { bookList, bookExportUrl, bookExportable } from '../lib/pages.js'
+  import { downloadBookImagesZip } from '../lib/bookZip.js'
   import { bookMatchesQuery, groupGenreHierarchy, roadmapWorkAnchor } from '../lib/bookHierarchy.js'
   import { t, locale, localize } from '../lib/i18n.svelte.js'
   const genreLabel = key => key === 'other' ? t('books.genre.other') : t(`roadmap.stage.${key}`)
@@ -35,6 +37,38 @@
   }
   const atlasFile = kind => atlasExport?.files?.find(f => f.kind === kind) ?? null
   const atlasHref = file => `/atlas/datasets/atlas/${encodeURIComponent(atlasExport.latest)}/${encodeURIComponent(file.name)}`
+  let activeZip = $state(null), zipController = null
+
+  async function toggleZip(bookId) {
+    if (activeZip?.id === bookId && !activeZip.error) {
+      zipController?.abort()
+      return
+    }
+    zipController?.abort()
+    const controller = new AbortController()
+    zipController = controller
+    activeZip = { id: bookId, done: 0, total: 0, error: '' }
+    try {
+      const result = await downloadBookImagesZip(bookId, {
+        signal: controller.signal,
+        onProgress: p => {
+          if (!closed && zipController === controller) activeZip = { id: bookId, done: p.done, total: p.total, error: '' }
+        },
+      })
+      if (!closed && zipController === controller) {
+        activeZip = result.skipped > 0
+          ? { id: bookId, done: result.downloaded, total: result.total, error: `${number(result.skipped)} / ${number(result.total)} skipped` }
+          : null
+      }
+    } catch (failure) {
+      if (zipController === controller) {
+        if (failure?.name === 'AbortError' || closed) activeZip = null
+        else activeZip = { id: bookId, done: 0, total: 0, error: failure.message || 'ZIP failed' }
+      }
+    } finally {
+      if (zipController === controller) zipController = null
+    }
+  }
 
   const titles = $derived(new Intl.Collator(locale(), { numeric: true }))
   const query = $derived(find.trim())
@@ -124,7 +158,7 @@
       .then(r => r.ok ? r.json() : null)
       .then(data => { if (!closed && data?.datasets?.atlas?.latest) atlasExport = data.datasets.atlas })
       .catch(() => {})
-    return () => { closed = true; clearTimeout(timer); controller.abort() }
+    return () => { closed = true; clearTimeout(timer); controller.abort(); zipController?.abort() }
   })
 </script>
 
@@ -195,7 +229,7 @@
         <div class="book-text">
           <a class="book-title" href={itemHref(item)} title={item.title || item.id} lang="ja">{vol.label}</a>
           <span class="book-meta">{#if item.shelfmark}<span class="book-shelfmark">{item.shelfmark}</span>{/if}{#if item.production}<ProductionBadge {item} />{/if}{#if Object.keys(item.dating ?? {}).length}<DateMark {item} />{/if}
-            <span class="book-counts">{#if item.page_count > 0}{t('books.pages', { count: item.page_count })}{' · '}{/if}{t('pages.boxes.count', { count: item.box_count })}</span>{#if bookExportable(item)}<span class="book-export"><a class="export-pill" href={bookExportUrl(item.id, 'tsv')} download rel="nofollow" title={t('books.export.tsv')} aria-label={t('books.export.tsv')}>TSV</a><a class="export-pill" href={bookExportUrl(item.id, 'json')} download rel="nofollow" title={t('books.export.json')} aria-label={t('books.export.json')}>JSON</a></span>{/if}</span>
+            <span class="book-counts">{#if item.page_count > 0}{t('books.pages', { count: item.page_count })}{' · '}{/if}{t('pages.boxes.count', { count: item.box_count })}</span>{#if bookExportable(item)}<span class="book-export"><a class="export-pill" href={bookExportUrl(item.id, 'tsv')} download rel="nofollow" title={t('books.export.tsv')} aria-label={t('books.export.tsv')}>TSV</a><a class="export-pill" href={bookExportUrl(item.id, 'json')} download rel="nofollow" title={t('books.export.json')} aria-label={t('books.export.json')}>JSON</a><button type="button" class="export-pill" class:busy={activeZip?.id === item.id && !activeZip.error} onclick={() => toggleZip(item.id)} title={activeZip?.id === item.id && !activeZip.error ? t('books.export.cancel') : t('books.export.zip')} aria-label={activeZip?.id === item.id && !activeZip.error ? t('books.export.cancel') : t('books.export.zip')}>{activeZip?.id === item.id && !activeZip.error ? (activeZip.total ? `${number(activeZip.done)}/${number(activeZip.total)} ×` : '… ×') : 'ZIP'}</button>{#if activeZip?.id === item.id && activeZip.error}<span class="export-error" role="alert">{activeZip.error}</span>{/if}</span>{/if}</span>
           {#if item.holder || item.licence}<SourceCredit {item} />{/if}
         </div>
       </li>
@@ -213,7 +247,7 @@
           <div class="book-text">
             <a class="book-title" href={itemHref(book)} lang="ja">{book.title || book.id}</a>
             <span class="book-meta">{#if book.shelfmark}<span class="book-shelfmark">{book.shelfmark}</span>{/if}{#if book.production}<ProductionBadge item={book} />{/if}{#if Object.keys(book.dating ?? {}).length}<DateMark item={book} />{/if}
-              <span class="book-counts">{#if book.page_count > 0}{t('books.pages', { count: book.page_count })}{' · '}{/if}{t('pages.boxes.count', { count: book.box_count })}</span>{#if bookExportable(book)}<span class="book-export"><a class="export-pill" href={bookExportUrl(book.id, 'tsv')} download rel="nofollow" title={t('books.export.tsv')} aria-label={t('books.export.tsv')}>TSV</a><a class="export-pill" href={bookExportUrl(book.id, 'json')} download rel="nofollow" title={t('books.export.json')} aria-label={t('books.export.json')}>JSON</a></span>{/if}{#if group.roadmapTitle && !inCorpus}<a class="roadmap-jump" href={roadmapWorkHref(group.roadmapTitle)}>{t('roadmap.title')} ↗</a>{/if}</span>
+              <span class="book-counts">{#if book.page_count > 0}{t('books.pages', { count: book.page_count })}{' · '}{/if}{t('pages.boxes.count', { count: book.box_count })}</span>{#if bookExportable(book)}<span class="book-export"><a class="export-pill" href={bookExportUrl(book.id, 'tsv')} download rel="nofollow" title={t('books.export.tsv')} aria-label={t('books.export.tsv')}>TSV</a><a class="export-pill" href={bookExportUrl(book.id, 'json')} download rel="nofollow" title={t('books.export.json')} aria-label={t('books.export.json')}>JSON</a><button type="button" class="export-pill" class:busy={activeZip?.id === book.id && !activeZip.error} onclick={() => toggleZip(book.id)} title={activeZip?.id === book.id && !activeZip.error ? t('books.export.cancel') : t('books.export.zip')} aria-label={activeZip?.id === book.id && !activeZip.error ? t('books.export.cancel') : t('books.export.zip')}>{activeZip?.id === book.id && !activeZip.error ? (activeZip.total ? `${number(activeZip.done)}/${number(activeZip.total)} ×` : '… ×') : 'ZIP'}</button>{#if activeZip?.id === book.id && activeZip.error}<span class="export-error" role="alert">{activeZip.error}</span>{/if}</span>{/if}{#if group.roadmapTitle && !inCorpus}<a class="roadmap-jump" href={roadmapWorkHref(group.roadmapTitle)}>{t('roadmap.title')} ↗</a>{/if}</span>
             {#if book.holder || book.licence}<SourceCredit item={book} />{/if}
           </div>
         </li>
@@ -394,8 +428,9 @@
   .book-meta{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
   .book-counts{font-size:11px;color:var(--ink-soft);font-variant-numeric:tabular-nums}
   .book-export{display:inline-flex;align-items:center;gap:4px}
-  .export-pill{display:inline-flex;align-items:center;padding:1px 6px;border:1px solid var(--line);border-radius:4px;background:var(--surface);color:var(--muted);font-size:10px;font-weight:500;text-decoration:none;letter-spacing:.02em;white-space:nowrap}
-  .export-pill:hover{border-color:var(--accent);background:var(--accent-light);color:var(--accent)}
+  .export-pill{display:inline-flex;align-items:center;padding:1px 6px;border:1px solid var(--line);border-radius:4px;background:var(--surface);color:var(--muted);font-size:10px;font-weight:500;text-decoration:none;letter-spacing:.02em;white-space:nowrap;cursor:pointer;font-variant-numeric:tabular-nums;line-height:1.4}
+  .export-pill:hover,.export-pill.busy{border-color:var(--accent);background:var(--accent-light);color:var(--accent)}
+  .export-error{font-size:10px;color:var(--danger,#b42318)}
   .book-card :global(.source-credit){margin-top:2px}
   .book-group-item{border-bottom:1px solid var(--line)}
   .genre-group-summary,.corpus-group-summary,.book-group-summary,.version-group-summary{list-style:none;display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none}

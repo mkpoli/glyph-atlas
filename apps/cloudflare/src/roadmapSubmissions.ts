@@ -11,6 +11,7 @@ export const ROADMAP_STAGES = [
   'collections',
   'miscellanies',
   'technical',
+  'histories',
   'gazetteers',
 ] as const;
 
@@ -24,6 +25,7 @@ export const STATIC_ROADMAP_CREDIT_ACCOUNTS: Record<string, string> = {
   '小隹': 'c8983fcd-92f3-4474-891e-cd7a9325ef64',
   '介之慊瘥': '136a05ea-32d8-4f57-95c5-d59520ab8500',
   Syzygy: 'e75fdfb0-fbeb-435b-8762-7b009c718a28',
+  zeb: '428b64cd-47b4-4244-8751-e0c64ffd9e3b',
 };
 
 export type RoadmapCreditAccount = {

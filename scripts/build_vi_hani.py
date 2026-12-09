@@ -55,7 +55,7 @@ KEEP = {"CODH", "U", "Unicode", "HI", "Lab", "Minna", "de", "Honkoku", "JSON", "
         "graphemes", "han2ids", "has", "HDIC", "hentaigana", "HNG", "IRG", "IVD", "IVS", "JIS", "Joho", "Jōyō", "Kokatsuji",
         "kSEAL", "kZVariant", "len", "manifest", "MCJK", "Misura", "MJ", "Moji", "Myōgishō", "NDL", "NFC", "OIDC", "one",
         "PUA", "py", "Python", "roadmap", "Ruiju", "rulings", "shape", "shinjitai", "src", "SvelteKit", "ties", "Top", "TSV", "tsv",
-        "two", "UCS", "UCV", "Unihan", "URL", "Wikidata", "Workshop", "yaml", "Yitizi"}
+        "two", "UCS", "UCV", "Unihan", "URL", "Wikidata", "Workshop", "yaml", "Yitizi", "ZIP"}
 
 KAIKKI = "https://kaikki.org/dictionary/Vietnamese/kaikki.org-dictionary-Vietnamese.jsonl"
 UNIHAN = "https://www.unicode.org/Public/18.0.0/ucd/Unihan.zip"
