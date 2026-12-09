@@ -21,6 +21,13 @@ endpoint = "https://rare.glyphatlas.org/mcp"
 writes_per_hour = 10
 writes_per_person_per_hour = 4
 
+# [library]
+# 文献学書庫 (philology-library) through its Cloudflare-Access-protected MCP endpoint.
+# env_file holds CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET (same KEY=VALUE format as
+# ~/.config/philology-library/agent.env); client_id_file and client_secret_file also work.
+# endpoint = "https://library.mkpo.li/mcp"
+# env_file = "/etc/fish-bot/library.env"
+
 [github]
 # A fine-grained token with Issues read/write on this repository only, and Metadata read-only.
 token_file = "/etc/fish-bot/github-token"

@@ -6520,6 +6520,203 @@ def test_deepseek_act_nudges_on_non_json_prose_reply(tmp_path):
     assert act.say == ("查到了！",)
 
 
+def test_parse_env_file_and_library_config(tmp_path):
+    env_file = tmp_path / "library.env"
+    env_file.write_text(
+        "# comment\nexport CF_ACCESS_CLIENT_ID='cid-123'\nCF_ACCESS_CLIENT_SECRET=\"csec-456\"\n",
+        encoding="utf-8",
+    )
+    cfg_file = tmp_path / "config.toml"
+    cfg_file.write_text(
+        f"""
+[library]
+endpoint = "https://library.mkpo.li"
+env_file = "{env_file}"
+""",
+        encoding="utf-8",
+    )
+    cfg = fish_bot.Config.load(cfg_file)
+    assert cfg.library_endpoint == "https://library.mkpo.li"
+    assert fish_bot._library_credentials(cfg) == ("cid-123", "csec-456")
+
+    bad_cfg = tmp_path / "bad.toml"
+    bad_cfg.write_text('[library]\nendpoint = "http://library.mkpo.li/mcp"\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="https URL"):
+        fish_bot.Config.load(bad_cfg)
+
+    bare_https = tmp_path / "bare.toml"
+    bare_https.write_text('[library]\nendpoint = "https://"\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="https URL"):
+        fish_bot.Config.load(bare_https)
+
+    missing_creds = tmp_path / "missing.toml"
+    missing_creds.write_text('[library]\nendpoint = "https://library.mkpo.li/mcp"\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="CF_ACCESS_CLIENT_ID"):
+        fish_bot._library_credentials(fish_bot.Config.load(missing_creds))
+
+
+def test_philology_library_mcp_headers_tools_and_html_wall(monkeypatch):
+    seen_headers: list[dict[str, str]] = []
+    responses = iter([
+        (
+            "application/json",
+            json.dumps({
+                "jsonrpc": "2.0", "id": 1,
+                "result": {"instructions": "Search private philology library first."},
+            }),
+        ),
+        (
+            "application/json",
+            json.dumps({
+                "jsonrpc": "2.0", "id": 2,
+                "result": {
+                    "tools": [
+                        {
+                            "name": "search_library",
+                            "description": "Search records.",
+                            "annotations": {"readOnlyHint": True},
+                            "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}}},
+                        },
+                        {
+                            "name": "get_record",
+                            "description": "Get one record.",
+                            "annotations": {"readOnlyHint": True},
+                            "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]},
+                        },
+                        {
+                            "name": "delete_everything",
+                            "description": "Unsafe tool.",
+                            "annotations": {"readOnlyHint": False},
+                            "inputSchema": {"type": "object", "properties": {}},
+                        },
+                    ],
+                },
+            }),
+        ),
+        (
+            "application/json",
+            json.dumps({
+                "jsonrpc": "2.0", "id": 3,
+                "result": {"content": [{"type": "text", "text": json.dumps({"record": {"id": "item-bdee06da-a5d5", "title": "中国白族白文文献释读"}})}]},
+            }),
+        ),
+    ])
+
+    class FakeResp:
+        def __init__(self, ct: str, body: str):
+            self.headers = {"Content-Type": ct}
+            self._body = body.encode("utf-8")
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self, _n=-1):
+            return self._body
+
+    class FakeOpener:
+        def open(self, req, timeout=25.0):
+            seen_headers.append({k.lower(): v for k, v in req.header_items()})
+            ct, body = next(responses)
+            return FakeResp(ct, body)
+
+    monkeypatch.setattr(fish_bot.urllib.request, "build_opener", lambda *_a: FakeOpener())
+    lib = fish_bot.PhilologyLibrary("https://library.mkpo.li", "cid-1", "csec-2")
+    assert lib.endpoint == "https://library.mkpo.li/mcp"
+    assert lib.base_url == "https://library.mkpo.li"
+    assert lib.matches_host("http://library.mkpo.li:443/items/item-1")
+    assert lib.matches_host("https://x@library.mkpo.li./items/item-1")
+    assert lib.item_id_from_url("https://library.mkpo.li/items/item-bdee06da-a5d5?q=%E7%99%BD%E6%96%87") == "item-bdee06da-a5d5"
+    assert lib.item_id_from_url("https://library.mkpo.li/items/new") is None
+    assert lib.item_id_from_url("https://library.mkpo.li/items/%20") is None
+    assert lib.item_id_from_url("https://library.mkpo.li/items/item-1/edit") is None
+    assert lib.item_id_from_url("https://other.example/items/item-1") is None
+
+    assert lib.check() == 2
+    assert [t["name"] for t in lib.tools()] == ["search_library", "get_record"]
+    assert seen_headers[0]["cf-access-client-id"] == "cid-1"
+    assert seen_headers[0]["cf-access-client-secret"] == "csec-2"
+
+    answer = lib.call("get_record", {"id": "item-bdee06da-a5d5"})
+    assert answer["result"]["record"]["title"] == "中国白族白文文献释读"
+
+    # HTML Cloudflare Access login wall must raise LibraryError.
+    class HtmlOpener:
+        def open(self, req, timeout=25.0):
+            return FakeResp("text/html; charset=utf-8", "<!doctype html><html><title>Sign in</title></html>")
+
+    monkeypatch.setattr(fish_bot.urllib.request, "build_opener", lambda *_a: HtmlOpener())
+    with pytest.raises(fish_bot.LibraryError, match="login page"):
+        lib.call("get_record", {"id": "item-bdee06da-a5d5"})
+
+    # 302 redirect (Cloudflare Access login) must raise LibraryError without following.
+    class RedirectOpener:
+        def open(self, req, timeout=25.0):
+            raise urllib.error.HTTPError(req.full_url, 302, "Found", {}, None)
+
+    monkeypatch.setattr(fish_bot.urllib.request, "build_opener", lambda *_a: RedirectOpener())
+    with pytest.raises(fish_bot.LibraryError, match="redirected"):
+        lib.call("get_record", {"id": "item-bdee06da-a5d5"})
+
+
+def test_lookup_philology_library_tools_and_read_page_intercept(tmp_path):
+    class FakeLibrary(fish_bot.PhilologyLibrary):
+        def __init__(self):
+            super().__init__("https://library.mkpo.li/mcp", "cid", "csec")
+            self.instructions = "Private philology library."
+            self.calls: list[tuple[str, dict]] = []
+
+        def tools(self):
+            return [
+                {
+                    "name": "search_library",
+                    "description": "Search the library.",
+                    "annotations": {"readOnlyHint": True},
+                    "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}}},
+                },
+                {
+                    "name": "get_record",
+                    "description": "Read one record.",
+                    "annotations": {"readOnlyHint": True},
+                    "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]},
+                },
+            ]
+
+        def call(self, name, arguments):
+            self.calls.append((name, arguments))
+            if name == "get_record":
+                return {"result": {"record": {"id": arguments["id"], "title": "中国白族白文文献释读", "year": 2011}}}
+            return {"result": {"items": [{"id": "item-1", "title": "白文"}]}}
+
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    lib = FakeLibrary()
+    lookup = fish_bot.Lookup(FakeGemini(), None, store, owner="mkpoli", library=lib)
+    spec_names = {s["name"] for s in lookup.specs()}
+    assert {"lib_search_library", "lib_get_record"}.issubset(spec_names)
+
+    # First call includes instructions; second call omits them.
+    r1 = lookup.run("read_page", {"url": "https://library.mkpo.li/items/item-bdee06da-a5d5?q=%E7%99%BD%E6%96%87"})
+    assert r1["instructions"] == "Private philology library."
+    assert r1["result"]["record"]["id"] == "item-bdee06da-a5d5"
+    r2 = lookup.run("read_page", {"url": "https://library.mkpo.li/?q=%E7%99%BD%E6%96%87"})
+    assert "instructions" not in r2
+    assert r2["result"]["items"][0]["id"] == "item-1"
+    r3 = lookup.run("lib_get_record", {"id": "item-42"})
+    assert r3["result"]["record"]["id"] == "item-42"
+    assert fish_bot._deepseek_allowed_tool("lib_search_library") is True
+    lookup.allow_screenshot = True
+    shot_err = lookup.run("screenshot_page", {"url": "https://library.mkpo.li/items/item-42"})
+    assert "error" in shot_err and "private philology-library" in shot_err["error"]
+    assert lib.calls == [
+        ("get_record", {"id": "item-bdee06da-a5d5"}),
+        ("search_library", {"query": "白文"}),
+        ("get_record", {"id": "item-42"}),
+    ]
+
+
+
 
 
 
