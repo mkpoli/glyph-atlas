@@ -3064,10 +3064,13 @@ Set "recap" to true, with an empty "say" and no lookups, when the person you ans
 Set "remember" to true when the newest lines hold something to keep in your long-term memory now, whether or not you speak: someone asked you to remember it, something was decided or announced, or someone told of lasting work. Ordinary talk is remembered by itself later."""
 
 CHAT_TASKS = {
-    "called": ("Message {trigger} talks to you. Answer that person as yourself; `say` must not be empty. "
-               "Answer that message itself, even if the log shows the same question answered before: when "
-               "it needs facts and you have tools, look them up now. What that person sent right after it, "
-               "a forwarded post, a link or a picture, is what the message is about."),
+    "called": ("Message {trigger} talks to you (repeated verbatim in `trigger_message`). Answer that person as "
+               "yourself; `say` must not be empty. Read `trigger_message` literally FIRST and stay strictly on "
+               "its own book/topic — NEVER bleed book titles, editions, or topics from an earlier conversation "
+               "with a different person (or an earlier finished topic) into this reply unless `trigger_message` "
+               "explicitly replies to or refers to them. Answer that message itself, even if the log shows the "
+               "same question answered before: when it needs facts and you have tools, look them up now. What "
+               "that person sent right after it, a forwarded post, a link or a picture, is what the message is about."),
     "follow": ("You spoke in this room moments ago and are still in the conversation. Message {trigger} is "
                "the newest line, and it does not name you. Work out from the lines before it whom it is "
                "for. When it carries on with you (an answer, a follow-up question, a correction, a new "
@@ -3380,6 +3383,12 @@ def format_chat(room_name: str, room_topic: str, events: list[sqlite3.Row], name
             "body": str(row["body"])[:1_500],
         })
     trigger_body = str(events[trigger]["body"]) if trigger is not None and 0 <= trigger < len(events) else ""
+    trigger_msg = None
+    if trigger is not None and 0 <= trigger < len(events):
+        trow = events[trigger]
+        tsender = str(trow["sender"])
+        tlabel = "大肥魚 (you)" if tsender == bot_user_id else names.get(tsender, _localpart(tsender))[:100]
+        trigger_msg = {"i": trigger, "sender": tlabel, "body": trigger_body[:1_500]}
     script_hint = _reply_script_hint(trigger_body)
     payload = {
         "room": {"name": room_name[:200], "topic": room_topic[:500], **(room_facts or {})},
@@ -3389,6 +3398,7 @@ def format_chat(room_name: str, room_topic: str, events: list[sqlite3.Row], name
         **({"reply_script": script_hint} if script_hint else {}),
         **({"replied_thread": thread_msgs} if thread_msgs else {}),
         "messages": messages,
+        **({"trigger_message": trigger_msg} if trigger_msg is not None else {}),
         "task": CHAT_TASKS[task].replace("{trigger}", str(trigger)).replace("{rooms}", rooms),
         "now": stamp(now_ms()),
     }
