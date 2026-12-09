@@ -7358,6 +7358,14 @@ def test_config_translate_section(tmp_path):
     with pytest.raises(ValueError, match="translate.listen"):
         fish_bot.Config.load(bad_listen)
 
+    bad_port_zero = tmp_path / "bad_port_zero.toml"
+    bad_port_zero.write_text(
+        '[translate]\nlisten = "127.0.0.1:0"\ntoken_file = "translate-token"\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="between 1 and 65535"):
+        fish_bot.Config.load(bad_port_zero)
+
 
 def test_model_translate_parses_json_and_null():
     ds = fish_bot.DeepSeek("key")
@@ -7437,14 +7445,23 @@ def test_translate_http_server_end_to_end():
         assert status == 200
         assert data == {"ok": True}
 
-        # Unauthorized
+        # Unauthorized (missing token and non-ASCII header value)
         status, data = request("POST", "/translate", b'{"text":"hello"}', {"Content-Type": "application/json"})
+        assert status == 401
+        status, data = request(
+            "POST",
+            "/translate",
+            b'{"text":"hello"}',
+            {"Content-Type": "application/json", "Authorization": "Bearer \xe9\xe8"},
+        )
         assert status == 401
 
         auth = {"Content-Type": "application/json", "Authorization": "Bearer super-secret"}
 
-        # Missing text
+        # Missing text and overly long text
         status, data = request("POST", "/translate", b'{"text":"   "}', auth)
+        assert status == 400
+        status, data = request("POST", "/translate", json.dumps({"text": "a" * 4001}).encode(), auth)
         assert status == 400
 
         # Valid translation

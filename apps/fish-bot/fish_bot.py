@@ -1171,7 +1171,9 @@ class Config:
         translate_listen = str(field(translate, "listen", cls.translate_listen)).strip()
         translate_token_file = path_field(translate, "token_file", cls.translate_token_file)
         if translate_listen:
-            _parse_listen_address(translate_listen)
+            _, translate_port = _parse_listen_address(translate_listen)
+            if translate_port == 0:
+                raise ValueError("translate.listen port must be between 1 and 65535")
             if translate_token_file is None:
                 raise ValueError("translate.token_file is required when translate.listen is set")
         translate_max_per_hour = max(
@@ -10942,7 +10944,7 @@ class TranslateRateLimitError(Exception):
 
 
 class TranslateService:
-    """Translates chat messages on behalf of local bridges, sharing fish-bot's models and purse."""
+    """Translates chat messages on behalf of local bridges using dedicated clients and purses sharing the weekly DB ledger."""
 
     def __init__(self, gemini: Model | None, deepseek: Model | None, *,
                  token: str, max_per_hour: int = 120):
@@ -10959,7 +10961,12 @@ class TranslateService:
         scheme, _, provided = header.partition(" ")
         if scheme.lower() != "bearer" or not provided:
             return False
-        return hmac.compare_digest(provided, self.token)
+        try:
+            provided_bytes = provided.encode("latin-1")
+            token_bytes = self.token.encode("utf-8")
+        except UnicodeEncodeError:
+            return False
+        return hmac.compare_digest(provided_bytes, token_bytes)
 
     def _take_slot(self) -> bool:
         if self.max_per_hour <= 0:
@@ -11019,6 +11026,8 @@ def start_translate_server(listen: str, service: TranslateService) -> tuple[http
         address_family = socket.AF_INET6 if is_ipv6 else socket.AF_INET
 
     class _Handler(http.server.BaseHTTPRequestHandler):
+        timeout = 30.0
+
         def log_message(self, format: str, *args: Any) -> None:
             log.debug("translate http: " + format, *args)
 
@@ -11065,6 +11074,9 @@ def start_translate_server(listen: str, service: TranslateService) -> tuple[http
             if not isinstance(text, str) or not text.strip():
                 self._send_json(400, {"error": "text is required"})
                 return
+            if len(text.strip()) > 4000:
+                self._send_json(400, {"error": "text too long"})
+                return
             target_language = body.get("target_language", "zh-Hant")
             if not isinstance(target_language, str) or not target_language.strip() or len(target_language.strip()) > 40:
                 self._send_json(400, {"error": "invalid target_language"})
@@ -11081,11 +11093,14 @@ def start_translate_server(listen: str, service: TranslateService) -> tuple[http
                     sender=sender.strip(),
                     room=room.strip(),
                 )
-            except TranslateRateLimitError as error:
-                self._send_json(429, {"error": str(error)})
+            except TranslateRateLimitError:
+                self._send_json(429, {"error": "rate limit exceeded"})
                 return
-            except (SpendError, ModelError) as error:
-                self._send_json(503, {"error": str(error)})
+            except SpendError:
+                self._send_json(503, {"error": "budget exhausted"})
+                return
+            except ModelError:
+                self._send_json(503, {"error": "model unavailable"})
                 return
             except Exception:
                 log.exception("unexpected error handling /translate")
@@ -11170,24 +11185,28 @@ def main(argv: list[str] | None = None) -> None:
     bot = Bot(config, store, matrix, gemini, github, State(args.state), deepseek)
     translate_server: http.server.HTTPServer | None = None
     translate_store: Store | None = None
-    if config.translate_listen:
-        translate_store = Store(args.db, check_same_thread=False)
-        t_gemini = Gemini(_secret(config.gemini_key_file), config.gemini_model, config.gemini_url,
-                          config.github_repo)
-        t_gemini.purse = Purse(translate_store, config.weekly_usd)
-        t_deepseek: DeepSeek | None = None
-        if config.deepseek_key_file is not None:
-            t_deepseek = DeepSeek(_secret(config.deepseek_key_file), config.deepseek_model, repo=config.github_repo)
-            t_deepseek.purse = Purse(translate_store, config.deepseek_weekly_usd, prefix="deepseek:")
-        translate_service = TranslateService(
-            t_gemini,
-            t_deepseek,
-            token=translate_token,
-            max_per_hour=config.translate_max_per_hour,
-        )
-        translate_server, _ = start_translate_server(config.translate_listen, translate_service)
-        log.info("translate server listening on %s", config.translate_listen)
     try:
+        if config.translate_listen:
+            translate_store = Store(args.db, check_same_thread=False)
+            t_gemini = Gemini(_secret(config.gemini_key_file), config.gemini_model, config.gemini_url,
+                              config.github_repo)
+            t_gemini.purse = Purse(translate_store, config.weekly_usd)
+            t_deepseek: DeepSeek | None = None
+            if config.deepseek_key_file is not None:
+                t_deepseek = DeepSeek(_secret(config.deepseek_key_file), config.deepseek_model, repo=config.github_repo)
+                t_deepseek.purse = Purse(translate_store, config.deepseek_weekly_usd, prefix="deepseek:")
+            translate_service = TranslateService(
+                t_gemini,
+                t_deepseek,
+                token=translate_token,
+                max_per_hour=config.translate_max_per_hour,
+            )
+            try:
+                translate_server, _ = start_translate_server(config.translate_listen, translate_service)
+            except OSError as error:
+                raise SystemExit(f"cannot bind translate server on {config.translate_listen}: {error}") from None
+            bound_host, bound_port = translate_server.server_address[:2]
+            log.info("translate server listening on %s:%s", bound_host, bound_port)
         # systemd stops the bot with SIGTERM: what she is still typing goes out before it exits.
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
         try:
