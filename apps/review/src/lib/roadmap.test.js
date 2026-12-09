@@ -512,6 +512,17 @@ describe('roadmap stats', () => {
     expect(filterStagesByQuery(STAGES, '不存在的書名xyz')).toHaveLength(0)
   })
 
+  test('增續大廣益會玉篇大全 and 日本大玉篇 list verified Edo/Meiji Japanese Yupian editions', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    const taizen = dicts.find(w => w.title === '增續大廣益會玉篇大全')
+    const nihon = dicts.find(w => w.title === '日本大玉篇')
+    expect(taizen?.credit).toBe('玄晖allen')
+    expect(taizen?.editions).toHaveLength(2)
+    expect(nihon?.credit).toBe('玄晖allen')
+    expect(nihon?.editions).toHaveLength(2)
+    expect([...taizen.editions, ...nihon.editions].every(e => e.status === 'planned' && /^https:\/\//.test(e.href))).toBe(true)
+  })
+
   test('every non-calligraphy roadmap work has a concise bibliographic description', () => {
     for (const stage of STAGES) {
       if (stage.key === 'calligraphy') continue
