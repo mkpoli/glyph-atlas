@@ -144,3 +144,15 @@ def test_yuansha_yupian_reader_handles_placeholders_metadata_and_syp_gloss(tmp_p
     assert entries[1].meta["parent"] == "一"
     assert entries[3].meta["note"] == "測試提示"
     assert entries[3].meta["hepage"] == "43"
+
+
+def test_plain_list_reader_parses_one_headword_per_line(tmp_path: Path) -> None:
+    list_path = tmp_path / "gjyhjy.txt"
+    list_path.write_text("\ufeff# comment\n公\n工\n□\n𢃐\n\n", encoding="utf-8")
+    entries = _MOD.read_stream("plain-list", tmp_path)
+    assert [(e.entry_id, e.char, e.encoded, e.volume) for e in entries] == [
+        ("pl-00001", "公", True, "1"),
+        ("pl-00002", "工", True, "1"),
+        ("pl-00003", "", False, "1"),
+        ("pl-00004", "𢃐", True, "1"),
+    ]

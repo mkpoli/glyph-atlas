@@ -44,6 +44,7 @@ volumes:
   "27": 卷二十七
   "28": 卷二十八
   "29": 卷二十九
+  "30": 卷三十
 register: kanbun
 copies:
   - id: zhsy
@@ -148,3 +149,4 @@ dating:
     evidence: 四庫全書總目提要（KR1j0065_000.txt）著錄大德元年熊忠自序
 notes:
   - "Headwords (including unencoded `&KR...;` and `[...]` tokens) are parsed from Kanseki Repository KR1j0065 (CC BY-SA 4.0) and aligned as an ordered stream via `scripts/cut_stream_headwords.py --reader kanripo`."
+  - "A cleaner 12,799-headword ordered list (`gjyhjy.txt`) was contributed by クリス (2026-12-08) and can be aligned via `scripts/cut_stream_headwords.py --reader plain-list --mode sparse`."
