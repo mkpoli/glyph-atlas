@@ -6520,6 +6520,21 @@ def test_deepseek_act_nudges_on_non_json_prose_reply(tmp_path):
     assert act.say == ("查到了！",)
 
 
+def test_clear_deferred_for_sender_drops_superseded_calls_only_for_that_sender(tmp_path):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    now = fish_bot.now_ms()
+    store.add_event("$c1", "!zh:example", "@xiaozhui:example", now - 60_000, "小瘦魚為何叫不了IDS bot", "m.text", backfilled=False)
+    store.add_event("$c2", "!zh:example", "@other:example", now - 50_000, "大肥魚幫我查一下", "m.text", backfilled=False)
+    store.defer("$c1", "!zh:example", "@xiaozhui:example", wait_ms=0)
+    store.defer("$c2", "!zh:example", "@other:example", wait_ms=0)
+
+    cleared = store.clear_deferred_for_sender("!zh:example", "@xiaozhui:example", before_ts=now)
+    assert cleared == ["$c1"]
+    remaining = [str(r["event_id"]) for r in store.deferred("!zh:example", 10)]
+    assert remaining == ["$c2"]
+
+
+
 
 
 
