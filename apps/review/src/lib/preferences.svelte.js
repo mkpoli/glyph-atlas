@@ -25,6 +25,15 @@ const state = $state({
 export const preferences = () => state.values
 export const preferencesLoaded = () => state.loaded
 
+/** Apply preferences returned by `/api/account/bootstrap` without an extra `/api/account/preferences` request. */
+export function hydratePreferences(user, values) {
+  const key = user && !user.anonymous ? user.id : 'guest'
+  state.user = key
+  state.values = key === 'guest' ? readLocal() : { ...DEFAULT_PREFERENCES, ...(values ?? {}) }
+  state.loaded = true
+  return state.values
+}
+
 export function browserTimezone() {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'

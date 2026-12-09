@@ -2,13 +2,14 @@
   import { afterNavigate } from '$app/navigation'
   import { formatDateTime, localize, t } from '../lib/i18n.svelte.js'
   import { number } from '../lib/client.js'
-  import { preferences, savePreferences } from '../lib/preferences.svelte.js'
+  import { preferences, preferencesLoaded, savePreferences } from '../lib/preferences.svelte.js'
   import { useSession } from '../lib/session.svelte.js'
   import AwardBadgeIcon from './AwardBadgeIcon.svelte'
 
+  let { initial = null } = $props()
   const session = useSession()
   let open = $state(false), items = $state([]), unread = $state(0), loaded = $state(false), busy = $state(false)
-  let root, trigger, fetchedKey = null
+  let root, trigger, fetchedKey = null, hydratedFor = null
 
   const user = $derived(session.state.user)
   const prefs = $derived(preferences())
@@ -29,10 +30,11 @@
   }
 
   $effect(() => {
-    if (!session.state.ready) return
+    if (!session.state.ready || !preferencesLoaded()) return
     const key = visible ? `${user.id}:${wantAwards ? 1 : 0}:${wantWork ? 1 : 0}` : null
     if (!key) {
       fetchedKey = null
+      hydratedFor = null
       items = []
       unread = 0
       open = false
@@ -40,6 +42,13 @@
     }
     if (fetchedKey === key) return
     fetchedKey = key
+    if (initial && initial.userId === user.id && hydratedFor !== user.id) {
+      hydratedFor = user.id
+      items = initial.data.items ?? []
+      unread = initial.data.unread ?? 0
+      loaded = true
+      return
+    }
     load(key)
   })
 
