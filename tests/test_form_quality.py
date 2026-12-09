@@ -190,3 +190,85 @@ def test_clean_can_exclude_the_last_cluster(form_corpora, tmp_path, monkeypatch)
     assert result["units"] == result["clusters"] == result["families"] == 0
     assert result["excluded"] == 2
     assert np.load(tmp_path / "empty/current/embeddings.npy").shape == (0, 4)
+
+
+def test_character_report_with_replacement_reroutes_to_target_family(form_corpora, tmp_path, monkeypatch):
+    root, ids = form_corpora
+    decisions = tmp_path / "decisions.jsonl"
+    monkeypatch.setenv("ATLAS_FORM_DECISIONS", str(decisions))
+    rerouted_id, unnamed_id = ids["held"]
+    crop_id = ids["crop"]
+    unflagged_id = ids["unheld"]
+    events = [
+        {"id": "e1", "kind": "glyph", "at": "2026-12-09", "units": [rerouted_id],
+         "form": None, "issue": "character", "character": "な"},
+        {"id": "e2", "kind": "glyph", "at": "2026-12-09", "units": [unnamed_id],
+         "form": None, "issue": "character"},
+        {"id": "e3", "kind": "glyph", "at": "2026-12-09", "units": [crop_id],
+         "form": None, "issue": "crop"},
+    ]
+    decisions.write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in events))
+    forms._DECISIONS.invalidate()
+
+    admission = form_quality.Admission(root)
+    yielded = list(form_clusters.glyphs(root, admission=admission))
+    by_id = {g["id"]: g for g in yielded}
+
+    assert len(yielded) == len(by_id) == 2
+    assert set(by_id) == {rerouted_id, unflagged_id}
+    assert by_id[rerouted_id]["family"] == "U+306A"
+    assert by_id[rerouted_id]["info"]["char"] == "な"
+    assert by_id[unflagged_id]["family"] == "U+306F"
+    assert admission.excluded == {unnamed_id: "reported-character", crop_id: "reported-crop"}
+
+
+def test_character_report_reroute_handles_hentaigana_and_rejects_unclustered_targets(tmp_path, monkeypatch):
+    decisions = tmp_path / "decisions.jsonl"
+    monkeypatch.setenv("ATLAS_FORM_DECISIONS", str(decisions))
+    events = [
+        {"id": "e1", "kind": "glyph", "at": "2026-12-09", "units": ["u1"],
+         "form": None, "issue": "character", "character": "𛂁"},
+        {"id": "e2", "kind": "glyph", "at": "2026-12-09", "units": ["u2"],
+         "form": None, "issue": "character", "character": "？"},
+        {"id": "e3", "kind": "glyph", "at": "2026-12-09", "units": ["u3"],
+         "form": None, "issue": "character", "character": "   "},
+        {"id": "e4", "kind": "glyph", "at": "2026-12-09", "units": ["u4"],
+         "form": None, "issue": "crop"},
+    ]
+    decisions.write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in events))
+    forms._DECISIONS.invalidate()
+
+    admission = form_quality.Admission(tmp_path)
+    assert admission.reroute("u1")["code_point"] == "U+306A"
+    assert admission.reason(unit(id="u1")) is None
+    assert admission.reroute("u2") is None
+    assert admission.reason(unit(id="u2")) == "reported-character"
+    assert admission.reroute("u3") is None
+    assert admission.reason(unit(id="u3")) == "reported-character"
+    assert admission.reroute("u4") is None
+    assert admission.reason(unit(id="u4")) == "reported-crop"
+    assert admission.reason(unit(id="u5")) is None
+
+    admission.documents = {"d1": {"id": "d1", "production": "printed/type"}}
+    assert admission.reason(unit(id="u1")) == "movable-type"
+
+
+def test_clean_removes_rerouted_crop_from_its_original_family(form_corpora, tmp_path, monkeypatch):
+    root, ids = form_corpora
+    source, out = tmp_path / "source", tmp_path / "clean"
+    decisions = tmp_path / "decisions.jsonl"
+    monkeypatch.setenv("ATLAS_FORM_DECISIONS", str(decisions))
+    all_ids = [*ids["held"], ids["crop"]]
+    source_clustering(root, all_ids, source)
+    event = {"id": "e1", "kind": "glyph", "at": "2026-12-09", "units": [ids["held"][0]],
+             "form": None, "issue": "character", "character": "奈"}
+    decisions.write_text(json.dumps(event, ensure_ascii=False) + "\n")
+    forms._DECISIONS.invalidate()
+
+    result = form_clusters.clean(root, source, out)
+    assert result["units"] == 2 and result["excluded"] == 1
+    current = out / "current"
+    table = pq.read_table(current / "units.parquet").to_pydict()
+    assert table["id"] == all_ids[1:]
+    exclusions = [json.loads(line) for line in (current / "exclusions.jsonl").read_text().splitlines()]
+    assert exclusions == [{"id": ids["held"][0], "reason": "reassigned:U+5948"}]

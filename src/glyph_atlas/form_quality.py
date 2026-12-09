@@ -1,12 +1,14 @@
 """Admission to shape clustering, using source quality and saved human decisions.
 
 Exclusion leaves the source and review journals intact. A mixed cluster still needs
-form assignment; a report of a wrong character or damaged crop excludes its glyphs.
+form assignment; a report of a damaged crop or an unnamed wrong character excludes its glyphs,
+while a wrong-character report with a valid replacement re-routes them to that character's family.
 """
 from __future__ import annotations
 
 import hashlib
 import json
+import unicodedata
 from collections import Counter, defaultdict
 from itertools import pairwise
 from pathlib import Path
@@ -17,7 +19,7 @@ import pyarrow.dataset as ds
 from . import forms, production, refs, withdrawn
 from .feedback import REPORT_ACTOR_KINDS
 
-POLICY = "reviewed-form-inputs-v1"
+POLICY = "reviewed-form-inputs-v2"
 HUMAN = {"reviewed", "double-reviewed", "adjudicated"}
 
 
@@ -93,12 +95,30 @@ class Admission:
                 horizontal = set(line_table.to_table(columns=["id"], filter=~pc.field("vertical"))["id"].to_pylist())
         self.bad_lines = backwards_lines(rows, horizontal)
 
+    def reroute(self, unit_id: str) -> dict | None:
+        """Target family info for a glyph reported as a wrong character with a valid replacement."""
+        decision = self.decisions.get(unit_id)
+        if not decision or decision.get("issue") != "character":
+            return None
+        character = decision.get("character")
+        if not isinstance(character, str):
+            return None
+        character = unicodedata.normalize("NFC", character.strip())
+        if not character:
+            return None
+        from .form_clusters import _family
+
+        return _family(refs.to_code_point(character))
+
     def reason(self, row: dict) -> str | None:
         if row.get("document_id") in withdrawn.documents():
             return "withdrawn"
         decision = self.decisions.get(row["id"], {})
-        if decision.get("issue") in {"character", "crop"}:
-            return "reported-" + decision["issue"]
+        reassigned = self.reroute(row["id"])
+        if decision.get("issue") == "crop":
+            return "reported-crop"
+        if decision.get("issue") == "character" and reassigned is None:
+            return "reported-character"
         # Review snapshots are usable only for the same crop and source label.
         review = self.reviews.get(row["id"])
         confirmed = False
@@ -116,8 +136,10 @@ class Admission:
                     evidence.get("layer") or request.get("reading")
                     or (snapshot.get("reading") and snapshot["reading"] != label))
                 if evidence.get("verdict") == "wrong" and not reading_only:
-                    return "review-" + (evidence.get("issue") or "wrong")
-                if evidence.get("verdict") == "uncertain":
+                    issue = evidence.get("issue") or "wrong"
+                    if not (reassigned and issue in {"character", "wrong"}):
+                        return "review-" + issue
+                if evidence.get("verdict") == "uncertain" and not reassigned:
                     return "review-uncertain"
                 confirmed = (evidence.get("verdict") == "match" and evidence.get("kind") != "visual-quiz"
                              and evidence.get("issue") not in {"character", "crop", "merged", "blank"}
@@ -127,7 +149,7 @@ class Admission:
         kind = production.production_info(document)["production"]
         if not production.in_scope(kind, production.REVIEW_SCOPE):
             return "movable-type"
-        if row.get("review") in HUMAN or confirmed or decision.get("form"):
+        if row.get("review") in HUMAN or confirmed or decision.get("form") or reassigned:
             return None
         meta = mapping(row.get("meta"))
         repair = meta.get("alignment_repair") or {}
