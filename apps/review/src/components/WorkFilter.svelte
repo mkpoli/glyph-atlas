@@ -15,13 +15,16 @@
   let named = $state(null), scrolled = 0, restoring = false
   // Load bookHierarchy (and its roadmap stage catalogue) only when the menu is opened or a work is active.
   let hierarchy = $state.raw(null)
+  let hierarchyFailed = $state(false)
   let hierarchyLoad = null
   function preloadHierarchy() {
     if (hierarchy || hierarchyLoad) return
+    hierarchyFailed = false
     hierarchyLoad = import('../lib/bookHierarchy.js').then(mod => {
       hierarchy = mod
     }).catch(() => {
       hierarchyLoad = null
+      hierarchyFailed = true
     })
   }
   $effect(() => {
@@ -38,7 +41,11 @@
   const name = work => work.title ?? work.id
   const size = work => work.count ?? work.total
   const query = $derived(find.trim().toLowerCase())
-  const filtered = $derived(query && hierarchy ? works.filter(work => hierarchy.bookMatchesQuery(work, query)) : works)
+  const filtered = $derived(query
+    ? (hierarchy
+      ? works.filter(work => hierarchy.bookMatchesQuery(work, query))
+      : works.filter(work => `${work.title ?? ''} ${work.id}`.toLowerCase().includes(query)))
+    : works)
   const sortBooks = $derived((a, b) => (reversed ? -1 : 1) * (order === 'title' ? titles.compare(a.title, b.title) : b.count - a.count)
     || titles.compare(a.title, b.title) || a.key.localeCompare(b.key))
   const allGenres = $derived(hierarchy && (open || value) ? hierarchy.groupGenreHierarchy(works, { countOf: size, sortBooks }) : [])
@@ -71,7 +78,7 @@
 
   // The list is rebuilt each time the menu opens; restore its scroll position once layout settles.
   $effect(() => {
-    if (!list || !scrolled) return
+    if (!list || !scrolled || (!hierarchy && !hierarchyFailed)) return
     const target = scrolled
     restoring = true
     const apply = () => {
@@ -206,7 +213,7 @@
           </li>
         {/if}
       {/snippet}
-      <ul class="work-list" bind:this={list}
+      <ul class="work-list" bind:this={list} aria-busy={open && !hierarchy && !hierarchyFailed}
           onwheel={() => { restoring = false }}
           onpointerdown={() => { restoring = false }}
           onscroll={e => { if (!restoring) scrolled = e.currentTarget.scrollTop }}>
@@ -246,6 +253,14 @@
                 {/if}
               </details>
             </li>
+          {:else}
+            <li class="work-none">{t('explore.works.none')}</li>
+          {/each}
+        {:else if hierarchyFailed}
+          {#each filtered as work (work.id)}
+            <li><button class:chosen={work.id === value} onclick={() => choose(work)} title={rowTitle(work)}>
+              <span lang="ja">{name(work)}</span><small>{number(size(work))}</small>
+            </button></li>
           {:else}
             <li class="work-none">{t('explore.works.none')}</li>
           {/each}
