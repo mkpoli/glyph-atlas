@@ -93,11 +93,19 @@ export const STAGES = [
       { edition: '明正德十四年（1519）詹氏進德堂刊後代修補本（三十卷，四冊）', holder: NCL, href: commons('NCL-00970 大廣益會玉篇.pdf'), status: 'planned' },
       { edition: '明司禮監刊本（三十卷，十冊）', holder: NCL, href: commons('NCL-00971 大廣益會玉篇.pdf'), brief: '明代內府司禮監刻本，字大行疏，刻工精整。', status: 'underway' }] },
     { title: '倭玉篇', lang: 'ja', volumes: '3巻', desc: '『大広益会玉篇』を母胎に室町時代から江戸前期にかけて日本で独自に発展した部首別漢和辞書（別称『和玉篇』『篇目次第』）。音訓・国字・中世以降の通行字体を豊富に伝える。', credit: '千千结', editions: [
-      { edition: '慶長古活字版 和玉篇（三巻三冊，WA7-13）', holder: NDL, href: ndl(2543703), brief: '慶長年間刊古活字版。巻一（pid/2543703，73コマ）・巻二（pid/2543704，72コマ）・巻三（pid/2543705，105コマ）の三冊完備。', status: 'planned' },
+      { edition: '篇目次第（室町写本，十一冊，請求番号 特094-0001）', holder: NAJ, href: commons('NAJDA-特094-0001 篇目次第1.pdf'), aliases: Array.from({ length: 10 }, (_, i) => commons(`NAJDA-特094-0001 篇目次第${i + 2}.pdf`)), credit: '玄晖allen', brief: '《倭玉篇》系統重要室町写本（Wikimedia Commons PDF 1–11冊完備）。', status: 'planned' },
+      { edition: '慶長古活字版 和玉篇（三巻三冊，WA7-13）', holder: NDL, href: ndl(2543703), aliases: [ndl(2543704), ndl(2543705)], brief: '慶長年間刊古活字版。巻一（pid/2543703，73コマ）・巻二（pid/2543704，72コマ）・巻三（pid/2543705，105コマ）の三冊完備。', status: 'planned' },
+      { edition: '慶長十五年（1610）刊本（三巻三冊，請求番号 特115-0013）', holder: NAJ, href: commons('NAJDA-特115-0013 倭玉篇1.pdf'), aliases: [commons('NAJDA-特115-0013 倭玉篇2.pdf'), commons('NAJDA-特115-0013 倭玉篇3.pdf'), 'https://www.digital.archives.go.jp/api/iiif/1271653/manifest.json'], credit: '玄晖allen', brief: '内閣文庫蔵三冊完備（Wikimedia Commons PDF 1–3冊；国立公文書館 IIIF 1271653）。', status: 'planned' },
       { edition: '慶長十八年（1613）刊本（三巻）', holder: '西尾市岩瀬文庫', href: 'https://kokusho.nijl.ac.jp/biblio/100067284/', brief: '慶長十八年整版本。国書データベース公開（252コマ，DOI 10.20730/100067284）。', status: 'planned' },
       { edition: '寛永七年（1630）杉田良庵玄与刊本（京都刊，小泉吉永旧蔵）', holder: '国文学研究資料館', href: 'https://kokusho.nijl.ac.jp/biblio/100276421/', brief: '寛永期京都整版本。国書データベース公開（134コマ，DOI 10.20730/100276421）。', status: 'planned' },
       { edition: '江戸前期刊本 倭玉篇（三巻，WB1-5）', holder: NDL, href: ndl(2532372), brief: '江戸前期整版本（245コマ）。', status: 'planned' },
       { edition: '延宝二年（1674）松会刊 新刊画引和玉篇（三巻，わ813-31）', holder: NDL, href: ndl(13392541), brief: '画引索引を備えた江戸前期刊本（97コマ）。', status: 'planned' }] },
+    { title: '增續大廣益會玉篇大全', by: '毛利貞斎', lang: 'ja', volumes: '10巻（首1巻，12冊）', desc: '元禄四年（1691）毛利貞斎が『大広益会玉篇』に音訓・増字を施して編纂した江戸期の代表的漢和字典。干支題簽十二冊本として広く翻刻された。', credit: '玄晖allen', editions: [
+      { edition: '安永九年（1780）浪速書林刊本（會玉篇大全，全760コマ）', holder: '高知県立高知城歴史博物館', href: 'https://kokusho.nijl.ac.jp/biblio/100064614/', brief: '浪速書林合刻安永九年版。国書データベース公開（DOI 10.20730/100064614）。', status: 'planned' },
+      { edition: '天保五年（1834）刊本（全766コマ）', holder: '筑波大学附属図書館', href: 'https://kokusho.nijl.ac.jp/biblio/100334604/', brief: '天保五年版。国書データベース公開（DOI 10.20730/100334604）。', status: 'planned' }] },
+    { title: '日本大玉篇', by: '石川鴻斎', lang: 'ja', volumes: '3巻（上・中・下）', desc: '明治二十四年（1891）石川鴻斎編・博文館刊の漢和字典（『増訂篆文詳註 日本大玉篇』）。篆文・字音・詳註を併録し近代初期の漢字字体を伝える。', credit: '玄晖allen', editions: [
+      { edition: '明治二十四年（1891）博文館刊 増訂篆文詳註 日本大玉篇（再版，上巻241コマ）', holder: NDL, href: ndl(2938230), brief: '国立国会図書館デジタルコレクション公開（PDM）。', status: 'planned' },
+      { edition: '早稲田大学図書館蔵本（ホ04 01805，全3冊）', holder: WUL, href: commons('WUL-ho04 01805 日本大玉篇 1.pdf'), brief: 'Wikimedia Commons転載の早稲田大学図書館蔵全三冊本。', status: 'planned' }] },
     { title: '類篇', by: '司馬光等', volumes: '45卷（目錄1卷）', desc: '北宋治平三年（1066）成書的官修字書，與《集韻》相表裏，依《說文》540部編排，收字三萬餘。', credit: '千千结', editions: [
       { edition: '明鈔本（故善014139-014145）', holder: NPM, credit: 'Syzygy', brief: '明景抄宋刊大字本，存宋本版式與字形面貌。', status: 'underway' },
       { edition: '清初毛氏汲古閣影宋抄本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY100362 類篇 宋司馬光等撰 清初毛氏汲古閣影宋抄本.pdf'), source: 'leipian-zhsy', status: 'published' },
@@ -312,7 +320,7 @@ export const STAGES = [
       { edition: '元至大元年（1308）江浙行省儒學刻元明遞修本（善本書號03294，十六冊）', holder: NLC, href: commons('NLC892-412004000216-117813 六書統 第1冊.pdf'), credit: '玄晖allen', brief: '國圖中華古籍資源庫著錄元刻元明遞修本。', sources: ['#1855 (玄晖allen)', '#1905 (玄晖allen)'], status: 'planned' },
       { edition: '元至大元年（1308）江浙行省儒學刻元明遞修本（二十卷）', holder: '南京圖書館', href: commons('NJlib-0112127-0001_六書統二十卷.pdf'), credit: '玄晖allen', brief: '與國圖藏本同屬至大刻元明遞修本，可據補缺葉。', sources: ['#1892 (玄晖allen)'], status: 'planned' }] },
     { title: '六書正譌', by: '周伯琦', volumes: '5卷', desc: '元至正十一年（1351）周伯琦撰，按平上去入韻次以小篆正定俗體訛字。', credit: '千千结', editions: [
-      { edition: '明崇禎七年（1634）胡正言十竹齋刻本（五卷，胡正言篆刻）', holder: '', credit: '千千结', brief: '胡正言十竹齋篆刻本；另存元至正十五年（1355）平江郡守高德基刊本及內閣文庫藏本。', sources: ['#1855 (千千结, Syzygy)'], status: 'planned' },
+      { edition: '明崇禎七年（1634）胡正言十竹齋刻本（五卷，胡正言篆刻）', holder: '南京圖書館', credit: '千千结', brief: '胡正言十竹齋篆刻本；另存元至正十五年（1355）平江郡守高德基刊本及內閣文庫藏本。', sources: ['#1855 (千千结, Syzygy)'], status: 'planned' },
       { edition: '華盛頓大學圖書館藏本（HathiTrust wau.39352044208189）', holder: 'University of Washington Libraries', href: 'https://babel.hathitrust.org/cgi/pt?id=wau.39352044208189', credit: '玄晖allen', brief: '千千结所傳掃描即源出此本。', sources: ['#1855 (玄晖allen)'], status: 'planned' }] },
     { title: '洪武正韻', by: '樂韶鳳等', volumes: '16卷', desc: '明洪武八年（1375）奉勅編纂的官修韻書，定本76韻，另有早期80韻本存世。', editions: [
       { edition: '欽定四庫全書本（清乾隆間寫本影印）', holder: '', href: commons('洪武正韻卷一.pdf'), source: 'hongwu-zhengyun-commons', brief: '七十六韻定本系統。', status: 'published' },
@@ -578,7 +586,7 @@ export const STAGES = [
 ]
 
 /** The language a holder's name is written in, where it is not Chinese. */
-export const HOLDER_LANG = { [NDL]: 'ja', [NAJ]: 'ja', [WUL]: 'ja', [TNM]: 'ja', [KNM]: 'ja', [NNM]: 'ja', [KYU]: 'ja', [NLK]: 'ko', '京都大学附属図書館': 'ja', '筑波大学附属図書館': 'ja', '京都大学人文科学研究所': 'ja', '宮内庁書陵部': 'ja', '静嘉堂文庫': 'ja', '西尾市岩瀬文庫': 'ja', '国文学研究資料館': 'ja', '人文学オープンデータ共同利用センター（CODH）': 'ja', 'みんなで翻刻': 'ja', '東京大学史料編纂所': 'ja', '漢字字体規範史データセット保存会': 'ja', '古典中国語コーパス共同研究班': 'ja', 'Wikimedia Foundation': 'en', [HYL]: 'en', [IOM]: 'en', [BL]: 'en', [BNF]: 'fr', 'Freer Gallery of Art': 'en', 'Österreichische Nationalbibliothek': 'de', 'University of Washington Libraries': 'en', '東京大學東洋文化研究所': 'ja', '個人蔵（zeb寄贈）': 'ja' }
+export const HOLDER_LANG = { [NDL]: 'ja', [NAJ]: 'ja', [WUL]: 'ja', [TNM]: 'ja', [KNM]: 'ja', [NNM]: 'ja', [KYU]: 'ja', [NLK]: 'ko', '京都大学附属図書館': 'ja', '筑波大学附属図書館': 'ja', '京都大学人文科学研究所': 'ja', '宮内庁書陵部': 'ja', '静嘉堂文庫': 'ja', '西尾市岩瀬文庫': 'ja', '高知県立高知城歴史博物館': 'ja', '国文学研究資料館': 'ja', '人文学オープンデータ共同利用センター（CODH）': 'ja', 'みんなで翻刻': 'ja', '東京大学史料編纂所': 'ja', '漢字字体規範史データセット保存会': 'ja', '古典中国語コーパス共同研究班': 'ja', 'Wikimedia Foundation': 'en', [HYL]: 'en', [IOM]: 'en', [BL]: 'en', [BNF]: 'fr', 'Freer Gallery of Art': 'en', 'Österreichische Nationalbibliothek': 'de', 'University of Washington Libraries': 'en', '東京大學東洋文化研究所': 'ja', '個人蔵（zeb寄贈）': 'ja' }
 
 function normalizeUrl(raw) {
   if (!raw) return ''
@@ -637,6 +645,10 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
         if (edition.source) bySource.set(edition.source, edition)
         const norm = normalizeUrl(edition.href)
         if (norm) byUrl.set(norm, edition)
+        for (const alias of edition.aliases ?? []) {
+          const normAlias = normalizeUrl(alias)
+          if (normAlias) byUrl.set(normAlias, edition)
+        }
         if (edition.edition) byTitleEdition.set(`${stage.key}\0${work.title}\0${edition.edition}`, edition)
       }
     }
