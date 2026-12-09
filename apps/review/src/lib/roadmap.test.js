@@ -444,4 +444,15 @@ describe('roadmap stats', () => {
       }
     }
   })
+
+  test('古本節用集 lists verified NDL witnesses across 伊勢本, 印度本, and 乾本 lineages', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    const kohon = dicts.find(w => w.title === '古本節用集')
+    expect(kohon).toBeTruthy()
+    expect(kohon.lang).toBe('ja')
+    expect(kohon.editions).toHaveLength(7)
+    for (const pid of ['2532120', '1185934', '2540645', '2532232', '3439535', '1112421']) {
+      expect(kohon.editions.some(e => e.href === `https://dl.ndl.go.jp/pid/${pid}`)).toBe(true)
+    }
+  })
 })
