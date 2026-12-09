@@ -147,12 +147,16 @@ describe('roadmap stats', () => {
       '續方言',
       '續方言新校補',
       '續方言又補',
+      '續方言疏證',
+      '廣續方言',
       '蜀方言',
       '駢雅訓纂',
       '說文長箋',
       '說文通詁',
       '說文解字攷異',
       '說文解字注',
+      '六書統',
+      '六書正譌',
     ])
 
     const yupian = dictionaries.find(w => w.title === '大廣益會玉篇')
@@ -268,6 +272,30 @@ describe('roadmap stats', () => {
     const wuyin = dicts.find(w => w.title === '重刊許氏說文解字五音韻譜')
     expect(wuyin.editions.some(e => e.edition.includes('善000804') && e.href.includes('6264eb870aa54158f394117c'))).toBe(true)
     expect(wuyin.editions.some(e => e.edition.includes('021-37-12') && e.holder === '龍谷大学図書館')).toBe(true)
+  })
+
+  test('2026-12-09 consolidated roadmap additions and partial-volume status updates', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+
+    const yupianYuan = dicts.find(w => w.title === '大廣益會玉篇').editions.find(e => e.source === 'yupian-yuan')
+    expect(yupianYuan.status).toBe('underway')
+    const yunhui = dicts.find(w => w.title === '古今韻會舉要')
+    expect(yunhui.editions.find(e => e.source === 'yunhui-zhsy').status).toBe('underway')
+    expect(yunhui.editions.find(e => e.source === 'yunhui-ncl').status).toBe('underway')
+
+    const bianlan = dicts.find(w => w.title === '合併字學篇韻便覽')
+    expect(bianlan.editions).toHaveLength(1)
+    expect(bianlan.editions[0].holder).toBe('西北師範大學圖書館')
+    expect(bianlan.editions[0].edition).toContain('NCL-01151')
+    expect(bianlan.editions[0].edition).toContain('CBM0512')
+
+    const ganlu = dicts.find(w => w.title === '干祿字書')
+    expect(ganlu.editions.filter(e => e.edition.startsWith('宋重刻石拓本'))).toHaveLength(3)
+    expect(ganlu.editions.every(e => !e.edition.includes('版權'))).toBe(true)
+
+    expect(dicts.some(w => w.title === '番漢合時掌中珠' && w.credit === 'Misura')).toBe(true)
+    expect(dicts.find(w => w.title === '洪武正韻').editions.some(e => e.edition.includes('16636'))).toBe(true)
+    expect(STAGES.find(s => s.key === 'collections').works.some(w => w.title === '李太白文集')).toBe(true)
   })
 
   test('filterStagesByStatus filters editions and open works cleanly without mutating STAGES', () => {
