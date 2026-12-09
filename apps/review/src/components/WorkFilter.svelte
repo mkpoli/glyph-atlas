@@ -91,7 +91,9 @@
   }
 
   function step(work) {
+    if (!work) return
     named = work
+    close()
     onchange(work.id)
   }
 
@@ -119,8 +121,8 @@
   </button>
   {#if around.prev || around.next}
     <span class="work-step">
-      <button aria-label={t('explore.works.previous')} title={around.prev ? `${t('explore.works.previous')}: ${around.prev.title ?? around.prev.id}` : t('explore.works.previous')} disabled={!around.prev} onclick={() => step(around.prev)}>‹</button>
-      <button aria-label={t('explore.works.next')} title={around.next ? `${t('explore.works.next')}: ${around.next.title ?? around.next.id}` : t('explore.works.next')} disabled={!around.next} onclick={() => step(around.next)}>›</button>
+      <button type="button" aria-label={t('explore.works.previous')} title={around.prev ? `${t('explore.works.previous')}: ${around.prev.title ?? around.prev.id}` : t('explore.works.previous')} disabled={!around.prev} onclick={() => step(around.prev)}>‹</button>
+      <button type="button" aria-label={t('explore.works.next')} title={around.next ? `${t('explore.works.next')}: ${around.next.title ?? around.next.id}` : t('explore.works.next')} disabled={!around.next} onclick={() => step(around.next)}>›</button>
     </span>
   {/if}
   {#if open}
@@ -244,7 +246,7 @@
   .work-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .work-control:has(.work-step){display:flex;align-items:center;gap:6px}
   .work-step{display:flex;flex:none;gap:2px}
-  .work-step button{width:24px;height:24px;padding:0;border:1px solid var(--line);border-radius:5px;background:transparent;font-size:15px;line-height:1;color:var(--ink-soft)}
+  .work-step button{display:grid;place-items:center;min-inline-size:24px;min-block-size:24px;padding:0;border:1px solid var(--line);border-radius:5px;background:transparent;font-size:15px;line-height:1;color:var(--ink-soft)}
   .work-step button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
   .work-step button:disabled{opacity:.35;cursor:default}
   .work-done{flex:none;font-style:normal;font-size:11px;color:var(--accent)}
