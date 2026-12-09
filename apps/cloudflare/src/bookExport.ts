@@ -54,7 +54,7 @@ export type ExportItem = {
 };
 
 const EXPORT_SHAPE = 3;
-const EXPORT_EDGE_SECONDS = 300;
+const EXPORT_EDGE_SECONDS = 3600;
 const BUNDLE_CONCURRENCY = 6;
 const PAGE_IMAGE_MAX = 3000;
 export const EXPORT_MAX_CROPS = 50_000;
@@ -96,6 +96,14 @@ export const bookExportCropsQuery = () => `SELECT c.id,c.kind,g.text AS char,h.t
   LEFT JOIN reviews r ON r.crop=c.id
   WHERE c.book=? AND c.kind<2
   LIMIT ${EXPORT_MAX_CROPS + 1}`;
+
+/** Narrow a 7-part `catalogueKey` (`gen:import:event:submission:undos:ledger:decision`) to the stamps
+ *  that can change `exportBook` (`gen:import:event:decision`), dropping `submission`, `undos`, and
+ *  `ledger` (exports do not read `current_claims`). */
+export function exportVersion(version: string): string {
+  const parts = version.split(':');
+  return parts.length === 7 ? `${parts[0]}:${parts[1]}:${parts[2]}:${parts[6]}` : version;
+}
 
 const exportEdge = (origin: string, key: string, format: ExportFormat, version: string) =>
   new Request(`${origin}/_book_export/v${EXPORT_SHAPE}/${encodeURIComponent(key)}?format=${format}&v=${encodeURIComponent(version)}`);
@@ -241,7 +249,7 @@ export async function exportBook(
     listBookPageOrders(env, book.key),
   ]);
   const pageOrders = pageOrderData.orders;
-  const edge = exportEdge(url.origin, key, format, `${version}:o${pageOrders.size}:${pageOrderData.maxUpdatedAt}`);
+  const edge = exportEdge(url.origin, key, format, `${exportVersion(version)}:o${pageOrders.size}:${pageOrderData.maxUpdatedAt}`);
   if (typeof caches !== 'undefined') {
     const hit = await caches.default.match(edge).catch(() => null);
     if (hit) return hit;

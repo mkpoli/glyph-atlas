@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { cropId, publicId } from '../atlas3';
 import { currentPointer } from '../atlas3Answers';
-import { bookExportCropsQuery, compareNatural, extractPageNumber } from '../bookExport';
+import { bookExportCropsQuery, compareNatural, exportVersion, extractPageNumber } from '../bookExport';
 import { booksRoute, bookSays } from './books';
 
 // The answer's pointer is held for a minute, and each setup publishes a pointer of its own.
@@ -460,5 +460,53 @@ describe('per-book index export', () => {
     const page20 = body.items.filter((it: any) => it.page_number === 20);
     expect(page20.map((it: any) => it.id)).toEqual([publicId(cropId(200, 1)), publicId(cropId(200, 0))]);
     expect(page20.map((it: any) => it.line_id)).toEqual(['c2', 'c1']);
+  });
+
+  it('narrows book export edge cache key to gen:import:event:decision and caches across submission/undo/ledger writes', async () => {
+    expect(exportVersion('1:2:3:4:5:6:7')).toBe('1:2:3:7');
+    expect(exportVersion('1:2:3:99:88:77:7')).toBe('1:2:3:7');
+    expect(exportVersion('1:2:3:4:5:6:8')).toBe('1:2:3:8');
+    expect(exportVersion('custom-key')).toBe('custom-key');
+
+    const { db, env } = setupExport();
+    const edgeStore = new Map<string, Response>();
+    const prevCaches = (globalThis as any).caches;
+    let d1Batches = 0;
+    const baseBatch = env.ATLAS.batch.bind(env.ATLAS);
+    const countedEnv = {
+      ...env,
+      ATLAS: {
+        ...env.ATLAS,
+        batch: async (list: any[]) => { d1Batches++; return baseBatch(list); },
+      },
+    } as unknown as Env;
+    (globalThis as any).caches = {
+      default: {
+        match: async (req: Request) => edgeStore.get(req.url)?.clone(),
+        put: async (req: Request, res: Response) => { edgeStore.set(req.url, res.clone()); },
+      },
+    };
+    try {
+      const url = new URL('https://glyphatlas.org/atlas/books/codh-tensho%3ATE00039/export?format=json');
+      const r1 = await booksRoute(countedEnv, url);
+      expect(r1?.status).toBe(200);
+      expect(r1?.headers.get('cache-control')).toBe('public, max-age=3600');
+      expect(d1Batches).toBe(1);
+
+      // Ledger, submission, and undo writes must NOT bust the book export edge cache.
+      db.exec(`INSERT INTO ledger_submissions VALUES('ls1','u','{}','{}','2026-12-10T00:00:00Z');
+        INSERT INTO site(key,value) VALUES('undos','1') ON CONFLICT(key) DO UPDATE SET value='2';`);
+      const r2 = await booksRoute(countedEnv, url);
+      expect(r2?.status).toBe(200);
+      expect(d1Batches).toBe(1);
+
+      // A form decision DOES invalidate the book export edge cache.
+      db.exec(`INSERT INTO form_decisions(id,at,actor,kind,family,revision,units,crops,note) VALUES('fd1','2026-12-10T00:00:00Z','u','k','f','r','[]','[]','')`);
+      const r3 = await booksRoute(countedEnv, url);
+      expect(r3?.status).toBe(200);
+      expect(d1Batches).toBe(2);
+    } finally {
+      (globalThis as any).caches = prevCaches;
+    }
   });
 });
