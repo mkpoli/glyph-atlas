@@ -30,6 +30,7 @@ import sys
 import time
 from collections import defaultdict
 from collections.abc import Collection
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -161,9 +162,14 @@ def _load_image_index() -> dict[str, str]:
     return url_to_sha
 
 
+_IMAGE_EXTS = (".jpg", ".png", ".webp", ".jpeg", ".tif", ".tiff", ".gif", ".bin")
+
+
 def _cached_by_sha(sha: str | None, img_root: Path) -> Path | None:
     if isinstance(sha, str) and len(sha) >= 2:
-        for candidate in sorted((img_root / sha[:2]).glob(f"{sha}.*")):
+        folder = img_root / sha[:2]
+        for ext in _IMAGE_EXTS:
+            candidate = folder / f"{sha}{ext}"
             if candidate.is_file():
                 return candidate
     return None
@@ -233,14 +239,18 @@ def _write_photo_packs(
         pending.clear()
 
     total = len(to_pack)
-    for i, key in enumerate(to_pack, 1):
-        raw = media.materialize(key).read_bytes()
-        if buf and len(buf) + len(raw) > PACK_LIMIT:
-            flush()
-        pending.append((key, len(buf), len(raw)))
-        buf.extend(raw)
-        if i % 500 == 0 or i == total:
-            print(f"packed {i}/{total} page photos", flush=True)
+    print(f"packing {total} new page photos ({len(already_mapped)} already mapped)", flush=True)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for i, (key, raw) in enumerate(
+            zip(to_pack, pool.map(lambda k: media.materialize(k).read_bytes(), to_pack), strict=True),
+            1,
+        ):
+            if buf and len(buf) + len(raw) > PACK_LIMIT:
+                flush()
+            pending.append((key, len(buf), len(raw)))
+            buf.extend(raw)
+            if i % 500 == 0 or i == total:
+                print(f"packed {i}/{total} page photos", flush=True)
     flush()
 
     db_path = pack_dir / "media.sqlite"
