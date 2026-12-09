@@ -4,7 +4,7 @@
  * Works across both `/books` (`page_count`, `box_count`) and `Explore`'s `WorkFilter`
  * (`count` / `total`), without requiring backend schema changes:
  * - Genres follow `roadmap.js`'s `STAGES` (`dictionaries`, `calligraphy`, `collections`,
- *   `miscellanies`, `technical`, `gazetteers`) plus `other` for uncategorized books.
+ *   `miscellanies`, `technical`, `histories`, `gazetteers`) plus `other` for uncategorized books.
  * - Trailing balanced `（…）` carries the edition/version label (e.g. `廣韻卷一　上平聲（宋乾道五年刻本，…）`).
  * - Mid-title `（…）` followed by a volume label splits directly (e.g. `類聚名義抄（観智院本）仏上`).
  * - Volumes sharing a document key prefix (e.g. `guangyun-jusong:1..5`) merge under one VERSION
@@ -551,12 +551,13 @@ const GENRE_TAG_MAP = new Map([
   ['collections', 'collections'], ['collection', 'collections'], ['literature', 'collections'],
   ['miscellanies', 'miscellanies'], ['miscellany', 'miscellanies'],
   ['technical', 'technical'], ['science', 'technical'], ['medicine', 'technical'], ['agriculture', 'technical'],
+  ['histories', 'histories'], ['history', 'histories'],
   ['gazetteers', 'gazetteers'], ['gazetteer', 'gazetteers'], ['geography', 'gazetteers'],
 ])
 
 /**
  * Resolve a book node's roadmap genre key (`dictionaries`, `calligraphy`, `collections`,
- * `miscellanies`, `technical`, `gazetteers`, or `other`).
+ * `miscellanies`, `technical`, `histories`, `gazetteers`, or `other`).
  */
 export function classifyBookGenre(bookNode) {
   // 1. Exact or prefix match against roadmap `edition.source` keys.
