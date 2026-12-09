@@ -1201,7 +1201,7 @@ def main() -> int:
                 if s >= e:
                     continue
                 slots = [
-                    tape.Slot(char=x.char if len(x.char) == 1 else None, gloss=x.gloss, entry=idx)
+                    tape.Slot(char=x.char if x.encoded and len(x.char) == 1 else None, gloss=x.gloss, entry=idx)
                     for idx, x in enumerate(stream[s:e], s)
                 ]
                 alike = apply_gloss_penalty(tape.similarity(slots, f["crops"], anchors), f.get("gloss_flags") or [])
@@ -1242,7 +1242,7 @@ def main() -> int:
             if args.mode == "sparse":
                 for j, stream_idx, sim_val in f["pairs"]:
                     entry = stream[stream_idx]
-                    slot = tape.Slot(char=entry.char if len(entry.char) == 1 else None, gloss=entry.gloss, entry=stream_idx)
+                    slot = tape.Slot(char=entry.char if entry.encoded and len(entry.char) == 1 else None, gloss=entry.gloss, entry=stream_idx)
                     score = float(sim_val)
                     prev_best = best_for_entry.get(entry.entry_id)
                     if prev_best is None or score > prev_best[0]:
