@@ -6520,6 +6520,61 @@ def test_deepseek_act_nudges_on_non_json_prose_reply(tmp_path):
     assert act.say == ("查到了！",)
 
 
+def test_read_pdf_pdftoppm_timeout_returns_graceful_result_instead_of_crashing(tmp_path, monkeypatch):
+    import subprocess
+
+    class FakeResp:
+        def __init__(self, url: str, body: bytes):
+            self._url = url
+            self._body = body
+
+        def geturl(self):
+            return self._url
+
+        def read(self, n=-1):
+            return self._body if n < 0 else self._body[:n]
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    class FakeOpener:
+        def open(self, req, timeout=25.0):
+            return FakeResp(req.full_url, b"%PDF-1.4 scanned book")
+
+    seen_cmds: list[list[str]] = []
+
+    def fake_run(cmd, **kw):
+        seen_cmds.append(list(cmd))
+        if cmd[0] == "pdfinfo":
+            return type("P", (), {"stdout": "Pages: 80\n", "returncode": 0})()
+        if cmd[0] == "pdftotext":
+            return type("P", (), {"stdout": "", "returncode": 0})()
+        if cmd[0] == "pdftoppm":
+            raise subprocess.TimeoutExpired(cmd, 35)
+        raise AssertionError(f"unexpected cmd {cmd}")
+
+    monkeypatch.setattr(fish_bot, "_assert_public_url", lambda _u: None)
+    monkeypatch.setattr(fish_bot.urllib.request, "build_opener", lambda *_a: FakeOpener())
+    monkeypatch.setattr(fish_bot.shutil, "which", lambda name: "/usr/bin/" + name if name in ("pdftotext", "pdfinfo", "pdftoppm") else None)
+    monkeypatch.setattr(fish_bot.subprocess, "run", fake_run)
+
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    lookup = fish_bot.Lookup(FakeGemini(), None, store, owner="mkpoli")
+    res = lookup.run("read_pdf", {"source": "https://example.org/songyang.pdf", "render_page": 3})
+    assert "error" not in res
+    assert res["pages"] == 80
+    assert res["scanned"] is True
+    assert res["rendered_page"] == 3
+    assert res["rendered_posted"] is False
+    assert "timed out" in res["render_error"]
+    ppm_cmd = next(c for c in seen_cmds if c[0] == "pdftoppm")
+    assert "-scale-to" in ppm_cmd and "1600" in ppm_cmd
+
+
+
 
 
 

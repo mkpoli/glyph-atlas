@@ -6115,7 +6115,7 @@ class Lookup:
             if self.on_slow is not None and (name in SLOW_ACK_TOOLS or name.startswith("rare_")):
                 self.on_slow(name)
             result = self._compendium(name.removeprefix("rare_"), args) if name.startswith("rare_") else self._run(name, args)
-        except (ModelError, GitHubError, MatrixError, CompendiumError, TypeError, ValueError, KeyError, binascii.Error) as error:
+        except (ModelError, GitHubError, MatrixError, CompendiumError, subprocess.TimeoutExpired, OSError, TypeError, ValueError, KeyError, binascii.Error) as error:
             log.info("lookup %s failed: %s", name, error)
             return {"error": str(error)[:300]}
         log.info("lookup %s", name)
@@ -6525,66 +6525,86 @@ class Lookup:
             page_count = 0
             title = ""
             if shutil.which("pdfinfo"):
-                info = subprocess.run(["pdfinfo", str(pdf_path)], capture_output=True, text=True, timeout=15, check=False)
-                for line in info.stdout.splitlines():
-                    if line.startswith("Pages:"):
-                        with contextlib.suppress(ValueError):
-                            page_count = int(line.split(":", 1)[1].strip())
-                    elif line.startswith("Title:"):
-                        title = line.split(":", 1)[1].strip()
+                with contextlib.suppress(subprocess.TimeoutExpired, OSError):
+                    info = subprocess.run(["pdfinfo", str(pdf_path)], capture_output=True, text=True, timeout=15, check=False)
+                    for line in info.stdout.splitlines():
+                        if line.startswith("Pages:"):
+                            with contextlib.suppress(ValueError):
+                                page_count = int(line.split(":", 1)[1].strip())
+                        elif line.startswith("Title:"):
+                            title = line.split(":", 1)[1].strip()
 
             out: dict[str, Any] = {"source": source, "url": resolved, "pages": page_count, "size_bytes": len(data)}
             if title:
                 out["title"] = title
 
             if query:
-                proc = subprocess.run(["pdftotext", str(pdf_path), "-"], capture_output=True, text=True, timeout=25, check=False)
-                all_pages = proc.stdout.split("\f")
-                qfold = _fold_cjk(query)
-                matches: list[dict[str, Any]] = []
-                for idx, page_text in enumerate(all_pages, 1):
-                    if not page_text.strip():
-                        continue
-                    folded = _fold_cjk(page_text)
-                    pos = folded.find(qfold)
-                    if pos >= 0:
-                        snippet = re.sub(r"\s+", " ", page_text[max(0, pos - 60):pos + len(query) + 100]).strip()
-                        matches.append({"page": idx, "snippet": snippet})
-                        if len(matches) >= 15:
-                            break
-                out["query"] = query
-                out["matches"] = matches
-                if not matches and not any(p.strip() for p in all_pages):
-                    out["scanned"] = True
-                    out["note"] = "This PDF has no embedded text layer (scanned images); use render_page to inspect a page."
+                try:
+                    proc = subprocess.run(["pdftotext", str(pdf_path), "-"], capture_output=True, text=True, timeout=30, check=False)
+                except (subprocess.TimeoutExpired, OSError):
+                    out["query"] = query
+                    out["matches"] = []
+                    out["note"] = "Text extraction timed out on this large PDF."
+                else:
+                    all_pages = proc.stdout.split("\f")
+                    qfold = _fold_cjk(query)
+                    matches: list[dict[str, Any]] = []
+                    for idx, page_text in enumerate(all_pages, 1):
+                        if not page_text.strip():
+                            continue
+                        folded = _fold_cjk(page_text)
+                        pos = folded.find(qfold)
+                        if pos >= 0:
+                            snippet = re.sub(r"\s+", " ", page_text[max(0, pos - 60):pos + len(query) + 100]).strip()
+                            matches.append({"page": idx, "snippet": snippet})
+                            if len(matches) >= 15:
+                                break
+                    out["query"] = query
+                    out["matches"] = matches
+                    if not matches and not any(p.strip() for p in all_pages):
+                        out["scanned"] = True
+                        out["note"] = "This PDF has no embedded text layer (scanned images); use render_page to inspect a page."
             else:
                 start, end = _parse_page_range(pages, page_count)
-                proc = subprocess.run(
-                    ["pdftotext", "-f", str(start), "-l", str(end), str(pdf_path), "-"],
-                    capture_output=True, text=True, timeout=20, check=False,
-                )
-                extracted = proc.stdout.strip()
                 out["range"] = f"{start}-{end}" if start != end else str(start)
-                out["text"] = extracted[:MAX_TOOL_RESULT - 600]
-                out["cut"] = len(extracted) > MAX_TOOL_RESULT - 600
-                if not extracted:
-                    out["scanned"] = True
-                    out["note"] = "No text extracted on these pages (likely scanned images); call read_pdf with render_page to view a page."
+                try:
+                    proc = subprocess.run(
+                        ["pdftotext", "-f", str(start), "-l", str(end), str(pdf_path), "-"],
+                        capture_output=True, text=True, timeout=25, check=False,
+                    )
+                except (subprocess.TimeoutExpired, OSError):
+                    out["text"] = ""
+                    out["cut"] = False
+                    out["note"] = "Text extraction timed out on these pages."
+                else:
+                    extracted = proc.stdout.strip()
+                    out["text"] = extracted[:MAX_TOOL_RESULT - 600]
+                    out["cut"] = len(extracted) > MAX_TOOL_RESULT - 600
+                    if not extracted:
+                        out["scanned"] = True
+                        out["note"] = "No text extracted on these pages (likely scanned images); call read_pdf with render_page to view a page."
 
             if render_page is not None and shutil.which("pdftoppm"):
                 target_p = max(1, min(page_count or render_page, render_page))
                 png_prefix = Path(tmp_dir) / "page"
-                subprocess.run(
-                    ["pdftoppm", "-png", "-r", "150", "-f", str(target_p), "-l", str(target_p), "-singlefile", str(pdf_path), str(png_prefix)],
-                    capture_output=True, timeout=20, check=False,
-                )
-                png_file = Path(f"{png_prefix}.png")
-                if png_file.is_file():
-                    png_bytes = png_file.read_bytes()
-                    dims = _image_dimensions(png_bytes) or (1200, 1600)
-                    self.pending_images.append((png_bytes, "image/png", f"pdf-page-{target_p}.png", dims[0], dims[1]))
+                try:
+                    subprocess.run(
+                        ["pdftoppm", "-png", "-r", "96", "-scale-to", "1600",
+                         "-f", str(target_p), "-l", str(target_p), "-singlefile", str(pdf_path), str(png_prefix)],
+                        capture_output=True, timeout=35, check=False,
+                    )
+                except (subprocess.TimeoutExpired, OSError):
                     out["rendered_page"] = target_p
-                    out["rendered_posted"] = True
+                    out["rendered_posted"] = False
+                    out["render_error"] = f"Rendering page {target_p} timed out (very large high-resolution scan)."
+                else:
+                    png_file = Path(f"{png_prefix}.png")
+                    if png_file.is_file():
+                        png_bytes = png_file.read_bytes()
+                        dims = _image_dimensions(png_bytes) or (1200, 1600)
+                        self.pending_images.append((png_bytes, "image/png", f"pdf-page-{target_p}.png", dims[0], dims[1]))
+                        out["rendered_page"] = target_p
+                        out["rendered_posted"] = True
             return out
 
     def _render_diagram(self, mermaid: str, *, title: str = "", dark: bool = False) -> dict[str, Any]:
