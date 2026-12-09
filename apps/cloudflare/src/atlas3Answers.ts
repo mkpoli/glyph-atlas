@@ -157,17 +157,34 @@ export async function tallyDeltas(env: Env, pub: string, through: number, stamps
  *  flag (`quiz` 0). */
 export type Facet = { char: number; book: number; production: number; category: number | null; priority: number | null;
   state: number; quiz: number; style: StyleGroup | null; n: number };
-const parsedFacets = new WeakMap<object, { cells: Facet[]; missing: number[] }>();
-function baseFacets(body: Json): { cells: Facet[]; missing: number[] } {
+export type FacetMeta = {
+  productions: Set<number>;
+  states: Set<number>;
+  categories: Set<number>;
+  priorities: number[];
+  hasStyles: boolean;
+};
+
+const parsedFacets = new WeakMap<object, { cells: Facet[]; missing: number[]; meta: FacetMeta }>();
+function baseFacets(body: Json): { cells: Facet[]; missing: number[]; meta: FacetMeta } {
   let cached = parsedFacets.get(body);
   if (!cached) {
     const base = knownChars(body.chars);
     const missing = new Set<number>();
+    const productions = new Set<number>(), states = new Set<number>(), categories = new Set<number>(), prioritySet = new Set([0, 1, 2]);
+    let hasStyles = true;
     const cells: Facet[] = (body.cells as number[][]).map(([char, book, production, category, priority, state, quiz, n, styleGroup]) => {
       if (char !== -1 && !base.has(char)) missing.add(char);
-      return { char, book, production, category, priority, state, quiz, style: styleGroup !== undefined ? STYLE_NAMES[styleGroup] ?? null : null, n };
+      productions.add(production);
+      states.add(state);
+      if (category !== null && category !== -1) categories.add(category);
+      if (priority !== null) prioritySet.add(priority);
+      const style = styleGroup !== undefined ? STYLE_NAMES[styleGroup] ?? null : null;
+      if (style === null) hasStyles = false;
+      return { char, book, production, category, priority, state, quiz, style, n };
     });
-    cached = { cells, missing: [...missing] };
+    const priorities = [...prioritySet].sort((a, b) => a - b);
+    cached = { cells, missing: [...missing], meta: { productions, states, categories, priorities, hasStyles } };
     parsedFacets.set(body, cached);
   }
   return cached;
@@ -209,23 +226,35 @@ function baseFiled(body: Json): { cells: FiledCell[]; missing: number[] } {
  *  with the characters they name, as they stand now. `stamps` is the catalogue key the deltas are held by.
  *  With `timing`, the pointer, the answer, the deltas, the codes and the characters are timed, and the
  *  deltas and the characters the answer does not name are counted. */
-export async function collectedCounts(env: Env, stamps: string, timing?: Timing): Promise<{ pub: string; cells: Facet[]; chars: Map<number, CharInfo> }> {
+export async function collectedCounts(env: Env, stamps: string, timing?: Timing): Promise<{ pub: string; cells: Facet[]; chars: Map<number, CharInfo>; meta: FacetMeta }> {
   const timed = <T>(name: string, work: Promise<T>) => timing ? timing.beside(name, work) : work;
   const { pub, through_gen } = await timed('pointer', currentPointer(env));
   const [body, deltas, names] = await Promise.all([timed('facets-answer', answer(env, pub, 'facets.json.gz')),
     timed('deltas', tallyDeltas(env, pub, through_gen, stamps)), timed('codes', codeNames(env))]);
   timing?.note('deltas-read', `rows ${deltas.length}`);
-  const { cells: baseCells, missing } = baseFacets(body);
+  const { cells: baseCells, missing, meta: baseMeta } = baseFacets(body);
   const collected = deltas.filter(d => d.kind === 0);
   const chars = await timed('chars', charsFor(env, body.chars, missing, collected.map(d => d.char)));
-  if (!collected.length) return { pub, cells: baseCells, chars };
+  if (!collected.length) return { pub, cells: baseCells, chars, meta: baseMeta };
   const categories = new Map([...names].filter(([key]) => key.startsWith('category:')).map(([key, name]) => [name, Number(key.slice(9))]));
   const cells = baseCells.slice();
+  let extraProds: Set<number> | null = null, extraStates: Set<number> | null = null, extraCats: Set<number> | null = null;
+  let hasStyles = baseMeta.hasStyles;
   for (const { kind: _, filed: __, style, ...d } of collected) {
     const text = chars.get(d.char)?.text;
-    cells.push({ ...d, style: groupOf(style === -1 ? null : style), category: text ? categories.get(categoryOf(text)) ?? null : null, priority: null });
+    const cat = text ? categories.get(categoryOf(text)) ?? null : null;
+    const styleGroup = groupOf(style === -1 ? null : style);
+    if (!baseMeta.productions.has(d.production)) (extraProds ??= new Set(baseMeta.productions)).add(d.production);
+    if (!baseMeta.states.has(d.state)) (extraStates ??= new Set(baseMeta.states)).add(d.state);
+    if (cat !== null && cat !== -1 && !baseMeta.categories.has(cat)) (extraCats ??= new Set(baseMeta.categories)).add(cat);
+    if (styleGroup === null) hasStyles = false;
+    cells.push({ ...d, style: styleGroup, category: cat, priority: null });
   }
-  return { pub, cells, chars };
+  const meta: FacetMeta = extraProds || extraStates || extraCats || hasStyles !== baseMeta.hasStyles
+    ? { productions: extraProds ?? baseMeta.productions, states: extraStates ?? baseMeta.states,
+      categories: extraCats ?? baseMeta.categories, priorities: baseMeta.priorities, hasStyles }
+    : baseMeta;
+  return { pub, cells, chars, meta };
 }
 
 /** A corpus glyph count: character, production (-1 unknown), state code, withheld flag and style group. */

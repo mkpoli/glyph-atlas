@@ -167,8 +167,8 @@
     if (maxDepth < 1e-6) maxDepth = 1
 
     const rowH = leaves.length > 25 ? 20 : 32
-    const padL = 20, padR = 250, padT = 18, padB = 26
-    const plotW = Math.max(220, width - padL - padR)
+    const padL = 20, padR = 300, padT = 18, padB = 26
+    const plotW = Math.max(200, width - padL - padR)
     const height = padT + padB + Math.max(1, leaves.length - 1) * rowH + 18
     const sx = x => padL + (x / maxDepth) * plotW
     const sy = y => padT + y * rowH
@@ -207,9 +207,13 @@
   const workTreeLayout = $derived(
     layoutPhylogram(
       activeTree,
-      id => edMap[id]?.label ?? id,
+      id => {
+        const e = edMap[id]
+        if (!e) return id
+        return e.witness_label ? `${e.label} (${e.witness_label})` : e.label
+      },
       id => FAMILY_COLOR[edMap[id]?.family] ?? 'var(--accent)',
-      640,
+      680,
     ),
   )
 
@@ -367,6 +371,11 @@
         </div>
 
         <div class="concordance-bar">
+          {#if workTreeAlgo === 'nj' && wLex.outgroup}
+            <span class="pill-tag pos">
+              定根: <strong>{edMap[wLex.outgroup]?.label}</strong> ({wLex.outgroup_label})
+            </span>
+          {/if}
           <span>
             <strong>文本系譜 vs. 版刻系譜 (Mantel):</strong>
             <span
@@ -613,11 +622,13 @@
             <thead>
               <tr>
                 <th>Edition</th>
+                <th>Witness</th>
                 <th class="num">Vols</th>
                 <th class="num">Pages</th>
                 <th class="num">Headwords/p</th>
                 <th class="num">Lines/p</th>
                 <th class="num">Unique Chars</th>
+                <th>Coverage</th>
                 <th class="num">Edition-Only</th>
                 <th>Sample Exclusive Headwords</th>
               </tr>
@@ -627,16 +638,25 @@
                 {@const e = edMap[id]}
                 {@const u = wLex.unique_per_edition[id]}
                 {@const lay = wStr.layout[id] ?? {}}
+                {@const pct = Math.round((e.coverage_pct ?? 0) * 100)}
                 <tr>
                   <td>
                     <strong>#{i + 1} {e.label}</strong>
                     <div class="sub-id">{e.id}{e.holder ? ` · ${e.holder}` : ''}</div>
                   </td>
+                  <td class="witness-cell">{e.witness_label || '—'}</td>
                   <td class="num">{e.volumes}</td>
                   <td class="num">{formatNumber(lay.pages ?? 0)}</td>
                   <td class="num">{lay.median_headwords_per_page ?? '—'}</td>
                   <td class="num">{lay.median_lines_per_page ?? '—'}</td>
                   <td class="num">{formatNumber(e.unique_chars)}</td>
+                  <td>
+                    <div class="cov-cell" title={`${formatNumber(e.unique_chars)} / ${formatNumber(workMap[wLex.work_id]?.unique_chars ?? 0)} work-union headwords`}>
+                      <span class="cov-bar"><span class="cov-fill" class:low={e.low_coverage} style:width={`${pct}%`}></span></span>
+                      <span class="cov-pct">{pct}%</span>
+                      {#if e.low_coverage}<span class="cov-warn">partial</span>{/if}
+                    </div>
+                  </td>
                   <td class="num">{formatNumber(u.count)}</td>
                   <td class="char-strip">{u.sample.slice(0, 12).join('')}</td>
                 </tr>
@@ -1084,4 +1104,11 @@
   .ed-table tbody tr:last-child td { border-bottom: 0; }
   .ed-table th.num, .ed-table td.num { font-family: var(--ga-font-mono); text-align: right; }
   .sub-id { font-size: var(--ga-text-sm); color: var(--muted); }
+  .witness-cell { font-family: var(--ga-font-mono); font-size: var(--ga-text-sm); color: var(--muted); white-space: nowrap; }
+  .cov-cell { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .cov-bar { width: 56px; height: 6px; border-radius: var(--ga-radius-full); background: var(--surface-sunken); overflow: hidden; display: inline-block; }
+  .cov-fill { display: block; height: 100%; background: var(--accent); border-radius: var(--ga-radius-full); }
+  .cov-fill.low { background: var(--uncertain); }
+  .cov-pct { font-family: var(--ga-font-mono); font-size: var(--ga-text-sm); }
+  .cov-warn { font-family: var(--ga-font-mono); font-size: var(--ga-text-2xs); padding: 1px 5px; border-radius: var(--ga-radius-xs); background: var(--uncertain-light); color: var(--uncertain); }
 </style>

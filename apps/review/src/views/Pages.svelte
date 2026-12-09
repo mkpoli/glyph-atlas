@@ -4,7 +4,7 @@
   import SourceCredit from '../components/SourceCredit.svelte'
   import CopyValue from '../components/CopyValue.svelte'
   import { viewerLinks } from '../lib/iiifViewers.js'
-  import { pageRecord, drawBox } from '../lib/pages.js'
+  import { pageRecord, drawBox, updateManualBox } from '../lib/pages.js'
   import { character as fetchCharacter, cropPixels, request } from '../lib/client.js'
   import {
     buildBatchRequest,
@@ -29,34 +29,42 @@
   let pageImg = $state(null)
   let stage = $state(null), list = $state(null), scale = $state(1), tx = $state(0), ty = $state(0), fitted = 1
   let drawing = $state(false), draft = $state(null), busy = $state(false), open = $state(null)
-  let editing = $state(false), selectedId = $state(null), edits = $state({}), saveProgress = $state(null)
+  let editing = $state(false), adding = $state(false), selectedId = $state(null), edits = $state({}), newBoxes = $state([]), saveProgress = $state(null)
   let drag = null, closed = false, generation = 0
   const MIN_BOX = 3
 
-  const unitById = id => data?.units?.find(u => u.id === id) ?? null
-  const effectiveBox = unit => (unit ? (edits[unit.id]?.box ?? unit.box) : null)
-  const effectiveChar = unit => (unit ? (edits[unit.id]?.character ?? unit.character ?? '') : '')
-  const isEdited = unit => Boolean(unit && editHasChanges(unit, edits[unit.id]))
-  const dirtyEntries = $derived(
-    data ? data.units.filter(u => editHasChanges(u, edits[u.id])).map(u => ({ unit: u, edit: edits[u.id] })) : []
-  )
+  const allUnits = $derived([...(data?.units ?? []), ...newBoxes])
+  const unitById = id => allUnits.find(u => u.id === id) ?? null
+  const isManualCrop = unit => Boolean(unit && (unit.isNew || String(unit.id).startsWith('mc:')))
+  const effectiveBox = unit => (unit ? (unit.isNew ? unit.box : (edits[unit.id]?.box ?? unit.box)) : null)
+  const effectiveChar = unit => (unit ? (unit.isNew ? (unit.character ?? '') : (edits[unit.id]?.character ?? unit.character ?? '')) : '')
+  const isEdited = unit => Boolean(unit && (unit.isNew || editHasChanges(unit, edits[unit.id])))
+  const dirtyEntries = $derived([
+    ...(data ? data.units.filter(u => editHasChanges(u, edits[u.id])).map(u => ({ unit: u, edit: edits[u.id] })) : []),
+    ...newBoxes.map(u => ({ unit: u, edit: { box: u.box, character: u.character } })),
+  ])
   const dirtyCount = $derived(dirtyEntries.length)
   const selectedUnit = $derived(editing && selectedId ? unitById(selectedId) : null)
   const selectedBox = $derived(selectedUnit ? effectiveBox(selectedUnit) : null)
 
   function toggleEditing() {
-    if (!data?.units?.length) return
+    if (!data) return
     editing = !editing
     if (editing) {
       drawing = false
       if (!selectedId && focus && unitById(focus)) selectedId = focus
     } else {
+      adding = false
       selectedId = null
     }
   }
 
   function updateEdit(unit, patch) {
-    const prev = edits[unit.id] ?? { box: unit.box ? { ...unit.box } : null, character: unit.character ?? '', badCrop: false }
+    if (unit.isNew) {
+      newBoxes = newBoxes.map(b => (b.id === unit.id ? { ...b, ...patch } : b))
+      return
+    }
+    const prev = edits[unit.id] ?? { box: unit.box ? { ...unit.box } : null, character: unit.character ?? '', badCrop: false, retire: false }
     const next = { ...prev, ...patch }
     const copy = { ...edits }
     if (editHasChanges(unit, next)) copy[unit.id] = next
@@ -65,7 +73,13 @@
   }
 
   function resetUnit(unit) {
-    if (!unit || !edits[unit.id]) return
+    if (!unit) return
+    if (unit.isNew) {
+      newBoxes = newBoxes.filter(b => b.id !== unit.id)
+      if (selectedId === unit.id) selectedId = null
+      return
+    }
+    if (!edits[unit.id]) return
     const copy = { ...edits }
     delete copy[unit.id]
     edits = copy
@@ -73,6 +87,9 @@
 
   function discardBatch() {
     edits = {}
+    newBoxes = []
+    adding = false
+    if (selectedId && String(selectedId).startsWith('new:')) selectedId = null
     error = ''
   }
 
@@ -86,15 +103,37 @@
     const failed = []
     for (const { unit, edit } of items) {
       try {
-        const detail = await fetchCharacter(unit.id)
-        const req = buildBatchRequest(detail, edit, cropPixels(detail))
-        if (req) {
-          await request(req.route, req.payload)
+        if (unit.isNew) {
+          await drawBox(data.id, {
+            box: unit.box,
+            character: (unit.character ?? '').trim() || null,
+            document_id: data.document_id ?? null,
+            idempotency_key: unit.idemKey,
+          })
           saved++
+          newBoxes = newBoxes.filter(b => b.id !== unit.id)
+          if (selectedId === unit.id) selectedId = null
+        } else if (String(unit.id).startsWith('mc:')) {
+          await updateManualBox(data.id, unit.id, {
+            box: edit.box ?? unit.box,
+            character: (edit.character ?? unit.character ?? '').trim() || null,
+            ...(edit.retire ? { active: false } : {}),
+          })
+          saved++
+          const copy = { ...edits }
+          delete copy[unit.id]
+          edits = copy
+        } else {
+          const detail = await fetchCharacter(unit.id)
+          const req = buildBatchRequest(detail, edit, cropPixels(detail))
+          if (req) {
+            await request(req.route, req.payload)
+            saved++
+          }
+          const copy = { ...edits }
+          delete copy[unit.id]
+          edits = copy
         }
-        const copy = { ...edits }
-        delete copy[unit.id]
-        edits = copy
       } catch (e) {
         failed.push(`${unitLabel(unit)}: ${e.message}`)
       }
@@ -171,6 +210,12 @@
   function down(e) {
     if (e.button !== 0 || !data || busy) return
     stage.setPointerCapture(e.pointerId)
+    if (editing && adding) {
+      const start = point(e)
+      drag = { kind: 'add-new', start }
+      draft = rectangle(start, start)
+      return
+    }
     if (editing) {
       const handle = e.target?.dataset?.handle
       if (handle && selectedUnit && selectedBox) {
@@ -202,7 +247,7 @@
       updateEdit(drag.unit, { box: next })
       return
     }
-    if (drag.kind === 'draw') { draft = rectangle(drag.start, point(e)); return }
+    if (drag.kind === 'draw' || drag.kind === 'add-new') { draft = rectangle(drag.start, point(e)); return }
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y
     if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true
     tx = drag.tx + dx; ty = drag.ty + dy
@@ -212,6 +257,16 @@
     drag = null
     if (!finished) return
     if (finished.kind === 'resize' || finished.kind === 'move') return
+    if (finished.kind === 'add-new') {
+      const box = draft
+      draft = null
+      if (!box || box.w < MIN_BOX || box.h < MIN_BOX) return
+      const id = `new:${crypto.randomUUID()}`
+      newBoxes = [...newBoxes, { id, idemKey: crypto.randomUUID(), box, character: '', manual: true, isNew: true }]
+      selectedId = id
+      adding = false
+      return
+    }
     if (finished.kind === 'pan') {
       // A click on a box without a drag selects it in batch edit mode, or opens its inspector.
       const id = !finished.moved && finished.target?.dataset?.unit
@@ -229,9 +284,12 @@
     if (!box || box.w < MIN_BOX || box.h < MIN_BOX) return
     busy = true
     try {
-      const result = await drawBox(data.id, { box, idempotency_key: crypto.randomUUID() })
+      const result = await drawBox(data.id, { box, document_id: data.document_id ?? null, idempotency_key: crypto.randomUUID() })
       await loadPage(data.id, { keepView: true })
-      open = result.item
+      if (result.item) {
+        editing = true
+        selectedId = result.item.id
+      }
     } catch (e) { error = e.message }
     finally { busy = false }
   }
@@ -265,8 +323,9 @@
   }
   function keys(e) {
     if (!data || open || e.target.closest?.('input,textarea,select,dialog')) return
-    if (e.key === 'e' || e.key === 'E') { if (data.units?.length) { toggleEditing(); e.preventDefault() } }
-    else if (e.key === 'd' || e.key === 'D') { if (data.drawable) { drawing = !drawing; if (drawing) editing = false; e.preventDefault() } }
+    if (e.key === 'e' || e.key === 'E') { toggleEditing(); e.preventDefault() }
+    else if ((e.key === 'a' || e.key === 'A') && editing) { adding = !adding; e.preventDefault() }
+    else if (e.key === 'd' || e.key === 'D') { if (data.drawable) { drawing = !drawing; if (drawing) { editing = false; adding = false } e.preventDefault() } }
     else if (editing && selectedUnit && selectedBox && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
       const step = e.shiftKey ? 10 : 2
       const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0
@@ -278,7 +337,8 @@
     else if (e.key === '-') { zoomCentre(0.8); e.preventDefault() }
     else if (e.key === '0') { fit(); e.preventDefault() }
     else if (e.key === 'Escape') {
-      if (drag?.kind === 'draw') { drag = null; draft = null }
+      if (drag?.kind === 'draw' || drag?.kind === 'add-new') { drag = null; draft = null }
+      else if (adding) adding = false
       else if (selectedId) selectedId = null
       else if (editing && dirtyCount === 0) editing = false
     }
@@ -296,10 +356,10 @@
     closed = false
     if (id && initial?.id === id) {
       generation++
-      data = initial; drawing = false; editing = false; selectedId = null; edits = {}; thumbsReady = !initial.image_url
+      data = initial; drawing = false; editing = false; adding = false; selectedId = null; edits = {}; newBoxes = []; thumbsReady = !initial.image_url
       tick().then(() => { if (!closed) { fit(); centreFocus() } })
     } else if (id) {
-      data = null; drawing = false; editing = false; selectedId = null; edits = {}; thumbsReady = false; loadPage(id)
+      data = null; drawing = false; editing = false; adding = false; selectedId = null; edits = {}; newBoxes = []; thumbsReady = false; loadPage(id)
     }
   })
   // If the main page photo is already cached/loaded on hydrate, or stalled on an external IIIF server,
@@ -342,9 +402,12 @@
       <a class="quiet-link" href={data.document_id ? localize('/books/' + encodeURIComponent(data.document_id)) : localize('/books')}>← {t('books.back')}</a>
       <strong class="page-title">{data.document_title ?? data.document_id} · {t('pages.pageNumber', { number: data.seq + 1 })}</strong>
       <span class="toolbar-space"></span>
-      {#if data.units?.length}
-        <button class="draw-toggle" class:active={editing} aria-pressed={editing} onclick={toggleEditing}>
-          {editing ? t('pages.batch.on') : t('pages.batch.off')} <kbd>E</kbd>
+      <button class="draw-toggle" class:active={editing} aria-pressed={editing} onclick={toggleEditing}>
+        {editing ? t('pages.batch.on') : t('pages.batch.off')} <kbd>E</kbd>
+      </button>
+      {#if editing}
+        <button class="draw-toggle" class:active={adding} aria-pressed={adding} onclick={() => adding = !adding}>
+          {adding ? t('pages.batch.adding') : t('pages.batch.add')} <kbd>A</kbd>
         </button>
       {/if}
       {#if editing && dirtyCount > 0}
@@ -353,8 +416,8 @@
         </button>
         <button class="batch-discard" disabled={busy} onclick={discardBatch}>{t('pages.batch.discard')}</button>
       {/if}
-      {#if data.drawable}
-        <button class="draw-toggle" class:active={drawing} aria-pressed={drawing} onclick={() => { drawing = !drawing; if (drawing) editing = false }}
+      {#if data.drawable && !editing}
+        <button class="draw-toggle" class:active={drawing} aria-pressed={drawing} onclick={() => { drawing = !drawing; if (drawing) { editing = false; adding = false } }}
                 title={t('pages.draw.hint')}>{drawing ? t('pages.draw.on') : t('pages.draw.off')} <kbd>D</kbd></button>
       {/if}
       <div class="zoom-controls">
@@ -377,13 +440,13 @@
   {#if data}
     <div class="page-workspace">
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="page-stage" class:drawing={drawing && data.drawable} bind:this={stage}
+      <div class="page-stage" class:drawing={(drawing && data.drawable) || (editing && adding)} bind:this={stage}
            onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={() => { drag = null; draft = null }}>
         <!-- A page with no photo is a blank sheet of its size, its boxes where they stand on it. -->
         <div class="page-sheet" class:blank={!data.image_url} style="width:{data.width}px;height:{data.height}px;transform:translate({tx}px,{ty}px) scale({scale})">
           {#if data.image_url}<img bind:this={pageImg} src={data.image_url} alt={t('pages.photoAlt', { number: data.seq + 1 })} draggable="false" fetchpriority="high" decoding="async" onload={() => thumbsReady = true} onerror={() => thumbsReady = true} />{/if}
           <svg viewBox="0 0 {data.width} {data.height}" aria-hidden="true">
-            {#each data.units as unit (unit.id)}
+            {#each allUnits as unit (unit.id)}
               {@const box = effectiveBox(unit)}
               {#if box}
                 <rect data-unit={unit.id} class="unit-box"
@@ -392,7 +455,7 @@
                       class:unidentified={!effectiveChar(unit)}
                       class:focused={unit.id === focus}
                       class:edited={isEdited(unit)}
-                      class:bad-crop={Boolean(edits[unit.id]?.badCrop)}
+                      class:bad-crop={Boolean(edits[unit.id]?.badCrop || edits[unit.id]?.retire)}
                       class:selected={editing && unit.id === selectedId}
                       x={box.x} y={box.y} width={box.w} height={box.h} vector-effect="non-scaling-stroke" />
               {/if}
@@ -411,7 +474,7 @@
         {#if busy}<p class="stage-status" role="status">{saveProgress ? t('pages.batch.saving', saveProgress) : t('common.saving')}</p>{/if}
       </div>
       <aside class="page-boxes" bind:this={list}>
-        <h2>{t('pages.boxes.count', { count: data.units.length })}{#if proposedCount}<span class="proposed-count">{t('pages.boxes.proposed', { count: proposedCount })}</span>{/if}</h2>
+        <h2>{t('pages.boxes.count', { count: allUnits.length })}{#if proposedCount}<span class="proposed-count">{t('pages.boxes.proposed', { count: proposedCount })}</span>{/if}</h2>
         {#if editing && selectedUnit && selectedBox}
           <div class="batch-panel">
             <label class="batch-field">
@@ -421,29 +484,38 @@
             </label>
             <div class="batch-coords">{selectedBox.x}, {selectedBox.y} · {selectedBox.w}×{selectedBox.h}</div>
             <div class="batch-actions">
-              <button class="batch-flag" class:active={Boolean(edits[selectedUnit.id]?.badCrop)}
-                      aria-pressed={Boolean(edits[selectedUnit.id]?.badCrop)}
-                      onclick={() => updateEdit(selectedUnit, { badCrop: !edits[selectedUnit.id]?.badCrop })}>
-                {t('pages.batch.badCrop')}
-              </button>
-              <button class="batch-reset" disabled={!isEdited(selectedUnit)} onclick={() => resetUnit(selectedUnit)}>
-                {t('pages.batch.reset')}
-              </button>
+              {#if isManualCrop(selectedUnit)}
+                <button class="batch-flag" class:active={Boolean(edits[selectedUnit.id]?.retire)}
+                        onclick={() => selectedUnit.isNew ? resetUnit(selectedUnit) : updateEdit(selectedUnit, { retire: !edits[selectedUnit.id]?.retire })}>
+                  {t('pages.batch.delete')}
+                </button>
+              {:else}
+                <button class="batch-flag" class:active={Boolean(edits[selectedUnit.id]?.badCrop)}
+                        aria-pressed={Boolean(edits[selectedUnit.id]?.badCrop)}
+                        onclick={() => updateEdit(selectedUnit, { badCrop: !edits[selectedUnit.id]?.badCrop })}>
+                  {t('pages.batch.badCrop')}
+                </button>
+              {/if}
+              {#if !selectedUnit.isNew}
+                <button class="batch-reset" disabled={!isEdited(selectedUnit)} onclick={() => resetUnit(selectedUnit)}>
+                  {t('pages.batch.reset')}
+                </button>
+              {/if}
             </div>
           </div>
         {/if}
-        {#if data.drawable}<p class="page-note">{t('pages.draw.hint')}</p>{/if}
-        {#if data.units.length}
+        {#if data.drawable && !editing}<p class="page-note">{t('pages.draw.hint')}</p>{/if}
+        {#if allUnits.length}
           <ul>
-            {#each data.units as unit (unit.id)}
+            {#each allUnits as unit (unit.id)}
               <li><button onclick={() => choose(unit)}
                           class:manual={onPage(unit) && !unit.proposed}
                           class:proposed={unit.proposed}
                           class:focused={unit.id === focus || (editing && unit.id === selectedId)}
                           class:edited={isEdited(unit)}>
-                <span class="box-glyph" style:background={unit.tone ?? undefined}>{#if unit.image && thumbsReady}<img src={unit.image} alt="" loading="lazy" decoding="async" fetchpriority="low" />{:else if !unit.image && unit.character}<ReferenceGlyph char={unit.character} code_point={unit.code_point ?? ''} size="sm" />{:else if !unit.image}<span class="box-none">?</span>{/if}</span>
-                <span class="box-name">{edits[unit.id]?.character?.trim() || unitLabel(unit)}</span>
-                <small>{isEdited(unit) ? t('pages.batch.modified') : origin(unit)}</small>
+                <span class="box-glyph" style:background={unit.tone ?? undefined}>{#if unit.image && thumbsReady}<img src={unit.image} alt="" loading="lazy" decoding="async" fetchpriority="low" />{:else if !unit.image && effectiveChar(unit)}<ReferenceGlyph char={effectiveChar(unit)} code_point={unit.code_point ?? ''} size="sm" />{:else if !unit.image}<span class="box-none">?</span>{/if}</span>
+                <span class="box-name">{effectiveChar(unit) || unitLabel(unit)}</span>
+                <small>{unit.isNew ? t('pages.batch.new') : isEdited(unit) ? t('pages.batch.modified') : origin(unit)}</small>
               </button></li>
             {/each}
           </ul>

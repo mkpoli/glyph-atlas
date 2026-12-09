@@ -4,7 +4,7 @@
  * Works across both `/books` (`page_count`, `box_count`) and `Explore`'s `WorkFilter`
  * (`count` / `total`), without requiring backend schema changes:
  * - Genres follow `roadmap.js`'s `STAGES` (`dictionaries`, `calligraphy`, `collections`,
- *   `miscellanies`, `technical`, `gazetteers`) plus `other` for uncategorized books.
+ *   `miscellanies`, `technical`, `histories`, `gazetteers`) plus `other` for uncategorized books.
  * - Trailing balanced `（…）` carries the edition/version label (e.g. `廣韻卷一　上平聲（宋乾道五年刻本，…）`).
  * - Mid-title `（…）` followed by a volume label splits directly (e.g. `類聚名義抄（観智院本）仏上`).
  * - Volumes sharing a document key prefix (e.g. `guangyun-jusong:1..5`) merge under one VERSION
@@ -373,6 +373,37 @@ export function bookFilterKey(book, uniquePrefixes = null) {
   return null
 }
 
+/**
+ * How far review of one work has come, from the per-state counts a gallery summary gives each work:
+ * crops reviewed (confirmed, reported or marked hard) and crops still left (pending, seen or skipped).
+ * Corpus glyphs add to a work's total but to no state, so they count as neither.
+ */
+export function workProgress(item) {
+  const n = key => Number(item?.[key] ?? 0)
+  return { reviewed: n('checked') + n('flagged') + n('hard'), left: n('pending') + n('seen') + n('skipped') }
+}
+
+/** Whether every collected crop of a work has been reviewed. */
+export function workReviewed(item) {
+  const { reviewed, left } = workProgress(item)
+  return reviewed > 0 && left === 0
+}
+
+/** The volumes before and after volume `value` within its edition, as `{ prev, next }` items or `null`s. */
+export function neighbourVolumes(genres, value) {
+  if (value) {
+    for (const genre of genres) {
+      for (const book of genre.books) {
+        for (const ver of book.versions) {
+          const at = ver.volumes.findIndex(vol => vol.id === value)
+          if (at >= 0) return { prev: ver.volumes[at - 1]?.item ?? null, next: ver.volumes[at + 1]?.item ?? null }
+        }
+      }
+    }
+  }
+  return { prev: null, next: null }
+}
+
 /** Resolve a readable label for a book-level or edition-level filter `value`, or `null`. */
 export function findWorkLabel(genres, value) {
   if (!value) return null
@@ -520,12 +551,13 @@ const GENRE_TAG_MAP = new Map([
   ['collections', 'collections'], ['collection', 'collections'], ['literature', 'collections'],
   ['miscellanies', 'miscellanies'], ['miscellany', 'miscellanies'],
   ['technical', 'technical'], ['science', 'technical'], ['medicine', 'technical'], ['agriculture', 'technical'],
+  ['histories', 'histories'], ['history', 'histories'],
   ['gazetteers', 'gazetteers'], ['gazetteer', 'gazetteers'], ['geography', 'gazetteers'],
 ])
 
 /**
  * Resolve a book node's roadmap genre key (`dictionaries`, `calligraphy`, `collections`,
- * `miscellanies`, `technical`, `gazetteers`, or `other`).
+ * `miscellanies`, `technical`, `histories`, `gazetteers`, or `other`).
  */
 export function classifyBookGenre(bookNode) {
   // 1. Exact or prefix match against roadmap `edition.source` keys.

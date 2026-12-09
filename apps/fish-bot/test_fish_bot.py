@@ -147,12 +147,14 @@ class FakeGemini:
         return self.memory_value
 
     def act(self, room_name, room_topic, events, names, *, task, trigger, bot_user_id, stickers=(),
-            sticker_mood=False, rooms="", memory=None, lookup=None, on_step=None, room_facts=None, images=()):
+            sticker_mood=False, rooms="", memory=None, lookup=None, on_step=None, room_facts=None, images=(),
+            replied_thread=()):
         self.rooms = rooms
         self.room_facts = room_facts
         self.images = list(images)
         self.memory = memory
         self.lookup = lookup
+        self.replied_thread = list(replied_thread)
         self.turns.append((task, trigger, [row["event_id"] for row in events]))
         self.sticker_offers = tuple(stickers)
         self.sticker_mood = sticker_mood
@@ -160,8 +162,10 @@ class FakeGemini:
             raise self.error
         return self.act_value
 
-    def decide(self, room_name, room_topic, events, names, call, open_issues, *, allowed_repos=()):
+    def decide(self, room_name, room_topic, events, names, call, open_issues, *, allowed_repos=(),
+               trigger_event_id="", replied_thread=()):
         self.calls.append((room_name, room_topic, events, names, call, open_issues))
+        self.last_decide_extra = {"trigger_event_id": trigger_event_id, "replied_thread": list(replied_thread)}
         if self.error is not None:
             raise self.error
         return self.decision
@@ -6221,6 +6225,300 @@ def test_render_diagram_queues_png_image(tmp_path, monkeypatch):
     res = lookup.run("render_diagram", {"mermaid": 'flowchart TD\nA["重刊詳校篇海"]-->B["字彙"]', "title": "pedigree"})
     assert res == {"ok": True, "posted": True, "filename": "pedigree.png", "width": 640, "height": 480}
     assert len(lookup.pending_images) == 1 and lookup.pending_images[0][2] == "pedigree.png"
+
+
+def test_store_reply_thread_walks_ancestors_and_same_sender_followup(tmp_path):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    room = "!zh:example"
+    store.add_event("$e1", room, "@chris:example", 1_000, "董文提到浙图善804是明内府本", "m.text", backfilled=False)
+    store.add_event("$e2", room, USER, 2_000, "谢谢线索！原来真正的是浙图善804", "m.text", backfilled=False, reply_to="$e1")
+    store.add_event("$e3", room, "@chris:example", 3_000, "浙图善804在这里：https://history.zjlib.cn/...", "m.text", backfilled=False, reply_to="$e2")
+    store.add_event("$e4", room, USER, 4_000, "收到，谢谢把浙图善804的链接找过来了！", "m.text", backfilled=False, reply_to="$e3")
+    store.add_event("$e5", room, USER, 6_000, "已记进 issue #1770: https://github.com/mkpoli/glyph-atlas/issues/1770", "m.text", backfilled=False)
+    # Unrelated chatter right after from another user must NOT be pulled into the thread.
+    store.add_event("$e6", room, "@other:example", 7_000, "unrelated side chat", "m.text", backfilled=False)
+    # Same-sender message explicitly replying to a DIFFERENT conversation must NOT be pulled in.
+    store.add_event("$e7", room, USER, 8_000, "replying to another thread", "m.text", backfilled=False, reply_to="$e6")
+
+    thread = store.reply_thread(room, "$e4")
+    assert [row["event_id"] for row in thread] == ["$e1", "$e2", "$e3", "$e4", "$e5"]
+
+
+def test_store_context_does_not_leak_cross_room_reply_target(tmp_path):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    store.add_event("$secret", "!private:example", "@mod:example", 1_000, "private note", "m.text", backfilled=False)
+    store.add_event("$pub", "!public:example", "@user:example", 2_000, "forged cross-room reply", "m.text", backfilled=False, reply_to="$secret")
+    rows = store.context("!public:example", 3_000, 10)
+    assert len(rows) == 1
+    assert not rows[0]["reply_body"]
+    assert not rows[0]["reply_sender"]
+
+
+def test_format_context_preserves_reply_to_trigger_index_and_replied_thread(tmp_path):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    room = "!zh:example"
+    store.add_event("$old1", room, "@chris:example", 1_000, "浙图善804（明内府本）链接", "m.text", backfilled=False)
+    store.add_event("$old2", room, USER, 2_000, "收到，浙图善804记下来了", "m.text", backfilled=False, reply_to="$old1")
+    store.add_event("$old3", room, USER, 3_000, "已记进 #1770", "m.text", backfilled=False)
+    store.add_event("$mid1", room, "@qian:example", 500_000, "重刊许氏说文解字五音韵谱.pdf 这是哪一版", "m.text", backfilled=False)
+    store.add_event("$mid2", room, "@allen:example", 510_000, "明天啓七年世裕堂刻本，大概是了", "m.text", backfilled=False, reply_to="$mid1")
+    store.add_event("$trig", room, "@allen:example", 600_000, "肥鱼，这里说的浙图的这个，可以看这个 Wikimedia PDF", "m.text", backfilled=False, reply_to="$old2")
+
+    events = store.context(room, 700_000, 3)
+    thread = store.reply_thread(room, "$old2")
+    names = {"@chris:example": "クリス", "@qian:example": "千千结", "@allen:example": "玄晖allen", USER: "大肥魚"}
+    payload = json.loads(fish_bot.format_context(
+        "中文", "", events, names, fish_bot.Call("noticed", "浙图 Wikimedia"),
+        [], trigger_event_id="$trig", replied_thread=thread,
+    ))
+
+    assert payload["call"]["trigger_index"] == 2
+    assert payload["messages"][1]["reply_to"] == 0
+    assert payload["messages"][2]["reply_to"] == {"sender": f"大肥魚 ({USER})", "body": "收到，浙图善804记下来了"}
+    assert [m["body"] for m in payload["replied_thread"]] == [
+        "浙图善804（明内府本）链接",
+        "收到，浙图善804记下来了",
+        "已记进 #1770",
+    ]
+
+
+def test_bot_answer_and_turn_pass_replied_thread_for_older_reply_target(tmp_path):
+    cfg = fish_bot.Config(
+        user_id=USER, display_name="Big Fat Fish", room_cooldown_seconds=0,
+        context_messages=3, min_confidence=0.7, max_issues_per_day=5,
+    )
+    dec = fish_bot.Decision(open=False, confidence=0.2, title="", body="", labels=(), reply="", reason="no", duplicate_of=None)
+    bot, _matrix, store = make_bot(tmp_path, decision_value=dec, github=FakeGitHub(), config=cfg)
+    room = "!zh:example"
+    store.set_room(room, "中文", "")
+    store.set_display_name(room, "@chris:example", "クリス")
+    store.set_display_name(room, "@allen:example", "玄晖allen")
+    store.add_event("$old1", room, "@chris:example", 1_000, "浙图善804（明内府本）", "m.text", backfilled=False)
+    store.add_event("$old2", room, USER, 2_000, "收到，浙图善804记下来了", "m.text", backfilled=False, reply_to="$old1")
+    store.add_event("$old3", room, USER, 3_000, "已记进 #1770", "m.text", backfilled=False)
+    for i in range(30):
+        store.add_event(f"$pad{i}", room, "@allen:example", 100_000 + i * 1_000, f"filler {i}", "m.text", backfilled=False)
+    store.add_event("$trig", room, "@allen:example", 200_000, "肥鱼，这里说的浙图的这个看 Wikimedia", "m.text", backfilled=False, reply_to="$old2")
+
+    bot._answer(room, "$trig", fish_bot.Call("noticed", "浙图 Wikimedia"), quiet=True)
+    assert bot.gemini.last_decide_extra["trigger_event_id"] == "$trig"
+    assert [row["event_id"] for row in bot.gemini.last_decide_extra["replied_thread"]] == ["$old1", "$old2", "$old3"]
+
+    bot.turn(room, "$trig", task="called", reply_to="$trig")
+    assert [row["event_id"] for row in bot.gemini.replied_thread] == ["$old1", "$old2", "$old3"]
+
+
+def test_system_prompt_forbids_cantonese_and_requires_reply_thread_grounding():
+    assert "replied_thread" in fish_bot.SYSTEM_PROMPT
+    assert "Cantonese" in fish_bot.SYSTEM_PROMPT
+    assert "replied_thread" in fish_bot.PERSONA_PROMPT
+
+
+def test_http_402_opens_circuit_breaker_and_bot_bypasses_gemini(tmp_path, monkeypatch):
+    gemini = paid_gemini("key")
+    monkeypatch.setattr(fish_bot, "_require_service", lambda: None)
+
+    def raise_402(_req, timeout=None):
+        raise fish_bot.urllib.error.HTTPError(
+            gemini.url, 402, "Payment Required", {}, io.BytesIO(b'{"error":"credits depleted"}')
+        )
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", raise_402)
+    assert not gemini.breaker_open()
+    with pytest.raises(fish_bot.SpendError) as exc:
+        gemini._send({"x": 1})
+    assert exc.value.status == 402
+    assert gemini.breaker_open()
+
+    # When Gemini's breaker is open and DeepSeek is ready, turn() and _answer() route straight to DeepSeek.
+    cfg = fish_bot.Config(
+        user_id=USER, display_name="Big Fat Fish", room_cooldown_seconds=0,
+        context_messages=10, min_confidence=0.7, max_issues_per_day=5,
+    )
+    dec = fish_bot.Decision(open=False, confidence=0.2, title="", body="", labels=(), reply="", reason="no", duplicate_of=None)
+    bot, _matrix, store = make_bot(tmp_path, decision_value=dec, github=FakeGitHub(), config=cfg)
+    bot.gemini.breaker_open = lambda: True
+    bot.deepseek = FakeGemini(decision=dec, act=fish_bot.Act(say=("直接走备用模型！",), react_to=None, react="", issue=False))
+    bot.deepseek.breaker_open = lambda: False
+    room = "!zh:example"
+    store.set_room(room, "中文", "")
+    store.add_event("$e1", room, "@allen:example", 1_000, "肥鱼你好", "m.text", backfilled=False)
+
+    act = bot.turn(room, "$e1", task="called", reply_to="$e1")
+    assert act is not None and act.say == ("直接走备用模型！",)
+    assert len(bot.gemini.turns) == 0
+    assert len(bot.deepseek.turns) == 1
+
+    bot._answer(room, "$e1", fish_bot.Call("auto", "check"), quiet=False)
+    assert len(bot.gemini.calls) == 0
+    assert len(bot.deepseek.calls) == 1
+
+
+def test_persona_core_distinguishes_chat_limits_from_maintainer_ingestion_and_matches_script():
+    assert ".zip archive" in fish_bot.PERSONA_CORE
+    assert "Simplified Chinese when the caller wrote Simplified" in fish_bot.PERSONA_CORE
+    assert "NEVER argue back" in fish_bot.PERSONA_CORE
+    assert "Never assume the script or language of a picture from the room's language" in fish_bot.PERSONA_CORE
+    assert "Never volunteer a paleography analysis" in fish_bot.CHAT_TASKS["visit"]
+    assert "comment on" in fish_bot.PERSONA_PROMPT
+    assert "bystander commentary" in fish_bot.FOLLOW_GATE_PROMPT
+
+
+def test_reply_script_hint_in_format_chat_and_format_context():
+    simp_rows = [message_row("给肥鱼吃饭饭🍚", ts=1)]
+    chat_simp = json.loads(fish_bot.format_chat(
+        "中文", "", simp_rows, {"@reader:example": "玄晖allen"},
+        task="called", trigger=0, bot_user_id=USER,
+    ))
+    assert chat_simp["reply_script"].startswith("zh-Hans")
+
+    trad_rows = [message_row("想做下文字的切圖數排行", ts=1)]
+    chat_trad = json.loads(fish_bot.format_chat(
+        "中文", "", trad_rows, {"@reader:example": "胡妹"},
+        task="called", trigger=0, bot_user_id=USER,
+    ))
+    assert chat_trad["reply_script"].startswith("zh-Hant")
+
+    neutral_rows = [message_row("OK 123", ts=1)]
+    chat_neutral = json.loads(fish_bot.format_chat(
+        "中文", "", neutral_rows, {"@reader:example": "Alice"},
+        task="called", trigger=0, bot_user_id=USER,
+    ))
+    assert "reply_script" not in chat_neutral
+
+    ctx_simp = json.loads(fish_bot.format_context(
+        "中文", "", simp_rows, {"@reader:example": "玄晖allen"},
+        fish_bot.Call("auto", "请给 #1725 补一条留言"), [],
+    ))
+    assert ctx_simp["reply_script"].startswith("zh-Hans")
+
+
+def test_read_page_bypasses_open_breaker_and_preserves_primary_404(tmp_path, monkeypatch):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    gemini = FakeGemini()
+    gemini.breaker_open = lambda: True
+    fetch_called = False
+
+    def fail_fetch(_url):
+        nonlocal fetch_called
+        fetch_called = True
+        raise AssertionError("gemini.fetch must not be called while breaker is open")
+
+    gemini.fetch = fail_fetch
+    monkeypatch.setattr(fish_bot, "_fetch_page_text", lambda url: (_ for _ in ()).throw(fish_bot.ModelError(f"{url} answered 404")))
+    monkeypatch.setattr(fish_bot, "_fetch_rendered_page", lambda url: (_ for _ in ()).throw(fish_bot.ModelError(f"browser reader answered 401 for {url}")))
+    lookup = fish_bot.Lookup(gemini, None, store, owner="mkpoli")
+    res = lookup.run("read_page", {"url": "https://zh.wikipedia.org/wiki/Nonexistent"})
+    assert not fetch_called
+    assert "404" in res["error"]
+    assert "401" not in res["error"]
+
+
+def test_web_search_uses_free_fallback_when_gemini_breaker_open(tmp_path, monkeypatch):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    gemini = FakeGemini()
+    gemini.breaker_open = lambda: True
+    gemini.search = lambda _q: (_ for _ in ()).throw(AssertionError("gemini.search must not run while breaker is open"))
+    monkeypatch.setattr(
+        fish_bot, "_free_web_search",
+        lambda q, count=5: [{"title": "說文長箋", "url": "https://zh.wikipedia.org/wiki/說文長箋", "summary": "明代趙宦光撰"}],
+    )
+    lookup = fish_bot.Lookup(gemini, None, store, owner="mkpoli")
+    res = lookup.run("web_search", {"query": "說文長箋"})
+    assert res["source"] == "wikimedia-fallback"
+    assert res["results"][0]["title"] == "說文長箋"
+
+
+def test_post_recap_falls_back_to_deepseek_when_gemini_breaker_open(tmp_path):
+    bot, matrix, store = make_bot(tmp_path)
+    room = "!zh:example"
+    bot.active_rooms.add(room)
+    store.set_room(room, "中文", "")
+    store.db.execute(
+        "INSERT INTO episodes(room_id, start_ts, end_ts, people, summary, created_at) VALUES(?,?,?,?,?,?)",
+        (room, 1_000, 2_000, "クリス", "討論了說文長箋", 2_000),
+    )
+    store.db.commit()
+    bot.gemini.breaker_open = lambda: True
+    bot.gemini.recap = lambda *a, **kw: (_ for _ in ()).throw(AssertionError("gemini.recap must not run while breaker is open"))
+    bot.deepseek = FakeGemini()
+    bot.deepseek.breaker_open = lambda: False
+    bot.deepseek.recap = lambda *a, **kw: "這是 DeepSeek 整理的前情提要！"
+
+    bot.post_recap(room, reply_to="$ask", request="前情提要")
+    assert any("DeepSeek 整理的前情提要" in content.get("body", "") for _, content, _ in matrix.sent)
+
+
+def test_encode_url_handles_cjk_without_double_encoding():
+    raw = "https://commons.wikimedia.org/wiki/File:廣續方言.pdf"
+    encoded = fish_bot._encode_url(raw)
+    assert encoded.isascii()
+    assert "%E5%BB%A3%E7%BA%8C%E6%96%B9%E8%A8%80.pdf" in encoded
+    # Already-encoded URL stays identical (no %25 double encoding).
+    assert fish_bot._encode_url(encoded) == encoded
+
+
+def test_extract_pdf_link_and_read_pdf_landing_page_with_cache(tmp_path, monkeypatch):
+    mf_html = '<html><body><a id="downloadButton" href="https://download2260.mediafire.com/abc/quocamtantu.pdf">Download</a></body></html>'
+    assert fish_bot._extract_pdf_link(mf_html, "https://www.mediafire.com/file/xyz/quocamtantu.pdf/file") == (
+        "https://download2260.mediafire.com/abc/quocamtantu.pdf"
+    )
+    calls = []
+
+    class FakeResp:
+        def __init__(self, url, data):
+            self._url = url
+            self._data = data
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def geturl(self):
+            return self._url
+
+        def read(self, _n=-1):
+            return self._data
+
+    class FakeOpener:
+        def open(self, req, timeout=25.0):
+            calls.append(req.full_url)
+            if "download2260.mediafire.com" in req.full_url:
+                return FakeResp(req.full_url, b"%PDF-1.4\n%%EOF\n")
+            return FakeResp(req.full_url, mf_html.encode("utf-8"))
+
+    monkeypatch.setattr(fish_bot, "_assert_public_url", lambda _u: None)
+    monkeypatch.setattr(fish_bot.urllib.request, "build_opener", lambda *_a: FakeOpener())
+    monkeypatch.setattr(fish_bot.shutil, "which", lambda name: "/usr/bin/" + name if name in ("pdftotext", "pdfinfo") else None)
+    monkeypatch.setattr(
+        fish_bot.subprocess, "run",
+        lambda cmd, **kw: type("P", (), {"stdout": "Pages: 16\n" if "pdfinfo" in cmd[0] else "text", "returncode": 0})(),
+    )
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    lookup = fish_bot.Lookup(FakeGemini(), None, store, owner="mkpoli")
+    url = "https://www.mediafire.com/file/xyz/quocamtantu.pdf/file"
+    res1 = lookup._read_pdf(url, pages="1-2")
+    res2 = lookup._read_pdf(url, pages="3-4")
+    assert res1["pages"] == 16 and res2["pages"] == 16
+    assert len(calls) == 2  # 1 landing page + 1 direct PDF; second _read_pdf hit cache!
+
+
+def test_deepseek_act_nudges_on_non_json_prose_reply(tmp_path):
+    ds = fish_bot.DeepSeek("key")
+    ds.purse = OpenPurse()
+    replies = iter([
+        {"choices": [{"message": {"content": "好的我查到了，不是 JSON 格式"}}]},
+        {"choices": [{"message": {"content": json.dumps({"say": "查到了！", "react": None, "sticker": None, "issue": False, "feedback": False, "pr": False, "recap": False, "remember": False})}}]},
+    ])
+    ds._post = lambda body, **kw: next(replies)
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    lookup = fish_bot.Lookup(FakeGemini(), None, store, owner="mkpoli")
+    act = ds.act("中文", "", [message_row("查一下", ts=1)], {"@reader:example": "Alice"},
+                 task="called", trigger=0, bot_user_id=USER, lookup=lookup)
+    assert act.say == ("查到了！",)
+
 
 
 

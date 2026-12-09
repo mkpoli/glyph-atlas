@@ -1,8 +1,10 @@
 import { env } from '$env/dynamic/private'
+import { version as buildVersion } from '$app/environment'
 import { PASS_HEADER } from '../../cloudflare/src/rateLimit.ts'
 import { LOCALES, LOCALE_COOKIE, isLocale, loadLocale, localize, negotiate } from '$lib/i18n.svelte.js'
 import { THEME_COOKIE, colorScheme, isTheme, themeColorMedia } from '$lib/theme.js'
 import { TYPEFACE_COOKIE, isTypeface, typefaceSheet } from '$lib/typeface.js'
+import { htmlCacheKey, isCacheableHtmlRequest, isCacheableHtmlResponse, toClientHitResponse, toEdgeCachedResponse } from '$lib/htmlCache.js'
 import sealFontSheet from './seal-font.css?url'
 import tangutFontSheet from './tangut-font.css?url'
 
@@ -89,6 +91,20 @@ export async function handle({ event, resolve }) {
     await loadLocale(first)
     const theme = isTheme(event.cookies.get(THEME_COOKIE)) ? event.cookies.get(THEME_COOKIE) : 'system'
     const typeface = isTypeface(event.cookies.get(TYPEFACE_COOKIE)) ? event.cookies.get(TYPEFACE_COOKIE) : 'sans'
+    const strippedPath = '/' + rest.join('/')
+    const bridge = globalThis.__GLYPH_ATLAS_API__
+    const edgeCache = typeof caches !== 'undefined' && !env.ATLAS_REVIEW_API && !event.isDataRequest && !event.isSubRequest && event.platform?.env && event.platform?.ctx && bridge?.catalogueVersion && isCacheableHtmlRequest(event.request, strippedPath)
+      ? caches.default
+      : null
+    let cacheKey = null
+    if (edgeCache) {
+      const pubVersion = await bridge.catalogueVersion(event.platform.env).catch(() => null)
+      if (pubVersion) {
+        cacheKey = htmlCacheKey(event.url, { theme, typeface, buildVersion, pubVersion })
+        const hit = await edgeCache.match(cacheKey).catch(() => null)
+        if (hit) return toClientHitResponse(hit)
+      }
+    }
     const response = await resolve(event, { transformPageChunk: ({ html }) => html.replace('%lang%', first).replace('%theme%', theme)
       .replace('%typeface%', typeface).replaceAll('%typeface-sheet%', typefaceSheet(typeface))
       .replaceAll('%seal-font-sheet%', sealFontSheet).replaceAll('%tangut-font-sheet%', tangutFontSheet)
@@ -97,6 +113,10 @@ export async function handle({ event, resolve }) {
     // A page carries who is signed in, so no shared cache may keep one reader's copy for another.
     if (!response.headers.has('cache-control')) response.headers.set('cache-control', 'private, no-cache')
     for (const [name, value] of PAGE_HEADERS) if (!response.headers.has(name)) response.headers.set(name, value)
+    if (edgeCache && cacheKey && isCacheableHtmlResponse(response)) {
+      event.platform.ctx.waitUntil(edgeCache.put(cacheKey, toEdgeCachedResponse(response.clone())).catch(() => {}))
+      response.headers.set('x-html-cache', 'MISS')
+    }
     return response
   }
   // Every other address is sent to a language's address: a site language written in other case to that
