@@ -6,15 +6,18 @@ const FILE = /^[0-9a-f]{64}\.svg$/;
 const HEADERS = { 'content-type': 'image/svg+xml', 'cache-control': 'public, max-age=86400',
   'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" };
 
-/** The drawing stored under `ids/<name>`, a 404 when nothing is drawn, or null when the name is malformed. */
+/** The drawing stored under `ids/<name>`, a 404 (or 204 when `?optional=1`) when nothing is drawn, or null when the name is malformed. */
 export async function drawingFile(env: Env, name: string, request?: Request, ctx?: ExecutionContext): Promise<Response | null> {
   if (!FILE.test(name)) return null;
+  const url = request ? new URL(request.url) : null;
+  const optional = url?.searchParams.get('optional') === '1';
   const cache = request && typeof caches !== 'undefined' ? (caches as any).default as Cache : null;
-  const key = request ? new Request(new URL(new URL(request.url).pathname, request.url)) : null;
+  const key = url ? new Request(new URL(url.pathname + (optional ? '?optional=1' : ''), url)) : null;
   const hit = cache && key ? await cache.match(key) : undefined;
   if (hit) return hit;
   const object = await env.MEDIA.get(`ids/${name}`);
   const response = object ? new Response(object.body, { headers: { ...HEADERS, 'content-length': String(object.size), etag: object.httpEtag } })
+    : optional ? new Response(null, { status: 204, headers: { 'cache-control': 'public, max-age=300' } })
     : Response.json({ detail: 'No drawing of this sequence.' }, { status: 404, headers: { 'cache-control': 'public, max-age=300' } });
   if (cache && key && ctx) ctx.waitUntil(cache.put(key, response.clone()));
   return response;

@@ -1,11 +1,18 @@
 <script>
   import { onMount, tick, untrack } from 'svelte'
-  import DrawnBoxDialog from '../components/DrawnBoxDialog.svelte'
   import ReferenceGlyph from '../components/ReferenceGlyph.svelte'
   import SourceCredit from '../components/SourceCredit.svelte'
   import CopyValue from '../components/CopyValue.svelte'
   import { viewerLinks } from '../lib/iiifViewers.js'
-  import { pageRecord, drawBox } from '../lib/pages.js'
+  import { pageRecord, drawBox, updateManualBox } from '../lib/pages.js'
+  import { character as fetchCharacter, cropPixels, request } from '../lib/client.js'
+  import {
+    buildBatchRequest,
+    editHasChanges,
+    handlePositions,
+    movePageBox,
+    resizePageBox,
+  } from '../lib/pageBatchEdit.js'
   import { t, localize } from '../lib/i18n.svelte.js'
   // A page with every box drawn over its photo: on the site, the published page and its crops, the
   // photo from the holder's IIIF image service or, for a page no service serves, the site's own
@@ -14,11 +21,131 @@
   // for its character. `focus` is a crop the page opens on, marked and centred. `initial` is the page
   // as the server rendered it, shown at once.
   let { pageId = '', focus = '', initial = null, inspect } = $props()
-  let data = $state(null), error = $state(''), notice = $state('')
+  const first = untrack(() => initial?.id === pageId ? initial : null)
+  let data = $state(first), error = $state(''), notice = $state('')
+  // Hold sidebar crop thumbnails back until the main page photo finishes (or times out), so dozens of
+  // tiny thumbnails do not starve the primary page photo over HTTP/2.
+  let thumbsReady = $state(Boolean(first && !first.image_url))
+  let pageImg = $state(null)
   let stage = $state(null), list = $state(null), scale = $state(1), tx = $state(0), ty = $state(0), fitted = 1
   let drawing = $state(false), draft = $state(null), busy = $state(false), open = $state(null)
+  let editing = $state(false), adding = $state(false), selectedId = $state(null), edits = $state({}), newBoxes = $state([]), saveProgress = $state(null)
   let drag = null, closed = false, generation = 0
   const MIN_BOX = 3
+
+  const allUnits = $derived([...(data?.units ?? []), ...newBoxes])
+  const unitById = id => allUnits.find(u => u.id === id) ?? null
+  const isManualCrop = unit => Boolean(unit && (unit.isNew || String(unit.id).startsWith('mc:')))
+  const effectiveBox = unit => (unit ? (unit.isNew ? unit.box : (edits[unit.id]?.box ?? unit.box)) : null)
+  const effectiveChar = unit => (unit ? (unit.isNew ? (unit.character ?? '') : (edits[unit.id]?.character ?? unit.character ?? '')) : '')
+  const isEdited = unit => Boolean(unit && (unit.isNew || editHasChanges(unit, edits[unit.id])))
+  const dirtyEntries = $derived([
+    ...(data ? data.units.filter(u => editHasChanges(u, edits[u.id])).map(u => ({ unit: u, edit: edits[u.id] })) : []),
+    ...newBoxes.map(u => ({ unit: u, edit: { box: u.box, character: u.character } })),
+  ])
+  const dirtyCount = $derived(dirtyEntries.length)
+  const selectedUnit = $derived(editing && selectedId ? unitById(selectedId) : null)
+  const selectedBox = $derived(selectedUnit ? effectiveBox(selectedUnit) : null)
+
+  function toggleEditing() {
+    if (!data) return
+    editing = !editing
+    if (editing) {
+      drawing = false
+      if (!selectedId && focus && unitById(focus)) selectedId = focus
+    } else {
+      adding = false
+      selectedId = null
+    }
+  }
+
+  function updateEdit(unit, patch) {
+    if (unit.isNew) {
+      newBoxes = newBoxes.map(b => (b.id === unit.id ? { ...b, ...patch } : b))
+      return
+    }
+    const prev = edits[unit.id] ?? { box: unit.box ? { ...unit.box } : null, character: unit.character ?? '', badCrop: false, retire: false }
+    const next = { ...prev, ...patch }
+    const copy = { ...edits }
+    if (editHasChanges(unit, next)) copy[unit.id] = next
+    else delete copy[unit.id]
+    edits = copy
+  }
+
+  function resetUnit(unit) {
+    if (!unit) return
+    if (unit.isNew) {
+      newBoxes = newBoxes.filter(b => b.id !== unit.id)
+      if (selectedId === unit.id) selectedId = null
+      return
+    }
+    if (!edits[unit.id]) return
+    const copy = { ...edits }
+    delete copy[unit.id]
+    edits = copy
+  }
+
+  function discardBatch() {
+    edits = {}
+    newBoxes = []
+    adding = false
+    if (selectedId && String(selectedId).startsWith('new:')) selectedId = null
+    error = ''
+  }
+
+  async function saveBatch() {
+    const items = dirtyEntries
+    if (!items.length || busy) return
+    busy = true
+    error = ''
+    saveProgress = { done: 0, total: items.length }
+    let saved = 0
+    const failed = []
+    for (const { unit, edit } of items) {
+      try {
+        if (unit.isNew) {
+          await drawBox(data.id, {
+            box: unit.box,
+            character: (unit.character ?? '').trim() || null,
+            document_id: data.document_id ?? null,
+            idempotency_key: unit.idemKey,
+          })
+          saved++
+          newBoxes = newBoxes.filter(b => b.id !== unit.id)
+          if (selectedId === unit.id) selectedId = null
+        } else if (String(unit.id).startsWith('mc:')) {
+          await updateManualBox(data.id, unit.id, {
+            box: edit.box ?? unit.box,
+            character: (edit.character ?? unit.character ?? '').trim() || null,
+            ...(edit.retire ? { active: false } : {}),
+          })
+          saved++
+          const copy = { ...edits }
+          delete copy[unit.id]
+          edits = copy
+        } else {
+          const detail = await fetchCharacter(unit.id)
+          const req = buildBatchRequest(detail, edit, cropPixels(detail))
+          if (req) {
+            await request(req.route, req.payload)
+            saved++
+          }
+          const copy = { ...edits }
+          delete copy[unit.id]
+          edits = copy
+        }
+      } catch (e) {
+        failed.push(`${unitLabel(unit)}: ${e.message}`)
+      }
+      saveProgress = { done: saveProgress.done + 1, total: items.length }
+    }
+    saveProgress = null
+    busy = false
+    if (failed.length) error = failed.join(' · ')
+    if (saved > 0) {
+      changed(t('pages.batch.saved', { count: saved }))
+    }
+  }
 
   async function loadPage(id, { keepView = false } = {}) {
     const current = ++generation
@@ -83,12 +210,44 @@
   function down(e) {
     if (e.button !== 0 || !data || busy) return
     stage.setPointerCapture(e.pointerId)
+    if (editing && adding) {
+      const start = point(e)
+      drag = { kind: 'add-new', start }
+      draft = rectangle(start, start)
+      return
+    }
+    if (editing) {
+      const handle = e.target?.dataset?.handle
+      if (handle && selectedUnit && selectedBox) {
+        drag = { kind: 'resize', unit: selectedUnit, handle, start: point(e), origin: { ...selectedBox } }
+        return
+      }
+      const uid = e.target?.dataset?.unit
+      if (uid && uid === selectedId && selectedUnit && selectedBox) {
+        drag = { kind: 'move', unit: selectedUnit, start: point(e), origin: { ...selectedBox }, moved: false }
+        return
+      }
+    }
     if (drawing && data.drawable) { const start = point(e); drag = { kind: 'draw', start }; draft = rectangle(start, start) }
     else drag = { kind: 'pan', x: e.clientX, y: e.clientY, tx, ty, moved: false, target: e.target }
   }
   function move(e) {
     if (!drag) return
-    if (drag.kind === 'draw') { draft = rectangle(drag.start, point(e)); return }
+    if (drag.kind === 'resize') {
+      const cur = point(e)
+      const next = resizePageBox(drag.origin, drag.handle, cur.x - drag.start.x, cur.y - drag.start.y, data.width, data.height)
+      updateEdit(drag.unit, { box: next })
+      return
+    }
+    if (drag.kind === 'move') {
+      const cur = point(e)
+      const dx = cur.x - drag.start.x, dy = cur.y - drag.start.y
+      if (Math.abs(dx) + Math.abs(dy) > 1) drag.moved = true
+      const next = movePageBox(drag.origin, dx, dy, data.width, data.height)
+      updateEdit(drag.unit, { box: next })
+      return
+    }
+    if (drag.kind === 'draw' || drag.kind === 'add-new') { draft = rectangle(drag.start, point(e)); return }
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y
     if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true
     tx = drag.tx + dx; ty = drag.ty + dy
@@ -97,10 +256,27 @@
     const finished = drag
     drag = null
     if (!finished) return
+    if (finished.kind === 'resize' || finished.kind === 'move') return
+    if (finished.kind === 'add-new') {
+      const box = draft
+      draft = null
+      if (!box || box.w < MIN_BOX || box.h < MIN_BOX) return
+      const id = `new:${crypto.randomUUID()}`
+      newBoxes = [...newBoxes, { id, idemKey: crypto.randomUUID(), box, character: '', manual: true, isNew: true }]
+      selectedId = id
+      adding = false
+      return
+    }
     if (finished.kind === 'pan') {
-      // A click on a box without a drag opens it.
+      // A click on a box without a drag selects it in batch edit mode, or opens its inspector.
       const id = !finished.moved && finished.target?.dataset?.unit
-      if (id) choose(data.units.find(unit => unit.id === id))
+      if (id) {
+        const unit = unitById(id)
+        if (editing) selectedId = unit?.id ?? null
+        else choose(unit)
+      } else if (!finished.moved && editing) {
+        selectedId = null
+      }
       return
     }
     const box = draft
@@ -108,9 +284,12 @@
     if (!box || box.w < MIN_BOX || box.h < MIN_BOX) return
     busy = true
     try {
-      const result = await drawBox(data.id, { box, idempotency_key: crypto.randomUUID() })
+      const result = await drawBox(data.id, { box, document_id: data.document_id ?? null, idempotency_key: crypto.randomUUID() })
       await loadPage(data.id, { keepView: true })
-      open = result.item
+      if (result.item) {
+        editing = true
+        selectedId = result.item.id
+      }
     } catch (e) { error = e.message }
     finally { busy = false }
   }
@@ -118,8 +297,21 @@
   // A box drawn here or proposed by the mark detector is named in the dialog; a box that came with
   // the dataset has its own reviewer.
   const onPage = unit => unit.manual || unit.detected
+  function centreUnit(unit) {
+    const box = effectiveBox(unit)
+    if (!stage || !box) return
+    const r = stage.getBoundingClientRect()
+    scale = Math.min(8, Math.max(fitted, Math.min(r.width, r.height) / (Math.max(box.w, box.h) * 10)))
+    tx = r.width / 2 - (box.x + box.w / 2) * scale
+    ty = r.height / 2 - (box.y + box.h / 2) * scale
+  }
   function choose(unit) {
     if (!unit) return
+    if (editing) {
+      selectedId = unit.id
+      centreUnit(unit)
+      return
+    }
     if (onPage(unit)) open = unit
     else inspect(unit.id, data.units.filter(item => item.character && !onPage(item)).map(item => ({ id: item.id })),
       (_id, result) => { if (result && data) loadPage(data.id, { keepView: true }) })
@@ -131,11 +323,25 @@
   }
   function keys(e) {
     if (!data || open || e.target.closest?.('input,textarea,select,dialog')) return
-    if (e.key === 'd' || e.key === 'D') { if (data.drawable) { drawing = !drawing; e.preventDefault() } }
+    if (e.key === 'e' || e.key === 'E') { toggleEditing(); e.preventDefault() }
+    else if ((e.key === 'a' || e.key === 'A') && editing) { adding = !adding; e.preventDefault() }
+    else if (e.key === 'd' || e.key === 'D') { if (data.drawable) { drawing = !drawing; if (drawing) { editing = false; adding = false } e.preventDefault() } }
+    else if (editing && selectedUnit && selectedBox && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+      const step = e.shiftKey ? 10 : 2
+      const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0
+      const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
+      updateEdit(selectedUnit, { box: movePageBox(selectedBox, dx, dy, data.width, data.height) })
+      e.preventDefault()
+    }
     else if (e.key === '+' || e.key === '=') { zoomCentre(1.25); e.preventDefault() }
     else if (e.key === '-') { zoomCentre(0.8); e.preventDefault() }
     else if (e.key === '0') { fit(); e.preventDefault() }
-    else if (e.key === 'Escape' && drag?.kind === 'draw') { drag = null; draft = null }
+    else if (e.key === 'Escape') {
+      if (drag?.kind === 'draw' || drag?.kind === 'add-new') { drag = null; draft = null }
+      else if (adding) adding = false
+      else if (selectedId) selectedId = null
+      else if (editing && dirtyCount === 0) editing = false
+    }
   }
 
   // Registered by hand because the wheel has to be non-passive to keep the page from scrolling.
@@ -148,8 +354,23 @@
   $effect(() => {
     const id = pageId
     closed = false
-    if (id && initial?.id === id) { generation++; data = initial; drawing = false; tick().then(() => { if (!closed) { fit(); centreFocus() } }) }
-    else if (id) { data = null; drawing = false; loadPage(id) }
+    if (id && initial?.id === id) {
+      generation++
+      data = initial; drawing = false; editing = false; adding = false; selectedId = null; edits = {}; newBoxes = []; thumbsReady = !initial.image_url
+      tick().then(() => { if (!closed) { fit(); centreFocus() } })
+    } else if (id) {
+      data = null; drawing = false; editing = false; adding = false; selectedId = null; edits = {}; newBoxes = []; thumbsReady = false; loadPage(id)
+    }
+  })
+  // If the main page photo is already cached/loaded on hydrate, or stalled on an external IIIF server,
+  // release sidebar thumbnails without waiting forever.
+  $effect(() => {
+    const page = data
+    if (!page || thumbsReady) return
+    if (!page.image_url) { thumbsReady = true; return }
+    if (pageImg?.complete && pageImg.getAttribute('src') === page.image_url) { thumbsReady = true; return }
+    const timer = setTimeout(() => { thumbsReady = true }, 2000)
+    return () => clearTimeout(timer)
   })
   // Another crop of the same page opens on it without reloading the page.
   $effect(() => {
@@ -181,8 +402,22 @@
       <a class="quiet-link" href={data.document_id ? localize('/books/' + encodeURIComponent(data.document_id)) : localize('/books')}>← {t('books.back')}</a>
       <strong class="page-title">{data.document_title ?? data.document_id} · {t('pages.pageNumber', { number: data.seq + 1 })}</strong>
       <span class="toolbar-space"></span>
-      {#if data.drawable}
-        <button class="draw-toggle" class:active={drawing} aria-pressed={drawing} onclick={() => drawing = !drawing}
+      <button class="draw-toggle" class:active={editing} aria-pressed={editing} onclick={toggleEditing}>
+        {editing ? t('pages.batch.on') : t('pages.batch.off')} <kbd>E</kbd>
+      </button>
+      {#if editing}
+        <button class="draw-toggle" class:active={adding} aria-pressed={adding} onclick={() => adding = !adding}>
+          {adding ? t('pages.batch.adding') : t('pages.batch.add')} <kbd>A</kbd>
+        </button>
+      {/if}
+      {#if editing && dirtyCount > 0}
+        <button class="batch-save" disabled={busy} onclick={saveBatch}>
+          {saveProgress ? t('pages.batch.saving', saveProgress) : t('pages.batch.save', { count: dirtyCount })}
+        </button>
+        <button class="batch-discard" disabled={busy} onclick={discardBatch}>{t('pages.batch.discard')}</button>
+      {/if}
+      {#if data.drawable && !editing}
+        <button class="draw-toggle" class:active={drawing} aria-pressed={drawing} onclick={() => { drawing = !drawing; if (drawing) { editing = false; adding = false } }}
                 title={t('pages.draw.hint')}>{drawing ? t('pages.draw.on') : t('pages.draw.off')} <kbd>D</kbd></button>
       {/if}
       <div class="zoom-controls">
@@ -205,34 +440,82 @@
   {#if data}
     <div class="page-workspace">
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="page-stage" class:drawing={drawing && data.drawable} bind:this={stage}
+      <div class="page-stage" class:drawing={(drawing && data.drawable) || (editing && adding)} bind:this={stage}
            onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={() => { drag = null; draft = null }}>
         <!-- A page with no photo is a blank sheet of its size, its boxes where they stand on it. -->
         <div class="page-sheet" class:blank={!data.image_url} style="width:{data.width}px;height:{data.height}px;transform:translate({tx}px,{ty}px) scale({scale})">
-          {#if data.image_url}<img src={data.image_url} alt={t('pages.photoAlt', { number: data.seq + 1 })} draggable="false" />{/if}
+          {#if data.image_url}<img bind:this={pageImg} src={data.image_url} alt={t('pages.photoAlt', { number: data.seq + 1 })} draggable="false" fetchpriority="high" decoding="async" onload={() => thumbsReady = true} onerror={() => thumbsReady = true} />{/if}
           <svg viewBox="0 0 {data.width} {data.height}" aria-hidden="true">
-            {#each data.units as unit (unit.id)}
-              {#if unit.box}
-                <rect data-unit={unit.id} class="unit-box" class:manual={unit.manual || (unit.detected && !unit.proposed)} class:proposed={unit.proposed} class:unidentified={!unit.character}
-                      class:focused={unit.id === focus} x={unit.box.x} y={unit.box.y} width={unit.box.w} height={unit.box.h} vector-effect="non-scaling-stroke" />
+            {#each allUnits as unit (unit.id)}
+              {@const box = effectiveBox(unit)}
+              {#if box}
+                <rect data-unit={unit.id} class="unit-box"
+                      class:manual={unit.manual || (unit.detected && !unit.proposed)}
+                      class:proposed={unit.proposed}
+                      class:unidentified={!effectiveChar(unit)}
+                      class:focused={unit.id === focus}
+                      class:edited={isEdited(unit)}
+                      class:bad-crop={Boolean(edits[unit.id]?.badCrop || edits[unit.id]?.retire)}
+                      class:selected={editing && unit.id === selectedId}
+                      x={box.x} y={box.y} width={box.w} height={box.h} vector-effect="non-scaling-stroke" />
               {/if}
             {/each}
+            {#if editing && selectedUnit && selectedBox}
+              {@const r = Math.max(4, 5.5 / scale)}
+              {#each handlePositions(selectedBox) as h (h.name)}
+                <rect data-handle={h.name} class="resize-handle handle-{h.name}"
+                      x={h.x - r} y={h.y - r} width={r * 2} height={r * 2} vector-effect="non-scaling-stroke" />
+              {/each}
+            {/if}
             {#if draft}<rect class="draft-box" x={draft.x} y={draft.y} width={draft.w} height={draft.h} vector-effect="non-scaling-stroke" />{/if}
           </svg>
         </div>
         {#if !data.image_url}<p class="stage-status">{t('pages.photoMissing')}</p>{/if}
-        {#if busy}<p class="stage-status" role="status">{t('common.saving')}</p>{/if}
+        {#if busy}<p class="stage-status" role="status">{saveProgress ? t('pages.batch.saving', saveProgress) : t('common.saving')}</p>{/if}
       </div>
       <aside class="page-boxes" bind:this={list}>
-        <h2>{t('pages.boxes.count', { count: data.units.length })}{#if proposedCount}<span class="proposed-count">{t('pages.boxes.proposed', { count: proposedCount })}</span>{/if}</h2>
-        {#if data.drawable}<p class="page-note">{t('pages.draw.hint')}</p>{/if}
-        {#if data.units.length}
+        <h2>{t('pages.boxes.count', { count: allUnits.length })}{#if proposedCount}<span class="proposed-count">{t('pages.boxes.proposed', { count: proposedCount })}</span>{/if}</h2>
+        {#if editing && selectedUnit && selectedBox}
+          <div class="batch-panel">
+            <label class="batch-field">
+              <span>{t('pages.batch.character')}</span>
+              <input type="text" value={effectiveChar(selectedUnit)}
+                     oninput={e => updateEdit(selectedUnit, { character: e.currentTarget.value })} />
+            </label>
+            <div class="batch-coords">{selectedBox.x}, {selectedBox.y} · {selectedBox.w}×{selectedBox.h}</div>
+            <div class="batch-actions">
+              {#if isManualCrop(selectedUnit)}
+                <button class="batch-flag" class:active={Boolean(edits[selectedUnit.id]?.retire)}
+                        onclick={() => selectedUnit.isNew ? resetUnit(selectedUnit) : updateEdit(selectedUnit, { retire: !edits[selectedUnit.id]?.retire })}>
+                  {t('pages.batch.delete')}
+                </button>
+              {:else}
+                <button class="batch-flag" class:active={Boolean(edits[selectedUnit.id]?.badCrop)}
+                        aria-pressed={Boolean(edits[selectedUnit.id]?.badCrop)}
+                        onclick={() => updateEdit(selectedUnit, { badCrop: !edits[selectedUnit.id]?.badCrop })}>
+                  {t('pages.batch.badCrop')}
+                </button>
+              {/if}
+              {#if !selectedUnit.isNew}
+                <button class="batch-reset" disabled={!isEdited(selectedUnit)} onclick={() => resetUnit(selectedUnit)}>
+                  {t('pages.batch.reset')}
+                </button>
+              {/if}
+            </div>
+          </div>
+        {/if}
+        {#if data.drawable && !editing}<p class="page-note">{t('pages.draw.hint')}</p>{/if}
+        {#if allUnits.length}
           <ul>
-            {#each data.units as unit (unit.id)}
-              <li><button onclick={() => choose(unit)} class:manual={onPage(unit) && !unit.proposed} class:proposed={unit.proposed} class:focused={unit.id === focus}>
-                <span class="box-glyph">{#if unit.image}<img src={unit.image} alt="" loading="lazy" />{:else if unit.character}<ReferenceGlyph char={unit.character} code_point={unit.code_point ?? ''} size="sm" />{:else}<span class="box-none">?</span>{/if}</span>
-                <span class="box-name">{unitLabel(unit)}</span>
-                <small>{origin(unit)}</small>
+            {#each allUnits as unit (unit.id)}
+              <li><button onclick={() => choose(unit)}
+                          class:manual={onPage(unit) && !unit.proposed}
+                          class:proposed={unit.proposed}
+                          class:focused={unit.id === focus || (editing && unit.id === selectedId)}
+                          class:edited={isEdited(unit)}>
+                <span class="box-glyph" style:background={unit.tone ?? undefined}>{#if unit.image && thumbsReady}<img src={unit.image} alt="" loading="lazy" decoding="async" fetchpriority="low" />{:else if !unit.image && effectiveChar(unit)}<ReferenceGlyph char={effectiveChar(unit)} code_point={unit.code_point ?? ''} size="sm" />{:else if !unit.image}<span class="box-none">?</span>{/if}</span>
+                <span class="box-name">{effectiveChar(unit) || unitLabel(unit)}</span>
+                <small>{unit.isNew ? t('pages.batch.new') : isEdited(unit) ? t('pages.batch.modified') : origin(unit)}</small>
               </button></li>
             {/each}
           </ul>
@@ -241,7 +524,7 @@
     </div>
   {:else if !error}<p class="find-count" role="status">{t('pages.loading')}</p>{/if}
 </section>
-{#if open && data}<DrawnBoxDialog unit={open} page={data} close={() => open = null} {changed} />{/if}
+{#if open && data}{#await import('../components/DrawnBoxDialog.svelte') then { default: DrawnBoxDialog }}<DrawnBoxDialog unit={open} page={data} close={() => open = null} {changed} />{/await}{/if}
 {#if notice}<div class="save-toast" role="status">✓ {notice}</div>{/if}
 
 <style>
@@ -259,6 +542,8 @@
   .draw-toggle{display:flex;align-items:center;gap:10px;font-size:12px;padding:8px 14px}
   .draw-toggle.active{background:var(--accent-solid);border-color:var(--accent-solid);color:var(--on-color)}
   .draw-toggle kbd{font:inherit;font-size:10px;border:1px solid currentColor;border-radius:3px;padding:1px 5px;opacity:.7}
+  .batch-save{font-size:12px;padding:8px 14px;background:var(--accent-solid);border-color:var(--accent-solid);color:var(--on-color);font-weight:500}
+  .batch-discard{font-size:12px;padding:8px 12px}
   .zoom-controls{display:flex}
   .zoom-controls button{font-size:12px;padding:7px 11px;border-radius:0;min-width:36px;font-variant-numeric:tabular-nums}
   .zoom-controls button:first-child{border-radius:6px 0 0 6px}
@@ -278,9 +563,25 @@
   .unit-box.unidentified{stroke-dasharray:5 3}
   .unit-box.focused{fill:light-dark(#6356e533, #6356e533);stroke:var(--accent-solid);stroke-width:3}
   .unit-box.proposed{fill:light-dark(#0e8a7a2e, #0e8a7a2e);stroke:light-dark(#0e8a7a, #0e8a7a);stroke-width:2.5;stroke-dasharray:3 2}
+  .unit-box.edited{fill:light-dark(#0e8a7a29, #0e8a7a29);stroke:light-dark(#0e8a7a, #0e8a7a);stroke-width:2.5}
+  .unit-box.bad-crop{fill:light-dark(#d9302526, #d9302526);stroke:light-dark(#d93025, #d93025);stroke-dasharray:4 2}
+  .unit-box.selected{fill:light-dark(#6356e533, #6356e533);stroke:var(--accent-solid);stroke-width:3;cursor:move}
+  .resize-handle{fill:#fff;stroke:var(--accent-solid);stroke-width:2}
+  .handle-nw,.handle-se{cursor:nwse-resize}
+  .handle-ne,.handle-sw{cursor:nesw-resize}
+  .handle-n,.handle-s{cursor:ns-resize}
+  .handle-e,.handle-w{cursor:ew-resize}
   .page-stage.drawing .unit-box{pointer-events:none}
   .draft-box{fill:light-dark(#6356e526, #6356e526);stroke:var(--accent-solid);stroke-width:2;stroke-dasharray:4 3}
   .stage-status{position:absolute;left:12px;bottom:12px;background:var(--toast-surface);color:var(--on-color);border-radius:20px;padding:6px 14px;font-size:12px}
+  .batch-panel{display:grid;gap:8px;padding:10px;margin:8px 0 4px;border:1px solid var(--line);border-radius:8px;background:var(--surface-badge)}
+  .batch-field{display:grid;gap:4px;font-size:11px;color:var(--muted)}
+  .batch-field input{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font-size:15px}
+  .batch-coords{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .batch-actions{display:flex;gap:6px}
+  .batch-actions button{flex:1;font-size:11px;padding:6px 8px}
+  .batch-flag.active{background:light-dark(#d93025, #e05246);border-color:transparent;color:#fff}
+  .page-boxes li button.edited small{color:light-dark(#0e8a7a, #3ec4b2);font-weight:600}
   .page-note{font-size:12px;color:var(--muted)}
   .page-note.missing{padding:40px;text-align:center}
   .page-boxes{overflow:auto;border-left:1px solid var(--line);padding-left:16px}

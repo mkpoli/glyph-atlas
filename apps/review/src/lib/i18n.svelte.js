@@ -1,15 +1,78 @@
+import { SHARDS as localeShards } from 'locale-shards'
+import enFile from '../locales/en.json'
+
 /**
  * The interface languages: every catalogue in `src/locales`, named after its BCP 47 tag. Its
  * `@locale` entry gives the language's own name, the `base` language the number and plural rules
  * come from, and the browser languages it `matches` on a first visit. `"numerals": "hanzi"` writes
  * its numbers, dates and times in Chinese numerals (一千零五, 二〇二六年九月二十六日); `"classical"` in the
  * classical way, a gap as 有 and zero as 無 (一千有五, 二千有二十六年九月二十六日).
+ *
+ * English is bundled eagerly as the fallback; every other catalogue loads on demand as its own chunk
+ * via `loadLocale(tag)` (called by `+layout.js` before hydration and `hooks.server.js` on SSR).
  */
-export const LOCALES = Object.entries(import.meta.glob('../locales/*.json', { eager: true, import: 'default' }))
-  .map(([path, { '@locale': about, ...messages }]) => ({ tag: path.slice(11, -5), ...about, messages }))
-  .sort((a, b) => a.tag.localeCompare(b.tag))
+const { '@locale': enAbout, ...en } = enFile
+const localeMeta = [
+  { tag: 'en', ...enAbout, messages: en },
+  { tag: 'ja', name: '日本語', base: 'ja', matches: ['ja'], messages: null },
+  { tag: 'ja-x-classical', name: '日本語（文語）', base: 'ja', matches: ['ja-x-classical'], messages: null },
+  { tag: 'ko', name: '한국어', base: 'ko', matches: ['ko'], messages: null },
+  { tag: 'ko-Kore', name: '韓國語（國漢文）', base: 'ko', matches: ['ko-kore'], messages: null },
+  { tag: 'lzh', name: '文言', base: 'zh-Hant', matches: ['lzh'], numerals: 'classical', messages: null },
+  { tag: 'vi', name: 'Tiếng Việt', base: 'vi', matches: ['vi'], messages: null },
+  { tag: 'vi-Hani', name: '㗂越（𡨸漢喃）', base: 'vi', matches: ['vi-hani'], numerals: 'hanzi', messages: null },
+  { tag: 'zh-Hans', name: '简体中文', base: 'zh-Hans', matches: ['zh', 'zh-hans', 'zh-cn', 'zh-sg'], messages: null },
+  { tag: 'zh-Hant', name: '繁體中文', base: 'zh-Hant', matches: ['zh-hant', 'zh-tw', 'zh-hk', 'zh-mo'], messages: null },
+]
+export const LOCALES = localeMeta.sort((a, b) => a.tag.localeCompare(b.tag))
 const byTag = Object.assign(Object.create(null), Object.fromEntries(LOCALES.map(locale => [locale.tag, locale])))
-const en = byTag.en.messages
+const localeLoaders = import.meta.glob('../locales/*.json', { import: 'default' })
+let catalogVersion = $state(0)
+const pendingLocales = new Map()
+const SHARD_RETRY_DELAYS = [250, 750]
+
+async function fetchLocaleShard(url, send) {
+  let last
+  for (let attempt = 0; attempt <= SHARD_RETRY_DELAYS.length; attempt++) {
+    if (attempt > 0) await new Promise(resolve => setTimeout(resolve, SHARD_RETRY_DELAYS[attempt - 1]))
+    try {
+      const response = await send(url, { headers: { accept: 'application/json' } })
+      if (response.ok) return await response.json()
+      last = new Error(`${url}: ${response.status}`)
+      if (response.status >= 400 && response.status < 500) break
+    } catch (err) {
+      last = err
+    }
+  }
+  throw last
+}
+
+/** Load a locale's message catalogue on demand; resolves immediately for English or an already-loaded locale. */
+export async function loadLocale(tag, { fetch: send = globalThis.fetch } = {}) {
+  const entry = byTag[tag]
+  if (!entry || entry.messages) return
+  if (!pendingLocales.has(tag)) {
+    const shards = typeof window !== 'undefined' ? localeShards[tag] : null
+    let req
+    if (shards?.length) {
+      req = Promise.all(shards.map(url => fetchLocaleShard(url, send))).then(parts => {
+        entry.messages = Object.assign({}, ...parts)
+        catalogVersion++
+      })
+    } else {
+      const loader = localeLoaders[`../locales/${tag}.json`]
+      if (!loader) return
+      req = loader().then(mod => {
+        const { '@locale': _about, ...messages } = mod
+        entry.messages = messages
+        catalogVersion++
+      })
+    }
+    const tracked = req.finally(() => { if (pendingLocales.get(tag) === tracked) pendingLocales.delete(tag) })
+    pendingLocales.set(tag, tracked)
+  }
+  await pendingLocales.get(tag)
+}
 
 /**
  * The interface language for a list of preferred language tags, most wanted first: an exact tag first,
@@ -59,7 +122,10 @@ export function delocalize(pathname) {
 
 /** Render in `tag`: the language of the address, set before anything is rendered. */
 export function useLocale(tag) {
-  if (byTag[tag]) current = tag
+  if (byTag[tag]) {
+    current = tag
+    if (!byTag[tag].messages) loadLocale(tag).catch(() => {})
+  }
 }
 
 /** Remember `tag` as the reader's language; the caller moves to the address in that language. */
@@ -80,7 +146,8 @@ const pluralOf = count => (plurals[base()] ??= new Intl.PluralRules(base())).sel
  * give a key a `.zero` form of its own, used when `params.count` is 0.
  */
 export function t(key, params = {}) {
-  const messages = byTag[current].messages
+  void catalogVersion
+  const messages = byTag[current].messages ?? en
   let text = (params.count === 0 ? messages[`${key}.zero`] : undefined) ?? messages[key] ?? en[key]
   if (text === undefined && 'count' in params) {
     const form = `${key}.${pluralOf(Number(params.count))}`
@@ -222,6 +289,7 @@ export function withText(key, name, params) {
 
 /** The project's name in the interface language, or null where that language uses the English wordmark. */
 export function localName() {
-  const name = byTag[current].messages['app.name']
+  void catalogVersion
+  const name = byTag[current].messages?.['app.name']
   return current !== 'en' && name && name !== en['app.name'] ? name : null
 }

@@ -5,7 +5,7 @@ import { d1 } from './forms.test';
 import { finishForgetting } from './accounts';
 import { computePoints, grantAwards, levelProgress, topBadgesForUsers, userAwards, userAwardsQuery } from './awards';
 import { updatePreferences } from './preferences';
-import { rankingRows } from './routes/ranking';
+import { rankingMe, rankingRows, refreshStandings } from './routes/ranking';
 
 function migrated(dir: string) {
   const db = new Database(':memory:');
@@ -126,6 +126,33 @@ describe('retroactive awards and badges', () => {
     expect(res.level.points).toBe(computePoints({ reviews: 120, written_forms: 2, form_decisions: 1, claims: 1, rulings: 1 }, ids));
     expect(res.level.level).toBeGreaterThan(5);
     expect(levelProgress(0)).toEqual({ level: 1, points: 0, current_level_points: 0, next_level_points: 20, progress: 0 });
+  });
+
+  it('counts credited roadmap documents in standings, ranking, points, and document awards', async () => {
+    const { atlas, env } = setup();
+    const now = '2026-12-05T03:00:00.000Z';
+    atlas.prepare(
+      `INSERT INTO roadmap_submissions(id,manifest_url,canonical_url,title,stage,status,submitted_by,created_at,updated_at)
+       VALUES(?,?,?,?,?,?,?,?,?)`,
+    ).run('doc-1', 'https://example.org/m1', 'https://example.org/m1', '解観左券', 'dictionaries', 'planned', 'u1', now, now);
+
+    await refreshStandings(env, now);
+    await grantAwards(env, now);
+
+    const me = await rankingMe(env, 'u1', 'documents');
+    expect(me.place).toBe(1);
+    expect(me.documents).toBe(1);
+    expect(me.all_total).toBe(1);
+
+    const docBoard = await rankingRows(env, 'documents');
+    expect(docBoard.length).toBe(1);
+    expect(docBoard[0].user).toBe('u1');
+    expect(docBoard[0].total).toBe(1);
+
+    const awards = await userAwards(env, 'u1');
+    const ids = awards.items.map(i => i.badge);
+    expect(ids).toContain('documents_1');
+    expect(awards.level.points).toBe(computePoints({ documents: 1 }, ids));
   });
 
   it('reads user awards by index without a temp b-tree', () => {

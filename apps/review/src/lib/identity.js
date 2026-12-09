@@ -106,8 +106,14 @@ export function scriptParts(text, stated = '') {
 
 // The statuses of a grapheme slot that file its crop, as the site's galleries read them.
 const FILING = new Set(['asserted', 'accepted', 'adjudicated'])
+/** The value a slot holds when the reader examined the crop and could not determine it. */
+export const UNRESOLVED = 'unresolved'
 /** The grapheme a claim files the crop under (`U+5F8C`), or null while none holds. */
-export const claimedGrapheme = item => FILING.has(item?.grapheme_claim?.status) ? item.grapheme_claim.values[0]?.grapheme ?? null : null
+export const claimedGrapheme = item => FILING.has(item?.grapheme_claim?.status) ? item.grapheme_claim.values.find(v => v.grapheme)?.grapheme ?? null : null
+/** The state a holding grapheme claim records (`unresolved`), or null while a grapheme or none holds. */
+export const graphemeState = item => FILING.has(item?.grapheme_claim?.status) ? item.grapheme_claim.values.find(v => v.state)?.state ?? null : null
+/** Whether a holding claim marks the crop's grapheme itself as unknown. */
+export const isGraphemeUnknown = item => graphemeState(item) === UNRESOLVED
 /** `crop` with its grapheme slot `claim`, filed under the grapheme the claim holds, or `own`, its
  *  character's, once none does. */
 export function withGraphemeClaim(crop, claim, own = null) {
@@ -130,4 +136,34 @@ export function cropPixels(item, { withImage = false } = {}) {
   if (item.origin === 'corpus') return item.source_revision !== undefined ? { source_revision: item.source_revision } : {}
   if (item.image_sha256 !== undefined) return { image_sha256: item.image_sha256 }
   return withImage && item.image !== undefined ? { image: item.image } : {}
+}
+
+const isSingleChar = text => [...graphemes.segment(String(text ?? ''))].length === 1
+
+/**
+ * Single-character wrong-character candidates to offer inside the top grapheme picker,
+ * deduplicated and excluding the crop's own label and any characters already shown as grapheme chips.
+ */
+export function graphemeSuggestions({ result = null, contextResult = null, label = '', exclude = [] } = {}) {
+  const skip = new Set([label, ...exclude].filter(Boolean))
+  const seen = new Set()
+  const out = []
+  for (const cand of [...(result?.candidates ?? []), ...(contextResult?.candidates ?? [])]) {
+    const text = cand?.text
+    if (!text || !isSingleChar(text) || skip.has(text) || seen.has(text)) continue
+    seen.add(text)
+    out.push({ text, script: cand.script ?? '' })
+  }
+  return out
+}
+
+/**
+ * Default character/form to preselect immediately after a grapheme claim is saved:
+ * prefers the exact character the reviewer typed or picked, falling back to the claimed grapheme's head.
+ */
+export function defaultFormForGraphemeClaim(chosenChar, claim, currentChar = '') {
+  if (!claim) return null
+  const picked = (chosenChar && isSingleChar(chosenChar) ? chosenChar : null) ?? claim.char ?? null
+  if (!picked || picked === currentChar) return null
+  return picked
 }

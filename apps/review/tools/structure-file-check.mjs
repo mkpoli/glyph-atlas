@@ -301,6 +301,35 @@ try {
   await shut()
   console.log(`PASS the fold is split off with its × and on the strip, and made from the keyboard`)
 
+  // Creating a custom 構形 with the IDS composer adds a new tray on the board, and filing a form
+  // into it writes the custom structure row and shows it on the bar.
+  await open()
+  await browser.evaluate(`${board}.querySelector('.structure-create').click()`)
+  await browser.waitFor(`!!${board}.querySelector('.structure-composer .ids-field input')`, 20000)
+  await shoot('structure-create-composer')
+  const customLabel = '⿰戶木'
+  await browser.evaluate(`(() => {
+    const field = ${board}.querySelector('.structure-composer .ids-field input')
+    field.value = ${JSON.stringify(customLabel)}
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+  })()`)
+  await browser.waitFor(`!${board}.querySelector('.structure-composer .ids-use')?.disabled`, 20000)
+  await browser.evaluate(`${board}.querySelector('.structure-composer .ids-use').click()`)
+  await browser.waitFor(`!!${tray(customLabel)} && !${board}.querySelector('.structure-composer')`, 20000)
+  await browser.evaluate(`${chip(own)}.click()`)
+  await browser.evaluate(`${tray(customLabel)}.click()`)
+  await browser.waitFor(under(customLabel, own), 20000)
+  assert(JSON.stringify(filed(own)) === JSON.stringify([customLabel]), `${own} was not filed under custom ${customLabel}: ${filed(own)}`)
+  await shoot('structure-custom-filed')
+  await shut()
+  await browser.waitFor(barUnder(customLabel, own), 20000)
+  await open()
+  await browser.waitFor(under(customLabel, own), 20000)
+  await browser.evaluate(`${chip(own)}.parentElement.querySelector('.take').click()`)
+  await browser.waitFor(under(from, own), 20000)
+  await shut()
+  console.log(`PASS reader creates custom 構形 ${customLabel}, files ${own} into it, and takes it back`)
+
   // Mobile touch drag-and-drop: dragging a form on a smartphone moves it to another tray without
   // triggering selection, while touch-action stays auto on the board itself so scrolling still works.
   await browser.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true })

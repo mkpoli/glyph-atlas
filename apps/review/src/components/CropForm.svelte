@@ -25,16 +25,16 @@
   import IdsLabel from './IdsLabel.svelte'
   import CopyValue from './CopyValue.svelte'
   import CharacterSearch from './CharacterSearch.svelte'
-  import IdsComposer from './IdsComposer.svelte'
-  import StructureDialog from './StructureDialog.svelte'
   import { baseOf, builtAs, listDerivedForms, listForms, listGrapheme, formOf } from '../lib/cropForms.js'
   import { similar } from '../lib/client.js'
   import { needsFormHint, preselectForm, similarForms } from '../lib/lookAlikes.js'
-  import { proposed, standing, structureTarget } from '../lib/structures.js'
+  import { composable, proposed, standing, structureTarget } from '../lib/structures.js'
+  import { isDescription } from '../lib/ids.js'
+  import { idsCard } from '../lib/idsCard.js'
   import { chipsOf, groupForms } from '../lib/formOffers.js'
   import { jiboStructureMap } from '../lib/kanaJibo.js'
   import { NO_FORMS, barKey, foldGroups, listedOf } from '../lib/graphemeBar.js'
-  import { graphemeChar, isUnassigned, readAs } from '../lib/identity.js'
+  import { graphemeChar, isUnassigned, readAs, UNRESOLVED } from '../lib/identity.js'
   import { signedInUser } from '../lib/session.svelte.js'
   import { ADD_FORM_KEY, isComposing } from '../lib/keyboard.js'
   import { t } from '../lib/i18n.svelte.js'
@@ -44,14 +44,14 @@
   // grapheme none of whose forms is its own, null until that is known.
   let { crop, chosen = null, naming = null, onchoose, disabled = false, others = false, unformed = $bindable(false) } = $props()
   let offered = $state({ key: null, ...NO_FORMS }), added = $state([]), attempt = $state(0)
-  let picking = $state(false), query = $state(''), root = $state(null), failed = $state(false), addButton = $state(null)
+  let picking = $state(false), query = $state(''), root = $state(null), failed = $state(false), addButton = $state(null), idsButton = $state(null)
   let pickerDerived = $state({ char: '', items: [] })
   $effect(() => {
     if (!picking || whole || !asked || pickerDerived.char === asked) return
     const target = asked
     listDerivedForms(target).then(items => { if (asked === target) pickerDerived = { char: target, items } }, () => {})
   })
-  let composing = $state(false)
+  let composing = $state(false), composeStart = $state(null), composeSeq = $state(0), templateChar = $state(null), composerEl = $state(null)
   let arranging = $state(false), expanded = $state(false)
   const unassigned = $derived(isUnassigned(crop))
   // Where choosing a form marks the crop at once, the crop keeps the bar of its character.
@@ -97,7 +97,7 @@
   $effect(() => {
     const id = crop?.id, bar = key, char = asked, all = whole, own = untrack(() => current)
     attempt
-    added = []; picking = false; pickerDerived = { char: '', items: [] }; query = ''; failed = false; composing = false; arranging = false; expanded = false
+    added = []; picking = false; pickerDerived = { char: '', items: [] }; query = ''; failed = false; composing = false; composeStart = null; templateChar = null; arranging = false; expanded = false
     list(char).then(found => [found, false], () => [all ? null : { ...NO_FORMS, members: [{ char }] }, true])
       .then(async ([found, unread]) => {
         const read = found ? await composed([own, ...formsIn(found).map(form => form.char)], new Map(), shapedIn(found, char)) : new Map()
@@ -148,7 +148,7 @@
     ? similarForms(alikeResult.result, bar.map(chip => chip.char), { alike: listed.alike }) : [])
   $effect(() => {
     const id = crop?.id
-    if (others || disabled || subject || !id || preselectedFor === id || chosen != null || !likely.length) return
+    if (others || disabled || subject || !id || preselectedFor === id || chosen != null || built.length || !likely.length) return
     const pick = preselectForm(likely)
     preselectedFor = id
     if (pick) untrack(() => give(pick))
@@ -178,11 +178,19 @@
   const give = char => onchoose(char, baseOf(char, listed))
   function choose(char) { preselectedFor = crop?.id ?? null; if (char === chosen) onchoose(null); else give(char) }
   function leaveOpen(block) { preselectedFor = crop?.id ?? null; onchoose(open?.structure === block.id ? null : { structure: block.id, label: block.label, target: targets.get(block.id) }) }
+  function chooseUnknownStructure() { preselectedFor = crop?.id ?? null; onchoose(open?.state === UNRESOLVED ? null : { structure: null, state: UNRESOLVED, label: null, target: { state: UNRESOLVED } }) }
   // The bar's 構形 a save can name, by id (kana 字母 groups are captions only, not editable 構形).
-  const targets = $derived(new Map(others || subject ? [] : barGroups.flatMap(group => group.blocks.filter(block => block.label && !block.id.startsWith('jibo:')).map(block => [block.id, structureTarget(group, block, structureOf, written)])).filter(([, target]) => target)))
+  const targets = $derived(new Map(subject ? [] : barGroups.flatMap(group => group.blocks.filter(block => block.label && !block.id.startsWith('jibo:')).map(block => [block.id, structureTarget(group, block, structureOf, written)])).filter(([, target]) => target)))
   const blocks = $derived(barGroups.flatMap(group => group.blocks).filter(block => targets.has(block.id)))
-  const shapes = $derived(new Map(blocks.filter(block => !whole && block.forms.some(form => form.char === written) || built.some(value => value.structure === block.id) || open?.structure === block.id)
-    .map(block => [block.id, { title: t('form.structureOnly.title', { structure: block.label }), chosen: open?.structure === block.id, current: !chosen && built.some(value => value.structure === block.id) }])))
+  // Every 構形 of the grapheme offers a ？ chip for "this structure, exact form not recorded yet".
+  const shapes = $derived(new Map(blocks.map(block => [block.id, { title: t('form.structureOnly.title', { structure: block.label }), chosen: open?.structure === block.id, current: !chosen && built.some(value => value.structure === block.id) }])))
+  // Structure-level unknown ("grapheme known, structure and form unknown"): sits beside the 構形 blocks.
+  const unknownStructure = $derived(!subject && (ready || failed) ? {
+    label: captioned ? t('form.structureUnknown.short') : '',
+    title: t('form.structureUnknown.title'),
+    chosen: open?.state === UNRESOLVED,
+    current: !chosen && built.some(value => value.state === UNRESOLVED),
+  } : null)
   // What the 構形 dialog lays out, and the bar reads again after it closes on a change.
   const arranged = $derived(bar)
   async function rearranged() {
@@ -192,7 +200,7 @@
   }
   async function add(item) {
     const id = crop?.id
-    picking = false; query = ''; composing = false
+    picking = false; query = ''; composing = false; composeStart = null; templateChar = null
     // Where choosing marks at once, the crop's own form, found by search, would mark nothing.
     if (others && item.char === current) return
     if (!bar.some(chip => chip.char === item.char)) {
@@ -202,6 +210,46 @@
       added = [...added, { char: item.char, code_point: item.code_point, script: item.script ?? '', lang: item.lang ?? '' }]
     }
     give(item.char)
+  }
+  const templates = $derived.by(() => {
+    const seen = new Set()
+    const out = []
+    for (const form of bar) {
+      if (!composable(form.char) || seen.has(form.char)) continue
+      seen.add(form.char)
+      const stands = structureOf.get(form.char)
+      const ids = isDescription(form.char) ? form.char : (stands?.part ?? stands)?.label ?? ''
+      const start = isDescription(ids) ? ids : form.char
+      out.push({ key: form.char, char: form.char, script: form.script ?? '', lang: form.lang ?? '', ids: isDescription(ids) ? ids : '', start, title: ids && ids !== form.char ? `${form.char} · ${ids}` : form.char })
+    }
+    return out
+  })
+  function openComposer(start = null) {
+    if (disabled || !ready) return
+    picking = false
+    composing = true
+    composeStart = start
+    templateChar = null
+    composeSeq += 1
+    tick().then(() => composerEl?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }))
+  }
+  function useTemplate(tpl) {
+    templateChar = tpl.key
+    composeStart = tpl.start
+    composeSeq += 1
+  }
+  const composeFrom = start => openComposer(start)
+  function chipCard(form) {
+    const char = typeof form === 'string' ? form : form.char
+    const lang = typeof form === 'string' ? '' : form.lang ?? ''
+    const script = typeof form === 'string' ? '' : form.script ?? ''
+    const oncompose = disabled || !ready ? null : composeFrom
+    if (isDescription(char)) return { text: char, lang, oncompose }
+    if (!composable(char)) return null
+    const stands = structureOf.get(char)
+    const text = (stands?.part ?? stands)?.label ?? ''
+    const meta = [form?.mj, form?.regions].filter(Boolean).join(' · ')
+    return { text, char, script, lang, meta, oncompose }
   }
   // A derived option names how it was made: each substitution of its first route, as made; a
   // registered figure names its sequence and its MJ figure; a regional shape names its regions.
@@ -226,8 +274,9 @@
     if (disabled || event.defaultPrevented || isComposing(event) || event.metaKey || event.ctrlKey || event.altKey) return
     const dialog = [...document.querySelectorAll('dialog[open]')].at(-1)
     if (dialog ? !dialog.contains(root) : root.closest('dialog')) return
-    // Escape closes the picker, from its search too, before it can close the dialog.
-    if (event.key === 'Escape' && picking) { event.preventDefault(); picking = false; query = ''; composing = false; addButton?.focus(); return }
+    // Escape closes the picker or composer, from its search too, before it can close the dialog.
+    if (event.key === 'Escape' && picking) { event.preventDefault(); picking = false; query = ''; addButton?.focus(); return }
+    if (event.key === 'Escape' && composing) { event.preventDefault(); composing = false; composeStart = null; templateChar = null; idsButton?.focus(); return }
     if (event.target.closest?.('input, textarea, select, [contenteditable="true"], .character-search, .ids-composer, .crop-viewport')) return
     if (event.key === ADD_FORM_KEY && ready && !picking) { event.preventDefault(); picking = true; return }
     const index = '1234567890'.indexOf(event.key)
@@ -244,41 +293,49 @@
       {#each likely as item (item.char)}
         {@const form = barByChar.get(item.char)}
         {@const shortcut = keyOf.get(item.char)}
+        {@const cardInfo = chipCard(form ?? item.char)}
         <button type="button" class="form-similar-chip" class:chosen={chosen === item.char} class:current={current === item.char && chosen == null}
           {disabled} aria-pressed={chosen === item.char || (current === item.char && chosen == null)}
           aria-keyshortcuts={shortcut}
           title={similarTitle(item)} aria-label={similarTitle(item)}
+          {@attach cardInfo ? idsCard(cardInfo.text, cardInfo) : idsCard('')}
           onclick={() => choose(item.char)}
           onpointerenter={() => hoveredSimilar = item.char} onpointerleave={() => { if (hoveredSimilar === item.char) hoveredSimilar = null }}
           onfocus={() => hoveredSimilar = item.char} onblur={() => { if (hoveredSimilar === item.char) hoveredSimilar = null }}>
-          <FormText text={item.char} script={form?.script ?? ''} lang={form?.lang ?? ''} /><small aria-hidden="true">{item.count}/{item.total}</small>{#if shortcut}<kbd aria-hidden="true">{shortcut}</kbd>{/if}
+          <FormText text={item.char} script={form?.script ?? ''} lang={form?.lang ?? ''} card={!cardInfo} /><small aria-hidden="true">{item.count}/{item.total}</small>{#if shortcut}<kbd aria-hidden="true">{shortcut}</kbd>{/if}
         </button>
       {/each}
     </div>
   {/if}
   <div class="form-row copyable" class:captioned>
+    <span class="form-label" aria-hidden="true">{t('chips.forms')}</span>
     {#if !ready && failed}<p class="form-unread" role="alert">{t('layers.readError')}<button type="button" class="quiet-link" onclick={() => attempt++}>{t('common.retry')}</button></p>{/if}
-    <FormChips groups={shownGroups} open={shapes} onopen={leaveOpen} {chosen} {current} linked={hoveredSimilar} {disabled} label={whole && !current ? t('corpus.assign.label') : t('quiz.forms.label', { char: written })} title={chipTitle} onchoose={choose}>
+    <FormChips groups={shownGroups} open={shapes} onopen={leaveOpen} unknown={unknownStructure} onunknown={chooseUnknownStructure} {chosen} {current} linked={hoveredSimilar} {disabled} label={whole && !current ? t('corpus.assign.label') : t('quiz.forms.label', { char: written })} title={chipTitle} card={chipCard} oncompose={disabled || !ready ? null : composeFrom} onchoose={choose}>
       {#if !others}<CopyValue value={open ? open.label ?? written : chosen ?? (current || (unassigned ? '' : subject ?? written))} />{/if}
       {#if hidden}<button type="button" class="form-more" aria-expanded={expanded} onclick={() => expanded = !expanded}>{expanded ? '−' : '+'}{hidden}<small>· {t('chips.structure')} {folded.hidden.length}</small></button>{/if}
     </FormChips>
-    <button type="button" class="form-add" bind:this={addButton} disabled={disabled || !ready} aria-expanded={picking} aria-keyshortcuts={ADD_FORM_KEY} aria-label={t('form.add')} title={`${t('form.add')} (${ADD_FORM_KEY})`} onclick={() => picking = !picking}><span>+⌕</span><kbd class="form-add-key" aria-hidden="true">{ADD_FORM_KEY}</kbd></button>
+    <div class="form-actions">
+      <button type="button" class="form-add" bind:this={addButton} disabled={disabled || !ready} aria-expanded={picking} aria-keyshortcuts={ADD_FORM_KEY} aria-label={t('form.add')} title={`${t('form.add')} (${ADD_FORM_KEY})`} onclick={() => { picking = !picking; if (picking) composing = false }}><span>+⌕</span><kbd class="form-add-key" aria-hidden="true">{ADD_FORM_KEY}</kbd></button>
+      <button type="button" class="form-add-ids" bind:this={idsButton} disabled={disabled || !ready} aria-expanded={composing} aria-label={t('form.ids.compose')} title={t('form.ids.compose')} onclick={() => { if (composing) { composing = false; composeStart = null; templateChar = null } else openComposer(null) }}><span>+{t('form.ids.tag')}</span></button>
+    </div>
   </div>
   {#if others && ownStructure}
     <div class="form-own"><span class="form-own-label">{t('chips.structure')}</span><span><IdsLabel text={(ownStructure.part ?? ownStructure).label} />{#if proposed(current, ownStructure.by)}<sup title={t('chips.derived')}>*</sup>{/if}</span></div>
   {/if}
   {#if builtShown.length && !others && !subject}
     <div class="form-built" class:dropped={open && !open.target}><span class="form-own-label">{t('chips.structure')}</span>
-      {#each builtShown as value, i (value.structure)}{#if i} / {/if}<IdsLabel text={value.label} />{/each}
+      {#each builtShown as value, i (value.structure ?? value.state)}{#if i} / {/if}{#if value.structure}<IdsLabel text={value.label} />{:else}<span class="form-built-state">{t('form.structureUnknown')}</span>{/if}{/each}
       {#if mineBuilt}<button type="button" class="form-drop" {disabled} aria-pressed={Boolean(open && !open.target)} onclick={() => onchoose(open && !open.target ? null : { structure: null, label: null, target: null })}
-        aria-label={t('form.structureOnly.remove', { structure: mineBuilt.label })} title={t('form.structureOnly.remove', { structure: mineBuilt.label })}>×</button>{/if}
+        aria-label={mineBuilt.structure ? t('form.structureOnly.remove', { structure: mineBuilt.label }) : t('form.structureUnknown.remove')} title={mineBuilt.structure ? t('form.structureOnly.remove', { structure: mineBuilt.label }) : t('form.structureUnknown.remove')}>×</button>{/if}
     </div>
   {/if}
   {#if me && !others && arrangeable}
     <button type="button" class="form-arrange" {disabled} aria-haspopup="dialog" onclick={() => arranging = true}>{t('structure.arrange')}</button>
   {/if}
   {#if arranging}
-    <StructureDialog of={written} forms={arranged} known={structureOf} read={stands} current={open ? current : chosen ?? current} close={() => arranging = false} changed={rearranged} />
+    {#await import('./StructureDialog.svelte') then { default: StructureDialog }}
+      <StructureDialog of={written} forms={arranged} known={structureOf} read={stands} current={open ? current : chosen ?? current} close={() => arranging = false} changed={rearranged} />
+    {/await}
   {/if}
   {#if picking}
     <div class="form-picker" role="dialog" aria-label={t('form.add')}>
@@ -306,12 +363,34 @@
           </div>
         </div>
       {/if}
-      {#if composing}
-        <IdsComposer {disabled} start={query.trim() || (typeof chosen === 'string' ? chosen : current)} char={written} onuse={char => add({ char })} />
-      {:else}
-        <button type="button" class="form-compose" {disabled} onclick={() => composing = true}>{t('form.ids.compose')}</button>
-      {/if}
+      <button type="button" class="form-compose" {disabled} onclick={() => openComposer(query.trim() || null)}>{t('form.ids.compose')}</button>
       {#if failed}<p class="form-note" role="status">{t('layers.readError')}</p>{/if}
+    </div>
+  {/if}
+  {#if composing}
+    <div class="form-composer" role="dialog" aria-label={t('form.ids.compose')} bind:this={composerEl}>
+      <div class="composer-head">
+        <span class="form-section-title">{t('form.ids.compose')}</span>
+        <button type="button" class="composer-close" aria-label={t('structure.close')} title={t('structure.close')} onclick={() => { composing = false; composeStart = null; templateChar = null; idsButton?.focus() }}>×</button>
+      </div>
+      {#if templates.length}
+        <div class="composer-templates" role="group" aria-label={t('form.ids.templates')}>
+          <span class="form-section-title">{t('form.ids.templates')}</span>
+          <div class="composer-template-chips">
+            {#each templates as tpl (tpl.key)}
+              <button type="button" class="composer-template" class:active={templateChar === tpl.key} aria-pressed={templateChar === tpl.key} {disabled}
+                title={tpl.title} onclick={() => useTemplate(tpl)}>
+                <FormText text={tpl.char} script={tpl.script} lang={tpl.lang} />{#if tpl.ids && tpl.ids !== tpl.char}<small lang="zh">{tpl.ids}</small>{/if}
+              </button>
+            {/each}
+          </div>
+        </div>
+      {/if}
+      {#key composeSeq}
+        {#await import('./IdsComposer.svelte') then { default: IdsComposer }}
+          <IdsComposer {disabled} start={composeStart ?? (typeof chosen === 'string' ? chosen : current)} char={written} onuse={char => add({ char })} />
+        {/await}
+      {/key}
     </div>
   {/if}
 </div>
@@ -328,11 +407,14 @@
   .form-similar-chip kbd{font-family:ui-monospace,monospace;font-size:9px;color:var(--muted)}
   @media(max-width:700px){.form-similar-chip{font-size:17px;padding:5px 8px}.form-similar-chip.chosen{padding:4px 7px}.form-similar-chip kbd{display:none}}
   @media(hover:none) and (pointer:coarse){.form-similar-chip kbd{display:none}}
-  .form-row{display:flex;gap:8px;align-items:flex-start}
+  .form-row{display:flex;gap:12px;align-items:flex-start}
+  .form-label{flex:none;font-size:12px;line-height:1.4;color:var(--muted);padding-top:8px}
+  .form-row.captioned .form-label{padding-top:26px}
   .form-row :global(.copy-value){align-self:center}
   /* A caption stands above each group's chips: the controls beside them keep to the chips' line. */
-  .form-row.captioned .form-add{margin-top:20px}
+  .form-row.captioned .form-actions{margin-top:20px}
   .form-row.captioned :global(.copy-value){align-self:flex-end;margin-bottom:8px}
+  .form-actions{flex:none;display:inline-flex;align-items:stretch;gap:6px}
   .form-own{display:flex;align-items:baseline;gap:8px;font-size:14px;line-height:22px}
   .form-own sup{font-size:11px;line-height:1;color:var(--muted);margin-left:2px}
   .form-own-label{font-size:11px;color:var(--muted)}
@@ -344,13 +426,28 @@
   .form-add-key{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:9px;color:var(--muted)}
   @media(hover:none) and (pointer:coarse){.form-add-key{display:none}}
   @media(max-width:700px){.form-add-key{display:none}}
-  .form-add[aria-expanded="true"]{color:var(--accent);border-color:var(--accent)}
-  .form-picker{display:flex;flex-direction:column;gap:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+  .form-add[aria-expanded="true"],.form-add-ids[aria-expanded="true"]{color:var(--accent);border-color:var(--accent);background:var(--accent-light)}
+  .form-add-ids{flex:none;display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:4px 10px;
+    font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;font-weight:600;letter-spacing:.03em;line-height:1.2;
+    color:var(--muted);border-style:dashed}
+  .form-add-ids:not(:disabled):hover{color:var(--accent);border-color:var(--accent)}
+  .form-picker,.form-composer{display:flex;flex-direction:column;gap:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+  .composer-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .composer-close{border:0;background:transparent;color:var(--muted);padding:2px 6px;font-size:18px;line-height:1;border-radius:5px}
+  .composer-close:hover{color:var(--ink);background:var(--surface-subtle)}
+  .composer-templates{display:flex;flex-direction:column;gap:6px}
+  .composer-template-chips{display:flex;flex-wrap:wrap;gap:6px;max-height:132px;overflow:auto}
+  .composer-template{display:inline-flex;align-items:baseline;gap:5px;padding:3px 9px;font-size:18px;line-height:1.2;
+    font-family:var(--char-font);background:var(--surface-subtle)}
+  .composer-template small{font-size:12px;color:var(--muted)}
+  .composer-template:not(:disabled):hover{border-color:var(--accent)}
+  .composer-template.active{border-color:var(--accent);background:var(--accent-light)}
   .form-picker :global(.character-search){width:100%;min-width:0}
   .form-built{display:flex;align-items:baseline;gap:8px;font-size:14px;line-height:22px}
   .form-drop{border:0;background:transparent;color:var(--muted);padding:0 2px;font-size:15px;line-height:1}
   .form-drop:not(:disabled):hover{color:var(--wrong)}
-  .form-built.dropped :global(.ids-label){text-decoration:line-through;color:var(--muted)}
+  .form-built.dropped :global(.ids-label),.form-built.dropped .form-built-state{text-decoration:line-through;color:var(--muted)}
+  .form-built-state{color:var(--muted)}
   .form-option.form-structure{font-family:var(--char-font);font-size:15px;border-style:dashed}
   .form-section{display:flex;flex-direction:column;gap:6px}
   .form-section-title{font-size:11px;color:var(--muted)}

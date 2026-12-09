@@ -234,24 +234,32 @@ def test_browse_corpus_and_book_counts_name_characters_by_grapheme(corpus_layout
     book = dict(atlas.execute("SELECT key, id FROM books"))
     production = dict(atlas.execute("SELECT key, id FROM productions"))
     facets = answer(root, "facets.json.gz")
-    assert facets["cell"] == ["char", "book", "production", "category", "priority", "state", "quiz", "n"]
+    assert facets["cell"] == ["char", "book", "production", "category", "priority", "state", "quiz", "n", "style_group"]
     kana = code("category", "kana")
-    assert facets["cells"] == sorted([[char["あ"], book["book:a"], production["printed"], kana, 0, code("state", "pending"), 1, 1],
-                                      [char["ア"], book["book:a"], production["printed"], kana, 1, code("state", "checked"), 0, 1],
-                                      [char["う"], book["book:b"], production["printed"], kana, 2, code("state", "pending"), 1, 1]])
+    assert facets["cells"] == sorted([[char["あ"], book["book:a"], production["printed"], kana, 0, code("state", "pending"), 1, 1, 1],
+                                      [char["ア"], book["book:a"], production["printed"], kana, 1, code("state", "checked"), 0, 1, 1],
+                                      [char["う"], book["book:b"], production["printed"], kana, 2, code("state", "pending"), 1, 1, 1]])
     assert facets["chars"][str(char["ア"])] == ["ア", "U+3042"]
     assert facets["chars"][str(char["う"])] == ["う", "U+3046"]
     glyphs = answer(root, "corpus.json.gz")
     pending = code("state", "pending")
     # The glyph no one has read has no character and is left out; one of no material is unknown.
-    assert glyphs["cells"] == sorted([[char["か"], production["printed"], pending, 1, 1],
-                                      [char["か"], production["unknown"], pending, 1, 1],
-                                      [char["한"], production["printed"], pending, 1, 1]])
+    assert glyphs["cells"] == sorted([[char["か"], production["printed"], pending, 1, 1, 2],
+                                      [char["か"], production["unknown"], pending, 1, 1, 2],
+                                      [char["한"], production["printed"], pending, 1, 1, 2]])
     assert glyphs["chars"][str(char["한"])] == ["한", "U+D55C"]
     # The crops with no character by family are stated even where there are none: a missing list is no empty one.
     assert glyphs["filed"] == []
-    assert answer(root, "books.json.gz")["books"] == {str(book["book:a"]): [2, 0], str(book["book:b"]): [1, 0],
-                                                    str(book["codh:b"]): [0, 3], str(book["kor:b"]): [0, 1]}
+    books_doc = answer(root, "books.json.gz")
+    assert books_doc["books"] == {str(book["book:a"]): [2, 0], str(book["book:b"]): [1, 0],
+                                  str(book["codh:b"]): [0, 3], str(book["kor:b"]): [0, 1]}
+    catalog_by_id = {item["id"]: item for item in books_doc["catalog"]}
+    assert set(catalog_by_id) == {"book:a", "book:b", "codh:b", "kor:b"}
+    assert catalog_by_id["book:a"]["box_count"] == 2
+    assert catalog_by_id["book:a"]["has_pages"] is True
+    assert catalog_by_id["codh:b"]["box_count"] == 3
+    assert catalog_by_id["codh:b"]["page_count"] == 0
+    assert catalog_by_id["codh:b"]["has_pages"] is False
 
 
 def test_the_homepage_sample_copies_each_record_once_and_shards_it_by_shuffle(corpus_layout, monkeypatch):
@@ -259,8 +267,8 @@ def test_the_homepage_sample_copies_each_record_once_and_shards_it_by_shuffle(co
     reads = []
     uploaded = answers(publish, monkeypatch, packs=packs, reads=reads, sample=2**31)
     index = answer(root, "gallery/index.json.gz")["pools"]
-    assert index["sample"] == {"range": 2**31, "shards": 128, "glyphs": 4, "categories": {"hangul": 1, "kana": 2, "other": 1}}
-    assert index["hangul"] == {"range": 2**31, "shards": 1, "glyphs": 1, "categories": {"hangul": 1}}
+    assert index["sample"] == {"range": 2**31, "shards": 128, "glyphs": 4, "categories": {"hangul": 1, "kana": 2, "other": 1}, "styles": {"formal": 4}}
+    assert index["hangul"] == {"range": 2**31, "shards": 1, "glyphs": 1, "categories": {"hangul": 1}, "styles": {"formal": 1}}
     assert index["gugyeol"]["glyphs"] == 0
     # Every glyph is read once, though 한 is in two pools.
     assert len(reads) == len({r[1] for r in reads}) == 4
@@ -269,8 +277,9 @@ def test_the_homepage_sample_copies_each_record_once_and_shards_it_by_shuffle(co
     for k in range(128):
         entries = answer(root, f"gallery/sample/{k}.json.gz")["entries"]
         assert entries == sorted(entries, key=lambda e: (e[1], e[0]))
-        for crop, shuffle, category, record in entries:
+        for crop, shuffle, category, record, style_group in entries:
             assert shuffles[crop] == shuffle and k * 2**31 // 128 <= shuffle < (k + 1) * 2**31 // 128
+            assert style_group == "formal"
             found[crop] = (category, record)
     glyph = ids(root)
     assert found[glyph["kor:h1"]][0] == "hangul" and found[glyph["codh:k1"]][0] == "kana" and found[glyph["codh:u1"]][0] == "other"
@@ -302,7 +311,7 @@ def test_a_group_pool_keeps_a_few_glyphs_of_each_character_and_the_sample_all(co
 
 
 def test_a_character_s_kept_glyphs_spread_over_its_shuffles():
-    rows = [(i, i * 1000, 7, "한") for i in range(100)]
+    rows = [(i, i * 1000, 7, "한", 2) for i in range(100)]
 
     class Atlas:
         def execute(self, sql):

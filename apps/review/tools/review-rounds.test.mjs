@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import {
   dealtRound, firstCrops, nextGrapheme, mergeReferences, roundGraphemes, roundAddress,
   QUIZ_TILE_SIZES, QUIZ_CARDS_SIZE, QUIZ_COMPACT_SIZE, QUIZ_CARDS_MIN,
-  normalizeQuizTileSize, switchQuizView, resizeQuizTiles, cropSectionForm, groupRoundByForm,
+  normalizeQuizTileSize, switchQuizView, resizeQuizTiles, cropSectionForm, groupRoundByForm, visibleRoundItems,
+  QUIZ_MATERIALS, DEFAULT_QUIZ_MATERIALS, materialsFromScope, scopeFromMaterials, normalizeMaterialScope,
+  QUIZ_STYLES, stylesFromScope, scopeFromStyles, normalizeStyleScope,
 } from '../src/lib/reviewRounds.js'
 
 const categories = [{ label: '仮', pending: 1 }, { label: '假', pending: 5 },
@@ -132,8 +134,8 @@ test('a round is addressed by its grapheme as the site writes one, and its mater
   assert.equal(roundAddress('U+3042'), '/review/U+3042')
   assert.equal(roundAddress('U+3042', '', true), '/review/U+3042?suspects=only')
   assert.equal(roundAddress('U+3042', 'handwritten', true), '/review/U+3042?production=handwritten&suspects=only')
-  assert.equal(roundAddress('U+3042', '', false, true), '/review/U+3042?group=not:seal')
-  assert.equal(roundAddress('U+3042', 'handwritten', true, true), '/review/U+3042?production=handwritten&suspects=only&group=not:seal')
+  assert.equal(roundAddress('U+3042', '', false, true), '/review/U+3042?group=all')
+  assert.equal(roundAddress('U+3042', 'handwritten', true, true), '/review/U+3042?production=handwritten&suspects=only&group=all')
 })
 
 test('a first batch of only kept crops reads on, and a grapheme with nothing past them gives way', async () => {
@@ -197,4 +199,39 @@ test('cropSectionForm prefers frozen dealtForm, then standing claimed form, then
   assert.equal(cropSectionForm({ label: '所', form: { status: 'disputed', values: [{ text: '⿰戶斤' }] } }), '所')
   assert.equal(cropSectionForm({ written_character: '嶋', label: '島' }), '嶋')
   assert.equal(cropSectionForm({}, 'あ'), 'あ')
+})
+
+test('material multiselect helpers parse and serialize single, multi, default, and all scopes', () => {
+  assert.deepEqual(materialsFromScope(''), DEFAULT_QUIZ_MATERIALS)
+  assert.deepEqual(materialsFromScope('not:printed/type'), DEFAULT_QUIZ_MATERIALS)
+  assert.deepEqual(materialsFromScope('all'), QUIZ_MATERIALS)
+  assert.deepEqual(materialsFromScope('handwritten,printed/woodblock'), ['handwritten', 'printed/woodblock'])
+  assert.deepEqual(materialsFromScope('printed'), ['printed/woodblock', 'printed/type'])
+  assert.equal(scopeFromMaterials(QUIZ_MATERIALS), 'all')
+  assert.equal(scopeFromMaterials(DEFAULT_QUIZ_MATERIALS), 'not:printed/type')
+  assert.equal(scopeFromMaterials(['printed/woodblock', 'handwritten']), 'handwritten,printed/woodblock')
+  assert.equal(normalizeMaterialScope('printed/woodblock,handwritten'), 'handwritten,printed/woodblock')
+  assert.equal(normalizeMaterialScope('bogus'), 'not:printed/type')
+})
+
+test('visibleRoundItems keeps skipped crops by default and omits them when hideSkipped is enabled', () => {
+  const crops = [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }]
+  const skipped = { c2: true }
+  assert.deepEqual(visibleRoundItems(crops, skipped, false).map(i => i.id), ['c1', 'c2', 'c3'])
+  assert.deepEqual(visibleRoundItems(crops, skipped, true).map(i => i.id), ['c1', 'c3'])
+  assert.deepEqual(visibleRoundItems(crops, { c1: true, c2: true, c3: true }, true), [])
+})
+
+test('style multiselect helpers parse and serialize single, exclusion, and all scopes', () => {
+  assert.deepEqual(stylesFromScope(''), QUIZ_STYLES)
+  assert.deepEqual(stylesFromScope('all'), QUIZ_STYLES)
+  assert.deepEqual(stylesFromScope('not:cursive'), ['unassessed', 'formal'])
+  assert.deepEqual(stylesFromScope('formal,unassessed'), ['unassessed', 'formal'])
+  assert.deepEqual(stylesFromScope('formal'), ['formal'])
+  assert.equal(scopeFromStyles(QUIZ_STYLES), '')
+  assert.equal(scopeFromStyles(['unassessed', 'formal']), 'not:cursive')
+  assert.equal(scopeFromStyles(['formal']), 'formal')
+  assert.equal(normalizeStyleScope('formal,unassessed'), 'not:cursive')
+  assert.equal(normalizeStyleScope('bogus'), '')
+  assert.equal(roundAddress('U+6625', 'handwritten', false, false, 'not:cursive'), '/review/U+6625?production=handwritten&style=not:cursive')
 })

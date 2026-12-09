@@ -418,3 +418,38 @@ def test_the_site_gives_a_stand_in_the_graphemes_it_stands_for():
     point = refs.to_code_point("𠮮")
     assert not refs.own_grapheme(point) and refs.own_grapheme(refs.to_code_point("后"))
     assert "".join(refs.to_char(head) for head in refs.also_writes(point)) == "后𠯑"
+
+
+def test_a_standalone_simplification_or_related_only_edge_does_not_block_a_whole_variant():
+    """欝 joins 鬱 even though 欝 simplifies to standalone 郁 and has a cjkvi/variant edge to 𬅜;
+    a single-source variant with a RELATED_ONLY tie to another character still stays apart."""
+    rows = [
+        edge("鬱", "郁", "simplified", "opencc", "STCharacters (also itself) | TSCharacters"),
+        edge("欝", "郁", "simplified", "cjkvi-variants", "欝→郁 cjkvi/simplified"),
+        edge("欝", "鬱", "variant", "cjkvi-variants", "鬱→欝 hydzd/variant | 鬱→欝 koseki/variant"),
+        edge("欝", "鬱", "semantic", "unihan", "欝→鬱 kSemanticVariant"),
+        edge("欝", "𬅜", "variant", "cjkvi-variants", "欝→𬅜 cjkvi/variant"),
+    ]
+    assert grouped(rows, jis="鬱") == {"鬱": "欝鬱"}
+    assert writers(rows) == {"欝": "郁"}
+
+    # A single-source whole edge still does not bypass a RELATED_ONLY tie on either side.
+    single_source = [
+        edge("芃", "梵", "variant", "cjkvi-variants", "芃→梵 hydzd/variant"),
+        edge("芃", "甲", "variant", "cjkvi-variants", "芃→甲 cjkvi/variant"),
+        edge("梵", "乙", "specialized-semantic", "wikidata", "Q2"),
+    ]
+    assert grouped(single_source) == {}
+
+    full_to_reduced = [
+        edge("甲", "乙", "simplified", "unihan", "甲→乙 kSimplifiedVariant"),
+        edge("乙", "丙", "variant", "cjkvi-variants", "乙→丙 cjkvi/variant"),
+    ]
+    assert grouped(full_to_reduced) == {}
+
+
+def test_the_site_puts_utsu_variants_in_one_grapheme():
+    utsu = refs.grapheme_info(refs.to_code_point("鬱"))
+    assert utsu["code_point"] == "U+9B31"
+    assert "欝" in {member["char"] for member in utsu["members"]}
+    assert refs.grapheme(refs.to_code_point("欝")) == "U+9B31"

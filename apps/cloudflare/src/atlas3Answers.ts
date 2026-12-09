@@ -3,6 +3,7 @@
 // glyphs, and the homepage sample. A count is the answer plus the `tally` rows above the pointer's
 // generation, so a review shows at once.
 import { codeNames } from './atlas3';
+import { STYLE_NAMES, groupOf, type StyleGroup } from './atlas3Gallery';
 import { categoryOf } from './category';
 import type { Timing } from './timing';
 
@@ -11,18 +12,38 @@ type Json = any;
 // The publication the answers come from, `v3/pointer.json` (scripts/atlas3/answers.py). An isolate
 // reads it again after POINTER_HELD milliseconds, so a new publication shows within a minute.
 export type Pointer = { pub: string; through_gen: number };
-const POINTER_HELD = 60_000;
-let pointer: { at: number; read: Promise<Pointer> } | null = null;
-export function currentPointer(env: Env, now = Date.now()): Promise<Pointer> {
-  if (pointer && now - pointer.at < POINTER_HELD) return pointer.read;
-  const read = env.MEDIA.get('v3/pointer.json').then(async object => {
+const POINTER_HELD = 60_000, POINTER_EDGE_SECONDS = 60;
+const POINTER_EDGE = new Request('https://glyphatlas.org/_answers/v3/pointer.json');
+let pointer: { until: number; value: Pointer } | null = null;
+export async function currentPointer(env: Env, now?: number): Promise<Pointer> {
+  const clock = now ?? Date.now();
+  if (pointer && clock < pointer.until) return pointer.value;
+  const hit = now === undefined && typeof caches !== 'undefined'
+    ? await caches.default.match(POINTER_EDGE).catch(() => undefined)
+    : undefined;
+  let bytes: ArrayBuffer | null = hit ? await hit.arrayBuffer().catch(() => null) : null;
+  let until = clock + POINTER_HELD;
+  if (hit && bytes) {
+    const cachedAt = Number(hit.headers.get('x-cached-at'));
+    if (Number.isFinite(cachedAt)) until = Math.min(until, cachedAt + POINTER_HELD);
+    else {
+      const age = Number(hit.headers.get('age'));
+      if (Number.isFinite(age) && age > 0) until = Math.min(until, clock + Math.max(0, POINTER_HELD - age * 1000));
+    }
+  }
+  if (!bytes) {
+    const object = await env.MEDIA.get('v3/pointer.json');
     if (!object) throw new Error('v3/pointer.json is missing');
-    return await new Response(object.body.pipeThrough(new DecompressionStream('gzip'))).json() as Pointer;
-  });
-  const held = { at: now, read };
-  read.catch(() => { if (pointer === held) pointer = null; });
-  pointer = held;
-  return read;
+    bytes = await new Response(object.body).arrayBuffer();
+    if (typeof caches !== 'undefined') {
+      await caches.default.put(POINTER_EDGE, new Response(bytes, {
+        headers: { 'cache-control': `public, max-age=${POINTER_EDGE_SECONDS}`, 'x-cached-at': String(clock) },
+      })).catch(() => {});
+    }
+  }
+  const value = await new Response(new Response(bytes).body!.pipeThrough(new DecompressionStream('gzip'))).json() as Pointer;
+  if (!pointer || pointer.until <= clock) pointer = { until, value };
+  return value;
 }
 
 /** A text's code points as the site keys a grapheme: `U+306F U+3099`. */
@@ -32,29 +53,32 @@ export const codePoints = (value: string) => [...value].map(c => 'U+' + c.codePo
 // (a few hundred kilobytes each) apart from the sample's shards, so a run of homepage visits never
 // pushes the counts out.
 const COUNTS_HELD = 8, SHARDS_HELD = 48, ANSWER_EDGE_SECONDS = 86400;
-const counts = new Map<string, Promise<Json>>(), shards = new Map<string, Promise<Json>>();
-export function answer(env: Env, pub: string, name: string, answers = counts, kept = COUNTS_HELD): Promise<Json> {
-  const key = `v3/pub/${pub}/${name}`, hit = answers.get(key);
-  if (hit) { answers.delete(key); answers.set(key, hit); return hit; }
+const counts = new Map<string, Json>(), shards = new Map<string, Json>();
+export async function answer<T = Json>(env: Env, pub: string, name: string, answers: Map<string, T> = counts, kept = COUNTS_HELD): Promise<T> {
+  const key = `v3/pub/${pub}/${name}`;
+  if (answers.has(key)) {
+    const hit = answers.get(key)!;
+    answers.delete(key);
+    answers.set(key, hit);
+    return hit;
+  }
   // A publication's answers never change once the pointer names it (answers.py moves the pointer last),
   // so the edge keeps each one it served for a day, as it keeps page bundles: an isolate new to a
   // publication reads it from R2 once per location.
-  const read = (async () => {
-    const edge = new Request(`https://glyphatlas.org/_answers/${key}`);
-    let bytes = await caches.default.match(edge).then(hit => hit?.arrayBuffer() ?? null);
-    if (!bytes) {
-      const object = await env.MEDIA.get(key);
-      if (!object) throw new Error(`${key} is missing`);
-      bytes = await new Response(object.body).arrayBuffer();
-      await caches.default.put(edge, new Response(bytes, { headers: { 'cache-control': `public, max-age=${ANSWER_EDGE_SECONDS}, immutable` } }))
-        .catch(() => {});
-    }
-    return await new Response(new Response(bytes).body!.pipeThrough(new DecompressionStream('gzip'))).json();
-  })();
-  read.catch(() => { if (answers.get(key) === read) answers.delete(key); });
-  answers.set(key, read);
+  const edge = new Request(`https://glyphatlas.org/_answers/${key}`);
+  let bytes = await caches.default.match(edge).then(hit => hit?.arrayBuffer() ?? null);
+  if (!bytes) {
+    const object = await env.MEDIA.get(key);
+    if (!object) throw new Error(`${key} is missing`);
+    bytes = await new Response(object.body).arrayBuffer();
+    await caches.default.put(edge, new Response(bytes, { headers: { 'cache-control': `public, max-age=${ANSWER_EDGE_SECONDS}, immutable` } }))
+      .catch(() => {});
+  }
+  const value = await new Response(new Response(bytes).body!.pipeThrough(new DecompressionStream('gzip'))).json() as T;
+  answers.delete(key);
+  answers.set(key, value);
   while (answers.size > kept) answers.delete(answers.keys().next().value!);
-  return read;
+  return value;
 }
 
 // A character's text and the key of the grapheme it is filed under.
@@ -63,6 +87,34 @@ export type CharInfo = { text: string; grapheme: string };
 // primary-key read each, with its family head.
 export const charsQuery = () => `SELECT g.id,g.text,coalesce(h.text,g.text) AS head FROM json_each(?) j
   JOIN graphemes g ON g.id=j.value LEFT JOIN graphemes h ON h.id=g.head`;
+const parsedKnown = new WeakMap<object, Map<number, CharInfo>>();
+function knownChars(known: Record<string, [string, string]> | undefined): Map<number, CharInfo> {
+  if (!known || typeof known !== 'object') return new Map();
+  let map = parsedKnown.get(known);
+  if (!map) {
+    map = new Map<number, CharInfo>();
+    for (const [k, found] of Object.entries(known)) map.set(Number(k), { text: found[0], grapheme: found[1] });
+    parsedKnown.set(known, map);
+  }
+  return map;
+}
+
+async function charsFor(env: Env, known: Record<string, [string, string]>, baseMissing: readonly number[], extraIds: Iterable<number>): Promise<Map<number, CharInfo>> {
+  const base = knownChars(known);
+  let missing: number[] | null = baseMissing.length ? [...baseMissing] : null;
+  for (const id of extraIds) {
+    if (id === -1 || base.has(id)) continue;
+    if (!missing) missing = [];
+    missing.push(id);
+  }
+  if (!missing || !missing.length) return base;
+  const unique = [...new Set(missing)];
+  const out = new Map(base);
+  for (const row of (await env.ATLAS.prepare(charsQuery()).bind(JSON.stringify(unique))
+    .all<{ id: number; text: string; head: string }>()).results) out.set(row.id, { text: row.text, grapheme: codePoints(row.head) });
+  return out;
+}
+
 export async function charsOf(env: Env, known: Record<string, [string, string]>, ids: Iterable<number>): Promise<Map<number, CharInfo>> {
   const out = new Map<number, CharInfo>(), missing: number[] = [];
   for (const id of new Set(ids)) {
@@ -78,9 +130,9 @@ export async function charsOf(env: Env, known: Record<string, [string, string]>,
 
 // The tally's deltas above a generation, both kinds in one primary-key range (`gen` leads the key).
 // A delta of crops with no character (-1) names the family they are filed under.
-export const tallyDeltasQuery = () => `SELECT kind,char,CASE WHEN char=-1 THEN family ELSE -1 END AS filed,book,production,state,quiz,sum(n) AS n FROM tally
-  WHERE gen>? GROUP BY kind,char,filed,book,production,state,quiz`;
-type Delta = { kind: number; char: number; filed: number; book: number; production: number; state: number; quiz: number; n: number };
+export const tallyDeltasQuery = () => `SELECT kind,char,CASE WHEN char=-1 THEN family ELSE -1 END AS filed,book,production,style,state,quiz,sum(n) AS n FROM tally
+  WHERE gen>? GROUP BY kind,char,filed,book,production,style,state,quiz`;
+type Delta = { kind: number; char: number; filed: number; book: number; production: number; style: number; state: number; quiz: number; n: number };
 // The deltas move only with a review, an undo or a publication, each of which moves the catalogue
 // stamps, so an isolate keeps the last read under the publication, its generation and the stamps' key,
 // and the edge keeps each read under the same key for DELTAS_EDGE_SECONDS: an isolate new to a key
@@ -88,53 +140,125 @@ type Delta = { kind: number; char: number; filed: number; book: number; producti
 // A key is read before its deltas, so a copy is never older than the stamps that name it, and a
 // reviewer's own save, which moves the stamps, is read afresh.
 const DELTAS_EDGE_SECONDS = 300;
-let deltasHeld: { key: string; read: Promise<Delta[]> } | null = null;
-export function tallyDeltas(env: Env, pub: string, through: number, stamps: string): Promise<Delta[]> {
+let deltasHeld: { key: string; value: Delta[] } | null = null;
+export async function tallyDeltas(env: Env, pub: string, through: number, stamps: string): Promise<Delta[]> {
   const key = `${pub}|${through}|${stamps}`;
-  if (deltasHeld?.key === key) return deltasHeld.read;
-  const read = (async () => {
-    const edge = new Request(`https://glyphatlas.org/_deltas/${encodeURIComponent(key)}?s=2`);
-    const kept = await caches.default.match(edge).then(hit => hit ? hit.json() as Promise<Delta[]> : null).catch(() => null);
-    if (kept) return kept;
-    const rows = (await env.ATLAS.prepare(tallyDeltasQuery()).bind(through).all<Delta>()).results;
-    await caches.default.put(edge, Response.json(rows, { headers: { 'cache-control': `public, max-age=${DELTAS_EDGE_SECONDS}` } })).catch(() => {});
-    return rows;
-  })();
-  const held = { key, read };
-  read.catch(() => { if (deltasHeld === held) deltasHeld = null; });
-  deltasHeld = held;
-  return read;
+  if (deltasHeld?.key === key) return deltasHeld.value;
+  const edge = new Request(`https://glyphatlas.org/_deltas/${encodeURIComponent(key)}?s=3`);
+  const kept = await caches.default.match(edge).then(hit => hit ? hit.json() as Promise<Delta[]> : null).catch(() => null);
+  const rows = kept ?? (await env.ATLAS.prepare(tallyDeltasQuery()).bind(through).all<Delta>()).results;
+  if (!kept) await caches.default.put(edge, Response.json(rows, { headers: { 'cache-control': `public, max-age=${DELTAS_EDGE_SECONDS}` } })).catch(() => {});
+  deltasHeld = { key, value: rows };
+  return rows;
 }
 
 /** A collected crop count: character, book, production and category (-1 unknown; a review's delta has
  *  no category, `null`), review priority (a review's delta has none, `null`), state code and withheld
  *  flag (`quiz` 0). */
 export type Facet = { char: number; book: number; production: number; category: number | null; priority: number | null;
-  state: number; quiz: number; n: number };
+  state: number; quiz: number; style: StyleGroup | null; n: number };
+export type FacetMeta = {
+  productions: Set<number>;
+  states: Set<number>;
+  categories: Set<number>;
+  priorities: number[];
+  hasStyles: boolean;
+};
+
+const parsedFacets = new WeakMap<object, { cells: Facet[]; missing: number[]; meta: FacetMeta }>();
+function baseFacets(body: Json): { cells: Facet[]; missing: number[]; meta: FacetMeta } {
+  let cached = parsedFacets.get(body);
+  if (!cached) {
+    const base = knownChars(body.chars);
+    const missing = new Set<number>();
+    const productions = new Set<number>(), states = new Set<number>(), categories = new Set<number>(), prioritySet = new Set([0, 1, 2]);
+    let hasStyles = true;
+    const cells: Facet[] = (body.cells as number[][]).map(([char, book, production, category, priority, state, quiz, n, styleGroup]) => {
+      if (char !== -1 && !base.has(char)) missing.add(char);
+      productions.add(production);
+      states.add(state);
+      if (category !== null && category !== -1) categories.add(category);
+      if (priority !== null) prioritySet.add(priority);
+      const style = styleGroup !== undefined ? STYLE_NAMES[styleGroup] ?? null : null;
+      if (style === null) hasStyles = false;
+      return { char, book, production, category, priority, state, quiz, style, n };
+    });
+    const priorities = [...prioritySet].sort((a, b) => a - b);
+    cached = { cells, missing: [...missing], meta: { productions, states, categories, priorities, hasStyles } };
+    parsedFacets.set(body, cached);
+  }
+  return cached;
+}
+
+const parsedCorpus = new WeakMap<object, { cells: GlyphCell[]; missing: number[] }>();
+function baseCorpus(body: Json): { cells: GlyphCell[]; missing: number[] } {
+  let cached = parsedCorpus.get(body);
+  if (!cached) {
+    const base = knownChars(body.chars);
+    const missing = new Set<number>();
+    const cells: GlyphCell[] = (body.cells as number[][]).map(([char, production, state, quiz, n, styleGroup]) => {
+      if (char !== -1 && !base.has(char)) missing.add(char);
+      return { char, production, state, quiz, style: styleGroup !== undefined ? STYLE_NAMES[styleGroup] ?? null : null, n };
+    });
+    cached = { cells, missing: [...missing] };
+    parsedCorpus.set(body, cached);
+  }
+  return cached;
+}
+
+const parsedFiled = new WeakMap<object, { cells: FiledCell[]; missing: number[] }>();
+function baseFiled(body: Json): { cells: FiledCell[]; missing: number[] } {
+  let cached = parsedFiled.get(body);
+  if (!cached) {
+    const base = knownChars(body.chars);
+    const missing = new Set<number>();
+    const cells: FiledCell[] = (body.filed as number[][]).map(([family, kind, n]) => {
+      if (family !== -1 && !base.has(family)) missing.add(family);
+      return { family, kind, n };
+    });
+    cached = { cells, missing: [...missing] };
+    parsedFiled.set(body, cached);
+  }
+  return cached;
+}
+
 /** The collected crops by character, book, production, category, priority, state and withheld flag,
  *  with the characters they name, as they stand now. `stamps` is the catalogue key the deltas are held by.
  *  With `timing`, the pointer, the answer, the deltas, the codes and the characters are timed, and the
  *  deltas and the characters the answer does not name are counted. */
-export async function collectedCounts(env: Env, stamps: string, timing?: Timing): Promise<{ pub: string; cells: Facet[]; chars: Map<number, CharInfo> }> {
+export async function collectedCounts(env: Env, stamps: string, timing?: Timing): Promise<{ pub: string; cells: Facet[]; chars: Map<number, CharInfo>; meta: FacetMeta }> {
   const timed = <T>(name: string, work: Promise<T>) => timing ? timing.beside(name, work) : work;
   const { pub, through_gen } = await timed('pointer', currentPointer(env));
   const [body, deltas, names] = await Promise.all([timed('facets-answer', answer(env, pub, 'facets.json.gz')),
     timed('deltas', tallyDeltas(env, pub, through_gen, stamps)), timed('codes', codeNames(env))]);
   timing?.note('deltas-read', `rows ${deltas.length}`);
-  const categories = new Map([...names].filter(([key]) => key.startsWith('category:')).map(([key, name]) => [name, Number(key.slice(9))]));
-  const cells: Facet[] = (body.cells as number[][]).map(([char, book, production, category, priority, state, quiz, n]) =>
-    ({ char, book, production, category, priority, state, quiz, n }));
+  const { cells: baseCells, missing, meta: baseMeta } = baseFacets(body);
   const collected = deltas.filter(d => d.kind === 0);
-  const chars = await timed('chars', charsOf(env, body.chars, [...cells.map(c => c.char), ...collected.map(d => d.char)]));
-  for (const { kind: _, filed: __, ...d } of collected) {
+  const chars = await timed('chars', charsFor(env, body.chars, missing, collected.map(d => d.char)));
+  if (!collected.length) return { pub, cells: baseCells, chars, meta: baseMeta };
+  const categories = new Map([...names].filter(([key]) => key.startsWith('category:')).map(([key, name]) => [name, Number(key.slice(9))]));
+  const cells = baseCells.slice();
+  let extraProds: Set<number> | null = null, extraStates: Set<number> | null = null, extraCats: Set<number> | null = null;
+  let hasStyles = baseMeta.hasStyles;
+  for (const { kind: _, filed: __, style, ...d } of collected) {
     const text = chars.get(d.char)?.text;
-    cells.push({ ...d, category: text ? categories.get(categoryOf(text)) ?? null : null, priority: null });
+    const cat = text ? categories.get(categoryOf(text)) ?? null : null;
+    const styleGroup = groupOf(style === -1 ? null : style);
+    if (!baseMeta.productions.has(d.production)) (extraProds ??= new Set(baseMeta.productions)).add(d.production);
+    if (!baseMeta.states.has(d.state)) (extraStates ??= new Set(baseMeta.states)).add(d.state);
+    if (cat !== null && cat !== -1 && !baseMeta.categories.has(cat)) (extraCats ??= new Set(baseMeta.categories)).add(cat);
+    if (styleGroup === null) hasStyles = false;
+    cells.push({ ...d, style: styleGroup, category: cat, priority: null });
   }
-  return { pub, cells, chars };
+  const meta: FacetMeta = extraProds || extraStates || extraCats || hasStyles !== baseMeta.hasStyles
+    ? { productions: extraProds ?? baseMeta.productions, states: extraStates ?? baseMeta.states,
+      categories: extraCats ?? baseMeta.categories, priorities: baseMeta.priorities, hasStyles }
+    : baseMeta;
+  return { pub, cells, chars, meta };
 }
 
-/** A corpus glyph count: character, production (-1 unknown), state code and withheld flag. */
-export type GlyphCell = { char: number; production: number; state: number; quiz: number; n: number };
+/** A corpus glyph count: character, production (-1 unknown), state code, withheld flag and style group. */
+export type GlyphCell = { char: number; production: number; state: number; quiz: number; style: StyleGroup | null; n: number };
 /** The crops with no character that are filed under a family, of one kind. */
 export type FiledCell = { family: number; kind: number; n: number };
 /** The corpus glyphs with a character by character, production, state and withheld flag. With the
@@ -142,9 +266,14 @@ export type FiledCell = { family: number; kind: number; n: number };
 export async function corpusCounts(env: Env, stamps: string | null): Promise<{ pub: string; cells: GlyphCell[]; chars: Map<number, CharInfo> }> {
   const { pub, through_gen } = await currentPointer(env);
   const [body, deltas] = await Promise.all([answer(env, pub, 'corpus.json.gz'), stamps === null ? [] : tallyDeltas(env, pub, through_gen, stamps)]);
-  const cells: GlyphCell[] = (body.cells as number[][]).map(([char, production, state, quiz, n]) => ({ char, production, state, quiz, n }));
-  for (const d of deltas) if (d.kind === 1 && d.char !== -1) cells.push({ char: d.char, production: d.production, state: d.state, quiz: d.quiz, n: d.n });
-  return { pub, cells, chars: await charsOf(env, body.chars, cells.map(c => c.char)) };
+  const { cells: baseCells, missing } = baseCorpus(body);
+  const extra: Delta[] = [];
+  for (const d of deltas) if (d.kind === 1 && d.char !== -1) extra.push(d);
+  const chars = await charsFor(env, body.chars, missing, extra.map(d => d.char));
+  if (!extra.length) return { pub, cells: baseCells, chars };
+  const cells = baseCells.slice();
+  for (const d of extra) cells.push({ char: d.char, production: d.production, state: d.state, quiz: d.quiz, style: groupOf(d.style === -1 ? null : d.style), n: d.n });
+  return { pub, cells, chars };
 }
 /** The crops of both kinds with no character by family, the reviews since the publication among them,
  *  with the families' texts and graphemes. A publication that does not count them has none, and its
@@ -153,37 +282,44 @@ export async function filedCounted(env: Env, stamps: string): Promise<{ cells: F
   const { pub, through_gen } = await currentPointer(env);
   const [body, deltas] = await Promise.all([answer(env, pub, 'corpus.json.gz'), tallyDeltas(env, pub, through_gen, stamps)]);
   if (!body.filed) return { cells: [], chars: new Map() };
-  const cells: FiledCell[] = (body.filed as number[][]).map(([family, kind, n]) => ({ family, kind, n }));
-  for (const d of deltas) if (d.char === -1 && d.filed !== -1) cells.push({ family: d.filed, kind: d.kind, n: d.n });
-  return { cells, chars: await charsOf(env, body.chars, cells.map(c => c.family)) };
+  const { cells: baseCells, missing } = baseFiled(body);
+  const extra: Delta[] = [];
+  for (const d of deltas) if (d.char === -1 && d.filed !== -1) extra.push(d);
+  const chars = await charsFor(env, body.chars, missing, extra.map(d => d.filed));
+  if (!extra.length) return { cells: baseCells, chars };
+  const cells = baseCells.slice();
+  for (const d of extra) cells.push({ family: d.filed, kind: d.kind, n: d.n });
+  return { cells, chars };
 }
 
-/** Each book's collected crops and corpus glyphs at the publication, by book id. */
-export async function bookCounts(env: Env): Promise<{ pub: string; books: Map<number, [number, number]> }> {
+/** Each book's collected crops and corpus glyphs at the publication, by book id, plus the precomputed catalog when present. */
+export async function bookCounts(env: Env): Promise<{ pub: string; books: Map<number, [number, number]>; catalog?: Record<string, any>[] }> {
   const { pub } = await currentPointer(env);
   const body = await answer(env, pub, 'books.json.gz');
-  return { pub, books: new Map(Object.entries(body.books as Record<string, [number, number]>).map(([book, n]) => [Number(book), n])) };
+  return {
+    pub,
+    books: new Map(Object.entries(body.books as Record<string, [number, number]>).map(([book, n]) => [Number(book), n])),
+    catalog: Array.isArray(body.catalog) ? body.catalog : undefined,
+  };
 }
 
 // Productions by id, a few rows the isolate keeps; a count that names one it does not hold reads them
 // again, once. -1 is unknown.
-let productions: Promise<Map<number, string>> | null = null;
+let productions: Map<number, string> | null = null;
 export async function productionKeys(env: Env, ids: Iterable<number> = []): Promise<Map<number, string>> {
-  const read = () => {
-    const pending = env.ATLAS.prepare('SELECT id,key FROM productions').all<{ id: number; key: string }>()
-      .then(r => new Map<number, string>([[-1, 'unknown'], ...r.results.map(row => [row.id, row.key] as [number, string])]));
-    pending.catch(() => { if (productions === pending) productions = null; });
-    return productions = pending;
+  const read = async () => {
+    const r = await env.ATLAS.prepare('SELECT id,key FROM productions').all<{ id: number; key: string }>();
+    return productions = new Map<number, string>([[-1, 'unknown'], ...r.results.map(row => [row.id, row.key] as [number, string])]);
   };
-  let keys = await (productions ?? read());
+  let keys = productions ?? await read();
   if ([...ids].some(id => !keys.has(id))) keys = await read();
   return keys;
 }
 
 // The homepage sample: `index.json.gz` names each pool's shuffle range and shards; shard k holds the
 // glyphs from k * range / shards up, by shuffle and id, each [crop, shuffle, category, record].
-export type Pool = { range: number; shards: number; glyphs: number; categories: Record<string, number> };
-export type SampleEntry = [number, number, string, Json];
+export type Pool = { range: number; shards: number; glyphs: number; categories: Record<string, number>; styles?: Record<string, number> };
+export type SampleEntry = [number, number, string, Json, StyleGroup?];
 export async function galleryIndex(env: Env, pub: string): Promise<Record<string, Pool>> {
   return (await answer(env, pub, 'gallery/index.json.gz')).pools;
 }

@@ -122,12 +122,15 @@ const PROBLEMS: Record<FormProblem | 'private', string> = {
   extra: 'This description has more components than its operators take.',
   private: 'A private-use character names nothing without the namespace of its mapping.',
 };
+const GRAPHEME_STATES = new Set<string>(PREDICATES.has_grapheme.values ?? []);
+const STRUCTURE_STATES = new Set<string>(PREDICATES.built_as.values ?? []);
 // The reader's own latest live claim in a crop's single-valued slot: one range of `assertion_crop`.
-export const ownClaimQuery = (predicate: 'has_form' | 'has_grapheme' | 'built_as', owned: string) => `SELECT a.id,a.object,a.method,a.confidence,a.confidence_scheme,
+export const ownClaimQuery = (predicate: 'has_form' | 'has_grapheme' | 'built_as', owned: string) => `SELECT a.id,a.object,a.value,a.method,a.confidence,a.confidence_scheme,
   ${predicate === 'has_form' ? '(SELECT r.value FROM forms f JOIN representations r ON r.id=f.anchor WHERE f.id=a.object)' : 'NULL'} AS text
   FROM assertions a WHERE a.crop=? AND a.predicate='${predicate}' AND a.scope='' AND a.slot='' AND (a.asserted_by=? OR a.asserted_by IN ${owned})
   AND NOT EXISTS (SELECT 1 FROM assertion_actions x WHERE x.assertion=a.id AND x.action='retract') ORDER BY a.rowid DESC LIMIT 1`;
-type Own = { id: string; object: string | null; method: string; confidence: number | null; confidence_scheme: string | null; text: string | null };
+type Own = { id: string; object: string | null; value: string | null; method: string; confidence: number | null; confidence_scheme: string | null; text: string | null };
+const ownState = (own: Own | null): string | null => own?.value == null ? null : JSON.parse(own.value);
 
 /** Set (or with `form` null, clear) `actor`'s form for one crop, and answer with the crop's form and
  *  `replaced`: the value of the actor's own claim the save took back, or null, so a client can put it back.
@@ -316,9 +319,14 @@ export async function setGrapheme(env: Env, input: Json, named: string, actor: s
   }
   let member: Member | null = null;
   if (input.grapheme !== null) {
-    const grapheme = await claimedHead(env, input.grapheme, tools);
-    member = { object: grapheme, value: null, confidence: null, confidence_scheme: null };
-    checkClaims('has_grapheme', [member], { [grapheme]: 'grapheme' }, tools.fail);
+    if (typeof input.grapheme === 'string' && GRAPHEME_STATES.has(input.grapheme)) {
+      member = { object: null, value: input.grapheme, confidence: null, confidence_scheme: null };
+      checkClaims('has_grapheme', [member], {}, tools.fail);
+    } else {
+      const grapheme = await claimedHead(env, input.grapheme, tools);
+      member = { object: grapheme, value: null, confidence: null, confidence_scheme: null };
+      checkClaims('has_grapheme', [member], { [grapheme]: 'grapheme' }, tools.fail);
+    }
   }
   const crop = await ledger.crop(env, named);
   const own = await env.ATLAS.prepare(ownClaimQuery('has_grapheme', ownedActors(actor))).bind(crop.id, actor).first<Own>();
@@ -327,7 +335,7 @@ export async function setGrapheme(env: Env, input: Json, named: string, actor: s
   const at = new Date().toISOString();
   const plan = member ? await planClaim(env, { key, actor, crop, predicate: 'has_grapheme', scope: '', members: [member], at, method: 'crop-page' }, ledger)
     : await planAction(env, { key, actor, target: own!.id, action: 'retract', reason: 'cleared', admin: false, at }, ledger);
-  const result = await commitPlan(env, { key, actor, signature, at }, plan, { submission: key, crop: crop.id, cut: crop.cut, replaced: own?.object ?? null }, ledger);
+  const result = await commitPlan(env, { key, actor, signature, at }, plan, { submission: key, crop: crop.id, cut: crop.cut, replaced: own?.object ?? ownState(own) }, ledger);
   return { id: publicId(crop.id), grapheme_claim: (await cropGraphemes(env, [crop.id])).get(crop.id) ?? null, replaced: result.replaced ?? null };
 }
 
@@ -347,26 +355,35 @@ export async function setCropStructure(env: Env, input: Json, named: string, act
     if (crop == null) tools.fail(404, NOT_HERE);
     return answer(crop, saved.replaced ?? null, saved.form ?? null);
   }
-  const found = input.char == null && input.structure == null ? null : await namedStructure(env, input, tools, ctx, true);
+  const state = input.state == null ? null : typeof input.state === 'string' && STRUCTURE_STATES.has(input.state) ? input.state : tools.fail(422, 'Unknown structure state.');
+  if (state && (input.char != null || input.structure != null || input.label != null)) tools.fail(422, 'Name a structure or a state, not both.');
+  const found = state || (input.char == null && input.structure == null && input.label == null) ? null : await namedStructure(env, input, tools, ctx, true);
   const crop = await ledger.crop(env, named), owned = ownedActors(actor);
   const [own, form] = await Promise.all((['built_as', 'has_form'] as const).map(predicate => env.ATLAS.prepare(ownClaimQuery(predicate, owned)).bind(crop.id, actor).first<Own>()));
-  if (!found && !own) tools.fail(409, 'You have no structure on this crop to clear.');
+  if (!found && !state && !own) tools.fail(409, 'You have no structure on this crop to clear.');
   sameVersion(crop, input.crop_version, tools.fail);
   const at = new Date().toISOString(), plan: Plan = { statements: [], keys: [], crops: [crop.id] };
   const add = (part: { statements: D1PreparedStatement[]; keys: Plan['keys'] }) => { plan.statements.push(...part.statements); plan.keys.push(...part.keys) };
-  if (!found) add(await planAction(env, { key, actor, target: own!.id, action: 'retract', reason: 'cleared', admin: false, at }, ledger));
+  if (!found && !state) add(await planAction(env, { key, actor, target: own!.id, action: 'retract', reason: 'cleared', admin: false, at }, ledger));
   else {
-    const { structure, source } = found;
-    const member: Member = { object: structure.id, value: null, confidence: null, confidence_scheme: null };
-    checkClaims('built_as', [member], { [structure.id]: 'structure' }, tools.fail);
-    if (source) plan.statements.push(structureRow(env, structure, source, actor, at));
-    const claim = await planClaim(env, { key, actor, crop, predicate: 'built_as', scope: '', members: [member], at, method: 'form-picker' }, ledger);
+    let claim;
+    if (state) {
+      const member: Member = { object: null, value: state, confidence: null, confidence_scheme: null };
+      checkClaims('built_as', [member], {}, tools.fail);
+      claim = await planClaim(env, { key, actor, crop, predicate: 'built_as', scope: '', members: [member], at, method: 'form-picker' }, ledger);
+    } else {
+      const { structure, source } = found!;
+      const member: Member = { object: structure.id, value: null, confidence: null, confidence_scheme: null };
+      checkClaims('built_as', [member], { [structure.id]: 'structure' }, tools.fail);
+      if (source) plan.statements.push(structureRow(env, structure, source, actor, at));
+      claim = await planClaim(env, { key, actor, crop, predicate: 'built_as', scope: '', members: [member], at, method: 'form-picker' }, ledger);
+    }
     add(claim);
     // Every form of the reader's own, as a form claim takes back each earlier one.
     if (form) add({ statements: [retractOwn(env, { key, actor, subject: crop.text, predicate: 'has_form', scope: '', at, by: claim.assertions[0], owned })],
       keys: [[crop.text, 'has_form', '', '']] });
   }
-  const replaced = { replaced: own?.object ?? null, form: found ? form?.text ?? null : null };
+  const replaced = { replaced: own?.object ?? ownState(own), form: found || state ? form?.text ?? null : null };
   const result = await commitPlan(env, { key, actor, signature, at }, plan, { submission: key, crop: crop.id, cut: crop.cut, ...replaced }, ledger);
   return answer(crop.id, result.replaced ?? null, result.form ?? null);
 }
@@ -497,10 +514,24 @@ export async function structureId(label: string, scheme: string, policy: string)
   return 'st:' + [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('').slice(0, 32);
 }
 const STRUCTURE_ID = /^st:[0-9a-f]{32}$/;
+const SELECTORS = /[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu;
+const UNSTRUCTURED = /[〾㇯]/u;
+/** The scheme, version and policy a reader-created 構形 is written under. */
+export const CUSTOM_STRUCTURE = { scheme: 'custom-ids', version: '1', policy: 'custom-v1' } as const;
 type StructureSource = NonNullable<Awaited<ReturnType<typeof structureSource>>>;
+/** Validates and normalizes a reader-written 構形 label: variation selectors are dropped, custom
+ *  parts and compatibility ideographs are normalized, and approximate/subtracting operators are refused. */
+export function customStructureLabel(raw: string, fail: ClaimTools['fail']): string {
+  const cleaned = raw.trim().normalize('NFC').replace(SELECTORS, '');
+  const value = typed(cleaned);
+  if (typeof value === 'string') fail(422, PROBLEMS[value]);
+  if (value.scheme !== 'ids') fail(422, 'Write an ideographic description sequence.');
+  if (UNSTRUCTURED.test(value.value)) fail(422, 'An approximate or subtracting description names no structure.');
+  return value.value;
+}
 /** The structure a write names: by `char`, a character that has it or a description the load read
  *  (with `of`, a regional shape of that character; with `head`, the structure that one stands under as
- *  a layout of it), or by `structure`, the id of one a claim has
+ *  a layout of it), by `label`, a reader-written IDS sequence, or by `structure`, the id of one a claim has
  *  named before, which `known` requires to have its row. `source` is what a new row is written
  *  under, null for a structure named by id. */
 async function namedStructure(env: Env, input: Json, tools: ClaimTools, ctx: ExecutionContext | undefined, known: boolean):
@@ -511,6 +542,11 @@ async function namedStructure(env: Env, input: Json, tools: ClaimTools, ctx: Exe
     const row = known ? await env.ATLAS.prepare('SELECT label FROM structures WHERE id=?').bind(id).first<{ label: string }>() : null;
     if (known && !row) tools.fail(422, 'No claim has named this structure.');
     return { structure: { id, label: row?.label ?? '' }, source: null };
+  }
+  if (input.label != null) {
+    const raw = tools.text(input.label, FORM_TEXT_LONGEST, 'label', true)!;
+    const label = customStructureLabel(raw, tools.fail);
+    return { structure: { id: await structureId(label, CUSTOM_STRUCTURE.scheme, CUSTOM_STRUCTURE.policy), label }, source: CUSTOM_STRUCTURE };
   }
   const char = tools.text(input.char, FORM_TEXT_LONGEST, 'char', true)!;
   if (written(char).length !== 1 || written(char)[0] !== char) tools.fail(422, 'Name one character or description.');

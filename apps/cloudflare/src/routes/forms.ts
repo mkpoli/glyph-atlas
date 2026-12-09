@@ -4,10 +4,12 @@
 // in its index object `v3/forms/families/<list>.json.gz`. A glyph's form is its `form_glyphs` row's, else
 // its cluster's; the row is the glyph's own decision, or a cluster decision of an earlier clustering it
 // carries (`carried`). A decision writes its rows and the family's recount in one batch; the unnamed
-// corpus glyphs it covers move `crops.char` to their form shortly after (`followCorpus`).
+// corpus glyphs it covers move `crops.char` to their form shortly after (`followCorpus`). A decision may
+// also name the script style of what it decides (`style`, a value of `data/vocab/style.yaml`); a decision
+// without one leaves the style as it was.
 import { publicId } from '../atlas3';
 import { listingItems } from '../atlas3Listing';
-import { LOGICAL } from './review';
+import { LOGICAL, STYLES } from './review';
 import { StaleCrop, staleResponse, writtenCropField } from '../atlas3Crops';
 import { axisOf } from '../dating';
 import { type FormTools, GLYPHS_PER_DECISION, drawnHeads, isDescription } from '../forms';
@@ -21,9 +23,10 @@ type ListEntry = [number, number, number, string | null, string, string | null, 
 type IndexEntry = [number, number, string | null, string | null, [number, number] | null];
 type FamilyIndex = { family: string; clusters: Record<string, { list: string; count: number; head: IndexEntry[]; tail: IndexEntry[] }> };
 type ClusterRow = { id: number; key: string; family: string; label: string; count: number; coherence: number; list: string;
-  form: string | null; issue: string | null; character: string | null; written_family: string | null };
+  form: string | null; issue: string | null; character: string | null; written_family: string | null; style: string | null };
 // A glyph's `form_glyphs` row: its own decision (`own` 1), or a carried cluster decision.
-type Own = { crop: number; cluster: number | null; own: number; form: string | null; issue: string | null; character: string | null };
+type Own = { crop: number; cluster: number | null; own: number; form: string | null; issue: string | null; character: string | null;
+  style: string | null };
 // Whether a `form_glyphs` row `g` is the glyph's own decision; 0 for no row.
 const OWN = (g: string) => `${g}.decision IS NOT ${g}.carried`;
 
@@ -43,27 +46,46 @@ const image = (key: string | null) => key ? `/atlas/media/${key}.webp` : null;
 // A cluster's issue as its glyphs take it: 'mixed' gives them none.
 const glyphIssue = (c: Pick<ClusterRow, 'issue'>) => c.issue === 'mixed' ? null : c.issue;
 // What a glyph ends with: its `form_glyphs` row's, else its cluster's. A carried cluster decision is
-// the glyph's cluster form.
+// the glyph's cluster form. A row that names no style takes its cluster's: a style is left as it was
+// by a decision that named none.
 function settled(c: ClusterRow, row: Own | undefined) {
   const { form, issue, character } = row ?? { form: c.form, issue: glyphIssue(c), character: c.character };
-  return { form, issue, character, basis: row?.own ? 'form_glyph' as const : form || issue ? 'form_cluster' as const : null };
+  return { form, issue, character, style: row?.style ?? c.style,
+    basis: row?.own ? 'form_glyph' as const : form || issue ? 'form_cluster' as const : null };
 }
 // What is painted in a member's place until it loads.
 const member = (crop: number, key: string | null, s: ReturnType<typeof settled>, tone: string | null, size: [number, number] | null) =>
-  ({ id: publicId(crop), image: image(key), form: s.form, basis: s.basis, reported: s.issue, character: s.character, tone, image_size: size });
+  ({ id: publicId(crop), image: image(key), form: s.form, style: s.style, basis: s.basis, reported: s.issue, character: s.character, tone, image_size: size });
 
-// Content-named objects never change, so an isolate keeps the last few it read.
-const OBJECTS_HELD = 64;
-const objects = new Map<string, Promise<Json | null>>();
-function object<T>(env: Env, key: string): Promise<T | null> {
-  const hit = objects.get(key);
-  if (hit) { objects.delete(key); objects.set(key, hit); return hit as Promise<T | null>; }
-  const read = env.MEDIA.get(key).then(async found => found
-    ? await new Response(found.body.pipeThrough(new DecompressionStream('gzip'))).json() as Json : null);
-  read.then(found => { if (!found && objects.get(key) === read) objects.delete(key) }, () => { if (objects.get(key) === read) objects.delete(key) });
-  objects.set(key, read);
+// Content-named objects never change, so the edge and each isolate keep the ones they read.
+const OBJECTS_HELD = 64, OBJECT_EDGE_SECONDS = 86400;
+const objects = new Map<string, Json>();
+async function object<T>(env: Env, key: string): Promise<T | null> {
+  if (objects.has(key)) {
+    const hit = objects.get(key)!;
+    objects.delete(key);
+    objects.set(key, hit);
+    return hit as T;
+  }
+  const edge = new Request(`https://glyphatlas.org/_forms/${key}`);
+  let bytes = typeof caches !== 'undefined'
+    ? await caches.default.match(edge).then(hit => hit?.arrayBuffer() ?? null).catch(() => null)
+    : null;
+  if (!bytes) {
+    const found = await env.MEDIA.get(key);
+    if (!found) return null;
+    bytes = await new Response(found.body).arrayBuffer();
+    if (typeof caches !== 'undefined') {
+      await caches.default.put(edge, new Response(bytes, {
+        headers: { 'cache-control': `public, max-age=${OBJECT_EDGE_SECONDS}, immutable` },
+      })).catch(() => {});
+    }
+  }
+  const value = await new Response(new Response(bytes).body!.pipeThrough(new DecompressionStream('gzip'))).json() as Json;
+  objects.delete(key);
+  objects.set(key, value);
   while (objects.size > OBJECTS_HELD) objects.delete(objects.keys().next().value!);
-  return read as Promise<T | null>;
+  return value as T;
 }
 async function listOf(env: Env, c: Pick<ClusterRow, 'list'>, tools: FormTools): Promise<ListEntry[]> {
   return (await object<{ members: ListEntry[] }>(env, `v3/forms/${c.list}.json.gz`) ?? tools.fail(503, 'The forms publication is incomplete.', { code: 'busy' })).members;
@@ -85,10 +107,10 @@ async function codes(env: Env) {
 
 // The family's clusters in the order asked, along `form_cluster_shape` or `form_cluster_size`.
 export const familyClustersQuery = (order: 'shape' | 'size') =>
-  `SELECT id,key,family,label,count,coherence,list,form,issue,character,written_family FROM form_clusters WHERE family=? ORDER BY ${order === 'size' ? 'size_position' : 'shape_position'}`;
+  `SELECT id,key,family,label,count,coherence,list,form,issue,character,written_family,style FROM form_clusters WHERE family=? ORDER BY ${order === 'size' ? 'size_position' : 'shape_position'}`;
 // The family's glyphs with their own or a carried decision: its clusters by `form_cluster_shape`, then
 // each one's rows by `form_glyph_cluster`.
-export const familyGlyphsQuery = () => `SELECT g.crop,g.cluster,${OWN('g')} AS own,g.form,g.issue,g.character FROM form_clusters c
+export const familyGlyphsQuery = () => `SELECT g.crop,g.cluster,${OWN('g')} AS own,g.form,g.issue,g.character,g.style FROM form_clusters c
   CROSS JOIN form_glyphs g ON g.cluster=c.id WHERE c.family=?`;
 
 // Description claims on the crop's effective cut, read from indexed description ranges.
@@ -169,7 +191,7 @@ async function family(env: Env, codePoint: string, q: URLSearchParams, tools: Fo
         if (shown.length < 12) strays.set(form, [...shown, { id: publicId(e[0]), image: image(e[3]) }]);
       }
     }
-    return { id: c.key, label: c.label, count: c.count, coherence: c.coherence, form: c.form, issue: c.issue,
+    return { id: c.key, label: c.label, count: c.count, coherence: c.coherence, form: c.form, issue: c.issue, style: c.style,
       exceptions: t.own, assigned: t.assigned, rejected: t.rejected, majority: t.majority, majority_count: t.majorityCount,
       representatives: entry.head.slice(0, HEAD).map(e => ({ id: publicId(e[0]), image: image(e[2]) })),
       unusual: unusual.map(([crop, , key]) => ({ id: publicId(crop), image: image(key) })),
@@ -181,9 +203,9 @@ async function family(env: Env, codePoint: string, q: URLSearchParams, tools: Fo
     forms: palette(found!, tools), described: mostUsed(described), usage: mostUsed(usage), items };
 }
 
-export const clusterQuery = () => 'SELECT id,key,family,label,count,coherence,list,form,issue,character,written_family FROM form_clusters WHERE key=?';
+export const clusterQuery = () => 'SELECT id,key,family,label,count,coherence,list,form,issue,character,written_family,style FROM form_clusters WHERE key=?';
 // A page of a cluster's glyphs: each one's `form_glyphs` row and book, by primary key.
-export const memberRowsQuery = () => `SELECT j.value AS crop,c.book,b.key AS document,g.crop IS NOT NULL AS held,${OWN('g')} AS own,g.form,g.issue,g.character
+export const memberRowsQuery = () => `SELECT j.value AS crop,c.book,b.key AS document,g.crop IS NOT NULL AS held,${OWN('g')} AS own,g.form,g.issue,g.character,g.style
   FROM json_each(?) j LEFT JOIN crops c ON c.id=j.value LEFT JOIN books b ON b.id=c.book LEFT JOIN form_glyphs g ON g.crop=j.value`;
 // The dates of the books those glyphs come from, by `book_dates`' key.
 export const memberDatesQuery = () => `SELECT b.key AS document,d.* FROM json_each(?) j JOIN books b ON b.id=j.value
@@ -212,7 +234,7 @@ async function members(env: Env, key: string, q: URLSearchParams, tools: FormToo
 }
 
 // A cluster's glyphs with their own or a carried decision, along `form_glyph_cluster`.
-export const clusterGlyphsQuery = () => `SELECT crop,cluster,${OWN('form_glyphs')} AS own,form,issue,character FROM form_glyphs WHERE cluster=?`;
+export const clusterGlyphsQuery = () => `SELECT crop,cluster,${OWN('form_glyphs')} AS own,form,issue,character,style FROM form_glyphs WHERE cluster=?`;
 
 async function split(env: Env, key: string, q: URLSearchParams, tools: FormTools) {
   const k = count(q, 'k', 4, 8, tools), shown = count(q, 'shown', 60, 240, tools);
@@ -275,6 +297,12 @@ async function decide(env: Env, request: Request, tools: FormTools, actor: strin
     tools.fail(422, 'Only glyphs or clusters without a form can be reported, as a wrong character or a bad crop; only a cluster can be mixed.');
   const character = input.character == null ? null : tools.text(input.character, 8, 'character') || null;
   if (character != null && issue !== 'character') tools.fail(422, 'Only a wrong character names what the glyph is.');
+  // The script style the decision names, a value of `data/vocab/style.yaml`; a decision that names none
+  // leaves the style as it was, and a null clears it.
+  const hasStyle = Object.hasOwn(input, 'style');
+  const style = input.style == null ? null : tools.text(input.style, 16, 'style', true);
+  if (hasStyle && style != null && !STYLES.includes(style)) tools.fail(422, 'Unknown style.');
+  if (kind === 'inherit' && hasStyle) tools.fail(422, 'Following the cluster takes no style.');
   // A glyph takes the grapheme of what it is written as: the form named for it, or the character it
   // is reported as. A kana form keeps its family (𛂞 is は's); a kanji variant has its own (仿 is not 倣's).
   // A description or a drawn form is a form of the family it is named in.
@@ -313,8 +341,8 @@ async function decide(env: Env, request: Request, tools: FormTools, actor: strin
   // What the touched rows held before, read in the same transaction: the decisions that restore it
   // are returned as the decision's undo.
   const before = kind === 'cluster'
-    ? env.ATLAS.prepare('SELECT form,issue,character FROM form_clusters WHERE id=?').bind(cluster!.id)
-    : env.ATLAS.prepare(`SELECT j.value AS crop,${OWN('g')} AS own,g.form,g.issue,g.character FROM json_each(?) j LEFT JOIN form_glyphs g ON g.crop=j.value ORDER BY j.value`).bind(target);
+    ? env.ATLAS.prepare('SELECT form,issue,character,style FROM form_clusters WHERE id=?').bind(cluster!.id)
+    : env.ATLAS.prepare(`SELECT j.value AS crop,${OWN('g')} AS own,g.form,g.issue,g.character,g.style FROM json_each(?) j LEFT JOIN form_glyphs g ON g.crop=j.value ORDER BY j.value`).bind(target);
   // A cluster decision names the list it was made on; a glyph decision its crops.
   const units = kind === 'cluster' ? '[]' : JSON.stringify(crops.map(publicId));
   // A cluster decision replaces the decisions its glyphs carry from an earlier clustering, as the
@@ -322,27 +350,31 @@ async function decide(env: Env, request: Request, tools: FormTools, actor: strin
   // decision.
   const statements = [
     before,
-    env.ATLAS.prepare(`INSERT INTO form_decisions(id,at,actor,kind,family,form,cluster,revision,units,crops,note,issue,character,written_family,list)
+    env.ATLAS.prepare(`INSERT INTO form_decisions(id,at,actor,kind,family,form,cluster,revision,units,crops,note,issue,character,written_family,list,style)
       VALUES(?1,?2,?3,?4,?5,?6,?7,
         (SELECT revision FROM form_families WHERE code_point=?5 AND revision=?8 AND (SELECT lists FROM form_state WHERE id=0)=?16
           AND (?4='cluster' OR NOT EXISTS(SELECT 1 FROM json_each(?10) j LEFT JOIN crops c ON c.id=j.value
-            LEFT JOIN form_clusters k ON k.id=c.cluster WHERE k.family IS NOT ?5))),?9,?10,?11,?12,?13,?14,?15)`)
+            LEFT JOIN form_clusters k ON k.id=c.cluster WHERE k.family IS NOT ?5))),?9,?10,?11,?12,?13,?14,?15,?17)`)
       .bind(id, at, actor, kind, family!, form, cluster?.key ?? null, allowed!.revision, units, kind === 'cluster' ? '[]' : target,
-        note, issue, character, writtenFamily, cluster?.list ?? null, allowed!.lists),
+        note, issue, character, writtenFamily, cluster?.list ?? null, allowed!.lists, style),
     ...kind === 'cluster' ? [
-      env.ATLAS.prepare('UPDATE form_clusters SET form=?,issue=?,character=?,written_family=?,decision=? WHERE id=?')
-        .bind(form, issue, character, writtenFamily, id, cluster!.id),
+      hasStyle
+        ? env.ATLAS.prepare('UPDATE form_clusters SET form=?,issue=?,character=?,written_family=?,style=?,decision=? WHERE id=?')
+          .bind(form, issue, character, writtenFamily, style, id, cluster!.id)
+        : env.ATLAS.prepare('UPDATE form_clusters SET form=?,issue=?,character=?,written_family=?,decision=? WHERE id=?')
+          .bind(form, issue, character, writtenFamily, id, cluster!.id),
       env.ATLAS.prepare('DELETE FROM form_glyphs WHERE cluster=? AND decision=carried').bind(cluster!.id),
       env.ATLAS.prepare('UPDATE form_glyphs SET carried=NULL WHERE cluster=? AND carried IS NOT NULL').bind(cluster!.id),
     ] : kind === 'glyph' ? [
-      env.ATLAS.prepare(`INSERT INTO form_glyphs(crop,family,cluster,form,issue,character,written_family,decision)
-          SELECT c.id,?2,c.cluster,?3,?4,?5,?6,?7 FROM json_each(?1) j JOIN crops c ON c.id=j.value WHERE 1
+      env.ATLAS.prepare(`INSERT INTO form_glyphs(crop,family,cluster,form,issue,character,written_family,style,decision)
+          SELECT c.id,?2,c.cluster,?3,?4,?5,?6,?9,?7 FROM json_each(?1) j JOIN crops c ON c.id=j.value WHERE 1
           ON CONFLICT(crop) DO UPDATE SET family=excluded.family,cluster=excluded.cluster,form=excluded.form,issue=excluded.issue,
-            character=excluded.character,written_family=excluded.written_family,decision=excluded.decision`)
-        .bind(target, family!, form, issue, character, writtenFamily, id),
+            character=excluded.character,written_family=excluded.written_family,decision=excluded.decision,
+            style=CASE WHEN ?8 THEN excluded.style ELSE form_glyphs.style END`)
+        .bind(target, family!, form, issue, character, writtenFamily, id, hasStyle ? 1 : 0, style),
     ] : [
-      env.ATLAS.prepare(`UPDATE form_glyphs SET (form,issue,character,written_family,decision)=(SELECT d.form,nullif(d.issue,'mixed'),
-          d.character,d.written_family,d.id FROM form_decisions d WHERE d.id=form_glyphs.carried)
+      env.ATLAS.prepare(`UPDATE form_glyphs SET (form,issue,character,written_family,style,decision)=(SELECT d.form,nullif(d.issue,'mixed'),
+          d.character,d.written_family,d.style,d.id FROM form_decisions d WHERE d.id=form_glyphs.carried)
         WHERE crop IN (SELECT value FROM json_each(?)) AND carried IS NOT NULL`).bind(target),
       env.ATLAS.prepare('DELETE FROM form_glyphs WHERE crop IN (SELECT value FROM json_each(?)) AND carried IS NULL').bind(target),
     ],
@@ -360,20 +392,22 @@ async function decide(env: Env, request: Request, tools: FormTools, actor: strin
     throw error;
   }
   return { id, at, kind, family: family!, form, cluster: cluster?.key ?? null, count: kind === 'cluster' ? cluster!.count : crops.length,
-    issue, character, undo: kind === 'cluster' ? [restoreCluster(cluster!.key, (prior!.results as Json[])[0])] : restoreGlyphs(prior!.results as Json[]) };
+    issue, character, style: hasStyle ? style : null, undo: kind === 'cluster' ? [restoreCluster(cluster!.key, (prior!.results as Json[])[0])] : restoreGlyphs(prior!.results as Json[]) };
 }
 
-const stated = (form: string | null, issue: string | null, character: string | null) =>
-  ({ form, ...(issue ? { issue } : {}), ...(character ? { character } : {}) });
+// What a decision names; every field is restated, so an undo puts back the style it found, including
+// none. An inherit decision names no style: the glyph follows its cluster's.
+const stated = (form: string | null, issue: string | null, character: string | null, style: string | null) =>
+  ({ form, style, ...(issue ? { issue } : {}), ...(character ? { character } : {}) });
 function restoreCluster(cluster: string, was: Json) {
-  return { kind: 'cluster', cluster, ...stated(was.form, was.issue, was.issue === 'character' ? was.character : null) };
+  return { kind: 'cluster', cluster, ...stated(was.form, was.issue, was.issue === 'character' ? was.character : null, was.style) };
 }
 // Glyphs that followed their cluster follow it again; the others get back their own decision, one
 // decision for each distinct one.
 function restoreGlyphs(rows: Json[]) {
   const groups = new Map<string, Json>();
   for (const r of rows) {
-    const decision = r.own ? { kind: 'glyph', ...stated(r.form, r.issue, r.character) } : { kind: 'inherit' };
+    const decision = r.own ? { kind: 'glyph', ...stated(r.form, r.issue, r.character, r.style) } : { kind: 'inherit' };
     const key = JSON.stringify(decision);
     groups.set(key, { ...decision, units: [...groups.get(key)?.units ?? [], publicId(r.crop)] });
   }
@@ -456,8 +490,10 @@ export const stateQuery = () => `SELECT s.loading,s.lists,(SELECT revision FROM 
   (SELECT max(seq) FROM form_decisions) AS decision,EXISTS(SELECT 1 FROM corpus_follow) AS following,
   (SELECT max(rowid) FROM ledger_submissions) AS ledger,(SELECT max(id) FROM events) AS event,
   (SELECT max(rowid) FROM imports) AS publication FROM form_state s WHERE s.id=0`;
-async function cached(url: URL, state: FormsState, key: string, read: () => Promise<Json | null>, ctx: ExecutionContext) {
-  const request = new Request(`${url.origin}/atlas/forms/cached/${key}?v=${encodeURIComponent(`${FORMS_SHAPE}:${state.lists}:${state.revision}:${state.decision ?? 0}`)}`);
+let heldCodes: { key: string; value: Json } | null = null;
+async function cached(url: URL, state: FormsState, key: string, read: () => Promise<Json | null>, ctx: ExecutionContext, byDecision = true) {
+  const version = byDecision ? `${FORMS_SHAPE}:${state.lists}:${state.revision}:${state.decision ?? 0}` : `${FORMS_SHAPE}:${state.lists}:${state.revision}`;
+  const request = new Request(`${url.origin}/atlas/forms/cached/${key}?v=${encodeURIComponent(version)}`);
   const hit = await caches.default.match(request);
   if (hit) return hit.json<Json>();
   const value = await read();
@@ -514,7 +550,11 @@ export async function formsRoute(env: Env, request: Request, path: string, q: UR
   if (path === '/atlas/forms/families')
     return (await cached(url, state, 'families', () => families(env), ctx)) ?? tools.fail(404, 'No clustering has been published.');
   if (path === '/atlas/forms/codes') {
-    const value = (await cached(url, state, 'codes', () => codes(env), ctx)) ?? tools.fail(404, 'No clustering has been published.');
+    const version = `${state.lists}:${state.revision ?? ''}`;
+    const value = heldCodes?.key === version
+      ? heldCodes.value
+      : (await cached(url, state, 'codes', () => codes(env), ctx, false)) ?? tools.fail(404, 'No clustering has been published.');
+    if (heldCodes?.key !== version) heldCodes = { key: version, value };
     // Every page asks for these; the browser keeps them a few minutes.
     return Response.json(value, { headers: { 'cache-control': 'public, max-age=300', 'x-content-type-options': 'nosniff' } });
   }

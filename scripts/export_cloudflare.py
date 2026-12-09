@@ -380,7 +380,7 @@ def export(dataset: Path, output: Path, *, resume=False, pages: set[str] | None 
         raise SystemExit(f"{frozen} is already copied; --pages chooses what a new export copies")
     if (dataset / "review.sqlite").exists() and not (frozen / "review.sqlite").exists():
         raise SystemExit(f"the copy in {frozen} was never finished; delete {output} and start again")
-    store = Store(frozen)
+    store = Store(frozen, exporting=True)
     media = MediaCache(corpus_root=Path("work"))
     corpus = CorpusAPI("work", "work/corpus-index", autobuild=False)
     corpus_source.connect(corpus)
@@ -436,7 +436,7 @@ def export(dataset: Path, output: Path, *, resume=False, pages: set[str] | None 
             line = lines[unit.line_id]
             if cut is None:
                 key = item["image"].rsplit("/", 1)[-1].removesuffix(".webp")
-                spec = json.loads((media.directory / key[:2] / (key + ".json")).read_text())
+                spec = media.descriptor(key)
                 path = media.roots[spec["source"]] / spec["path"]
                 box = spec["box"]
                 cut = {"context_image": media.local(path, box, context=True), "context": bool(box),

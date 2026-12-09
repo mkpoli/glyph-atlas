@@ -97,6 +97,7 @@ describe('similar crops', () => {
     expect(await similarCrops(env, crop(99), 12, cropItems)).toEqual({ revision: 'r1', similar: [], filed_differently: [] });
     resetPointer();
     objects.delete('similar/current.json');
+    edge.delete('https://glyphatlas.org/_similar/current.json');
     expect(await similarCrops(env, crop(0), 12, cropItems)).toEqual({ revision: null, similar: [], filed_differently: [] });
   });
 

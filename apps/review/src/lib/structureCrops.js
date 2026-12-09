@@ -1,4 +1,5 @@
-import { isUnassigned } from './identity.js'
+import { isUnassigned, UNRESOLVED } from './identity.js'
+import { structureState } from './formState.js'
 import { isDescription } from './ids.js'
 import { isFigure } from './mjFigures.js'
 import { isSeal } from './cardTiers.js'
@@ -11,9 +12,10 @@ export function cropForm(item) {
   const values = item?.form?.values
   if (values?.length) {
     const standing = values.find(v => v.status !== 'disputed') ?? values[0]
-    if (standing?.value) return standing.value
+    if (standing?.text || standing?.value) return standing.text ?? standing.value
   }
   if (typeof item?.form === 'string' && item.form) return item.form
+  if (structureState(item) === UNRESOLVED || cropBuiltStructure(item)) return ''
   if (isUnassigned(item)) return ''
   return item?.written_character || item?.label || item?.char || ''
 }
@@ -49,19 +51,20 @@ export function groupCropsByStructure(items = [], structureOf = new Map(), membe
   const rank = new Map(memberOrder.map((ch, i) => [ch, i]))
   const rankOf = ch => rank.has(ch) ? rank.get(ch) : Number.MAX_SAFE_INTEGER
 
-  // Map<structureKey, { id, label, total, minRank, subgroups: Map<subKey, { layout, form, items }> }>
+  // Map<structureKey, { id, label, unresolved, total, minRank, subgroups: Map<subKey, { layout, form, items }> }>
   const structures = new Map()
   for (const item of items) {
     const form = cropForm(item)
     const found = form ? structureOf.get(form) : null
     const built = !found ? cropBuiltStructure(item) : null
-    const id = found?.id ?? built?.id ?? ''
+    const unresolved = !found && !built && structureState(item) === UNRESOLVED
+    const id = found?.id ?? built?.id ?? (unresolved ? '__unresolved__' : '')
     const label = found?.label ?? built?.label ?? ''
     const layout = found?.part ? { id: found.part.id, label: found.part.label } : null
     const stKey = id || ''
     let group = structures.get(stKey)
     if (!group) {
-      group = { id, label, total: 0, minRank: Number.MAX_SAFE_INTEGER, subgroups: new Map() }
+      group = { id, label, unresolved, total: 0, minRank: Number.MAX_SAFE_INTEGER, subgroups: new Map() }
       structures.set(stKey, group)
     }
     group.total += 1
@@ -76,8 +79,9 @@ export function groupCropsByStructure(items = [], structureOf = new Map(), membe
     sub.items.push(item)
   }
 
+  const bucketRank = g => g.unresolved ? 1 : g.id ? 0 : 2
   const orderedStructures = [...structures.values()].sort((a, b) => {
-    if (!a.id !== !b.id) return a.id ? -1 : 1
+    if (bucketRank(a) !== bucketRank(b)) return bucketRank(a) - bucketRank(b)
     if (a.minRank !== b.minRank) return a.minRank - b.minRank
     if (b.total !== a.total) return b.total - a.total
     return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
@@ -94,7 +98,9 @@ export function groupCropsByStructure(items = [], structureOf = new Map(), membe
       if (b.items.length !== a.items.length) return b.items.length - a.items.length
       return a.form < b.form ? -1 : a.form > b.form ? 1 : 0
     })
-    const structure = group.id ? { id: group.id, label: group.label, count: group.total } : null
+    const structure = group.unresolved
+      ? { id: '__unresolved__', unresolved: true, count: group.total }
+      : group.id ? { id: group.id, label: group.label, count: group.total } : null
     subs.forEach((sub, idx) => {
       sections.push({
         key: `st:${group.id}|${sub.layout?.id ?? ''}|${sub.form}`,

@@ -1,4 +1,9 @@
-"""Persistent, immutable display crops shared by the gallery and review UI."""
+"""Persistent, immutable display crops shared by the gallery and review UI.
+
+A descriptor names the source file, its stamp and the box to cut, so the URL a page holds keeps
+naming the same crop. They go in `descriptors.sqlite` beside the rendered images, one row per crop:
+millions of them were one small JSON file each, which cost a 4 KiB block apiece.
+"""
 
 from __future__ import annotations
 
@@ -6,6 +11,7 @@ import hashlib
 import io
 import json
 import re
+import sqlite3
 import threading
 from functools import lru_cache
 from pathlib import Path
@@ -21,6 +27,21 @@ VERSION = 1
 _REGION = re.compile(r"(?P<service>https://.+)/(?P<x>\d+),(?P<y>\d+),(?P<w>\d+),(?P<h>\d+)/(?P<edge>\d+),/0/default\.jpg")
 CACHE_CONTROL = "public, max-age=31536000, immutable"
 _LOCKS = [threading.Lock() for _ in range(64)]
+
+#: The descriptor store's file name under the display crop directory.
+STORE = "descriptors.sqlite"
+_SCHEMA = "CREATE TABLE IF NOT EXISTS descriptors (key TEXT PRIMARY KEY, spec TEXT NOT NULL) WITHOUT ROWID"
+
+
+def open_store(directory: Path) -> sqlite3.Connection:
+    """A connection to the descriptor store in `directory`, created if it is absent."""
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(directory / STORE, timeout=30.0, isolation_level=None)
+    connection.execute("PRAGMA journal_mode = WAL")
+    connection.execute("PRAGMA synchronous = NORMAL")
+    connection.execute(_SCHEMA)
+    return connection
 
 
 @lru_cache(maxsize=8192)
@@ -38,16 +59,24 @@ class MediaCache:
         self.roots["hng"] = (images.cache_root() / "hng-basic-data").resolve()
         if corpus_root is not None:
             self.roots["corpus"] = Path(corpus_root).resolve()
+        self.path = self.directory / STORE
+        self._local = threading.local()
         self._known = set()
+
+    def _connection(self):
+        """The calling thread's store connection; SQLite connections do not cross threads."""
+        connection = getattr(self._local, "connection", None)
+        if connection is None:
+            connection = open_store(self.directory)
+            self._local.connection = connection
+        return connection
 
     def _register(self, spec, write=True):
         raw = json.dumps({"version": VERSION, **spec}, sort_keys=True, separators=(",", ":"))
         key = hashlib.sha256(raw.encode()).hexdigest()
         if write and key not in self._known:
-            descriptor = self.directory / key[:2] / f"{key}.json"
-            if not descriptor.exists():
-                descriptor.parent.mkdir(parents=True, exist_ok=True)
-                self._write(descriptor, raw.encode())
+            self._connection().execute(
+                "INSERT OR IGNORE INTO descriptors(key, spec) VALUES (?, ?)", (key, raw))
             if len(self._known) > 32768:
                 self._known.clear()
             self._known.add(key)
@@ -100,6 +129,20 @@ class MediaCache:
         box = [int(found[k]) for k in ("x", "y", "w", "h")]
         return self.local(path, box, exact=True, edge=int(found["edge"]))
 
+    def _descriptor(self, key):
+        row = self._connection().execute(
+            "SELECT spec FROM descriptors WHERE key = ?", (key,)).fetchone()
+        if row is not None:
+            return row[0]
+        legacy = self.directory / key[:2] / f"{key}.json"
+        if legacy.is_file():
+            return legacy.read_text()
+        raise FileNotFoundError(f"unknown display crop: {key}")
+
+    def descriptor(self, key):
+        """Return the parsed descriptor dict for `key` from SQLite (or legacy `.json` fallback)."""
+        return json.loads(self._descriptor(key))
+
     def materialize(self, key):
         if not re.fullmatch(r"[0-9a-f]{64}", key):
             raise FileNotFoundError("unknown display crop")
@@ -109,7 +152,7 @@ class MediaCache:
         with _LOCKS[int(key[:2], 16) % len(_LOCKS)]:
             if output.is_file():
                 return output
-            spec = json.loads(output.with_suffix(".json").read_text())
+            spec = json.loads(self._descriptor(key))
             from .atlas import _IMAGE_SLOTS, crop_bounds, decoded_image
             root = self.roots[spec["source"]]
             source = (root / spec["path"]).resolve()
@@ -135,6 +178,7 @@ class MediaCache:
             picture.thumbnail(bounds, Image.Resampling.LANCZOS)
             buffer = io.BytesIO()
             picture.save(buffer, format="WEBP", quality=spec.get("quality", 90), method=4)
+            output.parent.mkdir(parents=True, exist_ok=True)
             self._write(output, buffer.getvalue())
             return output
 

@@ -417,7 +417,7 @@ def export(output, *, resume=False, published=None, corpora=None, skip=frozenset
                     continue
                 # Every page-backed crop gets a locally packed context cut; a pre-cut dataset has none.
                 context_box, context_image = None, None
-                spec = json.loads((media.directory / key[:2] / (key + ".json")).read_text())
+                spec = media.descriptor(key)
                 if spec.get("box"):
                     path = media.roots[spec["source"]] / spec["path"]
                     context_image = media.local(path, spec["box"], context=True)

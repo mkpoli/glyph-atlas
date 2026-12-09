@@ -2,11 +2,13 @@
 // evidence versions, its citation, its neighbours on its line, its model votes, its image, and the source
 // page it sits on. Crops are named by public id; an old text id or a retired crop's id redirects
 // (`atlas3Crops.ts`).
-import { bundle, cropOf, publicId, pageOf, slotOf } from '../atlas3';
+import { bundle, cropOf, PAGE, publicId, pageOf, slotOf } from '../atlas3';
 import { cropParam, movedPathResponse } from '../atlas3Crops';
 import { catalogueKey, catalogueStamps, catalogueVersion, type CatalogueStamps } from '../atlas3Stamps';
 import { cropVotes, restoreVotes } from '../atlas3Votes';
 import { Problem } from '../busy';
+import { corpusPageByKey } from '../corpusPages';
+import { listPageCrops } from './pageCrops';
 import { bibtex, citedVersion, cropEntry, csl, FORMATS, hayagriva, type Day, type Format } from '../citation';
 import { axisOf } from '../dating';
 import { honkokuPage } from '../honkoku';
@@ -16,6 +18,7 @@ import { cropReadingsFromSlots, READING_PREDICATES } from '../cropReadings';
 import { lineRubies } from '../lineRubies';
 import { keyHeads, RUN_MAX } from '../ledger';
 import { MARKS, codePoints, cropVersion, cropVersions, foundCrop, hydrateCrop, recordIssue, recordQuery, recordState, type FoundCrop, type RecordRow } from '../cropRecords';
+import { readRecords, recordKey, type RecordPointer } from '../records';
 
 type Json = Record<string, any>;
 const json = (value: unknown, status = 200, headers: HeadersInit = {}) => Response.json(value, {
@@ -81,7 +84,51 @@ const documentFor = ({ row, record }: FoundCrop): string | null => row.kind === 
 const FILING = new Set(['asserted', 'accepted', 'adjudicated']);
 const READING_SET = new Set<string>(READING_PREDICATES);
 const STYLE_CHOICES_QUERY = `SELECT key FROM codes WHERE field='style' AND key<>'unassessed' ORDER BY key`;
-type Prefetched = { slots: Json[]; styles: string[]; events?: Json[]; assertions?: Json[]; dates?: { document: string | null; value: Json } };
+const CONTEXT_REACH = 4;
+export const prevCropsQuery = (reach = CONTEXT_REACH) => `SELECT c.id,g.text AS label FROM crops c LEFT JOIN graphemes g ON g.id=c.char WHERE c.id<?1 AND c.id>=?2 AND c.kind<2 ORDER BY c.id DESC LIMIT ${reach}`;
+export const nextCropsQuery = (reach = CONTEXT_REACH) => `SELECT c.id,g.text AS label FROM crops c LEFT JOIN graphemes g ON g.id=c.char WHERE c.id>?1 AND c.id<?2 AND c.kind<2 ORDER BY c.id ASC LIMIT ${reach}`;
+type ContextRow = { id: number; label: string | null };
+type ContextCrop = { id: string; label: string | null; image: string | null; tone: string | null; image_size: [number, number] | null };
+type ContextCrops = { previous: ContextCrop[]; next: ContextCrop[] };
+const placePointer = (place: unknown): RecordPointer | null =>
+  Array.isArray(place) && place.length === 3 ? { object: place[0], offset: place[1], size: place[2] } : null;
+async function buildContextCrops(
+  env: Env,
+  found: FoundCrop,
+  prev: ContextRow[],
+  next: ContextRow[],
+  pageBundle: { bySlot: Map<number, Json> } | null,
+  ctx?: ExecutionContext,
+): Promise<ContextCrops | null> {
+  const pointers: RecordPointer[] = [];
+  for (const row of [...prev, ...next]) {
+    const entry = pageBundle?.bySlot.get(slotOf(row.id));
+    if (entry?.retired) continue;
+    const pointer = placePointer(entry?.record_place);
+    if (pointer) pointers.push(pointer);
+  }
+  const records = pointers.length ? await readRecords(env, pointers, ctx) : null;
+  const sourcePageId = found.row.kind === 1 ? (found.record?.source?.page_id ?? null) : null;
+  const toItem = (row: ContextRow): ContextCrop | null => {
+    const entry = pageBundle?.bySlot.get(slotOf(row.id));
+    if (entry?.retired) return null;
+    const pointer = placePointer(entry?.record_place);
+    const rec = pointer ? records?.get(recordKey(pointer)) ?? null : null;
+    if (sourcePageId !== null && rec?.source?.page_id !== sourcePageId) return null;
+    const base = rec ?? entry;
+    return {
+      id: publicId(row.id),
+      label: row.label ?? base?.written_character ?? base?.label ?? null,
+      image: base?.image ?? null,
+      tone: base?.tone ?? null,
+      image_size: base?.image_size ?? null,
+    };
+  };
+  const previous = [...prev].reverse().map(toItem).filter((item): item is ContextCrop => item !== null);
+  const following = next.map(toItem).filter((item): item is ContextCrop => item !== null);
+  return previous.length || following.length ? { previous, next: following } : null;
+}
+type Prefetched = { slots: Json[]; styles: string[]; events?: Json[]; assertions?: Json[]; prevRows?: ContextRow[]; nextRows?: ContextRow[]; dates?: { document: string | null; value: Json } };
 /** A crop's record for its inspector, with its grapheme, form, structure, reading, word, book's dates and the claims they
  *  rest on. A grapheme claim that holds names the grapheme the crop is filed under, and `own_grapheme` is its character's. */
 export async function inspected(env: Env, found: FoundCrop, ctx?: ExecutionContext, prefetched?: Prefetched): Promise<Json> {
@@ -89,25 +136,33 @@ export async function inspected(env: Env, found: FoundCrop, ctx?: ExecutionConte
   // The styles a reviewer may give it: those a publication has numbered (`setStyle`), read as they stand, since a
   // publication may number one after the isolate's code table was read.
   let slots: Json[], styles: string[], events: Json[], assertions: Json[], dates: Json | null = null;
+  let prevRows: ContextRow[] = [], nextRows: ContextRow[] = [];
   if (prefetched) {
     slots = prefetched.slots;
     styles = prefetched.styles;
     events = prefetched.events ?? [];
     assertions = prefetched.assertions ?? [];
+    prevRows = prefetched.prevRows ?? [];
+    nextRows = prefetched.nextRows ?? [];
     if (prefetched.dates && prefetched.dates.document === document) dates = prefetched.dates.value;
   } else {
+    const pageStart = pageOf(id) * PAGE, nextPageStart = (pageOf(id) + 1) * PAGE;
     const batch = [
       env.ATLAS.prepare(cropSlotsQuery(ALL_PANEL_PREDICATES.length)).bind(JSON.stringify([id]), ...ALL_PANEL_PREDICATES),
       env.ATLAS.prepare(STYLE_CHOICES_QUERY),
       env.ATLAS.prepare(cropEventsQuery()).bind(id, CROP_CHANGES_LIMIT),
       env.ATLAS.prepare(cropAssertionsQuery()).bind(id, CROP_CHANGES_LIMIT),
+      env.ATLAS.prepare(prevCropsQuery()).bind(id, pageStart),
+      env.ATLAS.prepare(nextCropsQuery()).bind(id, nextPageStart),
       ...(document ? [env.ATLAS.prepare(bookDatesQuery()).bind(document), env.ATLAS.prepare(dateClaimsQuery()).bind(document)] : []),
     ];
-    const [slotRes, styleRes, evRes, asRes, axesRes, claimRes] = await env.ATLAS.batch(batch);
+    const [slotRes, styleRes, evRes, asRes, prevRes, nextRes, axesRes, claimRes] = await env.ATLAS.batch(batch);
     slots = parseSlotRows(slotRes.results as Json[]);
     styles = (styleRes.results as { key: string }[]).map(row => row.key);
     events = evRes.results as Json[];
     assertions = asRes.results as Json[];
+    prevRows = prevRes.results as ContextRow[];
+    nextRows = nextRes.results as ContextRow[];
     dates = document ? buildBookDates(axesRes.results as Json[], claimRes.results as Json[]) : { dating: {} };
   }
   const graphemes = cropGraphemesFromSlots(slots.filter(r => r.predicate === 'has_grapheme'));
@@ -115,7 +170,7 @@ export async function inspected(env: Env, found: FoundCrop, ctx?: ExecutionConte
   // A claim of a key of its character's own grapheme, made before the two joined, reads it as no other. A record that
   // names no grapheme is of its character's.
   const character = found.record.grapheme ?? codePoints(found.record.written_character ?? found.record.label ?? '');
-  const [forms, structures, readings, words, transcribed, resolvedDates, heads, changes] = await Promise.all([
+  const [forms, structures, readings, words, transcribed, resolvedDates, heads, changes, contextCrops] = await Promise.all([
     cropFormsFromSlots(env, slots.filter(r => r.predicate === 'has_form')),
     cropStructuresFromSlots(env, slots.filter(r => r.predicate === 'built_as')),
     cropReadingsFromSlots(env, slots.filter(r => READING_SET.has(r.predicate))),
@@ -125,11 +180,15 @@ export async function inspected(env: Env, found: FoundCrop, ctx?: ExecutionConte
     dates ? Promise.resolve(dates) : bookDates(env, document),
     filed ? keyHeads(env, [filed, character]) : Promise.resolve(null),
     cropChangesFromRows(env, events as any, assertions as any),
+    prevRows.length || nextRows.length
+      ? bundle(env, pageOf(id), found.row.rev).then(pageBundle => buildContextCrops(env, found, prevRows, nextRows, pageBundle, ctx))
+      : Promise.resolve(null),
   ]);
   const own = heads && (heads.get(filed!) === heads.get(character) ? filed : heads.get(character));
   const record = { ...found.record, ...(filed ? { grapheme: filed, own_grapheme: own } : {}), grapheme_claim: claim, form: forms.get(id) ?? null,
     structure: structures.get(id) ?? null, reading: readings.get(id) ?? null, word: words.get(id) ?? null,
     ...(changes.length ? { changes } : {}),
+    ...(contextCrops ? { context_crops: contextCrops } : {}),
     ...(transcribed.here ? { transcribed_ruby: transcribed.here } : {}), ...(transcribed.elsewhere.length ? { ruby_elsewhere: transcribed.elsewhere } : {}), style_choices: styles };
   const honkoku = honkokuPage(record, document);
   return { ...record, ...(honkoku ? { honkoku_url: honkoku } : {}), ...resolvedDates };
@@ -229,6 +288,16 @@ async function listedCrops(env: Env, ids: number[]): Promise<Map<number, { row: 
     return entry && !entry.retired ? [[row.id, { row, entry }] as const] : [];
   }));
 }
+export const listedCorpusCropsQuery = () => `SELECT c.id,s.key AS state,c.revision-${MARKS('c')} AS revision,g.text AS char,0 AS rev,r.x,r.y,r.w,r.h,
+  CASE WHEN s.key='flagged' THEN (SELECT i.key FROM events e LEFT JOIN codes i ON i.field='issue' AND i.code=coalesce(e.kept_issue,e.issue)
+    WHERE e.crop=c.id ORDER BY e.revision DESC LIMIT 1) END AS issue
+  FROM json_each(?1) j JOIN crops c ON c.id=j.value AND c.kind<2
+  LEFT JOIN codes s ON s.field='state' AND s.code=c.state LEFT JOIN graphemes g ON g.id=c.char LEFT JOIN reviews r ON r.crop=c.id`;
+async function listedCorpusCrops(env: Env, ids: number[]): Promise<Map<number, Listed>> {
+  if (!ids.length) return new Map();
+  const rows = (await env.ATLAS.prepare(listedCorpusCropsQuery()).bind(JSON.stringify(ids)).all<Listed>()).results;
+  return new Map(rows.map(row => [row.id, row]));
+}
 const boxOf = (row: Listed, entry: Json) => row.x !== null ? { x: row.x, y: row.y, w: row.w, h: row.h } : entry.box ?? null;
 
 // A crop's neighbours on its line, in reading order: the pairs `runs` holds are followed forward by their
@@ -280,7 +349,7 @@ async function line(env: Env, ctx: ExecutionContext, url: URL, id: number, name:
 // record), a page carries its book's dates and its page on みんなで翻刻. A page is named by its key.
 const PAGE_IMAGE = 3000;
 // Part of the edge key of a page's answer: moves when the answer gains or changes a field.
-const PAGE_SHAPE = 3;
+const PAGE_SHAPE = 4;
 // A hosted photo is named by its path among the site's images and by nothing else.
 const hostedPhoto = (photo: unknown) => typeof photo === 'string' && /^\/atlas\/media\/[a-f0-9]{64}\.webp$/.test(photo) ? photo : null;
 function photoRequest(service: string, width: unknown, height: unknown) {
@@ -295,29 +364,67 @@ export function pageView(record: Json, crops: { row: Listed; entry: Json }[]): J
   const honkoku = honkokuPage({ page_number }, document);
   return { ...rest, document_id: document, document_title: title, seq: page_number - 1, service: service ?? null,
     ...(honkoku ? { honkoku_url: honkoku } : {}),
-    image_url: service ? photoRequest(service, record.width, record.height) : hostedPhoto(photo), drawable: false,
+    image_url: service ? photoRequest(service, record.width, record.height) : hostedPhoto(photo), drawable: true,
     units: crops.map(({ row, entry }) => ({ id: publicId(row.id), line_id: entry.line_id ?? null, box: boxOf(row, entry), character: row.char,
       code_point: null, image: entry.image ?? null, state: recordState(row.state), issue: recordIssue(row.issue), tone: entry.tone ?? null, image_size: entry.image_size ?? null })) };
 }
 async function sourcePage(env: Env, ctx: ExecutionContext, url: URL, key: string) {
-  const cacheKey = new Request(`${url.origin}${url.pathname}?v=${encodeURIComponent(`${PAGE_SHAPE}:${await catalogueVersion(env)}`)}`);
-  const cached = await caches.default.match(cacheKey);
-  if (cached) return await cached.json() as Json;
+  const stamps = await catalogueStamps(env);
+  const cacheKey = new Request(`${url.origin}${url.pathname}?v=${encodeURIComponent(`${PAGE_SHAPE}:${catalogueKey(stamps)}`)}`);
+  const [cached, manual] = await Promise.all([caches.default.match(cacheKey), listPageCrops(env, key)]);
+  const withManual = (base: Json) => (manual.length ? { ...base, units: [...(base.units ?? []), ...manual] } : base);
+  if (cached) return withManual(await cached.json() as Json);
   const page = await env.ATLAS.prepare('SELECT id,rev FROM pages WHERE key=?').bind(key).first<{ id: number; rev: number }>();
   const read = page ? await bundle(env, page.id, page.rev) : null;
-  if (!page || !read?.page) throw new Problem(404, 'This page is not in the published collection.');
-  const slots = new Map([...read.bySlot.values()].map(entry => [entry.id, entry.slot]));
-  const ids = ((read.page.crops ?? []) as string[]).flatMap(text => slots.has(text) ? [page.id * 2 ** 24 + slots.get(text)!] : []);
-  const [crops, dates] = await Promise.all([listedCrops(env, ids), bookDates(env, read.page.document ?? null)]);
-  const body = { ...pageView(read.page, ids.flatMap(id => crops.has(id) ? [crops.get(id)!] : [])), ...dates };
+  if (page && read?.page) {
+    const slots = new Map([...read.bySlot.values()].map(entry => [entry.id, entry.slot]));
+    const ids = ((read.page.crops ?? []) as string[]).flatMap(text => slots.has(text) ? [page.id * 2 ** 24 + slots.get(text)!] : []);
+    const [crops, dates] = await Promise.all([listedCrops(env, ids), bookDates(env, read.page.document ?? null, stamps)]);
+    const body = { ...pageView(read.page, ids.flatMap(id => crops.has(id) ? [crops.get(id)!] : [])), ...dates };
+    ctx.waitUntil(caches.default.put(cacheKey, Response.json(body, { headers: { 'cache-control': 'public, max-age=60' } })));
+    return withManual(body);
+  }
+  const corpus = await corpusPageByKey(env, key, ctx);
+  if (!corpus) throw new Problem(404, 'This page is not in the published collection.');
+  const { book, page: cp, previous, next } = corpus;
+  const [rows, dates] = await Promise.all([
+    listedCorpusCrops(env, cp.units.map(u => u[0])),
+    bookDates(env, book.document, stamps),
+  ]);
+  const record: Json = {
+    id: cp.id,
+    document: book.document,
+    title: book.title,
+    page_number: cp.page_number,
+    width: cp.width,
+    height: cp.height,
+    service: cp.service,
+    photo: null,
+    source_url: cp.source_url,
+    previous,
+    next,
+    holder: book.holder ?? null,
+    shelfmark: book.shelfmark ?? null,
+    production: book.production ?? null,
+    attribution: book.attribution ?? null,
+    licence: book.licence ?? null,
+    rights_url: book.rights_url ?? null,
+  };
+  const crops = cp.units.flatMap(([id, x, y, w, h, lineId]) => {
+    const row = rows.get(id);
+    if (!row) return [];
+    const box = x !== null && y !== null && w !== null && h !== null ? { x, y, w, h } : null;
+    return [{ row, entry: { line_id: lineId, box } }];
+  });
+  const body = { ...pageView(record, crops), ...dates };
   ctx.waitUntil(caches.default.put(cacheKey, Response.json(body, { headers: { 'cache-control': 'public, max-age=60' } })));
-  return body;
+  return withManual(body);
 }
 
 const segment = (raw: string, message: string) => { try { return decodeURIComponent(raw) } catch { throw new Problem(404, message) } };
 
 // Part of the edge key of a crop's record: moves when the answer gains or changes a field.
-const CROP_SHAPE = 1;
+const CROP_SHAPE = 2;
 /** The answer of a crop route, or null for a path that is none of them. */
 export async function cropRoute(env: Env, ctx: ExecutionContext, url: URL): Promise<Response | null> {
   const path = url.pathname, q = url.searchParams;
@@ -365,12 +472,15 @@ export async function cropRoute(env: Env, ctx: ExecutionContext, url: URL): Prom
         const cached = await caches.default.match(cacheKey);
         if (cached) return json(await cached.json());
       }
-      const [rowRes, slotsRes, stylesRes, evRes, asRes] = await env.ATLAS.batch([
+      const pageStart = pageOf(fastId) * PAGE, nextPageStart = (pageOf(fastId) + 1) * PAGE;
+      const [rowRes, slotsRes, stylesRes, evRes, asRes, prevRes, nextRes] = await env.ATLAS.batch([
         env.ATLAS.prepare(recordQuery()).bind(fastId),
         env.ATLAS.prepare(cropSlotsQuery(ALL_PANEL_PREDICATES.length)).bind(JSON.stringify([fastId]), ...ALL_PANEL_PREDICATES),
         env.ATLAS.prepare(STYLE_CHOICES_QUERY),
         env.ATLAS.prepare(cropEventsQuery()).bind(fastId, CROP_CHANGES_LIMIT),
         env.ATLAS.prepare(cropAssertionsQuery()).bind(fastId, CROP_CHANGES_LIMIT),
+        env.ATLAS.prepare(prevCropsQuery()).bind(fastId, pageStart),
+        env.ATLAS.prepare(nextCropsQuery()).bind(fastId, nextPageStart),
       ]);
       const row = (rowRes.results as RecordRow[])[0];
       if (row) {
@@ -378,11 +488,13 @@ export async function cropRoute(env: Env, ctx: ExecutionContext, url: URL): Prom
         const styles = (stylesRes.results as { key: string }[]).map(r => r.key);
         const events = evRes.results as Json[];
         const assertions = asRes.results as Json[];
+        const prevRows = prevRes.results as ContextRow[];
+        const nextRows = nextRes.results as ContextRow[];
         const datesPromise = row.kind === 0 && row.document ? bookDates(env, row.document, stamps) : null;
         const [found, prefetchedDates] = await Promise.all([hydrateCrop(env, row), datesPromise]);
         if (!found) throw new Problem(404, ABSENT);
         const body = await inspected(env, found, ctx, {
-          slots, styles, events, assertions,
+          slots, styles, events, assertions, prevRows, nextRows,
           ...(prefetchedDates ? { dates: { document: row.document, value: prefetchedDates } } : {}),
         });
         if (cacheKey) ctx.waitUntil(caches.default.put(cacheKey, Response.json(body, { headers: { 'cache-control': 'public, max-age=60' } })));

@@ -2,8 +2,9 @@ import { describe, expect, it } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
-import { cropId } from '../atlas3';
+import { cropId, publicId } from '../atlas3';
 import { currentPointer } from '../atlas3Answers';
+import { bookExportCropsQuery, extractPageNumber } from '../bookExport';
 import { booksRoute, bookSays } from './books';
 
 // The answer's pointer is held for a minute, and each setup publishes a pointer of its own.
@@ -26,7 +27,7 @@ function d1(db: Database) {
 }
 
 let publishes = 0;
-async function setup() {
+async function setup(extraObjects?: [string, Uint8Array][]) {
   const db = new Database(':memory:');
   const migrations = new URL('../../migrations-atlas/', import.meta.url);
   for (const file of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort())
@@ -46,6 +47,7 @@ async function setup() {
   const objects = new Map<string, Uint8Array>([
     [`v3/pub/${pub}/books.json.gz`, gzipSync(JSON.stringify({ pub, books: { 1: [4, 0], 2: [2, 0], 3: [1, 0] } }))],
     ['v3/pointer.json', gzipSync(JSON.stringify({ pub, through_gen: 0 }))],
+    ...(extraObjects ?? []),
   ]);
   const bucket = { get: async (key: string) => {
     const bytes = objects.get(key);
@@ -62,12 +64,14 @@ const get = async (env: Env, path: string) => {
 };
 
 describe('the public books', () => {
-  it('lists the books whose pages this site can open, by title', async () => {
+  it('lists all published books by title and marks whether each has openable pages', async () => {
     const { status, body } = await get(await setup(), '/atlas/books');
     expect(status).toBe(200);
-    expect(body.total).toBe(2);
-    expect(body.books.map((book: any) => book.id)).toEqual(['hk:a', 'hl:z']);
-    expect(body.books[0]).toMatchObject({ title: 'Book A', page_count: 2, box_count: 4, cover_url: null });
+    expect(body.total).toBe(3);
+    expect(body.books.map((book: any) => book.id)).toEqual(['hk:a', 'codh:c', 'hl:z']);
+    expect(body.books[0]).toMatchObject({ title: 'Book A', page_count: 2, box_count: 4, cover_url: null, has_pages: true });
+    expect(body.books[1]).toMatchObject({ title: 'Corpus C', page_count: 0, box_count: 2, has_pages: false });
+    expect(body.books[2]).toMatchObject({ title: '別書', page_count: 1, box_count: 1, has_pages: true });
     expect(body.books[0].dating.witness).toMatchObject({ kind: 'printed', start: 1712, label: '1712' });
     expect(body.books[0].dating.composed).toMatchObject({ kind: 'composed', start: 1600, end: 1650 });
   });
@@ -106,6 +110,13 @@ describe('the public books', () => {
       .rejects.toMatchObject({ status: 422 });
   });
 
+  it('allows fetching the full catalogue with a large limit up to 5000', async () => {
+    const { status, body } = await get(await setup(), '/atlas/books?limit=5000');
+    expect(status).toBe(200);
+    expect(body.limit).toBe(5000);
+    expect(body.books).toHaveLength(3);
+  });
+
   it('keeps the book index at the edge per publication and skips D1 on an edge hit', async () => {
     const before = (globalThis as any).caches, edge = new Map<string, Response>();
     (globalThis as any).caches = { default: {
@@ -120,16 +131,280 @@ describe('the public books', () => {
       const first = await booksRoute(env, new URL('https://glyphatlas.org/atlas/books?limit=1'), ctx);
       expect(first!.status).toBe(200);
       await Promise.all(waited);
-      expect(edge.has(`https://glyphatlas.org/_books/${pub}`)).toBe(true);
+      expect(edge.has(`https://glyphatlas.org/_books/v3/${pub}`)).toBe(true);
       // A fresh publication with its edge entry pre-populated never touches D1.
       const env2 = await setup();
       const pub2 = `test${publishes}`;
       let d1Calls = 0;
       const counted = { ...env2, ATLAS: { ...env2.ATLAS, batch: async (...args: any[]) => { d1Calls++; return (env2.ATLAS as any).batch(...args); } } } as unknown as Env;
-      edge.set(`https://glyphatlas.org/_books/${pub2}`, Response.json([{ id: 'hk:edge', title: 'Edge Book', dating: {}, page_count: 1, box_count: 2 }]));
+      edge.set(`https://glyphatlas.org/_books/v3/${pub2}`, Response.json([{ id: 'hk:edge', title: 'Edge Book', dating: {}, page_count: 1, box_count: 2, has_pages: true }]));
       const second = await booksRoute(counted, new URL('https://glyphatlas.org/atlas/books?limit=1'), ctx);
       expect((await second!.json() as any).books.map((b: any) => b.id)).toEqual(['hk:edge']);
       expect(d1Calls).toBe(0);
     } finally { (globalThis as any).caches = before; }
+  });
+
+  it('reads book page counts from covering index crop_book_style', () => {
+    const db = new Database(':memory:');
+    const migrations = new URL('../../migrations-atlas/', import.meta.url);
+    for (const file of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort())
+      db.exec(readFileSync(new URL(file, migrations), 'utf8'));
+    const plan = (db.query('EXPLAIN QUERY PLAN SELECT id/16777216 AS page,count(*) AS n FROM crops INDEXED BY crop_book_style WHERE book=? AND kind<2 GROUP BY page')
+      .all(1) as { detail: string }[]).map(r => r.detail).join(' | ');
+    expect(plan).toContain('USING COVERING INDEX crop_book_style');
+    expect(plan).not.toMatch(/SCAN crops(?! USING)/);
+    db.close();
+  });
+
+  it('returns box_count and has_pages=false on detail for a corpus-only book', async () => {
+    const { status, body } = await get(await setup(), '/atlas/books/codh%3Ac');
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ id: 'codh:c', page_count: 0, box_count: 1, has_pages: false, pages: [] });
+  });
+
+  it('serves real IIIF pages for corpus-only books when v3/corpus-pages exists in R2', async () => {
+    const env = await setup([
+      ['v3/corpus-pages/index.json.gz', gzipSync(JSON.stringify({ 'codh:c': 2 }))],
+      ['v3/corpus-pages/books/codh:c.json.gz', gzipSync(JSON.stringify({
+        document: 'codh:c',
+        title: 'Corpus Book',
+        holder: 'CODH',
+        shelfmark: 'S-1',
+        licence: 'CC-BY-SA',
+        pages: [
+          { id: 'codh:c:p1', seq: 0, page_number: 1, width: 2000, height: 3000, service: 'https://codh.example/iiif/p1', source_url: null, units: [[102 * 2 ** 24, 10, 20, 30, 40, 'l1']] },
+          { id: 'codh:c:p2', seq: 1, page_number: 2, width: 2000, height: 3000, service: 'https://codh.example/iiif/p2', source_url: null, units: [] },
+        ],
+      }))],
+    ]);
+    const listed = await get(env, '/atlas/books?limit=50');
+    const codh = listed.body.books.find((b: any) => b.id === 'codh:c');
+    expect(codh).toMatchObject({ id: 'codh:c', page_count: 2, has_pages: true });
+    const detail = await get(env, '/atlas/books/codh%3Ac');
+    expect(detail.status).toBe(200);
+    expect(detail.body).toMatchObject({
+      id: 'codh:c', page_count: 2, has_pages: true, holder: 'CODH', shelfmark: 'S-1', licence: 'CC-BY-SA',
+      pages: [
+        { id: 'codh:c:p1', seq: 0, units: 1, width: 2000, height: 3000, thumb_url: null },
+        { id: 'codh:c:p2', seq: 1, units: 0, width: 2000, height: 3000, thumb_url: null },
+      ],
+    });
+  });
+
+  it('serves the precomputed catalog from books.json.gz without querying D1', async () => {
+    const pub = `catalog${++publishes}`;
+    const catalog = [
+      { id: 'hk:a', title: 'Book A', shelfmark: null, genre: [], production: null, holder: null, attribution: null,
+        licence: null, rights_url: null, dating: {}, cover_url: null, page_count: 2, box_count: 4, has_pages: true },
+      { id: 'codh:c', title: 'Corpus C', shelfmark: null, genre: [], production: null, holder: null, attribution: null,
+        licence: null, rights_url: null, dating: {}, cover_url: null, page_count: 0, box_count: 2, has_pages: false },
+    ];
+    const objects = new Map<string, Uint8Array>([
+      [`v3/pub/${pub}/books.json.gz`, gzipSync(JSON.stringify({ pub, books: { 1: [4, 0], 2: [0, 2] }, catalog }))],
+      ['v3/pointer.json', gzipSync(JSON.stringify({ pub, through_gen: 0 }))],
+      ['v3/corpus-pages/index.json.gz', gzipSync(JSON.stringify({ 'codh:c': 2 }))],
+    ]);
+    let d1Calls = 0;
+    const env = {
+      ATLAS: {
+        prepare: () => { d1Calls++; throw new Error('unexpected D1 prepare'); },
+        batch: async () => { d1Calls++; throw new Error('unexpected D1 batch'); },
+      },
+      MEDIA: { get: async (key: string) => { const bytes = objects.get(key); return bytes ? { body: new Response(bytes).body } : null; } },
+    } as unknown as Env;
+    await currentPointer(env, 1e13 + publishes * 120_000);
+    const { status, body } = await get(env, '/atlas/books');
+    expect(status).toBe(200);
+    expect(body.total).toBe(2);
+    expect(body.books.map((b: any) => b.id)).toEqual(['hk:a', 'codh:c']);
+    expect(body.books[1]).toMatchObject({ id: 'codh:c', page_count: 2, has_pages: true });
+    expect(d1Calls).toBe(0);
+  });
+});
+
+describe('per-book index export', () => {
+  function setupExport() {
+    const db = new Database(':memory:');
+    const migrations = new URL('../../migrations-atlas/', import.meta.url);
+    for (const file of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort())
+      db.exec(readFileSync(new URL(file, migrations), 'utf8'));
+    db.exec(`
+      INSERT INTO books(id,key,title) VALUES
+        (1,'codh-tensho:TE00039','說文解字'),
+        (2,'guangyun-chongxiu:1','廣韻卷一');
+      INSERT INTO pages(id,key,book,rev) VALUES
+        (200,'codh-tensho:TE00039:p0020',1,1),
+        (201,'codh-tensho:TE00039:p0002',1,1),
+        (202,'corpus:gy-chongxiu:guangyun-chongxiu:1:0',2,1);
+      INSERT INTO graphemes(id,text,head) VALUES (1,'說',1),(2,'説',1),(3,'東',3);
+      INSERT INTO codes(field,code,key) VALUES ('state',0,'pending'),('state',1,'confirmed');
+      INSERT INTO generation(id,gen) VALUES (0,1);
+      INSERT INTO crops(id,kind,book,char,state,quiz,shuffle) VALUES
+        (${cropId(200, 0)},0,1,2,1,1,1),
+        (${cropId(201, 0)},0,1,NULL,0,1,2),
+        (${cropId(202, 0)},1,2,3,1,1,3),
+        (${cropId(202, 1)},1,2,NULL,0,1,4);
+      INSERT INTO reviews(crop,gen,at,char,state,x,y,w,h) VALUES
+        (${cropId(200, 0)},1,1000,2,1,11,22,33,44);
+    `);
+
+    const packRecord1 = JSON.stringify({
+      id: 'gy-chongxiu:w101a0101:0',
+      label: '東',
+      char: '東',
+      licence: 'PD',
+      attribution: '大宋重修廣韻五卷',
+      source: { page_id: 'guangyun-chongxiu:12', line_id: 'gy-chongxiu:w101a0101' },
+      box: { x: 100, y: 200, w: 50, h: 60 },
+      image: '/atlas/media/aaa.webp',
+      context_image: '/atlas/media/1111111111111111111111111111111111111111111111111111111111111111.webp',
+    });
+    const packRecord2 = JSON.stringify({
+      id: 'gy-chongxiu:w101a0102:0',
+      label: '',
+      source: { page_id: 'guangyun-chongxiu:5', line_id: 'gy-chongxiu:w101a0102' },
+      box: { x: 10, y: 20, w: 30, h: 40 },
+      image: '/atlas/media/bbb.webp',
+    });
+    const enc = new TextEncoder();
+    const b1 = enc.encode(packRecord1);
+    const b2 = enc.encode(packRecord2);
+    const pack = new Uint8Array(b1.length + b2.length);
+    pack.set(b1, 0);
+    pack.set(b2, b1.length);
+
+    const objects = new Map<string, Uint8Array>([
+      ['v3/pages/200-1.json.gz', gzipSync(JSON.stringify({
+        key: 'codh-tensho:TE00039:p0020', book: 1, rev: 1,
+        page: {
+          id: 'codh-tensho:TE00039:p0020', page_number: 20, width: 2400, height: 2000,
+          photo: '/atlas/media/2222222222222222222222222222222222222222222222222222222222222222.webp',
+          licence: 'PD', attribution: '京都大学人文科学研究所',
+        },
+        crops: [{ slot: 0, id: 'te:20:0', label: 'old', line_id: 'l20', box: { x: 1, y: 2, w: 3, h: 4 }, image: '/atlas/media/p20.webp' }],
+      }))],
+      ['v3/pages/201-1.json.gz', gzipSync(JSON.stringify({
+        key: 'codh-tensho:TE00039:p0002', book: 1, rev: 1,
+        page: {
+          id: 'codh-tensho:TE00039:p0002', page_number: 2, width: 4000, height: 3000,
+          service: 'https://example.org/iiif/p2',
+        },
+        crops: [{ slot: 0, id: 'te:2:0', line_id: 'l2', box: { x: 5, y: 6, w: 7, h: 8 }, image: '/atlas/media/p2.webp' }],
+      }))],
+      ['v3/pages/202-1.json.gz', gzipSync(JSON.stringify({
+        key: 'corpus:gy-chongxiu:guangyun-chongxiu:1:0', book: 2, rev: 1,
+        page: null,
+        crops: [
+          { slot: 0, id: 'gy:0', record_place: ['packs/gy.bin', 0, b1.length] },
+          { slot: 1, id: 'gy:1', record_place: ['packs/gy.bin', b1.length, b2.length] },
+        ],
+      }))],
+      ['packs/gy.bin', pack],
+    ]);
+
+    const bucket = {
+      get: async (key: string, opts?: { range?: { offset: number; length: number } }) => {
+        const bytes = objects.get(key);
+        if (!bytes) return null;
+        const slice = opts?.range ? bytes.subarray(opts.range.offset, opts.range.offset + opts.range.length) : bytes;
+        return {
+          body: new Response(slice).body,
+          arrayBuffer: async () => slice.slice().buffer,
+        };
+      },
+    };
+    return { db, env: { ATLAS: d1(db), MEDIA: bucket } as unknown as Env };
+  }
+
+  it('extracts page numbers from numeric and p-prefixed page keys', () => {
+    expect(extractPageNumber('guangyun-chongxiu:12')).toBe(12);
+    expect(extractPageNumber('codh-tensho:TE00039:p0016')).toBe(16);
+    expect(extractPageNumber('hk:book:0')).toBe(0);
+    expect(extractPageNumber('')).toBeNull();
+  });
+
+  it('exports a paged book as TSV and JSON in page order with live review overrides and unlabelled crops', async () => {
+    const { env } = setupExport();
+    const jsonRes = await booksRoute(env, new URL('https://glyphatlas.org/atlas/books/codh-tensho%3ATE00039/export?format=json'));
+    expect(jsonRes!.status).toBe(200);
+    expect(jsonRes!.headers.get('content-disposition')).toBe('attachment; filename="codh-tensho_TE00039-index.json"');
+    expect(jsonRes!.headers.get('access-control-allow-origin')).toBe('*');
+    const body = await jsonRes!.json() as any;
+    expect(body.book).toMatchObject({
+      id: 'codh-tensho:TE00039', title: '說文解字', licence: 'PD', attribution: '京都大学人文科学研究所', page_count: 2, box_count: 2,
+    });
+    // Page 2 sorts before page 20; unlabelled crop is kept (寧濫毋缺); page 20 takes live redrawn box (11,22,33,44) and grapheme head '說'.
+    expect(body.items).toEqual([
+      {
+        id: publicId(cropId(201, 0)), char: '', head: '', code_point: '',
+        page_id: 'codh-tensho:TE00039:p0002', page_number: 2, line_id: 'l2',
+        box: { x: 5, y: 6, w: 7, h: 8 }, state: 'pending', image: '/atlas/media/p2.webp',
+        page_image: 'https://example.org/iiif/p2/full/3000,/0/default.jpg', page_width: 4000, page_height: 3000, context_image: '',
+      },
+      {
+        id: publicId(cropId(200, 0)), char: '説', head: '說', code_point: 'U+8AAC',
+        page_id: 'codh-tensho:TE00039:p0020', page_number: 20, line_id: 'l20',
+        box: { x: 11, y: 22, w: 33, h: 44 }, state: 'confirmed', image: '/atlas/media/p20.webp',
+        page_image: '/atlas/media/2222222222222222222222222222222222222222222222222222222222222222.webp',
+        page_width: 2400, page_height: 2000, context_image: '',
+      },
+    ]);
+
+    const tsvRes = await booksRoute(env, new URL('https://glyphatlas.org/atlas/books/codh-tensho%3ATE00039/export'));
+    expect(tsvRes!.status).toBe(200);
+    expect(tsvRes!.headers.get('content-type')).toContain('text/tab-separated-values');
+    expect(tsvRes!.headers.get('content-disposition')).toBe('attachment; filename="codh-tensho_TE00039-index.tsv"');
+    const lines = (await tsvRes!.text()).replace(/\n$/, '').split('\n');
+    expect(lines[0]).toBe('id\tchar\thead\tcode_point\tbook\tpage_id\tpage_number\tline_id\tx\ty\tw\th\tstate\timage\tpage_image\tpage_width\tpage_height\tcontext_image');
+    expect(lines).toHaveLength(3);
+    expect(lines[2]).toContain('\t説\t說\tU+8AAC\tcodh-tensho:TE00039\tcodh-tensho:TE00039:p0020\t20\tl20\t11\t22\t33\t44\tconfirmed\t/atlas/media/p20.webp\t/atlas/media/2222222222222222222222222222222222222222222222222222222222222222.webp\t2400\t2000\t');
+  });
+
+  it('exports a corpus-only dictionary book by resolving coalesced pack records in page order without per-record cache lookups', async () => {
+    const before = (globalThis as any).caches;
+    const matchedUrls: string[] = [];
+    (globalThis as any).caches = {
+      default: {
+        match: async (req: Request) => { matchedUrls.push(req.url); return undefined; },
+        put: async () => {},
+      },
+    };
+    try {
+      const { env } = setupExport();
+      const res = await booksRoute(env, new URL('https://glyphatlas.org/atlas/books/guangyun-chongxiu%3A1/export?format=json'));
+      expect(res!.status).toBe(200);
+      const body = await res!.json() as any;
+      expect(body.book).toMatchObject({ id: 'guangyun-chongxiu:1', title: '廣韻卷一', page_count: 2, box_count: 2 });
+      expect(body.items.map((item: any) => ({ char: item.char, page_id: item.page_id, page_number: item.page_number, box: item.box }))).toEqual([
+        { char: '', page_id: 'guangyun-chongxiu:5', page_number: 5, box: { x: 10, y: 20, w: 30, h: 40 } },
+        { char: '東', page_id: 'guangyun-chongxiu:12', page_number: 12, box: { x: 100, y: 200, w: 50, h: 60 } },
+      ]);
+      expect(matchedUrls.some(u => u.includes('/_records/'))).toBe(false);
+    } finally {
+      (globalThis as any).caches = before;
+    }
+  });
+
+  it('rejects unsupported export formats with 422 and missing books with 404', async () => {
+    const { env } = setupExport();
+    await expect(booksRoute(env, new URL('https://glyphatlas.org/atlas/books/guangyun-chongxiu%3A1/export?format=xml')))
+      .rejects.toMatchObject({ status: 422 });
+    await expect(booksRoute(env, new URL('https://glyphatlas.org/atlas/books/no-such-book/export')))
+      .rejects.toMatchObject({ status: 404 });
+  });
+
+  it('uses the crop_book index without table scan or temp B-tree', () => {
+    const { db } = setupExport();
+    const plan = db.query(`EXPLAIN QUERY PLAN ${bookExportCropsQuery()}`).all(1) as { detail: string }[];
+    const text = plan.map(row => row.detail).join('\n');
+    expect(text).toMatch(/USING (?:COVERING )?INDEX crop_book/);
+    expect(text).not.toContain('SCAN c');
+    expect(text).not.toContain('USE TEMP B-TREE');
+    // Prove the test guards the book indexes: dropping them on a fresh DB must fall back to a table scan.
+    const fresh = setupExport().db;
+    fresh.exec('DROP INDEX IF EXISTS crop_book; DROP INDEX IF EXISTS crop_book_style;');
+    const withoutIndex = (fresh.query(`EXPLAIN QUERY PLAN ${bookExportCropsQuery()}`).all(1) as { detail: string }[])
+      .map(row => row.detail).join('\n');
+    expect(withoutIndex).toContain('SCAN c');
   });
 });

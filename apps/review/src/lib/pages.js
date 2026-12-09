@@ -9,11 +9,22 @@ export async function booksAvailable(send = fetch) {
   } catch { return false }
 }
 /** The books a query finds, `offset` books on from the first. A blank query finds every book. */
-export const bookList = (query = '', offset = 0) =>
-  request('/atlas/books?' + new URLSearchParams({ q: query, offset: String(offset) }))
+export const bookList = (query = '', offset = 0, limit = null) => {
+  const params = new URLSearchParams({ q: query, offset: String(offset) })
+  if (limit !== null) params.set('limit', String(limit))
+  return request('/atlas/books?' + params)
+}
 export const bookRecord = id => request('/atlas/books/' + encodeURIComponent(id))
+export const bookExportUrl = (id, format = 'tsv') =>
+  '/atlas/books/' + encodeURIComponent(id) + '/export?format=' + encodeURIComponent(format)
+export const BOOK_EXPORT_MAX_CROPS = 50_000
+export const BOOK_EXPORT_MAX_PAGES = 700
+export const bookExportable = item =>
+  item?.box_count > 0 && item.box_count <= BOOK_EXPORT_MAX_CROPS && (item.page_count ?? 0) <= BOOK_EXPORT_MAX_PAGES
 export const pageRecord = id => request('/atlas/pages/' + encodeURIComponent(id))
 export const drawBox = (pageId, body) => request('/atlas/pages/' + encodeURIComponent(pageId) + '/units', body)
+export const updateManualBox = (pageId, unitId, body) =>
+  request('/atlas/pages/' + encodeURIComponent(pageId) + '/units/' + encodeURIComponent(unitId), body)
 /** A character named for a drawn box goes through the character layer, as any identity correction does. */
 export const nameCharacter = (unitId, body) => request('/layers/units/' + encodeURIComponent(unitId), body)
 /** Keeping a proposed box records that a person saw a mark there, so a newer proposer never retires it. */

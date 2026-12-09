@@ -1,7 +1,17 @@
 import { describe, expect, test } from 'bun:test'
-import { STAGES, tally, detailedTally, editionStats, publishedTotals } from './roadmap.js'
+import { STAGES, tally, detailedTally, editionStats, editionVolumes, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByVotes, filterStagesByStatus } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('Zihui Bu credits the linked Peking University copy and retains published counts', () => {
+    const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '字彙補')
+    const edition = work.editions.find(edition => edition.href === 'https://archive.org/details/02076801.cn')
+    expect(edition.holder).toBe('北京大學圖書館')
+    expect(edition.source).toBe('zihuibu-hyl')
+    expect(edition.status).toBe('published')
+    const counts = { books: 12, pages: 100, crops: 1000 }
+    expect(editionStats(edition, { by_prefix: { 'zihuibu-hyl': counts } })).toEqual(counts)
+  })
+
   test('detailedTally matches tally and tracks works, holders and stages', () => {
     const basic = tally()
     const full = detailedTally()
@@ -24,5 +34,361 @@ describe('roadmap stats', () => {
     expect(editionStats({ source: 'missing' }, published)).toBeNull()
     const totals = publishedTotals(STAGES, published)
     expect(totals).toEqual({ editions: 2, books: 11, pages: 162, crops: 37257 })
+  })
+
+  test('mergeSubmissions categorizes new proposals into matching stages and deduplicates static editions', () => {
+    const merged = mergeSubmissions(STAGES, [
+      {
+        id: 'backfill-1468',
+        title: '集韻',
+        edition: '清影宋抄本',
+        holder: '天一閣博物院',
+        source_key: 'jiyun-tianyige',
+        source_url: 'https://commons.wikimedia.org/wiki/File:Tianyige.pdf',
+        manifest_url: 'https://commons.wikimedia.org/wiki/File:Tianyige.pdf',
+        stage: 'dictionaries',
+        status: 'published',
+        credit: { name: '玄晖allen', image: 'https://example.com/a.png' },
+      },
+      {
+        id: 'proposal-sample-1',
+        title: '奇字雑録',
+        edition: '写本（国書データベース 300099999）',
+        holder: '国文学研究資料館',
+        source_key: null,
+        source_url: 'https://kokusho.nijl.ac.jp/biblio/300099999/1?ln=ja',
+        manifest_url: 'https://kokusho.nijl.ac.jp/biblio/300099999/manifest',
+        page_count: 38,
+        stage: 'miscellanies',
+        status: 'planned',
+        credit: { name: 'ammonia', image: null },
+      },
+    ])
+
+    const jiyun = merged.find(s => s.key === 'dictionaries').works.find(w => w.title === '集韻')
+    expect(jiyun.credit).toBe('千千结')
+    expect(jiyun.editions.filter(e => e.source === 'jiyun-tianyige')).toHaveLength(1)
+    expect(jiyun.editions.find(e => e.source === 'jiyun-tianyige').creditImage).toBe('https://example.com/a.png')
+
+    const miscellanies = merged.find(s => s.key === 'miscellanies')
+    const sample = miscellanies.works.find(w => w.title === '奇字雑録')
+    expect(sample).toBeTruthy()
+    expect(sample.credit).toBe('ammonia')
+    expect(sample.editions[0].pageCount).toBe(38)
+    expect(sample.editions[0].status).toBe('planned')
+
+    const calligraphy = merged.find(s => s.key === 'calligraphy')
+    expect(calligraphy.works.filter(w => w.credit != null).map(w => [w.title, w.credit])).toEqual([['大般涅槃經', '老赵']])
+
+    const corpora = merged.find(s => s.key === 'corpora')
+    expect(corpora).toBeTruthy()
+    expect(corpora.works.some(w => w.editions.some(e => e.source === 'codh'))).toBe(true)
+    expect(corpora.works.some(w => w.editions.some(e => e.source === 'hng'))).toBe(true)
+  })
+
+  test('mergeSubmissions hydrates static contributor handles with linked accounts', () => {
+    const merged = mergeSubmissions(STAGES, [], {
+      mkpoli: { user: 'u-mk', name: '♪ まくぽり ☆彡', image: 'https://example.com/mk.png' },
+      '玄晖allen': { user: 'u-allen', name: 'allen', image: null },
+    })
+    const krm = merged.find(s => s.key === 'dictionaries').works.find(w => w.title === '類聚名義抄')
+    expect(krm.credit).toBe('♪ まくぽり ☆彡')
+    expect(krm.creditImage).toBe('https://example.com/mk.png')
+    expect(krm.creditUser).toBe('u-mk')
+
+    const jiyun = merged.find(s => s.key === 'dictionaries').works.find(w => w.title === '集韻')
+    const tianyige = jiyun.editions.find(e => e.source === 'jiyun-tianyige')
+    expect(tianyige.credit).toBe('allen')
+    expect(tianyige.creditUser).toBe('u-allen')
+  })
+
+  test('credits match attested proposals only', () => {
+    const dictionaries = STAGES.find(s => s.key === 'dictionaries').works
+    const qqjTitles = dictionaries.filter(w => w.credit === '千千结').map(w => w.title)
+    expect(qqjTitles).toEqual([
+      '龍龕手鏡',
+      '改併五音類聚四聲篇海',
+      '新修累音引證群籍玉篇',
+      '大廣益會玉篇',
+      '類篇',
+      '廣韻',
+      '集韻',
+      '改併五音集韻',
+      '古今韻會舉要',
+      '新校經史海篇直音',
+      '翰林重攷字義韻律大版海篇',
+      '海篇羣玉',
+      '重校古本五音類聚四聲切韻直音海篇大全',
+      '刻太古遺蹤海篇集韻大全',
+      '玉堂釐正字義韻律海篇心鏡',
+      '翰林筆削字義韻律鰲頭海篇心鏡',
+      '鼎鍥木天考正鼇頭海篇栖鵠',
+      '鼎刻台閣攷正遵古韻律海篇大成',
+      '新鍥閣老台山葉先生訂釋龍頭切韻海篇心鏡',
+      '篇海類編',
+      '直音篇',
+      '併音連聲韻學集成',
+      '古俗字略',
+      '合併字學篇韻便覽',
+      '音韻正訛',
+      '書學正韻',
+      '同文備考',
+      '古文奇字',
+      '俗書刊誤',
+      '字義總略',
+      '音韻日月燈',
+      '字韻合璧',
+      '字孳補',
+      '古今韻略',
+      '古今通韻',
+      '字彙',
+      '正字通',
+      '方言疏證',
+      '續方言',
+      '續方言新校補',
+      '續方言又補',
+      '續方言疏證',
+      '廣續方言',
+      '蜀方言',
+      '駢雅訓纂',
+      '新集藏經音義隨函錄',
+      '說文長箋',
+      '說文通詁',
+      '說文解字攷異',
+      '說文解字注',
+      '六書統',
+      '六書正譌',
+    ])
+
+    const yupian = dictionaries.find(w => w.title === '大廣益會玉篇')
+    expect(yupian.editions.find(e => e.source === 'yupian-shoryobu').credit).toBe('玄晖allen')
+    expect(yupian.editions.find(e => e.edition === '宋刊本（殘本）').credit).toBe('千千结')
+    expect(yupian.editions.find(e => e.source === 'yupian-zecuntang').credit).toBe('玄晖allen')
+    expect(yupian.editions.find(e => e.source === 'yupian-songben').credit).toBeUndefined()
+
+    const gyujang = dictionaries.find(w => w.title === '奎章全韻')
+    expect(gyujang.credit).toBe('Misura')
+    expect(gyujang.editions.some(e => e.holder === '國家圖書館（臺北）')).toBe(true)
+
+    const chongjiao = dictionaries.find(w => w.title === '重校經史海篇直音')
+    expect(chongjiao.credit).toBe('玄晖allen')
+    expect(chongjiao.editions[0].holder).toBe('浙江圖書館')
+
+    const quanbu = dictionaries.find(w => w.title === '重校全補海篇直音')
+    expect(quanbu.credit).toBe('玄晖allen')
+    expect(quanbu.editions[0].holder).toBe('浙江圖書館')
+
+    const yinyun = dictionaries.find(w => w.title === '音韻正訛')
+    expect(yinyun.credit).toBe('千千结')
+    expect(yinyun.editions[0].credit).toBe('玄晖allen')
+
+    const technical = STAGES.find(s => s.key === 'technical').works
+    const chem = technical.find(w => w.title === '中國化學會歐洲支會記錄')
+    expect(chem.credit).toBe('MethylOrange')
+    expect(chem.editions[0].credit).toBe('玄晖allen')
+    expect(chem.editions[0].holder).toBe('中國國家圖書館')
+
+    const pianhai = dictionaries.find(w => w.title === '改併五音類聚四聲篇海')
+    expect(pianhai.editions.some(e => e.edition.includes('故善004077-004086') && e.status === 'underway')).toBe(true)
+    expect(pianhai.editions.some(e => e.edition.includes('故善012372-012376'))).toBe(true)
+    expect(pianhai.editions.some(e => e.holder === '京都大学人文科学研究所' && e.edition.includes('1515'))).toBe(true)
+
+    const jiyun = dictionaries.find(w => w.title === '集韻')
+    expect(jiyun.editions.some(e => e.edition === '宋刻金州本' && e.credit === 'Syzygy')).toBe(true)
+
+    const wuyin = dictionaries.find(w => w.title === '改併五音集韻')
+    expect(wuyin.editions.some(e => e.edition.includes('故善012377-012381') && e.holder === '國立故宮博物院')).toBe(true)
+
+    const kangxi = dictionaries.find(w => w.title === '康熙字典')
+    expect(kangxi.editions.find(e => e.source === 'kangxi-zidian-wul').edition).toContain('清坊刻本')
+    expect(kangxi.editions.some(e => e.edition.includes('A02130') && e.credit === 'Syzygy')).toBe(true)
+
+    const miscellanies = STAGES.find(s => s.key === 'miscellanies').works
+    const bapu = miscellanies.find(w => w.title === '八譜')
+    expect(bapu.credit).toBe('MethylOrange')
+    expect(bapu.editions[0].holder).toBe('静嘉堂文庫')
+  })
+
+  test('roadmapItemKey generates unique bounded keys for every non-published row and sortWorksByVotes orders stably', () => {
+    const seen = new Set()
+    for (const stage of STAGES) {
+      for (const work of stage.works) {
+        if (!work.editions.length) {
+          const key = roadmapItemKey(work)
+          expect(key.length).toBeGreaterThan(0)
+          expect(key.length).toBeLessThanOrEqual(240)
+          expect(seen.has(key)).toBe(false)
+          seen.add(key)
+        } else {
+          for (const edition of work.editions) {
+            if (edition.status === 'published') continue
+            const key = roadmapItemKey(work, edition)
+            expect(key.length).toBeGreaterThan(0)
+            expect(key.length).toBeLessThanOrEqual(240)
+            expect(key).not.toMatch(/%[0-9a-fA-F]?$/)
+            expect(seen.has(key)).toBe(false)
+            seen.add(key)
+          }
+        }
+      }
+    }
+
+    const wA = { title: '甲', editions: [{ edition: 'A1', status: 'planned' }] }
+    const wB = { title: '乙', editions: [] }
+    const wC = { title: '丙', editions: [{ edition: 'C1', status: 'published', source: 'c-pub' }, { edition: 'C2', status: 'underway', source: 'c-uw' }] }
+    const counts = {
+      [roadmapItemKey(wA, wA.editions[0])]: 2,
+      [roadmapItemKey(wB)]: 5,
+      [roadmapItemKey(wC, wC.editions[0])]: 99,
+      [roadmapItemKey(wC, wC.editions[1])]: 2,
+    }
+    expect(workVoteTotal(wC, counts)).toBe(2)
+    expect(sortWorksByVotes([wA, wB, wC], counts).map(w => w.title)).toEqual(['乙', '甲', '丙'])
+  })
+
+  test('2026-12-07 consolidated roadmap additions and edition updates are present', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+
+    const haipian = dicts.find(w => w.title === '新校經史海篇直音')
+    expect(haipian.editions.some(e => e.href === 'https://gj.tianyige.com.cn/#/SearchPage/eb9122734a2bd487ead993c983958cd7')).toBe(true)
+
+    const jeonun = dicts.find(w => w.title === '全韻玉篇')
+    expect(jeonun.editions.some(e => e.edition.includes('楊紹和舊藏') && e.credit === 'Syzygy')).toBe(true)
+    expect(jeonun.editions.some(e => e.edition.includes('己卯新刊春坊藏板'))).toBe(true)
+    expect(jeonun.editions.some(e => e.edition === '乙巳新刊完山藏板')).toBe(true)
+
+    const xiangjiao = dicts.find(w => w.title === '重刊詳校篇海')
+    expect(xiangjiao.credit).toBe('Syzygy')
+    expect(xiangjiao.editions[0].href).toBe('https://dl.ndl.go.jp/pid/2609259')
+    expect(xiangjiao.editions[0].credit).toBe('玄晖allen')
+
+    const wuhouqing = dicts.find(w => w.title === '五侯鯖字海')
+    expect(wuhouqing.credit).toBe('Kushim Jiang')
+    expect(wuhouqing.editions[0].href).toContain('NAJDA-278-0107')
+
+    const leibian = dicts.find(w => w.title === '篇海類編')
+    expect(leibian.credit).toBe('千千结')
+    expect(leibian.editions[0].href).toContain('NLC892-411999032211-163685')
+
+    const wuyin = dicts.find(w => w.title === '重刊許氏說文解字五音韻譜')
+    expect(wuyin.editions.some(e => e.edition.includes('善000804') && e.href.includes('6264eb870aa54158f394117c'))).toBe(true)
+    expect(wuyin.editions.some(e => e.edition.includes('021-37-12') && e.holder === '龍谷大学図書館')).toBe(true)
+  })
+
+  test('2026-12-09 consolidated roadmap additions and partial-volume status updates', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+
+    const yupianYuan = dicts.find(w => w.title === '大廣益會玉篇').editions.find(e => e.source === 'yupian-yuan')
+    expect(yupianYuan.status).toBe('underway')
+    const yunhui = dicts.find(w => w.title === '古今韻會舉要')
+    expect(yunhui.editions.find(e => e.source === 'yunhui-zhsy').status).toBe('underway')
+    expect(yunhui.editions.find(e => e.source === 'yunhui-ncl').status).toBe('underway')
+
+    const bianlan = dicts.find(w => w.title === '合併字學篇韻便覽')
+    expect(bianlan.editions).toHaveLength(1)
+    expect(bianlan.editions[0].holder).toBe('西北師範大學圖書館')
+    expect(bianlan.editions[0].edition).toContain('NCL-01151')
+    expect(bianlan.editions[0].edition).toContain('CBM0512')
+
+    const ganlu = dicts.find(w => w.title === '干祿字書')
+    expect(ganlu.editions.filter(e => e.edition.startsWith('宋重刻石拓本'))).toHaveLength(3)
+    expect(ganlu.editions.every(e => !e.edition.includes('版權'))).toBe(true)
+
+    expect(dicts.some(w => w.title === '番漢合時掌中珠' && w.credit === 'Misura')).toBe(true)
+    expect(dicts.find(w => w.title === '洪武正韻').editions.some(e => e.edition.includes('16636'))).toBe(true)
+    expect(STAGES.find(s => s.key === 'collections').works.some(w => w.title === '李太白文集')).toBe(true)
+  })
+
+  test('filterStagesByStatus filters editions and open works cleanly without mutating STAGES', () => {
+    const basic = tally()
+    const underwayStages = filterStagesByStatus(STAGES, 'underway')
+    const underwayEditions = underwayStages.flatMap(s => s.works.flatMap(w => w.editions))
+    expect(underwayEditions.length).toBe(basic.underway)
+    expect(underwayEditions.every(e => e.status === 'underway')).toBe(true)
+
+    const openStages = filterStagesByStatus(STAGES, 'open')
+    const openWorks = openStages.flatMap(s => s.works)
+    expect(openWorks.length).toBe(detailedTally().editions.open)
+    expect(openWorks.every(w => w.editions.length === 0)).toBe(true)
+
+    expect(filterStagesByStatus(STAGES, null)).toBe(STAGES)
+  })
+
+  test('editionVolumes filters by source prefix, sorts naturally, and disambiguates duplicate labels', () => {
+    const books = [
+      { id: 'yupian-yuan:10', title: '大廣益會玉篇卷第十（元延祐二年圓沙書院刻本）', page_count: 5, box_count: 209 },
+      { id: 'yupian-yuan:2', title: '大廣益會玉篇卷第二（元延祐二年圓沙書院刻本）', page_count: 18, box_count: 278 },
+      { id: 'yupian-yuan:1', title: '大廣益會玉篇卷第一（元延祐二年圓沙書院刻本）', page_count: 3, box_count: 138 },
+      { id: 'yupian-yuan-other:1', title: 'unrelated', page_count: 1, box_count: 1 },
+    ]
+    const vols = editionVolumes(books, 'yupian-yuan', '大廣益會玉篇')
+    expect(vols.map(v => [v.id, v.label, v.pages, v.crops])).toEqual([
+      ['yupian-yuan:1', '卷第一', 3, 138],
+      ['yupian-yuan:2', '卷第二', 18, 278],
+      ['yupian-yuan:10', '卷第十', 5, 209],
+    ])
+
+    const zihui = editionVolumes([
+      { id: 'zihui-hyl:6', title: '字彙丑集（明萬曆四十三年（1615）刊本）', page_count: 35, box_count: 117 },
+      { id: 'zihui-hyl:5', title: '字彙丑集（明萬曆四十三年（1615）刊本）', page_count: 38, box_count: 100 },
+    ], 'zihui-hyl', '字彙')
+    expect(zihui.map(v => v.label)).toEqual(['丑集 (5)', '丑集 (6)'])
+  })
+
+  test('works and editions expose structured volumes, descriptions, version briefs, and sources', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    const guangyun = dicts.find(w => w.title === '廣韻')
+    expect(guangyun.volumes).toBe('5卷')
+    expect(guangyun.desc).toContain('206韻')
+    const yunhui = dicts.find(w => w.title === '古今韻會舉要')
+    expect(yunhui.editions.find(e => e.source === 'yunhui-zhsy').totalVolumes).toBe(30)
+    expect(yunhui.editions.find(e => e.source === 'yunhui-zhsy').brief).toContain('29卷')
+    const shiming = dicts.find(w => w.title === '釋名')
+    expect(shiming.editions[0].sources).toEqual(['#1838 (Syzygy)'])
+
+    const tongwen = dicts.find(w => w.title === '同文備考')
+    expect(tongwen.editions[0].edition).toContain('明嘉靖刻本')
+    expect(tongwen.editions[0].brief).not.toContain('同文集舉要')
+
+    const merged = mergeSubmissions(STAGES, [], null)
+    const mergedGuangyun = merged.find(s => s.key === 'dictionaries').works.find(w => w.title === '廣韻')
+    expect(mergedGuangyun.volumes).toBe('5卷')
+    expect(mergedGuangyun.desc).toBe(guangyun.desc)
+  })
+
+  test('consolidated backlog additions (#1603, #1720, #1725, #1735, #1743, #1762, #1780, #1861) are present', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    expect(dicts.find(w => w.title === '廣韻').editions.find(e => e.source === 'guangyun-chongxiu').edition).toContain('四庫全書本')
+    expect(dicts.find(w => w.title === '增修互注禮部韻略').editions.some(e => e.edition.includes('754016-21') && e.status === 'underway')).toBe(true)
+    expect(dicts.find(w => w.title === '字孳補').editions[0].href).toBe('https://data.onb.ac.at/rep/10387DB9')
+    expect(dicts.find(w => w.title === '集篆古文韻海').credit).toBe('Syzygy')
+    expect(dicts.find(w => w.title === '爾雅').editions[0].status).toBe('underway')
+    expect(dicts.find(w => w.title === '方言').editions[0].status).toBe('underway')
+    expect(dicts.find(w => w.title === '經典釋文').editions[0].status).toBe('underway')
+    expect(dicts.find(w => w.title === '說文解字').editions.some(e => e.edition.includes('09588') && e.status === 'underway')).toBe(true)
+    expect(STAGES.find(s => s.key === 'calligraphy').works.some(w => w.title === '大般涅槃經' && w.credit === '老赵')).toBe(true)
+    expect(STAGES.find(s => s.key === 'miscellanies').works.some(w => w.title === '解観左券')).toBe(true)
+  })
+
+  test('the 三國志 history sample (#1882) lists the Ming/Qing official and Jiguge editions', () => {
+    const sanguozhi = STAGES.find(s => s.key === 'histories').works.find(w => w.title === '三國志')
+    const editions = sanguozhi.editions.map(e => e.edition)
+    for (const label of ['南監本', '北監本', '汲古閣刻《十七史》本', '武英殿', '金陵書局', '五省官書局'])
+      expect(editions.some(e => e.includes(label))).toBe(true)
+    expect(sanguozhi.editions.every(e => e.status === 'planned' && e.sources[0] === '#1882 (Syzygy)')).toBe(true)
+  })
+
+  test('2026-12-09 evening roadmap batch (#1877, #1879, #1880, #1885, #1887, #1892) is present', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    const erya = dicts.find(w => w.title === '爾雅').editions
+    for (const label of ['南監本', '北監本', '武英殿本', '廣雅書局'])
+      expect(erya.some(e => e.edition.includes(label) && e.status === 'planned')).toBe(true)
+    expect(dicts.find(w => w.title === '方言疏證').editions[0].brief).not.toContain('戴氏遺書')
+    expect(dicts.find(w => w.title === '新集藏經音義隨函錄').by).toBe('可洪')
+    expect(dicts.find(w => w.title === '字林考逸').credit).toBe('Syzygy')
+    expect(dicts.find(w => w.title === '六書統').editions.some(e => e.holder === '南京圖書館' && e.href.includes('NJlib-0112127-0001'))).toBe(true)
+    expect(dicts.find(w => w.title === '孝經').editions[0].edition).toBe('北宋刻本')
+    expect(STAGES.find(s => s.key === 'collections').works.find(w => w.title === '范文正公集').editions[0].edition).toBe('北宋刻本')
+    expect(STAGES.find(s => s.key === 'miscellanies').works.find(w => w.title === '通典').editions[0].edition).toBe('北宋刻本')
   })
 })

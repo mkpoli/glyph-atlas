@@ -719,6 +719,8 @@ class CropStructureEdit(BaseModel):
     of: str | None = Field(default=None, min_length=1, max_length=8)
     head: bool = False
     structure: str | None = Field(default=None, pattern=r"^st:[0-9a-f]{32}$")
+    label: str | None = Field(default=None, min_length=1, max_length=640)
+    state: str | None = Field(default=None, min_length=1, max_length=32)
 
 
 class WrittenForEdit(BaseModel):
@@ -741,18 +743,20 @@ class StructureEdit(BaseModel):
     of: str | None = Field(default=None, min_length=1, max_length=8)
     head: bool = False
     structure: str | None = Field(default=None, pattern=r"^st:[0-9a-f]{32}$")
+    label: str | None = Field(default=None, min_length=1, max_length=640)
     remove: bool = False
     replace: bool = False
 
 
 class StructureName(BaseModel):
-    """A structure as a write names it: by a character or description, or by its id."""
+    """A structure as a write names it: by a character or description, by a custom label, or by its id."""
 
     model_config = ConfigDict(extra="forbid")
     char: str | None = Field(default=None, min_length=1, max_length=256)
     of: str | None = Field(default=None, min_length=1, max_length=8)
     head: bool = False
     structure: str | None = Field(default=None, pattern=r"^st:[0-9a-f]{32}$")
+    label: str | None = Field(default=None, min_length=1, max_length=640)
 
 
 class FoldEdit(BaseModel):
@@ -1665,7 +1669,8 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
             if edit.crop_version != version:
                 raise HTTPException(409, "This crop was cut again. Reload it.")
         return ledger_call(store.set_crop_structure, key=key, actor=edit.client_id, request=request, crop=unit_id,
-                           crop_version=edit.crop_version, char=edit.char, of=edit.of, head=edit.head, structure=edit.structure)
+                           crop_version=edit.crop_version, char=edit.char, of=edit.of, head=edit.head, structure=edit.structure,
+                           label=edit.label, state=edit.state)
 
     @api.post("/atlas/forms/{form}/written_for")
     def set_written_for(form: str, edit: WrittenForEdit) -> dict:
@@ -1691,7 +1696,7 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
         """
         key, request = f"{edit.client_id}:{edit.id}", {"form": form, "structure": edit.model_dump(mode="json")}
         return ledger_call(store.set_structure, key=key, actor=edit.client_id, request=request, form=form,
-                           char=edit.char, of=edit.of, head=edit.head, structure=edit.structure, remove=edit.remove, replace=edit.replace)
+                           char=edit.char, of=edit.of, head=edit.head, structure=edit.structure, label=edit.label, remove=edit.remove, replace=edit.replace)
 
     @api.post("/atlas/structures/folds")
     def set_fold(edit: FoldEdit) -> dict:

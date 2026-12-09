@@ -21,6 +21,7 @@ export const cropAddress = id => localize('/crop/' + encodeURIComponent(id))
  */
 export function createInspector() {
   const state = $state({ queue: [], key: 0, opening: null, opened: null })
+  let dialog = $state.raw(null)
   let updateItem = null, lastFocus = null, closing = false
   // What this page saved for each crop, so stepping back to one shows the decision it was given.
   const decisions = {}
@@ -33,6 +34,9 @@ export function createInspector() {
   }
   return {
     state,
+    /** The crop dialog component, registered synchronously by `/crop/[id]` or lazy-loaded on demand. */
+    get dialog() { return dialog },
+    registerDialog(component) { if (!dialog) dialog = component },
     /** The crop on show, as `{ id }`, or null. */
     get shown() { return page.state.inspect ?? null },
     get queue() { return current() ? state.queue : [] },
@@ -57,6 +61,17 @@ export function createInspector() {
     step(direction) {
       const item = state.queue[this.index + direction]
       if (item) show(item.id, false)
+    },
+    stepTo(targetIndex) {
+      const item = state.queue[targetIndex]
+      if (item) show(item.id, false)
+    },
+    /** Open a contextual neighbor crop in place without altering the gallery queue or breaking close(). */
+    visit(id) {
+      closing = false
+      const standalone = !page.state.inspect || Boolean(page.state.inspect.standalone)
+      const entry = { ...page.state, inspect: { id, key: state.key, ...(standalone ? { standalone: true } : {}) } }
+      replaceState(cropAddress(id), entry)
     },
     /** Back to the list's entry; the layout returns the focus once the dialog has gone. */
     close() {

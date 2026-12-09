@@ -60,7 +60,8 @@ async function posted(path, body, send, options) {
  * and one whose session has lapsed starts another and sends the write again.
  */
 async function write(path, body, { send = fetch, options = {} } = {}) {
-  const { ensureSignedIn } = await import('./session.svelte.js')
+  const { ensureSignedIn, sessionStarted } = await import('./session.svelte.js')
+  await sessionStarted()
   const post = () => posted(path, body, send, options)
   let me = await ensureSignedIn()
   let answered = await post()
@@ -167,7 +168,9 @@ export const randomSeed = () => Math.floor(Math.random() * 2147483647)
 /** How many shuffles the collection is dealt in. A listing someone was dealt before is kept at the edge
  *  and answered without reading its crops again, so the seeds are few, spread over the whole range by a
  *  multiplier, as the shuffle starts where the seed falls in it. */
-const SHUFFLES = 256
+const SHUFFLES = 32
+export const HOME_FIRST_LIMIT = 24
+export const HOME_SAMPLE_LIMIT = 36
 export const shuffleSeed = () => Math.floor(Math.random() * SHUFFLES) * 2654435761 % 2147483647
 export { formatNumber as number } from './i18n.svelte.js'
 export function stored(key, fallback) {
@@ -217,14 +220,16 @@ export function suggestionsFor(item, source = 'visual') {
 }
 
 let inlineContext = true
+const inflightContext = new Map()
 /** Read visual and context suggestions in one Worker round-trip; falls back to concurrent `/suggestions/context` when an upstream omits `.context`. */
 export function suggestionsBoth(item) {
   if (!inlineContext) return { visual: suggestionsFor(item), context: suggestionsFor(item, 'context') }
   const pixels = cropPixels(item, { withImage: true })
-  const visualKey = 'visual:' + item.id + ':' + item.revision + ':' + Object.values(pixels)[0]
+  const baseKey = item.id + ':' + item.revision + ':' + Object.values(pixels)[0]
+  const visualKey = 'visual:' + baseKey
   const cachedVisual = suggestionCache.get(visualKey)
   if (cachedVisual) {
-    return { visual: cachedVisual, context: suggestionsFor(item, 'context') }
+    return { visual: cachedVisual, context: inflightContext.get(baseKey) ?? suggestionsFor(item, 'context') }
   }
   const query = new URLSearchParams({ revision: item.revision, ...pixels, include: 'context' })
   const combined = request('/atlas/characters/' + encodeURIComponent(item.id) + '/suggestions?' + query,
@@ -241,6 +246,7 @@ export function suggestionsBoth(item) {
     if (result?.context !== undefined) return result.context
     inlineContext = false
     return suggestionsFor(item, 'context')
-  })
+  }).finally(() => { if (inflightContext.get(baseKey) === context) inflightContext.delete(baseKey) })
+  inflightContext.set(baseKey, context)
   return { visual, context }
 }

@@ -1,5 +1,6 @@
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { createHash } from 'node:crypto'
+import { cpSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { sveltekit } from '@sveltejs/kit/vite'
 import { defineConfig } from 'vite'
@@ -38,7 +39,7 @@ const COMPOSER_MODULE = '\0composer-outlines'
 const COMPOSER_PREFIX = '/composer-data/'
 
 function composerOutlines() {
-  let emitted = false
+  let linked = false
   return {
     name: 'composer-outlines',
     resolveId: id => id === 'composer-outlines' ? COMPOSER_MODULE : null,
@@ -54,13 +55,17 @@ function composerOutlines() {
     },
     load(id) {
       if (id !== COMPOSER_MODULE) return null
-      if (!emitted && this.environment?.name === 'client' && this.meta && !this.meta.watchMode) {
-        emitted = true
-        for (const path of COMPOSER_OUTLINES) {
-          this.emitFile({ type: 'asset', fileName: `composer-data/${path}`, source: readFileSync(outlineFile(path)) })
-        }
-      }
       return `export default ${JSON.stringify(Object.fromEntries(COMPOSER_OUTLINES.map(path => [path, `${COMPOSER_PREFIX}${path}`])))}`
+    },
+    writeBundle(options) {
+      if (linked || this.environment?.name !== 'client' || !options.dir) return
+      linked = true
+      for (const path of COMPOSER_OUTLINES) {
+        const dest = join(options.dir, 'composer-data', path)
+        mkdirSync(dirname(dest), { recursive: true })
+        rmSync(dest, { force: true })
+        try { linkSync(outlineFile(path), dest) } catch { cpSync(outlineFile(path), dest) }
+      }
     },
   }
 }
@@ -101,10 +106,126 @@ function kanjiReadings() {
   }
 }
 
+const HAN2IDS_FILES = new Set(['itos.json', 'encoder-int8.onnx', 'decoder-int8.onnx'])
+const ORT_WASM_DIR = fileURLToPath(new URL('./node_modules/onnxruntime-web/dist/', import.meta.url))
+function han2idsDevAssets() {
+  const modelDirs = [
+    process.env.HAN2IDS_MODELS_DIR,
+    fileURLToPath(new URL('../../../han2ids/demo/static/models/', import.meta.url)),
+    fileURLToPath(new URL('../../../han2ids/build/onnx/', import.meta.url)),
+    fileURLToPath(new URL('../../../../han2ids/demo/static/models/', import.meta.url)),
+    fileURLToPath(new URL('../../../../han2ids/build/onnx/', import.meta.url)),
+  ].filter(Boolean)
+  const attach = middlewares => {
+    middlewares.use('/atlas/han2ids/models', async (request, response, next) => {
+      const name = decodeURIComponent((request.url ?? '').split('?')[0].replace(/^\//, ''))
+      if (!HAN2IDS_FILES.has(name)) return next()
+      for (const dir of modelDirs) {
+        const file = join(dir, name)
+        if (existsSync(file) && statSync(file).isFile()) {
+          const data = readFileSync(file)
+          response.setHeader('content-type', name.endsWith('.json') ? 'application/json; charset=utf-8' : 'application/octet-stream')
+          response.setHeader('content-length', String(data.byteLength))
+          response.end(data)
+          return
+        }
+      }
+      try {
+        const upstream = await fetch(`https://ids.mkpo.li/ocr/models/${name}`)
+        if (!upstream.ok) { response.statusCode = upstream.status; response.end(); return }
+        const data = Buffer.from(await upstream.arrayBuffer())
+        response.setHeader('content-type', upstream.headers.get('content-type') || 'application/octet-stream')
+        response.setHeader('content-length', String(data.byteLength))
+        response.end(data)
+      } catch { response.statusCode = 502; response.end() }
+    })
+    middlewares.use('/atlas/similar/files/runtime', (request, response, next) => {
+      const path = decodeURIComponent((request.url ?? '').split('?')[0])
+      const match = /^\/onnxruntime-web-[^/]+\/(ort-wasm[\w.-]*\.wasm)$/.exec(path)
+      if (!match) return next()
+      const file = join(ORT_WASM_DIR, match[1])
+      if (!existsSync(file)) return next()
+      const data = readFileSync(file)
+      response.setHeader('content-type', 'application/wasm')
+      response.setHeader('content-length', String(data.byteLength))
+      response.end(data)
+    })
+  }
+  return {
+    name: 'han2ids-dev-assets',
+    configureServer(server) { attach(server.middlewares) },
+    configurePreviewServer(server) { attach(server.middlewares) },
+  }
+}
+
+// Each non-English locale catalogue (`src/locales/<tag>.json`), split into small content-hashed
+// JSON shards (~20–27 KB raw, ~7–9 KB compressed) so slow or lossy connections fetch and retry
+// small static files instead of one monolithic ~100 KB JS chunk.
+const LOCALES_DIR = fileURLToPath(new URL('./src/locales/', import.meta.url))
+const LOCALE_SHARDS = 4, LOCALE_PREFIX = '/locale-shards/', LOCALE_MODULE = '\0locale-shards'
+function buildLocaleShards() {
+  const byTag = {}, files = new Map()
+  for (const name of readdirSync(LOCALES_DIR).filter(f => f.endsWith('.json') && f !== 'en.json').sort()) {
+    const tag = name.slice(0, -5)
+    const { '@locale': _meta, ...messages } = JSON.parse(readFileSync(join(LOCALES_DIR, name), 'utf8'))
+    const buckets = Array.from({ length: LOCALE_SHARDS }, () => ({ data: {}, bytes: 0 }))
+    for (const [key, value] of Object.entries(messages)) {
+      let lightest = buckets[0]
+      for (const b of buckets) if (b.bytes < lightest.bytes) lightest = b
+      lightest.data[key] = value
+      lightest.bytes += Buffer.byteLength(key) + Buffer.byteLength(String(value)) + 6
+    }
+    byTag[tag] = buckets.map((bucket, n) => {
+      const source = JSON.stringify(bucket.data)
+      const hash = createHash('sha256').update(source).digest('hex').slice(0, 8)
+      const fileName = `locale-shards/${tag}.${n}.${hash}.json`
+      files.set(`/${fileName}`, source)
+      return { fileName, url: `/${fileName}`, source }
+    })
+  }
+  return { byTag, files }
+}
+function localeShards() {
+  let cache = null, emitted = false
+  const built = () => cache ??= buildLocaleShards()
+  return {
+    name: 'locale-shards',
+    resolveId: id => id === 'locale-shards' ? LOCALE_MODULE : null,
+    handleHotUpdate({ file, server }) {
+      if (!file.startsWith(LOCALES_DIR) || !file.endsWith('.json')) return
+      cache = null
+      const mod = server.moduleGraph.getModuleById(LOCALE_MODULE)
+      if (mod) server.moduleGraph.invalidateModule(mod)
+    },
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        const path = (request.url ?? '').split('?')[0]
+        if (!path.startsWith(LOCALE_PREFIX)) return next()
+        const source = built().files.get(path)
+        if (!source) return next()
+        response.setHeader('content-type', 'application/json; charset=utf-8')
+        response.end(source)
+      })
+    },
+    load(id) {
+      if (id !== LOCALE_MODULE) return null
+      if (this.environment?.name !== 'client') return 'export const SHARDS = {}'
+      const { byTag } = built()
+      if (!emitted && this.meta && !this.meta.watchMode) {
+        emitted = true
+        for (const list of Object.values(byTag))
+          for (const shard of list) this.emitFile({ type: 'asset', fileName: shard.fileName, source: shard.source })
+      }
+      const urls = Object.fromEntries(Object.entries(byTag).map(([tag, list]) => [tag, list.map(s => s.url)]))
+      return `export const SHARDS = ${JSON.stringify(urls)}`
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [externalWasm, composerOutlines(), kanjiReadings(), sveltekit()],
+  plugins: [externalWasm, composerOutlines(), kanjiReadings(), localeShards(), han2idsDevAssets(), sveltekit()],
   define: { __ORT_VERSION__: JSON.stringify(ort.version) },
   build: { target: 'es2022', sourcemap: false },
-  worker: { format: 'es' },
+  worker: { format: 'es', plugins: () => [externalWasm] },
   server: { port: 5173, strictPort: true },
 })

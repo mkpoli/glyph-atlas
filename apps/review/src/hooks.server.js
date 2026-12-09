@@ -1,10 +1,12 @@
 import { env } from '$env/dynamic/private'
-import worker from '../../cloudflare/src/index.ts'
-import { viewer } from '../../cloudflare/src/auth.ts'
+import { version as buildVersion } from '$app/environment'
 import { PASS_HEADER } from '../../cloudflare/src/rateLimit.ts'
-import { LOCALES, LOCALE_COOKIE, isLocale, localize, negotiate } from '$lib/i18n.svelte.js'
+import { LOCALES, LOCALE_COOKIE, isLocale, loadLocale, localize, negotiate } from '$lib/i18n.svelte.js'
 import { THEME_COOKIE, colorScheme, isTheme, themeColorMedia } from '$lib/theme.js'
 import { TYPEFACE_COOKIE, isTypeface, typefaceSheet } from '$lib/typeface.js'
+import { htmlCacheKey, isCacheableHtmlRequest, isCacheableHtmlResponse, toClientHitResponse, toEdgeCachedResponse } from '$lib/htmlCache.js'
+import sealFontSheet from './seal-font.css?url'
+import tangutFontSheet from './tangut-font.css?url'
 
 /** Headers that describe one connection, not the request, and are not passed on. */
 const HOP = ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade']
@@ -20,7 +22,11 @@ const API = /^\/(api|atlas|layers|images|reviews)(\/|$)|^\/health$/
  */
 async function api(event) {
   const upstream = env.ATLAS_REVIEW_API
-  if (!upstream || event.url.pathname.startsWith('/api/')) return worker.fetch(event.request, event.platform.env, event.platform.ctx)
+  const bridge = globalThis.__GLYPH_ATLAS_API__
+  if (!upstream || event.url.pathname.startsWith('/api/')) {
+    if (!bridge?.worker) return Response.json({ detail: 'The API worker is not attached.' }, { status: 503 })
+    return bridge.worker.fetch(event.request, event.platform.env, event.platform.ctx)
+  }
   const headers = new Headers(event.request.headers)
   // The page server's fetch asks for an encoding it can decode; passing the browser's own list on can
   // bring back one it cannot (zstd), whose bytes would then reach the browser labelled as plain.
@@ -29,8 +35,8 @@ async function api(event) {
   if (env.RATE_LIMIT_PASS) headers.set(PASS_HEADER, env.RATE_LIMIT_PASS)
   let body = ['GET', 'HEAD'].includes(event.request.method) ? undefined : event.request.body
   // The local service names a write's reviewer in its body; here that is the signed-in user.
-  if (body && headers.get('content-type')?.startsWith('application/json')) {
-    const user = await viewer(event.platform.env, event.request).catch(() => null)
+  if (body && bridge?.viewer && headers.get('content-type')?.startsWith('application/json')) {
+    const user = await bridge.viewer(event.platform.env, event.request).catch(() => null)
     if (user) { body = JSON.stringify({ ...await event.request.json(), client_id: user.id }); headers.delete('content-length') }
   }
   let response
@@ -82,15 +88,35 @@ export async function handle({ event, resolve }) {
   const [, first, ...rest] = pathname.split('/')
   if (isLocale(first)) {
     event.locals.locale = first
+    await loadLocale(first)
     const theme = isTheme(event.cookies.get(THEME_COOKIE)) ? event.cookies.get(THEME_COOKIE) : 'system'
     const typeface = isTypeface(event.cookies.get(TYPEFACE_COOKIE)) ? event.cookies.get(TYPEFACE_COOKIE) : 'sans'
+    const strippedPath = '/' + rest.join('/')
+    const bridge = globalThis.__GLYPH_ATLAS_API__
+    const edgeCache = typeof caches !== 'undefined' && !env.ATLAS_REVIEW_API && !event.isDataRequest && !event.isSubRequest && event.platform?.env && event.platform?.ctx && bridge?.catalogueVersion && isCacheableHtmlRequest(event.request, strippedPath)
+      ? caches.default
+      : null
+    let cacheKey = null
+    if (edgeCache) {
+      const pubVersion = await bridge.catalogueVersion(event.platform.env).catch(() => null)
+      if (pubVersion) {
+        cacheKey = htmlCacheKey(event.url, { theme, typeface, buildVersion, pubVersion })
+        const hit = await edgeCache.match(cacheKey).catch(() => null)
+        if (hit) return toClientHitResponse(hit)
+      }
+    }
     const response = await resolve(event, { transformPageChunk: ({ html }) => html.replace('%lang%', first).replace('%theme%', theme)
       .replace('%typeface%', typeface).replaceAll('%typeface-sheet%', typefaceSheet(typeface))
+      .replaceAll('%seal-font-sheet%', sealFontSheet).replaceAll('%tangut-font-sheet%', tangutFontSheet)
       .replace('%color-scheme%', colorScheme(theme))
       .replace('%theme-color-light%', themeColorMedia(theme, 'light')).replace('%theme-color-dark%', themeColorMedia(theme, 'dark')) })
     // A page carries who is signed in, so no shared cache may keep one reader's copy for another.
     if (!response.headers.has('cache-control')) response.headers.set('cache-control', 'private, no-cache')
     for (const [name, value] of PAGE_HEADERS) if (!response.headers.has(name)) response.headers.set(name, value)
+    if (edgeCache && cacheKey && isCacheableHtmlResponse(response)) {
+      event.platform.ctx.waitUntil(edgeCache.put(cacheKey, toEdgeCachedResponse(response.clone())).catch(() => {}))
+      response.headers.set('x-html-cache', 'MISS')
+    }
     return response
   }
   // Every other address is sent to a language's address: a site language written in other case to that

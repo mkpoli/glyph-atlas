@@ -3,14 +3,17 @@
   // work, so a work with nothing to show is not offered. `count` is the number each row shows. A chosen
   // work keeps its name after a refresh drops it from the list, so the toggle never claims all works
   // while one is still applied. The list runs from the work with most crops down; it can be turned
-  // round, or put in order of title, and the choice is kept for the next visit.
+  // round, or put in order of title, and the choice is kept for the next visit. The search and how far
+  // the list was scrolled outlast the menu, so reopening it picks up where the last search left off.
+  // A work whose crops are all reviewed carries a tick, and a chosen volume can step to the one before or after it in its edition.
   import { t, locale } from '../lib/i18n.svelte.js'
   import { number } from '../lib/client.js'
+  import { bookMatchesQuery, findWorkLabel, groupGenreHierarchy, neighbourVolumes, workProgress, workReviewed } from '../lib/bookHierarchy.js'
+  const genreLabel = key => key === 'other' ? t('books.genre.other') : t(`roadmap.stage.${key}`)
 
   let { works = [], value = '', onchange = () => {} } = $props()
   let open = $state(false), find = $state(''), root = $state(null), field = $state(null), toggleButton = $state(null), list = $state(null)
-  let named = $state(null)
-  const chosen = $derived(works.find(work => work.id === value) ?? (value ? (named?.id === value ? named : { id: value, title: null }) : null))
+  let named = $state(null), scrolled = 0, restoring = false
   const ORDERS = ['count', 'title']
   const KEPT = 'explore.works.order'
   let order = $state('count'), reversed = $state(false)
@@ -21,62 +24,213 @@
   const titles = $derived(new Intl.Collator(locale(), { numeric: true }))
   const name = work => work.title ?? work.id
   const size = work => work.count ?? work.total
-  const shown = $derived(works.filter(work => name(work).toLowerCase().includes(find.trim().toLowerCase()))
-    .toSorted((a, b) => (reversed ? -1 : 1) * (order === 'title' ? titles.compare(name(a), name(b)) : size(b) - size(a))
-      || titles.compare(name(a), name(b)) || a.id.localeCompare(b.id)))
+  const query = $derived(find.trim().toLowerCase())
+  const filtered = $derived(query ? works.filter(work => bookMatchesQuery(work, query)) : works)
+  const sortBooks = $derived((a, b) => (reversed ? -1 : 1) * (order === 'title' ? titles.compare(a.title, b.title) : b.count - a.count)
+    || titles.compare(a.title, b.title) || a.key.localeCompare(b.key))
+  const allGenres = $derived(groupGenreHierarchy(works, { countOf: size, sortBooks }))
+  const genres = $derived(query ? groupGenreHierarchy(filtered, { countOf: size, sortBooks }) : allGenres)
+  const chosen = $derived(
+    works.find(work => work.id === value)
+    ?? (value ? (named?.id === value ? named : { id: value, title: findWorkLabel(allGenres, value) }) : null)
+  )
+  const versionHasValue = ver => Boolean(value) && (ver.filterKey === value || ver.volumes.some(vol => vol.id === value))
+  const bookHasValue = book => Boolean(value) && (book.filterKey === value || book.versions.some(versionHasValue))
+  const corpusHasValue = corpus => Boolean(value) && corpus.books.some(bookHasValue)
+  const genreHasValue = genre => Boolean(value) && genre.books.some(bookHasValue)
+  const around = $derived(neighbourVolumes(allGenres, value))
+  // A row's hover text: its title, then how many of its crops are reviewed and how many are left.
+  const rowTitle = work => {
+    const { reviewed, left } = workProgress(work)
+    return reviewed + left ? `${work.title ?? work.id}\n${t('explore.works.progress', { reviewed: number(reviewed), left: number(left) })}` : (work.title ?? work.id)
+  }
 
   // Choosing the order in use turns it round.
   function sort(by) {
     reversed = by === order ? !reversed : false
     order = by
     try { localStorage.setItem(KEPT, JSON.stringify({ order, reversed })) } catch { /* not kept */ }
+    scrolled = 0
+    restoring = false
     if (list) list.scrollTop = 0
+  }
+
+  // The list is rebuilt each time the menu opens; restore its scroll position once layout settles.
+  $effect(() => {
+    if (!list || !scrolled) return
+    const target = scrolled
+    restoring = true
+    const apply = () => {
+      if (!list || !restoring) return
+      list.scrollTop = target
+    }
+    apply()
+    const frame = requestAnimationFrame(apply)
+    const timer = setTimeout(() => { apply(); restoring = false }, 220)
+    return () => { cancelAnimationFrame(frame); clearTimeout(timer); restoring = false }
+  })
+
+  function clear() {
+    find = ''
+    scrolled = 0
+    restoring = false
+    if (list) list.scrollTop = 0
+    field?.focus()
+  }
+
+  function close() {
+    if (list && !restoring) scrolled = list.scrollTop
+    open = false
   }
 
   function choose(work) {
     named = work
-    open = false
-    find = ''
+    close()
     toggleButton?.focus()
     onchange(work?.id ?? '')
   }
 
+  function step(work) {
+    if (!work) return
+    named = work
+    close()
+    onchange(work.id)
+  }
+
   function left(event) {
     // A press on a button gives it no focus in Safari, so focus that goes nowhere has not left the menu.
-    if (open && event.relatedTarget && !root?.contains(event.relatedTarget)) open = false
+    if (open && event.relatedTarget && !root?.contains(event.relatedTarget)) close()
   }
 
   function toggle() {
-    open = !open
-    if (open) queueMicrotask(() => field?.focus())
+    if (open) close()
+    else { open = true; queueMicrotask(() => field?.focus()) }
   }
 
   function outside(event) {
-    if (open && !root?.contains(event.target)) open = false
+    if (open && !root?.contains(event.target)) close()
   }
 </script>
 
 <svelte:window onpointerdown={outside} />
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="work-control" bind:this={root} onfocusout={left} onkeydown={e => { if (e.key === 'Escape' && open) { e.preventDefault(); open = false; toggleButton?.focus() } }}>
+<div class="work-control" bind:this={root} onfocusout={left} onkeydown={e => { if (e.key === 'Escape' && open) { e.preventDefault(); close(); toggleButton?.focus() } }}>
   <button class="work-toggle" bind:this={toggleButton} aria-expanded={open} aria-label={t('explore.works.label')} onclick={toggle}>
     <span class="work-name" lang={chosen ? 'ja' : undefined}>{chosen ? (chosen.title ?? chosen.id) : t('explore.works.all')}</span><span aria-hidden="true">⌄</span>
   </button>
+  {#if around.prev || around.next}
+    <span class="work-step">
+      <button type="button" aria-label={t('explore.works.previous')} title={around.prev ? `${t('explore.works.previous')}: ${around.prev.title ?? around.prev.id}` : t('explore.works.previous')} disabled={!around.prev} onclick={() => step(around.prev)}>‹</button>
+      <button type="button" aria-label={t('explore.works.next')} title={around.next ? `${t('explore.works.next')}: ${around.next.title ?? around.next.id}` : t('explore.works.next')} disabled={!around.next} onclick={() => step(around.next)}>›</button>
+    </span>
+  {/if}
   {#if open}
     <div class="work-menu" role="dialog" aria-label={t('explore.works.label')}>
-      <input bind:this={field} bind:value={find} aria-label={t('explore.works.find')} placeholder={t('explore.works.find')} />
+      <div class="work-find">
+        <input bind:this={field} bind:value={find} aria-label={t('explore.works.find')} placeholder={t('explore.works.find')}
+               oninput={() => { scrolled = 0; restoring = false; if (list) list.scrollTop = 0 }} />
+        {#if find}<button type="button" class="work-clear" aria-label={t('search.clear')} title={t('search.clear')} onclick={clear}>×</button>{/if}
+      </div>
       <div class="work-order" role="group" aria-label={t('explore.works.order')}>
         {#each ORDERS as by (by)}
           <button aria-pressed={order === by} onclick={() => sort(by)}>{t(`explore.works.order.${by}`)}{#if order === by}<span>{(by === 'title') === reversed ? '↓' : '↑'}</span>{/if}</button>
         {/each}
       </div>
-      <ul bind:this={list}>
-        <li><button class:chosen={!value} onclick={() => choose(null)}>{t('explore.works.all')}</button></li>
-        {#each shown as work (work.id)}
-          <li><button class:chosen={work.id === value} onclick={() => choose(work)} title={work.title ?? work.id}>
-            <span lang="ja">{name(work)}</span><small>{number(size(work))}</small>
+      {#snippet mark(work)}
+        {#if workReviewed(work)}<i class="work-done" role="img" aria-label={t('explore.works.reviewed')} title={t('explore.works.reviewed')}>✓</i>{/if}
+      {/snippet}
+      {#snippet bookNode(book)}
+        {#if book.standalone}
+          {@const work = book.versions[0].volumes[0].item}
+          <li><button class:chosen={work.id === value} onclick={() => choose(work)} title={rowTitle(work)}>
+            <span lang="ja">{name(work)}</span>{@render mark(work)}<small>{number(size(work))}</small>
           </button></li>
+        {:else}
+          <li class="work-group-item">
+            <details class="work-book" open={Boolean(query) || bookHasValue(book)}>
+              <summary class="work-summary work-book-summary" class:chosen-row={book.filterKey === value} title={book.title}>
+                <span class="work-group-label" lang="ja">{book.title}</span>
+                {#if book.filterKey}
+                  <button type="button" class="work-pick" class:chosen={book.filterKey === value}
+                    onclick={e => { e.preventDefault(); e.stopPropagation(); choose({ id: book.filterKey, title: book.title }) }}>{t('nav.explore')}</button>
+                {/if}
+                <small>{number(book.count)}</small>
+              </summary>
+              <div class="work-book-body">
+                {#each book.versions as ver (ver.key)}
+                  {#if ver.label}
+                    <details class="work-version" open={Boolean(query) || book.versions.length === 1 || versionHasValue(ver)}>
+                      <summary class="work-summary work-version-summary" class:chosen-row={ver.filterKey === value} title={ver.label}>
+                        <span class="work-group-label" lang="ja">{ver.label}</span>
+                        {#if ver.filterKey}
+                          <button type="button" class="work-pick" class:chosen={ver.filterKey === value}
+                            onclick={e => { e.preventDefault(); e.stopPropagation(); choose({ id: ver.filterKey, title: `${book.title}（${ver.label}）` }) }}>{t('nav.explore')}</button>
+                        {/if}
+                        <small>{number(ver.count)}</small>
+                      </summary>
+                      <ul class="work-volumes">
+                        {#each ver.volumes as vol (vol.id)}
+                          <li><button class:chosen={vol.id === value} onclick={() => choose(vol.item)} title={rowTitle(vol.item)}>
+                            <span lang="ja">{vol.label}</span>{@render mark(vol.item)}<small>{number(vol.count)}</small>
+                          </button></li>
+                        {/each}
+                      </ul>
+                    </details>
+                  {:else}
+                    <ul class="work-volumes work-volumes-direct">
+                      {#each ver.volumes as vol (vol.id)}
+                        <li><button class:chosen={vol.id === value} onclick={() => choose(vol.item)} title={rowTitle(vol.item)}>
+                          <span lang="ja">{vol.label}</span>{@render mark(vol.item)}<small>{number(vol.count)}</small>
+                        </button></li>
+                      {/each}
+                    </ul>
+                  {/if}
+                {/each}
+              </div>
+            </details>
+          </li>
+        {/if}
+      {/snippet}
+      <ul class="work-list" bind:this={list}
+          onwheel={() => { restoring = false }}
+          onpointerdown={() => { restoring = false }}
+          onscroll={e => { if (!restoring) scrolled = e.currentTarget.scrollTop }}>
+        <li><button class:chosen={!value} onclick={() => choose(null)}>{t('explore.works.all')}</button></li>
+        {#each genres as genre (genre.key)}
+          <li class="work-genre-item">
+            <details class="work-genre" open={Boolean(query) || genres.length === 1 || genreHasValue(genre)}>
+              <summary class="work-summary work-genre-summary" title={genreLabel(genre.key)}>
+                <span class="work-group-label">{genreLabel(genre.key)}</span>
+                <small>{number(genre.count)}</small>
+              </summary>
+              {#if genre.corpora?.length}
+                <ul class="work-genre-books">
+                  {#each genre.corpora as corpus (corpus.key)}
+                    <li class="work-corpus-item">
+                      <details class="work-corpus" open={Boolean(query) || genre.corpora.length === 1 || corpusHasValue(corpus)}>
+                        <summary class="work-summary work-corpus-summary" title={corpus.title || t('books.genre.other')}>
+                          <span class="work-group-label" lang={corpus.lang}>{corpus.title || t('books.genre.other')}</span>
+                          <small>{number(corpus.count)}</small>
+                        </summary>
+                        <ul class="work-genre-books">
+                          {#each corpus.books as book (book.key)}
+                            {@render bookNode(book)}
+                          {/each}
+                        </ul>
+                      </details>
+                    </li>
+                  {/each}
+                </ul>
+              {:else}
+                <ul class="work-genre-books">
+                  {#each genre.books as book (book.key)}
+                    {@render bookNode(book)}
+                  {/each}
+                </ul>
+              {/if}
+            </details>
+          </li>
         {:else}
           <li class="work-none">{t('explore.works.none')}</li>
         {/each}
@@ -90,17 +244,50 @@
   .work-toggle{display:flex;align-items:center;gap:14px;max-width:260px;border:0;background:transparent;padding:8px 0;font-size:12px}
   .work-toggle>span:last-child{color:var(--muted)}
   .work-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .work-menu{position:absolute;top:42px;left:0;z-index:8;width:360px;max-width:calc(100vw - 32px);padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--surface);box-shadow:0 14px 40px var(--shadow-soft)}
-  .work-menu input{width:100%;font-size:13px;padding:9px 10px}
+  .work-control:has(.work-step){display:flex;align-items:center;gap:6px}
+  .work-control:has(.work-step) .work-toggle{min-width:0;flex:0 1 auto}
+  .work-step{display:flex;flex:none;gap:2px}
+  .work-step button{display:grid;place-items:center;min-inline-size:24px;min-block-size:24px;padding:0;border:1px solid var(--line);border-radius:5px;background:transparent;font-size:15px;line-height:1;color:var(--ink-soft)}
+  .work-step button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+  .work-step button:disabled{opacity:.35;cursor:default}
+  .work-done{flex:none;font-style:normal;font-size:11px;color:var(--accent)}
+  .work-menu{position:absolute;top:42px;left:0;z-index:8;width:410px;max-width:calc(100vw - 32px);padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--surface);box-shadow:0 14px 40px var(--shadow-soft)}
+  .work-find{position:relative}
+  .work-menu input{width:100%;font-size:13px;padding:9px 34px 9px 10px}
+  .work-menu .work-clear{position:absolute;top:50%;right:4px;transform:translateY(-50%);display:grid;place-items:center;width:26px;height:26px;padding:0;font-size:16px;line-height:1;color:var(--muted)}
   .work-order{display:flex;gap:4px;margin-top:8px}
   .work-menu .work-order button{width:auto;gap:4px;padding:4px 8px;font-size:11px;color:var(--muted)}
   .work-menu .work-order button[aria-pressed="true"]{background:var(--accent-light);color:var(--accent)}
-  .work-menu ul{list-style:none;margin:8px 0 0;padding:0;max-height:340px;overflow:auto}
-  .work-menu button{display:flex;align-items:baseline;gap:12px;width:100%;border:0;border-radius:5px;background:transparent;padding:8px 10px;text-align:left;font-size:13px}
+  .work-list{list-style:none;margin:8px 0 0;padding:0;max-height:400px;overflow:auto}
+  .work-menu button{display:flex;align-items:baseline;gap:12px;width:100%;border:0;border-radius:5px;background:transparent;padding:7px 10px;text-align:left;font-size:13px}
   .work-menu button:hover,.work-menu button.chosen{background:var(--accent-light);color:var(--accent)}
   .work-menu li button span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .work-menu small{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .work-menu small{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;flex-shrink:0}
+  .work-genre-item{margin-top:4px;padding-top:4px;border-top:1px solid var(--line)}
+  .work-genre-books{list-style:none;margin:0;padding:2px 0 2px 10px}
+  .work-summary{list-style:none;display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:5px;cursor:pointer;font-size:13px;user-select:none}
+  .work-summary::-webkit-details-marker{display:none}
+  .work-summary:hover,.work-summary.chosen-row{background:var(--accent-light);color:var(--accent)}
+  .work-menu .work-pick{width:auto;flex:none;padding:2px 6px;border:1px solid var(--line);border-radius:4px;font-size:10px;color:var(--muted);background:var(--surface)}
+  .work-menu .work-pick:hover,.work-menu .work-pick.chosen{border-color:var(--accent);background:var(--accent);color:#fff}
+  .work-summary::before{content:'';flex:none;width:10px;height:10px;background:currentColor;color:var(--muted);mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.25 6 7.75l3.5-3.5' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.25 6 7.75l3.5-3.5' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;transform:rotate(-90deg)}
+  details[open]>.work-summary::before{transform:rotate(0deg)}
+  .work-genre-summary{font-size:12px;font-weight:600;color:var(--ink-soft);padding:6px 8px}
+  .work-corpus-summary{font-size:12px;font-weight:500;color:var(--ink);padding:6px 8px}
+  .work-book-summary{font-weight:500}
+  .work-version-summary{font-size:12px;color:var(--ink-soft);padding:6px 10px 6px 20px}
+  .work-group-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .work-volumes{list-style:none;margin:0;padding:0 0 4px 26px}
+  .work-volumes-direct{padding-left:18px}
+  .work-volumes button{padding:5px 10px;font-size:12px}
   .work-none{padding:10px;font-size:12px;color:var(--muted)}
+  @media(prefers-reduced-motion:no-preference){
+    .work-summary::before{transition:transform .16s ease}
+    @supports(interpolate-size:allow-keywords){
+      .work-genre::details-content,.work-corpus::details-content,.work-book::details-content,.work-version::details-content{interpolate-size:allow-keywords;block-size:0;overflow:clip;contain:layout;transition:block-size .18s ease,content-visibility .18s allow-discrete}
+      .work-genre[open]::details-content,.work-corpus[open]::details-content,.work-book[open]::details-content,.work-version[open]::details-content{block-size:auto}
+    }
+  }
   /* On a narrow screen the control may start a line or end one, so the menu spans the toolbar, under the button. */
   @media(max-width:700px){.work-menu .work-order button{padding:9px 12px;font-size:12px}.work-control{position:static;padding-left:12px}.work-toggle{max-width:160px;font-size:11px}.work-menu{top:auto;left:0;right:0;width:auto;max-width:none;margin-top:6px}}
 </style>

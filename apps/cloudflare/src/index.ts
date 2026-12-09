@@ -11,6 +11,7 @@ import { composerFile, composerPreflight } from './composer';
 import { datasetsRoute } from './datasets';
 import { typefaceFile } from './typefaces';
 import { MAX_BODY, QueryError, addressKey, boundedText, modelFile, modelInfo, query as imageQuery } from './reverse';
+import { han2idsModelFile } from './han2idsModels';
 import { idsOf, structuresOf, suggest, wordChoices } from './routes/search';
 import { structurePage } from './routes/structure';
 import { auth, claim, providers, viewer } from './auth';
@@ -18,8 +19,11 @@ import { AVATAR_PATH, PICTURE_PATH, avatar, picture, setAvatar, type AvatarExt }
 import { RankingError, parseRankingKind, purgeRankingCache, ranking, rankingMe } from './routes/ranking';
 import { connections } from './connections';
 import { userAwards } from './awards';
-import { userDailyTasks } from './dailyTasks';
+import { FreezeError, freezeToday, userDailyTasks } from './dailyTasks';
+import { createRoadmapSubmission, isRoadmapBot, linkRoadmapCredit, listRoadmapCreditAccounts, listRoadmapSubmissions, listUserRoadmapSubmissions, previewRoadmapSubmission, RoadmapSubmissionError } from './roadmapSubmissions';
+import { listRoadmapVotes, RoadmapVoteError, toggleRoadmapVote } from './roadmapVotes';
 import { userNotifications } from './notifications';
+import { timelineRoute } from './timeline';
 import { PreferencesError, getPreferences, markNotificationsSeen, updatePreferences } from './preferences';
 import { flagCorpus, flaggedCorpus, reject, reviewerActors, reviewers, submissions } from './routes/admin';
 import { history } from './routes/history';
@@ -28,6 +32,7 @@ import { listingItems } from './atlas3Listing';
 import { StaleCrop, staleResponse } from './atlas3Crops';
 import { Problem, READ_BUDGET, RETRY_AFTER, StorageUnavailable, described, retried, transient } from './busy';
 import { reviewRoute } from './routes/review';
+import { pageCropsRoute } from './routes/pageCrops';
 import { pausedCallback, pausedResponse, pausedSignOut, writes, writesPaused } from './freeze';
 import { claimRead, claimWrite, type ClaimTools } from './routes/claims';
 import { FavouriteError, favouriteCrops, favouriteIds, setFavourite } from './routes/favourites';
@@ -113,6 +118,29 @@ const routes = {
       if(request.method==='GET'&&path==='/api/community')return await communityCounts(env,ctx,url);
       // Recent messages from the community's public rooms, for people who have not signed in (`preview.ts`).
       if(request.method==='GET'&&path==='/api/preview')return await communityPreview(env,ctx,url);
+      // Roadmap IIIF preview & submission: accepts either a signed-in non-anonymous browser session
+      // or a constant-time verified `Authorization: Bearer <ROADMAP_BOT_TOKEN>` (for fish-bot).
+      if(request.method==='POST'&&(path==='/api/roadmap/submissions/preview'||path==='/api/roadmap/submissions')){
+        const bot=isRoadmapBot(request,env as Env&{ROADMAP_BOT_TOKEN?:string});
+        let submitter:string|null=null;
+        if(!bot){
+          const origin=request.headers.get('origin');
+          if(origin&&origin!==url.origin)throw new Problem(403,'Use the roadmap page on this site.');
+          const me=await viewer(env,request,true);
+          if(!me||me.anonymous)throw new Problem(401,'Sign in to propose a roadmap document.');
+          submitter=me.id;
+        }
+        const {success}=await env.CLAIMS.limit({key:`iiif:${addressKey(request.headers.get('cf-connecting-ip'))}`});
+        if(!success)throw new Problem(429,'Too many IIIF requests at once. Wait a minute and try again.');
+        try{
+          const input=await body(request);
+          if(path==='/api/roadmap/submissions/preview'){
+            return json(await previewRoadmapSubmission(env,input.url),200,{'cache-control':'private, no-store'});
+          }
+          return json({item:await createRoadmapSubmission(env,submitter,input)},201,{'cache-control':'private, no-store'});
+        }
+        catch(error){if(error instanceof RoadmapSubmissionError)throw new Problem(error.status,error.message,error.extra);throw error}
+      }
       if(request.method==='POST'){
         // Every write is made by the user the request is signed in as; a browser starts an anonymous
         // session before its first one.
@@ -145,11 +173,39 @@ const routes = {
           if(me.anonymous)throw new Problem(401,'Sign in to manage notifications.');
           return json({seen_at:await markNotificationsSeen(env,me.id)},200,{'cache-control':'private, no-store'});
         }
+        const creditMatch=path.match(/^\/api\/admin\/roadmap-submissions\/([^/]+)\/credit$/);
+        if(creditMatch){
+          if(!(await viewer(env,request,true))?.admin)throw new Problem(403,'Only an admin can link credits.');
+          try{
+            const input=await body(request);
+            const userId=typeof input.user==='string'?input.user.trim():'';
+            if(!userId)throw new Problem(400,'Provide a target user id.');
+            return json({item:await linkRoadmapCredit(env,decodeURIComponent(creditMatch[1]),userId)},200,{'cache-control':'private, no-store'});
+          }
+          catch(error){if(error instanceof RoadmapSubmissionError)throw new Problem(error.status,error.message,error.extra);throw error}
+        }
+        if(path==='/api/daily-tasks/freeze'){
+          const origin=request.headers.get('origin');
+          if(origin&&origin!==url.origin)throw new Problem(403,'Use the site to manage daily tasks.');
+          if(me.anonymous)throw new Problem(401,'Sign in to use a streak freeze.');
+          try{return json(await freezeToday(env,me.id),200,{'cache-control':'private, no-store'})}
+          catch(error){if(error instanceof FreezeError)throw new Problem(error.status,error.message);throw error}
+        }
         if(path==='/api/favourites'){
           try{return json(await setFavourite(env,me.id,await body(request),ctx))}
           catch(error){if(error instanceof FavouriteError)throw new Problem(error.status,error.message);if(error instanceof StaleCrop)return staleResponse();throw error}
         }
+        if(path==='/api/roadmap/votes'){
+          const origin=request.headers.get('origin');
+          if(origin&&origin!==url.origin)throw new Problem(403,'Use the site to vote.');
+          const {success}=await env.CLAIMS.limit({key:`vote:${addressKey(request.headers.get('cf-connecting-ip'))}`});
+          if(!success)throw new Problem(429,'Too many votes at once. Wait a minute and try again.');
+          try{return json(await toggleRoadmapVote(env,me.id,await body(request)),200,{'cache-control':'private, no-store'})}
+          catch(error){if(error instanceof RoadmapVoteError)throw new Problem(error.status,error.message);throw error}
+        }
         if(path==='/api/account/claim'){const {status,body:out}=await claim(env,me,String((await body(request)).reviewer??''),request.headers.get('cf-connecting-ip'));return json(out,status)}
+        const pageCropped=await pageCropsRoute(env,request,path,me.id);
+        if(pageCropped)return pageCropped;
         const reviewed=await reviewRoute(env,request,path,me.id);
         if(reviewed)return reviewed;
         const claimed=await claimWrite(env,request,path,me,claimTools,async()=>{
@@ -215,6 +271,23 @@ const routes = {
         if(!me)return json({enabled:false,timezone:'UTC',today:'',tasks:[],active_days_30d:0,active_days_week:0,current_run:0},200,{'cache-control':'private, no-store'});
         return json(await userDailyTasks(env,me.id),200,{'cache-control':'private, no-store'});
       }
+      if(path==='/api/roadmap/submissions'){
+        const [items, accounts] = await Promise.all([
+          listRoadmapSubmissions(env, integer(q, 'limit', 100, 200)),
+          listRoadmapCreditAccounts(env),
+        ]);
+        return json({ items, accounts }, 200, { 'cache-control': 'no-cache' });
+      }
+      if(path==='/api/roadmap/submissions/mine'){
+        const me=await viewer(env,request);
+        if(!me||me.anonymous)return json({items:[]},200,{'cache-control':'private, no-store'});
+        return json({items:await listUserRoadmapSubmissions(env,me.id,integer(q,'limit',50,200))},200,{'cache-control':'private, no-store'});
+      }
+      if(path==='/api/roadmap/votes'){
+        const me=await viewer(env,request);
+        return json(await listRoadmapVotes(env,me?.id??null),200,{'cache-control':'private, no-store'});
+      }
+      if(path==='/api/timeline')return await timelineRoute(env,url,ctx);
       if(path==='/atlas/history')return json(await history(env,q,(await viewer(env,request))?.id??null,{text,integer}));
       const run=await runsRoute(env,ctx,url);
       if(run)return run;
@@ -257,6 +330,11 @@ const routes = {
       if(path.startsWith('/atlas/similar/files/')){
         const file=await modelFile(env,path.slice('/atlas/similar/files/'.length),request,ctx);
         if(!file)throw new Problem(404,'No such model file.');
+        return file;
+      }
+      if(path.startsWith('/atlas/han2ids/models/')){
+        const file=await han2idsModelFile(path.slice('/atlas/han2ids/models/'.length),request,ctx);
+        if(!file)throw new Problem(404,'No such han2ids model file.');
         return file;
       }
       const similar=path.match(/^\/atlas\/characters\/([^/]+)\/similar$/);

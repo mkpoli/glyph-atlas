@@ -8,7 +8,7 @@
   import AwardBadgeIcon from '$components/AwardBadgeIcon.svelte'
   import DailyTasksCard from '$components/DailyTasksCard.svelte'
   const session = useSession()
-  const KINDS = ['all', 'reviews', 'written_forms', 'form_decisions', 'claims', 'rulings']
+  const KINDS = ['all', 'reviews', 'written_forms', 'form_decisions', 'claims', 'rulings', 'documents']
   let kind = $state('all'), items = $state([]), mine = $state(null), loading = $state(true), error = $state('')
   const initial = name => [...(name || '?')][0].toUpperCase()
 

@@ -9,7 +9,8 @@
 Instead of requiring a page-number column for the target printing, this script reads the table as one
 ordered stream of headwords across the book, locates each half-leaf's contiguous slice `[start, end)`
 by finding the strongest monotonic chain of high-similarity font-anchor matches in the search window,
-and then runs `glyph_atlas.tape` (`solve`, `posterior`, `unrivalled`) on that slice.
+and then runs `glyph_atlas.tape` (`solve`, `posterior`) on that slice. Every aligned
+headword is kept, including IDS-only and blank labels; scores remain review metadata.
 """
 from __future__ import annotations
 
@@ -52,15 +53,11 @@ from glyph_atlas.schema import (
     Rights,
     Script,
     Unit,
+    UnitRole,
 )
 
 RUN = Path("models/align/runs/collection-v2.yaml")
 SEGMENTATION = "stream-tape-v1"
-POSTERIOR = 0.0
-ALIKE = 0.0
-FLOOR = 0.0
-LEAD = 0.0
-NEAR = 4
 COST = 0.5
 ANCHOR_HIT = 0.62
 MIN_CHAIN = 4
@@ -77,6 +74,7 @@ class StreamEntry:
     gloss: int
     encoded: bool
     meta: dict
+    role: UnitRole = UnitRole.HEADWORD
 
 
 def read_stream(kind: str, table: Path, edition: str | None = None) -> list[StreamEntry]:
@@ -564,9 +562,16 @@ def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[t
                     url = f"https://commons.wikimedia.org/wiki/Special:FilePath/{quote(fname.replace(' ', '_'))}#page={index + 1}"
                 if len(embedded) == 1:
                     data = document.extract_image(embedded[0][0])
+                    try:
+                        img = Image.open(io.BytesIO(data["image"])).convert("RGB")
+                    except OSError:
+                        pix = document[index].get_pixmap(dpi=150)
+                        data = {"image": pix.tobytes("jpeg"), "ext": "jpg"}
+                        img = Image.open(io.BytesIO(data["image"])).convert("RGB")
                 elif len(embedded) > 1:
                     pix = document[index].get_pixmap(dpi=150)
                     data = {"image": pix.tobytes("jpeg"), "ext": "jpg"}
+                    img = Image.open(io.BytesIO(data["image"])).convert("RGB")
                 else:
                     continue
                 if resolve(url) is None:
@@ -576,7 +581,7 @@ def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[t
                         images.register(scratch, url)
                     finally:
                         scratch.unlink(missing_ok=True)
-                yield leaf_no, url, None, Image.open(io.BytesIO(data["image"])).convert("RGB")
+                yield leaf_no, url, None, img
 
 
 def halves(image: Image.Image, boxes: list[Box], *, gutter_x: float | None = None) -> list[tuple[str, list[Box]]]:
@@ -815,6 +820,70 @@ def _split_gap_ranges(lo: int, hi: int, weights: list[int]) -> list[tuple[int, i
     return out
 
 
+GLOSS_PENALTY = 0.25
+
+
+def is_double_column_gloss(patch: np.ndarray, w: int, h: int) -> bool:
+    """Return True if a candidate crop looks like a 2x2 or flat 1x2 double-line interlinear gloss (`雙行小字`)."""
+    if patch.ndim != 2 or patch.shape[0] < 20 or patch.shape[1] < 20 or w <= 0 or h <= 0:
+        return False
+    bg = float(np.percentile(patch, 85))
+    ink = (patch < max(30.0, bg - 35.0)).astype(np.float32)
+    xs = np.where(ink.mean(axis=0) > 0.02)[0]
+    ys = np.where(ink.mean(axis=1) > 0.02)[0]
+    if len(xs) < 10 or len(ys) < 10:
+        return False
+    ink = ink[ys[0] : ys[-1] + 1, xs[0] : xs[-1] + 1]
+    ih, iw = ink.shape
+    vband = ink.mean(axis=0)[int(iw * 0.35) : int(iw * 0.65) + 1]
+    hband = ink.mean(axis=1)[int(ih * 0.35) : int(ih * 0.65) + 1]
+    if len(vband) == 0 or len(hband) == 0:
+        return False
+    v_min = float(vband.min())
+    h_min = float(hband.min())
+    vx = int(iw * 0.35) + int(np.argmin(vband))
+    hy = int(ih * 0.35) + int(np.argmin(hband))
+    if v_min <= 0.02 and h_min <= 0.02:
+        q_inks = (
+            float(ink[:hy, :vx].mean()),
+            float(ink[:hy, vx:].mean()),
+            float(ink[hy:, :vx].mean()),
+            float(ink[hy:, vx:].mean()),
+        )
+        if min(q_inks) >= 0.06:
+            return True
+    return (
+        v_min == 0.0
+        and (h / w) < 0.75
+        and min(float(ink[:, :vx].mean()), float(ink[:, vx:].mean())) >= 0.06
+    )
+
+
+def detect_gloss_candidates(image: Image.Image, candidates: list[tuple[int, int, Box]]) -> list[bool]:
+    """Flag candidate boxes that resemble merged double-line interlinear glosses (`雙行小字`)."""
+    gray = np.asarray(image.convert("L"), dtype=np.float32)
+    ih, iw = gray.shape
+    flags: list[bool] = []
+    for _, _, b in candidates:
+        x1 = max(0, min(iw, b.x))
+        y1 = max(0, min(ih, b.y))
+        x2 = max(x1, min(iw, b.x + b.w))
+        y2 = max(y1, min(ih, b.y + b.h))
+        flags.append(is_double_column_gloss(gray[y1:y2, x1:x2], b.w, b.h))
+    return flags
+
+
+def apply_gloss_penalty(alike: np.ndarray, gloss_flags: list[bool], penalty: float = GLOSS_PENALTY) -> np.ndarray:
+    """Apply a soft similarity penalty to double-line gloss candidates without dropping any box."""
+    if not any(gloss_flags):
+        return alike
+    out = alike.copy()
+    for j, flagged in enumerate(gloss_flags):
+        if flagged and j < out.shape[1]:
+            out[:, j] = out[:, j] - penalty
+    return out
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("source")
@@ -950,6 +1019,7 @@ def main() -> int:
                 misses += 1
                 continue
             page.candidates = tape.recut(big, page)
+            gloss_flags = detect_gloss_candidates(big, page.candidates)
             crops = np.stack([classifier.features(big.crop((b.x, b.y, b.x + b.w, b.y + b.h))) for _, _, b in page.candidates])
 
             loc = None
@@ -972,7 +1042,7 @@ def main() -> int:
                 tape.Slot(char=x.char if len(x.char) == 1 else None, gloss=x.gloss, entry=idx)
                 for idx, x in enumerate(stream[s:e], s)
             ]
-            alike = tape.similarity(slots, crops, anchors)
+            alike = apply_gloss_penalty(tape.similarity(slots, crops, anchors), gloss_flags)
             best_cost, h_best, r_best = min(
                 (tape.solve(slots, page, alike, h * page.pitch, r * page.pitch)[1] / len(slots), h, r)
                 for h in heads
@@ -983,6 +1053,7 @@ def main() -> int:
                 "leaf": leaf, "side": side, "url": url, "canvas": canvas, "size": image.size,
                 "start": raw_s, "end": raw_e, "slice": (s, e), "chain": chain_len, "chain_score": round(chain_score, 2),
                 "cost": float(best_cost), "head": h_best, "row": r_best, "page": page, "crops": crops, "slots": slots, "alike": alike,
+                "gloss_flags": gloss_flags,
                 "good": good,
             })
             if good:
@@ -1061,7 +1132,7 @@ def main() -> int:
                     tape.Slot(char=x.char if len(x.char) == 1 else None, gloss=x.gloss, entry=idx)
                     for idx, x in enumerate(stream[s:e], s)
                 ]
-                alike = tape.similarity(slots, f["crops"], anchors)
+                alike = apply_gloss_penalty(tape.similarity(slots, f["crops"], anchors), f.get("gloss_flags") or [])
                 best_cost, h_best, r_best = min(
                     (tape.solve(slots, f["page"], alike, h * f["page"].pitch, r * f["page"].pitch)[1] / len(slots), h, r)
                     for h in heads
@@ -1117,13 +1188,7 @@ def main() -> int:
                     j = best_map.get(n)
                     if j is None:
                         continue
-                    if post[n, j] < POSTERIOR:
-                        continue
                     sim_val = 0.0 if np.isnan(alike[n, j]) else float(alike[n, j])
-                    if sim_val < FLOOR:
-                        continue
-                    if sim_val < ALIKE and not tape.unrivalled(slots, alike, n, j, LEAD, NEAR):
-                        continue
                     entry = stream[slot.entry]
                     score = float(post[n, j]) * sim_val
                     rank = (0 if f.get("backfilled") else 1, score)
@@ -1192,7 +1257,7 @@ def main() -> int:
         ))
         units.append(Unit(
             id=f"{line_id}:0", document_id=doc_id, page_id=page_id, line_id=line_id, seq=0,
-            box=box, text_source=entry.char,
+            box=box, role=entry.role, text_source=entry.char,
             unicode=f"U+{ord(entry.char):04X}" if entry.encoded else None,
             classification=Classification.IDENTIFIED if entry.encoded else Classification.UNIDENTIFIED,
             script=Script.HAN, method="detect-align", review=ReviewState.MACHINE,

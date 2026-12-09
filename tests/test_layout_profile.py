@@ -9,6 +9,7 @@ def test_profile_for_routes_sources() -> None:
     assert profile_for("jiyun-song:1") == "framed"
     assert profile_for("longkan-koten:1") == "framed"
     assert profile_for("guangyun-jusong:2") == "framed"
+    assert profile_for("ganlu-zishu-ndl:1") == "framed"
     assert profile_for("hl:abc:1") == "auto"
     assert profile_for("ws:def:2") == "auto"
     assert cutter_profile("framed") == "auto"
@@ -69,6 +70,55 @@ def test_stream_headwords_gutter_split_and_layout_filter() -> None:
     assert gutter_split_x(pl, 1000, enlarge=1) == pytest.approx(420.0)
     many_inside = [AtlasBox(x=200 + 30 * i, y=200, w=24, h=24) for i in range(12)]
     outside = AtlasBox(x=10, y=10, w=24, h=24)
-    kept = filter_boxes_by_layout([*many_inside, outside], pl, enlarge=1)
+    in_gutter = AtlasBox(x=415, y=300, w=10, h=90)
+    kept = filter_boxes_by_layout([*many_inside, outside, in_gutter], pl, enlarge=1)
     assert len(kept) == 12
     assert outside not in kept
+    assert in_gutter not in kept
+
+    # Even without borders, gutter boxes are dropped by both filter_on_page and filter_boxes_by_layout.
+    from glyph_atlas.layout_profile import filter_on_page
+
+    pl_unframed = gc_schema.PageLayout(
+        page_size=(1000, 700), page_box=inner, inner_areas=(), gutter_box=gutter, is_spread=True, has_border=False
+    )
+    assert in_gutter not in filter_on_page([*many_inside, in_gutter], pl_unframed)
+    assert in_gutter not in filter_boxes_by_layout([*many_inside, in_gutter], pl_unframed)
+
+
+def test_filter_on_page_and_character_proposals() -> None:
+    from PIL import Image, ImageDraw
+
+    gc_schema = pytest.importorskip("glyph_cutter.schema")
+    from glyph_atlas import character_proposals
+    from glyph_atlas.layout_profile import filter_on_page
+    from glyph_atlas.schema import Box as AtlasBox
+
+    # Page leaf occupies x=120..880, y=80..620 on a dark scanner bed.
+    img = Image.new("RGB", (1000, 700), (18, 18, 18))
+    ImageDraw.Draw(img).rectangle([120, 80, 880, 620], fill=(238, 232, 218))
+
+    on_page = AtlasBox(x=300, y=200, w=40, h=40)
+    off_page = AtlasBox(x=10, y=10, w=40, h=40)
+    pl = gc_schema.PageLayout(
+        page_size=(1000, 700),
+        page_box=gc_schema.Box(120.0, 80.0, 760.0, 540.0),
+        inner_areas=(gc_schema.Box(120.0, 80.0, 760.0, 540.0),),
+    )
+    assert filter_on_page([on_page, off_page], pl) == [on_page]
+
+    class _FakeDetector:
+        def boxes(self, _im):
+            return [(on_page, 0.95), (off_page, 0.90)]
+
+    props = character_proposals.propose(img, _FakeDetector(), layout=True)
+    assert len(props) == 1
+    assert (props[0].x, props[0].y) == (300, 200)
+
+    from glyph_atlas.align import Detection as AlignDetection
+    from glyph_atlas.layout_profile import filter_page_detections
+
+    dets = [AlignDetection(box=on_page, score=0.95), AlignDetection(box=off_page, score=0.90)]
+    kept_dets = filter_page_detections(img, dets, "eap140:1-1:1")
+    assert len(kept_dets) == 1
+    assert kept_dets[0].box == on_page

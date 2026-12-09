@@ -22,7 +22,7 @@ mock.module('../src/lib/layers.js', () => ({
   },
 }))
 
-const { cardStructures, headTarget, layouts, NAMES, proposed, standing, structureTarget } = await import('../src/lib/structures.js')
+const { cardStructures, customStructure, headTarget, layouts, NAMES, proposed, standing, structureTarget } = await import('../src/lib/structures.js')
 
 describe('reading structures beyond NAMES', () => {
   it('chunks composable names by NAMES and merges every answer into known', async () => {
@@ -151,5 +151,22 @@ describe('what names a 構形 of the form bar in a save', () => {
   it("is its id where only a reader's claim names it", () => {
     expect(named([block('st:a', '説')], { 説: at('st:a', '⿰言兌', null, ['u1']) }, 'st:a')).toEqual({ structure: 'st:a' })
     expect(named([block('st:a'), block('st:b', '説')], { 説: at('st:a', '⿰言兌', { id: 'st:b', label: '⿰言兑', by: ['u1'] }) }, 'st:a')).toEqual({ structure: 'st:a' })
+  })
+})
+
+describe('customStructure', () => {
+  it('normalizes and hashes a valid IDS sequence, stripping variation selectors', async () => {
+    const a = await customStructure('⿰木𡗗')
+    const b = await customStructure('⿰木\u{E0100}𡗗')
+    expect(a.label).toBe('⿰木𡗗')
+    expect(a.id).toMatch(/^st:[0-9a-f]{32}$/)
+    expect(b).toEqual(a)
+  })
+
+  it('rejects non-IDS, malformed, approximate, and subtracting sequences', async () => {
+    expect(await customStructure('峰')).toEqual({ problem: 'invalid' })
+    expect(await customStructure('⿰木')).toEqual({ problem: 'invalid' })
+    expect(await customStructure('〾⿻一乚')).toEqual({ problem: 'unstructured' })
+    expect(await customStructure('㇯鸟丶')).toEqual({ problem: 'unstructured' })
   })
 })
