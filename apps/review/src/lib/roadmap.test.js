@@ -391,4 +391,13 @@ describe('roadmap stats', () => {
     expect(STAGES.find(s => s.key === 'collections').works.find(w => w.title === '范文正公集').editions[0].edition).toBe('北宋刻本')
     expect(STAGES.find(s => s.key === 'miscellanies').works.find(w => w.title === '通典').editions[0].edition).toBe('北宋刻本')
   })
+
+  test('六書統 links NLC 03294 Commons scan (#1905) and Korean dictionaries 新字典 / 字典釋要 are listed (#1899)', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    const nlc = dicts.find(w => w.title === '六書統').editions.find(e => e.edition.includes('03294'))
+    expect(nlc.href).toContain('NLC892-412004000216-117813')
+    const xinzidian = dicts.find(w => w.title === '新字典')
+    expect(xinzidian.editions[0].href).toBe('https://dl.ndl.go.jp/pid/1086132')
+    expect(dicts.find(w => w.title === '字典釋要').credit).toBe('Syzygy')
+  })
 })
