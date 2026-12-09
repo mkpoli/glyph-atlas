@@ -346,7 +346,7 @@ def build(
                 img = prow.get("image")
                 service = images.service_of(str(img)) if img else None
                 photo: str | None = None
-                if service is None and not opted_out:
+                if not opted_out:
                     photo = _hosted_photo(prow.get("photo"))
                     if photo is None and can_host_photo:
                         path = _page_file(prow, entry.name, resolver, url_to_sha, img_root)

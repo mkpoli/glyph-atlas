@@ -70,13 +70,15 @@ const positiveInt = (value: unknown): number | null => {
 };
 function pageImageUrl(page: Json | null | undefined): string {
   if (!page) return '';
+  const hosted = hostedMedia(page.photo);
+  if (hosted) return hosted;
   if (typeof page.service === 'string' && page.service) {
     const w = positiveInt(page.width), h = positiveInt(page.height);
     if (!w || !h) return `${page.service}/full/!${PAGE_IMAGE_MAX},${PAGE_IMAGE_MAX}/0/default.jpg`;
     const side = Math.min(PAGE_IMAGE_MAX, Math.max(w, h));
     return `${page.service}/full/${w >= h ? `${side},` : `,${side}`}/0/default.jpg`;
   }
-  return hostedMedia(page.photo);
+  return '';
 }
 function contextImageUrl(value: unknown): string {
   if (typeof value !== 'string' || !value) return '';

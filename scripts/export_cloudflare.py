@@ -241,10 +241,9 @@ class PagePhotos:
     """What gives a page its hosted photograph: the URL of the whole page image as the site serves it,
     packed with the crops, or None.
 
-    A page has one when no IIIF service serves its image, its document is not opted out
-    (`host_pages: false` or `unhosted_pages`), its document's image licence lets the site serve crops
-    of it, and the file is in the image cache. Every other page is left as it is: one with a service
-    is shown from the service.
+    A page has one when its document is not opted out (`host_pages: false` or `unhosted_pages`), its
+    document's image licence lets the site serve crops of it, and the file is in the image cache.
+    Pages whose image is not cached fall back to their IIIF service when one is recorded.
     """
 
     def __init__(self, media, packs, unhosted=None, unhosted_sources=None):
@@ -259,7 +258,6 @@ class PagePhotos:
                     unhosted=self.unhosted,
                     unhosted_source_ids=self.unhosted_sources,
                 )
-                or images.service_of(page.image or "")
                 or not doc.image_rights
                 or str(doc.image_rights.licence) not in PROXYABLE):
             return None

@@ -364,7 +364,7 @@ export function pageView(record: Json, crops: { row: Listed; entry: Json }[]): J
   const honkoku = honkokuPage({ page_number }, document);
   return { ...rest, document_id: document, document_title: title, seq: page_number - 1, service: service ?? null,
     ...(honkoku ? { honkoku_url: honkoku } : {}),
-    image_url: service ? photoRequest(service, record.width, record.height) : hostedPhoto(photo), drawable: true,
+    image_url: hostedPhoto(photo) ?? (service ? photoRequest(service, record.width, record.height) : null), drawable: true,
     units: crops.map(({ row, entry }) => ({ id: publicId(row.id), line_id: entry.line_id ?? null, box: boxOf(row, entry), character: row.char,
       code_point: null, image: entry.image ?? null, state: recordState(row.state), issue: recordIssue(row.issue), tone: entry.tone ?? null, image_size: entry.image_size ?? null })) };
 }

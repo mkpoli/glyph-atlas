@@ -164,14 +164,14 @@ the coins' ink.
 
 ### Hosted page photographs
 
-The page view shows a page's photograph from its holder's IIIF image service whenever one serves the
-page. When no IIIF service serves the page (for example, a plain file or PDF scan on Wikimedia
-Commons, Internet Archive, or a library site), the publication packs a copy of the whole page image
-as a WebP of at most 3,000 pixels a side and serves it with the page's credit, provided that:
+The page view prioritizes the site's own hosted copy of a page's photograph (a WebP of at most
+3,000 pixels a side served with the page's credit) and falls back to the holder's IIIF image service
+when no hosted copy is present. A page's photograph is hosted by default whenever:
 
 - its pages are flat reproductions of a public-domain work, so the rule above applies to the whole
   page as it does to a crop;
-- its image licence is one the site serves crops under (`PROXYABLE`), which the export checks; and
+- its image licence is one the site serves crops under (`PROXYABLE`), which the export checks;
+- a cached copy of the page scan is available locally; and
 - the source or document has not intentionally opted out in `data/sources/<id>.yaml` (via
   `host_pages: false` for the whole source, or `unhosted_pages` for individual document ids).
 

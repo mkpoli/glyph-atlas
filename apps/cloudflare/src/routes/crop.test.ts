@@ -547,15 +547,17 @@ describe('a source page', () => {
       image_url: 'https://x.org/iiif/p/full/400,/0/default.jpg' });
     expect(view.crops).toBeUndefined();
   });
-  it('shows a page no service serves from the site\'s own copy, when its record names one', () => {
+  it('prioritizes the site\'s own hosted copy and falls back to IIIF service when absent', () => {
     const facts = { id: 'codh-tensho:TE00039:p017', document: 'codh-tensho:TE00039', title: '說文解字', page_number: 17, width: 4110, height: 3440,
       service: null, crops: [] };
     const photo = `/atlas/media/${'a'.repeat(64)}.webp`;
     const view = pageView({ ...facts, photo }, []);
     expect([view.image_url, view.service, view.photo]).toEqual([photo, null, undefined]);
     expect(pageView(facts, []).image_url).toBeNull();
-    // A service is asked first, and a photo that is not one of the site's images is not shown.
-    expect(pageView({ ...facts, photo, service: 'https://x.org/iiif/p' }, []).image_url).toBe('https://x.org/iiif/p/full/3000,/0/default.jpg');
+    // Hosted photo takes priority over IIIF service while preserving `service`; invalid photo falls back to IIIF.
+    const both = pageView({ ...facts, photo, service: 'https://x.org/iiif/p' }, []);
+    expect([both.image_url, both.service]).toEqual([photo, 'https://x.org/iiif/p']);
+    expect(pageView({ ...facts, photo: 'https://elsewhere.example/p.jpg', service: 'https://x.org/iiif/p' }, []).image_url).toBe('https://x.org/iiif/p/full/3000,/0/default.jpg');
     // The longer side alone is named, never beyond the image's own size; without a size, a box to fit.
     expect(pageView({ ...facts, width: 1200, height: 2000, service: 'https://x.org/iiif/p' }, []).image_url).toBe('https://x.org/iiif/p/full/,2000/0/default.jpg');
     expect(pageView({ ...facts, width: null, height: null, service: 'https://x.org/iiif/p' }, []).image_url).toBe('https://x.org/iiif/p/full/!3000,3000/0/default.jpg');

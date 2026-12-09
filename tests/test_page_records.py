@@ -136,12 +136,15 @@ def test_a_page_keeps_no_photograph_unless_every_condition_holds(scripts, scan):
         scan.model_copy(update={"document_id": "ecang-heishuicheng:inv-207"}), book()
     ) is None
     hosted = export.PagePhotos(media, packs, unhosted=set(), unhosted_sources=set())
-    # A page a IIIF service serves is shown from the service.
-    served = scan.model_copy(update={"image": "https://x.org/iiif/2/p", "sha256": None})
-    assert hosted(served, book()) is None
+    # An uncached IIIF page gets no hosted photo (so the site falls back to its IIIF service).
+    served_uncached = scan.model_copy(update={"image": "https://x.org/iiif/2/p", "sha256": None})
+    assert hosted(served_uncached, book()) is None
     # A licence the site serves no crops under.
     assert hosted(scan, book("CC-BY-NC-4.0")) is None
     # A page whose file is not in the image cache.
     assert hosted(scan.model_copy(update={"image": "http://kanji.example/other.jpg", "sha256": None}), book()) is None
     assert packs.added == {}
     assert "photo" not in export.page_record(scan, book(), [])
+    # A cached IIIF page still gets a hosted photo so the site prioritizes its own copy.
+    served_cached = scan.model_copy(update={"image": "https://x.org/iiif/2/p"})
+    assert hosted(served_cached, book()) is not None
