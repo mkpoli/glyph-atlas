@@ -495,7 +495,7 @@ describe('roadmap stats', () => {
     const wagyokuhen = STAGES.find(s => s.key === 'dictionaries').works.find(w => w.title === '倭玉篇')
     expect(wagyokuhen).toBeDefined()
     expect(wagyokuhen.credit).toBe('千千结')
-    expect(wagyokuhen.editions).toHaveLength(7)
+    expect(wagyokuhen.editions).toHaveLength(8)
     expect(wagyokuhen.editions.every(e => e.status === 'planned' && /^https:\/\//.test(e.href))).toBe(true)
   })
 
@@ -646,5 +646,18 @@ describe('roadmap stats', () => {
     expect(sorted[0].title).toBe('最新提議書二')
     expect(sorted[1].title).toBe('較早提議書一')
     expect(sorted[2].title).toBe('類聚名義抄')
+  })
+
+  test('倭玉篇 includes the Yonezawa Bunko manuscript (米沢善本180, #1999)', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    const wagokuhen = dicts.find(w => w.title === '倭玉篇')
+    expect(wagokuhen).toBeTruthy()
+    const yonezawa = wagokuhen.editions.find(e => e.href === 'https://www.library.yonezawa.yamagata.jp/dg/AA180.html')
+    expect(yonezawa).toMatchObject({
+      holder: '市立米沢図書館',
+      credit: '玄晖allen',
+      status: 'planned',
+    })
+    expect(yonezawa.edition).toContain('米沢善本180')
   })
 })
