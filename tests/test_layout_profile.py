@@ -167,3 +167,8 @@ def test_find_paper_sheet_box_excludes_rulers_call_strips_and_color_charts() -> 
     # 3. Full-frame white paper scan (no table surround) -> returns None
     full_white = Image.new("RGB", (1000, 700), (242, 240, 235))
     assert find_paper_sheet_box(full_white) is None
+
+    # 4. Grayscale scan on neutral gray border -> returns None (never clips grayscale paper)
+    gray_scan = Image.new("RGB", (1000, 700), (150, 150, 150))
+    ImageDraw.Draw(gray_scan).rectangle([120, 80, 880, 620], fill=(175, 175, 175))
+    assert find_paper_sheet_box(gray_scan) is None

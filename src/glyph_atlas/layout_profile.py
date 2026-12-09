@@ -132,11 +132,16 @@ def find_paper_sheet_box(image) -> tuple[int, int, int, int] | None:
     dist = np.linalg.norm(sub - bg_rgb, axis=2)
     pix_chroma = sub.max(axis=2) - sub.min(axis=2)
     if bg_chroma < 14.0 and bg_lum > 70.0:
+        # Neutral gray table: require a color scan so grayscale paper is never confused with a gray table.
+        if float(np.percentile(pix_chroma, 90)) < 12.0:
+            return None
         is_fg = ~((dist < 42.0) & (pix_chroma < 14.0))
     else:
         is_fg = dist > 28.0
+        # On dark/black tables, 3x3 closing seals thin black-ink strokes inside the paper before opening.
+        is_fg = ndimage.binary_closing(is_fg, structure=np.ones((3, 3)))
 
-    # Morphological opening breaks thin shadow/spine bridges to detached rulers, call-number strips, and charts.
+    # Morphological opening breaks cutting-mat grid lines and thin shadow bridges to detached rulers/labels.
     is_fg = ndimage.binary_opening(is_fg, structure=np.ones((5, 5)))
     labeled, ncomp = ndimage.label(is_fg)
     if ncomp == 0:
@@ -165,25 +170,25 @@ def find_paper_sheet_box(image) -> tuple[int, int, int, int] | None:
     if best_bbox is None:
         return None
 
-    # 4. Trim edge-attached strips (call-number cards or color bars barely touching via shadow)
-    # where foreground coverage drops below 55% inside the outer 15% of the component.
+    # 4. Fill ink holes inside the winning sheet, then trim shadow-bridged edge strips
+    # where foreground coverage drops below 35% inside the outer 15% of the component.
     x1, y1, x2, y2 = best_bbox
-    comp = labeled[y1:y2, x1:x2] == best_cid
+    comp = ndimage.binary_fill_holes(labeled[y1:y2, x1:x2] == best_cid)
     ch, cw = comp.shape
     row_fill = comp.mean(axis=1)
     col_fill = comp.mean(axis=0)
     margin_y = max(2, int(0.15 * ch))
     margin_x = max(2, int(0.15 * cw))
-    top_gaps = np.where(row_fill[:margin_y] < 0.55)[0]
+    top_gaps = np.where(row_fill[:margin_y] < 0.35)[0]
     if len(top_gaps):
         y1 += int(top_gaps[-1]) + 1
-    bot_gaps = np.where(row_fill[ch - margin_y :] < 0.55)[0]
+    bot_gaps = np.where(row_fill[ch - margin_y :] < 0.35)[0]
     if len(bot_gaps):
         y2 -= margin_y - int(bot_gaps[0])
-    left_gaps = np.where(col_fill[:margin_x] < 0.55)[0]
+    left_gaps = np.where(col_fill[:margin_x] < 0.35)[0]
     if len(left_gaps):
         x1 += int(left_gaps[-1]) + 1
-    right_gaps = np.where(col_fill[cw - margin_x :] < 0.55)[0]
+    right_gaps = np.where(col_fill[cw - margin_x :] < 0.35)[0]
     if len(right_gaps):
         x2 -= margin_x - int(right_gaps[0])
     if x2 <= x1 + 16 or y2 <= y1 + 16:
