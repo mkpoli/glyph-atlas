@@ -8,12 +8,28 @@
   // A work whose crops are all reviewed carries a tick, and a chosen volume can step to the one before or after it in its edition.
   import { t, locale } from '../lib/i18n.svelte.js'
   import { number } from '../lib/client.js'
-  import { bookMatchesQuery, findWorkLabel, groupGenreHierarchy, neighbourVolumes, workProgress, workReviewed } from '../lib/bookHierarchy.js'
   const genreLabel = key => key === 'other' ? t('books.genre.other') : t(`roadmap.stage.${key}`)
 
   let { works = [], value = '', onchange = () => {} } = $props()
   let open = $state(false), find = $state(''), root = $state(null), field = $state(null), toggleButton = $state(null), list = $state(null)
   let named = $state(null), scrolled = 0, restoring = false
+  // Load bookHierarchy (and its roadmap stage catalogue) only when the menu is opened or a work is active.
+  let hierarchy = $state.raw(null)
+  let hierarchyFailed = $state(false)
+  let hierarchyLoad = null
+  function preloadHierarchy() {
+    if (hierarchy || hierarchyLoad) return
+    hierarchyFailed = false
+    hierarchyLoad = import('../lib/bookHierarchy.js').then(mod => {
+      hierarchy = mod
+    }).catch(() => {
+      hierarchyLoad = null
+      hierarchyFailed = true
+    })
+  }
+  $effect(() => {
+    if (open || value) preloadHierarchy()
+  })
   const ORDERS = ['count', 'title']
   const KEPT = 'explore.works.order'
   let order = $state('count'), reversed = $state(false)
@@ -25,23 +41,28 @@
   const name = work => work.title ?? work.id
   const size = work => work.count ?? work.total
   const query = $derived(find.trim().toLowerCase())
-  const filtered = $derived(query ? works.filter(work => bookMatchesQuery(work, query)) : works)
+  const filtered = $derived(query
+    ? (hierarchy
+      ? works.filter(work => hierarchy.bookMatchesQuery(work, query))
+      : works.filter(work => `${work.title ?? ''} ${work.id}`.toLowerCase().includes(query)))
+    : works)
   const sortBooks = $derived((a, b) => (reversed ? -1 : 1) * (order === 'title' ? titles.compare(a.title, b.title) : b.count - a.count)
     || titles.compare(a.title, b.title) || a.key.localeCompare(b.key))
-  const allGenres = $derived(groupGenreHierarchy(works, { countOf: size, sortBooks }))
-  const genres = $derived(query ? groupGenreHierarchy(filtered, { countOf: size, sortBooks }) : allGenres)
+  const allGenres = $derived(hierarchy && (open || value) ? hierarchy.groupGenreHierarchy(works, { countOf: size, sortBooks }) : [])
+  const genres = $derived(query && hierarchy ? hierarchy.groupGenreHierarchy(filtered, { countOf: size, sortBooks }) : allGenres)
   const chosen = $derived(
     works.find(work => work.id === value)
-    ?? (value ? (named?.id === value ? named : { id: value, title: findWorkLabel(allGenres, value) }) : null)
+    ?? (value ? (named?.id === value ? named : { id: value, title: hierarchy ? hierarchy.findWorkLabel(allGenres, value) : value }) : null)
   )
   const versionHasValue = ver => Boolean(value) && (ver.filterKey === value || ver.volumes.some(vol => vol.id === value))
   const bookHasValue = book => Boolean(value) && (book.filterKey === value || book.versions.some(versionHasValue))
   const corpusHasValue = corpus => Boolean(value) && corpus.books.some(bookHasValue)
   const genreHasValue = genre => Boolean(value) && genre.books.some(bookHasValue)
-  const around = $derived(neighbourVolumes(allGenres, value))
+  const around = $derived(hierarchy && value ? hierarchy.neighbourVolumes(allGenres, value) : { prev: null, next: null })
   // A row's hover text: its title, then how many of its crops are reviewed and how many are left.
   const rowTitle = work => {
-    const { reviewed, left } = workProgress(work)
+    if (!hierarchy) return work.title ?? work.id
+    const { reviewed, left } = hierarchy.workProgress(work)
     return reviewed + left ? `${work.title ?? work.id}\n${t('explore.works.progress', { reviewed: number(reviewed), left: number(left) })}` : (work.title ?? work.id)
   }
 
@@ -57,7 +78,7 @@
 
   // The list is rebuilt each time the menu opens; restore its scroll position once layout settles.
   $effect(() => {
-    if (!list || !scrolled) return
+    if (!list || !scrolled || (!hierarchy && !hierarchyFailed)) return
     const target = scrolled
     restoring = true
     const apply = () => {
@@ -104,7 +125,7 @@
 
   function toggle() {
     if (open) close()
-    else { open = true; queueMicrotask(() => field?.focus()) }
+    else { preloadHierarchy(); open = true; queueMicrotask(() => field?.focus()) }
   }
 
   function outside(event) {
@@ -116,7 +137,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="work-control" bind:this={root} onfocusout={left} onkeydown={e => { if (e.key === 'Escape' && open) { e.preventDefault(); close(); toggleButton?.focus() } }}>
-  <button class="work-toggle" bind:this={toggleButton} aria-expanded={open} aria-label={t('explore.works.label')} onclick={toggle}>
+  <button class="work-toggle" bind:this={toggleButton} aria-expanded={open} aria-label={t('explore.works.label')} onpointerenter={preloadHierarchy} onfocus={preloadHierarchy} onclick={toggle}>
     <span class="work-name" lang={chosen ? 'ja' : undefined}>{chosen ? (chosen.title ?? chosen.id) : t('explore.works.all')}</span><span aria-hidden="true">⌄</span>
   </button>
   {#if around.prev || around.next}
@@ -138,7 +159,7 @@
         {/each}
       </div>
       {#snippet mark(work)}
-        {#if workReviewed(work)}<i class="work-done" role="img" aria-label={t('explore.works.reviewed')} title={t('explore.works.reviewed')}>✓</i>{/if}
+        {#if hierarchy?.workReviewed(work)}<i class="work-done" role="img" aria-label={t('explore.works.reviewed')} title={t('explore.works.reviewed')}>✓</i>{/if}
       {/snippet}
       {#snippet bookNode(book)}
         {#if book.standalone}
@@ -192,48 +213,58 @@
           </li>
         {/if}
       {/snippet}
-      <ul class="work-list" bind:this={list}
+      <ul class="work-list" bind:this={list} aria-busy={open && !hierarchy && !hierarchyFailed}
           onwheel={() => { restoring = false }}
           onpointerdown={() => { restoring = false }}
           onscroll={e => { if (!restoring) scrolled = e.currentTarget.scrollTop }}>
         <li><button class:chosen={!value} onclick={() => choose(null)}>{t('explore.works.all')}</button></li>
-        {#each genres as genre (genre.key)}
-          <li class="work-genre-item">
-            <details class="work-genre" open={Boolean(query) || genres.length === 1 || genreHasValue(genre)}>
-              <summary class="work-summary work-genre-summary" title={genreLabel(genre.key)}>
-                <span class="work-group-label">{genreLabel(genre.key)}</span>
-                <small>{number(genre.count)}</small>
-              </summary>
-              {#if genre.corpora?.length}
-                <ul class="work-genre-books">
-                  {#each genre.corpora as corpus (corpus.key)}
-                    <li class="work-corpus-item">
-                      <details class="work-corpus" open={Boolean(query) || genre.corpora.length === 1 || corpusHasValue(corpus)}>
-                        <summary class="work-summary work-corpus-summary" title={corpus.title || t('books.genre.other')}>
-                          <span class="work-group-label" lang={corpus.lang}>{corpus.title || t('books.genre.other')}</span>
-                          <small>{number(corpus.count)}</small>
-                        </summary>
-                        <ul class="work-genre-books">
-                          {#each corpus.books as book (book.key)}
-                            {@render bookNode(book)}
-                          {/each}
-                        </ul>
-                      </details>
-                    </li>
-                  {/each}
-                </ul>
-              {:else}
-                <ul class="work-genre-books">
-                  {#each genre.books as book (book.key)}
-                    {@render bookNode(book)}
-                  {/each}
-                </ul>
-              {/if}
-            </details>
-          </li>
-        {:else}
-          <li class="work-none">{t('explore.works.none')}</li>
-        {/each}
+        {#if hierarchy}
+          {#each genres as genre (genre.key)}
+            <li class="work-genre-item">
+              <details class="work-genre" open={Boolean(query) || genres.length === 1 || genreHasValue(genre)}>
+                <summary class="work-summary work-genre-summary" title={genreLabel(genre.key)}>
+                  <span class="work-group-label">{genreLabel(genre.key)}</span>
+                  <small>{number(genre.count)}</small>
+                </summary>
+                {#if genre.corpora?.length}
+                  <ul class="work-genre-books">
+                    {#each genre.corpora as corpus (corpus.key)}
+                      <li class="work-corpus-item">
+                        <details class="work-corpus" open={Boolean(query) || genre.corpora.length === 1 || corpusHasValue(corpus)}>
+                          <summary class="work-summary work-corpus-summary" title={corpus.title || t('books.genre.other')}>
+                            <span class="work-group-label" lang={corpus.lang}>{corpus.title || t('books.genre.other')}</span>
+                            <small>{number(corpus.count)}</small>
+                          </summary>
+                          <ul class="work-genre-books">
+                            {#each corpus.books as book (book.key)}
+                              {@render bookNode(book)}
+                            {/each}
+                          </ul>
+                        </details>
+                      </li>
+                    {/each}
+                  </ul>
+                {:else}
+                  <ul class="work-genre-books">
+                    {#each genre.books as book (book.key)}
+                      {@render bookNode(book)}
+                    {/each}
+                  </ul>
+                {/if}
+              </details>
+            </li>
+          {:else}
+            <li class="work-none">{t('explore.works.none')}</li>
+          {/each}
+        {:else if hierarchyFailed}
+          {#each filtered as work (work.id)}
+            <li><button class:chosen={work.id === value} onclick={() => choose(work)} title={rowTitle(work)}>
+              <span lang="ja">{name(work)}</span><small>{number(size(work))}</small>
+            </button></li>
+          {:else}
+            <li class="work-none">{t('explore.works.none')}</li>
+          {/each}
+        {/if}
       </ul>
     </div>
   {/if}
