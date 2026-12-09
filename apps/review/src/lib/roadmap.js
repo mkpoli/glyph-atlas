@@ -49,7 +49,7 @@ export const STAGES = [
     { title: '新撰字鏡', by: '昌住', lang: 'ja', volumes: '12巻', desc: '平安時代前期（寛平・昌泰年間）成立の部首別漢和辞書。万葉仮名による和訓と国字を多く収める。', credit: 'mkpoli', editions: [
       { edition: '天治本（六合館、1916）', holder: NDL, book: '新撰字鏡', source: 'hdic-tsj', brief: '天治元年（1124）写本の複製。完本に近い十二巻本系統。', status: 'published' }] },
     { title: '古本節用集', lang: 'ja', desc: '室町中期成立のいろは引国語辞書群。イ部巻頭語の別により伊勢本・印度本・乾本の三系統に大別され、中世末期の漢字字体・仮名遣い・語彙の標準を伝える。', credit: 'mkpoli', editions: [
-      { edition: '文明本（室町中期写本）', holder: NDL, brief: '伊勢本系最古層の大規模写本。呉音（墨）・漢音（朱）の音注を備える。', status: 'planned' },
+      { edition: '文明本（室町中期写本，〔雑字類書〕，WA16-21）', holder: NDL, href: ndl(1286982), credit: '玄晖allen', brief: '伊勢本系最古層の大規模写本。国立国会図書館蔵（題簽『雑字類書』、589コマ）。呉音（墨）・漢音（朱）の音注を備える。', status: 'planned' },
       { edition: '饅頭屋本（室町末期・林宗二刊，WA6-71）', holder: NDL, href: ndl(2532120), brief: '伊勢本系古版本の代表。奈良の饅頭屋林宗二刊と伝える（105コマ）。', status: 'planned' },
       { edition: '天正十八年本（1590堺刊，岩崎文庫蔵本・貴重図書影本刊行会複製，1937）', holder: NDL, href: ndl(1185934), brief: '伊勢本系（堺本）の刊記ある最古期版本。岡田希雄解説・便利堂コロタイプ複製（上51コマ・下pid/1185942）。', status: 'planned' },
       { edition: '伊京集（室町末期写本，WA16-18）', holder: NDL, href: ndl(2540645), brief: '伊勢本系の古写本（72コマ，乱丁あり）。', status: 'planned' },
