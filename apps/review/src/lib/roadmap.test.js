@@ -435,6 +435,42 @@ describe('roadmap stats', () => {
     expect(dicts.find(w => w.title === '字典釋要').credit).toBe('Syzygy')
   })
 
+  test('聚分韻略 consolidates the 1481 and 1674 editions under one work and deduplicates live submissions', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    const jubun = dicts.find(w => w.title === '聚分韻略')
+    expect(jubun).toBeDefined()
+    expect(jubun.editions.map(e => e.edition)).toEqual([
+      '文明十三年（1481年）薩陽和泉莊本',
+      '延寶二年（1674年）洛下書林本',
+    ])
+    const merged = mergeSubmissions(STAGES, [
+      {
+        id: 'sub-1',
+        stage: 'dictionaries',
+        title: '聚分韻略（文明十三年本）',
+        edition: null,
+        source_url: 'https://dl.ndl.go.jp/pid/2532112',
+        manifest_url: 'https://dl.ndl.go.jp/api/iiif/2532112/manifest.json',
+        canonical_url: 'https://dl.ndl.go.jp/api/iiif/2532112/manifest.json',
+        status: 'planned',
+        credit: { name: '小隹', image: '/api/avatars/test.webp' },
+      },
+      {
+        id: 'sub-2',
+        stage: 'dictionaries',
+        title: '聚分韻略（延寶二年本）',
+        edition: null,
+        source_url: 'https://kokusho.nijl.ac.jp/biblio/100334589/',
+        manifest_url: 'https://kokusho.nijl.ac.jp/biblio/100334589/manifest',
+        canonical_url: 'https://kokusho.nijl.ac.jp/biblio/100334589/manifest',
+        status: 'planned',
+        credit: { name: '小隹', image: '/api/avatars/test.webp' },
+      },
+    ])
+    const mergedDicts = merged.find(s => s.key === 'dictionaries').works
+    expect(mergedDicts.filter(w => w.title.includes('聚分韻略'))).toHaveLength(1)
+  })
+
   test('every non-calligraphy roadmap work has a concise bibliographic description', () => {
     for (const stage of STAGES) {
       if (stage.key === 'calligraphy') continue
