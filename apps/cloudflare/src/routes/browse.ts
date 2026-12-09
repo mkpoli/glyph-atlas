@@ -4,7 +4,7 @@
 // `/health`. Counts come from the publication's answers plus the reviews since (`atlas3Answers.ts`);
 // listings deal crops in shuffle order from the indexes of migration 0011.
 import { codeNames, cropOf, publicId, type Entry } from '../atlas3';
-import { answer, bookCounts, codePoints, collectedCounts, corpusCounts, currentPointer, filedCounted, galleryIndex, galleryShard, productionKeys, tallyDeltas, type CharInfo, type SampleEntry } from '../atlas3Answers';
+import { answer, bookCounts, codePoints, collectedCounts, corpusBookStateCounts, corpusCounts, currentPointer, filedCounted, galleryIndex, galleryShard, productionKeys, tallyDeltas, type CharInfo, type CorpusBookState, type SampleEntry } from '../atlas3Answers';
 import { STYLE_GROUPS, STYLE_NAMES, filedClaimsKept, groupOf, type FiledAt, type StyleGroup } from '../atlas3Gallery';
 import { addCrops, crops, fileClaims, type Rows, type Under } from '../graphemeTotals';
 import { listingItems, marksOf, suspectOf } from '../atlas3Listing';
@@ -766,12 +766,14 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   // may deal (named, not withheld) and, naming a grapheme, only its members'.
   const counted: Filter = { chars: members ? new Set(members.ids) : null, book: null, category: null,
     excludeCategory: review ? excludeCategory : null, styles: review ? styles : null, state: null, withheld, productions, named: review };
-  const facetsKey = review ? null : new Request(`${url.origin}/atlas/facets?production=${encodeURIComponent(production)}&withheld=${
+  const facetsKey = review ? null : new Request(`${url.origin}/atlas/facets?s=2&production=${encodeURIComponent(production)}&withheld=${
     withheld ? 'show' : 'hide'}&v=${encodeURIComponent(version)}`);
   const hit = facetsKey ? await caches.default.match(facetsKey) : undefined;
   const facets: { counts: Record<StateName, number>; categories: Category[]; documents: Book[] } = hit ? await hit.json()
     : await countFacets(env, { cells, chars, glyphs, own, counted, stateOf, review, claims: review ? [] : await claimsRead(),
-      books: review ? null : (await bookCounts(env)).books, excludeGroup: review ? excludeGroup : null });
+      books: review ? null : (await bookCounts(env)).books,
+      corpusBooks: review ? null : await corpusBookStateCounts(env, version),
+      excludeGroup: review ? excludeGroup : null });
   timing.step(hit ? 'facets-hit' : 'facets');
   if (facetsKey && !hit) ctx.waitUntil(caches.default.put(facetsKey, Response.json(facets, { headers: { 'cache-control': `public, max-age=${FACETS_TTL}` } })));
 
@@ -954,11 +956,11 @@ async function doubtedCounts(env: Env, ctx: ExecutionContext, origin: string): P
 // glyphs nothing has decided, as pending, under the grapheme its family files it under. Browsing, a
 // crop a grapheme claim reads as another grapheme counts with its character under that grapheme's
 // family, as the family's gallery lists it (`filedClaims`); a round deals by character, and counts so.
-async function countFacets(env: Env, { cells, chars, glyphs, own, counted, stateOf, review, claims, books, excludeGroup = null }: {
+async function countFacets(env: Env, { cells, chars, glyphs, own, counted, stateOf, review, claims, books, corpusBooks = null, excludeGroup = null }: {
   cells: Awaited<ReturnType<typeof collectedCounts>>['cells']; chars: Awaited<ReturnType<typeof collectedCounts>>['chars'];
   glyphs: Awaited<ReturnType<typeof corpusCounts>> | null; own: (Row & { id: number; kind: number })[]; counted: Filter;
   stateOf: Map<number, StateName>; review: boolean; claims: FiledAt[];
-  books: Map<number, [number, number]> | null; excludeGroup?: string | null }) {
+  books: Map<number, [number, number]> | null; corpusBooks?: CorpusBookState[] | null; excludeGroup?: string | null }) {
   const counts = Object.fromEntries(STATE_NAMES.map(s => [s, 0])) as Record<StateName, number>;
   const categories = new Map<string, Category>(), documents = new Map<number, Book>();
   const info = (char: number) => chars.get(char) ?? glyphs?.chars.get(char) ?? null;
@@ -1026,12 +1028,30 @@ async function countFacets(env: Env, { cells, chars, glyphs, own, counted, state
     count(found.text, found.grapheme, state, -1);
     count(found.text, r.head, state, 1);
   }
-  // Every book is listed: one of corpus glyphs counts those, which the publication counts by book alone,
-  // so they add to its total and to no state. Under a choice of material the count is not known by
-  // book, and the books of corpus glyphs are left out.
-  if (books && counted.productions === null) for (const [book, [, corpus]] of books) if (corpus > 0) {
-    const entry = documents.get(book) ?? { id: '', title: null, ...empty() };
-    entry.total += corpus; documents.set(book, entry);
+  // Every book is listed: corpus glyphs add to their book's total and per-state review counts
+  // when `books.json.gz` carries `corpus_states` (falling back to total-only on older publications).
+  // Under a choice of material the count is not known by book, and the books of corpus glyphs are left out.
+  if (counted.productions === null) {
+    if (corpusBooks) {
+      const byBookState = new Map<string, { book: number; state: StateName; n: number }>();
+      for (const row of corpusBooks) {
+        if (!counted.withheld && row.quiz !== 1) continue;
+        const state = stateOf.get(row.state) ?? 'pending';
+        const key = `${row.book}:${state}`;
+        const prev = byBookState.get(key);
+        if (prev) prev.n += row.n; else byBookState.set(key, { book: row.book, state, n: row.n });
+      }
+      for (const { book, state, n } of byBookState.values()) {
+        if (n <= 0) continue;
+        const entry = documents.get(book) ?? { id: '', title: null, ...empty() };
+        entry.total += n; entry[state] += n; documents.set(book, entry);
+      }
+    } else if (books) {
+      for (const [book, [, corpus]] of books) if (corpus > 0) {
+        const entry = documents.get(book) ?? { id: '', title: null, ...empty() };
+        entry.total += corpus; documents.set(book, entry);
+      }
+    }
   }
   for (const [at, entry] of categories) if (entry.total <= 0) categories.delete(at);
   if (documents.size) for (const row of (await env.ATLAS.prepare(booksQuery()).bind(JSON.stringify([...documents.keys()]))

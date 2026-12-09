@@ -274,8 +274,12 @@ describe('the browse page', () => {
     expect(body.categories.slice(0, 3).map((c: any) => [c.label, c.grapheme, c.total])).toEqual([['は', 'U+306F', 5], ['所', 'U+6240', 5], ['ハ', 'U+306F', 2]]);
     expect(body.categories.slice(3).map((c: any) => [c.label, c.grapheme, c.total]).sort()).toEqual([['処', 'U+51E6', 1], ['𛂞', 'U+306F', 1]]);
     expect(body.categories[0]).toEqual({ label: 'は', grapheme: 'U+306F', total: 5, pending: 4, seen: 0, checked: 1, flagged: 0, hard: 0, skipped: 0 });
-    // Every book is listed, the one of corpus glyphs by how many it holds, which count toward no state.
-    expect(body.documents.map((d: any) => [d.id, d.title, d.total, d.pending])).toEqual([['hk:a', 'Book A', 10, 6], ['codh:c', 'Corpus C', 10, 0], ['hk:b', 'Book B', 5, 4]]);
+    // Every book is listed with per-state review counts, including corpus-glyph books.
+    expect(body.documents.map((d: any) => [d.id, d.title, d.total, d.pending, d.checked])).toEqual([
+      ['hk:a', 'Book A', 10, 6, 1],
+      ['codh:c', 'Corpus C', 10, 9, 1],
+      ['hk:b', 'Book B', 5, 4, 1],
+    ]);
     expect(body.withheld_count).toBe(3);
     expect(body.review_epoch).toBe(3);
     // Asked for its rows alone, a page keeps the counts by state and leaves out those by character and work.
@@ -594,6 +598,23 @@ describe('the browse page', () => {
     expect(body.categories.find((c: any) => c.label === 'は')).toMatchObject({ total: 5, pending: 3, checked: 2 });
     expect(body.categories.find((c: any) => c.label === '処').total).toBe(2);
     expect((await get(env, '/atlas?character=処&limit=10')).total).toBe(2);
+  });
+
+  it('folds live corpus-glyph review deltas into per-book review counts before the next publication', async () => {
+    const { env, db } = await setup();
+    // Move all 9 pending corpus glyphs of Corpus C (book=3, kind=1) to checked via tally deltas.
+    db.exec(`INSERT INTO tally VALUES(1,1,1,-1,3,2,0,0,1,-1,-9),(1,1,1,-1,3,2,0,1,1,-1,9)`);
+    const body = await get(env, '/atlas?limit=0');
+    const corpusBook = body.documents.find((d: any) => d.id === 'codh:c');
+    expect(corpusBook).toMatchObject({ id: 'codh:c', total: 10, pending: 0, checked: 10, seen: 0, flagged: 0, hard: 0, skipped: 0 });
+  });
+
+  it('falls back to total-only for corpus books when books.json.gz predates corpus_states', async () => {
+    const { env, objects, pub } = await setup();
+    objects.set(`v3/pub/${pub}/books.json.gz`, gz({ pub, books: { 1: [12, 0], 2: [6, 0], 3: [0, 10] } }));
+    const body = await get(env, '/atlas?limit=0');
+    const corpusBook = body.documents.find((d: any) => d.id === 'codh:c');
+    expect(corpusBook).toMatchObject({ id: 'codh:c', total: 10, pending: 0, checked: 0 });
   });
 });
 

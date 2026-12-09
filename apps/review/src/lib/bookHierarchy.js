@@ -376,14 +376,13 @@ export function bookFilterKey(book, uniquePrefixes = null) {
 /**
  * How far review of one work has come, from the per-state counts a gallery summary gives each work:
  * crops reviewed (confirmed, reported or marked hard) and crops still left (pending, seen or skipped).
- * Corpus glyphs add to a work's total but to no state, so they count as neither.
  */
 export function workProgress(item) {
   const n = key => Number(item?.[key] ?? 0)
   return { reviewed: n('checked') + n('flagged') + n('hard'), left: n('pending') + n('seen') + n('skipped') }
 }
 
-/** Whether every collected crop of a work has been reviewed. */
+/** Whether every crop of a work has been reviewed. */
 export function workReviewed(item) {
   const { reviewed, left } = workProgress(item)
   return reviewed > 0 && left === 0

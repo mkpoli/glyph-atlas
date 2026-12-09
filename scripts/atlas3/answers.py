@@ -203,6 +203,12 @@ def books(atlas):
         "SELECT book, sum(kind = 0), sum(kind = 1) FROM crops WHERE kind < 2 GROUP BY book ORDER BY book")}
 
 
+def corpus_book_states(atlas):
+    """Per-book review-state counts of corpus glyphs (`kind = 1`), by `(book, state, quiz)`."""
+    return [list(row) for row in atlas.execute(
+        "SELECT book, state, quiz, count(*) FROM crops WHERE kind = 1 GROUP BY 1, 2, 3 ORDER BY 1, 2, 3")]
+
+
 def _hutime_query(conversion):
     if not conversion:
         return None
@@ -550,6 +556,7 @@ def written(atlas, folder, pub, read):
     book_counts = books(atlas)
     top.append(write(folder / "books.json.gz", {
         "pub": pub, "cell": ["collected", "corpus"], "books": book_counts,
+        "corpus_states": corpus_book_states(atlas),
         "catalog": book_catalog(atlas, book_counts),
     }))
     # The site's values the status pages show: the collection's progress and the corpus summary.
