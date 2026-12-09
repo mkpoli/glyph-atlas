@@ -177,3 +177,61 @@ def test_a_blank_headword_keeps_its_place_in_the_distance():
     slots = [Slot("甲", 2, 1), Slot(None, 2, 2), Slot("乙", 2, 3), Slot("丙", 2, 4), Slot("丁", 2, 5), Slot("戊", 2, 6)]
     column = np.array([[0.60], [np.nan], [0.30], [0.30], [0.30], [0.55]])
     assert tape.unrivalled(slots, column, 0, 0, 0.1, 4)
+
+
+def test_unmated_off_center_gloss_box_is_not_promoted_to_headword():
+    """A single tall box sitting inside one gloss sub-column is not a headword; a centered narrow one is."""
+    boxes, pitch = [], 90
+    for column in range(6):
+        left = 300 + column * 2 * pitch
+        for row in range(6, 22):
+            for part in range(2):
+                boxes.append(Box(x=left + part * pitch - 35, y=row * 82, w=70, h=76))
+    # Wide anchor headwords so `half` locks onto the column midline (at `left + pitch/2`).
+    for column in (0, 2, 4):
+        mid = 300 + column * 2 * pitch + pitch // 2
+        boxes.append(Box(x=mid - 70, y=100, w=140, h=140))
+    # Off-center tall narrow gloss box in column 1 right sub-column (offset ≈ +0.5): must be ignored.
+    col1_mid = 300 + 1 * 2 * pitch + pitch // 2
+    boxes.append(Box(x=col1_mid + 10, y=260, w=70, h=125))
+    # Centered tall narrow headword in column 3 (offset ≈ 0.0): must be kept.
+    col3_mid = 300 + 3 * 2 * pitch + pitch // 2
+    boxes.append(Box(x=col3_mid - 35, y=260, w=70, h=125))
+    page = tape.half(boxes, 80, 95)
+    assert page is not None
+    at_260 = [b for _, _, b in page.candidates if 240 <= b.y <= 280]
+    assert len(at_260) == 1
+    assert abs((at_260[0].x + at_260[0].w / 2) - col3_mid) < 15
+
+
+def test_recover_gaps_finds_missed_headword_between_anchors():
+    """A missed headword standing between two aligned anchors is recovered by table-guided local search."""
+    image = Image.new("L", (400, 900), 245)
+    draw = ImageDraw.Draw(image)
+    # Three headwords in column 0 (midline x=200, pitch=50): top (y=100), middle missed (y=360), bottom (y=620)
+    draw.rectangle((155, 100, 245, 190), fill=15)
+    draw.rectangle((155, 360, 245, 450), fill=15)
+    draw.rectangle((155, 620, 245, 710), fill=15)
+
+    cands = [
+        (100.0, 0, Box(x=155, y=100, w=90, h=90)),
+        (620.0, 0, Box(x=155, y=620, w=90, h=90)),
+    ]
+    page = tape.Half(
+        strength=0.9, pitch=50.0, tilt=0.0, gloss=50.0, top=0.0, bottom=850.0,
+        columns=[0], middle=lambda c, y: 200.0, candidates=cands,
+    )
+    slots = [Slot("甲", 4, 1), Slot("乙", 4, 2), Slot("丙", 4, 3)]
+    pairs = {0: 0, 2: 1}
+    anchors = lambda ch: np.array([1.0, 0.0], dtype=np.float32) if ch == "乙" else np.array([0.0, 1.0], dtype=np.float32)
+
+    def features(crop: Image.Image) -> np.ndarray:
+        arr = np.asarray(crop.convert("L"), float)
+        ink_ratio = float((arr < 128).mean())
+        return np.array([1.0, 0.0], dtype=np.float32) if ink_ratio > 0.3 else np.array([0.0, 1.0], dtype=np.float32)
+
+    recovered = tape.recover_gaps(image, page, slots, pairs, anchors, features, head=90.0, row=85.0)
+    assert len(recovered) == 1
+    _, col, box = recovered[0]
+    assert col == 0
+    assert 350 <= box.y <= 370 and 80 <= box.h <= 100 and 80 <= box.w <= 100

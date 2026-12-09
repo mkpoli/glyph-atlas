@@ -7235,6 +7235,103 @@ def test_cut_glyphs_runs_cli_caches_crops_posts_selected_and_blocks_cross_room(t
     assert "error" in blocked and "not posted in this room" in blocked["error"]
 
 
+def test_language_of_does_not_misfire_japanese_on_kana_handle_in_chinese():
+    forwarded = "[群聊的聊天记录]\n> クリス: 收录一下朝鲜光文会的《新字典》和《字典释要》好了"
+    assert fish_bot.language_of(forwarded) == "zh-Hans"
+    hant_with_handle = "まくぽり剛才在字形大圖譜發佈了一批新書與校對更新，大家快去看看"
+    assert fish_bot.language_of(hant_with_handle) == "zh-Hant"
+    assert fish_bot.language_of("こんにちは") == "ja"
+    assert fish_bot.language_of("日本語のテスト") == "ja"
+def test_read_file_supports_caj_via_caj2pdf_and_djvu_via_djvutxt(tmp_path, monkeypatch):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    mxc_caj = "mxc://glyphatlas.org/paper_caj"
+    mxc_djvu = "mxc://glyphatlas.org/book_djvu"
+    store.add_event("$caj1", "!zh:example", "@u:example", 1000, "說文韻譜考.caj", "m.file", backfilled=False, media=mxc_caj)
+    store.add_event("$djvu1", "!zh:example", "@u:example", 1001, "廣韻.djvu", "m.file", backfilled=False, media=mxc_djvu)
+
+    fake_caj2pdf = tmp_path / "caj2pdf"
+    fake_caj2pdf.write_text("#!/bin/sh\n", encoding="utf-8")
+    monkeypatch.setenv("CAJ2PDF_BIN", str(fake_caj2pdf))
+
+    class FakeMatrix:
+        def download(self, uri: str) -> bytes:
+            return b"CAJ\x00dummy" if uri == mxc_caj else b"AT&TFORMdummy"
+
+    def fake_run(cmd, **kw):
+        if cmd[0] == str(fake_caj2pdf):
+            out_pdf = fish_bot.Path(cmd[cmd.index("-o") + 1])
+            out_pdf.write_bytes(b"%PDF-1.4 converted")
+            return type("P", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+        if cmd[0] == "pdfinfo":
+            return type("P", (), {"returncode": 0, "stdout": "Pages: 4\n", "stderr": ""})()
+        if cmd[0] == "pdftotext":
+            return type("P", (), {"returncode": 0, "stdout": "說文韻譜考正文內容", "stderr": ""})()
+        if cmd[0] == "djvutxt":
+            return type("P", (), {"returncode": 0, "stdout": "廣韻上平聲\n東 德紅切\n", "stderr": ""})()
+        raise AssertionError(f"unexpected cmd {cmd}")
+
+    monkeypatch.setattr(fish_bot.subprocess, "run", fake_run)
+    monkeypatch.setattr(fish_bot.shutil, "which", lambda name: f"/usr/bin/{name}" if name in ("pdftotext", "pdfinfo", "djvutxt") else None)
+
+    lookup = fish_bot.Lookup(FakeGemini(), None, store, owner="mkpoli", matrix=FakeMatrix())
+    lookup.here = "!zh:example"
+
+    res_caj = lookup.run("read_file", {"source": mxc_caj})
+    assert res_caj["format"] == "caj"
+    assert res_caj["pages"] == 4
+    assert "說文韻譜考正文內容" in res_caj["text"]
+
+    res_djvu = lookup.run("read_file", {"source": mxc_djvu, "query": "德紅切"})
+    assert res_djvu["format"] == "djvu"
+    assert res_djvu["total_matches"] == 1
+    assert res_djvu["matches"][0]["line"] == 2
+def test_codex_vision_runs_local_cli_and_blocks_cross_room(tmp_path, monkeypatch):
+    fake_codex = tmp_path / "codex"
+    fake_codex.write_text("#!/bin/sh\n", encoding="utf-8")
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    mxc = "mxc://glyphatlas.org/hard_glyph"
+    store.add_event("$img1", "!zh:example", "@u:example", 1000, "glyph.png", "m.image", backfilled=False, media=mxc)
+    png_1x1 = (
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+        b"\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc```\x00\x00\x00\x04\x00\x01"
+        b"\xf6\x178U\x00\x00\x00\x00IEND\xaeB`\x82"
+    )
+
+    class FakeMatrix:
+        def download(self, uri: str) -> bytes:
+            return png_1x1
+
+    seen: list[tuple[list[str], object]] = []
+
+    def fake_run(cmd, **kw):
+        seen.append((list(cmd), kw.get("stdin")))
+        out_path = fish_bot.Path(cmd[cmd.index("-o") + 1])
+        out_path.write_text("這個草書字形是「鬱」的省寫。", encoding="utf-8")
+        return type("P", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+    monkeypatch.setattr(fish_bot.subprocess, "run", fake_run)
+    lookup = fish_bot.Lookup(
+        FakeGemini(), None, store, owner="mkpoli", matrix=FakeMatrix(),
+        codex_vision_bin=str(fake_codex), codex_vision_model="gpt-6-astra", codex_vision_effort="high",
+    )
+    lookup.here = "!zh:example"
+    assert "codex_vision" in fish_bot.DEEPSEEK_FREE_TOOLS
+    assert any(spec["name"] == "codex_vision" for spec in lookup.specs())
+
+    res = lookup.run("codex_vision", {"sources": [mxc], "question": "辨識這個草書字形", "effort": "xhigh"})
+    assert "鬱" in res["answer"]
+    assert res["model"] == "gpt-6-astra" and res["effort"] == "xhigh"
+    assert res["images_analyzed"] == 1
+    cmd, stdin_val = seen[0]
+    assert stdin_val == fish_bot.subprocess.DEVNULL
+    assert "--sandbox" in cmd and "read-only" in cmd and "--" in cmd
+
+    lookup.here = "!other:example"
+    blocked = lookup.run("codex_vision", {"sources": [mxc], "question": "peek"})
+    assert "error" in blocked and "not posted in this room" in blocked["error"]
+
+
+
 
 
 

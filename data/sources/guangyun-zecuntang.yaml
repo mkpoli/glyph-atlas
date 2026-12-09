@@ -183,9 +183,9 @@ copies:
       - {volume: "4", label: 去聲卷第四}
       - {volume: "5", label: 入聲卷第五}
   - id: chongxiu
-    of: Wikimedia Commons 影印本
-    printing: 大宋重修廣韻（古逸叢書覆宋本，五卷）
-    title: 大宋重修廣韻（覆宋本，五卷）
+    of: 四庫全書本
+    printing: 大宋重修廣韻（四庫全書本，五卷）
+    title: 大宋重修廣韻（四庫全書本，五卷）
     kind: commons-pdf
     files:
       - 重修廣韻卷一.pdf

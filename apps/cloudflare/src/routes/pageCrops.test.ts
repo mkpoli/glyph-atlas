@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'bun:test';
 import { Database } from 'bun:sqlite';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { d1 } from '../forms.test';
 import { applyPageOrder, getPageOrder, listBookPageOrders, listPageCrops, pageCropsRoute } from './pageCrops';
+import { setStyles } from './review';
+import { publicId } from '../atlas3';
 
 function fakeD1(db: Database) {
   const prep = (sql: string, params: any[] = []) => ({
@@ -25,7 +28,7 @@ function setupEnv() {
     CREATE TABLE actor_stats(actor INTEGER PRIMARY KEY, reviews INTEGER, rounds INTEGER, at INTEGER);
   `);
   db.exec(readFileSync(join(migDir, '0034_page_crops.sql'), 'utf8'));
-  db.exec(readFileSync(join(migDir, '0035_page_order.sql'), 'utf8'));
+  db.exec(readFileSync(join(migDir, '0037_page_order.sql'), 'utf8'));
   const env = { ATLAS: fakeD1(db) } as unknown as Env;
   return { db, env };
 }
@@ -180,5 +183,35 @@ describe('pageCropsRoute', () => {
     expect(resetRes?.status).toBe(200);
     expect(await resetRes!.json()).toEqual({ custom: false, crop_ids: [], revision: 0 });
     expect(await getPageOrder(env, pageKey)).toBeNull();
+  });
+
+  it('tracks script style assignments in actor_stats and decrements when the same user clears to unassessed', async () => {
+    const db = new Database(':memory:');
+    const migDir = join(import.meta.dir, '../../migrations-atlas');
+    for (const file of readdirSync(migDir).filter(f => f.endsWith('.sql')).sort()) {
+      db.exec(readFileSync(join(migDir, file), 'utf8'));
+    }
+    const env = { ATLAS: d1(db) } as unknown as Env;
+    const cropId = (1 << 24) | 1;
+    db.exec(`
+      INSERT INTO generation(id,gen) VALUES(0,1);
+      INSERT INTO books(id,key) VALUES(1,'book1');
+      INSERT INTO pages(id,key,book,rev) VALUES(1,'p:1',1,1);
+      INSERT INTO codes(field,code,key) VALUES('style',1,'regular'),('style',2,'running');
+      INSERT INTO crops(id,kind,book,state,quiz,shuffle,revision) VALUES(${cropId},0,1,0,1,0,0);
+    `);
+    const pid = publicId(cropId);
+    const styled = await setStyles(env, { id: '11111111-1111-4111-8111-111111111111', style: 'regular', crops: [{ id: pid, revision: 0 }] }, 'user-1');
+    expect(styled.crops).toHaveLength(1);
+    expect(db.query('SELECT reviews FROM actor_stats').get()).toEqual({ reviews: 1 });
+
+    // Idempotent retry does not double-count.
+    await setStyles(env, { id: '11111111-1111-4111-8111-111111111111', style: 'regular', crops: [{ id: pid, revision: 0 }] }, 'user-1');
+    expect(db.query('SELECT reviews FROM actor_stats').get()).toEqual({ reviews: 1 });
+
+    // Clearing own style to unassessed decrements back to 0.
+    const cleared = await setStyles(env, { id: '22222222-2222-4222-8222-222222222222', style: 'unassessed', crops: [{ id: pid, revision: 1 }] }, 'user-1');
+    expect(cleared.crops).toHaveLength(1);
+    expect(db.query('SELECT reviews FROM actor_stats').get()).toEqual({ reviews: 0 });
   });
 });

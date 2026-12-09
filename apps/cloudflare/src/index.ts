@@ -227,6 +227,23 @@ const routes = {
       if(upload)return await avatar(env,upload[1],upload[2],upload[3] as AvatarExt);
       const pictured=path.match(PICTURE_PATH);
       if(pictured)return await picture(env,pictured[1]);
+      if(path==='/api/account/bootstrap'){
+        const me=await viewer(env,request);
+        if(!me)return json({favourites:[],preferences:null,standing:null,notifications:null},200,{'cache-control':'private, no-store'});
+        const named=!me.anonymous;
+        const [favs,prefs,standing,notifications]=await Promise.all([
+          favouriteIds(env,me.id),
+          named?getPreferences(env,me.id):Promise.resolve(null),
+          rankingMe(env,me.id,'all').catch(()=>null),
+          named?userNotifications(env,me.id).catch(()=>null):Promise.resolve(null),
+        ]);
+        return json({
+          favourites:favs.ids,
+          preferences:prefs,
+          standing:prefs&&!prefs.gamification_ui?null:standing,
+          notifications,
+        },200,{'cache-control':'private, no-store'});
+      }
       if(path==='/api/account/connections'){const me=await viewer(env,request,true);if(!me)throw new Problem(401,'Sign in to see your account.');return json(await connections(env,me.id))}
       if(path==='/api/account/preferences'){const me=await viewer(env,request,true);if(!me||me.anonymous)throw new Problem(401,'Sign in to see your preferences.');return json(await getPreferences(env,me.id),200,{'cache-control':'private, no-store'})}
       if(path==='/api/favourites'||path==='/api/favourites/crops'){
