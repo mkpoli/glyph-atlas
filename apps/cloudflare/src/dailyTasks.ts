@@ -385,3 +385,88 @@ export async function freezeToday(env: Env, userId: string, nowMs = Date.now()):
 
   return await userDailyTasks(env, userId, nowMs);
 }
+
+const STREAK_SCAN_DAYS = 90;
+
+/**
+ * Compute current consecutive active day streaks across all contribution kinds for every user
+ * with activity in the last 90 days, respecting each user's saved IANA timezone and streak freezes.
+ * Called by the hourly standings refresh (`routes/ranking.ts`).
+ */
+export async function computeStreaksByUser(env: Env, nowMs = Date.now()): Promise<Map<string, number>> {
+  const sinceMs = nowMs - STREAK_SCAN_DAYS * DAY_MS;
+  const sinceIso = new Date(sinceMs).toISOString();
+
+  const [subsRes, formsRes, claimsRes, rulingsRes, cropsRes, docsRes] = await Promise.all([
+    env.ATLAS.prepare(
+      'SELECT a.user, s.at FROM submissions s JOIN actors a ON a.id=s.actor WHERE s.at>=? AND s.undone=0 AND a.user IS NOT NULL',
+    ).bind(sinceMs).all<{ user: string; at: number }>(),
+    env.ATLAS.prepare(
+      'SELECT a.user, f.at FROM form_decisions f JOIN actors a ON a.key=f.actor WHERE f.at>=? AND a.user IS NOT NULL',
+    ).bind(sinceIso).all<{ user: string; at: string }>(),
+    env.ATLAS.prepare(
+      `SELECT a.user, x.asserted_at AS at FROM assertions x JOIN actors a ON a.key=x.asserted_by
+       WHERE x.asserted_at>=? AND x.submission IS NOT NULL AND x.legacy IS NULL AND x.predicate<>'represented_by'
+         AND a.user IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM assertion_actions r WHERE r.assertion=x.id AND r.action='retract')`,
+    ).bind(sinceIso).all<{ user: string; at: string }>(),
+    env.ATLAS.prepare(
+      `SELECT a.user, x.at FROM assertion_actions x JOIN actors a ON a.key=x.actor
+       WHERE x.at>=? AND x.action IN ('accept','reject','adjudicate') AND a.user IS NOT NULL`,
+    ).bind(sinceIso).all<{ user: string; at: string }>(),
+    env.ATLAS.prepare(
+      'SELECT user, created_at AS at FROM page_crops WHERE created_at>=? AND active=1 AND user IS NOT NULL',
+    ).bind(sinceMs).all<{ user: string; at: number }>(),
+    env.ATLAS.prepare(
+      `SELECT submitted_by AS user, created_at AS at FROM roadmap_submissions
+       WHERE created_at>=? AND submitted_by IS NOT NULL AND status<>'rejected'`,
+    ).bind(sinceIso).all<{ user: string; at: string }>(),
+  ]);
+
+  const timesByUser = new Map<string, number[]>();
+  const push = (user: string, ms: number) => {
+    if (!user || Number.isNaN(ms)) return;
+    let list = timesByUser.get(user);
+    if (!list) { list = []; timesByUser.set(user, list); }
+    list.push(ms);
+  };
+  for (const r of [...subsRes.results, ...cropsRes.results]) push(r.user, r.at);
+  for (const r of [...formsRes.results, ...claimsRes.results, ...rulingsRes.results, ...docsRes.results]) {
+    push(r.user, Date.parse(r.at));
+  }
+
+  const out = new Map<string, number>();
+  const users = [...timesByUser.keys()];
+  if (!users.length) return out;
+
+  const tzByUser = new Map<string, string>();
+  const frozenByUser = new Map<string, Set<string>>();
+  if (env.ACCOUNTS) {
+    for (let i = 0; i < users.length; i += IN_LIST) {
+      const part = users.slice(i, i + IN_LIST);
+      const placeholders = marks(part.length);
+      const [prefRes, freezeRes] = await Promise.all([
+        env.ACCOUNTS.prepare(`SELECT user,timezone FROM user_preferences WHERE user IN (${placeholders})`)
+          .bind(...part).all<{ user: string; timezone: string }>(),
+        env.ACCOUNTS.prepare(`SELECT user,frozen_dates FROM streak_freezes WHERE user IN (${placeholders})`)
+          .bind(...part).all<{ user: string; frozen_dates: string }>(),
+      ]);
+      for (const row of prefRes.results) tzByUser.set(row.user, row.timezone || 'UTC');
+      for (const row of freezeRes.results) frozenByUser.set(row.user, new Set(parseFrozenDates(row.frozen_dates)));
+    }
+  }
+
+  for (const [user, timestamps] of timesByUser) {
+    const tz = tzByUser.get(user) ?? 'UTC';
+    const today = localDateKey(nowMs, tz);
+    if (!today) continue;
+    const activeDates = new Set<string>();
+    for (const ms of timestamps) {
+      const day = localDateKey(ms, tz);
+      if (day) activeDates.add(day);
+    }
+    const run = computeRun(activeDates, today, frozenByUser.get(user) ?? new Set());
+    if (run > 0) out.set(user, run);
+  }
+  return out;
+}

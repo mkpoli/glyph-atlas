@@ -394,11 +394,43 @@ describe('the ranking', () => {
     expect((await rankingRows(env, 'all')).map(r => [r.place, r.name, r.total])).toEqual([[1, 'anon-00aa11', 3], [2, null, 1]]);
     expect(await rankingMe(env, 'u1', 'all')).toEqual({
       kind: 'all', place: 1, total: 6,
-      reviews: 4, written_forms: 0, form_decisions: 1, claims: 1, rulings: 0, documents: 0, all_total: 6,
+      reviews: 4, written_forms: 0, form_decisions: 1, claims: 1, rulings: 0, documents: 0, streak: 0, all_total: 6,
       hidden: true,
     });
     expect(await rankingMe(env, 'u1', 'written_forms')).toMatchObject({ kind: 'written_forms', place: null, total: 0, hidden: true });
     expect(await rankingMe(env, 'u2', 'all')).toMatchObject({ kind: 'all', place: 2, total: 3, hidden: false });
+  });
+  it('materializes daily streaks, ranks by streak, and exposes streak badges on other ranking tabs', async () => {
+    const { atlas, accounts, env } = setup();
+    const at = (iso: string) => Date.parse(iso);
+    // u1 active on Dec 7, 8, 9 (3-day streak); u2 active on Dec 8, 9 (2-day streak, plus Dec 6 bridged by Dec 7 freeze -> 4 days? No, Dec 6 + frozen Dec 7 + Dec 8 + Dec 9 = 3 active days).
+    atlas.exec(`
+      INSERT INTO submissions(id,key,actor,request,response,at,undone) VALUES
+        (201,'u1:d7',1,'{}','{}',${at('2026-12-07T10:00:00.000Z')},0),
+        (202,'u1:d8',1,'{}','{}',${at('2026-12-08T10:00:00.000Z')},0),
+        (203,'u1:d9',1,'{}','{}',${at('2026-12-09T10:00:00.000Z')},0),
+        (204,'u2:d8',3,'{}','{}',${at('2026-12-08T10:00:00.000Z')},0),
+        (205,'u2:d9',3,'{}','{}',${at('2026-12-09T10:00:00.000Z')},0);
+      UPDATE actor_stats SET reviews=reviews+2 WHERE actor=3;
+    `);
+    accounts.prepare(`INSERT INTO streak_freezes(user,available,best_streak,frozen_dates,last_refill_at,updated_at) VALUES(?,?,?,?,?,?)`)
+      .run('u1', 2, 3, '[]', null, '2026-12-09T10:00:00.000Z');
+    await refreshStandings(env, '2026-12-09T12:00:00.000Z');
+
+    const streakBoard = await rankingRows(env, 'streak');
+    expect(streakBoard.map(r => [r.name, r.total, r.streak])).toEqual([
+      ['Ada', 3, 3],
+      ['anon-00aa11', 2, 2],
+    ]);
+
+    // Other ranking tabs carry each contributor's active streak for the streak badge.
+    const allBoard = await rankingRows(env, 'all');
+    expect(allBoard.find(r => r.user === 'u1')?.streak).toBe(3);
+    expect(allBoard.find(r => r.user === 'u2')?.streak).toBe(2);
+    expect(allBoard.find(r => r.user === null)?.streak).toBeUndefined();
+
+    expect(await rankingMe(env, 'u1', 'streak')).toMatchObject({ kind: 'streak', place: 1, total: 3, streak: 3 });
+    expect(await rankingMe(env, 'u2', 'streak')).toMatchObject({ kind: 'streak', place: 2, total: 2, streak: 2 });
   });
 });
 

@@ -1845,5 +1845,8 @@
   "rareLink.aria": "{char}을(를) 珍字集覽에 登錄",
   "rareLink.text": "珍字集覽에 登錄 ↗",
   "ziLink.aria": "zi.tools에서 {char} 찾기",
-  "ziLink.text": "zi.tools ↗"
+  "ziLink.text": "zi.tools ↗",
+  "ranking.kind.streak": "連續 活動",
+  "ranking.streak.one": "連續 {count}日",
+  "ranking.streak.other": "連續 {count}日"
 }

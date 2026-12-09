@@ -1848,5 +1848,8 @@
   "rareLink.aria": "將{char}收錄至珍字集覽",
   "rareLink.text": "收錄至珍字集覽 ↗",
   "ziLink.aria": "在zi.tools查詢{char}",
-  "ziLink.text": "zi.tools ↗"
+  "ziLink.text": "zi.tools ↗",
+  "ranking.kind.streak": "連續天數",
+  "ranking.streak.one": "連續{count}天",
+  "ranking.streak.other": "連續{count}天"
 }

@@ -1845,5 +1845,8 @@
   "rareLink.aria": "{char}을(를) 진자집람에 등록",
   "rareLink.text": "진자집람에 등록 ↗",
   "ziLink.aria": "zi.tools에서 {char} 찾아보기",
-  "ziLink.text": "zi.tools ↗"
+  "ziLink.text": "zi.tools ↗",
+  "ranking.kind.streak": "연속 활동",
+  "ranking.streak.one": "연속 {count}일",
+  "ranking.streak.other": "연속 {count}일"
 }

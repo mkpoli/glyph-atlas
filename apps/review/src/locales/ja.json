@@ -1845,5 +1845,8 @@
   "rareLink.aria": "{char}を珍字集覧に登録",
   "rareLink.text": "珍字集覧に登録↗",
   "ziLink.aria": "zi.toolsで{char}を検索",
-  "ziLink.text": "zi.tools↗"
+  "ziLink.text": "zi.tools↗",
+  "ranking.kind.streak": "連続日数",
+  "ranking.streak.one": "連続{count}日",
+  "ranking.streak.other": "連続{count}日"
 }

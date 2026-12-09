@@ -1832,5 +1832,8 @@
   "rareLink.aria": "添{char}𠓨珍字集覽",
   "rareLink.text": "添𠓨珍字集覽 ↗",
   "ziLink.aria": "查{char}𨕭zi.tools",
-  "ziLink.text": "zi.tools ↗"
+  "ziLink.text": "zi.tools ↗",
+  "ranking.kind.streak": "𠁻𣈜連接",
+  "ranking.streak.one": "{count}𣈜連接",
+  "ranking.streak.other": "{count}𣈜連接"
 }

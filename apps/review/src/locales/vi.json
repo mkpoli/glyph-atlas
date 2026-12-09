@@ -1831,5 +1831,8 @@
   "rareLink.aria": "Thêm {char} vào Trân tự tập lãm",
   "rareLink.text": "Thêm vào Trân tự tập lãm ↗",
   "ziLink.aria": "Tra {char} trên zi.tools",
-  "ziLink.text": "zi.tools ↗"
+  "ziLink.text": "zi.tools ↗",
+  "ranking.kind.streak": "Chuỗi ngày",
+  "ranking.streak.one": "{count} ngày liên tiếp",
+  "ranking.streak.other": "{count} ngày liên tiếp"
 }
