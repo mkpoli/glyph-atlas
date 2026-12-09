@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { STAGES, tally, detailedTally, editionStats, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByVotes, filterStagesByStatus } from './roadmap.js'
+import { STAGES, tally, detailedTally, editionStats, editionVolumes, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByVotes, filterStagesByStatus } from './roadmap.js'
 
 describe('roadmap stats', () => {
   test('Zihui Bu credits the linked Peking University copy and retains published counts', () => {
@@ -311,5 +311,26 @@ describe('roadmap stats', () => {
     expect(openWorks.every(w => w.editions.length === 0)).toBe(true)
 
     expect(filterStagesByStatus(STAGES, null)).toBe(STAGES)
+  })
+
+  test('editionVolumes filters by source prefix, sorts naturally, and disambiguates duplicate labels', () => {
+    const books = [
+      { id: 'yupian-yuan:10', title: '大廣益會玉篇卷第十（元延祐二年圓沙書院刻本）', page_count: 5, box_count: 209 },
+      { id: 'yupian-yuan:2', title: '大廣益會玉篇卷第二（元延祐二年圓沙書院刻本）', page_count: 18, box_count: 278 },
+      { id: 'yupian-yuan:1', title: '大廣益會玉篇卷第一（元延祐二年圓沙書院刻本）', page_count: 3, box_count: 138 },
+      { id: 'yupian-yuan-other:1', title: 'unrelated', page_count: 1, box_count: 1 },
+    ]
+    const vols = editionVolumes(books, 'yupian-yuan', '大廣益會玉篇')
+    expect(vols.map(v => [v.id, v.label, v.pages, v.crops])).toEqual([
+      ['yupian-yuan:1', '卷第一', 3, 138],
+      ['yupian-yuan:2', '卷第二', 18, 278],
+      ['yupian-yuan:10', '卷第十', 5, 209],
+    ])
+
+    const zihui = editionVolumes([
+      { id: 'zihui-hyl:6', title: '字彙丑集（明萬曆四十三年（1615）刊本）', page_count: 35, box_count: 117 },
+      { id: 'zihui-hyl:5', title: '字彙丑集（明萬曆四十三年（1615）刊本）', page_count: 38, box_count: 100 },
+    ], 'zihui-hyl', '字彙')
+    expect(zihui.map(v => v.label)).toEqual(['丑集 (5)', '丑集 (6)'])
   })
 })

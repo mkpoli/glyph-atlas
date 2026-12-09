@@ -755,3 +755,45 @@ export function filterStagesByStatus(stages = STAGES, statusFilter = null) {
   }
   return out
 }
+
+const VOLUME_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+
+/**
+ * Filter, naturally sort, and label per-volume `/atlas/books` rows for one roadmap edition.
+ * Duplicate short labels (e.g. multi-fascicle radical sections) are disambiguated with their ID suffix.
+ */
+export function editionVolumes(books = [], source = '', workTitle = '') {
+  if (!source || !Array.isArray(books) || !books.length) return []
+  const exact = source.includes(':')
+  const prefix = `${source}:`
+  const matched = books
+    .filter(b => b?.id && (exact ? b.id === source : b.id.startsWith(prefix)))
+    .map(b => {
+      const suffix = b.id.includes(':') ? b.id.slice(b.id.indexOf(':') + 1) : b.id
+      let base = String(b.title ?? '').split('（')[0].trim()
+      if (!base.includes('(') || base === b.title) {
+        const paren = base.indexOf('(')
+        if (paren > 0) base = base.slice(0, paren).trim()
+      }
+      if (workTitle && base.startsWith(workTitle)) {
+        base = base.slice(workTitle.length).replace(/^[\s　·:：]+/, '').trim()
+      }
+      const label = base || suffix
+      return {
+        id: b.id,
+        suffix,
+        label,
+        title: b.title || b.id,
+        pages: Number(b.page_count ?? 0),
+        crops: Number(b.box_count ?? 0),
+      }
+    })
+    .sort((a, b) => VOLUME_COLLATOR.compare(a.suffix, b.suffix))
+
+  const counts = new Map()
+  for (const item of matched) counts.set(item.label, (counts.get(item.label) ?? 0) + 1)
+  return matched.map(({ suffix, label, ...rest }) => ({
+    ...rest,
+    label: (counts.get(label) ?? 0) > 1 ? `${label} (${suffix})` : label,
+  }))
+}
