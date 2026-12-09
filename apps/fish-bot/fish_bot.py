@@ -764,13 +764,18 @@ def _room_link(room_id: str) -> str:
 
 def language_of(text: str) -> str:
     """The language of a line, by its letters, among those BROKE is written in."""
-    if re.search("[\u3040-\u30ff]", text):
-        return "ja"
+    kana = len(re.findall(r"[\u3040-\u30ff]", text))
+    han = len(re.findall(f"[{HAN}]", text))
+    if kana > 0:
+        hiragana = bool(re.search(r"[\u3040-\u309f]", text))
+        # Avoid classifying Chinese messages that merely mention a katakana/hiragana handle (e.g. クリス, まくぽり) as Japanese.
+        if (hiragana or han < 6) and not (han >= 12 and kana * 5 < han):
+            return "ja"
     if re.search("[\uac00-\ud7af]", text):
         return "ko"
     if VIETNAMESE.search(text):
         return "vi"
-    if re.search(f"[{HAN}]", text):
+    if han > 0:
         return "zh-Hans" if SIMPLIFIED.search(text) else "zh-Hant"
     return "en"
 
