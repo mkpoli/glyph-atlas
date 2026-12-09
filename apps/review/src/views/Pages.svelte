@@ -109,13 +109,14 @@
   }
 
   function autoSort(direction) {
-    if (!allUnits.length) return
+    if (!allUnits.length || busy) return
     const sorted = sortUnitsByReadingOrder(allUnits, effectiveBox, direction)
     orderIds = sorted.map(u => u.id)
     orderReset = false
   }
 
   function moveInOrder(fromIndex, toIndex) {
+    if (busy) return
     const ids = allUnits.map(u => u.id)
     if (fromIndex < 0 || fromIndex >= ids.length) return
     const clamped = Math.max(0, Math.min(ids.length - 1, toIndex))
@@ -125,6 +126,7 @@
   }
 
   function resetOrder() {
+    if (busy) return
     if (orderIds !== null) {
       orderIds = null
       orderReset = false
@@ -165,7 +167,10 @@
             document_id: data.document_id ?? null,
             idempotency_key: unit.idemKey,
           })
-          if (created?.item?.id) createdIdMap.set(unit.id, created.item.id)
+          if (created?.item?.id) {
+            createdIdMap.set(unit.id, created.item.id)
+            if (orderIds) orderIds = orderIds.map(id => (id === unit.id ? created.item.id : id))
+          }
           saved++
           newBoxes = newBoxes.filter(b => b.id !== unit.id)
           if (selectedId === unit.id) selectedId = null

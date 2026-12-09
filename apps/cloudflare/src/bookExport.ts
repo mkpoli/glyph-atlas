@@ -241,7 +241,7 @@ export async function exportBook(
     listBookPageOrders(env, book.key),
   ]);
   const pageOrders = pageOrderData.orders;
-  const edge = exportEdge(url.origin, key, format, `${version}:o${pageOrderData.maxUpdatedAt}`);
+  const edge = exportEdge(url.origin, key, format, `${version}:o${pageOrders.size}:${pageOrderData.maxUpdatedAt}`);
   if (typeof caches !== 'undefined') {
     const hit = await caches.default.match(edge).catch(() => null);
     if (hit) return hit;
