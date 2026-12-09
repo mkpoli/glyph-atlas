@@ -47,6 +47,7 @@
   const activeMatrix = $derived.by(() => {
     if (!wLex || !wVis || !wStr) return []
     if (workMetric === 'structural') return wStr.structural_combined
+    if (workMetric === 'variant') return wStr.variant_sub_dist ?? wStr.structural_combined
     if (workMetric === 'order') return wStr.local_swap_rate
     if (workMetric === 'parsimony') return wStr.parsimony_dist
     if (workMetric === 'combined') return wVis.combined_dist
@@ -60,6 +61,7 @@
     if (!wLex || !wVis || !wStr) return null
     const nj = workTreeAlgo === 'nj'
     if (workMetric === 'structural') return nj ? wStr.nj_structural : wStr.upgma_structural
+    if (workMetric === 'variant') return nj ? (wStr.nj_variant ?? wStr.nj_structural) : (wStr.upgma_variant ?? wStr.upgma_structural)
     if (workMetric === 'order') return nj ? wStr.nj_order : wStr.upgma_order
     if (workMetric === 'parsimony') return nj ? wStr.nj_parsimony : wStr.upgma_parsimony
     if (workMetric === 'combined') return nj ? wVis.nj_combined : wVis.upgma_combined
@@ -352,6 +354,7 @@
             <label>Metric
               <select bind:value={workMetric} onchange={syncUrl}>
                 <option value="structural">Structural Combined (Order + Parsimony · Scan-Invariant)</option>
+                <option value="variant">Orthographic Variant Substitutions (異體字替換 · Coverage-Immune)</option>
                 <option value="order">Headword Order Inversions (字頭顛倒 · Scan-Invariant)</option>
                 <option value="parsimony">Parsimony-Informative Splits (支序共有字頭 · Scan-Invariant)</option>
                 <option value="combined">Visual Woodblock (0.7 DINOv3 + 0.3 Ink · Physical)</option>
@@ -518,6 +521,38 @@
           </div>
         </div>
 
+        {#if wStr.critical_variants?.length}
+          <div class="crit-box" style="margin-top:14px;">
+            <h3>異體字替換 (Orthographic Variant Substitutions · {formatNumber(wStr.variant_sub_count ?? 0)} families)</h3>
+            <table class="ed-table">
+              <thead><tr><th>Family</th><th>Variants by Edition (click pill → crop &amp; scan)</th></tr></thead>
+              <tbody>
+                {#each wStr.critical_variants.slice(0, 10) as cv}
+                  <tr>
+                    <td class="swap-cell"><a href={charHref(cv.head)}>{cv.head}</a></td>
+                    <td>
+                      <div class="var-forms">
+                        {#each cv.forms as f, fi}
+                          <span class="var-group">
+                            <a class="var-ch" href={charHref(f.form)}>{f.form}</a>
+                            {#each f.editions as id}
+                              {#if f.crops?.[id]}
+                                <a class="pill-tag" class:pos={fi === 0} class:neg={fi > 0} href={cropHref(f.crops[id])} title={`檢視 ${edMap[id]?.label}「${f.form}」切圖與書影`}>{shortTag(id)}</a>
+                              {:else}
+                                <span class="pill-tag" class:pos={fi === 0} class:neg={fi > 0}>{shortTag(id)}</span>
+                              {/if}
+                            {/each}
+                          </span>
+                        {/each}
+                      </div>
+                    </td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        {/if}
+
         <div class="crit-box" style="margin-top:14px;">
           <h3>歸卷差異 (Cross-Volume Headword Shifts)</h3>
           {#if wStr.vol_shifts_sample.length}
@@ -661,6 +696,22 @@
                   <td class="char-strip">{u.sample.slice(0, 12).join('')}</td>
                 </tr>
               {/each}
+              {#if data.stage1.work_analysis.unicode_refs?.length}
+                {#each data.stage1.work_analysis.unicode_refs as ref, ri}
+                  <tr class:ref-sep={ri === 0}>
+                    <th class="row-hdr ref-hdr">
+                      <span class="ref-badge">REF</span> {ref.label}
+                    </th>
+                    {#each ref.shares as share, j}
+                      <td
+                        class="cont-cell"
+                        style:background={`rgba(14, 138, 122, ${(share * 0.34).toFixed(3)})`}
+                        title={`${workMap[data.stage1.work_ids[j]]?.title} in ${ref.label}: ${(share * 100).toFixed(1)}%`}
+                      >{Math.round(share * 100)}</td>
+                    {/each}
+                  </tr>
+                {/each}
+              {/if}
             </tbody>
           </table>
         </div>
@@ -762,6 +813,22 @@
                   {/each}
                 </tr>
               {/each}
+              {#if data.stage1.work_analysis.unicode_refs?.length}
+                {#each data.stage1.work_analysis.unicode_refs as ref, ri}
+                  <tr class:ref-sep={ri === 0}>
+                    <th class="row-hdr ref-hdr">
+                      <span class="ref-badge">REF</span> {ref.label}
+                    </th>
+                    {#each ref.shares as share, j}
+                      <td
+                        class="cont-cell"
+                        style:background={`rgba(14, 138, 122, ${(share * 0.34).toFixed(3)})`}
+                        title={`${workMap[data.stage1.work_ids[j]]?.title} in ${ref.label}: ${(share * 100).toFixed(1)}%`}
+                      >{Math.round(share * 100)}</td>
+                    {/each}
+                  </tr>
+                {/each}
+              {/if}
             </tbody>
           </table>
         </div>
@@ -1111,4 +1178,11 @@
   .cov-fill.low { background: var(--uncertain); }
   .cov-pct { font-family: var(--ga-font-mono); font-size: var(--ga-text-sm); }
   .cov-warn { font-family: var(--ga-font-mono); font-size: var(--ga-text-2xs); padding: 1px 5px; border-radius: var(--ga-radius-xs); background: var(--uncertain-light); color: var(--uncertain); }
+  .var-forms { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+  .var-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+  .var-ch { font-family: var(--char-font); font-size: 16px; font-weight: 600; margin-right: 3px; }
+  .var-ch:hover { color: var(--accent); }
+  tr.ref-sep th, tr.ref-sep td { border-top: 2px solid var(--line-strong); }
+  .ref-hdr { color: var(--muted); }
+  .ref-badge { font-family: var(--ga-font-mono); font-size: var(--ga-text-2xs); padding: 1px 4px; border-radius: var(--ga-radius-xs); background: var(--surface-badge); color: var(--proposed); margin-right: 4px; }
 </style>
