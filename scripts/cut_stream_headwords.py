@@ -681,10 +681,17 @@ def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[t
                 yield leaf_no, url, None, img
 
 
-def halves(image: Image.Image, boxes: list[Box], *, gutter_x: float | None = None) -> list[tuple[str, list[Box]]]:
+def halves(
+    image: Image.Image,
+    boxes: list[Box],
+    *,
+    gutter_x: float | None = None,
+    default_split: float | None = None,
+) -> list[tuple[str, list[Box]]]:
     if image.width <= image.height:
         return [("single", boxes)]
-    split = gutter_x if gutter_x is not None and 0.25 * image.width <= gutter_x <= 0.75 * image.width else image.width / 2
+    fallback = default_split if default_split is not None else image.width / 2
+    split = gutter_x if gutter_x is not None and 0.25 * image.width <= gutter_x <= 0.75 * image.width else fallback
     return [
         ("right", [b for b in boxes if b.x + b.w / 2 > split]),
         ("left", [b for b in boxes if b.x + b.w / 2 <= split]),
@@ -1024,6 +1031,8 @@ def main() -> int:
     enlarge = int(copy["enlarge"])
     top_cut = float(copy["top_cut"]) if copy.get("top_cut") else None
     bottom_cut = float(copy["bottom_cut"]) if copy.get("bottom_cut") else None
+    left_cut = float(copy["left_cut"]) if copy.get("left_cut") else None
+    right_cut = float(copy["right_cut"]) if copy.get("right_cut") else None
     heads = copy["heads"]
     rows_grid = copy["rows"]
 
@@ -1065,8 +1074,15 @@ def main() -> int:
         if bottom_cut is not None:
             hi_y = big.height * bottom_cut
             boxes = [b for b in boxes if b.y + b.h <= hi_y]
+        if left_cut is not None:
+            lo_x = big.width * left_cut
+            boxes = [b for b in boxes if b.x >= lo_x]
+        if right_cut is not None:
+            hi_x = big.width * right_cut
+            boxes = [b for b in boxes if b.x + b.w <= hi_x]
 
-        for side, part in halves(big, boxes, gutter_x=gutter_x):
+        default_split = ((left_cut or 0.0) + (right_cut or 1.0)) * big.width / 2 if (left_cut is not None or right_cut is not None) else None
+        for side, part in halves(big, boxes, gutter_x=gutter_x, default_split=default_split):
             if args.mode == "sparse":
                 page = sparse_half(part, *copy["pitch"], min_height_ratio=float(copy.get("min_height_ratio", tape.LEAST)))
                 if page is None or not page.candidates:
