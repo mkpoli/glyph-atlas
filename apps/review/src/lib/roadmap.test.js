@@ -145,6 +145,9 @@ describe('roadmap stats', () => {
       '新修累音引證群籍玉篇',
       '大廣益會玉篇',
       '倭玉篇',
+      '改正増補新撰字林玉篇',
+      '広益字林大成',
+      '四声音訓明治字林玉篇大成',
       '類篇',
       '廣韻',
       '集韻',
@@ -161,6 +164,8 @@ describe('roadmap stats', () => {
       '鼎刻台閣攷正遵古韻律海篇大成',
       '新鍥閣老台山葉先生訂釋龍頭切韻海篇心鏡',
       '篇海類編',
+      '鐫玉堂釐正竜頭字林備攷韻海全書',
+      '全補切義玉篇廣韻',
       '直音篇',
       '併音連聲韻學集成',
       '古俗字略',
@@ -658,5 +663,21 @@ describe('roadmap stats', () => {
     expect(sorted[0].title).toBe('最新提議書二')
     expect(sorted[1].title).toBe('較早提議書一')
     expect(sorted[2].title).toBe('類聚名義抄')
+  })
+
+  test('Ming/Meiji 字林 and 玉篇 additions (#2004) are listed under dictionaries', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    for (const title of [
+      '改正増補新撰字林玉篇',
+      '広益字林大成',
+      '四声音訓明治字林玉篇大成',
+      '鐫玉堂釐正竜頭字林備攷韻海全書',
+      '全補切義玉篇廣韻',
+    ]) {
+      const work = dicts.find(w => w.title === title)
+      expect(work?.credit).toBe('千千结')
+      expect(work?.editions).toHaveLength(1)
+      expect(work?.editions[0].status).toBe('planned')
+    }
   })
 })
