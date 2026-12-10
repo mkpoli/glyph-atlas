@@ -7772,3 +7772,89 @@ def test_notice_after_chat_posts_compact_link_even_without_promised_regex_match(
     bot._notice(ROOM, "$n1", "我推荐一个工作流", after_chat=True)
     assert len(github.created) == 1
     assert [msg["body"] for _, msg, _ in matrix.sent] == ["#42: https://github.com/mkpoli/glyph-atlas/issues/42"]
+
+
+def test_show_glyph_images_filters_diversifies_and_posts_to_matrix(tmp_path, monkeypatch):
+    webp_bytes = b"RIFF\x1a\x00\x00\x00WEBPVP8 \x0e\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+    seen_urls: list[str] = []
+
+    def fake_json(url, **_):
+        seen_urls.append(url)
+        if "/layers/books?" in url:
+            return {
+                "total": 4,
+                "groups": [
+                    {
+                        "document": "guangyun-jusong",
+                        "title": "鉅宋廣韻",
+                        "items": [
+                            {"id": "c_gy1", "label": "察", "image": "/atlas/media/gy1.webp", "image_size": [120, 130],
+                             "year": 1169, "page_number": 9, "style": "formal", "state": "checked",
+                             "production": "printed/woodblock", "production_label": "Woodblock", "holder": "上海圖書館"},
+                            {"id": "c_gy2", "label": "察", "image": "/atlas/media/gy2.webp", "image_size": [120, 130],
+                             "year": 1169, "page_number": 12, "style": "formal", "state": "pending",
+                             "production": "printed/woodblock", "production_label": "Woodblock", "holder": "上海圖書館"},
+                        ],
+                    },
+                    {
+                        "document": "codh:200014740",
+                        "title": "雨月物語",
+                        "items": [
+                            {"id": "c_u1", "label": "察", "image": "/atlas/media/u1.webp", "image_size": [110, 115],
+                             "year": 1776, "page_number": 13, "style": "cursive", "state": "checked",
+                             "production": "printed/woodblock", "production_label": "Woodblock", "holder": "国文研"},
+                        ],
+                    },
+                ],
+            }
+        return {"total": 0, "items": []}
+
+    monkeypatch.setattr(fish_bot, "_site_json", fake_json)
+    monkeypatch.setattr(fish_bot, "_site_get", lambda url, **_: (200, {"content-type": "image/webp"}, webp_bytes))
+
+    bot, matrix, store = make_bot(tmp_path)
+    store.add_event("$q1", ROOM, "@alice:example", fish_bot.now_ms(), "大肥魚給我看看察字的圖", "m.text", backfilled=False)
+
+    # Hidden when allow_screenshot is False.
+    bot.lookup.allow_screenshot = False
+    assert not any(spec["name"] == "show_glyph_images" for spec in bot.lookup.specs())
+
+    # 1. Default query diversifies across books and posts images via Bot.turn().
+    def fake_act(room_name, room_topic, events, names, *, lookup=None, **kwargs):
+        assert lookup is not None and any(spec["name"] == "show_glyph_images" for spec in lookup.specs())
+        res = lookup.run("show_glyph_images", {"char": "察", "limit": 2})
+        assert res["ok"] is True
+        assert res["code_point"] == "U+5BDF"
+        assert res["character_url"] == "https://glyphatlas.org/zh-Hant/layers/characters/U%2B5BDF"
+        assert [item["id"] for item in res["posted"]] == ["c_gy1", "c_u1"]
+        return act("察字的切圖來啦～")
+
+    bot.gemini.act = fake_act
+    bot.turn(ROOM, "$q1", task="called")
+    img_msgs = [content for _, content, _ in matrix.sent if content.get("msgtype") == "m.image"]
+    assert len(img_msgs) == 2
+    assert img_msgs[0]["info"]["mimetype"] == "image/webp"
+    assert img_msgs[0]["info"]["w"] == 120 and img_msgs[0]["info"]["h"] == 130
+
+    # 2. Book filter folds Simplified "广韵" to Traditional "鉅宋廣韻", and forwards style/year filters.
+    bot.lookup.allow_screenshot = True
+    bot.lookup.pending_images.clear()
+    seen_urls.clear()
+    filtered = bot.lookup.run("show_glyph_images", {
+        "char": "U+5bdf",
+        "book": "广韵",
+        "style": "formal",
+        "from_year": 960,
+        "to_year": 1279,
+        "production": "woodblock",
+        "limit": 2,
+    })
+    assert filtered["ok"] is True
+    assert [item["id"] for item in filtered["posted"]] == ["c_gy1", "c_gy2"]
+    assert "code_point=U%2B5BDF" in seen_urls[0]
+    assert "style=formal" in seen_urls[0] and "from_year=960" in seen_urls[0] and "to_year=1279" in seen_urls[0]
+
+    # 3. Unmatched book returns ok=False with available_books hint instead of crashing.
+    bot.lookup.pending_images.clear()
+    miss = bot.lookup.run("show_glyph_images", {"char": "察", "book": "不存在的書"})
+    assert miss["ok"] is False and "鉅宋廣韻" in miss["available_books"]
