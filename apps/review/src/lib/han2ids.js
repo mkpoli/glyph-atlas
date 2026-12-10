@@ -25,7 +25,7 @@ function startWorker() {
       return
     }
     pending.delete(msg.requestId)
-    if (msg.type === 'result') item.resolve(msg.reading)
+    if (msg.type === 'result') item.resolve(msg.readings)
     else item.reject(new Error(msg.message || 'The glyph could not be read.'))
   }
   worker.onerror = event => {
@@ -69,27 +69,39 @@ async function imageToTensor(imageUrl, options) {
  * @param {{ onProgress?: (fraction: number) => void, binarize?: boolean }} [options]
  * @returns {Promise<{ ids: string, confidence: number, valid: boolean, candidates: { text: string, script?: string }[] }>}
  */
-export async function detectCropCharacter(imageUrl, { onProgress, binarize = true } = {}) {
+export async function detectCropCharacter(imageUrl, { onProgress, binarize = true, topK = 4 } = {}) {
   const input = await imageToTensor(imageUrl, { binarize })
   const active = startWorker()
   const requestId = ++sequence
   const modelBase = new URL(MODEL_BASE, location.href).href
   const wasmUrl = new URL(RUNTIME_WASM(), location.href).href
-  const reading = await new Promise((resolve, reject) => {
+  const readings = await new Promise((resolve, reject) => {
     pending.set(requestId, { resolve, reject, onProgress })
-    active.postMessage({ type: 'recognize', requestId, input: input.buffer, modelBase, wasmUrl }, [input.buffer])
+    active.postMessage({ type: 'recognize', requestId, input: input.buffer, modelBase, wasmUrl, topK }, [input.buffer])
   })
 
-  const parts = idsComponents(reading.ids)
-  let candidates = []
-  if ([...parts].length >= 2) {
-    try {
-      const found = await suggest(parts, 8)
-      const items = found?.items ?? []
-      candidates = items
-        .filter(item => item?.char && isSingle(item.char))
-        .map(item => ({ text: item.char, script: item.script || 'han' }))
-    } catch { /* IDS reading still returned even if lookup fails */ }
+  const best = readings[0] || { ids: '', confidence: 0, valid: false }
+  const seenParts = new Set()
+  const queries = []
+  for (const r of readings) {
+    const parts = idsComponents(r.ids)
+    if ([...parts].length >= 2 && !seenParts.has(parts)) {
+      seenParts.add(parts)
+      queries.push(parts)
+    }
   }
-  return { ...reading, candidates }
+
+  const seenChars = new Set()
+  const candidates = []
+  const lookups = await Promise.allSettled(queries.map(parts => suggest(parts, 6)))
+  for (const res of lookups) {
+    if (res.status !== 'fulfilled') continue
+    for (const item of res.value?.items ?? []) {
+      if (item?.char && isSingle(item.char) && !seenChars.has(item.char)) {
+        seenChars.add(item.char)
+        candidates.push({ text: item.char, script: item.script || 'han' })
+      }
+    }
+  }
+  return { ...best, readings, candidates }
 }

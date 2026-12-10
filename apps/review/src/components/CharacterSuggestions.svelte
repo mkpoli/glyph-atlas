@@ -93,8 +93,12 @@
     {#if han2ids.reading}
       <p class="han2ids-reading" role="status">
         <span class="han2ids-tag">han2ids</span>
-        <span class="han2ids-ids" lang="zh-Hani">{han2ids.reading.ids}</span>
-        <span class="han2ids-conf">{Math.round(han2ids.reading.confidence * 100)}%</span>
+        {#each (han2ids.reading.readings?.length ? han2ids.reading.readings : [han2ids.reading]) as item, i (item.ids)}
+          <span class="han2ids-item" class:primary={i === 0}>
+            <span class="han2ids-ids" lang="zh-Hani">{item.ids}</span>
+            <span class="han2ids-conf">{Math.round(item.confidence * 100)}%</span>
+          </span>
+        {/each}
       </p>
     {:else if han2ids.error}
       <p class="han2ids-error" role="alert">{han2ids.error}</p>
@@ -131,8 +135,10 @@
   .han2ids-reading,.han2ids-error{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 10px;font-size:12px;color:var(--muted)}
   .han2ids-error{color:var(--danger,#b42318)}
   .han2ids-tag{padding:1px 6px;border-radius:999px;background:var(--accent-light);color:var(--accent);font-size:11px;font-weight:600}
-  .han2ids-ids{font-size:15px;color:var(--ink)}
-  .han2ids-conf{font-variant-numeric:tabular-nums}
+  .han2ids-item{display:inline-flex;align-items:baseline;gap:4px;padding:1px 6px;border-radius:6px;background:var(--surface);border:1px solid var(--line)}
+  .han2ids-item.primary{border-color:var(--accent)}
+  .han2ids-ids{font-size:14px;color:var(--ink)}
+  .han2ids-conf{font-size:11px;font-variant-numeric:tabular-nums}
   .suggestion-choice{display:flex;flex-direction:column;align-items:center;gap:4px}
   .suggestion-options{display:flex;flex-wrap:wrap;gap:8px}
   .character-suggestions :global(.script-legend){margin-top:12px}
