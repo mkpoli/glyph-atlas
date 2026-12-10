@@ -11,6 +11,8 @@ from build_edition_stemma import (  # noqa: E402
     compute_coverage_safe_parsimony,
     compute_unicode_refs,
     compute_variant_substitutions,
+    crop_box_from_context,
+    edition_for_book_key,
     nj_tree,
     pick_chronological_outgroup,
     upgma_tree,
@@ -83,3 +85,24 @@ def test_variant_substitutions_and_rooted_trees():
     assert "children" in upgma
     nj = nj_tree(editions, res["variant_sub_dist"], outgroup="ed-1")
     assert nj["children"][0]["name"] == "ed-1"
+
+
+def test_crop_box_from_context_scales_and_validates():
+    from PIL import Image
+
+    im = Image.new("L", (500, 1000), color=255)
+    ctx = {"x": 100, "y": 0, "w": 1000, "h": 2000}
+    box = {"x": 300, "y": 400, "w": 200, "h": 200}
+    cropped = crop_box_from_context(im, ctx, box)
+    assert cropped is not None
+    assert cropped.size == (100, 100)
+    # Out-of-bounds box is rejected
+    assert crop_box_from_context(im, ctx, {"x": 0, "y": 0, "w": 50, "h": 50}) is None
+
+
+def test_edition_for_book_key_handles_colon_and_dash_volumes():
+    assert edition_for_book_key("zhengzitong-hyl:10") == "zhengzitong-hyl"
+    assert edition_for_book_key("zihui-edo:1") == "zihui-edo"
+    assert edition_for_book_key("guangyun-siku") == "guangyun-siku"
+    assert edition_for_book_key("guangyun-siku-v1") == "guangyun-siku"
+    assert edition_for_book_key("unknown-book:1") is None

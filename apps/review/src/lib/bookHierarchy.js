@@ -243,14 +243,19 @@ export function groupBookHierarchy(items, { countOf = x => x.count ?? x.total ??
         count: 0,
         pageCount: 0,
         boxCount: 0,
+        reviewed: 0,
+        left: 0,
         volumeCount: 0,
         versionMap: new Map(),
       }
       bookMap.set(bookKey, bookNode)
     }
+    const progress = workProgress(item)
     bookNode.count += count
     bookNode.pageCount += pages
     bookNode.boxCount += boxes
+    bookNode.reviewed += progress.reviewed
+    bookNode.left += progress.left
     bookNode.volumeCount += 1
 
     const vKey = parsed.versionKey || parsed.version || ''
@@ -263,6 +268,8 @@ export function groupBookHierarchy(items, { countOf = x => x.count ?? x.total ??
         count: 0,
         pageCount: 0,
         boxCount: 0,
+        reviewed: 0,
+        left: 0,
         volumes: [],
       }
       bookNode.versionMap.set(vKey, verNode)
@@ -271,6 +278,8 @@ export function groupBookHierarchy(items, { countOf = x => x.count ?? x.total ??
     verNode.count += count
     verNode.pageCount += pages
     verNode.boxCount += boxes
+    verNode.reviewed += progress.reviewed
+    verNode.left += progress.left
     verNode.volumes.push({
       id: item.id,
       label: parsed.volume || item.title || item.id,
@@ -317,6 +326,8 @@ export function groupBookHierarchy(items, { countOf = x => x.count ?? x.total ??
         count: verNode.count,
         pageCount: verNode.pageCount,
         boxCount: verNode.boxCount,
+        reviewed: verNode.reviewed,
+        left: verNode.left,
         volumes,
         filterKey: null,
       }
@@ -330,6 +341,8 @@ export function groupBookHierarchy(items, { countOf = x => x.count ?? x.total ??
       count: bookNode.count,
       pageCount: bookNode.pageCount,
       boxCount: bookNode.boxCount,
+      reviewed: bookNode.reviewed,
+      left: bookNode.left,
       volumeCount: bookNode.volumeCount,
       standalone: versions.length === 1 && versions[0].volumes.length === 1,
       versions,
@@ -378,6 +391,9 @@ export function bookFilterKey(book, uniquePrefixes = null) {
  * crops reviewed (confirmed, reported or marked hard) and crops still left (pending, seen or skipped).
  */
 export function workProgress(item) {
+  if (typeof item?.reviewed === 'number' && typeof item?.left === 'number') {
+    return { reviewed: item.reviewed, left: item.left }
+  }
   const n = key => Number(item?.[key] ?? 0)
   return { reviewed: n('checked') + n('flagged') + n('hard'), left: n('pending') + n('seen') + n('skipped') }
 }
@@ -386,6 +402,20 @@ export function workProgress(item) {
 export function workReviewed(item) {
   const { reviewed, left } = workProgress(item)
   return reviewed > 0 && left === 0
+}
+
+/** Resolve the matching book or edition node for a filter `value`, or `null`. */
+export function findWorkNode(genres, value) {
+  if (!value) return null
+  for (const genre of genres) {
+    for (const book of genre.books) {
+      if (book.filterKey === value) return book
+      for (const ver of book.versions) {
+        if (ver.filterKey === value) return ver
+      }
+    }
+  }
+  return null
 }
 
 /** The volumes before and after volume `value` within its edition, as `{ prev, next }` items or `null`s. */

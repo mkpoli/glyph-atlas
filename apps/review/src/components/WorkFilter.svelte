@@ -59,11 +59,34 @@
   const corpusHasValue = corpus => Boolean(value) && corpus.books.some(bookHasValue)
   const genreHasValue = genre => Boolean(value) && genre.books.some(bookHasValue)
   const around = $derived(hierarchy && value ? hierarchy.neighbourVolumes(allGenres, value) : { prev: null, next: null })
+  const rawProgress = item => {
+    if (!item) return { reviewed: 0, left: 0 }
+    if (hierarchy) return hierarchy.workProgress(item)
+    if (typeof item.reviewed === 'number' && typeof item.left === 'number') {
+      return { reviewed: item.reviewed, left: item.left }
+    }
+    const n = key => Number(item[key] ?? 0)
+    return { reviewed: n('checked') + n('flagged') + n('hard'), left: n('pending') + n('seen') + n('skipped') }
+  }
+  const progressInfo = item => {
+    const { reviewed, left } = rawProgress(item)
+    const total = reviewed + left
+    if (!total) return null
+    if (left === 0) return { state: 'done', reviewed, left, total, percent: 100 }
+    if (reviewed === 0) return { state: 'unstarted', reviewed, left, total, percent: 0 }
+    return { state: 'progress', reviewed, left, total, percent: Math.max(1, Math.min(99, Math.round(reviewed / total * 100))) }
+  }
+  const chosenNode = $derived(
+    works.find(work => work.id === value)
+    ?? (hierarchy && value ? hierarchy.findWorkNode(allGenres, value) : null)
+  )
+  const chosenProgress = $derived(progressInfo(chosenNode))
   // A row's hover text: its title, then how many of its crops are reviewed and how many are left.
-  const rowTitle = work => {
-    if (!hierarchy) return work.title ?? work.id
-    const { reviewed, left } = hierarchy.workProgress(work)
-    return reviewed + left ? `${work.title ?? work.id}\n${t('explore.works.progress', { reviewed: number(reviewed), left: number(left) })}` : (work.title ?? work.id)
+  const rowTitle = (item, label = item?.title ?? item?.id ?? '') => {
+    const info = progressInfo(item)
+    return info
+      ? `${label}\n${t('explore.works.progress', { reviewed: number(info.reviewed), left: number(info.left) })}`
+      : label
   }
 
   // Choosing the order in use turns it round.
@@ -137,8 +160,17 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="work-control" bind:this={root} onfocusout={left} onkeydown={e => { if (e.key === 'Escape' && open) { e.preventDefault(); close(); toggleButton?.focus() } }}>
-  <button class="work-toggle" bind:this={toggleButton} aria-expanded={open} aria-label={t('explore.works.label')} onpointerenter={preloadHierarchy} onfocus={preloadHierarchy} onclick={toggle}>
-    <span class="work-name" lang={chosen ? 'ja' : undefined}>{chosen ? (chosen.title ?? chosen.id) : t('explore.works.all')}</span><span aria-hidden="true">⌄</span>
+  <button class="work-toggle" bind:this={toggleButton} aria-expanded={open} aria-label={t('explore.works.label')}
+          title={chosen ? rowTitle(chosenNode, chosen.title ?? chosen.id) : undefined}
+          onpointerenter={preloadHierarchy} onfocus={preloadHierarchy} onclick={toggle}>
+    <span class="work-name" lang={chosen ? 'ja' : undefined}>{chosen ? (chosen.title ?? chosen.id) : t('explore.works.all')}</span>
+    {#if chosenProgress}
+      <i class="work-pill" class:done={chosenProgress.state === 'done'} class:progress={chosenProgress.state === 'progress'}
+         aria-label={chosenProgress.state === 'done' ? t('explore.works.reviewed') : t('explore.works.progress', { reviewed: number(chosenProgress.reviewed), left: number(chosenProgress.left) })}>
+        {chosenProgress.state === 'done' ? '✓' : `${chosenProgress.percent}%`}
+      </i>
+    {/if}
+    <span class="work-caret" aria-hidden="true">⌄</span>
   </button>
   {#if around.prev || around.next}
     <span class="work-step">
@@ -158,42 +190,58 @@
           <button aria-pressed={order === by} onclick={() => sort(by)}>{t(`explore.works.order.${by}`)}{#if order === by}<span>{(by === 'title') === reversed ? '↓' : '↑'}</span>{/if}</button>
         {/each}
       </div>
-      {#snippet mark(work)}
-        {#if hierarchy?.workReviewed(work)}<i class="work-done" role="img" aria-label={t('explore.works.reviewed')} title={t('explore.works.reviewed')}>✓</i>{/if}
+      {#snippet rowMeta(item, count)}
+        {@const info = progressInfo(item)}
+        {#if info}
+          {#if info.state === 'done'}
+            <i class="work-done" role="img" aria-label={t('explore.works.reviewed')} title={t('explore.works.reviewed')}>✓</i>
+          {/if}
+          <progress class="work-bar" class:done={info.state === 'done'} class:progress={info.state === 'progress'}
+                    value={info.reviewed} max={info.total} aria-hidden="true"></progress>
+          <small class="work-count" class:done={info.state === 'done'} class:progress={info.state === 'progress'}>
+            {#if info.state === 'progress' && count === info.total}
+              <b class="work-reviewed">{number(info.reviewed)}</b>/{number(info.total)}
+            {:else}
+              {number(count)}
+            {/if}
+          </small>
+        {:else}
+          <small class="work-count">{number(count)}</small>
+        {/if}
       {/snippet}
       {#snippet bookNode(book)}
         {#if book.standalone}
           {@const work = book.versions[0].volumes[0].item}
           <li><button class:chosen={work.id === value} onclick={() => choose(work)} title={rowTitle(work)}>
-            <span lang="ja">{name(work)}</span>{@render mark(work)}<small>{number(size(work))}</small>
+            <span lang="ja">{name(work)}</span>{@render rowMeta(work, size(work))}
           </button></li>
         {:else}
           <li class="work-group-item">
             <details class="work-book" open={Boolean(query) || bookHasValue(book)}>
-              <summary class="work-summary work-book-summary" class:chosen-row={book.filterKey === value} title={book.title}>
+              <summary class="work-summary work-book-summary" class:chosen-row={book.filterKey === value} title={rowTitle(book, book.title)}>
                 <span class="work-group-label" lang="ja">{book.title}</span>
                 {#if book.filterKey}
                   <button type="button" class="work-pick" class:chosen={book.filterKey === value}
                     onclick={e => { e.preventDefault(); e.stopPropagation(); choose({ id: book.filterKey, title: book.title }) }}>{t('nav.explore')}</button>
                 {/if}
-                <small>{number(book.count)}</small>
+                {@render rowMeta(book, book.count)}
               </summary>
               <div class="work-book-body">
                 {#each book.versions as ver (ver.key)}
                   {#if ver.label}
                     <details class="work-version" open={Boolean(query) || book.versions.length === 1 || versionHasValue(ver)}>
-                      <summary class="work-summary work-version-summary" class:chosen-row={ver.filterKey === value} title={ver.label}>
+                      <summary class="work-summary work-version-summary" class:chosen-row={ver.filterKey === value} title={rowTitle(ver, ver.label)}>
                         <span class="work-group-label" lang="ja">{ver.label}</span>
                         {#if ver.filterKey}
                           <button type="button" class="work-pick" class:chosen={ver.filterKey === value}
                             onclick={e => { e.preventDefault(); e.stopPropagation(); choose({ id: ver.filterKey, title: `${book.title}（${ver.label}）` }) }}>{t('nav.explore')}</button>
                         {/if}
-                        <small>{number(ver.count)}</small>
+                        {@render rowMeta(ver, ver.count)}
                       </summary>
                       <ul class="work-volumes">
                         {#each ver.volumes as vol (vol.id)}
                           <li><button class:chosen={vol.id === value} onclick={() => choose(vol.item)} title={rowTitle(vol.item)}>
-                            <span lang="ja">{vol.label}</span>{@render mark(vol.item)}<small>{number(vol.count)}</small>
+                            <span lang="ja">{vol.label}</span>{@render rowMeta(vol.item, vol.count)}
                           </button></li>
                         {/each}
                       </ul>
@@ -202,7 +250,7 @@
                     <ul class="work-volumes work-volumes-direct">
                       {#each ver.volumes as vol (vol.id)}
                         <li><button class:chosen={vol.id === value} onclick={() => choose(vol.item)} title={rowTitle(vol.item)}>
-                          <span lang="ja">{vol.label}</span>{@render mark(vol.item)}<small>{number(vol.count)}</small>
+                          <span lang="ja">{vol.label}</span>{@render rowMeta(vol.item, vol.count)}
                         </button></li>
                       {/each}
                     </ul>
@@ -259,7 +307,7 @@
         {:else if hierarchyFailed}
           {#each filtered as work (work.id)}
             <li><button class:chosen={work.id === value} onclick={() => choose(work)} title={rowTitle(work)}>
-              <span lang="ja">{name(work)}</span><small>{number(size(work))}</small>
+              <span lang="ja">{name(work)}</span>{@render rowMeta(work, size(work))}
             </button></li>
           {:else}
             <li class="work-none">{t('explore.works.none')}</li>
@@ -272,17 +320,27 @@
 
 <style>
   .work-control{position:relative;min-width:0;padding-left:25px;border-left:1px solid var(--line)}
-  .work-toggle{display:flex;align-items:center;gap:14px;max-width:260px;border:0;background:transparent;padding:8px 0;font-size:12px}
-  .work-toggle>span:last-child{color:var(--muted)}
+  .work-toggle{display:flex;align-items:center;gap:8px;max-width:320px;border:0;background:transparent;padding:8px 0;font-size:12px}
+  .work-caret{color:var(--muted);flex:none}
   .work-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .work-control:has(.work-step){display:flex;align-items:center;gap:6px}
+  .work-pill{flex:none;display:inline-flex;align-items:center;justify-content:center;min-inline-size:22px;padding:1px 6px;border-radius:999px;font-style:normal;font-size:10px;font-weight:600;line-height:1.4;font-variant-numeric:tabular-nums;background:var(--surface-badge);color:var(--ink-soft)}
+  .work-pill.progress{background:var(--accent-light);color:var(--accent)}
+  .work-pill.done{background:var(--good-light);color:light-dark(#2e6b4c,#82cda3)}
+  .work-control:has(.work-step){display:flex;align-items:center;gap:8px}
   .work-control:has(.work-step) .work-toggle{min-width:0;flex:0 1 auto}
-  .work-step{display:flex;flex:none;gap:2px}
-  .work-step button{display:grid;place-items:center;min-inline-size:24px;min-block-size:24px;padding:0;border:1px solid var(--line);border-radius:5px;background:transparent;font-size:15px;line-height:1;color:var(--ink-soft)}
-  .work-step button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
-  .work-step button:disabled{opacity:.35;cursor:default}
-  .work-done{flex:none;font-style:normal;font-size:11px;color:var(--accent)}
-  .work-menu{position:absolute;top:42px;left:0;z-index:8;width:410px;max-width:calc(100vw - 32px);padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--surface);box-shadow:0 14px 40px var(--shadow-soft)}
+  .work-step{display:inline-flex;flex:none}
+  .work-step button{display:grid;place-items:center;min-inline-size:28px;min-block-size:28px;padding:0;border:1px solid var(--line-strong);border-radius:6px 0 0 6px;background:var(--surface);font-size:16px;line-height:1;color:var(--ink)}
+  .work-step button+button{border-radius:0 6px 6px 0;margin-left:-1px}
+  .work-step button:hover:not(:disabled){position:relative;z-index:1;border-color:var(--accent);background:var(--accent-light);color:var(--accent)}
+  .work-step button:disabled{opacity:.38;border-color:var(--line);background:var(--surface-disabled);color:var(--muted);cursor:default}
+  .work-done{flex:none;font-style:normal;font-size:11px;font-weight:700;line-height:1;color:light-dark(#2e6b4c,#82cda3)}
+  .work-bar{appearance:none;border:0 solid;overflow:clip;flex:none;inline-size:36px;block-size:5px;border-radius:999px;background:light-dark(rgb(0 0 0 / 10%),rgb(255 255 255 / 14%));--work-bar-fill:var(--muted)}
+  .work-bar.progress{--work-bar-fill:var(--accent)}
+  .work-bar.done{--work-bar-fill:var(--good)}
+  .work-bar::-webkit-progress-bar{background:transparent}
+  .work-bar::-webkit-progress-value{background:var(--work-bar-fill);border-radius:999px}
+  .work-bar::-moz-progress-bar{background:var(--work-bar-fill);border-radius:999px}
+  .work-menu{position:absolute;top:42px;left:0;z-index:8;width:460px;max-width:calc(100vw - 32px);padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--surface);box-shadow:0 14px 40px var(--shadow-soft)}
   .work-find{position:relative}
   .work-menu input{width:100%;font-size:13px;padding:9px 34px 9px 10px}
   .work-menu .work-clear{position:absolute;top:50%;right:4px;transform:translateY(-50%);display:grid;place-items:center;width:26px;height:26px;padding:0;font-size:16px;line-height:1;color:var(--muted)}
@@ -290,10 +348,19 @@
   .work-menu .work-order button{width:auto;gap:4px;padding:4px 8px;font-size:11px;color:var(--muted)}
   .work-menu .work-order button[aria-pressed="true"]{background:var(--accent-light);color:var(--accent)}
   .work-list{list-style:none;margin:8px 0 0;padding:0;max-height:400px;overflow:auto}
-  .work-menu button{display:flex;align-items:baseline;gap:12px;width:100%;border:0;border-radius:5px;background:transparent;padding:7px 10px;text-align:left;font-size:13px}
+  .work-menu button{display:flex;align-items:center;gap:8px;width:100%;border:0;border-radius:5px;background:transparent;padding:7px 10px;text-align:left;font-size:13px}
   .work-menu button:hover,.work-menu button.chosen{background:var(--accent-light);color:var(--accent)}
   .work-menu li button span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .work-menu small{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;flex-shrink:0}
+  .work-menu small{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;flex-shrink:0;text-align:right}
+  .work-count{min-inline-size:64px}
+  .work-count.done{color:light-dark(#2e6b4c,#82cda3);font-weight:500}
+  .work-reviewed{font-weight:500;color:var(--accent)}
+  @media(forced-colors:active){
+    .work-bar{border:1px solid CanvasText;background:Canvas}
+    .work-bar::-webkit-progress-value{background:Highlight}
+    .work-bar::-moz-progress-bar{background:Highlight}
+    .work-pill{border:1px solid CanvasText}
+  }
   .work-genre-item{margin-top:4px;padding-top:4px;border-top:1px solid var(--line)}
   .work-genre-books{list-style:none;margin:0;padding:2px 0 2px 10px}
   .work-summary{list-style:none;display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:5px;cursor:pointer;font-size:13px;user-select:none}

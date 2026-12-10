@@ -7534,3 +7534,397 @@ def test_translate_http_server_end_to_end():
 
 
 
+def test_image_dimensions_and_thumbnail_skips_oversized_pixel_box(monkeypatch):
+    import struct
+
+    def make_png_header(w: int, h: int) -> bytes:
+        return b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", w, h) + b"\x08\x02\x00\x00\x00"
+
+    assert fish_bot._image_dimensions(make_png_header(1200, 9500)) == (1200, 9500)
+    assert fish_bot._image_dimensions(make_png_header(800, 600)) == (800, 600)
+
+    tall_png = make_png_header(1200, 9500)
+    scaled_png = make_png_header(100, 600)
+    calls: list[str] = []
+
+    class FakeResp:
+        def __init__(self, payload: bytes) -> None:
+            self._payload = payload
+
+        def read(self, _n: int = -1) -> bytes:
+            return self._payload
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    def fake_urlopen(req, timeout=None):
+        calls.append(req.full_url)
+        return FakeResp(tall_png if "width=1280" in req.full_url else scaled_png)
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", fake_urlopen)
+    matrix = fish_bot.Matrix("https://matrix.example", "tok")
+    got = matrix.thumbnail("mxc://matrix.example/tall123")
+    assert got == scaled_png
+    assert len(calls) == 2
+
+
+def test_han2ids_read_and_bridge_latest_checkpoint(tmp_path, monkeypatch):
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import han2ids_bridge
+
+    # Auto-picks highest final version, skipping intermediate -epoch checkpoints.
+    (tmp_path / "han2ids-v0.11-zitools.pt").write_bytes(b"a")
+    (tmp_path / "han2ids-v0.13-zitools-epoch1.pt").write_bytes(b"b")
+    (tmp_path / "han2ids-v0.13-zitools.pt").write_bytes(b"c")
+    assert han2ids_bridge.find_latest_checkpoint(tmp_path).name == "han2ids-v0.13-zitools.pt"
+
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    mxc = "mxc://glyphatlas.org/glyph1"
+    store.add_event("$g1", "!zh:example", "@user:example", 1000, "glyph.png", "m.image", backfilled=False, media=mxc)
+    png_bytes = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+
+    class FakeMatrix:
+        def download(self, uri, limit=0):
+            assert uri == mxc
+            return png_bytes
+
+    captured: list[tuple[str, dict]] = []
+
+    class FakeResp:
+        def read(self, _n=-1):
+            return json.dumps({
+                "ok": True,
+                "checkpoint": "han2ids-v0.13-zitools.pt",
+                "readings": [{"ids": "⿰木功", "confidence": 0.96, "variant": "em", "valid": True}],
+            }).encode("utf-8")
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    def fake_urlopen(req, timeout=None):
+        captured.append((req.full_url, json.loads(req.data.decode("utf-8"))))
+        return FakeResp()
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", fake_urlopen)
+    lookup = fish_bot.Lookup(
+        FakeGemini(), None, store, owner="mkpoli",
+        matrix=FakeMatrix(), han2ids_url="http://100.64.0.1:8792", han2ids_token="tok",
+    )
+    lookup.here = "!zh:example"
+    assert any(spec["name"] == "han2ids_read" for spec in lookup.specs())
+    res = lookup.run("han2ids_read", {"source": mxc, "top_k": 3})
+    assert res["checkpoint"] == "han2ids-v0.13-zitools.pt"
+    assert res["readings"][0]["ids"] == "⿰木功"
+    assert captured[0][0] == "http://100.64.0.1:8792/read"
+    assert captured[0][1]["top_k"] == 3
+
+    # Cross-room mxc guard rejects images from another room.
+    lookup.here = "!other:example"
+    blocked = lookup.run("han2ids_read", {"source": mxc})
+    assert "error" in blocked and "not posted in this room" in blocked["error"]
+
+    # Config.load parses [han2ids] section without NameError/UnboundLocalError.
+    tok_file = tmp_path / "tok"
+    tok_file.write_text("secret-tok\n", encoding="utf-8")
+    cfg_file = tmp_path / "config.toml"
+    cfg_file.write_text(
+        f'[matrix]\nhomeserver = "https://m.example"\nuser_id = "@bot:example"\ntoken_file = "{tok_file}"\n'
+        f'[gemini]\nkey_file = "{tok_file}"\n'
+        f'[github]\nrepo = "mkpoli/glyph-atlas"\ntoken_file = "{tok_file}"\n'
+        f'[han2ids]\nurl = "http://100.64.0.1:8792"\ntoken_file = "{tok_file}"\ntop_k = 7\n',
+        encoding="utf-8",
+    )
+    loaded = fish_bot.Config.load(cfg_file)
+    assert loaded.han2ids_url == "http://100.64.0.1:8792"
+    assert loaded.han2ids_token_file == tok_file
+    assert loaded.han2ids_top_k == 7
+
+
+def test_to_desk_after_chat_posts_compact_link_without_repeating_prose(tmp_path):
+    open_issues = [fish_bot.IssueRef(2014, "Add Jinshi Yunfu editions", ("roadmap",), "https://github.com/mkpoli/glyph-atlas/issues/2014")]
+    # 1. Comment on existing issue after chat already replied -> compact link only.
+    comment_dec = fish_bot.Decision(
+        open=False, confidence=0.95, title="", body="", labels=(),
+        reply="好嘞，已经在 #2014 里补上说明了，四本都上传了！",
+        reason="User uploaded PDFs", duplicate_of=2014,
+        comment="User confirmed all 4 PDFs were uploaded via web form.",
+    )
+    github = FakeGitHub(issues=open_issues)
+    bot, matrix, store = make_bot(tmp_path / "comment", decision_value=comment_dec, github=github)
+    store.set_room(ROOM, "中文", "")
+    store.add_event("$c1", ROOM, "@alice:example", fish_bot.now_ms(), "肥鱼，在 issue 里说明一下", "m.text", backfilled=False)
+    bot._last_say[ROOM] = "好嘞千千结老师，我已经在 #2014 里补上说明了～"
+    bot._to_desk(ROOM, "$c1", "在 issue 里说明一下", "@alice:example")
+    assert len(github.commented) == 1
+    sent_bodies = [msg["body"] for _, msg, _ in matrix.sent]
+    assert sent_bodies == ["#2014: https://github.com/mkpoli/glyph-atlas/issues/2014#issuecomment-1"]
+
+    # 2. Opening a new issue after chat already replied -> compact link only.
+    open_dec = decision(title="Add new book", body="Details", reply="我给开了个新 issue，书名都写进去了！")
+    github2 = FakeGitHub()
+    bot2, matrix2, store2 = make_bot(tmp_path / "open", decision_value=open_dec, github=github2)
+    store2.set_room(ROOM, "中文", "")
+    store2.add_event("$o1", ROOM, "@alice:example", fish_bot.now_ms(), "肥鱼，开个 issue", "m.text", backfilled=False)
+    bot2._last_say[ROOM] = "收到～我这就帮您开条新 issue～"
+    bot2._to_desk(ROOM, "$o1", "开个 issue", "@alice:example")
+    assert len(github2.created) == 1
+    sent_bodies2 = [msg["body"] for _, msg, _ in matrix2.sent]
+    assert sent_bodies2 == ["#42: https://github.com/mkpoli/glyph-atlas/issues/42"]
+
+
+def test_media_upload_follow_grace_pause_and_call_cancels_pending_follow(tmp_path, monkeypatch):
+    bot, _, store = make_bot(tmp_path)
+    bot._random = lambda: 0.0
+    clock = [1000.0]
+    monkeypatch.setattr(fish_bot.time, "monotonic", lambda: clock[0])
+
+    bot._listen(ROOM, "@alice:example")
+    img_event = {
+        "event_id": "$img1",
+        "sender": "@alice:example",
+        "type": "m.room.message",
+        "origin_server_ts": fish_bot.now_ms(),
+        "content": {"msgtype": "m.image", "body": "image.jpg", "url": "mxc://example/1"},
+    }
+    bot.notice(ROOM, img_event)
+    talk = bot._talks[ROOM]
+    assert talk.event_id == "$img1"
+    assert talk.due == pytest.approx(clock[0] + fish_bot.TALK_MEDIA_PAUSE[0])
+
+    # 6s later (past normal TALK_PAUSE but inside TALK_MEDIA_PAUSE), follow does not fire yet.
+    clock[0] += 6.0
+    bot.follow()
+    assert len(bot.gemini.turns) == 0 and talk.event_id == "$img1"
+
+    # Caller sends a direct call -> _hold cancels the pending follow so there is no double reply.
+    call_event = {
+        "event_id": "$call1",
+        "sender": "@alice:example",
+        "type": "m.room.message",
+        "origin_server_ts": fish_bot.now_ms(),
+        "content": {"msgtype": "m.text", "body": "大肥魚 讀一下圖片裡的字"},
+    }
+    bot._call_pause = 2.0
+    assert bot._hold(ROOM, call_event, fish_bot.Call(mode="auto", prompt="讀一下圖片裡的字"), "@alice:example")
+    assert talk.event_id == ""
+
+    # Plain text follow-up still uses the short TALK_PAUSE.
+    bot._held.clear()
+    txt_event = {
+        "event_id": "$txt1",
+        "sender": "@alice:example",
+        "type": "m.room.message",
+        "origin_server_ts": fish_bot.now_ms(),
+        "content": {"msgtype": "m.text", "body": "謝謝老師"},
+    }
+    bot.notice(ROOM, txt_event)
+    assert bot._talks[ROOM].due == pytest.approx(clock[0] + fish_bot.TALK_PAUSE[0])
+
+    # Bare URL and trailing-comma paste also get the extended grace pause.
+    bot._talks[ROOM].event_id = ""
+    url_event = {
+        "event_id": "$url1",
+        "sender": "@alice:example",
+        "type": "m.room.message",
+        "origin_server_ts": fish_bot.now_ms(),
+        "content": {"msgtype": "m.text", "body": "https://kokusho.nijl.ac.jp/biblio/300070548/1?ln=ja"},
+    }
+    bot.notice(ROOM, url_event)
+    assert bot._talks[ROOM].due == pytest.approx(clock[0] + fish_bot.TALK_MEDIA_PAUSE[0])
+
+    bot._talks[ROOM].event_id = ""
+    comma_event = {
+        "event_id": "$comma1",
+        "sender": "@alice:example",
+        "type": "m.room.message",
+        "origin_server_ts": fish_bot.now_ms(),
+        "content": {"msgtype": "m.text", "body": "这里给一个延宝八年刊本的版本，"},
+    }
+    bot.notice(ROOM, comma_event)
+    assert bot._talks[ROOM].due == pytest.approx(clock[0] + fish_bot.TALK_MEDIA_PAUSE[0])
+
+
+def test_yishu_slang_recognized_in_persona_and_promised_note():
+    assert "遺書" in fish_bot.PERSONA_CORE and "遗书" in fish_bot.PERSONA_CORE
+    assert fish_bot.PROMISED_NOTE_RE.search("這就去開個遺書")
+    assert fish_bot.PROMISED_NOTE_RE.search("这就去开遗书")
+
+
+def test_notice_after_chat_posts_compact_link_even_without_promised_regex_match(tmp_path):
+    open_dec = decision(
+        title="Support OCR transcript alignment",
+        body="Details",
+        reply="老赵老师这个录文对齐 OCR 的思路，大肥鱼已经记成 issue 交给维护者评估啦。",
+    )
+    github = FakeGitHub()
+    bot, matrix, store = make_bot(tmp_path, decision_value=open_dec, github=github)
+    store.set_room(ROOM, "中文", "")
+    store.add_event("$n1", ROOM, "@alice:example", fish_bot.now_ms(), "我推荐一个工作流", "m.text", backfilled=False)
+    bot._last_say[ROOM] = "老赵老师，本鲸觉得这个思路很棒，先记给维护者评估～"
+    bot._notice(ROOM, "$n1", "我推荐一个工作流", after_chat=True)
+    assert len(github.created) == 1
+    assert [msg["body"] for _, msg, _ in matrix.sent] == ["#42: https://github.com/mkpoli/glyph-atlas/issues/42"]
+
+
+def test_show_glyph_images_filters_diversifies_and_posts_to_matrix(tmp_path, monkeypatch):
+    webp_bytes = b"RIFF\x1a\x00\x00\x00WEBPVP8 \x0e\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+    seen_urls: list[str] = []
+
+    def fake_json(url, **_):
+        seen_urls.append(url)
+        if "/layers/books?" in url:
+            return {
+                "total": 4,
+                "groups": [
+                    {
+                        "document": "guangyun-jusong",
+                        "title": "鉅宋廣韻",
+                        "items": [
+                            {"id": "c_gy1", "label": "察", "image": "/atlas/media/gy1.webp", "image_size": [120, 130],
+                             "year": 1169, "page_number": 9, "style": "formal", "state": "checked",
+                             "production": "printed/woodblock", "production_label": "Woodblock", "holder": "上海圖書館"},
+                            {"id": "c_gy2", "label": "察", "image": "/atlas/media/gy2.webp", "image_size": [120, 130],
+                             "year": 1169, "page_number": 12, "style": "formal", "state": "pending",
+                             "production": "printed/woodblock", "production_label": "Woodblock", "holder": "上海圖書館"},
+                        ],
+                    },
+                    {
+                        "document": "codh:200014740",
+                        "title": "雨月物語",
+                        "items": [
+                            {"id": "c_u1", "label": "察", "image": "/atlas/media/u1.webp", "image_size": [110, 115],
+                             "year": 1776, "page_number": 13, "style": "cursive", "state": "checked",
+                             "production": "printed/woodblock", "production_label": "Woodblock", "holder": "国文研"},
+                        ],
+                    },
+                ],
+            }
+        return {"total": 0, "items": []}
+
+    monkeypatch.setattr(fish_bot, "_site_json", fake_json)
+    monkeypatch.setattr(fish_bot, "_site_get", lambda url, **_: (200, {"content-type": "image/webp"}, webp_bytes))
+
+    bot, matrix, store = make_bot(tmp_path)
+    store.add_event("$q1", ROOM, "@alice:example", fish_bot.now_ms(), "大肥魚給我看看察字的圖", "m.text", backfilled=False)
+
+    # Hidden when allow_screenshot is False.
+    bot.lookup.allow_screenshot = False
+    assert not any(spec["name"] == "show_glyph_images" for spec in bot.lookup.specs())
+
+    # 1. Default query diversifies across books and posts ONE combined contact-sheet PNG via Bot.turn().
+    monkeypatch.setattr(fish_bot, "_compose_glyph_sheet", lambda tiles, *, header="": (PNG, 400, 284))
+
+    def fake_act(room_name, room_topic, events, names, *, lookup=None, **kwargs):
+        assert lookup is not None and any(spec["name"] == "show_glyph_images" for spec in lookup.specs())
+        res = lookup.run("show_glyph_images", {"char": "察", "limit": 2})
+        assert res["ok"] is True and res["combined_sheet"] is True
+        assert res["code_point"] == "U+5BDF"
+        assert res["character_url"] == "https://glyphatlas.org/zh-Hant/layers/characters/U%2B5BDF"
+        assert [item["id"] for item in res["posted"]] == ["c_gy1", "c_u1"]
+        return act("察字的切圖來啦～")
+
+    bot.gemini.act = fake_act
+    bot.turn(ROOM, "$q1", task="called")
+    img_msgs = [content for _, content, _ in matrix.sent if content.get("msgtype") == "m.image"]
+    assert len(img_msgs) == 1
+    assert img_msgs[0]["info"]["mimetype"] == "image/png"
+    assert img_msgs[0]["info"]["w"] == 400 and img_msgs[0]["info"]["h"] == 284
+
+    # 2. Book filter folds Simplified "广韵" to Traditional "鉅宋廣韻", and forwards style/year filters.
+    bot.lookup.allow_screenshot = True
+    bot.lookup.pending_images.clear()
+    seen_urls.clear()
+    filtered = bot.lookup.run("show_glyph_images", {
+        "char": "U+5bdf",
+        "book": "广韵",
+        "style": "formal",
+        "from_year": 960,
+        "to_year": 1279,
+        "production": "woodblock",
+        "limit": 2,
+    })
+    assert filtered["ok"] is True and filtered["combined_sheet"] is True
+    assert [item["id"] for item in filtered["posted"]] == ["c_gy1", "c_gy2"]
+    assert "code_point=U%2B5BDF" in seen_urls[0]
+    assert "style=formal" in seen_urls[0] and "from_year=960" in seen_urls[0] and "to_year=1279" in seen_urls[0]
+
+    # 3. Fallback when contact sheet composer is unavailable still queues individual crop images.
+    monkeypatch.setattr(fish_bot, "_compose_glyph_sheet", lambda tiles, *, header="": None)
+    bot.lookup.pending_images.clear()
+    fallback = bot.lookup.run("show_glyph_images", {"char": "察", "limit": 2})
+    assert fallback["ok"] is True and fallback["combined_sheet"] is False
+    assert len(bot.lookup.pending_images) == 2
+
+    # 4. Unmatched book returns ok=False with available_books hint instead of crashing.
+    bot.lookup.pending_images.clear()
+    miss = bot.lookup.run("show_glyph_images", {"char": "察", "book": "不存在的書"})
+    assert miss["ok"] is False and "鉅宋廣韻" in miss["available_books"]
+
+
+def test_submit_roadmap_iiif_forwards_title_and_edition_for_existing_work(tmp_path, monkeypatch):
+    calls: list[tuple[str, dict]] = []
+
+    def fake_post(endpoint, path, token, body, **_):
+        calls.append((path, body))
+        if path.endswith("/preview"):
+            return 200, {"title": "皇甫誕碑", "page_count": 30, "duplicate": None}
+        return 201, {"item": {"id": "sub-2", "title": body["title"], "edition": body["edition"], "status": "planned"}}
+
+    monkeypatch.setattr(fish_bot, "_roadmap_post", fake_post)
+    lookup = fish_bot.Lookup(
+        FakeWeb(), FakeGitHub(), fish_bot.Store(tmp_path / "rm-ed.sqlite3"), owner="mkpoli",
+        roadmap_endpoint="https://glyphatlas.org", roadmap_token="tok",
+    )
+    lookup.allow_roadmap_submit = True
+    res = lookup.run("submit_roadmap_iiif", {
+        "url": "https://colbase.nich.go.jp/collection_items/tnm/TB-1064",
+        "stage": "calligraphy",
+        "title": "皇甫誕碑",
+        "edition": "北宋拓皇甫明公碑",
+        "credit_name": "Syzygy",
+    })
+    assert res["ok"] is True
+    assert calls[-1] == (
+        "/api/roadmap/submissions",
+        {
+            "url": "https://colbase.nich.go.jp/collection_items/tnm/TB-1064",
+            "stage": "calligraphy",
+            "credit_name": "Syzygy",
+            "title": "皇甫誕碑",
+            "edition": "北宋拓皇甫明公碑",
+        },
+    )
+
+
+def test_persona_refers_to_sole_maintainer_as_dianxia():
+    assert "殿下" in fish_bot.PERSONA_CORE and "殿下她們" in fish_bot.PERSONA_CORE
+    assert fish_bot.PROMISED_NOTE_RE.search("這就記給殿下處理")
+    assert fish_bot.PROMISED_NOTE_RE.search("这就转给殿下她们")
+
+
+def test_sister_emoji_strict_roadmap_discipline_and_localized_low_confidence(tmp_path):
+    # 1. Gemini (big sister) uses ✨, DeepSeek (little sister) uses 🐳, and strict Roadmap discipline + issue templates are present.
+    assert "✨" in fish_bot.PERSONA_CORE and "🐳" in fish_bot.PERSONA_CORE
+    assert "Strict Roadmap & issue discipline" in fish_bot.PERSONA_CORE
+    assert "PDF掃描已上傳，待入庫" in fish_bot.PERSONA_CORE
+    assert "## Work & Edition" in fish_bot.SYSTEM_PROMPT and "## Symptom" in fish_bot.SYSTEM_PROMPT
+    assert "NO copyright or license gate" in fish_bot.PERSONA_CORE
+
+    # 2. Low-confidence issue notice in a Chinese room replies in Chinese instead of hardcoded English.
+    low_dec = decision(confidence=0.3, title="Keep roadmap version notes on version rows")
+    bot, matrix, store = make_bot(tmp_path, decision_value=low_dec, github=FakeGitHub())
+    store.set_room(ROOM, "中文", "")
+    store.add_event("$lc1", ROOM, "@alice:example", fish_bot.now_ms(), "肥鱼你应该调整一下roadmap的注明方式", "m.text", backfilled=False)
+    bot._answer(ROOM, "$lc1", fish_bot.Call(mode="auto", prompt="肥鱼你应该调整一下roadmap的注明方式"))
+    assert len(matrix.sent) == 1
+    body = matrix.sent[0][1]["body"]
+    assert "不太确定" in body and "!fish issue" in body
+    assert "I'm not confident" not in body

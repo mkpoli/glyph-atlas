@@ -1688,6 +1688,8 @@
   "styleFilter.cursive": "行書吧草書",
   "styleFilter.formal": "楷書吧𡨸印",
   "styleFilter.label": "矯𡨸",
+  "suggestions.edition.tag": "版共系統",
+  "suggestions.edition.view": "看",
   "suggestions.finding": "當尋𢭮意…",
   "suggestions.han2ids.detect": "認樣憑han2ids",
   "suggestions.han2ids.failed": "空讀特𤗖割呢憑han2ids。",

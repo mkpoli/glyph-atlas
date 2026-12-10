@@ -139,10 +139,16 @@ type Delta = { kind: number; char: number; filed: number; book: number; producti
 // another has read takes its copy, and D1 reads every row above the generation once per location.
 // A key is read before its deltas, so a copy is never older than the stamps that name it, and a
 // reviewer's own save, which moves the stamps, is read afresh.
+/** Narrow a 7-part `catalogueKey` (`gen:import:event:submission:undos:ledger:decision`) to the stamps
+ *  that can write `tally` (`gen:import:event:decision`), dropping `submission`, `undos`, and `ledger`. */
+export function deltasVersion(stamps: string): string {
+  const parts = stamps.split(':');
+  return parts.length === 7 ? `${parts[0]}:${parts[1]}:${parts[2]}:${parts[6]}` : stamps;
+}
 const DELTAS_EDGE_SECONDS = 300;
 let deltasHeld: { key: string; value: Delta[] } | null = null;
 export async function tallyDeltas(env: Env, pub: string, through: number, stamps: string): Promise<Delta[]> {
-  const key = `${pub}|${through}|${stamps}`;
+  const key = `${pub}|${through}|${deltasVersion(stamps)}`;
   if (deltasHeld?.key === key) return deltasHeld.value;
   const edge = new Request(`https://glyphatlas.org/_deltas/${encodeURIComponent(key)}?s=3`);
   const kept = await caches.default.match(edge).then(hit => hit ? hit.json() as Promise<Delta[]> : null).catch(() => null);
@@ -226,11 +232,13 @@ function baseFiled(body: Json): { cells: FiledCell[]; missing: number[] } {
  *  with the characters they name, as they stand now. `stamps` is the catalogue key the deltas are held by.
  *  With `timing`, the pointer, the answer, the deltas, the codes and the characters are timed, and the
  *  deltas and the characters the answer does not name are counted. */
-export async function collectedCounts(env: Env, stamps: string, timing?: Timing): Promise<{ pub: string; through_gen: number; cells: Facet[]; chars: Map<number, CharInfo>; meta: FacetMeta }> {
+export type SharedCountsInput = { pointer: Pointer; deltas: Promise<Delta[]> };
+
+export async function collectedCounts(env: Env, stamps: string, timing?: Timing, shared?: SharedCountsInput): Promise<{ pub: string; through_gen: number; cells: Facet[]; chars: Map<number, CharInfo>; meta: FacetMeta }> {
   const timed = <T>(name: string, work: Promise<T>) => timing ? timing.beside(name, work) : work;
-  const { pub, through_gen } = await timed('pointer', currentPointer(env));
+  const { pub, through_gen } = shared?.pointer ?? await timed('pointer', currentPointer(env));
   const [body, deltas, names] = await Promise.all([timed('facets-answer', answer(env, pub, 'facets.json.gz')),
-    timed('deltas', tallyDeltas(env, pub, through_gen, stamps)), timed('codes', codeNames(env))]);
+    timed('deltas', shared?.deltas ?? tallyDeltas(env, pub, through_gen, stamps)), timed('codes', codeNames(env))]);
   timing?.note('deltas-read', `rows ${deltas.length}`);
   const { cells: baseCells, missing, meta: baseMeta } = baseFacets(body);
   const collected = deltas.filter(d => d.kind === 0);
@@ -263,9 +271,9 @@ export type GlyphCell = { char: number; production: number; state: number; quiz:
 export type FiledCell = { family: number; kind: number; n: number };
 /** The corpus glyphs with a character by character, production, state and withheld flag. With the
  *  catalogue key `stamps`, the reviews since the publication are added. */
-export async function corpusCounts(env: Env, stamps: string | null): Promise<{ pub: string; cells: GlyphCell[]; chars: Map<number, CharInfo> }> {
-  const { pub, through_gen } = await currentPointer(env);
-  const [body, deltas] = await Promise.all([answer(env, pub, 'corpus.json.gz'), stamps === null ? [] : tallyDeltas(env, pub, through_gen, stamps)]);
+export async function corpusCounts(env: Env, stamps: string | null, shared?: SharedCountsInput): Promise<{ pub: string; cells: GlyphCell[]; chars: Map<number, CharInfo> }> {
+  const { pub, through_gen } = shared?.pointer ?? await currentPointer(env);
+  const [body, deltas] = await Promise.all([answer(env, pub, 'corpus.json.gz'), stamps === null ? [] : (shared?.deltas ?? tallyDeltas(env, pub, through_gen, stamps))]);
   const { cells: baseCells, missing } = baseCorpus(body);
   const extra: Delta[] = [];
   for (const d of deltas) if (d.kind === 1 && d.char !== -1) extra.push(d);
@@ -278,9 +286,9 @@ export async function corpusCounts(env: Env, stamps: string | null): Promise<{ p
 /** The crops of both kinds with no character by family, the reviews since the publication among them,
  *  with the families' texts and graphemes. A publication that does not count them has none, and its
  *  reviews nothing to be counted from. */
-export async function filedCounted(env: Env, stamps: string): Promise<{ cells: FiledCell[]; chars: Map<number, CharInfo> }> {
-  const { pub, through_gen } = await currentPointer(env);
-  const [body, deltas] = await Promise.all([answer(env, pub, 'corpus.json.gz'), tallyDeltas(env, pub, through_gen, stamps)]);
+export async function filedCounted(env: Env, stamps: string, shared?: SharedCountsInput): Promise<{ cells: FiledCell[]; chars: Map<number, CharInfo> }> {
+  const { pub, through_gen } = shared?.pointer ?? await currentPointer(env);
+  const [body, deltas] = await Promise.all([answer(env, pub, 'corpus.json.gz'), shared?.deltas ?? tallyDeltas(env, pub, through_gen, stamps)]);
   if (!body.filed) return { cells: [], chars: new Map() };
   const { cells: baseCells, missing } = baseFiled(body);
   const extra: Delta[] = [];

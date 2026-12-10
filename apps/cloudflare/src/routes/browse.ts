@@ -8,7 +8,7 @@ import { answer, bookCounts, codePoints, collectedCounts, corpusBookStateCounts,
 import { STYLE_GROUPS, STYLE_NAMES, filedClaimsKept, groupOf, type FiledAt, type StyleGroup } from '../atlas3Gallery';
 import { addCrops, crops, fileClaims, type Rows, type Under } from '../graphemeTotals';
 import { listingItems, marksOf, suspectOf } from '../atlas3Listing';
-import { catalogueKey, catalogueStamps, publicationKey, type CatalogueStamps } from '../atlas3Stamps';
+import { catalogueKey, catalogueStamps, claimsKey, publicationKey, type CatalogueStamps } from '../atlas3Stamps';
 import { Problem } from '../busy';
 import { categoryOf, isSeal } from '../category';
 import { tallyDates } from '../dating';
@@ -173,16 +173,18 @@ const emptyStyles = (): Record<StyleGroup, number> => ({ cursive: 0, unassessed:
 // Collected crops (`facets.json.gz` + `tally`) and corpus glyphs (`corpus.json.gz` + `unread.json.gz` + `tally`)
 // grouped by script (`all`, `kana`, `kanji`, `hangul`, `gugyeol`, `tangut`, `seal`, `other`) with review state counts.
 export async function groupStats(env: Env, ctx: ExecutionContext, url: URL): Promise<Json> {
-  const [{ pub, through_gen }, stamps] = await Promise.all([currentPointer(env), catalogueStamps(env)]);
+  const [pointer, stamps] = await Promise.all([currentPointer(env), catalogueStamps(env)]);
+  const { pub, through_gen } = pointer;
   const version = catalogueKey(stamps);
   const key = new Request(`${url.origin}/atlas/groups/stats?s=2&v=${encodeURIComponent(`${pub}:${version}`)}`);
   const cached = await caches.default.match(key);
   if (cached) return cached.json();
+  const shared = { pointer, deltas: tallyDeltas(env, pub, through_gen, version) };
   const [collected, corpus, unread, deltas, names] = await Promise.all([
-    collectedCounts(env, version),
-    corpusCounts(env, version),
+    collectedCounts(env, version, undefined, shared),
+    corpusCounts(env, version, shared),
     answer(env, pub, 'unread.json.gz').catch(() => null),
-    tallyDeltas(env, pub, through_gen, version),
+    shared.deltas,
     codeNames(env),
   ]);
   const stateOf = new Map([...names].filter(([k]) => k.startsWith('state:')).map(([k, v]) => [Number(k.slice(6)), v]));
@@ -248,13 +250,18 @@ export async function groupStats(env: Env, ctx: ExecutionContext, url: URL): Pro
 // under the catalogue key. The browser asks each time, and by the tag of its copy is told that it still
 // stands. The tag is the rows' own, in the order of their labels, so the same counts have the same tag.
 export async function graphemeCounts(env: Env, ctx: ExecutionContext, url: URL): Promise<{ text: string; tag: string }> {
-  const [{ pub }, stamps] = await Promise.all([currentPointer(env), catalogueStamps(env)]), version = catalogueKey(stamps);
+  const [pointer, stamps] = await Promise.all([currentPointer(env), catalogueStamps(env)]), { pub, through_gen } = pointer, version = catalogueKey(stamps);
   const span = keptFor(env, stamps, pub);
   const key = new Request(`${url.origin}/atlas/graphemes/counts?s=2&v=${encodeURIComponent(span ?? `${pub}:${version}`)}`);
   const cached = await caches.default.match(key);
   if (cached) return { text: await cached.text(), tag: cached.headers.get('etag')! };
-  const [collected, corpus, filed, claims] = await Promise.all([collectedCounts(env, version), corpusCounts(env, version), filedCounted(env, version),
-    filedClaimsKept(env, version)]);
+  const shared = { pointer, deltas: tallyDeltas(env, pub, through_gen, version) };
+  const [collected, corpus, filed, claims] = await Promise.all([
+    collectedCounts(env, version, undefined, shared),
+    corpusCounts(env, version, shared),
+    filedCounted(env, version, shared),
+    filedClaimsKept(env, claimsKey(stamps)),
+  ]);
   const place = (chars: Map<number, CharInfo>, char: number) => { const info = chars.get(char); return info ? { label: info.text, grapheme: info.grapheme } : null };
   const rows: Rows = new Map();
   const add = (at: Under | null, kind: number, n: number) => { if (at) addCrops(rows, at, kind, n) };
@@ -741,7 +748,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   }
   // The crops grapheme claims file, read once a request (`countFacets` reads them too).
   let filing: Promise<FiledAt[]> | null = null;
-  const claimsRead = () => filing ??= filedClaimsKept(env, version);
+  const claimsRead = () => filing ??= filedClaimsKept(env, claimsKey(stamps));
   // Browsing a family, a crop a grapheme claim files under it is listed with it, and a crop of its
   // characters a claim files under another family is not, as the family's gallery lists them; a small seal
   // character alone lists its crops, whatever claims file them under. A character or a search narrows

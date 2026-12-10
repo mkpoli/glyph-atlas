@@ -149,7 +149,11 @@ export const resolveCropsWriteQuery = () => resolveWriteQuery().replace(KEYS,
 export function resolveCrops(env: Env, crops: (CropNow | null)[], at: string): D1PreparedStatement[] {
   const shown = shownList(crops);
   return [env.ATLAS.prepare(resolveCropsClearQuery()).bind(shown), env.ATLAS.prepare(resolveCropsWriteQuery()).bind(shown, shown),
-    env.ATLAS.prepare(`UPDATE current_claims SET at=?2 WHERE crop IN (${CROPS}) AND predicate='has_grapheme'`).bind(shown, at)];
+    env.ATLAS.prepare(`UPDATE current_claims SET at=?2 WHERE crop IN (${CROPS}) AND predicate='has_grapheme'`).bind(shown, at),
+    env.ATLAS.prepare(`INSERT INTO site(key,value)
+      SELECT 'claims_rev','1' FROM json_each(?1) j JOIN current_claims c INDEXED BY current_claim_crop
+        ON c.crop=json_extract(j.value,'$[0]') AND c.predicate='has_grapheme' LIMIT 1
+      ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1`).bind(shown)];
 }
 // A crop of `shown` that a publication has cut again since it was read; a write that finds one is refused whole.
 const CUT_SINCE = (list: string) => `EXISTS(SELECT 1 FROM json_each(${list}) j JOIN crops c ON c.id=json_extract(j.value,'$[0]') WHERE c.cut<>json_extract(j.value,'$[1]'))`;

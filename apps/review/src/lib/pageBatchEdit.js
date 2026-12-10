@@ -54,7 +54,8 @@ export function editHasChanges(unit, edit) {
   if (edit.retire) return true
   const origChar = (unit.character ?? '').trim()
   const nextChar = (edit.character ?? '').trim()
-  if (nextChar && nextChar !== origChar) return true
+  const isManual = Boolean(unit.manual || unit.isNew || String(unit.id ?? '').startsWith('mc:'))
+  if (isManual ? (edit.character !== undefined && nextChar !== origChar) : (nextChar && nextChar !== origChar)) return true
   if (edit.box && boxChanged(unit.box, edit.box)) return true
   if (edit.badCrop) return true
   return false
@@ -66,6 +67,18 @@ export function editHasChanges(unit, edit) {
  */
 export function buildBatchRequest(detail, edit, pixels = {}, submissionId = crypto.randomUUID()) {
   const target = detail.id
+  if (edit?.retire) {
+    return {
+      route: '/atlas/characters/' + encodeURIComponent(target),
+      payload: {
+        id: submissionId,
+        revision: detail.revision,
+        ...pixels,
+        verdict: 'wrong',
+        issue: 'blank',
+      },
+    }
+  }
   const currentChar = (detail.written_character ?? detail.label ?? '').trim()
   const nextChar = (edit.character ?? '').trim()
   const changingChar = Boolean(nextChar && nextChar !== currentChar)

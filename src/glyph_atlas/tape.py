@@ -219,7 +219,7 @@ def recut(image: Image.Image, page: Half) -> list[tuple[float, int, Box]]:
         top = follow(start, -1) if rows[start] else next((r for r in range(start, end) if rows[r]), start)
         bottom = follow(end, 1) if rows[end] else next((r for r in range(end, start, -1) if rows[r]), end)
         columns = np.where(ink[first + top:first + bottom + 1, x0:x1].sum(0) > 0)[0]
-        if len(columns) < 4 or bottom - top < 0.5 * box.h:
+        if len(columns) < 4 or bottom - top < 0.5 * box.h or columns[-1] - columns[0] + 1 < 0.35 * box.w:
             out.append((place, column, box))
             continue
         out.append((place, column, Box(x=int(x0 + columns[0]), y=int(first + top), w=int(columns[-1] - columns[0] + 1), h=int(bottom - top + 1))))

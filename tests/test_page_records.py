@@ -106,7 +106,7 @@ def book(licence="PD"):
 def test_a_page_of_a_hosted_document_is_packed_whole_and_named_in_its_record(scripts, scan):
     export, _ = scripts
     packs = Packed()
-    photo = export.PagePhotos(MediaCache(), packs, hosted={"doc"})
+    photo = export.PagePhotos(MediaCache(), packs, unhosted=set(), unhosted_sources=set())
     url = photo(scan, book())
     key = url.removeprefix("/atlas/media/").removesuffix(".webp")
     assert set(packs.added) == {key}
@@ -115,7 +115,9 @@ def test_a_page_of_a_hosted_document_is_packed_whole_and_named_in_its_record(scr
     # The same page asked again is the same image, so a second export packs nothing new.
     assert photo(scan, book()) == url
     # Another document photographed from the same file has a photograph of its own.
-    other = export.PagePhotos(MediaCache(), Packed(), hosted={"twin"})(scan.model_copy(update={"document_id": "twin"}), book())
+    other = export.PagePhotos(MediaCache(), Packed(), unhosted=set(), unhosted_sources=set())(
+        scan.model_copy(update={"document_id": "twin"}), book()
+    )
     assert other and other != url
     db = sqlite3.connect(":memory:")
     db.executescript(SCHEMA)
@@ -128,15 +130,21 @@ def test_a_page_keeps_no_photograph_unless_every_condition_holds(scripts, scan):
     export, _ = scripts
     packs = Packed()
     media = MediaCache()
-    # A document no source names.
-    assert export.PagePhotos(media, packs, hosted=set())(scan, book()) is None
-    hosted = export.PagePhotos(media, packs, hosted={"doc"})
-    # A page a IIIF service serves is shown from the service.
-    served = scan.model_copy(update={"image": "https://x.org/iiif/2/p", "sha256": None})
-    assert hosted(served, book()) is None
+    # A document explicitly opted out, or belonging to an opted-out source.
+    assert export.PagePhotos(media, packs, unhosted={"doc"}, unhosted_sources=set())(scan, book()) is None
+    assert export.PagePhotos(media, packs, unhosted=set(), unhosted_sources={"ecang-heishuicheng"})(
+        scan.model_copy(update={"document_id": "ecang-heishuicheng:inv-207"}), book()
+    ) is None
+    hosted = export.PagePhotos(media, packs, unhosted=set(), unhosted_sources=set())
+    # An uncached IIIF page gets no hosted photo (so the site falls back to its IIIF service).
+    served_uncached = scan.model_copy(update={"image": "https://x.org/iiif/2/p", "sha256": None})
+    assert hosted(served_uncached, book()) is None
     # A licence the site serves no crops under.
     assert hosted(scan, book("CC-BY-NC-4.0")) is None
     # A page whose file is not in the image cache.
     assert hosted(scan.model_copy(update={"image": "http://kanji.example/other.jpg", "sha256": None}), book()) is None
     assert packs.added == {}
     assert "photo" not in export.page_record(scan, book(), [])
+    # A cached IIIF page still gets a hosted photo so the site prioritizes its own copy.
+    served_cached = scan.model_copy(update={"image": "https://x.org/iiif/2/p"})
+    assert hosted(served_cached, book()) is not None

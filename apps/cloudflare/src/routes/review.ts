@@ -4,9 +4,10 @@
 // the `reviews` overlay, seen marks and skips, and the reviewer's totals.
 import { Problem } from '../busy';
 import { captureReviews, priorBaselines, type ReviewedInput } from '../reviewCapture';
-import { cropEntries, publicId } from '../atlas3';
+import { bundle, cropEntries, pageOf, publicId } from '../atlas3';
 import { STALE_CODE, StaleCrop, cropParam, writtenCropField } from '../atlas3Crops';
 import { undoCountQuery } from '../atlas3Stamps';
+import { corpusPageByKey } from '../corpusPages';
 import { categoryOf } from '../category';
 import { drawnHeads, formed } from '../forms';
 import { drawnForm } from '../representation';
@@ -150,14 +151,31 @@ async function cropNamed(env: Env, value: unknown, name: string): Promise<number
 const blank = (data: Json) => Array.isArray(data.geometry?.flags) && data.geometry.flags.includes('sparse-ink')
   && ['x', 'y', 'w', 'h'].every(k => data.geometry.box?.[k] === data.box?.[k]);
 export const dealable = (origin: string, data: Json) => origin === 'corpus' ? Boolean(data.proxyable && data.written_character) : data.repair?.quiz !== false && !blank(data);
-// A redrawn box as the inspector sends it: whole page pixels, at least two each way, inside the page view.
-export function redrawnBox(value: Json, data: Json): { x: number; y: number; w: number; h: number } {
+const insideBox = (b: Box, r: Box) => b.x >= r.x && b.y >= r.y && b.x + b.w <= r.x + r.w && b.y + b.h <= r.y + r.h;
+
+// A crop's full page bounds in page pixels, read only when a redrawn box extends past its context window.
+async function pageBoundsFor(env: Env, row: Current): Promise<Box | null> {
+  if (row.kind === 0) {
+    const read = await bundle(env, pageOf(row.id), row.pageRevision);
+    const w = Number(read?.page?.width), h = Number(read?.page?.height);
+    return w > 0 && h > 0 ? { x: 0, y: 0, w, h } : null;
+  }
+  const key = row.data.source?.page_id ?? row.data.page_id ?? null;
+  if (typeof key !== 'string' || !key) return null;
+  const corpus = await corpusPageByKey(env, key);
+  const w = Number(corpus?.page?.width), h = Number(corpus?.page?.height);
+  return w > 0 && h > 0 ? { x: 0, y: 0, w, h } : null;
+}
+
+// A redrawn box as the inspector or page editor sends it: whole page pixels, at least two each way,
+// inside the crop's context window or (when full page dimensions are known) anywhere on its source page.
+export function redrawnBox(value: Json, data: Json, pageBounds?: Box | null): Box {
   const limits = redrawLimits(data);
   if (!limits) throw new Problem(422, 'This crop cannot be redrawn.');
   if (!value || typeof value !== 'object' || Object.keys(value).sort().join() !== 'h,w,x,y' || !['x', 'y', 'w', 'h'].every(k => Number.isSafeInteger(value[k])))
     throw new Problem(422, 'A box is four whole pixels: x, y, w, h.');
   const { x, y, w, h } = value;
-  if (w < 2 || h < 2 || x < limits.x || y < limits.y || x + w > limits.x + limits.w || y + h > limits.y + limits.h)
+  if (w < 2 || h < 2 || (!insideBox({ x, y, w, h }, limits) && !(pageBounds && insideBox({ x, y, w, h }, pageBounds))))
     throw new Problem(422, 'The crop must stay inside the source image.');
   return { x, y, w, h };
 }
@@ -237,7 +255,7 @@ export function judgeBatch(batch: { character: string | null; line: boolean }, a
 }
 // One written character as a review names it, or false for anything `writtenCharacter` refuses.
 const single = (value: string) => { try { writtenCharacter(value); return true } catch { return false } };
-function validateAnswer(answer: Json, row: Current, round: boolean, corpus = false, batch = false, line = false) {
+function validateAnswer(answer: Json, row: Current, round: boolean, corpus = false, batch = false, line = false, pageBounds?: Box | null) {
   const current = row.data;
   if (!standing(row, answer.revision)) throw new Problem(409, 'This character changed. Reload it.');
   if (corpus ? answer.source_revision !== current.source_revision : answer.image_sha256 !== current.image_sha256) throw new Problem(409, 'The source image changed. Reload it.');
@@ -274,7 +292,7 @@ function validateAnswer(answer: Json, row: Current, round: boolean, corpus = fal
     const fixed = answer.verdict === 'match' && answer.issue == null && !answer.character && !answer.correction;
     const beside = answer.verdict === 'wrong' && (line ? answer.issue === 'character' && answer.character && !answer.correction : BESIDE_A_BAD_CROP.includes(answer.issue));
     if (!fixed && !beside) throw new Problem(422, 'A redrawn crop is saved as fixed.');
-    answer.box = redrawnBox(answer.box, current);
+    answer.box = redrawnBox(answer.box, current, pageBounds);
   }
 }
 
@@ -357,6 +375,7 @@ function eventStatements(env: Env, actor: number, key: string, at: number, chang
 // changes' categories and boxes; a crop it does not name keeps both.
 function applyStatements(env: Env, key: string, at: number, kinds: number[], changes: CropChange[]): D1PreparedStatement[] {
   const list = JSON.stringify(changes.map(c => ({ crop: c.crop, category: c.category, box: c.box === undefined ? 0 : 1 })));
+  const drawn = changes.some(c => Boolean(c.label && drawnForm(c.label)) || Boolean(c.named && drawnForm(c.named))) ? 1 : 0;
   // ?1 the changes, ?2 the submission's key, ?3 the time.
   const mine = `e.submission=(SELECT id FROM submissions WHERE key=?2) AND e.at=?3 AND e.kind IN (${kinds.map(Number).join(',')})`;
   const cell = 'c.kind,coalesce(c.char,-1),coalesce(c.family,-1),c.book,coalesce(c.production,-1),coalesce(c.style,-1),c.state,c.quiz,coalesce((c.year-CASE WHEN c.year<0 THEN 9 ELSE 0 END)/10*10,-1)';
@@ -381,6 +400,15 @@ function applyStatements(env: Env, key: string, at: number, kinds: number[], cha
     // Every crop the write's events moved on is listed for the next publication.
     env.ATLAS.prepare(`INSERT INTO touched(crop,gen) SELECT e.crop,${GEN} FROM events e WHERE ${written} ${LISTED}`).bind(key, at),
     tally('', ''),
+    // Bump `claims_rev` only when a written event touches a crop with a `has_grapheme` claim (or adds a drawn form head),
+    // so ordinary reviews (~89% of events) leave `filedClaimsKept` cached.
+    ...(drawn
+      ? [env.ATLAS.prepare(`INSERT INTO site(key,value) VALUES('claims_rev','1')
+          ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1`)]
+      : [env.ATLAS.prepare(`INSERT INTO site(key,value)
+          SELECT 'claims_rev','1' FROM events e JOIN current_claims c INDEXED BY current_claim_crop
+            ON c.crop=e.crop AND c.predicate='has_grapheme' WHERE ${written} LIMIT 1
+          ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1`).bind(key, at)]),
   ];
 }
 
@@ -489,6 +517,10 @@ function styleStatements(env: Env, { crop, key, signature, actor, at, revision, 
             AND (SELECT p.actor FROM events p WHERE p.crop=?1 AND p.kind=${STYLE_KIND} AND p.revision<=?2 ORDER BY p.revision DESC LIMIT 1)=?3
             AND (SELECT p.style IS NOT NULL FROM events p WHERE p.crop=?1 AND p.kind=${STYLE_KIND} AND p.revision<=?2 ORDER BY p.revision DESC LIMIT 1)=1`)
           .bind(crop, revision, actor)]),
+    env.ATLAS.prepare(`INSERT INTO site(key,value)
+      SELECT 'claims_rev','1' FROM current_claims c INDEXED BY current_claim_crop
+      WHERE c.crop=?1 AND c.predicate='has_grapheme' LIMIT 1
+      ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1`).bind(crop),
   ];
 }
 
@@ -669,7 +701,13 @@ async function save(env: Env, sent: Json, address: string | null, user: string, 
     const found = rows.get(answer.id)!;
     if (found instanceof Problem) throw found;
     const row = found, current = row.data, glyph = row.kind === 1;
-    validateAnswer(answer, row, round, glyph, batch, Boolean(correction?.line));
+    const limits = answer.box !== undefined ? redrawLimits(current) : null;
+    const needsPageBounds = answer.box !== undefined && limits !== null &&
+      typeof answer.box === 'object' && answer.box !== null &&
+      ['x', 'y', 'w', 'h'].every(k => Number.isSafeInteger(answer.box[k])) &&
+      !insideBox(answer.box, limits);
+    const pageBounds = needsPageBounds ? await pageBoundsFor(env, row) : null;
+    validateAnswer(answer, row, round, glyph, batch, Boolean(correction?.line), pageBounds);
     if (glyph && (!current.proxyable || (current.identity_status === 'unassigned' && answer.verdict === 'match')))
       throw new Problem(422, 'Choose a written character or report an issue.');
     if (round && (!row.quiz || !members!.includes(current.label))) throw new Problem(409, 'This round changed. Reload it.');

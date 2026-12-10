@@ -1,4 +1,5 @@
 id: guangyun-zecuntang
+corpus: guangyun
 name: 廣韻（澤存堂本）字頭表（nk2028 tshet-uinh-data）
 publisher: nk2028
 kind: transcription-corpus
@@ -25,6 +26,7 @@ copies:
   # leaf whose verso it shows on the right (leaf = number - offset). `comb`: the scan is flat, so its columns
   # are found as one evenly spaced row.
   - id: photographs
+    lineage: zecuntang
     of: 韻典網照片
     title: 廣韻 五卷（張氏澤存堂刊本）
     kind: directory
@@ -45,6 +47,7 @@ copies:
       - {volume: "4", label: 去聲卷第四, files: volume4, offset: 4}
       - {volume: "5", label: 入聲卷第五, files: volume5, offset: 3}
   - id: ioc
+    lineage: zecuntang
     of: 東京大學藏
     title: 廣韻 五卷 康熙四十三年序張氏澤存堂刊本（倉石文庫）
     kind: commons-pdf
@@ -109,6 +112,7 @@ copies:
       - {volume: "4", label: 去聲卷第四, pid: "2545275", url: "https://dl.ndl.go.jp/pid/2545275", offset: 3}
       - {volume: "5", label: 入聲卷第五, pid: "2545276", url: "https://dl.ndl.go.jp/pid/2545276", offset: 3}
   - id: jusong
+    lineage: jusong-1169
     of: 上海圖書館藏
     printing: 宋乾道五年刻本
     title: 鉅宋廣韻 五卷 宋乾道五年（1169）建寧府黃三八郎刻本（中華再造善本影印）
@@ -138,6 +142,7 @@ copies:
       - {volume: "3", label: 上聲卷第三}
       - volume: "4"
         label: 去聲卷第四
+        lineage: null
         printing: 元刻配補本
         title: 鉅宋廣韻 卷四（元刻配補本，上海圖書館藏・中華再造善本影印）
         dating:
@@ -148,6 +153,7 @@ copies:
             evidence: 上海圖書館藏宋乾道五年刻本鉅宋廣韻原闕卷四，以元刻本配補
       - {volume: "5", label: 入聲卷第五}
   - id: naj
+    lineage: jusong-1169
     of: 國立公文書館（內閣文庫）藏
     printing: 宋乾道五年刻本
     title: 鉅宋廣韻 五卷 宋乾道五年（1169）建寧府黃三八郎刻本（內閣文庫藏完本）

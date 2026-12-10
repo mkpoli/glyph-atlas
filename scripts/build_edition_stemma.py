@@ -15,11 +15,14 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import math
 import sqlite3
 import sys
+import urllib.request
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -72,6 +75,17 @@ def compute_unicode_refs(work_char_sets: list[set[str]]) -> list[dict[str, Any]]
     return rows
 
 
+def edition_for_book_key(book_key: str) -> str | None:
+    """Resolve a books.key (e.g. 'zhengzitong-hyl:10' or 'guangyun-siku-v1') to its edition ID."""
+    base = book_key.split(":", 1)[0]
+    if base in DICTIONARY_EDITIONS:
+        return base
+    for ed in DICTIONARY_EDITIONS:
+        if base.startswith(ed + "-"):
+            return ed
+    return None
+
+
 def load_witness_dates(conn: sqlite3.Connection) -> dict[str, dict[str, Any]]:
     """Load earliest attested witness date per edition prefix from book_dates."""
     rows = conn.execute(
@@ -84,14 +98,7 @@ def load_witness_dates(conn: sqlite3.Connection) -> dict[str, dict[str, Any]]:
     ).fetchall()
     by_ed: dict[str, list[tuple[int, int, str, str]]] = defaultdict(list)
     for book_key, y0, y1, label, axis in rows:
-        prefix = None
-        if book_key in DICTIONARY_EDITIONS:
-            prefix = book_key
-        else:
-            for ed in DICTIONARY_EDITIONS:
-                if book_key.startswith(ed + "-"):
-                    prefix = ed
-                    break
+        prefix = edition_for_book_key(book_key)
         if prefix is not None:
             by_ed[prefix].append((int(y0), int(y1 if y1 is not None else y0), label or str(y0), axis or "witness"))
 
@@ -390,14 +397,7 @@ def load_edition_char_crops(conn: sqlite3.Connection) -> dict[str, dict[str, str
         """
     )
     for book_key, crop_id, ch in rows:
-        ed = None
-        if book_key in DICTIONARY_EDITIONS:
-            ed = book_key
-        else:
-            for prefix in DICTIONARY_EDITIONS:
-                if book_key.startswith(prefix + "-"):
-                    ed = prefix
-                    break
+        ed = edition_for_book_key(book_key)
         if ed is None:
             continue
         if ch not in ed_char_crops[ed]:
@@ -454,17 +454,231 @@ def refresh_stemma(db_path: Path, existing_path: Path, out_path: Path) -> dict[s
     return data
 
 
+def crop_box_from_context(
+    im: Any,
+    context_box: dict[str, Any],
+    box: dict[str, Any],
+) -> Any | None:
+    """Crop a redrawn bounding box from a context_image, accounting for scale."""
+    cw = float(context_box.get("w") or 0)
+    ch = float(context_box.get("h") or 0)
+    bw = float(box.get("w") or 0)
+    bh = float(box.get("h") or 0)
+    if cw <= 0 or ch <= 0 or bw <= 0 or bh <= 0:
+        return None
+    cx = float(context_box.get("x") or 0)
+    cy = float(context_box.get("y") or 0)
+    bx = float(box.get("x") or 0)
+    by = float(box.get("y") or 0)
+    if bx < cx or by < cy or bx + bw > cx + cw or by + bh > cy + ch:
+        return None
+    sx = im.width / cw
+    sy = im.height / ch
+    x0 = max(0, int(round((bx - cx) * sx)))
+    y0 = max(0, int(round((by - cy) * sy)))
+    x1 = min(im.width, int(round((bx + bw - cx) * sx)))
+    y1 = min(im.height, int(round((by + bh - cy) * sy)))
+    if x1 - x0 < 4 or y1 - y0 < 4:
+        return None
+    return im.crop((x0, y0, x1, y1))
+
+
+def ink_normalize_pil(im: Any) -> tuple[Any, Any] | None:
+    """Normalize a PIL image to 224x224 RGB dark-ink-on-white + L2-normed 64x64 ink vector."""
+    import numpy as np
+    from PIL import Image
+
+    arr = np.asarray(im.convert("L"), dtype=np.float32)
+    if arr.size < 64:
+        return None
+    p_bg = float(np.percentile(arr, 85))
+    p_fg = float(np.percentile(arr, 5))
+    if p_bg - p_fg < 12.0:
+        p_bg = float(arr.max())
+        p_fg = float(arr.min())
+        if p_bg - p_fg < 5.0:
+            return None
+    ink = np.clip((p_bg - arr) / (p_bg - p_fg), 0.0, 1.0)
+    ink = np.clip((ink - 0.22) / 0.78, 0.0, 1.0)
+    ys, xs = np.where(ink > 0.25)
+    if len(ys) < 10:
+        y0, y1, x0, x1 = 0, ink.shape[0], 0, ink.shape[1]
+    else:
+        y0, y1 = int(ys.min()), int(ys.max()) + 1
+        x0, x1 = int(xs.min()), int(xs.max()) + 1
+    cropped = ink[y0:y1, x0:x1]
+    h, w = cropped.shape
+    if h < 4 or w < 4:
+        return None
+    side = max(h, w)
+    pad = max(2, int(round(side * 0.12)))
+    canvas_side = side + 2 * pad
+    canvas = np.zeros((canvas_side, canvas_side), dtype=np.float32)
+    yo = (canvas_side - h) // 2
+    xo = (canvas_side - w) // 2
+    canvas[yo : yo + h, xo : xo + w] = cropped
+    pil_gray = Image.fromarray((np.clip(1.0 - canvas, 0.0, 1.0) * 255.0).astype(np.uint8), mode="L")
+    pil_224 = pil_gray.resize((224, 224), Image.Resampling.BICUBIC).convert("RGB")
+    pil_64 = Image.fromarray((np.clip(canvas, 0.0, 1.0) * 255.0).astype(np.uint8), mode="L").resize(
+        (64, 64), Image.Resampling.BILINEAR
+    )
+    v64 = np.asarray(pil_64, dtype=np.float32).ravel() / 255.0
+    norm = float(np.linalg.norm(v64))
+    if norm > 1e-6:
+        v64 /= norm
+    return pil_224, v64
+
+
+def rescore_live_boxes(
+    data: dict[str, Any],
+    api_base: str = "https://glyphatlas.org",
+    works: set[str] | None = None,
+) -> int:
+    """Re-score Stage 2 pair_diffs items whose crops have live redrawn boxes (revision > 0)."""
+    import numpy as np
+    import timm
+    import torch
+    from PIL import Image
+    from timm.data import create_transform, resolve_model_data_config
+
+    base = api_base.rstrip("/")
+    stage2 = data.get("stage2", {})
+    target_works = [w for w in stage2 if works is None or w in works]
+
+    # Collect unique crop IDs across target works' pair_diffs
+    crop_ids: set[str] = set()
+    for w in target_works:
+        for pd in stage2[w].get("pair_diffs", {}).values():
+            for grp in ("divergent", "similar"):
+                for item in pd.get(grp, []):
+                    if item.get("crop_a"):
+                        crop_ids.add(item["crop_a"])
+                    if item.get("crop_b"):
+                        crop_ids.add(item["crop_b"])
+
+    def fetch_json(cid: str) -> tuple[str, dict[str, Any] | None]:
+        try:
+            req = urllib.request.Request(
+                f"{base}/atlas/characters/{cid}",
+                headers={"Accept": "application/json", "User-Agent": "Mozilla/5.0"},
+            )
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                return cid, json.loads(resp.read().decode("utf-8"))
+        except Exception:
+            return cid, None
+
+    live_meta: dict[str, dict[str, Any]] = {}
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        for cid, meta in pool.map(fetch_json, sorted(crop_ids)):
+            if meta:
+                live_meta[cid] = meta
+
+    # Find pair items with at least one redrawn crop (revision > 0)
+    affected_items: list[dict[str, Any]] = []
+    needed_cids: set[str] = set()
+    for w in target_works:
+        for pd in stage2[w].get("pair_diffs", {}).values():
+            for grp in ("divergent", "similar"):
+                for item in pd.get(grp, []):
+                    ca, cb = item.get("crop_a"), item.get("crop_b")
+                    ma, mb = live_meta.get(ca), live_meta.get(cb)
+                    if (ma and (ma.get("revision") or 0) > 0) or (mb and (mb.get("revision") or 0) > 0):
+                        affected_items.append(item)
+                        if ca:
+                            needed_cids.add(ca)
+                        if cb:
+                            needed_cids.add(cb)
+
+    if not affected_items:
+        return 0
+
+    def fetch_crop_pil(cid: str) -> tuple[str, Any | None]:
+        meta = live_meta.get(cid)
+        if not meta:
+            return cid, None
+        use_ctx = (meta.get("revision") or 0) > 0 and meta.get("context_image") and meta.get("context_box") and meta.get("box")
+        path = meta["context_image"] if use_ctx else meta.get("image")
+        if not path:
+            return cid, None
+        url = path if path.startswith("http") else f"{base}{path}"
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                im = Image.open(io.BytesIO(resp.read()))
+                im.load()
+            if use_ctx:
+                cropped = crop_box_from_context(im, meta["context_box"], meta["box"])
+                if cropped is not None:
+                    return cid, cropped
+            return cid, im
+        except Exception:
+            return cid, None
+
+    normed: dict[str, tuple[Any, Any]] = {}
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for cid, im in pool.map(fetch_crop_pil, sorted(needed_cids)):
+            if im is not None:
+                n = ink_normalize_pil(im)
+                if n is not None:
+                    normed[cid] = n
+
+    if not normed:
+        return 0
+
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    model = timm.create_model("convnext_tiny.dinov3_lvd1689m", pretrained=True, num_classes=0).to(device).eval()
+    cfg = resolve_model_data_config(model)
+    transform = create_transform(**cfg, is_training=False)
+
+    ordered_cids = sorted(normed)
+    dino_vecs: dict[str, Any] = {}
+    with torch.no_grad():
+        batch = torch.stack([transform(normed[cid][0]) for cid in ordered_cids]).to(device)
+        feats = model(batch).float().cpu().numpy()
+        norms = np.linalg.norm(feats, axis=1, keepdims=True)
+        feats = feats / np.maximum(norms, 1e-6)
+        for cid, vec in zip(ordered_cids, feats):
+            dino_vecs[cid] = vec
+
+    updated = 0
+    for item in affected_items:
+        ca, cb = item.get("crop_a"), item.get("crop_b")
+        if ca in dino_vecs and cb in dino_vecs:
+            dino_d = float(1.0 - np.dot(dino_vecs[ca], dino_vecs[cb]))
+            ink_d = float(1.0 - np.dot(normed[ca][1], normed[cb][1]))
+            item["dist"] = round(max(0.0, 0.7 * dino_d + 0.3 * ink_d), 4)
+            updated += 1
+
+    # Re-sort divergent (desc) and similar (asc) lists after updating distances
+    for w in target_works:
+        for pd in stage2[w].get("pair_diffs", {}).values():
+            if "divergent" in pd:
+                pd["divergent"].sort(key=lambda x: -float(x.get("dist", 0.0)))
+            if "similar" in pd:
+                pd["similar"].sort(key=lambda x: float(x.get("dist", 0.0)))
+
+    return updated
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--db", type=Path, default=DEFAULT_DB, help="Path to atlas.sqlite")
     ap.add_argument("--existing", type=Path, default=DEFAULT_STEMMA_JSON, help="Existing edition-stemma.json to refresh")
     ap.add_argument("--out", type=Path, default=DEFAULT_STEMMA_JSON, help="Output edition-stemma.json path")
+    ap.add_argument("--rescore-live-boxes", action="store_true", help="Re-embed redrawn Stage 2 crops (revision > 0) on CUDA")
+    ap.add_argument("--api-base", default="https://glyphatlas.org", help="Live API base URL for --rescore-live-boxes")
+    ap.add_argument("--work", action="append", help="Limit --rescore-live-boxes to specific work ID(s)")
     args = ap.parse_args()
     data = refresh_stemma(args.db, args.existing, args.out)
+    rescored = 0
+    if args.rescore_live_boxes:
+        rescored = rescore_live_boxes(data, api_base=args.api_base, works=set(args.work) if args.work else None)
+        args.out.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(
         f"Refreshed {args.out}: {len(data['stage1']['works'])} works, "
         f"{len(data['stage1']['editions'])} editions, "
         f"{len(data['stage3'])} multi-edition stemmata"
+        + (f", {rescored} live-box pair items re-scored" if args.rescore_live_boxes else "")
     )
 
 

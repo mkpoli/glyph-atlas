@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { cropId, publicId } from '../atlas3';
 import { currentPointer } from '../atlas3Answers';
-import { bookExportCropsQuery, compareNatural, extractPageNumber } from '../bookExport';
+import { bookExportCropsQuery, compareNatural, exportVersion, extractPageNumber } from '../bookExport';
 import { booksRoute, bookSays } from './books';
 
 // The answer's pointer is held for a minute, and each setup publishes a pointer of its own.
@@ -189,6 +189,61 @@ describe('the public books', () => {
         { id: 'codh:c:p2', seq: 1, units: 0, width: 2000, height: 3000, thumb_url: null },
       ],
     });
+  });
+
+  it('includes active manual page_crops in book box_count and per-page unit counts (regular and corpus books)', async () => {
+    const env = await setup([
+      ['v3/corpus-pages/index.json.gz', gzipSync(JSON.stringify({ 'codh:c': 2 }))],
+      ['v3/corpus-pages/books/codh:c.json.gz', gzipSync(JSON.stringify({
+        document: 'codh:c',
+        title: 'Corpus Book',
+        pages: [
+          { id: 'codh:c:p1', seq: 0, page_number: 1, width: 2000, height: 3000, service: 'https://codh.example/iiif/p1', source_url: null, units: [[102 * 2 ** 24, 10, 20, 30, 40, 'l1']] },
+          { id: 'codh:c:p2', seq: 1, page_number: 2, width: 2000, height: 3000, service: 'https://codh.example/iiif/p2', source_url: null, units: [] },
+        ],
+      }))],
+    ]);
+    await env.ATLAS.prepare(
+      `INSERT INTO page_crops(id,page_key,document_id,x,y,w,h,character,actor,user,active,revision,created_at,updated_at)
+       VALUES
+         ('mc:1','hk:a:0','hk:a',10,10,40,40,'甲',1,'u1',1,0,1000,1000),
+         ('mc:2','hk:a:0','hk:a',60,10,40,40,'乙',1,'u1',1,0,1001,1001),
+         ('mc:3','hk:a:10','hk:a',10,10,40,40,'丙',1,'u1',0,1,1002,1002),
+         ('mc:4','codh:c:p2','codh:c',10,10,40,40,'丁',1,'u1',1,0,1003,1003)`,
+    ).run();
+
+    const detailA = await get(env, '/atlas/books/hk%3Aa');
+    expect(detailA.body.box_count).toBe(6); // 4 published + 2 active manual (retired mc:3 excluded)
+    expect(detailA.body.pages).toEqual([
+      { id: 'hk:a:0', seq: 0, units: 5, width: null, height: null, thumb_url: null },
+      { id: 'hk:a:10', seq: 10, units: 1, width: null, height: null, thumb_url: null },
+    ]);
+
+    const detailC = await get(env, '/atlas/books/codh%3Ac');
+    expect(detailC.body.box_count).toBe(2); // 1 crop row + 1 active manual
+    expect(detailC.body.pages).toEqual([
+      { id: 'codh:c:p1', seq: 0, units: 1, width: 2000, height: 3000, thumb_url: null },
+      { id: 'codh:c:p2', seq: 1, units: 1, width: 2000, height: 3000, thumb_url: null },
+    ]);
+  });
+
+  it('uses covering index page_crops_document for per-book and all-books manual crop counts', () => {
+    const db = new Database(':memory:');
+    const migrations = new URL('../../migrations-atlas/', import.meta.url);
+    for (const file of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort())
+      db.exec(readFileSync(new URL(file, migrations), 'utf8'));
+    const perBookPlan = (db.query(
+      'EXPLAIN QUERY PLAN SELECT page_key, count(*) AS n FROM page_crops WHERE document_id=? AND active=1 AND document_id IS NOT NULL GROUP BY page_key',
+    ).all('hk:a') as { detail: string }[]).map(r => r.detail).join(' | ');
+    expect(perBookPlan).toContain('USING COVERING INDEX page_crops_document');
+    expect(perBookPlan).not.toContain('TEMP B-TREE');
+
+    const allBooksPlan = (db.query(
+      'EXPLAIN QUERY PLAN SELECT document_id, count(*) AS n FROM page_crops WHERE active=1 AND document_id IS NOT NULL GROUP BY document_id',
+    ).all() as { detail: string }[]).map(r => r.detail).join(' | ');
+    expect(allBooksPlan).toContain('USING COVERING INDEX page_crops_document');
+    expect(allBooksPlan).not.toContain('TEMP B-TREE');
+    db.close();
   });
 
   it('serves the precomputed catalog from books.json.gz without querying D1', async () => {
@@ -460,5 +515,53 @@ describe('per-book index export', () => {
     const page20 = body.items.filter((it: any) => it.page_number === 20);
     expect(page20.map((it: any) => it.id)).toEqual([publicId(cropId(200, 1)), publicId(cropId(200, 0))]);
     expect(page20.map((it: any) => it.line_id)).toEqual(['c2', 'c1']);
+  });
+
+  it('narrows book export edge cache key to gen:import:event:decision and caches across submission/undo/ledger writes', async () => {
+    expect(exportVersion('1:2:3:4:5:6:7')).toBe('1:2:3:7');
+    expect(exportVersion('1:2:3:99:88:77:7')).toBe('1:2:3:7');
+    expect(exportVersion('1:2:3:4:5:6:8')).toBe('1:2:3:8');
+    expect(exportVersion('custom-key')).toBe('custom-key');
+
+    const { db, env } = setupExport();
+    const edgeStore = new Map<string, Response>();
+    const prevCaches = (globalThis as any).caches;
+    let d1Batches = 0;
+    const baseBatch = env.ATLAS.batch.bind(env.ATLAS);
+    const countedEnv = {
+      ...env,
+      ATLAS: {
+        ...env.ATLAS,
+        batch: async (list: any[]) => { d1Batches++; return baseBatch(list); },
+      },
+    } as unknown as Env;
+    (globalThis as any).caches = {
+      default: {
+        match: async (req: Request) => edgeStore.get(req.url)?.clone(),
+        put: async (req: Request, res: Response) => { edgeStore.set(req.url, res.clone()); },
+      },
+    };
+    try {
+      const url = new URL('https://glyphatlas.org/atlas/books/codh-tensho%3ATE00039/export?format=json');
+      const r1 = await booksRoute(countedEnv, url);
+      expect(r1?.status).toBe(200);
+      expect(r1?.headers.get('cache-control')).toBe('public, max-age=3600');
+      expect(d1Batches).toBe(1);
+
+      // Ledger, submission, and undo writes must NOT bust the book export edge cache.
+      db.exec(`INSERT INTO ledger_submissions VALUES('ls1','u','{}','{}','2026-12-10T00:00:00Z');
+        INSERT INTO site(key,value) VALUES('undos','1') ON CONFLICT(key) DO UPDATE SET value='2';`);
+      const r2 = await booksRoute(countedEnv, url);
+      expect(r2?.status).toBe(200);
+      expect(d1Batches).toBe(1);
+
+      // A form decision DOES invalidate the book export edge cache.
+      db.exec(`INSERT INTO form_decisions(id,at,actor,kind,family,revision,units,crops,note) VALUES('fd1','2026-12-10T00:00:00Z','u','k','f','r','[]','[]','')`);
+      const r3 = await booksRoute(countedEnv, url);
+      expect(r3?.status).toBe(200);
+      expect(d1Batches).toBe(2);
+    } finally {
+      (globalThis as any).caches = prevCaches;
+    }
   });
 });

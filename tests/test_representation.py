@@ -77,9 +77,13 @@ def test_a_typed_compatibility_ideograph_is_its_registered_figure_or_its_unified
     assert representation.typed("\ufa55") == representation.Representation("ivs", "突\U000e0103")
     assert representation.typed("\uf96f") == representation.Representation("unicode", "說")
     assert representation.stands_for("\ufa11") == "\ufa11"
-    # As the base of a sequence or a part of a description it is its unified ideograph.
+    # With an explicit selector, only the base is unified; inside a description, a registered figure
+    # keeps its IVS (艹 U+FA5D -> 艹+E0103, 艹 U+FA5E -> 艹+E0104) while an unregistered one unifies.
     assert representation.typed("\ufa55\U000e0103") == representation.Representation("ivs", "\u7a81\U000e0103")
-    assert representation.typed("⿰\ufa55木") == representation.Representation("ids", "⿰\u7a81木")
+    assert representation.typed("⿰\ufa55木") == representation.Representation("ids", "⿰\u7a81\U000e0103木")
+    assert representation.typed("⿱艹化") == representation.Representation("ids", "⿱艹\U000e0103化")
+    assert representation.typed("⿱艹化") == representation.Representation("ids", "⿱艹\U000e0104化")
+    assert representation.typed("⿰\uf96f木") == representation.Representation("ids", "⿰說木")
     assert len(representation.figures()) == 89
     assert all(representation.compatibility(char) and len(sequence) == 2 for char, sequence in representation.figures().items())
 

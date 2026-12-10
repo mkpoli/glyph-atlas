@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { cropSlotsQuery } from '../cropPanels';
 import { afterEach, beforeEach, describe, expect, it, setSystemTime } from 'bun:test';
 import { bundle, bundleKey, cropId, cropOf, publicId } from '../atlas3';
-import { charsQuery, tallyDeltas, tallyDeltasQuery } from '../atlas3Answers';
+import { charsQuery, deltasVersion, tallyDeltas, tallyDeltasQuery } from '../atlas3Answers';
 import { corpusFormsQuery, datingQuery, marksQuery, reviewedQuery } from '../atlas3Listing';
 import { REVIEWED_IN_INSPECTOR, STYLE_GROUP_EXPR, bookDatesQuery, booksQuery, cursorOf, cursorText, dateStats, doubtedQuery, flaggedQuery, byCodePoint, gallery, graphemeCounts, groupStats, page, type Stage,
   catalogue, familyQuery, graphemeQuery, health, keptFor, membersQuery, othersSkipsQuery, ownSkipsQuery, publishedAt, ranges, sideQuery, siteValue, type Filter, bookGlyphsQuery, bookGlyphsStylesQuery, BOOK_ROWS } from './browse';
@@ -636,6 +636,40 @@ describe('the reviews since the publication', () => {
     expect(await tallyDeltas(counted, pub, 0, 'k1')).toEqual(first);
     expect(reads).toBe(2);
     expect([...edge.keys()].filter(url => url.includes('/_deltas/'))).toEqual(['k1', 'k2'].map(k => `https://glyphatlas.org/_deltas/${encodeURIComponent(`${pub}|0|${k}`)}?s=3`));
+  });
+
+  it('narrows tallyDeltas keys to gen:import:event:decision and shares one D1 read per request in graphemeCounts and groupStats', async () => {
+    expect(deltasVersion('1:2:3:4:5:6:7')).toBe('1:2:3:7');
+    expect(deltasVersion('1:2:3:99:88:77:7')).toBe('1:2:3:7');
+    expect(deltasVersion('1:2:3:4:5:6:8')).toBe('1:2:3:8');
+    expect(deltasVersion('k1')).toBe('k1');
+
+    const { env, pub } = await setup();
+    let reads = 0;
+    const counted = { ...env, ATLAS: { ...env.ATLAS, prepare: (sql: string) => { if (sql === tallyDeltasQuery()) reads++; return env.ATLAS.prepare(sql); } } } as Env;
+    const first = await tallyDeltas(counted, pub, 0, '1:2:3:10:0:6:7');
+    expect(reads).toBe(1);
+    // Changing only submission, undos, or ledger keeps the same isolate/edge entry.
+    expect(await tallyDeltas(counted, pub, 0, '1:2:3:99:5:42:7')).toBe(first);
+    expect(reads).toBe(1);
+    // Changing event or decision invalidates.
+    await tallyDeltas(counted, pub, 0, '1:2:4:99:5:42:7');
+    expect(reads).toBe(2);
+    await tallyDeltas(counted, pub, 0, '1:2:4:99:5:42:8');
+    expect(reads).toBe(3);
+
+    // Cold graphemeCounts and groupStats each execute tallyDeltasQuery once (not 3x in parallel).
+    const cold1 = await setup();
+    let gReads = 0;
+    const gEnv = { ...cold1.env, ATLAS: { ...cold1.env.ATLAS, prepare: (sql: string) => { if (sql === tallyDeltasQuery()) gReads++; return cold1.env.ATLAS.prepare(sql); } } } as Env;
+    await graphemeCounts(gEnv, ctx, new URL('https://glyphatlas.org/atlas/graphemes/counts'));
+    expect(gReads).toBe(1);
+
+    const cold2 = await setup();
+    let sReads = 0;
+    const sEnv = { ...cold2.env, ATLAS: { ...cold2.env.ATLAS, prepare: (sql: string) => { if (sql === tallyDeltasQuery()) sReads++; return cold2.env.ATLAS.prepare(sql); } } } as Env;
+    await groupStats(sEnv, ctx, new URL('https://glyphatlas.org/atlas/groups/stats'));
+    expect(sReads).toBe(1);
   });
 });
 

@@ -52,6 +52,7 @@ copies:
         kind: publication
         evidence: 集韻卷首影印說明（中國國家圖書館藏，ZHSY000075 PDF第2頁）
   - id: qing
+    lineage: yangzhou-1706
     of: 國家圖書館（臺灣）藏
     printing: 清康熙四十五年揚州使院刊本
     title: 集韻 十卷 清康熙四十五年（1706）揚州使院刊本
@@ -116,6 +117,7 @@ copies:
         kind: copying
         evidence: 天一閣博物院古籍著錄（Wikimedia Commons Tianyige-330000-1705-0000003）
   - id: wul
+    lineage: yangzhou-1706
     of: 早稲田大学図書館藏
     printing: 清康熙四十五年揚州使院刊本
     title: 集韻 十卷 清康熙四十五年（1706）揚州使院刊本（早稲田大学図書館藏）

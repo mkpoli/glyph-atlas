@@ -1,8 +1,11 @@
 <script>
   import { onMount, tick, untrack } from 'svelte'
+  import FormText from '../components/FormText.svelte'
+  import IdsPick from '../components/IdsPick.svelte'
   import ReferenceGlyph from '../components/ReferenceGlyph.svelte'
   import SourceCredit from '../components/SourceCredit.svelte'
   import CopyValue from '../components/CopyValue.svelte'
+  import { isDescription } from '../lib/ids.js'
   import { viewerLinks } from '../lib/iiifViewers.js'
   import { pageRecord, drawBox, updateManualBox, savePageOrder } from '../lib/pages.js'
   import { character as fetchCharacter, cropPixels, request } from '../lib/client.js'
@@ -13,7 +16,8 @@
     movePageBox,
     resizePageBox,
   } from '../lib/pageBatchEdit.js'
-  import { moveUnitOrder, orderChanged, sortUnitsByReadingOrder } from '../lib/readingOrder.js'
+  import { insertUnitsInReadingOrder, moveUnitOrder, orderChanged, sortUnitsByReadingOrder } from '../lib/readingOrder.js'
+  import { resolvePageWritingMode } from '../lib/writingMode.js'
   import { t, localize } from '../lib/i18n.svelte.js'
   // A page with every box drawn over its photo: on the site, the published page and its crops, the
   // photo from the holder's IIIF image service or, for a page no service serves, the site's own
@@ -36,9 +40,28 @@
   let drag = null, closed = false, generation = 0
   const MIN_BOX = 3
 
+  const isManualCrop = unit => Boolean(unit && (unit.isNew || String(unit.id).startsWith('mc:')))
+  const effectiveBox = unit => (unit ? (unit.isNew ? unit.box : (edits[unit.id]?.box ?? unit.box)) : null)
+  const effectiveChar = unit => (unit ? (unit.isNew ? (unit.character ?? '') : (edits[unit.id]?.character ?? unit.character ?? '')) : '')
+  const pageWritingMode = $derived(resolvePageWritingMode(data))
   const rawUnits = $derived([...(data?.units ?? []), ...newBoxes])
   const allUnits = $derived.by(() => {
-    if (!orderIds) return rawUnits
+    if (!orderIds) {
+      const serverUnits = data?.units ?? []
+      if (data?.order_custom) {
+        return newBoxes.length ? insertUnitsInReadingOrder(serverUnits, newBoxes, effectiveBox, pageWritingMode) : serverUnits
+      }
+      const datasetUnits = []
+      const manualUnits = []
+      for (const unit of serverUnits) {
+        if (isManualCrop(unit)) manualUnits.push(unit)
+        else datasetUnits.push(unit)
+      }
+      const guessedUnits = [...manualUnits, ...newBoxes]
+      return guessedUnits.length
+        ? insertUnitsInReadingOrder(datasetUnits, guessedUnits, effectiveBox, pageWritingMode)
+        : serverUnits
+    }
     const byId = new Map(rawUnits.map(u => [u.id, u]))
     const ordered = []
     const seen = new Set()
@@ -46,15 +69,13 @@
       const unit = byId.get(id)
       if (unit && !seen.has(id)) { ordered.push(unit); seen.add(id) }
     }
+    const unseen = []
     for (const unit of rawUnits) {
-      if (!seen.has(unit.id)) ordered.push(unit)
+      if (!seen.has(unit.id)) unseen.push(unit)
     }
-    return ordered
+    return unseen.length ? insertUnitsInReadingOrder(ordered, unseen, effectiveBox, pageWritingMode) : ordered
   })
   const unitById = id => allUnits.find(u => u.id === id) ?? null
-  const isManualCrop = unit => Boolean(unit && (unit.isNew || String(unit.id).startsWith('mc:')))
-  const effectiveBox = unit => (unit ? (unit.isNew ? unit.box : (edits[unit.id]?.box ?? unit.box)) : null)
-  const effectiveChar = unit => (unit ? (unit.isNew ? (unit.character ?? '') : (edits[unit.id]?.character ?? unit.character ?? '')) : '')
   const isEdited = unit => Boolean(unit && (unit.isNew || editHasChanges(unit, edits[unit.id])))
   const dirtyEntries = $derived([
     ...(data ? data.units.filter(u => editHasChanges(u, edits[u.id])).map(u => ({ unit: u, edit: edits[u.id] })) : []),
@@ -106,6 +127,33 @@
     const copy = { ...edits }
     delete copy[unit.id]
     edits = copy
+  }
+
+  async function removeManualUnit(unit) {
+    if (!unit || !isManualCrop(unit) || busy) return
+    if (unit.isNew) {
+      resetUnit(unit)
+      return
+    }
+    busy = true
+    error = ''
+    try {
+      await updateManualBox(data.id, unit.id, { active: false })
+      data = { ...data, units: (data.units ?? []).filter(u => u.id !== unit.id) }
+      if (edits[unit.id]) {
+        const copy = { ...edits }
+        delete copy[unit.id]
+        edits = copy
+      }
+      if (orderIds) orderIds = orderIds.filter(id => id !== unit.id)
+      if (selectedId === unit.id) selectedId = null
+      notice = t('pages.box.removed')
+      setTimeout(() => { if (notice === t('pages.box.removed')) notice = '' }, 3200)
+    } catch (e) {
+      error = e.message
+    } finally {
+      busy = false
+    }
   }
 
   function autoSort(direction) {
@@ -190,6 +238,7 @@
           const req = buildBatchRequest(detail, edit, cropPixels(detail))
           if (req) {
             await request(req.route, req.payload)
+            if (edit.retire) retiredIds.add(unit.id)
             saved++
           }
           const copy = { ...edits }
@@ -296,6 +345,7 @@
 
   function down(e) {
     if (e.button !== 0 || !data || busy) return
+    e.preventDefault()
     stage.setPointerCapture(e.pointerId)
     if (editing && adding) {
       const start = point(e)
@@ -409,7 +459,7 @@
     loadPage(data.id, { keepView: true })
   }
   function keys(e) {
-    if (!data || open || e.target.closest?.('input,textarea,select,dialog')) return
+    if (!data || open || e.defaultPrevented || e.target.closest?.('input,textarea,select,dialog,[contenteditable="true"]')) return
     if (e.key === 'e' || e.key === 'E') { toggleEditing(); e.preventDefault() }
     else if ((e.key === 'a' || e.key === 'A') && editing) { adding = !adding; e.preventDefault() }
     else if (e.key === 'd' || e.key === 'D') { if (data.drawable) { drawing = !drawing; if (drawing) { editing = false; adding = false } e.preventDefault() } }
@@ -418,6 +468,15 @@
       const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0
       const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
       updateEdit(selectedUnit, { box: movePageBox(selectedBox, dx, dy, data.width, data.height) })
+      e.preventDefault()
+    }
+    else if (editing && !busy && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'Delete' || e.key === 'Backspace') && selectedUnit) {
+      if (isManualCrop(selectedUnit)) removeManualUnit(selectedUnit)
+      else updateEdit(selectedUnit, { retire: !edits[selectedUnit.id]?.retire, badCrop: false })
+      e.preventDefault()
+    }
+    else if (editing && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && newBoxes.length > 0) {
+      resetUnit(newBoxes[newBoxes.length - 1])
       e.preventDefault()
     }
     else if (e.key === '+' || e.key === '=') { zoomCentre(1.25); e.preventDefault() }
@@ -532,6 +591,7 @@
     <div class="page-workspace">
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class="page-stage" class:drawing={(drawing && data.drawable) || (editing && adding)} bind:this={stage}
+           ondragstart={e => e.preventDefault()}
            onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={() => { drag = null; draft = null }}>
         <!-- A page with no photo is a blank sheet of its size, its boxes where they stand on it. -->
         <div class="page-sheet" class:blank={!data.image_url} style="width:{data.width}px;height:{data.height}px;transform:translate({tx}px,{ty}px) scale({scale})">
@@ -593,9 +653,24 @@
           <div class="batch-panel">
             <label class="batch-field">
               <span>{t('pages.batch.character')}</span>
-              <input type="text" value={effectiveChar(selectedUnit)}
-                     oninput={e => updateEdit(selectedUnit, { character: e.currentTarget.value })} />
+              <div class="batch-char-row">
+                <input type="text" value={effectiveChar(selectedUnit)}
+                       placeholder={t('pages.box.unidentified')}
+                       oninput={e => updateEdit(selectedUnit, { character: e.currentTarget.value })} />
+                {#if isManualCrop(selectedUnit) && effectiveChar(selectedUnit)}
+                  <button type="button" class="batch-clear-char" aria-label={t('pages.box.leaveUnidentified')}
+                          title={t('pages.box.leaveUnidentified')}
+                          onclick={() => updateEdit(selectedUnit, { character: '' })}>×</button>
+                {/if}
+              </div>
             </label>
+            <div class="batch-ids-row">
+              <IdsPick char={effectiveChar(selectedUnit)} disabled={busy}
+                       onuse={sequence => updateEdit(selectedUnit, { character: sequence })} />
+              {#if isDescription(effectiveChar(selectedUnit))}
+                <span class="batch-ids-preview"><FormText text={effectiveChar(selectedUnit)} /></span>
+              {/if}
+            </div>
             {#if allUnits.length > 1 && selectedIndex >= 0}
               <div class="order-seq-row">
                 <label class="order-seq-field">
@@ -618,14 +693,19 @@
             <div class="batch-coords">{selectedBox.x}, {selectedBox.y} · {selectedBox.w}×{selectedBox.h}</div>
             <div class="batch-actions">
               {#if isManualCrop(selectedUnit)}
-                <button class="batch-flag" class:active={Boolean(edits[selectedUnit.id]?.retire)}
-                        onclick={() => selectedUnit.isNew ? resetUnit(selectedUnit) : updateEdit(selectedUnit, { retire: !edits[selectedUnit.id]?.retire })}>
+                <button class="batch-flag negative" disabled={busy}
+                        onclick={() => removeManualUnit(selectedUnit)}>
                   {t('pages.batch.delete')}
                 </button>
               {:else}
+                <button class="batch-flag" class:active={Boolean(edits[selectedUnit.id]?.retire)}
+                        aria-pressed={Boolean(edits[selectedUnit.id]?.retire)}
+                        onclick={() => updateEdit(selectedUnit, { retire: !edits[selectedUnit.id]?.retire, badCrop: false })}>
+                  {t('pages.batch.delete')}
+                </button>
                 <button class="batch-flag" class:active={Boolean(edits[selectedUnit.id]?.badCrop)}
                         aria-pressed={Boolean(edits[selectedUnit.id]?.badCrop)}
-                        onclick={() => updateEdit(selectedUnit, { badCrop: !edits[selectedUnit.id]?.badCrop })}>
+                        onclick={() => updateEdit(selectedUnit, { badCrop: !edits[selectedUnit.id]?.badCrop, retire: false })}>
                   {t('pages.batch.badCrop')}
                 </button>
               {/if}
@@ -670,10 +750,15 @@
                         class:edited={isEdited(unit)}>
                   {#if editing}<span class="drag-grip" aria-hidden="true">⋮⋮</span>{/if}
                   <span class="box-seq">{idx + 1}</span>
-                  <span class="box-glyph" style:background={unit.tone ?? undefined}>{#if unit.image && thumbsReady}<img src={unit.image} alt="" loading="lazy" decoding="async" fetchpriority="low" />{:else if !unit.image && effectiveChar(unit)}<ReferenceGlyph char={effectiveChar(unit)} code_point={unit.code_point ?? ''} size="sm" />{:else if !unit.image}<span class="box-none">?</span>{/if}</span>
-                  <span class="box-name">{effectiveChar(unit) || unitLabel(unit)}</span>
+                  <span class="box-glyph" style:background={unit.tone ?? undefined}>{#if unit.image && thumbsReady}<img src={unit.image} alt="" loading="lazy" decoding="async" fetchpriority="low" />{:else if !unit.image && isDescription(effectiveChar(unit))}<FormText text={effectiveChar(unit)} inline card={false} />{:else if !unit.image && effectiveChar(unit)}<ReferenceGlyph char={effectiveChar(unit)} code_point={unit.code_point ?? ''} size="sm" />{:else if !unit.image}<span class="box-none">?</span>{/if}</span>
+                  <span class="box-name">{#if isDescription(effectiveChar(unit))}<FormText text={effectiveChar(unit)} inline card={false} />{:else}{effectiveChar(unit) || unitLabel(unit)}{/if}</span>
                   <small>{unit.isNew ? t('pages.batch.new') : isEdited(unit) ? t('pages.batch.modified') : origin(unit)}</small>
                 </button>
+                {#if editing && isManualCrop(unit)}
+                  <button type="button" class="box-remove-inline" disabled={busy}
+                          aria-label={t('pages.batch.delete')} title={t('pages.batch.delete')}
+                          onclick={() => removeManualUnit(unit)}>×</button>
+                {/if}
               </li>
             {/each}
           </ul>
@@ -709,7 +794,7 @@
   .zoom-controls button+button{margin-left:-1px}
   .page-workspace{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:16px}
   /* Scan backing and annotations retain their source-viewing colours. */
-  .page-stage{position:relative;overflow:hidden;background:light-dark(#e7e7ea, #e7e7ea);border:1px solid var(--line);border-radius:8px;touch-action:none;cursor:grab;min-height:320px}
+  .page-stage{position:relative;overflow:hidden;background:light-dark(#e7e7ea, #e7e7ea);border:1px solid var(--line);border-radius:8px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;min-height:320px}
   .page-stage:active{cursor:grabbing}
   .page-stage.drawing{cursor:crosshair}
   .page-sheet{position:absolute;left:0;top:0;transform-origin:0 0}
@@ -734,18 +819,28 @@
   .stage-status{position:absolute;left:12px;bottom:12px;background:var(--toast-surface);color:var(--on-color);border-radius:20px;padding:6px 14px;font-size:12px}
   .batch-panel{display:grid;gap:8px;padding:10px;margin:8px 0 4px;border:1px solid var(--line);border-radius:8px;background:var(--surface-badge)}
   .batch-field{display:grid;gap:4px;font-size:11px;color:var(--muted)}
-  .batch-field input{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font-size:15px}
+  .batch-char-row{display:flex;align-items:center;gap:6px}
+  .batch-char-row input{flex:1;min-width:0;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font-size:15px}
+  .batch-clear-char{flex:none;width:28px;height:30px;padding:0;font-size:16px;line-height:1;color:var(--muted)}
+  .batch-ids-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .batch-ids-row :global(.ids-open){font-size:11px;padding:5px 8px}
+  .batch-ids-preview{display:inline-flex;align-items:center;font-size:18px;color:var(--ink)}
   .batch-coords{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
   .batch-actions{display:flex;gap:6px}
   .batch-actions button{flex:1;font-size:11px;padding:6px 8px}
   .batch-flag.active{background:light-dark(#d93025, #e05246);border-color:transparent;color:#fff}
+  .batch-flag.negative{color:light-dark(#c62828, #ff6b60);border-color:light-dark(#d9302544, #ff6b6055)}
+  .batch-flag.negative:hover{background:light-dark(#d93025, #e05246);border-color:transparent;color:#fff}
   .page-boxes li button.edited small{color:light-dark(#0e8a7a, #3ec4b2);font-weight:600}
   .page-note{font-size:12px;color:var(--muted)}
   .page-note.missing{padding:40px;text-align:center}
   .page-boxes{overflow:auto;border-left:1px solid var(--line);padding-left:16px}
   .page-boxes h2{font-size:13px;font-weight:500;margin-bottom:6px}
   .page-boxes ul{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:4px}
-  .page-boxes li button{display:flex;align-items:center;gap:10px;width:100%;padding:6px 8px;border:1px solid transparent;background:transparent;text-align:left;font-size:12px}
+  .page-boxes li{display:flex;align-items:center;gap:4px}
+  .page-boxes li button{display:flex;align-items:center;gap:10px;flex:1;min-width:0;padding:6px 8px;border:1px solid transparent;background:transparent;text-align:left;font-size:12px}
+  .page-boxes li .box-remove-inline{flex:none;width:24px;height:24px;padding:0;justify-content:center;font-size:15px;color:var(--muted);border-radius:5px}
+  .page-boxes li .box-remove-inline:hover{color:light-dark(#d93025, #ff6b60);background:var(--surface-badge)}
   .page-boxes li button:hover{background:var(--surface-badge)}
   .box-glyph{width:30px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;font-size:20px;background:var(--surface-tile);border-radius:5px;overflow:hidden}
   .box-glyph img{width:100%;height:100%;object-fit:contain}

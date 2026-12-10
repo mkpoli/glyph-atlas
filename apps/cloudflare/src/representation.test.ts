@@ -89,9 +89,13 @@ test('a typed compatibility ideograph is the figure it was encoded for, or its u
   expect(['說', '\ufa11', '⿰言兌', '說\u{e0101}'].map(standsFor)).toEqual(['說', '\ufa11', '⿰言兌', '說\u{e0101}'])
   expect(typed('\ufa55')).toEqual({ scheme: 'ivs', value: '\u7a81\u{e0103}', namespace: null, version: null })
   expect(typed('\uf96f')).toEqual({ scheme: 'unicode', value: '\u8aaa', namespace: null, version: null })
-  // As the base of a sequence or a part of a description it is its unified ideograph.
+  // With an explicit selector, only the base is unified; inside a description, a registered figure
+  // keeps its IVS (艹 U+FA5D -> 艹+E0103, 艹 U+FA5E -> 艹+E0104) while an unregistered one unifies.
   expect(typed('\ufa55\u{e0103}')).toEqual({ scheme: 'ivs', value: '\u7a81\u{e0103}', namespace: null, version: null })
-  expect(typed('⿰\ufa55木')).toEqual({ scheme: 'ids', value: '⿰\u7a81木', namespace: null, version: null })
+  expect(typed('⿰\ufa55木')).toEqual({ scheme: 'ids', value: '⿰\u7a81\u{e0103}木', namespace: null, version: null })
+  expect(typed('⿱艹化')).toEqual({ scheme: 'ids', value: '⿱艹\u{e0103}化', namespace: null, version: null })
+  expect(typed('⿱艹化')).toEqual({ scheme: 'ids', value: '⿱艹\u{e0104}化', namespace: null, version: null })
+  expect(typed('⿰\uf96f木')).toEqual({ scheme: 'ids', value: '⿰說木', namespace: null, version: null })
 })
 
 test('a form holding a part no code point names is typed in its one spelling', () => {

@@ -1,5 +1,5 @@
-// Real IIIF page indexes for corpus-only books (`scripts/atlas3/corpus_pages.py`), stored under
-// `v3/corpus-pages/` in R2. Corpus glyphs stay in their synthetic `corpus:*` storage chunks so their
+// Real page indexes (IIIF or hosted page photographs) for corpus-only books (`scripts/atlas3/corpus_pages.py`),
+// stored under `v3/corpus-pages/` in R2. Corpus glyphs stay in their synthetic `corpus:*` storage chunks so their
 // numeric crop IDs never change, while `/atlas/books`, `/atlas/books/:key`, and `/atlas/pages/:key`
 // read these sidecar indexes and overlay live D1 crop states and boxes.
 
@@ -12,6 +12,7 @@ export type CorpusPageEntry = {
   width: number | null;
   height: number | null;
   service: string | null;
+  photo?: string | null;
   source_url: string | null;
   units: CorpusPackedUnit[];
 };

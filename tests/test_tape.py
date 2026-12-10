@@ -94,6 +94,18 @@ def test_a_crop_is_taken_to_its_columns_ink():
     assert (box.x, box.y, box.w, box.h) == (150, 140, 91, 121)
 
 
+def test_recut_does_not_collapse_box_into_narrow_sliver():
+    """A faint glyph or vertical border line with only a few inked columns keeps its original box width."""
+    image = Image.new("L", (400, 400), 245)
+    draw = ImageDraw.Draw(image)
+    # Only a 4px-wide vertical line inside an 80x90 candidate box (would collapse to 4px without guard).
+    draw.rectangle((193, 140, 196, 250), fill=10)
+    orig = Box(x=155, y=150, w=80, h=90)
+    page = SimpleNamespace(candidates=[(0.0, 0, orig)], pitch=90.0, middle=lambda c, y: 195.0)
+    (_, _, box), = tape.recut(image, page)
+    assert box == orig
+
+
 def test_the_tables_fields_are_the_headwords_printed():
     entry = lambda field: longkan.Entry(1, field, "", "1", "金", "平聲", 9)
     assert longkan.fields(entry("鋝鉾鍒")) == ["鋝", "鉾", "鍒"]
