@@ -350,7 +350,7 @@ async function line(env: Env, ctx: ExecutionContext, url: URL, id: number, name:
 // record), a page carries its book's dates and its page on みんなで翻刻. A page is named by its key.
 const PAGE_IMAGE = 3000;
 // Part of the edge key of a page's answer: moves when the answer gains or changes a field.
-const PAGE_SHAPE = 5;
+const PAGE_SHAPE = 6;
 // A hosted photo is named by its path among the site's images and by nothing else.
 const hostedPhoto = (photo: unknown) => typeof photo === 'string' && /^\/atlas\/media\/[a-f0-9]{64}\.webp$/.test(photo) ? photo : null;
 function photoRequest(service: string, width: unknown, height: unknown) {
@@ -366,8 +366,10 @@ export function pageView(record: Json, crops: { row: Listed; entry: Json }[]): J
   return { ...rest, document_id: document, document_title: title, seq: page_number - 1, service: service ?? null,
     ...(honkoku ? { honkoku_url: honkoku } : {}),
     image_url: hostedPhoto(photo) ?? (service ? photoRequest(service, record.width, record.height) : null), drawable: true,
-    units: crops.map(({ row, entry }) => ({ id: publicId(row.id), line_id: entry.line_id ?? null, box: boxOf(row, entry), character: row.char,
-      code_point: null, image: entry.image ?? null, state: recordState(row.state), issue: recordIssue(row.issue), tone: entry.tone ?? null, image_size: entry.image_size ?? null })) };
+    units: crops
+      .filter(({ row }) => !(recordState(row.state) === 'flagged' && recordIssue(row.issue) === 'blank'))
+      .map(({ row, entry }) => ({ id: publicId(row.id), line_id: entry.line_id ?? null, box: boxOf(row, entry), character: row.char,
+        code_point: null, image: entry.image ?? null, state: recordState(row.state), issue: recordIssue(row.issue), tone: entry.tone ?? null, image_size: entry.image_size ?? null })) };
 }
 async function sourcePage(env: Env, ctx: ExecutionContext, url: URL, key: string) {
   const stamps = await catalogueStamps(env);

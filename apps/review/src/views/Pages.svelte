@@ -44,10 +44,10 @@
   const effectiveBox = unit => (unit ? (unit.isNew ? unit.box : (edits[unit.id]?.box ?? unit.box)) : null)
   const effectiveChar = unit => (unit ? (unit.isNew ? (unit.character ?? '') : (edits[unit.id]?.character ?? unit.character ?? '')) : '')
   const pageWritingMode = $derived(resolvePageWritingMode(data))
-  const rawUnits = $derived([...(data?.units ?? []), ...newBoxes])
+  const serverUnits = $derived((data?.units ?? []).filter(u => !edits[u.id]?.retire))
+  const rawUnits = $derived([...serverUnits, ...newBoxes])
   const allUnits = $derived.by(() => {
     if (!orderIds) {
-      const serverUnits = data?.units ?? []
       if (data?.order_custom) {
         return newBoxes.length ? insertUnitsInReadingOrder(serverUnits, newBoxes, effectiveBox, pageWritingMode) : serverUnits
       }
@@ -114,6 +114,7 @@
     if (editHasChanges(unit, next)) copy[unit.id] = next
     else delete copy[unit.id]
     edits = copy
+    if (next.retire && selectedId === unit.id) selectedId = null
   }
 
   function resetUnit(unit) {
@@ -238,7 +239,10 @@
           const req = buildBatchRequest(detail, edit, cropPixels(detail))
           if (req) {
             await request(req.route, req.payload)
-            if (edit.retire) retiredIds.add(unit.id)
+            if (edit.retire) {
+              retiredIds.add(unit.id)
+              data = { ...data, units: (data.units ?? []).filter(u => u.id !== unit.id) }
+            }
             saved++
           }
           const copy = { ...edits }
