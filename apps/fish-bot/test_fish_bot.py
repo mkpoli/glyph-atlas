@@ -7819,11 +7819,13 @@ def test_show_glyph_images_filters_diversifies_and_posts_to_matrix(tmp_path, mon
     bot.lookup.allow_screenshot = False
     assert not any(spec["name"] == "show_glyph_images" for spec in bot.lookup.specs())
 
-    # 1. Default query diversifies across books and posts images via Bot.turn().
+    # 1. Default query diversifies across books and posts ONE combined contact-sheet PNG via Bot.turn().
+    monkeypatch.setattr(fish_bot, "_compose_glyph_sheet", lambda tiles, *, header="": (PNG, 400, 284))
+
     def fake_act(room_name, room_topic, events, names, *, lookup=None, **kwargs):
         assert lookup is not None and any(spec["name"] == "show_glyph_images" for spec in lookup.specs())
         res = lookup.run("show_glyph_images", {"char": "察", "limit": 2})
-        assert res["ok"] is True
+        assert res["ok"] is True and res["combined_sheet"] is True
         assert res["code_point"] == "U+5BDF"
         assert res["character_url"] == "https://glyphatlas.org/zh-Hant/layers/characters/U%2B5BDF"
         assert [item["id"] for item in res["posted"]] == ["c_gy1", "c_u1"]
@@ -7832,9 +7834,9 @@ def test_show_glyph_images_filters_diversifies_and_posts_to_matrix(tmp_path, mon
     bot.gemini.act = fake_act
     bot.turn(ROOM, "$q1", task="called")
     img_msgs = [content for _, content, _ in matrix.sent if content.get("msgtype") == "m.image"]
-    assert len(img_msgs) == 2
-    assert img_msgs[0]["info"]["mimetype"] == "image/webp"
-    assert img_msgs[0]["info"]["w"] == 120 and img_msgs[0]["info"]["h"] == 130
+    assert len(img_msgs) == 1
+    assert img_msgs[0]["info"]["mimetype"] == "image/png"
+    assert img_msgs[0]["info"]["w"] == 400 and img_msgs[0]["info"]["h"] == 284
 
     # 2. Book filter folds Simplified "广韵" to Traditional "鉅宋廣韻", and forwards style/year filters.
     bot.lookup.allow_screenshot = True
@@ -7849,12 +7851,19 @@ def test_show_glyph_images_filters_diversifies_and_posts_to_matrix(tmp_path, mon
         "production": "woodblock",
         "limit": 2,
     })
-    assert filtered["ok"] is True
+    assert filtered["ok"] is True and filtered["combined_sheet"] is True
     assert [item["id"] for item in filtered["posted"]] == ["c_gy1", "c_gy2"]
     assert "code_point=U%2B5BDF" in seen_urls[0]
     assert "style=formal" in seen_urls[0] and "from_year=960" in seen_urls[0] and "to_year=1279" in seen_urls[0]
 
-    # 3. Unmatched book returns ok=False with available_books hint instead of crashing.
+    # 3. Fallback when contact sheet composer is unavailable still queues individual crop images.
+    monkeypatch.setattr(fish_bot, "_compose_glyph_sheet", lambda tiles, *, header="": None)
+    bot.lookup.pending_images.clear()
+    fallback = bot.lookup.run("show_glyph_images", {"char": "察", "limit": 2})
+    assert fallback["ok"] is True and fallback["combined_sheet"] is False
+    assert len(bot.lookup.pending_images) == 2
+
+    # 4. Unmatched book returns ok=False with available_books hint instead of crashing.
     bot.lookup.pending_images.clear()
     miss = bot.lookup.run("show_glyph_images", {"char": "察", "book": "不存在的書"})
     assert miss["ok"] is False and "鉅宋廣韻" in miss["available_books"]
