@@ -9,9 +9,13 @@
   import DailyTasksCard from '$components/DailyTasksCard.svelte'
   const session = useSession()
   const KINDS = ['all', 'reviews', 'written_forms', 'form_decisions', 'claims', 'rulings', 'documents', 'streak']
+  const BREAKDOWN_KINDS = ['reviews', 'written_forms', 'form_decisions', 'claims', 'rulings', 'documents']
   let kind = $state('all'), items = $state([]), mine = $state(null), loading = $state(true), error = $state('')
   const initial = name => [...(name || '?')][0].toUpperCase()
   const formatTotal = (count, selected = kind) => t(selected === 'streak' ? 'ranking.streak' : 'ranking.total', { count })
+  const breakdownOf = row => BREAKDOWN_KINDS
+    .map(key => ({ key, count: Number(row?.[key] ?? 0) }))
+    .filter(part => part.count > 0)
 
   function readKind() {
     const raw = page.url.searchParams.get('kind')
@@ -67,6 +71,7 @@
 
   {#if session.state.user}<DailyTasksCard />{/if}
   {#if mine && (mine.place || mine.all_total > 0)}
+    {@const myParts = kind === 'all' ? breakdownOf(mine) : []}
     <div class="ranking-me">
       <span class="ranking-me-place">{mine.place ? `#${number(mine.place)}` : '—'}</span>
       <span class="ranking-me-who">
@@ -75,6 +80,11 @@
           <small>{t('ranking.me.hidden')} · <a href={localize('/account')}>{t('ranking.me.manage')}</a></small>
         {:else if !mine.place}
           <small>{t('ranking.me.unranked')}</small>
+        {/if}
+        {#if myParts.length}
+          <span class="ranking-breakdown">
+            {#each myParts as part, i (part.key)}{#if i > 0}<span class="breakdown-sep" aria-hidden="true">·</span>{/if}<span>{t(`ranking.kind.${part.key}`)} {number(part.count)}</span>{/each}
+          </span>
         {/if}
       </span>
       <span class="ranking-total" class:streak-total={kind === 'streak' && mine.total > 0}>{#if kind === 'streak' && mine.total > 0}<span aria-hidden="true">🔥</span> {/if}{formatTotal(mine.total, kind)}</span>
@@ -87,6 +97,7 @@
   {:else}
     <ol class="ranking-list">
       {#each items as row (row.user ?? row.place)}
+        {@const rowParts = kind === 'all' ? breakdownOf(row) : []}
         <li class:mine={row.user && row.user === session.state.user?.id} class:podium={row.place <= 3} data-place={row.place <= 3 ? row.place : undefined}>
           <span class="ranking-place">{number(row.place)}</span>
           <span class="avatar ranking-avatar" class:unnamed={row.anonymous} aria-hidden="true">{#if row.image}<img src={row.image} alt="" loading="lazy" referrerpolicy="no-referrer" />{:else}{row.anonymous ? '?' : initial(row.name)}{/if}</span>
@@ -99,6 +110,11 @@
                 <span>{row.name}</span>
                 {#if row.badge}<span class="ranking-badge"><AwardBadgeIcon badge={row.badge} size={14} /><span>{t(`awards.badge.${row.badge}`)}</span></span>{/if}
                 {#if kind !== 'streak' && row.streak > 0}<span class="ranking-streak" title={t('ranking.streak', { count: row.streak })} aria-label={t('ranking.streak', { count: row.streak })}><span aria-hidden="true">🔥</span><span>{number(row.streak)}</span></span>{/if}
+              </span>
+            {/if}
+            {#if rowParts.length}
+              <span class="ranking-breakdown">
+                {#each rowParts as part, i (part.key)}{#if i > 0}<span class="breakdown-sep" aria-hidden="true">·</span>{/if}<span>{t(`ranking.kind.${part.key}`)} {number(part.count)}</span>{/each}
               </span>
             {/if}
           </span>
@@ -132,8 +148,10 @@
   .podium .ranking-place { color: var(--medal, var(--ink)); font-weight: 600; font-size: 15px; }
   .ranking-avatar.unnamed { background: var(--surface-badge); color: var(--muted); }
   .podium .ranking-avatar { box-shadow: 0 0 0 2px var(--medal, var(--accent-light)); }
-  .ranking-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .ranking-who > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ranking-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .ranking-who > :not(.ranking-breakdown) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ranking-breakdown { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; font-size: 11px; line-height: 1.35; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .breakdown-sep { opacity: .55; }
   .ranking-name-row { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; min-width: 0; }
   .ranking-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; padding: 2px 7px 2px 4px; border-radius: 999px; border: 1px solid var(--accent-light); background: var(--accent-hover); color: var(--accent); font-weight: 500; white-space: nowrap; flex-shrink: 0; }
   .ranking-streak { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; padding: 2px 7px; border-radius: 999px; background: color-mix(in srgb, #e07020 14%, transparent); color: light-dark(#c45100, #f5a25d); border: 1px solid color-mix(in srgb, #e07020 35%, transparent); white-space: nowrap; flex-shrink: 0; }
