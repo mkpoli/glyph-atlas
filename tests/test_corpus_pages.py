@@ -128,7 +128,7 @@ def test_build_emits_iiif_hosted_non_iiif_and_plain_corpus_pages(
                 "width": 2000,
                 "height": 3000,
                 "sha256": None,
-                "photo": direct_photo,  # preserved alongside IIIF service (hosted copy preferred)
+                "photo": direct_photo,  # ignored because IIIF-served corpus pages use IIIF only
             },
             {
                 "id": "nlc:hosted:p1",
@@ -250,15 +250,15 @@ def test_build_emits_iiif_hosted_non_iiif_and_plain_corpus_pages(
         "books": 5,
         "pages": 7,
         "units": 2,
-        "hosted_photos": 3,
+        "hosted_photos": 2,
         "packed_photos": 1,
     }
 
-    # IIIF book keeps both its hosted photo and its IIIF service as source fallback.
+    # IIIF corpus book uses IIIF only and omits photo to avoid duplicating huge page scans in R2.
     iiif_bundle = _read_gz_json(out_dir / "books" / "iiif:book.json.gz")
     assert len(iiif_bundle["pages"]) == 1
     assert iiif_bundle["pages"][0]["service"] == "https://dl.ndl.go.jp/api/iiif/2540585/R0000003"
-    assert iiif_bundle["pages"][0]["photo"] == direct_photo
+    assert "photo" not in iiif_bundle["pages"][0]
     assert iiif_bundle["pages"][0]["units"] == [[101, 10, 20, 30, 40, "l1"]]
 
     # Non-IIIF book not opted out: p1 gets MediaCache photo, p2 keeps direct valid photo, p3 rejects invalid photo.
