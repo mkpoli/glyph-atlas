@@ -780,8 +780,8 @@ def match_sparse(
     lo: int,
     hi: int,
     sim_min: float = 0.52,
-    max_step: int = 25,
-    gap_pen: float = 0.015,
+    max_step: int = 60,
+    gap_pen: float = 0.008,
 ) -> list[tuple[int, int, float]]:
     """Best strictly increasing `(candidate_idx, stream_idx, similarity)` chain in `stream[lo:hi]`."""
     if lo >= hi or len(crops) == 0:
@@ -1090,6 +1090,12 @@ def main() -> int:
                     misses += 1
                     continue
                 page.candidates = tape.recut(big, page)
+                gloss_flags = detect_gloss_candidates(big, page.candidates)
+                page.candidates = [c for c, is_gloss in zip(page.candidates, gloss_flags) if not is_gloss]
+                if not page.candidates:
+                    found.append({"leaf": leaf, "side": side, "url": url, "canvas": canvas, "size": image.size, "group": group, "skipped": "no grid"})
+                    misses += 1
+                    continue
                 crops = np.stack([classifier.features(big.crop((b.x, b.y, b.x + b.w, b.y + b.h))) for _, _, b in page.candidates])
                 chain: list[tuple[int, int, float]] = []
                 narrow = False
@@ -1100,7 +1106,7 @@ def main() -> int:
                     chain = match_sparse(crops, mat, valid, max(0, last_end - 5), min(len(stream), last_end + 600), sim_min=0.60)
                 if not chain:
                     c_glob = match_sparse(crops, mat, valid, 0, len(stream), sim_min=0.65)
-                    if len(c_glob) >= 3 and sum(s - 0.50 for _, _, s in c_glob) >= 0.80:
+                    if len(c_glob) >= 2 and sum(s - 0.50 for _, _, s in c_glob) >= 0.55:
                         chain = c_glob
                 good = bool(chain) and (len(chain) >= 2 or (narrow and chain[0][2] >= 0.72))
                 if good:
