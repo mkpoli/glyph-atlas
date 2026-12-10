@@ -40,7 +40,7 @@ CORPORA = {
     "honkoku-lines": "honkoku-lines", "honkoku-atlas": "honkoku-lines", "honkoku-user": "honkoku-data",
     "honkoku-collection/current": "honkoku-data", "honkoku-data": "honkoku-data", "ainu-records": "ainu-records",
     "ainu-characters": "ainu-records", "codh-full": "codh-char-shape", "kokatsuji": "codh-kokatsuji",
-    "hilab": "hi-lab-kuzushiji", "hng": "hng-basic-data", "hng-kiridashi": "hng-kiridashi-data",
+    "hilab": "hi-lab-kuzushiji", "hng": "hng-basic-data", "hng-kiridashi": "hng-kiridashi-data", "daijiten": "daijiten",
     "hdic-krm": "hdic-krm", "hdic-ktb": "hdic-ktb", "hdic-tsj": "hdic-tsj", "khs": "khs",
     "guangyun-photographs": "guangyun-zecuntang", "guangyun-ioc": "guangyun-zecuntang", "guangyun-song": "guangyun-zecuntang", "guangyun-jusong": "guangyun-zecuntang", "guangyun-naj": "guangyun-zecuntang", "guangyun-chongxiu": "guangyun-zecuntang", "guangyun-siku": "guangyun-zecuntang",
     "longkan-song": "longkan-shoujing", "longkan-goryeo": "longkan-shoujing", "longkan-koten": "longkan-shoujing", "longkan-nlk": "longkan-shoujing", "longkan-shanghai": "longkan-shoujing", "yupian-jin": "xinxiu-yupian",
@@ -62,7 +62,7 @@ CORPORA = {
 #: Corpora whose importer dates each document from a source that studies it (the HDIC editions, HNG,
 #: 国家遺産庁, 国立한글박물관, 国立中央図書館). The holder's manifest describes the reproduction the images come
 #: from, a facsimile among them, so it is not read for these.
-OWN_DATING = frozenset({"hng", "hng-kiridashi", "hdic-krm", "hdic-ktb", "hdic-tsj", "khs", "hangeul-museum",
+OWN_DATING = frozenset({"hng", "hng-kiridashi", "daijiten", "hdic-krm", "hdic-ktb", "hdic-tsj", "khs", "hangeul-museum",
                         "nlk-sayeogwon", "glossary-headwords", "nogeoldae-eonhae", "guangyun-photographs",
                         "guangyun-ioc", "guangyun-song", "guangyun-jusong", "guangyun-naj", "guangyun-chongxiu", "guangyun-siku", "longkan-song", "longkan-goryeo", "longkan-koten", "longkan-nlk", "longkan-shanghai", "yupian-jin", "yupian-yuan", "yupian-ming", "yupian-shoryobu", "yupian-zecuntang", "yupian-songben", "yupian-ncl-silijian", "yupian-ncl-jindetang", "yupian-ncl-yuansha", "jiyun-song", "jiyun-qing", "jiyun-tianyige", "jiyun-wul", "leipian-zhsy", "leipian-qing", "leipian-guangxu", "leipian-naj", "leipian-shanghai", "wuyin-jiyun-jin", "wuyin-jiyun-yuan", "wuyin-jiyun-ming", "wuyin-jiyun-ncl-ming", "wuyin-jiyun-kaiyuan", "yunhui-zhsy", "yunhui-ncl", "yunhui-ncl-yuan", "hongwu-zhengyun-commons", "wujing-wenzi-wul", "jiujing-ziyang-wul", "ganlu-zishu-ndl", "peixi-nlc", "hanjian-naj", "guwen-sishengyun-wul", "liushugu-nlc", "kangxi-zidian-wul", "kangxi-zidian-nlk", "kangxi-zidian-nlk2", "pianhai-zhiyuan", "pianhai-taihe", "pianhai-chenghua", "zhongyuan-yinyun-njlib", "zhengzitong-naj", "zhengzitong-nlc", "zhengzitong-hyl", "zihui-naj", "zihui-hyl", "zihui-edo", "zihui-ncl-1615", "zihui-zjlib", "zihuibu-hyl", "qieyun-wangsan-gugong", "dainam-quac-am-tu-vi", "yayu-zilanguan", "gunjin-chokuyu"})
 #: Origins whose dates may be written in the Japanese calendar.

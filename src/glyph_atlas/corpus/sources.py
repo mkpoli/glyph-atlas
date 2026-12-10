@@ -130,6 +130,7 @@ UNIT_ID_PREFIXES = {
     "ws:": "wikisource",
     "hng:": "hng",
     "hng-kiridashi:": "hng-kiridashi",
+    "daijiten:": "daijiten",
     "gl:": "glossary-headwords",
     "krm:": "hdic-krm",
     "eo:": "nogeoldae-eonhae",
@@ -221,6 +222,7 @@ ID_FAMILIES = {
     "hilab": "hilab",
     "hng": "hng",
     "hng-kiridashi": "hng-kiridashi",
+    "daijiten": "daijiten",
     "glossary-headwords": "glossary-headwords",
     "hdic-krm": "hdic-krm",
     "hdic-ktb": "hdic-ktb",
@@ -340,6 +342,10 @@ KNOWN: tuple[dict[str, Any], ...] = (
     {
         "name": "hng-kiridashi",
         "note": "HNG 切り出しデータ: 10.3k character boxes on Gallica pages of Pelliot chinois 2334 and 2195.",
+    },
+    {
+        "name": "daijiten",
+        "note": "上田万年等編『大字典』（啓成社、1917年）headword glyphs: 14.9k character crops from HNG daijiten-data.",
     },
     {
         "name": "glossary-headwords",
