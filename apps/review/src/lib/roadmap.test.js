@@ -586,7 +586,9 @@ describe('roadmap stats', () => {
     const indo = dicts.find(w => w.title === '古本節用集（印度本）')
     const inui = dicts.find(w => w.title === '古本節用集（乾本）')
     expect(ise?.editions).toHaveLength(5)
-    expect(indo?.editions).toHaveLength(2)
+    expect(indo?.editions).toHaveLength(4)
+    expect(indo?.editions.some(e => e.edition.includes('永禄二年本') && e.href === 'https://kokusho.nijl.ac.jp/biblio/300086181')).toBe(true)
+    expect(indo?.editions.some(e => e.edition.includes('永禄五年本') && e.href === 'https://kokusho.nijl.ac.jp/biblio/100270211')).toBe(true)
     expect(inui?.editions).toHaveLength(1)
     const allEditions = [...ise.editions, ...indo.editions, ...inui.editions]
     for (const pid of ['1286982', '2532120', '1185934', '2540645', '2532232', '3439535', '1112421']) {
