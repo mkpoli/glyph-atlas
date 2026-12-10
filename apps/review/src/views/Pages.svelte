@@ -432,7 +432,7 @@
     loadPage(data.id, { keepView: true })
   }
   function keys(e) {
-    if (!data || open || e.target.closest?.('input,textarea,select,dialog')) return
+    if (!data || open || e.defaultPrevented || e.target.closest?.('input,textarea,select,dialog,[contenteditable="true"]')) return
     if (e.key === 'e' || e.key === 'E') { toggleEditing(); e.preventDefault() }
     else if ((e.key === 'a' || e.key === 'A') && editing) { adding = !adding; e.preventDefault() }
     else if (e.key === 'd' || e.key === 'D') { if (data.drawable) { drawing = !drawing; if (drawing) { editing = false; adding = false } e.preventDefault() } }
@@ -443,18 +443,13 @@
       updateEdit(selectedUnit, { box: movePageBox(selectedBox, dx, dy, data.width, data.height) })
       e.preventDefault()
     }
-    else if (editing && (e.key === 'Delete' || e.key === 'Backspace') && selectedUnit && isManualCrop(selectedUnit)) {
+    else if (editing && !busy && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'Delete' || e.key === 'Backspace') && selectedUnit) {
       if (selectedUnit.isNew) resetUnit(selectedUnit)
-      else updateEdit(selectedUnit, { retire: !edits[selectedUnit.id]?.retire })
+      else updateEdit(selectedUnit, { retire: !edits[selectedUnit.id]?.retire, badCrop: false })
       e.preventDefault()
     }
     else if (editing && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && newBoxes.length > 0) {
       resetUnit(newBoxes[newBoxes.length - 1])
-      e.preventDefault()
-    }
-    else if (editing && selectedUnit && (e.key === 'Delete' || e.key === 'Backspace')) {
-      if (selectedUnit.isNew) resetUnit(selectedUnit)
-      else updateEdit(selectedUnit, { retire: !edits[selectedUnit.id]?.retire, badCrop: false })
       e.preventDefault()
     }
     else if (e.key === '+' || e.key === '=') { zoomCentre(1.25); e.preventDefault() }
