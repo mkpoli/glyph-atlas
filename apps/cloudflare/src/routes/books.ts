@@ -9,6 +9,7 @@ import { Problem } from '../busy';
 import { corpusBookPages, corpusPageIndex } from '../corpusPages';
 import { integer, text } from '../input';
 import { axisOf } from '../dating';
+import { countManualCropsForBook } from './pageCrops';
 
 type Json = Record<string, any>;
 type BookRow = { id: number; key: string; title: string | null };
@@ -137,25 +138,31 @@ function list(books: Json[], params: URLSearchParams): Json {
 async function detail(env: Env, key: string, ctx?: ExecutionContext): Promise<Json> {
   const book = await env.ATLAS.prepare('SELECT id,key,title FROM books WHERE key=?').bind(key).first<BookRow>();
   if (!book) throw new Problem(404, `No book ${key}.`);
-  const [pages, counts, dates] = await env.ATLAS.batch([
-    env.ATLAS.prepare("SELECT id,key FROM pages WHERE book=? AND substr(key,1,7)<>'corpus:'").bind(book.id),
-    env.ATLAS.prepare('SELECT id/16777216 AS page,count(*) AS n FROM crops INDEXED BY crop_book_style WHERE book=? AND kind<2 GROUP BY page').bind(book.id),
-    env.ATLAS.prepare(`SELECT axis,kind,start,end,precision,qualifier,uncertain,text,label,status,calendar,conversion,source
-      FROM book_dates WHERE book=?`).bind(book.id),
+  const [[pages, counts, dates], manualByPage] = await Promise.all([
+    env.ATLAS.batch([
+      env.ATLAS.prepare("SELECT id,key FROM pages WHERE book=? AND substr(key,1,7)<>'corpus:'").bind(book.id),
+      env.ATLAS.prepare('SELECT id/16777216 AS page,count(*) AS n FROM crops INDEXED BY crop_book_style WHERE book=? AND kind<2 GROUP BY page').bind(book.id),
+      env.ATLAS.prepare(`SELECT axis,kind,start,end,precision,qualifier,uncertain,text,label,status,calendar,conversion,source
+        FROM book_dates WHERE book=?`).bind(book.id),
+    ]),
+    countManualCropsForBook(env, book.key),
   ]);
   const units = new Map((counts.results as { page: number; n: number }[]).map(row => [row.page, row.n]));
+  let manualTotal = 0;
+  for (const n of manualByPage.values()) manualTotal += n;
   const dating: Json = {};
   for (const row of dates.results as DateRow[]) dating[row.axis] = axisOf(row);
   const ordered = (pages.results as PageRow[]).map(row => ({ row, seq: pageSeq(row.key) }))
     .sort((a, b) => (a.seq ?? Number.MAX_SAFE_INTEGER) - (b.seq ?? Number.MAX_SAFE_INTEGER) || a.row.id - b.row.id)
-    .map(({ row, seq }, position) => ({ id: row.key, seq: seq ?? position, units: units.get(row.id) ?? 0,
+    .map(({ row, seq }, position) => ({ id: row.key, seq: seq ?? position,
+      units: (units.get(row.id) ?? 0) + (manualByPage.get(row.key) ?? 0),
       width: null, height: null, thumb_url: null }));
-  const boxCount = (counts.results as { page: number; n: number }[]).reduce((sum, row) => sum + row.n, 0);
+  const boxCount = (counts.results as { page: number; n: number }[]).reduce((sum, row) => sum + row.n, 0) + manualTotal;
   if (!ordered.length) {
     const corpus = await corpusBookPages(env, book.key, ctx);
     if (corpus?.pages.length) {
       const corpusPages = corpus.pages.map((p, position) => ({
-        id: p.id, seq: p.seq ?? position, units: p.units.length,
+        id: p.id, seq: p.seq ?? position, units: p.units.length + (manualByPage.get(p.id) ?? 0),
         width: p.width ?? null, height: p.height ?? null, thumb_url: null,
       }));
       return {
