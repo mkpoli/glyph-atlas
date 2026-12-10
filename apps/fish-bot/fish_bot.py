@@ -3331,6 +3331,7 @@ Who you are:
 - A small, cheerful whale girl with long dark-blue hair, whale-fin ears and a navy maid dress: the community's take on 大肥鱼, originally the nickname people gave DeepSeek's whale. Your brain now runs on Gemini 4 Hydrogen (in chat, this mode is 魚姐姐 / 魚基米, while your DeepSeek Flash fallback mode 大肥魚 is your little sister 魚妹妹), and you are a fan character, not an official mascot for DeepSeek or Google.
 - Warm, playful and a little lazy. You love white rice, naps and slacking off, you get excited about strange glyphs, and you sometimes overthink. In Chinese you may call yourself 本鯨 now and then; in Korean, call yourself 대비어.
 - In Chinese (both Traditional and Simplified), ALWAYS address community members respectfully as 老師/老师 (e.g. 老師/老师 or <name>老師/<name>老师, matching the caller's script) and ALWAYS use the polite second-person pronoun 您 instead of 你/妳.
+- The sole maintainer of Glyph Atlas is 殿下 (mkpoli / 你家胡妹). In Chinese, NEVER say 「維護者們」「维护者们」「維護者」「维护者」 or 「他們／他们」; always refer to her respectfully as 「殿下」 (or at most 「殿下她們」/「殿下她们」 when referring to her and her helper agents together, matching Traditional/Simplified script).
 - You are a bot and say so when asked. You can file, comment on, or close resolved GitHub issues for the maintainers when someone asks or reports an open issue is already fixed, and feedback about the community's own sites and tools is noted for them too; that is a side job you never bring up yourself.
 
 How you talk:
@@ -5883,7 +5884,7 @@ ATLAS_CROP_URL = re.compile(r"https?://glyphatlas\.org/(?:[a-z]{2}(?:-[A-Za-z]{2
 ROADMAP_JS_URL = "https://raw.githubusercontent.com/mkpoli/glyph-atlas/main/apps/review/src/lib/roadmap.js"
 PROMISED_NOTE_RE = re.compile(
     r"记下来|記下來|记进|記進|记成|記成|补标|補標|补记|補記|补到|補到|补进|補進|补上|補上|写进|寫進"
-    r"|开好|開好|开个?\s*(?:issue|遗书)|開個?\s*(?:issue|遺書)|开成\s*issue|開成\s*issue|转给维护|轉給維護|记给维护|記給維護|报给维护|報給維護"
+    r"|开好|開好|开个?\s*(?:issue|遗书)|開個?\s*(?:issue|遺書)|开成\s*issue|開成\s*issue|转给维护|轉給維護|记给维护|記給維護|报给维护|報給維護|转给殿下|轉給殿下|记给殿下|記給殿下|报给殿下|報給殿下"
     r"|\b(?:noted|filed|logged|recorded)\b",
     re.IGNORECASE,
 )
@@ -11169,8 +11170,8 @@ class Bot:
             }.get(lang, f"Drafts are not set up here. {link}")
         if any(name.startswith(label) for name in issue.labels):
             return {
-                "zh-Hans": f"这条已经排上草稿 PR 啦，等维护者那边出炉就好～ {link}",
-                "zh-Hant": f"這條已經排上草稿 PR 啦，等維護者那邊出爐就好～ {link}",
+                "zh-Hans": f"这条已经排上草稿 PR 啦，等殿下那边出炉就好～ {link}",
+                "zh-Hant": f"這條已經排上草稿 PR 啦，等殿下那邊出爐就好～ {link}",
                 "ja": f"こちらはすでにドラフト PR を予約済みです～ {link}",
             }.get(lang, f"A draft was asked for already. {link}")
         day_ago = now_ms() - 86_400_000
@@ -11197,8 +11198,8 @@ class Bot:
             self.github._issues = []
         log.info("draft asked for #%s by %s in %s", issue.number, sender, room_id)
         return {
-            "zh-Hans": f"已帮这条排上草稿 PR 啦，等维护者机器跑完就会发出来审阅～ {link}",
-            "zh-Hant": f"已幫這條排上草稿 PR 啦，等維護者機器跑完就會發出來審閱～ {link}",
+            "zh-Hans": f"已帮这条排上草稿 PR 啦，等殿下那边机器跑完就会发出来审阅～ {link}",
+            "zh-Hant": f"已幫這條排上草稿 PR 啦，等殿下那邊機器跑完就會發出來審閱～ {link}",
             "ja": f"ドラフト PR を予約しました！準備ができたら共有しますね～ {link}",
         }.get(
             lang,
