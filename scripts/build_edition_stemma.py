@@ -75,6 +75,17 @@ def compute_unicode_refs(work_char_sets: list[set[str]]) -> list[dict[str, Any]]
     return rows
 
 
+def edition_for_book_key(book_key: str) -> str | None:
+    """Resolve a books.key (e.g. 'zhengzitong-hyl:10' or 'guangyun-siku-v1') to its edition ID."""
+    base = book_key.split(":", 1)[0]
+    if base in DICTIONARY_EDITIONS:
+        return base
+    for ed in DICTIONARY_EDITIONS:
+        if base.startswith(ed + "-"):
+            return ed
+    return None
+
+
 def load_witness_dates(conn: sqlite3.Connection) -> dict[str, dict[str, Any]]:
     """Load earliest attested witness date per edition prefix from book_dates."""
     rows = conn.execute(
@@ -87,14 +98,7 @@ def load_witness_dates(conn: sqlite3.Connection) -> dict[str, dict[str, Any]]:
     ).fetchall()
     by_ed: dict[str, list[tuple[int, int, str, str]]] = defaultdict(list)
     for book_key, y0, y1, label, axis in rows:
-        prefix = None
-        if book_key in DICTIONARY_EDITIONS:
-            prefix = book_key
-        else:
-            for ed in DICTIONARY_EDITIONS:
-                if book_key.startswith(ed + "-"):
-                    prefix = ed
-                    break
+        prefix = edition_for_book_key(book_key)
         if prefix is not None:
             by_ed[prefix].append((int(y0), int(y1 if y1 is not None else y0), label or str(y0), axis or "witness"))
 
@@ -393,14 +397,7 @@ def load_edition_char_crops(conn: sqlite3.Connection) -> dict[str, dict[str, str
         """
     )
     for book_key, crop_id, ch in rows:
-        ed = None
-        if book_key in DICTIONARY_EDITIONS:
-            ed = book_key
-        else:
-            for prefix in DICTIONARY_EDITIONS:
-                if book_key.startswith(prefix + "-"):
-                    ed = prefix
-                    break
+        ed = edition_for_book_key(book_key)
         if ed is None:
             continue
         if ch not in ed_char_crops[ed]:
