@@ -6955,22 +6955,27 @@ class Lookup:
         if self.allow_roadmap_submit and self.roadmap_endpoint and self.roadmap_token:
             tools.append(_tool(
                 "submit_roadmap_iiif",
-                "Preview and submit a brand-new standalone IIIF manifest, library page (NIJL Kokusho, NDL, NAJDA "
-                "digital.archives.go.jp, Internet Archive, Gallica, Kyoto RMDA, etc.), QQ group file link (*.ftn.qq.com), "
-                "Matrix mxc:// file, file.mkpo.li link, or direct PDF URL to the glyphatlas.org Roadmap with the "
-                "requester's credit_name. Never blocks on copyright (maintainers handle licensing); pass title for QQ/Matrix "
-                "files. IMPORTANT: (1) Submit ONCE per work/edition — NEVER call this once per volume when given multiple "
-                "volume URLs for the same work (pass the first volume or parent /file/ URL in `url` and list all other "
-                "volume URLs in `extra_urls`); (2) NEVER call this to replace, merge, or add an edition under an already-"
-                "curated book on the Roadmap (use feedback/issue=true instead so maintainers update the existing book without "
-                "creating duplicate standalone rows).",
+                "Preview and submit a standalone work OR a new edition under an existing curated book on the "
+                "glyphatlas.org Roadmap from any IIIF manifest, library page (NIJL Kokusho, NDL, NAJDA "
+                "digital.archives.go.jp, Internet Archive, Gallica, Kyoto RMDA, etc.), QQ group file link "
+                "(*.ftn.qq.com), Matrix mxc:// file, file.mkpo.li link, or direct PDF URL with the requester's "
+                "credit_name. Never blocks on copyright (maintainers handle licensing); pass title for QQ/Matrix "
+                "files. IMPORTANT: (1) Submit ONCE per work/edition — NEVER call this once per volume when given "
+                "multiple volume URLs for the same work (pass the first volume or parent /file/ URL in `url` and "
+                "list all other volume URLs in `extra_urls`); (2) To add a new edition/witness under an EXISTING "
+                "curated Roadmap book (e.g. adding a Ming edition to 改併五音集韻 or a rubbing to 皇甫誕碑), check "
+                "site_state(site='glyphatlas', kind='roadmap', query=...) first, then pass the EXACT existing "
+                "work `title`, its matching `stage`, and a non-empty `edition` description — the Roadmap merges "
+                "it directly as a new edition row under that book; (3) Only use feedback/issue=true when asked to "
+                "rename, merge, move, or remove existing curated entries.",
                 {"url": {"type": "string", "description": "https:// IIIF manifest, library page, QQ group file (*.ftn.qq.com), file.mkpo.li, direct PDF URL, or mxc:// URI from this room"},
                  "extra_urls": {"type": "array", "items": {"type": "string"},
                                 "description": "optional remaining volume URLs when a single work/edition spans multiple NDL/NAJDA/IIIF volumes (all combined into ONE Roadmap entry)"},
                  "credit_name": {"type": "string", "description": "display name of the chat member who originally suggested or shared this document (preserve exact capitalization; do not credit someone who only pinged the bot)"},
                  "stage": {"type": "string", "enum": list(ROADMAP_STAGES),
-                           "description": "roadmap category (default: dictionaries)"},
-                 "title": {"type": "string", "description": "optional title override if manifest title is unclear"},
+                           "description": "roadmap category (default: dictionaries; must match the existing work's stage when adding an edition under an existing book)"},
+                 "title": {"type": "string", "description": "book title override (REQUIRED to match the exact existing curated work title when attaching a new edition under an existing book)"},
+                 "edition": {"type": "string", "description": "edition/witness label (e.g. '明萬曆刊本（內閣文庫藏）', '北宋拓本'); REQUIRED when adding an edition under an existing curated work so it attaches as a new edition row"},
                  "note": {"type": "string", "description": "optional short note about the edition or chat context"}},
                 ["url"],
             ))
@@ -7486,6 +7491,7 @@ class Lookup:
                 credit_name=text("credit_name", limit=100, required=False),
                 stage=text("stage", limit=32, required=False) or "dictionaries",
                 title=text("title", limit=300, required=False),
+                edition=text("edition", limit=300, required=False),
                 note=text("note", limit=500, required=False),
             )
         if self.github is None:
@@ -7506,7 +7512,7 @@ class Lookup:
 
     def _submit_roadmap_iiif(self, url: str, *, extra_urls: list[str] | None = None,
                              credit_name: str = "", stage: str = "dictionaries",
-                             title: str = "", note: str = "") -> dict[str, Any]:
+                             title: str = "", edition: str = "", note: str = "") -> dict[str, Any]:
         if not (self.allow_roadmap_submit and self.roadmap_endpoint and self.roadmap_token):
             raise ValueError("roadmap submission is not configured for this turn")
         if not url.startswith(("https://", "mxc://")):
@@ -7528,6 +7534,8 @@ class Lookup:
             payload["credit_name"] = self.store.canonical_name(credit_name)
         if title:
             payload["title"] = title
+        if edition:
+            payload["edition"] = edition
         extra = [u for u in (extra_urls or []) if u != url]
         combined_note = note.strip()
         if extra:

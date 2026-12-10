@@ -7858,3 +7858,38 @@ def test_show_glyph_images_filters_diversifies_and_posts_to_matrix(tmp_path, mon
     bot.lookup.pending_images.clear()
     miss = bot.lookup.run("show_glyph_images", {"char": "察", "book": "不存在的書"})
     assert miss["ok"] is False and "鉅宋廣韻" in miss["available_books"]
+
+
+def test_submit_roadmap_iiif_forwards_title_and_edition_for_existing_work(tmp_path, monkeypatch):
+    calls: list[tuple[str, dict]] = []
+
+    def fake_post(endpoint, path, token, body, **_):
+        calls.append((path, body))
+        if path.endswith("/preview"):
+            return 200, {"title": "皇甫誕碑", "page_count": 30, "duplicate": None}
+        return 201, {"item": {"id": "sub-2", "title": body["title"], "edition": body["edition"], "status": "planned"}}
+
+    monkeypatch.setattr(fish_bot, "_roadmap_post", fake_post)
+    lookup = fish_bot.Lookup(
+        FakeWeb(), FakeGitHub(), fish_bot.Store(tmp_path / "rm-ed.sqlite3"), owner="mkpoli",
+        roadmap_endpoint="https://glyphatlas.org", roadmap_token="tok",
+    )
+    lookup.allow_roadmap_submit = True
+    res = lookup.run("submit_roadmap_iiif", {
+        "url": "https://colbase.nich.go.jp/collection_items/tnm/TB-1064",
+        "stage": "calligraphy",
+        "title": "皇甫誕碑",
+        "edition": "北宋拓皇甫明公碑",
+        "credit_name": "Syzygy",
+    })
+    assert res["ok"] is True
+    assert calls[-1] == (
+        "/api/roadmap/submissions",
+        {
+            "url": "https://colbase.nich.go.jp/collection_items/tnm/TB-1064",
+            "stage": "calligraphy",
+            "credit_name": "Syzygy",
+            "title": "皇甫誕碑",
+            "edition": "北宋拓皇甫明公碑",
+        },
+    )
