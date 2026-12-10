@@ -641,13 +641,13 @@ describe('the reviews since the publication', () => {
     const cold1 = await setup();
     let gReads = 0;
     const gEnv = { ...cold1.env, ATLAS: { ...cold1.env.ATLAS, prepare: (sql: string) => { if (sql === tallyDeltasQuery()) gReads++; return cold1.env.ATLAS.prepare(sql); } } } as Env;
-    await get(gEnv, '/atlas/graphemes/counts');
+    await graphemeCounts(gEnv, ctx, new URL('https://glyphatlas.org/atlas/graphemes/counts'));
     expect(gReads).toBe(1);
 
     const cold2 = await setup();
     let sReads = 0;
     const sEnv = { ...cold2.env, ATLAS: { ...cold2.env.ATLAS, prepare: (sql: string) => { if (sql === tallyDeltasQuery()) sReads++; return cold2.env.ATLAS.prepare(sql); } } } as Env;
-    await get(sEnv, '/atlas/groups/stats');
+    await groupStats(sEnv, ctx, new URL('https://glyphatlas.org/atlas/groups/stats'));
     expect(sReads).toBe(1);
   });
 });
