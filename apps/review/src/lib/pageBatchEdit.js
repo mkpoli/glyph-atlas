@@ -67,6 +67,18 @@ export function editHasChanges(unit, edit) {
  */
 export function buildBatchRequest(detail, edit, pixels = {}, submissionId = crypto.randomUUID()) {
   const target = detail.id
+  if (edit?.retire) {
+    return {
+      route: '/atlas/characters/' + encodeURIComponent(target),
+      payload: {
+        id: submissionId,
+        revision: detail.revision,
+        ...pixels,
+        verdict: 'wrong',
+        issue: 'blank',
+      },
+    }
+  }
   const currentChar = (detail.written_character ?? detail.label ?? '').trim()
   const nextChar = (edit.character ?? '').trim()
   const changingChar = Boolean(nextChar && nextChar !== currentChar)
