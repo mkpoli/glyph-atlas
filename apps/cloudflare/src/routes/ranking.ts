@@ -204,6 +204,12 @@ export function rankingRow(row: Json, place: number): Json {
   const named = Boolean(row.user) && !row.anonymous;
   return { place, total: row.total, user: row.user ?? null, anonymous: !named,
     name: row.user ? row.name : null, image: named ? row.image : null,
+    ...(row.reviews > 0 ? { reviews: row.reviews } : {}),
+    ...(row.written_forms > 0 ? { written_forms: row.written_forms } : {}),
+    ...(row.form_decisions > 0 ? { form_decisions: row.form_decisions } : {}),
+    ...(row.claims > 0 ? { claims: row.claims } : {}),
+    ...(row.rulings > 0 ? { rulings: row.rulings } : {}),
+    ...(row.documents > 0 ? { documents: row.documents } : {}),
     ...(row.badge ? { badge: row.badge } : {}),
     ...(row.streak > 0 ? { streak: row.streak } : {}) };
 }
