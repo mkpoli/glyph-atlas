@@ -11,7 +11,7 @@ import { STYLE_GROUPS, STYLE_NAMES, characterCounts, claimsAt, composedBooks, cu
 import { listingItems } from '../atlas3Listing';
 import { cardList, characterIds, characterObject, type CharacterObject } from '../atlas3Reference';
 import { currentPointer } from '../atlas3Answers';
-import { catalogueStamps, catalogueVersion, publicationKey } from '../atlas3Stamps';
+import { catalogueKey, catalogueStamps, catalogueVersion, claimsKey, publicationKey } from '../atlas3Stamps';
 import { answerDue } from '../atlas3Media';
 import { Problem } from '../busy';
 import { idsCharacter, isSeal } from '../category';
@@ -342,7 +342,7 @@ const GRAPHEME_FORMS_SHAPE = 1;
 export async function graphemeForms(env: Env, ctx: ExecutionContext, url: URL, value: string, tools: CharacterTools) {
   const named = await characterCard(env, value, tools, ctx), top = named.data.grapheme?.char ?? named.data.char;
   const card = top === named.data.char ? named : await characterCard(env, cp(top), tools, ctx), head = card.data.char;
-  const version = await catalogueVersion(env);
+  const stamps = await catalogueStamps(env), version = catalogueKey(stamps);
   let due = 0;
   const known = await edge(ctx, new Request(`${url.origin}/layers/grapheme-forms?c=${encodeURIComponent(head)}&v=${GRAPHEME_FORMS_SHAPE}`), async () => {
     const members: Json[] = (card.detail.grapheme?.members ?? [{ char: head, code_point: cp(head) }]).filter((m: Json) => !compatibility(m.char)).slice(0, FORMS_MEMBERS);
@@ -377,7 +377,7 @@ export async function graphemeForms(env: Env, ctx: ExecutionContext, url: URL, v
       variants: list(variants, []), related: list(related, [variants]), derived: list(derived, [variants, related]) };
   }, () => (due - Date.now()) / 1000);
   const forms = await edge(ctx, new Request(`${url.origin}/layers/grapheme-forms/carried?c=${encodeURIComponent(head)}&v=${encodeURIComponent(version)}`),
-    () => carriedForms(env, card, known.variants, claimsKept(env, version)));
+    () => carriedForms(env, card, known.variants, claimsKept(env, claimsKey(stamps))));
   return { ...known, forms };
 }
 
@@ -1032,7 +1032,7 @@ export async function cards(env: Env, list: 'graphemes' | 'ligatures', q: URLSea
  *  are `/layers/occurrences`, which pages them. */
 export async function characterPage(env: Env, ctx: ExecutionContext, url: URL, value: string, tools: CharacterTools) {
   const card = await characterCard(env, value, tools, ctx), { detail } = card;
-  const version = await catalogueVersion(env), claimed = claimsKept(env, version);
+  const stamps = await catalogueStamps(env), version = catalogueKey(stamps), claimed = claimsKept(env, claimsKey(stamps));
   // Counts are the publication's and the reviews since: a card built after its generation moved and before
   // its pointer did is the last one's.
   const counted = `${(await currentPointer(env)).pub}:${version}`;

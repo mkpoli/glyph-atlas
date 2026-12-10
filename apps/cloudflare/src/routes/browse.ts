@@ -8,7 +8,7 @@ import { answer, bookCounts, codePoints, collectedCounts, corpusCounts, currentP
 import { STYLE_GROUPS, STYLE_NAMES, filedClaimsKept, groupOf, type FiledAt, type StyleGroup } from '../atlas3Gallery';
 import { addCrops, crops, fileClaims, type Rows, type Under } from '../graphemeTotals';
 import { listingItems, marksOf, suspectOf } from '../atlas3Listing';
-import { catalogueKey, catalogueStamps, publicationKey, type CatalogueStamps } from '../atlas3Stamps';
+import { catalogueKey, catalogueStamps, claimsKey, publicationKey, type CatalogueStamps } from '../atlas3Stamps';
 import { Problem } from '../busy';
 import { categoryOf, isSeal } from '../category';
 import { tallyDates } from '../dating';
@@ -254,7 +254,7 @@ export async function graphemeCounts(env: Env, ctx: ExecutionContext, url: URL):
   const cached = await caches.default.match(key);
   if (cached) return { text: await cached.text(), tag: cached.headers.get('etag')! };
   const [collected, corpus, filed, claims] = await Promise.all([collectedCounts(env, version), corpusCounts(env, version), filedCounted(env, version),
-    filedClaimsKept(env, version)]);
+    filedClaimsKept(env, claimsKey(stamps))]);
   const place = (chars: Map<number, CharInfo>, char: number) => { const info = chars.get(char); return info ? { label: info.text, grapheme: info.grapheme } : null };
   const rows: Rows = new Map();
   const add = (at: Under | null, kind: number, n: number) => { if (at) addCrops(rows, at, kind, n) };
@@ -740,7 +740,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   }
   // The crops grapheme claims file, read once a request (`countFacets` reads them too).
   let filing: Promise<FiledAt[]> | null = null;
-  const claimsRead = () => filing ??= filedClaimsKept(env, version);
+  const claimsRead = () => filing ??= filedClaimsKept(env, claimsKey(stamps));
   // Browsing a family, a crop a grapheme claim files under it is listed with it, and a crop of its
   // characters a claim files under another family is not, as the family's gallery lists them; a small seal
   // character alone lists its crops, whatever claims file them under. A character or a search narrows
