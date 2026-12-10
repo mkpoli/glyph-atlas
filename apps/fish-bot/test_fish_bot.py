@@ -7646,3 +7646,107 @@ def test_han2ids_read_and_bridge_latest_checkpoint(tmp_path, monkeypatch):
     assert loaded.han2ids_url == "http://100.64.0.1:8792"
     assert loaded.han2ids_token_file == tok_file
     assert loaded.han2ids_top_k == 7
+
+
+def test_to_desk_after_chat_posts_compact_link_without_repeating_prose(tmp_path):
+    open_issues = [fish_bot.IssueRef(2014, "Add Jinshi Yunfu editions", ("roadmap",), "https://github.com/mkpoli/glyph-atlas/issues/2014")]
+    # 1. Comment on existing issue after chat already replied -> compact link only.
+    comment_dec = fish_bot.Decision(
+        open=False, confidence=0.95, title="", body="", labels=(),
+        reply="好嘞，已经在 #2014 里补上说明了，四本都上传了！",
+        reason="User uploaded PDFs", duplicate_of=2014,
+        comment="User confirmed all 4 PDFs were uploaded via web form.",
+    )
+    github = FakeGitHub(issues=open_issues)
+    bot, matrix, store = make_bot(tmp_path / "comment", decision_value=comment_dec, github=github)
+    store.set_room(ROOM, "中文", "")
+    store.add_event("$c1", ROOM, "@alice:example", fish_bot.now_ms(), "肥鱼，在 issue 里说明一下", "m.text", backfilled=False)
+    bot._last_say[ROOM] = "好嘞千千结老师，我已经在 #2014 里补上说明了～"
+    bot._to_desk(ROOM, "$c1", "在 issue 里说明一下", "@alice:example")
+    assert len(github.commented) == 1
+    sent_bodies = [msg["body"] for _, msg, _ in matrix.sent]
+    assert sent_bodies == ["#2014: https://github.com/mkpoli/glyph-atlas/issues/2014#issuecomment-1"]
+
+    # 2. Opening a new issue after chat already replied -> compact link only.
+    open_dec = decision(title="Add new book", body="Details", reply="我给开了个新 issue，书名都写进去了！")
+    github2 = FakeGitHub()
+    bot2, matrix2, store2 = make_bot(tmp_path / "open", decision_value=open_dec, github=github2)
+    store2.set_room(ROOM, "中文", "")
+    store2.add_event("$o1", ROOM, "@alice:example", fish_bot.now_ms(), "肥鱼，开个 issue", "m.text", backfilled=False)
+    bot2._last_say[ROOM] = "收到～我这就帮您开条新 issue～"
+    bot2._to_desk(ROOM, "$o1", "开个 issue", "@alice:example")
+    assert len(github2.created) == 1
+    sent_bodies2 = [msg["body"] for _, msg, _ in matrix2.sent]
+    assert sent_bodies2 == ["#42: https://github.com/mkpoli/glyph-atlas/issues/42"]
+
+
+def test_media_upload_follow_grace_pause_and_call_cancels_pending_follow(tmp_path, monkeypatch):
+    bot, _, store = make_bot(tmp_path)
+    bot._random = lambda: 0.0
+    clock = [1000.0]
+    monkeypatch.setattr(fish_bot.time, "monotonic", lambda: clock[0])
+
+    bot._listen(ROOM, "@alice:example")
+    img_event = {
+        "event_id": "$img1",
+        "sender": "@alice:example",
+        "type": "m.room.message",
+        "origin_server_ts": fish_bot.now_ms(),
+        "content": {"msgtype": "m.image", "body": "image.jpg", "url": "mxc://example/1"},
+    }
+    bot.notice(ROOM, img_event)
+    talk = bot._talks[ROOM]
+    assert talk.event_id == "$img1"
+    assert talk.due == pytest.approx(clock[0] + fish_bot.TALK_MEDIA_PAUSE[0])
+
+    # 6s later (past normal TALK_PAUSE but inside TALK_MEDIA_PAUSE), follow does not fire yet.
+    clock[0] += 6.0
+    bot.follow()
+    assert len(bot.gemini.turns) == 0 and talk.event_id == "$img1"
+
+    # Caller sends a direct call -> _hold cancels the pending follow so there is no double reply.
+    call_event = {
+        "event_id": "$call1",
+        "sender": "@alice:example",
+        "type": "m.room.message",
+        "origin_server_ts": fish_bot.now_ms(),
+        "content": {"msgtype": "m.text", "body": "大肥魚 讀一下圖片裡的字"},
+    }
+    bot._call_pause = 2.0
+    assert bot._hold(ROOM, call_event, fish_bot.Call(mode="auto", prompt="讀一下圖片裡的字"), "@alice:example")
+    assert talk.event_id == ""
+
+    # Plain text follow-up still uses the short TALK_PAUSE.
+    bot._held.clear()
+    txt_event = {
+        "event_id": "$txt1",
+        "sender": "@alice:example",
+        "type": "m.room.message",
+        "origin_server_ts": fish_bot.now_ms(),
+        "content": {"msgtype": "m.text", "body": "謝謝老師"},
+    }
+    bot.notice(ROOM, txt_event)
+    assert bot._talks[ROOM].due == pytest.approx(clock[0] + fish_bot.TALK_PAUSE[0])
+
+    # Bare URL and trailing-comma paste also get the extended grace pause.
+    bot._talks[ROOM].event_id = ""
+    url_event = {
+        "event_id": "$url1",
+        "sender": "@alice:example",
+        "type": "m.room.message",
+        "origin_server_ts": fish_bot.now_ms(),
+        "content": {"msgtype": "m.text", "body": "https://kokusho.nijl.ac.jp/biblio/300070548/1?ln=ja"},
+    }
+    bot.notice(ROOM, url_event)
+    assert bot._talks[ROOM].due == pytest.approx(clock[0] + fish_bot.TALK_MEDIA_PAUSE[0])
+
+    bot._talks[ROOM].event_id = ""
+    comma_event = {
+        "event_id": "$comma1",
+        "sender": "@alice:example",
+        "type": "m.room.message",
+        "origin_server_ts": fish_bot.now_ms(),
+        "content": {"msgtype": "m.text", "body": "这里给一个延宝八年刊本的版本，"},
+    }
+    bot.notice(ROOM, comma_event)
+    assert bot._talks[ROOM].due == pytest.approx(clock[0] + fish_bot.TALK_MEDIA_PAUSE[0])

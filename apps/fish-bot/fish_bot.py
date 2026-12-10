@@ -158,6 +158,17 @@ CHAT_ROOM_PER_HOUR = 90
 TALK_SECONDS = 240
 TALK_PAUSE = (2.0, 5.0)
 TALK_PAUSE_LIMIT = 12.0
+TALK_MEDIA_PAUSE = (10.0, 15.0)
+TALK_MEDIA_PAUSE_LIMIT = 25.0
+def _continuation_message(body: str) -> bool:
+    """Whether a non-call line looks like the middle of a multi-message paste (a bare URL or a line
+    ending in a comma/colon), so follow() should wait longer before jumping in."""
+    stripped = body.strip()
+    if not stripped:
+        return False
+    if stripped.endswith(("，", ",", "、", "：", ":")):
+        return True
+    return bool(re.fullmatch(r"https?://\S+", stripped))
 TALK_QUIET_PARTNER = 3
 TALK_QUIET_OTHERS = 2
 # A call is answered once its caller has been quiet this long, and no later than the limit. People send
@@ -9250,6 +9261,9 @@ class Bot:
 
     def _take(self, room_id: str, event: dict[str, Any], call: Call, sender: str) -> None:
         """Answer a call in the chat, keeping it for later when the model cannot be asked now."""
+        talk = self._talks.get(room_id)
+        if talk is not None:
+            talk.event_id = ""
         event_id = str(event["event_id"])
         try:
             if call.mode == "intro":
@@ -9288,6 +9302,9 @@ class Bot:
         pause = self._call_pause
         if pause <= 0:
             return False
+        talk = self._talks.get(room_id)
+        if talk is not None:
+            talk.event_id = ""
         now = time.monotonic()
         held = self._held.get(room_id)
         if held is not None and held.sender != sender:
@@ -9368,8 +9385,10 @@ class Bot:
         if not isinstance(event_id, str):
             return
         body = human_message(event, self.user_id, self.config.ignored_senders)
+        is_media = False
         if body is None:
             body = _picture(event, self.user_id, self.config.ignored_senders)
+            is_media = body is not None
         if body is None:
             return
         if call_of(event, self.user_id, self.config.display_name, self.config.ignored_senders,
@@ -9385,7 +9404,9 @@ class Bot:
             # More from the person whose call waits: the answer reads it, and waits a little longer.
             held.due = min(now + self._call_pause, held.since + CALL_PAUSE_LIMIT)
             return
-        if self._hear(room_id, event_id, sender, body, addressed_elsewhere=reply_target(event) is not None):
+        if self._hear(room_id, event_id, sender, body,
+                      addressed_elsewhere=reply_target(event) is not None,
+                      media=is_media or _continuation_message(body)):
             return
         unread = self._unread.get(room_id)
         if unread is None:
@@ -9540,9 +9561,11 @@ class Bot:
         """She just spoke here, so the conversation is open and everything up to now is read."""
         self._talks[room_id] = Talk(partner=partner, until=time.monotonic() + TALK_SECONDS)
 
-    def _hear(self, room_id: str, event_id: str, sender: str, body: str, *, addressed_elsewhere: bool) -> bool:
+    def _hear(self, room_id: str, event_id: str, sender: str, body: str, *,
+              addressed_elsewhere: bool, media: bool = False) -> bool:
         """Whether a line falls in a conversation she is in, to be looked at after a short pause. A
-        reply to another person is theirs."""
+        reply to another person is theirs. Bare image/media uploads wait longer so a caller who posts
+        pictures and then types a prompt does not trigger an overlapping follow + called double reply."""
         talk = self._talks.get(room_id)
         now = time.monotonic()
         if talk is not None and now >= talk.until:
@@ -9562,8 +9585,10 @@ class Bot:
             # The person she is talking to still waits for an answer; another's line is context to it.
             return True
         talk.event_id, talk.sender, talk.body = event_id, sender, body
-        pause = TALK_PAUSE[0] + (TALK_PAUSE[1] - TALK_PAUSE[0]) * self._random()
-        talk.due = min(now + pause, talk.since + TALK_PAUSE_LIMIT)
+        pause_range = TALK_MEDIA_PAUSE if media else TALK_PAUSE
+        pause_limit = TALK_MEDIA_PAUSE_LIMIT if media else TALK_PAUSE_LIMIT
+        pause = pause_range[0] + (pause_range[1] - pause_range[0]) * self._random()
+        talk.due = min(now + pause, talk.since + pause_limit)
         return True
 
     def follow(self) -> None:
@@ -10106,7 +10131,11 @@ class Bot:
         self.deliver(room_id, everything=True)
         promised = self._last_say.pop(room_id, "")
         full_prompt = f"{prompt}\n(Your chat reply just promised: {promised})"[:MAX_PROMPT] if promised else prompt
-        self._answer(room_id, event_id, Call(mode="draft" if draft else "auto", prompt=full_prompt, sender=sender))
+        self._after_chat_event = event_id if promised else ""
+        try:
+            self._answer(room_id, event_id, Call(mode="draft" if draft else "auto", prompt=full_prompt, sender=sender))
+        finally:
+            self._after_chat_event = ""
 
     def _gate(self, task: str, room_name: str, room_topic: str, events: list[sqlite3.Row], names: dict[str, str],
               *, trigger: int | None, images: list[tuple[int, str]],
@@ -10690,11 +10719,11 @@ class Bot:
                         "DeepSeek" if prefer_deepseek else "Gemini",
                         "Gemini" if prefer_deepseek else "DeepSeek", error)
             decision = secondary.decide(room_name, room_topic, events, names, call, open_issues, **decide_kw)
+        after_chat = getattr(self, "_after_chat_event", "") == event_id
         if quiet:
-            after_chat = getattr(self, "_after_chat_event", "") == event_id
             self._decide_quietly(room_id, event_id, decision, events, names, open_issues, after_chat=after_chat)
         else:
-            self._decide(room_id, event_id, call, decision, events, names, open_issues)
+            self._decide(room_id, event_id, call, decision, events, names, open_issues, after_chat=after_chat)
 
     def _decide_quietly(self, room_id: str, event_id: str, decision: Decision, events: list[sqlite3.Row],
                         names: dict[str, str], open_issues: list[IssueRef], *,
@@ -10768,7 +10797,8 @@ class Bot:
         self._tell(room_id, event_id, f"#{issue.number}: {issue.url}" if after_chat else reply_for(decision, issue))
 
     def _decide(self, room_id: str, event_id: str, call: Call, decision: Decision,
-                events: list[sqlite3.Row], names: dict[str, str], open_issues: list[IssueRef]) -> None:
+                events: list[sqlite3.Row], names: dict[str, str], open_issues: list[IssueRef], *,
+                after_chat: bool = False) -> None:
         asker = call.sender if call.mode == "draft" else None
         if decision.close_issue is not None and self.github is not None and call.mode != "review":
             target = next((item for item in open_issues if item.number == decision.close_issue), None)
@@ -10780,7 +10810,7 @@ class Bot:
                 log.info("closed #%s from %s", target.number, room_id)
                 link = f"#{target.number}: {url}"
                 reply = decision.reply.strip()
-                text = f"{reply[:MAX_REPLY - len(link) - 2]}\n\n{link}".strip() if reply else f"Closed {link}"
+                text = link if after_chat else (f"{reply[:MAX_REPLY - len(link) - 2]}\n\n{link}".strip() if reply else f"Closed {link}")
                 self._tell(room_id, event_id, text)
                 self.store.mark_handled(event_id, "closed")
                 return
@@ -10804,7 +10834,7 @@ class Bot:
                 else:
                     link = f"#{duplicate.number}: {url}"
                     reply = decision.reply.strip()
-                    text = f"{reply[:MAX_REPLY - len(link) - 2]}\n\n{link}".strip() if reply else f"Added to {link}"
+                    text = link if after_chat else (f"{reply[:MAX_REPLY - len(link) - 2]}\n\n{link}".strip() if reply else f"Added to {link}")
                     self._tell(room_id, event_id, text)
                 self.store.mark_handled(event_id, "commented")
                 return
@@ -10812,11 +10842,11 @@ class Bot:
             dup_reply = decision.reply.strip()
             room_name, _ = self._room(room_id)
             lang = _reply_language(call.prompt, room_name=room_name, aliases=self.config.aliases)
-            dup_text = f"{dup_reply[:MAX_REPLY - len(link) - 2]}\n\n{link}".strip() if dup_reply else {
+            dup_text = link if after_chat else (f"{dup_reply[:MAX_REPLY - len(link) - 2]}\n\n{link}".strip() if dup_reply else {
                 "zh-Hans": f"这个已经开过 issue 啦，看这里：{link}",
                 "zh-Hant": f"這個已經開過 issue 啦，看這裡：{link}",
                 "ja": f"すでに同じ issue が立っています：{link}",
-            }.get(lang, f"That is already open as {link}")
+            }.get(lang, f"That is already open as {link}"))
             self._tell(room_id, event_id, self._queue(room_id, duplicate, asker, lang=lang) if asker is not None
                        else dup_text)
             self.store.mark_handled(event_id, "duplicate")
@@ -10853,7 +10883,7 @@ class Bot:
                        "Reply `!fish issue` to file it now.")
             self.store.mark_handled(event_id, "issue-cooldown")
             return
-        self._file(room_id, event_id, decision, events, names, asker=asker)
+        self._file(room_id, event_id, decision, events, names, asker=asker, after_chat=after_chat)
 
     def _queue(self, room_id: str, issue: IssueRef, sender: str, *, lang: str = "en") -> str:
         """Ask for a draft pull request for an issue by labelling it, within the day's limits, and say
@@ -10969,7 +10999,7 @@ class Bot:
 
     def _file(self, room_id: str, event_id: str, decision: Decision,
               events: list[sqlite3.Row], names: dict[str, str], *, day: str | None = None,
-              asker: str | None = None) -> None:
+              asker: str | None = None, after_chat: bool = False) -> None:
         if self.github is not None:
             open_issues = self.github.open_issues()
             duplicate = None
@@ -11002,9 +11032,9 @@ class Bot:
         self.github._issues = []
         self.store.add_issue(target_repo, issue.number, issue.title, issue.url, room_id, event_id)
         self.store.clear_pending(room_id)
-        text = reply_for(decision, issue)
+        text = f"#{issue.number}: {issue.url}" if after_chat else reply_for(decision, issue)
         if asker is not None:
-            text = f"{text}\n{self._queue(room_id, issue, asker)}"[:MAX_REPLY]
+            text = self._queue(room_id, issue, asker) if after_chat else f"{text}\n{self._queue(room_id, issue, asker)}"[:MAX_REPLY]
         self._tell(room_id, event_id, text)
         self.store.mark_handled(event_id, "opened")
 
