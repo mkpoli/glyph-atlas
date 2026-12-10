@@ -151,6 +151,7 @@ describe('roadmap stats', () => {
       '類篇',
       '廣韻',
       '集韻',
+      '集韻考正',
       '改併五音集韻',
       '古今韻會舉要',
       '新校經史海篇直音',
@@ -183,6 +184,7 @@ describe('roadmap stats', () => {
       '古今通韻',
       '字彙',
       '正字通',
+      '爾雅注',
       '方言疏證',
       '續方言',
       '續方言新校補',
@@ -190,12 +192,20 @@ describe('roadmap stats', () => {
       '續方言疏證',
       '廣續方言',
       '蜀方言',
+      '吳下方言考',
+      '新方言',
+      '廣雅疏證',
       '駢雅訓纂',
       '新集藏經音義隨函錄',
       '說文長箋',
       '說文通詁',
       '說文解字攷異',
       '說文解字注',
+      '說文段注訂',
+      '說文句讀',
+      '說文新附',
+      '說文新附考',
+      '說文通訓定聲',
       '廣金石韻府',
       '增廣金石韻府',
       '六書統',
@@ -344,7 +354,7 @@ describe('roadmap stats', () => {
     const iroha = dicts.find(w => w.title === '色葉字類抄')
     expect(iroha.editions[0].edition).toContain('三巻本')
     expect(iroha.editions[0].edition).toContain('缺中巻')
-    const gorui = dicts.find(w => w.title === '合類大節用集')
+    const gorui = dicts.find(w => w.title === '和漢音釈書言字考節用集')
     expect(gorui.editions.some(e => e.href === 'https://www.digital.archives.go.jp/file/1226569')).toBe(true)
 
     const ganlu = dicts.find(w => w.title === '干祿字書')
@@ -716,5 +726,24 @@ describe('roadmap stats', () => {
     expect(jinshi?.editions.map(e => e.holder)).toEqual(['天一閣博物院', '國家圖書館（臺北）'])
     expect(guang?.editions[0].edition).toContain('GJ2303956')
     expect(zeng?.editions[0].edition).toContain('1857')
+  })
+
+  test('2026-12-10 afternoon roadmap batch (#2019, #2022–#2026) is present', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    for (const title of [
+      '新方言', '廣雅疏證', '說文段注訂', '說文句讀', '說文新附',
+      '說文通訓定聲', '吳下方言考', '說文新附考', '集韻考正', '爾雅注',
+    ]) {
+      const work = dicts.find(w => w.title === title)
+      expect(work?.credit).toBe('千千结')
+    }
+    expect(dicts.find(w => w.title === '改併五音集韻')?.editions.some(e => e.href === 'https://www.digital.archives.go.jp/file/1071824')).toBe(true)
+    expect(dicts.find(w => w.title === '廣韻')?.editions.some(e => e.edition.includes('11277'))).toBe(true)
+    expect(dicts.find(w => w.title === '篇海類編')?.editions.some(e => e.href === 'https://www.digital.archives.go.jp/file/1070069')).toBe(true)
+    const shogen = dicts.find(w => w.title === '和漢音釈書言字考節用集')
+    expect(shogen?.editions[0].href).toBe('https://www.digital.archives.go.jp/file/1226569')
+    expect(shogen?.editions[0].edition).toContain('208-0007')
+    const gorui = dicts.find(w => w.title === '合類節用集')
+    expect(gorui?.editions[0].href).toBe('https://kokusho.nijl.ac.jp/biblio/300070548')
   })
 })
