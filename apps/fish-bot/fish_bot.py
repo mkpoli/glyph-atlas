@@ -1093,7 +1093,7 @@ class Config:
         han2ids_url = str(han2ids_cfg.get("url", cls.han2ids_url)).strip()
         if han2ids_url and not han2ids_url.startswith(("http://", "https://")):
             raise ValueError("han2ids.url must be an http(s) URL")
-        han2ids_top_k = max(1, min(10, int(field(han2ids_cfg, "top_k", cls.han2ids_top_k))))
+        han2ids_top_k = max(1, min(10, int(han2ids_cfg.get("top_k", cls.han2ids_top_k))))
         github = raw.get("github") or {}
         bot = raw.get("bot") or {}
         limits = raw.get("limits") or {}

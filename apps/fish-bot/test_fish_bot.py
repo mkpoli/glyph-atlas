@@ -7630,3 +7630,19 @@ def test_han2ids_read_and_bridge_latest_checkpoint(tmp_path, monkeypatch):
     lookup.here = "!other:example"
     blocked = lookup.run("han2ids_read", {"source": mxc})
     assert "error" in blocked and "not posted in this room" in blocked["error"]
+
+    # Config.load parses [han2ids] section without NameError/UnboundLocalError.
+    tok_file = tmp_path / "tok"
+    tok_file.write_text("secret-tok\n", encoding="utf-8")
+    cfg_file = tmp_path / "config.toml"
+    cfg_file.write_text(
+        f'[matrix]\nhomeserver = "https://m.example"\nuser_id = "@bot:example"\ntoken_file = "{tok_file}"\n'
+        f'[gemini]\nkey_file = "{tok_file}"\n'
+        f'[github]\nrepo = "mkpoli/glyph-atlas"\ntoken_file = "{tok_file}"\n'
+        f'[han2ids]\nurl = "http://100.64.0.1:8792"\ntoken_file = "{tok_file}"\ntop_k = 7\n',
+        encoding="utf-8",
+    )
+    loaded = fish_bot.Config.load(cfg_file)
+    assert loaded.han2ids_url == "http://100.64.0.1:8792"
+    assert loaded.han2ids_token_file == tok_file
+    assert loaded.han2ids_top_k == 7
