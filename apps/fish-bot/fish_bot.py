@@ -158,6 +158,8 @@ CHAT_ROOM_PER_HOUR = 90
 TALK_SECONDS = 240
 TALK_PAUSE = (2.0, 5.0)
 TALK_PAUSE_LIMIT = 12.0
+TALK_MEDIA_PAUSE = (10.0, 15.0)
+TALK_MEDIA_PAUSE_LIMIT = 25.0
 TALK_QUIET_PARTNER = 3
 TALK_QUIET_OTHERS = 2
 # A call is answered once its caller has been quiet this long, and no later than the limit. People send
@@ -9250,6 +9252,9 @@ class Bot:
 
     def _take(self, room_id: str, event: dict[str, Any], call: Call, sender: str) -> None:
         """Answer a call in the chat, keeping it for later when the model cannot be asked now."""
+        talk = self._talks.get(room_id)
+        if talk is not None:
+            talk.event_id = ""
         event_id = str(event["event_id"])
         try:
             if call.mode == "intro":
@@ -9288,6 +9293,9 @@ class Bot:
         pause = self._call_pause
         if pause <= 0:
             return False
+        talk = self._talks.get(room_id)
+        if talk is not None:
+            talk.event_id = ""
         now = time.monotonic()
         held = self._held.get(room_id)
         if held is not None and held.sender != sender:
@@ -9368,8 +9376,10 @@ class Bot:
         if not isinstance(event_id, str):
             return
         body = human_message(event, self.user_id, self.config.ignored_senders)
+        is_media = False
         if body is None:
             body = _picture(event, self.user_id, self.config.ignored_senders)
+            is_media = body is not None
         if body is None:
             return
         if call_of(event, self.user_id, self.config.display_name, self.config.ignored_senders,
@@ -9385,7 +9395,8 @@ class Bot:
             # More from the person whose call waits: the answer reads it, and waits a little longer.
             held.due = min(now + self._call_pause, held.since + CALL_PAUSE_LIMIT)
             return
-        if self._hear(room_id, event_id, sender, body, addressed_elsewhere=reply_target(event) is not None):
+        if self._hear(room_id, event_id, sender, body,
+                      addressed_elsewhere=reply_target(event) is not None, media=is_media):
             return
         unread = self._unread.get(room_id)
         if unread is None:
@@ -9540,9 +9551,11 @@ class Bot:
         """She just spoke here, so the conversation is open and everything up to now is read."""
         self._talks[room_id] = Talk(partner=partner, until=time.monotonic() + TALK_SECONDS)
 
-    def _hear(self, room_id: str, event_id: str, sender: str, body: str, *, addressed_elsewhere: bool) -> bool:
+    def _hear(self, room_id: str, event_id: str, sender: str, body: str, *,
+              addressed_elsewhere: bool, media: bool = False) -> bool:
         """Whether a line falls in a conversation she is in, to be looked at after a short pause. A
-        reply to another person is theirs."""
+        reply to another person is theirs. Bare image/media uploads wait longer so a caller who posts
+        pictures and then types a prompt does not trigger an overlapping follow + called double reply."""
         talk = self._talks.get(room_id)
         now = time.monotonic()
         if talk is not None and now >= talk.until:
@@ -9562,8 +9575,10 @@ class Bot:
             # The person she is talking to still waits for an answer; another's line is context to it.
             return True
         talk.event_id, talk.sender, talk.body = event_id, sender, body
-        pause = TALK_PAUSE[0] + (TALK_PAUSE[1] - TALK_PAUSE[0]) * self._random()
-        talk.due = min(now + pause, talk.since + TALK_PAUSE_LIMIT)
+        pause_range = TALK_MEDIA_PAUSE if media else TALK_PAUSE
+        pause_limit = TALK_MEDIA_PAUSE_LIMIT if media else TALK_PAUSE_LIMIT
+        pause = pause_range[0] + (pause_range[1] - pause_range[0]) * self._random()
+        talk.due = min(now + pause, talk.since + pause_limit)
         return True
 
     def follow(self) -> None:
