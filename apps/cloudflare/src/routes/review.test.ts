@@ -18,7 +18,8 @@ import { actOnClaim, type LedgerTools } from '../ledger';
 import { rankingQuery } from './ranking';
 import { followCorpus } from './forms';
 import { readReviewEvidence } from '../reviewEvidence';
-import { cropChanges, reviewCrops, reviewCropsQuery, reviewRoute, revert, roundMembers, roundMembersQuery, type Submission } from './review';
+import { corpusBookKey, corpusMapKey, corpusPageShard } from '../corpusPages';
+import { cropChanges, redrawnBox, reviewCrops, reviewCropsQuery, reviewRoute, revert, roundMembers, roundMembersQuery, type Submission } from './review';
 
 const H = 'a'.repeat(64), G = 'b'.repeat(64);
 const databases: Database[] = [];
@@ -1588,5 +1589,85 @@ describe('a form claimed with its character', () => {
     await save(1, 0);
     await send(env, `/atlas/corrections/${uuid(1)}/undo`, {});
     expect([...scans].filter(([sql, plan]) => plan.length && /assertion|ledger_submissions|current_claims/.test(sql) && !/^INSERT INTO current_claims/.test(sql)).map(([sql, plan]) => [sql.slice(0, 80), plan])).toEqual([]);
+  });
+});
+
+describe('redrawn crop bounds (#2030)', () => {
+  it('accepts boxes outside context_box when inside full pageBounds and rejects boxes outside the page', () => {
+    const data = {
+      context: true,
+      context_image: '/atlas/media/ctx.webp',
+      context_box: { x: 100, y: 100, w: 200, h: 200 },
+      crop_box: { x: 150, y: 150, w: 40, h: 40 },
+      source_scale: [1, 1],
+    };
+    const pageBounds = { x: 0, y: 0, w: 3535, h: 2828 };
+    // Inside context_box works without pageBounds.
+    expect(redrawnBox({ x: 140, y: 140, w: 50, h: 50 }, data)).toEqual({ x: 140, y: 140, w: 50, h: 50 });
+    // Outside context_box but inside full source page succeeds when pageBounds is provided.
+    expect(redrawnBox({ x: 2510, y: 2306, w: 91, h: 125 }, data, pageBounds)).toEqual({ x: 2510, y: 2306, w: 91, h: 125 });
+    // Outside both context_box and full source page is rejected.
+    expect(() => redrawnBox({ x: 3500, y: 2306, w: 91, h: 125 }, data, pageBounds)).toThrow('The crop must stay inside the source image.');
+    expect(() => redrawnBox({ x: -1, y: 10, w: 20, h: 20 }, data, pageBounds)).toThrow('The crop must stay inside the source image.');
+  });
+
+  it('allows full-page redraws for local crops outside context_box using the page bundle dimensions', async () => {
+    const { env, ids, page, objects } = setup();
+    const raw = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(objects.get(bundleKey(page, 1))! as Uint8Array<ArrayBuffer>)));
+    raw.page = { width: 1000, height: 1200 };
+    objects.set(bundleKey(page, 1), gzipSync(JSON.stringify(raw)));
+    // Move box outside context_box (0..200) to (400, 500) inside page (1000x1200).
+    const ok = await send(env, `/atlas/characters/${publicId(ids[0])}`, {
+      id: uuid(30), revision: 0, image_sha256: H, verdict: 'match',
+      box: { x: 400, y: 500, w: 40, h: 50 },
+    });
+    expect(ok.status).toBe(200);
+    // Moving past page width (1000) is still rejected with 422.
+    const oob = await send(env, `/atlas/characters/${publicId(ids[1])}`, {
+      id: uuid(31), revision: 0, image_sha256: H, verdict: 'match',
+      box: { x: 980, y: 500, w: 40, h: 50 },
+    });
+    expect(oob.status).toBe(422);
+    expect(oob.body.detail).toBe('The crop must stay inside the source image.');
+  });
+
+  it('allows full-page redraws for corpus crops outside context_box using corpus-pages dimensions', async () => {
+    const { env, ids, page, objects } = setup();
+    const corpusPageKey = `jiyun-test:${page}`;
+    const docKey = `jiyun-test-doc-${page}`;
+    const rec = JSON.stringify({
+      id: `hng:${page}:6`, label: 'は', written_character: 'は', identity_status: 'assigned',
+      proxyable: true, source_revision: G, image: 'https://example.org/6.jpg',
+      box: { x: 2510, y: 2306, w: 91, h: 125 },
+      crop_box: { x: 2510, y: 2306, w: 91, h: 125 },
+      context_image: '/atlas/media/ctx.webp',
+      context_box: { x: 2135, y: 1681, w: 841, h: 1147 },
+      source: { document_id: docKey, page_id: corpusPageKey },
+      grapheme: 'U+306F', visual_group: { id: 'U+306F:01' },
+    });
+    const recBytes = new TextEncoder().encode(rec);
+    objects.set('packs/jiyun.bin', recBytes);
+    const raw = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(objects.get(bundleKey(page, 1))! as Uint8Array<ArrayBuffer>)));
+    raw.crops.find((c: any) => c.slot === 6).record_place = ['packs/jiyun.bin', 0, recBytes.length];
+    objects.set(bundleKey(page, 1), gzipSync(JSON.stringify(raw)));
+    objects.set(corpusMapKey(corpusPageShard(corpusPageKey)), gzipSync(JSON.stringify({ [corpusPageKey]: docKey })));
+    objects.set(corpusBookKey(docKey), gzipSync(JSON.stringify({
+      document: docKey, title: '集韻測試', pages: [{
+        id: corpusPageKey, page_number: 1, width: 3535, height: 2828, service: null, source_url: null, units: [],
+      }],
+    })));
+    // Move box to (500, 400) — well outside context_box (2135..2976, 1681..2828) but inside 3535x2828 page.
+    const ok = await send(env, `/atlas/characters/${publicId(ids[6])}`, {
+      id: uuid(32), revision: 0, source_revision: G, verdict: 'match',
+      box: { x: 500, y: 400, w: 90, h: 120 },
+    });
+    expect(ok.status).toBe(200);
+    // Box extending past 3535 width is still rejected with 422.
+    const oob = await send(env, `/atlas/characters/${publicId(ids[6])}`, {
+      id: uuid(33), revision: 1, source_revision: G, verdict: 'match',
+      box: { x: 3500, y: 400, w: 90, h: 120 },
+    });
+    expect(oob.status).toBe(422);
+    expect(oob.body.detail).toBe('The crop must stay inside the source image.');
   });
 });
