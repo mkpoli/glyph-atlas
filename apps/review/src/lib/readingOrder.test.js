@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { moveUnitOrder, orderChanged, sortUnitsByReadingOrder } from './readingOrder.js'
+import { guessInsertIndex, insertUnitsInReadingOrder, moveUnitOrder, orderChanged, sortUnitsByReadingOrder } from './readingOrder.js'
 
 describe('sortUnitsByReadingOrder', () => {
   it('sorts traditional vertical RTL columns right-to-left and top-to-bottom', () => {
@@ -78,5 +78,44 @@ describe('moveUnitOrder and orderChanged', () => {
     expect(orderChanged(['a', 'b', 'c'], ['a', 'b', 'c'])).toBe(false)
     expect(orderChanged(['a', 'b', 'c'], ['a', 'c', 'b'])).toBe(true)
     expect(orderChanged(['a', 'b'], ['a', 'b', 'c'])).toBe(true)
+  })
+})
+
+describe('guessInsertIndex and insertUnitsInReadingOrder', () => {
+  it('supports vertical-lr and horizontal-rl writing modes', () => {
+    const cols = [
+      { id: 'right', box: { x: 300, y: 100, w: 50, h: 50 } },
+      { id: 'left', box: { x: 100, y: 100, w: 50, h: 50 } },
+    ]
+    expect(sortUnitsByReadingOrder(cols, u => u.box, 'vertical-lr').map(u => u.id)).toEqual(['left', 'right'])
+    expect(sortUnitsByReadingOrder(cols, u => u.box, 'horizontal-rl').map(u => u.id)).toEqual(['right', 'left'])
+  })
+
+  it('inserts a missed vertical-rl box into its column without re-sorting existing units', () => {
+    // Intentionally keep a non-canonical server order on existing units (c2 before c1)
+    // to prove insertUnitsInReadingOrder preserves existing relative order.
+    const base = [
+      { id: 'c2-a', box: { x: 100, y: 100, w: 50, h: 50 } },
+      { id: 'c1-a', box: { x: 300, y: 100, w: 50, h: 50 } },
+      { id: 'c1-c', box: { x: 300, y: 260, w: 50, h: 50 } },
+    ]
+    const missed = { id: 'mc:mid', box: { x: 302, y: 180, w: 50, h: 50 } }
+    expect(guessInsertIndex(base, missed, u => u.box, 'vertical-rl')).toBe(2)
+    const merged = insertUnitsInReadingOrder(base, [missed], u => u.box, 'vertical-rl')
+    expect(merged.map(u => u.id)).toEqual(['c2-a', 'c1-a', 'mc:mid', 'c1-c'])
+  })
+
+  it('inserts multiple missed boxes in reading order for horizontal-tb pages', () => {
+    const base = [
+      { id: 'r1-a', box: { x: 100, y: 80, w: 50, h: 50 } },
+      { id: 'r1-c', box: { x: 260, y: 80, w: 50, h: 50 } },
+      { id: 'r2-b', box: { x: 180, y: 200, w: 50, h: 50 } },
+    ]
+    const inserts = [
+      { id: 'new:r2-a', box: { x: 100, y: 200, w: 50, h: 50 } },
+      { id: 'new:r1-b', box: { x: 180, y: 82, w: 50, h: 50 } },
+    ]
+    const merged = insertUnitsInReadingOrder(base, inserts, u => u.box, 'horizontal-tb')
+    expect(merged.map(u => u.id)).toEqual(['r1-a', 'new:r1-b', 'r1-c', 'new:r2-a', 'r2-b'])
   })
 })

@@ -1,11 +1,15 @@
+import { DEFAULT_WRITING_MODE, normalizeWritingMode } from './writingMode.js'
+
 /**
  * Accurate geometric reading-order sorting and manual reordering helpers for page crops.
  *
  * Supports:
- * - `vertical-rtl`: traditional CJK woodblock / manuscript layout (columns right-to-left,
- *   characters top-to-bottom within each column), tolerating slight page skew and keeping
- *   double-column small notes (雙行小注) separated right-before-left.
- * - `horizontal-ltr`: horizontal rows top-to-bottom, characters left-to-right.
+ * - `vertical-rl` (`vertical-rtl`): traditional CJK woodblock / manuscript layout (columns
+ *   right-to-left, characters top-to-bottom within each column), tolerating slight page skew
+ *   and keeping double-column small notes (雙行小注) separated right-before-left.
+ * - `vertical-lr`: vertical columns left-to-right, characters top-to-bottom.
+ * - `horizontal-tb` (`horizontal-ltr`): horizontal rows top-to-bottom, characters left-to-right.
+ * - `horizontal-rl`: horizontal rows top-to-bottom, characters right-to-left.
  */
 
 function median(values) {
@@ -44,12 +48,15 @@ function intervalOverlap(a1, a2, b1, b2) {
  * 3. Order columns by their mean horizontal center descending (right-to-left), and within each
  *    column order boxes by vertical center ascending (top-to-bottom).
  */
-function sortVerticalRtl(entries) {
+function sortVertical(entries, columnDirection = 'rtl') {
+  const rtl = columnDirection !== 'ltr'
   const medW = median(entries.map(e => e.box.w)) || 1
-  const byRight = [...entries].sort((a, b) => (b.cx - a.cx) || (a.cy - b.cy) || (a.index - b.index))
+  const orderedSeed = [...entries].sort((a, b) =>
+    (rtl ? (b.cx - a.cx) : (a.cx - b.cx)) || (a.cy - b.cy) || (a.index - b.index),
+  )
   const columns = []
 
-  for (const item of byRight) {
+  for (const item of orderedSeed) {
     let bestCol = null
     let bestDist = Infinity
     for (const col of columns) {
@@ -90,21 +97,24 @@ function sortVerticalRtl(entries) {
     }
   }
 
-  columns.sort((a, b) => b.meanCx - a.meanCx)
+  columns.sort((a, b) => (rtl ? (b.meanCx - a.meanCx) : (a.meanCx - b.meanCx)))
   const ordered = []
   for (const col of columns) {
-    col.items.sort((a, b) => (a.cy - b.cy) || (b.cx - a.cx) || (a.index - b.index))
+    col.items.sort((a, b) => (a.cy - b.cy) || (rtl ? (b.cx - a.cx) : (a.cx - b.cx)) || (a.index - b.index))
     ordered.push(...col.items)
   }
   return ordered
 }
 
 /**
- * Cluster boxes into horizontal rows (top-to-bottom) and sort each row left-to-right.
+ * Cluster boxes into horizontal rows (top-to-bottom) and sort each row left-to-right or right-to-left.
  */
-function sortHorizontalLtr(entries) {
+function sortHorizontal(entries, rowDirection = 'ltr') {
+  const rtl = rowDirection === 'rtl'
   const medH = median(entries.map(e => e.box.h)) || 1
-  const byTop = [...entries].sort((a, b) => (a.cy - b.cy) || (a.cx - b.cx) || (a.index - b.index))
+  const byTop = [...entries].sort((a, b) =>
+    (a.cy - b.cy) || (rtl ? (b.cx - a.cx) : (a.cx - b.cx)) || (a.index - b.index),
+  )
   const rows = []
 
   for (const item of byTop) {
@@ -149,7 +159,7 @@ function sortHorizontalLtr(entries) {
   rows.sort((a, b) => a.meanCy - b.meanCy)
   const ordered = []
   for (const row of rows) {
-    row.items.sort((a, b) => (a.cx - b.cx) || (a.cy - b.cy) || (a.index - b.index))
+    row.items.sort((a, b) => (rtl ? (b.cx - a.cx) : (a.cx - b.cx)) || (a.cy - b.cy) || (a.index - b.index))
     ordered.push(...row.items)
   }
   return ordered
@@ -162,11 +172,12 @@ function sortHorizontalLtr(entries) {
  * @template T
  * @param {T[]} units
  * @param {(unit: T) => { x: number, y: number, w: number, h: number } | null} getBox
- * @param {'vertical-rtl' | 'horizontal-ltr'} [direction='vertical-rtl']
+ * @param {'vertical-rl' | 'vertical-rtl' | 'vertical-lr' | 'horizontal-tb' | 'horizontal-ltr' | 'horizontal-rl'} [direction='vertical-rl']
  * @returns {T[]}
  */
-export function sortUnitsByReadingOrder(units, getBox = u => u?.box ?? null, direction = 'vertical-rtl') {
+export function sortUnitsByReadingOrder(units, getBox = u => u?.box ?? null, direction = DEFAULT_WRITING_MODE) {
   if (!Array.isArray(units) || units.length < 2) return [...(units ?? [])]
+  const mode = normalizeWritingMode(direction) ?? DEFAULT_WRITING_MODE
   const withBox = []
   const withoutBox = []
   for (let i = 0; i < units.length; i++) {
@@ -185,8 +196,71 @@ export function sortUnitsByReadingOrder(units, getBox = u => u?.box ?? null, dir
     }
   }
   if (withBox.length < 2) return [...withBox.map(e => e.unit), ...withoutBox]
-  const sorted = direction === 'horizontal-ltr' ? sortHorizontalLtr(withBox) : sortVerticalRtl(withBox)
+  let sorted
+  if (mode === 'horizontal-tb') sorted = sortHorizontal(withBox, 'ltr')
+  else if (mode === 'horizontal-rl') sorted = sortHorizontal(withBox, 'rtl')
+  else if (mode === 'vertical-lr') sorted = sortVertical(withBox, 'ltr')
+  else sorted = sortVertical(withBox, 'rtl')
   return [...sorted.map(e => e.unit), ...withoutBox]
+}
+
+/**
+ * Guess the best 0-based insertion index for a newly added box within `existingUnits`
+ * using the page's writing mode, WITHOUT re-sorting `existingUnits`.
+ *
+ * Finds `newUnit`'s geometric reading-order predecessor (or successor if it belongs at the start)
+ * among `existingUnits` and returns the index right after that predecessor (or right before that
+ * successor) in `existingUnits`. Units without a valid box are appended at the end.
+ *
+ * @template T
+ * @param {T[]} existingUnits
+ * @param {T} newUnit
+ * @param {(unit: T) => { x: number, y: number, w: number, h: number } | null} [getBox]
+ * @param {string} [writingMode='vertical-rl']
+ * @returns {number}
+ */
+export function guessInsertIndex(existingUnits, newUnit, getBox = u => u?.box ?? null, writingMode = DEFAULT_WRITING_MODE) {
+  if (!Array.isArray(existingUnits) || !existingUnits.length) return 0
+  if (!validBox(getBox(newUnit))) return existingUnits.length
+  const sorted = sortUnitsByReadingOrder([...existingUnits, newUnit], getBox, writingMode)
+  const pos = sorted.indexOf(newUnit)
+  if (pos < 0) return existingUnits.length
+  const existingSet = new Set(existingUnits)
+  for (let i = pos - 1; i >= 0; i--) {
+    if (existingSet.has(sorted[i])) {
+      const idx = existingUnits.indexOf(sorted[i])
+      if (idx >= 0) return idx + 1
+    }
+  }
+  for (let i = pos + 1; i < sorted.length; i++) {
+    if (existingSet.has(sorted[i])) {
+      const idx = existingUnits.indexOf(sorted[i])
+      if (idx >= 0) return idx
+    }
+  }
+  return existingUnits.length
+}
+
+/**
+ * Insert one or more units into `baseUnits` at their guessed reading-order positions without
+ * disturbing the relative order of `baseUnits`.
+ *
+ * @template T
+ * @param {T[]} baseUnits
+ * @param {T[]} insertedUnits
+ * @param {(unit: T) => { x: number, y: number, w: number, h: number } | null} [getBox]
+ * @param {string} [writingMode='vertical-rl']
+ * @returns {T[]}
+ */
+export function insertUnitsInReadingOrder(baseUnits, insertedUnits, getBox = u => u?.box ?? null, writingMode = DEFAULT_WRITING_MODE) {
+  const result = [...(baseUnits ?? [])]
+  if (!Array.isArray(insertedUnits) || !insertedUnits.length) return result
+  const orderedInserts = sortUnitsByReadingOrder(insertedUnits, getBox, writingMode)
+  for (const unit of orderedInserts) {
+    const idx = guessInsertIndex(result, unit, getBox, writingMode)
+    result.splice(idx, 0, unit)
+  }
+  return result
 }
 
 /**

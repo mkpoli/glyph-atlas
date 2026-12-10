@@ -13,7 +13,8 @@
     movePageBox,
     resizePageBox,
   } from '../lib/pageBatchEdit.js'
-  import { moveUnitOrder, orderChanged, sortUnitsByReadingOrder } from '../lib/readingOrder.js'
+  import { insertUnitsInReadingOrder, moveUnitOrder, orderChanged, sortUnitsByReadingOrder } from '../lib/readingOrder.js'
+  import { resolvePageWritingMode } from '../lib/writingMode.js'
   import { t, localize } from '../lib/i18n.svelte.js'
   // A page with every box drawn over its photo: on the site, the published page and its crops, the
   // photo from the holder's IIIF image service or, for a page no service serves, the site's own
@@ -36,9 +37,28 @@
   let drag = null, closed = false, generation = 0
   const MIN_BOX = 3
 
+  const isManualCrop = unit => Boolean(unit && (unit.isNew || String(unit.id).startsWith('mc:')))
+  const effectiveBox = unit => (unit ? (unit.isNew ? unit.box : (edits[unit.id]?.box ?? unit.box)) : null)
+  const effectiveChar = unit => (unit ? (unit.isNew ? (unit.character ?? '') : (edits[unit.id]?.character ?? unit.character ?? '')) : '')
+  const pageWritingMode = $derived(resolvePageWritingMode(data))
   const rawUnits = $derived([...(data?.units ?? []), ...newBoxes])
   const allUnits = $derived.by(() => {
-    if (!orderIds) return rawUnits
+    if (!orderIds) {
+      const serverUnits = data?.units ?? []
+      if (data?.order_custom) {
+        return newBoxes.length ? insertUnitsInReadingOrder(serverUnits, newBoxes, effectiveBox, pageWritingMode) : serverUnits
+      }
+      const datasetUnits = []
+      const manualUnits = []
+      for (const unit of serverUnits) {
+        if (isManualCrop(unit)) manualUnits.push(unit)
+        else datasetUnits.push(unit)
+      }
+      const guessedUnits = [...manualUnits, ...newBoxes]
+      return guessedUnits.length
+        ? insertUnitsInReadingOrder(datasetUnits, guessedUnits, effectiveBox, pageWritingMode)
+        : serverUnits
+    }
     const byId = new Map(rawUnits.map(u => [u.id, u]))
     const ordered = []
     const seen = new Set()
@@ -46,15 +66,13 @@
       const unit = byId.get(id)
       if (unit && !seen.has(id)) { ordered.push(unit); seen.add(id) }
     }
+    const unseen = []
     for (const unit of rawUnits) {
-      if (!seen.has(unit.id)) ordered.push(unit)
+      if (!seen.has(unit.id)) unseen.push(unit)
     }
-    return ordered
+    return unseen.length ? insertUnitsInReadingOrder(ordered, unseen, effectiveBox, pageWritingMode) : ordered
   })
   const unitById = id => allUnits.find(u => u.id === id) ?? null
-  const isManualCrop = unit => Boolean(unit && (unit.isNew || String(unit.id).startsWith('mc:')))
-  const effectiveBox = unit => (unit ? (unit.isNew ? unit.box : (edits[unit.id]?.box ?? unit.box)) : null)
-  const effectiveChar = unit => (unit ? (unit.isNew ? (unit.character ?? '') : (edits[unit.id]?.character ?? unit.character ?? '')) : '')
   const isEdited = unit => Boolean(unit && (unit.isNew || editHasChanges(unit, edits[unit.id])))
   const dirtyEntries = $derived([
     ...(data ? data.units.filter(u => editHasChanges(u, edits[u.id])).map(u => ({ unit: u, edit: edits[u.id] })) : []),
