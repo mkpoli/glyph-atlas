@@ -196,6 +196,8 @@ describe('roadmap stats', () => {
       '說文通詁',
       '說文解字攷異',
       '說文解字注',
+      '廣金石韻府',
+      '增廣金石韻府',
       '六書統',
       '六書正譌',
       '六書彙編',
@@ -703,5 +705,16 @@ describe('roadmap stats', () => {
     expect(liushu?.editions[0].href).toBe('https://www.digital.archives.go.jp/file/1071998')
     expect(duanzhu?.editions[0].holder).toBe('武漢大學圖書館')
     expect(duanzhu?.editions[0].edition).toContain('1930')
+  })
+
+  test('金石韻府 editions plus 廣金石韻府 and 增廣金石韻府 (#2014) are listed under dictionaries', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    const jinshi = dicts.find(w => w.title === '金石韻府')
+    const guang = dicts.find(w => w.title === '廣金石韻府')
+    const zeng = dicts.find(w => w.title === '增廣金石韻府')
+    expect(jinshi?.editions).toHaveLength(2)
+    expect(jinshi?.editions.map(e => e.holder)).toEqual(['天一閣博物院', '國家圖書館（臺北）'])
+    expect(guang?.editions[0].edition).toContain('GJ2303956')
+    expect(zeng?.editions[0].edition).toContain('1857')
   })
 })
