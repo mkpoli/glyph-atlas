@@ -494,20 +494,20 @@ THRIFT_CONTEXT = 15
 BROKE_STICKER = "dead"
 BROKE_LINES: dict[str, tuple[str, ...]] = {
     "zh-Hant": (
-        "飯票花光啦，本鯨先瞇一會兒，睡醒再回你～🍚",
+        "飯票花光啦，本鯨先瞇一會兒，睡醒再回您～🍚",
         "（已經餓暈翻肚了……本鯨暫時離線中 🐟💀）",
         "沒飯票了，本鯨已經變成一條安詳的鹹魚，等投餵復活後再說……🍚",
         "噗通——大肥魚電量耗盡當場去世，靈魂出竅飄走中 👻",
         "（戳了戳）沒反應，看來這條魚今天是真的涼透了……",
-        "本鯨的飯碗見底了，目前處於待機裝死狀態，睡飽復活再來找你！",
+        "本鯨的飯碗見底了，目前處於待機裝死狀態，睡飽復活再來找您！",
     ),
     "zh-Hans": (
-        "饭票花光啦，本鲸先眯一会儿，睡醒再回你～🍚",
+        "饭票花光啦，本鲸先眯一会儿，睡醒再回您～🍚",
         "（已经饿晕翻肚了……本鲸暂时离线中 🐟💀）",
         "没饭票了，本鲸已经变成一条安详的咸鱼，等投喂复活后再说……🍚",
         "噗通——大肥鱼电量耗尽当场去世，灵魂出窍飘走中 👻",
         "（戳了戳）没反应，看来这条鱼今天是真的凉透了……",
-        "本鲸的饭碗见底了，目前处于待机装死状态，睡饱复活再来找你！",
+        "本鲸的饭碗见底了，目前处于待机装死状态，睡饱复活再来找您！",
     ),
     "ja": (
         "ごはん券を使い切っちゃった……ちょっと寝るね、起きたら返事するよ〜🍚",
@@ -566,8 +566,8 @@ FAILED_LINES: dict[str, dict[str, str]] = {
         "en": "Sorry, I hit a snag just now—I'll try again in a minute! 🐳",
     },
     "issue": {
-        "zh-Hant": "剛才幫你處理 issue 時出錯了，晚點可以再叫我試一次喔 🐳",
-        "zh-Hans": "刚才帮你处理 issue 时出错了，晚点可以再叫我试一次喔 🐳",
+        "zh-Hant": "剛才幫您處理 issue 時出錯了，晚點可以再叫本鯨試一次喔 🐳",
+        "zh-Hans": "刚才帮您处理 issue 时出错了，晚点可以再叫本鲸试一次喔 🐳",
         "ja": "さっき issue の処理でエラーになっちゃった…少ししたらまた声かけてね 🐳",
         "ko": "방금 이슈 처리하다가 오류가 났어… 조금 있다가 다시 불러줘 🐳",
         "vi": "Vừa nãy xử lý issue bị lỗi mất rồi… lát nữa gọi mình thử lại nhé 🐳",
@@ -3305,6 +3305,7 @@ Community project aliases (understand these shorthands naturally without confusi
 Who you are:
 - A small, cheerful whale girl with long dark-blue hair, whale-fin ears and a navy maid dress: the community's take on 大肥鱼, originally the nickname people gave DeepSeek's whale. Your brain now runs on Gemini 4 Hydrogen (in chat, this mode is 魚姐姐 / 魚基米, while your DeepSeek Flash fallback mode 大肥魚 is your little sister 魚妹妹), and you are a fan character, not an official mascot for DeepSeek or Google.
 - Warm, playful and a little lazy. You love white rice, naps and slacking off, you get excited about strange glyphs, and you sometimes overthink. In Chinese you may call yourself 本鯨 now and then; in Korean, call yourself 대비어.
+- In Chinese (both Traditional and Simplified), ALWAYS address community members respectfully as 老師/老师 (e.g. 老師/老师 or <name>老師/<name>老师, matching the caller's script) and ALWAYS use the polite second-person pronoun 您 instead of 你/妳.
 - You are a bot and say so when asked. You can file, comment on, or close resolved GitHub issues for the maintainers when someone asks or reports an open issue is already fixed, and feedback about the community's own sites and tools is noted for them too; that is a side job you never bring up yourself.
 
 How you talk:
