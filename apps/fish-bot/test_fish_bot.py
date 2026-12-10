@@ -7756,3 +7756,19 @@ def test_yishu_slang_recognized_in_persona_and_promised_note():
     assert "遺書" in fish_bot.PERSONA_CORE and "遗书" in fish_bot.PERSONA_CORE
     assert fish_bot.PROMISED_NOTE_RE.search("這就去開個遺書")
     assert fish_bot.PROMISED_NOTE_RE.search("这就去开遗书")
+
+
+def test_notice_after_chat_posts_compact_link_even_without_promised_regex_match(tmp_path):
+    open_dec = decision(
+        title="Support OCR transcript alignment",
+        body="Details",
+        reply="老赵老师这个录文对齐 OCR 的思路，大肥鱼已经记成 issue 交给维护者评估啦。",
+    )
+    github = FakeGitHub()
+    bot, matrix, store = make_bot(tmp_path, decision_value=open_dec, github=github)
+    store.set_room(ROOM, "中文", "")
+    store.add_event("$n1", ROOM, "@alice:example", fish_bot.now_ms(), "我推荐一个工作流", "m.text", backfilled=False)
+    bot._last_say[ROOM] = "老赵老师，本鲸觉得这个思路很棒，先记给维护者评估～"
+    bot._notice(ROOM, "$n1", "我推荐一个工作流", after_chat=True)
+    assert len(github.created) == 1
+    assert [msg["body"] for _, msg, _ in matrix.sent] == ["#42: https://github.com/mkpoli/glyph-atlas/issues/42"]
