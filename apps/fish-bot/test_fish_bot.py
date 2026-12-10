@@ -7646,3 +7646,35 @@ def test_han2ids_read_and_bridge_latest_checkpoint(tmp_path, monkeypatch):
     assert loaded.han2ids_url == "http://100.64.0.1:8792"
     assert loaded.han2ids_token_file == tok_file
     assert loaded.han2ids_top_k == 7
+
+
+def test_to_desk_after_chat_posts_compact_link_without_repeating_prose(tmp_path):
+    open_issues = [fish_bot.IssueRef(2014, "Add Jinshi Yunfu editions", ("roadmap",), "https://github.com/mkpoli/glyph-atlas/issues/2014")]
+    # 1. Comment on existing issue after chat already replied -> compact link only.
+    comment_dec = fish_bot.Decision(
+        open=False, confidence=0.95, title="", body="", labels=(),
+        reply="好嘞，已经在 #2014 里补上说明了，四本都上传了！",
+        reason="User uploaded PDFs", duplicate_of=2014,
+        comment="User confirmed all 4 PDFs were uploaded via web form.",
+    )
+    github = FakeGitHub(issues=open_issues)
+    bot, matrix, store = make_bot(tmp_path / "comment", decision_value=comment_dec, github=github)
+    store.set_room(ROOM, "中文", "")
+    store.add_event("$c1", ROOM, "@alice:example", fish_bot.now_ms(), "肥鱼，在 issue 里说明一下", "m.text", backfilled=False)
+    bot._last_say[ROOM] = "好嘞千千结老师，我已经在 #2014 里补上说明了～"
+    bot._to_desk(ROOM, "$c1", "在 issue 里说明一下", "@alice:example")
+    assert len(github.commented) == 1
+    sent_bodies = [msg["body"] for _, msg, _ in matrix.sent]
+    assert sent_bodies == ["#2014: https://github.com/mkpoli/glyph-atlas/issues/2014#issuecomment-1"]
+
+    # 2. Opening a new issue after chat already replied -> compact link only.
+    open_dec = decision(title="Add new book", body="Details", reply="我给开了个新 issue，书名都写进去了！")
+    github2 = FakeGitHub()
+    bot2, matrix2, store2 = make_bot(tmp_path / "open", decision_value=open_dec, github=github2)
+    store2.set_room(ROOM, "中文", "")
+    store2.add_event("$o1", ROOM, "@alice:example", fish_bot.now_ms(), "肥鱼，开个 issue", "m.text", backfilled=False)
+    bot2._last_say[ROOM] = "收到～我这就帮您开条新 issue～"
+    bot2._to_desk(ROOM, "$o1", "开个 issue", "@alice:example")
+    assert len(github2.created) == 1
+    sent_bodies2 = [msg["body"] for _, msg, _ in matrix2.sent]
+    assert sent_bodies2 == ["#42: https://github.com/mkpoli/glyph-atlas/issues/42"]

@@ -10106,7 +10106,11 @@ class Bot:
         self.deliver(room_id, everything=True)
         promised = self._last_say.pop(room_id, "")
         full_prompt = f"{prompt}\n(Your chat reply just promised: {promised})"[:MAX_PROMPT] if promised else prompt
-        self._answer(room_id, event_id, Call(mode="draft" if draft else "auto", prompt=full_prompt, sender=sender))
+        self._after_chat_event = event_id if promised else ""
+        try:
+            self._answer(room_id, event_id, Call(mode="draft" if draft else "auto", prompt=full_prompt, sender=sender))
+        finally:
+            self._after_chat_event = ""
 
     def _gate(self, task: str, room_name: str, room_topic: str, events: list[sqlite3.Row], names: dict[str, str],
               *, trigger: int | None, images: list[tuple[int, str]],
@@ -10690,11 +10694,11 @@ class Bot:
                         "DeepSeek" if prefer_deepseek else "Gemini",
                         "Gemini" if prefer_deepseek else "DeepSeek", error)
             decision = secondary.decide(room_name, room_topic, events, names, call, open_issues, **decide_kw)
+        after_chat = getattr(self, "_after_chat_event", "") == event_id
         if quiet:
-            after_chat = getattr(self, "_after_chat_event", "") == event_id
             self._decide_quietly(room_id, event_id, decision, events, names, open_issues, after_chat=after_chat)
         else:
-            self._decide(room_id, event_id, call, decision, events, names, open_issues)
+            self._decide(room_id, event_id, call, decision, events, names, open_issues, after_chat=after_chat)
 
     def _decide_quietly(self, room_id: str, event_id: str, decision: Decision, events: list[sqlite3.Row],
                         names: dict[str, str], open_issues: list[IssueRef], *,
@@ -10768,7 +10772,8 @@ class Bot:
         self._tell(room_id, event_id, f"#{issue.number}: {issue.url}" if after_chat else reply_for(decision, issue))
 
     def _decide(self, room_id: str, event_id: str, call: Call, decision: Decision,
-                events: list[sqlite3.Row], names: dict[str, str], open_issues: list[IssueRef]) -> None:
+                events: list[sqlite3.Row], names: dict[str, str], open_issues: list[IssueRef], *,
+                after_chat: bool = False) -> None:
         asker = call.sender if call.mode == "draft" else None
         if decision.close_issue is not None and self.github is not None and call.mode != "review":
             target = next((item for item in open_issues if item.number == decision.close_issue), None)
@@ -10780,7 +10785,7 @@ class Bot:
                 log.info("closed #%s from %s", target.number, room_id)
                 link = f"#{target.number}: {url}"
                 reply = decision.reply.strip()
-                text = f"{reply[:MAX_REPLY - len(link) - 2]}\n\n{link}".strip() if reply else f"Closed {link}"
+                text = link if after_chat else (f"{reply[:MAX_REPLY - len(link) - 2]}\n\n{link}".strip() if reply else f"Closed {link}")
                 self._tell(room_id, event_id, text)
                 self.store.mark_handled(event_id, "closed")
                 return
@@ -10804,7 +10809,7 @@ class Bot:
                 else:
                     link = f"#{duplicate.number}: {url}"
                     reply = decision.reply.strip()
-                    text = f"{reply[:MAX_REPLY - len(link) - 2]}\n\n{link}".strip() if reply else f"Added to {link}"
+                    text = link if after_chat else (f"{reply[:MAX_REPLY - len(link) - 2]}\n\n{link}".strip() if reply else f"Added to {link}")
                     self._tell(room_id, event_id, text)
                 self.store.mark_handled(event_id, "commented")
                 return
@@ -10812,11 +10817,11 @@ class Bot:
             dup_reply = decision.reply.strip()
             room_name, _ = self._room(room_id)
             lang = _reply_language(call.prompt, room_name=room_name, aliases=self.config.aliases)
-            dup_text = f"{dup_reply[:MAX_REPLY - len(link) - 2]}\n\n{link}".strip() if dup_reply else {
+            dup_text = link if after_chat else (f"{dup_reply[:MAX_REPLY - len(link) - 2]}\n\n{link}".strip() if dup_reply else {
                 "zh-Hans": f"这个已经开过 issue 啦，看这里：{link}",
                 "zh-Hant": f"這個已經開過 issue 啦，看這裡：{link}",
                 "ja": f"すでに同じ issue が立っています：{link}",
-            }.get(lang, f"That is already open as {link}")
+            }.get(lang, f"That is already open as {link}"))
             self._tell(room_id, event_id, self._queue(room_id, duplicate, asker, lang=lang) if asker is not None
                        else dup_text)
             self.store.mark_handled(event_id, "duplicate")
@@ -10853,7 +10858,7 @@ class Bot:
                        "Reply `!fish issue` to file it now.")
             self.store.mark_handled(event_id, "issue-cooldown")
             return
-        self._file(room_id, event_id, decision, events, names, asker=asker)
+        self._file(room_id, event_id, decision, events, names, asker=asker, after_chat=after_chat)
 
     def _queue(self, room_id: str, issue: IssueRef, sender: str, *, lang: str = "en") -> str:
         """Ask for a draft pull request for an issue by labelling it, within the day's limits, and say
@@ -10969,7 +10974,7 @@ class Bot:
 
     def _file(self, room_id: str, event_id: str, decision: Decision,
               events: list[sqlite3.Row], names: dict[str, str], *, day: str | None = None,
-              asker: str | None = None) -> None:
+              asker: str | None = None, after_chat: bool = False) -> None:
         if self.github is not None:
             open_issues = self.github.open_issues()
             duplicate = None
@@ -11002,9 +11007,9 @@ class Bot:
         self.github._issues = []
         self.store.add_issue(target_repo, issue.number, issue.title, issue.url, room_id, event_id)
         self.store.clear_pending(room_id)
-        text = reply_for(decision, issue)
+        text = f"#{issue.number}: {issue.url}" if after_chat else reply_for(decision, issue)
         if asker is not None:
-            text = f"{text}\n{self._queue(room_id, issue, asker)}"[:MAX_REPLY]
+            text = self._queue(room_id, issue, asker) if after_chat else f"{text}\n{self._queue(room_id, issue, asker)}"[:MAX_REPLY]
         self._tell(room_id, event_id, text)
         self.store.mark_handled(event_id, "opened")
 
