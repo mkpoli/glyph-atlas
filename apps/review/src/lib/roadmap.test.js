@@ -795,5 +795,14 @@ describe('roadmap stats', () => {
     expect(calli.find(w => w.title === '張猛龍碑')?.editions).toHaveLength(2)
     expect(calli.find(w => w.title === '屏風土代')?.editions[0].holder).toBe('皇居三の丸尚蔵館')
     expect(calli.find(w => w.title === '離洛帖')?.editions[0].holder).toBe('畠山記念館')
+
+    // #2054: no chat narration ("經群友核定", "原曾誤題") or redundant negations in edition briefs
+    for (const stage of STAGES) {
+      for (const work of stage.works) {
+        for (const ed of work.editions ?? []) {
+          expect(ed.brief ?? '').not.toMatch(/群友|誤題|而非|不在此組|非內府本/)
+        }
+      }
+    }
   })
 })
