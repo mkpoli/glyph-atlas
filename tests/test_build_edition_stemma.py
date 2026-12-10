@@ -12,6 +12,7 @@ from build_edition_stemma import (  # noqa: E402
     compute_unicode_refs,
     compute_variant_substitutions,
     crop_box_from_context,
+    edition_for_book_key,
     nj_tree,
     pick_chronological_outgroup,
     upgma_tree,
@@ -97,3 +98,11 @@ def test_crop_box_from_context_scales_and_validates():
     assert cropped.size == (100, 100)
     # Out-of-bounds box is rejected
     assert crop_box_from_context(im, ctx, {"x": 0, "y": 0, "w": 50, "h": 50}) is None
+
+
+def test_edition_for_book_key_handles_colon_and_dash_volumes():
+    assert edition_for_book_key("zhengzitong-hyl:10") == "zhengzitong-hyl"
+    assert edition_for_book_key("zihui-edo:1") == "zihui-edo"
+    assert edition_for_book_key("guangyun-siku") == "guangyun-siku"
+    assert edition_for_book_key("guangyun-siku-v1") == "guangyun-siku"
+    assert edition_for_book_key("unknown-book:1") is None
