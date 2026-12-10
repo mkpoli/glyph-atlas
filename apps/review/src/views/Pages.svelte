@@ -1,8 +1,11 @@
 <script>
   import { onMount, tick, untrack } from 'svelte'
+  import FormText from '../components/FormText.svelte'
+  import IdsPick from '../components/IdsPick.svelte'
   import ReferenceGlyph from '../components/ReferenceGlyph.svelte'
   import SourceCredit from '../components/SourceCredit.svelte'
   import CopyValue from '../components/CopyValue.svelte'
+  import { isDescription } from '../lib/ids.js'
   import { viewerLinks } from '../lib/iiifViewers.js'
   import { pageRecord, drawBox, updateManualBox, savePageOrder } from '../lib/pages.js'
   import { character as fetchCharacter, cropPixels, request } from '../lib/client.js'
@@ -438,6 +441,15 @@
       updateEdit(selectedUnit, { box: movePageBox(selectedBox, dx, dy, data.width, data.height) })
       e.preventDefault()
     }
+    else if (editing && (e.key === 'Delete' || e.key === 'Backspace') && selectedUnit && isManualCrop(selectedUnit)) {
+      if (selectedUnit.isNew) resetUnit(selectedUnit)
+      else updateEdit(selectedUnit, { retire: !edits[selectedUnit.id]?.retire })
+      e.preventDefault()
+    }
+    else if (editing && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && newBoxes.length > 0) {
+      resetUnit(newBoxes[newBoxes.length - 1])
+      e.preventDefault()
+    }
     else if (e.key === '+' || e.key === '=') { zoomCentre(1.25); e.preventDefault() }
     else if (e.key === '-') { zoomCentre(0.8); e.preventDefault() }
     else if (e.key === '0') { fit(); e.preventDefault() }
@@ -611,9 +623,24 @@
           <div class="batch-panel">
             <label class="batch-field">
               <span>{t('pages.batch.character')}</span>
-              <input type="text" value={effectiveChar(selectedUnit)}
-                     oninput={e => updateEdit(selectedUnit, { character: e.currentTarget.value })} />
+              <div class="batch-char-row">
+                <input type="text" value={effectiveChar(selectedUnit)}
+                       placeholder={t('pages.box.unidentified')}
+                       oninput={e => updateEdit(selectedUnit, { character: e.currentTarget.value })} />
+                {#if isManualCrop(selectedUnit) && effectiveChar(selectedUnit)}
+                  <button type="button" class="batch-clear-char" aria-label={t('pages.box.leaveUnidentified')}
+                          title={t('pages.box.leaveUnidentified')}
+                          onclick={() => updateEdit(selectedUnit, { character: '' })}>×</button>
+                {/if}
+              </div>
             </label>
+            <div class="batch-ids-row">
+              <IdsPick char={effectiveChar(selectedUnit)} disabled={busy}
+                       onuse={sequence => updateEdit(selectedUnit, { character: sequence })} />
+              {#if isDescription(effectiveChar(selectedUnit))}
+                <span class="batch-ids-preview"><FormText text={effectiveChar(selectedUnit)} /></span>
+              {/if}
+            </div>
             {#if allUnits.length > 1 && selectedIndex >= 0}
               <div class="order-seq-row">
                 <label class="order-seq-field">
@@ -688,10 +715,14 @@
                         class:edited={isEdited(unit)}>
                   {#if editing}<span class="drag-grip" aria-hidden="true">⋮⋮</span>{/if}
                   <span class="box-seq">{idx + 1}</span>
-                  <span class="box-glyph" style:background={unit.tone ?? undefined}>{#if unit.image && thumbsReady}<img src={unit.image} alt="" loading="lazy" decoding="async" fetchpriority="low" />{:else if !unit.image && effectiveChar(unit)}<ReferenceGlyph char={effectiveChar(unit)} code_point={unit.code_point ?? ''} size="sm" />{:else if !unit.image}<span class="box-none">?</span>{/if}</span>
-                  <span class="box-name">{effectiveChar(unit) || unitLabel(unit)}</span>
+                  <span class="box-glyph" style:background={unit.tone ?? undefined}>{#if unit.image && thumbsReady}<img src={unit.image} alt="" loading="lazy" decoding="async" fetchpriority="low" />{:else if !unit.image && isDescription(effectiveChar(unit))}<FormText text={effectiveChar(unit)} inline card={false} />{:else if !unit.image && effectiveChar(unit)}<ReferenceGlyph char={effectiveChar(unit)} code_point={unit.code_point ?? ''} size="sm" />{:else if !unit.image}<span class="box-none">?</span>{/if}</span>
+                  <span class="box-name">{#if isDescription(effectiveChar(unit))}<FormText text={effectiveChar(unit)} inline card={false} />{:else}{effectiveChar(unit) || unitLabel(unit)}{/if}</span>
                   <small>{unit.isNew ? t('pages.batch.new') : isEdited(unit) ? t('pages.batch.modified') : origin(unit)}</small>
                 </button>
+                {#if editing && unit.isNew}
+                  <button type="button" class="box-remove-inline" aria-label={t('pages.batch.delete')} title={t('pages.batch.delete')}
+                          onclick={() => resetUnit(unit)}>×</button>
+                {/if}
               </li>
             {/each}
           </ul>
@@ -752,7 +783,12 @@
   .stage-status{position:absolute;left:12px;bottom:12px;background:var(--toast-surface);color:var(--on-color);border-radius:20px;padding:6px 14px;font-size:12px}
   .batch-panel{display:grid;gap:8px;padding:10px;margin:8px 0 4px;border:1px solid var(--line);border-radius:8px;background:var(--surface-badge)}
   .batch-field{display:grid;gap:4px;font-size:11px;color:var(--muted)}
-  .batch-field input{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font-size:15px}
+  .batch-char-row{display:flex;align-items:center;gap:6px}
+  .batch-char-row input{flex:1;min-width:0;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font-size:15px}
+  .batch-clear-char{flex:none;width:28px;height:30px;padding:0;font-size:16px;line-height:1;color:var(--muted)}
+  .batch-ids-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .batch-ids-row :global(.ids-open){font-size:11px;padding:5px 8px}
+  .batch-ids-preview{display:inline-flex;align-items:center;font-size:18px;color:var(--ink)}
   .batch-coords{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
   .batch-actions{display:flex;gap:6px}
   .batch-actions button{flex:1;font-size:11px;padding:6px 8px}
@@ -763,7 +799,10 @@
   .page-boxes{overflow:auto;border-left:1px solid var(--line);padding-left:16px}
   .page-boxes h2{font-size:13px;font-weight:500;margin-bottom:6px}
   .page-boxes ul{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:4px}
-  .page-boxes li button{display:flex;align-items:center;gap:10px;width:100%;padding:6px 8px;border:1px solid transparent;background:transparent;text-align:left;font-size:12px}
+  .page-boxes li{display:flex;align-items:center;gap:4px}
+  .page-boxes li button{display:flex;align-items:center;gap:10px;flex:1;min-width:0;padding:6px 8px;border:1px solid transparent;background:transparent;text-align:left;font-size:12px}
+  .page-boxes li .box-remove-inline{flex:none;width:24px;height:24px;padding:0;justify-content:center;font-size:15px;color:var(--muted);border-radius:5px}
+  .page-boxes li .box-remove-inline:hover{color:light-dark(#d93025, #ff6b60);background:var(--surface-badge)}
   .page-boxes li button:hover{background:var(--surface-badge)}
   .box-glyph{width:30px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;font-size:20px;background:var(--surface-tile);border-radius:5px;overflow:hidden}
   .box-glyph img{width:100%;height:100%;object-fit:contain}

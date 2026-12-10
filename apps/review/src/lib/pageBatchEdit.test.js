@@ -92,4 +92,15 @@ describe('pageBatchEdit request builder', () => {
       },
     })
   })
+
+  it('supports IDS sequences and clearing a manual crop back to blank', () => {
+    const manual = { id: 'mc:abc', manual: true, box: detail.box, character: '鯼' }
+    expect(editHasChanges(manual, { character: '⿰亻反' })).toBe(true)
+    expect(editHasChanges(manual, { character: '' })).toBe(true)
+    expect(editHasChanges(manual, { character: '鯼' })).toBe(false)
+
+    const idsReq = buildBatchRequest(detail, { box: detail.box, character: '⿰亻反', badCrop: false }, pixels, 'sub-4')
+    expect(idsReq?.route).toBe('/layers/units/c_123')
+    expect(idsReq?.payload.character).toBe('⿰亻反')
+  })
 })

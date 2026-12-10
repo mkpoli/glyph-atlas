@@ -54,7 +54,8 @@ export function editHasChanges(unit, edit) {
   if (edit.retire) return true
   const origChar = (unit.character ?? '').trim()
   const nextChar = (edit.character ?? '').trim()
-  if (nextChar && nextChar !== origChar) return true
+  const isManual = Boolean(unit.manual || unit.isNew || String(unit.id ?? '').startsWith('mc:'))
+  if (isManual ? (edit.character !== undefined && nextChar !== origChar) : (nextChar && nextChar !== origChar)) return true
   if (edit.box && boxChanged(unit.box, edit.box)) return true
   if (edit.badCrop) return true
   return false

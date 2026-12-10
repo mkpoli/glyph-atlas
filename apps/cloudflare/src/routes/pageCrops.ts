@@ -37,7 +37,7 @@ export type SavedPageOrder = {
 
 const MIN_BOX = 3;
 const MAX_COORD = 100_000;
-const MAX_CHAR_LEN = 32;
+const MAX_CHAR_LEN = 64;
 const MAX_ORDER_ITEMS = 2000;
 const MAX_ID_LEN = 128;
 
