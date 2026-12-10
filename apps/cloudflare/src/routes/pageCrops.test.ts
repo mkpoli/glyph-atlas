@@ -111,6 +111,40 @@ describe('pageCropsRoute', () => {
     expect(db.query('SELECT reviews FROM actor_stats').get()).toEqual({ reviews: 0 });
   });
 
+  it('supports IDS labels and blank (null) labels on manual page crops', async () => {
+    const { env } = setupEnv();
+    const pageKey = 'zhengzitong-naj:187';
+    const basePath = `/atlas/pages/${encodeURIComponent(pageKey)}/units`;
+
+    // Create with an IDS description
+    const idsRes = await pageCropsRoute(
+      env,
+      new Request(`https://glyphatlas.org${basePath}`, {
+        method: 'POST',
+        body: JSON.stringify({ box: { x: 367, y: 609, w: 87, h: 78 }, character: '⿰亻反' }),
+      }),
+      basePath,
+      'user-ids',
+    );
+    expect(idsRes?.status).toBe(201);
+    const created = await idsRes!.json() as any;
+    expect(created.item).toMatchObject({ character: '⿰亻反', state: 'checked' });
+
+    // Clear label back to blank (null) -> unreviewed
+    const updatePath = `${basePath}/${encodeURIComponent(created.item.id)}`;
+    const clearRes = await pageCropsRoute(
+      env,
+      new Request(`https://glyphatlas.org${updatePath}`, {
+        method: 'POST',
+        body: JSON.stringify({ character: '' }),
+      }),
+      updatePath,
+      'user-ids',
+    );
+    expect(clearRes?.status).toBe(200);
+    expect((await clearRes!.json() as any).item).toMatchObject({ character: null, state: 'unreviewed' });
+  });
+
   it('saves, updates, and resets manual reading order while preserving unlisted crops', async () => {
     const { db, env } = setupEnv();
     const pageKey = 'yupian:27';
