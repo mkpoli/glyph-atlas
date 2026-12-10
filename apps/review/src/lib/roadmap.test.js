@@ -324,11 +324,21 @@ describe('roadmap stats', () => {
     expect(yunhui.editions.find(e => e.source === 'yunhui-ncl').status).toBe('underway')
 
     const bianlan = dicts.find(w => w.title === '合併字學篇韻便覽')
-    expect(bianlan.editions).toHaveLength(2)
-    expect(bianlan.editions.some(e => e.edition.includes('奎中4205-v.1-9'))).toBe(true)
+    expect(bianlan.editions).toHaveLength(3)
+    const jipian = bianlan.editions.find(e => e.edition.includes('奎中4205-v.1-9'))
+    expect(jipian?.edition).toContain('集篇')
+    expect(jipian?.edition).not.toContain('集韻')
+    expect(jipian?.brief).not.toContain('集韻')
+    expect(bianlan.editions.some(e => e.edition.includes('奎中3569-v.1-5') && e.edition.includes('集韻'))).toBe(true)
     expect(bianlan.editions[0].holder).toBe('西北師範大學圖書館')
     expect(bianlan.editions[0].edition).toContain('NCL-01151')
     expect(bianlan.editions[0].edition).toContain('CBM0512')
+
+    const iroha = dicts.find(w => w.title === '色葉字類抄')
+    expect(iroha.editions[0].edition).toContain('三巻本')
+    expect(iroha.editions[0].edition).toContain('缺中巻')
+    const gorui = dicts.find(w => w.title === '合類大節用集')
+    expect(gorui.editions.some(e => e.href === 'https://www.digital.archives.go.jp/file/1226569')).toBe(true)
 
     const ganlu = dicts.find(w => w.title === '干祿字書')
     expect(ganlu.editions.filter(e => e.edition.startsWith('宋重刻石拓本'))).toHaveLength(3)

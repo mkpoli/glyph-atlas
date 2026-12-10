@@ -30,6 +30,7 @@ import sys
 import time
 from collections import defaultdict
 from collections.abc import Collection
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -144,26 +145,35 @@ def _hosted_photo(value: Any) -> str | None:
 
 
 def _load_image_index() -> dict[str, str]:
-    """Read `cache/images/index.parquet` once via PyArrow to map active URLs to sha256."""
+    """Read `cache/images/index.parquet` once via PyArrow to map active URLs and IIIF services to sha256."""
     idx_path = images.images_root() / "index.parquet"
     if not idx_path.exists():
         return {}
-    tbl = pq.read_table(idx_path, columns=["url", "sha256", "superseded_by"])
+    tbl = pq.read_table(idx_path, columns=["url", "service", "sha256", "superseded_by"])
     url_to_sha: dict[str, str] = {}
-    for url, sha, sup in zip(
+    for url, service, sha, sup in zip(
         tbl["url"].to_pylist(),
+        tbl["service"].to_pylist(),
         tbl["sha256"].to_pylist(),
         tbl["superseded_by"].to_pylist(),
         strict=False,
     ):
-        if sup is None and url and sha:
-            url_to_sha[url] = sha
+        if sup is None and sha:
+            if url:
+                url_to_sha[url] = sha
+            if service:
+                url_to_sha[service] = sha
     return url_to_sha
+
+
+_IMAGE_EXTS = (".jpg", ".png", ".webp", ".jpeg", ".tif", ".tiff", ".gif", ".bin")
 
 
 def _cached_by_sha(sha: str | None, img_root: Path) -> Path | None:
     if isinstance(sha, str) and len(sha) >= 2:
-        for candidate in sorted((img_root / sha[:2]).glob(f"{sha}.*")):
+        folder = img_root / sha[:2]
+        for ext in _IMAGE_EXTS:
+            candidate = folder / f"{sha}{ext}"
             if candidate.is_file():
                 return candidate
     return None
@@ -176,7 +186,7 @@ def _page_file(
     url_to_sha: dict[str, str],
     img_root: Path,
 ) -> Path | None:
-    """The cached or local file of a page image: checksum in image cache, URL in image cache, or corpus `file:`."""
+    """The cached or local file of a page image: checksum in image cache, URL/service in image cache, or `file:`."""
     found = _cached_by_sha(prow.get("sha256"), img_root)
     if found is not None:
         return found
@@ -184,10 +194,17 @@ def _page_file(
     if not img:
         return None
     img_str = str(img)
-    found = _cached_by_sha(url_to_sha.get(img_str), img_root)
+    sha = url_to_sha.get(img_str)
+    if sha is None:
+        svc = images.service_of(img_str)
+        if svc:
+            sha = url_to_sha.get(svc)
+    found = _cached_by_sha(sha, img_root)
     if found is not None:
         return found
-    return resolver.page_image_path(img_str, corpus_name)
+    if img_str.startswith("file:"):
+        return resolver.page_image_path(img_str, corpus_name)
+    return None
 
 
 def _mapped_media_keys(media_dir: Path | None, keys: list[str]) -> set[str]:
@@ -233,14 +250,18 @@ def _write_photo_packs(
         pending.clear()
 
     total = len(to_pack)
-    for i, key in enumerate(to_pack, 1):
-        raw = media.materialize(key).read_bytes()
-        if buf and len(buf) + len(raw) > PACK_LIMIT:
-            flush()
-        pending.append((key, len(buf), len(raw)))
-        buf.extend(raw)
-        if i % 500 == 0 or i == total:
-            print(f"packed {i}/{total} page photos", flush=True)
+    print(f"packing {total} new page photos ({len(already_mapped)} already mapped)", flush=True)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for i, (key, raw) in enumerate(
+            zip(to_pack, pool.map(lambda k: media.materialize(k).read_bytes(), to_pack), strict=True),
+            1,
+        ):
+            if buf and len(buf) + len(raw) > PACK_LIMIT:
+                flush()
+            pending.append((key, len(buf), len(raw)))
+            buf.extend(raw)
+            if i % 500 == 0 or i == total:
+                print(f"packed {i}/{total} page photos", flush=True)
     flush()
 
     db_path = pack_dir / "media.sqlite"
@@ -352,7 +373,8 @@ def build(
                         path = _page_file(prow, entry.name, resolver, url_to_sha, img_root)
                         if path is not None:
                             if media_cache is None:
-                                media_cache = MediaCache(corpus_root=corpus_root)
+                                cache_dir = pack_dir / "media-cache" if pack_dir is not None else None
+                                media_cache = MediaCache(corpus_root=corpus_root, directory=cache_dir)
                             photo = media_cache.local(
                                 path,
                                 edge=PAGE_PHOTO_EDGE,
