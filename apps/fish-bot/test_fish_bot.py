@@ -7569,3 +7569,64 @@ def test_image_dimensions_and_thumbnail_skips_oversized_pixel_box(monkeypatch):
     got = matrix.thumbnail("mxc://matrix.example/tall123")
     assert got == scaled_png
     assert len(calls) == 2
+
+
+def test_han2ids_read_and_bridge_latest_checkpoint(tmp_path, monkeypatch):
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import han2ids_bridge
+
+    # Auto-picks highest final version, skipping intermediate -epoch checkpoints.
+    (tmp_path / "han2ids-v0.11-zitools.pt").write_bytes(b"a")
+    (tmp_path / "han2ids-v0.13-zitools-epoch1.pt").write_bytes(b"b")
+    (tmp_path / "han2ids-v0.13-zitools.pt").write_bytes(b"c")
+    assert han2ids_bridge.find_latest_checkpoint(tmp_path).name == "han2ids-v0.13-zitools.pt"
+
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    mxc = "mxc://glyphatlas.org/glyph1"
+    store.add_event("$g1", "!zh:example", "@user:example", 1000, "glyph.png", "m.image", backfilled=False, media=mxc)
+    png_bytes = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+
+    class FakeMatrix:
+        def download(self, uri, limit=0):
+            assert uri == mxc
+            return png_bytes
+
+    captured: list[tuple[str, dict]] = []
+
+    class FakeResp:
+        def read(self, _n=-1):
+            return json.dumps({
+                "ok": True,
+                "checkpoint": "han2ids-v0.13-zitools.pt",
+                "readings": [{"ids": "⿰木功", "confidence": 0.96, "variant": "em", "valid": True}],
+            }).encode("utf-8")
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    def fake_urlopen(req, timeout=None):
+        captured.append((req.full_url, json.loads(req.data.decode("utf-8"))))
+        return FakeResp()
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", fake_urlopen)
+    lookup = fish_bot.Lookup(
+        FakeGemini(), None, store, owner="mkpoli",
+        matrix=FakeMatrix(), han2ids_url="http://100.64.0.1:8792", han2ids_token="tok",
+    )
+    lookup.here = "!zh:example"
+    assert any(spec["name"] == "han2ids_read" for spec in lookup.specs())
+    res = lookup.run("han2ids_read", {"source": mxc, "top_k": 3})
+    assert res["checkpoint"] == "han2ids-v0.13-zitools.pt"
+    assert res["readings"][0]["ids"] == "⿰木功"
+    assert captured[0][0] == "http://100.64.0.1:8792/read"
+    assert captured[0][1]["top_k"] == 3
+
+    # Cross-room mxc guard rejects images from another room.
+    lookup.here = "!other:example"
+    blocked = lookup.run("han2ids_read", {"source": mxc})
+    assert "error" in blocked and "not posted in this room" in blocked["error"]
