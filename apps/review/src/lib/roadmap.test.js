@@ -704,4 +704,14 @@ describe('roadmap stats', () => {
     expect(duanzhu?.editions[0].holder).toBe('武漢大學圖書館')
     expect(duanzhu?.editions[0].edition).toContain('1930')
   })
+
+  test('金石韻府 lists the four Ming/Qing editions uploaded in #2014', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    const jinshi = dicts.find(w => w.title === '金石韻府')
+    expect(jinshi?.editions).toHaveLength(4)
+    expect(jinshi.editions.every(e => e.credit === '千千结' && e.status === 'planned')).toBe(true)
+    expect(jinshi.editions.some(e => e.edition.includes('明雲間俞顯謨刊朱印本'))).toBe(true)
+    expect(jinshi.editions.some(e => e.edition.includes('廣金石韻府'))).toBe(true)
+    expect(jinshi.editions.some(e => e.edition.includes('理董軒增廣金石韻府'))).toBe(true)
+  })
 })
