@@ -1701,6 +1701,8 @@
   "styleFilter.cursive": "行書・草書",
   "styleFilter.formal": "楷書・印刷体",
   "styleFilter.label": "書体",
+  "suggestions.edition.tag": "同系統版",
+  "suggestions.edition.view": "表示",
   "suggestions.finding": "候補を検索中…",
   "suggestions.han2ids.detect": "han2idsで判定",
   "suggestions.han2ids.failed": "han2idsで読み取れませんでした。",

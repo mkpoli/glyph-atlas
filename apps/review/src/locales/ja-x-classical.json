@@ -1701,6 +1701,8 @@
   "styleFilter.cursive": "行書・草書",
   "styleFilter.formal": "楷書・印字",
   "styleFilter.label": "書體",
+  "suggestions.edition.tag": "同系統版",
+  "suggestions.edition.view": "見ル",
   "suggestions.finding": "候補ヲ探ス…",
   "suggestions.han2ids.detect": "han2idsニテ判ズ",
   "suggestions.han2ids.failed": "han2idsニテ讀ミ得ズ。",

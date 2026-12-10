@@ -1745,6 +1745,8 @@
   "styleFilter.cursive": "Running & cursive",
   "styleFilter.formal": "Formal & print",
   "styleFilter.label": "Script style",
+  "suggestions.edition.tag": "Same-lineage edition",
+  "suggestions.edition.view": "View",
   "suggestions.finding": "Finding suggestions…",
   "suggestions.han2ids.detect": "Detect with han2ids",
   "suggestions.han2ids.failed": "Could not read this crop with han2ids.",

@@ -7,11 +7,12 @@ import { pageOf, slotOf } from './atlas3';
 import { heldShards } from './atlas3Media';
 
 type Json = any;
-export type StoredVotes = { cut: number; models: number | null; loaded?: true; visual?: Json; context?: Json };
+export type StoredVotes = { cut: number; models: number | null; loaded?: true; visual?: Json; context?: Json; edition?: Json };
 const votesObject = heldShards<Record<string, StoredVotes>>();
 // Objects sit under the build that numbered the crops, so a rebuilt layout never reads another build's.
 export const votesKey = (build: string, page: number) => `v3/votes/${build}/${page}.json.gz`;
 const CONTEXT_ENGINE = 'Nearby transcription';
+const EDITION_ENGINE = 'Same-lineage edition';
 
 // The layout's build id (`codes` field 'build'); an isolate reads it again after BUILD_HELD milliseconds.
 const BUILD_HELD = 60_000;
@@ -36,7 +37,7 @@ export async function cropVotes(env: Env, id: number, cut: number, ctx?: Executi
 // `models` code names, as votes.py's `restore`.
 export function restoreVotes(engines: { name: string }[] | null, found: StoredVotes | null) {
   const unavailable = { status: 'unavailable', candidates: [] as Json[] };
-  const out: { visual: Json; context: Json } = { visual: unavailable, context: { ...unavailable, basis: 'transcription' } };
+  const out: { visual: Json; context: Json; edition?: Json } = { visual: unavailable, context: { ...unavailable, basis: 'transcription' } };
   if (found?.visual && engines) {
     const names = engines.map(e => e.name);
     const named = (items: Json[]) => items.map(c => typeof c.engine === 'number' ? { ...c, engine: names[c.engine] } : c);
@@ -46,5 +47,13 @@ export function restoreVotes(engines: { name: string }[] | null, found: StoredVo
   if (found?.context) out.context = { ...found.context, status: 'ready', basis: 'transcription',
     candidates: found.context.candidates.map(([text, offset, before, after]: Json[]) =>
       ({ text, engine: CONTEXT_ENGINE, offset, before, after })) };
+  if (Array.isArray(found?.edition?.candidates) && found.edition.candidates.length) {
+    const items = found.edition.candidates
+      .filter((c: Json) => Array.isArray(c) ? Boolean(c[0]) : Boolean(c && typeof c === 'object' && c.text))
+      .map((c: Json) => Array.isArray(c)
+        ? { text: c[0], source_edition: c[1], source_crop_id: c[2], match_kind: c[3] ?? 'exact-anchor', engine: EDITION_ENGINE }
+        : { ...c, engine: c.engine ?? EDITION_ENGINE });
+    if (items.length) out.edition = { status: 'ready', basis: 'same-lineage', candidates: items };
+  }
   return out;
 }

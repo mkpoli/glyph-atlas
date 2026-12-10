@@ -1703,6 +1703,8 @@
   "styleFilter.cursive": "行草",
   "styleFilter.formal": "非行草",
   "styleFilter.label": "書體",
+  "suggestions.edition.tag": "同系版本",
+  "suggestions.edition.view": "觀之",
   "suggestions.finding": "方求所薦…",
   "suggestions.han2ids.detect": "以han2ids辨之",
   "suggestions.han2ids.failed": "han2ids未能辨此截片。",

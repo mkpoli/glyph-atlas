@@ -1687,6 +1687,8 @@
   "styleFilter.cursive": "Hành thư & thảo thư",
   "styleFilter.formal": "Khải thư & chữ in",
   "styleFilter.label": "Kiểu chữ",
+  "suggestions.edition.tag": "Bản cùng hệ thống",
+  "suggestions.edition.view": "Xem",
   "suggestions.finding": "Đang tìm gợi ý…",
   "suggestions.han2ids.detect": "Nhận dạng bằng han2ids",
   "suggestions.han2ids.failed": "Không đọc được mảnh cắt này bằng han2ids.",
