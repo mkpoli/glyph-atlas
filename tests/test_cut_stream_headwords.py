@@ -156,3 +156,15 @@ def test_plain_list_reader_parses_one_headword_per_line(tmp_path: Path) -> None:
         ("pl-00003", "", False, "1"),
         ("pl-00004", "𢃐", True, "1"),
     ]
+
+
+def test_halves_respects_default_split_for_asymmetric_colour_bars() -> None:
+    from PIL import Image
+    from glyph_atlas.schema import Box
+
+    img = Image.new("RGB", (1000, 700))
+    left_box = Box(x=200, y=100, w=40, h=40)
+    right_box = Box(x=450, y=100, w=40, h=40)
+    parts = dict(_MOD.halves(img, [left_box, right_box], default_split=390.0))
+    assert parts["left"] == [left_box]
+    assert parts["right"] == [right_box]

@@ -268,11 +268,14 @@ copies:
     licence: PD
     licence_evidence: https://commons.wikimedia.org/wiki/File:NCL-00969_大廣益會玉篇.pdf
     image_kind: flat-reproduction
-    enlarge: 2
+    enlarge: 3
     scale: 1.0
-    pitch: [55, 95]
-    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
-    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    # Exclude the Tiffen colour-control chart photographed on the right 24% of each spread.
+    left_cut: 0.02
+    right_cut: 0.76
+    pitch: [30, 56]
+    heads: [1.0, 1.2, 1.4, 1.6, 1.8]
+    rows: [1.2, 1.4, 1.6, 1.8, 2.0, 2.2]
     dating:
       - literal: 明宣德十年（1435）圓沙書院覆元泰定二年圓沙書院刊本
         start: 1435
@@ -290,3 +293,4 @@ notes:
   - "Both the 1315 Yuan and 1431 Ming prints belong to the Jianyang lineage whose 542 radicals follow the Songben Yupian order while entries inside each radical are rearranged relative to SYP.tsv. Headwords are therefore matched per radical by mutual-best visual similarity with a strict margin gate (`scripts/cut_radical_headwords.py`, `MIN_SIM=0.76`, `MIN_LEAD=0.08`)."
   - "The National Library of China Yuan print (ZHSY000524, 253 pages, 1961×1536 px) states on PDF page 2: 據中國國家圖書館藏元延祐二年圓沙書院刻本影印. Re-cut on 2026-12-09 with `scripts/cut_stream_headwords.py --reader yuansha-yupian` against the 22,750-headword Yuansha-order TSV contributed by クリス (2026-12-08, with `SYP.tsv` gloss lengths): 28,172 units across 227 body pages and all 30 volumes (397 aligned half-leaves; 15,182 aligned including 12,270 labelled and 2,912 unlabelled `□` slots, 448 backfilled, and 12,542 unpaired candidates)."
   - "The NDL Ming print (寄別5-8-1-4, pids 2592019–2592022, PDM, 251 frames, ~5850×5350 px) is photographed flat under glass with a colour-bar ruler and label in the bottom 13% (`bottom_cut: 0.87`). Across body frames 26–251 (2026-12-02), 1,620 headwords were kept across all 30 volumes; on a 36-crop random audit, 36 of 36 were right by eye."
+  - "The Taipei NCL 1435 Xuande Yuansha reprint (NCL-00969, 301 pages, 842×625 px) has a Tiffen colour chart on the right 24% (`left_cut: 0.02`, `right_cut: 0.76`). Cut on 2026-12-10 with `scripts/cut_stream_headwords.py --reader yuansha-yupian --no-layout` against クリス's 22,750-headword Yuansha TSV: 24,626 units across 267 body pages and all 30 volumes (386 aligned half-leaves; 9,005 aligned including 7,658 labelled and 1,347 unlabelled `□` slots, 2,195 backfilled, and 13,426 unpaired candidates)."
