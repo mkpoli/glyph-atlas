@@ -211,6 +211,7 @@
           const req = buildBatchRequest(detail, edit, cropPixels(detail))
           if (req) {
             await request(req.route, req.payload)
+            if (edit.retire) retiredIds.add(unit.id)
             saved++
           }
           const copy = { ...edits }
@@ -451,6 +452,11 @@
       resetUnit(newBoxes[newBoxes.length - 1])
       e.preventDefault()
     }
+    else if (editing && selectedUnit && (e.key === 'Delete' || e.key === 'Backspace')) {
+      if (selectedUnit.isNew) resetUnit(selectedUnit)
+      else updateEdit(selectedUnit, { retire: !edits[selectedUnit.id]?.retire, badCrop: false })
+      e.preventDefault()
+    }
     else if (e.key === '+' || e.key === '=') { zoomCentre(1.25); e.preventDefault() }
     else if (e.key === '-') { zoomCentre(0.8); e.preventDefault() }
     else if (e.key === '0') { fit(); e.preventDefault() }
@@ -664,15 +670,15 @@
             {/if}
             <div class="batch-coords">{selectedBox.x}, {selectedBox.y} · {selectedBox.w}×{selectedBox.h}</div>
             <div class="batch-actions">
-              {#if isManualCrop(selectedUnit)}
-                <button class="batch-flag" class:active={Boolean(edits[selectedUnit.id]?.retire)}
-                        onclick={() => selectedUnit.isNew ? resetUnit(selectedUnit) : updateEdit(selectedUnit, { retire: !edits[selectedUnit.id]?.retire })}>
-                  {t('pages.batch.delete')}
-                </button>
-              {:else}
+              <button class="batch-flag" class:active={Boolean(edits[selectedUnit.id]?.retire)}
+                      aria-pressed={Boolean(edits[selectedUnit.id]?.retire)}
+                      onclick={() => selectedUnit.isNew ? resetUnit(selectedUnit) : updateEdit(selectedUnit, { retire: !edits[selectedUnit.id]?.retire, badCrop: false })}>
+                {t('pages.batch.delete')}
+              </button>
+              {#if !isManualCrop(selectedUnit)}
                 <button class="batch-flag" class:active={Boolean(edits[selectedUnit.id]?.badCrop)}
                         aria-pressed={Boolean(edits[selectedUnit.id]?.badCrop)}
-                        onclick={() => updateEdit(selectedUnit, { badCrop: !edits[selectedUnit.id]?.badCrop })}>
+                        onclick={() => updateEdit(selectedUnit, { badCrop: !edits[selectedUnit.id]?.badCrop, retire: false })}>
                   {t('pages.batch.badCrop')}
                 </button>
               {/if}

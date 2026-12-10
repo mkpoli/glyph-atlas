@@ -103,4 +103,20 @@ describe('pageBatchEdit request builder', () => {
     expect(idsReq?.route).toBe('/layers/units/c_123')
     expect(idsReq?.payload.character).toBe('⿰亻反')
   })
+
+  it('routes retire/remove on pre-existing dataset crops to /atlas/characters/:id with issue blank (#2031)', () => {
+    const edit = { box: detail.box, character: '鯼', badCrop: false, retire: true }
+    expect(editHasChanges({ box: detail.box, character: '鯼' }, edit)).toBe(true)
+    const req = buildBatchRequest(detail, edit, pixels, 'sub-5')
+    expect(req).toEqual({
+      route: '/atlas/characters/c_123',
+      payload: {
+        id: 'sub-5',
+        revision: 2,
+        source_revision: 'abc123',
+        verdict: 'wrong',
+        issue: 'blank',
+      },
+    })
+  })
 })
