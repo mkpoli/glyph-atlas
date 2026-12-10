@@ -602,7 +602,8 @@ describe('roadmap stats', () => {
     const ise = dicts.find(w => w.title === '古本節用集（伊勢本）')
     const indo = dicts.find(w => w.title === '古本節用集（印度本）')
     const inui = dicts.find(w => w.title === '古本節用集（乾本）')
-    expect(ise?.editions).toHaveLength(5)
+    expect(ise?.editions).toHaveLength(6)
+    expect(ise?.editions.some(e => e.edition.includes('明応五年本') && e.href === 'https://dl.ndl.go.jp/pid/2607001')).toBe(true)
     expect(indo?.editions).toHaveLength(4)
     expect(indo?.editions.some(e => e.edition.includes('永禄二年本') && e.href === 'https://kokusho.nijl.ac.jp/biblio/300086181')).toBe(true)
     expect(indo?.editions.some(e => e.edition.includes('永禄五年本') && e.href === 'https://kokusho.nijl.ac.jp/biblio/100270211')).toBe(true)
@@ -745,6 +746,17 @@ describe('roadmap stats', () => {
     expect(shogen?.editions[0].edition).toContain('208-0007')
     const gorui = dicts.find(w => w.title === '合類節用集')
     expect(gorui?.editions[0].href).toBe('https://kokusho.nijl.ac.jp/biblio/300070548')
+  })
+
+  test('Hongzhi Suzhou prints (#2033), Ming Neifu prints (#2034), and 明応五年本 (#2035) are listed', () => {
+    const byStage = key => STAGES.find(s => s.key === key).works
+    expect(byStage('collections').some(w => w.title === '松陵集' && w.credit === 'Syzygy')).toBe(true)
+    expect(byStage('miscellanies').some(w => w.title === '龍筋鳳髓判')).toBe(true)
+    expect(byStage('miscellanies').some(w => w.title === '賈誼新書')).toBe(true)
+    expect(byStage('miscellanies').some(w => w.title === '孝順事實')).toBe(true)
+    expect(byStage('technical').some(w => w.title === '飲膳正要')).toBe(true)
+    expect(byStage('histories').some(w => w.title === '御製大誥')).toBe(true)
+    expect(byStage('gazetteers').some(w => w.title === '震澤編')).toBe(true)
   })
 
   test('2026-12-10 evening roadmap batch (#2041–#2044, #2047, #2052, #2054, #2056) is present', () => {

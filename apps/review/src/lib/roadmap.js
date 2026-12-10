@@ -53,7 +53,8 @@ export const STAGES = [
       { edition: '饅頭屋本（室町末期・林宗二刊，WA6-71）', holder: NDL, href: ndl(2532120), brief: '伊勢本系古版本の代表。奈良の饅頭屋林宗二刊と伝える（105コマ）。', status: 'planned' },
       { edition: '天正十八年本（1590堺刊，岩崎文庫蔵本・貴重図書影本刊行会複製，1937）', holder: NDL, href: ndl(1185934), brief: '伊勢本系（堺本）の刊記ある最古期版本。岡田希雄解説・便利堂コロタイプ複製（上51コマ・下pid/1185942）。', status: 'planned' },
       { edition: '伊京集（室町末期写本，WA16-18）', holder: NDL, href: ndl(2540645), brief: '伊勢本系の古写本（72コマ，乱丁あり）。', status: 'planned' },
-      { edition: '室町末期写本（国立国会図書館蔵，WA16-22）', holder: NDL, href: ndl(2532232), brief: '伊勢本系に属する独自系統の古写本（124コマ）。', status: 'planned' }] },
+      { edition: '室町末期写本（国立国会図書館蔵，WA16-22）', holder: NDL, href: ndl(2532232), brief: '伊勢本系に属する独自系統の古写本（124コマ）。', status: 'planned' },
+      { edition: '明応五年本（写本、二巻二冊，WA16-124）', holder: NDL, href: ndl(2607001), aliases: [ndl(2545061), ndl(2545062)], credit: '玄晖allen', brief: '伊勢本系の古写本（明応本節用集；1496は下巻見返墨書識語年。全号 pid/2607001・巻一 pid/2545061・巻二 pid/2545062）。', sources: ['#2035 (玄晖allen)'], status: 'planned' }] },
     { title: '古本節用集（印度本）', lang: 'ja', desc: '室町中期成立のいろは引国語辞書群のうち、イ部巻頭語に「印度」を置く印度本系諸本。', credit: '小隹', editions: [
       { edition: '黒本本（尊経閣文庫蔵室町写本・尊経閣叢刊複製，1937）', holder: NDL, href: ndl(3439535), brief: '印度本系の代表古写本。前田育徳会尊経閣文庫蔵本の育徳財団コロタイプ複製（115コマ）。', status: 'planned' },
       { edition: '弘治二年本（1556写本・南葵文庫蔵）', holder: '東京大学総合図書館', href: 'https://da.dl.itc.u-tokyo.ac.jp/portal/assets/acc771a6-06c4-2429-4cfc-3906ad806a1b', aliases: ['https://da.dl.itc.u-tokyo.ac.jp/portal/repo/iiif/acc771a6-06c4-2429-4cfc-3906ad806a1b/manifest'], credit: '玄晖allen', brief: '印度本系（弘治二年本）の重要古写本。東京大学デジタルアーカイブズ公開。', status: 'planned' },
@@ -628,10 +629,18 @@ export const STAGES = [
       { edition: '南宋蜀刻本（三十卷，A01021／國圖01025，卷十五至二十四為後配）', holder: NLC, href: 'https://commons.wikimedia.org/wiki/Category:%E6%9D%8E%E5%A4%AA%E7%99%BD%E6%96%87%E9%9B%86', brief: '國圖善本01025（A01021，掃描組412004001072）；卷十五至二十四為後配卷，收宋本字形時宜分別標記。', sources: ['#2052'], status: 'planned' }] },
     { title: '范文正公集', by: '范仲淹', desc: '北宋范仲淹詩文集。', editions: [
       { edition: '北宋刻本', holder: '', credit: 'Syzygy', brief: '北宋刻本取樣，藏本與掃描待定。', sources: ['#1885 (Syzygy)'], status: 'planned' }] },
+    { title: '松陵集', by: '皮日休、陸龜蒙', volumes: '10卷', desc: '晚唐皮日休、陸龜蒙唱和詩集，弘治蘇州刻本為嘉靖蘇式刻本之先聲。', sources: ['#2033 (Syzygy)'], credit: 'Syzygy', editions: [
+      { edition: '明弘治十五年（1502）吳江縣知縣劉澤刻本（國圖17182）', holder: NLC, credit: 'Syzygy', brief: '弘治蘇州刊本代表，嘉靖蘇式刻本之先聲。', sources: ['#2033 (Syzygy)'], status: 'planned' }] },
   ] },
   { key: 'miscellanies', works: [
     { title: '雅余', volumes: '8卷', desc: '明萬曆間滋蘭館刊行之雜記文集，保留明代書坊刻工字體特徵。', credit: '宇宙微光', editions: [
       { edition: '明萬曆二十五年（1597）滋蘭館刊本（八卷）', holder: NAJ, href: naj(1078963), source: 'yayu-zilanguan', status: 'published' }] },
+    { title: '龍筋鳳髓判', by: '張鷟', volumes: '4卷', desc: '唐張鷟撰駢文判詞集，弘治蘇州刻本為嘉靖蘇式刻本之先聲。', sources: ['#2033 (Syzygy)'], credit: 'Syzygy', editions: [
+      { edition: '明弘治十七年（1504）沈津刻本（國圖06913）', holder: NLC, credit: 'Syzygy', brief: '弘治蘇州刊本代表，嘉靖蘇式刻本之先聲。', sources: ['#2033 (Syzygy)'], status: 'planned' }] },
+    { title: '賈誼新書', by: '賈誼', volumes: '10卷', desc: '西漢賈誼政論著作，弘治蘇州沈頡刻本為嘉靖蘇式刻本之先聲。', sources: ['#2033 (Syzygy)'], credit: 'Syzygy', editions: [
+      { edition: '明弘治十八年（1505）沈頡刻本', holder: '上海圖書館', credit: 'Syzygy', brief: '弘治蘇州刊本代表，嘉靖蘇式刻本之先聲。', sources: ['#2033 (Syzygy)'], status: 'planned' }] },
+    { title: '孝順事實', by: '明太宗朱棣', volumes: '10卷', desc: '明永樂間敕撰勸孝之書，內府刊本為明代京式本代表。', sources: ['#2034 (Syzygy)'], credit: 'Syzygy', editions: [
+      { edition: '明永樂十八年（1420）內府刊本（十卷）', holder: '', credit: 'Syzygy', brief: '明代京式本（內府刊本）代表樣本。', sources: ['#2034 (Syzygy)'], status: 'planned' }] },
     { title: '六藝之一錄', by: '倪濤', volumes: '406卷（續編12卷）', desc: '清康熙間倪濤輯錄歷代文字、音韻、書學典籍之大型彙編（《四庫總目》子部藝術類），保存多部明代小學文獻，具體底本待核。', sources: ['#2056 (Syzygy)'], credit: 'Syzygy', editions: [] },
     { title: '八譜', by: '海上随鷗', lang: 'ja', volumes: '6冊', desc: '江戸後期・海上随鷗の写本資料。多数の新造字・奇字を収める。', credit: 'MethylOrange', editions: [
       { edition: '写本（六冊，国書データベース 300083291）', holder: '静嘉堂文庫', href: 'https://kokusho.nijl.ac.jp/biblio/300083291/1?ln=ja', status: 'planned' }] },
@@ -645,6 +654,8 @@ export const STAGES = [
       { edition: '田中叢書 第7冊（写本）', holder: NDL, href: ndl(2538234), status: 'underway' }] },
     { title: '中國化學會歐洲支會記錄', volumes: '1冊', desc: '清光緒三十四年（1908）印行之近代早期化學術語與造字史料。', credit: 'MethylOrange', editions: [
       { edition: '清光緒三十四年（1908）印本（一冊）', holder: NLC, href: commons('NLC416-13jh009201-62277 中國化學會歐洲支會記錄.pdf'), credit: '玄晖allen', status: 'planned' }] },
+    { title: '飲膳正要', by: '忽思慧', volumes: '3卷', desc: '元忽思慧撰宮廷飲食營養醫書，明景泰內府刊本為明代京式本代表。', sources: ['#2034 (Syzygy)'], credit: 'Syzygy', editions: [
+      { edition: '民國十九年（1930）中華學藝社影印靜嘉堂藏明景泰七年（1456）內府刊本（三卷）', holder: '静嘉堂文庫', credit: 'Syzygy', brief: '明代京式本（內府刊本）代表樣本。', sources: ['#2034 (Syzygy)'], status: 'planned' }] },
   ] },
   { key: 'classics', works: [
     { title: '孝經', volumes: '1卷（18章）', desc: '儒家論孝道之經典，凡十八章，列為十三經之一。', editions: [
@@ -661,8 +672,13 @@ export const STAGES = [
       { edition: '清五省官書局合刻《二十四史》本（江南書局刻）', holder: '', credit: 'Syzygy', brief: '清末官辦書局本，底本為汲古閣本。', sources: ['#1882 (Syzygy)'], status: 'planned' }] },
     { title: '通典', by: '杜佑', volumes: '200卷', desc: '唐杜佑撰，貞元十七年（801）成書，分食貨、選舉、職官、禮、樂、兵、刑、州郡、邊防九門，為典章制度通史之祖（《四庫總目》史部政書類）。', editions: [
       { edition: '北宋刻本', holder: '', credit: 'Syzygy', brief: '北宋刻本取樣，藏本與掃描待定。', sources: ['#1885 (Syzygy)'], status: 'planned' }] },
+    { title: '御製大誥', by: '明太祖敕撰', volumes: '續編・三編各1卷', desc: '明洪武間明太祖頒行之律令訓誡，洪武內府刊本為明代京式本早期代表。', sources: ['#2034 (Syzygy)'], credit: 'Syzygy', editions: [
+      { edition: '明洪武時期內府刊本（續編・三編各一卷，有鈔補）', holder: '', credit: 'Syzygy', brief: '明代京式本（內府刊本）代表樣本。', sources: ['#2034 (Syzygy)'], status: 'planned' }] },
   ] },
-  { key: 'gazetteers', works: [] },
+  { key: 'gazetteers', works: [
+    { title: '震澤編', by: '蔡昇撰、王鏊修', volumes: '8卷', desc: '明弘治間修撰之蘇州太湖方志，弘治蘇州刻本為嘉靖蘇式刻本之先聲。', sources: ['#2033 (Syzygy)'], credit: 'Syzygy', editions: [
+      { edition: '明弘治十八年（1505）蘇州知府林世遠刻本（臺圖04004）', holder: NCL, credit: 'Syzygy', brief: '弘治蘇州刊本代表，嘉靖蘇式刻本之先聲。', sources: ['#2033 (Syzygy)'], status: 'planned' }] },
+  ] },
 ]
 
 /** The language a holder's name is written in, where it is not Chinese. */
