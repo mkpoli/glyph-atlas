@@ -344,7 +344,13 @@ export const STAGES = [
     { title: '集篆古文韻海', by: '杜從古', volumes: '5卷', desc: '宋代杜從古輯錄歷代篆書與古文奇字，按四聲韻部排列。', credit: 'Syzygy', editions: [
       { edition: '清嘉慶元年（1796）項世英抄本（二冊）', holder: NLC, href: commons('NLC892-411999014686-116138 集篆古文韻海 第1冊.pdf'), status: 'planned' }] },
     { title: '集鐘鼎古文韻選', by: '釋道泰', volumes: '5卷', desc: '明代釋道泰輯錄鐘鼎彝器古文，按四聲韻次編排。', credit: 'Syzygy', editions: [] },
-    { title: '金石韻府', by: '朱雲撰、俞顯卿增訂', volumes: '5卷', desc: '明代朱雲輯錄鐘鼎碑刻古文奇字，按平上去入韻次編排，為清《訂正六書通》之重要底本。', credit: 'Syzygy', editions: [] },
+    { title: '金石韻府', by: '朱雲輯篆、俞顯謨校正', volumes: '5卷', desc: '明代朱雲輯錄鐘鼎碑刻古文奇字，按平上去入韻次編排，為清《訂正六書通》之重要底本。', credit: 'Syzygy', editions: [
+      { edition: '明雲間俞顯謨校正明刻本（五卷）', holder: '天一閣博物院', credit: '千千结', brief: '明朱雲輯篆、明俞顯謨校正明刻本（PDF掃描已上傳，待入庫）。', sources: ['#2014 (千千结)'], status: 'planned' },
+      { edition: '明雲間俞顯謨刊朱印本（五卷）', holder: NCL, credit: '千千结', brief: '明朱雲撰、明雲間俞顯謨刊朱印本（PDF掃描已上傳，待入庫）。', sources: ['#2014 (千千结)'], status: 'planned' }] },
+    { title: '廣金石韻府', by: '林尚葵輯、李根校正', volumes: '5卷', desc: '清康熙間林尚葵增廣明朱雲《金石韻府》而成之古文篆書韻書，按平上去入韻次排列。', sources: ['#2014 (千千结)'], credit: '千千结', editions: [
+      { edition: '五卷本（GJ2303956）', holder: '', credit: '千千结', brief: '《廣金石韻府》五卷掃描本（GJ2303956；PDF掃描已上傳，待入庫）。', sources: ['#2014 (千千结)'], status: 'planned' }] },
+    { title: '增廣金石韻府', by: '朱時望編、林尚葵廣輯、周亮工鑑定、張鳳藻增訂並篆刊', volumes: '不分卷（附玉篇字略1卷）', desc: '清咸豐間巴郡張鳳藻據《廣金石韻府》增訂篆刊之金石篆字韻書，附《玉篇字略》一卷。', sources: ['#2014 (千千结)'], credit: '千千结', editions: [
+      { edition: '清咸豐七年（1857）巴郡張鳳藻理董軒刊本（理董軒增廣金石韻府，不分卷，附玉篇字略一卷）', holder: '', credit: '千千结', brief: '清咸豐七年巴郡張鳳藻理董軒刊本（PDF掃描已上傳，待入庫）。', sources: ['#2014 (千千结)'], status: 'planned' }] },
     { title: '六書故', by: '戴侗', volumes: '33卷', desc: '宋末元初戴侗撰，依九類（數、天文、地理、人、動物、植物、工事、雜、疑）重編《說文》並參引鐘鼎古文。', editions: [
       { edition: '六書故三十三卷刻本', holder: NLC, href: commons('NLC892-412004000220-141165 六書故 六書通釋 第1冊.pdf'), status: 'planned' }] },
     { title: '六書統', by: '楊桓', volumes: '20卷', desc: '元大德間楊桓撰，依六書分類統攝古文、大篆、小篆字形。', credit: '千千结', editions: [
