@@ -210,7 +210,7 @@ export const STAGES = [
     { title: '古文奇字', by: '朱謀㙔', volumes: '2卷', desc: '明萬曆間朱謀㙔輯錄古文奇字並加考釋。', credit: '千千结', editions: [
       { edition: '明萬曆刻本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY100333 古文奇字 明萬曆刻本.pdf'), status: 'planned' }] },
     { title: '俗書刊誤', by: '焦竑', volumes: '12卷', desc: '明萬曆間焦竑撰正字專書，分平上去入辨正通行俗字、字畫及讀音訛誤。', credit: '千千结', editions: [
-      { edition: '明萬曆間見過齋刻本（請求番号 経049-0004，與《六書本義》合刻，六冊）', holder: NAJ, credit: 'Syzygy', brief: '《俗書刊誤》優先採用明萬曆見過齋刻本而非抄本（著錄：12卷首1卷俗書刊誤12卷童蒙習句1卷）。', sources: ['#1959 (Syzygy, 玄晖allen)'], status: 'planned' },
+      { edition: '明萬曆間見過齋刻本（請求番号 経049-0004，與《六書本義》合刻，六冊）', holder: NAJ, href: naj(1071998), credit: 'Syzygy', brief: '《俗書刊誤》優先採用明萬曆見過齋刻本而非抄本（內閣文庫著錄取首書名「六書本義」，合訂12卷首1卷・俗書刊誤12卷・童蒙習句1卷）。', sources: ['#1959 (Syzygy, 玄晖allen)'], status: 'planned' },
       { edition: '清抄四庫全書本（十二卷，一冊，善000857）', holder: '浙江圖書館', href: commons('ZJLib-6264eb840aa54158f394114b 俗書刊誤十二卷.pdf'), brief: '清抄四庫全書本，作參照用，不作優先裁切底本。', status: 'planned' }] },
     { title: '字義總略', by: '顧充', volumes: '4卷', desc: '明萬曆間顧充撰字書，分門辨析形似、音同與偏旁易混之字。', credit: '千千结', editions: [
       { edition: '明萬曆三十六年（1608）古虞顧氏重刊本（四卷，四冊）', holder: NCL, href: commons('NCL-01031 字義總略.pdf'), status: 'planned' },
@@ -304,7 +304,7 @@ export const STAGES = [
       { edition: '清道光十三年（1833）許槤跋自抄本', holder: '上海圖書館', credit: 'Syzygy', status: 'planned' },
       { edition: '清葉名灃寶芸齋抄本，清沈樹鏞校（殘存十三卷，缺卷七、八）', holder: NLC, credit: 'Syzygy', status: 'planned' }] },
     { title: '說文解字注', by: '段玉裁', volumes: '30卷', desc: '清嘉慶二十年（1815）經韻樓刻成，集乾嘉小學之大成，詳考字形、本義、引申與古音。', credit: '千千结', editions: [
-      { edition: '清嘉慶二十年（1815）經韻樓刻本系統（CADAL掃描分冊，印次待核）', holder: '', href: commons('CADAL09010233 說文解字注·（一）.djvu'), status: 'planned' }] },
+      { edition: '民國十九年（1930）上海商務印書館影印經韻樓本（十八冊，CADAL掃描分冊）', holder: '武漢大學圖書館', href: commons('CADAL09010233 說文解字注·（一）.djvu'), status: 'planned' }] },
     { title: '重刊許氏說文解字五音韻譜', by: '李燾', volumes: '12卷', desc: '南宋李燾依《集韻》韻次重編《說文》540部以便檢字，宋元明間廣為流行。', credit: '玄晖allen', editions: [
       { edition: '宋刻元明遞修本（中國書店藏）', holder: '中國書店', status: 'planned' },
       { edition: '明內府刻本（十二卷，八冊，善000804）', holder: '浙江圖書館', href: commons('ZJLib-6264eb870aa54158f394117c-1 重刊許氏說文解字五音韻譜十二卷 第1冊.pdf'), credit: 'Syzygy', brief: '明內府刻本見證；內閣文庫278-0151及046-0014非內府本。', sources: ['#1770 (Syzygy)'], status: 'planned' },
@@ -353,7 +353,7 @@ export const STAGES = [
     { title: '六書賦音義', by: '張士佩', volumes: '20卷', desc: '明萬曆間張士佩撰，以賦體分類排比字形並附音義訓釋，保存明代字書俗字與正體對照。', credit: '千千结', editions: [
       { edition: '明萬曆三十三年（1605）序刊本（二十卷，請求番号 278-0191，八冊）', holder: NAJ, href: commons('NAJDA-278-0191 六書賦音義1.pdf'), aliases: Array.from({ length: 7 }, (_, i) => commons(`NAJDA-278-0191 六書賦音義${i + 2}.pdf`)), credit: '千千结', brief: '內閣文庫藏全八冊（Wikimedia Commons 1–8冊完備）。', status: 'planned' }] },
     { title: '六書本義', by: '趙撝謙', volumes: '12卷（首1卷，附童蒙習句1卷）', desc: '明洪武間趙撝謙撰六書專書，析論象形、指事、會意、諧聲、轉注、假借源流。', sources: ['#1964 (玄晖allen)'], credit: '玄晖allen', editions: [
-      { edition: '明萬曆間見過齋刻本（請求番号 経049-0004，與《俗書刊誤》合刻，六冊）', holder: NAJ, credit: '玄晖allen', brief: '內閣文庫藏見過齋刻本，與焦竑《俗書刊誤》合刻。', sources: ['#1964 (玄晖allen)'], status: 'planned' }] },
+      { edition: '明萬曆間見過齋刻本（請求番号 経049-0004，與《俗書刊誤》合刻，六冊）', holder: NAJ, href: naj(1071998), credit: '玄晖allen', brief: '內閣文庫藏見過齋刻本，與焦竑《俗書刊誤》合刻。', sources: ['#1964 (玄晖allen)'], status: 'planned' }] },
     { title: '洪武正韻', by: '樂韶鳳等', volumes: '16卷', desc: '明洪武八年（1375）奉勅編纂的官修韻書，定本76韻，另有早期80韻本存世。', editions: [
       { edition: '欽定四庫全書本（清乾隆間寫本影印）', holder: '', href: commons('洪武正韻卷一.pdf'), source: 'hongwu-zhengyun-commons', brief: '七十六韻定本系統。', status: 'published' },
       { edition: '八十韻本 明初刊本（十六卷，卷四至六配明抄本，索書號16636）', holder: NLC, credit: '玄晖allen', brief: '明初八十韻本孤罕見證，卷四至六配明抄本。', sources: ['#1834 (玄晖allen)'], status: 'underway' }] },

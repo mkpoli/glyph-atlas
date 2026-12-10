@@ -659,4 +659,15 @@ describe('roadmap stats', () => {
     expect(sorted[1].title).toBe('較早提議書一')
     expect(sorted[2].title).toBe('類聚名義抄')
   })
+
+  test('俗書刊誤 and 六書本義 link NAJ 1071998 and 說文解字注 specifies the 1930 Commercial Press Wuhan University copy', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    const sushu = dicts.find(w => w.title === '俗書刊誤')
+    const liushu = dicts.find(w => w.title === '六書本義')
+    const duanzhu = dicts.find(w => w.title === '說文解字注')
+    expect(sushu?.editions[0].href).toBe('https://www.digital.archives.go.jp/file/1071998')
+    expect(liushu?.editions[0].href).toBe('https://www.digital.archives.go.jp/file/1071998')
+    expect(duanzhu?.editions[0].holder).toBe('武漢大學圖書館')
+    expect(duanzhu?.editions[0].edition).toContain('1930')
+  })
 })
