@@ -173,6 +173,21 @@ export async function listPageCrops(env: Env, pageKey: string): Promise<Json[]> 
   }
 }
 
+/** Count active manual crops per page for one book (`document_id`). Returns an empty map if unmigrated. */
+export async function countManualCropsForBook(env: Env, documentId: string): Promise<Map<string, number>> {
+  try {
+    const res = await env.ATLAS.prepare(
+      `SELECT page_key, count(*) AS n FROM page_crops
+       WHERE document_id=? AND active=1 AND document_id IS NOT NULL
+       GROUP BY page_key`,
+    ).bind(documentId).all<{ page_key: string; n: number }>();
+    return new Map((res.results ?? []).map(row => [row.page_key, Number(row.n)]));
+  } catch (error) {
+    if (/no such table:\s*page_crops/i.test(String(error))) return new Map();
+    throw error;
+  }
+}
+
 async function readJson(request: Request): Promise<Json> {
   try {
     const parsed = await request.json();
@@ -248,9 +263,19 @@ export async function pageCropsRoute(
     const input = await readJson(request);
     const box = parseBox(input.box);
     const character = parseCharacter(input.character);
-    const documentId = typeof input.document_id === 'string' && input.document_id.trim()
+    let documentId = typeof input.document_id === 'string' && input.document_id.trim()
       ? input.document_id.trim()
       : null;
+    if (!documentId) {
+      try {
+        const row = await env.ATLAS.prepare(
+          `SELECT b.key FROM pages p JOIN books b ON b.id=p.book WHERE p.key=?`,
+        ).bind(pageKey).first<{ key: string }>();
+        if (row?.key) documentId = row.key;
+      } catch {
+        // Ignore if pages/books tables are absent in minimal test fixtures.
+      }
+    }
     const idem = typeof input.idempotency_key === 'string' && input.idempotency_key.trim()
       ? input.idempotency_key.trim().slice(0, 128)
       : null;
