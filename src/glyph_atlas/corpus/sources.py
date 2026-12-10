@@ -203,6 +203,7 @@ UNIT_ID_PREFIXES = {
     "ph-taihe:": "pianhai-taihe",
     "ph-chenghua:": "pianhai-chenghua",
     "yayu-naj:": "yayu-zilanguan",
+    "daio-ku:": "daio-kokushi-goroku",
     "gc:": "gunjin-chokuyu",
 }
 
@@ -294,6 +295,7 @@ ID_FAMILIES = {
     "pianhai-taihe": "pianhai-taihe",
     "pianhai-chenghua": "pianhai-chenghua",
     "yayu-zilanguan": "yayu-zilanguan",
+    "daio-kokushi-goroku": "daio-kokushi-goroku",
     "gunjin-chokuyu": "gunjin-chokuyu",
     "codh-tensho": "codh-tensho",
     "nogeoldae-eonhae": "nogeoldae-eonhae",
@@ -639,6 +641,12 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "name": "yayu-zilanguan",
         "note": "雅余八卷（明萬曆二十五年 1597 滋蘭館刊本，國立公文書館內閣文庫藏 子135-0005）character crops from Kandian Guji OCR "
                 "aligned onto NAJ IIIF scans (glyph_atlas.importers.kandian).",
+    },
+    {
+        "name": "daio-kokushi-goroku",
+        "note": "（圓通）大應國師語錄（應安五年 1372 西京龍翔禪寺刊五山版，京都大學附屬圖書館谷村文庫藏 RB00010892）character crops "
+                "from Hellohistory/Shadowscript (CC-BY-4.0, Kandian Guji API) aligned onto Kyoto University IIIF scans "
+                "(glyph_atlas.importers.shadowscript).",
     },
     {
         "name": "gunjin-chokuyu",
