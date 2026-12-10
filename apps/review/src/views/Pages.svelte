@@ -129,6 +129,33 @@
     edits = copy
   }
 
+  async function removeManualUnit(unit) {
+    if (!unit || !isManualCrop(unit) || busy) return
+    if (unit.isNew) {
+      resetUnit(unit)
+      return
+    }
+    busy = true
+    error = ''
+    try {
+      await updateManualBox(data.id, unit.id, { active: false })
+      data = { ...data, units: (data.units ?? []).filter(u => u.id !== unit.id) }
+      if (edits[unit.id]) {
+        const copy = { ...edits }
+        delete copy[unit.id]
+        edits = copy
+      }
+      if (orderIds) orderIds = orderIds.filter(id => id !== unit.id)
+      if (selectedId === unit.id) selectedId = null
+      notice = t('pages.box.removed')
+      setTimeout(() => { if (notice === t('pages.box.removed')) notice = '' }, 3200)
+    } catch (e) {
+      error = e.message
+    } finally {
+      busy = false
+    }
+  }
+
   function autoSort(direction) {
     if (!allUnits.length || busy) return
     const sorted = sortUnitsByReadingOrder(allUnits, effectiveBox, direction)
@@ -443,8 +470,7 @@
       e.preventDefault()
     }
     else if (editing && (e.key === 'Delete' || e.key === 'Backspace') && selectedUnit && isManualCrop(selectedUnit)) {
-      if (selectedUnit.isNew) resetUnit(selectedUnit)
-      else updateEdit(selectedUnit, { retire: !edits[selectedUnit.id]?.retire })
+      removeManualUnit(selectedUnit)
       e.preventDefault()
     }
     else if (editing && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && newBoxes.length > 0) {
@@ -665,8 +691,8 @@
             <div class="batch-coords">{selectedBox.x}, {selectedBox.y} · {selectedBox.w}×{selectedBox.h}</div>
             <div class="batch-actions">
               {#if isManualCrop(selectedUnit)}
-                <button class="batch-flag" class:active={Boolean(edits[selectedUnit.id]?.retire)}
-                        onclick={() => selectedUnit.isNew ? resetUnit(selectedUnit) : updateEdit(selectedUnit, { retire: !edits[selectedUnit.id]?.retire })}>
+                <button class="batch-flag negative" disabled={busy}
+                        onclick={() => removeManualUnit(selectedUnit)}>
                   {t('pages.batch.delete')}
                 </button>
               {:else}
@@ -721,9 +747,10 @@
                   <span class="box-name">{#if isDescription(effectiveChar(unit))}<FormText text={effectiveChar(unit)} inline card={false} />{:else}{effectiveChar(unit) || unitLabel(unit)}{/if}</span>
                   <small>{unit.isNew ? t('pages.batch.new') : isEdited(unit) ? t('pages.batch.modified') : origin(unit)}</small>
                 </button>
-                {#if editing && unit.isNew}
-                  <button type="button" class="box-remove-inline" aria-label={t('pages.batch.delete')} title={t('pages.batch.delete')}
-                          onclick={() => resetUnit(unit)}>×</button>
+                {#if editing && isManualCrop(unit)}
+                  <button type="button" class="box-remove-inline" disabled={busy}
+                          aria-label={t('pages.batch.delete')} title={t('pages.batch.delete')}
+                          onclick={() => removeManualUnit(unit)}>×</button>
                 {/if}
               </li>
             {/each}
@@ -795,6 +822,8 @@
   .batch-actions{display:flex;gap:6px}
   .batch-actions button{flex:1;font-size:11px;padding:6px 8px}
   .batch-flag.active{background:light-dark(#d93025, #e05246);border-color:transparent;color:#fff}
+  .batch-flag.negative{color:light-dark(#c62828, #ff6b60);border-color:light-dark(#d9302544, #ff6b6055)}
+  .batch-flag.negative:hover{background:light-dark(#d93025, #e05246);border-color:transparent;color:#fff}
   .page-boxes li button.edited small{color:light-dark(#0e8a7a, #3ec4b2);font-weight:600}
   .page-note{font-size:12px;color:var(--muted)}
   .page-note.missing{padding:40px;text-align:center}
