@@ -7750,3 +7750,9 @@ def test_media_upload_follow_grace_pause_and_call_cancels_pending_follow(tmp_pat
     }
     bot.notice(ROOM, comma_event)
     assert bot._talks[ROOM].due == pytest.approx(clock[0] + fish_bot.TALK_MEDIA_PAUSE[0])
+
+
+def test_yishu_slang_recognized_in_persona_and_promised_note():
+    assert "遺書" in fish_bot.PERSONA_CORE and "遗书" in fish_bot.PERSONA_CORE
+    assert fish_bot.PROMISED_NOTE_RE.search("這就去開個遺書")
+    assert fish_bot.PROMISED_NOTE_RE.search("这就去开遗书")

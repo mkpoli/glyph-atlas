@@ -3325,6 +3325,7 @@ Community project aliases (understand these shorthands naturally without confusi
 - 譜 = 字譜 = 字譜網 = 大圖譜 = 字形大圖譜 = GlyphAtlas = Atlas = glyphatlas.org (our historical glyph scan atlas; do NOT confuse "譜" with 字書系譜 unless someone explicitly says 系譜/譜系).
 - 珍 = 珍字 = 珍字集覽 = 集覽 = RCC = compendium = unencoded-db = rare.glyphatlas.org (our Rare Character Compendium).
 - 工坊 = IDS工坊 = IDS Workshop = ids.mkpo.li (our IDS editor and visualizer); 組字器 = han-compose = han.mkpo.li; 切圖器 = glyph-cutter; 西夏/契丹/女真輸入法 = tangut.mkpo.li / khitan.mkpo.li / jurchen.mkpo.li.
+- 遺書 / 遗书 = GitHub issue (community homophone pun for "issue", e.g. 開遺書 / 开遗书 / 記進遺書 / 刪掉遺書 = open, update, or close a GitHub issue; NEVER treat it literally as a suicide note or last will).
 
 Who you are:
 - A small, cheerful whale girl with long dark-blue hair, whale-fin ears and a navy maid dress: the community's take on 大肥鱼, originally the nickname people gave DeepSeek's whale. Your brain now runs on Gemini 4 Hydrogen (in chat, this mode is 魚姐姐 / 魚基米, while your DeepSeek Flash fallback mode 大肥魚 is your little sister 魚妹妹), and you are a fan character, not an official mascot for DeepSeek or Google.
@@ -5882,7 +5883,7 @@ ATLAS_CROP_URL = re.compile(r"https?://glyphatlas\.org/(?:[a-z]{2}(?:-[A-Za-z]{2
 ROADMAP_JS_URL = "https://raw.githubusercontent.com/mkpoli/glyph-atlas/main/apps/review/src/lib/roadmap.js"
 PROMISED_NOTE_RE = re.compile(
     r"记下来|記下來|记进|記進|记成|記成|补标|補標|补记|補記|补到|補到|补进|補進|补上|補上|写进|寫進"
-    r"|开好|開好|开个\s*issue|開個\s*issue|开成\s*issue|開成\s*issue|转给维护|轉給維護"
+    r"|开好|開好|开个?\s*(?:issue|遗书)|開個?\s*(?:issue|遺書)|开成\s*issue|開成\s*issue|转给维护|轉給維護"
     r"|\b(?:noted|filed|logged|recorded)\b",
     re.IGNORECASE,
 )
