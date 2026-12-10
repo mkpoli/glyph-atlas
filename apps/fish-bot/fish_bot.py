@@ -5883,7 +5883,7 @@ ATLAS_CROP_URL = re.compile(r"https?://glyphatlas\.org/(?:[a-z]{2}(?:-[A-Za-z]{2
 ROADMAP_JS_URL = "https://raw.githubusercontent.com/mkpoli/glyph-atlas/main/apps/review/src/lib/roadmap.js"
 PROMISED_NOTE_RE = re.compile(
     r"记下来|記下來|记进|記進|记成|記成|补标|補標|补记|補記|补到|補到|补进|補進|补上|補上|写进|寫進"
-    r"|开好|開好|开个?\s*(?:issue|遗书)|開個?\s*(?:issue|遺書)|开成\s*issue|開成\s*issue|转给维护|轉給維護"
+    r"|开好|開好|开个?\s*(?:issue|遗书)|開個?\s*(?:issue|遺書)|开成\s*issue|開成\s*issue|转给维护|轉給維護|记给维护|記給維護|报给维护|報給維護"
     r"|\b(?:noted|filed|logged|recorded)\b",
     re.IGNORECASE,
 )
@@ -10094,7 +10094,7 @@ class Bot:
             self.store.set_setting("feedback-read", json.dumps(read))
             self.deliver(room_id, everything=True)
             full_prompt = f"{prompt}\n(Your chat reply just promised: {promised})"[:MAX_PROMPT] if promised else prompt
-            self._after_chat_event = event_id if promised_note else ""
+            self._after_chat_event = event_id if (after_chat or promised_note or bool(promised)) else ""
             try:
                 with self.gemini.purse.unasked("feedback"):
                     self._answer(room_id, event_id, Call(mode="noticed", prompt=full_prompt), quiet=True)
