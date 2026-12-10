@@ -317,6 +317,7 @@
 
   function down(e) {
     if (e.button !== 0 || !data || busy) return
+    e.preventDefault()
     stage.setPointerCapture(e.pointerId)
     if (editing && adding) {
       const start = point(e)
@@ -562,6 +563,7 @@
     <div class="page-workspace">
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class="page-stage" class:drawing={(drawing && data.drawable) || (editing && adding)} bind:this={stage}
+           ondragstart={e => e.preventDefault()}
            onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={() => { drag = null; draft = null }}>
         <!-- A page with no photo is a blank sheet of its size, its boxes where they stand on it. -->
         <div class="page-sheet" class:blank={!data.image_url} style="width:{data.width}px;height:{data.height}px;transform:translate({tx}px,{ty}px) scale({scale})">
@@ -758,7 +760,7 @@
   .zoom-controls button+button{margin-left:-1px}
   .page-workspace{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:16px}
   /* Scan backing and annotations retain their source-viewing colours. */
-  .page-stage{position:relative;overflow:hidden;background:light-dark(#e7e7ea, #e7e7ea);border:1px solid var(--line);border-radius:8px;touch-action:none;cursor:grab;min-height:320px}
+  .page-stage{position:relative;overflow:hidden;background:light-dark(#e7e7ea, #e7e7ea);border:1px solid var(--line);border-radius:8px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;min-height:320px}
   .page-stage:active{cursor:grabbing}
   .page-stage.drawing{cursor:crosshair}
   .page-sheet{position:absolute;left:0;top:0;transform-origin:0 0}
