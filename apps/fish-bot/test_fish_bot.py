@@ -7678,3 +7678,75 @@ def test_to_desk_after_chat_posts_compact_link_without_repeating_prose(tmp_path)
     assert len(github2.created) == 1
     sent_bodies2 = [msg["body"] for _, msg, _ in matrix2.sent]
     assert sent_bodies2 == ["#42: https://github.com/mkpoli/glyph-atlas/issues/42"]
+
+
+def test_media_upload_follow_grace_pause_and_call_cancels_pending_follow(tmp_path, monkeypatch):
+    bot, _, store = make_bot(tmp_path)
+    bot._random = lambda: 0.0
+    clock = [1000.0]
+    monkeypatch.setattr(fish_bot.time, "monotonic", lambda: clock[0])
+
+    bot._listen(ROOM, "@alice:example")
+    img_event = {
+        "event_id": "$img1",
+        "sender": "@alice:example",
+        "type": "m.room.message",
+        "origin_server_ts": fish_bot.now_ms(),
+        "content": {"msgtype": "m.image", "body": "image.jpg", "url": "mxc://example/1"},
+    }
+    bot.notice(ROOM, img_event)
+    talk = bot._talks[ROOM]
+    assert talk.event_id == "$img1"
+    assert talk.due == pytest.approx(clock[0] + fish_bot.TALK_MEDIA_PAUSE[0])
+
+    # 6s later (past normal TALK_PAUSE but inside TALK_MEDIA_PAUSE), follow does not fire yet.
+    clock[0] += 6.0
+    bot.follow()
+    assert len(bot.gemini.turns) == 0 and talk.event_id == "$img1"
+
+    # Caller sends a direct call -> _hold cancels the pending follow so there is no double reply.
+    call_event = {
+        "event_id": "$call1",
+        "sender": "@alice:example",
+        "type": "m.room.message",
+        "origin_server_ts": fish_bot.now_ms(),
+        "content": {"msgtype": "m.text", "body": "大肥魚 讀一下圖片裡的字"},
+    }
+    bot._call_pause = 2.0
+    assert bot._hold(ROOM, call_event, fish_bot.Call(mode="auto", prompt="讀一下圖片裡的字"), "@alice:example")
+    assert talk.event_id == ""
+
+    # Plain text follow-up still uses the short TALK_PAUSE.
+    bot._held.clear()
+    txt_event = {
+        "event_id": "$txt1",
+        "sender": "@alice:example",
+        "type": "m.room.message",
+        "origin_server_ts": fish_bot.now_ms(),
+        "content": {"msgtype": "m.text", "body": "謝謝老師"},
+    }
+    bot.notice(ROOM, txt_event)
+    assert bot._talks[ROOM].due == pytest.approx(clock[0] + fish_bot.TALK_PAUSE[0])
+
+    # Bare URL and trailing-comma paste also get the extended grace pause.
+    bot._talks[ROOM].event_id = ""
+    url_event = {
+        "event_id": "$url1",
+        "sender": "@alice:example",
+        "type": "m.room.message",
+        "origin_server_ts": fish_bot.now_ms(),
+        "content": {"msgtype": "m.text", "body": "https://kokusho.nijl.ac.jp/biblio/300070548/1?ln=ja"},
+    }
+    bot.notice(ROOM, url_event)
+    assert bot._talks[ROOM].due == pytest.approx(clock[0] + fish_bot.TALK_MEDIA_PAUSE[0])
+
+    bot._talks[ROOM].event_id = ""
+    comma_event = {
+        "event_id": "$comma1",
+        "sender": "@alice:example",
+        "type": "m.room.message",
+        "origin_server_ts": fish_bot.now_ms(),
+        "content": {"msgtype": "m.text", "body": "这里给一个延宝八年刊本的版本，"},
+    }
+    bot.notice(ROOM, comma_event)
+    assert bot._talks[ROOM].due == pytest.approx(clock[0] + fish_bot.TALK_MEDIA_PAUSE[0])
