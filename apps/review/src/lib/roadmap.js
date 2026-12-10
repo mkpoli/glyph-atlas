@@ -54,7 +54,7 @@ export const STAGES = [
       { edition: '天正十八年本（1590堺刊，岩崎文庫蔵本・貴重図書影本刊行会複製，1937）', holder: NDL, href: ndl(1185934), brief: '伊勢本系（堺本）の刊記ある最古期版本。岡田希雄解説・便利堂コロタイプ複製（上51コマ・下pid/1185942）。', status: 'planned' },
       { edition: '伊京集（室町末期写本，WA16-18）', holder: NDL, href: ndl(2540645), brief: '伊勢本系の古写本（72コマ，乱丁あり）。', status: 'planned' },
       { edition: '室町末期写本（国立国会図書館蔵，WA16-22）', holder: NDL, href: ndl(2532232), brief: '伊勢本系に属する独自系統の古写本（124コマ）。', status: 'planned' },
-      { edition: '明応五年本（明応五年・1496刊，両巻両冊）', holder: NDL, href: ndl(2607001), aliases: [ndl(2545061), ndl(2545062)], credit: '玄晖allen', brief: '伊勢本系の古刊本（明応本節用集；全号 pid/2607001・巻一 pid/2545061・巻二 pid/2545062）。', sources: ['#2035 (玄晖allen)'], status: 'planned' }] },
+      { edition: '明応五年本（写本、二巻二冊，WA16-124）', holder: NDL, href: ndl(2607001), aliases: [ndl(2545061), ndl(2545062)], credit: '玄晖allen', brief: '伊勢本系の古写本（明応本節用集；1496は下巻見返墨書識語年であり刊年ではない。全号 pid/2607001・巻一 pid/2545061・巻二 pid/2545062）。', sources: ['#2035 (玄晖allen)'], status: 'planned' }] },
     { title: '古本節用集（印度本）', lang: 'ja', desc: '室町中期成立のいろは引国語辞書群のうち、イ部巻頭語に「印度」を置く印度本系諸本。', credit: '小隹', editions: [
       { edition: '黒本本（尊経閣文庫蔵室町写本・尊経閣叢刊複製，1937）', holder: NDL, href: ndl(3439535), brief: '印度本系の代表古写本。前田育徳会尊経閣文庫蔵本の育徳財団コロタイプ複製（115コマ）。', status: 'planned' },
       { edition: '弘治二年本（1556写本・南葵文庫蔵）', holder: '東京大学総合図書館', href: 'https://da.dl.itc.u-tokyo.ac.jp/portal/assets/acc771a6-06c4-2429-4cfc-3906ad806a1b', aliases: ['https://da.dl.itc.u-tokyo.ac.jp/portal/repo/iiif/acc771a6-06c4-2429-4cfc-3906ad806a1b/manifest'], credit: '玄晖allen', brief: '印度本系（弘治二年本）の重要古写本。東京大学デジタルアーカイブズ公開。', status: 'planned' },
