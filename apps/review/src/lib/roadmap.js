@@ -106,6 +106,7 @@ export const STAGES = [
       { edition: '明司禮監刊本（三十卷，十冊）', holder: NCL, href: commons('NCL-00971 大廣益會玉篇.pdf'), brief: '明代內府司禮監刻本，字大行疏，刻工精整。', status: 'underway' }] },
     { title: '倭玉篇', lang: 'ja', volumes: '3巻', desc: '『大広益会玉篇』を母胎に室町時代から江戸前期にかけて日本で独自に発展した部首別漢和辞書（別称『和玉篇』『篇目次第』）。音訓・国字・中世以降の通行字体を豊富に伝える。', credit: '千千结', editions: [
       { edition: '篇目次第（室町写本，十一冊，請求番号 特094-0001）', holder: NAJ, href: commons('NAJDA-特094-0001 篇目次第1.pdf'), aliases: Array.from({ length: 10 }, (_, i) => commons(`NAJDA-特094-0001 篇目次第${i + 2}.pdf`)), credit: '玄晖allen', brief: '《倭玉篇》系統重要室町写本（Wikimedia Commons PDF 1–11冊完備）。', status: 'planned' },
+      { edition: '米沢文庫本 和玉篇（室町末期〜江戸初期写本，2巻1冊，98丁，米沢善本180）', holder: '市立米沢図書館', href: 'https://www.library.yonezawa.yamagata.jp/dg/AA180.html', credit: '玄晖allen', brief: '室町末期から江戸初期の写本（「米沢蔵書」印）。字音を右傍、和訓を下に片仮名で並記する。', sources: ['#1999 (玄晖allen)'], status: 'planned' },
       { edition: '慶長古活字版 和玉篇（三巻三冊，WA7-13）', holder: NDL, href: ndl(2543703), aliases: [ndl(2543704), ndl(2543705)], brief: '慶長年間刊古活字版。巻一（pid/2543703，73コマ）・巻二（pid/2543704，72コマ）・巻三（pid/2543705，105コマ）の三冊完備。', status: 'planned' },
       { edition: '慶長十五年（1610）刊本（三巻三冊，請求番号 特115-0013）', holder: NAJ, href: commons('NAJDA-特115-0013 倭玉篇1.pdf'), aliases: [commons('NAJDA-特115-0013 倭玉篇2.pdf'), commons('NAJDA-特115-0013 倭玉篇3.pdf'), 'https://www.digital.archives.go.jp/api/iiif/1271653/manifest.json'], credit: '玄晖allen', brief: '内閣文庫蔵三冊完備（Wikimedia Commons PDF 1–3冊；国立公文書館 IIIF 1271653）。', status: 'planned' },
       { edition: '慶長十八年（1613）刊本（三巻）', holder: '西尾市岩瀬文庫', href: 'https://kokusho.nijl.ac.jp/biblio/100067284/', brief: '慶長十八年整版本。国書データベース公開（252コマ，DOI 10.20730/100067284）。', status: 'planned' },
@@ -118,6 +119,12 @@ export const STAGES = [
     { title: '日本大玉篇', by: '石川鴻斎', lang: 'ja', volumes: '3巻（上・中・下）', desc: '明治二十四年（1891）石川鴻斎編・博文館刊の漢和字典（『増訂篆文詳註 日本大玉篇』）。篆文・字音・詳註を併録し近代初期の漢字字体を伝える。', credit: '玄晖allen', editions: [
       { edition: '明治二十四年（1891）銅版 篆文詳註日本大玉篇（請求番号 199-0391，全3冊，239/242/265コマ）', holder: NAJ, href: 'https://www.digital.archives.go.jp/api/iiif/4984644/manifest.json', aliases: ['https://www.digital.archives.go.jp/api/iiif/4984645/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/4984646/manifest.json'], credit: '玄晖allen', brief: '内閣文庫蔵全三冊完備（国立公文書館 IIIF 4984644–4984646）。', sources: ['#1963 (玄晖allen)'], status: 'planned' },
       { edition: '早稲田大学図書館蔵本（ホ04 01805，全3冊）', holder: WUL, href: commons('WUL-ho04 01805 日本大玉篇 1.pdf'), brief: 'Wikimedia Commons転載の早稲田大学図書館蔵全三冊本。', status: 'planned' }] },
+    { title: '改正増補新撰字林玉篇', by: '橋爪貫一', lang: 'ja', desc: '明治期に橋爪貫一が編纂した字林・玉篇系の漢和字典。', sources: ['#2004 (千千结)'], credit: '千千结', editions: [
+      { edition: '明治間刊本', holder: NAJ, credit: '千千结', brief: '内閣文庫蔵明治間刊本（PDF掃描已上傳，待入庫）。', sources: ['#2004 (千千结)'], status: 'planned' }] },
+    { title: '広益字林大成', by: '赤沢常道', lang: 'ja', desc: '明治期に赤沢常道が編纂した字林系の漢和字典。', sources: ['#2004 (千千结)'], credit: '千千结', editions: [
+      { edition: '明治間刊本', holder: NAJ, credit: '千千结', brief: '内閣文庫蔵明治間刊本（PDF掃描已上傳，待入庫）。', sources: ['#2004 (千千结)'], status: 'planned' }] },
+    { title: '四声音訓明治字林玉篇大成', by: '飯沼守一', lang: 'ja', desc: '明治期に飯沼守一が編纂した四声・音訓併載の漢和字典。', sources: ['#2004 (千千结)'], credit: '千千结', editions: [
+      { edition: '明治間刊本', holder: NAJ, credit: '千千结', brief: '内閣文庫蔵明治間刊本（PDF掃描已上傳，待入庫）。', sources: ['#2004 (千千结)'], status: 'planned' }] },
     { title: '類篇', by: '司馬光等', volumes: '45卷（目錄1卷）', desc: '北宋治平三年（1066）成書的官修字書，與《集韻》相表裏，依《說文》540部編排，收字三萬餘。', credit: '千千结', editions: [
       { edition: '明鈔本（故善014139-014145）', holder: NPM, credit: 'Syzygy', brief: '明景抄宋刊大字本，存宋本版式與字形面貌。', status: 'underway' },
       { edition: '清初毛氏汲古閣影宋抄本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY100362 類篇 宋司馬光等撰 清初毛氏汲古閣影宋抄本.pdf'), source: 'leipian-zhsy', status: 'published' },
@@ -187,6 +194,10 @@ export const STAGES = [
       { edition: '明萬曆三十六年（1608）序刊本（唐大十冊）', holder: NDL, href: ndl(2609259), credit: '玄晖allen', brief: '日本國會圖書館藏唐大十冊本，明趙年伯訂、萬曆三十六年序刊。', sources: ['#1765 (玄晖allen)'], status: 'planned' }] },
     { title: '五侯鯖字海', by: '湯顯祖校訂', volumes: '20卷', desc: '明末託名湯顯祖校訂之大型海篇系字書，廣收俗體與異體字。', credit: 'Kushim Jiang', editions: [
       { edition: '明刊本（請求番号 278-0107）', holder: NAJ, href: commons('NAJDA-278-0107 精刻海若湯先生校訂音釈五侯鯖字海1.pdf'), credit: '玄晖allen', status: 'planned' }] },
+    { title: '鐫玉堂釐正竜頭字林備攷韻海全書', by: '李廷機', desc: '明代題李廷機撰之字韻合編工具書。', sources: ['#2004 (千千结)'], credit: '千千结', editions: [
+      { edition: '明刊本', holder: NAJ, credit: '千千结', brief: '內閣文庫藏明刊本（PDF掃描已上傳，待入庫）。', sources: ['#2004 (千千结)'], status: 'planned' }] },
+    { title: '全補切義玉篇廣韻', by: '題梁 顧野王', volumes: '30卷（首1卷）', desc: '明代坊刻託名顧野王之《玉篇》《廣韻》合編本。', sources: ['#2004 (千千结)'], credit: '千千结', editions: [
+      { edition: '明刊本（國圖ID 312002104666）', holder: NLC, credit: '千千结', brief: '國家圖書館藏明刊本（ID 312002104666；PDF掃描已上傳，待入庫）。', sources: ['#2004 (千千结)'], status: 'planned' }] },
     { title: '直音篇', by: '章黼', volumes: '7卷', desc: '明正統間章黼撰部首直音字書，與《併音連聲韻學集成》相表裏。', credit: '千千结', editions: [
       { edition: '明成化十七年（1481）刻，嘉靖二十四年、萬曆九年遞修本', holder: HYL, href: harvard(2530911), status: 'planned' },
       { edition: '明萬曆六年（1578）資政左室刊本', holder: NAJ, href: naj(1071459), credit: '玄晖allen', status: 'planned' }] },

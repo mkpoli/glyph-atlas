@@ -145,6 +145,9 @@ describe('roadmap stats', () => {
       '新修累音引證群籍玉篇',
       '大廣益會玉篇',
       '倭玉篇',
+      '改正増補新撰字林玉篇',
+      '広益字林大成',
+      '四声音訓明治字林玉篇大成',
       '類篇',
       '廣韻',
       '集韻',
@@ -161,6 +164,8 @@ describe('roadmap stats', () => {
       '鼎刻台閣攷正遵古韻律海篇大成',
       '新鍥閣老台山葉先生訂釋龍頭切韻海篇心鏡',
       '篇海類編',
+      '鐫玉堂釐正竜頭字林備攷韻海全書',
+      '全補切義玉篇廣韻',
       '直音篇',
       '併音連聲韻學集成',
       '古俗字略',
@@ -505,7 +510,7 @@ describe('roadmap stats', () => {
     const wagyokuhen = STAGES.find(s => s.key === 'dictionaries').works.find(w => w.title === '倭玉篇')
     expect(wagyokuhen).toBeDefined()
     expect(wagyokuhen.credit).toBe('千千结')
-    expect(wagyokuhen.editions).toHaveLength(7)
+    expect(wagyokuhen.editions).toHaveLength(8)
     expect(wagyokuhen.editions.every(e => e.status === 'planned' && /^https:\/\//.test(e.href))).toBe(true)
   })
 
@@ -658,6 +663,35 @@ describe('roadmap stats', () => {
     expect(sorted[0].title).toBe('最新提議書二')
     expect(sorted[1].title).toBe('較早提議書一')
     expect(sorted[2].title).toBe('類聚名義抄')
+  })
+
+  test('倭玉篇 includes the Yonezawa Bunko manuscript (米沢善本180, #1999)', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    const wagokuhen = dicts.find(w => w.title === '倭玉篇')
+    expect(wagokuhen).toBeTruthy()
+    const yonezawa = wagokuhen.editions.find(e => e.href === 'https://www.library.yonezawa.yamagata.jp/dg/AA180.html')
+    expect(yonezawa).toMatchObject({
+      holder: '市立米沢図書館',
+      credit: '玄晖allen',
+      status: 'planned',
+    })
+    expect(yonezawa.edition).toContain('米沢善本180')
+  })
+
+  test('Ming/Meiji 字林 and 玉篇 additions (#2004) are listed under dictionaries', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    for (const title of [
+      '改正増補新撰字林玉篇',
+      '広益字林大成',
+      '四声音訓明治字林玉篇大成',
+      '鐫玉堂釐正竜頭字林備攷韻海全書',
+      '全補切義玉篇廣韻',
+    ]) {
+      const work = dicts.find(w => w.title === title)
+      expect(work?.credit).toBe('千千结')
+      expect(work?.editions).toHaveLength(1)
+      expect(work?.editions[0].status).toBe('planned')
+    }
   })
 
   test('俗書刊誤 and 六書本義 link NAJ 1071998 and 說文解字注 specifies the 1930 Commercial Press Wuhan University copy', () => {
