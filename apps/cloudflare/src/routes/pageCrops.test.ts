@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { d1 } from '../forms.test';
 import { applyPageOrder, getPageOrder, listBookPageOrders, listPageCrops, pageCropsRoute } from './pageCrops';
-import { setStyles } from './review';
+import { redrawnBox, setStyles } from './review';
 import { publicId } from '../atlas3';
 
 function fakeD1(db: Database) {
@@ -213,5 +213,22 @@ describe('pageCropsRoute', () => {
     const cleared = await setStyles(env, { id: '22222222-2222-4222-8222-222222222222', style: 'unassessed', crops: [{ id: pid, revision: 1 }] }, 'user-1');
     expect(cleared.crops).toHaveLength(1);
     expect(db.query('SELECT reviews FROM actor_stats').get()).toEqual({ reviews: 0 });
+  });
+
+  it('allows full-page redraws inside pageBounds when moved outside context_box', () => {
+    const crop = {
+      context: true,
+      proxyable: true,
+      context_image: '/atlas/media/ctx.webp',
+      context_box: { x: 400, y: 400, w: 300, h: 300 },
+      crop_box: { x: 500, y: 500, w: 80, h: 80 },
+      source_scale: [1, 1],
+    };
+    // Moving to (100, 120) is outside context_box (400..700) -> fails without pageBounds
+    expect(() => redrawnBox({ x: 100, y: 120, w: 80, h: 80 }, crop)).toThrow('The crop must stay inside the source image.');
+    // Succeeds when full-page bounds (2000x1600) are supplied
+    expect(redrawnBox({ x: 100, y: 120, w: 80, h: 80 }, crop, { x: 0, y: 0, w: 2000, h: 1600 })).toEqual({ x: 100, y: 120, w: 80, h: 80 });
+    // Still rejects boxes outside full-page bounds
+    expect(() => redrawnBox({ x: 1950, y: 120, w: 80, h: 80 }, crop, { x: 0, y: 0, w: 2000, h: 1600 })).toThrow('The crop must stay inside the source image.');
   });
 });

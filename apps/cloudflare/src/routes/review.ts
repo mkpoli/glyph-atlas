@@ -4,7 +4,7 @@
 // the `reviews` overlay, seen marks and skips, and the reviewer's totals.
 import { Problem } from '../busy';
 import { captureReviews, priorBaselines, type ReviewedInput } from '../reviewCapture';
-import { cropEntries, publicId } from '../atlas3';
+import { bundle, cropEntries, pageOf, publicId } from '../atlas3';
 import { STALE_CODE, StaleCrop, cropParam, writtenCropField } from '../atlas3Crops';
 import { undoCountQuery } from '../atlas3Stamps';
 import { categoryOf } from '../category';
@@ -150,13 +150,19 @@ async function cropNamed(env: Env, value: unknown, name: string): Promise<number
 const blank = (data: Json) => Array.isArray(data.geometry?.flags) && data.geometry.flags.includes('sparse-ink')
   && ['x', 'y', 'w', 'h'].every(k => data.geometry.box?.[k] === data.box?.[k]);
 export const dealable = (origin: string, data: Json) => origin === 'corpus' ? Boolean(data.proxyable && data.written_character) : data.repair?.quiz !== false && !blank(data);
-// A redrawn box as the inspector sends it: whole page pixels, at least two each way, inside the page view.
-export function redrawnBox(value: Json, data: Json): { x: number; y: number; w: number; h: number } {
-  const limits = redrawLimits(data);
-  if (!limits) throw new Problem(422, 'This crop cannot be redrawn.');
+// A redrawn box as the inspector or full-page editor sends it: whole page pixels, at least two each way,
+// inside the crop's context window or (when moved across the page on /pages/:id) inside the full source page.
+export function redrawnBox(
+  value: Json,
+  data: Json,
+  pageBounds?: { x: number; y: number; w: number; h: number } | null,
+): { x: number; y: number; w: number; h: number } {
+  const ctxLimits = redrawLimits(data);
+  if (!ctxLimits) throw new Problem(422, 'This crop cannot be redrawn.');
   if (!value || typeof value !== 'object' || Object.keys(value).sort().join() !== 'h,w,x,y' || !['x', 'y', 'w', 'h'].every(k => Number.isSafeInteger(value[k])))
     throw new Problem(422, 'A box is four whole pixels: x, y, w, h.');
   const { x, y, w, h } = value;
+  const limits = pageBounds ?? ctxLimits;
   if (w < 2 || h < 2 || x < limits.x || y < limits.y || x + w > limits.x + limits.w || y + h > limits.y + limits.h)
     throw new Problem(422, 'The crop must stay inside the source image.');
   return { x, y, w, h };
@@ -237,7 +243,15 @@ export function judgeBatch(batch: { character: string | null; line: boolean }, a
 }
 // One written character as a review names it, or false for anything `writtenCharacter` refuses.
 const single = (value: string) => { try { writtenCharacter(value); return true } catch { return false } };
-function validateAnswer(answer: Json, row: Current, round: boolean, corpus = false, batch = false, line = false) {
+function validateAnswer(
+  answer: Json,
+  row: Current,
+  round: boolean,
+  corpus = false,
+  batch = false,
+  line = false,
+  pageBounds?: { x: number; y: number; w: number; h: number } | null,
+) {
   const current = row.data;
   if (!standing(row, answer.revision)) throw new Problem(409, 'This character changed. Reload it.');
   if (corpus ? answer.source_revision !== current.source_revision : answer.image_sha256 !== current.image_sha256) throw new Problem(409, 'The source image changed. Reload it.');
@@ -274,7 +288,7 @@ function validateAnswer(answer: Json, row: Current, round: boolean, corpus = fal
     const fixed = answer.verdict === 'match' && answer.issue == null && !answer.character && !answer.correction;
     const beside = answer.verdict === 'wrong' && (line ? answer.issue === 'character' && answer.character && !answer.correction : BESIDE_A_BAD_CROP.includes(answer.issue));
     if (!fixed && !beside) throw new Problem(422, 'A redrawn crop is saved as fixed.');
-    answer.box = redrawnBox(answer.box, current);
+    answer.box = redrawnBox(answer.box, current, pageBounds);
   }
 }
 
@@ -683,7 +697,21 @@ async function save(env: Env, sent: Json, address: string | null, user: string, 
     const found = rows.get(answer.id)!;
     if (found instanceof Problem) throw found;
     const row = found, current = row.data, glyph = row.kind === 1;
-    validateAnswer(answer, row, round, glyph, batch, Boolean(correction?.line));
+    let pageBounds: { x: number; y: number; w: number; h: number } | null = null;
+    if (answer.box !== undefined && redrawLimits(current)) {
+      const lim = redrawLimits(current)!;
+      const b = answer.box;
+      const outsideCtx = b && typeof b === 'object'
+        && (b.x < lim.x || b.y < lim.y || b.x + b.w > lim.x + lim.w || b.y + b.h > lim.y + lim.h);
+      if (outsideCtx) {
+        const loaded = await bundle(env, pageOf(row.id), row.pageRevision);
+        const pw = loaded?.page?.width, ph = loaded?.page?.height;
+        if (typeof pw === 'number' && pw > 0 && typeof ph === 'number' && ph > 0) {
+          pageBounds = { x: 0, y: 0, w: pw, h: ph };
+        }
+      }
+    }
+    validateAnswer(answer, row, round, glyph, batch, Boolean(correction?.line), pageBounds);
     if (glyph && (!current.proxyable || (current.identity_status === 'unassigned' && answer.verdict === 'match')))
       throw new Problem(422, 'Choose a written character or report an issue.');
     if (round && (!row.quiz || !members!.includes(current.label))) throw new Problem(409, 'This round changed. Reload it.');
