@@ -160,6 +160,15 @@ TALK_PAUSE = (2.0, 5.0)
 TALK_PAUSE_LIMIT = 12.0
 TALK_MEDIA_PAUSE = (10.0, 15.0)
 TALK_MEDIA_PAUSE_LIMIT = 25.0
+def _continuation_message(body: str) -> bool:
+    """Whether a non-call line looks like the middle of a multi-message paste (a bare URL or a line
+    ending in a comma/colon), so follow() should wait longer before jumping in."""
+    stripped = body.strip()
+    if not stripped:
+        return False
+    if stripped.endswith(("，", ",", "、", "：", ":")):
+        return True
+    return bool(re.fullmatch(r"https?://\S+", stripped))
 TALK_QUIET_PARTNER = 3
 TALK_QUIET_OTHERS = 2
 # A call is answered once its caller has been quiet this long, and no later than the limit. People send
@@ -9396,7 +9405,8 @@ class Bot:
             held.due = min(now + self._call_pause, held.since + CALL_PAUSE_LIMIT)
             return
         if self._hear(room_id, event_id, sender, body,
-                      addressed_elsewhere=reply_target(event) is not None, media=is_media):
+                      addressed_elsewhere=reply_target(event) is not None,
+                      media=is_media or _continuation_message(body)):
             return
         unread = self._unread.get(room_id)
         if unread is None:

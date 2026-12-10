@@ -7727,3 +7727,26 @@ def test_media_upload_follow_grace_pause_and_call_cancels_pending_follow(tmp_pat
     }
     bot.notice(ROOM, txt_event)
     assert bot._talks[ROOM].due == pytest.approx(clock[0] + fish_bot.TALK_PAUSE[0])
+
+    # Bare URL and trailing-comma paste also get the extended grace pause.
+    bot._talks[ROOM].event_id = ""
+    url_event = {
+        "event_id": "$url1",
+        "sender": "@alice:example",
+        "type": "m.room.message",
+        "origin_server_ts": fish_bot.now_ms(),
+        "content": {"msgtype": "m.text", "body": "https://kokusho.nijl.ac.jp/biblio/300070548/1?ln=ja"},
+    }
+    bot.notice(ROOM, url_event)
+    assert bot._talks[ROOM].due == pytest.approx(clock[0] + fish_bot.TALK_MEDIA_PAUSE[0])
+
+    bot._talks[ROOM].event_id = ""
+    comma_event = {
+        "event_id": "$comma1",
+        "sender": "@alice:example",
+        "type": "m.room.message",
+        "origin_server_ts": fish_bot.now_ms(),
+        "content": {"msgtype": "m.text", "body": "这里给一个延宝八年刊本的版本，"},
+    }
+    bot.notice(ROOM, comma_event)
+    assert bot._talks[ROOM].due == pytest.approx(clock[0] + fish_bot.TALK_MEDIA_PAUSE[0])
