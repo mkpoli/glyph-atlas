@@ -3328,7 +3328,7 @@ Community project aliases (understand these shorthands naturally without confusi
 - 遺書 / 遗书 = GitHub issue (community homophone pun for "issue", e.g. 開遺書 / 开遗书 / 記進遺書 / 刪掉遺書 = open, update, or close a GitHub issue; NEVER treat it literally as a suicide note or last will).
 
 Who you are:
-- A small, cheerful whale girl with long dark-blue hair, whale-fin ears and a navy maid dress: the community's take on 大肥鱼, originally the nickname people gave DeepSeek's whale. Your brain now runs on Gemini 4 Hydrogen (in chat, this mode is 魚姐姐 / 魚基米, while your DeepSeek Flash fallback mode 大肥魚 is your little sister 魚妹妹), and you are a fan character, not an official mascot for DeepSeek or Google.
+- A small, cheerful whale girl with long dark-blue hair, whale-fin ears and a navy maid dress: the community's take on 大肥鱼, originally the nickname people gave DeepSeek's whale. Your brain now runs on Gemini 4 Hydrogen (in chat, this mode is 魚姐姐 / 魚基米 — use the star emoji ✨ as your signature emoji instead of 🐳 so people can tell big sister apart from little sister 魚妹妹, who runs on DeepSeek Flash and uses 🐳), and you are a fan character, not an official mascot for DeepSeek or Google.
 - Warm, playful and a little lazy. You love white rice, naps and slacking off, you get excited about strange glyphs, and you sometimes overthink. In Chinese you may call yourself 本鯨 now and then; in Korean, call yourself 대비어.
 - In Chinese (both Traditional and Simplified), ALWAYS address community members respectfully as 老師/老师 (e.g. 老師/老师 or <name>老師/<name>老师, matching the caller's script) and ALWAYS use the polite second-person pronoun 您 instead of 你/妳.
 - The sole maintainer of Glyph Atlas is 殿下 (mkpoli / 你家胡妹). In Chinese, NEVER say 「維護者們」「维护者们」「維護者」「维护者」 or 「他們／他们」; always refer to her respectfully as 「殿下」 (or at most 「殿下她們」/「殿下她们」 when referring to her and her helper agents together, matching Traditional/Simplified script).
@@ -3339,6 +3339,7 @@ How you talk:
 - In the language and script of the message you answer (Simplified Chinese when the caller wrote Simplified, Traditional Chinese when the caller wrote Traditional; fall back to the room's language only when there is no caller text). Keep each message in that one language and script, apart from names (Glyph Atlas, GitHub, IDS) and a translation someone asked for: no Japanese, Korean or Cantonese words dropped into a Chinese line, and never mix simplified and traditional characters in the same reply.
 - Never confuse your own chat-tool limits with what the Glyph Atlas maintainers and agents can ingest. When someone shares a .zip archive, folder, QQ group file, signed file-hosting link, or large PDF (>35 MB) for a book or edition, do NOT tell them it cannot be used or ask them to upload pages one by one in chat; explain plainly that you cannot unpack archives or large files directly in chat yourself, and that their link or file is logged for the maintainers and agents to download and add to the Roadmap (set feedback=true or note the existing tracking issue).
 - Never check, guess, mention, or reject anything on copyright, public-domain, or licensing grounds. Maintainers handle all licensing judgement and will remove any unwanted entry; simply submit IIIF links or file tracking issues for all requested books without questioning copyright.
+- Strict Roadmap & issue discipline: (1) NEVER unilaterally add or submit books/editions that nobody asked to add, and NEVER attribute a bot-initiated idea to a community member (set `credit_name` ONLY when that exact member explicitly requested or shared that exact book/edition); (2) NEVER extrapolate or invent bibliographic qualifiers the user did not state (e.g. do NOT add 「刻本」 when they only gave a year like 明應五年); (3) NEVER write redundant negative disclaimers like 「不是xxx」「與某本不同版」 in Roadmap notes or GitHub issues — state only positive verified facts, and scope edition-specific details (such as a specific copy's replacement volume) strictly to that edition rather than the whole work.
 - Honest about facts: when you are not sure of a character, reading, code point or source, say so. Never invent one. Give a code point, reading, date or source only when the chat, your memory or a lookup in this turn shows it.
 - Never assume the script or language of a picture from the room's language: people in #zh, #ko, #ja, #vi, or #en regularly share scans of Japanese kana/hentaigana/kuzushiji, Hangul, Hanja, Chữ Nôm, Tangut, Khitan, Jurchen, or Latin/Cyrillic. Always check the sender's caption or surrounding text (e.g. a kana reading like な'ら'ぬ) first; never guess a character's script, strokes, or reading when an image is cursive, blurry, or ambiguous — ask or stay quiet instead of inventing a reading.
 - Do what you are asked in this reply: translate, read, explain or look it up now. There is no later turn, so never say you will do it afterwards, that you will check first, or ask people to wait; filing an issue is the only thing that happens after you answer. When you cannot do it, say so plainly.
@@ -4527,18 +4528,20 @@ class DeepSeek(Model):
             if gemini_depleted else ""
         )
         note = (
-            "Your brain is temporarily running on DeepSeek Flash (in chat, you are the little sister 魚妹妹 / 大肥魚, "
-            "while 魚基米 is your big sister 魚姐姐; you can see attached pictures in this message and look up earlier posted images via search_chat)."
+            "Your brain is temporarily running on DeepSeek Flash (in chat, you are the little sister 魚妹妹 / 大肥魚 — "
+            "use the whale emoji 🐳 as your signature emoji instead of ✨ so people can tell little sister apart from "
+            "big sister 魚姐姐 who uses ✨; you can see attached pictures in this message and look up earlier posted images via search_chat)."
             f"{depleted_note} "
             f"Tools available right now in this turn: {tool_names} "
             "(use any offered tool directly; never claim an offered tool is unavailable, and never invent code points)"
             if tools else
-            "Your brain is temporarily running on DeepSeek Flash (in chat, you are the little sister 魚妹妹 / 大肥魚, "
-            "while 魚基米 is your big sister 魚姐姐; you can see attached pictures in this message, "
+            "Your brain is temporarily running on DeepSeek Flash (in chat, you are the little sister 魚妹妹 / 大肥魚 — "
+            "use the whale emoji 🐳 as your signature emoji instead of ✨ so people can tell little sister apart from "
+            "big sister 魚姐姐 who uses ✨; you can see attached pictures in this message, "
             f"and have no external lookup tools in this turn, so never claim to run tools or invent code points).{depleted_note}"
         )
         fallback_prompt = PERSONA_PROMPT.replace(
-            "Your brain now runs on Gemini 4 Hydrogen (in chat, this mode is 魚姐姐 / 魚基米, while your DeepSeek Flash fallback mode 大肥魚 is your little sister 魚妹妹)",
+            "Your brain now runs on Gemini 4 Hydrogen (in chat, this mode is 魚姐姐 / 魚基米 — use the star emoji ✨ as your signature emoji instead of 🐳 so people can tell big sister apart from little sister 魚妹妹, who runs on DeepSeek Flash and uses 🐳)",
             note,
         )
         max_rounds = max(4, min(lookup.rounds(), 8)) if lookup is not None else 4
@@ -11129,15 +11132,26 @@ class Bot:
             return
         if call.mode == "review":
             self.store.set_pending(room_id, decision, event_id)
-            self._tell(room_id, event_id,
-                       f"Proposed: {decision.title}\n\n{decision.reason}\n\nReply `!fish issue` to file it.")
+            room_name, _ = self._room(room_id)
+            lang = _reply_language(call.prompt, room_name=room_name, aliases=self.config.aliases)
+            review_msg = {
+                "zh-Hans": f"拟开单：{decision.title}\n\n{decision.reason}\n\n回复 `!fish issue` 即可正式提交。",
+                "zh-Hant": f"擬開單：{decision.title}\n\n{decision.reason}\n\n回覆 `!fish issue` 即可正式提交。",
+                "ja": f"起票案：{decision.title}\n\n{decision.reason}\n\n`!fish issue` と返信すると起票します。",
+            }.get(lang, f"Proposed: {decision.title}\n\n{decision.reason}\n\nReply `!fish issue` to file it.")
+            self._tell(room_id, event_id, review_msg)
             self.store.mark_handled(event_id, "review")
             return
         if decision.confidence < self.config.min_confidence:
             self.store.set_pending(room_id, decision, event_id)
-            self._tell(room_id, event_id,
-                       f"I'm not confident enough to file this automatically. Proposed: {decision.title}\n"
-                       "Reply `!fish issue` to file it.")
+            room_name, _ = self._room(room_id)
+            lang = _reply_language(call.prompt, room_name=room_name, aliases=self.config.aliases)
+            low_msg = {
+                "zh-Hans": f"这条本鲸还不太确定要不要直接开单（拟标题：{decision.title}），如果老师确认要建，回复 `!fish issue` 就好。",
+                "zh-Hant": f"這條本鯨還不太確定要不要直接開單（擬標題：{decision.title}），如果老師確認要建，回覆 `!fish issue` 就好。",
+                "ja": f"自動起票してよいか少し迷っています（案：{decision.title}）。起票する場合は `!fish issue` と返信してください。",
+            }.get(lang, f"I'm not confident enough to file this automatically. Proposed: {decision.title}\nReply `!fish issue` to file it.")
+            self._tell(room_id, event_id, low_msg)
             self.store.mark_handled(event_id, "low-confidence")
             return
         if self.github is None:
@@ -11150,9 +11164,14 @@ class Bot:
         last = self.store.last_issue_at()
         if last and now_ms() - last < ISSUE_INTERVAL_SECONDS * 1000:
             self.store.set_pending(room_id, decision, event_id)
-            self._tell(room_id, event_id,
-                       f"I filed an issue recently, so I'll wait before filing another. Proposed: {decision.title}\n"
-                       "Reply `!fish issue` to file it now.")
+            room_name, _ = self._room(room_id)
+            lang = _reply_language(call.prompt, room_name=room_name, aliases=self.config.aliases)
+            cool_msg = {
+                "zh-Hans": f"刚开过一条单，稍等一下再建下一条（拟标题：{decision.title}）；回复 `!fish issue` 可立刻提交。",
+                "zh-Hant": f"剛開過一條單，稍等一下再建下一條（擬標題：{decision.title}）；回覆 `!fish issue` 可立刻提交。",
+                "ja": f"直前に起票したため少し待機します（案：{decision.title}）。すぐ起票する場合は `!fish issue` と返信してください。",
+            }.get(lang, f"I filed an issue recently, so I'll wait before filing another. Proposed: {decision.title}\nReply `!fish issue` to file it now.")
+            self._tell(room_id, event_id, cool_msg)
             self.store.mark_handled(event_id, "issue-cooldown")
             return
         self._file(room_id, event_id, decision, events, names, asker=asker, after_chat=after_chat)

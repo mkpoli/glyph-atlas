@@ -7899,3 +7899,20 @@ def test_persona_refers_to_sole_maintainer_as_dianxia():
     assert "殿下" in fish_bot.PERSONA_CORE and "殿下她們" in fish_bot.PERSONA_CORE
     assert fish_bot.PROMISED_NOTE_RE.search("這就記給殿下處理")
     assert fish_bot.PROMISED_NOTE_RE.search("这就转给殿下她们")
+
+
+def test_sister_emoji_strict_roadmap_discipline_and_localized_low_confidence(tmp_path):
+    # 1. Gemini (big sister) uses ✨, DeepSeek (little sister) uses 🐳, and strict Roadmap discipline is present.
+    assert "✨" in fish_bot.PERSONA_CORE and "🐳" in fish_bot.PERSONA_CORE
+    assert "Strict Roadmap & issue discipline" in fish_bot.PERSONA_CORE
+
+    # 2. Low-confidence issue notice in a Chinese room replies in Chinese instead of hardcoded English.
+    low_dec = decision(confidence=0.3, title="Keep roadmap version notes on version rows")
+    bot, matrix, store = make_bot(tmp_path, decision_value=low_dec, github=FakeGitHub())
+    store.set_room(ROOM, "中文", "")
+    store.add_event("$lc1", ROOM, "@alice:example", fish_bot.now_ms(), "肥鱼你应该调整一下roadmap的注明方式", "m.text", backfilled=False)
+    bot._answer(ROOM, "$lc1", fish_bot.Call(mode="auto", prompt="肥鱼你应该调整一下roadmap的注明方式"))
+    assert len(matrix.sent) == 1
+    body = matrix.sent[0][1]["body"]
+    assert "不太确定" in body and "!fish issue" in body
+    assert "I'm not confident" not in body
