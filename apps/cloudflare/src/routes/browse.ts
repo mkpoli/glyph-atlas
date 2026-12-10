@@ -178,11 +178,12 @@ export async function groupStats(env: Env, ctx: ExecutionContext, url: URL): Pro
   const key = new Request(`${url.origin}/atlas/groups/stats?s=2&v=${encodeURIComponent(`${pub}:${version}`)}`);
   const cached = await caches.default.match(key);
   if (cached) return cached.json();
+  const deltasRead = tallyDeltas(env, pub, through_gen, version);
   const [collected, corpus, unread, deltas, names] = await Promise.all([
-    collectedCounts(env, version),
-    corpusCounts(env, version),
+    collectedCounts(env, version, undefined, deltasRead),
+    corpusCounts(env, version, deltasRead),
     answer(env, pub, 'unread.json.gz').catch(() => null),
-    tallyDeltas(env, pub, through_gen, version),
+    deltasRead,
     codeNames(env),
   ]);
   const stateOf = new Map([...names].filter(([k]) => k.startsWith('state:')).map(([k, v]) => [Number(k.slice(6)), v]));
@@ -248,13 +249,18 @@ export async function groupStats(env: Env, ctx: ExecutionContext, url: URL): Pro
 // under the catalogue key. The browser asks each time, and by the tag of its copy is told that it still
 // stands. The tag is the rows' own, in the order of their labels, so the same counts have the same tag.
 export async function graphemeCounts(env: Env, ctx: ExecutionContext, url: URL): Promise<{ text: string; tag: string }> {
-  const [{ pub }, stamps] = await Promise.all([currentPointer(env), catalogueStamps(env)]), version = catalogueKey(stamps);
+  const [{ pub, through_gen }, stamps] = await Promise.all([currentPointer(env), catalogueStamps(env)]), version = catalogueKey(stamps);
   const span = keptFor(env, stamps, pub);
   const key = new Request(`${url.origin}/atlas/graphemes/counts?s=2&v=${encodeURIComponent(span ?? `${pub}:${version}`)}`);
   const cached = await caches.default.match(key);
   if (cached) return { text: await cached.text(), tag: cached.headers.get('etag')! };
-  const [collected, corpus, filed, claims] = await Promise.all([collectedCounts(env, version), corpusCounts(env, version), filedCounted(env, version),
-    filedClaimsKept(env, claimsKey(stamps))]);
+  const deltasRead = tallyDeltas(env, pub, through_gen, version);
+  const [collected, corpus, filed, claims] = await Promise.all([
+    collectedCounts(env, version, undefined, deltasRead),
+    corpusCounts(env, version, deltasRead),
+    filedCounted(env, version, deltasRead),
+    filedClaimsKept(env, claimsKey(stamps)),
+  ]);
   const place = (chars: Map<number, CharInfo>, char: number) => { const info = chars.get(char); return info ? { label: info.text, grapheme: info.grapheme } : null };
   const rows: Rows = new Map();
   const add = (at: Under | null, kind: number, n: number) => { if (at) addCrops(rows, at, kind, n) };
