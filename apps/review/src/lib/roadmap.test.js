@@ -208,6 +208,7 @@ describe('roadmap stats', () => {
       '說文通訓定聲',
       '廣金石韻府',
       '增廣金石韻府',
+      '奇字韻',
       '六書統',
       '六書正譌',
       '六書彙編',
@@ -804,5 +805,13 @@ describe('roadmap stats', () => {
         }
       }
     }
+  })
+
+  test('奇字韻 (Ming Yang Shen, #2085) is listed under dictionaries with NLC copy', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    const qiziyun = dicts.find(w => w.title === '奇字韻')
+    expect(qiziyun).toMatchObject({ by: '楊慎', volumes: '5卷', credit: '千千结' })
+    expect(qiziyun.editions).toHaveLength(1)
+    expect(qiziyun.editions[0]).toMatchObject({ holder: '中國國家圖書館', status: 'planned' })
   })
 })

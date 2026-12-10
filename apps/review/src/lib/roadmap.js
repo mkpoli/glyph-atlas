@@ -372,6 +372,8 @@ export const STAGES = [
       { edition: '五卷本（GJ2303956，版次待核）', holder: '', credit: '千千结', brief: '《廣金石韻府》五卷掃描本（GJ2303956；PDF掃描已上傳，待入庫並核對版次）。', sources: ['#2014 (千千结)', '#2052'], status: 'planned' }] },
     { title: '增廣金石韻府', by: '朱時望編、林尚葵廣輯、周亮工鑑定、張鳳藻增訂並篆刊', volumes: '不分卷（附玉篇字略1卷）', desc: '清咸豐間巴郡張鳳藻據《廣金石韻府》增訂篆刊之金石篆字韻書，附《玉篇字略》一卷。', sources: ['#2014 (千千结)'], credit: '千千结', editions: [
       { edition: '清咸豐七年（1857）巴郡張鳳藻理董軒刊本（理董軒增廣金石韻府，不分卷，附玉篇字略一卷）', holder: '', credit: '千千结', brief: '清咸豐七年巴郡張鳳藻理董軒刊本（PDF掃描已上傳，待入庫）。', sources: ['#2014 (千千结)'], status: 'planned' }] },
+    { title: '奇字韻', by: '楊慎', volumes: '5卷', desc: '明楊慎輯錄經史奇字異體，按四聲韻次編排，多收古文篆籀及字書異形。', sources: ['#2085 (千千结)'], credit: '千千结', editions: [
+      { edition: '國圖藏本（具體版次與索書號待核）', holder: NLC, credit: '千千结', brief: '中國國家圖書館藏本，待補目錄連結與書影。', sources: ['#2085 (千千结)'], status: 'planned' }] },
     { title: '六書故', by: '戴侗', volumes: '33卷', desc: '宋末元初戴侗撰，依九類（數、天文、地理、人、動物、植物、工事、雜、疑）重編《說文》並參引鐘鼎古文。', editions: [
       { edition: '六書故三十三卷刻本', holder: NLC, href: commons('NLC892-412004000220-141165 六書故 六書通釋 第1冊.pdf'), status: 'planned' }] },
     { title: '六書統', by: '楊桓', volumes: '20卷', desc: '元大德間楊桓撰，依六書分類統攝古文、大篆、小篆字形。', credit: '千千结', editions: [
