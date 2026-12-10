@@ -696,8 +696,9 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   const kept = listingKey ? await caches.default.match(listingKey) : undefined;
   if (kept) { timing.step('listing-hit'); return await kept.json(); }
   // The productions are read beside the counts; a count naming one the isolate does not hold reads them again.
-  const [{ cells, chars, meta }, held, known] = await Promise.all([collectedCounts(env, version, timing), codeNames(env),
+  const [{ pub, through_gen, cells, chars, meta }, held, known] = await Promise.all([collectedCounts(env, version, timing), codeNames(env),
     timing.beside('productions', productionKeys(env))]);
+  const publication = { pub, through_gen };
   const missingProductions = [...meta.productions].some(p => !known.has(p));
   const keys = missingProductions
     ? await timing.beside('productions-again', productionKeys(env, meta.productions)) : known;
@@ -766,13 +767,13 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   // may deal (named, not withheld) and, naming a grapheme, only its members'.
   const counted: Filter = { chars: members ? new Set(members.ids) : null, book: null, category: null,
     excludeCategory: review ? excludeCategory : null, styles: review ? styles : null, state: null, withheld, productions, named: review };
-  const facetsKey = review ? null : new Request(`${url.origin}/atlas/facets?s=2&production=${encodeURIComponent(production)}&withheld=${
+  const facetsKey = review ? null : new Request(`${url.origin}/atlas/facets?s=2&pub=${encodeURIComponent(pub)}&production=${encodeURIComponent(production)}&withheld=${
     withheld ? 'show' : 'hide'}&v=${encodeURIComponent(version)}`);
   const hit = facetsKey ? await caches.default.match(facetsKey) : undefined;
   const facets: { counts: Record<StateName, number>; categories: Category[]; documents: Book[] } = hit ? await hit.json()
     : await countFacets(env, { cells, chars, glyphs, own, counted, stateOf, review, claims: review ? [] : await claimsRead(),
-      books: review ? null : (await bookCounts(env)).books,
-      corpusBooks: review ? null : await corpusBookStateCounts(env, version),
+      books: review ? null : (await bookCounts(env, publication)).books,
+      corpusBooks: review ? null : await corpusBookStateCounts(env, version, publication),
       excludeGroup: review ? excludeGroup : null });
   timing.step(hit ? 'facets-hit' : 'facets');
   if (facetsKey && !hit) ctx.waitUntil(caches.default.put(facetsKey, Response.json(facets, { headers: { 'cache-control': `public, max-age=${FACETS_TTL}` } })));
