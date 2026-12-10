@@ -13,7 +13,7 @@ import { Problem } from '../busy';
 import { bookDatingQuery } from '../dating';
 import { FAVOURITES_HELD, FavouriteError, favouriteCountQuery, favouriteCrops, favouriteIds, favouriteIdsQuery, favouritePageQuery,
   setFavourite } from './favourites';
-import { decodeCursor, encodeCursor, history, historyQuery } from './history';
+import { decodeCursor, encodeCursor, history, historyQuery, manualHistoryQuery } from './history';
 import { finishForgetting } from '../accounts';
 import { updatePreferences } from '../preferences';
 import {
@@ -247,7 +247,8 @@ describe('the history', () => {
 
   it('keeps a cursor to its three numbers', () => {
     expect(decodeCursor(encodeCursor({ at: 5, src: 1, id: 9 }))).toEqual({ at: 5, src: 1, id: 9 });
-    for (const bad of ['not-base64!!', btoa('[1,2]'), btoa('[1,2,3]'), btoa('["1",0,3]'), btoa('["soon","cf:x"]')]) expect(() => decodeCursor(bad)).toThrow('Invalid cursor.');
+    expect(decodeCursor(encodeCursor({ at: 5, src: 2, id: 9 }))).toEqual({ at: 5, src: 2, id: 9 });
+    for (const bad of ['not-base64!!', btoa('[1,2]'), btoa('[1,3,3]'), btoa('["1",0,3]'), btoa('["soon","cf:x"]')]) expect(() => decodeCursor(bad)).toThrow('Invalid cursor.');
   });
 
   it('goes on from a page loaded before the cutover, from before its last row\'s time', async () => {
@@ -273,6 +274,35 @@ describe('the history', () => {
       UPDATE events SET reverses=20 WHERE id=21; UPDATE events SET reverses=6 WHERE id=22;`);
     const { items } = await history(env, new URLSearchParams({ user: 'u1', limit: '3' }), 'u1', tools);
     expect(items.map((i: Json) => [i.id, i.kind, i.undoes])).toEqual([['22', 'undo', '6'], ['6', 'review', null], ['5', 'review', null]]);
+  });
+
+  it('includes active manual page_crops interleaved in history, supports pagination/filters, and uses partial indexes', async () => {
+    const { env, atlas } = setup();
+    atlas.exec(`INSERT INTO page_crops(id,page_key,document_id,x,y,w,h,character,actor,user,active,revision,created_at,updated_at) VALUES
+      ('mc:1','jiyun-song:6','jiyun-song:1',10,10,40,40,'東',1,'u1',1,0,${ms(15)},${ms(15)}),
+      ('mc:2','jiyun-song:6','jiyun-song:1',60,10,40,40,'涷',1,'u1',1,0,${ms(16)},${ms(16)}),
+      ('mc:gone','jiyun-song:6','jiyun-song:1',110,10,40,40,'凍',1,'u1',0,1,${ms(17)},${ms(17)})`);
+
+    const page1 = await history(env, new URLSearchParams({ user: 'u1', limit: '2' }), 'u1', tools);
+    expect(page1.items.map((i: Json) => [i.id, i.kind, i.label, i.page])).toEqual([
+      ['mc:2', 'manual', '涷', 'jiyun-song:6'],
+      ['mc:1', 'manual', '東', 'jiyun-song:6'],
+    ]);
+    expect(page1.next).toBeTruthy();
+
+    const page2 = await history(env, new URLSearchParams({ user: 'u1', limit: '2', before: page1.next! }), 'u1', tools);
+    expect(page2.items[0].kind).not.toBe('manual');
+
+    const byLabel = await history(env, new URLSearchParams({ label: '東' }), 'u1', tools);
+    expect(byLabel.items.map((i: Json) => [i.id, i.kind])).toEqual([['mc:1', 'manual']]);
+
+    const allPlan = plan(atlas, manualHistoryQuery(null, null, null).sql, [10]).join(' | ');
+    expect(allPlan).toContain('USING INDEX page_crops_recent');
+    expect(allPlan).not.toContain('TEMP B-TREE');
+
+    const actorPlan = plan(atlas, manualHistoryQuery([1], null, null).sql, [1, 10]).join(' | ');
+    expect(actorPlan).toContain('USING INDEX page_crops_actor_recent');
+    expect(actorPlan).not.toContain('TEMP B-TREE');
   });
 });
 

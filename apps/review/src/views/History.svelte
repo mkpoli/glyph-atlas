@@ -64,6 +64,7 @@
   function decisionText(item) {
     if (item.kind === 'undo') return t('history.decision.undo')
     if (item.kind === 'passed') return t('history.decision.passed', { count: item.passed })
+    if (item.kind === 'manual') return t('pages.box.drawn')
     if (item.character) return withText('history.decision.wrongCharacter', 'character', { character: item.character })
     // A wrong-character review saved before characters were named on their own kept the typed text.
     if (item.issue === 'character' && item.text) return withText('history.decision.wrongCharacter', 'character', { character: item.text })
@@ -147,6 +148,14 @@
                   <span class="history-label">{@render label(item.label)}</span>
                   <span class="history-decision"><ScriptLine line={decisionText(item)} />{#if item.also && hasIssueTitle(item.also)} · {t(`issue.${item.also}.title`)}{/if}</span>
                 </div>
+              {:else if item.kind === 'manual' && item.page}
+                <a class="history-row manual" href={`${localize(`/pages/${encodeURIComponent(item.page)}`)}${item.target ? `?crop=${encodeURIComponent(item.target)}` : ''}`}>
+                  <span class="history-time">{when(item.at)}</span>
+                  {@render reviewer(item)}
+                  <span class="history-label">{@render label(item.label)}</span>
+                  <span class="history-decision"><ScriptLine line={decisionText(item)} /></span>
+                  <span class="history-year">{item.page}</span>
+                </a>
               {:else}
                 <button class="history-row" class:undo={item.kind === 'undo'} onclick={() => inspect(item.target)}
                         aria-label={t('history.row.inspect', { label: item.label ?? item.target })}>
@@ -224,6 +233,8 @@
   .history-row:hover { background: var(--surface-tile); }
   .history-row.undo .history-decision { color: var(--wrong); }
   .history-row.passed .history-decision { color: var(--muted); }
+  .history-row.manual { color: inherit; text-decoration: none; }
+  .history-row.manual .history-decision { color: var(--accent); }
   .history-year { margin-left: auto; flex: 0 0 auto; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
   .history-batch-labels { margin-left: 10px; color: var(--muted); display: inline-flex; flex-wrap: wrap; gap: 2px; }
   .history-batch-crop { border: 0; background: transparent; padding: 1px 4px; border-radius: 4px; color: inherit; font: inherit; }
