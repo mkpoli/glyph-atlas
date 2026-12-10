@@ -2,7 +2,7 @@
 // reviews since, and pages of crops read from index ranges in the order they show.
 import { cropOf, publicId } from './atlas3';
 import { answer, currentPointer } from './atlas3Answers';
-import { catalogueVersion } from './atlas3Stamps';
+import { claimsStampVersion } from './atlas3Stamps';
 import { keyHeads } from './ledger';
 
 type Json = any;
@@ -95,7 +95,7 @@ export type FiledAt = Filed & { head: string };
  *  files elsewhere (`away`), and the crops from outside it a claim files here (`here`). A claim files
  *  its crop under the family its grapheme heads now, or is filed under since a publication moved it. */
 export async function familyClaims(env: Env, grapheme: string, members: number[]): Promise<{ away: Filed[]; here: Filed[] }> {
-  return claimsAt(await filedClaimsKept(env, await catalogueVersion(env)), grapheme, members);
+  return claimsAt(await filedClaimsKept(env, await claimsStampVersion(env)), grapheme, members);
 }
 export function claimsAt<T extends FiledAt>(rows: T[], grapheme: string, members: number[]): { away: T[]; here: T[] } {
   const own = new Set(members);

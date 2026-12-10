@@ -357,6 +357,7 @@ function eventStatements(env: Env, actor: number, key: string, at: number, chang
 // changes' categories and boxes; a crop it does not name keeps both.
 function applyStatements(env: Env, key: string, at: number, kinds: number[], changes: CropChange[]): D1PreparedStatement[] {
   const list = JSON.stringify(changes.map(c => ({ crop: c.crop, category: c.category, box: c.box === undefined ? 0 : 1 })));
+  const drawn = changes.some(c => Boolean(c.label && drawnForm(c.label)) || Boolean(c.named && drawnForm(c.named))) ? 1 : 0;
   // ?1 the changes, ?2 the submission's key, ?3 the time.
   const mine = `e.submission=(SELECT id FROM submissions WHERE key=?2) AND e.at=?3 AND e.kind IN (${kinds.map(Number).join(',')})`;
   const cell = 'c.kind,coalesce(c.char,-1),coalesce(c.family,-1),c.book,coalesce(c.production,-1),coalesce(c.style,-1),c.state,c.quiz,coalesce((c.year-CASE WHEN c.year<0 THEN 9 ELSE 0 END)/10*10,-1)';
@@ -381,6 +382,15 @@ function applyStatements(env: Env, key: string, at: number, kinds: number[], cha
     // Every crop the write's events moved on is listed for the next publication.
     env.ATLAS.prepare(`INSERT INTO touched(crop,gen) SELECT e.crop,${GEN} FROM events e WHERE ${written} ${LISTED}`).bind(key, at),
     tally('', ''),
+    // Bump `claims_rev` only when a written event touches a crop with a `has_grapheme` claim (or adds a drawn form head),
+    // so ordinary reviews (~89% of events) leave `filedClaimsKept` cached.
+    ...(drawn
+      ? [env.ATLAS.prepare(`INSERT INTO site(key,value) VALUES('claims_rev','1')
+          ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1`)]
+      : [env.ATLAS.prepare(`INSERT INTO site(key,value)
+          SELECT 'claims_rev','1' FROM events e JOIN current_claims c INDEXED BY current_claim_crop
+            ON c.crop=e.crop AND c.predicate='has_grapheme' WHERE ${written} LIMIT 1
+          ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1`).bind(key, at)]),
   ];
 }
 
@@ -489,6 +499,10 @@ function styleStatements(env: Env, { crop, key, signature, actor, at, revision, 
             AND (SELECT p.actor FROM events p WHERE p.crop=?1 AND p.kind=${STYLE_KIND} AND p.revision<=?2 ORDER BY p.revision DESC LIMIT 1)=?3
             AND (SELECT p.style IS NOT NULL FROM events p WHERE p.crop=?1 AND p.kind=${STYLE_KIND} AND p.revision<=?2 ORDER BY p.revision DESC LIMIT 1)=1`)
           .bind(crop, revision, actor)]),
+    env.ATLAS.prepare(`INSERT INTO site(key,value)
+      SELECT 'claims_rev','1' FROM current_claims c INDEXED BY current_claim_crop
+      WHERE c.crop=?1 AND c.predicate='has_grapheme' LIMIT 1
+      ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1`).bind(crop),
   ];
 }
 
