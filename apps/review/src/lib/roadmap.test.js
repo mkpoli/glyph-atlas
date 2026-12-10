@@ -752,13 +752,19 @@ describe('roadmap stats', () => {
     const dicts = byStage('dictionaries')
     const calli = byStage('calligraphy')
 
-    // #2054: no redundant negation notes on 合類節用集, 和漢音釈書言字考節用集, 增修互注禮部韻略
+    // #2054: no redundant negation notes or scan-tech labels on 合類節用集, 和漢音釈書言字考節用集, 增修互注禮部韻略
     expect(dicts.find(w => w.title === '合類節用集')?.desc).not.toContain('別書')
     expect(dicts.find(w => w.title === '和漢音釈書言字考節用集')?.desc).not.toContain('別書')
+    expect(dicts.find(w => w.title === '和漢音釈書言字考節用集')?.editions[0].edition).not.toContain('スキャン')
     expect(dicts.find(w => w.title === '增修互注禮部韻略')?.editions[0].brief).not.toContain('不同版')
 
-    // #2056: 六藝之一錄
-    expect(dicts.find(w => w.title === '六藝之一錄')?.credit).toBe('Syzygy')
+    // #2056: 六藝之一錄 (子部)
+    expect(byStage('miscellanies').find(w => w.title === '六藝之一錄')?.credit).toBe('Syzygy')
+
+    // 龍龕手鏡: NLC 卷二汲古閣鈔補 note + NPM Song copy
+    const longkan = dicts.find(w => w.title === '龍龕手鏡')
+    expect(longkan?.editions.some(e => e.source === 'longkan-song' && e.edition.includes('汲古閣鈔補'))).toBe(true)
+    expect(longkan?.editions.some(e => e.holder === '國立故宮博物院')).toBe(true)
 
     // #2052: audit bibliography corrections & scholar feedback
     expect(dicts.find(w => w.title === '廣金石韻府')?.desc).toContain('1636')

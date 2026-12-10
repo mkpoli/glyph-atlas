@@ -62,10 +62,10 @@ export const STAGES = [
     { title: '古本節用集（乾本）', lang: 'ja', desc: '室町末期成立のいろは引国語辞書群のうち、乾坤門から始まる乾本系諸本。近世節用集の祖となった。', credit: '小隹', editions: [
       { edition: '易林本（慶長二年・1597刊，日本古典全集複製，1929）', holder: NDL, href: ndl(1112421), brief: '乾本系の代表版本。慶長二年易林跋刊本の複製で、近世節用集の祖となった（148コマ）。', status: 'planned' }] },
     { title: '合類節用集', by: '若耶三胤子', lang: 'ja', volumes: '8巻（10冊）', desc: '江戸前期・延宝八年（1680）刊の増補節用集。', sources: ['#2026 (玄晖allen)', '#2054 (玄晖allen)'], credit: '玄晖allen', editions: [
-      { edition: '延宝八年（1680）村上勘兵衛刊本（巻之一〜八，十冊，524コマ，DIG-RKIL-10051）', holder: '立教大学池袋図書館', href: 'https://kokusho.nijl.ac.jp/biblio/300070548', aliases: ['https://kokusho.nijl.ac.jp/biblio/300070548/1', 'https://kokusho.nijl.ac.jp/biblio/300070548/manifest'], credit: '玄晖allen', brief: '国書データベース公開（biblio 300070548，524コマ，若耶三胤子撰・村上勘兵衛刊）。', sources: ['#2026 (玄晖allen)'], status: 'planned' }] },
+      { edition: '延宝八年（1680）村上勘兵衛刊本（巻之一〜八，十冊，DIG-RKIL-10051）', holder: '立教大学池袋図書館', href: 'https://kokusho.nijl.ac.jp/biblio/300070548', aliases: ['https://kokusho.nijl.ac.jp/biblio/300070548/1', 'https://kokusho.nijl.ac.jp/biblio/300070548/manifest'], credit: '玄晖allen', brief: '国書データベース公開（biblio 300070548，若耶三胤子撰・村上勘兵衛刊）。', sources: ['#2026 (玄晖allen)', '#2054 (玄晖allen)'], status: 'planned' }] },
     { title: '和漢音釈書言字考節用集', by: '槙島昭武', lang: 'ja', volumes: '10巻', desc: '江戸中期・槙島昭武編の増補節用集（別名『合類大節用集』）。近世漢字字体と和訓を豊富に収める。', sources: ['#2025 (玄晖allen)', '#2054 (玄晖allen)'], credit: '小隹', editions: [
-      { edition: '享保二年（1717）刊本（彩色スキャン，請求番号 208-0007）', holder: NAJ, href: naj(1226569), credit: '玄晖allen', brief: '内閣文庫蔵享保二年刊本彩色スキャン（請求番号 208-0007，版心・蔵書印・書入を保持；立教大蔵531コマ本と同版）。', sources: ['#2025 (玄晖allen)'], status: 'planned' },
-      { edition: '享保二年（1717）本（合類大節用集，黑白スキャン，531コマ）', holder: '立教大学池袋図書館', href: 'https://kokusho.nijl.ac.jp/biblio/100296176', aliases: ['https://kokusho.nijl.ac.jp/biblio/100296176/manifest'], credit: '小隹', brief: '国書データベース公開（biblio 100296176，531コマ黑白スキャン；内閣文庫208-0007と同版）。', status: 'planned' }] },
+      { edition: '享保二年（1717）刊本（請求番号 208-0007）', holder: NAJ, href: naj(1226569), credit: '玄晖allen', brief: '内閣文庫蔵享保二年刊本（請求番号 208-0007）。', sources: ['#2025 (玄晖allen)', '#2054 (玄晖allen)'], status: 'planned' },
+      { edition: '享保二年（1717）刊本（合類大節用集）', holder: '立教大学池袋図書館', href: 'https://kokusho.nijl.ac.jp/biblio/100296176', aliases: ['https://kokusho.nijl.ac.jp/biblio/100296176/manifest'], credit: '小隹', brief: '国書データベース公開（biblio 100296176）。', sources: ['#2054 (玄晖allen)'], status: 'planned' }] },
     { title: '色葉字類抄', by: '橘忠兼', lang: 'ja', volumes: '3巻', desc: '平安時代末期に橘忠兼が編纂したいろは引・意義分類併用の古辞書。前田本・黒川本などの三巻本系統を伝える。', sources: ['#1961 (玄晖allen)'], credit: '玄晖allen', editions: [
       { edition: '前田本（尊経閣叢刊，三巻本存上下二冊・缺中巻）', holder: NDL, href: ndl(1885583), aliases: [ndl(1885605)], credit: '玄晖allen', brief: '三巻本系統代表写本、現存上下二冊（缺中巻；上 pid/1885583・下 pid/1885605）。', sources: ['#1961 (玄晖allen)'], status: 'planned' },
       { edition: '黒川本（日本古典全集，全三冊）', holder: NDL, href: ndl(3438233), aliases: [ndl(3438234), ndl(3438235)], credit: '玄晖allen', brief: '三巻本系統の完本（一〜三 pid/3438233–3438235）。', sources: ['#1961 (玄晖allen)'], status: 'planned' }] },
@@ -83,7 +83,8 @@ export const STAGES = [
     { title: '龍龕手鏡', by: '釋行均', volumes: '4卷', desc: '遼統和十五年（997）成書的佛經音義字書，按部首與四聲排列，廣收俗體與異體字。', credit: '千千结', editions: [
       { edition: '高麗本 冊一／卷一（京城帝國大學法文學部影印，1928）', holder: NDL, href: ndl(1194507), source: 'longkan-goryeo', credit: '玄晖allen', brief: '高麗刻本保留原題《龍龕手鏡》，1928年影印卷一，保留大量遼代俗字形。', sources: ['#2052'], status: 'published' },
       { edition: '高麗本 冊二／卷三・四（京城帝國大學法文學部影印，1929）', holder: NDL, href: ndl(1194520), source: 'longkan-goryeo', credit: '玄晖allen', brief: '京城帝國大學法文學部1929年影印高麗本卷三、四。', sources: ['#2052'], status: 'published' },
-      { edition: '宋刻本（中華再造善本影印）', holder: NLC, href: commons('ZHSY000072 龍龕手鑑四卷 (遼)釋行均 撰 宋刻本.pdf'), source: 'longkan-song', brief: '避宋太祖祖父趙敬諱改題《龍龕手鑑》，為現存最早宋刻本之一。', status: 'published' },
+      { edition: '宋刻本（中華再造善本影印，卷二為清汲古閣鈔補）', holder: NLC, href: commons('ZHSY000072 龍龕手鑑四卷 (遼)釋行均 撰 宋刻本.pdf'), source: 'longkan-song', brief: '避宋太祖祖父趙敬諱改題《龍龕手鑑》；國圖藏本（NLC 00354）卷二為清汲古閣鈔補。', sources: ['#2051', '#2052 (玄晖allen)'], status: 'published' },
+      { edition: '宋刊本（臺北故宮藏）', holder: NPM, credit: '玄晖allen', brief: '臺北故宮博物院藏宋刊本。', sources: ['#2052 (玄晖allen)'], status: 'planned' },
       { edition: '宋本（日本古典全集刊行會影印，1934）', holder: NDL, href: ndl(1126592), source: 'longkan-koten', status: 'published' },
       { edition: '朝鮮刻本（三冊）', holder: NLK, href: commons('CNTS-00047969657_1_(新修)龍龕手鑑.pdf'), source: 'longkan-nlk', status: 'published' },
       { edition: '彩繪舊抄本（四卷）', holder: '上海圖書館', href: commons('Shanghai_龍龕手鑑四卷.pdf'), source: 'longkan-shanghai', status: 'published' }] },
@@ -390,7 +391,6 @@ export const STAGES = [
       { edition: '明萬曆三十三年（1605）序刊本（二十卷，請求番号 278-0191，八冊）', holder: NAJ, href: commons('NAJDA-278-0191 六書賦音義1.pdf'), aliases: Array.from({ length: 7 }, (_, i) => commons(`NAJDA-278-0191 六書賦音義${i + 2}.pdf`)), credit: '千千结', brief: '內閣文庫藏全八冊（Wikimedia Commons 1–8冊完備）。', status: 'planned' }] },
     { title: '六書本義', by: '趙撝謙', volumes: '12卷（首1卷，附童蒙習句1卷）', desc: '明洪武間趙撝謙撰六書專書，析論象形、指事、會意、諧聲、轉注、假借源流。', sources: ['#1964 (玄晖allen)'], credit: '玄晖allen', editions: [
       { edition: '明萬曆間見過齋刻本（請求番号 経049-0004，與《俗書刊誤》合刻，六冊）', holder: NAJ, href: naj(1071998), credit: '玄晖allen', brief: '內閣文庫藏見過齋刻本，與焦竑《俗書刊誤》合刻。', sources: ['#1964 (玄晖allen)'], status: 'planned' }] },
-    { title: '六藝之一錄', by: '倪濤', volumes: '406卷（續編12卷）', desc: '清康熙間倪濤輯錄歷代文字、音韻、書學典籍之大型彙編，保存多部明代小學文獻，具體底本待核。', sources: ['#2056 (Syzygy)'], credit: 'Syzygy', editions: [] },
     { title: '洪武正韻', by: '樂韶鳳等', volumes: '16卷', desc: '明洪武八年（1375）奉勅編纂的官修韻書，定本76韻，另有早期80韻本存世。', editions: [
       { edition: '欽定四庫全書本（清乾隆間寫本影印）', holder: '', href: commons('洪武正韻卷一.pdf'), source: 'hongwu-zhengyun-commons', brief: '七十六韻定本系統。', status: 'published' },
       { edition: '八十韻本 明初刊本（十六卷，卷四至六配明抄本，索書號16636）', holder: NLC, credit: '玄晖allen', brief: '明初八十韻本孤罕見證，卷四至六配明抄本。', sources: ['#1834 (玄晖allen)'], status: 'underway' }] },
@@ -632,6 +632,7 @@ export const STAGES = [
   { key: 'miscellanies', works: [
     { title: '雅余', volumes: '8卷', desc: '明萬曆間滋蘭館刊行之雜記文集，保留明代書坊刻工字體特徵。', credit: '宇宙微光', editions: [
       { edition: '明萬曆二十五年（1597）滋蘭館刊本（八卷）', holder: NAJ, href: naj(1078963), source: 'yayu-zilanguan', status: 'published' }] },
+    { title: '六藝之一錄', by: '倪濤', volumes: '406卷（續編12卷）', desc: '清康熙間倪濤輯錄歷代文字、音韻、書學典籍之大型彙編（《四庫總目》子部藝術類），保存多部明代小學文獻，具體底本待核。', sources: ['#2056 (Syzygy)'], credit: 'Syzygy', editions: [] },
     { title: '八譜', by: '海上随鷗', lang: 'ja', volumes: '6冊', desc: '江戸後期・海上随鷗の写本資料。多数の新造字・奇字を収める。', credit: 'MethylOrange', editions: [
       { edition: '写本（六冊，国書データベース 300083291）', holder: '静嘉堂文庫', href: 'https://kokusho.nijl.ac.jp/biblio/300083291/1?ln=ja', status: 'planned' }] },
     { title: '解観左券', by: '海上随鷗', lang: 'ja', volumes: '1冊（38頁）', desc: '江戸後期・海上随鷗の写本。『八譜』と関連し多数の新造字・異体字を含む。', sources: ['#1603 (MethylOrange, 玄晖allen)', '#2052'], credit: 'MethylOrange', editions: [
