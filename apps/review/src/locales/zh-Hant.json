@@ -608,6 +608,7 @@
   "explore.works.find": "查找文獻…",
   "explore.works.label": "文獻",
   "explore.works.next": "下一卷",
+  "explore.works.nextUnfinished": "下一未完成卷",
   "explore.works.none": "沒有相符的文獻。",
   "explore.works.order": "排序",
   "explore.works.order.count": "裁切數",

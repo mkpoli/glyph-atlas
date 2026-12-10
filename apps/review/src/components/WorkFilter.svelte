@@ -59,6 +59,7 @@
   const corpusHasValue = corpus => Boolean(value) && corpus.books.some(bookHasValue)
   const genreHasValue = genre => Boolean(value) && genre.books.some(bookHasValue)
   const around = $derived(hierarchy && value ? hierarchy.neighbourVolumes(allGenres, value) : { prev: null, next: null })
+  const nextUnfinished = $derived(hierarchy && value ? hierarchy.nextUnfinishedVolume(allGenres, value) : null)
   const rawProgress = item => {
     if (!item) return { reviewed: 0, left: 0 }
     if (hierarchy) return hierarchy.workProgress(item)
@@ -176,6 +177,9 @@
     <span class="work-step">
       <button type="button" aria-label={t('explore.works.previous')} title={around.prev ? `${t('explore.works.previous')}: ${around.prev.title ?? around.prev.id}` : t('explore.works.previous')} disabled={!around.prev} onclick={() => step(around.prev)}>‹</button>
       <button type="button" aria-label={t('explore.works.next')} title={around.next ? `${t('explore.works.next')}: ${around.next.title ?? around.next.id}` : t('explore.works.next')} disabled={!around.next} onclick={() => step(around.next)}>›</button>
+      {#if chosenProgress || nextUnfinished}
+        <button type="button" class="work-step-unfinished" aria-label={t('explore.works.nextUnfinished')} title={nextUnfinished ? `${t('explore.works.nextUnfinished')}: ${nextUnfinished.title ?? nextUnfinished.id}` : t('explore.works.nextUnfinished')} disabled={!nextUnfinished} onclick={() => step(nextUnfinished)}>»</button>
+      {/if}
     </span>
   {/if}
   {#if open}
@@ -329,8 +333,10 @@
   .work-control:has(.work-step){display:flex;align-items:center;gap:8px}
   .work-control:has(.work-step) .work-toggle{min-width:0;flex:0 1 auto}
   .work-step{display:inline-flex;flex:none}
-  .work-step button{display:grid;place-items:center;min-inline-size:28px;min-block-size:28px;padding:0;border:1px solid var(--line-strong);border-radius:6px 0 0 6px;background:var(--surface);font-size:16px;line-height:1;color:var(--ink)}
-  .work-step button+button{border-radius:0 6px 6px 0;margin-left:-1px}
+  .work-step button{display:grid;place-items:center;min-inline-size:28px;min-block-size:28px;padding:0;border:1px solid var(--line-strong);border-radius:0;background:var(--surface);font-size:16px;line-height:1;color:var(--ink)}
+  .work-step button:first-child{border-radius:6px 0 0 6px}
+  .work-step button:last-child{border-radius:0 6px 6px 0}
+  .work-step button+button{margin-left:-1px}
   .work-step button:hover:not(:disabled){position:relative;z-index:1;border-color:var(--accent);background:var(--accent-light);color:var(--accent)}
   .work-step button:disabled{opacity:.38;border-color:var(--line);background:var(--surface-disabled);color:var(--muted);cursor:default}
   .work-done{flex:none;font-style:normal;font-size:11px;font-weight:700;line-height:1;color:light-dark(#2e6b4c,#82cda3)}

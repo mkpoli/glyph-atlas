@@ -605,6 +605,7 @@
   "explore.works.find": "資料 檢索…",
   "explore.works.label": "資料",
   "explore.works.next": "다음 卷",
+  "explore.works.nextUnfinished": "다음 未完了 卷",
   "explore.works.none": "一致하는 資料가 없습니다.",
   "explore.works.order": "順序",
   "explore.works.order.count": "크롭 數",
