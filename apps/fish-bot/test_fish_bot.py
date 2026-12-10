@@ -7893,3 +7893,9 @@ def test_submit_roadmap_iiif_forwards_title_and_edition_for_existing_work(tmp_pa
             "edition": "北宋拓皇甫明公碑",
         },
     )
+
+
+def test_persona_refers_to_sole_maintainer_as_dianxia():
+    assert "殿下" in fish_bot.PERSONA_CORE and "殿下她們" in fish_bot.PERSONA_CORE
+    assert fish_bot.PROMISED_NOTE_RE.search("這就記給殿下處理")
+    assert fish_bot.PROMISED_NOTE_RE.search("这就转给殿下她们")
