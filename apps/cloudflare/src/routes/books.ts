@@ -20,6 +20,7 @@ type DateRow = { book: number; axis: 'witness' | 'composed' } & Json;
 /** A book as the list and the page view show it. A field the publication does not hold is null. */
 export function bookItem(row: BookRow, pageCount: number, boxCount: number, dating: Json, hasPages = true): Json {
   return { id: row.key, title: row.title, shelfmark: null, genre: [], production: null,
+    style: null, styles: [],
     holder: null, attribution: null, licence: null, rights_url: null,
     dating, cover_url: null, page_count: pageCount, box_count: boxCount, has_pages: hasPages };
 }
