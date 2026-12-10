@@ -311,7 +311,7 @@ describe('roadmap stats', () => {
     const jeonun = dicts.find(w => w.title === '全韻玉篇')
     expect(jeonun.editions.some(e => e.edition.includes('楊紹和舊藏') && e.credit === 'Syzygy')).toBe(true)
     expect(jeonun.editions.some(e => e.edition.includes('己卯新刊春坊藏板'))).toBe(true)
-    expect(jeonun.editions.some(e => e.edition === '乙巳新刊完山藏板')).toBe(true)
+    expect(jeonun.editions.some(e => e.edition.includes('乙巳新刊完山藏板'))).toBe(true)
 
     const xiangjiao = dicts.find(w => w.title === '重刊詳校篇海')
     expect(xiangjiao.credit).toBe('Syzygy')
@@ -757,5 +757,43 @@ describe('roadmap stats', () => {
     expect(byStage('technical').some(w => w.title === '飲膳正要')).toBe(true)
     expect(byStage('histories').some(w => w.title === '御製大誥')).toBe(true)
     expect(byStage('gazetteers').some(w => w.title === '震澤編')).toBe(true)
+  })
+
+  test('2026-12-10 evening roadmap batch (#2041–#2044, #2047, #2052, #2054, #2056) is present', () => {
+    const byStage = key => STAGES.find(s => s.key === key).works
+    const dicts = byStage('dictionaries')
+    const calli = byStage('calligraphy')
+
+    // #2054: no redundant negation notes or scan-tech labels on 合類節用集, 和漢音釈書言字考節用集, 增修互注禮部韻略
+    expect(dicts.find(w => w.title === '合類節用集')?.desc).not.toContain('別書')
+    expect(dicts.find(w => w.title === '和漢音釈書言字考節用集')?.desc).not.toContain('別書')
+    expect(dicts.find(w => w.title === '和漢音釈書言字考節用集')?.editions[0].edition).not.toContain('スキャン')
+    expect(dicts.find(w => w.title === '增修互注禮部韻略')?.editions[0].brief).not.toContain('不同版')
+
+    // #2056: 六藝之一錄 (子部)
+    expect(byStage('miscellanies').find(w => w.title === '六藝之一錄')?.credit).toBe('Syzygy')
+
+    // 龍龕手鏡: NLC 卷二汲古閣鈔補 note + NPM Song copy
+    const longkan = dicts.find(w => w.title === '龍龕手鏡')
+    expect(longkan?.editions.some(e => e.source === 'longkan-song' && e.edition.includes('汲古閣鈔補'))).toBe(true)
+    expect(longkan?.editions.some(e => e.holder === '國立故宮博物院')).toBe(true)
+
+    // #2052: audit bibliography corrections & scholar feedback
+    expect(dicts.find(w => w.title === '廣金石韻府')?.desc).toContain('1636')
+    expect(dicts.find(w => w.title === '廣續方言')?.editions[0].edition).toContain('木活字本')
+    expect(dicts.find(w => w.title === '四分律音義')?.credit).toBeUndefined()
+    expect(dicts.find(w => w.title === '龍龕手鏡')?.editions.some(e => e.href === 'https://dl.ndl.go.jp/pid/1194520')).toBe(true)
+    expect(byStage('miscellanies').find(w => w.title === '解観左券')?.editions[0].holder).toBe('国際日本文化研究センター（宗田文庫）')
+    expect(byStage('collections').find(w => w.title === '李太白文集')?.editions[0].edition).toContain('A01021')
+
+    // #2041–#2044, #2047: calligraphy stele updates
+    expect(calli.find(w => w.title === '皇甫誕碑')?.editions).toHaveLength(3)
+    expect(calli.find(w => w.title === '九成宮醴泉銘')?.editions.some(e => e.edition.includes('NDL1145008'))).toBe(true)
+    expect(calli.find(w => w.title === '九成宮醴泉銘')?.editions.some(e => e.edition.includes('1656') && e.edition.includes('參考'))).toBe(true)
+    expect(calli.find(w => w.title === '化度寺碑')?.editions.some(e => e.edition.includes('4510'))).toBe(true)
+    expect(calli.find(w => w.title === '化度寺碑')?.editions.some(e => e.edition.includes('5791'))).toBe(true)
+    expect(calli.find(w => w.title === '張猛龍碑')?.editions).toHaveLength(2)
+    expect(calli.find(w => w.title === '屏風土代')?.editions[0].holder).toBe('皇居三の丸尚蔵館')
+    expect(calli.find(w => w.title === '離洛帖')?.editions[0].holder).toBe('畠山記念館')
   })
 })
