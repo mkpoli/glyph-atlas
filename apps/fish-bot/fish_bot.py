@@ -11299,9 +11299,7 @@ class Bot:
         body = issue_body(decision, room_id, room_name, events, names, today, bot_user_id=self.user_id)
         target_repo = self._target_repo(decision)
         try:
-            issue = (self.github.create_issue(decision.title, body, decision.labels, repo=target_repo)
-                     if target_repo != self.github.repo
-                     else self.github.create_issue(decision.title, body, decision.labels))
+            target_repo, issue = self._create_issue_with_fallback(decision, body, target_repo)
         finally:
             # Also when the answer is lost: the issue may exist, and the next reading must see it.
             self.github._issues = []
@@ -11534,6 +11532,28 @@ class Bot:
         allowed = set(self.config.issue_repos or (self.github.repo,))
         return decision.repo if decision.repo in allowed else self.github.repo
 
+    def _create_issue_with_fallback(
+        self, decision: Decision, body: str, target_repo: str
+    ) -> tuple[str, IssueRef]:
+        """Create an issue on target_repo; if a cross-repo PAT lacks write scope (HTTP 403),
+        fall back to the default repo with the intended repository noted so the issue is not lost."""
+        assert self.github is not None
+        if target_repo == self.github.repo:
+            return target_repo, self.github.create_issue(decision.title, body, decision.labels)
+        try:
+            return target_repo, self.github.create_issue(decision.title, body, decision.labels, repo=target_repo)
+        except GitHubError as error:
+            if "answered 403" not in str(error):
+                raise
+            short = target_repo.split("/", 1)[-1]
+            log.warning(
+                "GitHub token lacks write access to %s (%s); falling back to %s",
+                target_repo, error, self.github.repo,
+            )
+            fb_title = decision.title if decision.title.startswith(f"[{short}]") else f"[{short}] {decision.title}"
+            fb_body = f"> Target repository: `{target_repo}` (token lacks write access there)\n\n{body}"
+            return self.github.repo, self.github.create_issue(fb_title[:MAX_TITLE], fb_body[:MAX_BODY], decision.labels)
+
     def _file(self, room_id: str, event_id: str, decision: Decision,
               events: list[sqlite3.Row], names: dict[str, str], *, day: str | None = None,
               asker: str | None = None, after_chat: bool = False) -> None:
@@ -11563,9 +11583,7 @@ class Bot:
                           bot_user_id=self.user_id)
         assert self.github is not None
         target_repo = self._target_repo(decision)
-        issue = (self.github.create_issue(decision.title, body, decision.labels, repo=target_repo)
-                 if target_repo != self.github.repo
-                 else self.github.create_issue(decision.title, body, decision.labels))
+        target_repo, issue = self._create_issue_with_fallback(decision, body, target_repo)
         self.github._issues = []
         self.store.add_issue(target_repo, issue.number, issue.title, issue.url, room_id, event_id)
         self.store.clear_pending(room_id)
