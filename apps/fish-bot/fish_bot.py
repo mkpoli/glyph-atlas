@@ -7241,11 +7241,14 @@ class Lookup:
             tools.append(_tool(
                 "codex_vision",
                 "Delegate a hard visual analysis task (damaged/cursive/blurry glyphs, difficult paleography or "
-                "manuscript reading, stroke/IDS decomposition, comparing 1–4 scans) to the Codex subscription model.",
+                "manuscript reading, scanned PDF pages with no text layer, stroke/IDS decomposition, comparing 1–4 scans) "
+                "to the Codex subscription model.",
                 {
                     "sources": {"type": "array", "items": {"type": "string"},
-                                "description": "1 to 4 image sources: mxc:// URIs from this room or public https:// image URLs."},
+                                "description": "1 to 4 image or scanned-PDF sources: mxc:// URIs from this room or public https:// URLs."},
                     "question": {"type": "string", "description": "Precise visual question or analysis prompt."},
+                    "pages": {"type": "string",
+                              "description": "Optional PDF page range (e.g. '1-3' or '5', up to 4 pages) when a source is a scanned PDF."},
                     "effort": {"type": "string", "enum": ["medium", "high", "xhigh"],
                                "description": "Reasoning effort (default: high; use xhigh for very hard paleography)."},
                 },
@@ -7680,6 +7683,7 @@ class Lookup:
                 sources,
                 text("question", limit=4000),
                 effort=text("effort", limit=16, required=False).lower() or self.codex_vision_effort,
+                pages=text("pages", limit=40, required=False) or "",
             )
         if name == "han2ids_read":
             raw_k = args.get("top_k")
@@ -7930,7 +7934,11 @@ class Lookup:
                     out["matches"] = matches
                     if not matches and not any(p.strip() for p in all_pages):
                         out["scanned"] = True
-                        out["note"] = "This PDF has no embedded text layer (scanned images); use render_page to inspect a page."
+                        out["note"] = (
+                            "This PDF has no embedded text layer (scanned images); call "
+                            "codex_vision(sources=[source], pages='1-3', question=...) to read scanned pages, "
+                            "or read_pdf(render_page=N) to post a page image to chat."
+                        )
             else:
                 start, end = _parse_page_range(pages, page_count)
                 out["range"] = f"{start}-{end}" if start != end else str(start)
@@ -7949,7 +7957,11 @@ class Lookup:
                     out["cut"] = len(extracted) > MAX_TOOL_RESULT - 600
                     if not extracted:
                         out["scanned"] = True
-                        out["note"] = "No text extracted on these pages (likely scanned images); call read_pdf with render_page to view a page."
+                        out["note"] = (
+                            "No text extracted on these pages (likely scanned images); call "
+                            "codex_vision(sources=[source], pages='1-3', question=...) to read scanned pages, "
+                            "or read_pdf(render_page=N) to post a page image to chat."
+                        )
 
             if render_page is not None and shutil.which("pdftoppm"):
                 target_p = max(1, min(page_count or render_page, render_page))
@@ -8447,8 +8459,9 @@ class Lookup:
             or self._resolve_codex_vision_bin()
         )
 
-    def _codex_vision(self, sources: list[str], question: str, *, effort: str = "high") -> dict[str, Any]:
-        """Analyze 1–4 images with the Codex subscription (via HTTP bridge or local `codex exec`)."""
+    def _codex_vision(self, sources: list[str], question: str, *, effort: str = "high",
+                      pages: str = "") -> dict[str, Any]:
+        """Analyze 1–4 images (or up to 4 rendered pages of a scanned PDF) with the Codex subscription."""
         endpoint = self.codex_vision_url or os.environ.get("CODEX_VISION_URL", "").strip()
         codex_bin = self._resolve_codex_vision_bin()
         if not endpoint and not codex_bin:
@@ -8456,31 +8469,85 @@ class Lookup:
         if effort not in ("low", "medium", "high", "xhigh"):
             effort = self.codex_vision_effort or "high"
         max_img_bytes = 15 * 1024 * 1024
+        max_pdf_bytes = 120 * 1024 * 1024
         images: list[tuple[bytes, str]] = []
         for src in sources[:4]:
+            if len(images) >= 4:
+                break
+            is_m_file = False
+            # A PDF read_pdf fetched recently, with any landing page already followed to the file itself.
+            fetched = getattr(self, "_pdf_cache", {}).get(src)
             if src.startswith("mxc://"):
-                if not self.here or not (
-                    self.store.room_has_media(self.here, src, msgtype="m.image")
-                    or self.store.room_has_media(self.here, src, msgtype="m.file")
-                ):
+                has_img = bool(self.here and self.store.room_has_media(self.here, src, msgtype="m.image"))
+                has_file = bool(self.here and self.store.room_has_media(self.here, src, msgtype="m.file"))
+                if not (has_img or has_file):
                     raise ValueError(f"media {src} was not posted in this room")
+                is_m_file = has_file and not has_img
                 if self.matrix is None:
                     raise ModelError("Matrix media download is not available in this turn")
-                blob = self._download_mxc(src, limit=max_img_bytes, allow_thumbnail=True)
+                if fetched is not None:
+                    blob = fetched[2]
+                else:
+                    blob = self._download_mxc(
+                        src,
+                        limit=max_pdf_bytes if is_m_file else max_img_bytes,
+                        allow_thumbnail=not is_m_file,
+                    )
+                    if is_m_file and not blob.startswith(b"%PDF") and len(blob) > max_img_bytes:
+                        # An oversized image posted as a file still has a thumbnail to read.
+                        blob = self._download_mxc(src, limit=max_img_bytes, allow_thumbnail=True)
+            elif fetched is not None:
+                blob = fetched[2]
             elif src.startswith(("http://", "https://")):
-                resolved = _encode_url(src)
+                resolved = _encode_url(_resolve_pdf_url(src))
                 _assert_public_url(resolved)
                 opener = urllib.request.build_opener(_PublicRedirectHandler)
                 req = urllib.request.Request(resolved, headers={"User-Agent": USER_AGENT})
                 try:
-                    with opener.open(req, timeout=20.0) as resp:
+                    with opener.open(req, timeout=25.0) as resp:
                         blob = resp.read(max_img_bytes + 1)
+                        if blob.startswith(b"%PDF") and len(blob) > max_img_bytes:
+                            blob += resp.read(max_pdf_bytes + 1 - len(blob))
                 except urllib.error.HTTPError as err:
                     raise ModelError(f"{resolved} answered {err.code}") from None
                 except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as err:
                     raise ModelError(f"could not download image: {err}") from None
             else:
                 raise ValueError("each source must be an mxc:// URI from this room or an http(s):// URL")
+            if blob.startswith(b"%PDF"):
+                if len(blob) > max_pdf_bytes:
+                    raise ModelError("PDF exceeds 120 MB limit")
+                if not shutil.which("pdftoppm"):
+                    raise ModelError("pdftoppm is not available on this host to render PDF pages")
+                with tempfile.TemporaryDirectory(prefix="fish-codex-pdf-") as tmp_dir:
+                    pdf_path = Path(tmp_dir) / "doc.pdf"
+                    pdf_path.write_bytes(blob)
+                    page_count = 0
+                    if shutil.which("pdfinfo"):
+                        with contextlib.suppress(subprocess.TimeoutExpired, OSError):
+                            info = subprocess.run(["pdfinfo", str(pdf_path)], capture_output=True, text=True, timeout=15, check=False)
+                            for line in info.stdout.splitlines():
+                                if line.startswith("Pages:"):
+                                    with contextlib.suppress(ValueError):
+                                        page_count = int(line.split(":", 1)[1].strip())
+                    start, end = _parse_page_range(pages or "1", page_count)
+                    remaining = 4 - len(images)
+                    end = min(end, start + remaining - 1)
+                    for pnum in range(start, end + 1):
+                        png_prefix = Path(tmp_dir) / f"page-{pnum}"
+                        try:
+                            subprocess.run(
+                                ["pdftoppm", "-png", "-r", "120", "-scale-to", "1800",
+                                 "-f", str(pnum), "-l", str(pnum), "-singlefile", str(pdf_path), str(png_prefix)],
+                                capture_output=True, timeout=35, check=False,
+                            )
+                        except (subprocess.TimeoutExpired, OSError):
+                            raise ModelError(f"rendering PDF page {pnum} timed out") from None
+                        png_file = Path(f"{png_prefix}.png")
+                        if not png_file.is_file():
+                            raise ModelError(f"could not render PDF page {pnum}")
+                        images.append((png_file.read_bytes(), "image/png"))
+                continue
             if not blob or len(blob) > max_img_bytes:
                 raise ModelError("image is empty or exceeds 15 MB limit")
             mime = (

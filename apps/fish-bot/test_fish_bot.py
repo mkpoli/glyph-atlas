@@ -7326,6 +7326,181 @@ def test_mxc_read_pdf_and_read_file_pass_full_size_limit_without_thumbnail_fallb
         client.download(pdf_mxc, limit=1024 * 1024, allow_thumbnail=False)
 
 
+def test_codex_vision_renders_scanned_pdf_pages_for_visual_reading(tmp_path, monkeypatch):
+    from pathlib import Path
+    import types
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    pdf_mxc = "mxc://glyphatlas.org/ningbo_scanned_pdf"
+    store.add_event("$p1", "!zh:example", "@user:example", 1000, "ningbo.pdf", "m.file", backfilled=False, media=pdf_mxc)
+
+    dl_calls: list[tuple[str, int, bool]] = []
+
+    class FakeMatrix:
+        def download(self, mxc: str, limit: int = 6_000_000, *, allow_thumbnail: bool = True) -> bytes:
+            dl_calls.append((mxc, limit, allow_thumbnail))
+            return b"%PDF-1.4\nfake-scanned-pdf"
+
+    rendered_pages: list[str] = []
+
+    def fake_which(cmd: str):
+        return f"/usr/bin/{cmd}" if cmd in ("pdftoppm", "pdfinfo") else None
+
+    def fake_run(cmd, **kw):
+        if cmd[0] == "pdfinfo":
+            return types.SimpleNamespace(returncode=0, stdout="Pages: 10\n", stderr="")
+        if cmd[0] == "pdftoppm":
+            page_num = cmd[cmd.index("-f") + 1]
+            rendered_pages.append(page_num)
+            out_prefix = cmd[-1]
+            Path(f"{out_prefix}.png").write_bytes(b"\x89PNG\r\n\x1a\npage" + page_num.encode())
+            return types.SimpleNamespace(returncode=0, stdout=b"", stderr=b"")
+        raise AssertionError(f"unexpected cmd: {cmd}")
+
+    posted_payloads: list[dict] = []
+
+    class FakeHTTPResp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self) -> bytes:
+            return json.dumps({"answer": "第2頁為目錄，第3頁為聲母表"}).encode("utf-8")
+
+    def fake_urlopen(req, timeout=None):
+        posted_payloads.append(json.loads(req.data.decode("utf-8")))
+        return FakeHTTPResp()
+
+    monkeypatch.setattr(fish_bot.shutil, "which", fake_which)
+    monkeypatch.setattr(fish_bot.subprocess, "run", fake_run)
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", fake_urlopen)
+
+    lookup = fish_bot.Lookup(
+        FakeGemini(),
+        None,
+        store,
+        owner="mkpoli",
+        matrix=FakeMatrix(),
+        codex_vision_url="http://127.0.0.1:29341/vision",
+    )
+    lookup.here = "!zh:example"
+
+    res = lookup.run("codex_vision", {"sources": [pdf_mxc], "pages": "2-3", "question": "讀出目錄"})
+    assert dl_calls == [(pdf_mxc, 120 * 1024 * 1024, False)]
+    assert rendered_pages == ["2", "3"]
+    assert len(posted_payloads) == 1
+    assert len(posted_payloads[0]["images"]) == 2
+    assert all(img["mime"] == "image/png" for img in posted_payloads[0]["images"])
+    assert "目錄" in res["answer"]
+
+
+def _codex_vision_pdf_harness(tmp_path, monkeypatch, matrix):
+    """A Lookup whose PDF pages render to fake PNGs and whose vision bridge records what it was sent."""
+    from pathlib import Path
+    import types
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    posted: list[dict] = []
+
+    def fake_run(cmd, **kw):
+        if cmd[0] == "pdfinfo":
+            return types.SimpleNamespace(returncode=0, stdout="Pages: 3\n", stderr="")
+        Path(f"{cmd[-1]}.png").write_bytes(b"\x89PNG\r\n\x1a\npage")
+        return types.SimpleNamespace(returncode=0, stdout=b"", stderr=b"")
+
+    class FakeHTTPResp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self) -> bytes:
+            return json.dumps({"answer": "ok"}).encode("utf-8")
+
+    def fake_urlopen(req, timeout=None):
+        posted.append(json.loads(req.data.decode("utf-8")))
+        return FakeHTTPResp()
+
+    monkeypatch.setattr(fish_bot.shutil, "which", lambda cmd: f"/usr/bin/{cmd}")
+    monkeypatch.setattr(fish_bot.subprocess, "run", fake_run)
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", fake_urlopen)
+    lookup = fish_bot.Lookup(FakeGemini(), None, store, owner="mkpoli", matrix=matrix,
+                             codex_vision_url="http://127.0.0.1:29341/vision")
+    lookup.here = "!zh:example"
+    return lookup, store, posted
+
+
+def test_codex_vision_reads_a_whole_pdf_from_a_url_without_a_pdf_suffix(tmp_path, monkeypatch):
+    lookup, _, posted = _codex_vision_pdf_harness(tmp_path, monkeypatch, None)
+    pdf = b"%PDF-1.4\n" + b"0" * (16 * 1024 * 1024)
+    written: list[int] = []
+
+    class Resp:
+        def __init__(self):
+            self.at = 0
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self, n: int) -> bytes:
+            chunk = pdf[self.at:self.at + n]
+            self.at += len(chunk)
+            return chunk
+
+    class Opener:
+        def open(self, req, timeout=None):
+            return Resp()
+
+    real_write = fish_bot.Path.write_bytes
+
+    def spy_write(self, data):
+        if self.name == "doc.pdf":
+            written.append(len(data))
+        return real_write(self, data)
+
+    monkeypatch.setattr(fish_bot.urllib.request, "build_opener", lambda *a: Opener())
+    monkeypatch.setattr(fish_bot, "_assert_public_url", lambda url: None)
+    monkeypatch.setattr(fish_bot.Path, "write_bytes", spy_write)
+
+    lookup.run("codex_vision", {"sources": ["https://example.org/download?id=123"], "question": "讀"})
+    assert written == [len(pdf)]
+    assert len(posted[0]["images"]) == 1
+
+
+def test_codex_vision_falls_back_to_the_thumbnail_of_an_oversized_image_file(tmp_path, monkeypatch):
+    calls: list[tuple[int, bool]] = []
+
+    class FakeMatrix:
+        def download(self, mxc: str, limit: int = 6_000_000, *, allow_thumbnail: bool = True) -> bytes:
+            calls.append((limit, allow_thumbnail))
+            return b"\x89PNG\r\n\x1a\nthumb" if allow_thumbnail else b"\x89PNG\r\n\x1a\n" + b"0" * (16 * 1024 * 1024)
+
+    lookup, store, posted = _codex_vision_pdf_harness(tmp_path, monkeypatch, FakeMatrix())
+    mxc = "mxc://glyphatlas.org/big_png_as_file"
+    store.add_event("$f1", "!zh:example", "@user:example", 1000, "scan.png", "m.file", backfilled=False, media=mxc)
+
+    lookup.run("codex_vision", {"sources": [mxc], "question": "讀"})
+    assert calls == [(120 * 1024 * 1024, False), (15 * 1024 * 1024, True)]
+    assert len(posted[0]["images"]) == 1
+
+
+def test_codex_vision_reuses_the_pdf_read_pdf_already_resolved(tmp_path, monkeypatch):
+    lookup, _, posted = _codex_vision_pdf_harness(tmp_path, monkeypatch, None)
+    landing = "https://www.mediafire.com/file/abc/book.pdf/file"
+    lookup._pdf_cache = {landing: (0.0, "https://download.example/book.pdf", b"%PDF-1.4\nresolved")}
+
+    def no_network(*a, **kw):
+        raise AssertionError("the cached PDF should be used")
+
+    monkeypatch.setattr(fish_bot.urllib.request, "build_opener", no_network)
+    lookup.run("codex_vision", {"sources": [landing], "pages": "1-2", "question": "讀"})
+    assert len(posted[0]["images"]) == 2
+
+
 def test_read_file_extracts_gb18030_office_epub_rtf_and_archives():
     import gzip
     import io
