@@ -2234,6 +2234,7 @@ def test_an_answer_in_prose_is_asked_for_again_in_its_shape(tmp_path, monkeypatc
 
 def test_a_called_turn_looks_something_up_before_it_answers(tmp_path, monkeypatch):
     web = FakeWeb()
+    monkeypatch.setattr(fish_bot.Lookup, "_resolve_glyph_cutter_bin", lambda self: "")
     lookup = fish_bot.Lookup(web, None, fish_bot.Store(tmp_path / "chat.sqlite3"), owner="mkpoli")
     model, bodies = scripted(monkeypatch, [answer(calls=[("web_search", {"query": "Tangut script"})], interaction_id="v1_r1"),
                                            answer('{"say": "It is a script."}')])
