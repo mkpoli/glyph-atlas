@@ -4,7 +4,7 @@
 // `/health`. Counts come from the publication's answers plus the reviews since (`atlas3Answers.ts`);
 // listings deal crops in shuffle order from the indexes of migration 0011.
 import { codeNames, cropOf, publicId, type Entry } from '../atlas3';
-import { answer, bookCounts, bookMeta, bookMetaQuery, codePoints, collectedCounts, corpusBookStateCounts, corpusCounts, currentPointer, filedCounted, galleryIndex, galleryShard, productionKeys, tallyDeltas, type CharInfo, type CorpusBookState, type SampleEntry } from '../atlas3Answers';
+import { answer, bookCounts, bookMeta, bookMetaQuery, codePoints, collectedCounts, corpusBookStateCounts, corpusCounts, currentPointer, deltasVersion, filedCounted, galleryIndex, galleryShard, productionKeys, tallyDeltas, type CharInfo, type CorpusBookState, type SampleEntry } from '../atlas3Answers';
 import { STYLE_GROUPS, STYLE_NAMES, filedClaimsKept, groupOf, type FiledAt, type StyleGroup } from '../atlas3Gallery';
 import { addCrops, crops, fileClaims, type Rows, type Under } from '../graphemeTotals';
 import { listingItems, marksOf, suspectOf } from '../atlas3Listing';
@@ -893,11 +893,20 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
     if (bookGlyphs) {
       if (inBook![0] + inBook![1] <= BOOK_ROWS) {
         const counting = bookGlyphsStylesQuery({ ...filter, style: null, styles: null });
-        const rows = (await env.ATLAS.prepare(counting.sql).bind(...counting.values).all<{ sg: number; n: number }>()).results;
-        const grouped = emptyStyles();
-        for (const row of rows) {
-          const name = STYLE_INDEX_GROUP[row.sg];
-          if (name) grouped[name] += row.n;
+        const styleHash = await digest(`${counting.sql}\0${JSON.stringify(counting.values)}`);
+        const styleKey = new Request(`${url.origin}/_book_styles/${styleHash}?v=${encodeURIComponent(deltasVersion(version))}`);
+        const cachedStyles = await caches.default.match(styleKey).then(r => r ? r.json() as Promise<Record<StyleGroup, number>> : null).catch(() => null);
+        let grouped: Record<StyleGroup, number>;
+        if (cachedStyles) {
+          grouped = cachedStyles;
+        } else {
+          const rows = (await env.ATLAS.prepare(counting.sql).bind(...counting.values).all<{ sg: number; n: number }>()).results;
+          grouped = emptyStyles();
+          for (const row of rows) {
+            const name = STYLE_INDEX_GROUP[row.sg];
+            if (name) grouped[name] += row.n;
+          }
+          ctx.waitUntil(caches.default.put(styleKey, Response.json(grouped, { headers: { 'cache-control': `public, max-age=${FACETS_TTL}` } })).catch(() => {}));
         }
         bookCorpusStyles = grouped;
         glyphTotal += (filterStyles(filter) ?? STYLE_NAMES).reduce((sum, name) => sum + grouped[name], 0);
