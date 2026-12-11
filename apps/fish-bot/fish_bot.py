@@ -4629,6 +4629,8 @@ class DeepSeek(Model):
                     if not isinstance(msg, dict):
                         raise TypeError("the answer has no message")
                     tcalls = msg.get("tool_calls") if round_idx < max_rounds - 1 else None
+                    if isinstance(tcalls, list):
+                        tcalls = [tc for tc in tcalls if isinstance(tc, dict) and isinstance(tc.get("function"), dict)]
                     if isinstance(tcalls, list) and tcalls and lookup is not None:
                         if len(tcalls) == 1 and isinstance(tcalls[0], dict):
                             fn0 = tcalls[0].get("function")
@@ -4638,14 +4640,16 @@ class DeepSeek(Model):
                                     return parse_act(raw_args, len(events), stickers)
                                 except (TypeError, ValueError):
                                     pass
-                        messages.append(msg)
-                        for tc in tcalls[:LOOKUP_CALLS]:
-                            fn = tc.get("function") if isinstance(tc, dict) else None
-                            if not isinstance(fn, dict):
-                                continue
+                        # The API rejects the next request unless every call kept here gets a tool message.
+                        messages.append({**msg, "tool_calls": tcalls})
+                        for number, tc in enumerate(tcalls):
+                            fn = tc["function"]
                             fn_name = str(fn.get("name") or "")
                             fn_args = str(fn.get("arguments") or "{}")
-                            res = lookup.run(fn_name, fn_args)
+                            if number < LOOKUP_CALLS:
+                                res = lookup.run(fn_name, fn_args)
+                            else:
+                                res = {"error": f"not run: at most {LOOKUP_CALLS} lookups per round; call it again if still needed"}
                             res_json = json.dumps(res, ensure_ascii=False)[:MAX_TOOL_RESULT]
                             tool_log.append(f"- {fn_name}({fn_args[:200]}) => {res_json[:1500]}")
                             messages.append({
