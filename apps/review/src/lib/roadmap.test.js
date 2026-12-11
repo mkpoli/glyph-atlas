@@ -840,4 +840,37 @@ describe('roadmap stats', () => {
     expect(fresh.editions[0].href).toBe('https://www.digital.archives.go.jp/item/9999999')
     expect(fresh.editions[0].iiif).toBe('https://www.digital.archives.go.jp/api/iiif/9999999/manifest.json')
   })
+
+  test('filters temporary file.mkpo.li upload submissions and updates #2150 / #2143', () => {
+    const merged = mergeSubmissions(STAGES, [
+      {
+        id: 'f641c00c-e247-453b-adfc-81d770d2716e',
+        stage: 'dictionaries',
+        title: '龍龕手鏡',
+        edition: '宋高宗時浙江刻本（臺北故宮藏，故善001281–001286）',
+        holder: 'file.mkpo.li',
+        source_url: 'https://file.mkpo.li/2586aae0-5215-40dd-97e2-9c5a9d43b4cd',
+        manifest_url: 'https://file.mkpo.li/2586aae0-5215-40dd-97e2-9c5a9d43b4cd',
+        status: 'planned',
+        credit: { name: '玄晖allen', image: null },
+      },
+    ])
+    const dicts = merged.find(s => s.key === 'dictionaries').works
+    const longkan = dicts.find(w => w.title === '龍龕手鏡')
+    const npmRows = longkan.editions.filter(e => e.holder === '國立故宮博物院')
+    expect(npmRows).toHaveLength(1)
+    expect(npmRows[0].edition).toBe('宋高宗時浙江刻本（故善001281–001286）')
+    expect(longkan.editions.some(e => e.holder === 'file.mkpo.li' || (e.href ?? '').includes('file.mkpo.li'))).toBe(false)
+
+    const haipian = dicts.find(w => w.title === '翰林筆削字義韻律鰲頭海篇心鏡')
+    expect(haipian.credit).toBe('千千结')
+    expect(haipian.editions).toHaveLength(1)
+    expect(haipian.editions[0]).toMatchObject({
+      holder: 'Library of Congress',
+      href: 'https://www.loc.gov/item/2012402854/',
+      iiif: 'https://www.loc.gov/item/2012402854/manifest.json',
+      credit: '千千结',
+      status: 'planned',
+    })
+  })
 })
