@@ -41,3 +41,5 @@ export async function claimsStampVersion(env: Env, now = Date.now()): Promise<st
 }
 // The publication the collection's crops come from, without the reviews since.
 export const publicationKey = (stamps: CatalogueStamps | null) => [stamps?.gen ?? 0, stamps?.import ?? 0].join(':');
+// The stamps that can change `graphemes.head`: publications, reference imports, and form decisions (`drawnHeads`).
+export const headsKey = (stamps: CatalogueStamps | null) => [stamps?.gen ?? 0, stamps?.import ?? 0, stamps?.decision ?? 0].join(':');

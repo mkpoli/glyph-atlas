@@ -581,7 +581,7 @@ export async function refileRuns(env: Env, crop: number): Promise<void> {
     if (!rows.length) return;
     const members = (run: RunRow) => [run.first, run.second, run.third].slice(0, run.size) as number[];
     const found = (await env.ATLAS.prepare(runHeadsQuery()).bind(JSON.stringify([...new Set(rows.flatMap(members))])).all<RunHead>()).results;
-    const claimed = await keyHeads(env, found.flatMap(r => r.claimed ? [r.claimed] : []));
+    const claimed = await keyHeads(env, found.flatMap(r => r.claimed ? [r.claimed] : []), { fresh: true });
     const heads = new Map(found.flatMap(r => r.claimed ? [[r.id, keyText(claimed.get(r.claimed)!)] as const] : r.id === crop && r.head !== null ? [[r.id, r.head] as const] : []));
     const own = found.find(r => r.id === crop);
     if (!own) return;
