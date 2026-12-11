@@ -458,7 +458,7 @@ def ids_sequences(char: str) -> list[str]:
     from .representation import described
 
     found: list[str] = []
-    for sequence in han_components._sequences().get(char, ()):
+    for sequence in han_components._all_sequences().get(char, ()):
         text = custom_parts.normalise_tokens(re.sub(r"\([^)]*\)$", "", sequence))
         if text != char and text not in found and described(text):
             found.append(text)

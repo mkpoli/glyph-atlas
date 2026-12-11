@@ -1,0 +1,32 @@
+id: ids-input-open-seal
+name: ids-input open-seal (Small Seal component descriptions and Han-Seal associations)
+publisher: mkpoli, ids-input
+kind: reference-table
+url: https://ids.mkpo.li/open-data#small-seal
+version: "format ids-input/seal-ids@1, seal-ids.tsv.gz sha256:d7bb6363d051051b03f2e47a322b6c849313a84467c4110f9b2f71b2680f128b"
+licence: "Unicode-3.0 / OFL-1.1 / MIT"
+licence_evidence: https://ids.mkpo.li/data/open-seal/manifest.json
+attribution: "mkpoli, ids-input open-seal; Unicode 18.0 Small Seal (SealSources.txt / kSEAL_MCJK); Andrew West (魏安), BabelStone IDS.TXT; Sealie font and han-decompose Small Seal component cuts"
+access:
+  manifest: https://ids.mkpo.li/data/open-seal/manifest.json
+  file: https://ids.mkpo.li/data/open-seal/seal-ids.tsv.gz
+format:
+  table: "data/vocab/seal-ids.tsv, built by scripts/build_seal_components.py: code_point, char, sequences, tier, basis, min_sim, modern"
+upstreams:
+  - id: unicode-seal
+    what: Unicode 18.0 Small Seal block (U+3D000-U+3FC3F) and kSEAL_MCJK correspondences
+    file: https://www.unicode.org/Public/18.0.0/ucd/SealSources.txt
+    licence: Unicode-3.0
+  - id: babelstone-ids
+    what: Han IDS decompositions and component-forms tables used as structural bridge
+    file: https://www.babelstone.co.uk/CJK/IDS.TXT
+    licence: PD
+    attribution: Andrew West (魏安), BabelStone IDS.TXT
+  - id: sealie
+    what: Sealie 1.4.0 font outlines and han-decompose Small Seal component cuts
+    file: https://github.com/mkpoli/han-decompose
+    licence: "MIT AND OFL-1.1"
+    attribution: mkpoli, han-decompose and Sealie
+notes:
+  - "8,409 strict all-Small-Seal Ideographic Description Sequences (74.2% of Unicode 18.0's 11,328 Seal characters), each carrying its provenance tier (editorial or derived), basis, and cut similarity score."
+checked: 2026-12-11
