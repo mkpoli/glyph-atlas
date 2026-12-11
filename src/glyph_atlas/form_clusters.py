@@ -134,6 +134,9 @@ def glyphs(root: Path, wanted: set[str] | None = None, *, admission=None) -> Ite
     import pyarrow.compute as pc
     import pyarrow.dataset as ds
 
+    from . import form_quality, forms
+
+    decisions = admission.decisions if admission is not None else forms.resolved()
     for corpus in _corpora(root):
         if admission is not None:
             admission.corpus(corpus)
@@ -157,7 +160,8 @@ def glyphs(root: Path, wanted: set[str] | None = None, *, admission=None) -> Ite
         corners = [box.field(k).to_pylist() for k in "xywh"]
         valid = box.is_valid().to_pylist()
         for row, (identity, page_id, crop, unicode) in enumerate(zip(*columns, strict=True)):
-            reassigned = admission.reroute(identity) if admission is not None else None
+            reassigned = (admission.reroute(identity, unicode) if admission is not None
+                          else form_quality.reroute_decision(decisions.get(identity), unicode))
             info = reassigned if reassigned is not None else _family(unicode)
             if info is None:
                 continue

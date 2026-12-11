@@ -55,6 +55,41 @@ def backwards_lines(rows: list[dict], horizontal: set[str]) -> set[str]:
     return bad
 
 
+def reroute_decision(decision: dict | None, source_unicode: str | None = None) -> dict | None:
+    """Target family info when a decision places a glyph in another character's family."""
+    if not decision:
+        return None
+    from .form_clusters import _family
+
+    issue = decision.get("issue")
+    if issue == "character":
+        character = decision.get("character")
+        if not isinstance(character, str):
+            return None
+        character = unicodedata.normalize("NFC", character.strip())
+        if not character:
+            return None
+        return _family(refs.to_code_point(character))
+    if issue == "crop" or source_unicode is None:
+        return None
+    target = None
+    family = decision.get("family")
+    if isinstance(family, str) and family.strip():
+        target = _family(family.strip())
+    if target is None:
+        form = decision.get("form")
+        if isinstance(form, str):
+            form = unicodedata.normalize("NFC", form.strip())
+            if form:
+                target = _family(refs.to_code_point(form))
+    if target is None:
+        return None
+    source = _family(source_unicode)
+    if source is not None and target["code_point"] == source["code_point"]:
+        return None
+    return target
+
+
 class Admission:
     def __init__(self, root: Path, reviews: Path | None = None):
         self.decisions = forms.resolved()
@@ -95,26 +130,15 @@ class Admission:
                 horizontal = set(line_table.to_table(columns=["id"], filter=~pc.field("vertical"))["id"].to_pylist())
         self.bad_lines = backwards_lines(rows, horizontal)
 
-    def reroute(self, unit_id: str) -> dict | None:
-        """Target family info for a glyph reported as a wrong character with a valid replacement."""
-        decision = self.decisions.get(unit_id)
-        if not decision or decision.get("issue") != "character":
-            return None
-        character = decision.get("character")
-        if not isinstance(character, str):
-            return None
-        character = unicodedata.normalize("NFC", character.strip())
-        if not character:
-            return None
-        from .form_clusters import _family
-
-        return _family(refs.to_code_point(character))
+    def reroute(self, unit_id: str, source_unicode: str | None = None) -> dict | None:
+        """Target family info for a glyph re-routed to another character's family."""
+        return reroute_decision(self.decisions.get(unit_id), source_unicode)
 
     def reason(self, row: dict) -> str | None:
         if row.get("document_id") in withdrawn.documents():
             return "withdrawn"
         decision = self.decisions.get(row["id"], {})
-        reassigned = self.reroute(row["id"])
+        reassigned = self.reroute(row["id"], row.get("unicode"))
         if decision.get("issue") == "crop":
             return "reported-crop"
         if decision.get("issue") == "character" and reassigned is None:
@@ -139,6 +163,8 @@ class Admission:
                     issue = evidence.get("issue") or "wrong"
                     if not (reassigned and issue in {"character", "wrong"}):
                         return "review-" + issue
+                if evidence.get("kept_issue"):
+                    return "review-" + evidence["kept_issue"]
                 if evidence.get("verdict") == "uncertain" and not reassigned:
                     return "review-uncertain"
                 confirmed = (evidence.get("verdict") == "match" and evidence.get("kind") != "visual-quiz"
