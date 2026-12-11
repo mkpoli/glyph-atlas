@@ -204,6 +204,7 @@ UNIT_ID_PREFIXES = {
     "ph-chenghua:": "pianhai-chenghua",
     "yayu-naj:": "yayu-zilanguan",
     "daio-ku:": "daio-kokushi-goroku",
+    "hs-gzl:": "hanshu-guzilei",
     "gc:": "gunjin-chokuyu",
 }
 
@@ -296,6 +297,7 @@ ID_FAMILIES = {
     "pianhai-chenghua": "pianhai-chenghua",
     "yayu-zilanguan": "yayu-zilanguan",
     "daio-kokushi-goroku": "daio-kokushi-goroku",
+    "hanshu-guzilei": "hanshu-guzilei",
     "gunjin-chokuyu": "gunjin-chokuyu",
     "codh-tensho": "codh-tensho",
     "nogeoldae-eonhae": "nogeoldae-eonhae",
@@ -646,6 +648,12 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "name": "daio-kokushi-goroku",
         "note": "（圓通）大應國師語錄（應安五年 1372 西京龍翔禪寺刊五山版，京都大學附屬圖書館谷村文庫藏 RB00010892）character crops "
                 "from Hellohistory/Shadowscript (CC-BY-4.0, Kandian Guji API) aligned onto Kyoto University IIIF scans "
+                "(glyph_atlas.importers.shadowscript).",
+    },
+    {
+        "name": "hanshu-guzilei",
+        "note": "漢書古字類一卷（清光緒二十一年 1895 寶樹堂遺書刊本，中國社會科學院圖書館藏，Wikimedia Commons NCPSSD-70042200）character crops "
+                "from Hellohistory/Shadowscript (CC-BY-4.0, Kandian Guji API) matched 1:1 to 300 DPI Commons PDF pages "
                 "(glyph_atlas.importers.shadowscript).",
     },
     {

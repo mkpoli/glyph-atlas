@@ -26,12 +26,13 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 import numpy as np
 import yaml
 from PIL import Image
 
-from .. import refs, tables
+from .. import images, refs, tables
 from ..schema import (
     Box,
     Classification,
@@ -553,25 +554,232 @@ def import_shadowscript_dir(
     }
 
 
+def import_shadowscript_commons_pages(
+    xml_dir: Path,
+    source_yaml: Path,
+    image_dir: Path,
+    output_dir: Path,
+    *,
+    prefix: str | None = None,
+    cache_root: Path | None = None,
+    register_images: bool = True,
+) -> dict[str, int]:
+    """Import Shadowscript Pascal VOC XMLs whose coordinates match rasterized Commons PDF pages 1:1."""
+    source = yaml.safe_load(source_yaml.read_text(encoding="utf-8"))
+    source_id = str(source["id"])
+    unit_prefix = prefix or source_id
+    copy = next(c for c in source["copies"] if c.get("kind") == "commons-pdf")
+    commons_file = str(copy["file"])
+    base_url = f"https://commons.wikimedia.org/wiki/Special:FilePath/{quote(commons_file.replace(' ', '_'))}"
+
+    xml_files = sorted(xml_dir.glob("*.xml"))
+    xml_pages = {xp.page_no: xp for xp in (parse_voc_xml(p) for p in xml_files)}
+
+    # Match rendered page images by trailing page number (e.g. page-03.jpg -> 3).
+    img_by_page: dict[int, Path] = {}
+    for img_path in sorted(image_dir.iterdir()):
+        if img_path.suffix.lower() not in (".jpg", ".jpeg", ".png"):
+            continue
+        m = PAGE_NUM_RE.search(img_path.stem)
+        if m:
+            img_by_page[int(m.group(1))] = img_path
+
+    dating = [Dating(**d) for d in (source.get("dating") or [])]
+    image_rights = Rights(
+        licence=Licence(copy.get("licence") or source.get("licence") or "PD"),
+        holder=copy.get("holder") or source.get("holder") or "",
+        attribution=copy.get("attribution") or source.get("attribution") or "",
+        evidence=copy.get("licence_evidence") or source.get("licence_evidence") or "",
+    )
+    text_rights = Rights(
+        licence=Licence.CC_BY_4,
+        holder="Hellohistory/Shadowscript (看典古籍 API)",
+        attribution="Hellohistory/Shadowscript (CC-BY-4.0, annotated via 看典古籍 API)",
+        evidence="https://github.com/Hellohistory/Shadowscript",
+    )
+
+    doc_id = f"{source_id}:1"
+    work_title = str(source.get("work") or source["title"]).strip()
+    edition_note = "，".join(
+        part for part in (str(source.get("printing") or "").strip(), str(copy.get("of") or "").strip()) if part
+    )
+    doc_title = f"{work_title}（{edition_note}）" if edition_note else work_title
+
+    document = Document(
+        id=doc_id,
+        title=doc_title,
+        source_refs={
+            source_id: commons_file,
+            "images": str(copy.get("repository") or source.get("url") or ""),
+            "annotations": "https://github.com/Hellohistory/Shadowscript",
+        },
+        holder=copy.get("holder") or source.get("holder"),
+        shelfmark=copy.get("shelfmark") or source.get("shelfmark"),
+        production=str(source.get("production") or "printed/woodblock"),
+        origin=str(source.get("origin") or "china"),
+        genre=list(source.get("genre") or ["dictionary"]),
+        text_register=Register(source.get("register") or "kanbun"),
+        dating=dating,
+        image_kind=str(copy.get("image_kind") or "flat-reproduction"),
+        image_rights=image_rights,
+        text_rights=text_rights,
+        meta={"copy": copy.get("id", "commons"), "file": commons_file},
+    )
+
+    pages: list[Page] = []
+    lines: list[Line] = []
+    units: list[Unit] = []
+    unlabelled = 0
+
+    for seq, page_no in enumerate(sorted(xml_pages)):
+        if page_no not in img_by_page:
+            continue
+        xp = xml_pages[page_no]
+        img_path = img_by_page[page_no]
+        with Image.open(img_path) as im:
+            iw, ih = im.size
+        sx = iw / xp.width if xp.width > 0 else 1.0
+        sy = ih / xp.height if xp.height > 0 else 1.0
+        page_url = f"{base_url}#page={page_no}"
+        if register_images:
+            images.register(img_path, page_url, root=cache_root, width=iw, height=ih)
+
+        page_id = f"{source_id}:{page_no}"
+        pages.append(
+            Page(
+                id=page_id,
+                document_id=doc_id,
+                seq=seq,
+                canvas=None,
+                image=page_url,
+                width=iw,
+                height=ih,
+                image_kind="flat-reproduction",
+                meta={"kandian_page": page_no, "alignment": "exact-1to1"},
+            )
+        )
+
+        mapped_items: list[tuple[XmlObject, Box]] = []
+        for obj in xp.objects:
+            if len(obj.name) == 1 and obj.name in PUNCTUATION_CHARS:
+                continue
+            x1 = max(0, min(iw - 1, round(obj.xmin * sx)))
+            y1 = max(0, min(ih - 1, round(obj.ymin * sy)))
+            x2 = max(0, min(iw, round(obj.xmax * sx)))
+            y2 = max(0, min(ih, round(obj.ymax * sy)))
+            if x2 - x1 < 4 or y2 - y1 < 4:
+                continue
+            mapped_items.append((obj, Box(x=x1, y=y1, w=x2 - x1, h=y2 - y1)))
+
+        columns = group_vertical_columns(mapped_items)
+        for col_idx, col in enumerate(columns):
+            lx1 = min(b.x for _, b in col)
+            ly1 = min(b.y for _, b in col)
+            lx2 = max(b.x + b.w for _, b in col)
+            ly2 = max(b.y + b.h for _, b in col)
+            line_id = f"{unit_prefix}:p{page_no:04d}:l{col_idx:03d}"
+            line_text = "".join(o.name for o, _ in col)
+            line_units: list[Unit] = []
+            for char_idx, (obj, box) in enumerate(col):
+                ch_str = obj.name
+                if _is_cjk_label(ch_str):
+                    unicode_val: str | None = f"U+{ord(ch_str):04X}"
+                    classification = Classification.IDENTIFIED
+                    script = refs.script_of(ch_str)
+                    if script is Script.UNKNOWN:
+                        script = Script.HAN
+                    meta: dict[str, Any] = {"kandian_page": page_no}
+                else:
+                    unlabelled += 1
+                    unicode_val = None
+                    classification = Classification.AMBIGUOUS if ch_str else Classification.UNIDENTIFIED
+                    script = Script.HAN
+                    meta = {"kandian_page": page_no, "low_confidence": True}
+
+                line_units.append(
+                    Unit(
+                        id=f"{line_id}:{char_idx}",
+                        document_id=doc_id,
+                        page_id=page_id,
+                        line_id=line_id,
+                        seq=char_idx,
+                        box=box,
+                        kind=UnitKind.CHAR,
+                        granularity="char",
+                        text_source=ch_str or None,
+                        unicode=unicode_val,
+                        classification=classification,
+                        script=script,
+                        method="import",
+                        confidence=Confidence(model="kandian-ocr"),
+                        review=ReviewState.MACHINE,
+                        upstream={"source": source_id, "kandian_page": str(page_no)},
+                        active=True,
+                        meta=meta,
+                    )
+                )
+            if line_units:
+                lines.append(
+                    Line(
+                        id=line_id,
+                        page_id=page_id,
+                        seq=col_idx,
+                        box=Box(x=lx1, y=ly1, w=lx2 - lx1, h=ly2 - ly1),
+                        vertical=True,
+                        role="main",
+                        text_raw=line_text,
+                        text=line_text,
+                        match_method="kandian-ocr",
+                        meta={"kandian_page": page_no},
+                    )
+                )
+                units.extend(line_units)
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    tables.write(output_dir / "documents.parquet", [document], Document)
+    tables.write(output_dir / "pages.parquet", pages, Page)
+    tables.write(output_dir / "lines.parquet", lines, Line)
+    tables.write(output_dir / "units.parquet", units, Unit)
+    return {
+        "documents": 1,
+        "pages": len(pages),
+        "lines": len(lines),
+        "units": len(units),
+        "labelled": len(units) - unlabelled,
+        "unlabelled": unlabelled,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Import Shadowscript Kandian VOC XMLs aligned to IIIF scans.")
+    parser = argparse.ArgumentParser(description="Import Shadowscript Kandian VOC XMLs aligned to IIIF or Commons PDF scans.")
     parser.add_argument("--xml-dir", type=Path, required=True, help="Directory of Pascal VOC .xml files")
     parser.add_argument("--source", type=Path, required=True, help="Path to data/sources/<id>.yaml")
-    parser.add_argument("--manifest", type=Path, required=True, help="Local IIIF manifest.json")
-    parser.add_argument("--image-dir", type=Path, required=True, help="Directory of cached 0001.jpg.. page images")
+    parser.add_argument("--manifest", type=Path, default=None, help="Local IIIF manifest.json (for IIIF alignment mode)")
+    parser.add_argument("--image-dir", type=Path, required=True, help="Directory of cached page images")
     parser.add_argument("--output", type=Path, required=True, help="Output dataset directory")
     parser.add_argument("--prefix", type=str, default=None, help="Unit/line ID prefix (defaults to source id)")
     parser.add_argument("--page-offset", type=int, default=0, help="Canvas index offset relative to XML page number")
+    parser.add_argument("--cache-root", type=Path, default=None, help="Override cache root for images.register")
     args = parser.parse_args(argv)
-    stats = import_shadowscript_dir(
-        args.xml_dir,
-        args.source,
-        args.manifest,
-        args.image_dir,
-        args.output,
-        prefix=args.prefix,
-        page_offset=args.page_offset,
-    )
+    if args.manifest is not None:
+        stats = import_shadowscript_dir(
+            args.xml_dir,
+            args.source,
+            args.manifest,
+            args.image_dir,
+            args.output,
+            prefix=args.prefix,
+            page_offset=args.page_offset,
+        )
+    else:
+        stats = import_shadowscript_commons_pages(
+            args.xml_dir,
+            args.source,
+            args.image_dir,
+            args.output,
+            prefix=args.prefix,
+            cache_root=args.cache_root,
+        )
     print(json.dumps(stats, ensure_ascii=False, indent=2))
     return 0
 

@@ -1,0 +1,42 @@
+id: hanshu-guzilei
+name: 漢書古字類一卷（清光緒二十一年寶樹堂遺書刊本・Wikimedia Commons NCPSSD-70042200）
+publisher: Wikimedia Commons (NCPSSD / 中國社會科學院圖書館藏)
+holder: 中國社會科學院圖書館
+kind: image-collection
+url: https://commons.wikimedia.org/wiki/File:NCPSSD-70042200_%E6%BC%A2%E6%9B%B8%E5%8F%A4%E5%AD%97%E9%A1%9E%E4%B8%80%E5%8D%B7_%E7%AC%AC%E4%B8%80%E5%86%8C.pdf
+shelfmark: NCPSSD-70042200
+licence: PD
+licence_evidence: https://commons.wikimedia.org/wiki/File:NCPSSD-70042200_%E6%BC%A2%E6%9B%B8%E5%8F%A4%E5%AD%97%E9%A1%9E%E4%B8%80%E5%8D%B7_%E7%AC%AC%E4%B8%80%E5%86%8C.pdf
+attribution: 中國社會科學院圖書館藏清光緒二十一年（1895）寶樹堂遺書刊本《漢書古字類》（Wikimedia Commons NCPSSD-70042200）；文字枠注記：Hellohistory/Shadowscript（CC-BY-4.0，看典古籍 API）
+title: 漢書古字類一卷
+work: 漢書古字類
+printing: 清光緒二十一年（1895）寶樹堂遺書刊本
+production: printed/woodblock
+origin: china
+register: kanbun
+genre:
+  - dictionary
+checked: "2026-12-11"
+dating:
+  - literal: 清光緒二十一年（1895）寶樹堂遺書刊本
+    start: 1895
+    end: 1895
+    kind: publication
+    evidence: 清濰縣郭夢星（西垣）輯《漢書古字類》一卷，收於光緒二十一年（1895）《寶樹堂遺書》
+copies:
+  - id: commons
+    of: 中國社會科學院圖書館藏（Wikimedia Commons）
+    printing: 清光緒二十一年（1895）寶樹堂遺書刊本
+    title: 漢書古字類一卷（清光緒二十一年寶樹堂遺書刊本）
+    kind: commons-pdf
+    file: NCPSSD-70042200 漢書古字類一卷 第一册.pdf
+    repository: https://commons.wikimedia.org/wiki/File:NCPSSD-70042200_%E6%BC%A2%E6%9B%B8%E5%8F%A4%E5%AD%97%E9%A1%9E%E4%B8%80%E5%8D%B7_%E7%AC%AC%E4%B8%80%E5%86%8C.pdf
+    holder: 中國社會科學院圖書館
+    shelfmark: NCPSSD-70042200
+    attribution: 中國社會科學院圖書館藏清光緒二十一年（1895）寶樹堂遺書刊本《漢書古字類》（Wikimedia Commons NCPSSD-70042200）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:NCPSSD-70042200_%E6%BC%A2%E6%9B%B8%E5%8F%A4%E5%AD%97%E9%A1%9E%E4%B8%80%E5%8D%B7_%E7%AC%AC%E4%B8%80%E5%86%8C.pdf
+    image_kind: flat-reproduction
+notes:
+  - 清濰縣郭夢星（西垣）輯《漢書古字類》一卷，彙輯《漢書》顏師古注所見古字異體並詳引諸家音釋。
+  - Wikimedia Commons 公開 PDF（NCPSSD-70042200，全26頁、本文第3–23頁計21葉）以 300 DPI 光柵化後與 Hellohistory/Shadowscript（CC-BY-4.0，看典古籍 API 生成）XML 座標 1:1 精確對應。

@@ -235,7 +235,7 @@ function baseFiled(body: Json): { cells: FiledCell[]; missing: number[] } {
  *  deltas and the characters the answer does not name are counted. */
 export type SharedCountsInput = { pointer: Pointer; deltas: Promise<Delta[]> };
 
-export async function collectedCounts(env: Env, stamps: string, timing?: Timing, shared?: SharedCountsInput): Promise<{ pub: string; cells: Facet[]; chars: Map<number, CharInfo>; meta: FacetMeta }> {
+export async function collectedCounts(env: Env, stamps: string, timing?: Timing, shared?: SharedCountsInput): Promise<{ pub: string; through_gen: number; cells: Facet[]; chars: Map<number, CharInfo>; meta: FacetMeta }> {
   const timed = <T>(name: string, work: Promise<T>) => timing ? timing.beside(name, work) : work;
   const { pub, through_gen } = shared?.pointer ?? await timed('pointer', currentPointer(env));
   const [body, deltas, names] = await Promise.all([timed('facets-answer', answer(env, pub, 'facets.json.gz')),
@@ -244,7 +244,7 @@ export async function collectedCounts(env: Env, stamps: string, timing?: Timing,
   const { cells: baseCells, missing, meta: baseMeta } = baseFacets(body);
   const collected = deltas.filter(d => d.kind === 0);
   const chars = await timed('chars', charsFor(env, body.chars, missing, collected.map(d => d.char)));
-  if (!collected.length) return { pub, cells: baseCells, chars, meta: baseMeta };
+  if (!collected.length) return { pub, through_gen, cells: baseCells, chars, meta: baseMeta };
   const categories = new Map([...names].filter(([key]) => key.startsWith('category:')).map(([key, name]) => [name, Number(key.slice(9))]));
   const cells = baseCells.slice();
   let extraProds: Set<number> | null = null, extraStates: Set<number> | null = null, extraCats: Set<number> | null = null;
@@ -263,7 +263,7 @@ export async function collectedCounts(env: Env, stamps: string, timing?: Timing,
     ? { productions: extraProds ?? baseMeta.productions, states: extraStates ?? baseMeta.states,
       categories: extraCats ?? baseMeta.categories, priorities: baseMeta.priorities, hasStyles }
     : baseMeta;
-  return { pub, cells, chars, meta };
+  return { pub, through_gen, cells, chars, meta };
 }
 
 /** A corpus glyph count: character, production (-1 unknown), state code, withheld flag and style group. */
@@ -301,15 +301,36 @@ export async function filedCounted(env: Env, stamps: string, shared?: SharedCoun
   return { cells, chars };
 }
 
-/** Each book's collected crops and corpus glyphs at the publication, by book id, plus the precomputed catalog when present. */
-export async function bookCounts(env: Env): Promise<{ pub: string; books: Map<number, [number, number]>; catalog?: Record<string, any>[] }> {
-  const { pub } = await currentPointer(env);
+/** Per-book review-state count of corpus glyphs (`kind = 1`), with withheld flag (`quiz` 0). */
+export type CorpusBookState = { book: number; state: number; quiz: number; n: number };
+
+/** Each book's collected crops and corpus glyphs at the publication, by book id, plus per-book corpus states and the precomputed catalog when present. */
+export async function bookCounts(env: Env, current?: Pointer): Promise<{ pub: string; books: Map<number, [number, number]>; corpusStates: CorpusBookState[] | null; catalog?: Record<string, any>[] }> {
+  const { pub } = current ?? await currentPointer(env);
   const body = await answer(env, pub, 'books.json.gz');
+  const corpusStates = Array.isArray(body.corpus_states)
+    ? (body.corpus_states as number[][]).map(([book, state, quiz, n]) => ({ book, state, quiz, n }))
+    : null;
   return {
     pub,
     books: new Map(Object.entries(body.books as Record<string, [number, number]>).map(([book, n]) => [Number(book), n])),
+    corpusStates,
     catalog: Array.isArray(body.catalog) ? body.catalog : undefined,
   };
+}
+
+/** Per-book review-state counts of corpus glyphs (`kind = 1`), folding live `tally` deltas since publication.
+ *  Returns `null` when the published `books.json.gz` predates `corpus_states`. */
+export async function corpusBookStateCounts(env: Env, stamps: string, current?: Pointer): Promise<CorpusBookState[] | null> {
+  const ptr = current ?? await currentPointer(env);
+  const { corpusStates } = await bookCounts(env, ptr);
+  if (!corpusStates) return null;
+  const deltas = await tallyDeltas(env, ptr.pub, ptr.through_gen, stamps);
+  const extra = deltas.filter(d => d.kind === 1);
+  if (!extra.length) return corpusStates;
+  const cells = corpusStates.slice();
+  for (const d of extra) cells.push({ book: d.book, state: d.state, quiz: d.quiz, n: d.n });
+  return cells;
 }
 
 // Productions by id, a few rows the isolate keeps; a count that names one it does not hold reads them

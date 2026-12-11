@@ -6342,6 +6342,8 @@ def _capture_screenshot(url: str, *, full_page: bool = False, dark: bool = False
         "meta": "false",
         "viewport.width": "1200",
         "viewport.height": "900",
+        "waitUntil": "networkidle0",
+        "waitForTimeout": "2500",
         "force": "true",
     }
     if full_page:

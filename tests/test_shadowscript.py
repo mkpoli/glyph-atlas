@@ -10,6 +10,7 @@ from glyph_atlas import tables
 from glyph_atlas.importers.shadowscript import (
     XmlObject,
     group_vertical_columns,
+    import_shadowscript_commons_pages,
     import_shadowscript_dir,
     load_iiif_canvases,
     parse_voc_xml,
@@ -174,3 +175,59 @@ def test_import_shadowscript_dir_aligns_and_keeps_all_on_paper_cuts(tmp_path: Pa
     assert by_src["7"].unicode is None
     assert by_src["7"].classification is Classification.AMBIGUOUS
     assert by_src["7"].meta.get("low_confidence") is True
+
+
+def test_import_shadowscript_commons_pages_matches_1to1(tmp_path: Path) -> None:
+    image_dir = tmp_path / "pages"
+    image_dir.mkdir()
+    Image.new("RGB", (1000, 800), (220, 205, 180)).save(image_dir / "page-03.jpg", quality=90)
+
+    xml_dir = tmp_path / "xml"
+    xml_dir.mkdir()
+    (xml_dir / "漢書古字類一卷第一册0003.xml").write_text(
+        "<annotation><size><width>1000</width><height>800</height></size>"
+        "<object><name>漢</name><bndbox><xmin>400</xmin><ymin>100</ymin><xmax>480</xmax><ymax>180</ymax></bndbox></object>"
+        "<object><name>書</name><bndbox><xmin>400</xmin><ymin>200</ymin><xmax>480</xmax><ymax>280</ymax></bndbox></object>"
+        "<object><name>1</name><bndbox><xmin>100</xmin><ymin>700</ymin><xmax>140</xmax><ymax>740</ymax></bndbox></object>"
+        "</annotation>",
+        encoding="utf-8",
+    )
+
+    source_yaml = tmp_path / "hanshu.yaml"
+    source_yaml.write_text(
+        yaml.safe_dump(
+            {
+                "id": "hanshu-guzilei",
+                "title": "漢書古字類一卷",
+                "work": "漢書古字類",
+                "printing": "清光緒二十一年（1895）寶樹堂遺書刊本",
+                "origin": "china",
+                "register": "kanbun",
+                "genre": ["dictionary"],
+                "licence": "PD",
+                "holder": "中國社會科學院圖書館",
+                "url": "https://commons.wikimedia.org/wiki/File:NCPSSD-70042200.pdf",
+                "dating": [{"literal": "1895", "start": 1895, "end": 1895, "kind": "publication"}],
+                "copies": [
+                    {
+                        "id": "commons",
+                        "of": "Wikimedia Commons",
+                        "kind": "commons-pdf",
+                        "file": "NCPSSD-70042200 漢書古字類一卷 第一册.pdf",
+                        "licence": "PD",
+                    }
+                ],
+            },
+            allow_unicode=True,
+        ),
+        encoding="utf-8",
+    )
+
+    out_dir = tmp_path / "out"
+    stats = import_shadowscript_commons_pages(
+        xml_dir, source_yaml, image_dir, out_dir, prefix="hs-gzl", register_images=False
+    )
+    assert stats == {"documents": 1, "pages": 1, "lines": 2, "units": 3, "labelled": 2, "unlabelled": 1}
+    pages = tables.read(out_dir / "pages.parquet", Page)
+    assert pages[0].image.endswith("#page=3")
+    assert (pages[0].width, pages[0].height) == (1000, 800)
