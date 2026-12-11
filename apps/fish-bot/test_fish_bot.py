@@ -7957,3 +7957,38 @@ def test_recap_falls_back_to_deepseek_when_gemini_breaker_open(tmp_path):
     assert seen and seen[0][0] == "recap" and seen[0][1] == 4096
     assert any("字形大圖譜新版本" in msg["body"] for _, msg, _ in matrix.sent)
     assert store.outcome("$r1")[0] == "recapped"
+
+
+def test_forwarded_chatlog_and_quoted_bot_names_do_not_trigger_direct_call():
+    def ev(body, *, mentions=None):
+        content = {"msgtype": "m.text", "body": body}
+        if mentions:
+            content["m.mentions"] = {"user_ids": mentions}
+        return {"type": "m.room.message", "sender": "@qq_u1:example", "content": content}
+
+    # 1. Multiline QQ forwarded chat record mentioning 大肥魚 / 臭魚 does NOT trigger.
+    forwarded = (
+        "[群聊的聊天记录]\n"
+        "> 你家胡妹: 臭魚開遺書\n"
+        ">\n"
+        "> 大肥魚:\n"
+        "> 遺書？本鯨還沒吃飽呢"
+    )
+    assert fish_bot.call_of(ev(forwarded), USER, "大肥魚", aliases=fish_bot.DEFAULT_ALIASES) is None
+
+    # 2. Single-line flattened forwarded chat record does NOT trigger.
+    flat = "[群聊的聊天记录] > 你家胡妹: 臭魚開遺書 > 大肥魚: 啊哈"
+    assert fish_bot.call_of(ev(flat), USER, "大肥魚", aliases=fish_bot.DEFAULT_ALIASES) is None
+
+    # 3. Blockquote mentioning bot with non-calling comment below does NOT trigger.
+    quoted_only = "> 大肥魚: 之前查過\n這段很有意思"
+    assert fish_bot.call_of(ev(quoted_only), USER, "大肥魚", aliases=fish_bot.DEFAULT_ALIASES) is None
+
+    # 4. Blockquote followed by an actual direct call DOES trigger.
+    quoted_then_call = "> 某人: 之前說的\n大肥魚幫我查一下"
+    call = fish_bot.call_of(ev(quoted_then_call), USER, "大肥魚", aliases=fish_bot.DEFAULT_ALIASES)
+    assert call is not None and "查一下" in call.prompt
+
+    # 5. Explicit Matrix m.mentions still triggers even with a forwarded record.
+    call_m = fish_bot.call_of(ev(forwarded, mentions=[USER]), USER, "大肥魚", aliases=fish_bot.DEFAULT_ALIASES)
+    assert call_m is not None

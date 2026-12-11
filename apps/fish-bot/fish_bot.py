@@ -9212,6 +9212,22 @@ def _names_of(display_name: str, aliases: Iterable[str]) -> list[str]:
     return sorted({display_name, *aliases}, key=len, reverse=True)
 
 
+FORWARDED_CHATLOG_HEADER_RE = re.compile(
+    r"^\s*\[(?:群聊的)?(?:聊天[记記][录錄]|[转轉][发發]消息)\](?:\s*>.*)?$"
+)
+
+
+def _mention_scan_text(body: str) -> str:
+    """Strip forwarded chat-record blocks and blockquote lines before checking for direct bot calls."""
+    kept: list[str] = []
+    for line in body.splitlines():
+        stripped = line.lstrip()
+        if stripped.startswith(">") or FORWARDED_CHATLOG_HEADER_RE.match(stripped):
+            continue
+        kept.append(line)
+    return "\n".join(kept).strip()
+
+
 def _mentions_me(body: str, content: dict[str, Any], user_id: str, display_name: str,
                  aliases: Iterable[str] = ()) -> bool:
     mentions = content.get("m.mentions")
@@ -9219,15 +9235,18 @@ def _mentions_me(body: str, content: dict[str, Any], user_id: str, display_name:
         ids = mentions.get("user_ids")
         if isinstance(ids, list) and user_id in ids:
             return True
+    scan = _mention_scan_text(body)
+    if not scan:
+        return False
     localpart = re.escape(_localpart(user_id))
-    if re.search(rf"(?<![\w@])@{localpart}(?::[A-Za-z0-9.-]+)?(?![\w])", body, re.IGNORECASE):
+    if re.search(rf"(?<![\w@])@{localpart}(?::[A-Za-z0-9.-]+)?(?![\w])", scan, re.IGNORECASE):
         return True
     for name in _names_of(display_name, aliases):
-        if re.search(_name_pattern(name), body, re.IGNORECASE):
+        if re.search(_name_pattern(name), scan, re.IGNORECASE):
             return True
-    if PLAYFUL_NICKNAME.search(body) or _mentions_fish_word(body):
+    if PLAYFUL_NICKNAME.search(scan) or _mentions_fish_word(scan):
         return True
-    return bool(re.search(COMMAND + r"(?![\w-])", body, re.IGNORECASE))
+    return bool(re.search(COMMAND + r"(?![\w-])", scan, re.IGNORECASE))
 
 
 def _mode(body: str) -> str:
