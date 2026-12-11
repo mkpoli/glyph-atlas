@@ -183,7 +183,10 @@
       <div class="account-card account-standing">
         <div class="account-card-head">
           <h2>{t('account.standing.title')}</h2>
-          <a class="quiet-link" href={localize('/ranking')}>{t('ranking.strip.all')} ↗</a>
+          <span class="standing-links">
+            <a class="quiet-link" href={localize('/history') + '?user=' + encodeURIComponent(user.id)}>{t('nav.history')} ↗</a>
+            <a class="quiet-link" href={localize('/ranking')}>{t('ranking.strip.all')} ↗</a>
+          </span>
         </div>
         <div class="standing-summary">
           <span class="standing-place">{standing.place ? `#${number(standing.place)}` : '—'}</span>
@@ -371,6 +374,7 @@
   .account-guest { max-width: 440px; width: 100%; margin: 20px auto; padding: 34px 32px 26px; }
   .account-card h2 { font-size: 15px; font-weight: 600; }
   .account-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .standing-links { display: inline-flex; align-items: center; gap: 14px; }
   .account-card-head button { font-size: 12px; padding: 8px 12px; }
   .account-hint { font-size: 12px; line-height: 1.5; color: var(--muted); margin: 6px 0 14px; }
   .account-row-form { display: flex; gap: 8px; }
