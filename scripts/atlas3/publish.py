@@ -1067,7 +1067,13 @@ class Mirror:
         key, stored = votes.visual(visual)
         new = votes.entry(cut, self.code("models", key), stored, votes.context(context))
         slots, slot = self.vote_slots(cid // PAGE), cid % PAGE
-        if slots.get(slot) == new:
+        existing = slots.get(slot)
+        if existing and existing.get("cut") == cut and existing.get("edition"):
+            if new is None:
+                new = {"cut": cut, "models": None, "edition": existing["edition"]}
+            else:
+                new = {**new, "edition": existing["edition"]}
+        if existing == new:
             return
         if new is None:
             del slots[slot]
