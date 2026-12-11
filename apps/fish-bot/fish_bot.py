@@ -4600,6 +4600,10 @@ class DeepSeek(Model):
                     {"role": "user", "content": content},
                 ]
                 for round_idx in range(max_rounds):
+                    has_tool_history = any(
+                        m.get("role") == "tool" or m.get("tool_calls")
+                        for m in messages
+                    )
                     req: dict[str, Any] = {
                         "model": self.model,
                         "messages": messages,
@@ -4611,6 +4615,9 @@ class DeepSeek(Model):
                         req["temperature"] = MEMORY_TEMPERATURE
                     if round_idx < max_rounds - 1:
                         req["tools"] = tools
+                    elif has_tool_history:
+                        req["tools"] = tools
+                        req["tool_choice"] = "none"
                     answer = self._post(req, timeout=90.0 if use_thinking else 60.0, kind="chat")
                     choices = answer.get("choices") if isinstance(answer, dict) else None
                     msg = choices[0].get("message") if isinstance(choices, list) and choices and isinstance(choices[0], dict) else None
@@ -4637,19 +4644,27 @@ class DeepSeek(Model):
                         except (TypeError, ValueError):
                             pass
                     # DeepSeek thinking or final tool rounds occasionally return empty or non-JSON
-                    # content; nudge once with thinking off and no tools before failing the turn.
-                    nudge_msgs = [*messages]
+                    # content; nudge once with thinking off (stripping reasoning_content and keeping
+                    # tools+tool_choice=none when tool history exists) before failing the turn.
+                    nudge_msgs = [
+                        {k: v for k, v in m.items() if k != "reasoning_content"}
+                        for m in messages
+                    ]
                     if isinstance(said, str) and said.strip():
                         nudge_msgs.append({"role": "assistant", "content": said[:2000]})
                     nudge_msgs.append({"role": "user", "content": "Return only one valid JSON object with your final reply now."})
-                    nudge = self._post({
+                    nudge_req: dict[str, Any] = {
                         "model": self.model,
                         "messages": nudge_msgs,
                         "response_format": {"type": "json_object"},
                         "thinking": {"type": "disabled"},
                         "temperature": MEMORY_TEMPERATURE,
                         "max_tokens": 2000,
-                    }, timeout=60.0, kind="chat")
+                    }
+                    if has_tool_history:
+                        nudge_req["tools"] = tools
+                        nudge_req["tool_choice"] = "none"
+                    nudge = self._post(nudge_req, timeout=60.0, kind="chat")
                     nchoices = nudge.get("choices") if isinstance(nudge, dict) else None
                     nmsg = nchoices[0].get("message") if isinstance(nchoices, list) and nchoices and isinstance(nchoices[0], dict) else None
                     said = nmsg.get("content") if isinstance(nmsg, dict) else None

@@ -6524,6 +6524,63 @@ def test_deepseek_act_nudges_on_non_json_prose_reply(tmp_path):
     assert act.say == ("查到了！",)
 
 
+def test_deepseek_act_nudge_after_tool_calls_strips_reasoning_and_keeps_tools_none(tmp_path):
+    ds = fish_bot.DeepSeek("key")
+    ds.purse = OpenPurse()
+    seen_bodies = []
+    replies = iter([
+        {
+            "choices": [{
+                "message": {
+                    "role": "assistant",
+                    "content": "",
+                    "reasoning_content": "thinking about rooms",
+                    "tool_calls": [{
+                        "id": "call_1",
+                        "type": "function",
+                        "function": {"name": "rooms", "arguments": "{}"},
+                    }],
+                },
+            }],
+        },
+        {"choices": [{"message": {"role": "assistant", "content": ""}}]},
+        {
+            "choices": [{
+                "message": {
+                    "role": "assistant",
+                    "content": json.dumps({
+                        "say": "已查完！",
+                        "react": None,
+                        "sticker": None,
+                        "issue": False,
+                        "feedback": False,
+                        "pr": False,
+                        "recap": False,
+                        "remember": False,
+                    }),
+                },
+            }],
+        },
+    ])
+
+    def fake_post(body, **kw):
+        seen_bodies.append(body)
+        return next(replies)
+
+    ds._post = fake_post
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    lookup = fish_bot.Lookup(FakeGemini(), None, store, owner="mkpoli")
+    act = ds.act("中文", "", [message_row("查一下房間", ts=1)], {"@reader:example": "Alice"},
+                 task="called", trigger=0, bot_user_id=USER, lookup=lookup)
+    assert act.say == ("已查完！",)
+    assert len(seen_bodies) == 3
+    nudge_body = seen_bodies[2]
+    assert nudge_body["thinking"] == {"type": "disabled"}
+    assert nudge_body["tool_choice"] == "none"
+    assert nudge_body.get("tools")
+    assert all("reasoning_content" not in m for m in nudge_body["messages"])
+
+
 def test_parse_env_file_and_library_config(tmp_path):
     env_file = tmp_path / "library.env"
     env_file.write_text(
