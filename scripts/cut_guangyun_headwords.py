@@ -234,6 +234,32 @@ def openings(copy: dict, volume: dict, root: Path | None) -> Iterator[tuple[int,
         yield index + 1, url, None, _load_pdf
 
 
+def classify_cell_cut(
+    verdict: bool | None,
+    *,
+    error: float,
+    fit: float,
+    anchored: bool,
+    column_anchored: bool,
+    side_confirmed: bool,
+) -> tuple[bool, str | None]:
+    """Decide whether a detected headword cut carries the table label or stays unlabelled.
+
+    Per AGENTS.md (keep every cut / 寧濫毋缺), automated verification gates never drop a
+    detected cut: doubtful cuts are kept with a blank label and their reason recorded in
+    metadata for human review.
+    """
+    if not side_confirmed:
+        return False, "half_leaf_unconfirmed"
+    if anchored and not column_anchored:
+        return False, "unanchored_column"
+    if verdict is False:
+        return False, "reader_disagreed"
+    if not verdict and error >= fit:
+        return False, "high_gap_error"
+    return True, None
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("copy")
@@ -383,24 +409,38 @@ def main() -> int:
             report[page.id] = {}
             for key, counts, placed, verdicts, top in sides.values():
                 reached.add(key)
-                if "skipped" not in counts:
+                side_confirmed = "skipped" not in counts
+                if placed is not None:
                     for column, (cells, _) in sorted(placed.items()):
-                        if anchored and not any(verdicts.get((column, k)) for k in range(len(cells))):
-                            continue  # no headword of the column was read where it stands
+                        column_anchored = any(verdicts.get((column, k)) for k in range(len(cells)))
                         for entry, (k, cell) in zip(entries[key][column], enumerate(cells), strict=True):
-                            verdict = verdicts.get((column, k))
-                            # A headword no reader read is kept on its own gaps to its neighbours.
-                            if not cell.detected or verdict is False or (not verdict and cell.error >= fit):
+                            if not cell.detected:
                                 continue
-                            line_id = f"gy-{copy['id']}:{entry.entry_id}"
-                            if line_id in cut:
-                                counts["repeated"] = counts.get("repeated", 0) + 1
-                                continue  # the scan shows this leaf on an earlier opening too
-                            cut.add(line_id)
+                            verdict = verdicts.get((column, k))
+                            labelled, reason = classify_cell_cut(
+                                verdict,
+                                error=cell.error,
+                                fit=fit,
+                                anchored=anchored,
+                                column_anchored=column_anchored,
+                                side_confirmed=side_confirmed,
+                            )
                             box = shrunk(cell.box, enlarge)
+                            if side_confirmed:
+                                line_id = f"gy-{copy['id']}:{entry.entry_id}"
+                                if line_id in cut:
+                                    counts["repeated"] = counts.get("repeated", 0) + 1
+                                    continue  # the scan shows this leaf on an earlier opening too
+                                cut.add(line_id)
+                            else:
+                                line_id = f"gy-{copy['id']}:u{number}-{opening}-{box.x:04d}-{box.y:04d}"
+                                if line_id in cut:
+                                    continue
+                                cut.add(line_id)
                             row = entry.row
+                            text_char = cell.head.char if labelled else ""
                             lines.append(Line(id=line_id, page_id=page.id, seq=kept_here + counts["kept"], vertical=True, box=box,
-                                              text_raw=cell.head.char, text=cell.head.char, match_method="leaf-text",
+                                              text_raw=text_char, text=text_char, match_method="leaf-text",
                                               meta={"source": SOURCE, "entry_id": entry.entry_id, "copy": copy["id"], "volume": number,
                                                     "小韻號": row.get("小韻號", ""), "反切": row.get("反切", ""),
                                                     "音韻地位": row.get("音韻地位", "")}))
@@ -408,11 +448,15 @@ def main() -> int:
                                     "classifier_top5": top.get((cell.box.x, cell.box.y, cell.box.w, cell.box.h))}
                             if entry.corrected:
                                 meta["standard_form"] = entry.corrected
+                            if not labelled:
+                                meta["candidate_char"] = cell.head.char
+                                meta["unlabelled_reason"] = reason
+                                counts["unlabelled"] = counts.get("unlabelled", 0) + 1
                             units.append(Unit(
                                 id=f"{line_id}:0", document_id=document.id, page_id=page.id, line_id=line_id, seq=0,
-                                box=box, text_source=cell.head.char,
-                                unicode=f"U+{ord(cell.head.char):04X}" if entry.encoded else None,
-                                classification=Classification.IDENTIFIED if entry.encoded else Classification.UNIDENTIFIED,
+                                box=box, text_source=text_char,
+                                unicode=f"U+{ord(cell.head.char):04X}" if (labelled and entry.encoded) else None,
+                                classification=Classification.IDENTIFIED if (labelled and entry.encoded) else Classification.UNIDENTIFIED,
                                 script=Script.HAN, method="detect-align", review=ReviewState.MACHINE,
                                 upstream={"source": SOURCE, "entry_id": entry.entry_id, "copy": copy["id"]}, meta=meta))
                             counts["kept"] += 1
