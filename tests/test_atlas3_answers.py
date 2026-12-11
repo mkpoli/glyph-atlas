@@ -253,6 +253,10 @@ def test_browse_corpus_and_book_counts_name_characters_by_grapheme(corpus_layout
     books_doc = answer(root, "books.json.gz")
     assert books_doc["books"] == {str(book["book:a"]): [2, 0], str(book["book:b"]): [1, 0],
                                   str(book["codh:b"]): [0, 3], str(book["kor:b"]): [0, 1]}
+    assert books_doc["corpus_states"] == sorted([
+        [book["codh:b"], pending, 1, 3],
+        [book["kor:b"], pending, 1, 1],
+    ])
     catalog_by_id = {item["id"]: item for item in books_doc["catalog"]}
     assert set(catalog_by_id) == {"book:a", "book:b", "codh:b", "kor:b"}
     assert catalog_by_id["book:a"]["box_count"] == 2
