@@ -158,6 +158,7 @@ UNIT_ID_PREFIXES = {
     "yp-ncl-silijian:": "yupian-ncl-silijian",
     "yp-ncl-jindetang:": "yupian-ncl-jindetang",
     "yp-ncl-yuansha:": "yupian-ncl-yuansha",
+    "yp-quanbu:": "yupian-quanbu",
     "jy-song:": "jiyun-song",
     "lp-zhsy:": "leipian-zhsy",
     "wyjy-yuan:": "wuyin-jiyun-yuan",
@@ -251,6 +252,7 @@ ID_FAMILIES = {
     "yupian-ncl-silijian": "yupian-ncl-silijian",
     "yupian-ncl-jindetang": "yupian-ncl-jindetang",
     "yupian-ncl-yuansha": "yupian-ncl-yuansha",
+    "yupian-quanbu": "yupian-quanbu",
     "jiyun-song": "jiyun-song",
     "leipian-zhsy": "leipian-zhsy",
     "wuyin-jiyun-yuan": "wuyin-jiyun-yuan",
@@ -473,6 +475,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "name": "yupian-ncl-yuansha",
         "note": "大廣益會玉篇（明宣德十年 1435 圓沙書院覆元泰定二年刊本，三十卷八冊，國家圖書館（臺北）藏 110.2 00969）headwords aligned against HDIC's "
                 "Songben Yupian table (scripts/cut_stream_headwords.py --reader syp, keep-all-cuts).",
+    },
+    {
+        "name": "yupian-quanbu",
+        "note": "新刊全補切義大字玉篇廣韻（明刊本，三十卷首一卷四冊，書號 よ1128）headwords aligned against the Yuansha-order Yupian TSV "
+                "(scripts/cut_stream_headwords.py --reader yuansha-yupian, keep-all-cuts).",
     },
     {
         "name": "jiyun-song",

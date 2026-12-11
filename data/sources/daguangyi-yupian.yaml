@@ -282,6 +282,31 @@ copies:
         end: 1435
         kind: publication
         evidence: https://commons.wikimedia.org/wiki/File:NCL-00969_大廣益會玉篇.pdf
+  - id: quanbu
+    of: 明刊本
+    printing: 新刊全補切義大字玉篇廣韻（明刊本，三十卷・首一卷，四冊）
+    title: 新刊全補切義大字玉篇廣韻 三十卷 首一卷（明刊本，四冊）
+    kind: local-pdf
+    file: 全補切義玉篇廣韻.三十卷.首一卷.梁.顧野王撰.明312002104666.pdf
+    sha1: 918eb13d21793d6b1a72bb67d25c7eeba175179f
+    repository: https://glyphatlas.org/local/yupian-quanbu
+    holder: ""
+    shelfmark: "よ1128 / 352=22"
+    attribution: 明刊本《新刊全補切義大字玉篇廣韻》三十卷首一卷四冊（編號 312002104666，書號 よ1128）
+    licence: PD
+    licence_evidence: https://glyphatlas.org/local/yupian-quanbu
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 0.35
+    pitch: [60, 115]
+    heads: [1.0, 1.2, 1.4, 1.6, 1.8]
+    rows: [1.2, 1.4, 1.6, 1.8, 2.0, 2.2]
+    dating:
+      - literal: 明刊本
+        start: 1368
+        end: 1644
+        kind: publication
+        evidence: 《新刊全補切義大字玉篇廣韻》三十卷首一卷四冊著錄（明刊本，編號 312002104666）
 dating:
   - literal: 大中祥符六年陳彭年等重修
     start: 1013
@@ -294,3 +319,4 @@ notes:
   - "The National Library of China Yuan print (ZHSY000524, 253 pages, 1961×1536 px) states on PDF page 2: 據中國國家圖書館藏元延祐二年圓沙書院刻本影印. Re-cut on 2026-12-09 with `scripts/cut_stream_headwords.py --reader yuansha-yupian` against the 22,750-headword Yuansha-order TSV contributed by クリス (2026-12-08, with `SYP.tsv` gloss lengths): 28,172 units across 227 body pages and all 30 volumes (397 aligned half-leaves; 15,182 aligned including 12,270 labelled and 2,912 unlabelled `□` slots, 448 backfilled, and 12,542 unpaired candidates)."
   - "The NDL Ming print (寄別5-8-1-4, pids 2592019–2592022, PDM, 251 frames, ~5850×5350 px) is photographed flat under glass with a colour-bar ruler and label in the bottom 13% (`bottom_cut: 0.87`). Across body frames 26–251 (2026-12-02), 1,620 headwords were kept across all 30 volumes; on a 36-crop random audit, 36 of 36 were right by eye."
   - "The Taipei NCL 1435 Xuande Yuansha reprint (NCL-00969, 301 pages, 842×625 px) has a Tiffen colour chart on the right 24% (`left_cut: 0.02`, `right_cut: 0.76`). Cut on 2026-12-10 with `scripts/cut_stream_headwords.py --reader yuansha-yupian --no-layout` against クリス's 22,750-headword Yuansha TSV: 24,626 units across 267 body pages and all 30 volumes (386 aligned half-leaves; 9,005 aligned including 7,658 labelled and 1,347 unlabelled `□` slots, 2,195 backfilled, and 13,426 unpaired candidates)."
+  - "The Ming print *Xinkan Quanbu Qieyi Dazi Yupian Guangyun* (新刊全補切義大字玉篇廣韻, 30 vols. + front matter, 4 fascicles, shelfmark よ1128 / 352=22, 240 pages at 4834×4180 px) follows the Yuansha-lineage headword order. Cut on 2026-12-11 with `scripts/cut_stream_headwords.py --reader yuansha-yupian` against クリス's 22,750-headword Yuansha TSV: 17,374 units across 217 body pages and all 30 volumes (388 aligned half-leaves; 7,635 aligned including 6,686 labelled and 949 unlabelled `□` slots, 2,577 backfilled, and 7,162 unpaired candidates)."
