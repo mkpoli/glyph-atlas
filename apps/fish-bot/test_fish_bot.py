@@ -6581,6 +6581,96 @@ def test_deepseek_act_nudge_after_tool_calls_strips_reasoning_and_keeps_tools_no
     assert all("reasoning_content" not in m for m in nudge_body["messages"])
 
 
+def test_deepseek_act_flattens_tools_on_empty_nudge_and_recovers_json_object_tool(tmp_path):
+    # Case 1: Empty content on both final round AND tool_choice=none nudge -> tool-free flattened nudge succeeds
+    ds = fish_bot.DeepSeek("key")
+    ds.purse = OpenPurse()
+    seen_bodies = []
+    replies = iter([
+        {
+            "choices": [{
+                "message": {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [{
+                        "id": "call_1",
+                        "type": "function",
+                        "function": {"name": "rooms", "arguments": "{}"},
+                    }],
+                },
+            }],
+        },
+        {"choices": [{"message": {"role": "assistant", "content": ""}}]},
+        {"choices": [{"message": {"role": "assistant", "content": ""}}]},
+        {
+            "choices": [{
+                "message": {
+                    "role": "assistant",
+                    "content": json.dumps({
+                        "say": "扁平重試成功！",
+                        "react": None,
+                        "sticker": None,
+                        "issue": False,
+                        "feedback": False,
+                        "pr": False,
+                        "recap": False,
+                        "remember": False,
+                    }),
+                },
+            }],
+        },
+    ])
+
+    def fake_post(body, **kw):
+        seen_bodies.append(body)
+        return next(replies)
+
+    ds._post = fake_post
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    lookup = fish_bot.Lookup(FakeGemini(), None, store, owner="mkpoli")
+    act = ds.act("中文", "", [message_row("查一下", ts=1)], {"@reader:example": "Alice"},
+                 task="called", trigger=0, bot_user_id=USER, lookup=lookup)
+    assert act.say == ("扁平重試成功！",)
+    assert len(seen_bodies) == 4
+    flat_body = seen_bodies[3]
+    assert "tools" not in flat_body
+    assert "tool_choice" not in flat_body
+    assert all(m.get("role") != "tool" for m in flat_body["messages"])
+    assert "rooms({})" in flat_body["messages"][-1]["content"]
+
+    # Case 2: Hallucinated json_object tool call with valid act JSON is parsed directly
+    ds2 = fish_bot.DeepSeek("key")
+    ds2.purse = OpenPurse()
+    ds2._post = lambda body, **kw: {
+        "choices": [{
+            "message": {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [{
+                    "id": "call_json",
+                    "type": "function",
+                    "function": {
+                        "name": "json_object",
+                        "arguments": json.dumps({
+                            "say": "直接解析成功！",
+                            "react": None,
+                            "sticker": None,
+                            "issue": False,
+                            "feedback": False,
+                            "pr": False,
+                            "recap": False,
+                            "remember": False,
+                        }),
+                    },
+                }],
+            },
+        }],
+    }
+    act2 = ds2.act("中文", "", [message_row("回我", ts=2)], {"@reader:example": "Alice"},
+                   task="called", trigger=0, bot_user_id=USER, lookup=lookup)
+    assert act2.say == ("直接解析成功！",)
+
+
 def test_parse_env_file_and_library_config(tmp_path):
     env_file = tmp_path / "library.env"
     env_file.write_text(
