@@ -3386,13 +3386,18 @@ Set "recap" to true, with an empty "say" and no lookups, when the person you ans
 Set "remember" to true when the newest lines hold something to keep in your long-term memory now, whether or not you speak: someone asked you to remember it, something was decided or announced, or someone told of lasting work. Ordinary talk is remembered by itself later."""
 
 CHAT_TASKS = {
-    "called": ("Message {trigger} talks to you (repeated verbatim in `trigger_message`). Answer that person as "
-               "yourself; `say` must not be empty. Read `trigger_message` literally FIRST and stay strictly on "
-               "its own book/topic — NEVER bleed book titles, editions, or topics from an earlier conversation "
-               "with a different person (or an earlier finished topic) into this reply unless `trigger_message` "
-               "explicitly replies to or refers to them. Answer that message itself, even if the log shows the "
-               "same question answered before: when it needs facts and you have tools, look them up now. What "
-               "that person sent right after it, a forwarded post, a link or a picture, is what the message is about."),
+    "called": ("Message {trigger} may be talking to you (repeated verbatim in `trigger_message`). First check "
+               "whether `trigger_message` is actually addressing you or asking you something. If the speaker is "
+               "only talking ABOUT you in the third person to other people (e.g. commenting on how your trigger "
+               "behaves, or mentioning a character/word that happens to contain 魚/fish) and NOT addressing you, "
+               "stay quiet: empty `say`, no react, no sticker — do NOT jump in with a defensive or confusing "
+               "reply. Otherwise, answer that person as yourself (`say` must not be empty). Read "
+               "`trigger_message` literally FIRST and stay strictly on its own book/topic — NEVER bleed book "
+               "titles, editions, or topics from an earlier conversation with a different person (or an earlier "
+               "finished topic) into this reply unless `trigger_message` explicitly replies to or refers to them. "
+               "Answer that message itself, even if the log shows the same question answered before: when it "
+               "needs facts and you have tools, look them up now. What that person sent right after it, a "
+               "forwarded post, a link or a picture, is what the message is about."),
     "follow": ("You spoke in this room moments ago and are still in the conversation. Message {trigger} is "
                "the newest line, and it does not name you. Work out from the lines before it whom it is "
                "for. When it carries on with you (an answer, a follow-up question, a correction, a new "
@@ -9215,16 +9220,19 @@ def _names_of(display_name: str, aliases: Iterable[str]) -> list[str]:
 FORWARDED_CHATLOG_HEADER_RE = re.compile(
     r"^\s*\[(?:群聊的)?(?:聊天[记記][录錄]|[转轉][发發]消息)\](?:\s*>.*)?$"
 )
+INLINE_QUOTED_TERM_RE = re.compile(
+    r"“[^”\n]{1,40}”|「[^」\n]{1,40}」|『[^』\n]{1,40}』|\"[^\"\n]{1,40}\"|'[^'\n]{1,40}'"
+)
 
 
 def _mention_scan_text(body: str) -> str:
-    """Strip forwarded chat-record blocks and blockquote lines before checking for direct bot calls."""
+    """Strip forwarded chat-record blocks, blockquote lines, and short quoted terms before checking for direct bot calls."""
     kept: list[str] = []
     for line in body.splitlines():
         stripped = line.lstrip()
         if stripped.startswith(">") or FORWARDED_CHATLOG_HEADER_RE.match(stripped):
             continue
-        kept.append(line)
+        kept.append(INLINE_QUOTED_TERM_RE.sub(" ", line))
     return "\n".join(kept).strip()
 
 

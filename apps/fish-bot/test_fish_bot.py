@@ -7996,3 +7996,20 @@ def test_forwarded_chatlog_and_quoted_bot_names_do_not_trigger_direct_call():
 
 def test_persona_understands_yishu_without_saying_it():
     assert "NEVER write「遺書」or「遗书」yourself" in fish_bot.PERSONA_CORE
+
+
+def test_quoted_fish_terms_do_not_trigger_and_called_prompt_allows_quiet_for_third_person():
+    def ev(body):
+        return {"type": "m.room.message", "sender": "@qq_u1:example", "content": {"msgtype": "m.text", "body": body}}
+
+    # Inline quoted character/term mentioning 鱼/大肥鱼 does NOT trigger a direct call.
+    assert fish_bot.call_of(ev("感觉转发的聊天记录里面如果包含“鱼”字样也会触发"), USER, "大肥魚", aliases=fish_bot.DEFAULT_ALIASES) is None
+    assert fish_bot.call_of(ev("「魚」字的篆文寫法很有趣"), USER, "大肥魚", aliases=fish_bot.DEFAULT_ALIASES) is None
+
+    # Addressing the bot outside quotes still triggers.
+    c = fish_bot.call_of(ev("大肥魚幫我查「魚」這個字"), USER, "大肥魚", aliases=fish_bot.DEFAULT_ALIASES)
+    assert c is not None and "魚" in c.prompt
+
+    # Called task prompt explicitly lets the model stay quiet on third-person talk ABOUT the bot.
+    assert "talking ABOUT you in the third person" in fish_bot.CHAT_TASKS["called"]
+    assert "empty `say`" in fish_bot.CHAT_TASKS["called"]
