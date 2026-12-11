@@ -255,4 +255,102 @@ describe('new-layout counts', () => {
     expect((await currentPointer(env, 4e12 + 30_000)).pub).toBe('P1');
     expect((await currentPointer(env, 4e12 + 61_000)).pub).toBe('P2');
   });
+
+  it('caches per-key tally deltas in isolate memory per scope up to CATALOGUE_LAG, handles reversed completion, and bypasses at lag 0', async () => {
+    const { db, env } = setup();
+    db.exec(`INSERT INTO tally(gen,kind,char,family,book,production,style,state,quiz,decade,n) VALUES
+      (4,0,7,-1,1,-1,0,1,1,-1,2),(4,1,-1,9,1,-1,2,0,1,-1,3)`);
+    const charQueries: number[][] = [];
+    const familyQueries: number[][] = [];
+    const basePrepare = env.ATLAS.prepare.bind(env.ATLAS);
+    const countedAtlas = {
+      ...env.ATLAS,
+      prepare: (sql: string) => {
+        const stmt = basePrepare(sql);
+        if (sql !== tallyQuery('char') && sql !== tallyQuery('family')) return stmt;
+        const target = sql === tallyQuery('char') ? charQueries : familyQueries;
+        return {
+          ...stmt,
+          bind: (...args: unknown[]) => {
+            target.push(JSON.parse(String(args[1])));
+            return stmt.bind(...args);
+          },
+        };
+      },
+    } as unknown as D1Database;
+    const cachedEnv = { ...env, ATLAS: countedAtlas, CATALOGUE_LAG: '60' } as Env;
+    const freshEnv = { ...env, ATLAS: countedAtlas, CATALOGUE_LAG: '0' } as Env;
+    const t0 = 5e12;
+
+    const firstChar = await characterCounts(cachedEnv, [7], { scope: 'P1|3|4:0:0:0', now: t0 });
+    expect(firstChar.get(7)!.filter(c => c.fresh).map(c => c.n)).toEqual([2]);
+    expect(charQueries).toEqual([[7]]);
+
+    // Family bucket is separate and does not evict char bucket.
+    const firstFamily = await filedCounts(cachedEnv, [9], { scope: 'P1|3|4:0:0:0', now: t0 + 1_000 });
+    expect(firstFamily.get(9)!.map(c => c.n)).toEqual([3]);
+    expect(familyQueries).toEqual([[9]]);
+
+    // Repeat call for [7] hits isolate memory with 0 D1 reads; partial miss [7, 9] fetches both together
+    // so a crop moved between 7 and 9 within CATALOGUE_LAG cannot be double-counted.
+    await characterCounts(cachedEnv, [7], { scope: 'P1|3|4:0:0:0', now: t0 + 1_500 });
+    expect(charQueries).toEqual([[7]]);
+    await characterCounts(cachedEnv, [7, 9], { scope: 'P1|3|4:0:0:0', now: t0 + 2_000 });
+    expect(charQueries).toEqual([[7], [7, 9]]);
+    await characterCounts(cachedEnv, [7, 9], { scope: 'P1|3|4:0:0:0', now: t0 + 2_500 });
+    expect(charQueries).toEqual([[7], [7, 9]]);
+    await filedCounts(cachedEnv, [9], { scope: 'P1|3|4:0:0:0', now: t0 + 3_000 });
+    expect(familyQueries).toEqual([[9]]);
+
+    // Expiry after CATALOGUE_LAG re-reads D1.
+    await characterCounts(cachedEnv, [7], { scope: 'P1|3|4:0:0:0', now: t0 + 61_000 });
+    expect(charQueries).toEqual([[7], [7, 9], [7]]);
+
+    // Scope change invalidates immediately.
+    await characterCounts(cachedEnv, [7], { scope: 'P1|3|4:0:1:0', now: t0 + 62_000 });
+    expect(charQueries).toEqual([[7], [7, 9], [7], [7]]);
+
+    // Default production stamp path (without explicit scope) caches and re-reads after lag + tally change.
+    const defaultStart = t0 + 200_000;
+    const beforeDefault = charQueries.length;
+    await characterCounts(cachedEnv, [7], { now: defaultStart });
+    await characterCounts(cachedEnv, [7], { now: defaultStart + 5_000 });
+    expect(charQueries.length).toBe(beforeDefault + 1);
+    db.exec(`INSERT INTO tally(gen,kind,char,family,book,production,style,state,quiz,decade,n) VALUES(4,0,7,-1,1,-1,0,1,1,1700,4)`);
+    const refreshed = await characterCounts(cachedEnv, [7], { now: defaultStart + 61_000 });
+    expect(refreshed.get(7)!.filter(c => c.fresh).reduce((s, c) => s + c.n, 0)).toBe(6);
+    expect(charQueries.length).toBe(beforeDefault + 2);
+
+    // CATALOGUE_LAG=0 bypasses the isolate cache.
+    const beforeFresh = charQueries.length;
+    await characterCounts(freshEnv, [7], { scope: 'P1|3|4:0:1:0', now: t0 + 62_000 });
+    expect(charQueries.length).toBe(beforeFresh + 1);
+
+    // Reversed completion across TTL rollover does not overwrite newer rows with stale ones.
+    let releaseStale!: (value: { results: any[] }) => void;
+    const staleWait = new Promise<{ results: any[] }>(resolve => { releaseStale = resolve; });
+    let overlapCalls = 0;
+    const overlapEnv = {
+      ...env,
+      CATALOGUE_LAG: '60',
+      ATLAS: {
+        ...env.ATLAS,
+        prepare: () => ({
+          bind: () => ({
+            all: () => ++overlapCalls === 1
+              ? staleWait
+              : Promise.resolve({ results: [{ k: 7, kind: 0, style: 0, state: 1, quiz: 1, decade: -1, n: 9 }] }),
+          }),
+        }),
+      } as unknown as D1Database,
+    } as Env;
+    const slow = characterCounts(overlapEnv, [7], { scope: 'P1|3|4:0:2:0', now: t0 });
+    const newer = await characterCounts(overlapEnv, [7], { scope: 'P1|3|4:0:2:0', now: t0 + 61_000 });
+    expect(newer.get(7)!.filter(c => c.fresh).map(c => c.n)).toEqual([9]);
+    releaseStale({ results: [{ k: 7, kind: 0, style: 0, state: 1, quiz: 1, decade: -1, n: 1 }] });
+    await slow;
+    const afterOverlap = await characterCounts(overlapEnv, [7], { scope: 'P1|3|4:0:2:0', now: t0 + 62_000 });
+    expect(afterOverlap.get(7)!.filter(c => c.fresh).map(c => c.n)).toEqual([9]);
+    expect(overlapCalls).toBe(2);
+  });
 });
