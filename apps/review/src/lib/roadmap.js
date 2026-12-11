@@ -178,41 +178,41 @@ export const STAGES = [
     { title: '增修互注禮部韻略', by: '毛晃增注、毛居正校勘重增', volumes: '5卷', desc: '南宋紹興間毛晃據《禮部韻略》增注、子毛居正重增，為宋元科舉與音韻考據要籍。', credit: '玄晖allen', editions: [
       { edition: '宋刻本（線善754016-21）', holder: '上海圖書館', credit: 'Syzygy', brief: '宋杭州刻元公文紙印本（五卷六冊）。', sources: ['#1725 (Syzygy)', '#2054 (玄晖allen)'], status: 'underway' },
       { edition: '元至正十五年（1355）刊本（五卷）', holder: NAJ, href: commons('NAJDA-別049-0003 増修互註礼部韻略 巻1.pdf'), status: 'planned' }] },
-    { title: '新校經史海篇直音', volumes: '5卷', desc: '明代通行之海篇系直音字書，依《篇海》體例簡化注音以直音為主。', credit: '千千结', editions: [
+    { title: '新校經史海篇直音', volumes: '5卷', desc: '明代直音系海篇類字書之祖，以成化本《五音篇海》為底本，沿用三十六字母分部並將反切盡改直音，卷首載〈背篇列部之字引〉。', sources: ['#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [
       { edition: '明初刊藍印本', holder: NCL, href: commons('NCL-01012 經史海篇直音.pdf'), status: 'planned' },
       { edition: '明刊本', holder: HYL, href: harvard(4006515), status: 'planned' },
       { edition: '明刊本', holder: NAJ, href: naj(1072081), status: 'planned' },
       { edition: '天一閣藏本', holder: '天一閣博物院', href: 'https://gj.tianyige.com.cn/#/SearchPage/eb9122734a2bd487ead993c983958cd7', credit: '千千结', status: 'planned' }] },
-    { title: '重校經史海篇直音', volumes: '10卷', desc: '明代增修之海篇系直音字書。', credit: '玄晖allen', editions: [
+    { title: '重校經史海篇直音', volumes: '10卷', desc: '明代直音系海篇類字書，本編沿襲《新校經史海篇直音》，卷首〈背篇列部之字〉與〈重編增改雜部〉則直接據《五音篇海》保留聲類標記。', sources: ['#2147 (大岩本幸次 2004)'], credit: '玄晖allen', editions: [
       { edition: '十卷（十冊）', holder: '浙江圖書館', href: commons('ZJLib-6264eb840aa54158f3941151-1 重校經史海篇直音十卷 第1冊.pdf'), status: 'planned' }] },
-    { title: '重校全補海篇直音', volumes: '12卷（首3卷）', desc: '明代坊刻海篇系全補直音字書，卷末附背篇列部之字。', credit: '玄晖allen', editions: [
+    { title: '重校全補海篇直音', volumes: '12卷（首3卷）', desc: '明萬曆二十三年（1595）刊，題李廷機校正、蔡崳輯書；承《重校經史海篇直音》字母分部而卷首增補字體字音雜法，並於長訓中酌補別義與出處。', sources: ['#2147 (大岩本幸次 2004)'], credit: '玄晖allen', editions: [
       { edition: '十二卷首三卷；附新集背篇列部之字一卷（六冊）', holder: '浙江圖書館', href: commons('ZJLib-6264eb860aa54158f3941167-1 重校全補海篇直音十二卷首三卷；附新集背篇列部之字一卷 第1冊.pdf'), status: 'planned' }] },
-    { title: '翰林重攷字義韻律大版海篇', volumes: '20卷（首1卷）', desc: '明萬曆間建陽書林刊行之大型海篇系字書，兼收字義與韻律。', credit: '千千结', editions: [
+    { title: '翰林重攷字義韻律大版海篇', volumes: '20卷（首1卷）', desc: '明萬曆二十四年（1596）刊，題劉孔當重訂、彭應起校錄；在《翰林筆削字義韻律鰲頭海篇心鏡》基礎上增補首卷雜法（含諸家篆式、夷字音釋等）。', sources: ['#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [
       { edition: '明萬曆二十四年（1596）書林葉天熹刊本（二十卷首一卷，八冊）', holder: HYL, href: commons('Harvard drs 15865148 翰林重攷字義韻律大版海篇心鏡 v.1.pdf'), status: 'planned' },
       { edition: '明萬曆葉會廷刊本（二十卷八冊，経049-0010）', holder: NAJ, href: naj(1072000), credit: '千千结', sources: ['#2126 (千千结)', '#2136 (千千结)'], status: 'planned' },
       { edition: '明刊本（八冊）', holder: NAJ, href: naj(1071134), iiif: 'https://www.digital.archives.go.jp/api/iiif/4457274/manifest.json', credit: '千千结', sources: ['#2126 (千千结)', '#2136 (千千结)'], status: 'planned' }] },
-    { title: '海篇羣玉', desc: '明代海篇系字書之一，具體存世版本待核。', credit: '千千结', editions: [] },
-    { title: '重校古本五音類聚四聲切韻直音海篇大全', desc: '明代坊刻海篇大全系統字書，兼收切韻與直音。', credit: '千千结', editions: [
+    { title: '海篇羣玉', desc: '明崇禎間（1639–1641）題黃道周編纂之《遵古本正韻石齋海篇》主體部分（二十卷，全題《新刻洪武元韻勘正切字海篇群玉》），與《海篇玉鑑》相近而刪簡歌訣與反切。', sources: ['#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [] },
+    { title: '重校古本五音類聚四聲切韻直音海篇大全', desc: '明萬曆三十年（1602）刊，託名金韓孝彥重校；據明版《五音篇海》編纂，字書本編並記反切與直音，雜法多收書道筆法與字體圖式。', sources: ['#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [
       { edition: '明刊本（現存七冊，有缺卷）', holder: NAJ, href: naj(1070302), iiif: 'https://www.digital.archives.go.jp/api/iiif/4051197/manifest.json', credit: '千千结', sources: ['#2126 (千千结)', '#2136 (千千结)'], status: 'planned' }] },
-    { title: '刻太古遺蹤海篇集韻大全', desc: '明代坊刻海篇集韻大全系統字書，具體底本待核。', credit: '千千结', editions: [] },
-    { title: '玉堂釐正字義韻律海篇心鏡', desc: '明代坊刻海篇心鏡系統字書，收錄俗字與正韻直音。', credit: '千千结', editions: [
+    { title: '刻太古遺蹤海篇集韻大全', desc: '明萬曆十七年（1589）刊，題鄒德溥彙集、夏從仁補遺（三十一卷）；採門類分部而不分上下欄，部首內再分〈經史切韻意義〉與〈諸書難字切義〉，多附反切。', sources: ['#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [] },
+    { title: '玉堂釐正字義韻律海篇心鏡', desc: '明萬曆三十一年（1603）刊，卷首題朱之蕃序；本編承《大板海篇心鏡》，雜法以楷、大篆、摹印三體《秦漢篆千文》為主，上欄增設〈字母切韻法〉等目。', sources: ['#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [
       { edition: '明刊本（NCL-01042）', holder: NCL, href: commons('NCL-01042 玉堂釐正字義韻律海篇心鏡.pdf'), status: 'planned' }] },
-    { title: '翰林筆削字義韻律鰲頭海篇心鏡', desc: '明代坊刻海篇心鏡系統字書，上欄附鰲頭增釋。', credit: '千千结', editions: [
+    { title: '翰林筆削字義韻律鰲頭海篇心鏡', desc: '明萬曆十年（1582）序刊，題蕭良有編纂、余應奎校訂，為心鏡系海篇之早期代表；改字母分部為天文、地理等門類分部，採上下二欄，上欄附韻書與經書難字。', sources: ['#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [
       { edition: '明刊本（loc.2012402854）', holder: 'Library of Congress', href: 'https://www.loc.gov/item/2012402854/', iiif: 'https://www.loc.gov/item/2012402854/manifest.json', credit: '千千结', sources: ['#2143 (千千结, 玄晖allen)'], status: 'planned' }] },
-    { title: '鼎鍥木天考正鼇頭海篇栖鵠', desc: '明代坊刻鼇頭海篇系統字書。', credit: '千千结', editions: [
+    { title: '鼎鍥木天考正鼇頭海篇栖鵠', desc: '明刊心鏡系海篇字書，題凌霄鳳輯訂（十五卷首一卷）；雜法多與《四明海篇》相通而更詳，本編大幅精簡收字但釋義較詳。', sources: ['#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [
       { edition: '明刊本（五冊）', holder: NAJ, href: naj(1070068), iiif: 'https://www.digital.archives.go.jp/api/iiif/4051436/manifest.json', credit: '千千结', sources: ['#2126 (千千结)', '#2136 (千千结)'], status: 'planned' }] },
-    { title: '鼎刻台閣攷正遵古韻律海篇大成', desc: '明代坊刻海篇大成系統字書。', credit: '千千结', editions: [
+    { title: '鼎刻台閣攷正遵古韻律海篇大成', desc: '明萬曆三十二年（1604）刊，題曾六德輯攷（二十卷）；字書本編與《海篇正宗》同，卷一雜法以《海篇正宗》為基並據正德本《五音集韻》附錄增補。', sources: ['#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [
       { edition: '明刊本（十一冊，請求番号278-0207）', holder: NAJ, href: naj(1071409), iiif: 'https://www.digital.archives.go.jp/api/iiif/4031490/manifest.json', credit: '千千结', sources: ['#2126 (千千结)', '#2136 (千千结)', '#2165 (千千结)'], status: 'planned' }] },
-    { title: '新鍥閣老台山葉先生訂釋龍頭切韻海篇心鏡', desc: '明代坊刻題葉向高訂釋之海篇心鏡系統字書。', credit: '千千结', editions: [
+    { title: '新鍥閣老台山葉先生訂釋龍頭切韻海篇心鏡', desc: '明刊心鏡系海篇字書，題葉向高撰、鄒啟元校、朱鼎臣輯（十九卷，或題《海篇星鏡》）；據《海篇正宗》改編，上欄雜法多收〈初學入門筆法〉等書道條目。', sources: ['#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [
       { edition: '明刊本（十冊，請求番号278-0187）', holder: NAJ, href: naj(1071072), iiif: 'https://www.digital.archives.go.jp/api/iiif/4051610/manifest.json', credit: '千千结', sources: ['#2126 (千千结)', '#2136 (千千结)'], status: 'planned' }] },
-    { title: '篇海類編', by: '題宋濂撰', volumes: '20卷', desc: '明代坊刻分類編排之《篇海》系統字書，託名宋濂撰、屠隆訂正。', credit: '千千结', editions: [
+    { title: '篇海類編', by: '題宋濂撰', volumes: '20卷', desc: '明代篇海系字書，託名宋濂詮次、屠隆訂正；字書義訓全承《重刊詳校篇海》而改為天文、地理等門類分部，附錄雜法疑自《五侯鯖字海》等書摘錄。', sources: ['#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [
       { edition: '明刻本（十二冊）', holder: NLC, href: commons('NLC892-411999032211-163685 篇海類編 第1冊.pdf'), status: 'planned' },
       { edition: '明刊本（內閣文庫藏）', holder: NAJ, href: naj(1070069), credit: '玄晖allen', sources: ['#2024 (玄晖allen)'], status: 'planned' }] },
-    { title: '重刊詳校篇海', by: '李登編、趙年伯訂', volumes: '5卷', desc: '明代簡化改編《篇海》之字書，為梅膺祚《字彙》的直接前身。', sources: ['#1765 (Syzygy)'], credit: 'Syzygy', editions: [
+    { title: '重刊詳校篇海', by: '李登編、趙年伯訂', volumes: '5卷', desc: '明萬曆三十六年（1608）序刊，趙欽湯編纂、李登校訂；承《五音篇海》字母分部而刪簡冗訓、參補《洪武正韻》等書，並兼用反切與《海篇直音》直音。', sources: ['#1765 (Syzygy)', '#2147 (大岩本幸次 2004)'], credit: 'Syzygy', editions: [
       { edition: '明萬曆三十六年（1608）序刊本（唐大十冊）', holder: NDL, href: ndl(2609259), credit: '玄晖allen', sources: ['#1765 (玄晖allen)'], status: 'planned' }] },
-    { title: '五侯鯖字海', by: '湯顯祖校訂', volumes: '20卷', desc: '明末託名湯顯祖校訂之大型海篇系字書，廣收俗體與異體字。', credit: 'Kushim Jiang', editions: [
+    { title: '五侯鯖字海', by: '湯顯祖校訂', volumes: '20卷', desc: '明末字海系字書，託名湯顯祖編纂；雜法項目順序與《海篇正宗》一致，字書本編仍採字母分部，內容大抵同於《重校全補海篇直音》。', sources: ['#2147 (大岩本幸次 2004)'], credit: 'Kushim Jiang', editions: [
       { edition: '明刊本（請求番号 278-0107）', holder: NAJ, href: commons('NAJDA-278-0107 精刻海若湯先生校訂音釈五侯鯖字海1.pdf'), credit: '玄晖allen', status: 'planned' }] },
-    { title: '鐫玉堂釐正竜頭字林備攷韻海全書', by: '李廷機', desc: '明代題李廷機撰之字韻合編工具書。', sources: ['#2004 (千千结)'], credit: '千千结', editions: [
+    { title: '鐫玉堂釐正竜頭字林備攷韻海全書', by: '李廷機', desc: '明萬曆二十三年（1595）序刊，題李廷機修輯、林一新校閱；心鏡系海篇字書，雜法特重音韻條目（含〈切字指掌〉等），並直接參酌明版《五音篇海》。', sources: ['#2004 (千千结)', '#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [
       { edition: '明刊本', holder: NAJ, credit: '千千结', sources: ['#2004 (千千结)'], status: 'planned' }] },
     { title: '全補切義玉篇廣韻', by: '題梁 顧野王', volumes: '30卷（首1卷）', desc: '明代坊刻託名顧野王之《玉篇》《廣韻》合編本。', sources: ['#2004 (千千结)'], credit: '千千结', editions: [
       { edition: '明刊本（國圖ID 312002104666）', holder: NLC, credit: '千千结', sources: ['#2004 (千千结)'], status: 'planned' }] },
