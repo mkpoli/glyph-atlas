@@ -6,6 +6,7 @@ import { cropForms } from './cropPanels';
 // crop its book's dating.
 import { codeNames, cropItems, publicId, type CropReads } from './atlas3';
 import { codePoints } from './atlas3Answers';
+import { catalogueStamps, publicationKey } from './atlas3Stamps';
 import { axisOf } from './dating';
 import { formed, type UnitForm } from './forms';
 
@@ -35,13 +36,67 @@ const unitForm = (row: CorpusForm): UnitForm => {
 export const datingQuery = () => `SELECT b.key AS document,d.axis,d.kind,d.start,d.end,d.precision,d.qualifier,d.uncertain,
   d.text,d.label,d.status,d.calendar,d.conversion,d.source FROM json_each(?) j JOIN books b ON b.key=j.value
   JOIN book_dates d ON d.book=b.id`;
+export const allDatingQuery = () => `SELECT b.key AS document,d.axis,d.kind,d.start,d.end,d.precision,d.qualifier,d.uncertain,
+  d.text,d.label,d.status,d.calendar,d.conversion,d.source FROM book_dates d JOIN books b ON b.id=d.book`;
+// `book_dates` is read-only between publications/imports (`publicationKey`), so cached reads hold the
+// full map in Cloudflare's edge cache (24h) and in isolate memory per `(env.ATLAS, pubKey)` when
+// `CATALOGUE_LAG > 0`. Keep only settled values (never cross-request in-flight promises).
+let datingSeq = 0;
+const datingHeld = new WeakMap<D1Database, { pub: string; map: Map<string, Json>; seq: number }>();
+const pickDating = (map: Map<string, Json>, docs: string[]): Map<string, Json> => {
+  const out = new Map<string, Json>();
+  for (const doc of docs) {
+    const hit = map.get(doc);
+    if (hit) out.set(doc, hit);
+  }
+  return out;
+};
+const groupDating = (rows: Json[]): Map<string, Json> => {
+  const map = new Map<string, Json>();
+  for (const row of rows) map.set(row.document, { ...map.get(row.document), [row.axis]: axisOf(row) });
+  return map;
+};
 /** Each named book's axes, or none for a book no source dates. */
-export async function datingOf(env: Env, documents: (string | null | undefined)[]): Promise<Map<string, Json>> {
-  const wanted = [...new Set(documents.filter((d): d is string => Boolean(d)))], found = new Map<string, Json>();
-  if (!wanted.length) return found;
-  for (const row of (await env.ATLAS.prepare(datingQuery()).bind(JSON.stringify(wanted)).all<Json>()).results)
-    found.set(row.document, { ...found.get(row.document), [row.axis]: axisOf(row) });
-  return found;
+export async function datingOf(env: Env, documents: (string | null | undefined)[], pubKey?: string): Promise<Map<string, Json>> {
+  const wanted = [...new Set(documents.filter((d): d is string => Boolean(d)))];
+  if (!wanted.length) return new Map();
+
+  const lag = Number(env.CATALOGUE_LAG);
+  const keep = Number.isFinite(lag) && lag > 0;
+  const seq = keep ? ++datingSeq : 0;
+  let resolvedPub = pubKey;
+  if (keep && !resolvedPub) {
+    try { resolvedPub = publicationKey(await catalogueStamps(env)); } catch { resolvedPub = undefined; }
+  }
+  const canCache = keep && Boolean(resolvedPub);
+  if (!canCache) {
+    const rows = (await env.ATLAS.prepare(datingQuery()).bind(JSON.stringify(wanted)).all<Json>()).results;
+    return groupDating(rows);
+  }
+  const mem = datingHeld.get(env.ATLAS);
+  if (mem && mem.pub === resolvedPub) return pickDating(mem.map, wanted);
+
+  const remember = (map: Map<string, Json>) => {
+    if (seq > (datingHeld.get(env.ATLAS)?.seq ?? 0)) {
+      datingHeld.set(env.ATLAS, { pub: resolvedPub!, map, seq });
+    }
+    return map;
+  };
+  const edgeCache = typeof caches !== 'undefined' ? caches.default : null;
+  const edge = new Request(`https://glyphatlas.org/_book_dates/${encodeURIComponent(resolvedPub!)}`);
+  const kept = edgeCache
+    ? await edgeCache.match(edge).then(hit => hit ? hit.json() as Promise<unknown> : null).catch(() => null)
+    : null;
+  if (Array.isArray(kept) && kept.every(e => Array.isArray(e) && typeof e[0] === 'string' && e[1] !== null && typeof e[1] === 'object' && !Array.isArray(e[1]))) {
+    return pickDating(remember(new Map(kept as [string, Json][])), wanted);
+  }
+
+  const rows = (await env.ATLAS.prepare(allDatingQuery()).all<Json>()).results;
+  const map = remember(groupDating(rows));
+  if (edgeCache) {
+    await edgeCache.put(edge, Response.json([...map.entries()], { headers: { 'cache-control': 'public, max-age=86400' } })).catch(() => {});
+  }
+  return pickDating(map, wanted);
 }
 
 // What reviews have set on a crop since its cut: a redrawn box (`reviews`), which the crop shows until the
