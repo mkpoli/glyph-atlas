@@ -4630,7 +4630,15 @@ class DeepSeek(Model):
                         raise TypeError("the answer has no message")
                     tcalls = msg.get("tool_calls") if round_idx < max_rounds - 1 else None
                     if isinstance(tcalls, list):
-                        tcalls = [tc for tc in tcalls if isinstance(tc, dict) and isinstance(tc.get("function"), dict)]
+                        seen_ids: set[str] = set()
+                        kept: list[dict[str, Any]] = []
+                        for tc in tcalls:
+                            # A result is matched to its call by id, so a call without its own id cannot be answered.
+                            if (isinstance(tc, dict) and isinstance(tc.get("function"), dict)
+                                    and isinstance(tc.get("id"), str) and tc["id"] and tc["id"] not in seen_ids):
+                                seen_ids.add(tc["id"])
+                                kept.append(tc)
+                        tcalls = kept
                     if isinstance(tcalls, list) and tcalls and lookup is not None:
                         if len(tcalls) == 1 and isinstance(tcalls[0], dict):
                             fn0 = tcalls[0].get("function")
@@ -4648,13 +4656,13 @@ class DeepSeek(Model):
                             fn_args = str(fn.get("arguments") or "{}")
                             if number < LOOKUP_CALLS:
                                 res = lookup.run(fn_name, fn_args)
+                                res_json = json.dumps(res, ensure_ascii=False)[:MAX_TOOL_RESULT]
+                                tool_log.append(f"- {fn_name}({fn_args[:200]}) => {res_json[:1500]}")
                             else:
-                                res = {"error": f"not run: at most {LOOKUP_CALLS} lookups per round; call it again if still needed"}
-                            res_json = json.dumps(res, ensure_ascii=False)[:MAX_TOOL_RESULT]
-                            tool_log.append(f"- {fn_name}({fn_args[:200]}) => {res_json[:1500]}")
+                                res_json = json.dumps({"error": f"not run: at most {LOOKUP_CALLS} lookups per round; call it again if still needed"})
                             messages.append({
                                 "role": "tool",
-                                "tool_call_id": str(tc.get("id") or ""),
+                                "tool_call_id": tc["id"],
                                 "content": res_json,
                             })
                         continue

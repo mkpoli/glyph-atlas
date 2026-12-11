@@ -5022,7 +5022,12 @@ def test_deepseek_act_answers_every_tool_call_it_keeps_in_history(tmp_path):
                     "role": "assistant", "content": "",
                     "tool_calls": [{"id": f"tc{n}", "type": "function",
                                     "function": {"name": "characters", "arguments": '{"text": "魚"}'}}
-                                   for n in range(extra)] + ["broken", {"id": "bad", "type": "function"}],
+                                   for n in range(extra)] + [
+                                       "broken", {"id": "bad", "type": "function"},
+                                       {"type": "function", "function": {"name": "characters", "arguments": "{}"}},
+                                       {"id": 7, "type": "function", "function": {"name": "characters", "arguments": "{}"}},
+                                       {"id": "tc0", "type": "function", "function": {"name": "characters", "arguments": "{}"}},
+                                   ],
                 }}]}
             return {"choices": [{"message": {
                 "role": "assistant",
