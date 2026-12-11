@@ -278,7 +278,16 @@ export async function linkRoadmapCredit(env: Env, submissionId: string, userId: 
 const MXC_URI_RE = /^mxc:\/\/[a-zA-Z0-9._-]+(?::\d+)?\/[a-zA-Z0-9._-]+$/;
 const DIRECT_FILE_EXT_RE = /\.(?:pdf|djvu|caj|zip)$/i;
 
-/** Recognize Matrix mxc:// uploads, QQ group file links (*.ftn.qq.com), file.mkpo.li, and direct PDF/ZIP/DJVU URLs
+const URL_OR_DOMAIN_RE = /^(?:https?:\/\/|mxc:\/\/|www\.|[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/|$))/i;
+
+/** Detect URLs or bare hostnames mistakenly supplied as a holding institution name (館藏地). */
+export function isUrlLikeHolder(value: string | null | undefined): boolean {
+  if (!value) return false;
+  const trimmed = value.trim();
+  return URL_OR_DOMAIN_RE.test(trimmed) || /https?:\/\//i.test(trimmed);
+}
+
+/** Recognize Matrix mxc:// uploads, QQ group file links (*.ftn.qq.com), and direct PDF/ZIP/DJVU URLs
  *  so chat-shared scans can be added to the Roadmap without fetching multi-hundred-MB payloads as IIIF JSON. */
 export function parseDirectFileSubmission(rawUrl: string): ParsedIiifManifest | null {
   const trimmed = rawUrl.trim();
@@ -305,9 +314,12 @@ export function parseDirectFileSubmission(rawUrl: string): ParsedIiifManifest | 
   }
   const host = u.hostname.toLowerCase();
   const isQqFile = host === 'ftn.qq.com' || host.endsWith('.ftn.qq.com');
-  const isFileDrop = host === 'file.mkpo.li';
+  const isFileDrop = host === 'file.mkpo.li' || host.endsWith('.file.mkpo.li');
+  if (isFileDrop) {
+    throw new RoadmapSubmissionError(400, 'file.mkpo.li is a temporary upload dropbox, not a public Roadmap source.');
+  }
   const isDirectExt = DIRECT_FILE_EXT_RE.test(u.pathname);
-  if (!isQqFile && !isFileDrop && !isDirectExt) return null;
+  if (!isQqFile && !isDirectExt) return null;
 
   const rawSegment = u.pathname.split('/').filter(Boolean).pop() ?? '';
   let decodedName = '';
@@ -317,10 +329,10 @@ export function parseDirectFileSubmission(rawUrl: string): ParsedIiifManifest | 
     decodedName = rawSegment;
   }
   const looksLikeFilename = decodedName.includes('.') && decodedName.length <= 200;
-  const holder = isQqFile ? 'QQ Group File' : isFileDrop ? 'file.mkpo.li' : host;
+  const holder = isQqFile ? 'QQ Group File' : null;
   const title = looksLikeFilename
     ? decodedName.replace(DIRECT_FILE_EXT_RE, '').trim() || decodedName
-    : holder;
+    : 'Document';
   return {
     manifest_url: u.href,
     canonical_url: canonicalizeManifestUrl(trimmed),
@@ -375,7 +387,11 @@ export async function createRoadmapSubmission(
 
   const title = cleanOptionalText(input.title, 300) ?? preview.title;
   const edition = cleanOptionalText(input.edition, 300);
-  const holder = cleanOptionalText(input.holder, 200) ?? preview.holder;
+  const rawHolder = cleanOptionalText(input.holder, 200);
+  if (rawHolder && isUrlLikeHolder(rawHolder)) {
+    throw new RoadmapSubmissionError(400, 'Holder must be an institution name, not a URL or domain.');
+  }
+  const holder = rawHolder ?? (isUrlLikeHolder(preview.holder) ? null : preview.holder);
   const stage = parseStage(input.stage);
   const rawNote = cleanOptionalText(input.note, 1000);
   let note = rawNote;
