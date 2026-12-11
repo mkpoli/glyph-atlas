@@ -119,6 +119,9 @@ def make_handler(
                 top_k = 5
             top_k = max(1, min(10, top_k))
             tta = bool(body.get("tta", True))
+            dialect = body.get("dialect")
+            if not isinstance(dialect, str) or not dialect.strip():
+                dialect = "zitools" if getattr(reader, "prefix_tokens", None) and "<zitools>" in reader.prefix_tokens else "raw"
             try:
                 from PIL import Image
 
@@ -126,9 +129,9 @@ def make_handler(
                     image = opened.convert("RGB")
                 with lock:
                     if top_k > 1:
-                        readings = reader.read_topk(image, k=top_k, tta=tta)
+                        readings = reader.read_topk(image, k=top_k, tta=tta, dialect=dialect)
                     else:
-                        readings = [reader.read(image, tta=tta)]
+                        readings = [reader.read(image, tta=tta, dialect=dialect)]
             except Exception as err:
                 self._send_json(502, {"error": str(err)[:400]})
                 return
