@@ -60,6 +60,7 @@ CORPORA = {
     "hunminjeongeum-hanja": "wikisource", "hunminjeongeum-cells": "wikisource", "ndl-1014828": "ndl-1014828", "ndl-2538234": "ndl-2538234",
     "ndl-2938260": "ndl-2938260",
     "ndl-minhon": "ndl-minhon-ocr",
+    "nijl-kokusho": "nijl-kokusho",
 }
 #: Corpora whose importer dates each document from a source that studies it (the HDIC editions, HNG,
 #: 国家遺産庁, 国立한글박물관, 国立中央図書館). The holder's manifest describes the reproduction the images come

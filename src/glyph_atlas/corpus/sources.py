@@ -131,6 +131,7 @@ UNIT_ID_PREFIXES = {
     "hng:": "hng",
     "hng-kiridashi:": "hng-kiridashi",
     "daijiten:": "daijiten",
+    "nijl-kokusho:": "nijl-kokusho",
     "gl:": "glossary-headwords",
     "krm:": "hdic-krm",
     "eo:": "nogeoldae-eonhae",
@@ -227,6 +228,7 @@ ID_FAMILIES = {
     "hng": "hng",
     "hng-kiridashi": "hng-kiridashi",
     "daijiten": "daijiten",
+    "nijl-kokusho": "nijl-kokusho",
     "glossary-headwords": "glossary-headwords",
     "hdic-krm": "hdic-krm",
     "hdic-ktb": "hdic-ktb",
@@ -354,6 +356,10 @@ KNOWN: tuple[dict[str, Any], ...] = (
     {
         "name": "daijiten",
         "note": "上田万年等編『大字典』（啓成社、1917年）headword glyphs: 14.9k character crops from HNG daijiten-data.",
+    },
+    {
+        "name": "nijl-kokusho",
+        "note": "NIJL「日本古典籍体現系オープンデータセット」: NDL古典籍OCR v3 line boxes and Kokusho IIIF page URIs.",
     },
     {
         "name": "glossary-headwords",
