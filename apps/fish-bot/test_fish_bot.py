@@ -8066,3 +8066,18 @@ def test_multi_repo_issue_and_draft_pr_routing_falls_back_to_digest_repos(tmp_pa
     drafts = store.drafts_waiting()
     assert len(drafts) == 1 and drafts[0]["repo"] == "mkpoli/han-compose"
     assert any("github.com/mkpoli/han-compose/issues/42" in m["body"] for _, m, _ in matrix.sent)
+
+
+def test_capture_screenshot_waits_for_networkidle_and_avatars(monkeypatch):
+    seen_urls = []
+
+    def fake_json(url, **_):
+        seen_urls.append(url)
+        return {"status": "success", "data": {"screenshot": {"url": "https://cdn.microlink.io/shot.png", "width": 1200, "height": 900}}}
+
+    monkeypatch.setattr(fish_bot, "_site_json", fake_json)
+    monkeypatch.setattr(fish_bot, "_site_get", lambda url, **_: (200, {}, PNG))
+    raw, ctype, w, h = fish_bot._capture_screenshot("https://glyphatlas.org/zh-Hant/ranking")
+    assert ctype == "image/png" and (w, h) == (1200, 900) and raw == PNG
+    assert "waitUntil=networkidle0" in seen_urls[0]
+    assert "waitForTimeout=2500" in seen_urls[0]
