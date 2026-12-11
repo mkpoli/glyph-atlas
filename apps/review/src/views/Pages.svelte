@@ -36,6 +36,7 @@
   let drawing = $state(false), draft = $state(null), busy = $state(false), open = $state(null)
   let editing = $state(false), adding = $state(false), selectedId = $state(null), edits = $state({}), newBoxes = $state([]), saveProgress = $state(null)
   let orderIds = $state(null), orderReset = $state(false), showNumbers = $state(false), showHelp = $state(false)
+  let entryPopupId = $state(null), popupInput = $state(null)
   let dragIndex = $state(-1), dropIndex = $state(-1)
   let drag = null, closed = false, generation = 0
   const MIN_BOX = 3
@@ -405,7 +406,9 @@
       const id = `new:${crypto.randomUUID()}`
       newBoxes = [...newBoxes, { id, idemKey: crypto.randomUUID(), box, character: '', manual: true, isNew: true }]
       selectedId = id
+      entryPopupId = id
       adding = false
+      tick().then(() => popupInput?.focus())
       return
     }
     if (finished.kind === 'pan') {
@@ -430,6 +433,8 @@
       if (result.item) {
         editing = true
         selectedId = result.item.id
+        entryPopupId = result.item.id
+        tick().then(() => popupInput?.focus())
       }
     } catch (e) { error = e.message }
     finally { busy = false }
@@ -488,7 +493,8 @@
     else if (e.key === '0') { fit(); e.preventDefault() }
     else if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) { showHelp = !showHelp; e.preventDefault() }
     else if (e.key === 'Escape') {
-      if (showHelp) showHelp = false
+      if (entryPopupId) entryPopupId = null
+      else if (showHelp) showHelp = false
       else if (drag?.kind === 'draw' || drag?.kind === 'add-new') { drag = null; draft = null }
       else if (adding) adding = false
       else if (selectedId) selectedId = null
@@ -667,6 +673,85 @@
         </div>
         {#if !data.image_url}<p class="stage-status">{t('pages.photoMissing')}</p>{/if}
         {#if busy}<p class="stage-status" role="status">{saveProgress ? t('pages.batch.saving', saveProgress) : t('common.saving')}</p>{/if}
+        {#if editing && entryPopupId && selectedUnit?.id === entryPopupId && selectedBox}
+          {@const pad = Math.round(Math.max(selectedBox.w, selectedBox.h) * 0.14)}
+          {@const vx = Math.max(0, selectedBox.x - pad)}
+          {@const vy = Math.max(0, selectedBox.y - pad)}
+          {@const vw = Math.min(data.width - vx, selectedBox.w + pad * 2)}
+          {@const vh = Math.min(data.height - vy, selectedBox.h + pad * 2)}
+          <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+          <div class="entry-popup" role="dialog" aria-label={t('pages.batch.character')}
+               onpointerdown={e => e.stopPropagation()}
+               onkeydown={e => {
+                 if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); entryPopupId = null }
+               }}>
+            <div class="entry-popup-head">
+              <strong>{t('pages.batch.character')}</strong>
+              <button type="button" class="page-help-close" aria-label={t('common.close')} onclick={() => entryPopupId = null}>×</button>
+            </div>
+            {#if data.image_url}
+              <div class="entry-popup-crop">
+                <svg viewBox="{vx} {vy} {vw} {vh}" aria-hidden="true">
+                  <image href={data.image_url} width={data.width} height={data.height} />
+                  <rect x={selectedBox.x} y={selectedBox.y} width={selectedBox.w} height={selectedBox.h}
+                        fill="none" stroke="var(--accent-solid)" stroke-width="2" vector-effect="non-scaling-stroke" />
+                </svg>
+              </div>
+            {/if}
+            <div class="batch-char-row">
+              <input bind:this={popupInput} type="text" value={effectiveChar(selectedUnit)}
+                     placeholder={t('pages.box.unidentified')}
+                     oninput={e => updateEdit(selectedUnit, { character: e.currentTarget.value })}
+                     onkeydown={e => {
+                       if (e.key === 'Enter') {
+                         e.preventDefault()
+                         entryPopupId = null
+                         adding = true
+                       }
+                     }} />
+              {#if effectiveChar(selectedUnit)}
+                <button type="button" class="batch-clear-char" aria-label={t('pages.box.leaveUnidentified')}
+                        title={t('pages.box.leaveUnidentified')}
+                        onclick={() => updateEdit(selectedUnit, { character: '' })}>×</button>
+              {/if}
+            </div>
+            <div class="batch-ids-row">
+              <IdsPick char={effectiveChar(selectedUnit)} disabled={busy}
+                       onuse={sequence => updateEdit(selectedUnit, { character: sequence })} />
+              {#if isDescription(effectiveChar(selectedUnit))}
+                <span class="batch-ids-preview"><FormText text={effectiveChar(selectedUnit)} /></span>
+              {/if}
+            </div>
+            {#if allUnits.length > 1 && selectedIndex >= 0}
+              <div class="order-seq-row">
+                <label class="order-seq-field">
+                  <span>{t('pages.order.sequence')}</span>
+                  <input type="number" min="1" max={allUnits.length} value={selectedIndex + 1}
+                         onchange={e => {
+                           const val = Number(e.currentTarget.value)
+                           if (Number.isFinite(val)) moveInOrder(selectedIndex, Math.round(val) - 1)
+                         }} />
+                  <span class="order-seq-total">/ {allUnits.length}</span>
+                </label>
+                <div class="order-nudge">
+                  <button type="button" aria-label={t('pages.order.moveUp')} disabled={selectedIndex <= 0}
+                          onclick={() => moveInOrder(selectedIndex, selectedIndex - 1)}>↑</button>
+                  <button type="button" aria-label={t('pages.order.moveDown')} disabled={selectedIndex >= allUnits.length - 1}
+                          onclick={() => moveInOrder(selectedIndex, selectedIndex + 1)}>↓</button>
+                </div>
+              </div>
+            {/if}
+            <div class="entry-popup-actions">
+              <button type="button" class="entry-popup-done" onclick={() => { entryPopupId = null; adding = true }}>
+                {t('common.done')}
+              </button>
+              <button type="button" class="batch-flag negative" disabled={busy}
+                      onclick={() => { const u = selectedUnit; entryPopupId = null; removeManualUnit(u) }}>
+                {t('pages.batch.delete')}
+              </button>
+            </div>
+          </div>
+        {/if}
       </div>
       <aside class="page-boxes" bind:this={list}>
         <h2>{t('pages.boxes.count', { count: allUnits.length })}{#if proposedCount}<span class="proposed-count">{t('pages.boxes.proposed', { count: proposedCount })}</span>{/if}</h2>
@@ -840,6 +925,13 @@
   .page-help-grid dt{display:flex;align-items:center;gap:4px;font-weight:600;color:var(--ink);margin-bottom:2px}
   .page-help-grid dd{margin:0;color:var(--muted);line-height:1.45}
   .page-help-grid kbd{font:inherit;font-size:10px;padding:1px 4px;border:1px solid var(--line);border-radius:3px;background:var(--surface);color:var(--ink)}
+  .entry-popup{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:20;width:min(320px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;display:grid;gap:8px;padding:12px 14px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);box-shadow:0 12px 32px rgba(0,0,0,.22);cursor:default}
+  .entry-popup-head{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--ink)}
+  .entry-popup-crop{display:flex;justify-content:center;align-items:center;padding:6px;border:1px solid var(--line);border-radius:6px;background:light-dark(#f4f1ea,#1e1d1a)}
+  .entry-popup-crop svg{width:108px;height:108px;display:block}
+  .entry-popup-actions{display:flex;gap:6px;margin-top:2px}
+  .entry-popup-actions button{flex:1;font-size:12px;padding:6px 10px}
+  .entry-popup-done{background:var(--accent-solid);border-color:var(--accent-solid);color:var(--on-color);font-weight:500}
   .page-workspace{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:16px}
   /* Scan backing and annotations retain their source-viewing colours. */
   .page-stage{position:relative;overflow:hidden;background:light-dark(#e7e7ea, #e7e7ea);border:1px solid var(--line);border-radius:8px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;min-height:320px}
