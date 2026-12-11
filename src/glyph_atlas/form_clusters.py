@@ -134,6 +134,9 @@ def glyphs(root: Path, wanted: set[str] | None = None, *, admission=None) -> Ite
     import pyarrow.compute as pc
     import pyarrow.dataset as ds
 
+    from . import form_quality, forms
+
+    decisions = admission.decisions if admission is not None else forms.resolved()
     for corpus in _corpora(root):
         if admission is not None:
             admission.corpus(corpus)
@@ -157,7 +160,9 @@ def glyphs(root: Path, wanted: set[str] | None = None, *, admission=None) -> Ite
         corners = [box.field(k).to_pylist() for k in "xywh"]
         valid = box.is_valid().to_pylist()
         for row, (identity, page_id, crop, unicode) in enumerate(zip(*columns, strict=True)):
-            info = _family(unicode)
+            reassigned = (admission.reroute(identity, unicode) if admission is not None
+                          else form_quality.reroute_decision(decisions.get(identity), unicode))
+            info = reassigned if reassigned is not None else _family(unicode)
             if info is None:
                 continue
             if admission is not None:
@@ -498,19 +503,21 @@ def clean(root: Path, source: Path, out: Path, *, reviews: Path | None = None) -
     if len(embeddings) != len(ids):
         raise ValueError("The source embeddings are not aligned with the glyph table")
     admission = Admission(root, reviews)
-    eligible = {g["id"] for g in glyphs(root, set(ids), admission=admission)}
-    missing = set(ids) - eligible - admission.excluded.keys()
+    eligible = {g["id"]: g["family"] for g in glyphs(root, set(ids), admission=admission)}
+    missing = set(ids) - eligible.keys() - admission.excluded.keys()
     if missing:
         raise ValueError(f"{len(missing)} clustered glyphs no longer resolve to their source; rebuild the clustering")
+    source_families = table.column("family").to_pylist()
+    indexes = [i for i, (identity, family) in enumerate(zip(ids, source_families, strict=True))
+               if eligible.get(identity) == family]
     inputs = {**original["inputs"], "admission": admission.inputs,
               "documents": {c.name: [_digest(p) for p in c.parquet_files("documents")] for c in corpora},
-              "parent_revision": data["revision"], "retained": digest(sorted(eligible)),
+              "parent_revision": data["revision"], "retained": digest(sorted(ids[i] for i in indexes)),
               "filter_method": "preserve-clusters-v2"}
     revision = digest(inputs)[:16]
     target = out / revision
     if target.resolve() == source.resolve():
         raise ValueError("The filtered revision must differ from its source")
-    indexes = [i for i, identity in enumerate(ids) if identity in eligible]
     filtered = table.take(pa.array(indexes, pa.int64())).to_pydict()
     members = defaultdict(list)
     for index, cluster in enumerate(filtered["cluster"]):
@@ -549,8 +556,11 @@ def clean(root: Path, source: Path, out: Path, *, reviews: Path | None = None) -
          "parents": [data["revision"], *data.get("parents", [])]}, ensure_ascii=False, indent=1) + "\n")
     (staging / "manifest.json").write_text(json.dumps({**summary, "inputs": inputs}, indent=1) + "\n")
     (staging / "quality.json").write_text(json.dumps(admission.report(), ensure_ascii=False, indent=1) + "\n")
+    reassigned = {identity: f"reassigned:{eligible[identity]}"
+                  for identity, family in zip(ids, source_families, strict=True)
+                  if identity in eligible and eligible[identity] != family}
     with (staging / "exclusions.jsonl").open("w") as handle:
-        for identity, reason in sorted(admission.excluded.items()):
+        for identity, reason in sorted({**admission.excluded, **reassigned}.items()):
             handle.write(json.dumps({"id": identity, "reason": reason}) + "\n")
     # A filtered revision starts in size order. Shape neighbours can be recomputed later;
     # neighbours from the parent would refer to removed clusters and old centroids.
