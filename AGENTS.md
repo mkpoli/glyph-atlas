@@ -11,9 +11,9 @@ When adding a book or corpus to Glyph Atlas, keep every cut—including low-conf
 
 ## Mandatory UI PR screenshot gate
 
-Never report a PR with visible UI changes as ready without capturing, inspecting, and embedding 2x light and dark screenshots:
+Never report a PR with visible UI changes as ready without capturing, inspecting, and embedding 2x before/after screenshots in both light and dark themes:
 
-- Start a local preview via `devrun bunx vite preview --host 127.0.0.1 --port <free-port>` and capture 2x (`deviceScaleFactor: 2`) light and dark PNGs using `apps/review/tools/browser.mjs` against real or realistic live-shaped API responses.
+- Capture matching 2x (`deviceScaleFactor: 2`) **before** (against `main` or live production baseline) and **after** PNGs in both light and dark modes using `apps/review/tools/browser.mjs` against real or realistic live-shaped API responses (start local previews via `devrun bunx vite preview --host 127.0.0.1 --port <free-port>`).
 - Inspect every captured PNG directly (read the image) and fix any visual or data defects before pushing; do not leave screenshots as an unchecked gap.
-- Push the verified PNGs to the orphan `pr-assets` branch under `pr-<n>/` (off the feature branch) and embed `https://github.com/mkpoli/glyph-atlas/raw/pr-assets/pr-<n>/...` in the PR description.
+- Push the verified PNGs to the orphan `pr-assets` branch under `pr-<n>/` (off the feature branch) and embed them in Before / After tables using `https://github.com/mkpoli/glyph-atlas/raw/pr-assets/pr-<n>/...` in the PR description.
 - Stop the `devrun` server cleanly (`devrun stop <port>`) once capture is done.
