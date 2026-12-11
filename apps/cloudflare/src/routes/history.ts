@@ -25,9 +25,9 @@ const LISTED = `(kind IN ${VERDICTS} OR (kind=${UNDO} AND EXISTS(SELECT 1 FROM e
 // statement bounded by the LIMIT, and the statements' pages merged here.
 const HISTORY_IDS = 2;
 
-/** Where a page ends: a row's time, whether it is an event (0) or a passed round (1), and its id. At
- *  one time a round comes before its own events, written with it, as the old journal's ids ordered them. */
-export type Cursor = { at: number; src: 0 | 1; id: number };
+/** Where a page ends: a row's time, whether it is an event (0), a passed round (1), or a manual crop (2),
+ *  and its id. At one time a round comes before its own events, written with it, as the old journal's ids ordered them. */
+export type Cursor = { at: number; src: 0 | 1 | 2; id: number };
 export const encodeCursor = (c: Cursor) => btoa(JSON.stringify([c.at, c.src, c.id]));
 export function decodeCursor(value: string): Cursor {
   try {
@@ -36,7 +36,7 @@ export function decodeCursor(value: string): Cursor {
     // goes on from before that time.
     if (Array.isArray(d) && d.length === 2 && typeof d[0] === 'string' && typeof d[1] === 'string' && Number.isSafeInteger(Date.parse(d[0])))
       return { at: Date.parse(d[0]), src: 0, id: 0 };
-    if (!Array.isArray(d) || d.length !== 3 || !d.every(Number.isSafeInteger) || (d[1] !== 0 && d[1] !== 1)) throw 0;
+    if (!Array.isArray(d) || d.length !== 3 || !d.every(Number.isSafeInteger) || (d[1] !== 0 && d[1] !== 1 && d[1] !== 2)) throw 0;
     return { at: d[0], src: d[1], id: d[2] };
   } catch { throw new Problem(422, 'Invalid cursor.') }
 }
@@ -61,9 +61,9 @@ export function historyQuery(actors: number[] | null, label: { text: string; sho
   }
   if (cursor) {
     const at = bind(cursor.at);
-    // After an event: older events and older rounds. After a round: events at its time or older, and older rounds.
+    // Ordered by (at DESC, src DESC, id DESC): src=2 (manual) > src=1 (round) > src=0 (event).
     events.push(cursor.src === 0 ? `(at,id)<(${at},${bind(cursor.id)})` : `at<=${at}`);
-    rounds.push(cursor.src === 0 ? `at<${at}` : `(at,id)<(${at},${bind(cursor.id)})`);
+    rounds.push(cursor.src === 0 ? `at<${at}` : cursor.src === 1 ? `(at,id)<(${at},${bind(cursor.id)})` : `at<=${at}`);
   }
   const event = (filter: string[]) => `SELECT 0 AS src,id,at,actor,crop,kind,issue,kept_issue,shown,named,text,reverses,submission,NULL AS passed,NULL AS label
     FROM events WHERE ${filter.join(' AND ')}`;
@@ -88,12 +88,38 @@ export function historyQuery(actors: number[] | null, label: { text: string; sho
 // wrong-character issue `reading`.
 export const recordedIssue = (issue: unknown) => issue === 'reading' ? 'character' : issue ?? null;
 
-export type HistoryRow = { src: 0 | 1; id: number; at: number; actor: number; crop: number | null; kind: number | null;
+export type HistoryRow = { src: 0 | 1 | 2; id: number; at: number; actor: number; crop: number | null; kind: number | null;
   issue: number | null; text: string | null; reverses: number | null; passed: number | null; label: string | null;
   key: string | null; target_type: string | null; target: string | null; request_id: string | null;
   kind_key: string | null; issue_key: string | null; kept_key: string | null; shown_text: string | null; named_text: string | null; book: number | null;
-  crop_kind: number | null };
+  crop_kind: number | null; page_key?: string | null; crop_id?: string | null };
 export type Reviewer = { user: string | null; name: string | null; image: string | null };
+
+/** Keyset-paged manual crops (`page_crops`) ordered by `(created_at DESC, rowid DESC)`. */
+export function manualHistoryQuery(
+  actors: number[] | null,
+  label: { text: string; shown: number | null } | null,
+  cursor: Cursor | null,
+): { sql: string; values: (string | number)[] } {
+  const values: (string | number)[] = [];
+  const bind = (value: string | number) => `?${values.push(value)}`;
+  const where = ['active=1'];
+  if (actors !== null) {
+    if (actors.length === 1) where.push(`actor=${bind(actors[0])}`);
+    else where.push(`actor IN (${actors.map(bind).join(',')})`);
+  }
+  if (label) where.push(`character=${bind(label.text)}`);
+  if (cursor) {
+    const at = bind(cursor.at);
+    where.push(cursor.src === 2 ? `(created_at,rowid)<(${at},${bind(cursor.id)})` : `created_at<${at}`);
+  }
+  const sql = `SELECT 2 AS src,rowid AS id,created_at AS at,actor,NULL AS crop,NULL AS kind,NULL AS issue,NULL AS kept_issue,
+    NULL AS shown,NULL AS named,NULL AS text,NULL AS reverses,NULL AS submission,NULL AS passed,character AS label,
+    NULL AS key,NULL AS target_type,id AS target,NULL AS request_id,NULL AS kind_key,NULL AS issue_key,NULL AS kept_key,
+    character AS shown_text,character AS named_text,NULL AS book,NULL AS crop_kind,page_key,id AS crop_id
+    FROM page_crops WHERE ${where.join(' AND ')} ORDER BY created_at DESC,rowid DESC LIMIT ?${values.length + 1}`;
+  return { sql, values };
+}
 
 /** A history row as the page shows it. A round's or batch's id is the request's own, as its undo
  *  names it. A passed round is listed by its submission's number, since its key begins with the actor
@@ -101,6 +127,9 @@ export type Reviewer = { user: string | null; name: string | null; image: string
 export function historyItem(row: HistoryRow, reviewer: Reviewer, me: string | null = null): Json {
   const who = { ...reviewer, mine: Boolean(me && reviewer.user === me) };
   const at = new Date(row.at).toISOString();
+  if (row.src === 2) return { id: row.crop_id ?? `mc:${row.id}`, at, target: row.crop_id ?? null, page: row.page_key ?? null,
+    label: row.label, kind: 'manual', reviewer: who, actor: row.actor,
+    verdict: null, issue: null, character: row.label, text: null, round: null, batch: null, undoes: null };
   if (row.src === 1) return { id: `r${row.id}`, at, target: null, label: row.label, kind: 'passed', reviewer: who, actor: row.actor,
     passed: Number(row.passed), verdict: null, issue: null, character: null, text: null, round: row.request_id, batch: null, undoes: null };
   const kind = row.kind_key, undo = kind === 'undo';
@@ -135,12 +164,24 @@ export async function history(env: Env, q: URLSearchParams, me: string | null, t
   const label = text === null ? null : { text, shown: shown?.id ?? null };
   const groups = actors === null ? [null] : Array.from({ length: Math.ceil(actors.length / HISTORY_IDS) }, (_, i) => actors.slice(i * HISTORY_IDS, (i + 1) * HISTORY_IDS));
   if (!groups.length) return { items: [], next: null };
-  const pages = await env.ATLAS.batch<HistoryRow>(groups.map(group => {
-    const { sql, values } = historyQuery(group, label, before);
-    return env.ATLAS.prepare(sql).bind(...values, limit + 1);
-  }));
-  const rows = pages.flatMap(page => page.results);
-  if (pages.length > 1) rows.sort((a, b) => b.at - a.at || b.src - a.src || b.id - a.id);
+  const [pages, manualRows] = await Promise.all([
+    env.ATLAS.batch<HistoryRow>(groups.map(group => {
+      const { sql, values } = historyQuery(group, label, before);
+      return env.ATLAS.prepare(sql).bind(...values, limit + 1);
+    })),
+    (async () => {
+      try {
+        const mq = manualHistoryQuery(actors, label, before);
+        const res = await env.ATLAS.prepare(mq.sql).bind(...mq.values, limit + 1).all<HistoryRow>();
+        return res.results ?? [];
+      } catch (error) {
+        if (/no such table:\s*page_crops/i.test(String(error))) return [] as HistoryRow[];
+        throw error;
+      }
+    })(),
+  ]);
+  const rows = [...pages.flatMap(page => page.results), ...manualRows];
+  if (pages.length > 1 || manualRows.length > 0) rows.sort((a, b) => b.at - a.at || b.src - a.src || b.id - a.id);
   const page = rows.slice(0, limit);
   const [people, dating] = await Promise.all([actorPeople(env, page.map(row => row.actor)), bookDating(env, page.map(row => row.book))]);
   const items = page.map(row => {
