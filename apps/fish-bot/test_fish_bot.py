@@ -8270,3 +8270,19 @@ def test_persona_describes_u2fff_general_rotation_and_ids_workshop_handle():
 def test_persona_forbids_splitting_multi_volume_edition_by_pid():
     assert "NEVER split one multi-volume edition" in fish_bot.PERSONA_CORE
     assert "extra_urls" in fish_bot.PERSONA_CORE
+
+
+def test_submit_roadmap_iiif_rejects_file_mkpo_li_dropbox_urls(tmp_path, monkeypatch):
+    called = []
+    monkeypatch.setattr(fish_bot, "_roadmap_post", lambda *a, **kw: called.append(a))
+    lookup = fish_bot.Lookup(
+        FakeWeb(), FakeGitHub(), fish_bot.Store(tmp_path / "rm_dropbox.sqlite3"), owner="mkpoli",
+        roadmap_endpoint="https://glyphatlas.org", roadmap_token="bot-secret",
+    )
+    lookup.allow_roadmap_submit = True
+    res = lookup.run("submit_roadmap_iiif", {
+        "url": "https://file.mkpo.li/2586aae0-5215-40dd-97e2-9c5a9d43b4cd",
+        "title": "龍龕手鏡",
+    })
+    assert "error" in res and "temporary upload dropbox" in res["error"]
+    assert called == []
