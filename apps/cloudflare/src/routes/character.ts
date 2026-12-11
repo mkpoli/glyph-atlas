@@ -298,7 +298,7 @@ async function variantsOf(env: Env, ctx: ExecutionContext, origin: string, card:
     const [counts, filed, claims] = await Promise.all([characterCounts(env, [...ids.values(), ...members]), filedCounts(env, members),
       members.length ? claimed() : []]);
     const count = (c: string, kind: number) => ids.has(c) ? sum(counts.get(ids.get(c)!), kind) : 0;
-    const cited: Record<string, string> = (await siteValue(env, 'variant_sources')) || {};
+    const cited: Record<string, string> = (await siteValue(env, 'variant_sources', Date.now(), version)) || {};
     const rows = [...shown, ...lent.map(w => ({ char: w.char, code_point: cp(w.char), widens: false, written: true, relations: w.relations }))]
       .map(entry => ({ ...entry, sources: [...new Set(entry.relations.map(r => r.source))].sort(),
         count: count(entry.char, 0), corpus_count: count(entry.char, 1) }));
@@ -457,7 +457,7 @@ async function wordsOf(env: Env, ctx: ExecutionContext, origin: string, char: st
     const documents = (entry: WordSpelling) => entry.sources.reduce((n, s) => n + (s.documents ?? 0), 0);
     const items = [...words.values()].sort((a, b) => byCodePoint(a.id, b.id)).map(word => ({ id: word.id, reading: word.reading, class: word.class,
       spellings: [...word.spellings.values()].sort((a, b) => cited(b) - cited(a) || documents(b) - documents(a) || byCodePoint(a.spelling, b.spelling)) }));
-    const all: Record<string, string> = (await siteValue(env, 'word_sources')) || {};
+    const all: Record<string, string> = (await siteValue(env, 'word_sources', Date.now(), version)) || {};
     const used = [...new Set(rows.map(row => row.source))].sort();
     return { items, sources: Object.fromEntries(used.map(source => [source, all[source] ?? source])) };
   });

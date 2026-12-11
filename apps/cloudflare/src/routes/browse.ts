@@ -23,20 +23,24 @@ type Json = any;
 
 export const siteQuery = () => 'SELECT value FROM site WHERE key=?';
 // Keep settled `site` values in isolate memory for `CATALOGUE_LAG` seconds (never in-flight promises).
-const siteHeld = new WeakMap<D1Database, Map<string, { value: Json; until: number }>>();
-export async function siteValue(env: Env, key: string, now = Date.now()): Promise<Json> {
+// An optional `version` pins the entry to a catalogue/publication version so long-lived edge caches never
+// bake a previous publication's metadata under a newer version.
+let siteSeq = 0;
+const siteHeld = new WeakMap<D1Database, Map<string, { value: Json; until: number; seq: number; version?: string }>>();
+export async function siteValue(env: Env, key: string, now = Date.now(), version?: string): Promise<Json> {
   const lag = Number(env.CATALOGUE_LAG);
   const keep = Number.isFinite(lag) && lag > 0;
   if (keep) {
     const entry = siteHeld.get(env.ATLAS)?.get(key);
-    if (entry && now < entry.until) return entry.value;
+    if (entry && now < entry.until && (version === undefined || entry.version === version)) return entry.value;
   }
+  const seq = ++siteSeq;
   const row = await env.ATLAS.prepare(siteQuery()).bind(key).first<{ value: string }>();
   const value = row ? JSON.parse(row.value) : null;
   if (keep) {
     let byKey = siteHeld.get(env.ATLAS);
     if (!byKey) siteHeld.set(env.ATLAS, byKey = new Map());
-    byKey.set(key, { value, until: now + lag * 1000 });
+    if (seq > (byKey.get(key)?.seq ?? 0)) byKey.set(key, { value, until: now + lag * 1000, seq, version });
   }
   return value;
 }
