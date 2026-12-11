@@ -20,7 +20,11 @@ import {
   encodeCursor,
   formDecisionsHistoryQuery,
   history,
+  historyCropLabelsQuery,
+  historyFormLabelsQuery,
   historyQuery,
+  historyStructureLabelsQuery,
+  historyWordLabelsQuery,
   manualHistoryQuery,
   rulingsHistoryQuery,
   writtenFormsHistoryQuery,
@@ -697,9 +701,52 @@ describe('contribution history kinds', () => {
     await expect(history(env, new URLSearchParams({ kind: 'claims', before: 'bad' }), 'u1', tools)).rejects.toMatchObject({ status: 422 });
   });
 
+  it('resolves internal IDs in claims, rulings, and form_decisions into readable labels', async () => {
+    const { atlas, env } = setup();
+    atlas.exec(`
+      INSERT INTO representations(id,scheme,value) VALUES
+        ('rp:1','unicode','旣'),
+        ('rp:2','ids','⿰女老');
+      INSERT INTO forms(id,anchor,created_by,created_at) VALUES
+        ('fm:known','rp:1','u1','${minute(1)}'),
+        ('fm:ids','rp:2','u1','${minute(1)}');
+      INSERT INTO structures(id,label,scheme,policy,version,created_by,created_at) VALUES
+        ('st:1','⿰女老','ids','default',1,'u1','${minute(1)}');
+      INSERT INTO words(id,language,reading,class) VALUES
+        ('ja/にしん/名詞','ja','にしん','名詞');
+      INSERT INTO assertions(id,submission,subject,crop,predicate,scope,slot,object,value,tier,asserted_by,asserted_at) VALUES
+        ('c1','s1','hl-gap:1',${crops.a.id},'has_grapheme','','','U+753A',NULL,'observed','u1','${minute(40)}'),
+        ('c2','s2','ar:1',${crops.a.id},'has_form','','','fm:known',NULL,'observed','u1','${minute(41)}'),
+        ('c3','s3','ar:2',${crops.b.id},'has_form','','','fm:missing',NULL,'observed','u1','${minute(42)}'),
+        ('c4','s4','fm:ids',NULL,'has_structure','','','st:1',NULL,'observed','u1','${minute(43)}'),
+        ('c5','s5','hl-gap:2',${crops.a.id},'bears_ruby','','',NULL,'{"at":0,"ruby":["𛁠い"],"run":["鯛"]}','observed','u1','${minute(44)}'),
+        ('c6','s6','hl-gap:3',${crops.a.id},'writes_word','','','ja/にしん/名詞',NULL,'observed','u1','${minute(45)}');
+      INSERT INTO assertion_actions(id,submission,assertion,action,actor,at,reason) VALUES
+        ('r1','sr1','c2','accept','u1','${minute(46)}','');
+      INSERT INTO form_decisions(seq,id,at,actor,kind,family,form,cluster,revision,units,crops,note,character) VALUES
+        (10,'fd10','${minute(47)}','u1','cluster','U+306B','𛂋',NULL,'r1','[]','[]','',NULL);
+    `);
+
+    const claims = await history(env, new URLSearchParams({ kind: 'claims', limit: '10' }), 'u1', tools);
+    const byId = new Map(claims.items.map((i: Json) => [i.id, i]));
+    expect(byId.get('c1')).toMatchObject({ label: '町', subject_label: 'あ', object_label: '町' });
+    expect(byId.get('c2')).toMatchObject({ label: 'あ', subject_label: 'あ', object_label: '旣' });
+    expect(byId.get('c3')).toMatchObject({ label: 'い', subject_label: 'い', object_label: null });
+    expect(byId.get('c4')).toMatchObject({ label: '⿰女老', subject_label: '⿰女老', object_label: '⿰女老' });
+    expect(byId.get('c5')).toMatchObject({ label: 'あ', subject_label: 'あ', object_label: null });
+    expect(byId.get('c6')).toMatchObject({ label: 'あ', subject_label: 'あ', object_label: 'にしん' });
+
+    const rulings = await history(env, new URLSearchParams({ kind: 'rulings', limit: '10' }), 'u1', tools);
+    expect(rulings.items[0]).toMatchObject({ id: 'r1', label: 'あ', subject_label: 'あ', object_label: '旣' });
+
+    const fd = await history(env, new URLSearchParams({ kind: 'form_decisions', limit: '10' }), 'u1', tools);
+    expect(fd.items[0]).toMatchObject({ id: 'fd10', family: 'U+306B', label: 'に', form: '𛂋' });
+  });
+
   it('serves every contribution history kind by index without temp B-tree', () => {
     const { atlas } = setup();
-    const tables = ['assertions', 'assertion_actions', 'form_decisions', 'written_forms', 'roadmap_submissions'];
+    const tables = ['assertions', 'assertion_actions', 'form_decisions', 'written_forms', 'roadmap_submissions',
+      'crops', 'graphemes', 'forms', 'representations', 'structures', 'words'];
     const queries = [
       claimsHistoryQuery(null, null),
       claimsHistoryQuery('u1', { at: minute(20), id: 'a9' }),
@@ -714,6 +761,16 @@ describe('contribution history kinds', () => {
     ];
     for (const q of queries) {
       const details = plan(atlas, q.sql, [...q.values, 21]);
+      expect(scans(details, tables)).toEqual([]);
+      expect(details.some(d => d.includes('USE TEMP B-TREE FOR ORDER BY'))).toBe(false);
+    }
+    for (const [sql, param] of [
+      [historyCropLabelsQuery(), '[1]'],
+      [historyFormLabelsQuery(), '["fm:1"]'],
+      [historyStructureLabelsQuery(), '["st:1"]'],
+      [historyWordLabelsQuery(), '["ja/w/名詞"]'],
+    ] as const) {
+      const details = plan(atlas, sql, [param]);
       expect(scans(details, tables)).toEqual([]);
       expect(details.some(d => d.includes('USE TEMP B-TREE FOR ORDER BY'))).toBe(false);
     }
