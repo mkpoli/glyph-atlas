@@ -4148,6 +4148,7 @@ class Model:
         self.purse: Purse | None = None
         self._last_gate_react: tuple[int | None, str] = (None, "")
         self._consecutive_upstream_errors = 0
+        self._consecutive_402 = 0
         self._breaker_until = 0.0
         self._depleted = False
         self._sleep: Callable[[float], None] = time.sleep
@@ -4216,6 +4217,7 @@ class Model:
                 with urllib.request.urlopen(request, timeout=timeout or self.timeout) as response:
                     data = json.loads(response.read())
                 self._consecutive_upstream_errors = 0
+                self._consecutive_402 = 0
                 self._depleted = False
                 return data
             except urllib.error.HTTPError as error:
@@ -4227,9 +4229,11 @@ class Model:
                     continue
                 if error.code == 402:
                     self._depleted = True
-                    self._breaker_until = time.monotonic() + BREAKER_COOLDOWN
-                    log.warning("%s circuit breaker open for %.0fs after HTTP 402",
-                                self.name, BREAKER_COOLDOWN)
+                    self._consecutive_402 += 1
+                    cooldown = min(3600.0, BREAKER_COOLDOWN * (2 ** (self._consecutive_402 - 1)))
+                    self._breaker_until = time.monotonic() + cooldown
+                    log.warning("%s circuit breaker open for %.0fs after HTTP 402 (streak %d)",
+                                self.name, cooldown, self._consecutive_402)
                 elif error.code == 429 or 500 <= error.code < 600:
                     self._consecutive_upstream_errors += 1
                     if self._consecutive_upstream_errors >= BREAKER_THRESHOLD:

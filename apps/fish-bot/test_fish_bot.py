@@ -8090,3 +8090,35 @@ def test_persona_documents_ids_bot_delimiter_rules_and_repo_routing():
     assert "ideographic variation indicator" in fish_bot.PERSONA_CORE
     assert "ids-bot/parenbot" not in fish_bot.SYSTEM_PROMPT
     assert "fish-bot, and ids-bot" in fish_bot.SYSTEM_PROMPT
+
+
+def test_http_402_circuit_breaker_backs_off_exponentially_and_resets_on_success(monkeypatch):
+    class FakeResp:
+        def read(self):
+            return b'{"ok": true}'
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    now = [1000.0]
+    monkeypatch.setattr(fish_bot.time, "monotonic", lambda: now[0])
+
+    def fail_402(req, timeout=None):
+        raise urllib.error.HTTPError(req.full_url, 402, "Payment Required", {}, None)
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", fail_402)
+    gemini = fish_bot.Gemini("key")
+    expected_cooldowns = [300.0, 600.0, 1200.0, 2400.0, 3600.0, 3600.0]
+    for exp in expected_cooldowns:
+        with pytest.raises(fish_bot.SpendError):
+            gemini._send({"x": 1})
+        assert gemini._breaker_until == pytest.approx(now[0] + exp)
+        now[0] += exp + 1.0
+
+    # A successful HTTP 200 clears _depleted and resets the 402 streak.
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", lambda req, timeout=None: FakeResp())
+    assert gemini._send({"x": 1}) == {"ok": True}
+    assert gemini._depleted is False and gemini._consecutive_402 == 0
