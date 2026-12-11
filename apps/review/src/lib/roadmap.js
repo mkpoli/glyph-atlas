@@ -610,7 +610,7 @@ export const STAGES = [
       { edition: '唐懷素自敘帖 卷', holder: NPM, href: commons('NPM-故書000381 唐懷素自敘帖 卷.pdf'), status: 'planned' }] },
     { title: '玄秘塔碑', by: '柳公權', editions: [
       { edition: '玄秘塔碑', holder: TNM, href: colbase('tnm/TB-205'), status: 'planned' },
-      { edition: '玄秘塔碑（小林久兵衛，1879）', holder: NDL, href: ndl(852279), status: 'planned' }] },
+      { edition: '玄秘塔碑（明治十二年一月九日章盛館翻刻本，小林久兵衛，1879）', holder: NDL, href: ndl(852279), brief: '明治十二年（1879）一月九日章盛館翻刻、小林久兵衛出版本。', sources: ['#2138 (Syzygy)'], status: 'planned' }] },
     { title: '神策軍碑', by: '柳公權', editions: [] },
     { title: '金剛般若波羅蜜經（柳書金剛經）', by: '柳公權', editions: [
       { edition: '敦煌唐拓孤本（Pelliot chinois 4503）', holder: BNF, href: 'https://gallica.bnf.fr/ark:/12148/btv1b83032540', credit: 'Syzygy', brief: '唐長慶四年（824）柳公權書楷書唐拓卷子本。', sources: ['#2135 (Syzygy)'], status: 'planned' }] },
