@@ -9,7 +9,7 @@ import { currentPointer } from '../atlas3Answers';
 import { SHARDS, phasesOf, rangeCountQuery, rangeQuery, type GalleryQuery, type Phase, type Source } from '../atlas3Gallery';
 import { corpusFormsQuery, datingQuery } from '../atlas3Listing';
 import { cropSlotsQuery } from '../cropPanels';
-import { carriedFormsQuery, bookCellsQuery, bookCropsQuery, booksOfQuery, composedCountQuery, composedQuery, chronologyQueries, copyOf, graphemeIdsQuery, groupKeysQuery, membersQuery, productionsQuery, visualQuery, writeFamiliesQuery,
+import { carriedFormsQuery, bookCellsQuery, bookCropsQuery, booksOfQuery, composedCountQuery, composedQuery, chronologyQueries, copyOf, familyMembers, graphemeIdsQuery, groupKeysQuery, membersQuery, productionsQuery, visualQuery, writeFamiliesQuery,
   wordSpellingsQuery, writtenVariants } from './character';
 import { publish } from './browse.fixture.test';
 import worker from '../index';
@@ -1035,5 +1035,65 @@ describe('the forms of a whole grapheme', () => {
   it('are a kana’s members, and none for a character with no card', async () => {
     expect((await forms('𛂒')).members.map((m: any) => [m.char, m.shapes])).toEqual([['ね', []], ['𛂒', []]]);
     expect((await worker.fetch(new Request('https://glyphatlas.org/layers/graphemes/U%2B4E00/forms'), env, ctx)).status).toBe(404);
+  });
+
+  it('caches familyMembers per claimsKey scope in isolate memory up to CATALOGUE_LAG, handles reversed completion, and bypasses at lag 0', async () => {
+    let reads = 0;
+    const basePrepare = env.ATLAS.prepare.bind(env.ATLAS);
+    const countedAtlas = {
+      ...env.ATLAS,
+      prepare: (sql: string) => {
+        if (sql === membersQuery()) reads++;
+        return basePrepare(sql);
+      },
+    } as unknown as D1Database;
+    const cachedEnv = { ...env, ATLAS: countedAtlas, CATALOGUE_LAG: '60' } as Env;
+    const freshEnv = { ...env, ATLAS: countedAtlas, CATALOGUE_LAG: '0' } as Env;
+    const t0 = 1_700_000_000_000;
+
+    const first = await familyMembers(cachedEnv, G.時, { scope: 'c:0:0:0:0:0', now: t0 });
+    expect(first.map(r => r.text)).toContain('時');
+    expect(reads).toBe(1);
+
+    // Repeat call within CATALOGUE_LAG hits isolate memory.
+    const second = await familyMembers(cachedEnv, G.時, { scope: 'c:0:0:0:0:0', now: t0 + 10_000 });
+    expect(second).toEqual(first);
+    expect(reads).toBe(1);
+
+    // Expiry after CATALOGUE_LAG re-reads D1.
+    await familyMembers(cachedEnv, G.時, { scope: 'c:0:0:0:0:0', now: t0 + 61_000 });
+    expect(reads).toBe(2);
+
+    // Scope change (including claims_rev bump) invalidates immediately.
+    await familyMembers(cachedEnv, G.時, { scope: 'c:0:0:1:0:0', now: t0 + 62_000 });
+    expect(reads).toBe(3);
+
+    // CATALOGUE_LAG=0 bypasses the cache.
+    await familyMembers(freshEnv, G.時, { scope: 'c:0:0:1:0:0', now: t0 + 62_000 });
+    expect(reads).toBe(4);
+
+    // Reversed completion across TTL rollover does not overwrite newer rows with stale ones.
+    let releaseStale!: (value: { results: { id: number; text: string }[] }) => void;
+    const staleWait = new Promise<{ results: { id: number; text: string }[] }>(resolve => { releaseStale = resolve; });
+    let overlapCalls = 0;
+    const overlapEnv = {
+      ...env,
+      CATALOGUE_LAG: '60',
+      ATLAS: {
+        ...env.ATLAS,
+        prepare: () => ({
+          bind: () => ({
+            all: () => ++overlapCalls === 1 ? staleWait : Promise.resolve({ results: [{ id: 1, text: '時' }, { id: 2, text: '时' }] }),
+          }),
+        }),
+      } as unknown as D1Database,
+    } as Env;
+    const slow = familyMembers(overlapEnv, G.時, { scope: 'c:1:1:0:0:0', now: t0 });
+    const newer = await familyMembers(overlapEnv, G.時, { scope: 'c:1:1:0:0:0', now: t0 + 61_000 });
+    expect(newer).toHaveLength(2);
+    releaseStale({ results: [{ id: 1, text: '時' }] });
+    await slow;
+    expect(await familyMembers(overlapEnv, G.時, { scope: 'c:1:1:0:0:0', now: t0 + 62_000 })).toHaveLength(2);
+    expect(overlapCalls).toBe(2);
   });
 });
