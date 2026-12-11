@@ -360,7 +360,7 @@ export const STAGES = [
     { title: '汗簡', by: '郭忠恕', volumes: '7卷', desc: '北宋郭忠恕輯錄傳世石刻與古文典籍之古文奇字，依《說文》部首編排。', editions: [
       { edition: '汗簡七卷刻本', holder: NAJ, href: commons('NAJDA-278-0085 汗簡1.pdf'), status: 'planned' }] },
     { title: '古文四聲韻', by: '夏竦', volumes: '5卷', desc: '北宋夏竦輯錄古文奇字，按四聲韻部排列。', editions: [
-      { edition: '新集古文四聲韻五卷刻本', holder: WUL, href: commons('WUL-ho04_00037_新集古文四聲韻_1.pdf'), source: 'guwen-sishengyun-wul', status: 'published' },
+      { edition: '新集古文四聲韻五卷刻本（四冊，WUL-ho04 00037）', holder: WUL, href: commons('WUL-ho04_00037_新集古文四聲韻_1.pdf'), source: 'guwen-sishengyun-wul', totalVolumes: 5, brief: '早稲田大学図書館藏清代刻本（五卷四冊），目前已切卷三至卷五部分葉面，尚待補齊全卷。', status: 'underway' },
       { edition: '集古文韻（殘卷）', holder: '', credit: 'Syzygy', status: 'planned' }] },
     { title: '集篆古文韻海', by: '杜從古', volumes: '5卷', desc: '宋代杜從古輯錄歷代篆書與古文奇字，按四聲韻部排列。', credit: 'Syzygy', editions: [
       { edition: '清嘉慶元年（1796）項世英抄本（二冊）', holder: NLC, href: commons('NLC892-411999014686-116138 集篆古文韻海 第1冊.pdf'), status: 'planned' }] },
