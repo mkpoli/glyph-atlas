@@ -4599,6 +4599,7 @@ class DeepSeek(Model):
                     {"role": "system", "content": fallback_prompt},
                     {"role": "user", "content": content},
                 ]
+                tool_log: list[str] = []
                 for round_idx in range(max_rounds):
                     has_tool_history = any(
                         m.get("role") == "tool" or m.get("tool_calls")
@@ -4625,16 +4626,28 @@ class DeepSeek(Model):
                         raise TypeError("the answer has no message")
                     tcalls = msg.get("tool_calls") if round_idx < max_rounds - 1 else None
                     if isinstance(tcalls, list) and tcalls and lookup is not None:
+                        if len(tcalls) == 1 and isinstance(tcalls[0], dict):
+                            fn0 = tcalls[0].get("function")
+                            if isinstance(fn0, dict) and str(fn0.get("name") or "") == "json_object":
+                                raw_args = str(fn0.get("arguments") or "")
+                                try:
+                                    return parse_act(raw_args, len(events), stickers)
+                                except (TypeError, ValueError):
+                                    pass
                         messages.append(msg)
                         for tc in tcalls[:LOOKUP_CALLS]:
                             fn = tc.get("function") if isinstance(tc, dict) else None
                             if not isinstance(fn, dict):
                                 continue
-                            res = lookup.run(str(fn.get("name") or ""), fn.get("arguments") or "{}")
+                            fn_name = str(fn.get("name") or "")
+                            fn_args = str(fn.get("arguments") or "{}")
+                            res = lookup.run(fn_name, fn_args)
+                            res_json = json.dumps(res, ensure_ascii=False)[:MAX_TOOL_RESULT]
+                            tool_log.append(f"- {fn_name}({fn_args[:200]}) => {res_json[:1500]}")
                             messages.append({
                                 "role": "tool",
                                 "tool_call_id": str(tc.get("id") or ""),
-                                "content": json.dumps(res, ensure_ascii=False)[:MAX_TOOL_RESULT],
+                                "content": res_json,
                             })
                         continue
                     said = msg.get("content")
@@ -4668,6 +4681,33 @@ class DeepSeek(Model):
                     nchoices = nudge.get("choices") if isinstance(nudge, dict) else None
                     nmsg = nchoices[0].get("message") if isinstance(nchoices, list) and nchoices and isinstance(nchoices[0], dict) else None
                     said = nmsg.get("content") if isinstance(nmsg, dict) else None
+                    if (not isinstance(said, str) or not said.strip()) and has_tool_history:
+                        # DeepSeek occasionally still returns empty content when tool_choice=none
+                        # combines with response_format=json_object; flatten tool results into a
+                        # plain tool-free user turn as a last-resort recovery.
+                        summary = "\n".join(tool_log[-12:])[:8000]
+                        flat_msgs = [
+                            messages[0],
+                            messages[1],
+                            {
+                                "role": "user",
+                                "content": (
+                                    f"Tool results already collected:\n{summary}\n\n"
+                                    "Return only one valid JSON object with your final reply now."
+                                ),
+                            },
+                        ]
+                        flat = self._post({
+                            "model": self.model,
+                            "messages": flat_msgs,
+                            "response_format": {"type": "json_object"},
+                            "thinking": {"type": "disabled"},
+                            "temperature": MEMORY_TEMPERATURE,
+                            "max_tokens": 2000,
+                        }, timeout=60.0, kind="chat")
+                        fchoices = flat.get("choices") if isinstance(flat, dict) else None
+                        fmsg = fchoices[0].get("message") if isinstance(fchoices, list) and fchoices and isinstance(fchoices[0], dict) else None
+                        said = fmsg.get("content") if isinstance(fmsg, dict) else None
                     if not isinstance(said, str) or not said.strip():
                         raise TypeError("the answer has no message content")
                     return parse_act(said, len(events), stickers)
