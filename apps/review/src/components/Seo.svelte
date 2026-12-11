@@ -16,7 +16,7 @@
   const alternates = $derived(HREFLANG.some(locale => locale.tag === tag)
     ? HREFLANG.map(locale => ({ tag: locale.tag, href: page.url.origin + localize(path, locale.tag) })) : [])
   const DEFAULT_IMAGE = '/og-image.png'
-  const OG_PAGES = new Set(['/about', '/contact', '/datasets', '/hierarchy', '/ranking', '/roadmap', '/stemma', '/timeline'])
+  const OG_PAGES = new Set(['/about', '/changelog', '/contact', '/datasets', '/hierarchy', '/ranking', '/roadmap', '/stemma', '/timeline'])
   const OG_LOCALE = { en: 'en_US', ja: 'ja_JP', 'zh-Hant': 'zh_TW', 'zh-Hans': 'zh_CN', ko: 'ko_KR', vi: 'vi_VN' }
   const ogLocale = $derived(OG_LOCALE[tag] ?? null)
   const ogAlternates = $derived(ogLocale ? HREFLANG.map(locale => OG_LOCALE[locale.tag]).filter(code => code && code !== ogLocale) : [])

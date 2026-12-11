@@ -24,6 +24,7 @@ import { createRoadmapSubmission, isRoadmapBot, linkRoadmapCredit, listRoadmapCr
 import { listRoadmapVotes, RoadmapVoteError, toggleRoadmapVote } from './roadmapVotes';
 import { userNotifications } from './notifications';
 import { timelineRoute } from './timeline';
+import { changelogRoute } from './changelog';
 import { PreferencesError, getPreferences, markNotificationsSeen, updatePreferences } from './preferences';
 import { flagCorpus, flaggedCorpus, reject, reviewerActors, reviewers, submissions } from './routes/admin';
 import { history } from './routes/history';
@@ -305,6 +306,7 @@ const routes = {
         return json(await listRoadmapVotes(env,me?.id??null),200,{'cache-control':'private, no-store'});
       }
       if(path==='/api/timeline')return await timelineRoute(env,url,ctx);
+      if(path==='/api/changelog')return await changelogRoute(env,url,ctx);
       if(path==='/atlas/history')return json(await history(env,q,(await viewer(env,request))?.id??null,{text,integer}));
       const run=await runsRoute(env,ctx,url);
       if(run)return run;

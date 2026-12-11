@@ -431,6 +431,7 @@
   <section class="block chronicle" aria-labelledby="chronicle-title">
     <header class="block-head">
       <h2 id="chronicle-title">{t('timeline.chronicle.title')}</h2>
+      <a class="quiet-link" href={localize('/changelog')}>{t('changelog.title')}{' '}→</a>
       <div class="filters" role="group" aria-label={t('timeline.chronicle.filter')}>
         {#each TIMELINE_CATEGORIES as cat (cat)}
           <button type="button" class="filter" data-category={cat} aria-pressed={category === cat} onclick={() => category = cat}>
