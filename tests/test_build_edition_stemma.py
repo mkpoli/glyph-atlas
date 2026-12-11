@@ -7,6 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 from build_edition_stemma import (  # noqa: E402
+    build_visual_matrices,
     classify_unicode_ref,
     compute_coverage_safe_parsimony,
     compute_unicode_refs,
@@ -110,3 +111,25 @@ def test_edition_for_book_key_handles_colon_and_dash_volumes():
     assert edition_for_book_key("guangyun-siku") == "guangyun-siku"
     assert edition_for_book_key("guangyun-siku-v1") == "guangyun-siku"
     assert edition_for_book_key("unknown-book:1") is None
+
+
+def test_build_visual_matrices_computes_weighted_distances_and_rooted_trees():
+    import numpy as np
+
+    editions = ["ed-1", "ed-2", "ed-3"]
+    sample_chars = ["廣", "韻"]
+    ed_char_crops = {
+        "ed-1": {"廣": "a1", "韻": "a2"},
+        "ed-2": {"廣": "b1", "韻": "b2"},
+        "ed-3": {"廣": "c1", "韻": "c2"},
+    }
+    e1 = np.array([1.0, 0.0], dtype=np.float32)
+    e2 = np.array([0.0, 1.0], dtype=np.float32)
+    dino = {"a1": e1, "a2": e1, "b1": e1, "b2": e1, "c1": e2, "c2": e2}
+    ink = {"a1": e1, "a2": e1, "b1": e1, "b2": e1, "c1": e2, "c2": e2}
+    res = build_visual_matrices(editions, sample_chars, ed_char_crops, dino, ink, outgroup="ed-1")
+    assert res["dino_dist"][0][1] == 0.0
+    assert res["dino_dist"][0][2] == 1.0
+    assert res["combined_dist"][0][2] == 1.0
+    assert res["nj_combined"]["children"][0]["name"] == "ed-1"
+    assert "children" in res["upgma_combined"]

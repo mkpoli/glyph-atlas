@@ -670,25 +670,196 @@ def rescore_live_boxes(
     return updated
 
 
+def build_visual_matrices(
+    editions: list[str],
+    sample_chars: list[str],
+    ed_char_crops: dict[str, dict[str, str]],
+    dino_vecs: dict[str, Any],
+    ink_vecs: dict[str, Any],
+    outgroup: str | None = None,
+) -> dict[str, Any]:
+    """Build Stage 2 dino/struct/combined distance matrices and rooted NJ/UPGMA trees."""
+    import numpy as np
+
+    n = len(editions)
+    dino_mat = [[0.0] * n for _ in range(n)]
+    struct_mat = [[0.0] * n for _ in range(n)]
+    comb_mat = [[0.0] * n for _ in range(n)]
+
+    for i in range(n):
+        for j in range(i + 1, n):
+            ed_i, ed_j = editions[i], editions[j]
+            d_list: list[float] = []
+            s_list: list[float] = []
+            for ch in sample_chars:
+                ci = ed_char_crops.get(ed_i, {}).get(ch)
+                cj = ed_char_crops.get(ed_j, {}).get(ch)
+                if ci in dino_vecs and cj in dino_vecs and ci in ink_vecs and cj in ink_vecs:
+                    d_list.append(max(0.0, float(1.0 - np.dot(dino_vecs[ci], dino_vecs[cj]))))
+                    s_list.append(max(0.0, float(1.0 - np.dot(ink_vecs[ci], ink_vecs[cj]))))
+            if d_list:
+                dd = float(np.mean(d_list))
+                sd = float(np.mean(s_list))
+                cd = 0.7 * dd + 0.3 * sd
+                dino_mat[i][j] = dino_mat[j][i] = round(dd, 4)
+                struct_mat[i][j] = struct_mat[j][i] = round(sd, 4)
+                comb_mat[i][j] = comb_mat[j][i] = round(cd, 4)
+
+    return {
+        "dino_dist": dino_mat,
+        "struct_dist": struct_mat,
+        "combined_dist": comb_mat,
+        "nj_combined": nj_tree(editions, comb_mat, outgroup=outgroup),
+        "upgma_combined": upgma_tree(editions, comb_mat),
+        "nj_dino": nj_tree(editions, dino_mat, outgroup=outgroup),
+        "upgma_dino": upgma_tree(editions, dino_mat),
+        "nj_struct": nj_tree(editions, struct_mat, outgroup=outgroup),
+        "upgma_struct": upgma_tree(editions, struct_mat),
+    }
+
+
+def recompute_visual_matrices(
+    data: dict[str, Any],
+    db_path: Path,
+    api_base: str = "https://glyphatlas.org",
+    works: set[str] | None = None,
+) -> int:
+    """Re-embed all aligned sample_chars on CUDA (using redrawn live boxes) and rebuild visual matrices/trees."""
+    import numpy as np
+    import timm
+    import torch
+    from PIL import Image
+    from timm.data import create_transform, resolve_model_data_config
+
+    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    try:
+        ed_char_crops = load_edition_char_crops(conn)
+    finally:
+        conn.close()
+
+    base = api_base.rstrip("/")
+    stage2 = data.get("stage2", {})
+    target_works = [w for w in stage2 if works is None or w in works]
+
+    crop_ids: set[str] = set()
+    for w in target_works:
+        s2 = stage2[w]
+        for ed in s2.get("editions", []):
+            for ch in s2.get("sample_chars", []):
+                cid = ed_char_crops.get(ed, {}).get(ch)
+                if cid:
+                    crop_ids.add(cid)
+
+    if not crop_ids:
+        return 0
+
+    def fetch_json(cid: str) -> tuple[str, dict[str, Any] | None]:
+        try:
+            req = urllib.request.Request(
+                f"{base}/atlas/characters/{cid}",
+                headers={"Accept": "application/json", "User-Agent": "Mozilla/5.0"},
+            )
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                return cid, json.loads(resp.read().decode("utf-8"))
+        except Exception:
+            return cid, None
+
+    live_meta: dict[str, dict[str, Any]] = {}
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        for cid, meta in pool.map(fetch_json, sorted(crop_ids)):
+            if meta:
+                live_meta[cid] = meta
+
+    def fetch_crop_pil(cid: str) -> tuple[str, Any | None]:
+        meta = live_meta.get(cid)
+        if not meta:
+            return cid, None
+        use_ctx = (meta.get("revision") or 0) > 0 and meta.get("context_image") and meta.get("context_box") and meta.get("box")
+        path = meta["context_image"] if use_ctx else meta.get("image")
+        if not path:
+            return cid, None
+        url = path if path.startswith("http") else f"{base}{path}"
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                im = Image.open(io.BytesIO(resp.read()))
+                im.load()
+            if use_ctx:
+                cropped = crop_box_from_context(im, meta["context_box"], meta["box"])
+                if cropped is not None:
+                    return cid, cropped
+            return cid, im
+        except Exception:
+            return cid, None
+
+    normed: dict[str, tuple[Any, Any]] = {}
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for cid, im in pool.map(fetch_crop_pil, sorted(live_meta)):
+            if im is not None:
+                n = ink_normalize_pil(im)
+                if n is not None:
+                    normed[cid] = n
+
+    if not normed:
+        return 0
+
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    model = timm.create_model("convnext_tiny.dinov3_lvd1689m", pretrained=True, num_classes=0).to(device).eval()
+    cfg = resolve_model_data_config(model)
+    transform = create_transform(**cfg, is_training=False)
+
+    ordered_cids = sorted(normed)
+    dino_vecs: dict[str, Any] = {}
+    ink_vecs: dict[str, Any] = {cid: normed[cid][1] for cid in ordered_cids}
+    batch_size = 64
+    with torch.no_grad():
+        for start in range(0, len(ordered_cids), batch_size):
+            chunk = ordered_cids[start : start + batch_size]
+            batch = torch.stack([transform(normed[cid][0]) for cid in chunk]).to(device)
+            feats = model(batch).float().cpu().numpy()
+            norms = np.linalg.norm(feats, axis=1, keepdims=True)
+            feats = feats / np.maximum(norms, 1e-6)
+            for cid, vec in zip(chunk, feats):
+                dino_vecs[cid] = vec
+
+    rebuilt = 0
+    for w in target_works:
+        s2 = stage2[w]
+        outgroup = data.get("stage1", {}).get("per_work", {}).get(w, {}).get("outgroup")
+        updated_fields = build_visual_matrices(
+            s2["editions"], s2.get("sample_chars", []), ed_char_crops, dino_vecs, ink_vecs, outgroup=outgroup
+        )
+        s2.update(updated_fields)
+        rebuilt += 1
+    return rebuilt
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--db", type=Path, default=DEFAULT_DB, help="Path to atlas.sqlite")
     ap.add_argument("--existing", type=Path, default=DEFAULT_STEMMA_JSON, help="Existing edition-stemma.json to refresh")
     ap.add_argument("--out", type=Path, default=DEFAULT_STEMMA_JSON, help="Output edition-stemma.json path")
     ap.add_argument("--rescore-live-boxes", action="store_true", help="Re-embed redrawn Stage 2 crops (revision > 0) on CUDA")
-    ap.add_argument("--api-base", default="https://glyphatlas.org", help="Live API base URL for --rescore-live-boxes")
-    ap.add_argument("--work", action="append", help="Limit --rescore-live-boxes to specific work ID(s)")
+    ap.add_argument("--recompute-visual-matrices", action="store_true", help="Re-embed all aligned sample_chars on CUDA and rebuild Stage 2 matrices/trees")
+    ap.add_argument("--api-base", default="https://glyphatlas.org", help="Live API base URL for --rescore-live-boxes / --recompute-visual-matrices")
+    ap.add_argument("--work", action="append", help="Limit visual re-scoring/matrix rebuild to specific work ID(s)")
     args = ap.parse_args()
     data = refresh_stemma(args.db, args.existing, args.out)
+    target_works = set(args.work) if args.work else None
     rescored = 0
+    rebuilt_works = 0
     if args.rescore_live_boxes:
-        rescored = rescore_live_boxes(data, api_base=args.api_base, works=set(args.work) if args.work else None)
+        rescored = rescore_live_boxes(data, api_base=args.api_base, works=target_works)
+    if args.recompute_visual_matrices:
+        rebuilt_works = recompute_visual_matrices(data, args.db, api_base=args.api_base, works=target_works)
+    if args.rescore_live_boxes or args.recompute_visual_matrices:
         args.out.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(
         f"Refreshed {args.out}: {len(data['stage1']['works'])} works, "
         f"{len(data['stage1']['editions'])} editions, "
         f"{len(data['stage3'])} multi-edition stemmata"
         + (f", {rescored} live-box pair items re-scored" if args.rescore_live_boxes else "")
+        + (f", {rebuilt_works} visual matrices rebuilt" if args.recompute_visual_matrices else "")
     )
 
 
