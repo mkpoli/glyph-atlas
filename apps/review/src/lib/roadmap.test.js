@@ -416,7 +416,7 @@ describe('roadmap stats', () => {
 
     const tongwen = dicts.find(w => w.title === '同文備考')
     expect(tongwen.editions[0].edition).toContain('明嘉靖刻本')
-    expect(tongwen.editions[0].brief).not.toContain('同文集舉要')
+    expect(tongwen.editions[0].brief ?? '').not.toContain('同文集舉要')
 
     const merged = mergeSubmissions(STAGES, [], null)
     const mergedGuangyun = merged.find(s => s.key === 'dictionaries').works.find(w => w.title === '廣韻')
@@ -798,11 +798,11 @@ describe('roadmap stats', () => {
     expect(calli.find(w => w.title === '屏風土代')?.editions[0].holder).toBe('皇居三の丸尚蔵館')
     expect(calli.find(w => w.title === '離洛帖')?.editions[0].holder).toBe('畠山記念館')
 
-    // #2054: no chat narration ("經群友核定", "原曾誤題") or redundant negations in edition briefs
+    // #2054, #2165, #2168: no chat narration, internal upload status, or raw issue links in edition briefs
     for (const stage of STAGES) {
       for (const work of stage.works) {
         for (const ed of work.editions ?? []) {
-          expect(ed.brief ?? '').not.toMatch(/群友|誤題|而非|不在此組|非內府本/)
+          expect(ed.brief ?? '').not.toMatch(/群友|誤題|而非|不在此組|非內府本|掃描已上傳|上傳包收錄|千千结所傳|國立公文書館 file\//)
           expect(ed.href ?? '').not.toMatch(/\/api\/iiif\/.*manifest\.json/i)
         }
       }
@@ -833,8 +833,15 @@ describe('roadmap stats', () => {
     const dicts = merged.find(s => s.key === 'dictionaries').works
     const dacheng = dicts.find(w => w.title === '鼎刻台閣攷正遵古韻律海篇大成')
     expect(dacheng.editions).toHaveLength(1)
-    expect(dacheng.editions[0].href).toBe('https://www.digital.archives.go.jp/item/4031490')
+    expect(dacheng.editions[0].href).toBe('https://www.digital.archives.go.jp/file/1071409')
     expect(dacheng.editions[0].iiif).toBe('https://www.digital.archives.go.jp/api/iiif/4031490/manifest.json')
+    expect(dacheng.editions[0].sources).toBeUndefined()
+
+    const xinjing = dicts.find(w => w.title === '新鍥閣老台山葉先生訂釋龍頭切韻海篇心鏡')
+    expect(xinjing.editions).toHaveLength(1)
+    expect(xinjing.editions[0].href).toBe('https://www.digital.archives.go.jp/file/1071072')
+    expect(xinjing.editions[0].iiif).toBe('https://www.digital.archives.go.jp/api/iiif/4051610/manifest.json')
+    expect(xinjing.editions[0].sources).toBeUndefined()
 
     const fresh = dicts.find(w => w.title === '新収試作字書')
     expect(fresh.editions[0].href).toBe('https://www.digital.archives.go.jp/item/9999999')
