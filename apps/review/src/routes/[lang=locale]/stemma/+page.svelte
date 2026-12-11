@@ -298,7 +298,7 @@
       id => {
         const e = edMap[id]
         if (!e) return id
-        return e.witness_label ? `${e.label} (${e.witness_label})` : e.label
+        return e.witness_label && e.witness_kind !== 'composed' ? `${e.label} (${e.witness_label})` : e.label
       },
       id => FAMILY_COLOR[edMap[id]?.family] ?? 'var(--accent)',
       680,
@@ -819,7 +819,7 @@
                     <strong>#{i + 1} {e.label}</strong>
                     <div class="sub-id">{e.id}{e.holder ? ` · ${e.holder}` : ''}</div>
                   </td>
-                  <td class="witness-cell">{e.witness_label || '—'}</td>
+                  <td class="witness-cell">{e.witness_label && e.witness_kind !== 'composed' ? e.witness_label : '—'}</td>
                   <td class="num">{e.volumes}</td>
                   <td class="num">{formatNumber(lay.pages ?? 0)}</td>
                   <td class="num">{lay.median_headwords_per_page ?? '—'}</td>
