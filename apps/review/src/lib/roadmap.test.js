@@ -783,7 +783,8 @@ describe('roadmap stats', () => {
     expect(dicts.find(w => w.title === '廣金石韻府')?.desc).toContain('1636')
     expect(dicts.find(w => w.title === '廣續方言')?.editions[0].edition).toContain('木活字本')
     expect(dicts.find(w => w.title === '四分律音義')?.credit).toBeUndefined()
-    expect(dicts.find(w => w.title === '龍龕手鏡')?.editions.some(e => e.href === 'https://dl.ndl.go.jp/pid/1194520')).toBe(true)
+    expect(dicts.find(w => w.title === '龍龕手鏡')?.editions.filter(e => e.source === 'longkan-goryeo')).toHaveLength(1)
+    expect(dicts.find(w => w.title === '龍龕手鏡')?.editions.some(e => e.links?.some(l => l.href === 'https://dl.ndl.go.jp/pid/1194520'))).toBe(true)
     expect(byStage('miscellanies').find(w => w.title === '解観左券')?.editions[0].holder).toBe('国際日本文化研究センター（宗田文庫）')
     expect(byStage('collections').find(w => w.title === '李太白文集')?.editions[0].edition).toContain('A01021')
 
