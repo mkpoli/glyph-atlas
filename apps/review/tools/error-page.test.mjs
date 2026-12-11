@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { codeCells, errorCase, sampleCrops, suggestion } from '../src/lib/errorPage.js'
+import { codeCells, errorCase, formatServerError, handleClientError, isChunkLoadError, isNetworkError, sampleCrops, suggestion } from '../src/lib/errorPage.js'
 
 describe('the status code', () => {
   it('is drawn as three-by-five digits with a blank column between them', () => {
@@ -21,8 +21,93 @@ describe('an error', () => {
     expect(errorCase({ status: 503, code: 'busy' })).toBe('busy')
     expect(errorCase({ status: 500 })).toBe('server')
     expect(errorCase({ status: 500, message: 'TypeError: Failed to fetch' })).toBe('offline')
+    expect(errorCase({ status: 500, message: 'Importing a module script failed.' })).toBe('offline')
+    expect(errorCase({ status: 500, message: 'error loading dynamically imported module: /_app/immutable/nodes/5.abc.js' })).toBe('offline')
     expect(errorCase({ status: 404, online: false })).toBe('offline')
     expect(errorCase({ status: 403 })).toBe('other')
+  })
+
+  it('distinguishes chunk-load and network errors from runtime errors', () => {
+    expect(isChunkLoadError('Failed to fetch dynamically imported module: https://glyphatlas.org/_app/immutable/nodes/5.js')).toBe(true)
+    expect(isChunkLoadError('Importing a module script failed.')).toBe(true)
+    expect(isChunkLoadError('error loading dynamically imported module')).toBe(true)
+    expect(isChunkLoadError('TypeError: Failed to fetch')).toBe(false)
+    expect(isNetworkError('TypeError: Load failed')).toBe(true)
+    expect(isNetworkError('NetworkError when attempting to fetch resource.')).toBe(true)
+    expect(isNetworkError('Importing a module script failed.')).toBe(true)
+    expect(isNetworkError('Cannot read properties of undefined')).toBe(false)
+  })
+})
+
+describe('client handleError policy', () => {
+  const memoryStorage = () => {
+    const map = new Map()
+    return { getItem: k => map.get(k) ?? null, setItem: (k, v) => map.set(k, String(v)) }
+  }
+
+  it('preserves network error messages so errorCase classifies them as offline', () => {
+    const out = handleClientError({
+      error: new TypeError('Failed to fetch'),
+      url: 'https://glyphatlas.org/zh-Hant/review',
+      message: 'Internal Error',
+    })
+    expect(out).toEqual({ message: 'Failed to fetch' })
+    expect(errorCase({ status: 500, message: out.message })).toBe('offline')
+  })
+
+  it('reloads once on a stale chunk error when online and guards against loops', () => {
+    const storage = memoryStorage()
+    const reloaded = []
+    const url = 'https://glyphatlas.org/zh-Hant/review'
+    const err = new TypeError('Failed to fetch dynamically imported module: https://glyphatlas.org/_app/immutable/nodes/5.old.js')
+    const first = handleClientError({ error: err, url, online: true, storage, reload: href => reloaded.push(href) })
+    const second = handleClientError({ error: err, url, online: true, storage, reload: href => reloaded.push(href) })
+    expect(reloaded).toEqual([url])
+    expect(errorCase({ status: 500, message: first.message })).toBe('offline')
+    expect(errorCase({ status: 500, message: second.message })).toBe('offline')
+  })
+
+  it('does not reload when offline or when sessionStorage is blocked', () => {
+    const reloaded = []
+    const url = 'https://glyphatlas.org/zh-Hant/review'
+    const err = new TypeError('Importing a module script failed.')
+    handleClientError({ error: err, url, online: false, storage: memoryStorage(), reload: href => reloaded.push(href) })
+    const blocked = { getItem() { throw new Error('denied') }, setItem() { throw new Error('denied') } }
+    handleClientError({ error: err, url, online: true, storage: blocked, reload: href => reloaded.push(href) })
+    expect(reloaded).toEqual([])
+  })
+
+  it('keeps the safe default message for ordinary runtime errors', () => {
+    const out = handleClientError({
+      error: new TypeError('Cannot read properties of undefined'),
+      url: 'https://glyphatlas.org/zh-Hant/review',
+      message: 'Internal Error',
+    })
+    expect(out).toEqual({ message: 'Internal Error' })
+    expect(errorCase({ status: 500, message: out.message })).toBe('server')
+  })
+})
+
+describe('server error formatting', () => {
+  it('captures status, method, pathname, route, and error without query strings or headers', () => {
+    const err = new Error('boom')
+    const formatted = formatServerError({
+      error: err,
+      status: 500,
+      event: {
+        request: { method: 'GET', headers: new Headers({ cookie: 'secret=1' }) },
+        url: new URL('https://glyphatlas.org/zh-Hant/review?token=abc'),
+        route: { id: '/[lang=locale]/review/[[grapheme=grapheme]]' },
+      },
+    })
+    expect(formatted.status).toBe(500)
+    expect(formatted.method).toBe('GET')
+    expect(formatted.path).toBe('/zh-Hant/review')
+    expect(formatted.route).toBe('/[lang=locale]/review/[[grapheme=grapheme]]')
+    expect(formatted.error.name).toBe('Error')
+    expect(formatted.error.message).toBe('boom')
+    expect(JSON.stringify(formatted)).not.toContain('secret=1')
+    expect(JSON.stringify(formatted)).not.toContain('token=abc')
   })
 })
 

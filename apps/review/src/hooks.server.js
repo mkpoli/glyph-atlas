@@ -5,6 +5,7 @@ import { LOCALES, LOCALE_COOKIE, isLocale, loadLocale, localize, negotiate } fro
 import { THEME_COOKIE, colorScheme, isTheme, themeColorMedia } from '$lib/theme.js'
 import { TYPEFACE_COOKIE, isTypeface, typefaceSheet } from '$lib/typeface.js'
 import { htmlCacheKey, isCacheableHtmlRequest, isCacheableHtmlResponse, toClientHitResponse, toEdgeCachedResponse } from '$lib/htmlCache.js'
+import { formatServerError } from '$lib/errorPage.js'
 import sealFontSheet from './seal-font.css?url'
 import tangutFontSheet from './tangut-font.css?url'
 
@@ -125,4 +126,9 @@ export async function handle({ event, resolve }) {
   const known = LANGUAGE_TAG.test(first) && LOCALES.find(locale => locale.tag.toLowerCase() === first.toLowerCase())
   const page = '/' + (LANGUAGE_TAG.test(first) ? rest : [first, ...rest]).join('/').replace(/^[/\\]+/, '')
   return moved(302, localize(page, known ? known.tag : preferred(event)) + search)
+}
+
+export function handleError({ error, event, status, message }) {
+  console.error('[ssr]', JSON.stringify(formatServerError({ error, event, status })))
+  return { message }
 }
