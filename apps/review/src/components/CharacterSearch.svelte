@@ -23,6 +23,7 @@
   import { suggest, countsLabel, ownLabel } from '../lib/layers.js'
   import { t } from '../lib/i18n.svelte.js'
   import { isSingle } from '../lib/issues.js'
+  import { dedupeGraphemeItems } from '../lib/identity.js'
   import { compatibility } from '$worker/representation.ts'
 
   let {
@@ -45,6 +46,8 @@
     countOf = () => null,
     // Rows name the code point rather than the reading.
     codePoints = false,
+    // Show one candidate row per grapheme, collapsing variant forms (e.g. 総 and 總) into one choice.
+    graphemes = false,
     // A page that searches by image gives `onimage`: the box then offers it, and an image dropped on or
     // pasted into the box goes to it.
     onimage = null,
@@ -100,11 +103,12 @@
     return [...found.values()].map(({ grapheme, ...card }) => withMore(card, grapheme))
   })
   const carded = $derived(Boolean(groupOf))
+  const visibleItems = $derived(graphemes ? dedupeGraphemeItems(items) : items)
   // The rows in the graphemes they belong to: the service lists a grapheme's forms together, the ones
   // the query found first, so 时 shows 時 = 时 = 旹 under one heading.
   const blocks = $derived.by(() => {
     const found = []
-    items.forEach((item, index) => {
+    visibleItems.forEach((item, index) => {
       const key = item.grapheme?.code_point ?? item.code_point, last = found.at(-1)
       if (last?.key === key) last.entries.push({ item, index })
       else found.push({ key, grapheme: item.grapheme, entries: [{ item, index }] })
@@ -144,7 +148,7 @@
       try {
         const result = await suggest(text, limit, searchSignal())
         if (closed || current !== generation) return
-        answer = result; items = result?.items ?? []; active = items.length && !(runs && !isSingle(text.trim())) ? 0 : -1
+        answer = result; items = result?.items ?? []; active = visibleItems.length && !(runs && !isSingle(text.trim())) ? 0 : -1
       } catch {
         if (!closed && current === generation) { failed = true; items = [] }
       } finally {
@@ -199,11 +203,12 @@
   const shownFirst = $derived(cards.length ? Math.max(0, items.findIndex(item => groupOf(item))) : 0)
   function choose(index = carded ? shownFirst : active) {
     if (loading || index < 0) return
-    const item = items[index]
+    const item = (carded ? items : visibleItems)[index]
     if (!item) return
-    value = item.char
+    const picked = graphemes && item.grapheme ? { ...item, char: item.grapheme.char ?? item.char, code_point: item.grapheme.code_point ?? item.code_point } : item
+    value = picked.char
     open = false
-    onselect(item)
+    onselect(picked)
   }
 
   function keys(event) {
@@ -226,14 +231,14 @@
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       // The first arrow opens a closed list, and the page must not scroll while it does.
       event.preventDefault()
-      if (!open) { open = true; if (items.length && active < 0) active = 0; return }
-      if (!items.length) return
-      active = (active + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length
+      if (!open) { open = true; if (visibleItems.length && active < 0) active = 0; return }
+      if (!visibleItems.length) return
+      active = (active + (event.key === 'ArrowDown' ? 1 : visibleItems.length - 1)) % visibleItems.length
       return
     }
     if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.altKey) {
       if (loading) return
-      if (open && active >= 0 && items[active]) { event.preventDefault(); choose() }
+      if (open && active >= 0 && (carded ? items[active] : visibleItems[active])) { event.preventDefault(); choose() }
       else if (onsubmit) { event.preventDefault(); onsubmit(value) }
       return
     }
@@ -374,6 +379,26 @@
   </button></div>
 {/snippet}
 
+{#snippet graphemeRow(item, index)}
+  {@const head = item.grapheme?.char ?? item.char}
+  {@const headCode = item.grapheme?.code_point ?? item.code_point}
+  {@const headScript = item.grapheme?.script ?? item.script}
+  <div class="candidate-row"><button type="button" class="candidate" id={`${listId}-${index}`} role="option"
+          bind:this={options[index]}
+          aria-selected={index === active} class:active={index === active}
+          onpointerenter={() => { active = index }} onclick={() => choose(index)}
+          title={[item.grapheme?.name ?? item.name, item.reason].filter(Boolean).join(' · ')}>
+    <ReferenceGlyph char={head} code_point={headCode} script={headScript} size="lg" />
+    <span class="candidate-body">
+      <span class="candidate-line">
+        <b class="candidate-char"><ScriptText {...labelParts(head)} titled={false} /></b>
+        <span class="candidate-reading">{#if item.reading && !codePoints}<ScriptText text={item.reading} />{:else}{headCode}{/if}</span>
+      </span>
+      <span class="candidate-counts">{#if item.grapheme?.character_count > 1}{t('explore.grapheme.forms', { count: item.grapheme.character_count })}{:else}{rowCount(item)}{/if}</span>
+    </span>
+  </button></div>
+{/snippet}
+
 {#snippet unheldCards()}
   {#each unheld as group (group.key)}<div class="search-card"><GraphemeCard {group} onform={form => chose(onform, form)} /></div>{/each}
 {/snippet}
@@ -419,6 +444,10 @@
         {#if cards.length && others.length}
           <details class="candidate-others"><summary>{t('search.others', { count: others.length })}</summary>{@render unheldCards()}</details>
         {:else}{@render unheldCards()}{/if}
+      {:else if graphemes}
+        {#each visibleItems as item, index (item.grapheme?.code_point ?? item.code_point)}
+          {@render graphemeRow(item, index)}
+        {/each}
       {:else}
         {#each blocks as block (`${block.key}:${block.entries[0].index}`)}
           {#if block.grapheme?.character_count > 1}
