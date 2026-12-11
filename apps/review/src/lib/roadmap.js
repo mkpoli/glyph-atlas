@@ -36,7 +36,7 @@ const BL = 'British Library'
 const BNF = 'Bibliothèque nationale de France'
 const IOM = 'Institute of Oriental Manuscripts, Russian Academy of Sciences'
 
-/** @typedef {{ edition: string, holder: string, href?: string, book?: string, source?: string, credit?: string, creditImage?: string | null, creditUser?: string | null, pageCount?: number | null, volumes?: string, totalVolumes?: number, brief?: string, sources?: string[], status: 'published' | 'underway' | 'planned' }} Edition */
+/** @typedef {{ edition: string, holder: string, href?: string, links?: { label: string, href: string }[], aliases?: string[], book?: string, source?: string, credit?: string, creditImage?: string | null, creditUser?: string | null, pageCount?: number | null, volumes?: string, totalVolumes?: number, brief?: string, sources?: string[], status: 'published' | 'underway' | 'planned' }} Edition */
 /** @typedef {{ title: string, by?: string, lang?: string, volumes?: string, desc?: string, sources?: string[], credit?: string, creditImage?: string | null, creditUser?: string | null, editions: Edition[] }} Work */
 
 /** @type {{ key: string, defaultCredit?: string, works: Work[] }[]} */
@@ -82,8 +82,7 @@ export const STAGES = [
       { edition: '1924年羅福成手摹石印本（CNTS-00047969697）', holder: NLK, href: commons('CNTS-00047969697 番漢合時掌中珠.pdf'), sources: ['#2052'], status: 'planned' },
       { edition: '俄藏黑水城文獻本（IOM Tang 13，《俄藏黑水城文獻》冊10 pp. 1–37）', holder: IOM, sources: ['#2052'], status: 'planned' }] },
     { title: '龍龕手鏡', by: '釋行均', volumes: '4卷', desc: '遼統和十五年（997）成書的佛經音義字書，按部首與四聲排列，廣收俗體與異體字。', credit: '千千结', editions: [
-      { edition: '高麗本 冊一／卷一（京城帝國大學法文學部影印，1928）', holder: NDL, href: ndl(1194507), source: 'longkan-goryeo', credit: '玄晖allen', brief: '高麗刻本保留原題《龍龕手鏡》，1928年影印卷一，保留大量遼代俗字形。', sources: ['#2052'], status: 'published' },
-      { edition: '高麗本 冊二／卷三・四（京城帝國大學法文學部影印，1929）', holder: NDL, href: ndl(1194520), source: 'longkan-goryeo', credit: '玄晖allen', brief: '京城帝國大學法文學部1929年影印高麗本卷三、四。', sources: ['#2052'], status: 'published' },
+      { edition: '高麗本（京城帝國大學法文學部影印，1928–1929，卷一・三・四）', holder: NDL, href: ndl(1194507), links: [{ label: '冊一／卷一（1928）', href: ndl(1194507) }, { label: '冊二／卷三・四（1929）', href: ndl(1194520) }], source: 'longkan-goryeo', credit: '玄晖allen', brief: '高麗刻本保留原題《龍龕手鏡》，1928年影印卷一、1929年影印卷三・四，保留大量遼代俗字形。', sources: ['#2052'], status: 'published' },
       { edition: '宋刻本（中華再造善本影印，卷二為清汲古閣鈔補）', holder: NLC, href: commons('ZHSY000072 龍龕手鑑四卷 (遼)釋行均 撰 宋刻本.pdf'), source: 'longkan-song', brief: '避宋太祖祖父趙敬諱改題《龍龕手鑑》；國圖藏本（NLC 00354）卷二為清汲古閣鈔補。', sources: ['#2051', '#2052 (玄晖allen)'], status: 'published' },
       { edition: '宋刊本（臺北故宮藏）', holder: NPM, credit: '玄晖allen', brief: '臺北故宮博物院藏宋刊本。', sources: ['#2052 (玄晖allen)'], status: 'planned' },
       { edition: '宋本（日本古典全集刊行會影印，1934）', holder: NDL, href: ndl(1126592), source: 'longkan-koten', status: 'published' },
@@ -777,6 +776,10 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
         for (const alias of edition.aliases ?? []) {
           const normAlias = normalizeUrl(alias)
           if (normAlias) byUrl.set(normAlias, edition)
+        }
+        for (const link of edition.links ?? []) {
+          const normLink = normalizeUrl(link.href)
+          if (normLink) byUrl.set(normLink, edition)
         }
         if (edition.edition) byTitleEdition.set(`${stage.key}\0${work.title}\0${edition.edition}`, edition)
       }
