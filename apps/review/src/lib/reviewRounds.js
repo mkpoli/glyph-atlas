@@ -1,4 +1,4 @@
-// Full rounds come first; smaller graphemes follow before any grapheme repeats.
+// Random rounds prefer full rounds; smaller graphemes follow before any grapheme repeats.
 export const MIN_ROUND_SIZE = 6
 // Crops a round deals at first.
 export const ROUND_BATCH = 48
@@ -173,12 +173,22 @@ export function roundAddress(key, production, suspects = false, showSeal = false
 export const graphemeText = key => key.split(' ').map(point => String.fromCodePoint(parseInt(point.slice(2), 16))).join('')
 const codesOf = label => [...label].map(c => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' ')
 
+/** Compare grapheme keys by numeric code points, with a prefix before its longer sequences. */
+function unicodeOrder(a, b) {
+  const left = a.split(' ').map(point => parseInt(point.slice(2), 16))
+  const right = b.split(' ').map(point => parseInt(point.slice(2), 16))
+  for (let i = 0; i < Math.min(left.length, right.length); i++) {
+    if (left[i] !== right[i]) return left[i] - right[i]
+  }
+  return left.length - right.length
+}
+
 /**
  * The rounds a catalogue's character counts make: one per grapheme, holding its characters. 仮 and 假
  * are one round, and は's holds ハ and its hentaigana. Each is keyed by its grapheme (`label`), counts
  * every character's pending crops, and lists its characters with the most pending first.
  */
-export function roundGraphemes(categories) {
+export function roundGraphemes(categories, order = 'random') {
   const groups = new Map()
   for (const c of categories) {
     const key = c.grapheme ?? codesOf(c.label)
@@ -187,7 +197,8 @@ export function roundGraphemes(categories) {
     groups.set(key, group)
   }
   for (const group of groups.values()) group.members.sort((a, b) => b.pending - a.pending || a.label.localeCompare(b.label))
-  return [...groups.values()].sort((a, b) => b.pending - a.pending || a.label.localeCompare(b.label))
+  return [...groups.values()].sort((a, b) => order === 'unicode'
+    ? unicodeOrder(a.label, b.label) : b.pending - a.pending || a.label.localeCompare(b.label))
 }
 
 /**
@@ -207,11 +218,15 @@ export async function dealtRound(available, named, next, deal, left = () => fals
   return { chosen: null, result: null }
 }
 
-/** The next grapheme to review: an unvisited full round, then an unvisited smaller one, largest first. */
-export function nextGrapheme(categories, current, history, seed) {
+/** The next unvisited grapheme: in Unicode order when chosen, otherwise full rounds first. */
+export function nextGrapheme(categories, current, history, seed, order = 'random') {
   const others = categories.filter(c => c.pending > 0 && c.label !== current)
   const visited = new Set(history.map(round => round.grapheme))
   const fresh = others.filter(c => !visited.has(c.label))
+  if (order === 'unicode') {
+    const pool = (fresh.length ? fresh : others).sort((a, b) => unicodeOrder(a.label, b.label))
+    return (current && pool.find(c => unicodeOrder(c.label, current) > 0) || pool[0])?.label ?? null
+  }
   const full = automaticCategories(fresh)
   if (full.length) return full[seed % full.length].label
   if (fresh.length) return fresh.reduce((best, c) => c.pending > best.pending ? c : best).label
