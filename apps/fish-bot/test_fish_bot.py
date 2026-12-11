@@ -8534,3 +8534,12 @@ def test_submit_roadmap_iiif_forwards_holder_and_rejects_url_holder_or_issue_edi
     assert ok["ok"] is True
     assert posted[-1][1]["holder"] == "Staatsbibliothek zu Berlin"
     assert posted[-1][1]["edition"] == "明萬曆四十三年（1615）鹿角山房藏版刻本"
+
+
+def test_looks_garbled_pdf_text_and_read_pdf_tool_guidance(tmp_path):
+    assert fish_bot._looks_garbled_pdf_text("字頭 漢字 \ufffd\ufffd\ufffd\ue001\ue002 測試內容") is True
+    assert fish_bot._looks_garbled_pdf_text("正常的繁體中文與English詞典條目內容說明。") is False
+    lookup = fish_bot.Lookup(FakeWeb(), FakeGitHub(), fish_bot.Store(tmp_path / "pdf_vis.sqlite3"), owner="mkpoli")
+    read_pdf_spec = next(s for s in lookup.specs() if s["name"] == "read_pdf")
+    assert "non-headword" in read_pdf_spec["description"]
+    assert "render_page" in read_pdf_spec["description"]

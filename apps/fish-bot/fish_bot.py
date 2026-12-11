@@ -6483,6 +6483,18 @@ def _resolve_pdf_url(url: str) -> str:
     return url
 
 
+def _looks_garbled_pdf_text(text: str) -> bool:
+    """Heuristic for partially broken PDF text layers (e.g. PUA/replacement glyphs in non-headword columns)."""
+    non_ws = [ch for ch in text if not ch.isspace()]
+    if len(non_ws) < 12:
+        return False
+    bad = sum(
+        1 for ch in non_ws
+        if ch == "\ufffd" or 0xE000 <= ord(ch) <= 0xF8FF or (ord(ch) < 32 and ch not in "\t\n\r\f")
+    )
+    return bad >= 3 and (bad / len(non_ws)) >= 0.04
+
+
 def _parse_page_range(spec: str, total: int = 0) -> tuple[int, int]:
     """Parse a 1-based page range like '3' or '2-6', clamped to at most 10 pages."""
     m = re.match(r"^\s*(\d+)(?:\s*-\s*(\d+))?\s*$", spec or "")
@@ -7081,12 +7093,15 @@ class Lookup:
                   "set render=true to force browser rendering).",
                   {"url": {"type": "string"}, "render": {"type": "boolean"}}, ["url"]),
             _tool("read_pdf", "Read, search text inside, or render a page from a PDF file posted in chat (mxc:// URI "
-                  "from media or search_chat) or linked by URL (including Wikimedia Commons File:*.pdf pages).",
+                  "from media or search_chat) or linked by URL (including Wikimedia Commons File:*.pdf pages). "
+                  "For dictionary/lexicon PDFs, use the text layer only to locate headwords: non-headword fields "
+                  "(pinyin/pronunciation, category labels, notes, or garbled text) should be rendered as images "
+                  "(render_page=N) and read visually (e.g. with codex_vision) instead of trusting pdftotext.",
                   {
                       "source": {"type": "string", "description": "mxc:// URI from this room or public https:// PDF URL (or Commons File:*.pdf URL)."},
                       "pages": {"type": "string", "description": "1-based page number or range like '1-5' or '12' (default '1-5', max 10 pages)."},
-                      "query": {"type": "string", "description": "Optional text to search across all pages of the PDF."},
-                      "render_page": {"type": "integer", "description": "Optional 1-based page number to render as a PNG image and post to chat."},
+                      "query": {"type": "string", "description": "Optional text to search across all pages of the PDF (reliable mainly for headwords; non-headword labels may live in images)."},
+                      "render_page": {"type": "integer", "description": "Optional 1-based page number to render as a PNG image for visual reading and/or posting to chat."},
                   }, ["source"]),
             _tool("read_file", "Read or search an uploaded chat file (mxc:// URI from media or search_chat) or a public "
                   "http(s):// file URL. Supports plain text (.txt, .tsv, .csv, .md, .json, .jsonl, .yaml, .xml, .html, "
@@ -7930,6 +7945,12 @@ class Lookup:
                     if not matches and not any(p.strip() for p in all_pages):
                         out["scanned"] = True
                         out["note"] = "This PDF has no embedded text layer (scanned images); use render_page to inspect a page."
+                    elif not matches:
+                        out["vision_hint"] = (
+                            "No text-layer match found; non-headword fields (category labels, pinyin, notes) "
+                            "in scanned dictionaries often lack a clean text layer. Render candidate pages "
+                            "with render_page=N and read them as images (e.g. via codex_vision)."
+                        )
             else:
                 start, end = _parse_page_range(pages, page_count)
                 out["range"] = f"{start}-{end}" if start != end else str(start)
@@ -7949,6 +7970,13 @@ class Lookup:
                     if not extracted:
                         out["scanned"] = True
                         out["note"] = "No text extracted on these pages (likely scanned images); call read_pdf with render_page to view a page."
+                    elif _looks_garbled_pdf_text(extracted):
+                        out["garbled_text_layer"] = True
+                        out["vision_hint"] = (
+                            "Parts of this PDF's text layer look garbled (common for non-headword columns such as "
+                            "pinyin, category labels, or notes). Use the text layer only for headwords and render "
+                            "the page as an image (render_page=N) to read non-headword fields visually."
+                        )
 
             if render_page is not None and shutil.which("pdftoppm"):
                 target_p = max(1, min(page_count or render_page, render_page))
