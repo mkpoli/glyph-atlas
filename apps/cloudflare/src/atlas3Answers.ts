@@ -3,6 +3,7 @@
 // glyphs, and the homepage sample. A count is the answer plus the `tally` rows above the pointer's
 // generation, so a review shows at once.
 import { codeNames } from './atlas3';
+import { catalogueStamps, publicationKey } from './atlas3Stamps';
 import { STYLE_NAMES, groupOf, type StyleGroup } from './atlas3Gallery';
 import { categoryOf } from './category';
 import type { Timing } from './timing';
@@ -343,6 +344,45 @@ export async function productionKeys(env: Env, ids: Iterable<number> = []): Prom
   let keys = productions ?? await read();
   if ([...ids].some(id => !keys.has(id))) keys = await read();
   return keys;
+}
+
+export type BookMeta = { id: number; key: string; title: string | null };
+export const bookMetaQuery = () => 'SELECT id,key,title FROM books WHERE id IN (SELECT value FROM json_each(?))';
+// Book keys and titles change only on a publication or import (`publicationKey`), so an isolate keeps
+// settled rows per `(env.ATLAS, pubKey)` when `CATALOGUE_LAG > 0` and only queries D1 for unseen IDs.
+const bookMetaHeld = new WeakMap<D1Database, { pub: string; map: Map<number, BookMeta> }>();
+export async function bookMeta(env: Env, ids: Iterable<number>, pubKey?: string): Promise<Map<number, BookMeta>> {
+  const unique = [...new Set(ids)];
+  if (!unique.length) return new Map();
+  const lag = Number(env.CATALOGUE_LAG);
+  const keep = Number.isFinite(lag) && lag > 0;
+  let resolvedPub = pubKey;
+  if (keep && !resolvedPub) {
+    try { resolvedPub = publicationKey(await catalogueStamps(env)); } catch { resolvedPub = undefined; }
+  }
+  const canCache = keep && Boolean(resolvedPub);
+  let entry = canCache ? bookMetaHeld.get(env.ATLAS) : undefined;
+  if (canCache && (!entry || entry.pub !== resolvedPub)) {
+    entry = { pub: resolvedPub!, map: new Map() };
+    bookMetaHeld.set(env.ATLAS, entry);
+  }
+  const missing = canCache ? unique.filter(id => !entry!.map.has(id)) : unique;
+  const out = new Map<number, BookMeta>();
+  if (canCache) {
+    for (const id of unique) {
+      const hit = entry!.map.get(id);
+      if (hit) out.set(id, hit);
+    }
+  }
+  if (missing.length) {
+    const rows = (await env.ATLAS.prepare(bookMetaQuery()).bind(JSON.stringify(missing)).all<BookMeta>()).results;
+    const latest = canCache ? bookMetaHeld.get(env.ATLAS) : undefined;
+    for (const row of rows) {
+      out.set(row.id, row);
+      if (canCache && latest && latest.pub === resolvedPub) latest.map.set(row.id, row);
+    }
+  }
+  return out;
 }
 
 // The homepage sample: `index.json.gz` names each pool's shuffle range and shards; shard k holds the
