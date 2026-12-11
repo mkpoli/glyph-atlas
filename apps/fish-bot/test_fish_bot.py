@@ -8093,6 +8093,9 @@ def test_persona_documents_ids_bot_delimiter_rules_and_repo_routing():
 
 
 def test_http_402_circuit_breaker_backs_off_exponentially_and_resets_on_success(monkeypatch):
+
+
+def test_github_get_retries_once_on_transient_503_but_post_does_not(monkeypatch):
     class FakeResp:
         def read(self):
             return b'{"ok": true}'
@@ -8122,3 +8125,24 @@ def test_http_402_circuit_breaker_backs_off_exponentially_and_resets_on_success(
     monkeypatch.setattr(fish_bot.urllib.request, "urlopen", lambda req, timeout=None: FakeResp())
     assert gemini._send({"x": 1}) == {"ok": True}
     assert gemini._depleted is False and gemini._consecutive_402 == 0
+
+
+    monkeypatch.setattr(fish_bot.time, "sleep", lambda _: None)
+    calls = []
+
+    def flaky_get(req, timeout=None):
+        calls.append(req.get_method())
+        if len(calls) == 1:
+            raise urllib.error.HTTPError(req.full_url, 503, "Service Unavailable", {}, None)
+        return FakeResp()
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", flaky_get)
+    gh = fish_bot.GitHub("tok", "mkpoli/glyph-atlas")
+    assert gh._call("GET", "/repos/mkpoli/glyph-atlas/issues") == {"ok": True}
+    assert calls == ["GET", "GET"]
+
+    # Non-idempotent POST does NOT retry on 503.
+    calls.clear()
+    with pytest.raises(fish_bot.GitHubError):
+        gh._call("POST", "/repos/mkpoli/glyph-atlas/issues", {"title": "x"})
+    assert calls == ["POST"]

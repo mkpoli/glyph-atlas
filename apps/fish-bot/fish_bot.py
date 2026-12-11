@@ -5065,30 +5065,40 @@ class GitHub:
     def _call(self, method: str, path: str, body: dict[str, Any] | None = None,
               accept: str = "application/vnd.github+json", timeout: float | None = None) -> Any:
         data = None if body is None else json.dumps(body).encode()
-        request = urllib.request.Request(
-            GITHUB_API + path,
-            data=data,
-            method=method,
-            headers={
-                "Authorization": f"Bearer {self.token}",
-                "Accept": accept,
-                "X-GitHub-Api-Version": "2022-11-28",
-                "User-Agent": USER_AGENT,
-                "Content-Type": "application/json",
-            },
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=timeout or self.timeout) as response:
-                return json.loads(response.read() or b"{}")
-        except urllib.error.HTTPError as error:
-            payload = ""
+        attempts = 2 if method.upper() == "GET" else 1
+        for attempt in range(attempts):
+            request = urllib.request.Request(
+                GITHUB_API + path,
+                data=data,
+                method=method,
+                headers={
+                    "Authorization": f"Bearer {self.token}",
+                    "Accept": accept,
+                    "X-GitHub-Api-Version": "2022-11-28",
+                    "User-Agent": USER_AGENT,
+                    "Content-Type": "application/json",
+                },
+            )
             try:
-                payload = (error.read() or b"").decode(errors="replace")[:500]
-            except OSError:
-                pass
-            raise GitHubError(f"GitHub answered {error.code}: {payload or error.reason}") from None
-        except (urllib.error.URLError, TimeoutError, OSError) as error:
-            raise GitHubError(f"GitHub could not be reached: {getattr(error, 'reason', error)}") from None
+                with urllib.request.urlopen(request, timeout=timeout or self.timeout) as response:
+                    return json.loads(response.read() or b"{}")
+            except urllib.error.HTTPError as error:
+                if error.code in (502, 503, 504) and attempt + 1 < attempts:
+                    log.warning("GitHub %s %s answered %s, retrying in 1.5s", method, path, error.code)
+                    time.sleep(1.5)
+                    continue
+                payload = ""
+                try:
+                    payload = (error.read() or b"").decode(errors="replace")[:500]
+                except OSError:
+                    pass
+                raise GitHubError(f"GitHub answered {error.code}: {payload or error.reason}") from None
+            except (urllib.error.URLError, TimeoutError, OSError) as error:
+                if attempt + 1 < attempts:
+                    log.warning("GitHub %s %s network error (%s), retrying in 1.5s", method, path, getattr(error, "reason", error))
+                    time.sleep(1.5)
+                    continue
+                raise GitHubError(f"GitHub could not be reached: {getattr(error, 'reason', error)}") from None
 
     def open_issues(self) -> list[IssueRef]:
         if self._issues and time.monotonic() - self._issues_at < 600:
