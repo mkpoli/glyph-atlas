@@ -5010,6 +5010,43 @@ def test_deepseek_fallback_act_runs_local_free_tools(tmp_path):
     assert any(m.get("role") == "tool" and "U+9B5A" in m.get("content", "") for m in calls[1]["messages"])
 
 
+def test_deepseek_act_answers_every_tool_call_it_keeps_in_history(tmp_path):
+    calls = []
+    extra = fish_bot.LOOKUP_CALLS + 2
+
+    class ManyCalls(fish_bot.DeepSeek):
+        def _post(self, body, *, timeout=None, kind="chat"):
+            calls.append(body)
+            if len(calls) == 1:
+                return {"choices": [{"message": {
+                    "role": "assistant", "content": "",
+                    "tool_calls": [{"id": f"tc{n}", "type": "function",
+                                    "function": {"name": "characters", "arguments": '{"text": "魚"}'}}
+                                   for n in range(extra)] + [
+                                       "broken", {"id": "bad", "type": "function"},
+                                       {"type": "function", "function": {"name": "characters", "arguments": "{}"}},
+                                       {"id": 7, "type": "function", "function": {"name": "characters", "arguments": "{}"}},
+                                       {"id": "tc0", "type": "function", "function": {"name": "characters", "arguments": "{}"}},
+                                   ],
+                }}]}
+            return {"choices": [{"message": {
+                "role": "assistant",
+                "content": '{"say": "查好了！", "react": null, "sticker": null, "issue": false}',
+            }}]}
+
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "chat.sqlite3"), owner="mkpoli")
+    act = ManyCalls("key").act("中文", "", [message_row("魚的碼位")], {}, task="called", trigger=0,
+                               bot_user_id=USER, lookup=lookup)
+    assert act.say == ("查好了！",)
+    history = calls[1]["messages"]
+    asked = [tc["id"] for m in history if m.get("tool_calls") for tc in m["tool_calls"]]
+    answered = [m["tool_call_id"] for m in history if m.get("role") == "tool"]
+    assert asked == answered == [f"tc{n}" for n in range(extra)]
+    results = [m["content"] for m in history if m.get("role") == "tool"]
+    assert all("U+9B5A" in r for r in results[:fish_bot.LOOKUP_CALLS])
+    assert all("not run" in r for r in results[fish_bot.LOOKUP_CALLS:])
+
+
 def test_parse_decision_keeps_comment_only_for_valid_duplicate():
     issues = [fish_bot.IssueRef(1220, "Cross-edition linking", (), "https://github.com/mkpoli/glyph-atlas/issues/1220")]
     raw = json.dumps({
