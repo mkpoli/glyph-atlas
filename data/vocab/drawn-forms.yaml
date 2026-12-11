@@ -68,3 +68,43 @@ forms:
       U+6642:3dab6db29c (1,971 glyphs), grouped as one form by mkpoli on 2026-11-24.
       The drawings: vector serif and sans outlines drawn from the cluster crops and approved by mkpoli on
       2026-11-24.
+  U+F0005:
+    written_for: U+5019
+    script: han
+    name: 候 abbreviated as a falling stroke with a rightward branch or arch; ん-like or λ-like
+    basis: >-
+      The form: allograph-clustering run 191a10b35330 on forms clustering 582865e3b2b68c53 of 候
+      (https://glyphatlas.org/ja/forms/U+5019), shape clusters L6–L7 (724 crops; site clusters C23, C22,
+      C15, C16), named as one form by mkpoli.
+      The drawings: normalized serif and sans outlines rescaled to Hiragana em proportion and approved by
+      mkpoli on 2026-12-11.
+  U+F0006:
+    written_for: U+5019
+    script: han
+    name: 候 abbreviated as a compact kinked zigzag stroke; like ゝ
+    basis: >-
+      The form: allograph-clustering run 191a10b35330 on forms clustering 582865e3b2b68c53 of 候
+      (https://glyphatlas.org/ja/forms/U+5019), shape clusters L8–L12 (2,504 crops, shared with U+F0007;
+      site clusters C8, C10, C11, C20), named by mkpoli.
+      The drawings: normalized serif and sans outlines rescaled to Hiragana em proportion and approved by
+      mkpoli on 2026-12-11.
+  U+F0007:
+    written_for: U+5019
+    script: han
+    name: 候 abbreviated as a tall elongated kinked zigzag stroke; tall ゝ
+    basis: >-
+      The form: allograph-clustering run 191a10b35330 on forms clustering 582865e3b2b68c53 of 候
+      (https://glyphatlas.org/ja/forms/U+5019), shape clusters L8–L12 (2,504 crops, shared with U+F0006;
+      site clusters C20, C21, C26), named by mkpoli.
+      The drawings: normalized serif and sans outlines rescaled to Hiragana em proportion and approved by
+      mkpoli on 2026-12-11.
+  U+F0008:
+    written_for: U+5019
+    script: han
+    name: 候 reduced to a single short curved and hooked stroke
+    basis: >-
+      The form: allograph-clustering run 191a10b35330 on forms clustering 582865e3b2b68c53 of 候
+      (https://glyphatlas.org/ja/forms/U+5019), shape clusters L13–L24 (6,122 crops; site clusters C1, C2,
+      C4, C7, C9, C13), named by mkpoli.
+      The drawings: normalized serif and sans outlines rescaled to Hiragana em proportion and approved by
+      mkpoli on 2026-12-11.

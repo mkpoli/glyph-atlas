@@ -84,5 +84,8 @@ drawn again were each tried first and set aside.
 - The two cursive forms of 時 (U+F0003, U+F0004): the clusters of forms revision 582865e3b2b68c53 on
   https://glyphatlas.org/ja/forms/U+6642, read and grouped by mkpoli on 2026-11-24. Cluster keys and
   provenance are in `data/vocab/drawn-forms.yaml`.
+- The four abbreviated cursive forms of 候 (U+F0005–U+F0008): allograph-clustering run 191a10b35330 on
+  forms revision 582865e3b2b68c53 of https://glyphatlas.org/ja/forms/U+5019, approved by mkpoli on
+  2026-12-11. Provenance is in `data/vocab/drawn-forms.yaml`.
 - `docs/decisions/0013-finer-forms.md`, `docs/design/form-model.md` (the `pua` scheme and its
   namespace and version).
