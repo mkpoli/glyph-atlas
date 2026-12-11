@@ -98,6 +98,8 @@ describe('new-layout character galleries', () => {
     const { db } = setup();
     const after: [number, number, number] = [2, 1, cropId(1, 1)];
     for (const [q, phase, index] of [[{}, 'S', 'crop_char'], [{ group: 'unassessed', state: 1 }, 'S', 'crop_char'], [{ group: 'formal' }, 'S', 'crop_char'],
+      [{ styles: [1] }, 'S', 'crop_char'], [{ styles: [0, 4] }, 'S', 'crop_char'], [{ styles: [1, 4], years: { from: 1700, to: 1800 } }, 'Y', 'crop_year'],
+      [{ styles: [0, 4], withheld: true }, 'U', 'crop_undated'],
       [{ years: { from: 1700, to: 1800 } }, 'Y', 'crop_year'], [{ withheld: true }, 'U', 'crop_undated']] as const) {
       for (const from of [null, after]) {
         const { sql, values } = rangeQuery({ kind: 0, segments: [], limit: 3, ...q } as GalleryQuery, phase, { by: 'char', key: 7 }, from, 4)!;

@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'bun:test'
+import { FINE_STYLES, fineStyleOf, formatStyleParam, parseStyleParam, styleParam, toggleStyleParam } from './style.js'
+
+describe('fine-grained multi-select style helpers', () => {
+  it('parses single, comma-separated, and legacy alias values in canonical order', () => {
+    expect(parseStyleParam('')).toEqual([])
+    expect(parseStyleParam('all')).toEqual([])
+    expect(parseStyleParam('ming,regular')).toEqual(['regular', 'ming'])
+    expect(parseStyleParam('formal')).toEqual(['regular', 'ming', 'gothic', 'clerical', 'seal'])
+    expect(parseStyleParam('printed')).toEqual(['ming', 'gothic'])
+    expect(parseStyleParam('invalid,ming')).toEqual(['ming'])
+    expect(styleParam('ming,regular,ming')).toBe('regular,ming')
+    expect(formatStyleParam(FINE_STYLES)).toBe('')
+  })
+
+  it('toggles styles in multi-select mode and resets to all when every visible style is picked', () => {
+    const avail = ['regular', 'ming', 'running']
+    expect(toggleStyleParam('', 'ming', avail)).toBe('ming')
+    expect(toggleStyleParam('ming', 'regular', avail)).toBe('regular,ming')
+    expect(toggleStyleParam('regular,ming', 'running', avail)).toBe('')
+    expect(toggleStyleParam('regular,ming', 'regular', avail)).toBe('ming')
+    expect(toggleStyleParam('ming', 'ming', avail)).toBe('')
+  })
+
+  it('normalizes crop styles including legacy values', () => {
+    expect(fineStyleOf({ style: 'ming' })).toBe('ming')
+    expect(fineStyleOf({ style: 'formal' })).toBe('regular')
+    expect(fineStyleOf({ style: 'printed' })).toBe('ming')
+    expect(fineStyleOf({ style: 'mixed' })).toBe('unassessed')
+    expect(fineStyleOf({})).toBe('unassessed')
+  })
+})
