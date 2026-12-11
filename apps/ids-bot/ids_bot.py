@@ -303,6 +303,39 @@ def _modifier_length(text: str, at: int) -> int:
     return end - at + 1
 
 
+DELIMITER_PAIRS = {
+    "(": ")", "[": "]", "{": "}",
+    "（": "）", "［": "］", "｛": "｝",
+    "「": "」", "『": "』", "【": "】", "《": "》", "〈": "〉",
+    "〔": "〕", "〖": "〗", "〘": "〙", "〚": "〛",
+    "“": "”", "‘": "’", "«": "»", "‹": "›",
+}
+CLOSING_DELIMITERS = frozenset(DELIMITER_PAIRS.values())
+
+
+def _track_delimiter(char: str, stack: list[str]) -> bool:
+    """Track paired bracket/quote delimiters on literal components; returns False on mismatch."""
+    closer = DELIMITER_PAIRS.get(char)
+    if closer is not None:
+        stack.append(closer)
+        return True
+    if char in CLOSING_DELIMITERS:
+        if not stack or stack[-1] != char:
+            return False
+        stack.pop()
+        return True
+    category = unicodedata.category(char)
+    if category == "Ps":
+        stack.append("Pe")
+    elif category == "Pi":
+        stack.append("Pf")
+    elif category in ("Pe", "Pf"):
+        if not stack or stack[-1] != category:
+            return False
+        stack.pop()
+    return True
+
+
 def _end_of(text: str, at: int, longest: int, *, customs: bool) -> tuple[int, bool]:
     """Read one description under `customs`; answers `(end, overflowed_longest)`."""
     if at >= len(text) or text[at] not in OPERATORS:
@@ -312,6 +345,7 @@ def _end_of(text: str, at: int, longest: int, *, customs: bool) -> tuple[int, bo
     limit = min(len(text), cap)
     skip_jamo_before = 0
     required = 1
+    delimiters: list[str] = []
     while required:
         if at >= limit:
             return -1, at >= cap
@@ -356,6 +390,8 @@ def _end_of(text: str, at: int, longest: int, *, customs: bool) -> tuple[int, bo
             skip_jamo_before = max(skip_jamo_before, l_end)
         if not _component(char):
             return -1, False
+        if not _track_delimiter(char, delimiters):
+            return -1, False
         at += 1
         if at < len(text) and _selector(text[at]):
             at += 1
@@ -363,6 +399,8 @@ def _end_of(text: str, at: int, longest: int, *, customs: bool) -> tuple[int, bo
         if at > limit:
             return -1, True
         required -= 1
+    if delimiters:
+        return -1, False
     while at < len(text) and _is_mark(text[at], include_tones=True):
         at += 1
         if at > limit:
@@ -397,42 +435,9 @@ def _edge(char: str) -> bool:
     )
 
 
-DELIMITER_PAIRS = {
-    "(": ")", "[": "]", "{": "}",
-    "（": "）", "［": "］", "｛": "｝",
-    "「": "」", "『": "』", "【": "】", "《": "》", "〈": "〉",
-    "〔": "〕", "〖": "〗", "〘": "〙", "〚": "〛",
-    "“": "”", "‘": "’", "«": "»", "‹": "›",
-}
-CLOSING_DELIMITERS = frozenset(DELIMITER_PAIRS.values())
-
-
-def _balanced_delimiters(sequence: str) -> bool:
-    """Whether paired bracket/quote delimiters in `sequence` are balanced.
-
-    Rejects prose fragments where a lone operator swallows an opening or closing delimiter
-    (e.g. `⿽（U` from `⿽（U+2FFD）`, or `⿰」和` from `「⿰」和「⿱」`), while keeping balanced
-    forms such as `⿳{1}`, `⿻[1:]丨日`, and `⿰木#(a)` intact.
-    """
-    stack: list[str] = []
-    for char in sequence:
-        closer = DELIMITER_PAIRS.get(char)
-        if closer is not None:
-            stack.append(closer)
-        elif char in CLOSING_DELIMITERS:
-            if not stack or stack[-1] != char:
-                return False
-            stack.pop()
-        elif unicodedata.category(char) in ("Ps", "Pe", "Pi", "Pf"):
-            return False
-    return not stack
-
-
 def _delimited(text: str, at: int, end: int, after: int = -1) -> bool:
     """Whether a description between `at` and `end` stands apart: at the start, beside a break, or
     directly after `after`, the end of the description before it (⿰木木⿰日曰, ⿰土蘇⿰土格𡔔)."""
-    if not _balanced_delimiters(text[at:end]):
-        return False
     if at == after:
         return True
     return (at == 0 or _edge(text[at - 1])) and (end >= len(text) or _edge(text[end]))

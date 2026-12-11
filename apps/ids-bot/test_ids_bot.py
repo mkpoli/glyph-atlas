@@ -102,7 +102,10 @@ def test_ignores_prose_brackets_and_quotes_after_lone_operators():
     assert ids_bot.sequences("您是说组字器不认 ⿽（U+2FFD，右下包围）吧？") == []
     assert ids_bot.sequences("⿽(U+2FFD) is surround from lower right") == []
     assert ids_bot.sequences("「⿰」和「⿱」都是常用符号") == []
+    assert ids_bot.sequences("⿽⟨U+2FFD⟩") == []
     assert ids_bot.sequences("写的「⿽大⺀」的") == ["⿽大⺀"]
+    assert ids_bot.sequences("⿰木#(「)") == ["⿰木#(「)"]
+    assert ids_bot.sequences("⿰⟨⟩") == ["⿰⟨⟩"]
 
 
 def test_reads_each_description_once():
