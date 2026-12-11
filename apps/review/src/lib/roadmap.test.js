@@ -802,8 +802,41 @@ describe('roadmap stats', () => {
       for (const work of stage.works) {
         for (const ed of work.editions ?? []) {
           expect(ed.brief ?? '').not.toMatch(/群友|誤題|而非|不在此組|非內府本/)
+          expect(ed.href ?? '').not.toMatch(/\/api\/iiif\/.*manifest\.json/i)
         }
       }
     }
+  })
+
+  test('separates catalogue href from IIIF manifest links and deduplicates live IIIF submissions', () => {
+    const merged = mergeSubmissions(STAGES, [
+      {
+        id: 'sub-naj-dedup',
+        stage: 'dictionaries',
+        title: '鼎刻台閣攷正遵古韻律海篇大成',
+        edition: '内閣文庫藏本',
+        holder: 'National Archives of JAPAN',
+        manifest_url: 'https://www.digital.archives.go.jp/api/iiif/4031490/manifest.json',
+        status: 'planned',
+      },
+      {
+        id: 'sub-naj-new',
+        stage: 'dictionaries',
+        title: '新収試作字書',
+        edition: '明刊本',
+        holder: '国立公文書館（内閣文庫）',
+        manifest_url: 'https://www.digital.archives.go.jp/api/iiif/9999999/manifest.json',
+        status: 'planned',
+      },
+    ])
+    const dicts = merged.find(s => s.key === 'dictionaries').works
+    const dacheng = dicts.find(w => w.title === '鼎刻台閣攷正遵古韻律海篇大成')
+    expect(dacheng.editions).toHaveLength(1)
+    expect(dacheng.editions[0].href).toBe('https://www.digital.archives.go.jp/item/4031490')
+    expect(dacheng.editions[0].iiif).toBe('https://www.digital.archives.go.jp/api/iiif/4031490/manifest.json')
+
+    const fresh = dicts.find(w => w.title === '新収試作字書')
+    expect(fresh.editions[0].href).toBe('https://www.digital.archives.go.jp/item/9999999')
+    expect(fresh.editions[0].iiif).toBe('https://www.digital.archives.go.jp/api/iiif/9999999/manifest.json')
   })
 })
