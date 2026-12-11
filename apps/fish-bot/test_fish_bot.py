@@ -8146,3 +8146,42 @@ def test_github_get_retries_once_on_transient_503_but_post_does_not(monkeypatch)
     with pytest.raises(fish_bot.GitHubError):
         gh._call("POST", "/repos/mkpoli/glyph-atlas/issues", {"title": "x"})
     assert calls == ["POST"]
+
+
+def test_site_state_caches_readonly_json_and_invalidates_on_roadmap_submit(tmp_path, monkeypatch):
+    calls = []
+
+    def fake_json(url, **_):
+        calls.append(url)
+        if "/atlas/collection/status" in url:
+            return {"phase": "discovering", "total": 100, "completed": 90, "pending": 10, "pages": 1000, "additions": []}
+        if "/api/roadmap/submissions" in url:
+            return {"items": [{"title": "說文", "status": "planned"}]}
+        if "/atlas/books" in url:
+            return {"total": 0, "books": []}
+        raise AssertionError(url)
+
+    monkeypatch.setattr(fish_bot, "_site_json", fake_json)
+    monkeypatch.setattr(fish_bot, "_site_get", lambda url, **_: (200, {}, b""))
+    monkeypatch.setattr(
+        fish_bot, "_roadmap_post",
+        lambda ep, path, tok, body, **_: (200, {"title": "新書", "rights": "Public Domain", "duplicate": None})
+        if path.endswith("/preview") else (201, {"item": {"id": "sub-1", "title": "新書"}}),
+    )
+
+    lookup = fish_bot.Lookup(
+        FakeWeb(), FakeGitHub(), fish_bot.Store(tmp_path / "sc.sqlite3"), owner="mkpoli",
+        roadmap_endpoint="https://glyphatlas.org", roadmap_token="tok",
+    )
+    lookup.allow_roadmap_submit = True
+    lookup.run("site_state", {"site": "glyphatlas", "kind": "roadmap", "query": "說文"})
+    first_count = len(calls)
+    # Second call within 60s hits the cache (zero new HTTP requests).
+    lookup.run("site_state", {"site": "glyphatlas", "kind": "roadmap", "query": "說文"})
+    assert len(calls) == first_count
+
+    # Submitting a new roadmap entry invalidates the cache.
+    res = lookup.run("submit_roadmap_iiif", {"url": "https://kokusho.nijl.ac.jp/biblio/1/1"})
+    assert res["ok"] is True
+    lookup.run("site_state", {"site": "glyphatlas", "kind": "roadmap", "query": "說文"})
+    assert len(calls) > first_count
