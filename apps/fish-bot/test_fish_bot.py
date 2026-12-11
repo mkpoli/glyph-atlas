@@ -7161,6 +7161,50 @@ def test_read_file_mxc_txt_slice_search_cache_and_room_guard(tmp_path):
     assert "error" in img_pdf_err and "m.image" in img_pdf_err["error"] and "codex_vision" in img_pdf_err["error"]
 
 
+def test_mxc_read_pdf_and_read_file_pass_full_size_limit_without_thumbnail_fallback(tmp_path, monkeypatch):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    pdf_mxc = "mxc://glyphatlas.org/big_book_pdf"
+    txt_mxc = "mxc://glyphatlas.org/big_list_txt"
+    store.add_event("$p1", "!zh:example", "@user:example", 1000, "book.pdf", "m.file", backfilled=False, media=pdf_mxc)
+    store.add_event("$t1", "!zh:example", "@user:example", 1001, "list.txt", "m.file", backfilled=False, media=txt_mxc)
+
+    calls: list[tuple[str, int, bool]] = []
+
+    class RecordingMatrix:
+        def download(self, mxc: str, limit: int = 6_000_000, *, allow_thumbnail: bool = True) -> bytes:
+            calls.append((mxc, limit, allow_thumbnail))
+            if mxc == txt_mxc:
+                return b"hello world\n"
+            return b"%PDF-1.4\n"
+
+    lookup = fish_bot.Lookup(FakeGemini(), None, store, owner="mkpoli", matrix=RecordingMatrix())
+    lookup.here = "!zh:example"
+
+    res_txt = lookup.run("read_file", {"source": txt_mxc})
+    assert "hello world" in res_txt["text"]
+    # read_pdf will pass 120 MiB limit and allow_thumbnail=False before PDF parsing
+    lookup.run("read_pdf", {"source": pdf_mxc})
+    assert calls[0] == (txt_mxc, 50 * 1024 * 1024, False)
+    assert calls[1] == (pdf_mxc, 120 * 1024 * 1024, False)
+
+    # Matrix.download with allow_thumbnail=False raises a clear size error instead of thumbnailing a PDF
+    client = fish_bot.Matrix("http://127.0.0.1:6167", "tok")
+
+    class FakeResp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self, n: int) -> bytes:
+            return b"x" * n
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", lambda req, timeout=None: FakeResp())
+    with pytest.raises(fish_bot.MatrixError, match="exceeds .* MB limit"):
+        client.download(pdf_mxc, limit=1024 * 1024, allow_thumbnail=False)
+
+
 def test_read_file_extracts_gb18030_office_epub_rtf_and_archives():
     import gzip
     import io
