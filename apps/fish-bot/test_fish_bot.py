@@ -8265,3 +8265,8 @@ def test_site_state_caches_readonly_json_and_invalidates_on_roadmap_submit(tmp_p
 def test_persona_describes_u2fff_general_rotation_and_ids_workshop_handle():
     assert "NOT strictly 180°" in fish_bot.PERSONA_CORE
     assert "canvas rotate handle" in fish_bot.PERSONA_CORE
+
+
+def test_persona_forbids_splitting_multi_volume_edition_by_pid():
+    assert "NEVER split one multi-volume edition" in fish_bot.PERSONA_CORE
+    assert "extra_urls" in fish_bot.PERSONA_CORE
