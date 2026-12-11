@@ -67,13 +67,14 @@ describe('client handleError policy', () => {
     expect(errorCase({ status: 500, message: second.message })).toBe('offline')
   })
 
-  it('does not reload when offline or when sessionStorage is blocked', () => {
+  it('does not reload during preload, when offline, or when sessionStorage is blocked', () => {
     const reloaded = []
     const url = 'https://glyphatlas.org/zh-Hant/review'
     const err = new TypeError('Importing a module script failed.')
-    handleClientError({ error: err, url, online: false, storage: memoryStorage(), reload: href => reloaded.push(href) })
+    handleClientError({ error: err, url, online: true, canRecover: false, storage: memoryStorage(), reload: href => reloaded.push(href) })
+    handleClientError({ error: err, url, online: false, canRecover: true, storage: memoryStorage(), reload: href => reloaded.push(href) })
     const blocked = { getItem() { throw new Error('denied') }, setItem() { throw new Error('denied') } }
-    handleClientError({ error: err, url, online: true, storage: blocked, reload: href => reloaded.push(href) })
+    handleClientError({ error: err, url, online: true, canRecover: true, storage: blocked, reload: href => reloaded.push(href) })
     expect(reloaded).toEqual([])
   })
 

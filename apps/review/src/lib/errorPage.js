@@ -65,10 +65,10 @@ export function errorCase({ status, code, message = '', routeId = '', online = t
  * keep network/chunk messages so `errorCase` classifies them as `offline`, and keep SvelteKit's
  * safe default message for unexpected runtime errors.
  */
-export function handleClientError({ error, url = '', message = 'Internal Error', online = true, storage = null, reload = null }) {
+export function handleClientError({ error, url = '', message = 'Internal Error', online = true, canRecover = true, storage = null, reload = null }) {
   const raw = errorMessage(error)
   if (isChunkLoadError(raw)) {
-    if (online && url && storage && reload) {
+    if (canRecover && online && url && storage && reload) {
       let canReload = false
       try {
         if (storage.getItem(CHUNK_RELOAD_KEY) !== url) {
