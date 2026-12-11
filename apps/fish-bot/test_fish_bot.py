@@ -8110,6 +8110,41 @@ def test_format_context_keeps_stable_prefix_with_ascending_open_issues():
     assert raw1.split(marker)[0] == raw2.split(marker)[0]
 
 
+def test_cross_repo_issue_403_falls_back_to_default_repo(tmp_path):
+    import dataclasses
+
+    class ScopedPatGitHub(FakeGitHub):
+        def __init__(self):
+            super().__init__()
+            self.attempts = []
+
+        def create_issue(self, title, body, labels, *, repo=None):
+            target = repo or self.repo
+            self.attempts.append((target, title, body))
+            if target != self.repo:
+                raise fish_bot.GitHubError("GitHub answered 403: Resource not accessible by personal access token")
+            return super().create_issue(title, body, labels)
+
+    gh = ScopedPatGitHub()
+    bot, matrix, store = make_bot(tmp_path / "fb403", github=gh)
+    bot.config = dataclasses.replace(
+        bot.config,
+        issue_repos=("mkpoli/glyph-atlas", "mkpoli/han-compose"),
+    )
+    store.set_room(ROOM, "中文", "")
+    store.add_event("$e1", ROOM, "@alice:example", fish_bot.now_ms(), "組字器問題", "m.text", backfilled=False)
+    dec = dataclasses.replace(
+        decision(open=True, confidence=0.95, title="Fix space placeholder", body="Details", labels=("bug",), reply="已開 issue"),
+        repo="mkpoli/han-compose",
+    )
+    events = store.context(ROOM, fish_bot.now_ms() + 1000, 10)
+    bot._file(ROOM, "$e1", dec, events, {"@alice:example": "Alice"})
+    assert [t for t, _, _ in gh.attempts] == ["mkpoli/han-compose", "mkpoli/glyph-atlas"]
+    assert gh.attempts[1][1] == "[han-compose] Fix space placeholder"
+    assert "Target repository: `mkpoli/han-compose`" in gh.attempts[1][2]
+    assert any("github.com/mkpoli/glyph-atlas/issues/42" in m["body"] for _, m, _ in matrix.sent)
+
+
 def test_persona_documents_ids_bot_delimiter_rules_and_repo_routing():
     assert "@idsbot" in fish_bot.PERSONA_CORE
     assert "⿽" in fish_bot.PERSONA_CORE and "⺀" in fish_bot.PERSONA_CORE
@@ -8120,9 +8155,6 @@ def test_persona_documents_ids_bot_delimiter_rules_and_repo_routing():
 
 
 def test_http_402_circuit_breaker_backs_off_exponentially_and_resets_on_success(monkeypatch):
-
-
-def test_github_get_retries_once_on_transient_503_but_post_does_not(monkeypatch):
     class FakeResp:
         def read(self):
             return b'{"ok": true}'
@@ -8153,6 +8185,17 @@ def test_github_get_retries_once_on_transient_503_but_post_does_not(monkeypatch)
     assert gemini._send({"x": 1}) == {"ok": True}
     assert gemini._depleted is False and gemini._consecutive_402 == 0
 
+
+def test_github_get_retries_once_on_transient_503_but_post_does_not(monkeypatch):
+    class FakeResp:
+        def read(self):
+            return b'{"ok": true}'
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
 
     monkeypatch.setattr(fish_bot.time, "sleep", lambda _: None)
     calls = []
