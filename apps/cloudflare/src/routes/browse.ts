@@ -796,7 +796,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   const hit = facetsKey ? await caches.default.match(facetsKey) : undefined;
   const facets: { counts: Record<StateName, number>; categories: Category[]; documents: Book[] } = hit ? await hit.json()
     : await countFacets(env, { cells, chars, glyphs, own, counted, stateOf, review, claims: review ? [] : await claimsRead(),
-      books: review ? null : (await bookCounts(env)).books, excludeGroup: review ? excludeGroup : null });
+      books: review ? null : (await bookCounts(env)).books, excludeGroup: review ? excludeGroup : null, pubKey: publicationKey(stamps) });
   timing.step(hit ? 'facets-hit' : 'facets');
   if (facetsKey && !hit) ctx.waitUntil(caches.default.put(facetsKey, Response.json(facets, { headers: { 'cache-control': `public, max-age=${FACETS_TTL}` } })));
 
@@ -979,11 +979,11 @@ async function doubtedCounts(env: Env, ctx: ExecutionContext, origin: string): P
 // glyphs nothing has decided, as pending, under the grapheme its family files it under. Browsing, a
 // crop a grapheme claim reads as another grapheme counts with its character under that grapheme's
 // family, as the family's gallery lists it (`filedClaims`); a round deals by character, and counts so.
-async function countFacets(env: Env, { cells, chars, glyphs, own, counted, stateOf, review, claims, books, excludeGroup = null }: {
+async function countFacets(env: Env, { cells, chars, glyphs, own, counted, stateOf, review, claims, books, excludeGroup = null, pubKey }: {
   cells: Awaited<ReturnType<typeof collectedCounts>>['cells']; chars: Awaited<ReturnType<typeof collectedCounts>>['chars'];
   glyphs: Awaited<ReturnType<typeof corpusCounts>> | null; own: (Row & { id: number; kind: number })[]; counted: Filter;
   stateOf: Map<number, StateName>; review: boolean; claims: FiledAt[];
-  books: Map<number, [number, number]> | null; excludeGroup?: string | null }) {
+  books: Map<number, [number, number]> | null; excludeGroup?: string | null; pubKey?: string }) {
   const counts = Object.fromEntries(STATE_NAMES.map(s => [s, 0])) as Record<StateName, number>;
   const categories = new Map<string, Category>(), documents = new Map<number, Book>();
   const info = (char: number) => chars.get(char) ?? glyphs?.chars.get(char) ?? null;
@@ -1059,7 +1059,7 @@ async function countFacets(env: Env, { cells, chars, glyphs, own, counted, state
     entry.total += corpus; documents.set(book, entry);
   }
   for (const [at, entry] of categories) if (entry.total <= 0) categories.delete(at);
-  if (documents.size) for (const [id, row] of await bookMeta(env, documents.keys()))
+  if (documents.size) for (const [id, row] of await bookMeta(env, documents.keys(), pubKey))
     Object.assign(documents.get(id)!, { id: row.key, title: row.title });
   return { counts,
     categories: [...categories.values()].sort((a, b) => b.total - a.total || a.label.localeCompare(b.label)),

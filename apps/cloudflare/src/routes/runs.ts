@@ -7,7 +7,7 @@
 // bundles. A book is named by its key at the URL boundary and by its integer id in both databases. Which
 // runs a crop is in moves at a publication; how its crops are written follows reviews (`run_written`).
 import { bundle, cropItems, cropRowsQuery, pageOf, publicId, slotOf, type CropRow, type Entry } from '../atlas3';
-import { catalogueStamps, catalogueVersion, publicationKey } from '../atlas3Stamps';
+import { catalogueKey, catalogueStamps, catalogueVersion, publicationKey } from '../atlas3Stamps';
 import { bookMeta, bookMetaQuery, currentPointer } from '../atlas3Answers';
 import { FILING } from '../atlas3Gallery';
 import { Problem } from '../busy';
@@ -303,7 +303,7 @@ async function runOccurrences(env: Env, ctx: ExecutionContext, url: URL, timing:
   // A page ends where the count does.
   if (offset >= RUN_COUNT_MAX) throw new Problem(404, 'A run does not page this far.');
   const limit = Math.min(integer(q, 'limit', Math.min(48, most), most), RUN_COUNT_MAX - offset);
-  const version = await catalogueVersion(env);
+  const stamps = await catalogueStamps(env), version = catalogueKey(stamps);
   timing.step('version');
   const key = new Request(`${url.origin}/atlas/runs?${new URLSearchParams({ text: value, document: document ?? '', form: form ?? '', hand: String(group ?? ''), sort, limit: String(limit), offset: String(offset), v: version })}`);
   const cached = await caches.default.match(key);
@@ -350,7 +350,7 @@ async function runOccurrences(env: Env, ctx: ExecutionContext, url: URL, timing:
   const named = [...new Set([...found.map(row => row.book), ...(works ?? []).map(row => row.book)])];
   const [dating, records, books] = await Promise.all([timing.beside('dating', bookDating(env, found.map(row => row.book))),
     timing.beside('records', runCrops(env, crops)),
-    timing.beside('works', bookMeta(env, named))]);
+    timing.beside('works', bookMeta(env, named, publicationKey(stamps)))]);
   timing.step('reads');
   const items = found.flatMap(row => {
     const members = Array.from({ length: size }, (_, i) => records.get(row[`m${i}`]));
