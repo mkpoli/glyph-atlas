@@ -7,8 +7,10 @@
 
 Each page is two-column movable type with every Hán-Nôm headword standing isolated in the left margin of
 its column before the Quốc ngữ entry. We extract left-margin ink clusters for both columns in reading order
-and run a strictly increasing 1-to-1 monotone DP per page against that page's proofread Wikisource
-`{{DNQATV/mục|...}}` headwords using classifier font-anchor similarity.
+and run a strictly increasing 1-to-1 monotone DP per page against that page's Wikisource
+`{{DNQATV/mục|...}}` headwords (transcriptions vary in proofreading status) using classifier font-anchor
+similarity. Every detected margin candidate is kept: matched candidates carry their aligned headword, and
+unmatched or low-confidence candidates are emitted unlabelled (`unidentified`) for on-site review.
 """
 from __future__ import annotations
 
@@ -155,6 +157,39 @@ def align_page(sim: np.ndarray, floor: float = 0.28) -> list[tuple[int, int, flo
     return pairs
 
 
+def build_page_entries(
+    cands: list[Box],
+    heads: list[dict],
+    h_chars: list[str | None],
+    pairs: list[tuple[int, int, float]],
+) -> list[dict]:
+    """Build per-candidate entries in reading order, keeping every margin cut (寧濫毋缺)."""
+    matched: dict[int, tuple[int, float]] = {cj: (hi, sim_val) for hi, cj, sim_val in pairs}
+    entries: list[dict] = []
+    for cj, box in enumerate(cands):
+        hit = matched.get(cj)
+        if hit is not None:
+            hi, sim_val = hit
+            ch = h_chars[hi]
+            if ch:
+                entries.append({
+                    "box": box,
+                    "ch": ch,
+                    "hi": hi,
+                    "quoc_ngu": heads[hi].get("quoc_ngu", ""),
+                    "similarity": float(sim_val),
+                })
+                continue
+        entries.append({
+            "box": box,
+            "ch": None,
+            "hi": None,
+            "quoc_ngu": "",
+            "similarity": None,
+        })
+    return entries
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("output", type=Path)
@@ -204,8 +239,7 @@ def main() -> int:
             if v is not None:
                 sim[i] = crops @ v
         pairs = align_page(sim, floor=args.floor)
-        if not pairs:
-            continue
+        page_entries = build_page_entries(cands, heads, h_chars, pairs)
         kept_pages += 1
         doc_id = f"{corpus}:{vol}"
         if vol not in documents:
@@ -233,27 +267,35 @@ def main() -> int:
             image_kind=copy["image_kind"],
             transcription={"source": source["id"], "entry": f"v{vol}-p{pno}", "revision": source["revision"]},
         ))
-        for idx_in_page, (hi, cj, sim_val) in enumerate(pairs):
-            ch = h_chars[hi]
-            if not ch:
-                continue
-            box = cands[cj]
-            qn = heads[hi].get("quoc_ngu", "")
+        for idx_in_page, entry in enumerate(page_entries):
+            ch = entry["ch"]
+            box = entry["box"]
+            qn = entry["quoc_ngu"]
+            sim_val = entry["similarity"]
             line_id = f"{prefix}:v{vol}-p{pno:03d}-{idx_in_page:02d}"
             lines.append(Line(
                 id=line_id, page_id=page_id, seq=len(lines), vertical=False, box=box,
-                text_raw=ch, text=ch, match_method="dainam-margin",
-                match_confidence=float(min(max(sim_val, 0.0), 1.0)),
+                text_raw=ch or "", text=ch or "", match_method="dainam-margin",
+                match_confidence=float(min(max(sim_val, 0.0), 1.0)) if sim_val is not None else 0.0,
                 meta={"source": source["id"], "vol": vol, "page": pno, "quoc_ngu": qn},
             ))
-            units.append(Unit(
-                id=f"{line_id}:0", document_id=doc_id, page_id=page_id, line_id=line_id, seq=0,
-                box=box, text_source=ch, unicode=f"U+{ord(ch):04X}",
-                classification=Classification.IDENTIFIED,
-                script=Script.HAN, method="detect-align", review=ReviewState.MACHINE,
-                upstream={"source": source["id"], "entry_id": f"v{vol}-p{pno:03d}-{hi:02d}"},
-                meta={"segmentation": SEGMENTATION, "similarity": round(sim_val, 3), "quoc_ngu": qn, "label": "table headword"},
-            ))
+            if ch is not None and sim_val is not None:
+                units.append(Unit(
+                    id=f"{line_id}:0", document_id=doc_id, page_id=page_id, line_id=line_id, seq=0,
+                    box=box, text_source=ch, unicode=f"U+{ord(ch):04X}",
+                    classification=Classification.IDENTIFIED,
+                    script=Script.HAN, method="detect-align", review=ReviewState.MACHINE,
+                    upstream={"source": source["id"], "entry_id": f"v{vol}-p{pno:03d}-{entry['hi']:02d}"},
+                    meta={"segmentation": SEGMENTATION, "similarity": round(sim_val, 3), "quoc_ngu": qn, "label": "table headword"},
+                ))
+            else:
+                units.append(Unit(
+                    id=f"{line_id}:0", document_id=doc_id, page_id=page_id, line_id=line_id, seq=0,
+                    box=box, text_source=None, unicode=None,
+                    classification=Classification.UNIDENTIFIED,
+                    script=Script.HAN, method="detect-align", review=ReviewState.MACHINE,
+                    meta={"segmentation": SEGMENTATION, "label": "unmatched margin candidate"},
+                ))
 
     args.output.mkdir(parents=True, exist_ok=True)
     command = " ".join(["scripts/cut_dainam_headwords.py", *sys.argv[1:]])
