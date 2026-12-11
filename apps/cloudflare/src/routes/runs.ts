@@ -8,7 +8,7 @@
 // runs a crop is in moves at a publication; how its crops are written follows reviews (`run_written`).
 import { bundle, cropItems, cropRowsQuery, pageOf, publicId, slotOf, type CropRow, type Entry } from '../atlas3';
 import { catalogueStamps, catalogueVersion, publicationKey } from '../atlas3Stamps';
-import { currentPointer } from '../atlas3Answers';
+import { bookMeta, bookMetaQuery, currentPointer } from '../atlas3Answers';
 import { FILING } from '../atlas3Gallery';
 import { Problem } from '../busy';
 import { bookDating } from '../dating';
@@ -214,7 +214,7 @@ export function runProbeQuery(book: boolean) {
 }
 
 // The books a page and its works name: key and title, one primary-key probe each.
-export const booksQuery = () => 'SELECT id,key,title FROM books WHERE id IN (SELECT value FROM json_each(?))';
+export const booksQuery = bookMetaQuery;
 // A corpus glyph's forms tool decision: its `form_glyphs` row (its own, or a cluster decision of an earlier
 // clustering it carries) when it has one, else its cluster's (`crops.cluster`); a cluster issue 'mixed'
 // gives its glyphs no issue. One primary-key probe per glyph and per cluster.
@@ -350,8 +350,7 @@ async function runOccurrences(env: Env, ctx: ExecutionContext, url: URL, timing:
   const named = [...new Set([...found.map(row => row.book), ...(works ?? []).map(row => row.book)])];
   const [dating, records, books] = await Promise.all([timing.beside('dating', bookDating(env, found.map(row => row.book))),
     timing.beside('records', runCrops(env, crops)),
-    timing.beside('works', env.ATLAS.prepare(booksQuery()).bind(JSON.stringify(named)).all<{ id: number; key: string; title: string | null }>()
-      .then(r => new Map(r.results.map(row => [row.id, row]))))]);
+    timing.beside('works', bookMeta(env, named))]);
   timing.step('reads');
   const items = found.flatMap(row => {
     const members = Array.from({ length: size }, (_, i) => records.get(row[`m${i}`]));

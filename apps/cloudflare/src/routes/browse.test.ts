@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { cropSlotsQuery } from '../cropPanels';
 import { afterEach, beforeEach, describe, expect, it, setSystemTime } from 'bun:test';
 import { bundle, bundleKey, cropId, cropOf, publicId } from '../atlas3';
-import { charsQuery, deltasVersion, tallyDeltas, tallyDeltasQuery } from '../atlas3Answers';
+import { bookMeta, bookMetaQuery, charsQuery, deltasVersion, tallyDeltas, tallyDeltasQuery } from '../atlas3Answers';
 import { corpusFormsQuery, datingQuery, marksQuery, reviewedQuery } from '../atlas3Listing';
 import { REVIEWED_IN_INSPECTOR, STYLE_GROUP_EXPR, bookDatesQuery, booksQuery, cursorOf, cursorText, dateStats, doubtedQuery, flaggedQuery, byCodePoint, gallery, graphemeCounts, groupStats, page, type Stage,
   catalogue, familyQuery, graphemeQuery, health, keptFor, membersQuery, othersSkipsQuery, ownSkipsQuery, publishedAt, ranges, sideQuery, siteValue, type Filter, bookGlyphsQuery, bookGlyphsStylesQuery, BOOK_ROWS } from './browse';
@@ -69,6 +69,52 @@ describe('site values', () => {
     expect(await siteValue(cachedEnv, 'collection', t0 + 60_000)).toEqual({ crops: 99 });
     expect(await siteValue(cachedEnv, 'variant_sources', t0 + 60_000)).toEqual({ a: 'b' });
     expect(reads).toBe(5);
+  });
+
+  it('caches settled bookMeta per publication in the isolate and only fetches missing IDs', async () => {
+    const { env, db, pub } = await setup();
+    const fetched: number[][] = [];
+    const basePrepare = env.ATLAS.prepare.bind(env.ATLAS);
+    const countedAtlas = {
+      ...env.ATLAS,
+      prepare: (sql: string) => {
+        const stmt = basePrepare(sql);
+        if (sql !== bookMetaQuery()) return stmt;
+        return {
+          ...stmt,
+          bind: (...args: unknown[]) => {
+            fetched.push(JSON.parse(String(args[0])));
+            return stmt.bind(...args);
+          },
+        };
+      },
+    } as unknown as D1Database;
+    const cachedEnv = { ...env, ATLAS: countedAtlas, CATALOGUE_LAG: '60' } as Env;
+    const freshEnv = { ...env, ATLAS: countedAtlas, CATALOGUE_LAG: '0' } as Env;
+
+    const first = await bookMeta(cachedEnv, [1, 2], pub);
+    expect([...first.keys()].sort()).toEqual([1, 2]);
+    expect(fetched).toEqual([[1, 2]]);
+
+    // Repeat call for already-cached IDs makes 0 D1 reads.
+    const second = await bookMeta(cachedEnv, [1, 2], pub);
+    expect(second.get(1)?.key).toBe(first.get(1)?.key);
+    expect(fetched).toHaveLength(1);
+
+    // Requesting [1, 2, 3] fetches only the missing ID [3].
+    const third = await bookMeta(cachedEnv, [1, 2, 3], pub);
+    expect([...third.keys()].sort()).toEqual([1, 2, 3]);
+    expect(fetched).toEqual([[1, 2], [3]]);
+
+    // A new publication resets the cache and reads fresh titles.
+    db.exec(`UPDATE books SET title='Renamed' WHERE id=1`);
+    const nextPub = await bookMeta(cachedEnv, [1], `${pub}-next`);
+    expect(nextPub.get(1)?.title).toBe('Renamed');
+    expect(fetched).toEqual([[1, 2], [3], [1]]);
+
+    // CATALOGUE_LAG=0 bypasses the isolate cache.
+    await bookMeta(freshEnv, [1], `${pub}-next`);
+    expect(fetched).toHaveLength(4);
   });
 });
 

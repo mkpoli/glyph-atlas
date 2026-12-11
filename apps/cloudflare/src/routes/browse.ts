@@ -4,7 +4,7 @@
 // `/health`. Counts come from the publication's answers plus the reviews since (`atlas3Answers.ts`);
 // listings deal crops in shuffle order from the indexes of migration 0011.
 import { codeNames, cropOf, publicId, type Entry } from '../atlas3';
-import { answer, bookCounts, codePoints, collectedCounts, corpusCounts, currentPointer, filedCounted, galleryIndex, galleryShard, productionKeys, tallyDeltas, type CharInfo, type SampleEntry } from '../atlas3Answers';
+import { answer, bookCounts, bookMeta, bookMetaQuery, codePoints, collectedCounts, corpusCounts, currentPointer, filedCounted, galleryIndex, galleryShard, productionKeys, tallyDeltas, type CharInfo, type SampleEntry } from '../atlas3Answers';
 import { STYLE_GROUPS, STYLE_NAMES, filedClaimsKept, groupOf, type FiledAt, type StyleGroup } from '../atlas3Gallery';
 import { addCrops, crops, fileClaims, type Rows, type Under } from '../graphemeTotals';
 import { listingItems, marksOf, suspectOf } from '../atlas3Listing';
@@ -659,7 +659,7 @@ type Category = { label: string; grapheme: string; total: number } & Record<Stat
 type Book = { id: string; title: string | null; total: number } & Record<StateName, number>;
 const empty = () => ({ total: 0, pending: 0, seen: 0, checked: 0, flagged: 0, hard: 0, skipped: 0 });
 
-export const booksQuery = () => 'SELECT id,key,title FROM books WHERE id IN (SELECT value FROM json_each(?))';
+export const booksQuery = bookMetaQuery;
 export const bookQuery = () => 'SELECT id FROM books WHERE key=?';
 /** Resolve a `document` filter into matching book IDs using indexed `books.key` lookups only:
  *  exact key, `prefix:*` key-range glob, or comma-separated list (bounded at 32 tokens / 64 books). */
@@ -1059,8 +1059,8 @@ async function countFacets(env: Env, { cells, chars, glyphs, own, counted, state
     entry.total += corpus; documents.set(book, entry);
   }
   for (const [at, entry] of categories) if (entry.total <= 0) categories.delete(at);
-  if (documents.size) for (const row of (await env.ATLAS.prepare(booksQuery()).bind(JSON.stringify([...documents.keys()]))
-    .all<{ id: number; key: string; title: string | null }>()).results) Object.assign(documents.get(row.id)!, { id: row.key, title: row.title });
+  if (documents.size) for (const [id, row] of await bookMeta(env, documents.keys()))
+    Object.assign(documents.get(id)!, { id: row.key, title: row.title });
   return { counts,
     categories: [...categories.values()].sort((a, b) => b.total - a.total || a.label.localeCompare(b.label)),
     documents: [...documents.values()].sort((a, b) => b.total - a.total || (a.title ?? '').localeCompare(b.title ?? '') || a.id.localeCompare(b.id)) };

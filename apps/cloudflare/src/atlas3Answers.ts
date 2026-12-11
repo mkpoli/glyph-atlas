@@ -324,6 +324,45 @@ export async function productionKeys(env: Env, ids: Iterable<number> = []): Prom
   return keys;
 }
 
+export type BookMeta = { id: number; key: string; title: string | null };
+export const bookMetaQuery = () => 'SELECT id,key,title FROM books WHERE id IN (SELECT value FROM json_each(?))';
+// Book keys and titles change only on a publication (`pub`), so an isolate keeps settled rows per
+// `(env.ATLAS, pub)` when `CATALOGUE_LAG > 0` and only queries D1 for IDs not yet seen.
+const bookMetaHeld = new WeakMap<D1Database, { pub: string; map: Map<number, BookMeta> }>();
+export async function bookMeta(env: Env, ids: Iterable<number>, pub?: string): Promise<Map<number, BookMeta>> {
+  const unique = [...new Set(ids)];
+  if (!unique.length) return new Map();
+  const lag = Number(env.CATALOGUE_LAG);
+  const keep = Number.isFinite(lag) && lag > 0;
+  let resolvedPub = pub;
+  if (keep && !resolvedPub) {
+    try { resolvedPub = (await currentPointer(env)).pub; } catch { resolvedPub = undefined; }
+  }
+  const canCache = keep && Boolean(resolvedPub);
+  let entry = canCache ? bookMetaHeld.get(env.ATLAS) : undefined;
+  if (canCache && (!entry || entry.pub !== resolvedPub)) {
+    entry = { pub: resolvedPub!, map: new Map() };
+    bookMetaHeld.set(env.ATLAS, entry);
+  }
+  const missing = canCache ? unique.filter(id => !entry!.map.has(id)) : unique;
+  const out = new Map<number, BookMeta>();
+  if (canCache) {
+    for (const id of unique) {
+      const hit = entry!.map.get(id);
+      if (hit) out.set(id, hit);
+    }
+  }
+  if (missing.length) {
+    const rows = (await env.ATLAS.prepare(bookMetaQuery()).bind(JSON.stringify(missing)).all<BookMeta>()).results;
+    const latest = canCache ? bookMetaHeld.get(env.ATLAS) : undefined;
+    for (const row of rows) {
+      out.set(row.id, row);
+      if (canCache && latest?.pub === resolvedPub) latest.map.set(row.id, row);
+    }
+  }
+  return out;
+}
+
 // The homepage sample: `index.json.gz` names each pool's shuffle range and shards; shard k holds the
 // glyphs from k * range / shards up, by shuffle and id, each [crop, shuffle, category, record].
 export type Pool = { range: number; shards: number; glyphs: number; categories: Record<string, number>; styles?: Record<string, number> };
