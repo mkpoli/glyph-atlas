@@ -10887,8 +10887,9 @@ class Bot:
                             ack_done = True
                             ack_timer = None
                             self._acked_at[room_id] = time.monotonic()
-                        with contextlib.suppress(MatrixError):
-                            self._tell(room_id, event_id, WORKING_LINES[lang], tag="working")
+                            # Sent under the lock so cancel_working_ack waits for it and the ack never lands after the reply.
+                            with contextlib.suppress(MatrixError):
+                                self._tell(room_id, event_id, WORKING_LINES[lang], tag="working")
 
                     with ack_lock:
                         if acked or ack_done or ack_timer is not None:
