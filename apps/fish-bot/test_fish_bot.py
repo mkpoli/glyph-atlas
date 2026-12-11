@@ -8356,7 +8356,7 @@ def test_persona_documents_ids_bot_delimiter_rules_and_repo_routing():
     for op in "⿰⿱⿲⿳⿴⿵⿶⿷⿸⿹⿺⿻⿼⿽⿾⿿㇯〾":
         assert op in fish_bot.PERSONA_CORE
     assert "⿾ U+2FFE (1, horizontal reflection" in fish_bot.PERSONA_CORE
-    assert "⿿ U+2FFF (1, 180° rotation" in fish_bot.PERSONA_CORE
+    assert "⿿ U+2FFF (1, rotation" in fish_bot.PERSONA_CORE
     assert "㇯ U+31EF (2, subtraction" in fish_bot.PERSONA_CORE
     assert "ids-bot/parenbot" not in fish_bot.SYSTEM_PROMPT
     assert "fish-bot, and ids-bot" in fish_bot.SYSTEM_PROMPT
