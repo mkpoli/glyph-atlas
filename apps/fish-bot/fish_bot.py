@@ -1167,7 +1167,7 @@ class Config:
             raise ValueError("github.draft_label must be a short lower-case name, or empty")
         if not isinstance(repo, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
             raise ValueError("github.repo must look like owner/name")
-        raw_issue_repos = field(github, "issue_repos", [])
+        raw_issue_repos = github["issue_repos"] if "issue_repos" in github else list(digest_repos)
         if not isinstance(raw_issue_repos, list) or any(
                 not isinstance(item, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", item.strip())
                 for item in raw_issue_repos):
@@ -3310,7 +3310,7 @@ Return only JSON with this shape:
   "reason": "English, at most 200 characters",
   "duplicate_of": null or an integer issue number,
   "comment": "" or "English Markdown follow-up or closing note to post on duplicate_of or close_issue",
-  "repo": "" or "owner/name from allowed_repos if the issue belongs to another community repository (e.g. unencoded-db for 珍字集覽, han-compose/ids-input for IDS, matrix-relay-hub for bridges); empty for default",
+  "repo": "" or "owner/name from allowed_repos — ALWAYS set the matching repository when the discussion is about another project (mkpoli/han-compose for 漢字組字器/組字器/han.mkpo.li, mkpoli/ids-input for IDS工坊/IDS Workshop/ids.mkpo.li, mkpoli/unencoded-db for 珍字集覽/珍字/rare.glyphatlas.org, mkpoli/matrix-relay-hub for QQ/Discord/Telegram bridges & ids-bot/parenbot, mkpoli/glyph-cutter for 切圖器, mkpoli/han2ids for han2ids, mkpoli/tangut-input or khitan-input or jurchen-input for those IMEs); leave empty ONLY when it belongs to {repo}",
   "close_issue": null or an integer open issue number to close,
   "close_reason": "" or "completed" or "not_planned"
 }"""
@@ -11387,7 +11387,8 @@ class Bot:
             return
         self._file(room_id, event_id, decision, events, names, asker=asker, after_chat=after_chat)
 
-    def _queue(self, room_id: str, issue: IssueRef, sender: str, *, lang: str = "en") -> str:
+    def _queue(self, room_id: str, issue: IssueRef, sender: str, *, lang: str = "en",
+               repo: str | None = None) -> str:
         """Ask for a draft pull request for an issue by labelling it, within the day's limits, and say
         what was done. The draft itself is written elsewhere, later, and never merged by a program."""
         link = f"#{issue.number}: {issue.url}"
@@ -11414,9 +11415,13 @@ class Bot:
             }.get(lang, f"Enough drafts were asked for today, so this one waits as an issue. {link}")
         # Written down before the label goes on: a label whose answer is lost still counts, and its
         # outcome is still looked for.
-        self.store.add_draft(self.github.repo, issue.number, room_id, sender)
+        target_repo = repo or self.github.repo
+        self.store.add_draft(target_repo, issue.number, room_id, sender)
         try:
-            self.github.add_label(issue.number, label)
+            if target_repo != self.github.repo:
+                self.github.add_label(issue.number, label, repo=target_repo)
+            else:
+                self.github.add_label(issue.number, label)
         except GitHubError as error:
             log.warning("asking for a draft of #%s: %s", issue.number, error)
             return {
@@ -11536,7 +11541,8 @@ class Bot:
         self.store.clear_pending(room_id)
         text = f"#{issue.number}: {issue.url}" if after_chat else reply_for(decision, issue)
         if asker is not None:
-            text = self._queue(room_id, issue, asker) if after_chat else f"{text}\n{self._queue(room_id, issue, asker)}"[:MAX_REPLY]
+            queued = self._queue(room_id, issue, asker, repo=target_repo)
+            text = queued if after_chat else f"{text}\n{queued}"[:MAX_REPLY]
         self._tell(room_id, event_id, text)
         self.store.mark_handled(event_id, "opened")
 

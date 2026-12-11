@@ -8013,3 +8013,56 @@ def test_quoted_fish_terms_do_not_trigger_and_called_prompt_allows_quiet_for_thi
     # Called task prompt explicitly lets the model stay quiet on third-person talk ABOUT the bot.
     assert "talking ABOUT you in the third person" in fish_bot.CHAT_TASKS["called"]
     assert "empty `say`" in fish_bot.CHAT_TASKS["called"]
+
+
+def test_multi_repo_issue_and_draft_pr_routing_falls_back_to_digest_repos(tmp_path):
+    import dataclasses
+
+    # 1. Config.load inherits digest.repos into issue_repos when github.issue_repos is omitted.
+    cfg_path = tmp_path / "config.toml"
+    cfg_path.write_text(
+        '[matrix]\nhomeserver = "http://127.0.0.1:6167"\ntoken_file = "tok"\n'
+        '[gemini]\napi_key_file = "gem"\n'
+        '[github]\nrepo = "mkpoli/glyph-atlas"\n'
+        '[digest]\nrepos = ["mkpoli/glyph-atlas", "mkpoli/han-compose", "mkpoli/unencoded-db"]\n',
+        encoding="utf-8",
+    )
+    cfg = fish_bot.Config.load(cfg_path)
+    assert cfg.issue_repos == ("mkpoli/glyph-atlas", "mkpoli/han-compose", "mkpoli/unencoded-db")
+
+    # 2. _file() with decision.repo and asker queues the draft label & store row on the target repo.
+    class MultiRepoGitHub(FakeGitHub):
+        def __init__(self):
+            super().__init__()
+            self.created_repos = []
+            self.labeled = []
+
+        def create_issue(self, title, body, labels, *, repo=None):
+            target = repo or self.repo
+            self.created_repos.append(target)
+            ref = super().create_issue(title, body, labels)
+            return fish_bot.IssueRef(ref.number, ref.title, ref.labels, f"https://github.com/{target}/issues/{ref.number}")
+
+        def add_label(self, number, label, *, repo=None):
+            self.labeled.append((repo or self.repo, number, label))
+
+    gh = MultiRepoGitHub()
+    bot, matrix, store = make_bot(tmp_path / "mr", github=gh)
+    bot.config = dataclasses.replace(
+        bot.config,
+        issue_repos=("mkpoli/glyph-atlas", "mkpoli/han-compose"),
+        draft_label="fish-pr",
+    )
+    store.set_room(ROOM, "中文", "")
+    store.add_event("$mr1", ROOM, "@mkpoli:example", fish_bot.now_ms(), "漢字組字器空格還沒虛線框，開issue", "m.text", backfilled=False)
+    dec = dataclasses.replace(
+        decision(open=True, confidence=0.95, title="Support space placeholder", body="Details", labels=("enhancement",), reply="好，開在 han-compose！"),
+        repo="mkpoli/han-compose",
+    )
+    events = store.context(ROOM, fish_bot.now_ms() + 1000, 10)
+    bot._file(ROOM, "$mr1", dec, events, {"@mkpoli:example": "mkpoli"}, asker="@mkpoli:example")
+    assert gh.created_repos == ["mkpoli/han-compose"]
+    assert gh.labeled == [("mkpoli/han-compose", 42, "fish-pr")]
+    drafts = store.drafts_waiting()
+    assert len(drafts) == 1 and drafts[0]["repo"] == "mkpoli/han-compose"
+    assert any("github.com/mkpoli/han-compose/issues/42" in m["body"] for _, m, _ in matrix.sent)
