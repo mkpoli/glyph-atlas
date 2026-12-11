@@ -7094,6 +7094,15 @@ def test_read_file_mxc_txt_slice_search_cache_and_room_guard(tmp_path):
     blocked = lookup.run("read_file", {"source": mxc})
     assert "error" in blocked and "not posted in this room" in blocked["error"]
 
+    # Passing an m.image posted in this room gives an actionable image-tool hint
+    img_mxc = "mxc://glyphatlas.org/scan_png"
+    store.add_event("$img1", "!zh:example", "@chris:example", 1001, "scan.png", "m.image", backfilled=False, media=img_mxc)
+    lookup.here = "!zh:example"
+    img_file_err = lookup.run("read_file", {"source": img_mxc})
+    assert "error" in img_file_err and "m.image" in img_file_err["error"] and "codex_vision" in img_file_err["error"]
+    img_pdf_err = lookup.run("read_pdf", {"source": img_mxc})
+    assert "error" in img_pdf_err and "m.image" in img_pdf_err["error"] and "codex_vision" in img_pdf_err["error"]
+
 
 def test_read_file_extracts_gb18030_office_epub_rtf_and_archives():
     import gzip

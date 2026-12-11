@@ -7762,6 +7762,11 @@ class Lookup:
             if self.matrix is None:
                 raise ModelError("Matrix media download is not available in this turn")
             if not self.here or not self.store.room_has_media(self.here, source, msgtype="m.file"):
+                if self.here and self.store.room_has_media(self.here, source, msgtype="m.image"):
+                    raise ValueError(
+                        f"{source} is an image posted in this room (m.image), not a PDF; "
+                        "use codex_vision, cut_glyphs, or han2ids_read to inspect images"
+                    )
                 raise ValueError(f"file {source} was not posted in this room")
             data = self.matrix.download(source)
         elif source.startswith(("http://", "https://")):
@@ -7903,6 +7908,11 @@ class Lookup:
 
         if source.startswith("mxc://"):
             if not self.here or not self.store.room_has_media(self.here, source, msgtype="m.file"):
+                if self.here and self.store.room_has_media(self.here, source, msgtype="m.image"):
+                    raise ValueError(
+                        f"{source} is an image posted in this room (m.image), not a document file; "
+                        "use codex_vision, cut_glyphs, or han2ids_read to inspect images"
+                    )
                 raise ValueError(f"file {source} was not posted in this room")
 
         cache_key = f"{self.here}|{source}" if source.startswith("mxc://") else source
