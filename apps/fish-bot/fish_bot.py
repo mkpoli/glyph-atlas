@@ -1818,16 +1818,17 @@ class Matrix:
                 return data
         raise MatrixError(None, "the image is too large")
 
-    def download(self, mxc: str, limit: int = 6_000_000) -> bytes:
+    def download(self, mxc: str, limit: int = 6_000_000, *, allow_thumbnail: bool = True) -> bytes:
         """The original media bytes from the homeserver's authenticated media API, or a scaled
-        thumbnail when the original exceeds `limit` bytes."""
+        thumbnail when the original exceeds `limit` bytes (unless `allow_thumbnail=False`)."""
         match = re.fullmatch(r"mxc://([A-Za-z0-9.:-]+)/([A-Za-z0-9_-]+)", mxc)
         if not match or match.group(1).strip(".") == "":
             raise MatrixError(None, "not an mxc URI")
         url = f"{self.homeserver}/_matrix/client/v1/media/download/{match.group(1)}/{match.group(2)}"
         request = urllib.request.Request(url, headers={"Authorization": f"Bearer {self.token}", "User-Agent": USER_AGENT})
+        timeout = max(IMAGE_TIMEOUT, 60.0) if limit > 10_000_000 else IMAGE_TIMEOUT
         try:
-            with urllib.request.urlopen(request, timeout=IMAGE_TIMEOUT) as response:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
                 data = response.read(limit + 1)
         except urllib.error.HTTPError as error:
             raise MatrixError(error.code, f"download refused: {error.reason}") from None
@@ -1835,6 +1836,8 @@ class Matrix:
             raise MatrixError(None, f"download failed: {getattr(error, 'reason', error)}") from None
         if len(data) <= limit:
             return data
+        if not allow_thumbnail:
+            raise MatrixError(None, f"file exceeds {max(1, limit // (1024 * 1024))} MB limit")
         return self.thumbnail(mxc, limit=min(limit, MAX_IMAGE_BYTES))
 
     def typing(self, room_id: str, user_id: str, *, timeout_ms: int = 15_000) -> None:
@@ -7797,6 +7800,15 @@ class Lookup:
         self._site_json_cache.clear()
         return {"ok": True, "item": created.get("item") or created, "roadmap_url": roadmap_url}
 
+    def _download_mxc(self, mxc: str, *, limit: int, allow_thumbnail: bool = False) -> bytes:
+        """Download an mxc:// item with an explicit size limit instead of Matrix.download's 6 MB default."""
+        if self.matrix is None:
+            raise ModelError("Matrix media download is not available in this turn")
+        try:
+            return self.matrix.download(mxc, limit=limit, allow_thumbnail=allow_thumbnail)
+        except TypeError:
+            return self.matrix.download(mxc)
+
     def _read_pdf(self, source: str, *, pages: str = "1-5", query: str = "",
                   render_page: int | None = None) -> dict[str, Any]:
         """Download and inspect a PDF from Matrix (mxc://) or a public HTTPS URL using poppler-utils."""
@@ -7823,7 +7835,7 @@ class Lookup:
                         "use codex_vision, cut_glyphs, or han2ids_read to inspect images"
                     )
                 raise ValueError(f"file {source} was not posted in this room")
-            data = self.matrix.download(source)
+            data = self._download_mxc(source, limit=max_pdf_bytes, allow_thumbnail=False)
         elif source.startswith(("http://", "https://")):
             if self.library is not None and self.library.matches_host(source):
                 raise ValueError("private philology-library PDFs cannot be fetched with read_pdf; use lib_get_record and lib_read_page instead")
@@ -7980,7 +7992,7 @@ class Lookup:
             if self.matrix is None:
                 raise ModelError("Matrix media download is not available in this turn")
             filename = self.store.room_media_filename(self.here, source)
-            data = self.matrix.download(source)
+            data = self._download_mxc(source, limit=max_file_bytes, allow_thumbnail=False)
         elif source.startswith(("http://", "https://")):
             resolved = _encode_url(source)
             _assert_public_url(resolved)
@@ -8259,7 +8271,7 @@ class Lookup:
             if source.startswith("mxc://"):
                 if self.matrix is None:
                     raise ModelError("Matrix media download is not available in this turn")
-                data = self.matrix.download(source)
+                data = self._download_mxc(source, limit=max_bytes, allow_thumbnail=False)
             elif source.startswith(("http://", "https://")):
                 resolved = _encode_url(_resolve_pdf_url(source))
                 _assert_public_url(resolved)
@@ -8443,7 +8455,7 @@ class Lookup:
                     raise ValueError(f"media {src} was not posted in this room")
                 if self.matrix is None:
                     raise ModelError("Matrix media download is not available in this turn")
-                blob = self.matrix.download(src)
+                blob = self._download_mxc(src, limit=max_img_bytes, allow_thumbnail=True)
             elif src.startswith(("http://", "https://")):
                 resolved = _encode_url(src)
                 _assert_public_url(resolved)
