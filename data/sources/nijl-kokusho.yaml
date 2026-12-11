@@ -1,0 +1,20 @@
+id: nijl-kokusho
+name: 日本古典籍体現系オープンデータセット（NIJL GitLab / NDL古典籍OCR v3）
+publisher: 国文学研究資料館
+kind: line-dataset
+url: https://gitlab.nijl.ac.jp/Kokusho
+licence: PD
+licence_evidence: https://kokusho.nijl.ac.jp/page/terms.html
+attribution: 国文学研究資料館「日本古典籍体現系オープンデータセット」（https://gitlab.nijl.ac.jp/Kokusho）；NDL古典籍OCR v3
+access:
+  group_api: https://gitlab.nijl.ac.jp/api/v4/groups/Kokusho/projects
+  repository: https://gitlab.nijl.ac.jp/Kokusho/{bid}_text
+  biblio: https://kokusho.nijl.ac.jp/biblio/{bid}
+  manifest: https://kokusho.nijl.ac.jp/biblio/{bid}/manifest
+format:
+  pages: "kotenocr3bid/{bid}/json/{NNNNN}.json: imginfo (img_width, img_height, img_name) and contents ([x1, y1, x2, y2, text])"
+  corresp: "kotenocr3bid/corresp_{bid}.csv: maps {bid}/{NNNNN}.jpg to Kokusho IIIF image URI"
+notes:
+  - Machine-generated line-level OCR (NDL Kotenseki OCR v3) over open pre-modern books in 国書データベース, hosted on gitlab.nijl.ac.jp/Kokusho.
+  - Pre-modern OCR text is recorded as public domain (PD); each book's Kokusho IIIF manifest carries its holder's image rights (PDM / CC BY / CC BY-SA).
+  - Document dates are resolved from 国書データベース records via date_claims (`kokusho.yaml`).

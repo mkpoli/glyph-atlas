@@ -56,6 +56,7 @@ through みんなで翻刻.
   No terms page exists on the application itself.
 - Honkoku-Lines transcriptions and metadata: CC BY-SA 4.0; construction code MIT.
 - NDL古典籍OCR学習用データセット: CC BY-SA 4.0.
+- NIJL「日本古典籍体現系オープンデータセット」(`gitlab.nijl.ac.jp/Kokusho`): machine-generated NDL Kotenseki OCR v3 line text over pre-modern books in 国書データベース, recorded as public domain (`PD`) with attribution to 国文学研究資料館; page images follow each book's 国書データベース manifest terms.
 - HDIC KRM, KTB and TSJ (観智院本類聚名義抄, 高山寺本篆隷萬象名義, 天治本新撰字鏡): CC BY-SA 4.0, stated
   in the repositories' READMEs and in each TSV's header. The page images they are placed on are NDL
   facsimiles, all marked PDM.
