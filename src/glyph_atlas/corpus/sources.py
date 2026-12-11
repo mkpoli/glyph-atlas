@@ -143,6 +143,7 @@ UNIT_ID_PREFIXES = {
     "gy-naj:": "guangyun-naj",
     "gy-chongxiu:": "guangyun-chongxiu",
     "gy-siku:": "guangyun-siku",
+    "gy-shaoxing:": "guangyun-shaoxing",
     "lk-song:": "longkan-song",
     "lk-goryeo:": "longkan-goryeo",
     "lk-koten:": "longkan-koten",
@@ -232,6 +233,7 @@ ID_FAMILIES = {
     "guangyun-naj": "guangyun-naj",
     "guangyun-chongxiu": "guangyun-chongxiu",
     "guangyun-siku": "guangyun-siku",
+    "guangyun-shaoxing": "guangyun-shaoxing",
     "longkan-song": "longkan-song",
     "longkan-goryeo": "longkan-goryeo",
     "longkan-koten": "longkan-koten",
@@ -395,6 +397,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
     {
         "name": "guangyun-siku",
         "note": "原本廣韻（四庫全書本，五卷，Wikimedia Commons 原本廣韻卷一–卷五）headwords aligned against nk2028's "
+                "廣韻 tables (scripts/cut_stream_headwords.py, keep-all-cuts).",
+    },
+    {
+        "name": "guangyun-shaoxing",
+        "note": "大宋重修廣韻（宋紹興年間 1131–1162 刻本，存卷一、二、四，中國國家圖書館藏 11277）headwords aligned against nk2028's "
                 "廣韻 tables (scripts/cut_stream_headwords.py, keep-all-cuts).",
     },
     {

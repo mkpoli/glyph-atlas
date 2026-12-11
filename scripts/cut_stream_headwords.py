@@ -818,11 +818,14 @@ def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[t
         if folder is None:
             raise SystemExit("--pdf is required as the image directory for local-images copies")
         base_url = copy["url_prefix"].rstrip("/")
+        resolve = images.resolver()
         files = sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"})
         for index, path in enumerate(files, start=1):
             if only is not None and index not in only:
                 continue
             url = f"{base_url}/{quote(path.name)}"
+            if resolve(url) is None:
+                images.register(path.resolve(), url)
             yield index, url, None, Image.open(path).convert("RGB")
         return
     if folder is None:
