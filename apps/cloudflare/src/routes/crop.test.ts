@@ -547,6 +547,14 @@ describe('a source page', () => {
       image_url: 'https://x.org/iiif/p/full/400,/0/default.jpg' });
     expect(view.crops).toBeUndefined();
   });
+  it('omits crops retired as blank on the page view while keeping other flagged crops (#2084)', async () => {
+    const { get, db, ids, pageKey } = setup();
+    // Flag crop b with issue=blank (matching page-editor removal); crop b should disappear from /atlas/pages/:key.
+    db.exec(`INSERT OR IGNORE INTO codes(field,code,key) VALUES('issue',3,'blank');
+      UPDATE events SET issue=3, kept_issue=NULL WHERE crop=${ids.b}`);
+    const view = await (await get(`/atlas/pages/${encodeURIComponent(pageKey)}`)).json() as any;
+    expect(view.units.map((u: any) => u.id)).toEqual([publicId(ids.c), publicId(ids.a)]);
+  });
   it('prioritizes the site\'s own hosted copy and falls back to IIIF service when absent', () => {
     const facts = { id: 'codh-tensho:TE00039:p017', document: 'codh-tensho:TE00039', title: '說文解字', page_number: 17, width: 4110, height: 3440,
       service: null, crops: [] };
