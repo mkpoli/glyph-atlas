@@ -8474,6 +8474,8 @@ class Lookup:
             if len(images) >= 4:
                 break
             is_m_file = False
+            # A PDF read_pdf fetched recently, with any landing page already followed to the file itself.
+            fetched = getattr(self, "_pdf_cache", {}).get(src)
             if src.startswith("mxc://"):
                 has_img = bool(self.here and self.store.room_has_media(self.here, src, msgtype="m.image"))
                 has_file = bool(self.here and self.store.room_has_media(self.here, src, msgtype="m.file"))
@@ -8482,20 +8484,29 @@ class Lookup:
                 is_m_file = has_file and not has_img
                 if self.matrix is None:
                     raise ModelError("Matrix media download is not available in this turn")
-                blob = self._download_mxc(
-                    src,
-                    limit=max_pdf_bytes if is_m_file else max_img_bytes,
-                    allow_thumbnail=not is_m_file,
-                )
+                if fetched is not None:
+                    blob = fetched[2]
+                else:
+                    blob = self._download_mxc(
+                        src,
+                        limit=max_pdf_bytes if is_m_file else max_img_bytes,
+                        allow_thumbnail=not is_m_file,
+                    )
+                    if is_m_file and not blob.startswith(b"%PDF") and len(blob) > max_img_bytes:
+                        # An oversized image posted as a file still has a thumbnail to read.
+                        blob = self._download_mxc(src, limit=max_img_bytes, allow_thumbnail=True)
+            elif fetched is not None:
+                blob = fetched[2]
             elif src.startswith(("http://", "https://")):
                 resolved = _encode_url(_resolve_pdf_url(src))
                 _assert_public_url(resolved)
                 opener = urllib.request.build_opener(_PublicRedirectHandler)
                 req = urllib.request.Request(resolved, headers={"User-Agent": USER_AGENT})
-                dl_limit = max_pdf_bytes if ".pdf" in resolved.lower() else max_img_bytes
                 try:
                     with opener.open(req, timeout=25.0) as resp:
-                        blob = resp.read(dl_limit + 1)
+                        blob = resp.read(max_img_bytes + 1)
+                        if blob.startswith(b"%PDF") and len(blob) > max_img_bytes:
+                            blob += resp.read(max_pdf_bytes + 1 - len(blob))
                 except urllib.error.HTTPError as err:
                     raise ModelError(f"{resolved} answered {err.code}") from None
                 except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as err:
