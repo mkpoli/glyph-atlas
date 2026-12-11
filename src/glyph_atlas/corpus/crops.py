@@ -74,6 +74,19 @@ def _hng_crop_prefix() -> str | None:
         return None
 
 
+@lru_cache(maxsize=1)
+def _daijiten_crop_prefix() -> str | None:
+    """The fixed prefix of every Daijiten crop URL: the GitLab raw path plus the pinned commit."""
+    try:
+        from ..importers import daijiten
+
+        raw = daijiten.source_file()
+        template = str(raw["access"]["crop"])
+        return template.split("{revision}", 1)[0] + raw["revision"] + "/"
+    except (OSError, KeyError, ValueError, TypeError):
+        return None
+
+
 def sniff(data: bytes) -> str | None:
     """The media type of `data` from its leading bytes, or None."""
     for magic, media in MAGIC.items():
@@ -205,7 +218,7 @@ class CropResolver:
         directory = self.image_dir(corpus.name)
         if directory is not None and any(directory.glob("*")):
             mode = "local_crop"
-        if mode == "none" and corpus.name in ("hilab", "hng"):
+        if mode == "none" and corpus.name in ("hilab", "hng", "daijiten"):
             mode = "archive_member"
         if mode == "none":
             # No local bytes. A units row still often carries a IIIF service through
@@ -350,15 +363,25 @@ class CropResolver:
             # directory. It may run from the corpus root or the repository root.
             directories = [base / HILAB_EXTRACTION for base in dict.fromkeys((self.root, *self.file_bases))]
         else:
-            prefix = _hng_crop_prefix()
-            if not prefix or not crop.startswith(prefix):
-                return None
             from urllib.parse import unquote
 
-            from ..importers.hng import default_clone as hng_default_clone
+            hng_prefix = _hng_crop_prefix()
+            daijiten_prefix = _daijiten_crop_prefix()
+            if hng_prefix and crop.startswith(hng_prefix):
+                from ..importers.hng import default_clone as hng_default_clone
 
-            member = unquote(crop[len(prefix) :])
-            directories = [hng_default_clone(), *(base / "hng-basic-data" for base in (self.root, *self.file_bases))]
+                member = unquote(crop[len(hng_prefix) :])
+                directories = [hng_default_clone(), *(base / "hng-basic-data" for base in (self.root, *self.file_bases))]
+            elif daijiten_prefix and crop.startswith(daijiten_prefix):
+                from ..importers.daijiten import default_clone as daijiten_default_clone
+
+                member = unquote(crop[len(daijiten_prefix) :])
+                directories = [
+                    daijiten_default_clone(),
+                    *(base / "daijiten-data" for base in (self.root, *self.file_bases)),
+                ]
+            else:
+                return None
         for directory in dict.fromkeys(directories):
             try:
                 candidate = (directory / member).resolve()
@@ -459,6 +482,13 @@ class CropResolver:
             if member is not None:
                 return True, None, "local_crop"
             # No local clone: the GitHub mirror serves the same bytes directly.
+            return True, None, "remote_iiif"
+        if crop and str(crop).startswith("http") and _daijiten_crop_prefix() and str(crop).startswith(_daijiten_crop_prefix() or ""):
+            if corpus_name != "daijiten":
+                return False, "standalone crops are not registered for this corpus", "none"
+            member = self.archive_member_path(str(crop))
+            if member is not None:
+                return True, None, "local_crop"
             return True, None, "remote_iiif"
         if has_box and image and str(image).startswith("file:"):
             if self.page_image_path(str(image), corpus_name) is not None:

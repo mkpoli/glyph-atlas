@@ -1201,6 +1201,20 @@ def import_hng_kiridashi(
     counts = hng_kiridashi.import_all(out, clone=clone, basic=basic, limit=limit)
     for name, rows in counts.items():
         typer.echo(f"{name:<12} {rows:>10}")
+
+
+@import_app.command("daijiten")
+def import_daijiten(
+    clone: Annotated[Path | None, typer.Option(help="a clone of HNG daijiten-data")] = None,
+    limit: Annotated[int | None, typer.Option(help="stop after this many crops")] = None,
+    out: Annotated[Path, typer.Option(help="directory for the tables")] = Path("work/daijiten"),
+) -> None:
+    """Import the Daijiten (上田万年等編『大字典』, 1917) headword dataset from HNG daijiten-data."""
+    from .importers import daijiten
+
+    counts = daijiten.import_all(out, clone=clone, limit=limit)
+    for name, rows in counts.items():
+        typer.echo(f"{name:<12} {rows:>10}")
     typer.echo(f"-> {out}")
 
 
