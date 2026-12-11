@@ -3236,15 +3236,18 @@ def format_context(room_name: str, room_topic: str, events: list[sqlite3.Row],
     call_obj: dict[str, Any] = {"mode": call.mode, "request": call.prompt[:MAX_PROMPT]}
     if trigger_event_id and trigger_event_id in position:
         call_obj["trigger_index"] = position[trigger_event_id]
+    repos = list(allowed_repos)
     payload: dict[str, Any] = {
         "room": {"name": room_name[:200], "topic": room_topic[:500]},
-        "open_issues": [
-            {"number": issue.number, "title": issue.title[:200]}
-            for issue in list(open_issues)[:200]
-        ],
-        "messages": messages,
-        "call": call_obj,
     }
+    if len(repos) > 1:
+        payload["allowed_repos"] = repos
+    payload["open_issues"] = [
+        {"number": issue.number, "title": issue.title[:200]}
+        for issue in sorted(list(open_issues)[:200], key=lambda item: item.number)
+    ]
+    payload["messages"] = messages
+    payload["call"] = call_obj
     thread_msgs = []
     for row in replied_thread:
         eid = str(_column(row, "event_id") or "")
@@ -3267,9 +3270,6 @@ def format_context(room_name: str, room_topic: str, events: list[sqlite3.Row],
     script_hint = _reply_script_hint(trigger_body)
     if script_hint:
         payload["reply_script"] = script_hint
-    repos = list(allowed_repos)
-    if len(repos) > 1:
-        payload["allowed_repos"] = repos
     return json.dumps(payload, ensure_ascii=False)
 
 

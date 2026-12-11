@@ -8083,6 +8083,32 @@ def test_capture_screenshot_waits_for_networkidle_and_avatars(monkeypatch):
     assert "waitForTimeout=2500" in seen_urls[0]
 
 
+def test_format_context_keeps_stable_prefix_with_ascending_open_issues():
+    issues_v1 = [
+        fish_bot.IssueRef(200, "Newer issue", (), "https://github.com/mkpoli/glyph-atlas/issues/200"),
+        fish_bot.IssueRef(100, "Older issue", (), "https://github.com/mkpoli/glyph-atlas/issues/100"),
+    ]
+    issues_v2 = [
+        fish_bot.IssueRef(201, "Brand new issue", (), "https://github.com/mkpoli/glyph-atlas/issues/201"),
+        *issues_v1,
+    ]
+    raw1 = fish_bot.format_context(
+        "中文", "topic", [message_row("msg 1")], {}, fish_bot.Call(mode="auto", prompt="p1"),
+        issues_v1, allowed_repos=("mkpoli/glyph-atlas", "mkpoli/han-compose"),
+    )
+    raw2 = fish_bot.format_context(
+        "中文", "topic", [message_row("msg 2")], {}, fish_bot.Call(mode="auto", prompt="p2"),
+        issues_v2, allowed_repos=("mkpoli/glyph-atlas", "mkpoli/han-compose"),
+    )
+    keys = list(json.loads(raw1).keys())
+    assert keys[:4] == ["room", "allowed_repos", "open_issues", "messages"]
+    assert [i["number"] for i in json.loads(raw1)["open_issues"]] == [100, 200]
+    assert [i["number"] for i in json.loads(raw2)["open_issues"]] == [100, 200, 201]
+    # Prefix through issue #200 stays byte-identical when issue #201 is added.
+    marker = '{"number": 200, "title": "Newer issue"}'
+    assert raw1.split(marker)[0] == raw2.split(marker)[0]
+
+
 def test_persona_documents_ids_bot_delimiter_rules_and_repo_routing():
     assert "@idsbot" in fish_bot.PERSONA_CORE
     assert "⿽" in fish_bot.PERSONA_CORE and "⺀" in fish_bot.PERSONA_CORE
