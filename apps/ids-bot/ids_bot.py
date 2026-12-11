@@ -303,6 +303,39 @@ def _modifier_length(text: str, at: int) -> int:
     return end - at + 1
 
 
+DELIMITER_PAIRS = {
+    "(": ")", "[": "]", "{": "}",
+    "（": "）", "［": "］", "｛": "｝",
+    "「": "」", "『": "』", "【": "】", "《": "》", "〈": "〉",
+    "〔": "〕", "〖": "〗", "〘": "〙", "〚": "〛",
+    "“": "”", "‘": "’", "«": "»", "‹": "›",
+}
+CLOSING_DELIMITERS = frozenset(DELIMITER_PAIRS.values())
+
+
+def _track_delimiter(char: str, stack: list[str]) -> bool:
+    """Track paired bracket/quote delimiters on literal components; returns False on mismatch."""
+    closer = DELIMITER_PAIRS.get(char)
+    if closer is not None:
+        stack.append(closer)
+        return True
+    if char in CLOSING_DELIMITERS:
+        if not stack or stack[-1] != char:
+            return False
+        stack.pop()
+        return True
+    category = unicodedata.category(char)
+    if category == "Ps":
+        stack.append("Pe")
+    elif category == "Pi":
+        stack.append("Pf")
+    elif category in ("Pe", "Pf"):
+        if not stack or stack[-1] != category:
+            return False
+        stack.pop()
+    return True
+
+
 def _end_of(text: str, at: int, longest: int, *, customs: bool) -> tuple[int, bool]:
     """Read one description under `customs`; answers `(end, overflowed_longest)`."""
     if at >= len(text) or text[at] not in OPERATORS:
@@ -312,6 +345,7 @@ def _end_of(text: str, at: int, longest: int, *, customs: bool) -> tuple[int, bo
     limit = min(len(text), cap)
     skip_jamo_before = 0
     required = 1
+    delimiters: list[str] = []
     while required:
         if at >= limit:
             return -1, at >= cap
@@ -356,6 +390,8 @@ def _end_of(text: str, at: int, longest: int, *, customs: bool) -> tuple[int, bo
             skip_jamo_before = max(skip_jamo_before, l_end)
         if not _component(char):
             return -1, False
+        if not _track_delimiter(char, delimiters):
+            return -1, False
         at += 1
         if at < len(text) and _selector(text[at]):
             at += 1
@@ -363,6 +399,8 @@ def _end_of(text: str, at: int, longest: int, *, customs: bool) -> tuple[int, bo
         if at > limit:
             return -1, True
         required -= 1
+    if delimiters:
+        return -1, False
     while at < len(text) and _is_mark(text[at], include_tones=True):
         at += 1
         if at > limit:

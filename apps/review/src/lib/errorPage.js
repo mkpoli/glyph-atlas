@@ -29,9 +29,26 @@ export function codeCells(status) {
   return { columns, cells, lit: slot }
 }
 
+const CHUNK_ERROR = /failed to fetch dynamically imported module|importing a module script failed|error loading dynamically imported module|chunkloaderror/i
+const NETWORK_ERROR = /failed to fetch|networkerror|load failed|network connection/i
+const CHUNK_RELOAD_KEY = 'atlas:chunk-reload'
+
+/** Plain message text from an unknown thrown value. */
+export function errorMessage(error) {
+  if (typeof error === 'string') return error
+  if (error && typeof error === 'object' && typeof error.message === 'string') return error.message
+  return ''
+}
+
+/** Whether a message describes a stale dynamic-import chunk failure across a deploy. */
+export const isChunkLoadError = message => CHUNK_ERROR.test(message)
+
+/** Whether a message describes a browser network or module-fetch failure. */
+export const isNetworkError = message => NETWORK_ERROR.test(message) || CHUNK_ERROR.test(message)
+
 /** What an error is, as the page tells it. */
 export function errorCase({ status, code, message = '', routeId = '', online = true }) {
-  if (!online || (status >= 500 && /failed to fetch|networkerror|load failed|network connection/i.test(message))) return 'offline'
+  if (!online || (status >= 500 && isNetworkError(message))) return 'offline'
   if (status === 503 && code === 'busy') return 'busy'
   if (status >= 500) return 'server'
   if (status === 404) {
@@ -41,6 +58,43 @@ export function errorCase({ status, code, message = '', routeId = '', online = t
     return 'notFound'
   }
   return 'other'
+}
+
+/**
+ * Client `handleError` policy: recover once via full navigation on stale deploy chunks when online,
+ * keep network/chunk messages so `errorCase` classifies them as `offline`, and keep SvelteKit's
+ * safe default message for unexpected runtime errors.
+ */
+export function handleClientError({ error, url = '', message = 'Internal Error', online = true, canRecover = true, storage = null, reload = null }) {
+  const raw = errorMessage(error)
+  if (isChunkLoadError(raw)) {
+    if (canRecover && online && url && storage && reload) {
+      let canReload = false
+      try {
+        if (storage.getItem(CHUNK_RELOAD_KEY) !== url) {
+          storage.setItem(CHUNK_RELOAD_KEY, url)
+          canReload = true
+        }
+      } catch {
+        // Blocked storage cannot guard against reload loops; fall through to the offline error view.
+      }
+      if (canReload) reload(url)
+    }
+    return { message: raw }
+  }
+  if (isNetworkError(raw)) return { message: raw }
+  return { message }
+}
+
+/** Structured server error payload for Worker logs (no headers, cookies, or query strings). */
+export function formatServerError({ error, event, status }) {
+  return {
+    status,
+    method: event?.request?.method ?? '',
+    path: event?.url?.pathname ?? '',
+    route: event?.route?.id ?? null,
+    error: error instanceof Error ? { name: error.name, message: error.message, stack: error.stack } : String(error),
+  }
 }
 
 const graphemes = new Intl.Segmenter('ja', { granularity: 'grapheme' })

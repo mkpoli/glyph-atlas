@@ -159,8 +159,9 @@ in use, apart from 管理 · Admin and 收件 · Inbox; see *QQ* below. To add a
 
 The QQ group [字形大图谱｜Glyph Atlas](https://qm.qq.com/q/bKrGelyYIE) is one chat, so the bridge
 mirrors the public rooms in use — 歡迎 · Welcome, English, 中文, 日本語, 한국어, Tiếng Việt, 奇字 ·
-Curiosities, 詢問 · Questions, 聯絡 · Feedback, 開發 · Dev, 談話 · Chatting, 投稾 · Posts, 事務 · Affairs and
-IDS Workshop — prefixing each text message with its room (`[日本語] name: …`). A message written in QQ
+Curiosities, 詢問 · Questions, 聯絡 · Feedback, 開發 · Dev, 談話 · Chatting, 投稾 · Posts, 事務 · Affairs,
+IDS Workshop, 党項 · Tangut, 女真 · Jurchen, 契丹 · Khitan, 漢字 · Sinograph, 字形大圖譜 · Atlas,
+珍字集覽 · Compendium, 古文字 · Paleography and 誤寫 · Writing Fails — prefixing each text message with its room (`[日本語] name: …`). A message written in QQ
 is posted to `#zh:glyphatlas.org`. 管理 · Admin and 收件 · Inbox stay out of QQ.
 
 The bridge is the QQ app `Glyph Atlas Matrix` (app id in `qq-appid`, secret in `qq-app-secret`) and

@@ -23,6 +23,7 @@ mock.module('$app/state', () => ({ page }))
 mock.module('../src/lib/forms.js', () => ({ familyCodes: async () => ['U+304B'] }))
 let counts = []
 mock.module('../src/lib/client.js', () => ({ graphemeCounts: async () => counts }))
+mock.module('$lib/client.js', () => ({ graphemeCounts: async () => counts, HOME_FIRST_LIMIT: 24, HOME_SAMPLE_LIMIT: 48 }))
 mock.module('../src/lib/issues.js', () => ({ hasCharacterPage: text => [...text].length === 1,
   pointOf: char => [...char].map(c => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' ') }))
 plugin({ name: 'seo-server-render', setup(build) {
@@ -98,9 +99,37 @@ describe('search indexing', () => {
     expect(head).not.toContain('rel="canonical"')
     expect(head).not.toContain('hreflang=')
   })
+  it('uses the default OG card image unless a page supplies its own image', () => {
+    page.url = new URL('https://atlas.test/en')
+    const defaultHead = render(Seo).head
+    expect(defaultHead).toContain('property="og:locale" content="en_US"')
+    expect(defaultHead).toContain('property="og:locale:alternate" content="ja_JP"')
+    expect(defaultHead).toContain('property="og:image" content="https://atlas.test/og-image.png"')
+    expect(defaultHead).toContain('property="og:image:type" content="image/png"')
+    expect(defaultHead).toContain('property="og:image:width" content="1344"')
+    expect(defaultHead).toContain('property="og:image:height" content="756"')
+    expect(defaultHead).toContain('property="og:image:alt" content="app.name"')
+    expect(defaultHead).toContain('name="twitter:card" content="summary_large_image"')
+    expect(defaultHead).toContain('name="twitter:image" content="https://atlas.test/og-image.png"')
+
+    const customHead = render(Seo, { props: { image: '/atlas/media/example.webp' } }).head
+    expect(customHead).toContain('property="og:image" content="https://atlas.test/atlas/media/example.webp"')
+    expect(customHead).toContain('name="twitter:image" content="https://atlas.test/atlas/media/example.webp"')
+    expect(customHead).not.toContain('property="og:image:width"')
+    expect(customHead).not.toContain('property="og:image:height"')
+    expect(customHead).toContain('name="twitter:card" content="summary_large_image"')
+
+    page.url = new URL('https://atlas.test/zh-Hant/roadmap')
+    const roadmapHead = render(Seo, { props: { title: '收錄計畫' } }).head
+    expect(roadmapHead).toContain('property="og:image" content="https://atlas.test/og/zh-Hant/roadmap.jpg"')
+    expect(roadmapHead).toContain('property="og:image:type" content="image/jpeg"')
+    expect(roadmapHead).toContain('property="og:image:width" content="1200"')
+    expect(roadmapHead).toContain('property="og:image:height" content="630"')
+    expect(roadmapHead).toContain('name="twitter:image" content="https://atlas.test/og/zh-Hant/roadmap.jpg"')
+  })
   it('lists public landing pages and form families in each language', async () => {
     const paths = await pagePaths(() => {})
-    expect(paths).toEqual(['/', '/contact', '/privacy', '/ranking', '/roadmap', '/forms/U+304B'])
+    expect(paths).toEqual(['/', '/about', '/contact', '/datasets', '/hierarchy', '/privacy', '/ranking', '/roadmap', '/stemma', '/timeline', '/forms/U+304B'])
     const body = await urlset('https://atlas.test', paths, LOCALES.map(locale => locale.tag)).text()
     for (const tag of LOCALES.map(locale => locale.tag)) {
       for (const path of paths) expect(body).toContain(`<loc>https://atlas.test${localize(path, tag)}</loc>`)

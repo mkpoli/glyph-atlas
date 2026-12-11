@@ -11,10 +11,11 @@ import { STYLE_GROUPS, STYLE_NAMES, characterCounts, claimsAt, composedBooks, cu
 import { listingItems } from '../atlas3Listing';
 import { cardList, characterIds, characterObject, type CharacterObject } from '../atlas3Reference';
 import { currentPointer } from '../atlas3Answers';
-import { catalogueStamps, catalogueVersion, publicationKey } from '../atlas3Stamps';
+import { catalogueKey, catalogueStamps, catalogueVersion, claimsKey, publicationKey } from '../atlas3Stamps';
+import { siteValue } from './browse';
 import { answerDue } from '../atlas3Media';
 import { Problem } from '../busy';
-import { idsCharacter, isSeal } from '../category';
+import { idsCharacter, isExtJ, isHan, isSeal } from '../category';
 import { CITE_TTL, CITE_TYPES, FORMATS, bibtex, characterEntry, csl, hayagriva, type Day, type Format } from '../citation';
 import { normaliseParts } from '../customParts';
 import { yearOptions, type YearOptions } from '../dating';
@@ -41,12 +42,6 @@ async function edge<T>(ctx: ExecutionContext, key: Request, build: () => Promise
   if (seconds > 0) ctx.waitUntil(caches.default.put(key, Response.json(body, { headers: { 'cache-control': `public, max-age=${seconds}` } })));
   return body;
 }
-// A value a publication states about the whole site (`site`, migration 0005).
-async function siteValue(env: Env, key: string): Promise<Json> {
-  const row = await env.ATLAS.prepare('SELECT value FROM site WHERE key=?').bind(key).first<{ value: string }>();
-  return row ? JSON.parse(row.value) : null;
-}
-
 // Cards.
 
 export function jamoCard(value: string) {
@@ -56,6 +51,24 @@ export function jamoCard(value: string) {
     evidence: [], url: '/layers/graphemes/' + code_point, is_self: true, occurrence_count: 0 };
   const data = { ...self, age: null, block: 'Hangul Jamo', readings: [], reading: null, jibo: [], ligature: null, occurrence_count: 0,
     url, grapheme, default_scope: 'character', kind: 'hangul',
+    candidates: { status: 'ok', known: false, glyphs: 0, lines: 0, pages: 0, total: 0, sources: [],
+      counts_kind: 'source_transcription_classes', requires_family_scope: false, source_glyphs: 0, family_glyphs: 0, imported: 0 } };
+  const detail = { ...data, alias: null, category: 'Lo', confusables: [], characters: [data], derived: [], expansions: [],
+    visual_analysis: { status: 'not_analyzed', family: code_point, model_revision: null, sample_count: 0, assigned_count: 0,
+      unassigned_count: 0, groups: [] } };
+  return { data, detail };
+}
+
+/** The card of a CJK Unified Ideographs Extension J character (Unicode 17.0) not yet in the
+ *  published reference table: it is its own grapheme, in the shape the table's cards have. */
+export function extJCard(value: string) {
+  const code_point = cp(value), url = '/layers/characters/' + code_point;
+  const point = value.codePointAt(0)!.toString(16).toUpperCase();
+  const self = { code_point, char: value, name: `CJK UNIFIED IDEOGRAPH-${point}`, script: 'han' };
+  const grapheme = { ...self, label: value, members: [{ code_point, char: value }], character_count: 1, relation: 'self',
+    evidence: [], url: '/layers/graphemes/' + code_point, is_self: true, occurrence_count: 0 };
+  const data = { ...self, age: '17.0', block: 'CJK Unified Ideographs Extension J', readings: [], reading: null, jibo: [], ligature: null, occurrence_count: 0,
+    url, grapheme, default_scope: 'character', kind: 'han',
     candidates: { status: 'ok', known: false, glyphs: 0, lines: 0, pages: 0, total: 0, sources: [],
       counts_kind: 'source_transcription_classes', requires_family_scope: false, source_glyphs: 0, family_glyphs: 0, imported: 0 } };
   const detail = { ...data, alias: null, category: 'Lo', confusables: [], characters: [data], derived: [], expansions: [],
@@ -146,6 +159,7 @@ export async function characterCard(env: Env, value: string, tools: CharacterToo
   if (object) return { data: drawnIn(object.data), detail: drawnIn(await namedGroups(env, object.detail)), object };
   const row = async () => (await env.ATLAS.prepare('SELECT id FROM graphemes WHERE text=?').bind(text).first<{ id: number }>())?.id ?? null;
   if (idsCharacter(text)) return ownCard(text, describedCard(text), await row());
+  if ([...text].length === 1 && isExtJ(text)) return ownCard(text, extJCard(text), await row());
   const drawn = drawnForm(text), head = drawn ? await characterObject(env, cp(drawn.for), ctx) : null;
   if (head) return drawnCard(text, head, await row());
   if (tools.jamoSyllable(text)) return ownCard(text, jamoCard(text), await row());
@@ -155,11 +169,47 @@ const gid = (card: Card, char: string): number | null => card.object && Object.h
 
 // A family's characters by its head, by `grapheme_head`, the head among them; at most FAMILY_MAX.
 const FAMILY_MAX = 128;
+const FAMILY_CACHE_MAX = 4096;
+let familySeq = 0;
+type MemberRow = { id: number; text: string };
+type FamilyEntry = { rows: MemberRow[]; seq: number };
+// Keep only settled family member rows per `(env.ATLAS, claimsKey)` for at most `CATALOGUE_LAG` seconds
+// when `CATALOGUE_LAG > 0` (never cross-request in-flight promises, which belong to their request in workerd).
+// Using `claimsKey` covers publications, reference imports, form decisions, and reviews that add a drawn head (`claims_rev`).
+const familyHeld = new WeakMap<D1Database, { scope: string; map: Map<number, FamilyEntry>; seq: number; until: number }>();
 export const membersQuery = () => `SELECT id,text FROM graphemes WHERE head=? LIMIT ${FAMILY_MAX}`;
+export async function familyMembers(env: Env, head: number, options?: { scope?: string; now?: number }): Promise<MemberRow[]> {
+  const now = options?.now ?? Date.now();
+  const lag = Number(env.CATALOGUE_LAG);
+  const keep = Number.isFinite(lag) && lag > 0;
+  let resolvedScope = options?.scope;
+  if (keep && !resolvedScope) {
+    try { resolvedScope = claimsKey(await catalogueStamps(env, now)); } catch { resolvedScope = undefined; }
+  }
+  const canCache = keep && Boolean(resolvedScope);
+  const seq = canCache ? ++familySeq : 0;
+  const cached = canCache ? familyHeld.get(env.ATLAS) : undefined;
+  if (cached && cached.scope === resolvedScope && cached.until > now) {
+    const hit = cached.map.get(head);
+    if (hit) return hit.rows;
+  }
+  const rows = (await env.ATLAS.prepare(membersQuery()).bind(head).all<MemberRow>()).results;
+  if (canCache) {
+    const latest = familyHeld.get(env.ATLAS);
+    if (latest && latest.scope === resolvedScope && latest.until > now) {
+      if (seq >= latest.seq && seq > (latest.map.get(head)?.seq ?? 0) && (latest.map.has(head) || latest.map.size < FAMILY_CACHE_MAX)) {
+        latest.map.set(head, { rows, seq });
+      }
+    } else if (seq > (latest?.seq ?? 0)) {
+      familyHeld.set(env.ATLAS, { scope: resolvedScope!, map: new Map([[head, { rows, seq }]]), seq, until: now + lag * 1000 });
+    }
+  }
+  return rows;
+}
 async function familyOf(env: Env, card: Card): Promise<{ head: number | null; members: number[]; texts: Map<number, string> }> {
   const char = card.data.char, top = card.data.grapheme?.char ?? char, own = gid(card, char), head = gid(card, top) ?? own;
   if (head === null) return { head: null, members: [], texts: new Map() };
-  const rows = (await env.ATLAS.prepare(membersQuery()).bind(head).all<{ id: number; text: string }>()).results;
+  const rows = await familyMembers(env, head);
   const texts = new Map([...(own === null ? [] : [[own, char] as const]), [head, gid(card, top) === null ? char : top] as const, ...rows.map(r => [r.id, r.text] as const)]);
   return { head, members: [...new Set([head, ...texts.keys()])], texts };
 }
@@ -303,7 +353,7 @@ async function variantsOf(env: Env, ctx: ExecutionContext, origin: string, card:
     const [counts, filed, claims] = await Promise.all([characterCounts(env, [...ids.values(), ...members]), filedCounts(env, members),
       members.length ? claimed() : []]);
     const count = (c: string, kind: number) => ids.has(c) ? sum(counts.get(ids.get(c)!), kind) : 0;
-    const cited: Record<string, string> = (await siteValue(env, 'variant_sources')) || {};
+    const cited: Record<string, string> = (await siteValue(env, 'variant_sources', Date.now(), version)) || {};
     const rows = [...shown, ...lent.map(w => ({ char: w.char, code_point: cp(w.char), widens: false, written: true, relations: w.relations }))]
       .map(entry => ({ ...entry, sources: [...new Set(entry.relations.map(r => r.source))].sort(),
         count: count(entry.char, 0), corpus_count: count(entry.char, 1) }));
@@ -342,14 +392,14 @@ const GRAPHEME_FORMS_SHAPE = 1;
 export async function graphemeForms(env: Env, ctx: ExecutionContext, url: URL, value: string, tools: CharacterTools) {
   const named = await characterCard(env, value, tools, ctx), top = named.data.grapheme?.char ?? named.data.char;
   const card = top === named.data.char ? named : await characterCard(env, cp(top), tools, ctx), head = card.data.char;
-  const version = await catalogueVersion(env);
+  const stamps = await catalogueStamps(env), version = catalogueKey(stamps);
   let due = 0;
   const known = await edge(ctx, new Request(`${url.origin}/layers/grapheme-forms?c=${encodeURIComponent(head)}&v=${GRAPHEME_FORMS_SHAPE}`), async () => {
     const members: Json[] = (card.detail.grapheme?.members ?? [{ char: head, code_point: cp(head) }]).filter((m: Json) => !compatibility(m.char)).slice(0, FORMS_MEMBERS);
     const family = new Set<string>(members.map(m => m.char));
     const shards: (object | null)[] = [card.object];
     const read = await Promise.all(members.map(async m => {
-      const [object, ids] = await Promise.all([characterObject(env, cp(m.char), ctx), /^\p{Script=Han}$/u.test(m.char) ? characterIds(env, m.char, ctx, shards) : null]);
+      const [object, ids] = await Promise.all([characterObject(env, cp(m.char), ctx), [...m.char].length === 1 && isHan(m.char) ? characterIds(env, m.char, ctx, shards) : null]);
       return { object, shapes: ids?.shapes ?? [], described: new Set([...ids?.sequences ?? [], ...(ids?.shapes ?? []).map(shape => shape.text)]) };
     }));
     due = answerDue([...shards, ...read.map(each => each.object)]);
@@ -377,7 +427,7 @@ export async function graphemeForms(env: Env, ctx: ExecutionContext, url: URL, v
       variants: list(variants, []), related: list(related, [variants]), derived: list(derived, [variants, related]) };
   }, () => (due - Date.now()) / 1000);
   const forms = await edge(ctx, new Request(`${url.origin}/layers/grapheme-forms/carried?c=${encodeURIComponent(head)}&v=${encodeURIComponent(version)}`),
-    () => carriedForms(env, card, known.variants, claimsKept(env, version)));
+    () => carriedForms(env, card, known.variants, claimsKept(env, claimsKey(stamps))));
   return { ...known, forms };
 }
 
@@ -462,7 +512,7 @@ async function wordsOf(env: Env, ctx: ExecutionContext, origin: string, char: st
     const documents = (entry: WordSpelling) => entry.sources.reduce((n, s) => n + (s.documents ?? 0), 0);
     const items = [...words.values()].sort((a, b) => byCodePoint(a.id, b.id)).map(word => ({ id: word.id, reading: word.reading, class: word.class,
       spellings: [...word.spellings.values()].sort((a, b) => cited(b) - cited(a) || documents(b) - documents(a) || byCodePoint(a.spelling, b.spelling)) }));
-    const all: Record<string, string> = (await siteValue(env, 'word_sources')) || {};
+    const all: Record<string, string> = (await siteValue(env, 'word_sources', Date.now(), version)) || {};
     const used = [...new Set(rows.map(row => row.source))].sort();
     return { items, sources: Object.fromEntries(used.map(source => [source, all[source] ?? source])) };
   });
@@ -1032,7 +1082,7 @@ export async function cards(env: Env, list: 'graphemes' | 'ligatures', q: URLSea
  *  are `/layers/occurrences`, which pages them. */
 export async function characterPage(env: Env, ctx: ExecutionContext, url: URL, value: string, tools: CharacterTools) {
   const card = await characterCard(env, value, tools, ctx), { detail } = card;
-  const version = await catalogueVersion(env), claimed = claimsKept(env, version);
+  const stamps = await catalogueStamps(env), version = catalogueKey(stamps), claimed = claimsKept(env, claimsKey(stamps));
   // Counts are the publication's and the reviews since: a card built after its generation moved and before
   // its pointer did is the last one's.
   const counted = `${(await currentPointer(env)).pub}:${version}`;
@@ -1067,4 +1117,84 @@ export async function citeCharacter(env: Env, ctx: ExecutionContext, url: URL, k
   const headers = { 'content-type': CITE_TYPES[format], 'x-content-type-options': 'nosniff', ...open };
   ctx.waitUntil(caches.default.put(key, new Response(body, { headers: { ...headers, 'cache-control': `public, max-age=${CITE_TTL}` } })));
   return new Response(body, { headers: { ...headers, 'cache-control': 'no-cache' } });
+}
+
+const DESCRIBED_START = '\u2FF0';
+const DESCRIBED_END = '\u3000';
+const DESCRIBED_CHUNK = 200;
+const DESCRIBED_MAX_CHUNKS = 5;
+
+export const describedGraphemesQuery = (after: boolean) => `SELECT g.id,g.text,h.text AS head
+  FROM graphemes g LEFT JOIN graphemes h ON h.id=g.head
+  WHERE g.text${after ? '>' : '>='}? AND g.text<?
+  ORDER BY g.text ASC LIMIT ?`;
+
+export const describedCheckedCountsQuery = () => `SELECT char,count(*) AS n FROM crops
+  WHERE char IN (SELECT value FROM json_each(?)) AND kind<2 AND state=1 AND quiz=1
+  GROUP BY char`;
+
+export type DescribedItem = { ids: string; code_point: string; checked_count: number; grapheme: string | null };
+
+/** Unencoded IDS descriptions in `graphemes` with at least `min_checked` reviewed, non-withheld crops
+ *  (`/layers/described?min_checked=2&limit=50&after=`), paged by IDS text over the `graphemes(text)`
+ *  index and counted from the covering `crop_char` index. */
+export async function describedIds(env: Env, q: URLSearchParams): Promise<{ min_checked: number; items: DescribedItem[]; next: string | null }> {
+  const minChecked = integer(q, 'min_checked', 2, 100);
+  if (minChecked < 1) throw new Problem(422, 'Invalid min_checked.');
+  const limit = integer(q, 'limit', 50, 100);
+  if (limit < 1) throw new Problem(422, 'Invalid limit.');
+  const rawAfter = q.get('after');
+  if (rawAfter !== null && (rawAfter.length > 128 || rawAfter < DESCRIBED_START || rawAfter >= DESCRIBED_END)) {
+    throw new Problem(422, 'Invalid after.');
+  }
+
+  let cursor: string | null = rawAfter;
+  const items: DescribedItem[] = [];
+  let next: string | null = null;
+
+  for (let chunk = 0; chunk < DESCRIBED_MAX_CHUNKS && items.length < limit; chunk++) {
+    const rows = (await env.ATLAS.prepare(describedGraphemesQuery(cursor !== null))
+      .bind(cursor ?? DESCRIBED_START, DESCRIBED_END, DESCRIBED_CHUNK)
+      .all<{ id: number; text: string; head: string | null }>()).results;
+    if (!rows.length) { next = null; break; }
+
+    const valid = rows.filter(row => idsCharacter(row.text));
+    const counts = new Map<number, number>();
+    if (valid.length) {
+      const counted = (await env.ATLAS.prepare(describedCheckedCountsQuery())
+        .bind(JSON.stringify(valid.map(row => row.id)))
+        .all<{ char: number; n: number }>()).results;
+      for (const row of counted) counts.set(row.char, row.n);
+    }
+
+    let filled = false;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const n = counts.get(row.id) ?? 0;
+      if (n >= minChecked) {
+        items.push({
+          ids: row.text,
+          code_point: cp(row.text),
+          checked_count: n,
+          grapheme: row.head && row.head !== row.text ? row.head : null,
+        });
+        if (items.length >= limit) {
+          const hasMore = i + 1 < rows.length || rows.length === DESCRIBED_CHUNK;
+          next = hasMore ? row.text : null;
+          filled = true;
+          break;
+        }
+      }
+    }
+    if (filled) break;
+
+    if (rows.length < DESCRIBED_CHUNK) {
+      next = null;
+      break;
+    }
+    cursor = rows[rows.length - 1].text;
+    next = cursor;
+  }
+
+  return { min_checked: minChecked, items, next };
 }

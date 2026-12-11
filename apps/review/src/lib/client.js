@@ -162,7 +162,7 @@ export function similar(id) {
 }
 export const history = (params = {}, options = {}) =>
   request('/atlas/history?' + new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null)), undefined, options)
-import { cropPixels } from './identity.js'
+import { cropPixels } from './cropPixels.js'
 export { cropPixels }
 export const randomSeed = () => Math.floor(Math.random() * 2147483647)
 /** How many shuffles the collection is dealt in. A listing someone was dealt before is kept at the edge

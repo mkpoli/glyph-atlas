@@ -5,7 +5,7 @@ import { gzipSync } from 'node:zlib';
 import { d1 } from './forms.test';
 import { bundleKey, cropId, publicId } from './atlas3';
 import { currentPointer } from './atlas3Answers';
-import { SHARDS, characterCounts, cursorOf, familyClaims, filedCell, filedClaimsQuery, filedCounts, galleryPage, rangeQuery, tallyQuery,
+import { SHARDS, characterCounts, claimsVersion, cursorOf, familyClaims, filedCell, filedClaimsKept, filedClaimsQuery, filedCounts, galleryPage, rangeQuery, tallyQuery,
   type GalleryQuery } from './atlas3Gallery';
 
 const databases: Database[] = [];
@@ -148,6 +148,64 @@ describe('crops a grapheme claim files', () => {
     const plan = (db.query(`EXPLAIN QUERY PLAN ${filedClaimsQuery()}`).all() as { detail: string }[]).map(r => r.detail).join(' | ');
     expect(plan).toContain('current_claim_object');
     expect(plan).toContain('INTEGER PRIMARY KEY');
+  });
+
+  it('narrows catalogueVersion to claim-affecting stamps and caches settled rows in the isolate with TTL', async () => {
+    expect(claimsVersion('1:2:3:4:5:6:7')).toBe('1:2:3:6:7');
+    expect(claimsVersion('1:2:3:99:88:6:7')).toBe('1:2:3:6:7');
+    expect(claimsVersion('1:2:3:4:5:6:8')).toBe('1:2:3:6:8');
+    expect(claimsVersion('custom-key')).toBe('custom-key');
+
+    const { env } = claimed();
+    let d1Reads = 0;
+    const basePrepare = env.ATLAS.prepare.bind(env.ATLAS);
+    const countedAtlas = {
+      ...env.ATLAS,
+      prepare: (sql: string) => {
+        if (sql.includes("predicate='has_grapheme'")) d1Reads++;
+        return basePrepare(sql);
+      },
+    } as unknown as D1Database;
+    const cachedEnv = { ...env, ATLAS: countedAtlas, CATALOGUE_LAG: '60' } as Env;
+
+    const t0 = 1_700_000_000_000;
+    const a = await filedClaimsKept(cachedEnv, '1:2:3:10:0:6:7', t0);
+    expect(d1Reads).toBe(1);
+    expect(a.length).toBeGreaterThan(0);
+
+    // Subsequent call with only submission/undos changed hits isolate memory (0 D1 reads).
+    const b = await filedClaimsKept(cachedEnv, '1:2:3:99:5:6:7', t0 + 1000);
+    expect(d1Reads).toBe(1);
+    expect(b).toBe(a);
+
+    // Bumping event, ledger, or decision invalidates the isolate cache and re-reads D1.
+    await filedClaimsKept(cachedEnv, '1:2:4:99:5:6:7', t0 + 2000);
+    expect(d1Reads).toBe(2);
+    await filedClaimsKept(cachedEnv, '1:2:4:99:5:7:7', t0 + 3000);
+    expect(d1Reads).toBe(3);
+    await filedClaimsKept(cachedEnv, '1:2:4:99:5:7:8', t0 + 4000);
+    expect(d1Reads).toBe(4);
+
+    // Past the 1h isolate TTL, the cache refreshes.
+    await filedClaimsKept(cachedEnv, '1:2:4:99:5:7:8', t0 + 4000 + 3600_001);
+    expect(d1Reads).toBe(5);
+
+    // A transient D1 failure is not cached: the next call retries cleanly.
+    let failOnce = true;
+    const flakyAtlas = {
+      ...env.ATLAS,
+      prepare: (sql: string) => {
+        if (failOnce && sql.includes("predicate='has_grapheme'")) {
+          failOnce = false;
+          return { all: async () => { throw new Error('transient D1 error'); } };
+        }
+        return basePrepare(sql);
+      },
+    } as unknown as D1Database;
+    const flakyEnv = { ...env, ATLAS: flakyAtlas, CATALOGUE_LAG: '60' } as Env;
+    await expect(filedClaimsKept(flakyEnv, '1:2:3:0:0:6:0', t0)).rejects.toThrow('transient D1 error');
+    const recovered = await filedClaimsKept(flakyEnv, '1:2:3:0:0:6:0', t0 + 100);
+    expect(recovered.length).toBeGreaterThan(0);
   });
 });
 

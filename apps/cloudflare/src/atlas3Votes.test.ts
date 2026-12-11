@@ -62,4 +62,23 @@ describe('model votes', () => {
     expect(restoreVotes(null, null)).toEqual({ visual: { status: 'unavailable', candidates: [] },
       context: { status: 'unavailable', candidates: [], basis: 'transcription' } });
   });
+
+  it('restore same-lineage edition suggestions when present', () => {
+    const withEdition = {
+      ...STORED,
+      edition: { candidates: [['析', 'guangyun-naj', 'abc123', 'bracketed-substitution']] },
+    };
+    const back = restoreVotes(ENGINES, withEdition);
+    expect(back.edition).toEqual({
+      status: 'ready',
+      basis: 'same-lineage',
+      candidates: [{
+        text: '析',
+        source_edition: 'guangyun-naj',
+        source_crop_id: 'abc123',
+        match_kind: 'bracketed-substitution',
+        engine: 'Same-lineage edition',
+      }],
+    });
+  });
 });

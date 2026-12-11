@@ -130,6 +130,8 @@ UNIT_ID_PREFIXES = {
     "ws:": "wikisource",
     "hng:": "hng",
     "hng-kiridashi:": "hng-kiridashi",
+    "daijiten:": "daijiten",
+    "nijl-kokusho:": "nijl-kokusho",
     "gl:": "glossary-headwords",
     "krm:": "hdic-krm",
     "eo:": "nogeoldae-eonhae",
@@ -143,11 +145,13 @@ UNIT_ID_PREFIXES = {
     "gy-naj:": "guangyun-naj",
     "gy-chongxiu:": "guangyun-chongxiu",
     "gy-siku:": "guangyun-siku",
+    "gy-shaoxing:": "guangyun-shaoxing",
     "lk-song:": "longkan-song",
     "lk-goryeo:": "longkan-goryeo",
     "lk-koten:": "longkan-koten",
     "lk-nlk:": "longkan-nlk",
     "lk-shanghai:": "longkan-shanghai",
+    "lk-npm:": "longkan-npm",
     "yp-yuan:": "yupian-yuan",
     "yp-ming:": "yupian-ming",
     "yp-shoryobu:": "yupian-shoryobu",
@@ -156,6 +160,7 @@ UNIT_ID_PREFIXES = {
     "yp-ncl-silijian:": "yupian-ncl-silijian",
     "yp-ncl-jindetang:": "yupian-ncl-jindetang",
     "yp-ncl-yuansha:": "yupian-ncl-yuansha",
+    "yp-quanbu:": "yupian-quanbu",
     "jy-song:": "jiyun-song",
     "lp-zhsy:": "leipian-zhsy",
     "wyjy-yuan:": "wuyin-jiyun-yuan",
@@ -201,6 +206,8 @@ UNIT_ID_PREFIXES = {
     "ph-taihe:": "pianhai-taihe",
     "ph-chenghua:": "pianhai-chenghua",
     "yayu-naj:": "yayu-zilanguan",
+    "daio-ku:": "daio-kokushi-goroku",
+    "hs-gzl:": "hanshu-guzilei",
     "gc:": "gunjin-chokuyu",
 }
 
@@ -221,6 +228,8 @@ ID_FAMILIES = {
     "hilab": "hilab",
     "hng": "hng",
     "hng-kiridashi": "hng-kiridashi",
+    "daijiten": "daijiten",
+    "nijl-kokusho": "nijl-kokusho",
     "glossary-headwords": "glossary-headwords",
     "hdic-krm": "hdic-krm",
     "hdic-ktb": "hdic-ktb",
@@ -232,11 +241,13 @@ ID_FAMILIES = {
     "guangyun-naj": "guangyun-naj",
     "guangyun-chongxiu": "guangyun-chongxiu",
     "guangyun-siku": "guangyun-siku",
+    "guangyun-shaoxing": "guangyun-shaoxing",
     "longkan-song": "longkan-song",
     "longkan-goryeo": "longkan-goryeo",
     "longkan-koten": "longkan-koten",
     "longkan-nlk": "longkan-nlk",
     "longkan-shanghai": "longkan-shanghai",
+    "longkan-npm": "longkan-npm",
     "yupian-yuan": "yupian-yuan",
     "yupian-ming": "yupian-ming",
     "yupian-shoryobu": "yupian-shoryobu",
@@ -245,6 +256,7 @@ ID_FAMILIES = {
     "yupian-ncl-silijian": "yupian-ncl-silijian",
     "yupian-ncl-jindetang": "yupian-ncl-jindetang",
     "yupian-ncl-yuansha": "yupian-ncl-yuansha",
+    "yupian-quanbu": "yupian-quanbu",
     "jiyun-song": "jiyun-song",
     "leipian-zhsy": "leipian-zhsy",
     "wuyin-jiyun-yuan": "wuyin-jiyun-yuan",
@@ -290,6 +302,8 @@ ID_FAMILIES = {
     "pianhai-taihe": "pianhai-taihe",
     "pianhai-chenghua": "pianhai-chenghua",
     "yayu-zilanguan": "yayu-zilanguan",
+    "daio-kokushi-goroku": "daio-kokushi-goroku",
+    "hanshu-guzilei": "hanshu-guzilei",
     "gunjin-chokuyu": "gunjin-chokuyu",
     "codh-tensho": "codh-tensho",
     "nogeoldae-eonhae": "nogeoldae-eonhae",
@@ -340,6 +354,14 @@ KNOWN: tuple[dict[str, Any], ...] = (
     {
         "name": "hng-kiridashi",
         "note": "HNG 切り出しデータ: 10.3k character boxes on Gallica pages of Pelliot chinois 2334 and 2195.",
+    },
+    {
+        "name": "daijiten",
+        "note": "上田万年等編『大字典』（啓成社、1917年）headword glyphs: 14.9k character crops from HNG daijiten-data.",
+    },
+    {
+        "name": "nijl-kokusho",
+        "note": "NIJL「日本古典籍体現系オープンデータセット」: NDL古典籍OCR v3 line boxes and Kokusho IIIF page URIs.",
     },
     {
         "name": "glossary-headwords",
@@ -398,6 +420,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
                 "廣韻 tables (scripts/cut_stream_headwords.py, keep-all-cuts).",
     },
     {
+        "name": "guangyun-shaoxing",
+        "note": "大宋重修廣韻（宋紹興年間 1131–1162 刻本，存卷一、二、四，中國國家圖書館藏 11277）headwords aligned against nk2028's "
+                "廣韻 tables (scripts/cut_stream_headwords.py, keep-all-cuts).",
+    },
+    {
         "name": "longkan-nlk",
         "note": "新修龍龕手鑑（朝鮮刻本，三冊，韓國國立中央圖書館藏 CNTS-00047969657）headwords aligned against qingque-data's 龍龕手鏡 table "
                 "(scripts/cut_table_headwords.py).",
@@ -406,6 +433,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "name": "longkan-shanghai",
         "note": "龍龕手鑑（四卷彩繪舊抄本，上海圖書館藏 Shanghai_龍龕手鑑四卷）headwords aligned against qingque-data's 龍龕手鏡 table "
                 "(scripts/cut_table_headwords.py).",
+    },
+    {
+        "name": "longkan-npm",
+        "note": "龍龕手鑑（宋高宗時 1127–1162 浙江刻本，六冊，國立故宮博物院藏 故善001281–001286）headwords aligned against qingque-data's "
+                "龍龕手鏡 table (scripts/cut_stream_headwords.py --reader longkan, keep-all-cuts).",
     },
     {
         "name": "leipian-naj",
@@ -456,6 +488,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "name": "yupian-ncl-yuansha",
         "note": "大廣益會玉篇（明宣德十年 1435 圓沙書院覆元泰定二年刊本，三十卷八冊，國家圖書館（臺北）藏 110.2 00969）headwords aligned against HDIC's "
                 "Songben Yupian table (scripts/cut_stream_headwords.py --reader syp, keep-all-cuts).",
+    },
+    {
+        "name": "yupian-quanbu",
+        "note": "新刊全補切義大字玉篇廣韻（明刊本，三十卷首一卷四冊，書號 よ1128）headwords aligned against the Yuansha-order Yupian TSV "
+                "(scripts/cut_stream_headwords.py --reader yuansha-yupian, keep-all-cuts).",
     },
     {
         "name": "jiyun-song",
@@ -626,6 +663,18 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "name": "yayu-zilanguan",
         "note": "雅余八卷（明萬曆二十五年 1597 滋蘭館刊本，國立公文書館內閣文庫藏 子135-0005）character crops from Kandian Guji OCR "
                 "aligned onto NAJ IIIF scans (glyph_atlas.importers.kandian).",
+    },
+    {
+        "name": "daio-kokushi-goroku",
+        "note": "（圓通）大應國師語錄（應安五年 1372 西京龍翔禪寺刊五山版，京都大學附屬圖書館谷村文庫藏 RB00010892）character crops "
+                "from Hellohistory/Shadowscript (CC-BY-4.0, Kandian Guji API) aligned onto Kyoto University IIIF scans "
+                "(glyph_atlas.importers.shadowscript).",
+    },
+    {
+        "name": "hanshu-guzilei",
+        "note": "漢書古字類一卷（清光緒二十一年 1895 寶樹堂遺書刊本，中國社會科學院圖書館藏，Wikimedia Commons NCPSSD-70042200）character crops "
+                "from Hellohistory/Shadowscript (CC-BY-4.0, Kandian Guji API) matched 1:1 to 300 DPI Commons PDF pages "
+                "(glyph_atlas.importers.shadowscript).",
     },
     {
         "name": "gunjin-chokuyu",

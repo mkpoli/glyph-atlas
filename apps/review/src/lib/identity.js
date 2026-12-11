@@ -129,14 +129,7 @@ export function readAs(item) {
   return filed === own || value.char === (item.written_character ?? item.label) ? null : value
 }
 
-/** The pixel token a crop is checked against: a corpus glyph by its source revision, a crop by
- *  its page hash (and with `withImage`, its crop image when no hash was published). */
-export function cropPixels(item, { withImage = false } = {}) {
-  if (!item) return {}
-  if (item.origin === 'corpus') return item.source_revision !== undefined ? { source_revision: item.source_revision } : {}
-  if (item.image_sha256 !== undefined) return { image_sha256: item.image_sha256 }
-  return withImage && item.image !== undefined ? { image: item.image } : {}
-}
+export { cropPixels } from './cropPixels.js'
 
 const isSingleChar = text => [...graphemes.segment(String(text ?? ''))].length === 1
 
@@ -153,6 +146,48 @@ export function graphemeSuggestions({ result = null, contextResult = null, label
     if (!text || !isSingleChar(text) || skip.has(text) || seen.has(text)) continue
     seen.add(text)
     out.push({ text, script: cand.script ?? '' })
+  }
+  return out
+}
+
+const codePointKey = text => [...(text ?? '')].map(c => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' ')
+
+/**
+ * Collapse inline grapheme suggestion candidates so two variants of the same grapheme (e.g. 総 and 總)
+ * never appear side by side, and exclude any grapheme already shown in `chips`.
+ */
+export function dedupeGraphemeSuggestions(suggestions, { chips = [], written = '', resolved = {}, knownHead = char => char } = {}) {
+  const seen = new Set()
+  for (const chip of chips) {
+    if (chip?.code_point) seen.add(chip.code_point)
+    if (chip?.char) seen.add(codePointKey(knownHead(chip.char)))
+  }
+  const out = []
+  for (const cand of suggestions ?? []) {
+    const text = cand?.text
+    if (!text || text === written) continue
+    const head = resolved[text]
+    const headChar = head?.char ?? knownHead(text)
+    const key = head?.code_point ?? codePointKey(headChar)
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    out.push({ text, script: cand.script ?? '', headChar, code_point: key })
+  }
+  return out
+}
+
+/**
+ * Deduplicate character search candidates to one representative row per grapheme, preserving
+ * first-seen order so variants of one grapheme (e.g. 総 and 總) never appear as separate choices.
+ */
+export function dedupeGraphemeItems(items) {
+  const seen = new Set()
+  const out = []
+  for (const item of items ?? []) {
+    const key = item?.grapheme?.code_point ?? item?.code_point
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    out.push(item)
   }
   return out
 }

@@ -97,10 +97,15 @@ class Source(BaseModel):
     version: str | None = None
     doi: str | None = None
     released: date | None = None
-    hosted_pages: list[str] = Field(
+    host_pages: bool = Field(
+        default=True,
+        description="whether the site may host whole-page photographs of this source's non-IIIF documents "
+        "(docs/licensing.md, Hosted page photographs); set false to opt out the entire source",
+    )
+    unhosted_pages: list[str] = Field(
         default_factory=list,
-        description="ids of this source's documents whose page images the site serves from its own copy, "
-        "because no IIIF service serves them (docs/licensing.md, Hosted page photographs)",
+        description="ids of this source's documents opted out of hosted whole-page photographs "
+        "(docs/licensing.md, Hosted page photographs)",
     )
 
 

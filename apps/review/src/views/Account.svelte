@@ -183,7 +183,10 @@
       <div class="account-card account-standing">
         <div class="account-card-head">
           <h2>{t('account.standing.title')}</h2>
-          <a class="quiet-link" href={localize('/ranking')}>{t('ranking.strip.all')} ↗</a>
+          <span class="standing-links">
+            <a class="quiet-link" href={localize('/history') + '?user=' + encodeURIComponent(user.id)}>{t('nav.history')} ↗</a>
+            <a class="quiet-link" href={localize('/ranking')}>{t('ranking.strip.all')} ↗</a>
+          </span>
         </div>
         <div class="standing-summary">
           <span class="standing-place">{standing.place ? `#${number(standing.place)}` : '—'}</span>
@@ -191,11 +194,12 @@
           {#if standing.hidden}<span class="standing-hidden">{t('ranking.me.hidden')}</span>{/if}
         </div>
         <dl class="standing-breakdown">
-          {#if standing.reviews > 0}<div><dt>{t('ranking.kind.reviews')}</dt><dd>{number(standing.reviews)}</dd></div>{/if}
-          {#if standing.written_forms > 0}<div><dt>{t('ranking.kind.written_forms')}</dt><dd>{number(standing.written_forms)}</dd></div>{/if}
-          {#if standing.form_decisions > 0}<div><dt>{t('ranking.kind.form_decisions')}</dt><dd>{number(standing.form_decisions)}</dd></div>{/if}
-          {#if standing.claims > 0}<div><dt>{t('ranking.kind.claims')}</dt><dd>{number(standing.claims)}</dd></div>{/if}
-          {#if standing.rulings > 0}<div><dt>{t('ranking.kind.rulings')}</dt><dd>{number(standing.rulings)}</dd></div>{/if}
+          {#if standing.reviews > 0}<div><dt>{t('ranking.kind.reviews')}</dt><dd><a class="standing-breakdown-link" href={localize('/history') + '?user=' + encodeURIComponent(user.id)}>{number(standing.reviews)}</a></dd></div>{/if}
+          {#if standing.written_forms > 0}<div><dt>{t('ranking.kind.written_forms')}</dt><dd><a class="standing-breakdown-link" href={localize('/history') + '?user=' + encodeURIComponent(user.id) + '&kind=written_forms'}>{number(standing.written_forms)}</a></dd></div>{/if}
+          {#if standing.form_decisions > 0}<div><dt>{t('ranking.kind.form_decisions')}</dt><dd><a class="standing-breakdown-link" href={localize('/history') + '?user=' + encodeURIComponent(user.id) + '&kind=form_decisions'}>{number(standing.form_decisions)}</a></dd></div>{/if}
+          {#if standing.claims > 0}<div><dt>{t('ranking.kind.claims')}</dt><dd><a class="standing-breakdown-link" href={localize('/history') + '?user=' + encodeURIComponent(user.id) + '&kind=claims'}>{number(standing.claims)}</a></dd></div>{/if}
+          {#if standing.rulings > 0}<div><dt>{t('ranking.kind.rulings')}</dt><dd><a class="standing-breakdown-link" href={localize('/history') + '?user=' + encodeURIComponent(user.id) + '&kind=rulings'}>{number(standing.rulings)}</a></dd></div>{/if}
+          {#if standing.documents > 0}<div><dt>{t('ranking.kind.documents')}</dt><dd><a class="standing-breakdown-link" href={localize('/history') + '?user=' + encodeURIComponent(user.id) + '&kind=documents'}>{number(standing.documents)}</a></dd></div>{/if}
         </dl>
       </div>
     {/if}
@@ -370,6 +374,9 @@
   .account-guest { max-width: 440px; width: 100%; margin: 20px auto; padding: 34px 32px 26px; }
   .account-card h2 { font-size: 15px; font-weight: 600; }
   .account-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .standing-links { display: inline-flex; align-items: center; gap: 14px; }
+  .standing-breakdown-link { color: inherit; text-decoration: none; }
+  .standing-breakdown-link:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
   .account-card-head button { font-size: 12px; padding: 8px 12px; }
   .account-hint { font-size: 12px; line-height: 1.5; color: var(--muted); margin: 6px 0 14px; }
   .account-row-form { display: flex; gap: 8px; }

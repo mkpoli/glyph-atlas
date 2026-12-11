@@ -2,7 +2,7 @@
 // reviews since, and pages of crops read from index ranges in the order they show.
 import { cropOf, publicId } from './atlas3';
 import { answer, currentPointer } from './atlas3Answers';
-import { catalogueVersion } from './atlas3Stamps';
+import { claimsStampVersion } from './atlas3Stamps';
 import { keyHeads } from './ledger';
 
 type Json = any;
@@ -95,21 +95,48 @@ export type FiledAt = Filed & { head: string };
  *  files elsewhere (`away`), and the crops from outside it a claim files here (`here`). A claim files
  *  its crop under the family its grapheme heads now, or is filed under since a publication moved it. */
 export async function familyClaims(env: Env, grapheme: string, members: number[]): Promise<{ away: Filed[]; here: Filed[] }> {
-  return claimsAt(await filedClaimsKept(env, await catalogueVersion(env)), grapheme, members);
+  return claimsAt(await filedClaimsKept(env, await claimsStampVersion(env)), grapheme, members);
 }
 export function claimsAt<T extends FiledAt>(rows: T[], grapheme: string, members: number[]): { away: T[]; here: T[] } {
   const own = new Set(members);
   const inFamily = (r: Filed) => r.char !== null ? own.has(r.char) : r.family !== null && own.has(r.family);
   return { away: rows.filter(r => r.head !== grapheme && inFamily(r)), here: rows.filter(r => r.head === grapheme && !inFamily(r)) };
 }
-/** The crops grapheme claims file (`filedClaims`) as of a catalogue version, which every claim, review and
- *  publication moves: the edge keeps each version's, so the cards, galleries and counts of a version read
- *  them from D1 once per location. */
-export async function filedClaimsKept(env: Env, version: string): Promise<FiledAt[]> {
-  const edge = new Request(`https://glyphatlas.org/_claims/${encodeURIComponent(version)}`);
+/** Narrow a 7-part `catalogueKey` (`gen:import:event:submission:undos:ledger:decision`) to the stamps
+ *  that can change `filedClaims` (`gen:import:event:ledger:decision`), leaving other keys untouched. */
+export function claimsVersion(version: string): string {
+  const parts = version.split(':');
+  return parts.length === 7 ? `${parts[0]}:${parts[1]}:${parts[2]}:${parts[5]}:${parts[6]}` : version;
+}
+const CLAIMS_TTL_MS = 3600_000;
+let claimsSeq = 0;
+// Keep only settled values (never in-flight promises, which belong to their request in workerd).
+const claimsMemory = new WeakMap<D1Database, { key: string; rows: FiledAt[]; seq: number; until: number }>();
+/** The crops grapheme claims file (`filedClaims`) as of a catalogue version, narrowed to the stamps
+ *  that can change them (`claimsVersion`): kept in the isolate when `CATALOGUE_LAG > 0` (up to an
+ *  hour, matching the edge TTL) and backed by the edge cache. */
+export async function filedClaimsKept(env: Env, version: string, now = Date.now()): Promise<FiledAt[]> {
+  const key = claimsVersion(version);
+  const keepInIsolate = Number(env.CATALOGUE_LAG) > 0;
+  if (keepInIsolate) {
+    const mem = claimsMemory.get(env.ATLAS);
+    if (mem && mem.key === key && mem.until > now) return mem.rows;
+  }
+
+  const seq = ++claimsSeq;
+  const edge = new Request(`https://glyphatlas.org/_claims/${encodeURIComponent(key)}`);
+  const remember = (rows: FiledAt[]) => {
+    if (keepInIsolate && seq > (claimsMemory.get(env.ATLAS)?.seq ?? 0)) {
+      claimsMemory.set(env.ATLAS, { key, rows, seq, until: now + CLAIMS_TTL_MS });
+    }
+  };
   const kept = await caches.default.match(edge).then(hit => hit ? hit.json() as Promise<FiledAt[]> : null).catch(() => null);
-  if (kept) return kept;
+  if (kept) {
+    remember(kept);
+    return kept;
+  }
   const rows = await filedClaims(env);
+  remember(rows);
   await caches.default.put(edge, Response.json(rows, { headers: { 'cache-control': 'public, max-age=3600' } })).catch(() => {});
   return rows;
 }

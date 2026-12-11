@@ -35,7 +35,7 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import Response
 from PIL import Image
 
-from .. import page_sources
+from .. import page_sources, style as glyph_style
 from ..production import production_info
 from ..schema import Document, Page, ReviewState, Unit
 from .atlas import written_identity
@@ -138,12 +138,16 @@ def router(store: Store) -> APIRouter:
         return next((page for page in pages if cover_url(page)), None)
 
     def book_item(document: Document, pages: list[Page], counts: dict[str, int]) -> dict[str, Any]:
+        doc_style = glyph_style.document_style(document)
+        book_style = None if doc_style in (None, glyph_style.UNASSESSED) else doc_style
         return {
             "id": document.id,
             "title": document.title,
             "shelfmark": document.shelfmark,
             "genre": document.genre,
             **production_info(document),
+            "style": book_style,
+            "styles": [book_style] if book_style else [],
             **credit_of(document),
             "dating": dating_of(document),
             "cover_url": cover_url(covering_page(pages)),

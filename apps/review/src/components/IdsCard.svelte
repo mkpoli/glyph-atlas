@@ -9,12 +9,16 @@
   import ScriptText from './ScriptText.svelte'
   import { normaliseParts } from '../../../cloudflare/src/customParts.ts'
   import { OP_NAMES, isNode, write } from '../lib/ids.js'
-  import { unencoded } from '../lib/decompose.js'
+  import { decomposable, lookupChar, unencoded, variants } from '../lib/decompose.js'
+  import { ids as readIds } from '../lib/layers.js'
   import { boxLayout, boxSize, height, readSequence, tint } from '../lib/idsView.js'
   import { placeBeside } from '../lib/popoverPlace.js'
   import { t } from '../lib/i18n.svelte.js'
+  const fallbackCache = new Map()
   let { text = '', char = '', script = '', lang = '', meta = '', side = false, oncompose = null, trigger, stay, leave, hide } = $props()
-  const shown = $derived(text ? (/[{&#]/.test(text) ? normaliseParts(text) : text) : '')
+  let fallbackText = $state('')
+  const rawText = $derived(text || fallbackText)
+  const shown = $derived(rawText ? (/[{&#]/.test(rawText) ? normaliseParts(rawText) : rawText) : '')
   const tree = $derived(shown ? readSequence(shown) : null)
   const size = $derived(tree ? boxSize(tree) : null)
   // A part's side in pixels: smaller the more parts stand beside or over each other.
@@ -52,6 +56,21 @@
       }
     }
   }
+  $effect(() => {
+    if (text || !char || !decomposable(char)) { fallbackText = ''; return }
+    const key = lookupChar(char)
+    if (fallbackCache.has(key)) { fallbackText = fallbackCache.get(key); return }
+    let cancelled = false
+    readIds(key).then(found => {
+      const first = variants(found)[0]?.text ?? ''
+      fallbackCache.set(key, first)
+      if (!cancelled) {
+        fallbackText = first
+        queueMicrotask(() => { if (!cancelled && root?.matches(':popover-open')) place() })
+      }
+    }).catch(() => {})
+    return () => { cancelled = true }
+  })
   onMount(() => {
     root.showPopover()
     place()

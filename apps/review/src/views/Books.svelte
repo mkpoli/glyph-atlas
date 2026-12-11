@@ -2,13 +2,29 @@
   import { onMount, untrack } from 'svelte'
   import { replaceState } from '$app/navigation'
   import { page } from '$app/state'
+  import BookFilterBar from '../components/BookFilterBar.svelte'
   import DateMark from '../components/DateMark.svelte'
   import ProductionBadge from '../components/ProductionBadge.svelte'
   import SourceCredit from '../components/SourceCredit.svelte'
   import { number } from '../lib/client.js'
   import { bookList, bookExportUrl, bookExportable } from '../lib/pages.js'
   import { downloadBookImagesZip } from '../lib/bookZip.js'
-  import { bookMatchesQuery, groupGenreHierarchy, roadmapWorkAnchor } from '../lib/bookHierarchy.js'
+  import {
+    BOOK_PRODUCTIONS,
+    BOOK_STYLES,
+    bookCentury,
+    bookHasPages,
+    bookProduction,
+    bookStyles,
+    countBookFacets,
+    filterBookItems,
+    parsePeriodParam,
+    parseProductionParam,
+    parseStyleParam,
+    serializeBookParams,
+    sortPeriodKeys,
+  } from '../lib/bookFilters.js'
+  import { groupGenreHierarchy, roadmapWorkAnchor } from '../lib/bookHierarchy.js'
   import { t, locale, localize } from '../lib/i18n.svelte.js'
   const genreLabel = key => key === 'other' ? t('books.genre.other') : t(`roadmap.stage.${key}`)
   const itemHref = item => item.has_pages === false
@@ -26,7 +42,23 @@
   const first = untrack(() => initial)
   let find = $state(untrack(() => initialQuery)), books = $state(first?.books ?? []), total = $state(first?.total ?? 0), loading = $state(!first), error = $state('')
   let activeGenre = $state(''), order = $state('count'), reversed = $state(false)
-  let collapsedGenres = $state(new Set()), corpusLimits = $state({})
+  let activeStyles = $state([]), activeProductions = $state([]), activePeriods = $state([]), pagesOnly = $state(false)
+  let collapsedGenres = $state(new Set()), openBooks = $state(new Set()), toggledCorpora = $state(new Map()), corpusLimits = $state({})
+  const toggleBook = (key, isOpen) => {
+    if (query || openBooks.has(key) === isOpen) return
+    const next = new Set(openBooks)
+    if (isOpen) next.add(key); else next.delete(key)
+    openBooks = next
+  }
+  const corpusOpen = (corpus, solo) => Boolean(query)
+    || (hasAdvancedFilter && matchedBookCount <= CORPUS_BATCH)
+    || (toggledCorpora.has(corpus.key) ? toggledCorpora.get(corpus.key) : (solo && corpus.books.length <= CORPUS_BATCH))
+  const toggleCorpus = (corpus, solo, isOpen) => {
+    if (query || (hasAdvancedFilter && matchedBookCount <= CORPUS_BATCH) || corpusOpen(corpus, solo) === isOpen) return
+    const next = new Map(toggledCorpora)
+    next.set(corpus.key, isOpen)
+    toggledCorpora = next
+  }
   let answered = 0, closed = false, timer
   let atlasExport = $state(null)
 
@@ -72,13 +104,57 @@
 
   const titles = $derived(new Intl.Collator(locale(), { numeric: true }))
   const query = $derived(find.trim())
-  const filteredBooks = $derived(query ? books.filter(b => bookMatchesQuery(b, query)) : books)
+  const hasAdvancedFilter = $derived(activeStyles.length > 0 || activeProductions.length > 0 || activePeriods.length > 0 || pagesOnly)
+  const hasAnyFilter = $derived(Boolean(query) || hasAdvancedFilter)
+  const filteredBooks = $derived(filterBookItems(books, {
+    query,
+    styles: activeStyles,
+    productions: activeProductions,
+    periods: activePeriods,
+    pagesOnly,
+  }))
   const sortBooks = $derived((a, b) => (reversed ? -1 : 1) * (order === 'title' ? titles.compare(a.title, b.title) : b.boxCount - a.boxCount)
     || titles.compare(a.title, b.title) || a.key.localeCompare(b.key))
   const allGenres = $derived(groupGenreHierarchy(filteredBooks, { countOf: b => b.box_count ?? 0, sortBooks }))
-  const effectiveGenre = $derived(activeGenre && allGenres.some(g => g.key === activeGenre) ? activeGenre : '')
+  const catalogueGenreKeys = $derived(new Set(groupGenreHierarchy(books, { countOf: b => b.box_count ?? 0 }).map(g => g.key)))
+  const effectiveGenre = $derived(activeGenre && catalogueGenreKeys.has(activeGenre) ? activeGenre : '')
+  const genreChips = $derived(effectiveGenre && !allGenres.some(g => g.key === effectiveGenre)
+    ? [...allGenres, { key: effectiveGenre, bookCount: 0 }]
+    : allGenres)
   const genres = $derived(effectiveGenre ? allGenres.filter(g => g.key === effectiveGenre) : allGenres)
-  const matchedBookCount = $derived(allGenres.reduce((sum, g) => sum + g.bookCount, 0))
+  const matchedBookCount = $derived(genres.reduce((sum, g) => sum + g.bookCount, 0))
+  const allGenresBookCount = $derived(allGenres.reduce((sum, g) => sum + g.bookCount, 0))
+
+  const catalogueMeta = $derived.by(() => {
+    const styles = new Set()
+    const productions = new Set()
+    const periods = new Set()
+    let withPages = false, withoutPages = false
+    for (const item of books) {
+      const own = bookStyles(item)
+      if (own.length) for (const s of own) styles.add(s)
+      else styles.add('unassessed')
+      productions.add(bookProduction(item))
+      periods.add(bookCentury(item))
+      if (bookHasPages(item)) withPages = true
+      else withoutPages = true
+    }
+    return { styles, productions, periods, hasPageToggle: withPages && withoutPages }
+  })
+  const availableStyles = $derived.by(() => {
+    const list = BOOK_STYLES.filter(s => catalogueMeta.styles.has(s) || activeStyles.includes(s))
+    return list.length > 1 || activeStyles.length > 0 ? list : []
+  })
+  const availableProductions = $derived(BOOK_PRODUCTIONS.filter(p => catalogueMeta.productions.has(p) || activeProductions.includes(p)))
+  const availablePeriods = $derived(sortPeriodKeys(new Set([...catalogueMeta.periods, ...activePeriods])))
+  const facets = $derived(countBookFacets(books, {
+    query,
+    genre: effectiveGenre,
+    styles: activeStyles,
+    productions: activeProductions,
+    periods: activePeriods,
+    pagesOnly,
+  }))
 
   function toggleGenre(key, isOpen) {
     if (query) return
@@ -106,11 +182,14 @@
     }
     return ''
   }
-  // The query & genre the address holds. A search writes `q` as the reader types, and a link from
-  // `/roadmap` or Back brings `q` or `genre` in.
+  // The query, genre and advanced filters the address holds.
   const asked = $derived(page.url.searchParams.get('q')?.trim() ?? '')
   const askedGenre = $derived(page.url.searchParams.get('genre')?.trim() ?? '')
-  let seen = null, seenGenre = null
+  const askedStyle = $derived(page.url.searchParams.get('style') ?? '')
+  const askedProduction = $derived(page.url.searchParams.get('production') ?? '')
+  const askedPeriod = $derived(page.url.searchParams.get('period') ?? '')
+  const askedPages = $derived(page.url.searchParams.get('pages') === '1')
+  let seen = null, seenGenre = null, seenStyle = null, seenProduction = null, seenPeriod = null, seenPages = null
   $effect(() => {
     const wanted = asked
     if (seen !== null && wanted !== seen && wanted !== find.trim()) find = wanted
@@ -121,13 +200,62 @@
     if (wantedGenre !== seenGenre) activeGenre = wantedGenre
     seenGenre = wantedGenre
   })
+  $effect(() => {
+    if (askedStyle !== seenStyle) activeStyles = parseStyleParam(askedStyle)
+    seenStyle = askedStyle
+  })
+  $effect(() => {
+    if (askedProduction !== seenProduction) activeProductions = parseProductionParam(askedProduction)
+    seenProduction = askedProduction
+  })
+  $effect(() => {
+    if (askedPeriod !== seenPeriod) activePeriods = parsePeriodParam(askedPeriod)
+    seenPeriod = askedPeriod
+  })
+  $effect(() => {
+    if (askedPages !== seenPages) pagesOnly = askedPages
+    seenPages = askedPages
+  })
 
-  const address = (q, g = activeGenre) => {
-    const params = new URLSearchParams()
-    if (q) params.set('q', q)
-    if (g) params.set('genre', g)
+  const address = (overrides = {}) => {
+    const params = serializeBookParams({
+      q: overrides.q !== undefined ? overrides.q : find.trim(),
+      genre: overrides.genre !== undefined ? overrides.genre : activeGenre,
+      styles: overrides.styles !== undefined ? overrides.styles : activeStyles,
+      productions: overrides.productions !== undefined ? overrides.productions : activeProductions,
+      periods: overrides.periods !== undefined ? overrides.periods : activePeriods,
+      pagesOnly: overrides.pagesOnly !== undefined ? overrides.pagesOnly : pagesOnly,
+    })
     const qs = params.toString()
     return localize('/books') + (qs ? '?' + qs : '')
+  }
+
+  function syncAddress(overrides = {}) {
+    replaceState(address(overrides), page.state)
+  }
+
+  function setStyles(next) {
+    activeStyles = next
+    syncAddress({ styles: next })
+  }
+  function setProductions(next) {
+    activeProductions = next
+    syncAddress({ productions: next })
+  }
+  function setPeriods(next) {
+    activePeriods = next
+    syncAddress({ periods: next })
+  }
+  function setPagesOnly(next) {
+    pagesOnly = next
+    syncAddress({ pagesOnly: next })
+  }
+  function resetFilters() {
+    activeStyles = []
+    activeProductions = []
+    activePeriods = []
+    pagesOnly = false
+    syncAddress({ styles: [], productions: [], periods: [], pagesOnly: false })
   }
 
   async function load({ append = false } = {}) {
@@ -146,7 +274,7 @@
   function onSearchInput() {
     clearTimeout(timer)
     timer = setTimeout(() => {
-      replaceState(address(find.trim()), page.state)
+      syncAddress({ q: find.trim() })
     }, 250)
   }
 
@@ -190,13 +318,13 @@
            aria-label={t('books.findAria')} autocomplete="off" />
     {#if !loading && !error && books.length}
       <div class="books-controls">
-        {#if allGenres.length > 1}
+        {#if genreChips.length > 1 || effectiveGenre}
           <div class="genre-chips" role="group" aria-label={t('books.heading')}>
-            <button class="genre-chip" aria-pressed={!effectiveGenre} onclick={() => { activeGenre = ''; replaceState(address(find.trim(), ''), page.state) }}>
-              {t('explore.works.all')}<span>{matchedBookCount}</span>
+            <button class="genre-chip" aria-pressed={!effectiveGenre} onclick={() => { activeGenre = ''; syncAddress({ genre: '' }) }}>
+              {t('explore.works.all')}<span>{allGenresBookCount}</span>
             </button>
-            {#each allGenres as g (g.key)}
-              <button class="genre-chip" aria-pressed={effectiveGenre === g.key} onclick={() => { const next = effectiveGenre === g.key ? '' : g.key; activeGenre = next; replaceState(address(find.trim(), next), page.state) }}>
+            {#each genreChips as g (g.key)}
+              <button class="genre-chip" aria-pressed={effectiveGenre === g.key} onclick={() => { const next = effectiveGenre === g.key ? '' : g.key; activeGenre = next; syncAddress({ genre: next }) }}>
                 {genreLabel(g.key)}<span>{g.bookCount}</span>
               </button>
             {/each}
@@ -213,22 +341,47 @@
           </div>
         </div>
       </div>
+      <BookFilterBar
+        {availableStyles}
+        {availableProductions}
+        {availablePeriods}
+        hasPageToggle={catalogueMeta.hasPageToggle}
+        styleCounts={facets.styleCounts}
+        productionCounts={facets.productionCounts}
+        periodCounts={facets.periodCounts}
+        styles={activeStyles}
+        productions={activeProductions}
+        periods={activePeriods}
+        {pagesOnly}
+        hasActive={hasAdvancedFilter}
+        onstyles={setStyles}
+        onproductions={setProductions}
+        onperiods={setPeriods}
+        onpages={setPagesOnly}
+        onreset={resetFilters}
+      />
     {/if}
   </header>
   {#if error}<div class="error-message" role="alert">{error}<button onclick={() => load()}>{t('common.retry')}</button></div>{/if}
   {#if loading && !books.length}<p class="find-count" role="status">{t('books.loading')}</p>
-  {:else if !filteredBooks.length && !error && query}<div class="empty"><span class="empty-mark">∅</span><h2>{t('books.none', { query })}</h2></div>
+  {:else if !genres.length && !error && (hasAnyFilter || Boolean(effectiveGenre))}
+    <div class="empty">
+      <span class="empty-mark">∅</span>
+      <h2>{query && !hasAdvancedFilter && !effectiveGenre ? t('books.none', { query }) : t('books.filter.none')}</h2>
+      {#if hasAdvancedFilter}<button type="button" class="empty-reset" onclick={resetFilters}>{t('common.reset')}</button>{/if}
+    </div>
   {:else if !books.length && !error}<div class="empty"><span class="empty-mark">∅</span><h2>{t('books.empty')}</h2></div>
   {:else}
     {#snippet volumeCard(vol)}
       {@const item = vol.item}
+      {@const itemStyles = bookStyles(item)}
       <li class="book-card volume-card" class:no-cover={!item.cover_url}>
         {#if item.cover_url}<span class="book-cover volume-cover" role="presentation">
           <img src={item.cover_url} alt="" loading="lazy" decoding="async" />
         </span>{/if}
         <div class="book-text">
           <a class="book-title" href={itemHref(item)} title={item.title || item.id} lang="ja">{vol.label}</a>
-          <span class="book-meta">{#if item.shelfmark}<span class="book-shelfmark">{item.shelfmark}</span>{/if}{#if item.production}<ProductionBadge {item} />{/if}{#if Object.keys(item.dating ?? {}).length}<DateMark {item} />{/if}
+          <span class="book-meta">{#if item.shelfmark}<span class="book-shelfmark">{item.shelfmark}</span>{/if}{#if itemStyles.length}<span class="style-badge">{itemStyles.map(s => t(`style.kind.${s}`)).join(' · ')}</span>{/if}{#if item.production}<ProductionBadge {item} />{/if}{#if Object.keys(item.dating ?? {}).length}<DateMark {item} />{/if}
             <span class="book-counts">{#if item.page_count > 0}{t('books.pages', { count: item.page_count })}{' · '}{/if}{t('pages.boxes.count', { count: item.box_count })}</span>{#if bookExportable(item)}<span class="book-export"><a class="export-pill" href={bookExportUrl(item.id, 'tsv')} download rel="nofollow" title={t('books.export.tsv')} aria-label={t('books.export.tsv')}>TSV</a><a class="export-pill" href={bookExportUrl(item.id, 'json')} download rel="nofollow" title={t('books.export.json')} aria-label={t('books.export.json')}>JSON</a><button type="button" class="export-pill" class:busy={activeZip?.id === item.id && !activeZip.error} onclick={() => toggleZip(item.id)} title={activeZip?.id === item.id && !activeZip.error ? t('books.export.cancel') : t('books.export.zip')} aria-label={activeZip?.id === item.id && !activeZip.error ? t('books.export.cancel') : t('books.export.zip')}>{activeZip?.id === item.id && !activeZip.error ? (activeZip.total ? `${number(activeZip.done)}/${number(activeZip.total)} ×` : '… ×') : 'ZIP'}</button>{#if activeZip?.id === item.id && activeZip.error}<span class="export-error" role="alert">{activeZip.error}</span>{/if}</span>{/if}</span>
           {#if item.holder || item.licence}<SourceCredit {item} />{/if}
         </div>
@@ -238,6 +391,7 @@
     {#snippet bookItem(group, inCorpus = false)}
       {#if group.standalone}
         {@const book = group.versions[0].volumes[0].item}
+        {@const itemStyles = bookStyles(book)}
         <li class="book-card" class:no-cover={!book.cover_url}>
           <!-- The cover is hidden from a screen reader and out of the tab order: the title below opens
                the same book, and the photo says nothing it does not. A book without one takes the row. -->
@@ -246,15 +400,16 @@
           </span>{/if}
           <div class="book-text">
             <a class="book-title" href={itemHref(book)} lang="ja">{book.title || book.id}</a>
-            <span class="book-meta">{#if book.shelfmark}<span class="book-shelfmark">{book.shelfmark}</span>{/if}{#if book.production}<ProductionBadge item={book} />{/if}{#if Object.keys(book.dating ?? {}).length}<DateMark item={book} />{/if}
+            <span class="book-meta">{#if book.shelfmark}<span class="book-shelfmark">{book.shelfmark}</span>{/if}{#if itemStyles.length}<span class="style-badge">{itemStyles.map(s => t(`style.kind.${s}`)).join(' · ')}</span>{/if}{#if book.production}<ProductionBadge item={book} />{/if}{#if Object.keys(book.dating ?? {}).length}<DateMark item={book} />{/if}
               <span class="book-counts">{#if book.page_count > 0}{t('books.pages', { count: book.page_count })}{' · '}{/if}{t('pages.boxes.count', { count: book.box_count })}</span>{#if bookExportable(book)}<span class="book-export"><a class="export-pill" href={bookExportUrl(book.id, 'tsv')} download rel="nofollow" title={t('books.export.tsv')} aria-label={t('books.export.tsv')}>TSV</a><a class="export-pill" href={bookExportUrl(book.id, 'json')} download rel="nofollow" title={t('books.export.json')} aria-label={t('books.export.json')}>JSON</a><button type="button" class="export-pill" class:busy={activeZip?.id === book.id && !activeZip.error} onclick={() => toggleZip(book.id)} title={activeZip?.id === book.id && !activeZip.error ? t('books.export.cancel') : t('books.export.zip')} aria-label={activeZip?.id === book.id && !activeZip.error ? t('books.export.cancel') : t('books.export.zip')}>{activeZip?.id === book.id && !activeZip.error ? (activeZip.total ? `${number(activeZip.done)}/${number(activeZip.total)} ×` : '… ×') : 'ZIP'}</button>{#if activeZip?.id === book.id && activeZip.error}<span class="export-error" role="alert">{activeZip.error}</span>{/if}</span>{/if}{#if group.roadmapTitle && !inCorpus}<a class="roadmap-jump" href={roadmapWorkHref(group.roadmapTitle)}>{t('roadmap.title')} ↗</a>{/if}</span>
             {#if book.holder || book.licence}<SourceCredit item={book} />{/if}
           </div>
         </li>
       {:else}
         {@const cover = firstCover(group)}
+        {@const bookIsOpen = Boolean(query) || openBooks.has(group.key)}
         <li class="book-group-item">
-          <details class="book-group" open={Boolean(query)}>
+          <details class="book-group" open={bookIsOpen} ontoggle={e => toggleBook(group.key, e.currentTarget.open)}>
             <summary class="book-group-summary">
               <span class="book-group-head">
                 <span class="book-group-title" lang="ja">{group.title}</span>
@@ -274,6 +429,7 @@
                 <img src={cover} alt="" loading="lazy" decoding="async" />
               </span>{/if}
             </summary>
+            {#if bookIsOpen}
             <div class="book-group-body">
               {#each group.versions as ver (ver.key)}
                 {#if ver.label}
@@ -302,6 +458,7 @@
                 {/if}
               {/each}
             </div>
+            {/if}
           </details>
         </li>
       {/if}
@@ -325,7 +482,8 @@
             <div class="corpus-list">
               {#each genre.corpora as corpus (corpus.key)}
                 {@const limit = query ? corpus.books.length : corpusShown(corpus.key)}
-                <details class="corpus-group" open={Boolean(query) || (genre.corpora.length === 1 && corpus.books.length <= CORPUS_BATCH)}>
+                {@const isCorpusOpen = corpusOpen(corpus, genre.corpora.length === 1)}
+                <details class="corpus-group" open={isCorpusOpen} ontoggle={e => toggleCorpus(corpus, genre.corpora.length === 1, e.currentTarget.open)}>
                   <summary class="corpus-group-summary">
                     <span class="corpus-group-head">
                       <span class="corpus-group-title" lang={corpus.lang}>{corpus.title || t('books.genre.other')}</span>
@@ -340,6 +498,7 @@
                       {/if}
                     </span>
                   </summary>
+                  {#if isCorpusOpen}
                   <ul class="book-list corpus-book-list">
                     {#each corpus.books.slice(0, limit) as group (group.key)}
                       {@render bookItem(group, true)}
@@ -351,6 +510,7 @@
                         {t('books.more')} ({limit} / {corpus.books.length})
                       </button>
                     </div>
+                  {/if}
                   {/if}
                 </details>
               {/each}
@@ -425,6 +585,8 @@
   .book-text{display:grid;gap:4px;min-width:0}
   .book-title{font-size:15px;font-weight:500;justify-self:start}
   .book-shelfmark{font-size:11px;color:var(--ink-soft)}
+  .style-badge{display:inline-block;font-size:10px;line-height:1.5;font-weight:500;white-space:nowrap;color:var(--accent);background:var(--accent-light);border-radius:4px;padding:0 5px}
+  .empty-reset{margin-top:10px;font-size:12px;padding:6px 12px}
   .book-meta{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
   .book-counts{font-size:11px;color:var(--ink-soft);font-variant-numeric:tabular-nums}
   .book-export{display:inline-flex;align-items:center;gap:4px}
@@ -457,8 +619,8 @@
   @media(prefers-reduced-motion:no-preference){
     .genre-group-summary::before,.corpus-group-summary::before,.book-group-summary::before,.version-group-summary::before{transition:transform .16s ease}
     @supports(interpolate-size:allow-keywords){
-      .genre-group::details-content,.corpus-group::details-content,.book-group::details-content,.version-group::details-content{interpolate-size:allow-keywords;block-size:0;overflow:clip;contain:layout;transition:block-size .18s ease,content-visibility .18s allow-discrete}
-      .genre-group[open]::details-content,.corpus-group[open]::details-content,.book-group[open]::details-content,.version-group[open]::details-content{block-size:auto}
+      .genre-group::details-content,.version-group::details-content{interpolate-size:allow-keywords;block-size:0;overflow:clip;contain:layout;transition:block-size .18s ease,content-visibility .18s allow-discrete}
+      .genre-group[open]::details-content,.version-group[open]::details-content{block-size:auto}
     }
   }
 </style>

@@ -11,12 +11,12 @@ import { compatibility, structureKey, written } from '../representation';
 import { claimedStructures, foldsOf, standingOf } from './claims';
 import { catalogueVersion } from '../atlas3Stamps';
 import { Problem } from '../busy';
-import { idsCharacter, isSeal } from '../category';
+import { idsCharacter, isExtJ, isSeal } from '../category';
 import { componentTerm } from '../components';
 import { hira } from '../index';
 import { integer, literal } from '../input';
 import { modernSpellings } from '../kanaSpelling';
-import { describedCard } from './character';
+import { describedCard, extJCard } from './character';
 
 type Json = any;
 const cp = (value: string) => [...value].map(c => 'U+' + c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')).join(' ');
@@ -153,8 +153,14 @@ export async function suggest(env: Env, q: URLSearchParams, ctx?: ExecutionConte
   const found = await aliasHits(env, index, term, limit + 1);
   if (!found.length && /^[a-z0-9 -]+$/i.test(term)) found.push(...index.named(term, limit + 1).map(code => ({ code, rank: 5 })));
   // A description sequence no name gives is the character it describes, which has no card.
-  if (!found.length && idsCharacter(literal(term))) {
-    const item = { ...describedCard(literal(term)).data, rank: 0 };
+  const single = literal(term);
+  if (!found.length && idsCharacter(single)) {
+    const item = { ...describedCard(single).data, rank: 0 };
+    return { query: asked, items: [item], total: 1, more: 0, status: 'ok', corpus: { ready: true } };
+  }
+  // A CJK Extension J ideograph (Unicode 17.0) not yet in the reference table has its own card.
+  if (!found.length && [...single].length === 1 && isExtJ(single)) {
+    const item = { ...extJCard(single).data, rank: 0 };
     return { query: asked, items: [item], total: 1, more: 0, status: 'ok', corpus: { ready: true } };
   }
   // A term no name gives that is two or more ideographs asks for the characters built from them.
@@ -162,7 +168,14 @@ export async function suggest(env: Env, q: URLSearchParams, ctx?: ExecutionConte
   if (wanted) {
     const { codes, more } = await componentMatches(env, wanted, limit, ctx);
     const held = codes.filter(code => index.occurrences.has(code)), cards = await cardsOf(env, held, new Map(), ctx);
-    const items = held.filter(code => cards.has(code)).map(code => ({ ...cards.get(code), rank: 7 }));
+    const grouped = new Map<string, Json[]>();
+    for (const code of held) {
+      if (!cards.has(code)) continue;
+      const item = { ...cards.get(code), rank: 7 };
+      const key = familyOf(item);
+      grouped.set(key, [...(grouped.get(key) ?? []), item]);
+    }
+    const items = [...grouped.values()].flat();
     return { query: asked, match_kind: 'components', items, total: items.length, more: more ? 1 : 0, status: 'ok', corpus: { ready: true } };
   }
   const kanji = await readingKanji(env, index, term, found, limit, ctx);

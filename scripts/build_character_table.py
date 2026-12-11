@@ -108,6 +108,7 @@ BLOCKS = (
     "CJK Unified Ideographs Extension G",
     "CJK Unified Ideographs Extension H",
     "CJK Unified Ideographs Extension I",
+    "CJK Unified Ideographs Extension J",
     # The compatibility ideographs are written in sources too (﨑 for 崎), and each is its own code
     # point with its own name in UnicodeData.txt.
     "CJK Compatibility Ideographs",

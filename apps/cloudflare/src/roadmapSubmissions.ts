@@ -17,6 +17,7 @@ export const ROADMAP_STAGES = [
   'collections',
   'miscellanies',
   'technical',
+  'classics',
   'histories',
   'gazetteers',
 ] as const;
@@ -25,12 +26,15 @@ export const ROADMAP_STAGES = [
 export const STATIC_ROADMAP_CREDIT_ACCOUNTS: Record<string, string> = {
   mkpoli: '77817473-3b96-4101-acd7-c40263b902bb',
   '千千结': 'b336000a-b95b-44dc-aa07-6caa041d08e9',
+  '千千結': 'b336000a-b95b-44dc-aa07-6caa041d08e9',
   '玄晖allen': '8116c221-a74a-439d-9e02-b043c9c83ca6',
+  '玄暉allen': '8116c221-a74a-439d-9e02-b043c9c83ca6',
   Mugaaaaa: '87d339f9-8c8b-473c-ac9d-d2c78202bb3a',
   MethylOrange: 'e5a52b96-2959-4873-9574-9835dc277795',
   '小隹': 'c8983fcd-92f3-4474-891e-cd7a9325ef64',
   '介之慊瘥': '136a05ea-32d8-4f57-95c5-d59520ab8500',
   Syzygy: 'e75fdfb0-fbeb-435b-8762-7b009c718a28',
+  'クリス': 'e75fdfb0-fbeb-435b-8762-7b009c718a28',
   zeb: '428b64cd-47b4-4244-8751-e0c64ffd9e3b',
 };
 
@@ -272,7 +276,7 @@ export async function linkRoadmapCredit(env: Env, submissionId: string, userId: 
 }
 
 const MXC_URI_RE = /^mxc:\/\/[a-zA-Z0-9._-]+(?::\d+)?\/[a-zA-Z0-9._-]+$/;
-const DIRECT_FILE_EXT_RE = /\.(?:pdf|djvu|zip)$/i;
+const DIRECT_FILE_EXT_RE = /\.(?:pdf|djvu|caj|zip)$/i;
 
 /** Recognize Matrix mxc:// uploads, QQ group file links (*.ftn.qq.com), file.mkpo.li, and direct PDF/ZIP/DJVU URLs
  *  so chat-shared scans can be added to the Roadmap without fetching multi-hundred-MB payloads as IIIF JSON. */
@@ -373,7 +377,14 @@ export async function createRoadmapSubmission(
   const edition = cleanOptionalText(input.edition, 300);
   const holder = cleanOptionalText(input.holder, 200) ?? preview.holder;
   const stage = parseStage(input.stage);
-  const note = cleanOptionalText(input.note, 1000);
+  const rawNote = cleanOptionalText(input.note, 1000);
+  let note = rawNote;
+  if (preview.volume_manifests && preview.volume_manifests.length > 1) {
+    const volSummary = `${preview.volume_manifests.length} volumes: ${preview.volume_manifests.join(', ')}`;
+    if (!note || !note.includes(preview.volume_manifests[0])) {
+      note = (note ? `${note}\n${volSummary}` : volSummary).slice(0, 1000);
+    }
+  }
   const creditName = userId === null ? cleanOptionalText(input.credit_name, 100) : null;
   const submittedBy = userId ?? (creditName ? await matchUserByDisplayName(env, creditName) : null);
   const id = crypto.randomUUID();

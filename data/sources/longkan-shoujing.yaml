@@ -44,6 +44,18 @@ copies:
     heads: [1.2, 1.35, 1.5, 1.65, 1.8, 1.95]
     rows: [0.72, 0.8, 0.88, 0.96, 1.04, 1.12]
     first: [1.55, 0.9]
+    volume_overrides:
+      "2":
+        printing: 清汲古閣鈔補本
+        title: 龍龕手鑑 卷二 清汲古閣鈔補本（中華再造善本影印）
+        production: handwritten
+        attribution: 中國國家圖書館藏《龍龕手鑑》宋刻本（卷二為清汲古閣鈔補，國家珍貴古籍名錄 00354），中華再造善本影印（Wikimedia Commons ZHSY000072）
+        dating:
+          - literal: 清汲古閣鈔補
+            start: 1644
+            end: 1911
+            kind: copying
+            evidence: 國家珍貴古籍名錄（第00354號）著錄中國國家圖書館藏宋刻本《龍龕手鑑》卷二為清汲古閣鈔補
   - id: goryeo
     title: 龍龕手鏡 卷一・三・四 高麗本（京城帝國大學法文學部影印，1929）
     printing: 高麗本
@@ -132,6 +144,40 @@ copies:
     heads: [1.2, 1.35, 1.5, 1.65, 1.8, 1.95]
     rows: [0.72, 0.8, 0.88, 0.96, 1.04, 1.12]
     first: [1.55, 0.9]
+  - id: npm
+    title: 龍龕手鑑 四卷 宋高宗時浙江刻本（國立故宮博物院藏，六冊）
+    printing: 宋高宗時浙江刻本（六冊）
+    edition: 宋本（国图）
+    kind: local-pdf
+    files:
+      - NPM-K3A001281.pdf
+      - NPM-K3A001282.pdf
+      - NPM-K3A001283.pdf
+      - NPM-K3A001284.pdf
+      - NPM-K3A001285.pdf
+      - NPM-K3A001286.pdf
+    repository: https://rarebooks-maps.npm.edu.tw/
+    holder: 國立故宮博物院
+    shelfmark: 故善001281-001286
+    of: 國立故宮博物院藏
+    attribution: 國立故宮博物院藏宋高宗時浙江刻本《龍龕手鑑》（故善001281–001286）
+    licence: PD
+    licence_evidence: https://rarebooks-maps.npm.edu.tw/
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 0.45
+    # Exclude the Tiffen colour-control patches photographed below the book.
+    bottom_cut: 0.87
+    pitch: [55, 105]
+    heads: [1.2, 1.35, 1.5, 1.65, 1.8, 1.95]
+    rows: [0.72, 0.8, 0.88, 0.96, 1.04, 1.12]
+    first: [1.55, 0.9]
+    dating:
+      - literal: 宋高宗時浙江刻本
+        start: 1127
+        end: 1162
+        kind: publication
+        evidence: 國立故宮博物院善本古籍著錄（故善001281–001286，宋高宗時浙江刻本）
 dating:
   - literal: 統和十五年丁酉七月一日癸亥序
     start: 997
@@ -145,3 +191,4 @@ notes:
   - "The surviving Koryŏ edition lacks volume 2 (上聲), so the table's 高丽本 column covers volumes 1, 3 and 4 across two open PDM NDL books of the 1929 京城帝國大學 reprint: book 1 (pid 1194507, 106 frames, 7344×5144, volume 1: 2,071 kept across 138 matched half-leaves, 36/36 right by eye, 2026-12-01) and book 2 (pid 1194520, 111 frames, 7432×5432, volumes 3–4: 2,029 kept across 144 matched half-leaves — 220 in vol. 3 and 1,809 in vol. 4, 36/36 right by eye, 2026-12-02)."
   - The 1934 日本古典全集 reprint (NDL pid 1126592, PDM, 221 frames, 3462×2460) reproduces the 1923 涵芬樓 續古逸叢書 facsimile of 雙鑑樓's Song print (`续古逸` column) beneath modern Japanese headnotes (`top_cut: 0.32`). Across frames 14–221 (all four volumes, 2026-12-01), 362 of 416 half-leaves matched and 8,638 headwords were kept (7,365 written-form + 1,273 grapheme-scope variants); on a 36-crop stratified sample across all four volumes, 36 of 36 were right by eye.
   - The half-leaf a page shows is found by fit, not by its number; the table skips numbers between volumes.
+  - "The National Palace Museum (國立故宮博物院) Southern Song Gaozong Zhejiang print (故善001281–001286, 1127–1162, 6 fascicles, 213 pages at 3825×3260 px, bottom Tiffen colour chart excluded via `bottom_cut: 0.87`) was aligned as an ordered stream (`scripts/cut_stream_headwords.py --reader longkan`, 2026-12-11): 402 of 426 half-leaves matched (21 cover/frontmatter `no grid`, 3 `no anchor chain`), keeping 35,081 units across 209 body pages and all 4 volumes (20,624 aligned including 18,714 labelled: 5,984/6,520/717/5,493 across vols. 1–4 and 1,910 IDS/unencoded slots; plus 501 backfilled and 13,956 unpaired candidates)."

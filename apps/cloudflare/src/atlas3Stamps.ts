@@ -14,11 +14,11 @@
 import { held } from './held';
 
 export type CatalogueStamps = { gen: number | null; import: number | null; event: number | null; submission: number | null;
-  undos: number | null; ledger: number | null; decision: number | null };
+  undos: number | null; ledger: number | null; decision: number | null; claims: number | null };
 export const stampsQuery = () => `SELECT (SELECT gen FROM generation WHERE id=0) AS gen,(SELECT max(rowid) FROM imports) AS import,
   (SELECT max(id) FROM events) AS event,(SELECT max(id) FROM submissions) AS submission,
   (SELECT CAST(value AS INTEGER) FROM site WHERE key='undos') AS undos,(SELECT max(rowid) FROM ledger_submissions) AS ledger,
-  (SELECT max(seq) FROM form_decisions) AS decision`;
+  (SELECT max(seq) FROM form_decisions) AS decision,(SELECT CAST(value AS INTEGER) FROM site WHERE key='claims_rev') AS claims`;
 // One more undo that marked its submission undone, written in the batch that marks it: the batch fails
 // whole when another request undid the submission first, so each is counted once.
 export const undoCountQuery = () => `INSERT INTO site(key,value) VALUES('undos','1')
@@ -32,5 +32,14 @@ export const catalogueKey = (stamps: CatalogueStamps | null) => [stamps?.gen ?? 
 export async function catalogueVersion(env: Env, now = Date.now()): Promise<string> {
   return catalogueKey(await catalogueStamps(env, now));
 }
+// The stamps that can change `filedClaims`: publications, reviews/styles touching a claimed crop (`claims_rev`),
+// ledger submissions, and form decisions. Ordinary reviews on unclaimed crops (~89% of events) leave it unchanged.
+export const claimsKey = (stamps: CatalogueStamps | null) => ['c', stamps?.gen ?? 0, stamps?.import ?? 0,
+  stamps?.claims ?? 0, stamps?.ledger ?? 0, stamps?.decision ?? 0].join(':');
+export async function claimsStampVersion(env: Env, now = Date.now()): Promise<string> {
+  return claimsKey(await catalogueStamps(env, now));
+}
 // The publication the collection's crops come from, without the reviews since.
 export const publicationKey = (stamps: CatalogueStamps | null) => [stamps?.gen ?? 0, stamps?.import ?? 0].join(':');
+// The stamps that can change `graphemes.head`: publications, reference imports, and form decisions (`drawnHeads`).
+export const headsKey = (stamps: CatalogueStamps | null) => [stamps?.gen ?? 0, stamps?.import ?? 0, stamps?.decision ?? 0].join(':');

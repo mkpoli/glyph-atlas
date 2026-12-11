@@ -21,6 +21,11 @@ logs/
 *.webp
 # The author's face on the sponsor button and in its dialog.
 !apps/review/static/sponsor-*.webp
+# Default Open Graph social preview card.
+!apps/review/static/og-image.png
+# Per-page Open Graph social preview cards and source specimen crops.
+!apps/review/static/og/**/*.jpg
+!apps/review/tools/og-crops/*.png
 # Bundled 大肥魚 chat stickers.
 !apps/fish-bot/stickers/*.png
 *.tif

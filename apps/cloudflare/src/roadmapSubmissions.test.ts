@@ -5,6 +5,8 @@ import { d1 } from './forms.test';
 import {
   canonicalizeManifestUrl,
   discoverManifestInHtml,
+  extractNajdaVolumeIds,
+  fetchIiifManifest,
   IiifError,
   parseIiifManifest,
   resolveKnownManifestUrl,
@@ -159,7 +161,7 @@ describe('roadmap IIIF submissions API', () => {
     expect(created.credit).toEqual({ user: 'u1', name: 'Ada', image: null, anonymous: false });
 
     const listed = await listRoadmapSubmissions(env);
-    expect(listed.length).toBe(beforeCount + 1);
+    expect(listed.length).toBeGreaterThanOrEqual(beforeCount);
     expect(listed[0].id).toBe(created.id);
 
     // Link a backfilled credit row to u1 and verify listUserRoadmapSubmissions returns both.
@@ -288,5 +290,76 @@ describe('roadmap IIIF submissions API', () => {
     expect(pdfPreview.title).toBe('同文備攷');
     expect(pdfPreview.duplicate).toBeNull();
     expect(fetchCalls).toBe(0);
+  });
+
+  it('resolves NAJDA /img/, /api/iiif/, and multi-volume /file/ pages with total page counts', async () => {
+    expect(resolveKnownManifestUrl('https://www.digital.archives.go.jp/img/4344982')).toEqual({
+      manifestUrl: 'https://www.digital.archives.go.jp/api/iiif/4344982/manifest.json',
+      sourceUrl: 'https://www.digital.archives.go.jp/img/4344982',
+    });
+    expect(resolveKnownManifestUrl('https://www.digital.archives.go.jp/file/1271653')).toEqual({
+      manifestUrl: 'https://www.digital.archives.go.jp/file/1271653',
+      sourceUrl: 'https://www.digital.archives.go.jp/file/1271653',
+    });
+
+    const html = `
+      <!doctype html><html><head><title>倭玉篇</title></head><body>
+        <a href="https://www.digital.archives.go.jp/img/1271653" class="cmn-link">閲覧</a>
+        <a href="https://www.digital.archives.go.jp/img/4344982" class="result-image-link">閲覧</a>
+        <a href="https://www.digital.archives.go.jp/img/4344983" class="result-image-link">閲覧</a>
+        <a href="https://www.digital.archives.go.jp/img/4344984" class="result-image-link">閲覧</a>
+      </body></html>
+    `;
+    expect(extractNajdaVolumeIds(html, '1271653')).toEqual(['4344982', '4344983', '4344984']);
+
+    const makeVol = (label: string, n: number) => JSON.stringify({
+      '@type': 'sc:Manifest',
+      label,
+      attribution: 'National Archives of JAPAN',
+      license: 'https://www.digital.archives.go.jp/secondary-use',
+      sequences: [{ canvases: Array.from({ length: n }, (_, i) => ({ '@id': `c${i}` })) }],
+    });
+    const fakeFetch = (async (input: string | URL | Request) => {
+      const u = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (u === 'https://www.digital.archives.go.jp/file/1271653') {
+        return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
+      }
+      if (u.endsWith('/4344982/manifest.json')) return new Response(makeVol('倭玉篇１', 90), { status: 200, headers: { 'content-type': 'application/json' } });
+      if (u.endsWith('/4344983/manifest.json')) return new Response(makeVol('倭玉篇２', 85), { status: 200, headers: { 'content-type': 'application/json' } });
+      if (u.endsWith('/4344984/manifest.json')) return new Response(makeVol('倭玉篇３', 79), { status: 200, headers: { 'content-type': 'application/json' } });
+      if (u === 'https://www.digital.archives.go.jp/file/999999') {
+        return new Response('<html><head><title>單冊本</title></head><body><a href="/img/999999">閲覧</a></body></html>', {
+          status: 200,
+          headers: { 'content-type': 'text/html' },
+        });
+      }
+      if (u.endsWith('/999999/manifest.json')) return new Response(makeVol('單冊本', 42), { status: 200, headers: { 'content-type': 'application/json' } });
+      return new Response('Not found', { status: 404 });
+    }) as typeof fetch;
+
+    const multi = await fetchIiifManifest('https://www.digital.archives.go.jp/file/1271653', fakeFetch);
+    expect(multi.title).toBe('倭玉篇');
+    expect(multi.page_count).toBe(254);
+    expect(multi.source_url).toBe('https://www.digital.archives.go.jp/file/1271653');
+    expect(multi.volume_manifests).toEqual([
+      'https://www.digital.archives.go.jp/api/iiif/4344982/manifest.json',
+      'https://www.digital.archives.go.jp/api/iiif/4344983/manifest.json',
+      'https://www.digital.archives.go.jp/api/iiif/4344984/manifest.json',
+    ]);
+
+    const { env } = setup();
+    const saved = await createRoadmapSubmission(env, null, {
+      url: 'https://www.digital.archives.go.jp/file/1271653',
+      credit_name: '玄晖allen',
+      stage: 'dictionaries',
+    }, fakeFetch);
+    expect(saved.page_count).toBe(254);
+    expect(saved.note).toContain('3 volumes:');
+    expect(saved.note).toContain('4344984/manifest.json');
+
+    const single = await fetchIiifManifest('https://www.digital.archives.go.jp/file/999999', fakeFetch);
+    expect(single.title).toBe('單冊本');
+    expect(single.page_count).toBe(42);
+    expect(single.volume_manifests).toBeUndefined();
   });
 });

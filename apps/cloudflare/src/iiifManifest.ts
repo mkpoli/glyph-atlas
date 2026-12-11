@@ -19,6 +19,7 @@ export type ParsedIiifManifest = {
   rights: string | null;
   page_count: number;
   iiif_version: 2 | 3;
+  volume_manifests?: string[];
 };
 
 const MAX_BYTES = 5 * 1024 * 1024; // 5 MiB cap for large multi-volume manifests.
@@ -137,6 +138,36 @@ export function resolveKnownManifestUrl(raw: string): { manifestUrl: string; sou
       return {
         manifestUrl: `https://rmda.kulib.kyoto-u.ac.jp/iiif/metadata_manifest/${id}/manifest.json`,
         sourceUrl: `https://rmda.kulib.kyoto-u.ac.jp/item/${id}`,
+      };
+    }
+  }
+
+  // National Archives of Japan Digital Archive (NAJDA / 內閣文庫):
+  // - /img/<id> or /api/iiif/<id>/manifest.json → single volume IIIF manifest
+  // - /file/<id> → HTML landing page (may list multiple child /img/<vol_id> volumes; resolved in fetchIiifManifest)
+  if (host === 'www.digital.archives.go.jp' || host === 'digital.archives.go.jp') {
+    const imgMatch = path.match(/^\/img\/(\d+)$/);
+    if (imgMatch) {
+      const id = imgMatch[1];
+      return {
+        manifestUrl: `https://www.digital.archives.go.jp/api/iiif/${id}/manifest.json`,
+        sourceUrl: `https://www.digital.archives.go.jp/img/${id}`,
+      };
+    }
+    const apiMatch = path.match(/^\/api\/iiif\/(\d+)\/manifest\.json$/);
+    if (apiMatch) {
+      const id = apiMatch[1];
+      return {
+        manifestUrl: `https://www.digital.archives.go.jp/api/iiif/${id}/manifest.json`,
+        sourceUrl: `https://www.digital.archives.go.jp/img/${id}`,
+      };
+    }
+    const fileMatch = path.match(/^\/file\/(\d+)$/);
+    if (fileMatch) {
+      const id = fileMatch[1];
+      return {
+        manifestUrl: `https://www.digital.archives.go.jp/file/${id}`,
+        sourceUrl: `https://www.digital.archives.go.jp/file/${id}`,
       };
     }
   }
@@ -286,6 +317,37 @@ export function parseIiifManifest(raw: unknown, manifestUrl: string, fallbackSou
   };
 }
 
+/** Extract ordered child volume IDs (/img/<id>) from a NAJDA /file/<parentId> HTML page. */
+export function extractNajdaVolumeIds(html: string, parentId: string): string[] {
+  const seen = new Set<string>();
+  const add = (id: string) => {
+    if (id && id !== parentId && !seen.has(id)) seen.add(id);
+  };
+  // Prefer explicit volume links (`result-image-link`) listed in the child items table.
+  const anchorRe = /<a\b[^>]*>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = anchorRe.exec(html)) !== null) {
+    const tag = m[0];
+    if (!/\bresult-image-link\b/.test(tag)) continue;
+    const hrefMatch = tag.match(/href=["'](?:https?:\/\/(?:www\.)?digital\.archives\.go\.jp)?\/img\/(\d+)["']/i);
+    if (hrefMatch?.[1]) add(hrefMatch[1]);
+  }
+  if (seen.size > 0) return [...seen];
+  // Fallback: any /img/<id> link other than the parent cover ID.
+  const imgRe = /\/img\/(\d+)\b/g;
+  while ((m = imgRe.exec(html)) !== null) {
+    if (m[1]) add(m[1]);
+  }
+  return [...seen];
+}
+
+function extractHtmlTitle(html: string): string | null {
+  const m = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  if (!m?.[1]) return null;
+  const cleaned = stripHtml(m[1]).slice(0, 300);
+  return cleaned || null;
+}
+
 /** Discover an embedded IIIF manifest URL from an institution HTML page. */
 export function discoverManifestInHtml(html: string, baseUrl: string): string | null {
   const linkMatch = html.match(/<link[^>]+rel=["'][^"']*alternate[^"']*["'][^>]+type=["']application\/ld\+json["'][^>]+href=["']([^"']+)["']/i)
@@ -361,14 +423,52 @@ export async function fetchIiifManifest(
 
   const contentType = (response.headers.get('content-type') ?? '').toLowerCase();
   if (contentType.includes('text/html') || text.trimStart().startsWith('<!') || text.trimStart().startsWith('<html')) {
-    const discovered = discoverManifestInHtml(text, activeManifestUrl);
-    if (!discovered) {
-      throw new IiifError(422, 'No IIIF manifest link was found on that page. Paste the IIIF manifest URL directly.');
+    const najdaFileMatch = activeManifestUrl.match(/^https:\/\/(?:www\.)?digital\.archives\.go\.jp\/file\/(\d+)(?:\/|$|\?)/i);
+    if (najdaFileMatch) {
+      const parentId = najdaFileMatch[1];
+      const pageSourceUrl = activeSourceUrl ?? `https://www.digital.archives.go.jp/file/${parentId}`;
+      const volumeIds = extractNajdaVolumeIds(text, parentId).slice(0, 30);
+      if (volumeIds.length > 0) {
+        const htmlTitle = extractHtmlTitle(text);
+        const volumes = await Promise.all(
+          volumeIds.map(async (volId) => {
+            const volManifestUrl = `https://www.digital.archives.go.jp/api/iiif/${volId}/manifest.json`;
+            const volResp = await fetchOnce(volManifestUrl);
+            let volParsed: unknown;
+            try {
+              volParsed = JSON.parse(volResp.text);
+            } catch {
+              throw new IiifError(422, `NAJDA volume manifest ${volId} did not return valid JSON.`);
+            }
+            return parseIiifManifest(volParsed, volResp.response.url || volManifestUrl, pageSourceUrl);
+          }),
+        );
+        const first = volumes[0];
+        const totalPages = volumes.reduce((sum, v) => sum + v.page_count, 0);
+        return {
+          ...first,
+          title: htmlTitle || first.title,
+          source_url: pageSourceUrl,
+          page_count: totalPages,
+          ...(volumes.length > 1 ? { volume_manifests: volumes.map(v => v.manifest_url) } : {}),
+        };
+      }
+      // Single-volume NAJDA /file/<id> with no child /img/<vol_id> entries: fall back to parent manifest.
+      const parentManifestUrl = `https://www.digital.archives.go.jp/api/iiif/${parentId}/manifest.json`;
+      activeSourceUrl = pageSourceUrl;
+      const second = await fetchOnce(parentManifestUrl);
+      activeManifestUrl = second.response.url || parentManifestUrl;
+      text = second.text;
+    } else {
+      const discovered = discoverManifestInHtml(text, activeManifestUrl);
+      if (!discovered) {
+        throw new IiifError(422, 'No IIIF manifest link was found on that page. Paste the IIIF manifest URL directly.');
+      }
+      activeSourceUrl = activeSourceUrl ?? activeManifestUrl;
+      const second = await fetchOnce(discovered);
+      activeManifestUrl = second.response.url || discovered;
+      text = second.text;
     }
-    activeSourceUrl = activeSourceUrl ?? activeManifestUrl;
-    const second = await fetchOnce(discovered);
-    activeManifestUrl = second.response.url || discovered;
-    text = second.text;
   }
 
   let parsed: unknown;

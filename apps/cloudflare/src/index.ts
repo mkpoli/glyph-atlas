@@ -45,7 +45,7 @@ import { OPEN, opened } from './open';
 import { sendContact } from './contact';
 import { communityCounts } from './community';
 import { communityPreview } from './preview';
-import { bookGallery, cards, characterCard, characterPage, graphemeForms, chronology, citeCharacter, corpusOccurrences, decades, occurrences, type CharacterTools } from './routes/character';
+import { bookGallery, cards, characterCard, characterPage, graphemeForms, chronology, citeCharacter, corpusOccurrences, decades, describedIds, occurrences, type CharacterTools } from './routes/character';
 import * as browse from './routes/browse';
 export { claimHistoryQuery, currentClaimsQuery, ledgerActionsQuery, ledgerClaimsQuery, resolveClearQuery, resolveWriteQuery } from './ledger';
 type Json = Record<string, any>;
@@ -227,6 +227,23 @@ const routes = {
       if(upload)return await avatar(env,upload[1],upload[2],upload[3] as AvatarExt);
       const pictured=path.match(PICTURE_PATH);
       if(pictured)return await picture(env,pictured[1]);
+      if(path==='/api/account/bootstrap'){
+        const me=await viewer(env,request);
+        if(!me)return json({favourites:[],preferences:null,standing:null,notifications:null},200,{'cache-control':'private, no-store'});
+        const named=!me.anonymous;
+        const [favs,prefs,standing,notifications]=await Promise.all([
+          favouriteIds(env,me.id),
+          named?getPreferences(env,me.id):Promise.resolve(null),
+          rankingMe(env,me.id,'all').catch(()=>null),
+          named?userNotifications(env,me.id).catch(()=>null):Promise.resolve(null),
+        ]);
+        return json({
+          favourites:favs.ids,
+          preferences:prefs,
+          standing:prefs&&!prefs.gamification_ui?null:standing,
+          notifications,
+        },200,{'cache-control':'private, no-store'});
+      }
       if(path==='/api/account/connections'){const me=await viewer(env,request,true);if(!me)throw new Problem(401,'Sign in to see your account.');return json(await connections(env,me.id))}
       if(path==='/api/account/preferences'){const me=await viewer(env,request,true);if(!me||me.anonymous)throw new Problem(401,'Sign in to see your preferences.');return json(await getPreferences(env,me.id),200,{'cache-control':'private, no-store'})}
       if(path==='/api/favourites'||path==='/api/favourites/crops'){
@@ -363,6 +380,7 @@ const routes = {
       const formed=path.match(/^\/layers\/graphemes\/([^/]+)\/forms$/);
       if(formed)return json(await graphemeForms(env,ctx,url,decodeURIComponent(formed[1]),characterTools));
       if(path==='/layers/graphemes'||path==='/layers/ligatures')return json(await cards(env,path.endsWith('ligatures')?'ligatures':'graphemes',q,ctx));
+      if(path==='/layers/described')return json(await describedIds(env,q));
       if(path==='/atlas/corpus/reviews')return json(await flaggedCorpus(env,listingItems));
       if(path.startsWith('/atlas/forms/')){const formed=await formsRoute(env,request,path,q,formTools,ctx);
         if(formed)return formed instanceof Response?formed:json(formed)}

@@ -79,25 +79,28 @@ GAIN = 0.35
 
 
 def document_of(source: dict, copy: dict, volume: str) -> Document:
-    printing = copy.get("printing", source["printing"])
+    vol_override = (copy.get("volume_overrides") or {}).get(str(volume), {})
+    printing = vol_override.get("printing", copy.get("printing", source["printing"]))
+    copy_dating = vol_override["dating"] if "dating" in vol_override else copy.get("dating", [])
     return Document(
         id=f"{source['corpus']}-{copy['id']}:{volume}",
         title=f"{source['work']}{source['volumes'][volume]}（{printing}，{copy['of']}）",
         source_refs={source["id"]: source["volumes"][volume], "images": copy["repository"]},
         holder=copy["holder"],
         shelfmark=copy.get("shelfmark"),
-        production="printed/woodblock",
+        production=vol_override.get("production", copy.get("production", "printed/woodblock")),
         origin=copy.get("origin", "china"),
         genre=["dictionary"],
         text_register=Register(source["register"]),
         image_kind=copy["image_kind"],
         dating=[Dating(literal=str(d["literal"]), start=d["start"], end=d["end"], kind=d["kind"], evidence=d["evidence"])
-                for d in [*copy.get("dating", []), *source["dating"]]],
-        image_rights=Rights(licence=Licence(copy["licence"]), holder=copy["holder"], attribution=copy["attribution"],
+                for d in [*copy_dating, *source["dating"]]],
+        image_rights=Rights(licence=Licence(copy["licence"]), holder=copy["holder"],
+                            attribution=vol_override.get("attribution", copy["attribution"]),
                             evidence=copy["licence_evidence"]),
         text_rights=Rights(licence=Licence(source["licence"]), holder=source["publisher"], attribution=source["attribution"],
                            evidence=source["licence_evidence"]),
-        meta={"volume": source["volumes"][volume], "edition": copy["title"], "copy": copy["id"]},
+        meta={"volume": source["volumes"][volume], "edition": vol_override.get("title", copy["title"]), "copy": copy["id"]},
     )
 
 
@@ -407,7 +410,18 @@ def main() -> int:
     args.output.mkdir(parents=True, exist_ok=True)
     command = " ".join(["scripts/cut_table_headwords.py", *sys.argv[1:]])
     order = sorted(documents, key=lambda volume: (len(volume), volume))  # "2" before "10"
-    tables.write(args.output / "documents.parquet", [documents[v] for v in order], Document)
+    from glyph_atlas import cutter_meta
+
+    stamped_docs = cutter_meta.stamp_documents(
+        [documents[v] for v in order],
+        cutter_meta.build_cutter_meta(
+            "cut_table_headwords",
+            segmentation=SEGMENTATION,
+            layout=args.layout,
+            features=("paper-sheet", "gutter") if args.layout else (),
+        ),
+    )
+    tables.write(args.output / "documents.parquet", stamped_docs, Document)
     tables.write(args.output / "pages.parquet", [pages[leaf] for leaf in sorted(pages)], Page)
     tables.write(args.output / "lines.parquet", lines, Line)
     tables.write(args.output / "units.parquet", units, Unit, command=command)

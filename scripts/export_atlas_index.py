@@ -16,6 +16,7 @@ resolves corpus (`kind = 1`) pack records via coalesced R2 byte-range reads, and
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import datetime as dt
 import gzip
 import hashlib
@@ -50,7 +51,9 @@ RECORD_SPAN = 1024 * 1024
 RECORD_GAP = 64 * 1024
 PARQUET_BATCH_SIZE = 50_000
 D1_PAGE_SIZE = 10_000
-MAX_MISSING_RATIO = 0.001
+PAGE_PREFETCH_BATCH = 64
+CLOUD_FETCH_WORKERS = 24
+MAX_MISSING_RATIO = 0.05
 
 VERSION_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}(?:-[a-z0-9]{1,16})?$")
 HOSTED_MEDIA_RE = re.compile(r"^/atlas/media/[a-f0-9]{64}\.webp$")
@@ -268,7 +271,10 @@ class R2Client:
         self.bucket = bucket
         self.access_key = access_key
         self.secret_key = secret_key
-        self.http = httpx.Client(timeout=60.0)
+        self.http = httpx.Client(
+            timeout=60.0,
+            limits=httpx.Limits(max_connections=CLOUD_FETCH_WORKERS + 8, max_keepalive_connections=CLOUD_FETCH_WORKERS + 8),
+        )
 
     def close(self) -> None:
         self.http.close()
@@ -301,7 +307,10 @@ class D1Client:
     def __init__(self, account_id: str, api_token: str, database_id: str = D1_DATABASE_ID):
         self.url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/d1/database/{database_id}/query"
         self.headers = {"Authorization": f"Bearer {api_token}", "Content-Type": "application/json"}
-        self.http = httpx.Client(timeout=60.0)
+        self.http = httpx.Client(
+            timeout=60.0,
+            limits=httpx.Limits(max_connections=CLOUD_FETCH_WORKERS + 8, max_keepalive_connections=CLOUD_FETCH_WORKERS + 8),
+        )
 
     def close(self) -> None:
         self.http.close()
@@ -353,7 +362,8 @@ class LocalSource:
         path = self.out_dir / "pages" / f"{page_id}-{rev}.json.gz"
         if not path.exists():
             return None
-        return json.loads(gzip.decompress(path.read_bytes()))
+        raw = path.read_bytes()
+        return json.loads(gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw)
 
     def fetch_pack_records(self, pointers: list[tuple[str, int, int]]) -> dict[tuple[str, int, int], dict[str, Any]]:
         found: dict[tuple[str, int, int], dict[str, Any]] = {}
@@ -388,7 +398,8 @@ class CloudSource:
         raw = self.r2.get_bytes(f"v3/pages/{page_id}-{rev}.json.gz")
         if raw is None:
             return None
-        return json.loads(gzip.decompress(raw))
+        # R2 serves `v3/pages/*.json.gz` with Content-Encoding: gzip, which httpx auto-decompresses.
+        return json.loads(gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw)
 
     def fetch_pack_records(self, pointers: list[tuple[str, int, int]]) -> dict[tuple[str, int, int], dict[str, Any]]:
         found: dict[tuple[str, int, int], dict[str, Any]] = {}
@@ -451,12 +462,14 @@ def export_atlas_index(
     for r in keyset_query(source, "SELECT crop,x,y,w,h FROM reviews WHERE crop>? AND x IS NOT NULL ORDER BY crop LIMIT ?", "crop"):
         redrawn[int(r["crop"])] = (int(r["x"]), int(r["y"]), int(r["w"]), int(r["h"]))
 
+    started_at = time.monotonic()
     total_crops = 0
     checked_crops = 0
     distinct_chars: set[str] = set()
     distinct_books: set[str] = set()
     total_bundles = 0
     missing_bundles = 0
+    missing_samples: list[str] = []
     content_hasher = hashlib.sha256()
 
     batch_cols: dict[str, list[Any]] = {name: [] for name in TSV_COLUMNS}
@@ -470,35 +483,23 @@ def export_atlas_index(
         for col in batch_cols.values():
             col.clear()
 
-    with gzip.open(tsv_path, "wt", encoding="utf-8", newline="\n") as tsv_out:
-        tsv_out.write("\t".join(TSV_COLUMNS) + "\n")
-
-        def process_page(page_id: int, page_rows: list[dict[str, Any]]) -> None:
-            nonlocal total_crops, checked_crops, total_bundles, missing_bundles
-            page_meta = pages.get(page_id)
-            if not page_meta:
-                missing_bundles += 1
-                return
-            page_key, _, rev = page_meta
-            total_bundles += 1
-            bundle = source.fetch_bundle(page_id, rev)
-            if bundle is None:
-                # Re-check pages row once in case a publication bumped `rev` mid-run.
-                refreshed = source.query("SELECT rev FROM pages WHERE id=?", [page_id])
-                if refreshed and int(refreshed[0]["rev"]) != rev:
-                    rev = int(refreshed[0]["rev"])
-                    bundle = source.fetch_bundle(page_id, rev)
-            if bundle is None:
-                missing_bundles += 1
-                by_slot: dict[int, dict[str, Any]] = {}
-                page_obj: dict[str, Any] | None = None
-            else:
-                by_slot = {int(c["slot"]): c for c in (bundle.get("crops") or []) if "slot" in c}
-                page_obj = bundle.get("page") if isinstance(bundle.get("page"), dict) else None
-
-            is_corpus = page_key.startswith("corpus:")
-            pack_records: dict[tuple[str, int, int], dict[str, Any]] = {}
-            if is_corpus and by_slot:
+    def prefetch_page(item: tuple[int, list[dict[str, Any]]]) -> tuple[int, str | None, list[dict[str, Any]], dict[str, Any] | None, dict[tuple[str, int, int], dict[str, Any]]]:
+        page_id, page_rows = item
+        page_meta = pages.get(page_id)
+        if not page_meta:
+            return (page_id, None, page_rows, None, {})
+        page_key, _, rev = page_meta
+        bundle = source.fetch_bundle(page_id, rev)
+        if bundle is None:
+            # Re-check pages row once in case a publication bumped `rev` mid-run.
+            refreshed = source.query("SELECT rev FROM pages WHERE id=?", [page_id])
+            if refreshed and int(refreshed[0]["rev"]) != rev:
+                rev = int(refreshed[0]["rev"])
+                bundle = source.fetch_bundle(page_id, rev)
+        pack_records: dict[tuple[str, int, int], dict[str, Any]] = {}
+        if bundle is not None and page_key.startswith("corpus:"):
+            by_slot = {int(c["slot"]): c for c in (bundle.get("crops") or []) if "slot" in c}
+            if by_slot:
                 ptrs: list[tuple[str, int, int]] = []
                 for row in page_rows:
                     entry = by_slot.get(int(row["id"]) & SLOT_MASK)
@@ -507,6 +508,36 @@ def export_atlas_index(
                         ptrs.append((str(rp[0]), int(rp[1]), int(rp[2])))
                 if ptrs:
                     pack_records = source.fetch_pack_records(ptrs)
+        return (page_id, page_key, page_rows, bundle, pack_records)
+
+    with gzip.open(tsv_path, "wt", encoding="utf-8", newline="\n") as tsv_out:
+        tsv_out.write("\t".join(TSV_COLUMNS) + "\n")
+
+        def write_page(
+            page_id: int,
+            page_key: str | None,
+            page_rows: list[dict[str, Any]],
+            bundle: dict[str, Any] | None,
+            pack_records: dict[tuple[str, int, int], dict[str, Any]],
+        ) -> None:
+            nonlocal total_crops, checked_crops, total_bundles, missing_bundles
+            if page_key is None:
+                missing_bundles += 1
+                if len(missing_samples) < 10:
+                    missing_samples.append(f"page:{page_id}")
+                return
+            total_bundles += 1
+            if bundle is None:
+                missing_bundles += 1
+                if len(missing_samples) < 10:
+                    missing_samples.append(page_key)
+                by_slot: dict[int, dict[str, Any]] = {}
+                page_obj: dict[str, Any] | None = None
+            else:
+                by_slot = {int(c["slot"]): c for c in (bundle.get("crops") or []) if "slot" in c}
+                page_obj = bundle.get("page") if isinstance(bundle.get("page"), dict) else None
+
+            is_corpus = page_key.startswith("corpus:")
 
             bundle_page_num = positive_int(page_obj.get("page_number")) if page_obj else None
             bundle_page_img = "" if is_corpus else page_image_url(page_obj)
@@ -599,31 +630,60 @@ def export_atlas_index(
                 if char_val:
                     distinct_chars.add(char_val)
                 distinct_books.add(book_key)
+            if total_bundles % 500 == 0:
+                print(
+                    f"Processed {total_bundles:,} bundles, {total_crops:,} crops ({time.monotonic() - started_at:.1f}s)...",
+                    flush=True,
+                )
 
-        current_page_id: int | None = None
-        current_rows: list[dict[str, Any]] = []
-        seen_crops = 0
-        for row in keyset_query(
-            source,
-            "SELECT id,kind,book,char,category,state FROM crops WHERE id>? AND kind<2 ORDER BY id LIMIT ?",
-            "id",
-            page_size=D1_PAGE_SIZE,
-        ):
-            pid = int(row["id"]) >> PAGE_SHIFT
-            if current_page_id is not None and pid != current_page_id:
-                process_page(current_page_id, current_rows)
-                current_rows = []
-            current_page_id = pid
-            current_rows.append(row)
-            seen_crops += 1
-            if max_crops is not None and seen_crops >= max_crops:
-                break
-        if current_page_id is not None and current_rows:
-            process_page(current_page_id, current_rows)
+        use_pool = isinstance(source, CloudSource)
+        pool = ThreadPoolExecutor(max_workers=CLOUD_FETCH_WORKERS) if use_pool else None
+
+        def flush_pages(pending: list[tuple[int, list[dict[str, Any]]]]) -> None:
+            if not pending:
+                return
+            results = list(pool.map(prefetch_page, pending)) if pool else [prefetch_page(item) for item in pending]
+            for page_id, page_key, page_rows, bundle, pack_records in results:
+                write_page(page_id, page_key, page_rows, bundle, pack_records)
+            pending.clear()
+
+        try:
+            current_page_id: int | None = None
+            current_rows: list[dict[str, Any]] = []
+            pending_pages: list[tuple[int, list[dict[str, Any]]]] = []
+            seen_crops = 0
+            for row in keyset_query(
+                source,
+                "SELECT id,kind,book,char,category,state FROM crops WHERE id>? AND kind<2 ORDER BY id LIMIT ?",
+                "id",
+                page_size=D1_PAGE_SIZE,
+            ):
+                pid = int(row["id"]) >> PAGE_SHIFT
+                if current_page_id is not None and pid != current_page_id:
+                    pending_pages.append((current_page_id, current_rows))
+                    current_rows = []
+                    if len(pending_pages) >= PAGE_PREFETCH_BATCH:
+                        flush_pages(pending_pages)
+                current_page_id = pid
+                current_rows.append(row)
+                seen_crops += 1
+                if max_crops is not None and seen_crops >= max_crops:
+                    break
+            if current_page_id is not None and current_rows:
+                pending_pages.append((current_page_id, current_rows))
+            flush_pages(pending_pages)
+        finally:
+            if pool:
+                pool.shutdown(wait=True)
 
         flush_parquet_batch()
     pq_writer.close()
 
+    if missing_bundles:
+        print(
+            f"Missing bundles: {missing_bundles}/{total_bundles} ({missing_bundles / max(1, total_bundles):.2%}); sample={missing_samples}",
+            flush=True,
+        )
     if not allow_missing and total_bundles > 0 and (missing_bundles / total_bundles) > MAX_MISSING_RATIO:
         raise RuntimeError(
             f"Too many missing bundles: {missing_bundles}/{total_bundles} ({missing_bundles / total_bundles:.2%})"

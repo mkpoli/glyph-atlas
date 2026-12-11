@@ -36,6 +36,18 @@
 </svelte:head>
 
 {#if shown}<Seo title={galleryTitle(shown)} description={t('meta.character.description', { character: galleryName(shown), codePoint: shown.code_point })} />
-{:else}<Seo index={indexCollection(page.url.searchParams)} data={{ '@type': 'WebSite', name: t('app.name'), url: page.url.origin + '/', inLanguage: locale() }} />{/if}
+{:else}<Seo index={indexCollection(page.url.searchParams)} data={{
+  '@type': 'WebSite',
+  name: t('app.name'),
+  alternateName: ['Glyph Atlas', '字形大圖譜', '字形大図譜'],
+  description: t('meta.description'),
+  url: page.url.origin + '/',
+  inLanguage: locale(),
+  potentialAction: {
+    '@type': 'SearchAction',
+    target: `${page.url.origin}/${locale()}/?q={search_term_string}`,
+    'query-input': 'required name=search_term_string',
+  },
+}} />{/if}
 
 <Explore initial={data.explore} addressed bind:shown inspect={inspector.inspect.bind(inspector)} ink={session.state.ink} onink={value => session.setInk(value)} />

@@ -310,6 +310,31 @@ describe('a character search', () => {
     expect(heads).toContain('SEARCH g USING INDEX sqlite_autoindex_graphemes_1 (text=?)');
     expect(heads).toContain('SEARCH h USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN');
   });
+
+  it('finds CJK Extension J characters (U+323B0–U+3347F) by character or code point even when absent from the reference table', async () => {
+    for (const [query, char, code] of [
+      ['𲴳', '𲴳', 'U+32D33'],
+      ['U+32D33', '𲴳', 'U+32D33'],
+      ['\u{323B0}', '\u{323B0}', 'U+323B0'],
+      ['\u{3347F}', '\u{3347F}', 'U+3347F'],
+    ]) {
+      const found = await suggest(newEnv, ask(query, 8), ctx);
+      expect(found.total).toBe(1);
+      expect(found.items).toHaveLength(1);
+      expect(found.items[0]).toMatchObject({
+        code_point: code,
+        char,
+        name: `CJK UNIFIED IDEOGRAPH-${code.slice(2)}`,
+        script: 'han',
+        kind: 'han',
+        age: '17.0',
+        block: 'CJK Unified Ideographs Extension J',
+        rank: 0,
+      });
+    }
+    const outside = await suggest(newEnv, ask('\u{33480}', 8), ctx);
+    expect(outside.items).toEqual([]);
+  });
 });
 
 describe('a component search', () => {

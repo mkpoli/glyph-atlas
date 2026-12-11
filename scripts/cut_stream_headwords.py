@@ -75,6 +75,67 @@ class StreamEntry:
     encoded: bool
     meta: dict
     role: UnitRole = UnitRole.HEADWORD
+    edition_page: int | None = None
+
+
+_JIYUN_VOLUME_STARTS: dict[str, str] = {
+    "一東": "1",
+    "十虞": "2",
+    "一先": "3",
+    "十二庚": "4",
+    "一蕫": "5",
+    "二十七銑": "6",
+    "一送": "7",
+    "三十二霰": "8",
+    "一屋": "9",
+    "十八藥": "10",
+}
+
+
+def _is_encoded_char(text: str) -> bool:
+    if len(text) != 1:
+        return False
+    cp = ord(text)
+    pua = (0xE000 <= cp <= 0xF8FF) or (0xF0000 <= cp <= 0xFFFFD) or (0x100000 <= cp <= 0x10FFFD)
+    return not pua
+
+
+def _cjk_len(text: str) -> int:
+    return len(re.sub(r"[^\u3400-\u9FFF\uF900-\uFAFF\U00020000-\U0003FFFF]", "", text))
+
+
+def build_edition_page_spans(stream: list[StreamEntry]) -> dict[int, tuple[int, int]]:
+    """Map each `edition_page` present in `stream` to its contiguous `[lo, hi)` index span."""
+    spans: dict[int, tuple[int, int]] = {}
+    for idx, entry in enumerate(stream):
+        ep = entry.edition_page
+        if ep is None:
+            continue
+        if ep not in spans:
+            spans[ep] = (idx, idx + 1)
+        else:
+            lo, _ = spans[ep]
+            spans[ep] = (lo, idx + 1)
+    return spans
+
+
+def edition_page_window(
+    spans: dict[int, tuple[int, int]],
+    expected_page: int,
+    pad_pages: int = 1,
+) -> tuple[int, int] | None:
+    """Return the combined `[lo, hi)` stream slice covering `expected_page ± pad_pages`."""
+    lo: int | None = None
+    hi: int | None = None
+    for p in range(expected_page - pad_pages, expected_page + pad_pages + 1):
+        span = spans.get(p)
+        if span is None:
+            continue
+        lo = span[0] if lo is None else min(lo, span[0])
+        hi = span[1] if hi is None else max(hi, span[1])
+    if lo is None or hi is None:
+        return None
+    return (lo, hi)
 
 
 def read_stream(kind: str, table: Path, edition: str | None = None) -> list[StreamEntry]:
@@ -103,6 +164,138 @@ def read_stream(kind: str, table: Path, edition: str | None = None) -> list[Stre
                         encoded=e.encoded,
                         meta=meta,
                     ))
+        return out
+    if kind == "guangyun-csv":
+        csv_path = table / "广韵.csv" if table.is_dir() else table
+        if not csv_path.is_file():
+            raise FileNotFoundError(f"no 广韵.csv at {csv_path}")
+        raw_rows: list[tuple[int, int, int, dict[str, str]]] = []
+        with csv_path.open(encoding="utf-8-sig", newline="") as handle:
+            reader = csv.DictReader(handle)
+            use_edition = bool(edition and reader.fieldnames and edition in reader.fieldnames)
+            for row_num, values in enumerate(reader, 1):
+                vol_s = (values.get("卷序") or "1").strip() or "1"
+                vol_n = int(vol_s) if vol_s.isdigit() else 1
+                ep: int | None = None
+                if use_edition:
+                    ps = (values.get(edition or "") or "").strip()
+                    if ps.isdigit():
+                        ep = int(ps)
+                sort_ep = ep if ep is not None else 999999
+                raw_rows.append((vol_n, sort_ep, row_num, values))
+        if edition:
+            raw_rows.sort(key=lambda item: (item[0], item[1], item[2]))
+        out = []
+        for vol_n, sort_ep, row_num, values in raw_rows:
+            char = (values.get("字头") or "").strip()
+            if not char:
+                continue
+            entry_id = (values.get("广韵ID") or "").strip() or f"gycsv-{row_num:05d}"
+            ep = sort_ep if sort_ep != 999999 else None
+            meta = {
+                "entry_id": entry_id,
+                "volume": str(vol_n),
+                "韵目": (values.get("韵目") or "").strip(),
+                "反切": (values.get("反切") or "").strip(),
+                "地位": (values.get("地位") or "").strip(),
+            }
+            if ep is not None:
+                meta["edition_page"] = ep
+            out.append(StreamEntry(
+                entry_id=entry_id,
+                volume=str(vol_n),
+                char=char,
+                gloss=_cjk_len(values.get("注文") or ""),
+                encoded=_is_encoded_char(char),
+                meta=meta,
+                edition_page=ep,
+            ))
+        return out
+    if kind == "jiyun-csv":
+        csv_path = table / "集韵.csv" if table.is_dir() else table
+        if not csv_path.is_file():
+            raise FileNotFoundError(f"no 集韵.csv at {csv_path}")
+        page_col = edition or "明州页码"
+        deduped: list[tuple[int, dict[str, str], int | None, str]] = []
+        last_pos_key: tuple[int | None, str] | None = None
+        with csv_path.open(encoding="utf-8-sig", newline="") as handle:
+            reader = csv.DictReader(handle)
+            has_page_col = bool(reader.fieldnames and page_col in reader.fieldnames)
+            for row_num, values in enumerate(reader, 1):
+                ps = (values.get(page_col) or "").strip() if has_page_col else ""
+                ep = int(ps) if ps.isdigit() else None
+                pos_idx = (values.get("述古明州索引") or "").strip()
+                pos_key = (ep, pos_idx) if (ep is not None and pos_idx) else None
+                if pos_key is not None and pos_key == last_pos_key:
+                    # Skip duplicate 〖同上〗 rows pointing to the exact same printed headword position.
+                    continue
+                last_pos_key = pos_key
+                deduped.append((row_num, values, ep, pos_idx))
+        out = []
+        vol = "1"
+        i = 0
+        n_rows = len(deduped)
+        while i < n_rows:
+            row_num, values, ep, pos_idx = deduped[i]
+            rhyme = (values.get("韵目") or "").strip()
+            if rhyme in _JIYUN_VOLUME_STARTS:
+                vol = _JIYUN_VOLUME_STARTS[rhyme]
+            raw_head = (values.get("字头") or "").strip()
+            if "｜" in raw_head:
+                parts = [p.strip() for p in raw_head.split("｜") if p.strip()]
+                j = i + 1
+                while j < n_rows and (deduped[j][1].get("字头") or "").strip() == raw_head and (deduped[j][1].get("训释") or "").strip() == "〖同上〗":
+                    j += 1
+                group_rows = deduped[i:j]
+                for k, (g_num, g_vals, g_ep, g_pos) in enumerate(group_rows):
+                    ch = parts[k] if k < len(parts) else parts[-1]
+                    m_pos = re.match(r"(\d+)行(\d+)字", g_pos)
+                    meta = {
+                        "entry_id": f"jycsv-{g_num:05d}",
+                        "volume": vol,
+                        "韵目": (g_vals.get("韵目") or "").strip(),
+                        "反切": (g_vals.get("反切") or "").strip(),
+                    }
+                    if g_ep is not None:
+                        meta["edition_page"] = g_ep
+                    if m_pos:
+                        meta["col"] = int(m_pos.group(1))
+                        meta["col_pos"] = int(m_pos.group(2))
+                    gloss_text = g_vals.get("训释") or ""
+                    gloss_len = 0 if gloss_text.strip() == "〖同上〗" else _cjk_len(gloss_text)
+                    out.append(StreamEntry(
+                        entry_id=f"jycsv-{g_num:05d}",
+                        volume=vol,
+                        char=ch,
+                        gloss=gloss_len,
+                        encoded=_is_encoded_char(ch),
+                        meta=meta,
+                        edition_page=g_ep,
+                    ))
+                i = j
+            else:
+                m_pos = re.match(r"(\d+)行(\d+)字", pos_idx)
+                meta = {
+                    "entry_id": f"jycsv-{row_num:05d}",
+                    "volume": vol,
+                    "韵目": rhyme,
+                    "反切": (values.get("反切") or "").strip(),
+                }
+                if ep is not None:
+                    meta["edition_page"] = ep
+                if m_pos:
+                    meta["col"] = int(m_pos.group(1))
+                    meta["col_pos"] = int(m_pos.group(2))
+                out.append(StreamEntry(
+                    entry_id=f"jycsv-{row_num:05d}",
+                    volume=vol,
+                    char=raw_head,
+                    gloss=_cjk_len(values.get("训释") or ""),
+                    encoded=_is_encoded_char(raw_head),
+                    meta=meta,
+                    edition_page=ep,
+                ))
+                i += 1
         return out
     if kind == "pianhai":
         return [
@@ -625,11 +818,14 @@ def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[t
         if folder is None:
             raise SystemExit("--pdf is required as the image directory for local-images copies")
         base_url = copy["url_prefix"].rstrip("/")
+        resolve = images.resolver()
         files = sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"})
         for index, path in enumerate(files, start=1):
             if only is not None and index not in only:
                 continue
             url = f"{base_url}/{quote(path.name)}"
+            if resolve(url) is None:
+                images.register(path.resolve(), url)
             yield index, url, None, Image.open(path).convert("RGB")
         return
     if folder is None:
@@ -681,10 +877,17 @@ def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[t
                 yield leaf_no, url, None, img
 
 
-def halves(image: Image.Image, boxes: list[Box], *, gutter_x: float | None = None) -> list[tuple[str, list[Box]]]:
+def halves(
+    image: Image.Image,
+    boxes: list[Box],
+    *,
+    gutter_x: float | None = None,
+    default_split: float | None = None,
+) -> list[tuple[str, list[Box]]]:
     if image.width <= image.height:
         return [("single", boxes)]
-    split = gutter_x if gutter_x is not None and 0.25 * image.width <= gutter_x <= 0.75 * image.width else image.width / 2
+    fallback = default_split if default_split is not None else image.width / 2
+    split = gutter_x if gutter_x is not None and 0.25 * image.width <= gutter_x <= 0.75 * image.width else fallback
     return [
         ("right", [b for b in boxes if b.x + b.w / 2 > split]),
         ("left", [b for b in boxes if b.x + b.w / 2 <= split]),
@@ -773,8 +976,8 @@ def match_sparse(
     lo: int,
     hi: int,
     sim_min: float = 0.52,
-    max_step: int = 25,
-    gap_pen: float = 0.015,
+    max_step: int = 60,
+    gap_pen: float = 0.008,
 ) -> list[tuple[int, int, float]]:
     """Best strictly increasing `(candidate_idx, stream_idx, similarity)` chain in `stream[lo:hi]`."""
     if lo >= hi or len(crops) == 0:
@@ -990,6 +1193,7 @@ def main() -> int:
     parser.add_argument("--pdf", type=Path)
     parser.add_argument("--fonts", required=True)
     parser.add_argument("--reader", default="guangyun", help="stream reader name (default: guangyun)")
+    parser.add_argument("--edition", help="edition page-index column name in CSV tables (overrides source YAML edition)")
     parser.add_argument("--mode", choices=("tape", "sparse"), default="tape", help="alignment mode: tape (default) or sparse (long-gloss dictionaries)")
     parser.add_argument("--leaves", help="comma-separated page/frame numbers")
     parser.add_argument("--layout", action=argparse.BooleanOptionalAction, default=True,
@@ -1001,7 +1205,9 @@ def main() -> int:
     copy = next((c for c in source["copies"] if c["id"] == args.copy), None)
     if copy is None:
         raise SystemExit(f"{args.source}.yaml lists no copy {args.copy!r}")
-    stream = read_stream(args.reader, args.table, edition=copy.get("edition"))
+    edition_name = args.edition or copy.get("edition")
+    stream = read_stream(args.reader, args.table, edition=edition_name)
+    page_spans = build_edition_page_spans(stream)
     only = {int(n) for n in args.leaves.split(",")} if args.leaves else None
 
     run = align.load_run(RUN)
@@ -1024,6 +1230,8 @@ def main() -> int:
     enlarge = int(copy["enlarge"])
     top_cut = float(copy["top_cut"]) if copy.get("top_cut") else None
     bottom_cut = float(copy["bottom_cut"]) if copy.get("bottom_cut") else None
+    left_cut = float(copy["left_cut"]) if copy.get("left_cut") else None
+    right_cut = float(copy["right_cut"]) if copy.get("right_cut") else None
     heads = copy["heads"]
     rows_grid = copy["rows"]
 
@@ -1031,6 +1239,8 @@ def main() -> int:
     last_end: int | None = None
     last_group: str | None = None
     misses = 0
+    half_seq = 0
+    page_offset_samples: list[int] = []
 
     pad = int(copy.get("pad", PAD))
     for leaf, url, canvas, image in leaves(copy, args.pdf, only):
@@ -1065,8 +1275,21 @@ def main() -> int:
         if bottom_cut is not None:
             hi_y = big.height * bottom_cut
             boxes = [b for b in boxes if b.y + b.h <= hi_y]
+        if left_cut is not None:
+            lo_x = big.width * left_cut
+            boxes = [b for b in boxes if b.x >= lo_x]
+        if right_cut is not None:
+            hi_x = big.width * right_cut
+            boxes = [b for b in boxes if b.x + b.w <= hi_x]
 
-        for side, part in halves(big, boxes, gutter_x=gutter_x):
+        default_split = ((left_cut or 0.0) + (right_cut or 1.0)) * big.width / 2 if (left_cut is not None or right_cut is not None) else None
+        for side, part in halves(big, boxes, gutter_x=gutter_x, default_split=default_split):
+            half_seq += 1
+            expected_ep: int | None = (
+                half_seq - round(float(np.median(page_offset_samples)))
+                if page_spans and page_offset_samples
+                else None
+            )
             if args.mode == "sparse":
                 page = sparse_half(part, *copy["pitch"], min_height_ratio=float(copy.get("min_height_ratio", tape.LEAST)))
                 if page is None or not page.candidates:
@@ -1074,6 +1297,12 @@ def main() -> int:
                     misses += 1
                     continue
                 page.candidates = tape.recut(big, page)
+                gloss_flags = detect_gloss_candidates(big, page.candidates)
+                page.candidates = [c for c, is_gloss in zip(page.candidates, gloss_flags) if not is_gloss]
+                if not page.candidates:
+                    found.append({"leaf": leaf, "side": side, "url": url, "canvas": canvas, "size": image.size, "group": group, "skipped": "no grid"})
+                    misses += 1
+                    continue
                 crops = np.stack([classifier.features(big.crop((b.x, b.y, b.x + b.w, b.y + b.h))) for _, _, b in page.candidates])
                 chain: list[tuple[int, int, float]] = []
                 narrow = False
@@ -1084,7 +1313,7 @@ def main() -> int:
                     chain = match_sparse(crops, mat, valid, max(0, last_end - 5), min(len(stream), last_end + 600), sim_min=0.60)
                 if not chain:
                     c_glob = match_sparse(crops, mat, valid, 0, len(stream), sim_min=0.65)
-                    if len(c_glob) >= 3 and sum(s - 0.50 for _, _, s in c_glob) >= 0.80:
+                    if len(c_glob) >= 2 and sum(s - 0.50 for _, _, s in c_glob) >= 0.55:
                         chain = c_glob
                 good = bool(chain) and (len(chain) >= 2 or (narrow and chain[0][2] >= 0.72))
                 if good:
@@ -1120,12 +1349,21 @@ def main() -> int:
             crops = np.stack([classifier.features(big.crop((b.x, b.y, b.x + b.w, b.y + b.h))) for _, _, b in page.candidates])
 
             loc = None
-            if last_end is not None and misses < 3:
+            if expected_ep is not None:
+                ep_win = edition_page_window(page_spans, expected_ep, pad_pages=1)
+                if ep_win is not None:
+                    loc = locate(crops, mat, valid, ep_win[0], ep_win[1])
+            if loc is None and last_end is not None and misses < 3:
                 loc = locate(crops, mat, valid, max(0, last_end - 30), min(len(stream), last_end + 350))
             if loc is None and last_end is not None:
                 loc = locate(crops, mat, valid, max(0, last_end - 30), min(len(stream), last_end + 2500))
             if loc is None:
                 loc = locate(crops, mat, valid, 0, len(stream))
+            if loc is None and expected_ep is not None and expected_ep in page_spans:
+                # Transcription-guided fallback: when OCR anchors are sparse on a worn page,
+                # solve directly against the exact edition page's headwords and accept only if tape cost passes.
+                ep_s, ep_e = page_spans[expected_ep]
+                loc = (ep_s, ep_e, 0, 0.0)
 
             if loc is None:
                 found.append({"leaf": leaf, "side": side, "url": url, "canvas": canvas, "size": image.size, "page": page, "crops": crops, "skipped": "no anchor chain"})
@@ -1146,21 +1384,52 @@ def main() -> int:
                 for r in rows_grid
             )
             good = best_cost <= COST
+            recovered_count = 0
+            if good:
+                init_pairs, _ = tape.solve(slots, page, alike, h_best * page.pitch, r_best * page.pitch)
+                recovered = tape.recover_gaps(
+                    big, page, slots, init_pairs, anchors, classifier.features,
+                    h_best * page.pitch, r_best * page.pitch,
+                )
+                if recovered:
+                    recovered_count = len(recovered)
+                    aligned_idx = set(init_pairs.values())
+                    kept_idx = [
+                        ci for ci, (_, _, cb) in enumerate(page.candidates)
+                        if ci in aligned_idx or not any(tape.overlap_ratio(cb, rb) > 0.35 for _, _, rb in recovered)
+                    ]
+                    new_feats = [classifier.features(big.crop((b.x, b.y, b.x + b.w, b.y + b.h))) for _, _, b in recovered]
+                    new_flags = detect_gloss_candidates(big, recovered)
+                    merged = [
+                        (page.candidates[ci], crops[ci], gloss_flags[ci]) for ci in kept_idx
+                    ] + [
+                        (cand, feat, flag) for cand, feat, flag in zip(recovered, new_feats, new_flags)
+                    ]
+                    merged.sort(key=lambda item: item[0][0])
+                    page.candidates = [item[0] for item in merged]
+                    crops = np.stack([item[1] for item in merged])
+                    gloss_flags = [item[2] for item in merged]
+                    alike = apply_gloss_penalty(tape.similarity(slots, crops, anchors), gloss_flags)
+                    best_cost = tape.solve(slots, page, alike, h_best * page.pitch, r_best * page.pitch)[1] / len(slots)
             found.append({
                 "leaf": leaf, "side": side, "url": url, "canvas": canvas, "size": image.size,
                 "start": raw_s, "end": raw_e, "slice": (s, e), "chain": chain_len, "chain_score": round(chain_score, 2),
                 "cost": float(best_cost), "head": h_best, "row": r_best, "page": page, "crops": crops, "slots": slots, "alike": alike,
-                "gloss_flags": gloss_flags,
+                "gloss_flags": gloss_flags, "recovered": recovered_count,
                 "good": good,
             })
             if good:
                 last_end = raw_e
                 misses = 0
+                if page_spans and chain_len > 0:
+                    matched_eps = [stream[i].edition_page for i in range(raw_s, raw_e) if stream[i].edition_page is not None]
+                    if matched_eps:
+                        page_offset_samples.append(half_seq - round(float(np.median(matched_eps))))
             else:
                 misses += 1
             print(json.dumps({
                 "leaf": leaf, "side": side, "span": [raw_s, raw_e], "chain": chain_len,
-                "cost": round(best_cost, 2), "good": good,
+                "cost": round(best_cost, 2), "recovered": recovered_count, "good": good,
             }), flush=True)
 
     if args.mode == "sparse":
@@ -1261,7 +1530,7 @@ def main() -> int:
     report = []
 
     for k, f in enumerate(found):
-        row = {key: f[key] for key in ("leaf", "side", "skipped", "start", "end", "chain", "chain_score", "cost") if key in f}
+        row = {key: f[key] for key in ("leaf", "side", "skipped", "start", "end", "chain", "chain_score", "cost", "recovered") if key in f}
         if k in in_order:
             row["kept"] = 0
             if args.mode == "sparse":
@@ -1443,7 +1712,22 @@ def main() -> int:
     args.output.mkdir(parents=True, exist_ok=True)
     command = " ".join(["scripts/cut_stream_headwords.py", *sys.argv[1:]])
     order = sorted(documents, key=lambda v: (len(v), v))
-    tables.write(args.output / "documents.parquet", [documents[v] for v in order], Document)
+    from glyph_atlas import cutter_meta
+
+    stream_features = ["gloss-penalty", "recover-gaps"]
+    if args.layout:
+        stream_features.extend(["paper-sheet", "gutter"])
+    stamped_docs = cutter_meta.stamp_documents(
+        [documents[v] for v in order],
+        cutter_meta.build_cutter_meta(
+            "cut_stream_headwords",
+            segmentation=SEGMENTATION,
+            layout=args.layout,
+            features=stream_features,
+            extra={"mode": args.mode, "reader": args.reader},
+        ),
+    )
+    tables.write(args.output / "documents.parquet", stamped_docs, Document)
     tables.write(args.output / "pages.parquet", [pages[leaf] for leaf in sorted(pages)], Page)
     tables.write(args.output / "lines.parquet", lines, Line)
     tables.write(args.output / "units.parquet", units, Unit, command=command)

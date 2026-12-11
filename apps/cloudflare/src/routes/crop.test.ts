@@ -547,15 +547,25 @@ describe('a source page', () => {
       image_url: 'https://x.org/iiif/p/full/400,/0/default.jpg' });
     expect(view.crops).toBeUndefined();
   });
-  it('shows a page no service serves from the site\'s own copy, when its record names one', () => {
+  it('omits crops retired as blank on the page view while keeping other flagged crops (#2084)', async () => {
+    const { get, db, ids, pageKey } = setup();
+    // Flag crop b with issue=blank (matching page-editor removal); crop b should disappear from /atlas/pages/:key.
+    db.exec(`INSERT OR IGNORE INTO codes(field,code,key) VALUES('issue',3,'blank');
+      UPDATE events SET issue=3, kept_issue=NULL WHERE crop=${ids.b}`);
+    const view = await (await get(`/atlas/pages/${encodeURIComponent(pageKey)}`)).json() as any;
+    expect(view.units.map((u: any) => u.id)).toEqual([publicId(ids.c), publicId(ids.a)]);
+  });
+  it('prioritizes the site\'s own hosted copy and falls back to IIIF service when absent', () => {
     const facts = { id: 'codh-tensho:TE00039:p017', document: 'codh-tensho:TE00039', title: '說文解字', page_number: 17, width: 4110, height: 3440,
       service: null, crops: [] };
     const photo = `/atlas/media/${'a'.repeat(64)}.webp`;
     const view = pageView({ ...facts, photo }, []);
     expect([view.image_url, view.service, view.photo]).toEqual([photo, null, undefined]);
     expect(pageView(facts, []).image_url).toBeNull();
-    // A service is asked first, and a photo that is not one of the site's images is not shown.
-    expect(pageView({ ...facts, photo, service: 'https://x.org/iiif/p' }, []).image_url).toBe('https://x.org/iiif/p/full/3000,/0/default.jpg');
+    // Hosted photo takes priority over IIIF service while preserving `service`; invalid photo falls back to IIIF.
+    const both = pageView({ ...facts, photo, service: 'https://x.org/iiif/p' }, []);
+    expect([both.image_url, both.service]).toEqual([photo, 'https://x.org/iiif/p']);
+    expect(pageView({ ...facts, photo: 'https://elsewhere.example/p.jpg', service: 'https://x.org/iiif/p' }, []).image_url).toBe('https://x.org/iiif/p/full/3000,/0/default.jpg');
     // The longer side alone is named, never beyond the image's own size; without a size, a box to fit.
     expect(pageView({ ...facts, width: 1200, height: 2000, service: 'https://x.org/iiif/p' }, []).image_url).toBe('https://x.org/iiif/p/full/,2000/0/default.jpg');
     expect(pageView({ ...facts, width: null, height: null, service: 'https://x.org/iiif/p' }, []).image_url).toBe('https://x.org/iiif/p/full/!3000,3000/0/default.jpg');
@@ -637,6 +647,85 @@ describe('a source page', () => {
       .map(r => r.detail).join(' | ');
     expect(plan).toContain('SEARCH c USING INTEGER PRIMARY KEY');
     expect(plan).not.toMatch(/SCAN c\b/);
+  });
+  it('serves a non-IIIF corpus page with a hosted photo, and returns image_url: null when neither is valid', async () => {
+    const { get, objects, ids } = setup();
+    const hostedKey = 'nlc:book:p1', plainKey = 'nlc:book:p2', badPhotoKey = 'nlc:book:p3';
+    const hostedMedia = `/atlas/media/${'c'.repeat(64)}.webp`;
+    for (const key of [hostedKey, plainKey, badPhotoKey]) {
+      const shard = corpusPageShard(key);
+      const prev = objects.has(corpusMapKey(shard))
+        ? JSON.parse(Bun.gunzipSync(objects.get(corpusMapKey(shard))!).toString())
+        : {};
+      objects.set(corpusMapKey(shard), gzipSync(JSON.stringify({ ...prev, [key]: 'nlc:book' })));
+    }
+    objects.set(corpusBookKey('nlc:book'), gzipSync(JSON.stringify({
+      document: 'nlc:book',
+      title: 'NLC Hosted Test',
+      holder: 'NLC',
+      licence: 'PD',
+      pages: [{
+        id: hostedKey,
+        seq: 0,
+        page_number: 1,
+        width: 2400,
+        height: 3600,
+        service: null,
+        photo: hostedMedia,
+        source_url: 'https://nlc.example/p1',
+        units: [[ids.glyph, 10, 20, 30, 40, 'l-nlc']],
+      }, {
+        id: plainKey,
+        seq: 1,
+        page_number: 2,
+        width: 2400,
+        height: 3600,
+        service: null,
+        source_url: null,
+        units: [],
+      }, {
+        id: badPhotoKey,
+        seq: 2,
+        page_number: 3,
+        width: 2400,
+        height: 3600,
+        service: null,
+        photo: 'https://evil.example/scan.jpg',
+        source_url: null,
+        units: [],
+      }],
+    })));
+
+    const hostedRes = await get(`/atlas/pages/${encodeURIComponent(hostedKey)}`);
+    expect(hostedRes.status).toBe(200);
+    expect(await hostedRes.json()).toMatchObject({
+      id: hostedKey,
+      document_id: 'nlc:book',
+      service: null,
+      image_url: hostedMedia,
+      previous: null,
+      next: plainKey,
+    });
+
+    const plainRes = await get(`/atlas/pages/${encodeURIComponent(plainKey)}`);
+    expect(plainRes.status).toBe(200);
+    expect(await plainRes.json()).toMatchObject({
+      id: plainKey,
+      document_id: 'nlc:book',
+      service: null,
+      image_url: null,
+      previous: hostedKey,
+      next: badPhotoKey,
+    });
+
+    const badRes = await get(`/atlas/pages/${encodeURIComponent(badPhotoKey)}`);
+    expect(badRes.status).toBe(200);
+    expect(await badRes.json()).toMatchObject({
+      id: badPhotoKey,
+      document_id: 'nlc:book',
+      service: null,
+      image_url: null,
+    });
   });
 });
 

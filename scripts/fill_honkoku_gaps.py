@@ -36,7 +36,7 @@ from glyph_cutter.schema import Box as CutterBox
 from glyph_cutter.schema import Detection, PageLayout
 from PIL import Image
 
-from glyph_atlas import layout_profile, tables
+from glyph_atlas import cutter_meta, layout_profile, tables
 from glyph_atlas.schema import Box, Document, Licence, Line, Page, ReviewState, Rights, Script, Unit
 
 PROPOSER = "glyph-cutter-gapfill-v1"
@@ -54,6 +54,43 @@ def _ink_density(gray: np.ndarray, box: CutterBox) -> float:
     bg = float(np.percentile(patch, 85))
     thresh = max(30.0, bg - 35.0)
     return float((patch < thresh).mean())
+
+
+def _is_non_ink_chroma(
+    rgb: np.ndarray | None,
+    gray: np.ndarray,
+    box: CutterBox,
+    *,
+    page_bg: float,
+) -> bool:
+    """Return True for non-ink chromatic artifacts (purple/blue/green library stamps or solid colored map blocks).
+
+    Preserves black/brown sumi ink and red-ink (`朱筆` / `朱点`) calligraphy strokes.
+    """
+    if rgb is None:
+        return False
+    h, w = gray.shape[:2]
+    x1 = max(0, min(w, round(box.x)))
+    y1 = max(0, min(h, round(box.y)))
+    x2 = max(0, min(w, round(box.x2)))
+    y2 = max(0, min(h, round(box.y2)))
+    if x2 <= x1 or y2 <= y1:
+        return False
+    g = gray[y1:y2, x1:x2]
+    local_bg = float(np.percentile(g, 85))
+    page_thresh = max(30.0, page_bg - 35.0)
+    mask = g < max(30.0, min(local_bg, page_bg) - 35.0)
+    if not mask.any():
+        return False
+    dark = rgb[y1:y2, x1:x2][mask].astype(np.float32)
+    chroma = float((dark.max(axis=1) - dark.min(axis=1)).mean())
+    mean_r, mean_g, mean_b = float(dark[:, 0].mean()), float(dark[:, 1].mean()), float(dark[:, 2].mean())
+    # Modern purple/blue/green library stamps (sumi ink on warm paper has R >= G >= B; red ink has R >> G ~ B).
+    if chroma > 20.0 and (mean_b > mean_g + 4.0 or mean_g > mean_r + 10.0):
+        return True
+    # Solid filled colored map/illustration blocks (e.g. colored city-grid squares), not thin red-ink strokes.
+    page_dark_frac = float((g < page_thresh).mean())
+    return chroma > 30.0 and page_dark_frac > 0.65
 
 
 def _clamp_box(box: CutterBox, width: int, height: int) -> Box | None:
@@ -74,26 +111,35 @@ def select_gap_pieces(
     gray: np.ndarray,
     width: int,
     height: int,
+    rgb: np.ndarray | None = None,
 ) -> list[Box]:
     """Keep only on-page, inked, non-overlapping `glyph-cutter` pieces missing from `existing_boxes`."""
     on_page = [
-        p.box
+        p
         for p in pieces
         if p.box.area > 0 and layout_profile.classify_zone(page_layout, p.box) not in ("outside", "gutter")
     ]
     if not on_page:
         return []
 
-    ref_areas = [b.area for b in (existing_boxes or on_page) if b.area > 0]
+    ref_boxes = existing_boxes or [p.box for p in on_page]
+    ref_areas = [b.area for b in ref_boxes if b.area > 0]
     med_area = float(median(ref_areas)) if ref_areas else 0.0
+    ref_ws = [b.w for b in ref_boxes if b.w > 0]
+    ref_hs = [b.h for b in ref_boxes if b.h > 0]
+    med_w = float(median(ref_ws)) if ref_ws else 40.0
+    med_h = float(median(ref_hs)) if ref_hs else 40.0
+    page_bg = float(np.percentile(gray, 85)) if gray.size else 255.0
 
-    selected_cutter: list[CutterBox] = []
-    selected_boxes: list[Box] = []
-
-    for pb in on_page:
+    # First pass: basic geometry, overlap, ink, chromatic stamp/map-block, and extreme sliver checks.
+    candidates: list[tuple[object, CutterBox, float]] = []
+    for p in on_page:
+        pb = p.box
         if pb.w < 14 or pb.h < 14:
             continue
         if med_area > 0 and pb.area < 0.15 * med_area:
+            continue
+        if pb.h / max(1.0, pb.w) > 4.2 or pb.w / max(1.0, pb.h) > 5.0:
             continue
 
         # Never overlap any existing published crop.
@@ -110,14 +156,58 @@ def select_gap_pieces(
         if overlaps_existing:
             continue
 
-        # Never overlap another newly selected piece.
-        if any(pb.iou(sb) >= 0.30 for sb in selected_cutter):
-            continue
-
         ink_d = _ink_density(gray, pb)
         if ink_d < 0.05:
             continue
         if med_area > 0 and pb.area >= 6.0 * med_area and ink_d < 0.10:
+            continue
+        if _is_non_ink_chroma(rgb, gray, pb, page_bg=page_bg):
+            continue
+
+        candidates.append((p, pb, ink_d))
+
+    if not candidates:
+        return []
+
+    # Second pass: reject isolated non-column artifacts (illustration blobs, unconfirmed CC fallback,
+    # and top/bottom margin wormholes) while preserving every character aligned with a text line or column.
+    all_boxes = existing_boxes + [pb for _, pb, _ in candidates]
+    check_alignment = len(all_boxes) >= 6
+    ex_ymin = min((b.y for b in existing_boxes), default=0.0)
+    ex_ymax = max((b.y2 for b in existing_boxes), default=float(height))
+
+    selected_cutter: list[CutterBox] = []
+    selected_boxes: list[Box] = []
+
+    for p, pb, _ink_d in candidates:
+        if check_alignment:
+            cx, cy = pb.x + pb.w / 2.0, pb.y + pb.h / 2.0
+            v_nbrs = sum(
+                1
+                for o in all_boxes
+                if o is not pb
+                and abs((o.x + o.w / 2.0) - cx) <= max(16.0, 0.65 * med_w)
+                and abs((o.y + o.h / 2.0) - cy) <= max(60.0, 5.0 * med_h)
+            )
+            h_nbrs = sum(
+                1
+                for o in all_boxes
+                if o is not pb
+                and abs((o.y + o.h / 2.0) - cy) <= max(16.0, 0.65 * med_h)
+                and abs((o.x + o.w / 2.0) - cx) <= max(60.0, 5.0 * med_w)
+            )
+            if v_nbrs < 2 and h_nbrs < 2:
+                kind = getattr(p, "kind", None)
+                dets = getattr(p, "detections", None)
+                if kind == "ink" and not dets:
+                    continue
+                if med_area > 0 and pb.area > 3.0 * med_area:
+                    continue
+                if len(existing_boxes) >= 15 and (cy < ex_ymin - 0.5 * med_h or cy > ex_ymax + 0.5 * med_h):
+                    continue
+
+        # Never overlap another newly selected piece.
+        if any(pb.iou(sb) >= 0.30 for sb in selected_cutter):
             continue
 
         clamped = _clamp_box(pb, width, height)
@@ -318,11 +408,13 @@ def main(argv: list[str] | None = None) -> int:
             style = segment.detect_style(dets)
             pieces = segment.cut_page(dets, rgb, classifier, framing, style="auto")
             gray = np.asarray(rgb.convert("L"), dtype=np.uint8)
+            rgb_arr = np.asarray(rgb, dtype=np.uint8)
             new_boxes = select_gap_pieces(
                 pieces=pieces,
                 existing_boxes=existing_boxes,
                 page_layout=lay,
                 gray=gray,
+                rgb=rgb_arr,
                 width=iw,
                 height=ih,
             )
@@ -386,7 +478,16 @@ def main(argv: list[str] | None = None) -> int:
             )
 
     args.output.mkdir(parents=True, exist_ok=True)
-    tables.write(args.output / "documents.parquet", list(docs_by_id.values()), Document)
+    stamped_docs = cutter_meta.stamp_documents(
+        list(docs_by_id.values()),
+        cutter_meta.build_cutter_meta(
+            "fill_honkoku_gaps",
+            segmentation=PROPOSER,
+            layout=True,
+            features=("paper-sheet", "gutter", "nonchar-chroma", "line-support"),
+        ),
+    )
+    tables.write(args.output / "documents.parquet", stamped_docs, Document)
     tables.write(args.output / "pages.parquet", out_pages, Page)
     tables.write(args.output / "lines.parquet", out_lines, Line)
     tables.write(args.output / "units.parquet", out_units, Unit)

@@ -8,12 +8,28 @@
   // A work whose crops are all reviewed carries a tick, and a chosen volume can step to the one before or after it in its edition.
   import { t, locale } from '../lib/i18n.svelte.js'
   import { number } from '../lib/client.js'
-  import { bookMatchesQuery, findWorkLabel, groupGenreHierarchy, neighbourVolumes, workProgress, workReviewed } from '../lib/bookHierarchy.js'
   const genreLabel = key => key === 'other' ? t('books.genre.other') : t(`roadmap.stage.${key}`)
 
   let { works = [], value = '', onchange = () => {} } = $props()
   let open = $state(false), find = $state(''), root = $state(null), field = $state(null), toggleButton = $state(null), list = $state(null)
   let named = $state(null), scrolled = 0, restoring = false
+  // Load bookHierarchy (and its roadmap stage catalogue) only when the menu is opened or a work is active.
+  let hierarchy = $state.raw(null)
+  let hierarchyFailed = $state(false)
+  let hierarchyLoad = null
+  function preloadHierarchy() {
+    if (hierarchy || hierarchyLoad) return
+    hierarchyFailed = false
+    hierarchyLoad = import('../lib/bookHierarchy.js').then(mod => {
+      hierarchy = mod
+    }).catch(() => {
+      hierarchyLoad = null
+      hierarchyFailed = true
+    })
+  }
+  $effect(() => {
+    if (open || value) preloadHierarchy()
+  })
   const ORDERS = ['count', 'title']
   const KEPT = 'explore.works.order'
   let order = $state('count'), reversed = $state(false)
@@ -25,24 +41,53 @@
   const name = work => work.title ?? work.id
   const size = work => work.count ?? work.total
   const query = $derived(find.trim().toLowerCase())
-  const filtered = $derived(query ? works.filter(work => bookMatchesQuery(work, query)) : works)
+  const filtered = $derived(query
+    ? (hierarchy
+      ? works.filter(work => hierarchy.bookMatchesQuery(work, query))
+      : works.filter(work => `${work.title ?? ''} ${work.id}`.toLowerCase().includes(query)))
+    : works)
   const sortBooks = $derived((a, b) => (reversed ? -1 : 1) * (order === 'title' ? titles.compare(a.title, b.title) : b.count - a.count)
     || titles.compare(a.title, b.title) || a.key.localeCompare(b.key))
-  const allGenres = $derived(groupGenreHierarchy(works, { countOf: size, sortBooks }))
-  const genres = $derived(query ? groupGenreHierarchy(filtered, { countOf: size, sortBooks }) : allGenres)
+  const allGenres = $derived(hierarchy && (open || value) ? hierarchy.groupGenreHierarchy(works, { countOf: size, sortBooks }) : [])
+  const genres = $derived(query && hierarchy ? hierarchy.groupGenreHierarchy(filtered, { countOf: size, sortBooks }) : allGenres)
   const chosen = $derived(
     works.find(work => work.id === value)
-    ?? (value ? (named?.id === value ? named : { id: value, title: findWorkLabel(allGenres, value) }) : null)
+    ?? (value ? (named?.id === value ? named : { id: value, title: hierarchy ? hierarchy.findWorkLabel(allGenres, value) : value }) : null)
   )
   const versionHasValue = ver => Boolean(value) && (ver.filterKey === value || ver.volumes.some(vol => vol.id === value))
   const bookHasValue = book => Boolean(value) && (book.filterKey === value || book.versions.some(versionHasValue))
   const corpusHasValue = corpus => Boolean(value) && corpus.books.some(bookHasValue)
   const genreHasValue = genre => Boolean(value) && genre.books.some(bookHasValue)
-  const around = $derived(neighbourVolumes(allGenres, value))
+  const around = $derived(hierarchy && value ? hierarchy.neighbourVolumes(allGenres, value) : { prev: null, next: null })
+  const nextUnfinished = $derived(hierarchy && value ? hierarchy.nextUnfinishedVolume(allGenres, value) : null)
+  const rawProgress = item => {
+    if (!item) return { reviewed: 0, left: 0 }
+    if (hierarchy) return hierarchy.workProgress(item)
+    if (typeof item.reviewed === 'number' && typeof item.left === 'number') {
+      return { reviewed: item.reviewed, left: item.left }
+    }
+    const n = key => Number(item[key] ?? 0)
+    return { reviewed: n('checked') + n('flagged') + n('hard'), left: n('pending') + n('seen') + n('skipped') }
+  }
+  const progressInfo = item => {
+    const { reviewed, left } = rawProgress(item)
+    const total = reviewed + left
+    if (!total) return null
+    if (left === 0) return { state: 'done', reviewed, left, total, percent: 100 }
+    if (reviewed === 0) return { state: 'unstarted', reviewed, left, total, percent: 0 }
+    return { state: 'progress', reviewed, left, total, percent: Math.max(1, Math.min(99, Math.round(reviewed / total * 100))) }
+  }
+  const chosenNode = $derived(
+    works.find(work => work.id === value)
+    ?? (hierarchy && value ? hierarchy.findWorkNode(allGenres, value) : null)
+  )
+  const chosenProgress = $derived(progressInfo(chosenNode))
   // A row's hover text: its title, then how many of its crops are reviewed and how many are left.
-  const rowTitle = work => {
-    const { reviewed, left } = workProgress(work)
-    return reviewed + left ? `${work.title ?? work.id}\n${t('explore.works.progress', { reviewed: number(reviewed), left: number(left) })}` : (work.title ?? work.id)
+  const rowTitle = (item, label = item?.title ?? item?.id ?? '') => {
+    const info = progressInfo(item)
+    return info
+      ? `${label}\n${t('explore.works.progress', { reviewed: number(info.reviewed), left: number(info.left) })}`
+      : label
   }
 
   // Choosing the order in use turns it round.
@@ -57,7 +102,7 @@
 
   // The list is rebuilt each time the menu opens; restore its scroll position once layout settles.
   $effect(() => {
-    if (!list || !scrolled) return
+    if (!list || !scrolled || (!hierarchy && !hierarchyFailed)) return
     const target = scrolled
     restoring = true
     const apply = () => {
@@ -104,7 +149,7 @@
 
   function toggle() {
     if (open) close()
-    else { open = true; queueMicrotask(() => field?.focus()) }
+    else { preloadHierarchy(); open = true; queueMicrotask(() => field?.focus()) }
   }
 
   function outside(event) {
@@ -116,13 +161,25 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="work-control" bind:this={root} onfocusout={left} onkeydown={e => { if (e.key === 'Escape' && open) { e.preventDefault(); close(); toggleButton?.focus() } }}>
-  <button class="work-toggle" bind:this={toggleButton} aria-expanded={open} aria-label={t('explore.works.label')} onclick={toggle}>
-    <span class="work-name" lang={chosen ? 'ja' : undefined}>{chosen ? (chosen.title ?? chosen.id) : t('explore.works.all')}</span><span aria-hidden="true">⌄</span>
+  <button class="work-toggle" bind:this={toggleButton} aria-expanded={open} aria-label={t('explore.works.label')}
+          title={chosen ? rowTitle(chosenNode, chosen.title ?? chosen.id) : undefined}
+          onpointerenter={preloadHierarchy} onfocus={preloadHierarchy} onclick={toggle}>
+    <span class="work-name" lang={chosen ? 'ja' : undefined}>{chosen ? (chosen.title ?? chosen.id) : t('explore.works.all')}</span>
+    {#if chosenProgress}
+      <i class="work-pill" class:done={chosenProgress.state === 'done'} class:progress={chosenProgress.state === 'progress'}
+         aria-label={chosenProgress.state === 'done' ? t('explore.works.reviewed') : t('explore.works.progress', { reviewed: number(chosenProgress.reviewed), left: number(chosenProgress.left) })}>
+        {chosenProgress.state === 'done' ? '✓' : `${chosenProgress.percent}%`}
+      </i>
+    {/if}
+    <span class="work-caret" aria-hidden="true">⌄</span>
   </button>
   {#if around.prev || around.next}
     <span class="work-step">
       <button type="button" aria-label={t('explore.works.previous')} title={around.prev ? `${t('explore.works.previous')}: ${around.prev.title ?? around.prev.id}` : t('explore.works.previous')} disabled={!around.prev} onclick={() => step(around.prev)}>‹</button>
       <button type="button" aria-label={t('explore.works.next')} title={around.next ? `${t('explore.works.next')}: ${around.next.title ?? around.next.id}` : t('explore.works.next')} disabled={!around.next} onclick={() => step(around.next)}>›</button>
+      {#if chosenProgress || nextUnfinished}
+        <button type="button" class="work-step-unfinished" aria-label={t('explore.works.nextUnfinished')} title={nextUnfinished ? `${t('explore.works.nextUnfinished')}: ${nextUnfinished.title ?? nextUnfinished.id}` : t('explore.works.nextUnfinished')} disabled={!nextUnfinished} onclick={() => step(nextUnfinished)}>»</button>
+      {/if}
     </span>
   {/if}
   {#if open}
@@ -137,42 +194,58 @@
           <button aria-pressed={order === by} onclick={() => sort(by)}>{t(`explore.works.order.${by}`)}{#if order === by}<span>{(by === 'title') === reversed ? '↓' : '↑'}</span>{/if}</button>
         {/each}
       </div>
-      {#snippet mark(work)}
-        {#if workReviewed(work)}<i class="work-done" role="img" aria-label={t('explore.works.reviewed')} title={t('explore.works.reviewed')}>✓</i>{/if}
+      {#snippet rowMeta(item, count)}
+        {@const info = progressInfo(item)}
+        {#if info}
+          {#if info.state === 'done'}
+            <i class="work-done" role="img" aria-label={t('explore.works.reviewed')} title={t('explore.works.reviewed')}>✓</i>
+          {/if}
+          <progress class="work-bar" class:done={info.state === 'done'} class:progress={info.state === 'progress'}
+                    value={info.reviewed} max={info.total} aria-hidden="true"></progress>
+          <small class="work-count" class:done={info.state === 'done'} class:progress={info.state === 'progress'}>
+            {#if info.state === 'progress' && count === info.total}
+              <b class="work-reviewed">{number(info.reviewed)}</b>/{number(info.total)}
+            {:else}
+              {number(count)}
+            {/if}
+          </small>
+        {:else}
+          <small class="work-count">{number(count)}</small>
+        {/if}
       {/snippet}
       {#snippet bookNode(book)}
         {#if book.standalone}
           {@const work = book.versions[0].volumes[0].item}
           <li><button class:chosen={work.id === value} onclick={() => choose(work)} title={rowTitle(work)}>
-            <span lang="ja">{name(work)}</span>{@render mark(work)}<small>{number(size(work))}</small>
+            <span lang="ja">{name(work)}</span>{@render rowMeta(work, size(work))}
           </button></li>
         {:else}
           <li class="work-group-item">
             <details class="work-book" open={Boolean(query) || bookHasValue(book)}>
-              <summary class="work-summary work-book-summary" class:chosen-row={book.filterKey === value} title={book.title}>
+              <summary class="work-summary work-book-summary" class:chosen-row={book.filterKey === value} title={rowTitle(book, book.title)}>
                 <span class="work-group-label" lang="ja">{book.title}</span>
                 {#if book.filterKey}
                   <button type="button" class="work-pick" class:chosen={book.filterKey === value}
                     onclick={e => { e.preventDefault(); e.stopPropagation(); choose({ id: book.filterKey, title: book.title }) }}>{t('nav.explore')}</button>
                 {/if}
-                <small>{number(book.count)}</small>
+                {@render rowMeta(book, book.count)}
               </summary>
               <div class="work-book-body">
                 {#each book.versions as ver (ver.key)}
                   {#if ver.label}
                     <details class="work-version" open={Boolean(query) || book.versions.length === 1 || versionHasValue(ver)}>
-                      <summary class="work-summary work-version-summary" class:chosen-row={ver.filterKey === value} title={ver.label}>
+                      <summary class="work-summary work-version-summary" class:chosen-row={ver.filterKey === value} title={rowTitle(ver, ver.label)}>
                         <span class="work-group-label" lang="ja">{ver.label}</span>
                         {#if ver.filterKey}
                           <button type="button" class="work-pick" class:chosen={ver.filterKey === value}
                             onclick={e => { e.preventDefault(); e.stopPropagation(); choose({ id: ver.filterKey, title: `${book.title}（${ver.label}）` }) }}>{t('nav.explore')}</button>
                         {/if}
-                        <small>{number(ver.count)}</small>
+                        {@render rowMeta(ver, ver.count)}
                       </summary>
                       <ul class="work-volumes">
                         {#each ver.volumes as vol (vol.id)}
                           <li><button class:chosen={vol.id === value} onclick={() => choose(vol.item)} title={rowTitle(vol.item)}>
-                            <span lang="ja">{vol.label}</span>{@render mark(vol.item)}<small>{number(vol.count)}</small>
+                            <span lang="ja">{vol.label}</span>{@render rowMeta(vol.item, vol.count)}
                           </button></li>
                         {/each}
                       </ul>
@@ -181,7 +254,7 @@
                     <ul class="work-volumes work-volumes-direct">
                       {#each ver.volumes as vol (vol.id)}
                         <li><button class:chosen={vol.id === value} onclick={() => choose(vol.item)} title={rowTitle(vol.item)}>
-                          <span lang="ja">{vol.label}</span>{@render mark(vol.item)}<small>{number(vol.count)}</small>
+                          <span lang="ja">{vol.label}</span>{@render rowMeta(vol.item, vol.count)}
                         </button></li>
                       {/each}
                     </ul>
@@ -192,48 +265,58 @@
           </li>
         {/if}
       {/snippet}
-      <ul class="work-list" bind:this={list}
+      <ul class="work-list" bind:this={list} aria-busy={open && !hierarchy && !hierarchyFailed}
           onwheel={() => { restoring = false }}
           onpointerdown={() => { restoring = false }}
           onscroll={e => { if (!restoring) scrolled = e.currentTarget.scrollTop }}>
         <li><button class:chosen={!value} onclick={() => choose(null)}>{t('explore.works.all')}</button></li>
-        {#each genres as genre (genre.key)}
-          <li class="work-genre-item">
-            <details class="work-genre" open={Boolean(query) || genres.length === 1 || genreHasValue(genre)}>
-              <summary class="work-summary work-genre-summary" title={genreLabel(genre.key)}>
-                <span class="work-group-label">{genreLabel(genre.key)}</span>
-                <small>{number(genre.count)}</small>
-              </summary>
-              {#if genre.corpora?.length}
-                <ul class="work-genre-books">
-                  {#each genre.corpora as corpus (corpus.key)}
-                    <li class="work-corpus-item">
-                      <details class="work-corpus" open={Boolean(query) || genre.corpora.length === 1 || corpusHasValue(corpus)}>
-                        <summary class="work-summary work-corpus-summary" title={corpus.title || t('books.genre.other')}>
-                          <span class="work-group-label" lang={corpus.lang}>{corpus.title || t('books.genre.other')}</span>
-                          <small>{number(corpus.count)}</small>
-                        </summary>
-                        <ul class="work-genre-books">
-                          {#each corpus.books as book (book.key)}
-                            {@render bookNode(book)}
-                          {/each}
-                        </ul>
-                      </details>
-                    </li>
-                  {/each}
-                </ul>
-              {:else}
-                <ul class="work-genre-books">
-                  {#each genre.books as book (book.key)}
-                    {@render bookNode(book)}
-                  {/each}
-                </ul>
-              {/if}
-            </details>
-          </li>
-        {:else}
-          <li class="work-none">{t('explore.works.none')}</li>
-        {/each}
+        {#if hierarchy}
+          {#each genres as genre (genre.key)}
+            <li class="work-genre-item">
+              <details class="work-genre" open={Boolean(query) || genres.length === 1 || genreHasValue(genre)}>
+                <summary class="work-summary work-genre-summary" title={genreLabel(genre.key)}>
+                  <span class="work-group-label">{genreLabel(genre.key)}</span>
+                  <small>{number(genre.count)}</small>
+                </summary>
+                {#if genre.corpora?.length}
+                  <ul class="work-genre-books">
+                    {#each genre.corpora as corpus (corpus.key)}
+                      <li class="work-corpus-item">
+                        <details class="work-corpus" open={Boolean(query) || genre.corpora.length === 1 || corpusHasValue(corpus)}>
+                          <summary class="work-summary work-corpus-summary" title={corpus.title || t('books.genre.other')}>
+                            <span class="work-group-label" lang={corpus.lang}>{corpus.title || t('books.genre.other')}</span>
+                            <small>{number(corpus.count)}</small>
+                          </summary>
+                          <ul class="work-genre-books">
+                            {#each corpus.books as book (book.key)}
+                              {@render bookNode(book)}
+                            {/each}
+                          </ul>
+                        </details>
+                      </li>
+                    {/each}
+                  </ul>
+                {:else}
+                  <ul class="work-genre-books">
+                    {#each genre.books as book (book.key)}
+                      {@render bookNode(book)}
+                    {/each}
+                  </ul>
+                {/if}
+              </details>
+            </li>
+          {:else}
+            <li class="work-none">{t('explore.works.none')}</li>
+          {/each}
+        {:else if hierarchyFailed}
+          {#each filtered as work (work.id)}
+            <li><button class:chosen={work.id === value} onclick={() => choose(work)} title={rowTitle(work)}>
+              <span lang="ja">{name(work)}</span>{@render rowMeta(work, size(work))}
+            </button></li>
+          {:else}
+            <li class="work-none">{t('explore.works.none')}</li>
+          {/each}
+        {/if}
       </ul>
     </div>
   {/if}
@@ -241,17 +324,29 @@
 
 <style>
   .work-control{position:relative;min-width:0;padding-left:25px;border-left:1px solid var(--line)}
-  .work-toggle{display:flex;align-items:center;gap:14px;max-width:260px;border:0;background:transparent;padding:8px 0;font-size:12px}
-  .work-toggle>span:last-child{color:var(--muted)}
+  .work-toggle{display:flex;align-items:center;gap:8px;max-width:320px;border:0;background:transparent;padding:8px 0;font-size:12px}
+  .work-caret{color:var(--muted);flex:none}
   .work-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .work-control:has(.work-step){display:flex;align-items:center;gap:6px}
+  .work-pill{flex:none;display:inline-flex;align-items:center;justify-content:center;min-inline-size:22px;padding:1px 6px;border-radius:999px;font-style:normal;font-size:10px;font-weight:600;line-height:1.4;font-variant-numeric:tabular-nums;background:var(--surface-badge);color:var(--ink-soft)}
+  .work-pill.progress{background:var(--accent-light);color:var(--accent)}
+  .work-pill.done{background:var(--good-light);color:light-dark(#2e6b4c,#82cda3)}
+  .work-control:has(.work-step){display:flex;align-items:center;gap:8px}
   .work-control:has(.work-step) .work-toggle{min-width:0;flex:0 1 auto}
-  .work-step{display:flex;flex:none;gap:2px}
-  .work-step button{display:grid;place-items:center;min-inline-size:24px;min-block-size:24px;padding:0;border:1px solid var(--line);border-radius:5px;background:transparent;font-size:15px;line-height:1;color:var(--ink-soft)}
-  .work-step button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
-  .work-step button:disabled{opacity:.35;cursor:default}
-  .work-done{flex:none;font-style:normal;font-size:11px;color:var(--accent)}
-  .work-menu{position:absolute;top:42px;left:0;z-index:8;width:410px;max-width:calc(100vw - 32px);padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--surface);box-shadow:0 14px 40px var(--shadow-soft)}
+  .work-step{display:inline-flex;flex:none}
+  .work-step button{display:grid;place-items:center;min-inline-size:28px;min-block-size:28px;padding:0;border:1px solid var(--line-strong);border-radius:0;background:var(--surface);font-size:16px;line-height:1;color:var(--ink)}
+  .work-step button:first-child{border-radius:6px 0 0 6px}
+  .work-step button:last-child{border-radius:0 6px 6px 0}
+  .work-step button+button{margin-left:-1px}
+  .work-step button:hover:not(:disabled){position:relative;z-index:1;border-color:var(--accent);background:var(--accent-light);color:var(--accent)}
+  .work-step button:disabled{opacity:.38;border-color:var(--line);background:var(--surface-disabled);color:var(--muted);cursor:default}
+  .work-done{flex:none;font-style:normal;font-size:11px;font-weight:700;line-height:1;color:light-dark(#2e6b4c,#82cda3)}
+  .work-bar{appearance:none;border:0 solid;overflow:clip;flex:none;inline-size:36px;block-size:5px;border-radius:999px;background:light-dark(rgb(0 0 0 / 10%),rgb(255 255 255 / 14%));--work-bar-fill:var(--muted)}
+  .work-bar.progress{--work-bar-fill:var(--accent)}
+  .work-bar.done{--work-bar-fill:var(--good)}
+  .work-bar::-webkit-progress-bar{background:transparent}
+  .work-bar::-webkit-progress-value{background:var(--work-bar-fill);border-radius:999px}
+  .work-bar::-moz-progress-bar{background:var(--work-bar-fill);border-radius:999px}
+  .work-menu{position:absolute;top:42px;left:0;z-index:8;width:460px;max-width:calc(100vw - 32px);padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--surface);box-shadow:0 14px 40px var(--shadow-soft)}
   .work-find{position:relative}
   .work-menu input{width:100%;font-size:13px;padding:9px 34px 9px 10px}
   .work-menu .work-clear{position:absolute;top:50%;right:4px;transform:translateY(-50%);display:grid;place-items:center;width:26px;height:26px;padding:0;font-size:16px;line-height:1;color:var(--muted)}
@@ -259,10 +354,19 @@
   .work-menu .work-order button{width:auto;gap:4px;padding:4px 8px;font-size:11px;color:var(--muted)}
   .work-menu .work-order button[aria-pressed="true"]{background:var(--accent-light);color:var(--accent)}
   .work-list{list-style:none;margin:8px 0 0;padding:0;max-height:400px;overflow:auto}
-  .work-menu button{display:flex;align-items:baseline;gap:12px;width:100%;border:0;border-radius:5px;background:transparent;padding:7px 10px;text-align:left;font-size:13px}
+  .work-menu button{display:flex;align-items:center;gap:8px;width:100%;border:0;border-radius:5px;background:transparent;padding:7px 10px;text-align:left;font-size:13px}
   .work-menu button:hover,.work-menu button.chosen{background:var(--accent-light);color:var(--accent)}
   .work-menu li button span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .work-menu small{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;flex-shrink:0}
+  .work-menu small{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;flex-shrink:0;text-align:right}
+  .work-count{min-inline-size:64px}
+  .work-count.done{color:light-dark(#2e6b4c,#82cda3);font-weight:500}
+  .work-reviewed{font-weight:500;color:var(--accent)}
+  @media(forced-colors:active){
+    .work-bar{border:1px solid CanvasText;background:Canvas}
+    .work-bar::-webkit-progress-value{background:Highlight}
+    .work-bar::-moz-progress-bar{background:Highlight}
+    .work-pill{border:1px solid CanvasText}
+  }
   .work-genre-item{margin-top:4px;padding-top:4px;border-top:1px solid var(--line)}
   .work-genre-books{list-style:none;margin:0;padding:2px 0 2px 10px}
   .work-summary{list-style:none;display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:5px;cursor:pointer;font-size:13px;user-select:none}

@@ -98,6 +98,16 @@ def test_needs_a_description_to_stand_as_a_word_of_its_own():
     assert ids_bot.sequences("⿰木木是林") == []
 
 
+def test_ignores_prose_brackets_and_quotes_after_lone_operators():
+    assert ids_bot.sequences("您是说组字器不认 ⿽（U+2FFD，右下包围）吧？") == []
+    assert ids_bot.sequences("⿽(U+2FFD) is surround from lower right") == []
+    assert ids_bot.sequences("「⿰」和「⿱」都是常用符号") == []
+    assert ids_bot.sequences("⿽⟨U+2FFD⟩") == []
+    assert ids_bot.sequences("写的「⿽大⺀」的") == ["⿽大⺀"]
+    assert ids_bot.sequences("⿰木#(「)") == ["⿰木#(「)"]
+    assert ids_bot.sequences("⿰⟨⟩") == ["⿰⟨⟩"]
+
+
 def test_reads_each_description_once():
     assert ids_bot.sequences("⿰木木 and ⿰木木") == ["⿰木木"]
 

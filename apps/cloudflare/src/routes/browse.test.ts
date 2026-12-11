@@ -2,8 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { cropSlotsQuery } from '../cropPanels';
 import { afterEach, beforeEach, describe, expect, it, setSystemTime } from 'bun:test';
 import { bundle, bundleKey, cropId, cropOf, publicId } from '../atlas3';
-import { charsQuery, tallyDeltas, tallyDeltasQuery } from '../atlas3Answers';
-import { corpusFormsQuery, datingQuery, marksQuery, reviewedQuery } from '../atlas3Listing';
+import { allBooksMetaQuery, bookMeta, bookMetaQuery, charsQuery, deltasVersion, tallyDeltas, tallyDeltasQuery } from '../atlas3Answers';
+import { allDatingQuery, corpusFormsQuery, datingOf, datingQuery, marksQuery, reviewedQuery } from '../atlas3Listing';
 import { REVIEWED_IN_INSPECTOR, STYLE_GROUP_EXPR, bookDatesQuery, booksQuery, cursorOf, cursorText, dateStats, doubtedQuery, flaggedQuery, byCodePoint, gallery, graphemeCounts, groupStats, page, type Stage,
   catalogue, familyQuery, graphemeQuery, health, keptFor, membersQuery, othersSkipsQuery, ownSkipsQuery, publishedAt, ranges, sideQuery, siteValue, type Filter, bookGlyphsQuery, bookGlyphsStylesQuery, BOOK_ROWS } from './browse';
 import { Timing } from '../timing';
@@ -34,6 +34,231 @@ describe('site values', () => {
     // An isolate holds the answer for five seconds.
     expect((await health(env, now + 4000)).published_at).toBe(publishedAt(pub));
     expect(await health(env, now + 6000)).toEqual({ ok: true, published_at: null });
+  });
+
+  it('caches settled siteValue reads in the isolate for CATALOGUE_LAG seconds and bypasses when lag is 0', async () => {
+    const { env, db } = await setup();
+    let reads = 0;
+    const basePrepare = env.ATLAS.prepare.bind(env.ATLAS);
+    const countedAtlas = {
+      ...env.ATLAS,
+      prepare: (sql: string) => {
+        if (sql === 'SELECT value FROM site WHERE key=?') reads++;
+        return basePrepare(sql);
+      },
+    } as unknown as D1Database;
+    const cachedEnv = { ...env, ATLAS: countedAtlas, CATALOGUE_LAG: '60' } as Env;
+    const freshEnv = { ...env, ATLAS: countedAtlas, CATALOGUE_LAG: '0' } as Env;
+
+    const t0 = 1_700_000_000_000;
+    expect(await siteValue(cachedEnv, 'collection', t0)).toEqual({ crops: 18 });
+    expect(await siteValue(cachedEnv, 'variant_sources', t0)).toBeNull();
+    expect(reads).toBe(2);
+
+    // Within 60s, both present and missing (null) values come from isolate memory (0 D1 reads).
+    db.exec(`UPDATE site SET value='{"crops":99}' WHERE key='collection'; INSERT INTO site(key,value) VALUES('variant_sources','{"a":"b"}')`);
+    expect(await siteValue(cachedEnv, 'collection', t0 + 30_000)).toEqual({ crops: 18 });
+    expect(await siteValue(cachedEnv, 'variant_sources', t0 + 30_000)).toBeNull();
+    expect(reads).toBe(2);
+
+    // A writer (CATALOGUE_LAG=0) reads fresh from D1.
+    expect(await siteValue(freshEnv, 'collection', t0 + 30_000)).toEqual({ crops: 99 });
+    expect(reads).toBe(3);
+
+    // After 60s, cachedEnv refreshes from D1.
+    expect(await siteValue(cachedEnv, 'collection', t0 + 60_000)).toEqual({ crops: 99 });
+    expect(await siteValue(cachedEnv, 'variant_sources', t0 + 60_000)).toEqual({ a: 'b' });
+    expect(reads).toBe(5);
+  });
+
+  it('edge-caches and isolate-caches full bookMeta per publication and bypasses cache at CATALOGUE_LAG=0', async () => {
+    const { env, db, pub } = await setup();
+    let fullReads = 0;
+    const partialReads: number[][] = [];
+    const basePrepare = env.ATLAS.prepare.bind(env.ATLAS);
+    const wrapAtlas = () => ({
+      ...env.ATLAS,
+      prepare: (sql: string) => {
+        const stmt = basePrepare(sql);
+        if (sql === allBooksMetaQuery()) {
+          fullReads++;
+          return stmt;
+        }
+        if (sql !== bookMetaQuery()) return stmt;
+        return {
+          ...stmt,
+          bind: (...args: unknown[]) => {
+            partialReads.push(JSON.parse(String(args[0])));
+            return stmt.bind(...args);
+          },
+        };
+      },
+    }) as unknown as D1Database;
+    const cachedEnv = { ...env, ATLAS: wrapAtlas(), CATALOGUE_LAG: '60' } as Env;
+    const coldIsolateEnv = { ...env, ATLAS: wrapAtlas(), CATALOGUE_LAG: '60' } as Env;
+    const freshEnv = { ...env, ATLAS: wrapAtlas(), CATALOGUE_LAG: '0' } as Env;
+
+    const first = await bookMeta(cachedEnv, [1, 2], pub);
+    expect([...first.keys()].sort()).toEqual([1, 2]);
+    expect(fullReads).toBe(1);
+    expect(partialReads).toEqual([]);
+
+    // Repeat call in the same isolate makes 0 D1 reads, even for another ID subset.
+    const second = await bookMeta(cachedEnv, [1, 2, 3], pub);
+    expect([...second.keys()].sort()).toEqual([1, 2, 3]);
+    expect(second.get(1)?.key).toBe(first.get(1)?.key);
+    expect(fullReads).toBe(1);
+
+    // Cold isolate (distinct D1Database handle) hits the edge cache with 0 D1 reads.
+    const fromEdge = await bookMeta(coldIsolateEnv, [2, 3], pub);
+    expect([...fromEdge.keys()].sort()).toEqual([2, 3]);
+    expect(fullReads).toBe(1);
+
+    // A new publication misses both caches and reads fresh titles.
+    db.exec(`UPDATE books SET title='Renamed' WHERE id=1`);
+    const nextPub = await bookMeta(cachedEnv, [1], `${pub}-next`);
+    expect(nextPub.get(1)?.title).toBe('Renamed');
+    expect(fullReads).toBe(2);
+
+    // CATALOGUE_LAG=0 bypasses both caches and runs the targeted ID query.
+    await bookMeta(freshEnv, [1], `${pub}-next`);
+    expect(fullReads).toBe(2);
+    expect(partialReads).toEqual([[1]]);
+
+    // Overlapping reads for an older and newer publication keep the newer title in isolate memory.
+    let releaseStale!: () => void;
+    const staleGate = new Promise<void>(resolve => { releaseStale = resolve; });
+    const overlapEnv = {
+      ...env,
+      CATALOGUE_LAG: '60',
+      ATLAS: {
+        ...env.ATLAS,
+        prepare: (sql: string) => {
+          const stmt = basePrepare(sql);
+          if (sql !== allBooksMetaQuery()) return stmt;
+          const call = ++fullReads;
+          return {
+            ...stmt,
+            all: async <T,>() => {
+              if (call === 3) {
+                const snap = await stmt.all<T>();
+                await staleGate;
+                return snap;
+              }
+              return stmt.all<T>();
+            },
+          };
+        },
+      } as unknown as D1Database,
+    } as Env;
+    const staleRead = bookMeta(overlapEnv, [1], `${pub}-overlap-1`);
+    db.exec(`UPDATE books SET title='Newest' WHERE id=1`);
+    const newerRead = await bookMeta(overlapEnv, [1], `${pub}-overlap-2`);
+    expect(newerRead.get(1)?.title).toBe('Newest');
+    releaseStale();
+    await staleRead;
+    const afterOverlap = await bookMeta(overlapEnv, [1], `${pub}-overlap-2`);
+    expect(afterOverlap.get(1)?.title).toBe('Newest');
+    expect(fullReads).toBe(4);
+  });
+
+  it('edge-caches and isolate-caches full datingOf per publication and bypasses cache at CATALOGUE_LAG=0', async () => {
+    const { env, db, pub } = await setup();
+    let fullReads = 0;
+    const partialReads: string[][] = [];
+    const basePrepare = env.ATLAS.prepare.bind(env.ATLAS);
+    const wrapAtlas = () => ({
+      ...env.ATLAS,
+      prepare: (sql: string) => {
+        const stmt = basePrepare(sql);
+        if (sql === allDatingQuery()) {
+          fullReads++;
+          return stmt;
+        }
+        if (sql !== datingQuery()) return stmt;
+        return {
+          ...stmt,
+          bind: (...args: unknown[]) => {
+            partialReads.push(JSON.parse(String(args[0])));
+            return stmt.bind(...args);
+          },
+        };
+      },
+    }) as unknown as D1Database;
+    const cachedEnv = { ...env, ATLAS: wrapAtlas(), CATALOGUE_LAG: '60' } as Env;
+    const coldIsolateEnv = { ...env, ATLAS: wrapAtlas(), CATALOGUE_LAG: '60' } as Env;
+    const freshEnv = { ...env, ATLAS: wrapAtlas(), CATALOGUE_LAG: '0' } as Env;
+
+    const first = await datingOf(cachedEnv, ['hk:a'], pub);
+    expect(first.get('hk:a')?.witness?.start).toBeDefined();
+    expect(fullReads).toBe(1);
+    expect(partialReads).toEqual([]);
+
+    // Repeat call in the same isolate makes 0 D1 reads even if the edge entry is cleared.
+    const savedEdge = new Map(edge);
+    edge.clear();
+    const second = await datingOf(cachedEnv, ['hk:a', 'hk:b'], pub);
+    expect(second.get('hk:a')).toEqual(first.get('hk:a'));
+    expect(fullReads).toBe(1);
+    for (const [k, v] of savedEdge) edge.set(k, v);
+
+    // Cold isolate hits the edge cache with 0 D1 reads.
+    const fromEdge = await datingOf(coldIsolateEnv, ['hk:a'], pub);
+    expect(fromEdge.get('hk:a')).toEqual(first.get('hk:a'));
+    expect(fullReads).toBe(1);
+
+    // Malformed edge payload falls back to D1 instead of throwing.
+    edge.set(`https://glyphatlas.org/_book_dates/${encodeURIComponent(`${pub}-bad`)}`, Response.json([['hk:a', {}], null]));
+    const recovered = await datingOf(coldIsolateEnv, ['hk:a'], `${pub}-bad`);
+    expect(recovered.get('hk:a')?.witness?.start).toBeDefined();
+    expect(fullReads).toBe(2);
+
+    // New publication invalidates both caches and reads updated dates.
+    db.exec(`UPDATE book_dates SET start=1700 WHERE book=1 AND axis='witness'`);
+    const nextPub = await datingOf(cachedEnv, ['hk:a'], `${pub}-next`);
+    expect(nextPub.get('hk:a')?.witness?.start).toBe(1700);
+    expect(fullReads).toBe(3);
+
+    // CATALOGUE_LAG=0 bypasses both caches and runs the targeted query.
+    await datingOf(freshEnv, ['hk:a'], `${pub}-next`);
+    expect(fullReads).toBe(3);
+    expect(partialReads).toEqual([['hk:a']]);
+  });
+
+  it('edge-caches bookGlyphsStylesQuery across seeds, style tabs, and unrelated stamps', async () => {
+    const { env, db } = await setup();
+    let styleQueries = 0;
+    const basePrepare = env.ATLAS.prepare.bind(env.ATLAS);
+    const countedEnv = {
+      ...env,
+      ATLAS: {
+        ...env.ATLAS,
+        prepare: (sql: string) => {
+          if (sql.includes('GROUP BY sg')) styleQueries++;
+          return basePrepare(sql);
+        },
+      },
+    } as unknown as Env;
+
+    // codh:c (book 3) has corpus glyphs (inBook[1] > 0), triggering bookGlyphsStylesQuery.
+    const r1 = await get(countedEnv, '/atlas?document=codh:c&seed=1&limit=5');
+    expect(r1.total).toBeGreaterThan(0);
+    expect(styleQueries).toBe(1);
+
+    // Switching style tab and seed hits the edge cache (0 extra D1 style-count queries).
+    await get(countedEnv, '/atlas?document=codh:c&style=cursive&seed=2&limit=5');
+    expect(styleQueries).toBe(1);
+
+    // Ledger and undo writes do not bust deltasVersion(version).
+    db.exec(`INSERT INTO ledger_submissions VALUES('ls-style','u','{}','{}','2026-12-11T00:00:00Z');
+      INSERT INTO site(key,value) VALUES('undos','1') ON CONFLICT(key) DO UPDATE SET value='2';`);
+    await get(countedEnv, '/atlas?document=codh:c&style=formal&seed=3&limit=5');
+    expect(styleQueries).toBe(1);
+
+    // An event write bumps deltasVersion and refreshes the style counts.
+    db.exec(`INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind) VALUES(1,1,0,1,1,1,1,0)`);
+    await get(countedEnv, '/atlas?document=codh:c&seed=4&limit=5');
+    expect(styleQueries).toBe(2);
   });
 });
 
@@ -274,8 +499,12 @@ describe('the browse page', () => {
     expect(body.categories.slice(0, 3).map((c: any) => [c.label, c.grapheme, c.total])).toEqual([['は', 'U+306F', 5], ['所', 'U+6240', 5], ['ハ', 'U+306F', 2]]);
     expect(body.categories.slice(3).map((c: any) => [c.label, c.grapheme, c.total]).sort()).toEqual([['処', 'U+51E6', 1], ['𛂞', 'U+306F', 1]]);
     expect(body.categories[0]).toEqual({ label: 'は', grapheme: 'U+306F', total: 5, pending: 4, seen: 0, checked: 1, flagged: 0, hard: 0, skipped: 0 });
-    // Every book is listed, the one of corpus glyphs by how many it holds, which count toward no state.
-    expect(body.documents.map((d: any) => [d.id, d.title, d.total, d.pending])).toEqual([['hk:a', 'Book A', 10, 6], ['codh:c', 'Corpus C', 10, 0], ['hk:b', 'Book B', 5, 4]]);
+    // Every book is listed with per-state review counts, including corpus-glyph books.
+    expect(body.documents.map((d: any) => [d.id, d.title, d.total, d.pending, d.checked])).toEqual([
+      ['hk:a', 'Book A', 10, 6, 1],
+      ['codh:c', 'Corpus C', 10, 9, 1],
+      ['hk:b', 'Book B', 5, 4, 1],
+    ]);
     expect(body.withheld_count).toBe(3);
     expect(body.review_epoch).toBe(3);
     // Asked for its rows alone, a page keeps the counts by state and leaves out those by character and work.
@@ -595,6 +824,23 @@ describe('the browse page', () => {
     expect(body.categories.find((c: any) => c.label === '処').total).toBe(2);
     expect((await get(env, '/atlas?character=処&limit=10')).total).toBe(2);
   });
+
+  it('folds live corpus-glyph review deltas into per-book review counts before the next publication', async () => {
+    const { env, db } = await setup();
+    // Move all 9 pending corpus glyphs of Corpus C (book=3, kind=1) to checked via tally deltas.
+    db.exec(`INSERT INTO tally VALUES(1,1,1,-1,3,2,0,0,1,-1,-9),(1,1,1,-1,3,2,0,1,1,-1,9)`);
+    const body = await get(env, '/atlas?limit=0');
+    const corpusBook = body.documents.find((d: any) => d.id === 'codh:c');
+    expect(corpusBook).toMatchObject({ id: 'codh:c', total: 10, pending: 0, checked: 10, seen: 0, flagged: 0, hard: 0, skipped: 0 });
+  });
+
+  it('falls back to total-only for corpus books when books.json.gz predates corpus_states', async () => {
+    const { env, objects, pub } = await setup();
+    objects.set(`v3/pub/${pub}/books.json.gz`, gz({ pub, books: { 1: [12, 0], 2: [6, 0], 3: [0, 10] } }));
+    const body = await get(env, '/atlas?limit=0');
+    const corpusBook = body.documents.find((d: any) => d.id === 'codh:c');
+    expect(corpusBook).toMatchObject({ id: 'codh:c', total: 10, pending: 0, checked: 0 });
+  });
 });
 
 describe('the reviews since the publication', () => {
@@ -615,6 +861,40 @@ describe('the reviews since the publication', () => {
     expect(await tallyDeltas(counted, pub, 0, 'k1')).toEqual(first);
     expect(reads).toBe(2);
     expect([...edge.keys()].filter(url => url.includes('/_deltas/'))).toEqual(['k1', 'k2'].map(k => `https://glyphatlas.org/_deltas/${encodeURIComponent(`${pub}|0|${k}`)}?s=3`));
+  });
+
+  it('narrows tallyDeltas keys to gen:import:event:decision and shares one D1 read per request in graphemeCounts and groupStats', async () => {
+    expect(deltasVersion('1:2:3:4:5:6:7')).toBe('1:2:3:7');
+    expect(deltasVersion('1:2:3:99:88:77:7')).toBe('1:2:3:7');
+    expect(deltasVersion('1:2:3:4:5:6:8')).toBe('1:2:3:8');
+    expect(deltasVersion('k1')).toBe('k1');
+
+    const { env, pub } = await setup();
+    let reads = 0;
+    const counted = { ...env, ATLAS: { ...env.ATLAS, prepare: (sql: string) => { if (sql === tallyDeltasQuery()) reads++; return env.ATLAS.prepare(sql); } } } as Env;
+    const first = await tallyDeltas(counted, pub, 0, '1:2:3:10:0:6:7');
+    expect(reads).toBe(1);
+    // Changing only submission, undos, or ledger keeps the same isolate/edge entry.
+    expect(await tallyDeltas(counted, pub, 0, '1:2:3:99:5:42:7')).toBe(first);
+    expect(reads).toBe(1);
+    // Changing event or decision invalidates.
+    await tallyDeltas(counted, pub, 0, '1:2:4:99:5:42:7');
+    expect(reads).toBe(2);
+    await tallyDeltas(counted, pub, 0, '1:2:4:99:5:42:8');
+    expect(reads).toBe(3);
+
+    // Cold graphemeCounts and groupStats each execute tallyDeltasQuery once (not 3x in parallel).
+    const cold1 = await setup();
+    let gReads = 0;
+    const gEnv = { ...cold1.env, ATLAS: { ...cold1.env.ATLAS, prepare: (sql: string) => { if (sql === tallyDeltasQuery()) gReads++; return cold1.env.ATLAS.prepare(sql); } } } as Env;
+    await graphemeCounts(gEnv, ctx, new URL('https://glyphatlas.org/atlas/graphemes/counts'));
+    expect(gReads).toBe(1);
+
+    const cold2 = await setup();
+    let sReads = 0;
+    const sEnv = { ...cold2.env, ATLAS: { ...cold2.env.ATLAS, prepare: (sql: string) => { if (sql === tallyDeltasQuery()) sReads++; return cold2.env.ATLAS.prepare(sql); } } } as Env;
+    await groupStats(sEnv, ctx, new URL('https://glyphatlas.org/atlas/groups/stats'));
+    expect(sReads).toBe(1);
   });
 });
 

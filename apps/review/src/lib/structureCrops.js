@@ -4,7 +4,7 @@ import { isDescription } from './ids.js'
 import { isFigure } from './mjFigures.js'
 import { isSeal } from './cardTiers.js'
 
-const HAN = /^\p{Script=Han}/u
+const HAN = /^[\p{Script=Han}\u{323B0}-\u{3347F}]/u
 const composable = char => HAN.test(char ?? '') || isSeal(char) || isDescription(char) || isFigure(char ?? '')
 
 /** The standing form string a crop carries, matching `cropForms.formOf` without pulling in client imports. */

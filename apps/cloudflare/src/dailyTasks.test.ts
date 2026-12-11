@@ -154,6 +154,24 @@ describe('daily tasks and active days with per-user timezone', () => {
     expect(left.n).toBe(0);
   });
 
+  it('counts manual page crops and roadmap submissions toward active days even without an actors row', async () => {
+    const { atlas, accounts, env } = setup();
+    const at = '2026-12-01T00:00:00.000Z';
+    accounts.prepare(`INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,?,?)`)
+      .run('u2', 'Bea', 'bea@example.test', at, at);
+    atlas.exec(`
+      INSERT INTO roadmap_submissions(id,manifest_url,canonical_url,title,stage,status,submitted_by,created_at,updated_at)
+        VALUES('d-1','https://example.org/d1','https://example.org/d1','集韻','dictionaries','planned','u2','2026-12-04T10:00:00.000Z','2026-12-04T10:00:00.000Z');
+      INSERT INTO page_crops(id,page_key,document_id,x,y,w,h,character,actor,user,active,revision,created_at,updated_at)
+        VALUES('mc:2','p:1',NULL,1,1,10,10,'一',99,'u2',1,0,${Date.parse('2026-12-05T10:00:00.000Z')},${Date.parse('2026-12-05T10:00:00.000Z')});
+    `);
+    const res = await userDailyTasks(env, 'u2', Date.parse('2026-12-05T12:00:00.000Z'));
+    expect(res.active_today).toBe(true);
+    expect(res.active_days_30d).toBe(2);
+    expect(res.current_run).toBe(2);
+    expect(res.tasks.find(t => t.id === 'review_session')?.done).toBe(true);
+  });
+
   it('uses existing actor/time indexes without full table scans', () => {
     const { atlas } = setup();
     const subPlan = (atlas.query('EXPLAIN QUERY PLAN SELECT at FROM submissions WHERE actor IN (?) AND at>=? AND undone=0').all(1, 0) as { detail: string }[])

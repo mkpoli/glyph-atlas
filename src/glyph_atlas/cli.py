@@ -1201,6 +1201,36 @@ def import_hng_kiridashi(
     counts = hng_kiridashi.import_all(out, clone=clone, basic=basic, limit=limit)
     for name, rows in counts.items():
         typer.echo(f"{name:<12} {rows:>10}")
+
+
+@import_app.command("daijiten")
+def import_daijiten(
+    clone: Annotated[Path | None, typer.Option(help="a clone of HNG daijiten-data")] = None,
+    limit: Annotated[int | None, typer.Option(help="stop after this many crops")] = None,
+    out: Annotated[Path, typer.Option(help="directory for the tables")] = Path("work/daijiten"),
+) -> None:
+    """Import the Daijiten (上田万年等編『大字典』, 1917) headword dataset from HNG daijiten-data."""
+    from .importers import daijiten
+
+    counts = daijiten.import_all(out, clone=clone, limit=limit)
+    for name, rows in counts.items():
+        typer.echo(f"{name:<12} {rows:>10}")
+
+
+@import_app.command("nijl-kokusho")
+def import_nijl_kokusho(
+    bid: Annotated[list[str] | None, typer.Option(help="国書データベース BID to import (repeatable)")] = None,
+    limit: Annotated[int, typer.Option(help="books to discover when --bid is not given (0 for all)")] = 10,
+    cache: Annotated[Path | None, typer.Option(help="directory for cloned <BID>_text repositories")] = None,
+    offline: Annotated[bool, typer.Option(help="read only already-cached clones and manifests")] = False,
+    out: Annotated[Path, typer.Option(help="directory for the tables")] = Path("work/nijl-kokusho"),
+) -> None:
+    """Import NIJL「日本古典籍体現系オープンデータセット」(NDL古典籍OCR v3) line tables."""
+    from .importers import nijl_kokusho
+
+    counts = nijl_kokusho.import_all(out, bids=bid, limit=limit, cache=cache, offline=offline)
+    for name, rows in counts.items():
+        typer.echo(f"{name:<18} {rows:>10}")
     typer.echo(f"-> {out}")
 
 

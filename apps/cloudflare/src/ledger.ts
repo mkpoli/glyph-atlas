@@ -6,6 +6,7 @@
 // catalogue and the resolver are `data/ledger.json`, which the review service reads too.
 import catalogue from '../../../data/ledger.json';
 import { publicId } from './atlas3';
+import { catalogueStamps, headsKey } from './atlas3Stamps';
 
 type Json = Record<string, any>;
 type Predicate = { label: string; subject: string; objects: string[]; values?: string[]; value_shape?: string; cardinality: 'one' | 'many';
@@ -149,7 +150,11 @@ export const resolveCropsWriteQuery = () => resolveWriteQuery().replace(KEYS,
 export function resolveCrops(env: Env, crops: (CropNow | null)[], at: string): D1PreparedStatement[] {
   const shown = shownList(crops);
   return [env.ATLAS.prepare(resolveCropsClearQuery()).bind(shown), env.ATLAS.prepare(resolveCropsWriteQuery()).bind(shown, shown),
-    env.ATLAS.prepare(`UPDATE current_claims SET at=?2 WHERE crop IN (${CROPS}) AND predicate='has_grapheme'`).bind(shown, at)];
+    env.ATLAS.prepare(`UPDATE current_claims SET at=?2 WHERE crop IN (${CROPS}) AND predicate='has_grapheme'`).bind(shown, at),
+    env.ATLAS.prepare(`INSERT INTO site(key,value)
+      SELECT 'claims_rev','1' FROM json_each(?1) j JOIN current_claims c INDEXED BY current_claim_crop
+        ON c.crop=json_extract(j.value,'$[0]') AND c.predicate='has_grapheme' LIMIT 1
+      ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1`).bind(shown)];
 }
 // A crop of `shown` that a publication has cut again since it was read; a write that finds one is refused whole.
 const CUT_SINCE = (list: string) => `EXISTS(SELECT 1 FROM json_each(${list}) j JOIN crops c ON c.id=json_extract(j.value,'$[0]') WHERE c.cut<>json_extract(j.value,'$[1]'))`;
@@ -350,13 +355,61 @@ const keyOf = (text: string) => [...text].map(c => 'U+' + c.codePointAt(0)!.toSt
 export const graphemeKey = (key: unknown): key is string => typeof key === 'string' && GRAPHEME_KEY.test(key) && key.split(' ').every(scalar)
   && keyOf(keyText(key)) === key;
 /** The key of the grapheme that heads the family each of `keys` is filed under now; a key the table
- *  does not hold heads itself. */
-export const keyHeadsQuery = () => `SELECT g.text,coalesce(h.text,g.text) AS head FROM graphemes g LEFT JOIN graphemes h ON h.id=g.head
-  WHERE g.text IN (SELECT value FROM json_each(?))`;
-export async function keyHeads(env: Env, keys: string[]): Promise<Map<string, string>> {
+ *  does not hold heads itself. Uses `JOIN json_each` instead of an `IN` subquery to avoid a temp B-tree. */
+export const keyHeadsQuery = () => `SELECT g.text,coalesce(h.text,g.text) AS head FROM json_each(?) j
+  JOIN graphemes g ON g.text=j.value LEFT JOIN graphemes h ON h.id=g.head`;
+const KEY_HEADS_MAX = 16_384;
+let keyHeadsSeq = 0;
+// Keep only settled key->head mappings per `(env.ATLAS, headsKey)` for at most `CATALOGUE_LAG` seconds
+// when `CATALOGUE_LAG > 0` (never cross-request in-flight promises, which belong to their request in workerd).
+// Bounding entries by `CATALOGUE_LAG` ensures async `drawnHeads` updates in `followCorpus` never linger past lag.
+const keyHeadsHeld = new WeakMap<D1Database, { scope: string; map: Map<string, string>; seq: number; until: number }>();
+export type KeyHeadsOptions = { fresh?: boolean; scope?: string; now?: number };
+export async function keyHeads(env: Env, keys: string[], options?: KeyHeadsOptions): Promise<Map<string, string>> {
   const wanted = [...new Set(keys.filter(graphemeKey))];
-  const rows = wanted.length ? (await env.ATLAS.prepare(keyHeadsQuery()).bind(JSON.stringify(wanted.map(keyText))).all<{ text: string; head: string }>()).results : [];
-  const heads = new Map(rows.map(r => [keyOf(r.text), keyOf(r.head)]));
+  if (!wanted.length) return new Map(keys.map(key => [key, key]));
+
+  const now = options?.now ?? Date.now();
+  const lag = Number(env.CATALOGUE_LAG);
+  const keep = !options?.fresh && Number.isFinite(lag) && lag > 0;
+  let resolvedScope = options?.scope;
+  if (keep && !resolvedScope) {
+    try { resolvedScope = headsKey(await catalogueStamps(env, now)); } catch { resolvedScope = undefined; }
+  }
+  const canCache = keep && Boolean(resolvedScope);
+  const seq = canCache ? ++keyHeadsSeq : 0;
+  const cached = canCache ? keyHeadsHeld.get(env.ATLAS) : undefined;
+  const cachedMap = cached && cached.scope === resolvedScope && cached.until > now ? cached.map : undefined;
+  const missing = cachedMap ? wanted.filter(k => !cachedMap.has(k)) : wanted;
+
+  const heads = new Map<string, string>();
+  if (cachedMap) {
+    for (const k of wanted) {
+      const hit = cachedMap.get(k);
+      if (hit !== undefined) heads.set(k, hit);
+    }
+  }
+  if (missing.length) {
+    const rows = (await env.ATLAS.prepare(keyHeadsQuery()).bind(JSON.stringify(missing.map(keyText))).all<{ text: string; head: string }>()).results;
+    const found = new Map(rows.map(r => [keyOf(r.text), keyOf(r.head)]));
+    for (const k of missing) heads.set(k, found.get(k) ?? k);
+    if (canCache) {
+      const latest = keyHeadsHeld.get(env.ATLAS);
+      let target: Map<string, string> | null = null;
+      if (latest && latest.scope === resolvedScope && latest.until > now) {
+        target = latest.map;
+      } else if (seq > (latest?.seq ?? 0)) {
+        target = new Map<string, string>();
+        keyHeadsHeld.set(env.ATLAS, { scope: resolvedScope!, map: target, seq, until: now + lag * 1000 });
+      }
+      if (target) {
+        for (const k of missing) {
+          if (target.size >= KEY_HEADS_MAX && !target.has(k)) break;
+          target.set(k, heads.get(k)!);
+        }
+      }
+    }
+  }
   return new Map(keys.map(key => [key, heads.get(key) ?? key]));
 }
 export const headsQuery = () => 'SELECT text FROM graphemes WHERE text IN (SELECT value FROM json_each(?)) AND coalesce(head,id)=id';
@@ -395,7 +448,7 @@ export async function writeClaim(env: Env, input: Json, actor: string, tools: Le
     value: m?.value ?? null, confidence: m?.confidence ?? null, confidence_scheme: m?.confidence_scheme == null ? null : tools.text(m.confidence_scheme, 64, 'confidence scheme', true) }));
   // An object this route can name is a form or a word the site holds, or a grapheme: the head of the family
   // its key is filed under now, so a claim kept under a key that has joined another family is the head's.
-  const heads = await keyHeads(env, members.flatMap(m => m.object === null ? [] : [m.object]));
+  const heads = await keyHeads(env, members.flatMap(m => m.object === null ? [] : [m.object]), { fresh: true });
   for (const m of members) if (m.object !== null) m.object = heads.get(m.object)!;
   const named = members.flatMap(m => m.object === null ? [] : [m.object]);
   const kinds: Record<string, string> = named.length ? Object.fromEntries((await env.ATLAS.prepare(`SELECT id,'form' AS kind FROM forms WHERE id IN (SELECT value FROM json_each(?1))

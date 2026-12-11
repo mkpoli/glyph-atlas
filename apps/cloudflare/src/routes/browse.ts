@@ -4,11 +4,11 @@
 // `/health`. Counts come from the publication's answers plus the reviews since (`atlas3Answers.ts`);
 // listings deal crops in shuffle order from the indexes of migration 0011.
 import { codeNames, cropOf, publicId, type Entry } from '../atlas3';
-import { answer, bookCounts, codePoints, collectedCounts, corpusCounts, currentPointer, filedCounted, galleryIndex, galleryShard, productionKeys, tallyDeltas, type CharInfo, type SampleEntry } from '../atlas3Answers';
+import { answer, bookCounts, bookMeta, bookMetaQuery, codePoints, collectedCounts, corpusBookStateCounts, corpusCounts, currentPointer, deltasVersion, filedCounted, galleryIndex, galleryShard, productionKeys, tallyDeltas, type CharInfo, type CorpusBookState, type SampleEntry } from '../atlas3Answers';
 import { STYLE_GROUPS, STYLE_NAMES, filedClaimsKept, groupOf, type FiledAt, type StyleGroup } from '../atlas3Gallery';
 import { addCrops, crops, fileClaims, type Rows, type Under } from '../graphemeTotals';
 import { listingItems, marksOf, suspectOf } from '../atlas3Listing';
-import { catalogueKey, catalogueStamps, publicationKey, type CatalogueStamps } from '../atlas3Stamps';
+import { catalogueKey, catalogueStamps, claimsKey, publicationKey, type CatalogueStamps } from '../atlas3Stamps';
 import { Problem } from '../busy';
 import { categoryOf, isSeal } from '../category';
 import { tallyDates } from '../dating';
@@ -22,9 +22,27 @@ type Json = any;
 // ---- Values a publication states about the whole site (`site`, migration 0005) and the pointer.
 
 export const siteQuery = () => 'SELECT value FROM site WHERE key=?';
-export async function siteValue(env: Env, key: string): Promise<Json> {
+// Keep settled `site` values in isolate memory for `CATALOGUE_LAG` seconds (never in-flight promises).
+// An optional `version` pins the entry to a catalogue/publication version so long-lived edge caches never
+// bake a previous publication's metadata under a newer version.
+let siteSeq = 0;
+const siteHeld = new WeakMap<D1Database, Map<string, { value: Json; until: number; seq: number; version?: string }>>();
+export async function siteValue(env: Env, key: string, now = Date.now(), version?: string): Promise<Json> {
+  const lag = Number(env.CATALOGUE_LAG);
+  const keep = Number.isFinite(lag) && lag > 0;
+  if (keep) {
+    const entry = siteHeld.get(env.ATLAS)?.get(key);
+    if (entry && now < entry.until && (version === undefined || entry.version === version)) return entry.value;
+  }
+  const seq = ++siteSeq;
   const row = await env.ATLAS.prepare(siteQuery()).bind(key).first<{ value: string }>();
-  return row ? JSON.parse(row.value) : null;
+  const value = row ? JSON.parse(row.value) : null;
+  if (keep) {
+    let byKey = siteHeld.get(env.ATLAS);
+    if (!byKey) siteHeld.set(env.ATLAS, byKey = new Map());
+    if (seq > (byKey.get(key)?.seq ?? 0)) byKey.set(key, { value, until: now + lag * 1000, seq, version });
+  }
+  return value;
 }
 
 // A publication is named by the second it was made (`20261019T130411Z`); `published_at` writes it as an
@@ -173,16 +191,18 @@ const emptyStyles = (): Record<StyleGroup, number> => ({ cursive: 0, unassessed:
 // Collected crops (`facets.json.gz` + `tally`) and corpus glyphs (`corpus.json.gz` + `unread.json.gz` + `tally`)
 // grouped by script (`all`, `kana`, `kanji`, `hangul`, `gugyeol`, `tangut`, `seal`, `other`) with review state counts.
 export async function groupStats(env: Env, ctx: ExecutionContext, url: URL): Promise<Json> {
-  const [{ pub, through_gen }, stamps] = await Promise.all([currentPointer(env), catalogueStamps(env)]);
+  const [pointer, stamps] = await Promise.all([currentPointer(env), catalogueStamps(env)]);
+  const { pub, through_gen } = pointer;
   const version = catalogueKey(stamps);
   const key = new Request(`${url.origin}/atlas/groups/stats?s=2&v=${encodeURIComponent(`${pub}:${version}`)}`);
   const cached = await caches.default.match(key);
   if (cached) return cached.json();
+  const shared = { pointer, deltas: tallyDeltas(env, pub, through_gen, version) };
   const [collected, corpus, unread, deltas, names] = await Promise.all([
-    collectedCounts(env, version),
-    corpusCounts(env, version),
+    collectedCounts(env, version, undefined, shared),
+    corpusCounts(env, version, shared),
     answer(env, pub, 'unread.json.gz').catch(() => null),
-    tallyDeltas(env, pub, through_gen, version),
+    shared.deltas,
     codeNames(env),
   ]);
   const stateOf = new Map([...names].filter(([k]) => k.startsWith('state:')).map(([k, v]) => [Number(k.slice(6)), v]));
@@ -248,13 +268,18 @@ export async function groupStats(env: Env, ctx: ExecutionContext, url: URL): Pro
 // under the catalogue key. The browser asks each time, and by the tag of its copy is told that it still
 // stands. The tag is the rows' own, in the order of their labels, so the same counts have the same tag.
 export async function graphemeCounts(env: Env, ctx: ExecutionContext, url: URL): Promise<{ text: string; tag: string }> {
-  const [{ pub }, stamps] = await Promise.all([currentPointer(env), catalogueStamps(env)]), version = catalogueKey(stamps);
+  const [pointer, stamps] = await Promise.all([currentPointer(env), catalogueStamps(env)]), { pub, through_gen } = pointer, version = catalogueKey(stamps);
   const span = keptFor(env, stamps, pub);
   const key = new Request(`${url.origin}/atlas/graphemes/counts?s=2&v=${encodeURIComponent(span ?? `${pub}:${version}`)}`);
   const cached = await caches.default.match(key);
   if (cached) return { text: await cached.text(), tag: cached.headers.get('etag')! };
-  const [collected, corpus, filed, claims] = await Promise.all([collectedCounts(env, version), corpusCounts(env, version), filedCounted(env, version),
-    filedClaimsKept(env, version)]);
+  const shared = { pointer, deltas: tallyDeltas(env, pub, through_gen, version) };
+  const [collected, corpus, filed, claims] = await Promise.all([
+    collectedCounts(env, version, undefined, shared),
+    corpusCounts(env, version, shared),
+    filedCounted(env, version, shared),
+    filedClaimsKept(env, claimsKey(stamps)),
+  ]);
   const place = (chars: Map<number, CharInfo>, char: number) => { const info = chars.get(char); return info ? { label: info.text, grapheme: info.grapheme } : null };
   const rows: Rows = new Map();
   const add = (at: Under | null, kind: number, n: number) => { if (at) addCrops(rows, at, kind, n) };
@@ -634,7 +659,7 @@ type Category = { label: string; grapheme: string; total: number } & Record<Stat
 type Book = { id: string; title: string | null; total: number } & Record<StateName, number>;
 const empty = () => ({ total: 0, pending: 0, seen: 0, checked: 0, flagged: 0, hard: 0, skipped: 0 });
 
-export const booksQuery = () => 'SELECT id,key,title FROM books WHERE id IN (SELECT value FROM json_each(?))';
+export const booksQuery = bookMetaQuery;
 export const bookQuery = () => 'SELECT id FROM books WHERE key=?';
 /** Resolve a `document` filter into matching book IDs using indexed `books.key` lookups only:
  *  exact key, `prefix:*` key-range glob, or comma-separated list (bounded at 32 tokens / 64 books). */
@@ -696,8 +721,9 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   const kept = listingKey ? await caches.default.match(listingKey) : undefined;
   if (kept) { timing.step('listing-hit'); return await kept.json(); }
   // The productions are read beside the counts; a count naming one the isolate does not hold reads them again.
-  const [{ cells, chars, meta }, held, known] = await Promise.all([collectedCounts(env, version, timing), codeNames(env),
+  const [{ pub, through_gen, cells, chars, meta }, held, known] = await Promise.all([collectedCounts(env, version, timing), codeNames(env),
     timing.beside('productions', productionKeys(env))]);
+  const publication = { pub, through_gen };
   const missingProductions = [...meta.productions].some(p => !known.has(p));
   const keys = missingProductions
     ? await timing.beside('productions-again', productionKeys(env, meta.productions)) : known;
@@ -740,7 +766,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   }
   // The crops grapheme claims file, read once a request (`countFacets` reads them too).
   let filing: Promise<FiledAt[]> | null = null;
-  const claimsRead = () => filing ??= filedClaimsKept(env, version);
+  const claimsRead = () => filing ??= filedClaimsKept(env, claimsKey(stamps));
   // Browsing a family, a crop a grapheme claim files under it is listed with it, and a crop of its
   // characters a claim files under another family is not, as the family's gallery lists them; a small seal
   // character alone lists its crops, whatever claims file them under. A character or a search narrows
@@ -766,12 +792,15 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   // may deal (named, not withheld) and, naming a grapheme, only its members'.
   const counted: Filter = { chars: members ? new Set(members.ids) : null, book: null, category: null,
     excludeCategory: review ? excludeCategory : null, styles: review ? styles : null, state: null, withheld, productions, named: review };
-  const facetsKey = review ? null : new Request(`${url.origin}/atlas/facets?production=${encodeURIComponent(production)}&withheld=${
+  const facetsKey = review ? null : new Request(`${url.origin}/atlas/facets?s=2&pub=${encodeURIComponent(pub)}&production=${encodeURIComponent(production)}&withheld=${
     withheld ? 'show' : 'hide'}&v=${encodeURIComponent(version)}`);
   const hit = facetsKey ? await caches.default.match(facetsKey) : undefined;
   const facets: { counts: Record<StateName, number>; categories: Category[]; documents: Book[] } = hit ? await hit.json()
     : await countFacets(env, { cells, chars, glyphs, own, counted, stateOf, review, claims: review ? [] : await claimsRead(),
-      books: review ? null : (await bookCounts(env)).books, excludeGroup: review ? excludeGroup : null });
+      books: review ? null : (await bookCounts(env, publication)).books,
+      corpusBooks: review ? null : await corpusBookStateCounts(env, version, publication),
+      excludeGroup: review ? excludeGroup : null,
+      pubKey: publicationKey(stamps) });
   timing.step(hit ? 'facets-hit' : 'facets');
   if (facetsKey && !hit) ctx.waitUntil(caches.default.put(facetsKey, Response.json(facets, { headers: { 'cache-control': `public, max-age=${FACETS_TTL}` } })));
 
@@ -864,11 +893,20 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
     if (bookGlyphs) {
       if (inBook![0] + inBook![1] <= BOOK_ROWS) {
         const counting = bookGlyphsStylesQuery({ ...filter, style: null, styles: null });
-        const rows = (await env.ATLAS.prepare(counting.sql).bind(...counting.values).all<{ sg: number; n: number }>()).results;
-        const grouped = emptyStyles();
-        for (const row of rows) {
-          const name = STYLE_INDEX_GROUP[row.sg];
-          if (name) grouped[name] += row.n;
+        const styleHash = await digest(`${counting.sql}\0${JSON.stringify(counting.values)}`);
+        const styleKey = new Request(`${url.origin}/_book_styles/${styleHash}?v=${encodeURIComponent(deltasVersion(version))}`);
+        const cachedStyles = await caches.default.match(styleKey).then(r => r ? r.json() as Promise<Record<StyleGroup, number>> : null).catch(() => null);
+        let grouped: Record<StyleGroup, number>;
+        if (cachedStyles) {
+          grouped = cachedStyles;
+        } else {
+          const rows = (await env.ATLAS.prepare(counting.sql).bind(...counting.values).all<{ sg: number; n: number }>()).results;
+          grouped = emptyStyles();
+          for (const row of rows) {
+            const name = STYLE_INDEX_GROUP[row.sg];
+            if (name) grouped[name] += row.n;
+          }
+          ctx.waitUntil(caches.default.put(styleKey, Response.json(grouped, { headers: { 'cache-control': `public, max-age=${FACETS_TTL}` } })).catch(() => {}));
         }
         bookCorpusStyles = grouped;
         glyphTotal += (filterStyles(filter) ?? STYLE_NAMES).reduce((sum, name) => sum + grouped[name], 0);
@@ -954,11 +992,11 @@ async function doubtedCounts(env: Env, ctx: ExecutionContext, origin: string): P
 // glyphs nothing has decided, as pending, under the grapheme its family files it under. Browsing, a
 // crop a grapheme claim reads as another grapheme counts with its character under that grapheme's
 // family, as the family's gallery lists it (`filedClaims`); a round deals by character, and counts so.
-async function countFacets(env: Env, { cells, chars, glyphs, own, counted, stateOf, review, claims, books, excludeGroup = null }: {
+async function countFacets(env: Env, { cells, chars, glyphs, own, counted, stateOf, review, claims, books, corpusBooks = null, excludeGroup = null, pubKey }: {
   cells: Awaited<ReturnType<typeof collectedCounts>>['cells']; chars: Awaited<ReturnType<typeof collectedCounts>>['chars'];
   glyphs: Awaited<ReturnType<typeof corpusCounts>> | null; own: (Row & { id: number; kind: number })[]; counted: Filter;
   stateOf: Map<number, StateName>; review: boolean; claims: FiledAt[];
-  books: Map<number, [number, number]> | null; excludeGroup?: string | null }) {
+  books: Map<number, [number, number]> | null; corpusBooks?: CorpusBookState[] | null; excludeGroup?: string | null; pubKey?: string }) {
   const counts = Object.fromEntries(STATE_NAMES.map(s => [s, 0])) as Record<StateName, number>;
   const categories = new Map<string, Category>(), documents = new Map<number, Book>();
   const info = (char: number) => chars.get(char) ?? glyphs?.chars.get(char) ?? null;
@@ -1026,16 +1064,34 @@ async function countFacets(env: Env, { cells, chars, glyphs, own, counted, state
     count(found.text, found.grapheme, state, -1);
     count(found.text, r.head, state, 1);
   }
-  // Every book is listed: one of corpus glyphs counts those, which the publication counts by book alone,
-  // so they add to its total and to no state. Under a choice of material the count is not known by
-  // book, and the books of corpus glyphs are left out.
-  if (books && counted.productions === null) for (const [book, [, corpus]] of books) if (corpus > 0) {
-    const entry = documents.get(book) ?? { id: '', title: null, ...empty() };
-    entry.total += corpus; documents.set(book, entry);
+  // Every book is listed: corpus glyphs add to their book's total and per-state review counts
+  // when `books.json.gz` carries `corpus_states` (falling back to total-only on older publications).
+  // Under a choice of material the count is not known by book, and the books of corpus glyphs are left out.
+  if (counted.productions === null) {
+    if (corpusBooks) {
+      const byBookState = new Map<string, { book: number; state: StateName; n: number }>();
+      for (const row of corpusBooks) {
+        if (!counted.withheld && row.quiz !== 1) continue;
+        const state = stateOf.get(row.state) ?? 'pending';
+        const key = `${row.book}:${state}`;
+        const prev = byBookState.get(key);
+        if (prev) prev.n += row.n; else byBookState.set(key, { book: row.book, state, n: row.n });
+      }
+      for (const { book, state, n } of byBookState.values()) {
+        if (n <= 0) continue;
+        const entry = documents.get(book) ?? { id: '', title: null, ...empty() };
+        entry.total += n; entry[state] += n; documents.set(book, entry);
+      }
+    } else if (books) {
+      for (const [book, [, corpus]] of books) if (corpus > 0) {
+        const entry = documents.get(book) ?? { id: '', title: null, ...empty() };
+        entry.total += corpus; documents.set(book, entry);
+      }
+    }
   }
   for (const [at, entry] of categories) if (entry.total <= 0) categories.delete(at);
-  if (documents.size) for (const row of (await env.ATLAS.prepare(booksQuery()).bind(JSON.stringify([...documents.keys()]))
-    .all<{ id: number; key: string; title: string | null }>()).results) Object.assign(documents.get(row.id)!, { id: row.key, title: row.title });
+  if (documents.size) for (const [id, row] of await bookMeta(env, documents.keys(), pubKey))
+    Object.assign(documents.get(id)!, { id: row.key, title: row.title });
   return { counts,
     categories: [...categories.values()].sort((a, b) => b.total - a.total || a.label.localeCompare(b.label)),
     documents: [...documents.values()].sort((a, b) => b.total - a.total || (a.title ?? '').localeCompare(b.title ?? '') || a.id.localeCompare(b.id)) };
