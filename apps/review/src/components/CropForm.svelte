@@ -29,6 +29,7 @@
   import { similar } from '../lib/client.js'
   import { needsFormHint, preselectForm, similarForms } from '../lib/lookAlikes.js'
   import { composable, proposed, standing, structureTarget } from '../lib/structures.js'
+  import { loadLazyComponent } from '../lib/lazyComponent.js'
   import { isDescription } from '../lib/ids.js'
   import { idsCard } from '../lib/idsCard.js'
   import { chipsOf, groupForms } from '../lib/formOffers.js'
@@ -53,6 +54,26 @@
   })
   let composing = $state(false), composeStart = $state(null), composeSeq = $state(0), templateChar = $state(null), composerEl = $state(null)
   let arranging = $state(false), expanded = $state(false)
+  let structureDialog = $state(null), loadingArrange = $state(false), arrangeFailed = $state(false)
+  async function openArrange() {
+    if (disabled || loadingArrange) return
+    if (arranging && structureDialog) return
+    arrangeFailed = false
+    if (!structureDialog) {
+      loadingArrange = true
+      try {
+        const component = await loadLazyComponent(() => import('./StructureDialog.svelte'))
+        if (!component) return
+        structureDialog = component
+      } catch {
+        arrangeFailed = true
+        return
+      } finally {
+        loadingArrange = false
+      }
+    }
+    arranging = true
+  }
   const unassigned = $derived(isUnassigned(crop))
   // Where choosing a form marks the crop at once, the crop keeps the bar of its character.
   const claimed = $derived(others ? null : readAs(crop))
@@ -97,7 +118,7 @@
   $effect(() => {
     const id = crop?.id, bar = key, char = asked, all = whole, own = untrack(() => current)
     attempt
-    added = []; picking = false; pickerDerived = { char: '', items: [] }; query = ''; failed = false; composing = false; composeStart = null; templateChar = null; arranging = false; expanded = false
+    added = []; picking = false; pickerDerived = { char: '', items: [] }; query = ''; failed = false; composing = false; composeStart = null; templateChar = null; arranging = false; arrangeFailed = false; expanded = false
     list(char).then(found => [found, false], () => [all ? null : { ...NO_FORMS, members: [{ char }] }, true])
       .then(async ([found, unread]) => {
         const read = found ? await composed([own, ...formsIn(found).map(form => form.char)], new Map(), shapedIn(found, char)) : new Map()
@@ -330,12 +351,14 @@
     </div>
   {/if}
   {#if me && !others && arrangeable}
-    <button type="button" class="form-arrange" {disabled} aria-haspopup="dialog" onclick={() => arranging = true}>{t('structure.arrange')}</button>
+    <div class="form-arrange-row">
+      <button type="button" class="form-arrange" disabled={disabled || loadingArrange} aria-haspopup="dialog" aria-busy={loadingArrange || undefined} onclick={openArrange}>{t('structure.arrange')}</button>
+      {#if arrangeFailed}<span class="form-arrange-error" role="alert">{t('layers.readError')}<button type="button" class="quiet-link" onclick={openArrange}>{t('common.retry')}</button></span>{/if}
+    </div>
   {/if}
-  {#if arranging}
-    {#await import('./StructureDialog.svelte') then { default: StructureDialog }}
-      <StructureDialog of={written} forms={arranged} known={structureOf} read={stands} current={open ? current : chosen ?? current} close={() => arranging = false} changed={rearranged} />
-    {/await}
+  {#if arranging && structureDialog}
+    {@const StructureDialog = structureDialog}
+    <StructureDialog of={written} forms={arranged} known={structureOf} read={stands} current={open ? current : chosen ?? current} close={() => arranging = false} changed={rearranged} />
   {/if}
   {#if picking}
     <div class="form-picker" role="dialog" aria-label={t('form.add')}>
@@ -458,8 +481,10 @@
   .form-option:not(:disabled):hover{border-color:var(--accent)}
   .form-compose{align-self:flex-start;font-size:13px;padding:4px 10px}
   .form-note{margin:0;font-size:11px;color:var(--muted)}
+  .form-arrange-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
   .form-arrange{border:0;background:transparent;color:var(--accent);padding:0;font:inherit;font-size:12px;text-align:left;
-    text-decoration:underline;text-underline-offset:3px}
+    text-decoration:underline;text-underline-offset:3px;align-self:flex-start;line-height:1.4}
   .form-arrange:not(:disabled):hover{color:var(--ink)}
-  .form-arrange{align-self:flex-start;line-height:1.4}
+  .form-arrange[aria-busy="true"]{opacity:.6;cursor:wait}
+  .form-arrange-error{display:inline-flex;align-items:baseline;gap:8px;font-size:12px;color:var(--wrong)}
 </style>
