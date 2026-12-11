@@ -17,7 +17,6 @@
   import ImageStyleToggle from '../components/ImageStyleToggle.svelte'
   import TileSizeSlider from '../components/TileSizeSlider.svelte'
   import CharacterSearch from '../components/CharacterSearch.svelte'
-  import ImageSearch from '../components/ImageSearch.svelte'
   import CharacterChips from '../components/CharacterChips.svelte'
   import IdsLabel from '../components/IdsLabel.svelte'
   import FormText from '../components/FormText.svelte'
@@ -85,6 +84,21 @@
   let choosing = $state(false), catalogueRequest = null
   // Search by image: open with the image the box was given, or none yet.
   let imaging = $state(null)
+  let ImageSearchComponent = $state.raw(null)
+  let imageSearchLoad = null
+  function loadImageSearch() {
+    if (ImageSearchComponent || imageSearchLoad) return
+    imageSearchLoad = import('../components/ImageSearch.svelte').then(m => {
+      ImageSearchComponent = m.default
+    }).catch(() => {
+      imageSearchLoad = null
+      imaging = null
+    })
+  }
+  function openImageSearch(file) {
+    loadImageSearch()
+    if (file || !imaging) imaging = { file, key: (imaging?.key ?? 0) + 1 }
+  }
   let filter = $state(asked?.group ?? 'all'), requestId = 0, closed = false
   // Set once the view runs in the browser: a page without scripts never loads its rows, so it is not busy.
   let mounted = $state(false)
@@ -1803,7 +1817,7 @@
                        onform={form => pick({ code_point: codesOf(form), char: form })}
                        token={grapheme ? charOf(grapheme) : ''} tokenLabel={t('explore.clearGrapheme', { grapheme: graphemeLabel(charOf(grapheme)) })} ontokenclear={() => select('')}
                        onsubmit={() => { clearTimeout(searchTimer); submitQuery() }}
-                       onimage={flagged ? null : file => { if (file || !imaging) imaging = { file, key: (imaging?.key ?? 0) + 1 } }} />
+                       onimage={flagged ? null : openImageSearch} />
       <!-- A work narrows the collection's listing; choosing one leaves a picked character's gallery. -->
       <WorkFilter {works} value={work} onchange={value => { work = value; if (picked || query) clearQuery(); else load() }} />
       <button class="shuffle" onclick={shuffle} disabled={loading} aria-label={t('explore.shuffle.aria')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h3c4 0 8 12 12 12h3M17 14l4 4-4 4M3 18h3c1.7 0 3.5-2.3 5-5M14 8c1.5-1.4 2.6-2 4-2h3M17 2l4 4-4 4"/></svg>{t('explore.shuffle')}</button>
@@ -1820,7 +1834,7 @@
     </div>
   </div>
   {#if !picked}<StyleFilter counts={browseStyles} value={style} onchange={value => { style = value; load() }} />{/if}
-  {#if imaging}<ImageSearch given={imaging} onclose={() => imaging = null} {inspect} />{/if}
+  {#if imaging && ImageSearchComponent}<ImageSearchComponent given={imaging} onclose={() => imaging = null} {inspect} />{/if}
   {#if error}<div class="error-message" role="alert">{error}<button onclick={() => load()}>{t('common.retry')}</button></div>{/if}
   {#if split}<div class="split-term"><span>{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}<ScriptText text={split.term} />{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}</span>
     <div class="split-tabs" role="group" aria-label={t('explore.byCharacter')}>{#each split.parts as part}<button type="button" aria-pressed={split.active === part} onclick={() => openPart(part)}><ScriptText text={part} /></button>{/each}</div></div>{/if}
