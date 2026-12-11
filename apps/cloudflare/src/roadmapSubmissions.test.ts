@@ -62,6 +62,14 @@ describe('IIIF manifest resolution, SSRF guard, and parsing', () => {
       manifestUrl: 'https://rmda.kulib.kyoto-u.ac.jp/iiif/metadata_manifest/rb00008716/manifest.json',
       sourceUrl: 'https://rmda.kulib.kyoto-u.ac.jp/item/rb00008716',
     });
+    expect(resolveKnownManifestUrl('https://digital.staatsbibliothek-berlin.de/werkansicht?PPN=PPN334366863X&PHYSID=PHYS_0010')).toEqual({
+      manifestUrl: 'https://content.staatsbibliothek-berlin.de/dc/334366863X/manifest',
+      sourceUrl: 'https://digital.staatsbibliothek-berlin.de/werkansicht?PPN=PPN334366863X',
+    });
+    expect(resolveKnownManifestUrl('https://ostasien.digitale-sammlungen.de/view/bsb00067064?locale=zh_TW&page=1')).toEqual({
+      manifestUrl: 'https://api.digitale-sammlungen.de/iiif/presentation/v2/bsb00067064/manifest',
+      sourceUrl: 'https://ostasien.digitale-sammlungen.de/view/bsb00067064?locale=zh_TW&page=1',
+    });
   });
 
   it('rejects non-HTTPS, localhost, private IP, and credential URLs', () => {
