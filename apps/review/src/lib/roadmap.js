@@ -84,7 +84,7 @@ export const STAGES = [
     { title: '龍龕手鏡', by: '釋行均', volumes: '4卷', desc: '遼統和十五年（997）成書的佛經音義字書，按部首與四聲排列，廣收俗體與異體字。', credit: '千千结', editions: [
       { edition: '高麗本（京城帝國大學法文學部影印，1928–1929，卷一・三・四）', holder: NDL, href: ndl(1194507), links: [{ label: '冊一／卷一（1928）', href: ndl(1194507) }, { label: '冊二／卷三・四（1929）', href: ndl(1194520) }], source: 'longkan-goryeo', credit: '玄晖allen', brief: '高麗刻本保留原題《龍龕手鏡》，1928年影印卷一、1929年影印卷三・四，保留大量遼代俗字形。', sources: ['#2052'], status: 'published' },
       { edition: '宋刻本（中華再造善本影印，卷二為清汲古閣鈔補）', holder: NLC, href: commons('ZHSY000072 龍龕手鑑四卷 (遼)釋行均 撰 宋刻本.pdf'), source: 'longkan-song', brief: '避宋太祖祖父趙敬諱改題《龍龕手鑑》；國圖藏本（NLC 00354）卷二為清汲古閣鈔補。', sources: ['#2051', '#2052 (玄晖allen)'], status: 'published' },
-      { edition: '宋刊本（臺北故宮藏）', holder: NPM, credit: '玄晖allen', brief: '臺北故宮博物院藏宋刊本。', sources: ['#2052 (玄晖allen)'], status: 'planned' },
+      { edition: '宋高宗時浙江刻本（故善001281–001286）', holder: NPM, credit: '玄晖allen', brief: '臺北故宮博物院藏宋高宗時浙江刻本，六冊（故善001281–001286）。', sources: ['#2052 (玄晖allen)', '#2150 (玄晖allen)'], status: 'planned' },
       { edition: '宋本（日本古典全集刊行會影印，1934）', holder: NDL, href: ndl(1126592), source: 'longkan-koten', status: 'published' },
       { edition: '朝鮮刻本（三冊）', holder: NLK, href: commons('CNTS-00047969657_1_(新修)龍龕手鑑.pdf'), source: 'longkan-nlk', status: 'published' },
       { edition: '彩繪舊抄本（四卷）', holder: '上海圖書館', href: commons('Shanghai_龍龕手鑑四卷.pdf'), source: 'longkan-shanghai', status: 'published' }] },
@@ -197,7 +197,8 @@ export const STAGES = [
     { title: '刻太古遺蹤海篇集韻大全', desc: '明代坊刻海篇集韻大全系統字書，具體底本待核。', credit: '千千结', editions: [] },
     { title: '玉堂釐正字義韻律海篇心鏡', desc: '明代坊刻海篇心鏡系統字書，收錄俗字與正韻直音。', credit: '千千结', editions: [
       { edition: '明刊本（NCL-01042）', holder: NCL, href: commons('NCL-01042 玉堂釐正字義韻律海篇心鏡.pdf'), status: 'planned' }] },
-    { title: '翰林筆削字義韻律鰲頭海篇心鏡', desc: '明代坊刻海篇心鏡系統字書，上欄附鰲頭增釋，具體底本待核。', credit: '千千结', editions: [] },
+    { title: '翰林筆削字義韻律鰲頭海篇心鏡', desc: '明代坊刻海篇心鏡系統字書，上欄附鰲頭增釋。', credit: '千千结', editions: [
+      { edition: '明刊本（loc.2012402854）', holder: 'Library of Congress', href: 'https://www.loc.gov/item/2012402854/', iiif: 'https://www.loc.gov/item/2012402854/manifest.json', credit: '千千结', brief: '美國國會圖書館藏明刊本（loc.2012402854）。', sources: ['#2143 (千千结, 玄晖allen)'], status: 'planned' }] },
     { title: '鼎鍥木天考正鼇頭海篇栖鵠', desc: '明代坊刻鼇頭海篇系統字書。', credit: '千千结', editions: [
       { edition: '明刊本', holder: NAJ, href: naj(1070068), iiif: 'https://www.digital.archives.go.jp/api/iiif/4051436/manifest.json', credit: '千千结', brief: '內閣文庫藏明刊本（五冊，國立公文書館 file/1070068）。', sources: ['#2126 (千千结)', '#2136 (千千结)'], status: 'planned' }] },
     { title: '鼎刻台閣攷正遵古韻律海篇大成', desc: '明代坊刻海篇大成系統字書。', credit: '千千结', editions: [
@@ -767,6 +768,24 @@ function catalogueUrlFromIiif(raw) {
  * deduplicating against static `STAGES` editions by `source_key` or normalized URL,
  * and hydrating static contributor handles with live account profiles when linked.
  */
+function isTemporaryUploadHost(value) {
+  if (!value || typeof value !== 'string') return false
+  const trimmed = value.trim()
+  if (/^file\.mkpo\.li$/i.test(trimmed)) return true
+  try {
+    return new URL(trimmed).hostname.toLowerCase() === 'file.mkpo.li'
+  } catch {
+    return false
+  }
+}
+
+function isTemporaryUploadSubmission(item) {
+  return isTemporaryUploadHost(item.holder)
+    || isTemporaryUploadHost(item.source_url)
+    || isTemporaryUploadHost(item.manifest_url)
+    || isTemporaryUploadHost(item.canonical_url)
+}
+
 export function mergeSubmissions(stages = STAGES, submissions = [], accounts = null) {
   const cloned = stages.map(stage => ({
     ...stage,
@@ -815,7 +834,7 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
   }
 
   for (const item of submissions) {
-    if (!item || item.status === 'rejected') continue
+    if (!item || item.status === 'rejected' || isTemporaryUploadSubmission(item)) continue
     const creditName = item.credit?.name ?? null
     const creditImage = item.credit?.image ?? null
     const isBackfill = typeof item.id === 'string' && (item.id.startsWith('static-') || item.id.startsWith('backfill-'))
