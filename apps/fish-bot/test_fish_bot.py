@@ -847,7 +847,8 @@ def test_feedback_nobody_asked_to_file_is_filed_and_linked(tmp_path):
     bot, matrix, store, github = noticing_bot(tmp_path, decision(confidence=0.9, reply="記下來了～"))
     report(bot)
     assert len(github.created) == 1 and bot.gemini.calls[0][4].mode == "noticed"
-    assert [text for text in sent_texts(matrix) if "記下來了～" in text and "/issues/" in text]
+    assert [text for text in sent_texts(matrix) if "/issues/" in text]
+    assert not [text for text in sent_texts(matrix) if "記下來了～" in text]
     assert store.outcome("$bug")[0] == "chatted"
 
 
@@ -942,7 +943,7 @@ def test_a_pull_request_asked_for_in_chat_files_its_issue_and_labels_it(tmp_path
     assert len(github.created) == 1 and github.labelled == [(42, "fish-pr")]
     assert bot.gemini.calls[0][4].mode == "draft"
     told = [text for text in sent_texts(matrix) if "/issues/42" in text]
-    assert len(told) == 1 and "A draft pull request is queued" in told[0] and "記下來了" in told[0]
+    assert len(told) == 1 and "A draft pull request is queued" in told[0]
     assert store.drafts_since(0) == 1 and store.outcome("$pr")[0] == "opened"
 
 
@@ -1134,7 +1135,7 @@ def test_chat_turn_uses_low_thinking_and_names_the_bot_in_the_log():
     assert "temperature" not in seen and "temperature" not in seen["generation_config"]
     payload = json.loads(seen["input"])
     assert [m["sender"] for m in payload["messages"]] == ["Alice", "大肥魚 (you)"]
-    assert payload["task"].startswith("Message 0 talks to you")
+    assert payload["task"].startswith("Message 0 may be talking to you")
 
 
 def test_uploads_each_sticker_once_and_only_when_its_hash_matches(tmp_path, monkeypatch):
