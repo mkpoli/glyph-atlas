@@ -5730,7 +5730,8 @@ def test_read_page_falls_back_to_stdlib_fetch_and_blocks_private_hosts(tmp_path,
     # Public IP literal is accepted without DNS lookup.
     fish_bot._assert_public_url("https://93.184.216.34/page")
 
-def test_slow_tool_sends_single_ack_before_work_and_result_while_fast_local_tool_does_not(tmp_path):
+def test_slow_tool_sends_single_ack_before_work_and_result_while_fast_local_tool_does_not(tmp_path, monkeypatch):
+    monkeypatch.setattr(fish_bot, "WORKING_ACK_DELAY", 0.0)
     bot, matrix, store = make_bot(tmp_path / "ack")
     bot.lookup = fish_bot.Lookup(FakeWeb(), FakeGitHub(), store, owner="mkpoli")
     order = []
@@ -5830,7 +5831,8 @@ def test_catch_up_uses_deepseek_budget_and_nudges_empty_content(tmp_path, monkey
     assert fish_bot.CHAT_ROOM_PER_HOUR >= 90
 
 
-def test_working_ack_cooldown_notice_outbox_flush_and_decide_retry_thinking_off(tmp_path):
+def test_working_ack_cooldown_notice_outbox_flush_and_decide_retry_thinking_off(tmp_path, monkeypatch):
+    monkeypatch.setattr(fish_bot, "WORKING_ACK_DELAY", 0.0)
     # 1. site_state is excluded from SLOW_ACK_TOOLS, and consecutive slow turns obey WORKING_ACK_COOLDOWN.
     assert "site_state" not in fish_bot.SLOW_ACK_TOOLS
     bot, matrix, store = make_bot(tmp_path / "ack-cd")
@@ -5847,6 +5849,35 @@ def test_working_ack_cooldown_notice_outbox_flush_and_decide_retry_thinking_off(
     bot.turn(ROOM, "$c2", task="called", reply_to="$c2")
     ack_count = sum(1 for _, msg, _ in matrix.sent if msg["body"] == fish_bot.WORKING_LINES["zh-Hant"])
     assert ack_count == 1
+
+    # 1b. Delayed ack: quick slow-tool turn cancels timer (no ack); genuinely slow turn fires ack after delay.
+    import time
+    monkeypatch.setattr(fish_bot, "WORKING_ACK_DELAY", 0.05)
+    bot_d, matrix_d, store_d = make_bot(tmp_path / "ack-delay")
+    bot_d.lookup = fish_bot.Lookup(FakeWeb(), FakeGitHub(), store_d, owner="mkpoli")
+
+    def quick_slow_act(room_name, room_topic, events, names, *, lookup=None, **kwargs):
+        lookup.run("web_search", '{"query": "字彙"}')
+        return act("馬上查到了！")
+
+    bot_d.gemini.act = quick_slow_act
+    store_d.add_event("$d1", ROOM, "@alice:example", fish_bot.now_ms(), "大肥魚，查字彙", "m.text", backfilled=False)
+    bot_d.turn(ROOM, "$d1", task="called", reply_to="$d1")
+    time.sleep(0.08)
+    assert [msg["body"] for _, msg, _ in matrix_d.sent] == ["馬上查到了！"]
+
+    matrix_d.sent.clear()
+
+    def truly_slow_act(room_name, room_topic, events, names, *, lookup=None, **kwargs):
+        lookup.run("web_search", '{"query": "諧聲品字箋"}')
+        time.sleep(0.10)
+        return act("久等了，查到了！")
+
+    bot_d.gemini.act = truly_slow_act
+    store_d.add_event("$d2", ROOM, "@alice:example", fish_bot.now_ms() + 1000, "大肥魚，查諧聲品字箋", "m.text", backfilled=False)
+    bot_d.turn(ROOM, "$d2", task="called", reply_to="$d2")
+    bodies_d = [msg["body"] for _, msg, _ in matrix_d.sent]
+    assert bodies_d == [fish_bot.WORKING_LINES["zh-Hant"], "久等了，查到了！"]
 
     # 2. _notice flushes queued outbox bubbles before _answer posts an issue.
     bot2, matrix2, _ = make_bot(tmp_path / "notice-flush", github=FakeGitHub())
