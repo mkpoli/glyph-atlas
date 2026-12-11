@@ -7928,3 +7928,32 @@ def test_sister_emoji_strict_roadmap_discipline_and_localized_low_confidence(tmp
     body = matrix.sent[0][1]["body"]
     assert "不太确定" in body and "!fish issue" in body
     assert "I'm not confident" not in body
+
+
+def test_recap_falls_back_to_deepseek_when_gemini_breaker_open(tmp_path):
+    bot, matrix, store = make_bot(tmp_path / "ds-recap")
+    bot.active_rooms.add(ROOM)
+    store.set_room(ROOM, "歡迎", "")
+    now = fish_bot.now_ms()
+    store.db.execute(
+        "INSERT INTO episodes(room_id, start_ts, end_ts, people, summary, created_at) VALUES(?,?,?,?,?,?)",
+        (ROOM, now - 3_600_000, now - 1_800_000, "mkpoli", "討論了字形大圖譜新版本與草書「共」字", now - 1_800_000),
+    )
+    store.db.commit()
+    store.add_event("$r1", ROOM, "@mkpoli:example", now, "大肥魚，前情提要", "m.text", backfilled=False)
+    bot.gemini.breaker_open = lambda: True
+
+    seen = []
+
+    class RecapDeepSeek(fish_bot.DeepSeek):
+        def _ask(self, system, text, pictures, *, kind, timeout, max_tokens=2000):
+            seen.append((kind, max_tokens, text))
+            return json.dumps({"text": "最近大家聊了字形大圖譜新版本與草書「共」字～ 🐳"})
+
+    ds = RecapDeepSeek("key")
+    ds.purse = fish_bot.Purse(store, weekly_usd=2.0, prefix="deepseek:")
+    bot.deepseek = ds
+    bot.post_recap(ROOM, reply_to="$r1", request="大肥魚，前情提要")
+    assert seen and seen[0][0] == "recap" and seen[0][1] == 4096
+    assert any("字形大圖譜新版本" in msg["body"] for _, msg, _ in matrix.sent)
+    assert store.outcome("$r1")[0] == "recapped"

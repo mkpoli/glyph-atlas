@@ -4401,7 +4401,7 @@ class DeepSeek(Model):
         )
 
     def _ask(self, system: str, text: str, pictures: list[tuple[str, str]], *, kind: str,
-             timeout: float) -> str:
+             timeout: float, max_tokens: int = 2000) -> str:
         content: str | list[dict[str, Any]] = text
         if pictures:
             content = [{"type": "text", "text": text}]
@@ -4413,7 +4413,7 @@ class DeepSeek(Model):
             "response_format": {"type": "json_object"},
             "thinking": {"type": "disabled"},
             "temperature": MEMORY_TEMPERATURE,
-            "max_tokens": 2000,
+            "max_tokens": max_tokens,
         }, timeout=timeout, kind=kind)
         choices = answer.get("choices") if isinstance(answer, dict) else None
         message = choices[0].get("message") if isinstance(choices, list) and choices and isinstance(choices[0], dict) else None
@@ -4500,6 +4500,30 @@ class DeepSeek(Model):
                 last = error
                 log.warning("DeepSeek digest answer unusable: %s", error)
         raise ModelError(str(last or "no digest"))
+
+    def recap(self, language: str, episodes: list[dict[str, str]], notes: list[str], request: str = "") -> str:
+        """Fallback catch-up using DeepSeek when Gemini is unavailable."""
+        system = f"{PERSONA_CORE}\n\n{RECAP_TASK.format(language=language)}"
+        user = format_recap(episodes, notes, request)
+        last: Exception | None = None
+        for _ in range(2):
+            try:
+                content = self._ask(system, user, [], kind="recap", timeout=MEMORY_TIMEOUT, max_tokens=4096)
+                text = _json_object(content).get("text") if content.strip() else None
+                if not isinstance(text, str) or not text.strip():
+                    raise TypeError("the catch-up has no text")
+                return text.strip()[:MAX_RECAP]
+            except SpendError:
+                raise
+            except (TypeError, ValueError, ModelError) as error:
+                if isinstance(error, ModelError) and (
+                    error.status in (429, 502, 503, 504)
+                    or "circuit breaker" in str(error).lower()
+                ):
+                    raise
+                last = error
+                log.warning("DeepSeek catch-up answer unusable: %s", error)
+        raise ModelError(str(last or "no catch-up"))
 
     def act(self, room_name: str, room_topic: str, events: list[sqlite3.Row], names: dict[str, str],
             *, task: str, trigger: int | None, bot_user_id: str,
