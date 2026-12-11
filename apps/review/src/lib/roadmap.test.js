@@ -803,7 +803,7 @@ describe('roadmap stats', () => {
       for (const work of stage.works) {
         for (const ed of work.editions ?? []) {
           expect(ed.brief ?? '').not.toMatch(/群友|誤題|而非|不在此組|非內府本|待入庫|已上傳|上傳包|所傳掃描|国書データベース公開|Wikimedia Commons|国立公文書館 file\/|国立公文書館 IIIF|\d+コマ|藏本與掃描待定/)
-          expect(ed.href ?? '').not.toMatch(/\/api\/iiif\/.*manifest\.json/i)
+          expect(ed.href ?? '').not.toMatch(/\/api\/iiif\/.*manifest\.json|\.json$/i)
         }
       }
     }

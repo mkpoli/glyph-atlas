@@ -302,12 +302,12 @@ export const STAGES = [
     { title: '經典釋文', by: '陸德明', volumes: '30卷', desc: '唐初陸德明音注《周易》《尚書》《毛詩》等十四部經傳子書，保存漢魏六朝大量古音與異文。', editions: [
       { edition: '宋元遞修本（三十卷，索書號12353）', holder: NLC, credit: '玄晖allen', status: 'underway' }] },
     { title: '一切經音義', by: '玄應', volumes: '25卷', desc: '唐貞觀間釋玄應撰佛經音義，引據眾多已佚魏晉六朝字書訓詁。', editions: [
-      { edition: '高麗藏本（增上寺三大藏，十四冊）', holder: '増上寺', href: 'https://jodoshuzensho.jp/zojoji/koryo/manifests/094/459/1030/koryo_094_459_1030.json', credit: '玄晖allen', status: 'planned' }] },
+      { edition: '高麗藏本（增上寺三大藏，十四冊）', holder: '増上寺', href: 'https://jodoshuzensho.jp/zojoji/koryo/viewer/094/459/1030/094_459_1030.html', iiif: 'https://jodoshuzensho.jp/zojoji/koryo/manifests/094/459/1030/koryo_094_459_1030.json', credit: '玄晖allen', status: 'planned' }] },
     { title: '一切經音義', by: '慧琳', volumes: '100卷', desc: '唐貞元至元和間釋慧琳編纂的大型佛經音義，彙集玄應、窺基諸家音義並反映唐代秦音。', editions: [
       { edition: '高麗藏本（京城帝國大學法文學部影印，1931，百卷，二十五冊）', holder: NDL, href: ndl(1240226), credit: '玄晖allen', status: 'planned' },
-      { edition: '高麗藏本（增上寺三大藏）', holder: '増上寺', href: 'https://jodoshuzensho.jp/zojoji/koryo/manifests/122/630/1333/koryo_122_630_1333.json', credit: '玄晖allen', status: 'planned' }] },
+      { edition: '高麗藏本（增上寺三大藏）', holder: '増上寺', href: 'https://jodoshuzensho.jp/zojoji/koryo/viewer/122/630/1333/122_630_1333.html', iiif: 'https://jodoshuzensho.jp/zojoji/koryo/manifests/122/630/1333/koryo_122_630_1333.json', credit: '玄晖allen', status: 'planned' }] },
     { title: '續一切經音義', by: '希麟', volumes: '10卷', desc: '遼代釋希麟撰，續補慧琳《一切經音義》所未及之新譯佛經音義。', credit: '玄晖allen', editions: [
-      { edition: '高麗藏本（增上寺三大藏，三冊）', holder: '増上寺', href: 'https://jodoshuzensho.jp/zojoji/koryo/manifests/121/629/1330/koryo_121_629_1330.json', status: 'planned' }] },
+      { edition: '高麗藏本（增上寺三大藏，三冊）', holder: '増上寺', href: 'https://jodoshuzensho.jp/zojoji/koryo/viewer/121/629/1330/121_629_1330.html', iiif: 'https://jodoshuzensho.jp/zojoji/koryo/manifests/121/629/1330/koryo_121_629_1330.json', status: 'planned' }] },
     { title: '新集藏經音義隨函錄', by: '可洪', volumes: '30卷', desc: '後晉可洪撰佛經音義，又稱《可洪音義》，天福五年（940）成書，依藏經函次逐經摘錄難字，辨析寫本俗字與異體。', sources: ['#1887 (千千结, 玄晖allen)', '#2052'], credit: '千千结', editions: [
       { edition: '高麗藏本（增上寺三大藏）', holder: '増上寺', href: 'https://jodoshuzensho.jp/zojoji_sandaizo/50list/', sources: ['#2052'], status: 'planned' }] },
     { title: '字林考逸', by: '任大椿撰、陶方琦補本、諸可寶補附錄', volumes: '8卷（附錄1卷、補本1卷、附錄1卷）', desc: '清任大椿輯錄晉呂忱《字林》佚文與反切（陶方琦續補、諸可寶補附錄），取自《原本玉篇》殘卷、《經典釋文》及《一切經音義》等古籍引文。', sources: ['#1877 (Syzygy)'], credit: 'Syzygy', editions: [
@@ -739,7 +739,7 @@ function hydrateAccount(target, accounts) {
 
 function isIiifManifestUrl(raw) {
   if (!raw || typeof raw !== 'string') return false
-  return /\/manifest(?:\.json)?(?:[?#]|$)|\/api\/iiif\//i.test(raw)
+  return /\/manifest(?:\.json)?(?:[?#]|$)|\/api\/iiif\/|\/manifests\/[^?#]+\.json(?:[?#]|$)/i.test(raw)
 }
 
 function catalogueUrlFromIiif(raw) {
@@ -758,6 +758,10 @@ function catalogueUrlFromIiif(raw) {
     if (host === 'kokusho.nijl.ac.jp') {
       const m = u.pathname.match(/\/biblio\/(\d+)\/manifest/)
       if (m) return `https://kokusho.nijl.ac.jp/biblio/${m[1]}/1`
+    }
+    if (host === 'jodoshuzensho.jp') {
+      const m = u.pathname.match(/\/zojoji\/koryo\/manifests\/(\d+)\/(\d+)\/(\d+)\/koryo_\1_\2_\3\.json$/)
+      if (m) return `https://jodoshuzensho.jp/zojoji/koryo/viewer/${m[1]}/${m[2]}/${m[3]}/${m[1]}_${m[2]}_${m[3]}.html`
     }
   } catch { /* fall through */ }
   return null
