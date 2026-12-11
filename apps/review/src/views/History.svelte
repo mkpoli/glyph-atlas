@@ -26,8 +26,21 @@
     observer.observe(node)
     return { destroy() { observer.disconnect(); nearEnd = false } }
   }
+  const KINDS = ['reviews', 'written_forms', 'form_decisions', 'claims', 'rulings', 'documents']
+  const readKind = () => {
+    const raw = page.url.searchParams.get('kind')
+    return KINDS.includes(raw) ? raw : 'reviews'
+  }
+  const kindFilter = $derived(readKind())
+  const historyUrl = (nextUser, nextKind) => {
+    const params = new URLSearchParams()
+    if (nextUser) params.set('user', nextUser)
+    if (nextKind && nextKind !== 'reviews') params.set('kind', nextKind)
+    const qs = params.toString()
+    return localize('/history') + (qs ? `?${qs}` : '')
+  }
   async function load(append = false) {
-    shownFor = userFilter
+    shownFor = `${userFilter}|${kindFilter}`
     const id = ++requestId
     if (append) loadingMore = true
     else { loading = true; items = []; cursor = null; hasMore = true }
@@ -37,7 +50,9 @@
       // largest page the site serves fills it in fewer round trips.
       const result = await fetchHistory({
         limit: 100, before: append ? cursor : undefined,
-        mine: (onlyMine && !userFilter) || undefined, user: userFilter || undefined, label: characterFilter.trim() || undefined,
+        kind: kindFilter === 'reviews' ? undefined : kindFilter,
+        mine: (onlyMine && !userFilter) || undefined, user: userFilter || undefined,
+        label: kindFilter === 'reviews' ? (characterFilter.trim() || undefined) : undefined,
       })
       if (closed || id !== requestId) return
       items = append ? [...items, ...result.items] : result.items
@@ -49,8 +64,12 @@
   // "Only mine" while it is set.
   const userFilter = $derived(page.url.searchParams.get('user') ?? '')
   let shownFor = null
-  $effect(() => { const wanted = userFilter; if (shownFor !== null && wanted !== shownFor) load() })
-  const clearUser = () => goto(localize('/history'), { replaceState: true, noScroll: true, keepFocus: true })
+  $effect(() => { const wanted = `${userFilter}|${kindFilter}`; if (shownFor !== null && wanted !== shownFor) load() })
+  const clearUser = () => goto(historyUrl('', kindFilter), { replaceState: true, noScroll: true, keepFocus: true })
+  const chooseKind = next => {
+    if (next === kindFilter) return
+    goto(historyUrl(userFilter, next), { replaceState: true, noScroll: true, keepFocus: true })
+  }
   const initial = name => [...(name || '?')][0].toUpperCase()
   function toggleMine() { onlyMine = !onlyMine; remember('atlas.history.onlyMine', onlyMine); load() }
   function seekCharacter(value) {
@@ -156,6 +175,61 @@
                   <span class="history-decision"><ScriptLine line={decisionText(item)} /></span>
                   <span class="history-year">{item.page}</span>
                 </a>
+              {:else if item.kind === 'claim'}
+                {#if item.target}
+                  <button class="history-row" onclick={() => inspect(item.target)} aria-label={t('history.row.inspect', { label: item.label ?? item.target })}>
+                    <span class="history-time">{when(item.at)}</span>
+                    {@render reviewer(item)}
+                    <span class="history-label">{@render label(item.label)}</span>
+                    <span class="history-decision">{item.predicate}{#if item.value} · {item.value}{/if}</span>
+                    {#if item.scope}<span class="history-year">{item.scope}</span>{/if}
+                  </button>
+                {:else}
+                  <div class="history-row passed">
+                    <span class="history-time">{when(item.at)}</span>
+                    {@render reviewer(item)}
+                    <span class="history-label">{@render label(item.label)}</span>
+                    <span class="history-decision">{item.predicate}{#if item.value} · {item.value}{:else if item.subject} · {item.subject}{/if}</span>
+                  </div>
+                {/if}
+              {:else if item.kind === 'form_decision'}
+                <a class="history-row manual" href={item.form ? localize(`/form/${encodeURIComponent(item.form)}`) : localize(`/forms/${encodeURIComponent(item.family ?? '')}`)}>
+                  <span class="history-time">{when(item.at)}</span>
+                  {@render reviewer(item)}
+                  <span class="history-label">{@render label(item.label)}</span>
+                  <span class="history-decision">{item.decision}{#if item.note} · {item.note}{/if}</span>
+                  {#if item.form}<span class="history-year">{item.form}</span>{/if}
+                </a>
+              {:else if item.kind === 'ruling'}
+                {#if item.target}
+                  <button class="history-row" onclick={() => inspect(item.target)} aria-label={t('history.row.inspect', { label: item.label ?? item.target })}>
+                    <span class="history-time">{when(item.at)}</span>
+                    {@render reviewer(item)}
+                    <span class="history-label">{@render label(item.label)}</span>
+                    <span class="history-decision">{item.action}{#if item.predicate} · {item.predicate}{/if}{#if item.reason} · {item.reason}{/if}</span>
+                  </button>
+                {:else}
+                  <div class="history-row passed">
+                    <span class="history-time">{when(item.at)}</span>
+                    {@render reviewer(item)}
+                    <span class="history-label">{@render label(item.label)}</span>
+                    <span class="history-decision">{item.action}{#if item.predicate} · {item.predicate}{/if}{#if item.reason} · {item.reason}{/if}</span>
+                  </div>
+                {/if}
+              {:else if item.kind === 'written_form'}
+                <button class="history-row" onclick={() => inspect(item.target)} aria-label={t('history.row.inspect', { label: item.label ?? item.target })}>
+                  <span class="history-time">{when(item.at)}</span>
+                  {@render reviewer(item)}
+                  <span class="history-label">{@render label(item.label)}</span>
+                  <span class="history-decision">{t('ranking.kind.written_forms')}{#if item.form} · {item.form}{/if}</span>
+                </button>
+              {:else if item.kind === 'document'}
+                <a class="history-row manual" href={item.source_key ? localize(`/books/${encodeURIComponent(item.source_key)}`) : localize('/roadmap')}>
+                  <span class="history-time">{when(item.at)}</span>
+                  {@render reviewer(item)}
+                  <span class="history-decision">{item.title}{#if item.edition} · {item.edition}{/if}{#if item.holder} · {item.holder}{/if}</span>
+                  {#if item.status}<span class="history-year">{item.status}</span>{/if}
+                </a>
               {:else}
                 <button class="history-row" class:undo={item.kind === 'undo'} onclick={() => inspect(item.target)}
                         aria-label={t('history.row.inspect', { label: item.label ?? item.target })}>
@@ -179,9 +253,22 @@
       <button class:active={onlyMine && !userFilter} aria-pressed={onlyMine && !userFilter} disabled={Boolean(userFilter)} onclick={toggleMine}>{t('history.onlyMine')}</button>
     </div>
     <a class="quiet-link history-ranking" href={localize('/ranking')}>{t('ranking.title')} ↗</a>
-    <input class="history-character-filter" type="text" lang="ja" value={characterFilter}
-           oninput={e => seekCharacter(e.currentTarget.value)}
-           placeholder={t('history.characterFilter.placeholder')} aria-label={t('history.characterFilter.aria')} />
+    {#if kindFilter === 'reviews'}
+      <input class="history-character-filter" type="text" lang="ja" value={characterFilter}
+             oninput={e => seekCharacter(e.currentTarget.value)}
+             placeholder={t('history.characterFilter.placeholder')} aria-label={t('history.characterFilter.aria')} />
+    {/if}
+  </div>
+  <div class="history-kind-tabs" role="tablist" aria-label={t('history.heading')}>
+    {#each KINDS as tab (tab)}
+      <button
+        type="button"
+        role="tab"
+        aria-selected={kindFilter === tab}
+        class:active={kindFilter === tab}
+        onclick={() => chooseKind(tab)}
+      >{t(`ranking.kind.${tab}`)}</button>
+    {/each}
   </div>
   {#if userFilter}
     <div class="history-by-user">
@@ -223,6 +310,9 @@
 <style>
   .history { padding-bottom: 40px; }
   .history-character-filter { max-width: 220px; font-size: 13px; }
+  .history-kind-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 12px; }
+  .history-kind-tabs button { font-size: 12px; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; }
+  .history-kind-tabs button.active { border-color: var(--accent); background: var(--accent-light); color: var(--accent); font-weight: 500; }
   .history-ranking { order: 2; margin-left: auto; white-space: nowrap; }
   .history-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
   .history-list li { border-bottom: 1px solid var(--line); }
