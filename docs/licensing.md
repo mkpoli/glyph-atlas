@@ -165,8 +165,10 @@ the coins' ink.
 ### Hosted page photographs
 
 The page view prioritizes the site's own hosted copy of a page's photograph (a WebP of at most
-3,000 pixels a side served with the page's credit) and falls back to the holder's IIIF image service
-when no hosted copy is present. A page's photograph is hosted by default whenever:
+3,000 pixels a side served with the page's credit) when one is packed, and falls back to the
+holder's IIIF image service otherwise. Corpus-only books served by an IIIF image service use IIIF
+directly without packing duplicate whole-page copies in R2. A non-IIIF page's photograph (and any
+regular exported page with a cached scan) is hosted by default whenever:
 
 - its pages are flat reproductions of a public-domain work, so the rule above applies to the whole
   page as it does to a crop;
