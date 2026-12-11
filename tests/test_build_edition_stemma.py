@@ -35,13 +35,17 @@ def test_classify_unicode_ref_and_rows():
 
 def test_pick_chronological_outgroup():
     dates = {
-        "ed-a": {"witness_year": 1704, "witness_year_to": 1704, "witness_label": "1704"},
-        "ed-b": {"witness_year": 1169, "witness_year_to": 1169, "witness_label": "1169"},
-        "ed-c": {"witness_year": 1782, "witness_year_to": 1782, "witness_label": "1782"},
+        "ed-a": {"witness_year": 1704, "witness_year_to": 1704, "witness_label": "1704", "witness_kind": "witness"},
+        "ed-b": {"witness_year": 1169, "witness_year_to": 1169, "witness_label": "1169", "witness_kind": "witness"},
+        "ed-c": {"witness_year": 1008, "witness_year_to": 1008, "witness_label": "1008", "witness_kind": "composed"},
     }
     ed, label = pick_chronological_outgroup(["ed-a", "ed-b", "ed-c"], dates)
     assert ed == "ed-b"
     assert label == "1169"
+    # Falls back to composed only when no witness dates exist
+    ed2, label2 = pick_chronological_outgroup(["ed-c"], dates)
+    assert ed2 == "ed-c"
+    assert label2 == "1008"
 
 
 def test_coverage_safe_parsimony_ignores_shared_absence():

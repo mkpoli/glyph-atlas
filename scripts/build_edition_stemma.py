@@ -120,16 +120,26 @@ def pick_chronological_outgroup(
     editions: list[str],
     witness_dates: dict[str, dict[str, Any]],
 ) -> tuple[str | None, str | None]:
-    """Choose the earliest attested edition as chronological NJ outgroup root."""
-    dated: list[tuple[int, int, str, str]] = []
+    """Choose the earliest surviving witness edition (falling back to composed) as NJ outgroup."""
+    witness_only: list[tuple[int, int, str, str]] = []
+    all_dated: list[tuple[int, int, str, str]] = []
     for ed in editions:
         info = witness_dates.get(ed)
         if info and info.get("witness_year") is not None:
-            dated.append((int(info["witness_year"]), int(info.get("witness_year_to", info["witness_year"])), ed, info["witness_label"]))
-    if not dated:
+            entry = (
+                int(info["witness_year"]),
+                int(info.get("witness_year_to", info["witness_year"])),
+                ed,
+                info["witness_label"],
+            )
+            all_dated.append(entry)
+            if info.get("witness_kind", "witness") == "witness":
+                witness_only.append(entry)
+    pool = witness_only or all_dated
+    if not pool:
         return None, None
-    dated.sort()
-    _, _, ed, label = dated[0]
+    pool.sort()
+    _, _, ed, label = pool[0]
     return ed, label
 
 
