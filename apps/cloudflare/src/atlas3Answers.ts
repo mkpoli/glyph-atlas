@@ -348,9 +348,20 @@ export async function productionKeys(env: Env, ids: Iterable<number> = []): Prom
 
 export type BookMeta = { id: number; key: string; title: string | null };
 export const bookMetaQuery = () => 'SELECT id,key,title FROM books WHERE id IN (SELECT value FROM json_each(?))';
-// Book keys and titles change only on a publication or import (`publicationKey`), so an isolate keeps
-// settled rows per `(env.ATLAS, pubKey)` when `CATALOGUE_LAG > 0` and only queries D1 for unseen IDs.
-const bookMetaHeld = new WeakMap<D1Database, { pub: string; map: Map<number, BookMeta> }>();
+export const allBooksMetaQuery = () => 'SELECT id,key,title FROM books';
+// Book keys and titles change only on a publication or import (`publicationKey`), so cached reads hold
+// the full table in the edge cache (`caches.default`, 24h) and in isolate memory per `(env.ATLAS, pubKey)`
+// when `CATALOGUE_LAG > 0`. Keep only settled values (never cross-request in-flight promises).
+let bookMetaSeq = 0;
+const bookMetaHeld = new WeakMap<D1Database, { pub: string; map: Map<number, BookMeta>; seq: number }>();
+const pickBookMeta = (map: Map<number, BookMeta>, ids: number[]): Map<number, BookMeta> => {
+  const out = new Map<number, BookMeta>();
+  for (const id of ids) {
+    const hit = map.get(id);
+    if (hit) out.set(id, hit);
+  }
+  return out;
+};
 export async function bookMeta(env: Env, ids: Iterable<number>, pubKey?: string): Promise<Map<number, BookMeta>> {
   const unique = [...new Set(ids)];
   if (!unique.length) return new Map();
@@ -361,28 +372,36 @@ export async function bookMeta(env: Env, ids: Iterable<number>, pubKey?: string)
     try { resolvedPub = publicationKey(await catalogueStamps(env)); } catch { resolvedPub = undefined; }
   }
   const canCache = keep && Boolean(resolvedPub);
-  let entry = canCache ? bookMetaHeld.get(env.ATLAS) : undefined;
-  if (canCache && (!entry || entry.pub !== resolvedPub)) {
-    entry = { pub: resolvedPub!, map: new Map() };
-    bookMetaHeld.set(env.ATLAS, entry);
+  if (!canCache) {
+    const rows = (await env.ATLAS.prepare(bookMetaQuery()).bind(JSON.stringify(unique)).all<BookMeta>()).results;
+    return new Map(rows.map(row => [row.id, row]));
   }
-  const missing = canCache ? unique.filter(id => !entry!.map.has(id)) : unique;
-  const out = new Map<number, BookMeta>();
-  if (canCache) {
-    for (const id of unique) {
-      const hit = entry!.map.get(id);
-      if (hit) out.set(id, hit);
+  const mem = bookMetaHeld.get(env.ATLAS);
+  if (mem && mem.pub === resolvedPub) return pickBookMeta(mem.map, unique);
+
+  const seq = ++bookMetaSeq;
+  const remember = (rows: BookMeta[]) => {
+    const map = new Map(rows.map(row => [row.id, row]));
+    if (seq > (bookMetaHeld.get(env.ATLAS)?.seq ?? 0)) {
+      bookMetaHeld.set(env.ATLAS, { pub: resolvedPub!, map, seq });
     }
+    return map;
+  };
+  const edgeCache = typeof caches !== 'undefined' ? caches.default : null;
+  const edge = new Request(`https://glyphatlas.org/_books/${encodeURIComponent(resolvedPub!)}`);
+  const kept = edgeCache
+    ? await edgeCache.match(edge).then(hit => hit ? hit.json() as Promise<unknown> : null).catch(() => null)
+    : null;
+  if (Array.isArray(kept) && (kept.length === 0 || (typeof kept[0]?.id === 'number' && typeof kept[0]?.key === 'string'))) {
+    return pickBookMeta(remember(kept as BookMeta[]), unique);
   }
-  if (missing.length) {
-    const rows = (await env.ATLAS.prepare(bookMetaQuery()).bind(JSON.stringify(missing)).all<BookMeta>()).results;
-    const latest = canCache ? bookMetaHeld.get(env.ATLAS) : undefined;
-    for (const row of rows) {
-      out.set(row.id, row);
-      if (canCache && latest && latest.pub === resolvedPub) latest.map.set(row.id, row);
-    }
+
+  const rows = (await env.ATLAS.prepare(allBooksMetaQuery()).all<BookMeta>()).results;
+  const map = remember(rows);
+  if (edgeCache) {
+    await edgeCache.put(edge, Response.json(rows, { headers: { 'cache-control': 'public, max-age=86400' } })).catch(() => {});
   }
-  return out;
+  return pickBookMeta(map, unique);
 }
 
 // The homepage sample: `index.json.gz` names each pool's shuffle range and shards; shard k holds the

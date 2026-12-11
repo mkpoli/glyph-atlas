@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { cropSlotsQuery } from '../cropPanels';
 import { afterEach, beforeEach, describe, expect, it, setSystemTime } from 'bun:test';
 import { bundle, bundleKey, cropId, cropOf, publicId } from '../atlas3';
-import { bookMeta, bookMetaQuery, charsQuery, deltasVersion, tallyDeltas, tallyDeltasQuery } from '../atlas3Answers';
+import { allBooksMetaQuery, bookMeta, bookMetaQuery, charsQuery, deltasVersion, tallyDeltas, tallyDeltasQuery } from '../atlas3Answers';
 import { corpusFormsQuery, datingQuery, marksQuery, reviewedQuery } from '../atlas3Listing';
 import { REVIEWED_IN_INSPECTOR, STYLE_GROUP_EXPR, bookDatesQuery, booksQuery, cursorOf, cursorText, dateStats, doubtedQuery, flaggedQuery, byCodePoint, gallery, graphemeCounts, groupStats, page, type Stage,
   catalogue, familyQuery, graphemeQuery, health, keptFor, membersQuery, othersSkipsQuery, ownSkipsQuery, publishedAt, ranges, sideQuery, siteValue, type Filter, bookGlyphsQuery, bookGlyphsStylesQuery, BOOK_ROWS } from './browse';
@@ -71,50 +71,95 @@ describe('site values', () => {
     expect(reads).toBe(5);
   });
 
-  it('caches settled bookMeta per publication in the isolate and only fetches missing IDs', async () => {
+  it('edge-caches and isolate-caches full bookMeta per publication and bypasses cache at CATALOGUE_LAG=0', async () => {
     const { env, db, pub } = await setup();
-    const fetched: number[][] = [];
+    let fullReads = 0;
+    const partialReads: number[][] = [];
     const basePrepare = env.ATLAS.prepare.bind(env.ATLAS);
-    const countedAtlas = {
+    const wrapAtlas = () => ({
       ...env.ATLAS,
       prepare: (sql: string) => {
         const stmt = basePrepare(sql);
+        if (sql === allBooksMetaQuery()) {
+          fullReads++;
+          return stmt;
+        }
         if (sql !== bookMetaQuery()) return stmt;
         return {
           ...stmt,
           bind: (...args: unknown[]) => {
-            fetched.push(JSON.parse(String(args[0])));
+            partialReads.push(JSON.parse(String(args[0])));
             return stmt.bind(...args);
           },
         };
       },
-    } as unknown as D1Database;
-    const cachedEnv = { ...env, ATLAS: countedAtlas, CATALOGUE_LAG: '60' } as Env;
-    const freshEnv = { ...env, ATLAS: countedAtlas, CATALOGUE_LAG: '0' } as Env;
+    }) as unknown as D1Database;
+    const cachedEnv = { ...env, ATLAS: wrapAtlas(), CATALOGUE_LAG: '60' } as Env;
+    const coldIsolateEnv = { ...env, ATLAS: wrapAtlas(), CATALOGUE_LAG: '60' } as Env;
+    const freshEnv = { ...env, ATLAS: wrapAtlas(), CATALOGUE_LAG: '0' } as Env;
 
     const first = await bookMeta(cachedEnv, [1, 2], pub);
     expect([...first.keys()].sort()).toEqual([1, 2]);
-    expect(fetched).toEqual([[1, 2]]);
+    expect(fullReads).toBe(1);
+    expect(partialReads).toEqual([]);
 
-    // Repeat call for already-cached IDs makes 0 D1 reads.
-    const second = await bookMeta(cachedEnv, [1, 2], pub);
+    // Repeat call in the same isolate makes 0 D1 reads, even for another ID subset.
+    const second = await bookMeta(cachedEnv, [1, 2, 3], pub);
+    expect([...second.keys()].sort()).toEqual([1, 2, 3]);
     expect(second.get(1)?.key).toBe(first.get(1)?.key);
-    expect(fetched).toHaveLength(1);
+    expect(fullReads).toBe(1);
 
-    // Requesting [1, 2, 3] fetches only the missing ID [3].
-    const third = await bookMeta(cachedEnv, [1, 2, 3], pub);
-    expect([...third.keys()].sort()).toEqual([1, 2, 3]);
-    expect(fetched).toEqual([[1, 2], [3]]);
+    // Cold isolate (distinct D1Database handle) hits the edge cache with 0 D1 reads.
+    const fromEdge = await bookMeta(coldIsolateEnv, [2, 3], pub);
+    expect([...fromEdge.keys()].sort()).toEqual([2, 3]);
+    expect(fullReads).toBe(1);
 
-    // A new publication resets the cache and reads fresh titles.
+    // A new publication misses both caches and reads fresh titles.
     db.exec(`UPDATE books SET title='Renamed' WHERE id=1`);
     const nextPub = await bookMeta(cachedEnv, [1], `${pub}-next`);
     expect(nextPub.get(1)?.title).toBe('Renamed');
-    expect(fetched).toEqual([[1, 2], [3], [1]]);
+    expect(fullReads).toBe(2);
 
-    // CATALOGUE_LAG=0 bypasses the isolate cache.
+    // CATALOGUE_LAG=0 bypasses both caches and runs the targeted ID query.
     await bookMeta(freshEnv, [1], `${pub}-next`);
-    expect(fetched).toHaveLength(4);
+    expect(fullReads).toBe(2);
+    expect(partialReads).toEqual([[1]]);
+
+    // Overlapping reads for an older and newer publication keep the newer title in isolate memory.
+    let releaseStale!: () => void;
+    const staleGate = new Promise<void>(resolve => { releaseStale = resolve; });
+    const overlapEnv = {
+      ...env,
+      CATALOGUE_LAG: '60',
+      ATLAS: {
+        ...env.ATLAS,
+        prepare: (sql: string) => {
+          const stmt = basePrepare(sql);
+          if (sql !== allBooksMetaQuery()) return stmt;
+          const call = ++fullReads;
+          return {
+            ...stmt,
+            all: async <T,>() => {
+              if (call === 3) {
+                const snap = await stmt.all<T>();
+                await staleGate;
+                return snap;
+              }
+              return stmt.all<T>();
+            },
+          };
+        },
+      } as unknown as D1Database,
+    } as Env;
+    const staleRead = bookMeta(overlapEnv, [1], `${pub}-overlap-1`);
+    db.exec(`UPDATE books SET title='Newest' WHERE id=1`);
+    const newerRead = await bookMeta(overlapEnv, [1], `${pub}-overlap-2`);
+    expect(newerRead.get(1)?.title).toBe('Newest');
+    releaseStale();
+    await staleRead;
+    const afterOverlap = await bookMeta(overlapEnv, [1], `${pub}-overlap-2`);
+    expect(afterOverlap.get(1)?.title).toBe('Newest');
+    expect(fullReads).toBe(4);
   });
 
   it('edge-caches bookGlyphsStylesQuery across seeds, style tabs, and unrelated stamps', async () => {
