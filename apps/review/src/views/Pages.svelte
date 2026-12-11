@@ -35,7 +35,7 @@
   let stage = $state(null), list = $state(null), scale = $state(1), tx = $state(0), ty = $state(0), fitted = 1
   let drawing = $state(false), draft = $state(null), busy = $state(false), open = $state(null)
   let editing = $state(false), adding = $state(false), selectedId = $state(null), edits = $state({}), newBoxes = $state([]), saveProgress = $state(null)
-  let orderIds = $state(null), orderReset = $state(false), showNumbers = $state(false)
+  let orderIds = $state(null), orderReset = $state(false), showNumbers = $state(false), showHelp = $state(false)
   let dragIndex = $state(-1), dropIndex = $state(-1)
   let drag = null, closed = false, generation = 0
   const MIN_BOX = 3
@@ -486,8 +486,10 @@
     else if (e.key === '+' || e.key === '=') { zoomCentre(1.25); e.preventDefault() }
     else if (e.key === '-') { zoomCentre(0.8); e.preventDefault() }
     else if (e.key === '0') { fit(); e.preventDefault() }
+    else if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) { showHelp = !showHelp; e.preventDefault() }
     else if (e.key === 'Escape') {
-      if (drag?.kind === 'draw' || drag?.kind === 'add-new') { drag = null; draft = null }
+      if (showHelp) showHelp = false
+      else if (drag?.kind === 'draw' || drag?.kind === 'add-new') { drag = null; draft = null }
       else if (adding) adding = false
       else if (selectedId) selectedId = null
       else if (editing && dirtyCount === 0) editing = false
@@ -579,6 +581,9 @@
         <button aria-label={t('pages.zoom.fit')} onclick={fit}>{Math.round(scale * 100)}%</button>
         <button aria-label={t('pages.zoom.in')} onclick={() => zoomCentre(1.25)}>+</button>
       </div>
+      <button class="draw-toggle page-help-toggle" class:active={showHelp} aria-pressed={showHelp}
+              aria-expanded={showHelp} aria-label={t('pages.help.title')} title={t('pages.help.title')}
+              onclick={() => showHelp = !showHelp}>?</button>
       <a class="quiet-link" class:disabled={!data.previous} aria-disabled={!data.previous} href={data.previous ? localize('/pages/' + encodeURIComponent(data.previous)) : undefined}>{t('pages.previous')}</a>
       <a class="quiet-link" class:disabled={!data.next} aria-disabled={!data.next} href={data.next ? localize('/pages/' + encodeURIComponent(data.next)) : undefined}>{t('pages.next')}</a>
     {/if}
@@ -591,6 +596,36 @@
     </div>
   {/if}
   {#if error}<div class="error-message" role="alert">{error}<button onclick={() => loadPage(pageId)}>{t('common.retry')}</button></div>{/if}
+  {#if data && showHelp}
+    <section class="page-help-panel" aria-label={t('pages.help.title')}>
+      <div class="page-help-head">
+        <strong>{t('pages.help.title')}</strong>
+        <button type="button" class="page-help-close" aria-label={t('common.close')} onclick={() => showHelp = false}>×</button>
+      </div>
+      <dl class="page-help-grid">
+        <div>
+          <dt>{t('pages.help.edit.title')} <kbd>E</kbd></dt>
+          <dd>{t('pages.help.edit.body')}</dd>
+        </div>
+        <div>
+          <dt>{t('pages.help.add.title')} <kbd>A</kbd></dt>
+          <dd>{t('pages.help.add.body')}</dd>
+        </div>
+        <div>
+          <dt>{t('pages.help.order.title')} <kbd>↑</kbd> <kbd>↓</kbd></dt>
+          <dd>{t('pages.help.order.body')}</dd>
+        </div>
+        <div>
+          <dt>{t('pages.help.remove.title')} <kbd>Del</kbd></dt>
+          <dd>{t('pages.help.remove.body')}</dd>
+        </div>
+        <div>
+          <dt>{t('pages.help.save.title')} <kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd></dt>
+          <dd>{t('pages.help.save.body')}</dd>
+        </div>
+      </dl>
+    </section>
+  {/if}
   {#if data}
     <div class="page-workspace">
       <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -796,6 +831,15 @@
   .zoom-controls button:first-child{border-radius:6px 0 0 6px}
   .zoom-controls button:last-child{border-radius:0 6px 6px 0}
   .zoom-controls button+button{margin-left:-1px}
+  .page-help-toggle{min-width:30px;justify-content:center;padding:7px 9px;font-weight:600}
+  .page-help-panel{margin:0 0 10px;padding:10px 14px;border:1px solid var(--line);border-radius:8px;background:var(--surface-badge);font-size:12px}
+  .page-help-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:12px;color:var(--ink)}
+  .page-help-close{border:0;background:transparent;color:var(--muted);font-size:16px;line-height:1;padding:2px 6px;border-radius:4px;cursor:pointer}
+  .page-help-close:hover{background:var(--surface);color:var(--ink)}
+  .page-help-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px 16px;margin:0}
+  .page-help-grid dt{display:flex;align-items:center;gap:4px;font-weight:600;color:var(--ink);margin-bottom:2px}
+  .page-help-grid dd{margin:0;color:var(--muted);line-height:1.45}
+  .page-help-grid kbd{font:inherit;font-size:10px;padding:1px 4px;border:1px solid var(--line);border-radius:3px;background:var(--surface);color:var(--ink)}
   .page-workspace{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:16px}
   /* Scan backing and annotations retain their source-viewing colours. */
   .page-stage{position:relative;overflow:hidden;background:light-dark(#e7e7ea, #e7e7ea);border:1px solid var(--line);border-radius:8px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;min-height:320px}
