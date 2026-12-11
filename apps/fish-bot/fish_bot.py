@@ -7002,6 +7002,7 @@ class Lookup:
         self.pending_images: list[tuple[bytes, str, str, int, int]] = []
         self._screenshots: list[float] = []
         self._roadmap_cache: tuple[float, list[dict[str, str]]] = (0.0, [])
+        self._site_json_cache: dict[str, tuple[float, Any]] = {}
         self._overview_cache: dict[str, tuple[float, dict[str, Any]]] = {}
         self.community = community
         self.here = ""
@@ -7731,6 +7732,7 @@ class Lookup:
             return {"ok": False, "status": "duplicate", "duplicate": created.get("duplicate"), "roadmap_url": roadmap_url}
         if s_status >= 400:
             return {"ok": False, "error": str(created.get("detail") or created.get("message") or f"submit failed (HTTP {s_status})")}
+        self._site_json_cache.clear()
         return {"ok": True, "item": created.get("item") or created, "roadmap_url": roadmap_url}
 
     def _read_pdf(self, source: str, *, pages: str = "1-5", query: str = "",
@@ -8949,6 +8951,17 @@ class Lookup:
                     return entries
         return cached
 
+    def _cached_site_json(self, url: str, *, ttl: float = 60.0, timeout: float = LOOKUP_TIMEOUT) -> Any:
+        now = time.monotonic()
+        hit = self._site_json_cache.get(url)
+        if hit is not None and now - hit[0] < ttl:
+            return hit[1]
+        data = _site_json(url, timeout=timeout)
+        if len(self._site_json_cache) > 64:
+            self._site_json_cache = {k: v for k, v in self._site_json_cache.items() if now - v[0] < ttl}
+        self._site_json_cache[url] = (now, data)
+        return data
+
     def _site_state(self, site: str, kind: str, query: str) -> dict[str, Any]:
         if site == "all":
             sites = []
@@ -8974,7 +8987,7 @@ class Lookup:
         if site == "glyphatlas":
             if kind == "books":
                 qs = urllib.parse.urlencode({"q": query, "limit": 25}) if query else urllib.parse.urlencode({"limit": 25})
-                data = _site_json(f"{base}/atlas/books?{qs}")
+                data = self._cached_site_json(f"{base}/atlas/books?{qs}")
                 books = [
                     {"id": b.get("id"), "title": b.get("title"), "pages": b.get("page_count"),
                      "crops": b.get("box_count"), "dating": b.get("dating")}
@@ -8993,7 +9006,7 @@ class Lookup:
                         out["curated_editions"] = curated_pub
                 if query and not books:
                     with contextlib.suppress(ModelError, ValueError, OSError):
-                        summary = _site_json(f"{base}/layers/summary")
+                        summary = self._cached_site_json(f"{base}/layers/summary")
                         qlow = query.casefold()
                         matched = [
                             {"corpus": c.get("corpus"), "documents": c.get("documents"),
@@ -9018,11 +9031,11 @@ class Lookup:
                 ]
                 return {"site": "glyphatlas", "query": query, "items": items}
             if kind == "roadmap":
-                col = _site_json(f"{base}/atlas/collection/status")
+                col = self._cached_site_json(f"{base}/atlas/collection/status")
                 curated = self._roadmap_entries()
                 proposals: list[dict[str, Any]] = []
                 with contextlib.suppress(ModelError, ValueError, OSError):
-                    pdata = _site_json(f"{base}/api/roadmap/submissions?limit=100", timeout=10.0)
+                    pdata = self._cached_site_json(f"{base}/api/roadmap/submissions?limit=100", timeout=10.0)
                     if isinstance(pdata, dict) and isinstance(pdata.get("items"), list):
                         proposals = [it for it in pdata["items"] if isinstance(it, dict)]
                 out_rm: dict[str, Any] = {
@@ -9063,7 +9076,7 @@ class Lookup:
                         out_rm["community_matches"] = p_hits[:15]
                     qs = urllib.parse.urlencode({"q": query, "limit": 15})
                     with contextlib.suppress(ModelError, ValueError, OSError):
-                        bdata = _site_json(f"{base}/atlas/books?{qs}")
+                        bdata = self._cached_site_json(f"{base}/atlas/books?{qs}")
                         out_rm["published_matches"] = [
                             {"id": b.get("id"), "title": b.get("title"), "pages": b.get("page_count"),
                              "crops": b.get("box_count"), "dating": b.get("dating")}
