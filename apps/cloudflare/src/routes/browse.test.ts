@@ -116,6 +116,42 @@ describe('site values', () => {
     await bookMeta(freshEnv, [1], `${pub}-next`);
     expect(fetched).toHaveLength(4);
   });
+
+  it('edge-caches bookGlyphsStylesQuery across seeds, style tabs, and unrelated stamps', async () => {
+    const { env, db } = await setup();
+    let styleQueries = 0;
+    const basePrepare = env.ATLAS.prepare.bind(env.ATLAS);
+    const countedEnv = {
+      ...env,
+      ATLAS: {
+        ...env.ATLAS,
+        prepare: (sql: string) => {
+          if (sql.includes('GROUP BY sg')) styleQueries++;
+          return basePrepare(sql);
+        },
+      },
+    } as unknown as Env;
+
+    // codh:c (book 3) has corpus glyphs (inBook[1] > 0), triggering bookGlyphsStylesQuery.
+    const r1 = await get(countedEnv, '/atlas?document=codh:c&seed=1&limit=5');
+    expect(r1.total).toBeGreaterThan(0);
+    expect(styleQueries).toBe(1);
+
+    // Switching style tab and seed hits the edge cache (0 extra D1 style-count queries).
+    await get(countedEnv, '/atlas?document=codh:c&style=cursive&seed=2&limit=5');
+    expect(styleQueries).toBe(1);
+
+    // Ledger and undo writes do not bust deltasVersion(version).
+    db.exec(`INSERT INTO ledger_submissions VALUES('ls-style','u','{}','{}','2026-12-11T00:00:00Z');
+      INSERT INTO site(key,value) VALUES('undos','1') ON CONFLICT(key) DO UPDATE SET value='2';`);
+    await get(countedEnv, '/atlas?document=codh:c&style=formal&seed=3&limit=5');
+    expect(styleQueries).toBe(1);
+
+    // An event write bumps deltasVersion and refreshes the style counts.
+    db.exec(`INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind) VALUES(1,1,0,1,1,1,1,0)`);
+    await get(countedEnv, '/atlas?document=codh:c&seed=4&limit=5');
+    expect(styleQueries).toBe(2);
+  });
 });
 
 describe('the listing\'s timing', () => {
