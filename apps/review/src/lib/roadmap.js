@@ -170,6 +170,8 @@ export const STAGES = [
       { edition: '明成化六年至七年（1470–1471）金臺大隆福寺刊本', holder: NCL, href: commons('NCL-01099 改併五音集韻.pdf'), source: 'wuyin-jiyun-ming', status: 'published' },
       { edition: '明成化間金臺大隆福寺集貲刊本（故善012377-012381）', holder: NPM, credit: '玄晖allen', status: 'underway' },
       { edition: '明萬曆刊本', holder: NAJ, href: naj(1071824), credit: '玄晖allen', brief: '內閣文庫藏明萬曆間刊本（國立公文書館 file/1071824）。', sources: ['#2022 (玄晖allen)'], status: 'planned' }] },
+    { title: '古今字韻全書集韻', by: '韓道昭', volumes: '15卷', desc: '金韓道昭《改併五音集韻》之明刻別題本，分15卷，依三十六字母編次韻目小韻。', sources: ['#2091 (Syzygy, 千千结)'], credit: 'Syzygy', editions: [
+      { edition: '紅葉山文庫舊藏本（十五卷十冊，請求番號 経044-0015）', holder: NAJ, href: naj(1071826), credit: 'Syzygy', brief: '內閣文庫藏紅葉山文庫舊藏十五卷十冊本（國立公文書館 file/1071826）。', sources: ['#2091 (Syzygy, 千千结)'], status: 'planned' }] },
     { title: '古今韻會舉要', by: '黃公紹編、熊忠舉要', volumes: '30卷', desc: '元大德元年（1297）熊忠刪節黃公紹《古今韻會》而成，分107韻，以字母韻攝系統反映宋末元初語音。', credit: '千千结', editions: [
       { edition: '元刊本', holder: NAJ, href: naj(3003216), brief: '內閣文庫藏元刊本，可與國圖元刻本、臺圖明覆元刊本三本對校版式與字頭。', sources: ['#1846 (玄晖allen, Syzygy)'], status: 'planned' },
       { edition: '元刻本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY000537 古今韻會舉要 三十二冊 宋黃公紹輯 元熊忠舉要 元刻本.pdf'), source: 'yunhui-zhsy', totalVolumes: 30, brief: '現存元刻本疑為後印本，字頭多於明覆元刊本；目前已切29卷，尚缺卷三十及全卷補齊。', sources: ['#1846 (Syzygy)'], status: 'underway' },
