@@ -540,10 +540,48 @@ async function stateCode(env: Env, name: string | null): Promise<number | null> 
   return row?.code ?? -1;
 }
 // The books dated on the composed axis, by `book_date_axis`, with the year a time axis places them at
-// (a date with only an end at that end). Every gallery on the axis reads this list.
+// (a date with only an end at that end). `book_dates` is read-only between publications/imports
+// (`publicationKey`), so cached reads hold the map in Cloudflare's edge cache (24h) and isolate memory.
+let composedSeq = 0;
+const composedHeld = new WeakMap<D1Database, { pub: string; map: Map<number, number>; seq: number }>();
 export const composedQuery = () => `SELECT book,coalesce(start,end) AS year FROM book_dates WHERE axis='composed' AND coalesce(start,end) IS NOT NULL`;
-async function composedYears(env: Env): Promise<Map<number, number>> {
-  return new Map((await env.ATLAS.prepare(composedQuery()).all<{ book: number; year: number }>()).results.map(r => [r.book, r.year]));
+export async function composedYears(env: Env, pubKey?: string): Promise<Map<number, number>> {
+  const lag = Number(env.CATALOGUE_LAG);
+  const keep = Number.isFinite(lag) && lag > 0;
+  const seq = keep ? ++composedSeq : 0;
+  let resolvedPub = pubKey;
+  if (keep && !resolvedPub) {
+    try { resolvedPub = publicationKey(await catalogueStamps(env)); } catch { resolvedPub = undefined; }
+  }
+  const canCache = keep && Boolean(resolvedPub);
+  if (!canCache) {
+    return new Map((await env.ATLAS.prepare(composedQuery()).all<{ book: number; year: number }>()).results.map(r => [r.book, r.year]));
+  }
+  const mem = composedHeld.get(env.ATLAS);
+  if (mem && mem.pub === resolvedPub) return mem.map;
+
+  const remember = (map: Map<number, number>) => {
+    if (seq > (composedHeld.get(env.ATLAS)?.seq ?? 0)) {
+      composedHeld.set(env.ATLAS, { pub: resolvedPub!, map, seq });
+    }
+    return map;
+  };
+  const edgeCache = typeof caches !== 'undefined' ? caches.default : null;
+  const edgeReq = new Request(`https://glyphatlas.org/_composed_years/${encodeURIComponent(resolvedPub!)}`);
+  const kept = edgeCache
+    ? await edgeCache.match(edgeReq).then(hit => hit ? hit.json() as Promise<unknown> : null).catch(() => null)
+    : null;
+  if (Array.isArray(kept) && kept.every(e => Array.isArray(e) && e.length === 2 && Number.isSafeInteger(e[0]) && Number.isSafeInteger(e[1]))) {
+    const map = new Map(kept as [number, number][]);
+    if (map.size === kept.length) return remember(map);
+  }
+
+  const rows = (await env.ATLAS.prepare(composedQuery()).all<{ book: number; year: number }>()).results;
+  const map = remember(new Map(rows.map(r => [r.book, r.year])));
+  if (edgeCache) {
+    await edgeCache.put(edgeReq, Response.json([...map.entries()], { headers: { 'cache-control': 'public, max-age=86400' } })).catch(() => {});
+  }
+  return map;
 }
 // Counts by style group from cells, the withheld apart.
 type Groups = Record<StyleGroup, number>;
