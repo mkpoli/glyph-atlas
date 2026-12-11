@@ -12,6 +12,7 @@ import { listingItems } from '../atlas3Listing';
 import { cardList, characterIds, characterObject, type CharacterObject } from '../atlas3Reference';
 import { currentPointer } from '../atlas3Answers';
 import { catalogueKey, catalogueStamps, catalogueVersion, claimsKey, publicationKey } from '../atlas3Stamps';
+import { siteValue } from './browse';
 import { answerDue } from '../atlas3Media';
 import { Problem } from '../busy';
 import { idsCharacter, isSeal } from '../category';
@@ -41,12 +42,6 @@ async function edge<T>(ctx: ExecutionContext, key: Request, build: () => Promise
   if (seconds > 0) ctx.waitUntil(caches.default.put(key, Response.json(body, { headers: { 'cache-control': `public, max-age=${seconds}` } })));
   return body;
 }
-// A value a publication states about the whole site (`site`, migration 0005).
-async function siteValue(env: Env, key: string): Promise<Json> {
-  const row = await env.ATLAS.prepare('SELECT value FROM site WHERE key=?').bind(key).first<{ value: string }>();
-  return row ? JSON.parse(row.value) : null;
-}
-
 // Cards.
 
 export function jamoCard(value: string) {
