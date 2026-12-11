@@ -374,6 +374,8 @@ export const STAGES = [
       { edition: '五卷本（GJ2303956，版次待核）', holder: '', credit: '千千结', brief: '《廣金石韻府》五卷掃描本（GJ2303956；PDF掃描已上傳，待入庫並核對版次）。', sources: ['#2014 (千千结)', '#2052'], status: 'planned' }] },
     { title: '增廣金石韻府', by: '朱時望編、林尚葵廣輯、周亮工鑑定、張鳳藻增訂並篆刊', volumes: '不分卷（附玉篇字略1卷）', desc: '清咸豐間巴郡張鳳藻據《廣金石韻府》增訂篆刊之金石篆字韻書，附《玉篇字略》一卷。', sources: ['#2014 (千千结)'], credit: '千千结', editions: [
       { edition: '清咸豐七年（1857）巴郡張鳳藻理董軒刊本（理董軒增廣金石韻府，不分卷，附玉篇字略一卷）', holder: '', credit: '千千结', brief: '清咸豐七年巴郡張鳳藻理董軒刊本（PDF掃描已上傳，待入庫）。', sources: ['#2014 (千千结)'], status: 'planned' }] },
+    { title: '奇字韻', by: '楊慎', volumes: '5卷', desc: '明楊慎撰古文奇字韻書，按四聲韻部輯錄經史碑刻異體與古文。', sources: ['#2085 (千千结)'], credit: '千千结', editions: [
+      { edition: '中國國家圖書館藏本（版次及索書號待核）', holder: NLC, credit: '千千结', sources: ['#2085 (千千结)'], status: 'planned' }] },
     { title: '六書故', by: '戴侗', volumes: '33卷', desc: '宋末元初戴侗撰，依九類（數、天文、地理、人、動物、植物、工事、雜、疑）重編《說文》並參引鐘鼎古文。', editions: [
       { edition: '六書故三十三卷刻本', holder: NLC, href: commons('NLC892-412004000220-141165 六書故 六書通釋 第1冊.pdf'), status: 'planned' }] },
     { title: '六書統', by: '楊桓', volumes: '20卷', desc: '元大德間楊桓撰，依六書分類統攝古文、大篆、小篆字形。', credit: '千千结', editions: [
@@ -570,7 +572,7 @@ export const STAGES = [
       { edition: '宋拓化度寺碑 冊', holder: NPM, href: commons('NPM-故帖000020 宋拓化度寺碑 冊.pdf'), status: 'planned' },
       { edition: '化度寺碑', holder: TNM, href: colbase('tnm/TB-74'), status: 'planned' }] },
     { title: '雁塔聖教序', by: '褚遂良', editions: [
-      { edition: '雁塔聖教序', holder: TNM, href: colbase('tnm/TB-354'), status: 'planned' },
+      { edition: '雁塔聖教序（清光緒拓本）', holder: TNM, href: colbase('tnm/TB-354'), brief: '清光緒拓本（末二行「與乾坤而永大」下道光四年題刻已鑿去）；早本以清初拓為善。', status: 'planned' },
       { edition: '雁塔聖教序（書學院，1941）', holder: NDL, href: ndl(1184056), status: 'planned' }] },
     { title: '孟法師碑', by: '褚遂良', editions: [] },
     { title: '集王聖教序', by: '王羲之集字、懷仁', editions: [
@@ -633,6 +635,16 @@ export const STAGES = [
       { edition: '北宋刻本', holder: '', credit: 'Syzygy', brief: '北宋刻本取樣，藏本與掃描待定。', sources: ['#1885 (Syzygy)'], status: 'planned' }] },
     { title: '松陵集', by: '皮日休、陸龜蒙', volumes: '10卷', desc: '晚唐皮日休、陸龜蒙唱和詩集，弘治蘇州刻本為嘉靖蘇式刻本之先聲。', sources: ['#2033 (Syzygy)'], credit: 'Syzygy', editions: [
       { edition: '明弘治十五年（1502）吳江縣知縣劉澤刻本（國圖17182）', holder: NLC, credit: 'Syzygy', brief: '弘治蘇州刊本代表，嘉靖蘇式刻本之先聲。', sources: ['#2033 (Syzygy)'], status: 'planned' }] },
+    { title: '陵陽先生詩', by: '韓駒', desc: '宋韓駒詩集，清沈曾植合輯入《西江詩派韓饒二集》。', sources: ['#2090 (宇宙微光, 千千结)'], credit: '宇宙微光', editions: [
+      { edition: '清宣統二年（1910）姚棣沈氏仿宋刊本（《西江詩派韓饒二集》本）', holder: '京都大学人文科学研究所', credit: '宇宙微光', brief: '看典古籍OCR四種上傳包收錄（待入庫）。', sources: ['#2090 (宇宙微光, 千千结)'], status: 'planned' }] },
+    { title: '倚松老人詩集', by: '饒節', desc: '宋饒節詩集，清沈曾植合輯入《西江詩派韓饒二集》。', sources: ['#2090 (宇宙微光, 千千结)'], credit: '宇宙微光', editions: [
+      { edition: '清宣統二年（1910）姚棣沈氏仿宋刊本（《西江詩派韓饒二集》本）', holder: '京都大学人文科学研究所', credit: '宇宙微光', brief: '看典古籍OCR四種上傳包收錄（待入庫）。', sources: ['#2090 (宇宙微光, 千千结)'], status: 'planned' }] },
+    { title: '稼軒長短句', by: '辛棄疾', volumes: '12卷', desc: '南宋辛棄疾詞集十二卷，元大德三年鉛山廣信書院刻本為現存重要早本。', sources: ['#2090 (宇宙微光, 千千结)'], credit: '宇宙微光', editions: [
+      { edition: '元大德三年（1299）鉛山廣信書院刊本（十二卷）', holder: '', credit: '宇宙微光', brief: '看典古籍OCR四種上傳包收錄（待入庫）。', sources: ['#2090 (宇宙微光, 千千结)'], status: 'planned' }] },
+    { title: '東坡集', by: '蘇軾', volumes: '40卷（存23卷）', desc: '北宋蘇軾詩文集，南宋杭州刊本存二十三卷。', sources: ['#2090 (宇宙微光, 千千结)'], credit: '宇宙微光', editions: [
+      { edition: '南宋杭州刊本（四十卷存二十三卷）', holder: NAJ, credit: '宇宙微光', brief: '看典古籍OCR四種上傳包收錄（卷01–20、卷21–40分包，待入庫）。', sources: ['#2090 (宇宙微光, 千千结)'], status: 'planned' }] },
+    { title: '芙蓉洞全傳', volumes: '10卷', desc: '明清白話小說十卷本（看典古籍OCR四種收錄，底本版次待核）。', sources: ['#2090 (宇宙微光, 千千结)'], credit: '宇宙微光', editions: [
+      { edition: '十卷本（版次待核）', holder: '', credit: '宇宙微光', brief: '看典古籍OCR四種上傳包收錄（待入庫）。', sources: ['#2090 (宇宙微光, 千千结)'], status: 'planned' }] },
   ] },
   { key: 'miscellanies', works: [
     { title: '雅余', volumes: '8卷', desc: '明萬曆間滋蘭館刊行之雜記文集，保留明代書坊刻工字體特徵。', credit: '宇宙微光', editions: [
