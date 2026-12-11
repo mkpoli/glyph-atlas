@@ -559,6 +559,7 @@ SLOW_ACK_TOOLS = frozenset({
     "screenshot_page", "submit_roadmap_iiif", "read_pdf", "read_file", "cut_glyphs", "codex_vision", "han2ids_read", "work_overview", "render_diagram",
 })
 WORKING_ACK_COOLDOWN = 120.0
+WORKING_ACK_DELAY = 8.0
 WORKING_LINES: dict[str, str] = {
     "zh-Hant": "收到，大肥魚去查一下，馬上回來～ 🐳",
     "zh-Hans": "收到，大肥鱼去查一下，马上回来～ 🐳",
@@ -10825,6 +10826,18 @@ class Bot:
             except MatrixError as error:
                 log.warning("reading %s: %s", room_id, error)
                 facts = {}
+            ack_lock = threading.Lock()
+            ack_timer: threading.Timer | None = None
+            ack_done = False
+
+            def cancel_working_ack() -> None:
+                nonlocal ack_done, ack_timer
+                with ack_lock:
+                    ack_done = True
+                    if ack_timer is not None:
+                        ack_timer.cancel()
+                        ack_timer = None
+
             if self.lookup is not None:
                 self.lookup.here = room_id
                 direct = task in ("called", "follow", "catchup") and trigger is not None
@@ -10860,19 +10873,39 @@ class Bot:
                 acked = False
 
                 def ack_working(_tool: str) -> None:
-                    nonlocal acked
-                    now = time.monotonic()
-                    if acked or task != "called":
+                    nonlocal acked, ack_timer, ack_done
+                    if task != "called":
                         return
-                    if now - self._acked_at.get(room_id, -WORKING_ACK_COOLDOWN) < WORKING_ACK_COOLDOWN:
-                        acked = True
-                        return
-                    acked = True
-                    self._acked_at[room_id] = now
                     line = str(events[trigger]["body"]) if trigger is not None else ""
                     lang = _reply_language(line, room_name=room_name, aliases=self.config.aliases)
-                    with contextlib.suppress(MatrixError):
-                        self._tell(room_id, event_id, WORKING_LINES[lang], tag="working")
+
+                    def send_ack() -> None:
+                        nonlocal ack_done, ack_timer
+                        with ack_lock:
+                            if ack_done:
+                                return
+                            ack_done = True
+                            ack_timer = None
+                            self._acked_at[room_id] = time.monotonic()
+                        with contextlib.suppress(MatrixError):
+                            self._tell(room_id, event_id, WORKING_LINES[lang], tag="working")
+
+                    with ack_lock:
+                        if acked or ack_done or ack_timer is not None:
+                            return
+                        now = time.monotonic()
+                        if now - self._acked_at.get(room_id, -WORKING_ACK_COOLDOWN) < WORKING_ACK_COOLDOWN:
+                            acked = True
+                            return
+                        acked = True
+                        delay = WORKING_ACK_DELAY
+                        if delay > 0:
+                            timer = threading.Timer(delay, send_ack)
+                            timer.daemon = True
+                            ack_timer = timer
+                            timer.start()
+                            return
+                    send_ack()
 
                 self.lookup.on_slow = ack_working if task == "called" else None
             trigger_reply_to = (str(_column(events[trigger], "reply_to") or "")
@@ -10949,6 +10982,7 @@ class Bot:
                                             lookup=self.lookup if task in ("called", "follow", "visit", "catchup") else None,
                                             **thread_kw, **ds_extra)
                     used_deepseek = True
+            cancel_working_ack()
             if act.say or act.sticker:
                 self._set_persona_name(DEEPSEEK_DISPLAY_NAME if used_deepseek else GEMINI_DISPLAY_NAME)
             if task == "visit":
@@ -11002,6 +11036,7 @@ class Bot:
                 self.store.clear_deferred_for_sender(room_id, sender, before_ts=int(events[trigger]["ts"]))
             return act
         finally:
+            cancel_working_ack()
             if self.lookup is not None:
                 self.lookup.on_slow = None
             if typing_shown and room_id not in self._outbox:
