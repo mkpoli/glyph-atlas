@@ -6,6 +6,13 @@ import LABELS from './graphemeLabels.json';
 
 /** The label of the grapheme headed by `char`; a character that heads no such grapheme is its own. */
 export const graphemeLabel = (char: string): string => Object.hasOwn(LABELS, char) ? (LABELS as Record<string, string>)[char] : char;
+
+const HEAD_BY_FORM = new Map<string, string>();
+for (const [head, label] of Object.entries(LABELS as Record<string, string>)) {
+  for (const form of [...label]) HEAD_BY_FORM.set(form, head);
+}
+/** The grapheme head of `char` where the label table knows it (總 → 総, 总 → 総), else `char`. */
+export const knownGraphemeHead = (char: string): string => HEAD_BY_FORM.get(char) ?? char;
 /** The label as it is set: the 简体字 that ends it apart, for a glyph drawn the Chinese way, from the 旧字体 and
  *  the head, drawn the Japanese way as every character of the site is. */
 export function labelParts(char: string): { text: string; simplified: string } {

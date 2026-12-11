@@ -7,9 +7,9 @@
   import { tick } from 'svelte'
   import CharacterSearch from './CharacterSearch.svelte'
   import ScriptText from './ScriptText.svelte'
-  import { graphemeLabel, labelParts } from '$worker/graphemeLabel.ts'
+  import { graphemeLabel, knownGraphemeHead, labelParts } from '$worker/graphemeLabel.ts'
   import { graphemeChoices, graphemeOf, setGrapheme } from '../lib/cropGraphemes.js'
-  import { isUnassigned, UNRESOLVED } from '../lib/identity.js'
+  import { dedupeGraphemeSuggestions, isUnassigned, UNRESOLVED } from '../lib/identity.js'
   import { graphemeAddress } from '../lib/addresses.js'
   import { hasCharacterPage } from '../lib/issues.js'
   import { keyText } from '../lib/codePoints.js'
@@ -17,7 +17,7 @@
   import { signedInUser } from '../lib/session.svelte.js'
 
   let { item, disabled = false, working = null, saved = null, suggestions = [] } = $props()
-  let offered = $state({ char: null, own: null, writes: [] }), found = $state([])
+  let offered = $state({ char: null, own: null, writes: [] }), found = $state([]), resolvedSuggestions = $state({})
   let searching = $state(false), query = $state(''), error = $state(''), pending = $state(false)
   let addButton = $state(null)
   const written = $derived(isUnassigned(item) ? '' : item?.written_character ?? item?.label ?? '')
@@ -28,6 +28,23 @@
     if (!asked) return
     graphemeChoices(asked).then(choices => { if (asked === written) offered = { char: asked, ...choices } })
       .catch(e => { if (asked === written) error = e.message })
+  })
+  // Resolve each suggested character to its grapheme head so non-standard variants (e.g. 緫 and 總)
+  // collapse into one grapheme chip and never duplicate an existing chip.
+  $effect(() => {
+    const missing = [...new Set((suggestions ?? []).map(cand => cand?.text).filter(text => text && !Object.hasOwn(resolvedSuggestions, text)))]
+    if (!missing.length) return
+    let stale = false
+    Promise.all(missing.map(text => graphemeOf({ char: text }).then(head => [text, head], () => null))).then(entries => {
+      if (stale) return
+      const next = { ...resolvedSuggestions }
+      let changed = false
+      for (const entry of entries) {
+        if (entry && !Object.hasOwn(next, entry[0])) { next[entry[0]] = entry[1]; changed = true }
+      }
+      if (changed) resolvedSuggestions = next
+    })
+    return () => { stale = true }
   })
   const claim = $derived(item?.grapheme_claim ?? null)
   const disputed = $derived(claim?.status === 'disputed')
@@ -55,11 +72,13 @@
   const currentChip = $derived(unknownCurrent ? null : chips.find(chip => chip.code_point === current) ?? chips[0] ?? null)
   const graphemeHref = $derived(currentChip && hasCharacterPage(currentChip.char)
     ? localize(graphemeAddress(currentChip.code_point, currentChip.char)) : null)
-  // Exclude candidates that already appear as a grapheme chip (or within its display label) or match written.
-  const suggested = $derived(suggestions.filter(cand =>
-    cand?.text && cand.text !== written
-    && !chips.some(chip => chip.char === cand.text || [...graphemeLabel(chip.char)].includes(cand.text))
-  ))
+  // Collapse suggestions by grapheme (so 総 and 總 never appear together) and exclude graphemes already in `chips`.
+  const suggested = $derived(dedupeGraphemeSuggestions(suggestions, {
+    chips,
+    written,
+    resolved: resolvedSuggestions,
+    knownHead: knownGraphemeHead,
+  }))
   const claimed = key => Boolean(claim?.values?.some(v => v.grapheme === key))
   const mine = key => Boolean(me && claim?.values?.some(v => v.grapheme === key && v.by?.includes(me)))
   const mineUnknown = $derived(Boolean(me && claim?.values?.some(v => v.state === UNRESOLVED && v.by?.includes(me))))
@@ -120,10 +139,10 @@
       {#if disputed}<span class="grapheme-note">{t('grapheme.disputed')}</span>{/if}
       {#if suggested.length}
         <span class="grapheme-sep" aria-hidden="true"></span>
-        {#each suggested as cand (cand.text)}
+        {#each suggested as cand (cand.code_point)}
           <button type="button" class="grapheme-chip suggested" disabled={disabled || pending}
             title={t('suggestions.heading')} onclick={() => pick({ char: cand.text })}>
-            <ScriptText text={cand.text} script={cand.script} titled={false} />
+            <ScriptText {...labelParts(cand.headChar)} titled={false} />
           </button>
         {/each}
       {/if}
@@ -135,7 +154,7 @@
   {#if searching}
     <div class="grapheme-picker" role="dialog" aria-label={t('grapheme.find')}>
       <div class="grapheme-picker-head">
-        <CharacterSearch compact codePoints autofocus bind:value={query} label={t('grapheme.find')} placeholder={t('grapheme.find')} onselect={pick} />
+        <CharacterSearch compact codePoints autofocus graphemes bind:value={query} label={t('grapheme.find')} placeholder={t('grapheme.find')} onselect={pick} />
         {#if graphemeHref && currentChip}
           <a class="grapheme-link" href={graphemeHref} title={currentChip.code_point}>
             <ScriptText {...labelParts(currentChip.char)} titled={false} />

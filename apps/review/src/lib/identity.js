@@ -150,6 +150,48 @@ export function graphemeSuggestions({ result = null, contextResult = null, label
   return out
 }
 
+const codePointKey = text => [...(text ?? '')].map(c => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' ')
+
+/**
+ * Collapse inline grapheme suggestion candidates so two variants of the same grapheme (e.g. 総 and 總)
+ * never appear side by side, and exclude any grapheme already shown in `chips`.
+ */
+export function dedupeGraphemeSuggestions(suggestions, { chips = [], written = '', resolved = {}, knownHead = char => char } = {}) {
+  const seen = new Set()
+  for (const chip of chips) {
+    if (chip?.code_point) seen.add(chip.code_point)
+    if (chip?.char) seen.add(codePointKey(knownHead(chip.char)))
+  }
+  const out = []
+  for (const cand of suggestions ?? []) {
+    const text = cand?.text
+    if (!text || text === written) continue
+    const head = resolved[text]
+    const headChar = head?.char ?? knownHead(text)
+    const key = head?.code_point ?? codePointKey(headChar)
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    out.push({ text, script: cand.script ?? '', headChar, code_point: key })
+  }
+  return out
+}
+
+/**
+ * Deduplicate character search candidates to one representative row per grapheme, preserving
+ * first-seen order so variants of one grapheme (e.g. 総 and 總) never appear as separate choices.
+ */
+export function dedupeGraphemeItems(items) {
+  const seen = new Set()
+  const out = []
+  for (const item of items ?? []) {
+    const key = item?.grapheme?.code_point ?? item?.code_point
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    out.push(item)
+  }
+  return out
+}
+
 /**
  * Default character/form to preselect immediately after a grapheme claim is saved:
  * prefers the exact character the reviewer typed or picked, falling back to the claimed grapheme's head.

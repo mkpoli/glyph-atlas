@@ -162,7 +162,14 @@ export async function suggest(env: Env, q: URLSearchParams, ctx?: ExecutionConte
   if (wanted) {
     const { codes, more } = await componentMatches(env, wanted, limit, ctx);
     const held = codes.filter(code => index.occurrences.has(code)), cards = await cardsOf(env, held, new Map(), ctx);
-    const items = held.filter(code => cards.has(code)).map(code => ({ ...cards.get(code), rank: 7 }));
+    const grouped = new Map<string, Json[]>();
+    for (const code of held) {
+      if (!cards.has(code)) continue;
+      const item = { ...cards.get(code), rank: 7 };
+      const key = familyOf(item);
+      grouped.set(key, [...(grouped.get(key) ?? []), item]);
+    }
+    const items = [...grouped.values()].flat();
     return { query: asked, match_kind: 'components', items, total: items.length, more: more ? 1 : 0, status: 'ok', corpus: { ready: true } };
   }
   const kanji = await readingKanji(env, index, term, found, limit, ctx);
