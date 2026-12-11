@@ -214,7 +214,7 @@ export const STAGES = [
       { edition: '明刊本（請求番号 278-0107）', holder: NAJ, href: commons('NAJDA-278-0107 精刻海若湯先生校訂音釈五侯鯖字海1.pdf'), credit: '玄晖allen', status: 'planned' }] },
     { title: '鐫玉堂釐正竜頭字林備攷韻海全書', by: '李廷機', desc: '明萬曆二十三年（1595）序刊，題李廷機修輯、林一新校閱；心鏡系海篇字書，雜法特重音韻條目（含〈切字指掌〉等），並直接參酌明版《五音篇海》。', sources: ['#2004 (千千结)', '#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [
       { edition: '明刊本', holder: NAJ, credit: '千千结', sources: ['#2004 (千千结)'], status: 'planned' }] },
-    { title: '全補切義玉篇廣韻', by: '題梁 顧野王', volumes: '30卷（首1卷）', desc: '明代坊刻託名顧野王之《玉篇》《廣韻》合編本。', sources: ['#2004 (千千结)'], credit: '千千结', editions: [
+    { title: '全補切義玉篇廣韻', by: '題梁 顧野王', volumes: '30卷（首1卷）', sources: ['#2004 (千千结)', '#2185 (千千结, 玄晖allen)'], credit: '千千结', editions: [
       { edition: '明刊本（國圖ID 312002104666）', holder: NLC, credit: '千千结', sources: ['#2004 (千千结)'], status: 'planned' }] },
     { title: '直音篇', by: '章黼', volumes: '7卷', desc: '明正統間章黼撰部首直音字書，與《併音連聲韻學集成》相表裏。', credit: '千千结', editions: [
       { edition: '明成化十七年（1481）刻，嘉靖二十四年、萬曆九年遞修本', holder: HYL, href: harvard(2530911), status: 'planned' },

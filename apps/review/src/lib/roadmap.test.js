@@ -588,14 +588,18 @@ describe('roadmap stats', () => {
     }
   })
 
-  test('every non-calligraphy roadmap work has a concise bibliographic description', () => {
+  test('non-calligraphy roadmap descriptions are concise when present and omit unverified guesses (#2185)', () => {
     for (const stage of STAGES) {
       if (stage.key === 'calligraphy') continue
       for (const work of stage.works) {
+        if (work.desc === undefined) continue
         expect(typeof work.desc).toBe('string')
         expect(work.desc.length).toBeGreaterThan(4)
       }
     }
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    const quanbu = dicts.find(w => w.title === '全補切義玉篇廣韻')
+    expect(quanbu.desc).toBeUndefined()
   })
 
   test('古本節用集 lists verified NDL witnesses across 伊勢本, 印度本, and 乾本 lineages', () => {
