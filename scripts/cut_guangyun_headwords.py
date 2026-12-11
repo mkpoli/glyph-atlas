@@ -16,12 +16,14 @@ on its box when it is its first choice there, and refuses it when it is not amon
 where the classifier does not read it, NDLkotenOCR is asked, and its reading stands if it is the
 headword. Their verdicts steer the pairing.
 
-A headword is kept when a detected box stands at its place and a reader reads it there, or no
-reader judges it and its gaps to its paired neighbours fit the text within the copy's `fit` rows
-(for a copy marked `anchored`, only in a column where a headword was read), and its half-leaf is
-borne out: at least `CONFIRM`
-of its headwords judged, and `AGREED` of those read. The label always comes from the table: the character as printed, with the editors'
-correction kept beside it, and an IDS for a headword Unicode lacks.
+A detected headword box is labelled from the table when a reader reads it there, or no reader
+judges it and its gaps to its paired neighbours fit the text within the copy's `fit` rows (for a
+copy marked `anchored`, only in a column where a headword was read), and its half-leaf is borne
+out: at least `CONFIRM` of its headwords judged, and `AGREED` of those read. Detected boxes that
+fail any of these checks are kept unlabelled with the candidate character and reason recorded in
+metadata rather than dropped (keep every cut / 寧濫毋缺). Labelled cuts take the character as
+printed from the table, with the editors' correction kept beside it, and an IDS for a headword
+Unicode lacks.
 
 An opening whose leaves the readers do not bear out is tried as the leaves next to them, as far
 as the copy's `search` reaches, and read as those the readers read most of; the openings after it
@@ -260,6 +262,17 @@ def classify_cell_cut(
     return True, None
 
 
+def unlabelled_line_id(copy_id: str, volume: str, opening: int, box: Box, used: set[str]) -> str:
+    """Return a unique page/box-based line ID for an unlabelled cut without claiming an entry_id."""
+    base = f"gy-{copy_id}:u{volume}-{opening}-{box.x:04d}-{box.y:04d}-{box.w:03d}x{box.h:03d}"
+    if base not in used:
+        return base
+    suffix = 2
+    while f"{base}-{suffix}" in used:
+        suffix += 1
+    return f"{base}-{suffix}"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("copy")
@@ -426,42 +439,53 @@ def main() -> int:
                                 side_confirmed=side_confirmed,
                             )
                             box = shrunk(cell.box, enlarge)
-                            if side_confirmed:
+                            if labelled:
                                 line_id = f"gy-{copy['id']}:{entry.entry_id}"
                                 if line_id in cut:
                                     counts["repeated"] = counts.get("repeated", 0) + 1
                                     continue  # the scan shows this leaf on an earlier opening too
                                 cut.add(line_id)
                             else:
-                                line_id = f"gy-{copy['id']}:u{number}-{opening}-{box.x:04d}-{box.y:04d}"
-                                if line_id in cut:
-                                    continue
+                                line_id = unlabelled_line_id(copy["id"], number, opening, box, cut)
                                 cut.add(line_id)
                             row = entry.row
                             text_char = cell.head.char if labelled else ""
+                            line_meta = (
+                                {"source": SOURCE, "entry_id": entry.entry_id, "copy": copy["id"], "volume": number,
+                                 "小韻號": row.get("小韻號", ""), "反切": row.get("反切", ""),
+                                 "音韻地位": row.get("音韻地位", "")}
+                                if labelled
+                                else {"source": SOURCE, "copy": copy["id"], "volume": number,
+                                      "candidate_entry_id": entry.entry_id}
+                            )
                             lines.append(Line(id=line_id, page_id=page.id, seq=kept_here + counts["kept"], vertical=True, box=box,
                                               text_raw=text_char, text=text_char, match_method="leaf-text",
-                                              meta={"source": SOURCE, "entry_id": entry.entry_id, "copy": copy["id"], "volume": number,
-                                                    "小韻號": row.get("小韻號", ""), "反切": row.get("反切", ""),
-                                                    "音韻地位": row.get("音韻地位", "")}))
+                                              meta=line_meta))
                             meta = {"segmentation": SEGMENTATION, "read": verdict, "gap_error": round(min(cell.error, 99.0), 3),
                                     "classifier_top5": top.get((cell.box.x, cell.box.y, cell.box.w, cell.box.h))}
-                            if entry.corrected:
-                                meta["standard_form"] = entry.corrected
-                            if not labelled:
+                            if labelled:
+                                if entry.corrected:
+                                    meta["standard_form"] = entry.corrected
+                                upstream = {"source": SOURCE, "entry_id": entry.entry_id, "copy": copy["id"]}
+                            else:
                                 meta["candidate_char"] = cell.head.char
+                                meta["candidate_entry_id"] = entry.entry_id
                                 meta["unlabelled_reason"] = reason
+                                upstream = {"source": SOURCE, "copy": copy["id"]}
                                 counts["unlabelled"] = counts.get("unlabelled", 0) + 1
                             units.append(Unit(
                                 id=f"{line_id}:0", document_id=document.id, page_id=page.id, line_id=line_id, seq=0,
-                                box=box, text_source=text_char,
+                                box=box, text_source=cell.head.char if labelled else None,
                                 unicode=f"U+{ord(cell.head.char):04X}" if (labelled and entry.encoded) else None,
                                 classification=Classification.IDENTIFIED if (labelled and entry.encoded) else Classification.UNIDENTIFIED,
                                 script=Script.HAN, method="detect-align", review=ReviewState.MACHINE,
-                                upstream={"source": SOURCE, "entry_id": entry.entry_id, "copy": copy["id"]}, meta=meta))
+                                upstream=upstream, meta=meta))
                             counts["kept"] += 1
+                if not side_confirmed and counts.get("kept"):
+                    counts["unconfirmed"] = counts.pop("skipped")
                 report[page.id][f"{key[1]}{key[2]}"] = counts
                 kept_here += counts.get("kept", 0)
+                totals["unlabelled"] += counts.get("unlabelled", 0)
             if kept_here:
                 pages.append(page)
                 kept_in_volume += kept_here
