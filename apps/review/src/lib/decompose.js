@@ -97,7 +97,7 @@ export function variants(found) {
 /** The encoded components an unreadable sequence names, once each, so they can still be opened. */
 export const namedParts = text => [...new Set(tokens(text).filter(decomposable))]
 
-const PART = /^[\p{Script=Han}㇀-㇯]$/u
+const PART = /^[\p{Script=Han}\u{323B0}-\u{3347F}㇀-㇯]$/u
 /**
  * The parts the component search is asked for: two or more typed characters as they are, else the
  * components of the one typed (of its first description the editor reads), counted, so 林 asks for

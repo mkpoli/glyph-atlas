@@ -68,7 +68,7 @@
   // The 構形 each form stands under, by the form's text; a form the site knows no structure of has
   // none. The crop's character is named too, for its regional shapes.
   let structureOf = $state(new Map())
-  const HAN = /^\p{Script=Han}$/u
+  const HAN = /^[\p{Script=Han}\u{323B0}-\u{3347F}]$/u
   // The characters whose regional shapes are among a bar's forms.
   const shapedIn = (found, char) => found.shaped ? found.shaped.join('') : HAN.test(char) ? char : ''
   const stands = (names, known, of = shapedIn(listed, asked)) => standing(names, known, of)

@@ -15,7 +15,7 @@ import { catalogueKey, catalogueStamps, catalogueVersion, claimsKey, publication
 import { siteValue } from './browse';
 import { answerDue } from '../atlas3Media';
 import { Problem } from '../busy';
-import { idsCharacter, isSeal } from '../category';
+import { idsCharacter, isExtJ, isHan, isSeal } from '../category';
 import { CITE_TTL, CITE_TYPES, FORMATS, bibtex, characterEntry, csl, hayagriva, type Day, type Format } from '../citation';
 import { normaliseParts } from '../customParts';
 import { yearOptions, type YearOptions } from '../dating';
@@ -51,6 +51,24 @@ export function jamoCard(value: string) {
     evidence: [], url: '/layers/graphemes/' + code_point, is_self: true, occurrence_count: 0 };
   const data = { ...self, age: null, block: 'Hangul Jamo', readings: [], reading: null, jibo: [], ligature: null, occurrence_count: 0,
     url, grapheme, default_scope: 'character', kind: 'hangul',
+    candidates: { status: 'ok', known: false, glyphs: 0, lines: 0, pages: 0, total: 0, sources: [],
+      counts_kind: 'source_transcription_classes', requires_family_scope: false, source_glyphs: 0, family_glyphs: 0, imported: 0 } };
+  const detail = { ...data, alias: null, category: 'Lo', confusables: [], characters: [data], derived: [], expansions: [],
+    visual_analysis: { status: 'not_analyzed', family: code_point, model_revision: null, sample_count: 0, assigned_count: 0,
+      unassigned_count: 0, groups: [] } };
+  return { data, detail };
+}
+
+/** The card of a CJK Unified Ideographs Extension J character (Unicode 17.0) not yet in the
+ *  published reference table: it is its own grapheme, in the shape the table's cards have. */
+export function extJCard(value: string) {
+  const code_point = cp(value), url = '/layers/characters/' + code_point;
+  const point = value.codePointAt(0)!.toString(16).toUpperCase();
+  const self = { code_point, char: value, name: `CJK UNIFIED IDEOGRAPH-${point}`, script: 'han' };
+  const grapheme = { ...self, label: value, members: [{ code_point, char: value }], character_count: 1, relation: 'self',
+    evidence: [], url: '/layers/graphemes/' + code_point, is_self: true, occurrence_count: 0 };
+  const data = { ...self, age: '17.0', block: 'CJK Unified Ideographs Extension J', readings: [], reading: null, jibo: [], ligature: null, occurrence_count: 0,
+    url, grapheme, default_scope: 'character', kind: 'han',
     candidates: { status: 'ok', known: false, glyphs: 0, lines: 0, pages: 0, total: 0, sources: [],
       counts_kind: 'source_transcription_classes', requires_family_scope: false, source_glyphs: 0, family_glyphs: 0, imported: 0 } };
   const detail = { ...data, alias: null, category: 'Lo', confusables: [], characters: [data], derived: [], expansions: [],
@@ -141,6 +159,7 @@ export async function characterCard(env: Env, value: string, tools: CharacterToo
   if (object) return { data: drawnIn(object.data), detail: drawnIn(await namedGroups(env, object.detail)), object };
   const row = async () => (await env.ATLAS.prepare('SELECT id FROM graphemes WHERE text=?').bind(text).first<{ id: number }>())?.id ?? null;
   if (idsCharacter(text)) return ownCard(text, describedCard(text), await row());
+  if ([...text].length === 1 && isExtJ(text)) return ownCard(text, extJCard(text), await row());
   const drawn = drawnForm(text), head = drawn ? await characterObject(env, cp(drawn.for), ctx) : null;
   if (head) return drawnCard(text, head, await row());
   if (tools.jamoSyllable(text)) return ownCard(text, jamoCard(text), await row());
@@ -380,7 +399,7 @@ export async function graphemeForms(env: Env, ctx: ExecutionContext, url: URL, v
     const family = new Set<string>(members.map(m => m.char));
     const shards: (object | null)[] = [card.object];
     const read = await Promise.all(members.map(async m => {
-      const [object, ids] = await Promise.all([characterObject(env, cp(m.char), ctx), /^\p{Script=Han}$/u.test(m.char) ? characterIds(env, m.char, ctx, shards) : null]);
+      const [object, ids] = await Promise.all([characterObject(env, cp(m.char), ctx), [...m.char].length === 1 && isHan(m.char) ? characterIds(env, m.char, ctx, shards) : null]);
       return { object, shapes: ids?.shapes ?? [], described: new Set([...ids?.sequences ?? [], ...(ids?.shapes ?? []).map(shape => shape.text)]) };
     }));
     due = answerDue([...shards, ...read.map(each => each.object)]);
