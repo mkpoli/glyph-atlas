@@ -4414,8 +4414,11 @@ def test_only_words_of_adding_or_changing_say_whose_write_it_is():
     for line in ("Fish, is that correct?", "大肥魚 我訂了晚餐", "大肥魚 今日は研修です", "大肥魚 早安"):
         assert not fish_bot.COMPENDIUM_ADD.search(line), line
     for line in ("大肥魚 幫我改一下", "大肥魚 修正讀音", "大肥魚 訂正一下出處", "Fish, fix the reading", "大肥魚 把這個加進去",
+                 "大肥魚 珍字集覽新增標籤 雙聲", "Fish, please create a tag for this",
                  "大肥魚 把這兩條合併一下", "大肥魚 隱藏這條垃圾記錄", "Fish, please remove that sighting and resolve report 3"):
         assert fish_bot.COMPENDIUM_ADD.search(line), line
+    assert fish_bot.COMPENDIUM_NOT.search("大肥魚 不要新增這個標籤")
+    assert fish_bot.COMPENDIUM_NOT.search("Fish, don't create that tag")
 
 
 def test_moderation_and_wiki_requests_open_compendium_unless_told_not_to(tmp_path):
