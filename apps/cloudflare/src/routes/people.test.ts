@@ -720,7 +720,8 @@ describe('contribution history kinds', () => {
         ('c3','s3','ar:2',${crops.b.id},'has_form','','','fm:missing',NULL,'observed','u1','${minute(42)}'),
         ('c4','s4','fm:ids',NULL,'has_structure','','','st:1',NULL,'observed','u1','${minute(43)}'),
         ('c5','s5','hl-gap:2',${crops.a.id},'bears_ruby','','',NULL,'{"at":0,"ruby":["𛁠い"],"run":["鯛"]}','observed','u1','${minute(44)}'),
-        ('c6','s6','hl-gap:3',${crops.a.id},'writes_word','','','ja/にしん/名詞',NULL,'observed','u1','${minute(45)}');
+        ('c6','s6','hl-gap:3',${crops.a.id},'writes_word','','','ja/にしん/名詞',NULL,'observed','u1','${minute(45)}'),
+        ('c7','s7','hl-gap:4',${crops.b.id},'writes_word','','','ja/missing/名詞',NULL,'observed','u1','${minute(45)}');
       INSERT INTO assertion_actions(id,submission,assertion,action,actor,at,reason) VALUES
         ('r1','sr1','c2','accept','u1','${minute(46)}','');
       INSERT INTO form_decisions(seq,id,at,actor,kind,family,form,cluster,revision,units,crops,note,character) VALUES
@@ -735,6 +736,7 @@ describe('contribution history kinds', () => {
     expect(byId.get('c4')).toMatchObject({ label: '⿰女老', subject_label: '⿰女老', object_label: '⿰女老' });
     expect(byId.get('c5')).toMatchObject({ label: 'あ', subject_label: 'あ', object_label: null });
     expect(byId.get('c6')).toMatchObject({ label: 'あ', subject_label: 'あ', object_label: 'にしん' });
+    expect(byId.get('c7')).toMatchObject({ label: 'い', subject_label: 'い', object_label: null });
 
     const rulings = await history(env, new URLSearchParams({ kind: 'rulings', limit: '10' }), 'u1', tools);
     expect(rulings.items[0]).toMatchObject({ id: 'r1', label: 'あ', subject_label: 'あ', object_label: '旣' });

@@ -3,7 +3,7 @@
 // never leak directly to readers.
 
 const GRAPHEME_KEY = /^U\+[0-9A-F]{4,6}(?: U\+[0-9A-F]{4,6})*$/
-const INTERNAL_ID = /^(?:fm|st|rp|c|crop|ar|ex|gap|hl-gap|doc|book|page):/
+const INTERNAL_ID = /^(?:[A-Za-z][A-Za-z0-9._-]*:.+|[a-z]{2,3}\/[^/]+\/[^/]+)$/
 const IDS_OP = /^[\u2FF0-\u2FFF]/
 
 const PREDICATE_KEYS = {
@@ -130,8 +130,12 @@ export function itemGlyph(item) {
 
 /** Build the readable detail for a claim or ruling (never exposing internal IDs or raw JSON). */
 export function claimDetail(item, t) {
-  const objectText = item.object_label ?? (item.object && !isInternalId(item.object) ? decodeGraphemeKey(item.object) : null)
-  const subjectText = item.subject_label ?? (item.subject && !isInternalId(item.subject) ? decodeGraphemeKey(item.subject) : null)
+  const objectText = item.object_label ?? (
+    item.predicate !== 'writes_word' && item.object && !isInternalId(item.object) ? decodeGraphemeKey(item.object) : null
+  )
+  const subjectText = item.subject_label ?? (
+    !item.target && item.subject && !isInternalId(item.subject) ? decodeGraphemeKey(item.subject) : null
+  )
   if (item.predicate === 'has_structure' || item.predicate === 'written_for' || item.predicate === 'folds_into') {
     if (subjectText && objectText && subjectText !== objectText) {
       return { from: subjectText, to: objectText, text: `${subjectText} → ${objectText}`, asScript: true }

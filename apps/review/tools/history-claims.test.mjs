@@ -52,6 +52,8 @@ describe('historyClaims', () => {
     expect(claimDetail({ predicate: 'has_grapheme', object: 'U+753A', object_label: '町' }, t)).toEqual({ text: '町', asScript: true })
     expect(claimDetail({ predicate: 'has_form', object: 'fm:1', object_label: '旣' }, t)).toEqual({ text: '旣', asScript: true })
     expect(claimDetail({ predicate: 'has_form', object: 'fm:missing', object_label: null, subject: 'ar:1' }, t)).toBeNull()
+    expect(claimDetail({ predicate: 'has_form', target: '44g0034', object: 'fm:missing', object_label: null, subject: 'codh:1-3', subject_label: null }, t)).toBeNull()
+    expect(claimDetail({ predicate: 'writes_word', target: '44g0034', object: 'ja/にしん/名詞', object_label: null, subject: 'ar:1', subject_label: null }, t)).toBeNull()
     expect(claimDetail({ predicate: 'has_structure', subject: 'fm:1', subject_label: '姥', object: 'st:1', object_label: '⿰女老' }, t)).toEqual({
       from: '姥', to: '⿰女老', text: '姥 → ⿰女老', asScript: true,
     })

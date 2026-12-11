@@ -363,7 +363,7 @@ async function resolveClaimEntities(
   return { crops, forms, structures, words };
 }
 
-function displayEntity(raw: string | null | undefined, maps: EntityMaps): string | null {
+function displayEntity(raw: string | null | undefined, maps: EntityMaps, predicate?: string | null): string | null {
   if (!raw) return null;
   if (graphemeKey(raw as unknown)) return keyText(raw);
   if (raw.startsWith('grapheme:')) {
@@ -372,6 +372,7 @@ function displayEntity(raw: string | null | undefined, maps: EntityMaps): string
   }
   if (raw.startsWith('fm:')) return maps.forms.get(raw) ?? null;
   if (raw.startsWith('st:')) return maps.structures.get(raw) ?? null;
+  if (predicate === 'writes_word') return maps.words.get(raw) ?? null;
   if (maps.words.has(raw)) return maps.words.get(raw)!;
   if (isInternalId(raw)) return null;
   return raw;
@@ -381,7 +382,7 @@ function resolveClaimLabels(
   row: { crop: number | null; subject: string | null; predicate: string | null; object: string | null; value: string | null },
   maps: EntityMaps,
 ): { label: string | null; subject_label: string | null; object_label: string | null } {
-  const object_label = displayEntity(row.object, maps);
+  const object_label = displayEntity(row.object, maps, row.predicate);
   const subject_label = row.crop !== null ? (maps.crops.get(row.crop) ?? null) : displayEntity(row.subject, maps);
   let label: string | null;
   if (row.predicate === 'has_grapheme') {
