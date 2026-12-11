@@ -8260,3 +8260,8 @@ def test_site_state_caches_readonly_json_and_invalidates_on_roadmap_submit(tmp_p
     assert res["ok"] is True
     lookup.run("site_state", {"site": "glyphatlas", "kind": "roadmap", "query": "說文"})
     assert len(calls) > first_count
+
+
+def test_persona_describes_u2fff_general_rotation_and_ids_workshop_handle():
+    assert "NOT strictly 180°" in fish_bot.PERSONA_CORE
+    assert "canvas rotate handle" in fish_bot.PERSONA_CORE
