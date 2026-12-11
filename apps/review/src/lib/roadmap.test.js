@@ -783,7 +783,10 @@ describe('roadmap stats', () => {
     expect(dicts.find(w => w.title === '廣金石韻府')?.desc).toContain('1636')
     expect(dicts.find(w => w.title === '廣續方言')?.editions[0].edition).toContain('木活字本')
     expect(dicts.find(w => w.title === '四分律音義')?.credit).toBeUndefined()
-    expect(dicts.find(w => w.title === '龍龕手鏡')?.editions.some(e => e.href === 'https://dl.ndl.go.jp/pid/1194520')).toBe(true)
+    expect(dicts.find(w => w.title === '龍龕手鏡')?.editions.some(e => e.href === 'https://dl.ndl.go.jp/pid/1194507' && e.aliases?.includes('https://dl.ndl.go.jp/pid/1194520'))).toBe(true)
+    expect(dicts.find(w => w.title === '龍龕手鏡')?.editions.some(e => e.edition.includes('故善001281–001286'))).toBe(true)
+    expect(dicts.find(w => w.title === '翰林筆削字義韻律鰲頭海篇心鏡')?.editions[0].href).toBe('https://www.loc.gov/item/2012402854/')
+    expect(STAGES.find(s => s.key === 'calligraphy').works.find(w => w.title === '玄秘塔碑')?.editions.find(e => e.href === 'https://dl.ndl.go.jp/pid/852279')?.brief).toContain('章盛館')
     expect(byStage('miscellanies').find(w => w.title === '解観左券')?.editions[0].holder).toBe('国際日本文化研究センター（宗田文庫）')
     expect(byStage('collections').find(w => w.title === '李太白文集')?.editions[0].edition).toContain('A01021')
 

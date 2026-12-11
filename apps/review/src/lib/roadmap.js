@@ -82,10 +82,9 @@ export const STAGES = [
       { edition: '1924年羅福成手摹石印本（CNTS-00047969697）', holder: NLK, href: commons('CNTS-00047969697 番漢合時掌中珠.pdf'), sources: ['#2052'], status: 'planned' },
       { edition: '俄藏黑水城文獻本（IOM Tang 13，《俄藏黑水城文獻》冊10 pp. 1–37）', holder: IOM, sources: ['#2052'], status: 'planned' }] },
     { title: '龍龕手鏡', by: '釋行均', volumes: '4卷', desc: '遼統和十五年（997）成書的佛經音義字書，按部首與四聲排列，廣收俗體與異體字。', credit: '千千结', editions: [
-      { edition: '高麗本 冊一／卷一（京城帝國大學法文學部影印，1928）', holder: NDL, href: ndl(1194507), source: 'longkan-goryeo', credit: '玄晖allen', brief: '高麗刻本保留原題《龍龕手鏡》，1928年影印卷一，保留大量遼代俗字形。', sources: ['#2052'], status: 'published' },
-      { edition: '高麗本 冊二／卷三・四（京城帝國大學法文學部影印，1929）', holder: NDL, href: ndl(1194520), source: 'longkan-goryeo', credit: '玄晖allen', brief: '京城帝國大學法文學部1929年影印高麗本卷三、四。', sources: ['#2052'], status: 'published' },
+      { edition: '高麗本（京城帝國大學法文學部影印，1928–1929，卷一・三・四）', holder: NDL, href: ndl(1194507), aliases: [ndl(1194520)], source: 'longkan-goryeo', credit: '玄晖allen', brief: '高麗刻本保留原題《龍龕手鏡》，冊一／卷一（1928，pid/1194507）與冊二／卷三・四（1929，pid/1194520）合為同一影印本，保留大量遼代俗字形。', sources: ['#2052', '#2141 (玄晖allen)'], status: 'published' },
       { edition: '宋刻本（中華再造善本影印，卷二為清汲古閣鈔補）', holder: NLC, href: commons('ZHSY000072 龍龕手鑑四卷 (遼)釋行均 撰 宋刻本.pdf'), source: 'longkan-song', brief: '避宋太祖祖父趙敬諱改題《龍龕手鑑》；國圖藏本（NLC 00354）卷二為清汲古閣鈔補。', sources: ['#2051', '#2052 (玄晖allen)'], status: 'published' },
-      { edition: '宋刊本（臺北故宮藏）', holder: NPM, credit: '玄晖allen', brief: '臺北故宮博物院藏宋刊本。', sources: ['#2052 (玄晖allen)'], status: 'planned' },
+      { edition: '宋高宗時浙江刻本（故善001281–001286）', holder: NPM, credit: '玄晖allen', brief: '臺北故宮博物院藏宋高宗時浙江刻本六冊（掃描已上傳，待入庫）。', sources: ['#2052 (玄晖allen)', '#2150 (玄晖allen)'], status: 'planned' },
       { edition: '宋本（日本古典全集刊行會影印，1934）', holder: NDL, href: ndl(1126592), source: 'longkan-koten', status: 'published' },
       { edition: '朝鮮刻本（三冊）', holder: NLK, href: commons('CNTS-00047969657_1_(新修)龍龕手鑑.pdf'), source: 'longkan-nlk', status: 'published' },
       { edition: '彩繪舊抄本（四卷）', holder: '上海圖書館', href: commons('Shanghai_龍龕手鑑四卷.pdf'), source: 'longkan-shanghai', status: 'published' }] },
@@ -198,7 +197,8 @@ export const STAGES = [
     { title: '刻太古遺蹤海篇集韻大全', desc: '明代坊刻海篇集韻大全系統字書，具體底本待核。', credit: '千千结', editions: [] },
     { title: '玉堂釐正字義韻律海篇心鏡', desc: '明代坊刻海篇心鏡系統字書，收錄俗字與正韻直音。', credit: '千千结', editions: [
       { edition: '明刊本（NCL-01042）', holder: NCL, href: commons('NCL-01042 玉堂釐正字義韻律海篇心鏡.pdf'), status: 'planned' }] },
-    { title: '翰林筆削字義韻律鰲頭海篇心鏡', desc: '明代坊刻海篇心鏡系統字書，上欄附鰲頭增釋，具體底本待核。', credit: '千千结', editions: [] },
+    { title: '翰林筆削字義韻律鰲頭海篇心鏡', desc: '明代坊刻海篇心鏡系統字書，上欄附鰲頭增釋。', credit: '千千结', editions: [
+      { edition: '明刊本', holder: 'Library of Congress', href: 'https://www.loc.gov/item/2012402854/', aliases: ['https://www.loc.gov/item/2012402854/manifest.json'], credit: '玄晖allen', brief: '美國國會圖書館藏本（附 IIIF 清單）。', sources: ['#2143 (玄晖allen)'], status: 'planned' }] },
     { title: '鼎鍥木天考正鼇頭海篇栖鵠', desc: '明代坊刻鼇頭海篇系統字書。', credit: '千千结', editions: [
       { edition: '明刊本', holder: NAJ, href: naj(1070068), aliases: ['https://www.digital.archives.go.jp/api/iiif/4051436/manifest.json'], credit: '千千结', brief: '內閣文庫藏明刊本（五冊，國立公文書館 file/1070068）。', sources: ['#2126 (千千结)', '#2136 (千千结)'], status: 'planned' }] },
     { title: '鼎刻台閣攷正遵古韻律海篇大成', desc: '明代坊刻海篇大成系統字書。', credit: '千千结', editions: [
@@ -610,7 +610,7 @@ export const STAGES = [
       { edition: '唐懷素自敘帖 卷', holder: NPM, href: commons('NPM-故書000381 唐懷素自敘帖 卷.pdf'), status: 'planned' }] },
     { title: '玄秘塔碑', by: '柳公權', editions: [
       { edition: '玄秘塔碑', holder: TNM, href: colbase('tnm/TB-205'), status: 'planned' },
-      { edition: '玄秘塔碑（小林久兵衛，1879）', holder: NDL, href: ndl(852279), status: 'planned' }] },
+      { edition: '玄秘塔碑（小林久兵衛，1879）', holder: NDL, href: ndl(852279), brief: '明治十二年（1879）一月九日章盛館翻刻本。', sources: ['#2138 (Syzygy)'], status: 'planned' }] },
     { title: '神策軍碑', by: '柳公權', editions: [] },
     { title: '金剛般若波羅蜜經（柳書金剛經）', by: '柳公權', editions: [
       { edition: '敦煌唐拓孤本（Pelliot chinois 4503）', holder: BNF, href: 'https://gallica.bnf.fr/ark:/12148/btv1b83032540', credit: 'Syzygy', brief: '唐長慶四年（824）柳公權書楷書唐拓卷子本。', sources: ['#2135 (Syzygy)'], status: 'planned' }] },
@@ -707,7 +707,7 @@ export const STAGES = [
 ]
 
 /** The language a holder's name is written in, where it is not Chinese. */
-export const HOLDER_LANG = { [NDL]: 'ja', [NAJ]: 'ja', [WUL]: 'ja', [TNM]: 'ja', [KNM]: 'ja', [NNM]: 'ja', [KYU]: 'ja', [NLK]: 'ko', '서울대학교 규장각한국학연구원': 'ko', '京都大学附属図書館': 'ja', '筑波大学附属図書館': 'ja', '京都大学人文科学研究所': 'ja', '宮内庁書陵部': 'ja', '静嘉堂文庫': 'ja', '西尾市岩瀬文庫': 'ja', '高知県立高知城歴史博物館': 'ja', '国文学研究資料館': 'ja', '国際日本文化研究センター（宗田文庫）': 'ja', '皇居三の丸尚蔵館': 'ja', '畠山記念館': 'ja', '人文学オープンデータ共同利用センター（CODH）': 'ja', 'みんなで翻刻': 'ja', '東京大学史料編纂所': 'ja', '東京大学総合図書館': 'ja', '立教大学池袋図書館': 'ja', '漢字字体規範史データセット保存会': 'ja', '古典中国語コーパス共同研究班': 'ja', 'Wikimedia Foundation': 'en', [HYL]: 'en', [IOM]: 'en', [BL]: 'en', [BNF]: 'fr', 'Freer Gallery of Art': 'en', 'Österreichische Nationalbibliothek': 'de', 'University of Washington Libraries': 'en', '東京大學東洋文化研究所': 'ja', '個人蔵（zeb寄贈）': 'ja' }
+export const HOLDER_LANG = { [NDL]: 'ja', [NAJ]: 'ja', [WUL]: 'ja', [TNM]: 'ja', [KNM]: 'ja', [NNM]: 'ja', [KYU]: 'ja', [NLK]: 'ko', '서울대학교 규장각한국학연구원': 'ko', '京都大学附属図書館': 'ja', '筑波大学附属図書館': 'ja', '京都大学人文科学研究所': 'ja', '宮内庁書陵部': 'ja', '静嘉堂文庫': 'ja', '西尾市岩瀬文庫': 'ja', '高知県立高知城歴史博物館': 'ja', '国文学研究資料館': 'ja', '国際日本文化研究センター（宗田文庫）': 'ja', '皇居三の丸尚蔵館': 'ja', '畠山記念館': 'ja', '人文学オープンデータ共同利用センター（CODH）': 'ja', 'みんなで翻刻': 'ja', '東京大学史料編纂所': 'ja', '東京大学総合図書館': 'ja', '立教大学池袋図書館': 'ja', '漢字字体規範史データセット保存会': 'ja', '古典中国語コーパス共同研究班': 'ja', 'Wikimedia Foundation': 'en', 'Library of Congress': 'en', [HYL]: 'en', [IOM]: 'en', [BL]: 'en', [BNF]: 'fr', 'Freer Gallery of Art': 'en', 'Österreichische Nationalbibliothek': 'de', 'University of Washington Libraries': 'en', '東京大學東洋文化研究所': 'ja', '個人蔵（zeb寄贈）': 'ja' }
 
 function normalizeUrl(raw) {
   if (!raw) return ''
