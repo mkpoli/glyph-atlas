@@ -7501,6 +7501,66 @@ def test_codex_vision_reuses_the_pdf_read_pdf_already_resolved(tmp_path, monkeyp
     assert len(posted[0]["images"]) == 2
 
 
+def test_han2ids_bridge_asks_for_a_restart_after_a_gpu_fault_only(monkeypatch):
+    import base64
+    import http.client
+    import sys
+    import threading
+    import types
+    from http.server import ThreadingHTTPServer
+    import han2ids_bridge
+
+    class FakeImage:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def convert(self, mode):
+            return self
+
+    pil = types.ModuleType("PIL")
+    pil.Image = types.SimpleNamespace(open=lambda stream: FakeImage())
+    monkeypatch.setitem(sys.modules, "PIL", pil)
+
+    class Reader:
+        error: Exception = RuntimeError("CUDA error: unknown error")
+
+        def read(self, image, **kw):
+            raise self.error
+
+    faults: list[bool] = []
+    reader = Reader()
+    server = ThreadingHTTPServer(("127.0.0.1", 0), han2ids_bridge.make_handler(
+        token="", reader=reader, checkpoint_name="x.pt", lock=threading.Lock(),
+        on_device_fault=lambda: faults.append(True),
+    ))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def post() -> tuple[int, dict]:
+        body = json.dumps({"image_b64": base64.b64encode(b"png").decode(), "top_k": 1}).encode()
+        conn = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=5)
+        try:
+            conn.request("POST", "/read", body=body)
+            resp = conn.getresponse()
+            return resp.status, json.loads(resp.read())
+        finally:
+            conn.close()
+
+    try:
+        status, answer = post()
+        assert status == 503 and "restarting" in answer["error"]
+        assert faults == [True]
+        reader.error = ValueError("cannot identify image file")
+        status, answer = post()
+        assert status == 502 and "cannot identify" in answer["error"]
+        assert faults == [True]
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def test_read_file_extracts_gb18030_office_epub_rtf_and_archives():
     import gzip
     import io
