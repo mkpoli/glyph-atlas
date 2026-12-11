@@ -150,11 +150,47 @@ const gid = (card: Card, char: string): number | null => card.object && Object.h
 
 // A family's characters by its head, by `grapheme_head`, the head among them; at most FAMILY_MAX.
 const FAMILY_MAX = 128;
+const FAMILY_CACHE_MAX = 4096;
+let familySeq = 0;
+type MemberRow = { id: number; text: string };
+type FamilyEntry = { rows: MemberRow[]; seq: number };
+// Keep only settled family member rows per `(env.ATLAS, claimsKey)` for at most `CATALOGUE_LAG` seconds
+// when `CATALOGUE_LAG > 0` (never cross-request in-flight promises, which belong to their request in workerd).
+// Using `claimsKey` covers publications, reference imports, form decisions, and reviews that add a drawn head (`claims_rev`).
+const familyHeld = new WeakMap<D1Database, { scope: string; map: Map<number, FamilyEntry>; seq: number; until: number }>();
 export const membersQuery = () => `SELECT id,text FROM graphemes WHERE head=? LIMIT ${FAMILY_MAX}`;
+export async function familyMembers(env: Env, head: number, options?: { scope?: string; now?: number }): Promise<MemberRow[]> {
+  const now = options?.now ?? Date.now();
+  const lag = Number(env.CATALOGUE_LAG);
+  const keep = Number.isFinite(lag) && lag > 0;
+  let resolvedScope = options?.scope;
+  if (keep && !resolvedScope) {
+    try { resolvedScope = claimsKey(await catalogueStamps(env, now)); } catch { resolvedScope = undefined; }
+  }
+  const canCache = keep && Boolean(resolvedScope);
+  const seq = canCache ? ++familySeq : 0;
+  const cached = canCache ? familyHeld.get(env.ATLAS) : undefined;
+  if (cached && cached.scope === resolvedScope && cached.until > now) {
+    const hit = cached.map.get(head);
+    if (hit) return hit.rows;
+  }
+  const rows = (await env.ATLAS.prepare(membersQuery()).bind(head).all<MemberRow>()).results;
+  if (canCache) {
+    const latest = familyHeld.get(env.ATLAS);
+    if (latest && latest.scope === resolvedScope && latest.until > now) {
+      if (seq >= latest.seq && seq > (latest.map.get(head)?.seq ?? 0) && (latest.map.has(head) || latest.map.size < FAMILY_CACHE_MAX)) {
+        latest.map.set(head, { rows, seq });
+      }
+    } else if (seq > (latest?.seq ?? 0)) {
+      familyHeld.set(env.ATLAS, { scope: resolvedScope!, map: new Map([[head, { rows, seq }]]), seq, until: now + lag * 1000 });
+    }
+  }
+  return rows;
+}
 async function familyOf(env: Env, card: Card): Promise<{ head: number | null; members: number[]; texts: Map<number, string> }> {
   const char = card.data.char, top = card.data.grapheme?.char ?? char, own = gid(card, char), head = gid(card, top) ?? own;
   if (head === null) return { head: null, members: [], texts: new Map() };
-  const rows = (await env.ATLAS.prepare(membersQuery()).bind(head).all<{ id: number; text: string }>()).results;
+  const rows = await familyMembers(env, head);
   const texts = new Map([...(own === null ? [] : [[own, char] as const]), [head, gid(card, top) === null ? char : top] as const, ...rows.map(r => [r.id, r.text] as const)]);
   return { head, members: [...new Set([head, ...texts.keys()])], texts };
 }
