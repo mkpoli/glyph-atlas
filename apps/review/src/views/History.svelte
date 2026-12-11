@@ -28,20 +28,40 @@
   }
   const KINDS = ['reviews', 'written_forms', 'form_decisions', 'claims', 'rulings', 'documents']
   const DOC_STATUSES = new Set(['planned', 'underway', 'published'])
+  const CLAIM_PREDICATES = new Set(['has_form', 'has_grapheme', 'has_reading', 'has_structure', 'in_word'])
+  const RULING_ACTIONS = new Set(['accept', 'reject', 'adjudicate', 'retract'])
   const docStatus = status => (DOC_STATUSES.has(status) ? t(`roadmap.status.${status}`) : status)
-  // Keep long ASCII/prefixed identifiers (e.g. `fm:...`, `U+5317`) out of the 20px glyph-label column.
+  const claimPredicateLabel = pred => (CLAIM_PREDICATES.has(pred) ? t(`crop.changes.claim.${pred}`) : pred)
+  const rulingActionLabel = action => (RULING_ACTIONS.has(action) ? t(`crop.changes.action.${action}`) : action)
+  const decodeCodePoint = text => {
+    const match = typeof text === 'string' && /^U\+([0-9A-Fa-f]{4,6})$/.exec(text.trim())
+    if (!match) return null
+    const cp = Number.parseInt(match[1], 16)
+    if (cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) return null
+    return String.fromCodePoint(cp)
+  }
+  // Keep long ASCII/prefixed identifiers (e.g. `fm:...`) out of the 20px glyph-label column; decode `U+XXXX` into its character.
   const isGlyphLabel = text => Boolean(text) && !/^[A-Za-z0-9_+:-]+$/.test(text) && [...text].length <= 4
+  const glyphLabelOf = text => decodeCodePoint(text) ?? (isGlyphLabel(text) ? text : null)
+  const formIdOf = item => {
+    const raw = item.object ?? item.label
+    return typeof raw === 'string' && raw.startsWith('fm:') ? raw : null
+  }
   const shortRef = text => (text && text.length > 18 ? `${text.slice(0, 14)}…` : text)
   const groupSummary = group => {
     if (kindFilter === 'documents') {
       return { plain: group.items.map(entry => entry.title).filter(Boolean).slice(0, 8).join(' · ') }
     }
-    const glyphs = group.items.map(entry => {
-      const raw = entry.character ?? entry.label
-      return isGlyphLabel(raw) ? raw : null
-    }).filter(Boolean).slice(0, 40)
+    const glyphs = group.items.map(entry => glyphLabelOf(entry.character ?? entry.label)).filter(Boolean).slice(0, 40)
     if (glyphs.length) return { glyphs }
-    return { plain: group.items.map(entry => entry.predicate ?? entry.decision ?? entry.action ?? shortRef(entry.label)).filter(Boolean).slice(0, 12).join(' · ') }
+    return {
+      plain: group.items.map(entry =>
+        (entry.predicate ? claimPredicateLabel(entry.predicate) : null)
+        ?? entry.decision
+        ?? (entry.action ? rulingActionLabel(entry.action) : null)
+        ?? shortRef(entry.label)
+      ).filter(Boolean).slice(0, 12).join(' · '),
+    }
   }
   const readKind = () => {
     const raw = page.url.searchParams.get('kind')
@@ -192,25 +212,30 @@
                   <span class="history-year">{item.page}</span>
                 </a>
               {:else if item.kind === 'claim'}
-                {@const glyph = isGlyphLabel(item.label) ? item.label : null}
+                {@const glyph = glyphLabelOf(item.label)}
+                {@const formId = formIdOf(item)}
+                {@const predLabel = claimPredicateLabel(item.predicate)}
                 {#if item.target}
-                  <button class="history-row" onclick={() => inspect(item.target)} aria-label={t('history.row.inspect', { label: glyph ?? item.target })}>
-                    <span class="history-time">{when(item.at)}</span>
-                    {@render reviewer(item)}
-                    <span class="history-label">{@render label(glyph)}</span>
-                    <span class="history-decision">{item.predicate}{#if !glyph && item.label} · <code class="history-ref" title={item.label}>{shortRef(item.label)}</code>{/if}{#if item.value} · {item.value}{/if}</span>
-                    {#if item.scope}<span class="history-year">{item.scope}</span>{/if}
-                  </button>
+                  <div class="history-row-wrap">
+                    <button class="history-row" onclick={() => inspect(item.target)} aria-label={t('history.row.inspect', { label: glyph ?? item.target })}>
+                      <span class="history-time">{when(item.at)}</span>
+                      {@render reviewer(item)}
+                      <span class="history-label">{@render label(glyph)}</span>
+                      <span class="history-decision">{predLabel}{#if !glyph && !formId && item.label} · <code class="history-ref" title={item.label}>{shortRef(item.label)}</code>{/if}{#if item.value} · {item.value}{/if}</span>
+                      {#if item.scope}<span class="history-year">{item.scope}</span>{/if}
+                    </button>
+                    {#if formId}<a class="quiet-link history-form-link" href={localize(`/form/${encodeURIComponent(formId)}`)} title={formId}>{shortRef(formId)} ↗</a>{/if}
+                  </div>
                 {:else}
                   <div class="history-row passed">
                     <span class="history-time">{when(item.at)}</span>
                     {@render reviewer(item)}
                     <span class="history-label">{@render label(glyph)}</span>
-                    <span class="history-decision">{item.predicate}{#if !glyph && item.label} · <code class="history-ref" title={item.label}>{shortRef(item.label)}</code>{/if}{#if item.value} · {item.value}{:else if item.subject} · <code class="history-ref" title={item.subject}>{shortRef(item.subject)}</code>{/if}</span>
+                    <span class="history-decision">{predLabel}{#if formId} · <a class="quiet-link history-ref" href={localize(`/form/${encodeURIComponent(formId)}`)} title={formId}>{shortRef(formId)} ↗</a>{:else if !glyph && item.label} · <code class="history-ref" title={item.label}>{shortRef(item.label)}</code>{/if}{#if item.value} · {item.value}{:else if item.subject} · <code class="history-ref" title={item.subject}>{shortRef(item.subject)}</code>{/if}</span>
                   </div>
                 {/if}
               {:else if item.kind === 'form_decision'}
-                {@const glyph = isGlyphLabel(item.label) ? item.label : null}
+                {@const glyph = glyphLabelOf(item.label)}
                 <a class="history-row manual" href={item.form ? localize(`/form/${encodeURIComponent(item.form)}`) : localize(`/forms/${encodeURIComponent(item.family ?? '')}`)}>
                   <span class="history-time">{when(item.at)}</span>
                   {@render reviewer(item)}
@@ -219,24 +244,30 @@
                   {#if item.form}<span class="history-year">{shortRef(item.form)}</span>{/if}
                 </a>
               {:else if item.kind === 'ruling'}
-                {@const glyph = isGlyphLabel(item.label) ? item.label : null}
+                {@const glyph = glyphLabelOf(item.label)}
+                {@const formId = formIdOf(item)}
+                {@const actionLabel = rulingActionLabel(item.action)}
+                {@const predLabel = item.predicate ? claimPredicateLabel(item.predicate) : null}
                 {#if item.target}
-                  <button class="history-row" onclick={() => inspect(item.target)} aria-label={t('history.row.inspect', { label: glyph ?? item.target })}>
-                    <span class="history-time">{when(item.at)}</span>
-                    {@render reviewer(item)}
-                    <span class="history-label">{@render label(glyph)}</span>
-                    <span class="history-decision">{item.action}{#if item.predicate} · {item.predicate}{/if}{#if !glyph && item.label} · <code class="history-ref" title={item.label}>{shortRef(item.label)}</code>{/if}{#if item.reason} · {item.reason}{/if}</span>
-                  </button>
+                  <div class="history-row-wrap">
+                    <button class="history-row" onclick={() => inspect(item.target)} aria-label={t('history.row.inspect', { label: glyph ?? item.target })}>
+                      <span class="history-time">{when(item.at)}</span>
+                      {@render reviewer(item)}
+                      <span class="history-label">{@render label(glyph)}</span>
+                      <span class="history-decision">{actionLabel}{#if predLabel} · {predLabel}{/if}{#if !glyph && !formId && item.label} · <code class="history-ref" title={item.label}>{shortRef(item.label)}</code>{/if}{#if item.reason} · {item.reason}{/if}</span>
+                    </button>
+                    {#if formId}<a class="quiet-link history-form-link" href={localize(`/form/${encodeURIComponent(formId)}`)} title={formId}>{shortRef(formId)} ↗</a>{/if}
+                  </div>
                 {:else}
                   <div class="history-row passed">
                     <span class="history-time">{when(item.at)}</span>
                     {@render reviewer(item)}
                     <span class="history-label">{@render label(glyph)}</span>
-                    <span class="history-decision">{item.action}{#if item.predicate} · {item.predicate}{/if}{#if !glyph && item.label} · <code class="history-ref" title={item.label}>{shortRef(item.label)}</code>{/if}{#if item.reason} · {item.reason}{/if}</span>
+                    <span class="history-decision">{actionLabel}{#if predLabel} · {predLabel}{/if}{#if formId} · <a class="quiet-link history-ref" href={localize(`/form/${encodeURIComponent(formId)}`)} title={formId}>{shortRef(formId)} ↗</a>{:else if !glyph && item.label} · <code class="history-ref" title={item.label}>{shortRef(item.label)}</code>{/if}{#if item.reason} · {item.reason}{/if}</span>
                   </div>
                 {/if}
               {:else if item.kind === 'written_form'}
-                {@const glyph = isGlyphLabel(item.label) ? item.label : null}
+                {@const glyph = glyphLabelOf(item.label)}
                 <button class="history-row" onclick={() => inspect(item.target)} aria-label={t('history.row.inspect', { label: glyph ?? item.target })}>
                   <span class="history-time">{when(item.at)}</span>
                   {@render reviewer(item)}
@@ -365,6 +396,9 @@
   .history-by-user .history-name { display: none; }
   .history-label { flex: 0 0 40px; font-size: 20px; text-align: center; }
   .history-ref { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; color: var(--muted); }
+  .history-row-wrap { display: flex; align-items: center; gap: 10px; }
+  .history-row-wrap .history-row { flex: 1; min-width: 0; }
+  .history-form-link { flex: 0 0 auto; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; white-space: nowrap; padding-right: 6px; }
   .history-decision { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .history-group-head { font-weight: 500; }
   .history-group-count { flex: 0 0 auto; color: var(--ink); }
