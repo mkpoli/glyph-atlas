@@ -7992,3 +7992,7 @@ def test_forwarded_chatlog_and_quoted_bot_names_do_not_trigger_direct_call():
     # 5. Explicit Matrix m.mentions still triggers even with a forwarded record.
     call_m = fish_bot.call_of(ev(forwarded, mentions=[USER]), USER, "大肥魚", aliases=fish_bot.DEFAULT_ALIASES)
     assert call_m is not None
+
+
+def test_persona_understands_yishu_without_saying_it():
+    assert "NEVER write「遺書」or「遗书」yourself" in fish_bot.PERSONA_CORE
