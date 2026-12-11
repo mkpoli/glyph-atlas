@@ -416,7 +416,7 @@ describe('roadmap stats', () => {
 
     const tongwen = dicts.find(w => w.title === '同文備考')
     expect(tongwen.editions[0].edition).toContain('明嘉靖刻本')
-    expect(tongwen.editions[0].brief).not.toContain('同文集舉要')
+    expect(tongwen.editions[0].brief ?? '').not.toContain('同文集舉要')
 
     const merged = mergeSubmissions(STAGES, [], null)
     const mergedGuangyun = merged.find(s => s.key === 'dictionaries').works.find(w => w.title === '廣韻')
@@ -802,7 +802,7 @@ describe('roadmap stats', () => {
     for (const stage of STAGES) {
       for (const work of stage.works) {
         for (const ed of work.editions ?? []) {
-          expect(ed.brief ?? '').not.toMatch(/群友|誤題|而非|不在此組|非內府本/)
+          expect(ed.brief ?? '').not.toMatch(/群友|誤題|而非|不在此組|非內府本|待入庫|已上傳|上傳包|所傳掃描|国書データベース公開|Wikimedia Commons|国立公文書館 file\/|国立公文書館 IIIF|\d+コマ|藏本與掃描待定/)
           expect(ed.href ?? '').not.toMatch(/\/api\/iiif\/.*manifest\.json/i)
         }
       }
@@ -833,8 +833,15 @@ describe('roadmap stats', () => {
     const dicts = merged.find(s => s.key === 'dictionaries').works
     const dacheng = dicts.find(w => w.title === '鼎刻台閣攷正遵古韻律海篇大成')
     expect(dacheng.editions).toHaveLength(1)
-    expect(dacheng.editions[0].href).toBe('https://www.digital.archives.go.jp/item/4031490')
+    expect(dacheng.editions[0].href).toBe('https://www.digital.archives.go.jp/file/1071409')
     expect(dacheng.editions[0].iiif).toBe('https://www.digital.archives.go.jp/api/iiif/4031490/manifest.json')
+    expect(dacheng.editions[0].brief).toBeUndefined()
+
+    const longtou = dicts.find(w => w.title === '新鍥閣老台山葉先生訂釋龍頭切韻海篇心鏡')
+    expect(longtou.editions).toHaveLength(1)
+    expect(longtou.editions[0].href).toBe('https://www.digital.archives.go.jp/file/1071072')
+    expect(longtou.editions[0].iiif).toBe('https://www.digital.archives.go.jp/api/iiif/4051610/manifest.json')
+    expect(longtou.editions[0].brief).toBeUndefined()
 
     const fresh = dicts.find(w => w.title === '新収試作字書')
     expect(fresh.editions[0].href).toBe('https://www.digital.archives.go.jp/item/9999999')
@@ -859,7 +866,7 @@ describe('roadmap stats', () => {
     const longkan = dicts.find(w => w.title === '龍龕手鏡')
     const npmRows = longkan.editions.filter(e => e.holder === '國立故宮博物院')
     expect(npmRows).toHaveLength(1)
-    expect(npmRows[0].edition).toBe('宋高宗時浙江刻本（故善001281–001286）')
+    expect(npmRows[0].edition).toBe('宋高宗時浙江刻本（六冊，故善001281–001286）')
     expect(longkan.editions.some(e => e.holder === 'file.mkpo.li' || (e.href ?? '').includes('file.mkpo.li'))).toBe(false)
 
     const haipian = dicts.find(w => w.title === '翰林筆削字義韻律鰲頭海篇心鏡')
