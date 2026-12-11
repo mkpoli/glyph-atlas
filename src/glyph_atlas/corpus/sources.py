@@ -151,6 +151,7 @@ UNIT_ID_PREFIXES = {
     "lk-koten:": "longkan-koten",
     "lk-nlk:": "longkan-nlk",
     "lk-shanghai:": "longkan-shanghai",
+    "lk-npm:": "longkan-npm",
     "yp-yuan:": "yupian-yuan",
     "yp-ming:": "yupian-ming",
     "yp-shoryobu:": "yupian-shoryobu",
@@ -246,6 +247,7 @@ ID_FAMILIES = {
     "longkan-koten": "longkan-koten",
     "longkan-nlk": "longkan-nlk",
     "longkan-shanghai": "longkan-shanghai",
+    "longkan-npm": "longkan-npm",
     "yupian-yuan": "yupian-yuan",
     "yupian-ming": "yupian-ming",
     "yupian-shoryobu": "yupian-shoryobu",
@@ -431,6 +433,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "name": "longkan-shanghai",
         "note": "龍龕手鑑（四卷彩繪舊抄本，上海圖書館藏 Shanghai_龍龕手鑑四卷）headwords aligned against qingque-data's 龍龕手鏡 table "
                 "(scripts/cut_table_headwords.py).",
+    },
+    {
+        "name": "longkan-npm",
+        "note": "龍龕手鑑（宋高宗時 1127–1162 浙江刻本，六冊，國立故宮博物院藏 故善001281–001286）headwords aligned against qingque-data's "
+                "龍龕手鏡 table (scripts/cut_stream_headwords.py --reader longkan, keep-all-cuts).",
     },
     {
         "name": "leipian-naj",
