@@ -73,6 +73,13 @@ export function cropTotals(rows) {
   }
   return { forms, groups, keys, shapes, under }
 }
+
+/** All attested graphemes by crop count, with a stable key order for ties. */
+export function cropRanking(rows, fewest = false) {
+  return [...cropTotals(rows).groups].filter(([key, count]) => key && count > 0)
+    .map(([key, count]) => ({ key, char: charOf(key), count }))
+    .sort((a, b) => (fewest ? a.count - b.count : b.count - a.count) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+}
 /** The grapheme a form's tile counts it under: the one its crop names, or, where the counts file none of the form there,
  *  the one they do. Counts are the last publication's, and a crop names its grapheme as the tables stand. */
 export const countedUnder = ({ keys, under }, label, named) => under.get(label)?.has(named) ? named : keys.get(label) ?? named
