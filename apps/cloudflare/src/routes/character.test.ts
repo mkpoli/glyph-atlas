@@ -9,7 +9,7 @@ import { currentPointer } from '../atlas3Answers';
 import { SHARDS, phasesOf, rangeCountQuery, rangeQuery, type GalleryQuery, type Phase, type Source } from '../atlas3Gallery';
 import { corpusFormsQuery, datingQuery } from '../atlas3Listing';
 import { cropSlotsQuery } from '../cropPanels';
-import { carriedFormsQuery, bookCellsQuery, bookCropsQuery, booksOfQuery, composedCountQuery, composedQuery, chronologyQueries, copyOf, familyMembers, graphemeIdsQuery, groupKeysQuery, membersQuery, productionsQuery, visualQuery, writeFamiliesQuery,
+import { carriedFormsQuery, bookCellsQuery, bookCropsQuery, booksOfQuery, composedCountQuery, composedQuery, composedYears, chronologyQueries, copyOf, familyMembers, graphemeIdsQuery, groupKeysQuery, membersQuery, productionsQuery, visualQuery, writeFamiliesQuery,
   wordSpellingsQuery, writtenVariants } from './character';
 import { publish } from './browse.fixture.test';
 import worker from '../index';
@@ -1154,6 +1154,55 @@ describe('the forms of a whole grapheme', () => {
       setSystemTime();
       db.exec(`DELETE FROM events WHERE revision=999; DELETE FROM submissions WHERE key='sub-cache-test';
         DELETE FROM site WHERE key='undos'; DELETE FROM imports WHERE stamp='words-cache-test'`);
+      edge.clear();
+    }
+  });
+
+  it('edge-caches and isolate-caches composedYears per publication and falls back on malformed edge payloads', async () => {
+    let reads = 0;
+    const basePrepare = env.ATLAS.prepare.bind(env.ATLAS);
+    const wrapAtlas = () => ({
+      ...env.ATLAS,
+      prepare: (sql: string) => {
+        if (sql === composedQuery()) reads++;
+        return basePrepare(sql);
+      },
+    }) as unknown as D1Database;
+    const cachedEnv = { ...env, ATLAS: wrapAtlas(), CATALOGUE_LAG: '60' } as Env;
+    const coldIsolateEnv = { ...env, ATLAS: wrapAtlas(), CATALOGUE_LAG: '60' } as Env;
+    const freshEnv = { ...cachedEnv, CATALOGUE_LAG: '0' } as Env;
+
+    try {
+      const first = await composedYears(cachedEnv, '6:0');
+      expect(first.get(1)).toBe(1653);
+      expect(reads).toBe(1);
+
+      // Warm isolate hit makes 0 D1 reads even when the edge cache is cleared.
+      const savedEdge = new Map(edge);
+      edge.clear();
+      expect((await composedYears(cachedEnv, '6:0')).get(1)).toBe(1653);
+      expect(reads).toBe(1);
+      for (const [k, v] of savedEdge) edge.set(k, v);
+
+      // Cold isolate hits the edge cache with 0 D1 reads.
+      expect((await composedYears(coldIsolateEnv, '6:0')).get(1)).toBe(1653);
+      expect(reads).toBe(1);
+
+      // Malformed edge payloads (null or non-finite numbers) fall back to D1 without throwing.
+      edge.set('https://glyphatlas.org/_composed_years/6%3Abad', new Response('[[1,1e400]]'));
+      expect((await composedYears(coldIsolateEnv, '6:bad')).get(1)).toBe(1653);
+      expect(reads).toBe(2);
+
+      // New publication invalidates both caches and reads updated years.
+      db.exec(`UPDATE book_dates SET start=1660, end=1660 WHERE book=1 AND axis='composed'`);
+      expect((await composedYears(cachedEnv, '6:1')).get(1)).toBe(1660);
+      expect(reads).toBe(3);
+
+      // CATALOGUE_LAG=0 bypasses the warmed isolate cache on the same D1 binding.
+      expect((await composedYears(freshEnv, '6:1')).get(1)).toBe(1660);
+      expect(reads).toBe(4);
+    } finally {
+      db.exec(`UPDATE book_dates SET start=1653, end=1653 WHERE book=1 AND axis='composed'`);
       edge.clear();
     }
   });
