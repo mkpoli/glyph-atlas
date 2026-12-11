@@ -7198,25 +7198,26 @@ class Lookup:
                 "submit_roadmap_iiif",
                 "Preview and submit a standalone work OR a new edition under an existing curated book on the "
                 "glyphatlas.org Roadmap from any IIIF manifest, library page (NIJL Kokusho, NDL, NAJDA "
-                "digital.archives.go.jp, Internet Archive, Gallica, Kyoto RMDA, etc.), QQ group file link "
-                "(*.ftn.qq.com), Matrix mxc:// file, file.mkpo.li link, or direct PDF URL with the requester's "
-                "credit_name. Never blocks on copyright (maintainers handle licensing); pass title for QQ/Matrix "
-                "files. IMPORTANT: (1) Submit ONCE per work/edition — NEVER call this once per volume when given "
+                "digital.archives.go.jp, Staatsbibliothek zu Berlin, Bayerische Staatsbibliothek, Internet Archive, "
+                "Gallica, Kyoto RMDA, etc.), QQ group file link (*.ftn.qq.com), Matrix mxc:// file, or direct PDF URL "
+                "with the requester's credit_name. Never blocks on copyright (maintainers handle licensing); pass title "
+                "for QQ/Matrix files. IMPORTANT: (1) Submit ONCE per work/edition — NEVER call this once per volume when given "
                 "multiple volume URLs for the same work (pass the first volume or parent /file/ URL in `url` and "
                 "list all other volume URLs in `extra_urls`); (2) To add a new edition/witness under an EXISTING "
                 "curated Roadmap book (e.g. adding a Ming edition to 改併五音集韻 or a rubbing to 皇甫誕碑), check "
                 "site_state(site='glyphatlas', kind='roadmap', query=...) first, then pass the EXACT existing "
-                "work `title`, its matching `stage`, and a non-empty `edition` description — the Roadmap merges "
-                "it directly as a new edition row under that book; (3) Only use feedback/issue=true when asked to "
-                "rename, merge, move, or remove existing curated entries.",
-                {"url": {"type": "string", "description": "https:// IIIF manifest, library page, QQ group file (*.ftn.qq.com), file.mkpo.li, direct PDF URL, or mxc:// URI from this room"},
+                "work `title`, its matching `stage`, a non-empty `edition` description (NEVER include GitHub issue "
+                "numbers like #2187), and the holding institution name in `holder` (NEVER a URL or domain); (3) Only "
+                "use feedback/issue=true when asked to rename, merge, move, or remove existing curated entries.",
+                {"url": {"type": "string", "description": "https:// IIIF manifest, library page, QQ group file (*.ftn.qq.com), direct PDF URL, or mxc:// URI from this room (NEVER file.mkpo.li)"},
                  "extra_urls": {"type": "array", "items": {"type": "string"},
                                 "description": "optional remaining volume URLs when a single work/edition spans multiple NDL/NAJDA/IIIF volumes (all combined into ONE Roadmap entry)"},
                  "credit_name": {"type": "string", "description": "display name of the chat member who originally suggested or shared this document (preserve exact capitalization; do not credit someone who only pinged the bot)"},
                  "stage": {"type": "string", "enum": list(ROADMAP_STAGES),
                            "description": "roadmap category (default: dictionaries; must match the existing work's stage when adding an edition under an existing book)"},
                  "title": {"type": "string", "description": "book title override (REQUIRED to match the exact existing curated work title when attaching a new edition under an existing book)"},
-                 "edition": {"type": "string", "description": "edition/witness label (e.g. '明萬曆刊本（內閣文庫藏）', '北宋拓本'); REQUIRED when adding an edition under an existing curated work so it attaches as a new edition row"},
+                 "edition": {"type": "string", "description": "edition/witness label (e.g. '明萬曆四十三年（1615）鹿角山房藏版刻本（二冊，PPN334366863X）'); REQUIRED when adding an edition under an existing curated work; NEVER include GitHub issue numbers like #2187"},
+                 "holder": {"type": "string", "description": "holding institution name (e.g. 'Staatsbibliothek zu Berlin', '早稲田大学図書館', '国立公文書館（内閣文庫）'); ALWAYS fill when known and NEVER pass a URL or domain name"},
                  "note": {"type": "string", "description": "optional short note about the edition or chat context"}},
                 ["url"],
             ))
@@ -7733,6 +7734,7 @@ class Lookup:
                 stage=text("stage", limit=32, required=False) or "dictionaries",
                 title=text("title", limit=300, required=False),
                 edition=text("edition", limit=300, required=False),
+                holder=text("holder", limit=200, required=False),
                 note=text("note", limit=500, required=False),
             )
         if self.github is None:
@@ -7753,7 +7755,7 @@ class Lookup:
 
     def _submit_roadmap_iiif(self, url: str, *, extra_urls: list[str] | None = None,
                              credit_name: str = "", stage: str = "dictionaries",
-                             title: str = "", edition: str = "", note: str = "") -> dict[str, Any]:
+                             title: str = "", edition: str = "", holder: str = "", note: str = "") -> dict[str, Any]:
         if not (self.allow_roadmap_submit and self.roadmap_endpoint and self.roadmap_token):
             raise ValueError("roadmap submission is not configured for this turn")
         if not url.startswith(("https://", "mxc://")):
@@ -7765,6 +7767,12 @@ class Lookup:
                     "file.mkpo.li is a temporary upload dropbox, not a public Roadmap source URL; "
                     "record the Reference ID in a GitHub issue or comment instead"
                 )
+        cleaned_holder = holder.strip()
+        if cleaned_holder and re.match(r"^(?:https?://|mxc://|www\.|[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/|$))", cleaned_holder, re.I):
+            raise ValueError("holder must be an institution name, not a URL or domain")
+        cleaned_edition = edition.strip()
+        if cleaned_edition and re.search(r"#\d+\b", cleaned_edition):
+            raise ValueError("edition must not include GitHub issue numbers like #2187")
         if url.startswith("mxc://") and (not self.here or not self.store.room_has_media(self.here, url, msgtype="m.file")):
             raise ValueError(f"file {url} was not posted in this room")
         if stage not in ROADMAP_STAGES:
@@ -7782,8 +7790,10 @@ class Lookup:
             payload["credit_name"] = self.store.canonical_name(credit_name)
         if title:
             payload["title"] = title
-        if edition:
-            payload["edition"] = edition
+        if cleaned_edition:
+            payload["edition"] = cleaned_edition
+        if cleaned_holder:
+            payload["holder"] = cleaned_holder
         extra = [u for u in (extra_urls or []) if u != url]
         combined_note = note.strip()
         if extra:

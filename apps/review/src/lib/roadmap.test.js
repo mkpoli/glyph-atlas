@@ -917,5 +917,23 @@ describe('roadmap stats', () => {
     expect(taigu.editions).toHaveLength(1)
     expect(taigu.editions[0].holder).toBe('早稲田大学図書館')
     expect(taigu.editions[0].href).toContain('WUL-ho04_02056')
+
+    const zihui = dicts.find(w => w.title === '字彙')
+    const sbb = zihui.editions.find(e => e.holder === 'Staatsbibliothek zu Berlin')
+    expect(sbb).toMatchObject({
+      href: 'https://digital.staatsbibliothek-berlin.de/werkansicht?PPN=PPN334366863X',
+      iiif: 'https://content.staatsbibliothek-berlin.de/dc/334366863X/manifest',
+      credit: '玄晖allen',
+      status: 'planned',
+    })
+
+    const daquan = dicts.find(w => w.title === '重校古本五音類聚四聲切韻直音海篇大全')
+    const bsb = daquan.editions.find(e => e.holder === 'Bayerische Staatsbibliothek')
+    expect(bsb).toMatchObject({
+      href: 'https://ostasien.digitale-sammlungen.de/view/bsb00067064?locale=zh_TW&page=1',
+      iiif: 'https://api.digitale-sammlungen.de/iiif/presentation/v2/bsb00067064/manifest',
+      credit: '玄晖allen',
+      status: 'planned',
+    })
   })
 })
