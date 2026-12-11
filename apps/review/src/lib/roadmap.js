@@ -194,7 +194,8 @@ export const STAGES = [
     { title: '海篇羣玉', desc: '明崇禎間（1639–1641）題黃道周編纂之《遵古本正韻石齋海篇》主體部分（二十卷，全題《新刻洪武元韻勘正切字海篇群玉》），與《海篇玉鑑》相近而刪簡歌訣與反切。', sources: ['#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [] },
     { title: '重校古本五音類聚四聲切韻直音海篇大全', desc: '明萬曆三十年（1602）刊，託名金韓孝彥重校；據明版《五音篇海》編纂，字書本編並記反切與直音，雜法多收書道筆法與字體圖式。', sources: ['#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [
       { edition: '明刊本（現存七冊，有缺卷）', holder: NAJ, href: naj(1070302), iiif: 'https://www.digital.archives.go.jp/api/iiif/4051197/manifest.json', credit: '千千结', sources: ['#2126 (千千结)', '#2136 (千千结)'], status: 'planned' }] },
-    { title: '刻太古遺蹤海篇集韻大全', desc: '明萬曆十七年（1589）刊，題鄒德溥彙集、夏從仁補遺（三十一卷）；採門類分部而不分上下欄，部首內再分〈經史切韻意義〉與〈諸書難字切義〉，多附反切。', sources: ['#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [] },
+    { title: '刻太古遺蹤海篇集韻大全', desc: '明萬曆十七年（1589）刊，題鄒德溥彙集、夏從仁補遺（三十一卷）；採門類分部而不分上下欄，部首內再分〈經史切韻意義〉與〈諸書難字切義〉，多附反切。', sources: ['#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [
+      { edition: '明萬曆十七年（1589）書林陳孫安刊本（六冊，ホ04 02056）', holder: WUL, href: commons('WUL-ho04 02056 刻太古遺踪海篇集韻大全 1.pdf'), credit: '玄晖allen', sources: ['#2187 (玄晖allen)', '#2191 (千千结)'], status: 'planned' }] },
     { title: '玉堂釐正字義韻律海篇心鏡', desc: '明萬曆三十一年（1603）刊，卷首題朱之蕃序；本編承《大板海篇心鏡》，雜法以楷、大篆、摹印三體《秦漢篆千文》為主，上欄增設〈字母切韻法〉等目。', sources: ['#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [
       { edition: '明刊本（NCL-01042）', holder: NCL, href: commons('NCL-01042 玉堂釐正字義韻律海篇心鏡.pdf'), status: 'planned' }] },
     { title: '翰林筆削字義韻律鰲頭海篇心鏡', desc: '明萬曆十年（1582）序刊，題蕭良有編纂、余應奎校訂，為心鏡系海篇之早期代表；改字母分部為天文、地理等門類分部，採上下二欄，上欄附韻書與經書難字。', sources: ['#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [
@@ -772,6 +773,14 @@ function catalogueUrlFromIiif(raw) {
  * deduplicating against static `STAGES` editions by `source_key` or normalized URL,
  * and hydrating static contributor handles with live account profiles when linked.
  */
+const URL_OR_DOMAIN_RE = /^(?:https?:\/\/|mxc:\/\/|www\.|[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/|$))/i
+
+function isUrlLikeHolder(value) {
+  if (!value || typeof value !== 'string') return false
+  const trimmed = value.trim()
+  return URL_OR_DOMAIN_RE.test(trimmed) || /https?:\/\//i.test(trimmed)
+}
+
 function isTemporaryUploadHost(value) {
   if (!value || typeof value !== 'string') return false
   const trimmed = value.trim()
@@ -871,7 +880,7 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
     const catalogueHref = item.source_url || (iiif ? catalogueUrlFromIiif(iiif) : item.manifest_url) || undefined
     const newEdition = {
       edition: item.edition || 'IIIF',
-      holder: item.holder || '',
+      holder: isUrlLikeHolder(item.holder) ? '' : (item.holder || ''),
       href: catalogueHref,
       iiif,
       source: item.source_key || undefined,

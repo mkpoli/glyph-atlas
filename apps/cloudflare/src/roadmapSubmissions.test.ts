@@ -288,8 +288,26 @@ describe('roadmap IIIF submissions API', () => {
     const pdfUrl = 'https://upload.wikimedia.org/wikipedia/commons/a/ab/%E5%90%8C%E6%96%87%E5%82%99%E6%94%B7.pdf';
     const pdfPreview = await previewRoadmapSubmission(env, pdfUrl, forbiddenFetch);
     expect(pdfPreview.title).toBe('同文備攷');
+    expect(pdfPreview.holder).toBeNull();
     expect(pdfPreview.duplicate).toBeNull();
     expect(fetchCalls).toBe(0);
+
+    await expect(createRoadmapSubmission(env, null, {
+      url: pdfUrl,
+      title: '刻太古遺蹤海篇集韻大全',
+      holder: 'https://commons.wikimedia.org/wiki/File:WUL-ho04_02056.pdf',
+    }, forbiddenFetch)).rejects.toMatchObject({ status: 400 });
+
+    await expect(createRoadmapSubmission(env, null, {
+      url: pdfUrl,
+      title: '刻太古遺蹤海篇集韻大全',
+      holder: 'commons.wikimedia.org',
+    }, forbiddenFetch)).rejects.toMatchObject({ status: 400 });
+
+    await expect(createRoadmapSubmission(env, null, {
+      url: 'https://file.mkpo.li/2586aae0-5215-40dd-97e2-9c5a9d43b4cd',
+      title: '龍龕手鏡',
+    }, forbiddenFetch)).rejects.toMatchObject({ status: 400 });
   });
 
   it('resolves NAJDA /img/, /api/iiif/, and multi-volume /file/ pages with total page counts', async () => {
