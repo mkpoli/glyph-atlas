@@ -44,6 +44,18 @@ copies:
     heads: [1.2, 1.35, 1.5, 1.65, 1.8, 1.95]
     rows: [0.72, 0.8, 0.88, 0.96, 1.04, 1.12]
     first: [1.55, 0.9]
+    volume_overrides:
+      "2":
+        printing: 清汲古閣鈔補本
+        title: 龍龕手鑑 卷二 清汲古閣鈔補本（中華再造善本影印）
+        production: handwritten
+        attribution: 中國國家圖書館藏《龍龕手鑑》宋刻本（卷二為清汲古閣鈔補，國家珍貴古籍名錄 00354），中華再造善本影印（Wikimedia Commons ZHSY000072）
+        dating:
+          - literal: 清汲古閣鈔補
+            start: 1644
+            end: 1911
+            kind: copying
+            evidence: 國家珍貴古籍名錄（第00354號）著錄中國國家圖書館藏宋刻本《龍龕手鑑》卷二為清汲古閣鈔補
   - id: goryeo
     title: 龍龕手鏡 卷一・三・四 高麗本（京城帝國大學法文學部影印，1929）
     printing: 高麗本

@@ -367,3 +367,9 @@ documents:
       - source: scan
         url: https://iiif.dl.itc.u-tokyo.ac.jp/iiif/2/erilibsc%2FL000035%2FL000035_06.tif/2004,954,214,2332/full/0/default.jpg
         note: Typeset letterforms in this line of the scan, read 2026-09-27.
+  longkan-song:2:  # 龍龕手鑑卷二（清汲古閣鈔補本，中國國家圖書館藏）
+    production: handwritten
+    evidence:
+      - source: holding_library
+        url: https://www.nlc.cn/migrated/pcab.nlc.cn/gjml/gjzggj/201412/P020141217510201045887.pdf#page=30
+        note: 國家珍貴古籍名錄（第00354號）著錄中國國家圖書館藏宋刻本《龍龕手鑑》卷二為清汲古閣鈔補。
