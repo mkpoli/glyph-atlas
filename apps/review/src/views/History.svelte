@@ -10,6 +10,15 @@
   import ScriptLine from '../components/ScriptLine.svelte'
   import { t, withText, formatDateTime, localize } from '../lib/i18n.svelte.js'
   import { groupRuns } from '../lib/historyGroups.js'
+  import {
+    actionLabel,
+    claimDetail,
+    decodeGraphemeKey,
+    formDecisionLabel,
+    isInternalId,
+    itemGlyph,
+    predicateLabel,
+  } from '../lib/historyClaims.js'
   import { holdsLegacyReviewer, sessionStarted } from '../lib/session.svelte.js'
   let { inspect } = $props()
   let items = $state([]), loading = $state(true), loadingMore = $state(false), error = $state('')
@@ -29,19 +38,18 @@
   const KINDS = ['reviews', 'written_forms', 'form_decisions', 'claims', 'rulings', 'documents']
   const DOC_STATUSES = new Set(['planned', 'underway', 'published'])
   const docStatus = status => (DOC_STATUSES.has(status) ? t(`roadmap.status.${status}`) : status)
-  // Keep long ASCII/prefixed identifiers (e.g. `fm:...`, `U+5317`) out of the 20px glyph-label column.
-  const isGlyphLabel = text => Boolean(text) && !/^[A-Za-z0-9_+:-]+$/.test(text) && [...text].length <= 4
-  const shortRef = text => (text && text.length > 18 ? `${text.slice(0, 14)}…` : text)
   const groupSummary = group => {
     if (kindFilter === 'documents') {
       return { plain: group.items.map(entry => entry.title).filter(Boolean).slice(0, 8).join(' · ') }
     }
-    const glyphs = group.items.map(entry => {
-      const raw = entry.character ?? entry.label
-      return isGlyphLabel(raw) ? raw : null
-    }).filter(Boolean).slice(0, 40)
+    const glyphs = group.items.map(entry => itemGlyph(entry)).filter(Boolean).slice(0, 40)
     if (glyphs.length) return { glyphs }
-    return { plain: group.items.map(entry => entry.predicate ?? entry.decision ?? entry.action ?? shortRef(entry.label)).filter(Boolean).slice(0, 12).join(' · ') }
+    const kinds = [...new Set(group.items.map(entry =>
+      predicateLabel(entry.predicate, t)
+      ?? formDecisionLabel(entry.decision, t)
+      ?? actionLabel(entry.action, t)
+    ).filter(Boolean))].slice(0, 6)
+    return { plain: kinds.join(' · ') }
   }
   const readKind = () => {
     const raw = page.url.searchParams.get('kind')
@@ -192,13 +200,15 @@
                   <span class="history-year">{item.page}</span>
                 </a>
               {:else if item.kind === 'claim'}
-                {@const glyph = isGlyphLabel(item.label) ? item.label : null}
+                {@const glyph = itemGlyph(item)}
+                {@const pred = predicateLabel(item.predicate, t)}
+                {@const detail = claimDetail(item, t)}
                 {#if item.target}
-                  <button class="history-row" onclick={() => inspect(item.target)} aria-label={t('history.row.inspect', { label: glyph ?? item.target })}>
+                  <button class="history-row" onclick={() => inspect(item.target)} aria-label={t('history.row.inspect', { label: glyph ?? detail?.text ?? pred ?? '' })}>
                     <span class="history-time">{when(item.at)}</span>
                     {@render reviewer(item)}
                     <span class="history-label">{@render label(glyph)}</span>
-                    <span class="history-decision">{item.predicate}{#if !glyph && item.label} · <code class="history-ref" title={item.label}>{shortRef(item.label)}</code>{/if}{#if item.value} · {item.value}{/if}</span>
+                    <span class="history-decision">{pred}{#if detail} · {#if detail.from && detail.to}<ScriptText text={detail.from} /> → <ScriptText text={detail.to} />{:else if detail.asScript}<ScriptText text={detail.text} />{:else}{detail.text}{/if}{/if}</span>
                     {#if item.scope}<span class="history-year">{item.scope}</span>{/if}
                   </button>
                 {:else}
@@ -206,42 +216,47 @@
                     <span class="history-time">{when(item.at)}</span>
                     {@render reviewer(item)}
                     <span class="history-label">{@render label(glyph)}</span>
-                    <span class="history-decision">{item.predicate}{#if !glyph && item.label} · <code class="history-ref" title={item.label}>{shortRef(item.label)}</code>{/if}{#if item.value} · {item.value}{:else if item.subject} · <code class="history-ref" title={item.subject}>{shortRef(item.subject)}</code>{/if}</span>
+                    <span class="history-decision">{pred}{#if detail} · {#if detail.from && detail.to}<ScriptText text={detail.from} /> → <ScriptText text={detail.to} />{:else if detail.asScript}<ScriptText text={detail.text} />{:else}{detail.text}{/if}{/if}</span>
                   </div>
                 {/if}
               {:else if item.kind === 'form_decision'}
-                {@const glyph = isGlyphLabel(item.label) ? item.label : null}
+                {@const glyph = itemGlyph(item)}
+                {@const decision = formDecisionLabel(item.decision, t)}
+                {@const formText = item.form && !isInternalId(item.form) ? decodeGraphemeKey(item.form) : null}
                 <a class="history-row manual" href={item.form ? localize(`/form/${encodeURIComponent(item.form)}`) : localize(`/forms/${encodeURIComponent(item.family ?? '')}`)}>
                   <span class="history-time">{when(item.at)}</span>
                   {@render reviewer(item)}
                   <span class="history-label">{@render label(glyph)}</span>
-                  <span class="history-decision">{item.decision}{#if !glyph && item.label} · <code class="history-ref" title={item.label}>{shortRef(item.label)}</code>{/if}{#if item.note} · {item.note}{/if}</span>
-                  {#if item.form}<span class="history-year">{shortRef(item.form)}</span>{/if}
+                  <span class="history-decision">{decision}{#if formText} · <ScriptText text={formText} />{/if}{#if item.issue && hasIssueTitle(item.issue)} · {t(`issue.${item.issue}.title`)}{/if}{#if item.note} · {item.note}{/if}</span>
                 </a>
               {:else if item.kind === 'ruling'}
-                {@const glyph = isGlyphLabel(item.label) ? item.label : null}
+                {@const glyph = itemGlyph(item)}
+                {@const act = actionLabel(item.action, t)}
+                {@const pred = predicateLabel(item.predicate, t)}
+                {@const detail = claimDetail(item, t)}
                 {#if item.target}
-                  <button class="history-row" onclick={() => inspect(item.target)} aria-label={t('history.row.inspect', { label: glyph ?? item.target })}>
+                  <button class="history-row" onclick={() => inspect(item.target)} aria-label={t('history.row.inspect', { label: glyph ?? detail?.text ?? act ?? '' })}>
                     <span class="history-time">{when(item.at)}</span>
                     {@render reviewer(item)}
                     <span class="history-label">{@render label(glyph)}</span>
-                    <span class="history-decision">{item.action}{#if item.predicate} · {item.predicate}{/if}{#if !glyph && item.label} · <code class="history-ref" title={item.label}>{shortRef(item.label)}</code>{/if}{#if item.reason} · {item.reason}{/if}</span>
+                    <span class="history-decision">{act}{#if pred} · {pred}{/if}{#if detail} · {#if detail.from && detail.to}<ScriptText text={detail.from} /> → <ScriptText text={detail.to} />{:else if detail.asScript}<ScriptText text={detail.text} />{:else}{detail.text}{/if}{/if}{#if item.reason} · {item.reason}{/if}</span>
                   </button>
                 {:else}
                   <div class="history-row passed">
                     <span class="history-time">{when(item.at)}</span>
                     {@render reviewer(item)}
                     <span class="history-label">{@render label(glyph)}</span>
-                    <span class="history-decision">{item.action}{#if item.predicate} · {item.predicate}{/if}{#if !glyph && item.label} · <code class="history-ref" title={item.label}>{shortRef(item.label)}</code>{/if}{#if item.reason} · {item.reason}{/if}</span>
+                    <span class="history-decision">{act}{#if pred} · {pred}{/if}{#if detail} · {#if detail.from && detail.to}<ScriptText text={detail.from} /> → <ScriptText text={detail.to} />{:else if detail.asScript}<ScriptText text={detail.text} />{:else}{detail.text}{/if}{/if}{#if item.reason} · {item.reason}{/if}</span>
                   </div>
                 {/if}
               {:else if item.kind === 'written_form'}
-                {@const glyph = isGlyphLabel(item.label) ? item.label : null}
-                <button class="history-row" onclick={() => inspect(item.target)} aria-label={t('history.row.inspect', { label: glyph ?? item.target })}>
+                {@const glyph = itemGlyph(item)}
+                {@const formText = item.form && !isInternalId(item.form) ? decodeGraphemeKey(item.form) : null}
+                <button class="history-row" onclick={() => inspect(item.target)} aria-label={t('history.row.inspect', { label: glyph ?? formText ?? '' })}>
                   <span class="history-time">{when(item.at)}</span>
                   {@render reviewer(item)}
                   <span class="history-label">{@render label(glyph)}</span>
-                  <span class="history-decision">{t('ranking.kind.written_forms')}{#if item.form} · <code class="history-ref" title={item.form}>{shortRef(item.form)}</code>{/if}</span>
+                  <span class="history-decision">{t('ranking.kind.written_forms')}{#if formText} · <ScriptText text={formText} />{/if}</span>
                 </button>
               {:else if item.kind === 'document'}
                 <a class="history-row manual" href={item.source_key ? localize(`/books/${encodeURIComponent(item.source_key)}`) : localize('/roadmap')}>
@@ -364,7 +379,6 @@
   .history-by-user .history-actor { flex: 0 0 auto; }
   .history-by-user .history-name { display: none; }
   .history-label { flex: 0 0 40px; font-size: 20px; text-align: center; }
-  .history-ref { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; color: var(--muted); }
   .history-decision { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .history-group-head { font-weight: 500; }
   .history-group-count { flex: 0 0 auto; color: var(--ink); }
