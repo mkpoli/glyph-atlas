@@ -36,7 +36,7 @@ const BL = 'British Library'
 const BNF = 'Bibliothèque nationale de France'
 const IOM = 'Institute of Oriental Manuscripts, Russian Academy of Sciences'
 
-/** @typedef {{ edition: string, holder: string, href?: string, book?: string, source?: string, credit?: string, creditImage?: string | null, creditUser?: string | null, pageCount?: number | null, volumes?: string, totalVolumes?: number, brief?: string, sources?: string[], status: 'published' | 'underway' | 'planned' }} Edition */
+/** @typedef {{ edition: string, holder: string, href?: string, iiif?: string, aliases?: string[], book?: string, source?: string, credit?: string, creditImage?: string | null, creditUser?: string | null, pageCount?: number | null, volumes?: string, totalVolumes?: number, brief?: string, sources?: string[], status: 'published' | 'underway' | 'planned' }} Edition */
 /** @typedef {{ title: string, by?: string, lang?: string, volumes?: string, desc?: string, sources?: string[], credit?: string, creditImage?: string | null, creditUser?: string | null, editions: Edition[] }} Work */
 
 /** @type {{ key: string, defaultCredit?: string, works: Work[] }[]} */
@@ -114,7 +114,7 @@ export const STAGES = [
       { edition: '篇目次第（室町写本，十一冊，請求番号 特094-0001）', holder: NAJ, href: commons('NAJDA-特094-0001 篇目次第1.pdf'), aliases: Array.from({ length: 10 }, (_, i) => commons(`NAJDA-特094-0001 篇目次第${i + 2}.pdf`)), credit: '玄晖allen', brief: '《倭玉篇》系統重要室町写本（Wikimedia Commons PDF 1–11冊完備）。', status: 'planned' },
       { edition: '米沢文庫本 和玉篇（室町末期〜江戸初期写本，2巻1冊，98丁，米沢善本180）', holder: '市立米沢図書館', href: 'https://www.library.yonezawa.yamagata.jp/dg/AA180.html', credit: '玄晖allen', brief: '室町末期から江戸初期の写本（「米沢蔵書」印）。字音を右傍、和訓を下に片仮名で並記する。', sources: ['#1999 (玄晖allen)'], status: 'planned' },
       { edition: '慶長古活字版 和玉篇（三巻三冊，WA7-13）', holder: NDL, href: ndl(2543703), aliases: [ndl(2543704), ndl(2543705)], brief: '慶長年間刊古活字版。巻一（pid/2543703，73コマ）・巻二（pid/2543704，72コマ）・巻三（pid/2543705，105コマ）の三冊完備。', status: 'planned' },
-      { edition: '慶長十五年（1610）刊本（三巻三冊，請求番号 特115-0013）', holder: NAJ, href: commons('NAJDA-特115-0013 倭玉篇1.pdf'), aliases: [commons('NAJDA-特115-0013 倭玉篇2.pdf'), commons('NAJDA-特115-0013 倭玉篇3.pdf'), 'https://www.digital.archives.go.jp/api/iiif/1271653/manifest.json'], credit: '玄晖allen', brief: '内閣文庫蔵三冊完備（Wikimedia Commons PDF 1–3冊；国立公文書館 IIIF 1271653）。', status: 'planned' },
+      { edition: '慶長十五年（1610）刊本（三巻三冊，請求番号 特115-0013）', holder: NAJ, href: commons('NAJDA-特115-0013 倭玉篇1.pdf'), iiif: 'https://www.digital.archives.go.jp/api/iiif/1271653/manifest.json', aliases: [commons('NAJDA-特115-0013 倭玉篇2.pdf'), commons('NAJDA-特115-0013 倭玉篇3.pdf')], credit: '玄晖allen', brief: '内閣文庫蔵三冊完備（Wikimedia Commons PDF 1–3冊；国立公文書館 IIIF 1271653）。', status: 'planned' },
       { edition: '慶長十八年（1613）刊本（三巻）', holder: '西尾市岩瀬文庫', href: 'https://kokusho.nijl.ac.jp/biblio/100067284/', brief: '慶長十八年整版本。国書データベース公開（252コマ，DOI 10.20730/100067284）。', status: 'planned' },
       { edition: '寛永七年（1630）杉田良庵玄与刊本（京都刊，小泉吉永旧蔵）', holder: '国文学研究資料館', href: 'https://kokusho.nijl.ac.jp/biblio/100276421/', brief: '寛永期京都整版本。国書データベース公開（134コマ，DOI 10.20730/100276421）。', status: 'planned' },
       { edition: '江戸前期刊本 倭玉篇（三巻，WB1-5）', holder: NDL, href: ndl(2532372), brief: '江戸前期整版本（245コマ）。', status: 'planned' },
@@ -123,7 +123,7 @@ export const STAGES = [
       { edition: '安永九年（1780）浪速書林刊本（會玉篇大全）', holder: '高知県立高知城歴史博物館', href: 'https://kokusho.nijl.ac.jp/biblio/100064614/', brief: '浪速書林合刻安永九年版。国書データベース公開（DOI 10.20730/100064614）。', status: 'planned' },
       { edition: '天保五年（1834）刊本', holder: '筑波大学附属図書館', href: 'https://kokusho.nijl.ac.jp/biblio/100334604/', brief: '天保五年版。国書データベース公開（DOI 10.20730/100334604）。', status: 'planned' }] },
     { title: '日本大玉篇', by: '石川鴻斎', lang: 'ja', volumes: '3巻（上・中・下）', desc: '明治二十四年（1891）石川鴻斎編・博文館刊の漢和字典（『増訂篆文詳註 日本大玉篇』）。篆文・字音・詳註を併録し近代初期の漢字字体を伝える。', credit: '玄晖allen', editions: [
-      { edition: '明治二十四年（1891）銅版 篆文詳註日本大玉篇（請求番号 199-0391，全3冊）', holder: NAJ, href: 'https://www.digital.archives.go.jp/api/iiif/4984644/manifest.json', aliases: ['https://www.digital.archives.go.jp/api/iiif/4984645/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/4984646/manifest.json'], credit: '玄晖allen', brief: '内閣文庫蔵全三冊完備（国立公文書館 IIIF 4984644–4984646）。', sources: ['#1963 (玄晖allen)'], status: 'planned' },
+      { edition: '明治二十四年（1891）銅版 篆文詳註日本大玉篇（請求番号 199-0391，全3冊）', holder: NAJ, href: 'https://www.digital.archives.go.jp/item/4984644', iiif: 'https://www.digital.archives.go.jp/api/iiif/4984644/manifest.json', aliases: ['https://www.digital.archives.go.jp/api/iiif/4984645/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/4984646/manifest.json'], credit: '玄晖allen', brief: '内閣文庫蔵全三冊完備（国立公文書館 IIIF 4984644–4984646）。', sources: ['#1963 (玄晖allen)'], status: 'planned' },
       { edition: '早稲田大学図書館蔵本（ホ04 01805，全3冊）', holder: WUL, href: commons('WUL-ho04 01805 日本大玉篇 1.pdf'), brief: 'Wikimedia Commons転載の早稲田大学図書館蔵全三冊本。', status: 'planned' }] },
     { title: '改正増補新撰字林玉篇', by: '橋爪貫一', lang: 'ja', desc: '明治期に橋爪貫一が編纂した字林・玉篇系の漢和字典。', sources: ['#2004 (千千结)'], credit: '千千结', editions: [
       { edition: '明治間刊本', holder: NAJ, credit: '千千结', brief: '内閣文庫蔵明治間刊本（PDF掃描已上傳，待入庫）。', sources: ['#2004 (千千结)'], status: 'planned' }] },
@@ -171,7 +171,7 @@ export const STAGES = [
       { edition: '明成化間金臺大隆福寺集貲刊本（故善012377-012381）', holder: NPM, credit: '玄晖allen', status: 'underway' },
       { edition: '明萬曆刊本', holder: NAJ, href: naj(1071824), credit: '玄晖allen', brief: '內閣文庫藏明萬曆間刊本（國立公文書館 file/1071824）。', sources: ['#2022 (玄晖allen)'], status: 'planned' }] },
     { title: '古今字韻全書集韻', by: '韓道昭', volumes: '15卷', desc: '金韓道昭《改併五音集韻》之明刻別題本，分15卷，依三十六字母編次韻目小韻。', sources: ['#2091 (Syzygy, 千千结)'], credit: 'Syzygy', editions: [
-      { edition: '明刊本（十五卷十冊，紅葉山文庫舊藏，請求番號 経044-0015）', holder: NAJ, href: naj(1071826), aliases: ['https://www.digital.archives.go.jp/api/iiif/2318507/manifest.json'], credit: 'Syzygy', brief: '內閣文庫藏紅葉山文庫舊藏十五卷十冊本（國立公文書館 file/1071826）。', sources: ['#2091 (Syzygy, 千千结)'], status: 'planned' }] },
+      { edition: '明刊本（十五卷十冊，紅葉山文庫舊藏，請求番號 経044-0015）', holder: NAJ, href: naj(1071826), iiif: 'https://www.digital.archives.go.jp/api/iiif/2318507/manifest.json', credit: 'Syzygy', brief: '內閣文庫藏紅葉山文庫舊藏十五卷十冊本（國立公文書館 file/1071826）。', sources: ['#2091 (Syzygy, 千千结)'], status: 'planned' }] },
     { title: '古今韻會舉要', by: '黃公紹編、熊忠舉要', volumes: '30卷', desc: '元大德元年（1297）熊忠刪節黃公紹《古今韻會》而成，分107韻，以字母韻攝系統反映宋末元初語音。', credit: '千千结', editions: [
       { edition: '元刊本', holder: NAJ, href: naj(3003216), brief: '內閣文庫藏元刊本，可與國圖元刻本、臺圖明覆元刊本三本對校版式與字頭。', sources: ['#1846 (玄晖allen, Syzygy)'], status: 'planned' },
       { edition: '元刻本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY000537 古今韻會舉要 三十二冊 宋黃公紹輯 元熊忠舉要 元刻本.pdf'), source: 'yunhui-zhsy', totalVolumes: 30, brief: '現存元刻本疑為後印本，字頭多於明覆元刊本；目前已切29卷，尚缺卷三十及全卷補齊。', sources: ['#1846 (Syzygy)'], status: 'underway' },
@@ -190,21 +190,21 @@ export const STAGES = [
       { edition: '十二卷首三卷；附新集背篇列部之字一卷（六冊）', holder: '浙江圖書館', href: commons('ZJLib-6264eb860aa54158f3941167-1 重校全補海篇直音十二卷首三卷；附新集背篇列部之字一卷 第1冊.pdf'), status: 'planned' }] },
     { title: '翰林重攷字義韻律大版海篇', volumes: '20卷（首1卷）', desc: '明萬曆間建陽書林刊行之大型海篇系字書，兼收字義與韻律。', credit: '千千结', editions: [
       { edition: '明萬曆二十四年（1596）書林葉天熹刊本（二十卷首一卷，八冊）', holder: HYL, href: commons('Harvard drs 15865148 翰林重攷字義韻律大版海篇心鏡 v.1.pdf'), status: 'planned' },
-      { edition: '明刊本（file/1072000）', holder: NAJ, href: naj(1072000), credit: '千千结', brief: '內閣文庫藏明刊本（國立公文書館 file/1072000）。', sources: ['#2126 (千千结)', '#2136 (千千结)'], status: 'planned' },
-      { edition: '明刊本（file/1071134）', holder: NAJ, href: naj(1071134), aliases: ['https://www.digital.archives.go.jp/api/iiif/4457274/manifest.json'], credit: '千千结', brief: '內閣文庫藏明刊本（八冊，國立公文書館 file/1071134）。', sources: ['#2126 (千千结)', '#2136 (千千结)'], status: 'planned' }] },
+      { edition: '明刊本（経049-0010，明萬曆葉會廷刊）', holder: NAJ, href: naj(1072000), credit: '千千结', brief: '內閣文庫藏明萬曆葉會廷刊本（二十卷八冊，請求番号 経049-0010，國立公文書館 file/1072000）。', sources: ['#2126 (千千结)', '#2136 (千千结)'], status: 'planned' },
+      { edition: '明刊本（file/1071134）', holder: NAJ, href: naj(1071134), iiif: 'https://www.digital.archives.go.jp/api/iiif/4457274/manifest.json', credit: '千千结', brief: '內閣文庫藏明刊本（八冊，國立公文書館 file/1071134）。', sources: ['#2126 (千千结)', '#2136 (千千结)'], status: 'planned' }] },
     { title: '海篇羣玉', desc: '明代海篇系字書之一，具體存世版本待核。', credit: '千千结', editions: [] },
     { title: '重校古本五音類聚四聲切韻直音海篇大全', desc: '明代坊刻海篇大全系統字書，兼收切韻與直音。', credit: '千千结', editions: [
-      { edition: '明刊本（有缺卷）', holder: NAJ, href: naj(1070302), aliases: ['https://www.digital.archives.go.jp/api/iiif/4051197/manifest.json'], credit: '千千结', brief: '內閣文庫藏明刊本（現存七冊，有缺卷，國立公文書館 file/1070302）。', sources: ['#2126 (千千结)', '#2136 (千千结)'], status: 'planned' }] },
+      { edition: '明刊本（有缺卷）', holder: NAJ, href: naj(1070302), iiif: 'https://www.digital.archives.go.jp/api/iiif/4051197/manifest.json', credit: '千千结', brief: '內閣文庫藏明刊本（現存七冊，有缺卷，國立公文書館 file/1070302）。', sources: ['#2126 (千千结)', '#2136 (千千结)'], status: 'planned' }] },
     { title: '刻太古遺蹤海篇集韻大全', desc: '明代坊刻海篇集韻大全系統字書，具體底本待核。', credit: '千千结', editions: [] },
     { title: '玉堂釐正字義韻律海篇心鏡', desc: '明代坊刻海篇心鏡系統字書，收錄俗字與正韻直音。', credit: '千千结', editions: [
       { edition: '明刊本（NCL-01042）', holder: NCL, href: commons('NCL-01042 玉堂釐正字義韻律海篇心鏡.pdf'), status: 'planned' }] },
     { title: '翰林筆削字義韻律鰲頭海篇心鏡', desc: '明代坊刻海篇心鏡系統字書，上欄附鰲頭增釋，具體底本待核。', credit: '千千结', editions: [] },
     { title: '鼎鍥木天考正鼇頭海篇栖鵠', desc: '明代坊刻鼇頭海篇系統字書。', credit: '千千结', editions: [
-      { edition: '明刊本', holder: NAJ, href: naj(1070068), aliases: ['https://www.digital.archives.go.jp/api/iiif/4051436/manifest.json'], credit: '千千结', brief: '內閣文庫藏明刊本（五冊，國立公文書館 file/1070068）。', sources: ['#2126 (千千结)', '#2136 (千千结)'], status: 'planned' }] },
+      { edition: '明刊本', holder: NAJ, href: naj(1070068), iiif: 'https://www.digital.archives.go.jp/api/iiif/4051436/manifest.json', credit: '千千结', brief: '內閣文庫藏明刊本（五冊，國立公文書館 file/1070068）。', sources: ['#2126 (千千结)', '#2136 (千千结)'], status: 'planned' }] },
     { title: '鼎刻台閣攷正遵古韻律海篇大成', desc: '明代坊刻海篇大成系統字書。', credit: '千千结', editions: [
-      { edition: '明刊本', holder: NAJ, href: 'https://www.digital.archives.go.jp/item/4031490', aliases: ['https://www.digital.archives.go.jp/api/iiif/4031490/manifest.json'], credit: '千千结', brief: '內閣文庫藏明刊本（十一冊，請求番号 278-0207）。', sources: ['#2126 (千千结)', '#2136 (千千结)'], status: 'planned' }] },
+      { edition: '明刊本', holder: NAJ, href: 'https://www.digital.archives.go.jp/item/4031490', iiif: 'https://www.digital.archives.go.jp/api/iiif/4031490/manifest.json', credit: '千千结', brief: '內閣文庫藏明刊本（十一冊，請求番号 278-0207）。', sources: ['#2126 (千千结)', '#2136 (千千结)'], status: 'planned' }] },
     { title: '新鍥閣老台山葉先生訂釋龍頭切韻海篇心鏡', desc: '明代坊刻題葉向高訂釋之海篇心鏡系統字書。', credit: '千千结', editions: [
-      { edition: '明刊本', holder: NAJ, href: 'https://www.digital.archives.go.jp/item/4051610', aliases: ['https://www.digital.archives.go.jp/api/iiif/4051610/manifest.json'], credit: '千千结', brief: '內閣文庫藏明刊本（十冊，請求番号 278-0187）。', sources: ['#2126 (千千结)', '#2136 (千千结)'], status: 'planned' }] },
+      { edition: '明刊本', holder: NAJ, href: 'https://www.digital.archives.go.jp/item/4051610', iiif: 'https://www.digital.archives.go.jp/api/iiif/4051610/manifest.json', credit: '千千结', brief: '內閣文庫藏明刊本（十冊，請求番号 278-0187）。', sources: ['#2126 (千千结)', '#2136 (千千结)'], status: 'planned' }] },
     { title: '篇海類編', by: '題宋濂撰', volumes: '20卷', desc: '明代坊刻分類編排之《篇海》系統字書，託名宋濂撰、屠隆訂正。', credit: '千千结', editions: [
       { edition: '明刻本（十二冊）', holder: NLC, href: commons('NLC892-411999032211-163685 篇海類編 第1冊.pdf'), status: 'planned' },
       { edition: '明刊本（內閣文庫藏）', holder: NAJ, href: naj(1070069), credit: '玄晖allen', brief: '內閣文庫藏本（國立公文書館 file/1070069）。', sources: ['#2024 (玄晖allen)'], status: 'planned' }] },
@@ -737,6 +737,32 @@ function hydrateAccount(target, accounts) {
   if (!target.creditUser && acc.user) target.creditUser = acc.user
 }
 
+function isIiifManifestUrl(raw) {
+  if (!raw || typeof raw !== 'string') return false
+  return /\/manifest(?:\.json)?(?:[?#]|$)|\/api\/iiif\//i.test(raw)
+}
+
+function catalogueUrlFromIiif(raw) {
+  if (!raw || typeof raw !== 'string') return null
+  try {
+    const u = new URL(raw)
+    const host = u.hostname.toLowerCase().replace(/^www\./, '')
+    if (host === 'digital.archives.go.jp') {
+      const m = u.pathname.match(/\/api\/iiif\/(\d+)/)
+      if (m) return `https://www.digital.archives.go.jp/item/${m[1]}`
+    }
+    if (host === 'dl.ndl.go.jp') {
+      const m = u.pathname.match(/\/api\/iiif\/(\d+)/)
+      if (m) return `https://dl.ndl.go.jp/pid/${m[1]}`
+    }
+    if (host === 'kokusho.nijl.ac.jp') {
+      const m = u.pathname.match(/\/biblio\/(\d+)\/manifest/)
+      if (m) return `https://kokusho.nijl.ac.jp/biblio/${m[1]}/1`
+    }
+  } catch { /* fall through */ }
+  return null
+}
+
 /**
  * Merge live `/api/roadmap/submissions` rows into their matching stage tables,
  * deduplicating against static `STAGES` editions by `source_key` or normalized URL,
@@ -774,6 +800,8 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
         if (edition.source) bySource.set(edition.source, edition)
         const norm = normalizeUrl(edition.href)
         if (norm) byUrl.set(norm, edition)
+        const normIiif = normalizeUrl(edition.iiif)
+        if (normIiif) byUrl.set(normIiif, edition)
         for (const alias of edition.aliases ?? []) {
           const normAlias = normalizeUrl(alias)
           if (normAlias) byUrl.set(normAlias, edition)
@@ -799,6 +827,7 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
       || null
 
     if (matched) {
+      if (!matched.iiif && isIiifManifestUrl(item.manifest_url)) matched.iiif = item.manifest_url
       if (!matched.credit && creditName) matched.credit = creditName
       if (!matched.creditImage && creditImage && (!matched.credit || matched.credit === creditName)) {
         matched.creditImage = creditImage
@@ -812,10 +841,13 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
     const stage = byStage.get(item.stage) ?? byStage.get('dictionaries')
     if (!stage) continue
 
+    const iiif = isIiifManifestUrl(item.manifest_url) ? item.manifest_url : undefined
+    const catalogueHref = item.source_url || (iiif ? catalogueUrlFromIiif(iiif) : item.manifest_url) || undefined
     const newEdition = {
       edition: item.edition || 'IIIF',
       holder: item.holder || '',
-      href: item.source_url || item.manifest_url || undefined,
+      href: catalogueHref,
+      iiif,
       source: item.source_key || undefined,
       credit: creditName || undefined,
       creditImage,
