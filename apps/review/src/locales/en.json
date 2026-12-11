@@ -625,6 +625,7 @@
   "explore.works.find": "Find a work…",
   "explore.works.label": "Work",
   "explore.works.next": "Next volume",
+  "explore.works.nextUnfinished": "Next unfinished volume",
   "explore.works.none": "No work matches.",
   "explore.works.order": "Order",
   "explore.works.order.count": "Crops",

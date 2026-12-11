@@ -608,6 +608,7 @@
   "explore.works.find": "資料を検索…",
   "explore.works.label": "資料",
   "explore.works.next": "次の巻",
+  "explore.works.nextUnfinished": "次の未完了巻",
   "explore.works.none": "該当する資料がありません。",
   "explore.works.order": "順序",
   "explore.works.order.count": "切り出し数",

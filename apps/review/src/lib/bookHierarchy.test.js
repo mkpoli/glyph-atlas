@@ -11,6 +11,7 @@ import {
   groupBookHierarchy,
   groupGenreHierarchy,
   neighbourVolumes,
+  nextUnfinishedVolume,
   parseBookEntry,
   roadmapWorkAnchor,
   splitMidParens,
@@ -263,5 +264,23 @@ describe('bookHierarchy', () => {
     expect(neighbourVolumes(genres, 'zzt:3').next).toBeNull()
     expect(neighbourVolumes(genres, 'other')).toEqual({ prev: null, next: null })
     expect(neighbourVolumes(genres, '')).toEqual({ prev: null, next: null })
+  })
+
+  it('finds the next unfinished volume within the same edition, skipping finished ones', () => {
+    const genres = groupGenreHierarchy([
+      { id: 'zzt:1', title: '正字通子集（白鹿書院刊本）', count: 100, checked: 40, pending: 60 },
+      { id: 'zzt:2', title: '正字通丑集（白鹿書院刊本）', count: 117, checked: 117, pending: 0 },
+      { id: 'zzt:3', title: '正字通寅集（白鹿書院刊本）', count: 90, checked: 10, pending: 80 },
+      { id: 'zzt:4', title: '正字通卯集（白鹿書院刊本）', count: 50, checked: 50, pending: 0 },
+      { id: 'zzt-alt:1', title: '正字通子集（清畏堂刊本）', count: 80, checked: 0, pending: 80 },
+    ])
+    // Regression case: 子集 → 寅集 when 丑集 is finished.
+    expect(nextUnfinishedVolume(genres, 'zzt:1')?.id).toBe('zzt:3')
+    // From 丑集, next unfinished is 寅集.
+    expect(nextUnfinishedVolume(genres, 'zzt:2')?.id).toBe('zzt:3')
+    // From 寅集, 卯集 is finished and another edition (清畏堂刊本) must not be crossed into.
+    expect(nextUnfinishedVolume(genres, 'zzt:3')).toBeNull()
+    expect(nextUnfinishedVolume(genres, 'zzt:4')).toBeNull()
+    expect(nextUnfinishedVolume(genres, '')).toBeNull()
   })
 })

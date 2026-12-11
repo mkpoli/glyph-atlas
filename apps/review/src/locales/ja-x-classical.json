@@ -608,6 +608,7 @@
   "explore.works.find": "典籍ヲ索ム…",
   "explore.works.label": "典籍",
   "explore.works.next": "次卷",
+  "explore.works.nextUnfinished": "次未了卷",
   "explore.works.none": "合フ典籍無之",
   "explore.works.order": "順",
   "explore.works.order.count": "截片數",

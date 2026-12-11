@@ -434,6 +434,27 @@ export function neighbourVolumes(genres, value) {
   return { prev: null, next: null }
 }
 
+/** The next unfinished volume after `value` within the same edition (`left > 0`), or `null`. */
+export function nextUnfinishedVolume(genres, value) {
+  if (value) {
+    for (const genre of genres) {
+      for (const book of genre.books) {
+        for (const ver of book.versions) {
+          const at = ver.volumes.findIndex(vol => vol.id === value)
+          if (at >= 0) {
+            for (let i = at + 1; i < ver.volumes.length; i++) {
+              const item = ver.volumes[i].item
+              if (workProgress(item).left > 0) return item
+            }
+            return null
+          }
+        }
+      }
+    }
+  }
+  return null
+}
+
 /** Resolve a readable label for a book-level or edition-level filter `value`, or `null`. */
 export function findWorkLabel(genres, value) {
   if (!value) return null

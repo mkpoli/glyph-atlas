@@ -611,6 +611,7 @@
   "explore.works.find": "查找文献…",
   "explore.works.label": "文献",
   "explore.works.next": "下一卷",
+  "explore.works.nextUnfinished": "下一未完成卷",
   "explore.works.none": "没有匹配的文献。",
   "explore.works.order": "顺序",
   "explore.works.order.count": "裁切数",

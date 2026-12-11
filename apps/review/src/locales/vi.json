@@ -606,6 +606,7 @@
   "explore.works.find": "Tìm tác phẩm…",
   "explore.works.label": "Tác phẩm",
   "explore.works.next": "Quyển tiếp",
+  "explore.works.nextUnfinished": "Quyển tiếp chưa xong",
   "explore.works.none": "Không có tác phẩm nào khớp.",
   "explore.works.order": "Thứ tự",
   "explore.works.order.count": "Số vùng cắt",
