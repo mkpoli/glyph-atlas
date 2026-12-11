@@ -11,7 +11,7 @@ import { STYLE_GROUPS, STYLE_NAMES, characterCounts, claimsAt, composedBooks, cu
 import { listingItems } from '../atlas3Listing';
 import { cardList, characterIds, characterObject, type CharacterObject } from '../atlas3Reference';
 import { currentPointer } from '../atlas3Answers';
-import { catalogueKey, catalogueStamps, catalogueVersion, claimsKey, publicationKey } from '../atlas3Stamps';
+import { catalogueStamps, catalogueVersion, characterKey, claimsKey, publicationKey } from '../atlas3Stamps';
 import { siteValue } from './browse';
 import { answerDue } from '../atlas3Media';
 import { Problem } from '../busy';
@@ -392,7 +392,7 @@ const GRAPHEME_FORMS_SHAPE = 1;
 export async function graphemeForms(env: Env, ctx: ExecutionContext, url: URL, value: string, tools: CharacterTools) {
   const named = await characterCard(env, value, tools, ctx), top = named.data.grapheme?.char ?? named.data.char;
   const card = top === named.data.char ? named : await characterCard(env, cp(top), tools, ctx), head = card.data.char;
-  const stamps = await catalogueStamps(env), version = catalogueKey(stamps);
+  const stamps = await catalogueStamps(env), version = characterKey(stamps);
   let due = 0;
   const known = await edge(ctx, new Request(`${url.origin}/layers/grapheme-forms?c=${encodeURIComponent(head)}&v=${GRAPHEME_FORMS_SHAPE}`), async () => {
     const members: Json[] = (card.detail.grapheme?.members ?? [{ char: head, code_point: cp(head) }]).filter((m: Json) => !compatibility(m.char)).slice(0, FORMS_MEMBERS);
@@ -740,7 +740,7 @@ export function composedCountQuery(source: Source, kind: 0 | 1, books: number[])
 export async function decades(env: Env, ctx: ExecutionContext, url: URL, tools: CharacterTools) {
   const q = url.searchParams, card = await characterCard(env, q.get('code_point') || '', tools, ctx), { data } = card;
   const axis = q.get('axis') === 'composed' ? 'composed' : 'witness', grapheme = q.get('scope') === 'grapheme';
-  const version = axis === 'composed' ? await axisVersion(env) : `${(await currentPointer(env)).pub}:${await catalogueVersion(env)}`;
+  const version = axis === 'composed' ? await axisVersion(env) : `${(await currentPointer(env)).pub}:${characterKey(await catalogueStamps(env))}`;
   const key = new Request(`${url.origin}/layers/decades?v=${encodeURIComponent(version)}&c=${encodeURIComponent(data.code_point)}&s=${grapheme}&a=${axis}`);
   return edge(ctx, key, async () => {
     const g = await galleryOf(env, card, grapheme ? 'grapheme' : 'character');
@@ -1082,13 +1082,13 @@ export async function cards(env: Env, list: 'graphemes' | 'ligatures', q: URLSea
  *  are `/layers/occurrences`, which pages them. */
 export async function characterPage(env: Env, ctx: ExecutionContext, url: URL, value: string, tools: CharacterTools) {
   const card = await characterCard(env, value, tools, ctx), { detail } = card;
-  const stamps = await catalogueStamps(env), version = catalogueKey(stamps), claimed = claimsKept(env, claimsKey(stamps));
+  const stamps = await catalogueStamps(env), version = characterKey(stamps), pubVersion = publicationKey(stamps), claimed = claimsKept(env, claimsKey(stamps));
   // Counts are the publication's and the reviews since: a card built after its generation moved and before
   // its pointer did is the last one's.
   const counted = `${(await currentPointer(env)).pub}:${version}`;
   const includeDerived = url.searchParams.get('derived') !== '0';
   const [variants, words, usage] = await Promise.all([variantsOf(env, ctx, url.origin, card, counted, claimed, includeDerived),
-    wordsOf(env, ctx, url.origin, detail.char, version), familyUsage(env, ctx, url.origin, card, counted, claimed)]);
+    wordsOf(env, ctx, url.origin, detail.char, pubVersion), familyUsage(env, ctx, url.origin, card, counted, claimed)]);
   // A card with no `members` keeps none: an empty list would read as a family with no forms.
   const listed = detail.grapheme?.members;
   const members = listed && usage ? listed.map((member: Json) => ({ ...member, ...(usage.forms[member.char] ?? {}) })) : listed;

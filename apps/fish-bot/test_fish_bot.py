@@ -8558,3 +8558,48 @@ def test_submit_roadmap_iiif_rejects_file_mkpo_li_dropbox_urls(tmp_path, monkeyp
     })
     assert "error" in res and "temporary upload dropbox" in res["error"]
     assert called == []
+
+
+def test_submit_roadmap_iiif_forwards_holder_and_rejects_url_holder_or_issue_edition(tmp_path, monkeypatch):
+    posted = []
+
+    def fake_post(endpoint, path, token, payload):
+        posted.append((path, payload))
+        if path.endswith("/preview"):
+            return 200, {"title": "字彙", "duplicate": None}
+        return 201, {"item": {"id": "sub-1", **payload}}
+
+    monkeypatch.setattr(fish_bot, "_roadmap_post", fake_post)
+    lookup = fish_bot.Lookup(
+        FakeWeb(), FakeGitHub(), fish_bot.Store(tmp_path / "rm_holder.sqlite3"), owner="mkpoli",
+        roadmap_endpoint="https://glyphatlas.org", roadmap_token="bot-secret",
+    )
+    lookup.allow_roadmap_submit = True
+
+    bad_url_holder = lookup.run("submit_roadmap_iiif", {
+        "url": "https://content.staatsbibliothek-berlin.de/dc/334366863X/manifest",
+        "title": "字彙",
+        "edition": "明萬曆四十三年（1615）刻本",
+        "holder": "https://commons.wikimedia.org/wiki/File:Example.pdf",
+    })
+    assert "error" in bad_url_holder and "institution name" in bad_url_holder["error"]
+
+    bad_issue_ed = lookup.run("submit_roadmap_iiif", {
+        "url": "https://content.staatsbibliothek-berlin.de/dc/334366863X/manifest",
+        "title": "字彙",
+        "edition": "明刊本 (#2187)",
+        "holder": "Staatsbibliothek zu Berlin",
+    })
+    assert "error" in bad_issue_ed and "issue numbers" in bad_issue_ed["error"]
+    assert posted == []
+
+    ok = lookup.run("submit_roadmap_iiif", {
+        "url": "https://content.staatsbibliothek-berlin.de/dc/334366863X/manifest",
+        "title": "字彙",
+        "edition": "明萬曆四十三年（1615）鹿角山房藏版刻本",
+        "holder": "Staatsbibliothek zu Berlin",
+        "credit_name": "玄晖allen",
+    })
+    assert ok["ok"] is True
+    assert posted[-1][1]["holder"] == "Staatsbibliothek zu Berlin"
+    assert posted[-1][1]["edition"] == "明萬曆四十三年（1615）鹿角山房藏版刻本"

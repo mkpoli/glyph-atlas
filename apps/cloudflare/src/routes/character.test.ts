@@ -1096,4 +1096,65 @@ describe('the forms of a whole grapheme', () => {
     expect(await familyMembers(overlapEnv, G.時, { scope: 'c:1:1:0:0:0', now: t0 + 62_000 })).toHaveLength(2);
     expect(overlapCalls).toBe(2);
   });
+
+  it('keeps character edge caches across submission/undo bumps and wordsOf across events', async () => {
+    let carriedReads = 0, wordReads = 0;
+    const basePrepare = env.ATLAS.prepare.bind(env.ATLAS);
+    const countedEnv = {
+      ...env,
+      CATALOGUE_LAG: '0',
+      ATLAS: {
+        ...env.ATLAS,
+        prepare: (sql: string) => {
+          if (sql === carriedFormsQuery()) carriedReads++;
+          if (sql === wordSpellingsQuery()) wordReads++;
+          return basePrepare(sql);
+        },
+      } as unknown as D1Database,
+    } as Env;
+    const hit = async (path: string) => {
+      const r = await worker.fetch(new Request(`https://glyphatlas.org${path}`), countedEnv, ctx);
+      expect(r.status).toBe(200);
+      return r.json();
+    };
+    try {
+      setSystemTime(Date.now() + 10_000_000);
+      await hit('/layers/characters/U%2B6642');
+      await hit('/layers/graphemes/U%2B6642/forms');
+      await hit('/layers/decades?code_point=U%2B6642&scope=grapheme&axis=witness');
+      const initialCarried = carriedReads, initialWords = wordReads, initialEdge = edge.size;
+      expect(initialCarried).toBeGreaterThan(0);
+      expect(initialWords).toBe(1);
+
+      // Pure submission + undo bumps (no event/ledger/decision) keep all character edge caches warm.
+      db.exec(`INSERT INTO submissions(key,actor,at,request,response) VALUES('sub-cache-test',1,1,'{}','{}');
+        INSERT INTO site(key,value) VALUES('undos','99') ON CONFLICT(key) DO UPDATE SET value='99'`);
+      await hit('/layers/characters/U%2B6642');
+      await hit('/layers/graphemes/U%2B6642/forms');
+      await hit('/layers/decades?code_point=U%2B6642&scope=grapheme&axis=witness');
+      expect(carriedReads).toBe(initialCarried);
+      expect(wordReads).toBe(initialWords);
+      expect(edge.size).toBe(initialEdge);
+
+      // A review event busts variants, family, grapheme-forms/carried, and witness decades, while wordsOf stays cached.
+      db.exec(`INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind) VALUES(1,999,0,5,1,(SELECT id FROM submissions WHERE key='sub-cache-test'),1,0)`);
+      const beforeEventEdge = edge.size;
+      await hit('/layers/characters/U%2B6642');
+      await hit('/layers/graphemes/U%2B6642/forms');
+      await hit('/layers/decades?code_point=U%2B6642&scope=grapheme&axis=witness');
+      expect(carriedReads).toBe(initialCarried + 2);
+      expect(wordReads).toBe(initialWords);
+      expect(edge.size).toBe(beforeEventEdge + 4);
+
+      // An import bumps publicationKey and refreshes wordsOf.
+      db.exec(`INSERT INTO imports(stamp,at) VALUES('words-cache-test',1)`);
+      await hit('/layers/characters/U%2B6642');
+      expect(wordReads).toBe(initialWords + 1);
+    } finally {
+      setSystemTime();
+      db.exec(`DELETE FROM events WHERE revision=999; DELETE FROM submissions WHERE key='sub-cache-test';
+        DELETE FROM site WHERE key='undos'; DELETE FROM imports WHERE stamp='words-cache-test'`);
+      edge.clear();
+    }
+  });
 });

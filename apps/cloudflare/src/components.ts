@@ -1,3 +1,5 @@
+import { isSeal } from './category';
+
 // Characters found by their components: 水骨, 氵骨 and 氵冖月 each find 滑. The component lists are R2
 // objects (`atlas3Reference.componentMatches`), from the index src/glyph_atlas/han_components.py builds,
 // which answers the same query for the local review app in the same order.
@@ -10,10 +12,12 @@ export const COMPONENT_PARTS = 8;
 
 // Ideographs, radicals and strokes. NFKC reads a Kangxi Radicals character as its ideograph (⽔ is 水).
 const PART = /^[\p{Script=Han}\u{323B0}-\u{3347F}㇀-㇯]$/u;
+// Small seal characters are described by small seal components (data/vocab/seal-ids.tsv).
+const isPart = (c: string) => PART.test(c) || isSeal(c);
 
 export function componentTerm(term: string): Map<string, number> | null {
   const chars = [...term.normalize('NFKC').replace(/\s+/g, '')];
-  if (chars.length < 2 || chars.length > COMPONENT_PARTS || !chars.every(c => PART.test(c))) return null;
+  if (chars.length < 2 || chars.length > COMPONENT_PARTS || !chars.every(isPart)) return null;
   const wanted = new Map<string, number>();
   for (const c of chars) wanted.set(c, (wanted.get(c) ?? 0) + 1);
   return wanted;

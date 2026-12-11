@@ -808,6 +808,7 @@ describe('roadmap stats', () => {
         for (const ed of work.editions ?? []) {
           expect(ed.brief ?? '').not.toMatch(/群友|誤題|而非|不在此組|非內府本|待入庫|已上傳|上傳包|所傳掃描|国書データベース公開|Wikimedia Commons|国立公文書館 file\/|国立公文書館 IIIF|\d+コマ|藏本與掃描待定/)
           expect(ed.href ?? '').not.toMatch(/\/api\/iiif\/.*manifest\.json|\.json$/i)
+          expect(ed.holder ?? '').not.toMatch(/^(?:https?:\/\/|mxc:\/\/|www\.|[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/|$))|https?:\/\//i)
         }
       }
     }
@@ -881,6 +882,57 @@ describe('roadmap stats', () => {
       href: 'https://www.loc.gov/item/2012402854/',
       iiif: 'https://www.loc.gov/item/2012402854/manifest.json',
       credit: '千千结',
+      status: 'planned',
+    })
+  })
+
+  test('strips URL/domain holders from live submissions and records #2187/#2191 WUL 刻太古遺蹤海篇集韻大全', () => {
+    const merged = mergeSubmissions(STAGES, [
+      {
+        id: 'sub-url-holder',
+        stage: 'dictionaries',
+        title: '測試字書',
+        edition: '明刊本',
+        holder: 'commons.wikimedia.org',
+        source_url: 'https://commons.wikimedia.org/wiki/File:Example.pdf',
+        manifest_url: 'https://commons.wikimedia.org/wiki/File:Example.pdf',
+        status: 'planned',
+      },
+      {
+        id: 'sub-taigu-dup',
+        stage: 'dictionaries',
+        title: '刻太古遺蹤海篇集韻大全',
+        edition: '明刊本',
+        holder: 'commons.wikimedia.org',
+        source_url: 'https://commons.wikimedia.org/wiki/File:WUL-ho04_02056_%E5%88%BB%E5%A4%AA%E5%8F%A4%E9%81%BA%E8%B8%AA%E6%B5%B7%E7%AF%87%E9%9B%86%E9%9F%BB%E5%A4%A7%E5%85%A8_1.pdf',
+        manifest_url: 'https://commons.wikimedia.org/wiki/File:WUL-ho04_02056_%E5%88%BB%E5%A4%AA%E5%8F%A4%E9%81%BA%E8%B8%AA%E6%B5%B7%E7%AF%87%E9%9B%86%E9%9F%BB%E5%A4%A7%E5%85%A8_1.pdf',
+        status: 'planned',
+      },
+    ])
+    const dicts = merged.find(s => s.key === 'dictionaries').works
+    const testWork = dicts.find(w => w.title === '測試字書')
+    expect(testWork.editions[0].holder).toBe('')
+
+    const taigu = dicts.find(w => w.title === '刻太古遺蹤海篇集韻大全')
+    expect(taigu.editions).toHaveLength(1)
+    expect(taigu.editions[0].holder).toBe('早稲田大学図書館')
+    expect(taigu.editions[0].href).toContain('WUL-ho04_02056')
+
+    const zihui = dicts.find(w => w.title === '字彙')
+    const sbb = zihui.editions.find(e => e.holder === 'Staatsbibliothek zu Berlin')
+    expect(sbb).toMatchObject({
+      href: 'https://digital.staatsbibliothek-berlin.de/werkansicht?PPN=PPN334366863X',
+      iiif: 'https://content.staatsbibliothek-berlin.de/dc/334366863X/manifest',
+      credit: '玄晖allen',
+      status: 'planned',
+    })
+
+    const daquan = dicts.find(w => w.title === '重校古本五音類聚四聲切韻直音海篇大全')
+    const bsb = daquan.editions.find(e => e.holder === 'Bayerische Staatsbibliothek')
+    expect(bsb).toMatchObject({
+      href: 'https://ostasien.digitale-sammlungen.de/view/bsb00067064?locale=zh_TW&page=1',
+      iiif: 'https://api.digitale-sammlungen.de/iiif/presentation/v2/bsb00067064/manifest',
+      credit: '玄晖allen',
       status: 'planned',
     })
   })

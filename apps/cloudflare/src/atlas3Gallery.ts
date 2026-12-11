@@ -1,8 +1,8 @@
 // Character galleries on the new storage layout: counts from the publication's answers plus the
 // reviews since, and pages of crops read from index ranges in the order they show.
 import { cropOf, publicId } from './atlas3';
-import { answer, currentPointer } from './atlas3Answers';
-import { claimsStampVersion } from './atlas3Stamps';
+import { answer, currentPointer, deltasVersion } from './atlas3Answers';
+import { catalogueKey, catalogueStamps, claimsStampVersion } from './atlas3Stamps';
 import { keyHeads } from './ledger';
 
 type Json = any;
@@ -30,27 +30,89 @@ export const tallyQuery = (by: 'char' | 'family' = 'char') => `WITH RECURSIVE g(
   ON t.gen=g.n AND ${by === 'char' ? 't.char=c.value' : 't.char=-1 AND t.family=c.value'}
   GROUP BY c.value,t.kind,t.style,t.state,t.quiz,t.decade`;
 type TallyRow = { k: number; kind: number; style: number; state: number; quiz: number; decade: number; n: number };
+type TallyEntry = { rows: TallyRow[]; seq: number };
+type TallyBucket = { scope: string; map: Map<number, TallyEntry>; seq: number; until: number };
+const TALLY_CACHE_MAX = 8192;
+let tallySeq = 0;
+// Keep only settled per-key tally deltas in isolate memory per `(env.ATLAS, by, pub, through_gen, deltasVersion)`
+// for at most `CATALOGUE_LAG` seconds when `CATALOGUE_LAG > 0` (never cross-request in-flight promises).
+const tallyHeld = new WeakMap<D1Database, { char?: TallyBucket; family?: TallyBucket }>();
+export type CountsOptions = { scope?: string; now?: number };
+async function tallyFor(env: Env, by: 'char' | 'family', pub: string, through_gen: number, wanted: number[], options?: CountsOptions): Promise<TallyRow[]> {
+  const now = options?.now ?? Date.now();
+  const lag = Number(env.CATALOGUE_LAG);
+  const keep = Number.isFinite(lag) && lag > 0;
+  const seq = keep ? ++tallySeq : 0;
+  let resolvedScope = options?.scope;
+  if (keep && !resolvedScope) {
+    try { resolvedScope = `${pub}|${through_gen}|${deltasVersion(catalogueKey(await catalogueStamps(env, now)))}`; }
+    catch { resolvedScope = undefined; }
+  }
+  const canCache = keep && Boolean(resolvedScope);
+  const holder = canCache ? tallyHeld.get(env.ATLAS) : undefined;
+  const bucket = holder?.[by];
+  const valid = bucket && bucket.scope === resolvedScope && bucket.until > now ? bucket : undefined;
+
+  // Serve from isolate memory only on a full hit: mixing cached rows with a newer D1 read on a
+  // partial miss could double-count a crop moved between two keys within the `CATALOGUE_LAG` window.
+  if (valid && wanted.every(k => valid.map.has(k))) {
+    const out: TallyRow[] = [];
+    for (const k of wanted) out.push(...valid.map.get(k)!.rows);
+    return out;
+  }
+
+  const fetched = (await env.ATLAS.prepare(tallyQuery(by)).bind(through_gen, JSON.stringify(wanted)).all<TallyRow>()).results;
+  if (canCache) {
+    const grouped = new Map<number, TallyRow[]>();
+    for (const k of wanted) grouped.set(k, []);
+    for (const row of fetched) grouped.get(row.k)?.push(row);
+
+    let store = tallyHeld.get(env.ATLAS);
+    if (!store) {
+      store = {};
+      tallyHeld.set(env.ATLAS, store);
+    }
+    const latest = store[by];
+    if (latest && latest.scope === resolvedScope && latest.until > now) {
+      if (seq >= latest.seq) {
+        for (const [k, rows] of grouped) {
+          if (seq > (latest.map.get(k)?.seq ?? 0) && (latest.map.has(k) || latest.map.size < TALLY_CACHE_MAX)) {
+            latest.map.set(k, { rows, seq });
+          }
+        }
+      }
+    } else if (seq > (latest?.seq ?? 0)) {
+      const map = new Map<number, TallyEntry>();
+      for (const [k, rows] of grouped) {
+        if (map.size >= TALLY_CACHE_MAX) break;
+        map.set(k, { rows, seq });
+      }
+      store[by] = { scope: resolvedScope!, map, seq, until: now + lag * 1000 };
+    }
+  }
+  return fetched;
+}
 // Each key's cells: its shard of the answers (`chars` or `families`) and its tally rows above the
 // pointer's generation.
-async function counts(env: Env, keys: number[], by: 'char' | 'family'): Promise<Map<number, Cell[]>> {
-  const { pub, through_gen } = await currentPointer(env);
+async function counts(env: Env, keys: number[], by: 'char' | 'family', options?: CountsOptions): Promise<Map<number, Cell[]>> {
+  const { pub, through_gen } = await currentPointer(env, options?.now);
   const wanted = [...new Set(keys)];
   if (!wanted.length) return new Map();
   const [read, tally] = await Promise.all([
     Promise.all([...new Set(wanted.map(key => key % SHARDS))].map(index => shard(env, pub, index))),
-    env.ATLAS.prepare(tallyQuery(by)).bind(through_gen, JSON.stringify(wanted)).all<TallyRow>(),
+    tallyFor(env, by, pub, through_gen, wanted, options),
   ]);
   const answers = Object.assign({}, ...read.map(s => by === 'char' ? s.chars : s.families)) as Record<string, Json[]>;
   const out = new Map<number, Cell[]>(wanted.map(key => [key, (answers[key] ?? []).map(cellOf)]));
-  for (const row of tally.results)
+  for (const row of tally)
     out.get(row.k)?.push({ kind: row.kind, style: known(row.style), state: known(row.state), quiz: known(row.quiz),
       decade: known(row.decade), visual_group: null, n: row.n, fresh: true });
   return out;
 }
 /** Each character's cells. */
-export const characterCounts = (env: Env, chars: number[]) => counts(env, chars, 'char');
+export const characterCounts = (env: Env, chars: number[], options?: CountsOptions) => counts(env, chars, 'char', options);
 /** The cells of the crops with no character filed under each family (`crops.family`). */
-export const filedCounts = (env: Env, families: number[]) => counts(env, families, 'family');
+export const filedCounts = (env: Env, families: number[], options?: CountsOptions) => counts(env, families, 'family', options);
 
 // A style group is a range of style codes, as the live `style_order` groups them: the build gave
 // cursive, running, unassessed, mixed and formal the codes 0 to 4, and a code added later (printed,

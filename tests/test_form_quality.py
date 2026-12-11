@@ -190,3 +190,187 @@ def test_clean_can_exclude_the_last_cluster(form_corpora, tmp_path, monkeypatch)
     assert result["units"] == result["clusters"] == result["families"] == 0
     assert result["excluded"] == 2
     assert np.load(tmp_path / "empty/current/embeddings.npy").shape == (0, 4)
+
+
+def test_character_report_with_replacement_reroutes_to_target_family(form_corpora, tmp_path, monkeypatch):
+    root, ids = form_corpora
+    decisions = tmp_path / "decisions.jsonl"
+    monkeypatch.setenv("ATLAS_FORM_DECISIONS", str(decisions))
+    rerouted_id, unnamed_id = ids["held"]
+    crop_id = ids["crop"]
+    unflagged_id = ids["unheld"]
+    events = [
+        {"id": "e1", "kind": "glyph", "at": "2026-12-09", "units": [rerouted_id],
+         "form": None, "issue": "character", "character": "な"},
+        {"id": "e2", "kind": "glyph", "at": "2026-12-09", "units": [unnamed_id],
+         "form": None, "issue": "character"},
+        {"id": "e3", "kind": "glyph", "at": "2026-12-09", "units": [crop_id],
+         "form": None, "issue": "crop"},
+    ]
+    decisions.write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in events))
+    forms._DECISIONS.invalidate()
+
+    admission = form_quality.Admission(root)
+    yielded = list(form_clusters.glyphs(root, admission=admission))
+    by_id = {g["id"]: g for g in yielded}
+
+    assert len(yielded) == len(by_id) == 2
+    assert set(by_id) == {rerouted_id, unflagged_id}
+    assert by_id[rerouted_id]["family"] == "U+306A"
+    assert by_id[rerouted_id]["info"]["char"] == "な"
+    assert by_id[unflagged_id]["family"] == "U+306F"
+    assert admission.excluded == {unnamed_id: "reported-character", crop_id: "reported-crop"}
+
+
+def test_character_report_reroute_handles_hentaigana_and_rejects_unclustered_targets(tmp_path, monkeypatch):
+    decisions = tmp_path / "decisions.jsonl"
+    monkeypatch.setenv("ATLAS_FORM_DECISIONS", str(decisions))
+    events = [
+        {"id": "e1", "kind": "glyph", "at": "2026-12-09", "units": ["u1"],
+         "form": None, "issue": "character", "character": "𛂁"},
+        {"id": "e2", "kind": "glyph", "at": "2026-12-09", "units": ["u2"],
+         "form": None, "issue": "character", "character": "？"},
+        {"id": "e3", "kind": "glyph", "at": "2026-12-09", "units": ["u3"],
+         "form": None, "issue": "character", "character": "   "},
+        {"id": "e4", "kind": "glyph", "at": "2026-12-09", "units": ["u4"],
+         "form": None, "issue": "crop"},
+    ]
+    decisions.write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in events))
+    forms._DECISIONS.invalidate()
+
+    admission = form_quality.Admission(tmp_path)
+    assert admission.reroute("u1")["code_point"] == "U+306A"
+    assert admission.reason(unit(id="u1")) is None
+    assert admission.reroute("u2") is None
+    assert admission.reason(unit(id="u2")) == "reported-character"
+    assert admission.reroute("u3") is None
+    assert admission.reason(unit(id="u3")) == "reported-character"
+    assert admission.reroute("u4") is None
+    assert admission.reason(unit(id="u4")) == "reported-crop"
+    assert admission.reason(unit(id="u5")) is None
+
+    admission.documents = {"d1": {"id": "d1", "production": "printed/type"}}
+    assert admission.reason(unit(id="u1")) == "movable-type"
+
+
+def test_clean_removes_rerouted_crop_from_its_original_family(form_corpora, tmp_path, monkeypatch):
+    root, ids = form_corpora
+    source, out = tmp_path / "source", tmp_path / "clean"
+    decisions = tmp_path / "decisions.jsonl"
+    monkeypatch.setenv("ATLAS_FORM_DECISIONS", str(decisions))
+    all_ids = [*ids["held"], ids["crop"]]
+    source_clustering(root, all_ids, source)
+    event = {"id": "e1", "kind": "glyph", "at": "2026-12-09", "units": [ids["held"][0]],
+             "form": None, "issue": "character", "character": "奈"}
+    decisions.write_text(json.dumps(event, ensure_ascii=False) + "\n")
+    forms._DECISIONS.invalidate()
+
+    result = form_clusters.clean(root, source, out)
+    assert result["units"] == 2 and result["excluded"] == 1
+    current = out / "current"
+    table = pq.read_table(current / "units.parquet").to_pydict()
+    assert table["id"] == all_ids[1:]
+    exclusions = [json.loads(line) for line in (current / "exclusions.jsonl").read_text().splitlines()]
+    assert exclusions == [{"id": ids["held"][0], "reason": "reassigned:U+5948"}]
+
+
+def test_form_assignment_after_reroute_preserves_target_family(form_corpora, tmp_path, monkeypatch):
+    root, ids = form_corpora
+    source, out = tmp_path / "source", tmp_path / "clean"
+    decisions = tmp_path / "decisions.jsonl"
+    monkeypatch.setenv("ATLAS_FORM_DECISIONS", str(decisions))
+    rerouted_id, described_id = ids["held"]
+    same_family_id = ids["crop"]
+    events = [
+        {"id": "e1", "kind": "glyph", "at": "2026-12-09", "units": [rerouted_id],
+         "form": None, "issue": "character", "character": "な"},
+        {"id": "e2", "kind": "glyph", "at": "2026-12-10", "units": [rerouted_id],
+         "family": "U+306A", "form": "𛂁"},
+        {"id": "e3", "kind": "glyph", "at": "2026-12-09", "units": [described_id],
+         "form": None, "issue": "character", "character": "候"},
+        {"id": "e4", "kind": "glyph", "at": "2026-12-10", "units": [described_id],
+         "family": "U+5019", "form": "⿰亻⿱十口"},
+        {"id": "e5", "kind": "glyph", "at": "2026-12-10", "units": [same_family_id],
+         "family": "U+306F", "form": "𛂞"},
+    ]
+    decisions.write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in events))
+    forms._DECISIONS.invalidate()
+
+    admission = form_quality.Admission(root)
+    assert admission.reroute(rerouted_id, "U+306F")["code_point"] == "U+306A"
+    assert admission.reroute(described_id, "U+306F")["code_point"] == "U+5019"
+    assert admission.reroute(same_family_id, "U+306F") is None
+
+    by_id = {g["id"]: g for g in form_clusters.glyphs(root, admission=admission)}
+    assert by_id[rerouted_id]["family"] == "U+306A"
+    assert by_id[described_id]["family"] == "U+5019"
+    assert by_id[same_family_id]["family"] == "U+306F"
+
+    source_clustering(root, [rerouted_id], source)
+    # Rewrite the source clustering's family to U+306A as a post-reroute run would produce.
+    table = pq.read_table(source / "units.parquet").to_pydict()
+    table["family"] = ["U+306A"]
+    pq.write_table(pa.table(table), source / "units.parquet")
+    clusters_data = json.loads((source / "clusters.json").read_text())
+    clusters_data["families"] = {"U+306A": clusters_data["families"].pop("U+306F")}
+    (source / "clusters.json").write_text(json.dumps(clusters_data))
+
+    result = form_clusters.clean(root, source, out)
+    assert result["units"] == 1 and result["excluded"] == 0
+
+
+def test_reroute_does_not_bypass_retained_bad_crop_review(tmp_path, monkeypatch):
+    decisions = tmp_path / "decisions.jsonl"
+    monkeypatch.setenv("ATLAS_FORM_DECISIONS", str(decisions))
+    event = {"id": "e1", "kind": "glyph", "at": "2026-12-09", "units": ["u1"],
+             "form": None, "issue": "character", "character": "な"}
+    decisions.write_text(json.dumps(event, ensure_ascii=False) + "\n")
+    forms._DECISIONS.invalidate()
+
+    row = unit(id="u1", unicode="U+306F")
+    reviews = tmp_path / "reviews.json"
+    reviews.write_text(json.dumps({
+        "kind": "atlas-character-reviews",
+        "reviews": [{
+            "current": True,
+            "reviewed": {"source_label": "は", "box": row["box"]},
+            "event": {
+                "target_id": "u1",
+                "actor_kind": "human",
+                "new": {"verdict": "wrong", "issue": "character", "character": "な", "kept_issue": "crop"},
+            },
+        }],
+    }))
+
+    admission = form_quality.Admission(tmp_path, reviews)
+    assert admission.reason(row) == "review-crop"
+
+
+def test_allograph_pack_includes_rerouted_crops(form_corpora, tmp_path, monkeypatch):
+    from glyph_atlas import allograph_pack
+
+    root, ids = form_corpora
+    source, out = tmp_path / "source", tmp_path / "packs"
+    decisions = tmp_path / "decisions.jsonl"
+    monkeypatch.setenv("ATLAS_FORM_DECISIONS", str(decisions))
+    rerouted_id = ids["held"][0]
+    event = {"id": "e1", "kind": "glyph", "at": "2026-12-09", "units": [rerouted_id],
+             "form": None, "issue": "character", "character": "な"}
+    decisions.write_text(json.dumps(event, ensure_ascii=False) + "\n")
+    forms._DECISIONS.invalidate()
+
+    source_clustering(root, [rerouted_id], source)
+    table = pq.read_table(source / "units.parquet").to_pydict()
+    table["family"] = ["U+306A"]
+    pq.write_table(pa.table(table), source / "units.parquet")
+    clusters_data = json.loads((source / "clusters.json").read_text())
+    clusters_data["families"] = {"U+306A": {
+        **clusters_data["families"].pop("U+306F"),
+        "clusters": [{"id": "c1", "label": "Cluster 1", "count": 1, "coherence": 0.9, "representatives": [rerouted_id]}],
+    }}
+    (source / "clusters.json").write_text(json.dumps(clusters_data))
+
+    stats = allograph_pack.write(root, source, "U+306A", out)
+    assert stats["crops"] == 1
+    assert stats["relabelled"] == 0
+    assert stats["with_pixels"] == 1

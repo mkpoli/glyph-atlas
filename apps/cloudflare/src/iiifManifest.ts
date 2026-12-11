@@ -142,6 +142,52 @@ export function resolveKnownManifestUrl(raw: string): { manifestUrl: string; sou
     }
   }
 
+  // Staatsbibliothek zu Berlin (SBB):
+  // https://digital.staatsbibliothek-berlin.de/werkansicht?PPN=PPN334366863X(&PHYSID=...)
+  // or https://content.staatsbibliothek-berlin.de/dc/334366863X/manifest
+  if (host === 'digital.staatsbibliothek-berlin.de') {
+    const ppn = u.searchParams.get('PPN') ?? u.searchParams.get('ppn');
+    const m = ppn?.match(/^(?:PPN)?([0-9A-Za-z]+)$/i);
+    if (m) {
+      const id = m[1].toUpperCase();
+      return {
+        manifestUrl: `https://content.staatsbibliothek-berlin.de/dc/${id}/manifest`,
+        sourceUrl: `https://digital.staatsbibliothek-berlin.de/werkansicht?PPN=PPN${id}`,
+      };
+    }
+  }
+  if (host === 'content.staatsbibliothek-berlin.de') {
+    const m = path.match(/^\/dc\/(?:PPN)?([0-9A-Za-z]+)\/manifest(?:\.json)?$/i);
+    if (m) {
+      const id = m[1].toUpperCase();
+      return {
+        manifestUrl: `https://content.staatsbibliothek-berlin.de/dc/${id}/manifest`,
+        sourceUrl: `https://digital.staatsbibliothek-berlin.de/werkansicht?PPN=PPN${id}`,
+      };
+    }
+  }
+
+  // Bayerische Staatsbibliothek (BSB / MDZ):
+  // https://ostasien.digitale-sammlungen.de/view/bsb00067064 or https://www.digitale-sammlungen.de/view/bsb00067064
+  if (host === 'digitale-sammlungen.de' || host.endsWith('.digitale-sammlungen.de')) {
+    const viewMatch = path.match(/^\/(?:[a-z]{2}\/)?view\/(bsb[0-9]+)/i);
+    if (viewMatch) {
+      const id = viewMatch[1].toLowerCase();
+      return {
+        manifestUrl: `https://api.digitale-sammlungen.de/iiif/presentation/v2/${id}/manifest`,
+        sourceUrl: u.href,
+      };
+    }
+    const apiMatch = path.match(/^\/iiif\/presentation\/v2\/(bsb[0-9]+)\/manifest(?:\.json)?$/i);
+    if (apiMatch) {
+      const id = apiMatch[1].toLowerCase();
+      return {
+        manifestUrl: `https://api.digitale-sammlungen.de/iiif/presentation/v2/${id}/manifest`,
+        sourceUrl: `https://www.digitale-sammlungen.de/view/${id}`,
+      };
+    }
+  }
+
   // National Archives of Japan Digital Archive (NAJDA / 內閣文庫):
   // - /img/<id> or /api/iiif/<id>/manifest.json → single volume IIIF manifest
   // - /file/<id> → HTML landing page (may list multiple child /img/<vol_id> volumes; resolved in fetchIiifManifest)
@@ -252,6 +298,23 @@ function extractUrlField(value: unknown): string | null {
   return null;
 }
 
+function knownHolderForHost(rawUrl: string): string | null {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    if (host === 'content.staatsbibliothek-berlin.de' || host === 'digital.staatsbibliothek-berlin.de') {
+      return 'Staatsbibliothek zu Berlin';
+    }
+    if (host === 'digitale-sammlungen.de' || host.endsWith('.digitale-sammlungen.de')) {
+      return 'Bayerische Staatsbibliothek';
+    }
+    if (host === 'dl.ndl.go.jp') return '国立国会図書館';
+    if (host === 'www.digital.archives.go.jp' || host === 'digital.archives.go.jp') return '国立公文書館（内閣文庫）';
+    if (host === 'gallica.bnf.fr') return 'Bibliothèque nationale de France';
+    if (host === 'rmda.kulib.kyoto-u.ac.jp') return '京都大学附属図書館';
+  } catch { /* ignore */ }
+  return null;
+}
+
 /** Validate and extract metadata from a parsed IIIF Presentation v2 or v3 JSON document. */
 export function parseIiifManifest(raw: unknown, manifestUrl: string, fallbackSourceUrl: string | null = null): ParsedIiifManifest {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -295,6 +358,7 @@ export function parseIiifManifest(raw: unknown, manifestUrl: string, fallbackSou
       /所蔵|所藏|蔵書|藏書|館藏|機関|機關|図書館|圖書館/,
     ]);
   }
+  if (!holder) holder = knownHolderForHost(manifestUrl) ?? (fallbackSourceUrl ? knownHolderForHost(fallbackSourceUrl) : null);
   if (holder) holder = holder.slice(0, 200);
 
   const rightsRaw = doc.rights ?? doc.license;

@@ -48,6 +48,16 @@ def _sequences() -> dict[str, tuple[str, ...]]:
 
 
 @cache
+def _seal_sequences() -> dict[str, tuple[str, ...]]:
+    return {row[1]: tuple(row[2].split(" ")) for row in read_rows("seal-ids.tsv")}
+
+
+@cache
+def _all_sequences() -> dict[str, tuple[str, ...]]:
+    return {**_sequences(), **_seal_sequences()}
+
+
+@cache
 def _forms() -> dict[str, str]:
     return {row[0]: row[1] for row in read_rows("han-component-forms.tsv")}
 
@@ -136,7 +146,7 @@ def _describe(char: str, path: frozenset[str]) -> tuple[_Part, bool]:
     if char in _described:
         return _described[char], False
     found, short = _Part(), False
-    for sequence in _sequences().get(char, ()):
+    for sequence in _all_sequences().get(char, ()):
         part, stopped = _evaluate(_tree(sequence), char, path | {char})
         short |= stopped
         found = _Part(found.held | part.held, max(found.size, part.size), found.top | part.top)
@@ -175,14 +185,15 @@ def _component_like(char: str) -> bool:
         unicodedata.name(char, "").startswith(
             ("CJK UNIFIED IDEOGRAPH", "CJK COMPATIBILITY IDEOGRAPH", "CJK RADICAL", "CJK STROKE")
         )
-        or char in _sequences()
+        or 0x3D000 <= ord(char) <= 0x3FC3F
+        or char in _all_sequences()
         or char in _forms()
     )
 
 
 def rows():
     """(component, character, count, direct, tier, size) for every component of every character with a sequence."""
-    for char in _sequences():
+    for char in _all_sequences():
         top, rung, weight = direct(char), tier(char), size(char)
         for part, n in components(char).items():
             yield part, char, n, int(part in top), rung, weight

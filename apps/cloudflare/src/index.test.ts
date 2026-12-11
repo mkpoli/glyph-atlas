@@ -151,6 +151,7 @@ describe('a search of ideographs asks for the characters built from them', () =>
     expect(componentTerm('⽔ 骨')).toEqual(new Map([['水', 1], ['骨', 1]]))
     expect(componentTerm('木木木')).toEqual(new Map([['木', 3]]))
     expect(componentTerm('⺡㇆')).toEqual(new Map([['⺡', 1], ['㇆', 1]]))
+    expect(componentTerm('𽀒𽙻')).toEqual(new Map([['𽀒', 1], ['𽙻', 1]]))
   })
   it('leaves one character, kana and long terms to the other searches', () => {
     expect(componentTerm('骨')).toBe(null)
