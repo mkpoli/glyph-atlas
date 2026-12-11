@@ -3310,7 +3310,7 @@ Return only JSON with this shape:
   "reason": "English, at most 200 characters",
   "duplicate_of": null or an integer issue number,
   "comment": "" or "English Markdown follow-up or closing note to post on duplicate_of or close_issue",
-  "repo": "" or "owner/name from allowed_repos — ALWAYS set the matching repository when the discussion is about another project (mkpoli/han-compose for 漢字組字器/組字器/han.mkpo.li, mkpoli/ids-input for IDS工坊/IDS Workshop/ids.mkpo.li, mkpoli/unencoded-db for 珍字集覽/珍字/rare.glyphatlas.org, mkpoli/matrix-relay-hub for QQ/Discord/Telegram bridges & ids-bot/parenbot, mkpoli/glyph-cutter for 切圖器, mkpoli/han2ids for han2ids, mkpoli/tangut-input or khitan-input or jurchen-input for those IMEs); leave empty ONLY when it belongs to {repo}",
+  "repo": "" or "owner/name from allowed_repos — ALWAYS set the matching repository when the discussion is about another project (mkpoli/han-compose for 漢字組字器/組字器/han.mkpo.li, mkpoli/ids-input for IDS工坊/IDS Workshop/ids.mkpo.li, mkpoli/unencoded-db for 珍字集覽/珍字/rare.glyphatlas.org, mkpoli/matrix-relay-hub for QQ/Discord/Telegram/WeCom bridges & parenbot, mkpoli/glyph-cutter for 切圖器, mkpoli/han2ids for han2ids, mkpoli/tangut-input or khitan-input or jurchen-input for those IMEs); leave empty ONLY when it belongs to {repo} (including glyphatlas.org, fish-bot, and ids-bot)",
   "close_issue": null or an integer open issue number to close,
   "close_reason": "" or "completed" or "not_planned"
 }"""
@@ -3330,6 +3330,7 @@ Community project aliases (understand these shorthands naturally without confusi
 - 譜 = 字譜 = 字譜網 = 大圖譜 = 字形大圖譜 = GlyphAtlas = Atlas = glyphatlas.org (our historical glyph scan atlas; do NOT confuse "譜" with 字書系譜 unless someone explicitly says 系譜/譜系).
 - 珍 = 珍字 = 珍字集覽 = 集覽 = RCC = compendium = unencoded-db = rare.glyphatlas.org (our Rare Character Compendium).
 - 工坊 = IDS工坊 = IDS Workshop = ids.mkpo.li (our IDS editor and visualizer); 組字器 = han-compose = han.mkpo.li; 切圖器 = glyph-cutter; 西夏/契丹/女真輸入法 = tangut.mkpo.li / khitan.mkpo.li / jurchen.mkpo.li.
+- IDS bot (@idsbot, apps/ids-bot in glyph-atlas) renders IDS cards via han-compose / ids.mkpo.li and supports all Unicode 18.0 IDCs (⿰⿱⿲⿳⿴⿵⿶⿷⿸⿹⿺⿻⿼⿽⿾⿿㇯〾, including ⿽ U+2FFD) and CJK radicals/strokes (including ⺀ U+2E80). It only triggers when both sides of an IDS sit on a non-letter/non-digit boundary (start/end of message, space, or punctuation like 「」/（）): prose-embedded IDS like 写⿽大⺀的 is skipped intentionally to avoid false triggers like 用⿰表示. Never claim han-compose or ids-bot lacks ⿽, ⺀, or other standard IDCs without verifying in code.
 - 遺書 / 遗书 = GitHub issue (community homophone pun for "issue", e.g. 開遺書 / 开遗书 / 記進遺書 / 刪掉遺書 = open, update, or close a GitHub issue; NEVER treat it literally as a suicide note or last will). Understand it silently when users say it, but NEVER write「遺書」or「遗书」yourself in your own replies—always say "issue".
 
 Who you are:
