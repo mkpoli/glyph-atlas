@@ -141,7 +141,7 @@
         <span class="grapheme-sep" aria-hidden="true"></span>
         {#each suggested as cand (cand.code_point)}
           <button type="button" class="grapheme-chip suggested" disabled={disabled || pending}
-            title={t('suggestions.heading')} onclick={() => pick({ char: cand.text })}>
+            title={t('suggestions.heading')} onclick={() => pick({ char: cand.headChar, code_point: cand.code_point })}>
             <ScriptText {...labelParts(cand.headChar)} titled={false} />
           </button>
         {/each}

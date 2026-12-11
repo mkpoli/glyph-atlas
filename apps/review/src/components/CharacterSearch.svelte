@@ -205,9 +205,10 @@
     if (loading || index < 0) return
     const item = (carded ? items : visibleItems)[index]
     if (!item) return
-    value = graphemes ? (item.grapheme?.char ?? item.char) : item.char
+    const picked = graphemes && item.grapheme ? { ...item, char: item.grapheme.char ?? item.char, code_point: item.grapheme.code_point ?? item.code_point } : item
+    value = picked.char
     open = false
-    onselect(item)
+    onselect(picked)
   }
 
   function keys(event) {
