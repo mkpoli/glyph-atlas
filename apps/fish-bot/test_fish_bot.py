@@ -8081,3 +8081,12 @@ def test_capture_screenshot_waits_for_networkidle_and_avatars(monkeypatch):
     assert ctype == "image/png" and (w, h) == (1200, 900) and raw == PNG
     assert "waitUntil=networkidle0" in seen_urls[0]
     assert "waitForTimeout=2500" in seen_urls[0]
+
+
+def test_persona_documents_ids_bot_delimiter_rules_and_repo_routing():
+    assert "@idsbot" in fish_bot.PERSONA_CORE
+    assert "⿽" in fish_bot.PERSONA_CORE and "⺀" in fish_bot.PERSONA_CORE
+    assert "delimiter boundary" in fish_bot.PERSONA_CORE
+    assert "ideographic variation indicator" in fish_bot.PERSONA_CORE
+    assert "ids-bot/parenbot" not in fish_bot.SYSTEM_PROMPT
+    assert "fish-bot, and ids-bot" in fish_bot.SYSTEM_PROMPT
