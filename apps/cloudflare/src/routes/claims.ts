@@ -301,7 +301,7 @@ async function namingId(form: string) {
  *  does not hold. */
 async function claimedHead(env: Env, key: unknown, tools: ClaimTools): Promise<string> {
   if (!graphemeKey(key)) return tools.fail(422, 'Name a grapheme by its code points.');
-  const head = (await keyHeads(env, [key])).get(key)!;
+  const head = (await keyHeads(env, [key], { fresh: true })).get(key)!;
   return (await headKeys(env, [head])).length ? head : tools.fail(422, 'No such character.');
 }
 /** Set the reader's grapheme for one crop, named by its key (`U+5F8C`), or take back their own claim
@@ -416,7 +416,7 @@ export async function setWrittenFor(env: Env, input: Json, form: string, actor: 
   const ledger = ledgerTools(env, tools, ctx);
   const id = submissionId(input, tools), key = actor + ':' + id, signature = tools.canonical({ form, input });
   const saved = await savedSubmission(env, key, signature, tools.fail);
-  if (saved) return { id: form, grapheme: (await keyHeads(env, [input.grapheme])).get(input.grapheme), written_for: await writtenForOf(env, form), replaced: saved.replaced ?? null };
+  if (saved) return { id: form, grapheme: (await keyHeads(env, [input.grapheme], { fresh: true })).get(input.grapheme), written_for: await writtenForOf(env, form), replaced: saved.replaced ?? null };
   if (!FORM_ID.test(form) || !await env.ATLAS.prepare('SELECT 1 FROM forms WHERE id=?').bind(form).first()) tools.fail(404, 'No such form.');
   const named = input.grapheme == null ? null : tools.text(input.grapheme, 64, 'grapheme', true)!;
   if (!graphemeKey(named)) return tools.fail(422, 'Name a grapheme by its code points.');
@@ -425,7 +425,7 @@ export async function setWrittenFor(env: Env, input: Json, form: string, actor: 
   // A claim is taken back by the key it was recorded under, or by one that key heads.
   let grapheme = remove ? named : await claimedHead(env, named, tools), own = await ownOf(grapheme);
   if (remove && !own) {
-    const head = (await keyHeads(env, [named])).get(named)!;
+    const head = (await keyHeads(env, [named], { fresh: true })).get(named)!;
     if (head !== named) { grapheme = head; own = await ownOf(head); }
   }
   const linked = (await writtenForOf(env, form)).some(value => value.grapheme === grapheme);
