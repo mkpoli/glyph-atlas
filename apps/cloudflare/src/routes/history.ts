@@ -2,11 +2,28 @@
 // with each reviewer's name from ACCOUNTS (accounts.ts) and each crop's book dates. Crops are public
 // ids in the answer; times are ISO strings, as the journal kept them before.
 import { publicId } from '../atlas3';
-import { actorPeople } from '../accounts';
+import { actorPeople, IN_LIST, people } from '../accounts';
 import { Problem } from '../busy';
 import { bookDating } from '../dating';
 
 type Json = Record<string, any>;
+export const HISTORY_KINDS = ['reviews', 'claims', 'form_decisions', 'rulings', 'written_forms', 'documents'] as const;
+export type HistoryKind = typeof HISTORY_KINDS[number];
+export function parseHistoryKind(raw: string | null | undefined): HistoryKind {
+  if (!raw || raw === 'reviews') return 'reviews';
+  if ((HISTORY_KINDS as readonly string[]).includes(raw)) return raw as HistoryKind;
+  throw new Problem(400, 'Unknown history kind.');
+}
+export type KindCursor = { at: string; id: string | number };
+export const encodeKindCursor = (c: KindCursor) => btoa(JSON.stringify(['k', c.at, c.id]));
+export function decodeKindCursor(value: string): KindCursor {
+  try {
+    const d = JSON.parse(atob(value));
+    if (!Array.isArray(d) || d.length !== 3 || d[0] !== 'k' || typeof d[1] !== 'string'
+      || (typeof d[2] !== 'string' && !Number.isSafeInteger(d[2]))) throw 0;
+    return { at: d[1], id: d[2] };
+  } catch { throw new Problem(422, 'Invalid cursor.'); }
+}
 export type HistoryTools = {
   text: (value: unknown, max: number, name: string, required?: boolean) => string | null;
   integer: (q: URLSearchParams, key: string, fallback: number, max?: number) => number;
@@ -151,10 +168,261 @@ export function historyItem(row: HistoryRow, reviewer: Reviewer, me: string | nu
   };
 }
 
+type ClaimRow = {
+  id: string; at: string; actor_key: string; submission: string | null; subject: string;
+  crop: number | null; predicate: string; scope: string; object: string | null; value: string | null; tier: string;
+};
+type FormDecisionRow = {
+  seq: number; id: string; at: string; actor_key: string; kind: string; family: string;
+  form: string | null; cluster: string | null; note: string; issue: string | null; character: string | null; written_family: string | null;
+};
+type RulingRow = {
+  id: string; at: string; actor_key: string; action: string; reason: string; assertion: string;
+  subject: string | null; crop: number | null; predicate: string | null; object: string | null; value: string | null;
+};
+type WrittenFormRow = {
+  id: string; at: string; actor_key: string; crop: number; label: string; form: string | null;
+};
+type DocumentRow = {
+  id: string; at: string; user_id: string | null; title: string; edition: string | null;
+  holder: string | null; status: string; source_key: string | null;
+};
+
+/** Keyset-paged ledger claims ordered by `(asserted_at DESC, id DESC)`. */
+export function claimsHistoryQuery(actorKey: string | null, cursor: KindCursor | null): { sql: string; values: (string | number)[] } {
+  const values: (string | number)[] = [];
+  const bind = (value: string | number) => `?${values.push(value)}`;
+  const where = [
+    `a.submission IS NOT NULL`,
+    `a.legacy IS NULL`,
+    `a.predicate <> 'represented_by'`,
+    `NOT EXISTS (SELECT 1 FROM assertion_actions x WHERE x.assertion = a.id AND x.action = 'retract')`,
+  ];
+  if (actorKey !== null) where.push(`a.asserted_by = ${bind(actorKey)}`);
+  if (cursor) where.push(`(a.asserted_at, a.id) < (${bind(cursor.at)}, ${bind(String(cursor.id))})`);
+  const sql = `SELECT a.id, a.asserted_at AS at, a.asserted_by AS actor_key, a.submission, a.subject, a.crop,
+    a.predicate, a.scope, a.object, a.value, a.tier
+    FROM assertions a
+    WHERE ${where.join(' AND ')}
+    ORDER BY a.asserted_at DESC, a.id DESC LIMIT ?${values.length + 1}`;
+  return { sql, values };
+}
+
+/** Keyset-paged form decisions ordered by `(at DESC, seq DESC)`. */
+export function formDecisionsHistoryQuery(actorKey: string | null, cursor: KindCursor | null): { sql: string; values: (string | number)[] } {
+  const values: (string | number)[] = [];
+  const bind = (value: string | number) => `?${values.push(value)}`;
+  const where: string[] = [];
+  if (actorKey !== null) where.push(`actor = ${bind(actorKey)}`);
+  if (cursor) {
+    const seq = Number(cursor.id);
+    if (!Number.isSafeInteger(seq)) throw new Problem(422, 'Invalid cursor.');
+    where.push(`(at, seq) < (${bind(cursor.at)}, ${bind(seq)})`);
+  }
+  const clause = where.length ? `WHERE ${where.join(' AND ')} ` : '';
+  const sql = `SELECT seq, id, at, actor AS actor_key, kind, family, form, cluster, note, issue, character, written_family
+    FROM form_decisions ${clause}ORDER BY at DESC, seq DESC LIMIT ?${values.length + 1}`;
+  return { sql, values };
+}
+
+/** Keyset-paged ledger rulings ordered by `(at DESC, id DESC)`. */
+export function rulingsHistoryQuery(actorKey: string | null, cursor: KindCursor | null): { sql: string; values: (string | number)[] } {
+  const values: (string | number)[] = [];
+  const bind = (value: string | number) => `?${values.push(value)}`;
+  const where = [`x.action IN ('accept', 'reject', 'adjudicate')`];
+  if (actorKey !== null) where.push(`x.actor = ${bind(actorKey)}`);
+  if (cursor) where.push(`(x.at, x.id) < (${bind(cursor.at)}, ${bind(String(cursor.id))})`);
+  const idx = actorKey !== null ? 'action_ruling_actor_recent' : 'action_ruling_recent';
+  const sql = `SELECT x.id, x.at, x.actor AS actor_key, x.action, x.reason, x.assertion,
+    a.subject, a.crop, a.predicate, a.object, a.value
+    FROM assertion_actions x INDEXED BY ${idx} LEFT JOIN assertions a ON a.id = x.assertion
+    WHERE ${where.join(' AND ')}
+    ORDER BY x.at DESC, x.id DESC LIMIT ?${values.length + 1}`;
+  return { sql, values };
+}
+
+/** Keyset-paged archived written forms ordered by `(at DESC, id DESC)`. */
+export function writtenFormsHistoryQuery(actorKey: string | null, cursor: KindCursor | null): { sql: string; values: (string | number)[] } {
+  const values: (string | number)[] = [];
+  const bind = (value: string | number) => `?${values.push(value)}`;
+  const where: string[] = [];
+  if (actorKey !== null) where.push(`actor = ${bind(actorKey)}`);
+  if (cursor) where.push(`(at, id) < (${bind(cursor.at)}, ${bind(String(cursor.id))})`);
+  const clause = where.length ? `WHERE ${where.join(' AND ')} ` : '';
+  const sql = `SELECT id, at, actor AS actor_key, crop, label, form
+    FROM written_forms ${clause}ORDER BY at DESC, id DESC LIMIT ?${values.length + 1}`;
+  return { sql, values };
+}
+
+/** Keyset-paged credited roadmap documents ordered by `(created_at DESC, id DESC)`. */
+export function documentsHistoryQuery(userId: string | null, cursor: KindCursor | null): { sql: string; values: (string | number)[] } {
+  const values: (string | number)[] = [];
+  const bind = (value: string | number) => `?${values.push(value)}`;
+  const where = [`status <> 'rejected'`];
+  if (userId !== null) where.push(`submitted_by = ${bind(userId)}`);
+  if (cursor) where.push(`(created_at, id) < (${bind(cursor.at)}, ${bind(String(cursor.id))})`);
+  const sql = `SELECT id, created_at AS at, submitted_by AS user_id, title, edition, holder, status, source_key
+    FROM roadmap_submissions
+    WHERE ${where.join(' AND ')}
+    ORDER BY created_at DESC, id DESC LIMIT ?${values.length + 1}`;
+  return { sql, values };
+}
+
+async function resolveActorKeys(env: Env, keys: Iterable<string | null | undefined>, me: string | null): Promise<Map<string, Reviewer & { mine: boolean }>> {
+  const unique = [...new Set([...keys].filter((k): k is string => Boolean(k)))];
+  const out = new Map<string, Reviewer & { mine: boolean }>();
+  if (!unique.length) return out;
+  const keyToUser = new Map<string, string | null>();
+  for (let i = 0; i < unique.length; i += IN_LIST) {
+    const chunk = unique.slice(i, i + IN_LIST);
+    const rows = await env.ATLAS.prepare(`SELECT key, user FROM actors WHERE key IN (${chunk.map(() => '?').join(',')})`)
+      .bind(...chunk).all<{ key: string; user: string | null }>();
+    for (const row of rows.results) keyToUser.set(row.key, row.user);
+  }
+  const profiles = await people(env, keyToUser.values());
+  for (const key of unique) {
+    const user = keyToUser.get(key) ?? null;
+    const person = user ? profiles.get(user) : null;
+    out.set(key, {
+      user,
+      name: user ? (person?.name ?? null) : null,
+      image: user ? (person?.image ?? null) : null,
+      mine: Boolean(me && user === me),
+    });
+  }
+  return out;
+}
+
+const subjectLabel = (subject: string | null | undefined, object: string | null | undefined) => {
+  if (object) return object;
+  if (subject?.startsWith('grapheme:')) return subject.slice(9);
+  return null;
+};
+
+async function runPerActor<T extends { at: string; id: string | number }>(
+  env: Env,
+  actorKeys: string[] | null,
+  limit: number,
+  build: (actorKey: string | null) => { sql: string; values: (string | number)[] },
+  sortId: (row: T) => string | number = row => row.id,
+): Promise<T[]> {
+  const targets = actorKeys === null ? [null] : actorKeys;
+  if (!targets.length) return [];
+  const results = await env.ATLAS.batch<T>(targets.map(key => {
+    const { sql, values } = build(key);
+    return env.ATLAS.prepare(sql).bind(...values, limit + 1);
+  }));
+  const rows = results.flatMap(r => r.results);
+  if (results.length > 1) {
+    rows.sort((a, b) => {
+      if (b.at !== a.at) return b.at > a.at ? 1 : -1;
+      const ai = sortId(a), bi = sortId(b);
+      if (typeof ai === 'number' && typeof bi === 'number') return bi - ai;
+      return String(bi) > String(ai) ? 1 : String(bi) < String(ai) ? -1 : 0;
+    });
+  }
+  return rows;
+}
+
+async function kindHistory(env: Env, kind: Exclude<HistoryKind, 'reviews'>, user: string | null, beforeRaw: string | null, limit: number, me: string | null) {
+  const before = beforeRaw ? decodeKindCursor(beforeRaw) : null;
+  if (kind === 'documents') {
+    const { sql, values } = documentsHistoryQuery(user, before);
+    const rows = (await env.ATLAS.prepare(sql).bind(...values, limit + 1).all<DocumentRow>()).results;
+    const page = rows.slice(0, limit);
+    const profiles = await people(env, page.map(r => r.user_id));
+    const items = page.map(row => {
+      const person = row.user_id ? profiles.get(row.user_id) : null;
+      const reviewer = {
+        user: row.user_id,
+        name: row.user_id ? (person?.name ?? null) : null,
+        image: row.user_id ? (person?.image ?? null) : null,
+        mine: Boolean(me && row.user_id === me),
+      };
+      return {
+        id: row.id, at: row.at, kind: 'document',
+        title: row.title, edition: row.edition, holder: row.holder, status: row.status, source_key: row.source_key,
+        label: null, target: null, reviewer, actor: row.user_id, dating: {},
+      };
+    });
+    const last = rows.length > limit ? rows[limit - 1] : null;
+    return { items, next: last ? encodeKindCursor({ at: last.at, id: last.id }) : null };
+  }
+
+  const actorKeys = user
+    ? (await env.ATLAS.prepare('SELECT key FROM actors WHERE user=? ORDER BY key').bind(user).all<{ key: string }>()).results.map(a => a.key)
+    : null;
+  if (actorKeys && !actorKeys.length) return { items: [], next: null };
+
+  if (kind === 'claims') {
+    const rows = await runPerActor<ClaimRow>(env, actorKeys, limit, key => claimsHistoryQuery(key, before));
+    const page = rows.slice(0, limit);
+    const who = await resolveActorKeys(env, page.map(r => r.actor_key), me);
+    const items = page.map(row => ({
+      id: row.id, at: row.at, kind: 'claim',
+      target: row.crop !== null ? publicId(row.crop) : null,
+      subject: row.subject, predicate: row.predicate, scope: row.scope || null,
+      object: row.object, value: row.value, tier: row.tier,
+      label: subjectLabel(row.subject, row.object),
+      reviewer: who.get(row.actor_key) ?? { user: null, name: null, image: null, mine: false },
+      actor: row.actor_key, dating: {},
+    }));
+    const last = rows.length > limit ? rows[limit - 1] : null;
+    return { items, next: last ? encodeKindCursor({ at: last.at, id: last.id }) : null };
+  }
+
+  if (kind === 'form_decisions') {
+    const rows = await runPerActor<FormDecisionRow>(env, actorKeys, limit, key => formDecisionsHistoryQuery(key, before), r => r.seq);
+    const page = rows.slice(0, limit);
+    const who = await resolveActorKeys(env, page.map(r => r.actor_key), me);
+    const items = page.map(row => ({
+      id: row.id, at: row.at, kind: 'form_decision',
+      decision: row.kind, family: row.family, form: row.form, character: row.character,
+      issue: row.issue, note: row.note || null,
+      label: row.character ?? row.family ?? null, target: null,
+      reviewer: who.get(row.actor_key) ?? { user: null, name: null, image: null, mine: false },
+      actor: row.actor_key, dating: {},
+    }));
+    const last = rows.length > limit ? rows[limit - 1] : null;
+    return { items, next: last ? encodeKindCursor({ at: last.at, id: last.seq }) : null };
+  }
+
+  if (kind === 'rulings') {
+    const rows = await runPerActor<RulingRow>(env, actorKeys, limit, key => rulingsHistoryQuery(key, before));
+    const page = rows.slice(0, limit);
+    const who = await resolveActorKeys(env, page.map(r => r.actor_key), me);
+    const items = page.map(row => ({
+      id: row.id, at: row.at, kind: 'ruling',
+      action: row.action, reason: row.reason || null, assertion: row.assertion,
+      target: row.crop !== null ? publicId(row.crop) : null,
+      subject: row.subject, predicate: row.predicate, object: row.object, value: row.value,
+      label: subjectLabel(row.subject, row.object),
+      reviewer: who.get(row.actor_key) ?? { user: null, name: null, image: null, mine: false },
+      actor: row.actor_key, dating: {},
+    }));
+    const last = rows.length > limit ? rows[limit - 1] : null;
+    return { items, next: last ? encodeKindCursor({ at: last.at, id: last.id }) : null };
+  }
+
+  const rows = await runPerActor<WrittenFormRow>(env, actorKeys, limit, key => writtenFormsHistoryQuery(key, before));
+  const page = rows.slice(0, limit);
+  const who = await resolveActorKeys(env, page.map(r => r.actor_key), me);
+  const items = page.map(row => ({
+    id: row.id, at: row.at, kind: 'written_form',
+    target: publicId(row.crop), label: row.label, form: row.form,
+    reviewer: who.get(row.actor_key) ?? { user: null, name: null, image: null, mine: false },
+    actor: row.actor_key, dating: {},
+  }));
+  const last = rows.length > limit ? rows[limit - 1] : null;
+  return { items, next: last ? encodeKindCursor({ at: last.at, id: last.id }) : null };
+}
+
 export async function history(env: Env, q: URLSearchParams, me: string | null, tools: HistoryTools) {
+  const kind = parseHistoryKind(q.get('kind'));
   const limit = Math.max(1, tools.integer(q, 'limit', 40, 100));
   if (q.get('mine') === 'true' && !me) return { items: [], next: null };
   const user = q.get('mine') === 'true' ? me : q.get('user') ? tools.text(q.get('user'), 64, 'user', true) : null;
+  if (kind !== 'reviews') return kindHistory(env, kind, user, q.get('before'), limit, me);
   const text = q.get('label') ? tools.text(q.get('label'), 32, 'label', true)! : null;
   const before = q.get('before') ? decodeCursor(q.get('before')!) : null;
   const [actors, shown] = await Promise.all([

@@ -12,7 +12,11 @@
   const BREAKDOWN_KINDS = ['reviews', 'written_forms', 'form_decisions', 'claims', 'rulings', 'documents']
   let kind = $state('all'), items = $state([]), mine = $state(null), loading = $state(true), error = $state('')
   const initial = name => [...(name || '?')][0].toUpperCase()
-  const historyHref = userId => localize('/history') + '?user=' + encodeURIComponent(userId)
+  const historyHref = (userId, partKind = kind) => {
+    const params = new URLSearchParams({ user: userId })
+    if (partKind && partKind !== 'all' && partKind !== 'streak' && partKind !== 'reviews') params.set('kind', partKind)
+    return `${localize('/history')}?${params.toString()}`
+  }
   const formatTotal = (count, selected = kind) => t(selected === 'streak' ? 'ranking.streak' : 'ranking.total', { count })
   const breakdownOf = row => BREAKDOWN_KINDS
     .map(key => ({ key, count: Number(row?.[key] ?? 0) }))
@@ -84,7 +88,7 @@
         {/if}
         {#if myParts.length}
           <span class="ranking-breakdown">
-            {#each myParts as part, i (part.key)}{#if i > 0}<span class="breakdown-sep" aria-hidden="true">·</span>{/if}<span>{t(`ranking.kind.${part.key}`)} {number(part.count)}</span>{/each}
+            {#each myParts as part, i (part.key)}{#if i > 0}<span class="breakdown-sep" aria-hidden="true">·</span>{/if}{#if session.state.user?.id}<a class="ranking-breakdown-link" href={historyHref(session.state.user.id, part.key)}>{t(`ranking.kind.${part.key}`)} {number(part.count)}</a>{:else}<span>{t(`ranking.kind.${part.key}`)} {number(part.count)}</span>{/if}{/each}
           </span>
         {/if}
       </span>
@@ -116,7 +120,7 @@
             {/if}
             {#if rowParts.length}
               <span class="ranking-breakdown">
-                {#each rowParts as part, i (part.key)}{#if i > 0}<span class="breakdown-sep" aria-hidden="true">·</span>{/if}<span>{t(`ranking.kind.${part.key}`)} {number(part.count)}</span>{/each}
+                {#each rowParts as part, i (part.key)}{#if i > 0}<span class="breakdown-sep" aria-hidden="true">·</span>{/if}{#if row.user}<a class="ranking-breakdown-link" href={historyHref(row.user, part.key)}>{t(`ranking.kind.${part.key}`)} {number(part.count)}</a>{:else}<span>{t(`ranking.kind.${part.key}`)} {number(part.count)}</span>{/if}{/each}
               </span>
             {/if}
           </span>
@@ -153,6 +157,8 @@
   .ranking-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
   .ranking-who > :not(.ranking-breakdown) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ranking-breakdown { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; font-size: 11px; line-height: 1.35; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .ranking-breakdown-link { color: inherit; text-decoration: none; }
+  .ranking-breakdown-link:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
   .breakdown-sep { opacity: .55; }
   .ranking-name-row { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; min-width: 0; }
   .ranking-name-link { color: inherit; text-decoration: none; }
