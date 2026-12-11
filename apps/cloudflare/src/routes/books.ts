@@ -32,7 +32,7 @@ export function pageSeq(key: string): number | null {
 }
 
 // A script written without spaces: a word in it is found anywhere inside a field.
-const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Tangut}\u{3D000}-\u{3FC3F}]/u;
+const UNSPACED = /[\p{Script=Han}\u{323B0}-\u{3347F}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Tangut}\u{3D000}-\u{3FC3F}]/u;
 const LETTER = /[\p{L}\p{N}\p{M}]/u;
 
 /** Whether `word` opens one of `text`'s words, with accented Latin letters counting as letters. */

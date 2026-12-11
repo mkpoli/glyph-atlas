@@ -9,7 +9,7 @@ export const COMPONENT_SCAN = 3000;
 export const COMPONENT_PARTS = 8;
 
 // Ideographs, radicals and strokes. NFKC reads a Kangxi Radicals character as its ideograph (⽔ is 水).
-const PART = /^[\p{Script=Han}㇀-㇯]$/u;
+const PART = /^[\p{Script=Han}\u{323B0}-\u{3347F}㇀-㇯]$/u;
 
 export function componentTerm(term: string): Map<string, number> | null {
   const chars = [...term.normalize('NFKC').replace(/\s+/g, '')];

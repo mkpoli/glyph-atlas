@@ -2,7 +2,7 @@ import { categoryOf } from './category';
 import { describe, it, expect } from 'bun:test';
 import { canonical, literal, hira, single, jamoSyllable, wroteLately, markWriter } from './index';
 import { unified, writtenCharacter } from './input';
-import { describedCard, jamoCard, substitutionKey } from './routes/character';
+import { describedCard, extJCard, jamoCard, substitutionKey } from './routes/character';
 import { dealable, validBatch, validRound } from './routes/review';
 import { ROUND_MAX } from './rounds';
 import { held } from './held';
@@ -179,6 +179,18 @@ describe('a character Unicode lacks, written as an ideographic description seque
     expect(data.grapheme.members).toEqual([{ code_point: 'U+2FF0 U+4EBB U+80C3', char: '⿰亻胃' }]);
     expect(detail.characters).toEqual([data]);
     expect(detail.visual_analysis.family).toBe('U+2FF0 U+4EBB U+80C3');
+  });
+  it('synthesizes a CJK Extension J card', () => {
+    const { data, detail } = extJCard('𲴳');
+    expect(data.code_point).toBe('U+32D33');
+    expect(data.name).toBe('CJK UNIFIED IDEOGRAPH-32D33');
+    expect(data.script).toBe('han');
+    expect(data.kind).toBe('han');
+    expect(data.age).toBe('17.0');
+    expect(data.block).toBe('CJK Unified Ideographs Extension J');
+    expect(data.grapheme.members).toEqual([{ code_point: 'U+32D33', char: '𲴳' }]);
+    expect(detail.category).toBe('Lo');
+    expect(detail.visual_analysis.family).toBe('U+32D33');
   });
   it('synthesizes an old Hangul jamo card', () => {
     const { data, detail } = jamoCard('ᄒᆞ');

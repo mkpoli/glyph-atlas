@@ -6,6 +6,10 @@ const form = v => !compatibility(v?.char ?? '') || (v.count ?? 0) + (v.corpus_co
 
 /** Whether a character is a small seal character (Unicode's Seal block). */
 export const isSeal = char => /^[\u{3D000}-\u{3FC3F}]$/u.test(char ?? '')
+/** Whether a character is in CJK Unified Ideographs Extension J (Unicode 17.0). */
+export const isExtJ = char => /^[\u{323B0}-\u{3347F}]$/u.test(char ?? '')
+/** Whether a character is a Han ideograph, including Extension J on runtimes with older Unicode data. */
+export const isHan = char => /^[\p{Script=Han}\u{323B0}-\u{3347F}]$/u.test(char ?? '')
 /** Forms with the small seal characters after every other, each part in its own order. */
 export const sealsLast = forms => [...forms.filter(v => !isSeal(v?.char)), ...forms.filter(v => isSeal(v?.char))]
 

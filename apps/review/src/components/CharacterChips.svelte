@@ -86,7 +86,7 @@
   // The 構形 of the grapheme's 字体, each with the characters and described forms that share it (峰 and
   // 峯 are two, 說 and 説 one, and ⿰月兊 sits with 脫), its small seal characters last in theirs and
   // marked as proposed (𾲟 with 臭). A name with no structure, and a site that knows none yet, shows no row.
-  const HAN = /^\p{Script=Han}$/u
+  const HAN = /^[\p{Script=Han}\u{323B0}-\u{3347F}]$/u
   const composable = list => [...new Set(list.map(v => v.char)
     .filter(char => HAN.test(char ?? '') || isSeal(char) || isDescription(char) || isFigure(char ?? '')))]
   const forms = $derived(structureForms({ members, written, described, seals, related }))

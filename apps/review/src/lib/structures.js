@@ -5,7 +5,7 @@ import { sortForms } from './formOffers.js'
 import { standsFor } from '../../../cloudflare/src/representation.ts'
 import { spelt, unknownParts } from '../../../cloudflare/src/customParts.ts'
 
-const HAN = /^\p{Script=Han}/u
+const HAN = /^[\p{Script=Han}\u{323B0}-\u{3347F}]/u
 const SELECTORS = /[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu
 const UNSTRUCTURED = /[〾㇯]/u
 const CUSTOM_SCHEME = 'custom-ids'
@@ -67,7 +67,7 @@ export const layouts = group => {
 export async function cardStructures(char, names) {
   const items = (await readStructures(names)).items ?? []
   const own = items.find(group => group.chars.includes(char))
-  if (!own?.chars.some(name => name !== char && /^\p{Script=Han}$/u.test(name))) return { items, twins: [] }
+  if (!own?.chars.some(name => name !== char && /^[\p{Script=Han}\u{323B0}-\u{3347F}]$/u.test(name))) return { items, twins: [] }
   const alike = await readIds(char).then(found => sortForms(char, [], found.shapes ?? []).alike.chars, () => [])
   const twins = own.chars.filter(name => alike.includes(name))
   return { items: items.map(group => group === own ? { ...group, chars: group.chars.filter(name => !twins.includes(name) || !layouts(group).own.includes(name)) } : group), twins }
