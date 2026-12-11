@@ -151,6 +151,12 @@ describe('filterBookItems', () => {
       'kangxi-zidian-wul:2',
       'hl:unassessed',
     ])
+
+    // Local records without explicit `has_pages` fall back to `page_count > 0`.
+    expect(filterBookItems([
+      { id: 'local:0', page_count: 0 },
+      { id: 'local:5', page_count: 5 },
+    ], { pagesOnly: true }).map(b => b.id)).toEqual(['local:5'])
   })
 })
 

@@ -13,6 +13,7 @@
     BOOK_PRODUCTIONS,
     BOOK_STYLES,
     bookCentury,
+    bookHasPages,
     bookProduction,
     bookStyles,
     countBookFacets,
@@ -115,7 +116,11 @@
   const sortBooks = $derived((a, b) => (reversed ? -1 : 1) * (order === 'title' ? titles.compare(a.title, b.title) : b.boxCount - a.boxCount)
     || titles.compare(a.title, b.title) || a.key.localeCompare(b.key))
   const allGenres = $derived(groupGenreHierarchy(filteredBooks, { countOf: b => b.box_count ?? 0, sortBooks }))
-  const effectiveGenre = $derived(activeGenre && allGenres.some(g => g.key === activeGenre) ? activeGenre : '')
+  const catalogueGenreKeys = $derived(new Set(groupGenreHierarchy(books, { countOf: b => b.box_count ?? 0 }).map(g => g.key)))
+  const effectiveGenre = $derived(activeGenre && catalogueGenreKeys.has(activeGenre) ? activeGenre : '')
+  const genreChips = $derived(effectiveGenre && !allGenres.some(g => g.key === effectiveGenre)
+    ? [...allGenres, { key: effectiveGenre, bookCount: 0 }]
+    : allGenres)
   const genres = $derived(effectiveGenre ? allGenres.filter(g => g.key === effectiveGenre) : allGenres)
   const matchedBookCount = $derived(genres.reduce((sum, g) => sum + g.bookCount, 0))
   const allGenresBookCount = $derived(allGenres.reduce((sum, g) => sum + g.bookCount, 0))
@@ -131,8 +136,8 @@
       else styles.add('unassessed')
       productions.add(bookProduction(item))
       periods.add(bookCentury(item))
-      if (item?.has_pages === false) withoutPages = true
-      else withPages = true
+      if (bookHasPages(item)) withPages = true
+      else withoutPages = true
     }
     return { styles, productions, periods, hasPageToggle: withPages && withoutPages }
   })
@@ -313,12 +318,12 @@
            aria-label={t('books.findAria')} autocomplete="off" />
     {#if !loading && !error && books.length}
       <div class="books-controls">
-        {#if allGenres.length > 1}
+        {#if genreChips.length > 1 || effectiveGenre}
           <div class="genre-chips" role="group" aria-label={t('books.heading')}>
             <button class="genre-chip" aria-pressed={!effectiveGenre} onclick={() => { activeGenre = ''; syncAddress({ genre: '' }) }}>
               {t('explore.works.all')}<span>{allGenresBookCount}</span>
             </button>
-            {#each allGenres as g (g.key)}
+            {#each genreChips as g (g.key)}
               <button class="genre-chip" aria-pressed={effectiveGenre === g.key} onclick={() => { const next = effectiveGenre === g.key ? '' : g.key; activeGenre = next; syncAddress({ genre: next }) }}>
                 {genreLabel(g.key)}<span>{g.bookCount}</span>
               </button>
@@ -359,10 +364,10 @@
   </header>
   {#if error}<div class="error-message" role="alert">{error}<button onclick={() => load()}>{t('common.retry')}</button></div>{/if}
   {#if loading && !books.length}<p class="find-count" role="status">{t('books.loading')}</p>
-  {:else if !filteredBooks.length && !error && hasAnyFilter}
+  {:else if !genres.length && !error && (hasAnyFilter || Boolean(effectiveGenre))}
     <div class="empty">
       <span class="empty-mark">∅</span>
-      <h2>{query && !hasAdvancedFilter ? t('books.none', { query }) : t('books.filter.none')}</h2>
+      <h2>{query && !hasAdvancedFilter && !effectiveGenre ? t('books.none', { query }) : t('books.filter.none')}</h2>
       {#if hasAdvancedFilter}<button type="button" class="empty-reset" onclick={resetFilters}>{t('common.reset')}</button>{/if}
     </div>
   {:else if !books.length && !error}<div class="empty"><span class="empty-mark">∅</span><h2>{t('books.empty')}</h2></div>

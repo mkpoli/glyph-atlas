@@ -92,8 +92,10 @@ export function parsePeriodKey(key) {
   return { start: Number(match[1]), end: Number(match[2]), precision: 'years' }
 }
 
-/** Whether a book item has openable pages. */
-export const bookHasPages = item => item?.has_pages !== false
+/** Whether a book item has openable pages (honors explicit `has_pages`, else checks `page_count > 0`). */
+export const bookHasPages = item => typeof item?.has_pages === 'boolean'
+  ? item.has_pages
+  : Number(item?.page_count ?? 0) > 0
 
 export function bookMatchesStyles(item, styles) {
   if (!styles?.length) return true
