@@ -16,11 +16,11 @@
   import { t, localize } from '../lib/i18n.svelte.js'
   import { signedInUser } from '../lib/session.svelte.js'
 
-  let { item, disabled = false, working = null, saved = null, suggestions = [] } = $props()
+  let { item, naming = null, disabled = false, working = null, saved = null, suggestions = [] } = $props()
   let offered = $state({ char: null, own: null, writes: [] }), found = $state([])
   let searching = $state(false), query = $state(''), error = $state(''), pending = $state(false)
   let addButton = $state(null)
-  const written = $derived(isUnassigned(item) ? '' : item?.written_character ?? item?.label ?? '')
+  const written = $derived(naming ?? (isUnassigned(item) ? '' : item?.written_character ?? item?.label ?? ''))
   const shownId = $derived(item?.id ?? null)
   $effect(() => { void shownId; searching = false; query = ''; error = ''; found = [] })
   $effect(() => {
@@ -34,6 +34,7 @@
   const ready = $derived(offered.char === written)
   // Immediate fallback before `graphemeChoices` resolves so the row never renders empty.
   const fallbackOwn = $derived.by(() => {
+    if (naming) return null
     const filed = item?.grapheme
     if (filed && typeof filed === 'object' && filed.char) return { code_point: filed.code_point, char: filed.char }
     if (typeof filed === 'string' && keyText(filed)) return { code_point: filed, char: keyText(filed) }
@@ -67,7 +68,6 @@
   // A pick from search or suggestions resolves its grapheme first; nothing else saves until it has.
   async function save(key, picked = null, chosenChar = null) {
     if (disabled || pending) return
-    // Capture callbacks before `onSaved` runs, since auto-selecting a form sets `naming` and unmounts this row.
     const crop = item, setWorking = working, onSaved = saved
     pending = true; setWorking?.(true); error = ''
     let done = false
@@ -83,7 +83,8 @@
         }
         key = head.code_point
       }
-      onSaved?.(await setGrapheme(crop, key, ready ? offered.own?.code_point : fallbackOwn?.code_point ?? null), crop, key == null ? null : chosenChar)
+      const cropOwn = naming ? null : (ready ? offered.own?.code_point : fallbackOwn?.code_point ?? null)
+      onSaved?.(await setGrapheme(crop, key, cropOwn), crop, key == null ? null : chosenChar)
       done = true
     } catch (e) { error = e.message }
     finally { pending = false; setWorking?.(false); if (done && searching) closeSearch() }

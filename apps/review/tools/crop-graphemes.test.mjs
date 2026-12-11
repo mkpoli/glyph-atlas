@@ -13,6 +13,10 @@ describe('a crop\'s grapheme claim', () => {
     const disputed = withGraphemeClaim(crop, slot('disputed'), QUEEN)
     expect([disputed.grapheme, claimedGrapheme(disputed)]).toEqual([QUEEN, null])
     expect(withGraphemeClaim(crop, null).grapheme).toBe(QUEEN)
+    // Passing own=null (e.g. while naming another character) keeps the crop's own grapheme intact.
+    const whileNaming = withGraphemeClaim(crop, slot('asserted'), null)
+    expect([whileNaming.grapheme, whileNaming.own_grapheme]).toEqual([AFTER, QUEEN])
+    expect(readAs(whileNaming)).toMatchObject({ grapheme: AFTER, char: '後' })
   })
   it('reads the crop as another grapheme than its character\'s, while it holds', () => {
     const filed = withGraphemeClaim(crop, slot('asserted'))
