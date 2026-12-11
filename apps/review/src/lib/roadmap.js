@@ -171,7 +171,7 @@ export const STAGES = [
       { edition: '明成化間金臺大隆福寺集貲刊本（故善012377-012381）', holder: NPM, credit: '玄晖allen', status: 'underway' },
       { edition: '明萬曆刊本', holder: NAJ, href: naj(1071824), credit: '玄晖allen', brief: '內閣文庫藏明萬曆間刊本（國立公文書館 file/1071824）。', sources: ['#2022 (玄晖allen)'], status: 'planned' }] },
     { title: '古今字韻全書集韻', by: '韓道昭', volumes: '15卷', desc: '金韓道昭《改併五音集韻》之明刻別題本，分15卷，依三十六字母編次韻目小韻。', sources: ['#2091 (Syzygy, 千千结)'], credit: 'Syzygy', editions: [
-      { edition: '紅葉山文庫舊藏本（十五卷十冊，請求番號 経044-0015）', holder: NAJ, href: naj(1071826), credit: 'Syzygy', brief: '內閣文庫藏紅葉山文庫舊藏十五卷十冊本（國立公文書館 file/1071826）。', sources: ['#2091 (Syzygy, 千千结)'], status: 'planned' }] },
+      { edition: '明刊本（十五卷十冊，紅葉山文庫舊藏，請求番號 経044-0015）', holder: NAJ, href: naj(1071826), aliases: ['https://www.digital.archives.go.jp/api/iiif/2318507/manifest.json'], credit: 'Syzygy', brief: '內閣文庫藏紅葉山文庫舊藏十五卷十冊本（國立公文書館 file/1071826）。', sources: ['#2091 (Syzygy, 千千结)'], status: 'planned' }] },
     { title: '古今韻會舉要', by: '黃公紹編、熊忠舉要', volumes: '30卷', desc: '元大德元年（1297）熊忠刪節黃公紹《古今韻會》而成，分107韻，以字母韻攝系統反映宋末元初語音。', credit: '千千结', editions: [
       { edition: '元刊本', holder: NAJ, href: naj(3003216), brief: '內閣文庫藏元刊本，可與國圖元刻本、臺圖明覆元刊本三本對校版式與字頭。', sources: ['#1846 (玄晖allen, Syzygy)'], status: 'planned' },
       { edition: '元刻本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY000537 古今韻會舉要 三十二冊 宋黃公紹輯 元熊忠舉要 元刻本.pdf'), source: 'yunhui-zhsy', totalVolumes: 30, brief: '現存元刻本疑為後印本，字頭多於明覆元刊本；目前已切29卷，尚缺卷三十及全卷補齊。', sources: ['#1846 (Syzygy)'], status: 'underway' },
@@ -189,16 +189,21 @@ export const STAGES = [
     { title: '重校全補海篇直音', volumes: '12卷（首3卷）', desc: '明代坊刻海篇系全補直音字書，卷末附背篇列部之字。', credit: '玄晖allen', editions: [
       { edition: '十二卷首三卷；附新集背篇列部之字一卷（六冊）', holder: '浙江圖書館', href: commons('ZJLib-6264eb860aa54158f3941167-1 重校全補海篇直音十二卷首三卷；附新集背篇列部之字一卷 第1冊.pdf'), status: 'planned' }] },
     { title: '翰林重攷字義韻律大版海篇', volumes: '20卷（首1卷）', desc: '明萬曆間建陽書林刊行之大型海篇系字書，兼收字義與韻律。', credit: '千千结', editions: [
-      { edition: '明萬曆二十四年（1596）書林葉天熹刊本（二十卷首一卷，八冊）', holder: HYL, href: commons('Harvard drs 15865148 翰林重攷字義韻律大版海篇心鏡 v.1.pdf'), status: 'planned' }] },
+      { edition: '明萬曆二十四年（1596）書林葉天熹刊本（二十卷首一卷，八冊）', holder: HYL, href: commons('Harvard drs 15865148 翰林重攷字義韻律大版海篇心鏡 v.1.pdf'), status: 'planned' },
+      { edition: '明刊本', holder: NAJ, href: 'https://www.digital.archives.go.jp/api/iiif/4457274/manifest.json', aliases: [naj(1071134)], credit: '千千结', brief: '內閣文庫藏明刊本（八冊，國立公文書館 file/1071134）。', sources: ['#2126 (千千结)'], status: 'planned' }] },
     { title: '海篇羣玉', desc: '明代海篇系字書之一，具體存世版本待核。', credit: '千千结', editions: [] },
-    { title: '重校古本五音類聚四聲切韻直音海篇大全', desc: '明代坊刻海篇大全系統字書，兼收切韻與直音，具體底本待核。', credit: '千千结', editions: [] },
+    { title: '重校古本五音類聚四聲切韻直音海篇大全', desc: '明代坊刻海篇大全系統字書，兼收切韻與直音。', credit: '千千结', editions: [
+      { edition: '明刊本（有缺卷）', holder: NAJ, href: 'https://www.digital.archives.go.jp/api/iiif/4051197/manifest.json', credit: '千千结', brief: '內閣文庫藏明刊本（現存七冊，有缺卷）。', sources: ['#2126 (千千结)'], status: 'planned' }] },
     { title: '刻太古遺蹤海篇集韻大全', desc: '明代坊刻海篇集韻大全系統字書，具體底本待核。', credit: '千千结', editions: [] },
     { title: '玉堂釐正字義韻律海篇心鏡', desc: '明代坊刻海篇心鏡系統字書，收錄俗字與正韻直音。', credit: '千千结', editions: [
       { edition: '明刊本（NCL-01042）', holder: NCL, href: commons('NCL-01042 玉堂釐正字義韻律海篇心鏡.pdf'), status: 'planned' }] },
     { title: '翰林筆削字義韻律鰲頭海篇心鏡', desc: '明代坊刻海篇心鏡系統字書，上欄附鰲頭增釋，具體底本待核。', credit: '千千结', editions: [] },
-    { title: '鼎鍥木天考正鼇頭海篇栖鵠', desc: '明代坊刻鼇頭海篇系統字書，具體底本待核。', credit: '千千结', editions: [] },
-    { title: '鼎刻台閣攷正遵古韻律海篇大成', desc: '明代坊刻海篇大成系統字書，具體底本待核。', credit: '千千结', editions: [] },
-    { title: '新鍥閣老台山葉先生訂釋龍頭切韻海篇心鏡', desc: '明代坊刻題葉向高訂釋之海篇心鏡系統字書，具體底本待核。', credit: '千千结', editions: [] },
+    { title: '鼎鍥木天考正鼇頭海篇栖鵠', desc: '明代坊刻鼇頭海篇系統字書。', credit: '千千结', editions: [
+      { edition: '明刊本', holder: NAJ, href: 'https://www.digital.archives.go.jp/api/iiif/4051436/manifest.json', credit: '千千结', brief: '內閣文庫藏明刊本（五冊）。', sources: ['#2126 (千千结)'], status: 'planned' }] },
+    { title: '鼎刻台閣攷正遵古韻律海篇大成', desc: '明代坊刻海篇大成系統字書。', credit: '千千结', editions: [
+      { edition: '明刊本', holder: NAJ, href: 'https://www.digital.archives.go.jp/api/iiif/4031490/manifest.json', credit: '千千结', brief: '內閣文庫藏明刊本（十一冊）。', sources: ['#2126 (千千结)'], status: 'planned' }] },
+    { title: '新鍥閣老台山葉先生訂釋龍頭切韻海篇心鏡', desc: '明代坊刻題葉向高訂釋之海篇心鏡系統字書。', credit: '千千结', editions: [
+      { edition: '明刊本', holder: NAJ, href: 'https://www.digital.archives.go.jp/api/iiif/4051610/manifest.json', credit: '千千结', brief: '內閣文庫藏明刊本（十冊）。', sources: ['#2126 (千千结)'], status: 'planned' }] },
     { title: '篇海類編', by: '題宋濂撰', volumes: '20卷', desc: '明代坊刻分類編排之《篇海》系統字書，託名宋濂撰、屠隆訂正。', credit: '千千结', editions: [
       { edition: '明刻本（十二冊）', holder: NLC, href: commons('NLC892-411999032211-163685 篇海類編 第1冊.pdf'), status: 'planned' },
       { edition: '明刊本（內閣文庫藏）', holder: NAJ, href: naj(1070069), credit: '玄晖allen', brief: '內閣文庫藏本（國立公文書館 file/1070069）。', sources: ['#2024 (玄晖allen)'], status: 'planned' }] },
