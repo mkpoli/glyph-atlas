@@ -35,6 +35,41 @@ describe('site values', () => {
     expect((await health(env, now + 4000)).published_at).toBe(publishedAt(pub));
     expect(await health(env, now + 6000)).toEqual({ ok: true, published_at: null });
   });
+
+  it('caches settled siteValue reads in the isolate for CATALOGUE_LAG seconds and bypasses when lag is 0', async () => {
+    const { env, db } = await setup();
+    let reads = 0;
+    const basePrepare = env.ATLAS.prepare.bind(env.ATLAS);
+    const countedAtlas = {
+      ...env.ATLAS,
+      prepare: (sql: string) => {
+        if (sql === 'SELECT value FROM site WHERE key=?') reads++;
+        return basePrepare(sql);
+      },
+    } as unknown as D1Database;
+    const cachedEnv = { ...env, ATLAS: countedAtlas, CATALOGUE_LAG: '60' } as Env;
+    const freshEnv = { ...env, ATLAS: countedAtlas, CATALOGUE_LAG: '0' } as Env;
+
+    const t0 = 1_700_000_000_000;
+    expect(await siteValue(cachedEnv, 'collection', t0)).toEqual({ crops: 18 });
+    expect(await siteValue(cachedEnv, 'variant_sources', t0)).toBeNull();
+    expect(reads).toBe(2);
+
+    // Within 60s, both present and missing (null) values come from isolate memory (0 D1 reads).
+    db.exec(`UPDATE site SET value='{"crops":99}' WHERE key='collection'; INSERT INTO site(key,value) VALUES('variant_sources','{"a":"b"}')`);
+    expect(await siteValue(cachedEnv, 'collection', t0 + 30_000)).toEqual({ crops: 18 });
+    expect(await siteValue(cachedEnv, 'variant_sources', t0 + 30_000)).toBeNull();
+    expect(reads).toBe(2);
+
+    // A writer (CATALOGUE_LAG=0) reads fresh from D1.
+    expect(await siteValue(freshEnv, 'collection', t0 + 30_000)).toEqual({ crops: 99 });
+    expect(reads).toBe(3);
+
+    // After 60s, cachedEnv refreshes from D1.
+    expect(await siteValue(cachedEnv, 'collection', t0 + 60_000)).toEqual({ crops: 99 });
+    expect(await siteValue(cachedEnv, 'variant_sources', t0 + 60_000)).toEqual({ a: 'b' });
+    expect(reads).toBe(5);
+  });
 });
 
 describe('the listing\'s timing', () => {
