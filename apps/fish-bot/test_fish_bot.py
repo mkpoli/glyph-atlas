@@ -1451,6 +1451,43 @@ def test_a_call_waits_for_what_its_caller_sends_right_after(tmp_path, monkeypatc
     assert len(bot.gemini.turns) == 1
 
 
+def test_restart_only_recovers_unstarted_calls_once(tmp_path, monkeypatch):
+    bot, _, store, clock = reading_bot(tmp_path, monkeypatch)
+    bot._call_pause = fish_bot.CALL_PAUSE
+    hear(bot, clock, "大肥魚 one", "$one", after=0)
+    hear(bot, clock, "大肥魚 two", "$two", after=0)
+    assert store.outcome("$two")[0] == "held"
+    store.add_event("$uncertain", ROOM, "@reader:example", fish_bot.now_ms(), "大肥魚 three", "m.text", backfilled=False)
+    store.mark_handled("$uncertain", "started")
+    store.db.execute("UPDATE handled SET handled_at=handled_at-360000 WHERE event_id='$uncertain'")
+    store.db.commit()
+    assert store.handled("$uncertain")
+    store.db.close()
+    for expected in (["$two"], []):
+        bot, matrix, store = make_bot(tmp_path)
+        bot.active_rooms = {ROOM}
+        bot.restore_held(bot.active_rooms)
+        bot.release()
+        assert [m["m.relates_to"]["m.in_reply_to"]["event_id"] for _, m, _ in matrix.sent] == expected
+        assert store.outcome("$one")[0] == "joined"
+        assert store.outcome("$uncertain")[0] == "started"
+        store.db.close()
+
+
+def test_restart_excludes_stale_redacted_and_inactive_calls(tmp_path):
+    bot, _, store = make_bot(tmp_path)
+    bot.active_rooms = {ROOM}
+    for key, room, age in [("$old", ROOM, 700), ("$gone", ROOM, 1), ("$inactive", "!other:example", 1)]:
+        store.add_event(key, room, "@reader:example", fish_bot.now_ms() - age * 1000, "help", "m.text", backfilled=False)
+        store.mark_handled(key, "held")
+    store.delete_event("$gone")
+    bot.restore_held(bot.active_rooms)
+    assert not bot._held
+    bot.active_rooms.add("!other:example")
+    bot.restore_held(bot.active_rooms)
+    assert set(bot._held) == {"!other:example"}
+
+
 def test_a_held_call_is_answered_by_its_limit_and_before_another_persons(tmp_path, monkeypatch):
     bot, _, store, clock = reading_bot(tmp_path, monkeypatch)
     bot._call_pause = fish_bot.CALL_PAUSE
@@ -1504,6 +1541,48 @@ def test_a_line_after_the_call_that_says_not_to_add_shuts_the_tools(tmp_path, mo
     hear(bot, clock, "大肥魚 幫個忙", "$call", after=1.0)
     hear(bot, clock, "把這個字加進珍字集覽", "$what", after=fish_bot.CALL_PAUSE)
     assert bot.lookup.may_write and bot.lookup.caller == "@reader:example"
+
+
+@pytest.mark.parametrize("line", ["鱼 这块没在问你[菜汪]", "没问你大笨鱼", "没问你大笨鱼。", "沒叫你", "閉嘴！"])
+def test_dismissal_silences_passive_turns_until_a_direct_call(tmp_path, monkeypatch, line):
+    bot, matrix, store, clock = talking(tmp_path, monkeypatch)
+    hear(bot, clock, "wait", "$pending", after=0)
+    store.defer("$pending", ROOM, "@reader:example", 0, passive=True)
+    hear(bot, clock, line, "$stop", after=0)
+    assert not store.deferred_rooms()
+    assert store.outcome("$stop")[0] == "quiet"
+    hear(bot, clock, "是不是被我或者鱼打断了）", "$aside", after=400)
+    hear(bot, clock, "what now?", "$other", sender="@other:example", after=4000)
+    assert ROOM not in bot._talks and ROOM not in bot._unread
+    assert len(bot.gemini.turns) == len(matrix.sent) == 1
+    hear(bot, clock, "鱼，帮我查一下", "$back")
+    hear(bot, clock, "and this?", "$more")
+    assert [t[0] for t in bot.gemini.turns] == ["called", "called", "follow"]
+
+
+def test_dismissal_does_not_apply_to_quotes_or_another_recipient(tmp_path, monkeypatch):
+    bot, _, store, clock = talking(tmp_path, monkeypatch)
+    hear(bot, clock, "大肥魚，解釋「閉嘴」", "$quote")
+    assert store.outcome("$quote")[0] == "chatted"
+    hear(bot, clock, "没问你", "$other", **{"m.relates_to": {"m.in_reply_to": {"event_id": "$call"}}})
+    hear(bot, clock, "没问你", "$aside", sender="@other:example", after=0)
+    assert ROOM in bot._talks and not store.setting(f"quiet:{ROOM}")
+
+
+def test_pending_caller_can_cancel_before_the_first_answer(tmp_path, monkeypatch):
+    bot, matrix, store, clock = reading_bot(tmp_path, monkeypatch)
+    bot._call_pause = fish_bot.CALL_PAUSE
+    hear(bot, clock, "鱼，看看", "$pending", after=0)
+    hear(bot, clock, "没问你", "$stop", after=10)
+    assert store.outcome("$pending")[0] == "withdrawn"
+    assert not matrix.sent and not bot.gemini.turns
+
+
+def test_third_person_fish_is_not_a_call():
+    for text in ("是不是被我或者鱼打断了）", "是不是被我或者 鱼打断了）", "我讓肥魚查過了", "这是大肥鱼说的", "他被鱼打断了"):
+        assert fish_bot.call_of(event(text), USER, "大肥魚", aliases=fish_bot.DEFAULT_ALIASES) is None
+    for text in ("鱼你看看", "大肥魚，請查", "這字呢，魚？", "幫我看看，肥魚"):
+        assert fish_bot.call_of(event(text), USER, "大肥魚", aliases=fish_bot.DEFAULT_ALIASES)
 
 
 def test_waits_for_someone_to_finish_before_following(tmp_path, monkeypatch):
