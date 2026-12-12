@@ -32,8 +32,8 @@ async function setup(extraObjects?: [string, Uint8Array][]) {
   const migrations = new URL('../../migrations-atlas/', import.meta.url);
   for (const file of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort())
     db.exec(readFileSync(new URL(file, migrations), 'utf8'));
-  db.exec(`INSERT INTO books(id,key,title) VALUES(1,'hk:a','Book A'),(2,'codh:c','Corpus C'),(3,'hl:z','別書'),(4,'hk:empty','Empty');
-    INSERT INTO pages(id,key,book,rev) VALUES(100,'hk:a:0',1,1),(101,'hk:a:10',1,1),(102,'corpus:codh:c:0',2,1),(103,'hl:z:0',3,1);
+  db.exec(`INSERT INTO books(id,key,title) VALUES(1,'hk:a','Book A'),(2,'codh:c','Corpus C'),(3,'hl:z','別書'),(4,'hk:empty','Empty'),(5,'longkan-nlk:3','Withdrawn');
+    INSERT INTO pages(id,key,book,rev) VALUES(100,'hk:a:0',1,1),(101,'hk:a:10',1,1),(102,'corpus:codh:c:0',2,1),(103,'hl:z:0',3,1),(104,'longkan-nlk:3:1',5,1);
     INSERT INTO book_dates(book,axis,kind,start,end,precision,text,label,status,calendar,source) VALUES
       (1,'witness','printed',1712,1712,'year','正徳二年','1712','single','japanese','colophon'),
       (1,'composed','composed',1600,1650,'range','慶長','1600-1650','single','japanese','preface'),
@@ -98,6 +98,15 @@ describe('the public books', () => {
       { id: 'hk:a:0', seq: 0, units: 3, width: null, height: null, thumb_url: null },
       { id: 'hk:a:10', seq: 10, units: 1, width: null, height: null, thumb_url: null },
     ]);
+  });
+
+  it('withholds the disputed edition from lists, detail and export without deleting pages', async () => {
+    const env = await setup();
+    expect((await get(env, '/atlas/books?q=longkan-nlk')).body.total).toBe(0);
+    for (const suffix of ['', '/export']) {
+      await expect(get(env, `/atlas/books/longkan-nlk%3A3${suffix}`)).rejects.toMatchObject({ status: 404 });
+    }
+    expect(await env.ATLAS.prepare('SELECT id FROM pages WHERE book=5').first()).toMatchObject({ id: 104 });
   });
 
   it('answers a book it does not hold with 404', async () => {

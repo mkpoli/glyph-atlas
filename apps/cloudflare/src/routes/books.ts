@@ -118,10 +118,14 @@ async function withCorpusPages(env: Env, catalog: Json[], ctx?: ExecutionContext
   });
 }
 
+// #2235: keep the scans and cuts intact while the volume attribution is disputed.
+const withdrawn = (key: string) => key === 'longkan-nlk' || key.startsWith('longkan-nlk:');
+
 async function index(env: Env, ctx?: ExecutionContext): Promise<Index> {
   const { pub, books, catalog } = await bookCounts(env);
   if (held?.pub === pub) return held.value;
   const built = catalog ? { pub, books: await withCorpusPages(env, catalog, ctx) } : await build(env, pub, books, ctx);
+  built.books = built.books.filter(book => !withdrawn(book.id));
   held = { pub, value: built };
   return built;
 }
@@ -201,11 +205,11 @@ export async function booksRoute(env: Env, url: URL, ctx?: ExecutionContext): Pr
   if (rest.endsWith('/export')) {
     let key: string;
     try { key = decodeURIComponent(rest.slice(0, -'/export'.length)); } catch { throw new Problem(404, 'No such book.'); }
-    if (!key || key.includes('/')) throw new Problem(404, 'No such book.');
+    if (!key || key.includes('/') || withdrawn(key)) throw new Problem(404, 'No such book.');
     return exportBook(env, url, key, parseExportFormat(url.searchParams.get('format')), ctx);
   }
   let key: string;
   try { key = decodeURIComponent(rest); } catch { throw new Problem(404, 'No such book.'); }
-  if (!key || key.includes('/')) throw new Problem(404, 'No such book.');
+  if (!key || key.includes('/') || withdrawn(key)) throw new Problem(404, 'No such book.');
   return json(await detail(env, key, ctx));
 }
