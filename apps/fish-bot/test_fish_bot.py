@@ -1543,6 +1543,48 @@ def test_a_line_after_the_call_that_says_not_to_add_shuts_the_tools(tmp_path, mo
     assert bot.lookup.may_write and bot.lookup.caller == "@reader:example"
 
 
+@pytest.mark.parametrize("line", ["鱼 这块没在问你[菜汪]", "没问你大笨鱼", "没问你大笨鱼。", "沒叫你", "閉嘴！"])
+def test_dismissal_silences_passive_turns_until_a_direct_call(tmp_path, monkeypatch, line):
+    bot, matrix, store, clock = talking(tmp_path, monkeypatch)
+    hear(bot, clock, "wait", "$pending", after=0)
+    store.defer("$pending", ROOM, "@reader:example", 0, passive=True)
+    hear(bot, clock, line, "$stop", after=0)
+    assert not store.deferred_rooms()
+    assert store.outcome("$stop")[0] == "quiet"
+    hear(bot, clock, "是不是被我或者鱼打断了）", "$aside", after=400)
+    hear(bot, clock, "what now?", "$other", sender="@other:example", after=4000)
+    assert ROOM not in bot._talks and ROOM not in bot._unread
+    assert len(bot.gemini.turns) == len(matrix.sent) == 1
+    hear(bot, clock, "鱼，帮我查一下", "$back")
+    hear(bot, clock, "and this?", "$more")
+    assert [t[0] for t in bot.gemini.turns] == ["called", "called", "follow"]
+
+
+def test_dismissal_does_not_apply_to_quotes_or_another_recipient(tmp_path, monkeypatch):
+    bot, _, store, clock = talking(tmp_path, monkeypatch)
+    hear(bot, clock, "大肥魚，解釋「閉嘴」", "$quote")
+    assert store.outcome("$quote")[0] == "chatted"
+    hear(bot, clock, "没问你", "$other", **{"m.relates_to": {"m.in_reply_to": {"event_id": "$call"}}})
+    hear(bot, clock, "没问你", "$aside", sender="@other:example", after=0)
+    assert ROOM in bot._talks and not store.setting(f"quiet:{ROOM}")
+
+
+def test_pending_caller_can_cancel_before_the_first_answer(tmp_path, monkeypatch):
+    bot, matrix, store, clock = reading_bot(tmp_path, monkeypatch)
+    bot._call_pause = fish_bot.CALL_PAUSE
+    hear(bot, clock, "鱼，看看", "$pending", after=0)
+    hear(bot, clock, "没问你", "$stop", after=10)
+    assert store.outcome("$pending")[0] == "withdrawn"
+    assert not matrix.sent and not bot.gemini.turns
+
+
+def test_third_person_fish_is_not_a_call():
+    for text in ("是不是被我或者鱼打断了）", "是不是被我或者 鱼打断了）", "我讓肥魚查過了", "这是大肥鱼说的", "他被鱼打断了"):
+        assert fish_bot.call_of(event(text), USER, "大肥魚", aliases=fish_bot.DEFAULT_ALIASES) is None
+    for text in ("鱼你看看", "大肥魚，請查", "這字呢，魚？", "幫我看看，肥魚"):
+        assert fish_bot.call_of(event(text), USER, "大肥魚", aliases=fish_bot.DEFAULT_ALIASES)
+
+
 def test_waits_for_someone_to_finish_before_following(tmp_path, monkeypatch):
     bot, _, _, clock = talking(tmp_path, monkeypatch)
     for number in range(3):
