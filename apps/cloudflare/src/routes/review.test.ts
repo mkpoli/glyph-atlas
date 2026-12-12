@@ -51,6 +51,14 @@ function schema(db: Database) {
     db.exec('CREATE TABLE corpus_rows(crop INTEGER PRIMARY KEY, seq INTEGER NOT NULL UNIQUE)');
 }
 
+// The accounts database a crop's changes name their people from.
+function accounts() {
+  const db = new Database(':memory:'); databases.push(db);
+  const dir = new URL('../../migrations-accounts/', import.meta.url);
+  for (const file of readdirSync(dir).filter(f => f.endsWith('.sql')).sort()) db.exec(readFileSync(new URL(file, dir), 'utf8'));
+  return d1(db);
+}
+
 // One page: local crops 0–5 (は, ハ, は, は, あ, あ), corpus glyphs 6–8 (は), all pending and dealt.
 function setup() {
   const db = new Database(':memory:'); databases.push(db);
@@ -84,7 +92,7 @@ function setup() {
     const part = options?.range ? bytes.subarray(options.range.offset, options.range.offset + options.range.length) : bytes;
     return { body: new Response(part).body!, arrayBuffer: async () => new Uint8Array(part).buffer };
   } };
-  const env = { ATLAS: planned(db), MEDIA, CORRECTIONS: { limit: async () => ({ success: true }) }, CLAIMS: { limit: async () => ({ success: true }) } } as unknown as Env;
+  const env = { ATLAS: planned(db), ACCOUNTS: accounts(), MEDIA, CORRECTIONS: { limit: async () => ({ success: true }) }, CLAIMS: { limit: async () => ({ success: true }) } } as unknown as Env;
   return { db, env, ids, page, objects };
 }
 const ORIGIN = 'https://glyphatlas.org';
