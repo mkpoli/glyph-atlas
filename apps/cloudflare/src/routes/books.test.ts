@@ -364,7 +364,7 @@ describe('per-book index export', () => {
         const slice = opts?.range ? bytes.subarray(opts.range.offset, opts.range.offset + opts.range.length) : bytes;
         return {
           body: new Response(slice).body,
-          arrayBuffer: async () => slice.slice().buffer,
+          arrayBuffer: async () => new Uint8Array(slice).buffer,
         };
       },
     };
@@ -504,7 +504,7 @@ describe('per-book index export', () => {
       ],
     }));
     p200.get = async (key: string, opts?: any) => key === 'v3/pages/200-2.json.gz'
-      ? { body: new Response(updatedBundle).body, arrayBuffer: async () => updatedBundle.slice().buffer }
+      ? { body: new Response(updatedBundle).body, arrayBuffer: async () => new Uint8Array(updatedBundle).buffer }
       : origGet(key, opts);
 
     db.exec(`INSERT INTO page_order(page_key,document_id,crop_ids,actor,user,revision,updated_at)

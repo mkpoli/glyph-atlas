@@ -6506,6 +6506,18 @@ def _resolve_pdf_url(url: str) -> str:
     return url
 
 
+def _looks_garbled_pdf_text(text: str) -> bool:
+    """Heuristic for partially broken PDF text layers (e.g. PUA/replacement glyphs in non-headword columns)."""
+    total = bad = 0
+    for ch in text:
+        if ch.isspace():
+            continue
+        total += 1
+        if ch == "\ufffd" or unicodedata.category(ch) in ("Co", "Cc"):
+            bad += 1
+    return bad >= 3 and bad * 25 >= total
+
+
 def _parse_page_range(spec: str, total: int = 0) -> tuple[int, int]:
     """Parse a 1-based page range like '3' or '2-6', clamped to at most 10 pages."""
     m = re.match(r"^\s*(\d+)(?:\s*-\s*(\d+))?\s*$", spec or "")
@@ -7104,11 +7116,14 @@ class Lookup:
                   "set render=true to force browser rendering).",
                   {"url": {"type": "string"}, "render": {"type": "boolean"}}, ["url"]),
             _tool("read_pdf", "Read, search text inside, or render a page from a PDF file posted in chat (mxc:// URI "
-                  "from media or search_chat) or linked by URL (including Wikimedia Commons File:*.pdf pages).",
+                  "from media or search_chat) or linked by URL (including Wikimedia Commons File:*.pdf pages). "
+                  "For dictionary/lexicon PDFs, use the text layer only to locate headwords: non-headword fields "
+                  "(pronunciation, category labels, notes) need visual verification with codex_vision when available. "
+                  "Use render_page only when asked to post a page to chat.",
                   {
                       "source": {"type": "string", "description": "mxc:// URI from this room or public https:// PDF URL (or Commons File:*.pdf URL)."},
                       "pages": {"type": "string", "description": "1-based page number or range like '1-5' or '12' (default '1-5', max 10 pages)."},
-                      "query": {"type": "string", "description": "Optional text to search across all pages of the PDF."},
+                      "query": {"type": "string", "description": "Optional text to search across all pages of the PDF (reliable mainly for headwords; non-headword labels may live in images)."},
                       "render_page": {"type": "integer", "description": "Optional 1-based page number to render as a PNG image and post to chat."},
                   }, ["source"]),
             _tool("read_file", "Read or search an uploaded chat file (mxc:// URI from media or search_chat) or a public "
@@ -7986,6 +8001,17 @@ class Lookup:
                             "codex_vision(sources=[source], pages='1-3', question=...) to read scanned pages, "
                             "or read_pdf(render_page=N) to post a page image to chat."
                         )
+
+            if not out.get("note"):
+                sample = out.get("text", "") or "".join(m["snippet"] for m in out.get("matches", []))
+                if _looks_garbled_pdf_text(sample):
+                    out["garbled_text_layer"] = True
+                if out.get("garbled_text_layer") or out.get("matches") == []:
+                    out["vision_hint"] = (
+                        "Text may omit or misrepresent dictionary columns. Check candidate pages with "
+                        "codex_vision using the relevant page numbers when available, "
+                        "or ask for a page image. A missing text match does not establish absence."
+                    )
 
             if render_page is not None and shutil.which("pdftoppm"):
                 target_p = max(1, min(page_count or render_page, render_page))
