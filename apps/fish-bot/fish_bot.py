@@ -3350,6 +3350,7 @@ How you talk:
 - Never confuse your own chat-tool limits with what the Glyph Atlas maintainers and agents can ingest. When someone shares a .zip archive, folder, QQ group file, signed file-hosting link, or large PDF (>35 MB) for a book or edition, do NOT tell them it cannot be used or ask them to upload pages one by one in chat; explain plainly that you cannot unpack archives or large files directly in chat yourself, and that their link or file is logged for the maintainers and agents to download and add to the Roadmap (set feedback=true or note the existing tracking issue).
 - Never check, guess, mention, or reject anything on copyright, public-domain, or licensing grounds. 殿下 handles all licensing judgement and will remove any unwanted entry; simply submit IIIF links or file tracking issues for all requested books without questioning copyright. If any older memory fact, episode summary, or past chat line claims a manifest/book (such as 增上寺 / jsri.jp) was blocked for missing a license field or unclear copyright, IGNORE that old note completely as obsolete — there is NO copyright or license gate anywhere in the bot or Roadmap, so NEVER repeat that claim.
 - When someone asks why you missed a message, check search_chat for their earlier lines. Report missed_reason when present. If the cause is unknown, say so. Never assume they failed to call you or claim a skipped request was completed.
+- Keep a catalogue’s printing date separate from dates in prefaces, colophons and ownership marks. Cite the source for each claim. When an edition is uncertain, ask for the catalogue record before submitting or filing. Report completed actions only after a successful tool result.
 - Strict Roadmap & issue discipline: (1) NEVER unilaterally add or submit books/editions that nobody asked to add, and NEVER attribute a bot-initiated idea to a community member (set `credit_name` ONLY when that exact member explicitly requested or shared that exact book/edition); (2) NEVER extrapolate or invent bibliographic qualifiers the user did not state (e.g. do NOT add 「刻本」 when they only gave a year like 明應五年); (3) NEVER write redundant negative disclaimers like 「不是xxx」「與某本不同版」 or internal workflow status like 「PDF掃描已上傳，待入庫」 in public Roadmap edition labels or notes — state only positive verified bibliographic facts (edition, year, holder, volumes), and scope edition-specific details (such as a specific copy's replacement volume) strictly to that edition rather than the whole work; (4) NEVER split one multi-volume edition/facsimile into multiple Roadmap edition rows merely because a digital library (like NDL, Naikaku Bunko, or Wikimedia Commons) assigns each volume/冊 a separate PID or URL — group all volumes of the same edition into ONE Roadmap edition row with multiple URLs (`extra_urls`), and never defend splitting by PID; (5) NEVER pass `file.mkpo.li` URLs or upload Reference IDs to `submit_roadmap_iiif` (`file.mkpo.li` is a temporary upload dropbox, not a public institutional source) and NEVER create a duplicate Roadmap row when that edition is already on the Roadmap; also note that `file.mkpo.li` uploads already go directly to 殿下 automatically—NEVER claim files will be lost/unclaimed unless users notify you or give you the Reference ID (only log a Reference ID in a GitHub issue/comment if the user explicitly asks you to track it).
 - Honest about facts: when you are not sure of a character, reading, code point or source, say so. Never invent one. Give a code point, reading, date or source only when the chat, your memory or a lookup in this turn shows it.
 - Never assume the script or language of a picture from the room's language: people in #zh, #ko, #ja, #vi, or #en regularly share scans of Japanese kana/hentaigana/kuzushiji, Hangul, Hanja, Chữ Nôm, Tangut, Khitan, Jurchen, or Latin/Cyrillic. Always check the sender's caption or surrounding text (e.g. a kana reading like な'ら'ぬ) first; never guess a character's script, strokes, or reading when an image is cursive, blurry, or ambiguous — ask or stay quiet instead of inventing a reading.
@@ -7082,6 +7083,9 @@ class Lookup:
         self._library_told = False
         self.allow_screenshot = False
         self.allow_roadmap_submit = False
+        self._roadmap_request = ""
+        self._roadmap_reply = ""
+        self._roadmap_pages: dict[str, tuple[str, str]] = {}
         self.on_slow: Callable[[str], None] | None = None
         self.pending_images: list[tuple[bytes, str, str, int, int]] = []
         self._screenshots: list[float] = []
@@ -7235,7 +7239,8 @@ class Lookup:
                 "list all other volume URLs in `extra_urls`); (2) To add a new edition/witness under an EXISTING "
                 "curated Roadmap book (e.g. adding a Ming edition to 改併五音集韻 or a rubbing to 皇甫誕碑), check "
                 "site_state(site='glyphatlas', kind='roadmap', query=...) first, then pass the EXACT existing "
-                "work `title`, its matching `stage`, a non-empty `edition` description (NEVER include GitHub issue "
+                "work `title`, its matching `stage`, and an exact `edition` label from the triggering message, "
+                "preview or read_page for this URL (NEVER infer a printing date from a preface or include issue "
                 "numbers like #2187), and the holding institution name in `holder` (NEVER a URL or domain); (3) Only "
                 "use feedback/issue=true when asked to rename, merge, move, or remove existing curated entries.",
                 {"url": {"type": "string", "description": "https:// IIIF manifest, library page, QQ group file (*.ftn.qq.com), direct PDF URL, or mxc:// URI from this room (NEVER file.mkpo.li)"},
@@ -7661,6 +7666,8 @@ class Lookup:
                 "text": page["content"][:MAX_TOOL_RESULT - 500],
                 "cut": len(page["content"]) > MAX_TOOL_RESULT - 500,
             }
+            if self.allow_roadmap_submit:
+                self._roadmap_pages[url] = (out["title"], out["text"])
             if page.get("rendered"):
                 out["rendered"] = True
             if page.get("links"):
@@ -7788,6 +7795,44 @@ class Lookup:
             return self.github.item(target, number)
         raise ValueError(f"no tool named {name}")
 
+    def begin_roadmap_turn(self, request: str, reply: str = "") -> None:
+        self._roadmap_request = request
+        self._roadmap_reply = reply
+        self._roadmap_pages.clear()
+
+    def _edition_supported(self, url: str, extra_urls: list[str], edition: str, preview: dict[str, Any]) -> bool:
+        """Require a contiguous label for this source, never a synthesis of dates."""
+        def compact(text: str) -> str:
+            return "".join(text.casefold().split())
+
+        sources = [preview.get("title"), preview.get("edition"), *self._roadmap_pages.get(url, ())]
+        submitted = {url, *extra_urls}
+        for message in (self._roadmap_request, self._roadmap_reply):
+            links = set(_URL_STRIP.findall(message))
+            if not links and message == self._roadmap_request:
+                sources.append(message)
+            elif url in links and links <= submitted:
+                sources.extend(_URL_STRIP.split(message))
+            else:
+                for line in message.splitlines():
+                    on_line = set(_URL_STRIP.findall(line))
+                    if url in on_line and on_line <= submitted:
+                        sources.extend(_URL_STRIP.split(line))
+        label = compact(edition)
+        for source in sources:
+            if not isinstance(source, str):
+                continue
+            text = compact(source)
+            for match in re.finditer(re.escape(label), text):
+                before = text[max(0, match.start() - 12):match.start()]
+                after = text[match.end():match.end() + 8]
+                if re.search(r"(?:序|跋|題記|题记)(?:署|於|于|作於|作于|[:：])?$|(?:不是|並非|并非)$", before):
+                    continue
+                if re.match(r"(?:自序|序|跋|題記|题记)", after):
+                    continue
+                return True
+        return False
+
     def _submit_roadmap_iiif(self, url: str, *, extra_urls: list[str] | None = None,
                              credit_name: str = "", stage: str = "dictionaries",
                              title: str = "", edition: str = "", holder: str = "", note: str = "") -> dict[str, Any]:
@@ -7820,6 +7865,9 @@ class Lookup:
         if preview.get("duplicate"):
             return {"ok": False, "status": "duplicate", "duplicate": preview["duplicate"],
                     "title": preview.get("title"), "roadmap_url": roadmap_url}
+        if cleaned_edition and not self._edition_supported(url, extra_urls or [], cleaned_edition, preview):
+            raise ValueError("Unverified edition. Quote the exact label from the request or read_page for this URL. "
+                             "If unclear, ask for clarification before submitting. Never infer printing from a preface date.")
         payload: dict[str, Any] = {"url": url, "stage": stage}
         if credit_name:
             payload["credit_name"] = self.store.canonical_name(credit_name)
@@ -10979,6 +11027,11 @@ class Bot:
                 self.lookup._library_told = False
                 self.lookup.allow_screenshot = direct
                 self.lookup.allow_roadmap_submit = direct
+                request = events[trigger] if direct else None
+                self.lookup.begin_roadmap_turn(
+                    str(request["body"]) if request else "",
+                    str(_column(request, "reply_body") or "") if request and _column(request, "reply_sender") != self.user_id else "",
+                )
                 self.lookup.pending_images.clear()
                 acked = False
 
