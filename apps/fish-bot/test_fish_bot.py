@@ -8499,13 +8499,47 @@ def test_show_glyph_images_filters_diversifies_and_posts_to_matrix(tmp_path, mon
     assert miss["ok"] is False and "鉅宋廣韻" in miss["available_books"]
 
 
+def test_edition_needs_evidence_for_this_source_and_turn(tmp_path, monkeypatch):
+    writes = []
+    def post(endpoint, path, token, payload):
+        if path.endswith("/preview"):
+            return 200, {"title": "字書", "duplicate": None}
+        writes.append(payload)
+        return 201, {"item": payload}
+
+    monkeypatch.setattr(fish_bot, "_roadmap_post", post)
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "test.db"), owner="example",
+                             roadmap_endpoint="https://example.org", roadmap_token="fake")
+    lookup.allow_roadmap_submit = True
+    source = "https://example.org/book"
+    args = {"url": source, "edition": "明成化間刻本"}
+    assert "error" in lookup.run("submit_roadmap_iiif", args)
+    assert not writes
+    lookup.gemini.fetch = lambda url: {"title": "字書", "content": "明成化間刻本"}
+    lookup.run("read_page", {"url": source + "2"})
+    assert "error" in lookup.run("submit_roadmap_iiif", args)
+    lookup.run("read_page", {"url": source})
+    assert lookup.run("submit_roadmap_iiif", args)["ok"]
+    lookup.begin_roadmap_turn("自序署天順四年")
+    assert "error" in lookup.run("submit_roadmap_iiif", args)
+    assert "error" in lookup.run("submit_roadmap_iiif", {**args, "edition": "天順四年刻本"})
+    assert "error" in lookup.run("submit_roadmap_iiif", {**args, "edition": "天順四年"})
+    lookup.begin_roadmap_turn(f"明成化間刻本\n{source}2\n{source}")
+    assert "error" in lookup.run("submit_roadmap_iiif", args)
+    assert len(writes) == 1
+    lookup.begin_roadmap_turn(f"明成化間刻本 {source} {source}2")
+    assert lookup.run("submit_roadmap_iiif", {**args, "extra_urls": [source + "2"]})["ok"]
+    lookup.begin_roadmap_turn("請加這個", f"明成化間刻本 {source}")
+    assert lookup.run("submit_roadmap_iiif", args)["ok"]
+
+
 def test_submit_roadmap_iiif_forwards_title_and_edition_for_existing_work(tmp_path, monkeypatch):
     calls: list[tuple[str, dict]] = []
 
     def fake_post(endpoint, path, token, body, **_):
         calls.append((path, body))
         if path.endswith("/preview"):
-            return 200, {"title": "皇甫誕碑", "page_count": 30, "duplicate": None}
+            return 200, {"title": "北宋拓皇甫明公碑", "page_count": 30, "duplicate": None}
         return 201, {"item": {"id": "sub-2", "title": body["title"], "edition": body["edition"], "status": "planned"}}
 
     monkeypatch.setattr(fish_bot, "_roadmap_post", fake_post)
@@ -8950,6 +8984,7 @@ def test_submit_roadmap_iiif_forwards_holder_and_rejects_url_holder_or_issue_edi
     assert "error" in bad_issue_ed and "issue numbers" in bad_issue_ed["error"]
     assert posted == []
 
+    lookup.begin_roadmap_turn("字彙，明萬曆四十三年（1615）鹿角山房藏版刻本")
     ok = lookup.run("submit_roadmap_iiif", {
         "url": "https://content.staatsbibliothek-berlin.de/dc/334366863X/manifest",
         "title": "字彙",
