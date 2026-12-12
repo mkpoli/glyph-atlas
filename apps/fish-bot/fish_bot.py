@@ -11376,7 +11376,6 @@ class Bot:
         now = time.monotonic()
         if now < self._limit_notices.get(room_id, 0):
             return
-        self._limit_notices[room_id] = now + 300
         minutes = max(1, math.ceil(self._chat_wait(sender, room_id) / 60))
         language = _reply_language(line, room_name=self.store.room(room_id)[0], aliases=self.config.aliases)
         key = "fish-limit-" + hashlib.sha256(event_id.encode()).hexdigest()[:36]
@@ -11384,6 +11383,8 @@ class Bot:
             self._post(room_id, LIMIT_LINES[language].format(minutes=minutes), key, reply_to=event_id)
         except MatrixError as error:
             log.warning("limit notice in %s: %s", room_id, error)
+        else:
+            self._limit_notices[room_id] = now + 300
 
     def _chat_wait(self, sender: str, room_id: str, *, passive: bool = False) -> float:
         """Seconds until every rolling cap allows a turn. Reserve the last fifth for direct calls."""

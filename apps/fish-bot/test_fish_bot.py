@@ -1101,6 +1101,20 @@ def test_chat_budget_explains_a_missed_call_once_and_recovers(tmp_path, monkeypa
     assert len(bot.gemini.turns) == 2
 
 
+def test_failed_limit_notice_does_not_silence_the_next_call(tmp_path, monkeypatch):
+    bot, matrix, _, clock = talking(tmp_path, monkeypatch, max_chats_per_hour=1)
+
+    def unavailable(*args, **kwargs):
+        raise fish_bot.MatrixError(503)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(matrix, "send", unavailable)
+        hear(bot, clock, "@bigfatfish help", "$miss", after=0)
+    hear(bot, clock, "@bigfatfish help", "$next", after=0)
+    assert matrix.sent[-1][1]["m.relates_to"]["m.in_reply_to"]["event_id"] == "$next"
+    assert len(bot.gemini.turns) == 1
+
+
 def test_joined_calls_share_a_slot_and_follows_leave_room_for_calls(tmp_path, monkeypatch):
     bot, _, store, clock = reading_bot(tmp_path, monkeypatch, max_chats_per_user_per_hour=5)
     bot._call_pause = fish_bot.CALL_PAUSE
