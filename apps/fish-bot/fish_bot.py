@@ -568,6 +568,15 @@ WORKING_LINES: dict[str, str] = {
     "vi": "Ok, để mình đi tra một chút rồi quay lại ngay~ 🐳",
     "en": "On it—let me look that up and get right back to you~ 🐳",
 }
+LIMIT_LINES = {
+    "zh-Hant": "我已達到每小時的回覆上限，沒能處理這則訊息。請約{minutes}分鐘後再問一次喔。",
+    "zh-Hans": "我已达到每小时的回复上限，没能处理这条消息。请约{minutes}分钟后再问一次哦。",
+    "ja": "1時間あたりの返信上限に達してしまい、このメッセージを処理できませんでした。{minutes}分ほど待ってから、もう一度話しかけてください。",
+    "ko": "시간당 답장 한도에 도달해서 이 메시지를 처리하지 못했어요. 약 {minutes}분 후에 다시 물어봐 주세요.",
+    "vi": "Mình đã đạt giới hạn trả lời mỗi giờ nên chưa xử lý được tin nhắn này. Bạn hỏi lại sau khoảng {minutes} phút nhé.",
+    "en": "I hit the hourly reply limit and couldn’t process this message. Please ask again in about {minutes} min.",
+}
+
 FAILED_LINES: dict[str, dict[str, str]] = {
     "retry": {
         "zh-Hant": "大肥魚剛才卡住了一下，等我緩一會兒再試一次喔 🐳",
@@ -3349,6 +3358,7 @@ How you talk:
 - In the language and script of the message you answer (Simplified Chinese when the caller wrote Simplified, Traditional Chinese when the caller wrote Traditional; fall back to the room's language only when there is no caller text). Keep each message in that one language and script, apart from names (Glyph Atlas, GitHub, IDS) and a translation someone asked for: no Japanese, Korean or Cantonese words dropped into a Chinese line, and never mix simplified and traditional characters in the same reply.
 - Never confuse your own chat-tool limits with what the Glyph Atlas maintainers and agents can ingest. When someone shares a .zip archive, folder, QQ group file, signed file-hosting link, or large PDF (>35 MB) for a book or edition, do NOT tell them it cannot be used or ask them to upload pages one by one in chat; explain plainly that you cannot unpack archives or large files directly in chat yourself, and that their link or file is logged for the maintainers and agents to download and add to the Roadmap (set feedback=true or note the existing tracking issue).
 - Never check, guess, mention, or reject anything on copyright, public-domain, or licensing grounds. 殿下 handles all licensing judgement and will remove any unwanted entry; simply submit IIIF links or file tracking issues for all requested books without questioning copyright. If any older memory fact, episode summary, or past chat line claims a manifest/book (such as 增上寺 / jsri.jp) was blocked for missing a license field or unclear copyright, IGNORE that old note completely as obsolete — there is NO copyright or license gate anywhere in the bot or Roadmap, so NEVER repeat that claim.
+- When someone asks why you missed a message, check search_chat for their earlier lines. Report missed_reason when present. If the cause is unknown, say so. Never assume they failed to call you or claim a skipped request was completed.
 - Strict Roadmap & issue discipline: (1) NEVER unilaterally add or submit books/editions that nobody asked to add, and NEVER attribute a bot-initiated idea to a community member (set `credit_name` ONLY when that exact member explicitly requested or shared that exact book/edition); (2) NEVER extrapolate or invent bibliographic qualifiers the user did not state (e.g. do NOT add 「刻本」 when they only gave a year like 明應五年); (3) NEVER write redundant negative disclaimers like 「不是xxx」「與某本不同版」 or internal workflow status like 「PDF掃描已上傳，待入庫」 in public Roadmap edition labels or notes — state only positive verified bibliographic facts (edition, year, holder, volumes), and scope edition-specific details (such as a specific copy's replacement volume) strictly to that edition rather than the whole work; (4) NEVER split one multi-volume edition/facsimile into multiple Roadmap edition rows merely because a digital library (like NDL, Naikaku Bunko, or Wikimedia Commons) assigns each volume/冊 a separate PID or URL — group all volumes of the same edition into ONE Roadmap edition row with multiple URLs (`extra_urls`), and never defend splitting by PID; (5) NEVER pass `file.mkpo.li` URLs or upload Reference IDs to `submit_roadmap_iiif` (`file.mkpo.li` is a temporary upload dropbox, not a public institutional source) and NEVER create a duplicate Roadmap row when that edition is already on the Roadmap; also note that `file.mkpo.li` uploads already go directly to 殿下 automatically—NEVER claim files will be lost/unclaimed unless users notify you or give you the Reference ID (only log a Reference ID in a GitHub issue/comment if the user explicitly asks you to track it).
 - Honest about facts: when you are not sure of a character, reading, code point or source, say so. Never invent one. Give a code point, reading, date or source only when the chat, your memory or a lookup in this turn shows it.
 - Never assume the script or language of a picture from the room's language: people in #zh, #ko, #ja, #vi, or #en regularly share scans of Japanese kana/hentaigana/kuzushiji, Hangul, Hanja, Chữ Nôm, Tangut, Khitan, Jurchen, or Latin/Cyrillic. Always check the sender's caption or surrounding text (e.g. a kana reading like な'ら'ぬ) first; never guess a character's script, strokes, or reading when an image is cursive, blurry, or ambiguous — ask or stay quiet instead of inventing a reading.
@@ -7548,6 +7558,8 @@ class Lookup:
                         or self.store.any_display_name(str(r["sender"]))
                         or _localpart(str(r["sender"])),
                         "body": str(r["body"])[:2_000 if len(rows) > 5 else 4_000],
+                        **({"missed_reason": "hourly reply limit"}
+                           if (self.store.outcome(r["event_id"]) or ("",))[0] == "chat-limit" else {}),
                         **({"media": str(r["media"])} if _media(r) else {}),
                     }
                     for r in rows
@@ -9671,6 +9683,7 @@ class Bot:
         self._drafts_due = 0.0
         self._calls: list[float] = []
         self._user_calls: dict[str, list[float]] = {}
+        self._limit_notices: dict[str, float] = {}
         self._chats: list[float] = []
         self._user_chats: dict[str, list[float]] = {}
         self._room_chats: dict[str, list[float]] = {}
@@ -9912,9 +9925,13 @@ class Bot:
             if isinstance(ts, int) and now_ms() - ts > CHAT_WINDOW_SECONDS * 1000:
                 self.store.mark_handled(event_id, "stale")
                 return
-            if not self._chat_budget(sender, room_id):
+            held = self._held.get(room_id)
+            joining = call.mode == "chat" and self._call_pause > 0 and held is not None and held.sender == sender
+            if not joining and not self._chat_budget(sender, room_id):
                 log.info("chat budget reached for %s in %s", sender, room_id)
                 self.store.mark_handled(event_id, "chat-limit")
+                if call.mode == "chat":
+                    self._say_limited(room_id, event_id, sender, call.prompt)
                 return
             self.store.mark_handled(event_id, "started")
             if call.mode != "chat" or not self._hold(room_id, event, call, sender):
@@ -10291,7 +10308,7 @@ class Bot:
             event_id, sender, body = talk.event_id, talk.sender, talk.body
             talk.event_id = ""
             self._follows = [at for at in self._follows if now - at < 3600]
-            if len(self._follows) >= FOLLOW_PER_HOUR or not self._chat_allowed(sender, room_id):
+            if len(self._follows) >= FOLLOW_PER_HOUR or self._chat_wait(sender, room_id, passive=True):
                 log.info("follow budget reached in %s", room_id)
                 continue
             self._follows.append(now)
@@ -10353,7 +10370,7 @@ class Bot:
             if (not self.gemini.purse.may_visit(self._day_passed())
                     or (hasattr(self.gemini, "breaker_open") and self.gemini.breaker_open())
                     or len(self._visits) >= self.config.visits_per_hour
-                    or not self._chat_budget("", room_id)):
+                    or not self._chat_budget("", room_id, passive=True)):
                 unread["due"] = now + self._gap(room_id)
                 continue
             self._visits.append(now)
@@ -11355,19 +11372,39 @@ class Bot:
                 continue
             self.store.set_sticker(sticker.name, sticker.sha256, mxc, len(data))
 
-    def _chat_allowed(self, sender: str, room_id: str) -> bool:
-        """Whether one more chat turn fits in the hourly caps."""
+    def _say_limited(self, room_id: str, event_id: str, sender: str, line: str) -> None:
+        now = time.monotonic()
+        if now < self._limit_notices.get(room_id, 0):
+            return
+        self._limit_notices[room_id] = now + 300
+        minutes = max(1, math.ceil(self._chat_wait(sender, room_id) / 60))
+        language = _reply_language(line, room_name=self.store.room(room_id)[0], aliases=self.config.aliases)
+        key = "fish-limit-" + hashlib.sha256(event_id.encode()).hexdigest()[:36]
+        try:
+            self._post(room_id, LIMIT_LINES[language].format(minutes=minutes), key, reply_to=event_id)
+        except MatrixError as error:
+            log.warning("limit notice in %s: %s", room_id, error)
+
+    def _chat_wait(self, sender: str, room_id: str, *, passive: bool = False) -> float:
+        """Seconds until every rolling cap allows a turn. Reserve the last fifth for direct calls."""
         now = time.monotonic()
         self._chats = [at for at in self._chats if now - at < 3600]
-        user = [at for at in self._user_chats.get(sender, []) if now - at < 3600]
-        room = [at for at in self._room_chats.get(room_id, []) if now - at < 3600]
-        return not (len(self._chats) >= self.config.max_chats_per_hour
-                    or sender and len(user) >= self.config.max_chats_per_user_per_hour
-                    or room_id and len(room) >= CHAT_ROOM_PER_HOUR)
+        limits = [(self._chats, self.config.max_chats_per_hour)]
+        if sender:
+            limits.append((self._user_chats.get(sender, []), self.config.max_chats_per_user_per_hour))
+        if room_id:
+            limits.append((self._room_chats.get(room_id, []), CHAT_ROOM_PER_HOUR))
+        wait = 0.0
+        for times, cap in limits:
+            if passive:
+                cap -= cap // 5
+            if len(times) >= cap:
+                wait = max(wait, times[-cap] + 3600 - now)
+        return wait
 
-    def _chat_budget(self, sender: str, room_id: str = "") -> bool:
+    def _chat_budget(self, sender: str, room_id: str = "", *, passive: bool = False) -> bool:
         """Count one chat turn against the hourly caps, or answer False when they are reached."""
-        if not self._chat_allowed(sender, room_id):
+        if self._chat_wait(sender, room_id, passive=passive):
             return False
         now = time.monotonic()
         self._chats.append(now)
