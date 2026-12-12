@@ -86,7 +86,6 @@ export const STAGES = [
       { edition: '宋刻本（中華再造善本影印，卷二為清汲古閣鈔補）', holder: NLC, href: commons('ZHSY000072 龍龕手鑑四卷 (遼)釋行均 撰 宋刻本.pdf'), source: 'longkan-song', brief: '避宋太祖祖父趙敬諱改題《龍龕手鑑》；國圖藏本（NLC 00354）卷二為清汲古閣鈔補。', sources: ['#2051', '#2052 (玄晖allen)'], status: 'published' },
       { edition: '宋高宗時浙江刻本（六冊，故善001281–001286）', holder: NPM, credit: '玄晖allen', sources: ['#2052 (玄晖allen)', '#2150 (玄晖allen)'], status: 'planned' },
       { edition: '宋本（日本古典全集刊行會影印，1934）', holder: NDL, href: ndl(1126592), source: 'longkan-koten', status: 'published' },
-      { edition: '朝鮮刻本（三冊）', holder: NLK, href: commons('CNTS-00047969657_1_(新修)龍龕手鑑.pdf'), source: 'longkan-nlk', status: 'published' },
       { edition: '彩繪舊抄本（四卷）', holder: '上海圖書館', href: commons('Shanghai_龍龕手鑑四卷.pdf'), source: 'longkan-shanghai', status: 'published' }] },
     { title: '改併五音類聚四聲篇海', by: '韓孝彥、韓道昭', volumes: '15卷', desc: '金代編纂的大型部首字書，分444部，以三十六字母統攝部首，收字逾五萬。', credit: '千千结', editions: [
       { edition: '泰和五音新改併類聚四聲篇 金崇慶間刊元修補本（故善004077-004086）', holder: NPM, credit: '玄晖allen', brief: '金崇慶間刊本經元代修補，為現存早期善本。', status: 'underway' },

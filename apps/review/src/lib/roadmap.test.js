@@ -780,6 +780,7 @@ describe('roadmap stats', () => {
 
     // 龍龕手鏡: NLC 卷二汲古閣鈔補 note + NPM Song copy
     const longkan = dicts.find(w => w.title === '龍龕手鏡')
+    expect(longkan.editions.some(e => e.source === 'longkan-nlk')).toBe(false)
     expect(longkan?.editions.some(e => e.source === 'longkan-song' && e.edition.includes('汲古閣鈔補'))).toBe(true)
     expect(longkan?.editions.some(e => e.holder === '國立故宮博物院')).toBe(true)
 

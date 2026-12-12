@@ -41,6 +41,21 @@ function setup() {
 }
 
 describe('IIIF manifest resolution, SSRF guard, and parsing', () => {
+  it('omits the withdrawn backfill when loading the full roadmap', async () => {
+    const { env } = setup();
+    const sources = (await listRoadmapSubmissions(env, 200)).map(item => item.source_key);
+    expect(sources).toContain('longkan-goryeo');
+    expect(sources).not.toContain('longkan-nlk');
+  });
+
+  it('rejects resubmission of the withdrawn shelfmark before fetching a scan', async () => {
+    const { env } = setup();
+    for (const id of ['CNTS-00047969657', 'CNTS%2D00047969657']) {
+      await expect(previewRoadmapSubmission(env, `https://commons.wikimedia.org/wiki/File:${id}_2_book.pdf`,
+        (async () => { throw new Error('unexpected fetch'); }) as typeof fetch)).rejects.toMatchObject({ status: 409 });
+    }
+  });
+
   it('resolves known library landing pages to their IIIF manifest URLs', () => {
     expect(resolveKnownManifestUrl('https://kokusho.nijl.ac.jp/biblio/300080902/1?ln=ja')).toEqual({
       manifestUrl: 'https://kokusho.nijl.ac.jp/biblio/300080902/manifest',

@@ -238,7 +238,7 @@ export async function listRoadmapSubmissions(env: Env, limit = 100): Promise<Roa
     `SELECT id,manifest_url,canonical_url,source_url,title,edition,holder,rights,page_count,
             stage,status,note,submitted_by,credit_name,source_key,created_at
      FROM roadmap_submissions
-     WHERE status<>'rejected'
+     WHERE status<>'rejected' AND source_key IS NOT 'longkan-nlk'
      ORDER BY created_at DESC, id
      LIMIT ?`,
   ).bind(capped).all<SubmissionRow>();
@@ -252,7 +252,7 @@ export async function listUserRoadmapSubmissions(env: Env, userId: string, limit
     `SELECT id,manifest_url,canonical_url,source_url,title,edition,holder,rights,page_count,
             stage,status,note,submitted_by,credit_name,source_key,created_at
      FROM roadmap_submissions
-     WHERE submitted_by=? AND status<>'rejected'
+     WHERE submitted_by=? AND status<>'rejected' AND source_key IS NOT 'longkan-nlk'
      ORDER BY created_at DESC
      LIMIT ?`,
   ).bind(userId, capped).all<SubmissionRow>();
@@ -345,6 +345,15 @@ export function parseDirectFileSubmission(rawUrl: string): ParsedIiifManifest | 
   };
 }
 
+// #2235: match the accession across all volumes, including percent-encoded Commons filenames.
+function checkWithdrawnSource(url: string) {
+  let decoded: string;
+  try { decoded = decodeURIComponent(url); } catch { decoded = url; }
+  if (/CNTS-00047969657(?!\d)/i.test(decoded)) {
+    throw new RoadmapSubmissionError(409, 'This edition is withdrawn pending source review (#2235).');
+  }
+}
+
 /** Resolve and validate an IIIF manifest URL (or direct QQ/Matrix/PDF file URL) without writing to the database. */
 export async function previewRoadmapSubmission(
   env: Env,
@@ -353,6 +362,7 @@ export async function previewRoadmapSubmission(
 ): Promise<ParsedIiifManifest & { duplicate: DuplicateInfo | null }> {
   const url = typeof rawUrl === 'string' ? rawUrl.trim() : '';
   if (!url) throw new RoadmapSubmissionError(400, 'Provide an IIIF manifest URL, library page URL, or direct file URL.');
+  checkWithdrawnSource(url);
   const direct = parseDirectFileSubmission(url);
   if (direct) {
     const duplicate = await findDuplicate(env, direct);
@@ -365,6 +375,8 @@ export async function previewRoadmapSubmission(
     if (error instanceof IiifError) throw new RoadmapSubmissionError(error.status, error.message);
     throw error;
   }
+  checkWithdrawnSource(manifest.manifest_url);
+  if (manifest.source_url) checkWithdrawnSource(manifest.source_url);
   const duplicate = await findDuplicate(env, manifest);
   return { ...manifest, duplicate };
 }
