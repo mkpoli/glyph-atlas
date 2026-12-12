@@ -1451,6 +1451,43 @@ def test_a_call_waits_for_what_its_caller_sends_right_after(tmp_path, monkeypatc
     assert len(bot.gemini.turns) == 1
 
 
+def test_restart_only_recovers_unstarted_calls_once(tmp_path, monkeypatch):
+    bot, _, store, clock = reading_bot(tmp_path, monkeypatch)
+    bot._call_pause = fish_bot.CALL_PAUSE
+    hear(bot, clock, "大肥魚 one", "$one", after=0)
+    hear(bot, clock, "大肥魚 two", "$two", after=0)
+    assert store.outcome("$two")[0] == "held"
+    store.add_event("$uncertain", ROOM, "@reader:example", fish_bot.now_ms(), "大肥魚 three", "m.text", backfilled=False)
+    store.mark_handled("$uncertain", "started")
+    store.db.execute("UPDATE handled SET handled_at=handled_at-360000 WHERE event_id='$uncertain'")
+    store.db.commit()
+    assert store.handled("$uncertain")
+    store.db.close()
+    for expected in (["$two"], []):
+        bot, matrix, store = make_bot(tmp_path)
+        bot.active_rooms = {ROOM}
+        bot.restore_held(bot.active_rooms)
+        bot.release()
+        assert [m["m.relates_to"]["m.in_reply_to"]["event_id"] for _, m, _ in matrix.sent] == expected
+        assert store.outcome("$one")[0] == "joined"
+        assert store.outcome("$uncertain")[0] == "started"
+        store.db.close()
+
+
+def test_restart_excludes_stale_redacted_and_inactive_calls(tmp_path):
+    bot, _, store = make_bot(tmp_path)
+    bot.active_rooms = {ROOM}
+    for key, room, age in [("$old", ROOM, 700), ("$gone", ROOM, 1), ("$inactive", "!other:example", 1)]:
+        store.add_event(key, room, "@reader:example", fish_bot.now_ms() - age * 1000, "help", "m.text", backfilled=False)
+        store.mark_handled(key, "held")
+    store.delete_event("$gone")
+    bot.restore_held(bot.active_rooms)
+    assert not bot._held
+    bot.active_rooms.add("!other:example")
+    bot.restore_held(bot.active_rooms)
+    assert set(bot._held) == {"!other:example"}
+
+
 def test_a_held_call_is_answered_by_its_limit_and_before_another_persons(tmp_path, monkeypatch):
     bot, _, store, clock = reading_bot(tmp_path, monkeypatch)
     bot._call_pause = fish_bot.CALL_PAUSE
