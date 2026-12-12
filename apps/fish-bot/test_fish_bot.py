@@ -1543,11 +1543,13 @@ def test_a_line_after_the_call_that_says_not_to_add_shuts_the_tools(tmp_path, mo
     assert bot.lookup.may_write and bot.lookup.caller == "@reader:example"
 
 
-@pytest.mark.parametrize("line", ["鱼 这块没在问你[菜汪]", "没问你大笨鱼", "沒叫你", "閉嘴！"])
+@pytest.mark.parametrize("line", ["鱼 这块没在问你[菜汪]", "没问你大笨鱼", "没问你大笨鱼。", "沒叫你", "閉嘴！"])
 def test_dismissal_silences_passive_turns_until_a_direct_call(tmp_path, monkeypatch, line):
     bot, matrix, store, clock = talking(tmp_path, monkeypatch)
     hear(bot, clock, "wait", "$pending", after=0)
+    store.defer("$pending", ROOM, "@reader:example", 0, passive=True)
     hear(bot, clock, line, "$stop", after=0)
+    assert not store.deferred_rooms()
     assert store.outcome("$stop")[0] == "quiet"
     hear(bot, clock, "是不是被我或者鱼打断了）", "$aside", after=400)
     hear(bot, clock, "what now?", "$other", sender="@other:example", after=4000)

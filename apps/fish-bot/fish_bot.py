@@ -2722,13 +2722,13 @@ class Store:
                                        (since, caller)).fetchone()[0])
         return int(self.db.execute("SELECT COUNT(*) FROM compendium_writes WHERE at>=?", (since,)).fetchone()[0])
 
-    def defer(self, event_id: str, room_id: str, sender: str, wait_ms: int) -> None:
+    def defer(self, event_id: str, room_id: str, sender: str, wait_ms: int, *, passive: bool = False) -> None:
         """Keep a call to answer later."""
         now = now_ms()
         self.db.execute("INSERT OR IGNORE INTO deferred(event_id, room_id, sender, created_at, due) VALUES(?,?,?,?,?)",
                         (event_id, room_id, sender, now, now + wait_ms))
         self.db.commit()
-        self.mark_handled(event_id, "deferred")
+        self.mark_handled(event_id, "deferred-follow" if passive else "deferred")
 
     def deferred_rooms(self) -> list[str]:
         """The rooms with a call to catch up on now, the longest waiting first."""
@@ -9478,7 +9478,7 @@ def _dismissal(body: str, user_id: str, display_name: str, aliases: Iterable[str
     text = re.sub(r"\s*\[[^]\n]{1,16}\]\s*$", "", _mention_scan_text(body))
     if len(text) > 100:
         return False
-    text = _prompt(text, user_id, display_name, aliases)
+    text = _prompt(text, user_id, display_name, aliases).rstrip(" ，,。！!")
     text = re.sub(r"(?:大?笨|大?肥)?[魚鱼]$", "", text).strip(" ，,。！!")
     return bool(DISMISS.fullmatch(text))
 
@@ -10159,6 +10159,10 @@ class Bot:
         """Stop volunteering in this room until someone calls again, including across restarts."""
         self.store.set_setting(f"quiet:{room_id}", "1")
         self.store.mark_handled(event_id, "quiet")
+        passive = self.store.db.execute(
+            "SELECT event_id FROM deferred JOIN handled USING(event_id) WHERE room_id=? AND outcome='deferred-follow'",
+            (room_id,)).fetchall()
+        self.store.finish_deferred([row[0] for row in passive], "withdrawn")
         self._talks.pop(room_id, None)
         self._unread.pop(room_id, None)
         held = self._held.get(room_id)
@@ -10427,7 +10431,7 @@ class Bot:
             except ModelError as error:
                 log.info("not followed in %s: %s", room_id, error)
                 if partner and not turned:
-                    self.store.defer(event_id, room_id, sender, 60_000)
+                    self.store.defer(event_id, room_id, sender, 60_000, passive=True)
             except Exception:
                 log.exception("following in %s", room_id)
 
@@ -10534,6 +10538,7 @@ class Bot:
             log.warning("%s missed calls are too old or too often tried; not answered", len(lost))
             self.store.finish_deferred(lost, "expired")
         room_id = next((room for room in self.store.deferred_rooms() if room in self.active_rooms
+                        and not self.store.setting(f"quiet:{room}")
                         and now - self._heard_in.get(room, -MEMORY_IDLE_SECONDS) >= MEMORY_IDLE_SECONDS), None)
         has_budget = (
             self.gemini.purse.remaining() >= CATCH_UP_FLOOR
