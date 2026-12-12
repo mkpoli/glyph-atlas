@@ -11410,7 +11410,7 @@ class Bot:
         except MatrixError as error:
             log.warning("limit notice in %s: %s", room_id, error)
         else:
-            self._limit_notices[room_id] = now + 300
+            self._limit_notices[room_id] = time.monotonic() + 300
 
     def _chat_wait(self, sender: str, room_id: str, *, passive: bool = False) -> float:
         """Seconds until every rolling cap allows a turn. Reserve the last fifth for direct calls."""
@@ -11424,7 +11424,9 @@ class Bot:
         wait = 0.0
         for times, cap in limits:
             if passive:
-                cap -= cap // 5
+                cap -= max(1, cap // 5)
+                if cap == 0:
+                    return math.inf
             if len(times) >= cap:
                 wait = max(wait, times[-cap] + 3600 - now)
         return wait

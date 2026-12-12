@@ -1110,7 +1110,16 @@ def test_failed_limit_notice_does_not_silence_the_next_call(tmp_path, monkeypatc
     with monkeypatch.context() as patch:
         patch.setattr(matrix, "send", unavailable)
         hear(bot, clock, "@bigfatfish help", "$miss", after=0)
+    send = matrix.send
+
+    def slow_send(*args, **kwargs):
+        clock["now"] += 60
+        return send(*args, **kwargs)
+
+    monkeypatch.setattr(matrix, "send", slow_send)
     hear(bot, clock, "@bigfatfish help", "$next", after=0)
+    clock["now"] += 250
+    hear(bot, clock, "@bigfatfish help", "$again", after=0)
     assert matrix.sent[-1][1]["m.relates_to"]["m.in_reply_to"]["event_id"] == "$next"
     assert len(bot.gemini.turns) == 1
 
@@ -1416,7 +1425,7 @@ def test_asking_for_the_whole_server_gets_the_catch_up(tmp_path, monkeypatch):
 
 
 def test_a_catch_up_counts_as_a_turn_of_the_conversation(tmp_path, monkeypatch):
-    bot, _matrix, store, clock = talking(tmp_path, monkeypatch, max_chats_per_user_per_hour=3)
+    bot, _matrix, store, clock = talking(tmp_path, monkeypatch, max_chats_per_user_per_hour=4)
     bot.active_rooms = {ROOM}
     monkeypatch.setattr(store, "recap_material", lambda rooms: (
         [{"room_id": ROOM, "end_ts": 1, "summary": "They built a glyph atlas."}], []))
@@ -1569,10 +1578,12 @@ def test_follow_looks_are_capped_by_the_hour(tmp_path, monkeypatch):
 
 
 def test_follow_ups_keep_to_the_chat_caps_and_end_after_enough_turns(tmp_path, monkeypatch):
-    bot, _, _, clock = talking(tmp_path, monkeypatch, max_chats_per_user_per_hour=2)
+    bot, _, _, clock = talking(tmp_path, monkeypatch, max_chats_per_user_per_hour=3)
     for number in range(4):
         hear(bot, clock, "and then?", f"$t{number}")
     assert [turn[0] for turn in bot.gemini.turns] == ["called", "follow"]
+    hear(bot, clock, "大肥魚 help", "$reserved")
+    assert [turn[0] for turn in bot.gemini.turns] == ["called", "follow", "called"]
     monkeypatch.setattr(fish_bot, "TALK_TURNS", 2)
     bot, _, _, clock = talking(tmp_path / "bots", monkeypatch)
     for number in range(5):
