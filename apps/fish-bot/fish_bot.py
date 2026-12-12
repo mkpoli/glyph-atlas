@@ -110,8 +110,6 @@ ISSUES_KEPT_FOR_ASKS = 2
 DRAFTS_PER_PERSON = 1
 DRAFT_CHECK_SECONDS = 600
 DRAFT_WAIT_DAYS = 7
-# A started answer is retried after this long if the process died before finishing it.
-STARTED_RETRY_SECONDS = 300
 # The pending proposal from `!fish review` is kept for a day.
 PENDING_SECONDS = 86_400
 # Gemini 4 Hydrogen ignores sampling parameters (temperature, top_p, top_k) and uses mandatory
@@ -1921,6 +1919,7 @@ class Store:
                 outcome TEXT NOT NULL,
                 handled_at INTEGER NOT NULL
             );
+            CREATE INDEX IF NOT EXISTS waiting_calls ON handled(handled_at) WHERE outcome='held';
             CREATE TABLE IF NOT EXISTS issues (
                 repo TEXT NOT NULL,
                 number INTEGER NOT NULL,
@@ -2321,6 +2320,7 @@ class Store:
             "SELECT episode_id FROM episode_events WHERE event_id=?", (event_id,))]
         self._delete_episodes(episodes)
         self.db.execute("DELETE FROM events WHERE event_id=?", (event_id,))
+        self.db.execute("UPDATE handled SET outcome='redacted' WHERE event_id=? AND outcome='held'", (event_id,))
         self.db.execute("DELETE FROM deferred WHERE event_id=?", (event_id,))
         self.db.commit()
 
@@ -2664,13 +2664,9 @@ class Store:
         return (str(row["outcome"]), int(row["handled_at"])) if row else None
 
     def handled(self, event_id: str) -> bool:
-        found = self.outcome(event_id)
-        if found is None:
-            return False
-        outcome, at = found
-        if outcome == "started":
-            return now_ms() - at < STARTED_RETRY_SECONDS * 1000
-        return not outcome.startswith("failed")
+        # A started turn may already have committed a remote write. Only the explicit
+        # held and deferred queues resume work; sync replay never executes a turn again.
+        return self.outcome(event_id) is not None
 
     def mark_handled(self, event_id: str, outcome: str) -> None:
         self.db.execute(
@@ -9982,7 +9978,6 @@ class Bot:
             if not joining:
                 # A direct call can exhaust the allowance for optional conversation, never the reverse.
                 self._record_chat(sender, room_id)
-            self.store.mark_handled(event_id, "started")
             if call.mode != "chat" or not self._hold(room_id, event, call, sender):
                 self._take(room_id, event, call, sender)
             return
@@ -10021,6 +10016,7 @@ class Bot:
         if talk is not None:
             talk.event_id = ""
         event_id = str(event["event_id"])
+        self.store.mark_handled(event_id, "started")
         try:
             if call.mode == "intro":
                 self.introduce(room_id, event_id)
@@ -10066,13 +10062,37 @@ class Bot:
         if held is not None and held.sender != sender:
             self.release(room_id)
             held = None
-        if held is not None:
-            self.store.mark_handled(str(held.event["event_id"]), "joined")
+        # Replace the old trigger atomically before advancing the sync cursor.
+        with self.store.db:
+            if held is not None:
+                self.store.db.execute("UPDATE handled SET outcome='joined' WHERE event_id=?", (held.event["event_id"],))
+            self.store.db.execute("INSERT OR REPLACE INTO handled(event_id,outcome,handled_at) VALUES(?, 'held', ?)",
+                                  (event["event_id"], now_ms()))
         since = held.since if held is not None else now
         self._held[room_id] = Held(event=event, call=call, sender=sender, since=since,
                                    due=min(now + pause, since + CALL_PAUSE_LIMIT))
         self.matrix.typing(room_id, self.user_id)
         return True
+
+    def restore_held(self, joined: set[str]) -> None:
+        """Restore only calls still waiting for typing to stop. Started turns may already have written."""
+        cutoff = now_ms() - min(CHAT_WINDOW_SECONDS, self.config.call_window_seconds) * 1000
+        rows = self.store.db.execute(
+            "SELECT e.* FROM handled h JOIN events e USING(event_id) WHERE h.outcome='held' ORDER BY h.handled_at"
+        ).fetchall()
+        now = time.monotonic()
+        for row in rows:
+            room, sender, event_id = row["room_id"], row["sender"], row["event_id"]
+            event = {"event_id": event_id, "type": "m.room.message", "sender": sender,
+                     "origin_server_ts": row["ts"], "content": {"msgtype": row["msgtype"], "body": row["body"]}}
+            body = human_message(event, self.user_id, self.config.ignored_senders)
+            if not body or row["ts"] < cutoff:
+                self.store.mark_handled(event_id, "stale")
+                continue
+            if room not in joined or room not in self.active_rooms or room in self._held:
+                continue
+            call = Call("chat", _prompt(body, self.user_id, self.config.display_name, self.config.aliases))
+            self._held[room] = Held(event, call, sender, now, now)
 
     def release(self, room_id: str | None = None) -> None:
         """Answer the calls whose callers have gone quiet, or the one kept in a room whatever its wait."""
@@ -11978,6 +11998,7 @@ class Bot:
                         log.info("not joining %s: %s", room_id, error)
                     else:
                         log.warning("joining %s: %s", room_id, error)
+            self.restore_held(joined)
         except MatrixError as error:
             self._joined_at = time.monotonic() - REFRESH_SECONDS + 60
             log.warning("joining the public rooms: %s", error)
