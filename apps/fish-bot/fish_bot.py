@@ -9469,6 +9469,24 @@ def _mention_scan_text(body: str) -> str:
     return "\n".join(kept).strip()
 
 
+# In continuous Chinese prose an isolated 魚 can be the subject of a report about the bot.
+FISH_AS_SUBJECT = re.compile(r"(?:或者|或是|還是|还是|被|讓|让|跟|和|由|聽|听|這是|这是|那是|他說|他说|她說|她说)\s*大?$")
+FISH_ADDRESS = re.compile(r"(?:^|[\s，,。！？!?、:：])(?:大|小|哈基|笨比|デブ|でぶ|バカ|ばか|馬鹿|おい|[某笨傻蠢呆憨壞坏壊臭懶懒死胖饞馋乖萌肥瘦]){0,3}$")
+DISMISS = re.compile(
+    r"(?:我)?(?:这块|這塊|這個|这个|這句|这句|剛才|刚才)?(?:我)?(?:[没沒](?:有)?(?:在)?[问問叫喊]你|不是(?:在)?[问問叫]你)"
+    r"|(?:請|请)?(?:[閉闭]嘴|[别別]插嘴|[别別][说說][话話]|不要插嘴)")
+
+
+def _dismissal(body: str, user_id: str, display_name: str, aliases: Iterable[str]) -> bool:
+    # Match a whole utterance, never a quote, a forwarded log or a request to explain a phrase.
+    text = re.sub(r"\s*\[[^]\n]{1,16}\]\s*$", "", _mention_scan_text(body))
+    if len(text) > 100:
+        return False
+    text = _prompt(text, user_id, display_name, aliases)
+    text = re.sub(r"(?:大?笨|大?肥)?[魚鱼]$", "", text).strip(" ，,。！!")
+    return bool(DISMISS.fullmatch(text))
+
+
 def _mentions_me(body: str, content: dict[str, Any], user_id: str, display_name: str,
                  aliases: Iterable[str] = ()) -> bool:
     mentions = content.get("m.mentions")
@@ -9483,9 +9501,14 @@ def _mentions_me(body: str, content: dict[str, Any], user_id: str, display_name:
     if re.search(rf"(?<![\w@])@{localpart}(?::[A-Za-z0-9.-]+)?(?![\w])", scan, re.IGNORECASE):
         return True
     for name in _names_of(display_name, aliases):
-        if re.search(_name_pattern(name), scan, re.IGNORECASE):
+        for match in re.finditer(_name_pattern(name), scan, re.IGNORECASE):
+            if not FISH_AS_SUBJECT.search(scan[:match.start()]):
+                return True
+    for match in PLAYFUL_NICKNAME.finditer(scan):
+        prefix = scan[:match.start()]
+        if match[0] not in ("魚", "鱼", "鲸", "鯨") or (FISH_ADDRESS.search(prefix) and not FISH_AS_SUBJECT.search(prefix)):
             return True
-    if PLAYFUL_NICKNAME.search(scan) or _mentions_fish_word(scan):
+    if _mentions_fish_word(scan):
         return True
     return bool(re.search(COMMAND + r"(?![\w-])", scan, re.IGNORECASE))
 
@@ -9916,11 +9939,22 @@ class Bot:
         event_id = event.get("event_id")
         if not isinstance(event_id, str) or self.store.handled(event_id):
             return
+        replies = self._replies_to_me(room_id, event)
         call = call_of(event, self.user_id, self.config.display_name, self.config.ignored_senders,
-                       self.config.aliases, replies_to_me=self._replies_to_me(room_id, event))
+                       self.config.aliases, replies_to_me=replies)
+        body = human_message(event, self.user_id, self.config.ignored_senders)
+        talk = self._talks.get(room_id)
+        ts = event.get("origin_server_ts")
+        held = self._held.get(room_id)
+        partner = ((held and held.sender == event.get("sender")) or
+                   (talk and talk.partner == event.get("sender") and talk.until > time.monotonic()))
+        if (body and (call or (partner and not reply_target(event)))
+                and (not isinstance(ts, int) or now_ms() - ts <= CHAT_WINDOW_SECONDS * 1000)
+                and _dismissal(body, self.user_id, self.config.display_name, self.config.aliases)):
+            self._quiet_room(room_id, event_id, str(event["sender"]))
+            return
         if call is None:
             return
-        ts = event.get("origin_server_ts")
         sender = event.get("sender")
         sender = sender if isinstance(sender, str) else ""
         if call.mode in ("forget", "remember") and sender:
@@ -9937,11 +9971,13 @@ class Bot:
         if isinstance(ts, int) and now_ms() - ts > self.config.call_window_seconds * 1000:
             self.store.mark_handled(event_id, "stale")
             return
-        if call.mode in ("chat", "intro", "forget", "remember", "recap"):
-            if isinstance(ts, int) and now_ms() - ts > CHAT_WINDOW_SECONDS * 1000:
-                self.store.mark_handled(event_id, "stale")
-                return
-            held = self._held.get(room_id)
+        chat_call = call.mode in ("chat", "intro", "forget", "remember", "recap")
+        if chat_call and isinstance(ts, int) and now_ms() - ts > CHAT_WINDOW_SECONDS * 1000:
+            self.store.mark_handled(event_id, "stale")
+            return
+        if self.store.setting(f"quiet:{room_id}"):
+            self.store.set_setting(f"quiet:{room_id}", "")
+        if chat_call:
             joining = call.mode == "chat" and self._call_pause > 0 and held is not None and held.sender == sender
             if not joining:
                 # A direct call can exhaust the allowance for optional conversation, never the reverse.
@@ -10099,10 +10135,26 @@ class Bot:
                 self._reply_senders.pop(next(iter(self._reply_senders)))
         return sender == self.user_id
 
+    def _quiet_room(self, room_id: str, event_id: str, sender: str) -> None:
+        """Stop volunteering in this room until someone calls again, including across restarts."""
+        self.store.set_setting(f"quiet:{room_id}", "1")
+        self.store.mark_handled(event_id, "quiet")
+        self._talks.pop(room_id, None)
+        self._unread.pop(room_id, None)
+        held = self._held.get(room_id)
+        if held and held.sender == sender:
+            del self._held[room_id]
+            self.store.mark_handled(str(held.event["event_id"]), "withdrawn")
+        box = self._outbox.get(room_id, [])
+        box[:] = [item for item in box if item["task"] not in ("visit", "follow", "welcome")]
+        if not box:
+            self._outbox.pop(room_id, None)
+            self.matrix.typing(room_id, self.user_id, timeout_ms=0)
+
     def notice(self, room_id: str, event: dict[str, Any]) -> None:
         """A person's message that does not call the bot: a quiet moment after it may be one to join in."""
         event_id = event.get("event_id")
-        if not isinstance(event_id, str):
+        if not isinstance(event_id, str) or self.store.setting(f"quiet:{room_id}"):
             return
         body = human_message(event, self.user_id, self.config.ignored_senders)
         is_media = False
@@ -10220,6 +10272,8 @@ class Bot:
             people = {person: waiting for person, waiting in self._newcomers.items() if waiting["room"] == room_id}
             for person in people:
                 del self._newcomers[person]
+            if self.store.setting(f"quiet:{room_id}"):
+                continue
             gone = self.store.forgotten()
             people = {person: waiting for person, waiting in people.items() if person not in gone}
             if not people:
@@ -10279,7 +10333,8 @@ class Bot:
 
     def _listen(self, room_id: str, partner: str) -> None:
         """She just spoke here, so the conversation is open and everything up to now is read."""
-        self._talks[room_id] = Talk(partner=partner, until=time.monotonic() + TALK_SECONDS)
+        if not self.store.setting(f"quiet:{room_id}"):
+            self._talks[room_id] = Talk(partner=partner, until=time.monotonic() + TALK_SECONDS)
 
     def _hear(self, room_id: str, event_id: str, sender: str, body: str, *,
               addressed_elsewhere: bool, media: bool = False) -> bool:
