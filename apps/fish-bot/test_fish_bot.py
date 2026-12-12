@@ -1081,51 +1081,36 @@ def test_reacts_to_the_message_the_model_picks(tmp_path):
         "rel_type": "m.annotation", "event_id": "$call", "key": "🐳"}})]
 
 
-def test_chat_budget_explains_a_missed_call_once_and_recovers(tmp_path, monkeypatch):
-    bot, matrix, store, clock = talking(tmp_path, monkeypatch, max_chats_per_user_per_hour=1)
-    clock["now"] += 60
-    for i in range(3):
-        hear(bot, clock, "@bigfatfish help", f"$miss{i}", after=0)
+def test_direct_calls_continue_after_all_hourly_chat_caps(tmp_path, monkeypatch):
+    monkeypatch.setattr(fish_bot, "CHAT_ROOM_PER_HOUR", 1)
+    bot, matrix, store, clock = talking(tmp_path, monkeypatch, max_chats_per_user_per_hour=1,
+                                       max_chats_per_hour=1)
+    hear(bot, clock, "and then?", "$passive")
     assert len(bot.gemini.turns) == 1
-    assert len(matrix.sent) == 2
-    notice = matrix.sent[-1][1]
-    assert notice["m.relates_to"] == {"m.in_reply_to": {"event_id": "$miss0"}}
-    assert "59" in notice["body"]
-    assert store.outcome("$miss2")[0] == "chat-limit"
+    for i in range(21):
+        hear(bot, clock, "@bigfatfish help", f"$direct{i}", after=0)
+        assert store.outcome(f"$direct{i}")[0] == "chatted"
+        assert matrix.sent[-1][1]["m.relates_to"]["m.in_reply_to"]["event_id"] == f"$direct{i}"
+    assert len(bot.gemini.turns) == 22
+    assert len(bot._chats) == 1
+    clock["now"] += 3599
+    assert not bot._chat_allowed("@reader:example", ROOM)
+    clock["now"] += 1
+    assert bot._chat_allowed("@reader:example", ROOM)
+
+
+def test_historical_missed_calls_still_have_a_reason(tmp_path):
+    _, _, store = make_bot(tmp_path)
+    store.add_event("$miss", ROOM, "@reader:example", fish_bot.now_ms(), "help", "m.text", backfilled=False)
+    store.mark_handled("$miss", "chat-limit")
     lookup = fish_bot.Lookup(FakeGemini(), None, store, owner="example")
     lookup.here = ROOM
     results = lookup.run("search_chat", {"query": "help"})["messages"]
-    assert len(results) == 3 and all(m["missed_reason"] == "hourly reply limit" for m in results)
-    clock["now"] += 3540
-    hear(bot, clock, "@bigfatfish help", "$retry", after=0)
-    assert len(bot.gemini.turns) == 2
+    assert results[0]["missed_reason"] == "hourly reply limit"
 
 
-def test_failed_limit_notice_does_not_silence_the_next_call(tmp_path, monkeypatch):
-    bot, matrix, _, clock = talking(tmp_path, monkeypatch, max_chats_per_hour=1)
-
-    def unavailable(*args, **kwargs):
-        raise fish_bot.MatrixError(503)
-
-    with monkeypatch.context() as patch:
-        patch.setattr(matrix, "send", unavailable)
-        hear(bot, clock, "@bigfatfish help", "$miss", after=0)
-    send = matrix.send
-
-    def slow_send(*args, **kwargs):
-        clock["now"] += 60
-        return send(*args, **kwargs)
-
-    monkeypatch.setattr(matrix, "send", slow_send)
-    hear(bot, clock, "@bigfatfish help", "$next", after=0)
-    clock["now"] += 250
-    hear(bot, clock, "@bigfatfish help", "$again", after=0)
-    assert matrix.sent[-1][1]["m.relates_to"]["m.in_reply_to"]["event_id"] == "$next"
-    assert len(bot.gemini.turns) == 1
-
-
-def test_joined_calls_share_a_slot_and_follows_leave_room_for_calls(tmp_path, monkeypatch):
-    bot, _, store, clock = reading_bot(tmp_path, monkeypatch, max_chats_per_user_per_hour=5)
+def test_joined_calls_count_once_toward_passive_limits(tmp_path, monkeypatch):
+    bot, _, store, clock = reading_bot(tmp_path, monkeypatch, max_chats_per_user_per_hour=4)
     bot._call_pause = fish_bot.CALL_PAUSE
     hear(bot, clock, "大肥魚 one", "$one", after=1)
     hear(bot, clock, "大肥魚 two", "$two", after=fish_bot.CALL_PAUSE)
@@ -1425,7 +1410,7 @@ def test_asking_for_the_whole_server_gets_the_catch_up(tmp_path, monkeypatch):
 
 
 def test_a_catch_up_counts_as_a_turn_of_the_conversation(tmp_path, monkeypatch):
-    bot, _matrix, store, clock = talking(tmp_path, monkeypatch, max_chats_per_user_per_hour=4)
+    bot, _matrix, store, clock = talking(tmp_path, monkeypatch, max_chats_per_user_per_hour=3)
     bot.active_rooms = {ROOM}
     monkeypatch.setattr(store, "recap_material", lambda rooms: (
         [{"room_id": ROOM, "end_ts": 1, "summary": "They built a glyph atlas."}], []))
@@ -1578,7 +1563,7 @@ def test_follow_looks_are_capped_by_the_hour(tmp_path, monkeypatch):
 
 
 def test_follow_ups_keep_to_the_chat_caps_and_end_after_enough_turns(tmp_path, monkeypatch):
-    bot, _, _, clock = talking(tmp_path, monkeypatch, max_chats_per_user_per_hour=3)
+    bot, _, _, clock = talking(tmp_path, monkeypatch, max_chats_per_user_per_hour=2)
     for number in range(4):
         hear(bot, clock, "and then?", f"$t{number}")
     assert [turn[0] for turn in bot.gemini.turns] == ["called", "follow"]
@@ -2193,7 +2178,7 @@ def test_forget_me_takes_effect_over_the_chat_budget(tmp_path):
     trigger = event("!fish forget me", event_id="$forget")
     bot.ingest(ROOM, trigger, backfilled=False)
     bot.answer(ROOM, trigger)
-    assert matrix.sent == [] and store.forgotten() == {"@reader:example"}
+    assert matrix.sent and store.forgotten() == {"@reader:example"}
     assert store.db.execute("SELECT COUNT(*) FROM facts").fetchone()[0] == 0
 
 
@@ -3885,6 +3870,7 @@ def test_a_call_lost_to_a_failing_model_is_tried_again_ever_later_then_dropped(t
     call_her(bot, "$one")
     assert store.outcome("$one")[0] == "deferred" and len(matrix.sent) == 1
     assert matrix.sent[0][1]["body"] == fish_bot.FAILED_LINES["retry"]["zh-Hant"]
+    assert matrix.sent[0][1]["m.relates_to"]["m.in_reply_to"]["event_id"] == "$one"
     failing = []
 
     def fail(*_, **__):

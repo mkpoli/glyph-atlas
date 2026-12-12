@@ -117,6 +117,7 @@ call_window_seconds = 86400
 max_rooms = 200
 max_calls_per_hour = 60
 max_calls_per_user_per_hour = 5
+# All chat turns count here. These limits stop only unsolicited follow-ups and visits.
 max_chats_per_hour = 120
 max_chats_per_user_per_hour = 20
 retention_days = 180

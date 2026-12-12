@@ -568,15 +568,6 @@ WORKING_LINES: dict[str, str] = {
     "vi": "Ok, để mình đi tra một chút rồi quay lại ngay~ 🐳",
     "en": "On it—let me look that up and get right back to you~ 🐳",
 }
-LIMIT_LINES = {
-    "zh-Hant": "我已達到每小時的回覆上限，沒能處理這則訊息。請約{minutes}分鐘後再問一次喔。",
-    "zh-Hans": "我已达到每小时的回复上限，没能处理这条消息。请约{minutes}分钟后再问一次哦。",
-    "ja": "1時間あたりの返信上限に達してしまい、このメッセージを処理できませんでした。{minutes}分ほど待ってから、もう一度話しかけてください。",
-    "ko": "시간당 답장 한도에 도달해서 이 메시지를 처리하지 못했어요. 약 {minutes}분 후에 다시 물어봐 주세요.",
-    "vi": "Mình đã đạt giới hạn trả lời mỗi giờ nên chưa xử lý được tin nhắn này. Bạn hỏi lại sau khoảng {minutes} phút nhé.",
-    "en": "I hit the hourly reply limit and couldn’t process this message. Please ask again in about {minutes} min.",
-}
-
 FAILED_LINES: dict[str, dict[str, str]] = {
     "retry": {
         "zh-Hant": "大肥魚剛才卡住了一下，等我緩一會兒再試一次喔 🐳",
@@ -9709,7 +9700,6 @@ class Bot:
         self._drafts_due = 0.0
         self._calls: list[float] = []
         self._user_calls: dict[str, list[float]] = {}
-        self._limit_notices: dict[str, float] = {}
         self._chats: list[float] = []
         self._user_chats: dict[str, list[float]] = {}
         self._room_chats: dict[str, list[float]] = {}
@@ -9953,12 +9943,9 @@ class Bot:
                 return
             held = self._held.get(room_id)
             joining = call.mode == "chat" and self._call_pause > 0 and held is not None and held.sender == sender
-            if not joining and not self._chat_budget(sender, room_id):
-                log.info("chat budget reached for %s in %s", sender, room_id)
-                self.store.mark_handled(event_id, "chat-limit")
-                if call.mode == "chat":
-                    self._say_limited(room_id, event_id, sender, call.prompt)
-                return
+            if not joining:
+                # A direct call can exhaust the allowance for optional conversation, never the reverse.
+                self._record_chat(sender, room_id)
             self.store.mark_handled(event_id, "started")
             if call.mode != "chat" or not self._hold(room_id, event, call, sender):
                 self._take(room_id, event, call, sender)
@@ -10065,7 +10052,7 @@ class Bot:
         room_name, _ = self.store.room(room_id)
         text = FAILED_LINES[kind][_reply_language(line, room_name=room_name, aliases=self.config.aliases)]
         with contextlib.suppress(MatrixError):
-            self._tell(room_id, event_id, text, tag=f"failed-{kind}")
+            self._tell(room_id, event_id, text, tag=f"failed-{kind}", reply=True)
 
     def _say_broke(self, room_id: str, event_id: str, line: str) -> None:
         """Tell a room that calls her that the money is gone, cycling through varied 'fish is dead'
@@ -10080,7 +10067,7 @@ class Bot:
         for alias in sorted(self.config.aliases, key=len, reverse=True):
             line = line.replace(alias, "")
         lines = BROKE_LINES[language_of(line)]
-        self._tell(room_id, event_id, lines[count % len(lines)])
+        self._tell(room_id, event_id, lines[count % len(lines)], reply=True)
         uploaded = self.store.stickers().get(BROKE_STICKER)
         if uploaded is not None:
             mxc, size = uploaded
@@ -10334,7 +10321,7 @@ class Bot:
             event_id, sender, body = talk.event_id, talk.sender, talk.body
             talk.event_id = ""
             self._follows = [at for at in self._follows if now - at < 3600]
-            if len(self._follows) >= FOLLOW_PER_HOUR or self._chat_wait(sender, room_id, passive=True):
+            if len(self._follows) >= FOLLOW_PER_HOUR or not self._chat_allowed(sender, room_id):
                 log.info("follow budget reached in %s", room_id)
                 continue
             self._follows.append(now)
@@ -10349,7 +10336,7 @@ class Bot:
                 log.info("followed %s in %s: %s", "her partner" if partner else "another", room_id,
                          "answered" if spoke else "stayed quiet")
                 if spoke:
-                    self._chat_budget(sender, room_id)
+                    self._record_chat(sender, room_id)
                 current = self._talks.get(room_id)
                 if current is not None and current is not talk:
                     current.turns = talk.turns + 1
@@ -10396,9 +10383,10 @@ class Bot:
             if (not self.gemini.purse.may_visit(self._day_passed())
                     or (hasattr(self.gemini, "breaker_open") and self.gemini.breaker_open())
                     or len(self._visits) >= self.config.visits_per_hour
-                    or not self._chat_budget("", room_id, passive=True)):
+                    or not self._chat_allowed("", room_id)):
                 unread["due"] = now + self._gap(room_id)
                 continue
+            self._record_chat("", room_id)
             self._visits.append(now)
             del self._unread[room_id]
             try:
@@ -11398,50 +11386,23 @@ class Bot:
                 continue
             self.store.set_sticker(sticker.name, sticker.sha256, mxc, len(data))
 
-    def _say_limited(self, room_id: str, event_id: str, sender: str, line: str) -> None:
-        now = time.monotonic()
-        if now < self._limit_notices.get(room_id, 0):
-            return
-        minutes = max(1, math.ceil(self._chat_wait(sender, room_id) / 60))
-        language = _reply_language(line, room_name=self.store.room(room_id)[0], aliases=self.config.aliases)
-        key = "fish-limit-" + hashlib.sha256(event_id.encode()).hexdigest()[:36]
-        try:
-            self._post(room_id, LIMIT_LINES[language].format(minutes=minutes), key, reply_to=event_id)
-        except MatrixError as error:
-            log.warning("limit notice in %s: %s", room_id, error)
-        else:
-            self._limit_notices[room_id] = time.monotonic() + 300
+    def _chat_allowed(self, sender: str, room_id: str) -> bool:
+        """Only unsolicited follow-ups and visits need an hourly slot."""
+        cutoff = time.monotonic() - 3600
+        return all(
+            len(times) < cap or times[0] <= cutoff for times, cap in (
+                (self._chats, self.config.max_chats_per_hour),
+                (self._user_chats.get(sender, []), self.config.max_chats_per_user_per_hour),
+                (self._room_chats.get(room_id, []), CHAT_ROOM_PER_HOUR),
+            )
+        )
 
-    def _chat_wait(self, sender: str, room_id: str, *, passive: bool = False) -> float:
-        """Seconds until every rolling cap allows a turn. Reserve the last fifth for direct calls."""
+    def _record_chat(self, sender: str, room_id: str) -> None:
         now = time.monotonic()
-        self._chats = [at for at in self._chats if now - at < 3600]
-        limits = [(self._chats, self.config.max_chats_per_hour)]
+        self._chats = [*self._chats, now][-self.config.max_chats_per_hour:]
         if sender:
-            limits.append((self._user_chats.get(sender, []), self.config.max_chats_per_user_per_hour))
-        if room_id:
-            limits.append((self._room_chats.get(room_id, []), CHAT_ROOM_PER_HOUR))
-        wait = 0.0
-        for times, cap in limits:
-            if passive:
-                cap -= max(1, cap // 5)
-                if cap == 0:
-                    return math.inf
-            if len(times) >= cap:
-                wait = max(wait, times[-cap] + 3600 - now)
-        return wait
-
-    def _chat_budget(self, sender: str, room_id: str = "", *, passive: bool = False) -> bool:
-        """Count one chat turn against the hourly caps, or answer False when they are reached."""
-        if self._chat_wait(sender, room_id, passive=passive):
-            return False
-        now = time.monotonic()
-        self._chats.append(now)
-        if sender:
-            self._user_chats[sender] = [*(at for at in self._user_chats.get(sender, []) if now - at < 3600), now]
-        if room_id:
-            self._room_chats[room_id] = [*(at for at in self._room_chats.get(room_id, []) if now - at < 3600), now]
-        return True
+            self._user_chats[sender] = [*self._user_chats.get(sender, []), now][-self.config.max_chats_per_user_per_hour:]
+        self._room_chats[room_id] = [*self._room_chats.get(room_id, []), now][-CHAT_ROOM_PER_HOUR:]
 
     def _within_budget(self, sender: str) -> bool:
         now = time.monotonic()
@@ -11869,13 +11830,13 @@ class Bot:
         self._tell(room_id, event_id, text)
         self.store.mark_handled(event_id, "opened")
 
-    def _tell(self, room_id: str, event_id: str, text: str, *, tag: str = "") -> None:
+    def _tell(self, room_id: str, event_id: str, text: str, *, tag: str = "", reply: bool = False) -> None:
         if not text.strip():
             return
         seed = f"{tag}:{event_id}" if tag else event_id
         transaction = "fish-" + hashlib.sha256(seed.encode()).hexdigest()[:48]
         try:
-            self._post(room_id, text[:MAX_REPLY], transaction)
+            self._post(room_id, text[:MAX_REPLY], transaction, reply_to=event_id if reply else None)
         except MatrixError as error:
             log.warning("reply in %s: %s", room_id, error)
 
