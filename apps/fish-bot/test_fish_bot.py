@@ -1081,16 +1081,62 @@ def test_reacts_to_the_message_the_model_picks(tmp_path):
         "rel_type": "m.annotation", "event_id": "$call", "key": "🐳"}})]
 
 
-def test_chat_budget_stops_a_flood_without_answering(tmp_path):
-    config = fish_bot.Config(user_id=USER, room_cooldown_seconds=0, context_messages=20,
-                             max_chats_per_user_per_hour=1)
-    bot, matrix, store = make_bot(tmp_path, config=config)
-    for number in range(2):
-        message = event(f"@bigfatfish {number}", event_id=f"$c{number}")
-        bot.ingest(ROOM, message, backfilled=False)
-        bot.answer(ROOM, message)
-    assert len(matrix.sent) == 1
-    assert store.outcome("$c1")[0] == "chat-limit"
+def test_chat_budget_explains_a_missed_call_once_and_recovers(tmp_path, monkeypatch):
+    bot, matrix, store, clock = talking(tmp_path, monkeypatch, max_chats_per_user_per_hour=1)
+    clock["now"] += 60
+    for i in range(3):
+        hear(bot, clock, "@bigfatfish help", f"$miss{i}", after=0)
+    assert len(bot.gemini.turns) == 1
+    assert len(matrix.sent) == 2
+    notice = matrix.sent[-1][1]
+    assert notice["m.relates_to"] == {"m.in_reply_to": {"event_id": "$miss0"}}
+    assert "59" in notice["body"]
+    assert store.outcome("$miss2")[0] == "chat-limit"
+    lookup = fish_bot.Lookup(FakeGemini(), None, store, owner="example")
+    lookup.here = ROOM
+    results = lookup.run("search_chat", {"query": "help"})["messages"]
+    assert len(results) == 3 and all(m["missed_reason"] == "hourly reply limit" for m in results)
+    clock["now"] += 3540
+    hear(bot, clock, "@bigfatfish help", "$retry", after=0)
+    assert len(bot.gemini.turns) == 2
+
+
+def test_failed_limit_notice_does_not_silence_the_next_call(tmp_path, monkeypatch):
+    bot, matrix, _, clock = talking(tmp_path, monkeypatch, max_chats_per_hour=1)
+
+    def unavailable(*args, **kwargs):
+        raise fish_bot.MatrixError(503)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(matrix, "send", unavailable)
+        hear(bot, clock, "@bigfatfish help", "$miss", after=0)
+    send = matrix.send
+
+    def slow_send(*args, **kwargs):
+        clock["now"] += 60
+        return send(*args, **kwargs)
+
+    monkeypatch.setattr(matrix, "send", slow_send)
+    hear(bot, clock, "@bigfatfish help", "$next", after=0)
+    clock["now"] += 250
+    hear(bot, clock, "@bigfatfish help", "$again", after=0)
+    assert matrix.sent[-1][1]["m.relates_to"]["m.in_reply_to"]["event_id"] == "$next"
+    assert len(bot.gemini.turns) == 1
+
+
+def test_joined_calls_share_a_slot_and_follows_leave_room_for_calls(tmp_path, monkeypatch):
+    bot, _, store, clock = reading_bot(tmp_path, monkeypatch, max_chats_per_user_per_hour=5)
+    bot._call_pause = fish_bot.CALL_PAUSE
+    hear(bot, clock, "大肥魚 one", "$one", after=1)
+    hear(bot, clock, "大肥魚 two", "$two", after=fish_bot.CALL_PAUSE)
+    assert store.outcome("$one")[0] == "joined"
+    assert len(bot._chats) == 1
+    for i in range(4):
+        hear(bot, clock, "and then?", f"$follow{i}", after=5)
+    assert len(bot.gemini.turns) == 4
+    hear(bot, clock, "大肥魚 last", "$last", after=fish_bot.CALL_PAUSE)
+    assert store.outcome("$last")[0] == "chatted"
+    assert len(bot._chats) == 5
 
 
 def test_an_issue_asked_in_chat_obeys_the_issue_limits(tmp_path):
@@ -1379,7 +1425,7 @@ def test_asking_for_the_whole_server_gets_the_catch_up(tmp_path, monkeypatch):
 
 
 def test_a_catch_up_counts_as_a_turn_of_the_conversation(tmp_path, monkeypatch):
-    bot, _matrix, store, clock = talking(tmp_path, monkeypatch, max_chats_per_user_per_hour=3)
+    bot, _matrix, store, clock = talking(tmp_path, monkeypatch, max_chats_per_user_per_hour=4)
     bot.active_rooms = {ROOM}
     monkeypatch.setattr(store, "recap_material", lambda rooms: (
         [{"room_id": ROOM, "end_ts": 1, "summary": "They built a glyph atlas."}], []))
@@ -1532,10 +1578,12 @@ def test_follow_looks_are_capped_by_the_hour(tmp_path, monkeypatch):
 
 
 def test_follow_ups_keep_to_the_chat_caps_and_end_after_enough_turns(tmp_path, monkeypatch):
-    bot, _, _, clock = talking(tmp_path, monkeypatch, max_chats_per_user_per_hour=2)
+    bot, _, _, clock = talking(tmp_path, monkeypatch, max_chats_per_user_per_hour=3)
     for number in range(4):
         hear(bot, clock, "and then?", f"$t{number}")
     assert [turn[0] for turn in bot.gemini.turns] == ["called", "follow"]
+    hear(bot, clock, "大肥魚 help", "$reserved")
+    assert [turn[0] for turn in bot.gemini.turns] == ["called", "follow", "called"]
     monkeypatch.setattr(fish_bot, "TALK_TURNS", 2)
     bot, _, _, clock = talking(tmp_path / "bots", monkeypatch)
     for number in range(5):
