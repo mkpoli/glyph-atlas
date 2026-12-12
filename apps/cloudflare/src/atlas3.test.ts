@@ -120,7 +120,7 @@ describe('new-layout listing items', () => {
       const hit = extra.get(key);
       if (hit) {
         const sliced = opts?.range ? hit.slice(opts.range.offset, opts.range.offset + opts.range.length) : hit;
-        return { body: new Response(sliced).body, arrayBuffer: async () => sliced.slice().buffer };
+        return { body: new Response(sliced).body, arrayBuffer: async () => new Uint8Array(sliced).buffer };
       }
       return await putBundle(key, opts);
     };
