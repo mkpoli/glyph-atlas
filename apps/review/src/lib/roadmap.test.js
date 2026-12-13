@@ -2,6 +2,19 @@ import { describe, expect, test } from 'bun:test'
 import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('御定駢字類編 records the requested Siku edition pending a scan (#2234)', () => {
+    const matches = STAGES.flatMap(stage => stage.works).filter(work => work.title === '御定駢字類編')
+    expect(matches).toHaveLength(1)
+    const work = matches[0]
+    expect(STAGES.find(stage => stage.key === 'miscellanies').works).toContain(work)
+    expect(work.volumes).toBe('240卷')
+    expect(work.credit).toBe('千千结')
+    expect(work.sources).toContain('#2234 (千千结)')
+    expect(work.editions).toEqual([
+      { edition: '四庫全書本', holder: '', totalVolumes: 240, status: 'planned' },
+    ])
+  })
+
   test('Zihui Bu credits the linked Peking University copy and retains published counts', () => {
     const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '字彙補')
     const edition = work.editions.find(edition => edition.href === 'https://archive.org/details/02076801.cn')
