@@ -1480,6 +1480,8 @@
   "ranking.total.one": "所定{count}次",
   "ranking.total.other": "所定{count}次",
   "rareLink.aria": "以{char}錄入珍字集覽",
+  "rareLink.record": "珍字集覽{code} ↗",
+  "rareLink.recordAria": "開珍字集覽所錄{char}之條{code}",
   "rareLink.text": "錄入珍字集覽 ↗",
   "reading.add": "注讀",
   "reading.clear": "除",

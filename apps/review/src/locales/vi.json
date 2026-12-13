@@ -1464,6 +1464,8 @@
   "ranking.total.one": "{count} quyết định",
   "ranking.total.other": "{count} quyết định",
   "rareLink.aria": "Thêm {char} vào Trân tự tập lãm",
+  "rareLink.record": "Trân tự tập lãm {code} ↗",
+  "rareLink.recordAria": "Mở bản ghi {code} của chữ {char} trong Trân tự tập lãm",
   "rareLink.text": "Thêm vào Trân tự tập lãm ↗",
   "reading.add": "Ghi cách đọc",
   "reading.clear": "Xóa",

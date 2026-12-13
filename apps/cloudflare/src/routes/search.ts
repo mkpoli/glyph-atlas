@@ -16,6 +16,7 @@ import { componentTerm } from '../components';
 import { hira } from '../index';
 import { integer, literal } from '../input';
 import { modernSpellings } from '../kanaSpelling';
+import { rareRecord, recordId } from '../rare';
 import { describedCard, extJCard } from './character';
 
 type Json = any;
@@ -149,6 +150,13 @@ export async function suggest(env: Env, q: URLSearchParams, ctx?: ExecutionConte
   const asked = (q.get('q') || '').slice(0, 128).trim(), term = unified(asked);
   if (!term) return { items: [], total: 0, status: 'idle' };
   const limit = integer(q, 'limit', 8, 48);
+  // A Rare Character Compendium code (R+1929) is the character its record describes.
+  const record = recordId(asked);
+  const described = record === null ? null : await rareRecord(record);
+  if (described) {
+    const item = { ...describedCard(described.ids).data, rare: { code: described.code }, rank: 0 };
+    return { query: asked, items: [item], total: 1, more: 0, status: 'ok', corpus: { ready: true } };
+  }
   const index = await nameIndex(env, ctx) ?? { occurrences: new Map<string, number>(), named: () => [] };
   const found = await aliasHits(env, index, term, limit + 1);
   if (!found.length && /^[a-z0-9 -]+$/i.test(term)) found.push(...index.named(term, limit + 1).map(code => ({ code, rank: 5 })));

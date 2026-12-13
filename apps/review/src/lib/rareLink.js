@@ -29,3 +29,30 @@ export function rareNewUrl({ ids = '', cropId = '', grapheme = '', loc = 'en' } 
   }
   return `${RARE_SITE}/${rareLocale(loc)}/new?${params.toString()}`
 }
+
+/** A record's public code: its id in hexadecimal, at least four digits (R+1929 is record 6441). */
+export const rareCode = id => 'R+' + id.toString(16).toUpperCase().padStart(4, '0')
+
+/** The page of a Compendium record by its code. */
+export const rareRecordUrl = (code, loc = 'en') => `${RARE_SITE}/${rareLocale(loc)}/${code}`
+
+/** The codes of the records an answer of the Compendium's `/api/match` lists, in its order. */
+export const matchedCodes = rows => Array.isArray(rows)
+  ? [...new Set(rows.flatMap(row => Number.isSafeInteger(row?.id) && row.id > 0 ? [rareCode(row.id)] : []))]
+  : []
+
+// The codes each description has, read once a page; a failed read is asked again next time.
+const matched = new Map()
+/** The codes of the Compendium records with this description sequence; none when it is no description or
+ *  the Compendium does not answer. */
+export function rareRecords(ids, read = fetch) {
+  if (typeof ids !== 'string' || !isDescription(ids)) return Promise.resolve([])
+  if (!matched.has(ids)) {
+    const asked = read(`${RARE_SITE}/api/match?ids=${encodeURIComponent(ids)}`, { headers: { accept: 'application/json' } })
+      .then(response => response.ok ? response.json() : Promise.reject(new Error(String(response.status))))
+      .then(matchedCodes)
+      .catch(() => { matched.delete(ids); return [] })
+    matched.set(ids, asked)
+  }
+  return matched.get(ids)
+}

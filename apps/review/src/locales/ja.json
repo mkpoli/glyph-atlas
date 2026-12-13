@@ -1478,6 +1478,8 @@
   "ranking.total.one": "判断{count}件",
   "ranking.total.other": "判断{count}件",
   "rareLink.aria": "{char}を珍字集覧に登録",
+  "rareLink.record": "珍字集覧{code}↗",
+  "rareLink.recordAria": "珍字集覧の{char}の項目{code}を開く",
   "rareLink.text": "珍字集覧に登録↗",
   "reading.add": "読みを付ける",
   "reading.clear": "解除",

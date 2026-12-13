@@ -1481,6 +1481,8 @@
   "ranking.total.one": "{count}次判断",
   "ranking.total.other": "{count}次判断",
   "rareLink.aria": "将{char}收录至珍字集览",
+  "rareLink.record": "珍字集览{code} ↗",
+  "rareLink.recordAria": "打开珍字集览中{char}的条目{code}",
   "rareLink.text": "收录至珍字集览 ↗",
   "reading.add": "标注读音",
   "reading.clear": "清除",
