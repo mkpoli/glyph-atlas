@@ -6,13 +6,15 @@
   import { t } from '../lib/i18n.svelte.js'
   import { lineRubies } from '../lib/cropReadings.js'
   import ReadingRuby from './ReadingRuby.svelte'
-  import { toSource } from '../lib/cropBox.js'
+  import { boxInside, boxOverlaps, displayedBox, nextFrameState, toSource } from '../lib/cropBox.js'
   import { cropCut, isPaddedCrop } from '../lib/cropPaint.js'
-  // `cropBox` is a box drawn over the crop (a redraw), in source pixels; the view stays framed on the
-  // crop as it was cut. `editing` turns the box into one the reader moves and resizes here, and
-  // `onedit` hears each new box, in source pixels, `onexit` an Escape. `page` is the link to the whole
-  // page the crop was cut from (`pageLink`), offered in the view's corner. `run` is the other boxes of a run the
-  // reader is reading the crop in, in source pixels, outlined on the page.
+  // `cropBox` is a box drawn over the crop (a redraw), in source pixels; while `editing` is active
+  // the view stays pinned so dragging moves the outline and never the page, then frames on the
+  // updated box once editing ends or on Home/reset. `editing` turns the box into one the reader
+  // moves and resizes here, and `onedit` hears each new box, in source pixels, `onexit` an Escape.
+  // `page` is the link to the whole page the crop was cut from (`pageLink`), offered in the view's
+  // corner. `run` is the other boxes of a run the reader is reading the crop in, in source pixels,
+  // outlined on the page.
   let { item, detail = null, cropBox = null, disabled = false, editing = false, page = null, run = [],
     onedit = null, onexit = null, describedby = undefined, onload = () => {}, onerror = () => {} } = $props()
   const isCorpus = $derived((detail ?? item)?.origin === 'corpus')
@@ -49,6 +51,7 @@
     expandPage = false
     cropReady = false; cropFailed = false; notified = null
     pageSize = { width: 0, height: 0 }; zoom = 1; pan = { x: 0, y: 0 }
+    pinnedFrame = null; settledFrame = null
     pointer = null; dragging = false
     if (supplied) {
       if (matches(supplied, { id, revision, image_sha256, source_revision })) data = supplied
@@ -79,12 +82,32 @@
   // The rubies of the crop's line: the one readers give its run, and those its transcription gives.
   const read = $derived(lineRubies(data))
   const contextual = $derived(Boolean(data?.context !== false && data?.context_box && data?.crop_box && data?.context_image))
-  const fullPage = $derived(contextual && !isCorpus && data?.full_page_available !== false && (expandPage || contextFailed) && Boolean(data?.image_sha256))
-  const ready = $derived(contextual && (fullReady || contextReady))
-  // The box shown and outlined, and the one the view is framed on: the cut crop, so a redraw moves
-  // the outline and never the page.
-  const crop = $derived(cropBox || data?.crop_box)
-  const frame = $derived(data?.crop_box || cropBox)
+  const canLoadFullPage = $derived(contextual && !isCorpus && data?.full_page_available !== false && Boolean(data?.image_sha256))
+  // The box shown and outlined: an active edit, a saved redraw awaiting re-cut, else the cut crop.
+  const crop = $derived(displayedBox(data, cropBox))
+  // While editing, keep the view pinned to the box that editing started from (or the last Home reset)
+  // so dragging or nudging moves the outline and never the page underneath. Once editing ends, or
+  // when opening a crop with a saved redraw, frame on the updated box (unless no imagery covers it).
+  let pinnedFrame = $state(null)
+  let settledFrame = untrack(() => crop)
+  const frameTarget = $derived(crop && (!contextual || canLoadFullPage || boxOverlaps(crop, data.context_box)) ? crop : data?.crop_box ?? crop)
+  const frame = $derived(editing ? (pinnedFrame ?? frameTarget) : frameTarget)
+  const outsideContext = $derived(Boolean(contextual && frame && !boxInside(frame, data.context_box)))
+  const fullPage = $derived(canLoadFullPage && (expandPage || outsideContext || contextFailed))
+  const ready = $derived(contextual && (fullReady || (contextReady && (!outsideContext || !fullPage || fullFailed))))
+  $effect(() => {
+    const isEditing = editing
+    const current = frameTarget
+    untrack(() => {
+      const next = nextFrameState({ editing: isEditing, crop: current, pinned: pinnedFrame, settled: settledFrame })
+      pinnedFrame = next.pinned
+      settledFrame = next.settled
+      if (next.recenter) {
+        zoom = 1; pan = { x: 0, y: 0 }
+        if (viewport) { viewport.scrollLeft = 0; viewport.scrollTop = 0 }
+      }
+    })
+  })
   $effect(() => {
     if ((ready || cropReady) && notified !== 'loaded') { notified = 'loaded'; onload(item.id) }
     else if (!ready && !cropReady && !loading && cropFailed
@@ -132,7 +155,8 @@
   // A viewport-sized shade stays complete even when the crop is panned far off screen.
   const shadePath = $derived(crop ? `M0 0H${size.width}V${size.height}H0Z M${origin.x + crop.x * scale} ${origin.y + crop.y * scale}h${crop.w * scale}v${crop.h * scale}h${-crop.w * scale}Z` : '')
 
-  function reset() {
+  export function reset() {
+    if (editing && frameTarget) pinnedFrame = frameTarget
     zoom = 1; pan = { x: 0, y: 0 }
     // Panning belongs to our transform. Keep native scroll state neutral as well,
     // including browsers recovering a focused descendant from an older render.
@@ -224,7 +248,7 @@
         {#if !fullReady && !contextFailed}<img class="context-photo" src={data.context_image} alt="" draggable="false" fetchpriority="high"
           style={`left:${data.context_box.x}px;top:${data.context_box.y}px;width:${data.context_box.w}px;height:${data.context_box.h}px;visibility:${contextReady ? 'visible' : 'hidden'}`}
           onload={() => contextReady = true} onerror={() => contextFailed = true} />{/if}
-        {#if fullPage && !fullFailed}<img class="page-photo" src={'/images/' + data.image_sha256} alt="" draggable="false" fetchpriority="low"
+        {#if fullPage && !fullFailed}<img class="page-photo" src={'/images/' + data.image_sha256} alt="" draggable="false" fetchpriority={outsideContext ? 'high' : 'low'}
           style={`width:${pageSize.width}px;height:${pageSize.height}px;visibility:${fullReady ? 'visible' : 'hidden'}`}
           onload={event => { pageSize = { width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight }; fullReady = true }}
           onerror={() => fullFailed = true} />{/if}

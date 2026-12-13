@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { redrawable } from '../src/lib/cropBox.js'
+import { boxInside, boxOverlaps, displayedBox, nextFrameState, pendingSourceBox, redrawable, sameBox } from '../src/lib/cropBox.js'
 import { cropPixels } from '../src/lib/identity.js'
 
 const box = { x: 10, y: 20, w: 30, h: 40 }
@@ -28,5 +28,70 @@ describe('crop pixel identity helper', () => {
     expect(cropPixels({ origin: 'local', source_revision: 'rev1', image_sha256: 'hash1' })).toEqual({ image_sha256: 'hash1' })
     expect(cropPixels({ origin: 'local', image: '/i.webp' }, { withImage: true })).toEqual({ image: '/i.webp' })
     expect(cropPixels({ origin: 'corpus' })).toEqual({})
+  })
+})
+
+describe('crop framing after moving a box', () => {
+  const cut = { x: 20, y: 40, w: 60, h: 80 }
+  const movedPage = { x: 50, y: 60, w: 30, h: 40 }
+  const movedSource = { x: 100, y: 120, w: 60, h: 80 }
+  const record = { crop_box: cut, box: movedPage, box_pending: true, source_scale: [2, 2] }
+
+  it('converts a pending box into source pixels and ignores non-pending or degenerate boxes', () => {
+    expect(pendingSourceBox(record)).toEqual(movedSource)
+    expect(pendingSourceBox({ ...record, box_pending: false })).toBeNull()
+    expect(pendingSourceBox({ ...record, box: { x: 1, y: 2, w: 0, h: 10 } })).toBeNull()
+    expect(pendingSourceBox(null)).toBeNull()
+  })
+
+  it('prefers an active edit, then a pending redraw, then the published cut box', () => {
+    const edited = { x: 140, y: 160, w: 50, h: 70 }
+    expect(displayedBox(record, edited)).toEqual(edited)
+    expect(displayedBox(record, null)).toEqual(movedSource)
+    expect(displayedBox({ crop_box: cut, box: movedPage, box_pending: false }, null)).toEqual(cut)
+    expect(displayedBox(null, null)).toBeNull()
+  })
+
+  it('compares box coordinates and dimensions', () => {
+    expect(sameBox(cut, { ...cut })).toBe(true)
+    expect(sameBox(cut, movedSource)).toBe(false)
+    expect(sameBox(cut, null)).toBe(false)
+  })
+
+  it('keeps the frame pinned while editing and recenters once editing ends on a moved box', () => {
+    // Entering edit mode pins the current box without recentering.
+    const started = nextFrameState({ editing: true, crop: cut, pinned: null, settled: cut })
+    expect(started).toEqual({ pinned: cut, settled: cut, recenter: false })
+
+    // Dragging the box keeps the frame pinned so the page does not jump under the pointer.
+    const dragged = nextFrameState({ editing: true, crop: movedSource, pinned: started.pinned, settled: started.settled })
+    expect(dragged).toEqual({ pinned: cut, settled: cut, recenter: false })
+
+    // Exiting edit mode unpins and recenters onto the moved box.
+    const finished = nextFrameState({ editing: false, crop: movedSource, pinned: dragged.pinned, settled: dragged.settled })
+    expect(finished).toEqual({ pinned: null, settled: movedSource, recenter: true })
+  })
+
+  it('does not recenter when exiting edit mode without moving the box or after Home already pinned it', () => {
+    const unchanged = nextFrameState({ editing: false, crop: cut, pinned: cut, settled: cut })
+    expect(unchanged).toEqual({ pinned: null, settled: cut, recenter: false })
+
+    const afterHome = nextFrameState({ editing: false, crop: movedSource, pinned: movedSource, settled: cut })
+    expect(afterHome).toEqual({ pinned: null, settled: movedSource, recenter: false })
+  })
+
+  it('recenters when a non-editing box resets back to the original crop', () => {
+    const reset = nextFrameState({ editing: false, crop: cut, pinned: null, settled: movedSource })
+    expect(reset).toEqual({ pinned: null, settled: cut, recenter: true })
+  })
+
+  it('checks containment and overlap against context bounds', () => {
+    const ctx = { x: 0, y: 0, w: 200, h: 200 }
+    expect(boxInside(cut, ctx)).toBe(true)
+    expect(boxInside({ x: 180, y: 180, w: 40, h: 40 }, ctx)).toBe(false)
+    expect(boxOverlaps({ x: 180, y: 180, w: 40, h: 40 }, ctx)).toBe(true)
+    expect(boxOverlaps({ x: 250, y: 250, w: 40, h: 40 }, ctx)).toBe(false)
+    expect(boxInside(null, ctx)).toBe(false)
+    expect(boxOverlaps(cut, null)).toBe(false)
   })
 })
