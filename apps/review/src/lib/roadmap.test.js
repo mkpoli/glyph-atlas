@@ -2,6 +2,21 @@ import { describe, expect, test } from 'bun:test'
 import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('Jiangnan Shuju Sanguozhi links both holdings without changing its edition or status', () => {
+    const work = STAGES.find(stage => stage.key === 'histories').works.find(work => work.title === '三國志')
+    const edition = work.editions.find(edition => edition.edition === '清五省官書局合刻《二十四史》本（江南書局刻）')
+    expect(edition.links).toEqual([
+      { label: '首爾大學奎章閣', href: 'https://kyudb.snu.ac.kr/book/view.do?book_cd=GG43710_00' },
+      { label: 'HathiTrust', href: 'https://catalog.hathitrust.org/Record/100057428' },
+    ])
+    expect(edition.href).toBe(edition.links[0].href)
+    expect(edition.holder).toBe('首爾大學奎章閣')
+    expect(edition.status).toBe('planned')
+    expect(edition.credit).toBe('Syzygy')
+    expect(edition.sources).toContain('#2249 (Syzygy, 2026-12-13)')
+    expect(work.volumes).toBe('65卷')
+  })
+
   test('Zihui Bu credits the linked Peking University copy and retains published counts', () => {
     const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '字彙補')
     const edition = work.editions.find(edition => edition.href === 'https://archive.org/details/02076801.cn')
