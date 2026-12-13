@@ -28,7 +28,7 @@
 <div class="grapheme-card">
   <a class="card-head" href={localize(group.alone ? characterAddress(group.key) : graphemeAddress(group.key, group.char))}>
     <ReferenceGlyph char={parts.text} simplified={parts.simplified} size="lg" />
-    <span><b>{t(group.alone ? 'chips.forms' : 'chips.grapheme')}</b> <code>{group.key}</code>{#each group.tags ?? [] as tag (tag)}<span class="tag">{tag}</span>{/each}<br />{t('explore.grapheme.forms', { count: group.forms ?? group.members.length })}{group.count === null ? '' : ` · ${number(group.count)}`}</span>
+    <span><b>{t(group.alone ? 'chips.forms' : 'chips.grapheme')}</b> <code>{group.key}</code><br />{t('explore.grapheme.forms', { count: group.forms ?? group.members.length })}{group.count === null ? '' : ` · ${number(group.count)}`}{#if group.tags?.length}<span class="tags">{#each group.tags as tag (tag)}<span class="tag">{tag}</span>{/each}</span>{/if}</span>
   </a>
   <ul bind:this={list}>
     {#each listed as member (member.label)}
@@ -45,7 +45,8 @@
   .card-head:hover b,.card-head:focus-visible b{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
   .card-head b{font-weight:500;color:var(--ink)}
   .card-head>span{font-size:12px}
-  .card-head .tag{margin-inline-start:6px;white-space:nowrap}
+  .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+  .tags .tag{text-transform:none;letter-spacing:0;white-space:nowrap}
   ul{list-style:none;margin:6px 0 0;padding:0;max-height:260px;overflow:auto}
   li button{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;width:100%;min-height:0;border:0;border-radius:5px;background:transparent;padding:5px 6px;text-align:left}
   li button:hover,li button:focus-visible{background:var(--accent-light);color:var(--accent)}
