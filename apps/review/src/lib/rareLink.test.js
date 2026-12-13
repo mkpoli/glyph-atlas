@@ -53,4 +53,21 @@ describe('rareLink', () => {
     expect(await rareRecords('⿰石解', read)).toEqual(['R+1929'])
     expect(asked).toEqual(Array(2).fill('https://rare.glyphatlas.org/api/match?ids=%E2%BF%B0%E7%9F%B3%E8%A7%A3'))
   })
+
+  it('asks again for a description that had no record, or whose answer was not a list', async () => {
+    let answer = []
+    const asked = []
+    const read = async url => { asked.push(url); return Response.json(answer) }
+    expect(await rareRecords('⿰土土', read)).toEqual([])
+    answer = { error: 'x' }
+    expect(await rareRecords('⿰土土', read)).toEqual([])
+    answer = [{ id: 9 }]
+    expect(await rareRecords('⿰土土', read)).toEqual(['R+0009'])
+    expect(asked).toHaveLength(3)
+  })
+
+  it('gives up on a read that does not answer in time', async () => {
+    const read = (url, { signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
+    expect(await rareRecords('⿰水水', read)).toEqual([])
+  }, 8000)
 })

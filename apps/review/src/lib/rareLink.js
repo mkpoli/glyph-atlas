@@ -41,17 +41,21 @@ export const matchedCodes = rows => Array.isArray(rows)
   ? [...new Set(rows.flatMap(row => Number.isSafeInteger(row?.id) && row.id > 0 ? [rareCode(row.id)] : []))]
   : []
 
-// The codes each description has, read once a page; a failed read is asked again next time.
+// The codes of each description that has records, read once a page. A description with none is asked again
+// next time, since a reader may have just added it; so is one whose read failed or took too long.
 const matched = new Map()
+const MATCH_TIMEOUT = 5000
 /** The codes of the Compendium records with this description sequence; none when it is no description or
  *  the Compendium does not answer. */
 export function rareRecords(ids, read = fetch) {
   if (typeof ids !== 'string' || !isDescription(ids)) return Promise.resolve([])
   if (!matched.has(ids)) {
-    const asked = read(`${RARE_SITE}/api/match?ids=${encodeURIComponent(ids)}`, { headers: { accept: 'application/json' } })
+    const asked = read(`${RARE_SITE}/api/match?ids=${encodeURIComponent(ids)}`,
+      { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(MATCH_TIMEOUT) })
       .then(response => response.ok ? response.json() : Promise.reject(new Error(String(response.status))))
       .then(matchedCodes)
-      .catch(() => { matched.delete(ids); return [] })
+      .catch(() => [])
+      .then(codes => { if (!codes.length && matched.get(ids) === asked) matched.delete(ids); return codes })
     matched.set(ids, asked)
   }
   return matched.get(ids)

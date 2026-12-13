@@ -85,7 +85,13 @@
   const cards = $derived.by(() => {
     if (!groupOf) return []
     const seen = new Map()
-    for (const item of items) { const group = groupOf(item); if (group && !seen.has(group.key)) seen.set(group.key, withMore(group, item.grapheme)) }
+    for (const item of items) {
+      const group = groupOf(item)
+      if (!group) continue
+      if (!seen.has(group.key)) seen.set(group.key, { ...withMore(group, item.grapheme), tags: [] })
+      const tags = seen.get(group.key).tags
+      if (item.rare?.code && !tags.includes(item.rare.code)) tags.push(item.rare.code)
+    }
     return [...seen.values()]
   })
   const shown = $derived(new Set(cards.flatMap(card => card.of ? [card.of] : [])))
