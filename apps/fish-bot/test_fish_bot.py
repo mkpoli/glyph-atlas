@@ -8533,6 +8533,76 @@ def test_edition_needs_evidence_for_this_source_and_turn(tmp_path, monkeypatch):
     assert lookup.run("submit_roadmap_iiif", args)["ok"]
 
 
+@pytest.mark.parametrize(("pid", "edition"), [
+    ("2538644", "元和3年刊"),
+    ("2532290", "室町末期写本, 龜田文庫"),
+    ("2533068", "榊原家藏写本"),
+    ("2533037", "春林本"),
+    ("13706497", "天文10年写本影写"),
+])
+def test_edition_accepts_ndl_catalog_evidence_for_manifest(tmp_path, monkeypatch, pid, edition):
+    writes = []
+
+    def post(endpoint, path, token, payload):
+        if path.endswith("/preview"):
+            return 200, {"title": "下學集", "duplicate": None}
+        writes.append(payload)
+        return 201, {"item": payload}
+
+    monkeypatch.setattr(fish_bot, "_roadmap_post", post)
+    # Synthetic catalog text exercises source association, not historical attribution.
+    web = FakeWeb()
+    web.fetch = lambda url: {"title": "下學集", "content": edition, "rendered": True}
+    lookup = fish_bot.Lookup(web, None, fish_bot.Store(tmp_path / "test.db"), owner="example",
+                             roadmap_endpoint="https://example.org", roadmap_token="fake")
+    lookup.allow_roadmap_submit = True
+    catalog = f"https://dl.ndl.go.jp/pid/{pid}/1?viewMode=1#details"
+    manifest = f"https://dl.ndl.go.jp/api/iiif/{pid}/manifest.json"
+    args = {"url": manifest, "edition": edition}
+
+    for unrelated in [
+        f"https://dl.ndl.go.jp/pid/{pid}0",
+        f"https://dl.ndl.go.jp.example.org/pid/{pid}",
+        f"https://example.org/pid/{pid}",
+        f"https://dl.ndl.go.jp/pid/{pid}/unrelated",
+        f"https://dl.ndl.go.jp:8443/pid/{pid}",
+        f"https://user@dl.ndl.go.jp/pid/{pid}",
+    ]:
+        lookup.run("read_page", {"url": unrelated})
+    rejected = lookup.run("submit_roadmap_iiif", args)
+    assert "error" in rejected
+    assert not writes
+
+    lookup.run("read_page", {"url": catalog})
+    assert lookup.run("submit_roadmap_iiif", args)["ok"]
+    assert writes[-1]["edition"] == edition
+    assert writes[-1]["url"] == manifest
+
+    lookup.begin_roadmap_turn("Please add this book")
+    rejected = lookup.run("submit_roadmap_iiif", args)
+    assert "edition" in rejected["error"]
+    assert edition in rejected["error"]
+    assert manifest in rejected["error"]
+    assert "read_page" in rejected["error"]
+    assert len(writes) == 1
+
+    lookup.begin_roadmap_turn(f"{edition} {catalog}")
+    assert lookup.run("submit_roadmap_iiif", args)["ok"]
+    lookup.begin_roadmap_turn("Please add this book", f"{edition} {catalog}")
+    assert lookup.run("submit_roadmap_iiif", args)["ok"]
+
+    lookup.begin_roadmap_turn("Please add this book")
+    lookup.run("read_page", {"url": manifest})
+    assert lookup.run("submit_roadmap_iiif", {**args, "url": catalog})["ok"]
+
+    for text in (f"序署{edition}", f"不是{edition}"):
+        lookup.begin_roadmap_turn("Please add this book")
+        web.fetch = lambda url, text=text: {"title": "下學集", "content": text, "rendered": True}
+        lookup.run("read_page", {"url": catalog})
+        assert "error" in lookup.run("submit_roadmap_iiif", args)
+    assert len(writes) == 4
+
+
 def test_submit_roadmap_iiif_forwards_title_and_edition_for_existing_work(tmp_path, monkeypatch):
     calls: list[tuple[str, dict]] = []
 
