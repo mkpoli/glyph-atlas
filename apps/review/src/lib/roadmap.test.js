@@ -446,6 +446,19 @@ describe('roadmap stats', () => {
     expect(sanguozhi.editions.every(e => e.status === 'planned' && e.sources[0] === '#1882 (Syzygy)')).toBe(true)
   })
 
+  test('the 三國志 Wuyingdian edition links the Harvard scan (#2248)', () => {
+    const work = STAGES.find(s => s.key === 'histories').works.find(w => w.title === '三國志')
+    const editions = work.editions.filter(e => e.edition.includes('武英殿'))
+    expect(editions).toHaveLength(1)
+    expect(editions[0]).toMatchObject({
+      holder: 'Harvard Library',
+      href: 'https://iiif.lib.harvard.edu/manifests/view/drs:24091909',
+      credit: 'Syzygy',
+      sources: ['#1882 (Syzygy)', '#2248 (Syzygy)'],
+      status: 'planned',
+    })
+  })
+
   test('2026-12-09 evening roadmap batch (#1877, #1879, #1880, #1885, #1887, #1892) is present', () => {
     const dicts = STAGES.find(s => s.key === 'dictionaries').works
     const erya = dicts.find(w => w.title === '爾雅').editions
