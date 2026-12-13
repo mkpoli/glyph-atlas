@@ -2,6 +2,22 @@ import { describe, expect, test } from 'bun:test'
 import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('題韻直音篇 is searchable as a candidate with no chosen edition (#2232)', () => {
+    const matches = filterStagesByQuery(STAGES, '題韻')
+    expect(matches).toHaveLength(1)
+    expect(matches[0].key).toBe('dictionaries')
+    expect(matches[0].works).toHaveLength(1)
+    expect(matches[0].works[0]).toMatchObject({
+      title: '題韻直音篇',
+      credit: '千千结',
+      editions: [],
+    })
+    expect(matches[0].works[0].sources).toContain('#2232 (千千结, 2026-12-12)')
+    expect(filterStagesByStatus(matches, 'open')).toEqual(matches)
+    expect(filterStagesByStatus(matches, 'planned')).toEqual(matches)
+    expect(filterStagesByStatus(matches, 'published')).toEqual([])
+  })
+
   test('Zihui Bu credits the linked Peking University copy and retains published counts', () => {
     const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '字彙補')
     const edition = work.editions.find(edition => edition.href === 'https://archive.org/details/02076801.cn')
@@ -215,6 +231,7 @@ describe('roadmap stats', () => {
       '六書精蘊',
       '六書通',
       '六書賦音義',
+      '題韻直音篇',
     ])
 
     const yupian = dictionaries.find(w => w.title === '大廣益會玉篇')

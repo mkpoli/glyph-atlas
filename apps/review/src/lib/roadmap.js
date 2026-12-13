@@ -431,6 +431,7 @@ export const STAGES = [
       { edition: '新文館刊本（1928年印，259頁）', holder: NDL, href: ndl(1086132), credit: 'Syzygy', brief: '1915年初版系統。', sources: ['#1899 (Syzygy, 玄晖allen)'], status: 'planned' }] },
     { title: '大南國音字彙', by: 'Huình-Tịnh Paulus Của', lang: 'vi', volumes: '2卷', desc: '1895–1896年於西貢刊行之首部越南國語字單語辭典，兼附漢字與喃字對照。', credit: 'mkpoli', editions: [
       { edition: '西貢 Rey, Curiol & Cie 鉛印本（1895–1896，二卷）', holder: '', href: commons('Đại_Nam_quấc_âm_tự_vị_1.pdf'), source: 'dainam-quac-am-tu-vi', status: 'published' }] },
+    { title: '題韻直音篇', sources: ['#2232 (千千结, 2026-12-12)', 'https://matrix.to/#/!p6_lnZVhtbE6MQBaiOiuhmjRffza6M-b0s6khTG5Qog'], credit: '千千结', editions: [] },
   ] },
   { key: 'corpora', works: [
     { title: '日本古典籍くずし字データセット', lang: 'ja', desc: 'CODH公開の江戸期以前古典籍くずし字単字画像データセット。', credit: 'mkpoli', editions: [
