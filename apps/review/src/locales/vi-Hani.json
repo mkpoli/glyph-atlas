@@ -1466,7 +1466,7 @@
   "ranking.total.other": "{count}決定",
   "rareLink.aria": "添{char}𠓨珍字集覽",
   "rareLink.record": "珍字集覽{code} ↗",
-  "rareLink.recordAria": "𨷑本𥱬{code}𧵑𡨸{char}𥪝珍字集覽",
+  "rareLink.recordAria": "珍字集覽{code}：本𥱬𧵑𡨸{char}",
   "rareLink.text": "添𠓨珍字集覽 ↗",
   "reading.add": "𥱬格讀",
   "reading.clear": "挅",

@@ -1482,7 +1482,7 @@
   "ranking.total.other": "{count}次判斷",
   "rareLink.aria": "將{char}收錄至珍字集覽",
   "rareLink.record": "珍字集覽{code} ↗",
-  "rareLink.recordAria": "開啟珍字集覽中{char}的條目{code}",
+  "rareLink.recordAria": "珍字集覽{code}：{char}的條目",
   "rareLink.text": "收錄至珍字集覽 ↗",
   "reading.add": "標註讀音",
   "reading.clear": "清除",

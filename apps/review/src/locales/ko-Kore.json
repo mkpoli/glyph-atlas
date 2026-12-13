@@ -1479,7 +1479,7 @@
   "ranking.total.other": "判斷{count}件",
   "rareLink.aria": "{char}을(를) 珍字集覽에 登錄",
   "rareLink.record": "珍字集覽{code} ↗",
-  "rareLink.recordAria": "{char}의 珍字集覽 記錄({code}) 열기",
+  "rareLink.recordAria": "珍字集覽{code}: {char}의 記錄",
   "rareLink.text": "珍字集覽에 登錄 ↗",
   "reading.add": "읽기 달기",
   "reading.clear": "解除",
