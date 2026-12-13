@@ -173,6 +173,7 @@ describe('roadmap stats', () => {
       '合併字學篇韻便覽',
       '音韻正訛',
       '書學正韻',
+      '大明同文集舉要',
       '同文備考',
       '古文奇字',
       '俗書刊誤',
@@ -413,6 +414,12 @@ describe('roadmap stats', () => {
     expect(yunhui.editions.find(e => e.source === 'yunhui-zhsy').brief).toContain('29卷')
     const shiming = dicts.find(w => w.title === '釋名')
     expect(shiming.editions[0].sources).toEqual(['#1838 (Syzygy)'])
+
+    const juyao = dicts.filter(w => w.title === '大明同文集舉要')
+    expect(juyao).toHaveLength(1)
+    expect(juyao[0].editions).toEqual([])
+    expect(juyao[0].credit).toBe('千千结')
+    expect(juyao[0].sources).toEqual(['#2214 (千千结, 2026-12-12)'])
 
     const tongwen = dicts.find(w => w.title === '同文備考')
     expect(tongwen.editions[0].edition).toContain('明嘉靖刻本')
