@@ -2,6 +2,22 @@ import { describe, expect, test } from 'bun:test'
 import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('lists the NDL Genna edition separately under Longkan (#2233)', () => {
+    const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '龍龕手鏡')
+    const editions = work.editions.filter(edition => edition.href === 'https://dl.ndl.go.jp/pid/2605561')
+    expect(editions).toHaveLength(1)
+    expect(editions[0]).toMatchObject({
+      holder: '国立国会図書館',
+      credit: '玄晖allen',
+      sources: ['#2233'],
+      status: 'planned',
+    })
+    expect(editions[0].edition).toContain('WA7-110')
+    expect(editions[0].edition).toContain('八冊')
+    expect(editions[0].iiif).toBeUndefined()
+    expect(work.editions.some(edition => edition.source === 'longkan-goryeo')).toBe(true)
+  })
+
   test('Zihui Bu credits the linked Peking University copy and retains published counts', () => {
     const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '字彙補')
     const edition = work.editions.find(edition => edition.href === 'https://archive.org/details/02076801.cn')
