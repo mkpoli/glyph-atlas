@@ -30,7 +30,7 @@ export type RareRecord = { id: number; code: string; ids: string };
 export async function rareRecord(id: number, signal: AbortSignal = AbortSignal.timeout(TIMEOUT)): Promise<RareRecord | null> {
   const code = recordCode(id);
   const response = await fetch(`${RARE_ORIGIN}/api/records?q=${encodeURIComponent(code)}`,
-    { signal, headers: { accept: 'application/json' }, cf: { cacheTtl: KEPT, cacheEverything: true } } as RequestInit).catch(() => null);
+    { signal, headers: { accept: 'application/json' }, cf: { cacheTtlByStatus: { '200-299': KEPT, '300-599': 0 }, cacheEverything: true } } as RequestInit).catch(() => null);
   if (!response?.ok) return null;
   const rows = await response.json().catch(() => null) as { id?: unknown; ids?: unknown }[] | null;
   const row = Array.isArray(rows) ? rows.find(r => r?.id === id) : undefined;
