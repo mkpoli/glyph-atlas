@@ -17,6 +17,7 @@ import { hira } from '../index';
 import { integer, literal } from '../input';
 import { modernSpellings } from '../kanaSpelling';
 import { rareRecord, recordId } from '../rare';
+import { candidateNamed, candidateTerm, describable, irgOf, workingSet } from '../irgWorkingSet';
 import { describedCard, extJCard } from './character';
 
 type Json = any;
@@ -147,14 +148,23 @@ export function unlistedForms(found: Json[], cards: Map<string, Json>) {
 // ideograph only while crops are filed under it.
 const unified = (term: string) => [...term].map(c => compatibility(c) ? c.normalize('NFC') : c).join('');
 export async function suggest(env: Env, q: URLSearchParams, ctx?: ExecutionContext) {
-  const asked = (q.get('q') || '').slice(0, 128).trim(), term = unified(asked);
-  if (!term) return { items: [], total: 0, status: 'idle' };
+  const asked = (q.get('q') || '').slice(0, 128).trim(), typed = unified(asked);
+  if (!typed) return { items: [], total: 0, status: 'idle' };
   const limit = integer(q, 'limit', 8, 48);
   // A Rare Character Compendium code (R+1929) is the character its record describes.
   const record = recordId(asked);
   const described = record === null ? null : await rareRecord(record);
   if (described) {
-    const item = { ...describedCard(described.ids).data, rare: { code: described.code }, rank: 0 };
+    const item = { ...describedCard(described.ids).data, ...irgOf(await workingSet(), described.ids), rare: { code: described.code }, rank: 0 };
+    return { query: asked, items: [item], total: 1, more: 0, status: 'ok', corpus: { ready: true } };
+  }
+  // An IRG Working Set 2024 serial (WS2024-00003) or source reference (GZ-3932501) is the candidate it
+  // names, and a candidate unified into an encoded character is that character.
+  const candidates = candidateTerm(asked) ? await workingSet() : null;
+  const candidate = candidates ? candidateNamed(candidates, asked) : null;
+  const term = candidate?.unified_to?.startsWith('U+') ? textOf(candidate.unified_to) : typed;
+  if (candidate && candidate.status !== 'unified' && describable(candidate)) {
+    const item = { ...describedCard(candidate.ids).data, ...irgOf(candidates, candidate.ids, candidate), rank: 0 };
     return { query: asked, items: [item], total: 1, more: 0, status: 'ok', corpus: { ready: true } };
   }
   const index = await nameIndex(env, ctx) ?? { occurrences: new Map<string, number>(), named: () => [] };
@@ -163,7 +173,7 @@ export async function suggest(env: Env, q: URLSearchParams, ctx?: ExecutionConte
   // A description sequence no name gives is the character it describes, which has no card.
   const single = literal(term);
   if (!found.length && idsCharacter(single)) {
-    const item = { ...describedCard(single).data, rank: 0 };
+    const item = { ...describedCard(single).data, ...irgOf(await workingSet(), single), rank: 0 };
     return { query: asked, items: [item], total: 1, more: 0, status: 'ok', corpus: { ready: true } };
   }
   // A CJK Extension J ideograph (Unicode 17.0) not yet in the reference table has its own card.

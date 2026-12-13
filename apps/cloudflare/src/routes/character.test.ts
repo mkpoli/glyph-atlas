@@ -13,6 +13,7 @@ import { carriedFormsQuery, bookCellsQuery, bookCropsQuery, booksOfQuery, compos
   wordSpellingsQuery, writtenVariants } from './character';
 import { publish } from './browse.fixture.test';
 import worker from '../index';
+import { WORKING_SET_TABLE } from '../irgWorkingSet';
 
 // The Workers cache.
 const edge = new Map<string, Response>();
@@ -22,6 +23,14 @@ const edge = new Map<string, Response>();
   delete: async (request: Request) => edge.delete(request.url),
 } };
 beforeEach(() => edge.clear());
+// The IRG Working Set 2024 table, as a fixture row; nothing else leaves the process.
+const realFetch = globalThis.fetch;
+globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = String(input instanceof Request ? input.url : input);
+  if (url === WORKING_SET_TABLE) return new Response('00004\t⿰日寺\t72\t10\tVN-F0004\tpending\t\n');
+  if (url.startsWith('https://')) return new Response('', { status: 404 });
+  return realFetch(input, init);
+}) as typeof fetch;
 
 // One small collection for every test, since reference objects, bundles and count shards are held per
 // isolate: 時 (with 时 and 旹 in its family, 峕 a variant), and ね with a hentaigana and corpus glyphs
@@ -260,6 +269,10 @@ describe('a character page', () => {
     expect((await get('/layers/characters/U+9F98')).status).toBe(404);
     const { status, body } = await get('/layers/characters/' + encodeURIComponent('⿰日寺'));
     expect([status, body.char]).toEqual([200, '⿰日寺']);
+    // A description in IRG Working Set 2024 carries its candidate, labelled Extension K (planned).
+    expect(body.irg).toEqual([{ set: 'WS2024', serial: '00004', code: 'WS2024-00004', ids: '⿰日寺', sources: ['VN-F0004'], status: 'pending',
+      unified_to: null, planned: 'ext_k', url: 'https://hc.jsecs.org/irg/ws2024/app/index.php?id=00004' }]);
+    expect((await get('/layers/characters/' + encodeURIComponent('⿰木木'))).body.irg).toBeUndefined();
   });
 
   it('lists the described forms and figures the family\'s crops are claimed to have, counted by them', async () => {

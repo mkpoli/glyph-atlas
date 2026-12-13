@@ -5,6 +5,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { IDS_DIGITS, SUMMARY_DIGITS, componentMatches, referenceShard } from '../atlas3Reference';
 import { formNamed } from './claims';
+import { WORKING_SET_TABLE, forgetWorkingSet } from '../irgWorkingSet';
+import { TABLE } from '../irgWorkingSet.fixture';
 import { choiceSpellingsQuery, headsQuery, namesQuery, idsOf, structuresOf, substitutesQuery, suggest, unlistedForms, wordChoices, wordChoicesQuery } from './search';
 
 // The edge cache.
@@ -340,6 +342,7 @@ describe('a character search', () => {
     const real = globalThis.fetch, asked: string[] = [];
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const url = String(input); asked.push(url);
+      if (url === WORKING_SET_TABLE) return new Response('', { status: 404 });
       const body = url.endsWith('R%2B1929') ? [{ id: 6441, ids: '⿰石解', layout: null, cover_key: null }] : [];
       return Response.json(body);
     }) as typeof fetch;
@@ -349,11 +352,34 @@ describe('a character search', () => {
         expect(found.items).toHaveLength(1);
         expect(found.items[0]).toMatchObject({ char: '⿰石解', script: 'han', kind: 'han', name: null, rare: { code: 'R+1929' }, rank: 0 });
       }
-      expect(asked.every(url => url === 'https://rare.glyphatlas.org/api/records?q=R%2B1929')).toBe(true);
+      expect(asked.filter(url => url !== WORKING_SET_TABLE).every(url => url === 'https://rare.glyphatlas.org/api/records?q=R%2B1929')).toBe(true);
       // A code no record has leaves the search to its other answers.
       expect((await suggest(newEnv, ask('R+0FFF', 8), ctx)).items.some((item: { rare?: unknown }) => item.rare)).toBe(false);
     } finally {
       globalThis.fetch = real;
+      forgetWorkingSet();
+    }
+  });
+
+  it('finds an IRG Working Set 2024 candidate by serial, source reference or description, labelled Extension K (planned)', async () => {
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => String(input) === WORKING_SET_TABLE
+      ? new Response(TABLE) : new Response('', { status: 404 })) as typeof fetch;
+    try {
+      const first = async (query: string) => (await suggest(newEnv, ask(query, 8), ctx)).items[0];
+      for (const query of ['WS2024-00003', 'ws2024-3', 'GZ-3932501', 'UTC-03396', '⿰㐅丂']) {
+        expect(await first(query)).toMatchObject({ char: '⿰㐅丂', name: null, rank: 0,
+          irg: [{ code: 'WS2024-00003', sources: ['GZ-3932501'], status: 'active', planned: 'ext_k' }] });
+      }
+      // A withdrawn candidate keeps its serial without the label.
+      expect((await first('TC-1234')).irg).toMatchObject([{ code: 'WS2024-00005', status: 'withdrawn', planned: null }]);
+      // A candidate unified into an encoded character is that character.
+      expect((await first('KC-07952'))?.irg).toBeUndefined();
+      // No code point is ever made up for a candidate.
+      expect((await first('WS2024-00003')).code_point).toBe('U+2FF0 U+3405 U+4E02');
+    } finally {
+      globalThis.fetch = real;
+      forgetWorkingSet();
     }
   });
 });

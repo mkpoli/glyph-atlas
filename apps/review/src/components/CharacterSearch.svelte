@@ -21,6 +21,7 @@
   import ScriptText from './ScriptText.svelte'
   import GraphemeCard from './GraphemeCard.svelte'
   import { suggest, countsLabel, ownLabel } from '../lib/layers.js'
+  import { searchTags } from '../lib/irgCandidates.js'
   import { t } from '../lib/i18n.svelte.js'
   import { isSingle } from '../lib/issues.js'
   import { dedupeGraphemeItems } from '../lib/identity.js'
@@ -90,7 +91,7 @@
       if (!group) continue
       if (!seen.has(group.key)) seen.set(group.key, { ...withMore(group, item.grapheme), tags: [] })
       const tags = seen.get(group.key).tags
-      if (item.rare?.code && !tags.includes(item.rare.code)) tags.push(item.rare.code)
+      for (const tag of searchTags(item, t)) if (!tags.includes(tag)) tags.push(tag)
     }
     return [...seen.values()]
   })
@@ -105,7 +106,7 @@
       const card = found.get(key) ?? { key, char: char ?? item.char, alone: false, count: null, members: [], grapheme: item.grapheme, tags: [] }
       found.set(key, card)
       card.members.push({ label: item.char, count: countOf(item.char) ?? null })
-      if (item.rare?.code && !card.tags.includes(item.rare.code)) card.tags.push(item.rare.code)
+      for (const tag of searchTags(item, t)) if (!card.tags.includes(tag)) card.tags.push(tag)
     }
     return [...found.values()].map(({ grapheme, ...card }) => withMore(card, grapheme))
   })
@@ -379,7 +380,7 @@
         <b class="candidate-char"><ReferenceGlyph char={item.char} code_point={item.code_point} script={item.script} size="sm" /></b>
         <span class="candidate-reading">{#if item.reading && !codePoints}<ScriptText text={item.reading} />{:else}{item.code_point}{/if}</span>
         {#if item.kind === 'ligature'}<span class="tag">{t('search.ligature')}</span>{/if}
-        {#if item.rare?.code}<span class="tag code">{item.rare.code}</span>{/if}
+        {#each searchTags(item, t) as tag (tag)}<span class="tag code">{tag}</span>{/each}
         {#if item.variant_of}<span class="tag">{t('chips.relation.variant')}</span>{/if}
       </span>
       <span class="candidate-counts">{rowCount(item)}{#if !grouped && item.grapheme?.character_count > 1}<span> · <ScriptText {...labelParts(item.grapheme.char)} /></span>{/if}</span>
@@ -401,7 +402,7 @@
       <span class="candidate-line">
         <b class="candidate-char"><ScriptText {...labelParts(head)} titled={false} /></b>
         <span class="candidate-reading">{#if item.reading && !codePoints}<ScriptText text={item.reading} />{:else}{headCode}{/if}</span>
-        {#if item.rare?.code}<span class="tag code">{item.rare.code}</span>{/if}
+        {#each searchTags(item, t) as tag (tag)}<span class="tag code">{tag}</span>{/each}
       </span>
       <span class="candidate-counts">{#if item.grapheme?.character_count > 1}{t('explore.grapheme.forms', { count: item.grapheme.character_count })}{:else}{rowCount(item)}{/if}</span>
     </span>
