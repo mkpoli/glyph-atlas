@@ -270,7 +270,7 @@ describe('a character page', () => {
     const { status, body } = await get('/layers/characters/' + encodeURIComponent('⿰日寺'));
     expect([status, body.char]).toEqual([200, '⿰日寺']);
     // A description in IRG Working Set 2024 carries its candidate, labelled Extension K (planned).
-    expect(body.irg).toEqual([{ set: 'WS2024', serial: '00004', code: 'WS2024-00004', ids: '⿰日寺', sources: ['VN-F0004'], status: 'pending',
+    expect(body.irg).toEqual([{ set: 'WS2024', serial: '00004', code: 'WS2024-00004', ids: '⿰日寺', description: '⿰日寺', sources: ['VN-F0004'], status: 'pending',
       unified_to: null, planned: 'ext_k', url: 'https://hc.jsecs.org/irg/ws2024/app/index.php?id=00004' }]);
     expect((await get('/layers/characters/' + encodeURIComponent('⿰木木'))).body.irg).toBeUndefined();
   });

@@ -160,6 +160,10 @@ async function namedGroups(env: Env, detail: Json): Promise<Json> {
 export async function characterCard(env: Env, value: string, tools: CharacterTools, ctx?: ExecutionContext): Promise<Card> {
   const text = tools.literal(value);
   const object = text ? await characterObject(env, cp(text), ctx) : null;
+  if (object && idsCharacter(text)) {
+    const card = withCandidates({ data: drawnIn(object.data), detail: drawnIn(await namedGroups(env, object.detail)) }, irgOf(await workingSet(), text));
+    return { ...card, object };
+  }
   if (object) return { data: drawnIn(object.data), detail: drawnIn(await namedGroups(env, object.detail)), object };
   const row = async () => (await env.ATLAS.prepare('SELECT id FROM graphemes WHERE text=?').bind(text).first<{ id: number }>())?.id ?? null;
   if (idsCharacter(text)) return ownCard(text, withCandidates(describedCard(text), irgOf(await workingSet(), text)), await row());

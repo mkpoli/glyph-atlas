@@ -164,7 +164,7 @@ export async function suggest(env: Env, q: URLSearchParams, ctx?: ExecutionConte
   const candidate = candidates ? candidateNamed(candidates, asked) : null;
   const term = candidate?.unified_to?.startsWith('U+') ? textOf(candidate.unified_to) : typed;
   if (candidate && candidate.status !== 'unified' && describable(candidate)) {
-    const item = { ...describedCard(candidate.ids).data, ...irgOf(candidates, candidate.ids, candidate), rank: 0 };
+    const item = { ...describedCard(candidate.description!).data, ...irgOf(candidates, candidate.description!, candidate), rank: 0 };
     return { query: asked, items: [item], total: 1, more: 0, status: 'ok', corpus: { ready: true } };
   }
   const index = await nameIndex(env, ctx) ?? { occurrences: new Map<string, number>(), named: () => [] };

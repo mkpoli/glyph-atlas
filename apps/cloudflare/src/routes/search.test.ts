@@ -374,7 +374,8 @@ describe('a character search', () => {
       // A withdrawn candidate keeps its serial without the label.
       expect((await first('TC-1234')).irg).toMatchObject([{ code: 'WS2024-00005', status: 'withdrawn', planned: null }]);
       // A candidate unified into an encoded character is that character.
-      expect((await first('KC-07952'))?.irg).toBeUndefined();
+      expect(await first('KC-07952')).toMatchObject({ char: '刻', code_point: 'U+523B' });
+      expect((await first('KC-07952')).irg).toBeUndefined();
       // No code point is ever made up for a candidate.
       expect((await first('WS2024-00003')).code_point).toBe('U+2FF0 U+3405 U+4E02');
     } finally {
