@@ -138,7 +138,7 @@ EDITION_LABELS: dict[str, str] = {
     "leipian-qing": "清康熙揚州詩局刻本（天津圖）",
     "longkan-koten": "續古逸叢書影宋本（日本國會）",
     "longkan-shanghai": "彩繪舊抄本（上海圖）",
-    "longkan-nlk": "朝鮮刻本（韓國國立中央圖）",
+    "longkan-nlk": "(新修)龍龕手鑑（韓國國立中央圖書館）",
     "longkan-song": "宋刻本（國圖・再造善本）",
     "longkan-goryeo": "高麗本（日本國會）",
     "zihui-hyl": "明萬曆四十三年刊本（哈佛燕京）",
