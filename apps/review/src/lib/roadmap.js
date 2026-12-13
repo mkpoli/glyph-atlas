@@ -190,7 +190,8 @@ export const STAGES = [
       { edition: '明萬曆二十四年（1596）書林葉天熹刊本（二十卷首一卷，八冊）', holder: HYL, href: commons('Harvard drs 15865148 翰林重攷字義韻律大版海篇心鏡 v.1.pdf'), status: 'planned' },
       { edition: '明萬曆葉會廷刊本（二十卷八冊，経049-0010）', holder: NAJ, href: naj(1072000), credit: '千千结', sources: ['#2126 (千千结)', '#2136 (千千结)'], status: 'planned' },
       { edition: '明刊本（八冊）', holder: NAJ, href: naj(1071134), iiif: 'https://www.digital.archives.go.jp/api/iiif/4457274/manifest.json', credit: '千千结', sources: ['#2126 (千千结)', '#2136 (千千结)'], status: 'planned' }] },
-    { title: '海篇羣玉', desc: '明崇禎間（1639–1641）題黃道周編纂之《遵古本正韻石齋海篇》主體部分（二十卷，全題《新刻洪武元韻勘正切字海篇群玉》），與《海篇玉鑑》相近而刪簡歌訣與反切。', sources: ['#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [] },
+    { title: '海篇羣玉', desc: '明崇禎間（1639–1641）題黃道周編纂之《遵古本正韻石齋海篇》主體部分（二十卷，全題《新刻洪武元韻勘正切字海篇群玉》），與《海篇玉鑑》相近而刪簡歌訣與反切。', sources: ['#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [
+      { edition: '明崇禎間書林劉欽恩藜光堂刻本', holder: HYL, href: harvard(4319337), volumes: '20卷', credit: '千千结', brief: '據上傳檔名，合收《海篇群玉》二十卷、《篆林肆考》十五卷、《大藏直音》三卷；合掃卷次待核。', sources: ['#2215 (千千结, 2026-12-12)', commons('Harvard drs 17560195 新刻洪武元韻勘正切字海篇群玉 v.2.pdf')], status: 'planned' }] },
     { title: '重校古本五音類聚四聲切韻直音海篇大全', desc: '明萬曆三十年（1602）刊，託名金韓孝彥重校；據明版《五音篇海》編纂，字書本編並記反切與直音，雜法多收書道筆法與字體圖式。', sources: ['#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [
       { edition: '明刊本（現存七冊，有缺卷）', holder: NAJ, href: naj(1070302), iiif: 'https://www.digital.archives.go.jp/api/iiif/4051197/manifest.json', credit: '千千结', sources: ['#2126 (千千结)', '#2136 (千千结)'], status: 'planned' },
       { edition: '明刊本（bsb00067064）', holder: 'Bayerische Staatsbibliothek', href: 'https://ostasien.digitale-sammlungen.de/view/bsb00067064?locale=zh_TW&page=1', iiif: 'https://api.digitale-sammlungen.de/iiif/presentation/v2/bsb00067064/manifest', credit: '玄晖allen', sources: ['#2188 (玄晖allen)'], status: 'planned' }] },

@@ -887,6 +887,24 @@ describe('roadmap stats', () => {
     })
   })
 
+  test('海篇羣玉 records the proposed Harvard Chongzhen edition (#2215)', () => {
+    const works = STAGES.find(s => s.key === 'dictionaries').works.filter(w => w.title === '海篇羣玉')
+    expect(works).toHaveLength(1)
+    expect(works[0].editions).toHaveLength(1)
+    expect(works[0].editions[0]).toMatchObject({
+      edition: '明崇禎間書林劉欽恩藜光堂刻本',
+      holder: 'Harvard-Yenching Library',
+      href: 'https://nrs.lib.harvard.edu/URN-3:FHCL:4319337',
+      volumes: '20卷',
+      credit: '千千结',
+      status: 'planned',
+    })
+    expect(works[0].editions[0].sources).toContain('#2215 (千千结, 2026-12-12)')
+    expect(works[0].editions[0].brief).toContain('《篆林肆考》十五卷')
+    expect(works[0].editions[0].brief).toContain('《大藏直音》三卷')
+    expect(works[0].editions[0].brief).toContain('待核')
+  })
+
   test('strips URL/domain holders from live submissions and records #2187/#2191 WUL 刻太古遺蹤海篇集韻大全', () => {
     const merged = mergeSubmissions(STAGES, [
       {
