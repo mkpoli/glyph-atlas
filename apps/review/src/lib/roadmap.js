@@ -48,6 +48,7 @@ export const STAGES = [
       { edition: '高山寺本（崇文叢書、1926–1927）', holder: NDL, book: '篆隷萬象名義', source: 'hdic-ktb', brief: '永久二年（1114）書写の高山寺蔵孤本（国宝）の影印。', status: 'published' }] },
     { title: '新撰字鏡', by: '昌住', lang: 'ja', volumes: '12巻', desc: '平安時代前期（寛平・昌泰年間）成立の部首別漢和辞書。万葉仮名による和訓と国字を多く収める。', credit: 'mkpoli', editions: [
       { edition: '天治本（六合館、1916）', holder: NDL, book: '新撰字鏡', source: 'hdic-tsj', brief: '天治元年（1124）写本の複製。完本に近い十二巻本系統。', status: 'published' }] },
+    { title: '下學集', lang: 'ja', sources: ['#2245 (玄晖allen, 2026-12-13)'], credit: '玄晖allen', editions: [] },
     { title: '古本節用集（伊勢本）', lang: 'ja', desc: '室町中期成立のいろは引国語辞書群のうち、イ部巻頭語に「伊勢」を置く伊勢本系諸本。', credit: 'mkpoli', editions: [
       { edition: '文明本（室町中期写本，〔雑字類書〕，WA16-21）', holder: NDL, href: ndl(1286982), credit: '玄晖allen', brief: '伊勢本系最古層の大規模写本。呉音（墨）・漢音（朱）の音注を備える。', status: 'planned' },
       { edition: '饅頭屋本（室町末期・林宗二刊，WA6-71）', holder: NDL, href: ndl(2532120), brief: '伊勢本系古版本の代表。奈良の饅頭屋林宗二刊と伝える。', status: 'planned' },

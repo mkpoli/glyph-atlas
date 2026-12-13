@@ -2,6 +2,20 @@ import { describe, expect, test } from 'bun:test'
 import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('Kagakushu remains an open dictionary proposal until editions are chosen', () => {
+    const stages = filterStagesByQuery(STAGES, '下學集')
+    expect(stages).toHaveLength(1)
+    expect(stages[0].key).toBe('dictionaries')
+    expect(stages[0].works).toHaveLength(1)
+    const work = stages[0].works[0]
+    expect(work.lang).toBe('ja')
+    expect(work.credit).toBe('玄晖allen')
+    expect(work.sources).toContain('#2245 (玄晖allen, 2026-12-13)')
+    expect(work.editions).toEqual([])
+    expect(filterStagesByStatus(stages, 'open')).toEqual(stages)
+    expect(tally(stages)).toEqual({ published: 0, underway: 0, planned: 1 })
+  })
+
   test('Zihui Bu credits the linked Peking University copy and retains published counts', () => {
     const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '字彙補')
     const edition = work.editions.find(edition => edition.href === 'https://archive.org/details/02076801.cn')
