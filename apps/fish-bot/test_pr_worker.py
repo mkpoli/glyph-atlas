@@ -694,5 +694,65 @@ def test_attempt_passes_fresh_issue_comments_to_agent(tmp_path, monkeypatch):
     assert "刊本：江戸" in seen_prompts[0]
 
 
+def test_local_mode_config_commands_effort_and_dependency_links(tmp_path):
+    codex = tmp_path / "codex"
+    claude = tmp_path / "claude"
+    agy = tmp_path / "agy"
+    for p in (codex, claude, agy):
+        p.write_text("#!/bin/sh\n", encoding="utf-8")
+    browsers = tmp_path / "browsers"
+    browsers.mkdir()
+
+    cfg_path = tmp_path / "config.toml"
+    cfg_path.write_text(
+        f'worktrees = "{tmp_path / "wt"}"\n'
+        f'state = "{tmp_path / "state"}"\n'
+        'sandbox = false\n'
+        'network = true\n'
+        'backends = ["codex", "claude", "agy"]\n'
+        f'codex = "{codex}"\n'
+        f'claude = "{claude}"\n'
+        f'agy = "{agy}"\n'
+        'agy_model = "gemini-4-hydrogen-high"\n'
+        f'browsers = "{browsers}"\n'
+        '[[repos]]\n'
+        'name = "mkpoli/glyph-atlas"\n'
+        f'path = "{tmp_path / "repo"}"\n',
+        encoding="utf-8",
+    )
+    cfg = w.Config.load(cfg_path)
+    assert cfg.sandbox is False
+    assert cfg.backends == ("codex", "claude", "agy")
+    assert cfg.agy == agy
+    assert cfg.agy_model == "gemini-4-hydrogen-high"
+    # Local mode keeps full effort even on roadmap issues
+    assert w.effort_for_issue(cfg, {"title": "Add 字貫提要 to roadmap", "labels": [{"name": "enhancement"}]}) == "high"
+
+    wt = tmp_path / "wt" / "1"
+    wt.mkdir(parents=True)
+    codex_cmd = w.local_codex_cmd(cfg, wt, "fix it")
+    assert codex_cmd[0] == str(codex.resolve()) and "-C" in codex_cmd and "sandbox_workspace_write.network_access=true" in codex_cmd
+    claude_cmd = w.local_claude_cmd(cfg, wt, "fix it")
+    assert claude_cmd[0] == str(claude.resolve()) and "--permission-mode" in claude_cmd and "--disallowedTools" not in claude_cmd
+    agy_cmd = w.local_agy_cmd(cfg, wt, "fix it")
+    assert agy_cmd[0] == str(agy.resolve()) and "--model" in agy_cmd and "gemini-4-hydrogen-high" in agy_cmd
+    env = w.local_env(cfg)
+    assert env["PLAYWRIGHT_BROWSERS_PATH"] == str(browsers)
+
+    # _link_local_deps symlinks node_modules from repo into worktree
+    repo_dir = tmp_path / "repo"
+    (repo_dir / "apps" / "review" / "node_modules").mkdir(parents=True)
+    (wt / "apps" / "review").mkdir(parents=True)
+    links = w._link_local_deps(w.Repo("mkpoli/glyph-atlas", repo_dir), wt)
+    assert links == [wt / "apps" / "review" / "node_modules"]
+    assert links[0].is_symlink()
+
+    # agy_agent refuses when sandbox=True
+    sandboxed = w.dataclasses.replace(cfg, sandbox=True)
+    with pytest.raises(w.Refused, match="sandbox = false"):
+        w.agy_agent(sandboxed, w.Repo("mkpoli/glyph-atlas", repo_dir), wt, "fix it", tmp_path / "out.log")
+
+
+
 
 
