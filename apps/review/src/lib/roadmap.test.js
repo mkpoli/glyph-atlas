@@ -2,6 +2,80 @@ import { describe, expect, test } from 'bun:test'
 import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('lists the NDL Genna edition once with all eight IIIF manifests and deduplicates live volume submissions (#2233)', () => {
+    const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '龍龕手鏡')
+    const editions = work.editions.filter(edition => edition.edition.includes('WA7-110'))
+    expect(editions).toHaveLength(1)
+    expect(editions[0]).toMatchObject({
+      holder: '国立国会図書館',
+      href: 'https://dl.ndl.go.jp/pid/2605561',
+      iiif: 'https://dl.ndl.go.jp/api/iiif/2544303/manifest.json',
+      credit: '玄晖allen',
+      sources: ['#2233'],
+      status: 'planned',
+    })
+    expect(editions[0].edition).toContain('八冊')
+    expect(editions[0].edition).toContain('27.8×20.1cm')
+    expect(editions[0].links).toEqual(Array.from({ length: 8 }, (_, i) => ({
+      label: `冊${i + 1}`,
+      href: `https://dl.ndl.go.jp/pid/${2544303 + i}`,
+    })))
+    expect(editions[0].aliases).toEqual([
+      'https://dl.ndl.go.jp/api/iiif/2544304/manifest.json',
+      'https://dl.ndl.go.jp/api/iiif/2544305/manifest.json',
+      'https://dl.ndl.go.jp/api/iiif/2544306/manifest.json',
+      'https://dl.ndl.go.jp/api/iiif/2544307/manifest.json',
+      'https://dl.ndl.go.jp/api/iiif/2544308/manifest.json',
+      'https://dl.ndl.go.jp/api/iiif/2544309/manifest.json',
+      'https://dl.ndl.go.jp/api/iiif/2544310/manifest.json',
+    ])
+    expect(work.editions.some(edition => edition.source === 'longkan-goryeo')).toBe(true)
+
+    const merged = mergeSubmissions(STAGES, [
+      {
+        id: '04c67341-ada7-4b9b-9a33-da51c9333ae3',
+        manifest_url: 'https://dl.ndl.go.jp/api/iiif/2544310/manifest.json',
+        canonical_url: 'https://dl.ndl.go.jp/api/iiif/2544310/manifest.json',
+        source_url: 'https://dl.ndl.go.jp/pid/2544310',
+        title: '龍龕手鏡',
+        edition: '増廣龍龕手鑑八卷（元和年間古活字印本，八冊，WA7-110）',
+        holder: '国立国会図書館',
+        stage: 'dictionaries',
+        status: 'planned',
+        created_at: '2026-12-12T13:19:54.463Z',
+        credit: { user: null, name: '玄晖allen', image: null, anonymous: false },
+      },
+      {
+        id: 'c88233ee-7f3a-4888-a7fe-b7942bd7055d',
+        manifest_url: 'https://dl.ndl.go.jp/api/iiif/2544303/manifest.json',
+        canonical_url: 'https://dl.ndl.go.jp/api/iiif/2544303/manifest.json',
+        source_url: 'https://dl.ndl.go.jp/pid/2544303',
+        title: '龍龕手鏡',
+        edition: '増廣龍龕手鑑八卷（元和年間古活字印本，八冊，27.8×20.1cm，WA7-110）',
+        holder: '国立国会図書館',
+        stage: 'dictionaries',
+        status: 'planned',
+        created_at: '2026-12-12T12:09:56.838Z',
+        credit: { user: null, name: '玄晖allen', image: null, anonymous: false },
+      },
+      {
+        id: 'mid-vol-test',
+        manifest_url: 'https://dl.ndl.go.jp/api/iiif/2544307/manifest.json',
+        canonical_url: 'https://dl.ndl.go.jp/api/iiif/2544307/manifest.json',
+        source_url: 'https://dl.ndl.go.jp/pid/2544307',
+        title: '龍龕手鏡',
+        edition: '増廣龍龕手鑑 8卷. [5]',
+        holder: '国立国会図書館',
+        stage: 'dictionaries',
+        status: 'planned',
+        created_at: '2026-12-13T00:00:00.000Z',
+        credit: { user: null, name: '玄晖allen', image: null, anonymous: false },
+      },
+    ])
+    const mergedLongkan = merged.flatMap(stage => stage.works).find(w => w.title === '龍龕手鏡')
+    expect(mergedLongkan.editions.filter(e => e.edition.includes('WA7-110') || e.href?.includes('254430') || e.href?.includes('2605561'))).toHaveLength(1)
+  })
+
   test('Zihui Bu credits the linked Peking University copy and retains published counts', () => {
     const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '字彙補')
     const edition = work.editions.find(edition => edition.href === 'https://archive.org/details/02076801.cn')
