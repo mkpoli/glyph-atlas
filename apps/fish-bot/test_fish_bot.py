@@ -9296,3 +9296,67 @@ def test_philology_library_stats_decodes_svelte_data_and_hides_private_url(monke
     assert stats["by_facet"]["language"][0]["name"] == "日本語"
     assert seen_headers.get("Cf-access-client-id") == "cid-1"
     assert "private-lib.example" not in json.dumps(stats)
+
+
+@pytest.mark.parametrize("phrase", [
+    "肥魚拉五",
+    "肥魚拉5",
+    "肥魚拉史",
+    "肥鱼拉书",
+    "大肥魚拉「共",
+    "魚拉五",
+    "鱼拉史",
+])
+def test_la_glyph_pull_phrases_trigger_direct_call(phrase):
+    assert fish_bot._mentions_me(phrase, {}, USER, "大肥魚", ("肥魚", "肥鱼", "大肥鱼")) is True
+
+
+def test_show_glyph_images_handles_la_shorthand_quotes_digits_and_simplified_fallback(tmp_path, monkeypatch):
+    png_1x1 = (
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+        b"\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\nIDATx\x9cc\x00\x01"
+        b"\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82"
+    )
+    queried: list[str] = []
+
+    def fake_json(url, *, timeout=12.0):
+        queried.append(url)
+        if "code_point=U%2B5171" in url:
+            return {"total": 10, "groups": [{"title": "廣韻", "document": "gy", "items": [
+                {"id": "c-gong", "image": "/img/gong.png", "label": "共", "year": 1008, "page_number": 5, "style": "formal"}
+            ]}]}
+        if "code_point=U%2B0035" in url:
+            return {"total": 0, "groups": []}
+        if "code_point=U%2B4E94" in url:
+            return {"total": 436, "groups": [{"title": "好色一代男", "document": "hs", "items": [
+                {"id": "c-wu", "image": "/img/wu.png", "label": "五", "year": 1682, "page_number": 12, "style": "cursive"}
+            ]}]}
+        if "code_point=U%2B4E66" in url and "scope=character" in url:
+            return {"total": 0, "groups": []}
+        if "code_point=U%2B4E66" in url and "scope=grapheme" in url:
+            return {"total": 361, "groups": [{"title": "類篇", "document": "lp", "items": [
+                {"id": "c-shu", "image": "/img/shu.png", "label": "書", "year": 1100, "page_number": 3, "style": "formal"}
+            ]}]}
+        raise AssertionError(f"unexpected url: {url}")
+
+    monkeypatch.setattr(fish_bot, "_site_json", fake_json)
+    monkeypatch.setattr(fish_bot, "_site_get", lambda url, **_: (200, {"content-type": "image/png"}, png_1x1))
+
+    lookup = fish_bot.Lookup(FakeWeb(), FakeGitHub(), fish_bot.Store(tmp_path / "la.sqlite3"), owner="mkpoli")
+    lookup.allow_screenshot = True
+
+    spec = next(s for s in lookup.specs() if s["name"] == "show_glyph_images")
+    assert "拉<字>" in spec["description"]
+    assert "肥鱼拉书" in fish_bot.PERSONA_PROMPT
+
+    res_quote = lookup.run("show_glyph_images", {"char": "「共"})
+    assert res_quote["ok"] is True and res_quote["char"] == "共" and res_quote["code_point"] == "U+5171"
+    lookup.pending_images.clear()
+
+    res_digit = lookup.run("show_glyph_images", {"char": "5"})
+    assert res_digit["ok"] is True and res_digit["char"] == "五" and res_digit["code_point"] == "U+4E94"
+    lookup.pending_images.clear()
+
+    res_simp = lookup.run("show_glyph_images", {"char": "书"})
+    assert res_simp["ok"] is True and res_simp["total_available"] == 361
+    assert any("code_point=U%2B4E66" in u and "scope=grapheme" in u for u in queried)
