@@ -1,8 +1,11 @@
 /**
  * Structured filters for the Books catalogue: script style / typeface (書體),
- * production medium (製作方式), witness/composition century (年代), and openable pages.
+ * production medium (製作方式), witness/composition century (年代), tags (標籤), and openable pages.
  */
 import { bookMatchesQuery, groupGenreHierarchy } from './bookHierarchy.js'
+import { BOOK_TAGS, BOOK_TAG_GROUPS, KNOWN_BOOK_TAGS, bookTags, groupBookTags, normalizeTag, sortBookTags } from './bookTags.js'
+
+export { BOOK_TAGS, BOOK_TAG_GROUPS, KNOWN_BOOK_TAGS, bookTags, groupBookTags, sortBookTags }
 
 /** Assessed script styles in calligraphic/typographic order, followed by mixed and unassessed. */
 export const BOOK_STYLES = [
@@ -118,12 +121,20 @@ export function bookMatchesPages(item, pagesOnly) {
   return !pagesOnly || bookHasPages(item)
 }
 
+export function bookMatchesTags(item, tags) {
+  if (!tags?.length) return true
+  const own = bookTags(item)
+  if (!own.length) return false
+  return tags.every(tag => own.includes(tag))
+}
+
 /** Apply text query and all structured filters to raw book items. */
 export function filterBookItems(items, {
   query = '',
   styles = [],
   productions = [],
   periods = [],
+  tags = [],
   pagesOnly = false,
 } = {}) {
   const q = String(query ?? '').trim()
@@ -132,6 +143,7 @@ export function filterBookItems(items, {
     bookMatchesStyles(item, styles) &&
     bookMatchesProductions(item, productions) &&
     bookMatchesPeriods(item, periods) &&
+    bookMatchesTags(item, tags) &&
     bookMatchesPages(item, pagesOnly),
   )
 }
@@ -154,9 +166,10 @@ function collectVolumeValues(bookNode, extract) {
 }
 
 /**
- * Compute faceted book-level counts for styles, productions, and periods.
+ * Compute faceted book-level counts for styles, productions, periods, and tags.
  * Each facet reflects all OTHER active filters (including query and genre), so counts
- * match the number of books shown if that option is chosen.
+ * match the number of books shown if that option is chosen. For AND-combined tags,
+ * each tag's count reflects books matching all currently active tags plus that tag.
  */
 export function countBookFacets(items, {
   query = '',
@@ -164,10 +177,11 @@ export function countBookFacets(items, {
   styles = [],
   productions = [],
   periods = [],
+  tags = [],
   pagesOnly = false,
 } = {}) {
   const styleCounts = {}
-  for (const book of genreBooksOf(filterBookItems(items, { query, productions, periods, pagesOnly }), genre)) {
+  for (const book of genreBooksOf(filterBookItems(items, { query, productions, periods, tags, pagesOnly }), genre)) {
     const values = collectVolumeValues(book, item => {
       const own = bookStyles(item)
       return own.length ? own : ['unassessed']
@@ -176,18 +190,24 @@ export function countBookFacets(items, {
   }
 
   const productionCounts = {}
-  for (const book of genreBooksOf(filterBookItems(items, { query, styles, periods, pagesOnly }), genre)) {
+  for (const book of genreBooksOf(filterBookItems(items, { query, styles, periods, tags, pagesOnly }), genre)) {
     const values = collectVolumeValues(book, item => [bookProduction(item)])
     for (const value of values) productionCounts[value] = (productionCounts[value] ?? 0) + 1
   }
 
   const periodCounts = {}
-  for (const book of genreBooksOf(filterBookItems(items, { query, styles, productions, pagesOnly }), genre)) {
+  for (const book of genreBooksOf(filterBookItems(items, { query, styles, productions, tags, pagesOnly }), genre)) {
     const values = collectVolumeValues(book, item => [bookCentury(item)])
     for (const value of values) periodCounts[value] = (periodCounts[value] ?? 0) + 1
   }
 
-  return { styleCounts, productionCounts, periodCounts }
+  const tagCounts = {}
+  for (const book of genreBooksOf(filterBookItems(items, { query, styles, productions, periods, tags, pagesOnly }), genre)) {
+    const values = collectVolumeValues(book, item => bookTags(item))
+    for (const value of values) tagCounts[value] = (tagCounts[value] ?? 0) + 1
+  }
+
+  return { styleCounts, productionCounts, periodCounts, tagCounts }
 }
 
 /** Sort period keys chronologically (oldest century first), placing `"undated"` last. */
@@ -234,12 +254,27 @@ export function parsePeriodParam(raw) {
   return out
 }
 
+export function parseTagParam(raw) {
+  if (!raw) return []
+  const seen = new Set()
+  const out = []
+  for (const part of String(raw).split(',')) {
+    const v = normalizeTag(part)
+    if (v && /^[a-z0-9][a-z0-9_-]{0,47}$/.test(v) && !seen.has(v)) {
+      seen.add(v)
+      out.push(v)
+    }
+  }
+  return sortBookTags(out)
+}
+
 export function serializeBookParams({
   q = '',
   genre = '',
   styles = [],
   productions = [],
   periods = [],
+  tags = [],
   pagesOnly = false,
 } = {}) {
   const params = new URLSearchParams()
@@ -248,6 +283,7 @@ export function serializeBookParams({
   if (styles.length) params.set('style', styles.join(','))
   if (productions.length) params.set('production', productions.join(','))
   if (periods.length) params.set('period', periods.join(','))
+  if (tags.length) params.set('tag', tags.join(','))
   if (pagesOnly) params.set('pages', '1')
   return params
 }

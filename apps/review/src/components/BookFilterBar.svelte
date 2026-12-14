@@ -1,37 +1,43 @@
 <script>
   /**
    * Advanced filter bar for `/books`: inline multi-select typeface/script style pills (楷書・行書・草書・宋體…),
-   * viewport-aware native popovers for production medium and century/period, and a page-availability toggle.
+   * viewport-aware native popovers for tags, production medium, and century/period, and a page-availability toggle.
    */
   import { t, formatNumber } from '../lib/i18n.svelte.js'
   import { dateLabel } from '../lib/dating.js'
-  import { parsePeriodKey } from '../lib/bookFilters.js'
+  import { KNOWN_BOOK_TAGS, groupBookTags, parsePeriodKey } from '../lib/bookFilters.js'
 
   let {
     availableStyles = [],
     availableProductions = [],
     availablePeriods = [],
+    availableTags = [],
     hasPageToggle = false,
     styleCounts = {},
     productionCounts = {},
     periodCounts = {},
+    tagCounts = {},
     styles = [],
     productions = [],
     periods = [],
+    tags = [],
     pagesOnly = false,
     hasActive = false,
     onstyles = () => {},
     onproductions = () => {},
     onperiods = () => {},
+    ontags = () => {},
     onpages = () => {},
     onreset = () => {},
   } = $props()
 
+  const tagPanelId = 'books-tag-panel'
   const productionPanelId = 'books-production-panel'
   const periodPanelId = 'books-period-panel'
 
   const styleLabel = kind => t(`style.kind.${kind}`)
   const productionLabel = kind => t(`production.kind.${kind.replaceAll('/', '_')}`)
+  const tagLabel = id => KNOWN_BOOK_TAGS.has(id) ? t(`books.tag.${id}`) : id
   const periodLabel = key => {
     if (key === 'undated') return t('date.noYear')
     const parsed = parsePeriodKey(key)
@@ -46,6 +52,11 @@
     return next.sort((a, b) => (rank.get(a) ?? 999) - (rank.get(b) ?? 999))
   }
 
+  const tagSummary = $derived(
+    tags.length === 1 ? tagLabel(tags[0])
+      : tags.length > 1 ? formatNumber(tags.length) : '',
+  )
+  const tagGroups = $derived(groupBookTags(availableTags))
   const productionSummary = $derived(
     productions.length === 1 ? productionLabel(productions[0])
       : productions.length > 1 ? formatNumber(productions.length) : '',
@@ -54,9 +65,10 @@
     periods.length === 1 ? periodLabel(periods[0])
       : periods.length > 1 ? formatNumber(periods.length) : '',
   )
+  const showTags = $derived(availableTags.length > 0 || tags.length > 0)
   const showProduction = $derived(availableProductions.length > 1 || productions.length > 0)
   const showPeriod = $derived(availablePeriods.length > 1 || periods.length > 0)
-  const showBar = $derived(availableStyles.length > 0 || showProduction || showPeriod || hasPageToggle || hasActive)
+  const showBar = $derived(availableStyles.length > 0 || showTags || showProduction || showPeriod || hasPageToggle || hasActive)
 </script>
 
 {#if showBar}
@@ -82,8 +94,48 @@
       </div>
     {/if}
 
-    {#if showProduction || showPeriod || hasPageToggle || pagesOnly || hasActive}
+    {#if showTags || showProduction || showPeriod || hasPageToggle || pagesOnly || hasActive}
       <div class="filter-secondary">
+        {#if showTags}
+          <div class="facet-wrap">
+            <button
+              type="button"
+              class="facet-trigger tag-trigger"
+              class:active={tags.length > 0}
+              popovertarget={tagPanelId}
+            >
+              <span>{t('books.tags.label')}</span>
+              {#if tagSummary}<strong class="facet-badge">{tagSummary}</strong>{/if}
+              <span class="facet-caret" aria-hidden="true">▾</span>
+            </button>
+            <div id={tagPanelId} popover="auto" class="facet-panel tag-panel">
+              <div class="facet-list" role="group" aria-label={t('books.tags.label')}>
+                {#each tagGroups as group (group.key)}
+                  <div class="facet-group-head">{t(`books.tagGroup.${group.key}`)}</div>
+                  {#each group.tags as tag (tag)}
+                    {@const checked = tags.includes(tag)}
+                    {@const count = tagCounts[tag] ?? 0}
+                    <label class="facet-option" class:checked class:empty-opt={!checked && count === 0}>
+                      <input
+                        type="checkbox"
+                        {checked}
+                        onchange={() => ontags(toggleIn(tags, tag, availableTags))}
+                      />
+                      <span class="facet-option-name">{tagLabel(tag)}</span>
+                      <small>{formatNumber(count)}</small>
+                    </label>
+                  {/each}
+                {/each}
+              </div>
+              {#if tags.length > 0}
+                <div class="facet-footer">
+                  <button type="button" class="facet-clear" onclick={() => ontags([])}>{t('common.reset')}</button>
+                </div>
+              {/if}
+            </div>
+          </div>
+        {/if}
+
         {#if showProduction}
           <div class="facet-wrap">
             <button
@@ -170,6 +222,21 @@
         {#if hasActive}
           <button type="button" class="filter-reset" onclick={onreset}>{t('common.reset')}</button>
         {/if}
+      </div>
+    {/if}
+
+    {#if tags.length > 0}
+      <div class="active-tags" role="group" aria-label={t('books.tags.label')}>
+        {#each tags as tag (tag)}
+          <button
+            type="button"
+            class="active-tag-chip"
+            onclick={() => ontags(tags.filter(v => v !== tag))}
+          >
+            <span>{tagLabel(tag)}</span>
+            <span class="active-tag-x" aria-hidden="true">×</span>
+          </button>
+        {/each}
       </div>
     {/if}
   </div>
@@ -280,6 +347,10 @@
     white-space: nowrap;
   }
 
+  .tag-trigger {
+    anchor-name: --books-tag-trigger;
+  }
+
   .production-trigger {
     anchor-name: --books-production-trigger;
   }
@@ -330,12 +401,20 @@
     font-size: 12px;
   }
 
+  .tag-panel {
+    max-height: min(74vh, 34em);
+  }
+
   @supports (position-area: block-end) {
     .facet-panel {
       inset: auto;
       margin: 4px 0 0;
       position-area: block-end span-inline-end;
       position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    }
+
+    .tag-panel {
+      position-anchor: --books-tag-trigger;
     }
 
     .production-panel {
@@ -373,6 +452,59 @@
 
   .facet-option.checked {
     font-weight: 500;
+  }
+
+  .facet-option.empty-opt {
+    opacity: 0.55;
+  }
+
+  .facet-group-head {
+    padding: 6px 8px 2px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+
+  .facet-group-head:first-child {
+    padding-top: 2px;
+  }
+
+  .active-tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .active-tag-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-block-size: 24px;
+    padding: 2px 9px;
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    background: var(--accent-light);
+    color: var(--accent);
+    font: inherit;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.2;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .active-tag-chip:focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  .active-tag-x {
+    font-size: 12px;
+    line-height: 1;
+    opacity: 0.75;
   }
 
   .facet-option input[type='checkbox'] {
