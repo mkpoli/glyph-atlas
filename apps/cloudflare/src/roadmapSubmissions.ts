@@ -174,19 +174,37 @@ export function candidateBookKeys(manifest: Pick<ParsedIiifManifest, 'manifest_u
   return [...new Set(keys)];
 }
 
+// Known multi-volume sets whose sibling volume manifests map to a single primary canonical_url.
+const MULTI_VOLUME_CANONICAL_ALIASES: Record<string, string> = {
+  // #2233: 増廣龍龕手鑑八卷 (NDL WA7-110, 冊[1]–[8]: PIDs 2544303–2544310)
+  'https://dl.ndl.go.jp/api/iiif/2544304/manifest.json': 'https://dl.ndl.go.jp/api/iiif/2544303/manifest.json',
+  'https://dl.ndl.go.jp/api/iiif/2544305/manifest.json': 'https://dl.ndl.go.jp/api/iiif/2544303/manifest.json',
+  'https://dl.ndl.go.jp/api/iiif/2544306/manifest.json': 'https://dl.ndl.go.jp/api/iiif/2544303/manifest.json',
+  'https://dl.ndl.go.jp/api/iiif/2544307/manifest.json': 'https://dl.ndl.go.jp/api/iiif/2544303/manifest.json',
+  'https://dl.ndl.go.jp/api/iiif/2544308/manifest.json': 'https://dl.ndl.go.jp/api/iiif/2544303/manifest.json',
+  'https://dl.ndl.go.jp/api/iiif/2544309/manifest.json': 'https://dl.ndl.go.jp/api/iiif/2544303/manifest.json',
+  'https://dl.ndl.go.jp/api/iiif/2544310/manifest.json': 'https://dl.ndl.go.jp/api/iiif/2544303/manifest.json',
+};
+
 /** Check whether a manifest already exists in `roadmap_submissions` or published `books`. */
 export async function findDuplicate(env: Env, manifest: ParsedIiifManifest): Promise<DuplicateInfo | null> {
-  const existing = await env.ATLAS.prepare(
-    'SELECT id,title,status,manifest_url FROM roadmap_submissions WHERE canonical_url=?',
-  ).bind(manifest.canonical_url).first<{ id: string; title: string; status: string; manifest_url: string }>();
-  if (existing) {
-    return {
-      kind: 'submission',
-      id: existing.id,
-      title: existing.title,
-      status: existing.status,
-      manifest_url: existing.manifest_url,
-    };
+  const primaryAlias = MULTI_VOLUME_CANONICAL_ALIASES[manifest.canonical_url];
+  const candidateUrls = primaryAlias && primaryAlias !== manifest.canonical_url
+    ? [primaryAlias, manifest.canonical_url]
+    : [manifest.canonical_url];
+  for (const url of candidateUrls) {
+    const existing = await env.ATLAS.prepare(
+      'SELECT id,title,status,manifest_url FROM roadmap_submissions WHERE canonical_url=?',
+    ).bind(url).first<{ id: string; title: string; status: string; manifest_url: string }>();
+    if (existing) {
+      return {
+        kind: 'submission',
+        id: existing.id,
+        title: existing.title,
+        status: existing.status,
+        manifest_url: existing.manifest_url,
+      };
+    }
   }
 
   const bookKeys = candidateBookKeys(manifest);
