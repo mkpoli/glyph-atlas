@@ -6570,28 +6570,113 @@ def _mediawiki_search(host: str, query: str, limit: int, *, timeout: float = 10.
     return results
 
 
-def _free_web_search(query: str, count: int = 8) -> list[dict[str, Any]]:
-    """Free official MediaWiki fallback for web_search when Gemini grounding is unavailable."""
-    has_han = bool(re.search(f"[{HAN}]", query))
-    hosts = (
-        ("zh.wikipedia.org", "zh.wikisource.org", "commons.wikimedia.org", "ja.wikipedia.org")
-        if has_han
-        else ("en.wikipedia.org", "commons.wikimedia.org")
+_HANGUL_RE = re.compile(r"[\uac00-\ud7af\u1100-\u11ff\u3130-\u318f]")
+_KANA_RE = re.compile(r"[\u3040-\u30ff]")
+_VIET_RE = re.compile(r"[ăâđêôơưằắẳẵặầấẩẫậềếểễệồốổỗộờớởỡợừứửữự]", re.IGNORECASE)
+_SITE_FILTER_RE = re.compile(r"\bsite:([a-z0-9.-]+)\b", re.IGNORECASE)
+
+
+def _archive_org_search(query: str, limit: int = 2, *, timeout: float = 8.0) -> list[dict[str, Any]]:
+    """Query Internet Archive's free public advancedsearch JSON API for digitized books and documents."""
+    params = urllib.parse.urlencode(
+        [
+            ("q", query[:200]),
+            ("fl[]", "identifier"),
+            ("fl[]", "title"),
+            ("fl[]", "creator"),
+            ("fl[]", "date"),
+            ("rows", str(max(1, min(5, limit)))),
+            ("output", "json"),
+        ]
     )
-    per_host = max(2, (count + len(hosts) - 1) // len(hosts))
+    url = f"https://archive.org/advancedsearch.php?{params}"
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": USER_AGENT, "Accept": "application/json", "Accept-Encoding": "gzip"},
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        raw = resp.read(200_000)
+        if (resp.headers.get("Content-Encoding") or "").lower() == "gzip":
+            raw = gzip.decompress(raw)
+    data = json.loads(raw.decode("utf-8", errors="replace"))
+    docs = (data.get("response") or {}).get("docs") or []
+    results: list[dict[str, Any]] = []
+    for doc in docs:
+        if not isinstance(doc, dict) or not doc.get("identifier"):
+            continue
+        ident = str(doc["identifier"]).strip()
+        if not ident:
+            continue
+        title = str(doc.get("title") or ident).strip()[:200]
+        creator = doc.get("creator")
+        if isinstance(creator, list):
+            creator = ", ".join(str(c) for c in creator[:3] if c)
+        meta_parts = [p for p in (str(creator or "").strip(), str(doc.get("date") or "").strip()) if p]
+        results.append({
+            "title": title,
+            "url": f"https://archive.org/details/{urllib.parse.quote(ident, safe='')}",
+            "summary": " · ".join(meta_parts) if meta_parts else "Internet Archive item",
+        })
+    return results
+
+
+def _free_web_search(query: str, count: int = 10) -> list[dict[str, Any]]:
+    """Free multilingual Wikimedia + Internet Archive fallback for web_search when Gemini grounding is unavailable."""
+    site_match = _SITE_FILTER_RE.search(query)
+    clean_query = _SITE_FILTER_RE.sub("", query).strip() or query.strip()
+    target_site = site_match.group(1).lower() if site_match else ""
+
+    if target_site == "archive.org":
+        try:
+            return _archive_org_search(clean_query, limit=min(5, count))[:count]
+        except Exception as err:
+            log.debug("free web_search on archive.org failed: %s", err)
+            return []
+
+    if target_site.endswith((".wikipedia.org", ".wikisource.org", ".wiktionary.org", "commons.wikimedia.org")):
+        hosts: tuple[str, ...] = (target_site,)
+        include_archive = False
+    else:
+        has_hangul = bool(_HANGUL_RE.search(clean_query))
+        has_vi = bool(_VIET_RE.search(clean_query))
+        has_kana = bool(_KANA_RE.search(clean_query))
+        has_han = bool(re.search(f"[{HAN}]", clean_query))
+        if has_hangul:
+            hosts = ("ko.wikipedia.org", "ko.wikisource.org", "zh.wikipedia.org", "commons.wikimedia.org", "en.wikipedia.org")
+        elif has_vi:
+            hosts = ("vi.wikipedia.org", "vi.wikisource.org", "zh.wikipedia.org", "en.wikipedia.org", "commons.wikimedia.org")
+        elif has_kana:
+            hosts = ("ja.wikipedia.org", "ja.wikisource.org", "commons.wikimedia.org", "zh.wikipedia.org", "en.wikipedia.org")
+        elif has_han:
+            hosts = ("zh.wikipedia.org", "zh.wikisource.org", "zh.wiktionary.org", "commons.wikimedia.org", "ja.wikipedia.org", "en.wikipedia.org")
+        else:
+            hosts = ("en.wikipedia.org", "en.wiktionary.org", "commons.wikimedia.org", "zh.wikipedia.org")
+        include_archive = True
+
+    mw_budget = max(1, count - (2 if include_archive and count >= 4 else 0))
+    per_host = max(1, min(3, (mw_budget + len(hosts) - 1) // len(hosts)))
     results: list[dict[str, Any]] = []
     seen: set[str] = set()
     for host in hosts:
-        remaining = count - len(results)
+        remaining = mw_budget - len(results)
         if remaining <= 0:
             break
         try:
-            for item in _mediawiki_search(host, query, min(per_host, remaining)):
+            for item in _mediawiki_search(host, clean_query, min(per_host, remaining)):
                 if item["url"] not in seen:
                     seen.add(item["url"])
                     results.append(item)
         except Exception as err:
             log.debug("free web_search on %s failed: %s", host, err)
+
+    if include_archive and len(results) < count:
+        try:
+            for item in _archive_org_search(clean_query, limit=min(2, count - len(results))):
+                if item["url"] not in seen:
+                    seen.add(item["url"])
+                    results.append(item)
+        except Exception as err:
+            log.debug("free web_search on archive.org failed: %s", err)
     return results[:count]
 
 
