@@ -230,6 +230,7 @@ export const STAGES = [
     { title: '全補切義玉篇廣韻', by: '題梁 顧野王', volumes: '30卷（首1卷）', sources: ['#2004 (千千结)', '#2185 (千千结, 玄晖allen)'], credit: '千千结', editions: [
       { edition: '明刊本（國圖ID 312002104666）', holder: NLC, credit: '千千结', sources: ['#2004 (千千结)'], status: 'planned' }] },
     { title: '直音篇', by: '章黼', volumes: '7卷', desc: '明正統間章黼撰部首直音字書，與《併音連聲韻學集成》相表裏。', credit: '千千结', editions: [
+      { edition: '題韻直音篇 明成化間刻本（自序署天順四年）', holder: 'Library of Congress', href: 'https://www.loc.gov/item/2012402113/', iiif: 'https://www.loc.gov/item/2012402113/manifest.json', credit: '玄晖allen', brief: '依《說文》部次，共474部，末附雜字；音用直音，間用反切；卷內有「亦政堂藏書」印記。', sources: ['#2232 (千千结, 玄晖allen, 2026-12-12)', 'Reference ID: 1783908c-4514-4d5c-81d4-db6459ec9722-题韵直音篇 明天顺4年.zip'], status: 'planned' },
       { edition: '明成化十七年（1481）刻，嘉靖二十四年、萬曆九年遞修本', holder: HYL, href: harvard(2530911), status: 'planned' },
       { edition: '明萬曆六年（1578）資政左室刊本', holder: NAJ, href: naj(1071459), credit: '玄晖allen', status: 'planned' }] },
     { title: '併音連聲韻學集成', by: '章黼', volumes: '13卷', desc: '明成化間刊行之韻書，分76韻，與《直音篇》合行。', credit: '千千结', editions: [

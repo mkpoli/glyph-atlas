@@ -868,6 +868,24 @@ describe('roadmap stats', () => {
     }
   })
 
+  test('直音篇 includes the Library of Congress 題韻直音篇 edition without creating a duplicate work (#2232)', () => {
+    const dictionaries = STAGES.find(s => s.key === 'dictionaries').works
+    expect(dictionaries.filter(w => w.title === '題韻直音篇')).toHaveLength(0)
+    const matches = filterStagesByQuery(STAGES, '題韻')
+    expect(matches).toHaveLength(1)
+    expect(matches[0].key).toBe('dictionaries')
+    expect(matches[0].works.map(w => w.title)).toEqual(['直音篇'])
+    const loc = matches[0].works[0].editions.find(e => e.href === 'https://www.loc.gov/item/2012402113/')
+    expect(loc).toMatchObject({
+      edition: '題韻直音篇 明成化間刻本（自序署天順四年）',
+      holder: 'Library of Congress',
+      iiif: 'https://www.loc.gov/item/2012402113/manifest.json',
+      credit: '玄晖allen',
+      status: 'planned',
+    })
+    expect(loc.sources).toContain('#2232 (千千结, 玄晖allen, 2026-12-12)')
+  })
+
   test('俗書刊誤 and 六書本義 link NAJ 1071998 and 說文解字注 specifies the 1930 Commercial Press Wuhan University copy', () => {
     const dicts = STAGES.find(s => s.key === 'dictionaries').works
     const sushu = dicts.find(w => w.title === '俗書刊誤')
