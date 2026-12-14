@@ -4369,7 +4369,7 @@ class Model:
 
 DEEPSEEK_FREE_TOOLS = frozenset({
     "characters", "unicode", "ids_lookup", "search_chat", "chat_overview", "recall", "site_state", "screenshot_page", "show_glyph_images",
-    "rooms", "room_info", "members", "read_page", "github_search", "github_read", "github_item",
+    "rooms", "room_info", "members", "web_search", "read_page", "github_search", "github_read", "github_item",
     "submit_roadmap_iiif", "user_identity", "read_pdf", "read_file", "cut_glyphs", "codex_vision", "han2ids_read", "work_overview", "render_diagram",
 })
 DEEPSEEK_THINKING_TASKS = frozenset({"called", "follow", "catchup"})
@@ -6537,14 +6537,17 @@ def _fetch_page_text(url: str, *, timeout: float = 15.0, limit: int = 500_000) -
 
 def _mediawiki_search(host: str, query: str, limit: int, *, timeout: float = 10.0) -> list[dict[str, Any]]:
     """Query a MediaWiki site's official action=query&list=search API."""
-    params = urllib.parse.urlencode({
+    query_params = {
         "action": "query",
         "list": "search",
         "srsearch": query[:200],
         "srlimit": str(limit),
         "utf8": "1",
         "format": "json",
-    })
+    }
+    if host == "commons.wikimedia.org":
+        query_params["srnamespace"] = "6|14|0"
+    params = urllib.parse.urlencode(query_params)
     url = f"https://{host}/w/api.php?{params}"
     req = urllib.request.Request(
         url,
@@ -6567,10 +6570,15 @@ def _mediawiki_search(host: str, query: str, limit: int, *, timeout: float = 10.
     return results
 
 
-def _free_web_search(query: str, count: int = 5) -> list[dict[str, Any]]:
+def _free_web_search(query: str, count: int = 8) -> list[dict[str, Any]]:
     """Free official MediaWiki fallback for web_search when Gemini grounding is unavailable."""
     has_han = bool(re.search(f"[{HAN}]", query))
-    hosts = ("zh.wikipedia.org", "zh.wikisource.org") if has_han else ("en.wikipedia.org",)
+    hosts = (
+        ("zh.wikipedia.org", "zh.wikisource.org", "commons.wikimedia.org", "ja.wikipedia.org")
+        if has_han
+        else ("en.wikipedia.org", "commons.wikimedia.org")
+    )
+    per_host = max(2, (count + len(hosts) - 1) // len(hosts))
     results: list[dict[str, Any]] = []
     seen: set[str] = set()
     for host in hosts:
@@ -6578,7 +6586,7 @@ def _free_web_search(query: str, count: int = 5) -> list[dict[str, Any]]:
         if remaining <= 0:
             break
         try:
-            for item in _mediawiki_search(host, query, remaining):
+            for item in _mediawiki_search(host, query, min(per_host, remaining)):
                 if item["url"] not in seen:
                     seen.add(item["url"])
                     results.append(item)
