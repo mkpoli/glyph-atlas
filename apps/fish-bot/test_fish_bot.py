@@ -9392,3 +9392,66 @@ def test_deepseek_allows_web_search_and_free_search_covers_multilingual_and_arch
     seen_hosts.clear()
     fish_bot._free_web_search("site:zh.wikisource.org 說文解字", count=5)
     assert seen_hosts == [("zh.wikisource.org", "說文解字")]
+
+
+def test_deepseek_nudges_empty_say_after_tool_calls_and_turn_recovers_after_working_ack(tmp_path):
+    calls = []
+
+    class EmptyAfterToolDeepSeek(fish_bot.DeepSeek):
+        def _post(self, body, *, timeout=None, kind="chat"):
+            calls.append(body)
+            if len(calls) == 1:
+                return {"choices": [{"message": {
+                    "role": "assistant", "content": "",
+                    "tool_calls": [{"id": "tc1", "type": "function",
+                                    "function": {"name": "characters", "arguments": '{"text": "买"}'}}],
+                }}]}
+            if len(calls) == 2:
+                return {"choices": [{"message": {
+                    "role": "assistant",
+                    "content": '{"say": "", "react": null, "sticker": null, "issue": false}',
+                }}]}
+            return {"choices": [{"message": {
+                "role": "assistant",
+                "content": '{"say": "查到了，已正常录入～", "react": null, "sticker": null, "issue": false}',
+            }}]}
+
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "chat.sqlite3"), owner="mkpoli")
+    ds = EmptyAfterToolDeepSeek("key")
+    act = ds.act("中文", "", [message_row("大肥鱼，检查前几天的⿱买⿰买买有没有正常录入")], {},
+                 task="called", trigger=0, bot_user_id=USER, lookup=lookup)
+    assert act.say == ("查到了，已正常录入～",)
+    assert len(calls) == 3
+
+    # Also verify Bot.turn posts a retry fallback if a working ack was sent and act.say is still empty.
+    bot, matrix, store = make_bot(tmp_path / "bot")
+    store.add_event("$q_empty", ROOM, "@qq_user:example", fish_bot.now_ms(), "大肥鱼，检查一下", "m.text", backfilled=False)
+    events = store.context(ROOM, fish_bot.now_ms() + 60_000, 10)
+    bot.lookup = fish_bot.Lookup(FakeWeb(), None, store, owner="mkpoli")
+
+    def fake_act(room_name, room_topic, evs, names, *, lookup=None, **kwargs):
+        assert lookup is not None and lookup.on_slow is not None
+        # Trigger working ack immediately by shrinking delay
+        lookup.on_slow("rare_search_records")
+        return fish_bot.Act(say=(), react="", react_to=None, sticker="", issue=False, feedback=False, pr=False, recap=False, remember=False, interest=0)
+
+    old_delay = fish_bot.WORKING_ACK_DELAY
+    fish_bot.WORKING_ACK_DELAY = 0.0
+    try:
+        bot.gemini.act = fake_act
+        # Give timer 50ms to fire
+        orig_fake = fake_act
+
+        def slow_fake(*a, **kw):
+            res = orig_fake(*a, **kw)
+            fish_bot.time.sleep(0.05)
+            return res
+
+        bot.gemini.act = slow_fake
+        res = bot.turn(ROOM, "$q_empty", task="called")
+    finally:
+        fish_bot.WORKING_ACK_DELAY = old_delay
+
+    assert res.say and any("卡住" in s or "稍" in s or "缓" in s for s in res.say)
+    assert any("卡住" in m[1].get("body", "") or "缓" in m[1].get("body", "") for m in matrix.sent)
+
