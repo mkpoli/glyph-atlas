@@ -7796,23 +7796,38 @@ class Lookup:
         self._roadmap_reply = reply
         self._roadmap_pages.clear()
 
+    @staticmethod
+    def _roadmap_source_url(url: str) -> str:
+        """Associate NDL catalog pages and IIIF manifests only for the same item."""
+        parsed = urllib.parse.urlsplit(url)
+        if parsed.scheme != "https" or parsed.netloc.lower() not in ("dl.ndl.go.jp", "dl.ndl.go.jp:443"):
+            return url
+        match = re.fullmatch(r"/pid/([0-9]+)(?:/[0-9]+)?/?", parsed.path)
+        if match is None:
+            match = re.fullmatch(r"/api/iiif/([0-9]+)/manifest\.json", parsed.path)
+        return f"https://dl.ndl.go.jp/pid/{match[1]}" if match else url
+
     def _edition_supported(self, url: str, extra_urls: list[str], edition: str, preview: dict[str, Any]) -> bool:
         """Require a contiguous label for this source, never a synthesis of dates."""
         def compact(text: str) -> str:
             return "".join(text.casefold().split())
 
-        sources = [preview.get("title"), preview.get("edition"), *self._roadmap_pages.get(url, ())]
-        submitted = {url, *extra_urls}
+        source_url = self._roadmap_source_url(url)
+        sources = [preview.get("title"), preview.get("edition")]
+        for page_url, page in self._roadmap_pages.items():
+            if self._roadmap_source_url(page_url) == source_url:
+                sources.extend(page)
+        submitted = {self._roadmap_source_url(u) for u in (url, *extra_urls)}
         for message in (self._roadmap_request, self._roadmap_reply):
-            links = set(_URL_STRIP.findall(message))
+            links = {self._roadmap_source_url(u) for u in _URL_STRIP.findall(message)}
             if not links and message == self._roadmap_request:
                 sources.append(message)
-            elif url in links and links <= submitted:
+            elif source_url in links and links <= submitted:
                 sources.extend(_URL_STRIP.split(message))
             else:
                 for line in message.splitlines():
-                    on_line = set(_URL_STRIP.findall(line))
-                    if url in on_line and on_line <= submitted:
+                    on_line = {self._roadmap_source_url(u) for u in _URL_STRIP.findall(line)}
+                    if source_url in on_line and on_line <= submitted:
                         sources.extend(_URL_STRIP.split(line))
         label = compact(edition)
         for source in sources:
@@ -7862,8 +7877,12 @@ class Lookup:
             return {"ok": False, "status": "duplicate", "duplicate": preview["duplicate"],
                     "title": preview.get("title"), "roadmap_url": roadmap_url}
         if cleaned_edition and not self._edition_supported(url, extra_urls or [], cleaned_edition, preview):
-            raise ValueError("Unverified edition. Quote the exact label from the request or read_page for this URL. "
-                             "If unclear, ask for clarification before submitting. Never infer printing from a preface date.")
+            raise ValueError(
+                f"Unverified edition: field 'edition' value {cleaned_edition!r} has no matching contiguous label "
+                f"in the request, preview, or pages read this turn for {url}. "
+                "Use read_page on this source or its NDL catalog page and quote the exact edition label. "
+                "Preface dates and negated labels do not verify an edition."
+            )
         payload: dict[str, Any] = {"url": url, "stage": stage}
         if credit_name:
             payload["credit_name"] = self.store.canonical_name(credit_name)

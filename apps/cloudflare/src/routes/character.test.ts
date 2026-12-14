@@ -374,14 +374,20 @@ describe('a character page', () => {
 });
 
 describe('a gallery of the collection', () => {
-  it('lists a character by style group, shuffle and id, leaving withheld crops out and counting them', async () => {
+  const fine = (counts: Record<string, number> = {}) => ({
+    regular: 0, ming: 0, gothic: 0, running: 0, cursive: 0, clerical: 0, seal: 0, unassessed: 0, ...counts,
+  });
+  it('lists a character by style, shuffle and id, leaving withheld crops out and counting them', async () => {
     const { body } = await get('/layers/occurrences?code_point=U%2B6642&limit=2');
     expect(ids(body.items)).toEqual([crop(PAGE_A, 0), crop(PAGE_A, 1)]);
-    // The counts by style are of every crop, the withheld one among them.
-    expect([body.total, body.styles, body.withheld, body.scope]).toEqual([4, { cursive: 2, unassessed: 2, formal: 1 }, 1, 'character']);
+    // The counts by fine style are of every crop, the withheld one among them.
+    expect([body.total, body.styles, body.withheld, body.scope]).toEqual([4, fine({ cursive: 1, running: 1, unassessed: 2, regular: 1 }), 1, 'character']);
     expect(await every('/layers/occurrences?code_point=U%2B6642&limit=2')).toEqual([crop(PAGE_A, 0), crop(PAGE_A, 1), crop(PAGE_B, 0), crop(PAGE_B, 1)]);
     const shown = await get('/layers/occurrences?code_point=U%2B6642&withheld=show&style=unassessed');
     expect([ids(shown.body.items), shown.body.total, shown.body.withheld]).toEqual([[crop(PAGE_B, 0), crop(PAGE_A, 2)], 2, null]);
+    // Multi-select fine styles: cursive + running + regular.
+    const multi = await get('/layers/occurrences?code_point=U%2B6642&style=cursive,running,regular');
+    expect([ids(multi.body.items), multi.body.total]).toEqual([[crop(PAGE_A, 0), crop(PAGE_A, 1), crop(PAGE_B, 1)], 3]);
     const flagged = await get('/layers/occurrences?code_point=U%2B6642&state=flagged');
     expect([ids(flagged.body.items), flagged.body.total]).toEqual([[crop(PAGE_B, 0)], 1]);
     expect((await get('/layers/occurrences?code_point=U%2B6642&state=nothing')).body.total).toBe(0);
@@ -402,7 +408,7 @@ describe('a gallery of the collection', () => {
       [crop(PAGE_A, 1), crop(PAGE_A, 2), crop(PAGE_A, 0), crop(PAGE_B, 0), crop(PAGE_B, 1)]);
     const ranged = await get('/layers/occurrences?code_point=U%2B6642&years=1801-1900');
     expect([ids(ranged.body.items), ranged.body.styles, ranged.body.withheld, ranged.body.years]).toEqual(
-      [[crop(PAGE_B, 0), crop(PAGE_B, 1)], { cursive: 0, unassessed: 1, formal: 1 }, 0, { from: 1801, to: 1900 }]);
+      [[crop(PAGE_B, 0), crop(PAGE_B, 1)], fine({ unassessed: 1, regular: 1 }), 0, { from: 1801, to: 1900 }]);
     expect((await get('/layers/occurrences?code_point=U%2B6642&years=undated')).body.items).toEqual([]);
     // On the composed axis only book a is dated (1653); book b's crops have no composed year.
     expect(await every('/layers/occurrences?code_point=U%2B6642&order=year&axis=composed&limit=2')).toEqual(
@@ -452,7 +458,9 @@ describe('a crop a grapheme claim files', () => {
       expect(await books('U%2B6642')).toEqual([[3, [crop(PAGE_B, 0), crop(PAGE_B, 3), crop(PAGE_B, 1)]]]);
       expect(await books('U%2B5CD5')).toEqual([[2, [crop(PAGE_B, 2), crop(PAGE_B, 4)]]]);
       const filed = await get(other);
-      expect([ids(filed.body.items), filed.body.total, filed.body.styles]).toEqual([[crop(PAGE_B, 2), crop(PAGE_B, 4)], 2, { cursive: 1, unassessed: 1, formal: 0 }]);
+      expect([ids(filed.body.items), filed.body.total, filed.body.styles]).toEqual([[crop(PAGE_B, 2), crop(PAGE_B, 4)], 2, {
+        regular: 0, ming: 0, gothic: 0, running: 0, cursive: 1, clerical: 0, seal: 0, unassessed: 1,
+      }]);
       // The claims are kept by the catalogue version, which every ledger write moves.
       db.exec(`UPDATE current_claims SET status='disputed' WHERE predicate='has_grapheme'; INSERT INTO ledger_submissions VALUES('disputed','u','{}','{}','t')`);
       expect((await get(time)).body.total).toBe(6);
@@ -587,7 +595,9 @@ describe('the total of a grapheme', () => {
   it('lists by book what its books hold, and reads the counts by style once, on the first page', async () => {
     const path = '/layers/books?code_point=U%2B4E38', sum = (groups: any[]) => groups.reduce((n: number, g: any) => n + g.count.local, 0);
     const before = (await get(path)).body;
-    expect([before.listed.local, sum(before.groups), before.styles.local]).toEqual([4, 4, { cursive: 1, unassessed: 2, formal: 1 }]);
+    expect([before.listed.local, sum(before.groups), before.styles.local]).toEqual([4, 4, {
+      regular: 1, ming: 0, gothic: 0, running: 0, cursive: 1, clerical: 0, seal: 0, unassessed: 2,
+    }]);
     // Within the hour the books stand as they are, and what they list with them; the counts by style follow the review.
     db.exec(`INSERT INTO tally(gen,kind,char,family,book,production,state,style,quiz,decade,n) VALUES(5,0,${G.丸},${G.丸},1,-1,1,4,1,1700,1); INSERT INTO imports(stamp,at) VALUES('book',0); DELETE FROM imports WHERE stamp='book';
       INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind) VALUES(1,1,0,5,1,1,1,0)`);
@@ -596,7 +606,9 @@ describe('the total of a grapheme', () => {
     const ask = async (more = '') => (await worker.fetch(new Request('https://glyphatlas.org' + path + more), counting, ctx)).json() as Promise<any>;
     try {
       const after = await ask();
-      expect([after.listed.local, sum(after.groups), after.styles.local]).toEqual([4, 4, { cursive: 1, unassessed: 2, formal: 2 }]);
+      expect([after.listed.local, sum(after.groups), after.styles.local]).toEqual([4, 4, {
+        regular: 2, ming: 0, gothic: 0, running: 0, cursive: 1, clerical: 0, seal: 0, unassessed: 2,
+      }]);
       const first = tallies;
       await ask('&document=hk:d&per=1'); await ask('&limit=1&after=1.5');
       expect([first, tallies]).toEqual([first, first]);
@@ -628,11 +640,15 @@ describe('a gallery of the corpus', () => {
     expect([own.body.glyph_items, own.body.family_total, own.body.unassigned_count]).toEqual([[], 4, 3]);
     const family = await get('/layers/candidates?code_point=U%2B306D&scope=grapheme');
     expect(ids(family.body.glyph_items)).toEqual([crop(PAGE_C, 3), crop(PAGE_C, 1), crop(PAGE_C, 2), crop(PAGE_C, 4)]);
-    expect([family.body.glyphs, family.body.styles, family.body.scope]).toEqual([4, { cursive: 1, unassessed: 3, formal: 0 }, 'grapheme']);
+    expect([family.body.glyphs, family.body.styles, family.body.scope]).toEqual([4, {
+      regular: 0, ming: 0, gothic: 0, running: 0, cursive: 1, clerical: 0, seal: 0, unassessed: 3,
+    }, 'grapheme']);
     const unassigned = await get('/layers/candidates?code_point=U%2B306D&scope=grapheme&visual_group=unassigned');
     expect(ids(unassigned.body.glyph_items)).toEqual([crop(PAGE_C, 3), crop(PAGE_C, 2), crop(PAGE_C, 4)]);
     const grouped = await get('/layers/candidates?code_point=U%2B306D&scope=grapheme&visual_group=U%2B306D%3Aabc&limit=1');
-    expect([ids(grouped.body.glyph_items), grouped.body.styles]).toEqual([[crop(PAGE_C, 3)], { cursive: 1, unassessed: 1, formal: 0 }]);
+    expect([ids(grouped.body.glyph_items), grouped.body.styles]).toEqual([[crop(PAGE_C, 3)], {
+      regular: 0, ming: 0, gothic: 0, running: 0, cursive: 1, clerical: 0, seal: 0, unassessed: 1,
+    }]);
     const next = await get(`/layers/candidates?code_point=U%2B306D&scope=grapheme&visual_group=U%2B306D%3Aabc&limit=1&after=${grouped.body.next}`);
     expect([ids(next.body.glyph_items), next.body.next]).toEqual([[crop(PAGE_C, 2)], null]);
   });
@@ -655,7 +671,10 @@ describe('a gallery grouped by book', () => {
       ['hk:b', 'B', 2, 0, [[crop(PAGE_B, 0), 'collection'], [crop(PAGE_B, 1), 'collection']]],
       ['codh:c', 'C', 0, 1, [[crop(PAGE_C, 0), 'corpus']]]]);
     expect([body.total, body.next, body.withheld]).toEqual([3, null, 1]);
-    expect(body.styles).toEqual({ local: { cursive: 2, unassessed: 2, formal: 1 }, corpus: { cursive: 0, unassessed: 2, formal: 0 } });
+    expect(body.styles).toEqual({
+      local: { regular: 1, ming: 0, gothic: 0, running: 1, cursive: 1, clerical: 0, seal: 0, unassessed: 2 },
+      corpus: { regular: 0, ming: 0, gothic: 0, running: 0, cursive: 0, clerical: 0, seal: 0, unassessed: 2 },
+    });
     expect(body.groups.map((g: any) => g.next)).toEqual([`0.50.${crop(PAGE_A, 0)}`, null, null]);
     expect((await get('/layers/books?code_point=U%2B6642')).body.per).toBe(60);
     expect((await get('/layers/books?code_point=U%2B6642&per=120')).body.per).toBe(120);
@@ -726,10 +745,14 @@ describe('a gallery grouped by book', () => {
     }
   });
 
-  it('narrows to a style group and to years, the withheld shown when asked for', async () => {
-    const cursive = await get('/layers/books?code_point=U%2B6642&style=cursive');
-    expect(shape(cursive.body)).toEqual([['hk:a', 'A', 2, 0, [[crop(PAGE_A, 1), 'collection'], [crop(PAGE_A, 0), 'collection']]]]);
-    expect([cursive.body.styles.local.formal, cursive.body.withheld]).toEqual([1, 0]);
+  it('narrows to a style (single or multi-select) and to years, the withheld shown when asked for', async () => {
+    const runningCursive = await get('/layers/books?code_point=U%2B6642&style=running,cursive');
+    expect(shape(runningCursive.body)).toEqual([['hk:a', 'A', 2, 0, [[crop(PAGE_A, 1), 'collection'], [crop(PAGE_A, 0), 'collection']]]]);
+    expect([runningCursive.body.styles.local.regular, runningCursive.body.withheld]).toEqual([1, 0]);
+    const runningOnly = await get('/layers/books?code_point=U%2B6642&style=running');
+    expect(shape(runningOnly.body)).toEqual([['hk:a', 'A', 1, 0, [[crop(PAGE_A, 1), 'collection']]]]);
+    const both = await get('/layers/books?code_point=U%2B6642&style=running,regular');
+    expect(both.body.groups.map((g: any) => [g.document, g.count.local])).toEqual([['hk:a', 1], ['hk:b', 1]]);
     expect(shape((await get('/layers/books?code_point=U%2B4E38&style=formal')).body)).toEqual([['hk:d', 'D', 1, 0, [[crop(PAGE_D, 1), 'collection']]]]);
     const ranged = (await get('/layers/books?code_point=U%2B4E38&years=1890-1900')).body;
     expect([ranged.groups.map((g: any) => g.document), ranged.withheld]).toEqual([['hk:d', 'hk:e'], 0]);
