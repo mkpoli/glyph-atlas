@@ -1091,9 +1091,7 @@ describe('roadmap stats', () => {
       status: 'planned',
     })
     expect(works[0].editions[0].sources).toContain('#2215 (千千结, 2026-12-12)')
-    expect(works[0].editions[0].brief).toContain('《篆林肆考》十五卷')
-    expect(works[0].editions[0].brief).toContain('《大藏直音》三卷')
-    expect(works[0].editions[0].brief).toContain('待核')
+    expect(works[0].editions[0].brief).toBe('合收《海篇群玉》二十卷、《篆林肆考》十五卷、《大藏直音》三卷。')
   })
 
   test('strips URL/domain holders from live submissions and records #2187/#2191 WUL 刻太古遺蹤海篇集韻大全', () => {
