@@ -2,6 +2,14 @@ import { describe, expect, test } from 'bun:test'
 import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('omits the redundant 爾雅注 proposal while retaining 爾雅注疏 editions (#2304)', () => {
+    const works = STAGES.flatMap(stage => stage.works)
+    expect(works.some(work => work.title === '爾雅注')).toBe(false)
+    const erya = works.find(work => work.title === '爾雅')
+    expect(erya.editions.filter(edition => edition.edition.includes('爾雅注疏'))).toHaveLength(4)
+    expect(erya.editions).toHaveLength(5)
+  })
+
   test('小學 candidates from #2201 retain credit with editions undecided', () => {
     const dicts = STAGES.find(s => s.key === 'dictionaries').works
     for (const title of ['字彙數求聲', '諧聲品字箋']) {
@@ -274,7 +282,6 @@ describe('roadmap stats', () => {
       '古今通韻',
       '字彙',
       '正字通',
-      '爾雅注',
       '方言疏證',
       '續方言',
       '續方言新校補',
@@ -947,7 +954,7 @@ describe('roadmap stats', () => {
     const dicts = STAGES.find(s => s.key === 'dictionaries').works
     for (const title of [
       '新方言', '廣雅疏證', '說文段注訂', '說文句讀', '說文新附',
-      '說文通訓定聲', '吳下方言考', '說文新附考', '集韻考正', '爾雅注',
+      '說文通訓定聲', '吳下方言考', '說文新附考', '集韻考正',
     ]) {
       const work = dicts.find(w => w.title === title)
       expect(work?.credit).toBe('千千结')
