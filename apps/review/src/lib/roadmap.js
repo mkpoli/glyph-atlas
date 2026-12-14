@@ -661,7 +661,7 @@ export const STAGES = [
     { title: '李太白文集', by: '李白', volumes: '30卷', desc: '唐李白詩文集，北宋宋敏求編次三十卷，南宋蜀刻本為現存最古完整刻本系統。', credit: '千千结', editions: [
       { edition: '南宋蜀刻本（三十卷，A01021／國圖01025，卷十五至二十四為後配）', holder: NLC, href: 'https://commons.wikimedia.org/wiki/Category:%E6%9D%8E%E5%A4%AA%E7%99%BD%E6%96%87%E9%9B%86', brief: '國圖善本01025（A01021，掃描組412004001072）；卷十五至二十四為後配卷，收宋本字形時宜分別標記。', sources: ['#2052'], status: 'planned' }] },
     { title: '范文正公集', by: '范仲淹', desc: '北宋范仲淹詩文集。', editions: [
-      { edition: '北宋刻本', holder: '', credit: 'Syzygy', sources: ['#1885 (Syzygy)'], status: 'planned' }] },
+      { edition: '北宋刻本', holder: '', credit: 'Syzygy', sources: ['#1885 (Syzygy)', '#2287 (Syzygy, 2026-12-14)', 'Reference ID: ec3f1de3-7927-4b86-976f-95c964cd6fed-范文正公集.zip'], status: 'planned' }] },
     { title: '松陵集', by: '皮日休、陸龜蒙', volumes: '10卷', desc: '晚唐皮日休、陸龜蒙唱和詩集，弘治蘇州刻本為嘉靖蘇式刻本之先聲。', sources: ['#2033 (Syzygy)'], credit: 'Syzygy', editions: [
       { edition: '明弘治十五年（1502）吳江縣知縣劉澤刻本（國圖17182）', holder: NLC, credit: 'Syzygy', brief: '弘治蘇州刊本代表，嘉靖蘇式刻本之先聲。', sources: ['#2033 (Syzygy)'], status: 'planned' }] },
     { title: '陵陽先生詩', by: '韓駒', desc: '宋韓駒詩集，清沈曾植合輯入《西江詩派韓饒二集》。', sources: ['#2090 (宇宙微光, 千千结)'], credit: '宇宙微光', editions: [

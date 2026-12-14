@@ -589,6 +589,16 @@ describe('roadmap stats', () => {
     expect(work.volumes).toBe('65卷')
   })
 
+  test('范文正公集 retains the scan upload reference without inventing a public source (#2287)', () => {
+    const work = STAGES.find(s => s.key === 'collections').works.find(w => w.title === '范文正公集')
+    expect(work.editions).toHaveLength(1)
+    expect(work.editions[0]).toEqual({
+      edition: '北宋刻本', holder: '', credit: 'Syzygy',
+      sources: ['#1885 (Syzygy)', '#2287 (Syzygy, 2026-12-14)', 'Reference ID: ec3f1de3-7927-4b86-976f-95c964cd6fed-范文正公集.zip'],
+      status: 'planned',
+    })
+  })
+
   test('2026-12-09 evening roadmap batch (#1877, #1879, #1880, #1885, #1887, #1892) is present', () => {
     const dicts = STAGES.find(s => s.key === 'dictionaries').works
     const erya = dicts.find(w => w.title === '爾雅').editions
