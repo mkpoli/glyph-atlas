@@ -9360,19 +9360,35 @@ def test_show_glyph_images_handles_la_shorthand_quotes_digits_and_simplified_fal
     assert any("code_point=U%2B4E66" in u and "scope=grapheme" in u for u in queried)
 
 
-def test_deepseek_allows_web_search_and_free_search_includes_commons_and_jawiki(monkeypatch):
+def test_deepseek_allows_web_search_and_free_search_covers_multilingual_and_archive(monkeypatch):
     assert "web_search" in fish_bot.DEEPSEEK_FREE_TOOLS
-    seen_hosts: list[tuple[str, int]] = []
+    seen_hosts: list[tuple[str, str]] = []
+    archive_queries: list[str] = []
 
     def fake_mw(host, query, limit, *, timeout=10.0):
-        seen_hosts.append((host, limit))
-        return [{"title": f"{host}:{query}", "url": f"https://{host}/wiki/Test", "summary": "hit"}]
+        seen_hosts.append((host, query))
+        return [{"title": f"{host}:{query}", "url": f"https://{host}/wiki/{query}", "summary": "hit"}]
+
+    def fake_archive(query, limit=2, *, timeout=8.0):
+        archive_queries.append(query)
+        return [{"title": f"IA:{query}", "url": f"https://archive.org/details/{query}", "summary": "1826"}]
 
     monkeypatch.setattr(fish_bot, "_mediawiki_search", fake_mw)
-    results = fish_bot._free_web_search("字學七種", count=8)
-    hosts = [h for h, _ in seen_hosts]
-    assert "zh.wikipedia.org" in hosts
-    assert "zh.wikisource.org" in hosts
-    assert "commons.wikimedia.org" in hosts
-    assert "ja.wikipedia.org" in hosts
-    assert len(results) == 4
+    monkeypatch.setattr(fish_bot, "_archive_org_search", fake_archive)
+
+    zh_res = fish_bot._free_web_search("字學七種", count=10)
+    zh_hosts = [h for h, _ in seen_hosts]
+    assert {"zh.wikipedia.org", "zh.wikisource.org", "zh.wiktionary.org", "commons.wikimedia.org", "ja.wikipedia.org", "en.wikipedia.org"} <= set(zh_hosts)
+    assert any(r["url"].startswith("https://archive.org/details/") for r in zh_res)
+
+    seen_hosts.clear()
+    fish_bot._free_web_search("훈민정음", count=8)
+    assert seen_hosts[0][0] == "ko.wikipedia.org"
+
+    seen_hosts.clear()
+    fish_bot._free_web_search("Chữ Nôm", count=8)
+    assert seen_hosts[0][0] == "vi.wikipedia.org"
+
+    seen_hosts.clear()
+    fish_bot._free_web_search("site:zh.wikisource.org 說文解字", count=5)
+    assert seen_hosts == [("zh.wikisource.org", "說文解字")]
