@@ -4667,7 +4667,9 @@ class DeepSeek(Model):
                     said = msg.get("content")
                     if isinstance(said, str) and said.strip():
                         try:
-                            return parse_act(said, len(events), stickers)
+                            parsed = parse_act(said, len(events), stickers)
+                            if parsed.say or parsed.recap or not has_tool_history or task != "called":
+                                return parsed
                         except (TypeError, ValueError):
                             pass
                     # DeepSeek thinking or final tool rounds occasionally return empty or non-JSON
@@ -11702,6 +11704,12 @@ class Bot:
                                             **thread_kw, **ds_extra)
                     used_deepseek = True
             cancel_working_ack()
+            if ack_done and not act.say and not act.recap and not (self.lookup is not None and self.lookup.pending_images):
+                line = str(events[trigger]["body"]) if trigger is not None else ""
+                lang = _reply_language(line, room_name=room_name, aliases=self.config.aliases)
+                log.warning("working ack was sent for %s in %s, but model returned empty say; posting fallback",
+                            event_id, room_id)
+                act = dataclasses.replace(act, say=(FAILED_LINES["retry"].get(lang) or FAILED_LINES["retry"]["zh-Hant"],))
             if act.say or act.sticker:
                 self._set_persona_name(DEEPSEEK_DISPLAY_NAME if used_deepseek else GEMINI_DISPLAY_NAME)
             if task == "visit":
