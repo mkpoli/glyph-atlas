@@ -589,14 +589,28 @@ describe('roadmap stats', () => {
     expect(work.volumes).toBe('65卷')
   })
 
-  test('范文正公集 retains the scan upload reference without inventing a public source (#2287)', () => {
-    const work = STAGES.find(s => s.key === 'collections').works.find(w => w.title === '范文正公集')
+  test('范文正公集 incorporates the NLC scan and catalogue follow-ups (#2287)', () => {
+    const works = STAGES.flatMap(s => s.works).filter(w => w.title === '范文正公集')
+    expect(works).toHaveLength(1)
+    const [work] = works
+    expect(work.volumes).toBe('20卷')
     expect(work.editions).toHaveLength(1)
-    expect(work.editions[0]).toEqual({
-      edition: '北宋刻本', holder: '', credit: 'Syzygy',
-      sources: ['#1885 (Syzygy)', '#2287 (Syzygy, 2026-12-14)', 'Reference ID: ec3f1de3-7927-4b86-976f-95c964cd6fed-范文正公集.zip'],
+    const [edition] = work.editions
+    expect(edition).toMatchObject({
+      edition: '北宋刻本',
+      holder: '中國國家圖書館',
+      href: 'https://guji.nlc.cn/resource/resourceDetail?id=1011084&type=ziyuan',
+      volumes: '9冊',
+      credit: 'Syzygy',
+      sources: ['#1885 (Syzygy)', '#2287 (Syzygy, 2026-12-14)', '#2287 (玄晖allen, 2026-12-14)'],
       status: 'planned',
     })
+    for (const detail of ['范文正公文集', '二十卷', '960–1127', '卷一抄配', '01079', '11393', '線裝', '19.2×30.5cm', '9行18字', '白口', '左右雙邊']) {
+      expect(edition.brief).toContain(detail)
+    }
+    expect(edition.pageCount).toBeUndefined()
+    expect(edition.edition).not.toMatch(/#\d+/)
+    expect(edition.sources.join('\n')).not.toMatch(/Reference ID|\.zip/i)
   })
 
   test('2026-12-09 evening roadmap batch (#1877, #1879, #1880, #1885, #1887, #1892) is present', () => {
