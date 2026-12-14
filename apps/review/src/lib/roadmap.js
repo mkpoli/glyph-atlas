@@ -172,6 +172,7 @@ export const STAGES = [
       { edition: '元前至元二十六年（1289）琴臺張仁刊本', holder: NCL, href: commons('NCL-01097 改併五音集韻.pdf'), source: 'wuyin-jiyun-yuan', status: 'published' },
       { edition: '明成化六年至七年（1470–1471）金臺大隆福寺刊本', holder: NCL, href: commons('NCL-01099 改併五音集韻.pdf'), source: 'wuyin-jiyun-ming', status: 'published' },
       { edition: '明成化間金臺大隆福寺集貲刊本（故善012377-012381）', holder: NPM, credit: '玄晖allen', status: 'underway' },
+      { edition: '明正德十年（1515）刊本（篇韻合訂）', holder: '京都大学人文科学研究所', href: 'http://kanji.zinbun.kyoto-u.ac.jp/db-machine/toho/html/A040menu.html', credit: 'Syzygy', sources: ['#2244 (Syzygy, 玄晖allen, 2026-12-13)'], status: 'planned' },
       { edition: '明萬曆刊本', holder: NAJ, href: naj(1071824), credit: '玄晖allen', sources: ['#2022 (玄晖allen)'], status: 'planned' }] },
     { title: '古今字韻全書集韻', by: '韓道昭', volumes: '15卷', desc: '金韓道昭《改併五音集韻》之明刻別題本，分15卷，依三十六字母編次韻目小韻。', sources: ['#2091 (Syzygy, 千千结)'], credit: 'Syzygy', editions: [
       { edition: '明刊本（十五卷十冊，紅葉山文庫舊藏，請求番號 経044-0015）', holder: NAJ, href: naj(1071826), iiif: 'https://www.digital.archives.go.jp/api/iiif/2318507/manifest.json', credit: 'Syzygy', sources: ['#2091 (Syzygy, 千千结)'], status: 'planned' }] },

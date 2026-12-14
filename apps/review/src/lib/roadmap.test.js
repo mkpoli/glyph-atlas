@@ -340,6 +340,23 @@ describe('roadmap stats', () => {
     expect(bapu.editions[0].holder).toBe('静嘉堂文庫')
   })
 
+  test('Wuyin Jiyun includes the planned Kyoto Zhengde combined volume', () => {
+    const dictionaries = STAGES.find(s => s.key === 'dictionaries').works
+    const wuyin = dictionaries.find(w => w.title === '改併五音集韻')
+    const editions = wuyin.editions.filter(e => e.edition.includes('正德'))
+    expect(editions).toHaveLength(1)
+    const edition = editions[0]
+    const pianhai = dictionaries.find(w => w.title === '改併五音類聚四聲篇海')
+    const companion = pianhai.editions.find(e => e.holder === '京都大学人文科学研究所')
+    expect(edition.edition).toBe('明正德十年（1515）刊本（篇韻合訂）')
+    expect(edition.holder).toBe(companion.holder)
+    expect(edition.href).toBe(companion.href)
+    expect(edition.status).toBe('planned')
+    expect(edition.credit).toBe('Syzygy')
+    expect(edition.sources).toContain('#2244 (Syzygy, 玄晖allen, 2026-12-13)')
+    expect(edition.source).toBeUndefined()
+  })
+
   test('roadmapItemKey generates unique bounded keys for every non-published row and sortWorksByVotes orders stably', () => {
     const seen = new Set()
     for (const stage of STAGES) {
