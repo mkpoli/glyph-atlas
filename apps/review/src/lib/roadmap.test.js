@@ -2,6 +2,20 @@ import { describe, expect, test } from 'bun:test'
 import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('孟法師碑 lists the corrected NDL facsimile edition once (#2294)', () => {
+    const works = STAGES.flatMap(stage => stage.works).filter(work => work.title === '孟法師碑')
+    expect(works).toHaveLength(1)
+    expect(STAGES.find(stage => stage.key === 'calligraphy').works).toContain(works[0])
+    expect(works[0].editions).toEqual([{
+      edition: '影印本（影印剪裱唐拓本）',
+      holder: '国立国会図書館',
+      href: 'https://commons.wikimedia.org/wiki/File:NDL924688_%E5%AD%9F%E6%B3%95%E5%B8%AB%E7%A2%91.pdf',
+      credit: 'Syzygy',
+      sources: ['#2294 (Syzygy, 2026-12-15)'],
+      status: 'planned',
+    }])
+  })
+
   test('小學 candidates from #2201 retain credit with editions undecided', () => {
     const dicts = STAGES.find(s => s.key === 'dictionaries').works
     for (const title of ['字彙數求聲', '諧聲品字箋']) {
