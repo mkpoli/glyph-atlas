@@ -1,6 +1,5 @@
-// The style groups a gallery is filtered and ordered by, as the site's `style_order` numbers them
-// (migration 0035): running and cursive script, then what nobody has judged, then the formal scripts
-// and the print faces.
+// The style groups used by the quiz/deal filter (`style_order`, migration 0035): running and cursive
+// script, then what nobody has judged, then the formal scripts and print faces.
 export const STYLE_GROUPS = ['cursive', 'unassessed', 'formal']
 /** The values of `data/vocab/style.yaml` in each group; `mixed` passes nothing down, so it is unjudged. */
 export const STYLES_IN = {
@@ -8,11 +7,57 @@ export const STYLES_IN = {
   unassessed: ['unassessed', 'mixed'],
   formal: ['seal', 'clerical', 'regular', 'ming', 'gothic'],
 }
+/** Fine-grained script styles in display order for character/form/chronology gallery filtering. */
+export const FINE_STYLES = ['regular', 'ming', 'gothic', 'running', 'cursive', 'clerical', 'seal', 'unassessed']
+const FINE_STYLE_SET = new Set(FINE_STYLES)
+const STYLE_ALIASES = {
+  formal: ['regular', 'ming', 'gothic', 'clerical', 'seal'],
+  printed: ['ming', 'gothic'],
+  mixed: ['unassessed'],
+}
 const GROUP_OF = Object.fromEntries(Object.entries(STYLES_IN).flatMap(([group, kinds]) => kinds.map(kind => [kind, group])))
+/** A crop's canonical fine style. */
+export function fineStyleOf(item) {
+  const s = typeof item === 'string' ? item : item?.style
+  if (!s || s === 'mixed') return 'unassessed'
+  if (FINE_STYLE_SET.has(s)) return s
+  if (s === 'formal') return 'regular'
+  if (s === 'printed') return 'ming'
+  return 'unassessed'
+}
 /**
  * A crop's place in the order: its style group's index. A crop that states no style is unjudged; a
  * style missing from `STYLES_IN` is formal, as migration 0035's `style_order` files it.
  */
 export const styleRank = item => STYLE_GROUPS.indexOf(item?.style == null ? 'unassessed' : GROUP_OF[item.style] ?? 'formal')
-/** A style group an address may name, or '' for all of them. */
-export const styleParam = value => STYLE_GROUPS.includes(value) ? value : ''
+/** Parse a URL `style` parameter (single or comma-separated fine styles, or legacy group aliases) into a canonical ordered list; empty means all. */
+export function parseStyleParam(value) {
+  if (!value || value === 'all') return []
+  const picked = new Set()
+  for (const raw of String(value).split(',')) {
+    const term = raw.trim()
+    if (!term) continue
+    if (FINE_STYLE_SET.has(term)) picked.add(term)
+    else if (STYLE_ALIASES[term]) for (const s of STYLE_ALIASES[term]) picked.add(s)
+  }
+  const ordered = FINE_STYLES.filter(s => picked.has(s))
+  return ordered.length === FINE_STYLES.length ? [] : ordered
+}
+/** Canonical comma-separated URL parameter for a list of fine styles, or '' for all. */
+export function formatStyleParam(list) {
+  const picked = new Set(list.filter(s => FINE_STYLE_SET.has(s)))
+  const ordered = FINE_STYLES.filter(s => picked.has(s))
+  return !ordered.length || ordered.length === FINE_STYLES.length ? '' : ordered.join(',')
+}
+/** Toggle one fine style in a multi-select `style` parameter; selecting every available style resets to '' (all). */
+export function toggleStyleParam(current, style, available = FINE_STYLES) {
+  if (!FINE_STYLE_SET.has(style)) return styleParam(current)
+  const picked = new Set(parseStyleParam(current))
+  if (picked.has(style)) picked.delete(style)
+  else picked.add(style)
+  const avail = available.filter(s => FINE_STYLE_SET.has(s))
+  if (!picked.size || (avail.length > 1 && avail.every(s => picked.has(s)))) return ''
+  return formatStyleParam([...picked])
+}
+/** Normalized fine-style parameter an address may name (`ming,regular`), or '' for all of them. */
+export const styleParam = value => formatStyleParam(parseStyleParam(value))
