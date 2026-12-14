@@ -1,21 +1,25 @@
 <script>
   import { t, formatNumber } from '../lib/i18n.svelte.js'
-  import { STYLE_GROUPS, STYLES_IN } from '../lib/style.js'
-  // `counts` holds the crops of each style group, as the gallery's two lists report them together.
+  import { FINE_STYLES, parseStyleParam, toggleStyleParam } from '../lib/style.js'
+  // `counts` holds the crops of each fine style, as the gallery's two lists report them together.
   let { counts = null, value = '', onchange = () => {} } = $props()
-  const total = $derived(counts ? STYLE_GROUPS.reduce((sum, group) => sum + (counts[group] ?? 0), 0) : null)
-  const label = group => group === 'unassessed' ? t('style.kind.unassessed') : t(`styleFilter.${group}`)
-  const members = group => STYLES_IN[group].map(kind => t(`style.kind.${kind}`)).join(' · ')
+  const selected = $derived(new Set(parseStyleParam(value)))
+  const visible = $derived(
+    counts
+      ? FINE_STYLES.filter(style => (counts[style] ?? 0) > 0 || selected.has(style))
+      : FINE_STYLES
+  )
+  const total = $derived(counts ? FINE_STYLES.reduce((sum, style) => sum + (counts[style] ?? 0), 0) : null)
 </script>
 
 <nav class="style-filter" aria-label={t('styleFilter.label')}>
-  <button class:active={!value} aria-pressed={!value} onclick={() => onchange('')}>
+  <button class:active={!selected.size} aria-pressed={!selected.size} onclick={() => onchange('')}>
     <span>{t('styleFilter.all')}</span>{#if total != null}<small>{formatNumber(total)}</small>{/if}
   </button>
-  {#each STYLE_GROUPS as group (group)}
-    <button class:active={value === group} aria-pressed={value === group} data-style={group}
-            title={STYLES_IN[group].length > 1 ? members(group) : undefined} onclick={() => onchange(group)}>
-      <span>{label(group)}</span>{#if counts}<small>{formatNumber(counts[group] ?? 0)}</small>{/if}
+  {#each visible as style (style)}
+    <button class:active={selected.has(style)} aria-pressed={selected.has(style)} data-style={style}
+            onclick={() => onchange(toggleStyleParam(value, style, visible))}>
+      <span>{t(`style.kind.${style}`)}</span>{#if counts}<small>{formatNumber(counts[style] ?? 0)}</small>{/if}
     </button>
   {/each}
 </nav>
