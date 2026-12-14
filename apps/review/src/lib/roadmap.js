@@ -602,7 +602,7 @@ export const STAGES = [
       { edition: '雁塔聖教序（清光緒拓本）', holder: TNM, href: colbase('tnm/TB-354'), brief: '清光緒拓本（末二行「與乾坤而永大」下道光四年題刻已鑿去）；早本以清初拓為善。', status: 'planned' },
       { edition: '雁塔聖教序（書學院，1941）', holder: NDL, href: ndl(1184056), status: 'planned' }] },
     { title: '孟法師碑', by: '褚遂良', editions: [
-      { edition: '影印本（影印剪裱唐拓本）', holder: NDL, href: commons('NDL924688 孟法師碑.pdf'), credit: 'Syzygy', sources: ['#2294 (Syzygy, 2026-12-15)'], status: 'planned' }] },
+      { edition: '影印本（影印剪裱唐拓本）', holder: NDL, href: commons('NDL924688 孟法師碑.pdf'), aliases: [ndl(924688)], credit: 'Syzygy', sources: ['#2294 (Syzygy, 2026-12-15)'], status: 'planned' }] },
     { title: '集王聖教序', by: '王羲之集字、懷仁', editions: [
       { edition: '宋拓聖教序 冊', holder: NPM, href: commons('NPM-故帖000013 宋拓聖教序 冊.pdf'), status: 'planned' },
       { edition: '集王聖教序', holder: TNM, href: colbase('tnm/TB-1633'), status: 'planned' }] },
