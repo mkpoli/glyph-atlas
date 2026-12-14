@@ -2,6 +2,19 @@ import { describe, expect, test } from 'bun:test'
 import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('links the 1631 說文長箋 edition to the Naikaku Bunko copy (#2308)', () => {
+    const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '說文長箋')
+    const editions = work.editions.filter(edition => edition.edition === '明崇禎四年（1631）趙均小宛堂重刻本')
+    expect(editions).toHaveLength(1)
+    expect(editions[0]).toMatchObject({
+      holder: '国立公文書館（内閣文庫）',
+      href: 'https://www.digital.archives.go.jp/file/1070655',
+      credit: 'Syzygy',
+      sources: ['#1831 (Syzygy)', '#2308 (玄晖allen, 2026-12-15)'],
+      status: 'planned',
+    })
+  })
+
   test('小學 candidates from #2201 retain credit with editions undecided', () => {
     const dicts = STAGES.find(s => s.key === 'dictionaries').works
     for (const title of ['字彙數求聲', '諧聲品字箋']) {
