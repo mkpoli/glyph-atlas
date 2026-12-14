@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { boxInside, boxOverlaps, displayedBox, nextFrameState, pendingSourceBox, redrawable, sameBox } from '../src/lib/cropBox.js'
+import { boxInside, boxOverlaps, displayedBox, frameTargetBox, nextFrameState, pendingSourceBox, redrawable, sameBox } from '../src/lib/cropBox.js'
 import { cropPixels } from '../src/lib/identity.js'
 
 const box = { x: 10, y: 20, w: 30, h: 40 }
@@ -93,5 +93,16 @@ describe('crop framing after moving a box', () => {
     expect(boxOverlaps({ x: 250, y: 250, w: 40, h: 40 }, ctx)).toBe(false)
     expect(boxInside(null, ctx)).toBe(false)
     expect(boxOverlaps(cut, null)).toBe(false)
+  })
+
+  it('falls back to the covered crop when a disjoint pending box has no full-page image', () => {
+    const ctx = { x: 0, y: 0, w: 200, h: 200 }
+    const disjoint = { x: 250, y: 50, w: 20, h: 20 }
+    const partial = { x: 180, y: 50, w: 40, h: 20 }
+    expect(frameTargetBox({ crop: disjoint, fallback: cut, contextBox: ctx, contextual: true, fullPageAvailable: true })).toEqual(disjoint)
+    expect(frameTargetBox({ crop: disjoint, fallback: cut, contextBox: ctx, contextual: true, fullPageAvailable: false })).toEqual(cut)
+    expect(frameTargetBox({ crop: partial, fallback: cut, contextBox: ctx, contextual: true, fullPageAvailable: false })).toEqual(partial)
+    expect(frameTargetBox({ crop: disjoint, fallback: cut, contextBox: ctx, contextual: false, fullPageAvailable: false })).toEqual(disjoint)
+    expect(frameTargetBox({ crop: null, fallback: cut, contextBox: ctx, contextual: true, fullPageAvailable: false })).toEqual(cut)
   })
 })

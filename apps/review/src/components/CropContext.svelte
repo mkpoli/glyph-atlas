@@ -6,7 +6,7 @@
   import { t } from '../lib/i18n.svelte.js'
   import { lineRubies } from '../lib/cropReadings.js'
   import ReadingRuby from './ReadingRuby.svelte'
-  import { boxInside, boxOverlaps, displayedBox, nextFrameState, toSource } from '../lib/cropBox.js'
+  import { boxInside, displayedBox, frameTargetBox, nextFrameState, toSource } from '../lib/cropBox.js'
   import { cropCut, isPaddedCrop } from '../lib/cropPaint.js'
   // `cropBox` is a box drawn over the crop (a redraw), in source pixels; while `editing` is active
   // the view stays pinned so dragging moves the outline and never the page, then frames on the
@@ -90,10 +90,16 @@
   // when opening a crop with a saved redraw, frame on the updated box (unless no imagery covers it).
   let pinnedFrame = $state(null)
   let settledFrame = untrack(() => crop)
-  const frameTarget = $derived(crop && (!contextual || canLoadFullPage || boxOverlaps(crop, data.context_box)) ? crop : data?.crop_box ?? crop)
+  const frameTarget = $derived(frameTargetBox({
+    crop,
+    fallback: data?.crop_box ?? null,
+    contextBox: data?.context_box ?? null,
+    contextual,
+    fullPageAvailable: canLoadFullPage && !fullFailed,
+  }))
   const frame = $derived(editing ? (pinnedFrame ?? frameTarget) : frameTarget)
   const outsideContext = $derived(Boolean(contextual && frame && !boxInside(frame, data.context_box)))
-  const fullPage = $derived(canLoadFullPage && (expandPage || outsideContext || contextFailed))
+  const fullPage = $derived(canLoadFullPage && (fullReady || expandPage || outsideContext || contextFailed))
   const ready = $derived(contextual && (fullReady || (contextReady && (!outsideContext || !fullPage || fullFailed))))
   $effect(() => {
     const isEditing = editing

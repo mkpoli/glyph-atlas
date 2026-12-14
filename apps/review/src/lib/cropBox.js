@@ -77,6 +77,17 @@ export function boxOverlaps(a, b) {
 }
 
 /**
+ * Target box to frame in the crop viewport: prefer `crop`, except when the viewport has only a
+ * context snippet (full page unavailable or failed) and `crop` does not overlap it, in which case
+ * fall back to `fallback` (the published cut box covered by the cached context).
+ */
+export function frameTargetBox({ crop, fallback = null, contextBox = null, contextual = false, fullPageAvailable = false }) {
+  if (!crop) return fallback
+  if (!contextual || fullPageAvailable || boxOverlaps(crop, contextBox)) return crop
+  return fallback ?? crop
+}
+
+/**
  * Next framing state for the crop viewport: while editing, keep `pinned` fixed so dragging moves
  * only the box outline; once editing ends (or when a non-editing box changes), frame on `crop`
  * and recenter whenever the framed box moved.
