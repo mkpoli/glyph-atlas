@@ -2,6 +2,26 @@ import { describe, expect, test } from 'bun:test'
 import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('新修累音引證群籍玉篇 keeps the uploaded archive planned alongside the published edition (#2273)', () => {
+    const works = STAGES.find(stage => stage.key === 'dictionaries').works
+      .filter(work => work.title === '新修累音引證群籍玉篇')
+    expect(works).toHaveLength(1)
+    expect(works[0].credit).toBe('千千结')
+    expect(works[0].editions.find(edition => edition.source === 'yupian-jin')?.status).toBe('published')
+    const uploaded = works[0].editions.find(edition => edition.credit === '玄晖allen')
+    expect(uploaded).toMatchObject({
+      edition: '新修累音引证群籍玉篇 三十卷 金 11540.zip',
+      holder: '',
+      status: 'planned',
+      sources: [
+        '#2273 (玄晖allen, 2026-12-14)',
+        'Reference ID: e3821c39-27c9-41e1-aa6f-9facd21f27a8-新修累音引证群籍玉篇 三十卷 金 11540.zip',
+      ],
+    })
+    expect(uploaded.href).toBeUndefined()
+    expect(uploaded.source).toBeUndefined()
+  })
+
   test('Zihui Bu credits the linked Peking University copy and retains published counts', () => {
     const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '字彙補')
     const edition = work.editions.find(edition => edition.href === 'https://archive.org/details/02076801.cn')

@@ -96,7 +96,8 @@ export const STAGES = [
       { edition: '明萬曆己丑（1589）重刊本（芝山開元寺）', holder: NDL, href: ndl(2552924), status: 'planned' },
       { edition: '明萬曆十七年（1589）刊本（近衛文庫）', holder: '京都大学附属図書館', href: 'https://rmda.kulib.kyoto-u.ac.jp/item/rb00008716', status: 'planned' }] },
     { title: '新修累音引證群籍玉篇', by: '邢準', volumes: '30卷', desc: '金代改編本《玉篇》，增補引證群籍與累音注音。', credit: '千千结', editions: [
-      { edition: '金刻本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY000526 新修絫音引證群籍玉篇 十二冊 金邢準撰 金刻本.pdf'), source: 'yupian-jin', status: 'published' }] },
+      { edition: '金刻本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY000526 新修絫音引證群籍玉篇 十二冊 金邢準撰 金刻本.pdf'), source: 'yupian-jin', status: 'published' },
+      { edition: '新修累音引证群籍玉篇 三十卷 金 11540.zip', holder: '', credit: '玄晖allen', sources: ['#2273 (玄晖allen, 2026-12-14)', 'Reference ID: e3821c39-27c9-41e1-aa6f-9facd21f27a8-新修累音引证群籍玉篇 三十卷 金 11540.zip'], status: 'planned' }] },
     { title: '原本玉篇殘卷', by: '顧野王', volumes: '原30卷（殘存數卷）', desc: '南朝梁大同九年（543）顧野王原撰字書殘卷，今僅存日本古寫本數卷，保存大量六朝古訓與楷書字形。', credit: 'Syzygy', editions: [] },
     { title: '大廣益會玉篇', by: '顧野王撰、孫強增字、陳彭年等重修', volumes: '30卷', desc: '北宋大中祥符六年（1013）官修重訂本《玉篇》，分542部，為宋元明清最通行之部首字書。', credit: '千千结', editions: [
       { edition: '宋刊本（元版補刻，三冊，慶應斯道文庫影印）', holder: '宮内庁書陵部', href: 'https://db2.sido.keio.ac.jp/kanseki/bib_detail?bibid=043739', source: 'yupian-shoryobu', credit: '玄晖allen', brief: '南宋寧宗時期浙刊本（元代補版），現存最早宋版系統之一。', status: 'published' },
