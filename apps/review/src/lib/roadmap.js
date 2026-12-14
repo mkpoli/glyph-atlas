@@ -52,6 +52,12 @@ export const STAGES = [
       { edition: '高山寺本（崇文叢書、1926–1927）', holder: NDL, book: '篆隷萬象名義', source: 'hdic-ktb', brief: '永久二年（1114）書写の高山寺蔵孤本（国宝）の影印。', status: 'published' }] },
     { title: '新撰字鏡', by: '昌住', lang: 'ja', volumes: '12巻', desc: '平安時代前期（寛平・昌泰年間）成立の部首別漢和辞書。万葉仮名による和訓と国字を多く収める。', credit: 'mkpoli', editions: [
       { edition: '天治本（六合館、1916）', holder: NDL, book: '新撰字鏡', source: 'hdic-tsj', brief: '天治元年（1124）写本の複製。完本に近い十二巻本系統。', status: 'published' }] },
+    { title: '下學集', by: '東麓破衲', lang: 'ja', volumes: '2巻', sources: ['#2245 (玄晖allen, 2026-12-13)'], credit: '玄晖allen', editions: [
+      { edition: '元和三年（1617）刊本（2巻，請求記号 837-80）', holder: NDL, href: ndl(2538644), credit: '玄晖allen', sources: ['#2245 (玄晖allen, 2026-12-13)'], status: 'planned' },
+      { edition: '室町末期写本（2巻，亀田文庫旧蔵，WA16-121）', holder: NDL, href: ndl(2532290), credit: '玄晖allen', sources: ['#2245 (玄晖allen, 2026-12-13)'], status: 'planned' },
+      { edition: '写本（2巻，榊原家旧蔵，請求記号 に-19）', holder: NDL, href: ndl(2533068), credit: '玄晖allen', sources: ['#2245 (玄晖allen, 2026-12-13)'], status: 'planned' },
+      { edition: '春林本（写本，2巻，榊原家旧蔵，請求記号 は-40）', holder: NDL, href: ndl(2533037), credit: '玄晖allen', sources: ['#2245 (玄晖allen, 2026-12-13)'], status: 'planned' },
+      { edition: '天文十年写本影写本（2巻，亀田文庫旧蔵・三井寺日光院蔵本影写，請求記号 813.1-Ka155-(s)）', holder: NDL, href: ndl(13706497), credit: '玄晖allen', sources: ['#2245 (玄晖allen, 2026-12-13)'], status: 'planned' }] },
     { title: '古本節用集（伊勢本）', lang: 'ja', desc: '室町中期成立のいろは引国語辞書群のうち、イ部巻頭語に「伊勢」を置く伊勢本系諸本。', credit: 'mkpoli', editions: [
       { edition: '文明本（室町中期写本，〔雑字類書〕，WA16-21）', holder: NDL, href: ndl(1286982), credit: '玄晖allen', sources: ['#2275 (玄晖allen)'], status: 'planned' },
       { edition: '饅頭屋本（室町末期・林宗二刊，WA6-71）', holder: NDL, href: ndl(2532120), brief: '伊勢本系古版本の代表。奈良の饅頭屋林宗二刊と伝える。', status: 'planned' },
@@ -225,6 +231,7 @@ export const STAGES = [
     { title: '全補切義玉篇廣韻', by: '題梁 顧野王', volumes: '30卷（首1卷）', sources: ['#2004 (千千结)', '#2185 (千千结, 玄晖allen)'], credit: '千千结', editions: [
       { edition: '明刊本（國圖ID 312002104666）', holder: NLC, credit: '千千结', sources: ['#2004 (千千结)'], status: 'planned' }] },
     { title: '直音篇', by: '章黼', volumes: '7卷', desc: '明正統間章黼撰部首直音字書，與《併音連聲韻學集成》相表裏。', credit: '千千结', editions: [
+      { edition: '題韻直音篇 明成化間刻本（自序署天順四年）', holder: 'Library of Congress', href: 'https://www.loc.gov/item/2012402113/', iiif: 'https://www.loc.gov/item/2012402113/manifest.json', credit: '玄晖allen', brief: '依《說文》部次，共474部，末附雜字；音用直音，間用反切；卷內有「亦政堂藏書」印記。', sources: ['#2232 (千千结, 玄晖allen, 2026-12-12)', 'Reference ID: 1783908c-4514-4d5c-81d4-db6459ec9722-题韵直音篇 明天顺4年.zip'], status: 'planned' },
       { edition: '明成化十七年（1481）刻，嘉靖二十四年、萬曆九年遞修本', holder: HYL, href: harvard(2530911), status: 'planned' },
       { edition: '明萬曆六年（1578）資政左室刊本', holder: NAJ, href: naj(1071459), credit: '玄晖allen', status: 'planned' }] },
     { title: '併音連聲韻學集成', by: '章黼', volumes: '13卷', desc: '明成化間刊行之韻書，分76韻，與《直音篇》合行。', credit: '千千结', editions: [
@@ -420,6 +427,8 @@ export const STAGES = [
     { title: '蒙古字韻', volumes: '2卷', desc: '元代朱宗文校訂的八思巴字對音韻書，分15韻部；大英圖書館藏清抄本為唯一存世底本，壺井義正（1956，續修四庫覆印）、羅常培・蔡美彪及韓國學中央研究院諸影印本皆源出此本。', sources: ['#1825 (Syzygy)'], credit: 'mkpoli', editions: [] },
     { title: '字彙補', by: '吳任臣', volumes: '12集', desc: '清康熙五年（1666）吳任臣撰，補收《字彙》未載之僻字、俗字與古文萬餘字。', editions: [
       { edition: '清康熙五年（1666）刊本（十二冊）', holder: PKU, href: archive('02076801.cn'), source: 'zihuibu-hyl', status: 'published' }] },
+    { title: '字彙數求聲', sources: ['#2201 (千千结, 2026-12-11)'], credit: '千千结', editions: [] },
+    { title: '諧聲品字箋', sources: ['#2201 (千千结, 2026-12-11)'], credit: '千千结', editions: [] },
     { title: '康熙字典', by: '張玉書等', volumes: '42卷（12集）', desc: '清康熙五十五年（1716）內府勅修，沿用214部首，收字47,035，為清代官定字形標準。', editions: [
       { edition: '清坊刻本（五雲堂，題道光七年重刊，三十二冊）', holder: WUL, href: commons('WUL-ho04_02491_康熙字典_01.pdf'), source: 'kangxi-zidian-wul', status: 'published' },
       { edition: '清康熙五十五年（1716）內府刻本（A02130，故宮同版，巳集上缺第百十三葉）', holder: NLC, credit: 'Syzygy', brief: '康熙殿版初刻本，與故宮藏本同版。', status: 'planned' },
@@ -668,6 +677,8 @@ export const STAGES = [
       { edition: '十卷本（版次待核）', holder: '', credit: '宇宙微光', sources: ['#2090 (宇宙微光, 千千结)'], status: 'planned' }] },
   ] },
   { key: 'miscellanies', works: [
+    { title: '御定駢字類編', volumes: '240卷', desc: '子部類書類。', credit: '千千结', sources: ['#2234 (千千结)'], editions: [
+      { edition: '四庫全書本', holder: '', totalVolumes: 240, status: 'planned' }] },
     { title: '雅余', volumes: '8卷', desc: '明萬曆間滋蘭館刊行之雜記文集，保留明代書坊刻工字體特徵。', credit: '宇宙微光', editions: [
       { edition: '明萬曆二十五年（1597）滋蘭館刊本（八卷）', holder: NAJ, href: naj(1078963), source: 'yayu-zilanguan', status: 'published' }] },
     { title: '龍筋鳳髓判', by: '張鷟', volumes: '4卷', desc: '唐張鷟撰駢文判詞集，弘治蘇州刻本為嘉靖蘇式刻本之先聲。', sources: ['#2033 (Syzygy)'], credit: 'Syzygy', editions: [
@@ -704,7 +715,7 @@ export const STAGES = [
       { edition: '明毛氏汲古閣刻《十七史》本', holder: '', credit: 'Syzygy', sources: ['#1882 (Syzygy)'], status: 'planned' },
       { edition: '清乾隆四年（1739）武英殿刻《二十四史》本（殿本）', holder: 'Harvard Library', href: 'https://iiif.lib.harvard.edu/manifests/view/drs:24091909', credit: 'Syzygy', brief: '據北監本校刻，並附考證。', sources: ['#1882 (Syzygy)', '#2248 (Syzygy)'], status: 'planned' },
       { edition: '清同治間金陵書局活字本', holder: '', credit: 'Syzygy', brief: '清末官辦書局本，據南監馮夢禎本排印。', sources: ['#1882 (Syzygy)'], status: 'planned' },
-      { edition: '清五省官書局合刻《二十四史》本（江南書局刻）', holder: '', credit: 'Syzygy', brief: '清末官辦書局本，底本為汲古閣本。', sources: ['#1882 (Syzygy)'], status: 'planned' }] },
+      { edition: '清五省官書局合刻《二十四史》本（江南書局刻）', holder: '首爾大學奎章閣', href: 'https://kyudb.snu.ac.kr/book/view.do?book_cd=GG43710_00', links: [{ label: '首爾大學奎章閣', href: 'https://kyudb.snu.ac.kr/book/view.do?book_cd=GG43710_00' }, { label: 'HathiTrust', href: 'https://catalog.hathitrust.org/Record/100057428' }], credit: 'Syzygy', brief: '清末官辦書局本，底本為汲古閣本。', sources: ['#1882 (Syzygy)', '#2249 (Syzygy, 2026-12-13)'], status: 'planned' }] },
     { title: '通典', by: '杜佑', volumes: '200卷', desc: '唐杜佑撰，貞元十七年（801）成書，分食貨、選舉、職官、禮、樂、兵、刑、州郡、邊防九門，為典章制度通史之祖（《四庫總目》史部政書類）。', editions: [
       { edition: '北宋刻本', holder: '', credit: 'Syzygy', sources: ['#1885 (Syzygy)'], status: 'planned' }] },
     { title: '御製大誥', by: '明太祖敕撰', volumes: '續編・三編各1卷', desc: '明洪武間明太祖頒行之律令訓誡，洪武內府刊本為明代京式本早期代表。', sources: ['#2034 (Syzygy)'], credit: 'Syzygy', editions: [

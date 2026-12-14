@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { ALIASES, CODES, KEYS, isComponent, isLetter, namingOperator, OPERATORS, clear, leaves, neighbor, nextEmpty, parse, partAt, paths, rangeToken, reorderSiblings, siblings, swapOp, swapParts, swappable, tokenize, unalias, unwrap, wrap, write } from '../src/lib/ids.js'
+import { ALIASES, CODES, KEYS, isComponent, isDescription, isLetter, isSequence, namingOperator, OPERATORS, clear, leaves, neighbor, nextEmpty, parse, partAt, paths, rangeToken, reorderSiblings, siblings, swapOp, swapParts, swappable, tokenize, unalias, unwrap, wrap, write } from '../src/lib/ids.js'
 
 const tree = text => parse(text, { open: true }).tree
 
@@ -29,6 +29,14 @@ describe('a draft read as the editor reads it', () => {
     expect(parse('⿰亻').problem).toBe('missing')
     expect(parse('木').problem).toBe('character')
     expect(parse('⿰？木').tree).toEqual({ op: '⿰', parts: ['？', '木'] })
+  })
+  it('returns false from isSequence and isDescription for non-string values such as structure-claim objects', () => {
+    for (const value of [null, undefined, 0, {}, { structure: null, state: 'unresolved', label: null, target: { state: 'unresolved' } }]) {
+      expect(isSequence(value)).toBe(false)
+      expect(isDescription(value)).toBe(false)
+    }
+    expect(isSequence('⿰亻木')).toBe(true)
+    expect(isDescription('⿰亻木')).toBe(true)
   })
   it('keeps ？, the part no character names, apart from an empty slot', () => {
     expect(tree('⿰？木')).toEqual({ op: '⿰', parts: ['？', '木'] })
