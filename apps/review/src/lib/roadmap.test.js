@@ -2,6 +2,95 @@ import { describe, expect, test } from 'bun:test'
 import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('小學 candidates from #2201 retain credit with editions undecided', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    for (const title of ['字彙數求聲', '諧聲品字箋']) {
+      const matches = STAGES.flatMap(s => s.works).filter(w => w.title === title)
+      expect(matches).toHaveLength(1)
+      expect(dicts).toContain(matches[0])
+      expect(matches[0]).toEqual({
+        title,
+        sources: ['#2201 (千千结, 2026-12-11)'],
+        credit: '千千结',
+        editions: [],
+      })
+    }
+  })
+
+  test('lists the NDL Genna edition once with all eight IIIF manifests and deduplicates live volume submissions (#2233)', () => {
+    const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '龍龕手鏡')
+    const editions = work.editions.filter(edition => edition.edition.includes('WA7-110'))
+    expect(editions).toHaveLength(1)
+    expect(editions[0]).toMatchObject({
+      holder: '国立国会図書館',
+      href: 'https://dl.ndl.go.jp/pid/2605561',
+      iiif: 'https://dl.ndl.go.jp/api/iiif/2544303/manifest.json',
+      credit: '玄晖allen',
+      sources: ['#2233'],
+      status: 'planned',
+    })
+    expect(editions[0].edition).toContain('八冊')
+    expect(editions[0].edition).toContain('27.8×20.1cm')
+    expect(editions[0].links).toEqual(Array.from({ length: 8 }, (_, i) => ({
+      label: `冊${i + 1}`,
+      href: `https://dl.ndl.go.jp/pid/${2544303 + i}`,
+    })))
+    expect(editions[0].aliases).toEqual([
+      'https://dl.ndl.go.jp/api/iiif/2544304/manifest.json',
+      'https://dl.ndl.go.jp/api/iiif/2544305/manifest.json',
+      'https://dl.ndl.go.jp/api/iiif/2544306/manifest.json',
+      'https://dl.ndl.go.jp/api/iiif/2544307/manifest.json',
+      'https://dl.ndl.go.jp/api/iiif/2544308/manifest.json',
+      'https://dl.ndl.go.jp/api/iiif/2544309/manifest.json',
+      'https://dl.ndl.go.jp/api/iiif/2544310/manifest.json',
+    ])
+    expect(work.editions.some(edition => edition.source === 'longkan-goryeo')).toBe(true)
+
+    const merged = mergeSubmissions(STAGES, [
+      {
+        id: '04c67341-ada7-4b9b-9a33-da51c9333ae3',
+        manifest_url: 'https://dl.ndl.go.jp/api/iiif/2544310/manifest.json',
+        canonical_url: 'https://dl.ndl.go.jp/api/iiif/2544310/manifest.json',
+        source_url: 'https://dl.ndl.go.jp/pid/2544310',
+        title: '龍龕手鏡',
+        edition: '増廣龍龕手鑑八卷（元和年間古活字印本，八冊，WA7-110）',
+        holder: '国立国会図書館',
+        stage: 'dictionaries',
+        status: 'planned',
+        created_at: '2026-12-12T13:19:54.463Z',
+        credit: { user: null, name: '玄晖allen', image: null, anonymous: false },
+      },
+      {
+        id: 'c88233ee-7f3a-4888-a7fe-b7942bd7055d',
+        manifest_url: 'https://dl.ndl.go.jp/api/iiif/2544303/manifest.json',
+        canonical_url: 'https://dl.ndl.go.jp/api/iiif/2544303/manifest.json',
+        source_url: 'https://dl.ndl.go.jp/pid/2544303',
+        title: '龍龕手鏡',
+        edition: '増廣龍龕手鑑八卷（元和年間古活字印本，八冊，27.8×20.1cm，WA7-110）',
+        holder: '国立国会図書館',
+        stage: 'dictionaries',
+        status: 'planned',
+        created_at: '2026-12-12T12:09:56.838Z',
+        credit: { user: null, name: '玄晖allen', image: null, anonymous: false },
+      },
+      {
+        id: 'mid-vol-test',
+        manifest_url: 'https://dl.ndl.go.jp/api/iiif/2544307/manifest.json',
+        canonical_url: 'https://dl.ndl.go.jp/api/iiif/2544307/manifest.json',
+        source_url: 'https://dl.ndl.go.jp/pid/2544307',
+        title: '龍龕手鏡',
+        edition: '増廣龍龕手鑑 8卷. [5]',
+        holder: '国立国会図書館',
+        stage: 'dictionaries',
+        status: 'planned',
+        created_at: '2026-12-13T00:00:00.000Z',
+        credit: { user: null, name: '玄晖allen', image: null, anonymous: false },
+      },
+    ])
+    const mergedLongkan = merged.flatMap(stage => stage.works).find(w => w.title === '龍龕手鏡')
+    expect(mergedLongkan.editions.filter(e => e.edition.includes('WA7-110') || e.href?.includes('254430') || e.href?.includes('2605561'))).toHaveLength(1)
+  })
+
   test('Zihui Bu credits the linked Peking University copy and retains published counts', () => {
     const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '字彙補')
     const edition = work.editions.find(edition => edition.href === 'https://archive.org/details/02076801.cn')
@@ -173,6 +262,7 @@ describe('roadmap stats', () => {
       '合併字學篇韻便覽',
       '音韻正訛',
       '書學正韻',
+      '大明同文集舉要',
       '同文備考',
       '古文奇字',
       '俗書刊誤',
@@ -215,6 +305,8 @@ describe('roadmap stats', () => {
       '六書精蘊',
       '六書通',
       '六書賦音義',
+      '字彙數求聲',
+      '諧聲品字箋',
     ])
 
     const yupian = dictionaries.find(w => w.title === '大廣益會玉篇')
@@ -264,6 +356,23 @@ describe('roadmap stats', () => {
     const bapu = miscellanies.find(w => w.title === '八譜')
     expect(bapu.credit).toBe('MethylOrange')
     expect(bapu.editions[0].holder).toBe('静嘉堂文庫')
+  })
+
+  test('Wuyin Jiyun includes the planned Kyoto Zhengde combined volume', () => {
+    const dictionaries = STAGES.find(s => s.key === 'dictionaries').works
+    const wuyin = dictionaries.find(w => w.title === '改併五音集韻')
+    const editions = wuyin.editions.filter(e => e.edition.includes('正德'))
+    expect(editions).toHaveLength(1)
+    const edition = editions[0]
+    const pianhai = dictionaries.find(w => w.title === '改併五音類聚四聲篇海')
+    const companion = pianhai.editions.find(e => e.holder === '京都大学人文科学研究所')
+    expect(edition.edition).toBe('明正德十年（1515）刊本（篇韻合訂）')
+    expect(edition.holder).toBe(companion.holder)
+    expect(edition.href).toBe(companion.href)
+    expect(edition.status).toBe('planned')
+    expect(edition.credit).toBe('Syzygy')
+    expect(edition.sources).toContain('#2244 (Syzygy, 玄晖allen, 2026-12-13)')
+    expect(edition.source).toBeUndefined()
   })
 
   test('roadmapItemKey generates unique bounded keys for every non-published row and sortWorksByVotes orders stably', () => {
@@ -414,6 +523,12 @@ describe('roadmap stats', () => {
     const shiming = dicts.find(w => w.title === '釋名')
     expect(shiming.editions[0].sources).toEqual(['#1838 (Syzygy)'])
 
+    const juyao = dicts.filter(w => w.title === '大明同文集舉要')
+    expect(juyao).toHaveLength(1)
+    expect(juyao[0].editions).toEqual([])
+    expect(juyao[0].credit).toBe('千千结')
+    expect(juyao[0].sources).toEqual(['#2214 (千千结, 2026-12-12)'])
+
     const tongwen = dicts.find(w => w.title === '同文備考')
     expect(tongwen.editions[0].edition).toContain('明嘉靖刻本')
     expect(tongwen.editions[0].brief ?? '').not.toContain('同文集舉要')
@@ -444,6 +559,34 @@ describe('roadmap stats', () => {
     for (const label of ['南監本', '北監本', '汲古閣刻《十七史》本', '武英殿', '金陵書局', '五省官書局'])
       expect(editions.some(e => e.includes(label))).toBe(true)
     expect(sanguozhi.editions.every(e => e.status === 'planned' && e.sources[0] === '#1882 (Syzygy)')).toBe(true)
+  })
+
+  test('the 三國志 Wuyingdian edition links the Harvard scan (#2248)', () => {
+    const work = STAGES.find(s => s.key === 'histories').works.find(w => w.title === '三國志')
+    const editions = work.editions.filter(e => e.edition.includes('武英殿'))
+    expect(editions).toHaveLength(1)
+    expect(editions[0]).toMatchObject({
+      holder: 'Harvard Library',
+      href: 'https://iiif.lib.harvard.edu/manifests/view/drs:24091909',
+      credit: 'Syzygy',
+      sources: ['#1882 (Syzygy)', '#2248 (Syzygy)'],
+      status: 'planned',
+    })
+  })
+
+  test('Jiangnan Shuju Sanguozhi links both holdings without changing its edition or status (#2249)', () => {
+    const work = STAGES.find(stage => stage.key === 'histories').works.find(work => work.title === '三國志')
+    const edition = work.editions.find(edition => edition.edition === '清五省官書局合刻《二十四史》本（江南書局刻）')
+    expect(edition.links).toEqual([
+      { label: '首爾大學奎章閣', href: 'https://kyudb.snu.ac.kr/book/view.do?book_cd=GG43710_00' },
+      { label: 'HathiTrust', href: 'https://catalog.hathitrust.org/Record/100057428' },
+    ])
+    expect(edition.href).toBe(edition.links[0].href)
+    expect(edition.holder).toBe('首爾大學奎章閣')
+    expect(edition.status).toBe('planned')
+    expect(edition.credit).toBe('Syzygy')
+    expect(edition.sources).toContain('#2249 (Syzygy, 2026-12-13)')
+    expect(work.volumes).toBe('65卷')
   })
 
   test('2026-12-09 evening roadmap batch (#1877, #1879, #1880, #1885, #1887, #1892) is present', () => {
@@ -546,6 +689,19 @@ describe('roadmap stats', () => {
     expect(filterStagesByQuery(STAGES, '不存在的書名xyz')).toHaveLength(0)
   })
 
+  test('御定駢字類編 records the requested Siku edition pending a scan (#2234)', () => {
+    const matches = STAGES.flatMap(stage => stage.works).filter(work => work.title === '御定駢字類編')
+    expect(matches).toHaveLength(1)
+    const work = matches[0]
+    expect(STAGES.find(stage => stage.key === 'miscellanies').works).toContain(work)
+    expect(work.volumes).toBe('240卷')
+    expect(work.credit).toBe('千千结')
+    expect(work.sources).toContain('#2234 (千千结)')
+    expect(work.editions).toEqual([
+      { edition: '四庫全書本', holder: '', totalVolumes: 240, status: 'planned' },
+    ])
+  })
+
   test('增續大廣益會玉篇大全 and 日本大玉篇 list verified Edo/Meiji Japanese Yupian editions', () => {
     const dicts = STAGES.find(s => s.key === 'dictionaries').works
     const taizen = dicts.find(w => w.title === '增續大廣益會玉篇大全')
@@ -616,6 +772,23 @@ describe('roadmap stats', () => {
     const allEditions = [...ise.editions, ...indo.editions, ...inui.editions]
     for (const pid of ['1286982', '2532120', '1185934', '2540645', '2532232', '3439535', '1112421']) {
       expect(allEditions.some(e => e.href === `https://dl.ndl.go.jp/pid/${pid}`)).toBe(true)
+    }
+  })
+
+  test('下學集 lists five verified NDL editions (#2245)', () => {
+    const stages = filterStagesByQuery(STAGES, '下學集')
+    expect(stages).toHaveLength(1)
+    expect(stages[0].key).toBe('dictionaries')
+    expect(stages[0].works).toHaveLength(1)
+    const work = stages[0].works[0]
+    expect(work.by).toBe('東麓破衲')
+    expect(work.lang).toBe('ja')
+    expect(work.volumes).toBe('2巻')
+    expect(work.credit).toBe('玄晖allen')
+    expect(work.sources).toContain('#2245 (玄晖allen, 2026-12-13)')
+    expect(work.editions).toHaveLength(5)
+    for (const pid of ['2538644', '2532290', '2533068', '2533037', '13706497']) {
+      expect(work.editions.some(e => e.href === `https://dl.ndl.go.jp/pid/${pid}` && e.holder === '国立国会図書館' && e.status === 'planned')).toBe(true)
     }
   })
 
@@ -710,6 +883,24 @@ describe('roadmap stats', () => {
       expect(work?.editions).toHaveLength(1)
       expect(work?.editions[0].status).toBe('planned')
     }
+  })
+
+  test('直音篇 includes the Library of Congress 題韻直音篇 edition without creating a duplicate work (#2232)', () => {
+    const dictionaries = STAGES.find(s => s.key === 'dictionaries').works
+    expect(dictionaries.filter(w => w.title === '題韻直音篇')).toHaveLength(0)
+    const matches = filterStagesByQuery(STAGES, '題韻')
+    expect(matches).toHaveLength(1)
+    expect(matches[0].key).toBe('dictionaries')
+    expect(matches[0].works.map(w => w.title)).toEqual(['直音篇'])
+    const loc = matches[0].works[0].editions.find(e => e.href === 'https://www.loc.gov/item/2012402113/')
+    expect(loc).toMatchObject({
+      edition: '題韻直音篇 明成化間刻本（自序署天順四年）',
+      holder: 'Library of Congress',
+      iiif: 'https://www.loc.gov/item/2012402113/manifest.json',
+      credit: '玄晖allen',
+      status: 'planned',
+    })
+    expect(loc.sources).toContain('#2232 (千千结, 玄晖allen, 2026-12-12)')
   })
 
   test('俗書刊誤 and 六書本義 link NAJ 1071998 and 說文解字注 specifies the 1930 Commercial Press Wuhan University copy', () => {

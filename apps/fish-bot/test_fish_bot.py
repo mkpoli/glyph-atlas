@@ -5214,6 +5214,18 @@ def test_site_state_tool_queries_live_glyphatlas_and_companion_sites(tmp_path, m
             return {"total": 2, "books": [{"id": "lp:2", "title": "類篇 卷二", "page_count": 40, "box_count": 1200, "dating": {}}]}
         if "/layers/search" in url:
             return {"items": [{"code_point": "U+9B5A", "char": "魚", "script": "han", "age": "1.1", "occurrence_count": 2, "url": "/layers/characters/U+9B5A"}]}
+        if "/layers/summary" in url:
+            return {"built_at": "2026-12-04T00:00:00Z", "documents": 35424, "pages": 402271,
+                    "page_counts_are_approximate": True, "characters": 47070,
+                    "corpora": [{"corpus": "kanji", "documents": 100, "pages": 5000, "rows": 2000000}]}
+        if "/atlas/collection/status" in url:
+            return {"phase": "discovering", "total": 12951, "completed": 12839, "pending": 0, "failed": 112, "pages": 264594}
+        if "rare.glyphatlas.org/zh-Hant/__data.json" in url:
+            return {"type": "data", "nodes": [{"type": "data", "data": []}, {"type": "data", "data": [
+                {"counts": 1, "tags": 2, "groups": 3, "creators": 4, "records": 5},
+                {"all": 6, "x:unicode": 7, "f:encoded": 8, "f:variant": 9},
+                [], [], [], 6480, 6480, 5891, 589, 1329,
+            ]}]}
         raise AssertionError(f"unexpected url: {url}")
 
     def fake_probe(name, base):
@@ -5583,6 +5595,8 @@ def test_site_state_rare_public_search_and_glyphatlas_roadmap(tmp_path, monkeypa
     def fake_json(url, **_):
         if "rare.glyphatlas.org/api/records" in url:
             return [{"id": 5253, "ids": "⿰惠羽", "layout": None}]
+        if "rare.glyphatlas.org/zh-Hant/__data.json" in url:
+            return {"type": "data", "nodes": []}
         if "/atlas/collection/status" in url:
             return {"phase": "discovering", "total": 12951, "completed": 12839, "pending": 0, "pages": 264594,
                     "updated_at": "2026-12-05T00:00:00Z", "additions": [{"title": "類篇", "box_count": 57910}]}
@@ -8533,6 +8547,76 @@ def test_edition_needs_evidence_for_this_source_and_turn(tmp_path, monkeypatch):
     assert lookup.run("submit_roadmap_iiif", args)["ok"]
 
 
+@pytest.mark.parametrize(("pid", "edition"), [
+    ("2538644", "元和3年刊"),
+    ("2532290", "室町末期写本, 龜田文庫"),
+    ("2533068", "榊原家藏写本"),
+    ("2533037", "春林本"),
+    ("13706497", "天文10年写本影写"),
+])
+def test_edition_accepts_ndl_catalog_evidence_for_manifest(tmp_path, monkeypatch, pid, edition):
+    writes = []
+
+    def post(endpoint, path, token, payload):
+        if path.endswith("/preview"):
+            return 200, {"title": "下學集", "duplicate": None}
+        writes.append(payload)
+        return 201, {"item": payload}
+
+    monkeypatch.setattr(fish_bot, "_roadmap_post", post)
+    # Synthetic catalog text exercises source association, not historical attribution.
+    web = FakeWeb()
+    web.fetch = lambda url: {"title": "下學集", "content": edition, "rendered": True}
+    lookup = fish_bot.Lookup(web, None, fish_bot.Store(tmp_path / "test.db"), owner="example",
+                             roadmap_endpoint="https://example.org", roadmap_token="fake")
+    lookup.allow_roadmap_submit = True
+    catalog = f"https://dl.ndl.go.jp/pid/{pid}/1?viewMode=1#details"
+    manifest = f"https://dl.ndl.go.jp/api/iiif/{pid}/manifest.json"
+    args = {"url": manifest, "edition": edition}
+
+    for unrelated in [
+        f"https://dl.ndl.go.jp/pid/{pid}0",
+        f"https://dl.ndl.go.jp.example.org/pid/{pid}",
+        f"https://example.org/pid/{pid}",
+        f"https://dl.ndl.go.jp/pid/{pid}/unrelated",
+        f"https://dl.ndl.go.jp:8443/pid/{pid}",
+        f"https://user@dl.ndl.go.jp/pid/{pid}",
+    ]:
+        lookup.run("read_page", {"url": unrelated})
+    rejected = lookup.run("submit_roadmap_iiif", args)
+    assert "error" in rejected
+    assert not writes
+
+    lookup.run("read_page", {"url": catalog})
+    assert lookup.run("submit_roadmap_iiif", args)["ok"]
+    assert writes[-1]["edition"] == edition
+    assert writes[-1]["url"] == manifest
+
+    lookup.begin_roadmap_turn("Please add this book")
+    rejected = lookup.run("submit_roadmap_iiif", args)
+    assert "edition" in rejected["error"]
+    assert edition in rejected["error"]
+    assert manifest in rejected["error"]
+    assert "read_page" in rejected["error"]
+    assert len(writes) == 1
+
+    lookup.begin_roadmap_turn(f"{edition} {catalog}")
+    assert lookup.run("submit_roadmap_iiif", args)["ok"]
+    lookup.begin_roadmap_turn("Please add this book", f"{edition} {catalog}")
+    assert lookup.run("submit_roadmap_iiif", args)["ok"]
+
+    lookup.begin_roadmap_turn("Please add this book")
+    lookup.run("read_page", {"url": manifest})
+    assert lookup.run("submit_roadmap_iiif", {**args, "url": catalog})["ok"]
+
+    for text in (f"序署{edition}", f"不是{edition}"):
+        lookup.begin_roadmap_turn("Please add this book")
+        web.fetch = lambda url, text=text: {"title": "下學集", "content": text, "rendered": True}
+        lookup.run("read_page", {"url": catalog})
+        assert "error" in lookup.run("submit_roadmap_iiif", args)
+    assert len(writes) == 4
+
+
 def test_submit_roadmap_iiif_forwards_title_and_edition_for_existing_work(tmp_path, monkeypatch):
     calls: list[tuple[str, dict]] = []
 
@@ -9004,3 +9088,211 @@ def test_looks_garbled_pdf_text_and_read_pdf_tool_guidance(tmp_path):
     read_pdf_spec = next(s for s in lookup.specs() if s["name"] == "read_pdf")
     assert "non-headword" in read_pdf_spec["description"]
     assert "render_page" in read_pdf_spec["description"]
+
+
+def test_site_state_full_project_stats_across_glyphatlas_rare_library_and_companions(tmp_path, monkeypatch):
+    rare_data = {
+        "type": "data",
+        "nodes": [
+            {"type": "data", "data": []},
+            {
+                "type": "data",
+                "data": [
+                    {"counts": 1, "tags": 2, "groups": 3, "creators": 4, "records": 5},
+                    {
+                        "all": 6,
+                        "x:unicode": 7,
+                        "f:encoded": 8,
+                        "f:variant": 9,
+                        "f:homograph": 10,
+                        "f:unifiable": 11,
+                        "r:glyphwiki": 12,
+                        "r:zitools": 13,
+                        "n:image": 14,
+                        "n:source": 15,
+                        "y:1930": 16,
+                    },
+                    [17],
+                    [18],
+                    [19],
+                    6480,
+                    6480,
+                    5891,
+                    589,
+                    1329,
+                    51,
+                    60,
+                    1011,
+                    629,
+                    2403,
+                    5977,
+                    824,
+                    {"name": 20, "label": 21, "n": 22},
+                    {"id": 23},
+                    {"name": 24},
+                    "chemistry",
+                    "化學",
+                    499,
+                    9,
+                    "陸貫一",
+                ],
+            },
+        ],
+    }
+
+    def fake_json(url, *, timeout=fish_bot.LOOKUP_TIMEOUT):
+        if url.endswith("/health"):
+            return {"ok": True, "published_at": "2026-12-11T11:00:51+00:00"}
+        if "/atlas/groups/stats" in url:
+            return {"groups": [
+                {"group": "all", "total": 3948067, "reviewed": 28916, "checked": 26046,
+                 "need_fixing": 2870, "pending": 3901116, "withheld": 38891,
+                 "styles": {"formal": 2000000, "cursive": 1600253}},
+                {"group": "kanji", "total": 2760000, "reviewed": 20000, "pending": 2740000},
+            ]}
+        if "/atlas/books" in url:
+            return {"total": 2665, "books": []}
+        if "/layers/summary" in url:
+            return {"built_at": "2026-11-23T10:23:11Z", "documents": 35424, "pages": 402271,
+                    "page_counts_are_approximate": True, "characters": 47070,
+                    "corpora": [{"corpus": "kanji-a", "documents": 1000, "pages": 50000, "rows": 1500000},
+                                {"corpus": "kana-b", "documents": 500, "pages": 12000, "rows": 870000}]}
+        if "/atlas/collection/status" in url:
+            return {"phase": "discovering", "total": 12951, "completed": 12839, "pending": 0, "failed": 112, "pages": 264594}
+        if "/api/roadmap/submissions" in url:
+            return {"items": [{"title": "x"}]}
+        if "/api/ranking" in url:
+            return {"items": [{"place": 1, "name": "Alice", "total": 8683}]}
+        if "rare.glyphatlas.org/zh-Hant/__data.json" in url:
+            return rare_data
+        raise AssertionError(f"unexpected url: {url}")
+
+    class FakeLibrary:
+        def __init__(self):
+            self.calls = 0
+
+        def tools(self):
+            return []
+
+        def stats(self):
+            self.calls += 1
+            return {
+                "site": "library",
+                "name": "文獻學書庫 (Philology Library)",
+                "ok": True,
+                "private": True,
+                "total_items": 8243,
+                "total_capped": False,
+                "inbox_total": 18,
+                "wanted_total": 31,
+                "category_count": 64,
+                "by_facet": {"material": [{"id": "mat-paper", "name": "論文", "count": 5482}]},
+            }
+
+    monkeypatch.setattr(fish_bot, "_site_json", fake_json)
+    monkeypatch.setattr(fish_bot, "_site_probe", lambda name, base: {"site": name, "url": base, "status": 200, "ok": True})
+    monkeypatch.setattr(fish_bot, "_site_get", lambda url, **_: (200, {}, b""))
+
+    lib = FakeLibrary()
+    lookup = fish_bot.Lookup(FakeWeb(), FakeGitHub(), fish_bot.Store(tmp_path / "stats.sqlite3"),
+                             owner="mkpoli", library=lib)
+
+    ga = lookup.run("site_state", {"site": "glyphatlas", "kind": "status"})
+    assert ga["books_total"] == 2665
+    assert ga["layers"]["documents"] == 35424
+    assert ga["layers"]["pages"] == 402271
+    assert ga["layers"]["distinct_characters"] == 47070
+    assert ga["layers"]["corpora_count"] == 2
+    assert ga["layers"]["total_rows"] == 2370000
+    assert ga["groups"][0]["total"] == 3948067
+    assert ga["groups"][0]["styles"]["cursive"] == 1600253
+    assert "NOT pages" in ga["units_note"]
+    assert ga["collection"]["completed"] == 12839
+
+    rare = lookup.run("site_state", {"site": "rare"})
+    assert rare["stats"]["total_records"] == 6480
+    assert rare["stats"]["unencoded_records"] == 5891
+    assert rare["stats"]["encoded_records"] == 589
+    assert rare["stats"]["variants"] == 1329
+    assert rare["stats"]["registries"]["glyphwiki"] == 1011
+    assert rare["stats"]["top_tags"][0]["label"] == "化學"
+    assert rare["stats"]["decades"]["1930s"] == 824
+
+    lib_res = lookup.run("site_state", {"site": "library"})
+    assert lib_res["total_items"] == 8243
+    assert lib_res["wanted_total"] == 31
+    assert "url" not in lib_res
+
+    ids_res = lookup.run("site_state", {"site": "ids"})
+    assert ids_res["cjk_ideographs_indexed"] == 103828
+    assert ids_res["idcs_supported"] == 17
+
+    all_res = lookup.run("site_state", {"site": "all"})
+    by_site = {s["site"]: s for s in all_res["sites"]}
+    assert set(by_site) == {"glyphatlas", "rare", "library", "ids", "han", "tangut", "khitan", "jurchen"}
+    assert by_site["glyphatlas"]["books_total"] == 2665
+    assert by_site["glyphatlas"]["total_crops"] == 3948067
+    assert by_site["rare"]["stats"]["total_records"] == 6480
+    assert by_site["library"]["total_items"] == 8243
+    assert "url" not in by_site["library"]
+
+
+def test_philology_library_stats_decodes_svelte_data_and_hides_private_url(monkeypatch):
+    lib = fish_bot.PhilologyLibrary("https://private-lib.example/mcp", "cid-1", "csec-1")
+    lib_payload = {
+        "type": "data",
+        "nodes": [
+            {"type": "data", "data": []},
+            {
+                "type": "data",
+                "data": [
+                    {"paging": 1, "inboxTotal": 2, "wantedTotal": 3, "categories": 4},
+                    {"total": 5, "capped": 6},
+                    18,
+                    31,
+                    [7, 8],
+                    8243,
+                    False,
+                    {"id": 9, "facet": 10, "name": 11, "name_en": 12, "count": 13},
+                    {"id": 14, "facet": 15, "name": 16, "count": 17},
+                    "mat-paper",
+                    "material",
+                    "論文",
+                    "Article",
+                    5482,
+                    "lang-ja",
+                    "language",
+                    "日本語",
+                    3000,
+                ],
+            },
+        ],
+    }
+    seen_headers = {}
+
+    class FakeResp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self, n=-1):
+            return json.dumps(lib_payload).encode()
+
+    class FakeOpener:
+        def open(self, req, timeout=None):
+            seen_headers.update(dict(req.header_items()))
+            assert req.full_url == "https://private-lib.example/__data.json"
+            return FakeResp()
+
+    monkeypatch.setattr(fish_bot.urllib.request, "build_opener", lambda *a, **kw: FakeOpener())
+    stats = lib.stats()
+    assert stats["total_items"] == 8243
+    assert stats["inbox_total"] == 18
+    assert stats["wanted_total"] == 31
+    assert stats["category_count"] == 2
+    assert stats["by_facet"]["material"][0]["count"] == 5482
+    assert stats["by_facet"]["language"][0]["name"] == "日本語"
+    assert seen_headers.get("Cf-access-client-id") == "cid-1"
+    assert "private-lib.example" not in json.dumps(stats)

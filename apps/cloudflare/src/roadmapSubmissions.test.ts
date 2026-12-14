@@ -403,4 +403,72 @@ describe('roadmap IIIF submissions API', () => {
     expect(single.page_count).toBe(42);
     expect(single.volume_manifests).toBeUndefined();
   });
+
+  it('blocks sibling volumes 2544304–2544310 of NDL WA7-110 once 2544303 is recorded and rejects the stray duplicate via migration (#2233)', async () => {
+    const { atlas, env } = setup();
+    const makeNdlManifest = (pid: string, vol: number, pages: number) => JSON.stringify({
+      '@type': 'sc:Manifest',
+      label: `増廣龍龕手鑑 8卷. [${vol}]`,
+      attribution: '国立国会図書館',
+      sequences: [{ canvases: Array.from({ length: pages }, (_, i) => ({ '@id': `c${pid}-${i}` })) }],
+    });
+    const fakeFetch = (async (input: string | URL | Request) => {
+      const u = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const m = u.match(/\/api\/iiif\/(254430[3-9]|2544310)\/manifest\.json$/);
+      if (m) {
+        const pid = m[1];
+        const vol = Number(pid) - 2544302;
+        return new Response(makeNdlManifest(pid, vol, 80 + vol), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response('Not found', { status: 404 });
+    }) as typeof fetch;
+
+    const primary = await createRoadmapSubmission(env, null, {
+      url: 'https://dl.ndl.go.jp/pid/2544303',
+      title: '龍龕手鏡',
+      edition: '増廣龍龕手鑑八卷（元和年間古活字印本，八冊，27.8×20.1cm，WA7-110）',
+      stage: 'dictionaries',
+      credit_name: '玄晖allen',
+    }, fakeFetch);
+
+    for (const pid of ['2544304', '2544307', '2544310']) {
+      const preview = await previewRoadmapSubmission(env, `https://dl.ndl.go.jp/pid/${pid}`, fakeFetch);
+      expect(preview.duplicate).toEqual({
+        kind: 'submission',
+        id: primary.id,
+        title: '龍龕手鏡',
+        status: 'planned',
+        manifest_url: 'https://dl.ndl.go.jp/api/iiif/2544303/manifest.json',
+      });
+      await expect(createRoadmapSubmission(env, null, {
+        url: `https://dl.ndl.go.jp/api/iiif/${pid}/manifest.json`,
+        title: '龍龕手鏡',
+      }, fakeFetch)).rejects.toMatchObject({ status: 409 });
+    }
+
+    // Verify migration 0042 rejects the stray 2544310 row when present in an existing database.
+    const now = '2026-12-12T13:19:54.463Z';
+    atlas.prepare(
+      `INSERT INTO roadmap_submissions
+         (id,manifest_url,canonical_url,source_url,title,edition,holder,stage,status,created_at,updated_at)
+       VALUES (?,?,?,?,?,?,?,'dictionaries','planned',?,?)`,
+    ).run(
+      '04c67341-ada7-4b9b-9a33-da51c9333ae3',
+      'https://dl.ndl.go.jp/api/iiif/2544310/manifest.json',
+      'https://dl.ndl.go.jp/api/iiif/2544310/manifest.json',
+      'https://dl.ndl.go.jp/pid/2544310',
+      '龍龕手鏡',
+      '増廣龍龕手鑑八卷（元和年間古活字印本，八冊，WA7-110）',
+      '国立国会図書館',
+      now,
+      now,
+    );
+    atlas.exec(readFileSync(new URL('../migrations-atlas/0042_dedup_longkan_wa7_110.sql', import.meta.url), 'utf8'));
+    const listed = await listRoadmapSubmissions(env, 200);
+    expect(listed.some(item => item.id === '04c67341-ada7-4b9b-9a33-da51c9333ae3')).toBe(false);
+    expect(listed.some(item => item.id === primary.id)).toBe(true);
+  });
 });
