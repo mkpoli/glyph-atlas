@@ -9455,3 +9455,39 @@ def test_deepseek_nudges_empty_say_after_tool_calls_and_turn_recovers_after_work
     assert res.say and any("卡住" in s or "稍" in s or "缓" in s for s in res.say)
     assert any("卡住" in m[1].get("body", "") or "缓" in m[1].get("body", "") for m in matrix.sent)
 
+
+def test_queue_bookget_tool_creates_labelled_issue_and_blocks_invalid_hosts(tmp_path):
+    captured = []
+    gh = fish_bot.GitHub("fake-token", "mkpoli/glyph-atlas")
+    def fake_call(method, path, payload=None):
+        captured.append((method, path, payload))
+        return {"number": 42, "title": payload["title"], "html_url": "https://github.com/mkpoli/glyph-atlas/issues/42"}
+    gh._call = fake_call
+
+    lookup = fish_bot.Lookup(FakeWeb(), gh, fish_bot.Store(tmp_path / "bg.sqlite3"), owner="mkpoli")
+    lookup.allow_roadmap_submit = True
+    assert "queue_bookget" in fish_bot.DEEPSEEK_FREE_TOOLS
+    assert any(s["name"] == "queue_bookget" for s in lookup.specs())
+
+    res = lookup.run("queue_bookget", {
+        "url": "https://guji.nlc.cn/resource/resourceDetail?id=1012130&type=ziyuan&token=SECRET123",
+        "title": "字學大全",
+        "credit_name": "玄晖allen",
+        "note": "嘉靖陝西刊本",
+    })
+    assert res["ok"] is True
+    assert res["issue"] == 42
+    assert captured[-1][2]["title"] == "bookget: 字學大全"
+    assert captured[-1][2]["labels"] == ["bookget"]
+    assert "SECRET123" not in captured[-1][2]["body"]
+    assert "id=1012130" in captured[-1][2]["body"]
+
+    for bad_url in (
+        "https://file.mkpo.li/abc",
+        "https://user:pass@guji.nlc.cn/resource/resourceDetail?id=1",
+        "http://172.16.0.5/book",
+        "http://[fe80::1]/book",
+    ):
+        bad = lookup.run("queue_bookget", {"url": bad_url, "title": "bad"})
+        assert "error" in bad, bad_url
+
