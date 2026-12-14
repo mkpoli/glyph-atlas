@@ -2,6 +2,22 @@ import { describe, expect, test } from 'bun:test'
 import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('字貫提要 is searchable as a planned work with no edition selected (#2283)', () => {
+    const matches = STAGES.flatMap(s => s.works).filter(w => w.title === '字貫提要')
+    expect(matches).toHaveLength(1)
+    expect(matches[0]).toEqual({
+      title: '字貫提要',
+      sources: ['#2283 (你家胡妹, 2026-12-14)'],
+      credit: '你家胡妹',
+      editions: [],
+    })
+    const planned = filterStagesByStatus(STAGES, 'planned')
+    const results = filterStagesByQuery(planned, '字貫提要')
+    expect(results).toHaveLength(1)
+    expect(results[0].key).toBe('dictionaries')
+    expect(results[0].works).toEqual(matches)
+  })
+
   test('小學 candidates from #2201 retain credit with editions undecided', () => {
     const dicts = STAGES.find(s => s.key === 'dictionaries').works
     for (const title of ['字彙數求聲', '諧聲品字箋']) {
