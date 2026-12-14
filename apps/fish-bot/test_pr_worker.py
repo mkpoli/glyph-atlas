@@ -646,4 +646,53 @@ def test_sandbox_enables_network_and_mounts_browsers(tmp_path):
     assert "--disallowedTools" in w.claude_sandbox(offline_cfg, tmp_path / "work", "prompt", tmp_path / "inner")
 
 
+def test_attempt_passes_fresh_issue_comments_to_agent(tmp_path, monkeypatch):
+    origin = tmp_path / "origin"
+    repo_dir = tmp_path / "repo"
+    origin.mkdir()
+    w.run(["git", "init", "--bare", "-b", "main", str(origin)])
+    w.run(["git", "clone", str(origin), str(repo_dir)])
+    w.run(["git", "config", "user.email", "t@example.test"], cwd=repo_dir)
+    w.run(["git", "config", "user.name", "Test"], cwd=repo_dir)
+    (repo_dir / "README.md").write_text("hi\n", encoding="utf-8")
+    w.run(["git", "add", "README.md"], cwd=repo_dir)
+    w.run(["git", "commit", "-m", "init"], cwd=repo_dir)
+    w.run(["git", "push", "-u", "origin", "main"], cwd=repo_dir)
+
+    seen_prompts: list[str] = []
+
+    class FakeHub:
+        def comments(self, repo, number):
+            return [
+                {
+                    "author": {"login": "mkpoli"},
+                    "createdAt": "2026-12-14T13:46:18Z",
+                    "body": "Follow-up: https://www.digital.archives.go.jp/file/1070253 刊本：江戸",
+                }
+            ]
+
+    def fake_agent(cfg, repo, worktree, prompt, record):
+        seen_prompts.append(prompt)
+        (worktree / w.NOTES / "decline.md").write_text("test stop", encoding="utf-8")
+
+    cfg = w.Config(
+        repos=(w.Repo("mkpoli/glyph-atlas", repo_dir),),
+        worktrees=tmp_path / "wt",
+        state=tmp_path / "state",
+        codex=tmp_path / "codex",
+        codex_home=tmp_path / "home",
+    )
+    cfg.state.mkdir(parents=True, exist_ok=True)
+    worker = w.Worker(cfg, hub=FakeHub(), agent=fake_agent)
+    issue = {"number": 2283, "title": "Add 『字貫提要』 to the roadmap", "body": "Initial body without links"}
+
+    with pytest.raises(w.Declined):
+        worker.attempt(cfg.repos[0], issue, "fish/issue-2283", tmp_path / "wt" / "2283", [])
+
+    assert len(seen_prompts) == 1
+    assert "https://www.digital.archives.go.jp/file/1070253" in seen_prompts[0]
+    assert "刊本：江戸" in seen_prompts[0]
+
+
+
 
