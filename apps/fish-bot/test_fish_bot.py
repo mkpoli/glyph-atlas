@@ -5119,8 +5119,7 @@ def test_deepseek_fallback_act_runs_local_free_tools(tmp_path):
     assert act.say == ("魚是 U+9B5A！",)
     assert len(calls) == 2
     tool_names = {t["function"]["name"] for t in calls[0]["tools"]}
-    assert {"characters", "unicode", "search_chat", "site_state"} <= tool_names
-    assert "web_search" not in tool_names
+    assert {"characters", "unicode", "search_chat", "site_state", "web_search"} <= tool_names
     assert any(m.get("role") == "tool" and "U+9B5A" in m.get("content", "") for m in calls[1]["messages"])
 
 
@@ -5806,8 +5805,7 @@ def test_deepseek_fallback_offers_all_free_tools_enables_thinking_and_skips_imag
     assert result.say == ("現在看不了圖喔～",)
     req = calls[0]
     tool_names = {t["function"]["name"] for t in req["tools"]}
-    assert {"github_search", "github_read", "github_item", "submit_roadmap_iiif", "read_page", "rare_search"} <= tool_names
-    assert "web_search" not in tool_names
+    assert {"github_search", "github_read", "github_item", "submit_roadmap_iiif", "read_page", "rare_search", "web_search"} <= tool_names
     assert req["thinking"] == {"type": "enabled"}
     assert req["max_tokens"] == 4096
     assert "temperature" not in req
@@ -9360,3 +9358,21 @@ def test_show_glyph_images_handles_la_shorthand_quotes_digits_and_simplified_fal
     res_simp = lookup.run("show_glyph_images", {"char": "书"})
     assert res_simp["ok"] is True and res_simp["total_available"] == 361
     assert any("code_point=U%2B4E66" in u and "scope=grapheme" in u for u in queried)
+
+
+def test_deepseek_allows_web_search_and_free_search_includes_commons_and_jawiki(monkeypatch):
+    assert "web_search" in fish_bot.DEEPSEEK_FREE_TOOLS
+    seen_hosts: list[tuple[str, int]] = []
+
+    def fake_mw(host, query, limit, *, timeout=10.0):
+        seen_hosts.append((host, limit))
+        return [{"title": f"{host}:{query}", "url": f"https://{host}/wiki/Test", "summary": "hit"}]
+
+    monkeypatch.setattr(fish_bot, "_mediawiki_search", fake_mw)
+    results = fish_bot._free_web_search("字學七種", count=8)
+    hosts = [h for h, _ in seen_hosts]
+    assert "zh.wikipedia.org" in hosts
+    assert "zh.wikisource.org" in hosts
+    assert "commons.wikimedia.org" in hosts
+    assert "ja.wikipedia.org" in hosts
+    assert len(results) == 4
