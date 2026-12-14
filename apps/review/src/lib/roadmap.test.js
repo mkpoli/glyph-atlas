@@ -512,6 +512,24 @@ describe('roadmap stats', () => {
     expect(zihui.map(v => v.label)).toEqual(['丑集 (5)', '丑集 (6)'])
   })
 
+  test('Tongwen Beikao records missing Tianyige juan and a separate pending Naikaku copy', () => {
+    const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '同文備考')
+    expect(work.editions).toHaveLength(2)
+    const tianyige = work.editions.find(edition => edition.holder === '天一閣博物院')
+    expect(tianyige.brief).toBe('缺卷六、卷七、卷八下。')
+    expect(tianyige.href).toContain('Tianyige-330000-1705-0000321')
+    expect(tianyige.status).toBe('planned')
+    expect(tianyige.sources).toContain('#2216 (千千结, 2026-12-12)')
+    const naikaku = work.editions.find(edition => edition.edition === '內閣文庫藏本')
+    expect(naikaku.holder).toBe('国立公文書館（内閣文庫）')
+    expect(naikaku.status).toBe('planned')
+    expect(naikaku.href).toBeUndefined()
+    expect(naikaku.credit).toBe('千千结')
+    expect(naikaku.sources).toEqual(['#2216 (千千结, 2026-12-12)'])
+    const merged = mergeSubmissions(STAGES, [], null)
+    expect(merged.flatMap(stage => stage.works).find(work => work.title === '同文備考').editions).toHaveLength(2)
+  })
+
   test('works and editions expose structured volumes, descriptions, version briefs, and sources', () => {
     const dicts = STAGES.find(s => s.key === 'dictionaries').works
     const guangyun = dicts.find(w => w.title === '廣韻')
