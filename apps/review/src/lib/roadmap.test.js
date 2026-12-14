@@ -672,6 +672,19 @@ describe('roadmap stats', () => {
     expect(filterStagesByQuery(STAGES, '不存在的書名xyz')).toHaveLength(0)
   })
 
+  test('御定駢字類編 records the requested Siku edition pending a scan (#2234)', () => {
+    const matches = STAGES.flatMap(stage => stage.works).filter(work => work.title === '御定駢字類編')
+    expect(matches).toHaveLength(1)
+    const work = matches[0]
+    expect(STAGES.find(stage => stage.key === 'miscellanies').works).toContain(work)
+    expect(work.volumes).toBe('240卷')
+    expect(work.credit).toBe('千千结')
+    expect(work.sources).toContain('#2234 (千千结)')
+    expect(work.editions).toEqual([
+      { edition: '四庫全書本', holder: '', totalVolumes: 240, status: 'planned' },
+    ])
+  })
+
   test('增續大廣益會玉篇大全 and 日本大玉篇 list verified Edo/Meiji Japanese Yupian editions', () => {
     const dicts = STAGES.find(s => s.key === 'dictionaries').works
     const taizen = dicts.find(w => w.title === '增續大廣益會玉篇大全')
