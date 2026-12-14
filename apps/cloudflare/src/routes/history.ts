@@ -6,6 +6,8 @@ import { actorPeople, IN_LIST, people } from '../accounts';
 import { Problem } from '../busy';
 import { bookDating } from '../dating';
 import { graphemeKey, keyText } from '../ledger';
+import { hiddenFromRanking } from '../preferences';
+import { standingPlaceQueries, type StandingRow } from './ranking';
 
 type Json = Record<string, any>;
 export const HISTORY_KINDS = ['reviews', 'claims', 'form_decisions', 'rulings', 'written_forms', 'documents'] as const;
@@ -527,12 +529,59 @@ async function kindHistory(env: Env, kind: Exclude<HistoryKind, 'reviews'>, user
   return { items, next: last ? encodeKindCursor({ at: last.at, id: last.id }) : null };
 }
 
+/** Primary-key point lookup for one contributor's materialized per-kind counts. */
+export const contributorStandingQuery = () =>
+  'SELECT key,user,actor,reviews,written_forms,form_decisions,claims,rulings,documents,streak,total FROM standings WHERE key=?';
+
+/** Profile, overall rank (unless opted out of public ranking), and per-kind counts for one user. */
+export async function contributorSummary(env: Env, userId: string, me: string | null): Promise<Json | null> {
+  const [row, profiles, hidden] = await Promise.all([
+    env.ATLAS.prepare(contributorStandingQuery()).bind(userId).first<StandingRow>(),
+    people(env, [userId]),
+    hiddenFromRanking(env, [userId]),
+  ]);
+  const person = profiles.get(userId);
+  if (!row && !person) return null;
+  let place: number | null = null;
+  const canShowPlace = Boolean(row && row.total > 0 && (!hidden.has(userId) || userId === me));
+  if (canShowPlace && row) {
+    const queries = standingPlaceQueries('all');
+    const [ahead, tied] = await env.ATLAS.batch<{ n: number }>([
+      env.ATLAS.prepare(queries.ahead).bind(row.total),
+      env.ATLAS.prepare(queries.tied).bind(row.total, row.key),
+    ]);
+    place = (ahead.results[0]?.n ?? 0) + (tied.results[0]?.n ?? 0) + 1;
+  }
+  return {
+    user: userId,
+    name: person?.name ?? null,
+    image: person?.anonymous ? null : (person?.image ?? null),
+    anonymous: Boolean(person?.anonymous),
+    mine: Boolean(me && userId === me),
+    place,
+    total: row?.total ?? 0,
+    counts: {
+      reviews: row?.reviews ?? 0,
+      written_forms: row?.written_forms ?? 0,
+      form_decisions: row?.form_decisions ?? 0,
+      claims: row?.claims ?? 0,
+      rulings: row?.rulings ?? 0,
+      documents: row?.documents ?? 0,
+    },
+  };
+}
+
 export async function history(env: Env, q: URLSearchParams, me: string | null, tools: HistoryTools) {
   const kind = parseHistoryKind(q.get('kind'));
   const limit = Math.max(1, tools.integer(q, 'limit', 40, 100));
   if (q.get('mine') === 'true' && !me) return { items: [], next: null };
   const user = q.get('mine') === 'true' ? me : q.get('user') ? tools.text(q.get('user'), 64, 'user', true) : null;
-  if (kind !== 'reviews') return kindHistory(env, kind, user, q.get('before'), limit, me);
+  const wantSummary = q.get('summary') === '1' && Boolean(user) && !q.get('before');
+  const summaryPromise = wantSummary ? contributorSummary(env, user!, me) : Promise.resolve(undefined);
+  if (kind !== 'reviews') {
+    const [page, contributor] = await Promise.all([kindHistory(env, kind, user, q.get('before'), limit, me), summaryPromise]);
+    return wantSummary ? { ...page, contributor } : page;
+  }
   const text = q.get('label') ? tools.text(q.get('label'), 32, 'label', true)! : null;
   const before = q.get('before') ? decodeCursor(q.get('before')!) : null;
   const [actors, shown] = await Promise.all([
@@ -541,7 +590,10 @@ export async function history(env: Env, q: URLSearchParams, me: string | null, t
   ]);
   const label = text === null ? null : { text, shown: shown?.id ?? null };
   const groups = actors === null ? [null] : Array.from({ length: Math.ceil(actors.length / HISTORY_IDS) }, (_, i) => actors.slice(i * HISTORY_IDS, (i + 1) * HISTORY_IDS));
-  if (!groups.length) return { items: [], next: null };
+  if (!groups.length) {
+    const contributor = await summaryPromise;
+    return wantSummary ? { items: [], next: null, contributor } : { items: [], next: null };
+  }
   const [pages, manualRows] = await Promise.all([
     env.ATLAS.batch<HistoryRow>(groups.map(group => {
       const { sql, values } = historyQuery(group, label, before);
@@ -561,14 +613,19 @@ export async function history(env: Env, q: URLSearchParams, me: string | null, t
   const rows = [...pages.flatMap(page => page.results), ...manualRows];
   if (pages.length > 1 || manualRows.length > 0) rows.sort((a, b) => b.at - a.at || b.src - a.src || b.id - a.id);
   const page = rows.slice(0, limit);
-  const [people, dating] = await Promise.all([actorPeople(env, page.map(row => row.actor)), bookDating(env, page.map(row => row.book))]);
+  const [peopleMap, dating, contributor] = await Promise.all([
+    actorPeople(env, page.map(row => row.actor)),
+    bookDating(env, page.map(row => row.book)),
+    summaryPromise,
+  ]);
   const items = page.map(row => {
-    const person = people.get(row.actor);
+    const person = peopleMap.get(row.actor);
     // A reviewer id nobody holds is shown with no name: the id is all it takes to claim it.
     const reviewer = { user: person?.user ?? null, name: person?.user ? person.name ?? null : null, image: person?.image ?? null };
     return { ...historyItem(row, reviewer, me), dating: (row.book !== null && dating.get(row.book)) || {} };
   });
   // The cursor is the last row returned; the next page starts strictly after it.
   const last = rows.length > limit ? rows[limit - 1] : null;
-  return { items, next: last ? encodeCursor({ at: last.at, src: last.src, id: last.id }) : null };
+  const result = { items, next: last ? encodeCursor({ at: last.at, src: last.src, id: last.id }) : null };
+  return wantSummary ? { ...result, contributor } : result;
 }
