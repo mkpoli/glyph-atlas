@@ -2,6 +2,21 @@ import { describe, expect, test } from 'bun:test'
 import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('小學 candidates from #2201 retain credit with editions undecided', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    for (const title of ['字彙數求聲', '諧聲品字箋']) {
+      const matches = STAGES.flatMap(s => s.works).filter(w => w.title === title)
+      expect(matches).toHaveLength(1)
+      expect(dicts).toContain(matches[0])
+      expect(matches[0]).toEqual({
+        title,
+        sources: ['#2201 (千千结, 2026-12-11)'],
+        credit: '千千结',
+        editions: [],
+      })
+    }
+  })
+
   test('lists the NDL Genna edition once with all eight IIIF manifests and deduplicates live volume submissions (#2233)', () => {
     const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '龍龕手鏡')
     const editions = work.editions.filter(edition => edition.edition.includes('WA7-110'))
@@ -290,6 +305,8 @@ describe('roadmap stats', () => {
       '六書精蘊',
       '六書通',
       '六書賦音義',
+      '字彙數求聲',
+      '諧聲品字箋',
     ])
 
     const yupian = dictionaries.find(w => w.title === '大廣益會玉篇')
