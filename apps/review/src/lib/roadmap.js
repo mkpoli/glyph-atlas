@@ -43,7 +43,10 @@ const IOM = 'Institute of Oriental Manuscripts, Russian Academy of Sciences'
 export const STAGES = [
   { key: 'dictionaries', works: [
     { title: '類聚名義抄', lang: 'ja', volumes: '11巻', desc: '平安時代末期成立の漢和辞書。仏・法・僧の三篇に分かち、漢字の字音・和訓・異体字を収める。', credit: 'mkpoli', editions: [
-      { edition: '観智院本（貴重図書複製会、1937）', holder: NDL, book: '類聚名義抄', source: 'hdic-krm', brief: '改編本系の完本。鎌倉時代中期写本（天理大学附属天理図書館蔵）の複製。', status: 'published' }] },
+      { edition: '観智院本（貴重図書複製会、1937）', holder: NDL, book: '類聚名義抄', source: 'hdic-krm', brief: '改編本系の完本。鎌倉時代中期写本（天理大学附属天理図書館蔵）の複製。', status: 'published' },
+      { edition: '図書寮本（宮内庁書陵部複製、1950，残闕）', holder: '宮内庁書陵部', href: ndl(2458012), credit: '玄晖allen', sources: ['#2251 (玄晖allen)'], status: 'planned' },
+      { edition: '西念寺本（三宝類聚名義抄）', holder: '正宗文庫', href: 'https://kokusho.nijl.ac.jp/biblio/300098834/1?ln=ja', iiif: 'https://kokusho.nijl.ac.jp/biblio/300098834/manifest', credit: '玄晖allen', sources: ['#2251 (玄晖allen)'], status: 'planned' },
+      { edition: '高山寺本（栂尾高山寺本三宝類字集）', holder: '正宗文庫', href: 'https://kokusho.nijl.ac.jp/biblio/300098835/1?ln=ja', iiif: 'https://kokusho.nijl.ac.jp/biblio/300098835/manifest', credit: '玄晖allen', sources: ['#2251 (玄晖allen)'], status: 'planned' }] },
     { title: '篆隷萬象名義', by: '空海', lang: 'ja', volumes: '30巻', desc: '平安時代初期に空海が顧野王『原本玉篇』を抄録して編纂した日本現存最古の漢和辞書。', credit: 'mkpoli', editions: [
       { edition: '高山寺本（崇文叢書、1926–1927）', holder: NDL, book: '篆隷萬象名義', source: 'hdic-ktb', brief: '永久二年（1114）書写の高山寺蔵孤本（国宝）の影印。', status: 'published' }] },
     { title: '新撰字鏡', by: '昌住', lang: 'ja', volumes: '12巻', desc: '平安時代前期（寛平・昌泰年間）成立の部首別漢和辞書。万葉仮名による和訓と国字を多く収める。', credit: 'mkpoli', editions: [
