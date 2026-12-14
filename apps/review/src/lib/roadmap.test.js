@@ -557,6 +557,21 @@ describe('roadmap stats', () => {
     })
   })
 
+  test('Jiangnan Shuju Sanguozhi links both holdings without changing its edition or status (#2249)', () => {
+    const work = STAGES.find(stage => stage.key === 'histories').works.find(work => work.title === '三國志')
+    const edition = work.editions.find(edition => edition.edition === '清五省官書局合刻《二十四史》本（江南書局刻）')
+    expect(edition.links).toEqual([
+      { label: '首爾大學奎章閣', href: 'https://kyudb.snu.ac.kr/book/view.do?book_cd=GG43710_00' },
+      { label: 'HathiTrust', href: 'https://catalog.hathitrust.org/Record/100057428' },
+    ])
+    expect(edition.href).toBe(edition.links[0].href)
+    expect(edition.holder).toBe('首爾大學奎章閣')
+    expect(edition.status).toBe('planned')
+    expect(edition.credit).toBe('Syzygy')
+    expect(edition.sources).toContain('#2249 (Syzygy, 2026-12-13)')
+    expect(work.volumes).toBe('65卷')
+  })
+
   test('2026-12-09 evening roadmap batch (#1877, #1879, #1880, #1885, #1887, #1892) is present', () => {
     const dicts = STAGES.find(s => s.key === 'dictionaries').works
     const erya = dicts.find(w => w.title === '爾雅').editions
