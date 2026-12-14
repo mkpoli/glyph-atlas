@@ -745,6 +745,23 @@ describe('roadmap stats', () => {
     }
   })
 
+  test('下學集 lists five verified NDL editions (#2245)', () => {
+    const stages = filterStagesByQuery(STAGES, '下學集')
+    expect(stages).toHaveLength(1)
+    expect(stages[0].key).toBe('dictionaries')
+    expect(stages[0].works).toHaveLength(1)
+    const work = stages[0].works[0]
+    expect(work.by).toBe('東麓破衲')
+    expect(work.lang).toBe('ja')
+    expect(work.volumes).toBe('2巻')
+    expect(work.credit).toBe('玄晖allen')
+    expect(work.sources).toContain('#2245 (玄晖allen, 2026-12-13)')
+    expect(work.editions).toHaveLength(5)
+    for (const pid of ['2538644', '2532290', '2533068', '2533037', '13706497']) {
+      expect(work.editions.some(e => e.href === `https://dl.ndl.go.jp/pid/${pid}` && e.holder === '国立国会図書館' && e.status === 'planned')).toBe(true)
+    }
+  })
+
   test('roadmap credits and sources use canonical contributor names instead of raw chat aliases', () => {
     const forbidden = ['クリス', '千千結', '玄暉allen', 'NGWU YOH', '苑師', '苑师', '苑先生', 'syzygyyuan', '雀師', '雀师']
     for (const stage of STAGES) {
