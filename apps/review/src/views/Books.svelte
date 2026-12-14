@@ -277,6 +277,7 @@
     syncAddress({ tags: activeTags })
   }
   function toggleTag(tag, event) {
+    event?.preventDefault?.()
     event?.stopPropagation?.()
     const next = activeTags.includes(tag) ? activeTags.filter(v => v !== tag) : [...activeTags, tag]
     setTags(next)

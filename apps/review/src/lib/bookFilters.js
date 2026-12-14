@@ -260,7 +260,7 @@ export function parseTagParam(raw) {
   const out = []
   for (const part of String(raw).split(',')) {
     const v = normalizeTag(part)
-    if (v && /^[a-z0-9][a-z0-9_-]{0,47}$/.test(v) && !seen.has(v)) {
+    if (v && !seen.has(v)) {
       seen.add(v)
       out.push(v)
     }

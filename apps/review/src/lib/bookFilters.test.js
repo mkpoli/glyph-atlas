@@ -232,13 +232,31 @@ describe('bookTags and tag filtering', () => {
     expect(wakoku).toContain('wakokubon')
     expect(wakoku).toContain('character-book')
 
-    // Explicit item.tags are preserved alongside derived tags.
+    // Explicit item.tags (including non-ASCII custom tags) are preserved and round-trip via parseTagParam.
     const custom = bookTags({
       id: 'hl:123',
-      title: '伊勢物語',
-      tags: ['Edo-Classic', 'japanese'],
+      title: '折帖画帖',
+      tags: ['Edo-Classic', 'japanese', '善本'],
     })
-    expect(custom).toEqual(['japanese', 'edo-classic'])
+    expect(custom).toEqual(['japanese', 'edo-classic', '善本'])
+    expect(custom).not.toContain('rubbing')
+    expect(parseTagParam('善本,chinese,bad tag!')).toEqual(['chinese', '善本'])
+
+    // Tangut EAP140 is tagged tangut, not chinese.
+    expect(bookTags({ id: 'eap140:1', title: 'The Tangut Collection (EAP140)' })).toEqual(['tangut'])
+
+    // Chinese prints held in Korean libraries are not misclassified as korean; Goryeo Longkan carries both.
+    const kangxiNlk = bookTags({ id: 'kangxi-zidian-nlk:1', title: '康熙字典（清刻本）', holder: '韓國國立中央圖書館' })
+    expect(kangxiNlk).toContain('chinese')
+    expect(kangxiNlk).toContain('character-book')
+    expect(kangxiNlk).not.toContain('korean')
+    expect(bookTags({ id: 'longkan-goryeo:1', title: '龍龕手鏡（高麗本）' })).toEqual(['chinese', 'korean', 'character-book'])
+
+    // Exact source keys containing `:` match roadmap entries directly, and bare `inscribed` maps to rubbing.
+    const shuowenCodh = bookTags({ id: 'codh-tensho:TE00039', title: '說文解字' })
+    expect(shuowenCodh).toContain('chinese')
+    expect(shuowenCodh).toContain('character-book')
+    expect(bookTags({ id: 'stone:1', title: '殘石', production: 'inscribed' })).toContain('rubbing')
   })
 
   test('filters with AND semantics across selected tags and computes faceted tagCounts', () => {

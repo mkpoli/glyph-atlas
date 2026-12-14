@@ -231,6 +231,7 @@
           <button
             type="button"
             class="active-tag-chip"
+            aria-label={`${t('common.reset')}: ${tagLabel(tag)}`}
             onclick={() => ontags(tags.filter(v => v !== tag))}
           >
             <span>{tagLabel(tag)}</span>
