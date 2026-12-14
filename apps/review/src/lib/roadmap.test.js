@@ -2,6 +2,15 @@ import { describe, expect, test } from 'bun:test'
 import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('Bunmei manuscript brief follows the NDL description (#2275)', () => {
+    const edition = STAGES.flatMap(stage => stage.works).flatMap(work => work.editions)
+      .find(edition => edition.href === 'https://dl.ndl.go.jp/pid/1286982')
+    expect(edition.brief).toBe('いろは引き分類辞書。漢籍の出典を多く引用し、詳細な訓点を施す。')
+    expect(edition.sources).toContain('国立国会図書館 IIIF manifest (2026-12-14): https://www.dl.ndl.go.jp/api/iiif/1286982/manifest.json')
+    expect(edition.credit).toBe('玄晖allen')
+    expect(edition.status).toBe('planned')
+  })
+
   test('Zihui Bu credits the linked Peking University copy and retains published counts', () => {
     const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '字彙補')
     const edition = work.editions.find(edition => edition.href === 'https://archive.org/details/02076801.cn')
