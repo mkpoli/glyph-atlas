@@ -2,6 +2,20 @@ import { describe, expect, test } from 'bun:test'
 import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('釋名 shelfmark 04994 links to its NLC record (#2307)', () => {
+    const work = STAGES.find(stage => stage.key === 'dictionaries').works.find(work => work.title === '釋名')
+    expect(work.editions).toHaveLength(2)
+    const edition = work.editions.find(edition => edition.edition.includes('善04994'))
+    expect(edition).toMatchObject({
+      href: 'http://read.nlc.cn/allSearch/searchDetail?searchType=all&showType=1&indexName=data_892&fid=411999010864',
+      holder: '中國國家圖書館',
+      credit: 'Syzygy',
+      sources: ['#1838 (Syzygy)', '#2307 (玄晖allen, 2026-12-15)'],
+      status: 'planned',
+    })
+    expect(work.editions.find(edition => edition.edition.includes('善09257')).href).toContain('NLC892-411999013576-39730')
+  })
+
   test('小學 candidates from #2201 retain credit with editions undecided', () => {
     const dicts = STAGES.find(s => s.key === 'dictionaries').works
     for (const title of ['字彙數求聲', '諧聲品字箋']) {
