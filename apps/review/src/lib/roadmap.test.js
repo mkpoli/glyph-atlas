@@ -516,7 +516,7 @@ describe('roadmap stats', () => {
     const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '同文備考')
     expect(work.editions).toHaveLength(2)
     const tianyige = work.editions.find(edition => edition.holder === '天一閣博物院')
-    expect(tianyige.brief).toBe('據千千结（2026-12-12），至少缺卷六、卷七、卷八下。')
+    expect(tianyige.brief).toBe('缺卷六、卷七、卷八下。')
     expect(tianyige.href).toContain('Tianyige-330000-1705-0000321')
     expect(tianyige.status).toBe('planned')
     expect(tianyige.sources).toContain('#2216 (千千结, 2026-12-12)')
