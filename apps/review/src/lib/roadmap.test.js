@@ -557,6 +557,21 @@ describe('roadmap stats', () => {
     })
   })
 
+  test('Jiangnan Shuju Sanguozhi links both holdings without changing its edition or status (#2249)', () => {
+    const work = STAGES.find(stage => stage.key === 'histories').works.find(work => work.title === '三國志')
+    const edition = work.editions.find(edition => edition.edition === '清五省官書局合刻《二十四史》本（江南書局刻）')
+    expect(edition.links).toEqual([
+      { label: '首爾大學奎章閣', href: 'https://kyudb.snu.ac.kr/book/view.do?book_cd=GG43710_00' },
+      { label: 'HathiTrust', href: 'https://catalog.hathitrust.org/Record/100057428' },
+    ])
+    expect(edition.href).toBe(edition.links[0].href)
+    expect(edition.holder).toBe('首爾大學奎章閣')
+    expect(edition.status).toBe('planned')
+    expect(edition.credit).toBe('Syzygy')
+    expect(edition.sources).toContain('#2249 (Syzygy, 2026-12-13)')
+    expect(work.volumes).toBe('65卷')
+  })
+
   test('2026-12-09 evening roadmap batch (#1877, #1879, #1880, #1885, #1887, #1892) is present', () => {
     const dicts = STAGES.find(s => s.key === 'dictionaries').works
     const erya = dicts.find(w => w.title === '爾雅').editions
@@ -657,6 +672,19 @@ describe('roadmap stats', () => {
     expect(filterStagesByQuery(STAGES, '不存在的書名xyz')).toHaveLength(0)
   })
 
+  test('御定駢字類編 records the requested Siku edition pending a scan (#2234)', () => {
+    const matches = STAGES.flatMap(stage => stage.works).filter(work => work.title === '御定駢字類編')
+    expect(matches).toHaveLength(1)
+    const work = matches[0]
+    expect(STAGES.find(stage => stage.key === 'miscellanies').works).toContain(work)
+    expect(work.volumes).toBe('240卷')
+    expect(work.credit).toBe('千千结')
+    expect(work.sources).toContain('#2234 (千千结)')
+    expect(work.editions).toEqual([
+      { edition: '四庫全書本', holder: '', totalVolumes: 240, status: 'planned' },
+    ])
+  })
+
   test('增續大廣益會玉篇大全 and 日本大玉篇 list verified Edo/Meiji Japanese Yupian editions', () => {
     const dicts = STAGES.find(s => s.key === 'dictionaries').works
     const taizen = dicts.find(w => w.title === '增續大廣益會玉篇大全')
@@ -727,6 +755,23 @@ describe('roadmap stats', () => {
     const allEditions = [...ise.editions, ...indo.editions, ...inui.editions]
     for (const pid of ['1286982', '2532120', '1185934', '2540645', '2532232', '3439535', '1112421']) {
       expect(allEditions.some(e => e.href === `https://dl.ndl.go.jp/pid/${pid}`)).toBe(true)
+    }
+  })
+
+  test('下學集 lists five verified NDL editions (#2245)', () => {
+    const stages = filterStagesByQuery(STAGES, '下學集')
+    expect(stages).toHaveLength(1)
+    expect(stages[0].key).toBe('dictionaries')
+    expect(stages[0].works).toHaveLength(1)
+    const work = stages[0].works[0]
+    expect(work.by).toBe('東麓破衲')
+    expect(work.lang).toBe('ja')
+    expect(work.volumes).toBe('2巻')
+    expect(work.credit).toBe('玄晖allen')
+    expect(work.sources).toContain('#2245 (玄晖allen, 2026-12-13)')
+    expect(work.editions).toHaveLength(5)
+    for (const pid of ['2538644', '2532290', '2533068', '2533037', '13706497']) {
+      expect(work.editions.some(e => e.href === `https://dl.ndl.go.jp/pid/${pid}` && e.holder === '国立国会図書館' && e.status === 'planned')).toBe(true)
     }
   })
 
