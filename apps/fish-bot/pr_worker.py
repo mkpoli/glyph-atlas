@@ -22,6 +22,7 @@ import logging
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -140,10 +141,13 @@ class Config:
     claude: Path | None = None
     claude_home: Path = dataclasses.field(default_factory=lambda: Path("~/.claude").expanduser())
     claude_model: str = "claude-opus-5-5"
+    agy: Path | None = None
+    agy_model: str = "gemini-4-hydrogen-high"
     backends: tuple[str, ...] = ("codex",)
     notify_room: str = ""
     network: bool = True
     browsers: Path | None = None
+    sandbox: bool = True
 
     @classmethod
     def load(cls, path: Path) -> Config:
@@ -155,13 +159,18 @@ class Config:
         if not re.fullmatch(r"[a-z][a-z0-9-]{1,30}", label):
             raise ValueError("label must be a short lower-case name")
         backends_raw = raw.get("backends", list(cls.backends))
-        if not isinstance(backends_raw, list) or not backends_raw or any(b not in ("codex", "claude") for b in backends_raw):
-            raise ValueError("backends must be a non-empty list of 'codex' and/or 'claude'")
+        if not isinstance(backends_raw, list) or not backends_raw or any(b not in ("codex", "claude", "agy") for b in backends_raw):
+            raise ValueError("backends must be a non-empty list of 'codex', 'claude', and/or 'agy'")
         claude_raw = raw.get("claude", shutil.which("claude") or "")
+        agy_raw = raw.get("agy", shutil.which("agy") or "")
         default_browsers = Path("~/.cache/ms-playwright").expanduser()
         browsers_raw = raw.get("browsers")
         browsers = (Path(str(browsers_raw)).expanduser() if browsers_raw
                     else (default_browsers if default_browsers.is_dir() else None))
+        sandbox_val = bool(raw.get("sandbox", cls.sandbox))
+        network_val = bool(raw.get("network", cls.network))
+        if not sandbox_val and not network_val:
+            raise ValueError("network = false requires sandbox = true")
         return cls(
             repos=repos,
             worktrees=Path(str(raw["worktrees"])).expanduser(),
@@ -177,10 +186,13 @@ class Config:
             claude=Path(str(claude_raw)).expanduser() if claude_raw else None,
             claude_home=Path(str(raw.get("claude_home", "~/.claude"))).expanduser(),
             claude_model=str(raw.get("claude_model", cls.claude_model)),
+            agy=Path(str(agy_raw)).expanduser() if agy_raw else None,
+            agy_model=str(raw.get("agy_model", cls.agy_model)),
             backends=tuple(dict.fromkeys(backends_raw)),
             notify_room=str(raw.get("notify_room", "")).strip(),
-            network=bool(raw.get("network", cls.network)),
+            network=network_val,
             browsers=browsers,
+            sandbox=sandbox_val,
         )
 
 
@@ -192,8 +204,8 @@ LIGHTWEIGHT_ISSUE_RE = re.compile(
 
 
 def effort_for_issue(config: Config, issue: dict[str, Any]) -> str:
-    """Use lower reasoning effort for simple metadata/roadmap issues, keeping full effort for code fixes."""
-    if config.effort != "high":
+    """Use lower reasoning effort for simple metadata/roadmap issues in sandbox mode, keeping full effort in local mode."""
+    if config.effort != "high" or not config.sandbox:
         return config.effort
     title = str(issue.get("title") or "")
     labels = {str(item.get("name", "")).strip().lower() for item in issue.get("labels") or [] if isinstance(item, dict)}
@@ -298,6 +310,70 @@ def box(config: Config, worktree: Path) -> list[str]:
             "--setenv", "PATH", ":".join(path), "--setenv", "LANG", "C.UTF-8", "--chdir", BOX_WORK]
 
 
+def local_env(config: Config) -> dict[str, str]:
+    """Environment for local-mode agents: keeps the user's real HOME, subscriptions, rules, and local tools."""
+    env = dict(os.environ)
+    extra_bins = [
+        str(Path("~/.bun/bin").expanduser()),
+        str(Path("~/.local/bin").expanduser()),
+        str(Path("~/.nix-profile/bin").expanduser()),
+    ]
+    current_path = env.get("PATH", "/usr/local/bin:/usr/bin:/bin")
+    env["PATH"] = ":".join(dict.fromkeys([*extra_bins, *current_path.split(":")]))
+    if has_browsers(config):
+        env["PLAYWRIGHT_BROWSERS_PATH"] = str(config.browsers)
+    env["DISABLE_AUTOUPDATER"] = "1"
+    return env
+
+
+def local_codex_cmd(config: Config, worktree: Path, prompt: str) -> list[str]:
+    cmd = [
+        str(config.codex.resolve()), "exec", "--model", config.model,
+        "-c", f"model_reasoning_effort={config.effort}",
+        "--sandbox", "workspace-write", "-C", str(worktree),
+    ]
+    if config.network:
+        cmd += ["-c", "sandbox_workspace_write.network_access=true"]
+    return [*cmd, "--", prompt]
+
+
+def local_claude_cmd(config: Config, worktree: Path, prompt: str) -> list[str]:
+    if config.claude is None or not config.claude.exists():
+        raise Refused("claude backend is not installed")
+    cmd = [
+        str(config.claude.resolve()), "-p",
+        "--model", config.claude_model,
+        "--permission-mode", "bypassPermissions",
+        "--no-session-persistence",
+    ]
+    if not config.network:
+        cmd += ["--disallowedTools", "WebFetch,WebSearch"]
+    return [*cmd, "--", prompt]
+
+
+def local_agy_cmd(config: Config, worktree: Path, prompt: str) -> list[str]:
+    if config.agy is None or not config.agy.exists():
+        raise Refused("agy backend is not installed")
+    return [
+        str(config.agy.resolve()), "-p", prompt,
+        "--model", config.agy_model,
+        "--print-timeout", f"{config.minutes}m",
+    ]
+
+
+def _link_local_deps(repo: Repo, worktree: Path) -> list[Path]:
+    """Symlink existing node_modules directories from the main checkout into a fresh local-mode worktree."""
+    created: list[Path] = []
+    candidates = [Path("node_modules"), Path("apps/review/node_modules")]
+    for rel in candidates:
+        src = repo.path / rel
+        dst = worktree / rel
+        if src.is_dir() and dst.parent.is_dir() and not dst.exists() and not dst.is_symlink():
+            dst.symlink_to(src)
+            created.append(dst)
+    return created
+
+
 def sandbox(config: Config, worktree: Path, prompt: str) -> list[str]:
     """The agent's command: Codex in the bubblewrap box (with optional outbound network)."""
     cmd = [*box(config, worktree), f"{BOX_CODEX}/bin/codex", "exec", "--model", config.model,
@@ -307,8 +383,30 @@ def sandbox(config: Config, worktree: Path, prompt: str) -> list[str]:
     return [*cmd, "--", prompt]
 
 
+def _run_local_process(cmd: list[str], worktree: Path, env: dict[str, str], record: Path, minutes: int) -> None:
+    """Run a local-mode agent in its own process group so timeouts terminate all descendants."""
+    with record.open("w", encoding="utf-8") as out:
+        proc = subprocess.Popen(
+            cmd, cwd=worktree, env=env,
+            stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+        try:
+            rc = proc.wait(timeout=minutes * 60)
+        except subprocess.TimeoutExpired:
+            with contextlib.suppress(ProcessLookupError, OSError):
+                os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+            raise Refused(f"it was not finished within {minutes} minutes") from None
+    if rc != 0:
+        raise Refused("the attempt stopped with an error")
+
+
 def codex_agent(config: Config, repo: Repo, worktree: Path, prompt: str, record: Path) -> None:
     """Run the agent to its end or to the time limit, with what it printed kept on this machine."""
+    if not config.sandbox:
+        _run_local_process(local_codex_cmd(config, worktree, prompt), worktree, local_env(config), record, config.minutes)
+        return
     inner = config.state / "codex-home"
     inner.mkdir(parents=True, exist_ok=True)
     (inner / "auth.json").touch()
@@ -374,7 +472,10 @@ def claude_sandbox(config: Config, worktree: Path, prompt: str, inner: Path) -> 
 
 
 def claude_agent(config: Config, repo: Repo, worktree: Path, prompt: str, record: Path) -> None:
-    """Run Claude Code inside bubblewrap with an ephemeral home directory."""
+    """Run Claude Code either locally (with full rules/skills) or inside bubblewrap."""
+    if not config.sandbox:
+        _run_local_process(local_claude_cmd(config, worktree, prompt), worktree, local_env(config), record, config.minutes)
+        return
     config.state.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=config.state, prefix="claude-run-") as tmp_dir:
         inner = Path(tmp_dir)
@@ -394,12 +495,22 @@ def claude_agent(config: Config, repo: Repo, worktree: Path, prompt: str, record
         raise Refused("the attempt stopped with an error")
 
 
-def _reset_worktree(worktree: Path, git: list[str], pointer: bytes) -> None:
-    """Verify the .git pointer is intact before resetting partial edits between backend attempts."""
+def agy_agent(config: Config, repo: Repo, worktree: Path, prompt: str, record: Path) -> None:
+    """Run Antigravity CLI (agy) locally in the worktree under the user's subscription."""
+    if config.sandbox:
+        raise Refused("agy backend requires sandbox = false (local mode)")
+    _run_local_process(local_agy_cmd(config, worktree, prompt), worktree, local_env(config), record, config.minutes)
+
+
+def _reset_worktree(worktree: Path, git: list[str], pointer: bytes, base_head: str = "") -> None:
+    """Verify the .git pointer is intact before resetting partial edits, staged changes, or commits."""
     link = worktree / ".git"
     if link.is_symlink() or not link.is_file() or link.read_bytes() != pointer:
         raise Refused("the worktree was tampered with")
-    run([*git, "checkout", "--", "."], cwd=worktree, check=False)
+    if base_head:
+        run([*git, "reset", "--hard", base_head], cwd=worktree, check=False)
+    else:
+        run([*git, "reset", "--hard", "HEAD"], cwd=worktree, check=False)
     run([*git, "clean", "-fdx"], cwd=worktree, check=False)
     (worktree / NOTES).mkdir(exist_ok=True)
 
@@ -409,11 +520,15 @@ def multi_agent(config: Config, repo: Repo, worktree: Path, prompt: str, record:
     runners: dict[str, Callable[[Config, Repo, Path, str, Path], None]] = {
         "codex": codex_agent,
         "claude": claude_agent,
+        "agy": agy_agent,
     }
     pointer = (worktree / ".git").read_bytes()
+    git = safe_git(repo.path)
+    base_head = run([*git, "rev-parse", "HEAD"], cwd=worktree, check=False).strip()
     last_error: Refused | None = None
     for index, name in enumerate(config.backends):
         log_path = record if index == 0 else record.with_name(f"{record.stem}-{name}{record.suffix}")
+        linked_deps = _link_local_deps(repo, worktree) if not config.sandbox else []
         try:
             runners[name](config, repo, worktree, prompt, log_path)
             return
@@ -421,7 +536,11 @@ def multi_agent(config: Config, repo: Repo, worktree: Path, prompt: str, record:
             last_error = error
             if index + 1 < len(config.backends):
                 log.warning("%s backend failed (%s); falling back to %s", name, error, config.backends[index + 1])
-                _reset_worktree(worktree, safe_git(repo.path), pointer)
+                _reset_worktree(worktree, git, pointer, base_head)
+        finally:
+            for dep_link in linked_deps:
+                if dep_link.is_symlink():
+                    dep_link.unlink()
     assert last_error is not None
     raise last_error
 
@@ -735,6 +854,8 @@ class Worker:
                   .replace("{issue}", data))
         (worktree / NOTES).mkdir()
         pointer = (worktree / ".git").read_bytes()
+        git = safe_git(repo.path)
+        base_head = run([*git, "rev-parse", "HEAD"], cwd=worktree).strip()
         run_config = dataclasses.replace(self.config, effort=effort_for_issue(self.config, issue))
         self.agent(run_config, repo, worktree, prompt, self.config.state / "logs" / f"{repo.name.replace('/', '-')}-{number}.log")
         link = worktree / ".git"
@@ -742,11 +863,13 @@ class Worker:
             # Git must not be run here any more: it would follow the pointer to wherever it now leads.
             made.append("spoiled")
             raise Refused("the worktree was tampered with")
+        if run([*git, "rev-parse", "HEAD"], cwd=worktree).strip() != base_head:
+            made.append("spoiled")
+            raise Refused("the agent altered git history")
         secrets = kept_back(self.config)
         notes = self.notes(worktree)
         if "decline" in notes:
             raise Declined(notes["decline"])
-        git = safe_git(repo.path)
         problems = check(worktree, secrets, git)
         if problems:
             raise Refused("; ".join(problems))
@@ -856,8 +979,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     has_codex = "codex" in config.backends and config.codex.exists()
     has_claude = "claude" in config.backends and config.claude is not None and config.claude.exists()
-    if shutil.which("bwrap") is None or not (has_codex or has_claude):
-        log.error("bubblewrap and at least one configured backend (%s) are needed", ", ".join(config.backends))
+    has_agy = "agy" in config.backends and not config.sandbox and config.agy is not None and config.agy.exists()
+    if (config.sandbox and shutil.which("bwrap") is None) or not (has_codex or has_claude or has_agy):
+        log.error("at least one configured backend (%s) is needed%s",
+                  ", ".join(config.backends), " (plus bubblewrap in sandbox mode)" if config.sandbox else "")
         return 1
     Worker(config).once()
     return 0
