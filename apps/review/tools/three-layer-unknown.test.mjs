@@ -65,11 +65,15 @@ describe('three-layer unknown states', () => {
     expect(isCheckedCrop({ id: 'c1', state: 'checked', written_character: '峰' })).toBe(true)
     expect(hasSelectedForm({ id: 'c1', state: 'checked', written_character: '峰' })).toBe(true)
 
-    // Verified repair (not withheld) counts as checked
+    // Verified repair (not withheld, and not superseded by flagged/hard/stale) counts as checked
     expect(isCheckedCrop({ id: 'c2', repair: { verified: true }, written_character: '峰' })).toBe(true)
     expect(hasSelectedForm({ id: 'c2', repair: { verified: true }, written_character: '峰' })).toBe(true)
     expect(isCheckedCrop({ id: 'c3', repair: { verified: true, withheld: true }, written_character: '峰' })).toBe(false)
     expect(hasSelectedForm({ id: 'c3', repair: { verified: true, withheld: true }, written_character: '峰' })).toBe(false)
+    for (const state of ['flagged', 'hard', 'stale']) {
+      expect(isCheckedCrop({ id: `c-${state}`, state, repair: { verified: true }, written_character: '峰' })).toBe(false)
+      expect(hasSelectedForm({ id: `c-${state}`, state, repair: { verified: true }, written_character: '峰' })).toBe(false)
+    }
 
     // Checked crop with structure-only or structure-unknown (？) claim
     expect(hasSelectedForm({ id: 'c4', state: 'checked', written_character: '峰', structure: { status: 'asserted', values: [{ structure: 'st:abc', label: '⿱山夆', by: ['r'] }] } })).toBe(true)
