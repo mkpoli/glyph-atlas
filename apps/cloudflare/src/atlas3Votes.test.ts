@@ -82,4 +82,38 @@ describe('model votes', () => {
       }],
     });
   });
+
+  it('omits CJK-only visual engines for non-CJK scripts while keeping context, edition, and script-native engines', () => {
+    const withEdition = {
+      ...STORED,
+      edition: { candidates: [['𘂆', 'tangut-ed', 'xyz', 'exact-anchor']] },
+    };
+    for (const script of ['tangut', 'hangul', 'gugyeol', 'seal']) {
+      const back = restoreVotes(ENGINES, withEdition, script);
+      expect(back.visual).toEqual({ status: 'unavailable', candidates: [] });
+      expect(back.context.status).toBe('ready');
+      expect(back.edition?.candidates).toHaveLength(1);
+    }
+    // Han and kana crops keep the CJK/kana visual engines.
+    expect(restoreVotes(ENGINES, STORED, 'han').visual.status).toBe('ready');
+    expect(restoreVotes(ENGINES, STORED, 'hiragana').visual.status).toBe('ready');
+    // A dedicated non-CJK visual engine passes through untouched.
+    const mixedEngines = [...ENGINES, { name: 'TangutOCR', sha256: 'abcd' }];
+    const mixedStored = {
+      cut: 1,
+      models: 4,
+      visual: {
+        candidates: [{ text: '衛', score: 0.28, engine: 1 }, { text: '𘂆', score: 0.91, engine: 2 }],
+        votes: [{ text: '𘂆', score: 0.91, engine: 2 }],
+      },
+    };
+    const kept = restoreVotes(mixedEngines, mixedStored, 'tangut');
+    expect(kept.visual).toEqual({
+      status: 'ready',
+      engines: [{ name: 'TangutOCR', sha256: 'abcd' }],
+      verified: false,
+      candidates: [{ text: '𘂆', score: 0.91, engine: 'TangutOCR' }],
+      votes: [{ text: '𘂆', score: 0.91, engine: 'TangutOCR' }],
+    });
+  });
 });

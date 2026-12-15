@@ -137,13 +137,14 @@ const isSingleChar = text => [...graphemes.segment(String(text ?? ''))].length =
  * Single-character wrong-character candidates to offer inside the top grapheme picker,
  * deduplicated and excluding the crop's own label and any characters already shown as grapheme chips.
  */
-export function graphemeSuggestions({ result = null, contextResult = null, label = '', exclude = [] } = {}) {
+export function graphemeSuggestions({ result = null, contextResult = null, label = '', exclude = [], script = '' } = {}) {
   const skip = new Set([label, ...exclude].filter(Boolean))
   const seen = new Set()
   const out = []
   for (const cand of [...(result?.candidates ?? []), ...(contextResult?.candidates ?? [])]) {
     const text = cand?.text
     if (!text || !isSingleChar(text) || skip.has(text) || seen.has(text)) continue
+    if (script === 'tangut' && scriptInfo(text, cand.script ?? '').key !== 'tangut') continue
     seen.add(text)
     out.push({ text, script: cand.script ?? '' })
   }

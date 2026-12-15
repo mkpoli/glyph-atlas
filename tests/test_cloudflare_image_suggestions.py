@@ -84,3 +84,21 @@ def test_stored_results_take_the_current_order(export, monkeypatch):
     db.execute("UPDATE units SET visual=? WHERE id='read'", (json.dumps({**READY, "candidates": old}),))
     module.read_crops(db, media)
     assert [c["text"] for c in visual(db, "read")["candidates"]] == ["天", "大"]
+
+
+def test_non_cjk_scripts_skip_visual_ocr_and_clear_stale_votes(export, monkeypatch):
+    module, db, media = export
+    monkeypatch.setattr(suggestions, "Recognizer", Model)
+    for identity, script, prev in (
+        ("tangut-unread", "tangut", {"status": "unavailable", "candidates": []}),
+        ("tangut-stale", "tangut", READY),
+        ("hangul-unread", "hangul", {"status": "unavailable", "candidates": []}),
+    ):
+        data = json.dumps({"image": f"/atlas/media/{identity[0] * 64}.webp", "script": script})
+        db.execute("INSERT INTO units(id,origin,character,family,visual_group,production,category,state,revision,quiz,priority,shuffle,data,snapshot,context,visual,document) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
+            identity, "local", "𘂆", None, None, "print", script, "pending", 0, 1, 1, 0,
+            data, "{}", "{}", json.dumps(prev), None))
+    module.read_crops(db, media)
+    assert Model.reads == 2  # only the two unread/older Han crops
+    for identity in ("tangut-unread", "tangut-stale", "hangul-unread"):
+        assert visual(db, identity) == {"status": "unavailable", "candidates": []}

@@ -220,7 +220,8 @@ async function suggestions(env: Env, ctx: ExecutionContext, found: FoundCrop, q:
   // The models read the published image, which a pending redraw has not replaced: its cut is `crops.cut`.
   const votes = await cropVotes(env, row.id, row.cut, ctx);
   const engines = votes?.models == null ? null : await modelEngines(env, votes.models);
-  const restored = restoreVotes(engines, votes);
+  const script = record.script && record.script !== 'unknown' ? record.script : row.category ?? null;
+  const restored = restoreVotes(engines, votes, script);
   const edition = restored.edition ? { edition: restored.edition } : {};
   if (!context && q.get('include') === 'context') return { ...restored.visual, context: restored.context, ...edition };
   return context ? restored.context : { ...restored.visual, ...edition };

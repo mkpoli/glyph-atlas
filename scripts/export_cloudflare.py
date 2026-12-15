@@ -142,15 +142,21 @@ def read_crops(db, media):
     mixes models. Results are cached per image and model signature. Every result, stored or
     cached, is put in the current `rank` order.
     """
-    from glyph_atlas.review.suggestions import Recognizer, rank
+    from glyph_atlas.review.suggestions import Recognizer, rank, supports_script
 
     model = Recognizer()
     if not model.engines or any(engine["provider"] != "CUDAExecutionProvider" for engine in model.engines):
         raise RuntimeError("Reading crops for publication requires the configured CUDA models")
     current = encoded(model.engines)
+    unavailable = encoded({"status": "unavailable", "candidates": []})
     rows = []
     for identity, raw, visual in db.execute("SELECT id,data,visual FROM units WHERE origin='local'").fetchall():
+        data = json.loads(raw)
         stored = json.loads(visual)
+        if not supports_script(data.get("script")):
+            if stored.get("status") != "unavailable" or stored.get("candidates"):
+                db.execute("UPDATE units SET visual=? WHERE id=?", (unavailable, identity))
+            continue
         if stored.get("status") != "ready" or encoded(stored.get("engines")) != current:
             rows.append((identity, raw))
         elif (ranked := rank(stored["candidates"], stored.get("votes", []))) != stored["candidates"]:
