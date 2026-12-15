@@ -838,8 +838,9 @@ export const STAGES = [
       { edition: '明弘治十八年（1505）沈頡刻本', holder: '上海圖書館', credit: 'Syzygy', brief: '弘治蘇州刊本代表，嘉靖蘇式刻本之先聲。', sources: ['#2033 (Syzygy)'], status: 'planned' }] },
     { title: '孝順事實', by: '明太宗朱棣', volumes: '10卷', desc: '明永樂間敕撰勸孝之書，內府刊本為明代京式本代表。', sources: ['#2034 (Syzygy)'], credit: 'Syzygy', editions: [
       { edition: '明永樂十八年（1420）內府刊本（十卷）', holder: '', credit: 'Syzygy', brief: '明代京式本（內府刊本）代表樣本。', sources: ['#2034 (Syzygy)'], status: 'planned' }] },
-    { title: '六藝之一錄', by: '倪濤', volumes: '406卷（續編14卷）', desc: '清康熙間倪濤輯錄歷代文字、音韻、書學典籍之大型彙編（《四庫總目》子部藝術類），保存多部明代小學文獻。', sources: ['#2056 (Syzygy)', '#2402 (Syzygy, 2026-12-15)'], credit: 'Syzygy', editions: [
-      { edition: '清乾隆間寫文淵閣四庫全書本（四庫全書珍本初集影印，180冊）', holder: '', href: commons('SSID-12326985 六藝之一錄 1.pdf'), volumes: '180冊', credit: 'Syzygy', brief: '民國二十三年上海商務印書館《四庫全書珍本初集》影印本，分冊SSID-12326985至12327164共180冊。', sources: ['#2402 (Syzygy, 2026-12-15)'], status: 'planned' }] },
+    { title: '六藝之一錄', by: '倪濤', volumes: '406卷（續編14卷）', desc: '清康熙間倪濤輯錄歷代文字、音韻、書學典籍之大型彙編（《四庫總目》子部藝術類），保存多部明代小學文獻。', sources: ['#2056 (Syzygy)', '#2402 (Syzygy, 2026-12-15)', '#2442 (Syzygy, 2026-12-15)'], credit: 'Syzygy', editions: [
+      { edition: '清乾隆間寫文淵閣四庫全書本（四庫全書珍本初集影印，180冊）', holder: '', href: commons('SSID-12326985 六藝之一錄 1.pdf'), volumes: '180冊', credit: 'Syzygy', brief: '民國二十三年上海商務印書館《四庫全書珍本初集》影印本，分冊SSID-12326985至12327164共180冊。', sources: ['#2402 (Syzygy, 2026-12-15)'], status: 'planned' },
+      { edition: '清抄本', holder: '上海圖書館', href: commons('Shanghai_六藝之一錄四百六卷續編十四卷.pdf'), pageCount: 85, credit: 'Syzygy', brief: '四百六卷續編十四卷，索書號GJ2305437。', sources: ['#2442 (Syzygy, 2026-12-15)'], status: 'planned' }] },
     { title: '珞琭子賦注', credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], desc: '宋代星命術數注本，文瀾閣四庫寫本存錄清代館閣楷書樣本。', editions: [
       { edition: '清乾隆間寫文瀾閣四庫全書本（卷上）', holder: NDL, href: commons('NDL2545997 文瀾閣四庫全書零本 子部 珞琭子賦注卷上.pdf'), credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], status: 'planned' }] },
     { title: '瑟譜', volumes: '6卷', credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], desc: '元熊朋來撰，六卷，記古瑟制度與樂譜，文溯閣四庫寫本存錄館閣楷書樣本。', editions: [
@@ -849,7 +850,7 @@ export const STAGES = [
     { title: '本草綱目', by: '李時珍', volumes: '52卷', credit: '千千结', sources: ['#2427 (千千结, 2026-12-15)'], desc: '明李時珍撰，五十二卷，明代藥學博物巨著，收錄大量名物專字。', editions: [] },
     { title: '群芳譜', by: '王象晉', volumes: '30卷', credit: '千千结', sources: ['#2428 (千千结, 2026-12-15)'], desc: '明王象晉撰，三十卷，全稱《二如亭群芳譜》，分類記述草木花果名物。', editions: [] },
     { title: '廣群芳譜', by: '汪灝等', volumes: '100卷', credit: '千千结', sources: ['#2428 (千千结, 2026-12-15)'], desc: '清康熙間汪灝等奉敕增修，一百卷，全稱《佩文齋廣群芳譜》。', editions: [] },
-    { title: '清代試帖・奏疏・檔案（手寫文獻）', desc: '明清殿試卷、試帖、奏疏與官私檔案手寫文獻，擬收錄作近代實用楷行書字形樣本。', credit: 'Syzygy', sources: ['#2315 (Syzygy, 2026-12-15)', '#2420 (Syzygy, 2026-12-15)'], editions: [
+    { title: '明清試卷', desc: '明清殿試卷與科舉試帖手寫文獻，收錄作近代實用楷行書字形樣本。', credit: 'Syzygy', sources: ['#2315 (Syzygy, 2026-12-15)', '#2420 (Syzygy, 2026-12-15)'], editions: [
       { edition: '明翁正春殿試卷', holder: '上海圖書館', href: commons('Shanghai_翁正春殿試卷.pdf'), pageCount: 13, credit: 'Syzygy', sources: ['#2420 (Syzygy, 2026-12-15)'], status: 'planned' },
       { edition: '清順治六年蕭世蕡殿試卷', holder: 'UCLA Library', href: 'https://digital.library.ucla.edu/catalog/ark:/21198/zz0019p79f', iiif: 'https://iiif.library.ucla.edu/ark%3A%2F21198%2Fzz0019p79f/manifest', pageCount: 4, credit: '小隹', brief: '清順治六年（1649）殿試卷，Han Yu-Shan Collection。', sources: ['小隹 (2026-12-15)'], status: 'planned' },
       { edition: '清乾隆十九年紀昀殿試卷', holder: '上海圖書館', href: commons('Shanghai_清乾隆十九年紀昀殿試卷.pdf'), pageCount: 15, credit: 'Syzygy', sources: ['#2420 (Syzygy, 2026-12-15)'], status: 'planned' },

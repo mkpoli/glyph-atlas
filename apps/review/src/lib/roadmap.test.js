@@ -1754,7 +1754,7 @@ describe('roadmap stats', () => {
     expect(yuanben.editions.some(e => e.edition.includes('續修四庫全書本') && e.sources?.some(s => s.includes('c5d7ab32-7fd8-441f-b1b8-03c88acf92b6')))).toBe(true)
     const yupian = dicts.find(w => w.title === '大廣益會玉篇')
     expect(yupian.editions.find(e => e.source === 'yupian-yuan').sources?.some(s => s.includes('e25fb6c1-60d8-4999-be5d-a472c7489994'))).toBe(true)
-    const handwritten = misc.find(w => w.title === '清代試帖・奏疏・檔案（手寫文獻）')
+    const handwritten = misc.find(w => w.title === '明清試卷')
     expect(handwritten).toBeTruthy()
     expect(handwritten.credit).toBe('Syzygy')
     for (const title of ['古今韻會舉要小補', '爾雅義疏', '廣雅疏證', '說文通訓定聲', '說文解字義證', '班馬字類']) {
@@ -1815,7 +1815,7 @@ describe('roadmap stats', () => {
     expect(zixuesanzheng.editions[0]).toMatchObject({ edition: '明萬曆二十九年（1601）山東曹縣公署刊本', holder: '國家圖書館（臺北）', volumes: '8冊', pageCount: 386, status: 'planned' })
     expect(zixuesanzheng.editions[0].href).toContain('NCL-01202')
     expect(zixuesanzheng.editions[1]).toMatchObject({ edition: '明萬曆刻本', holder: '中國國家圖書館', volumes: '4冊', status: 'planned' })
-    const handwritten = misc.find(w => w.title === '清代試帖・奏疏・檔案（手寫文獻）')
+    const handwritten = misc.find(w => w.title === '明清試卷')
     expect(handwritten.editions.length).toBeGreaterThanOrEqual(7)
     expect(handwritten.editions[0]).toMatchObject({ edition: '明翁正春殿試卷', holder: '上海圖書館', pageCount: 13 })
     expect(handwritten.editions.find(e => e.edition === '清道光十五年殿試卷')).toMatchObject({ holder: '早稲田大学図書館', pageCount: 17 })
@@ -1833,6 +1833,19 @@ describe('roadmap stats', () => {
     const sgzNanjian = histories.find(w => w.title === '三國志').editions.find(e => e.edition.includes('南監本'))
     expect(sgzNanjian).toMatchObject({ holder: 'Harvard-Yenching Library', status: 'planned' })
     expect(sgzNanjian.href).toContain('Harvard_drs_18213008')
+    expect(liuyi.editions).toHaveLength(2)
+    expect(liuyi.editions[1]).toMatchObject({ edition: '清抄本', holder: '上海圖書館', pageCount: 85 })
+    const mergedLiuyi = mergeSubmissions(STAGES, [{
+      id: '8da6ab52-1c14-498b-8c94-0a9dadf78b8f',
+      title: '六藝之一錄',
+      edition: '清抄本（四百六卷續編十四卷，GJ2305437）',
+      holder: '上海圖書館',
+      source_url: 'https://commons.wikimedia.org/wiki/File:Shanghai_%E5%85%AD%E8%97%9D%E4%B9%8B%E4%B8%80%E9%8C%84%E5%9B%9B%E7%99%BE%E5%85%AD%E5%8D%B7%E7%BA%8C%E7%B7%A8%E5%8D%81%E5%9B%9B%E5%8D%B7.pdf',
+      manifest_url: 'https://commons.wikimedia.org/wiki/File:Shanghai_%E5%85%AD%E8%97%9D%E4%B9%8B%E4%B8%80%E9%8C%84%E5%9B%9B%E7%99%BE%E5%85%AD%E5%8D%B7%E7%BA%8C%E7%B7%A8%E5%8D%81%E5%9B%9B%E5%8D%B7.pdf',
+      stage: 'calligraphy',
+      status: 'planned',
+    }], null)
+    expect(mergedLiuyi.flatMap(s => s.works).filter(w => w.title === '六藝之一錄')).toHaveLength(1)
     for (const s of STAGES) {
       if (s.key === 'calligraphy' || s.key === 'corpora') continue
       for (const w of s.works) {
