@@ -70,6 +70,22 @@ def test_extract_urls_enforces_allowlist_ssrf_and_credentials():
     )
 
 
+def test_extract_urls_downgrades_read_nlc_https_to_http_and_deduplicates():
+    issue = {
+        "body": (
+            "- https://read.nlc.cn/allSearch/searchDetail?searchType=all&showType=1&indexName=data_892&fid=412000002824\n"
+            "- http://read.nlc.cn/allSearch/searchDetail?searchType=all&showType=1&indexName=data_892&fid=412000002824\n"
+            "- https://guji.nlc.cn/resource/resourceDetail?id=1012130&type=ziyuan\n"
+        ),
+        "comments": [],
+    }
+    urls = bw.extract_urls(issue, resolver=fake_public_dns)
+    assert urls == [
+        "http://read.nlc.cn/allSearch/searchDetail?searchType=all&showType=1&indexName=data_892&fid=412000002824",
+        "https://guji.nlc.cn/resource/resourceDetail?id=1012130&type=ziyuan",
+    ]
+
+
 def test_worker_retry_clears_failed_label_and_runs_per_url(tmp_path: Path):
     issue = {
         "number": 2271,
