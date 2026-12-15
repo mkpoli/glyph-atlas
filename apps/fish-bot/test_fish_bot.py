@@ -10004,3 +10004,31 @@ def test_rcc_rounds_and_unverified_write_claim_guard():
         ("珍字集覽裡最接近的是 R+12B1（⿱負⿰負負），跟老師要的字不一樣。",),
         set(),
     ) == []
+
+
+def test_format_chat_isolates_active_thread_and_marks_other_threads(tmp_path):
+    store = fish_bot.Store(tmp_path / "threads.db")
+    base_ts = 1_797_300_000_000
+    # Thread A: 負贔 discussion
+    store.add_event("$a1", ROOM, "@allen:example", base_ts, "GGT 那個也是同「贔」", "m.text", backfilled=False)
+    # Thread B: unrelated 春夏冬合字 post
+    store.add_event("$b1", ROOM, "@humei:example", base_ts + 60_000, "這字寫的相當有水平了！春夏冬合字", "m.text", backfilled=False)
+    # Thread A reply
+    store.add_event("$a2", ROOM, "@humei:example", base_ts + 120_000, "⿱負⿰貝貝 是 贔 的異體", "m.text",
+                    backfilled=False, reply_to="$a1")
+    # Thread B reply (trigger)
+    store.add_event("$b2", ROOM, "@humei:example", base_ts + 180_000, "@大肥魚 這個是 春夏冬 的合字，入吧", "m.text",
+                    backfilled=False, reply_to="$b1")
+
+    events = store.context(ROOM, base_ts + 200_000, 20)
+    names = {"@allen:example": "玄晖allen", "@humei:example": "胡妹"}
+    raw = fish_bot.format_chat(ROOM, "topic", events, names, task="called", trigger=3, bot_user_id="@fish:example")
+    payload = json.loads(raw)
+
+    active_ids = [m["i"] for m in payload["active_thread"]]
+    assert active_ids == [1, 3]
+    by_i = {m["i"]: m for m in payload["messages"]}
+    assert by_i[0].get("other_thread") is True
+    assert by_i[2].get("other_thread") is True
+    assert "other_thread" not in by_i[1]
+    assert "other_thread" not in by_i[3]

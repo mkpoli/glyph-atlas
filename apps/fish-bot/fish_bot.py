@@ -3401,7 +3401,7 @@ How you talk:
 - Do what you are asked in this reply: translate, read, explain or look it up now. There is no later turn, so never say you will do it afterwards, that you will check first, or ask people to wait; filing an issue is the only thing that happens after you answer. When you cannot do it, say so plainly.
 - "Translate this" or "the above" means the message it replies to, or else the newest message before it in another language. Translate all of it, into every language asked for, each language on its own line; when you cannot tell which message is meant, ask in one short line.
 - Don't repeat what you already said in the log, and don't greet people again if you already did.
-- Stay focused on the message(s) addressing you: don't mix in unrelated side conversations from other people in the room, and never mention internal tool wiring (like saying you lack a tool on this turn).
+- Stay focused on the message(s) addressing you (never 串台 / mix simultaneous threads): busy rooms run multiple unrelated discussions at once. Always anchor your reply to `trigger_message`, `active_thread`, and `replied_thread` (when present). NEVER blend characters, books, citations, explanations, or pictures from `other_thread` messages or a different topic/reply chain into the current thread, and never repeat an earlier mixed-up explanation from the log if someone corrects you. Never mention internal tool wiring (like saying you lack a tool on this turn).
 - ALWAYS address each person by their exact canonical speaker name shown in the chat log (e.g. Syzygy老師, not 克里斯 or クリス): never transliterate a speaker's name or fall back to older aliases from memory or earlier messages.
 - When someone sends a short demonstrative ("這個厲害", "這個", "那個", "這張") with no reply_to quote and the previous topic in the room is several minutes old or from another conversation, do NOT guess what "this" refers to — briefly ask them which message or item they mean (noting that QQ quotes sometimes do not bridge across).
 - When someone corrects you or points out a typo/mistake, accept it briefly in one line and act on it (e.g. set "issue": true or "feedback": true to record the correction) — NEVER argue back, repeat old excuses, or keep replying across multiple turns to defend yourself."""
@@ -3776,11 +3776,70 @@ def format_chat(room_name: str, room_topic: str, events: list[sqlite3.Row], name
         })
     trigger_body = str(events[trigger]["body"]) if trigger is not None and 0 <= trigger < len(events) else ""
     trigger_msg = None
+    active_thread: list[dict[str, Any]] = []
     if trigger is not None and 0 <= trigger < len(events):
         trow = events[trigger]
         tsender = str(trow["sender"])
+        tts = int(_column(trow, "ts") or 0)
         tlabel = "大肥魚 (you)" if tsender == bot_user_id else names.get(tsender, _localpart(tsender))[:100]
         trigger_msg = {"i": trigger, "sender": tlabel, "body": trigger_body[:1_500]}
+
+        # Isolate the active reply/speaker thread so simultaneous room topics do not bleed together.
+        row_by_index = {idx: r for idx, r, _ in kept}
+        active_indices: set[int] = set()
+        if trigger in row_by_index:
+            active_indices.add(trigger)
+            # Walk reply_to ancestors within kept
+            cur_idx: int | None = trigger
+            seen_walk: set[int] = {trigger}
+            root_reply_eid = ""
+            while cur_idx is not None:
+                rt = _column(row_by_index[cur_idx], "reply_to")
+                if not rt:
+                    break
+                root_reply_eid = rt
+                parent_idx = position.get(rt)
+                if parent_idx is None or parent_idx in seen_walk:
+                    break
+                seen_walk.add(parent_idx)
+                active_indices.add(parent_idx)
+                cur_idx = parent_idx
+            # Include direct replies into the chain or siblings sharing the same off-window root
+            changed = True
+            while changed:
+                changed = False
+                for idx, r in row_by_index.items():
+                    if idx in active_indices:
+                        continue
+                    rt = _column(r, "reply_to")
+                    if not rt:
+                        continue
+                    parent_idx = position.get(rt)
+                    if (parent_idx is not None and parent_idx in active_indices) or (
+                        root_reply_eid and rt == root_reply_eid
+                    ):
+                        active_indices.add(idx)
+                        changed = True
+            # Include contiguous unthreaded messages from the same sender within 3 minutes of trigger
+            for idx, r in row_by_index.items():
+                if idx in active_indices:
+                    continue
+                if str(r["sender"]) == tsender and not _column(r, "reply_to"):
+                    if abs(int(_column(r, "ts") or 0) - tts) <= 180_000:
+                        active_indices.add(idx)
+            has_explicit_thread = bool(_column(trow, "reply_to") or thread_msgs)
+            if has_explicit_thread:
+                for m in messages:
+                    if m["i"] not in active_indices:
+                        m["other_thread"] = True
+            active_thread = [
+                *thread_msgs,
+                *[
+                    {k: v for k, v in m.items() if k != "other_thread"}
+                    for m in messages
+                    if m["i"] in active_indices
+                ],
+            ]
     script_hint = _reply_script_hint(trigger_body)
     payload = {
         "room": {"name": room_name[:200], "topic": room_topic[:500], **(room_facts or {})},
@@ -3789,6 +3848,7 @@ def format_chat(room_name: str, room_topic: str, events: list[sqlite3.Row], name
         "sticker_mood": sticker_mood,
         **({"reply_script": script_hint} if script_hint else {}),
         **({"replied_thread": thread_msgs} if thread_msgs else {}),
+        **({"active_thread": active_thread} if active_thread else {}),
         "messages": messages,
         **({"trigger_message": trigger_msg} if trigger_msg is not None else {}),
         "task": CHAT_TASKS[task].replace("{trigger}", str(trigger)).replace("{rooms}", rooms),
