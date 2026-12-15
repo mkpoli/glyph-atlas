@@ -52,6 +52,10 @@ export const STAGES = [
       { edition: '高山寺本（崇文叢書、1926–1927）', holder: NDL, book: '篆隷萬象名義', source: 'hdic-ktb', brief: '永久二年（1114）書写の高山寺蔵孤本（国宝）の影印。', status: 'published' }] },
     { title: '新撰字鏡', by: '昌住', lang: 'ja', volumes: '12巻', desc: '平安時代前期（寛平・昌泰年間）成立の部首別漢和辞書。万葉仮名による和訓と国字を多く収める。', credit: 'mkpoli', editions: [
       { edition: '天治本（六合館、1916）', holder: NDL, book: '新撰字鏡', source: 'hdic-tsj', brief: '天治元年（1124）写本の複製。完本に近い十二巻本系統。', status: 'published' }] },
+    { title: '和名類聚抄', by: '源順', lang: 'ja', volumes: '10巻／20巻', desc: '平安時代中期成立の分類体漢和辞書。漢語に万葉仮名の和訓と出典を付す。', editions: [
+      { edition: '箋注倭名類聚抄（狩谷棭斎箋注、上・下巻及校譌総索引）', holder: NDL, href: ndl(1872112), links: [{ label: '上巻', href: ndl(1872112) }, { label: '下巻', href: ndl(1175217) }, { label: '校譌・異体字弁・総索引', href: ndl(1871488) }], status: 'planned' }] },
+    { title: '異体字弁', by: '中根璋（中根元圭）', lang: 'ja', volumes: '2巻', desc: '江戸時代前期の異体字字典。正字・俗字・訛字を対照して挙げる。', editions: [
+      { edition: '元禄五年（1692）刊本（二冊、請求番号198-0227）', holder: NAJ, href: commons('NAJDA-198-0227 異体字弁1.pdf'), links: [{ label: '1', href: commons('NAJDA-198-0227 異体字弁1.pdf') }, { label: '2', href: commons('NAJDA-198-0227 異体字弁2.pdf') }], volumes: '2冊', status: 'planned' }] },
     { title: '下學集', by: '東麓破衲', lang: 'ja', volumes: '2巻', sources: ['#2245 (玄晖allen, 2026-12-13)'], credit: '玄晖allen', editions: [
       { edition: '元和三年（1617）刊本（2巻，請求記号 837-80）', holder: NDL, href: ndl(2538644), credit: '玄晖allen', sources: ['#2245 (玄晖allen, 2026-12-13)'], status: 'planned' },
       { edition: '室町末期写本（2巻，亀田文庫旧蔵，WA16-121）', holder: NDL, href: ndl(2532290), credit: '玄晖allen', sources: ['#2245 (玄晖allen, 2026-12-13)'], status: 'planned' },
@@ -387,6 +391,15 @@ export const STAGES = [
       { edition: '新加九經字樣一卷刻本', holder: WUL, href: commons('WUL-i04_01919_0805_新加九經字樣.pdf'), source: 'jiujing-ziyang-wul', status: 'published' }] },
     { title: '佩觿', by: '郭忠恕', volumes: '3卷', desc: '北宋郭忠恕撰正字辨似專書，辨析形近、音近易混之字。', editions: [
       { edition: '佩觿三卷刻本', holder: NLC, href: commons('NLC892-411999016491-35201 佩觿.pdf'), source: 'peixi-nlc', status: 'published' }] },
+    { title: '復古編', by: '張有', volumes: '2卷', desc: '北宋張有撰正字專書，據《說文》正定俗字訛體，附葛鳴陽校正與附錄。', editions: [
+      { edition: '刻本（附葛鳴陽校正一卷、附錄一卷，二冊）', holder: '浙江圖書館', href: commons('ZJLib-6264eb830aa54158f394113c-1 復古編二卷；復古編校正一卷；復古編附錄一卷 第1冊.pdf'), volumes: '2冊', brief: '5行16字，小字雙行16字，白口，四周單邊，含篆字大字。', status: 'planned' }] },
+    { title: '字鑑', by: '李文仲', volumes: '5卷', desc: '元代李文仲撰正字書，按四聲分韻辨析正、俗、通、訛字形。', editions: [
+      { edition: '民國二十一年（1932）陳氏袌殷堂石印本（五卷五冊，索書號005984）', holder: '溫州市圖書館', href: commons('WZLib-DB-213506 字鑑五卷（第一冊卷一）.pdf'), volumes: '5冊', status: 'planned' }] },
+    { title: '漢隸字源', by: '婁機', volumes: '5卷', desc: '南宋婁機輯錄漢代碑刻隸書字形，按四聲分韻排比並附碑目。', editions: [
+      { edition: '宋慶元間刊嘉定五年修補本（六冊，索書號110.2 00988）', holder: NCL, href: commons('NCL-00988 漢隸字源.pdf'), volumes: '6冊', pageCount: 375, status: 'planned' },
+      { edition: '明末虞山毛氏汲古閣刊本（五卷附碑目一卷，六冊，索書號110.2 00989）', holder: NCL, href: commons('NCL-00989 漢隸字源.pdf'), volumes: '6冊', status: 'planned' }] },
+    { title: '隸辨', by: '顧藹吉', volumes: '8卷', desc: '清代顧藹吉輯考漢碑隸書異體，依韻編次並附偏旁與碑考。', editions: [
+      { edition: '日本寬政四年（1792）和刻本（CNTS-00047690708）', holder: NLK, href: commons('CNTS-00047690708 隸辨.pdf'), status: 'planned' }] },
     { title: '汗簡', by: '郭忠恕', volumes: '7卷', desc: '北宋郭忠恕輯錄傳世石刻與古文典籍之古文奇字，依《說文》部首編排。', editions: [
       { edition: '汗簡七卷刻本', holder: NAJ, href: commons('NAJDA-278-0085 汗簡1.pdf'), status: 'planned' }] },
     { title: '古文四聲韻', by: '夏竦', volumes: '5卷', desc: '北宋夏竦輯錄古文奇字，按四聲韻部排列。', editions: [
@@ -442,6 +455,14 @@ export const STAGES = [
       { edition: '清康熙五十五年（1716）內府刻本（A02130，故宮同版，巳集上缺第百十三葉）', holder: NLC, href: 'http://read.nlc.cn/allSearch/searchDetail?searchType=all&showType=1&indexName=data_892&fid=412000002824', credit: 'Syzygy', brief: '康熙殿版初刻本，與故宮藏本同版。', sources: ['#2311 (玄晖allen, 2026-12-15)'], status: 'planned' },
       { edition: '清刻本（四十冊）', holder: NLK, href: commons('CNTS-00047968173_1_康熙字典.pdf'), source: 'kangxi-zidian-nlk', status: 'published' },
       { edition: '文久三年（1863）和刻本（三十九冊，上欄附篆文）', holder: NLK, href: commons('CNTS-00047969701_1_康熙字典.pdf'), source: 'kangxi-zidian-nlk2', brief: '韓國國立中央圖書館著錄年代1863年（文久三年），發行者不明；序言比對似與日本文久三年考槃莊藏梓《唐本翻刻篆字附鐫康熙字典》同板。', sources: ['#2314 (Syzygy, 2026-12-15)'], status: 'published' }] },
+    { title: '東國正韻', by: '申叔舟等奉教撰', lang: 'ko', volumes: '6卷', desc: '朝鮮世宗三十年（1448）刊行之官修諺文注音韻書。', editions: [
+      { edition: '世宗三十年（1448）刊本影印（六卷）', holder: '', href: commons('Donggukjeongun, Volume 1.djvu'), volumes: '6卷', status: 'planned' }] },
+    { title: '訓蒙字會', by: '崔世珍', lang: 'ko', volumes: '3卷', desc: '朝鮮中宗二十二年（1527）刊行之漢字蒙書，收字3,360字並附諺文訓音。', editions: [
+      { edition: '木板本（CNTS-00092710491）', holder: NLK, href: commons('CNTS-00092710491 訓蒙字會.pdf'), pageCount: 229, status: 'planned' },
+      { edition: '朝鮮光文會石版本（1913，三卷一冊，CNTS-00047985050）', holder: NLK, href: commons('CNTS-00047985050 訓蒙字會.pdf'), volumes: '3卷1冊', pageCount: 236, status: 'planned' }] },
+    { title: '三韻聲彙', by: '洪啓禧', lang: 'ko', volumes: '3卷', desc: '朝鮮英祖二十七年（1751）刊行之三聲通檢韻書，《奎章全韻》前身。', editions: [
+      { edition: '英祖二十七年（1751）芸閣木板本（CNTS-00047982044）', holder: NLK, href: commons('CNTS-00047982044 1 三韻聲彙.pdf'), status: 'planned' },
+      { edition: '完營刊本（上・下・補三冊，請求記号ホ04 01090）', holder: WUL, href: commons('WUL-ho04 01090 三韻聲彙 1.pdf'), volumes: '3冊', status: 'planned' }] },
     { title: '奎章全韻', by: '李德懋等奉教編', volumes: '2卷', desc: '朝鮮正祖二十年（1796）刊行之官修韻書，分四聲並列排印並附諺文注音。', credit: 'Misura', editions: [
       { edition: '朝鮮正祖十八年（1794）朝鮮內閣刊本（二卷，一冊）', holder: NCL, href: commons('NCL-01179 奎章全韻.pdf'), status: 'planned' },
       { edition: '朝鮮刊本（御定奎章全韻）', holder: NLK, href: commons('CNTS-00047982686 (御定)奎章全韻.pdf'), status: 'planned' },
@@ -454,6 +475,10 @@ export const STAGES = [
       { edition: '1909年刊本（CNTS-00047982683）', holder: NLK, href: commons('CNTS-00047982683 字典釋要.pdf'), status: 'planned' }] },
     { title: '新字典', by: '朝鮮光文會編（崔南善主編）', volumes: '1冊', desc: '1915年朝鮮光文會初版之近代漢韓字典，為現代韓國漢字訓音系統的重要源頭。', sources: ['#1899 (Syzygy)'], credit: 'Syzygy', editions: [
       { edition: '新文館刊本（1928年印，259頁）', holder: NDL, href: ndl(1086132), credit: 'Syzygy', brief: '1915年初版系統。', sources: ['#1899 (Syzygy, 玄晖allen)'], status: 'planned' }] },
+    { title: '指南玉音解義', lang: 'vi', desc: '十七世紀越南漢喃對照韻文辭書，以分類條目並列漢字與喃字釋義。', editions: [
+      { edition: '十七世紀刊本（1641，Internet Archive）', holder: '', href: archive('chi-nam-ngoc-am-giai-nghia-hia'), status: 'planned' }] },
+    { title: 'Dictionarium Anamitico-Latinum', by: 'Pigneaux de Béhaine, J.-L. Taberd', lang: 'vi', desc: '1838年於塞蘭坡刊行之越南語拉丁語辭典，並列國語字與活字喃字。', editions: [
+      { edition: '1838年Serampore刊本（Internet Archive）', holder: '', href: archive('DictionariumAnamiticoLatinumPigneaux'), status: 'planned' }] },
     { title: '大南國音字彙', by: 'Huình-Tịnh Paulus Của', lang: 'vi', volumes: '2卷', desc: '1895–1896年於西貢刊行之首部越南國語字單語辭典，兼附漢字與喃字對照。', credit: 'mkpoli', editions: [
       { edition: '西貢 Rey, Curiol & Cie 鉛印本（1895–1896，二卷）', holder: '', href: commons('Đại_Nam_quấc_âm_tự_vị_1.pdf'), source: 'dainam-quac-am-tu-vi', status: 'published' }] },
   ] },
@@ -714,6 +739,8 @@ export const STAGES = [
       { edition: '民國十九年（1930）中華學藝社影印靜嘉堂藏明景泰七年（1456）內府刊本（三卷）', holder: '静嘉堂文庫', credit: 'Syzygy', brief: '明代京式本（內府刊本）代表樣本。', sources: ['#2034 (Syzygy)'], status: 'planned' }] },
   ] },
   { key: 'classics', works: [
+    { title: '開成石經', volumes: '十二經', desc: '唐開成二年（837）長安國子監刊刻之十二經標準楷書石經。', editions: [
+      { edition: '唐開成石經儀禮碑墨拓本（購拓000237）', holder: NPM, href: commons('NPM-購拓000237 唐開成石經儀禮碑墨拓本.pdf'), pageCount: 17, status: 'planned' }] },
     { title: '孝經', volumes: '1卷（18章）', desc: '儒家論孝道之經典，凡十八章，列為十三經之一。', editions: [
       { edition: '唐開成石經本（唐開成二年（837）刻石）', holder: '', credit: 'Syzygy', brief: '唐開成石經本（九經並孝經論語爾雅），楷書上石，供唐代定本字形參照。', status: 'planned' },
       { edition: '北宋刻本', holder: '', credit: 'Syzygy', sources: ['#1885 (Syzygy)'], status: 'planned' }] },

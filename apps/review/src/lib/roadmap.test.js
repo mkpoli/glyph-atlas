@@ -1618,4 +1618,31 @@ describe('roadmap stats', () => {
     expect(dicts.find(w => w.title === '字彙數求聲').editions[0].holder).toBe('国立公文書館（内閣文庫）')
     expect(dicts.find(w => w.title === '諧聲品字箋').editions[0].holder).toBe('国立公文書館（内閣文庫）')
   })
+
+  test('includes landmark East Asian dictionaries and Kaicheng Stone Classics with verified open-access scans', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    const classics = STAGES.find(s => s.key === 'classics').works
+    for (const title of [
+      '和名類聚抄',
+      '異体字弁',
+      '復古編',
+      '字鑑',
+      '漢隸字源',
+      '隸辨',
+      '東國正韻',
+      '訓蒙字會',
+      '三韻聲彙',
+      '指南玉音解義',
+      'Dictionarium Anamitico-Latinum',
+    ]) {
+      const work = dicts.find(w => w.title === title)
+      expect(work, `missing ${title}`).toBeTruthy()
+      expect(work.editions.length).toBeGreaterThan(0)
+      expect(work.editions.every(e => e.href && e.status === 'planned')).toBe(true)
+    }
+    const kaicheng = classics.find(w => w.title === '開成石經')
+    expect(kaicheng).toBeTruthy()
+    expect(kaicheng.editions[0].holder).toBe('國立故宮博物院')
+    expect(kaicheng.editions[0].href).toContain('NPM-')
+  })
 })
