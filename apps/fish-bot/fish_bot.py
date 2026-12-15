@@ -6602,8 +6602,12 @@ def _parse_roadmap_js(text: str) -> list[dict[str, str]]:
         consts[cm.group(1)] = cm.group(2)
 
     entries: list[dict[str, str]] = []
+    cur_stage = ""
     cur_title = ""
     for line in text.splitlines():
+        st_m = re.search(r"\{\s*key:\s*'([a-z]+)'", line)
+        if st_m and "works:" in line:
+            cur_stage = st_m.group(1)
         tm = re.search(r"title:\s*'([^']+)'", line)
         if tm and "editions:" in line:
             cur_title = tm.group(1)
@@ -6611,6 +6615,7 @@ def _parse_roadmap_js(text: str) -> list[dict[str, str]]:
                 cm = re.search(r"credit:\s*'([^']+)'", line)
                 entries.append({
                     "title": cur_title,
+                    "stage": cur_stage,
                     "edition": "(版本待定)",
                     "holder": "",
                     "href": "",
@@ -6634,6 +6639,7 @@ def _parse_roadmap_js(text: str) -> list[dict[str, str]]:
             brief_m = re.search(r"\bbrief:\s*'([^']+)'", line)
             entry: dict[str, str] = {
                 "title": cur_title,
+                "stage": cur_stage,
                 "edition": em.group(1),
                 "holder": holder,
                 "href": href,
@@ -10901,6 +10907,20 @@ class Lookup:
                     pdata = self._cached_site_json(f"{base}/api/roadmap/submissions?limit=100", timeout=10.0)
                     if isinstance(pdata, dict) and isinstance(pdata.get("items"), list):
                         proposals = [it for it in pdata["items"] if isinstance(it, dict)]
+                curated_urls = {
+                    urllib.parse.unquote(u).rstrip("/").casefold()
+                    for e in curated
+                    for u in (e.get("href", ""), e.get("iiif", ""), e.get("source", ""))
+                    if u and u.startswith("http")
+                }
+                proposals = [
+                    p for p in proposals
+                    if not any(
+                        urllib.parse.unquote(str(p.get(k) or "")).rstrip("/").casefold() in curated_urls
+                        for k in ("source_url", "manifest_url", "canonical_url")
+                        if p.get(k)
+                    )
+                ]
                 out_rm: dict[str, Any] = {
                     "site": "glyphatlas",
                     "url": f"{base}/roadmap",
