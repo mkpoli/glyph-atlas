@@ -329,7 +329,7 @@ describe('roadmap stats', () => {
     expect(sample.editions[0].status).toBe('planned')
 
     const calligraphy = merged.find(s => s.key === 'calligraphy')
-    expect(calligraphy.works.filter(w => w.credit != null).map(w => [w.title, w.credit])).toEqual([['大般涅槃經', '老赵'], ['王勃集巻第二十九残巻', 'Syzygy']])
+    expect(calligraphy.works.filter(w => w.credit != null).map(w => [w.title, w.credit])).toEqual([['篆書千字文殘卷', 'Syzygy'], ['大般涅槃經', '老赵'], ['王勃集巻第二十九残巻', 'Syzygy']])
 
     const corpora = merged.find(s => s.key === 'corpora')
     expect(corpora).toBeTruthy()
@@ -1964,5 +1964,12 @@ describe('roadmap stats', () => {
     // 2 new corpora entries
     expect(corpora.find(w => w.title === 'IRG Working Set 2024').editions[0]).toMatchObject({ source: 'irg-ws2024', status: 'underway' })
     expect(corpora.find(w => w.title === 'Nom OCR Dataset').editions[0]).toMatchObject({ source: 'nom-ocr-data', status: 'published' })
+
+    // #2479, #2480, #2300, #2447
+    expect(dicts.find(w => w.title === '集韻考正').editions[0]).toMatchObject({ edition: '清光緒五年刊本（十卷）', credit: '千千结', status: 'planned' })
+    expect(dicts.find(w => w.title === '同文千字文').editions[0]).toMatchObject({ holder: '国立国会図書館', credit: 'Syzygy', status: 'planned' })
+    expect(calli.find(w => w.title === '篆書千字文殘卷').editions[0]).toMatchObject({ holder: '黑龍江省博物館', credit: 'Syzygy', status: 'planned' })
+    expect(dicts.find(w => w.title === '古文四聲韻').editions.find(e => e.edition === '集古文韻（殘卷）')).toMatchObject({ credit: '玄晖allen', status: 'planned' })
+    expect(corpora.find(w => w.title === 'Unicode IVD (Ideographic Variation Database)').editions[0]).toMatchObject({ holder: 'Unicode Consortium', credit: '渚', status: 'planned' })
   })
 })
