@@ -205,6 +205,7 @@ UNIT_ID_PREFIXES = {
     "ph-zhiyuan:": "pianhai-zhiyuan",
     "ph-taihe:": "pianhai-taihe",
     "ph-chenghua:": "pianhai-chenghua",
+    "ph-npm-jin:": "pianhai-npm-jin",
     "yayu-naj:": "yayu-zilanguan",
     "daio-ku:": "daio-kokushi-goroku",
     "hs-gzl:": "hanshu-guzilei",
@@ -301,6 +302,7 @@ ID_FAMILIES = {
     "pianhai-zhiyuan": "pianhai-zhiyuan",
     "pianhai-taihe": "pianhai-taihe",
     "pianhai-chenghua": "pianhai-chenghua",
+    "pianhai-npm-jin": "pianhai-npm-jin",
     "yayu-zilanguan": "yayu-zilanguan",
     "daio-kokushi-goroku": "daio-kokushi-goroku",
     "hanshu-guzilei": "hanshu-guzilei",
@@ -733,6 +735,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
     {
         "name": "pianhai-chenghua",
         "note": "成化丁亥重刊改併五音類聚四聲篇海（明成化三年1467重刊本，九冊，北京大學圖書館藏 via Internet Archive 02076727.cn–02076735.cn）"
+                "headwords aligned against 《篇海字头索引》 (scripts/cut_stream_headwords.py --reader pianhai, keep-all-cuts).",
+    },
+    {
+        "name": "pianhai-npm-jin",
+        "note": "泰和五音新改併類聚四聲篇（金崇慶間刊元修補本，十冊，國立故宮博物院藏 故善004077–004086）"
                 "headwords aligned against 《篇海字头索引》 (scripts/cut_stream_headwords.py --reader pianhai, keep-all-cuts).",
     },
     {
