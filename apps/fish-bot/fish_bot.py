@@ -11693,14 +11693,103 @@ class Bot:
         self._post(room_id, digest, "fish-d-" + hashlib.sha256(f"{day}{room_id}".encode()).hexdigest()[:36])
         self.store.mark_digested(day, room_id)
 
+    def _resolve_mentions(self, room_id: str, text: str, *, reply_to: str | None = None) -> list[str]:
+        """Resolve @Name mentions (display names, canonical names, and identity aliases) plus reply_to sender to MXIDs."""
+        mentioned: list[str] = []
+
+        def add(uid: str) -> None:
+            if uid and uid != self.user_id and uid not in mentioned:
+                mentioned.append(uid)
+
+        if reply_to:
+            row = self.store.db.execute(
+                "SELECT sender FROM events WHERE room_id=? AND event_id=?",
+                (room_id, reply_to),
+            ).fetchone()
+            if row and row["sender"]:
+                add(str(row["sender"]))
+
+        if "@" not in text and "＠" not in text:
+            return mentioned
+
+        # Build (folded_name, uid) candidates from room members + identity canonical names & aliases.
+        identities = self.store.list_identities()
+        candidates: list[tuple[str, str]] = []
+        seen_pairs: set[tuple[str, str]] = set()
+        member_rows = self.store.db.execute(
+            "SELECT user_id, display_name FROM people WHERE room_id=?",
+            (room_id,),
+        ).fetchall()
+        for row in member_rows:
+            uid = str(row["user_id"] or "")
+            dname = str(row["display_name"] or "").strip()
+            if not uid or uid == self.user_id:
+                continue
+            names_for_uid = [dname] if dname else []
+            ident = self.store.find_identity(uid) or (self.store.find_identity(dname) if dname else None)
+            if ident is not None:
+                if ident.get("canonical"):
+                    names_for_uid.append(str(ident["canonical"]))
+                for alias in ident.get("aliases") or ():
+                    names_for_uid.append(str(alias))
+            for nm in names_for_uid:
+                clean = nm.strip()
+                if not clean or (len(clean) == 1 and clean.isascii()):
+                    continue
+                key = (clean.casefold(), uid)
+                if key not in seen_pairs:
+                    seen_pairs.add(key)
+                    candidates.append(key)
+
+        # Also allow matching any identity that has an explicit mxid in this room's events.
+        for ident in identities:
+            mxids = [str(m) for m in (ident.get("mxids") or ()) if m and m != self.user_id]
+            if not mxids:
+                continue
+            uid = mxids[0]
+            for nm in [str(ident.get("canonical") or ""), *(str(a) for a in (ident.get("aliases") or ()))]:
+                clean = nm.strip()
+                if not clean or (len(clean) == 1 and clean.isascii()):
+                    continue
+                key = (clean.casefold(), uid)
+                if key not in seen_pairs:
+                    seen_pairs.add(key)
+                    candidates.append(key)
+
+        candidates.sort(key=lambda pair: -len(pair[0]))
+        folded = text.casefold()
+        for pos, ch in enumerate(folded):
+            if ch not in ("@", "＠"):
+                continue
+            if pos > 0 and (folded[pos - 1].isascii() and (folded[pos - 1].isalnum() or folded[pos - 1] in "._-")):
+                continue
+            after = pos + 1
+            for name_folded, uid in candidates:
+                if not folded.startswith(name_folded, after):
+                    continue
+                end = after + len(name_folded)
+                if (
+                    end < len(folded)
+                    and name_folded[-1].isascii()
+                    and (folded[end].isascii() and (folded[end].isalnum() or folded[end] == "_"))
+                ):
+                    continue
+                add(uid)
+                break
+        return mentioned
+
     def _post(self, room_id: str, text: str, key: str, *, reply_to: str | None = None) -> None:
         """Send a text in parts Discord accepts, the first as the reply when there is one. Only a
         failure of the first part raises: once the text has started, a retry would post it twice,
         so a later part that fails is logged and the rest is dropped."""
         for number, part in enumerate(split_message(text)):
             content: dict[str, Any] = {"msgtype": "m.text", "body": part}
-            if number == 0 and reply_to:
-                content["m.relates_to"] = {"m.in_reply_to": {"event_id": reply_to}}
+            part_reply = reply_to if number == 0 else None
+            if part_reply:
+                content["m.relates_to"] = {"m.in_reply_to": {"event_id": part_reply}}
+            mentions = self._resolve_mentions(room_id, part, reply_to=part_reply)
+            if mentions:
+                content["m.mentions"] = {"user_ids": mentions}
             try:
                 self.matrix.send(room_id, content, f"{key}-{number}")
             except MatrixError as error:
