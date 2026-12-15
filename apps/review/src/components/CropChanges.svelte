@@ -1,6 +1,7 @@
 <script>
   import { formatDateTime, localize, t } from '../lib/i18n.svelte.js'
   import { number } from '../lib/client.js'
+  import { actionLabel, predicateLabel } from '../lib/historyClaims.js'
 
   let { changes = [] } = $props()
   const initial = name => [...(name || '?')][0].toUpperCase()
@@ -21,8 +22,8 @@
 
   function describe(item) {
     if (item.type === 'undo') return t('crop.changes.undo')
-    if (item.type === 'action') return t(`crop.changes.action.${item.kind}`)
-    if (item.type === 'claim') return t(`crop.changes.claim.${item.kind}`)
+    if (item.type === 'action') return actionLabel(item.kind, t) ?? item.kind
+    if (item.type === 'claim') return predicateLabel(item.kind, t) ?? item.kind
     const parts = []
     if (item.state) parts.push(item.state)
     if (item.label) parts.push(item.label)
