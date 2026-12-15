@@ -8308,14 +8308,28 @@ class Lookup:
 
     @staticmethod
     def _roadmap_source_url(url: str) -> str:
-        """Associate NDL catalog pages and IIIF manifests only for the same item."""
+        """Associate catalog landing pages and IIIF manifests for the same item."""
         parsed = urllib.parse.urlsplit(url)
-        if parsed.scheme != "https" or parsed.netloc.lower() not in ("dl.ndl.go.jp", "dl.ndl.go.jp:443"):
+        if parsed.scheme != "https":
             return url
-        match = re.fullmatch(r"/pid/([0-9]+)(?:/[0-9]+)?/?", parsed.path)
-        if match is None:
-            match = re.fullmatch(r"/api/iiif/([0-9]+)/manifest\.json", parsed.path)
-        return f"https://dl.ndl.go.jp/pid/{match[1]}" if match else url
+        host = parsed.netloc.lower().removesuffix(":443")
+        if host == "dl.ndl.go.jp":
+            match = re.fullmatch(r"/pid/([0-9]+)(?:/[0-9]+)?/?", parsed.path)
+            if match is None:
+                match = re.fullmatch(r"/api/iiif/([0-9]+)/manifest\.json", parsed.path)
+            return f"https://dl.ndl.go.jp/pid/{match[1]}" if match else url
+        if host in ("idp.bl.uk", "data.idp.bl.uk"):
+            match = re.fullmatch(r"/collection/([0-9A-Fa-f]+)/?", parsed.path)
+            if match is None:
+                match = re.fullmatch(r"/iiif/\d+/manifest/([0-9A-Fa-f]+)/?", parsed.path)
+            return f"https://idp.bl.uk/collection/{match[1].upper()}" if match else url
+        if host == "kokusho.nijl.ac.jp":
+            match = re.fullmatch(r"/biblio/([0-9]+)(?:/manifest(?:\.json)?|/[0-9]+)?/?", parsed.path)
+            return f"https://kokusho.nijl.ac.jp/biblio/{match[1]}" if match else url
+        if host == "dc.tulips.tsukuba.ac.jp":
+            match = re.fullmatch(r"/(?:s/[^/]+/document|iiif/\d+)/([^/]+)(?:/manifest(?:\.json)?)?/?", parsed.path)
+            return f"https://dc.tulips.tsukuba.ac.jp/document/{match[1]}" if match else url
+        return url
 
     def _edition_supported(self, url: str, extra_urls: list[str], edition: str, preview: dict[str, Any]) -> bool:
         """Require a contiguous label for this source, never a synthesis of dates."""
@@ -11813,8 +11827,9 @@ class Bot:
                 self.lookup.allow_screenshot = direct
                 self.lookup.allow_roadmap_submit = direct
                 request = events[trigger] if direct else None
+                roadmap_req_text = caller_text if (direct and caller_text) else (str(request["body"]) if request else "")
                 self.lookup.begin_roadmap_turn(
-                    str(request["body"]) if request else "",
+                    roadmap_req_text,
                     str(_column(request, "reply_body") or "") if request and _column(request, "reply_sender") != self.user_id else "",
                 )
                 self.lookup.pending_images.clear()

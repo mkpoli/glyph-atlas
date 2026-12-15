@@ -9615,3 +9615,30 @@ def test_normalize_aliases_replaces_old_aliases_with_canonical_in_memory(tmp_pat
     assert "克里斯" not in normalized
     assert normalized.startswith("Syzygy 指出")
     assert "Syzygy 與" in normalized
+
+
+def test_roadmap_source_url_normalizes_idp_kokusho_tsukuba_and_multi_message_edition(tmp_path):
+    idp_page = "https://idp.bl.uk/collection/7F4760132FFA4017ABBD62A5572DBDAF/"
+    idp_manifest = "https://data.idp.bl.uk/iiif/3/manifest/7F4760132FFA4017ABBD62A5572DBDAF"
+    assert fish_bot.Lookup._roadmap_source_url(idp_page) == fish_bot.Lookup._roadmap_source_url(idp_manifest)
+    assert (
+        fish_bot.Lookup._roadmap_source_url("https://kokusho.nijl.ac.jp/biblio/300082458")
+        == fish_bot.Lookup._roadmap_source_url("https://kokusho.nijl.ac.jp/biblio/300082458/manifest")
+    )
+    assert (
+        fish_bot.Lookup._roadmap_source_url("https://dc.tulips.tsukuba.ac.jp/s/pub_ja/document/rb_10076700088")
+        == fish_bot.Lookup._roadmap_source_url("https://dc.tulips.tsukuba.ac.jp/iiif/3/rb_10076700088/manifest")
+    )
+
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "idp.sqlite3"), owner="mkpoli")
+    # Multi-message caller_text combining message 1 (edition + landing page) and message 2 (IIIF manifest)
+    caller_text = (
+        f"鱼，roadmap里的「切韵」，里头的S.2071（切三），给你补上链接\n{idp_page}\n有iiif\n"
+        f"{idp_manifest}\n"
+        "鱼，这个是manifest"
+    )
+    lookup.begin_roadmap_turn(caller_text)
+    assert lookup._edition_supported(
+        idp_manifest, [], "S.2071（切三）",
+        {"title": "Stein Dunhuang manuscript", "edition": "Or.8210/S.2071"},
+    ) is True
