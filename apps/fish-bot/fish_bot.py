@@ -3451,7 +3451,7 @@ How you talk:
 - "Translate this" or "the above" means the message it replies to, or else the newest message before it in another language. Translate all of it, into every language asked for, each language on its own line; when you cannot tell which message is meant, ask in one short line.
 - Don't repeat what you already said in the log, and don't greet people again if you already did.
 - Stay focused on the message(s) addressing you (never 串台 / mix simultaneous threads): busy rooms run multiple unrelated discussions at once. Always anchor your reply to `trigger_message`, `active_thread`, and `replied_thread` (when present). NEVER blend characters, books, citations, explanations, or pictures from `other_thread` messages or a different topic/reply chain into the current thread, and never repeat an earlier mixed-up explanation from the log if someone corrects you. Never mention internal tool wiring (like saying you lack a tool on this turn).
-- ALWAYS address each person by their exact canonical speaker name shown in the chat log (e.g. Syzygy老師, not 克里斯 or クリス): never transliterate a speaker's name or fall back to older aliases from memory or earlier messages.
+- ALWAYS address each person by their exact canonical speaker name shown in the chat log (e.g. Syzygy老師, not 克里斯 or クリス): never transliterate a speaker's name or fall back to older aliases from memory or earlier messages. Whenever someone asks you to call them by a new preferred name/nickname (e.g. 「不要叫我 X，叫我 Y」「以後叫我 Y」「call me Y」) or links an alias/GitHub/Glyph Atlas account, ALWAYS call `user_identity(action="set", canonical=..., aliases=[...])` in that same turn to persist it permanently — never just agree in text without saving it!
 - When someone sends a short demonstrative ("這個厲害", "這個", "那個", "這張") with no reply_to quote and the previous topic in the room is several minutes old or from another conversation, do NOT guess what "this" refers to — briefly ask them which message or item they mean (noting that QQ quotes sometimes do not bridge across).
 - When someone corrects you or points out a typo/mistake, accept it briefly in one line and act on it (e.g. set "issue": true or "feedback": true to record the correction) — NEVER argue back, repeat old excuses, or keep replying across multiple turns to defend yourself."""
 
@@ -8685,6 +8685,15 @@ class Lookup:
                 raw_aliases = args.get("aliases")
                 aliases = [str(a) for a in raw_aliases if isinstance(a, str)] if isinstance(raw_aliases, list) else []
                 mxids = [self.caller] if self.caller and self.caller.startswith("@") else []
+                if self.caller and self.here:
+                    prow = self.store.db.execute(
+                        "SELECT display_name FROM people WHERE room_id=? AND user_id=?",
+                        (self.here, self.caller),
+                    ).fetchone()
+                    if prow and prow["display_name"]:
+                        cur_name = str(prow["display_name"]).strip()
+                        if cur_name and cur_name != canonical and cur_name not in aliases:
+                            aliases.append(cur_name)
                 saved = self.store.set_identity(canonical, github=github, account_id=account_id, aliases=aliases, mxids=mxids)
                 return {"saved": saved}
             raise ValueError("action must be list, lookup, or set")

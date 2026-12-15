@@ -10251,3 +10251,22 @@ def test_edit_roadmap_entry_and_apply_overrides_in_site_state(tmp_path, monkeypa
         "patch": {"title": "明清試卷"},
     }])
     assert updated[0]["title"] == "明清試卷"
+
+
+def test_user_identity_set_auto_binds_caller_display_name_as_alias(tmp_path):
+    store = fish_bot.Store(tmp_path / "id.db")
+    caller_mxid = "@qq_cat123:glyphatlas.org"
+    store.db.execute(
+        "INSERT INTO people(room_id, user_id, display_name) VALUES(?,?,?)",
+        (ROOM, caller_mxid, "𬭊𬭳𬭛𬭶"),
+    )
+    store.db.commit()
+    lookup = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False)
+    lookup.here = ROOM
+    lookup.caller = caller_mxid
+    res = lookup.run("user_identity", {"action": "set", "canonical": "小了喵了咪"})
+    saved = res["saved"]
+    assert saved["canonical"] == "小了喵了咪"
+    assert "𬭊𬭳𬭛𬭶" in saved["aliases"]
+    assert caller_mxid in saved["mxids"]
+    assert store.canonical_name("𬭊𬭳𬭛𬭶", caller_mxid) == "小了喵了咪"
