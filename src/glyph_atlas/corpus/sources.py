@@ -178,6 +178,7 @@ UNIT_ID_PREFIXES = {
     "lp-guangxu:": "leipian-guangxu",
     "lp-naj:": "leipian-naj",
     "lp-shanghai:": "leipian-shanghai",
+    "lp-npm:": "leipian-npm",
     "hwzy-commons:": "hongwu-zhengyun-commons",
     "wjwz-wul:": "wujing-wenzi-wul",
     "jjzy-wul:": "jiujing-ziyang-wul",
@@ -275,6 +276,7 @@ ID_FAMILIES = {
     "leipian-guangxu": "leipian-guangxu",
     "leipian-naj": "leipian-naj",
     "leipian-shanghai": "leipian-shanghai",
+    "leipian-npm": "leipian-npm",
     "hongwu-zhengyun-commons": "hongwu-zhengyun-commons",
     "wujing-wenzi-wul": "wujing-wenzi-wul",
     "jiujing-ziyang-wul": "jiujing-ziyang-wul",
@@ -449,6 +451,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
     {
         "name": "leipian-shanghai",
         "note": "類篇（十五卷，上海圖書館藏 GJ2300758）headwords aligned against Kanseki Repository KR1j0029 "
+                "(scripts/cut_stream_headwords.py, keep-all-cuts).",
+    },
+    {
+        "name": "leipian-npm",
+        "note": "類篇（景抄宋刊大字本，七冊，國立故宮博物院藏 故善014139–014145）headwords aligned against Kanseki Repository KR1j0029 "
                 "(scripts/cut_stream_headwords.py, keep-all-cuts).",
     },
     {
