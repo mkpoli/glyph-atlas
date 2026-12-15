@@ -1217,6 +1217,30 @@ def import_daijiten(
         typer.echo(f"{name:<12} {rows:>10}")
 
 
+@import_app.command("rare-compendium")
+def import_rare_compendium(
+    cache: Annotated[Path | None, typer.Option(help="cache directory for export.json, media/, and crops/")] = None,
+    export: Annotated[Path | None, typer.Option(help="path to a local RCC JSON export")] = None,
+    refresh: Annotated[bool, typer.Option(help="re-download export.json from rare.glyphatlas.org")] = False,
+    offline: Annotated[bool, typer.Option(help="use only already-cached media files without downloading")] = False,
+    limit: Annotated[int | None, typer.Option(help="stop after this many crops")] = None,
+    out: Annotated[Path, typer.Option(help="directory for the tables")] = Path("work/rare-compendium"),
+) -> None:
+    """Import sighting glyph crops from the Rare Character Compendium (珍字集覽, rare.glyphatlas.org)."""
+    from .importers import rare_compendium
+
+    counts = rare_compendium.import_all(
+        out,
+        cache=cache,
+        export_path=export,
+        refresh=refresh,
+        offline=offline,
+        limit=limit,
+    )
+    for name, rows in counts.items():
+        typer.echo(f"{name:<18} {rows:>10}")
+
+
 @import_app.command("nijl-kokusho")
 def import_nijl_kokusho(
     bid: Annotated[list[str] | None, typer.Option(help="国書データベース BID to import (repeatable)")] = None,
