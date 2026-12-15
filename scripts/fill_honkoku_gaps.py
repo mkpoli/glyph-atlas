@@ -222,14 +222,24 @@ def gap_unit_id(pkey: str, seq: int) -> str:
 
 
 def parse_seq_index(pkey: str, pmeta: dict) -> int:
+    if pmeta.get("page_number") is not None:
+        return max(0, int(pmeta["page_number"]) - 1)
     if pmeta.get("canvas_index") is not None:
         return int(pmeta["canvas_index"])
     tail = pkey.rsplit(":", 1)[-1]
     digits = "".join(ch for ch in tail if ch.isdigit())
+    if digits and pkey.startswith("ws:"):
+        return max(0, int(digits) - 1)
     return int(digits) if digits else 0
 
 
-def document_from_bundle(pkey: str, pmeta: dict, crops: list[dict]) -> Document:
+def document_from_bundle(
+    pkey: str,
+    pmeta: dict,
+    crops: list[dict],
+    *,
+    book_title: str | None = None,
+) -> Document:
     doc_id = pmeta.get("document") or pkey.rsplit(":", 1)[0]
     first_crop = next((c for c in crops if isinstance(c, dict)), {})
     lic = pmeta.get("licence") or first_crop.get("licence")
@@ -252,7 +262,7 @@ def document_from_bundle(pkey: str, pmeta: dict, crops: list[dict]) -> Document:
     prod_info = production.production_info({"id": doc_id, "source_refs": source_refs})
     return Document(
         id=doc_id,
-        title=pmeta.get("title") or first_crop.get("source") or doc_id,
+        title=book_title or pmeta.get("title") or first_crop.get("source") or doc_id,
         source_refs=source_refs,
         holder=pmeta.get("holder"),
         production=prod_info["production"],
@@ -291,18 +301,21 @@ def main(argv: list[str] | None = None) -> int:
     if args.pages:
         marks = ",".join("?" * len(args.pages))
         rows = conn.execute(
-            f"SELECT id, key, book, rev FROM pages WHERE key IN ({marks}) ORDER BY id", args.pages
+            f"SELECT p.id, p.key, p.book, p.rev, b.title FROM pages p JOIN books b ON b.id = p.book "
+            f"WHERE p.key IN ({marks}) ORDER BY p.id",
+            args.pages,
         ).fetchall()
     elif args.books:
         marks = ",".join("?" * len(args.books))
         rows = conn.execute(
-            f"SELECT p.id, p.key, p.book, p.rev FROM pages p JOIN books b ON b.id = p.book "
+            f"SELECT p.id, p.key, p.book, p.rev, b.title FROM pages p JOIN books b ON b.id = p.book "
             f"WHERE b.key IN ({marks}) ORDER BY p.id",
             args.books,
         ).fetchall()
     else:
         rows = conn.execute(
-            "SELECT id, key, book, rev FROM pages WHERE key LIKE ? ORDER BY id",
+            "SELECT p.id, p.key, p.book, p.rev, b.title FROM pages p JOIN books b ON b.id = p.book "
+            "WHERE p.key LIKE ? ORDER BY p.id",
             (f"{args.prefix}%",),
         ).fetchall()
     conn.close()
@@ -324,7 +337,7 @@ def main(argv: list[str] | None = None) -> int:
     gapped_checked = 0
     pages_filled = 0
 
-    for pid_num, pkey, _bid, rev in rows:
+    for pid_num, pkey, _bid, rev, book_title in rows:
         if args.limit_pages is not None and gapped_checked >= args.limit_pages:
             break
         pfile = args.pages_dir / f"{pid_num}-{rev}.json.gz"
@@ -356,7 +369,7 @@ def main(argv: list[str] | None = None) -> int:
                 CutterBox(float(b["x"]) * float(sx), float(b["y"]) * float(sy), float(b["w"]) * float(sx), float(b["h"]) * float(sy))
             )
 
-        doc = document_from_bundle(pkey, pmeta, crops)
+        doc = document_from_bundle(pkey, pmeta, crops, book_title=book_title)
         is_typeset = production.within(doc.production, "printed/type")
         ndl_lines: list[type_ocr.OcrLine] = []
         if args.ocr_type and is_typeset:

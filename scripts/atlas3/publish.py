@@ -2355,6 +2355,14 @@ def main():
             held = published_facts(p["id"])
             base = None if held is None else {k: v for k, v in held.items() if k not in LINKS}
             record = facts.get(p["key"], base)
+            if (
+                base is not None
+                and p["key"] in facts
+                and isinstance(base.get("crops"), list)
+                and isinstance(record.get("crops"), list)
+            ):
+                seen = set(record["crops"])
+                record = {**record, "crops": [*record["crops"], *(cid for cid in base["crops"] if cid not in seen)]}
             # A page with no facts (crops with no page, corpus glyphs) has no page view, and one whose crops are all
             # retired shows none, so nothing links to either; such a page keeps the links it has.
             if record is not None and m.atlas.execute("SELECT 1 FROM crops WHERE id >= ? AND id < ? LIMIT 1",

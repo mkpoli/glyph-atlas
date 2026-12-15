@@ -104,11 +104,23 @@ def test_document_from_bundle_preserves_honkoku_production_override():
 def test_parse_seq_index_and_gap_unit_id():
     mod = _load_module()
     assert mod.parse_seq_index("hl:abc:51", {"canvas_index": 51}) == 51
-    assert mod.parse_seq_index("ws:zh:scan:abc:68", {}) == 68
+    assert mod.parse_seq_index("ws:zh:scan:abc:68", {"page_number": 68}) == 67
+    assert mod.parse_seq_index("ws:zh:scan:abc:68", {}) == 67
     assert mod.parse_seq_index("codh-tensho:TE00039:p0016", {}) == 16
     assert mod.parse_seq_index("misc:foo:bar", {}) == 0
     assert mod.gap_unit_id("hl:abc:51", 0) == "hl-gap:hl:abc:51:0"
     assert mod.gap_unit_id("ws:zh:scan:abc:68", 3) == "gap:ws:zh:scan:abc:68:3"
+
+
+def test_document_from_bundle_prefers_canonical_book_title():
+    mod = _load_module()
+    doc = mod.document_from_bundle(
+        "ws:zh:scan:ec70dc355fe3a7088d8e15e6:95",
+        {"document": "ws:zh:scan:ec70dc355fe3a7088d8e15e6", "title": "Sibu Congkan0099-司馬光-資治通鑑-80-01"},
+        [],
+        book_title="資治通鑑　第1冊（四部叢刊本）",
+    )
+    assert doc.title == "資治通鑑　第1冊（四部叢刊本）"
 
 
 def test_select_gap_pieces_keeps_thin_and_isolated_inked_glyphs():

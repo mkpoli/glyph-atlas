@@ -963,6 +963,28 @@ def test_a_change_of_page_facts_alone_moves_the_page_revision(layout, monkeypatc
     assert [c["id"] for c in body["crops"]] == ["ex:b1"]
 
 
+def test_republishing_a_page_with_delta_crops_preserves_existing_page_crops(layout, monkeypatch, tmp_path):
+    root, publish, _ = layout
+    first = page_catalogue(
+        tmp_path / "first.sqlite",
+        [unit("ex:a1", "hl:p1", {"x": 0, "y": 0, "w": 10, "h": 10}, "あ")],
+        {"hl:p1": {"id": "hl:p1", "document": "book:a", "title": "Book", "page_number": 1, "crops": ["ex:a1"]}},
+    )
+    run(publish, monkeypatch, first)
+    delta = page_catalogue(
+        tmp_path / "delta.sqlite",
+        [unit("gap:hl:p1:0", "hl:p1", {"x": 20, "y": 0, "w": 10, "h": 10}, "い")],
+        {"hl:p1": {"id": "hl:p1", "document": "book:a", "title": "Book", "page_number": 1, "crops": ["gap:hl:p1:0"]}},
+    )
+    run(publish, monkeypatch, delta)
+    pid, rev = sqlite3.connect(root / "out" / "atlas.sqlite").execute(
+        "SELECT id, rev FROM pages WHERE key='hl:p1'"
+    ).fetchone()
+    body = json.loads(gzip.decompress((root / "out" / "pages" / f"{pid}-{rev}.json.gz").read_bytes()))
+    assert body["page"]["crops"] == ["gap:hl:p1:0", "ex:a1"]
+    assert {c["id"] for c in body["crops"]} >= {"ex:a1", "gap:hl:p1:0"}
+
+
 def page_catalogue(path, units, pages):
     """A catalogue of `units` with the facts of `pages` of book:a, {key: facts}."""
     db = sqlite3.connect(catalogue(path, units))
