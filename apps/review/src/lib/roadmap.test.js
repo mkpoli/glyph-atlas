@@ -1752,5 +1752,11 @@ describe('roadmap stats', () => {
     expect(STAGES.find(s => s.key === 'histories').works.some(w => w.title === '古史')).toBe(true)
     expect(misc.some(w => w.title === '揚子法言')).toBe(true)
     expect(STAGES.find(s => s.key === 'collections').works.some(w => w.title === '漢魏六朝一百三家集')).toBe(true)
+    const calligraphy = STAGES.find(s => s.key === 'calligraphy').works
+    for (const title of ['本願寺本三十六人家集', '西狹頌', '喪亂帖', '龍門二十品', '古詩四帖', '顏勤禮碑', '神策軍碑', '韭花帖', '洛神賦卷']) {
+      const w = calligraphy.find(x => x.title === title)
+      expect(w.editions.length, `expected linked edition for ${title}`).toBeGreaterThan(0)
+      expect(w.editions[0].href).toBeTruthy()
+    }
   })
 })
