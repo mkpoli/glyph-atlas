@@ -1495,4 +1495,58 @@ describe('roadmap stats', () => {
     expect(match).toBeDefined()
     expect(match.editions.some(e => e.source === 'kangxi-zidian-nlk2')).toBe(true)
   })
+
+  test('links NAJ records for 大廣益會玉篇 宋刊本（殘本）, 改正増補新撰字林玉篇, and 広益字林大成 (#2330)', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    const yupian = dicts.find(w => w.title === '大廣益會玉篇')
+    const songFrag = yupian.editions.find(e => e.edition === '宋刊本（殘本）')
+    expect(songFrag).toMatchObject({
+      holder: '国立公文書館（内閣文庫）',
+      href: 'https://www.digital.archives.go.jp/file/3003219',
+      iiif: 'https://www.digital.archives.go.jp/api/iiif/3218419/manifest.json',
+      pageCount: 176,
+    })
+    const merged = mergeSubmissions(STAGES, [{
+      id: '610ee604-2d19-408a-b48a-389d820e1f99',
+      manifest_url: 'https://www.digital.archives.go.jp/api/iiif/3218419/manifest.json',
+      canonical_url: 'https://www.digital.archives.go.jp/api/iiif/3218419/manifest.json',
+      source_url: 'https://www.digital.archives.go.jp/file/3003219',
+      title: '大廣益會玉篇',
+      edition: '宋刊本（殘本）',
+      holder: '国立公文書館（内閣文庫）',
+      stage: 'dictionaries',
+      status: 'planned',
+    }], null)
+    const mergedYupian = merged.find(s => s.key === 'dictionaries').works.find(w => w.title === '大廣益會玉篇')
+    expect(mergedYupian.editions.filter(e => e.edition === '宋刊本（殘本）')).toHaveLength(1)
+
+    expect(dicts.find(w => w.title === '改正増補新撰字林玉篇').editions[0].href)
+      .toBe('https://www.digital.archives.go.jp/file/1236681')
+    expect(dicts.find(w => w.title === '広益字林大成').editions[0]).toMatchObject({
+      href: 'https://www.digital.archives.go.jp/file/1236685',
+      iiif: 'https://www.digital.archives.go.jp/api/iiif/5237108/manifest.json',
+      pageCount: 560,
+    })
+    expect(dicts.find(w => w.title === '四声音訓明治字林玉篇大成').editions[0]).toMatchObject({
+      href: 'https://www.digital.archives.go.jp/file/1236682',
+      iiif: 'https://www.digital.archives.go.jp/api/iiif/1236682/manifest.json',
+      pageCount: 520,
+    })
+    expect(dicts.find(w => w.title === '切韻').editions.find(e => e.edition === 'S.2071（切三）')).toMatchObject({
+      href: 'https://idp.bl.uk/collection/7F4760132FFA4017ABBD62A5572DBDAF/',
+      iiif: 'https://data.idp.bl.uk/iiif/3/manifest/7F4760132FFA4017ABBD62A5572DBDAF',
+    })
+    expect(dicts.find(w => w.title === '刊謬補缺切韻').editions.find(e => e.edition === 'P.2011（王一）')).toMatchObject({
+      href: 'https://gallica.bnf.fr/ark:/12148/btv1b8300232g',
+      iiif: 'https://gallica.bnf.fr/iiif/ark:/12148/btv1b8300232g/manifest.json',
+    })
+    expect(dicts.find(w => w.title === '廣韻').editions.find(e => e.edition.includes('國圖藏11277'))).toMatchObject({
+      href: 'https://guji.nlc.cn/resource/resourceDetail?id=1011109&type=ziyuan',
+      volumes: '3冊',
+    })
+    expect(dicts.find(w => w.title === '全補切義玉篇廣韻').editions[0]).toMatchObject({
+      href: 'https://guji.nlc.cn/resource/resourceDetail?id=1002618&type=ziyuan',
+      volumes: '4冊',
+    })
+  })
 })

@@ -116,7 +116,7 @@ export const STAGES = [
       { edition: '得能良介翻刻本（卷廿七，明治十六年・1883印刷局藏版，題箋「玉篇零本高山寺本」，34丁，R823-Ko11ウ）', holder: NDL, href: ndl(1087734), iiif: ndlIiif(1087734), pageCount: 37, credit: 'Syzygy', brief: '收卷廿七前半（系部「系」字至「孃」字），以照相法刊刻，底本為京都高山寺藏唐寫本（日本國寶）；NDL書目題「玉篇. 第27巻」，和裝（26cm）。', sources: ['#2317 (Syzygy, 2026-12-15)', '国立国会図書館デジタルコレクション, NDLBibID 000000547281, DOI 10.11501/1087734 (2026-12-15): https://dl.ndl.go.jp/pid/1087734'], status: 'planned' }] },
     { title: '大廣益會玉篇', by: '顧野王撰、孫強增字、陳彭年等重修', volumes: '30卷', desc: '北宋大中祥符六年（1013）官修重訂本《玉篇》，分542部，為宋元明清最通行之部首字書。', credit: '千千结', editions: [
       { edition: '宋刊本（元版補刻，三冊，慶應斯道文庫影印）', holder: '宮内庁書陵部', href: 'https://db2.sido.keio.ac.jp/kanseki/bib_detail?bibid=043739', source: 'yupian-shoryobu', credit: '玄晖allen', brief: '南宋寧宗時期浙刊本（元代補版），現存最早宋版系統之一。', status: 'published' },
-      { edition: '宋刊本（殘本）', holder: NAJ, credit: '千千结', brief: '內閣文庫藏宋刊殘本，缺卷缺頁且版面蟲蝕較重。', status: 'planned' },
+      { edition: '宋刊本（殘本）', holder: NAJ, href: naj(3003219), iiif: 'https://www.digital.archives.go.jp/api/iiif/3218419/manifest.json', aliases: ['https://www.digital.archives.go.jp/api/iiif/3218801/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/3218802/manifest.json'], pageCount: 176, credit: '千千结', brief: '內閣文庫藏宋刊殘本，缺卷缺頁且版面蟲蝕較重。', sources: ['玄晖allen (2026-12-15)', naj(3003219)], status: 'planned' },
       { edition: '欽定四庫全書薈要本（清乾隆間摛藻堂寫本影印，三十卷，七冊）', holder: '', href: commons('玉篇卷一~卷三.pdf'), source: 'yupian-songben', sources: ['#1640 (玄晖allen)'], status: 'published' },
       { edition: '清康熙四十三年（1704）序張氏澤存堂刊本', holder: '東京大學東洋文化研究所', href: commons('IOC.UTokyo-000112_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷首.pdf'), source: 'yupian-zecuntang', credit: '玄晖allen', brief: '張士俊澤存堂據宋本精刻，為清代以來最通行之定本。', status: 'published' },
       { edition: '元延祐二年（1315）圓沙書院刻本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY000524 大廣益會玉篇 六冊 南朝·梁顧野生撰 唐孫強增字 宋陳彭年等重修 元延祐二年圓沙書院刻本.pdf'), source: 'yupian-yuan', totalVolumes: 30, brief: '元建陽圓沙書院刻本，目前三十卷均已試切部分頁面，正補齊全卷裁切。', status: 'underway' },
@@ -140,11 +140,11 @@ export const STAGES = [
       { edition: '明治二十四年（1891）銅版 篆文詳註日本大玉篇（請求番号 199-0391，全3冊）', holder: NAJ, href: 'https://www.digital.archives.go.jp/item/4984644', iiif: 'https://www.digital.archives.go.jp/api/iiif/4984644/manifest.json', aliases: ['https://www.digital.archives.go.jp/api/iiif/4984645/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/4984646/manifest.json'], credit: '玄晖allen', sources: ['#1963 (玄晖allen)'], status: 'planned' },
       { edition: '早稲田大学図書館蔵本（ホ04 01805，全3冊）', holder: WUL, href: commons('WUL-ho04 01805 日本大玉篇 1.pdf'), status: 'planned' }] },
     { title: '改正増補新撰字林玉篇', by: '橋爪貫一', lang: 'ja', desc: '明治期に橋爪貫一が編纂した字林・玉篇系の漢和字典。', sources: ['#2004 (千千结)'], credit: '千千结', editions: [
-      { edition: '明治間刊本', holder: NAJ, credit: '千千结', sources: ['#2004 (千千结)'], status: 'planned' }] },
+      { edition: '明治間刊本', holder: NAJ, href: naj(1236681), credit: '千千结', sources: ['#2004 (千千结)', '#2330 (玄晖allen, 2026-12-15)'], status: 'planned' }] },
     { title: '広益字林大成', by: '赤沢常道', lang: 'ja', desc: '明治期に赤沢常道が編纂した字林系の漢和字典。', sources: ['#2004 (千千结)'], credit: '千千结', editions: [
-      { edition: '明治間刊本', holder: NAJ, credit: '千千结', sources: ['#2004 (千千结)'], status: 'planned' }] },
+      { edition: '明治間刊本', holder: NAJ, href: naj(1236685), iiif: 'https://www.digital.archives.go.jp/api/iiif/5237108/manifest.json', aliases: ['https://www.digital.archives.go.jp/api/iiif/5237109/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/5237110/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/5237111/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/5237112/manifest.json'], pageCount: 560, credit: '千千结', sources: ['#2004 (千千结)', '玄晖allen (2026-12-15)'], status: 'planned' }] },
     { title: '四声音訓明治字林玉篇大成', by: '飯沼守一', lang: 'ja', desc: '明治期に飯沼守一が編纂した四声・音訓併載の漢和字典。', sources: ['#2004 (千千结)'], credit: '千千结', editions: [
-      { edition: '明治間刊本', holder: NAJ, credit: '千千结', sources: ['#2004 (千千结)'], status: 'planned' }] },
+      { edition: '明治間刊本', holder: NAJ, href: naj(1236682), iiif: 'https://www.digital.archives.go.jp/api/iiif/1236682/manifest.json', pageCount: 520, credit: '千千结', sources: ['#2004 (千千结)', '玄晖allen (2026-12-15)'], status: 'planned' }] },
     { title: '類篇', by: '司馬光等', volumes: '45卷（目錄1卷）', desc: '北宋治平三年（1066）成書的官修字書，與《集韻》相表裏，依《說文》540部編排，收字三萬餘。', credit: '千千结', editions: [
       { edition: '明鈔本（故善014139-014145）', holder: NPM, credit: 'Syzygy', brief: '明景抄宋刊大字本，存宋本版式與字形面貌。', status: 'underway' },
       { edition: '清初毛氏汲古閣影宋抄本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY100362 類篇 宋司馬光等撰 清初毛氏汲古閣影宋抄本.pdf'), source: 'leipian-zhsy', status: 'published' },
@@ -153,17 +153,17 @@ export const STAGES = [
       { edition: '清光緒二年（1876）歸安姚覲元川東官舍刻本', holder: NLC, href: archive('nlc-892-312002104694-328181'), source: 'leipian-guangxu', status: 'published' },
       { edition: '上海圖書館藏本（十五卷）', holder: '上海圖書館', href: commons('Shanghai 類篇十五卷.pdf'), source: 'leipian-shanghai', status: 'published' }] },
     { title: '切韻', by: '陸法言', volumes: '5卷', desc: '隋仁壽元年（601）成書的中古音韻書，原書已佚，今存敦煌唐寫本殘卷。', credit: 'mkpoli', editions: [
-      { edition: 'S.2071（切三）', holder: BL, status: 'planned' },
+      { edition: 'S.2071（切三）', holder: BL, href: 'https://idp.bl.uk/collection/7F4760132FFA4017ABBD62A5572DBDAF/', iiif: 'https://data.idp.bl.uk/iiif/3/manifest/7F4760132FFA4017ABBD62A5572DBDAF', sources: ['#2332 (玄晖allen, 2026-12-15)'], status: 'planned' },
       { edition: 'S.2055（切二）', holder: BL, status: 'planned' },
       { edition: 'P.2017', holder: BNF, href: 'https://gallica.bnf.fr/ark:/12148/btv1b8300638b', status: 'planned' }] },
     { title: '刊謬補缺切韻', by: '王仁昫', volumes: '5卷', desc: '唐神龍二年（706）王仁昫增訂本《切韻》，為現存最完整之唐寫本《切韻》系韻書。', credit: 'mkpoli', editions: [
-      { edition: 'P.2011（王一）', holder: BNF, status: 'planned' },
+      { edition: 'P.2011（王一）', holder: BNF, href: 'https://gallica.bnf.fr/ark:/12148/btv1b8300232g', iiif: 'https://gallica.bnf.fr/iiif/ark:/12148/btv1b8300232g/manifest.json', sources: ['#2333 (玄晖allen, 2026-12-15)'], status: 'planned' },
       { edition: '裴務齊正字本（王二）', holder: PM, status: 'planned' },
       { edition: '宋濂跋本（王三）', holder: PM, href: 'https://github.com/nk2028/tshet-uinh-images/tree/main/王三/蘇教版', source: 'qieyun-wangsan-gugong', brief: '故宮藏唐寫全本，首尾完具，字體工整。', status: 'published' }] },
     { title: '廣韻', by: '陳彭年、丘雍等', volumes: '5卷', desc: '北宋景德四年（1007）勅修、大中祥符元年（1008）頒行之官修韻書，分206韻，收字26,194。', credit: '千千结', editions: [
       { edition: '北宋殘本（黑水城文獻）', holder: IOM, credit: 'Syzygy', status: 'planned' },
       { edition: '南宋高宗時期刊本', holder: '静嘉堂文庫', credit: 'Syzygy', brief: '南宋早期獨立宋本見證。', status: 'planned' },
-      { edition: '南宋高宗紹興間刊本（存三卷：卷一・二・四，國圖藏11277）', holder: NLC, credit: '玄晖allen', sources: ['#2023 (玄晖allen)'], status: 'planned' },
+      { edition: '南宋高宗紹興間刊本（存三卷：卷一・二・四，國圖藏11277）', holder: NLC, href: 'https://guji.nlc.cn/resource/resourceDetail?id=1011109&type=ziyuan', volumes: '3冊', credit: '玄晖allen', brief: '國家珍貴古籍名錄號11432；10行20字，小字雙行26–27字，白口，左右雙邊；19.2×28.9cm；沈曾植題詩。', sources: ['#2023 (玄晖allen)', '#2335 (玄晖allen, 2026-12-15)'], status: 'planned' },
       { edition: '清康熙四十三年（1704）序張氏澤存堂刊本', holder: '東京大學東洋文化研究所', href: commons('IOC.UTokyo-000145 廣韻五卷康熙四十三年序張氏澤存堂刊本 卷首.pdf'), source: 'guangyun-ioc', brief: '據南宋繁本系統精刻，與韻典網所據澤存堂本影像來源不同。', status: 'published' },
       { edition: '張氏澤存堂刊本（韻典網照片）', holder: WUL, href: 'https://github.com/nk2028/tshet-uinh-images/tree/54ebf944fb7cb73eaafe563a68fc77f2d6740b24/廣韻/澤存堂本', source: 'guangyun-photographs', status: 'published' },
       { edition: '大宋重修廣韻 宋刊本', holder: NDL, href: ndl(2545272), source: 'guangyun-song', brief: '日本國會圖書館藏宋刊中箱本。', status: 'published' },
@@ -234,7 +234,7 @@ export const STAGES = [
     { title: '鐫玉堂釐正竜頭字林備攷韻海全書', by: '李廷機', desc: '明萬曆二十三年（1595）序刊，題李廷機修輯、林一新校閱；心鏡系海篇字書，雜法特重音韻條目（含〈切字指掌〉等），並直接參酌明版《五音篇海》。', sources: ['#2004 (千千结)', '#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [
       { edition: '明刊本', holder: NAJ, credit: '千千结', sources: ['#2004 (千千结)'], status: 'planned' }] },
     { title: '全補切義玉篇廣韻', by: '題梁 顧野王', volumes: '30卷（首1卷）', sources: ['#2004 (千千结)', '#2185 (千千结, 玄晖allen)'], credit: '千千结', editions: [
-      { edition: '明刊本（國圖ID 312002104666）', holder: NLC, credit: '千千结', sources: ['#2004 (千千结)'], status: 'planned' }] },
+      { edition: '明刊本（國圖ID 312002104666）', holder: NLC, href: 'https://guji.nlc.cn/resource/resourceDetail?id=1002618&type=ziyuan', volumes: '4冊', credit: '千千结', brief: '12行大小字不一，白口，四周單邊，雙魚尾，卷三有抄配。', sources: ['#2004 (千千结)', '#2337 (玄晖allen, 2026-12-15)'], status: 'planned' }] },
     { title: '直音篇', by: '章黼', volumes: '7卷', desc: '明正統間章黼撰部首直音字書，與《併音連聲韻學集成》相表裏。', credit: '千千结', editions: [
       { edition: '題韻直音篇 明成化間刻本（自序署天順四年）', holder: 'Library of Congress', href: 'https://www.loc.gov/item/2012402113/', iiif: 'https://www.loc.gov/item/2012402113/manifest.json', credit: '玄晖allen', brief: '依《說文》部次，共474部，末附雜字；音用直音，間用反切；卷內有「亦政堂藏書」印記。', sources: ['#2232 (千千结, 玄晖allen, 2026-12-12)', 'Reference ID: 1783908c-4514-4d5c-81d4-db6459ec9722-题韵直音篇 明天顺4年.zip'], status: 'planned' },
       { edition: '明成化十七年（1481）刻，嘉靖二十四年、萬曆九年遞修本', holder: HYL, href: harvard(2530911), status: 'planned' },
