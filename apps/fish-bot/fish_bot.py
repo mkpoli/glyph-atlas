@@ -4508,6 +4508,10 @@ class Model:
                 err_cls = SpendError if error.code == 402 else ModelError
                 raise err_cls(f"{self.name} answered {error.code}: {payload or error.reason}", status=error.code) from None
             except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as error:
+                if attempt == 0:
+                    log.warning("%s connection error (%s), retrying in 1.0s", self.name, getattr(error, "reason", error))
+                    self._sleep(1.0)
+                    continue
                 raise ModelError(f"{self.name} could not be reached: {getattr(error, 'reason', error)}") from None
             except ValueError as error:
                 raise ModelError(f"{self.name} answered with JSON that could not be read: {error}") from None
@@ -13236,6 +13240,9 @@ class Bot:
                                             **thread_kw, **ds_extra)
                     used_deepseek = True
                 except ModelError as error:
+                    if gemini_breaker and getattr(self.gemini, "_depleted", False):
+                        log.warning("DeepSeek %s failed (%s) and Gemini credits are depleted; not falling back to 402 Gemini", task, error)
+                        raise
                     log.warning("DeepSeek %s failed, falling back to Gemini: %s", task, error)
                     act = self.gemini.act(room_name, room_topic, events, names, task=task, trigger=trigger,
                                           bot_user_id=self.user_id, stickers=offered,
