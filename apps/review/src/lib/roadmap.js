@@ -796,7 +796,13 @@ export const STAGES = [
       { edition: '清乾隆間寫文溯閣四庫全書本（六卷）', holder: '九州大学附属図書館', href: commons('KUL202358674 瑟譜六卷 清乾隆間寫文溯閣四庫全書本.pdf'), credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], status: 'planned' }] },
     { title: '揚子法言', volumes: '10卷', credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], editions: [
       { edition: '清乾隆間寫文源閣四庫全書本（十卷）', holder: 'Russian State Library', href: commons('RSL01008469722 揚子法言十卷 清乾隆間寫文源閣四庫全書本.pdf'), credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], status: 'planned' }] },
-    { title: '清代試帖・奏疏・檔案（手寫文獻）', desc: '清代殿試卷、試帖、奏疏與官私檔案手寫文獻，擬收錄作近代實用楷行書字形樣本。', credit: 'Syzygy', sources: ['#2315 (Syzygy, 2026-12-15)'], editions: [
+    { title: '清代試帖・奏疏・檔案（手寫文獻）', desc: '明清殿試卷、試帖、奏疏與官私檔案手寫文獻，擬收錄作近代實用楷行書字形樣本。', credit: 'Syzygy', sources: ['#2315 (Syzygy, 2026-12-15)', '#2420 (Syzygy, 2026-12-15)'], editions: [
+      { edition: '明翁正春殿試卷', holder: '上海圖書館', href: commons('Shanghai_翁正春殿試卷.pdf'), pageCount: 13, credit: 'Syzygy', sources: ['#2420 (Syzygy, 2026-12-15)'], status: 'planned' },
+      { edition: '清乾隆十九年紀昀殿試卷', holder: '上海圖書館', href: commons('Shanghai_清乾隆十九年紀昀殿試卷.pdf'), pageCount: 15, credit: 'Syzygy', sources: ['#2420 (Syzygy, 2026-12-15)'], status: 'planned' },
+      { edition: '清乾隆五十四年桂馥殿試卷', holder: '上海圖書館', href: commons('Shanghai_清乾隆五十四年桂馥殿試卷.pdf'), pageCount: 11, credit: 'Syzygy', sources: ['#2420 (Syzygy, 2026-12-15)'], status: 'planned' },
+      { edition: '清道光十五年殿試卷', holder: WUL, href: commons('WUL-ri08_07648_道光十五年殿試卷.pdf'), pageCount: 17, credit: 'Syzygy', brief: '請求記号リ08 07648。', sources: ['#2420 (Syzygy, 2026-12-15)'], status: 'planned' },
+      { edition: '清顧厚焜殿試策', holder: '上海圖書館', href: commons('Shanghai_顧厚焜殿試策.pdf'), pageCount: 12, credit: 'Syzygy', sources: ['#2420 (Syzygy, 2026-12-15)'], status: 'planned' },
+      { edition: '清光緒五科狀元殿試策', holder: '上海圖書館', href: commons('Shanghai_光緒五科狀元殿試策.pdf'), pageCount: 89, credit: 'Syzygy', sources: ['#2420 (Syzygy, 2026-12-15)'], status: 'planned' },
       { edition: '清夏壽田殿試卷（手寫樣本，待補清晰影像）', holder: '', credit: 'Syzygy', sources: ['#2315 (Syzygy, 2026-12-15)'], status: 'planned' }] },
     { title: '內閣大庫奏檔', desc: '清代內閣大庫官私奏摺檔案寫本。', credit: 'Syzygy', sources: ['#2397 (Syzygy, 2026-12-15)'], editions: [
       { edition: '清寫本（第1冊）', holder: NLC, href: commons('NLC892-411999002843-138138 內閣大庫奏檔 第1冊.pdf'), pageCount: 4, credit: 'Syzygy', brief: '不分卷，善本書號00838；Commons分類共101冊，先行收錄第1冊。', sources: ['#2397 (Syzygy, 2026-12-15)'], status: 'planned' }] },
