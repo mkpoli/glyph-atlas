@@ -30,6 +30,7 @@ def test_the_table_names_each_form_its_grapheme_and_its_drawing():
     assert [form.code_point for form in drawn_forms.written_for("事")] == ["U+F0000", "U+F0001", "U+F0002"]
     assert [form.code_point for form in drawn_forms.written_for("時")] == ["U+F0003", "U+F0004"]
     assert [form.code_point for form in drawn_forms.written_for("候")] == ["U+F0005", "U+F0006", "U+F0007", "U+F0008"]
+    assert [form.code_point for form in drawn_forms.written_for("御")] == ["U+F0009", "U+F000A", "U+F000B", "U+F000C", "U+F000D"]
     assert drawn_forms.written_for("也") == []
     assert drawn_forms.drawn(RU).written_for == "事" and drawn_forms.drawn(TOKI_TRAD).written_for == "時" and drawn_forms.drawn("\U000f0100") is None
     for form in table.forms.values():
@@ -61,6 +62,9 @@ def test_a_drawn_form_is_a_character_of_the_family_it_writes():
     hou_members = [member["code_point"] for member in refs.grapheme_info("U+5019")["members"]]
     for cp in ("U+F0005", "U+F0006", "U+F0007", "U+F0008"):
         assert cp in hou_members and refs.grapheme_info(cp)["code_point"] == "U+5019"
+    go_members = [member["code_point"] for member in refs.grapheme_info("U+5FA1")["members"]]
+    for cp in ("U+F0009", "U+F000A", "U+F000B", "U+F000C", "U+F000D"):
+        assert cp in go_members and refs.grapheme_info(cp)["code_point"] == "U+5FA1"
     # No other family holds one.
     assert all(ord(member["char"]) < 0xF0000 for member in refs.grapheme_info("U+4E5F")["members"])
 

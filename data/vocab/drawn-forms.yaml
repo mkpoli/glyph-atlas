@@ -108,3 +108,48 @@ forms:
       C4, C7, C9, C13), named by mkpoli.
       The drawings: normalized serif and sans outlines rescaled to Hiragana em proportion and approved by
       mkpoli on 2026-12-11.
+  U+F0009:
+    written_for: U+5FA1
+    script: han
+    name: 御 in cursive, a left vertical stroke bridging across into a central vertical stem and double-arch right body sweeping down to the lower left
+    basis: >-
+      The form: forms clustering 582865e3b2b68c53 of 御, read on https://glyphatlas.org/ja/forms/U+5FA1 on
+      2026-11-25, clusters U+5FA1:8f6862300c, U+5FA1:4a6fd92059 and U+5FA1:8b48587f34 (Clusters 2, 1, 4;
+      2,901 glyphs), grouped as one form by mkpoli.
+      The drawings: normalized serif and sans outlines approved by mkpoli on 2026-12-11.
+  U+F000A:
+    written_for: U+5FA1
+    script: han
+    name: 御 in cursive, a two-part left 彳 beside a crossed upper-right bar flowing into a bold S-curved lower tail
+    basis: >-
+      The form: forms clustering 582865e3b2b68c53 of 御, read on https://glyphatlas.org/ja/forms/U+5FA1 on
+      2026-11-25, clusters U+5FA1:eebe2c2031, U+5FA1:64d57db904 and U+5FA1:40ab1f2d6d (Clusters 5, 3, 10;
+      1,720 glyphs), grouped as one form by mkpoli.
+      The drawings: normalized serif and sans outlines approved by mkpoli on 2026-12-11.
+  U+F000B:
+    written_for: U+5FA1
+    script: han
+    name: 御 abbreviated as a balanced rounded two-hump m-arch sweeping down to the lower left
+    basis: >-
+      The form: forms clustering 582865e3b2b68c53 of 御, read on https://glyphatlas.org/ja/forms/U+5FA1 on
+      2026-11-25, clusters U+5FA1:3e39bd0b5f, U+5FA1:878a4504b0 and U+5FA1:05d1c2dd4b (Clusters 6, 7, 8;
+      1,257 glyphs), grouped as one form by mkpoli.
+      The drawings: normalized serif and sans outlines approved by mkpoli on 2026-12-11.
+  U+F000C:
+    written_for: U+5FA1
+    script: han
+    name: 御 reduced to a short left diagonal beat beside a curved horizontal-to-sweeping-down-left hook
+    basis: >-
+      The form: forms clustering 582865e3b2b68c53 of 御, read on https://glyphatlas.org/ja/forms/U+5FA1 on
+      2026-11-25, clusters U+5FA1:491c194835 and U+5FA1:cbb62830c8 (Clusters 11, 13; 496 glyphs),
+      grouped as one form by mkpoli.
+      The drawings: normalized serif and sans outlines approved by mkpoli on 2026-12-11.
+  U+F000D:
+    written_for: U+5FA1
+    script: han
+    name: 御 reduced to a single poised kinked zigzag stroke
+    basis: >-
+      The form: forms clustering 582865e3b2b68c53 of 御, read on https://glyphatlas.org/ja/forms/U+5FA1 on
+      2026-11-25, clusters U+5FA1:90622dbca7 and U+5FA1:fc0231433a (Clusters 14, 15; 394 glyphs),
+      grouped as one form by mkpoli.
+      The drawings: normalized serif and sans outlines approved by mkpoli on 2026-12-11.
