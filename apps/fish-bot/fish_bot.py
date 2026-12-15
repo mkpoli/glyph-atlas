@@ -8504,16 +8504,51 @@ class Lookup:
         if host == "dc.tulips.tsukuba.ac.jp":
             match = re.fullmatch(r"/(?:s/[^/]+/document|iiif/\d+)/([^/]+)(?:/manifest(?:\.json)?)?/?", parsed.path)
             return f"https://dc.tulips.tsukuba.ac.jp/document/{match[1]}" if match else url
+        if host == "da.dl.itc.u-tokyo.ac.jp":
+            match = re.fullmatch(r"/portal/(?:item|repo/iiif)/([0-9A-Fa-f-]+)(?:/manifest(?:\.json)?)?/?", parsed.path)
+            return f"https://da.dl.itc.u-tokyo.ac.jp/portal/item/{match[1].lower()}" if match else url
+        if host == "rmda.kulib.kyoto-u.ac.jp":
+            match = re.fullmatch(r"/(?:item|iiif(?:/metadata_manifest)?)/([^/]+)(?:/manifest(?:\.json)?)?/?", parsed.path)
+            return f"https://rmda.kulib.kyoto-u.ac.jp/item/{match[1]}" if match else url
+        if host == "commons.wikimedia.org" and parsed.path.startswith("/wiki/File:"):
+            filename = urllib.parse.unquote(parsed.path[len("/wiki/File:"):]).replace(" ", "_")
+            return f"https://commons.wikimedia.org/wiki/File:{filename}"
+        if host == "digital.archives.go.jp":
+            match = re.fullmatch(r"/file/([0-9]+)/?", parsed.path)
+            return f"https://digital.archives.go.jp/file/{match[1]}" if match else url
         return url
 
-    def _edition_supported(self, url: str, extra_urls: list[str], edition: str, preview: dict[str, Any]) -> bool:
-        """Require a contiguous label for this source, never a synthesis of dates."""
+    _EDITION_SPLIT_RE = re.compile(r"[（()）［\[\]］，,、；;：:·・\s]+")
+    _EDITION_SUFFIX_RE = re.compile(
+        r"^(.{2,}?)(木活字本|影印本|活字本|石印本|鉛印本|铅印本|叢書本|丛书本|刻本|刊本|寫本|写本|抄本|鈔本|拓本|印本|稿本)$"
+    )
+
+    def _edition_unverified_parts(self, url: str, extra_urls: list[str], edition: str, preview: dict[str, Any]) -> list[str]:
+        """Return unverified edition segments for this source, or [] when fully supported."""
         def compact(text: str) -> str:
-            return "".join(text.casefold().split())
+            normalized = re.sub(r"[–—−‐‑]", "-", text)
+            return "".join(normalized.casefold().split())
+
+        def supported_in(needle: str, texts: list[str]) -> bool:
+            label = compact(needle)
+            if not label:
+                return False
+            for text in texts:
+                for match in re.finditer(re.escape(label), text):
+                    before = text[max(0, match.start() - 12):match.start()]
+                    after = text[match.end():match.end() + 12]
+                    if re.search(r"(?:序|跋|題記|题记)(?:署|於|于|作於|作于|[:：])?$|(?:不是|並非|并非)$", before):
+                        continue
+                    if re.match(r"(?:[元一二三四五六七八九十廿卅\d]{1,4}年)?(?:自序|序|跋|題記|题记)", after):
+                        continue
+                    return True
+            return False
 
         source_url = self._roadmap_source_url(url)
         source_nlc_id = _extract_nlc_id(url)
-        sources = [preview.get("title"), preview.get("edition")]
+        sources: list[Any] = [preview.get("title"), preview.get("edition")]
+        if source_url.startswith("https://commons.wikimedia.org/wiki/File:"):
+            sources.append(source_url[len("https://commons.wikimedia.org/wiki/File:"):].replace("_", " "))
         for page_url, page in self._roadmap_pages.items():
             if self._roadmap_source_url(page_url) == source_url:
                 sources.extend(page)
@@ -8531,20 +8566,27 @@ class Lookup:
                     line_same_nlc = bool(source_nlc_id and any(_extract_nlc_id(u) == source_nlc_id for u in on_line))
                     if (source_url in on_line and on_line <= submitted) or (line_same_nlc and len(on_line) == 1):
                         sources.extend(_URL_STRIP.split(line))
-        label = compact(edition)
-        for source in sources:
-            if not isinstance(source, str):
+        texts = [compact(s) for s in sources if isinstance(s, str) and s.strip()]
+        if supported_in(edition, texts):
+            return []
+        raw_clauses = [c for c in self._EDITION_SPLIT_RE.split(edition) if c]
+        parts: list[str] = []
+        for clause in raw_clauses:
+            if supported_in(clause, texts):
+                parts.append(clause)
                 continue
-            text = compact(source)
-            for match in re.finditer(re.escape(label), text):
-                before = text[max(0, match.start() - 12):match.start()]
-                after = text[match.end():match.end() + 8]
-                if re.search(r"(?:序|跋|題記|题记)(?:署|於|于|作於|作于|[:：])?$|(?:不是|並非|并非)$", before):
-                    continue
-                if re.match(r"(?:自序|序|跋|題記|题记)", after):
-                    continue
-                return True
-        return False
+            m = self._EDITION_SUFFIX_RE.match(clause)
+            if m:
+                parts.extend([m.group(1), m.group(2)])
+            else:
+                parts.append(clause)
+        if len(parts) < 2:
+            return [edition]
+        return [p for p in parts if not supported_in(p, texts)]
+
+    def _edition_supported(self, url: str, extra_urls: list[str], edition: str, preview: dict[str, Any]) -> bool:
+        """Require attested edition label(s) for this source, never a synthesis of preface dates."""
+        return not self._edition_unverified_parts(url, extra_urls, edition, preview)
 
     def _submit_roadmap_iiif(self, url: str, *, extra_urls: list[str] | None = None,
                              credit_name: str = "", stage: str = "dictionaries",
@@ -8578,13 +8620,17 @@ class Lookup:
         if preview.get("duplicate"):
             return {"ok": False, "status": "duplicate", "duplicate": preview["duplicate"],
                     "title": preview.get("title"), "roadmap_url": roadmap_url}
-        if cleaned_edition and not self._edition_supported(url, extra_urls or [], cleaned_edition, preview):
-            raise ValueError(
-                f"Unverified edition: field 'edition' value {cleaned_edition!r} has no matching contiguous label "
-                f"in the request, preview, or pages read this turn for {url}. "
-                "Use read_page on this source or its NDL catalog page and quote the exact edition label. "
-                "Preface dates and negated labels do not verify an edition."
-            )
+        if cleaned_edition:
+            unverified = self._edition_unverified_parts(url, extra_urls or [], cleaned_edition, preview)
+            if unverified:
+                detail = f" (unverified parts: {unverified!r})" if unverified != [cleaned_edition] else ""
+                raise ValueError(
+                    f"Unverified edition: field 'edition' value {cleaned_edition!r}{detail} is not fully attested "
+                    f"in the request, preview, or pages read this turn for {url}. "
+                    "Use read_page on this source or its catalog page and quote only attested edition wording "
+                    "(drop any unattested qualifiers or move extra notes to 'note'). "
+                    "Preface dates and negated labels do not verify an edition."
+                )
         payload: dict[str, Any] = {"url": url, "stage": stage}
         if credit_name:
             payload["credit_name"] = self.store.canonical_name(credit_name)
