@@ -889,7 +889,7 @@ export const STAGES = [
   ] },
   { key: 'histories', works: [
     { title: '三國志', by: '陳壽撰、裴松之注', volumes: '65卷', desc: '西晉陳壽撰紀傳體史書，記魏、蜀、吳三國史事，南朝宋裴松之作注，為「前四史」之一。', credit: 'Syzygy', editions: [
-      { edition: '明南京國子監《二十一史》本（南監本）', holder: '', credit: 'Syzygy', brief: '嘉靖以後以宋元舊版修補印行，後經馮夢禎在南京國子監任內校刊。', sources: ['#1882 (Syzygy)'], status: 'planned' },
+      { edition: '明南京國子監《二十一史》本（南監本）', holder: HYL, href: commons('Harvard_drs_18213008_三國志_v.1.pdf'), credit: 'Syzygy', brief: '嘉靖以後以宋元舊版修補印行，後經馮夢禎在南京國子監任內校刊；哈佛藏本（DRS 18213008）第一葉見刻工吳廷。', sources: ['#1882 (Syzygy)', '#2439 (Syzygy, 2026-12-15)'], status: 'planned' },
       { edition: '明萬曆間北京國子監刻本（北監本）', holder: '', credit: 'Syzygy', sources: ['#1882 (Syzygy)'], status: 'planned' },
       { edition: '明毛氏汲古閣刻《十七史》本', holder: '', credit: 'Syzygy', sources: ['#1882 (Syzygy)'], status: 'planned' },
       { edition: '清乾隆四年（1739）武英殿刻《二十四史》本（殿本）', holder: 'Harvard Library', href: 'https://iiif.lib.harvard.edu/manifests/view/drs:24091909', credit: 'Syzygy', brief: '據北監本校刻，並附考證。', sources: ['#1882 (Syzygy)', '#2248 (Syzygy)'], status: 'planned' },

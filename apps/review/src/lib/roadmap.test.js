@@ -1830,6 +1830,9 @@ describe('roadmap stats', () => {
     expect(yinyunchanwei.editions[0]).toMatchObject({ edition: '清雍正間武英殿刻本', holder: '中國國家圖書館', href: 'https://guji.nlc.cn/resource/resourceDetail?id=1002531&type=ziyuan', volumes: '10冊', status: 'planned' })
     const ucla = handwritten.editions.find(e => e.edition === '清順治六年蕭世蕡殿試卷')
     expect(ucla).toMatchObject({ holder: 'UCLA Library', iiif: 'https://iiif.library.ucla.edu/ark%3A%2F21198%2Fzz0019p79f/manifest', pageCount: 4, credit: '小隹', status: 'planned' })
+    const sgzNanjian = histories.find(w => w.title === '三國志').editions.find(e => e.edition.includes('南監本'))
+    expect(sgzNanjian).toMatchObject({ holder: 'Harvard-Yenching Library', status: 'planned' })
+    expect(sgzNanjian.href).toContain('Harvard_drs_18213008')
     for (const s of STAGES) {
       if (s.key === 'calligraphy' || s.key === 'corpora') continue
       for (const w of s.works) {
