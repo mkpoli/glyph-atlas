@@ -10303,3 +10303,13 @@ def test_library_write_suppresses_extra_ref_id_issue_filing(tmp_path, monkeypatc
     bot.chat(ROOM, "$ev1", fish_bot.Call("called", ref_prompt), sender="@asker:example")
     assert noticed == []
     assert desk == []
+
+def test_adaptive_glyph_grid_forms_compact_rectangles():
+    assert fish_bot._adaptive_glyph_grid(6) == (3, 2)
+    assert fish_bot._adaptive_glyph_grid(12) == (4, 3)
+    assert fish_bot._adaptive_glyph_grid(20) == (5, 4)
+    assert fish_bot._adaptive_glyph_grid(24) == (6, 4)
+    assert fish_bot._adaptive_glyph_grid(30) == (6, 5)
+    assert fish_bot._adaptive_glyph_grid(36) == (6, 6)
+    assert fish_bot._adaptive_glyph_grid(48) == (8, 6)
+    assert fish_bot._adaptive_glyph_grid(64) == (8, 8)
