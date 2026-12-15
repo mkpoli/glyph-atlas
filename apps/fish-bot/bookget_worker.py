@@ -88,6 +88,7 @@ ALLOWED_HOST_SUFFIXES = (
     "ucla.edu",
 )
 IGNORED_FILENAMES = frozenset({"bookget.log", "urls.txt", "manifest.json", ".DS_Store"})
+HTTP_ONLY_HOSTS = frozenset({"read.nlc.cn"})
 MIN_FREE_GB = 10
 
 
@@ -204,6 +205,18 @@ def is_allowed_bookget_url(
     return True
 
 
+def normalize_bookget_url(url: str) -> str:
+    """Downgrade known HTTP-only library hosts (e.g. read.nlc.cn, where port 443 times out) to http://."""
+    try:
+        parts = urllib.parse.urlsplit(url)
+    except ValueError:
+        return url
+    host = (parts.hostname or "").rstrip(".").lower()
+    if parts.scheme == "https" and host in HTTP_ONLY_HOSTS and parts.port is None:
+        return urllib.parse.urlunsplit(("http", parts.netloc, parts.path, parts.query, parts.fragment))
+    return url
+
+
 def extract_urls(
     issue: dict[str, Any],
     *,
@@ -217,7 +230,7 @@ def extract_urls(
     urls: list[str] = []
     for text in texts:
         for raw in URL_RE.findall(text):
-            cleaned = raw.rstrip(".,;:!?`'\"）)】》」』")
+            cleaned = normalize_bookget_url(raw.rstrip(".,;:!?`'\"）)】》」』"))
             if cleaned not in seen and is_allowed_bookget_url(cleaned, resolver=resolver):
                 seen.add(cleaned)
                 urls.append(cleaned)
