@@ -153,7 +153,7 @@ export const STAGES = [
       { edition: '清光緒二年（1876）歸安姚覲元川東官舍刻本', holder: NLC, href: archive('nlc-892-312002104694-328181'), source: 'leipian-guangxu', status: 'published' },
       { edition: '上海圖書館藏本（十五卷）', holder: '上海圖書館', href: commons('Shanghai 類篇十五卷.pdf'), source: 'leipian-shanghai', status: 'published' }] },
     { title: '切韻', by: '陸法言', volumes: '5卷', desc: '隋仁壽元年（601）成書的中古音韻書，原書已佚，今存敦煌唐寫本殘卷。', credit: 'mkpoli', editions: [
-      { edition: 'S.2071（切三）', holder: BL, href: 'https://idp.bl.uk/collection/7F4760132FFA4017ABBD62A5572DBDAF/', sources: ['#2332 (玄晖allen, 2026-12-15)'], status: 'planned' },
+      { edition: 'S.2071（切三）', holder: BL, href: 'https://idp.bl.uk/collection/7F4760132FFA4017ABBD62A5572DBDAF/', iiif: 'https://data.idp.bl.uk/iiif/3/manifest/7F4760132FFA4017ABBD62A5572DBDAF', sources: ['#2332 (玄晖allen, 2026-12-15)'], status: 'planned' },
       { edition: 'S.2055（切二）', holder: BL, status: 'planned' },
       { edition: 'P.2017', holder: BNF, href: 'https://gallica.bnf.fr/ark:/12148/btv1b8300638b', status: 'planned' }] },
     { title: '刊謬補缺切韻', by: '王仁昫', volumes: '5卷', desc: '唐神龍二年（706）王仁昫增訂本《切韻》，為現存最完整之唐寫本《切韻》系韻書。', credit: 'mkpoli', editions: [
@@ -234,7 +234,7 @@ export const STAGES = [
     { title: '鐫玉堂釐正竜頭字林備攷韻海全書', by: '李廷機', desc: '明萬曆二十三年（1595）序刊，題李廷機修輯、林一新校閱；心鏡系海篇字書，雜法特重音韻條目（含〈切字指掌〉等），並直接參酌明版《五音篇海》。', sources: ['#2004 (千千结)', '#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [
       { edition: '明刊本', holder: NAJ, credit: '千千结', sources: ['#2004 (千千结)'], status: 'planned' }] },
     { title: '全補切義玉篇廣韻', by: '題梁 顧野王', volumes: '30卷（首1卷）', sources: ['#2004 (千千结)', '#2185 (千千结, 玄晖allen)'], credit: '千千结', editions: [
-      { edition: '明刊本（國圖ID 312002104666）', holder: NLC, credit: '千千结', sources: ['#2004 (千千结)'], status: 'planned' }] },
+      { edition: '明刊本（國圖ID 312002104666）', holder: NLC, href: 'https://guji.nlc.cn/resource/resourceDetail?id=1002618&type=ziyuan', volumes: '4冊', credit: '千千结', brief: '12行大小字不一，白口，四周單邊，雙魚尾，卷三有抄配。', sources: ['#2004 (千千结)', '#2337 (玄晖allen, 2026-12-15)'], status: 'planned' }] },
     { title: '直音篇', by: '章黼', volumes: '7卷', desc: '明正統間章黼撰部首直音字書，與《併音連聲韻學集成》相表裏。', credit: '千千结', editions: [
       { edition: '題韻直音篇 明成化間刻本（自序署天順四年）', holder: 'Library of Congress', href: 'https://www.loc.gov/item/2012402113/', iiif: 'https://www.loc.gov/item/2012402113/manifest.json', credit: '玄晖allen', brief: '依《說文》部次，共474部，末附雜字；音用直音，間用反切；卷內有「亦政堂藏書」印記。', sources: ['#2232 (千千结, 玄晖allen, 2026-12-12)', 'Reference ID: 1783908c-4514-4d5c-81d4-db6459ec9722-题韵直音篇 明天顺4年.zip'], status: 'planned' },
       { edition: '明成化十七年（1481）刻，嘉靖二十四年、萬曆九年遞修本', holder: HYL, href: harvard(2530911), status: 'planned' },
