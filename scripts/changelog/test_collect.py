@@ -148,3 +148,58 @@ def test_apply_overrides_merges_credits_and_extra_entries():
     assert merged[0]["id"] == "glyph-atlas#100"
     assert len(merged[0]["credits"]) == 2
     assert merged[1]["id"] == "glyph-atlas@manual-launch"
+
+
+def test_extract_credits_dedupes_aliases_and_strips_parentheticals():
+    issue = {
+        "number": 2201,
+        "author": {"login": "syzygyyuan"},
+        "body": (
+            "From the Matrix discussion in [#中文](https://matrix.to/#/!abc) on 2026-12-12. "
+            "Participants: クリス, クリス (Syzygy), NGWU YOH, Misura, 千千結, 雀師, porges (gəorgə), holding institutions."
+        ),
+    }
+    pr_body = "Suggested by @qqj-jj and 苑師."
+    credits = collect.extract_credits(pr_body, [issue])
+    by_name = {c["name"]: c for c in credits}
+
+    assert set(by_name) == {"Syzygy", "Misura", "千千结", "小隹", "porges"}
+    assert by_name["Syzygy"]["user"] == "e75fdfb0-fbeb-435b-8762-7b009c718a28"
+    assert by_name["Syzygy"]["github"] == "syzygyyuan"
+    assert by_name["Syzygy"]["href"] == "https://github.com/syzygyyuan"
+    assert by_name["千千结"]["user"] == "b336000a-b95b-44dc-aa07-6caa041d08e9"
+    assert by_name["千千结"]["github"] == "qqj-jj"
+    assert by_name["小隹"]["user"] == "c8983fcd-92f3-4474-891e-cd7a9325ef64"
+
+    # Uncatalogued GitHub author + plain community mention must merge into one credit
+    gh_and_plain = collect.extract_credits(
+        "Suggested by porges.",
+        [{"number": 2202, "author": {"login": "porges"}, "body": ""}],
+    )
+    assert len(gh_and_plain) == 1
+    assert gh_and_plain[0]["name"] == "@porges"
+    assert gh_and_plain[0]["kind"] == "github"
+
+
+def test_identity_resolver_merges_sqlite_identities(tmp_path):
+    import sqlite3
+
+    db_path = tmp_path / "fish-bot.sqlite3"
+    conn = sqlite3.connect(str(db_path))
+    conn.execute(
+        "CREATE TABLE identities (canonical TEXT PRIMARY KEY, github TEXT, account_id TEXT, aliases TEXT, mxids TEXT, updated_at INTEGER)"
+    )
+    conn.execute(
+        "INSERT INTO identities VALUES (?, ?, ?, ?, ?, ?)",
+        ("渚", "nagisa-dev", "acc-nagisa", '["Nagisa"]', '["@nagisa:glyphatlas.org"]', 1),
+    )
+    conn.commit()
+    conn.close()
+
+    resolver = collect.load_identity_resolver(sqlite_db=db_path)
+    credits = collect.extract_credits("Suggested by Nagisa and @nagisa-dev", [], resolver)
+    assert len(credits) == 1
+    assert credits[0]["name"] == "渚"
+    assert credits[0]["user"] == "acc-nagisa"
+    assert credits[0]["github"] == "nagisa-dev"
+

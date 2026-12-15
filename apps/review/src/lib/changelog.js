@@ -12,6 +12,7 @@ export const CHANGELOG_SOURCES = ['all', 'pr', 'pre-pr']
  *   source?: string,
  *   includeInternal?: boolean,
  *   credit?: string,
+ *   month?: string,
  *   q?: string,
  *   offset?: number,
  *   limit?: number,
@@ -25,11 +26,22 @@ export function buildChangelogUrl(params = {}) {
   if (params.source && params.source !== 'all') sp.set('source', params.source)
   if (params.includeInternal) sp.set('include_internal', '1')
   if (params.credit) sp.set('credit', params.credit)
+  if (params.month) sp.set('month', params.month)
   if (params.q && params.q.trim()) sp.set('q', params.q.trim())
   if (params.offset && params.offset > 0) sp.set('offset', String(params.offset))
   if (params.limit && params.limit > 0) sp.set('limit', String(params.limit))
   const qs = sp.toString()
   return qs ? `/api/changelog?${qs}` : '/api/changelog'
+}
+
+/**
+ * Extract the display initial for a contributor avatar fallback (strips leading `@`).
+ * @param {string | null | undefined} name
+ * @returns {string}
+ */
+export function creditInitial(name) {
+  const clean = (name || '').replace(/^@+/, '').trim()
+  return clean ? [...clean][0].toUpperCase() : '?'
 }
 
 /**
