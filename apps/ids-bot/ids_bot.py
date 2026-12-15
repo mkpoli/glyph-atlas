@@ -51,6 +51,14 @@ OPERATORS = {
     "⿰": 2, "⿱": 2, "⿲": 3, "⿳": 3, "⿴": 2, "⿵": 2, "⿶": 2, "⿷": 2, "⿸": 2, "⿹": 2,
     "⿺": 2, "⿻": 2, "⿼": 2, "⿽": 2, "⿾": 1, "⿿": 1, "㇯": 2, "〾": 1,
 }
+# zi.tools two-letter uppercase operator abbreviations, used only as a backup when literal parsing fails.
+ABBR_OPERATORS = {
+    "LR": "⿰", "LL": "⿲", "UD": "⿱", "UU": "⿳",
+    "RD": "⿸", "RU": "⿺", "LD": "⿹", "LU": "⿽",
+    "OD": "⿵", "OR": "⿷", "OU": "⿶", "OL": "⿼",
+    "OC": "⿴", "XX": "⿻", "MI": "⿾", "RO": "⿿",
+    "SU": "㇯",
+}
 EMPTY = frozenset("⬚＋")
 # Characters that cannot appear in a plain URL path segment on ids.mkpo.li; sequences containing
 # them still compose and render via /og/<encoded>.png, and link via /?ids=<encoded>.
@@ -424,6 +432,188 @@ def description_end(text: str, at: int = 0, longest: int = LONGEST) -> int:
     return _end_of(window, at, longest, customs=False)[0]
 
 
+def _abbr_at(text: str, at: int) -> str | None:
+    """The Unicode operator for a two-letter uppercase zi.tools abbreviation at `text[at]`, or None."""
+    return ABBR_OPERATORS.get(text[at:at + 2])
+
+
+def _abbr_literal_component(char: str) -> bool:
+    """Whether `char` may be a literal component when reading zi.tools abbreviations.
+
+    Excludes punctuation and math/currency symbols so prose like `MI。`, `OR...`, or `MI→⿾`
+    is not mistaken for a description.
+    """
+    if not _component(char):
+        return False
+    category = unicodedata.category(char)
+    return not category.startswith("P") and category not in ("Sm", "Sc")
+
+
+def _substantive_component(char: str) -> bool:
+    """Whether a literal component is a non-ASCII script, ideograph, radical, or stroke character."""
+    point = ord(char)
+    if point < 0x80:
+        return False
+    category = unicodedata.category(char)
+    if category[0] == "L" or category in ("Nl", "Cn"):
+        return True
+    return 0x2E80 <= point <= 0x2FDF or 0x31C0 <= point <= 0x31EF
+
+
+def _end_of_abbr(text: str, at: int, longest: int) -> tuple[int, str, bool]:
+    """Backup parser that accepts uppercase zi.tools abbreviations and normalizes them to Unicode IDCs.
+
+    Returns `(end, normalized_sequence, overflowed_longest)`. Requires at least one abbreviation and
+    at least one substantive non-ASCII or custom component so pure-ASCII acronyms and words stay out.
+    """
+    if at >= len(text) or (text[at] not in OPERATORS and _abbr_at(text, at) is None):
+        return -1, "", False
+    start = at
+    limit = len(text)
+    skip_jamo_before = 0
+    required = 1
+    delimiters: list[str] = []
+    parts: list[str] = []
+    norm_len = 0
+    used_abbr = False
+    has_substantive = False
+    while required:
+        if at >= limit:
+            return -1, "", norm_len >= longest
+        char = text[at]
+        arity = OPERATORS.get(char)
+        if arity is not None:
+            at += 1
+            parts.append(char)
+            norm_len += 1
+            if char in MODIFIABLE:
+                skip = _modifier_length(text, at)
+                if skip:
+                    parts.append(text[at:at + skip])
+                    at += skip
+                    norm_len += skip
+            if norm_len > longest:
+                return -1, "", True
+            required += arity - 1
+            continue
+        abbr = _abbr_at(text, at)
+        if abbr is not None:
+            used_abbr = True
+            at += 2
+            parts.append(abbr)
+            norm_len += 1
+            if abbr in MODIFIABLE:
+                skip = _modifier_length(text, at)
+                if skip:
+                    parts.append(text[at:at + skip])
+                    at += skip
+                    norm_len += skip
+            if norm_len > longest:
+                return -1, "", True
+            required += OPERATORS[abbr] - 1
+            continue
+        custom = _custom_end(text, at)
+        if custom is not None:
+            end, is_chain = custom
+            if is_chain:
+                if end < limit and _selector(text[end]):
+                    end += 1
+                end = _tones_end(text, end)
+            chunk = text[at:end]
+            parts.append(chunk)
+            norm_len += len(chunk)
+            at = end
+            if norm_len > longest:
+                return -1, "", True
+            has_substantive = True
+            required -= 1
+            continue
+        emoji = _emoji_end(text, at)
+        if emoji and (emoji > at + 1 or ord(char) >= 0x2600):
+            end = _tones_end(text, emoji)
+            chunk = text[at:end]
+            parts.append(chunk)
+            norm_len += len(chunk)
+            at = end
+            if norm_len > longest:
+                return -1, "", True
+            has_substantive = True
+            required -= 1
+            continue
+        if at >= skip_jamo_before:
+            jamo, l_end = _jamo_run_end(text, at)
+            if jamo:
+                end = _tones_end(text, jamo)
+                chunk = text[at:end]
+                parts.append(chunk)
+                norm_len += len(chunk)
+                at = end
+                if norm_len > longest:
+                    return -1, "", True
+                has_substantive = True
+                required -= 1
+                continue
+            skip_jamo_before = max(skip_jamo_before, l_end)
+        if not _abbr_literal_component(char):
+            return -1, "", False
+        if not _track_delimiter(char, delimiters):
+            return -1, "", False
+        if _substantive_component(char):
+            has_substantive = True
+        end = at + 1
+        if end < limit and _selector(text[end]):
+            end += 1
+        end = _tones_end(text, end)
+        chunk = text[at:end]
+        parts.append(chunk)
+        norm_len += len(chunk)
+        at = end
+        if norm_len > longest:
+            return -1, "", True
+        required -= 1
+    if delimiters or not used_abbr or not has_substantive:
+        return -1, "", False
+    while at < limit and _is_mark(text[at], include_tones=True):
+        parts.append(text[at])
+        at += 1
+        norm_len += 1
+        if norm_len > longest:
+            return -1, "", True
+    return (at, "".join(parts), False) if at > start else (-1, "", False)
+
+
+URL_RE = re.compile(r"https?://\S+")
+
+
+def _in_spans(at: int, spans: list[tuple[int, int]]) -> bool:
+    return any(start <= at < end for start, end in spans)
+
+
+def _abbr_description(text: str, at: int = 0, longest: int = LONGEST) -> tuple[int, str, bool]:
+    """`(end, normalized, overflow)` for an abbreviated description at `text[at]`."""
+    window = text[at : at + 2 * longest + 1]
+    end, normalized, overflow = _end_of_abbr(window, 0, longest)
+    return (at + end if end >= 0 else -1), normalized, overflow
+
+
+def _skip_operator_run(text: str, at: int, limit: int) -> int:
+    """Advance past the rest of an incomplete operator run (Unicode IDCs, zi.tools abbrs, and modifiers)."""
+    started = False
+    while at < limit:
+        if text[at] in OPERATORS:
+            op = text[at]
+            at += 1
+        else:
+            op = _abbr_at(text, at)
+            if op is None:
+                break
+            at += 2
+        started = True
+        if op in MODIFIABLE:
+            at += _modifier_length(text, at)
+    return at if started else at + 1
+
+
 def _edge(char: str) -> bool:
     """Whether `char` separates a description from prose: a description never ends against a letter,
     a digit, a mark or an unassigned script code point (用⿰表示)."""
@@ -451,6 +641,9 @@ def sequences(text: str) -> list[str]:
     punctuation and the end or another such break: 用⿰表示 names no description, while ⿰木木、是林
     names ⿰木木. A text may carry several (⿱⿻韦丷吋 ⿳⿻韦丷一吋). A description too long for the
     Workshop's ordinary parser is skipped whole, so none of its parts is linked on its own.
+
+    Uppercase zi.tools two-letter abbreviations (LR, UD, …) are accepted only as a backup when literal
+    Unicode IDS parsing does not yield a delimited description, and are normalized to Unicode IDCs.
     """
     found: list[str] = []
     seen: set[str] = set()
@@ -458,26 +651,61 @@ def sequences(text: str) -> list[str]:
     after = -1
     probes = 0
     limit = min(len(text), SCAN)
+    url_spans = (
+        [(m.start(), m.end()) for m in URL_RE.finditer(text, 0, limit)]
+        if "://" in text[:limit]
+        else []
+    )
     while at < limit:
-        if text[at] in OPERATORS:
-            end = description_end(text, at)
-            if end > 0 and _delimited(text, at, end, after):
-                sequence = text[at:end]
-                if sequence not in seen:
-                    seen.add(sequence)
-                    found.append(sequence)
-                after = end
-                at = end
-                continue
-            if probes < PROBES:
-                probes += 1
-                long_end = description_end(text, at, LONGEST_READ)
-                if long_end > at + LONGEST:
-                    at = long_end
+        is_op = text[at] in OPERATORS
+        is_abbr = not is_op and _abbr_at(text, at) is not None and not _in_spans(at, url_spans)
+        if is_op or is_abbr:
+            if is_op:
+                end = description_end(text, at)
+                if end > 0 and _delimited(text, at, end, after):
+                    right_delimited = end >= len(text) or _edge(text[end])
+                    if not right_delimited and at == after and not _in_spans(at, url_spans):
+                        abbr_end, abbr_seq, _ = _abbr_description(text, at)
+                        if abbr_end > end and (abbr_end >= len(text) or _edge(text[abbr_end])):
+                            if abbr_seq not in seen:
+                                seen.add(abbr_seq)
+                                found.append(abbr_seq)
+                            after = abbr_end
+                            at = abbr_end
+                            continue
+                    sequence = text[at:end]
+                    if sequence not in seen:
+                        seen.add(sequence)
+                        found.append(sequence)
+                    after = end
+                    at = end
                     continue
+            if not _in_spans(at, url_spans):
+                abbr_end, abbr_seq, abbr_overflow = _abbr_description(text, at)
+                if abbr_end > 0 and _delimited(text, at, abbr_end, after):
+                    if abbr_seq not in seen:
+                        seen.add(abbr_seq)
+                        found.append(abbr_seq)
+                    after = abbr_end
+                    at = abbr_end
+                    continue
+            else:
+                abbr_overflow = False
+            if probes < PROBES and (is_op or abbr_overflow):
+                probes += 1
+                if is_op:
+                    long_end = description_end(text, at, LONGEST_READ)
+                    if long_end > at + LONGEST:
+                        at = long_end
+                        continue
+                if abbr_overflow:
+                    long_end, long_seq, _ = _abbr_description(text, at, LONGEST_READ)
+                    if long_end > 0 and len(long_seq) > LONGEST:
+                        at = long_end
+                        continue
             # An operator run belongs to one description, even when it is incomplete.
-            while at + 1 < limit and text[at + 1] in OPERATORS:
-                at += 1
+            at = _skip_operator_run(text, at, limit)
+            continue
         at += 1
     return found
 

@@ -640,3 +640,93 @@ def test_suppresses_recent_bot_echo_in_same_room_but_renders_new_ids():
     bot.answer(ROOM, fresh)
     assert len(matrix.calls) == 2
 
+
+def test_reads_all_seventeen_zi_tools_abbreviations():
+    cases = [
+        ("LR木木", "⿰木木"),
+        ("LL亻木木", "⿲亻木木"),
+        ("UD艹木", "⿱艹木"),
+        ("UU艹冖子", "⿳艹冖子"),
+        ("RD广木", "⿸广木"),
+        ("RU辶木", "⿺辶木"),
+        ("LD勹米", "⿹勹米"),
+        ("LU大⺀", "⿽大⺀"),
+        ("OD冂木", "⿵冂木"),
+        ("OR匚木", "⿷匚木"),
+        ("OU凵木", "⿶凵木"),
+        ("OL𠃌木", "⿼𠃌木"),
+        ("OC囗玉", "⿴囗玉"),
+        ("XX十口", "⿻十口"),
+        ("MI木", "⿾木"),
+        ("RO日", "⿿日"),
+        ("SU木一", "㇯木一"),
+    ]
+    for raw, expected in cases:
+        assert ids_bot.sequences(raw) == [expected], raw
+
+
+def test_prefers_literal_ids_over_zi_tools_abbreviations_as_backup():
+    assert ids_bot.sequences("⿱UD") == ["⿱UD"]
+    assert ids_bot.sequences("（⿱UD）") == ["⿱UD"]
+    assert ids_bot.sequences("⿰LR") == ["⿰LR"]
+    assert ids_bot.sequences("⿲木UD") == ["⿲木UD"]
+    assert ids_bot.sequences("⿱MI") == ["⿱MI"]
+    assert ids_bot.sequences("⿱UD and LR木木") == ["⿱UD", "⿰木木"]
+    # When literal parsing leaves un-delimited operands, abbreviations act as backup.
+    assert ids_bot.sequences("⿱UD木木火") == ["⿱⿱木木火"]
+    assert ids_bot.sequences("⿰木木⿱UD木木火") == ["⿰木木", "⿱⿱木木火"]
+    assert ids_bot.sequences("⿱木LR木木") == ["⿱木⿰木木"]
+    assert ids_bot.sequences("⿱MI木火") == ["⿱⿾木火"]
+    assert ids_bot.sequences("UD艹LR木木") == ["⿱艹⿰木木"]
+    assert ids_bot.sequences("UDXX韦丷吋") == ["⿱⿻韦丷吋"]
+    assert ids_bot.sequences("LR木木 and ⿰木木") == ["⿰木木"]
+
+
+def test_reads_zi_tools_abbreviations_with_modifiers_customs_emoji_and_marks():
+    assert ids_bot.sequences("XX[1:]丨日") == ["⿻[1:]丨日"]
+    assert ids_bot.sequences("LR木{53}") == ["⿰木{53}"]
+    assert ids_bot.sequences("MI{1}") == ["⿾{1}"]
+    assert ids_bot.sequences("LR木&CDP-8BD0;") == ["⿰木&CDP-8BD0;"]
+    assert ids_bot.sequences("LR#(-𠃌㇉)木") == ["⿰#(-𠃌㇉)木"]
+    assert ids_bot.sequences("OC🐟🐋") == ["⿴🐟🐋"]
+    assert ids_bot.sequences("LR亻㇀") == ["⿰亻㇀"]
+    assert ids_bot.sequences("LR木\ufe0f木") == ["⿰木\ufe0f木"]
+    assert ids_bot.sequences("（LRㄅㄚˇ）") == ["⿰ㄅㄚˇ"]
+    assert ids_bot.sequences("LR\u1100\u1161木") == ["⿰\u1100\u1161木"]
+    assert ids_bot.sequences("how about LR木木?") == ["⿰木木"]
+    assert ids_bot.sequences("LR木木、是林") == ["⿰木木"]
+
+
+def test_avoids_false_positives_on_prose_acronyms_and_incomplete_abbr_runs():
+    false_positives = (
+        # Lowercase / mixed-case must not trigger
+        "lr木木", "Ud日月", "or的字", "su一下", "mi了", "ro水",
+        # Pure-ASCII English words, acronyms, and codes
+        "MIT", "MIX", "MID", "ROC", "ROM", "ROD", "ROW",
+        "SUDO", "OLED", "LDAP", "RDMA", "UDHR", "OCSP", "ODBC",
+        "ORAL", "SURE", "RULE", "LUCK", "XXXX", "XXII", "LLAMA",
+        "LD50", "MI9", "OR12",
+        # Punctuation and math/arrow/currency symbols after abbreviations
+        "MI?", "RO.", "OR...", "MI。", "RO？", "XX……", "MI→⿾", "RO→⿿", "MI￥", "MI+",
+        "MI‼", "RO⁉", "MI↔", "MI©", "MI™",
+        # URLs containing abbreviations
+        "https://example.org/search?q=LR木木", "https://zh.wikipedia.org/wiki/OR邏輯",
+        # Embedded in prose or words
+        "PRO木", "用LR木木", "LR木木是林", "aLR木木",
+        # Incomplete operator runs (must not leak inner fragments)
+        "LRUD排字", "⿰UD排字", "⿰MI木", "用⿰LR木木", "⿱LR木木", "XX[1:]LR木木", "⿻[1:]LR木木",
+        # RP replacement is not supported by the Workshop card renderer
+        "RP林木火", "RP[1]林木火",
+    )
+    for text in false_positives:
+        assert ids_bot.sequences(text) == [], text
+
+
+def test_skips_overly_long_abbreviated_description_whole():
+    exact = "MI" * (ids_bot.LONGEST - 1) + "木"
+    assert ids_bot.sequences(exact) == ["⿾" * (ids_bot.LONGEST - 1) + "木"]
+    assert ids_bot.sequences("MI" * ids_bot.LONGEST + "木") == []
+    assert ids_bot.sequences("LR" * 100 + "木" * 101) == []
+    assert ids_bot.sequences("LR木木 " + "MI" * 250 + "木 UD日月") == ["⿰木木", "⿱日月"]
+
+
