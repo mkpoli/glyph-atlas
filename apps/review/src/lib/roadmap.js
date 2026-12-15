@@ -554,7 +554,12 @@ export const STAGES = [
       { edition: '清坊刻本（五雲堂，題道光七年重刊，三十二冊）', holder: WUL, href: commons('WUL-ho04_02491_康熙字典_01.pdf'), source: 'kangxi-zidian-wul', status: 'published' },
       { edition: '清康熙五十五年（1716）內府刻本（A02130，故宮同版，巳集上缺第百十三葉）', holder: NLC, href: 'http://read.nlc.cn/allSearch/searchDetail?searchType=all&showType=1&indexName=data_892&fid=412000002824', credit: 'Syzygy', brief: '康熙殿版初刻本，與故宮藏本同版。', sources: ['#2311 (玄晖allen, 2026-12-15)'], status: 'planned' },
       { edition: '清刻本（四十冊）', holder: NLK, href: commons('CNTS-00047968173_1_康熙字典.pdf'), source: 'kangxi-zidian-nlk', status: 'published' },
-      { edition: '文久三年（1863）和刻本（三十九冊，上欄附篆文）', holder: NLK, href: commons('CNTS-00047969701_1_康熙字典.pdf'), source: 'kangxi-zidian-nlk2', brief: '韓國國立中央圖書館著錄年代1863年（文久三年），發行者不明；序言比對似與日本文久三年考槃莊藏梓《唐本翻刻篆字附鐫康熙字典》同板。', sources: ['#2314 (Syzygy, 2026-12-15)'], status: 'published' }] },
+      { edition: '文久三年（1863）和刻本（三十九冊，上欄附篆文）', holder: NLK, href: commons('CNTS-00047969701_1_康熙字典.pdf'), source: 'kangxi-zidian-nlk2', brief: '韓國國立中央圖書館著錄年代1863年（文久三年），發行者不明；序言比對似與日本文久三年考槃莊藏梓《唐本翻刻篆字附鐫康熙字典》同板。', sources: ['#2314 (Syzygy, 2026-12-15)'], status: 'published' },
+      { edition: '安永九年（1780）和刻本（安永本，附《字典啄屑》）', holder: '', credit: 'Syzygy', brief: '江戶時代和刻《康熙字典》代表本，附都賀庭鐘《字典啄屑》。', sources: ['#2448 (Syzygy, 2026-12-15)'], status: 'planned' },
+      { edition: '明治十八年（1885）渡部溫訂正本（渡部溫本）', holder: '', credit: 'Syzygy', brief: '日本明治間渡部溫據王引之《字典考證》等訂正刊行之銅版和刻本。', sources: ['#2448 (Syzygy, 2026-12-15)'], status: 'planned' }] },
+    { title: '字典考證', by: '王引之', volumes: '12冊', desc: '清道光十一年（1831）王引之奉敕撰，考訂《康熙字典》引書與字形訛誤凡二千五百八十八條。', credit: '千千结', sources: ['#2448 (千千结, 2026-12-15)'], editions: [] },
+    { title: '康熙字典考異正誤', by: '渡部溫', lang: 'ja', desc: '明治期に渡部温が著した『康熙字典』の校勘書。王引之『字典考証』を補い引書・字形の誤りを正す。', credit: '千千结', sources: ['#2448 (千千结, 2026-12-15)'], editions: [] },
+    { title: '康熙字典音讀訂誤', by: '王力', desc: '王力撰，專訂《康熙字典》反切與注音訛誤之校勘著作。', credit: '千千结', sources: ['#2448 (千千结, 2026-12-15)'], editions: [] },
     { title: '東國正韻', by: '申叔舟等奉教撰', lang: 'ko', volumes: '6卷', desc: '朝鮮世宗三十年（1448）刊行之官修諺文注音韻書。', credit: '玄晖allen', sources: ['#2206 (玄晖allen, 千千结)'], editions: [
       { edition: '國寶第142號（1972年建國大出版部影印本，禮・樂・射・御・書・數六冊）', holder: NLK, volumes: '6冊', credit: '玄晖allen', sources: ['#2206 (玄晖allen, 千千结)', 'Reference ID: 0548334c-be39-4683-9ec6-fa745f80f363-Files'], status: 'planned' }] },
     { title: '訓蒙字會', by: '崔世珍', lang: 'ko', volumes: '3卷', desc: '朝鮮中宗二十二年（1527）刊行之漢字蒙書，收字3,360字並附諺文訓音。', editions: [

@@ -533,6 +533,9 @@ describe('roadmap stats', () => {
       '六書賦音義',
       '字彙數求聲',
       '諧聲品字箋',
+      '字典考證',
+      '康熙字典考異正誤',
+      '康熙字典音讀訂誤',
     ])
 
     const yupian = dictionaries.find(w => w.title === '大廣益會玉篇')
@@ -1846,6 +1849,12 @@ describe('roadmap stats', () => {
       status: 'planned',
     }], null)
     expect(mergedLiuyi.flatMap(s => s.works).filter(w => w.title === '六藝之一錄')).toHaveLength(1)
+    const kangxi = dicts.find(w => w.title === '康熙字典')
+    expect(kangxi.editions.some(e => e.edition.includes('安永本'))).toBe(true)
+    expect(kangxi.editions.some(e => e.edition.includes('渡部溫本'))).toBe(true)
+    expect(dicts.find(w => w.title === '字典考證')).toMatchObject({ by: '王引之', credit: '千千结' })
+    expect(dicts.find(w => w.title === '康熙字典考異正誤')).toMatchObject({ by: '渡部溫', lang: 'ja', credit: '千千结' })
+    expect(dicts.find(w => w.title === '康熙字典音讀訂誤')).toMatchObject({ by: '王力', credit: '千千结' })
     for (const s of STAGES) {
       if (s.key === 'calligraphy' || s.key === 'corpora') continue
       for (const w of s.works) {
