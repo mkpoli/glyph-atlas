@@ -1234,6 +1234,8 @@
   "pages.draw.hint": "啓「畫」，曳過其跡以成框。轉輪以縮放，曳之以移。",
   "pages.draw.off": "畫",
   "pages.draw.on": "方畫",
+  "pages.frames.hint": "於葉面顯隱字框",
+  "pages.frames.label": "框",
   "pages.help.add.body": "於漏切字曳畫新框，依版式自擬次序。",
   "pages.help.add.title": "增框",
   "pages.help.edit.body": "啟閉編校；曳框移位、曳角縮放，或以方向鍵微調。",

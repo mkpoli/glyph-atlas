@@ -1232,6 +1232,8 @@
   "pages.draw.hint": "‘그리기’를 켜고 표시 위를 끌면 상자가 생깁니다. 스크롤로 확대·축소하고, 끌어서 옮깁니다.",
   "pages.draw.off": "그리기",
   "pages.draw.on": "그리는 중",
+  "pages.frames.hint": "페이지의 글자 상자 표시 또는 숨기기",
+  "pages.frames.label": "상자",
   "pages.help.add.body": "누락된 글자에 드래그해 상자를 추가합니다. 읽기 순서는 판형에 따라 자동 추정됩니다.",
   "pages.help.add.title": "상자 추가",
   "pages.help.edit.body": "일괄 편집 전환; 드래그로 이동·크기 조절, 방향키로 미세 조정(Shift×5).",

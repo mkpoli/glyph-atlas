@@ -1219,6 +1219,8 @@
   "pages.draw.hint": "Bật Vẽ, rồi kéo qua một ký hiệu để đóng khung nó. Cuộn để phóng to, kéo để di chuyển.",
   "pages.draw.off": "Vẽ",
   "pages.draw.on": "Đang vẽ",
+  "pages.frames.hint": "Hiện hoặc ẩn khung cắt trên trang",
+  "pages.frames.label": "Khung",
   "pages.help.add.body": "Kéo để vẽ khung quanh chữ bị sót; thứ tự đọc được tự động ước lượng theo bố cục sách.",
   "pages.help.add.title": "Thêm khung",
   "pages.help.edit.body": "Bật/tắt sửa hàng loạt; kéo để di chuyển hoặc đổi cỡ, dùng phím mũi tên để chỉnh nhỏ (Shift×5).",
