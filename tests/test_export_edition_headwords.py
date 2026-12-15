@@ -113,3 +113,35 @@ def test_export_editions_ordering_tiers_and_manifest(tmp_path: Path):
     # Manifest file on disk matches return value
     on_disk = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
     assert on_disk == manifest
+
+
+def test_kangxi_nlk2_bunkyu_1863_metadata_consistency():
+    import yaml
+    from glyph_atlas.corpus.sources import KNOWN
+    from glyph_atlas.schema import Source
+
+    repo = Path(__file__).resolve().parent.parent
+    src_yaml = yaml.safe_load((repo / "data/sources/kangxi-zidian.yaml").read_text(encoding="utf-8"))
+    Source.model_validate({k: src_yaml[k] for k in Source.model_fields if k in src_yaml})
+    nlk2 = next(c for c in src_yaml["copies"] if c["id"] == "nlk2")
+    assert nlk2["printing"] == "文久三年（1863）和刻本（三十九冊，上欄附篆文）"
+    assert "文久三年" in nlk2["title"]
+    assert "清刻" not in nlk2["title"]
+    assert nlk2["dating"][0]["start"] == 1863
+    assert nlk2["dating"][0]["end"] == 1863
+
+    corpus_entry = next(s for s in KNOWN if s["name"] == "kangxi-zidian-nlk2")
+    assert "文久三年（1863）" in corpus_entry["note"]
+    assert "清刻" not in corpus_entry["note"]
+
+    assert mod.EDITION_LABELS["kangxi-zidian-nlk2"] == "文久三年和刻附篆本三十九冊（韓國國立中央圖）"
+
+    stemma = json.loads((repo / "apps/review/static/data/edition-stemma.json").read_text(encoding="utf-8"))
+    stemma_nlk2 = next(e for e in stemma["stage1"]["editions"] if e["id"] == "kangxi-zidian-nlk2")
+    assert stemma_nlk2["label"] == mod.EDITION_LABELS["kangxi-zidian-nlk2"]
+    assert stemma_nlk2["printing"] == nlk2["printing"]
+    assert stemma_nlk2["witness_start"] == 1863
+    assert stemma_nlk2["witness_end"] == 1863
+    assert stemma_nlk2["witness_label"] == "1863"
+    assert stemma_nlk2["witness_year"] == 1863
+    assert stemma_nlk2["witness_year_to"] == 1863

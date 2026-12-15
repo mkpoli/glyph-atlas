@@ -440,7 +440,7 @@ export const STAGES = [
       { edition: '清坊刻本（五雲堂，題道光七年重刊，三十二冊）', holder: WUL, href: commons('WUL-ho04_02491_康熙字典_01.pdf'), source: 'kangxi-zidian-wul', status: 'published' },
       { edition: '清康熙五十五年（1716）內府刻本（A02130，故宮同版，巳集上缺第百十三葉）', holder: NLC, credit: 'Syzygy', brief: '康熙殿版初刻本，與故宮藏本同版。', status: 'planned' },
       { edition: '清刻本（四十冊）', holder: NLK, href: commons('CNTS-00047968173_1_康熙字典.pdf'), source: 'kangxi-zidian-nlk', status: 'published' },
-      { edition: '清刻本（三十九冊，上欄附篆文）', holder: NLK, href: commons('CNTS-00047969701_1_康熙字典.pdf'), source: 'kangxi-zidian-nlk2', status: 'published' }] },
+      { edition: '文久三年（1863）和刻本（三十九冊，上欄附篆文）', holder: NLK, href: commons('CNTS-00047969701_1_康熙字典.pdf'), source: 'kangxi-zidian-nlk2', brief: '韓國國立中央圖書館著錄年代1863年（文久三年），發行者不明；序言比對似與日本文久三年考槃莊藏梓《唐本翻刻篆字附鐫康熙字典》同板。', sources: ['#2314 (Syzygy, 2026-12-15)'], status: 'published' }] },
     { title: '奎章全韻', by: '李德懋等奉教編', volumes: '2卷', desc: '朝鮮正祖二十年（1796）刊行之官修韻書，分四聲並列排印並附諺文注音。', credit: 'Misura', editions: [
       { edition: '朝鮮正祖十八年（1794）朝鮮內閣刊本（二卷，一冊）', holder: NCL, href: commons('NCL-01179 奎章全韻.pdf'), status: 'planned' },
       { edition: '朝鮮刊本（御定奎章全韻）', holder: NLK, href: commons('CNTS-00047982686 (御定)奎章全韻.pdf'), status: 'planned' },

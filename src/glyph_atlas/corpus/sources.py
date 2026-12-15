@@ -596,7 +596,7 @@ KNOWN: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "kangxi-zidian-nlk2",
-        "note": "康熙字典（清刻上欄附篆本，三十九冊，韓國國立中央圖書館藏 CNTS-00047969701）headwords aligned against Unicode Unihan kKangXi "
+        "note": "康熙字典（文久三年（1863）和刻上欄附篆本，三十九冊，韓國國立中央圖書館藏CNTS-00047969701）headwords aligned against Unicode Unihan kKangXi "
                 "(scripts/cut_stream_headwords.py --reader unihan-kangxi --mode sparse).",
     },
     {
