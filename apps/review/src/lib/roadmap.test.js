@@ -1737,5 +1737,9 @@ describe('roadmap stats', () => {
     expect(zixue.editions[0]).toMatchObject({ edition: '明萬曆刊本', href: 'https://www.digital.archives.go.jp/file/1070354', pageCount: 383 })
     const yuansheng = dicts.find(w => w.title === '元聲韻學大成')
     expect(yuansheng.editions[0]).toMatchObject({ edition: '明萬曆刊本', href: 'https://www.digital.archives.go.jp/file/1071829', pageCount: 416 })
+    const histories = STAGES.find(s => s.key === 'histories').works
+    const zizhi = histories.find(w => w.title === '資治通鑑殘稿')
+    expect(zizhi).toBeTruthy()
+    expect(zizhi.editions[0]).toMatchObject({ edition: '北宋司馬光手稿本', holder: '中國國家圖書館', credit: 'Syzygy', status: 'planned' })
   })
 })
