@@ -14,6 +14,7 @@ from glyph_atlas import drawn_forms, form_clusters, forms, refs, representation
 ROOT = Path(__file__).resolve().parents[1]
 RU, FANG, HOOK = "\U000f0000", "\U000f0001", "\U000f0002"
 TOKI_TRAD, TOKI_SIMP = "\U000f0003", "\U000f0004"
+HOU_FORMS = ("\U000f0005", "\U000f0006", "\U000f0007", "\U000f0008")
 
 
 def _build():
@@ -28,6 +29,7 @@ def test_the_table_names_each_form_its_grapheme_and_its_drawing():
     assert (table.namespace, table.version) == ("glyph-atlas", "1")
     assert [form.code_point for form in drawn_forms.written_for("事")] == ["U+F0000", "U+F0001", "U+F0002"]
     assert [form.code_point for form in drawn_forms.written_for("時")] == ["U+F0003", "U+F0004"]
+    assert [form.code_point for form in drawn_forms.written_for("候")] == ["U+F0005", "U+F0006", "U+F0007", "U+F0008"]
     assert drawn_forms.written_for("也") == []
     assert drawn_forms.drawn(RU).written_for == "事" and drawn_forms.drawn(TOKI_TRAD).written_for == "時" and drawn_forms.drawn("\U000f0100") is None
     for form in table.forms.values():
@@ -56,6 +58,9 @@ def test_a_drawn_form_is_a_character_of_the_family_it_writes():
     toki_members = [member["code_point"] for member in refs.grapheme_info("U+6642")["members"]]
     assert "U+F0003" in toki_members and "U+F0004" in toki_members
     assert refs.grapheme_info("U+F0003")["code_point"] == "U+6642" and refs.grapheme_info("U+F0004")["code_point"] == "U+6642"
+    hou_members = [member["code_point"] for member in refs.grapheme_info("U+5019")["members"]]
+    for cp in ("U+F0005", "U+F0006", "U+F0007", "U+F0008"):
+        assert cp in hou_members and refs.grapheme_info(cp)["code_point"] == "U+5019"
     # No other family holds one.
     assert all(ord(member["char"]) < 0xF0000 for member in refs.grapheme_info("U+4E5F")["members"])
 
