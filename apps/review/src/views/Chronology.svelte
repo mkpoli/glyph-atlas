@@ -13,7 +13,7 @@
   import { t, localize, formatNumber, formatYear } from '../lib/i18n.svelte.js'
   import { chronology, chronologyAddress, chronologyName, PRODUCTIONS } from '../lib/chronology.js'
   import { galleryAddress } from '../lib/addresses.js'
-  import { STYLE_GROUPS } from '../lib/style.js'
+  import { FINE_STYLES, parseStyleParam, toggleStyleParam } from '../lib/style.js'
   import { dateLabel, eventLabel, sourceName, HUTIME_FORM } from '../lib/dating.js'
 
   let { card, options, first, inspect } = $props()
@@ -58,6 +58,7 @@
   const queue = $derived([...buckets.flatMap(b => b.items), ...axis.undated.items])
   const scripts = $derived([...new Set((card.characters ?? []).map(c => c.script).filter(Boolean))])
   const chars = $derived(chosen.scope === 'grapheme' && chosen.script ? (card.characters ?? []).filter(c => c.script === chosen.script).map(c => c.char) : [])
+  const chosenStyles = $derived(new Set(parseStyleParam(chosen.style)))
 
   async function set(change) {
     chosen = { ...chosen, ...change }
@@ -134,7 +135,11 @@
       </div>
     {/if}
     {#if chosen.scope === 'grapheme' && scripts.length > 1}{@render chips(t('chronology.filter.script'), scripts, chosen.script, script => t(`script.${script === 'han' ? 'kanji' : script}`), 'script')}{/if}
-    {@render chips(t('chronology.filter.style'), STYLE_GROUPS, chosen.style, group => group === 'unassessed' ? t('style.kind.unassessed') : t(`styleFilter.${group}`), 'style')}
+    <div class="choice" role="group" aria-label={t('chronology.filter.style')}>
+      <span class="choice-label">{t('chronology.filter.style')}</span>
+      <button class:active={!chosenStyles.size} aria-pressed={!chosenStyles.size} onclick={() => set({ style: '' })}>{t('chronology.all')}</button>
+      {#each FINE_STYLES as style (style)}<button class:active={chosenStyles.has(style)} aria-pressed={chosenStyles.has(style)} onclick={() => set({ style: toggleStyleParam(chosen.style, style) })}>{t(`style.kind.${style}`)}</button>{/each}
+    </div>
     {@render chips(t('chronology.filter.production'), PRODUCTIONS, chosen.production, kind => t(`production.kind.${kind}`), 'production')}
   </div>
 

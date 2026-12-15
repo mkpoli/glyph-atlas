@@ -4,7 +4,7 @@ publisher: mkpoli, ids-input
 kind: reference-table
 url: https://ids.mkpo.li/open-data#small-seal
 version: "format ids-input/seal-ids@1, seal-ids.tsv.gz sha256:d7bb6363d051051b03f2e47a322b6c849313a84467c4110f9b2f71b2680f128b"
-licence: "Unicode-3.0 / OFL-1.1 / MIT"
+licence: bespoke-free
 licence_evidence: https://ids.mkpo.li/data/open-seal/manifest.json
 attribution: "mkpoli, ids-input open-seal; Unicode 18.0 Small Seal (SealSources.txt / kSEAL_MCJK); Andrew West (魏安), BabelStone IDS.TXT; Sealie font and han-decompose Small Seal component cuts"
 access:

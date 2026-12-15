@@ -3,6 +3,7 @@
   import { chronologyAddress } from '../lib/chronology.js'
   import ZiLink from './ZiLink.svelte'
   import RareLink from './RareLink.svelte'
+  import IrgLink from './IrgLink.svelte'
   import Cite from './Cite.svelte'
   import { characterEntry } from '$worker/citation.ts'
   import { labelParts } from '$worker/graphemeLabel.ts'
@@ -160,7 +161,7 @@
 
 {#snippet choice(member)}
   {@const title = isSeal(member.char) ? sealTitle(member) : glyphCount(member)}
-  <div class="member-choice">{#if !whole && member.code_point === card.code_point}<span class="member" aria-current="page" {title}>{@render form(member)}</span><ZiLink character={member.char} compact /><RareLink character={member.char} grapheme={grapheme?.char} compact />
+  <div class="member-choice">{#if !whole && member.code_point === card.code_point}<span class="member" aria-current="page" {title}>{@render form(member)}</span><ZiLink character={member.char} compact /><RareLink character={member.char} grapheme={grapheme?.char} compact /><IrgLink candidates={card.irg} compact />
     {:else}<a class="member" href={localize(characterAddress(member.code_point, narrowed))} {title}
       aria-label={crops(member) ? `${t('chips.showCharacter', { char: member.char })} · ${formatNumber(crops(member))}`
         : t('chips.showCharacter', { char: member.char })}>{@render form(member)}</a>{/if}</div>

@@ -5119,8 +5119,7 @@ def test_deepseek_fallback_act_runs_local_free_tools(tmp_path):
     assert act.say == ("魚是 U+9B5A！",)
     assert len(calls) == 2
     tool_names = {t["function"]["name"] for t in calls[0]["tools"]}
-    assert {"characters", "unicode", "search_chat", "site_state"} <= tool_names
-    assert "web_search" not in tool_names
+    assert {"characters", "unicode", "search_chat", "site_state", "web_search"} <= tool_names
     assert any(m.get("role") == "tool" and "U+9B5A" in m.get("content", "") for m in calls[1]["messages"])
 
 
@@ -5214,6 +5213,18 @@ def test_site_state_tool_queries_live_glyphatlas_and_companion_sites(tmp_path, m
             return {"total": 2, "books": [{"id": "lp:2", "title": "類篇 卷二", "page_count": 40, "box_count": 1200, "dating": {}}]}
         if "/layers/search" in url:
             return {"items": [{"code_point": "U+9B5A", "char": "魚", "script": "han", "age": "1.1", "occurrence_count": 2, "url": "/layers/characters/U+9B5A"}]}
+        if "/layers/summary" in url:
+            return {"built_at": "2026-12-04T00:00:00Z", "documents": 35424, "pages": 402271,
+                    "page_counts_are_approximate": True, "characters": 47070,
+                    "corpora": [{"corpus": "kanji", "documents": 100, "pages": 5000, "rows": 2000000}]}
+        if "/atlas/collection/status" in url:
+            return {"phase": "discovering", "total": 12951, "completed": 12839, "pending": 0, "failed": 112, "pages": 264594}
+        if "rare.glyphatlas.org/zh-Hant/__data.json" in url:
+            return {"type": "data", "nodes": [{"type": "data", "data": []}, {"type": "data", "data": [
+                {"counts": 1, "tags": 2, "groups": 3, "creators": 4, "records": 5},
+                {"all": 6, "x:unicode": 7, "f:encoded": 8, "f:variant": 9},
+                [], [], [], 6480, 6480, 5891, 589, 1329,
+            ]}]}
         raise AssertionError(f"unexpected url: {url}")
 
     def fake_probe(name, base):
@@ -5583,6 +5594,8 @@ def test_site_state_rare_public_search_and_glyphatlas_roadmap(tmp_path, monkeypa
     def fake_json(url, **_):
         if "rare.glyphatlas.org/api/records" in url:
             return [{"id": 5253, "ids": "⿰惠羽", "layout": None}]
+        if "rare.glyphatlas.org/zh-Hant/__data.json" in url:
+            return {"type": "data", "nodes": []}
         if "/atlas/collection/status" in url:
             return {"phase": "discovering", "total": 12951, "completed": 12839, "pending": 0, "pages": 264594,
                     "updated_at": "2026-12-05T00:00:00Z", "additions": [{"title": "類篇", "box_count": 57910}]}
@@ -5792,8 +5805,7 @@ def test_deepseek_fallback_offers_all_free_tools_enables_thinking_and_skips_imag
     assert result.say == ("現在看不了圖喔～",)
     req = calls[0]
     tool_names = {t["function"]["name"] for t in req["tools"]}
-    assert {"github_search", "github_read", "github_item", "submit_roadmap_iiif", "read_page", "rare_search"} <= tool_names
-    assert "web_search" not in tool_names
+    assert {"github_search", "github_read", "github_item", "submit_roadmap_iiif", "read_page", "rare_search", "web_search"} <= tool_names
     assert req["thinking"] == {"type": "enabled"}
     assert req["max_tokens"] == 4096
     assert "temperature" not in req
@@ -8533,6 +8545,76 @@ def test_edition_needs_evidence_for_this_source_and_turn(tmp_path, monkeypatch):
     assert lookup.run("submit_roadmap_iiif", args)["ok"]
 
 
+@pytest.mark.parametrize(("pid", "edition"), [
+    ("2538644", "元和3年刊"),
+    ("2532290", "室町末期写本, 龜田文庫"),
+    ("2533068", "榊原家藏写本"),
+    ("2533037", "春林本"),
+    ("13706497", "天文10年写本影写"),
+])
+def test_edition_accepts_ndl_catalog_evidence_for_manifest(tmp_path, monkeypatch, pid, edition):
+    writes = []
+
+    def post(endpoint, path, token, payload):
+        if path.endswith("/preview"):
+            return 200, {"title": "下學集", "duplicate": None}
+        writes.append(payload)
+        return 201, {"item": payload}
+
+    monkeypatch.setattr(fish_bot, "_roadmap_post", post)
+    # Synthetic catalog text exercises source association, not historical attribution.
+    web = FakeWeb()
+    web.fetch = lambda url: {"title": "下學集", "content": edition, "rendered": True}
+    lookup = fish_bot.Lookup(web, None, fish_bot.Store(tmp_path / "test.db"), owner="example",
+                             roadmap_endpoint="https://example.org", roadmap_token="fake")
+    lookup.allow_roadmap_submit = True
+    catalog = f"https://dl.ndl.go.jp/pid/{pid}/1?viewMode=1#details"
+    manifest = f"https://dl.ndl.go.jp/api/iiif/{pid}/manifest.json"
+    args = {"url": manifest, "edition": edition}
+
+    for unrelated in [
+        f"https://dl.ndl.go.jp/pid/{pid}0",
+        f"https://dl.ndl.go.jp.example.org/pid/{pid}",
+        f"https://example.org/pid/{pid}",
+        f"https://dl.ndl.go.jp/pid/{pid}/unrelated",
+        f"https://dl.ndl.go.jp:8443/pid/{pid}",
+        f"https://user@dl.ndl.go.jp/pid/{pid}",
+    ]:
+        lookup.run("read_page", {"url": unrelated})
+    rejected = lookup.run("submit_roadmap_iiif", args)
+    assert "error" in rejected
+    assert not writes
+
+    lookup.run("read_page", {"url": catalog})
+    assert lookup.run("submit_roadmap_iiif", args)["ok"]
+    assert writes[-1]["edition"] == edition
+    assert writes[-1]["url"] == manifest
+
+    lookup.begin_roadmap_turn("Please add this book")
+    rejected = lookup.run("submit_roadmap_iiif", args)
+    assert "edition" in rejected["error"]
+    assert edition in rejected["error"]
+    assert manifest in rejected["error"]
+    assert "read_page" in rejected["error"]
+    assert len(writes) == 1
+
+    lookup.begin_roadmap_turn(f"{edition} {catalog}")
+    assert lookup.run("submit_roadmap_iiif", args)["ok"]
+    lookup.begin_roadmap_turn("Please add this book", f"{edition} {catalog}")
+    assert lookup.run("submit_roadmap_iiif", args)["ok"]
+
+    lookup.begin_roadmap_turn("Please add this book")
+    lookup.run("read_page", {"url": manifest})
+    assert lookup.run("submit_roadmap_iiif", {**args, "url": catalog})["ok"]
+
+    for text in (f"序署{edition}", f"不是{edition}"):
+        lookup.begin_roadmap_turn("Please add this book")
+        web.fetch = lambda url, text=text: {"title": "下學集", "content": text, "rendered": True}
+        lookup.run("read_page", {"url": catalog})
+        assert "error" in lookup.run("submit_roadmap_iiif", args)
+    assert len(writes) == 4
+
+
 def test_submit_roadmap_iiif_forwards_title_and_edition_for_existing_work(tmp_path, monkeypatch):
     calls: list[tuple[str, dict]] = []
 
@@ -9004,3 +9086,641 @@ def test_looks_garbled_pdf_text_and_read_pdf_tool_guidance(tmp_path):
     read_pdf_spec = next(s for s in lookup.specs() if s["name"] == "read_pdf")
     assert "non-headword" in read_pdf_spec["description"]
     assert "render_page" in read_pdf_spec["description"]
+
+
+def test_site_state_full_project_stats_across_glyphatlas_rare_library_and_companions(tmp_path, monkeypatch):
+    rare_data = {
+        "type": "data",
+        "nodes": [
+            {"type": "data", "data": []},
+            {
+                "type": "data",
+                "data": [
+                    {"counts": 1, "tags": 2, "groups": 3, "creators": 4, "records": 5},
+                    {
+                        "all": 6,
+                        "x:unicode": 7,
+                        "f:encoded": 8,
+                        "f:variant": 9,
+                        "f:homograph": 10,
+                        "f:unifiable": 11,
+                        "r:glyphwiki": 12,
+                        "r:zitools": 13,
+                        "n:image": 14,
+                        "n:source": 15,
+                        "y:1930": 16,
+                    },
+                    [17],
+                    [18],
+                    [19],
+                    6480,
+                    6480,
+                    5891,
+                    589,
+                    1329,
+                    51,
+                    60,
+                    1011,
+                    629,
+                    2403,
+                    5977,
+                    824,
+                    {"name": 20, "label": 21, "n": 22},
+                    {"id": 23},
+                    {"name": 24},
+                    "chemistry",
+                    "化學",
+                    499,
+                    9,
+                    "陸貫一",
+                ],
+            },
+        ],
+    }
+
+    def fake_json(url, *, timeout=fish_bot.LOOKUP_TIMEOUT):
+        if url.endswith("/health"):
+            return {"ok": True, "published_at": "2026-12-11T11:00:51+00:00"}
+        if "/atlas/groups/stats" in url:
+            return {"groups": [
+                {"group": "all", "total": 3948067, "reviewed": 28916, "checked": 26046,
+                 "need_fixing": 2870, "pending": 3901116, "withheld": 38891,
+                 "styles": {"formal": 2000000, "cursive": 1600253}},
+                {"group": "kanji", "total": 2760000, "reviewed": 20000, "pending": 2740000},
+            ]}
+        if "/atlas/books" in url:
+            return {"total": 2665, "books": []}
+        if "/layers/summary" in url:
+            return {"built_at": "2026-11-23T10:23:11Z", "documents": 35424, "pages": 402271,
+                    "page_counts_are_approximate": True, "characters": 47070,
+                    "corpora": [{"corpus": "kanji-a", "documents": 1000, "pages": 50000, "rows": 1500000},
+                                {"corpus": "kana-b", "documents": 500, "pages": 12000, "rows": 870000}]}
+        if "/atlas/collection/status" in url:
+            return {"phase": "discovering", "total": 12951, "completed": 12839, "pending": 0, "failed": 112, "pages": 264594}
+        if "/api/roadmap/submissions" in url:
+            return {"items": [{"title": "x"}]}
+        if "/api/ranking" in url:
+            return {"items": [{"place": 1, "name": "Alice", "total": 8683}]}
+        if "rare.glyphatlas.org/zh-Hant/__data.json" in url:
+            return rare_data
+        raise AssertionError(f"unexpected url: {url}")
+
+    class FakeLibrary:
+        def __init__(self):
+            self.calls = 0
+
+        def tools(self):
+            return []
+
+        def stats(self):
+            self.calls += 1
+            return {
+                "site": "library",
+                "name": "文獻學書庫 (Philology Library)",
+                "ok": True,
+                "private": True,
+                "total_items": 8243,
+                "total_capped": False,
+                "inbox_total": 18,
+                "wanted_total": 31,
+                "category_count": 64,
+                "by_facet": {"material": [{"id": "mat-paper", "name": "論文", "count": 5482}]},
+            }
+
+    monkeypatch.setattr(fish_bot, "_site_json", fake_json)
+    monkeypatch.setattr(fish_bot, "_site_probe", lambda name, base: {"site": name, "url": base, "status": 200, "ok": True})
+    monkeypatch.setattr(fish_bot, "_site_get", lambda url, **_: (200, {}, b""))
+
+    lib = FakeLibrary()
+    lookup = fish_bot.Lookup(FakeWeb(), FakeGitHub(), fish_bot.Store(tmp_path / "stats.sqlite3"),
+                             owner="mkpoli", library=lib)
+
+    ga = lookup.run("site_state", {"site": "glyphatlas", "kind": "status"})
+    assert ga["books_total"] == 2665
+    assert ga["layers"]["documents"] == 35424
+    assert ga["layers"]["pages"] == 402271
+    assert ga["layers"]["distinct_characters"] == 47070
+    assert ga["layers"]["corpora_count"] == 2
+    assert ga["layers"]["total_rows"] == 2370000
+    assert ga["groups"][0]["total"] == 3948067
+    assert ga["groups"][0]["styles"]["cursive"] == 1600253
+    assert "NOT pages" in ga["units_note"]
+    assert ga["collection"]["completed"] == 12839
+
+    rare = lookup.run("site_state", {"site": "rare"})
+    assert rare["stats"]["total_records"] == 6480
+    assert rare["stats"]["unencoded_records"] == 5891
+    assert rare["stats"]["encoded_records"] == 589
+    assert rare["stats"]["variants"] == 1329
+    assert rare["stats"]["registries"]["glyphwiki"] == 1011
+    assert rare["stats"]["top_tags"][0]["label"] == "化學"
+    assert rare["stats"]["decades"]["1930s"] == 824
+
+    lib_res = lookup.run("site_state", {"site": "library"})
+    assert lib_res["total_items"] == 8243
+    assert lib_res["wanted_total"] == 31
+    assert "url" not in lib_res
+
+    ids_res = lookup.run("site_state", {"site": "ids"})
+    assert ids_res["cjk_ideographs_indexed"] == 103828
+    assert ids_res["idcs_supported"] == 17
+
+    all_res = lookup.run("site_state", {"site": "all"})
+    by_site = {s["site"]: s for s in all_res["sites"]}
+    assert set(by_site) == {"glyphatlas", "rare", "library", "ids", "han", "tangut", "khitan", "jurchen"}
+    assert by_site["glyphatlas"]["books_total"] == 2665
+    assert by_site["glyphatlas"]["total_crops"] == 3948067
+    assert by_site["rare"]["stats"]["total_records"] == 6480
+    assert by_site["library"]["total_items"] == 8243
+    assert "url" not in by_site["library"]
+
+
+def test_philology_library_stats_decodes_svelte_data_and_hides_private_url(monkeypatch):
+    lib = fish_bot.PhilologyLibrary("https://private-lib.example/mcp", "cid-1", "csec-1")
+    lib_payload = {
+        "type": "data",
+        "nodes": [
+            {"type": "data", "data": []},
+            {
+                "type": "data",
+                "data": [
+                    {"paging": 1, "inboxTotal": 2, "wantedTotal": 3, "categories": 4},
+                    {"total": 5, "capped": 6},
+                    18,
+                    31,
+                    [7, 8],
+                    8243,
+                    False,
+                    {"id": 9, "facet": 10, "name": 11, "name_en": 12, "count": 13},
+                    {"id": 14, "facet": 15, "name": 16, "count": 17},
+                    "mat-paper",
+                    "material",
+                    "論文",
+                    "Article",
+                    5482,
+                    "lang-ja",
+                    "language",
+                    "日本語",
+                    3000,
+                ],
+            },
+        ],
+    }
+    seen_headers = {}
+
+    class FakeResp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self, n=-1):
+            return json.dumps(lib_payload).encode()
+
+    class FakeOpener:
+        def open(self, req, timeout=None):
+            seen_headers.update(dict(req.header_items()))
+            assert req.full_url == "https://private-lib.example/__data.json"
+            return FakeResp()
+
+    monkeypatch.setattr(fish_bot.urllib.request, "build_opener", lambda *a, **kw: FakeOpener())
+    stats = lib.stats()
+    assert stats["total_items"] == 8243
+    assert stats["inbox_total"] == 18
+    assert stats["wanted_total"] == 31
+    assert stats["category_count"] == 2
+    assert stats["by_facet"]["material"][0]["count"] == 5482
+    assert stats["by_facet"]["language"][0]["name"] == "日本語"
+    assert seen_headers.get("Cf-access-client-id") == "cid-1"
+    assert "private-lib.example" not in json.dumps(stats)
+
+
+@pytest.mark.parametrize("phrase", [
+    "肥魚拉五",
+    "肥魚拉5",
+    "肥魚拉史",
+    "肥鱼拉书",
+    "大肥魚拉「共",
+    "魚拉五",
+    "鱼拉史",
+])
+def test_la_glyph_pull_phrases_trigger_direct_call(phrase):
+    assert fish_bot._mentions_me(phrase, {}, USER, "大肥魚", ("肥魚", "肥鱼", "大肥鱼")) is True
+
+
+def test_show_glyph_images_handles_la_shorthand_quotes_digits_and_simplified_fallback(tmp_path, monkeypatch):
+    png_1x1 = (
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+        b"\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\nIDATx\x9cc\x00\x01"
+        b"\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82"
+    )
+    queried: list[str] = []
+
+    def fake_json(url, *, timeout=12.0):
+        queried.append(url)
+        if "code_point=U%2B5171" in url:
+            return {"total": 10, "groups": [{"title": "廣韻", "document": "gy", "items": [
+                {"id": "c-gong", "image": "/img/gong.png", "label": "共", "year": 1008, "page_number": 5, "style": "formal"}
+            ]}]}
+        if "code_point=U%2B0035" in url:
+            return {"total": 0, "groups": []}
+        if "code_point=U%2B4E94" in url:
+            return {"total": 436, "groups": [{"title": "好色一代男", "document": "hs", "items": [
+                {"id": "c-wu", "image": "/img/wu.png", "label": "五", "year": 1682, "page_number": 12, "style": "cursive"}
+            ]}]}
+        if "code_point=U%2B4E66" in url and "scope=character" in url:
+            return {"total": 0, "groups": []}
+        if "code_point=U%2B4E66" in url and "scope=grapheme" in url:
+            return {"total": 361, "groups": [{"title": "類篇", "document": "lp", "items": [
+                {"id": "c-shu", "image": "/img/shu.png", "label": "書", "year": 1100, "page_number": 3, "style": "formal"}
+            ]}]}
+        raise AssertionError(f"unexpected url: {url}")
+
+    monkeypatch.setattr(fish_bot, "_site_json", fake_json)
+    monkeypatch.setattr(fish_bot, "_site_get", lambda url, **_: (200, {"content-type": "image/png"}, png_1x1))
+
+    lookup = fish_bot.Lookup(FakeWeb(), FakeGitHub(), fish_bot.Store(tmp_path / "la.sqlite3"), owner="mkpoli")
+    lookup.allow_screenshot = True
+
+    spec = next(s for s in lookup.specs() if s["name"] == "show_glyph_images")
+    assert "拉<字>" in spec["description"]
+    assert "肥鱼拉书" in fish_bot.PERSONA_PROMPT
+
+    res_quote = lookup.run("show_glyph_images", {"char": "「共"})
+    assert res_quote["ok"] is True and res_quote["char"] == "共" and res_quote["code_point"] == "U+5171"
+    lookup.pending_images.clear()
+
+    res_digit = lookup.run("show_glyph_images", {"char": "5"})
+    assert res_digit["ok"] is True and res_digit["char"] == "五" and res_digit["code_point"] == "U+4E94"
+    lookup.pending_images.clear()
+
+    res_simp = lookup.run("show_glyph_images", {"char": "书"})
+    assert res_simp["ok"] is True and res_simp["total_available"] == 361
+    assert any("code_point=U%2B4E66" in u and "scope=grapheme" in u for u in queried)
+
+
+def test_deepseek_allows_web_search_and_free_search_covers_multilingual_and_archive(monkeypatch):
+    assert "web_search" in fish_bot.DEEPSEEK_FREE_TOOLS
+    seen_hosts: list[tuple[str, str]] = []
+    archive_queries: list[str] = []
+
+    def fake_mw(host, query, limit, *, timeout=10.0):
+        seen_hosts.append((host, query))
+        return [{"title": f"{host}:{query}", "url": f"https://{host}/wiki/{query}", "summary": "hit"}]
+
+    def fake_archive(query, limit=2, *, timeout=8.0):
+        archive_queries.append(query)
+        return [{"title": f"IA:{query}", "url": f"https://archive.org/details/{query}", "summary": "1826"}]
+
+    monkeypatch.setattr(fish_bot, "_mediawiki_search", fake_mw)
+    monkeypatch.setattr(fish_bot, "_archive_org_search", fake_archive)
+
+    zh_res = fish_bot._free_web_search("字學七種", count=10)
+    zh_hosts = [h for h, _ in seen_hosts]
+    assert {"zh.wikipedia.org", "zh.wikisource.org", "zh.wiktionary.org", "commons.wikimedia.org", "ja.wikipedia.org", "en.wikipedia.org"} <= set(zh_hosts)
+    assert any(r["url"].startswith("https://archive.org/details/") for r in zh_res)
+
+    seen_hosts.clear()
+    fish_bot._free_web_search("훈민정음", count=8)
+    assert seen_hosts[0][0] == "ko.wikipedia.org"
+
+    seen_hosts.clear()
+    fish_bot._free_web_search("Chữ Nôm", count=8)
+    assert seen_hosts[0][0] == "vi.wikipedia.org"
+
+    seen_hosts.clear()
+    fish_bot._free_web_search("site:zh.wikisource.org 說文解字", count=5)
+    assert seen_hosts == [("zh.wikisource.org", "說文解字")]
+
+
+def test_deepseek_nudges_empty_say_after_tool_calls_and_turn_recovers_after_working_ack(tmp_path):
+    calls = []
+
+    class EmptyAfterToolDeepSeek(fish_bot.DeepSeek):
+        def _post(self, body, *, timeout=None, kind="chat"):
+            calls.append(body)
+            if len(calls) == 1:
+                return {"choices": [{"message": {
+                    "role": "assistant", "content": "",
+                    "tool_calls": [{"id": "tc1", "type": "function",
+                                    "function": {"name": "characters", "arguments": '{"text": "买"}'}}],
+                }}]}
+            if len(calls) == 2:
+                return {"choices": [{"message": {
+                    "role": "assistant",
+                    "content": '{"say": "", "react": null, "sticker": null, "issue": false}',
+                }}]}
+            return {"choices": [{"message": {
+                "role": "assistant",
+                "content": '{"say": "查到了，已正常录入～", "react": null, "sticker": null, "issue": false}',
+            }}]}
+
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "chat.sqlite3"), owner="mkpoli")
+    ds = EmptyAfterToolDeepSeek("key")
+    act = ds.act("中文", "", [message_row("大肥鱼，检查前几天的⿱买⿰买买有没有正常录入")], {},
+                 task="called", trigger=0, bot_user_id=USER, lookup=lookup)
+    assert act.say == ("查到了，已正常录入～",)
+    assert len(calls) == 3
+
+    # Also verify Bot.turn posts a retry fallback if a working ack was sent and act.say is still empty.
+    bot, matrix, store = make_bot(tmp_path / "bot")
+    store.add_event("$q_empty", ROOM, "@qq_user:example", fish_bot.now_ms(), "大肥鱼，检查一下", "m.text", backfilled=False)
+    events = store.context(ROOM, fish_bot.now_ms() + 60_000, 10)
+    bot.lookup = fish_bot.Lookup(FakeWeb(), None, store, owner="mkpoli")
+
+    def fake_act(room_name, room_topic, evs, names, *, lookup=None, **kwargs):
+        assert lookup is not None and lookup.on_slow is not None
+        # Trigger working ack immediately by shrinking delay
+        lookup.on_slow("rare_search_records")
+        return fish_bot.Act(say=(), react="", react_to=None, sticker="", issue=False, feedback=False, pr=False, recap=False, remember=False, interest=0)
+
+    old_delay = fish_bot.WORKING_ACK_DELAY
+    fish_bot.WORKING_ACK_DELAY = 0.0
+    try:
+        bot.gemini.act = fake_act
+        # Give timer 50ms to fire
+        orig_fake = fake_act
+
+        def slow_fake(*a, **kw):
+            res = orig_fake(*a, **kw)
+            fish_bot.time.sleep(0.05)
+            return res
+
+        bot.gemini.act = slow_fake
+        res = bot.turn(ROOM, "$q_empty", task="called")
+    finally:
+        fish_bot.WORKING_ACK_DELAY = old_delay
+
+    assert res.say and any("卡住" in s or "稍" in s or "缓" in s for s in res.say)
+    assert any("卡住" in m[1].get("body", "") or "缓" in m[1].get("body", "") for m in matrix.sent)
+
+
+def test_queue_bookget_tool_creates_labelled_issue_and_blocks_invalid_hosts(tmp_path):
+    captured = []
+    gh = fish_bot.GitHub("fake-token", "mkpoli/glyph-atlas")
+    def fake_call(method, path, payload=None):
+        captured.append((method, path, payload))
+        return {"number": 42, "title": payload["title"], "html_url": "https://github.com/mkpoli/glyph-atlas/issues/42"}
+    gh._call = fake_call
+
+    lookup = fish_bot.Lookup(FakeWeb(), gh, fish_bot.Store(tmp_path / "bg.sqlite3"), owner="mkpoli")
+    lookup.allow_roadmap_submit = True
+    assert "queue_bookget" in fish_bot.DEEPSEEK_FREE_TOOLS
+    assert any(s["name"] == "queue_bookget" for s in lookup.specs())
+
+    res = lookup.run("queue_bookget", {
+        "url": "https://guji.nlc.cn/resource/resourceDetail?id=1012130&type=ziyuan&token=SECRET123",
+        "title": "字學大全",
+        "credit_name": "玄晖allen",
+        "note": "嘉靖陝西刊本",
+    })
+    assert res["ok"] is True
+    assert res["issue"] == 42
+    assert captured[-1][2]["title"] == "bookget: 字學大全"
+    assert captured[-1][2]["labels"] == ["bookget"]
+    assert "SECRET123" not in captured[-1][2]["body"]
+    assert "id=1012130" in captured[-1][2]["body"]
+
+    for bad_url in (
+        "https://file.mkpo.li/abc",
+        "https://user:pass@guji.nlc.cn/resource/resourceDetail?id=1",
+        "http://172.16.0.5/book",
+        "http://[fe80::1]/book",
+    ):
+        bad = lookup.run("queue_bookget", {"url": bad_url, "title": "bad"})
+        assert "error" in bad, bad_url
+
+
+
+def test_library_write_tools_allowlist_and_direct_call_guard(tmp_path):
+    lib = fish_bot.PhilologyLibrary("https://library.example.test/mcp")
+    calls = []
+
+    def fake_send(method, params=None):
+        calls.append((method, params))
+        if method == "initialize":
+            return {"instructions": "Private philology library."}
+        if method == "tools/list":
+            return {"tools": [
+                {"name": "search_library", "description": "Search", "annotations": {"readOnlyHint": True}, "inputSchema": {"type": "object", "properties": {}}},
+                {"name": "list_wanted", "description": "Wanted", "annotations": {"readOnlyHint": True}, "inputSchema": {"type": "object", "properties": {}}},
+                {"name": "create_record", "description": "Create", "annotations": {"readOnlyHint": False}, "inputSchema": {"type": "object", "properties": {"title": {"type": "string"}}, "required": ["title"]}},
+                {"name": "delete_everything", "description": "Danger", "annotations": {"readOnlyHint": False}, "inputSchema": {"type": "object", "properties": {}}},
+            ]}
+        if method == "tools/call":
+            return {"content": [{"type": "text", "text": '{"id": "item-123", "title": "test"}'}]}
+        return {}
+
+    lib._send = fake_send
+    names = [t["name"] for t in lib.tools()]
+    assert names == ["search_library", "list_wanted", "create_record"]
+    assert not lib.writes("list_wanted")
+    assert lib.writes("create_record")
+
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "lib.sqlite3"), owner="mkpoli", library=lib)
+    # Non-direct turn: read-only tools offered, write tools hidden and blocked
+    lookup.allow_roadmap_submit = False
+    spec_names = {s["name"] for s in lookup.specs()}
+    assert "lib_list_wanted" in spec_names
+    assert "lib_create_record" not in spec_names
+    blocked = lookup.run("lib_create_record", {"title": "test"})
+    assert "error" in blocked
+
+    # Direct call turn: write tools offered and allowed
+    lookup.allow_roadmap_submit = True
+    spec_names = {s["name"] for s in lookup.specs()}
+    assert "lib_create_record" in spec_names
+    ok = lookup.run("lib_create_record", {"title": "test"})
+    assert ok["result"]["id"] == "item-123"
+
+
+def test_nlc_read_page_auto_falls_back_to_commons_and_edition_matches_same_nlc_id(tmp_path, monkeypatch):
+    nlc_url = "http://read.nlc.cn/allSearch/searchDetail?searchType=all&showType=1&indexName=data_892&fid=411999010864"
+    commons_url = "https://commons.wikimedia.org/wiki/File:NLC892-411999010864-33654_%E9%87%8B%E5%90%8D.pdf"
+    assert fish_bot._extract_nlc_id(nlc_url) == "411999010864"
+    assert fish_bot._extract_nlc_id(commons_url) == "411999010864"
+    assert fish_bot._extract_nlc_id("https://guji.nlc.cn/resource/resourceDetail?id=1012130&type=ziyuan") == "1012130"
+
+    monkeypatch.setattr(fish_bot, "_fetch_page_text", lambda _u: (_ for _ in ()).throw(fish_bot.ModelError("timed out")))
+    monkeypatch.setattr(fish_bot, "_fetch_rendered_page", lambda _u: (_ for _ in ()).throw(fish_bot.ModelError("timed out")))
+    seen_q = []
+    monkeypatch.setattr(fish_bot, "_free_web_search", lambda q, count=10: (seen_q.append(q), [{"title": "File:NLC892-411999010864-33654 釋名.pdf", "url": commons_url}])[1])
+
+    class BreakerOpenWeb(FakeWeb):
+        def breaker_open(self):
+            return True
+
+    lookup = fish_bot.Lookup(BreakerOpenWeb(), None, fish_bot.Store(tmp_path / "nlc.sqlite3"), owner="mkpoli")
+    res = lookup.run("read_page", {"url": nlc_url})
+    assert res["nlc_id"] == "411999010864"
+    assert res["commons_mirrors"][0]["url"] == commons_url
+    assert seen_q == ["site:commons.wikimedia.org 411999010864"]
+
+    lookup.begin_roadmap_turn(
+        f"鱼，roadmap上的《释名》\n明嘉靖間翻宋臨安府陳道人書籍鋪刻本（善04994）\n链接是这个\n{nlc_url}"
+    )
+    assert lookup._edition_supported(
+        commons_url, [], "明嘉靖間翻宋臨安府陳道人書籍鋪刻本（善04994）",
+        {"title": "釋名", "edition": "刻本 明嘉靖[1522-1566]"},
+    ) is True
+
+
+def test_deepseek_search_fallback_and_no_false_positive_hang_fallback(tmp_path, monkeypatch):
+    # 1. DeepSeek.search parses POST /v1/tools/search and Lookup uses it when Gemini breaker is open.
+    seen_req = []
+
+    class FakeResp:
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def read(self):
+            return json.dumps({"results": [
+                {"title": "韓國國立中央圖書館 康熙字典", "url": "https://www.nl.go.kr/CNTS-001", "summary": "文久三年考槃莊藏梓"}
+            ]}).encode()
+
+    def fake_urlopen(req, timeout=None):
+        seen_req.append((req.full_url, json.loads(req.data.decode()), timeout))
+        return FakeResp()
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", fake_urlopen)
+    ds = fish_bot.DeepSeek("ds-key")
+
+    class BreakerOpenWeb(FakeWeb):
+        def breaker_open(self):
+            return True
+
+    lookup = fish_bot.Lookup(BreakerOpenWeb(), None, fish_bot.Store(tmp_path / "ds.sqlite3"), owner="mkpoli", deepseek=ds)
+    res = lookup.run("web_search", {"query": "康熙字典 考槃莊 韓國國立中央圖書館"})
+    assert res["source"] == "deepseek-search"
+    assert res["results"][0]["url"] == "https://www.nl.go.kr/CNTS-001"
+    assert seen_req[0][0] == fish_bot.DEEPSEEK_SEARCH_URL
+
+    # 2. Quiet follow turn must NOT post "卡住了一下" fallback when no working ack was sent!
+    bot, matrix, store = make_bot(tmp_path / "quiet_follow")
+    store.add_event("$quiet_follow", ROOM, "@qq_user:example", fish_bot.now_ms(), "挺好", "m.text", backfilled=False)
+    bot.lookup = fish_bot.Lookup(FakeWeb(), None, store, owner="mkpoli")
+    bot.gemini.act = lambda *a, **kw: fish_bot.Act(
+        say=(), react="", react_to=None, sticker="", issue=False, feedback=False, pr=False, recap=False, remember=False, interest=0
+    )
+    res_follow = bot.turn(ROOM, "$quiet_follow", task="follow")
+    assert res_follow.say == ()
+    assert not matrix.sent
+
+def test_normalize_aliases_replaces_old_aliases_with_canonical_in_memory(tmp_path):
+    store = fish_bot.Store(tmp_path / "aliases.sqlite3")
+    store.set_identity("Syzygy", github="syzygyyuan", aliases=("クリス", "克里斯", "苑師"))
+    text = "クリス 指出該本缺頁，克里斯 與 syzygyyuan 也補充了意見。"
+    normalized = store.normalize_aliases(text)
+    assert "クリス" not in normalized
+    assert "克里斯" not in normalized
+    assert normalized.startswith("Syzygy 指出")
+    assert "Syzygy 與" in normalized
+
+
+def test_roadmap_source_url_normalizes_idp_kokusho_tsukuba_and_multi_message_edition(tmp_path):
+    idp_page = "https://idp.bl.uk/collection/7F4760132FFA4017ABBD62A5572DBDAF/"
+    idp_manifest = "https://data.idp.bl.uk/iiif/3/manifest/7F4760132FFA4017ABBD62A5572DBDAF"
+    assert fish_bot.Lookup._roadmap_source_url(idp_page) == fish_bot.Lookup._roadmap_source_url(idp_manifest)
+    assert (
+        fish_bot.Lookup._roadmap_source_url("https://kokusho.nijl.ac.jp/biblio/300082458")
+        == fish_bot.Lookup._roadmap_source_url("https://kokusho.nijl.ac.jp/biblio/300082458/manifest")
+    )
+    assert (
+        fish_bot.Lookup._roadmap_source_url("https://dc.tulips.tsukuba.ac.jp/s/pub_ja/document/rb_10076700088")
+        == fish_bot.Lookup._roadmap_source_url("https://dc.tulips.tsukuba.ac.jp/iiif/3/rb_10076700088/manifest")
+    )
+
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "idp.sqlite3"), owner="mkpoli")
+    # Multi-message caller_text combining message 1 (edition + landing page) and message 2 (IIIF manifest)
+    caller_text = (
+        f"鱼，roadmap里的「切韵」，里头的S.2071（切三），给你补上链接\n{idp_page}\n有iiif\n"
+        f"{idp_manifest}\n"
+        "鱼，这个是manifest"
+    )
+    lookup.begin_roadmap_turn(caller_text)
+    assert lookup._edition_supported(
+        idp_manifest, [], "S.2071（切三）",
+        {"title": "Stein Dunhuang manuscript", "edition": "Or.8210/S.2071"},
+    ) is True
+
+
+def test_idp_landing_403_falls_back_to_iiif_manifest_and_follow_keeps_recent_image(tmp_path, monkeypatch):
+    idp_page = "https://idp.bl.uk/collection/7F4760132FFA4017ABBD62A5572DBDAF/"
+    idp_manifest = "https://data.idp.bl.uk/iiif/3/manifest/7F4760132FFA4017ABBD62A5572DBDAF"
+
+    def fake_fetch(u):
+        if u == idp_page:
+            raise fish_bot.ModelError(f"{u} answered 403")
+        assert u == idp_manifest
+        return {"url": u, "title": "Stein Dunhuang manuscript", "content": "Pressmark: Or.8210/S.2071"}
+
+    monkeypatch.setattr(fish_bot, "_fetch_page_text", fake_fetch)
+    monkeypatch.setattr(fish_bot, "_fetch_rendered_page", lambda _u: (_ for _ in ()).throw(fish_bot.ModelError("403")))
+
+    class BreakerOpenWeb(FakeWeb):
+        def breaker_open(self):
+            return True
+
+    lookup = fish_bot.Lookup(BreakerOpenWeb(), None, fish_bot.Store(tmp_path / "idp403.sqlite3"), owner="mkpoli")
+    res = lookup.run("read_page", {"url": idp_page})
+    assert res["manifest_url"] == idp_manifest
+    assert "Or.8210/S.2071" in res["text"]
+
+    # On a follow turn after the bot replied, the user's recent image must still be visible.
+    bot, matrix, store = make_bot(tmp_path / "follow_img")
+    t0 = fish_bot.now_ms()
+    store.add_event("$u_img", ROOM, "@qq_user:example", t0, "[image] page.png", "m.image", backfilled=False, media="mxc://example/img1")
+    store.add_event("$bot_ans", ROOM, USER, t0 + 1000, "我看了这页图", "m.text", backfilled=False)
+    store.add_event("$u_follow", ROOM, "@qq_user:example", t0 + 2000, "为啥没有下引号？", "m.text", backfilled=False)
+    seen_stop = []
+    orig_pictures = bot.pictures
+
+    def spy_pictures(events, limit, *, lines=fish_bot.IMAGE_LINES, stop_at_bot=False, **kw):
+        seen_stop.append(stop_at_bot)
+        return []
+
+    bot.pictures = spy_pictures
+    bot.gemini.act = lambda *a, **kw: fish_bot.Act(
+        say=("看到了",), react="", react_to=None, sticker="", issue=False, feedback=False, pr=False, recap=False, remember=False, interest=0
+    )
+    bot.turn(ROOM, "$u_follow", task="follow")
+    assert seen_stop == [False]
+
+
+def test_read_page_fetches_guji_nlc_json_api_directly(tmp_path, monkeypatch):
+    guji_url = "https://guji.nlc.cn/resource/resourceDetail?id=1401372&type=ziyuan"
+    sample_api = {
+        "msg": "成功",
+        "code": 200,
+        "data": {
+            "id": 1401372,
+            "edition": "刻本",
+            "rareNumber": "經4995",
+            "parallelTitle": [{"title": "書學正韻𨤖：三十六卷", "creators": [{"statementOfResponsiblePerson": "元", "creator": "揚桓", "role": "𠨎集"}]}],
+            "description": [{"editionDescription": "元（1206-1368）刻明（1368-1644）修本", "paragraphFormat": ["半葉八行"], "frameSize": ["22.5×16.8cm"]}],
+            "physicalDescription": [{"binding": "綫裝", "quantity": "16冊", "dimension": ["27.7×19.1cm"]}],
+            "location": [{"collectionUnit": "南京圖書館", "callNumber": ["110144"]}],
+            "provenance": [{"inscriptionWriter": [{"writerStat": "清", "inscriptionWriter": "丁丙", "inscriptionRole": "跋"}]}],
+            "picArray": [{"imageId": 1}, {"imageId": 2}],
+        },
+    }
+
+    class FakeResp:
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def read(self): return json.dumps(sample_api, ensure_ascii=False).encode("utf-8")
+
+    seen_urls = []
+    def fake_urlopen(req, timeout=None):
+        seen_urls.append(req.full_url)
+        return FakeResp()
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", fake_urlopen)
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "guji.sqlite3"), owner="mkpoli")
+    res = lookup.run("read_page", {"url": guji_url})
+    assert seen_urls == ["https://guji.nlc.cn/api/anc/ancMetadataDetail/1401372"]
+    assert res["title"] == "書學正韻𨤖：三十六卷"
+    assert "元（1206-1368）刻明（1368-1644）修本" in res["text"]
+    assert "南京圖書館" in res["text"]
+    assert "經4995" in res["text"]
+    assert "16冊" in res["text"]
