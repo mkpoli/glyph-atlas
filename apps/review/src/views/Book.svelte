@@ -2,17 +2,20 @@
   import { untrack } from 'svelte'
   import CopyValue from '../components/CopyValue.svelte'
   import DateMark from '../components/DateMark.svelte'
+  import Glyph from '../components/Glyph.svelte'
   import ProductionBadge from '../components/ProductionBadge.svelte'
   import SourceCredit from '../components/SourceCredit.svelte'
   import { number } from '../lib/client.js'
-  import { bookRecord, bookExportUrl, bookExportable } from '../lib/pages.js'
+  import { bookRecord, bookCrops, bookExportUrl, bookExportable } from '../lib/pages.js'
   import { downloadBookImagesZip } from '../lib/bookZip.js'
   import { t, localize } from '../lib/i18n.svelte.js'
-  // One book and its pages: the source credit, then a page number per page with its box count, each
-  // opening the page on its photo.
+  import { useInspector } from '../lib/inspector.svelte.js'
+  // One book and its pages (or its crops directly when the book has standalone crops and no pages).
   let { bookId = '', initial = null } = $props()
+  const inspector = useInspector()
   let book = $state(untrack(() => initial?.id === bookId ? initial : null)), error = $state(''), closed = false
-  let generation = 0
+  let crops = $state([]), cropsCursor = $state(null), cropsLoading = $state(false), cropsError = $state('')
+  let generation = 0, cropsGeneration = 0
   let zipState = $state(null), zipError = $state(''), zipController = null
 
   async function startZip() {
@@ -40,6 +43,23 @@
     zipController?.abort()
   }
 
+  async function loadCrops(id, cursor = null) {
+    const current = cursor ? cropsGeneration : ++cropsGeneration
+    cropsLoading = true
+    cropsError = ''
+    try {
+      const result = await bookCrops(id, { cursor })
+      if (closed || current !== cropsGeneration) return
+      const incoming = (result?.items ?? []).filter(item => item.origin !== 'corpus' || item.proxyable !== false)
+      crops = cursor ? [...crops, ...incoming] : incoming
+      cropsCursor = result?.next ?? null
+    } catch (failure) {
+      if (!closed && current === cropsGeneration) cropsError = failure.message
+    } finally {
+      if (!closed && current === cropsGeneration) cropsLoading = false
+    }
+  }
+
   async function load(id = bookId) {
     const current = ++generation
     error = ''
@@ -51,9 +71,20 @@
     const id = bookId
     closed = false
     zipError = ''
+    crops = []
+    cropsCursor = null
+    cropsError = ''
+    cropsGeneration++
     if (id && initial?.id === id) { generation++; book = initial; error = '' }
     else if (id) { book = null; load(id) }
     return () => { closed = true; zipController?.abort() }
+  })
+
+  $effect(() => {
+    const current = book
+    if (current && !current.pages.length && current.box_count > 0) {
+      untrack(() => loadCrops(current.id))
+    }
   })
 </script>
 
@@ -104,6 +135,29 @@
           </a></li>
         {/each}
       </ol>
+    {:else if book.box_count > 0}
+      {#if cropsError}<div class="error-message" role="alert">{cropsError}<button onclick={() => loadCrops(book.id, cropsCursor)}>{t('common.retry')}</button></div>{/if}
+      {#if crops.length}
+        <div class="book-crops">
+          {#each crops as item, i (item.id)}
+            <button type="button" class="book-crop" onclick={() => inspector.inspect(item.id, crops)} aria-label={t('explore.tile.inspect', { label: item.label || item.id })}>
+              <Glyph {item} class="book-crop-image" eager={i < 24} />
+              <span class="book-crop-label" lang="ja">{item.label || '·'}</span>
+            </button>
+          {/each}
+        </div>
+        {#if cropsCursor}
+          <div class="book-crops-more">
+            <button type="button" class="export-link" disabled={cropsLoading} onclick={() => loadCrops(book.id, cropsCursor)}>
+              {cropsLoading ? t('quiz.loadMore.loading') : t('favourites.more')}
+            </button>
+          </div>
+        {/if}
+      {:else if cropsLoading}
+        <p class="find-count" role="status">{t('books.loading')}</p>
+      {:else if !cropsError}
+        <div class="empty"><span class="empty-mark">∅</span><h2>{t('books.pages.empty')}</h2></div>
+      {/if}
     {:else}
       <div class="empty"><span class="empty-mark">∅</span><h2>{t('books.pages.empty')}</h2></div>
     {/if}
@@ -134,4 +188,11 @@
   .book-pages a:hover{border-color:var(--line-strong)}
   .book-pages small.zero{background:var(--surface-selected);color:var(--muted)}
   .book-pages small{min-width:26px;text-align:center;background:var(--accent-light);color:var(--accent);border-radius:10px;padding:1px 7px;font-size:10px;font-variant-numeric:tabular-nums}
+  .book-crops{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
+  .book-crop{display:grid;gap:4px;justify-items:center;padding:6px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);cursor:pointer}
+  .book-crop:hover{border-color:var(--line-strong)}
+  .book-crop :global(.book-crop-image){width:100%;aspect-ratio:1/1;border-radius:3px;overflow:hidden}
+  .book-crop :global(.book-crop-image img){width:100%;height:100%;object-fit:contain}
+  .book-crop-label{font-size:13px;line-height:1.2;color:var(--ink-soft)}
+  .book-crops-more{display:flex;justify-content:center;margin-top:16px}
 </style>
