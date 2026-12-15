@@ -4,7 +4,7 @@
   import { tileDate } from '../lib/dating.js'
   import { goto } from '$app/navigation'
   import { page } from '$app/state'
-  import { history as fetchHistory, request, stored, remember } from '../lib/client.js'
+  import { history as fetchHistory, request, stored, remember, number } from '../lib/client.js'
   import { issues } from '../lib/issues.js'
   import ScriptText from '../components/ScriptText.svelte'
   import ScriptLine from '../components/ScriptLine.svelte'
@@ -22,6 +22,7 @@
   import { holdsLegacyReviewer, sessionStarted } from '../lib/session.svelte.js'
   let { inspect } = $props()
   let items = $state([]), loading = $state(true), loadingMore = $state(false), error = $state('')
+  let contributor = $state(null)
   let cursor = $state(null), hasMore = $state(true)
   // Read from this browser once the page runs in it, so the page rendered on the server matches.
   let onlyMine = $state(false)
@@ -72,14 +73,17 @@
     try {
       // A reviewer's run folds into one row, so a screen of rows can take hundreds of decisions; the
       // largest page the site serves fills it in fewer round trips.
+      const wantSummary = !append && Boolean(userFilter || onlyMine)
       const result = await fetchHistory({
         limit: 100, before: append ? cursor : undefined,
         kind: kindFilter === 'reviews' ? undefined : kindFilter,
         mine: (onlyMine && !userFilter) || undefined, user: userFilter || undefined,
         label: kindFilter === 'reviews' ? (characterFilter.trim() || undefined) : undefined,
+        summary: wantSummary ? '1' : undefined,
       })
       if (closed || id !== requestId) return
       items = append ? [...items, ...result.items] : result.items
+      if (!append) contributor = wantSummary ? (result.contributor ?? null) : null
       cursor = result.next; hasMore = Boolean(result.next)
     } catch (e) { if (!closed && id === requestId) error = e.message }
     finally { if (!closed && id === requestId) { loading = false; loadingMore = false } }
@@ -296,20 +300,25 @@
   </div>
   <div class="history-kind-tabs" role="tablist" aria-label={t('history.heading')}>
     {#each KINDS as tab (tab)}
+      {@const count = contributor?.counts?.[tab] ?? null}
       <button
         type="button"
         role="tab"
         aria-selected={kindFilter === tab}
         class:active={kindFilter === tab}
+        class:zero={contributor && count === 0 && kindFilter !== tab}
         onclick={() => chooseKind(tab)}
-      >{t(`ranking.kind.${tab}`)}</button>
+      >{t(`ranking.kind.${tab}`)}{#if count > 0}<span class="tab-count">{number(count)}</span>{/if}</button>
     {/each}
   </div>
   {#if userFilter}
-    {@const userName = items.find(item => item.reviewer?.user === userFilter)?.reviewer.name ?? (loading ? '…' : userFilter.slice(0, 8))}
+    {@const profile = contributor?.user === userFilter ? contributor : items.find(item => item.reviewer?.user === userFilter)?.reviewer}
+    {@const userName = profile?.name ?? (loading ? '…' : userFilter.slice(0, 8))}
     <div class="history-by-user">
-      {#if items[0]?.reviewer?.user === userFilter}{@render reviewer(items[0])}{/if}
+      {#if profile}{@render reviewer({ reviewer: profile })}{/if}
       <span>{kindFilter === 'reviews' ? t('history.byUser', { name: userName }) : `${userName} · ${t(`ranking.kind.${kindFilter}`)}`}</span>
+      {#if contributor?.user === userFilter && contributor.place}<a class="history-rank-badge" href={localize('/ranking')}>#{number(contributor.place)}</a>{/if}
+      {#if contributor?.user === userFilter && contributor.total > 0}<span class="history-total-pill">{t('ranking.total', { count: contributor.total })}</span>{/if}
       <a class="quiet-link" href={historyUrl('', kindFilter)} onclick={event => { event.preventDefault(); clearUser() }}>{t('history.byUser.clear')}</a>
     </div>
   {/if}
@@ -348,8 +357,13 @@
   .history { padding-bottom: 40px; }
   .history-character-filter { max-width: 220px; font-size: 13px; }
   .history-kind-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 12px; }
-  .history-kind-tabs button { font-size: 12px; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; }
+  .history-kind-tabs button { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; }
   .history-kind-tabs button.active { border-color: var(--accent); background: var(--accent-light); color: var(--accent); font-weight: 500; }
+  .history-kind-tabs button.zero { opacity: .6; }
+  .history-kind-tabs .tab-count { font-size: 11px; font-variant-numeric: tabular-nums; opacity: .82; }
+  .history-rank-badge { font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--accent-light); background: var(--accent-hover); color: var(--accent); text-decoration: none; }
+  .history-rank-badge:hover { text-decoration: underline; text-underline-offset: 2px; }
+  .history-total-pill { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .history-ranking { order: 2; margin-left: auto; white-space: nowrap; }
   .history-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
   .history-list li { border-bottom: 1px solid var(--line); }

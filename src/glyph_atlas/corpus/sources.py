@@ -178,6 +178,7 @@ UNIT_ID_PREFIXES = {
     "lp-guangxu:": "leipian-guangxu",
     "lp-naj:": "leipian-naj",
     "lp-shanghai:": "leipian-shanghai",
+    "lp-npm:": "leipian-npm",
     "hwzy-commons:": "hongwu-zhengyun-commons",
     "wjwz-wul:": "wujing-wenzi-wul",
     "jjzy-wul:": "jiujing-ziyang-wul",
@@ -205,6 +206,7 @@ UNIT_ID_PREFIXES = {
     "ph-zhiyuan:": "pianhai-zhiyuan",
     "ph-taihe:": "pianhai-taihe",
     "ph-chenghua:": "pianhai-chenghua",
+    "ph-npm-jin:": "pianhai-npm-jin",
     "yayu-naj:": "yayu-zilanguan",
     "daio-ku:": "daio-kokushi-goroku",
     "hs-gzl:": "hanshu-guzilei",
@@ -274,6 +276,7 @@ ID_FAMILIES = {
     "leipian-guangxu": "leipian-guangxu",
     "leipian-naj": "leipian-naj",
     "leipian-shanghai": "leipian-shanghai",
+    "leipian-npm": "leipian-npm",
     "hongwu-zhengyun-commons": "hongwu-zhengyun-commons",
     "wujing-wenzi-wul": "wujing-wenzi-wul",
     "jiujing-ziyang-wul": "jiujing-ziyang-wul",
@@ -301,6 +304,7 @@ ID_FAMILIES = {
     "pianhai-zhiyuan": "pianhai-zhiyuan",
     "pianhai-taihe": "pianhai-taihe",
     "pianhai-chenghua": "pianhai-chenghua",
+    "pianhai-npm-jin": "pianhai-npm-jin",
     "yayu-zilanguan": "yayu-zilanguan",
     "daio-kokushi-goroku": "daio-kokushi-goroku",
     "hanshu-guzilei": "hanshu-guzilei",
@@ -450,6 +454,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
                 "(scripts/cut_stream_headwords.py, keep-all-cuts).",
     },
     {
+        "name": "leipian-npm",
+        "note": "類篇（景抄宋刊大字本，七冊，國立故宮博物院藏 故善014139–014145）headwords aligned against Kanseki Repository KR1j0029 "
+                "(scripts/cut_stream_headwords.py, keep-all-cuts).",
+    },
+    {
         "name": "yupian-yuan",
         "note": "大廣益會玉篇（元延祐二年 1315 圓沙書院刻本，中國國家圖書館藏・中華再造善本影印）headwords matched against HDIC's "
                 "Songben Yupian radicals (scripts/cut_radical_headwords.py).",
@@ -596,7 +605,7 @@ KNOWN: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "kangxi-zidian-nlk2",
-        "note": "康熙字典（清刻上欄附篆本，三十九冊，韓國國立中央圖書館藏 CNTS-00047969701）headwords aligned against Unicode Unihan kKangXi "
+        "note": "康熙字典（文久三年（1863）和刻上欄附篆本，三十九冊，韓國國立中央圖書館藏CNTS-00047969701）headwords aligned against Unicode Unihan kKangXi "
                 "(scripts/cut_stream_headwords.py --reader unihan-kangxi --mode sparse).",
     },
     {
@@ -733,6 +742,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
     {
         "name": "pianhai-chenghua",
         "note": "成化丁亥重刊改併五音類聚四聲篇海（明成化三年1467重刊本，九冊，北京大學圖書館藏 via Internet Archive 02076727.cn–02076735.cn）"
+                "headwords aligned against 《篇海字头索引》 (scripts/cut_stream_headwords.py --reader pianhai, keep-all-cuts).",
+    },
+    {
+        "name": "pianhai-npm-jin",
+        "note": "泰和五音新改併類聚四聲篇（金崇慶間刊元修補本，十冊，國立故宮博物院藏 故善004077–004086）"
                 "headwords aligned against 《篇海字头索引》 (scripts/cut_stream_headwords.py --reader pianhai, keep-all-cuts).",
     },
     {

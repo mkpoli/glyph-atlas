@@ -7,7 +7,7 @@
   import { tileDate, datingLine, eventLabel } from '../lib/dating.js'
   import StyleFilter from '../components/StyleFilter.svelte'
   import PeriodFilter from '../components/PeriodFilter.svelte'
-  import { STYLE_GROUPS, styleParam, styleRank } from '../lib/style.js'
+  import { FINE_STYLES, fineStyleOf, parseStyleParam, styleParam, styleRank } from '../lib/style.js'
   import { isUnassigned, writtenLabel, visualGroup, matchesVisualGroup, graphemeChar, claimedGrapheme, kanaFolded } from '../lib/identity.js'
   import { categoryOf } from '../../../cloudflare/src/category.ts'
   import Glyph from '../components/Glyph.svelte'
@@ -431,7 +431,7 @@
   const corpusNextYear = $derived(corpusDone ? Infinity : corpus.length ? yearKey(corpus.at(-1)) : -Infinity)
   // The counts by style group. Under a visual group the collection's own crops are narrowed here, in
   // the view, so theirs are counted from the tiles shown.
-  const shownStyles = items => Object.fromEntries(STYLE_GROUPS.map((group, rank) => [group, items.filter(item => styleRank(item) === rank).length]))
+  const shownStyles = items => Object.fromEntries(FINE_STYLES.map(s => [s, items.filter(item => fineStyleOf(item) === s).length]))
   const styles = $derived(styleCounts(visual ? shownStyles(visibleLocal) : localStyles, corpusStyles))
   const bookPlace = $derived(new Map(galleryBooks.flatMap((book, i) => book.records.map(record => [record, i]))))
   const bookLoaded = $derived.by(() => {
@@ -817,7 +817,8 @@
       if (error) throw error
       if (closed || id !== requestId) return
       // A corpus glyph belongs to no work of this collection, so choosing a work leaves them out.
-      sample = work ? [] : result.items.filter(row => (!query || row.label.includes(query)) && (!grapheme || rowNamed(row, grapheme)) && (!style || STYLE_GROUPS[styleRank(row)] === style))
+      const wantedStyles = parseStyleParam(style)
+      sample = work ? [] : result.items.filter(row => (!query || row.label.includes(query)) && (!grapheme || rowNamed(row, grapheme)) && (!wantedStyles.length || wantedStyles.includes(fineStyleOf(row))))
       sampleFault = null
       return
     }
