@@ -7468,6 +7468,7 @@ class Lookup:
         self._roadmap_request = ""
         self._roadmap_reply = ""
         self._roadmap_pages: dict[str, tuple[str, str]] = {}
+        self.bookget_issues_created: list[int] = []
         self.on_slow: Callable[[str], None] | None = None
         self.pending_images: list[tuple[bytes, str, str, int, int]] = []
         self._screenshots: list[float] = []
@@ -8293,6 +8294,7 @@ class Lookup:
         if note:
             lines += ["", f"**Note:** {note}"]
         issue = self.github.create_issue(f"bookget: {clean_title}"[:MAX_TITLE], "\n".join(lines), ("bookget",))
+        self.bookget_issues_created.append(issue.number)
         return {
             "ok": True,
             "issue": issue.number,
@@ -8305,6 +8307,7 @@ class Lookup:
         self._roadmap_request = request
         self._roadmap_reply = reply
         self._roadmap_pages.clear()
+        self.bookget_issues_created: list[int] = []
 
     @staticmethod
     def _roadmap_source_url(url: str) -> str:
@@ -11618,9 +11621,10 @@ class Bot:
         within the desk's own limits."""
         act = self.turn(room_id, event_id, task="called", reply_to=event_id)
         self.store.mark_handled(event_id, "chatted")
-        if act is not None and (act.issue or act.pr):
+        queued_bookget = bool(self.lookup is not None and getattr(self.lookup, "bookget_issues_created", None))
+        if act is not None and (act.pr or (act.issue and not queued_bookget)):
             self._to_desk(room_id, event_id, call.prompt, sender, draft=act.pr)
-        elif act is not None and (
+        elif act is not None and not queued_bookget and (
             act.feedback
             or bool(_REF_ID_RE.search(call.prompt))
             or (act.say and PROMISED_NOTE_RE.search(" ".join(act.say)))
