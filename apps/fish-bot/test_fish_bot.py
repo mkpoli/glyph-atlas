@@ -10106,3 +10106,33 @@ def test_context_keeps_tail_images_up_to_tail_cap(tmp_path):
     img_ids = [str(r["event_id"]) for r in events if str(r["msgtype"]) == "m.image"]
     assert img_ids == ["$img6", "$img7", "$img8", "$img9"]
     assert str(events[0]["event_id"]) == "$t0"
+
+
+def test_parse_act_dedups_near_duplicate_paraphrase_bubbles():
+    """Fallback models sometimes repeat the same explanation across two lines of say; parse_act
+    should drop the near-duplicate second bubble while keeping translations and bubbles with new URLs."""
+    dup_say = (
+        "Syzygy 老师，是本鲸搞岔了：故宫那册（购帖000009）是您中午说了「著录一下停云馆帖本」、"
+        "给了启功那段评语才记的；东京大学卷三那条是您 13:48 发链接让先用的，两条都署的您。\n"
+        "中午那条是对着 13:31 您说「著录一下停云馆帖本」那回记的，东大那条是 13:48 您发链接说先用的；"
+        "两条我这就并成一条，并完归到您名下。"
+    )
+    act = fish_bot.parse_act(json.dumps({"say": dup_say}), 5)
+    assert len(act.say) == 1
+    assert "购帖000009" in act.say[0]
+
+    # Distinct multi-language bubbles are preserved
+    trans_say = (
+        "故宫那册和东大卷三本来就是同一块石头、两地藏的两份拓片，两条都留着就好。\n"
+        "故宮本と東大巻三は同じ石から採った二か所所蔵の拓本なので、両方そのまま残しておきます。"
+    )
+    act_trans = fish_bot.parse_act(json.dumps({"say": trans_say}), 5)
+    assert len(act_trans.say) == 2
+
+    # A second bubble introducing a new URL is preserved even if the text overlaps
+    url_say = (
+        "故宫那册和东大卷三本来就是同一块石头、两地藏的两份拓片，两条都留着就好。\n"
+        "故宫那册和东大卷三本来就是同一块石头、两地藏的两份拓片：https://glyphatlas.org/roadmap"
+    )
+    act_url = fish_bot.parse_act(json.dumps({"say": url_say}), 5)
+    assert len(act_url.say) == 2
