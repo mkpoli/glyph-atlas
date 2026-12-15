@@ -319,7 +319,7 @@
     <div class="history-by-user">
       {#if profile}{@render reviewer({ reviewer: profile })}{/if}
       <span>{kindFilter === 'reviews' ? t('history.byUser', { name: userName }) : `${userName} · ${t(`ranking.kind.${kindFilter}`)}`}</span>
-      {#if contributor?.user === userFilter && contributor.place}<a class="history-rank-badge" href={localize('/ranking')}>{contributor.tied ? t('ranking.place.tied', { place: number(contributor.place) }) : `#${number(contributor.place)}`}</a>{/if}
+      {#if contributor?.user === userFilter && contributor.place}<a class="history-rank-badge" href={localize('/ranking')} title={contributor.tied ? t('ranking.place.tied', { place: number(contributor.place) }) : undefined} aria-label={contributor.tied ? t('ranking.place.tied', { place: number(contributor.place) }) : undefined}>{contributor.tied ? `=#${number(contributor.place)}` : `#${number(contributor.place)}`}</a>{/if}
       {#if contributor?.user === userFilter && contributor.total > 0}<span class="history-total-pill">{t('ranking.total', { count: contributor.total })}</span>{/if}
       <a class="quiet-link" href={historyUrl('', kindFilter)} onclick={event => { event.preventDefault(); clearUser() }}>{t('history.byUser.clear')}</a>
     </div>

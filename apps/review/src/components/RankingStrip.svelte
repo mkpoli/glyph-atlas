@@ -23,7 +23,7 @@
     <ol class="ranking-strip-podium">
       {#each top as row, i (row.user ?? `${row.place}-${i}`)}
         <li data-place={row.place <= 3 ? row.place : undefined}>
-          <span class="ranking-strip-place">{row.tied ? t('ranking.place.tied', { place: number(row.place) }) : `#${number(row.place)}`}</span>
+          <span class="ranking-strip-place" title={row.tied ? t('ranking.place.tied', { place: number(row.place) }) : undefined} aria-label={row.tied ? t('ranking.place.tied', { place: number(row.place) }) : undefined}>{row.tied ? `=#${number(row.place)}` : `#${number(row.place)}`}</span>
           <span class="avatar ranking-strip-avatar" class:unnamed={row.anonymous} aria-hidden="true">
             {#if row.image}<img src={row.image} alt="" loading="lazy" referrerpolicy="no-referrer" />
             {:else}{row.anonymous ? '?' : initial(row.name)}{/if}

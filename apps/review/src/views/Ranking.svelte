@@ -21,7 +21,12 @@
   const breakdownOf = row => BREAKDOWN_KINDS
     .map(key => ({ key, count: Number(row?.[key] ?? 0) }))
     .filter(part => part.count > 0)
-  const formatPlace = (row, prefixed = false) => row.tied ? t('ranking.place.tied', { place: number(row.place) }) : (prefixed ? `#${number(row.place)}` : number(row.place))
+  const formatPlace = (row, prefixed = false) => {
+    const n = number(row.place)
+    if (row.tied) return prefixed ? `=#${n}` : `=${n}`
+    return prefixed ? `#${n}` : n
+  }
+  const tiedLabel = row => row?.tied ? t('ranking.place.tied', { place: number(row.place) }) : undefined
 
   function readKind() {
     const raw = page.url.searchParams.get('kind')
@@ -79,7 +84,7 @@
   {#if mine && (mine.place || mine.all_total > 0)}
     {@const myParts = kind === 'all' ? breakdownOf(mine) : []}
     <div class="ranking-me">
-      <span class="ranking-me-place">{mine.place ? formatPlace(mine, true) : '—'}</span>
+      <span class="ranking-me-place" title={tiedLabel(mine)} aria-label={tiedLabel(mine)}>{mine.place ? formatPlace(mine, true) : '—'}</span>
       <span class="ranking-me-who">
         {#if session.state.user?.id}<a class="ranking-name-link" href={historyHref(session.state.user.id)}><strong>{t('ranking.me.label')}</strong></a>{:else}<strong>{t('ranking.me.label')}</strong>{/if}
         {#if mine.hidden}
@@ -106,7 +111,7 @@
       {#each items as row, i (row.user ?? `${row.place}-${i}`)}
         {@const rowParts = kind === 'all' ? breakdownOf(row) : []}
         <li class:mine={row.user && row.user === session.state.user?.id} class:podium={row.place <= 3} data-place={row.place <= 3 ? row.place : undefined}>
-          <span class="ranking-place" class:tied={row.tied}>{formatPlace(row)}</span>
+          <span class="ranking-place" class:tied={row.tied} title={tiedLabel(row)} aria-label={tiedLabel(row)}>{formatPlace(row)}</span>
           <span class="avatar ranking-avatar" class:unnamed={row.anonymous} aria-hidden="true">{#if row.image}<img src={row.image} alt="" loading="lazy" referrerpolicy="no-referrer" />{:else}{row.anonymous ? '?' : initial(row.name)}{/if}</span>
           <span class="ranking-who">
             {#if row.anonymous}
