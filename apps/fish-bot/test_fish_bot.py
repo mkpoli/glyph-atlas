@@ -4397,7 +4397,8 @@ def test_an_unreachable_compendium_leaves_the_other_tools(tmp_path, monkeypatch)
 
 @pytest.mark.parametrize(("lines", "offered", "adds"), [
     (["大肥魚，把這個加進珍字集覽"], True, True), (["大肥魚 這個 via 也加上 https://x.com/a/status/1"], True, True),
-    (["大肥魚 R+06C2 是什麼字"], True, True), (["大肥魚 早安"], False, False),
+    (["大肥魚 R+06C2 是什麼字"], True, True), (["大肥魚 早安"], True, True),
+    (["笨魚 ⿱艹匕 的全文脈給你轉過來了，自己看"], True, True),
     (["今天收錄了好多", "大肥魚 你覺得呢"], True, True), (["大肥魚 珍字集覽裡有沒有這個字"], True, True),
     (["大肥魚 不要加進珍字集覽"], True, False), (["大肥魚 這個要不要收錄到珍字集覽"], True, False),
     (["大肥魚 別把這個放進珍字集覽"], True, False), (["大肥魚 別的字也加進去"], True, True),
@@ -4410,7 +4411,7 @@ def test_an_unreachable_compendium_leaves_the_other_tools(tmp_path, monkeypatch)
     (["大肥魚 可不可以放上去，補一下"], True, True), (["大肥魚 不要加進珍字集覽", "大肥魚 好啦還是加吧"], True, True),
     (["大肥魚 那個字的出處寫錯了，幫我改一下"], True, True), (["大肥魚 把讀音更正為 kau3"], True, True),
     (["Fish, please fix the reading on that one"], True, True), (["大肥魚 不要改那條記錄"], True, False),
-    (["Fish, don't change that record"], True, False), (["大肥魚 別動它"], False, False),
+    (["Fish, don't change that record"], True, False), (["大肥魚 別動它"], True, True),
     (["大肥魚 不要更改那個字的讀音"], True, False), (["大肥魚、その読みは訂正しなくていいです"], True, False),
     (["Fish, don’t change that reading"], True, False), (["Fish, don't forget to fix the reading"], True, True),
     (["大肥魚 把讀音改成 kau3，不要動字形"], True, True),
@@ -4439,27 +4440,17 @@ def test_a_yes_to_her_own_question_may_add(tmp_path):
     assert (bot.lookup.offer_compendium, bot.lookup.may_write, bot.lookup.caller) == (True, True, "@asker:example")
 
 
-def test_talk_long_before_a_call_does_not_open_the_compendium(tmp_path):
+def test_direct_call_opens_compendium_without_trigger_keywords(tmp_path):
+    """Any direct call offers 珍字集覽 tools so the bot can decide on its own whether to add a
+    rare character, while unprompted visit turns stay closed."""
     bot, _, store = make_bot(tmp_path)
     bot.lookup = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False,
                                  compendium=fish_bot.Compendium("https://rare.example/mcp", store))
     start = fish_bot.now_ms() - 60_000
-    store.add_event("$old", ROOM, "@other:example", start, "珍字集覽今天更新了", "m.text", backfilled=False)
-    for number in range(fish_bot.COMPENDIUM_RECENT):
-        store.add_event(f"$chat{number}", ROOM, "@other:example", start + 1 + number, "哈哈", "m.text", backfilled=False)
-    store.add_event("$hi", ROOM, "@asker:example", start + 20, "大肥魚 早安", "m.text", backfilled=False)
-    bot.turn(ROOM, "$hi", task="called")
-    assert not bot.lookup.offer_compendium and not bot.lookup.may_write
-
-
-def test_generic_verbs_in_surrounding_chat_do_not_open_compendium(tmp_path):
-    bot, _, store = make_bot(tmp_path)
-    bot.lookup = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False,
-                                 compendium=fish_bot.Compendium("https://rare.example/mcp", store))
-    start = fish_bot.now_ms() - 60_000
-    store.add_event("$c1", ROOM, "@other:example", start, "我訂了晚餐，順便 fix 了一下 CSS", "m.text", backfilled=False)
-    store.add_event("$c2", ROOM, "@asker:example", start + 1, "大肥魚 早安", "m.text", backfilled=False)
-    bot.turn(ROOM, "$c2", task="called")
+    store.add_event("$c1", ROOM, "@asker:example", start, "笨魚 ⿱艹匕 的全文脈給你轉過來了，自己看", "m.text", backfilled=False)
+    bot.turn(ROOM, "$c1", task="called")
+    assert bot.lookup.offer_compendium and bot.lookup.may_write
+    bot.turn(ROOM, "$c1", task="visit")
     assert not bot.lookup.offer_compendium and not bot.lookup.may_write
 
 
