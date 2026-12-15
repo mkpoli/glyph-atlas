@@ -69,7 +69,9 @@ GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 GEMINI_API_REVISION = "2026-05-20"
 GEMINI_MODEL = "gemini-4-hydrogen"
 DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
+DEEPSEEK_SEARCH_URL = "https://api.deepseek.com/v1/tools/search"
 DEEPSEEK_MODEL = "deepseek-flash"
+DEEPSEEK_TURN_DEADLINE = 120.0
 GITHUB_API = "https://api.github.com"
 JST = datetime.timezone(datetime.timedelta(hours=9), "JST")
 
@@ -4413,6 +4415,36 @@ class DeepSeek(Model):
             max(0, thought) if isinstance(thought, int) and not isinstance(thought, bool) else 0,
         )
 
+    def search(self, query: str, *, count: int = 8) -> list[dict[str, Any]]:
+        """Query DeepSeek's standalone Search API (POST /v1/tools/search)."""
+        q = query.strip()[:128]
+        if not q:
+            return []
+        _require_service()
+        payload = json.dumps({"query": q, "count": max(1, min(int(count), 20)), "need_content": False}).encode()
+        headers = {"Content-Type": "application/json", "User-Agent": USER_AGENT, **self._headers()}
+        request = urllib.request.Request(DEEPSEEK_SEARCH_URL, data=payload, headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=LOOKUP_TIMEOUT) as response:
+                data = json.loads(response.read())
+        except urllib.error.HTTPError as error:
+            raise ModelError(f"DeepSeek search answered {error.code}") from None
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, ValueError) as error:
+            raise ModelError(f"DeepSeek search failed: {error}") from None
+        raw_results = data.get("results") if isinstance(data, dict) else None
+        if not isinstance(raw_results, list):
+            return []
+        out: list[dict[str, Any]] = []
+        for item in raw_results[:count]:
+            if not isinstance(item, dict):
+                continue
+            url = str(item.get("url") or "").strip()
+            title = str(item.get("title") or "").strip()
+            snippet = str(item.get("summary") or item.get("snippet") or "").strip()
+            if url:
+                out.append({"title": title or url, "url": url, "snippet": snippet[:500]})
+        return out
+
     def _ask(self, system: str, text: str, pictures: list[tuple[str, str]], *, kind: str,
              timeout: float, max_tokens: int = 2000) -> str:
         content: str | list[dict[str, Any]] = text
@@ -4587,8 +4619,11 @@ class DeepSeek(Model):
             note,
         )
         max_rounds = max(4, min(lookup.rounds(), 8)) if lookup is not None else 4
+        turn_deadline = time.monotonic() + DEEPSEEK_TURN_DEADLINE
         last: Exception | None = None
-        for _ in range(2):
+        for attempt in range(2):
+            if attempt > 0 and time.monotonic() >= turn_deadline:
+                break
             try:
                 if not tools:
                     text = self._ask(fallback_prompt, user, pictures, kind="chat", timeout=60.0)
@@ -4608,26 +4643,29 @@ class DeepSeek(Model):
                         m.get("role") == "tool" or m.get("tool_calls")
                         for m in messages
                     )
+                    past_deadline = time.monotonic() >= turn_deadline
+                    final_round = round_idx >= max_rounds - 1 or past_deadline
                     req: dict[str, Any] = {
                         "model": self.model,
                         "messages": messages,
                         "response_format": {"type": "json_object"},
-                        "thinking": {"type": "enabled"} if use_thinking else {"type": "disabled"},
-                        "max_tokens": 4096 if use_thinking else 2000,
+                        "thinking": {"type": "enabled"} if (use_thinking and not past_deadline) else {"type": "disabled"},
+                        "max_tokens": 4096 if (use_thinking and not past_deadline) else 2000,
                     }
-                    if not use_thinking:
+                    if not (use_thinking and not past_deadline):
                         req["temperature"] = MEMORY_TEMPERATURE
-                    if round_idx < max_rounds - 1:
+                    if not final_round:
                         req["tools"] = tools
                     elif has_tool_history:
                         req["tools"] = tools
                         req["tool_choice"] = "none"
-                    answer = self._post(req, timeout=90.0 if use_thinking else 60.0, kind="chat")
+                    req_timeout = 30.0 if past_deadline else (90.0 if use_thinking else 60.0)
+                    answer = self._post(req, timeout=req_timeout, kind="chat")
                     choices = answer.get("choices") if isinstance(answer, dict) else None
                     msg = choices[0].get("message") if isinstance(choices, list) and choices and isinstance(choices[0], dict) else None
                     if not isinstance(msg, dict):
                         raise TypeError("the answer has no message")
-                    tcalls = msg.get("tool_calls") if round_idx < max_rounds - 1 else None
+                    tcalls = msg.get("tool_calls") if not final_round else None
                     if isinstance(tcalls, list):
                         seen_ids: set[str] = set()
                         kept: list[dict[str, Any]] = []
@@ -7372,8 +7410,10 @@ class Lookup:
                  codex_vision_url: str = "", codex_vision_token: str = "",
                  codex_vision_bin: str = "", codex_vision_model: str = "gpt-6-astra",
                  codex_vision_effort: str = "high",
-                 han2ids_url: str = "", han2ids_token: str = "", han2ids_top_k: int = 5):
+                 han2ids_url: str = "", han2ids_token: str = "", han2ids_top_k: int = 5,
+                 deepseek: DeepSeek | None = None):
         self.gemini = gemini
+        self.deepseek = deepseek
         self.memory = memory
         self.compendium = compendium
         self.compendium_writes = compendium_writes
@@ -7943,18 +7983,26 @@ class Lookup:
         if name == "web_search":
             q = text("query")
             gemini_open = hasattr(self.gemini, "breaker_open") and self.gemini.breaker_open()
-            if gemini_open:
-                results = _free_web_search(q)
-                if results:
-                    return {"results": results, "source": "wikimedia-fallback"}
-                raise ModelError("web search unavailable while Gemini circuit breaker is open")
-            try:
-                return {"results": self.gemini.search(q)}
-            except ModelError as err:
-                results = _free_web_search(q)
-                if results:
-                    return {"results": results, "source": "wikimedia-fallback"}
-                raise err
+            if not gemini_open:
+                try:
+                    return {"results": self.gemini.search(q)}
+                except ModelError:
+                    pass
+            ds_ready = self.deepseek is not None and not (
+                hasattr(self.deepseek, "breaker_open") and self.deepseek.breaker_open()
+            )
+            if ds_ready:
+                assert self.deepseek is not None
+                try:
+                    results = self.deepseek.search(q)
+                    if results:
+                        return {"results": results, "source": "deepseek-search"}
+                except ModelError as ds_err:
+                    log.warning("DeepSeek web_search failed for %r: %s", q[:80], ds_err)
+            results = _free_web_search(q)
+            if results:
+                return {"results": results, "source": "wikimedia-fallback"}
+            return {"results": [], "note": "No search results matched this query."}
         if name == "read_page":
             url = text("url", limit=2000)
             if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
@@ -10370,6 +10418,7 @@ class Bot:
                               matrix=matrix, roadmap_endpoint=config.roadmap_endpoint, roadmap_token=roadmap_token,
                               agents_status_path=(store.path.parent / "agents.json" if getattr(store, "path", None) else None),
                               library=library,
+                              deepseek=deepseek,
                               glyph_cutter_bin=config.glyph_cutter_bin,
                               glyph_cutter_models=config.glyph_cutter_models,
                               glyph_cutter_device=config.glyph_cutter_device,
@@ -11694,6 +11743,7 @@ class Bot:
             ack_lock = threading.Lock()
             ack_timer: threading.Timer | None = None
             ack_done = False
+            ack_sent = False
 
             def cancel_working_ack() -> None:
                 nonlocal ack_done, ack_timer
@@ -11750,11 +11800,12 @@ class Bot:
                     lang = _reply_language(line, room_name=room_name, aliases=self.config.aliases)
 
                     def send_ack() -> None:
-                        nonlocal ack_done, ack_timer
+                        nonlocal ack_done, ack_sent, ack_timer
                         with ack_lock:
                             if ack_done:
                                 return
                             ack_done = True
+                            ack_sent = True
                             ack_timer = None
                             self._acked_at[room_id] = time.monotonic()
                             # Sent under the lock so cancel_working_ack waits for it and the ack never lands after the reply.
@@ -11854,7 +11905,7 @@ class Bot:
                                             **thread_kw, **ds_extra)
                     used_deepseek = True
             cancel_working_ack()
-            if ack_done and not act.say and not act.recap and not (self.lookup is not None and self.lookup.pending_images):
+            if ack_sent and not act.say and not act.recap and not (self.lookup is not None and self.lookup.pending_images):
                 line = str(events[trigger]["body"]) if trigger is not None else ""
                 lang = _reply_language(line, room_name=room_name, aliases=self.config.aliases)
                 log.warning("working ack was sent for %s in %s, but model returned empty say; posting fallback",
