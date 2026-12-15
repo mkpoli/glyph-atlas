@@ -702,7 +702,7 @@ describe('roadmap stats', () => {
     expect(zihui.map(v => v.label)).toEqual(['丑集 (5)', '丑集 (6)'])
   })
 
-  test('Tongwen Beikao records missing Tianyige juan and a separate pending Naikaku copy', () => {
+  test('Tongwen Beikao links the Naikaku copy and deduplicates the live NAJ submission (#2327)', () => {
     const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '同文備考')
     expect(work.editions).toHaveLength(2)
     const tianyige = work.editions.find(edition => edition.holder === '天一閣博物院')
@@ -711,12 +711,26 @@ describe('roadmap stats', () => {
     expect(tianyige.status).toBe('planned')
     expect(tianyige.sources).toContain('#2216 (千千结, 2026-12-12)')
     const naikaku = work.editions.find(edition => edition.edition === '內閣文庫藏本')
-    expect(naikaku.holder).toBe('国立公文書館（内閣文庫）')
-    expect(naikaku.status).toBe('planned')
-    expect(naikaku.href).toBeUndefined()
-    expect(naikaku.credit).toBe('千千结')
-    expect(naikaku.sources).toEqual(['#2216 (千千结, 2026-12-12)'])
-    const merged = mergeSubmissions(STAGES, [], null)
+    expect(naikaku).toMatchObject({
+      holder: '国立公文書館（内閣文庫）',
+      href: 'https://www.digital.archives.go.jp/file/1072002',
+      iiif: 'https://www.digital.archives.go.jp/api/iiif/4440277/manifest.json',
+      pageCount: 596,
+      status: 'planned',
+      credit: '千千结',
+    })
+    expect(naikaku.sources).toEqual(['#2216 (千千结, 2026-12-12)', '#2327 (玄晖allen, 2026-12-15)'])
+    const merged = mergeSubmissions(STAGES, [{
+      id: '940ad5f2-cfcc-4d3d-afa2-a17f6957ba3f',
+      manifest_url: 'https://www.digital.archives.go.jp/api/iiif/4440277/manifest.json',
+      canonical_url: 'https://www.digital.archives.go.jp/api/iiif/4440277/manifest.json',
+      source_url: 'https://www.digital.archives.go.jp/file/1072002',
+      title: '同文備考',
+      edition: '内閣文庫藏本（国立公文書館デジタルアーカイブ）',
+      holder: '国立公文書館（内閣文庫）',
+      stage: 'dictionaries',
+      status: 'planned',
+    }], null)
     expect(merged.flatMap(stage => stage.works).find(work => work.title === '同文備考').editions).toHaveLength(2)
   })
 
