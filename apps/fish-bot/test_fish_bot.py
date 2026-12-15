@@ -10032,3 +10032,77 @@ def test_format_chat_isolates_active_thread_and_marks_other_threads(tmp_path):
     assert by_i[2].get("other_thread") is True
     assert "other_thread" not in by_i[1]
     assert "other_thread" not in by_i[3]
+
+
+def test_context_collapses_image_burst_and_format_chat_resolves_at_mentions(tmp_path):
+    """A 20-image burst from an unrelated sender must not evict earlier text messages, and an
+    @mention in the caller's immediate preceding line must pull that mentioned speaker's recent
+    text into active_thread while marking unrelated chat/images as other_thread."""
+    store = fish_bot.Store(tmp_path / "burst.db")
+    base_ts = 1_797_338_420_000
+    # 21:40:20 — mentioned user asks about 敝 vs 弊
+    store.add_event("$q1", ROOM, "@blezig:example", base_ts, "@你家胡妹 话说到底应该用敝还是弊（", "m.text", backfilled=False)
+    # 21:49:46 — unrelated sender forwards 20 consecutive m.image events
+    for n in range(20):
+        store.add_event(
+            f"$img{n}", ROOM, "@cat:example", base_ts + 566_000 + n * 300,
+            f"photo_{n}.jpg", "m.image", backfilled=False, media=f"mxc://example/img{n}",
+        )
+    # 21:53:41 — unrelated joke about E院
+    store.add_event("$e1", ROOM, "@other:example", base_ts + 801_000, "E院那个错字笑死", "m.text", backfilled=False)
+    # 21:55:08 — caller jokes with @幻鹫_Blezig
+    store.add_event("$h1", ROOM, "@humei:example", base_ts + 888_000, "@幻鹫_Blezig 陛室　へいしつ（誤", "m.text", backfilled=False)
+    # 21:55:21 — caller pings bot without reply_to
+    store.add_event("$h2", ROOM, "@humei:example", base_ts + 901_000, "笨魚你說捏", "m.text", backfilled=False)
+
+    events = store.context(ROOM, base_ts + 910_000, 15)
+    eids = [str(r["event_id"]) for r in events]
+    # Earlier text message survives the 20-image burst and the burst is collapsed to 2 images
+    assert "$q1" in eids
+    assert sum(1 for r in events if str(r["sender"]) == "@cat:example") == 2
+
+    names = {
+        "@blezig:example": "幻鹫_Blezig",
+        "@cat:example": "脱缰凯喵",
+        "@other:example": "路人",
+        "@humei:example": "胡妹",
+    }
+    trigger_idx = eids.index("$h2")
+    raw = fish_bot.format_chat(
+        ROOM, "topic", events, names, task="called", trigger=trigger_idx, bot_user_id="@fish:example",
+    )
+    payload = json.loads(raw)
+    active_bodies = [m["body"] for m in payload["active_thread"]]
+    assert any("敝还是弊" in b for b in active_bodies)
+    assert any("陛室" in b for b in active_bodies)
+    assert any("笨魚你說捏" in b for b in active_bodies)
+    assert not any("E院" in b for b in active_bodies)
+
+    by_body = {m["body"]: m for m in payload["messages"]}
+    assert by_body["E院那个错字笑死"].get("other_thread") is True
+    assert "other_thread" not in by_body["@你家胡妹 话说到底应该用敝还是弊（"]
+
+
+def test_recent_sender_messages_fetches_off_window_text_and_skips_images(tmp_path):
+    store = fish_bot.Store(tmp_path / "recent.db")
+    base_ts = 1_797_338_420_000
+    store.add_event("$t1", ROOM, "@blezig:example", base_ts, "话说到底应该用敝还是弊（", "m.text", backfilled=False)
+    store.add_event("$i1", ROOM, "@blezig:example", base_ts + 5_000, "pic.png", "m.image",
+                    backfilled=False, media="mxc://example/p1")
+    rows = store.recent_sender_messages(ROOM, "@blezig:example", base_ts + 900_000, limit=2)
+    assert [str(r["event_id"]) for r in rows] == ["$t1"]
+
+
+def test_context_keeps_tail_images_up_to_tail_cap(tmp_path):
+    store = fish_bot.Store(tmp_path / "tail.db")
+    base_ts = 1_797_338_420_000
+    store.add_event("$t0", ROOM, "@alice:example", base_ts, "看这几张图", "m.text", backfilled=False)
+    for n in range(10):
+        store.add_event(
+            f"$img{n}", ROOM, "@alice:example", base_ts + 1_000 + n * 500,
+            f"scan_{n}.png", "m.image", backfilled=False, media=f"mxc://example/s{n}",
+        )
+    events = store.context(ROOM, base_ts + 10_000, 10)
+    img_ids = [str(r["event_id"]) for r in events if str(r["msgtype"]) == "m.image"]
+    assert img_ids == ["$img6", "$img7", "$img8", "$img9"]
+    assert str(events[0]["event_id"]) == "$t0"

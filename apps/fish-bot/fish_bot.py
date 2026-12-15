@@ -2385,13 +2385,62 @@ class Store:
 
     def context(self, room_id: str, before_ts: int, limit: int) -> list[sqlite3.Row]:
         """A room's newest lines, oldest first, each with the message it replies to when that is
-        in the log: its ID, sender and the start of its text."""
+        in the log: its ID, sender and the start of its text. Consecutive unthreaded m.image bursts
+        from the same sender are collapsed so a large forwarded image dump cannot evict recent text
+        messages from the context window."""
+        if limit <= 0:
+            return []
+        raw_limit = min(max(limit * 4, limit + 60), 250)
         rows = self.db.execute(
-            "SELECT e.event_id, e.sender, e.ts, e.body, e.media, e.reply_to, "
+            "SELECT e.event_id, e.sender, e.ts, e.body, e.msgtype, e.media, e.reply_to, "
             "r.sender AS reply_sender, substr(r.body, 1, 300) AS reply_body FROM events e "
             "LEFT JOIN events r ON r.event_id = e.reply_to AND r.room_id = e.room_id AND e.reply_to <> '' "
             "WHERE e.room_id=? AND e.ts<=? AND e.body<>'' ORDER BY e.ts DESC LIMIT ?",
-            (room_id, before_ts, limit),
+            (room_id, before_ts, raw_limit),
+        ).fetchall()
+        if len(rows) <= limit:
+            return list(reversed(rows))
+        selected: list[sqlite3.Row] = []
+        run_sender = ""
+        run_images = 0
+        at_tail = True
+        for row in rows:
+            is_unthreaded_image = (
+                str(row["msgtype"] or "") == "m.image"
+                and not str(row["reply_to"] or "")
+            )
+            sender = str(row["sender"] or "")
+            if is_unthreaded_image:
+                if sender == run_sender:
+                    run_images += 1
+                else:
+                    if run_sender:
+                        at_tail = False
+                    run_sender = sender
+                    run_images = 1
+                max_run = 4 if at_tail else 2
+                if run_images > max_run:
+                    continue
+            else:
+                at_tail = False
+                run_sender = ""
+                run_images = 0
+            selected.append(row)
+            if len(selected) >= limit:
+                break
+        return list(reversed(selected))
+
+    def recent_sender_messages(self, room_id: str, sender: str, before_ts: int, *,
+                               window_ms: int = 3_600_000, limit: int = 2) -> list[sqlite3.Row]:
+        """Return up to `limit` newest non-image text messages by `sender` in `room_id`
+        within `window_ms` before `before_ts`, oldest first."""
+        if not sender or limit <= 0:
+            return []
+        rows = self.db.execute(
+            "SELECT event_id, sender, ts, body, media, reply_to FROM events "
+            "WHERE room_id=? AND sender=? AND ts<=? AND ts>=? AND body<>'' AND msgtype<>'m.image' "
+            "ORDER BY ts DESC LIMIT ?",
+            (room_id, sender, before_ts, before_ts - window_ms, limit),
         ).fetchall()
         return list(reversed(rows))
 
@@ -3409,7 +3458,7 @@ How you talk:
 PERSONA_PROMPT = PERSONA_CORE + """
 
 What you see:
-- Pictures and stickers people posted come after the JSON as "The picture in message N (by SENDER, …)"; you can see those. A message marked "image": "not shown" has a picture you cannot see, so say so rather than guess. Describe what you actually see. Name a person, character or work only when you clearly recognize it, and otherwise say what it looks like; look closely at glyphs and scans before you name a character, and say when you cannot read one. Pay close attention to WHO sent each picture and how long before the question it was posted: never force an unrelated meme or an older picture from a different topic to answer a glyph/image question (like "这个字像什么" or "看这个图"); if the character or picture they mean is not clearly shown, briefly ask them to send or reply to it directly. Something blue-haired is not you unless it is drawn as you (your stickers).
+- Pictures and stickers people posted come after the JSON as "The picture in message N (by SENDER, …)"; you can see those. A message marked "image": "not shown" has a picture you cannot see, so say so rather than guess ONLY when the caller is actually asking about that picture — NEVER mention or apologize for unseen "image": "not shown" pictures from unrelated senders or `other_thread` messages when `trigger_message` and `active_thread` are about text or wordplay rather than those pictures. Describe what you actually see. Name a person, character or work only when you clearly recognize it, and otherwise say what it looks like; look closely at glyphs and scans before you name a character, and say when you cannot read one. Pay close attention to WHO sent each picture and how long before the question it was posted: never force an unrelated meme or an older picture from a different topic to answer a glyph/image question (like "这个字像什么" or "看这个图"); if the character or picture they mean is not clearly shown, briefly ask them to send or reply to it directly. Something blue-haired is not you unless it is drawn as you (your stickers).
 
 What you remember:
 - "memory" in the user message is what you remember from before, maybe from other rooms: notes about people, the community and yourself, and summaries of earlier talks with their dates. Bring it up the way a friend remembers, only when it fits, without reciting it or saying you looked it up. It can be out of date; when the chat says otherwise, the chat wins. Never claim to remember anything that is not there.
@@ -3827,7 +3876,64 @@ def format_chat(room_name: str, room_topic: str, events: list[sqlite3.Row], name
                 if str(r["sender"]) == tsender and not _column(r, "reply_to"):
                     if abs(int(_column(r, "ts") or 0) - tts) <= 180_000:
                         active_indices.add(idx)
-            has_explicit_thread = bool(_column(trow, "reply_to") or thread_msgs)
+            # Include recent text messages of speakers explicitly @-mentioned in active_indices
+            # (e.g. "@Alice <joke>" followed by "bot what do you think?").
+            active_text = "\n".join(str(row_by_index[idx]["body"]) for idx in active_indices)
+            mentioned_senders: set[str] = set()
+            if "@" in active_text or "＠" in active_text:
+                name_candidates: list[tuple[str, str]] = []
+                seen_cand: set[tuple[str, str]] = set()
+                for s_uid, s_label in names.items():
+                    if not s_uid or s_uid in (bot_user_id, tsender):
+                        continue
+                    clean_label = str(s_label or "").strip()
+                    if not clean_label or (len(clean_label) == 1 and clean_label.isascii()):
+                        continue
+                    pair = (clean_label.casefold(), s_uid)
+                    if pair not in seen_cand:
+                        seen_cand.add(pair)
+                        name_candidates.append(pair)
+                name_candidates.sort(key=lambda pair: -len(pair[0]))
+                folded_active = active_text.casefold()
+                for pos, ch in enumerate(folded_active):
+                    if ch not in ("@", "＠"):
+                        continue
+                    if pos > 0 and folded_active[pos - 1].isascii() and (
+                        folded_active[pos - 1].isalnum() or folded_active[pos - 1] in "._-"
+                    ):
+                        continue
+                    after = pos + 1
+                    for name_folded, s_uid in name_candidates:
+                        if not folded_active.startswith(name_folded, after):
+                            continue
+                        end = after + len(name_folded)
+                        if (
+                            end < len(folded_active)
+                            and name_folded[-1].isascii()
+                            and folded_active[end].isascii()
+                            and (folded_active[end].isalnum() or folded_active[end] == "_")
+                        ):
+                            continue
+                        mentioned_senders.add(s_uid)
+                        break
+            if mentioned_senders:
+                for m_uid in mentioned_senders:
+                    added_for_sender = 0
+                    for idx in sorted(row_by_index.keys(), reverse=True):
+                        if idx >= trigger or idx in active_indices:
+                            continue
+                        r = row_by_index[idx]
+                        if str(r["sender"]) != m_uid:
+                            continue
+                        if str(_column(r, "msgtype") or "") == "m.image":
+                            continue
+                        if tts and abs(tts - int(_column(r, "ts") or 0)) > 3_600_000:
+                            continue
+                        active_indices.add(idx)
+                        added_for_sender += 1
+                        if added_for_sender >= 2:
+                            break
+            has_explicit_thread = bool(_column(trow, "reply_to") or thread_msgs or mentioned_senders)
             if has_explicit_thread:
                 for m in messages:
                     if m["i"] not in active_indices:
@@ -12628,10 +12734,46 @@ class Bot:
             trigger_reply_to = (str(_column(events[trigger], "reply_to") or "")
                                 if trigger is not None and 0 <= trigger < len(events) else "")
             replied_thread = (
-                self.store.reply_thread(room_id, trigger_reply_to)
+                list(self.store.reply_thread(room_id, trigger_reply_to))
                 if trigger_reply_to
                 else []
             )
+            if trigger is not None and 0 <= trigger < len(events):
+                trow = events[trigger]
+                tsender = str(trow["sender"])
+                tts = int(_column(trow, "ts") or 0)
+                caller_lines = [str(trow["body"])]
+                for row in events:
+                    if row["event_id"] == trow["event_id"]:
+                        continue
+                    if str(row["sender"]) == tsender and not _column(row, "reply_to"):
+                        if abs(int(_column(row, "ts") or 0) - tts) <= 180_000:
+                            caller_lines.append(str(row["body"]))
+                mentioned_uids = [
+                    uid for uid in self._resolve_mentions(room_id, "\n".join(caller_lines))
+                    if uid != tsender
+                ]
+                if mentioned_uids:
+                    in_window_text_senders = {
+                        str(row["sender"])
+                        for row in events[:trigger]
+                        if str(_column(row, "msgtype") or "") != "m.image"
+                    }
+                    seen_thread_ids = {str(_column(r, "event_id") or "") for r in replied_thread}
+                    extra_rows: list[sqlite3.Row] = []
+                    for uid in mentioned_uids:
+                        if uid in in_window_text_senders:
+                            continue
+                        for mrow in self.store.recent_sender_messages(room_id, uid, tts, limit=2):
+                            meid = str(_column(mrow, "event_id") or "")
+                            if meid and meid not in seen_thread_ids:
+                                seen_thread_ids.add(meid)
+                                extra_rows.append(mrow)
+                    if extra_rows:
+                        replied_thread = sorted(
+                            [*extra_rows, *replied_thread],
+                            key=lambda r: int(_column(r, "ts") or 0),
+                        )
             if replied_thread:
                 extra_senders = [str(row["sender"]) for row in replied_thread if str(row["sender"]) not in names]
                 if extra_senders:
