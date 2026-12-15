@@ -6557,6 +6557,7 @@ _CJK_FOLD = str.maketrans({
     "訳": "譯", "読": "讀", "観": "觀", "釈": "釋", "録": "錄", "霊": "靈", "伝": "傳",
     "仮": "假", "仏": "佛", "実": "實", "斎": "齋", "絵": "繪", "県": "縣", "歴": "歷",
     "蔵": "藏", "弁": "辨", "専": "專", "鉄": "鐵", "対": "對", "発": "發", "変": "變",
+    "宽": "寬", "寛": "寬", "庆": "慶",
 })
 
 
@@ -7304,6 +7305,60 @@ def _fetch_guji_nlc_detail(url: str, *, timeout: float = LOOKUP_TIMEOUT) -> dict
 
     title = titles[0] if titles else f"中華古籍智慧化服務平台 ID {item_id}"
     return {"url": url, "title": title, "content": "\n".join(lines), "rendered": True}
+
+
+def _fetch_kokusho_manifest_detail(url: str, *, timeout: float = 15.0) -> dict[str, Any] | None:
+    """Fetch bibliographic metadata for NIJL Kokusho DB SPA pages (kokusho.nijl.ac.jp/biblio/<id>)
+    from their official IIIF manifest JSON, since the HTML landing page is client-rendered."""
+    match = re.match(r"^https?://kokusho\.nijl\.ac\.jp/biblio/(\d+)(?:/.*)?$", url.strip())
+    if not match:
+        return None
+    biblio_id = match.group(1)
+    manifest_url = f"https://kokusho.nijl.ac.jp/biblio/{biblio_id}/manifest"
+    req = urllib.request.Request(
+        manifest_url,
+        headers={"Accept": "application/json", "User-Agent": "fish-bot/1.0 (+https://glyphatlas.org)"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read(2_500_000)
+            data = json.loads(raw.decode("utf-8", errors="replace"))
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    label = str(data.get("label") or "").strip()
+    attribution = str(data.get("attribution") or "").strip()
+    lines: list[str] = []
+    if label:
+        lines.append(f"Label: {label}")
+    if attribution:
+        lines.append(f"Attribution: {attribution}")
+    meta = data.get("metadata")
+    if isinstance(meta, list):
+        for item in meta:
+            if not isinstance(item, dict):
+                continue
+            k = str(item.get("label") or "").strip()
+            v = item.get("value")
+            if isinstance(v, list):
+                v = "; ".join(str(x).strip() for x in v if str(x).strip())
+            v_str = str(v or "").strip()
+            if k and v_str:
+                lines.append(f"{k}: {v_str}")
+    seqs = data.get("sequences")
+    if isinstance(seqs, list) and seqs and isinstance(seqs[0], dict):
+        canvases = seqs[0].get("canvases")
+        if isinstance(canvases, list):
+            lines.append(f"Pages: {len(canvases)}")
+    if not lines:
+        return None
+    return {
+        "url": url,
+        "title": label or f"Kokusho DB {biblio_id}",
+        "text": "\n".join(lines)[:MAX_PAGE_CHARS],
+        "manifest_url": manifest_url,
+    }
 
 
 def _fetch_ndl_item_detail(url: str, *, timeout: float = 15.0) -> dict[str, Any] | None:
@@ -8817,6 +8872,9 @@ class Lookup:
                     with contextlib.suppress(ModelError):
                         page = _fetch_ndl_item_detail(url)
                 if page is None:
+                    with contextlib.suppress(ModelError):
+                        page = _fetch_kokusho_manifest_detail(url)
+                if page is None:
                     try:
                         page = _fetch_page_text(url)
                     except ModelError as primary_err:
@@ -9226,9 +9284,28 @@ class Lookup:
 
     def _edition_unverified_parts(self, url: str, extra_urls: list[str], edition: str, preview: dict[str, Any]) -> list[str]:
         """Return unverified edition segments for this source, or [] when fully supported."""
+        def _cjk_year_to_digits(match: re.Match[str]) -> str:
+            token = match.group(1)
+            if token == "元":
+                return "1"
+            digits = {"一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+            if token in digits:
+                return str(digits[token])
+            if token == "十":
+                return "10"
+            if token.startswith("十") and len(token) == 2 and token[1] in digits:
+                return str(10 + digits[token[1]])
+            if len(token) == 2 and token[0] in digits and token[1] == "十":
+                return str(digits[token[0]] * 10)
+            if len(token) == 3 and token[0] in digits and token[1] == "十" and token[2] in digits:
+                return str(digits[token[0]] * 10 + digits[token[2]])
+            return token
+
         def compact(text: str) -> str:
-            normalized = re.sub(r"[–—−‐‑]", "-", text)
-            return "".join(normalized.casefold().split())
+            normalized = _fold_cjk(re.sub(r"[–—−‐‑]", "-", text))
+            normalized = re.sub(r"([元一二三四五六七八九十]{1,3})年", _cjk_year_to_digits, normalized)
+            normalized = re.sub(r"(\d+)年", r"\1", normalized)
+            return "".join(normalized.split())
 
         def supported_in(needle: str, texts: list[str]) -> bool:
             label = compact(needle)
@@ -9240,7 +9317,7 @@ class Lookup:
                     after = text[match.end():match.end() + 12]
                     if re.search(r"(?:序|跋|題記|题记)(?:署|於|于|作於|作于|[:：])?$|(?:不是|並非|并非)$", before):
                         continue
-                    if re.match(r"(?:[元一二三四五六七八九十廿卅\d]{1,4}年)?(?:自序|序|跋|題記|题记)", after):
+                    if re.match(r"(?:[元一二三四五六七八九十廿卅\d]{1,4}年?)?(?:自序|序|跋|題記|题记)", after):
                         continue
                     return True
             return False
