@@ -22,6 +22,7 @@ import { yearOptions, type YearOptions } from '../dating';
 import { WIDENED_CAP, addCrops, fileClaims, soleForms, type Rows } from '../graphemeTotals';
 import { compatibility, drawnForm, drawnFormsOf } from '../representation';
 import { WRITERS, WRITER_SOURCES } from '../writtenWithData';
+import { irgOf, workingSet } from '../irgWorkingSet';
 
 type Json = any;
 export type CharacterTools = { literal: (value: string) => string; jamoSyllable: (value: string) => boolean };
@@ -127,6 +128,9 @@ export function drawnCard(value: string, head: CharacterObject, id: number | nul
   return { data, detail, object };
 }
 
+/** A described card with the IRG Working Set 2024 candidates of its description, if any. */
+const withCandidates = (card: { data: Json; detail: Json }, irg: { irg?: unknown }) =>
+  irg.irg ? { data: { ...card.data, ...irg }, detail: { ...card.detail, ...irg } } : card;
 export type Card = { data: Json; detail: Json; object: CharacterObject | null };
 /** The card of a character the table does not hold (a description sequence, an old Hangul syllable), with
  *  its row of `graphemes`, which its gallery reads; none before a crop is written with it. */
@@ -156,9 +160,13 @@ async function namedGroups(env: Env, detail: Json): Promise<Json> {
 export async function characterCard(env: Env, value: string, tools: CharacterTools, ctx?: ExecutionContext): Promise<Card> {
   const text = tools.literal(value);
   const object = text ? await characterObject(env, cp(text), ctx) : null;
+  if (object && idsCharacter(text)) {
+    const card = withCandidates({ data: drawnIn(object.data), detail: drawnIn(await namedGroups(env, object.detail)) }, irgOf(await workingSet(), text));
+    return { ...card, object };
+  }
   if (object) return { data: drawnIn(object.data), detail: drawnIn(await namedGroups(env, object.detail)), object };
   const row = async () => (await env.ATLAS.prepare('SELECT id FROM graphemes WHERE text=?').bind(text).first<{ id: number }>())?.id ?? null;
-  if (idsCharacter(text)) return ownCard(text, describedCard(text), await row());
+  if (idsCharacter(text)) return ownCard(text, withCandidates(describedCard(text), irgOf(await workingSet(), text)), await row());
   if ([...text].length === 1 && isExtJ(text)) return ownCard(text, extJCard(text), await row());
   const drawn = drawnForm(text), head = drawn ? await characterObject(env, cp(drawn.for), ctx) : null;
   if (head) return drawnCard(text, head, await row());
