@@ -427,6 +427,45 @@ describe('roadmap stats', () => {
       '元聲韻學大成',
       '字學集要',
       '字學正本',
+      '字學指南',
+      '隸書正譌',
+      '六書正義',
+      '六書溯原直音',
+      '諧聲指南',
+      '音聲紀元',
+      '聲韻雜著',
+      '文韻考衷六聲會編',
+      '五先堂字學元元',
+      '字孿',
+      '韻表',
+      '聲表',
+      '元韻譜',
+      '從古正文',
+      '六書索隱',
+      '經子難字',
+      '轉注古音略',
+      '石鼓文正誤',
+      '字考啟蒙',
+      '古今字考',
+      '字辨',
+      '經籍簒詁',
+      '古今文字通釋',
+      '經典文字辨證書',
+      '金石文字辨異',
+      '字辨證篆',
+      '隸通',
+      '六書音韻表',
+      '六朝別字記',
+      '六書類纂',
+      '字學尋源',
+      '漢隸辨體',
+      '古籀餘論',
+      '古籀拾遺',
+      '倉頡篇輯本',
+      '倉頡篇補本',
+      '欽定音韻述微',
+      '韻徵',
+      '古韻譜',
       '書文音義便考私編',
       '難字直音',
       '韻略易通',
@@ -1780,5 +1819,14 @@ describe('roadmap stats', () => {
     expect(handwritten.editions.length).toBeGreaterThanOrEqual(7)
     expect(handwritten.editions[0]).toMatchObject({ edition: '明翁正春殿試卷', holder: '上海圖書館', pageCount: 13 })
     expect(handwritten.editions.find(e => e.edition === '清道光十五年殿試卷')).toMatchObject({ holder: '早稲田大学図書館', pageCount: 17 })
+    expect(dicts.find(w => w.title === '字學指南').editions[0].href).toContain('CADAL02046193')
+    expect(dicts.find(w => w.title === '音聲紀元').editions[0]).toMatchObject({ holder: '國家圖書館（臺北）', pageCount: 158 })
+    expect(dicts.find(w => w.title === '經籍簒詁')).toMatchObject({ by: '阮元', volumes: '106卷', credit: '千千结' })
+    expect(misc.find(w => w.title === '本草綱目')).toMatchObject({ by: '李時珍', volumes: '52卷', credit: '千千结' })
+    expect(misc.find(w => w.title === '群芳譜')).toMatchObject({ by: '王象晉', volumes: '30卷', credit: '千千结' })
+    expect(misc.find(w => w.title === '廣群芳譜')).toMatchObject({ by: '汪灝等', volumes: '100卷', credit: '千千结' })
+    const yinyunchanwei = dicts.find(w => w.title === '音韻闡微')
+    expect(yinyunchanwei).toMatchObject({ by: '李光地', credit: '玄晖allen' })
+    expect(yinyunchanwei.editions[0]).toMatchObject({ edition: '清雍正間武英殿刻本', holder: '中國國家圖書館', href: 'https://guji.nlc.cn/resource/resourceDetail?id=1002531&type=ziyuan', volumes: '10冊', status: 'planned' })
   })
 })

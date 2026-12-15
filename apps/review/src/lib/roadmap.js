@@ -269,6 +269,56 @@ export const STAGES = [
     { title: '字學三正', by: '郭一經', volumes: '4卷', credit: 'Syzygy', sources: ['Syzygy (2026-12-13)', '千千结 (2026-12-15)'], editions: [
       { edition: '明萬曆二十九年（1601）山東曹縣公署刊本', holder: NCL, href: commons('NCL-01202 字學三正.pdf'), volumes: '8冊', pageCount: 386, credit: 'Syzygy', brief: '四卷八冊，索書號110.2 01202。', sources: ['Syzygy (2026-12-13)', '千千结 (2026-12-15)'], status: 'planned' },
       { edition: '明萬曆刻本', holder: NLC, href: commons('NLC892-0146-208551 字學三正 第1冊.pdf'), volumes: '4冊', credit: 'Syzygy', brief: '善本書號CBM0517，九行二十一字。', sources: ['Syzygy (2026-12-13)', '千千结 (2026-12-15)'], status: 'planned' }] },
+    { title: '字學指南', by: '朱光家', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [
+      { edition: 'CADAL掃描分冊本', holder: PKU, href: commons('CADAL02046193 字學指南（一）.djvu'), credit: '千千结', sources: ['千千结 (2026-12-15)'], status: 'planned' }] },
+    { title: '隸書正譌', by: '吳元滿', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [
+      { edition: '明刊本（分冊掃描）', holder: '', href: commons('隸書正譌(一).djvu'), credit: '千千结', sources: ['千千结 (2026-12-15)'], status: 'planned' }] },
+    { title: '六書正義', by: '吳元滿', volumes: '12卷', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [
+      { edition: '明刊本（十二卷，十二冊）', holder: NLC, href: commons('NLC892-312002101283-313686 六書正義 十二卷 第1冊.pdf'), volumes: '12冊', credit: '千千结', sources: ['千千结 (2026-12-15)'], status: 'planned' }] },
+    { title: '六書溯原直音', by: '吳元滿', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
+    { title: '諧聲指南', by: '吳元滿', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [
+      { edition: 'CADAL掃描本', holder: PKU, href: commons('CADAL02046248 諧聲指南.djvu'), pageCount: 90, credit: '千千结', sources: ['千千结 (2026-12-15)'], status: 'planned' }] },
+    { title: '音聲紀元', by: '吳繼仕', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [
+      { edition: '明萬曆間重刊本', holder: NCL, href: commons('NCL-01153 音聲紀元.pdf'), pageCount: 158, credit: '千千结', sources: ['千千结 (2026-12-15)'], status: 'planned' }] },
+    { title: '聲韻雜著', by: '桑紹良', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
+    { title: '文韻考衷六聲會編', by: '桑紹良', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [
+      { edition: 'CADAL掃描分冊本', holder: PKU, href: commons('CADAL02046522 文韻考衷六聲會編（一）.djvu'), credit: '千千结', sources: ['千千结 (2026-12-15)'], status: 'planned' }] },
+    { title: '五先堂字學元元', by: '袁子讓', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [
+      { edition: 'CADAL掃描分冊本', holder: PKU, href: commons('CADAL02046466 五先堂字學元元（一）.djvu'), credit: '千千结', sources: ['千千结 (2026-12-15)'], status: 'planned' }] },
+    { title: '字孿', by: '葉秉敬', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [
+      { edition: '江戶寫本', holder: NAJ, href: commons('NAJDA-278-0113 字孿1.pdf'), credit: '千千结', brief: '請求番号278-0113。', sources: ['千千结 (2026-12-15)'], status: 'planned' }] },
+    { title: '韻表', by: '葉秉敬', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
+    { title: '聲表', by: '葉秉敬', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
+    { title: '元韻譜', by: '喬中和', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
+    { title: '從古正文', by: '黃諫', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
+    { title: '六書索隱', by: '楊慎', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
+    { title: '經子難字', by: '楊慎', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
+    { title: '轉注古音略', by: '楊慎', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
+    { title: '石鼓文正誤', by: '陶滋', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
+    { title: '字考啟蒙', by: '周宇', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
+    { title: '古今字考', by: '呂一奏', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
+    { title: '字辨', by: '熊文登', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
+    { title: '經籍簒詁', by: '阮元', volumes: '106卷', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
+    { title: '古今文字通釋', by: '呂世宜', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
+    { title: '經典文字辨證書', by: '畢沅', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
+    { title: '金石文字辨異', by: '邢澍', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
+    { title: '字辨證篆', by: '易本烺', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
+    { title: '隸通', by: '錢慶曾', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
+    { title: '六書音韻表', by: '段玉裁', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
+    { title: '六朝別字記', by: '趙之謙', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
+    { title: '六書類纂', by: '吳錦章', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
+    { title: '字學尋源', by: '吳錦章', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [
+      { edition: '清刊本（單冊掃描）', holder: '', href: commons('字学寻源.djvu'), credit: '千千结', sources: ['千千结 (2026-12-15)'], status: 'planned' }] },
+    { title: '漢隸辨體', by: '尹彭壽', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
+    { title: '古籀餘論', by: '孫詒讓', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
+    { title: '古籀拾遺', by: '孫詒讓', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
+    { title: '倉頡篇輯本', by: '孫星衍', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
+    { title: '倉頡篇補本', by: '孫星衍', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
+    { title: '欽定音韻述微', by: '梁國治等', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
+    { title: '音韻闡微', by: '李光地', volumes: '18卷（附韻譜1卷）', credit: '玄晖allen', sources: ['#2429 (玄晖allen, 2026-12-15)'], editions: [
+      { edition: '清雍正間武英殿刻本', holder: NLC, href: 'https://guji.nlc.cn/resource/resourceDetail?id=1002531&type=ziyuan', volumes: '10冊', credit: '玄晖allen', brief: '十八卷附韻譜一卷，十冊，索書號FGPG 字158。', sources: ['#2429 (玄晖allen, 2026-12-15)'], status: 'planned' }] },
+    { title: '韻徵', by: '安吉', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
+    { title: '古韻譜', by: '王念孫', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
     { title: '書文音義便考私編', by: '李登', credit: '千千结', sources: ['#2231 (千千结)'], editions: [] },
     { title: '難字直音', by: '李登', credit: '千千结', sources: ['#2231 (千千结)'], editions: [] },
     { title: '韻略易通', by: '蘭茂', volumes: '2卷', credit: '千千结', sources: ['#2231 (千千结)'], editions: [
@@ -796,6 +846,9 @@ export const STAGES = [
       { edition: '清乾隆間寫文溯閣四庫全書本（六卷）', holder: '九州大学附属図書館', href: commons('KUL202358674 瑟譜六卷 清乾隆間寫文溯閣四庫全書本.pdf'), credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], status: 'planned' }] },
     { title: '揚子法言', volumes: '10卷', credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], editions: [
       { edition: '清乾隆間寫文源閣四庫全書本（十卷）', holder: 'Russian State Library', href: commons('RSL01008469722 揚子法言十卷 清乾隆間寫文源閣四庫全書本.pdf'), credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], status: 'planned' }] },
+    { title: '本草綱目', by: '李時珍', volumes: '52卷', credit: '千千结', sources: ['#2427 (千千结, 2026-12-15)'], editions: [] },
+    { title: '群芳譜', by: '王象晉', volumes: '30卷', credit: '千千结', sources: ['#2428 (千千结, 2026-12-15)'], editions: [] },
+    { title: '廣群芳譜', by: '汪灝等', volumes: '100卷', credit: '千千结', sources: ['#2428 (千千结, 2026-12-15)'], editions: [] },
     { title: '清代試帖・奏疏・檔案（手寫文獻）', desc: '明清殿試卷、試帖、奏疏與官私檔案手寫文獻，擬收錄作近代實用楷行書字形樣本。', credit: 'Syzygy', sources: ['#2315 (Syzygy, 2026-12-15)', '#2420 (Syzygy, 2026-12-15)'], editions: [
       { edition: '明翁正春殿試卷', holder: '上海圖書館', href: commons('Shanghai_翁正春殿試卷.pdf'), pageCount: 13, credit: 'Syzygy', sources: ['#2420 (Syzygy, 2026-12-15)'], status: 'planned' },
       { edition: '清乾隆十九年紀昀殿試卷', holder: '上海圖書館', href: commons('Shanghai_清乾隆十九年紀昀殿試卷.pdf'), pageCount: 15, credit: 'Syzygy', sources: ['#2420 (Syzygy, 2026-12-15)'], status: 'planned' },
