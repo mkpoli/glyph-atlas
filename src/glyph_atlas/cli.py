@@ -1208,15 +1208,25 @@ def import_daijiten(
     clone: Annotated[Path | None, typer.Option(help="a clone of HNG daijiten-data")] = None,
     manifest: Annotated[Path | None, typer.Option(help="cached NDL 950498 IIIF manifest JSON")] = None,
     fetch_manifest: Annotated[bool, typer.Option(help="fetch NDL 950498 IIIF manifest when uncached")] = True,
+    unihan: Annotated[Path | None, typer.Option(help="Unihan zip or Unihan_DictionaryIndices.txt for kMorohashi")] = None,
+    use_unihan: Annotated[bool, typer.Option(help="resolve missing UCS via Unihan kMorohashi")] = True,
     limit: Annotated[int | None, typer.Option(help="stop after this many crops")] = None,
     out: Annotated[Path, typer.Option(help="directory for the tables")] = Path("work/daijiten"),
 ) -> None:
     """Import the Daijiten (上田万年等編『大字典』, 1917) headword dataset from HNG daijiten-data."""
     from .importers import daijiten
 
-    counts = daijiten.import_all(out, clone=clone, manifest=manifest, fetch_manifest=fetch_manifest, limit=limit)
+    counts = daijiten.import_all(
+        out,
+        clone=clone,
+        manifest=manifest,
+        fetch_manifest=fetch_manifest,
+        unihan=unihan,
+        use_unihan=use_unihan,
+        limit=limit,
+    )
     for name, rows in counts.items():
-        typer.echo(f"{name:<12} {rows:>10}")
+        typer.echo(f"{name:<18} {rows:>10}")
 
 
 @import_app.command("rare-compendium")
