@@ -198,6 +198,30 @@ the pages of `first`.
 (`glyph_atlas.pigment`), 41 on the eight pages, none of them a counted box: 89.1
 (`results/counts-detector-x1.5-fill2-ink.json`).
 
+## Dictionary separator review
+
+For vertical dictionaries with two lanes of smaller 內文, run a separate pass on the
+predicted roles before refining crop boundaries. Use a fresh output directory and the original scan cache.
+
+```sh
+uv run --extra ocr python models/benchmark/refine_dictionary.py --separators-only predictions.jsonl cache/images work/separators
+uv run python models/benchmark/dictionary.py references.jsonl work/separators/predictions.jsonl
+```
+
+The pass looks above 字頭 for a printed circle boxed as 內文. It skips scans with median
+字頭 width outside the open interval (34, 230) pixels. Review 一, 口, faint strokes
+and touching characters in the original scan before accepting any change.
+
+| File | Separator review |
+| --- | --- |
+| `predictions.jsonl` | Proposed `mark` roles and ring bounds on the original IDs |
+| `unflagged.jsonl` | All input cuts with their original roles and bounds |
+| `review.jsonl` | Before and after roles and boxes, nearby 字頭 ID and ring correlation |
+
+Only unambiguous proposals appear in the review file. Multiple matches leave the original cuts intact.
+Correlation measures a template match. It does not estimate the probability that a
+cut is correct. The command reads no transcriptions or reference annotations.
+
 ## Dictionary crop boundaries
 
 Run the optional ink pass after assigning roles. It uses the original scan pixels and
