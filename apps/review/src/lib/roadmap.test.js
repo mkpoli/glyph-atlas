@@ -10,6 +10,102 @@ describe('roadmap stats', () => {
     expect(erya.editions).toHaveLength(5)
   })
 
+  test('孟法師碑 lists the corrected NDL facsimile edition once and deduplicates NDL PID submissions (#2294)', () => {
+    const works = STAGES.flatMap(stage => stage.works).filter(work => work.title === '孟法師碑')
+    expect(works).toHaveLength(1)
+    expect(STAGES.find(stage => stage.key === 'calligraphy').works).toContain(works[0])
+    const matches = works[0].editions.filter(edition => edition.href === 'https://commons.wikimedia.org/wiki/File:NDL924688_%E5%AD%9F%E6%B3%95%E5%B8%AB%E7%A2%91.pdf')
+    expect(matches).toHaveLength(1)
+    expect(matches[0]).toMatchObject({
+      edition: '影印本（影印剪裱唐拓本）',
+      holder: '国立国会図書館',
+      href: 'https://commons.wikimedia.org/wiki/File:NDL924688_%E5%AD%9F%E6%B3%95%E5%B8%AB%E7%A2%91.pdf',
+      aliases: ['https://dl.ndl.go.jp/pid/924688'],
+      credit: 'Syzygy',
+      sources: ['#2294 (Syzygy, 2026-12-15)'],
+      status: 'planned',
+    })
+    const merged = mergeSubmissions(STAGES, [{
+      id: 'ndl-924688',
+      stage: 'calligraphy',
+      title: '孟法師碑',
+      edition: '剪裱唐拓本',
+      holder: '国立国会図書館',
+      source_url: 'https://dl.ndl.go.jp/pid/924688',
+      manifest_url: 'https://dl.ndl.go.jp/api/iiif/924688/manifest.json',
+      status: 'planned',
+    }])
+    const mergedWork = merged.find(stage => stage.key === 'calligraphy').works.find(work => work.title === '孟法師碑')
+    expect(mergedWork.editions).toHaveLength(works[0].editions.length)
+  })
+
+  test('字貫 includes both NAJ holdings and matches 字貫提要 search (#2283)', () => {
+    const works = STAGES.flatMap(s => s.works).filter(w => w.title === '字貫')
+    expect(works).toHaveLength(1)
+    expect(STAGES.flatMap(s => s.works).filter(w => w.title === '字貫提要')).toHaveLength(0)
+    const [work] = works
+    expect(work).toMatchObject({
+      title: '字貫',
+      by: '王錫侯',
+      volumes: '40卷',
+      sources: ['#2283 (你家胡妹, 2026-12-14)', '#2283 (玄晖allen, 2026-12-14)'],
+      credit: '你家胡妹',
+    })
+    expect(work.editions).toEqual([
+      {
+        edition: '江戸刊本（10冊，請求番号 278-0122）',
+        holder: '国立公文書館（内閣文庫）',
+        href: 'https://www.digital.archives.go.jp/file/1070253',
+        volumes: '40卷',
+        brief: '簿冊標題：字貫；関連事項：字貫提要。',
+        credit: '玄晖allen',
+        sources: ['#2283 (玄晖allen, 2026-12-14)', 'https://www.digital.archives.go.jp/file/1070253'],
+        status: 'planned',
+      },
+      {
+        edition: '清乾隆刊本（40冊，請求番号 経048-0003）',
+        holder: '国立公文書館（内閣文庫）',
+        href: 'https://www.digital.archives.go.jp/file/1070262',
+        volumes: '40卷（検具12卷・首1卷）',
+        brief: '旧蔵者：豊後佐伯藩主毛利高標献上本。',
+        credit: '玄晖allen',
+        sources: ['#2283 (玄晖allen, 2026-12-14)', 'https://www.digital.archives.go.jp/file/1070262'],
+        status: 'planned',
+      },
+    ])
+    const allHrefs = STAGES.flatMap(s => s.works).flatMap(w => w.editions).map(e => e.href)
+    expect(allHrefs.filter(h => h === 'https://www.digital.archives.go.jp/file/1070253')).toHaveLength(1)
+    expect(allHrefs.filter(h => h === 'https://www.digital.archives.go.jp/file/1070262')).toHaveLength(1)
+    const planned = filterStagesByStatus(STAGES, 'planned')
+    for (const query of ['字貫', '字貫提要', '王錫侯']) {
+      const results = filterStagesByQuery(planned, query)
+      expect(results).toHaveLength(1)
+      expect(results[0].key).toBe('dictionaries')
+      expect(results[0].works).toEqual([work])
+    }
+    expect(filterStagesByStatus(STAGES, 'open').flatMap(s => s.works).filter(w => w.title === '字貫')).toHaveLength(0)
+    for (const edition of work.editions) {
+      expect(edition.edition).not.toMatch(/#\d+/)
+      expect(edition.sources.join('\n')).not.toMatch(/\.zip/i)
+    }
+  })
+
+  test('集王聖教序 uses Taipei Palace 0012 with the retouching caution (#2291)', () => {
+    const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '集王聖教序')
+    const editions = work.editions.filter(edition => edition.holder === '國立故宮博物院')
+    expect(editions).toHaveLength(1)
+    expect(editions[0].edition).toContain('南宋拓')
+    expect(editions[0].edition).toContain('故帖000012')
+    expect(decodeURIComponent(editions[0].href)).toBe('https://commons.wikimedia.org/wiki/File:NPM-故帖000012_宋拓聖教序_冊.pdf')
+    expect(editions[0].brief).toContain('墨描補')
+    expect(editions[0].brief).toContain('仿北宋拓本特徵')
+    expect(editions[0].brief).toContain('使用宜慎')
+    expect(editions[0].sources).toContain('#2291 (Syzygy, 2026-12-14; 展覽說明20081012，轉引)')
+    expect(editions[0].status).toBe('planned')
+    expect(JSON.stringify(work)).not.toContain('000013')
+    expect(work.editions.find(edition => edition.holder === '東京国立博物館').href).toBe('https://colbase.nich.go.jp/collection_items/tnm/TB-1633')
+  })
+
   test('小學 candidates from #2201 retain credit with editions undecided', () => {
     const dicts = STAGES.find(s => s.key === 'dictionaries').works
     for (const title of ['字彙數求聲', '諧聲品字箋']) {
@@ -107,6 +203,25 @@ describe('roadmap stats', () => {
     expect(edition.status).toBe('published')
     const counts = { books: 12, pages: 100, crops: 1000 }
     expect(editionStats(edition, { by_prefix: { 'zihuibu-hyl': counts } })).toEqual(counts)
+  })
+
+  test('新修累音引證群籍玉篇 lists the NLC 11540 Jin print alongside the published ZHSY edition (#2273)', () => {
+    const works = STAGES.find(stage => stage.key === 'dictionaries').works
+      .filter(work => work.title === '新修累音引證群籍玉篇')
+    expect(works).toHaveLength(1)
+    expect(works[0].credit).toBe('千千结')
+    expect(works[0].editions.find(edition => edition.source === 'yupian-jin')?.status).toBe('published')
+    const nlc = works[0].editions.find(edition => edition.credit === '玄晖allen')
+    expect(nlc).toMatchObject({
+      edition: '金刻本（十二冊，存二十九卷，國圖索書號11540，珍貴古籍00355）',
+      holder: '中國國家圖書館',
+      status: 'planned',
+      sources: ['#2273 (玄晖allen, 2026-12-14)'],
+    })
+    expect(nlc.sources.some(source => /\.zip$/i.test(source))).toBe(false)
+    expect(nlc.brief).toContain('陳昂批註')
+    expect(nlc.href).toBeUndefined()
+    expect(nlc.source).toBeUndefined()
   })
 
   test('detailedTally matches tally and tracks works, holders and stages', () => {
@@ -614,6 +729,30 @@ describe('roadmap stats', () => {
     expect(work.volumes).toBe('65卷')
   })
 
+  test('范文正公集 incorporates the NLC scan and catalogue follow-ups (#2287)', () => {
+    const works = STAGES.flatMap(s => s.works).filter(w => w.title === '范文正公集')
+    expect(works).toHaveLength(1)
+    const [work] = works
+    expect(work.volumes).toBe('20卷')
+    expect(work.editions).toHaveLength(1)
+    const [edition] = work.editions
+    expect(edition).toMatchObject({
+      edition: '北宋刻本',
+      holder: '中國國家圖書館',
+      href: 'https://guji.nlc.cn/resource/resourceDetail?id=1011084&type=ziyuan',
+      volumes: '9冊',
+      credit: 'Syzygy',
+      sources: ['#1885 (Syzygy)', '#2287 (Syzygy, 2026-12-14)', '#2287 (玄晖allen, 2026-12-14)'],
+      status: 'planned',
+    })
+    for (const detail of ['范文正公文集', '二十卷', '960–1127', '卷一抄配', '01079', '11393', '線裝', '19.2×30.5cm', '9行18字', '白口', '左右雙邊']) {
+      expect(edition.brief).toContain(detail)
+    }
+    expect(edition.pageCount).toBeUndefined()
+    expect(edition.edition).not.toMatch(/#\d+/)
+    expect(edition.sources.join('\n')).not.toMatch(/Reference ID|\.zip/i)
+  })
+
   test('2026-12-09 evening roadmap batch (#1877, #1879, #1880, #1885, #1887, #1892) is present', () => {
     const dicts = STAGES.find(s => s.key === 'dictionaries').works
     const erya = dicts.find(w => w.title === '爾雅').editions
@@ -811,10 +950,35 @@ describe('roadmap stats', () => {
     expect(work.volumes).toBe('2巻')
     expect(work.credit).toBe('玄晖allen')
     expect(work.sources).toContain('#2245 (玄晖allen, 2026-12-13)')
-    expect(work.editions).toHaveLength(5)
+    expect(work.editions.filter(e => e.holder === '国立国会図書館')).toHaveLength(5)
     for (const pid of ['2538644', '2532290', '2533068', '2533037', '13706497']) {
       expect(work.editions.some(e => e.href === `https://dl.ndl.go.jp/pid/${pid}` && e.holder === '国立国会図書館' && e.status === 'planned')).toBe(true)
     }
+  })
+
+  test('下學集 includes the three manuscript copies from #2302', () => {
+    const work = filterStagesByQuery(STAGES, '下學集')[0].works[0]
+    expect(work.editions).toHaveLength(8)
+    const copies = [
+      ['東京教育大本', '筑波大学附属図書館', 'チ320-7', 83, '2巻1冊',
+        'https://dc.tulips.tsukuba.ac.jp/s/pub_ja/document/rb_10076700088',
+        'https://dc.tulips.tsukuba.ac.jp/iiif/3/rb_10076700088/manifest'],
+      ['文明十一年本', '静嘉堂文庫', '104函51架 18604', 65, '2巻1冊',
+        'https://kokusho.nijl.ac.jp/biblio/300082458',
+        'https://kokusho.nijl.ac.jp/biblio/300082458/manifest'],
+      ['文明十七年本', '筑波大学附属図書館', 'チ320-8', 47, '下巻1冊',
+        'https://kokusho.nijl.ac.jp/biblio/100001020',
+        'https://kokusho.nijl.ac.jp/biblio/100001020/manifest'],
+    ]
+    for (const [name, holder, shelfmark, pageCount, volumes, href, iiif] of copies) {
+      const edition = work.editions.find(e => e.edition.includes(name))
+      expect(edition).toMatchObject({ holder, pageCount, volumes, href, iiif, credit: '玄晖allen', status: 'planned' })
+      expect(edition.edition).toContain(shelfmark)
+      expect(edition.sources).toContain('#2302 (玄晖allen, 2026-12-15)')
+      expect(filterStagesByQuery(STAGES, shelfmark)[0].works).toContain(work)
+    }
+    expect(work.editions.find(e => e.edition.includes('東京教育大本')).aliases)
+      .toContain('https://kokusho.nijl.ac.jp/biblio/100000565')
   })
 
   test('roadmap credits and sources use canonical contributor names instead of raw chat aliases', () => {
