@@ -914,10 +914,35 @@ describe('roadmap stats', () => {
     expect(work.volumes).toBe('2巻')
     expect(work.credit).toBe('玄晖allen')
     expect(work.sources).toContain('#2245 (玄晖allen, 2026-12-13)')
-    expect(work.editions).toHaveLength(5)
+    expect(work.editions.filter(e => e.holder === '国立国会図書館')).toHaveLength(5)
     for (const pid of ['2538644', '2532290', '2533068', '2533037', '13706497']) {
       expect(work.editions.some(e => e.href === `https://dl.ndl.go.jp/pid/${pid}` && e.holder === '国立国会図書館' && e.status === 'planned')).toBe(true)
     }
+  })
+
+  test('下學集 includes the three manuscript copies from #2302', () => {
+    const work = filterStagesByQuery(STAGES, '下學集')[0].works[0]
+    expect(work.editions).toHaveLength(8)
+    const copies = [
+      ['東京教育大本', '筑波大学附属図書館', 'チ320-7', 83, '2巻1冊',
+        'https://dc.tulips.tsukuba.ac.jp/s/pub_ja/document/rb_10076700088',
+        'https://dc.tulips.tsukuba.ac.jp/iiif/3/rb_10076700088/manifest'],
+      ['文明十一年本', '静嘉堂文庫', '104函51架 18604', 65, '2巻1冊',
+        'https://kokusho.nijl.ac.jp/biblio/300082458',
+        'https://kokusho.nijl.ac.jp/biblio/300082458/manifest'],
+      ['文明十七年本', '筑波大学附属図書館', 'チ320-8', 47, '下巻1冊',
+        'https://kokusho.nijl.ac.jp/biblio/100001020',
+        'https://kokusho.nijl.ac.jp/biblio/100001020/manifest'],
+    ]
+    for (const [name, holder, shelfmark, pageCount, volumes, href, iiif] of copies) {
+      const edition = work.editions.find(e => e.edition.includes(name))
+      expect(edition).toMatchObject({ holder, pageCount, volumes, href, iiif, credit: '玄晖allen', status: 'planned' })
+      expect(edition.edition).toContain(shelfmark)
+      expect(edition.sources).toContain('#2302 (玄晖allen, 2026-12-15)')
+      expect(filterStagesByQuery(STAGES, shelfmark)[0].works).toContain(work)
+    }
+    expect(work.editions.find(e => e.edition.includes('東京教育大本')).aliases)
+      .toContain('https://kokusho.nijl.ac.jp/biblio/100000565')
   })
 
   test('roadmap credits and sources use canonical contributor names instead of raw chat aliases', () => {
