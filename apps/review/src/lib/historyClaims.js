@@ -117,6 +117,14 @@ export function formDecisionLabel(decision, t) {
   return DECISION_KEYS[decision] ? t(DECISION_KEYS[decision]) : decision
 }
 
+export function formIssueLabel(issue, hasIssueTitle, t) {
+  if (!issue) return null
+  if (issue === 'crop') return t('forms.cluster.crop')
+  if (issue === 'mixed') return t('forms.mixed')
+  if (hasIssueTitle(issue)) return t(`issue.${issue}.title`)
+  return null
+}
+
 /** Resolve the readable glyph for the 40px label column of any non-review history item. */
 export function itemGlyph(item) {
   const candidates = [item.character, item.label, item.subject_label, item.object_label, runCharFromValue(item.value)]
@@ -136,7 +144,10 @@ export function claimDetail(item, t) {
   const subjectText = item.subject_label ?? (
     !item.target && item.subject && !isInternalId(item.subject) ? decodeGraphemeKey(item.subject) : null
   )
-  if (item.predicate === 'has_structure' || item.predicate === 'written_for' || item.predicate === 'folds_into') {
+  if (
+    item.predicate === 'has_grapheme' || item.predicate === 'has_form'
+    || item.predicate === 'has_structure' || item.predicate === 'written_for' || item.predicate === 'folds_into'
+  ) {
     if (subjectText && objectText && subjectText !== objectText) {
       return { from: subjectText, to: objectText, text: `${subjectText} → ${objectText}`, asScript: true }
     }

@@ -15,6 +15,7 @@
     claimDetail,
     decodeGraphemeKey,
     formDecisionLabel,
+    formIssueLabel,
     isInternalId,
     itemGlyph,
     predicateLabel,
@@ -227,11 +228,12 @@
                 {@const glyph = itemGlyph(item)}
                 {@const decision = formDecisionLabel(item.decision, t)}
                 {@const formText = item.form && !isInternalId(item.form) ? decodeGraphemeKey(item.form) : null}
+                {@const issueText = formIssueLabel(item.issue, hasIssueTitle, t)}
                 <a class="history-row manual" href={item.form ? localize(`/form/${encodeURIComponent(item.form)}`) : localize(`/forms/${encodeURIComponent(item.family ?? '')}`)}>
                   <span class="history-time">{when(item.at)}</span>
                   {@render reviewer(item)}
                   <span class="history-label">{@render label(glyph)}</span>
-                  <span class="history-decision">{decision}{#if formText} · <ScriptText text={formText} />{/if}{#if item.issue && hasIssueTitle(item.issue)} · {t(`issue.${item.issue}.title`)}{/if}{#if item.note} · {item.note}{/if}</span>
+                  <span class="history-decision">{decision}{#if formText} · <ScriptText text={formText} />{/if}{#if issueText} · {issueText}{/if}{#if item.note} · {item.note}{/if}</span>
                 </a>
               {:else if item.kind === 'ruling'}
                 {@const glyph = itemGlyph(item)}

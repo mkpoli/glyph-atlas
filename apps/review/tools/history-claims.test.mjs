@@ -4,6 +4,7 @@ import {
   claimDetail,
   decodeGraphemeKey,
   formDecisionLabel,
+  formIssueLabel,
   formatClaimValue,
   isGlyphLabel,
   itemGlyph,
@@ -49,8 +50,14 @@ describe('historyClaims', () => {
   })
 
   it('builds readable claim details and never exposes internal IDs', () => {
-    expect(claimDetail({ predicate: 'has_grapheme', object: 'U+753A', object_label: '町' }, t)).toEqual({ text: '町', asScript: true })
+    expect(claimDetail({ predicate: 'has_grapheme', object: 'U+753A', object_label: '町', subject_label: '町' }, t)).toEqual({ text: '町', asScript: true })
+    expect(claimDetail({ predicate: 'has_grapheme', object: 'U+305B', object_label: 'せ', subject_label: 'セ' }, t)).toEqual({
+      from: 'セ', to: 'せ', text: 'セ → せ', asScript: true,
+    })
     expect(claimDetail({ predicate: 'has_form', object: 'fm:1', object_label: '旣' }, t)).toEqual({ text: '旣', asScript: true })
+    expect(claimDetail({ predicate: 'has_form', object: 'fm:2', subject_label: '緫', object_label: '⿰糹怱' }, t)).toEqual({
+      from: '緫', to: '⿰糹怱', text: '緫 → ⿰糹怱', asScript: true,
+    })
     expect(claimDetail({ predicate: 'has_form', object: 'fm:missing', object_label: null, subject: 'ar:1' }, t)).toBeNull()
     expect(claimDetail({ predicate: 'has_form', target: '44g0034', object: 'fm:missing', object_label: null, subject: 'codh:1-3', subject_label: null }, t)).toBeNull()
     expect(claimDetail({ predicate: 'writes_word', target: '44g0034', object: 'ja/にしん/名詞', object_label: null, subject: 'ar:1', subject_label: null }, t)).toBeNull()
@@ -70,5 +77,10 @@ describe('historyClaims', () => {
     expect(actionLabel('accept', t)).toBe('crop.changes.action.accept')
     expect(formDecisionLabel('cluster', t)).toBe('history.formDecision.cluster')
     expect(formDecisionLabel('inherit', t)).toBe('forms.followCluster')
+    const hasIssue = id => id === 'character'
+    expect(formIssueLabel('crop', hasIssue, t)).toBe('forms.cluster.crop')
+    expect(formIssueLabel('mixed', hasIssue, t)).toBe('forms.mixed')
+    expect(formIssueLabel('character', hasIssue, t)).toBe('issue.character.title')
+    expect(formIssueLabel('unknown', hasIssue, t)).toBeNull()
   })
 })
