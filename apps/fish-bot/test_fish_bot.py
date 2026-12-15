@@ -10270,3 +10270,17 @@ def test_user_identity_set_auto_binds_caller_display_name_as_alias(tmp_path):
     assert "𬭊𬭳𬭛𬭶" in saved["aliases"]
     assert caller_mxid in saved["mxids"]
     assert store.canonical_name("𬭊𬭳𬭛𬭶", caller_mxid) == "小了喵了咪"
+
+
+def test_edition_verification_matches_simplified_and_cjk_era_years_from_kokusho(tmp_path):
+    store = fish_bot.Store(tmp_path / "kokusho.db")
+    lookup = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False)
+    url = "https://kokusho.nijl.ac.jp/biblio/100302154"
+    lookup.begin_roadmap_turn(url)
+    lookup._roadmap_pages[url] = ["Label: 倭名類聚抄\nDate: 村上 勘兵衛 寛文7\nAttribution: 広島大学図書館 国文学研究資料館"]
+    assert lookup._edition_unverified_parts(url, [], "宽文七年", {"title": "倭名類聚抄"}) == []
+    assert lookup._edition_unverified_parts(url, [], "寛文七年", {"title": "倭名類聚抄"}) == []
+    url2 = "https://kokusho.nijl.ac.jp/biblio/100390164"
+    lookup.begin_roadmap_turn(url2)
+    lookup._roadmap_pages[url2] = ["Label: 倭名類聚抄\nDate: 慶安1"]
+    assert lookup._edition_unverified_parts(url2, [], "庆安元年", {"title": "倭名類聚抄"}) == []
