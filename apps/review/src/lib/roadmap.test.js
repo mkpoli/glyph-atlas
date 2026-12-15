@@ -1746,5 +1746,11 @@ describe('roadmap stats', () => {
     const misc = STAGES.find(s => s.key === 'miscellanies').works
     const neigedaku = misc.find(w => w.title === '內閣大庫奏檔')
     expect(neigedaku.editions[0]).toMatchObject({ edition: '清寫本（第1冊）', holder: '中國國家圖書館', pageCount: 4 })
+    const calligraphy = STAGES.find(s => s.key === 'calligraphy').works
+    for (const title of ['本願寺本三十六人家集', '西狹頌', '喪亂帖', '龍門二十品', '古詩四帖', '顏勤禮碑', '神策軍碑', '韭花帖', '洛神賦卷']) {
+      const w = calligraphy.find(x => x.title === title)
+      expect(w.editions.length, `expected linked edition for ${title}`).toBeGreaterThan(0)
+      expect(w.editions[0].href).toBeTruthy()
+    }
   })
 })
