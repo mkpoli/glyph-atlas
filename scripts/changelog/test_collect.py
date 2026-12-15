@@ -171,6 +171,15 @@ def test_extract_credits_dedupes_aliases_and_strips_parentheticals():
     assert by_name["千千结"]["github"] == "qqj-jj"
     assert by_name["小隹"]["user"] == "c8983fcd-92f3-4474-891e-cd7a9325ef64"
 
+    # Uncatalogued GitHub author + plain community mention must merge into one credit
+    gh_and_plain = collect.extract_credits(
+        "Suggested by porges.",
+        [{"number": 2202, "author": {"login": "porges"}, "body": ""}],
+    )
+    assert len(gh_and_plain) == 1
+    assert gh_and_plain[0]["name"] == "@porges"
+    assert gh_and_plain[0]["kind"] == "github"
+
 
 def test_identity_resolver_merges_sqlite_identities(tmp_path):
     import sqlite3

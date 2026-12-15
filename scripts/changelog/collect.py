@@ -482,7 +482,7 @@ def _credit_key(credit: dict[str, Any]) -> str:
     if credit.get("user"):
         return f"u:{credit['user']}"
     if credit.get("github"):
-        return f"g:{str(credit['github']).lstrip('@').casefold()}"
+        return f"n:{str(credit['github']).lstrip('@').casefold()}"
     return f"n:{str(credit.get('name') or '').lstrip('@').casefold()}"
 
 
@@ -494,6 +494,8 @@ def _merge_credit(found: dict[str, dict[str, Any]], credit: dict[str, Any]) -> N
         return
     if existing.get("kind") != "github" and credit.get("kind") == "github":
         existing["kind"] = "github"
+        if not existing.get("user") and credit.get("name", "").startswith("@"):
+            existing["name"] = credit["name"]
     for field in ("user", "github", "href"):
         if not existing.get(field) and credit.get(field):
             existing[field] = credit[field]

@@ -220,7 +220,7 @@ export function canonicalizeCredit(credit: ChangelogCredit): ChangelogCredit | n
 
 function creditKey(credit: ChangelogCredit): string {
   if (credit.user) return `u:${credit.user}`;
-  if (credit.github) return `g:${credit.github.replace(/^@/, '').toLowerCase()}`;
+  if (credit.github) return `n:${credit.github.replace(/^@/, '').toLowerCase()}`;
   return `n:${credit.name.replace(/^@/, '').toLowerCase()}`;
 }
 
@@ -231,7 +231,10 @@ function mergeCreditInto(map: Map<string, ChangelogCredit>, credit: ChangelogCre
     map.set(key, { ...credit });
     return;
   }
-  if (existing.kind !== 'github' && credit.kind === 'github') existing.kind = 'github';
+  if (existing.kind !== 'github' && credit.kind === 'github') {
+    existing.kind = 'github';
+    if (!existing.user && credit.name.startsWith('@')) existing.name = credit.name;
+  }
   if (!existing.user && credit.user) existing.user = credit.user;
   if (!existing.github && credit.github) existing.github = credit.github;
   if (!existing.href && credit.href) existing.href = credit.href;

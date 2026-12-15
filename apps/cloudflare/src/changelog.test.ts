@@ -274,5 +274,16 @@ describe('canonicalizeCredit and normalizeEntryCredits', () => {
     }]);
     expect(normalized[0].credits.length).toBe(1);
     expect(normalized[0].credits[0].name).toBe('千千结');
+
+    const uncatalogued = normalizeEntryCredits([{
+      ...sampleEntries[0],
+      credits: [
+        { name: 'porges', kind: 'community' },
+        { name: '@porges', kind: 'github', href: 'https://github.com/porges' },
+      ],
+    }]);
+    expect(uncatalogued[0].credits.length).toBe(1);
+    expect(uncatalogued[0].credits[0].name).toBe('@porges');
+    expect(uncatalogued[0].credits[0].kind).toBe('github');
   });
 });
