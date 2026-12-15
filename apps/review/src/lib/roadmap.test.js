@@ -511,7 +511,36 @@ describe('roadmap stats', () => {
 
     const kangxi = dictionaries.find(w => w.title === '康熙字典')
     expect(kangxi.editions.find(e => e.source === 'kangxi-zidian-wul').edition).toContain('清坊刻本')
-    expect(kangxi.editions.some(e => e.edition.includes('A02130') && e.credit === 'Syzygy')).toBe(true)
+    const kangxiNlc = kangxi.editions.find(e => e.edition.includes('A02130'))
+    expect(kangxiNlc).toMatchObject({
+      edition: '清康熙五十五年（1716）內府刻本（A02130，故宮同版，巳集上缺第百十三葉）',
+      holder: '中國國家圖書館',
+      href: 'http://read.nlc.cn/allSearch/searchDetail?searchType=all&showType=1&indexName=data_892&fid=412000002824',
+      credit: 'Syzygy',
+      status: 'planned',
+    })
+    expect(kangxiNlc.sources).toContain('#2311 (玄晖allen, 2026-12-15)')
+    expect(kangxiNlc.edition).not.toMatch(/#\d+/)
+
+    const dedupedKangxi = mergeSubmissions(STAGES, [{
+      id: 'sub-kangxi-nlc-a02130',
+      stage: 'dictionaries',
+      title: '康熙字典',
+      edition: '康熙字典十二集',
+      holder: '中國國家圖書館',
+      credit: '玄晖allen',
+      source_url: 'http://read.nlc.cn/allSearch/searchDetail?searchType=all&showType=1&indexName=data_892&fid=412000002824',
+      status: 'planned',
+    }]).find(s => s.key === 'dictionaries').works.find(w => w.title === '康熙字典')
+    expect(dedupedKangxi.editions).toHaveLength(kangxi.editions.length)
+    expect(dedupedKangxi.editions.find(e => e.edition.includes('A02130'))).toMatchObject({
+      edition: kangxiNlc.edition,
+      holder: '中國國家圖書館',
+      href: kangxiNlc.href,
+      credit: 'Syzygy',
+      brief: '康熙殿版初刻本，與故宮藏本同版。',
+      status: 'planned',
+    })
 
     const miscellanies = STAGES.find(s => s.key === 'miscellanies').works
     const bapu = miscellanies.find(w => w.title === '八譜')
