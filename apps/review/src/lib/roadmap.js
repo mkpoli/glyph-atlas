@@ -1049,9 +1049,11 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
   const byUrl = new Map()
   const byTitleEdition = new Map()
   const byTitle = new Map()
+  const byWorkTitle = new Map()
   for (const stage of cloned) {
     for (const work of stage.works) {
       byTitle.set(`${stage.key}\0${work.title}`, work)
+      if (!byWorkTitle.has(work.title)) byWorkTitle.set(work.title, work)
       for (const edition of work.editions) {
         if (edition.source) bySource.set(edition.source, edition)
         const norm = normalizeUrl(edition.href)
@@ -1116,20 +1118,22 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
       status: item.status === 'published' || item.status === 'underway' ? item.status : 'planned',
     }
 
-    const existingWork = stage.works.find(w => w.title === item.title)
+    const existingWork = stage.works.find(w => w.title === item.title) ?? byWorkTitle.get(item.title)
     if (existingWork) {
       existingWork.editions.push(newEdition)
       if (submittedAt && (!existingWork.submittedAt || submittedAt > existingWork.submittedAt)) {
         existingWork.submittedAt = submittedAt
       }
     } else {
-      stage.works.push({
+      const created = {
         title: item.title,
         credit: creditName || undefined,
         creditImage,
         submittedAt,
         editions: [newEdition],
-      })
+      }
+      stage.works.push(created)
+      if (!byWorkTitle.has(item.title)) byWorkTitle.set(item.title, created)
     }
     if (newEdition.source) bySource.set(newEdition.source, newEdition)
     for (const u of [newEdition.href, item.source_url, item.manifest_url, item.canonical_url]) {

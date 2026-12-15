@@ -10180,3 +10180,35 @@ export const STAGES = [
     ]:
         res = lookup._site_state("glyphatlas", kind="roadmap", query=q)
         assert res["matched_count"] == expected_n, (q, res)
+        assert res["curated_matches"][0]["stage"] == "histories"
+
+
+def test_roadmap_site_state_hides_graduated_community_proposal_already_in_curated(tmp_path, monkeypatch):
+    store = fish_bot.Store(tmp_path / "rm_grad.db")
+    lookup = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False)
+    sample = """
+export const STAGES = [
+  { key: 'collections', works: [
+    { title: '六藝之一錄', credit: 'Syzygy', editions: [
+      { edition: '清抄本', holder: '上海圖書館', href: commons('Shanghai_六藝之一錄四百六卷續編十四卷.pdf'), status: 'planned' },
+    ] },
+  ] },
+]
+"""
+    monkeypatch.setattr(lookup, "_roadmap_entries", lambda: fish_bot._parse_roadmap_js(sample))
+    monkeypatch.setattr(lookup, "_cached_site_json", lambda url, timeout=15.0: {
+        "items": [{
+            "id": "8da6ab52-1c14-498b-8c94-0a9dadf78b8f",
+            "title": "六藝之一錄",
+            "edition": "清抄本（四百六卷續編十四卷，GJ2305437）",
+            "holder": "上海圖書館",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Shanghai_%E5%85%AD%E8%97%9D%E4%B9%8B%E4%B8%80%E9%8C%84%E5%9B%9B%E7%99%BE%E5%85%AD%E5%8D%B7%E7%BA%8C%E7%B7%A8%E5%8D%81%E5%9B%9B%E5%8D%B7.pdf",
+            "stage": "calligraphy",
+            "status": "planned",
+        }],
+        "books": [],
+    })
+    res = lookup._site_state("glyphatlas", kind="roadmap", query="六艺之一录")
+    assert res["matched_count"] == 1
+    assert "community_matches" not in res
+    assert res["curated_matches"][0]["stage"] == "collections"

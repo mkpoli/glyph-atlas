@@ -1849,6 +1849,19 @@ describe('roadmap stats', () => {
       status: 'planned',
     }], null)
     expect(mergedLiuyi.flatMap(s => s.works).filter(w => w.title === '六藝之一錄')).toHaveLength(1)
+    const mergedLiuyiNewEd = mergeSubmissions(STAGES, [{
+      id: 'liuyi-cross-stage-new-ed',
+      title: '六藝之一錄',
+      edition: '清刻本（跨類別補錄測試）',
+      holder: 'Test Library',
+      source_url: 'https://example.org/liuyi-new-ed',
+      manifest_url: 'https://example.org/liuyi-new-ed',
+      stage: 'calligraphy',
+      status: 'planned',
+    }], null)
+    const liuyiWorks = mergedLiuyiNewEd.flatMap(s => s.works).filter(w => w.title === '六藝之一錄')
+    expect(liuyiWorks).toHaveLength(1)
+    expect(liuyiWorks[0].editions.some(e => e.edition === '清刻本（跨類別補錄測試）')).toBe(true)
     const kangxi = dicts.find(w => w.title === '康熙字典')
     expect(kangxi.editions.some(e => e.edition.includes('安永本'))).toBe(true)
     expect(kangxi.editions.some(e => e.edition.includes('渡部溫本'))).toBe(true)
