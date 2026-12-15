@@ -1549,4 +1549,17 @@ describe('roadmap stats', () => {
       volumes: '4冊',
     })
   })
+
+  test('書學正韻 uses the Nanjing Library NLC 古籍平台 scan (id=1401372, #2339)', () => {
+    const work = STAGES.find(s => s.key === 'dictionaries').works.find(w => w.title === '書學正韻')
+    const ed = work.editions.find(e => e.edition === '元刻明修本（十六冊）')
+    expect(ed).toMatchObject({
+      holder: '南京圖書館',
+      href: 'https://guji.nlc.cn/resource/resourceDetail?id=1401372&type=ziyuan',
+      volumes: '16冊',
+      credit: '玄晖allen',
+      status: 'planned',
+    })
+    expect(ed.brief).toContain('27.7×19.1cm')
+  })
 })
