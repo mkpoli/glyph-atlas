@@ -90,6 +90,17 @@ def test_document_from_bundle_falls_back_to_crop_rights_for_ws_pages():
     assert doc.image_rights.attribution == "Wikimedia Commons"
 
 
+def test_document_from_bundle_preserves_honkoku_production_override():
+    mod = _load_module()
+    doc = mod.document_from_bundle(
+        "hl:B862AA9124244EB9D088F63F0069DED3:11",
+        {"document": "hl:B862AA9124244EB9D088F63F0069DED3", "title": "豊橋志要"},
+        [],
+    )
+    assert doc.source_refs.get("honkoku-data") == "B862AA9124244EB9D088F63F0069DED3"
+    assert doc.production == "printed/type"
+
+
 def test_parse_seq_index_and_gap_unit_id():
     mod = _load_module()
     assert mod.parse_seq_index("hl:abc:51", {"canvas_index": 51}) == 51
