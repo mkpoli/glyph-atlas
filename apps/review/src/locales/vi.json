@@ -1504,6 +1504,8 @@
   "quiz.view.label": "Chế độ xem",
   "ranking.anonymous": "Ẩn danh",
   "ranking.chip.aria": "Thứ hạng của bạn: #{place}",
+  "ranking.chip.ariaTied": "Thứ hạng của bạn: đồng hạng #{place}",
+  "ranking.place.tied": "Đồng hạng #{place}",
   "ranking.empty": "Chưa ai đưa ra quyết định nào.",
   "ranking.hint": "Mỗi quyết định còn hiệu lực được tính một lần: từng vùng cắt đã được đánh giá trong vòng duyệt, lần chỉnh sửa hoặc lần duyệt, từng dạng chữ đã ghi và từng quyết định về tự dạng.",
   "ranking.kind.all": "Tất cả",

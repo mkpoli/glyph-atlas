@@ -189,7 +189,7 @@
           </span>
         </div>
         <div class="standing-summary">
-          <span class="standing-place">{standing.place ? `#${number(standing.place)}` : '—'}</span>
+          <span class="standing-place">{standing.place ? (standing.tied ? t('ranking.place.tied', { place: number(standing.place) }) : `#${number(standing.place)}`) : '—'}</span>
           <span class="standing-total">{t('ranking.total', { count: standing.all_total })}</span>
           {#if standing.hidden}<span class="standing-hidden">{t('ranking.me.hidden')}</span>{/if}
         </div>

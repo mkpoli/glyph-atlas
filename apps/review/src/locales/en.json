@@ -1558,6 +1558,8 @@
   "quiz.view.label": "View mode",
   "ranking.anonymous": "Anonymous",
   "ranking.chip.aria": "Your ranking place: #{place}",
+  "ranking.chip.ariaTied": "Your ranking place: tied #{place}",
+  "ranking.place.tied": "Tied #{place}",
   "ranking.empty": "Nobody has decided anything yet.",
   "ranking.hint": "Every decision that still stands counts once: each crop judged in a round, a correction or a review, each written form, and each form decision.",
   "ranking.kind.all": "All",

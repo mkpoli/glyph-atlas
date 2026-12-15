@@ -21,9 +21,9 @@
   <aside class="ranking-strip" aria-label={t('ranking.overline')}>
     <span class="ranking-strip-label">{t('ranking.strip.title')}</span>
     <ol class="ranking-strip-podium">
-      {#each top as row (row.user ?? row.place)}
+      {#each top as row, i (row.user ?? `${row.place}-${i}`)}
         <li data-place={row.place <= 3 ? row.place : undefined}>
-          <span class="ranking-strip-place">#{number(row.place)}</span>
+          <span class="ranking-strip-place">{row.tied ? t('ranking.place.tied', { place: number(row.place) }) : `#${number(row.place)}`}</span>
           <span class="avatar ranking-strip-avatar" class:unnamed={row.anonymous} aria-hidden="true">
             {#if row.image}<img src={row.image} alt="" loading="lazy" referrerpolicy="no-referrer" />
             {:else}{row.anonymous ? '?' : initial(row.name)}{/if}
@@ -51,7 +51,7 @@
   .ranking-strip-podium li[data-place='1'] { --medal: light-dark(#b07d12, #f2c94c); }
   .ranking-strip-podium li[data-place='2'] { --medal: light-dark(#64748b, #cbd5e1); }
   .ranking-strip-podium li[data-place='3'] { --medal: light-dark(#a45a2a, #e09662); }
-  .ranking-strip-place { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--medal); }
+  .ranking-strip-place { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--medal); white-space: nowrap; }
   .ranking-strip-avatar { width: 20px; height: 20px; font-size: 10px; flex-shrink: 0; }
   .ranking-strip-podium li[data-place] .ranking-strip-avatar { box-shadow: 0 0 0 1.5px var(--medal); }
   .ranking-strip-avatar.unnamed { background: var(--surface-badge); color: var(--muted); }

@@ -543,14 +543,16 @@ export async function contributorSummary(env: Env, userId: string, me: string | 
   const person = profiles.get(userId);
   if (!row && !person) return null;
   let place: number | null = null;
+  let tied = false;
   const canShowPlace = Boolean(row && row.total > 0 && (!hidden.has(userId) || userId === me));
   if (canShowPlace && row) {
     const queries = standingPlaceQueries('all');
-    const [ahead, tied] = await env.ATLAS.batch<{ n: number }>([
+    const [ahead, tiedResult] = await env.ATLAS.batch<{ n: number }>([
       env.ATLAS.prepare(queries.ahead).bind(row.total),
       env.ATLAS.prepare(queries.tied).bind(row.total, row.key),
     ]);
-    place = (ahead.results[0]?.n ?? 0) + (tied.results[0]?.n ?? 0) + 1;
+    place = (ahead.results[0]?.n ?? 0) + 1;
+    tied = Boolean(tiedResult.results[0]?.n);
   }
   return {
     user: userId,
@@ -559,6 +561,7 @@ export async function contributorSummary(env: Env, userId: string, me: string | 
     anonymous: Boolean(person?.anonymous),
     mine: Boolean(me && userId === me),
     place,
+    ...(tied ? { tied: true } : {}),
     total: row?.total ?? 0,
     counts: {
       reviews: row?.reviews ?? 0,
