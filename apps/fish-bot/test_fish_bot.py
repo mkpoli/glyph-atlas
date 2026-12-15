@@ -10212,3 +10212,42 @@ export const STAGES = [
     assert res["matched_count"] == 1
     assert "community_matches" not in res
     assert res["curated_matches"][0]["stage"] == "collections"
+
+
+def test_edit_roadmap_entry_and_apply_overrides_in_site_state(tmp_path, monkeypatch):
+    store = fish_bot.Store(tmp_path / "rm_ov.db")
+    lookup = fish_bot.Lookup(
+        None, None, store, owner="mkpoli", memory=False,
+        roadmap_endpoint="https://glyphatlas.org", roadmap_token="tok-secret",
+    )
+    lookup.allow_roadmap_submit = True
+    posted = []
+    monkeypatch.setattr(
+        fish_bot, "_roadmap_post",
+        lambda ep, path, tok, body, **kw: (posted.append((path, body)) or (201, {"override": {"id": "ov-1", **body}})),
+    )
+    res = lookup.run("edit_roadmap_entry", {
+        "target_type": "work",
+        "work_title": "清代試帖・奏疏・檔案（手寫文獻）",
+        "op": "patch",
+        "patch": {"title": "明清試卷"},
+        "reason": "Renamed per Syzygy",
+    })
+    assert res["ok"] is True
+    assert posted == [("/api/roadmap/overrides", {
+        "target_type": "work",
+        "work_title": "清代試帖・奏疏・檔案（手寫文獻）",
+        "op": "patch",
+        "patch": {"title": "明清試卷"},
+        "reason": "Renamed per Syzygy",
+    })]
+
+    # Verify _apply_roadmap_overrides reflects the live rename in site_state
+    curated = [{"title": "清代試帖・奏疏・檔案（手寫文獻）", "edition": "清試卷", "holder": "", "href": "", "source": "", "status": "planned"}]
+    updated = fish_bot._apply_roadmap_overrides(curated, [{
+        "target_type": "work",
+        "work_title": "清代試帖・奏疏・檔案（手寫文獻）",
+        "op": "patch",
+        "patch": {"title": "明清試卷"},
+    }])
+    assert updated[0]["title"] == "明清試卷"

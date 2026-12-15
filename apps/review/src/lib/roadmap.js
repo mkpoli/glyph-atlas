@@ -1024,7 +1024,86 @@ function isTemporaryUploadSubmission(item) {
     || isTemporaryUploadHost(item.canonical_url)
 }
 
-export function mergeSubmissions(stages = STAGES, submissions = [], accounts = null) {
+export function applyRoadmapOverrides(stages, overrides = []) {
+  if (!Array.isArray(overrides) || !overrides.length) return stages
+  const byStage = new Map(stages.map(stage => [stage.key, stage]))
+  const findWork = (title) => {
+    for (const stage of stages) {
+      const idx = stage.works.findIndex(w => w.title === title)
+      if (idx !== -1) return { stage, idx, work: stage.works[idx] }
+    }
+    return null
+  }
+  const matchEditionIdx = (editions, matchStr) => {
+    const m = String(matchStr || '').trim()
+    if (!m) return -1
+    const normM = normalizeUrl(m)
+    let idx = editions.findIndex(e => e.edition === m)
+    if (idx !== -1) return idx
+    if (normM) {
+      idx = editions.findIndex(e => normalizeUrl(e.href) === normM || normalizeUrl(e.iiif) === normM)
+      if (idx !== -1) return idx
+    }
+    return editions.findIndex(e => typeof e.edition === 'string' && e.edition.includes(m))
+  }
+
+  for (const ov of overrides) {
+    if (!ov || typeof ov !== 'object') continue
+    const found = findWork(ov.work_title)
+    if (!found) continue
+    const patch = (ov.patch && typeof ov.patch === 'object') ? ov.patch : {}
+    if (ov.target_type === 'work') {
+      if (ov.op === 'delete') {
+        found.stage.works.splice(found.idx, 1)
+      } else if (ov.op === 'merge_work') {
+        const dest = findWork(patch.merge_into)
+        if (dest && dest.work !== found.work) {
+          const existingUrls = new Set(dest.work.editions.map(e => normalizeUrl(e.href)).filter(Boolean))
+          const existingEds = new Set(dest.work.editions.map(e => e.edition))
+          for (const ed of found.work.editions) {
+            const u = normalizeUrl(ed.href)
+            if ((u && existingUrls.has(u)) || existingEds.has(ed.edition)) continue
+            dest.work.editions.push(ed)
+            if (u) existingUrls.add(u)
+            existingEds.add(ed.edition)
+          }
+          found.stage.works.splice(found.idx, 1)
+        }
+      } else if (ov.op === 'patch') {
+        for (const key of ['title', 'by', 'volumes', 'desc', 'credit', 'lang']) {
+          if (Object.hasOwn(patch, key)) {
+            if (patch[key]) found.work[key] = patch[key]
+            else delete found.work[key]
+          }
+        }
+        if (Object.hasOwn(patch, 'stage') && patch.stage && patch.stage !== found.stage.key) {
+          const nextStage = byStage.get(patch.stage)
+          if (nextStage) {
+            found.stage.works.splice(found.idx, 1)
+            nextStage.works.push(found.work)
+          }
+        }
+      }
+    } else if (ov.target_type === 'edition') {
+      const edIdx = matchEditionIdx(found.work.editions, ov.edition_match)
+      if (edIdx === -1) continue
+      if (ov.op === 'delete') {
+        found.work.editions.splice(edIdx, 1)
+      } else if (ov.op === 'patch') {
+        const ed = found.work.editions[edIdx]
+        for (const key of ['edition', 'holder', 'href', 'iiif', 'brief', 'volumes', 'credit', 'status']) {
+          if (Object.hasOwn(patch, key)) {
+            if (patch[key] || key === 'holder') ed[key] = patch[key]
+            else delete ed[key]
+          }
+        }
+      }
+    }
+  }
+  return stages
+}
+
+export function mergeSubmissions(stages = STAGES, submissions = [], accounts = null, overrides = []) {
   const cloned = stages.map(stage => ({
     ...stage,
     works: stage.works.map(work => {
@@ -1041,6 +1120,8 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
       return w
     }),
   }))
+
+  applyRoadmapOverrides(cloned, overrides)
 
   if (!Array.isArray(submissions) || !submissions.length) return cloned
 

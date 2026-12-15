@@ -21,6 +21,7 @@
 
   let published = $state(null)
   let submissions = $state([])
+  let overrides = $state([])
   let accounts = $state(null)
   let voteCounts = $state({})
   let myVotes = $state(new Set())
@@ -64,7 +65,7 @@
     }
   }
 
-  const displayStages = $derived(mergeSubmissions(STAGES, submissions, accounts))
+  const displayStages = $derived(mergeSubmissions(STAGES, submissions, accounts, overrides))
   const hasActiveFilter = $derived(Boolean(statusFilter) || searchQuery.trim().length > 0)
   const visibleStages = $derived(filterStagesByQuery(filterStagesByStatus(displayStages, statusFilter), searchQuery))
   const summary = $derived(detailedTally(displayStages))
@@ -188,6 +189,7 @@
       .then(response => response.ok ? response.json() : null)
       .then(payload => {
         if (Array.isArray(payload?.items)) submissions = payload.items
+        if (Array.isArray(payload?.overrides)) overrides = payload.overrides
         if (payload?.accounts && typeof payload.accounts === 'object') accounts = payload.accounts
       })
       .catch(() => {})

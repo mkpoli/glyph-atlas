@@ -20,7 +20,7 @@ import { RankingError, parseRankingKind, purgeRankingCache, ranking, rankingMe }
 import { connections } from './connections';
 import { userAwards } from './awards';
 import { FreezeError, freezeToday, userDailyTasks } from './dailyTasks';
-import { createRoadmapSubmission, isRoadmapBot, linkRoadmapCredit, listRoadmapCreditAccounts, listRoadmapSubmissions, listUserRoadmapSubmissions, previewRoadmapSubmission, RoadmapSubmissionError, updateRoadmapSubmission } from './roadmapSubmissions';
+import { createRoadmapOverride, createRoadmapSubmission, deleteRoadmapOverride, deleteRoadmapSubmission, isRoadmapBot, linkRoadmapCredit, listRoadmapCreditAccounts, listRoadmapOverrides, listRoadmapSubmissions, listUserRoadmapSubmissions, previewRoadmapSubmission, RoadmapSubmissionError, updateRoadmapSubmission } from './roadmapSubmissions';
 import { listRoadmapVotes, RoadmapVoteError, toggleRoadmapVote } from './roadmapVotes';
 import { userNotifications } from './notifications';
 import { timelineRoute } from './timeline';
@@ -143,19 +143,36 @@ const routes = {
         catch(error){if(error instanceof RoadmapSubmissionError)throw new Problem(error.status,error.message,error.extra);throw error}
       }
       const roadmapPatchMatch=request.method==='PATCH'?path.match(/^\/api\/roadmap\/submissions\/([^/]+)$/):null;
-      if(roadmapPatchMatch){
+      const roadmapDeleteSubMatch=request.method==='DELETE'?path.match(/^\/api\/roadmap\/submissions\/([^/]+)$/):null;
+      const roadmapOverrideCreate=request.method==='POST'&&path==='/api/roadmap/overrides';
+      const roadmapOverrideDeleteMatch=request.method==='DELETE'?path.match(/^\/api\/roadmap\/overrides\/([^/]+)$/):null;
+      if(roadmapPatchMatch||roadmapDeleteSubMatch||roadmapOverrideCreate||roadmapOverrideDeleteMatch){
         const bot=isRoadmapBot(request,env as Env&{ROADMAP_BOT_TOKEN?:string});
+        let actor='bot';
         if(!bot){
           const origin=request.headers.get('origin');
           if(origin&&origin!==url.origin)throw new Problem(403,'Use the roadmap page on this site.');
           const me=await viewer(env,request,true);
-          if(!me?.admin)throw new Problem(403,'Only an admin or the roadmap bot can edit roadmap submissions.');
+          if(!me?.admin)throw new Problem(403,'Only an admin or the roadmap bot can edit roadmap entries.');
+          actor=me.name||me.id;
         }
         const {success}=await env.CLAIMS.limit({key:`iiif:${addressKey(request.headers.get('cf-connecting-ip'))}`});
         if(!success)throw new Problem(429,'Too many IIIF requests at once. Wait a minute and try again.');
         try{
-          const input=await body(request);
-          return json({item:await updateRoadmapSubmission(env,decodeURIComponent(roadmapPatchMatch[1]),input)},200,{'cache-control':'private, no-store'});
+          if(roadmapPatchMatch){
+            const input=await body(request);
+            return json({item:await updateRoadmapSubmission(env,decodeURIComponent(roadmapPatchMatch[1]),input)},200,{'cache-control':'private, no-store'});
+          }
+          if(roadmapDeleteSubMatch){
+            return json(await deleteRoadmapSubmission(env,decodeURIComponent(roadmapDeleteSubMatch[1])),200,{'cache-control':'private, no-store'});
+          }
+          if(roadmapOverrideCreate){
+            const input=await body(request);
+            return json({override:await createRoadmapOverride(env,input,actor)},201,{'cache-control':'private, no-store'});
+          }
+          if(roadmapOverrideDeleteMatch){
+            return json(await deleteRoadmapOverride(env,decodeURIComponent(roadmapOverrideDeleteMatch[1])),200,{'cache-control':'private, no-store'});
+          }
         }
         catch(error){if(error instanceof RoadmapSubmissionError)throw new Problem(error.status,error.message,error.extra);throw error}
       }
@@ -307,11 +324,12 @@ const routes = {
         return json(await userDailyTasks(env,me.id),200,{'cache-control':'private, no-store'});
       }
       if(path==='/api/roadmap/submissions'){
-        const [items, accounts] = await Promise.all([
+        const [items, accounts, overrides] = await Promise.all([
           listRoadmapSubmissions(env, integer(q, 'limit', 100, 200)),
           listRoadmapCreditAccounts(env),
+          listRoadmapOverrides(env),
         ]);
-        return json({ items, accounts }, 200, { 'cache-control': 'no-cache' });
+        return json({ items, accounts, overrides }, 200, { 'cache-control': 'no-cache' });
       }
       if(path==='/api/roadmap/submissions/mine'){
         const me=await viewer(env,request);
