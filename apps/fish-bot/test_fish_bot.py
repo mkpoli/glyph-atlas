@@ -9982,6 +9982,9 @@ def test_submit_writing_fail_files_structured_issue_and_falls_back_on_403(tmp_pa
 def test_rcc_rounds_and_unverified_write_claim_guard():
     assert fish_bot.LOOKUP_ROUNDS == 6
     assert fish_bot.COMPENDIUM_ROUNDS == 4
+    for phrase in ("大肥魚 你可以寫入的 請寫入", "入吧，作爲現代造字", "新建一條"):
+        assert fish_bot.COMPENDIUM_WORDS.search(phrase)
+        assert fish_bot.COMPENDIUM_ADD.search(phrase)
 
     # Fabricated R+151E creation claim when no write succeeded must be caught
     claimed = fish_bot._detect_unverified_rcc_write_claims(

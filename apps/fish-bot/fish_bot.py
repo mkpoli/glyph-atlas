@@ -439,8 +439,8 @@ COMPENDIUM_NOT = re.compile(r"(?:不要|不用|不必|[別别勿甭])(?:再|[幫
                             r"|\b(?:don['’]?t|do not|never|no need to)\s+(?!forget\b)(?:\w+\s+){0,2}?(?:add|create|record|log|put|edit|change|fix|correct|update|remove|delete|hide|unhide|merge|unmerge|restore|revert|resolve|redact|comment)\b",
                             re.IGNORECASE)
 # Of several callers answered at once, the one whose words ask to write to the compendium is the one it counts against.
-COMPENDIUM_ADD = re.compile(r"[加添補补收錄录登改刪删]|入珍|加珍|收珍|入[庫库]|入一下|新增|追加|更正|修[正訂订]|[訂订]正|移除|合[併并]|撤銷|撤销|還原|还原|復原|复原|回[滾滚退]|隱[藏匿]|隐[藏匿]|解除隱藏|解除隐藏|遮蔽|處理舉報|处理举报|留言"
-                            r"|\b(?:add|create|record|log|edit|fix|change|update|remove|delete|hide|unhide|merge|unmerge|restore|revert|resolve|redact|comment)\b",
+COMPENDIUM_ADD = re.compile(r"[加添補补收錄录登改刪删]|寫入|写入|入珍|加珍|收珍|入[庫库]|入一下|入吧|新建|開一條|开一条|建[條条]目|新增|追加|更正|修[正訂订]|[訂订]正|移除|合[併并]|撤銷|撤销|還原|还原|復原|复原|回[滾滚退]|隱[藏匿]|隐[藏匿]|解除隱藏|解除隐藏|遮蔽|處理舉報|处理举报|留言"
+                            r"|\b(?:add|create|write|record|log|edit|fix|change|update|remove|delete|hide|unhide|merge|unmerge|restore|revert|resolve|redact|comment)\b",
                             re.IGNORECASE)
 # The same additive call is never made twice within this long, whatever retried it.
 COMPENDIUM_REPEAT_HOURS = 24
@@ -474,9 +474,9 @@ COMPENDIUM_EXPLICIT = re.compile(
     re.IGNORECASE,
 )
 # What opens the compendium in a caller's own lines: explicit compendium cues or edit/add/moderate verbs.
-COMPENDIUM_WORDS = re.compile(r"珍字|集[覽览]|入珍|加珍|收珍|入[庫库]|入一下|rare\.glyphatlas|compendium|R\+[0-9A-F]{4}\b|[加添補补收錄录登改修訂订刪删]|新增|追加|更正|[權权]限|標[籤签]|标签"
+COMPENDIUM_WORDS = re.compile(r"珍字|集[覽览]|寫入|写入|入珍|加珍|收珍|入[庫库]|入一下|入吧|新建|開一條|开一条|建[條条]目|rare\.glyphatlas|compendium|R\+[0-9A-F]{4}\b|[加添補补收錄录登改修訂订刪删]|新增|追加|更正|[權权]限|標[籤签]|标签"
                               r"|移除|合[併并]|撤銷|撤销|還原|还原|復原|复原|回[滾滚退]|隱[藏匿]|隐[藏匿]|舉報|举报|檢舉|检举|別名|别名|遮蔽"
-                              r"|\b(?:via|add|create|record|log|sighting|edit|fix|correct|change|update|unhide|merge|unmerge|restore|revert|redact|alias|moderate)\b",
+                              r"|\b(?:via|add|create|write|record|log|sighting|edit|fix|correct|change|update|unhide|merge|unmerge|restore|revert|redact|alias|moderate)\b",
                               re.IGNORECASE)
 # What the model costs, to count each day's spend: gemini-4-hydrogen per million tokens on Google
 # AI Studio's paid tier, Standard: $1.50 input, $0.075 implicit cache read, $7.50 output including
