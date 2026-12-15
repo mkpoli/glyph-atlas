@@ -1871,6 +1871,9 @@ describe('roadmap stats', () => {
     const wamyo = dicts.find(w => w.title === '和名類聚抄')
     expect(wamyo.editions.find(e => e.href === 'https://kokusho.nijl.ac.jp/biblio/100390164/1?ln=ja')).toMatchObject({ holder: '神戸大学附属図書館', pageCount: 451, credit: '玄晖allen', status: 'planned' })
     expect(wamyo.editions.find(e => e.href === 'https://kokusho.nijl.ac.jp/biblio/100302154/1?ln=ja')).toMatchObject({ holder: '広島大学図書館', pageCount: 444, credit: '玄晖allen', status: 'planned' })
+    for (const title of ['抱朴子', '博物志', '夢溪筆談', '農政全書']) {
+      expect(misc.find(w => w.title === title)).toMatchObject({ credit: '千千结', editions: [] })
+    }
     for (const s of STAGES) {
       if (s.key === 'calligraphy' || s.key === 'corpora') continue
       for (const w of s.works) {
