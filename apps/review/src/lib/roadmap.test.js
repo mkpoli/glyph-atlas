@@ -1402,6 +1402,66 @@ describe('roadmap stats', () => {
     })
   })
 
+  test('原本玉篇殘卷 lists 得能良介翻刻本 (NDL 1087734) and deduplicates NDL PID/IIIF submissions (#2317)', () => {
+    const works = STAGES.flatMap(stage => stage.works).filter(work => work.title === '原本玉篇殘卷')
+    expect(works).toHaveLength(1)
+    const [work] = works
+    expect(STAGES.find(stage => stage.key === 'dictionaries').works).toContain(work)
+    const tokuno = work.editions.find(edition => edition.href === 'https://dl.ndl.go.jp/pid/1087734')
+    expect(tokuno).toMatchObject({
+      edition: '得能良介翻刻本（卷廿七，明治十六年・1883印刷局藏版，題箋「玉篇零本高山寺本」，34丁，R823-Ko11ウ）',
+      holder: '国立国会図書館',
+      href: 'https://dl.ndl.go.jp/pid/1087734',
+      iiif: 'https://dl.ndl.go.jp/api/iiif/1087734/manifest.json',
+      pageCount: 37,
+      credit: 'Syzygy',
+      status: 'planned',
+    })
+    expect(tokuno.edition).not.toMatch(/#\d+/)
+    expect(tokuno.brief).toContain('卷廿七前半')
+    expect(tokuno.brief).toContain('高山寺')
+    expect(tokuno.sources).toContain('#2317 (Syzygy, 2026-12-15)')
+
+    const planned = filterStagesByStatus(STAGES, 'planned')
+    for (const query of ['得能良介', '玉篇零本高山寺本', 'R823-Ko11ウ']) {
+      const results = filterStagesByQuery(planned, query)
+      expect(results.flatMap(stage => stage.works)).toContainEqual(work)
+    }
+    expect(filterStagesByStatus(STAGES, 'open').flatMap(stage => stage.works).filter(w => w.title === '原本玉篇殘卷')).toHaveLength(0)
+
+    const merged = mergeSubmissions(STAGES, [
+      {
+        id: 'ndl-1087734-info-pid',
+        stage: 'dictionaries',
+        title: '原本玉篇殘卷',
+        edition: '玉篇. 第27巻',
+        holder: '国立国会図書館',
+        source_url: 'https://dl.ndl.go.jp/info:ndljp/pid/1087734',
+        status: 'planned',
+      },
+      {
+        id: 'ndl-1087734-www-pid',
+        stage: 'dictionaries',
+        title: '原本玉篇殘卷',
+        edition: '得能良介翻刻本',
+        holder: '国立国会図書館',
+        source_url: 'https://www.dl.ndl.go.jp/pid/1087734',
+        status: 'planned',
+      },
+      {
+        id: 'ndl-1087734-iiif-only',
+        stage: 'dictionaries',
+        title: '原本玉篇殘卷',
+        edition: '玉篇零本高山寺本',
+        holder: '国立国会図書館',
+        manifest_url: 'https://dl.ndl.go.jp/api/iiif/1087734/manifest.json',
+        status: 'planned',
+      },
+    ])
+    const mergedWork = merged.find(stage => stage.key === 'dictionaries').works.find(w => w.title === '原本玉篇殘卷')
+    expect(mergedWork.editions).toHaveLength(work.editions.length)
+  })
+
   test('records kangxi-zidian-nlk2 as the 文久三年 (1863) Japanese reprint', () => {
     const dictionaries = STAGES.find(s => s.key === 'dictionaries').works
     const kangxi = dictionaries.find(w => w.title === '康熙字典')
