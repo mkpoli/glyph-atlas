@@ -13502,7 +13502,20 @@ class Bot:
         due = time.monotonic()
         box = self._outbox.setdefault(room_id, [])
         waiting = len(box)
-        for number, line in enumerate(part for said in act.say for part in split_message(said)):
+        say_lines = act.say
+        if say_lines and not (self.lookup is not None and self.lookup.pending_images):
+            last_map: dict[str, tuple[str, float]] = getattr(self, "_last_bot_say", None)
+            if last_map is None:
+                last_map = {}
+                self._last_bot_say = last_map
+            joined_say = " ".join(say_lines)
+            prev = last_map.get(room_id)
+            if prev is not None and due - prev[1] <= 25.0 and len(_dedup_bubbles([prev[0], joined_say])) == 1:
+                log.info("suppressing near-duplicate rapid reply in %s for %s", room_id, event_id)
+                say_lines = ()
+            else:
+                last_map[room_id] = (joined_say, due)
+        for number, line in enumerate(part for said in say_lines for part in split_message(said)):
             content: dict[str, Any] = {"msgtype": "m.text", "body": line}
             if number == 0 and reply_to:
                 content["m.relates_to"] = {"m.in_reply_to": {"event_id": reply_to}}

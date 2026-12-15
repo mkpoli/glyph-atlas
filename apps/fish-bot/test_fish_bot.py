@@ -10313,3 +10313,23 @@ def test_adaptive_glyph_grid_forms_compact_rectangles():
     assert fish_bot._adaptive_glyph_grid(36) == (6, 6)
     assert fish_bot._adaptive_glyph_grid(48) == (8, 6)
     assert fish_bot._adaptive_glyph_grid(64) == (8, 8)
+
+
+def test_perform_suppresses_near_duplicate_rapid_cross_turn_reply(tmp_path):
+    """When a follow turn and a called turn answer the same question seconds apart with a
+    near-identical paraphrase, perform suppresses the second duplicate reply."""
+    bot, matrix, _ = make_bot(tmp_path)
+    msg1 = (
+        "Syzygy老师，可以的～书库能收 DjVu，本鲸也能读。您直接传到 file.mkpo.li，"
+        "把 Reference ID 发给本鲸，本鲸就把那两条孙楷第的条目补上版本年和文件 🐳"
+    )
+    msg2 = (
+        "Syzygy老师，不用转，DjVu 直接传就好，本鲸能读的；传到 file.mkpo.li 后把 "
+        "Reference ID 发我，我就把孙楷第那两条补上文件和版本年 🐳"
+    )
+    bot.perform(ROOM, "$e1", fish_bot.Act(say=(msg1,), react_to=None, react="", issue=False), [], task="follow")
+    bot.deliver(ROOM, everything=True)
+    bot.perform(ROOM, "$e2", fish_bot.Act(say=(msg2,), react_to=None, react="", issue=False), [], task="called")
+    bot.deliver(ROOM, everything=True)
+    text_posts = [c["body"] for _, c, _ in matrix.sent if isinstance(c, dict) and c.get("msgtype") == "m.text"]
+    assert text_posts == [msg1]
