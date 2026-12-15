@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import json
 import subprocess
 from pathlib import Path
 from urllib.parse import quote
@@ -14,7 +15,7 @@ from PIL import Image
 from glyph_atlas import tables
 from glyph_atlas.corpus.crops import CropResolver
 from glyph_atlas.importers import daijiten
-from glyph_atlas.schema import Classification, Document, Licence, Unit
+from glyph_atlas.schema import Classification, Document, Licence, Page, Unit
 
 
 def _write_img(path: Path, shade: int, fmt: str) -> None:
@@ -156,3 +157,55 @@ def test_crop_resolver_finds_local_daijiten_clone(tmp_path: Path, monkeypatch) -
     resolver = CropResolver(tmp_path)
     resolved = resolver.archive_member_path(crop_url)
     assert resolved == (clone / "glyphs/00108.gif").resolve()
+
+
+def test_import_pages_from_ndl_manifest(tmp_path: Path) -> None:
+    clone = _build_clone(tmp_path / "clone")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "sequences": [
+                    {
+                        "canvases": [
+                            {
+                                "label": "1",
+                                "width": 3973,
+                                "height": 2757,
+                                "images": [
+                                    {
+                                        "resource": {
+                                            "@id": "https://dl.ndl.go.jp/api/iiif/950498/R0000001/full/full/0/default.jpg",
+                                            "service": {"@id": "https://dl.ndl.go.jp/api/iiif/950498/R0000001"},
+                                        }
+                                    }
+                                ],
+                            },
+                            {
+                                "label": "2",
+                                "width": 3973,
+                                "height": 2757,
+                                "images": [
+                                    {
+                                        "resource": {
+                                            "@id": "https://dl.ndl.go.jp/api/iiif/950498/R0000002/full/full/0/default.jpg",
+                                            "service": {"@id": "https://dl.ndl.go.jp/api/iiif/950498/R0000002"},
+                                        }
+                                    }
+                                ],
+                            },
+                        ]
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    out = tmp_path / "out"
+    counts = daijiten.import_all(out, clone=clone, manifest=manifest, limit=2)
+    assert counts["pages"] == 2
+    pages = tables.read(out / "pages.parquet", Page)
+    assert [p.id for p in pages] == ["daijiten:1917:0001", "daijiten:1917:0002"]
+    assert pages[0].image == "https://dl.ndl.go.jp/api/iiif/950498/R0000001/full/full/0/default.jpg"
+    assert (pages[0].width, pages[0].height) == (3973, 2757)
+    assert pages[0].meta["iiif_service"] == "https://dl.ndl.go.jp/api/iiif/950498/R0000001"
