@@ -117,6 +117,25 @@ describe('roadmap stats', () => {
     expect(editionStats(edition, { by_prefix: { 'zihuibu-hyl': counts } })).toEqual(counts)
   })
 
+  test('新修累音引證群籍玉篇 lists the NLC 11540 Jin print alongside the published ZHSY edition (#2273)', () => {
+    const works = STAGES.find(stage => stage.key === 'dictionaries').works
+      .filter(work => work.title === '新修累音引證群籍玉篇')
+    expect(works).toHaveLength(1)
+    expect(works[0].credit).toBe('千千结')
+    expect(works[0].editions.find(edition => edition.source === 'yupian-jin')?.status).toBe('published')
+    const nlc = works[0].editions.find(edition => edition.credit === '玄晖allen')
+    expect(nlc).toMatchObject({
+      edition: '金刻本（十二冊，存二十九卷，國圖索書號11540，珍貴古籍00355）',
+      holder: '中國國家圖書館',
+      status: 'planned',
+      sources: ['#2273 (玄晖allen, 2026-12-14)'],
+    })
+    expect(nlc.sources.some(source => /\.zip$/i.test(source))).toBe(false)
+    expect(nlc.brief).toContain('陳昂批註')
+    expect(nlc.href).toBeUndefined()
+    expect(nlc.source).toBeUndefined()
+  })
+
   test('detailedTally matches tally and tracks works, holders and stages', () => {
     const basic = tally()
     const full = detailedTally()
