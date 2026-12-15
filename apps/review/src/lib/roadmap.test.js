@@ -2,6 +2,57 @@ import { describe, expect, test } from 'bun:test'
 import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('字貫 includes both NAJ holdings and matches 字貫提要 search (#2283)', () => {
+    const works = STAGES.flatMap(s => s.works).filter(w => w.title === '字貫')
+    expect(works).toHaveLength(1)
+    expect(STAGES.flatMap(s => s.works).filter(w => w.title === '字貫提要')).toHaveLength(0)
+    const [work] = works
+    expect(work).toMatchObject({
+      title: '字貫',
+      by: '王錫侯',
+      volumes: '40卷',
+      sources: ['#2283 (你家胡妹, 2026-12-14)', '#2283 (玄晖allen, 2026-12-14)'],
+      credit: '你家胡妹',
+    })
+    expect(work.editions).toEqual([
+      {
+        edition: '江戸刊本（10冊，請求番号 278-0122）',
+        holder: '国立公文書館（内閣文庫）',
+        href: 'https://www.digital.archives.go.jp/file/1070253',
+        volumes: '40卷',
+        brief: '簿冊標題：字貫；関連事項：字貫提要。',
+        credit: '玄晖allen',
+        sources: ['#2283 (玄晖allen, 2026-12-14)', 'https://www.digital.archives.go.jp/file/1070253'],
+        status: 'planned',
+      },
+      {
+        edition: '清乾隆刊本（40冊，請求番号 経048-0003）',
+        holder: '国立公文書館（内閣文庫）',
+        href: 'https://www.digital.archives.go.jp/file/1070262',
+        volumes: '40卷（検具12卷・首1卷）',
+        brief: '旧蔵者：豊後佐伯藩主毛利高標献上本。',
+        credit: '玄晖allen',
+        sources: ['#2283 (玄晖allen, 2026-12-14)', 'https://www.digital.archives.go.jp/file/1070262'],
+        status: 'planned',
+      },
+    ])
+    const allHrefs = STAGES.flatMap(s => s.works).flatMap(w => w.editions).map(e => e.href)
+    expect(allHrefs.filter(h => h === 'https://www.digital.archives.go.jp/file/1070253')).toHaveLength(1)
+    expect(allHrefs.filter(h => h === 'https://www.digital.archives.go.jp/file/1070262')).toHaveLength(1)
+    const planned = filterStagesByStatus(STAGES, 'planned')
+    for (const query of ['字貫', '字貫提要', '王錫侯']) {
+      const results = filterStagesByQuery(planned, query)
+      expect(results).toHaveLength(1)
+      expect(results[0].key).toBe('dictionaries')
+      expect(results[0].works).toEqual([work])
+    }
+    expect(filterStagesByStatus(STAGES, 'open').flatMap(s => s.works).filter(w => w.title === '字貫')).toHaveLength(0)
+    for (const edition of work.editions) {
+      expect(edition.edition).not.toMatch(/#\d+/)
+      expect(edition.sources.join('\n')).not.toMatch(/\.zip/i)
+    }
+  })
+
   test('集王聖教序 uses Taipei Palace 0012 with the retouching caution (#2291)', () => {
     const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '集王聖教序')
     const editions = work.editions.filter(edition => edition.holder === '國立故宮博物院')
