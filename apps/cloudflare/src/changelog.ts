@@ -1,6 +1,8 @@
 // Central multi-project changelog API backed by pre-built JSON shards in R2 (`changelog/`).
 // Serves Glyph Atlas's own /changelog page and sibling Philology sites via CORS.
 
+import identitiesCatalogue from '../../../data/identities.json';
+import { people, type Person } from './accounts';
 import { OPEN } from './open';
 
 export type ChangelogKind = 'feat' | 'fix' | 'data' | 'perf' | 'docs' | 'internal';
@@ -9,6 +11,9 @@ export type ChangelogCredit = {
   name: string;
   kind: 'github' | 'community';
   href?: string;
+  user?: string;
+  github?: string;
+  image?: string | null;
 };
 
 export type ChangelogEntry = {
@@ -51,6 +56,11 @@ export type ChangelogProjectMeta = {
   top_credits: Array<ChangelogCredit & { count: number }>;
 };
 
+export type ChangelogMonthBucket = {
+  month: string;
+  count: number;
+};
+
 export type ChangelogManifest = {
   schema_version: number;
   generated_at: string;
@@ -72,6 +82,8 @@ export type ChangelogResponse = {
   lang: string;
   resolved_lang: string;
   generated_at: string | null;
+  month: string | null;
+  months: ChangelogMonthBucket[];
   projects: ChangelogProjectMeta[];
   totals: ChangelogProjectTotals;
   top_credits: Array<ChangelogCredit & { count: number }>;
@@ -80,6 +92,13 @@ export type ChangelogResponse = {
   limit: number;
   has_more: boolean;
   entries: ChangelogEntry[];
+};
+
+type IdentityRecord = {
+  canonical: string;
+  github: string;
+  account_id: string;
+  maintainer: boolean;
 };
 
 const CORE_LANGS = new Set(['en', 'zh-Hant', 'zh-Hans', 'ja', 'ko', 'vi']);
@@ -91,8 +110,205 @@ const LANG_FALLBACKS: Record<string, string> = {
 };
 const VALID_KINDS = new Set<ChangelogKind>(['feat', 'fix', 'data', 'perf', 'docs', 'internal']);
 const PROJECT_ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const MONTH_RE = /^\d{4}-\d{2}$/;
 const SHARD_TTL = 900;
 const RESPONSE_TTL = 300;
+const IGNORED_CREDIT_PHRASES = new Set(['holding institutions']);
+
+function normIdentityKey(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^https?:\/\/github\.com\//i, '')
+    .replace(/^github\.com\//i, '')
+    .replace(/^@/, '')
+    .replace(/\/+$/, '')
+    .toLowerCase();
+}
+
+const IDENTITY_BY_KEY = (() => {
+  const map = new Map<string, IdentityRecord>();
+  for (const row of identitiesCatalogue.identities ?? []) {
+    const rec: IdentityRecord = {
+      canonical: row.canonical.trim(),
+      github: (row.github ?? '').trim().replace(/^@/, ''),
+      account_id: (row.account_id ?? '').trim(),
+      maintainer: Boolean('maintainer' in row && row.maintainer),
+    };
+    const keys = [rec.canonical, rec.github, rec.account_id, ...(row.aliases ?? [])];
+    for (const k of keys) {
+      const norm = normIdentityKey(k);
+      if (norm) map.set(norm, rec);
+    }
+  }
+  return map;
+})();
+
+function cleanRawCreditName(raw: string): string {
+  let s = raw.replace(/[\u200e\u200f\u2066-\u2069]/g, '').trim();
+  if (s.includes('(')) {
+    const before = s.split('(', 1)[0].trim();
+    if (before && (!s.includes(')') || /\([^)]*\)\s*$/.test(s))) {
+      s = before;
+    }
+  }
+  return s.replace(/^[.,;:!?"'()[\]<>`*]+|[.,;:!?"'()[\]<>`*]+$/g, '').trim();
+}
+
+export function resolveIdentity(raw: string): IdentityRecord | null {
+  const direct = IDENTITY_BY_KEY.get(normIdentityKey(raw));
+  if (direct) return direct;
+  const paren = raw.match(/\(([^)]+)\)?/);
+  if (paren) {
+    const byInner = IDENTITY_BY_KEY.get(normIdentityKey(paren[1]));
+    if (byInner) return byInner;
+  }
+  const cleaned = cleanRawCreditName(raw);
+  if (cleaned && cleaned !== raw) {
+    return IDENTITY_BY_KEY.get(normIdentityKey(cleaned)) ?? null;
+  }
+  return null;
+}
+
+export function canonicalizeCredit(credit: ChangelogCredit): ChangelogCredit | null {
+  const rawName = (credit.name ?? '').trim();
+  if (!rawName) return null;
+  if (IGNORED_CREDIT_PHRASES.has(rawName.toLowerCase())) return null;
+
+  const ident = resolveIdentity(rawName)
+    ?? (credit.github ? resolveIdentity(credit.github) : null)
+    ?? (credit.user ? resolveIdentity(credit.user) : null);
+
+  if (ident) {
+    if (ident.maintainer) return null;
+    const out: ChangelogCredit = {
+      name: ident.canonical,
+      kind: credit.kind === 'github' && !ident.account_id ? 'github' : 'community',
+    };
+    if (ident.github) {
+      out.github = ident.github;
+      out.href = `https://github.com/${ident.github}`;
+    } else if (credit.href) {
+      out.href = credit.href;
+    }
+    if (ident.account_id) {
+      out.user = ident.account_id;
+    } else if (credit.user) {
+      out.user = credit.user;
+    }
+    if (credit.image !== undefined) out.image = credit.image;
+    return out;
+  }
+
+  const cleaned = cleanRawCreditName(rawName);
+  if (!cleaned || IGNORED_CREDIT_PHRASES.has(cleaned.toLowerCase())) return null;
+  const out: ChangelogCredit = {
+    name: cleaned,
+    kind: credit.kind === 'github' ? 'github' : 'community',
+  };
+  const ghHandle = credit.github?.replace(/^@/, '')
+    || (credit.kind === 'github' && cleaned.startsWith('@') ? cleaned.slice(1) : undefined);
+  if (ghHandle) {
+    out.github = ghHandle;
+    out.href = credit.href || `https://github.com/${ghHandle}`;
+  } else if (credit.href) {
+    out.href = credit.href;
+  }
+  if (credit.user) out.user = credit.user;
+  if (credit.image !== undefined) out.image = credit.image;
+  return out;
+}
+
+function creditKey(credit: ChangelogCredit): string {
+  if (credit.user) return `u:${credit.user}`;
+  if (credit.github) return `g:${credit.github.replace(/^@/, '').toLowerCase()}`;
+  return `n:${credit.name.replace(/^@/, '').toLowerCase()}`;
+}
+
+function mergeCreditInto(map: Map<string, ChangelogCredit>, credit: ChangelogCredit): void {
+  const key = creditKey(credit);
+  const existing = map.get(key);
+  if (!existing) {
+    map.set(key, { ...credit });
+    return;
+  }
+  if (existing.kind !== 'github' && credit.kind === 'github') existing.kind = 'github';
+  if (!existing.user && credit.user) existing.user = credit.user;
+  if (!existing.github && credit.github) existing.github = credit.github;
+  if (!existing.href && credit.href) existing.href = credit.href;
+  if (!existing.image && credit.image) existing.image = credit.image;
+}
+
+export function normalizeEntryCredits(entries: ChangelogEntry[]): ChangelogEntry[] {
+  return entries.map((entry) => {
+    if (!entry.credits?.length) return entry;
+    const deduped = new Map<string, ChangelogCredit>();
+    for (const raw of entry.credits) {
+      const canon = canonicalizeCredit(raw);
+      if (canon) mergeCreditInto(deduped, canon);
+    }
+    return { ...entry, credits: [...deduped.values()] };
+  });
+}
+
+function summarizeCreditsFromEntries(entries: ChangelogEntry[]): {
+  topCredits: Array<ChangelogCredit & { count: number }>;
+  uniqueCount: number;
+} {
+  const counts = new Map<string, number>();
+  const meta = new Map<string, ChangelogCredit>();
+  for (const entry of entries) {
+    for (const c of entry.credits ?? []) {
+      const key = creditKey(c);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+      mergeCreditInto(meta, c);
+    }
+  }
+  const topCredits = [...counts.entries()]
+    .sort((a, b) => b[1] - a[1] || (meta.get(a[0])?.name ?? '').localeCompare(meta.get(b[0])?.name ?? ''))
+    .slice(0, 40)
+    .map(([key, count]) => ({ ...meta.get(key)!, count }));
+  return { topCredits, uniqueCount: counts.size };
+}
+
+function attachAvatar(credit: ChangelogCredit, byUser: Map<string, Person>): ChangelogCredit {
+  const person = credit.user ? byUser.get(credit.user) : undefined;
+  let image: string | null = credit.image ?? null;
+  if (person && !person.anonymous && person.image) {
+    image = person.image;
+  } else if (!image && credit.github) {
+    image = `https://avatars.githubusercontent.com/${encodeURIComponent(credit.github)}?s=64`;
+  }
+  return { ...credit, image };
+}
+
+async function resolveCreditAvatars(
+  env: Env,
+  topCredits: Array<ChangelogCredit & { count: number }>,
+  entries: ChangelogEntry[],
+): Promise<{
+  topCredits: Array<ChangelogCredit & { count: number }>;
+  entries: ChangelogEntry[];
+}> {
+  const userIds = new Set<string>();
+  for (const c of topCredits) if (c.user) userIds.add(c.user);
+  for (const e of entries) for (const c of e.credits ?? []) if (c.user) userIds.add(c.user);
+
+  let byUser = new Map<string, Person>();
+  if (userIds.size > 0 && env.ACCOUNTS) {
+    try {
+      byUser = await people(env, userIds);
+    } catch {
+      byUser = new Map();
+    }
+  }
+
+  return {
+    topCredits: topCredits.map((c) => ({ ...attachAvatar(c, byUser), count: c.count })),
+    entries: entries.map((e) => (
+      e.credits?.length ? { ...e, credits: e.credits.map((c) => attachAvatar(c, byUser)) } : e
+    )),
+  };
+}
 
 export function resolveChangelogLang(raw: string | null): string {
   if (!raw) return 'en';
@@ -135,19 +351,31 @@ export function filterChangelogEntries(
     includeInternal: boolean;
     source: 'pr' | 'pre-pr' | null;
     credit: string | null;
+    month?: string | null;
     q: string | null;
   },
 ): ChangelogEntry[] {
-  const creditNeedle = opts.credit ? opts.credit.replace(/^@/, '').toLowerCase() : null;
+  const resolvedCredit = opts.credit ? resolveIdentity(opts.credit) : null;
+  const creditNeedle = resolvedCredit
+    ? resolvedCredit.canonical.toLowerCase()
+    : (opts.credit ? cleanRawCreditName(opts.credit).replace(/^@/, '').toLowerCase() : null);
+  const creditUser = resolvedCredit?.account_id || null;
+  const creditGithub = resolvedCredit?.github ? resolvedCredit.github.toLowerCase() : null;
   const queryNeedle = opts.q ? opts.q.toLowerCase() : null;
+  const monthPrefix = opts.month && MONTH_RE.test(opts.month) ? opts.month : null;
   const showInternal = opts.includeInternal || (opts.kinds !== null && opts.kinds.has('internal'));
 
   return entries.filter((entry) => {
     if (!showInternal && !entry.user_visible) return false;
     if (opts.kinds && !opts.kinds.has(entry.kind)) return false;
     if (opts.source && entry.source !== opts.source) return false;
+    if (monthPrefix && !entry.date.startsWith(monthPrefix)) return false;
     if (creditNeedle) {
-      const hit = entry.credits?.some((c) => c.name.replace(/^@/, '').toLowerCase() === creditNeedle);
+      const hit = entry.credits?.some((c) => {
+        if (creditUser && c.user === creditUser) return true;
+        if (creditGithub && c.github?.toLowerCase() === creditGithub) return true;
+        return c.name.replace(/^@/, '').toLowerCase() === creditNeedle;
+      });
       if (!hit) return false;
     }
     if (queryNeedle) {
@@ -160,39 +388,32 @@ export function filterChangelogEntries(
   });
 }
 
+function summarizeMonths(entries: ChangelogEntry[]): ChangelogMonthBucket[] {
+  const counts = new Map<string, number>();
+  for (const entry of entries) {
+    const month = entry.date?.slice(0, 7);
+    if (!month || !MONTH_RE.test(month)) continue;
+    counts.set(month, (counts.get(month) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([month, count]) => ({ month, count }));
+}
+
 function emptyTotals(): ChangelogProjectTotals {
   return { all: 0, user_visible: 0, internal: 0, prs: 0, pre_pr: 0, credits: 0 };
 }
 
-function aggregateMeta(projects: ChangelogProjectMeta[]): {
-  totals: ChangelogProjectTotals;
-  top_credits: Array<ChangelogCredit & { count: number }>;
-} {
+function aggregateTotals(projects: ChangelogProjectMeta[]): ChangelogProjectTotals {
   const totals = emptyTotals();
-  const creditMap = new Map<string, ChangelogCredit & { count: number }>();
   for (const proj of projects) {
     totals.all += proj.totals.all;
     totals.user_visible += proj.totals.user_visible;
     totals.internal += proj.totals.internal;
     totals.prs += proj.totals.prs;
     totals.pre_pr += proj.totals.pre_pr;
-    for (const c of proj.top_credits ?? []) {
-      const key = c.name.replace(/^@/, '').toLowerCase();
-      const existing = creditMap.get(key);
-      if (existing) {
-        existing.count += c.count;
-        if (existing.kind !== 'github' && c.kind === 'github') {
-          existing.kind = 'github';
-          existing.href = c.href;
-        }
-      } else {
-        creditMap.set(key, { ...c });
-      }
-    }
   }
-  const top_credits = [...creditMap.values()].sort((a, b) => b.count - a.count).slice(0, 30);
-  totals.credits = creditMap.size;
-  return { totals, top_credits };
+  return totals;
 }
 
 export async function queryChangelog(env: Env, url: URL): Promise<ChangelogResponse> {
@@ -210,6 +431,8 @@ export async function queryChangelog(env: Env, url: URL): Promise<ChangelogRespo
   const rawSource = q.get('source');
   const source = rawSource === 'pr' || rawSource === 'pre-pr' ? rawSource : null;
   const credit = (q.get('credit') || '').trim() || null;
+  const rawMonth = (q.get('month') || '').trim();
+  const month = MONTH_RE.test(rawMonth) ? rawMonth : null;
   const search = (q.get('q') || '').trim() || null;
 
   const limitRaw = Number.parseInt(q.get('limit') || '50', 10);
@@ -223,7 +446,6 @@ export async function queryChangelog(env: Env, url: URL): Promise<ChangelogRespo
   let entries: ChangelogEntry[] = [];
   let resolvedLang = targetLang;
   let totals = emptyTotals();
-  let top_credits: Array<ChangelogCredit & { count: number }> = [];
   let generatedAt = manifest?.generated_at ?? null;
 
   if (project === 'all') {
@@ -236,44 +458,50 @@ export async function queryChangelog(env: Env, url: URL): Promise<ChangelogRespo
       allEntries.push(...res.shard.entries);
     }
     allEntries.sort((a, b) => (b.timestamp || b.date).localeCompare(a.timestamp || a.date) || b.id.localeCompare(a.id));
-    entries = allEntries;
+    entries = normalizeEntryCredits(allEntries);
     resolvedLang = langsUsed.size === 1 ? [...langsUsed][0] : (langsUsed.has(targetLang) ? targetLang : 'en');
-    const agg = aggregateMeta(projects);
-    totals = agg.totals;
-    top_credits = agg.top_credits;
+    totals = aggregateTotals(projects);
   } else {
     const loaded = await loadShard(env, project, targetLang);
     if (loaded) {
-      entries = loaded.shard.entries;
+      entries = normalizeEntryCredits(loaded.shard.entries);
       resolvedLang = loaded.resolvedLang;
-      totals = loaded.shard.meta.totals;
-      top_credits = loaded.shard.meta.top_credits ?? [];
+      totals = { ...loaded.shard.meta.totals };
       generatedAt = loaded.shard.generated_at ?? generatedAt;
     }
   }
 
-  const matched = filterChangelogEntries(entries, {
+  const creditSummary = summarizeCreditsFromEntries(entries);
+  totals.credits = creditSummary.uniqueCount;
+
+  const baseMatched = filterChangelogEntries(entries, {
     kinds: kinds && kinds.size > 0 ? kinds : null,
     includeInternal,
     source,
     credit,
     q: search,
   });
+  const months = summarizeMonths(baseMatched);
+  const matched = month ? baseMatched.filter((e) => e.date.startsWith(month)) : baseMatched;
   const slice = matched.slice(offset, offset + limit);
+
+  const enriched = await resolveCreditAvatars(env, creditSummary.topCredits, slice);
 
   return {
     project,
     lang: requestedLang,
     resolved_lang: resolvedLang,
     generated_at: generatedAt,
+    month,
+    months,
     projects,
     totals,
-    top_credits,
+    top_credits: enriched.topCredits,
     total_matched: matched.length,
     offset,
     limit,
     has_more: offset + slice.length < matched.length,
-    entries: slice,
+    entries: enriched.entries,
   };
 }
 

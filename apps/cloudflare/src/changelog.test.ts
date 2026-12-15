@@ -1,5 +1,14 @@
 import { describe, expect, test } from 'bun:test';
-import { filterChangelogEntries, queryChangelog, resolveChangelogLang, type ChangelogEntry, type ChangelogManifest, type ChangelogShard } from './changelog';
+import {
+  canonicalizeCredit,
+  filterChangelogEntries,
+  normalizeEntryCredits,
+  queryChangelog,
+  resolveChangelogLang,
+  type ChangelogEntry,
+  type ChangelogManifest,
+  type ChangelogShard,
+} from './changelog';
 
 const sampleEntries: ChangelogEntry[] = [
   {
@@ -51,13 +60,30 @@ const sampleEntries: ChangelogEntry[] = [
   },
 ];
 
-function fakeEnv(objects: Record<string, unknown>): Env {
+function fakeEnv(
+  objects: Record<string, unknown>,
+  users: Record<string, { id: string; name: string; image: string | null; isAnonymous: number }> = {},
+): Env {
   return {
     MEDIA: {
       async get(key: string) {
         if (!(key in objects)) return null;
         const val = objects[key];
         return { async json() { return val; } };
+      },
+    },
+    ACCOUNTS: {
+      prepare() {
+        return {
+          bind(...ids: string[]) {
+            return { ids };
+          },
+        };
+      },
+      async batch(stmts: Array<{ ids: string[] }>) {
+        return stmts.map((stmt) => ({
+          results: stmt.ids.map((id) => users[id]).filter(Boolean),
+        }));
       },
     },
   } as unknown as Env;
@@ -142,5 +168,111 @@ describe('queryChangelog', () => {
     expect(res.has_more).toBe(true);
     expect(res.entries.length).toBe(1);
     expect(res.entries[0].id).toBe('glyph-atlas#2186');
+    expect(res.months).toEqual([
+      { month: '2026-12', count: 1 },
+      { month: '2026-09', count: 1 },
+    ]);
+  });
+
+  test('dedupes aliases, resolves account & GitHub avatars, and filters by month', async () => {
+    const entries: ChangelogEntry[] = [
+      {
+        ...sampleEntries[0],
+        id: 'glyph-atlas#2201',
+        date: '2026-12-12',
+        timestamp: '2026-12-12T10:00:00Z',
+        credits: [
+          { name: 'クリス', kind: 'community' },
+          { name: 'クリス (Syzygy', kind: 'community' },
+          { name: 'NGWU YOH', kind: 'community' },
+          { name: 'holding institutions', kind: 'community' },
+        ],
+      },
+      {
+        ...sampleEntries[0],
+        id: 'glyph-atlas#2150',
+        date: '2026-11-20',
+        timestamp: '2026-11-20T10:00:00Z',
+        credits: [
+          { name: 'Syzygy', kind: 'community' },
+          { name: 'Misura', kind: 'community' },
+          { name: '@GengoJiro', kind: 'github', href: 'https://github.com/GengoJiro' },
+        ],
+      },
+    ];
+    const manifest: ChangelogManifest = {
+      schema_version: 1,
+      generated_at: '2026-12-12T12:00:00Z',
+      languages: ['en'],
+      projects: [{
+        id: 'glyph-atlas',
+        repo: 'mkpoli/glyph-atlas',
+        name: 'Glyph Atlas',
+        totals: { all: 2, user_visible: 2, internal: 0, prs: 2, pre_pr: 0, credits: 5 },
+        top_credits: [],
+      }],
+    };
+    const shard: ChangelogShard = {
+      schema_version: 1,
+      project: 'glyph-atlas',
+      lang: 'en',
+      generated_at: '2026-12-12T12:00:00Z',
+      meta: manifest.projects[0],
+      entries,
+    };
+    const env = fakeEnv(
+      {
+        'changelog/manifest.json': manifest,
+        'changelog/glyph-atlas/en.json': shard,
+      },
+      {
+        'e75fdfb0-fbeb-435b-8762-7b009c718a28': {
+          id: 'e75fdfb0-fbeb-435b-8762-7b009c718a28',
+          name: 'Syzygy',
+          image: '/api/avatars/e75fdfb0-fbeb-435b-8762-7b009c718a28/abcdef0123456789.webp',
+          isAnonymous: 0,
+        },
+      },
+    );
+
+    // Filter by alias "クリス" matches canonical Syzygy across both entries
+    const byAlias = await queryChangelog(env, new URL('https://glyphatlas.org/api/changelog?project=glyph-atlas&credit=%E3%82%AF%E3%83%AA%E3%82%B9'));
+    expect(byAlias.total_matched).toBe(2);
+    expect(byAlias.totals.credits).toBe(3); // Syzygy, Misura, @GengoJiro (no duplicates, no prose)
+    const syz = byAlias.top_credits.find((c) => c.name === 'Syzygy');
+    expect(syz?.count).toBe(2);
+    expect(syz?.image).toBe('/api/avatars/e75fdfb0-fbeb-435b-8762-7b009c718a28/abcdef0123456789.webp');
+    const misura = byAlias.top_credits.find((c) => c.name === 'Misura');
+    expect(misura?.count).toBe(2);
+    expect(misura?.image).toBeNull();
+    const gengo = byAlias.top_credits.find((c) => c.name === '@GengoJiro');
+    expect(gengo?.image).toBe('https://avatars.githubusercontent.com/GengoJiro?s=64');
+
+    // Filter by month preserves full months list while slicing entries to that month
+    const byMonth = await queryChangelog(env, new URL('https://glyphatlas.org/api/changelog?project=glyph-atlas&month=2026-11'));
+    expect(byMonth.month).toBe('2026-11');
+    expect(byMonth.months).toEqual([
+      { month: '2026-12', count: 1 },
+      { month: '2026-11', count: 1 },
+    ]);
+    expect(byMonth.total_matched).toBe(1);
+    expect(byMonth.entries[0].id).toBe('glyph-atlas#2150');
+  });
+});
+
+describe('canonicalizeCredit and normalizeEntryCredits', () => {
+  test('merges aliases and drops maintainer & prose noise', () => {
+    expect(canonicalizeCredit({ name: 'まくぽり', kind: 'community' })).toBeNull();
+    expect(canonicalizeCredit({ name: 'holding institutions', kind: 'community' })).toBeNull();
+    expect(canonicalizeCredit({ name: '千千結', kind: 'community' })?.name).toBe('千千结');
+    const normalized = normalizeEntryCredits([{
+      ...sampleEntries[0],
+      credits: [
+        { name: '千千結', kind: 'community' },
+        { name: '@qqj-jj', kind: 'github' },
+      ],
+    }]);
+    expect(normalized[0].credits.length).toBe(1);
+    expect(normalized[0].credits[0].name).toBe('千千结');
   });
 });
