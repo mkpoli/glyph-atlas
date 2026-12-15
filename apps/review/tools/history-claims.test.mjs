@@ -113,6 +113,7 @@ describe('historyClaims', () => {
       book_title: '大南國音字彙卷一',
     }, tf)).toBe('大南國音字彙卷一 · p. 561')
     expect(manualPageLabel({ page: 'codh:x:p12', document_id: 'codh:x', book_title: null }, tf)).toBe('p. 12')
+    expect(manualPageLabel({ page: 'hk:a:0', document_id: 'hk:a', book_title: 'Honkoku' }, tf)).toBe('Honkoku')
     expect(manualPageLabel({ page: 'unknown-slug', document_id: null, book_title: null }, tf)).toBeNull()
   })
 })

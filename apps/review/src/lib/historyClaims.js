@@ -171,7 +171,10 @@ export function manualPageParts(item, t) {
       if (m) suffix = m[1]
     }
     const numMatch = suffix.match(/^p?(\d+)$/i)
-    if (numMatch) pageNumber = Number(numMatch[1])
+    if (numMatch) {
+      const n = Number(numMatch[1])
+      if (n > 0) pageNumber = n
+    }
   }
   const bookTitle = item.book_title || null
   const pageText = pageNumber !== null && Number.isFinite(pageNumber) ? t('pages.pageNumber', { number: pageNumber }) : null
