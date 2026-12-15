@@ -151,7 +151,7 @@ describe('roadmap stats', () => {
       const matches = STAGES.flatMap(s => s.works).filter(w => w.title === title)
       expect(matches).toHaveLength(1)
       expect(dicts).toContain(matches[0])
-      expect(matches[0]).toEqual({
+      expect(matches[0]).toMatchObject({
         title,
         sources: ['#2201 (千千结, 2026-12-11)'],
         credit: '千千结',
@@ -427,6 +427,45 @@ describe('roadmap stats', () => {
       '元聲韻學大成',
       '字學集要',
       '字學正本',
+      '字學指南',
+      '隸書正譌',
+      '六書正義',
+      '六書溯原直音',
+      '諧聲指南',
+      '音聲紀元',
+      '聲韻雜著',
+      '文韻考衷六聲會編',
+      '五先堂字學元元',
+      '字孿',
+      '韻表',
+      '聲表',
+      '元韻譜',
+      '從古正文',
+      '六書索隱',
+      '經子難字',
+      '轉注古音略',
+      '石鼓文正誤',
+      '字考啟蒙',
+      '古今字考',
+      '字辨',
+      '經籍簒詁',
+      '古今文字通釋',
+      '經典文字辨證書',
+      '金石文字辨異',
+      '字辨證篆',
+      '隸通',
+      '六書音韻表',
+      '六朝別字記',
+      '六書類纂',
+      '字學尋源',
+      '漢隸辨體',
+      '古籀餘論',
+      '古籀拾遺',
+      '倉頡篇輯本',
+      '倉頡篇補本',
+      '欽定音韻述微',
+      '韻徵',
+      '古韻譜',
       '書文音義便考私編',
       '難字直音',
       '韻略易通',
@@ -494,6 +533,9 @@ describe('roadmap stats', () => {
       '六書賦音義',
       '字彙數求聲',
       '諧聲品字箋',
+      '字典考證',
+      '康熙字典考異正誤',
+      '康熙字典音讀訂誤',
     ])
 
     const yupian = dictionaries.find(w => w.title === '大廣益會玉篇')
@@ -1266,9 +1308,11 @@ describe('roadmap stats', () => {
     // #2056: 六藝之一錄 (子部)
     expect(byStage('miscellanies').find(w => w.title === '六藝之一錄')?.credit).toBe('Syzygy')
 
-    // 龍龕手鏡: NLC 卷二汲古閣鈔補 note + NPM Song copy
+    // 龍龕手鏡: NLC 卷二汲古閣鈔補 note + NPM Song copy + NLK (新修)龍龕手鑑 (#2230 neutral label)
     const longkan = dicts.find(w => w.title === '龍龕手鏡')
-    expect(longkan.editions.some(e => e.source === 'longkan-nlk')).toBe(false)
+    const longkanNlk = longkan.editions.find(e => e.source === 'longkan-nlk')
+    expect(longkanNlk).toMatchObject({ edition: '(新修)龍龕手鑑（三冊，CNTS-00047969657）', holder: '국립중앙도서관', status: 'published' })
+    expect(longkanNlk.edition).not.toContain('朝鮮')
     expect(longkan?.editions.some(e => e.source === 'longkan-song' && e.edition.includes('汲古閣'))).toBe(true)
     expect(longkan?.editions.some(e => e.holder === '國立故宮博物院')).toBe(true)
 
@@ -1715,7 +1759,7 @@ describe('roadmap stats', () => {
     expect(yuanben.editions.some(e => e.edition.includes('續修四庫全書本') && e.sources?.some(s => s.includes('c5d7ab32-7fd8-441f-b1b8-03c88acf92b6')))).toBe(true)
     const yupian = dicts.find(w => w.title === '大廣益會玉篇')
     expect(yupian.editions.find(e => e.source === 'yupian-yuan').sources?.some(s => s.includes('e25fb6c1-60d8-4999-be5d-a472c7489994'))).toBe(true)
-    const handwritten = misc.find(w => w.title === '清代試帖・奏疏・檔案（手寫文獻）')
+    const handwritten = misc.find(w => w.title === '明清試卷')
     expect(handwritten).toBeTruthy()
     expect(handwritten.credit).toBe('Syzygy')
     for (const title of ['古今韻會舉要小補', '爾雅義疏', '廣雅疏證', '說文通訓定聲', '說文解字義證', '班馬字類']) {
@@ -1771,5 +1815,106 @@ describe('roadmap stats', () => {
     const zixuezhengben = dicts.find(w => w.title === '字學正本')
     expect(zixuezhengben.editions[0]).toMatchObject({ holder: '北京大學圖書館', credit: '千千结', status: 'planned' })
     expect(zixuezhengben.editions[0].href).toContain('CADAL02046438')
+    const zixuesanzheng = dicts.find(w => w.title === '字學三正')
+    expect(zixuesanzheng).toMatchObject({ by: '郭一經', volumes: '4卷', credit: 'Syzygy' })
+    expect(zixuesanzheng.editions[0]).toMatchObject({ edition: '明萬曆二十九年（1601）山東曹縣公署刊本', holder: '國家圖書館（臺北）', volumes: '8冊', pageCount: 386, status: 'planned' })
+    expect(zixuesanzheng.editions[0].href).toContain('NCL-01202')
+    expect(zixuesanzheng.editions[1]).toMatchObject({ edition: '明萬曆刻本', holder: '中國國家圖書館', volumes: '4冊', status: 'planned' })
+    const handwritten = misc.find(w => w.title === '明清試卷')
+    expect(handwritten.editions.length).toBeGreaterThanOrEqual(7)
+    expect(handwritten.editions[0]).toMatchObject({ edition: '明翁正春殿試卷', holder: '上海圖書館', pageCount: 13 })
+    expect(handwritten.editions.find(e => e.edition === '清道光十五年殿試卷')).toMatchObject({ holder: '早稲田大学図書館', pageCount: 17 })
+    expect(dicts.find(w => w.title === '字學指南').editions[0].href).toContain('CADAL02046193')
+    expect(dicts.find(w => w.title === '音聲紀元').editions[0]).toMatchObject({ holder: '國家圖書館（臺北）', pageCount: 158 })
+    expect(dicts.find(w => w.title === '經籍簒詁')).toMatchObject({ by: '阮元', volumes: '106卷', credit: '千千结' })
+    expect(misc.find(w => w.title === '本草綱目')).toMatchObject({ by: '李時珍', volumes: '52卷', credit: '千千结' })
+    expect(misc.find(w => w.title === '群芳譜')).toMatchObject({ by: '王象晉', volumes: '30卷', credit: '千千结' })
+    expect(misc.find(w => w.title === '廣群芳譜')).toMatchObject({ by: '汪灝等', volumes: '100卷', credit: '千千结' })
+    const yinyunchanwei = dicts.find(w => w.title === '音韻闡微')
+    expect(yinyunchanwei).toMatchObject({ by: '李光地', credit: '玄晖allen' })
+    expect(yinyunchanwei.editions[0]).toMatchObject({ edition: '清雍正間武英殿刻本', holder: '中國國家圖書館', href: 'https://guji.nlc.cn/resource/resourceDetail?id=1002531&type=ziyuan', volumes: '10冊', status: 'planned' })
+    const ucla = handwritten.editions.find(e => e.edition === '清順治六年蕭世蕡殿試卷')
+    expect(ucla).toMatchObject({ holder: 'UCLA Library', iiif: 'https://iiif.library.ucla.edu/ark%3A%2F21198%2Fzz0019p79f/manifest', pageCount: 4, credit: '小隹', status: 'planned' })
+    const sgzNanjian = histories.find(w => w.title === '三國志').editions.find(e => e.edition.includes('南監本'))
+    expect(sgzNanjian).toMatchObject({ holder: 'Harvard-Yenching Library', status: 'planned' })
+    expect(sgzNanjian.href).toContain('Harvard_drs_18213008')
+    expect(liuyi.editions).toHaveLength(2)
+    expect(liuyi.editions[1]).toMatchObject({ edition: '清抄本', holder: '上海圖書館', pageCount: 85 })
+    const mergedLiuyi = mergeSubmissions(STAGES, [{
+      id: '8da6ab52-1c14-498b-8c94-0a9dadf78b8f',
+      title: '六藝之一錄',
+      edition: '清抄本（四百六卷續編十四卷，GJ2305437）',
+      holder: '上海圖書館',
+      source_url: 'https://commons.wikimedia.org/wiki/File:Shanghai_%E5%85%AD%E8%97%9D%E4%B9%8B%E4%B8%80%E9%8C%84%E5%9B%9B%E7%99%BE%E5%85%AD%E5%8D%B7%E7%BA%8C%E7%B7%A8%E5%8D%81%E5%9B%9B%E5%8D%B7.pdf',
+      manifest_url: 'https://commons.wikimedia.org/wiki/File:Shanghai_%E5%85%AD%E8%97%9D%E4%B9%8B%E4%B8%80%E9%8C%84%E5%9B%9B%E7%99%BE%E5%85%AD%E5%8D%B7%E7%BA%8C%E7%B7%A8%E5%8D%81%E5%9B%9B%E5%8D%B7.pdf',
+      stage: 'calligraphy',
+      status: 'planned',
+    }], null)
+    expect(mergedLiuyi.flatMap(s => s.works).filter(w => w.title === '六藝之一錄')).toHaveLength(1)
+    const mergedLiuyiNewEd = mergeSubmissions(STAGES, [{
+      id: 'liuyi-cross-stage-new-ed',
+      title: '六藝之一錄',
+      edition: '清刻本（跨類別補錄測試）',
+      holder: 'Test Library',
+      source_url: 'https://example.org/liuyi-new-ed',
+      manifest_url: 'https://example.org/liuyi-new-ed',
+      stage: 'calligraphy',
+      status: 'planned',
+    }], null)
+    const liuyiWorks = mergedLiuyiNewEd.flatMap(s => s.works).filter(w => w.title === '六藝之一錄')
+    expect(liuyiWorks).toHaveLength(1)
+    expect(liuyiWorks[0].editions.some(e => e.edition === '清刻本（跨類別補錄測試）')).toBe(true)
+    const kangxi = dicts.find(w => w.title === '康熙字典')
+    expect(kangxi.editions.some(e => e.edition.includes('安永本'))).toBe(true)
+    expect(kangxi.editions.some(e => e.edition.includes('渡部溫本'))).toBe(true)
+    expect(dicts.find(w => w.title === '字典考證')).toMatchObject({ by: '王引之', credit: '千千结' })
+    expect(dicts.find(w => w.title === '康熙字典考異正誤')).toMatchObject({ by: '渡部溫', lang: 'ja', credit: '千千结' })
+    expect(dicts.find(w => w.title === '康熙字典音讀訂誤')).toMatchObject({ by: '王力', credit: '千千结' })
+    const wamyo = dicts.find(w => w.title === '和名類聚抄')
+    expect(wamyo.editions.find(e => e.href === 'https://kokusho.nijl.ac.jp/biblio/100390164/1?ln=ja')).toMatchObject({ holder: '神戸大学附属図書館', pageCount: 451, credit: '玄晖allen', status: 'planned' })
+    expect(wamyo.editions.find(e => e.href === 'https://kokusho.nijl.ac.jp/biblio/100302154/1?ln=ja')).toMatchObject({ holder: '広島大学図書館', pageCount: 444, credit: '玄晖allen', status: 'planned' })
+    for (const title of ['抱朴子', '博物志', '夢溪筆談', '農政全書', '北夢瑣言', '草木子', '吹劍錄', '管子', '淮南子', '穆天子傳', '禽經', '雲笈七籤', '雲麓漫鈔']) {
+      expect(misc.find(w => w.title === title)).toMatchObject({ credit: '千千结', editions: [] })
+    }
+    const shanhai = misc.find(w => w.title === '山海經')
+    expect(shanhai.editions[0]).toMatchObject({ edition: '宋淳熙七年（1180）池陽郡齋刻本', holder: '中國國家圖書館', href: 'https://guji.nlc.cn/resource/resourceDetail?id=1&type=ziyuan', credit: '玄晖allen', status: 'planned' })
+    expect(histories.find(w => w.title === '水經注')).toMatchObject({ by: '酈道元', credit: '千千结' })
+    expect(histories.find(w => w.title === '文獻通考')).toMatchObject({ by: '馬端臨', credit: '千千结' })
+    expect(STAGES.find(s => s.key === 'collections').works.find(w => w.title === '觀林詩話')).toMatchObject({ by: '吳聿', credit: '千千结' })
+    expect(STAGES.find(s => s.key === 'collections').works.find(w => w.title === '隨園詩話')).toMatchObject({ by: '袁枚', credit: '千千结' })
+    for (const s of STAGES) {
+      if (s.key === 'calligraphy' || s.key === 'corpora') continue
+      for (const w of s.works) {
+        if (w.title === '全補切義玉篇廣韻') continue
+        expect(w.desc, `missing desc for ${w.title}`).toBeTruthy()
+      }
+    }
+  })
+
+  test('mergeSubmissions applies live roadmap_overrides (rename work, edit desc/edition, delete, merge_work)', () => {
+    const merged = mergeSubmissions(STAGES, [], null, [
+      {
+        id: 'ov-1',
+        target_type: 'work',
+        work_title: '三國志',
+        edition_match: '',
+        op: 'patch',
+        patch: { title: '三國志（改名測試）', desc: '更新後簡介' },
+      },
+      {
+        id: 'ov-2',
+        target_type: 'edition',
+        work_title: '三國志（改名測試）',
+        edition_match: '南監本',
+        op: 'patch',
+        patch: { edition: '明南京國子監本（已改）', holder: 'Harvard-Yenching Library' },
+      },
+    ])
+    const allWorks = merged.flatMap(s => s.works)
+    expect(allWorks.find(w => w.title === '三國志')).toBeUndefined()
+    const renamed = allWorks.find(w => w.title === '三國志（改名測試）')
+    expect(renamed).toBeTruthy()
+    expect(renamed.desc).toBe('更新後簡介')
+    expect(renamed.editions.some(e => e.edition === '明南京國子監本（已改）')).toBe(true)
   })
 })

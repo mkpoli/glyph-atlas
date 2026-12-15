@@ -131,9 +131,10 @@ export const standingsQuery = (kind: RankingKind = 'all', limit = LIMIT) => {
 /** Indexed rank-position queries for one contributor on `standings`. */
 export const standingPlaceQueries = (kind: RankingKind = 'all') => {
   const col = KIND_COLUMN[kind];
+  const filter = kind === 'all' ? '' : `${col}>0 AND `;
   return {
     ahead: `SELECT count(*) AS n FROM standings WHERE ${col}>?`,
-    tied: `SELECT count(*) AS n FROM standings WHERE ${col}=? AND key<?`,
+    tied: `SELECT EXISTS(SELECT 1 FROM standings WHERE ${filter}${col}=? AND key<>?) AS n`,
   };
 };
 
@@ -200,9 +201,9 @@ export async function refreshStandings(env: Env, now = new Date().toISOString())
 
 /** A ranked row as the page shows it: a signed-in user by name, an anonymous user by its generated name,
  *  and an id nobody holds by nothing, since an old reviewer id is all it takes to claim one. */
-export function rankingRow(row: Json, place: number): Json {
+export function rankingRow(row: Json, place: number, tied = false): Json {
   const named = Boolean(row.user) && !row.anonymous;
-  return { place, total: row.total, user: row.user ?? null, anonymous: !named,
+  return { place, ...(tied ? { tied: true } : {}), total: row.total, user: row.user ?? null, anonymous: !named,
     name: row.user ? row.name : null, image: named ? row.image : null,
     ...(row.reviews > 0 ? { reviews: row.reviews } : {}),
     ...(row.written_forms > 0 ? { written_forms: row.written_forms } : {}),
@@ -241,17 +242,28 @@ export async function rankingRows(env: Env, kind: RankingKind = 'all'): Promise<
       .slice(0, FETCH_LIMIT);
   }
   const hidden = await hiddenFromRanking(env, rows.map(row => row.user));
-  const visible = rows.filter(row => !row.user || !hidden.has(row.user)).slice(0, LIMIT);
+  const allVisible = rows.filter(row => !row.user || !hidden.has(row.user));
+  const visible = allVisible.slice(0, LIMIT);
+  const scoreCounts = new Map<number, number>();
+  for (const row of allVisible) scoreCounts.set(row[col], (scoreCounts.get(row[col]) ?? 0) + 1);
   const visibleUsers = visible.map(row => row.user);
   const [named, badgeAllowed] = await Promise.all([
     people(env, visibleUsers),
     publicBadgeUsers(env, visibleUsers),
   ]);
   const badges = badgeAllowed.size ? await topBadgesForUsers(env, badgeAllowed.keys(), badgeAllowed) : new Map<string, string>();
+  let place = 0;
+  let prevScore: number | null = null;
   return visible.map((row, i) => {
+    const score = row[col];
+    if (score !== prevScore) {
+      place = i + 1;
+      prevScore = score;
+    }
+    const tied = (scoreCounts.get(score) ?? 0) > 1;
     const person = row.user ? named.get(row.user) : undefined;
     const badge = row.user ? badges.get(row.user) ?? null : null;
-    return rankingRow({ ...row, total: row[col], name: person?.name ?? null, image: person?.image ?? null, anonymous: person?.anonymous ? 1 : 0, badge }, i + 1);
+    return rankingRow({ ...row, total: score, name: person?.name ?? null, image: person?.image ?? null, anonymous: person?.anonymous ? 1 : 0, badge }, place, tied);
   });
 }
 
@@ -277,13 +289,14 @@ export async function rankingMe(env: Env, userId: string, kind: RankingKind = 'a
       };
     }
     const queries = standingPlaceQueries(kind);
-    const [ahead, tied] = await env.ATLAS.batch<{ n: number }>([
+    const [ahead, tiedResult] = await env.ATLAS.batch<{ n: number }>([
       env.ATLAS.prepare(queries.ahead).bind(row[col]),
       env.ATLAS.prepare(queries.tied).bind(row[col], row.key),
     ]);
-    const place = (ahead.results[0]?.n ?? 0) + (tied.results[0]?.n ?? 0) + 1;
+    const place = (ahead.results[0]?.n ?? 0) + 1;
+    const tied = Boolean(tiedResult.results[0]?.n);
     return {
-      kind, place, total: row[col],
+      kind, place, ...(tied ? { tied: true } : {}), total: row[col],
       reviews: row.reviews, written_forms: row.written_forms,
       form_decisions: row.form_decisions, claims: row.claims,
       rulings: row.rulings, documents: row.documents, streak: row.streak ?? 0, all_total: row.total, hidden,
@@ -311,12 +324,11 @@ export async function rankingMe(env: Env, userId: string, kind: RankingKind = 'a
       rulings: mine?.rulings ?? 0, documents: mine?.documents ?? 0, streak: mine?.streak ?? 0, all_total: mine?.total ?? 0, hidden,
     };
   }
-  const ranked = live
-    .filter(row => row[col] > 0)
-    .sort((a, b) => (b[col] - a[col]) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
-  const place = ranked.findIndex(row => row.key === mine.key) + 1;
+  const ranked = live.filter(row => row[col] > 0);
+  const place = ranked.filter(row => row[col] > mine[col]).length + 1;
+  const tied = ranked.some(row => row[col] === mine[col] && row.key !== mine.key);
   return {
-    kind, place: place > 0 ? place : null, total: mine[col],
+    kind, place, ...(tied ? { tied: true } : {}), total: mine[col],
     reviews: mine.reviews, written_forms: mine.written_forms,
     form_decisions: mine.form_decisions, claims: mine.claims,
     rulings: mine.rulings, documents: mine.documents, streak: mine.streak ?? 0, all_total: mine.total, hidden,

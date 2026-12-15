@@ -1,0 +1,22 @@
+[Unit]
+Description=Glyph Atlas continuous similarity sync (atlas-v3 -> R2 bin-v1 shards)
+
+[Service]
+Type=oneshot
+Slice=batch.slice
+MemoryHigh=10G
+MemoryMax=12G
+MemorySwapMax=0
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=30min
+TimeoutStopSec=120
+KillMode=control-group
+SuccessExitStatus=75
+WorkingDirectory=%h/projects/Philology/glyph-atlas
+Environment=PYTHONUNBUFFERED=1
+Environment=OMP_NUM_THREADS=4
+Environment=PATH=%h/.local/bin:%h/.nix-profile/bin:%h/.bun/bin:/usr/local/bin:/usr/bin:/bin
+Environment=NODE_OPTIONS=--network-family-autoselection-attempt-timeout=3000
+Environment=NIX_SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+ExecStart=/usr/bin/flock -n -E 75 %h/projects/Philology/glyph-atlas/work/similar/.sync.lock %h/projects/Philology/glyph-atlas/scripts/similar_sync.sh

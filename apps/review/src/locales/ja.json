@@ -1518,6 +1518,8 @@
   "quiz.view.label": "表示モード",
   "ranking.anonymous": "匿名",
   "ranking.chip.aria": "自分の順位：{place}位",
+  "ranking.chip.ariaTied": "自分の順位：同率{place}位",
+  "ranking.place.tied": "同率{place}位",
   "ranking.empty": "まだ誰も判断していません。",
   "ranking.hint": "現在も有効な判断を1件ずつ数えます。ラウンド・修正・レビューで判断した切り出し、記録した字形、字体の指定が対象です。",
   "ranking.kind.all": "すべて",

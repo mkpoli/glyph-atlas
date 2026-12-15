@@ -4397,7 +4397,8 @@ def test_an_unreachable_compendium_leaves_the_other_tools(tmp_path, monkeypatch)
 
 @pytest.mark.parametrize(("lines", "offered", "adds"), [
     (["大肥魚，把這個加進珍字集覽"], True, True), (["大肥魚 這個 via 也加上 https://x.com/a/status/1"], True, True),
-    (["大肥魚 R+06C2 是什麼字"], True, True), (["大肥魚 早安"], False, False),
+    (["大肥魚 R+06C2 是什麼字"], True, True), (["大肥魚 早安"], True, True),
+    (["笨魚 ⿱艹匕 的全文脈給你轉過來了，自己看"], True, True),
     (["今天收錄了好多", "大肥魚 你覺得呢"], True, True), (["大肥魚 珍字集覽裡有沒有這個字"], True, True),
     (["大肥魚 不要加進珍字集覽"], True, False), (["大肥魚 這個要不要收錄到珍字集覽"], True, False),
     (["大肥魚 別把這個放進珍字集覽"], True, False), (["大肥魚 別的字也加進去"], True, True),
@@ -4410,7 +4411,7 @@ def test_an_unreachable_compendium_leaves_the_other_tools(tmp_path, monkeypatch)
     (["大肥魚 可不可以放上去，補一下"], True, True), (["大肥魚 不要加進珍字集覽", "大肥魚 好啦還是加吧"], True, True),
     (["大肥魚 那個字的出處寫錯了，幫我改一下"], True, True), (["大肥魚 把讀音更正為 kau3"], True, True),
     (["Fish, please fix the reading on that one"], True, True), (["大肥魚 不要改那條記錄"], True, False),
-    (["Fish, don't change that record"], True, False), (["大肥魚 別動它"], False, False),
+    (["Fish, don't change that record"], True, False), (["大肥魚 別動它"], True, True),
     (["大肥魚 不要更改那個字的讀音"], True, False), (["大肥魚、その読みは訂正しなくていいです"], True, False),
     (["Fish, don’t change that reading"], True, False), (["Fish, don't forget to fix the reading"], True, True),
     (["大肥魚 把讀音改成 kau3，不要動字形"], True, True),
@@ -4439,27 +4440,17 @@ def test_a_yes_to_her_own_question_may_add(tmp_path):
     assert (bot.lookup.offer_compendium, bot.lookup.may_write, bot.lookup.caller) == (True, True, "@asker:example")
 
 
-def test_talk_long_before_a_call_does_not_open_the_compendium(tmp_path):
+def test_direct_call_opens_compendium_without_trigger_keywords(tmp_path):
+    """Any direct call offers 珍字集覽 tools so the bot can decide on its own whether to add a
+    rare character, while unprompted visit turns stay closed."""
     bot, _, store = make_bot(tmp_path)
     bot.lookup = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False,
                                  compendium=fish_bot.Compendium("https://rare.example/mcp", store))
     start = fish_bot.now_ms() - 60_000
-    store.add_event("$old", ROOM, "@other:example", start, "珍字集覽今天更新了", "m.text", backfilled=False)
-    for number in range(fish_bot.COMPENDIUM_RECENT):
-        store.add_event(f"$chat{number}", ROOM, "@other:example", start + 1 + number, "哈哈", "m.text", backfilled=False)
-    store.add_event("$hi", ROOM, "@asker:example", start + 20, "大肥魚 早安", "m.text", backfilled=False)
-    bot.turn(ROOM, "$hi", task="called")
-    assert not bot.lookup.offer_compendium and not bot.lookup.may_write
-
-
-def test_generic_verbs_in_surrounding_chat_do_not_open_compendium(tmp_path):
-    bot, _, store = make_bot(tmp_path)
-    bot.lookup = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False,
-                                 compendium=fish_bot.Compendium("https://rare.example/mcp", store))
-    start = fish_bot.now_ms() - 60_000
-    store.add_event("$c1", ROOM, "@other:example", start, "我訂了晚餐，順便 fix 了一下 CSS", "m.text", backfilled=False)
-    store.add_event("$c2", ROOM, "@asker:example", start + 1, "大肥魚 早安", "m.text", backfilled=False)
-    bot.turn(ROOM, "$c2", task="called")
+    store.add_event("$c1", ROOM, "@asker:example", start, "笨魚 ⿱艹匕 的全文脈給你轉過來了，自己看", "m.text", backfilled=False)
+    bot.turn(ROOM, "$c1", task="called")
+    assert bot.lookup.offer_compendium and bot.lookup.may_write
+    bot.turn(ROOM, "$c1", task="visit")
     assert not bot.lookup.offer_compendium and not bot.lookup.may_write
 
 
@@ -9907,3 +9898,418 @@ def test_fetch_ndl_item_detail_resolves_branch_volumes(monkeypatch):
     assert res["child_pids"] == ["14902906", "14902907"]
     assert "鄭尚玄刊" in res["content"]
     assert "https://dl.ndl.go.jp/api/iiif/14902906/manifest.json" in res["content"]
+
+
+def test_welcome_prompt_supports_all_five_community_languages():
+    prompt = fish_bot.CHAT_TASKS["welcome"]
+    for lang in ("Traditional Chinese", "Korean", "Japanese", "Vietnamese", "English"):
+        assert lang in prompt
+    assert '"multilingual"' in prompt
+
+
+def test_submit_writing_fail_files_structured_issue_and_falls_back_on_403(tmp_path):
+    created: list[tuple[str | None, str, str]] = []
+
+    class FakeGH:
+        repo = "mkpoli/glyph-atlas"
+        fail_403 = False
+
+        def create_issue(self, title, body, labels, *, repo=None):
+            if self.fail_403 and repo == "mkpoli/writing-fails":
+                raise fish_bot.GitHubError("GitHub answered 403")
+            created.append((repo, title, body))
+            n = 100 + len(created)
+            target = repo or self.repo
+            return fish_bot.IssueRef(number=n, title=title, labels=tuple(labels), url=f"https://github.com/{target}/issues/{n}")
+
+    store = fish_bot.Store(tmp_path / "wf.db")
+    gh = FakeGH()
+    lookup = fish_bot.Lookup(FakeWeb(), gh, store, owner="mkpoli")
+    lookup.allow_roadmap_submit = True
+    lookup.here = ROOM
+    assert any(s["name"] == "submit_writing_fail" for s in lookup.specs())
+
+    # 1. Direct submission to mkpoli/writing-fails with public URL
+    res = lookup.run("submit_writing_fail", {
+        "title": "Example: Flipped exit sign",
+        "source": "https://example.org/sign.jpg",
+        "language": "Japanese",
+        "kind": "flipped",
+        "readings": "Intended: 出口; Accidental: 口出",
+        "credit": "千千结",
+    })
+    assert res["ok"] is True
+    assert res["repo"] == "mkpoli/writing-fails"
+    assert res["fallback_repo"] is False
+    assert created[-1][0] == "mkpoli/writing-fails"
+    assert created[-1][1] == "Example: Flipped exit sign"
+    assert "### Kind of fail\n\nFlipped" in created[-1][2]
+    assert "### Source link\n\nhttps://example.org/sign.jpg" in created[-1][2]
+    assert lookup.bookget_issues_created == [101]
+
+    # 2. Fallback to primary repo when PAT lacks 403 write access on mkpoli/writing-fails
+    gh.fail_403 = True
+    fb = lookup.run("submit_writing_fail", {
+        "title": "Bad line break",
+        "source": "https://example.org/break.jpg",
+        "language": "Chinese",
+        "kind": "Layout",
+        "readings": "Intended: 安全出口; Accidental: 安出全口",
+    })
+    assert fb["ok"] is True
+    assert fb["repo"] == "mkpoli/glyph-atlas"
+    assert fb["fallback_repo"] is True
+    assert created[-1][1] == "[writing-fails] Example: Bad line break"
+
+    # 3. Validation: invalid kind and unposted mxc:// image rejected
+    assert "error" in lookup.run("submit_writing_fail", {
+        "title": "Bad", "source": "https://example.org/x", "language": "English", "kind": "NotAKind", "readings": "x",
+    })
+    assert "error" in lookup.run("submit_writing_fail", {
+        "title": "Bad", "source": "mxc://glyphatlas.org/notposted", "language": "English", "kind": "Typo", "readings": "x",
+    })
+
+
+def test_rcc_rounds_and_unverified_write_claim_guard():
+    assert fish_bot.LOOKUP_ROUNDS == 6
+    assert fish_bot.COMPENDIUM_ROUNDS == 4
+    for phrase in ("大肥魚 你可以寫入的 請寫入", "入吧，作爲現代造字", "新建一條"):
+        assert fish_bot.COMPENDIUM_WORDS.search(phrase)
+        assert fish_bot.COMPENDIUM_ADD.search(phrase)
+
+    # Fabricated R+151E creation claim when no write succeeded must be caught
+    claimed = fish_bot._detect_unverified_rcc_write_claims(
+        ("胡妹老師，所以本鯨把 ⿱負賏 開了一條新記錄 R+151E：https://rare.glyphatlas.org/R+151E",),
+        set(),
+    )
+    assert claimed == ["R+151E"]
+
+    # Verified write passes
+    assert fish_bot._detect_unverified_rcc_write_claims(
+        ("胡妹老師，已新建記錄 R+1A01：https://rare.glyphatlas.org/R+1A01",),
+        {"R+1A01"},
+    ) == []
+
+    # Plain read/lookup mentioning an existing record without claiming a write passes
+    assert fish_bot._detect_unverified_rcc_write_claims(
+        ("珍字集覽裡最接近的是 R+12B1（⿱負⿰負負），跟老師要的字不一樣。",),
+        set(),
+    ) == []
+
+
+def test_format_chat_isolates_active_thread_and_marks_other_threads(tmp_path):
+    store = fish_bot.Store(tmp_path / "threads.db")
+    base_ts = 1_797_300_000_000
+    # Thread A: 負贔 discussion
+    store.add_event("$a1", ROOM, "@allen:example", base_ts, "GGT 那個也是同「贔」", "m.text", backfilled=False)
+    # Thread B: unrelated 春夏冬合字 post
+    store.add_event("$b1", ROOM, "@humei:example", base_ts + 60_000, "這字寫的相當有水平了！春夏冬合字", "m.text", backfilled=False)
+    # Thread A reply
+    store.add_event("$a2", ROOM, "@humei:example", base_ts + 120_000, "⿱負⿰貝貝 是 贔 的異體", "m.text",
+                    backfilled=False, reply_to="$a1")
+    # Thread B reply (trigger)
+    store.add_event("$b2", ROOM, "@humei:example", base_ts + 180_000, "@大肥魚 這個是 春夏冬 的合字，入吧", "m.text",
+                    backfilled=False, reply_to="$b1")
+
+    events = store.context(ROOM, base_ts + 200_000, 20)
+    names = {"@allen:example": "玄晖allen", "@humei:example": "胡妹"}
+    raw = fish_bot.format_chat(ROOM, "topic", events, names, task="called", trigger=3, bot_user_id="@fish:example")
+    payload = json.loads(raw)
+
+    active_ids = [m["i"] for m in payload["active_thread"]]
+    assert active_ids == [1, 3]
+    by_i = {m["i"]: m for m in payload["messages"]}
+    assert by_i[0].get("other_thread") is True
+    assert by_i[2].get("other_thread") is True
+    assert "other_thread" not in by_i[1]
+    assert "other_thread" not in by_i[3]
+
+
+def test_context_collapses_image_burst_and_format_chat_resolves_at_mentions(tmp_path):
+    """A 20-image burst from an unrelated sender must not evict earlier text messages, and an
+    @mention in the caller's immediate preceding line must pull that mentioned speaker's recent
+    text into active_thread while marking unrelated chat/images as other_thread."""
+    store = fish_bot.Store(tmp_path / "burst.db")
+    base_ts = 1_797_338_420_000
+    # 21:40:20 — mentioned user asks about 敝 vs 弊
+    store.add_event("$q1", ROOM, "@blezig:example", base_ts, "@你家胡妹 话说到底应该用敝还是弊（", "m.text", backfilled=False)
+    # 21:49:46 — unrelated sender forwards 20 consecutive m.image events
+    for n in range(20):
+        store.add_event(
+            f"$img{n}", ROOM, "@cat:example", base_ts + 566_000 + n * 300,
+            f"photo_{n}.jpg", "m.image", backfilled=False, media=f"mxc://example/img{n}",
+        )
+    # 21:53:41 — unrelated joke about E院
+    store.add_event("$e1", ROOM, "@other:example", base_ts + 801_000, "E院那个错字笑死", "m.text", backfilled=False)
+    # 21:55:08 — caller jokes with @幻鹫_Blezig
+    store.add_event("$h1", ROOM, "@humei:example", base_ts + 888_000, "@幻鹫_Blezig 陛室　へいしつ（誤", "m.text", backfilled=False)
+    # 21:55:21 — caller pings bot without reply_to
+    store.add_event("$h2", ROOM, "@humei:example", base_ts + 901_000, "笨魚你說捏", "m.text", backfilled=False)
+
+    events = store.context(ROOM, base_ts + 910_000, 15)
+    eids = [str(r["event_id"]) for r in events]
+    # Earlier text message survives the 20-image burst and the burst is collapsed to 2 images
+    assert "$q1" in eids
+    assert sum(1 for r in events if str(r["sender"]) == "@cat:example") == 2
+
+    names = {
+        "@blezig:example": "幻鹫_Blezig",
+        "@cat:example": "脱缰凯喵",
+        "@other:example": "路人",
+        "@humei:example": "胡妹",
+    }
+    trigger_idx = eids.index("$h2")
+    raw = fish_bot.format_chat(
+        ROOM, "topic", events, names, task="called", trigger=trigger_idx, bot_user_id="@fish:example",
+    )
+    payload = json.loads(raw)
+    active_bodies = [m["body"] for m in payload["active_thread"]]
+    assert any("敝还是弊" in b for b in active_bodies)
+    assert any("陛室" in b for b in active_bodies)
+    assert any("笨魚你說捏" in b for b in active_bodies)
+    assert not any("E院" in b for b in active_bodies)
+
+    by_body = {m["body"]: m for m in payload["messages"]}
+    assert by_body["E院那个错字笑死"].get("other_thread") is True
+    assert "other_thread" not in by_body["@你家胡妹 话说到底应该用敝还是弊（"]
+
+
+def test_recent_sender_messages_fetches_off_window_text_and_skips_images(tmp_path):
+    store = fish_bot.Store(tmp_path / "recent.db")
+    base_ts = 1_797_338_420_000
+    store.add_event("$t1", ROOM, "@blezig:example", base_ts, "话说到底应该用敝还是弊（", "m.text", backfilled=False)
+    store.add_event("$i1", ROOM, "@blezig:example", base_ts + 5_000, "pic.png", "m.image",
+                    backfilled=False, media="mxc://example/p1")
+    rows = store.recent_sender_messages(ROOM, "@blezig:example", base_ts + 900_000, limit=2)
+    assert [str(r["event_id"]) for r in rows] == ["$t1"]
+
+
+def test_context_keeps_tail_images_up_to_tail_cap(tmp_path):
+    store = fish_bot.Store(tmp_path / "tail.db")
+    base_ts = 1_797_338_420_000
+    store.add_event("$t0", ROOM, "@alice:example", base_ts, "看这几张图", "m.text", backfilled=False)
+    for n in range(10):
+        store.add_event(
+            f"$img{n}", ROOM, "@alice:example", base_ts + 1_000 + n * 500,
+            f"scan_{n}.png", "m.image", backfilled=False, media=f"mxc://example/s{n}",
+        )
+    events = store.context(ROOM, base_ts + 10_000, 10)
+    img_ids = [str(r["event_id"]) for r in events if str(r["msgtype"]) == "m.image"]
+    assert img_ids == ["$img6", "$img7", "$img8", "$img9"]
+    assert str(events[0]["event_id"]) == "$t0"
+
+
+def test_parse_act_dedups_near_duplicate_paraphrase_bubbles():
+    """Fallback models sometimes repeat the same explanation across two lines of say; parse_act
+    should drop the near-duplicate second bubble while keeping translations and bubbles with new URLs."""
+    dup_say = (
+        "Syzygy 老师，是本鲸搞岔了：故宫那册（购帖000009）是您中午说了「著录一下停云馆帖本」、"
+        "给了启功那段评语才记的；东京大学卷三那条是您 13:48 发链接让先用的，两条都署的您。\n"
+        "中午那条是对着 13:31 您说「著录一下停云馆帖本」那回记的，东大那条是 13:48 您发链接说先用的；"
+        "两条我这就并成一条，并完归到您名下。"
+    )
+    act = fish_bot.parse_act(json.dumps({"say": dup_say}), 5)
+    assert len(act.say) == 1
+    assert "购帖000009" in act.say[0]
+
+    # Distinct multi-language bubbles are preserved
+    trans_say = (
+        "故宫那册和东大卷三本来就是同一块石头、两地藏的两份拓片，两条都留着就好。\n"
+        "故宮本と東大巻三は同じ石から採った二か所所蔵の拓本なので、両方そのまま残しておきます。"
+    )
+    act_trans = fish_bot.parse_act(json.dumps({"say": trans_say}), 5)
+    assert len(act_trans.say) == 2
+
+    # A second bubble introducing a new URL is preserved even if the text overlaps
+    url_say = (
+        "故宫那册和东大卷三本来就是同一块石头、两地藏的两份拓片，两条都留着就好。\n"
+        "故宫那册和东大卷三本来就是同一块石头、两地藏的两份拓片：https://glyphatlas.org/roadmap"
+    )
+    act_url = fish_bot.parse_act(json.dumps({"say": url_say}), 5)
+    assert len(act_url.say) == 2
+
+
+def test_parse_roadmap_js_resolves_href_helpers_and_holder_constants():
+    sample = """
+const NDL = '国立国会図書館'
+const HYL = 'Harvard-Yenching Library'
+export const STAGES = [
+  { key: 'histories', works: [
+    { title: '三國志', credit: 'Syzygy', editions: [
+      { edition: '明南京國子監《二十一史》本（南監本）', holder: HYL, href: commons('Harvard_drs_18213008_三國志_v.1.pdf'), credit: 'Syzygy', brief: '哈佛藏本（DRS 18213008）', status: 'planned' },
+      { edition: '清乾隆四年（1739）武英殿刻《二十四史》本（殿本）', holder: 'Harvard Library', href: 'https://iiif.lib.harvard.edu/manifests/view/drs:24091909', status: 'planned' },
+      { edition: '世尊寺本', holder: NDL, href: ndl(8799776), iiif: ndlIiif(8799776), status: 'planned' },
+    ] },
+  ] },
+]
+"""
+    entries = fish_bot._parse_roadmap_js(sample)
+    assert len(entries) == 3
+    assert entries[0]["holder"] == "Harvard-Yenching Library"
+    assert entries[0]["href"].startswith("https://commons.wikimedia.org/wiki/File:Harvard_drs_18213008_")
+    assert entries[0]["source"] == entries[0]["href"]
+    assert entries[0]["credit"] == "Syzygy"
+    assert entries[1]["href"] == "https://iiif.lib.harvard.edu/manifests/view/drs:24091909"
+    assert entries[2]["holder"] == "国立国会図書館"
+    assert entries[2]["href"] == "https://dl.ndl.go.jp/pid/8799776"
+    assert entries[2]["iiif"] == "https://dl.ndl.go.jp/api/iiif/8799776/manifest.json"
+
+
+def test_roadmap_site_state_matches_simplified_cjk_and_multitoken_urls(tmp_path, monkeypatch):
+    store = fish_bot.Store(tmp_path / "rm.db")
+    lookup = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False)
+    sample = """
+const HYL = 'Harvard-Yenching Library'
+export const STAGES = [
+  { key: 'histories', works: [
+    { title: '三國志', credit: 'Syzygy', editions: [
+      { edition: '明南京國子監《二十一史》本（南監本）', holder: HYL, href: commons('Harvard_drs_18213008_三國志_v.1.pdf'), credit: 'Syzygy', status: 'planned' },
+      { edition: '清乾隆四年（1739）武英殿刻《二十四史》本（殿本）', holder: 'Harvard Library', href: 'https://iiif.lib.harvard.edu/manifests/view/drs:24091909', status: 'planned' },
+    ] },
+  ] },
+]
+"""
+    monkeypatch.setattr(lookup, "_roadmap_entries", lambda: fish_bot._parse_roadmap_js(sample))
+    monkeypatch.setattr(lookup, "_cached_site_json", lambda url, timeout=15.0: {"items": [], "books": []})
+
+    for q, expected_n in [
+        ("三国志", 2),
+        ("三国志 南监", 1),
+        ("Harvard_drs_18213008", 1),
+        ("drs:24091909", 1),
+    ]:
+        res = lookup._site_state("glyphatlas", kind="roadmap", query=q)
+        assert res["matched_count"] == expected_n, (q, res)
+        assert res["curated_matches"][0]["stage"] == "histories"
+
+
+def test_roadmap_site_state_hides_graduated_community_proposal_already_in_curated(tmp_path, monkeypatch):
+    store = fish_bot.Store(tmp_path / "rm_grad.db")
+    lookup = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False)
+    sample = """
+export const STAGES = [
+  { key: 'collections', works: [
+    { title: '六藝之一錄', credit: 'Syzygy', editions: [
+      { edition: '清抄本', holder: '上海圖書館', href: commons('Shanghai_六藝之一錄四百六卷續編十四卷.pdf'), status: 'planned' },
+    ] },
+  ] },
+]
+"""
+    monkeypatch.setattr(lookup, "_roadmap_entries", lambda: fish_bot._parse_roadmap_js(sample))
+    monkeypatch.setattr(lookup, "_cached_site_json", lambda url, timeout=15.0: {
+        "items": [{
+            "id": "8da6ab52-1c14-498b-8c94-0a9dadf78b8f",
+            "title": "六藝之一錄",
+            "edition": "清抄本（四百六卷續編十四卷，GJ2305437）",
+            "holder": "上海圖書館",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Shanghai_%E5%85%AD%E8%97%9D%E4%B9%8B%E4%B8%80%E9%8C%84%E5%9B%9B%E7%99%BE%E5%85%AD%E5%8D%B7%E7%BA%8C%E7%B7%A8%E5%8D%81%E5%9B%9B%E5%8D%B7.pdf",
+            "stage": "calligraphy",
+            "status": "planned",
+        }],
+        "books": [],
+    })
+    res = lookup._site_state("glyphatlas", kind="roadmap", query="六艺之一录")
+    assert res["matched_count"] == 1
+    assert "community_matches" not in res
+    assert res["curated_matches"][0]["stage"] == "collections"
+
+
+def test_edit_roadmap_entry_and_apply_overrides_in_site_state(tmp_path, monkeypatch):
+    store = fish_bot.Store(tmp_path / "rm_ov.db")
+    lookup = fish_bot.Lookup(
+        None, None, store, owner="mkpoli", memory=False,
+        roadmap_endpoint="https://glyphatlas.org", roadmap_token="tok-secret",
+    )
+    lookup.allow_roadmap_submit = True
+    posted = []
+    monkeypatch.setattr(
+        fish_bot, "_roadmap_post",
+        lambda ep, path, tok, body, **kw: (posted.append((path, body)) or (201, {"override": {"id": "ov-1", **body}})),
+    )
+    res = lookup.run("edit_roadmap_entry", {
+        "target_type": "work",
+        "work_title": "清代試帖・奏疏・檔案（手寫文獻）",
+        "op": "patch",
+        "patch": {"title": "明清試卷"},
+        "reason": "Renamed per Syzygy",
+    })
+    assert res["ok"] is True
+    assert posted == [("/api/roadmap/overrides", {
+        "target_type": "work",
+        "work_title": "清代試帖・奏疏・檔案（手寫文獻）",
+        "op": "patch",
+        "patch": {"title": "明清試卷"},
+        "reason": "Renamed per Syzygy",
+    })]
+
+    # Verify _apply_roadmap_overrides reflects the live rename in site_state
+    curated = [{"title": "清代試帖・奏疏・檔案（手寫文獻）", "edition": "清試卷", "holder": "", "href": "", "source": "", "status": "planned"}]
+    updated = fish_bot._apply_roadmap_overrides(curated, [{
+        "target_type": "work",
+        "work_title": "清代試帖・奏疏・檔案（手寫文獻）",
+        "op": "patch",
+        "patch": {"title": "明清試卷"},
+    }])
+    assert updated[0]["title"] == "明清試卷"
+
+
+def test_user_identity_set_auto_binds_caller_display_name_as_alias(tmp_path):
+    store = fish_bot.Store(tmp_path / "id.db")
+    caller_mxid = "@qq_cat123:glyphatlas.org"
+    store.db.execute(
+        "INSERT INTO people(room_id, user_id, display_name) VALUES(?,?,?)",
+        (ROOM, caller_mxid, "𬭊𬭳𬭛𬭶"),
+    )
+    store.db.commit()
+    lookup = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False)
+    lookup.here = ROOM
+    lookup.caller = caller_mxid
+    res = lookup.run("user_identity", {"action": "set", "canonical": "小了喵了咪"})
+    saved = res["saved"]
+    assert saved["canonical"] == "小了喵了咪"
+    assert "𬭊𬭳𬭛𬭶" in saved["aliases"]
+    assert caller_mxid in saved["mxids"]
+    assert store.canonical_name("𬭊𬭳𬭛𬭶", caller_mxid) == "小了喵了咪"
+
+
+def test_edition_verification_matches_simplified_and_cjk_era_years_from_kokusho(tmp_path):
+    store = fish_bot.Store(tmp_path / "kokusho.db")
+    lookup = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False)
+    url = "https://kokusho.nijl.ac.jp/biblio/100302154"
+    lookup.begin_roadmap_turn(url)
+    lookup._roadmap_pages[url] = ["Label: 倭名類聚抄\nDate: 村上 勘兵衛 寛文7\nAttribution: 広島大学図書館 国文学研究資料館"]
+    assert lookup._edition_unverified_parts(url, [], "宽文七年", {"title": "倭名類聚抄"}) == []
+    assert lookup._edition_unverified_parts(url, [], "寛文七年", {"title": "倭名類聚抄"}) == []
+    url2 = "https://kokusho.nijl.ac.jp/biblio/100390164"
+    lookup.begin_roadmap_turn(url2)
+    lookup._roadmap_pages[url2] = ["Label: 倭名類聚抄\nDate: 慶安1"]
+    assert lookup._edition_unverified_parts(url2, [], "庆安元年", {"title": "倭名類聚抄"}) == []
+
+def test_library_write_suppresses_extra_ref_id_issue_filing(tmp_path, monkeypatch):
+    bot, _, store = make_bot(tmp_path)
+    bot.lookup = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False)
+    noticed = []
+    desk = []
+    monkeypatch.setattr(bot, "_notice", lambda *a, **kw: noticed.append((a, kw)))
+    monkeypatch.setattr(bot, "_to_desk", lambda *a, **kw: desk.append((a, kw)))
+
+    def fake_turn(*a, **kw):
+        bot.lookup.library_writes_succeeded.add("create_record")
+        return fish_bot.Act(say=("建好書庫條目啦",), react_to=None, react="", feedback=True, issue=True)
+
+    monkeypatch.setattr(bot, "turn", fake_turn)
+    ref_prompt = "傳了一篇論文 Reference ID: c02a9d0d-cd63-4969-b843-2c0b59c2f7b0-paper.pdf"
+    store.add_event("$ev1", ROOM, "@asker:example", fish_bot.now_ms(), ref_prompt, "m.text", backfilled=False)
+    bot.chat(ROOM, "$ev1", fish_bot.Call("called", ref_prompt), sender="@asker:example")
+    assert noticed == []
+    assert desk == []
+
+def test_adaptive_glyph_grid_forms_compact_rectangles():
+    assert fish_bot._adaptive_glyph_grid(6) == (3, 2)
+    assert fish_bot._adaptive_glyph_grid(12) == (4, 3)
+    assert fish_bot._adaptive_glyph_grid(20) == (5, 4)
+    assert fish_bot._adaptive_glyph_grid(24) == (6, 4)
+    assert fish_bot._adaptive_glyph_grid(30) == (6, 5)
+    assert fish_bot._adaptive_glyph_grid(36) == (6, 6)
+    assert fish_bot._adaptive_glyph_grid(48) == (8, 6)
+    assert fish_bot._adaptive_glyph_grid(64) == (8, 8)

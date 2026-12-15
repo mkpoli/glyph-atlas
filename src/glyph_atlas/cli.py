@@ -1929,6 +1929,31 @@ def similar_vectorize(
     typer.echo(json.dumps(vectorize_plan(directory, state, plan, mirror=mirror)))
 
 
+@similar_app.command("sync")
+def similar_sync(
+    store: Annotated[Path, typer.Option(help="incremental v3 similarity store directory")] = Path("work/similar/v3"),
+    atlas_out: Annotated[Path, typer.Option(help="atlas-v3 output directory holding atlas.sqlite, mirror.sqlite, pages/")] = Path("work/atlas-v3/out"),
+    checkpoint: Annotated[Path, typer.Option(help="classifier checkpoint")] = Path("models/classifier/artifacts/best.pt"),
+    legacy: Annotated[list[Path] | None, typer.Option(help="legacy work/similar/<rev> directories to bootstrap vectors from")] = None,
+    work_root: Annotated[Path, typer.Option(help="root directory searched for local media packs")] = Path("work"),
+    max_embed: Annotated[int, typer.Option(help="maximum pending crops to embed per tick")] = 50000,
+    k: Annotated[int, typer.Option(help="neighbours kept per crop, in each list")] = 20,
+    min_delta: Annotated[int, typer.Option(help="minimum dirty crops before publishing a delta")] = 500,
+    force_publish: Annotated[bool, typer.Option(help="publish even when below debounce threshold")] = False,
+    force_rebase: Annotated[bool, typer.Option(help="force a full base shard rebase from local arrays")] = False,
+    dry_run: Annotated[bool, typer.Option(help="build shards without uploading to R2 or mutating published state")] = False,
+) -> None:
+    """Run one resumable continuous-sync tick from atlas-v3 to R2 bin-v1 shards."""
+    from .similar_sync import tick
+
+    result = tick(
+        store, atlas_out, checkpoint=checkpoint, legacy_dirs=list(legacy or ()),
+        work_root=work_root, max_embed=max_embed, k=k, min_delta=min_delta,
+        force_publish=force_publish, force_rebase=force_rebase, dry_run=dry_run,
+    )
+    typer.echo(json.dumps(result, ensure_ascii=False))
+
+
 @forms_app.command("audit")
 def forms_audit(
     root: Annotated[Path, typer.Option(help="corpus root")] = Path("work"),

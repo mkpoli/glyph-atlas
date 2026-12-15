@@ -1518,6 +1518,8 @@
   "quiz.view.label": "보기 方式",
   "ranking.anonymous": "匿名",
   "ranking.chip.aria": "내 順位: {place}位",
+  "ranking.chip.ariaTied": "내 順位: 共同 {place}位",
+  "ranking.place.tied": "共同 {place}位",
   "ranking.empty": "아직 아무도 判斷을 내리지 않았습니다.",
   "ranking.hint": "現在도 有效한 判斷만 한 件씩 셉니다. 回次·修正·檢討에서 判斷한 크롭, 記錄한 字形, 字形 指定이 各各 包含됩니다.",
   "ranking.kind.all": "全體",

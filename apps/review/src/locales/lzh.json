@@ -1520,6 +1520,8 @@
   "quiz.view.label": "覽式",
   "ranking.anonymous": "無名",
   "ranking.chip.aria": "己之名次：第{place}",
+  "ranking.chip.ariaTied": "己之名次：並列第{place}",
+  "ranking.place.tied": "並列第{place}",
   "ranking.empty": "尚無人有所定。",
   "ranking.hint": "凡所定而今猶存者，各計一次：一過校閱、訂正或覆校所判之截，所記之字形，所定之字體，皆計之。",
   "ranking.kind.all": "皆",
