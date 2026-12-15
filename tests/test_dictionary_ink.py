@@ -130,3 +130,78 @@ def test_prediction_round_trip_preserves_ids_marks_and_empty_scans(tmp_path, mon
     (tmp_path / digest[:2] / f"{digest}.png").write_bytes(b"changed")
     with pytest.raises(ValueError, match="digest"):
         run(source, tmp_path, tmp_path / "mismatch")
+    assert not (tmp_path / "mismatch").exists()
+
+
+def test_enclosed_ring_and_square_component():
+    for square in (False, True):
+        page, draw = sheet()
+        draw.line((34, 40, 70, 40), fill="black", width=4)
+        draw.line((52, 40, 52, 70), fill="black", width=4)
+        mark = draw.rectangle if square else draw.ellipse
+        mark((45, 16, 59, 30), outline="black", width=2)
+        (head,) = propose(page, [candidate(y=14, h=62, kind="headword")])
+        assert ("circle" in head.flags) is not square
+        assert head.box.y <= 14 if square else 30 < head.box.y < 40
+
+
+def test_top_dot_is_a_stroke():
+    page, draw = sheet()
+    draw.line((36, 42, 70, 42), fill="black", width=4)
+    draw.line((49, 22, 54, 32), fill="black", width=4)
+    (head,) = propose(page, [candidate(kind="headword")])
+    assert head.box.y <= 22
+    assert "circle" not in head.flags
+
+
+@pytest.mark.parametrize("height", [7, 52])
+def test_long_stroke_above_dense_small_text(height):
+    page, draw = sheet()
+    draw.rectangle((28, 26, 83, 28), fill="black")
+    items = [candidate(h=height, kind="headword")]
+    items.extend(candidate(x=i, y=80, w=14, h=14) for i in (12, 30, 48, 66))
+    head = propose(page, items)[0]
+    assert head.box.x + head.box.w >= 84
+
+
+def test_do_not_claim_neighbor_ink():
+    page, draw = sheet()
+    draw.rectangle((35, 35, 85, 37), fill="black")
+    items = [candidate(), candidate(x=79, y=26, w=18, h=20)]
+    first = propose(page, items)[0]
+    assert first.box.x + first.box.w <= 80
+    assert "neighbor" in first.flags
+
+
+def test_flagged_trim_requires_review_and_heading_stays_protected(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[1] / "models/benchmark"))
+    from refine_dictionary import run
+
+    page, draw = sheet()
+    draw.ellipse((45, 16, 59, 30), outline="black", width=2)
+    draw.line((34, 40, 70, 40), fill="black", width=4)
+    draw.rectangle((35, 83, 85, 85), fill="black")
+    path = tmp_path / "test.png"
+    page.save(path)
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    folder = tmp_path / digest[:2]
+    folder.mkdir()
+    path.rename(folder / f"{digest}.png")
+    cuts = [
+        {"id": "a", "role": "headword", "box": [24, 14, 80, 72]},
+        {"id": "b", "role": "gloss", "box": [24, 76, 80, 99]},
+        {"id": "c", "role": "heading", "box": [79, 76, 97, 99]},
+    ]
+    scan = {"page": "one", "edition": "book", "sha256": digest, "width": 100, "height": 100, "cuts": cuts}
+    source = tmp_path / "input.jsonl"
+    source.write_text(json.dumps(scan))
+    out = tmp_path / "out"
+    run(source, tmp_path, out)
+    assert json.loads((out / "unflagged.jsonl").read_text()) == scan
+    changed = json.loads((out / "predictions.jsonl").read_text())["cuts"]
+    assert changed[0]["box"][1] > 30
+    assert changed[1:] == cuts[1:]
+    assert [json.loads(row)["flags"] for row in (out / "review.jsonl").read_text().splitlines()] == [
+        ["circle"],
+        ["neighbor"],
+    ]

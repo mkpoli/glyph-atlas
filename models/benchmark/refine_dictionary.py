@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from dictionary import Scan, read_scans
 from PIL import Image
@@ -18,18 +19,16 @@ from glyph_atlas.schema import Box
 def refine(scan: Scan, page: Image.Image) -> tuple[Scan, list[dict]]:
     if page.size != (scan.width, scan.height):
         raise ValueError(f"wrong dimensions for {scan.page}")
-    targets = []
-    for cut in scan.cuts:
-        if cut.role in ("headword", "gloss"):
-            x, y, right, bottom = cut.box
-            targets.append(Candidate(Box(x=x, y=y, w=right - x, h=bottom - y), 1.0, (0, 0), cut.role))
-    candidates = iter(propose(page, targets))
-    audit = []
     result = scan.model_copy(deep=True)
-    for cut in result.cuts:
-        if cut.role not in ("headword", "gloss"):
-            continue
-        suggestion = next(candidates)
+    # Non-text regions protect their ink without supplying scale or receiving proposals.
+    targets = result.cuts
+    candidates = []
+    for cut in targets:
+        x, y, right, bottom = cut.box
+        kind = cut.role if cut.role in ("headword", "gloss") else "weak"
+        candidates.append(Candidate(Box(x=x, y=y, w=right - x, h=bottom - y), 1.0, (0, 0), kind))
+    audit = []
+    for cut, suggestion in zip(targets, propose(page, candidates), strict=True):
         box = suggestion.box
         revised = box.x, box.y, box.x + box.w, box.y + box.h
         if suggestion.flags or revised != cut.box:
@@ -44,15 +43,26 @@ def refine(scan: Scan, page: Image.Image) -> tuple[Scan, list[dict]]:
                 }
             )
         cut.box = revised
-    return result, audit
+    return Scan.model_validate(result.model_dump()), audit
 
 
 def run(source: Path, images: Path, output: Path) -> None:
     """Use original scans from the sha256/first-two-digit cache layout."""
+    if output.exists():
+        raise FileExistsError(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=output.parent) as folder:
+        stage = Path(folder) / "staged"
+        stage.mkdir()
+        _write(source, images, stage)
+        stage.rename(output)
+
+
+def _write(source: Path, images: Path, output: Path) -> None:
     scans = read_scans(source)
-    output.mkdir(parents=True, exist_ok=False)
     with (
         (output / "predictions.jsonl").open("x", encoding="utf-8") as predictions,
+        (output / "unflagged.jsonl").open("x", encoding="utf-8") as unflagged,
         (output / "review.jsonl").open("x", encoding="utf-8") as review,
     ):
         for scan in scans.values():
@@ -66,6 +76,11 @@ def run(source: Path, images: Path, output: Path) -> None:
                 with Image.open(file) as page:
                     updated, changes = refine(scan, page)
             print(updated.model_dump_json(), file=predictions)
+            flagged = {row["id"] for row in changes if row["flags"]}
+            for cut, previous in zip(updated.cuts, scan.cuts, strict=True):
+                if cut.id in flagged:
+                    cut.box = previous.box
+            print(updated.model_dump_json(), file=unflagged)
             for row in changes:
                 print(json.dumps(row, ensure_ascii=False), file=review)
 
