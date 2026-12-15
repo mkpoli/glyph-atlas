@@ -62,6 +62,7 @@ CROPS_DIR = "crops"
 USER_AGENT = "glyph-atlas-importer/1.0 (+https://glyphatlas.org)"
 WEBP_QUALITY = 92
 PDF_DPI = 200
+MAX_DETECT_EDGE = 4000
 
 DATA_EVIDENCE_RE = re.compile(r'data-evidence="([^"]+)"')
 UCS_RE = re.compile(r"^U\+([0-9A-Fa-f]{4,6})$")
@@ -217,21 +218,45 @@ def detect_red_boxes(image: Image.Image) -> list[tuple[int, int, int, int]]:
     """
     import numpy as np
 
-    rgb = np.asarray(image.convert("RGB"), dtype=np.int16)
-    height, width = rgb.shape[:2]
-    if width < 16 or height < 16:
+    orig_w, orig_h = image.size
+    if orig_w < 16 or orig_h < 16:
         return []
 
+    scale = 1.0
+    work_img = image.convert("RGB")
+    if max(orig_w, orig_h) > MAX_DETECT_EDGE:
+        scale = MAX_DETECT_EDGE / float(max(orig_w, orig_h))
+        work_img = work_img.resize(
+            (max(16, round(orig_w * scale)), max(16, round(orig_h * scale))),
+            Image.Resampling.BILINEAR,
+        )
+
+    rgb = np.asarray(work_img, dtype=np.int16)
+    height, width = rgb.shape[:2]
+
     r, g, b = rgb[:, :, 0], rgb[:, :, 1], rgb[:, :, 2]
-    # Strict + softer red masks combined so mixed-intensity annotations on one page are all kept.
-    strict = (r >= 150) & ((r - g) >= 60) & ((r - b) >= 60)
-    relaxed = (r >= 130) & ((r - g) >= 40) & ((r - b) >= 40)
+    # Hue-purity gate: require (R - G) >= 0.7 * (R - B) so warm sepia/ochre paper (where G >> B)
+    # never triggers false red-box detections while pure red, crimson, and soft pink-red pass.
+    pure_red = 10 * (r - g) >= 7 * (r - b)
+    strict = (r >= 150) & ((r - g) >= 60) & ((r - b) >= 60) & pure_red
+    relaxed = (r >= 130) & ((r - g) >= 40) & ((r - b) >= 40) & pure_red
     boxes = _extract_boxes_from_mask(strict, width, height)
     extra = _extract_boxes_from_mask(relaxed, width, height)
     merged = list(boxes)
     for cand in extra:
         if not any(_boxes_overlap(cand, existing) for existing in merged):
             merged.append(cand)
+    if scale < 1.0:
+        inv = 1.0 / scale
+        merged = [
+            (
+                max(0, round(x * inv)),
+                max(0, round(y * inv)),
+                max(1, min(orig_w - max(0, round(x * inv)), round(w * inv))),
+                max(1, min(orig_h - max(0, round(y * inv)), round(h * inv))),
+            )
+            for x, y, w, h in merged
+        ]
     merged.sort(key=lambda b: (b[1], b[0]))
     return merged
 
