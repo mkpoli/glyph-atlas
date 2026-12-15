@@ -1746,5 +1746,11 @@ describe('roadmap stats', () => {
     const misc = STAGES.find(s => s.key === 'miscellanies').works
     const neigedaku = misc.find(w => w.title === '內閣大庫奏檔')
     expect(neigedaku.editions[0]).toMatchObject({ edition: '清寫本（第1冊）', holder: '中國國家圖書館', pageCount: 4 })
+    const liuyi = misc.find(w => w.title === '六藝之一錄')
+    expect(liuyi.editions[0].href).toContain('SSID-12326985')
+    expect(STAGES.find(s => s.key === 'classics').works.some(w => w.title === '春秋地名考略')).toBe(true)
+    expect(STAGES.find(s => s.key === 'histories').works.some(w => w.title === '古史')).toBe(true)
+    expect(misc.some(w => w.title === '揚子法言')).toBe(true)
+    expect(STAGES.find(s => s.key === 'collections').works.some(w => w.title === '漢魏六朝一百三家集')).toBe(true)
   })
 })

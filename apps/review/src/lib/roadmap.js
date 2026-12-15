@@ -752,6 +752,10 @@ export const STAGES = [
       { edition: '南宋杭州刊本（四十卷存二十三卷）', holder: NAJ, credit: '宇宙微光', sources: ['#2090 (宇宙微光, 千千结)'], status: 'planned' }] },
     { title: '芙蓉洞全傳', volumes: '10卷', desc: '明清白話小說十卷本（看典古籍OCR四種收錄，底本版次待核）。', sources: ['#2090 (宇宙微光, 千千结)'], credit: '宇宙微光', editions: [
       { edition: '十卷本（版次待核）', holder: '', credit: '宇宙微光', sources: ['#2090 (宇宙微光, 千千结)'], status: 'planned' }] },
+    { title: '漢魏六朝一百三家集', credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], editions: [
+      { edition: '清乾隆間寫文瀾閣四庫全書本（卷40）', holder: NDL, href: commons('NDL2545999 文瀾閣四庫全書零本 集部 漢魏六朝一百三家集卷40.pdf'), credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], status: 'planned' }] },
+    { title: '雁門集', volumes: '4卷', credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], editions: [
+      { edition: '清乾隆間寫文溯閣四庫全書本（四卷）', holder: '九州大学附属図書館', href: commons('KUL202358691 雁門集四卷 清乾隆間寫文溯閣四庫全書本.pdf'), credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], status: 'planned' }] },
   ] },
   { key: 'miscellanies', works: [
     { title: '御定駢字類編', volumes: '240卷', desc: '子部類書類。', credit: '千千结', sources: ['#2234 (千千结)'], editions: [
@@ -764,7 +768,14 @@ export const STAGES = [
       { edition: '明弘治十八年（1505）沈頡刻本', holder: '上海圖書館', credit: 'Syzygy', brief: '弘治蘇州刊本代表，嘉靖蘇式刻本之先聲。', sources: ['#2033 (Syzygy)'], status: 'planned' }] },
     { title: '孝順事實', by: '明太宗朱棣', volumes: '10卷', desc: '明永樂間敕撰勸孝之書，內府刊本為明代京式本代表。', sources: ['#2034 (Syzygy)'], credit: 'Syzygy', editions: [
       { edition: '明永樂十八年（1420）內府刊本（十卷）', holder: '', credit: 'Syzygy', brief: '明代京式本（內府刊本）代表樣本。', sources: ['#2034 (Syzygy)'], status: 'planned' }] },
-    { title: '六藝之一錄', by: '倪濤', volumes: '406卷（續編12卷）', desc: '清康熙間倪濤輯錄歷代文字、音韻、書學典籍之大型彙編（《四庫總目》子部藝術類），保存多部明代小學文獻，具體底本待核。', sources: ['#2056 (Syzygy)'], credit: 'Syzygy', editions: [] },
+    { title: '六藝之一錄', by: '倪濤', volumes: '406卷（續編14卷）', desc: '清康熙間倪濤輯錄歷代文字、音韻、書學典籍之大型彙編（《四庫總目》子部藝術類），保存多部明代小學文獻。', sources: ['#2056 (Syzygy)', '#2402 (Syzygy, 2026-12-15)'], credit: 'Syzygy', editions: [
+      { edition: '清乾隆間寫文淵閣四庫全書本（四庫全書珍本初集影印，180冊）', holder: '', href: commons('SSID-12326985 六藝之一錄 1.pdf'), volumes: '180冊', credit: 'Syzygy', brief: '民國二十三年上海商務印書館《四庫全書珍本初集》影印本，分冊SSID-12326985至12327164共180冊。', sources: ['#2402 (Syzygy, 2026-12-15)'], status: 'planned' }] },
+    { title: '珞琭子賦注', credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], editions: [
+      { edition: '清乾隆間寫文瀾閣四庫全書本（卷上）', holder: NDL, href: commons('NDL2545997 文瀾閣四庫全書零本 子部 珞琭子賦注卷上.pdf'), credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], status: 'planned' }] },
+    { title: '瑟譜', volumes: '6卷', credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], editions: [
+      { edition: '清乾隆間寫文溯閣四庫全書本（六卷）', holder: '九州大学附属図書館', href: commons('KUL202358674 瑟譜六卷 清乾隆間寫文溯閣四庫全書本.pdf'), credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], status: 'planned' }] },
+    { title: '揚子法言', volumes: '10卷', credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], editions: [
+      { edition: '清乾隆間寫文源閣四庫全書本（十卷）', holder: 'Russian State Library', href: commons('RSL01008469722 揚子法言十卷 清乾隆間寫文源閣四庫全書本.pdf'), credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], status: 'planned' }] },
     { title: '清代試帖・奏疏・檔案（手寫文獻）', desc: '清代殿試卷、試帖、奏疏與官私檔案手寫文獻，擬收錄作近代實用楷行書字形樣本。', credit: 'Syzygy', sources: ['#2315 (Syzygy, 2026-12-15)'], editions: [
       { edition: '清夏壽田殿試卷（手寫樣本，待補清晰影像）', holder: '', credit: 'Syzygy', sources: ['#2315 (Syzygy, 2026-12-15)'], status: 'planned' }] },
     { title: '內閣大庫奏檔', desc: '清代內閣大庫官私奏摺檔案寫本。', credit: 'Syzygy', sources: ['#2397 (Syzygy, 2026-12-15)'], editions: [
@@ -791,6 +802,10 @@ export const STAGES = [
     { title: '孝經', volumes: '1卷（18章）', desc: '儒家論孝道之經典，凡十八章，列為十三經之一。', editions: [
       { edition: '唐開成石經本（唐開成二年（837）刻石，京大人文研石刻拓本TOU1549A–B）', holder: '京都大学人文科学研究所', href: 'http://kanji.zinbun.kyoto-u.ac.jp/db-machine/imgsrv/takuhon/type_a/html/tou1549a.html', links: [{ label: '一', href: 'http://kanji.zinbun.kyoto-u.ac.jp/db-machine/imgsrv/takuhon/type_a/html/tou1549a.html' }, { label: '二', href: 'http://kanji.zinbun.kyoto-u.ac.jp/db-machine/imgsrv/takuhon/type_a/html/tou1549b.html' }], credit: 'Syzygy', brief: '唐開成石經本（九經並孝經論語爾雅），楷書上石，供唐代定本字形參照。', sources: ['#2365 (Syzygy, 2026-12-15)'], status: 'planned' },
       { edition: '北宋刻本', holder: '', credit: 'Syzygy', sources: ['#1885 (Syzygy)'], status: 'planned' }] },
+    { title: '春秋地名考略', credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], editions: [
+      { edition: '清乾隆間寫文瀾閣四庫全書本（卷6–8）', holder: NDL, href: commons('NDL3191995 文瀾閣四庫全書零本 經部 春秋地名考略卷6-8.pdf'), credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], status: 'planned' }] },
+    { title: '韶舞九成樂補', volumes: '1卷', credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], editions: [
+      { edition: '清乾隆間寫文溯閣四庫全書本（一卷）', holder: '九州大学附属図書館', href: commons('KUL202358666 韶舞九成樂補一卷 清乾隆間寫文溯閣四庫全書本.pdf'), credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], status: 'planned' }] },
   ] },
   { key: 'histories', works: [
     { title: '三國志', by: '陳壽撰、裴松之注', volumes: '65卷', desc: '西晉陳壽撰紀傳體史書，記魏、蜀、吳三國史事，南朝宋裴松之作注，為「前四史」之一。', credit: 'Syzygy', editions: [
@@ -806,6 +821,8 @@ export const STAGES = [
       { edition: '北宋司馬光手稿本', holder: NLC, href: 'https://www.shuge.org/view/zi_zhi_tong_jian_can_gao/', credit: 'Syzygy', brief: '紙本橫卷，正文存29行約465字，後附司馬光《謝人惠物狀》及名家題跋；學界亦稱作《通志》稿。', sources: ['#2394 (Syzygy, 2026-12-15)', 'https://www.shuge.org/view/zi_zhi_tong_jian_can_gao/'], status: 'planned' }] },
     { title: '御製大誥', by: '明太祖敕撰', volumes: '續編・三編各1卷', desc: '明洪武間明太祖頒行之律令訓誡，洪武內府刊本為明代京式本早期代表。', sources: ['#2034 (Syzygy)'], credit: 'Syzygy', editions: [
       { edition: '明洪武時期內府刊本（續編・三編各一卷，有鈔補）', holder: '', credit: 'Syzygy', brief: '明代京式本（內府刊本）代表樣本。', sources: ['#2034 (Syzygy)'], status: 'planned' }] },
+    { title: '古史', credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], editions: [
+      { edition: '清乾隆間寫文瀾閣四庫全書本（卷28–31）', holder: NDL, href: commons('NDL2545998 文瀾閣四庫全書零本 史部 古史卷28-31.pdf'), credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], status: 'planned' }] },
   ] },
   { key: 'gazetteers', works: [
     { title: '震澤編', by: '蔡昇撰、王鏊修', volumes: '8卷', desc: '明弘治間修撰之蘇州太湖方志，弘治蘇州刻本為嘉靖蘇式刻本之先聲。', sources: ['#2033 (Syzygy)'], credit: 'Syzygy', editions: [
