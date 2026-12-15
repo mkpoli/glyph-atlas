@@ -9977,3 +9977,30 @@ def test_submit_writing_fail_files_structured_issue_and_falls_back_on_403(tmp_pa
     assert "error" in lookup.run("submit_writing_fail", {
         "title": "Bad", "source": "mxc://glyphatlas.org/notposted", "language": "English", "kind": "Typo", "readings": "x",
     })
+
+
+def test_rcc_rounds_and_unverified_write_claim_guard():
+    assert fish_bot.LOOKUP_ROUNDS == 6
+    assert fish_bot.COMPENDIUM_ROUNDS == 4
+    for phrase in ("大肥魚 你可以寫入的 請寫入", "入吧，作爲現代造字", "新建一條"):
+        assert fish_bot.COMPENDIUM_WORDS.search(phrase)
+        assert fish_bot.COMPENDIUM_ADD.search(phrase)
+
+    # Fabricated R+151E creation claim when no write succeeded must be caught
+    claimed = fish_bot._detect_unverified_rcc_write_claims(
+        ("胡妹老師，所以本鯨把 ⿱負賏 開了一條新記錄 R+151E：https://rare.glyphatlas.org/R+151E",),
+        set(),
+    )
+    assert claimed == ["R+151E"]
+
+    # Verified write passes
+    assert fish_bot._detect_unverified_rcc_write_claims(
+        ("胡妹老師，已新建記錄 R+1A01：https://rare.glyphatlas.org/R+1A01",),
+        {"R+1A01"},
+    ) == []
+
+    # Plain read/lookup mentioning an existing record without claiming a write passes
+    assert fish_bot._detect_unverified_rcc_write_claims(
+        ("珍字集覽裡最接近的是 R+12B1（⿱負⿰負負），跟老師要的字不一樣。",),
+        set(),
+    ) == []
