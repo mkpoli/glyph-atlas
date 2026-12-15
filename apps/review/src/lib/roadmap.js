@@ -399,7 +399,7 @@ export const STAGES = [
       { edition: '明雲間俞顯謨校正明刻本（五卷）', holder: '天一閣博物院', credit: '千千结', sources: ['#2014 (千千结)'], status: 'planned' },
       { edition: '明雲間俞顯謨刊朱印本（五卷）', holder: NCL, credit: '千千结', sources: ['#2014 (千千结)'], status: 'planned' }] },
     { title: '廣金石韻府', by: '林尚葵輯、李根校正', volumes: '5卷', desc: '明末清初林尚葵增廣明朱雲《金石韻府》而成之古文篆書韻書（已有明崇禎九年1636蓮菴本、清康熙九年1670賴古堂本等），按平上去入韻次排列。', sources: ['#2014 (千千结)', '#2052'], credit: '千千结', editions: [
-      { edition: '五卷本（GJ2303956，版次待核）', holder: '', credit: '千千结', sources: ['#2014 (千千结)', '#2052'], status: 'planned' }] },
+      { edition: '清抄本（五冊，原件編號 GJ2303956）', holder: '上海圖書館', href: commons('Shanghai_廣金石韻府五卷.pdf'), volumes: '5冊', pageCount: 252, credit: '千千结', brief: '26.5×17.7cm，黑格白口，四周單邊；藏印有烏程周氏夢坡室所藏、錫保堂等。', sources: ['#2014 (千千结)', '#2052', '#2353 (玄晖allen, 2026-12-15)'], status: 'planned' }] },
     { title: '增廣金石韻府', by: '朱時望編、林尚葵廣輯、周亮工鑑定、張鳳藻增訂並篆刊', volumes: '不分卷（附玉篇字略1卷）', desc: '清咸豐間巴郡張鳳藻據《廣金石韻府》增訂篆刊之金石篆字韻書，附《玉篇字略》一卷。', sources: ['#2014 (千千结)'], credit: '千千结', editions: [
       { edition: '清咸豐七年（1857）巴郡張鳳藻理董軒刊本（理董軒增廣金石韻府，不分卷，附玉篇字略一卷）', holder: '', credit: '千千结', sources: ['#2014 (千千结)'], status: 'planned' }] },
     { title: '奇字韻', by: '楊慎', volumes: '5卷', desc: '明楊慎撰古文奇字韻書，按四聲韻部輯錄經史碑刻異體與古文。', sources: ['#2085 (千千结)'], credit: '千千结', editions: [
