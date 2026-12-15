@@ -7,11 +7,13 @@ from pathlib import Path
 
 from PIL import Image
 
+from glyph_atlas import images as review_images
 from glyph_atlas import tables
 from glyph_atlas.corpus.crops import CropResolver
 from glyph_atlas.corpus.index import UNIT_CORPORA
 from glyph_atlas.corpus.sources import ID_FAMILIES, KNOWN, UNIT_ID_PREFIXES
 from glyph_atlas.importers import rare_compendium
+from glyph_atlas.review.media import MediaCache
 from glyph_atlas.schema import Classification, Document, ReviewState, Unit
 
 
@@ -109,6 +111,12 @@ def _build_fixture(cache: Path) -> Path:
     return export_path
 
 
+def _crop_path(cache: Path, unit: Unit) -> Path:
+    prefix = rare_compendium.source_file()["access"]["crop"].split("{path}", 1)[0]
+    assert unit.crop is not None and unit.crop.startswith(prefix)
+    return cache / unit.crop.removeprefix(prefix)
+
+
 def test_import_rare_compendium_keeps_every_cut_and_skips_atlas_loop(tmp_path: Path) -> None:
     cache = tmp_path / "cache" / "rare-compendium"
     export_path = _build_fixture(cache)
@@ -121,6 +129,7 @@ def test_import_rare_compendium_keeps_every_cut_and_skips_atlas_loop(tmp_path: P
     assert counts["rcc_entries"] == 3
     assert counts["skipped_atlas_loop"] == 2
     assert counts["unboxed"] == 1
+    assert counts["invalid_boxes"] == 0
     assert counts["unencoded"] == 2
     assert counts["code_points"] == 1
     assert counts["unidentified"] == 1
@@ -150,7 +159,7 @@ def test_import_rare_compendium_keeps_every_cut_and_skips_atlas_loop(tmp_path: P
     assert first.upstream["rcc_code"] == "R+0001"
     assert first.upstream["box"] == "10,20,40,50"
     assert first.crop_sha256 is not None
-    with Image.open(cache / "crops" / "s101_m0_b0.webp") as cropped:
+    with Image.open(_crop_path(cache, first)) as cropped:
         assert cropped.size == (40, 50)
 
     encoded = units["rare-compendium:s201:m0:full"]
@@ -160,7 +169,7 @@ def test_import_rare_compendium_keeps_every_cut_and_skips_atlas_loop(tmp_path: P
     assert encoded.style == "running"
     assert encoded.review == ReviewState.MACHINE
     assert encoded.meta["unboxed"] is True
-    with Image.open(cache / "crops" / "s201_m0_full.webp") as cropped:
+    with Image.open(_crop_path(cache, encoded)) as cropped:
         assert cropped.size == (80, 90)
 
     unidentified = units["rare-compendium:s301:m0:b0"]
@@ -169,17 +178,99 @@ def test_import_rare_compendium_keeps_every_cut_and_skips_atlas_loop(tmp_path: P
     assert unidentified.unicode is None
 
 
-def test_crop_resolver_finds_local_rare_compendium_crops(tmp_path: Path, monkeypatch) -> None:
+def test_invalid_and_off_image_boxes_preserve_indices_and_flag_review(tmp_path: Path) -> None:
     cache = tmp_path / "cache" / "rare-compendium"
+    _make_image(cache / rare_compendium.MEDIA_DIR / "img.png", (100, 80), (220, 220, 220))
+    export_data = {
+        "entries": [
+            {
+                "id": 9,
+                "code": "R+0009",
+                "status": None,
+                "ids": "⿰木水",
+                "claims": [],
+                "evidence": [
+                    {
+                        "id": 901,
+                        "style": "regular",
+                        "vias": [],
+                        "media": [
+                            {
+                                "image_key": "img.png",
+                                "box": json.dumps([[0, 0, 0, 0], [500, 500, 30, 30], [10, 10, 25, 30]]),
+                            }
+                        ],
+                    }
+                ],
+            }
+        ],
+        "merged": [],
+    }
+    export_path = cache / rare_compendium.EXPORT_FILE
+    export_path.parent.mkdir(parents=True, exist_ok=True)
+    export_path.write_text(json.dumps(export_data), encoding="utf-8")
+    out = tmp_path / "work" / "rare-compendium"
+
+    counts = rare_compendium.import_all(out, cache=cache, export_path=export_path, offline=True)
+    assert counts["units"] == 3
+    assert counts["invalid_boxes"] == 2
+
+    units = {u.id: u for u in tables.read(out / "units.parquet", Unit)}
+    assert set(units) == {
+        "rare-compendium:s901:m0:b0",
+        "rare-compendium:s901:m0:b1",
+        "rare-compendium:s901:m0:b2",
+    }
+    for bad_id in ("rare-compendium:s901:m0:b0", "rare-compendium:s901:m0:b1"):
+        bad = units[bad_id]
+        assert bad.review == ReviewState.MACHINE
+        assert bad.meta["invalid_box"] is True
+        with Image.open(_crop_path(cache, bad)) as fallback:
+            assert fallback.size == (100, 80)
+
+    good = units["rare-compendium:s901:m0:b2"]
+    assert good.review == ReviewState.TRANSCRIBER
+    assert "invalid_box" not in good.meta
+    with Image.open(_crop_path(cache, good)) as cropped:
+        assert cropped.size == (25, 30)
+
+
+def test_refresh_with_updated_box_materializes_new_crop(tmp_path: Path) -> None:
+    cache = tmp_path / "cache" / "rare-compendium"
+    export_path = _build_fixture(cache)
+    out = tmp_path / "work" / "rare-compendium"
+
+    rare_compendium.import_all(out, cache=cache, export_path=export_path, offline=True)
+    first_before = {u.id: u for u in tables.read(out / "units.parquet", Unit)}["rare-compendium:s101:m0:b0"]
+
+    data = json.loads(export_path.read_text(encoding="utf-8"))
+    data["entries"][0]["evidence"][0]["media"][0]["box"] = json.dumps([[10, 20, 60, 70], [100, 15, 30, 35]])
+    export_path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+    rare_compendium.import_all(out, cache=cache, export_path=export_path, offline=True)
+    first_after = {u.id: u for u in tables.read(out / "units.parquet", Unit)}["rare-compendium:s101:m0:b0"]
+
+    assert first_after.crop != first_before.crop
+    with Image.open(_crop_path(cache, first_after)) as cropped:
+        assert cropped.size == (60, 70)
+
+
+def test_crop_resolver_and_media_cache_serve_rare_compendium_crops(tmp_path: Path, monkeypatch) -> None:
+    cache_root = tmp_path / "cache"
+    cache = cache_root / "rare-compendium"
     export_path = _build_fixture(cache)
     out = tmp_path / "work" / "rare-compendium"
     rare_compendium.import_all(out, cache=cache, export_path=export_path, offline=True)
     monkeypatch.setattr(rare_compendium, "default_cache", lambda: cache)
+    monkeypatch.setattr(review_images, "cache_root", lambda: cache_root)
+
+    units = {u.id: u for u in tables.read(out / "units.parquet", Unit)}
+    crop_url = units["rare-compendium:s101:m0:b0"].crop
+    assert crop_url is not None
 
     resolver = CropResolver(tmp_path / "work")
-    crop_url = rare_compendium.source_file()["access"]["crop"].format(path="crops/s101_m0_b0.webp")
     found = resolver.archive_member_path(crop_url)
-    assert found == (cache / "crops" / "s101_m0_b0.webp").resolve()
+    assert found == _crop_path(cache, units["rare-compendium:s101:m0:b0"]).resolve()
 
     available, reason, mode = resolver.row_availability(
         {"crop": crop_url, "box": None, "image": None},
@@ -188,6 +279,23 @@ def test_crop_resolver_finds_local_rare_compendium_crops(tmp_path: Path, monkeyp
     assert available is True
     assert reason is None
     assert mode == "local_crop"
+
+    media = MediaCache(corpus_root=tmp_path / "work", directory=tmp_path / "display-crops")
+    media_url = media.corpus_image(
+        {
+            "corpus": "rare-compendium",
+            "crop": crop_url,
+            "box": None,
+            "image": None,
+            "image_licence": "bespoke-free",
+            "thumbnail": {"available": True},
+        },
+        resolver,
+        edge=480,
+    )
+    assert media_url is not None and media_url.startswith("/atlas/media/")
+    key = media_url.rsplit("/", 1)[-1].removesuffix(".webp")
+    assert media.materialize(key).is_file()
 
     missing_url = rare_compendium.source_file()["access"]["crop"].format(path="crops/does_not_exist.webp")
     available, reason, mode = resolver.row_availability(

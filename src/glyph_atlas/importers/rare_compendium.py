@@ -83,6 +83,7 @@ class SightingCrop:
     media_pos: int
     box_idx: int | None
     box: tuple[int, int, int, int] | None
+    invalid_box: bool
     image_key: str
     style: str
     citation: dict[str, str]
@@ -147,8 +148,8 @@ def is_atlas_sighting(evidence: dict[str, Any]) -> bool:
     return False
 
 
-def _parse_boxes(raw_box: Any) -> list[tuple[int, int, int, int]]:
-    """Parse RCC `sighting_media.box` (JSON string or list of `[x, y, w, h]`) into integer tuples."""
+def _parse_boxes(raw_box: Any) -> list[tuple[int, tuple[int, int, int, int] | None]]:
+    """Parse RCC `sighting_media.box` into `(raw_index, box_or_none)` preserving original indices."""
     if not raw_box:
         return []
     parsed = raw_box
@@ -159,8 +160,8 @@ def _parse_boxes(raw_box: Any) -> list[tuple[int, int, int, int]]:
             return []
     if not isinstance(parsed, list):
         return []
-    boxes: list[tuple[int, int, int, int]] = []
-    for item in parsed:
+    boxes: list[tuple[int, tuple[int, int, int, int] | None]] = []
+    for idx, item in enumerate(parsed):
         if (
             isinstance(item, (list, tuple))
             and len(item) == 4
@@ -168,8 +169,17 @@ def _parse_boxes(raw_box: Any) -> list[tuple[int, int, int, int]]:
         ):
             x, y, w, h = (round(v) for v in item)
             if w > 0 and h > 0:
-                boxes.append((x, y, w, h))
+                boxes.append((idx, (x, y, w, h)))
+            else:
+                boxes.append((idx, None))
+        else:
+            boxes.append((idx, None))
     return boxes
+
+
+def _crop_spec_hash(image_key: str, box: tuple[int, int, int, int] | None) -> str:
+    payload = f"{image_key}:{box[0]},{box[1]},{box[2]},{box[3]}" if box is not None else f"{image_key}:full"
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:12]
 
 
 def _encoded_unicode(entry: dict[str, Any]) -> str | None:
@@ -258,9 +268,10 @@ def iter_sighting_crops(export_data: dict[str, Any], counts: Counter[str]) -> It
                     continue
                 boxes = _parse_boxes(media.get("box"))
                 if boxes:
-                    for box_idx, box in enumerate(boxes):
+                    for box_idx, box in boxes:
                         unit_id = f"{SOURCE}:s{sighting_id}:m{media_pos}:b{box_idx}"
-                        rel_path = f"{CROPS_DIR}/s{sighting_id}_m{media_pos}_b{box_idx}.webp"
+                        spec = _crop_spec_hash(image_key, box)
+                        rel_path = f"{CROPS_DIR}/s{sighting_id}_m{media_pos}_b{box_idx}_{spec}.webp"
                         yield SightingCrop(
                             unit_id=unit_id,
                             rel_path=rel_path,
@@ -273,6 +284,7 @@ def iter_sighting_crops(export_data: dict[str, Any], counts: Counter[str]) -> It
                             media_pos=media_pos,
                             box_idx=box_idx,
                             box=box,
+                            invalid_box=box is None,
                             image_key=image_key,
                             style=mapped_style,
                             citation=citation,
@@ -280,7 +292,8 @@ def iter_sighting_crops(export_data: dict[str, Any], counts: Counter[str]) -> It
                 else:
                     counts["unboxed"] += 1
                     unit_id = f"{SOURCE}:s{sighting_id}:m{media_pos}:full"
-                    rel_path = f"{CROPS_DIR}/s{sighting_id}_m{media_pos}_full.webp"
+                    spec = _crop_spec_hash(image_key, None)
+                    rel_path = f"{CROPS_DIR}/s{sighting_id}_m{media_pos}_full_{spec}.webp"
                     yield SightingCrop(
                         unit_id=unit_id,
                         rel_path=rel_path,
@@ -293,6 +306,7 @@ def iter_sighting_crops(export_data: dict[str, Any], counts: Counter[str]) -> It
                         media_pos=media_pos,
                         box_idx=None,
                         box=None,
+                        invalid_box=False,
                         image_key=image_key,
                         style=mapped_style,
                         citation=citation,
@@ -341,32 +355,43 @@ def materialize_crop(
     source_image: Path,
     dest: Path,
     box: tuple[int, int, int, int] | None,
-) -> str:
-    """Cut `box` (or full image when `box is None`) to WebP at `dest` and return its SHA-256."""
-    if dest.is_file() and dest.stat().st_size > 0:
-        return _sha256(dest)
-    dest.parent.mkdir(parents=True, exist_ok=True)
+) -> tuple[str, bool]:
+    """Cut `box` (or full image when `box is None` or off-image) to WebP at `dest`.
+
+    Returns `(sha256, off_image)` where `off_image` is True when a non-null box lay wholly outside
+    the image bounds and fell back to the full image.
+    """
     with Image.open(source_image) as image:
-        image.load()
         width, height = image.size
+        off_image = False
+        crop_rect: tuple[int, int, int, int] | None = None
         if box is not None:
             x, y, w, h = box
-            left = max(0, min(x, width - 1))
-            top = max(0, min(y, height - 1))
-            right = max(left + 1, min(x + w, width))
-            bottom = max(top + 1, min(y + h, height))
-            cropped = image.crop((left, top, right, bottom))
-        else:
-            cropped = image
+            if x + w <= 0 or y + h <= 0 or x >= width or y >= height:
+                off_image = True
+            else:
+                left = max(0, x)
+                top = max(0, y)
+                right = min(x + w, width)
+                bottom = min(y + h, height)
+                if right <= left or bottom <= top:
+                    off_image = True
+                else:
+                    crop_rect = (left, top, right, bottom)
+        if dest.is_file() and dest.stat().st_size > 0:
+            return _sha256(dest), off_image
+        image.load()
+        cropped = image.crop(crop_rect) if crop_rect is not None else image
         if cropped.mode not in ("RGB", "RGBA"):
             cropped = cropped.convert("RGB")
+        dest.parent.mkdir(parents=True, exist_ok=True)
         tmp = dest.with_suffix(".webp.part")
         cropped.save(tmp, format="WEBP", quality=WEBP_QUALITY, method=4)
         tmp.replace(dest)
-    return _sha256(dest)
+    return _sha256(dest), off_image
 
 
-def unit_of(item: SightingCrop, raw: dict[str, Any], sha256: str) -> Unit:
+def unit_of(item: SightingCrop, raw: dict[str, Any], sha256: str, *, invalid_box: bool = False) -> Unit:
     """Convert one materialized RCC sighting crop into a `Unit`."""
     if item.unicode is not None:
         classification = Classification.IDENTIFIED
@@ -395,9 +420,12 @@ def unit_of(item: SightingCrop, raw: dict[str, Any], sha256: str) -> Unit:
         upstream["box"] = ",".join(str(v) for v in item.box)
     upstream.update(item.citation)
 
+    bad_box = item.invalid_box or invalid_box
     meta: dict[str, Any] = {"rcc_code": item.rcc_code, "sighting_id": item.sighting_id}
-    if item.box is None:
+    if item.box is None and not bad_box:
         meta["unboxed"] = True
+    if bad_box:
+        meta["invalid_box"] = True
 
     return Unit(
         id=item.unit_id,
@@ -413,7 +441,7 @@ def unit_of(item: SightingCrop, raw: dict[str, Any], sha256: str) -> Unit:
         script=Script.HAN,
         style=item.style,
         method="import",
-        review=ReviewState.TRANSCRIBER if item.box is not None else ReviewState.MACHINE,
+        review=ReviewState.TRANSCRIBER if (item.box is not None and not bad_box) else ReviewState.MACHINE,
         upstream=upstream,
         meta=meta,
     )
@@ -436,7 +464,7 @@ def import_all(
     src_export = Path(export_path) if export_path is not None else ensure_export(cache, raw, refresh=refresh)
     export_data = json.loads(src_export.read_text(encoding="utf-8"))
 
-    counts: Counter[str] = Counter(skipped_atlas_loop=0, unboxed=0, missing_media=0)
+    counts: Counter[str] = Counter(skipped_atlas_loop=0, unboxed=0, invalid_boxes=0, missing_media=0)
     units: list[Unit] = []
     seen_entries: set[int] = set()
 
@@ -449,11 +477,13 @@ def import_all(
             continue
         crop_dest = cache / item.rel_path
         try:
-            sha256 = materialize_crop(media_path, crop_dest, item.box)
+            sha256, off_image = materialize_crop(media_path, crop_dest, item.box)
         except OSError:
             counts["missing_media"] += 1
             continue
-        units.append(unit_of(item, raw, sha256))
+        if item.invalid_box or off_image:
+            counts["invalid_boxes"] += 1
+        units.append(unit_of(item, raw, sha256, invalid_box=off_image))
         seen_entries.add(item.entry_id)
 
     documents = [document_of(raw)]
