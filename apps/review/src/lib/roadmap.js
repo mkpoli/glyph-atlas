@@ -819,6 +819,14 @@ function isUrlLikeHolder(value) {
   return URL_OR_DOMAIN_RE.test(trimmed) || /https?:\/\//i.test(trimmed)
 }
 
+function normalizeSubmissionHolder(value) {
+  if (!value || typeof value !== 'string') return ''
+  const trimmed = value.trim()
+  if (!trimmed || isUrlLikeHolder(trimmed)) return ''
+  if (/^national archives of japan$/i.test(trimmed)) return NAJ
+  return trimmed
+}
+
 function isTemporaryUploadHost(value) {
   if (!value || typeof value !== 'string') return false
   const trimmed = value.trim()
@@ -918,7 +926,7 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
     const catalogueHref = item.source_url || (iiif ? catalogueUrlFromIiif(iiif) : item.manifest_url) || undefined
     const newEdition = {
       edition: item.edition || 'IIIF',
-      holder: isUrlLikeHolder(item.holder) ? '' : (item.holder || ''),
+      holder: normalizeSubmissionHolder(item.holder),
       href: catalogueHref,
       iiif,
       source: item.source_key || undefined,

@@ -1590,4 +1590,32 @@ describe('roadmap stats', () => {
     })
     expect(taiqinglou.edition).toContain('太清樓本')
   })
+
+  test('normalizes National Archives of JAPAN submission holders to 国立公文書館（内閣文庫）', () => {
+    const merged = mergeSubmissions(STAGES, [
+      {
+        id: '0951f35f-01d3-480b-9de7-538b7d7d8af4',
+        title: '字彙數求聲',
+        edition: '清康熙刊本（内閣文庫藏昌平坂學問所舊藏，請求番號 278-0259，4冊）',
+        holder: 'National Archives of JAPAN',
+        source_url: 'https://www.digital.archives.go.jp/file/1070696',
+        manifest_url: 'https://www.digital.archives.go.jp/api/iiif/4034406/manifest.json',
+        stage: 'dictionaries',
+        status: 'planned',
+      },
+      {
+        id: '9f6c1c7a-b9ad-4bf9-bf5d-5bc7c6b5a6d2',
+        title: '諧聲品字箋',
+        edition: '清刊本（内閣文庫藏昌平坂學問所舊藏，請求番號 278-0263，10冊）',
+        holder: 'National Archives of JAPAN',
+        source_url: 'https://www.digital.archives.go.jp/file/1071644',
+        manifest_url: 'https://www.digital.archives.go.jp/api/iiif/4034576/manifest.json',
+        stage: 'dictionaries',
+        status: 'planned',
+      },
+    ], null)
+    const dicts = merged.find(s => s.key === 'dictionaries').works
+    expect(dicts.find(w => w.title === '字彙數求聲').editions[0].holder).toBe('国立公文書館（内閣文庫）')
+    expect(dicts.find(w => w.title === '諧聲品字箋').editions[0].holder).toBe('国立公文書館（内閣文庫）')
+  })
 })
