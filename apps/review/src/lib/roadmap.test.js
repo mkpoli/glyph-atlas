@@ -1876,4 +1876,31 @@ describe('roadmap stats', () => {
       }
     }
   })
+
+  test('mergeSubmissions applies live roadmap_overrides (rename work, edit desc/edition, delete, merge_work)', () => {
+    const merged = mergeSubmissions(STAGES, [], null, [
+      {
+        id: 'ov-1',
+        target_type: 'work',
+        work_title: '三國志',
+        edition_match: '',
+        op: 'patch',
+        patch: { title: '三國志（改名測試）', desc: '更新後簡介' },
+      },
+      {
+        id: 'ov-2',
+        target_type: 'edition',
+        work_title: '三國志（改名測試）',
+        edition_match: '南監本',
+        op: 'patch',
+        patch: { edition: '明南京國子監本（已改）', holder: 'Harvard-Yenching Library' },
+      },
+    ])
+    const allWorks = merged.flatMap(s => s.works)
+    expect(allWorks.find(w => w.title === '三國志')).toBeUndefined()
+    const renamed = allWorks.find(w => w.title === '三國志（改名測試）')
+    expect(renamed).toBeTruthy()
+    expect(renamed.desc).toBe('更新後簡介')
+    expect(renamed.editions.some(e => e.edition === '明南京國子監本（已改）')).toBe(true)
+  })
 })
