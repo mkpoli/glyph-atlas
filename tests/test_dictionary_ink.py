@@ -68,6 +68,131 @@ def test_touching_stroke_is_flagged_without_expanding_into_neighbor():
     assert result.box == item.box
 
 
+@pytest.mark.parametrize("kind", ["headword", "gloss"])
+@pytest.mark.parametrize("sides", ["left", "right", "both"])
+def test_optional_trim_only_excludes_the_rule(kind, sides):
+    page, draw = sheet()
+    draw.line((34, 45, 71, 45), fill="black", width=3)
+    draw.line((53, 32, 53, 72), fill="black", width=3)
+    if sides != "right":
+        draw.rectangle((26, 0, 28, 99), fill="black")
+    if sides != "left":
+        draw.rectangle((77, 0, 78, 99), fill="black")
+    item = candidate(kind=kind)
+    (result,) = propose(page, [item], trim_rules=True)
+    assert result.original is item
+    assert propose(page, [item])[0].box == item.box
+    assert result.flags == {"rule"}
+    left = 29 if sides != "right" else 24
+    right = 77 if sides != "left" else 80
+    assert result.box == Box(x=left, y=24, w=right - left, h=56)
+
+
+@pytest.mark.parametrize(
+    "case", ["touch", "stub", "edge", "short", "wide", "no-glyph", "ambiguous", "unknown"]
+)
+def test_rule_trim_requires_a_clear_gap_and_separate_glyph(case):
+    page, draw = sheet()
+    if case != "no-glyph":
+        draw.rectangle((42, 37, 62, 66), fill="black")
+    draw.rectangle((26, 16 if case == "stub" else 0, 33 if case == "wide" else 28, 99), fill="black")
+    if case == "touch":
+        draw.line((27, 52, 51, 52), fill="black", width=3)
+    if case == "ambiguous":
+        draw.point((24, 48), fill="black")
+    item = candidate(
+        y=0 if case == "edge" else 24,
+        h=22 if case == "short" else 56,
+        kind="weak" if case == "unknown" else "headword",
+    )
+    (result,) = propose(page, [item], trim_rules=True)
+    assert "rule" not in result.flags
+
+
+def test_rule_trim_is_flagged_and_unflagged_output_retains_every_box(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[1] / "models/benchmark"))
+    from refine_dictionary import run
+
+    page, draw = sheet()
+    draw.rectangle((26, 0, 28, 99), fill="black")
+    draw.rectangle((42, 37, 62, 66), fill="black")
+    path = tmp_path / "rule.png"
+    page.save(path)
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    folder = tmp_path / digest[:2]
+    folder.mkdir()
+    path.rename(folder / f"{digest}.png")
+    cuts = [
+        {"id": role, "role": role, "box": [24, 24, 80, 80]}
+        for role in ("headword", "heading", "unknown", "mark")
+    ]
+    scan = {"page": "one", "edition": "book", "sha256": digest, "width": 100, "height": 100, "cuts": cuts}
+    source = tmp_path / "input.jsonl"
+    source.write_text(json.dumps(scan))
+    out = tmp_path / "out"
+    run(source, tmp_path, out, trim_rules=True)
+    assert json.loads((out / "unflagged.jsonl").read_text()) == scan
+    record = json.loads((out / "review.jsonl").read_text())
+    assert record["id"] == "headword" and record["flags"] == ["rule"]
+    assert record["was"] == cuts[0]["box"]
+    assert record["box"] == [29, 24, 80, 80]
+    cuts[0]["box"] = record["box"]
+    assert json.loads((out / "predictions.jsonl").read_text()) == scan
+
+
+def test_rule_endpoints_can_fall_within_the_scan():
+    page = Image.new("RGB", (100, 200), "wheat")
+    draw = ImageDraw.Draw(page)
+    draw.rectangle((26, 10, 28, 110), fill="black")
+    draw.rectangle((42, 37, 62, 66), fill="black")
+    item = candidate()
+    (base,) = propose(page, [item])
+    (result,) = propose(page, [item], trim_rules=True)
+    assert result.box == Box(x=29, y=24, w=51, h=56)
+    assert result.flags == base.flags | {"rule"}
+
+
+@pytest.mark.parametrize("rule", [False, True])
+def test_dense_gloss_distinguishes_a_long_rule_from_a_headword_stroke(rule):
+    page = Image.new("RGB", (150, 220), "wheat")
+    draw = ImageDraw.Draw(page)
+    draw.rectangle((36, 48, 48, 60), fill="black")
+    draw.rectangle((29, 10, 31, 190) if rule else (29, 31, 30, 77), fill="black")
+    small = candidate(x=28, y=42, w=24, h=24)
+    large = candidate(x=70, y=20, kind="headword")
+    result = propose(page, [small, large], trim_rules=True)[0]
+    assert ("rule" in result.flags) is rule
+    assert result.box.x == (32 if rule else 28)
+
+
+def test_rule_trim_preserves_narrow_glyph_at_opposite_edge():
+    page, draw = sheet()
+    draw.rectangle((26, 0, 28, 99), fill="black")
+    draw.rectangle((72, 37, 75, 66), fill="black")
+    (result,) = propose(page, [candidate()], trim_rules=True)
+    assert result.box.x == 29
+    assert result.box.x + result.box.w >= 76
+
+
+def test_circle_and_rule_keep_both_review_reasons():
+    page, draw = sheet()
+    draw.rectangle((26, 0, 28, 99), fill="black")
+    draw.ellipse((45, 16, 59, 30), outline="black", width=2)
+    draw.line((34, 40, 70, 40), fill="black", width=4)
+    (result,) = propose(page, [candidate(kind="headword")], trim_rules=True)
+    assert result.flags == {"circle", "rule"}
+    assert result.box.x == 29 and result.box.y > 30
+
+
+def test_stroke_margin_cannot_grow_onto_a_rule():
+    page, draw = sheet()
+    draw.rectangle((26, 0, 28, 99), fill="black")
+    draw.line((29, 45, 72, 45), fill="black", width=3)
+    (result,) = propose(page, [candidate(x=29, w=51)], trim_rules=True)
+    assert result.box.x == 29
+    assert "rule" in result.flags
+
+
 def test_separated_circle_preserves_the_original_for_review():
     page, draw = sheet()
     draw.ellipse((45, 16, 59, 30), outline="black", width=2)
