@@ -36,6 +36,21 @@ describe('a crop\'s grapheme claim', () => {
     expect(list).toEqual([{ text: '石', script: 'han' }, { text: '右', script: 'han' }])
   })
 
+  it('drops non-Tangut candidates from the grapheme picker on Tangut crops', () => {
+    const list = graphemeSuggestions({
+      result: { candidates: [{ text: '衛' }, { text: '市' }, { text: '□' }, { text: '斷' }, { text: '𗊠' }] },
+      label: '𘂆',
+      script: 'tangut',
+    })
+    expect(list).toEqual([{ text: '𗊠', script: '' }])
+    // Falls back to the label's script when `script` is missing or 'unknown'.
+    expect(graphemeSuggestions({
+      result: { candidates: [{ text: '衛' }, { text: '𗊠' }] },
+      label: '𘂆',
+      script: 'unknown',
+    })).toEqual([{ text: '𗊠', script: '' }])
+  })
+
   it('defaults the form after a grapheme claim to the typed character or the grapheme head', () => {
     const claim = { grapheme: AFTER, char: '後' }
     expect(defaultFormForGraphemeClaim('后', claim, '石')).toBe('后')

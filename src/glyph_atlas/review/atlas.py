@@ -1309,7 +1309,12 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
         if current != revision or not source or source[0].stem != image_sha256:
             raise HTTPException(409, "This crop changed. Reload the character.")
         try:
-            from .suggestions import infer
+            from .suggestions import infer, supports_script
+            raw_script = unit.script.value if hasattr(unit.script, "value") else unit.script
+            script = raw_script if raw_script and raw_script != "unknown" else character_group(unit)
+            if not supports_script(script):
+                return {"status": "unavailable", "candidates": [], "engines": [],
+                        "revision": revision, "image_sha256": image_sha256}
             path, box, _scale = source
             result = infer(str(path), path.stat().st_mtime_ns, box)
         except Exception as error:  # noqa: BLE001 — optional inference must not block review
