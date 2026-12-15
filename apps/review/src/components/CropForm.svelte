@@ -25,7 +25,7 @@
   import IdsLabel from './IdsLabel.svelte'
   import CopyValue from './CopyValue.svelte'
   import CharacterSearch from './CharacterSearch.svelte'
-  import { baseOf, builtAs, listDerivedForms, listForms, listGrapheme, formOf } from '../lib/cropForms.js'
+  import { baseOf, builtAs, hasSelectedForm, listDerivedForms, listForms, listGrapheme, formOf } from '../lib/cropForms.js'
   import { similar } from '../lib/client.js'
   import { needsFormHint, preselectForm, similarForms } from '../lib/lookAlikes.js'
   import { composable, proposed, standing, structureTarget } from '../lib/structures.js'
@@ -153,6 +153,8 @@
   // The 構形 named under the bar: what the crop is built as, and the reader's own word while a form stands.
   const builtShown = $derived(built.length ? built : mineBuilt ? [mineBuilt] : [])
   const open = $derived(chosen && typeof chosen === 'object' ? chosen : null)
+  // Whether the crop's current form or structure reflects an already-selected state (checked crop or explicit claim).
+  const confirmed = $derived(!subject && !others && hasSelectedForm(crop) && Boolean(current || built.length))
   // Visually similar neighbours point to likely forms when the crop has no specific form of its grapheme yet.
   const graphemeHead = $derived(listed.head ?? listed.of ?? graphemeChar(crop))
   const hinted = $derived(Boolean(crop?.id && ready && bar.length > 1
@@ -169,7 +171,7 @@
     ? similarForms(alikeResult.result, bar.map(chip => chip.char), { alike: listed.alike }) : [])
   $effect(() => {
     const id = crop?.id
-    if (others || disabled || subject || !id || preselectedFor === id || chosen != null || built.length || !likely.length) return
+    if (others || disabled || subject || confirmed || !id || preselectedFor === id || chosen != null || built.length || !likely.length) return
     const pick = preselectForm(likely)
     preselectedFor = id
     if (pick) untrack(() => give(pick))
@@ -315,7 +317,7 @@
         {@const form = barByChar.get(item.char)}
         {@const shortcut = keyOf.get(item.char)}
         {@const cardInfo = chipCard(form ?? item.char)}
-        <button type="button" class="form-similar-chip" class:chosen={chosen === item.char} class:current={current === item.char && chosen == null}
+        <button type="button" class="form-similar-chip" class:chosen={chosen === item.char} class:confirmed={confirmed && current === item.char && chosen == null} class:current={current === item.char && chosen == null}
           {disabled} aria-pressed={chosen === item.char || (current === item.char && chosen == null)}
           aria-keyshortcuts={shortcut}
           title={similarTitle(item)} aria-label={similarTitle(item)}
@@ -331,7 +333,7 @@
   <div class="form-row copyable" class:captioned>
     <span class="form-label" aria-hidden="true">{t('chips.forms')}</span>
     {#if !ready && failed}<p class="form-unread" role="alert">{t('layers.readError')}<button type="button" class="quiet-link" onclick={() => attempt++}>{t('common.retry')}</button></p>{/if}
-    <FormChips groups={shownGroups} open={shapes} onopen={leaveOpen} unknown={unknownStructure} onunknown={chooseUnknownStructure} {chosen} {current} linked={hoveredSimilar} {disabled} label={whole && !current ? t('corpus.assign.label') : t('quiz.forms.label', { char: written })} title={chipTitle} card={chipCard} oncompose={disabled || !ready ? null : composeFrom} onchoose={choose}>
+    <FormChips groups={shownGroups} open={shapes} onopen={leaveOpen} unknown={unknownStructure} onunknown={chooseUnknownStructure} {chosen} {current} {confirmed} linked={hoveredSimilar} {disabled} label={whole && !current ? t('corpus.assign.label') : t('quiz.forms.label', { char: written })} title={chipTitle} card={chipCard} oncompose={disabled || !ready ? null : composeFrom} onchoose={choose}>
       {#if !others}<CopyValue value={open ? open.label ?? written : chosen ?? (current || (unassigned ? '' : subject ?? written))} />{/if}
       {#if hidden}<button type="button" class="form-more" aria-expanded={expanded} onclick={() => expanded = !expanded}>{expanded ? '−' : '+'}{hidden}<small>· {t('chips.structure')} {folded.hidden.length}</small></button>{/if}
     </FormChips>
@@ -380,7 +382,8 @@
           <span class="form-section-title">{t('form.structureOnly')}</span>
           <div class="form-options">
             {#each blocks as block (block.id)}
-              <button type="button" class="form-option form-structure" class:chosen={open?.structure === block.id} {disabled} aria-pressed={open?.structure === block.id}
+              {@const structureSelected = open?.structure === block.id || shapes.get(block.id)?.current}
+              <button type="button" class="form-option form-structure" class:chosen={structureSelected} {disabled} aria-pressed={structureSelected}
                 title={t('form.structureOnly.title', { structure: block.label })} onclick={() => { picking = false; leaveOpen(block) }}><span lang="zh">{block.label}</span></button>
             {/each}
           </div>
@@ -424,11 +427,11 @@
   .form-similar-label{font-size:11px;color:var(--muted);margin-right:2px}
   .form-similar-chip{display:inline-flex;align-items:baseline;gap:5px;padding:3px 9px;font-size:19px;line-height:1.2;font-family:var(--char-font);background:var(--surface-subtle)}
   .form-similar-chip:not(:disabled):hover{border-color:var(--accent)}
-  .form-similar-chip.current{border-color:var(--line-strong);background:var(--surface)}
-  .form-similar-chip.chosen{border:2px solid var(--accent);padding:2px 8px;background:var(--accent-light)}
+  .form-similar-chip.current:not(.confirmed){border-color:var(--line-strong);background:var(--surface)}
+  .form-similar-chip.confirmed,.form-similar-chip.chosen{border:2px solid var(--accent);padding:2px 8px;background:var(--accent-light)}
   .form-similar-chip small{font-family:ui-monospace,monospace;font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
   .form-similar-chip kbd{font-family:ui-monospace,monospace;font-size:9px;color:var(--muted)}
-  @media(max-width:700px){.form-similar-chip{font-size:17px;padding:5px 8px}.form-similar-chip.chosen{padding:4px 7px}.form-similar-chip kbd{display:none}}
+  @media(max-width:700px){.form-similar-chip{font-size:17px;padding:5px 8px}.form-similar-chip.chosen,.form-similar-chip.confirmed{padding:4px 7px}.form-similar-chip kbd{display:none}}
   @media(hover:none) and (pointer:coarse){.form-similar-chip kbd{display:none}}
   .form-row{display:flex;gap:12px;align-items:flex-start}
   .form-label{flex:none;font-size:12px;line-height:1.4;color:var(--muted);padding-top:8px}

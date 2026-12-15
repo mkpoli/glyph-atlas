@@ -6,7 +6,7 @@ import { sortForms } from './formOffers.js'
 import { graphemeChips, langOf } from './graphemeBar.js'
 import { isUnassigned } from './identity.js'
 import { formNames } from './formState.js'
-export { formNames, builtAs, structureState, formOf } from './formState.js'
+export { formNames, builtAs, structureState, formOf, isCheckedCrop, hasSelectedForm } from './formState.js'
 import { compatibility } from '../../../cloudflare/src/representation.ts'
 
 /**
