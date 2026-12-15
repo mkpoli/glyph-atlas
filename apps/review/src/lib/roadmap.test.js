@@ -1372,4 +1372,24 @@ describe('roadmap stats', () => {
       status: 'planned',
     })
   })
+
+  test('records kangxi-zidian-nlk2 as the 文久三年 (1863) Japanese reprint', () => {
+    const dictionaries = STAGES.find(s => s.key === 'dictionaries').works
+    const kangxi = dictionaries.find(w => w.title === '康熙字典')
+    const nlk2 = kangxi.editions.find(e => e.source === 'kangxi-zidian-nlk2')
+    expect(nlk2).toMatchObject({
+      edition: '文久三年（1863）和刻本（三十九冊，上欄附篆文）',
+      holder: '국립중앙도서관',
+      status: 'published',
+    })
+    expect(nlk2.edition).not.toContain('清刻本')
+    expect(nlk2.brief).toContain('1863')
+    expect(nlk2.brief).toContain('考槃莊')
+    expect(nlk2.sources).toContain('#2314 (Syzygy, 2026-12-15)')
+
+    const filtered = filterStagesByQuery(STAGES, '文久')
+    const match = filtered.flatMap(s => s.works).find(w => w.title === '康熙字典')
+    expect(match).toBeDefined()
+    expect(match.editions.some(e => e.source === 'kangxi-zidian-nlk2')).toBe(true)
+  })
 })
