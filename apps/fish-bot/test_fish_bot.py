@@ -9864,3 +9864,46 @@ def test_update_roadmap_submission_resolves_by_url_and_patches_fields(tmp_path, 
     assert "error" in lookup.run("update_roadmap_submission", {"id": "sub-1071465", "holder": "https://example.org"})
     assert "error" in lookup.run("update_roadmap_submission", {"id": "sub-1071465", "edition": "明刊本 #2187"})
     assert "error" in lookup.run("update_roadmap_submission", {"id": "sub-1071465", "edition": "宋淳熙刻本"})
+
+
+def test_fetch_ndl_item_detail_resolves_branch_volumes(monkeypatch):
+    class FakeResp:
+        def __init__(self, obj):
+            self._raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def read(self): return self._raw
+
+    def fake_urlopen(req, timeout=None):
+        if req.full_url == "https://dl.ndl.go.jp/api/item/search/info:ndljp/pid/14902593":
+            return FakeResp({
+                "item": {
+                    "pid": "info:ndljp/pid/14902593",
+                    "itemId": "14902593",
+                    "type": "branch",
+                    "meta": {
+                        "0001Dtct": ["新刻黄石齋先生彙輯辯疑正韻海篇犀照15卷首1卷"],
+                        "0010Dtct": ["明黄道周撰"],
+                        "0020Dtct": ["鄭尚玄刊"],
+                        "0058Dod": ["崇禎17序"],
+                        "0371Dkck": ["222-31"],
+                    },
+                }
+            })
+        if req.full_url == "https://dl.ndl.go.jp/api/item/kn/branch?pid=info:ndljp/pid/14902593&pageNum=0&size=100":
+            return FakeResp({
+                "totalHits": 2,
+                "searchHits": [
+                    {"content": {"itemId": "14902906", "type": "leaf"}},
+                    {"content": {"itemId": "14902907", "type": "leaf"}},
+                ],
+            })
+        raise AssertionError(f"unexpected URL: {req.full_url}")
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", fake_urlopen)
+    res = fish_bot._fetch_ndl_item_detail("https://dl.ndl.go.jp/pid/14902593")
+    assert res is not None
+    assert res["title"] == "新刻黄石齋先生彙輯辯疑正韻海篇犀照15卷首1卷"
+    assert res["child_pids"] == ["14902906", "14902907"]
+    assert "鄭尚玄刊" in res["content"]
+    assert "https://dl.ndl.go.jp/api/iiif/14902906/manifest.json" in res["content"]
