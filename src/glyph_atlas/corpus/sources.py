@@ -174,6 +174,7 @@ UNIT_ID_PREFIXES = {
     "wyjy-jin:": "wuyin-jiyun-jin",
     "wyjy-ncl-ming:": "wuyin-jiyun-ncl-ming",
     "wyjy-kaiyuan:": "wuyin-jiyun-kaiyuan",
+    "wyjy-npm-chenghua:": "wuyin-jiyun-npm-chenghua",
     "lp-qing:": "leipian-qing",
     "lp-guangxu:": "leipian-guangxu",
     "lp-naj:": "leipian-naj",
@@ -273,6 +274,7 @@ ID_FAMILIES = {
     "wuyin-jiyun-jin": "wuyin-jiyun-jin",
     "wuyin-jiyun-ncl-ming": "wuyin-jiyun-ncl-ming",
     "wuyin-jiyun-kaiyuan": "wuyin-jiyun-kaiyuan",
+    "wuyin-jiyun-npm-chenghua": "wuyin-jiyun-npm-chenghua",
     "leipian-qing": "leipian-qing",
     "leipian-guangxu": "leipian-guangxu",
     "leipian-naj": "leipian-naj",
@@ -711,6 +713,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
     {
         "name": "wuyin-jiyun-kaiyuan",
         "note": "改併五音集韻（明萬曆十七年 1589 晉安芝山開元寺刊本，十五卷十冊，國家圖書館（臺北）藏 110.31 01105）headwords "
+                "aligned against Kanseki Repository KR1j0064 (scripts/cut_stream_headwords.py, keep-all-cuts).",
+    },
+    {
+        "name": "wuyin-jiyun-npm-chenghua",
+        "note": "改併五音集韻（明成化間金臺大隆福寺集資刊本，十五卷五冊，國立故宮博物院藏 故善012377–012381）headwords "
                 "aligned against Kanseki Repository KR1j0064 (scripts/cut_stream_headwords.py, keep-all-cuts).",
     },
     {
