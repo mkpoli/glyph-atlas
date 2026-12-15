@@ -529,7 +529,7 @@ def _end_of_abbr(text: str, at: int, longest: int) -> tuple[int, str, bool]:
             required -= 1
             continue
         emoji = _emoji_end(text, at)
-        if emoji:
+        if emoji and (emoji > at + 1 or ord(char) >= 0x2600):
             end = _tones_end(text, emoji)
             chunk = text[at:end]
             parts.append(chunk)
@@ -582,28 +582,36 @@ def _end_of_abbr(text: str, at: int, longest: int) -> tuple[int, str, bool]:
     return (at, "".join(parts), False) if at > start else (-1, "", False)
 
 
+URL_RE = re.compile(r"https?://\S+")
+
+
+def _in_spans(at: int, spans: list[tuple[int, int]]) -> bool:
+    return any(start <= at < end for start, end in spans)
+
+
 def _abbr_description(text: str, at: int = 0, longest: int = LONGEST) -> tuple[int, str, bool]:
     """`(end, normalized, overflow)` for an abbreviated description at `text[at]`."""
-    window = text[: at + 2 * longest + 1]
-    return _end_of_abbr(window, at, longest)
+    window = text[at : at + 2 * longest + 1]
+    end, normalized, overflow = _end_of_abbr(window, 0, longest)
+    return (at + end if end >= 0 else -1), normalized, overflow
 
 
 def _skip_operator_run(text: str, at: int, limit: int) -> int:
-    """Advance past the rest of an incomplete operator run (Unicode IDCs and zi.tools abbrs)."""
-    if text[at] in OPERATORS:
-        at += 1
-    elif _abbr_at(text, at) is not None:
-        at += 2
-    else:
-        return at + 1
+    """Advance past the rest of an incomplete operator run (Unicode IDCs, zi.tools abbrs, and modifiers)."""
+    started = False
     while at < limit:
         if text[at] in OPERATORS:
+            op = text[at]
             at += 1
-        elif _abbr_at(text, at) is not None:
-            at += 2
         else:
-            break
-    return at
+            op = _abbr_at(text, at)
+            if op is None:
+                break
+            at += 2
+        started = True
+        if op in MODIFIABLE:
+            at += _modifier_length(text, at)
+    return at if started else at + 1
 
 
 def _edge(char: str) -> bool:
@@ -643,13 +651,28 @@ def sequences(text: str) -> list[str]:
     after = -1
     probes = 0
     limit = min(len(text), SCAN)
+    url_spans = (
+        [(m.start(), m.end()) for m in URL_RE.finditer(text, 0, limit)]
+        if "://" in text[:limit]
+        else []
+    )
     while at < limit:
         is_op = text[at] in OPERATORS
-        is_abbr = not is_op and _abbr_at(text, at) is not None
+        is_abbr = not is_op and _abbr_at(text, at) is not None and not _in_spans(at, url_spans)
         if is_op or is_abbr:
             if is_op:
                 end = description_end(text, at)
                 if end > 0 and _delimited(text, at, end, after):
+                    right_delimited = end >= len(text) or _edge(text[end])
+                    if not right_delimited and at == after and not _in_spans(at, url_spans):
+                        abbr_end, abbr_seq, _ = _abbr_description(text, at)
+                        if abbr_end > end and (abbr_end >= len(text) or _edge(text[abbr_end])):
+                            if abbr_seq not in seen:
+                                seen.add(abbr_seq)
+                                found.append(abbr_seq)
+                            after = abbr_end
+                            at = abbr_end
+                            continue
                     sequence = text[at:end]
                     if sequence not in seen:
                         seen.add(sequence)
@@ -657,14 +680,17 @@ def sequences(text: str) -> list[str]:
                     after = end
                     at = end
                     continue
-            abbr_end, abbr_seq, abbr_overflow = _abbr_description(text, at)
-            if abbr_end > 0 and _delimited(text, at, abbr_end, after):
-                if abbr_seq not in seen:
-                    seen.add(abbr_seq)
-                    found.append(abbr_seq)
-                after = abbr_end
-                at = abbr_end
-                continue
+            if not _in_spans(at, url_spans):
+                abbr_end, abbr_seq, abbr_overflow = _abbr_description(text, at)
+                if abbr_end > 0 and _delimited(text, at, abbr_end, after):
+                    if abbr_seq not in seen:
+                        seen.add(abbr_seq)
+                        found.append(abbr_seq)
+                    after = abbr_end
+                    at = abbr_end
+                    continue
+            else:
+                abbr_overflow = False
             if probes < PROBES and (is_op or abbr_overflow):
                 probes += 1
                 if is_op:

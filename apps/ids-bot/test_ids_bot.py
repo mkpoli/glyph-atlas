@@ -674,6 +674,7 @@ def test_prefers_literal_ids_over_zi_tools_abbreviations_as_backup():
     assert ids_bot.sequences("⿱UD and LR木木") == ["⿱UD", "⿰木木"]
     # When literal parsing leaves un-delimited operands, abbreviations act as backup.
     assert ids_bot.sequences("⿱UD木木火") == ["⿱⿱木木火"]
+    assert ids_bot.sequences("⿰木木⿱UD木木火") == ["⿰木木", "⿱⿱木木火"]
     assert ids_bot.sequences("⿱木LR木木") == ["⿱木⿰木木"]
     assert ids_bot.sequences("⿱MI木火") == ["⿱⿾木火"]
     assert ids_bot.sequences("UD艹LR木木") == ["⿱艹⿰木木"]
@@ -707,10 +708,13 @@ def test_avoids_false_positives_on_prose_acronyms_and_incomplete_abbr_runs():
         "LD50", "MI9", "OR12",
         # Punctuation and math/arrow/currency symbols after abbreviations
         "MI?", "RO.", "OR...", "MI。", "RO？", "XX……", "MI→⿾", "RO→⿿", "MI￥", "MI+",
+        "MI‼", "RO⁉", "MI↔", "MI©", "MI™",
+        # URLs containing abbreviations
+        "https://example.org/search?q=LR木木", "https://zh.wikipedia.org/wiki/OR邏輯",
         # Embedded in prose or words
         "PRO木", "用LR木木", "LR木木是林", "aLR木木",
         # Incomplete operator runs (must not leak inner fragments)
-        "LRUD排字", "⿰UD排字", "⿰MI木", "用⿰LR木木", "⿱LR木木",
+        "LRUD排字", "⿰UD排字", "⿰MI木", "用⿰LR木木", "⿱LR木木", "XX[1:]LR木木", "⿻[1:]LR木木",
         # RP replacement is not supported by the Workshop card renderer
         "RP林木火", "RP[1]林木火",
     )
