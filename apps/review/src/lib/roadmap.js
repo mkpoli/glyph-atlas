@@ -610,7 +610,8 @@ export const STAGES = [
       { edition: '清初拓本（徐梧生舊藏，剪裱本）', holder: TNM, credit: 'Syzygy', brief: '徐梧生舊藏剪裱本（靈字已損），與館藏整拓本（TB-354）分屬二件。', sources: ['#2134 (Syzygy)'], status: 'planned' },
       { edition: '雁塔聖教序（清光緒拓本）', holder: TNM, href: colbase('tnm/TB-354'), brief: '清光緒拓本（末二行「與乾坤而永大」下道光四年題刻已鑿去）；早本以清初拓為善。', status: 'planned' },
       { edition: '雁塔聖教序（書學院，1941）', holder: NDL, href: ndl(1184056), status: 'planned' }] },
-    { title: '孟法師碑', by: '褚遂良', editions: [] },
+    { title: '孟法師碑', by: '褚遂良', editions: [
+      { edition: '影印本（影印剪裱唐拓本）', holder: NDL, href: commons('NDL924688 孟法師碑.pdf'), aliases: [ndl(924688)], credit: 'Syzygy', sources: ['#2294 (Syzygy, 2026-12-15)'], status: 'planned' }] },
     { title: '集王聖教序', by: '王羲之集字、懷仁', editions: [
       { edition: '宋拓聖教序 冊（南宋拓，故帖000012）', holder: NPM, href: commons('NPM-故帖000012 宋拓聖教序 冊.pdf'), brief: '「聖慈」之「慈」字首三筆及「勝緣」之「緣」字左下以墨描補，仿北宋拓本特徵，使用宜慎。', sources: ['#2291 (Syzygy, 2026-12-14; 展覽說明20081012，轉引)', 'https://commons.wikimedia.org/wiki/File:NPM-%E6%95%85%E5%B8%96000012_%E5%AE%8B%E6%8B%93%E8%81%96%E6%95%99%E5%BA%8F_%E5%86%8A.pdf'], status: 'planned' },
       { edition: '集王聖教序', holder: TNM, href: colbase('tnm/TB-1633'), status: 'planned' }] },

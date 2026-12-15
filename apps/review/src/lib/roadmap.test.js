@@ -2,6 +2,35 @@ import { describe, expect, test } from 'bun:test'
 import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('孟法師碑 lists the corrected NDL facsimile edition once and deduplicates NDL PID submissions (#2294)', () => {
+    const works = STAGES.flatMap(stage => stage.works).filter(work => work.title === '孟法師碑')
+    expect(works).toHaveLength(1)
+    expect(STAGES.find(stage => stage.key === 'calligraphy').works).toContain(works[0])
+    const matches = works[0].editions.filter(edition => edition.href === 'https://commons.wikimedia.org/wiki/File:NDL924688_%E5%AD%9F%E6%B3%95%E5%B8%AB%E7%A2%91.pdf')
+    expect(matches).toHaveLength(1)
+    expect(matches[0]).toMatchObject({
+      edition: '影印本（影印剪裱唐拓本）',
+      holder: '国立国会図書館',
+      href: 'https://commons.wikimedia.org/wiki/File:NDL924688_%E5%AD%9F%E6%B3%95%E5%B8%AB%E7%A2%91.pdf',
+      aliases: ['https://dl.ndl.go.jp/pid/924688'],
+      credit: 'Syzygy',
+      sources: ['#2294 (Syzygy, 2026-12-15)'],
+      status: 'planned',
+    })
+    const merged = mergeSubmissions(STAGES, [{
+      id: 'ndl-924688',
+      stage: 'calligraphy',
+      title: '孟法師碑',
+      edition: '剪裱唐拓本',
+      holder: '国立国会図書館',
+      source_url: 'https://dl.ndl.go.jp/pid/924688',
+      manifest_url: 'https://dl.ndl.go.jp/api/iiif/924688/manifest.json',
+      status: 'planned',
+    }])
+    const mergedWork = merged.find(stage => stage.key === 'calligraphy').works.find(work => work.title === '孟法師碑')
+    expect(mergedWork.editions).toHaveLength(works[0].editions.length)
+  })
+
   test('字貫 includes both NAJ holdings and matches 字貫提要 search (#2283)', () => {
     const works = STAGES.flatMap(s => s.works).filter(w => w.title === '字貫')
     expect(works).toHaveLength(1)
