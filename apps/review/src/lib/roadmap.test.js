@@ -53,6 +53,22 @@ describe('roadmap stats', () => {
     }
   })
 
+  test('集王聖教序 uses Taipei Palace 0012 with the retouching caution (#2291)', () => {
+    const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '集王聖教序')
+    const editions = work.editions.filter(edition => edition.holder === '國立故宮博物院')
+    expect(editions).toHaveLength(1)
+    expect(editions[0].edition).toContain('南宋拓')
+    expect(editions[0].edition).toContain('故帖000012')
+    expect(decodeURIComponent(editions[0].href)).toBe('https://commons.wikimedia.org/wiki/File:NPM-故帖000012_宋拓聖教序_冊.pdf')
+    expect(editions[0].brief).toContain('墨描補')
+    expect(editions[0].brief).toContain('仿北宋拓本特徵')
+    expect(editions[0].brief).toContain('使用宜慎')
+    expect(editions[0].sources).toContain('#2291 (Syzygy, 2026-12-14; 展覽說明20081012，轉引)')
+    expect(editions[0].status).toBe('planned')
+    expect(JSON.stringify(work)).not.toContain('000013')
+    expect(work.editions.find(edition => edition.holder === '東京国立博物館').href).toBe('https://colbase.nich.go.jp/collection_items/tnm/TB-1633')
+  })
+
   test('小學 candidates from #2201 retain credit with editions undecided', () => {
     const dicts = STAGES.find(s => s.key === 'dictionaries').works
     for (const title of ['字彙數求聲', '諧聲品字箋']) {
@@ -150,6 +166,25 @@ describe('roadmap stats', () => {
     expect(edition.status).toBe('published')
     const counts = { books: 12, pages: 100, crops: 1000 }
     expect(editionStats(edition, { by_prefix: { 'zihuibu-hyl': counts } })).toEqual(counts)
+  })
+
+  test('新修累音引證群籍玉篇 lists the NLC 11540 Jin print alongside the published ZHSY edition (#2273)', () => {
+    const works = STAGES.find(stage => stage.key === 'dictionaries').works
+      .filter(work => work.title === '新修累音引證群籍玉篇')
+    expect(works).toHaveLength(1)
+    expect(works[0].credit).toBe('千千结')
+    expect(works[0].editions.find(edition => edition.source === 'yupian-jin')?.status).toBe('published')
+    const nlc = works[0].editions.find(edition => edition.credit === '玄晖allen')
+    expect(nlc).toMatchObject({
+      edition: '金刻本（十二冊，存二十九卷，國圖索書號11540，珍貴古籍00355）',
+      holder: '中國國家圖書館',
+      status: 'planned',
+      sources: ['#2273 (玄晖allen, 2026-12-14)'],
+    })
+    expect(nlc.sources.some(source => /\.zip$/i.test(source))).toBe(false)
+    expect(nlc.brief).toContain('陳昂批註')
+    expect(nlc.href).toBeUndefined()
+    expect(nlc.source).toBeUndefined()
   })
 
   test('detailedTally matches tally and tracks works, holders and stages', () => {
@@ -563,6 +598,24 @@ describe('roadmap stats', () => {
     expect(zihui.map(v => v.label)).toEqual(['丑集 (5)', '丑集 (6)'])
   })
 
+  test('Tongwen Beikao records missing Tianyige juan and a separate pending Naikaku copy', () => {
+    const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '同文備考')
+    expect(work.editions).toHaveLength(2)
+    const tianyige = work.editions.find(edition => edition.holder === '天一閣博物院')
+    expect(tianyige.brief).toBe('缺卷六、卷七、卷八下。')
+    expect(tianyige.href).toContain('Tianyige-330000-1705-0000321')
+    expect(tianyige.status).toBe('planned')
+    expect(tianyige.sources).toContain('#2216 (千千结, 2026-12-12)')
+    const naikaku = work.editions.find(edition => edition.edition === '內閣文庫藏本')
+    expect(naikaku.holder).toBe('国立公文書館（内閣文庫）')
+    expect(naikaku.status).toBe('planned')
+    expect(naikaku.href).toBeUndefined()
+    expect(naikaku.credit).toBe('千千结')
+    expect(naikaku.sources).toEqual(['#2216 (千千结, 2026-12-12)'])
+    const merged = mergeSubmissions(STAGES, [], null)
+    expect(merged.flatMap(stage => stage.works).find(work => work.title === '同文備考').editions).toHaveLength(2)
+  })
+
   test('works and editions expose structured volumes, descriptions, version briefs, and sources', () => {
     const dicts = STAGES.find(s => s.key === 'dictionaries').works
     const guangyun = dicts.find(w => w.title === '廣韻')
@@ -638,6 +691,30 @@ describe('roadmap stats', () => {
     expect(edition.credit).toBe('Syzygy')
     expect(edition.sources).toContain('#2249 (Syzygy, 2026-12-13)')
     expect(work.volumes).toBe('65卷')
+  })
+
+  test('范文正公集 incorporates the NLC scan and catalogue follow-ups (#2287)', () => {
+    const works = STAGES.flatMap(s => s.works).filter(w => w.title === '范文正公集')
+    expect(works).toHaveLength(1)
+    const [work] = works
+    expect(work.volumes).toBe('20卷')
+    expect(work.editions).toHaveLength(1)
+    const [edition] = work.editions
+    expect(edition).toMatchObject({
+      edition: '北宋刻本',
+      holder: '中國國家圖書館',
+      href: 'https://guji.nlc.cn/resource/resourceDetail?id=1011084&type=ziyuan',
+      volumes: '9冊',
+      credit: 'Syzygy',
+      sources: ['#1885 (Syzygy)', '#2287 (Syzygy, 2026-12-14)', '#2287 (玄晖allen, 2026-12-14)'],
+      status: 'planned',
+    })
+    for (const detail of ['范文正公文集', '二十卷', '960–1127', '卷一抄配', '01079', '11393', '線裝', '19.2×30.5cm', '9行18字', '白口', '左右雙邊']) {
+      expect(edition.brief).toContain(detail)
+    }
+    expect(edition.pageCount).toBeUndefined()
+    expect(edition.edition).not.toMatch(/#\d+/)
+    expect(edition.sources.join('\n')).not.toMatch(/Reference ID|\.zip/i)
   })
 
   test('2026-12-09 evening roadmap batch (#1877, #1879, #1880, #1885, #1887, #1892) is present', () => {
@@ -1127,6 +1204,22 @@ describe('roadmap stats', () => {
       credit: '千千结',
       status: 'planned',
     })
+  })
+
+  test('海篇羣玉 records the proposed Harvard Chongzhen edition (#2215)', () => {
+    const works = STAGES.find(s => s.key === 'dictionaries').works.filter(w => w.title === '海篇羣玉')
+    expect(works).toHaveLength(1)
+    expect(works[0].editions).toHaveLength(1)
+    expect(works[0].editions[0]).toMatchObject({
+      edition: '明崇禎間書林劉欽恩藜光堂刻本',
+      holder: 'Harvard-Yenching Library',
+      href: 'https://nrs.lib.harvard.edu/URN-3:FHCL:4319337',
+      volumes: '20卷',
+      credit: '千千结',
+      status: 'planned',
+    })
+    expect(works[0].editions[0].sources).toContain('#2215 (千千结, 2026-12-12)')
+    expect(works[0].editions[0].brief).toBe('合收《海篇群玉》二十卷、《篆林肆考》十五卷、《大藏直音》三卷。')
   })
 
   test('strips URL/domain holders from live submissions and records #2187/#2191 WUL 刻太古遺蹤海篇集韻大全', () => {

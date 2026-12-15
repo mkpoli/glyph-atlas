@@ -15,6 +15,7 @@ import { FAVOURITES_HELD, FavouriteError, favouriteCountQuery, favouriteCrops, f
   setFavourite } from './favourites';
 import {
   claimsHistoryQuery,
+  contributorStandingQuery,
   decodeCursor,
   documentsHistoryQuery,
   encodeCursor,
@@ -782,5 +783,34 @@ describe('contribution history kinds', () => {
     fresh.exec('DROP INDEX assertion_claim_recent');
     const degraded = plan(fresh, claimsHistoryQuery(null, null).sql, [21]);
     expect(scans(degraded, ['assertions']).length > 0 || degraded.some(d => d.includes('USE TEMP B-TREE FOR ORDER BY'))).toBe(true);
+  });
+
+  it('returns contributor standing summary on ?summary=1 and respects public_ranking opt-out', async () => {
+    const { atlas, env } = setup();
+    await refreshStandings(env, minute(40));
+
+    const summaryPlan = plan(atlas, contributorStandingQuery(), ['u1']);
+    expect(scans(summaryPlan, ['standings'])).toEqual([]);
+    expect(summaryPlan.some(d => d.includes('USE TEMP B-TREE FOR ORDER BY'))).toBe(false);
+
+    const res = await history(env, new URLSearchParams({ user: 'u1', summary: '1' }), 'u3', tools);
+    expect(res.contributor).toMatchObject({
+      user: 'u1',
+      name: 'Ada',
+      image: '/a.png',
+      mine: false,
+      place: 1,
+      counts: { reviews: 4, written_forms: 0, form_decisions: 0, claims: 0, rulings: 0, documents: 0 },
+    });
+
+    // Opting out of public_ranking hides `place` from other viewers while keeping it for `me`.
+    await updatePreferences(env, 'u1', { public_ranking: false });
+    const otherView = await history(env, new URLSearchParams({ kind: 'claims', user: 'u1', summary: '1' }), 'u3', tools);
+    expect(otherView.contributor.place).toBeNull();
+    expect(otherView.contributor.counts.reviews).toBe(4);
+
+    const selfView = await history(env, new URLSearchParams({ kind: 'claims', user: 'u1', summary: '1' }), 'u1', tools);
+    expect(selfView.contributor.place).toBe(1);
+    expect(selfView.contributor.mine).toBe(true);
   });
 });

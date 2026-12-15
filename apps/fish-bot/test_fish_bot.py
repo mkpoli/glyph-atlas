@@ -5119,8 +5119,7 @@ def test_deepseek_fallback_act_runs_local_free_tools(tmp_path):
     assert act.say == ("魚是 U+9B5A！",)
     assert len(calls) == 2
     tool_names = {t["function"]["name"] for t in calls[0]["tools"]}
-    assert {"characters", "unicode", "search_chat", "site_state"} <= tool_names
-    assert "web_search" not in tool_names
+    assert {"characters", "unicode", "search_chat", "site_state", "web_search"} <= tool_names
     assert any(m.get("role") == "tool" and "U+9B5A" in m.get("content", "") for m in calls[1]["messages"])
 
 
@@ -5806,8 +5805,7 @@ def test_deepseek_fallback_offers_all_free_tools_enables_thinking_and_skips_imag
     assert result.say == ("現在看不了圖喔～",)
     req = calls[0]
     tool_names = {t["function"]["name"] for t in req["tools"]}
-    assert {"github_search", "github_read", "github_item", "submit_roadmap_iiif", "read_page", "rare_search"} <= tool_names
-    assert "web_search" not in tool_names
+    assert {"github_search", "github_read", "github_item", "submit_roadmap_iiif", "read_page", "rare_search", "web_search"} <= tool_names
     assert req["thinking"] == {"type": "enabled"}
     assert req["max_tokens"] == 4096
     assert "temperature" not in req
@@ -9296,3 +9294,242 @@ def test_philology_library_stats_decodes_svelte_data_and_hides_private_url(monke
     assert stats["by_facet"]["language"][0]["name"] == "日本語"
     assert seen_headers.get("Cf-access-client-id") == "cid-1"
     assert "private-lib.example" not in json.dumps(stats)
+
+
+@pytest.mark.parametrize("phrase", [
+    "肥魚拉五",
+    "肥魚拉5",
+    "肥魚拉史",
+    "肥鱼拉书",
+    "大肥魚拉「共",
+    "魚拉五",
+    "鱼拉史",
+])
+def test_la_glyph_pull_phrases_trigger_direct_call(phrase):
+    assert fish_bot._mentions_me(phrase, {}, USER, "大肥魚", ("肥魚", "肥鱼", "大肥鱼")) is True
+
+
+def test_show_glyph_images_handles_la_shorthand_quotes_digits_and_simplified_fallback(tmp_path, monkeypatch):
+    png_1x1 = (
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+        b"\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\nIDATx\x9cc\x00\x01"
+        b"\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82"
+    )
+    queried: list[str] = []
+
+    def fake_json(url, *, timeout=12.0):
+        queried.append(url)
+        if "code_point=U%2B5171" in url:
+            return {"total": 10, "groups": [{"title": "廣韻", "document": "gy", "items": [
+                {"id": "c-gong", "image": "/img/gong.png", "label": "共", "year": 1008, "page_number": 5, "style": "formal"}
+            ]}]}
+        if "code_point=U%2B0035" in url:
+            return {"total": 0, "groups": []}
+        if "code_point=U%2B4E94" in url:
+            return {"total": 436, "groups": [{"title": "好色一代男", "document": "hs", "items": [
+                {"id": "c-wu", "image": "/img/wu.png", "label": "五", "year": 1682, "page_number": 12, "style": "cursive"}
+            ]}]}
+        if "code_point=U%2B4E66" in url and "scope=character" in url:
+            return {"total": 0, "groups": []}
+        if "code_point=U%2B4E66" in url and "scope=grapheme" in url:
+            return {"total": 361, "groups": [{"title": "類篇", "document": "lp", "items": [
+                {"id": "c-shu", "image": "/img/shu.png", "label": "書", "year": 1100, "page_number": 3, "style": "formal"}
+            ]}]}
+        raise AssertionError(f"unexpected url: {url}")
+
+    monkeypatch.setattr(fish_bot, "_site_json", fake_json)
+    monkeypatch.setattr(fish_bot, "_site_get", lambda url, **_: (200, {"content-type": "image/png"}, png_1x1))
+
+    lookup = fish_bot.Lookup(FakeWeb(), FakeGitHub(), fish_bot.Store(tmp_path / "la.sqlite3"), owner="mkpoli")
+    lookup.allow_screenshot = True
+
+    spec = next(s for s in lookup.specs() if s["name"] == "show_glyph_images")
+    assert "拉<字>" in spec["description"]
+    assert "肥鱼拉书" in fish_bot.PERSONA_PROMPT
+
+    res_quote = lookup.run("show_glyph_images", {"char": "「共"})
+    assert res_quote["ok"] is True and res_quote["char"] == "共" and res_quote["code_point"] == "U+5171"
+    lookup.pending_images.clear()
+
+    res_digit = lookup.run("show_glyph_images", {"char": "5"})
+    assert res_digit["ok"] is True and res_digit["char"] == "五" and res_digit["code_point"] == "U+4E94"
+    lookup.pending_images.clear()
+
+    res_simp = lookup.run("show_glyph_images", {"char": "书"})
+    assert res_simp["ok"] is True and res_simp["total_available"] == 361
+    assert any("code_point=U%2B4E66" in u and "scope=grapheme" in u for u in queried)
+
+
+def test_deepseek_allows_web_search_and_free_search_covers_multilingual_and_archive(monkeypatch):
+    assert "web_search" in fish_bot.DEEPSEEK_FREE_TOOLS
+    seen_hosts: list[tuple[str, str]] = []
+    archive_queries: list[str] = []
+
+    def fake_mw(host, query, limit, *, timeout=10.0):
+        seen_hosts.append((host, query))
+        return [{"title": f"{host}:{query}", "url": f"https://{host}/wiki/{query}", "summary": "hit"}]
+
+    def fake_archive(query, limit=2, *, timeout=8.0):
+        archive_queries.append(query)
+        return [{"title": f"IA:{query}", "url": f"https://archive.org/details/{query}", "summary": "1826"}]
+
+    monkeypatch.setattr(fish_bot, "_mediawiki_search", fake_mw)
+    monkeypatch.setattr(fish_bot, "_archive_org_search", fake_archive)
+
+    zh_res = fish_bot._free_web_search("字學七種", count=10)
+    zh_hosts = [h for h, _ in seen_hosts]
+    assert {"zh.wikipedia.org", "zh.wikisource.org", "zh.wiktionary.org", "commons.wikimedia.org", "ja.wikipedia.org", "en.wikipedia.org"} <= set(zh_hosts)
+    assert any(r["url"].startswith("https://archive.org/details/") for r in zh_res)
+
+    seen_hosts.clear()
+    fish_bot._free_web_search("훈민정음", count=8)
+    assert seen_hosts[0][0] == "ko.wikipedia.org"
+
+    seen_hosts.clear()
+    fish_bot._free_web_search("Chữ Nôm", count=8)
+    assert seen_hosts[0][0] == "vi.wikipedia.org"
+
+    seen_hosts.clear()
+    fish_bot._free_web_search("site:zh.wikisource.org 說文解字", count=5)
+    assert seen_hosts == [("zh.wikisource.org", "說文解字")]
+
+
+def test_deepseek_nudges_empty_say_after_tool_calls_and_turn_recovers_after_working_ack(tmp_path):
+    calls = []
+
+    class EmptyAfterToolDeepSeek(fish_bot.DeepSeek):
+        def _post(self, body, *, timeout=None, kind="chat"):
+            calls.append(body)
+            if len(calls) == 1:
+                return {"choices": [{"message": {
+                    "role": "assistant", "content": "",
+                    "tool_calls": [{"id": "tc1", "type": "function",
+                                    "function": {"name": "characters", "arguments": '{"text": "买"}'}}],
+                }}]}
+            if len(calls) == 2:
+                return {"choices": [{"message": {
+                    "role": "assistant",
+                    "content": '{"say": "", "react": null, "sticker": null, "issue": false}',
+                }}]}
+            return {"choices": [{"message": {
+                "role": "assistant",
+                "content": '{"say": "查到了，已正常录入～", "react": null, "sticker": null, "issue": false}',
+            }}]}
+
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "chat.sqlite3"), owner="mkpoli")
+    ds = EmptyAfterToolDeepSeek("key")
+    act = ds.act("中文", "", [message_row("大肥鱼，检查前几天的⿱买⿰买买有没有正常录入")], {},
+                 task="called", trigger=0, bot_user_id=USER, lookup=lookup)
+    assert act.say == ("查到了，已正常录入～",)
+    assert len(calls) == 3
+
+    # Also verify Bot.turn posts a retry fallback if a working ack was sent and act.say is still empty.
+    bot, matrix, store = make_bot(tmp_path / "bot")
+    store.add_event("$q_empty", ROOM, "@qq_user:example", fish_bot.now_ms(), "大肥鱼，检查一下", "m.text", backfilled=False)
+    events = store.context(ROOM, fish_bot.now_ms() + 60_000, 10)
+    bot.lookup = fish_bot.Lookup(FakeWeb(), None, store, owner="mkpoli")
+
+    def fake_act(room_name, room_topic, evs, names, *, lookup=None, **kwargs):
+        assert lookup is not None and lookup.on_slow is not None
+        # Trigger working ack immediately by shrinking delay
+        lookup.on_slow("rare_search_records")
+        return fish_bot.Act(say=(), react="", react_to=None, sticker="", issue=False, feedback=False, pr=False, recap=False, remember=False, interest=0)
+
+    old_delay = fish_bot.WORKING_ACK_DELAY
+    fish_bot.WORKING_ACK_DELAY = 0.0
+    try:
+        bot.gemini.act = fake_act
+        # Give timer 50ms to fire
+        orig_fake = fake_act
+
+        def slow_fake(*a, **kw):
+            res = orig_fake(*a, **kw)
+            fish_bot.time.sleep(0.05)
+            return res
+
+        bot.gemini.act = slow_fake
+        res = bot.turn(ROOM, "$q_empty", task="called")
+    finally:
+        fish_bot.WORKING_ACK_DELAY = old_delay
+
+    assert res.say and any("卡住" in s or "稍" in s or "缓" in s for s in res.say)
+    assert any("卡住" in m[1].get("body", "") or "缓" in m[1].get("body", "") for m in matrix.sent)
+
+
+def test_queue_bookget_tool_creates_labelled_issue_and_blocks_invalid_hosts(tmp_path):
+    captured = []
+    gh = fish_bot.GitHub("fake-token", "mkpoli/glyph-atlas")
+    def fake_call(method, path, payload=None):
+        captured.append((method, path, payload))
+        return {"number": 42, "title": payload["title"], "html_url": "https://github.com/mkpoli/glyph-atlas/issues/42"}
+    gh._call = fake_call
+
+    lookup = fish_bot.Lookup(FakeWeb(), gh, fish_bot.Store(tmp_path / "bg.sqlite3"), owner="mkpoli")
+    lookup.allow_roadmap_submit = True
+    assert "queue_bookget" in fish_bot.DEEPSEEK_FREE_TOOLS
+    assert any(s["name"] == "queue_bookget" for s in lookup.specs())
+
+    res = lookup.run("queue_bookget", {
+        "url": "https://guji.nlc.cn/resource/resourceDetail?id=1012130&type=ziyuan&token=SECRET123",
+        "title": "字學大全",
+        "credit_name": "玄晖allen",
+        "note": "嘉靖陝西刊本",
+    })
+    assert res["ok"] is True
+    assert res["issue"] == 42
+    assert captured[-1][2]["title"] == "bookget: 字學大全"
+    assert captured[-1][2]["labels"] == ["bookget"]
+    assert "SECRET123" not in captured[-1][2]["body"]
+    assert "id=1012130" in captured[-1][2]["body"]
+
+    for bad_url in (
+        "https://file.mkpo.li/abc",
+        "https://user:pass@guji.nlc.cn/resource/resourceDetail?id=1",
+        "http://172.16.0.5/book",
+        "http://[fe80::1]/book",
+    ):
+        bad = lookup.run("queue_bookget", {"url": bad_url, "title": "bad"})
+        assert "error" in bad, bad_url
+
+
+
+def test_library_write_tools_allowlist_and_direct_call_guard(tmp_path):
+    lib = fish_bot.PhilologyLibrary("https://library.example.test/mcp")
+    calls = []
+
+    def fake_send(method, params=None):
+        calls.append((method, params))
+        if method == "initialize":
+            return {"instructions": "Private philology library."}
+        if method == "tools/list":
+            return {"tools": [
+                {"name": "search_library", "description": "Search", "annotations": {"readOnlyHint": True}, "inputSchema": {"type": "object", "properties": {}}},
+                {"name": "list_wanted", "description": "Wanted", "annotations": {"readOnlyHint": True}, "inputSchema": {"type": "object", "properties": {}}},
+                {"name": "create_record", "description": "Create", "annotations": {"readOnlyHint": False}, "inputSchema": {"type": "object", "properties": {"title": {"type": "string"}}, "required": ["title"]}},
+                {"name": "delete_everything", "description": "Danger", "annotations": {"readOnlyHint": False}, "inputSchema": {"type": "object", "properties": {}}},
+            ]}
+        if method == "tools/call":
+            return {"content": [{"type": "text", "text": '{"id": "item-123", "title": "test"}'}]}
+        return {}
+
+    lib._send = fake_send
+    names = [t["name"] for t in lib.tools()]
+    assert names == ["search_library", "list_wanted", "create_record"]
+    assert not lib.writes("list_wanted")
+    assert lib.writes("create_record")
+
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "lib.sqlite3"), owner="mkpoli", library=lib)
+    # Non-direct turn: read-only tools offered, write tools hidden and blocked
+    lookup.allow_roadmap_submit = False
+    spec_names = {s["name"] for s in lookup.specs()}
+    assert "lib_list_wanted" in spec_names
+    assert "lib_create_record" not in spec_names
+    blocked = lookup.run("lib_create_record", {"title": "test"})
+    assert "error" in blocked
+
+    # Direct call turn: write tools offered and allowed
+    lookup.allow_roadmap_submit = True
+    spec_names = {s["name"] for s in lookup.specs()}
+    assert "lib_create_record" in spec_names
+    ok = lookup.run("lib_create_record", {"title": "test"})
+    assert ok["result"]["id"] == "item-123"
