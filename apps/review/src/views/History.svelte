@@ -18,6 +18,8 @@
     formIssueLabel,
     isInternalId,
     itemGlyph,
+    manualPageLabel,
+    manualPageParts,
     predicateLabel,
   } from '../lib/historyClaims.js'
   import { holdsLegacyReviewer, sessionStarted } from '../lib/session.svelte.js'
@@ -197,12 +199,14 @@
                   <span class="history-decision"><ScriptLine line={decisionText(item)} />{#if item.also && hasIssueTitle(item.also)} · {t(`issue.${item.also}.title`)}{/if}</span>
                 </div>
               {:else if item.kind === 'manual' && item.page}
+                {@const pageParts = manualPageParts(item, t)}
+                {@const pageLabel = manualPageLabel(item, t)}
                 <a class="history-row manual" href={`${localize(`/pages/${encodeURIComponent(item.page)}`)}${item.target ? `?crop=${encodeURIComponent(item.target)}` : ''}`}>
                   <span class="history-time">{when(item.at)}</span>
                   {@render reviewer(item)}
                   <span class="history-label">{@render label(item.label)}</span>
                   <span class="history-decision"><ScriptLine line={decisionText(item)} /></span>
-                  <span class="history-year">{item.page}</span>
+                  {#if pageLabel}<span class="history-year history-page" title={pageLabel}>{#if pageParts.bookTitle}<span class="history-page-book">{pageParts.bookTitle}</span>{/if}{#if pageParts.bookTitle && pageParts.pageText}<span aria-hidden="true">·</span>{/if}{#if pageParts.pageText}<span class="history-page-num">{pageParts.pageText}</span>{/if}</span>{/if}
                 </a>
               {:else if item.kind === 'claim'}
                 {@const glyph = itemGlyph(item)}
@@ -379,6 +383,9 @@
   .history-row.manual { color: inherit; text-decoration: none; }
   .history-row.manual .history-decision { color: var(--accent); }
   .history-year { margin-left: auto; flex: 0 0 auto; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .history-page { display: inline-flex; align-items: baseline; gap: 4px; max-width: 300px; min-width: 0; }
+  .history-page-book { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .history-page-num { flex: 0 0 auto; white-space: nowrap; }
   .history-batch-labels { margin-left: 10px; color: var(--muted); display: inline-flex; flex-wrap: wrap; gap: 2px; }
   .history-batch-crop { border: 0; background: transparent; padding: 1px 4px; border-radius: 4px; color: inherit; font: inherit; }
   .history-batch-crop:hover { background: var(--accent-light); color: var(--accent); }

@@ -21,6 +21,7 @@ import {
   encodeCursor,
   formDecisionsHistoryQuery,
   history,
+  historyBookTitlesQuery,
   historyCropLabelsQuery,
   historyFormLabelsQuery,
   historyQuery,
@@ -772,9 +773,10 @@ describe('contribution history kinds', () => {
       [historyFormLabelsQuery(), '["fm:1"]'],
       [historyStructureLabelsQuery(), '["st:1"]'],
       [historyWordLabelsQuery(), '["ja/w/名詞"]'],
+      [historyBookTitlesQuery(), '["b1"]'],
     ] as const) {
       const details = plan(atlas, sql, [param]);
-      expect(scans(details, tables)).toEqual([]);
+      expect(scans(details, [...tables, 'books'])).toEqual([]);
       expect(details.some(d => d.includes('USE TEMP B-TREE FOR ORDER BY'))).toBe(false);
     }
 

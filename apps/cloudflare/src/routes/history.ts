@@ -112,7 +112,7 @@ export type HistoryRow = { src: 0 | 1 | 2; id: number; at: number; actor: number
   issue: number | null; text: string | null; reverses: number | null; passed: number | null; label: string | null;
   key: string | null; target_type: string | null; target: string | null; request_id: string | null;
   kind_key: string | null; issue_key: string | null; kept_key: string | null; shown_text: string | null; named_text: string | null; book: number | null;
-  crop_kind: number | null; page_key?: string | null; crop_id?: string | null };
+  crop_kind: number | null; page_key?: string | null; crop_id?: string | null; document_id?: string | null };
 export type Reviewer = { user: string | null; name: string | null; image: string | null };
 
 /** Keyset-paged manual crops (`page_crops`) ordered by `(created_at DESC, rowid DESC)`. */
@@ -136,7 +136,7 @@ export function manualHistoryQuery(
   const sql = `SELECT 2 AS src,rowid AS id,created_at AS at,actor,NULL AS crop,NULL AS kind,NULL AS issue,NULL AS kept_issue,
     NULL AS shown,NULL AS named,NULL AS text,NULL AS reverses,NULL AS submission,NULL AS passed,character AS label,
     NULL AS key,NULL AS target_type,id AS target,NULL AS request_id,NULL AS kind_key,NULL AS issue_key,NULL AS kept_key,
-    character AS shown_text,character AS named_text,NULL AS book,NULL AS crop_kind,page_key,id AS crop_id
+    character AS shown_text,character AS named_text,NULL AS book,NULL AS crop_kind,page_key,id AS crop_id,document_id
     FROM page_crops WHERE ${where.join(' AND ')} ORDER BY created_at DESC,rowid DESC LIMIT ?${values.length + 1}`;
   return { sql, values };
 }
@@ -148,6 +148,7 @@ export function historyItem(row: HistoryRow, reviewer: Reviewer, me: string | nu
   const who = { ...reviewer, mine: Boolean(me && reviewer.user === me) };
   const at = new Date(row.at).toISOString();
   if (row.src === 2) return { id: row.crop_id ?? `mc:${row.id}`, at, target: row.crop_id ?? null, page: row.page_key ?? null,
+    ...(row.document_id ? { document_id: row.document_id } : {}),
     label: row.label, kind: 'manual', reviewer: who, actor: row.actor,
     verdict: null, issue: null, character: row.label, text: null, round: null, batch: null, undoes: null };
   if (row.src === 1) return { id: `r${row.id}`, at, target: null, label: row.label, kind: 'passed', reviewer: who, actor: row.actor,
@@ -304,6 +305,8 @@ export const historyStructureLabelsQuery = () => `SELECT s.id, s.label FROM json
   JOIN structures s ON s.id = j.value`;
 export const historyWordLabelsQuery = () => `SELECT w.id, w.reading FROM json_each(?) j
   JOIN words w ON w.id = j.value`;
+export const historyBookTitlesQuery = () => `SELECT b.key, b.title FROM json_each(?) j
+  JOIN books b ON b.key = j.value`;
 
 type EntityMaps = {
   crops: Map<number, string>;
@@ -613,16 +616,27 @@ export async function history(env: Env, q: URLSearchParams, me: string | null, t
   const rows = [...pages.flatMap(page => page.results), ...manualRows];
   if (pages.length > 1 || manualRows.length > 0) rows.sort((a, b) => b.at - a.at || b.src - a.src || b.id - a.id);
   const page = rows.slice(0, limit);
-  const [peopleMap, dating, contributor] = await Promise.all([
+  const manualDocIds = [...new Set(page.filter(row => row.src === 2 && row.document_id).map(row => row.document_id!))];
+  const [peopleMap, dating, bookTitles, contributor] = await Promise.all([
     actorPeople(env, page.map(row => row.actor)),
     bookDating(env, page.map(row => row.book)),
+    manualDocIds.length
+      ? env.ATLAS.prepare(historyBookTitlesQuery()).bind(JSON.stringify(manualDocIds)).all<{ key: string; title: string | null }>()
+          .then(res => new Map(res.results.filter(r => r.title).map(r => [r.key, r.title!])))
+          .catch(() => new Map<string, string>())
+      : Promise.resolve(new Map<string, string>()),
     summaryPromise,
   ]);
   const items = page.map(row => {
     const person = peopleMap.get(row.actor);
     // A reviewer id nobody holds is shown with no name: the id is all it takes to claim it.
     const reviewer = { user: person?.user ?? null, name: person?.user ? person.name ?? null : null, image: person?.image ?? null };
-    return { ...historyItem(row, reviewer, me), dating: (row.book !== null && dating.get(row.book)) || {} };
+    const bookTitle = row.src === 2 && row.document_id ? (bookTitles.get(row.document_id) ?? null) : null;
+    return {
+      ...historyItem(row, reviewer, me),
+      ...(bookTitle ? { book_title: bookTitle } : {}),
+      dating: (row.book !== null && dating.get(row.book)) || {},
+    };
   });
   // The cursor is the last row returned; the next page starts strictly after it.
   const last = rows.length > limit ? rows[limit - 1] : null;
