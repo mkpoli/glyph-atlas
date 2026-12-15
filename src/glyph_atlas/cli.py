@@ -1243,6 +1243,33 @@ def import_rare_compendium(
         typer.echo(f"{name:<18} {rows:>10}")
 
 
+@import_app.command("irg-ws2024")
+def import_irg_ws2024(
+    cache: Annotated[Path | None, typer.Option(help="cache directory for TSV, ORT JSON, evidence, and crops")] = None,
+    tsv: Annotated[Path | None, typer.Option(help="path to a local irg-ws2024.tsv")] = None,
+    serial: Annotated[list[str] | None, typer.Option(help="WS2024 5-digit serial to import (repeatable)")] = None,
+    refresh: Annotated[bool, typer.Option(help="re-download TSV and ORT metadata")] = False,
+    offline: Annotated[bool, typer.Option(help="use only already-cached ORT and evidence files")] = False,
+    limit: Annotated[int | None, typer.Option(help="stop after this many crops")] = None,
+    out: Annotated[Path, typer.Option(help="directory for the tables")] = Path("work/irg-ws2024"),
+) -> None:
+    """Import evidence glyph crops from IRG Working Set 2024 (hc.jsecs.org/irg/ws2024/)."""
+    from .importers import irg_ws2024
+
+    serials = {s.strip().zfill(5) for s in serial if s.strip()} if serial else None
+    counts = irg_ws2024.import_all(
+        out,
+        cache=cache,
+        tsv_path=tsv,
+        serials=serials,
+        refresh=refresh,
+        offline=offline,
+        limit=limit,
+    )
+    for name, rows in counts.items():
+        typer.echo(f"{name:<18} {rows:>10}")
+
+
 @import_app.command("nijl-kokusho")
 def import_nijl_kokusho(
     bid: Annotated[list[str] | None, typer.Option(help="国書データベース BID to import (repeatable)")] = None,

@@ -132,6 +132,7 @@ UNIT_ID_PREFIXES = {
     "hng-kiridashi:": "hng-kiridashi",
     "daijiten:": "daijiten",
     "rare-compendium:": "rare-compendium",
+    "irg-ws2024:": "irg-ws2024",
     "nijl-kokusho:": "nijl-kokusho",
     "gl:": "glossary-headwords",
     "krm:": "hdic-krm",
@@ -236,6 +237,7 @@ ID_FAMILIES = {
     "hng-kiridashi": "hng-kiridashi",
     "daijiten": "daijiten",
     "rare-compendium": "rare-compendium",
+    "irg-ws2024": "irg-ws2024",
     "nijl-kokusho": "nijl-kokusho",
     "glossary-headwords": "glossary-headwords",
     "hdic-krm": "hdic-krm",
@@ -374,6 +376,10 @@ KNOWN: tuple[dict[str, Any], ...] = (
     {
         "name": "rare-compendium",
         "note": "珍字集覽（Rare Character Compendium）sighting crops: single-character cuts from rare.glyphatlas.org.",
+    },
+    {
+        "name": "irg-ws2024",
+        "note": "IRG Working Set 2024 evidence crops: single-character cuts from hc.jsecs.org/irg/ws2024/.",
     },
     {
         "name": "nijl-kokusho",

@@ -1,0 +1,23 @@
+id: irg-ws2024
+name: IRG Working Set 2024
+publisher: ISO/IEC JTC1/SC2/WG2/IRG
+holder: ISO/IEC JTC1/SC2/WG2/IRG submitters
+kind: character-dataset
+url: https://hc.jsecs.org/irg/ws2024/
+licence: bespoke-free
+licence_evidence: https://hc.jsecs.org/irg/ws2024/
+text_licence: CC0-1.0
+attribution: ISO/IEC JTC1/SC2/WG2/IRG Working Set 2024 (https://hc.jsecs.org/irg/ws2024/)
+access:
+  tsv: https://rare.glyphatlas.org/irg-ws2024.tsv
+  ort_page: https://hc.jsecs.org/irg/ws2024/app/index.php?id={serial}
+  evidence: https://hc.jsecs.org/irg/ws2024/data{path}
+  crop: https://hc.jsecs.org/irg/ws2024/crops/{path}
+format:
+  tsv: "irg-ws2024.tsv: TSV of serial, ids, radical, strokes, sources, status, unifiedTo"
+  ort: "ORT index.php?id=<serial>: embedded data-evidence JSON listing evidence file paths and bibliographic descriptions"
+  crops: "crops/{serial}_{source_ref}_e{ev_no}_p{page}_b{box}_{hash}.webp: single-character cuts extracted from red-boxed IRG evidence scans"
+notes:
+  - Evidence scans are fetched from the IRG Online Review Tool (ORT) for WS2024 candidates (including Ext. K planned, pending, unified, and withdrawn entries).
+  - Target characters are cut from submitter red-box annotations inset past the border stroke; unboxed or non-red evidence scans are kept as full-image fallbacks flagged for review per the keep-every-cut policy.
+  - Each unit is emitted as a standalone single-character crop with no full-page context window packed.
