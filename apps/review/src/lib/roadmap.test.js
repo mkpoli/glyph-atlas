@@ -511,7 +511,36 @@ describe('roadmap stats', () => {
 
     const kangxi = dictionaries.find(w => w.title === '康熙字典')
     expect(kangxi.editions.find(e => e.source === 'kangxi-zidian-wul').edition).toContain('清坊刻本')
-    expect(kangxi.editions.some(e => e.edition.includes('A02130') && e.credit === 'Syzygy')).toBe(true)
+    const kangxiNlc = kangxi.editions.find(e => e.edition.includes('A02130'))
+    expect(kangxiNlc).toMatchObject({
+      edition: '清康熙五十五年（1716）內府刻本（A02130，故宮同版，巳集上缺第百十三葉）',
+      holder: '中國國家圖書館',
+      href: 'http://read.nlc.cn/allSearch/searchDetail?searchType=all&showType=1&indexName=data_892&fid=412000002824',
+      credit: 'Syzygy',
+      status: 'planned',
+    })
+    expect(kangxiNlc.sources).toContain('#2311 (玄晖allen, 2026-12-15)')
+    expect(kangxiNlc.edition).not.toMatch(/#\d+/)
+
+    const dedupedKangxi = mergeSubmissions(STAGES, [{
+      id: 'sub-kangxi-nlc-a02130',
+      stage: 'dictionaries',
+      title: '康熙字典',
+      edition: '康熙字典十二集',
+      holder: '中國國家圖書館',
+      credit: '玄晖allen',
+      source_url: 'http://read.nlc.cn/allSearch/searchDetail?searchType=all&showType=1&indexName=data_892&fid=412000002824',
+      status: 'planned',
+    }]).find(s => s.key === 'dictionaries').works.find(w => w.title === '康熙字典')
+    expect(dedupedKangxi.editions).toHaveLength(kangxi.editions.length)
+    expect(dedupedKangxi.editions.find(e => e.edition.includes('A02130'))).toMatchObject({
+      edition: kangxiNlc.edition,
+      holder: '中國國家圖書館',
+      href: kangxiNlc.href,
+      credit: 'Syzygy',
+      brief: '康熙殿版初刻本，與故宮藏本同版。',
+      status: 'planned',
+    })
 
     const miscellanies = STAGES.find(s => s.key === 'miscellanies').works
     const bapu = miscellanies.find(w => w.title === '八譜')
@@ -1431,5 +1460,25 @@ describe('roadmap stats', () => {
     ])
     const mergedWork = merged.find(stage => stage.key === 'dictionaries').works.find(w => w.title === '原本玉篇殘卷')
     expect(mergedWork.editions).toHaveLength(work.editions.length)
+  })
+
+  test('records kangxi-zidian-nlk2 as the 文久三年 (1863) Japanese reprint', () => {
+    const dictionaries = STAGES.find(s => s.key === 'dictionaries').works
+    const kangxi = dictionaries.find(w => w.title === '康熙字典')
+    const nlk2 = kangxi.editions.find(e => e.source === 'kangxi-zidian-nlk2')
+    expect(nlk2).toMatchObject({
+      edition: '文久三年（1863）和刻本（三十九冊，上欄附篆文）',
+      holder: '국립중앙도서관',
+      status: 'published',
+    })
+    expect(nlk2.edition).not.toContain('清刻本')
+    expect(nlk2.brief).toContain('1863')
+    expect(nlk2.brief).toContain('考槃莊')
+    expect(nlk2.sources).toContain('#2314 (Syzygy, 2026-12-15)')
+
+    const filtered = filterStagesByQuery(STAGES, '文久')
+    const match = filtered.flatMap(s => s.works).find(w => w.title === '康熙字典')
+    expect(match).toBeDefined()
+    expect(match.editions.some(e => e.source === 'kangxi-zidian-nlk2')).toBe(true)
   })
 })
