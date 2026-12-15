@@ -1758,5 +1758,8 @@ describe('roadmap stats', () => {
       expect(w.editions.length, `expected linked edition for ${title}`).toBeGreaterThan(0)
       expect(w.editions[0].href).toBeTruthy()
     }
+    const zhenggu = dicts.find(w => w.title === '新鍥玉堂補訂海篇正鵠')
+    expect(zhenggu).toBeTruthy()
+    expect(zhenggu.editions[0]).toMatchObject({ edition: '明萬曆元年濬發堂余祥我刊本', holder: '国立国会図書館', href: 'https://dl.ndl.go.jp/pid/14902584', credit: '玄晖allen', status: 'planned' })
   })
 })

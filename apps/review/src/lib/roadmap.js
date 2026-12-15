@@ -239,6 +239,8 @@ export const STAGES = [
       { edition: '明刊本（十一冊，請求番号278-0207）', holder: NAJ, href: naj(1071409), iiif: 'https://www.digital.archives.go.jp/api/iiif/4031490/manifest.json', credit: '千千结', sources: ['#2126 (千千结)', '#2136 (千千结)', '#2165 (千千结)'], status: 'planned' }] },
     { title: '新鍥閣老台山葉先生訂釋龍頭切韻海篇心鏡', desc: '明刊心鏡系海篇字書，題葉向高撰、鄒啟元校、朱鼎臣輯（十九卷，或題《海篇星鏡》）；據《海篇正宗》改編，上欄雜法多收〈初學入門筆法〉等書道條目。', sources: ['#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [
       { edition: '明刊本（十冊，請求番号278-0187）', holder: NAJ, href: naj(1071072), iiif: 'https://www.digital.archives.go.jp/api/iiif/4051610/manifest.json', credit: '千千结', sources: ['#2126 (千千结)', '#2136 (千千结)'], status: 'planned' }] },
+    { title: '新鍥玉堂補訂海篇正鵠', by: '唐文獻', credit: '玄晖allen', sources: ['#2408 (玄晖allen, 2026-12-15)'], editions: [
+      { edition: '明萬曆元年濬發堂余祥我刊本', holder: NDL, href: ndl(14902584), volumes: '10冊', credit: '玄晖allen', brief: '目錄題「新鍥玉堂補訂龍官板海篇正鵠目錄」，十冊，請求記号181-323。', sources: ['#2408 (玄晖allen, 2026-12-15)'], status: 'planned' }] },
     { title: '篇海類編', by: '題宋濂撰', volumes: '20卷', desc: '明代篇海系字書，託名宋濂詮次、屠隆訂正；字書義訓全承《重刊詳校篇海》而改為天文、地理等門類分部，附錄雜法疑自《五侯鯖字海》等書摘錄。', sources: ['#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [
       { edition: '明刻本（十二冊）', holder: NLC, href: commons('NLC892-411999032211-163685 篇海類編 第1冊.pdf'), status: 'planned' },
       { edition: '明刊本（內閣文庫藏）', holder: NAJ, href: naj(1070069), credit: '玄晖allen', sources: ['#2024 (玄晖allen)'], status: 'planned' }] },
