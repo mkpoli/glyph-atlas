@@ -16,7 +16,7 @@ import { componentTerm } from '../components';
 import { hira } from '../index';
 import { integer, literal } from '../input';
 import { modernSpellings } from '../kanaSpelling';
-import { rareRecord, recordId } from '../rare';
+import { rareMatches, rareOf, rareRecord, recordId } from '../rare';
 import { candidateNamed, candidateTerm, describable, irgOf, workingSet } from '../irgWorkingSet';
 import { describedCard, extJCard } from './character';
 
@@ -173,7 +173,8 @@ export async function suggest(env: Env, q: URLSearchParams, ctx?: ExecutionConte
   // A description sequence no name gives is the character it describes, which has no card.
   const single = literal(term);
   if (!found.length && idsCharacter(single)) {
-    const item = { ...describedCard(single).data, ...irgOf(await workingSet(), single), rank: 0 };
+    const [set, codes] = await Promise.all([workingSet(), rareMatches(single)]);
+    const item = { ...describedCard(single).data, ...irgOf(set, single), ...rareOf(codes), rank: 0 };
     return { query: asked, items: [item], total: 1, more: 0, status: 'ok', corpus: { ready: true } };
   }
   // A CJK Extension J ideograph (Unicode 17.0) not yet in the reference table has its own card.
@@ -196,17 +197,23 @@ export async function suggest(env: Env, q: URLSearchParams, ctx?: ExecutionConte
     const items = [...grouped.values()].flat();
     return { query: asked, match_kind: 'components', items, total: items.length, more: more ? 1 : 0, status: 'ok', corpus: { ready: true } };
   }
+  const rarePromise = idsCharacter(single) ? rareMatches(single) : null;
   const kanji = await readingKanji(env, index, term, found, limit, ctx);
   found.push(...kanji.hits);
   const variants = await searchVariants(env, index, literal(term), found, limit, ctx);
   found.push(...variants.hits);
   const hitsShown = found.slice(0, limit);
-  const cards = await cardsOf(env, hitsShown.map(hit => hit.code), new Map([...kanji.cards, ...variants.cards]), ctx);
+  const [cards, rareCodes] = await Promise.all([
+    cardsOf(env, hitsShown.map(hit => hit.code), new Map([...kanji.cards, ...variants.cards]), ctx),
+    rarePromise ?? Promise.resolve([]),
+  ]);
+  const rare = rareOf(rareCodes);
   const shown = hitsShown.filter(hit => cards.has(hit.code)).map(hit => ({ ...cards.get(hit.code), rank: hit.rank,
     ...(hit.variant_of === undefined ? {} : { variant_of: hit.variant_of }) }));
   const total = found.length + kanji.unread;
   const items = byGrapheme(shown, unlistedForms(shown, cards))
-    .filter((item: Json) => !compatibility(item.char) || (index.occurrences.get(item.code_point) ?? 0) > 0);
+    .filter((item: Json) => !compatibility(item.char) || (index.occurrences.get(item.code_point) ?? 0) > 0)
+    .map((item: Json) => rare.rare && item.char === single ? { ...item, ...rare } : item);
   return { query: asked, items, total, more: Math.max(0, total - limit), status: 'ok', corpus: { ready: true } };
 }
 

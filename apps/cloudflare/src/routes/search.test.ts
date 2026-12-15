@@ -75,6 +75,7 @@ const cards: Card[] = [
   { char: '﨑', occurrences: 2, name: 'CJK COMPATIBILITY IDEOGRAPH-FA11' },
   { char: '𠀀', occurrences: 0 },
   { char: 'ﾈ', occurrences: 0, name: 'HALFWIDTH KATAKANA LETTER NE', ligature: 'ﾈ' },
+  { char: '⿰木木', occurrences: 5, name: '' },
 ];
 // Every seventh character of the component spread has a card, most frequent first by its place.
 for (let point = 0x4E00; point < 0x4E00 + 5000; point += 7)
@@ -378,6 +379,52 @@ describe('a character search', () => {
       expect((await first('KC-07952')).irg).toBeUndefined();
       // No code point is ever made up for a candidate.
       expect((await first('WS2024-00003')).code_point).toBe('U+2FF0 U+3405 U+4E02');
+    } finally {
+      globalThis.fetch = real;
+      forgetWorkingSet();
+    }
+  });
+
+  it('attaches Rare Character Compendium records when searching by IDS, whether attested or unattested', async () => {
+    const real = globalThis.fetch, asked: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input); asked.push(url);
+      if (url === WORKING_SET_TABLE) return new Response('', { status: 404 });
+      if (url === 'https://rare.glyphatlas.org/api/match?ids=%E2%BF%B0%E7%9F%B3%E8%A7%A3') {
+        return Response.json([{ id: 6441, ids: '⿰石解' }]);
+      }
+      if (url === 'https://rare.glyphatlas.org/api/match?ids=%E2%BF%B1%E5%B1%B1%E5%8C%96') {
+        return Response.json([{ id: 9, ids: '⿱山化' }, { id: 42, ids: '⿱山化' }]);
+      }
+      if (url === 'https://rare.glyphatlas.org/api/match?ids=%E2%BF%B0%E6%9C%A8%E6%9C%A8') {
+        return Response.json([{ id: 16, ids: '⿰木木' }]);
+      }
+      return Response.json([]);
+    }) as typeof fetch;
+    try {
+      // Unattested IDS (typed directly or as code points) gets composed card tagged with R+1929.
+      for (const query of ['⿰石解', 'U+2FF0 U+77F3 U+89E3']) {
+        const found = await suggest(newEnv, ask(query, 8), ctx);
+        expect(found.items).toHaveLength(1);
+        expect(found.items[0]).toMatchObject({ char: '⿰石解', code_point: 'U+2FF0 U+77F3 U+89E3', rare: { code: 'R+1929' }, rank: 0 });
+      }
+      // Homographs sharing an IDS keep the primary code and list all matched codes.
+      const homographs = await suggest(newEnv, ask('⿱山化', 8), ctx);
+      expect(homographs.items).toHaveLength(1);
+      expect(homographs.items[0]).toMatchObject({ char: '⿱山化', rare: { code: 'R+0009', codes: ['R+0009', 'R+002A'] }, rank: 0 });
+      // Attested IDS already in Glyph Atlas attaches `rare` to the existing card without duplicating rows.
+      const attested = await suggest(newEnv, ask('⿰木木', 8), ctx);
+      expect(attested.items).toHaveLength(1);
+      expect(attested.items[0]).toMatchObject({ char: '⿰木木', occurrence_count: 5, rare: { code: 'R+0010' }, rank: 0 });
+      // Graceful fallback when rare.glyphatlas.org is unavailable.
+      globalThis.fetch = (async () => { throw new Error('offline'); }) as unknown as typeof fetch;
+      const fallbackUnattested = await suggest(newEnv, ask('⿰石解', 8), ctx);
+      expect(fallbackUnattested.items).toHaveLength(1);
+      expect(fallbackUnattested.items[0].rare).toBeUndefined();
+      const fallbackAttested = await suggest(newEnv, ask('⿰木木', 8), ctx);
+      expect(fallbackAttested.items).toHaveLength(1);
+      expect(fallbackAttested.items[0]).toMatchObject({ char: '⿰木木', occurrence_count: 5 });
+      expect(fallbackAttested.items[0].rare).toBeUndefined();
     } finally {
       globalThis.fetch = real;
       forgetWorkingSet();
