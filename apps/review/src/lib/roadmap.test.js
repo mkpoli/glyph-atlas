@@ -2,6 +2,32 @@ import { describe, expect, test } from 'bun:test'
 import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('釋名 shelfmark 04994 links to its NLC record and deduplicates the Commons scan (#2307)', () => {
+    const work = STAGES.find(stage => stage.key === 'dictionaries').works.find(work => work.title === '釋名')
+    expect(work.editions).toHaveLength(2)
+    const edition = work.editions.find(edition => edition.edition.includes('善04994'))
+    const commonsUrl = 'https://commons.wikimedia.org/wiki/File:NLC892-411999010864-33654_%E9%87%8B%E5%90%8D.pdf'
+    expect(edition).toMatchObject({
+      href: 'http://read.nlc.cn/allSearch/searchDetail?searchType=all&showType=1&indexName=data_892&fid=411999010864',
+      aliases: [commonsUrl],
+      holder: '中國國家圖書館',
+      credit: 'Syzygy',
+      sources: ['#1838 (Syzygy)', '#2307 (玄晖allen, 2026-12-15)'],
+      status: 'planned',
+    })
+    expect(work.editions.find(edition => edition.edition.includes('善09257')).href).toContain('NLC892-411999013576-39730')
+    const merged = mergeSubmissions(STAGES, [{
+      id: 'commons-shiming-04994',
+      stage: 'dictionaries',
+      title: '釋名',
+      edition: '明嘉靖刻本',
+      source_url: commonsUrl,
+      status: 'planned',
+    }])
+    const mergedWork = merged.find(stage => stage.key === 'dictionaries').works.find(w => w.title === '釋名')
+    expect(mergedWork.editions).toHaveLength(2)
+  })
+
   test('links the 1631 說文長箋 edition to the Naikaku Bunko copy (#2308)', () => {
     const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '說文長箋')
     const editions = work.editions.filter(edition => edition.edition === '明崇禎四年（1631）趙均小宛堂重刻本')
