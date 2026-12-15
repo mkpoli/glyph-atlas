@@ -56,6 +56,8 @@ export const STAGES = [
       { edition: '十巻本系 天文本（写本、榊原家旧蔵）', holder: NDL, href: ndl(2605380), credit: '玄晖allen', status: 'planned' },
       { edition: '十巻本系 京本（文政四年写本）', holder: NDL, href: ndl(2605646), credit: '玄晖allen', status: 'planned' },
       { edition: '二十巻本系 元和三年（1617）頃那波道円古活字版', holder: NDL, href: ndl(2606770), credit: '玄晖allen', brief: '元和三年林羅山序・道円凡例付、榊原芳野旧蔵、曼殊院蔵書印あり。', status: 'planned' },
+      { edition: '二十巻本系 慶安元年（1648）刊本', holder: '神戸大学附属図書館', href: 'https://kokusho.nijl.ac.jp/biblio/100390164/1?ln=ja', iiif: 'https://kokusho.nijl.ac.jp/biblio/100390164/manifest', pageCount: 451, credit: '玄晖allen', sources: ['#2457 (玄晖allen, 2026-12-15)'], status: 'planned' },
+      { edition: '二十巻本系 寛文七年（1667）村上勘兵衛刊本', holder: '広島大学図書館', href: 'https://kokusho.nijl.ac.jp/biblio/100302154/1?ln=ja', iiif: 'https://kokusho.nijl.ac.jp/biblio/100302154/manifest', pageCount: 444, credit: '玄晖allen', sources: ['#2457 (玄晖allen, 2026-12-15)'], status: 'planned' },
       { edition: '二十巻本系 寛文七年村上勘兵衛刊本（慶安元年本後印、巻1–4貞享五年本補配）', holder: NDL, href: ndl(2605230), credit: '玄晖allen', brief: '白井光太郎「白井氏蔵書」印あり。', status: 'planned' },
       { edition: '箋注倭名類聚抄（狩谷棭斎箋注、上・下巻及校譌総索引）', holder: NDL, href: ndl(1872112), links: [{ label: '上巻', href: ndl(1872112) }, { label: '下巻', href: ndl(1175217) }, { label: '校譌・異体字弁・総索引', href: ndl(1871488) }], status: 'planned' }] },
     { title: '異体字弁', by: '中根璋（中根元圭）', lang: 'ja', volumes: '2巻', desc: '江戸時代前期の異体字字典。正字・俗字・訛字を対照して挙げる。', editions: [
