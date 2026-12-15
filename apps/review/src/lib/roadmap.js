@@ -605,7 +605,7 @@ export const STAGES = [
       { edition: '雁塔聖教序（書學院，1941）', holder: NDL, href: ndl(1184056), status: 'planned' }] },
     { title: '孟法師碑', by: '褚遂良', editions: [] },
     { title: '集王聖教序', by: '王羲之集字、懷仁', editions: [
-      { edition: '宋拓聖教序 冊', holder: NPM, href: commons('NPM-故帖000013 宋拓聖教序 冊.pdf'), status: 'planned' },
+      { edition: '宋拓聖教序 冊（南宋拓，故帖000012）', holder: NPM, href: commons('NPM-故帖000012 宋拓聖教序 冊.pdf'), brief: '「聖慈」之「慈」字首三筆及「勝緣」之「緣」字左下以墨描補，仿北宋拓本特徵，使用宜慎。', sources: ['#2291 (Syzygy, 2026-12-14; 展覽說明20081012，轉引)', 'https://commons.wikimedia.org/wiki/File:NPM-%E6%95%85%E5%B8%96000012_%E5%AE%8B%E6%8B%93%E8%81%96%E6%95%99%E5%BA%8F_%E5%86%8A.pdf'], status: 'planned' },
       { edition: '集王聖教序', holder: TNM, href: colbase('tnm/TB-1633'), status: 'planned' }] },
     { title: '書譜', by: '孫過庭', editions: [
       { edition: '唐孫過庭書譜 卷', holder: NPM, href: commons('NPM-故書000058 唐孫過庭書譜 卷.pdf'), status: 'underway' }] },

@@ -2,6 +2,22 @@ import { describe, expect, test } from 'bun:test'
 import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('集王聖教序 uses Taipei Palace 0012 with the retouching caution (#2291)', () => {
+    const work = STAGES.flatMap(stage => stage.works).find(work => work.title === '集王聖教序')
+    const editions = work.editions.filter(edition => edition.holder === '國立故宮博物院')
+    expect(editions).toHaveLength(1)
+    expect(editions[0].edition).toContain('南宋拓')
+    expect(editions[0].edition).toContain('故帖000012')
+    expect(decodeURIComponent(editions[0].href)).toBe('https://commons.wikimedia.org/wiki/File:NPM-故帖000012_宋拓聖教序_冊.pdf')
+    expect(editions[0].brief).toContain('墨描補')
+    expect(editions[0].brief).toContain('仿北宋拓本特徵')
+    expect(editions[0].brief).toContain('使用宜慎')
+    expect(editions[0].sources).toContain('#2291 (Syzygy, 2026-12-14; 展覽說明20081012，轉引)')
+    expect(editions[0].status).toBe('planned')
+    expect(JSON.stringify(work)).not.toContain('000013')
+    expect(work.editions.find(edition => edition.holder === '東京国立博物館').href).toBe('https://colbase.nich.go.jp/collection_items/tnm/TB-1633')
+  })
+
   test('小學 candidates from #2201 retain credit with editions undecided', () => {
     const dicts = STAGES.find(s => s.key === 'dictionaries').works
     for (const title of ['字彙數求聲', '諧聲品字箋']) {
