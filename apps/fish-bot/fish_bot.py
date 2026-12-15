@@ -8194,6 +8194,7 @@ class Lookup:
         self.caller = ""
         self.told = False
         self._library_told = False
+        self.library_writes_succeeded: set[str] = set()
         self.allow_screenshot = False
         self.allow_roadmap_submit = False
         self._roadmap_request = ""
@@ -8631,6 +8632,8 @@ class Lookup:
         if is_write(name) and not self.allow_roadmap_submit:
             raise ValueError(f"philology-library write tool {name} is only available on direct calls")
         answer = self.library.call(name, args)
+        if is_write(name) and "error" not in answer:
+            self.library_writes_succeeded.add(name)
         if not self._library_told and "error" not in answer and self.library.instructions:
             self._library_told = True
             answer = {"instructions": self.library.instructions, **answer}
@@ -12906,9 +12909,10 @@ class Bot:
         act = self.turn(room_id, event_id, task="called", reply_to=event_id)
         self.store.mark_handled(event_id, "chatted")
         queued_bookget = bool(self.lookup is not None and getattr(self.lookup, "bookget_issues_created", None))
-        if act is not None and (act.pr or (act.issue and not queued_bookget)):
+        handled_library = bool(self.lookup is not None and getattr(self.lookup, "library_writes_succeeded", None))
+        if act is not None and (act.pr or (act.issue and not queued_bookget and not handled_library)):
             self._to_desk(room_id, event_id, call.prompt, sender, draft=act.pr)
-        elif act is not None and not queued_bookget and (
+        elif act is not None and not queued_bookget and not handled_library and (
             act.feedback
             or bool(_REF_ID_RE.search(call.prompt))
             or (act.say and PROMISED_NOTE_RE.search(" ".join(act.say)))
@@ -13108,6 +13112,7 @@ class Bot:
                 self.lookup.caller = (asking[:1] or willing[-1:] or list(newest)[-1:] or [""])[0]
                 self.lookup.told = False
                 self.lookup._library_told = False
+                self.lookup.library_writes_succeeded.clear()
                 self.lookup.allow_screenshot = direct
                 self.lookup.allow_roadmap_submit = direct
                 request = events[trigger] if direct else None

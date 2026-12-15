@@ -10284,3 +10284,22 @@ def test_edition_verification_matches_simplified_and_cjk_era_years_from_kokusho(
     lookup.begin_roadmap_turn(url2)
     lookup._roadmap_pages[url2] = ["Label: 倭名類聚抄\nDate: 慶安1"]
     assert lookup._edition_unverified_parts(url2, [], "庆安元年", {"title": "倭名類聚抄"}) == []
+
+def test_library_write_suppresses_extra_ref_id_issue_filing(tmp_path, monkeypatch):
+    bot, _, store = make_bot(tmp_path)
+    bot.lookup = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False)
+    noticed = []
+    desk = []
+    monkeypatch.setattr(bot, "_notice", lambda *a, **kw: noticed.append((a, kw)))
+    monkeypatch.setattr(bot, "_to_desk", lambda *a, **kw: desk.append((a, kw)))
+
+    def fake_turn(*a, **kw):
+        bot.lookup.library_writes_succeeded.add("create_record")
+        return fish_bot.Act(say=("建好書庫條目啦",), react_to=None, react="", feedback=True, issue=True)
+
+    monkeypatch.setattr(bot, "turn", fake_turn)
+    ref_prompt = "傳了一篇論文 Reference ID: c02a9d0d-cd63-4969-b843-2c0b59c2f7b0-paper.pdf"
+    store.add_event("$ev1", ROOM, "@asker:example", fish_bot.now_ms(), ref_prompt, "m.text", backfilled=False)
+    bot.chat(ROOM, "$ev1", fish_bot.Call("called", ref_prompt), sender="@asker:example")
+    assert noticed == []
+    assert desk == []
