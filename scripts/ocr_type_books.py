@@ -103,6 +103,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model-type", default="medium", choices=("tiny", "small", "medium", "mobile", "server"))
     parser.add_argument("--single-fallback-threshold", type=float, default=0.80)
     parser.add_argument("--single-override-threshold", type=float, default=0.97)
+    parser.add_argument(
+        "--atlas-classifier",
+        type=Path,
+        default=None,
+        help="Optional path to local Atlas ConvNeXt classifier.onnx for ensemble single-crop scoring",
+    )
     parser.add_argument("--eval-blind", action="store_true", help="Also score blind accuracy against existing labeled crops")
     parser.add_argument("--report", type=Path, default=None, help="Optional JSON report path")
     args = parser.parse_args(argv)
@@ -157,11 +163,15 @@ def main(argv: list[str] | None = None) -> int:
         ndlocr_bin=args.ndlocr_bin,
         cache_dir=args.ndl_cache,
     )
-    recognizer = type_ocr.RapidCropRecognizer(
+    rapid_rec = type_ocr.RapidCropRecognizer(
         use_cuda=(args.device == "cuda"),
         ocr_version=args.ocr_version,
         model_type=args.model_type,
     )
+    recognizers: list[Any] = [rapid_rec]
+    if args.atlas_classifier and args.atlas_classifier.exists():
+        recognizers.append(type_ocr.AtlasCropClassifier(args.atlas_classifier))
+    recognizer = type_ocr.EnsembleCropRecognizer(recognizers) if len(recognizers) > 1 else rapid_rec
 
     relabels: list[dict[str, Any]] = []
     stats = {

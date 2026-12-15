@@ -26,7 +26,6 @@ import json
 import sqlite3
 import time
 from pathlib import Path
-from statistics import median
 
 import numpy as np
 from glyph_cutter import cut, models, segment
@@ -43,7 +42,7 @@ from glyph_atlas.schema import Box, Document, Licence, Line, Page, ReviewState, 
 PROPOSER = "glyph-cutter-gapfill-v1"
 
 
-def _ink_density(gray: np.ndarray, box: CutterBox) -> float:
+def _ink_density(gray: np.ndarray, box: CutterBox, *, page_bg: float | None = None) -> float:
     h, w = gray.shape[:2]
     x1 = max(0, min(w, round(box.x)))
     y1 = max(0, min(h, round(box.y)))
@@ -53,6 +52,8 @@ def _ink_density(gray: np.ndarray, box: CutterBox) -> float:
         return 0.0
     patch = gray[y1:y2, x1:x2]
     bg = float(np.percentile(patch, 85))
+    if page_bg is not None:
+        bg = max(bg, page_bg)
     thresh = max(30.0, bg - 35.0)
     return float((patch < thresh).mean())
 
@@ -114,33 +115,26 @@ def select_gap_pieces(
     height: int,
     rgb: np.ndarray | None = None,
 ) -> list[Box]:
-    """Keep only on-page, inked, non-overlapping `glyph-cutter` pieces missing from `existing_boxes`."""
+    """Keep every on-page, inked, non-overlapping piece missing from `existing_boxes` (寧濫毋缺)."""
+    gutter = getattr(page_layout, "gutter_box", None)
     on_page = [
         p
         for p in pieces
-        if p.box.area > 0 and layout_profile.classify_zone(page_layout, p.box) not in ("outside", "gutter")
+        if p.box.area > 0
+        and layout_profile.classify_zone(page_layout, p.box) not in ("outside", "gutter")
+        and not (gutter is not None and p.box.intersection(gutter) / p.box.area >= 0.5)
     ]
     if not on_page:
         return []
 
-    ref_boxes = existing_boxes or [p.box for p in on_page]
-    ref_areas = [b.area for b in ref_boxes if b.area > 0]
-    med_area = float(median(ref_areas)) if ref_areas else 0.0
-    ref_ws = [b.w for b in ref_boxes if b.w > 0]
-    ref_hs = [b.h for b in ref_boxes if b.h > 0]
-    med_w = float(median(ref_ws)) if ref_ws else 40.0
-    med_h = float(median(ref_hs)) if ref_hs else 40.0
     page_bg = float(np.percentile(gray, 85)) if gray.size else 255.0
+    selected_cutter: list[CutterBox] = []
+    selected_boxes: list[Box] = []
 
-    # First pass: basic geometry, overlap, ink, chromatic stamp/map-block, and extreme sliver checks.
-    candidates: list[tuple[object, CutterBox, float]] = []
     for p in on_page:
         pb = p.box
-        if pb.w < 14 or pb.h < 14:
-            continue
-        if med_area > 0 and pb.area < 0.15 * med_area:
-            continue
-        if pb.h / max(1.0, pb.w) > 4.2 or pb.w / max(1.0, pb.h) > 5.0:
+        # Reject only sub-stroke pixel dust; keep thin/small glyphs like 一, く, し, り, ゝ.
+        if max(pb.w, pb.h) < 8 or min(pb.w, pb.h) < 4:
             continue
 
         # Never overlap any existing published crop.
@@ -157,55 +151,9 @@ def select_gap_pieces(
         if overlaps_existing:
             continue
 
-        ink_d = _ink_density(gray, pb)
-        if ink_d < 0.05:
+        ink_d = _ink_density(gray, pb, page_bg=page_bg)
+        if ink_d < 0.02:
             continue
-        if med_area > 0 and pb.area >= 6.0 * med_area and ink_d < 0.10:
-            continue
-        if _is_non_ink_chroma(rgb, gray, pb, page_bg=page_bg):
-            continue
-
-        candidates.append((p, pb, ink_d))
-
-    if not candidates:
-        return []
-
-    # Second pass: reject isolated non-column artifacts (illustration blobs, unconfirmed CC fallback,
-    # and top/bottom margin wormholes) while preserving every character aligned with a text line or column.
-    all_boxes = existing_boxes + [pb for _, pb, _ in candidates]
-    check_alignment = len(all_boxes) >= 6
-    ex_ymin = min((b.y for b in existing_boxes), default=0.0)
-    ex_ymax = max((b.y2 for b in existing_boxes), default=float(height))
-
-    selected_cutter: list[CutterBox] = []
-    selected_boxes: list[Box] = []
-
-    for p, pb, _ink_d in candidates:
-        if check_alignment:
-            cx, cy = pb.x + pb.w / 2.0, pb.y + pb.h / 2.0
-            v_nbrs = sum(
-                1
-                for o in all_boxes
-                if o is not pb
-                and abs((o.x + o.w / 2.0) - cx) <= max(16.0, 0.65 * med_w)
-                and abs((o.y + o.h / 2.0) - cy) <= max(60.0, 5.0 * med_h)
-            )
-            h_nbrs = sum(
-                1
-                for o in all_boxes
-                if o is not pb
-                and abs((o.y + o.h / 2.0) - cy) <= max(16.0, 0.65 * med_h)
-                and abs((o.x + o.w / 2.0) - cx) <= max(60.0, 5.0 * med_w)
-            )
-            if v_nbrs < 2 and h_nbrs < 2:
-                kind = getattr(p, "kind", None)
-                dets = getattr(p, "detections", None)
-                if kind == "ink" and not dets:
-                    continue
-                if med_area > 0 and pb.area > 3.0 * med_area:
-                    continue
-                if len(existing_boxes) >= 15 and (cy < ex_ymin - 0.5 * med_h or cy > ex_ymax + 0.5 * med_h):
-                    continue
 
         # Never overlap another newly selected piece.
         if any(pb.iou(sb) >= 0.30 for sb in selected_cutter):
@@ -325,7 +273,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-crops", type=int, default=120)
     parser.add_argument("--min-gap", type=float, default=0.14)
     parser.add_argument("--min-span", type=float, default=0.55)
-    parser.add_argument("--min-new", type=int, default=5, help="Skip pages with fewer than N new missing chars")
+    parser.add_argument("--min-new", type=int, default=1, help="Minimum new missing chars to emit a page (default: 1)")
     parser.add_argument("--script", default="han", help="Script for unread gap-fill units (default: han)")
     parser.add_argument("--limit-pages", type=int, default=None)
     parser.add_argument("--device", default="cuda", choices=("cuda", "cpu"))
@@ -397,11 +345,6 @@ def main(argv: list[str] | None = None) -> int:
             with Image.open(img_path) as im_head:
                 pw = im_head.size[0]
 
-        if not args.pages and not is_gapped_page(
-            crops, pw, max_crops=args.max_crops, min_gap=args.min_gap, min_span=args.min_span
-        ):
-            continue
-
         gapped_checked += 1
         existing_boxes: list[CutterBox] = []
         for c in crops:
@@ -412,6 +355,16 @@ def main(argv: list[str] | None = None) -> int:
             existing_boxes.append(
                 CutterBox(float(b["x"]) * float(sx), float(b["y"]) * float(sy), float(b["w"]) * float(sx), float(b["h"]) * float(sy))
             )
+
+        doc = document_from_bundle(pkey, pmeta, crops)
+        is_typeset = production.within(doc.production, "printed/type")
+        ndl_lines: list[type_ocr.OcrLine] = []
+        if args.ocr_type and is_typeset:
+            ndl_lines = type_ocr.run_ndlocr_lite_batch(
+                [img_path],
+                ndlocr_bin=args.ndlocr_bin,
+                cache_dir=args.ndl_cache,
+            ).get(img_path, [])
 
         with Image.open(img_path) as im:
             rgb = im.convert("RGB")
@@ -436,12 +389,18 @@ def main(argv: list[str] | None = None) -> int:
                 width=iw,
                 height=ih,
             )
+            if ndl_lines:
+                # Add line-guided projection cuts for any typeset characters missed by glyph-cutter.
+                occupied = [(b.x, b.y, b.w, b.h) for b in existing_boxes] + [
+                    (float(b.x), float(b.y), float(b.w), float(b.h)) for b in new_boxes
+                ]
+                for bx, by, bw, bh in type_ocr.cut_typeset_page(rgb, ndl_lines, existing_boxes=occupied):
+                    new_boxes.append(Box(x=bx, y=by, w=bw, h=bh))
 
         if len(new_boxes) < args.min_new:
             continue
 
         pages_filled += 1
-        doc = document_from_bundle(pkey, pmeta, crops)
         doc_id = doc.id
         if doc_id not in docs_by_id:
             docs_by_id[doc_id] = doc
@@ -473,7 +432,7 @@ def main(argv: list[str] | None = None) -> int:
             )
         )
         ocr_preds: dict[str, type_ocr.CropPrediction] = {}
-        if args.ocr_type and production.within(doc.production, "printed/type"):
+        if args.ocr_type and is_typeset:
             existing_items = type_ocr.crops_from_bundle(crops)
             new_items = [
                 type_ocr.CropItem(
@@ -487,14 +446,9 @@ def main(argv: list[str] | None = None) -> int:
                 for seq, box in enumerate(new_boxes)
             ]
             all_items = existing_items + new_items
-            lines = type_ocr.run_ndlocr_lite_batch(
-                [img_path],
-                ndlocr_bin=args.ndlocr_bin,
-                cache_dir=args.ndl_cache,
-            ).get(img_path, [])
             with Image.open(img_path) as im_ocr:
                 single_preds = crop_recognizer.recognize_crops(im_ocr, all_items) if crop_recognizer else {}
-            ocr_preds = type_ocr.align_page_crops(all_items, lines, single_preds, use_existing_anchors=True)
+            ocr_preds = type_ocr.align_page_crops(all_items, ndl_lines, single_preds, use_existing_anchors=True)
 
         for seq, box in enumerate(new_boxes):
             uid = gap_unit_id(pkey, seq)

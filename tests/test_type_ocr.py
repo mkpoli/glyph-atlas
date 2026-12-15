@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from glyph_atlas.type_ocr import (
     CropItem,
+    EnsembleCropRecognizer,
     OcrLine,
     align_page_crops,
     assign_crops_to_lines,
+    cut_line_characters,
+    cut_typeset_page,
     is_han_or_kana,
     parse_ndlocr_json,
 )
@@ -88,12 +91,55 @@ def test_align_page_crops_falls_back_to_single_crop_for_uncovered_diagram_and_ke
     assert preds["diag_hi"].source == "single"
 
 
-def test_assign_crops_to_lines_excludes_narrow_ruby_crops():
-    line = OcrLine(x1=100, y1=100, x2=160, y2=400, text="豐橋", vertical=True, confidence=0.95)
-    main_crop = CropItem(id="main", x=105, y=110, w=50, h=50)
-    ruby_crop = CropItem(id="ruby", x=158, y=115, w=18, h=18)
-    assigned = assign_crops_to_lines([main_crop, ruby_crop], [line])
-    assert [c.id for c in assigned[0]] == ["main"]
+def test_assign_crops_to_lines_excludes_narrow_ruby_crops_but_keeps_full_height_kana():
+    line = OcrLine(x1=100, y1=100, x2=160, y2=450, text="多く古層", vertical=True, confidence=0.95)
+    crops = [
+        CropItem(id="c0", x=105, y=110, w=52, h=52),
+        CropItem(id="ku", x=118, y=180, w=21, h=50),  # narrow full-height く -> MUST KEEP
+        CropItem(id="c2", x=105, y=250, w=52, h=52),
+        CropItem(id="c3", x=105, y=320, w=52, h=52),
+        CropItem(id="ruby", x=158, y=115, w=18, h=18),  # tiny ruby in both dims -> exclude
+    ]
+    assigned = assign_crops_to_lines(crops, [line])
+    assert [c.id for c in assigned[0]] == ["c0", "ku", "c2", "c3"]
+
+
+def test_cut_line_characters_segments_thin_yi_split_er_and_narrow_ku():
+    import numpy as np
+    from PIL import Image, ImageDraw
+
+    img = Image.new("L", (200, 400), 255)
+    dr = ImageDraw.Draw(img)
+    # 1. 一 (thin horizontal bar)
+    dr.rectangle([65, 40, 125, 48], fill=20)
+    # 2. 二 (two horizontal bars with a small vertical gap)
+    dr.rectangle([72, 100, 118, 108], fill=20)
+    dr.rectangle([65, 116, 125, 124], fill=20)
+    # 3. く (narrow full-height hiragana)
+    dr.rectangle([85, 175, 105, 225], fill=20)
+    gray = np.asarray(img, dtype=np.uint8)
+    line = OcrLine(x1=60, y1=30, x2=130, y2=240, text="一二く", vertical=True, confidence=0.95)
+
+    boxes = cut_line_characters(gray, line)
+    assert len(boxes) == 3
+    # cut_typeset_page skips only boxes overlapping existing crops
+    new_only = cut_typeset_page(img.convert("RGB"), [line], existing_boxes=[boxes[0]])
+    assert len(new_only) == 2
+
+
+def test_ensemble_crop_recognizer_prefers_cjk_over_punctuation_noise():
+    from PIL import Image
+
+    class _Stub:
+        def __init__(self, preds):
+            self._preds = preds
+
+        def recognize_crops(self, image, crops, *, pad=4):
+            return self._preds
+
+    ens = EnsembleCropRecognizer([_Stub({"c0": ("<", 0.91)}), _Stub({"c0": ("く", 0.84)})])
+    res = ens.recognize_crops(Image.new("RGB", (64, 64), (255, 255, 255)), [CropItem("c0", 4, 4, 20, 50)])
+    assert res["c0"] == ("く", 0.84)
 
 
 def test_parse_ndlocr_json_extracts_lines():
