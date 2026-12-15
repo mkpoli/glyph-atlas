@@ -844,7 +844,9 @@ export const STAGES = [
       { edition: '清乾隆間寫文溯閣四庫全書本（六卷）', holder: '九州大学附属図書館', href: commons('KUL202358674 瑟譜六卷 清乾隆間寫文溯閣四庫全書本.pdf'), credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], status: 'planned' }] },
     { title: '揚子法言', volumes: '10卷', credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], editions: [
       { edition: '清乾隆間寫文源閣四庫全書本（十卷）', holder: 'Russian State Library', href: commons('RSL01008469722 揚子法言十卷 清乾隆間寫文源閣四庫全書本.pdf'), credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], status: 'planned' }] },
-    { title: '本草綱目', by: '李時珍', volumes: '52卷', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
+    { title: '本草綱目', by: '李時珍', volumes: '52卷', credit: '千千结', sources: ['#2427 (千千结, 2026-12-15)'], editions: [] },
+    { title: '群芳譜', by: '王象晉', volumes: '30卷', credit: '千千结', sources: ['#2428 (千千结, 2026-12-15)'], editions: [] },
+    { title: '廣群芳譜', by: '汪灝等', volumes: '100卷', credit: '千千结', sources: ['#2428 (千千结, 2026-12-15)'], editions: [] },
     { title: '清代試帖・奏疏・檔案（手寫文獻）', desc: '明清殿試卷、試帖、奏疏與官私檔案手寫文獻，擬收錄作近代實用楷行書字形樣本。', credit: 'Syzygy', sources: ['#2315 (Syzygy, 2026-12-15)', '#2420 (Syzygy, 2026-12-15)'], editions: [
       { edition: '明翁正春殿試卷', holder: '上海圖書館', href: commons('Shanghai_翁正春殿試卷.pdf'), pageCount: 13, credit: 'Syzygy', sources: ['#2420 (Syzygy, 2026-12-15)'], status: 'planned' },
       { edition: '清乾隆十九年紀昀殿試卷', holder: '上海圖書館', href: commons('Shanghai_清乾隆十九年紀昀殿試卷.pdf'), pageCount: 15, credit: 'Syzygy', sources: ['#2420 (Syzygy, 2026-12-15)'], status: 'planned' },
