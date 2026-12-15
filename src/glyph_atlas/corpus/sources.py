@@ -131,6 +131,7 @@ UNIT_ID_PREFIXES = {
     "hng:": "hng",
     "hng-kiridashi:": "hng-kiridashi",
     "daijiten:": "daijiten",
+    "rare-compendium:": "rare-compendium",
     "nijl-kokusho:": "nijl-kokusho",
     "gl:": "glossary-headwords",
     "krm:": "hdic-krm",
@@ -233,6 +234,7 @@ ID_FAMILIES = {
     "hng": "hng",
     "hng-kiridashi": "hng-kiridashi",
     "daijiten": "daijiten",
+    "rare-compendium": "rare-compendium",
     "nijl-kokusho": "nijl-kokusho",
     "glossary-headwords": "glossary-headwords",
     "hdic-krm": "hdic-krm",
@@ -366,6 +368,10 @@ KNOWN: tuple[dict[str, Any], ...] = (
     {
         "name": "daijiten",
         "note": "上田万年等編『大字典』（啓成社、1917年）headword glyphs: 14.9k character crops from HNG daijiten-data.",
+    },
+    {
+        "name": "rare-compendium",
+        "note": "珍字集覽（Rare Character Compendium）sighting crops: single-character cuts from rare.glyphatlas.org.",
     },
     {
         "name": "nijl-kokusho",
