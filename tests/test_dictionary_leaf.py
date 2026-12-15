@@ -107,3 +107,35 @@ def test_padded_leaf_mapped_to_scan_and_outside_padding_ignored():
 
 def test_empty_leaf():
     assert leaf(detector([], [])) == []
+
+
+def test_both_tiles_agree_near_opposite_edges():
+    result = leaf(detector([[75, 40, 95, 60, 0.7]], [[5, 40, 25, 60, 0.9]]), 170)
+    assert [p.kind for p in result] == ["gloss", "overlap"]
+    assert result[0].box == result[1].box == Box(x=75, y=40, w=20, h=20)
+
+
+def test_repeated_same_edge_cannot_confirm_itself():
+    result = leaf(detector([[75, 40, 95, 60, 0.7], [75, 40, 95, 60, 0.9]], []), 170)
+    assert [p.kind for p in result] == ["seam", "seam"]
+
+
+def test_fractional_box_includes_thin_edge_stroke():
+    im = Image.new("RGB", (100, 100), "white")
+    im.paste("black", (29, 8, 31, 32))
+    im.paste("black", (60, 20, 74, 36))
+    model = detector([[10.9, 10, 30.1, 30, 0.9], [50, 10, 80, 40, 0.8]], ink=0.4)
+    out = candidates(model, im, Box(x=0, y=0, w=100, h=100), width=100, pad=0)
+    assert out[0].box == Box(x=10, y=10, w=21, h=20)
+    assert all(p.kind == "gloss" for p in out)
+
+
+def test_internal_frame_edge_is_not_the_page_edge():
+    model = detector([[20, 95, 50, 100, 0.8]])
+    out = candidates(model, Image.new("RGB", (100, 150)), Box(x=0, y=0, w=100, h=100), width=100, pad=0)
+    assert out[0].kind == "seam"
+
+
+def test_near_equal_gloss_pair_survives_compound():
+    result = leaf(detector([[10, 10, 50, 30, 0.91], [10, 10, 30, 30, 0.90], [30, 10, 50, 30, 0.89]]), 100)
+    assert [p.kind for p in result] == ["gloss", "gloss", "nested"]

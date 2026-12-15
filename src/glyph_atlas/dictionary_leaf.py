@@ -20,7 +20,7 @@ from .schema import Box
 
 # A detector can leave a few pixels between a partial glyph and the edge of its tile.
 SEAM = 10
-# 頭字 and the two lanes of smaller text are provisional until the page layout is checked.
+# 字頭 and the two lanes of smaller text are provisional until the page layout is checked.
 HEAD_RATIO = 1.5
 NESTED = 0.7
 
@@ -40,6 +40,43 @@ def origins(length: int, tile: int, overlap: int) -> list[int]:
     span = max(0, length - tile)
     intervals = math.ceil(span / (tile - overlap))
     return np.linspace(0, span, intervals + 1).round().astype(int).tolist()
+
+
+def _confirm_seams(
+    boxes: np.ndarray, starts: np.ndarray, seam: np.ndarray, tile: int, width: int, height: int, margin: int
+) -> None:
+    """A seam candidate needs a view clear of each internal edge, even at four-tile corners."""
+    ids = np.flatnonzero(seam)
+    if not len(ids):
+        return
+    local = boxes[ids] - np.tile(starts[ids], (1, 2))
+    near = np.column_stack(
+        (
+            (starts[ids] > 0) & (local[:, :2] <= margin),
+            (starts[ids] + tile < [width, height]) & (local[:, 2:] >= tile - margin),
+        )
+    )
+    for i, candidate in enumerate(boxes[ids]):
+        same = detect.iou(candidate, boxes[ids]) >= 0.9
+        if not near[same].all(axis=0).any():
+            seam[ids[i]] = False
+
+
+def _pairs(boxes: np.ndarray, scores: np.ndarray) -> np.ndarray:
+    """Find a wide box spanning two independently detected, adjacent gloss characters."""
+    w, h = (boxes[:, 2:] - boxes[:, :2]).T
+    merged = np.zeros(len(boxes), dtype=bool)
+    for i in np.flatnonzero(w >= 1.65 * h):
+        # Both lanes must have a near-equal score, fill the height, and cover opposite halves.
+        l, t, r, b = boxes[i]
+        mid = (l + r) / 2
+        likely = (scores >= 0.9 * scores[i]) & (w >= 0.35 * w[i]) & (w <= 0.6 * w[i])
+        likely &= (np.abs(boxes[:, 1] - t) <= 0.15 * h[i]) & (np.abs(boxes[:, 3] - b) <= 0.15 * h[i])
+        x1, x2 = boxes[likely, 0], boxes[likely, 2]
+        left = (np.abs(x1 - l) <= 0.1 * w[i]) & (np.abs(x2 - mid) <= 0.06 * w[i])
+        right = (np.abs(x1 - mid) <= 0.06 * w[i]) & (np.abs(x2 - r) <= 0.1 * w[i])
+        merged[i] = left.any() and right.any()
+    return merged
 
 
 def _nested(boxes: np.ndarray, scores: np.ndarray) -> np.ndarray:
@@ -69,7 +106,7 @@ def candidates(
     margin: int = SEAM,
     nms: float = 0.25,
 ) -> list[Candidate]:
-    """Return every on-page detection, including competing views of the same glyph.
+    """Keep every on-page detection that passes the detector score floor and per-tile cap.
 
     The input area is the inner frame in scan pixels. Padding gives edge characters context.
     Only primary candidates contribute to the size estimate. A narrow character can be a
@@ -99,18 +136,27 @@ def candidates(
             valid = (boxes[:, 2:] > boxes[:, :2]).all(axis=1)
             parts.append((boxes[valid], scores[valid], seam[valid], np.tile([left, top], (valid.sum(), 1))))
     boxes, scores, seam, starts = (np.concatenate(part) for part in zip(*parts, strict=True))
+    _confirm_seams(boxes, starts, seam, tile, width, height, margin)
+    # A frame boundary can cut the glyph too. Only the actual scan edge has no further context.
+    seam |= ((x > 0) & (boxes[:, 0] <= 0.5)) | ((y > 0) & (boxes[:, 1] <= 0.5))
+    seam |= (right < page.width) & (boxes[:, 2] >= width - 0.5)
+    seam |= (bottom < page.height) & (boxes[:, 3] >= height - 0.5)
     scale = [(right - x) / width, (bottom - y) / height] * 2
-    mapped = np.rint(boxes * scale + [x, y, x, y]).astype(int)
+    mapped = boxes * scale + [x, y, x, y]
+    mapped = np.column_stack((np.floor(mapped[:, :2]), np.ceil(mapped[:, 2:]))).astype(int)
     # A subpixel box at a page edge still needs an in-bounds source pixel for review.
     mapped[:, :2] = np.minimum(mapped[:, :2], [right - 1, bottom - 1])
-    mapped[:, 2:] = np.maximum(mapped[:, 2:], mapped[:, :2] + 1)
+    mapped[:, 2:] = np.clip(mapped[:, 2:], mapped[:, :2] + 1, [right, bottom])
     kinds = np.full(len(boxes), "seam", dtype=object)
     ids = np.flatnonzero(~seam)
     regions = [
-        Box(x=int(l), y=int(t), w=max(1, int(r - l)), h=max(1, int(b - t))) for l, t, r, b in boxes[ids]
+        Box(x=math.floor(l), y=math.floor(t), w=math.ceil(r) - math.floor(l), h=math.ceil(b) - math.floor(t))
+        for l, t, r, b in boxes[ids]
     ]
     kinds[ids] = "weak"
     ids = ids[np.asarray(detect.inked(leaf, regions, detector.ink), dtype=bool)]
+    kinds[ids] = "nested"
+    ids = ids[~_pairs(boxes[ids], scores[ids])]
     kinds[ids] = "overlap"
     ids = ids[detect.suppress(boxes[ids], scores[ids], nms)]
     kinds[ids] = "nested"
