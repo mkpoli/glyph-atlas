@@ -9564,3 +9564,44 @@ def test_nlc_read_page_auto_falls_back_to_commons_and_edition_matches_same_nlc_i
         commons_url, [], "明嘉靖間翻宋臨安府陳道人書籍鋪刻本（善04994）",
         {"title": "釋名", "edition": "刻本 明嘉靖[1522-1566]"},
     ) is True
+
+
+def test_deepseek_search_fallback_and_no_false_positive_hang_fallback(tmp_path, monkeypatch):
+    # 1. DeepSeek.search parses POST /v1/tools/search and Lookup uses it when Gemini breaker is open.
+    seen_req = []
+
+    class FakeResp:
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def read(self):
+            return json.dumps({"results": [
+                {"title": "韓國國立中央圖書館 康熙字典", "url": "https://www.nl.go.kr/CNTS-001", "summary": "文久三年考槃莊藏梓"}
+            ]}).encode()
+
+    def fake_urlopen(req, timeout=None):
+        seen_req.append((req.full_url, json.loads(req.data.decode()), timeout))
+        return FakeResp()
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", fake_urlopen)
+    ds = fish_bot.DeepSeek("ds-key")
+
+    class BreakerOpenWeb(FakeWeb):
+        def breaker_open(self):
+            return True
+
+    lookup = fish_bot.Lookup(BreakerOpenWeb(), None, fish_bot.Store(tmp_path / "ds.sqlite3"), owner="mkpoli", deepseek=ds)
+    res = lookup.run("web_search", {"query": "康熙字典 考槃莊 韓國國立中央圖書館"})
+    assert res["source"] == "deepseek-search"
+    assert res["results"][0]["url"] == "https://www.nl.go.kr/CNTS-001"
+    assert seen_req[0][0] == fish_bot.DEEPSEEK_SEARCH_URL
+
+    # 2. Quiet follow turn must NOT post "卡住了一下" fallback when no working ack was sent!
+    bot, matrix, store = make_bot(tmp_path / "quiet_follow")
+    store.add_event("$quiet_follow", ROOM, "@qq_user:example", fish_bot.now_ms(), "挺好", "m.text", backfilled=False)
+    bot.lookup = fish_bot.Lookup(FakeWeb(), None, store, owner="mkpoli")
+    bot.gemini.act = lambda *a, **kw: fish_bot.Act(
+        say=(), react="", react_to=None, sticker="", issue=False, feedback=False, pr=False, recap=False, remember=False, interest=0
+    )
+    res_follow = bot.turn(ROOM, "$quiet_follow", task="follow")
+    assert res_follow.say == ()
+    assert not matrix.sent
