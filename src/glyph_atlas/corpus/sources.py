@@ -206,6 +206,8 @@ UNIT_ID_PREFIXES = {
     "qyws-gugong:": "qieyun-wangsan-gugong",
     "dnqatv:": "dainam-quac-am-tu-vi",
     "yp-jin:": "yupian-jin",
+    "yp-jin-nlc:": "yupian-jin-nlc",
+    "yp-jin-nlc:": "yupian-jin-nlc",
     "ph-zhiyuan:": "pianhai-zhiyuan",
     "ph-taihe:": "pianhai-taihe",
     "ph-chenghua:": "pianhai-chenghua",
@@ -309,6 +311,8 @@ ID_FAMILIES = {
     "qieyun-wangsan-gugong": "qieyun-wangsan-gugong",
     "dainam-quac-am-tu-vi": "dainam-quac-am-tu-vi",
     "yupian-jin": "yupian-jin",
+    "yupian-jin-nlc": "yupian-jin-nlc",
+    "yupian-jin-nlc": "yupian-jin-nlc",
     "pianhai-zhiyuan": "pianhai-zhiyuan",
     "pianhai-taihe": "pianhai-taihe",
     "pianhai-chenghua": "pianhai-chenghua",
@@ -787,6 +791,16 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "name": "yupian-jin",
         "note": "新修絫音引證群籍玉篇 headwords on the 金刻本 of the National Library of China (中華再造善本影印, Wikimedia Commons), "
                 "labelled from 青雀古籍's table of the book (scripts/cut_table_headwords.py). A label is the table's headword; the print may show a variant of it.",
+    },
+    {
+        "name": "yupian-jin-nlc",
+        "note": "新修絫音引證群籍玉篇（金刻本，三十卷十二冊，中國國家圖書館藏 11540）headwords aligned against 青雀古籍's "
+                "table of the book (scripts/cut_stream_headwords.py --reader yupian, keep-all-cuts).",
+    },
+    {
+        "name": "yupian-jin-nlc",
+        "note": "新修絫音引證群籍玉篇（金刻本，三十卷十二冊，中國國家圖書館藏 11540）headwords aligned against 青雀古籍's "
+                "table of the book (scripts/cut_stream_headwords.py --reader xinxiu-yupian, keep-all-cuts).",
     },
     {
         "name": "codh-tensho",
