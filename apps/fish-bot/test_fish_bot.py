@@ -9724,3 +9724,21 @@ def test_read_page_fetches_guji_nlc_json_api_directly(tmp_path, monkeypatch):
     assert "南京圖書館" in res["text"]
     assert "經4995" in res["text"]
     assert "16冊" in res["text"]
+
+
+def test_post_populates_matrix_mentions_for_canonical_aliases_display_names_and_reply(tmp_path):
+    bot, matrix, store = make_bot(tmp_path / "mentions")
+    store.set_display_name(ROOM, "@qq_syzygy:example", "クリス")
+    store.set_display_name(ROOM, "@qq_allen:example", "玄晖allen")
+    store.set_display_name(ROOM, "@qq_qian:example", "千千结")
+    store.set_identity("Syzygy", github="syzygyyuan", aliases=("クリス", "克里斯"))
+    store.add_event("$ev_allen", ROOM, "@qq_allen:example", fish_bot.now_ms(), "鱼，帮我查一下", "m.text", backfilled=False)
+
+    # Canonical @Syzygy + display name @千千结老師 + reply_to sender
+    bot._post(ROOM, "@Syzygy老师 和 @千千结老師，foo@Syzygy.com 不是提及", "k1", reply_to="$ev_allen")
+    sent = matrix.sent[-1][1]
+    assert sent["m.mentions"] == {"user_ids": ["@qq_allen:example", "@qq_syzygy:example", "@qq_qian:example"]}
+
+    # Email-only text must not produce m.mentions
+    bot._post(ROOM, "联系 foo@Syzygy.com 即可", "k2")
+    assert "m.mentions" not in matrix.sent[-1][1]
