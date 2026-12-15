@@ -9742,3 +9742,72 @@ def test_post_populates_matrix_mentions_for_canonical_aliases_display_names_and_
     # Email-only text must not produce m.mentions
     bot._post(ROOM, "联系 foo@Syzygy.com 即可", "k2")
     assert "m.mentions" not in matrix.sent[-1][1]
+
+
+def test_edition_verify_reordered_clauses_url_normalization_and_unverified_feedback(tmp_path, monkeypatch):
+    writes = []
+
+    def post(endpoint, path, token, payload):
+        if path.endswith("/preview"):
+            return 200, {"title": "奇字韻", "duplicate": None}
+        writes.append(payload)
+        return 201, {"item": payload}
+
+    monkeypatch.setattr(fish_bot, "_roadmap_post", post)
+    web = FakeWeb()
+    lookup = fish_bot.Lookup(web, None, fish_bot.Store(tmp_path / "ed.db"), owner="example",
+                             roadmap_endpoint="https://example.org", roadmap_token="fake")
+    lookup.allow_roadmap_submit = True
+
+    # 1. Reordered Commons catalog fields & bracket/dash variants
+    commons_nlc = "https://commons.wikimedia.org/wiki/File:NLC892-0122-205476_%E5%A5%87%E5%AD%97%E9%9F%BB.pdf"
+    web.fetch = lambda u: {"title": "File:NLC892-0122-205476 奇字韻.pdf", "content": "刻本 明嘉靖[1522-1566] 五卷", "rendered": True}
+    lookup.begin_roadmap_turn("加一下奇字韻")
+    lookup.run("read_page", {"url": "https://commons.wikimedia.org/wiki/File:NLC892-0122-205476_奇字韻.pdf"})
+    assert lookup.run("submit_roadmap_iiif", {"url": commons_nlc, "edition": "明嘉靖[1522-1566]刻本"})["ok"]
+    assert lookup.run("submit_roadmap_iiif", {"url": commons_nlc, "edition": "明嘉靖（1522–1566）刻本（五卷）"})["ok"]
+
+    # 2. Multi-clause attested Wikimedia Commons metadata + decoded filename matching
+    commons_npm_decoded = "https://commons.wikimedia.org/wiki/File:NPM-購帖000009_明停雲館法帖_第三冊_冊.pdf"
+    commons_npm_encoded = "https://commons.wikimedia.org/wiki/File:NPM-%E8%B3%BC%E5%B8%96000009_%E6%98%8E%E5%81%9C%E9%9B%B2%E9%A4%A8%E6%B3%95%E5%B8%96_%E7%AC%AC%E4%B8%89%E5%86%8A_%E5%86%8A.pdf"
+    web.fetch = lambda u: {"title": "NPM-購帖000009", "content": "拓本 唐孫過庭書譜 一冊三十一開", "rendered": True}
+    lookup.begin_roadmap_turn("加停雲館法帖")
+    lookup.run("read_page", {"url": commons_npm_decoded})
+    assert lookup.run("submit_roadmap_iiif", {
+        "url": commons_npm_encoded,
+        "edition": "明停雲館法帖（第三冊）拓本 唐孫過庭書譜（一冊三十一開，購帖000009）",
+    })["ok"]
+
+    # 3. UTokyo & Kyoto RMDA portal <-> IIIF manifest URL association
+    utokyo_portal = "https://da.dl.itc.u-tokyo.ac.jp/portal/item/0a6affac-a19f-40ed-b0c8-9aa4fb18a800"
+    utokyo_manifest = "https://da.dl.itc.u-tokyo.ac.jp/portal/repo/iiif/0a6affac-a19f-40ed-b0c8-9aa4fb18a800/manifest"
+    web.fetch = lambda u: {"title": "停雲館帖 卷三", "content": "東京大学附属図書館 停雲館帖十二巻 卷三 A006100-03", "rendered": True}
+    lookup.begin_roadmap_turn("加東大停雲館帖")
+    lookup.run("read_page", {"url": utokyo_portal})
+    assert lookup.run("submit_roadmap_iiif", {
+        "url": utokyo_manifest,
+        "edition": "停雲館帖十二巻（卷三 A006100-03）",
+    })["ok"]
+
+    # Unattested qualifier is still rejected AND named in error message
+    bad = lookup.run("submit_roadmap_iiif", {
+        "url": utokyo_manifest,
+        "edition": "停雲館帖十二巻（卷三 A006100-03，明代章文翻刻拓本）",
+    })
+    assert "error" in bad and "明代章文翻刻" in bad["error"]
+
+    kyoto_portal = "https://rmda.kulib.kyoto-u.ac.jp/item/rb00000123"
+    kyoto_manifest = "https://rmda.kulib.kyoto-u.ac.jp/iiif/metadata_manifest/rb00000123/manifest.json"
+    web.fetch = lambda u: {"title": "玉篇", "content": "慶長刊本", "rendered": True}
+    lookup.begin_roadmap_turn("加京大本")
+    lookup.run("read_page", {"url": kyoto_portal})
+    assert lookup.run("submit_roadmap_iiif", {"url": kyoto_manifest, "edition": "慶長刊本"})["ok"]
+
+    # 4. Preface dates and negated editions remain strictly rejected even when split
+    src = "https://example.org/preface-test"
+    web.fetch = lambda u: {"title": "字書", "content": "明嘉靖三年序，清乾隆刻本；不是明成化刻本", "rendered": True}
+    lookup.begin_roadmap_turn("加書")
+    lookup.run("read_page", {"url": src})
+    assert "error" in lookup.run("submit_roadmap_iiif", {"url": src, "edition": "明嘉靖刻本"})
+    assert "error" in lookup.run("submit_roadmap_iiif", {"url": src, "edition": "明成化刻本"})
+    assert lookup.run("submit_roadmap_iiif", {"url": src, "edition": "清乾隆刻本"})["ok"]
