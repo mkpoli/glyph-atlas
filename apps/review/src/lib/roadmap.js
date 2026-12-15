@@ -266,6 +266,9 @@ export const STAGES = [
       { edition: '明萬曆刊本', holder: NAJ, href: naj(1070354), iiif: 'https://www.digital.archives.go.jp/api/iiif/4421528/manifest.json', volumes: '4冊', pageCount: 383, credit: '千千结', brief: '四卷四冊，陶承學選、周恪校訂，紅葉山文庫舊藏，請求番号経050-0003。', sources: ['#2231 (千千结)', '#2391 (千千结, 2026-12-15)'], status: 'planned' }] },
     { title: '字學正本', by: '李京', volumes: '5卷', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [
       { edition: 'CADAL掃描分冊本（五冊）', holder: PKU, href: commons('CADAL02046438 字學正本（一）.djvu'), volumes: '5冊', credit: '千千结', sources: ['千千结 (2026-12-15)'], status: 'planned' }] },
+    { title: '字學三正', by: '郭一經', volumes: '4卷', credit: 'Syzygy', sources: ['Syzygy (2026-12-13)', '千千结 (2026-12-15)'], editions: [
+      { edition: '明萬曆二十九年（1601）山東曹縣公署刊本', holder: NCL, href: commons('NCL-01202 字學三正.pdf'), volumes: '8冊', pageCount: 386, credit: 'Syzygy', brief: '四卷八冊，索書號110.2 01202。', sources: ['Syzygy (2026-12-13)', '千千结 (2026-12-15)'], status: 'planned' },
+      { edition: '明萬曆刻本', holder: NLC, href: commons('NLC892-0146-208551 字學三正 第1冊.pdf'), volumes: '4冊', credit: 'Syzygy', brief: '善本書號CBM0517，九行二十一字。', sources: ['Syzygy (2026-12-13)', '千千结 (2026-12-15)'], status: 'planned' }] },
     { title: '書文音義便考私編', by: '李登', credit: '千千结', sources: ['#2231 (千千结)'], editions: [] },
     { title: '難字直音', by: '李登', credit: '千千结', sources: ['#2231 (千千结)'], editions: [] },
     { title: '韻略易通', by: '蘭茂', volumes: '2卷', credit: '千千结', sources: ['#2231 (千千结)'], editions: [
