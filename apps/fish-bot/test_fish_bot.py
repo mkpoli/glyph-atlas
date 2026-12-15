@@ -9907,3 +9907,10 @@ def test_fetch_ndl_item_detail_resolves_branch_volumes(monkeypatch):
     assert res["child_pids"] == ["14902906", "14902907"]
     assert "鄭尚玄刊" in res["content"]
     assert "https://dl.ndl.go.jp/api/iiif/14902906/manifest.json" in res["content"]
+
+
+def test_welcome_prompt_supports_all_five_community_languages():
+    prompt = fish_bot.CHAT_TASKS["welcome"]
+    for lang in ("Traditional Chinese", "Korean", "Japanese", "Vietnamese", "English"):
+        assert lang in prompt
+    assert '"multilingual"' in prompt
