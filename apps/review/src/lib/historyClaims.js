@@ -148,7 +148,11 @@ export function describeCropChange(item, hasIssueTitle, t) {
   if (item.label) parts.push(decodeGraphemeKey(item.label))
   if (item.style) parts.push(STYLE_KINDS.has(item.style) ? t(`style.kind.${item.style}`) : item.style)
   if (item.issue) {
-    const issueText = hasIssueTitle(item.issue) ? t(`issue.${item.issue}.title`) : formIssueLabel(item.issue, hasIssueTitle, t)
+    const issueId = item.issue === 'reading' ? 'character' : item.issue
+    const issueText = hasIssueTitle(issueId) ? t(`issue.${issueId}.title`)
+      : issueId === 'unclear' ? t('history.claim.state.unreadable')
+      : issueId === 'other' ? t('issue.selected')
+      : formIssueLabel(issueId, hasIssueTitle, t)
     if (issueText) parts.push(issueText)
   }
   return parts.join(' · ') || t('crop.changes.review')
