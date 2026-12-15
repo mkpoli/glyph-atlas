@@ -53,6 +53,10 @@ export const STAGES = [
     { title: '新撰字鏡', by: '昌住', lang: 'ja', volumes: '12巻', desc: '平安時代前期（寛平・昌泰年間）成立の部首別漢和辞書。万葉仮名による和訓と国字を多く収める。', credit: 'mkpoli', editions: [
       { edition: '天治本（六合館、1916）', holder: NDL, book: '新撰字鏡', source: 'hdic-tsj', brief: '天治元年（1124）写本の複製。完本に近い十二巻本系統。', status: 'published' }] },
     { title: '和名類聚抄', by: '源順', lang: 'ja', volumes: '10巻／20巻', desc: '平安時代中期成立の分類体漢和辞書。漢語に万葉仮名の和訓と出典を付す。', editions: [
+      { edition: '十巻本系 天文本（写本、榊原家旧蔵）', holder: NDL, href: ndl(2605380), credit: '玄晖allen', status: 'planned' },
+      { edition: '十巻本系 京本（文政四年写本）', holder: NDL, href: ndl(2605646), credit: '玄晖allen', status: 'planned' },
+      { edition: '二十巻本系 元和三年（1617）頃那波道円古活字版', holder: NDL, href: ndl(2606770), credit: '玄晖allen', brief: '元和三年林羅山序・道円凡例付、榊原芳野旧蔵、曼殊院蔵書印あり。', status: 'planned' },
+      { edition: '二十巻本系 寛文七年村上勘兵衛刊本（慶安元年本後印、巻1–4貞享五年本補配）', holder: NDL, href: ndl(2605230), credit: '玄晖allen', brief: '白井光太郎「白井氏蔵書」印あり。', status: 'planned' },
       { edition: '箋注倭名類聚抄（狩谷棭斎箋注、上・下巻及校譌総索引）', holder: NDL, href: ndl(1872112), links: [{ label: '上巻', href: ndl(1872112) }, { label: '下巻', href: ndl(1175217) }, { label: '校譌・異体字弁・総索引', href: ndl(1871488) }], status: 'planned' }] },
     { title: '異体字弁', by: '中根璋（中根元圭）', lang: 'ja', volumes: '2巻', desc: '江戸時代前期の異体字字典。正字・俗字・訛字を対照して挙げる。', editions: [
       { edition: '元禄五年（1692）刊本（二冊、請求番号198-0227）', holder: NAJ, href: commons('NAJDA-198-0227 異体字弁1.pdf'), links: [{ label: '1', href: commons('NAJDA-198-0227 異体字弁1.pdf') }, { label: '2', href: commons('NAJDA-198-0227 異体字弁2.pdf') }], volumes: '2冊', status: 'planned' }] },
@@ -253,6 +257,8 @@ export const STAGES = [
     { title: '字學集要', by: '陶承學、毛曾', credit: '千千结', sources: ['#2231 (千千结)'], editions: [] },
     { title: '書文音義便考私編', by: '李登', credit: '千千结', sources: ['#2231 (千千结)'], editions: [] },
     { title: '難字直音', by: '李登', credit: '千千结', sources: ['#2231 (千千结)'], editions: [] },
+    { title: '韻略易通', by: '蘭茂', volumes: '2卷', credit: '千千结', sources: ['#2231 (千千结)'], editions: [
+      { edition: '明萬曆三十七年（1609）吳允中校集義堂刻本（二卷）', holder: 'Library of Congress', href: 'https://www.loc.gov/item/2014514473/', credit: '千千结', sources: ['#2231 (千千结)'], status: 'planned' }] },
     { title: '併音連聲韻學集成', by: '章黼', volumes: '13卷', desc: '明成化間刊行之韻書，分76韻，與《直音篇》合行。', credit: '千千结', editions: [
       { edition: '新編 明成化十七年（1481）刻，嘉靖二十四年、萬曆九年遞修本', holder: HYL, href: harvard(2530911), status: 'planned' },
       { edition: '重訂 明萬曆三十四年（1606）練川明德書院刊本', holder: NAJ, href: naj(1071464), status: 'planned' }] },
@@ -405,9 +411,11 @@ export const STAGES = [
       { edition: '宋重刻石拓本（河北教育出版社影印，國圖02622）', holder: NLC, href: 'https://oss.clcn.net.cn/bjgujibaohu/Editor/server/upload/uploadfiles/2014-02-20-03f1aa5744-3965-4b0d-a864-93742c560c9f.pdf#page=22', credit: 'Syzygy', sources: ['#2052'], status: 'planned' },
       { edition: '宋重刻石拓本（殘泐不全）', holder: NLK, credit: 'Syzygy', status: 'planned' }] },
     { title: '五經文字', by: '張參', volumes: '3卷', desc: '唐大曆十一年（776）張參奉勅刊定五經字樣，分160部，正定經典楷體。', editions: [
-      { edition: '五經文字三卷刻本', holder: WUL, href: commons('WUL-ro12_00250_五經文字_1.pdf'), source: 'wujing-wenzi-wul', status: 'published' }] },
+      { edition: '五經文字三卷刻本', holder: WUL, href: commons('WUL-ro12_00250_五經文字_1.pdf'), source: 'wujing-wenzi-wul', status: 'published' },
+      { edition: '唐開成石經本（京大人文研石刻拓本TOU1544A–J）', holder: '京都大学人文科学研究所', href: 'http://kanji.zinbun.kyoto-u.ac.jp/db-machine/imgsrv/takuhon/type_a/html/tou1544a.html', credit: 'Syzygy', brief: '屬原石系統（與早稻田藏刻本同屬原石系統）；開成二年（837）刻石，拓本反映嘉靖地震後石刻現狀。', sources: ['#2365 (Syzygy, 2026-12-15)'], status: 'planned' }] },
     { title: '九經字樣', by: '唐玄度', volumes: '1卷', desc: '唐開成二年（837）唐玄度撰，補《五經文字》未備，與《五經文字》同刻於開成石經。', editions: [
-      { edition: '新加九經字樣一卷刻本', holder: WUL, href: commons('WUL-i04_01919_0805_新加九經字樣.pdf'), source: 'jiujing-ziyang-wul', status: 'published' }] },
+      { edition: '新加九經字樣一卷刻本', holder: WUL, href: commons('WUL-i04_01919_0805_新加九經字樣.pdf'), source: 'jiujing-ziyang-wul', status: 'published' },
+      { edition: '唐開成石經本（京大人文研石刻拓本TOU1544A–J）', holder: '京都大学人文科学研究所', href: 'http://kanji.zinbun.kyoto-u.ac.jp/db-machine/imgsrv/takuhon/type_a/html/tou1544a.html', credit: 'Syzygy', brief: '屬原石系統（與早稻田藏刻本同屬原石系統）；開成二年（837）刻石，拓本反映嘉靖地震後石刻現狀。', sources: ['#2365 (Syzygy, 2026-12-15)'], status: 'planned' }] },
     { title: '佩觿', by: '郭忠恕', volumes: '3卷', desc: '北宋郭忠恕撰正字辨似專書，辨析形近、音近易混之字。', editions: [
       { edition: '佩觿三卷刻本', holder: NLC, href: commons('NLC892-411999016491-35201 佩觿.pdf'), source: 'peixi-nlc', status: 'published' }] },
     { title: '復古編', by: '張有', volumes: '2卷', desc: '北宋張有撰正字專書，據《說文》正定俗字訛體，附葛鳴陽校正與附錄。', credit: '千千结', sources: ['#2231 (千千结)'], editions: [
@@ -763,9 +771,10 @@ export const STAGES = [
   ] },
   { key: 'classics', works: [
     { title: '開成石經', volumes: '十二經', desc: '唐開成二年（837）長安國子監刊刻之十二經標準楷書石經。', editions: [
+      { edition: '京大人文研石刻拓本整拓', holder: '京都大学人文科学研究所', href: 'http://kanji.zinbun.kyoto-u.ac.jp/db-machine/imgsrv/takuhon/t_menu.html', credit: 'Syzygy', brief: '開成石經整拓基準來源；拓本反映明嘉靖地震後石刻現狀。', sources: ['#2365 (Syzygy, 2026-12-15)'], status: 'planned' },
       { edition: '唐開成石經儀禮碑墨拓本（購拓000237）', holder: NPM, href: commons('NPM-購拓000237 唐開成石經儀禮碑墨拓本.pdf'), pageCount: 17, status: 'planned' }] },
     { title: '孝經', volumes: '1卷（18章）', desc: '儒家論孝道之經典，凡十八章，列為十三經之一。', editions: [
-      { edition: '唐開成石經本（唐開成二年（837）刻石）', holder: '', credit: 'Syzygy', brief: '唐開成石經本（九經並孝經論語爾雅），楷書上石，供唐代定本字形參照。', status: 'planned' },
+      { edition: '唐開成石經本（唐開成二年（837）刻石，京大人文研石刻拓本TOU1549A–B）', holder: '京都大学人文科学研究所', href: 'http://kanji.zinbun.kyoto-u.ac.jp/db-machine/imgsrv/takuhon/type_a/html/tou1549a.html', links: [{ label: '一', href: 'http://kanji.zinbun.kyoto-u.ac.jp/db-machine/imgsrv/takuhon/type_a/html/tou1549a.html' }, { label: '二', href: 'http://kanji.zinbun.kyoto-u.ac.jp/db-machine/imgsrv/takuhon/type_a/html/tou1549b.html' }], credit: 'Syzygy', brief: '唐開成石經本（九經並孝經論語爾雅），楷書上石，供唐代定本字形參照。', sources: ['#2365 (Syzygy, 2026-12-15)'], status: 'planned' },
       { edition: '北宋刻本', holder: '', credit: 'Syzygy', sources: ['#1885 (Syzygy)'], status: 'planned' }] },
   ] },
   { key: 'histories', works: [
