@@ -66,6 +66,18 @@
       "github": "",
       "account_id": "428b64cd-47b4-4244-8751-e0c64ffd9e3b",
       "aliases": []
+    },
+    {
+      "canonical": "GengoJiro",
+      "github": "GengoJiro",
+      "account_id": "73e1f823-cc51-449c-a196-dd28186a9fee",
+      "aliases": []
+    },
+    {
+      "canonical": "金沢呉羽",
+      "github": "KanazawaKureha",
+      "account_id": "546c93de-36c6-40f2-9dde-b50371ab00f0",
+      "aliases": ["KanazawaKureha"]
     }
   ]
 }

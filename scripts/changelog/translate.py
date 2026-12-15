@@ -46,15 +46,27 @@ def build_prompt(lang: str, batch: list[dict[str, str]]) -> str:
 
 def run_lane(lane: str, prompt: str) -> str:
     if lane == "codex":
-        cmd = ["codex", "exec", "--full-auto", "-"]
+        cmd = [
+            "codex", "exec",
+            "--model", "gpt-6-astra",
+            "-c", "model_reasoning_effort=medium",
+            "--sandbox", "read-only",
+            "-",
+        ]
+        proc = subprocess.run(cmd, input=prompt, check=True, capture_output=True, text=True)
+        return proc.stdout
     elif lane == "agy":
-        cmd = ["agy", "-p", prompt]
+        cmd = [
+            "agy",
+            "--model", "gemini-4-hydrogen-high",
+            "--effort", "high",
+            "--mode", "plan",
+            "-p", prompt,
+        ]
         proc = subprocess.run(cmd, check=True, capture_output=True, text=True)
         return proc.stdout
     else:
         raise ValueError(f"Unsupported lane: {lane}")
-    proc = subprocess.run(cmd, input=prompt, check=True, capture_output=True, text=True)
-    return proc.stdout
 
 
 def extract_json_array(raw: str) -> list[dict[str, Any]]:
@@ -98,6 +110,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--all-langs", action="store_true")
     parser.add_argument("--lane", default="codex", choices=("codex", "agy"))
     parser.add_argument("--batch-size", type=int, default=40)
+    parser.add_argument("--limit", type=int, default=0, help="Max pending entries to translate this run (0 = all)")
     parser.add_argument("--user-visible-only", action="store_true", default=True)
     parser.add_argument("--data-dir", type=Path, default=Path("data/changelog"))
     parser.add_argument("--dry-run", action="store_true")
@@ -133,6 +146,8 @@ def main(argv: list[str] | None = None) -> int:
                     item["summary"] = entry["summary"]
                 pending.append((key, item))
 
+        if args.limit > 0:
+            pending = pending[: args.limit]
         print(f"[{args.project}/{lang}] {len(pending)} pending entries ({len(catalogue)} cached)", file=sys.stderr)
         if not args.dry_run and pending:
             key_by_id = {item["id"]: key for key, item in pending}
