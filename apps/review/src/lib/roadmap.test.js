@@ -1570,4 +1570,24 @@ describe('roadmap stats', () => {
     })
     expect(fangyan.editions[0].brief).toContain('00343')
   })
+
+  test('奇字韻 NLC 1002486 and 書譜 太清樓本 (故宮 234584) are listed (#2346)', () => {
+    const qiziyun = STAGES.find(s => s.key === 'dictionaries').works.find(w => w.title === '奇字韻')
+    expect(qiziyun.editions[0]).toMatchObject({
+      holder: '中國國家圖書館',
+      href: 'https://guji.nlc.cn/resource/resourceDetail?id=1002486&type=ziyuan',
+      volumes: '2冊',
+      status: 'planned',
+    })
+    expect(qiziyun.editions[0].edition).toContain('75603')
+
+    const shupu = STAGES.find(s => s.key === 'calligraphy').works.find(w => w.title === '書譜')
+    const taiqinglou = shupu.editions.find(e => e.href === 'https://www.dpm.org.cn/collection/impres/234584.html')
+    expect(taiqinglou).toMatchObject({
+      holder: '故宮博物院',
+      credit: 'Syzygy',
+      status: 'planned',
+    })
+    expect(taiqinglou.edition).toContain('太清樓本')
+  })
 })
