@@ -10333,3 +10333,29 @@ def test_perform_suppresses_near_duplicate_rapid_cross_turn_reply(tmp_path):
     bot.deliver(ROOM, everything=True)
     text_posts = [c["body"] for _, c, _ in matrix.sent if isinstance(c, dict) and c.get("msgtype") == "m.text"]
     assert text_posts == [msg1]
+
+def test_model_send_retries_transient_connection_reset(monkeypatch):
+    ds = fish_bot.DeepSeek("key", "deepseek-chat", url="https://api.deepseek.com/chat/completions", timeout=5.0)
+    sleeps = []
+    monkeypatch.setattr(ds, "_sleep", lambda s: sleeps.append(s))
+    calls = []
+
+    class FakeResp:
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            return False
+        def read(self):
+            return b'{"choices": [{"message": {"content": "ok"}}]}'
+
+    def fake_urlopen(req, timeout=None):
+        calls.append(req.full_url)
+        if len(calls) == 1:
+            raise ConnectionResetError(104, "Connection reset by peer")
+        return FakeResp()
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", fake_urlopen)
+    data = ds._send({"model": "deepseek-chat", "messages": []})
+    assert data["choices"][0]["message"]["content"] == "ok"
+    assert len(calls) == 2
+    assert sleeps == [1.0]
