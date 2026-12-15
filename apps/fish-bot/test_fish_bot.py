@@ -9642,3 +9642,46 @@ def test_roadmap_source_url_normalizes_idp_kokusho_tsukuba_and_multi_message_edi
         idp_manifest, [], "S.2071（切三）",
         {"title": "Stein Dunhuang manuscript", "edition": "Or.8210/S.2071"},
     ) is True
+
+
+def test_idp_landing_403_falls_back_to_iiif_manifest_and_follow_keeps_recent_image(tmp_path, monkeypatch):
+    idp_page = "https://idp.bl.uk/collection/7F4760132FFA4017ABBD62A5572DBDAF/"
+    idp_manifest = "https://data.idp.bl.uk/iiif/3/manifest/7F4760132FFA4017ABBD62A5572DBDAF"
+
+    def fake_fetch(u):
+        if u == idp_page:
+            raise fish_bot.ModelError(f"{u} answered 403")
+        assert u == idp_manifest
+        return {"url": u, "title": "Stein Dunhuang manuscript", "content": "Pressmark: Or.8210/S.2071"}
+
+    monkeypatch.setattr(fish_bot, "_fetch_page_text", fake_fetch)
+    monkeypatch.setattr(fish_bot, "_fetch_rendered_page", lambda _u: (_ for _ in ()).throw(fish_bot.ModelError("403")))
+
+    class BreakerOpenWeb(FakeWeb):
+        def breaker_open(self):
+            return True
+
+    lookup = fish_bot.Lookup(BreakerOpenWeb(), None, fish_bot.Store(tmp_path / "idp403.sqlite3"), owner="mkpoli")
+    res = lookup.run("read_page", {"url": idp_page})
+    assert res["manifest_url"] == idp_manifest
+    assert "Or.8210/S.2071" in res["text"]
+
+    # On a follow turn after the bot replied, the user's recent image must still be visible.
+    bot, matrix, store = make_bot(tmp_path / "follow_img")
+    t0 = fish_bot.now_ms()
+    store.add_event("$u_img", ROOM, "@qq_user:example", t0, "[image] page.png", "m.image", backfilled=False, media="mxc://example/img1")
+    store.add_event("$bot_ans", ROOM, USER, t0 + 1000, "我看了这页图", "m.text", backfilled=False)
+    store.add_event("$u_follow", ROOM, "@qq_user:example", t0 + 2000, "为啥没有下引号？", "m.text", backfilled=False)
+    seen_stop = []
+    orig_pictures = bot.pictures
+
+    def spy_pictures(events, limit, *, lines=fish_bot.IMAGE_LINES, stop_at_bot=False, **kw):
+        seen_stop.append(stop_at_bot)
+        return []
+
+    bot.pictures = spy_pictures
+    bot.gemini.act = lambda *a, **kw: fish_bot.Act(
+        say=("看到了",), react="", react_to=None, sticker="", issue=False, feedback=False, pr=False, recap=False, remember=False, interest=0
+    )
+    bot.turn(ROOM, "$u_follow", task="follow")
+    assert seen_stop == [False]
