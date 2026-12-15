@@ -359,6 +359,9 @@ export function parseIiifManifest(raw: unknown, manifestUrl: string, fallbackSou
     ]);
   }
   if (!holder) holder = knownHolderForHost(manifestUrl) ?? (fallbackSourceUrl ? knownHolderForHost(fallbackSourceUrl) : null);
+  if (holder && /^national archives of japan$/i.test(holder.trim())) {
+    holder = '国立公文書館（内閣文庫）';
+  }
   if (holder) holder = holder.slice(0, 200);
 
   const rightsRaw = doc.rights ?? doc.license;
