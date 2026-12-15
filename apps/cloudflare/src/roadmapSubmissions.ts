@@ -487,3 +487,85 @@ export async function createRoadmapSubmission(
   }]);
   return item;
 }
+
+/** Update metadata fields on an existing Roadmap submission (bot token or admin). */
+export async function updateRoadmapSubmission(
+  env: Env,
+  submissionId: string,
+  input: Record<string, unknown>,
+): Promise<RoadmapSubmissionItem> {
+  const row = await env.ATLAS.prepare(
+    `SELECT id,manifest_url,canonical_url,source_url,title,edition,holder,rights,page_count,
+            stage,status,note,submitted_by,credit_name,source_key,created_at
+       FROM roadmap_submissions WHERE id=?`,
+  ).bind(submissionId).first<SubmissionRow>();
+  if (!row) throw new RoadmapSubmissionError(404, 'Roadmap submission not found.');
+
+  let changed = false;
+  let title = row.title;
+  if (Object.hasOwn(input, 'title')) {
+    const nextTitle = cleanOptionalText(input.title, 300);
+    if (!nextTitle) throw new RoadmapSubmissionError(400, 'Title cannot be empty.');
+    title = nextTitle;
+    changed = true;
+  }
+
+  let edition = row.edition;
+  if (Object.hasOwn(input, 'edition')) {
+    edition = cleanOptionalText(input.edition, 300);
+    changed = true;
+  }
+
+  let holder = row.holder;
+  if (Object.hasOwn(input, 'holder')) {
+    const nextHolder = cleanOptionalText(input.holder, 200);
+    if (nextHolder && isUrlLikeHolder(nextHolder)) {
+      throw new RoadmapSubmissionError(400, 'Holder must be an institution name, not a URL or domain.');
+    }
+    holder = nextHolder;
+    changed = true;
+  }
+
+  let note = row.note;
+  if (Object.hasOwn(input, 'note')) {
+    note = cleanOptionalText(input.note, 1000);
+    changed = true;
+  }
+
+  let stage = row.stage;
+  if (Object.hasOwn(input, 'stage')) {
+    stage = parseStage(input.stage);
+    changed = true;
+  }
+
+  let creditName = row.credit_name;
+  let submittedBy = row.submitted_by;
+  if (Object.hasOwn(input, 'credit_name')) {
+    creditName = cleanOptionalText(input.credit_name, 100);
+    submittedBy = creditName ? await matchUserByDisplayName(env, creditName) : null;
+    changed = true;
+  }
+
+  if (!changed) {
+    throw new RoadmapSubmissionError(400, 'Provide at least one field to update (title, edition, holder, note, stage, or credit_name).');
+  }
+
+  const now = new Date().toISOString();
+  await env.ATLAS.prepare(
+    `UPDATE roadmap_submissions
+        SET title=?, edition=?, holder=?, note=?, stage=?, credit_name=?, submitted_by=?, updated_at=?
+      WHERE id=?`,
+  ).bind(title, edition, holder, note, stage, creditName, submittedBy, now, submissionId).run();
+
+  const [item] = await hydrateRows(env, [{
+    ...row,
+    title,
+    edition,
+    holder,
+    note,
+    stage,
+    credit_name: creditName,
+    submitted_by: submittedBy,
+  }]);
+  return item;
+}

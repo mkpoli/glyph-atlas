@@ -9811,3 +9811,56 @@ def test_edition_verify_reordered_clauses_url_normalization_and_unverified_feedb
     assert "error" in lookup.run("submit_roadmap_iiif", {"url": src, "edition": "明嘉靖刻本"})
     assert "error" in lookup.run("submit_roadmap_iiif", {"url": src, "edition": "明成化刻本"})
     assert lookup.run("submit_roadmap_iiif", {"url": src, "edition": "清乾隆刻本"})["ok"]
+
+
+def test_update_roadmap_submission_resolves_by_url_and_patches_fields(tmp_path, monkeypatch):
+    patches: list[tuple[str, dict]] = []
+
+    def fake_patch(endpoint, path, token, payload):
+        patches.append((path, payload))
+        return 200, {"item": {"id": "sub-1071465", **payload}}
+
+    monkeypatch.setattr(fish_bot, "_roadmap_patch", fake_patch)
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "upd.db"), owner="example",
+                             roadmap_endpoint="https://example.org", roadmap_token="fake")
+    lookup.allow_roadmap_submit = True
+    assert any(s["name"] == "update_roadmap_submission" for s in lookup.specs())
+
+    monkeypatch.setattr(
+        lookup,
+        "_cached_site_json",
+        lambda u, timeout=10.0: {
+            "items": [{
+                "id": "sub-1071465",
+                "title": "鐫玉堂釐正竜頭字林備攷韻海全書",
+                "edition": "明刊本",
+                "holder": "国立公文書館（内閣文庫）",
+                "source_url": "https://www.digital.archives.go.jp/file/1071465",
+            }],
+        },
+    )
+
+    naj_url = "https://www.digital.archives.go.jp/file/1071465"
+    lookup.begin_roadmap_turn(
+        f"把 {naj_url} 的版本改成 明刊本（請求番号 278-0210，昌平坂学問所旧蔵，8冊16卷首1卷）"
+    )
+    ok = lookup.run("update_roadmap_submission", {
+        "url": naj_url,
+        "edition": "明刊本（請求番号 278-0210，昌平坂学問所旧蔵，8冊16卷首1卷）",
+        "holder": "国立公文書館（内閣文庫）",
+        "note": "李廷機撰",
+    })
+    assert ok["ok"] is True
+    assert patches[-1] == (
+        "/api/roadmap/submissions/sub-1071465",
+        {
+            "holder": "国立公文書館（内閣文庫）",
+            "note": "李廷機撰",
+            "edition": "明刊本（請求番号 278-0210，昌平坂学問所旧蔵，8冊16卷首1卷）",
+        },
+    )
+
+    # Rejects URL holder, issue number in edition, and unattested edition
+    assert "error" in lookup.run("update_roadmap_submission", {"id": "sub-1071465", "holder": "https://example.org"})
+    assert "error" in lookup.run("update_roadmap_submission", {"id": "sub-1071465", "edition": "明刊本 #2187"})
+    assert "error" in lookup.run("update_roadmap_submission", {"id": "sub-1071465", "edition": "宋淳熙刻本"})
