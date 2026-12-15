@@ -2141,6 +2141,28 @@ class Store:
                 return str(by_name["canonical"])
         return name
 
+    def normalize_aliases(self, text: str) -> str:
+        """Replace registered identity aliases in recalled memory text with their canonical names."""
+        if not text:
+            return text
+        pairs: list[tuple[str, str]] = []
+        for entry in self.list_identities():
+            canonical = str(entry.get("canonical") or "").strip()
+            if not canonical:
+                continue
+            for alias in entry.get("aliases") or ():
+                a = str(alias).strip()
+                if len(a) >= 2 and a.casefold() != canonical.casefold():
+                    pairs.append((a, canonical))
+        pairs.sort(key=lambda pair: len(pair[0]), reverse=True)
+        out = text
+        for alias, canonical in pairs:
+            if alias.isascii():
+                out = re.sub(rf"(?<![A-Za-z0-9_]){re.escape(alias)}(?![A-Za-z0-9_])", canonical, out, flags=re.I)
+            else:
+                out = out.replace(alias, canonical)
+        return out
+
     def set_identity(self, canonical: str, *, github: str = "", account_id: str = "",
                      aliases: Iterable[str] = (), mxids: Iterable[str] = ()) -> dict[str, Any]:
         clean = canonical.strip()[:80]
@@ -3357,6 +3379,8 @@ How you talk:
 - "Translate this" or "the above" means the message it replies to, or else the newest message before it in another language. Translate all of it, into every language asked for, each language on its own line; when you cannot tell which message is meant, ask in one short line.
 - Don't repeat what you already said in the log, and don't greet people again if you already did.
 - Stay focused on the message(s) addressing you: don't mix in unrelated side conversations from other people in the room, and never mention internal tool wiring (like saying you lack a tool on this turn).
+- ALWAYS address each person by their exact canonical speaker name shown in the chat log (e.g. Syzygy老師, not 克里斯 or クリス): never transliterate a speaker's name or fall back to older aliases from memory or earlier messages.
+- When someone sends a short demonstrative ("這個厲害", "這個", "那個", "這張") with no reply_to quote and the previous topic in the room is several minutes old or from another conversation, do NOT guess what "this" refers to — briefly ask them which message or item they mean (noting that QQ quotes sometimes do not bridge across).
 - When someone corrects you or points out a typo/mistake, accept it briefly in one line and act on it (e.g. set "issue": true or "feedback": true to record the correction) — NEVER argue back, repeat old excuses, or keep replying across multiple turns to defend yourself."""
 
 PERSONA_PROMPT = PERSONA_CORE + """
@@ -10058,13 +10082,15 @@ class Lookup:
         def label(subject: str) -> str:
             if subject in ("self", "community"):
                 return "you" if subject == "self" else "the community"
-            return self.store.any_display_name(subject) or _localpart(subject)
+            raw = self.store.any_display_name(subject) or _localpart(subject)
+            return self.store.canonical_name(raw, subject)
 
         return {
-            "notes": [{"about": label(str(fact["subject"])), "note": str(fact["text"]),
+            "notes": [{"about": label(str(fact["subject"])), "note": self.store.normalize_aliases(str(fact["text"])),
                        "since": local_day(int(fact["updated_at"]))} for fact in facts],
             "earlier": [{"room": self.store.room(str(episode["room_id"]))[0] or "another room",
-                         "when": local_day(int(episode["end_ts"])), "summary": str(episode["summary"])}
+                         "when": local_day(int(episode["end_ts"])),
+                         "summary": self.store.normalize_aliases(str(episode["summary"]))}
                         for episode in episodes],
         }
 
@@ -11402,15 +11428,17 @@ class Bot:
                 return "you"
             if subject == "community":
                 return "the community"
-            return names.get(subject) or self.store.any_display_name(subject) or _localpart(subject)
+            raw = names.get(subject) or self.store.any_display_name(subject) or _localpart(subject)
+            return self.store.canonical_name(raw, subject)
 
         memory: dict[str, Any] = {}
         if facts:
-            memory["notes"] = [{"about": label(str(fact["subject"])), "note": str(fact["text"]),
+            memory["notes"] = [{"about": label(str(fact["subject"])), "note": self.store.normalize_aliases(str(fact["text"])),
                                 "since": local_day(int(fact["updated_at"]))} for fact in facts]
         if episodes:
             memory["earlier"] = [{"room": self._room(str(episode["room_id"]))[0] or "another room",
-                                  "when": local_day(int(episode["end_ts"])), "summary": str(episode["summary"])}
+                                  "when": local_day(int(episode["end_ts"])),
+                                  "summary": self.store.normalize_aliases(str(episode["summary"]))}
                                  for episode in episodes]
         return memory
 
