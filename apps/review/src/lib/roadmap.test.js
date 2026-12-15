@@ -1481,4 +1481,34 @@ describe('roadmap stats', () => {
     expect(match).toBeDefined()
     expect(match.editions.some(e => e.source === 'kangxi-zidian-nlk2')).toBe(true)
   })
+
+  test('links NAJ records for 大廣益會玉篇 宋刊本（殘本）, 改正増補新撰字林玉篇, and 広益字林大成 (#2330)', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    const yupian = dicts.find(w => w.title === '大廣益會玉篇')
+    const songFrag = yupian.editions.find(e => e.edition === '宋刊本（殘本）')
+    expect(songFrag).toMatchObject({
+      holder: '国立公文書館（内閣文庫）',
+      href: 'https://www.digital.archives.go.jp/file/3003219',
+      iiif: 'https://www.digital.archives.go.jp/api/iiif/3218419/manifest.json',
+      pageCount: 176,
+    })
+    const merged = mergeSubmissions(STAGES, [{
+      id: '610ee604-2d19-408a-b48a-389d820e1f99',
+      manifest_url: 'https://www.digital.archives.go.jp/api/iiif/3218419/manifest.json',
+      canonical_url: 'https://www.digital.archives.go.jp/api/iiif/3218419/manifest.json',
+      source_url: 'https://www.digital.archives.go.jp/file/3003219',
+      title: '大廣益會玉篇',
+      edition: '宋刊本（殘本）',
+      holder: '国立公文書館（内閣文庫）',
+      stage: 'dictionaries',
+      status: 'planned',
+    }], null)
+    const mergedYupian = merged.find(s => s.key === 'dictionaries').works.find(w => w.title === '大廣益會玉篇')
+    expect(mergedYupian.editions.filter(e => e.edition === '宋刊本（殘本）')).toHaveLength(1)
+
+    expect(dicts.find(w => w.title === '改正増補新撰字林玉篇').editions[0].href)
+      .toBe('https://www.digital.archives.go.jp/file/1236681')
+    expect(dicts.find(w => w.title === '広益字林大成').editions[0].href)
+      .toBe('https://www.digital.archives.go.jp/file/1236685')
+  })
 })
