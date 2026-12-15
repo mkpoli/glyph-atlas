@@ -230,6 +230,7 @@
         <div><dt class="overline">{t('timeline.fact.publications')}</dt><dd>{figure(stats?.totals.publications)}</dd></div>
         <div><dt class="overline">{t('timeline.fact.proposals')}</dt><dd><a href={localize('/roadmap')}>{figure(stats?.totals.roadmap_proposals)}</a></dd></div>
       {/if}
+      <div><dt class="overline">{t('changelog.eyebrow')}</dt><dd><a href={localize('/changelog')}>{t('changelog.title')} →</a></dd></div>
     </dl>
   </header>
 

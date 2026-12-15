@@ -3,15 +3,17 @@
   import { page } from '$app/state'
   import Seo from '$components/Seo.svelte'
   import { t, locale, base, localize, formatNumber, formatDate, formatYear } from '$lib/i18n.svelte.js'
-  import { CHANGELOG_KINDS, CHANGELOG_SOURCES, buildChangelogUrl, groupChangelogByMonth } from '$lib/changelog.js'
+  import { CHANGELOG_KINDS, CHANGELOG_SOURCES, buildChangelogUrl, creditInitial, groupChangelogByMonth } from '$lib/changelog.js'
 
   const PAGE_SIZE = 50
+  const INITIAL_CREDITS = 16
 
   let project = $state('glyph-atlas')
   let kind = $state('all')
   let source = $state('all')
   let includeInternal = $state(false)
   let credit = $state('')
+  let month = $state('')
   let queryInput = $state('')
   let query = $state('')
 
@@ -20,12 +22,17 @@
   let failed = $state(false)
   let entries = $state([])
   let projects = $state([])
+  let months = $state([])
   let totals = $state(null)
   let topCredits = $state([])
   let totalMatched = $state(0)
   let hasMore = $state(false)
+  let showAllCredits = $state(false)
+  let brokenAvatars = $state({})
+  let showBackToTop = $state(false)
 
   let activeController = null
+  let chronicleEl = $state(null)
 
   // -- dates (matching /timeline UTC day formatting) ------------------------------------------------
   const tag = () => base() === 'en' ? 'en-GB' : base()
@@ -39,10 +46,28 @@
   const yearName = day => hanziDates() ? longDay(day).slice(0, longDay(day).indexOf('年') + 1) : dateFormat('year', { year: 'numeric' }).format(utc(day))
   const dayOfMonth = day => hanziDates() ? monthDay(day).replace(/^.*月/, '') : dateFormat('day', { day: 'numeric' }).format(utc(day))
   const weekday = day => dateFormat('weekday', { weekday: 'short' }).format(utc(day))
+  const monthChipLabel = ym => {
+    const sample = `${ym}-01`
+    return hanziDates()
+      ? `${yearName(sample)}${monthName(sample)}`
+      : dateFormat('monthShort', { month: 'short', year: 'numeric' }).format(utc(sample))
+  }
 
   const groups = $derived(groupChangelogByMonth(entries))
   const projectNames = $derived(Object.fromEntries(projects.map(p => [p.id, p.name])))
-  const hasFilters = $derived(kind !== 'all' || source !== 'all' || includeInternal || Boolean(credit) || Boolean(query))
+  const visibleCredits = $derived(showAllCredits ? topCredits : topCredits.slice(0, INITIAL_CREDITS))
+  const activeCreditMeta = $derived.by(() => {
+    if (!credit) return null
+    const lower = credit.replace(/^@/, '').toLowerCase()
+    const fromTop = topCredits.find(c => c.name.replace(/^@/, '').toLowerCase() === lower)
+    if (fromTop) return fromTop
+    for (const item of entries) {
+      const hit = item.credits?.find(c => c.name.replace(/^@/, '').toLowerCase() === lower)
+      if (hit) return hit
+    }
+    return { name: credit, image: null }
+  })
+  const hasFilters = $derived(kind !== 'all' || source !== 'all' || includeInternal || Boolean(credit) || Boolean(month) || Boolean(query))
   const figure = value => totals ? formatNumber(value) : '—'
 
   function syncUrl() {
@@ -54,6 +79,7 @@
     setOrDel('source', source, source !== 'all')
     setOrDel('internal', '1', includeInternal)
     setOrDel('credit', credit, Boolean(credit))
+    setOrDel('month', month, Boolean(month))
     setOrDel('q', query, Boolean(query))
     window.history.replaceState({}, '', url)
   }
@@ -74,6 +100,7 @@
       source,
       includeInternal,
       credit,
+      month,
       q: query,
       offset: append ? entries.length : 0,
       limit: PAGE_SIZE,
@@ -85,6 +112,7 @@
       const data = await response.json()
       if (controller.signal.aborted) return
       projects = data.projects ?? []
+      months = data.months ?? []
       totals = data.totals ?? null
       topCredits = data.top_credits ?? []
       totalMatched = data.total_matched ?? 0
@@ -109,6 +137,8 @@
     if (project === id) return
     project = id
     credit = ''
+    month = ''
+    showAllCredits = false
     applyAndReload()
   }
 
@@ -132,6 +162,22 @@
     applyAndReload()
   }
 
+  function selectMonth(next) {
+    month = month === next ? '' : next
+    applyAndReload()
+    if (next && chronicleEl && typeof window !== 'undefined') {
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      chronicleEl.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })
+    }
+  }
+
+  function selectScope(scope) {
+    const next = query === scope ? '' : scope
+    queryInput = next
+    query = next
+    applyAndReload()
+  }
+
   function submitSearch(event) {
     event.preventDefault()
     query = queryInput.trim()
@@ -143,9 +189,21 @@
     source = 'all'
     includeInternal = false
     credit = ''
+    month = ''
     queryInput = ''
     query = ''
     applyAndReload()
+  }
+
+  function markBrokenAvatar(src) {
+    if (!src || brokenAvatars[src]) return
+    brokenAvatars = { ...brokenAvatars, [src]: true }
+  }
+
+  function scrollToTop() {
+    if (typeof window === 'undefined') return
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' })
   }
 
   onMount(() => {
@@ -155,9 +213,17 @@
     if (sp.get('source')) source = sp.get('source')
     if (sp.get('internal') === '1') includeInternal = true
     if (sp.get('credit')) credit = sp.get('credit')
+    if (sp.get('month')) month = sp.get('month')
     if (sp.get('q')) { query = sp.get('q'); queryInput = query }
     load({ append: false })
-    return () => activeController?.abort()
+
+    const onScroll = () => { showBackToTop = window.scrollY > 560 }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    onScroll()
+    return () => {
+      activeController?.abort()
+      window.removeEventListener('scroll', onScroll)
+    }
   })
 </script>
 
@@ -169,15 +235,35 @@
       <circle cx="4" cy="3.75" r="1.75" /><circle cx="4" cy="12.25" r="1.75" /><circle cx="12" cy="12.25" r="1.75" /><path d="M4 5.5v5M12 10.5V7a2 2 0 0 0-2-2H8.5M10 3.5 8.5 5 10 6.5" />
     {:else if name === 'search'}
       <circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3.5 3.5" />
+    {:else if name === 'up'}
+      <path d="M8 13V3M4 7l4-4 4 4" />
     {:else}
       <path d="M3 8h10M9 4l4 4-4 4" />
     {/if}
   </svg>
 {/snippet}
 
+{#snippet creditAvatar(person, size = 18)}
+  <span class="avatar credit-avatar" class:compact={size < 18} aria-hidden="true">
+    {#if person?.image && !brokenAvatars[person.image]}
+      <img
+        src={person.image}
+        alt=""
+        width={size}
+        height={size}
+        loading="lazy"
+        referrerpolicy="no-referrer"
+        onerror={() => markBrokenAvatar(person.image)}
+      />
+    {:else}
+      {creditInitial(person?.name)}
+    {/if}
+  </span>
+{/snippet}
+
 <Seo title={t('changelog.title')} />
 
-<article class="changelog-page">
+<article class="changelog-page" id="changelog-top">
   <header class="masthead">
     <div class="masthead-title">
       <p class="overline">{t('changelog.eyebrow')}</p>
@@ -208,16 +294,24 @@
 
   {#if topCredits.length}
     <section class="credits-bar" aria-labelledby="credits-title">
-      <h2 id="credits-title" class="overline">{t('changelog.credits.title')}</h2>
+      <div class="credits-head">
+        <h2 id="credits-title" class="overline">{t('changelog.credits.title')}</h2>
+        {#if topCredits.length > INITIAL_CREDITS}
+          <button type="button" class="credits-toggle" aria-expanded={showAllCredits} onclick={() => { showAllCredits = !showAllCredits }}>
+            {showAllCredits ? t('changelog.credits.showLess') : t('changelog.credits.showAll', { count: topCredits.length })}
+          </button>
+        {/if}
+      </div>
       <div class="credit-chips">
-        {#each topCredits.slice(0, 18) as person (person.name)}
+        {#each visibleCredits as person (person.user ?? person.name)}
           <button
             type="button"
             class="credit-chip"
             aria-pressed={credit === person.name}
             onclick={() => toggleCredit(person.name)}
           >
-            <span>{person.name}</span>
+            {@render creditAvatar(person, 18)}
+            <span class="credit-name">{person.name}</span>
             <span class="chip-count">{formatNumber(person.count)}</span>
           </button>
         {/each}
@@ -266,7 +360,9 @@
 
       {#if credit}
         <button type="button" class="active-credit" onclick={() => toggleCredit(credit)}>
-          {t('changelog.credits.filtering', { name: credit })} ×
+          {@render creditAvatar(activeCreditMeta, 16)}
+          <span>{t('changelog.credits.filtering', { name: credit })}</span>
+          <span aria-hidden="true">×</span>
         </button>
       {/if}
 
@@ -279,6 +375,25 @@
       {/if}
     </div>
   </section>
+
+  {#if months.length > 1 || month}
+    <nav class="month-jump" aria-label={t('changelog.months.label')}>
+      <button type="button" class="month-pill" aria-pressed={!month} onclick={() => selectMonth('')}>
+        {t('changelog.months.all')}
+      </button>
+      {#each months as bucket (bucket.month)}
+        <button
+          type="button"
+          class="month-pill"
+          aria-pressed={month === bucket.month}
+          onclick={() => selectMonth(bucket.month)}
+        >
+          <span>{monthChipLabel(bucket.month)}</span>
+          <span class="tab-count">{formatNumber(bucket.count)}</span>
+        </button>
+      {/each}
+    </nav>
+  {/if}
 
   {#if loading}
     <div class="loading-list" aria-busy="true">
@@ -299,11 +414,11 @@
       {/if}
     </div>
   {:else}
-    <section class="chronicle" aria-label={t('changelog.title')}>
+    <section class="chronicle" aria-label={t('changelog.title')} bind:this={chronicleEl}>
       {#each groups as group (group.key)}
-        <section class="month" aria-labelledby="cl-month-{group.key}">
+        <section class="month" id="cl-month-{group.key}" tabindex="-1" aria-labelledby="cl-month-heading-{group.key}">
           <header class="month-head">
-            <h2 id="cl-month-{group.key}">
+            <h2 id="cl-month-heading-{group.key}">
               <span class="month-name">{monthName(group.items[0].date)}</span>
               <span class="month-year">{yearName(group.items[0].date)}</span>
             </h2>
@@ -323,11 +438,18 @@
                     <span class="entry-kind">{t(`changelog.kind.${item.kind}`)}</span>
                     {#if project === 'all'}
                       <span class="meta-sep">·</span>
-                      <span class="meta-project">{projectNames[item.project] ?? item.project}</span>
+                      <button type="button" class="meta-project-btn" onclick={() => selectProject(item.project)}>
+                        {projectNames[item.project] ?? item.project}
+                      </button>
                     {/if}
                     {#if item.scope}
                       <span class="meta-sep">·</span>
-                      <code class="meta-scope">{item.scope}</code>
+                      <button
+                        type="button"
+                        class="meta-scope"
+                        aria-pressed={query === item.scope}
+                        onclick={() => selectScope(item.scope)}
+                      ><code>{item.scope}</code></button>
                     {/if}
                     {#if item.source === 'pre-pr'}
                       <span class="meta-badge">{t('changelog.badge.prePr')}</span>
@@ -340,13 +462,16 @@
                   {#if item.credits?.length}
                     <div class="entry-credits">
                       <span class="credits-label">{t('changelog.credits.by')}</span>
-                      {#each item.credits as person (person.name)}
+                      {#each item.credits as person (person.user ?? person.name)}
                         <button
                           type="button"
                           class="entry-credit"
                           aria-pressed={credit === person.name}
                           onclick={() => toggleCredit(person.name)}
-                        >{person.name}</button>
+                        >
+                          {@render creditAvatar(person, 16)}
+                          <span>{person.name}</span>
+                        </button>
                       {/each}
                     </div>
                   {/if}
@@ -377,6 +502,13 @@
         </div>
       {/if}
     </section>
+  {/if}
+
+  {#if showBackToTop}
+    <button type="button" class="back-to-top" onclick={scrollToTop} aria-label={t('changelog.backToTop')}>
+      {@render glyph('up')}
+      <span>{t('changelog.backToTop')}</span>
+    </button>
   {/if}
 </article>
 
@@ -421,15 +553,20 @@
   .project-tab:hover { color: var(--ink); border-color: var(--line-strong); }
   .project-tab[aria-pressed='true'] { border-color: var(--ink); background: var(--surface); color: var(--ink); font-weight: 500; }
   .tab-count, .chip-count { font-variant-numeric: tabular-nums; color: var(--faint); }
-  .project-tab[aria-pressed='true'] .tab-count, .credit-chip[aria-pressed='true'] .chip-count { color: var(--muted); }
+  .project-tab[aria-pressed='true'] .tab-count, .credit-chip[aria-pressed='true'] .chip-count, .month-pill[aria-pressed='true'] .tab-count { color: var(--muted); }
 
   /* -- credits spotlight -- */
   .credits-bar { padding: 16px 0 18px; border-bottom: 1px solid var(--line); }
-  .credits-bar h2 { margin-bottom: 10px; }
+  .credits-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+  .credits-toggle { border: 0; padding: 0; background: transparent; color: var(--muted); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
+  .credits-toggle:hover { color: var(--ink); }
   .credit-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .credit-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink-soft); font-size: 12px; }
+  .credit-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 5px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink-soft); font-size: 12px; }
   .credit-chip:hover { border-color: var(--line-strong); color: var(--ink); }
   .credit-chip[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-light); color: var(--ink); }
+  .credit-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .credit-avatar { width: 18px; height: 18px; font-size: 10px; }
+  .credit-avatar.compact { width: 16px; height: 16px; font-size: 9px; }
 
   /* -- controls -- */
   .controls { display: flex; flex-direction: column; gap: 12px; padding: 18px 0 20px; border-bottom: 1px solid var(--line); }
@@ -454,14 +591,22 @@
 
   .toggle-internal { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); cursor: pointer; user-select: none; }
   .toggle-internal:hover { color: var(--ink); }
-  .active-credit { padding: 4px 10px; border: 1px solid var(--accent); border-radius: 999px; background: var(--accent-light); color: var(--ink); font-size: 12px; }
+  .active-credit { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 4px; border: 1px solid var(--accent); border-radius: 999px; background: var(--accent-light); color: var(--ink); font-size: 12px; }
   .clear-btn { border: 0; padding: 4px 6px; background: transparent; color: var(--muted); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
   .clear-btn:hover { color: var(--ink); }
   .match-count { margin: 0 0 0 auto; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
 
+  /* -- month jump rail -- */
+  .month-jump { display: flex; align-items: center; gap: 6px; overflow-x: auto; padding: 12px 0; border-bottom: 1px solid var(--line); scrollbar-width: thin; }
+  .month-pill { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .month-pill:hover { color: var(--ink); border-color: var(--line-strong); }
+  .month-pill[aria-pressed='true'] { border-color: var(--ink); background: var(--surface); color: var(--ink); font-weight: 500; }
+
   /* -- chronicle rail -- */
-  .month { display: grid; grid-template-columns: 240px minmax(0, 1fr); column-gap: 24px; padding: 32px 0 8px; border-top: 1px solid var(--line); }
+  .chronicle { scroll-margin-top: 24px; }
+  .month { display: grid; grid-template-columns: 240px minmax(0, 1fr); column-gap: 24px; padding: 32px 0 8px; border-top: 1px solid var(--line); scroll-margin-top: 24px; }
   .month:first-of-type { border-top: 0; padding-top: 24px; }
+  .month:focus { outline: none; }
   /* Defer rendering only for trailing months below the initial fold. */
   .month:nth-of-type(n + 3) { content-visibility: auto; contain-intrinsic-size: auto none auto 320px; }
   .month-head { position: sticky; top: 20px; align-self: start; }
@@ -485,8 +630,11 @@
   .entry-body { min-width: 0; max-width: 680px; }
   .entry-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: 11px; color: var(--muted); }
   .meta-sep { color: var(--faint); }
-  .meta-project { font-weight: 500; color: var(--ink-soft); }
+  .meta-project-btn { border: 0; padding: 0; background: transparent; font-size: inherit; font-weight: 500; color: var(--ink-soft); }
+  .meta-project-btn:hover { color: var(--accent); text-decoration: underline; }
   .meta-scope { padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface-subtle); font-size: 10px; color: var(--muted); }
+  .meta-scope:hover { border-color: var(--line-strong); color: var(--ink); }
+  .meta-scope[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-light); color: var(--ink); }
   .meta-badge { padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 4px; font-size: 10px; color: var(--muted); }
 
   .entry h3 { margin-top: 4px; font-size: 16px; font-weight: 600; line-height: 1.35; letter-spacing: -.005em; text-wrap: balance; }
@@ -494,7 +642,7 @@
 
   .entry-credits { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
   .credits-label { font-size: 11px; color: var(--faint); }
-  .entry-credit { padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink-soft); font-size: 11px; }
+  .entry-credit { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px 2px 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink-soft); font-size: 11px; }
   .entry-credit:hover { border-color: var(--line-strong); color: var(--ink); }
   .entry-credit[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-light); color: var(--ink); }
 
@@ -510,6 +658,9 @@
   .load-more { padding: 9px 18px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 13px; }
   .load-more:hover:not(:disabled) { border-color: var(--ink); }
   .load-more:disabled { opacity: .6; }
+
+  .back-to-top { position: fixed; inset-inline-end: 24px; bottom: 24px; z-index: 20; display: inline-flex; align-items: center; gap: 6px; padding: 8px 13px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink); font-size: 12px; box-shadow: 0 4px 14px color-mix(in srgb, var(--ink) 12%, transparent); }
+  .back-to-top:hover { border-color: var(--ink); }
 
   @media (max-width: 960px) {
     .month { grid-template-columns: 160px minmax(0, 1fr); }
@@ -529,5 +680,6 @@
     .month-name { font-size: 20px; letter-spacing: -.02em; }
     .entry { grid-template-columns: 30px 17px minmax(0, 1fr); column-gap: 10px; padding-bottom: 22px; }
     .entry::before { inset-inline-start: 48px; }
+    .back-to-top { inset-inline-end: 16px; bottom: 16px; }
   }
 </style>
