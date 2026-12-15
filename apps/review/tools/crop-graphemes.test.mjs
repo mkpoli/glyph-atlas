@@ -43,6 +43,12 @@ describe('a crop\'s grapheme claim', () => {
       script: 'tangut',
     })
     expect(list).toEqual([{ text: '𗊠', script: '' }])
+    // Falls back to the label's script when `script` is missing or 'unknown'.
+    expect(graphemeSuggestions({
+      result: { candidates: [{ text: '衛' }, { text: '𗊠' }] },
+      label: '𘂆',
+      script: 'unknown',
+    })).toEqual([{ text: '𗊠', script: '' }])
   })
 
   it('defaults the form after a grapheme claim to the typed character or the grapheme head', () => {

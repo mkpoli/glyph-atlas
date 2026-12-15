@@ -449,7 +449,7 @@
     result: suggestions?.candidates?.length || suggestions?.votes?.length ? suggestions : data?.suggestions?.length ? { candidates: data.suggestions } : suggestions,
     contextResult: contextSuggestions,
     label: data?.written_character ?? data?.label ?? '',
-    script: data?.script ?? '',
+    script: data?.script && data.script !== 'unknown' ? data.script : (data?.category ?? ''),
   }))
   /** Drop any read-ahead copy and fetch the crop again. */
   function reload() {

@@ -97,6 +97,16 @@ describe('model votes', () => {
     // Han and kana crops keep the CJK/kana visual engines.
     expect(restoreVotes(ENGINES, STORED, 'han').visual.status).toBe('ready');
     expect(restoreVotes(ENGINES, STORED, 'hiragana').visual.status).toBe('ready');
+    // Derived symbol-parts OCR candidates are also dropped on non-CJK scripts.
+    const withSymbolParts = {
+      cut: 1,
+      models: 3,
+      visual: {
+        candidates: [{ text: '▲衛', engine: 'Separated symbol OCR', basis: 'symbol-parts' }],
+        votes: [{ text: '衛', score: 0.4, engine: 0 }],
+      },
+    };
+    expect(restoreVotes(ENGINES, withSymbolParts, 'hangul').visual).toEqual({ status: 'unavailable', candidates: [] });
     // A dedicated non-CJK visual engine passes through untouched.
     const mixedEngines = [...ENGINES, { name: 'TangutOCR', sha256: 'abcd' }];
     const mixedStored = {

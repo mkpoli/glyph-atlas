@@ -150,10 +150,12 @@ def read_crops(db, media):
     current = encoded(model.engines)
     unavailable = encoded({"status": "unavailable", "candidates": []})
     rows = []
-    for identity, raw, visual in db.execute("SELECT id,data,visual FROM units WHERE origin='local'").fetchall():
+    for identity, raw, visual, category in db.execute("SELECT id,data,visual,category FROM units WHERE origin='local'").fetchall():
         data = json.loads(raw)
         stored = json.loads(visual)
-        if not supports_script(data.get("script")):
+        raw_script = data.get("script")
+        script = raw_script if raw_script and raw_script != "unknown" else category
+        if not supports_script(script):
             if stored.get("status") != "unavailable" or stored.get("candidates"):
                 db.execute("UPDATE units SET visual=? WHERE id=?", (unavailable, identity))
             continue

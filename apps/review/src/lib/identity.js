@@ -141,10 +141,11 @@ export function graphemeSuggestions({ result = null, contextResult = null, label
   const skip = new Set([label, ...exclude].filter(Boolean))
   const seen = new Set()
   const out = []
+  const tangut = script === 'tangut' || ((!script || script === 'unknown') && Boolean(label) && scriptInfo(label).key === 'tangut')
   for (const cand of [...(result?.candidates ?? []), ...(contextResult?.candidates ?? [])]) {
     const text = cand?.text
     if (!text || !isSingleChar(text) || skip.has(text) || seen.has(text)) continue
-    if (script === 'tangut' && scriptInfo(text, cand.script ?? '').key !== 'tangut') continue
+    if (tangut && scriptInfo(text, cand.script ?? '').key !== 'tangut') continue
     seen.add(text)
     out.push({ text, script: cand.script ?? '' })
   }

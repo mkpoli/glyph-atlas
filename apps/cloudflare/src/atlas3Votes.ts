@@ -14,7 +14,7 @@ export const votesKey = (build: string, page: number) => `v3/votes/${build}/${pa
 const CONTEXT_ENGINE = 'Nearby transcription';
 const EDITION_ENGINE = 'Same-lineage edition';
 // Visual recognisers trained only on Japanese Han/kana have no classes for these scripts.
-const CJK_ONLY_ENGINES = new Set(['NDLkotenOCR', 'Atlas classifier', 'Atlas visual form']);
+const CJK_ONLY_ENGINES = new Set(['NDLkotenOCR', 'Atlas classifier', 'Atlas visual form', 'Separated symbol OCR']);
 const NON_CJK_VISUAL_SCRIPTS = new Set(['tangut', 'hangul', 'gugyeol', 'seal']);
 
 // The layout's build id (`codes` field 'build'); an isolate reads it again after BUILD_HELD milliseconds.
@@ -49,7 +49,7 @@ export function restoreVotes(engines: { name: string }[] | null, found: StoredVo
     const allVotes = named(found.visual.votes ?? []);
     if (script && NON_CJK_VISUAL_SCRIPTS.has(script)) {
       const keptEngines = engines.filter(e => !CJK_ONLY_ENGINES.has(e.name));
-      const keptCandidates = allCandidates.filter(c => !CJK_ONLY_ENGINES.has(c.engine));
+      const keptCandidates = allCandidates.filter(c => !CJK_ONLY_ENGINES.has(c.engine) && c.basis !== 'symbol-parts');
       const keptVotes = allVotes.filter(v => !CJK_ONLY_ENGINES.has(v.engine));
       if (keptEngines.length || keptCandidates.length || keptVotes.length) {
         const { symbol_partition: _dropped, ...rest } = found.visual;
