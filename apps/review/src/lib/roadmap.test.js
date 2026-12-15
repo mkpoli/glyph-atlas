@@ -329,7 +329,7 @@ describe('roadmap stats', () => {
     expect(sample.editions[0].status).toBe('planned')
 
     const calligraphy = merged.find(s => s.key === 'calligraphy')
-    expect(calligraphy.works.filter(w => w.credit != null).map(w => [w.title, w.credit])).toEqual([['大般涅槃經', '老赵']])
+    expect(calligraphy.works.filter(w => w.credit != null).map(w => [w.title, w.credit])).toEqual([['大般涅槃經', '老赵'], ['王勃集巻第二十九残巻', 'Syzygy']])
 
     const corpora = merged.find(s => s.key === 'corpora')
     expect(corpora).toBeTruthy()
@@ -1873,7 +1873,7 @@ describe('roadmap stats', () => {
     const wamyo = dicts.find(w => w.title === '和名類聚抄')
     expect(wamyo.editions.find(e => e.href === 'https://kokusho.nijl.ac.jp/biblio/100390164/1?ln=ja')).toMatchObject({ holder: '神戸大学附属図書館', pageCount: 451, credit: '玄晖allen', status: 'planned' })
     expect(wamyo.editions.find(e => e.href === 'https://kokusho.nijl.ac.jp/biblio/100302154/1?ln=ja')).toMatchObject({ holder: '広島大学図書館', pageCount: 444, credit: '玄晖allen', status: 'planned' })
-    for (const title of ['抱朴子', '博物志', '夢溪筆談', '農政全書', '北夢瑣言', '草木子', '吹劍錄', '管子', '淮南子', '穆天子傳', '禽經', '雲笈七籤', '雲麓漫鈔']) {
+    for (const title of ['抱朴子', '博物志', '夢溪筆談', '北夢瑣言', '草木子', '吹劍錄', '管子', '淮南子', '穆天子傳', '禽經', '雲笈七籤', '雲麓漫鈔']) {
       expect(misc.find(w => w.title === title)).toMatchObject({ credit: '千千结', editions: [] })
     }
     const shanhai = misc.find(w => w.title === '山海經')
@@ -1916,5 +1916,53 @@ describe('roadmap stats', () => {
     expect(renamed).toBeTruthy()
     expect(renamed.desc).toBe('更新後簡介')
     expect(renamed.editions.some(e => e.edition === '明南京國子監本（已改）')).toBe(true)
+  })
+
+  test('graduates live-only D1 submissions, links 6 Commons scans, and adds IRG WS2024 + Nom OCR Dataset', () => {
+    const byStage = key => STAGES.find(s => s.key === key).works
+    const dicts = byStage('dictionaries')
+    const corpora = byStage('corpora')
+    const calli = byStage('calligraphy')
+    const colls = byStage('collections')
+    const misc = byStage('miscellanies')
+    const classics = byStage('classics')
+    const histories = byStage('histories')
+
+    // 6 newly linked Wikimedia Commons scans
+    expect(dicts.find(w => w.title === '經籍簒詁').editions[0].href).toContain('CADAL06211223')
+    expect(dicts.find(w => w.title === '經典文字辨證書').editions[0]).toMatchObject({ holder: '上海圖書館', pageCount: 102 })
+    expect(dicts.find(w => w.title === '金石文字辨異').editions[0].href).toContain('%E9%87%91%E7%9F%B3%E6%96%87%E5%AD%97%E8%BE%A8%E7%95%B0')
+    expect(dicts.find(w => w.title === '六書音韻表').editions[0].links).toHaveLength(2)
+    expect(dicts.find(w => w.title === '字典考證').editions[0].href).toContain('CADAL02040855')
+    expect(misc.find(w => w.title === '農政全書').editions[0].href).toContain('CADAL01021326')
+
+    // 10 graduated works
+    expect(dicts.find(w => w.title === '通俗編')).toMatchObject({ by: '翟灝', credit: 'Syzygy' })
+    expect(calli.find(w => w.title === '王勃集巻第二十九残巻').editions[0].iiif).toBe('https://emuseum.nich.go.jp/iiifapi/100857001/manifest.json')
+    expect(colls.find(w => w.title === '長沙馬王堆漢墓簡帛集成').editions[0].links).toHaveLength(2)
+    expect(colls.find(w => w.title === '楚辭章句')).toMatchObject({ by: '王逸注', credit: 'Syzygy' })
+    expect(misc.find(w => w.title === '越縵堂日記')).toMatchObject({ by: '李慈銘', credit: 'Syzygy' })
+    expect(misc.find(w => w.title === '莊子注')).toMatchObject({ by: '郭象注', credit: 'Syzygy' })
+    expect(misc.find(w => w.title === '南京條約').editions[0]).toMatchObject({ holder: '國立故宮博物院', pageCount: 43 })
+    expect(misc.find(w => w.title === '中日講和條約（馬關條約）').editions[0].links).toHaveLength(2)
+    expect(classics.find(w => w.title === '毛詩講義')).toMatchObject({ by: '林岊', credit: 'Syzygy' })
+    expect(histories.find(w => w.title === '舊五代史')).toMatchObject({ by: '薛居正等', credit: 'Syzygy' })
+
+    // Deduplication check against live IIIF submission for 王勃集巻第二十九残巻
+    const merged = mergeSubmissions(STAGES, [{
+      id: 'sub-wangbo',
+      title: '王勃集巻第二十九残巻',
+      edition: '唐時代・7～8世紀 紙本墨書',
+      holder: '東京国立博物館',
+      manifest_url: 'https://emuseum.nich.go.jp/iiifapi/100857001/manifest.json',
+      stage: 'calligraphy',
+      status: 'planned',
+    }])
+    expect(merged.find(s => s.key === 'calligraphy').works.filter(w => w.title === '王勃集巻第二十九残巻')).toHaveLength(1)
+    expect(merged.find(s => s.key === 'calligraphy').works.find(w => w.title === '王勃集巻第二十九残巻').editions).toHaveLength(1)
+
+    // 2 new corpora entries
+    expect(corpora.find(w => w.title === 'IRG Working Set 2024').editions[0]).toMatchObject({ source: 'irg-ws2024', status: 'underway' })
+    expect(corpora.find(w => w.title === 'Nom OCR Dataset').editions[0]).toMatchObject({ source: 'nom-ocr-data', status: 'published' })
   })
 })
