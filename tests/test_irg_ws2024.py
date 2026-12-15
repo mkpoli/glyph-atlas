@@ -234,3 +234,13 @@ def test_detect_red_boxes_ignores_warm_sepia_parchment_patches() -> None:
     assert len(boxes) == 1
     x, y, w, h = boxes[0]
     assert 255 <= x <= 275 and 135 <= y <= 155 and 70 <= w <= 95 and 70 <= h <= 95
+
+
+def test_detect_red_boxes_downscales_by_pixel_budget_with_per_axis_rescaling(monkeypatch) -> None:
+    monkeypatch.setattr(irg_ws2024, "MAX_DETECT_PIXELS", 20_000)
+    img = Image.new("RGB", (800, 100), (250, 248, 240))
+    ImageDraw.Draw(img).rectangle([400, 10, 480, 90], outline=(220, 20, 20), width=6)
+    boxes = irg_ws2024.detect_red_boxes(img)
+    assert len(boxes) == 1
+    x, y, w, h = boxes[0]
+    assert 395 <= x <= 420 and 5 <= y <= 25 and 55 <= w <= 85 and 55 <= h <= 85

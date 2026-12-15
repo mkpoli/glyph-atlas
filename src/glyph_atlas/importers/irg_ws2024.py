@@ -62,7 +62,7 @@ CROPS_DIR = "crops"
 USER_AGENT = "glyph-atlas-importer/1.0 (+https://glyphatlas.org)"
 WEBP_QUALITY = 92
 PDF_DPI = 200
-MAX_DETECT_EDGE = 4000
+MAX_DETECT_PIXELS = 16_000_000
 
 DATA_EVIDENCE_RE = re.compile(r'data-evidence="([^"]+)"')
 UCS_RE = re.compile(r"^U\+([0-9A-Fa-f]{4,6})$")
@@ -222,10 +222,9 @@ def detect_red_boxes(image: Image.Image) -> list[tuple[int, int, int, int]]:
     if orig_w < 16 or orig_h < 16:
         return []
 
-    scale = 1.0
     work_img = image.convert("RGB")
-    if max(orig_w, orig_h) > MAX_DETECT_EDGE:
-        scale = MAX_DETECT_EDGE / float(max(orig_w, orig_h))
+    if orig_w * orig_h > MAX_DETECT_PIXELS:
+        scale = (MAX_DETECT_PIXELS / float(orig_w * orig_h)) ** 0.5
         work_img = work_img.resize(
             (max(16, round(orig_w * scale)), max(16, round(orig_h * scale))),
             Image.Resampling.BILINEAR,
@@ -246,17 +245,17 @@ def detect_red_boxes(image: Image.Image) -> list[tuple[int, int, int, int]]:
     for cand in extra:
         if not any(_boxes_overlap(cand, existing) for existing in merged):
             merged.append(cand)
-    if scale < 1.0:
-        inv = 1.0 / scale
-        merged = [
-            (
-                max(0, round(x * inv)),
-                max(0, round(y * inv)),
-                max(1, min(orig_w - max(0, round(x * inv)), round(w * inv))),
-                max(1, min(orig_h - max(0, round(y * inv)), round(h * inv))),
-            )
-            for x, y, w, h in merged
-        ]
+    if width != orig_w or height != orig_h:
+        inv_x = orig_w / float(width)
+        inv_y = orig_h / float(height)
+        rescaled: list[tuple[int, int, int, int]] = []
+        for x, y, w, h in merged:
+            x0 = max(0, min(orig_w - 1, round(x * inv_x)))
+            y0 = max(0, min(orig_h - 1, round(y * inv_y)))
+            x1 = max(x0 + 1, min(orig_w, round((x + w) * inv_x)))
+            y1 = max(y0 + 1, min(orig_h, round((y + h) * inv_y)))
+            rescaled.append((x0, y0, x1 - x0, y1 - y0))
+        merged = rescaled
     merged.sort(key=lambda b: (b[1], b[0]))
     return merged
 
