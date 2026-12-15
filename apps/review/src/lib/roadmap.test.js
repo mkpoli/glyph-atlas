@@ -428,6 +428,7 @@ describe('roadmap stats', () => {
       '字學集要',
       '書文音義便考私編',
       '難字直音',
+      '韻略易通',
       '併音連聲韻學集成',
       '古俗字略',
       '合併字學篇韻便覽',
@@ -1676,14 +1677,25 @@ describe('roadmap stats', () => {
     const jikyo = dicts.find(w => w.title === '字鏡（世尊寺本）')
     expect(jikyo.editions[0].href).toBe('https://dl.ndl.go.jp/pid/8799776')
     expect(jikyo.editions[0].aliases).toContain('https://dl.ndl.go.jp/pid/8799777')
-    for (const title of ['爾雅義疏', '方言箋疏', '說文解字義證', '博雅音', '正名要錄', '音訓篇立', '班馬字類', '字通', '韻補', '古今韻會舉要小補', '六書統溯源', '難字直音']) {
+    for (const title of ['爾雅義疏', '方言箋疏', '說文解字義證', '博雅音', '正名要錄', '音訓篇立', '班馬字類', '字通', '韻補', '古今韻會舉要小補', '六書統溯源', '難字直音', '韻略易通']) {
       const w = dicts.find(x => x.title === title)
       expect(w, `missing #2231 ${title}`).toBeTruthy()
       expect(w.credit).toBe('千千结')
     }
+    expect(dicts.find(w => w.title === '韻略易通').editions[0].href).toBe('https://www.loc.gov/item/2014514473/')
+    // 和名類聚抄 4 NDL witnesses from 玄晖allen
+    const wamyo = dicts.find(w => w.title === '和名類聚抄')
+    for (const pid of ['2605380', '2605646', '2606770', '2605230']) {
+      expect(wamyo.editions.some(e => e.href === `https://dl.ndl.go.jp/pid/${pid}`)).toBe(true)
+    }
+    // #2365 Kyoto University full rubbings on 開成石經, 孝經, 五經文字, 九經字樣
     const kaicheng = classics.find(w => w.title === '開成石經')
     expect(kaicheng).toBeTruthy()
-    expect(kaicheng.editions[0].holder).toBe('國立故宮博物院')
-    expect(kaicheng.editions[0].href).toContain('NPM-')
+    expect(kaicheng.editions[0].holder).toBe('京都大学人文科学研究所')
+    expect(kaicheng.editions[1].holder).toBe('國立故宮博物院')
+    const xiaojing = classics.find(w => w.title === '孝經')
+    expect(xiaojing.editions[0].href).toContain('tou1549a.html')
+    expect(dicts.find(w => w.title === '五經文字').editions.some(e => e.href?.includes('tou1544a.html'))).toBe(true)
+    expect(dicts.find(w => w.title === '九經字樣').editions.some(e => e.href?.includes('tou1544a.html'))).toBe(true)
   })
 })
