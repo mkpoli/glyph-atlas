@@ -201,16 +201,16 @@
   function leaveOpen(block) { preselectedFor = crop?.id ?? null; onchoose(open?.structure === block.id ? null : { structure: block.id, label: block.label, target: targets.get(block.id) }) }
   function chooseUnknownStructure() { preselectedFor = crop?.id ?? null; onchoose(open?.state === UNRESOLVED ? null : { structure: null, state: UNRESOLVED, label: null, target: { state: UNRESOLVED } }) }
   // The bar's 構形 a save can name, by id (kana 字母 groups are captions only, not editable 構形).
-  const targets = $derived(new Map(subject ? [] : barGroups.flatMap(group => group.blocks.filter(block => block.label && !block.id.startsWith('jibo:')).map(block => [block.id, structureTarget(group, block, structureOf, written)])).filter(([, target]) => target)))
+  const targets = $derived(new Map(barGroups.flatMap(group => group.blocks.filter(block => block.label && !block.id.startsWith('jibo:')).map(block => [block.id, structureTarget(group, block, structureOf, written)])).filter(([, target]) => target)))
   const blocks = $derived(barGroups.flatMap(group => group.blocks).filter(block => targets.has(block.id)))
   // Every 構形 of the grapheme offers a ？ chip for "this structure, exact form not recorded yet".
-  const shapes = $derived(new Map(blocks.map(block => [block.id, { title: t('form.structureOnly.title', { structure: block.label }), chosen: open?.structure === block.id, current: !chosen && built.some(value => value.structure === block.id) }])))
+  const shapes = $derived(new Map(blocks.map(block => [block.id, { title: t('form.structureOnly.title', { structure: block.label }), chosen: open?.structure === block.id, current: !subject && !chosen && built.some(value => value.structure === block.id) }])))
   // Structure-level unknown ("grapheme known, structure and form unknown"): sits beside the 構形 blocks.
-  const unknownStructure = $derived(!subject && (ready || failed) ? {
+  const unknownStructure = $derived((ready || failed) ? {
     label: captioned ? t('form.structureUnknown.short') : '',
     title: t('form.structureUnknown.title'),
     chosen: open?.state === UNRESOLVED,
-    current: !chosen && built.some(value => value.state === UNRESOLVED),
+    current: !subject && !chosen && built.some(value => value.state === UNRESOLVED),
   } : null)
   // What the 構形 dialog lays out, and the bar reads again after it closes on a change.
   const arranged = $derived(bar)

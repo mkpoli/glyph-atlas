@@ -233,7 +233,7 @@
    *  that names none is claimed alone, or as the form of the character already chosen. */
   function chooseForm(value, of = null) {
     if (!unassigned && issue !== 'character' && !readAs(data)) { form = value; base = of; return }
-    const other = of != null && of !== charOf(data) ? of : null, apart = form != null && !byForm
+    const other = of != null && of !== charOf(data) ? of : null, apart = form != null && (!byForm || typeof form === 'object')
     submission = null; form = null; base = null
     // A form dropped leaves the character it was chosen for.
     if (naming && (value == null ? apart : of == null && !(unassigned && byForm))) {
