@@ -17,6 +17,7 @@ import re
 import sqlite3
 import subprocess
 import sys
+import time
 from typing import Any
 
 SUPPORTED_LANGS = ("en", "zh-Hant", "zh-Hans", "ja", "ko", "vi")
@@ -732,7 +733,16 @@ def fetch_merged_prs_graphql(repo: str) -> list[dict[str, Any]]:
         ]
         if cursor:
             cmd.extend(["-f", f"cursor={cursor}"])
-        proc = subprocess.run(cmd, check=True, capture_output=True, text=True)
+        proc = None
+        for attempt in range(4):
+            proc = subprocess.run(cmd, capture_output=True, text=True)
+            if proc.returncode == 0:
+                break
+            if attempt < 3:
+                time.sleep(2 ** attempt)
+        assert proc is not None
+        if proc.returncode != 0:
+            raise subprocess.CalledProcessError(proc.returncode, cmd, proc.stdout, proc.stderr)
         payload = json.loads(proc.stdout)
         conn = payload["data"]["repository"]["pullRequests"]
         for node in conn["nodes"]:
