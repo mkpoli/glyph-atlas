@@ -1741,5 +1741,10 @@ describe('roadmap stats', () => {
     const zizhi = histories.find(w => w.title === '資治通鑑殘稿')
     expect(zizhi).toBeTruthy()
     expect(zizhi.editions[0]).toMatchObject({ edition: '北宋司馬光手稿本', holder: '中國國家圖書館', credit: 'Syzygy', status: 'planned' })
+    const zhengming = dicts.find(w => w.title === '正名要錄')
+    expect(zhengming.editions[0]).toMatchObject({ holder: 'British Library', iiif: 'https://data.idp.bl.uk/iiif/3/manifest/835AF4522AE74C76B4D302750FB55298', pageCount: 72 })
+    const misc = STAGES.find(s => s.key === 'miscellanies').works
+    const neigedaku = misc.find(w => w.title === '內閣大庫奏檔')
+    expect(neigedaku.editions[0]).toMatchObject({ edition: '清寫本（第1冊）', holder: '中國國家圖書館', pageCount: 4 })
   })
 })
