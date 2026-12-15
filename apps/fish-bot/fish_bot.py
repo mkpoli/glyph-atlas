@@ -6528,15 +6528,79 @@ FOLLOWUP_ISSUE_RE = re.compile(
     r"https?://|#\d+\b|提[议議]者|署名|第一[册冊]|[后後][面边邊][几幾][册冊]|[补補]充|[链連][接結]|改成|[补補]上",
     re.IGNORECASE,
 )
-_CJK_FOLD = str.maketrans("库韵广类龙龛鉴汇补书馆图说释经传记录音韵字", "庫韻廣類龍龕鑑彙補書館圖說釋經傳記錄音韻字")
+_CJK_FOLD = str.maketrans({
+    "库": "庫", "韵": "韻", "广": "廣", "类": "類", "龙": "龍", "龛": "龕", "鉴": "鑑",
+    "汇": "彙", "补": "補", "书": "書", "馆": "館", "图": "圖", "说": "說", "释": "釋",
+    "经": "經", "传": "傳", "记": "記", "录": "錄", "国": "國", "监": "監", "阁": "閣",
+    "汉": "漢", "晋": "晉", "齐": "齊", "陈": "陳", "华": "華", "诗": "詩", "礼": "禮",
+    "论": "論", "语": "語", "尔": "爾", "谱": "譜", "学": "學", "东": "東", "内": "內",
+    "台": "臺", "韩": "韓", "艺": "藝", "术": "術", "续": "續", "旧": "舊", "证": "證",
+    "词": "詞", "辞": "辭", "声": "聲", "镜": "鏡", "总": "總", "览": "覽", "丛": "叢",
+    "杂": "雜", "编": "編", "辑": "輯", "写": "寫", "钞": "鈔", "万": "萬", "历": "歷",
+    "庆": "慶", "绪": "緒", "统": "統", "选": "選", "纪": "紀", "义": "義", "诂": "詁",
+    "纲": "綱", "铭": "銘", "会": "會", "宝": "寶", "圣": "聖", "师": "師", "岁": "歲",
+    "张": "張", "开": "開", "时": "時", "条": "條", "样": "樣", "标": "標", "检": "檢",
+    "楼": "樓", "点": "點", "无": "無", "献": "獻", "画": "畫", "异": "異", "称": "稱",
+    "种": "種", "笔": "筆", "简": "簡", "纸": "紙", "结": "結", "绘": "繪", "维": "維",
+    "罗": "羅", "联": "聯", "节": "節", "范": "範", "庄": "莊", "处": "處", "号": "號",
+    "见": "見", "观": "觀", "规": "規", "视": "視", "计": "計", "订": "訂", "训": "訓",
+    "议": "議", "讲": "講", "评": "評", "识": "識", "译": "譯", "详": "詳", "误": "誤",
+    "诸": "諸", "读": "讀", "调": "調", "购": "購", "贯": "貫", "资": "資", "车": "車",
+    "转": "轉", "载": "載", "边": "邊", "达": "達", "运": "運", "还": "還", "进": "進",
+    "远": "遠", "连": "連", "遗": "遺", "郑": "鄭", "钟": "鐘", "钱": "錢", "铁": "鐵",
+    "银": "銀", "铺": "鋪", "错": "錯", "镇": "鎮", "长": "長", "门": "門", "问": "問",
+    "间": "間", "闻": "聞", "阅": "閱", "阳": "陽", "阴": "陰", "陆": "陸", "随": "隨",
+    "隐": "隱", "隶": "隸", "难": "難", "云": "雲", "灵": "靈", "页": "頁", "顺": "順",
+    "须": "須", "顾": "顧", "顿": "頓", "领": "領", "题": "題", "颜": "顏", "风": "風",
+    "马": "馬", "体": "體", "鱼": "魚", "鲁": "魯", "鸟": "鳥", "齿": "齒", "龟": "龜",
+    "経": "經", "図": "圖", "雑": "雜", "芸": "藝", "広": "廣", "続": "續", "総": "總",
+    "訳": "譯", "読": "讀", "観": "觀", "釈": "釋", "録": "錄", "霊": "靈", "伝": "傳",
+    "仮": "假", "仏": "佛", "実": "實", "斎": "齋", "絵": "繪", "県": "縣", "歴": "歷",
+    "蔵": "藏", "弁": "辨", "専": "專", "鉄": "鐵", "対": "對", "発": "發", "変": "變",
+})
 
 
 def _fold_cjk(text: str) -> str:
     return text.casefold().translate(_CJK_FOLD)
 
 
+def _resolve_roadmap_js_url(expr: str) -> str:
+    """Resolve a roadmap.js href/iiif expression (literal string or ndl/naj/commons/archive/harvard/colbase call)."""
+    expr = expr.strip()
+    m = re.match(r"^'([^']*)'$", expr)
+    if m:
+        return m.group(1)
+    m = re.match(r"^ndl\(\s*['\"]?(\d+)['\"]?\s*\)$", expr)
+    if m:
+        return f"https://dl.ndl.go.jp/pid/{m.group(1)}"
+    m = re.match(r"^ndlIiif\(\s*['\"]?(\d+)['\"]?\s*\)$", expr)
+    if m:
+        return f"https://dl.ndl.go.jp/api/iiif/{m.group(1)}/manifest.json"
+    m = re.match(r"^naj\(\s*['\"]?(\d+)['\"]?\s*\)$", expr)
+    if m:
+        return f"https://www.digital.archives.go.jp/file/{m.group(1)}"
+    m = re.match(r"^commons\(\s*'([^']+)'\s*\)$", expr)
+    if m:
+        return "https://commons.wikimedia.org/wiki/File:" + urllib.parse.quote(m.group(1).replace(" ", "_"))
+    m = re.match(r"^archive\(\s*'([^']+)'\s*\)$", expr)
+    if m:
+        return f"https://archive.org/details/{m.group(1)}"
+    m = re.match(r"^harvard\(\s*'([^']+)'\s*\)$", expr)
+    if m:
+        return f"https://nrs.lib.harvard.edu/URN-3:FHCL:{m.group(1)}"
+    m = re.match(r"^colbase\(\s*'([^']+)'\s*\)$", expr)
+    if m:
+        return f"https://colbase.nich.go.jp/collection_items/{m.group(1)}"
+    return ""
+
+
 def _parse_roadmap_js(text: str) -> list[dict[str, str]]:
-    """Extract curated {title, edition, source, status} entries from apps/review/src/lib/roadmap.js."""
+    """Extract curated {title, edition, holder, href, iiif, source, credit, brief, status} entries
+    from apps/review/src/lib/roadmap.js."""
+    consts: dict[str, str] = {}
+    for cm in re.finditer(r"^\s*const\s+([A-Z][A-Z0-9_]*)\s*=\s*'([^']*)'", text, re.MULTILINE):
+        consts[cm.group(1)] = cm.group(2)
+
     entries: list[dict[str, str]] = []
     cur_title = ""
     for line in text.splitlines():
@@ -6548,6 +6612,8 @@ def _parse_roadmap_js(text: str) -> list[dict[str, str]]:
                 entries.append({
                     "title": cur_title,
                     "edition": "(版本待定)",
+                    "holder": "",
+                    "href": "",
                     "source": "",
                     "status": "proposed",
                     **({"credit": cm.group(1)} if cm else {}),
@@ -6556,12 +6622,31 @@ def _parse_roadmap_js(text: str) -> list[dict[str, str]]:
         if em:
             sm = re.search(r"status:\s*'([^']+)'", line)
             srcm = re.search(r"source:\s*'([^']+)'", line)
-            entries.append({
+            hm = re.search(r"holder:\s*(?:'([^']*)'|([A-Z][A-Z0-9_]*))", line)
+            holder = ""
+            if hm:
+                holder = hm.group(1) if hm.group(1) is not None else consts.get(hm.group(2) or "", hm.group(2) or "")
+            href_m = re.search(r"\bhref:\s*('[^']*'|[a-zA-Z]+\([^)]*\))", line)
+            href = _resolve_roadmap_js_url(href_m.group(1)) if href_m else ""
+            iiif_m = re.search(r"\biiif:\s*('[^']*'|[a-zA-Z]+\([^)]*\))", line)
+            iiif = _resolve_roadmap_js_url(iiif_m.group(1)) if iiif_m else ""
+            credit_m = re.search(r"\bcredit:\s*'([^']+)'", line)
+            brief_m = re.search(r"\bbrief:\s*'([^']+)'", line)
+            entry: dict[str, str] = {
                 "title": cur_title,
                 "edition": em.group(1),
-                "source": srcm.group(1) if srcm else "",
+                "holder": holder,
+                "href": href,
+                "source": srcm.group(1) if srcm else href,
                 "status": sm.group(1) if sm else "planned",
-            })
+            }
+            if iiif:
+                entry["iiif"] = iiif
+            if credit_m:
+                entry["credit"] = credit_m.group(1)
+            if brief_m:
+                entry["brief"] = brief_m.group(1)
+            entries.append(entry)
     return entries
 MICROLINK_URL = "https://api.microlink.io/"
 SCREENSHOT_HOSTS = ("glyphatlas.org", "mkpo.li", "github.com")
@@ -10836,17 +10921,31 @@ class Lookup:
                     },
                 }
                 if query:
-                    qfold = _fold_cjk(query)
+                    qtokens = [t for t in _fold_cjk(query).split() if t]
+
+                    def _matches_roadmap_fields(*fields: str) -> bool:
+                        hay = _fold_cjk(" ".join(urllib.parse.unquote(f) for f in fields if f))
+                        return bool(qtokens) and all(tok in hay for tok in qtokens)
+
                     c_hits = [
                         e for e in curated
-                        if qfold in _fold_cjk(e["title"]) or qfold in _fold_cjk(e["edition"]) or qfold in _fold_cjk(e["source"])
+                        if _matches_roadmap_fields(
+                            e.get("title", ""), e.get("edition", ""), e.get("holder", ""),
+                            e.get("href", ""), e.get("iiif", ""), e.get("source", ""),
+                            e.get("brief", ""), e.get("credit", ""),
+                        )
                     ]
                     p_hits = [
                         {"id": p.get("id"), "title": p.get("title"), "edition": p.get("edition"),
                          "holder": p.get("holder"), "source_url": p.get("source_url"), "status": p.get("status"),
                          "credit": (p.get("credit") or {}).get("name") if isinstance(p.get("credit"), dict) else None}
                         for p in proposals
-                        if qfold in _fold_cjk(str(p.get("title") or "")) or qfold in _fold_cjk(str(p.get("edition") or ""))
+                        if _matches_roadmap_fields(
+                            str(p.get("title") or ""), str(p.get("edition") or ""),
+                            str(p.get("holder") or ""), str(p.get("source_url") or ""),
+                            str(p.get("note") or ""),
+                            str((p.get("credit") or {}).get("name") or "") if isinstance(p.get("credit"), dict) else "",
+                        )
                     ]
                     out_rm["query"] = query
                     out_rm["matched_count"] = len(c_hits) + len(p_hits)
