@@ -3,6 +3,7 @@ import {
   actionLabel,
   claimDetail,
   decodeGraphemeKey,
+  describeCropChange,
   formDecisionLabel,
   formIssueLabel,
   formatClaimValue,
@@ -82,5 +83,24 @@ describe('historyClaims', () => {
     expect(formIssueLabel('mixed', hasIssue, t)).toBe('forms.mixed')
     expect(formIssueLabel('character', hasIssue, t)).toBe('issue.character.title')
     expect(formIssueLabel('unknown', hasIssue, t)).toBeNull()
+  })
+
+  it('localizes CropChanges review rows (state, style, issue) and claims', () => {
+    const hasIssue = id => ['character', 'merged', 'crop'].includes(id)
+    expect(describeCropChange({ type: 'review', state: 'checked', label: '町', style: 'regular', issue: null }, hasIssue, t))
+      .toBe('state.checked · 町 · style.kind.regular')
+    expect(describeCropChange({ type: 'review', state: 'flagged', label: null, style: null, issue: 'character' }, hasIssue, t))
+      .toBe('state.flagged · issue.character.title')
+    expect(describeCropChange({ type: 'review', state: 'pending', label: null, style: 'cursive', issue: 'crop' }, hasIssue, t))
+      .toBe('state.unchecked · style.kind.cursive · issue.crop.title')
+    expect(describeCropChange({ type: 'review', state: 'flagged', label: null, style: null, issue: 'reading' }, hasIssue, t))
+      .toBe('state.flagged · issue.character.title')
+    expect(describeCropChange({ type: 'review', state: 'flagged', label: null, style: null, issue: 'unclear' }, hasIssue, t))
+      .toBe('state.flagged · history.claim.state.unreadable')
+    expect(describeCropChange({ type: 'review', state: 'flagged', label: null, style: null, issue: 'other' }, hasIssue, t))
+      .toBe('state.flagged · issue.selected')
+    expect(describeCropChange({ type: 'claim', kind: 'bears_ruby' }, hasIssue, t)).toBe('history.claim.bears_ruby')
+    expect(describeCropChange({ type: 'action', kind: 'accept' }, hasIssue, t)).toBe('crop.changes.action.accept')
+    expect(describeCropChange({ type: 'undo' }, hasIssue, t)).toBe('crop.changes.undo')
   })
 })
