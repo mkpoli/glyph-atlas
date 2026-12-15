@@ -264,6 +264,8 @@ export const STAGES = [
       { edition: '明萬曆刊本', holder: NAJ, href: naj(1071829), iiif: 'https://www.digital.archives.go.jp/api/iiif/4421246/manifest.json', volumes: '4冊', pageCount: 416, credit: '千千结', brief: '四卷四冊，紅葉山文庫舊藏，請求番号経045-0001。', sources: ['#2231 (千千结)', '#2391 (千千结, 2026-12-15)'], status: 'planned' }] },
     { title: '字學集要', by: '陶承學、毛曾', volumes: '4卷', credit: '千千结', sources: ['#2231 (千千结)'], editions: [
       { edition: '明萬曆刊本', holder: NAJ, href: naj(1070354), iiif: 'https://www.digital.archives.go.jp/api/iiif/4421528/manifest.json', volumes: '4冊', pageCount: 383, credit: '千千结', brief: '四卷四冊，陶承學選、周恪校訂，紅葉山文庫舊藏，請求番号経050-0003。', sources: ['#2231 (千千结)', '#2391 (千千结, 2026-12-15)'], status: 'planned' }] },
+    { title: '字學正本', by: '李京', volumes: '5卷', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [
+      { edition: 'CADAL掃描分冊本（五冊）', holder: PKU, href: commons('CADAL02046438 字學正本（一）.djvu'), volumes: '5冊', credit: '千千结', sources: ['千千结 (2026-12-15)'], status: 'planned' }] },
     { title: '書文音義便考私編', by: '李登', credit: '千千结', sources: ['#2231 (千千结)'], editions: [] },
     { title: '難字直音', by: '李登', credit: '千千结', sources: ['#2231 (千千结)'], editions: [] },
     { title: '韻略易通', by: '蘭茂', volumes: '2卷', credit: '千千结', sources: ['#2231 (千千结)'], editions: [
