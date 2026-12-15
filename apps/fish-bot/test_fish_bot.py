@@ -9914,3 +9914,66 @@ def test_welcome_prompt_supports_all_five_community_languages():
     for lang in ("Traditional Chinese", "Korean", "Japanese", "Vietnamese", "English"):
         assert lang in prompt
     assert '"multilingual"' in prompt
+
+
+def test_submit_writing_fail_files_structured_issue_and_falls_back_on_403(tmp_path):
+    created: list[tuple[str | None, str, str]] = []
+
+    class FakeGH:
+        repo = "mkpoli/glyph-atlas"
+        fail_403 = False
+
+        def create_issue(self, title, body, labels, *, repo=None):
+            if self.fail_403 and repo == "mkpoli/writing-fails":
+                raise fish_bot.GitHubError("GitHub answered 403")
+            created.append((repo, title, body))
+            n = 100 + len(created)
+            target = repo or self.repo
+            return fish_bot.IssueRef(number=n, title=title, labels=tuple(labels), url=f"https://github.com/{target}/issues/{n}")
+
+    store = fish_bot.Store(tmp_path / "wf.db")
+    gh = FakeGH()
+    lookup = fish_bot.Lookup(FakeWeb(), gh, store, owner="mkpoli")
+    lookup.allow_roadmap_submit = True
+    lookup.here = ROOM
+    assert any(s["name"] == "submit_writing_fail" for s in lookup.specs())
+
+    # 1. Direct submission to mkpoli/writing-fails with public URL
+    res = lookup.run("submit_writing_fail", {
+        "title": "Example: Flipped exit sign",
+        "source": "https://example.org/sign.jpg",
+        "language": "Japanese",
+        "kind": "flipped",
+        "readings": "Intended: 出口; Accidental: 口出",
+        "credit": "千千结",
+    })
+    assert res["ok"] is True
+    assert res["repo"] == "mkpoli/writing-fails"
+    assert res["fallback_repo"] is False
+    assert created[-1][0] == "mkpoli/writing-fails"
+    assert created[-1][1] == "Example: Flipped exit sign"
+    assert "### Kind of fail\n\nFlipped" in created[-1][2]
+    assert "### Source link\n\nhttps://example.org/sign.jpg" in created[-1][2]
+    assert lookup.bookget_issues_created == [101]
+
+    # 2. Fallback to primary repo when PAT lacks 403 write access on mkpoli/writing-fails
+    gh.fail_403 = True
+    fb = lookup.run("submit_writing_fail", {
+        "title": "Bad line break",
+        "source": "https://example.org/break.jpg",
+        "language": "Chinese",
+        "kind": "Layout",
+        "readings": "Intended: 安全出口; Accidental: 安出全口",
+    })
+    assert fb["ok"] is True
+    assert fb["repo"] == "mkpoli/glyph-atlas"
+    assert fb["fallback_repo"] is True
+    assert created[-1][1] == "[writing-fails] Example: Bad line break"
+
+    # 3. Validation: invalid kind and unposted mxc:// image rejected
+    assert "error" in lookup.run("submit_writing_fail", {
+        "title": "Bad", "source": "https://example.org/x", "language": "English", "kind": "NotAKind", "readings": "x",
+    })
+    assert "error" in lookup.run("submit_writing_fail", {
+        "title": "Bad", "source": "mxc://glyphatlas.org/notposted", "language": "English", "kind": "Typo", "readings": "x",
+    })
