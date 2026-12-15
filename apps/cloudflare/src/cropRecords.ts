@@ -5,7 +5,7 @@
 import { bundle, publicId, pageOf, slotOf, type Entry } from './atlas3';
 import { readRecords, recordKey } from './records';
 import { formed, type UnitForm } from './forms';
-import { categoryOf, isGugyeol, isSeal } from './category';
+import { categoryOf, isGugyeol, isHan, isSeal } from './category';
 import { graphemeKey, keyText } from './ledger';
 import { drawnForm } from './representation';
 
@@ -107,7 +107,7 @@ export function formRow(row: FormColumns): UnitForm | null {
 }
 
 const scriptOf = (written: string): string => drawnForm(written) ? drawnForm(written)!.script : /\p{Script=Katakana}/u.test(written) ? 'katakana' : /\p{Script=Hiragana}/u.test(written) ? 'hiragana'
-  : /\p{Script=Han}/u.test(written) ? 'han' : /\p{Script=Hangul}/u.test(written) ? 'hangul' : /\p{Script=Tangut}/u.test(written) ? 'tangut'
+  : isHan(written) ? 'han' : /\p{Script=Hangul}/u.test(written) ? 'hangul' : /\p{Script=Tangut}/u.test(written) ? 'tangut'
   : isSeal(written) ? 'seal' : isGugyeol(written) ? 'gugyeol' : 'symbol';
 
 /** A human reading takes precedence over an older forms-tool decision. */

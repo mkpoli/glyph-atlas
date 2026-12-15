@@ -11,12 +11,14 @@ import { compatibility, structureKey, written } from '../representation';
 import { claimedStructures, foldsOf, standingOf } from './claims';
 import { catalogueVersion } from '../atlas3Stamps';
 import { Problem } from '../busy';
-import { idsCharacter, isSeal } from '../category';
+import { idsCharacter, isExtJ, isSeal } from '../category';
 import { componentTerm } from '../components';
 import { hira } from '../index';
 import { integer, literal } from '../input';
 import { modernSpellings } from '../kanaSpelling';
-import { describedCard } from './character';
+import { rareRecord, recordId } from '../rare';
+import { candidateNamed, candidateTerm, describable, irgOf, workingSet } from '../irgWorkingSet';
+import { describedCard, extJCard } from './character';
 
 type Json = any;
 const cp = (value: string) => [...value].map(c => 'U+' + c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')).join(' ');
@@ -146,15 +148,37 @@ export function unlistedForms(found: Json[], cards: Map<string, Json>) {
 // ideograph only while crops are filed under it.
 const unified = (term: string) => [...term].map(c => compatibility(c) ? c.normalize('NFC') : c).join('');
 export async function suggest(env: Env, q: URLSearchParams, ctx?: ExecutionContext) {
-  const asked = (q.get('q') || '').slice(0, 128).trim(), term = unified(asked);
-  if (!term) return { items: [], total: 0, status: 'idle' };
+  const asked = (q.get('q') || '').slice(0, 128).trim(), typed = unified(asked);
+  if (!typed) return { items: [], total: 0, status: 'idle' };
   const limit = integer(q, 'limit', 8, 48);
+  // A Rare Character Compendium code (R+1929) is the character its record describes.
+  const record = recordId(asked);
+  const described = record === null ? null : await rareRecord(record);
+  if (described) {
+    const item = { ...describedCard(described.ids).data, ...irgOf(await workingSet(), described.ids), rare: { code: described.code }, rank: 0 };
+    return { query: asked, items: [item], total: 1, more: 0, status: 'ok', corpus: { ready: true } };
+  }
+  // An IRG Working Set 2024 serial (WS2024-00003) or source reference (GZ-3932501) is the candidate it
+  // names, and a candidate unified into an encoded character is that character.
+  const candidates = candidateTerm(asked) ? await workingSet() : null;
+  const candidate = candidates ? candidateNamed(candidates, asked) : null;
+  const term = candidate?.unified_to?.startsWith('U+') ? textOf(candidate.unified_to) : typed;
+  if (candidate && candidate.status !== 'unified' && describable(candidate)) {
+    const item = { ...describedCard(candidate.description!).data, ...irgOf(candidates, candidate.description!, candidate), rank: 0 };
+    return { query: asked, items: [item], total: 1, more: 0, status: 'ok', corpus: { ready: true } };
+  }
   const index = await nameIndex(env, ctx) ?? { occurrences: new Map<string, number>(), named: () => [] };
   const found = await aliasHits(env, index, term, limit + 1);
   if (!found.length && /^[a-z0-9 -]+$/i.test(term)) found.push(...index.named(term, limit + 1).map(code => ({ code, rank: 5 })));
   // A description sequence no name gives is the character it describes, which has no card.
-  if (!found.length && idsCharacter(literal(term))) {
-    const item = { ...describedCard(literal(term)).data, rank: 0 };
+  const single = literal(term);
+  if (!found.length && idsCharacter(single)) {
+    const item = { ...describedCard(single).data, ...irgOf(await workingSet(), single), rank: 0 };
+    return { query: asked, items: [item], total: 1, more: 0, status: 'ok', corpus: { ready: true } };
+  }
+  // A CJK Extension J ideograph (Unicode 17.0) not yet in the reference table has its own card.
+  if (!found.length && [...single].length === 1 && isExtJ(single)) {
+    const item = { ...extJCard(single).data, rank: 0 };
     return { query: asked, items: [item], total: 1, more: 0, status: 'ok', corpus: { ready: true } };
   }
   // A term no name gives that is two or more ideographs asks for the characters built from them.
@@ -162,7 +186,14 @@ export async function suggest(env: Env, q: URLSearchParams, ctx?: ExecutionConte
   if (wanted) {
     const { codes, more } = await componentMatches(env, wanted, limit, ctx);
     const held = codes.filter(code => index.occurrences.has(code)), cards = await cardsOf(env, held, new Map(), ctx);
-    const items = held.filter(code => cards.has(code)).map(code => ({ ...cards.get(code), rank: 7 }));
+    const grouped = new Map<string, Json[]>();
+    for (const code of held) {
+      if (!cards.has(code)) continue;
+      const item = { ...cards.get(code), rank: 7 };
+      const key = familyOf(item);
+      grouped.set(key, [...(grouped.get(key) ?? []), item]);
+    }
+    const items = [...grouped.values()].flat();
     return { query: asked, match_kind: 'components', items, total: items.length, more: more ? 1 : 0, status: 'ok', corpus: { ready: true } };
   }
   const kanji = await readingKanji(env, index, term, found, limit, ctx);

@@ -100,7 +100,7 @@ def ids_rows() -> tuple[tuple[str, str, str | None], ...]:
     NULL). The load gives each row its 構形, so a character with no editable description has a row too."""
     dump = lambda value: json.dumps(value, ensure_ascii=False, separators=(",", ":"))
     return tuple((char, dump(refs.ids_sequences(char)), dump(shapes) if (shapes := refs.regional_shapes(char)) else None)
-                 for char in sorted(han_components._sequences()))
+                 for char in sorted(han_components._all_sequences()))
 
 
 def described_rows(lines: Iterable[str]) -> list[tuple[str, str, None]]:

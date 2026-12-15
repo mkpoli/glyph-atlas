@@ -1,12 +1,17 @@
 import { describe, it, expect } from 'bun:test';
-import { categoryOf, refiled } from './category';
+import { categoryOf, isExtJ, isHan, refiled } from './category';
 
 describe('categoryOf', () => {
   it('files Tangut as its own script and leaves Khitan, which Unicode places between its blocks, out', () => {
     expect(['𗀀', '𘴀', '\u{16FE0}', '\u{18B00}'].map(categoryOf)).toEqual(['tangut', 'tangut', 'tangut', 'other']);
   });
   it('files small seal as its own script, apart from the Han characters', () => {
-    expect(['\u{3D000}', '\u{3FC3F}', '\u{3FC40}', '\u{3347F}', '說'].map(categoryOf)).toEqual(['seal', 'seal', 'other', 'other', 'kanji']);
+    expect(['\u{3D000}', '\u{3FC3F}', '\u{3FC40}', '\u{33480}', '說'].map(categoryOf)).toEqual(['seal', 'seal', 'other', 'other', 'kanji']);
+  });
+  it('files CJK Unified Ideographs Extension J (U+323B0–U+3347F) as kanji', () => {
+    expect(['\u{323B0}', '𲴳', '\u{3347F}', '\u{33480}'].map(categoryOf)).toEqual(['kanji', 'kanji', 'kanji', 'other']);
+    expect(['\u{323AF}', '\u{323B0}', '𲴳', '\u{3347F}', '\u{33480}'].map(isExtJ)).toEqual([false, true, true, true, false]);
+    expect(['\u{323AF}', '\u{323B0}', '𲴳', '\u{3347F}', '\u{33480}'].map(isHan)).toEqual([true, true, true, true, false]);
   });
 });
 

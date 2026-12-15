@@ -8,7 +8,7 @@ import { gzipSync } from 'node:zlib';
 import { filedClaimsKept } from '../atlas3Gallery';
 import { catalogueVersion } from '../atlas3Stamps';
 import { d1 } from '../forms.test';
-import { keyHeads } from '../ledger';
+import { keyHeads, keyHeadsQuery } from '../ledger';
 import worker from '../index';
 import { graphemeMembers } from './browse';
 import { runGraphemesQuery } from './runs';
@@ -104,5 +104,52 @@ describe('a grapheme\'s old key, once a load files it under another', () => {
     heads();
     expect((await graphemeMembers(env, OLD)).texts).toEqual(['国']);
     expect((await graphemeMembers(env, NEW)).texts).toEqual(['國', '国']);
+  });
+
+  it('caches keyHeads per headsKey scope in isolate memory and bypasses on fresh or lag 0', async () => {
+    const queried: string[][] = [];
+    const basePrepare = env.ATLAS.prepare.bind(env.ATLAS);
+    const countedAtlas = {
+      ...env.ATLAS,
+      prepare: (sql: string) => {
+        const stmt = basePrepare(sql);
+        if (sql !== keyHeadsQuery()) return stmt;
+        return {
+          ...stmt,
+          bind: (...args: unknown[]) => {
+            queried.push(JSON.parse(String(args[0])));
+            return stmt.bind(...args);
+          },
+        };
+      },
+    } as unknown as D1Database;
+    const cachedEnv = { ...env, ATLAS: countedAtlas, CATALOGUE_LAG: '60' } as Env;
+    const freshEnv = { ...env, ATLAS: countedAtlas, CATALOGUE_LAG: '0' } as Env;
+    const OTHER = 'U+5BB6'; // 家
+    const t0 = 1_700_000_000_000;
+
+    expect(await keyHeads(cachedEnv, [OLD], { scope: '0:0:0', now: t0 })).toEqual(new Map([[OLD, OLD]]));
+    expect(queried).toEqual([['国']]);
+
+    // Repeat read for OLD hits isolate memory; asking for [OLD, OTHER] only queries OTHER.
+    expect(await keyHeads(cachedEnv, [OLD, OTHER], { scope: '0:0:0', now: t0 + 10_000 })).toEqual(new Map([[OLD, OLD], [OTHER, OTHER]]));
+    expect(queried).toEqual([['国'], ['家']]);
+
+    // `{ fresh: true }` bypasses the isolate cache even at CATALOGUE_LAG > 0.
+    heads();
+    expect(await keyHeads(cachedEnv, [OLD], { fresh: true, scope: '0:0:0', now: t0 + 20_000 })).toEqual(new Map([[OLD, NEW]]));
+    expect(queried).toEqual([['国'], ['家'], ['国']]);
+
+    // After CATALOGUE_LAG expires, even the same scope re-reads fresh heads (covers async drawnHeads updates).
+    expect(await keyHeads(cachedEnv, [OLD], { scope: '0:0:0', now: t0 + 61_000 })).toEqual(new Map([[OLD, NEW]]));
+    expect(queried).toEqual([['国'], ['家'], ['国'], ['国']]);
+
+    // Advancing the scope also invalidates the isolate cache immediately.
+    expect(await keyHeads(cachedEnv, [OLD], { scope: '0:1:0', now: t0 + 62_000 })).toEqual(new Map([[OLD, NEW]]));
+    expect(queried).toEqual([['国'], ['家'], ['国'], ['国'], ['国']]);
+
+    // CATALOGUE_LAG=0 bypasses the isolate cache.
+    expect(await keyHeads(freshEnv, [OLD], { scope: '0:1:0', now: t0 + 62_000 })).toEqual(new Map([[OLD, NEW]]));
+    expect(queried).toHaveLength(6);
   });
 });

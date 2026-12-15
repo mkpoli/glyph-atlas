@@ -3,7 +3,7 @@ import { cropSlotsQuery } from '../cropPanels';
 import { afterEach, beforeEach, describe, expect, it, setSystemTime } from 'bun:test';
 import { bundle, bundleKey, cropId, cropOf, publicId } from '../atlas3';
 import { allBooksMetaQuery, bookMeta, bookMetaQuery, charsQuery, deltasVersion, tallyDeltas, tallyDeltasQuery } from '../atlas3Answers';
-import { corpusFormsQuery, datingQuery, marksQuery, reviewedQuery } from '../atlas3Listing';
+import { allDatingQuery, corpusFormsQuery, datingOf, datingQuery, marksQuery, reviewedQuery } from '../atlas3Listing';
 import { REVIEWED_IN_INSPECTOR, STYLE_GROUP_EXPR, bookDatesQuery, booksQuery, cursorOf, cursorText, dateStats, doubtedQuery, flaggedQuery, byCodePoint, gallery, graphemeCounts, groupStats, page, type Stage,
   catalogue, familyQuery, graphemeQuery, health, keptFor, membersQuery, othersSkipsQuery, ownSkipsQuery, publishedAt, ranges, sideQuery, siteValue, type Filter, bookGlyphsQuery, bookGlyphsStylesQuery, BOOK_ROWS } from './browse';
 import { Timing } from '../timing';
@@ -160,6 +160,69 @@ describe('site values', () => {
     const afterOverlap = await bookMeta(overlapEnv, [1], `${pub}-overlap-2`);
     expect(afterOverlap.get(1)?.title).toBe('Newest');
     expect(fullReads).toBe(4);
+  });
+
+  it('edge-caches and isolate-caches full datingOf per publication and bypasses cache at CATALOGUE_LAG=0', async () => {
+    const { env, db, pub } = await setup();
+    let fullReads = 0;
+    const partialReads: string[][] = [];
+    const basePrepare = env.ATLAS.prepare.bind(env.ATLAS);
+    const wrapAtlas = () => ({
+      ...env.ATLAS,
+      prepare: (sql: string) => {
+        const stmt = basePrepare(sql);
+        if (sql === allDatingQuery()) {
+          fullReads++;
+          return stmt;
+        }
+        if (sql !== datingQuery()) return stmt;
+        return {
+          ...stmt,
+          bind: (...args: unknown[]) => {
+            partialReads.push(JSON.parse(String(args[0])));
+            return stmt.bind(...args);
+          },
+        };
+      },
+    }) as unknown as D1Database;
+    const cachedEnv = { ...env, ATLAS: wrapAtlas(), CATALOGUE_LAG: '60' } as Env;
+    const coldIsolateEnv = { ...env, ATLAS: wrapAtlas(), CATALOGUE_LAG: '60' } as Env;
+    const freshEnv = { ...env, ATLAS: wrapAtlas(), CATALOGUE_LAG: '0' } as Env;
+
+    const first = await datingOf(cachedEnv, ['hk:a'], pub);
+    expect(first.get('hk:a')?.witness?.start).toBeDefined();
+    expect(fullReads).toBe(1);
+    expect(partialReads).toEqual([]);
+
+    // Repeat call in the same isolate makes 0 D1 reads even if the edge entry is cleared.
+    const savedEdge = new Map(edge);
+    edge.clear();
+    const second = await datingOf(cachedEnv, ['hk:a', 'hk:b'], pub);
+    expect(second.get('hk:a')).toEqual(first.get('hk:a'));
+    expect(fullReads).toBe(1);
+    for (const [k, v] of savedEdge) edge.set(k, v);
+
+    // Cold isolate hits the edge cache with 0 D1 reads.
+    const fromEdge = await datingOf(coldIsolateEnv, ['hk:a'], pub);
+    expect(fromEdge.get('hk:a')).toEqual(first.get('hk:a'));
+    expect(fullReads).toBe(1);
+
+    // Malformed edge payload falls back to D1 instead of throwing.
+    edge.set(`https://glyphatlas.org/_book_dates/${encodeURIComponent(`${pub}-bad`)}`, Response.json([['hk:a', {}], null]));
+    const recovered = await datingOf(coldIsolateEnv, ['hk:a'], `${pub}-bad`);
+    expect(recovered.get('hk:a')?.witness?.start).toBeDefined();
+    expect(fullReads).toBe(2);
+
+    // New publication invalidates both caches and reads updated dates.
+    db.exec(`UPDATE book_dates SET start=1700 WHERE book=1 AND axis='witness'`);
+    const nextPub = await datingOf(cachedEnv, ['hk:a'], `${pub}-next`);
+    expect(nextPub.get('hk:a')?.witness?.start).toBe(1700);
+    expect(fullReads).toBe(3);
+
+    // CATALOGUE_LAG=0 bypasses both caches and runs the targeted query.
+    await datingOf(freshEnv, ['hk:a'], `${pub}-next`);
+    expect(fullReads).toBe(3);
+    expect(partialReads).toEqual([['hk:a']]);
   });
 
   it('edge-caches bookGlyphsStylesQuery across seeds, style tabs, and unrelated stamps', async () => {

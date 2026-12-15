@@ -131,6 +131,7 @@ UNIT_ID_PREFIXES = {
     "hng:": "hng",
     "hng-kiridashi:": "hng-kiridashi",
     "daijiten:": "daijiten",
+    "nijl-kokusho:": "nijl-kokusho",
     "gl:": "glossary-headwords",
     "krm:": "hdic-krm",
     "eo:": "nogeoldae-eonhae",
@@ -150,6 +151,7 @@ UNIT_ID_PREFIXES = {
     "lk-koten:": "longkan-koten",
     "lk-nlk:": "longkan-nlk",
     "lk-shanghai:": "longkan-shanghai",
+    "lk-npm:": "longkan-npm",
     "yp-yuan:": "yupian-yuan",
     "yp-ming:": "yupian-ming",
     "yp-shoryobu:": "yupian-shoryobu",
@@ -158,6 +160,7 @@ UNIT_ID_PREFIXES = {
     "yp-ncl-silijian:": "yupian-ncl-silijian",
     "yp-ncl-jindetang:": "yupian-ncl-jindetang",
     "yp-ncl-yuansha:": "yupian-ncl-yuansha",
+    "yp-quanbu:": "yupian-quanbu",
     "jy-song:": "jiyun-song",
     "lp-zhsy:": "leipian-zhsy",
     "wyjy-yuan:": "wuyin-jiyun-yuan",
@@ -175,6 +178,7 @@ UNIT_ID_PREFIXES = {
     "lp-guangxu:": "leipian-guangxu",
     "lp-naj:": "leipian-naj",
     "lp-shanghai:": "leipian-shanghai",
+    "lp-npm:": "leipian-npm",
     "hwzy-commons:": "hongwu-zhengyun-commons",
     "wjwz-wul:": "wujing-wenzi-wul",
     "jjzy-wul:": "jiujing-ziyang-wul",
@@ -202,6 +206,7 @@ UNIT_ID_PREFIXES = {
     "ph-zhiyuan:": "pianhai-zhiyuan",
     "ph-taihe:": "pianhai-taihe",
     "ph-chenghua:": "pianhai-chenghua",
+    "ph-npm-jin:": "pianhai-npm-jin",
     "yayu-naj:": "yayu-zilanguan",
     "daio-ku:": "daio-kokushi-goroku",
     "hs-gzl:": "hanshu-guzilei",
@@ -226,6 +231,7 @@ ID_FAMILIES = {
     "hng": "hng",
     "hng-kiridashi": "hng-kiridashi",
     "daijiten": "daijiten",
+    "nijl-kokusho": "nijl-kokusho",
     "glossary-headwords": "glossary-headwords",
     "hdic-krm": "hdic-krm",
     "hdic-ktb": "hdic-ktb",
@@ -243,6 +249,7 @@ ID_FAMILIES = {
     "longkan-koten": "longkan-koten",
     "longkan-nlk": "longkan-nlk",
     "longkan-shanghai": "longkan-shanghai",
+    "longkan-npm": "longkan-npm",
     "yupian-yuan": "yupian-yuan",
     "yupian-ming": "yupian-ming",
     "yupian-shoryobu": "yupian-shoryobu",
@@ -251,6 +258,7 @@ ID_FAMILIES = {
     "yupian-ncl-silijian": "yupian-ncl-silijian",
     "yupian-ncl-jindetang": "yupian-ncl-jindetang",
     "yupian-ncl-yuansha": "yupian-ncl-yuansha",
+    "yupian-quanbu": "yupian-quanbu",
     "jiyun-song": "jiyun-song",
     "leipian-zhsy": "leipian-zhsy",
     "wuyin-jiyun-yuan": "wuyin-jiyun-yuan",
@@ -268,6 +276,7 @@ ID_FAMILIES = {
     "leipian-guangxu": "leipian-guangxu",
     "leipian-naj": "leipian-naj",
     "leipian-shanghai": "leipian-shanghai",
+    "leipian-npm": "leipian-npm",
     "hongwu-zhengyun-commons": "hongwu-zhengyun-commons",
     "wujing-wenzi-wul": "wujing-wenzi-wul",
     "jiujing-ziyang-wul": "jiujing-ziyang-wul",
@@ -295,6 +304,7 @@ ID_FAMILIES = {
     "pianhai-zhiyuan": "pianhai-zhiyuan",
     "pianhai-taihe": "pianhai-taihe",
     "pianhai-chenghua": "pianhai-chenghua",
+    "pianhai-npm-jin": "pianhai-npm-jin",
     "yayu-zilanguan": "yayu-zilanguan",
     "daio-kokushi-goroku": "daio-kokushi-goroku",
     "hanshu-guzilei": "hanshu-guzilei",
@@ -352,6 +362,10 @@ KNOWN: tuple[dict[str, Any], ...] = (
     {
         "name": "daijiten",
         "note": "上田万年等編『大字典』（啓成社、1917年）headword glyphs: 14.9k character crops from HNG daijiten-data.",
+    },
+    {
+        "name": "nijl-kokusho",
+        "note": "NIJL「日本古典籍体現系オープンデータセット」: NDL古典籍OCR v3 line boxes and Kokusho IIIF page URIs.",
     },
     {
         "name": "glossary-headwords",
@@ -425,6 +439,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
                 "(scripts/cut_table_headwords.py).",
     },
     {
+        "name": "longkan-npm",
+        "note": "龍龕手鑑（宋高宗時 1127–1162 浙江刻本，六冊，國立故宮博物院藏 故善001281–001286）headwords aligned against qingque-data's "
+                "龍龕手鏡 table (scripts/cut_stream_headwords.py --reader longkan, keep-all-cuts).",
+    },
+    {
         "name": "leipian-naj",
         "note": "類篇（清康熙四十五年 1706 揚州詩局刻本，二十四冊，国立公文書館内閣文庫藏 NAJDA-278-0093）headwords aligned against "
                 "Kanseki Repository KR1j0029 (scripts/cut_stream_headwords.py).",
@@ -432,6 +451,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
     {
         "name": "leipian-shanghai",
         "note": "類篇（十五卷，上海圖書館藏 GJ2300758）headwords aligned against Kanseki Repository KR1j0029 "
+                "(scripts/cut_stream_headwords.py, keep-all-cuts).",
+    },
+    {
+        "name": "leipian-npm",
+        "note": "類篇（景抄宋刊大字本，七冊，國立故宮博物院藏 故善014139–014145）headwords aligned against Kanseki Repository KR1j0029 "
                 "(scripts/cut_stream_headwords.py, keep-all-cuts).",
     },
     {
@@ -473,6 +497,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "name": "yupian-ncl-yuansha",
         "note": "大廣益會玉篇（明宣德十年 1435 圓沙書院覆元泰定二年刊本，三十卷八冊，國家圖書館（臺北）藏 110.2 00969）headwords aligned against HDIC's "
                 "Songben Yupian table (scripts/cut_stream_headwords.py --reader syp, keep-all-cuts).",
+    },
+    {
+        "name": "yupian-quanbu",
+        "note": "新刊全補切義大字玉篇廣韻（明刊本，三十卷首一卷四冊，書號 よ1128）headwords aligned against the Yuansha-order Yupian TSV "
+                "(scripts/cut_stream_headwords.py --reader yuansha-yupian, keep-all-cuts).",
     },
     {
         "name": "jiyun-song",
@@ -576,7 +605,7 @@ KNOWN: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "kangxi-zidian-nlk2",
-        "note": "康熙字典（清刻上欄附篆本，三十九冊，韓國國立中央圖書館藏 CNTS-00047969701）headwords aligned against Unicode Unihan kKangXi "
+        "note": "康熙字典（文久三年（1863）和刻上欄附篆本，三十九冊，韓國國立中央圖書館藏CNTS-00047969701）headwords aligned against Unicode Unihan kKangXi "
                 "(scripts/cut_stream_headwords.py --reader unihan-kangxi --mode sparse).",
     },
     {
@@ -713,6 +742,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
     {
         "name": "pianhai-chenghua",
         "note": "成化丁亥重刊改併五音類聚四聲篇海（明成化三年1467重刊本，九冊，北京大學圖書館藏 via Internet Archive 02076727.cn–02076735.cn）"
+                "headwords aligned against 《篇海字头索引》 (scripts/cut_stream_headwords.py --reader pianhai, keep-all-cuts).",
+    },
+    {
+        "name": "pianhai-npm-jin",
+        "note": "泰和五音新改併類聚四聲篇（金崇慶間刊元修補本，十冊，國立故宮博物院藏 故善004077–004086）"
                 "headwords aligned against 《篇海字头索引》 (scripts/cut_stream_headwords.py --reader pianhai, keep-all-cuts).",
     },
     {

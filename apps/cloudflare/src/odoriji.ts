@@ -37,7 +37,7 @@ const KANA_VOICED_SET = new Set<string>(KANA_VOICED);
 const HAN_MARK_SET = new Set<string>(HAN_MARKS);
 
 const KANA_RE = /^[\p{Script=Hiragana}\p{Script=Katakana}]$/u;
-const HAN_RE = /^\p{Script=Han}$/u;
+const HAN_RE = /^[\p{Script=Han}\u{323B0}-\u{3347F}]$/u;
 const TANGUT_RE = /^\p{Script=Tangut}$/u;
 const NUSHU_RE = /^\p{Script=Nushu}$/u;
 

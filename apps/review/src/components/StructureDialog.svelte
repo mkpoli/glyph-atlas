@@ -386,8 +386,8 @@
   }
   function closed() { if (wrote) changed(); close() }
   onMount(() => {
+    if (!dialog.open) dialog.showModal()
     absorb(opened)
-    dialog.showModal()
     // `showModal` focuses the close button; the work starts at the form the reader came from.
     if (current) tick().then(() => chipOf(current)?.focus({ preventScroll: true }))
     refresh(listed.map(form => form.char)).catch(failure => { error = failure.message })

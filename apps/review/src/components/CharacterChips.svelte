@@ -3,6 +3,7 @@
   import { chronologyAddress } from '../lib/chronology.js'
   import ZiLink from './ZiLink.svelte'
   import RareLink from './RareLink.svelte'
+  import IrgLink from './IrgLink.svelte'
   import Cite from './Cite.svelte'
   import { characterEntry } from '$worker/citation.ts'
   import { labelParts } from '$worker/graphemeLabel.ts'
@@ -17,6 +18,7 @@
   import { idsCard } from '../lib/idsCard.js'
   import { isFigure } from '../lib/mjFigures.js'
   import { cardStructures, layouts, proposed, standing } from '../lib/structures.js'
+  import { loadLazyComponent } from '../lib/lazyComponent.js'
   import { signedInUser } from '../lib/session.svelte.js'
   import { page } from '$app/state'
   import { t, withText, formatNumber, localize } from '../lib/i18n.svelte.js'
@@ -86,7 +88,7 @@
   // The 構形 of the grapheme's 字体, each with the characters and described forms that share it (峰 and
   // 峯 are two, 說 and 説 one, and ⿰月兊 sits with 脫), its small seal characters last in theirs and
   // marked as proposed (𾲟 with 臭). A name with no structure, and a site that knows none yet, shows no row.
-  const HAN = /^\p{Script=Han}$/u
+  const HAN = /^[\p{Script=Han}\u{323B0}-\u{3347F}]$/u
   const composable = list => [...new Set(list.map(v => v.char)
     .filter(char => HAN.test(char ?? '') || isSeal(char) || isDescription(char) || isFigure(char ?? '')))]
   const forms = $derived(structureForms({ members, written, described, seals, related }))
@@ -97,9 +99,34 @@
   // The last answer stays until the next one arrives, so the rows below do not jump while it loads.
   // A signed-in reader opens the 構形 to arrange them, and the row is read again once they have.
   let composed = $state([]), twins = $state([]), arranging = $state(false), arrangedTimes = $state(0)
+  let structureDialog = $state(null), loadingArrange = $state(false), arrangeFailed = $state(false)
+  async function openArrange() {
+    if (loadingArrange) return
+    if (arranging && structureDialog) return
+    arrangeFailed = false
+    if (!structureDialog) {
+      loadingArrange = true
+      try {
+        const component = await loadLazyComponent(() => import('./StructureDialog.svelte'))
+        if (!component) return
+        structureDialog = component
+      } catch {
+        arrangeFailed = true
+        return
+      } finally {
+        loadingArrange = false
+      }
+    }
+    arranging = true
+  }
   // The derived forms are drawn once the list is open, since each drawing is a request.
   let derivedOpen = $state(false)
   const cardChar = $derived(card?.char)
+  $effect(() => {
+    cardChar
+    arranging = false
+    arrangeFailed = false
+  })
   $effect(() => {
     const chars = composedOf, char = cardChar
     void arrangedTimes
@@ -134,7 +161,7 @@
 
 {#snippet choice(member)}
   {@const title = isSeal(member.char) ? sealTitle(member) : glyphCount(member)}
-  <div class="member-choice">{#if !whole && member.code_point === card.code_point}<span class="member" aria-current="page" {title}>{@render form(member)}</span><ZiLink character={member.char} compact /><RareLink character={member.char} grapheme={grapheme?.char} compact />
+  <div class="member-choice">{#if !whole && member.code_point === card.code_point}<span class="member" aria-current="page" {title}>{@render form(member)}</span><ZiLink character={member.char} compact /><RareLink character={member.char} grapheme={grapheme?.char} compact /><IrgLink candidates={card.irg} compact />
     {:else}<a class="member" href={localize(characterAddress(member.code_point, narrowed))} {title}
       aria-label={crops(member) ? `${t('chips.showCharacter', { char: member.char })} · ${formatNumber(crops(member))}`
         : t('chips.showCharacter', { char: member.char })}>{@render form(member)}</a>{/if}</div>
@@ -162,13 +189,13 @@
             {@const { own, folded } = layouts(s)}
             <span class="variant structure" aria-current={structure?.id === s.id ? 'page' : undefined}>{#if structure?.id === s.id}<IdsLabel text={s.label} />{:else}<a class="structure-link" href={localize(structureAddress(s.id, grapheme?.code_point))}><IdsLabel text={s.label} /></a>{/if}{@render sharing(own, s)}{#each folded as part (part.id)}<span class="layout" aria-current={structure?.id === part.id ? 'page' : undefined}>{#if structure?.id === part.id}<IdsLabel text={part.label} />{:else}<a class="structure-link" href={localize(structureAddress(part.id, grapheme?.code_point))}><IdsLabel text={part.label} /></a>{/if}{@render sharing(part.chars, s)}</span>{/each}</span>
           {/each}
-          {#if signedInUser()}<button type="button" class="arrange" aria-haspopup="dialog" onclick={() => arranging = true}>{t('structure.arrange')}</button>{/if}
+          {#if signedInUser()}<button type="button" class="arrange" aria-haspopup="dialog" aria-busy={loadingArrange || undefined} disabled={loadingArrange} onclick={openArrange}>{t('structure.arrange')}</button>{/if}
+          {#if arrangeFailed}<span class="arrange-error" role="alert">{t('layers.readError')}<button type="button" class="quiet-link" onclick={openArrange}>{t('common.retry')}</button></span>{/if}
         </div>
       </div>
-      {#if arranging}
-        {#await import('./StructureDialog.svelte') then { default: StructureDialog }}
-          <StructureDialog of={card.char} forms={arrangeOf.map(char => ({ char }))} read={standing} current={card.char} close={() => arranging = false} changed={() => arrangedTimes++} />
-        {/await}
+      {#if arranging && structureDialog}
+        {@const StructureDialog = structureDialog}
+        <StructureDialog of={card.char} forms={arrangeOf.map(char => ({ char }))} read={standing} current={card.char} close={() => arranging = false} changed={() => arrangedTimes++} />
       {/if}
     {:else if kanaGroups}
       <div class="layer-row">
@@ -319,7 +346,9 @@
   .variant.structure:hover{border-color:var(--line)}
   .variant.structure[aria-current]:hover{border-color:var(--accent)}
   .arrange{align-self:center;border:0;background:transparent;color:var(--accent);padding:0 4px;font-size:12px;text-decoration:underline;text-underline-offset:3px}
-  .arrange:hover{color:var(--ink)}
+  .arrange:not(:disabled):hover{color:var(--ink)}
+  .arrange:disabled{opacity:.6;cursor:wait}
+  .arrange-error{display:inline-flex;align-items:baseline;gap:8px;align-self:center;font-size:12px;color:var(--wrong)}
   .variant.structure .sharing :global(.ids-form){margin-inline:4px 0}
   .variant small.share{color:var(--accent)}
   .word-crops{font-size:12px;color:var(--muted);align-self:center}

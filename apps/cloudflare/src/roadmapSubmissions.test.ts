@@ -41,6 +41,21 @@ function setup() {
 }
 
 describe('IIIF manifest resolution, SSRF guard, and parsing', () => {
+  it('omits the withdrawn backfill when loading the full roadmap', async () => {
+    const { env } = setup();
+    const sources = (await listRoadmapSubmissions(env, 200)).map(item => item.source_key);
+    expect(sources).toContain('longkan-goryeo');
+    expect(sources).not.toContain('longkan-nlk');
+  });
+
+  it('rejects resubmission of the withdrawn shelfmark before fetching a scan', async () => {
+    const { env } = setup();
+    for (const id of ['CNTS-00047969657', 'CNTS%2D00047969657']) {
+      await expect(previewRoadmapSubmission(env, `https://commons.wikimedia.org/wiki/File:${id}_2_book.pdf`,
+        (async () => { throw new Error('unexpected fetch'); }) as typeof fetch)).rejects.toMatchObject({ status: 409 });
+    }
+  });
+
   it('resolves known library landing pages to their IIIF manifest URLs', () => {
     expect(resolveKnownManifestUrl('https://kokusho.nijl.ac.jp/biblio/300080902/1?ln=ja')).toEqual({
       manifestUrl: 'https://kokusho.nijl.ac.jp/biblio/300080902/manifest',
@@ -61,6 +76,14 @@ describe('IIIF manifest resolution, SSRF guard, and parsing', () => {
     expect(resolveKnownManifestUrl('https://rmda.kulib.kyoto-u.ac.jp/item/rb00008716')).toEqual({
       manifestUrl: 'https://rmda.kulib.kyoto-u.ac.jp/iiif/metadata_manifest/rb00008716/manifest.json',
       sourceUrl: 'https://rmda.kulib.kyoto-u.ac.jp/item/rb00008716',
+    });
+    expect(resolveKnownManifestUrl('https://digital.staatsbibliothek-berlin.de/werkansicht?PPN=PPN334366863X&PHYSID=PHYS_0010')).toEqual({
+      manifestUrl: 'https://content.staatsbibliothek-berlin.de/dc/334366863X/manifest',
+      sourceUrl: 'https://digital.staatsbibliothek-berlin.de/werkansicht?PPN=PPN334366863X',
+    });
+    expect(resolveKnownManifestUrl('https://ostasien.digitale-sammlungen.de/view/bsb00067064?locale=zh_TW&page=1')).toEqual({
+      manifestUrl: 'https://api.digitale-sammlungen.de/iiif/presentation/v2/bsb00067064/manifest',
+      sourceUrl: 'https://ostasien.digitale-sammlungen.de/view/bsb00067064?locale=zh_TW&page=1',
     });
   });
 
@@ -288,8 +311,26 @@ describe('roadmap IIIF submissions API', () => {
     const pdfUrl = 'https://upload.wikimedia.org/wikipedia/commons/a/ab/%E5%90%8C%E6%96%87%E5%82%99%E6%94%B7.pdf';
     const pdfPreview = await previewRoadmapSubmission(env, pdfUrl, forbiddenFetch);
     expect(pdfPreview.title).toBe('同文備攷');
+    expect(pdfPreview.holder).toBeNull();
     expect(pdfPreview.duplicate).toBeNull();
     expect(fetchCalls).toBe(0);
+
+    await expect(createRoadmapSubmission(env, null, {
+      url: pdfUrl,
+      title: '刻太古遺蹤海篇集韻大全',
+      holder: 'https://commons.wikimedia.org/wiki/File:WUL-ho04_02056.pdf',
+    }, forbiddenFetch)).rejects.toMatchObject({ status: 400 });
+
+    await expect(createRoadmapSubmission(env, null, {
+      url: pdfUrl,
+      title: '刻太古遺蹤海篇集韻大全',
+      holder: 'commons.wikimedia.org',
+    }, forbiddenFetch)).rejects.toMatchObject({ status: 400 });
+
+    await expect(createRoadmapSubmission(env, null, {
+      url: 'https://file.mkpo.li/2586aae0-5215-40dd-97e2-9c5a9d43b4cd',
+      title: '龍龕手鏡',
+    }, forbiddenFetch)).rejects.toMatchObject({ status: 400 });
   });
 
   it('resolves NAJDA /img/, /api/iiif/, and multi-volume /file/ pages with total page counts', async () => {
@@ -361,5 +402,73 @@ describe('roadmap IIIF submissions API', () => {
     expect(single.title).toBe('單冊本');
     expect(single.page_count).toBe(42);
     expect(single.volume_manifests).toBeUndefined();
+  });
+
+  it('blocks sibling volumes 2544304–2544310 of NDL WA7-110 once 2544303 is recorded and rejects the stray duplicate via migration (#2233)', async () => {
+    const { atlas, env } = setup();
+    const makeNdlManifest = (pid: string, vol: number, pages: number) => JSON.stringify({
+      '@type': 'sc:Manifest',
+      label: `増廣龍龕手鑑 8卷. [${vol}]`,
+      attribution: '国立国会図書館',
+      sequences: [{ canvases: Array.from({ length: pages }, (_, i) => ({ '@id': `c${pid}-${i}` })) }],
+    });
+    const fakeFetch = (async (input: string | URL | Request) => {
+      const u = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const m = u.match(/\/api\/iiif\/(254430[3-9]|2544310)\/manifest\.json$/);
+      if (m) {
+        const pid = m[1];
+        const vol = Number(pid) - 2544302;
+        return new Response(makeNdlManifest(pid, vol, 80 + vol), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response('Not found', { status: 404 });
+    }) as typeof fetch;
+
+    const primary = await createRoadmapSubmission(env, null, {
+      url: 'https://dl.ndl.go.jp/pid/2544303',
+      title: '龍龕手鏡',
+      edition: '増廣龍龕手鑑八卷（元和年間古活字印本，八冊，27.8×20.1cm，WA7-110）',
+      stage: 'dictionaries',
+      credit_name: '玄晖allen',
+    }, fakeFetch);
+
+    for (const pid of ['2544304', '2544307', '2544310']) {
+      const preview = await previewRoadmapSubmission(env, `https://dl.ndl.go.jp/pid/${pid}`, fakeFetch);
+      expect(preview.duplicate).toEqual({
+        kind: 'submission',
+        id: primary.id,
+        title: '龍龕手鏡',
+        status: 'planned',
+        manifest_url: 'https://dl.ndl.go.jp/api/iiif/2544303/manifest.json',
+      });
+      await expect(createRoadmapSubmission(env, null, {
+        url: `https://dl.ndl.go.jp/api/iiif/${pid}/manifest.json`,
+        title: '龍龕手鏡',
+      }, fakeFetch)).rejects.toMatchObject({ status: 409 });
+    }
+
+    // Verify migration 0042 rejects the stray 2544310 row when present in an existing database.
+    const now = '2026-12-12T13:19:54.463Z';
+    atlas.prepare(
+      `INSERT INTO roadmap_submissions
+         (id,manifest_url,canonical_url,source_url,title,edition,holder,stage,status,created_at,updated_at)
+       VALUES (?,?,?,?,?,?,?,'dictionaries','planned',?,?)`,
+    ).run(
+      '04c67341-ada7-4b9b-9a33-da51c9333ae3',
+      'https://dl.ndl.go.jp/api/iiif/2544310/manifest.json',
+      'https://dl.ndl.go.jp/api/iiif/2544310/manifest.json',
+      'https://dl.ndl.go.jp/pid/2544310',
+      '龍龕手鏡',
+      '増廣龍龕手鑑八卷（元和年間古活字印本，八冊，WA7-110）',
+      '国立国会図書館',
+      now,
+      now,
+    );
+    atlas.exec(readFileSync(new URL('../migrations-atlas/0042_dedup_longkan_wa7_110.sql', import.meta.url), 'utf8'));
+    const listed = await listRoadmapSubmissions(env, 200);
+    expect(listed.some(item => item.id === '04c67341-ada7-4b9b-9a33-da51c9333ae3')).toBe(false);
+    expect(listed.some(item => item.id === primary.id)).toBe(true);
   });
 });

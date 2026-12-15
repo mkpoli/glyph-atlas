@@ -11,6 +11,30 @@ const ARITY = {
   '⿸': 2, '⿹': 2, '⿺': 2, '⿻': 2, '⿼': 2, '⿽': 2, '㇯': 2,
   '⿾': 1, '⿿': 1, '〾': 1,
 }
+const ZITOOLS_CANONICAL_COMPONENTS = {
+  '㇒': '丿', '㐅': '乂', '⺄': '㇈', '𤣩': '王', '牜': '牛', '𩙿': '飠',
+  '𠆢': '人', '𠘨': '几', '⺮': '𥫗', '⺗': '㣺', '⻌': '辶', '⻍': '辶',
+  '⻎': '辶', '⻖': '阝', '⻏': '阝', '⻕': '阝', '⺡': '氵', '⺨': '犭',
+  '⺾': '艹', '⺍': '⺌', '⺐': '尢', '⺳': '罒', '⻂': '衤', '⻃': '覀',
+  '⻊': '足', '⻗': '雨', '⻟': '飠', '⻠': '飠', '⻡': '食', '⻣': '骨',
+  '⻤': '鬼',
+}
+
+function operatorArity(token) {
+  if (ARITY[token]) return ARITY[token]
+  if (token && token.length > 3 && ARITY[token[0]] && token[1] === '[' && token.endsWith(']')) {
+    return ARITY[token[0]]
+  }
+  return null
+}
+
+function isControlToken(token) {
+  return Boolean(token) && token.length > 2 && token[0] === '<' && token[token.length - 1] === '>'
+}
+
+function normalizeZiTools(text) {
+  return [...text].map(ch => ZITOOLS_CANONICAL_COMPONENTS[ch] ?? ch).join('')
+}
 
 let ready = null
 
@@ -65,11 +89,18 @@ async function initialize(modelBase, wasmUrl, onProgress) {
     ort.InferenceSession.create(decoderBytes, { executionProviders: ['wasm'] }),
   ])
   onProgress?.(1)
+  const prefixTokens = {}
+  for (const key of ['<babel>', '<zitools>']) {
+    const idx = itos.indexOf(key)
+    if (idx >= 0) prefixTokens[key] = idx
+  }
   return {
     encoder,
     decoder,
     itos,
-    opIds: new Set(itos.map((char, index) => (ARITY[char] ? index : -1)).filter(index => index >= 0)),
+    prefixTokens,
+    opIds: new Set(itos.map((char, index) => (operatorArity(char) ? index : -1)).filter(index => index >= 0)),
+    controlIds: new Set(itos.map((char, index) => (isControlToken(char) ? index : -1)).filter(index => index >= 0)),
   }
 }
 
@@ -87,14 +118,15 @@ function advance(stack, char) {
   while (stack.length && stack[stack.length - 1] === 0) stack.pop()
   if (!stack.length) return
   stack[stack.length - 1] -= 1
-  if (ARITY[char]) stack.push(ARITY[char])
+  const arity = operatorArity(char)
+  if (arity) stack.push(arity)
   while (stack.length && stack[stack.length - 1] === 0) stack.pop()
 }
 
-function decode(model, stack, logits, step) {
-  const { itos, opIds } = model
+function decode(model, stack, logits, col, step) {
+  const { itos, opIds, controlIds } = model
   const width = itos.length
-  const offset = step * width
+  const offset = col * width
   let maximum = -Infinity
   for (let i = 0; i < width; i += 1) {
     if (logits[offset + i] > maximum) maximum = logits[offset + i]
@@ -110,6 +142,7 @@ function decode(model, stack, logits, step) {
     best = logits[offset + EOS] - logsum
   } else {
     for (let i = 4; i < width; i += 1) {
+      if (controlIds.has(i)) continue
       if (step === 0 && !opIds.has(i)) continue
       const value = logits[offset + i] - logsum
       if (value > best) {
@@ -127,28 +160,36 @@ async function run(model, input) {
   const encoded = await model.encoder.run({ images })
   const tokens = new BigInt64Array(MAX_LEN)
   tokens[0] = BigInt(BOS)
+  const prefixId = model.prefixTokens['<zitools>'] ?? model.prefixTokens['<babel>'] ?? null
+  let startCol = 1
+  if (prefixId != null) {
+    tokens[1] = BigInt(prefixId)
+    startCol = 2
+  }
   const stack = [1]
   let score = 0
   let steps = 0
   let text = ''
 
-  for (let step = 0; step < MAX_LEN; step += 1) {
+  const maxSteps = MAX_LEN - startCol
+  for (let step = 0; step < maxSteps; step += 1) {
     const output = await model.decoder.run({
       memory: encoded.memory,
       tokens: new ort.Tensor('int64', tokens, [1, MAX_LEN]),
     })
-    const { choice, logprob } = decode(model, stack, output.logits.data, step)
+    const { choice, logprob } = decode(model, stack, output.logits.data, startCol - 1 + step, step)
     score += logprob
     steps += 1
     if (choice === EOS) break
-    tokens[step + 1] = BigInt(choice)
+    tokens[startCol + step] = BigInt(choice)
     text += model.itos[choice]
     advance(stack, model.itos[choice])
   }
 
+  const normalized = normalizeZiTools(text)
   const confidence = Math.exp(score / Math.max(1, steps))
-  const valid = Boolean(text) && stack.length === 0
-  return { ids: text, confidence, valid }
+  const valid = Boolean(normalized) && stack.length === 0
+  return { ids: normalized, confidence, valid }
 }
 
 self.onmessage = async event => {

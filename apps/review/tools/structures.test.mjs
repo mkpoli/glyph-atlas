@@ -72,6 +72,16 @@ describe('reading structures beyond NAMES', () => {
     expect(result.has('\u{3EC9F}')).toBe(true)
   })
 
+  it('treats CJK Extension J characters (U+323B0–U+3347F) as composable Han forms', async () => {
+    calls.length = 0
+    const result = await standing(['繃', '\u{323B0}', '𲴳', '\u{3347F}', '\u{33480}'])
+    expect(calls.map(call => call.chars)).toEqual(['繃\u{323B0}𲴳\u{3347F}'])
+    expect(result.has('𲴳')).toBe(true)
+    expect(result.has('\u{323B0}')).toBe(true)
+    expect(result.has('\u{3347F}')).toBe(true)
+    expect(result.has('\u{33480}')).toBe(false)
+  })
+
   it('returns known unchanged when no name is composable', async () => {
     calls.length = 0
     const initial = new Map([['a', { id: '1', label: 'a', by: null, others: [], part: null }]])

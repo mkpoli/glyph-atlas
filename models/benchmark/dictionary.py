@@ -1,0 +1,197 @@
+"""Score whole dictionary scans against independent, exhaustive character annotations.
+
+Run `python models/benchmark/dictionary.py references.jsonl predictions.jsonl`.
+Each line is one Scan with a globally unique page ID, including scans with no cuts. Boxes are integer xyxy coordinates
+on the original scan, with right and bottom exclusive. The reference box is the tight
+extent of the character's visible ink. Leave column rules and surrounding whitespace out.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from collections import Counter, defaultdict
+from itertools import combinations
+from pathlib import Path
+from typing import Annotated, Literal, Self
+
+import numpy as np
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt, model_validator
+
+TARGETS = ("headword", "gloss")
+Identifier = Annotated[str, Field(min_length=1)]
+
+
+class Cut(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    id: Identifier
+    role: Literal["headword", "gloss", "heading", "mark", "unknown"]
+    box: tuple[int, int, int, int]
+
+
+class Scan(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    edition: Identifier
+    page: Identifier
+    sha256: Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
+    width: PositiveInt
+    height: PositiveInt
+    cuts: list[Cut]
+
+    @model_validator(mode="after")
+    def check_boxes(self) -> Self:
+        seen = set()
+        for cut in self.cuts:
+            x, y, right, bottom = cut.box
+            if not (0 <= x < right <= self.width and 0 <= y < bottom <= self.height):
+                raise ValueError(f"{self.page} invalid box {cut.id}")
+            if cut.id in seen:
+                raise ValueError(f"{self.page} duplicate cut id {cut.id}")
+            seen.add(cut.id)
+        return self
+
+
+def read_scans(path: Path) -> dict[str, Scan]:
+    pages = {}
+    hashes = set()
+    with path.open(encoding="utf-8") as file:
+        for line in file:
+            scan = Scan.model_validate_json(line)
+            if scan.page in pages or scan.sha256 in hashes:
+                raise ValueError(f"{path} repeats a scan at {scan.page}")
+            pages[scan.page] = scan
+            hashes.add(scan.sha256)
+    if not pages:
+        raise ValueError(f"{path} has no scans")
+    return pages
+
+
+def overlap(box: tuple[int, ...], targets: np.ndarray) -> np.ndarray:
+    """Fraction of each reference ink rectangle inside this crop."""
+    shared = np.minimum(box[2:], targets[:, 2:]) - np.maximum(box[:2], targets[:, :2])
+    return shared.clip(min=0).prod(axis=1) / (targets[:, 2:] - targets[:, :2]).prod(axis=1)
+
+
+def complementary(pieces: list[tuple[int, ...]]) -> bool:
+    """At least two distinct fragments, each contributing area the other lacks."""
+    for (x, y, r, b), (a, t, u, v) in combinations(set(pieces), 2):
+        common = max(0, min(r, u) - max(x, a)) * max(0, min(b, v) - max(y, t))
+        if common < 0.5 * min((r - x) * (b - y), (u - a) * (v - t)):
+            return True
+    return False
+
+
+def score_scan(reference: Scan, prediction: Scan) -> tuple[Counter, dict[str, list[str]]]:
+    """One complete cut with the right role can earn credit once per reference character.
+
+    A crop covering half of a second character counts as a merge. Limit each side to
+    twice the longer ink dimension to reject page-sized cuts around isolated characters
+    while accommodating narrow characters such as 一. Diagnostic IDs refer to predictions
+    except for omitted, possible_split and other_role, which use reference IDs.
+    """
+    if reference.model_dump(exclude={"cuts"}) != prediction.model_dump(exclude={"cuts"}):
+        raise ValueError(f"scan identity or dimensions differ for {reference.page}")
+    truth = reference.cuts
+    if any(c.role == "unknown" for c in truth):
+        raise ValueError(f"unresolved reference role on {reference.page}")
+    bounds = np.array([c.box for c in truth], dtype=np.int64).reshape(-1, 4)
+    counts = Counter()
+    diagnostics = defaultdict(list)
+    for c in truth:
+        counts[f"{c.role}.reference"] += 1
+    matches = set()
+    partial = defaultdict(list)
+    other_roles = set()
+    touched = set()
+    for cut in prediction.cuts:
+        counts[f"{cut.role}.predicted"] += 1
+        fractions = overlap(cut.box, bounds)
+        if cut.role not in TARGETS:
+            other_roles.update(np.flatnonzero(fractions == 1))
+            continue
+        hits = np.flatnonzero(fractions >= 0.5)
+        touched.update(hits)
+        if len(hits) > 1:
+            # A small mark can lie inside the whitespace of a larger character.
+            exact = [j for j in hits if truth[j].box == cut.box]
+            if len(exact) != 1:
+                diagnostics["merge"].append(cut.id)
+                continue
+            index = exact[0]
+        elif not len(hits) and not np.any(fractions):
+            diagnostics["extra"].append(cut.id)
+            continue
+        else:
+            index = int(np.argmax(fractions))
+        target = truth[index]
+        if target.role not in TARGETS:
+            diagnostics[f"{target.role}_as_{cut.role}"].append(cut.id)
+            continue
+        if fractions[index] < 1:
+            diagnostics["clipped"].append(cut.id)
+            x, y, r, b = cut.box
+            a, t, u, v = target.box
+            partial[index].append((max(x, a), max(y, t), min(r, u), min(b, v)))
+            continue
+        x, y, r, b = cut.box
+        a, t, u, v = target.box
+        if max(r - x, b - y) > 2 * max(u - a, v - t):
+            diagnostics["oversized"].append(cut.id)
+        elif target.role != cut.role:
+            diagnostics["wrong_role"].append(cut.id)
+        elif index in matches:
+            diagnostics["duplicate"].append(cut.id)
+        else:
+            matches.add(index)
+            counts[f"{cut.role}.correct"] += 1
+    for i, target in enumerate(truth):
+        if target.role in TARGETS and i not in matches:
+            if i in other_roles and i not in touched:
+                diagnostics["other_role"].append(target.id)
+            elif complementary(partial[i]):
+                diagnostics["possible_split"].append(target.id)
+            elif i not in touched and not partial[i]:
+                diagnostics["omitted"].append(target.id)
+    return counts, dict(diagnostics)
+
+
+def report(counts: Counter) -> dict:
+    result = {}
+    for role in TARGETS:
+        correct = counts[f"{role}.correct"]
+        predicted = counts[f"{role}.predicted"]
+        expected = counts[f"{role}.reference"]
+        result[role] = {
+            "correct": correct,
+            "predicted": predicted,
+            "reference": expected,
+            "precision": correct / predicted if predicted else None,
+            "recall": correct / expected if expected else None,
+        }
+    return result
+
+
+def benchmark(references: Path, predictions: Path) -> dict:
+    truth, found = read_scans(references), read_scans(predictions)
+    if truth.keys() != found.keys():
+        raise ValueError(f"scan sets differ at {sorted(truth.keys() ^ found.keys())}")
+    totals = defaultdict(Counter)
+    errors = defaultdict(Counter)
+    pages = {}
+    for page, ref in truth.items():
+        counts, issues = score_scan(ref, found[page])
+        pages[page] = {"edition": ref.edition, "roles": report(counts), "issues": issues}
+        totals[ref.edition].update(counts)
+        errors[ref.edition].update({kind: len(ids) for kind, ids in issues.items()})
+    editions = {k: {"roles": report(v), "issues": errors[k]} for k, v in totals.items()}
+    return {"editions": editions, "pages": pages}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("references", type=Path)
+    parser.add_argument("predictions", type=Path)
+    args = parser.parse_args()
+    print(json.dumps(benchmark(args.references, args.predictions), ensure_ascii=False, indent=2))

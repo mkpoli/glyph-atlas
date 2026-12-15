@@ -299,7 +299,7 @@ def seal_edges(text: str) -> list[Edge]:
 
 def is_unified_ideograph(code_point: int) -> bool:
     return (
-        0x3400 <= code_point <= 0x4DBF or 0x4E00 <= code_point <= 0x9FFF or 0x20000 <= code_point <= 0x323AF
+        0x3400 <= code_point <= 0x4DBF or 0x4E00 <= code_point <= 0x9FFF or 0x20000 <= code_point <= 0x3347F
     )
 
 

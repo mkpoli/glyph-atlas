@@ -5,6 +5,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { IDS_DIGITS, SUMMARY_DIGITS, componentMatches, referenceShard } from '../atlas3Reference';
 import { formNamed } from './claims';
+import { WORKING_SET_TABLE, forgetWorkingSet } from '../irgWorkingSet';
+import { TABLE } from '../irgWorkingSet.fixture';
 import { choiceSpellingsQuery, headsQuery, namesQuery, idsOf, structuresOf, substitutesQuery, suggest, unlistedForms, wordChoices, wordChoicesQuery } from './search';
 
 // The edge cache.
@@ -309,6 +311,77 @@ describe('a character search', () => {
     expect(heads.filter(d => d.startsWith('SCAN') && !d.includes('json_each'))).toEqual([]);
     expect(heads).toContain('SEARCH g USING INDEX sqlite_autoindex_graphemes_1 (text=?)');
     expect(heads).toContain('SEARCH h USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN');
+  });
+
+  it('finds CJK Extension J characters (U+323B0–U+3347F) by character or code point even when absent from the reference table', async () => {
+    for (const [query, char, code] of [
+      ['𲴳', '𲴳', 'U+32D33'],
+      ['U+32D33', '𲴳', 'U+32D33'],
+      ['\u{323B0}', '\u{323B0}', 'U+323B0'],
+      ['\u{3347F}', '\u{3347F}', 'U+3347F'],
+    ]) {
+      const found = await suggest(newEnv, ask(query, 8), ctx);
+      expect(found.total).toBe(1);
+      expect(found.items).toHaveLength(1);
+      expect(found.items[0]).toMatchObject({
+        code_point: code,
+        char,
+        name: `CJK UNIFIED IDEOGRAPH-${code.slice(2)}`,
+        script: 'han',
+        kind: 'han',
+        age: '17.0',
+        block: 'CJK Unified Ideographs Extension J',
+        rank: 0,
+      });
+    }
+    const outside = await suggest(newEnv, ask('\u{33480}', 8), ctx);
+    expect(outside.items).toEqual([]);
+  });
+
+  it('finds the character a Rare Character Compendium code names by its record description', async () => {
+    const real = globalThis.fetch, asked: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input); asked.push(url);
+      if (url === WORKING_SET_TABLE) return new Response('', { status: 404 });
+      const body = url.endsWith('R%2B1929') ? [{ id: 6441, ids: '⿰石解', layout: null, cover_key: null }] : [];
+      return Response.json(body);
+    }) as typeof fetch;
+    try {
+      for (const query of ['R+1929', 'r+1929', 'R 1929']) {
+        const found = await suggest(newEnv, ask(query, 8), ctx);
+        expect(found.items).toHaveLength(1);
+        expect(found.items[0]).toMatchObject({ char: '⿰石解', script: 'han', kind: 'han', name: null, rare: { code: 'R+1929' }, rank: 0 });
+      }
+      expect(asked.filter(url => url !== WORKING_SET_TABLE).every(url => url === 'https://rare.glyphatlas.org/api/records?q=R%2B1929')).toBe(true);
+      // A code no record has leaves the search to its other answers.
+      expect((await suggest(newEnv, ask('R+0FFF', 8), ctx)).items.some((item: { rare?: unknown }) => item.rare)).toBe(false);
+    } finally {
+      globalThis.fetch = real;
+      forgetWorkingSet();
+    }
+  });
+
+  it('finds an IRG Working Set 2024 candidate by serial, source reference or description, labelled Extension K (planned)', async () => {
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => String(input) === WORKING_SET_TABLE
+      ? new Response(TABLE) : new Response('', { status: 404 })) as typeof fetch;
+    try {
+      const first = async (query: string) => (await suggest(newEnv, ask(query, 8), ctx)).items[0];
+      for (const query of ['WS2024-00003', 'ws2024-3', 'GZ-3932501', 'UTC-03396', '⿰㐅丂']) {
+        expect(await first(query)).toMatchObject({ char: '⿰㐅丂', name: null, rank: 0,
+          irg: [{ code: 'WS2024-00003', sources: ['GZ-3932501'], status: 'active', planned: 'ext_k' }] });
+      }
+      // A withdrawn candidate keeps its serial without the label.
+      expect((await first('TC-1234')).irg).toMatchObject([{ code: 'WS2024-00005', status: 'withdrawn', planned: null }]);
+      // A candidate unified into an encoded character is that character.
+      expect(await first('KC-07952')).toMatchObject({ char: '刻', code_point: 'U+523B' });
+      expect((await first('KC-07952')).irg).toBeUndefined();
+      // No code point is ever made up for a candidate.
+      expect((await first('WS2024-00003')).code_point).toBe('U+2FF0 U+3405 U+4E02');
+    } finally {
+      globalThis.fetch = real;
+      forgetWorkingSet();
+    }
   });
 });
 

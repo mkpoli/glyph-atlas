@@ -174,19 +174,37 @@ export function candidateBookKeys(manifest: Pick<ParsedIiifManifest, 'manifest_u
   return [...new Set(keys)];
 }
 
+// Known multi-volume sets whose sibling volume manifests map to a single primary canonical_url.
+const MULTI_VOLUME_CANONICAL_ALIASES: Record<string, string> = {
+  // #2233: 増廣龍龕手鑑八卷 (NDL WA7-110, 冊[1]–[8]: PIDs 2544303–2544310)
+  'https://dl.ndl.go.jp/api/iiif/2544304/manifest.json': 'https://dl.ndl.go.jp/api/iiif/2544303/manifest.json',
+  'https://dl.ndl.go.jp/api/iiif/2544305/manifest.json': 'https://dl.ndl.go.jp/api/iiif/2544303/manifest.json',
+  'https://dl.ndl.go.jp/api/iiif/2544306/manifest.json': 'https://dl.ndl.go.jp/api/iiif/2544303/manifest.json',
+  'https://dl.ndl.go.jp/api/iiif/2544307/manifest.json': 'https://dl.ndl.go.jp/api/iiif/2544303/manifest.json',
+  'https://dl.ndl.go.jp/api/iiif/2544308/manifest.json': 'https://dl.ndl.go.jp/api/iiif/2544303/manifest.json',
+  'https://dl.ndl.go.jp/api/iiif/2544309/manifest.json': 'https://dl.ndl.go.jp/api/iiif/2544303/manifest.json',
+  'https://dl.ndl.go.jp/api/iiif/2544310/manifest.json': 'https://dl.ndl.go.jp/api/iiif/2544303/manifest.json',
+};
+
 /** Check whether a manifest already exists in `roadmap_submissions` or published `books`. */
 export async function findDuplicate(env: Env, manifest: ParsedIiifManifest): Promise<DuplicateInfo | null> {
-  const existing = await env.ATLAS.prepare(
-    'SELECT id,title,status,manifest_url FROM roadmap_submissions WHERE canonical_url=?',
-  ).bind(manifest.canonical_url).first<{ id: string; title: string; status: string; manifest_url: string }>();
-  if (existing) {
-    return {
-      kind: 'submission',
-      id: existing.id,
-      title: existing.title,
-      status: existing.status,
-      manifest_url: existing.manifest_url,
-    };
+  const primaryAlias = MULTI_VOLUME_CANONICAL_ALIASES[manifest.canonical_url];
+  const candidateUrls = primaryAlias && primaryAlias !== manifest.canonical_url
+    ? [primaryAlias, manifest.canonical_url]
+    : [manifest.canonical_url];
+  for (const url of candidateUrls) {
+    const existing = await env.ATLAS.prepare(
+      'SELECT id,title,status,manifest_url FROM roadmap_submissions WHERE canonical_url=?',
+    ).bind(url).first<{ id: string; title: string; status: string; manifest_url: string }>();
+    if (existing) {
+      return {
+        kind: 'submission',
+        id: existing.id,
+        title: existing.title,
+        status: existing.status,
+        manifest_url: existing.manifest_url,
+      };
+    }
   }
 
   const bookKeys = candidateBookKeys(manifest);
@@ -238,7 +256,7 @@ export async function listRoadmapSubmissions(env: Env, limit = 100): Promise<Roa
     `SELECT id,manifest_url,canonical_url,source_url,title,edition,holder,rights,page_count,
             stage,status,note,submitted_by,credit_name,source_key,created_at
      FROM roadmap_submissions
-     WHERE status<>'rejected'
+     WHERE status<>'rejected' AND source_key IS NOT 'longkan-nlk'
      ORDER BY created_at DESC, id
      LIMIT ?`,
   ).bind(capped).all<SubmissionRow>();
@@ -252,7 +270,7 @@ export async function listUserRoadmapSubmissions(env: Env, userId: string, limit
     `SELECT id,manifest_url,canonical_url,source_url,title,edition,holder,rights,page_count,
             stage,status,note,submitted_by,credit_name,source_key,created_at
      FROM roadmap_submissions
-     WHERE submitted_by=? AND status<>'rejected'
+     WHERE submitted_by=? AND status<>'rejected' AND source_key IS NOT 'longkan-nlk'
      ORDER BY created_at DESC
      LIMIT ?`,
   ).bind(userId, capped).all<SubmissionRow>();
@@ -278,7 +296,16 @@ export async function linkRoadmapCredit(env: Env, submissionId: string, userId: 
 const MXC_URI_RE = /^mxc:\/\/[a-zA-Z0-9._-]+(?::\d+)?\/[a-zA-Z0-9._-]+$/;
 const DIRECT_FILE_EXT_RE = /\.(?:pdf|djvu|caj|zip)$/i;
 
-/** Recognize Matrix mxc:// uploads, QQ group file links (*.ftn.qq.com), file.mkpo.li, and direct PDF/ZIP/DJVU URLs
+const URL_OR_DOMAIN_RE = /^(?:https?:\/\/|mxc:\/\/|www\.|[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/|$))/i;
+
+/** Detect URLs or bare hostnames mistakenly supplied as a holding institution name (館藏地). */
+export function isUrlLikeHolder(value: string | null | undefined): boolean {
+  if (!value) return false;
+  const trimmed = value.trim();
+  return URL_OR_DOMAIN_RE.test(trimmed) || /https?:\/\//i.test(trimmed);
+}
+
+/** Recognize Matrix mxc:// uploads, QQ group file links (*.ftn.qq.com), and direct PDF/ZIP/DJVU URLs
  *  so chat-shared scans can be added to the Roadmap without fetching multi-hundred-MB payloads as IIIF JSON. */
 export function parseDirectFileSubmission(rawUrl: string): ParsedIiifManifest | null {
   const trimmed = rawUrl.trim();
@@ -305,9 +332,12 @@ export function parseDirectFileSubmission(rawUrl: string): ParsedIiifManifest | 
   }
   const host = u.hostname.toLowerCase();
   const isQqFile = host === 'ftn.qq.com' || host.endsWith('.ftn.qq.com');
-  const isFileDrop = host === 'file.mkpo.li';
+  const isFileDrop = host === 'file.mkpo.li' || host.endsWith('.file.mkpo.li');
+  if (isFileDrop) {
+    throw new RoadmapSubmissionError(400, 'file.mkpo.li is a temporary upload dropbox, not a public Roadmap source.');
+  }
   const isDirectExt = DIRECT_FILE_EXT_RE.test(u.pathname);
-  if (!isQqFile && !isFileDrop && !isDirectExt) return null;
+  if (!isQqFile && !isDirectExt) return null;
 
   const rawSegment = u.pathname.split('/').filter(Boolean).pop() ?? '';
   let decodedName = '';
@@ -317,10 +347,10 @@ export function parseDirectFileSubmission(rawUrl: string): ParsedIiifManifest | 
     decodedName = rawSegment;
   }
   const looksLikeFilename = decodedName.includes('.') && decodedName.length <= 200;
-  const holder = isQqFile ? 'QQ Group File' : isFileDrop ? 'file.mkpo.li' : host;
+  const holder = isQqFile ? 'QQ Group File' : null;
   const title = looksLikeFilename
     ? decodedName.replace(DIRECT_FILE_EXT_RE, '').trim() || decodedName
-    : holder;
+    : 'Document';
   return {
     manifest_url: u.href,
     canonical_url: canonicalizeManifestUrl(trimmed),
@@ -333,6 +363,15 @@ export function parseDirectFileSubmission(rawUrl: string): ParsedIiifManifest | 
   };
 }
 
+// #2235: match the accession across all volumes, including percent-encoded Commons filenames.
+function checkWithdrawnSource(url: string) {
+  let decoded: string;
+  try { decoded = decodeURIComponent(url); } catch { decoded = url; }
+  if (/CNTS-00047969657(?!\d)/i.test(decoded)) {
+    throw new RoadmapSubmissionError(409, 'This edition is withdrawn pending source review (#2235).');
+  }
+}
+
 /** Resolve and validate an IIIF manifest URL (or direct QQ/Matrix/PDF file URL) without writing to the database. */
 export async function previewRoadmapSubmission(
   env: Env,
@@ -341,6 +380,7 @@ export async function previewRoadmapSubmission(
 ): Promise<ParsedIiifManifest & { duplicate: DuplicateInfo | null }> {
   const url = typeof rawUrl === 'string' ? rawUrl.trim() : '';
   if (!url) throw new RoadmapSubmissionError(400, 'Provide an IIIF manifest URL, library page URL, or direct file URL.');
+  checkWithdrawnSource(url);
   const direct = parseDirectFileSubmission(url);
   if (direct) {
     const duplicate = await findDuplicate(env, direct);
@@ -353,6 +393,8 @@ export async function previewRoadmapSubmission(
     if (error instanceof IiifError) throw new RoadmapSubmissionError(error.status, error.message);
     throw error;
   }
+  checkWithdrawnSource(manifest.manifest_url);
+  if (manifest.source_url) checkWithdrawnSource(manifest.source_url);
   const duplicate = await findDuplicate(env, manifest);
   return { ...manifest, duplicate };
 }
@@ -375,7 +417,11 @@ export async function createRoadmapSubmission(
 
   const title = cleanOptionalText(input.title, 300) ?? preview.title;
   const edition = cleanOptionalText(input.edition, 300);
-  const holder = cleanOptionalText(input.holder, 200) ?? preview.holder;
+  const rawHolder = cleanOptionalText(input.holder, 200);
+  if (rawHolder && isUrlLikeHolder(rawHolder)) {
+    throw new RoadmapSubmissionError(400, 'Holder must be an institution name, not a URL or domain.');
+  }
+  const holder = rawHolder ?? (isUrlLikeHolder(preview.holder) ? null : preview.holder);
   const stage = parseStage(input.stage);
   const rawNote = cleanOptionalText(input.note, 1000);
   let note = rawNote;

@@ -27,7 +27,7 @@ const derivedEntry = item => ({ ...entry(item), code_point: item.code_point ?? n
 // name, and no character page can be linked.
 const carriedEntry = item => ({ char: item.char, code_point: null, script: 'han', lang: '', form: item.form, count: item.count, corpus_count: item.corpus_count })
 
-const HAN = /^\p{Script=Han}$/u
+const HAN = /^[\p{Script=Han}\u{323B0}-\u{3347F}]$/u
 const cards = new Map(), derivedCards = new Map()
 // A description or a figure claimed on a crop, or taken back, changes its grapheme's forms, so the cards
 // read here are read again. A character of its own is on its cards whatever is claimed.
