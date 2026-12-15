@@ -1,0 +1,71 @@
+{
+  "identities": [
+    {
+      "canonical": "mkpoli",
+      "github": "mkpoli",
+      "account_id": "77817473-3b96-4101-acd7-c40263b902bb",
+      "aliases": ["まくぽり", "♪ まくぽり ☆彡"],
+      "maintainer": true
+    },
+    {
+      "canonical": "千千结",
+      "github": "qqj-jj",
+      "account_id": "b336000a-b95b-44dc-aa07-6caa041d08e9",
+      "aliases": ["千千結", "qqj-jj"]
+    },
+    {
+      "canonical": "Misura",
+      "github": "",
+      "account_id": "",
+      "aliases": ["NGWU YOH", "NGWO YOH", "po1"]
+    },
+    {
+      "canonical": "Syzygy",
+      "github": "syzygyyuan",
+      "account_id": "e75fdfb0-fbeb-435b-8762-7b009c718a28",
+      "aliases": ["クリス", "克里斯", "syzygyyuan", "苑師", "苑师", "苑先生"]
+    },
+    {
+      "canonical": "小隹",
+      "github": "",
+      "account_id": "c8983fcd-92f3-4474-891e-cd7a9325ef64",
+      "aliases": ["雀師", "雀师"]
+    },
+    {
+      "canonical": "黑砂糖",
+      "github": "",
+      "account_id": "",
+      "aliases": ["韓師", "韩师", "hys師", "韩老币"]
+    },
+    {
+      "canonical": "玄晖allen",
+      "github": "",
+      "account_id": "8116c221-a74a-439d-9e02-b043c9c83ca6",
+      "aliases": ["玄暉allen", "allen"]
+    },
+    {
+      "canonical": "Mugaaaaa",
+      "github": "",
+      "account_id": "87d339f9-8c8b-473c-ac9d-d2c78202bb3a",
+      "aliases": []
+    },
+    {
+      "canonical": "MethylOrange",
+      "github": "",
+      "account_id": "e5a52b96-2959-4873-9574-9835dc277795",
+      "aliases": []
+    },
+    {
+      "canonical": "介之慊瘥",
+      "github": "",
+      "account_id": "136a05ea-32d8-4f57-95c5-d59520ab8500",
+      "aliases": []
+    },
+    {
+      "canonical": "zeb",
+      "github": "",
+      "account_id": "428b64cd-47b4-4244-8751-e0c64ffd9e3b",
+      "aliases": []
+    }
+  ]
+}

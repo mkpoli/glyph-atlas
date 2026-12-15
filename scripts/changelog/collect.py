@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 import re
+import sqlite3
 import subprocess
 import sys
 from typing import Any
@@ -67,8 +68,180 @@ NON_PERSON_WORDS = {
     "or", "the", "a", "an", "to", "for", "with", "from", "into", "using",
     "checks", "check", "metadata", "recording", "uncertainty", "component",
     "components", "pipeline", "script", "worker", "server", "client", "test",
-    "tests", "ci", "api", "ui", "bot",
+    "tests", "ci", "api", "ui", "bot", "holding", "institution", "institutions",
 }
+
+DEFAULT_IDENTITIES_PATH = Path(__file__).resolve().parents[2] / "data" / "identities.json"
+
+
+class IdentityResolver:
+    """Resolve contributor names, handles, and aliases to canonical identities."""
+
+    def __init__(self, identities: list[dict[str, Any]] | None = None) -> None:
+        self._by_key: dict[str, dict[str, Any]] = {}
+        for item in identities or []:
+            self.register(item)
+
+    def register(self, item: dict[str, Any]) -> None:
+        canonical = str(item.get("canonical") or "").strip()
+        if not canonical:
+            return
+        github = str(item.get("github") or "").strip().lstrip("@")
+        account_id = str(item.get("account_id") or "").strip()
+        maintainer = bool(item.get("maintainer", False))
+        aliases = [str(a).strip() for a in (item.get("aliases") or []) if str(a).strip()]
+        mxids = [str(m).strip() for m in (item.get("mxids") or []) if str(m).strip()]
+
+        # Merge with any existing record matching canonical, github, account_id, or alias
+        existing = self.resolve(canonical)
+        if existing is None and github:
+            existing = self.resolve(github)
+        if existing is None and account_id:
+            existing = self.resolve(account_id)
+        if existing is None:
+            for probe in (*aliases, *mxids):
+                existing = self.resolve(probe)
+                if existing is not None:
+                    break
+
+        if existing is not None:
+            record = existing
+            if github and not record["github"]:
+                record["github"] = github
+            if account_id and not record["account_id"]:
+                record["account_id"] = account_id
+            if maintainer:
+                record["maintainer"] = True
+            for a in (canonical, *aliases):
+                if a and a not in record["aliases"]:
+                    record["aliases"].append(a)
+            for m in mxids:
+                if m and m not in record["mxids"]:
+                    record["mxids"].append(m)
+        else:
+            record = {
+                "canonical": canonical,
+                "github": github,
+                "account_id": account_id,
+                "maintainer": maintainer,
+                "aliases": list(dict.fromkeys(aliases)),
+                "mxids": list(dict.fromkeys(mxids)),
+            }
+
+        keys = [
+            record["canonical"],
+            record["github"],
+            f"@{record['github']}" if record["github"] else "",
+            record["account_id"],
+            *record["aliases"],
+            *record["mxids"],
+        ]
+        for k in keys:
+            norm = self._norm(k)
+            if norm:
+                self._by_key[norm] = record
+
+    @staticmethod
+    def _norm(value: str) -> str:
+        s = value.strip()
+        if not s:
+            return ""
+        s = s.removeprefix("https://github.com/").removeprefix("http://github.com/").removeprefix("github.com/")
+        return s.lstrip("@").rstrip("/").casefold()
+
+    def resolve(self, raw: str) -> dict[str, Any] | None:
+        norm = self._norm(raw)
+        return self._by_key.get(norm) if norm else None
+
+    def canonical_credit(self, credit: dict[str, Any]) -> dict[str, Any] | None:
+        """Canonicalize a credit dict using the identity DB; return None for maintainers."""
+        name = str(credit.get("name") or "").strip()
+        if not name:
+            return None
+        probes = [name]
+        if credit.get("github"):
+            probes.append(str(credit["github"]))
+        if credit.get("user"):
+            probes.append(str(credit["user"]))
+        # Also try parenthetical alias if present, e.g. "クリス (Syzygy)" or "クリス (Syzygy"
+        paren = re.search(r"\(([^)]+)\)?", name)
+        if paren:
+            probes.append(paren.group(1).strip())
+            probes.append(name.split("(", 1)[0].strip())
+
+        ident: dict[str, Any] | None = None
+        for probe in probes:
+            ident = self.resolve(probe)
+            if ident is not None:
+                break
+
+        if ident is not None:
+            if ident.get("maintainer"):
+                return None
+            out: dict[str, Any] = {
+                "name": ident["canonical"],
+                "kind": credit.get("kind") or ("github" if ident["github"] and name.startswith("@") else "community"),
+            }
+            if ident["github"]:
+                out["github"] = ident["github"]
+                out["href"] = f"https://github.com/{ident['github']}"
+            elif credit.get("href"):
+                out["href"] = str(credit["href"])
+            if ident["account_id"]:
+                out["user"] = ident["account_id"]
+            elif credit.get("user"):
+                out["user"] = str(credit["user"])
+            return out
+
+        out = {"name": name, "kind": str(credit.get("kind") or "community")}
+        if credit.get("github"):
+            out["github"] = str(credit["github"])
+        if credit.get("href"):
+            out["href"] = str(credit["href"])
+        if credit.get("user"):
+            out["user"] = str(credit["user"])
+        return out
+
+
+def load_identity_resolver(
+    identities_path: Path | None = None,
+    sqlite_db: Path | None = None,
+) -> IdentityResolver:
+    """Load canonical identities from data/identities.json and optionally merge fish-bot's SQLite DB."""
+    path = identities_path or DEFAULT_IDENTITIES_PATH
+    items: list[dict[str, Any]] = []
+    if path.exists():
+        data = json.loads(path.read_text(encoding="utf-8"))
+        items.extend(data.get("identities") or [])
+
+    resolver = IdentityResolver(items)
+    if sqlite_db and sqlite_db.exists():
+        conn = sqlite3.connect(str(sqlite_db))
+        conn.row_factory = sqlite3.Row
+        try:
+            tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if "identities" in tables:
+                cols = {r["name"] for r in conn.execute("PRAGMA table_info(identities)")}
+                has_acc = "account_id" in cols
+                sql = (
+                    "SELECT canonical, github, account_id, aliases, mxids FROM identities"
+                    if has_acc
+                    else "SELECT canonical, github, '' AS account_id, aliases, mxids FROM identities"
+                )
+                for row in conn.execute(sql):
+                    resolver.register({
+                        "canonical": row["canonical"],
+                        "github": row["github"],
+                        "account_id": row["account_id"],
+                        "aliases": json.loads(str(row["aliases"] or "[]")),
+                        "mxids": json.loads(str(row["mxids"] or "[]")),
+                    })
+        finally:
+            conn.close()
+    return resolver
+
+
+DEFAULT_RESOLVER = load_identity_resolver()
 
 BRIDGE_ID_RE = re.compile(
     r"^(?:@?(?:qq|discord|telegram|tg|wecom|irc|matrix|line|kakao|slack)_[A-Za-z0-9_.:-]+|@[^:\s]+:[^\s]+)$",
@@ -242,14 +415,31 @@ def extract_summary(body: str, max_chars: int = 240) -> str:
     return cut.rsplit(" ", 1)[0].rstrip(",;:") + "…"
 
 
-def _sanitize_credit_name(raw: str) -> tuple[str, str] | None:
-    """Validate and classify a single credit candidate as (name, kind) or None."""
-    # Strip parenthetical Matrix MXIDs or dangling parenthetical suffixes like "Name (@id:host)" or "Name (`handle"
+def _sanitize_credit_name(
+    raw: str,
+    resolver: IdentityResolver | None = None,
+) -> dict[str, Any] | None:
+    """Validate, resolve aliases, and classify a single credit candidate or return None."""
+    active_resolver = resolver or DEFAULT_RESOLVER
     cleaned = re.sub(r"[\u200e\u200f\u2066-\u2069]", "", raw)
+
+    # Check if raw text contains a parenthetical MXID or alias we can resolve directly
+    paren_match = re.search(r"\(([^)]*)(?:\)|$)", cleaned)
+    paren_inner = paren_match.group(1).strip() if paren_match else ""
+    if paren_inner:
+        by_paren = active_resolver.resolve(paren_inner)
+        if by_paren is not None:
+            return active_resolver.canonical_credit({"name": by_paren["canonical"], "kind": "community"})
+
+    # Strip parenthetical Matrix MXIDs, code handles, or dangling unclosed parens
     cleaned = re.sub(r"\s*\(@[^)]*(?:\)|$)", "", cleaned)
     cleaned = re.sub(r"\s*\(`[^)]*(?:\)|$)", "", cleaned)
-    if "(" in cleaned and ")" not in cleaned:
-        cleaned = cleaned.split("(", 1)[0]
+    if "(" in cleaned:
+        # Strip trailing ASCII parenthetical glosses like "クリス (Syzygy)" or dangling "porges (gəorgə"
+        before_paren = cleaned.split("(", 1)[0].strip()
+        if before_paren and (")" not in cleaned or re.search(r"\([^)]*\)\s*$", cleaned)):
+            cleaned = before_paren
+
     name = cleaned.strip().strip(".,;:!?\"'()[]<>`*")
     if not name or len(name) > 40 or "`" in name:
         return None
@@ -271,14 +461,42 @@ def _sanitize_credit_name(raw: str) -> tuple[str, str] | None:
     words = [w.lower() for w in re.findall(r"[A-Za-z]+", name)]
     if words and any(w in NON_PERSON_WORDS for w in words):
         return None
+
     if name.startswith("@"):
         handle = name[1:]
         if re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})", handle):
-            return f"@{handle}", "github"
+            candidate: dict[str, Any] = {
+                "name": f"@{handle}",
+                "kind": "github",
+                "github": handle,
+                "href": f"https://github.com/{handle}",
+            }
+            return active_resolver.canonical_credit(candidate)
         if re.fullmatch(r"[A-Za-z0-9_.-]{1,39}", handle):
-            return f"@{handle}", "community"
+            return active_resolver.canonical_credit({"name": f"@{handle}", "kind": "community"})
         return None
-    return name, "community"
+    return active_resolver.canonical_credit({"name": name, "kind": "community"})
+
+
+def _credit_key(credit: dict[str, Any]) -> str:
+    if credit.get("user"):
+        return f"u:{credit['user']}"
+    if credit.get("github"):
+        return f"g:{str(credit['github']).lstrip('@').casefold()}"
+    return f"n:{str(credit.get('name') or '').lstrip('@').casefold()}"
+
+
+def _merge_credit(found: dict[str, dict[str, Any]], credit: dict[str, Any]) -> None:
+    key = _credit_key(credit)
+    existing = found.get(key)
+    if existing is None:
+        found[key] = dict(credit)
+        return
+    if existing.get("kind") != "github" and credit.get("kind") == "github":
+        existing["kind"] = "github"
+    for field in ("user", "github", "href"):
+        if not existing.get(field) and credit.get(field):
+            existing[field] = credit[field]
 
 
 def _split_credit_list(raw: str) -> list[str]:
@@ -288,41 +506,35 @@ def _split_credit_list(raw: str) -> list[str]:
     return [p.strip() for p in parts if p.strip()]
 
 
-def extract_credits(pr_body: str, closing_issues: list[dict[str, Any]] | None = None) -> list[dict[str, str]]:
-    """Extract sanitized suggester/reporter credits from linked issues and PR body."""
-    found: dict[str, dict[str, str]] = {}
-
-    def add(name: str, kind: str) -> None:
-        key = name.lstrip("@").lower()
-        existing = found.get(key)
-        if existing and existing["kind"] == "github":
-            return
-        entry: dict[str, str] = {"name": name, "kind": kind}
-        if kind == "github":
-            entry["href"] = f"https://github.com/{name.lstrip('@')}"
-        found[key] = entry
+def extract_credits(
+    pr_body: str,
+    closing_issues: list[dict[str, Any]] | None = None,
+    resolver: IdentityResolver | None = None,
+) -> list[dict[str, Any]]:
+    """Extract sanitized, alias-deduplicated suggester/reporter credits from linked issues and PR body."""
+    found: dict[str, dict[str, Any]] = {}
 
     for issue in closing_issues or []:
         author = ((issue.get("author") or {}).get("login") or "").strip()
         if author:
-            sanitized = _sanitize_credit_name(f"@{author}")
+            sanitized = _sanitize_credit_name(f"@{author}", resolver)
             if sanitized:
-                add(*sanitized)
+                _merge_credit(found, sanitized)
         issue_body = issue.get("body") or ""
         for match in PARTICIPANTS_RE.finditer(issue_body):
             for token in _split_credit_list(match.group(1)):
-                sanitized = _sanitize_credit_name(token)
+                sanitized = _sanitize_credit_name(token, resolver)
                 if sanitized:
-                    add(*sanitized)
+                    _merge_credit(found, sanitized)
 
     cleaned_pr = HTML_COMMENT_RE.sub("", pr_body or "")
     cleaned_pr = FENCED_BLOCK_RE.sub("", cleaned_pr)
     for match in CREDIT_MENTION_RE.finditer(cleaned_pr):
         segment = match.group(1) or match.group(2) or ""
         for token in _split_credit_list(segment):
-            sanitized = _sanitize_credit_name(token)
+            sanitized = _sanitize_credit_name(token, resolver)
             if sanitized:
-                add(*sanitized)
+                _merge_credit(found, sanitized)
 
     return list(found.values())
 
@@ -340,7 +552,12 @@ def extract_issue_numbers(pr_title: str, pr_body: str, closing_issues: list[dict
     return sorted(nums)
 
 
-def pr_to_entry(project_id: str, repo: str, pr: dict[str, Any]) -> dict[str, Any]:
+def pr_to_entry(
+    project_id: str,
+    repo: str,
+    pr: dict[str, Any],
+    resolver: IdentityResolver | None = None,
+) -> dict[str, Any]:
     number = int(pr["number"])
     raw_title = pr.get("title") or ""
     body = pr.get("body") or ""
@@ -351,7 +568,7 @@ def pr_to_entry(project_id: str, repo: str, pr: dict[str, Any]) -> dict[str, Any
 
     kind, scope, title, user_visible = classify_change(raw_title, labels)
     summary = extract_summary(body)
-    credits = extract_credits(body, closing_issues)
+    credits = extract_credits(body, closing_issues, resolver)
     issues = [n for n in extract_issue_numbers(raw_title, body, closing_issues) if n != number]
 
     merge_oid = ((pr.get("mergeCommit") or {}).get("oid") or "")[:9]
@@ -446,8 +663,10 @@ def apply_overrides(
     entries: list[dict[str, Any]],
     project_id: str,
     overrides: dict[str, Any],
+    resolver: IdentityResolver | None = None,
 ) -> list[dict[str, Any]]:
     """Apply manual overrides (credits, title, summary, kind, user_visible, extra_entries)."""
+    active_resolver = resolver or DEFAULT_RESOLVER
     entry_overrides = overrides.get("entries") or {}
     out: list[dict[str, Any]] = []
     for entry in entries:
@@ -460,12 +679,19 @@ def apply_overrides(
                 if field in patch:
                     entry[field] = patch[field]
             if "credits" in patch:
-                entry["credits"] = patch["credits"]
+                deduped: dict[str, dict[str, Any]] = {}
+                for credit in patch["credits"]:
+                    resolved = active_resolver.canonical_credit(credit)
+                    if resolved:
+                        _merge_credit(deduped, resolved)
+                entry["credits"] = list(deduped.values())
             elif "add_credits" in patch:
-                existing = {c["name"].lstrip("@").lower(): c for c in entry.get("credits", [])}
-                for credit in patch["add_credits"]:
-                    existing[credit["name"].lstrip("@").lower()] = credit
-                entry["credits"] = list(existing.values())
+                deduped = {}
+                for credit in [*entry.get("credits", []), *patch["add_credits"]]:
+                    resolved = active_resolver.canonical_credit(credit)
+                    if resolved:
+                        _merge_credit(deduped, resolved)
+                entry["credits"] = list(deduped.values())
         out.append(entry)
 
     for extra in overrides.get("extra_entries") or []:
@@ -517,12 +743,12 @@ def read_pre_pr_commits(local_repo: Path, before_iso: str | None) -> list[dict[s
 
 def summarize_project(project_meta: dict[str, Any], entries: list[dict[str, Any]]) -> dict[str, Any]:
     credit_counts: Counter[str] = Counter()
-    credit_meta: dict[str, dict[str, str]] = {}
+    credit_meta: dict[str, dict[str, Any]] = {}
     for e in entries:
         for c in e.get("credits") or []:
-            key = c["name"].lstrip("@").lower()
+            key = _credit_key(c)
             credit_counts[key] += 1
-            credit_meta.setdefault(key, c)
+            _merge_credit(credit_meta, c)
 
     top_credits = [
         {**credit_meta[key], "count": count}
@@ -553,12 +779,13 @@ def collect_project(
     local_repo: Path | None,
     overrides: dict[str, Any],
     out_dir: Path,
+    resolver: IdentityResolver | None = None,
 ) -> dict[str, Any]:
     project_id = project_meta["id"]
     repo = project_meta["repo"]
 
     prs = fetch_merged_prs_graphql(repo)
-    pr_entries = [pr_to_entry(project_id, repo, pr) for pr in prs]
+    pr_entries = [pr_to_entry(project_id, repo, pr, resolver) for pr in prs]
 
     earliest_pr = min((e["timestamp"] for e in pr_entries if e.get("timestamp")), default=None)
     pre_pr_entries: list[dict[str, Any]] = []
@@ -566,7 +793,7 @@ def collect_project(
         raw_commits = read_pre_pr_commits(local_repo, earliest_pr)
         pre_pr_entries = group_pre_pr_commits(project_id, repo, raw_commits)
 
-    entries = apply_overrides([*pr_entries, *pre_pr_entries], project_id, overrides)
+    entries = apply_overrides([*pr_entries, *pre_pr_entries], project_id, overrides, resolver)
     generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     meta = summarize_project(project_meta, entries)
 
@@ -591,11 +818,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--local-repo", type=Path, help="Local git checkout for pre-PR commit history")
     parser.add_argument("--projects-root", type=Path, help="Parent directory containing sibling project checkouts")
     parser.add_argument("--out", type=Path, default=Path("data/changelog"), help="Output directory for changelog shards")
+    parser.add_argument("--identities-db", type=Path, help="Optional fish-bot SQLite database with runtime identity aliases")
     args = parser.parse_args(argv)
 
     script_dir = Path(__file__).resolve().parent
     registry = json.loads((script_dir / "projects.json").read_text(encoding="utf-8"))
     overrides = json.loads((script_dir / "overrides.json").read_text(encoding="utf-8"))
+    resolver = load_identity_resolver(sqlite_db=args.identities_db)
     projects = registry["projects"]
 
     if args.project:
@@ -623,7 +852,7 @@ def main(argv: list[str] | None = None) -> int:
             if candidate.exists():
                 local = candidate
         print(f"Collecting {proj['id']} ({proj['repo']})...", file=sys.stderr)
-        meta = collect_project(proj, local, overrides, args.out)
+        meta = collect_project(proj, local, overrides, args.out, resolver)
         existing_manifest[proj["id"]] = meta
         t = meta["totals"]
         print(
