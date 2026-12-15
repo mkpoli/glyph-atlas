@@ -115,6 +115,18 @@ def test_export_editions_ordering_tiers_and_manifest(tmp_path: Path):
     assert on_disk == manifest
 
 
+def test_longkan_nlk_label_uses_catalogue_title():
+    expected = "(新修)龍龕手鑑（韓國國立中央圖書館）"
+    assert mod.EDITION_LABELS["longkan-nlk"] == expected
+    stemma_path = Path(__file__).resolve().parent.parent / "apps" / "review" / "static" / "data" / "edition-stemma.json"
+    stemma = json.loads(stemma_path.read_text(encoding="utf-8"))
+    nlk = next(e for e in stemma["stage1"]["editions"] if e["id"] == "longkan-nlk")
+    assert nlk["label"] == expected
+    assert nlk["full_label"] == f"龍龕手鏡・{expected}"
+    assert "朝鮮刻本" not in nlk["printing"]
+    assert "朝鮮刻本" not in stemma_path.read_text(encoding="utf-8")
+
+
 def test_kangxi_nlk2_bunkyu_1863_metadata_consistency():
     import yaml
     from glyph_atlas.corpus.sources import KNOWN

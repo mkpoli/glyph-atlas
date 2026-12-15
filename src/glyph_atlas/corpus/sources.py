@@ -432,7 +432,7 @@ KNOWN: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "longkan-nlk",
-        "note": "新修龍龕手鑑（朝鮮刻本，三冊，韓國國立中央圖書館藏 CNTS-00047969657）headwords aligned against qingque-data's 龍龕手鏡 table "
+        "note": "(新修)龍龕手鑑（三冊，韓國國立中央圖書館藏 CNTS-00047969657）headwords aligned against qingque-data's 龍龕手鏡 table "
                 "(scripts/cut_table_headwords.py).",
     },
     {
