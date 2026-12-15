@@ -1561,5 +1561,13 @@ describe('roadmap stats', () => {
       status: 'planned',
     })
     expect(ed.brief).toContain('27.7×19.1cm')
+
+    const fangyan = STAGES.find(s => s.key === 'dictionaries').works.find(w => w.title === '方言')
+    expect(fangyan.editions[0]).toMatchObject({
+      href: 'https://guji.nlc.cn/resource/resourceDetail?id=1011202&type=ziyuan',
+      volumes: '2冊',
+      status: 'underway',
+    })
+    expect(fangyan.editions[0].brief).toContain('00343')
   })
 })
