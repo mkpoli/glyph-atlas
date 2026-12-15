@@ -416,7 +416,7 @@ TERM = re.compile(rf"[{SPACELESS}]+|[^\W_{SPACELESS}]+")
 # is still JSON. MemGPT lets the model page through its own memory this way and notes that it
 # often stops paging early (Packer et al., arXiv 2310.08560), so a turn also gets the recalled memory
 # up front.
-LOOKUP_ROUNDS = 4
+LOOKUP_ROUNDS = 6
 # 珍字集覽 (the Rare Character Compendium, https://rare.glyphatlas.org) through its MCP endpoint, which
 # speaks the Model Context Protocol 2025-11-25 over plain JSON POSTs and takes anonymous writes, naming
 # the writer by the Mcp-Session-Id it hands out on initialize (unencoded-db src/routes/mcp/+server.ts,
@@ -426,7 +426,7 @@ LOOKUP_ROUNDS = 4
 COMPENDIUM_PROTOCOL = "2025-11-25"
 COMPENDIUM_TIMEOUT = 25.0
 COMPENDIUM_TOOLS_SECONDS = 3600
-COMPENDIUM_ROUNDS = 2
+COMPENDIUM_ROUNDS = 4
 LIBRARY_TIMEOUT = 25.0
 LIBRARY_TOOLS_SECONDS = 3600
 LIBRARY_MAX_BYTES = 2 * 1024 * 1024
@@ -446,6 +446,28 @@ COMPENDIUM_ADD = re.compile(r"[加添補补收錄录登改刪删]|入珍|加珍|
 COMPENDIUM_REPEAT_HOURS = 24
 COMPENDIUM_DEDUPE_TOOLS = frozenset({"add_record", "add_sighting", "add_comment"})
 COMPENDIUM_MODERATOR_TOOLS = frozenset({"set_hidden", "list_reports", "resolve_report", "set_comment_hidden", "redact_revision"})
+_RCC_WRITE_CLAIM_RE = re.compile(
+    r"(?:開了一?條新記錄|开了一?条新记录|開了新記錄|开了新记录|開了一?個新條目|开了一?个新条目|"
+    r"新建了|已新建|已建[立成]|已入[庫库]|已登[錄录]|已[錄录]入|已收[錄录]|已添加|已新增|"
+    r"已修改|已更新|已合[併并]|已[開开][立設设]|"
+    r"created\s+(?:a\s+)?(?:new\s+)?record|added\s+(?:a\s+)?(?:new\s+)?record|updated\s+record)",
+    re.IGNORECASE,
+)
+_RCC_CODE_RE = re.compile(r"\bR\+[0-9A-Fa-f]{4}\b")
+
+
+def _detect_unverified_rcc_write_claims(say: Sequence[str], written_codes: set[str]) -> list[str]:
+    """Return R+XXXX codes claimed as newly created/edited in `say` that were never written in this turn."""
+    full = "\n".join(say)
+    if not _RCC_WRITE_CLAIM_RE.search(full):
+        return []
+    claimed = list(dict.fromkeys(m.upper() for m in _RCC_CODE_RE.findall(full)))
+    if not claimed:
+        return []
+    normalized_written = {c.upper() for c in written_codes}
+    if any(code in normalized_written for code in claimed):
+        return []
+    return claimed
 # Explicit compendium signals that may open the compendium even from surrounding context lines.
 COMPENDIUM_EXPLICIT = re.compile(
     r"珍字|集[覽览]|入珍|加珍|收珍|入[庫库]|rare\.glyphatlas|compendium|R\+[0-9A-F]{4}\b|字[條条]|[條条]目|[見见][證证]|收[錄录]|sighting",
@@ -4645,7 +4667,7 @@ class DeepSeek(Model):
             "Your brain now runs on Gemini 4 Hydrogen (in chat, this mode is 魚姐姐 / 魚基米 — use the star emoji ✨ as your signature emoji instead of 🐳 so people can tell big sister apart from little sister 魚妹妹, who runs on DeepSeek Flash and uses 🐳)",
             note,
         )
-        max_rounds = max(4, min(lookup.rounds(), 8)) if lookup is not None else 4
+        max_rounds = max(4, min(lookup.rounds(), 12)) if lookup is not None else 4
         turn_deadline = time.monotonic() + DEEPSEEK_TURN_DEADLINE
         last: Exception | None = None
         for attempt in range(2):
@@ -4672,9 +4694,23 @@ class DeepSeek(Model):
                     )
                     past_deadline = time.monotonic() >= turn_deadline
                     final_round = round_idx >= max_rounds - 1 or past_deadline
+                    req_messages = messages
+                    if final_round and has_tool_history:
+                        req_messages = [
+                            *messages,
+                            {
+                                "role": "system",
+                                "content": (
+                                    "Tool rounds for this turn are finished; no further tool calls will run. "
+                                    "Report ONLY actions that actually succeeded in the tool results above. "
+                                    "NEVER claim to have created, edited, merged, or submitted a record, tag, or "
+                                    "R+XXXX code unless the corresponding write tool actually returned success in this turn."
+                                ),
+                            },
+                        ]
                     req: dict[str, Any] = {
                         "model": self.model,
-                        "messages": messages,
+                        "messages": req_messages,
                         "response_format": {"type": "json_object"},
                         "thinking": {"type": "enabled"} if (use_thinking and not past_deadline) else {"type": "disabled"},
                         "max_tokens": 4096 if (use_thinking and not past_deadline) else 2000,
@@ -7724,6 +7760,7 @@ class Lookup:
         self._roadmap_reply = ""
         self._roadmap_pages: dict[str, tuple[str, str]] = {}
         self.bookget_issues_created: list[int] = []
+        self.compendium_writes_succeeded: set[str] = set()
         self.on_slow: Callable[[str], None] | None = None
         self.pending_images: list[tuple[bytes, str, str, int, int]] = []
         self._screenshots: list[float] = []
@@ -8110,6 +8147,10 @@ class Lookup:
                 raise
             self.store.compendium_outcome(row, json.dumps(answer, ensure_ascii=False))
             log.info("珍字集覽 %s for %s: %s", name, self.caller, "refused" if "error" in answer else "done")
+            if "error" not in answer:
+                self.compendium_writes_succeeded.update(
+                    m.upper() for m in _RCC_CODE_RE.findall(json.dumps(answer, ensure_ascii=False))
+                )
         else:
             answer = self.compendium.call(name, args)
         if not self.told and self.compendium.instructions:
@@ -8709,6 +8750,7 @@ class Lookup:
         self._roadmap_reply = reply
         self._roadmap_pages.clear()
         self.bookget_issues_created: list[int] = []
+        self.compendium_writes_succeeded: set[str] = set()
 
     @staticmethod
     def _roadmap_source_url(url: str) -> str:
@@ -12598,6 +12640,22 @@ class Bot:
                                             **thread_kw, **ds_extra)
                     used_deepseek = True
             cancel_working_ack()
+            if act.say and self.lookup is not None:
+                written = getattr(self.lookup, "compendium_writes_succeeded", set())
+                fabricated = _detect_unverified_rcc_write_claims(act.say, written)
+                if fabricated:
+                    log.warning(
+                        "blocked hallucinated RCC write claim in %s for %s (claimed %s, written %s)",
+                        room_id, event_id, fabricated, sorted(written),
+                    )
+                    line = str(events[trigger]["body"]) if trigger is not None else ""
+                    lang = _reply_language(line, room_name=room_name, aliases=self.config.aliases)
+                    honest = {
+                        "zh-Hans": "老师，刚才查资料把这轮工具次数用完了，实际上还没来得及写入珍字集览，麻烦您再叫本鲸一次，我立刻帮您建好 🐳",
+                        "zh-Hant": "老師，剛才查資料把這輪工具次數用完了，實際上還沒來得及寫入珍字集覽，麻煩您再叫本鯨一次，我立刻幫您建好 🐳",
+                        "en": "I ran out of tool rounds before actually writing to the Rare Character Compendium, so no record was created yet — please ping me once more and I'll add it right away 🐳",
+                    }.get(lang, "老師，剛才查資料把這輪工具次數用完了，實際上還沒來得及寫入珍字集覽，麻煩您再叫本鯨一次，我立刻幫您建好 🐳")
+                    act = dataclasses.replace(act, say=(honest,))
             if ack_sent and not act.say and not act.recap and not (self.lookup is not None and self.lookup.pending_images):
                 line = str(events[trigger]["body"]) if trigger is not None else ""
                 lang = _reply_language(line, room_name=room_name, aliases=self.config.aliases)
