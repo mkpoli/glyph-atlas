@@ -9491,3 +9491,45 @@ def test_queue_bookget_tool_creates_labelled_issue_and_blocks_invalid_hosts(tmp_
         bad = lookup.run("queue_bookget", {"url": bad_url, "title": "bad"})
         assert "error" in bad, bad_url
 
+
+
+def test_library_write_tools_allowlist_and_direct_call_guard(tmp_path):
+    lib = fish_bot.PhilologyLibrary("https://library.example.test/mcp")
+    calls = []
+
+    def fake_send(method, params=None):
+        calls.append((method, params))
+        if method == "initialize":
+            return {"instructions": "Private philology library."}
+        if method == "tools/list":
+            return {"tools": [
+                {"name": "search_library", "description": "Search", "annotations": {"readOnlyHint": True}, "inputSchema": {"type": "object", "properties": {}}},
+                {"name": "list_wanted", "description": "Wanted", "annotations": {"readOnlyHint": True}, "inputSchema": {"type": "object", "properties": {}}},
+                {"name": "create_record", "description": "Create", "annotations": {"readOnlyHint": False}, "inputSchema": {"type": "object", "properties": {"title": {"type": "string"}}, "required": ["title"]}},
+                {"name": "delete_everything", "description": "Danger", "annotations": {"readOnlyHint": False}, "inputSchema": {"type": "object", "properties": {}}},
+            ]}
+        if method == "tools/call":
+            return {"content": [{"type": "text", "text": '{"id": "item-123", "title": "test"}'}]}
+        return {}
+
+    lib._send = fake_send
+    names = [t["name"] for t in lib.tools()]
+    assert names == ["search_library", "list_wanted", "create_record"]
+    assert not lib.writes("list_wanted")
+    assert lib.writes("create_record")
+
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "lib.sqlite3"), owner="mkpoli", library=lib)
+    # Non-direct turn: read-only tools offered, write tools hidden and blocked
+    lookup.allow_roadmap_submit = False
+    spec_names = {s["name"] for s in lookup.specs()}
+    assert "lib_list_wanted" in spec_names
+    assert "lib_create_record" not in spec_names
+    blocked = lookup.run("lib_create_record", {"title": "test"})
+    assert "error" in blocked
+
+    # Direct call turn: write tools offered and allowed
+    lookup.allow_roadmap_submit = True
+    spec_names = {s["name"] for s in lookup.specs()}
+    assert "lib_create_record" in spec_names
+    ok = lookup.run("lib_create_record", {"title": "test"})
+    assert ok["result"]["id"] == "item-123"
