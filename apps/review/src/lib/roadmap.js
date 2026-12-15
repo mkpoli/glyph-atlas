@@ -107,7 +107,8 @@ export const STAGES = [
       { edition: '明萬曆己丑（1589）重刊本（芝山開元寺）', holder: NDL, href: ndl(2552924), status: 'planned' },
       { edition: '明萬曆十七年（1589）刊本（近衛文庫）', holder: '京都大学附属図書館', href: 'https://rmda.kulib.kyoto-u.ac.jp/item/rb00008716', status: 'planned' }] },
     { title: '新修累音引證群籍玉篇', by: '邢準', volumes: '30卷', desc: '金代改編本《玉篇》，增補引證群籍與累音注音。', credit: '千千结', editions: [
-      { edition: '金刻本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY000526 新修絫音引證群籍玉篇 十二冊 金邢準撰 金刻本.pdf'), source: 'yupian-jin', status: 'published' }] },
+      { edition: '金刻本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY000526 新修絫音引證群籍玉篇 十二冊 金邢準撰 金刻本.pdf'), source: 'yupian-jin', status: 'published' },
+      { edition: '金刻本（十二冊，存二十九卷，國圖索書號11540，珍貴古籍00355）', holder: NLC, credit: '玄晖allen', brief: '14行，小字雙行38字，白口，四周雙邊；存卷一至二十、二十二至三十，陳昂批註。國圖平台有一葉重複致缺一葉，可據中華再造善本補齊。', sources: ['#2273 (玄晖allen, 2026-12-14)'], status: 'planned' }] },
     { title: '原本玉篇殘卷', by: '顧野王', volumes: '原30卷（殘存數卷）', desc: '南朝梁大同九年（543）顧野王原撰字書殘卷，今僅存日本古寫本數卷，保存大量六朝古訓與楷書字形。', credit: 'Syzygy', editions: [] },
     { title: '大廣益會玉篇', by: '顧野王撰、孫強增字、陳彭年等重修', volumes: '30卷', desc: '北宋大中祥符六年（1013）官修重訂本《玉篇》，分542部，為宋元明清最通行之部首字書。', credit: '千千结', editions: [
       { edition: '宋刊本（元版補刻，三冊，慶應斯道文庫影印）', holder: '宮内庁書陵部', href: 'https://db2.sido.keio.ac.jp/kanseki/bib_detail?bibid=043739', source: 'yupian-shoryobu', credit: '玄晖allen', brief: '南宋寧宗時期浙刊本（元代補版），現存最早宋版系統之一。', status: 'published' },
@@ -202,7 +203,8 @@ export const STAGES = [
       { edition: '明萬曆二十四年（1596）書林葉天熹刊本（二十卷首一卷，八冊）', holder: HYL, href: commons('Harvard drs 15865148 翰林重攷字義韻律大版海篇心鏡 v.1.pdf'), status: 'planned' },
       { edition: '明萬曆葉會廷刊本（二十卷八冊，経049-0010）', holder: NAJ, href: naj(1072000), credit: '千千结', sources: ['#2126 (千千结)', '#2136 (千千结)'], status: 'planned' },
       { edition: '明刊本（八冊）', holder: NAJ, href: naj(1071134), iiif: 'https://www.digital.archives.go.jp/api/iiif/4457274/manifest.json', credit: '千千结', sources: ['#2126 (千千结)', '#2136 (千千结)'], status: 'planned' }] },
-    { title: '海篇羣玉', desc: '明崇禎間（1639–1641）題黃道周編纂之《遵古本正韻石齋海篇》主體部分（二十卷，全題《新刻洪武元韻勘正切字海篇群玉》），與《海篇玉鑑》相近而刪簡歌訣與反切。', sources: ['#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [] },
+    { title: '海篇羣玉', desc: '明崇禎間（1639–1641）題黃道周編纂之《遵古本正韻石齋海篇》主體部分（二十卷，全題《新刻洪武元韻勘正切字海篇群玉》），與《海篇玉鑑》相近而刪簡歌訣與反切。', sources: ['#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [
+      { edition: '明崇禎間書林劉欽恩藜光堂刻本', holder: HYL, href: harvard(4319337), volumes: '20卷', credit: '千千结', brief: '合收《海篇群玉》二十卷、《篆林肆考》十五卷、《大藏直音》三卷。', sources: ['#2215 (千千结, 2026-12-12)', commons('Harvard drs 17560195 新刻洪武元韻勘正切字海篇群玉 v.2.pdf')], status: 'planned' }] },
     { title: '重校古本五音類聚四聲切韻直音海篇大全', desc: '明萬曆三十年（1602）刊，託名金韓孝彥重校；據明版《五音篇海》編纂，字書本編並記反切與直音，雜法多收書道筆法與字體圖式。', sources: ['#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [
       { edition: '明刊本（現存七冊，有缺卷）', holder: NAJ, href: naj(1070302), iiif: 'https://www.digital.archives.go.jp/api/iiif/4051197/manifest.json', credit: '千千结', sources: ['#2126 (千千结)', '#2136 (千千结)'], status: 'planned' },
       { edition: '明刊本（bsb00067064）', holder: 'Bayerische Staatsbibliothek', href: 'https://ostasien.digitale-sammlungen.de/view/bsb00067064?locale=zh_TW&page=1', iiif: 'https://api.digitale-sammlungen.de/iiif/presentation/v2/bsb00067064/manifest', credit: '玄晖allen', sources: ['#2188 (玄晖allen)'], status: 'planned' }] },
@@ -250,7 +252,8 @@ export const STAGES = [
       { edition: '元至大間江浙行省刊後至元二年（1336）余謙及明代遞修本（存三卷，三冊）', holder: NCL, href: commons('NCL-01122 書學正韻.pdf'), status: 'planned' }] },
     { title: '大明同文集舉要', desc: '具體底本待核。', sources: ['#2214 (千千结, 2026-12-12)'], credit: '千千结', editions: [] },
     { title: '同文備考', by: '王應電', volumes: '8卷（首3卷，附聲韻會通・韻要粗釋4卷）', desc: '明嘉靖間王應電撰，依六書體例析論篆體並附《聲韻會通》《韻要粗釋》。', credit: '千千结', editions: [
-      { edition: '同文備攷八卷首三卷 聲韻會通 韻要粗釋四卷 明嘉靖刻本', holder: '天一閣博物院', href: commons('Tianyige-330000-1705-0000321 同文備攷八卷首三卷聲韻會通 韻要粗釋四卷 明王應電撰 明嘉靖刻本.pdf'), credit: '千千结', sources: ['#1876 (千千结, 玄晖allen)'], status: 'planned' }] },
+      { edition: '同文備攷八卷首三卷 聲韻會通 韻要粗釋四卷 明嘉靖刻本', holder: '天一閣博物院', href: commons('Tianyige-330000-1705-0000321 同文備攷八卷首三卷聲韻會通 韻要粗釋四卷 明王應電撰 明嘉靖刻本.pdf'), credit: '千千结', brief: '缺卷六、卷七、卷八下。', sources: ['#1876 (千千结, 玄晖allen)', '#2216 (千千结, 2026-12-12)'], status: 'planned' },
+      { edition: '內閣文庫藏本', holder: NAJ, credit: '千千结', sources: ['#2216 (千千结, 2026-12-12)'], status: 'planned' }] },
     { title: '古文奇字', by: '朱謀㙔', volumes: '2卷', desc: '明萬曆間朱謀㙔輯錄古文奇字並加考釋。', credit: '千千结', editions: [
       { edition: '明萬曆刻本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY100333 古文奇字 明萬曆刻本.pdf'), status: 'planned' }] },
     { title: '俗書刊誤', by: '焦竑', volumes: '12卷', desc: '明萬曆間焦竑撰正字專書，分平上去入辨正通行俗字、字畫及讀音訛誤。', credit: '千千结', editions: [
@@ -428,6 +431,9 @@ export const STAGES = [
       { edition: '清康熙五年（1666）刊本（十二冊）', holder: PKU, href: archive('02076801.cn'), source: 'zihuibu-hyl', status: 'published' }] },
     { title: '字彙數求聲', sources: ['#2201 (千千结, 2026-12-11)'], credit: '千千结', editions: [] },
     { title: '諧聲品字箋', sources: ['#2201 (千千结, 2026-12-11)'], credit: '千千结', editions: [] },
+    { title: '字貫', by: '王錫侯', volumes: '40卷', sources: ['#2283 (你家胡妹, 2026-12-14)', '#2283 (玄晖allen, 2026-12-14)'], credit: '你家胡妹', editions: [
+      { edition: '江戸刊本（10冊，請求番号 278-0122）', holder: NAJ, href: naj(1070253), volumes: '40卷', brief: '簿冊標題：字貫；関連事項：字貫提要。', credit: '玄晖allen', sources: ['#2283 (玄晖allen, 2026-12-14)', naj(1070253)], status: 'planned' },
+      { edition: '清乾隆刊本（40冊，請求番号 経048-0003）', holder: NAJ, href: naj(1070262), volumes: '40卷（検具12卷・首1卷）', brief: '旧蔵者：豊後佐伯藩主毛利高標献上本。', credit: '玄晖allen', sources: ['#2283 (玄晖allen, 2026-12-14)', naj(1070262)], status: 'planned' }] },
     { title: '康熙字典', by: '張玉書等', volumes: '42卷（12集）', desc: '清康熙五十五年（1716）內府勅修，沿用214部首，收字47,035，為清代官定字形標準。', editions: [
       { edition: '清坊刻本（五雲堂，題道光七年重刊，三十二冊）', holder: WUL, href: commons('WUL-ho04_02491_康熙字典_01.pdf'), source: 'kangxi-zidian-wul', status: 'published' },
       { edition: '清康熙五十五年（1716）內府刻本（A02130，故宮同版，巳集上缺第百十三葉）', holder: NLC, credit: 'Syzygy', brief: '康熙殿版初刻本，與故宮藏本同版。', status: 'planned' },
@@ -604,7 +610,7 @@ export const STAGES = [
     { title: '孟法師碑', by: '褚遂良', editions: [
       { edition: '影印本（影印剪裱唐拓本）', holder: NDL, href: commons('NDL924688 孟法師碑.pdf'), aliases: [ndl(924688)], credit: 'Syzygy', sources: ['#2294 (Syzygy, 2026-12-15)'], status: 'planned' }] },
     { title: '集王聖教序', by: '王羲之集字、懷仁', editions: [
-      { edition: '宋拓聖教序 冊', holder: NPM, href: commons('NPM-故帖000013 宋拓聖教序 冊.pdf'), status: 'planned' },
+      { edition: '宋拓聖教序 冊（南宋拓，故帖000012）', holder: NPM, href: commons('NPM-故帖000012 宋拓聖教序 冊.pdf'), brief: '「聖慈」之「慈」字首三筆及「勝緣」之「緣」字左下以墨描補，仿北宋拓本特徵，使用宜慎。', sources: ['#2291 (Syzygy, 2026-12-14; 展覽說明20081012，轉引)', 'https://commons.wikimedia.org/wiki/File:NPM-%E6%95%85%E5%B8%96000012_%E5%AE%8B%E6%8B%93%E8%81%96%E6%95%99%E5%BA%8F_%E5%86%8A.pdf'], status: 'planned' },
       { edition: '集王聖教序', holder: TNM, href: colbase('tnm/TB-1633'), status: 'planned' }] },
     { title: '書譜', by: '孫過庭', editions: [
       { edition: '唐孫過庭書譜 卷', holder: NPM, href: commons('NPM-故書000058 唐孫過庭書譜 卷.pdf'), status: 'underway' }] },
@@ -661,8 +667,8 @@ export const STAGES = [
       { edition: '真字熱田本（十二巻）', holder: NDL, href: 'https://ndlsearch.ndl.go.jp/books/R100000002-I000000703325', status: 'underway' }] },
     { title: '李太白文集', by: '李白', volumes: '30卷', desc: '唐李白詩文集，北宋宋敏求編次三十卷，南宋蜀刻本為現存最古完整刻本系統。', credit: '千千结', editions: [
       { edition: '南宋蜀刻本（三十卷，A01021／國圖01025，卷十五至二十四為後配）', holder: NLC, href: 'https://commons.wikimedia.org/wiki/Category:%E6%9D%8E%E5%A4%AA%E7%99%BD%E6%96%87%E9%9B%86', brief: '國圖善本01025（A01021，掃描組412004001072）；卷十五至二十四為後配卷，收宋本字形時宜分別標記。', sources: ['#2052'], status: 'planned' }] },
-    { title: '范文正公集', by: '范仲淹', desc: '北宋范仲淹詩文集。', editions: [
-      { edition: '北宋刻本', holder: '', credit: 'Syzygy', sources: ['#1885 (Syzygy)'], status: 'planned' }] },
+    { title: '范文正公集', by: '范仲淹', volumes: '20卷', desc: '北宋范仲淹詩文集。', editions: [
+      { edition: '北宋刻本', holder: NLC, href: 'https://guji.nlc.cn/resource/resourceDetail?id=1011084&type=ziyuan', volumes: '9冊', credit: 'Syzygy', brief: '著錄題名《范文正公文集》二十卷；北宋（960–1127）刻本，卷一抄配。國家珍貴古籍名錄號01079，索書號11393；線裝，19.2×30.5cm；9行18字，白口，左右雙邊。', sources: ['#1885 (Syzygy)', '#2287 (Syzygy, 2026-12-14)', '#2287 (玄晖allen, 2026-12-14)'], status: 'planned' }] },
     { title: '松陵集', by: '皮日休、陸龜蒙', volumes: '10卷', desc: '晚唐皮日休、陸龜蒙唱和詩集，弘治蘇州刻本為嘉靖蘇式刻本之先聲。', sources: ['#2033 (Syzygy)'], credit: 'Syzygy', editions: [
       { edition: '明弘治十五年（1502）吳江縣知縣劉澤刻本（國圖17182）', holder: NLC, credit: 'Syzygy', brief: '弘治蘇州刊本代表，嘉靖蘇式刻本之先聲。', sources: ['#2033 (Syzygy)'], status: 'planned' }] },
     { title: '陵陽先生詩', by: '韓駒', desc: '宋韓駒詩集，清沈曾植合輯入《西江詩派韓饒二集》。', sources: ['#2090 (宇宙微光, 千千结)'], credit: '宇宙微光', editions: [
