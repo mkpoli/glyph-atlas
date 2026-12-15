@@ -9605,3 +9605,13 @@ def test_deepseek_search_fallback_and_no_false_positive_hang_fallback(tmp_path, 
     res_follow = bot.turn(ROOM, "$quiet_follow", task="follow")
     assert res_follow.say == ()
     assert not matrix.sent
+
+def test_normalize_aliases_replaces_old_aliases_with_canonical_in_memory(tmp_path):
+    store = fish_bot.Store(tmp_path / "aliases.sqlite3")
+    store.set_identity("Syzygy", github="syzygyyuan", aliases=("クリス", "克里斯", "苑師"))
+    text = "クリス 指出該本缺頁，克里斯 與 syzygyyuan 也補充了意見。"
+    normalized = store.normalize_aliases(text)
+    assert "クリス" not in normalized
+    assert "克里斯" not in normalized
+    assert normalized.startswith("Syzygy 指出")
+    assert "Syzygy 與" in normalized
