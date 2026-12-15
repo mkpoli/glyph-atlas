@@ -247,7 +247,7 @@ export const STAGES = [
     { title: '五侯鯖字海', by: '湯顯祖校訂', volumes: '20卷', desc: '明末字海系字書，託名湯顯祖編纂；雜法項目順序與《海篇正宗》一致，字書本編仍採字母分部，內容大抵同於《重校全補海篇直音》。', sources: ['#2147 (大岩本幸次 2004)'], credit: 'Kushim Jiang', editions: [
       { edition: '明刊本（請求番号 278-0107）', holder: NAJ, href: commons('NAJDA-278-0107 精刻海若湯先生校訂音釈五侯鯖字海1.pdf'), credit: '玄晖allen', status: 'planned' }] },
     { title: '鐫玉堂釐正竜頭字林備攷韻海全書', by: '李廷機', volumes: '16卷（首1卷）', desc: '明萬曆二十三年（1595）序刊，題李廷機修輯、林一新校閱；心鏡系海篇字書，雜法特重音韻條目（含〈切字指掌〉等），並直接參酌明版《五音篇海》。', sources: ['#2004 (千千结)', '#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [
-      { edition: '明刊本（十六卷首一卷，八冊，請求番号278-0210，昌平坂学問所旧蔵）', holder: NAJ, href: naj(1071465), volumes: '8冊', credit: '千千结', sources: ['#2004 (千千结)', '千千结 (2026-12-15)'], status: 'planned' }] },
+      { edition: '明刊本', holder: NAJ, href: naj(1071465), volumes: '8冊', credit: '千千结', brief: '十六卷首一卷，八冊，昌平坂学問所旧蔵，請求番号278-0210。', sources: ['#2004 (千千结)', '#2392 (千千结, 2026-12-15)'], status: 'planned' }] },
     { title: '全補切義玉篇廣韻', by: '題梁 顧野王', volumes: '30卷（首1卷）', sources: ['#2004 (千千结)', '#2185 (千千结, 玄晖allen)'], credit: '千千结', editions: [
       { edition: '明刊本（國圖ID 312002104666）', holder: NLC, href: 'https://guji.nlc.cn/resource/resourceDetail?id=1002618&type=ziyuan', volumes: '4冊', credit: '千千结', brief: '12行大小字不一，白口，四周單邊，雙魚尾，卷三有抄配。', sources: ['#2004 (千千结)', '#2337 (玄晖allen, 2026-12-15)'], status: 'planned' }] },
     { title: '直音篇', by: '章黼', volumes: '7卷', desc: '明正統間章黼撰部首直音字書，與《併音連聲韻學集成》相表裏。', credit: '千千结', editions: [
@@ -255,8 +255,10 @@ export const STAGES = [
       { edition: '明成化十七年（1481）刻，嘉靖二十四年、萬曆九年遞修本', holder: HYL, href: harvard(2530911), status: 'planned' },
       { edition: '明萬曆六年（1578）資政左室刊本', holder: NAJ, href: naj(1071459), credit: '玄晖allen', status: 'planned' }] },
     { title: '經史通用古今直音', by: '邵真人', credit: '千千结', sources: ['#2231 (千千结)'], editions: [] },
-    { title: '元聲韻學大成', by: '濮陽淶', credit: '千千结', sources: ['#2231 (千千结)'], editions: [] },
-    { title: '字學集要', by: '陶承學、毛曾', credit: '千千结', sources: ['#2231 (千千结)'], editions: [] },
+    { title: '元聲韻學大成', by: '濮陽淶', volumes: '4卷', credit: '千千结', sources: ['#2231 (千千结)'], editions: [
+      { edition: '明萬曆刊本', holder: NAJ, href: naj(1071829), iiif: 'https://www.digital.archives.go.jp/api/iiif/4421246/manifest.json', volumes: '4冊', pageCount: 416, credit: '千千结', brief: '四卷四冊，紅葉山文庫舊藏，請求番号経045-0001。', sources: ['#2231 (千千结)', '#2391 (千千结, 2026-12-15)'], status: 'planned' }] },
+    { title: '字學集要', by: '陶承學、毛曾', volumes: '4卷', credit: '千千结', sources: ['#2231 (千千结)'], editions: [
+      { edition: '明萬曆刊本', holder: NAJ, href: naj(1070354), iiif: 'https://www.digital.archives.go.jp/api/iiif/4421528/manifest.json', volumes: '4冊', pageCount: 383, credit: '千千结', brief: '四卷四冊，陶承學選、周恪校訂，紅葉山文庫舊藏，請求番号経050-0003。', sources: ['#2231 (千千结)', '#2391 (千千结, 2026-12-15)'], status: 'planned' }] },
     { title: '書文音義便考私編', by: '李登', credit: '千千结', sources: ['#2231 (千千结)'], editions: [] },
     { title: '難字直音', by: '李登', credit: '千千结', sources: ['#2231 (千千结)'], editions: [] },
     { title: '韻略易通', by: '蘭茂', volumes: '2卷', credit: '千千结', sources: ['#2231 (千千结)'], editions: [
