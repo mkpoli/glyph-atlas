@@ -391,6 +391,8 @@ describe('roadmap stats', () => {
     const dictionaries = STAGES.find(s => s.key === 'dictionaries').works
     const qqjTitles = dictionaries.filter(w => w.credit === '千千结').map(w => w.title)
     expect(qqjTitles).toEqual([
+      '字鏡（世尊寺本）',
+      '音訓篇立',
       '龍龕手鏡',
       '改併五音類聚四聲篇海',
       '新修累音引證群籍玉篇',
@@ -405,6 +407,8 @@ describe('roadmap stats', () => {
       '集韻考正',
       '改併五音集韻',
       '古今韻會舉要',
+      '古今韻會舉要小補',
+      '韻補',
       '新校經史海篇直音',
       '翰林重攷字義韻律大版海篇',
       '海篇羣玉',
@@ -419,6 +423,11 @@ describe('roadmap stats', () => {
       '鐫玉堂釐正竜頭字林備攷韻海全書',
       '全補切義玉篇廣韻',
       '直音篇',
+      '經史通用古今直音',
+      '元聲韻學大成',
+      '字學集要',
+      '書文音義便考私編',
+      '難字直音',
       '併音連聲韻學集成',
       '古俗字略',
       '合併字學篇韻便覽',
@@ -436,6 +445,8 @@ describe('roadmap stats', () => {
       '古今通韻',
       '字彙',
       '正字通',
+      '爾雅義疏',
+      '方言箋疏',
       '方言疏證',
       '續方言',
       '續方言新校補',
@@ -446,8 +457,12 @@ describe('roadmap stats', () => {
       '吳下方言考',
       '新方言',
       '廣雅疏證',
+      '博雅音',
+      '正名要錄',
       '駢雅訓纂',
       '新集藏經音義隨函錄',
+      '新譯大方廣佛華嚴經音義',
+      '紹興重雕大藏音',
       '說文長箋',
       '說文通詁',
       '說文解字攷異',
@@ -457,10 +472,19 @@ describe('roadmap stats', () => {
       '說文新附',
       '說文新附考',
       '說文通訓定聲',
+      '說文解字義證',
+      '說文解字音韻表',
+      '說文諧聲孳生述',
+      '復古編',
+      '字鑑',
+      '班馬字類',
+      '字通',
+      '漢隸字源',
       '廣金石韻府',
       '增廣金石韻府',
       '奇字韻',
       '六書統',
+      '六書統溯源',
       '六書正譌',
       '六書彙編',
       '六書精蘊',
@@ -1619,9 +1643,10 @@ describe('roadmap stats', () => {
     expect(dicts.find(w => w.title === '諧聲品字箋').editions[0].holder).toBe('国立公文書館（内閣文庫）')
   })
 
-  test('includes landmark East Asian dictionaries and Kaicheng Stone Classics with verified open-access scans', () => {
+  test('includes landmark East Asian dictionaries, Kaicheng Stone Classics, #2206, #2363, and #2231', () => {
     const dicts = STAGES.find(s => s.key === 'dictionaries').works
     const classics = STAGES.find(s => s.key === 'classics').works
+    const calligraphy = STAGES.find(s => s.key === 'calligraphy').works
     for (const title of [
       '和名類聚抄',
       '異体字弁',
@@ -1629,7 +1654,6 @@ describe('roadmap stats', () => {
       '字鑑',
       '漢隸字源',
       '隸辨',
-      '東國正韻',
       '訓蒙字會',
       '三韻聲彙',
       '指南玉音解義',
@@ -1639,6 +1663,23 @@ describe('roadmap stats', () => {
       expect(work, `missing ${title}`).toBeTruthy()
       expect(work.editions.length).toBeGreaterThan(0)
       expect(work.editions.every(e => e.href && e.status === 'planned')).toBe(true)
+    }
+    // #2206 東國正韻 (NLK 國寶第142號, uploaded by 玄晖allen)
+    const dongguk = dicts.find(w => w.title === '東國正韻')
+    expect(dongguk.editions[0]).toMatchObject({ holder: '국립중앙도서관', credit: '玄晖allen', status: 'planned' })
+    expect(dongguk.editions[0].edition).toContain('國寶第142號')
+    // #2363 書譜 停雲館帖本
+    const shupu = calligraphy.find(w => w.title === '書譜')
+    const tingyun = shupu.editions.find(e => e.edition.includes('停雲館帖本'))
+    expect(tingyun).toMatchObject({ holder: '故宮博物院', credit: 'Syzygy', status: 'planned' })
+    // #2231 字鏡（世尊寺本） + 23 confirmed works credited to 千千结
+    const jikyo = dicts.find(w => w.title === '字鏡（世尊寺本）')
+    expect(jikyo.editions[0].href).toBe('https://dl.ndl.go.jp/pid/8799776')
+    expect(jikyo.editions[0].aliases).toContain('https://dl.ndl.go.jp/pid/8799777')
+    for (const title of ['爾雅義疏', '方言箋疏', '說文解字義證', '博雅音', '正名要錄', '音訓篇立', '班馬字類', '字通', '韻補', '古今韻會舉要小補', '六書統溯源', '難字直音']) {
+      const w = dicts.find(x => x.title === title)
+      expect(w, `missing #2231 ${title}`).toBeTruthy()
+      expect(w.credit).toBe('千千结')
     }
     const kaicheng = classics.find(w => w.title === '開成石經')
     expect(kaicheng).toBeTruthy()
