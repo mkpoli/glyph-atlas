@@ -1706,4 +1706,21 @@ describe('roadmap stats', () => {
     expect(dicts.find(w => w.title === '五經文字').editions.some(e => e.href?.includes('tou1544a.html'))).toBe(true)
     expect(dicts.find(w => w.title === '九經字樣').editions.some(e => e.href?.includes('tou1544a.html'))).toBe(true)
   })
+
+  test('covers #2316 原本玉篇續四庫本, #2315 handwritten documents, #2288 Yuansha ref, and 6 verified Commons scans', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    const misc = STAGES.find(s => s.key === 'miscellanies').works
+    const yuanben = dicts.find(w => w.title === '原本玉篇殘卷')
+    expect(yuanben.editions.some(e => e.edition.includes('續修四庫全書本') && e.sources?.some(s => s.includes('c5d7ab32-7fd8-441f-b1b8-03c88acf92b6')))).toBe(true)
+    const yupian = dicts.find(w => w.title === '大廣益會玉篇')
+    expect(yupian.editions.find(e => e.source === 'yupian-yuan').sources?.some(s => s.includes('e25fb6c1-60d8-4999-be5d-a472c7489994'))).toBe(true)
+    const handwritten = misc.find(w => w.title === '清代試帖・奏疏・檔案（手寫文獻）')
+    expect(handwritten).toBeTruthy()
+    expect(handwritten.credit).toBe('Syzygy')
+    for (const title of ['古今韻會舉要小補', '爾雅義疏', '廣雅疏證', '說文通訓定聲', '說文解字義證', '班馬字類']) {
+      const w = dicts.find(x => x.title === title)
+      expect(w.editions.length, `expected linked edition for ${title}`).toBeGreaterThan(0)
+      expect(w.editions[0].href).toContain('commons.wikimedia.org')
+    }
+  })
 })
