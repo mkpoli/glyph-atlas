@@ -38,11 +38,12 @@ mock.module('$views/Explore.svelte', () => ({ default: () => {} }))
 mock.module('$lib/inspector.svelte.js', () => ({ useInspector: () => ({ inspect() {} }) }))
 mock.module('$lib/session.svelte.js', () => ({ useSession: () => ({ state: { ink: 'original' }, setInk() {} }) }))
 const { default: Collection } = await import('../src/routes/[lang=locale]/+page.svelte')
-const { characterPaths, pagePaths, urlset } = await import('../src/lib/sitemap.js')
+const { characterPaths, characterShardCount, CHARACTER_SHARD_SIZE, pagePaths, urlset } = await import('../src/lib/sitemap.js')
 const { GET: robots } = await import('../src/routes/robots.txt/+server.js')
 const sitemap = await import('../src/lib/sitemap.js')
 const { index } = sitemap
 mock.module('$lib/sitemap.js', () => sitemap)
+const { GET: charactersShardSitemap } = await import('../src/routes/sitemaps/characters/[tag]/[part].xml/+server.js')
 const { GET: pagesSitemap } = await import('../src/routes/sitemaps/pages/[tag].xml/+server.js')
 
 describe('search indexing', () => {
@@ -129,7 +130,7 @@ describe('search indexing', () => {
   })
   it('lists public landing pages and form families in each language', async () => {
     const paths = await pagePaths(() => {})
-    expect(paths).toEqual(['/', '/about', '/contact', '/datasets', '/hierarchy', '/privacy', '/ranking', '/roadmap', '/stemma', '/timeline', '/forms/U+304B'])
+    expect(paths).toEqual(['/', '/about', '/changelog', '/contact', '/datasets', '/hierarchy', '/privacy', '/ranking', '/roadmap', '/stemma', '/timeline', '/forms/U+304B'])
     const body = await urlset('https://atlas.test', paths, LOCALES.map(locale => locale.tag)).text()
     for (const tag of LOCALES.map(locale => locale.tag)) {
       for (const path of paths) expect(body).toContain(`<loc>https://atlas.test${localize(path, tag)}</loc>`)
@@ -137,16 +138,44 @@ describe('search indexing', () => {
     expect(body).not.toContain('hreflang="lzh"')
     expect(body).not.toContain('/review</loc>')
   })
-  it('lists each language\'s pages and character pages as separate sitemap files', async () => {
-    const body = await index('https://atlas.test').text()
+  it('lists each language\'s pages and sharded character pages as separate sitemap files', async () => {
+    const body = await index('https://atlas.test', 2).text()
     for (const { tag } of LOCALES) {
       expect(body).toContain(`<loc>https://atlas.test/sitemaps/pages/${tag}.xml</loc>`)
-      expect(body).toContain(`<loc>https://atlas.test/sitemaps/characters/${tag}.xml</loc>`)
+      expect(body).toContain(`<loc>https://atlas.test/sitemaps/characters/${tag}/1.xml</loc>`)
+      expect(body).toContain(`<loc>https://atlas.test/sitemaps/characters/${tag}/2.xml</loc>`)
+      expect(body).not.toContain(`/sitemaps/characters/${tag}.xml`)
     }
     expect(body).not.toContain('/sitemaps/pages.xml')
+    expect(characterShardCount(0)).toBe(1)
+    expect(characterShardCount(CHARACTER_SHARD_SIZE)).toBe(1)
+    expect(characterShardCount(CHARACTER_SHARD_SIZE + 1)).toBe(2)
+
     const file = await pagesSitemap({ fetch: () => {}, params: { tag: 'ja' }, url: new URL('https://atlas.test/sitemaps/pages/ja.xml') }).then(response => response.text())
     expect(file).toContain('<loc>https://atlas.test/ja/contact</loc>')
     expect(file).not.toContain('<loc>https://atlas.test/en/contact</loc>')
+
+    counts = [['あ', 'U+3042', 3, 0, false], ['い', 'U+3044', 2, 0, false]]
+    const shard1 = await charactersShardSitemap({
+      fetch: () => {},
+      params: { tag: 'ja', part: '1' },
+      url: new URL('https://atlas.test/sitemaps/characters/ja/1.xml'),
+    }).then(response => response.text())
+    expect(shard1).toContain('<loc>https://atlas.test/ja/character/U+3042</loc>')
+    expect(shard1).toContain('<loc>https://atlas.test/ja/character/U+3044</loc>')
+    expect(shard1).not.toContain('<loc>https://atlas.test/en/character/U+3042</loc>')
+
+    await expect(charactersShardSitemap({
+      fetch: () => {},
+      params: { tag: 'ja', part: '2' },
+      url: new URL('https://atlas.test/sitemaps/characters/ja/2.xml'),
+    })).rejects.toMatchObject({ status: 404 })
+    await expect(charactersShardSitemap({
+      fetch: () => {},
+      params: { tag: 'ja', part: '0' },
+      url: new URL('https://atlas.test/sitemaps/characters/ja/0.xml'),
+    })).rejects.toMatchObject({ status: 404 })
+    counts = []
   })
   it('keeps crawlers out of run pages in every language', async () => {
     const body = await robots({ url: new URL('https://atlas.test/robots.txt') }).text()

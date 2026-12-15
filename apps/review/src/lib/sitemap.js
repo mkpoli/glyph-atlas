@@ -11,11 +11,20 @@ const xml = body => new Response(`<?xml version="1.0" encoding="UTF-8"?>\n${body
   headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=86400' },
 })
 
-/** The sitemap files the index names: each language's collection pages, and each language's character and grapheme pages. */
-export const index = origin => xml(`<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${['pages', 'characters'].flatMap(kind => LOCALES.map(locale => `/sitemaps/${kind}/${locale.tag}.xml`))
-  .map(path => `  <sitemap><loc>${escape(origin + path)}</loc></sitemap>`).join('\n')}
+export const CHARACTER_SHARD_SIZE = 5000
+export const characterShardCount = total => Math.max(1, Math.ceil(total / CHARACTER_SHARD_SIZE))
+
+/** The sitemap files the index names: each language's collection pages, and sharded character/grapheme sitemaps. */
+export const index = (origin, characterShards = 1) => {
+  const parts = Array.from({ length: Math.max(1, characterShards) }, (_, i) => i + 1)
+  const paths = [
+    ...LOCALES.map(locale => `/sitemaps/pages/${locale.tag}.xml`),
+    ...LOCALES.flatMap(locale => parts.map(part => `/sitemaps/characters/${locale.tag}/${part}.xml`)),
+  ]
+  return xml(`<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${paths.map(path => `  <sitemap><loc>${escape(origin + path)}</loc></sitemap>`).join('\n')}
 </sitemapindex>`)
+}
 
 /**
  * `paths` in the languages `tags`, each entry naming the page in every language search engines have a
