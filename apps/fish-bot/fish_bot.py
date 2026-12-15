@@ -6707,7 +6707,7 @@ def _extract_nlc_id(url: str) -> str | None:
     host = (parts.hostname or "").rstrip(".").lower()
     if host.endswith("nlc.cn"):
         qs = urllib.parse.parse_qs(parts.query)
-        for key in ("fid", "id"):
+        for key in ("fid", "id", "metadataId"):
             val = (qs.get(key) or [""])[0].strip()
             if val and re.fullmatch(r"\d{6,}", val):
                 return val
@@ -6717,6 +6717,155 @@ def _extract_nlc_id(url: str) -> str | None:
         if m:
             return m.group(1)
     return None
+
+
+def _fetch_guji_nlc_detail(url: str, *, timeout: float = LOOKUP_TIMEOUT) -> dict[str, Any] | None:
+    """Fetch structured bibliographic metadata directly from guji.nlc.cn's JSON API,
+    bypassing the Vue '正在加载中...' SPA shell."""
+    try:
+        parts = urllib.parse.urlsplit(url.strip())
+    except ValueError:
+        return None
+    host = (parts.hostname or "").rstrip(".").lower()
+    if host != "guji.nlc.cn":
+        return None
+    qs = urllib.parse.parse_qs(parts.query)
+    item_id = ""
+    for key in ("id", "metadataId"):
+        val = (qs.get(key) or [""])[0].strip()
+        if val and re.fullmatch(r"\d+", val):
+            item_id = val
+            break
+    if not item_id:
+        return None
+    api_url = f"https://guji.nlc.cn/api/anc/ancMetadataDetail/{item_id}"
+    req = urllib.request.Request(
+        api_url,
+        headers={
+            "Accept": "application/json",
+            "Referer": url,
+            "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            payload = json.loads(resp.read().decode("utf-8", errors="replace"))
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, ValueError) as err:
+        raise ModelError(f"guji.nlc.cn API failed for id={item_id}: {err}") from None
+    data = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(data, dict):
+        raise ModelError(f"guji.nlc.cn API returned no data for id={item_id}")
+
+    lines: list[str] = []
+    titles: list[str] = []
+    for pt in data.get("parallelTitle") or []:
+        if not isinstance(pt, dict):
+            continue
+        t = str(pt.get("title") or "").strip()
+        if t:
+            titles.append(t)
+        creators = []
+        for cr in pt.get("creators") or []:
+            if not isinstance(cr, dict):
+                continue
+            stmt = str(cr.get("statementOfResponsiblePerson") or "").strip()
+            name = str(cr.get("creator") or "").strip()
+            role = str(cr.get("role") or "").strip()
+            piece = f"({stmt}){name} {role}".strip() if stmt else f"{name} {role}".strip()
+            if piece:
+                creators.append(piece)
+        if t or creators:
+            lines.append(f"題名與責任者：{t} {' '.join(creators)}".strip())
+
+    if data.get("directoryNumber"):
+        lines.append(f"國家珍貴古籍名錄號：{data['directoryNumber']}")
+    if data.get("rareNumber"):
+        lines.append(f"善本書號：{data['rareNumber']}")
+    if data.get("censusNumber"):
+        lines.append(f"古籍普查登記號：{data['censusNumber']}")
+    if data.get("edition"):
+        lines.append(f"版本類型：{data['edition']}")
+
+    pub = data.get("publisher")
+    if isinstance(pub, dict):
+        pub_parts = []
+        for p in pub.get("publishing") or []:
+            if not isinstance(p, dict):
+                continue
+            ig = p.get("issuedGregorian") or {}
+            era = f"{ig.get('issuedChineseCalendar') or ''}({ig.get('issuedGregorianCalendar') or ''})".strip("()")
+            who = str(p.get("publisher") or "").strip()
+            place = str(p.get("placeOfPublication") or "").strip()
+            s = " ".join(x for x in (era, place, who) if x)
+            if s:
+                pub_parts.append(s)
+        if pub.get("printedChineseCalendar") or pub.get("printedGregorianCalendar"):
+            pub_parts.append(f"{pub.get('printedChineseCalendar') or ''}({pub.get('printedGregorianCalendar') or ''})".strip("()"))
+        if pub.get("printingMethod"):
+            pub_parts.append(str(pub["printingMethod"]))
+        if pub_parts:
+            lines.append(f"出版與刻印：{' / '.join(pub_parts)}")
+
+    for desc in data.get("description") or []:
+        if not isinstance(desc, dict):
+            continue
+        if desc.get("editionDescription"):
+            lines.append(f"版本：{desc['editionDescription']}")
+        pf = [str(x).strip() for x in (desc.get("paragraphFormat") or []) if str(x).strip()]
+        fs = [str(x).strip() for x in (desc.get("frameSize") or []) if str(x).strip()]
+        if pf or fs:
+            lines.append(f"版式：{'；'.join(pf)}" + (f"（版框 {'、'.join(fs)}）" if fs else ""))
+        if desc.get("description"):
+            lines.append(f"附註：{str(desc['description']).strip()}")
+
+    for pd in data.get("physicalDescription") or []:
+        if not isinstance(pd, dict):
+            continue
+        bits = [str(pd.get("binding") or "").strip(), str(pd.get("quantity") or "").strip()]
+        dims = [str(x).strip() for x in (pd.get("dimension") or []) if str(x).strip()]
+        if dims:
+            bits.append("開本 " + "、".join(dims))
+        bits = [b for b in bits if b]
+        if bits:
+            lines.append(f"載體形態：{' '.join(bits)}")
+
+    for loc in data.get("location") or []:
+        if not isinstance(loc, dict):
+            continue
+        unit = str(loc.get("collectionUnit") or "").strip()
+        calls = [str(x).strip() for x in (loc.get("callNumber") or []) if str(x).strip()]
+        if unit or calls:
+            lines.append(f"收藏單位：{unit}" + (f"（索書號 {'、'.join(calls)}）" if calls else ""))
+
+    for prov in data.get("provenance") or []:
+        if not isinstance(prov, dict):
+            continue
+        notes = []
+        for iw in prov.get("inscriptionWriter") or []:
+            if not isinstance(iw, dict):
+                continue
+            piece = " ".join(str(iw.get(k) or "").strip() for k in ("writerStat", "inscriptionWriter", "inscriptionRole") if str(iw.get(k) or "").strip())
+            if piece:
+                notes.append(piece)
+        if prov.get("provenance"):
+            notes.append(str(prov["provenance"]).strip())
+        if notes:
+            lines.append(f"收藏與題跋：{'；'.join(notes)}")
+
+    for subj in data.get("subject") or []:
+        if isinstance(subj, dict) and subj.get("fdc"):
+            fdc = [str(x).strip() for x in subj["fdc"] if str(x).strip()]
+            if fdc:
+                lines.append(f"分類：{'；'.join(fdc)}")
+
+    if data.get("bookId"):
+        lines.append(f"平台書號：{data['bookId']}")
+    pics = data.get("picArray")
+    if isinstance(pics, list) and pics:
+        lines.append(f"預覽圖數：{len(pics)} 幅（平台 ID {item_id}）")
+
+    title = titles[0] if titles else f"中華古籍智慧化服務平台 ID {item_id}"
+    return {"url": url, "title": title, "content": "\n".join(lines), "rendered": True}
 
 
 def _free_web_search(query: str, count: int = 10) -> list[dict[str, Any]]:
@@ -8053,7 +8202,12 @@ class Lookup:
                 }
             force_render = args.get("render") is True
             gemini_open = hasattr(self.gemini, "breaker_open") and self.gemini.breaker_open()
-            if force_render:
+            guji_page = None
+            with contextlib.suppress(ModelError):
+                guji_page = _fetch_guji_nlc_detail(url)
+            if guji_page is not None:
+                page = guji_page
+            elif force_render:
                 try:
                     page = _fetch_rendered_page(url)
                 except ModelError:

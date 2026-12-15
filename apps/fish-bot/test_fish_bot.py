@@ -9685,3 +9685,42 @@ def test_idp_landing_403_falls_back_to_iiif_manifest_and_follow_keeps_recent_ima
     )
     bot.turn(ROOM, "$u_follow", task="follow")
     assert seen_stop == [False]
+
+
+def test_read_page_fetches_guji_nlc_json_api_directly(tmp_path, monkeypatch):
+    guji_url = "https://guji.nlc.cn/resource/resourceDetail?id=1401372&type=ziyuan"
+    sample_api = {
+        "msg": "成功",
+        "code": 200,
+        "data": {
+            "id": 1401372,
+            "edition": "刻本",
+            "rareNumber": "經4995",
+            "parallelTitle": [{"title": "書學正韻𨤖：三十六卷", "creators": [{"statementOfResponsiblePerson": "元", "creator": "揚桓", "role": "𠨎集"}]}],
+            "description": [{"editionDescription": "元（1206-1368）刻明（1368-1644）修本", "paragraphFormat": ["半葉八行"], "frameSize": ["22.5×16.8cm"]}],
+            "physicalDescription": [{"binding": "綫裝", "quantity": "16冊", "dimension": ["27.7×19.1cm"]}],
+            "location": [{"collectionUnit": "南京圖書館", "callNumber": ["110144"]}],
+            "provenance": [{"inscriptionWriter": [{"writerStat": "清", "inscriptionWriter": "丁丙", "inscriptionRole": "跋"}]}],
+            "picArray": [{"imageId": 1}, {"imageId": 2}],
+        },
+    }
+
+    class FakeResp:
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def read(self): return json.dumps(sample_api, ensure_ascii=False).encode("utf-8")
+
+    seen_urls = []
+    def fake_urlopen(req, timeout=None):
+        seen_urls.append(req.full_url)
+        return FakeResp()
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", fake_urlopen)
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "guji.sqlite3"), owner="mkpoli")
+    res = lookup.run("read_page", {"url": guji_url})
+    assert seen_urls == ["https://guji.nlc.cn/api/anc/ancMetadataDetail/1401372"]
+    assert res["title"] == "書學正韻𨤖：三十六卷"
+    assert "元（1206-1368）刻明（1368-1644）修本" in res["text"]
+    assert "南京圖書館" in res["text"]
+    assert "經4995" in res["text"]
+    assert "16冊" in res["text"]
