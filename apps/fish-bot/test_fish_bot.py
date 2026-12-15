@@ -10359,3 +10359,137 @@ def test_model_send_retries_transient_connection_reset(monkeypatch):
     assert data["choices"][0]["message"]["content"] == "ok"
     assert len(calls) == 2
     assert sleeps == [1.0]
+
+
+@pytest.mark.parametrize("ids", [
+    # All 13 binary operators
+    "⿰木木", "⿱二山", "⿴囗玉", "⿵冂人", "⿶凵木", "⿷匚木",
+    "⿸广木", "⿹勹木", "⿺辶木", "⿻十〇", "⿼コ一", "⿽戈一", "㇯大一",
+    # Both ternary operators
+    "⿲木火木", "⿳艹罒心",
+    # All 3 unary operators
+    "⿾木", "⿿木", "〾木",
+    # Nested compositions
+    "⿰亻⿱艹木", "⿳艹⿲木火木心", "⿰⿾木⿿火",
+    # Custom unencoded component forms
+    "⿰{1}木", "⿰{53}火", "⿰&CDP-8BD0;木", "⿰#(-𠃌㇉)木",
+    # Modifiable operators with zi.tools modifier
+    "⿻[1:]十口", "⿴[0.5]囗玉",
+    # Variation selectors, trailing loose marks, unknown component, Hangul jamo, high-plane CJK
+    "⿰邊\U000E0100火", "⿰木\uFE00火", "⿰亻木ˊ", "⿰氵青゛",
+    "⿰？木", "⿰\u1100\u1161木", "⿰\U00031350木",
+])
+def test_validate_ids_accepts_well_formed_sequences(ids):
+    assert fish_bot.validate_ids(ids) is None
+
+
+@pytest.mark.parametrize("ids, expected", [
+    # Issue #2478 regression: extra trailing component on binary operator
+    ("⿱二山中", "extra trailing"),
+    ("⿰木木木", "extra trailing"),
+    ("⿲木木木木", "extra trailing"),
+    ("⿾木木", "extra trailing"),
+    ("⿰木木⿰日日", "extra trailing"),
+    # Truncated / missing components
+    ("⿱二", "incomplete IDS"),
+    ("⿲木木", "incomplete IDS"),
+    ("⿲木", "incomplete IDS"),
+    ("⿾", "incomplete IDS"),
+    ("⿰木⿱日", "incomplete IDS"),
+    ("㇯大", "incomplete IDS"),
+    # Non-IDC start / bare character
+    ("峠", "must start with"),
+    ("山", "must start with"),
+    ("木⿰日月", "must start with"),
+    # Empty / whitespace
+    ("", "non-empty"),
+    ("   ", "whitespace"),
+    ("⿰ 山 東", "whitespace"),
+    ("⿰山\n東", "whitespace"),
+    # Draft slots
+    ("⿰山⬚", "placeholder"),
+    ("⿰山＋", "placeholder"),
+    # Stray selectors, combining marks, control/invisible chars
+    ("⿰\uFE00木", "variation selector"),
+    ("⿰木木\uFE00\uFE00", "extra trailing"),
+    ("⿰\u0301木", "combining mark"),
+    ("⿰\x00木", "control or invisible"),
+    ("⿰\u200b木", "control or invisible"),
+    ("⿰\u034f木", "control or invisible"),
+    # Malformed custom entities
+    ("⿰&CDP-8BD0木", "extra trailing"),
+    ("⿰{12木", "extra trailing"),
+    ("⿰{12345}木", "extra trailing"),
+    # Over max length
+    ("⿰" * 101 + "木" * 102, "maximum length"),
+])
+def test_validate_ids_rejects_malformed_sequences(ids, expected):
+    err = fish_bot.validate_ids(ids)
+    assert err is not None
+    assert expected in err
+
+
+def test_compendium_validates_ids_before_add_and_edit(tmp_path, monkeypatch):
+    server = FakeCompendium()
+    server_tools = [
+        COMPENDIUM_TOOLS[0],
+        COMPENDIUM_TOOLS[1],
+        {"name": "edit_record", "description": "Edit a record", "annotations": {"readOnlyHint": False},
+         "inputSchema": {"type": "object", "required": ["record", "rev"], "properties": {
+             "record": {"type": "string"}, "rev": {"type": "integer"},
+             "ids": {"type": "array", "items": {"type": "string"}},
+         }}},
+    ]
+    orig = server.__call__
+
+    def fake_urlopen(request, timeout=None):
+        body = json.loads(request.data)
+        if body["method"] == "tools/list":
+            payload = {"jsonrpc": "2.0", "id": body["id"], "result": {"tools": server_tools}}
+            return contextlib.nullcontext(type("R", (), {"headers": {}, "read": lambda self: json.dumps(payload).encode()})())
+        return orig(request, timeout)
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", fake_urlopen)
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    compendium = fish_bot.Compendium("https://rare.example/mcp", store)
+    lookup = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False, compendium=compendium)
+    lookup.offer_compendium, lookup.may_write, lookup.caller, lookup.here = True, True, "@asker:example", ROOM
+
+    # Invalid IDS on add_record is blocked before any remote call or write log entry.
+    bad = lookup.run("rare_add_record", {"ids": ["⿱二山中"], "sightings": [{"place": "test"}]})
+    assert "error" in bad
+    assert "extra trailing" in bad["error"]
+    assert "Do NOT silently guess" in bad["error"]
+    assert not any(m == "tools/call" for m, _, _ in server.requests)
+    assert store.compendium_writes(0) == 0
+
+    # Empty list, non-list, and mixed valid+invalid lists are also rejected.
+    for bad_ids in ([], "⿱二山", ["⿱二山", "⿱二"], [123]):
+        res = lookup.run("rare_add_record", {"ids": bad_ids, "sightings": [{"place": "test"}]})
+        assert "error" in res
+    assert not any(m == "tools/call" for m, _, _ in server.requests)
+
+    # Invalid IDS on edit_record is also blocked.
+    bad_edit = lookup.run("rare_edit_record", {"record": "1", "rev": 1, "ids": ["峠"]})
+    assert "error" in bad_edit
+    assert "must start with" in bad_edit["error"]
+    assert not any(m == "tools/call" for m, _, _ in server.requests)
+
+    # Valid IDS on add_record passes through verbatim.
+    ok_add = lookup.run("rare_add_record", {"ids": ["⿱二山"], "sightings": [{"place": "test"}]})
+    assert "result" in ok_add
+    sent_add = [p["arguments"] for m, p, _ in server.requests if m == "tools/call"][-1]
+    assert sent_add["ids"] == ["⿱二山"]
+
+    # Omitting ids on add_record or edit_record remains allowed.
+    ok_no_ids = lookup.run("rare_add_record", {"sightings": [{"place": "undescribable"}]})
+    assert "result" in ok_no_ids
+    ok_edit = lookup.run("rare_edit_record", {"record": "1", "rev": 2, "ids": ["⿱二山", "⿳一一日"]})
+    assert "result" in ok_edit
+    ok_edit_no_ids = lookup.run("rare_edit_record", {"record": "1", "rev": 3})
+    assert "result" in ok_edit_no_ids
+
+
+def test_persona_instructs_verbatim_ids_and_validation_confirmation():
+    assert "verbatim" in fish_bot.PERSONA_PROMPT
+    assert "never add, drop, or silently rewrite components" in fish_bot.PERSONA_PROMPT
