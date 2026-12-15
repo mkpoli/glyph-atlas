@@ -1,0 +1,142 @@
+id: nom-ocr-data
+corpus: nom-ocr-data
+prefix: nom-ocr
+name: 越南漢喃古籍OCR語料庫（Aerbote88/nom-ocr-data）
+publisher: Albert Errickson (Hugging Face Datasets / Digitizing Vietnam)
+holder: National Library of Vietnam / Vietnamese Nôm Preservation Foundation (VNPF) / Columbia University Libraries
+kind: ocr-corpus
+url: https://huggingface.co/datasets/Aerbote88/nom-ocr-data
+revision: huggingface-2026-12
+licence: CC-BY-4.0
+licence_evidence: https://huggingface.co/datasets/Aerbote88/nom-ocr-data/blob/main/README.md
+attribution: >-
+  Albert Errickson, Nôm OCR Training Corpus (CC BY 4.0); source scans by Vietnamese Nôm Preservation
+  Foundation (VNPF, 1999–2018) with the National Library of Vietnam, stewarded by Columbia University
+  Libraries (Digitizing Vietnam)
+origin: vietnam
+production: printed/woodblock
+register: mixed
+genre:
+  - literature
+  - religion
+  - history
+works:
+  ai-nam-quoc-su-dien-ca-moq436rw:
+    short_id: dai-nam-quoc-su-dien-ca
+    title: 大南國史演歌（越南國家圖書館藏 R.267）
+    work: 大南國史演歌
+    shelfmark: R.267
+    genre: [history, verse]
+  co-chau-phap-van-phat-ban-hanh-ngu-luc-moszgm0q:
+    short_id: co-chau-phap-van-ngu-luc
+    title: 古珠法雲佛本行語錄（古本，圓悫解義）
+    work: 古珠法雲佛本行語錄
+    genre: [religion]
+  nu-tac-dien-am-morw899y:
+    short_id: nu-tac-dien-am
+    title: 女則演音（阮紹治五年 1845 新鐫，萬安陳氏編輯，越南國家圖書館藏 R.96）
+    work: 女則演音
+    shelfmark: R.96
+    genre: [didactic, verse]
+    dating:
+      - literal: 紹治五年八月吉日新鐫
+        start: 1845
+        end: 1845
+        kind: publication
+        evidence: 卷首題「紹治五年八月吉日新鐫」
+  co-chau-phat-ban-hanh-mpckmzer:
+    short_id: co-chau-phat-ban-hanh
+    title: 古珠佛本行（越南木刻本）
+    work: 古珠佛本行
+    genre: [religion]
+  tam-thap-nhat-ieu-tu-luong-moucwbee:
+    short_id: tam-thap-nhat-dieu-tu-luong
+    title: 叄拾壹條思量（1869 監牧保祿福削述傳梓）
+    work: 叄拾壹條思量
+    genre: [religion]
+    dating:
+      - literal: 天主降生壹千捌百陸拾玖載
+        start: 1869
+        end: 1869
+        kind: publication
+        evidence: 扉頁題「天主降生壹千捌百陸拾玖載」「監牧保祿福削述傳梓」
+  buom-hoa-tan-truyen-momatq3v:
+    short_id: buom-hoa-tan-truyen
+    title: 𧌏花新傳（阮維新丙辰 1916 觀文堂藏板重刊，越南國家圖書館藏 R.154）
+    work: 𧌏花新傳
+    shelfmark: R.154
+    genre: [literature, verse]
+    dating:
+      - literal: 維新丙辰孟春重刊
+        start: 1916
+        end: 1916
+        kind: publication
+        evidence: 扉頁題「維新丙辰孟春重刊」「觀文堂藏板」
+  huong-son-quan-the-am-chan-kinh-tan-dich-mtppsqf5:
+    short_id: huong-son-quan-the-am
+    title: 香山觀世音真經新譯（阮維新己酉 1909 刊本，越南國家圖書館藏 R.687）
+    work: 香山觀世音真經新譯
+    shelfmark: R.687
+    genre: [religion]
+    dating:
+      - literal: 維新己酉十月既望（一千九百年十一月廿八日）
+        start: 1909
+        end: 1909
+        kind: publication
+        evidence: 扉頁題「維新己酉十月既望」
+  bao-xich-tien-ngam-molosajc:
+    short_id: bao-xich-tien-ngam
+    title: 保赤便吟（龍飛辛丑冬試生隆敬刊，越南國家圖書館藏 R.1021）
+    work: 保赤便吟
+    shelfmark: R.1021
+    genre: [didactic, verse]
+  phan-boi-chau-tieu-su-movt3zf0:
+    short_id: phan-boi-chau-tieu-su
+    title: 潘佩珠小史（阮保大元年 1926 柳文堂承刻新刊）
+    work: 潘佩珠小史
+    genre: [biography]
+    dating:
+      - literal: 保大元年春新刊
+        start: 1926
+        end: 1926
+        kind: publication
+        evidence: 扉頁題「保大元年春新刊」「柳文堂承刻」
+  chieu-quan-tan-truyen-momaux37:
+    short_id: chieu-quan-tan-truyen
+    title: 昭君新傳（阮啟定癸亥 1923 刊本，青松阮進康撰）
+    work: 昭君新傳
+    genre: [literature, verse]
+    dating:
+      - literal: 啟定癸亥夏
+        start: 1923
+        end: 1923
+        kind: publication
+        evidence: 扉頁題「啟定癸亥夏」「青松阮進康撰」
+  lac-thien-quoc-am-chan-kinh-mozyhxsd:
+    short_id: lac-thien-quoc-am
+    title: 樂善國音真經（阮成泰乙巳 1905 山西玉灘社玉江祠藏板）
+    work: 樂善國音真經
+    shelfmark: ""
+    genre: [religion]
+    dating:
+      - literal: 皇朝成泰乙巳年六月望降著
+        start: 1905
+        end: 1905
+        kind: publication
+        evidence: 扉頁題「皇朝成泰乙巳年六月望降著」「山西玉灘社玉江祠藏板」
+  cu-tran-lac-ao-phu-mot7xaly:
+    short_id: cu-tran-lac-dao-phu
+    title: 居塵樂道賦（第一會，越南刻本）
+    work: 居塵樂道賦
+    genre: [religion, verse]
+  thach-sanh-tan-truyen-mtrqyxkl:
+    short_id: thach-sanh-tan-truyen
+    title: 石生新傳（越南木刻本）
+    work: 石生新傳
+    genre: [literature, verse]
+excluded_slugs:
+  - thanh-giao-yeu-ly-quoc-ngu-mtr7trnm
+notes:
+  - "Human-corrected Hán-Nôm character bounding boxes seeded by Kandianguji and Nôm Na Việt OCR."
+  - "Excludes thanh-giao-yeu-ly-quoc-ngu-mtr7trnm (carries Biblioteca Apostolica Vaticana ALL RIGHTS RESERVED watermarks)."
+  - "PUA codepoints (VNPF/NomNaTong Plane 15) and uncertain flags are preserved as unlabelled cuts under the keep-all-cuts policy."
