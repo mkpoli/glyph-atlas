@@ -10127,3 +10127,56 @@ def test_parse_act_dedups_near_duplicate_paraphrase_bubbles():
     )
     act_url = fish_bot.parse_act(json.dumps({"say": url_say}), 5)
     assert len(act_url.say) == 2
+
+
+def test_parse_roadmap_js_resolves_href_helpers_and_holder_constants():
+    sample = """
+const NDL = '国立国会図書館'
+const HYL = 'Harvard-Yenching Library'
+export const STAGES = [
+  { key: 'histories', works: [
+    { title: '三國志', credit: 'Syzygy', editions: [
+      { edition: '明南京國子監《二十一史》本（南監本）', holder: HYL, href: commons('Harvard_drs_18213008_三國志_v.1.pdf'), credit: 'Syzygy', brief: '哈佛藏本（DRS 18213008）', status: 'planned' },
+      { edition: '清乾隆四年（1739）武英殿刻《二十四史》本（殿本）', holder: 'Harvard Library', href: 'https://iiif.lib.harvard.edu/manifests/view/drs:24091909', status: 'planned' },
+      { edition: '世尊寺本', holder: NDL, href: ndl(8799776), iiif: ndlIiif(8799776), status: 'planned' },
+    ] },
+  ] },
+]
+"""
+    entries = fish_bot._parse_roadmap_js(sample)
+    assert len(entries) == 3
+    assert entries[0]["holder"] == "Harvard-Yenching Library"
+    assert entries[0]["href"].startswith("https://commons.wikimedia.org/wiki/File:Harvard_drs_18213008_")
+    assert entries[0]["source"] == entries[0]["href"]
+    assert entries[0]["credit"] == "Syzygy"
+    assert entries[1]["href"] == "https://iiif.lib.harvard.edu/manifests/view/drs:24091909"
+    assert entries[2]["holder"] == "国立国会図書館"
+    assert entries[2]["href"] == "https://dl.ndl.go.jp/pid/8799776"
+    assert entries[2]["iiif"] == "https://dl.ndl.go.jp/api/iiif/8799776/manifest.json"
+
+
+def test_roadmap_site_state_matches_simplified_cjk_and_multitoken_urls(tmp_path, monkeypatch):
+    store = fish_bot.Store(tmp_path / "rm.db")
+    lookup = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False)
+    sample = """
+const HYL = 'Harvard-Yenching Library'
+export const STAGES = [
+  { key: 'histories', works: [
+    { title: '三國志', credit: 'Syzygy', editions: [
+      { edition: '明南京國子監《二十一史》本（南監本）', holder: HYL, href: commons('Harvard_drs_18213008_三國志_v.1.pdf'), credit: 'Syzygy', status: 'planned' },
+      { edition: '清乾隆四年（1739）武英殿刻《二十四史》本（殿本）', holder: 'Harvard Library', href: 'https://iiif.lib.harvard.edu/manifests/view/drs:24091909', status: 'planned' },
+    ] },
+  ] },
+]
+"""
+    monkeypatch.setattr(lookup, "_roadmap_entries", lambda: fish_bot._parse_roadmap_js(sample))
+    monkeypatch.setattr(lookup, "_cached_site_json", lambda url, timeout=15.0: {"items": [], "books": []})
+
+    for q, expected_n in [
+        ("三国志", 2),
+        ("三国志 南监", 1),
+        ("Harvard_drs_18213008", 1),
+        ("drs:24091909", 1),
+    ]:
+        res = lookup._site_state("glyphatlas", kind="roadmap", query=q)
+        assert res["matched_count"] == expected_n, (q, res)
