@@ -297,11 +297,19 @@ def pending_boxes(crops, chunk=500):
                            + ",".join(map(str, crops[i:i + chunk])) + ")")} if crops else {}
 
 
+D1_QUERY_META = {"queries": 0, "rows_read": 0, "rows_written": 0}
+
+
 def query(database, sql):
     for _ in range(5):
         out = wrangler("d1", "execute", database, "--remote", "--json", "--command", sql, capture=True)
         try:
-            return json.loads(out.stdout)[0]["results"]
+            payload = json.loads(out.stdout)[0]
+            meta = payload.get("meta") or {}
+            D1_QUERY_META["queries"] += 1
+            D1_QUERY_META["rows_read"] += int(meta.get("rows_read") or 0)
+            D1_QUERY_META["rows_written"] += int(meta.get("rows_written") or 0)
+            return payload["results"]
         except (json.JSONDecodeError, KeyError, IndexError, TypeError):
             time.sleep(15)
     sys.exit(f"could not read {database}; rerun to finish")
@@ -1146,16 +1154,42 @@ def tally_cell(row):
             -1 if row["year"] is None else row["year"] // 10 * 10]
 
 
+_CROP_INDEX_RE = re.compile(
+    r"CREATE\s+INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+)\s+ON\s+crops\s*\((.*?)\)(?:\s+WHERE\s+([^;]+))?\s*;",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def _migration_style_indexes():
+    """Return {name: where_clause_or_empty} for every crops index holding `style` in migrations-atlas."""
+    found = {}
+    migrations_dir = CF / "migrations-atlas"
+    if not migrations_dir.is_dir():
+        return found
+    for path in sorted(migrations_dir.glob("*.sql")):
+        text = re.sub(r"--[^\n]*", "", path.read_text(encoding="utf-8"))
+        for match in _CROP_INDEX_RE.finditer(text):
+            name, cols, where = match.group(1), match.group(2), (match.group(3) or "").strip()
+            if re.search(r"\bstyle\b", cols):
+                found[name] = " ".join(where.split())
+    return found
+
+
 def style_index_entries(atlas, crops):
     """For each index of `crops` that holds `style`, how many of these crops it lists."""
     atlas.execute("CREATE TEMP TABLE IF NOT EXISTS restyle(id INTEGER PRIMARY KEY)")
     atlas.execute("DELETE FROM restyle")
     atlas.executemany("INSERT INTO restyle VALUES(?)", [(c,) for c in crops])
-    out = {}
+    indexes = {}
     for name, sql in atlas.execute("SELECT name, sql FROM sqlite_master WHERE type='index' AND tbl_name='crops' AND sql IS NOT NULL"):
         head, _, where = sql.partition(" WHERE ")
         if "style" not in head.split("(", 1)[1]:
             continue
+        indexes[name] = where.strip()
+    for name, where in _migration_style_indexes().items():
+        indexes.setdefault(name, where)
+    out = {}
+    for name, where in sorted(indexes.items()):
         out[name] = atlas.execute("SELECT count(*) FROM crops WHERE id IN (SELECT id FROM restyle)"
                                   + (f" AND ({where})" if where else "")).fetchone()[0]
     return out
@@ -2105,7 +2139,7 @@ def main():
     # A book's confirmed style, on each of its crops whose style differs and that no review gave a style
     # of its own, after the crops above. Each chunk moves the tally cells of the crops it changes, then
     # changes them, all under the same guard, so a crop reviewed since keeps its row and its count.
-    restyled, unbooked, based = defaultdict(list), [], []
+    restyled, unbooked, based_pairs = defaultdict(list), [], []
     own = f"NOT {OWN_STYLE}"
     if "book_styles" in tables:
         for r in src.execute("SELECT document, style FROM book_styles ORDER BY document"):
@@ -2120,9 +2154,8 @@ def main():
                                     (book[0], code)).fetchall()
             restyled[code] += [(c["id"], c["revision"], tuple(tally_cell(c))) for c in found]
             # Its crops a reviewer gave a style keep theirs; the book's is what taking it back returns to.
-            # From the overlays, not every crop: a publication has few reviews and up to a million crops.
-            based.append(f"UPDATE reviews AS r SET base_style={code} WHERE EXISTS (SELECT 1 FROM crops c "
-                         f"WHERE c.id=r.crop AND c.book={book[0]} AND c.kind<2 AND {OWN_STYLE});")
+            # Combined into chunked UPDATE ... FROM statements so `reviews` is scanned once per chunk, not once per book.
+            based_pairs.append((book[0], code))
             m.atlas.executemany("UPDATE crops SET style=? WHERE id=?", [(code, c["id"]) for c in found])
             m.guarded += [c["id"] for c in found]
             n += len(found)
@@ -2142,8 +2175,16 @@ def main():
                 f"{tally} {gen},{restyle_cell},count(*) {changing} GROUP BY {TALLY_CELL} ON CONFLICT DO UPDATE SET n=n+excluded.n;",
                 # A book's style is a fact about the document, not a review's: no revision moves.
                 f"UPDATE crops SET style={code} WHERE id IN (SELECT c.id {changing});"])
-    if based:
-        style_sql.append(based)
+    if based_pairs:
+        based_sql = []
+        for i in range(0, len(based_pairs), RESTYLE):
+            pairs = ",".join(f"({bid},{code})" for bid, code in based_pairs[i:i + RESTYLE])
+            based_sql.append(
+                f"UPDATE reviews AS r SET base_style=b.column2 "
+                f"FROM crops c JOIN (VALUES {pairs}) AS b ON b.column1=c.book "
+                f"WHERE r.crop=c.id AND c.kind<2 AND r.base_style IS NOT b.column2 AND {OWN_STYLE};"
+            )
+        style_sql.append(based_sql)
 
     # Replacements are numbered once every crop of the catalogue has its id. None removes the field.
     for cid, text_id in naming:
@@ -2471,6 +2512,12 @@ def main():
     print(f"published {stamp}")
     answer()
     refuse_withdrawals(run)
+    if D1_QUERY_META["queries"]:
+        print(
+            f"d1 queries: {D1_QUERY_META['queries']} "
+            f"({D1_QUERY_META['rows_read']:,} rows read, {D1_QUERY_META['rows_written']:,} rows written)",
+            flush=True,
+        )
 
 
 def answer():
