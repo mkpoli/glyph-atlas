@@ -17,6 +17,7 @@ import re
 import sqlite3
 import subprocess
 import sys
+import time
 from typing import Any
 
 SUPPORTED_LANGS = ("en", "zh-Hant", "zh-Hans", "ja", "ko", "vi")
@@ -69,7 +70,11 @@ NON_PERSON_WORDS = {
     "checks", "check", "metadata", "recording", "uncertainty", "component",
     "components", "pipeline", "script", "worker", "server", "client", "test",
     "tests", "ci", "api", "ui", "bot", "holding", "institution", "institutions",
+    "unpublished", "another", "source", "sources", "name", "date", "file",
+    "page", "line", "book", "entry", "item", "record", "issue", "commit",
+    "branch", "version", "release",
 }
+DATE_OR_NUM_RE = re.compile(r"^(?:\d{4}-\d{2}-\d{2}|\d+)$")
 
 DEFAULT_IDENTITIES_PATH = Path(__file__).resolve().parents[2] / "data" / "identities.json"
 
@@ -104,12 +109,22 @@ class IdentityResolver:
                 if existing is not None:
                     break
 
+        if existing is not None and account_id and existing["account_id"] and existing["account_id"] != account_id:
+            existing = None
+
+        extra_keys: list[str] = []
         if existing is not None:
             record = existing
-            if github and not record["github"]:
-                record["github"] = github
-            if account_id and not record["account_id"]:
-                record["account_id"] = account_id
+            if github:
+                if not record["github"]:
+                    record["github"] = github
+                elif self._norm(github) != self._norm(record["github"]):
+                    extra_keys.extend((github, f"@{github}"))
+            if account_id:
+                if not record["account_id"]:
+                    record["account_id"] = account_id
+                elif self._norm(account_id) != self._norm(record["account_id"]):
+                    extra_keys.append(account_id)
             if maintainer:
                 record["maintainer"] = True
             for a in (canonical, *aliases):
@@ -135,6 +150,7 @@ class IdentityResolver:
             record["account_id"],
             *record["aliases"],
             *record["mxids"],
+            *extra_keys,
         ]
         for k in keys:
             norm = self._norm(k)
@@ -443,7 +459,7 @@ def _sanitize_credit_name(
     name = cleaned.strip().strip(".,;:!?\"'()[]<>`*")
     if not name or len(name) > 40 or "`" in name:
         return None
-    if BRIDGE_ID_RE.match(name):
+    if BRIDGE_ID_RE.match(name) or DATE_OR_NUM_RE.match(name):
         return None
     lowered = name.lstrip("@").lower()
     if (
@@ -717,7 +733,16 @@ def fetch_merged_prs_graphql(repo: str) -> list[dict[str, Any]]:
         ]
         if cursor:
             cmd.extend(["-f", f"cursor={cursor}"])
-        proc = subprocess.run(cmd, check=True, capture_output=True, text=True)
+        proc = None
+        for attempt in range(4):
+            proc = subprocess.run(cmd, capture_output=True, text=True)
+            if proc.returncode == 0:
+                break
+            if attempt < 3:
+                time.sleep(2 ** attempt)
+        assert proc is not None
+        if proc.returncode != 0:
+            raise subprocess.CalledProcessError(proc.returncode, cmd, proc.stdout, proc.stderr)
         payload = json.loads(proc.stdout)
         conn = payload["data"]["repository"]["pullRequests"]
         for node in conn["nodes"]:

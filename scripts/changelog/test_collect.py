@@ -203,3 +203,23 @@ def test_identity_resolver_merges_sqlite_identities(tmp_path):
     assert credits[0]["user"] == "acc-nagisa"
     assert credits[0]["github"] == "nagisa-dev"
 
+
+def test_identity_resolver_keeps_conflicting_accounts_separate_and_blocks_date_noise():
+    resolver = collect.IdentityResolver([
+        {"canonical": "Alice", "github": "alice-a", "account_id": "acc-1", "aliases": ["Ali"]},
+        {"canonical": "Alice Two", "github": "alice-b", "account_id": "acc-2", "aliases": ["Ali"]},
+    ])
+    assert resolver.resolve("acc-1")["canonical"] == "Alice"
+    assert resolver.resolve("acc-2")["canonical"] == "Alice Two"
+
+    # Secondary github handle on same person remains resolvable
+    resolver.register({"canonical": "Alice", "github": "alice-alt", "account_id": "acc-1", "aliases": []})
+    assert resolver.resolve("alice-alt")["canonical"] == "Alice"
+
+    credits = collect.extract_credits(
+        "Suggested by 2026-11-15, unpublished, another source, name, and @KanazawaKureha.",
+        [],
+    )
+    assert [c["name"] for c in credits] == ["金沢呉羽"]
+    assert credits[0]["user"] == "546c93de-36c6-40f2-9dde-b50371ab00f0"
+

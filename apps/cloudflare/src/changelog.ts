@@ -113,7 +113,13 @@ const PROJECT_ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const MONTH_RE = /^\d{4}-\d{2}$/;
 const SHARD_TTL = 900;
 const RESPONSE_TTL = 300;
-const IGNORED_CREDIT_PHRASES = new Set(['holding institutions']);
+const IGNORED_CREDIT_PHRASES = new Set([
+  'holding institutions',
+  'unpublished',
+  'another source',
+  'name',
+]);
+const DATE_OR_NUM_RE = /^(?:\d{4}-\d{2}-\d{2}|\d+)$/;
 
 function normIdentityKey(raw: string): string {
   return raw
@@ -200,7 +206,7 @@ export function canonicalizeCredit(credit: ChangelogCredit): ChangelogCredit | n
   }
 
   const cleaned = cleanRawCreditName(rawName);
-  if (!cleaned || IGNORED_CREDIT_PHRASES.has(cleaned.toLowerCase())) return null;
+  if (!cleaned || IGNORED_CREDIT_PHRASES.has(cleaned.toLowerCase()) || DATE_OR_NUM_RE.test(cleaned)) return null;
   const out: ChangelogCredit = {
     name: cleaned,
     kind: credit.kind === 'github' ? 'github' : 'community',
