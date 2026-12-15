@@ -41,11 +41,18 @@ def _ink(page: Image.Image, pitch: float, longest: int) -> np.ndarray:
     return ink
 
 
-def _circle(mask: np.ndarray, bounds: Bounds, flags: set[Flag]) -> Bounds | None:
-    """Look for the enclosed white centre of a small ring aligned with the headword."""
+@dataclass(frozen=True)
+class _Circle:
+    detached: Bounds | None
+    seed: tuple[int, int]
+
+
+def _circles(mask: np.ndarray, bounds: Bounds) -> list[_Circle]:
+    """Identify a possible separator by its white centre. Only isolated rings can be trimmed."""
     left, top, right, bottom = bounds
     width, height = right - left, bottom - top
     size = max(width, height)
+    rings = []
     contours, tree = cv2.findContours(mask, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
     for i, contour in enumerate(contours):
         parent = tree[0, i, 3]
@@ -56,17 +63,21 @@ def _circle(mask: np.ndarray, bounds: Bounds, flags: set[Flag]) -> Bounds | None
             continue
         if abs(x + w / 2 - (left + right) / 2) > 0.22 * width or y + h / 2 > top + 0.20 * height:
             continue
-        if cv2.contourArea(contour) * 4 * np.pi < 0.70 * cv2.arcLength(contour, True) ** 2:
+        if y + h < top - round(0.17 * size):
             continue
-        a, b, outer_w, outer_h = cv2.boundingRect(contours[parent])
-        if max(outer_w - w, outer_h - h) > 0.10 * size or b + outer_h >= top + height * 0.32:
-            flags.add("touching")
+        area = cv2.contourArea(contour)
+        # Square holes can also pass a circularity test, particularly with worn corners.
+        if area > 0.90 * (w - 1) * (h - 1) or area * 4 * np.pi < 0.70 * cv2.arcLength(contour, True) ** 2:
             continue
-        # A square enclosure such as 口 can have a rounded inner contour.
-        if cv2.contourArea(contours[parent]) > 0.90 * (outer_w - 1) * (outer_h - 1):
+        outer = contours[parent]
+        a, b, outer_w, outer_h = cv2.boundingRect(outer)
+        isolated = max(outer_w - w, outer_h - h) <= 0.10 * size and b + outer_h < top + 0.32 * height
+        if isolated and cv2.contourArea(outer) > 0.90 * (outer_w - 1) * (outer_h - 1):
             continue
-        return a, b, a + outer_w, b + outer_h
-    return None
+        detached = (a, b, a + outer_w, b + outer_h) if isolated else None
+        seed_x, seed_y = outer[0, 0]
+        rings.append(_Circle(detached, (int(seed_y), int(seed_x))))
+    return rings
 
 
 def _margin(mask: np.ndarray, bounds: Bounds, strokes: np.ndarray, size: int) -> Bounds:
@@ -102,9 +113,17 @@ def _propose(mask: np.ndarray, candidate: Candidate) -> Proposal:
     right, bottom = left + box.w, top + box.h
     bounds = left, top, right, bottom
     flags: set[Flag] = set()
-    ring = _circle(local, bounds, flags) if candidate.kind == "headword" else None
+    circles = _circles(local, bounds) if candidate.kind == "headword" else []
+    if len(circles) > 1:
+        # Several round holes may be parts of the character.
+        return Proposal(candidate, box, frozenset({"touching"}))
+    circle = circles[0] if circles else None
+    ring = circle.detached if circle else None
+    if circle and not ring:
+        flags.add("touching")
 
     count, labels, stats, _ = cv2.connectedComponentsWithStats(local)
+    ring_label = labels[circle.seed] if circle else None
     crop = labels[top:bottom, left:right]
     inside = np.bincount(crop.ravel(), minlength=count)
     central = np.bincount(crop[cy:-cy, cx:-cx].ravel(), minlength=count)
@@ -113,7 +132,7 @@ def _propose(mask: np.ndarray, candidate: Candidate) -> Proposal:
     for i in np.flatnonzero(central[1:]) + 1:
         a, b, w, h, area = stats[i].tolist()
         r, end = a + w, b + h
-        if area < max(4, size * size * 0.001) or (a, b, r, end) == ring:
+        if area < max(4, size * size * 0.001) or i == ring_label:
             continue
         # A component running into the next character or the context edge has uncertain ownership.
         extent = max(left - a, top - b, r - right, end - bottom)
@@ -130,15 +149,17 @@ def _propose(mask: np.ndarray, candidate: Candidate) -> Proposal:
 
     left, top, right, bottom = _margin(local, bounds, stats[owned], size)
     if ring and ring[3] > top:
-        a, b, r, end = ring
-        component = np.flatnonzero(np.all(stats[:, :4] == (a, b, r - a, end - b), axis=1))
+        end = ring[3]
         strip = labels[top:end, left:right]
-        isolated = len(component) == 1 and not ((strip != 0) & (strip != component[0])).any()
+        isolated = not ((strip != 0) & (strip != ring_label)).any()
         if isolated and end < bottom and not local[end, left:right].any():
             top = end
             flags.add("circle")
         else:
             flags.add("touching")
+    if circle and (ring is None or ring[3] > top):
+        # Keep evidence from distinct strokes beside the ring, without adding a margin above.
+        top = max(top, min(bounds[1], int(stats[owned, cv2.CC_STAT_TOP].min())))
     proposed = Box(x=x + left, y=y + top, w=right - left, h=bottom - top)
     return Proposal(candidate, proposed, frozenset(flags))
 

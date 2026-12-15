@@ -205,3 +205,76 @@ def test_flagged_trim_requires_review_and_heading_stays_protected(tmp_path, monk
         ["circle"],
         ["neighbor"],
     ]
+
+
+@pytest.mark.parametrize("y", [14, 21, 29])
+def test_ring_joined_to_upper_frame_cannot_pull_headword_up(y):
+    page, draw = sheet()
+    draw.ellipse((45, 14, 59, 28), outline="black", width=2)
+    draw.line((37, 14, 68, 14), fill="black", width=2)
+    draw.line((36, 39, 68, 39), fill="black", width=4)
+    draw.line((56, 27, 56, 40), fill="black", width=3)
+    draw.line((50, 40, 50, 67), fill="black", width=3)
+    original = candidate(y=y, h=77 - y, kind="headword")
+    (head,) = propose(page, [original])
+    assert "touching" in head.flags
+    assert head.box.y == original.box.y
+    assert head.original is original
+
+
+@pytest.mark.parametrize("stroke_top", [17, 22])
+def test_unresolved_ring_allows_a_stroke_beside_it_but_no_extra_margin(stroke_top):
+    page, draw = sheet()
+    draw.ellipse((45, 15, 59, 29), outline="black", width=2)
+    draw.line((34, stroke_top, 34, 48), fill="black", width=3)
+    draw.line((32, 41, 71, 41), fill="black", width=4)
+    draw.line((49, 41, 49, 67), fill="black", width=4)
+    original = candidate(y=21, h=56, kind="headword")
+    (head,) = propose(page, [original])
+    assert head.box.y == min(stroke_top, original.box.y)
+    assert "touching" in head.flags
+    assert "circle" not in head.flags
+
+
+def test_connected_square_is_part_of_the_headword():
+    page, draw = sheet()
+    draw.rectangle((45, 19, 59, 31), outline="black", width=2)
+    draw.line((52, 30, 52, 65), fill="black", width=3)
+    draw.line((33, 46, 70, 46), fill="black", width=3)
+    (head,) = propose(page, [candidate(y=21, h=56, kind="headword")])
+    assert head.box.y <= 19
+    assert not head.flags
+
+
+def test_joined_frame_cannot_widen_the_headword():
+    page, draw = sheet()
+    draw.ellipse((45, 14, 59, 28), outline="black", width=2)
+    draw.line((20, 14, 83, 14), fill="black", width=2)
+    draw.line((56, 27, 56, 60), fill="black", width=4)
+    draw.line((29, 39, 73, 39), fill="black", width=4)
+    item = candidate(y=14, h=63, kind="headword")
+    (head,) = propose(page, [item])
+    assert head.box == item.box
+    assert "touching" in head.flags
+
+
+def test_multiple_round_holes_do_not_pick_a_separator_by_contour_order():
+    page, draw = sheet()
+    for x in (36, 55):
+        draw.ellipse((x, 15, x + 12, 27), outline="black", width=2)
+    draw.line((33, 43, 70, 43), fill="black", width=3)
+    item = candidate(y=18, h=56, kind="headword")
+    (head,) = propose(page, [item])
+    assert head.box == item.box
+    assert head.flags == {"touching"}
+
+
+def test_clear_gap_above_stroke_keeps_margin_with_or_without_a_ring():
+    page, draw = sheet()
+    draw.line((36, 23, 70, 23), fill="black", width=4)
+    draw.line((52, 23, 52, 71), fill="black", width=4)
+    item = candidate(kind="headword")
+    (before,) = propose(page, [item])
+    draw.ellipse((45, 6, 59, 18), outline="black", width=2)
+    (after,) = propose(page, [item])
+    assert after == before
