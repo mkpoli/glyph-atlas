@@ -257,7 +257,7 @@ export const STAGES = [
     { title: '大明同文集舉要', desc: '具體底本待核。', sources: ['#2214 (千千结, 2026-12-12)'], credit: '千千结', editions: [] },
     { title: '同文備考', by: '王應電', volumes: '8卷（首3卷，附聲韻會通・韻要粗釋4卷）', desc: '明嘉靖間王應電撰，依六書體例析論篆體並附《聲韻會通》《韻要粗釋》。', credit: '千千结', editions: [
       { edition: '同文備攷八卷首三卷 聲韻會通 韻要粗釋四卷 明嘉靖刻本', holder: '天一閣博物院', href: commons('Tianyige-330000-1705-0000321 同文備攷八卷首三卷聲韻會通 韻要粗釋四卷 明王應電撰 明嘉靖刻本.pdf'), credit: '千千结', brief: '缺卷六、卷七、卷八下。', sources: ['#1876 (千千结, 玄晖allen)', '#2216 (千千结, 2026-12-12)'], status: 'planned' },
-      { edition: '內閣文庫藏本', holder: NAJ, credit: '千千结', sources: ['#2216 (千千结, 2026-12-12)'], status: 'planned' }] },
+      { edition: '內閣文庫藏本', holder: NAJ, href: naj(1072002), iiif: 'https://www.digital.archives.go.jp/api/iiif/4440277/manifest.json', aliases: ['https://www.digital.archives.go.jp/api/iiif/4440278/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/4440279/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/4440280/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/4440282/manifest.json'], pageCount: 596, credit: '千千结', sources: ['#2216 (千千结, 2026-12-12)', '#2327 (玄晖allen, 2026-12-15)'], status: 'planned' }] },
     { title: '古文奇字', by: '朱謀㙔', volumes: '2卷', desc: '明萬曆間朱謀㙔輯錄古文奇字並加考釋。', credit: '千千结', editions: [
       { edition: '明萬曆刻本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY100333 古文奇字 明萬曆刻本.pdf'), status: 'planned' }] },
     { title: '俗書刊誤', by: '焦竑', volumes: '12卷', desc: '明萬曆間焦竑撰正字專書，分平上去入辨正通行俗字、字畫及讀音訛誤。', credit: '千千结', editions: [
