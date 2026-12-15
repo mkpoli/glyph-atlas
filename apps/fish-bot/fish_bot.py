@@ -6881,6 +6881,95 @@ def _fetch_guji_nlc_detail(url: str, *, timeout: float = LOOKUP_TIMEOUT) -> dict
     return {"url": url, "title": title, "content": "\n".join(lines), "rendered": True}
 
 
+def _fetch_ndl_item_detail(url: str, *, timeout: float = 15.0) -> dict[str, Any] | None:
+    """Fetch NDL Digital Collections item metadata via `/api/item/search/info:ndljp/pid/<id>`
+    and resolve child volume PIDs for multi-volume parent records (`type == 'branch'`, 全号まとめ)."""
+    try:
+        parts = urllib.parse.urlsplit(url.strip())
+    except ValueError:
+        return None
+    host = (parts.hostname or "").rstrip(".").lower()
+    if host != "dl.ndl.go.jp":
+        return None
+    m = (
+        re.fullmatch(r"/(?:info:ndljp/)?pid/(\d+)(?:/\d+)?/?", parts.path)
+        or re.fullmatch(r"/api/iiif/(\d+)/manifest\.json", parts.path)
+    )
+    if not m:
+        return None
+    pid = m.group(1)
+    headers = {"Accept": "application/json", "User-Agent": USER_AGENT}
+    item_api = f"https://dl.ndl.go.jp/api/item/search/info:ndljp/pid/{pid}"
+    try:
+        with urllib.request.urlopen(urllib.request.Request(item_api, headers=headers), timeout=timeout) as resp:
+            payload = json.loads(resp.read().decode("utf-8", errors="replace"))
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, ValueError) as err:
+        raise ModelError(f"NDL item API failed for pid={pid}: {err}") from None
+    item = payload.get("item") if isinstance(payload, dict) else None
+    if not isinstance(item, dict):
+        return None
+    meta = item.get("meta") if isinstance(item.get("meta"), dict) else {}
+
+    def first_vals(key: str) -> str:
+        vals = meta.get(key)
+        if isinstance(vals, list):
+            return "；".join(str(v).strip() for v in vals if str(v).strip())
+        return ""
+
+    title = first_vals("0001Dtct") or f"NDL PID {pid}"
+    lines: list[str] = [f"題名：{title}"]
+    for label, key in (
+        ("責任者", "0010Dtct"),
+        ("出版者・刊行", "0020Dtct"),
+        ("出版地", "0021Dtct"),
+        ("出版年・序跋年", "0058Dod"),
+        ("西曆年", "0059Dk"),
+        ("形態・冊數", "0074Dt"),
+        ("分類", "0022Dtct"),
+        ("請求記號", "0371Dkck"),
+        ("備註", "0040Dtct"),
+        ("所藏機關", "0274Dt"),
+        ("書誌ID", "0352Dkck"),
+    ):
+        val = first_vals(key)
+        if val:
+            lines.append(f"{label}：{val}")
+
+    item_type = str(item.get("type") or "")
+    child_pids: list[str] = []
+    if item_type == "branch":
+        branch_api = f"https://dl.ndl.go.jp/api/item/kn/branch?pid=info:ndljp/pid/{pid}&pageNum=0&size=100"
+        with contextlib.suppress(urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, ValueError):
+            with urllib.request.urlopen(urllib.request.Request(branch_api, headers=headers), timeout=timeout) as bresp:
+                bdata = json.loads(bresp.read().decode("utf-8", errors="replace"))
+            for hit in (bdata.get("searchHits") if isinstance(bdata, dict) else None) or []:
+                content = hit.get("content") if isinstance(hit, dict) else None
+                if isinstance(content, dict) and content.get("type") != "branch":
+                    cid = str(content.get("itemId") or "").strip()
+                    if cid.isdigit() and cid not in child_pids:
+                        child_pids.append(cid)
+        if child_pids:
+            lines.append(
+                f"全号まとめ（親PID {pid}，分冊 {len(child_pids)} 冊；親PID自體無單獨manifest，"
+                f"submit_roadmap_iiif 直接傳 https://dl.ndl.go.jp/pid/{pid} 即可自動展開全部分冊）："
+            )
+            for idx, cid in enumerate(child_pids[:30], 1):
+                lines.append(f"  第{idx}冊：https://dl.ndl.go.jp/pid/{cid} (IIIF: https://dl.ndl.go.jp/api/iiif/{cid}/manifest.json)")
+    elif item.get("iiifManifestUrl"):
+        lines.append(f"IIIF Manifest：{item['iiifManifestUrl']}")
+
+    out: dict[str, Any] = {
+        "url": f"https://dl.ndl.go.jp/pid/{pid}",
+        "title": title,
+        "content": "\n".join(lines),
+        "rendered": True,
+    }
+    if child_pids:
+        out["child_pids"] = child_pids[:30]
+        out["volume_manifests"] = [f"https://dl.ndl.go.jp/api/iiif/{cid}/manifest.json" for cid in child_pids[:30]]
+    return out
+
+
 def _free_web_search(query: str, count: int = 10) -> list[dict[str, Any]]:
     """Free multilingual Wikimedia + Internet Archive fallback for web_search when Gemini grounding is unavailable."""
     site_match = _SITE_FILTER_RE.search(query)
@@ -8246,6 +8335,9 @@ class Lookup:
                 if not gemini_open:
                     with contextlib.suppress(ModelError):
                         page = self.gemini.fetch(url)
+                if page is None:
+                    with contextlib.suppress(ModelError):
+                        page = _fetch_ndl_item_detail(url)
                 if page is None:
                     try:
                         page = _fetch_page_text(url)
