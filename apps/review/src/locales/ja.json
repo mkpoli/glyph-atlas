@@ -1232,6 +1232,8 @@
   "pages.draw.hint": "「描画」をオンにして記号の上をドラッグすると枠ができます。スクロールで拡大・縮小、ドラッグで移動します。",
   "pages.draw.off": "描画",
   "pages.draw.on": "描画中",
+  "pages.frames.hint": "ページ上の切り出し枠を表示・非表示",
+  "pages.frames.label": "枠",
   "pages.help.add.body": "切り漏れ字をドラッグして枠を追加します。読み順は版式から自動推定されます。",
   "pages.help.add.title": "枠を追加",
   "pages.help.edit.body": "一括編集を切替。ドラッグで移動・拡大縮小、矢印キーで微調整（Shift×5）。",

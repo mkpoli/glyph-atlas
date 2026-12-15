@@ -1232,6 +1232,8 @@
   "pages.draw.hint": "「描」ヲ入レテ記號ノ上ヲ引ケバ枠成ル　轉ジテ伸縮シ　引キテ移ス",
   "pages.draw.off": "描",
   "pages.draw.on": "描キ中",
+  "pages.frames.hint": "頁面の枠を表示・非表示",
+  "pages.frames.label": "枠",
   "pages.help.add.body": "漏れたる字を曳きて枠を加ふ。讀次を版式より自づから推す。",
   "pages.help.add.title": "枠追加",
   "pages.help.edit.body": "一括編輯を切替ふ。曳きて移し縮め、矢印鍵にて微調整す。",

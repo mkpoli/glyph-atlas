@@ -1265,6 +1265,8 @@
   "pages.draw.hint": "Turn on Draw, then drag across a mark to box it. Scroll to zoom; drag to move.",
   "pages.draw.off": "Draw",
   "pages.draw.on": "Drawing",
+  "pages.frames.hint": "Show or hide crop frames on the page",
+  "pages.frames.label": "Frames",
   "pages.help.add.body": "Draw a box over a missed character; its reading order is auto-guessed from the book layout.",
   "pages.help.add.title": "Add box",
   "pages.help.edit.body": "Toggle batch edit; drag a box to move, drag handles to resize, or nudge with arrow keys (Shift ×5).",

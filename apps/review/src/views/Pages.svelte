@@ -35,7 +35,7 @@
   let stage = $state(null), list = $state(null), scale = $state(1), tx = $state(0), ty = $state(0), fitted = 1
   let drawing = $state(false), draft = $state(null), busy = $state(false), open = $state(null)
   let editing = $state(false), adding = $state(false), selectedId = $state(null), edits = $state({}), newBoxes = $state([]), saveProgress = $state(null)
-  let orderIds = $state(null), orderReset = $state(false), showNumbers = $state(false), showHelp = $state(false)
+  let orderIds = $state(null), orderReset = $state(false), showFrames = $state(true), showNumbers = $state(false), showHelp = $state(false)
   let entryPopupId = $state(null), popupInput = $state(null)
   let dragIndex = $state(-1), dropIndex = $state(-1)
   let drag = null, closed = false, generation = 0
@@ -471,7 +471,8 @@
     if (!data || open || e.defaultPrevented || e.target.closest?.('input,textarea,select,dialog,[contenteditable="true"]')) return
     if (e.key === 'e' || e.key === 'E') { toggleEditing(); e.preventDefault() }
     else if ((e.key === 'a' || e.key === 'A') && editing) { adding = !adding; e.preventDefault() }
-    else if (e.key === 'd' || e.key === 'D') { if (data.drawable) { drawing = !drawing; if (drawing) { editing = false; adding = false } e.preventDefault() } }
+    else if (e.key === 'd' || e.key === 'D') { if (data.drawable) { drawing = !drawing; if (drawing) { editing = false; adding = false; showFrames = true } e.preventDefault() } }
+    else if ((e.key === 'f' || e.key === 'F') && !editing && !e.ctrlKey && !e.metaKey && !e.altKey) { showFrames = !showFrames; e.preventDefault() }
     else if (editing && selectedUnit && selectedBox && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
       const step = e.shiftKey ? 10 : 2
       const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0
@@ -575,11 +576,13 @@
         <button class="batch-discard" disabled={busy} onclick={discardBatch}>{t('pages.batch.discard')}</button>
       {/if}
       {#if data.drawable && !editing}
-        <button class="draw-toggle" class:active={drawing} aria-pressed={drawing} onclick={() => { drawing = !drawing; if (drawing) { editing = false; adding = false } }}
+        <button type="button" class="draw-toggle" class:active={drawing} aria-pressed={drawing} onclick={() => { drawing = !drawing; if (drawing) { editing = false; adding = false; showFrames = true } }}
                 title={t('pages.draw.hint')}>{drawing ? t('pages.draw.on') : t('pages.draw.off')} <kbd>D</kbd></button>
       {/if}
       {#if !editing}
-        <button class="draw-toggle" class:active={showNumbers} aria-pressed={showNumbers} onclick={() => showNumbers = !showNumbers}
+        <button type="button" class="draw-toggle" class:active={showFrames} aria-pressed={showFrames} onclick={() => showFrames = !showFrames}
+                title={t('pages.frames.hint')}>{t('pages.frames.label')} <kbd>F</kbd></button>
+        <button type="button" class="draw-toggle" class:active={showNumbers} aria-pressed={showNumbers} onclick={() => showNumbers = !showNumbers}
                 title={t('pages.order.showNumbers')}># {t('pages.order.numbers')}</button>
       {/if}
       <div class="zoom-controls">
@@ -645,15 +648,17 @@
             {#each allUnits as unit, idx (unit.id)}
               {@const box = effectiveBox(unit)}
               {#if box}
-                <rect data-unit={unit.id} class="unit-box"
-                      class:manual={unit.manual || (unit.detected && !unit.proposed)}
-                      class:proposed={unit.proposed}
-                      class:unidentified={!effectiveChar(unit)}
-                      class:focused={unit.id === focus}
-                      class:edited={isEdited(unit)}
-                      class:bad-crop={Boolean(edits[unit.id]?.badCrop || edits[unit.id]?.retire)}
-                      class:selected={editing && unit.id === selectedId}
-                      x={box.x} y={box.y} width={box.w} height={box.h} vector-effect="non-scaling-stroke" />
+                {#if editing || showFrames}
+                  <rect data-unit={unit.id} class="unit-box"
+                        class:manual={unit.manual || (unit.detected && !unit.proposed)}
+                        class:proposed={unit.proposed}
+                        class:unidentified={!effectiveChar(unit)}
+                        class:focused={unit.id === focus}
+                        class:edited={isEdited(unit)}
+                        class:bad-crop={Boolean(edits[unit.id]?.badCrop || edits[unit.id]?.retire)}
+                        class:selected={editing && unit.id === selectedId}
+                        x={box.x} y={box.y} width={box.w} height={box.h} vector-effect="non-scaling-stroke" />
+                {/if}
                 {#if editing || showNumbers}
                   <g class="order-badge" class:selected={editing && unit.id === selectedId}>
                     <text x={box.x + box.w - 2} y={box.y + badgeFontSize} font-size={badgeFontSize} text-anchor="end">{idx + 1}</text>

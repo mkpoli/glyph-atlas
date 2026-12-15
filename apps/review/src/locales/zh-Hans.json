@@ -1235,6 +1235,8 @@
   "pages.draw.hint": "打开“绘制”，在标记上拖动即可画框。滚动缩放，拖动平移。",
   "pages.draw.off": "绘制",
   "pages.draw.on": "正在绘制",
+  "pages.frames.hint": "在页面上显示或隐藏切字框",
+  "pages.frames.label": "框",
   "pages.help.add.body": "在漏切字上拖曳画框；系统会按书籍版式自动推测其阅读顺序。",
   "pages.help.add.title": "新增框",
   "pages.help.edit.body": "切换批量编辑；拖曳框体移动、拖曳控点缩放，或用方向键微调（Shift×5）。",
