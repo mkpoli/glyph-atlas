@@ -159,6 +159,15 @@ sources:
     url: https://www.bunka.go.jp/kokugo_nihongo/sisaku/joho/joho/kijun/naikaku/kanji/joyokanjisakuin/
     retrieved: '2026-09-21'
     sha256: 33cb7b99d88d069a5e6e228a71f587285c9fa3cc6937e74022928524569f26f3
+  unihan:
+    title: Unicode Han Database (Unihan), Unihan_Variants.txt
+    url: https://www.unicode.org/charts/unihan.html
+  mj-shrink-map:
+    title: MJ縮退マップ
+    url: https://moji.or.jp/mojikiban/oscdl/
+  cjkvi-variants:
+    title: CJKVI Variants Database (cjkvi-variants)
+    url: https://github.com/cjkvi/cjkvi-variants
 families:
   U+4E07: {members: [万, 萬], relation: shinjitai-kyujitai, sources: [joyo-2010]}
   U+4E0E: {members: [与, 與], relation: shinjitai-kyujitai, sources: [joyo-2010]}
@@ -354,7 +363,7 @@ families:
   U+7D75: {members: [絵, 繪], relation: shinjitai-kyujitai, sources: [joyo-2010]}
   U+7D99: {members: [継, 繼], relation: shinjitai-kyujitai, sources: [joyo-2010]}
   U+7D9A: {members: [続, 續], relation: shinjitai-kyujitai, sources: [joyo-2010]}
-  U+7DCF: {members: [総, 總], relation: shinjitai-kyujitai, sources: [joyo-2010]}
+  U+7DCF: {members: [総, 總, 摠, 捴, 揔, 搃], relation: shinjitai-kyujitai, sources: [joyo-2010, mj-shrink-map, unihan, cjkvi-variants]}
   U+7DD1: {members: [緑, 綠], relation: shinjitai-kyujitai, sources: [joyo-2010]}
   U+7DD2: {members: [緒, 緖], relation: shinjitai-kyujitai, sources: [joyo-2010]}
   U+7E04: {members: [縄, 繩], relation: shinjitai-kyujitai, sources: [joyo-2010]}

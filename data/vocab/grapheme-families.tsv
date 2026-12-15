@@ -14,7 +14,7 @@
 #   unihan: Unihan_IRGSources.txt kIRG_JSource J0 (JIS X 0208) of Unicode 18.0.0, for the representative and for which reductions need a second source; Unihan_Readings.txt, for the forms with no reading or definition of their own
 # role: merge joins a and b; corroborates is the second source a reduction between two JIS X 0208 characters needs; writes says the end outside the family, a form that writes several characters, writes this one too; stands-for says the end outside the family, a form with no reading or definition of its own, stands for this one; seal says b, a small seal character, is a member by a, the Han character Unicode gives as its modern equivalent.
 # columns: head, a, b, relation, source, role, detail
-# families: 19026 (271 curated), characters: 67625, writers: 1682, rows: 78192
+# families: 19118 (271 curated), characters: 67821, writers: 1685, rows: 78294
 head	a	b	relation	source	role	detail
 U+3401	㐁	𠀬	variant	cjkvi-variants	merge	㐁→𠀬 hydzd/variant | 㐁→𠀬 koseki/variant | 㐁→𠀬 twedu/variant
 U+3401	㐁	𠀬	variant	wikidata	merge	Q109781829; P248 Q10427532 | Q109797207; P248 Q10427532
@@ -4262,6 +4262,7 @@ U+4947	䥇	䦂	simplified	opencc	merge	STCharacters | TSCharacters
 U+4947	䥇	䦂	simplified	unihan	merge	䥇→䦂 kSimplifiedVariant | 䦂→䥇 kTraditionalVariant
 U+4947	䥇	䦂	variant	wikidata	merge	Q109793407; P248 Q55686705; P282 Q185614 | Q109793542; P248 Q55686705; P282 Q178528
 U+4947	䥇	䦂	simplified	yitizi	merge	ytenx/JihThex.csv
+U+4948	䥈	𳇰	simplified	unihan	merge	䥈→𳇰 kSimplifiedVariant | 𳇰→䥈 kTraditionalVariant
 U+494B	䥋	𨬤	variant	wikidata	merge	Q109793412; P248 Q10427532 | Q109870684; P248 Q10427532
 U+494D	䥍	𿨰	small-seal	unicode-ucd	seal	𿨰→䥍 kSEAL_MCJK
 U+494D	䥍	𨬇	variant	wikidata	stands-for	Q109793414; P248 Q55686705 | Q109870638; P248 Q55686705
@@ -4808,6 +4809,7 @@ U+4B23	䬣	𩚋	variant	cjkvi-variants	merge	䬣→𩚋 hydzd/variant | 䬣→�
 U+4B23	䬣	𩚋	variant	wikidata	merge	Q109794553; P248 Q10427532 | Q109874454; P248 Q10427532
 U+4B23	䬣	𱃱	simplified	unihan	merge	䬣→𱃱 kSimplifiedVariant | 𱃱→䬣 kTraditionalVariant
 U+4B23	䬣	𱃱	variant	wikidata	merge	Q109794553; P248 Q55686705; P282 Q185614 | Q109980178; P248 Q55686705; P282 Q178528
+U+4B26	䬦	𳋨	simplified	unihan	merge	䬦→𳋨 kSimplifiedVariant | 𳋨→䬦 kTraditionalVariant
 U+4B27	䬧	𫗟	simplified	cjkvi-variants	merge	䬧→𫗟 cjkvi/simplified | 𫗟→䬧 cjkvi/traditional
 U+4B27	䬧	𫗟	simplified	opencc	merge	STCharacters | TSCharacters (self first)
 U+4B27	䬧	𫗟	simplified	unihan	merge	䬧→𫗟 kSimplifiedVariant | 𫗟→䬧 kTraditionalVariant
@@ -4944,6 +4946,7 @@ U+4B63	䭣	𬲶	simplified	cjkvi-variants	merge	䭣→𬲶 cjkvi/simplified | �
 U+4B63	䭣	𬲶	simplified	unihan	merge	䭣→𬲶 kSimplifiedVariant | 𬲶→䭣 kTraditionalVariant
 U+4B63	䭣	𬲶	variant	wikidata	merge	Q109794691; P248 Q131782202; P282 Q185614 | Q109954784; P248 Q131782202; P282 Q178528
 U+4B63	䭣	𽺪	small-seal	unicode-ucd	seal	𽺪→䭣 kSEAL_MCJK
+U+4B64	䭤	𳋲	simplified	unihan	merge	䭤→𳋲 kSimplifiedVariant | 𳋲→䭤 kTraditionalVariant
 U+4B69	䭩	𫗗	variant	wikidata	merge	Q109794698; P248 Q137120432 | Q109901250; P248 Q137120432
 U+4B6C	䭬	𾦯	small-seal	unicode-ucd	seal	𾦯→䭬 kSEAL_MCJK
 U+4B6D	䭭	𬱯	simplified	cjkvi-variants	merge	䭭→𬱯 cjkvi/simplified | 𬱯→䭭 cjkvi/traditional
@@ -4966,11 +4969,13 @@ U+4B71	䭱	𩡡	variant	wikidata	merge	Q109794707; P248 Q10427532 | Q109878184; 
 U+4B74	䭴	𩦮	variant	wikidata	stands-for	Q109794711; P248 Q55686705 | Q109878613; P248 Q55686705
 U+4B75	䭵	𮩳	variant	wikidata	merge	Q109794712; P248 Q137966511 | Q109966636; P248 Q137966511
 U+4B77	䭷	𰚧	variant	wikidata	merge	Q109794715; P248 Q55686705 | Q109976571; P248 Q55686705
+U+4B77	䭷	𳌗	simplified	unihan	merge	䭷→𳌗 kSimplifiedVariant | 𳌗→䭷 kTraditionalVariant
 U+4B79	䭹	𩣍	variant	cjkvi-variants	merge	䭹→𩣍 hydzd/variant | 䭹→𩣍 koseki/variant | 䭹→𩣍 twedu/variant
 U+4B79	䭹	𩣍	variant	wikidata	merge	Q109794717; P248 Q10427532 | Q109878317; P248 Q10427532
 U+4B79	䭹	𾯙	small-seal	unicode-ucd	seal	𾯙→䭹 kSEAL_MCJK
 U+4B7B	䭻	𩡱	variant	cjkvi-variants	merge	䭻→𩡱 hydzd/variant | 䭻→𩡱 koseki/variant | 䭻→𩡱 twedu/variant
 U+4B7B	䭻	𩡱	variant	wikidata	merge	Q109794719; P248 Q10427532 | Q109878206; P248 Q10427532
+U+4B7E	䭾	𳌖	simplified	unihan	merge	䭾→𳌖 kSimplifiedVariant | 𳌖→䭾 kTraditionalVariant
 U+4B7E	䭾	驮	simplified	cjkvi-variants	writes	䭾→驮 cjkvi/simplified
 U+4B7F	䭿	𩡹	variant	cjkvi-variants	merge	䭿→𩡹 hydzd/variant | 䭿→𩡹 koseki/variant | 䭿→𩡹 twedu/variant
 U+4B7F	䭿	𩡹	variant	wikidata	merge	Q109794723; P248 Q10427532 | Q109878217; P248 Q10427532
@@ -5201,6 +5206,7 @@ U+4C30	䰰	𩴶	variant	wikidata	merge	Q109795139; P248 Q10427532 | Q109881379; 
 U+4C30	䰰	𾩄	small-seal	unicode-ucd	seal	𾩄→䰰 kSEAL_MCJK
 U+4C32	䰲	𱇍	simplified	unihan	merge	䰲→𱇍 kSimplifiedVariant | 𱇍→䰲 kTraditionalVariant
 U+4C32	䰲	𱇍	variant	wikidata	merge	Q109795144; P248 Q55686705; P282 Q185614 | Q109980419; P248 Q55686705; P282 Q178528
+U+4C33	䰳	𳎑	simplified	unihan	merge	䰳→𳎑 kSimplifiedVariant | 𳎑→䰳 kTraditionalVariant
 U+4C36	䰶	𲍈	simplified	unihan	merge	䰶→𲍈 kSimplifiedVariant | 𲍈→䰶 kTraditionalVariant
 U+4C3C	䰼	𿉍	small-seal	unicode-ucd	seal	𿉍→䰼 kSEAL_MCJK
 U+4C3D	䰽	𩶚	variant	cjkvi-variants	merge	䰽→𩶚 hydzd/variant | 䰽→𩶚 koseki/variant | 䰽→𩶚 twedu/variant
@@ -5323,7 +5329,6 @@ U+4C78	䱸	𫠑	simplified	cjkvi-variants	merge	䱸→𫠑 cjkvi/simplified | �
 U+4C78	䱸	𫠑	simplified	opencc	merge	STCharacters | TSCharacters (self first)
 U+4C78	䱸	𫠑	simplified	unihan	merge	䱸→𫠑 kSimplifiedVariant | 𫠑→䱸 kTraditionalVariant
 U+4C78	䱸	𫠑	variant	wikidata	merge	Q109795250; P248 Q63443408; P282 Q185614 | Q109915045; P248 Q63443408; P282 Q178528
-U+4C78	䱸	𱆧	variant	wikidata	merge	Q109795250; P248 Q137660091; P282 Q109378423 | Q109980377; P248 Q137660091; P282 Q109378423
 U+4C79	䱹	𬶣	simplified	cjkvi-variants	merge	䱹→𬶣 cjkvi/simplified | 𬶣→䱹 cjkvi/traditional
 U+4C79	䱹	𬶣	simplified	unihan	merge	䱹→𬶣 kSimplifiedVariant | 𬶣→䱹 kTraditionalVariant
 U+4C79	䱹	𬶣	variant	wikidata	merge	Q109795251; P248 Q55686705; P282 Q185614 | Q109955080; P248 Q55686705; P282 Q178528
@@ -5335,6 +5340,7 @@ U+4C7E	䱾	𱈆	variant	wikidata	merge	Q109795257; P248 Q55686705; P282 Q185614 
 U+4C7E	䱾	𿈊	small-seal	unicode-ucd	seal	𿈊→䱾 kSEAL_MCJK
 U+4C80	䲀	𩻉	variant	cjkvi-variants	merge	䲀→𩻉 hydzd/variant | 䲀→𩻉 koseki/variant | 䲀→𩻉 twedu/variant
 U+4C80	䲀	𩻉	variant	wikidata	merge	Q109795260; P248 Q10427532 | Q109882468; P248 Q10427532
+U+4C80	䲀	𳎖	simplified	unihan	merge	䲀→𳎖 kSimplifiedVariant | 𳎖→䲀 kTraditionalVariant
 U+4C81	䲁	鳚	simplified	cjkvi-variants	merge	䲁→鳚 cjkvi/simplified | 鳚→䲁 cjkvi/traditional
 U+4C81	䲁	鳚	simplified	opencc	merge	STCharacters | TSCharacters
 U+4C81	䲁	鳚	simplified	unihan	merge	䲁→鳚 kSimplifiedVariant | 鳚→䲁 kTraditionalVariant
@@ -5418,6 +5424,7 @@ U+4CC5	䳅	𩿦	variant	wikidata	merge	Q109795347; P248 Q10427532 | Q109882886; 
 U+4CC5	䳅	𱈟	variant	wikidata	merge	Q109795347; P248 Q55686705 | Q109980515; P248 Q55686705
 U+4CC5	䳅	𱉙	simplified	unihan	merge	䳅→𱉙 kSimplifiedVariant | 𱉙→䳅 kTraditionalVariant
 U+4CC5	䳅	𱉙	variant	wikidata	merge	Q109795347; P248 Q55686705; P282 Q185614 | Q109980583; P248 Q55686705; P282 Q178528
+U+4CC6	䳆	𳐆	simplified	unihan	merge	䳆→𳐆 kSimplifiedVariant | 𳐆→䳆 kTraditionalVariant
 U+4CCD	䳍	𬶽	variant	wikidata	merge	Q109795357; P248 Q137120432 | Q109955109; P248 Q137120432
 U+4CCD	䳍	𮭥	simplified	unihan	merge	䳍→𮭥 kSimplifiedVariant | 𮭥→䳍 kTraditionalVariant
 U+4CCD	䳍	𮭥	variant	wikidata	merge	Q109795357; P248 Q55686705; P282 Q185614 | Q109966937; P248 Q55686705; P282 Q178528
@@ -5428,8 +5435,6 @@ U+4CD1	䳑	𫚸	variant	wikidata	merge	Q109795362; P248 Q130335703 | Q109901524;
 U+4CD1	䳑	𬶾	variant	wikidata	merge	Q109795362; P248 Q137120432 | Q109955111; P248 Q137120432
 U+4CD1	䳑	𬷀	variant	wikidata	merge	Q109795362; P248 Q137120432 | Q109955114; P248 Q137120432
 U+4CD1	䳑	𲍳	simplified	unihan	merge	䳑→𲍳 kSimplifiedVariant | 𲍳→䳑 kTraditionalVariant
-U+4CD3	䳓	𪀧	variant	cjkvi-variants	merge	䳓→𪀧 twedu/variant
-U+4CD3	䳓	𪀧	variant	wikidata	merge	Q109795366; P248 Q10427532 | Q109883034; P248 Q10427532
 U+4CD3	䳓	𱉦	simplified	unihan	merge	䳓→𱉦 kSimplifiedVariant | 𱉦→䳓 kTraditionalVariant
 U+4CD3	䳓	𱉦	variant	wikidata	merge	Q109795366; P248 Q55686705; P282 Q185614 | Q109980602; P248 Q55686705; P282 Q178528
 U+4CD4	䳔	𨿀	variant	cjkvi-variants	merge	䳔→𨿀 hydzd/variant | 䳔→𨿀 koseki/variant | 䳔→𨿀 twedu/variant
@@ -5505,8 +5510,10 @@ U+4CFA	䳺	𱊣	variant	wikidata	merge	Q109795420; P248 Q55686705; P282 Q185614 
 U+4CFA	䳺	𽩰	small-seal	unicode-ucd	seal	𽩰→䳺 kSEAL_MCJK
 U+4CFB	䳻	𩀧	variant	cjkvi-variants	merge	䳻→𩀧 hydzd/variant | 䳻→𩀧 koseki/variant | 䳻→𩀧 twedu/variant
 U+4CFB	䳻	𩀧	variant	wikidata	merge	Q109795421; P248 Q10427532 | Q109872316; P248 Q10427532
+U+4CFE	䳾	𳐕	simplified	unihan	merge	䳾→𳐕 kSimplifiedVariant | 𳐕→䳾 kTraditionalVariant
 U+4CFF	䳿	𪆈	variant	cjkvi-variants	merge	䳿→𪆈 cjkvi/variant | 䳿→𪆈 hydzd/variant | 䳿→𪆈 koseki/variant | 䳿→𪆈 twedu/variant
 U+4CFF	䳿	𪆈	variant	wikidata	merge	Q109795426; P248 Q10427532 | Q109883618; P248 Q10427532
+U+4D00	䴀	𳐔	simplified	unihan	merge	䴀→𳐔 kSimplifiedVariant | 𳐔→䴀 kTraditionalVariant
 U+4D03	䴃	𩀸	variant	cjkvi-variants	merge	䴃→𩀸 hydzd/variant | 䴃→𩀸 koseki/variant | 䴃→𩀸 twedu/variant
 U+4D03	䴃	𩀸	variant	wikidata	merge	Q109795443; P248 Q10427532 | Q109872334; P248 Q10427532
 U+4D05	䴅	𩀴	variant	cjkvi-variants	merge	䴅→𩀴 hydzd/variant | 䴅→𩀴 koseki/variant | 䴅→𩀴 twedu/variant
@@ -5524,6 +5531,7 @@ U+4D09	䴉	鹮	simplified	opencc	merge	STCharacters | TSCharacters
 U+4D09	䴉	鹮	simplified	unihan	merge	䴉→鹮 kSimplifiedVariant | 鹮→䴉 kTraditionalVariant
 U+4D09	䴉	鹮	variant	wikidata	merge	Q109770745; P248 Q14941454 Q63443408; P282 Q178528 | Q109795450; P248 Q14941454 Q63443408; P282 Q185614
 U+4D09	䴉	鹮	simplified	yitizi	merge	ytenx/JihThex.csv
+U+4D0A	䴊	𳐁	simplified	unihan	merge	䴊→𳐁 kSimplifiedVariant | 𳐁→䴊 kTraditionalVariant
 U+4D0B	䴋	𫜅	simplified	cjkvi-variants	merge	䴋→𫜅 cjkvi/simplified | 𫜅→䴋 cjkvi/traditional
 U+4D0B	䴋	𫜅	simplified	opencc	merge	STCharacters | TSCharacters (self first)
 U+4D0B	䴋	𫜅	simplified	unihan	merge	䴋→𫜅 kSimplifiedVariant | 𫜅→䴋 kTraditionalVariant
@@ -5535,6 +5543,7 @@ U+4D1A	䴚	𪉛	variant	cjkvi-variants	merge	䴚→𪉛 koseki/variant | 䴚→�
 U+4D1A	䴚	𪉛	variant	wikidata	merge	Q109795470; P248 Q10427532 | Q109883987; P248 Q10427532
 U+4D1A	䴚	𮭰	simplified	unihan	merge	䴚→𮭰 kSimplifiedVariant | 𮭰→䴚 kTraditionalVariant
 U+4D1A	䴚	𮭰	variant	wikidata	merge	Q109795470; P248 Q55686705; P282 Q185614 | Q109966951; P248 Q55686705; P282 Q178528
+U+4D1B	䴛	𳐜	simplified	unihan	merge	䴛→𳐜 kSimplifiedVariant | 𳐜→䴛 kTraditionalVariant
 U+4D1D	䴝	𪉼	variant	cjkvi-variants	merge	䴝→𪉼 hydzd/variant | 䴝→𪉼 twedu/variant
 U+4D1D	䴝	𪉼	variant	wikidata	merge	Q109795473; P248 Q10427532 | Q109884023; P248 Q10427532
 U+4D1D	䴝	𱊼	simplified	unihan	merge	䴝→𱊼 kSimplifiedVariant | 𱊼→䴝 kTraditionalVariant
@@ -6545,6 +6554,7 @@ U+4F38	𠈐	伸	reduction	mj-shrink-map	merge	MJ030590: 法務省戸籍法関連
 U+4F38	𢘊	伸	reduction	mj-shrink-map	merge	MJ036021: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+4F38	伸	搷	variant	cjkvi-variants	merge	伸→搷 hydzd/variant
 U+4F38	伸	𭈁	variant	wikidata	merge	Q109956770; P248 Q837315 | Q55406144; P248 Q837315
+U+4F38	訷	𳁼	simplified	unihan	merge	訷→𳁼 kSimplifiedVariant | 𳁼→訷 kTraditionalVariant
 U+4F38	伸	𾜚	small-seal	unicode-ucd	seal	𾜚→伸 kSEAL_MCJK
 U+4F39	伹	𾜛	small-seal	unicode-ucd	seal	𾜛→伹 kSEAL_MCJK
 U+4F3A	𣱇	伺	reduction	mj-shrink-map	merge	MJ039159: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -9329,6 +9339,7 @@ U+5331	匱	𰅩	variant	wikidata	merge	Q109738506; P248 Q10427532 | Q109972314; 
 U+5331	匱	𿖫	small-seal	unicode-ucd	seal	𿖫→匱 kSEAL_MCJK
 U+5333	匲	匳	reduction	mj-shrink-map	merge	MJ007808: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+5333	籢	匳	reduction	mj-shrink-map	merge	MJ019770: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
+U+5333	籢	𲶓	simplified	unihan	merge	籢→𲶓 kSimplifiedVariant | 𲶓→籢 kTraditionalVariant
 U+5333	籢	𽵋	small-seal	unicode-ucd	seal	𽵋→籢 kSEAL_MCJK
 U+5333	匲	奁	simplified	cjkvi-variants	writes	匲→奁 cjkvi/simplified
 U+5333	匳	奁	simplified	cjkvi-variants	writes	匳→奁 cjkvi/simplified
@@ -12242,6 +12253,7 @@ U+57A2	坸	垢	reduction	mj-shrink-map	merge	MJ008982: 法務省戸籍法関連�
 U+57A2	坸	𡊦	variant	cjkvi-variants	merge	坸→𡊦 koseki/variant
 U+57A2	垢	𡊦	variant	cjkvi-variants	merge	垢→𡊦 hydzd/variant | 垢→𡊦 twedu/variant
 U+57A2	垢	𡊦	variant	wikidata	merge	Q109739917; P248 Q10427532 | Q109806347; P248 Q10427532
+U+57A2	垢	𲙅	variant	wikidata	merge	Q109739917; P248 Q10427532 | Q136571253; P248 Q10427532
 U+57A2	垢	𿣣	small-seal	unicode-ucd	seal	𿣣→垢 kSEAL_MCJK
 U+57A3	𩫧	垣	reduction	mj-shrink-map	merge	MJ054662: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+57A3	垣	𩰵	variant	cjkvi-variants	merge	垣→𩰵 hydzd/variant | 垣→𩰵 twedu/variant
@@ -21004,9 +21016,6 @@ U+63CE	揎	𢱱	variant	wikidata	merge	Q109748444; P248 Q10427532 | Q109818588; 
 U+63D0	提	𭓒	variant	wikidata	merge	Q109957673; P248 Q137916925 | Q54901592; P248 Q137916925
 U+63D0	提	𿍉	small-seal	unicode-ucd	seal	𿍉→提 kSEAL_MCJK
 U+63D1	揑	𢯊	variant	wikidata	merge	Q109748447; P248 Q10427532 | Q109818380; P248 Q10427532
-U+63D4	㹅	揔	reduction	mj-shrink-map	merge	MJ002389: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-U+63D4	𢵃	揔	reduction	mj-shrink-map	merge	MJ037029: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-U+63D4	𢷝	揔	reduction	mj-shrink-map	merge	MJ037091: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+63D6	揖	𢱼	variant	cjkvi-variants	merge	揖→𢱼 hydzd/variant | 揖→𢱼 koseki/variant | 揖→𢱼 twedu/variant
 U+63D6	揖	𢱼	variant	wikidata	merge	Q109748453; P248 Q10427532 | Q109818601; P248 Q10427532
 U+63D6	揖	𭡑	variant	wikidata	merge	Q109748453; P248 Q837315 | Q109958756; P248 Q837315
@@ -21333,7 +21342,6 @@ U+645F	摟	搂	simplified	opencc	merge	STCharacters | TSCharacters
 U+645F	摟	搂	simplified	unihan	merge	搂→摟 kTraditionalVariant | 摟→搂 kSimplifiedVariant
 U+645F	摟	搂	simplified	yitizi	merge	ytenx/JihThex.csv
 U+645F	摟	𿎎	small-seal	unicode-ucd	seal	𿎎→摟 kSEAL_MCJK
-U+6460	𢭇	摠	reduction	mj-shrink-map	merge	MJ036804: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+6461	摡	𿏳	small-seal	unicode-ucd	seal	𿏳→摡 kSEAL_MCJK
 U+6463	摣	𢳛	variant	wikidata	merge	Q109748626; P248 Q10427532 | Q109818713; P248 Q10427532
 U+6463	摣	𢸉	variant	cjkvi-variants	merge	摣→𢸉 hydzd/variant | 摣→𢸉 koseki/variant | 摣→𢸉 twedu/variant
@@ -28784,6 +28792,7 @@ U+6F70	潰	𤀭	variant	cjkvi-variants	merge	潰→𤀭 twedu/variant
 U+6F70	潰	𤀭	variant	wikidata	merge	Q109831236; P248 Q10427532 | Q55851933; P248 Q10427532
 U+6F70	𤃘	𿁜	small-seal	unicode-ucd	seal	𿁜→𤃘 kSEAL_MCJK
 U+6F72	潲	𩛱	variant	wikidata	merge	Q109752924; P248 Q10427532 | Q109874579; P248 Q10427532
+U+6F72	𩛱	𳋪	simplified	unihan	merge	𩛱→𳋪 kSimplifiedVariant | 𳋪→𩛱 kTraditionalVariant
 U+6F77	滗	潷	variant	cjkvi-variants	merge	潷→滗 hydzd/variant | 潷→滗 koseki/variant | 潷→滗 twedu/variant
 U+6F77	滗	潷	variant	wikidata	merge	Q109752727; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109752930; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 U+6F77	潷	滗	simplified	cjkvi-variants	merge	滗→潷 cjkvi/traditional | 潷→滗 cjkvi/simplified | 潷→滗 hydzd/simplified
@@ -39579,10 +39588,16 @@ U+7DCC	緌	𮉫	variant	wikidata	merge	Q109757108; P248 Q55686705; P282 Q185614 
 U+7DCC	緌	𿚛	small-seal	unicode-ucd	seal	𿚛→緌 kSEAL_MCJK
 U+7DCE	緎	𰬟	simplified	unihan	merge	緎→𰬟 kSimplifiedVariant | 𰬟→緎 kTraditionalVariant
 U+7DCE	緎	𰬟	variant	wikidata	merge	Q109757110; P248 Q55686705; P282 Q185614 | Q109978412; P248 Q55686705; P282 Q178528
+U+7DCF	㹅	揔	reduction	mj-shrink-map	merge	MJ002389: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
+U+7DCF	捴	摠	reduction	mj-shrink-map	merge	MJ012440: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
+U+7DCF	摠	總	reduction	mj-shrink-map	merge	MJ012695: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+7DCF	緫	總	reduction	mj-shrink-map	merge	MJ020266: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+7DCF	縂	縂	compatibility	unicode-ucd	merge	7E02
 U+7DCF	縂	總	reduction	mj-shrink-map	merge	MJ020291: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+7DCF	總	総	reduction	mj-shrink-map	merge	MJ020370: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
+U+7DCF	𢭇	摠	reduction	mj-shrink-map	merge	MJ036804: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
+U+7DCF	𢵃	揔	reduction	mj-shrink-map	merge	MJ037029: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
+U+7DCF	𢷝	揔	reduction	mj-shrink-map	merge	MJ037091: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+7DCF	𥾜	總	reduction	mj-shrink-map	merge	MJ044412: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+7DCF	𦀙	總	reduction	mj-shrink-map	merge	MJ044487: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+7DCF	总	總	variant	wikidata	merge	Q109746825; P248 Q125475452 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109757234; P248 Q125475452 Q10427532 Q14941454 Q63443408; P282 Q185614
@@ -39597,6 +39612,8 @@ U+7DCF	總	𢜓	variant	wikidata	merge	Q109757234; P248 Q130335703 | Q109816605;
 U+7DCF	總	𢝰	variant	cjkvi-variants	merge	總→𢝰 hydzd/variant
 U+7DCF	總	𢝰	variant	wikidata	merge	Q109757234; P248 Q10427532 | Q109816721; P248 Q10427532
 U+7DCF	總	𢭝	variant	wikidata	merge	Q109757234; P248 Q130335703 | Q109818247; P248 Q130335703
+U+7DCF	摠	𢰾	semantic	unihan	merge	摠→𢰾 kSemanticVariant | 𢰾→摠 kSemanticVariant<kLau
+U+7DCF	總	𢰾	semantic	unihan	merge	總→𢰾 kSemanticVariant | 𢰾→總 kSemanticVariant<kLau
 U+7DCF	總	𤙹	variant	cjkvi-variants	merge	總→𤙹 twedu/variant
 U+7DCF	總	𤙹	variant	wikidata	merge	Q109757234; P248 Q10427532 | Q109834965; P248 Q10427532
 U+7DCF	總	𭷨	variant	wikidata	merge	Q109757234; P248 Q137916925 | Q109960507; P248 Q137916925
@@ -40669,6 +40686,7 @@ U+7E97	纗	𫄹	simplified	unihan	merge	纗→𫄹 kSimplifiedVariant | 𫄹→�
 U+7E97	纗	𫄹	variant	wikidata	merge	Q109757367; P248 Q55686705; P282 Q185614 | Q109899514; P248 Q55686705; P282 Q178528
 U+7E97	纗	𮉖	variant	wikidata	merge	Q109757367; P248 Q1094562 | Q109964033; P248 Q1094562
 U+7E97	纗	𿚹	small-seal	unicode-ucd	seal	𿚹→纗 kSEAL_MCJK
+U+7E99	纙	𲸱	simplified	unihan	merge	纙→𲸱 kSimplifiedVariant | 𲸱→纙 kTraditionalVariant
 U+7E9A	𮉟	纚	reduction	mj-shrink-map	merge	MJ058333: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+7E9A	纚	𫄥	simplified	cjkvi-variants	merge	纚→𫄥 cjkvi/simplified | 𫄥→纚 cjkvi/traditional
 U+7E9A	纚	𫄥	simplified	opencc	merge	STCharacters | TSCharacters (self first)
@@ -42768,10 +42786,6 @@ U+81B0	膰	𣊩	variant	wikidata	merge	Q109759105; P248 Q1138917 | Q109820746; P
 U+81B0	㸋	𾶠	small-seal	unicode-ucd	seal	𾶠→㸋 kSEAL_MCJK
 U+81B1	膱	𥋏	variant	wikidata	merge	Q109759109; P248 Q10427532 | Q109840387; P248 Q10427532
 U+81B3	𦢃	膳	reduction	mj-shrink-map	merge	MJ045826: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-U+81B3	膳	饍	variant	cjkvi-variants	merge	膳→饍 dypytz/variant | 膳→饍 hydzd/variant | 膳→饍 jisx0212/variant | 膳→饍 koseki/variant | 膳→饍 twedu/variant
-U+81B3	膳	饍	semantic	unihan	merge	膳→饍 kSemanticVariant<kLau,kMatthews | 饍→膳 kSemanticVariant<kLau,kMatthews
-U+81B3	膳	饍	variant	wikidata	merge	Q109768836; P248 Q10427532 | Q55851907; P248 Q10427532
-U+81B3	饍	膳	simplified	cjkvi-variants	merge	饍→膳 cjkvi/simplified
 U+81B3	膳	𮜖	variant	wikidata	merge	Q109965561; P248 Q837315 | Q55851907; P248 Q837315
 U+81B3	𦢃	𽰟	small-seal	unicode-ucd	seal	𽰟→𦢃 kSEAL_MCJK
 U+81B4	膴	𣊲	variant	wikidata	merge	Q109759122; P248 Q10427532 | Q109820760; P248 Q10427532
@@ -46054,8 +46068,6 @@ U+8685	蚅	𧉵	variant	cjkvi-variants	merge	蚅→𧉵 hydzd/variant | 蚅→�
 U+8685	蚅	𧉵	variant	wikidata	merge	Q109761149; P248 Q10427532 | Q109849725; P248 Q10427532
 U+8686	蚆	𧴩	variant	cjkvi-variants	merge	蚆→𧴩 hydzd/variant
 U+8686	蚆	𧴩	variant	wikidata	merge	Q109761150; P248 Q10427532 | Q109865969; P248 Q10427532
-U+8686	蚆	𧵅	variant	cjkvi-variants	merge	蚆→𧵅 hydzd/variant | 蚆→𧵅 koseki/variant | 蚆→𧵅 twedu/variant | 𧵅→蚆 koseki/variant
-U+8686	蚆	𧵅	variant	wikidata	merge	Q109761150; P248 Q10427532 | Q109866003; P248 Q10427532
 U+8688	蚈	蚈	compatibility	unicode-ucd	merge	8688
 U+8688	䗗	䗗	compatibility	unicode-ucd	merge	45D7
 U+8688	䗗	蚈	variant	cjkvi-variants	merge	蚈→䗗 hydzd/variant [蚈=幵]
@@ -52073,9 +52085,9 @@ U+8DB2	趲	趱	simplified	yitizi	merge	ytenx/JihThex.csv
 U+8DB3	𠯁	足	reduction	mj-shrink-map	merge	MJ032133: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+8DB3	𤴕	足	reduction	mj-shrink-map	merge	MJ041507: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+8DB3	足	𠯣	variant	wikidata	merge	Q109800437; P248 Q10427532 | Q3595020; P248 Q10427532
-U+8DB3	足	𧾷	variant	wikidata	merge	Q109866864; P248 Q10427532 Q63443408 | Q3595020; P248 Q10427532 Q63443408
 U+8DB3	足	𮛄	variant	wikidata	merge	Q109965465; P248 Q137916925 | Q3595020; P248 Q137916925
 U+8DB3	足	𽗥	small-seal	unicode-ucd	seal	𽗥→足 kSEAL_MCJK
+U+8DB3	足	𲧱	variant	wikidata	stands-for	Q136571000; P248 Q10427532 | Q3595020; P248 Q10427532
 U+8DB9	趹	𨀆	variant	cjkvi-variants	merge	趹→𨀆 hydzd/variant | 趹→𨀆 twedu/variant
 U+8DB9	趹	𨀆	shuowen	opencc	merge	SealVariants
 U+8DB9	趹	𨀆	variant	wikidata	merge	Q109763566; P248 Q10427532 | Q109866982; P248 Q10427532
@@ -56209,7 +56221,6 @@ U+9266	鉦	钲	simplified	yitizi	merge	ytenx/JihThex.csv
 U+9266	鉦	𮢙	variant	wikidata	merge	Q109764887; P248 Q137966511 | Q109966030; P248 Q137966511
 U+9266	鉦	𮣟	variant	wikidata	merge	Q109764887; P248 Q137966511 | Q109966108; P248 Q137966511
 U+9266	鉦	𿧽	small-seal	unicode-ucd	seal	𿧽→鉦 kSEAL_MCJK
-U+9267	䥈	鉧	variant	cjkvi-variants	merge	䥈→鉧 hydzd/variant
 U+9267	鉧	𬭁	simplified	cjkvi-variants	merge	鉧→𬭁 cjkvi/simplified | 𬭁→鉧 cjkvi/traditional
 U+9267	鉧	𬭁	simplified	opencc	merge	STCharacters | TSCharacters
 U+9267	鉧	𬭁	simplified	unihan	merge	鉧→𬭁 kSimplifiedVariant | 𬭁→鉧 kTraditionalVariant
@@ -57960,6 +57971,7 @@ U+9420	鐠	镨	simplified	opencc	merge	STCharacters | TSCharacters
 U+9420	鐠	镨	simplified	unihan	merge	鐠→镨 kSimplifiedVariant | 镨→鐠 kTraditionalVariant
 U+9420	鐠	镨	variant	wikidata	merge	Q109765384; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109765717; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 U+9420	鐠	镨	simplified	yitizi	merge	ytenx/JihThex.csv
+U+9423	鐣	𳇲	simplified	unihan	merge	鐣→𳇲 kSimplifiedVariant | 𳇲→鐣 kTraditionalVariant
 U+9424	鐤	𰾸	simplified	unihan	merge	鐤→𰾸 kSimplifiedVariant | 𰾸→鐤 kTraditionalVariant
 U+9424	鐤	𰾸	variant	wikidata	merge	Q109765388; P248 Q55686705; P282 Q185614 | Q109979810; P248 Q55686705; P282 Q178528
 U+9425	䦅	鐥	variant	wikidata	merge	Q109765389; P248 Q55686705; P282 Q185614 | Q109793546; P248 Q55686705; P282 Q178528
@@ -58056,7 +58068,6 @@ U+9439	鐹	𰽾	simplified	unihan	merge	鐹→𰽾 kSimplifiedVariant | 𰽾→�
 U+9439	鐹	𰽾	variant	wikidata	merge	Q109765409; P248 Q55686705; P282 Q185614 | Q109979724; P248 Q55686705; P282 Q178528
 U+943A	鏜	鐺	reduction	mj-shrink-map	merge	MJ027191: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+943A	𫟰	鐺	reduction	mj-shrink-map	merge	MJ058910: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-U+943A	鐣	鐺	variant	wikidata	merge	Q109765387; P248 Q130335703 | Q109765410; P248 Q130335703
 U+943A	鐺	铛	simplified	cjkvi-variants	merge	鐺→铛 cjkvi/simplified | 鐺→铛 hydzd/simplified | 铛→鐺 cjkvi/traditional
 U+943A	鐺	铛	simplified	opencc	merge	STCharacters | TSCharacters
 U+943A	鐺	铛	simplified	unihan	merge	鐺→铛 kSimplifiedVariant | 铛→鐺 kTraditionalVariant
@@ -58097,6 +58108,7 @@ U+9441	鍐	𰾞	simplified	unihan	merge	鍐→𰾞 kSimplifiedVariant | 𰾞→�
 U+9441	鍐	𰾞	variant	wikidata	merge	Q109765170; P248 Q55686705; P282 Q185614 | Q109979774; P248 Q55686705; P282 Q178528
 U+9445	鑅	𨪪	variant	wikidata	merge	Q109765421; P248 Q130335703 | Q109870523; P248 Q130335703
 U+9445	鑅	𮢚	variant	wikidata	merge	Q109765421; P248 Q65229515 | Q109966031; P248 Q65229515
+U+9445	鑅	𳇯	simplified	unihan	merge	鑅→𳇯 kSimplifiedVariant | 𳇯→鑅 kTraditionalVariant
 U+9447	鑇	𬭉	simplified	cjkvi-variants	merge	鑇→𬭉 cjkvi/simplified | 𬭉→鑇 cjkvi/traditional
 U+9447	鑇	𬭉	simplified	unihan	merge	鑇→𬭉 kSimplifiedVariant | 𬭉→鑇 kTraditionalVariant
 U+9447	鑇	𬭉	variant	wikidata	merge	Q109765423; P248 Q63443408; P282 Q185614 | Q109954261; P248 Q63443408; P282 Q178528
@@ -58297,8 +58309,8 @@ U+9471	鑱	镵	variant	wikidata	merge	Q109765465; P248 Q14941454 Q63443408; P282
 U+9471	鑱	镵	simplified	yitizi	merge	ytenx/JihThex.csv
 U+9471	鑱	𨩯	variant	wikidata	merge	Q109765465; P248 Q55686705 | Q109870454; P248 Q55686705
 U+9471	鑱	𮢊	variant	wikidata	merge	Q109765465; P248 Q137966511 | Q109966011; P248 Q137966511
-U+9471	鑱	𰾠	variant	wikidata	merge	Q109765465; P248 Q55686705; P282 Q185614 | Q109979777; P248 Q55686705; P282 Q178528
 U+9471	鑱	𿧫	small-seal	unicode-ucd	seal	𿧫→鑱 kSEAL_MCJK
+U+9471	鑱	𰾠	variant	wikidata	stands-for	Q109765465; P248 Q55686705; P282 Q185614 | Q109979777; P248 Q55686705; P282 Q178528
 U+9472	𮣐	鑲	reduction	mj-shrink-map	merge	MJ058947: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+9472	鑲	镶	simplified	cjkvi-variants	merge	鑲→镶 cjkvi/simplified | 鑲→镶 hydzd/simplified | 镶→鑲 cjkvi/traditional
 U+9472	鑲	镶	simplified	opencc	merge	STCharacters | TSCharacters
@@ -58752,6 +58764,7 @@ U+95B2	閲	阅	simplified	opencc	merge	TSCharacters
 U+95B2	閲	阅	simplified	unihan	merge	閲→阅 kSimplifiedVariant | 阅→閲 kTraditionalVariant
 U+95B2	閱	𮤈	variant	wikidata	merge	Q109765790; P248 Q837315 | Q109966166; P248 Q837315
 U+95B2	閱	𿋔	small-seal	unicode-ucd	seal	𿋔→閱 kSEAL_MCJK
+U+95B3	閳	𳈑	simplified	unihan	merge	閳→𳈑 kSimplifiedVariant | 𳈑→閳 kTraditionalVariant
 U+95B5	閵	𨶄	variant	cjkvi-variants	merge	閵→𨶄 hydzd/variant | 閵→𨶄 koseki/variant | 閵→𨶄 twedu/variant
 U+95B5	閵	𨶄	variant	wikidata	merge	Q109765794; P248 Q10427532 | Q109871521; P248 Q10427532
 U+95B5	閵	𫔴	simplified	cjkvi-variants	merge	閵→𫔴 cjkvi/simplified | 𫔴→閵 cjkvi/traditional
@@ -58993,6 +59006,7 @@ U+95D8	𩰑	鬭	reduction	mj-shrink-map	merge	MJ054843: 法務省戸籍法関連
 U+95D8	𩰒	鬭	reduction	mj-shrink-map	merge	MJ054844: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+95D8	𩰖	鬭	reduction	mj-shrink-map	merge	MJ054849: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+95D8	鬭	𬆱	variant	wikidata	merge	Q109769816; P248 Q137120432 | Q109950392; P248 Q137120432
+U+95D8	闘	𳈗	simplified	unihan	merge	闘→𳈗 kSimplifiedVariant | 𳈗→闘 kTraditionalVariant
 U+95D8	鬭	𽡾	small-seal	unicode-ucd	seal	𽡾→鬭 kSEAL_MCJK
 U+95D8	鬦	斗	simplified	cjkvi-variants	writes	鬦→斗 cjkvi/simplified
 U+95D8	鬭	斗	simplified	cjkvi-variants	writes	鬭→斗 cjkvi/simplified
@@ -59031,8 +59045,6 @@ U+95E0	𨷪	𿊦	small-seal	unicode-ucd	seal	𿊦→𨷪 kSEAL_MCJK
 U+95E1	𨴁	闡	reduction	mj-shrink-map	merge	MJ052126: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+95E1	𨴝	闡	reduction	mj-shrink-map	merge	MJ052145: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+95E1	灛	闡	variant	cjkvi-variants	merge	闡→灛 hydzd/variant
-U+95E1	閳	闡	variant	cjkvi-variants	merge	闡→閳 hydzd/variant | 闡→閳 twedu/variant
-U+95E1	閳	闡	variant	wikidata	merge	Q109765792; P248 Q10427532 | Q109765838; P248 Q10427532
 U+95E1	闡	阐	simplified	cjkvi-variants	merge	闡→阐 cjkvi/simplified | 闡→阐 hydzd/simplified | 阐→闡 cjkvi/traditional
 U+95E1	闡	阐	simplified	opencc	merge	STCharacters | TSCharacters
 U+95E1	闡	阐	simplified	unihan	merge	闡→阐 kSimplifiedVariant | 阐→闡 kTraditionalVariant
@@ -62040,7 +62052,6 @@ U+9915	餕	𩝘	variant	cjkvi-variants	merge	餕→𩝘 hydzd/variant | 餕→�
 U+9915	餕	𩝘	variant	wikidata	merge	Q109768765; P248 Q10427532 | Q109874711; P248 Q10427532
 U+9915	餕	𮩋	variant	wikidata	merge	Q109768765; P248 Q837315 | Q109966591; P248 Q837315
 U+9915	餕	𽻭	small-seal	unicode-ucd	seal	𽻭→餕 kSEAL_MCJK
-U+9916	䬦	餖	variant	cjkvi-variants	merge	餖→䬦 hydzd/variant
 U+9916	餖	饾	simplified	cjkvi-variants	merge	餖→饾 cjkvi/simplified | 饾→餖 cjkvi/traditional
 U+9916	餖	饾	simplified	opencc	merge	STCharacters | TSCharacters
 U+9916	餖	饾	simplified	unihan	merge	餖→饾 kSimplifiedVariant | 饾→餖 kTraditionalVariant
@@ -62249,6 +62260,7 @@ U+993C	餼	饩	simplified	yitizi	merge	ytenx/JihThex.csv
 U+993C	餼	𮠼	variant	wikidata	merge	Q109768815; P248 Q1094562 | Q109965923; P248 Q1094562
 U+993C	䊠	𾑭	small-seal	unicode-ucd	seal	𾑭→䊠 kSEAL_MCJK
 U+993C	餼	𾑮	small-seal	unicode-ucd	seal	𾑮→餼 kSEAL_MCJK
+U+993D	餽	𳋮	simplified	unihan	merge	餽→𳋮 kSimplifiedVariant | 𳋮→餽 kTraditionalVariant
 U+993D	餽	𽻨	small-seal	unicode-ucd	seal	𽻨→餽 kSEAL_MCJK
 U+993D	餽	馈	simplified	cjkvi-variants	writes	餽→馈 cjkvi/simplified
 U+993E	餾	馏	simplified	cjkvi-variants	merge	餾→馏 cjkvi/simplified | 餾→馏 hydzd/simplified | 馏→餾 cjkvi/traditional
@@ -62266,7 +62278,6 @@ U+993F	餿	馊	simplified	unihan	merge	餿→馊 kSimplifiedVariant | 馊→餿 
 U+993F	餿	馊	variant	wikidata	merge	Q109768818; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109768914; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 U+993F	餿	馊	simplified	yitizi	merge	ytenx/JihThex.csv
 U+993F	餿	𮩏	variant	wikidata	merge	Q109768818; P248 Q137916925 | Q109966595; P248 Q137916925
-U+993F	餿	𩝯	variant	wikidata	stands-for	Q109768818; P248 Q699477 | Q109874737; P248 Q699477
 U+9940	饀	𬳊	simplified	cjkvi-variants	merge	饀→𬳊 cjkvi/simplified | 𬳊→饀 cjkvi/traditional
 U+9940	饀	𬳊	simplified	unihan	merge	饀→𬳊 kSimplifiedVariant | 𬳊→饀 kTraditionalVariant
 U+9940	饀	𬳊	variant	wikidata	merge	Q109768819; P248 Q55686705; P282 Q185614 | Q109954807; P248 Q55686705; P282 Q178528
@@ -62347,6 +62358,7 @@ U+994C	饌	馔	simplified	cjkvi-variants	merge	饌→馔 cjkvi/simplified | 饌�
 U+994C	饌	馔	simplified	yitizi	merge	ytenx/JihThex.csv
 U+994C	饌	馔	simplified	opencc	merge	STCharacters | TSCharacters
 U+994C	饌	𽺴	small-seal	unicode-ucd	seal	𽺴→饌 kSEAL_MCJK
+U+994D	饍	𳋱	simplified	unihan	merge	饍→𳋱 kSimplifiedVariant | 𳋱→饍 kTraditionalVariant
 U+994E	糦	饎	reduction	mj-shrink-map	merge	MJ019927: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+994E	𩛉	饎	reduction	mj-shrink-map	merge	MJ053923: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+994E	𩜂	饎	reduction	mj-shrink-map	merge	MJ053973: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -63364,6 +63376,7 @@ U+9A3E	騾	𩥡	variant	cjkvi-variants	merge	騾→𩥡 hydzd/variant
 U+9A3E	騾	𩥡	variant	wikidata	merge	Q109769121; P248 Q10427532 | Q109878503; P248 Q10427532
 U+9A3E	𦝠	𮌩	variant	wikidata	merge	Q109846324; P248 Q65229515 | Q109964319; P248 Q65229515
 U+9A3E	騾	𮪛	variant	wikidata	merge	Q109769121; P248 Q137916925 | Q109966682; P248 Q137916925
+U+9A3E	驘	𳌘	simplified	unihan	merge	驘→𳌘 kSimplifiedVariant | 𳌘→驘 kTraditionalVariant
 U+9A3E	𦟀	𽱣	small-seal	unicode-ucd	seal	𽱣→𦟀 kSEAL_MCJK
 U+9A3E	𩦻	𾰛	small-seal	unicode-ucd	seal	𾰛→𩦻 kSEAL_MCJK
 U+9A3E	𩧣	𾰜	small-seal	unicode-ucd	seal	𾰜→𩧣 kSEAL_MCJK
@@ -64414,6 +64427,7 @@ U+9B62	魢	鱾	simplified	opencc	merge	STCharacters | TSCharacters
 U+9B62	魢	鱾	simplified	unihan	merge	魢→鱾 kSimplifiedVariant | 鱾→魢 kTraditionalVariant
 U+9B62	魢	鱾	variant	wikidata	merge	Q109769871; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109770204; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 U+9B62	魢	鱾	simplified	yitizi	merge	ytenx/JihThex.csv
+U+9B64	魤	𳎒	simplified	unihan	merge	魤→𳎒 kSimplifiedVariant | 𳎒→魤 kTraditionalVariant
 U+9B65	魥	𩽹	simplified	cjkvi-variants	merge	魥→𩽹 cjkvi/simplified | 𩽹→魥 cjkvi/traditional
 U+9B65	魥	𩽹	simplified	opencc	merge	STCharacters | TSCharacters (self first)
 U+9B65	魥	𩽹	simplified	unihan	merge	魥→𩽹 kSimplifiedVariant | 𩽹→魥 kTraditionalVariant
@@ -64506,6 +64520,7 @@ U+9B7E	魾	𩶨	variant	wikidata	merge	Q109769903; P248 Q10427532 | Q109881683; 
 U+9B7E	魾	𱇝	simplified	unihan	merge	魾→𱇝 kSimplifiedVariant | 𱇝→魾 kTraditionalVariant
 U+9B7E	魾	𱇝	variant	wikidata	merge	Q109769903; P248 Q55686705; P282 Q185614 | Q109980439; P248 Q55686705; P282 Q178528
 U+9B7E	魾	𿈜	small-seal	unicode-ucd	seal	𿈜→魾 kSEAL_MCJK
+U+9B7F	魿	𳎕	simplified	unihan	merge	魿→𳎕 kSimplifiedVariant | 𳎕→魿 kTraditionalVariant
 U+9B7F	魿	𿉏	small-seal	unicode-ucd	seal	𿉏→魿 kSEAL_MCJK
 U+9B80	䰿	鮀	variant	cjkvi-variants	merge	鮀→䰿 hydzd/variant | 鮀→䰿 koseki/variant | 鮀→䰿 twedu/variant
 U+9B80	䰿	鮀	variant	wikidata	merge	Q109769905; P248 Q10427532 | Q109795178; P248 Q10427532
@@ -64854,16 +64869,14 @@ U+9BCA	鯋	𲍔	simplified	unihan	merge	鯋→𲍔 kSimplifiedVariant | 𲍔→�
 U+9BCC	鯌	𬶔	simplified	cjkvi-variants	merge	鯌→𬶔 cjkvi/simplified | 𬶔→鯌 cjkvi/traditional
 U+9BCC	鯌	𬶔	simplified	unihan	merge	鯌→𬶔 kSimplifiedVariant | 𬶔→鯌 kTraditionalVariant
 U+9BCC	鯌	𬶔	variant	wikidata	merge	Q109769990; P248 Q131782202; P282 Q185614 | Q109955062; P248 Q131782202; P282 Q178528
-U+9BCD	鯍	𩶶	variant	cjkvi-variants	merge	鯍→𩶶 cjkvi/variant | 𩶶→鯍 twedu/variant
-U+9BCD	鯍	𩶶	variant	wikidata	merge	Q109769991; P248 Q10427532 | Q109881730; P248 Q10427532
-U+9BCD	𩶶	𩷮	variant	cjkvi-variants	merge	𩶶→𩷮 twedu/variant
-U+9BCD	𩶶	𩷮	variant	wikidata	merge	Q109881730; P248 Q10427532 | Q109881896; P248 Q10427532
+U+9BCD	鯍	𳎙	simplified	unihan	merge	鯍→𳎙 kSimplifiedVariant | 𳎙→鯍 kTraditionalVariant
 U+9BCE	鯎	𲍒	simplified	unihan	merge	鯎→𲍒 kSimplifiedVariant | 𲍒→鯎 kTraditionalVariant
 U+9BD2	鯒	鲬	simplified	cjkvi-variants	merge	鯒→鲬 cjkvi/simplified | 鲬→鯒 cjkvi/traditional
 U+9BD2	鯒	鲬	simplified	opencc	merge	STCharacters | TSCharacters
 U+9BD2	鯒	鲬	simplified	unihan	merge	鯒→鲬 kSimplifiedVariant | 鲬→鯒 kTraditionalVariant
 U+9BD2	鯒	鲬	variant	wikidata	merge	Q109769996; P248 Q14941454 Q63443408; P282 Q185614 | Q109770252; P248 Q14941454 Q63443408; P282 Q178528
 U+9BD2	鯒	鲬	simplified	yitizi	merge	ytenx/JihThex.csv
+U+9BD3	鯓	𳎘	simplified	unihan	merge	鯓→𳎘 kSimplifiedVariant | 𳎘→鯓 kTraditionalVariant
 U+9BD4	𩺅	鯔	reduction	mj-shrink-map	merge	MJ055262: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+9BD4	𩻨	鯔	reduction	mj-shrink-map	merge	MJ055316: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+9BD4	鯔	鲻	simplified	cjkvi-variants	merge	鯔→鲻 cjkvi/simplified | 鯔→鲻 hydzd/simplified | 鲻→鯔 cjkvi/traditional
@@ -64899,6 +64912,7 @@ U+9BD7	鮝	鲞	simplified	tongyong-guifan	merge	5791 鲞（鮝）
 U+9BD7	鮝	鲞	simplified	unihan	merge	鮝→鲞 kSimplifiedVariant | 鲞→鮝 kTraditionalVariant
 U+9BD7	鮝	鲞	simplified	cjkvi-variants	merge	鮝→鲞 cjkvi/simplified | 鮝→鲞 hydzd/simplified | 鲞→鮝 cjkvi/traditional
 U+9BD7	鮝	鲞	simplified	opencc	merge	TSCharacters
+U+9BD9	鯙	𳎜	simplified	unihan	merge	鯙→𳎜 kSimplifiedVariant | 𳎜→鯙 kTraditionalVariant
 U+9BDA	鯚	𱇺	simplified	unihan	merge	鯚→𱇺 kSimplifiedVariant | 𱇺→鯚 kTraditionalVariant
 U+9BDA	鯚	𱇺	variant	wikidata	merge	Q109770006; P248 Q55686705; P282 Q185614 | Q109980469; P248 Q55686705; P282 Q178528
 U+9BDB	鮉	鯛	reduction	mj-shrink-map	merge	MJ029098: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -65798,6 +65812,7 @@ U+9D03	鴃	𫛞	simplified	yitizi	merge	ytenx/JihThex.csv
 U+9D03	鴂	𱉔	simplified	unihan	merge	鴂→𱉔 kSimplifiedVariant | 𱉔→鴂 kTraditionalVariant
 U+9D03	鴂	𱉔	variant	wikidata	merge	Q109770351; P248 Q55686705; P282 Q185614 | Q109980577; P248 Q55686705; P282 Q178528
 U+9D03	鴂	𽫎	small-seal	unicode-ucd	seal	𽫎→鴂 kSEAL_MCJK
+U+9D04	鴄	𳐂	simplified	unihan	merge	鴄→𳐂 kSimplifiedVariant | 𳐂→鴄 kTraditionalVariant
 U+9D05	鴅	𫛝	simplified	cjkvi-variants	merge	鴅→𫛝 cjkvi/simplified | 𫛝→鴅 cjkvi/traditional
 U+9D05	鴅	𫛝	simplified	opencc	merge	STCharacters | TSCharacters (self first)
 U+9D05	鴅	𫛝	simplified	unihan	merge	鴅→𫛝 kSimplifiedVariant | 𫛝→鴅 kTraditionalVariant
@@ -65841,6 +65856,7 @@ U+9D08	𤻉	鴈	reduction	mj-shrink-map	merge	MJ041803: 法務省戸籍法関連
 U+9D08	𩾦	鴈	reduction	mj-shrink-map	merge	MJ055416: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+9D08	鴈	𪂢	variant	cjkvi-variants	merge	鴈→𪂢 hydzd/variant
 U+9D08	鴈	𪂢	variant	wikidata	merge	Q109770358; P248 Q55686705 | Q109883192; P248 Q55686705
+U+9D08	鴈	𳐃	simplified	unihan	merge	鴈→𳐃 kSimplifiedVariant | 𳐃→鴈 kTraditionalVariant
 U+9D08	鴈	𽫷	small-seal	unicode-ucd	seal	𽫷→鴈 kSEAL_MCJK
 U+9D09	鵶	鴉	reduction	mj-shrink-map	merge	MJ029574: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+9D09	𩿎	𩿗	z	cjkvi-variants	merge	𩿎→𩿗 cjkvi/duplicate
@@ -66015,6 +66031,7 @@ U+9D28	鴨	鸭	simplified	unihan	merge	鴨→鸭 kSimplifiedVariant | 鸭→鴨 
 U+9D28	鴨	鸭	variant	wikidata	merge	Q109770393; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109770677; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 U+9D28	鴨	鸭	simplified	yitizi	merge	ytenx/JihThex.csv
 U+9D28	鴨	𬷒	variant	wikidata	merge	Q109770393; P248 Q135457562; P282 Q82772 | Q109955134; P248 Q135457562; P282 Q82772
+U+9D28	𪀋	𲰹	simplified	unihan	merge	𪀋→𲰹 kSimplifiedVariant | 𲰹→𪀋 kTraditionalVariant
 U+9D28	鴨	𽭀	small-seal	unicode-ucd	seal	𽭀→鴨 kSEAL_MCJK
 U+9D29	鴩	𱉚	simplified	unihan	merge	鴩→𱉚 kSimplifiedVariant | 𱉚→鴩 kTraditionalVariant
 U+9D29	鴩	𱉚	variant	wikidata	merge	Q109770394; P248 Q55686705; P282 Q185614 | Q109980584; P248 Q55686705; P282 Q178528
@@ -66145,8 +66162,6 @@ U+9D3F	鴿	鸽	simplified	yitizi	merge	ytenx/JihThex.csv
 U+9D3F	鴿	𽫄	small-seal	unicode-ucd	seal	𽫄→鴿 kSEAL_MCJK
 U+9D40	鵀	𨿃	variant	cjkvi-variants	merge	鵀→𨿃 koseki/variant | 鵀→𨿃 twedu/variant
 U+9D40	鵀	𨿃	variant	wikidata	merge	Q109770419; P248 Q10427532 | Q109872200; P248 Q10427532
-U+9D40	鵀	𪀼	variant	cjkvi-variants	merge	鵀→𪀼 hydzd/variant | 鵀→𪀼 koseki/variant | 鵀→𪀼 twedu/variant
-U+9D40	鵀	𪀼	variant	wikidata	merge	Q109770419; P248 Q10427532 | Q109883061; P248 Q10427532
 U+9D40	鵀	𬸊	simplified	cjkvi-variants	merge	鵀→𬸊 cjkvi/simplified | 𬸊→鵀 cjkvi/traditional
 U+9D40	鵀	𬸊	simplified	unihan	merge	鵀→𬸊 kSimplifiedVariant | 𬸊→鵀 kTraditionalVariant
 U+9D40	鵀	𬸊	variant	wikidata	merge	Q109770419; P248 Q55686705; P282 Q185614 | Q109955212; P248 Q55686705; P282 Q178528
@@ -66223,6 +66238,7 @@ U+9D52	鵒	鹆	simplified	yitizi	merge	ytenx/JihThex.csv
 U+9D52	鵒	𨿜	variant	cjkvi-variants	merge	鵒→𨿜 hydzd/variant
 U+9D52	鵒	𨿜	variant	wikidata	merge	Q109770437; P248 Q10427532 | Q109872226; P248 Q10427532
 U+9D52	鵒	𮬱	variant	wikidata	merge	Q109770437; P248 Q137966511 | Q109966877; P248 Q137966511
+U+9D52	𪃪	𳐏	simplified	unihan	merge	𪃪→𳐏 kSimplifiedVariant | 𳐏→𪃪 kTraditionalVariant
 U+9D52	鵒	𽬩	small-seal	unicode-ucd	seal	𽬩→鵒 kSEAL_MCJK
 U+9D52	𩀑	𽬪	small-seal	unicode-ucd	seal	𽬪→𩀑 kSEAL_MCJK
 U+9D53	鵓	鹁	simplified	cjkvi-variants	merge	鵓→鹁 cjkvi/simplified | 鵓→鹁 hydzd/simplified | 鹁→鵓 cjkvi/traditional
@@ -66308,6 +66324,7 @@ U+9D61	鵡	𨾥	variant	wikidata	merge	Q109770452; P248 Q10427532 | Q109872167; 
 U+9D61	䳇	𱉞	simplified	unihan	merge	䳇→𱉞 kSimplifiedVariant | 𱉞→䳇 kTraditionalVariant
 U+9D61	䳇	𱉞	variant	wikidata	merge	Q109795349; P248 Q55686705; P282 Q185614 | Q109980589; P248 Q55686705; P282 Q178528
 U+9D61	䳇	𽬲	small-seal	unicode-ucd	seal	𽬲→䳇 kSEAL_MCJK
+U+9D65	鵥	𳐋	simplified	unihan	merge	鵥→𳐋 kSimplifiedVariant | 𳐋→鵥 kTraditionalVariant
 U+9D67	鵧	鵧	compatibility	unicode-ucd	merge	9D67
 U+9D67	鵧	𫛨	simplified	cjkvi-variants	merge	鵧→𫛨 cjkvi/simplified | 𫛨→鵧 cjkvi/traditional
 U+9D67	鵧	𫛨	simplified	opencc	merge	STCharacters | TSCharacters (self first)
@@ -66740,8 +66757,7 @@ U+9DBC	鶼	鹣	variant	wikidata	merge	Q109770549; P248 Q10427532 Q14941454 Q6344
 U+9DBC	鶼	鹣	simplified	yitizi	merge	ytenx/JihThex.csv
 U+9DBD	鶽	𱊛	simplified	unihan	merge	鶽→𱊛 kSimplifiedVariant | 𱊛→鶽 kTraditionalVariant
 U+9DBD	鶽	𱊛	variant	wikidata	merge	Q109770550; P248 Q55686705; P282 Q185614 | Q109980663; P248 Q55686705; P282 Q178528
-U+9DBE	鶾	𪂂	variant	cjkvi-variants	merge	鶾→𪂂 hydzd/variant | 鶾→𪂂 koseki/variant | 鶾→𪂂 twedu/variant
-U+9DBE	鶾	𪂂	variant	wikidata	merge	Q109770551; P248 Q10427532 | Q109883153; P248 Q10427532
+U+9DBE	鶾	𳐑	simplified	unihan	merge	鶾→𳐑 kSimplifiedVariant | 𳐑→鶾 kTraditionalVariant
 U+9DBE	鶾	𽬷	small-seal	unicode-ucd	seal	𽬷→鶾 kSEAL_MCJK
 U+9DBF	䲿	鶿	reduction	mj-shrink-map	merge	MJ006052: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+9DBF	𪇔	鶿	reduction	mj-shrink-map	merge	MJ055803: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -67079,6 +67095,7 @@ U+9DFB	鷻	𪈶	shuowen	opencc	merge	SealVariants
 U+9DFB	鷻	𪈶	variant	wikidata	merge	Q109770615; P248 Q55686705 | Q109883943; P248 Q55686705
 U+9DFB	鷻	𪈷	variant	cjkvi-variants	merge	鷻→𪈷 koseki/variant | 鷻→𪈷 twedu/variant
 U+9DFB	鷻	𪈷	variant	wikidata	merge	Q109770615; P248 Q10427532 | Q109883945; P248 Q10427532
+U+9DFB	鷻	𳐓	simplified	unihan	merge	鷻→𳐓 kSimplifiedVariant | 𳐓→鷻 kTraditionalVariant
 U+9DFB	𪈶	𽬛	small-seal	unicode-ucd	seal	𽬛→𪈶 kSEAL_MCJK
 U+9DFC	鷼	𲍻	simplified	unihan	merge	鷼→𲍻 kSimplifiedVariant | 𲍻→鷼 kTraditionalVariant
 U+9DFD	雤	鷽	reduction	mj-shrink-map	merge	MJ027766: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -67115,8 +67132,6 @@ U+9E02	鸂	㶉	simplified	unihan	merge	㶉→鸂 kTraditionalVariant | 鸂→㶉
 U+9E02	鸂	㶉	simplified	yitizi	merge	ytenx/JihThex.csv
 U+9E02	鸂	𤄬	variant	wikidata	merge	Q109770626; P248 Q10427532 | Q109831563; P248 Q10427532
 U+9E02	鸂	𭰥	variant	wikidata	stands-for	Q109770626; P248 Q55686705; P282 Q185614 | Q109959974; P248 Q55686705; P282 Q178528
-U+9E03	䴊	鸃	variant	cjkvi-variants	merge	鸃→䴊 hydzd/variant | 鸃→䴊 koseki/variant | 鸃→䴊 twedu/variant
-U+9E03	䴊	鸃	variant	wikidata	merge	Q109770627; P248 Q10427532 | Q109795451; P248 Q10427532
 U+9E03	鸃	𱉌	simplified	unihan	merge	鸃→𱉌 kSimplifiedVariant | 𱉌→鸃 kTraditionalVariant
 U+9E03	鸃	𱉌	variant	wikidata	merge	Q109770627; P248 Q55686705; P282 Q185614 | Q109980566; P248 Q55686705; P282 Q178528
 U+9E03	鸃	𽬭	small-seal	unicode-ucd	seal	𽬭→鸃 kSEAL_MCJK
@@ -68738,6 +68753,7 @@ U+2008E	𠂎	𱍸	variant	wikidata	merge	Q109797309; P248 Q137660091; P282 Q1093
 U+2008E	𧘇	𱍸	variant	wikidata	merge	Q117442472; P248 Q137660091; P282 Q109378423 | Q98969380; P248 Q137660091; P282 Q109378423
 U+2008E	𪬫	𱍸	variant	wikidata	merge	Q109892232; P248 Q137660091; P282 Q109378423 | Q117442472; P248 Q137660091; P282 Q109378423
 U+2008E	𱍸	𱥉	variant	wikidata	merge	Q117442472; P248 Q137660091; P282 Q109378423 | Q117451424; P248 Q137660091; P282 Q109378423
+U+2008E	𱍸	𳁂	variant	wikidata	merge	Q117442472; P248 Q137660091; P282 Q109378423 | Q136571583; P248 Q137660091; P282 Q109378423
 U+20094	𠂔	𠥽	variant	cjkvi-variants	merge	𠂔→𠥽 hydzd/variant | 𠥽→𠂔 koseki/variant
 U+20094	𠂔	𪩲	variant	wikidata	merge	Q109797317; P248 Q10427532 | Q109891551; P248 Q10427532
 U+20094	𠥽	𾆣	small-seal	unicode-ucd	seal	𾆣→𠥽 kSEAL_MCJK
@@ -72159,7 +72175,6 @@ U+2547E	𥑾	𥓈	variant	cjkvi-variants	merge	𥓈→𥑾 hydzd/variant
 U+2547E	𥑾	𥓈	variant	wikidata	merge	Q109840896; P248 Q10427532 | Q109840991; P248 Q10427532
 U+254C2	𥓂	𰧂	variant	wikidata	merge	Q109840984; P248 Q137916925 | Q109977955; P248 Q137916925
 U+254CA	𥓊	𾬳	small-seal	unicode-ucd	seal	𾬳→𥓊 kSEAL_MCJK
-U+254DD	𥓝	𬒃	simplified	cjkvi-variants	merge	𥓝→𬒃 cjkvi/simplified | 𬒃→𥓝 cjkvi/traditional
 U+254EB	𥓫	𥓬	variant	cjkvi-variants	merge	𥓬→𥓫 hydzd/variant
 U+254EB	𥓫	𥓬	variant	wikidata	merge	Q109841036; P248 Q55686705 | Q109841038; P248 Q55686705
 U+25501	𥔁	𬒖	variant	wikidata	merge	Q109841089; P248 Q136643781 | Q109951567; P248 Q136643781
@@ -72644,6 +72659,7 @@ U+26018	𦀘	𦄕	variant	cjkvi-variants	merge	𦀘→𦄕 hydzd/variant | 𦀘�
 U+26018	𦀘	𦄕	variant	wikidata	merge	Q109844286; P248 Q10427532 | Q109844572; P248 Q10427532
 U+26028	𦀨	𱺢	simplified	unihan	merge	𦀨→𱺢 kSimplifiedVariant | 𱺢→𦀨 kTraditionalVariant
 U+2602C	𦀬	𱺡	simplified	unihan	merge	𦀬→𱺡 kSimplifiedVariant | 𱺡→𦀬 kTraditionalVariant
+U+2603A	𦀺	𲸯	simplified	unihan	merge	𦀺→𲸯 kSimplifiedVariant | 𲸯→𦀺 kTraditionalVariant
 U+2603D	𦀽	𱺞	simplified	unihan	merge	𦀽→𱺞 kSimplifiedVariant | 𱺞→𦀽 kTraditionalVariant
 U+26044	𦁄	𰬙	simplified	unihan	merge	𦁄→𰬙 kSimplifiedVariant | 𰬙→𦁄 kTraditionalVariant
 U+26044	𦁄	𰬙	variant	wikidata	merge	Q109844331; P248 Q55686705; P282 Q185614 | Q109978406; P248 Q55686705; P282 Q178528
@@ -74026,6 +74042,7 @@ U+27D2A	𧴪	𭕆	simplified	unihan	merge	𧴪→𭕆 kSimplifiedVariant | 𭕆�
 U+27D2A	𧴪	𭕆	variant	wikidata	merge	Q109865971; P248 Q55686705 Q63443408; P282 Q185614 | Q109957817; P248 Q55686705 Q63443408; P282 Q178528
 U+27D2A	𧴪	𾇬	small-seal	unicode-ucd	seal	𾇬→𧴪 kSEAL_MCJK
 U+27D32	𧴲	𲂺	simplified	unihan	merge	𧴲→𲂺 kSimplifiedVariant | 𲂺→𧴲 kTraditionalVariant
+U+27D45	𧵅	𳂫	simplified	unihan	merge	𧵅→𳂫 kSimplifiedVariant | 𳂫→𧵅 kTraditionalVariant
 U+27D46	𧵆	𲂼	simplified	unihan	merge	𧵆→𲂼 kSimplifiedVariant | 𲂼→𧵆 kTraditionalVariant
 U+27D48	𧵈	购	simplified	cjkvi-variants	writes	购→𧵈 cjkvi/traditional | 𧵈→购 cjkvi/simplified
 U+27D4A	𧵊	𬥴	simplified	cjkvi-variants	merge	𧵊→𬥴 cjkvi/simplified | 𬥴→𧵊 cjkvi/traditional
@@ -74213,6 +74230,7 @@ U+27FB0	𧾰	𨙒	variant	cjkvi-variants	merge	𧾰→𨙒 hydzd/variant | 𧾰�
 U+27FB0	𧾰	𽒃	small-seal	unicode-ucd	seal	𽒃→𧾰 kSEAL_MCJK
 U+27FB1	𧾱	𽑴	small-seal	unicode-ucd	seal	𽑴→𧾱 kSEAL_MCJK
 U+27FB5	𧾵	𽒍	small-seal	unicode-ucd	seal	𽒍→𧾵 kSEAL_MCJK
+U+27FB7	𧾷	𲧱	variant	wikidata	stands-for	Q109866864; P248 Q10427532; P1552 Q11409556 | Q136571000; P248 Q10427532; P1552 Q11387126
 U+27FC1	𧿁	𽘹	small-seal	unicode-ucd	seal	𽘹→𧿁 kSEAL_MCJK
 U+27FC5	𧿅	𧿎	variant	cjkvi-variants	merge	𧿅→𧿎 hydzd/variant
 U+27FC5	𧿅	𧿎	variant	wikidata	merge	Q109866882; P248 Q55686705 | Q109866897; P248 Q55686705
@@ -75123,6 +75141,7 @@ U+28CE8	𨳨	𬮜	variant	wikidata	merge	Q109871314; P248 Q63443408; P282 Q18561
 U+28CEE	𨳮	𩰎	variant	cjkvi-variants	merge	𩰎→𨳮 hydzd/variant
 U+28CEE	𨳮	𩰎	variant	wikidata	merge	Q109871321; P248 Q10427532 | Q109880013; P248 Q10427532
 U+28CEE	𩰎	𽢆	small-seal	unicode-ucd	seal	𽢆→𩰎 kSEAL_MCJK
+U+28CF1	𨳱	𳈒	simplified	unihan	merge	𨳱→𳈒 kSimplifiedVariant | 𳈒→𨳱 kTraditionalVariant
 U+28CF2	𨳲	𩰍	variant	cjkvi-variants	merge	𩰍→𨳲 hydzd/variant
 U+28CF8	𨳸	𰿭	simplified	unihan	merge	𨳸→𰿭 kSimplifiedVariant | 𰿭→𨳸 kTraditionalVariant
 U+28CF8	𨳸	𰿭	variant	wikidata	merge	Q109871331; P248 Q63443408; P282 Q185614 | Q109979891; P248 Q63443408; P282 Q178528
@@ -75130,6 +75149,7 @@ U+28CFF	𨳿	𬮡	simplified	cjkvi-variants	merge	𨳿→𬮡 cjkvi/simplified |
 U+28CFF	𨳿	𬮡	simplified	unihan	merge	𨳿→𬮡 kSimplifiedVariant | 𬮡→𨳿 kTraditionalVariant
 U+28CFF	𨳿	𬮡	variant	wikidata	merge	Q109871338; P248 Q63443408; P282 Q185614 | Q109954367; P248 Q63443408; P282 Q178528
 U+28CFF	𨳿	𿊾	small-seal	unicode-ucd	seal	𿊾→𨳿 kSEAL_MCJK
+U+28D04	𨴄	𳈓	simplified	unihan	merge	𨴄→𳈓 kSimplifiedVariant | 𳈓→𨴄 kTraditionalVariant
 U+28D11	𨴑	𬮣	simplified	cjkvi-variants	merge	𨴑→𬮣 cjkvi/simplified | 𬮣→𨴑 cjkvi/traditional
 U+28D11	𨴑	𬮣	simplified	unihan	merge	𨴑→𬮣 kSimplifiedVariant | 𬮣→𨴑 kTraditionalVariant
 U+28D11	𨴑	𬮣	variant	wikidata	merge	Q109871388; P248 Q131782202; P282 Q185614 | Q109954370; P248 Q131782202; P282 Q178528
@@ -75190,6 +75210,7 @@ U+28D8F	𨶏	𨸊	variant	wikidata	merge	Q109871534; P248 Q55686705; P282 Q18561
 U+28D8F	𨶏	𨸊	simplified	yitizi	merge	ytenx/JihThex.csv
 U+28D91	𨶑	𰿸	simplified	unihan	merge	𨶑→𰿸 kSimplifiedVariant | 𰿸→𨶑 kTraditionalVariant
 U+28D91	𨶑	𰿸	variant	wikidata	merge	Q109871536; P248 Q63443408; P282 Q185614 | Q109979906; P248 Q63443408; P282 Q178528
+U+28D9B	𨶛	𳈕	simplified	unihan	merge	𨶛→𳈕 kSimplifiedVariant | 𳈕→𨶛 kTraditionalVariant
 U+28D9F	𨶟	𨶪	variant	cjkvi-variants	merge	𨶪→𨶟 hydzd/variant
 U+28DAE	𨶮	𨸌	simplified	cjkvi-variants	merge	𨶮→𨸌 cjkvi/simplified | 𨸌→𨶮 cjkvi/traditional
 U+28DAE	𨶮	𨸌	simplified	opencc	merge	STCharacters | TSCharacters (self first)
@@ -75773,6 +75794,7 @@ U+29605	𩘅	𩘗	variant	wikidata	merge	Q109874300; P248 Q10427532 | Q109874321
 U+2960F	𩘏	𱃇	variant	wikidata	merge	Q109874312; P248 Q10427532 | Q109980135; P248 Q10427532
 U+29611	𩘑	𩘕	variant	cjkvi-variants	merge	𩘑→𩘕 hydzd/variant | 𩘑→𩘕 koseki/variant | 𩘑→𩘕 twedu/variant
 U+29611	𩘑	𩘕	variant	wikidata	merge	Q109874314; P248 Q10427532 | Q109874319; P248 Q10427532
+U+29611	𩘑	𳋎	simplified	unihan	merge	𩘑→𳋎 kSimplifiedVariant | 𳋎→𩘑 kTraditionalVariant
 U+29616	𩘖	𩙚	variant	cjkvi-variants	merge	𩙚→𩘖 koseki/variant | 𩙚→𩘖 twedu/variant
 U+29616	𩘖	𩙚	variant	wikidata	merge	Q109874320; P248 Q10427532 | Q109874397; P248 Q10427532
 U+2961A	𩘚	𬰲	simplified	cjkvi-variants	merge	𩘚→𬰲 cjkvi/simplified | 𬰲→𩘚 cjkvi/traditional
@@ -75830,6 +75852,7 @@ U+2969B	𩚛	𩟿	simplified	unihan	merge	𩚛→𩟿 kSimplifiedVariant | 𩟿�
 U+2969B	𩚛	𩟿	variant	wikidata	merge	Q109874472; P248 Q55686705; P282 Q185614 | Q109874899; P248 Q55686705; P282 Q178528
 U+2969B	𩚛	𩟿	simplified	yitizi	merge	ytenx/JihThex.csv
 U+2969D	𩚝	𬲍	variant	wikidata	merge	Q109874474; P248 Q136643781 | Q109954735; P248 Q136643781
+U+2969F	𩚟	𳋩	simplified	unihan	merge	𩚟→𳋩 kSimplifiedVariant | 𳋩→𩚟 kTraditionalVariant
 U+296A9	𩚩	𫗡	simplified	cjkvi-variants	merge	𩚩→𫗡 cjkvi/simplified | 𫗡→𩚩 cjkvi/traditional
 U+296A9	𩚩	𫗡	simplified	opencc	merge	STCharacters | TSCharacters (self first)
 U+296A9	𩚩	𫗡	simplified	unihan	merge	𩚩→𫗡 kSimplifiedVariant | 𫗡→𩚩 kTraditionalVariant
@@ -75922,8 +75945,6 @@ U+29754	𩝔	𩠋	simplified	yitizi	merge	ytenx/JihThex.csv
 U+29760	𩝠	𬳌	simplified	cjkvi-variants	merge	𩝠→𬳌 cjkvi/simplified | 𬳌→𩝠 cjkvi/traditional
 U+29760	𩝠	𬳌	simplified	unihan	merge	𩝠→𬳌 kSimplifiedVariant | 𬳌→𩝠 kTraditionalVariant
 U+29760	𩝠	𬳌	variant	wikidata	merge	Q109874720; P248 Q63443408; P282 Q185614 | Q109954809; P248 Q63443408; P282 Q178528
-U+29761	䭤	𩝡	variant	cjkvi-variants	merge	䭤→𩝡 hydzd/variant | 𩝡→䭤 twedu/variant
-U+29761	䭤	𩝡	variant	wikidata	merge	Q109794692; P248 Q10427532 | Q109874722; P248 Q10427532
 U+29761	𩝡	𬳈	simplified	cjkvi-variants	merge	𩝡→𬳈 cjkvi/simplified | 𬳈→𩝡 cjkvi/traditional
 U+29761	𩝡	𬳈	simplified	unihan	merge	𩝡→𬳈 kSimplifiedVariant | 𬳈→𩝡 kTraditionalVariant
 U+29761	𩝡	𬳈	variant	wikidata	merge	Q109874722; P248 Q131782202; P282 Q185614 | Q109954805; P248 Q131782202; P282 Q178528
@@ -75933,6 +75954,7 @@ U+29763	𩝣	𬳉	variant	wikidata	merge	Q109874724; P248 Q131782202; P282 Q1856
 U+29765	𩝥	𲋩	simplified	unihan	merge	𩝥→𲋩 kSimplifiedVariant | 𲋩→𩝥 kTraditionalVariant
 U+29767	𩝧	𱄅	simplified	unihan	merge	𩝧→𱄅 kSimplifiedVariant | 𱄅→𩝧 kTraditionalVariant
 U+29767	𩝧	𱄅	variant	wikidata	merge	Q109874729; P248 Q55686705; P282 Q185614 | Q109980201; P248 Q55686705; P282 Q178528
+U+2976F	𩝯	𳋯	simplified	unihan	merge	𩝯→𳋯 kSimplifiedVariant | 𳋯→𩝯 kTraditionalVariant
 U+29771	𩝱	𲋫	simplified	unihan	merge	𩝱→𲋫 kSimplifiedVariant | 𲋫→𩝱 kTraditionalVariant
 U+2977A	𩝺	𬛠	variant	wikidata	merge	Q109874748; P248 Q137660091; P282 Q109378423 | Q109952401; P248 Q137660091; P282 Q109378423
 U+2977A	𩝺	𬯜	variant	wikidata	merge	Q109874748; P248 Q137660091; P282 Q109378423 | Q109954462; P248 Q137660091; P282 Q109378423
@@ -76486,6 +76508,8 @@ U+29DB1	𩶱	𩽽	simplified	opencc	merge	STCharacters | TSCharacters (self firs
 U+29DB1	𩶱	𩽽	simplified	unihan	merge	𩶱→𩽽 kSimplifiedVariant | 𩽽→𩶱 kTraditionalVariant
 U+29DB1	𩶱	𩽽	variant	wikidata	merge	Q109881714; P248 Q55686705; P282 Q185614 | Q109882739; P248 Q55686705; P282 Q178528
 U+29DB1	𩶱	𩽽	simplified	yitizi	merge	ytenx/JihThex.csv
+U+29DB6	𩶶	𩷮	variant	cjkvi-variants	merge	𩶶→𩷮 twedu/variant
+U+29DB6	𩶶	𩷮	variant	wikidata	merge	Q109881730; P248 Q10427532 | Q109881896; P248 Q10427532
 U+29DC4	𩷄	𩷭	variant	wikidata	merge	Q109881777; P248 Q55686705 | Q109881893; P248 Q55686705
 U+29DCF	𩷏	𿈗	small-seal	unicode-ucd	seal	𿈗→𩷏 kSEAL_MCJK
 U+29DD2	𩷒	𬶒	simplified	cjkvi-variants	merge	𩷒→𬶒 cjkvi/simplified | 𬶒→𩷒 cjkvi/traditional
@@ -76504,6 +76528,7 @@ U+29DD6	𩷖	𱆱	variant	wikidata	merge	Q109881827; P248 Q10427532 | Q109980388
 U+29DD7	𩷗	𩷬	variant	cjkvi-variants	merge	𩷗→𩷬 hydzd/variant | 𩷗→𩷬 koseki/variant | 𩷗→𩷬 twedu/variant
 U+29DD7	𩷗	𩷬	variant	wikidata	merge	Q109881831; P248 Q10427532 | Q109881891; P248 Q10427532
 U+29DDF	𩷟	𩾉	variant	wikidata	merge	Q109881851; P248 Q130335703 | Q109882752; P248 Q130335703
+U+29DEB	𩷫	𳎗	simplified	unihan	merge	𩷫→𳎗 kSimplifiedVariant | 𳎗→𩷫 kTraditionalVariant
 U+29DF0	𩷰	𩾄	simplified	cjkvi-variants	merge	𩷰→𩾄 cjkvi/simplified | 𩾄→𩷰 cjkvi/traditional
 U+29DF0	𩷰	𩾄	simplified	opencc	merge	STCharacters | TSCharacters (self first)
 U+29DF0	𩷰	𩾄	simplified	unihan	merge	𩷰→𩾄 kSimplifiedVariant | 𩾄→𩷰 kTraditionalVariant
@@ -76528,8 +76553,10 @@ U+29E06	𩸆	𬶖	simplified	unihan	merge	𩸆→𬶖 kSimplifiedVariant | 𬶖�
 U+29E06	𩸆	𬶖	variant	wikidata	merge	Q109882230; P248 Q63443408; P282 Q185614 | Q109955065; P248 Q63443408; P282 Q178528
 U+29E08	𩸈	𩹑	variant	cjkvi-variants	merge	𩹑→𩸈 twedu/variant
 U+29E08	𩸈	𩹑	variant	wikidata	merge	Q109882233; P248 Q10427532 | Q109882328; P248 Q10427532
+U+29E0D	𩸍	𳎛	simplified	unihan	merge	𩸍→𳎛 kSimplifiedVariant | 𳎛→𩸍 kTraditionalVariant
 U+29E14	𩸔	𭀇	variant	wikidata	merge	Q109882249; P248 Q137916925 | Q109956069; P248 Q137916925
 U+29E1D	𩸝	𱆳	variant	wikidata	merge	Q109882261; P248 Q137916925 | Q109980390; P248 Q137916925
+U+29E1E	𩸞	𳎚	simplified	unihan	merge	𩸞→𳎚 kSimplifiedVariant | 𳎚→𩸞 kTraditionalVariant
 U+29E21	𩸡	𫚟	simplified	cjkvi-variants	merge	𩸡→𫚟 cjkvi/simplified | 𫚟→𩸡 cjkvi/traditional
 U+29E21	𩸡	𫚟	simplified	opencc	merge	STCharacters | TSCharacters (self first)
 U+29E21	𩸡	𫚟	simplified	unihan	merge	𩸡→𫚟 kSimplifiedVariant | 𫚟→𩸡 kTraditionalVariant
@@ -76554,6 +76581,7 @@ U+29E2C	𩸬	𬶜	simplified	unihan	merge	𩸬→𬶜 kSimplifiedVariant | 𬶜�
 U+29E2C	𩸬	𬶜	variant	wikidata	merge	Q109882279; P248 Q63443408; P282 Q185614 | Q109955072; P248 Q63443408; P282 Q178528
 U+29E2E	𩸮	𬵘	variant	wikidata	merge	Q109882282; P248 Q137660091; P282 Q109378423 | Q109954991; P248 Q137660091; P282 Q109378423
 U+29E39	𩸹	𮬚	variant	wikidata	merge	Q109882296; P248 Q837315 | Q109966850; P248 Q837315
+U+29E3E	𩸾	𳎝	simplified	unihan	merge	𩸾→𳎝 kSimplifiedVariant | 𳎝→𩸾 kTraditionalVariant
 U+29E42	𩹂	𱈃	simplified	unihan	merge	𩹂→𱈃 kSimplifiedVariant | 𱈃→𩹂 kTraditionalVariant
 U+29E42	𩹂	𱈃	variant	wikidata	merge	Q109882310; P248 Q55686705; P282 Q185614 | Q109980486; P248 Q55686705; P282 Q178528
 U+29E4A	𩹊	𬶦	simplified	cjkvi-variants	merge	𩹊→𬶦 cjkvi/simplified | 𬶦→𩹊 cjkvi/traditional
@@ -76573,6 +76601,7 @@ U+29E7A	𩹺	𩽏	variant	cjkvi-variants	merge	𩹺→𩽏 hydzd/variant | 𩹺�
 U+29E7A	𩹺	𩽏	variant	wikidata	merge	Q109882377; P248 Q10427532 | Q109882668; P248 Q10427532
 U+29E7D	𩹽	𬶩	simplified	cjkvi-variants	stands-for	𩹽→𬶩 cjkvi/simplified | 𬶩→𩹽 cjkvi/traditional
 U+29E7D	𩹽	𬶩	simplified	unihan	stands-for	𩹽→𬶩 kSimplifiedVariant | 𬶩→𩹽 kTraditionalVariant
+U+29E80	𩺀	𳎡	simplified	unihan	merge	𩺀→𳎡 kSimplifiedVariant | 𳎡→𩺀 kTraditionalVariant
 U+29E8A	𩺊	𫚇	variant	wikidata	merge	Q109882394; P248 Q135457562 | Q109901465; P248 Q135457562
 U+29E9D	𩺝	𬶪	simplified	cjkvi-variants	merge	𩺝→𬶪 cjkvi/simplified | 𬶪→𩺝 cjkvi/traditional
 U+29E9D	𩺝	𬶪	simplified	unihan	merge	𩺝→𬶪 kSimplifiedVariant | 𬶪→𩺝 kTraditionalVariant
@@ -76586,6 +76615,7 @@ U+29EBE	𩺾	𩻜	variant	wikidata	merge	Q109882456; P248 Q10427532 | Q109882491
 U+29EBE	𩻜	𩻿	variant	wikidata	merge	Q109882491; P248 Q55686705 | Q109882532; P248 Q55686705
 U+29EBE	𩻜	𿇻	small-seal	unicode-ucd	seal	𿇻→𩻜 kSEAL_MCJK
 U+29EBE	𩻜	𩻯	variant	wikidata	stands-for	Q109882491; P248 Q10427532 | Q109882514; P248 Q10427532
+U+29EC3	𩻃	𳎢	simplified	unihan	merge	𩻃→𳎢 kSimplifiedVariant | 𳎢→𩻃 kTraditionalVariant
 U+29ED0	𩻐	𬸴	variant	wikidata	merge	Q109882476; P248 Q137660091; P282 Q109378423 | Q109955265; P248 Q137660091; P282 Q109378423
 U+29ED7	𩻗	𫚨	simplified	cjkvi-variants	merge	𩻗→𫚨 cjkvi/simplified | 𫚨→𩻗 cjkvi/traditional
 U+29ED7	𩻗	𫚨	simplified	opencc	merge	STCharacters | TSCharacters (self first)
@@ -76597,6 +76627,7 @@ U+29EDB	𩻛	𮬖	variant	wikidata	merge	Q109882490; P248 Q837315 | Q109966845; 
 U+29EDB	𩻛	𱈔	simplified	unihan	merge	𩻛→𱈔 kSimplifiedVariant | 𱈔→𩻛 kTraditionalVariant
 U+29EDB	𩻛	𱈔	variant	wikidata	merge	Q109882490; P248 Q55686705; P282 Q185614 | Q109980504; P248 Q55686705; P282 Q178528
 U+29EDB	𩻛	𿈭	small-seal	unicode-ucd	seal	𿈭→𩻛 kSEAL_MCJK
+U+29EDF	𩻟	𳎓	simplified	unihan	merge	𩻟→𳎓 kSimplifiedVariant | 𳎓→𩻟 kTraditionalVariant
 U+29EE2	𩻢	𿉌	small-seal	unicode-ucd	seal	𿉌→𩻢 kSEAL_MCJK
 U+29EE7	𩻧	𬶯	simplified	cjkvi-variants	merge	𩻧→𬶯 cjkvi/simplified | 𬶯→𩻧 cjkvi/traditional
 U+29EE7	𩻧	𬶯	simplified	unihan	merge	𩻧→𬶯 kSimplifiedVariant | 𬶯→𩻧 kTraditionalVariant
@@ -76652,9 +76683,11 @@ U+29F77	𩽷	𬶻	variant	wikidata	merge	Q109882732; P248 Q63443408; P282 Q18561
 U+29F90	𩾐	𬷻	simplified	cjkvi-variants	merge	𩾐→𬷻 cjkvi/simplified | 𬷻→𩾐 cjkvi/traditional
 U+29F90	𩾐	𬷻	simplified	unihan	merge	𩾐→𬷻 kSimplifiedVariant | 𬷻→𩾐 kTraditionalVariant
 U+29F90	𩾐	𬷻	variant	wikidata	merge	Q109882762; P248 Q55686705; P282 Q185614 | Q109955183; P248 Q55686705; P282 Q178528
+U+29F97	𩾗	𳐀	simplified	unihan	merge	𩾗→𳐀 kSimplifiedVariant | 𳐀→𩾗 kTraditionalVariant
 U+29F9D	𩾝	𱉋	simplified	unihan	merge	𩾝→𱉋 kSimplifiedVariant | 𱉋→𩾝 kTraditionalVariant
 U+29F9D	𩾝	𱉋	variant	wikidata	merge	Q109882782; P248 Q55686705; P282 Q185614 | Q109980565; P248 Q55686705; P282 Q178528
 U+29FAC	𩾬	𪀃	variant	cjkvi-variants	stands-for	𩾬→𪀃 hydzd/variant
+U+29FC0	𩿀	𳐄	simplified	unihan	merge	𩿀→𳐄 kSimplifiedVariant | 𳐄→𩿀 kTraditionalVariant
 U+29FC2	𣯑	𩿂	variant	cjkvi-variants	stands-for	𩿂→𣯑 twedu/variant
 U+29FC4	𩿄	𬷃	variant	wikidata	merge	Q109882840 | Q109955117
 U+29FC5	𩿅	𫠖	simplified	cjkvi-variants	merge	𩿅→𫠖 cjkvi/simplified | 𫠖→𩿅 cjkvi/traditional
@@ -76670,6 +76703,7 @@ U+29FDE	𩿞	𲍱	simplified	unihan	merge	𩿞→𲍱 kSimplifiedVariant | 𲍱�
 U+29FE0	𩿠	𩿰	variant	wikidata	merge	Q109882879; P248 Q130335703 | Q109882899; P248 Q130335703
 U+29FE1	𩿡	𱈥	variant	wikidata	merge	Q109882880; P248 Q10427532 | Q109980521; P248 Q10427532
 U+29FE3	𩿣	𩿲	z	unihan	merge	𩿣→𩿲 kZVariant | 𩿲→𩿣 kZVariant
+U+29FE3	𩿣	𳐅	simplified	unihan	merge	𩿣→𳐅 kSimplifiedVariant | 𳐅→𩿣 kTraditionalVariant
 U+29FE4	𩿤	𫛠	simplified	cjkvi-variants	merge	𩿤→𫛠 cjkvi/simplified | 𫛠→𩿤 cjkvi/traditional
 U+29FE4	𩿤	𫛠	simplified	opencc	merge	STCharacters | TSCharacters (self first)
 U+29FE4	𩿤	𫛠	simplified	unihan	merge	𩿤→𫛠 kSimplifiedVariant | 𫛠→𩿤 kTraditionalVariant
@@ -76702,6 +76736,7 @@ U+2A017	𨾼	𪀗	variant	cjkvi-variants	merge	𪀗→𨾼 hydzd/variant | 𪀗�
 U+2A017	𨾼	𪀗	variant	wikidata	merge	Q109872192; P248 Q10427532 | Q109883013; P248 Q10427532
 U+2A017	𪀗	𱉭	simplified	unihan	merge	𪀗→𱉭 kSimplifiedVariant | 𱉭→𪀗 kTraditionalVariant
 U+2A017	𪀗	𱉭	variant	wikidata	merge	Q109883013; P248 Q55686705; P282 Q185614 | Q109980612; P248 Q55686705; P282 Q178528
+U+2A018	𪀘	𳐈	simplified	unihan	merge	𪀘→𳐈 kSimplifiedVariant | 𳐈→𪀘 kTraditionalVariant
 U+2A01A	𪁿	𪀚	reduction	mj-shrink-map	merge	MJ055568: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+2A01A	𪁿	𬸔	simplified	cjkvi-variants	merge	𪁿→𬸔 cjkvi/simplified | 𬸔→𪁿 cjkvi/traditional
 U+2A01A	𪁿	𬸔	simplified	unihan	merge	𪁿→𬸔 kSimplifiedVariant | 𬸔→𪁿 kTraditionalVariant
@@ -76720,10 +76755,12 @@ U+2A026	𪀦	𪉅	simplified	unihan	merge	𪀦→𪉅 kSimplifiedVariant | 𪉅�
 U+2A026	𪀦	𪉅	variant	wikidata	merge	Q109883032; P248 Q55686705; P282 Q185614 | Q109883962; P248 Q55686705; P282 Q178528
 U+2A026	𪀦	𪉅	simplified	yitizi	merge	ytenx/JihThex.csv
 U+2A026	𪀦	𽭁	small-seal	unicode-ucd	seal	𽭁→𪀦 kSEAL_MCJK
+U+2A027	𪀧	𳐇	simplified	unihan	merge	𪀧→𳐇 kSimplifiedVariant | 𳐇→𪀧 kTraditionalVariant
 U+2A02D	𪀭	𬷍	variant	wikidata	merge	Q109883042; P248 Q137120432 | Q109955128; P248 Q137120432
 U+2A03B	𪀻	𬸋	simplified	cjkvi-variants	merge	𪀻→𬸋 cjkvi/simplified | 𬸋→𪀻 cjkvi/traditional
 U+2A03B	𪀻	𬸋	simplified	unihan	merge	𪀻→𬸋 kSimplifiedVariant | 𬸋→𪀻 kTraditionalVariant
 U+2A03B	𪀻	𬸋	variant	wikidata	merge	Q109883059; P248 Q63443408; P282 Q185614 | Q109955214; P248 Q63443408; P282 Q178528
+U+2A03C	𪀼	𳐉	simplified	unihan	merge	𪀼→𳐉 kSimplifiedVariant | 𳐉→𪀼 kTraditionalVariant
 U+2A03E	𪀾	𪉋	simplified	cjkvi-variants	merge	𪀾→𪉋 cjkvi/simplified | 𪉋→𪀾 cjkvi/traditional
 U+2A03E	𪀾	𪉋	simplified	opencc	merge	STCharacters | TSCharacters (self first)
 U+2A03E	𪀾	𪉋	simplified	unihan	merge	𪀾→𪉋 kSimplifiedVariant | 𪉋→𪀾 kTraditionalVariant
@@ -76771,6 +76808,7 @@ U+2A07D	𪁽	𪅄	variant	wikidata	merge	Q109883148; P248 Q10427532 | Q109883408
 U+2A07E	𪁾	𽫕	small-seal	unicode-ucd	seal	𽫕→𪁾 kSEAL_MCJK
 U+2A080	𪂀	𪂥	variant	cjkvi-variants	merge	𪂀→𪂥 hydzd/variant | 𪂀→𪂥 koseki/variant | 𪂀→𪂥 twedu/variant
 U+2A080	𪂀	𪂥	variant	wikidata	merge	Q109883151; P248 Q10427532 | Q109883196; P248 Q10427532
+U+2A082	𪂂	𳐍	simplified	unihan	merge	𪂂→𳐍 kSimplifiedVariant | 𳐍→𪂂 kTraditionalVariant
 U+2A086	𨿹	𪂆	variant	cjkvi-variants	merge	𪂆→𨿹 koseki/variant | 𪂆→𨿹 twedu/variant
 U+2A086	𨿹	𪂆	variant	wikidata	merge	Q109872256; P248 Q10427532 | Q109883158; P248 Q10427532
 U+2A086	𩀔	𪂆	variant	cjkvi-variants	merge	𪂆→𩀔 hydzd/variant | 𪂆→𩀔 koseki/variant | 𪂆→𩀔 twedu/variant
@@ -76790,6 +76828,7 @@ U+2A088	𪂈	𬸖	simplified	unihan	merge	𪂈→𬸖 kSimplifiedVariant | 𬸖�
 U+2A088	𪂈	𬸖	variant	wikidata	merge	Q109883161; P248 Q55686705; P282 Q185614 | Q109955229; P248 Q55686705; P282 Q178528
 U+2A08B	𪂋	𪂪	variant	cjkvi-variants	merge	𪂋→𪂪 hydzd/variant | 𪂋→𪂪 koseki/variant | 𪂪→𪂋 twedu/variant
 U+2A08B	𪂋	𪂪	variant	wikidata	merge	Q109883165; P248 Q10427532 | Q109883203; P248 Q10427532
+U+2A095	𪂕	𳐌	simplified	unihan	merge	𪂕→𳐌 kSimplifiedVariant | 𳐌→𪂕 kTraditionalVariant
 U+2A09B	𪂛	𪃖	variant	cjkvi-variants	stands-for	𪂛→𪃖 hydzd/variant | 𪂛→𪃖 twedu/variant
 U+2A0A9	𪂩	𬸗	simplified	cjkvi-variants	merge	𪂩→𬸗 cjkvi/simplified | 𬸗→𪂩 cjkvi/traditional
 U+2A0A9	𪂩	𬸗	simplified	unihan	merge	𪂩→𬸗 kSimplifiedVariant | 𬸗→𪂩 kTraditionalVariant
@@ -76911,6 +76950,7 @@ U+2A15F	𪅟	𽬌	small-seal	unicode-ucd	seal	𽬌→𪅟 kSEAL_MCJK
 U+2A172	𪅲	𮭐	variant	wikidata	merge	Q109883551; P248 Q137966511 | Q109966913; P248 Q137966511
 U+2A174	𪅴	𱈵	variant	wikidata	merge	Q109883558; P248 Q10427532 | Q109980543; P248 Q10427532
 U+2A174	𪅴	𱉀	variant	wikidata	merge	Q109883558; P248 Q10427532 | Q109980554; P248 Q10427532
+U+2A176	𪅶	𳐒	simplified	unihan	merge	𪅶→𳐒 kSimplifiedVariant | 𳐒→𪅶 kTraditionalVariant
 U+2A17D	𪅽	𱈻	variant	wikidata	merge	Q109883584; P248 Q10427532 | Q109980549; P248 Q10427532
 U+2A17E	𪅾	𬸨	simplified	cjkvi-variants	merge	𪅾→𬸨 cjkvi/simplified | 𬸨→𪅾 cjkvi/traditional
 U+2A17E	𪅾	𬸨	simplified	unihan	merge	𪅾→𬸨 kSimplifiedVariant | 𬸨→𪅾 kTraditionalVariant
@@ -76921,7 +76961,6 @@ U+2A181	𪆁	𱉅	variant	wikidata	merge	Q109883597; P248 Q10427532 | Q109980559
 U+2A183	𪆃	𬸫	simplified	cjkvi-variants	merge	𪆃→𬸫 cjkvi/simplified | 𬸫→𪆃 cjkvi/traditional
 U+2A183	𪆃	𬸫	simplified	unihan	merge	𪆃→𬸫 kSimplifiedVariant | 𬸫→𪆃 kTraditionalVariant
 U+2A183	𪆃	𬸫	variant	wikidata	merge	Q109883603; P248 Q63443408; P282 Q185614 | Q109955253; P248 Q63443408; P282 Q178528
-U+2A18F	䴀	𪆏	variant	wikidata	merge	Q109795440; P248 Q55686705 | Q109883630; P248 Q55686705
 U+2A18F	𪆏	𲎆	simplified	unihan	merge	𪆏→𲎆 kSimplifiedVariant | 𲎆→𪆏 kTraditionalVariant
 U+2A19F	𪆟	𲎅	simplified	unihan	merge	𪆟→𲎅 kSimplifiedVariant | 𲎅→𪆟 kTraditionalVariant
 U+2A1AB	𪆫	𱊨	simplified	unihan	merge	𪆫→𱊨 kSimplifiedVariant | 𱊨→𪆫 kTraditionalVariant
@@ -76931,6 +76970,7 @@ U+2A1B0	𪆰	𬸭	simplified	cjkvi-variants	merge	𪆰→𬸭 cjkvi/simplified |
 U+2A1B0	𪆰	𬸭	simplified	unihan	merge	𪆰→𬸭 kSimplifiedVariant | 𬸭→𪆰 kTraditionalVariant
 U+2A1B0	𪆰	𬸭	variant	wikidata	merge	Q109883664; P248 Q55686705; P282 Q185614 | Q109955256; P248 Q55686705; P282 Q178528
 U+2A1B1	𪆱	𱉄	variant	wikidata	merge	Q109883665; P248 Q10427532 | Q109980558; P248 Q10427532
+U+2A1B1	𪆱	𳐖	simplified	unihan	merge	𪆱→𳐖 kSimplifiedVariant | 𳐖→𪆱 kTraditionalVariant
 U+2A1B4	𩀁	𪆴	variant	cjkvi-variants	merge	𪆴→𩀁 hydzd/variant | 𪆴→𩀁 koseki/variant | 𪆴→𩀁 twedu/variant
 U+2A1B4	𩀁	𪆴	variant	wikidata	merge	Q109872273; P248 Q10427532 | Q109883669; P248 Q10427532
 U+2A1B4	𪆴	𬸮	simplified	cjkvi-variants	merge	𪆴→𬸮 cjkvi/simplified | 𬸮→𪆴 cjkvi/traditional
@@ -76994,6 +77034,7 @@ U+2A217	𪈗	𬸄	variant	wikidata	merge	Q109883898; P248 Q63443408; P282 Q18561
 U+2A219	𪈙	𪈟	variant	cjkvi-variants	merge	𪈟→𪈙 hydzd/variant | 𪈟→𪈙 twedu/variant
 U+2A219	𪈙	𪈟	variant	wikidata	merge	Q109883901; P248 Q10427532 | Q109883909; P248 Q10427532
 U+2A219	𪈖	𪈟	variant	cjkvi-variants	stands-for	𪈟→𪈖 hydzd/variant
+U+2A220	𪈠	𳐊	simplified	unihan	merge	𪈠→𳐊 kSimplifiedVariant | 𳐊→𪈠 kTraditionalVariant
 U+2A22B	𪈫	𽫩	small-seal	unicode-ucd	seal	𽫩→𪈫 kSEAL_MCJK
 U+2A22B	𪈫	𽫪	small-seal	unicode-ucd	seal	𽫪→𪈫 kSEAL_MCJK
 U+2A22E	𪈮	𪈿	variant	cjkvi-variants	merge	𪈿→𪈮 hydzd/variant | 𪈿→𪈮 koseki/variant | 𪈿→𪈮 twedu/variant
@@ -77031,6 +77072,7 @@ U+2A278	𪉸	𫜊	simplified	cjkvi-variants	merge	𪉸→𫜊 cjkvi/simplified |
 U+2A278	𪉸	𫜊	simplified	opencc	merge	STCharacters | TSCharacters (self first)
 U+2A278	𪉸	𫜊	simplified	unihan	merge	𪉸→𫜊 kSimplifiedVariant | 𫜊→𪉸 kTraditionalVariant
 U+2A278	𪉸	𫜊	variant	wikidata	merge	Q109884019; P248 Q55686705; P282 Q185614 | Q109901648; P248 Q55686705; P282 Q178528
+U+2A27D	𪉽	𳐞	simplified	unihan	merge	𪉽→𳐞 kSimplifiedVariant | 𳐞→𪉽 kTraditionalVariant
 U+2A27F	𪉿	𬸹	simplified	cjkvi-variants	merge	𪉿→𬸹 cjkvi/simplified | 𬸹→𪉿 cjkvi/traditional
 U+2A27F	𪉿	𬸹	simplified	unihan	merge	𪉿→𬸹 kSimplifiedVariant | 𬸹→𪉿 kTraditionalVariant
 U+2A27F	𪉿	𬸹	variant	wikidata	merge	Q109884027; P248 Q131782202; P282 Q185614 | Q109955271; P248 Q131782202; P282 Q178528
@@ -77126,6 +77168,7 @@ U+2A366	𪍦	𲎑	simplified	unihan	merge	𪍦→𲎑 kSimplifiedVariant | 𲎑�
 U+2A36E	𪍮	𲎓	simplified	unihan	merge	𪍮→𲎓 kSimplifiedVariant | 𲎓→𪍮 kTraditionalVariant
 U+2A370	𪍰	𱋩	simplified	unihan	stands-for	𪍰→𱋩 kSimplifiedVariant | 𱋩→𪍰 kTraditionalVariant
 U+2A370	𪍰	𱋩	variant	wikidata	stands-for	Q109884344; P248 Q63443408; P282 Q185614 | Q109980752; P248 Q63443408; P282 Q178528
+U+2A372	𪍲	𳑇	simplified	unihan	merge	𪍲→𳑇 kSimplifiedVariant | 𳑇→𪍲 kTraditionalVariant
 U+2A374	𪍴	𱋬	simplified	unihan	merge	𪍴→𱋬 kSimplifiedVariant | 𱋬→𪍴 kTraditionalVariant
 U+2A374	𪍴	𱋬	variant	wikidata	merge	Q109884350; P248 Q10427532; P282 Q185614 | Q109980755; P248 Q10427532; P282 Q178528
 U+2A376	𪍶	𬹎	simplified	cjkvi-variants	merge	𪍶→𬹎 cjkvi/simplified | 𬹎→𪍶 cjkvi/traditional
@@ -77253,6 +77296,7 @@ U+2A4F9	𪓹	𱌈	variant	wikidata	merge	Q109884866; P248 Q55686705; P282 Q18561
 U+2A4FD	𪓽	𬹤	simplified	cjkvi-variants	merge	𪓽→𬹤 cjkvi/simplified | 𬹤→𪓽 cjkvi/traditional
 U+2A4FD	𪓽	𬹤	simplified	unihan	merge	𪓽→𬹤 kSimplifiedVariant | 𬹤→𪓽 kTraditionalVariant
 U+2A4FD	𪓽	𬹤	variant	wikidata	merge	Q109884874; P248 Q55686705; P282 Q185614 | Q109955320; P248 Q55686705; P282 Q178528
+U+2A4FF	𪓿	𳑒	simplified	unihan	merge	𪓿→𳑒 kSimplifiedVariant | 𳑒→𪓿 kTraditionalVariant
 U+2A4FF	𪓿	𿡁	small-seal	unicode-ucd	seal	𿡁→𪓿 kSEAL_MCJK
 U+2A515	𪔕	𽸐	small-seal	unicode-ucd	seal	𽸐→𪔕 kSEAL_MCJK
 U+2A51E	𪔞	𪔲	variant	wikidata	merge	Q109884937; P248 Q130335703 | Q109884960; P248 Q130335703
@@ -77625,6 +77669,7 @@ U+2B486	𫒆	𰽙	variant	wikidata	merge	Q109900708; P248 Q55686705; P282 Q18561
 U+2B48A	𫒊	𮷷	simplified	unihan	writes	𫒊→𮷷 kSimplifiedVariant | 𮷷→𫒊 kTraditionalVariant
 U+2B48B	𫒋	𮷺	simplified	unihan	merge	𫒋→𮷺 kSimplifiedVariant | 𮷺→𫒋 kTraditionalVariant
 U+2B48B	𫒋	𮷺	variant	wikidata	merge	Q109900722; P248 Q63443408; P282 Q185614 | Q122608619; P248 Q63443408; P282 Q178528
+U+2B48C	𫒌	𳇩	simplified	unihan	merge	𫒌→𳇩 kSimplifiedVariant | 𳇩→𫒌 kTraditionalVariant
 U+2B496	𫒖	𬭄	simplified	cjkvi-variants	writes	𫒖→𬭄 cjkvi/simplified | 𬭄→𫒖 cjkvi/traditional
 U+2B49E	𫒞	𬭋	simplified	cjkvi-variants	merge	𫒞→𬭋 cjkvi/simplified | 𬭋→𫒞 cjkvi/traditional
 U+2B49E	𫒞	𬭋	simplified	unihan	merge	𫒞→𬭋 kSimplifiedVariant | 𬭋→𫒞 kTraditionalVariant
@@ -77671,6 +77716,7 @@ U+2B60B	𫘋	𮹉	simplified	unihan	merge	𫘋→𮹉 kSimplifiedVariant | 𮹉�
 U+2B60B	𫘋	𮹉	variant	wikidata	merge	Q109901318; P248 Q63443408; P282 Q185614 | Q122609176; P248 Q63443408; P282 Q178528
 U+2B611	𫘑	𬮎	variant	wikidata	merge	Q109901324; P248 Q137660091; P282 Q109378423 | Q109954343; P248 Q137660091; P282 Q109378423
 U+2B632	𫘲	𬲑	variant	wikidata	merge	Q109901365; P248 Q137660091; P282 Q109378423 | Q109954739; P248 Q137660091; P282 Q109378423
+U+2B66C	𫙬	𳎟	simplified	unihan	merge	𫙬→𳎟 kSimplifiedVariant | 𳎟→𫙬 kTraditionalVariant
 U+2B66F	𫙯	𰳑	variant	wikidata	merge	Q109901439; P248 Q137285673 | Q109978919; P248 Q137285673
 U+2B670	𫙰	𫚄	variant	wikidata	merge	Q109901441; P248 Q135457562 | Q109901462; P248 Q135457562
 U+2B671	𫙱	𲍘	simplified	unihan	merge	𫙱→𲍘 kSimplifiedVariant | 𲍘→𫙱 kTraditionalVariant
@@ -77689,6 +77735,7 @@ U+2B87D	𫡽	𬩀	variant	wikidata	merge	Q109944580; P248 Q137660091; P282 Q1093
 U+2B88B	𫢋	𬽭	variant	wikidata	merge	Q109944599; P248 Q137660091; P282 Q109378423 | Q109955864; P248 Q137660091; P282 Q109378423
 U+2B88D	𫢍	𱎥	variant	wikidata	merge	Q109944602; P248 Q63443408; P282 Q109378423 | Q117442528; P248 Q63443408; P282 Q109378423
 U+2B89A	𫢚	𲀥	variant	wikidata	merge	Q109944622; P248 Q137285673 | Q117460768; P248 Q137285673
+U+2B8C2	𫣂	𲐦	variant	wikidata	merge	Q109944674; P248 Q137120432 | Q136568582; P248 Q137120432
 U+2B8C7	𫣇	𫣈	variant	wikidata	merge	Q109944680; P248 Q137120432 | Q109944681; P248 Q137120432
 U+2B8DE	𫣞	𰁴	variant	wikidata	merge	Q109944721; P248 Q137285673 | Q109972006; P248 Q137285673
 U+2B8E7	𫣧	𬾩	variant	wikidata	merge	Q109944738; P248 Q137916925 | Q109955948; P248 Q137916925
@@ -77735,6 +77782,7 @@ U+2BA9B	𫪛	𭇉	simplified	unihan	merge	𫪛→𭇉 kSimplifiedVariant | 𭇉�
 U+2BA9B	𫪛	𭇉	variant	wikidata	merge	Q109945493; P248 Q63443408; P282 Q185614 | Q109956689; P248 Q63443408; P282 Q178528
 U+2BAA9	𫪩	𫪫	variant	wikidata	merge	Q109945519; P248 Q131782202 | Q109945522; P248 Q131782202
 U+2BAB3	𫪳	𭫙	variant	wikidata	merge	Q109945536; P248 Q137285673 | Q109959543; P248 Q137285673
+U+2BAE1	𫫡	𲫒	variant	wikidata	merge	Q109945627; P248 Q137285673 | Q136569505; P248 Q137285673
 U+2BAF2	𫫲	𫬛	semantic	unihan	merge	𫫲→𫬛 kSemanticVariant<kCowles | 𫬛→𫫲 kSemanticVariant<kCowles
 U+2BB06	𫫏	𫬆	variant	wikidata	merge	Q109945594; P248 Q63443408; P282 Q178528 | Q109945703; P248 Q63443408; P282 Q185614
 U+2BB06	𫬆	𫫏	simplified	cjkvi-variants	merge	𫫏→𫬆 cjkvi/traditional | 𫬆→𫫏 cjkvi/simplified
@@ -77780,6 +77828,7 @@ U+2BE1F	𫸟	𫸦	variant	wikidata	merge	Q109948799; P248 Q137120432 | Q10994880
 U+2BE70	𫹰	𬅳	variant	wikidata	merge	Q109948970; P248 Q137660091; P282 Q109378423 | Q109950307; P248 Q137660091; P282 Q109378423
 U+2BEA4	𫺤	𮲅	simplified	unihan	merge	𫺤→𮲅 kSimplifiedVariant | 𮲅→𫺤 kTraditionalVariant
 U+2BEA4	𫺤	𮲅	variant	wikidata	merge	Q109949052; P248 Q63443408; P282 Q185614 | Q122603976; P248 Q63443408; P282 Q178528
+U+2BECD	𫻍	𲠿	variant	wikidata	merge	Q109949135; P248 Q63443408; P282 Q178528 | Q136568883; P248 Q63443408; P282 Q185614
 U+2BED1	𫺹	𫻑	variant	wikidata	merge	Q109949096; P248 Q63443408; P282 Q178528 | Q109949142; P248 Q63443408; P282 Q185614
 U+2BED1	𫻑	𫺹	simplified	cjkvi-variants	merge	𫺹→𫻑 cjkvi/traditional | 𫻑→𫺹 cjkvi/simplified
 U+2BED1	𫻑	𫺹	simplified	unihan	merge	𫺹→𫻑 kTraditionalVariant | 𫻑→𫺹 kSimplifiedVariant
@@ -77847,6 +77896,7 @@ U+2C451	𬑑	𬚊	variant	wikidata	merge	Q109951448; P248 Q137660091; P282 Q1093
 U+2C461	𬑍	𬑡	variant	wikidata	merge	Q109951438; P248 Q131782202; P282 Q178528 | Q109951495; P248 Q131782202; P282 Q185614
 U+2C461	𬑡	𬑍	simplified	cjkvi-variants	merge	𬑍→𬑡 cjkvi/traditional | 𬑡→𬑍 cjkvi/simplified
 U+2C461	𬑡	𬑍	simplified	unihan	merge	𬑍→𬑡 kTraditionalVariant | 𬑡→𬑍 kSimplifiedVariant
+U+2C483	𬒃	𲳱	variant	wikidata	merge	Q109951542; P248 Q63443408; P282 Q178528 | Q136571584; P248 Q63443408; P282 Q185614
 U+2C492	𬒄	𬒒	variant	wikidata	merge	Q109951544; P248 Q131782202; P282 Q178528 | Q109951563; P248 Q131782202; P282 Q185614
 U+2C492	𬒒	𬒄	simplified	cjkvi-variants	merge	𬒄→𬒒 cjkvi/traditional | 𬒒→𬒄 cjkvi/simplified
 U+2C492	𬒒	𬒄	simplified	unihan	merge	𬒄→𬒒 kTraditionalVariant | 𬒒→𬒄 kSimplifiedVariant
@@ -77855,6 +77905,7 @@ U+2C55C	𬕜	𮵭	variant	wikidata	merge	Q109951837; P248 Q63443408; P282 Q18561
 U+2C5AD	𬖭	𬖷	variant	wikidata	merge	Q109951942; P248 Q137660091; P282 Q109378423 | Q109951957; P248 Q137660091; P282 Q109378423
 U+2C5C8	𬗈	𮶀	simplified	unihan	merge	𬗈→𮶀 kSimplifiedVariant | 𮶀→𬗈 kTraditionalVariant
 U+2C5C8	𬗈	𮶀	variant	wikidata	merge	Q109951978; P248 Q63443408; P282 Q185614 | Q122607094; P248 Q63443408; P282 Q178528
+U+2C5CD	𬗍	𲷴	variant	wikidata	merge	Q109951983; P248 Q137120432 | Q136571965; P248 Q137120432
 U+2C5CF	𬗏	𬘣	simplified	cjkvi-variants	merge	𬗏→𬘣 cjkvi/simplified | 𬘣→𬗏 cjkvi/traditional
 U+2C5CF	𬗏	𬘣	simplified	unihan	merge	𬗏→𬘣 kSimplifiedVariant | 𬘣→𬗏 kTraditionalVariant
 U+2C5CF	𬗏	𬘣	variant	wikidata	merge	Q109951985; P248 Q131782202; P282 Q185614 | Q109952128; P248 Q131782202; P282 Q178528
@@ -77877,6 +77928,7 @@ U+2C7BC	𬞼	𮶳	variant	wikidata	merge	Q109952816; P248 Q63443408; P282 Q18561
 U+2C7FB	𬟻	𬠶	variant	wikidata	merge	Q109952967; P248 Q137660091; P282 Q109378423 | Q109953079; P248 Q137660091; P282 Q109378423
 U+2C859	𬡙	𬡚	variant	wikidata	merge	Q109953127; P248 Q137120432 | Q109953130; P248 Q137120432
 U+2C8A1	𬢡	𬢢	variant	wikidata	merge	Q109953243; P248 Q137120432 | Q109953244; P248 Q137120432
+U+2C8A9	𬢩	𳁽	simplified	unihan	merge	𬢩→𳁽 kSimplifiedVariant | 𳁽→𬢩 kTraditionalVariant
 U+2C8CD	𬣍	𬣫	simplified	cjkvi-variants	merge	𬣍→𬣫 cjkvi/simplified | 𬣫→𬣍 cjkvi/traditional
 U+2C8CD	𬣍	𬣫	simplified	unihan	merge	𬣍→𬣫 kSimplifiedVariant | 𬣫→𬣍 kTraditionalVariant
 U+2C8CD	𬣍	𬣫	variant	wikidata	merge	Q109953307; P248 Q131782202; P282 Q185614 | Q109953346; P248 Q131782202; P282 Q178528
@@ -77926,6 +77978,7 @@ U+2CC47	𬱇	𲊽	simplified	unihan	merge	𬱇→𲊽 kSimplifiedVariant | 𲊽�
 U+2CC48	𬱈	𬱩	simplified	cjkvi-variants	merge	𬱈→𬱩 cjkvi/simplified | 𬱩→𬱈 cjkvi/traditional
 U+2CC48	𬱈	𬱩	simplified	unihan	merge	𬱈→𬱩 kSimplifiedVariant | 𬱩→𬱈 kTraditionalVariant
 U+2CC48	𬱈	𬱩	variant	wikidata	merge	Q109954653; P248 Q131782202; P282 Q185614 | Q109954693; P248 Q131782202; P282 Q178528
+U+2CC94	𬲔	𳋫	simplified	unihan	merge	𬲔→𳋫 kSimplifiedVariant | 𳋫→𬲔 kTraditionalVariant
 U+2CC9A	𬲚	𬳎	simplified	cjkvi-variants	merge	𬲚→𬳎 cjkvi/simplified | 𬳎→𬲚 cjkvi/traditional
 U+2CC9A	𬲚	𬳎	simplified	unihan	merge	𬲚→𬳎 kSimplifiedVariant | 𬳎→𬲚 kTraditionalVariant
 U+2CC9A	𬲚	𬳎	variant	wikidata	merge	Q109954748; P248 Q131782202; P282 Q185614 | Q109954812; P248 Q131782202; P282 Q178528
@@ -77939,11 +77992,13 @@ U+2CD42	𬵂	𱇎	variant	wikidata	merge	Q109954966; P248 Q55686705; P282 Q18561
 U+2CD43	𬵃	𬶃	simplified	cjkvi-variants	merge	𬵃→𬶃 cjkvi/simplified | 𬶃→𬵃 cjkvi/traditional
 U+2CD43	𬵃	𬶃	simplified	unihan	merge	𬵃→𬶃 kSimplifiedVariant | 𬶃→𬵃 kTraditionalVariant
 U+2CD43	𬵃	𬶃	variant	wikidata	merge	Q109954967; P248 Q131782202; P282 Q185614 | Q109955041; P248 Q131782202; P282 Q178528
+U+2CD5C	𬵜	𳎞	simplified	unihan	merge	𬵜→𳎞 kSimplifiedVariant | 𳎞→𬵜 kTraditionalVariant
 U+2CD68	鿹	𬵨	variant	wikidata	merge	Q109771202; P248 Q63443408; P282 Q178528 | Q109955009; P248 Q63443408; P282 Q185614
 U+2CD68	𬵨	鿹	simplified	unihan	merge	鿹→𬵨 kTraditionalVariant | 𬵨→鿹 kSimplifiedVariant
 U+2CD6E	𬵮	𬶑	simplified	cjkvi-variants	merge	𬵮→𬶑 cjkvi/simplified | 𬶑→𬵮 cjkvi/traditional
 U+2CD6E	𬵮	𬶑	simplified	unihan	merge	𬵮→𬶑 kSimplifiedVariant | 𬶑→𬵮 kTraditionalVariant
 U+2CD6E	𬵮	𬶑	variant	wikidata	merge	Q109955016; P248 Q131782202; P282 Q185614 | Q109955058; P248 Q131782202; P282 Q178528
+U+2CD77	𬵷	𳎤	simplified	unihan	merge	𬵷→𳎤 kSimplifiedVariant | 𳎤→𬵷 kTraditionalVariant
 U+2CDBC	𬶼	𱉉	simplified	unihan	merge	𬶼→𱉉 kSimplifiedVariant | 𱉉→𬶼 kTraditionalVariant
 U+2CDBC	𬶼	𱉉	variant	wikidata	merge	Q109955108; P248 Q63443408; P282 Q185614 | Q109980563; P248 Q63443408; P282 Q178528
 U+2CDC8	𬷈	𮹕	simplified	unihan	merge	𬷈→𮹕 kSimplifiedVariant | 𮹕→𬷈 kTraditionalVariant
@@ -77959,6 +78014,8 @@ U+2CDE9	𬷩	𲎂	simplified	unihan	merge	𬷩→𲎂 kSimplifiedVariant | 𲎂�
 U+2CE42	𬹂	𬹆	simplified	cjkvi-variants	merge	𬹂→𬹆 cjkvi/simplified | 𬹆→𬹂 cjkvi/traditional
 U+2CE42	𬹂	𬹆	simplified	unihan	merge	𬹂→𬹆 kSimplifiedVariant | 𬹆→𬹂 kTraditionalVariant
 U+2CE42	𬹂	𬹆	variant	wikidata	merge	Q109955281; P248 Q131782202; P282 Q185614 | Q109955285; P248 Q131782202; P282 Q178528
+U+2CE74	𬹴	𳑩	variant	wikidata	merge	Q109955339; P248 Q136643781 | Q136570710; P248 Q136643781
+U+2CE76	𬹶	𳑯	simplified	unihan	merge	𬹶→𳑯 kSimplifiedVariant | 𳑯→𬹶 kTraditionalVariant
 U+2CEAA	𬺪	𭸰	semantic	unihan	merge	𬺪→𭸰 kSemanticVariant | 𭸰→𬺪 kSemanticVariant
 U+2CEAA	𬺪	𭸰	variant	wikidata	merge	Q109960598; P248 Q63443408; P282 Q185614 | Q136565066; P248 Q63443408; P282 Q178528
 U+2CECB	𬻋	𱽌	z	unihan	merge	𬻋→𱽌 kZVariant | 𱽌→𬻋 kZVariant
@@ -77982,11 +78039,13 @@ U+2D096	𭂖	𰃶	simplified	unihan	merge	𭂖→𰃶 kSimplifiedVariant | 𰃶�
 U+2D096	𭂖	𰃶	variant	wikidata	merge	Q109956272; P248 Q63443408; P282 Q185614 | Q109972153; P248 Q63443408; P282 Q178528
 U+2D0F6	𭃶	𰄝	variant	wikidata	merge	Q109956402; P248 Q104940083; P282 Q906650 | Q109972225; P248 Q104940083; P282 Q906650
 U+2D1CF	𭇏	𭘇	variant	wikidata	merge	Q109956696; P248 Q837315 | Q109958038; P248 Q837315
+U+2D1DA	𭇚	𲗪	variant	wikidata	merge	Q109956709; P248 Q63443408; P282 Q178528 | Q136569100; P248 Q63443408; P282 Q185614
 U+2D209	𭈉	𭌃	variant	wikidata	stands-for	Q109956779; P248 Q63443408; P282 Q178528 | Q109957114; P248 Q63443408; P282 Q185614
 U+2D21E	𭈞	𭉮	variant	wikidata	merge	Q109956810; P248 Q837315 | Q109956929; P248 Q837315
 U+2D221	𭈡	𭉴	variant	wikidata	merge	Q109956815; P248 Q837315 | Q109956941; P248 Q837315
 U+2D221	𭉛	𭉴	variant	wikidata	merge	Q109956901; P248 Q837315 | Q109956941; P248 Q837315
 U+2D24C	𭉌	𭉸	variant	wikidata	merge	Q109956877; P248 Q837315 | Q109956945; P248 Q837315
+U+2D24E	𭉎	𲘘	variant	wikidata	merge	Q109956880; P248 Q63443408; P282 Q178528 | Q136571237; P248 Q63443408; P282 Q185614
 U+2D25C	𭉜	𭉭	variant	wikidata	merge	Q109956903; P248 Q837315 | Q109956928; P248 Q837315
 U+2D25C	𭉭	𭊂	variant	wikidata	merge	Q109956928; P248 Q837315 | Q109956962; P248 Q837315
 U+2D267	𭉧	𭍀	variant	wikidata	merge	Q109956917; P248 Q63443408; P282 Q178528 | Q109957184; P248 Q63443408; P282 Q185614
@@ -78032,6 +78091,7 @@ U+2D7DC	𭟜	𰑨	variant	wikidata	merge	Q109958615; P248 Q837315 | Q109975651; 
 U+2D858	𭡘	𰔢	variant	wikidata	merge	Q109958764; P248 Q63443408; P282 Q178528 | Q109976113; P248 Q63443408; P282 Q185614
 U+2D88B	𢸔	𭢋	simplified	unihan	stands-for	𢸔→𭢋 kSimplifiedVariant | 𭢋→𢸔 kTraditionalVariant
 U+2D892	𭢒	𰓤	simplified	unihan	merge	𭢒→𰓤 kSimplifiedVariant | 𰓤→𭢒 kTraditionalVariant
+U+2D97D	𭥽	𲥎	variant	wikidata	merge	Q109959135; P248 Q63443408; P282 Q178528 | Q136569112; P248 Q63443408; P282 Q185614
 U+2D9BA	𭦺	𭻡	variant	wikidata	merge	Q109959204; P248 Q837315 | Q109960909; P248 Q837315
 U+2D9D2	𭧒	𰖏	simplified	unihan	merge	𭧒→𰖏 kSimplifiedVariant | 𰖏→𭧒 kTraditionalVariant
 U+2D9D2	𭧒	𰖏	variant	wikidata	merge	Q109959230; P248 Q63443408; P282 Q185614 | Q109976240; P248 Q63443408; P282 Q178528
@@ -78044,11 +78104,13 @@ U+2DA34	𭨴	𭨵	variant	wikidata	merge	Q109959354; P248 Q137916925 | Q10995935
 U+2DA34	𭨵	𭨺	variant	wikidata	merge	Q109959355; P248 Q137916925 | Q109959361; P248 Q137916925
 U+2DA36	𭨶	𮌲	variant	wikidata	merge	Q109959356; P248 Q63443408; P282 Q178528 | Q109964330; P248 Q63443408; P282 Q185614
 U+2DA6F	𭩯	𮌾	variant	wikidata	merge	Q109959424; P248 Q137285673 | Q109964344; P248 Q137285673
+U+2DB75	𭭵	𲞈	variant	wikidata	merge	Q109959722; P248 Q137916925 | Q136572495; P248 Q137916925
 U+2DB84	𭮄	𭮊	variant	wikidata	merge	Q109959737; P248 Q837315 | Q109959743; P248 Q837315
 U+2DB84	𭮄	𭮐	variant	wikidata	merge	Q109959737; P248 Q837315 | Q109959750; P248 Q837315
 U+2DC3A	𭰺	𱑎	variant	wikidata	merge	Q109959997; P248 Q137660091; P282 Q109378423 | Q117442766; P248 Q137660091; P282 Q109378423
 U+2DC58	𭱘	𰛨	simplified	unihan	merge	𭱘→𰛨 kSimplifiedVariant | 𰛨→𭱘 kTraditionalVariant
 U+2DC58	𭱘	𰛨	variant	wikidata	merge	Q109960033; P248 Q63443408; P282 Q185614 | Q109976687; P248 Q63443408; P282 Q178528
+U+2DC75	𭱵	𲪒	variant	wikidata	merge	Q109960067; P248 Q63443408; P282 Q178528 | Q136571480; P248 Q63443408; P282 Q185614
 U+2DCA8	𭲨	𭳈	variant	wikidata	merge	Q109960127; P248 Q137916925 | Q109960163; P248 Q137916925
 U+2DD83	𭶃	𭶐	variant	wikidata	merge	Q109960393; P248 Q837315 | Q109960408; P248 Q837315
 U+2DD99	𭶙	𤇻	simplified	unihan	merge	𤇻→𭶙 kTraditionalVariant | 𭶙→𤇻 kSimplifiedVariant
@@ -78064,6 +78126,7 @@ U+2E0D2	𮃒	𰨻	variant	wikidata	merge	Q109962549; P248 Q137916925 | Q10997812
 U+2E1FA	𮇺	𰫐	variant	wikidata	merge	Q109963635; P248 Q137916925 | Q109978303; P248 Q137916925
 U+2E295	𮊕	𮊙	variant	wikidata	merge	Q109964107; P248 Q837315 | Q109964111; P248 Q837315
 U+2E29F	𮊟	𰭔	variant	wikidata	merge	Q109964118; P248 Q55686705; P282 Q185614 | Q109978492; P248 Q55686705; P282 Q178528
+U+2E2EC	𮋬	𲹾	variant	wikidata	merge	Q109964216; P248 Q63443408; P282 Q178528 | Q136571657; P248 Q63443408; P282 Q185614
 U+2E315	𮌕	𮌜	variant	wikidata	merge	Q109964295; P248 Q65229515; P282 Q82772 | Q109964303; P248 Q65229515; P282 Q82772
 U+2E345	𮍅	𮪶	variant	wikidata	merge	Q109964353; P248 Q837315 | Q109966716; P248 Q837315
 U+2E345	𮍋	𮪶	variant	wikidata	merge	Q109964361; P248 Q837315 | Q109966716; P248 Q837315
@@ -78083,6 +78146,7 @@ U+2E885	𮢅	𮸑	simplified	unihan	merge	𮢅→𮸑 kSimplifiedVariant | 𮸑�
 U+2E885	𮢅	𮸑	variant	wikidata	merge	Q109966006; P248 Q63443408; P282 Q185614 | Q122608776; P248 Q63443408; P282 Q178528
 U+2E886	𮢆	𮸒	simplified	unihan	merge	𮢆→𮸒 kSimplifiedVariant | 𮸒→𮢆 kTraditionalVariant
 U+2E886	𮢆	𮸒	variant	wikidata	merge	Q109966007; P248 Q63443408; P282 Q185614 | Q122608797; P248 Q63443408; P282 Q178528
+U+2E88E	𮢎	𳇬	simplified	unihan	merge	𮢎→𳇬 kSimplifiedVariant | 𳇬→𮢎 kTraditionalVariant
 U+2E89B	𨦻	𮢛	variant	wikidata	merge	Q109870227; P248 Q137966511; P282 Q82772 | Q109966032; P248 Q137966511; P282 Q82772
 U+2E89B	𮢛	𲈑	simplified	unihan	merge	𮢛→𲈑 kSimplifiedVariant | 𲈑→𮢛 kTraditionalVariant
 U+2E8B6	𮢶	𲇔	variant	wikidata	merge	Q109966063; P248 Q137660091; P282 Q109378423 | Q117462534; P248 Q137660091; P282 Q109378423
@@ -78098,6 +78162,8 @@ U+2EA2D	𬱾	𮨭	variant	wikidata	merge	Q109954716; P248 Q137285673; P282 Q1785
 U+2EA2D	𮨭	𬱾	simplified	unihan	merge	𬱾→𮨭 kTraditionalVariant | 𮨭→𬱾 kSimplifiedVariant
 U+2EA3B	𬲱	𮨻	variant	wikidata	merge	Q109954778; P248 Q131782202; P282 Q178528 | Q109966574; P248 Q131782202; P282 Q185614
 U+2EA3B	𮨻	𬲱	simplified	unihan	merge	𬲱→𮨻 kTraditionalVariant | 𮨻→𬲱 kSimplifiedVariant
+U+2EA72	𮩲	𳌕	simplified	unihan	merge	𮩲→𳌕 kSimplifiedVariant | 𳌕→𮩲 kTraditionalVariant
+U+2EB0A	𮬊	𳎠	simplified	unihan	merge	𮬊→𳎠 kSimplifiedVariant | 𳎠→𮬊 kTraditionalVariant
 U+2EB28	𮬨	𲍫	simplified	unihan	merge	𮬨→𲍫 kSimplifiedVariant | 𲍫→𮬨 kTraditionalVariant
 U+2EB2D	𮬭	𮭣	simplified	unihan	merge	𮬭→𮭣 kSimplifiedVariant | 𮭣→𮬭 kTraditionalVariant
 U+2EB2D	𮬭	𮭣	variant	wikidata	merge	Q109966873; P248 Q63443408; P282 Q185614 | Q109966934; P248 Q63443408; P282 Q178528
@@ -78106,6 +78172,8 @@ U+2EB58	𮭘	𱉁	variant	wikidata	merge	Q109966921; P248 Q137916925 | Q10998055
 U+2EC5A	𮱚	𱙋	simplified	unihan	merge	𮱚→𱙋 kSimplifiedVariant | 𱙋→𮱚 kTraditionalVariant
 U+2EC71	𮱦	𮱱	variant	wikidata	merge	Q122603808; P248 Q63443408; P282 Q178528 | Q122603828; P248 Q63443408; P282 Q185614
 U+2EC71	𮱱	𮱦	simplified	unihan	merge	𮱦→𮱱 kTraditionalVariant | 𮱱→𮱦 kSimplifiedVariant
+U+2ECCE	𲪙	𮳎	simplified	unihan	stands-for	𮳎→𲪙 kTraditionalVariant | 𲪙→𮳎 kSimplifiedVariant
+U+2ED53	𮵓	𲴢	semantic	unihan	merge	𮵓→𲴢 kSemanticVariant | 𲴢→𮵓 kSemanticVariant
 U+2EDCD	𮚫	𮷍	simplified	unihan	stands-for	𮚫→𮷍 kSimplifiedVariant | 𮷍→𮚫 kTraditionalVariant
 U+2EE01	𮸁	𲇌	variant	wikidata	merge	Q117462520; P248 Q139006076 | Q122608632; P248 Q139006076
 U+2EE3E	𮸾	𲋢	simplified	unihan	merge	𮸾→𲋢 kSimplifiedVariant | 𲋢→𮸾 kTraditionalVariant
@@ -78119,8 +78187,10 @@ U+300F0	𰃰	𰏛	variant	wikidata	merge	Q109972146; P248 Q63443408 | Q109975219
 U+300F0	𰃰	𰣇	variant	wikidata	merge	Q109972146; P248 Q63443408 | Q109977632; P248 Q63443408
 U+300F4	𰃳	𰃴	variant	wikidata	merge	Q109972150; P248 Q131782202; P282 Q178528 | Q109972151; P248 Q131782202; P282 Q185614
 U+300F4	𰃴	𰃳	simplified	unihan	merge	𰃳→𰃴 kTraditionalVariant | 𰃴→𰃳 kSimplifiedVariant
+U+3020B	𰈋	𲗵	variant	wikidata	merge	Q109972564; P248 Q55686705; P282 Q178528 | Q136569125; P248 Q55686705; P282 Q185614
 U+3021D	𫪑	𰈝	variant	wikidata	merge	Q109945470; P248 Q63443408; P282 Q178528 | Q109972587; P248 Q63443408; P282 Q185614
 U+3021D	𰈝	𫪑	simplified	unihan	merge	𫪑→𰈝 kTraditionalVariant | 𰈝→𫪑 kSimplifiedVariant
+U+3023E	𰈾	𲘉	variant	wikidata	merge	Q109972625; P248 Q63443408 | Q136571810; P248 Q63443408
 U+30240	𪢋	𰉀	variant	wikidata	merge	Q109889810; P248 Q63443408; P282 Q178528 | Q109972627; P248 Q63443408; P282 Q185614
 U+30240	𰉀	𪢋	simplified	unihan	merge	𪢋→𰉀 kTraditionalVariant | 𰉀→𪢋 kSimplifiedVariant
 U+30294	𰊔	𱠢	variant	wikidata	merge	Q109972725; P248 Q123740387 | Q117449248; P248 Q123740387
@@ -78136,12 +78206,14 @@ U+3052B	𫽫	𰔫	variant	wikidata	merge	Q109949462; P248 Q63443408; P282 Q17852
 U+3052B	𰔫	𫽫	simplified	unihan	merge	𫽫→𰔫 kTraditionalVariant | 𰔫→𫽫 kSimplifiedVariant
 U+3053A	𫽢	𰔺	variant	wikidata	merge	Q109949453; P248 Q63443408; P282 Q178528 | Q109976142; P248 Q63443408; P282 Q185614
 U+3053A	𰔺	𫽢	simplified	unihan	merge	𫽢→𰔺 kTraditionalVariant | 𰔺→𫽢 kSimplifiedVariant
+U+30582	𰖂	𲥃	variant	wikidata	merge	Q109976226; P248 Q63443408; P282 Q178528 | Q136571403; P248 Q63443408; P282 Q185614
 U+305BB	𬁘	𰖻	variant	wikidata	merge	Q109949900; P248 Q131782202; P282 Q178528 | Q109976293; P248 Q131782202; P282 Q185614
 U+305BB	𰖻	𬁘	simplified	unihan	merge	𬁘→𰖻 kTraditionalVariant | 𰖻→𬁘 kSimplifiedVariant
 U+3062F	𰘅	𰘯	variant	wikidata	merge	Q109976381; P248 Q131782202; P282 Q178528 | Q109976429; P248 Q131782202; P282 Q185614
 U+3062F	𰘯	𰘅	simplified	unihan	merge	𰘅→𰘯 kTraditionalVariant | 𰘯→𰘅 kSimplifiedVariant
 U+30682	𪵇	𰚂	variant	wikidata	merge	Q109896219; P248 Q63443408; P282 Q178528 | Q109976521; P248 Q63443408; P282 Q185614
 U+30682	𰚂	𪵇	simplified	unihan	merge	𪵇→𰚂 kTraditionalVariant | 𰚂→𪵇 kSimplifiedVariant
+U+30682	𰚂	𲧹	variant	wikidata	merge	Q109976521; P248 Q63443408 | Q136569271; P248 Q63443408
 U+306A3	𰚣	𰚍	simplified	unihan	merge	𰚍→𰚣 kTraditionalVariant | 𰚣→𰚍 kSimplifiedVariant
 U+3075C	𰝜	𣴇	simplified	unihan	merge	𣴇→𰝜 kTraditionalVariant | 𰝜→𣴇 kSimplifiedVariant
 U+307EB	𰟄	𰟫	variant	wikidata	merge	Q109977335; P248 Q131782202; P282 Q178528 | Q109977381; P248 Q131782202; P282 Q185614
@@ -78175,6 +78247,7 @@ U+30E48	𰹈	𰹯	variant	wikidata	merge	Q109979376; P248 Q63443408; P282 Q18561
 U+30EDE	𰻝	𰻞	variant	wikidata	merge	Q109979539; P248 Q63443408; P282 Q178528 | Q109979540; P248 Q63443408; P282 Q185614
 U+30EDE	𰻞	𰻝	simplified	opencc	merge	STCharacters | TSCharacters
 U+30EDE	𰻞	𰻝	simplified	unihan	merge	𰻝→𰻞 kTraditionalVariant | 𰻞→𰻝 kSimplifiedVariant
+U+30FDF	𰿟	𳈔	simplified	unihan	merge	𰿟→𳈔 kSimplifiedVariant | 𳈔→𰿟 kTraditionalVariant
 U+30FE2	𰿢	𮤶	simplified	unihan	merge	𮤶→𰿢 kTraditionalVariant | 𰿢→𮤶 kSimplifiedVariant
 U+30FE3	𰿣	𲉂	simplified	unihan	merge	𰿣→𲉂 kSimplifiedVariant | 𲉂→𰿣 kTraditionalVariant
 U+310E1	𬲨	𱃡	variant	wikidata	merge	Q109954765; P248 Q131782202; P282 Q178528 | Q109980162; P248 Q131782202; P282 Q185614
@@ -78187,10 +78260,12 @@ U+3111D	𱄝	𲌆	simplified	unihan	merge	𱄝→𲌆 kSimplifiedVariant | 𲌆�
 U+3112A	𱄪	𱄲	variant	wikidata	merge	Q109980240; P248 Q55686705 | Q109980251; P248 Q55686705
 U+311A5	鿕	𱆥	variant	wikidata	merge	Q109771166; P248 Q63443408; P282 Q178528 | Q109980375; P248 Q63443408; P282 Q185614
 U+311A5	𱆥	鿕	simplified	unihan	merge	鿕→𱆥 kTraditionalVariant | 𱆥→鿕 kSimplifiedVariant
+U+311A7	𱆧	𳎔	simplified	unihan	merge	𱆧→𳎔 kSimplifiedVariant | 𳎔→𱆧 kTraditionalVariant
 U+311CB	𬶥	𱇋	variant	wikidata	merge	Q109955082; P248 Q131782202; P282 Q178528 | Q109980417; P248 Q131782202; P282 Q185614
 U+311CB	𱇋	𬶥	simplified	unihan	merge	𬶥→𱇋 kTraditionalVariant | 𱇋→𬶥 kSimplifiedVariant
 U+31357	𱍗	𱥺	variant	wikidata	merge	Q117442428; P248 Q137660091; P282 Q109378423 | Q117451618; P248 Q137660091; P282 Q109378423
 U+31385	𱎅	𱎆	variant	wikidata	merge	Q117442490; P248 Q139006076 | Q117442491; P248 Q139006076
+U+313AA	𱎪	𲑕	variant	wikidata	merge	Q117442533; P248 Q139006076; P282 Q178528 | Q136572584; P248 Q139006076; P282 Q185614
 U+31C2D	𱰭	𽊅	small-seal	unicode-ucd	seal	𽊅→𱰭 kSEAL_MCJK
 U+31D6D	𮵚	𱵭	variant	wikidata	merge	Q117457122; P248 Q63443408; P282 Q185614 | Q122606613; P248 Q63443408; P282 Q178528
 U+31D6D	𱵭	𮵚	simplified	unihan	merge	𮵚→𱵭 kTraditionalVariant | 𱵭→𮵚 kSimplifiedVariant
@@ -78208,3 +78283,30 @@ U+322FC	𲋼	𩨂	simplified	unihan	writes	𩨂→𲋼 kTraditionalVariant | �
 U+32332	𲌲	𲍋	simplified	unihan	merge	𲌲→𲍋 kSimplifiedVariant | 𲍋→𲌲 kTraditionalVariant
 U+3235B	𲍛	𲍭	simplified	unihan	merge	𲍛→𲍭 kSimplifiedVariant | 𲍭→𲍛 kTraditionalVariant
 U+3235F	𲍟	𲍷	simplified	unihan	merge	𲍟→𲍷 kSimplifiedVariant | 𲍷→𲍟 kTraditionalVariant
+U+32942	𮲚	𲥂	variant	wikidata	merge	Q122604217; P248 Q63443408; P282 Q178528 | Q136571401; P248 Q63443408; P282 Q185614
+U+32942	𲥂	𮲚	simplified	unihan	merge	𮲚→𲥂 kTraditionalVariant | 𲥂→𮲚 kSimplifiedVariant
+U+32ABC	𮳄	𲪼	variant	wikidata	merge	Q122604718; P248 Q63443408; P282 Q178528 | Q136569459; P248 Q63443408; P282 Q185614
+U+32ABC	𲪼	𮳄	simplified	unihan	merge	𮳄→𲪼 kTraditionalVariant | 𲪼→𮳄 kSimplifiedVariant
+U+32C0D	𮴕	𲰍	variant	wikidata	merge	Q122605716; P248 Q63443408; P282 Q178528 | Q136572886; P248 Q63443408; P282 Q185614
+U+32C0D	𲰍	𮴕	simplified	unihan	merge	𮴕→𲰍 kTraditionalVariant | 𲰍→𮴕 kSimplifiedVariant
+U+32DE9	𲷩	𱺒	simplified	unihan	merge	𱺒→𲷩 kTraditionalVariant | 𲷩→𱺒 kSimplifiedVariant
+U+32E01	𲸁	𱺤	simplified	unihan	merge	𱺤→𲸁 kTraditionalVariant | 𲸁→𱺤 kSimplifiedVariant
+U+33093	𳂓	𲂽	simplified	unihan	merge	𲂽→𳂓 kTraditionalVariant | 𳂓→𲂽 kSimplifiedVariant
+U+33170	𮷼	𳅰	variant	wikidata	merge	Q122608622; P248 Q63443408; P282 Q178528 | Q136572990; P248 Q63443408; P282 Q185614
+U+33170	𳅰	𮷼	simplified	unihan	merge	𮷼→𳅰 kTraditionalVariant | 𳅰→𮷼 kSimplifiedVariant
+U+331B1	𳆱	𳇱	simplified	unihan	merge	𳆱→𳇱 kSimplifiedVariant | 𳇱→𳆱 kTraditionalVariant
+U+331B4	𳆴	𲈘	simplified	unihan	merge	𲈘→𳆴 kTraditionalVariant | 𳆴→𲈘 kSimplifiedVariant
+U+331F7	𬮚	𳇷	variant	wikidata	merge	Q109954358; P248 Q63443408; P282 Q178528 | Q136572085; P248 Q63443408; P282 Q185614
+U+331F7	𳇷	𬮚	simplified	unihan	merge	𬮚→𳇷 kTraditionalVariant | 𳇷→𬮚 kSimplifiedVariant
+U+331FA	𳇺	𲈻	simplified	unihan	merge	𲈻→𳇺 kTraditionalVariant | 𳇺→𲈻 kSimplifiedVariant
+U+331FB	𳇻	𲈼	simplified	unihan	merge	𲈼→𳇻 kTraditionalVariant | 𳇻→𲈼 kSimplifiedVariant
+U+33200	𳈀	𲉀	simplified	unihan	merge	𲉀→𳈀 kTraditionalVariant | 𳈀→𲉀 kSimplifiedVariant
+U+33206	𮸧	𳈆	variant	wikidata	merge	Q122608986; P248 Q63443408; P282 Q178528 | Q136571272; P248 Q63443408; P282 Q185614
+U+33206	𳈆	𮸧	simplified	unihan	merge	𮸧→𳈆 kTraditionalVariant | 𳈆→𮸧 kSimplifiedVariant
+U+3320E	𳈎	𨸍	simplified	unihan	merge	𨸍→𳈎 kTraditionalVariant | 𳈎→𨸍 kSimplifiedVariant
+U+332B5	𳊵	𳊿	simplified	unihan	merge	𳊵→𳊿 kSimplifiedVariant | 𳊿→𳊵 kTraditionalVariant
+U+332E3	𳋣	𳋰	simplified	unihan	merge	𳋣→𳋰 kSimplifiedVariant | 𳋰→𳋣 kTraditionalVariant
+U+332E4	𳋤	𲋦	simplified	unihan	merge	𲋦→𳋤 kTraditionalVariant | 𳋤→𲋦 kSimplifiedVariant
+U+33304	𩧧	𳌄	variant	wikidata	merge	Q109878682; P248 Q63443408; P282 Q178528 | Q136572644; P248 Q63443408; P282 Q185614
+U+33304	𳌄	𩧧	simplified	unihan	merge	𩧧→𳌄 kTraditionalVariant | 𳌄→𩧧 kSimplifiedVariant
+U+33446	𳑆	𪎏	simplified	unihan	merge	𪎏→𳑆 kTraditionalVariant | 𳑆→𪎏 kSimplifiedVariant
