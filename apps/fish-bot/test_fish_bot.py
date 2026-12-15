@@ -9533,3 +9533,34 @@ def test_library_write_tools_allowlist_and_direct_call_guard(tmp_path):
     assert "lib_create_record" in spec_names
     ok = lookup.run("lib_create_record", {"title": "test"})
     assert ok["result"]["id"] == "item-123"
+
+
+def test_nlc_read_page_auto_falls_back_to_commons_and_edition_matches_same_nlc_id(tmp_path, monkeypatch):
+    nlc_url = "http://read.nlc.cn/allSearch/searchDetail?searchType=all&showType=1&indexName=data_892&fid=411999010864"
+    commons_url = "https://commons.wikimedia.org/wiki/File:NLC892-411999010864-33654_%E9%87%8B%E5%90%8D.pdf"
+    assert fish_bot._extract_nlc_id(nlc_url) == "411999010864"
+    assert fish_bot._extract_nlc_id(commons_url) == "411999010864"
+    assert fish_bot._extract_nlc_id("https://guji.nlc.cn/resource/resourceDetail?id=1012130&type=ziyuan") == "1012130"
+
+    monkeypatch.setattr(fish_bot, "_fetch_page_text", lambda _u: (_ for _ in ()).throw(fish_bot.ModelError("timed out")))
+    monkeypatch.setattr(fish_bot, "_fetch_rendered_page", lambda _u: (_ for _ in ()).throw(fish_bot.ModelError("timed out")))
+    seen_q = []
+    monkeypatch.setattr(fish_bot, "_free_web_search", lambda q, count=10: (seen_q.append(q), [{"title": "File:NLC892-411999010864-33654 釋名.pdf", "url": commons_url}])[1])
+
+    class BreakerOpenWeb(FakeWeb):
+        def breaker_open(self):
+            return True
+
+    lookup = fish_bot.Lookup(BreakerOpenWeb(), None, fish_bot.Store(tmp_path / "nlc.sqlite3"), owner="mkpoli")
+    res = lookup.run("read_page", {"url": nlc_url})
+    assert res["nlc_id"] == "411999010864"
+    assert res["commons_mirrors"][0]["url"] == commons_url
+    assert seen_q == ["site:commons.wikimedia.org 411999010864"]
+
+    lookup.begin_roadmap_turn(
+        f"鱼，roadmap上的《释名》\n明嘉靖間翻宋臨安府陳道人書籍鋪刻本（善04994）\n链接是这个\n{nlc_url}"
+    )
+    assert lookup._edition_supported(
+        commons_url, [], "明嘉靖間翻宋臨安府陳道人書籍鋪刻本（善04994）",
+        {"title": "釋名", "edition": "刻本 明嘉靖[1522-1566]"},
+    ) is True
