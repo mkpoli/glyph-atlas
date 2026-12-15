@@ -1308,9 +1308,11 @@ describe('roadmap stats', () => {
     // #2056: 六藝之一錄 (子部)
     expect(byStage('miscellanies').find(w => w.title === '六藝之一錄')?.credit).toBe('Syzygy')
 
-    // 龍龕手鏡: NLC 卷二汲古閣鈔補 note + NPM Song copy
+    // 龍龕手鏡: NLC 卷二汲古閣鈔補 note + NPM Song copy + NLK (新修)龍龕手鑑 (#2230 neutral label)
     const longkan = dicts.find(w => w.title === '龍龕手鏡')
-    expect(longkan.editions.some(e => e.source === 'longkan-nlk')).toBe(false)
+    const longkanNlk = longkan.editions.find(e => e.source === 'longkan-nlk')
+    expect(longkanNlk).toMatchObject({ edition: '(新修)龍龕手鑑（三冊，CNTS-00047969657）', holder: '국립중앙도서관', status: 'published' })
+    expect(longkanNlk.edition).not.toContain('朝鮮')
     expect(longkan?.editions.some(e => e.source === 'longkan-song' && e.edition.includes('汲古閣'))).toBe(true)
     expect(longkan?.editions.some(e => e.holder === '國立故宮博物院')).toBe(true)
 
@@ -1871,9 +1873,15 @@ describe('roadmap stats', () => {
     const wamyo = dicts.find(w => w.title === '和名類聚抄')
     expect(wamyo.editions.find(e => e.href === 'https://kokusho.nijl.ac.jp/biblio/100390164/1?ln=ja')).toMatchObject({ holder: '神戸大学附属図書館', pageCount: 451, credit: '玄晖allen', status: 'planned' })
     expect(wamyo.editions.find(e => e.href === 'https://kokusho.nijl.ac.jp/biblio/100302154/1?ln=ja')).toMatchObject({ holder: '広島大学図書館', pageCount: 444, credit: '玄晖allen', status: 'planned' })
-    for (const title of ['抱朴子', '博物志', '夢溪筆談', '農政全書']) {
+    for (const title of ['抱朴子', '博物志', '夢溪筆談', '農政全書', '北夢瑣言', '草木子', '吹劍錄', '管子', '淮南子', '穆天子傳', '禽經', '雲笈七籤', '雲麓漫鈔']) {
       expect(misc.find(w => w.title === title)).toMatchObject({ credit: '千千结', editions: [] })
     }
+    const shanhai = misc.find(w => w.title === '山海經')
+    expect(shanhai.editions[0]).toMatchObject({ edition: '宋淳熙七年（1180）池陽郡齋刻本', holder: '中國國家圖書館', href: 'https://guji.nlc.cn/resource/resourceDetail?id=1&type=ziyuan', credit: '玄晖allen', status: 'planned' })
+    expect(histories.find(w => w.title === '水經注')).toMatchObject({ by: '酈道元', credit: '千千结' })
+    expect(histories.find(w => w.title === '文獻通考')).toMatchObject({ by: '馬端臨', credit: '千千结' })
+    expect(STAGES.find(s => s.key === 'collections').works.find(w => w.title === '觀林詩話')).toMatchObject({ by: '吳聿', credit: '千千结' })
+    expect(STAGES.find(s => s.key === 'collections').works.find(w => w.title === '隨園詩話')).toMatchObject({ by: '袁枚', credit: '千千结' })
     for (const s of STAGES) {
       if (s.key === 'calligraphy' || s.key === 'corpora') continue
       for (const w of s.works) {
