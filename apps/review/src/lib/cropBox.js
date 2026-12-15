@@ -43,6 +43,67 @@ export function currentBox(data, box = null) {
   return b ? { x: Math.round(b.x / sx), y: Math.round(b.y / sy), w: Math.round(b.w / sx), h: Math.round(b.h / sy) } : null
 }
 
+/** The saved box awaiting re-cut, in source pixels, when present on the record. */
+export function pendingSourceBox(data) {
+  if (!data?.box_pending || !data?.box) return null
+  const box = toSource(data, data.box)
+  return box.w > 0 && box.h > 0 ? box : null
+}
+
+/** The crop rectangle currently shown on the page, in source pixels: an edit, a pending redraw, else the cut box. */
+export function displayedBox(data, cropBox = null) {
+  return cropBox || pendingSourceBox(data) || data?.crop_box || null
+}
+
+/** Whether two rectangles name the same position and size. */
+export function sameBox(a, b) {
+  if (a === b) return true
+  if (!a || !b) return false
+  return a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h
+}
+
+/** Whether `inner` fits completely inside `outer`. */
+export function boxInside(inner, outer) {
+  if (!inner || !outer) return false
+  return inner.x >= outer.x && inner.y >= outer.y
+    && inner.x + inner.w <= outer.x + outer.w
+    && inner.y + inner.h <= outer.y + outer.h
+}
+
+/** Whether two rectangles share any positive area. */
+export function boxOverlaps(a, b) {
+  if (!a || !b) return false
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
+}
+
+/**
+ * Target box to frame in the crop viewport: prefer `crop`, except when the viewport has only a
+ * context snippet (full page unavailable or failed) and `crop` does not overlap it, in which case
+ * fall back to `fallback` (the published cut box covered by the cached context).
+ */
+export function frameTargetBox({ crop, fallback = null, contextBox = null, contextual = false, fullPageAvailable = false }) {
+  if (!crop) return fallback
+  if (!contextual || fullPageAvailable || boxOverlaps(crop, contextBox)) return crop
+  return fallback ?? crop
+}
+
+/**
+ * Next framing state for the crop viewport: while editing, keep `pinned` fixed so dragging moves
+ * only the box outline; once editing ends (or when a non-editing box changes), frame on `crop`
+ * and recenter whenever the framed box moved.
+ */
+export function nextFrameState({ editing, crop, pinned, settled }) {
+  if (editing) {
+    return { pinned: pinned ?? crop ?? null, settled, recenter: false }
+  }
+  const previous = pinned ?? settled
+  return {
+    pinned: null,
+    settled: crop ?? null,
+    recenter: Boolean(previous && crop && !sameBox(previous, crop)),
+  }
+}
+
 const validScale = s => !s || (Array.isArray(s) && s[0] > 0 && s[1] > 0)
 
 /** Whether a record's box can be redrawn here. */

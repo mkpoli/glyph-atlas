@@ -106,7 +106,7 @@
   const stands = $derived(Boolean(kept) && JSON.stringify(choicesNow()) === JSON.stringify(kept))
   const settled = $derived(stands && box == null && form == null && style == null)
   let contextSuggestions = $state(null), contextSuggesting = $state(false)
-  let closed = false, generation = 0, submission = null, figure = $state(null), suggestionsElement = $state(null)
+  let closed = false, generation = 0, submission = null, figure = $state(null), contextView = $state(null), suggestionsElement = $state(null)
   // The character and the strokes around it come from one source image at one revision, so the
   // outline is the crop's own rectangle as a fraction of the context rectangle, both reported by
   // the server from the bounds it cut. A client-side adjustment replaces the rectangle.
@@ -499,7 +499,7 @@
       <div class="inspector-page">
         <div class="inspector-figure" bind:this={figure}>
           {#if !unavailable}
-            {#key data.id + ':' + data.revision}<CropContext item={data} detail={data} page={pageLink(data)} run={runBoxes} cropBox={drawn ? toSource(drawn) : null} disabled={busy} editing={editingBox} onedit={edited} onexit={endCrop} describedby="crop-keys"
+            {#key data.id + ':' + data.revision}<CropContext bind:this={contextView} item={data} detail={data} page={pageLink(data)} run={runBoxes} cropBox={drawn ? toSource(drawn) : null} disabled={busy} editing={editingBox} onedit={edited} onexit={endCrop} describedby="crop-keys"
               onload={() => { loaded = true; imageFailed = false }} onerror={() => imageFailed = true} />{/key}
             {#if editingBox}<p class="crop-keys" id="crop-keys">{t('character.crop.keys')}<button type="button" disabled={busy} onclick={endCrop}>{t('character.crop.doneAdjusting')}</button></p>{/if}
           {:else}<div class="figure-note">{t('character.image.unavailable')}</div>{/if}
@@ -519,7 +519,7 @@
         {#snippet formBar()}{#if !needsSplit && (!unassigned || graphemeChar(data) || naming) && (!isGraphemeUnknown(data) || naming)}<CropForm crop={data} {naming} bind:unformed chosen={form ?? naming} onchoose={chooseForm} disabled={busy || !fresh || unavailable} />{/if}<StyleField item={data} chosen={style} onchoose={value => style = value} disabled={busy || !fresh || unavailable} />{/snippet}
         <CropReview forms={formBar} {issues} onissue={chooseIssue} suggested={suggestedIssue} disabled={busy || !fresh} issuesDisabled={unavailable} onskip={skip}
           targetId={data.id} imageUrl={unavailable ? '' : data.image} bind:element={suggestionsElement} {noneSelected} result={suggestions?.candidates?.length || suggestions?.votes?.length ? suggestions : data?.suggestions?.length ? { candidates: data.suggestions } : suggestions} loading={suggesting} contextResult={contextSuggestions} contextLoading={contextSuggesting} label={data.written_character ?? data.label} value={issue === 'character' ? written : correction} onchoose={chooseSuggestion} />
-        {#if badCrop && redrawable(data) && (box || !editingBox)}<div class="crop-change">{#if box}{t('character.crop.adjusted')}<button type="button" disabled={busy} onclick={() => box = null}>{t('common.reset')}</button>{:else}<button type="button" class="quiet-link adjust-crop" disabled={busy || editingBox} onclick={beginCrop}>{t('character.crop.adjust')}</button>{/if}</div>{/if}
+        {#if badCrop && redrawable(data) && (box || !editingBox)}<div class="crop-change">{#if box}{t('character.crop.adjusted')}<button type="button" disabled={busy} onclick={() => { box = null; tick().then(() => contextView?.reset()) }}>{t('common.reset')}</button>{:else}<button type="button" class="quiet-link adjust-crop" disabled={busy || editingBox} onclick={beginCrop}>{t('character.crop.adjust')}</button>{/if}</div>{/if}
         <SimilarCrops id={data.id} label={data.written_character ?? data.label} ready={fresh && (loaded || unavailable)} />
       </div>
       <div class="credit-after"><SourceCredit item={data} /><CropChanges changes={data?.changes} /></div>
