@@ -158,6 +158,31 @@ export function describeCropChange(item, hasIssueTitle, t) {
   return parts.join(' · ') || t('crop.changes.review')
 }
 
+/** Split a manual page-crop row into book title and localized page number without leaking the raw page slug. */
+export function manualPageParts(item, t) {
+  let pageNumber = null
+  const page = typeof item.page === 'string' ? item.page : ''
+  if (page) {
+    let suffix = ''
+    if (item.document_id && (page.startsWith(`${item.document_id}-`) || page.startsWith(`${item.document_id}:`))) {
+      suffix = page.slice(item.document_id.length + 1)
+    } else {
+      const m = page.match(/(?:[:-]p?)(\d+)$/)
+      if (m) suffix = m[1]
+    }
+    const numMatch = suffix.match(/^p?(\d+)$/i)
+    if (numMatch) pageNumber = Number(numMatch[1])
+  }
+  const bookTitle = item.book_title || null
+  const pageText = pageNumber !== null && Number.isFinite(pageNumber) ? t('pages.pageNumber', { number: pageNumber }) : null
+  return { bookTitle, pageText }
+}
+
+export function manualPageLabel(item, t) {
+  const { bookTitle, pageText } = manualPageParts(item, t)
+  return [bookTitle, pageText].filter(Boolean).join(' · ') || null
+}
+
 /** Resolve the readable glyph for the 40px label column of any non-review history item. */
 export function itemGlyph(item) {
   const candidates = [item.character, item.label, item.subject_label, item.object_label, runCharFromValue(item.value)]

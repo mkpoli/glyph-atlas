@@ -9,6 +9,7 @@ import {
   formatClaimValue,
   isGlyphLabel,
   itemGlyph,
+  manualPageLabel,
   predicateLabel,
 } from '../src/lib/historyClaims.js'
 
@@ -102,5 +103,16 @@ describe('historyClaims', () => {
     expect(describeCropChange({ type: 'claim', kind: 'bears_ruby' }, hasIssue, t)).toBe('history.claim.bears_ruby')
     expect(describeCropChange({ type: 'action', kind: 'accept' }, hasIssue, t)).toBe('crop.changes.action.accept')
     expect(describeCropChange({ type: 'undo' }, hasIssue, t)).toBe('crop.changes.undo')
+  })
+
+  it('formats manual page-crop book title and page number without leaking raw slugs', () => {
+    const tf = (key, vars) => (key === 'pages.pageNumber' ? `p. ${vars.number}` : key)
+    expect(manualPageLabel({
+      page: 'dainam-quac-am-tu-vi:1-561',
+      document_id: 'dainam-quac-am-tu-vi:1',
+      book_title: '大南國音字彙卷一',
+    }, tf)).toBe('大南國音字彙卷一 · p. 561')
+    expect(manualPageLabel({ page: 'codh:x:p12', document_id: 'codh:x', book_title: null }, tf)).toBe('p. 12')
+    expect(manualPageLabel({ page: 'unknown-slug', document_id: null, book_title: null }, tf)).toBeNull()
   })
 })
