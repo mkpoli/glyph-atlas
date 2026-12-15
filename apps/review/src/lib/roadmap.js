@@ -315,6 +315,8 @@ export const STAGES = [
     { title: '倉頡篇輯本', by: '孫星衍', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
     { title: '倉頡篇補本', by: '孫星衍', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
     { title: '欽定音韻述微', by: '梁國治等', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
+    { title: '音韻闡微', by: '李光地', volumes: '18卷（附韻譜1卷）', credit: '玄晖allen', sources: ['#2429 (玄晖allen, 2026-12-15)'], editions: [
+      { edition: '清雍正間武英殿刻本', holder: NLC, href: 'https://guji.nlc.cn/resource/resourceDetail?id=1002531&type=ziyuan', volumes: '10冊', credit: '玄晖allen', brief: '十八卷附韻譜一卷，十冊，索書號FGPG 字158。', sources: ['#2429 (玄晖allen, 2026-12-15)'], status: 'planned' }] },
     { title: '韻徵', by: '安吉', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
     { title: '古韻譜', by: '王念孫', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [] },
     { title: '書文音義便考私編', by: '李登', credit: '千千结', sources: ['#2231 (千千结)'], editions: [] },
