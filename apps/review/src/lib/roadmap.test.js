@@ -1268,7 +1268,7 @@ describe('roadmap stats', () => {
     // 龍龕手鏡: NLC 卷二汲古閣鈔補 note + NPM Song copy
     const longkan = dicts.find(w => w.title === '龍龕手鏡')
     expect(longkan.editions.some(e => e.source === 'longkan-nlk')).toBe(false)
-    expect(longkan?.editions.some(e => e.source === 'longkan-song' && e.edition.includes('汲古閣鈔補'))).toBe(true)
+    expect(longkan?.editions.some(e => e.source === 'longkan-song' && e.edition.includes('汲古閣'))).toBe(true)
     expect(longkan?.editions.some(e => e.holder === '國立故宮博物院')).toBe(true)
 
     // #2052: audit bibliography corrections & scholar feedback
@@ -1722,5 +1722,20 @@ describe('roadmap stats', () => {
       expect(w.editions.length, `expected linked edition for ${title}`).toBeGreaterThan(0)
       expect(w.editions[0].href).toContain('commons.wikimedia.org')
     }
+  })
+
+  test('switches 龍龕手鏡, 集韻, 古今韻會舉要 to NLC 古籍平台 (#2271) and updates 韻海全書, 字學集要, 元聲韻學大成 (#2391, #2392)', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    expect(dicts.find(w => w.title === '龍龕手鏡').editions.find(e => e.source === 'longkan-song').href).toBe('https://guji.nlc.cn/resource/resourceDetail?id=1011206&type=ziyuan')
+    expect(dicts.find(w => w.title === '集韻').editions.find(e => e.source === 'jiyun-song').href).toBe('https://guji.nlc.cn/resource/resourceDetail?id=1011216&type=ziyuan')
+    expect(dicts.find(w => w.title === '古今韻會舉要').editions.find(e => e.source === 'yunhui-zhsy').href).toBe('https://guji.nlc.cn/resource/resourceDetail?id=1011219&type=ziyuan')
+    const yunhai = dicts.find(w => w.title === '鐫玉堂釐正竜頭字林備攷韻海全書')
+    expect(yunhai.editions[0].edition).toBe('明刊本')
+    expect(yunhai.editions[0].href).toBe('https://www.digital.archives.go.jp/file/1071465')
+    expect(yunhai.editions[0].brief).toContain('278-0210')
+    const zixue = dicts.find(w => w.title === '字學集要')
+    expect(zixue.editions[0]).toMatchObject({ edition: '明萬曆刊本', href: 'https://www.digital.archives.go.jp/file/1070354', pageCount: 383 })
+    const yuansheng = dicts.find(w => w.title === '元聲韻學大成')
+    expect(yuansheng.editions[0]).toMatchObject({ edition: '明萬曆刊本', href: 'https://www.digital.archives.go.jp/file/1071829', pageCount: 416 })
   })
 })
