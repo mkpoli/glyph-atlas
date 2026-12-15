@@ -1669,10 +1669,18 @@ describe('roadmap stats', () => {
     const dongguk = dicts.find(w => w.title === '東國正韻')
     expect(dongguk.editions[0]).toMatchObject({ holder: '국립중앙도서관', credit: '玄晖allen', status: 'planned' })
     expect(dongguk.editions[0].edition).toContain('國寶第142號')
-    // #2363 書譜 停雲館帖本
+    // #2363 & #2371 書譜 停雲館帖本 (故宮 + 東京大学附属図書館 IIIF)
     const shupu = calligraphy.find(w => w.title === '書譜')
-    const tingyun = shupu.editions.find(e => e.edition.includes('停雲館帖本'))
+    const tingyun = shupu.editions.find(e => e.edition.includes('停雲館帖本') && e.holder === '故宮博物院')
     expect(tingyun).toMatchObject({ holder: '故宮博物院', credit: 'Syzygy', status: 'planned' })
+    const todai = shupu.editions.find(e => e.edition.includes('A006100-03'))
+    expect(todai).toMatchObject({
+      holder: '東京大学附属図書館',
+      href: 'https://da.dl.itc.u-tokyo.ac.jp/portal/assets/0a6affac-a19f-40ed-b0c8-9aa4fb18a800',
+      iiif: 'https://da.dl.itc.u-tokyo.ac.jp/portal/repo/iiif/0a6affac-a19f-40ed-b0c8-9aa4fb18a800/manifest',
+      credit: 'Syzygy',
+      status: 'planned',
+    })
     // #2231 字鏡（世尊寺本） + 23 confirmed works credited to 千千结
     const jikyo = dicts.find(w => w.title === '字鏡（世尊寺本）')
     expect(jikyo.editions[0].href).toBe('https://dl.ndl.go.jp/pid/8799776')
