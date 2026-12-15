@@ -673,7 +673,8 @@ export const STAGES = [
     { title: '書譜', by: '孫過庭', editions: [
       { edition: '唐孫過庭書譜 卷', holder: NPM, href: commons('NPM-故書000058 唐孫過庭書譜 卷.pdf'), status: 'underway' },
       { edition: '宋拓孫過庭書譜（太清樓本，北宋大觀年間內府刻，文物號 新00166130）', holder: '故宮博物院', href: 'https://www.dpm.org.cn/collection/impres/234584.html', credit: 'Syzygy', brief: '上卷殘本，存十四頁，每頁八行、行十至十四字；首行至第二行比墨跡多十七字，有張伯英、羅惇曧、林志均、馬敘倫、齊燕銘等跋。', sources: ['Syzygy (2026-12-15)', 'https://www.dpm.org.cn/collection/impres/234584.html'], status: 'planned' },
-      { edition: '停雲館帖本（明嘉靖三十七年（1558）文徵明刻，卷三，購帖000009・文物號P29264，31開）', holder: PM, credit: 'Syzygy', brief: '卷末題「嘉靖三十七年秋七月長洲文氏停雲館摹勒上石」，可作原刻參照；前半卷同曹、薛本而刪殘字與「卷上」題，後半自「約理瞻」起同墨跡本，「心不厭精」後三十字據曹、薛本補成。', sources: ['#2363 (Syzygy, 玄晖allen, 2026-12-15)'], status: 'planned' }] },
+      { edition: '停雲館帖本（明嘉靖三十七年（1558）文徵明刻，卷三，購帖000009・文物號P29264，31開）', holder: PM, credit: 'Syzygy', brief: '卷末題「嘉靖三十七年秋七月長洲文氏停雲館摹勒上石」，可作原刻參照；前半卷同曹、薛本而刪殘字與「卷上」題，後半自「約理瞻」起同墨跡本，「心不厭精」後三十字據曹、薛本補成。', sources: ['#2363 (Syzygy, 玄晖allen, 2026-12-15)'], status: 'planned' },
+      { edition: '停雲館帖本（停雲館帖十二巻・卷三，請求記号A006100-03）', holder: '東京大学附属図書館', href: 'https://da.dl.itc.u-tokyo.ac.jp/portal/assets/0a6affac-a19f-40ed-b0c8-9aa4fb18a800', iiif: 'https://da.dl.itc.u-tokyo.ac.jp/portal/repo/iiif/0a6affac-a19f-40ed-b0c8-9aa4fb18a800/manifest', pageCount: 28, credit: 'Syzygy', brief: '東京大學附屬圖書館藏《停雲館帖》卷三拓本（28幅），先行作為採圖底本。', sources: ['#2371 (Syzygy, 2026-12-15)', 'https://www.shuge.org/meet/topic/135598/'], status: 'planned' }] },
     { title: '古詩四帖', by: '張旭', editions: [] },
     { title: '三墳記', by: '李陽冰', editions: [
       { edition: '三墳記拓本', holder: TNM, href: colbase('tnm/TB-113'), status: 'planned' }] },
