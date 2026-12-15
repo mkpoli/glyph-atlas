@@ -151,7 +151,7 @@ describe('roadmap stats', () => {
       const matches = STAGES.flatMap(s => s.works).filter(w => w.title === title)
       expect(matches).toHaveLength(1)
       expect(dicts).toContain(matches[0])
-      expect(matches[0]).toEqual({
+      expect(matches[0]).toMatchObject({
         title,
         sources: ['#2201 (千千结, 2026-12-11)'],
         credit: '千千结',
@@ -1828,5 +1828,14 @@ describe('roadmap stats', () => {
     const yinyunchanwei = dicts.find(w => w.title === '音韻闡微')
     expect(yinyunchanwei).toMatchObject({ by: '李光地', credit: '玄晖allen' })
     expect(yinyunchanwei.editions[0]).toMatchObject({ edition: '清雍正間武英殿刻本', holder: '中國國家圖書館', href: 'https://guji.nlc.cn/resource/resourceDetail?id=1002531&type=ziyuan', volumes: '10冊', status: 'planned' })
+    const ucla = handwritten.editions.find(e => e.edition === '清順治六年蕭世蕡殿試卷')
+    expect(ucla).toMatchObject({ holder: 'UCLA Library', iiif: 'https://iiif.library.ucla.edu/ark%3A%2F21198%2Fzz0019p79f/manifest', pageCount: 4, credit: '小隹', status: 'planned' })
+    for (const s of STAGES) {
+      if (s.key === 'calligraphy' || s.key === 'corpora') continue
+      for (const w of s.works) {
+        if (w.title === '全補切義玉篇廣韻') continue
+        expect(w.desc, `missing desc for ${w.title}`).toBeTruthy()
+      }
+    }
   })
 })
