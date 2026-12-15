@@ -62,6 +62,7 @@ CROPS_DIR = "crops"
 USER_AGENT = "glyph-atlas-importer/1.0 (+https://glyphatlas.org)"
 WEBP_QUALITY = 92
 PDF_DPI = 200
+MAX_DETECT_PIXELS = 16_000_000
 
 DATA_EVIDENCE_RE = re.compile(r'data-evidence="([^"]+)"')
 UCS_RE = re.compile(r"^U\+([0-9A-Fa-f]{4,6})$")
@@ -217,21 +218,44 @@ def detect_red_boxes(image: Image.Image) -> list[tuple[int, int, int, int]]:
     """
     import numpy as np
 
-    rgb = np.asarray(image.convert("RGB"), dtype=np.int16)
-    height, width = rgb.shape[:2]
-    if width < 16 or height < 16:
+    orig_w, orig_h = image.size
+    if orig_w < 16 or orig_h < 16:
         return []
 
+    work_img = image.convert("RGB")
+    if orig_w * orig_h > MAX_DETECT_PIXELS:
+        scale = (MAX_DETECT_PIXELS / float(orig_w * orig_h)) ** 0.5
+        work_img = work_img.resize(
+            (max(16, round(orig_w * scale)), max(16, round(orig_h * scale))),
+            Image.Resampling.BILINEAR,
+        )
+
+    rgb = np.asarray(work_img, dtype=np.int16)
+    height, width = rgb.shape[:2]
+
     r, g, b = rgb[:, :, 0], rgb[:, :, 1], rgb[:, :, 2]
-    # Strict + softer red masks combined so mixed-intensity annotations on one page are all kept.
-    strict = (r >= 150) & ((r - g) >= 60) & ((r - b) >= 60)
-    relaxed = (r >= 130) & ((r - g) >= 40) & ((r - b) >= 40)
+    # Hue-purity gate: require (R - G) >= 0.7 * (R - B) so warm sepia/ochre paper (where G >> B)
+    # never triggers false red-box detections while pure red, crimson, and soft pink-red pass.
+    pure_red = 10 * (r - g) >= 7 * (r - b)
+    strict = (r >= 150) & ((r - g) >= 60) & ((r - b) >= 60) & pure_red
+    relaxed = (r >= 130) & ((r - g) >= 40) & ((r - b) >= 40) & pure_red
     boxes = _extract_boxes_from_mask(strict, width, height)
     extra = _extract_boxes_from_mask(relaxed, width, height)
     merged = list(boxes)
     for cand in extra:
         if not any(_boxes_overlap(cand, existing) for existing in merged):
             merged.append(cand)
+    if width != orig_w or height != orig_h:
+        inv_x = orig_w / float(width)
+        inv_y = orig_h / float(height)
+        rescaled: list[tuple[int, int, int, int]] = []
+        for x, y, w, h in merged:
+            x0 = max(0, min(orig_w - 1, round(x * inv_x)))
+            y0 = max(0, min(orig_h - 1, round(y * inv_y)))
+            x1 = max(x0 + 1, min(orig_w, round((x + w) * inv_x)))
+            y1 = max(y0 + 1, min(orig_h, round((y + h) * inv_y)))
+            rescaled.append((x0, y0, x1 - x0, y1 - y0))
+        merged = rescaled
     merged.sort(key=lambda b: (b[1], b[0]))
     return merged
 

@@ -221,3 +221,26 @@ def test_detect_red_boxes_keeps_all_mixed_boxes_and_rejects_diagonal_stroke() ->
     slash = Image.new("RGB", (300, 300), (250, 248, 240))
     ImageDraw.Draw(slash).line([40, 40, 160, 160], fill=(220, 20, 20), width=4)
     assert irg_ws2024.detect_red_boxes(slash) == []
+
+
+def test_detect_red_boxes_ignores_warm_sepia_parchment_patches() -> None:
+    # Warm sepia paper patches (R=210, G=165, B=110) must not trigger false boxes, while a real
+    # red box on the same sepia page is still detected cleanly.
+    img = Image.new("RGB", (500, 400), (225, 195, 145))
+    draw = ImageDraw.Draw(img)
+    draw.rectangle([40, 40, 120, 120], outline=(210, 165, 110), width=5)
+    draw.rectangle([260, 140, 350, 230], outline=(215, 30, 30), width=4)
+    boxes = irg_ws2024.detect_red_boxes(img)
+    assert len(boxes) == 1
+    x, y, w, h = boxes[0]
+    assert 255 <= x <= 275 and 135 <= y <= 155 and 70 <= w <= 95 and 70 <= h <= 95
+
+
+def test_detect_red_boxes_downscales_by_pixel_budget_with_per_axis_rescaling(monkeypatch) -> None:
+    monkeypatch.setattr(irg_ws2024, "MAX_DETECT_PIXELS", 20_000)
+    img = Image.new("RGB", (800, 100), (250, 248, 240))
+    ImageDraw.Draw(img).rectangle([400, 10, 480, 90], outline=(220, 20, 20), width=6)
+    boxes = irg_ws2024.detect_red_boxes(img)
+    assert len(boxes) == 1
+    x, y, w, h = boxes[0]
+    assert 395 <= x <= 420 and 5 <= y <= 25 and 55 <= w <= 85 and 55 <= h <= 85
