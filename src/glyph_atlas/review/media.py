@@ -58,6 +58,7 @@ class MediaCache:
         self.roots["hilab"] = (images.cache_root() / "hilab").resolve()
         self.roots["hng"] = (images.cache_root() / "hng-basic-data").resolve()
         self.roots["daijiten"] = (images.cache_root() / "daijiten-data").resolve()
+        self.roots["rare-compendium"] = (images.cache_root() / "rare-compendium").resolve()
         if corpus_root is not None:
             self.roots["corpus"] = Path(corpus_root).resolve()
         self.path = self.directory / STORE

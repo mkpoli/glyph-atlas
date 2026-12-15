@@ -245,7 +245,7 @@ describe('queryChangelog', () => {
     const misura = byAlias.top_credits.find((c) => c.name === 'Misura');
     expect(misura?.count).toBe(2);
     expect(misura?.image).toBeNull();
-    const gengo = byAlias.top_credits.find((c) => c.name === '@GengoJiro');
+    const gengo = byAlias.top_credits.find((c) => c.name === 'GengoJiro');
     expect(gengo?.image).toBe('https://avatars.githubusercontent.com/GengoJiro?s=64');
 
     // Filter by month preserves full months list while slicing entries to that month
@@ -264,6 +264,11 @@ describe('canonicalizeCredit and normalizeEntryCredits', () => {
   test('merges aliases and drops maintainer & prose noise', () => {
     expect(canonicalizeCredit({ name: 'まくぽり', kind: 'community' })).toBeNull();
     expect(canonicalizeCredit({ name: 'holding institutions', kind: 'community' })).toBeNull();
+    expect(canonicalizeCredit({ name: 'unpublished', kind: 'community' })).toBeNull();
+    expect(canonicalizeCredit({ name: '2026-11-15', kind: 'community' })).toBeNull();
+    expect(canonicalizeCredit({ name: 'another source', kind: 'community' })).toBeNull();
+    expect(canonicalizeCredit({ name: '@KanazawaKureha', kind: 'github' })?.name).toBe('金沢呉羽');
+    expect(canonicalizeCredit({ name: '@GengoJiro', kind: 'github' })?.user).toBe('73e1f823-cc51-449c-a196-dd28186a9fee');
     expect(canonicalizeCredit({ name: '千千結', kind: 'community' })?.name).toBe('千千结');
     const normalized = normalizeEntryCredits([{
       ...sampleEntries[0],

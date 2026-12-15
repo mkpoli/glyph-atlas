@@ -1206,15 +1206,41 @@ def import_hng_kiridashi(
 @import_app.command("daijiten")
 def import_daijiten(
     clone: Annotated[Path | None, typer.Option(help="a clone of HNG daijiten-data")] = None,
+    manifest: Annotated[Path | None, typer.Option(help="cached NDL 950498 IIIF manifest JSON")] = None,
+    fetch_manifest: Annotated[bool, typer.Option(help="fetch NDL 950498 IIIF manifest when uncached")] = True,
     limit: Annotated[int | None, typer.Option(help="stop after this many crops")] = None,
     out: Annotated[Path, typer.Option(help="directory for the tables")] = Path("work/daijiten"),
 ) -> None:
     """Import the Daijiten (上田万年等編『大字典』, 1917) headword dataset from HNG daijiten-data."""
     from .importers import daijiten
 
-    counts = daijiten.import_all(out, clone=clone, limit=limit)
+    counts = daijiten.import_all(out, clone=clone, manifest=manifest, fetch_manifest=fetch_manifest, limit=limit)
     for name, rows in counts.items():
         typer.echo(f"{name:<12} {rows:>10}")
+
+
+@import_app.command("rare-compendium")
+def import_rare_compendium(
+    cache: Annotated[Path | None, typer.Option(help="cache directory for export.json, media/, and crops/")] = None,
+    export: Annotated[Path | None, typer.Option(help="path to a local RCC JSON export")] = None,
+    refresh: Annotated[bool, typer.Option(help="re-download export.json from rare.glyphatlas.org")] = False,
+    offline: Annotated[bool, typer.Option(help="use only already-cached media files without downloading")] = False,
+    limit: Annotated[int | None, typer.Option(help="stop after this many crops")] = None,
+    out: Annotated[Path, typer.Option(help="directory for the tables")] = Path("work/rare-compendium"),
+) -> None:
+    """Import sighting glyph crops from the Rare Character Compendium (珍字集覽, rare.glyphatlas.org)."""
+    from .importers import rare_compendium
+
+    counts = rare_compendium.import_all(
+        out,
+        cache=cache,
+        export_path=export,
+        refresh=refresh,
+        offline=offline,
+        limit=limit,
+    )
+    for name, rows in counts.items():
+        typer.echo(f"{name:<18} {rows:>10}")
 
 
 @import_app.command("nijl-kokusho")

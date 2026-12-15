@@ -20,6 +20,7 @@ import {
   listUserRoadmapSubmissions,
   previewRoadmapSubmission,
   RoadmapSubmissionError,
+  updateRoadmapSubmission,
 } from './roadmapSubmissions';
 
 function migrated(dir: string) {
@@ -470,5 +471,38 @@ describe('roadmap IIIF submissions API', () => {
     const listed = await listRoadmapSubmissions(env, 200);
     expect(listed.some(item => item.id === '04c67341-ada7-4b9b-9a33-da51c9333ae3')).toBe(false);
     expect(listed.some(item => item.id === primary.id)).toBe(true);
+  });
+
+  it('updates edition, holder, note, and stage on an existing roadmap submission', async () => {
+    const { env } = setup();
+    const fakeFetch = (async () => new Response(JSON.stringify({
+      '@context': 'http://iiif.io/api/presentation/2/context.json',
+      '@type': 'sc:Manifest',
+      label: '鐫玉堂釐正竜頭字林備攷韻海全書',
+      attribution: '国立公文書館（内閣文庫）',
+      sequences: [{ canvases: [{ '@id': 'c1' }] }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } })) as typeof fetch;
+
+    const created = await createRoadmapSubmission(env, null, {
+      url: 'https://kokusho.nijl.ac.jp/biblio/900001/manifest',
+      title: '鐫玉堂釐正竜頭字林備攷韻海全書',
+      edition: '明刊本',
+      holder: '国立公文書館（内閣文庫）',
+      credit_name: '千千结',
+    }, fakeFetch);
+
+    const updated = await updateRoadmapSubmission(env, created.id, {
+      edition: '明刊本（8冊16卷首1卷，請求番号 278-0210，昌平坂学問所旧蔵）',
+      holder: '国立公文書館（内閣文庫）',
+      note: '李廷機撰',
+    });
+    expect(updated.id).toBe(created.id);
+    expect(updated.edition).toBe('明刊本（8冊16卷首1卷，請求番号 278-0210，昌平坂学問所旧蔵）');
+    expect(updated.note).toBe('李廷機撰');
+    expect(updated.title).toBe('鐫玉堂釐正竜頭字林備攷韻海全書');
+
+    await expect(updateRoadmapSubmission(env, created.id, {})).rejects.toMatchObject({ status: 400 });
+    await expect(updateRoadmapSubmission(env, created.id, { holder: 'https://example.org' })).rejects.toMatchObject({ status: 400 });
+    await expect(updateRoadmapSubmission(env, 'missing-id', { edition: '明刊本' })).rejects.toMatchObject({ status: 404 });
   });
 });

@@ -9,9 +9,11 @@ describe('IRG Working Set 2024 labels', () => {
     expect(candidateLabel({ planned: null, status: 'withdrawn' }, t)).toBe('Withdrawn')
   })
 
-  it('tags a search candidate with its record code and its first candidate', () => {
+  it('tags a search candidate with its record code(s) and its first candidate', () => {
     expect(searchTags({ rare: { code: 'R+1929' }, irg: [{ code: 'WS2024-00004', planned: 'ext_k' }, { code: 'WS2024-00009', planned: 'ext_k' }] }, t))
       .toEqual(['R+1929', 'Ext. K (planned) WS2024-00004'])
+    expect(searchTags({ rare: { code: 'R+1929', codes: ['R+1929', 'R+2329'] } }, t))
+      .toEqual(['R+1929', 'R+2329'])
     expect(searchTags({ char: '時' }, t)).toEqual([])
   })
 })

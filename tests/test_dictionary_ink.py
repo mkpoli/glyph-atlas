@@ -1,0 +1,207 @@
+"""Ink refinement works on original scan pixels and preserves every input candidate."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+from PIL import Image, ImageDraw
+
+pytest.importorskip("cv2")
+
+from glyph_atlas.dictionary_ink import propose
+from glyph_atlas.dictionary_leaf import Candidate
+from glyph_atlas.schema import Box
+
+
+def candidate(x=24, y=24, w=56, h=56, kind="gloss"):
+    return Candidate(Box(x=x, y=y, w=w, h=h), 0.54, (10, 20), kind)
+
+
+def sheet():
+    page = Image.new("RGB", (100, 100), "wheat")
+    return page, ImageDraw.Draw(page)
+
+
+def test_recover_stroke_without_reaching_adjacent_column_or_rule():
+    page, draw = sheet()
+    draw.line((54, 34, 54, 69), fill="black", width=4)
+    draw.line((31, 50, 85, 50), fill="black", width=3)
+    draw.rectangle((88, 22, 96, 78), fill="black")
+    draw.line((20, 0, 20, 99), fill="black", width=2)
+    original = candidate()
+    (result,) = propose(page, [original])
+    assert result.original is original
+    assert original.box.w == 56
+    assert 86 <= result.box.x + result.box.w <= 88
+    assert result.box.x > 20
+
+
+@pytest.mark.parametrize("kind", ["weak", "seam", "nested", "overlap"])
+def test_unresolved_candidates_stay_intact(kind):
+    page, draw = sheet()
+    draw.rectangle((30, 30, 78, 81), fill="black")
+    pending = candidate(kind=kind)
+    result = propose(page, [candidate(), pending])
+    assert [r.original for r in result] == [candidate(), pending]
+    assert result[1].box == pending.box
+    assert propose(page, [pending])[0].box == pending.box
+    assert propose(page, []) == []
+
+
+def test_keep_blank_and_narrow_candidates_for_review():
+    page, _ = sheet()
+    source = [candidate(), candidate(w=1)]
+    result = propose(page, source)
+    assert [p.box for p in result] == [item.box for item in source]
+    assert all("unclear" in p.flags for p in result)
+
+
+def test_touching_stroke_is_flagged_without_expanding_into_neighbor():
+    page, draw = sheet()
+    draw.line((55, 40, 55, 94), fill="black", width=4)
+    item = candidate()
+    (result,) = propose(page, [item])
+    assert "touching" in result.flags
+    assert result.box == item.box
+
+
+def test_separated_circle_preserves_the_original_for_review():
+    page, draw = sheet()
+    draw.ellipse((45, 16, 59, 30), outline="black", width=2)
+    draw.line((34, 40, 70, 40), fill="black", width=4)
+    draw.line((52, 40, 52, 70), fill="black", width=4)
+    head, body = propose(page, [candidate(kind="headword"), candidate()])
+    assert "circle" in head.flags
+    assert 30 < head.box.y < 39
+    assert head.original.box.y == 24
+    assert body.box.y <= 24
+
+
+def test_never_trim_a_circle_across_other_ink():
+    page, draw = sheet()
+    draw.ellipse((45, 16, 59, 30), outline="black", width=2)
+    draw.line((36, 25, 36, 70), fill="black", width=4)
+    (head,) = propose(page, [candidate(kind="headword")])
+    assert "touching" in head.flags
+    assert head.box.y <= 24
+
+
+def test_original_scan_edges():
+    page, draw = sheet()
+    draw.line((12, 12, 12, 0), fill="black", width=3)
+    (result,) = propose(page, [candidate(x=0, y=0)])
+    assert result.box.x == result.box.y == 0
+    assert "touching" in result.flags
+    with pytest.raises(ValueError, match="outside"):
+        propose(page, [candidate(x=-1)])
+
+
+def test_prediction_round_trip_preserves_ids_marks_and_empty_scans(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[1] / "models/benchmark"))
+    from refine_dictionary import run
+
+    def make_scan(name, color, cuts):
+        path = tmp_path / f"{name}.png"
+        Image.new("RGB", (100, 100), color).save(path)
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        folder = tmp_path / digest[:2]
+        folder.mkdir(exist_ok=True)
+        path.rename(folder / f"{digest}.png")
+        return {"page": name, "edition": "book", "sha256": digest, "width": 100, "height": 100, "cuts": cuts}
+
+    cuts = [
+        {"id": role, "role": role, "box": [10, 10, 30, 30]}
+        for role in ["headword", "mark", "heading", "unknown"]
+    ]
+    scans = [make_scan("blank", "white", cuts), make_scan("empty", "gray", [])]
+    source = tmp_path / "input.jsonl"
+    source.write_text("".join(json.dumps(s) + "\n" for s in scans))
+    output = tmp_path / "result"
+    run(source, tmp_path, output)
+    assert list(map(json.loads, (output / "predictions.jsonl").read_text().splitlines())) == scans
+    record = json.loads((output / "review.jsonl").read_text())
+    assert record["id"] == "headword" and record["flags"] == ["unclear"]
+    with pytest.raises(FileExistsError):
+        run(source, tmp_path, output)
+    digest = scans[0]["sha256"]
+    (tmp_path / digest[:2] / f"{digest}.png").write_bytes(b"changed")
+    with pytest.raises(ValueError, match="digest"):
+        run(source, tmp_path, tmp_path / "mismatch")
+    assert not (tmp_path / "mismatch").exists()
+
+
+def test_enclosed_ring_and_square_component():
+    for square in (False, True):
+        page, draw = sheet()
+        draw.line((34, 40, 70, 40), fill="black", width=4)
+        draw.line((52, 40, 52, 70), fill="black", width=4)
+        mark = draw.rectangle if square else draw.ellipse
+        mark((45, 16, 59, 30), outline="black", width=2)
+        (head,) = propose(page, [candidate(y=14, h=62, kind="headword")])
+        assert ("circle" in head.flags) is not square
+        assert head.box.y <= 14 if square else 30 < head.box.y < 40
+
+
+def test_top_dot_is_a_stroke():
+    page, draw = sheet()
+    draw.line((36, 42, 70, 42), fill="black", width=4)
+    draw.line((49, 22, 54, 32), fill="black", width=4)
+    (head,) = propose(page, [candidate(kind="headword")])
+    assert head.box.y <= 22
+    assert "circle" not in head.flags
+
+
+@pytest.mark.parametrize("height", [7, 52])
+def test_long_stroke_above_dense_small_text(height):
+    page, draw = sheet()
+    draw.rectangle((28, 26, 83, 28), fill="black")
+    items = [candidate(h=height, kind="headword")]
+    items.extend(candidate(x=i, y=80, w=14, h=14) for i in (12, 30, 48, 66))
+    head = propose(page, items)[0]
+    assert head.box.x + head.box.w >= 84
+
+
+def test_do_not_claim_neighbor_ink():
+    page, draw = sheet()
+    draw.rectangle((35, 35, 85, 37), fill="black")
+    items = [candidate(), candidate(x=79, y=26, w=18, h=20)]
+    first = propose(page, items)[0]
+    assert first.box.x + first.box.w <= 80
+    assert "neighbor" in first.flags
+
+
+def test_flagged_trim_requires_review_and_heading_stays_protected(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[1] / "models/benchmark"))
+    from refine_dictionary import run
+
+    page, draw = sheet()
+    draw.ellipse((45, 16, 59, 30), outline="black", width=2)
+    draw.line((34, 40, 70, 40), fill="black", width=4)
+    draw.rectangle((35, 83, 85, 85), fill="black")
+    path = tmp_path / "test.png"
+    page.save(path)
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    folder = tmp_path / digest[:2]
+    folder.mkdir()
+    path.rename(folder / f"{digest}.png")
+    cuts = [
+        {"id": "a", "role": "headword", "box": [24, 14, 80, 72]},
+        {"id": "b", "role": "gloss", "box": [24, 76, 80, 99]},
+        {"id": "c", "role": "heading", "box": [79, 76, 97, 99]},
+    ]
+    scan = {"page": "one", "edition": "book", "sha256": digest, "width": 100, "height": 100, "cuts": cuts}
+    source = tmp_path / "input.jsonl"
+    source.write_text(json.dumps(scan))
+    out = tmp_path / "out"
+    run(source, tmp_path, out)
+    assert json.loads((out / "unflagged.jsonl").read_text()) == scan
+    changed = json.loads((out / "predictions.jsonl").read_text())["cuts"]
+    assert changed[0]["box"][1] > 30
+    assert changed[1:] == cuts[1:]
+    assert [json.loads(row)["flags"] for row in (out / "review.jsonl").read_text().splitlines()] == [
+        ["circle"],
+        ["neighbor"],
+    ]

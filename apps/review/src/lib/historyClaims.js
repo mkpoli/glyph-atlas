@@ -37,6 +37,19 @@ const STATE_KEYS = {
   unreadable: 'history.claim.state.unreadable',
 }
 
+const CROP_STATE_KEYS = {
+  checked: 'state.checked',
+  flagged: 'state.flagged',
+  hard: 'state.hard',
+  pending: 'state.unchecked',
+  unchecked: 'state.unchecked',
+  seen: 'history.decision.match',
+}
+
+const STYLE_KINDS = new Set([
+  'clerical', 'cursive', 'gothic', 'ming', 'mixed', 'regular', 'running', 'seal', 'unassessed',
+])
+
 /** Decode a Unicode key (`U+753A`) into its character (`町`); leave other strings unchanged. */
 export function decodeGraphemeKey(text) {
   if (typeof text !== 'string' || !GRAPHEME_KEY.test(text)) return text
@@ -123,6 +136,26 @@ export function formIssueLabel(issue, hasIssueTitle, t) {
   if (issue === 'mixed') return t('forms.mixed')
   if (hasIssueTitle(issue)) return t(`issue.${issue}.title`)
   return null
+}
+
+/** Localize a single row in `CropChanges` (undo, action, claim, or review event). */
+export function describeCropChange(item, hasIssueTitle, t) {
+  if (item.type === 'undo') return t('crop.changes.undo')
+  if (item.type === 'action') return actionLabel(item.kind, t) ?? item.kind
+  if (item.type === 'claim') return predicateLabel(item.kind, t) ?? item.kind
+  const parts = []
+  if (item.state) parts.push(CROP_STATE_KEYS[item.state] ? t(CROP_STATE_KEYS[item.state]) : item.state)
+  if (item.label) parts.push(decodeGraphemeKey(item.label))
+  if (item.style) parts.push(STYLE_KINDS.has(item.style) ? t(`style.kind.${item.style}`) : item.style)
+  if (item.issue) {
+    const issueId = item.issue === 'reading' ? 'character' : item.issue
+    const issueText = hasIssueTitle(issueId) ? t(`issue.${issueId}.title`)
+      : issueId === 'unclear' ? t('history.claim.state.unreadable')
+      : issueId === 'other' ? t('issue.selected')
+      : formIssueLabel(issueId, hasIssueTitle, t)
+    if (issueText) parts.push(issueText)
+  }
+  return parts.join(' · ') || t('crop.changes.review')
 }
 
 /** Resolve the readable glyph for the 40px label column of any non-review history item. */

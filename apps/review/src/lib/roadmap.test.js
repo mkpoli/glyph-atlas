@@ -1268,7 +1268,7 @@ describe('roadmap stats', () => {
     // 龍龕手鏡: NLC 卷二汲古閣鈔補 note + NPM Song copy
     const longkan = dicts.find(w => w.title === '龍龕手鏡')
     expect(longkan.editions.some(e => e.source === 'longkan-nlk')).toBe(false)
-    expect(longkan?.editions.some(e => e.source === 'longkan-song' && e.edition.includes('汲古閣鈔補'))).toBe(true)
+    expect(longkan?.editions.some(e => e.source === 'longkan-song' && e.edition.includes('汲古閣'))).toBe(true)
     expect(longkan?.editions.some(e => e.holder === '國立故宮博物院')).toBe(true)
 
     // #2052: audit bibliography corrections & scholar feedback
@@ -1705,5 +1705,61 @@ describe('roadmap stats', () => {
     expect(xiaojing.editions[0].href).toContain('tou1549a.html')
     expect(dicts.find(w => w.title === '五經文字').editions.some(e => e.href?.includes('tou1544a.html'))).toBe(true)
     expect(dicts.find(w => w.title === '九經字樣').editions.some(e => e.href?.includes('tou1544a.html'))).toBe(true)
+  })
+
+  test('covers #2316 原本玉篇續四庫本, #2315 handwritten documents, #2288 Yuansha ref, and 6 verified Commons scans', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    const misc = STAGES.find(s => s.key === 'miscellanies').works
+    const yuanben = dicts.find(w => w.title === '原本玉篇殘卷')
+    expect(yuanben.editions.some(e => e.edition.includes('續修四庫全書本') && e.sources?.some(s => s.includes('c5d7ab32-7fd8-441f-b1b8-03c88acf92b6')))).toBe(true)
+    const yupian = dicts.find(w => w.title === '大廣益會玉篇')
+    expect(yupian.editions.find(e => e.source === 'yupian-yuan').sources?.some(s => s.includes('e25fb6c1-60d8-4999-be5d-a472c7489994'))).toBe(true)
+    const handwritten = misc.find(w => w.title === '清代試帖・奏疏・檔案（手寫文獻）')
+    expect(handwritten).toBeTruthy()
+    expect(handwritten.credit).toBe('Syzygy')
+    for (const title of ['古今韻會舉要小補', '爾雅義疏', '廣雅疏證', '說文通訓定聲', '說文解字義證', '班馬字類']) {
+      const w = dicts.find(x => x.title === title)
+      expect(w.editions.length, `expected linked edition for ${title}`).toBeGreaterThan(0)
+      expect(w.editions[0].href).toContain('commons.wikimedia.org')
+    }
+  })
+
+  test('switches 龍龕手鏡, 集韻, 古今韻會舉要 to NLC 古籍平台 (#2271) and updates 韻海全書, 字學集要, 元聲韻學大成 (#2391, #2392)', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    expect(dicts.find(w => w.title === '龍龕手鏡').editions.find(e => e.source === 'longkan-song').href).toBe('https://guji.nlc.cn/resource/resourceDetail?id=1011206&type=ziyuan')
+    expect(dicts.find(w => w.title === '集韻').editions.find(e => e.source === 'jiyun-song').href).toBe('https://guji.nlc.cn/resource/resourceDetail?id=1011216&type=ziyuan')
+    expect(dicts.find(w => w.title === '古今韻會舉要').editions.find(e => e.source === 'yunhui-zhsy').href).toBe('https://guji.nlc.cn/resource/resourceDetail?id=1011219&type=ziyuan')
+    const yunhai = dicts.find(w => w.title === '鐫玉堂釐正竜頭字林備攷韻海全書')
+    expect(yunhai.editions[0].edition).toBe('明刊本')
+    expect(yunhai.editions[0].href).toBe('https://www.digital.archives.go.jp/file/1071465')
+    expect(yunhai.editions[0].brief).toContain('278-0210')
+    const zixue = dicts.find(w => w.title === '字學集要')
+    expect(zixue.editions[0]).toMatchObject({ edition: '明萬曆刊本', href: 'https://www.digital.archives.go.jp/file/1070354', pageCount: 383 })
+    const yuansheng = dicts.find(w => w.title === '元聲韻學大成')
+    expect(yuansheng.editions[0]).toMatchObject({ edition: '明萬曆刊本', href: 'https://www.digital.archives.go.jp/file/1071829', pageCount: 416 })
+    const histories = STAGES.find(s => s.key === 'histories').works
+    const zizhi = histories.find(w => w.title === '資治通鑑殘稿')
+    expect(zizhi).toBeTruthy()
+    expect(zizhi.editions[0]).toMatchObject({ edition: '北宋司馬光手稿本', holder: '中國國家圖書館', credit: 'Syzygy', status: 'planned' })
+    const zhengming = dicts.find(w => w.title === '正名要錄')
+    expect(zhengming.editions[0]).toMatchObject({ holder: 'British Library', iiif: 'https://data.idp.bl.uk/iiif/3/manifest/835AF4522AE74C76B4D302750FB55298', pageCount: 72 })
+    const misc = STAGES.find(s => s.key === 'miscellanies').works
+    const neigedaku = misc.find(w => w.title === '內閣大庫奏檔')
+    expect(neigedaku.editions[0]).toMatchObject({ edition: '清寫本（第1冊）', holder: '中國國家圖書館', pageCount: 4 })
+    const liuyi = misc.find(w => w.title === '六藝之一錄')
+    expect(liuyi.editions[0].href).toContain('SSID-12326985')
+    expect(STAGES.find(s => s.key === 'classics').works.some(w => w.title === '春秋地名考略')).toBe(true)
+    expect(STAGES.find(s => s.key === 'histories').works.some(w => w.title === '古史')).toBe(true)
+    expect(misc.some(w => w.title === '揚子法言')).toBe(true)
+    expect(STAGES.find(s => s.key === 'collections').works.some(w => w.title === '漢魏六朝一百三家集')).toBe(true)
+    const calligraphy = STAGES.find(s => s.key === 'calligraphy').works
+    for (const title of ['本願寺本三十六人家集', '西狹頌', '喪亂帖', '龍門二十品', '古詩四帖', '顏勤禮碑', '神策軍碑', '韭花帖', '洛神賦卷']) {
+      const w = calligraphy.find(x => x.title === title)
+      expect(w.editions.length, `expected linked edition for ${title}`).toBeGreaterThan(0)
+      expect(w.editions[0].href).toBeTruthy()
+    }
+    const zhenggu = dicts.find(w => w.title === '新鍥玉堂補訂海篇正鵠')
+    expect(zhenggu).toBeTruthy()
+    expect(zhenggu.editions[0]).toMatchObject({ edition: '明萬曆元年濬發堂余祥我刊本', holder: '国立国会図書館', href: 'https://dl.ndl.go.jp/pid/14902584', credit: '玄晖allen', status: 'planned' })
   })
 })

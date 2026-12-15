@@ -17,22 +17,26 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import json
 import re
 from collections import Counter, defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 from urllib.parse import quote
 
+import httpx
 import yaml
 
-from .. import rights, tables
+from .. import net, rights, tables
 from ..registry import SOURCES
 from ..schema import (
     Classification,
     Dating,
     Document,
     Licence,
+    Page,
     Register,
     ReviewState,
     Rights,
@@ -85,6 +89,61 @@ def source_file() -> dict:
 def default_clone() -> Path:
     """`cache/daijiten-data`, the clone `atlas import daijiten` reads without `--clone`."""
     return cache_root() / "daijiten-data"
+
+
+def default_manifest() -> Path:
+    """`cache/daijiten-950498-manifest.json`, cached NDL IIIF manifest for *Daijiten*."""
+    return cache_root() / "daijiten-950498-manifest.json"
+
+
+def pages_of(manifest_data: dict[str, Any]) -> list[Page]:
+    """Build `Page` records from NDL `info:ndljp/pid/950498` IIIF manifest canvases."""
+    sequences = manifest_data.get("sequences") or []
+    canvases = sequences[0].get("canvases") if sequences and isinstance(sequences[0], dict) else []
+    pages: list[Page] = []
+    for seq, canvas in enumerate(canvases or []):
+        images_list = canvas.get("images") or []
+        resource = images_list[0].get("resource") if images_list and isinstance(images_list[0], dict) else {}
+        image_url = str(resource.get("@id") or "").strip()
+        if not image_url:
+            continue
+        width = int(canvas.get("width") or 0)
+        height = int(canvas.get("height") or 0)
+        service = resource.get("service") if isinstance(resource, dict) else None
+        service_id = str(service.get("@id") or "").strip() if isinstance(service, dict) else ""
+        meta: dict[str, Any] = {"ndl_frame": seq + 1}
+        if service_id:
+            meta["iiif_service"] = service_id
+        pages.append(
+            Page(
+                id=f"{DOCUMENT_ID}:{seq + 1:04d}",
+                document_id=DOCUMENT_ID,
+                seq=seq,
+                image=image_url,
+                width=width if width > 0 else 1,
+                height=height if height > 0 else 1,
+                meta=meta,
+            )
+        )
+    return pages
+
+
+def _load_manifest(manifest: Path | None, raw: dict[str, Any], *, fetch_manifest: bool) -> dict[str, Any] | None:
+    path = Path(manifest) if manifest is not None else default_manifest()
+    if path.is_file():
+        return json.loads(path.read_text(encoding="utf-8"))
+    if not fetch_manifest:
+        return None
+    url = str((raw.get("access") or {}).get("manifest") or "").strip()
+    if not url:
+        return None
+    try:
+        data = json.loads(net.fetch(url).decode("utf-8"))
+    except (OSError, ValueError, httpx.HTTPError):
+        return None
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    return data
 
 
 def rights_of(raw: dict) -> Rights:
@@ -302,12 +361,15 @@ def import_all(
     out: Path,
     *,
     clone: Path | None = None,
+    manifest: Path | None = None,
+    fetch_manifest: bool = False,
     limit: int | None = None,
 ) -> dict[str, int]:
     """Import the `daijiten-data` clone into `out` and return row counts.
 
-    Writes `documents.parquet` and `units.parquet`. Raises `RevisionError` when the clone is a
-    git checkout at another commit than `data/sources/daijiten.yaml` pins.
+    Writes `documents.parquet`, `units.parquet`, and (when the NDL IIIF manifest is cached or
+    `fetch_manifest` is true) `pages.parquet`. Raises `RevisionError` when the clone is a git
+    checkout at another commit than `data/sources/daijiten.yaml` pins.
     """
     out, clone = Path(out), Path(clone) if clone is not None else default_clone()
     raw = source_file()
@@ -322,7 +384,11 @@ def import_all(
             break
         units.append(unit_of(crop, raw, revision, _sha256(clone / crop.path)))
     documents = [document_of(raw)]
+    manifest_data = _load_manifest(manifest, raw, fetch_manifest=fetch_manifest)
+    pages = pages_of(manifest_data) if manifest_data else []
     tables.write(out / "documents.parquet", documents, Document)
+    if pages:
+        tables.write(out / "pages.parquet", pages, Page)
     tables.write(out / "units.parquet", units, Unit)
     counts.update(tables.Dataset(out).merge([], out, command=_command(limit)))
     counts["code_points"] = len({unit.unicode for unit in units if unit.unicode})

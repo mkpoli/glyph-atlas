@@ -20,7 +20,7 @@ import { RankingError, parseRankingKind, purgeRankingCache, ranking, rankingMe }
 import { connections } from './connections';
 import { userAwards } from './awards';
 import { FreezeError, freezeToday, userDailyTasks } from './dailyTasks';
-import { createRoadmapSubmission, isRoadmapBot, linkRoadmapCredit, listRoadmapCreditAccounts, listRoadmapSubmissions, listUserRoadmapSubmissions, previewRoadmapSubmission, RoadmapSubmissionError } from './roadmapSubmissions';
+import { createRoadmapSubmission, isRoadmapBot, linkRoadmapCredit, listRoadmapCreditAccounts, listRoadmapSubmissions, listUserRoadmapSubmissions, previewRoadmapSubmission, RoadmapSubmissionError, updateRoadmapSubmission } from './roadmapSubmissions';
 import { listRoadmapVotes, RoadmapVoteError, toggleRoadmapVote } from './roadmapVotes';
 import { userNotifications } from './notifications';
 import { timelineRoute } from './timeline';
@@ -139,6 +139,23 @@ const routes = {
             return json(await previewRoadmapSubmission(env,input.url),200,{'cache-control':'private, no-store'});
           }
           return json({item:await createRoadmapSubmission(env,submitter,input)},201,{'cache-control':'private, no-store'});
+        }
+        catch(error){if(error instanceof RoadmapSubmissionError)throw new Problem(error.status,error.message,error.extra);throw error}
+      }
+      const roadmapPatchMatch=request.method==='PATCH'?path.match(/^\/api\/roadmap\/submissions\/([^/]+)$/):null;
+      if(roadmapPatchMatch){
+        const bot=isRoadmapBot(request,env as Env&{ROADMAP_BOT_TOKEN?:string});
+        if(!bot){
+          const origin=request.headers.get('origin');
+          if(origin&&origin!==url.origin)throw new Problem(403,'Use the roadmap page on this site.');
+          const me=await viewer(env,request,true);
+          if(!me?.admin)throw new Problem(403,'Only an admin or the roadmap bot can edit roadmap submissions.');
+        }
+        const {success}=await env.CLAIMS.limit({key:`iiif:${addressKey(request.headers.get('cf-connecting-ip'))}`});
+        if(!success)throw new Problem(429,'Too many IIIF requests at once. Wait a minute and try again.');
+        try{
+          const input=await body(request);
+          return json({item:await updateRoadmapSubmission(env,decodeURIComponent(roadmapPatchMatch[1]),input)},200,{'cache-control':'private, no-store'});
         }
         catch(error){if(error instanceof RoadmapSubmissionError)throw new Problem(error.status,error.message,error.extra);throw error}
       }
