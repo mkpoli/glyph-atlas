@@ -21,6 +21,12 @@
   const breakdownOf = row => BREAKDOWN_KINDS
     .map(key => ({ key, count: Number(row?.[key] ?? 0) }))
     .filter(part => part.count > 0)
+  const formatPlace = (row, prefixed = false) => {
+    const n = number(row.place)
+    if (row.tied) return prefixed ? `=#${n}` : `=${n}`
+    return prefixed ? `#${n}` : n
+  }
+  const tiedLabel = row => row?.tied ? t('ranking.place.tied', { place: number(row.place) }) : undefined
 
   function readKind() {
     const raw = page.url.searchParams.get('kind')
@@ -78,7 +84,7 @@
   {#if mine && (mine.place || mine.all_total > 0)}
     {@const myParts = kind === 'all' ? breakdownOf(mine) : []}
     <div class="ranking-me">
-      <span class="ranking-me-place">{mine.place ? `#${number(mine.place)}` : '—'}</span>
+      <span class="ranking-me-place" title={tiedLabel(mine)} aria-label={tiedLabel(mine)}>{mine.place ? formatPlace(mine, true) : '—'}</span>
       <span class="ranking-me-who">
         {#if session.state.user?.id}<a class="ranking-name-link" href={historyHref(session.state.user.id)}><strong>{t('ranking.me.label')}</strong></a>{:else}<strong>{t('ranking.me.label')}</strong>{/if}
         {#if mine.hidden}
@@ -102,10 +108,10 @@
   {:else if !items.length}<div class="empty"><span class="empty-mark">∅</span><h2>{t('ranking.empty')}</h2></div>
   {:else}
     <ol class="ranking-list">
-      {#each items as row (row.user ?? row.place)}
+      {#each items as row, i (row.user ?? `${row.place}-${i}`)}
         {@const rowParts = kind === 'all' ? breakdownOf(row) : []}
         <li class:mine={row.user && row.user === session.state.user?.id} class:podium={row.place <= 3} data-place={row.place <= 3 ? row.place : undefined}>
-          <span class="ranking-place">{number(row.place)}</span>
+          <span class="ranking-place" class:tied={row.tied} title={tiedLabel(row)} aria-label={tiedLabel(row)}>{formatPlace(row)}</span>
           <span class="avatar ranking-avatar" class:unnamed={row.anonymous} aria-hidden="true">{#if row.image}<img src={row.image} alt="" loading="lazy" referrerpolicy="no-referrer" />{:else}{row.anonymous ? '?' : initial(row.name)}{/if}</span>
           <span class="ranking-who">
             {#if row.anonymous}
@@ -124,8 +130,10 @@
               </span>
             {/if}
           </span>
-          {#if row.user}<a class="quiet-link ranking-history" href={historyHref(row.user)}>{t('nav.history')} ↗</a>{/if}
-          <span class="ranking-total" class:streak-total={kind === 'streak'}>{#if kind === 'streak'}<span aria-hidden="true">🔥</span> {/if}{formatTotal(row.total, kind)}</span>
+          <span class="ranking-end">
+            {#if row.user}<a class="quiet-link ranking-history" href={historyHref(row.user)}>{t('nav.history')} ↗</a>{/if}
+            <span class="ranking-total" class:streak-total={kind === 'streak'}>{#if kind === 'streak'}<span aria-hidden="true">🔥</span> {/if}{formatTotal(row.total, kind)}</span>
+          </span>
         </li>
       {/each}
     </ol>
@@ -140,14 +148,15 @@
   .ranking-tabs button { font-size: 12px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; }
   .ranking-tabs button.active { border-color: var(--accent); background: var(--accent-light); color: var(--accent); font-weight: 500; }
   .ranking-me { display: flex; align-items: center; gap: 14px; padding: 12px 14px; margin-bottom: 14px; border: 1px solid var(--accent-light); border-radius: 10px; background: var(--accent-hover); font-size: 13px; }
-  .ranking-me-place { flex: 0 0 38px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--accent); font-size: 15px; }
+  .ranking-me-place { flex: 0 0 auto; min-width: 38px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--accent); font-size: 15px; }
   .ranking-me-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .ranking-me-who small { font-size: 11px; color: var(--muted); }
   .ranking-me-who small a { color: var(--accent); text-decoration: none; }
-  .ranking-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
-  .ranking-list li { display: flex; align-items: center; gap: 14px; padding: 12px 8px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .ranking-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: minmax(34px, auto) auto minmax(0, 1fr) auto; }
+  .ranking-list li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; column-gap: 14px; padding: 12px 8px; border-bottom: 1px solid var(--line); font-size: 13px; }
   .ranking-list li.mine { background: var(--accent-hover); }
-  .ranking-place { flex: 0 0 34px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; }
+  .ranking-place { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; }
+  .ranking-end { display: inline-flex; align-items: center; justify-content: flex-end; gap: 14px; }
   .podium[data-place='1'] { --medal: light-dark(#b07d12, #f2c94c); }
   .podium[data-place='2'] { --medal: light-dark(#64748b, #cbd5e1); }
   .podium[data-place='3'] { --medal: light-dark(#a45a2a, #e09662); }
@@ -169,5 +178,5 @@
   .ranking-history { font-size: 11px; white-space: nowrap; }
   .ranking-total { flex: 0 0 auto; font-variant-numeric: tabular-nums; font-weight: 500; }
   .ranking-total.streak-total { color: light-dark(#c45100, #f5a25d); }
-  @media (max-width: 700px) { .ranking-history { display: none; } .ranking-list li { gap: 10px; } }
+  @media (max-width: 700px) { .ranking-history { display: none; } .ranking-list li { column-gap: 10px; } }
 </style>

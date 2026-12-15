@@ -479,6 +479,50 @@ describe('the ranking', () => {
     expect(await rankingMe(env, 'u1', 'streak')).toMatchObject({ kind: 'streak', place: 1, total: 3, streak: 3 });
     expect(await rankingMe(env, 'u2', 'streak')).toMatchObject({ kind: 'streak', place: 2, total: 2, streak: 2 });
   });
+  it('assigns standard competition places and tied flag when contributors share a score', async () => {
+    const { atlas, accounts, env } = setup();
+    // u1 (Ada) has 4 reviews; unlinked actor has 1 review.
+    // Give u2 (anon-00aa11) and u3 (Bea) 2 reviews each (tied 2nd), and add u4 (Linus) with 1 review (tied 4th with unlinked).
+    accounts.exec(`
+      INSERT INTO "user"(id,name,email,emailVerified,image,createdAt,updatedAt,isAnonymous,role)
+      VALUES ('u4','Linus','linus@example.com',1,NULL,'2026-01-01','2026-01-01',0,'user');
+    `);
+    atlas.exec(`
+      INSERT INTO actors(id,key,user) VALUES (5,'u3:r','u3'), (6,'u4:r','u4');
+      INSERT INTO actor_stats(actor,reviews) VALUES (3,2), (5,2), (6,1)
+        ON CONFLICT(actor) DO UPDATE SET reviews=excluded.reviews;
+    `);
+
+    // Live (pre-refresh) path: 1st (4), tied 2nd (2, 2), tied 4th (1, 1).
+    const liveBoard = await rankingRows(env, 'all');
+    expect(liveBoard.map(r => [r.place, Boolean(r.tied), r.name, r.total])).toEqual([
+      [1, false, 'Ada', 4],
+      [2, true, 'anon-00aa11', 2],
+      [2, true, 'Bea', 2],
+      [4, true, null, 1],
+      [4, true, 'Linus', 1],
+    ]);
+    expect(await rankingMe(env, 'u1', 'all')).toMatchObject({ place: 1, total: 4 });
+    expect((await rankingMe(env, 'u1', 'all')).tied).toBeUndefined();
+    expect(await rankingMe(env, 'u2', 'all')).toMatchObject({ place: 2, tied: true, total: 2 });
+    expect(await rankingMe(env, 'u3', 'all')).toMatchObject({ place: 2, tied: true, total: 2 });
+    expect(await rankingMe(env, 'u4', 'all')).toMatchObject({ place: 4, tied: true, total: 1 });
+
+    // Materialized standings path should match identically.
+    await refreshStandings(env, '2026-12-09T12:00:00.000Z');
+    const matBoard = await rankingRows(env, 'all');
+    expect(matBoard.map(r => [r.place, Boolean(r.tied), r.name, r.total])).toEqual([
+      [1, false, 'Ada', 4],
+      [2, true, 'anon-00aa11', 2],
+      [2, true, 'Bea', 2],
+      [4, true, null, 1],
+      [4, true, 'Linus', 1],
+    ]);
+    expect((await rankingMe(env, 'u1', 'all')).tied).toBeUndefined();
+    expect(await rankingMe(env, 'u2', 'all')).toMatchObject({ place: 2, tied: true, total: 2 });
+    expect(await rankingMe(env, 'u3', 'all')).toMatchObject({ place: 2, tied: true, total: 2 });
+    expect(await rankingMe(env, 'u4', 'all')).toMatchObject({ place: 4, tied: true, total: 1 });
+  });
 });
 
 describe('favourites', () => {
@@ -814,5 +858,14 @@ describe('contribution history kinds', () => {
     const selfView = await history(env, new URLSearchParams({ kind: 'claims', user: 'u1', summary: '1' }), 'u1', tools);
     expect(selfView.contributor.place).toBe(1);
     expect(selfView.contributor.mine).toBe(true);
+
+    // Tied contributors share the same place and carry `tied: true` in their summary.
+    atlas.exec(`
+      INSERT INTO actors(id,key,user) VALUES (5,'u3:r','u3');
+      INSERT INTO actor_stats(actor,reviews) VALUES (5,4);
+    `);
+    await refreshStandings(env, minute(41));
+    const tiedView = await history(env, new URLSearchParams({ user: 'u3', summary: '1' }), 'u3', tools);
+    expect(tiedView.contributor).toMatchObject({ user: 'u3', place: 1, tied: true });
   });
 });

@@ -1505,6 +1505,8 @@
   "quiz.view.label": "制度䀡",
   "ranking.anonymous": "隱名",
   "ranking.chip.aria": "次項𧵑伴：#{place}",
+  "ranking.chip.ariaTied": "次項𧵑伴：同項#{place}",
+  "ranking.place.tied": "同項#{place}",
   "ranking.empty": "𣗓埃迻𠚢決定𱜢。",
   "ranking.hint": "每決定羣效力特併𠬠吝：曾塳割㐌特打價𥪝釯閱，吝整𢯢或吝閱，曾樣𡨸㐌𥱬吧曾決定𡗅字樣。",
   "ranking.kind.all": "悉哿",

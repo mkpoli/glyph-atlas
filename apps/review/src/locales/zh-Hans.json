@@ -1521,6 +1521,8 @@
   "quiz.view.label": "视图模式",
   "ranking.anonymous": "匿名",
   "ranking.chip.aria": "你的排名：第{place}名",
+  "ranking.chip.ariaTied": "你的排名：并列第{place}名",
+  "ranking.place.tied": "并列第{place}",
   "ranking.empty": "还没有人作出判断。",
   "ranking.hint": "每项仍有效的判断计一次：每轮审阅、校正或单次审阅中判断过的每张裁切、记录的每个字形，以及每次字样判定。",
   "ranking.kind.all": "全部",
