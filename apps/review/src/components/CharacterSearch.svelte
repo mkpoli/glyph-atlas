@@ -85,7 +85,13 @@
   const cards = $derived.by(() => {
     if (!groupOf) return []
     const seen = new Map()
-    for (const item of items) { const group = groupOf(item); if (group && !seen.has(group.key)) seen.set(group.key, withMore(group, item.grapheme)) }
+    for (const item of items) {
+      const group = groupOf(item)
+      if (!group) continue
+      if (!seen.has(group.key)) seen.set(group.key, { ...withMore(group, item.grapheme), tags: [] })
+      const tags = seen.get(group.key).tags
+      if (item.rare?.code && !tags.includes(item.rare.code)) tags.push(item.rare.code)
+    }
     return [...seen.values()]
   })
   const shown = $derived(new Set(cards.flatMap(card => card.of ? [card.of] : [])))
@@ -96,9 +102,10 @@
     const found = new Map()
     for (const item of others) {
       const { code_point: key, char } = item.grapheme ?? item
-      const card = found.get(key) ?? { key, char: char ?? item.char, alone: false, count: null, members: [], grapheme: item.grapheme }
+      const card = found.get(key) ?? { key, char: char ?? item.char, alone: false, count: null, members: [], grapheme: item.grapheme, tags: [] }
       found.set(key, card)
       card.members.push({ label: item.char, count: countOf(item.char) ?? null })
+      if (item.rare?.code && !card.tags.includes(item.rare.code)) card.tags.push(item.rare.code)
     }
     return [...found.values()].map(({ grapheme, ...card }) => withMore(card, grapheme))
   })
@@ -372,6 +379,7 @@
         <b class="candidate-char"><ReferenceGlyph char={item.char} code_point={item.code_point} script={item.script} size="sm" /></b>
         <span class="candidate-reading">{#if item.reading && !codePoints}<ScriptText text={item.reading} />{:else}{item.code_point}{/if}</span>
         {#if item.kind === 'ligature'}<span class="tag">{t('search.ligature')}</span>{/if}
+        {#if item.rare?.code}<span class="tag code">{item.rare.code}</span>{/if}
         {#if item.variant_of}<span class="tag">{t('chips.relation.variant')}</span>{/if}
       </span>
       <span class="candidate-counts">{rowCount(item)}{#if !grouped && item.grapheme?.character_count > 1}<span> · <ScriptText {...labelParts(item.grapheme.char)} /></span>{/if}</span>
@@ -393,6 +401,7 @@
       <span class="candidate-line">
         <b class="candidate-char"><ScriptText {...labelParts(head)} titled={false} /></b>
         <span class="candidate-reading">{#if item.reading && !codePoints}<ScriptText text={item.reading} />{:else}{headCode}{/if}</span>
+        {#if item.rare?.code}<span class="tag code">{item.rare.code}</span>{/if}
       </span>
       <span class="candidate-counts">{#if item.grapheme?.character_count > 1}{t('explore.grapheme.forms', { count: item.grapheme.character_count })}{:else}{rowCount(item)}{/if}</span>
     </span>
@@ -477,6 +486,7 @@
 </div>
 
 <style>
+  .tag.code{text-transform:none;letter-spacing:0}
   .find-image{flex-shrink:0;display:grid;place-items:center;width:30px;height:30px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--muted)}
   .find-image:hover{color:var(--accent);background:var(--accent-light)}
   .find-image svg{width:19px;height:19px}

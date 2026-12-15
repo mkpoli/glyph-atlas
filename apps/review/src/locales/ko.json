@@ -1496,6 +1496,8 @@
   "ranking.total.one": "판단{count}건",
   "ranking.total.other": "판단{count}건",
   "rareLink.aria": "{char}을(를) 진자집람에 등록",
+  "rareLink.record": "진자집람{code} ↗",
+  "rareLink.recordAria": "진자집람{code}: {char}의 기록",
   "rareLink.text": "진자집람에 등록 ↗",
   "reading.add": "읽기 달기",
   "reading.clear": "해제",

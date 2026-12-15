@@ -1496,6 +1496,8 @@
   "ranking.total.one": "判定{count}件",
   "ranking.total.other": "判定{count}件",
   "rareLink.aria": "{char}ヲ珍字集覽ニ登錄ス",
+  "rareLink.record": "珍字集覽{code} ↗",
+  "rareLink.recordAria": "珍字集覽{code}：{char}ノ項目",
   "rareLink.text": "珍字集覽ニ登錄 ↗",
   "reading.add": "讀ミヲ附ク",
   "reading.clear": "解除",

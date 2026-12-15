@@ -1536,6 +1536,8 @@
   "ranking.total.one": "{count} decision",
   "ranking.total.other": "{count} decisions",
   "rareLink.aria": "Add {char} to the Rare Character Compendium",
+  "rareLink.record": "Rare Compendium {code} ↗",
+  "rareLink.recordAria": "Rare Compendium {code} record for {char}",
   "rareLink.text": "Add to Rare Compendium ↗",
   "reading.add": "Add reading",
   "reading.clear": "Clear",

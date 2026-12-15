@@ -335,6 +335,27 @@ describe('a character search', () => {
     const outside = await suggest(newEnv, ask('\u{33480}', 8), ctx);
     expect(outside.items).toEqual([]);
   });
+
+  it('finds the character a Rare Character Compendium code names by its record description', async () => {
+    const real = globalThis.fetch, asked: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input); asked.push(url);
+      const body = url.endsWith('R%2B1929') ? [{ id: 6441, ids: '⿰石解', layout: null, cover_key: null }] : [];
+      return Response.json(body);
+    }) as typeof fetch;
+    try {
+      for (const query of ['R+1929', 'r+1929', 'R 1929']) {
+        const found = await suggest(newEnv, ask(query, 8), ctx);
+        expect(found.items).toHaveLength(1);
+        expect(found.items[0]).toMatchObject({ char: '⿰石解', script: 'han', kind: 'han', name: null, rare: { code: 'R+1929' }, rank: 0 });
+      }
+      expect(asked.every(url => url === 'https://rare.glyphatlas.org/api/records?q=R%2B1929')).toBe(true);
+      // A code no record has leaves the search to its other answers.
+      expect((await suggest(newEnv, ask('R+0FFF', 8), ctx)).items.some((item: { rare?: unknown }) => item.rare)).toBe(false);
+    } finally {
+      globalThis.fetch = real;
+    }
+  });
 });
 
 describe('a component search', () => {
