@@ -12,21 +12,26 @@
   import {
     BOOK_PRODUCTIONS,
     BOOK_STYLES,
+    KNOWN_BOOK_TAGS,
     bookCentury,
     bookHasPages,
     bookProduction,
     bookStyles,
+    bookTags,
     countBookFacets,
     filterBookItems,
     parsePeriodParam,
     parseProductionParam,
     parseStyleParam,
+    parseTagParam,
     serializeBookParams,
+    sortBookTags,
     sortPeriodKeys,
   } from '../lib/bookFilters.js'
   import { groupGenreHierarchy, roadmapWorkAnchor } from '../lib/bookHierarchy.js'
   import { t, locale, localize } from '../lib/i18n.svelte.js'
   const genreLabel = key => key === 'other' ? t('books.genre.other') : t(`roadmap.stage.${key}`)
+  const tagLabel = id => KNOWN_BOOK_TAGS.has(id) ? t(`books.tag.${id}`) : id
   const itemHref = item => item.has_pages === false
     ? localize('/') + '?' + new URLSearchParams({ work: item.id })
     : localize('/books/' + encodeURIComponent(item.id))
@@ -42,7 +47,7 @@
   const first = untrack(() => initial)
   let find = $state(untrack(() => initialQuery)), books = $state(first?.books ?? []), total = $state(first?.total ?? 0), loading = $state(!first), error = $state('')
   let activeGenre = $state(''), order = $state('count'), reversed = $state(false)
-  let activeStyles = $state([]), activeProductions = $state([]), activePeriods = $state([]), pagesOnly = $state(false)
+  let activeStyles = $state([]), activeProductions = $state([]), activePeriods = $state([]), activeTags = $state([]), pagesOnly = $state(false)
   let collapsedGenres = $state(new Set()), openBooks = $state(new Set()), toggledCorpora = $state(new Map()), corpusLimits = $state({})
   const toggleBook = (key, isOpen) => {
     if (query || openBooks.has(key) === isOpen) return
@@ -104,13 +109,14 @@
 
   const titles = $derived(new Intl.Collator(locale(), { numeric: true }))
   const query = $derived(find.trim())
-  const hasAdvancedFilter = $derived(activeStyles.length > 0 || activeProductions.length > 0 || activePeriods.length > 0 || pagesOnly)
+  const hasAdvancedFilter = $derived(activeStyles.length > 0 || activeProductions.length > 0 || activePeriods.length > 0 || activeTags.length > 0 || pagesOnly)
   const hasAnyFilter = $derived(Boolean(query) || hasAdvancedFilter)
   const filteredBooks = $derived(filterBookItems(books, {
     query,
     styles: activeStyles,
     productions: activeProductions,
     periods: activePeriods,
+    tags: activeTags,
     pagesOnly,
   }))
   const sortBooks = $derived((a, b) => (reversed ? -1 : 1) * (order === 'title' ? titles.compare(a.title, b.title) : b.boxCount - a.boxCount)
@@ -129,6 +135,7 @@
     const styles = new Set()
     const productions = new Set()
     const periods = new Set()
+    const tags = new Set()
     let withPages = false, withoutPages = false
     for (const item of books) {
       const own = bookStyles(item)
@@ -136,10 +143,11 @@
       else styles.add('unassessed')
       productions.add(bookProduction(item))
       periods.add(bookCentury(item))
+      for (const tag of bookTags(item)) tags.add(tag)
       if (bookHasPages(item)) withPages = true
       else withoutPages = true
     }
-    return { styles, productions, periods, hasPageToggle: withPages && withoutPages }
+    return { styles, productions, periods, tags, hasPageToggle: withPages && withoutPages }
   })
   const availableStyles = $derived.by(() => {
     const list = BOOK_STYLES.filter(s => catalogueMeta.styles.has(s) || activeStyles.includes(s))
@@ -147,14 +155,26 @@
   })
   const availableProductions = $derived(BOOK_PRODUCTIONS.filter(p => catalogueMeta.productions.has(p) || activeProductions.includes(p)))
   const availablePeriods = $derived(sortPeriodKeys(new Set([...catalogueMeta.periods, ...activePeriods])))
+  const availableTags = $derived(sortBookTags(new Set([...catalogueMeta.tags, ...activeTags])))
   const facets = $derived(countBookFacets(books, {
     query,
     genre: effectiveGenre,
     styles: activeStyles,
     productions: activeProductions,
     periods: activePeriods,
+    tags: activeTags,
     pagesOnly,
   }))
+
+  const groupTags = group => {
+    const tags = new Set()
+    for (const ver of group.versions) {
+      for (const vol of ver.volumes) {
+        for (const tag of bookTags(vol.item)) tags.add(tag)
+      }
+    }
+    return sortBookTags(tags)
+  }
 
   function toggleGenre(key, isOpen) {
     if (query) return
@@ -188,8 +208,9 @@
   const askedStyle = $derived(page.url.searchParams.get('style') ?? '')
   const askedProduction = $derived(page.url.searchParams.get('production') ?? '')
   const askedPeriod = $derived(page.url.searchParams.get('period') ?? '')
+  const askedTag = $derived(page.url.searchParams.get('tag') ?? '')
   const askedPages = $derived(page.url.searchParams.get('pages') === '1')
-  let seen = null, seenGenre = null, seenStyle = null, seenProduction = null, seenPeriod = null, seenPages = null
+  let seen = null, seenGenre = null, seenStyle = null, seenProduction = null, seenPeriod = null, seenTag = null, seenPages = null
   $effect(() => {
     const wanted = asked
     if (seen !== null && wanted !== seen && wanted !== find.trim()) find = wanted
@@ -213,6 +234,10 @@
     seenPeriod = askedPeriod
   })
   $effect(() => {
+    if (askedTag !== seenTag) activeTags = parseTagParam(askedTag)
+    seenTag = askedTag
+  })
+  $effect(() => {
     if (askedPages !== seenPages) pagesOnly = askedPages
     seenPages = askedPages
   })
@@ -224,6 +249,7 @@
       styles: overrides.styles !== undefined ? overrides.styles : activeStyles,
       productions: overrides.productions !== undefined ? overrides.productions : activeProductions,
       periods: overrides.periods !== undefined ? overrides.periods : activePeriods,
+      tags: overrides.tags !== undefined ? overrides.tags : activeTags,
       pagesOnly: overrides.pagesOnly !== undefined ? overrides.pagesOnly : pagesOnly,
     })
     const qs = params.toString()
@@ -246,6 +272,16 @@
     activePeriods = next
     syncAddress({ periods: next })
   }
+  function setTags(next) {
+    activeTags = sortBookTags(next)
+    syncAddress({ tags: activeTags })
+  }
+  function toggleTag(tag, event) {
+    event?.preventDefault?.()
+    event?.stopPropagation?.()
+    const next = activeTags.includes(tag) ? activeTags.filter(v => v !== tag) : [...activeTags, tag]
+    setTags(next)
+  }
   function setPagesOnly(next) {
     pagesOnly = next
     syncAddress({ pagesOnly: next })
@@ -254,8 +290,9 @@
     activeStyles = []
     activeProductions = []
     activePeriods = []
+    activeTags = []
     pagesOnly = false
-    syncAddress({ styles: [], productions: [], periods: [], pagesOnly: false })
+    syncAddress({ styles: [], productions: [], periods: [], tags: [], pagesOnly: false })
   }
 
   async function load({ append = false } = {}) {
@@ -345,18 +382,22 @@
         {availableStyles}
         {availableProductions}
         {availablePeriods}
+        {availableTags}
         hasPageToggle={catalogueMeta.hasPageToggle}
         styleCounts={facets.styleCounts}
         productionCounts={facets.productionCounts}
         periodCounts={facets.periodCounts}
+        tagCounts={facets.tagCounts}
         styles={activeStyles}
         productions={activeProductions}
         periods={activePeriods}
+        tags={activeTags}
         {pagesOnly}
         hasActive={hasAdvancedFilter}
         onstyles={setStyles}
         onproductions={setProductions}
         onperiods={setPeriods}
+        ontags={setTags}
         onpages={setPagesOnly}
         onreset={resetFilters}
       />
@@ -392,6 +433,7 @@
       {#if group.standalone}
         {@const book = group.versions[0].volumes[0].item}
         {@const itemStyles = bookStyles(book)}
+        {@const itemTags = bookTags(book)}
         <li class="book-card" class:no-cover={!book.cover_url}>
           <!-- The cover is hidden from a screen reader and out of the tab order: the title below opens
                the same book, and the photo says nothing it does not. A book without one takes the row. -->
@@ -402,12 +444,20 @@
             <a class="book-title" href={itemHref(book)} lang="ja">{book.title || book.id}</a>
             <span class="book-meta">{#if book.shelfmark}<span class="book-shelfmark">{book.shelfmark}</span>{/if}{#if itemStyles.length}<span class="style-badge">{itemStyles.map(s => t(`style.kind.${s}`)).join(' · ')}</span>{/if}{#if book.production}<ProductionBadge item={book} />{/if}{#if Object.keys(book.dating ?? {}).length}<DateMark item={book} />{/if}
               <span class="book-counts">{#if book.page_count > 0}{t('books.pages', { count: book.page_count })}{' · '}{/if}{t('pages.boxes.count', { count: book.box_count })}</span>{#if bookExportable(book)}<span class="book-export"><a class="export-pill" href={bookExportUrl(book.id, 'tsv')} download rel="nofollow" title={t('books.export.tsv')} aria-label={t('books.export.tsv')}>TSV</a><a class="export-pill" href={bookExportUrl(book.id, 'json')} download rel="nofollow" title={t('books.export.json')} aria-label={t('books.export.json')}>JSON</a><button type="button" class="export-pill" class:busy={activeZip?.id === book.id && !activeZip.error} onclick={() => toggleZip(book.id)} title={activeZip?.id === book.id && !activeZip.error ? t('books.export.cancel') : t('books.export.zip')} aria-label={activeZip?.id === book.id && !activeZip.error ? t('books.export.cancel') : t('books.export.zip')}>{activeZip?.id === book.id && !activeZip.error ? (activeZip.total ? `${number(activeZip.done)}/${number(activeZip.total)} ×` : '… ×') : 'ZIP'}</button>{#if activeZip?.id === book.id && activeZip.error}<span class="export-error" role="alert">{activeZip.error}</span>{/if}</span>{/if}{#if group.roadmapTitle && !inCorpus}<a class="roadmap-jump" href={roadmapWorkHref(group.roadmapTitle)}>{t('roadmap.title')} ↗</a>{/if}</span>
+            {#if itemTags.length}
+              <span class="book-tags" role="group" aria-label={t('books.tags.label')}>
+                {#each itemTags as tag (tag)}
+                  <button type="button" class="tag-chip" aria-pressed={activeTags.includes(tag)} onclick={e => toggleTag(tag, e)}>{tagLabel(tag)}</button>
+                {/each}
+              </span>
+            {/if}
             {#if book.holder || book.licence}<SourceCredit item={book} />{/if}
           </div>
         </li>
       {:else}
         {@const cover = firstCover(group)}
         {@const bookIsOpen = Boolean(query) || openBooks.has(group.key)}
+        {@const gTags = groupTags(group)}
         <li class="book-group-item">
           <details class="book-group" open={bookIsOpen} ontoggle={e => toggleBook(group.key, e.currentTarget.open)}>
             <summary class="book-group-summary">
@@ -416,6 +466,13 @@
                 <span class="book-counts">
                   {#if group.versions.length > 1}{t('books.editions', { count: group.versions.length })}{' · '}{/if}{t('books.volumes', { count: group.volumeCount })}{#if group.pageCount > 0}{' · '}{t('books.pages', { count: group.pageCount })}{/if}{' · '}{t('pages.boxes.count', { count: group.boxCount })}
                 </span>
+                {#if gTags.length}
+                  <span class="book-tags" role="group" aria-label={t('books.tags.label')}>
+                    {#each gTags as tag (tag)}
+                      <button type="button" class="tag-chip" aria-pressed={activeTags.includes(tag)} onclick={e => toggleTag(tag, e)}>{tagLabel(tag)}</button>
+                    {/each}
+                  </span>
+                {/if}
               </span>
               <span class="genre-summary-end">
                 {#if group.filterKey}
@@ -586,6 +643,11 @@
   .book-title{font-size:15px;font-weight:500;justify-self:start}
   .book-shelfmark{font-size:11px;color:var(--ink-soft)}
   .style-badge{display:inline-block;font-size:10px;line-height:1.5;font-weight:500;white-space:nowrap;color:var(--accent);background:var(--accent-light);border-radius:4px;padding:0 5px}
+  .book-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}
+  .tag-chip{display:inline-flex;align-items:center;padding:1px 7px;border:1px solid var(--line);border-radius:999px;background:var(--surface-sunken);color:var(--ink-soft);font:inherit;font-size:10px;line-height:1.5;white-space:nowrap;cursor:pointer}
+  .tag-chip:hover,.tag-chip[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-light);color:var(--accent)}
+  .tag-chip[aria-pressed="true"]{font-weight:500}
+  .tag-chip:focus-visible{outline:2px solid var(--focus-ring);outline-offset:1px}
   .empty-reset{margin-top:10px;font-size:12px;padding:6px 12px}
   .book-meta{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
   .book-counts{font-size:11px;color:var(--ink-soft);font-variant-numeric:tabular-nums}

@@ -57,7 +57,10 @@ export const STAGES = [
       { edition: '室町末期写本（2巻，亀田文庫旧蔵，WA16-121）', holder: NDL, href: ndl(2532290), credit: '玄晖allen', sources: ['#2245 (玄晖allen, 2026-12-13)'], status: 'planned' },
       { edition: '写本（2巻，榊原家旧蔵，請求記号 に-19）', holder: NDL, href: ndl(2533068), credit: '玄晖allen', sources: ['#2245 (玄晖allen, 2026-12-13)'], status: 'planned' },
       { edition: '春林本（写本，2巻，榊原家旧蔵，請求記号 は-40）', holder: NDL, href: ndl(2533037), credit: '玄晖allen', sources: ['#2245 (玄晖allen, 2026-12-13)'], status: 'planned' },
-      { edition: '天文十年写本影写本（2巻，亀田文庫旧蔵・三井寺日光院蔵本影写，請求記号 813.1-Ka155-(s)）', holder: NDL, href: ndl(13706497), credit: '玄晖allen', sources: ['#2245 (玄晖allen, 2026-12-13)'], status: 'planned' }] },
+      { edition: '天文十年写本影写本（2巻，亀田文庫旧蔵・三井寺日光院蔵本影写，請求記号 813.1-Ka155-(s)）', holder: NDL, href: ndl(13706497), credit: '玄晖allen', sources: ['#2245 (玄晖allen, 2026-12-13)'], status: 'planned' },
+      { edition: '東京教育大本（室町時代中期写本，請求記号 チ320-7）', holder: '筑波大学附属図書館', href: 'https://dc.tulips.tsukuba.ac.jp/s/pub_ja/document/rb_10076700088', iiif: 'https://dc.tulips.tsukuba.ac.jp/iiif/3/rb_10076700088/manifest', aliases: ['https://kokusho.nijl.ac.jp/biblio/100000565'], volumes: '2巻1冊', pageCount: 83, credit: '玄晖allen', sources: ['#2302 (玄晖allen, 2026-12-15)', '筑波大学附属図書館, rb_10076700088 (2026-12-15): https://dc.tulips.tsukuba.ac.jp/s/pub_ja/document/rb_10076700088'], status: 'planned' },
+      { edition: '文明十一年本（写本，請求記号 104函51架 18604）', holder: '静嘉堂文庫', href: 'https://kokusho.nijl.ac.jp/biblio/300082458', iiif: 'https://kokusho.nijl.ac.jp/biblio/300082458/manifest', volumes: '2巻1冊', pageCount: 65, credit: '玄晖allen', sources: ['#2302 (玄晖allen, 2026-12-15)', '国文学研究資料館, 国書DB 300082458, DIG-SEKD-72935 (2026-12-15): https://kokusho.nijl.ac.jp/biblio/300082458', '#2302: 1479–1505 attributed to 日本国語大辞典; dating uncertain, not independently verified'], status: 'planned' },
+      { edition: '文明十七年本（写本，請求記号 チ320-8）', holder: '筑波大学附属図書館', href: 'https://kokusho.nijl.ac.jp/biblio/100001020', iiif: 'https://kokusho.nijl.ac.jp/biblio/100001020/manifest', volumes: '下巻1冊', pageCount: 47, credit: '玄晖allen', sources: ['#2302 (玄晖allen, 2026-12-15)', '国文学研究資料館, 国書DB 100001020 (2026-12-15): https://kokusho.nijl.ac.jp/biblio/100001020', 'IIIF: 47 digital images; catalogue: 46 microfilm frames'], status: 'planned' }] },
     { title: '古本節用集（伊勢本）', lang: 'ja', desc: '室町中期成立のいろは引国語辞書群のうち、イ部巻頭語に「伊勢」を置く伊勢本系諸本。', credit: 'mkpoli', editions: [
       { edition: '文明本（室町中期写本，〔雑字類書〕，WA16-21）', holder: NDL, href: ndl(1286982), credit: '玄晖allen', sources: ['#2275 (玄晖allen)'], status: 'planned' },
       { edition: '饅頭屋本（室町末期・林宗二刊，WA6-71）', holder: NDL, href: ndl(2532120), brief: '伊勢本系古版本の代表。奈良の饅頭屋林宗二刊と伝える。', status: 'planned' },
@@ -107,7 +110,8 @@ export const STAGES = [
       { edition: '明萬曆己丑（1589）重刊本（芝山開元寺）', holder: NDL, href: ndl(2552924), status: 'planned' },
       { edition: '明萬曆十七年（1589）刊本（近衛文庫）', holder: '京都大学附属図書館', href: 'https://rmda.kulib.kyoto-u.ac.jp/item/rb00008716', status: 'planned' }] },
     { title: '新修累音引證群籍玉篇', by: '邢準', volumes: '30卷', desc: '金代改編本《玉篇》，增補引證群籍與累音注音。', credit: '千千结', editions: [
-      { edition: '金刻本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY000526 新修絫音引證群籍玉篇 十二冊 金邢準撰 金刻本.pdf'), source: 'yupian-jin', status: 'published' }] },
+      { edition: '金刻本（中華再造善本影印）', holder: ZHSY, href: commons('ZHSY000526 新修絫音引證群籍玉篇 十二冊 金邢準撰 金刻本.pdf'), source: 'yupian-jin', status: 'published' },
+      { edition: '金刻本（十二冊，存二十九卷，國圖索書號11540，珍貴古籍00355）', holder: NLC, credit: '玄晖allen', brief: '14行，小字雙行38字，白口，四周雙邊；存卷一至二十、二十二至三十，陳昂批註。國圖平台有一葉重複致缺一葉，可據中華再造善本補齊。', sources: ['#2273 (玄晖allen, 2026-12-14)'], status: 'planned' }] },
     { title: '原本玉篇殘卷', by: '顧野王', volumes: '原30卷（殘存數卷）', desc: '南朝梁大同九年（543）顧野王原撰字書殘卷，今僅存日本古寫本數卷，保存大量六朝古訓與楷書字形。', credit: 'Syzygy', editions: [] },
     { title: '大廣益會玉篇', by: '顧野王撰、孫強增字、陳彭年等重修', volumes: '30卷', desc: '北宋大中祥符六年（1013）官修重訂本《玉篇》，分542部，為宋元明清最通行之部首字書。', credit: '千千结', editions: [
       { edition: '宋刊本（元版補刻，三冊，慶應斯道文庫影印）', holder: '宮内庁書陵部', href: 'https://db2.sido.keio.ac.jp/kanseki/bib_detail?bibid=043739', source: 'yupian-shoryobu', credit: '玄晖allen', brief: '南宋寧宗時期浙刊本（元代補版），現存最早宋版系統之一。', status: 'published' },
@@ -430,6 +434,9 @@ export const STAGES = [
       { edition: '清康熙五年（1666）刊本（十二冊）', holder: PKU, href: archive('02076801.cn'), source: 'zihuibu-hyl', status: 'published' }] },
     { title: '字彙數求聲', sources: ['#2201 (千千结, 2026-12-11)'], credit: '千千结', editions: [] },
     { title: '諧聲品字箋', sources: ['#2201 (千千结, 2026-12-11)'], credit: '千千结', editions: [] },
+    { title: '字貫', by: '王錫侯', volumes: '40卷', sources: ['#2283 (你家胡妹, 2026-12-14)', '#2283 (玄晖allen, 2026-12-14)'], credit: '你家胡妹', editions: [
+      { edition: '江戸刊本（10冊，請求番号 278-0122）', holder: NAJ, href: naj(1070253), volumes: '40卷', brief: '簿冊標題：字貫；関連事項：字貫提要。', credit: '玄晖allen', sources: ['#2283 (玄晖allen, 2026-12-14)', naj(1070253)], status: 'planned' },
+      { edition: '清乾隆刊本（40冊，請求番号 経048-0003）', holder: NAJ, href: naj(1070262), volumes: '40卷（検具12卷・首1卷）', brief: '旧蔵者：豊後佐伯藩主毛利高標献上本。', credit: '玄晖allen', sources: ['#2283 (玄晖allen, 2026-12-14)', naj(1070262)], status: 'planned' }] },
     { title: '康熙字典', by: '張玉書等', volumes: '42卷（12集）', desc: '清康熙五十五年（1716）內府勅修，沿用214部首，收字47,035，為清代官定字形標準。', editions: [
       { edition: '清坊刻本（五雲堂，題道光七年重刊，三十二冊）', holder: WUL, href: commons('WUL-ho04_02491_康熙字典_01.pdf'), source: 'kangxi-zidian-wul', status: 'published' },
       { edition: '清康熙五十五年（1716）內府刻本（A02130，故宮同版，巳集上缺第百十三葉）', holder: NLC, credit: 'Syzygy', brief: '康熙殿版初刻本，與故宮藏本同版。', status: 'planned' },
@@ -603,9 +610,10 @@ export const STAGES = [
       { edition: '清初拓本（徐梧生舊藏，剪裱本）', holder: TNM, credit: 'Syzygy', brief: '徐梧生舊藏剪裱本（靈字已損），與館藏整拓本（TB-354）分屬二件。', sources: ['#2134 (Syzygy)'], status: 'planned' },
       { edition: '雁塔聖教序（清光緒拓本）', holder: TNM, href: colbase('tnm/TB-354'), brief: '清光緒拓本（末二行「與乾坤而永大」下道光四年題刻已鑿去）；早本以清初拓為善。', status: 'planned' },
       { edition: '雁塔聖教序（書學院，1941）', holder: NDL, href: ndl(1184056), status: 'planned' }] },
-    { title: '孟法師碑', by: '褚遂良', editions: [] },
+    { title: '孟法師碑', by: '褚遂良', editions: [
+      { edition: '影印本（影印剪裱唐拓本）', holder: NDL, href: commons('NDL924688 孟法師碑.pdf'), aliases: [ndl(924688)], credit: 'Syzygy', sources: ['#2294 (Syzygy, 2026-12-15)'], status: 'planned' }] },
     { title: '集王聖教序', by: '王羲之集字、懷仁', editions: [
-      { edition: '宋拓聖教序 冊', holder: NPM, href: commons('NPM-故帖000013 宋拓聖教序 冊.pdf'), status: 'planned' },
+      { edition: '宋拓聖教序 冊（南宋拓，故帖000012）', holder: NPM, href: commons('NPM-故帖000012 宋拓聖教序 冊.pdf'), brief: '「聖慈」之「慈」字首三筆及「勝緣」之「緣」字左下以墨描補，仿北宋拓本特徵，使用宜慎。', sources: ['#2291 (Syzygy, 2026-12-14; 展覽說明20081012，轉引)', 'https://commons.wikimedia.org/wiki/File:NPM-%E6%95%85%E5%B8%96000012_%E5%AE%8B%E6%8B%93%E8%81%96%E6%95%99%E5%BA%8F_%E5%86%8A.pdf'], status: 'planned' },
       { edition: '集王聖教序', holder: TNM, href: colbase('tnm/TB-1633'), status: 'planned' }] },
     { title: '書譜', by: '孫過庭', editions: [
       { edition: '唐孫過庭書譜 卷', holder: NPM, href: commons('NPM-故書000058 唐孫過庭書譜 卷.pdf'), status: 'underway' }] },
@@ -662,8 +670,8 @@ export const STAGES = [
       { edition: '真字熱田本（十二巻）', holder: NDL, href: 'https://ndlsearch.ndl.go.jp/books/R100000002-I000000703325', status: 'underway' }] },
     { title: '李太白文集', by: '李白', volumes: '30卷', desc: '唐李白詩文集，北宋宋敏求編次三十卷，南宋蜀刻本為現存最古完整刻本系統。', credit: '千千结', editions: [
       { edition: '南宋蜀刻本（三十卷，A01021／國圖01025，卷十五至二十四為後配）', holder: NLC, href: 'https://commons.wikimedia.org/wiki/Category:%E6%9D%8E%E5%A4%AA%E7%99%BD%E6%96%87%E9%9B%86', brief: '國圖善本01025（A01021，掃描組412004001072）；卷十五至二十四為後配卷，收宋本字形時宜分別標記。', sources: ['#2052'], status: 'planned' }] },
-    { title: '范文正公集', by: '范仲淹', desc: '北宋范仲淹詩文集。', editions: [
-      { edition: '北宋刻本', holder: '', credit: 'Syzygy', sources: ['#1885 (Syzygy)'], status: 'planned' }] },
+    { title: '范文正公集', by: '范仲淹', volumes: '20卷', desc: '北宋范仲淹詩文集。', editions: [
+      { edition: '北宋刻本', holder: NLC, href: 'https://guji.nlc.cn/resource/resourceDetail?id=1011084&type=ziyuan', volumes: '9冊', credit: 'Syzygy', brief: '著錄題名《范文正公文集》二十卷；北宋（960–1127）刻本，卷一抄配。國家珍貴古籍名錄號01079，索書號11393；線裝，19.2×30.5cm；9行18字，白口，左右雙邊。', sources: ['#1885 (Syzygy)', '#2287 (Syzygy, 2026-12-14)', '#2287 (玄晖allen, 2026-12-14)'], status: 'planned' }] },
     { title: '松陵集', by: '皮日休、陸龜蒙', volumes: '10卷', desc: '晚唐皮日休、陸龜蒙唱和詩集，弘治蘇州刻本為嘉靖蘇式刻本之先聲。', sources: ['#2033 (Syzygy)'], credit: 'Syzygy', editions: [
       { edition: '明弘治十五年（1502）吳江縣知縣劉澤刻本（國圖17182）', holder: NLC, credit: 'Syzygy', brief: '弘治蘇州刊本代表，嘉靖蘇式刻本之先聲。', sources: ['#2033 (Syzygy)'], status: 'planned' }] },
     { title: '陵陽先生詩', by: '韓駒', desc: '宋韓駒詩集，清沈曾植合輯入《西江詩派韓饒二集》。', sources: ['#2090 (宇宙微光, 千千结)'], credit: '宇宙微光', editions: [
