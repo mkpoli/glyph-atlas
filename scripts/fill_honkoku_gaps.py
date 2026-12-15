@@ -221,6 +221,19 @@ def gap_unit_id(pkey: str, seq: int) -> str:
     return f"gap:{pkey}:{seq}"
 
 
+def next_gap_seq(pkey: str, existing_crops: list[dict]) -> int:
+    """Return the next non-colliding gapfill sequence number for `pkey`."""
+    prefix = gap_unit_id(pkey, 0).rsplit(":", 1)[0] + ":"
+    max_seq = -1
+    for c in existing_crops:
+        cid = str(c.get("id") or "")
+        if cid.startswith(prefix):
+            tail = cid[len(prefix) :]
+            if tail.isdigit():
+                max_seq = max(max_seq, int(tail))
+    return max_seq + 1
+
+
 def parse_seq_index(pkey: str, pmeta: dict) -> int:
     if pmeta.get("canvas_index") is not None:
         return int(pmeta["canvas_index"])
@@ -431,12 +444,13 @@ def main(argv: list[str] | None = None) -> int:
                 meta={"proposer": PROPOSER, "style": style},
             )
         )
+        start_seq = next_gap_seq(pkey, crops)
         ocr_preds: dict[str, type_ocr.CropPrediction] = {}
         if args.ocr_type and is_typeset:
             existing_items = type_ocr.crops_from_bundle(crops)
             new_items = [
                 type_ocr.CropItem(
-                    id=gap_unit_id(pkey, seq),
+                    id=gap_unit_id(pkey, start_seq + seq),
                     x=float(box.x),
                     y=float(box.y),
                     w=float(box.w),
@@ -451,7 +465,7 @@ def main(argv: list[str] | None = None) -> int:
             ocr_preds = type_ocr.align_page_crops(all_items, ndl_lines, single_preds, use_existing_anchors=True)
 
         for seq, box in enumerate(new_boxes):
-            uid = gap_unit_id(pkey, seq)
+            uid = gap_unit_id(pkey, start_seq + seq)
             pred = ocr_preds.get(uid)
             pred_char = pred.grapheme if pred else None
             unit_script = Script(script_of_identity(pred_char)) if pred_char else Script(args.script)
@@ -465,7 +479,7 @@ def main(argv: list[str] | None = None) -> int:
                     document_id=doc_id,
                     page_id=pkey,
                     line_id=line_id,
-                    seq=seq,
+                    seq=start_seq + seq,
                     box=box,
                     unicode=pred_char,
                     script=unit_script,

@@ -651,16 +651,22 @@ class AtlasCropClassifier:
         if not patches:
             return {}
         out: dict[str, tuple[str, float]] = {}
-        dists = self._clf.predict_batch(patches)
-        for cid, dist in zip(valid_ids, dists):
-            top = dist.top(1)
-            if top:
-                cp, prob = top[0]
+        probs = self._clf.probabilities_many(patches)
+        classes = self._clf.classes
+        other = self._clf.other
+        for cid, row in zip(valid_ids, probs):
+            # Pick highest-probability class excluding the abstention class ("other").
+            order = np.argsort(row)[::-1]
+            for idx in order[:3]:
+                cp = classes[int(idx)]
+                if cp == other:
+                    continue
                 try:
                     ch = chr(int(cp.removeprefix("U+"), 16))
-                    out[cid] = (ch, float(prob))
+                    out[cid] = (ch, float(row[int(idx)]))
+                    break
                 except ValueError:
-                    pass
+                    continue
         return out
 
 

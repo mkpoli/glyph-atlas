@@ -109,6 +109,8 @@ def test_parse_seq_index_and_gap_unit_id():
     assert mod.parse_seq_index("misc:foo:bar", {}) == 0
     assert mod.gap_unit_id("hl:abc:51", 0) == "hl-gap:hl:abc:51:0"
     assert mod.gap_unit_id("ws:zh:scan:abc:68", 3) == "gap:ws:zh:scan:abc:68:3"
+    assert mod.next_gap_seq("hl:abc:51", [{"id": "ex:1"}, {"id": "hl-gap:hl:abc:51:0"}, {"id": "hl-gap:hl:abc:51:126"}]) == 127
+    assert mod.next_gap_seq("hl:abc:51", [{"id": "ex:1"}]) == 0
 
 
 def test_select_gap_pieces_keeps_thin_and_isolated_inked_glyphs():
