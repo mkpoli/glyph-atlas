@@ -36,7 +36,8 @@ from glyph_cutter.schema import Box as CutterBox
 from glyph_cutter.schema import Detection, PageLayout
 from PIL import Image
 
-from glyph_atlas import cutter_meta, layout_profile, tables
+from glyph_atlas import cutter_meta, layout_profile, production, tables, type_ocr
+from glyph_atlas.review.atlas import script_of_identity
 from glyph_atlas.schema import Box, Document, Licence, Line, Page, ReviewState, Rights, Script, Unit
 
 PROPOSER = "glyph-cutter-gapfill-v1"
@@ -295,11 +296,18 @@ def document_from_bundle(pkey: str, pmeta: dict, crops: list[dict]) -> Document:
         if lic
         else None
     )
+    source_refs: dict[str, str] = {}
+    if doc_id.startswith("hl:"):
+        source_refs["honkoku-data"] = doc_id.removeprefix("hl:")
+    if pmeta.get("manifest"):
+        source_refs["iiif-manifest"] = str(pmeta["manifest"])
+    prod_info = production.production_info({"id": doc_id, "source_refs": source_refs})
     return Document(
         id=doc_id,
         title=pmeta.get("title") or first_crop.get("source") or doc_id,
+        source_refs=source_refs,
         holder=pmeta.get("holder"),
-        manifest=pmeta.get("manifest"),
+        production=prod_info["production"],
         image_rights=image_rights,
         meta={k: pmeta[k] for k in ("catalogue_url",) if pmeta.get(k)},
     )
@@ -321,6 +329,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--script", default="han", help="Script for unread gap-fill units (default: han)")
     parser.add_argument("--limit-pages", type=int, default=None)
     parser.add_argument("--device", default="cuda", choices=("cuda", "cpu"))
+    parser.add_argument(
+        "--ocr-type",
+        action="store_true",
+        help="Run hybrid NDL OCR-Lite + PP-OCRv6 on printed/type pages to label new gap-fill crops",
+    )
+    parser.add_argument("--ndlocr-bin", default="ndlocr-lite", help="Path to ndlocr-lite binary for --ocr-type")
+    parser.add_argument("--ndl-cache", type=Path, default=None, help="Cache dir for ndlocr-lite JSONs")
     args = parser.parse_args(argv)
 
     t0 = time.monotonic()
@@ -349,6 +364,9 @@ def main(argv: list[str] | None = None) -> int:
     detector = Detector(mdir / "detector.onnx", score=0.02, nms=0.2, providers=providers)
     classifier = Classifier(mdir / "classifier.onnx", providers=providers)
     framing = cut.Logistic(mdir / "frame.json")
+    crop_recognizer = (
+        type_ocr.RapidCropRecognizer(use_cuda=(args.device == "cuda")) if args.ocr_type else None
+    )
 
     docs_by_id: dict[str, Document] = {}
     out_pages: list[Page] = []
@@ -454,20 +472,52 @@ def main(argv: list[str] | None = None) -> int:
                 meta={"proposer": PROPOSER, "style": style},
             )
         )
+        ocr_preds: dict[str, type_ocr.CropPrediction] = {}
+        if args.ocr_type and production.within(doc.production, "printed/type"):
+            existing_items = type_ocr.crops_from_bundle(crops)
+            new_items = [
+                type_ocr.CropItem(
+                    id=gap_unit_id(pkey, seq),
+                    x=float(box.x),
+                    y=float(box.y),
+                    w=float(box.w),
+                    h=float(box.h),
+                    label=None,
+                )
+                for seq, box in enumerate(new_boxes)
+            ]
+            all_items = existing_items + new_items
+            lines = type_ocr.run_ndlocr_lite_batch(
+                [img_path],
+                ndlocr_bin=args.ndlocr_bin,
+                cache_dir=args.ndl_cache,
+            ).get(img_path, [])
+            with Image.open(img_path) as im_ocr:
+                single_preds = crop_recognizer.recognize_crops(im_ocr, all_items) if crop_recognizer else {}
+            ocr_preds = type_ocr.align_page_crops(all_items, lines, single_preds, use_existing_anchors=True)
+
         for seq, box in enumerate(new_boxes):
+            uid = gap_unit_id(pkey, seq)
+            pred = ocr_preds.get(uid)
+            pred_char = pred.grapheme if pred else None
+            unit_script = Script(script_of_identity(pred_char)) if pred_char else Script(args.script)
+            unit_meta: dict[str, object] = {"proposer": PROPOSER, "style": style}
+            if pred:
+                unit_meta["ocr_source"] = pred.source
+                unit_meta["ocr_confidence"] = round(pred.confidence, 4)
             out_units.append(
                 Unit(
-                    id=gap_unit_id(pkey, seq),
+                    id=uid,
                     document_id=doc_id,
                     page_id=pkey,
                     line_id=line_id,
                     seq=seq,
                     box=box,
-                    unicode=None,
-                    script=Script(args.script),
-                    method="detect",
+                    unicode=pred_char,
+                    script=unit_script,
+                    method="ocr" if pred_char else "detect",
                     review=ReviewState.MACHINE,
-                    meta={"proposer": PROPOSER, "style": style},
+                    meta=unit_meta,
                 )
             )
         if pages_filled % 50 == 0:

@@ -27,7 +27,7 @@ from pathlib import Path
 from build import OUT, PAGE
 from publish import SUSPECT, graphemes_of, logical_sql
 
-from glyph_atlas import refs
+from glyph_atlas import production, refs
 from glyph_atlas.review.atlas import script_of_identity
 from glyph_atlas.schema import Script
 
@@ -72,12 +72,25 @@ def unit(atlas, text, crop, to=None):
     # A suspect mark is of the label it was judged under.
     data = {**entry, **page, "suspect": not to and bool(crop["flags"] & SUSPECT)}
     category = crop["category_key"]
+    prod_key = crop["production_key"]
+    if prod_key == "unknown":
+        doc_key = crop["document"]
+        source_refs = {"honkoku-data": doc_key.removeprefix("hl:")} if doc_key.startswith("hl:") else {}
+        prod_info = production.production_info({"id": doc_key, "source_refs": source_refs})
+        if prod_info["production"] != "unknown":
+            prod_key = prod_info["production"]
+            data = {
+                **data,
+                "production": prod_key,
+                "production_label": prod_info["production_label"],
+                "production_evidence": prod_info["production_evidence"],
+            }
     if to:
         script, jibo = script_of(to[0]), refs.jibo_of_unit(" ".join(refs.to_code_points(to[0])))
         data = {**{k: v for k, v in data.items() if k != "jibo"}, "label": to[0], "script": str(script), **({"jibo": jibo} if jibo else {})}
         category = CATEGORIES[script]
     character, family = to or (crop["character"], crop["family_text"])
-    return (text, "local", character, family, None if to else crop["visual_key"], crop["production_key"], category,
+    return (text, "local", character, family, None if to else crop["visual_key"], prod_key, category,
             crop["state_key"] or "pending", crop["logical"] + bool(to), crop["quiz"], crop["document"], crop["style_key"],
             json.dumps(data, ensure_ascii=False, separators=(",", ":")))
 
@@ -92,16 +105,16 @@ def units(relabels, mirror, atlas):
     """The relabelled `units` rows, each crop's new character and family by its number, and the crops left out."""
     rows, moved, left = [], {}, {}
     for item in relabels:
-        text, other = item["id"], item["other"]
+        text, expected, other = item["id"], item["label"] or None, item["other"]
         found = mirror.execute("SELECT id FROM ids WHERE text=?", (text,)).fetchone()
         crop = found and crop_of(atlas, found[0])
         to = atlas.execute("SELECT g.text, h.text FROM graphemes g JOIN graphemes h ON h.id=coalesce(g.head, g.id) WHERE g.text=?",
                            (other,)).fetchone()
         if not crop or crop["kind"] != 0:
             left[text] = "not a collected crop on the site"
-        elif crop["character"] != item["label"]:
+        elif (crop["character"] or None) != expected:
             left[text] = f"filed under {crop['character']}"
-        elif item["label"] == other:
+        elif expected == other:
             left[text] = f"is filed under {other}"
         elif (crop["state_key"] or "pending") != "pending":
             left[text] = f"is {crop['state_key']}"

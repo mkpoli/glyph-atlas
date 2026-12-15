@@ -120,6 +120,17 @@ def test_a_crop_reviewed_on_the_site_since_stops_the_publish(layout, relabel, mo
     refused(publish, remote, monkeypatch, path)
 
 
+def test_an_unlabeled_crop_can_be_labeled_with_null_expected_label(layout, relabel, monkeypatch, tmp_path):  # noqa: F811
+    root, publish, remote = layout
+    cid = ids(root)["ex:a1"]
+    for db in (sqlite3.connect(root / "out" / "atlas.sqlite"), remote.dbs["glyph-atlas-v3"]):
+        db.execute("UPDATE crops SET char=NULL, family=NULL WHERE id=?", (cid,)).connection.commit()
+    path = write(relabel, monkeypatch, tmp_path / "unlabeled.sqlite", ("ex:a1", None, "う"))
+    assert sqlite3.connect(path).execute("SELECT id, character FROM units WHERE id='ex:a1'").fetchone() == ("ex:a1", "う")
+    run(publish, monkeypatch, path)
+    assert labels(remote)[cid] == "う"
+
+
 def test_a_review_the_local_copy_took_since_is_not_put_back(layout, relabel, monkeypatch, tmp_path):  # noqa: F811
     root, publish, remote = layout
     path = write(relabel, monkeypatch, tmp_path / "r.sqlite", ("ex:a1", "あ", "う"))
