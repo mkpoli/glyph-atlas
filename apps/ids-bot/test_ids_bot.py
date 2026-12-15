@@ -119,6 +119,8 @@ def test_reads_a_variation_selector_with_its_component():
 def test_reads_the_zi_tools_modifier_after_an_operator():
     assert ids_bot.sequences("⿻[1:]丨日") == ["⿻[1:]丨日"]
     assert ids_bot.sequences("⿻[1.]丨日") == ["⿻[1.]丨日"]
+    assert ids_bot.sequences("⿻于⿰[:-1]丿飞") == ["⿻于⿰[:-1]丿飞"]
+    assert ids_bot.sequences("XX于LR[:-1]丿飞") == ["⿻于⿰[:-1]丿飞"]
 
 
 def test_reads_adjacent_descriptions_without_a_break_between_them():

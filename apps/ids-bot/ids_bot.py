@@ -64,7 +64,7 @@ EMPTY = frozenset("⬚＋")
 # them still compose and render via /og/<encoded>.png, and link via /?ids=<encoded>.
 PATH_UNSAFE = frozenset("/?#%")
 # The operators a zi.tools modifier may follow (its `MODIFIABLE`), and the characters one holds.
-MODIFIABLE = frozenset("⿻⿴⿵⿶⿷⿼㇯")
+MODIFIABLE = frozenset("⿰⿱⿲⿳⿴⿵⿶⿷⿸⿹⿺⿻⿼⿽㇯")
 MODIFIER = re.compile(r"[0-9:,._xabcdlr|-]+")
 # The longest description the Workshop serves by path (worker/page.js caps paths at 200);
 # a longer one is read only to find where it ends, so the bot stays silent instead of linking its fragments.
