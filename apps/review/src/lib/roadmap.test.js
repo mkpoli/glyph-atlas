@@ -426,6 +426,7 @@ describe('roadmap stats', () => {
       '經史通用古今直音',
       '元聲韻學大成',
       '字學集要',
+      '字學正本',
       '書文音義便考私編',
       '難字直音',
       '韻略易通',
@@ -1761,5 +1762,14 @@ describe('roadmap stats', () => {
     const zhenggu = dicts.find(w => w.title === '新鍥玉堂補訂海篇正鵠')
     expect(zhenggu).toBeTruthy()
     expect(zhenggu.editions[0]).toMatchObject({ edition: '明萬曆元年濬發堂余祥我刊本', holder: '国立国会図書館', href: 'https://dl.ndl.go.jp/pid/14902584', credit: '玄晖allen', status: 'planned' })
+    expect(zhenggu.editions[0].links).toHaveLength(10)
+    const xizhao = dicts.find(w => w.title === '新刻黃石齋先生彙輯辯疑正韻海篇犀炤')
+    expect(xizhao.editions[0]).toMatchObject({ edition: '明崇禎十七年序鄭尚玄刊本', holder: '国立国会図書館', href: 'https://dl.ndl.go.jp/pid/14902593', credit: '玄晖allen', status: 'planned' })
+    expect(xizhao.editions[0].links).toHaveLength(2)
+    const yunbu = dicts.find(w => w.title === '韻補')
+    expect(yunbu.editions[0]).toMatchObject({ edition: '宋刻本', holder: '中國國家圖書館', href: 'http://read.nlc.cn/allSearch/searchDetail?searchType=10024&showType=1&indexName=data_892&fid=0117', status: 'planned' })
+    const zixuezhengben = dicts.find(w => w.title === '字學正本')
+    expect(zixuezhengben.editions[0]).toMatchObject({ holder: '北京大學圖書館', credit: '千千结', status: 'planned' })
+    expect(zixuezhengben.editions[0].href).toContain('CADAL02046438')
   })
 })

@@ -205,7 +205,8 @@ export const STAGES = [
       { edition: '明覆元刊本（二十二冊）', holder: NCL, href: commons('NCL-01113_01_古今韻會舉要.pdf'), source: 'yunhui-ncl', totalVolumes: 30, brief: '臺圖藏明覆元刊本，目前已切29卷，尚缺卷三十及全卷補齊。', sources: ['#1846 (Syzygy, 玄晖allen)'], status: 'underway' }] },
     { title: '古今韻會舉要小補', by: '方日升', credit: '千千结', sources: ['#2231 (千千结)'], editions: [
       { edition: 'CADAL掃描分冊本', holder: '', href: commons('CADAL02046483 古今韻會舉要小補（一）.djvu'), credit: '千千结', sources: ['#2231 (千千结)'], status: 'planned' }] },
-    { title: '韻補', by: '吳棫', credit: '千千结', sources: ['#2231 (千千结)'], editions: [] },
+    { title: '韻補', by: '吳棫', volumes: '5卷', credit: '千千结', sources: ['#2231 (千千结)'], editions: [
+      { edition: '宋刻本', holder: NLC, href: 'http://read.nlc.cn/allSearch/searchDetail?searchType=10024&showType=1&indexName=data_892&fid=0117', credit: '千千结', sources: ['#2231 (千千结)', '玄晖allen (2026-12-15)'], status: 'planned' }] },
     { title: '增修互注禮部韻略', by: '毛晃增注、毛居正校勘重增', volumes: '5卷', desc: '南宋紹興間毛晃據《禮部韻略》增注、子毛居正重增，為宋元科舉與音韻考據要籍。', credit: '玄晖allen', editions: [
       { edition: '宋刻本（線善754016-21）', holder: '上海圖書館', credit: 'Syzygy', brief: '宋杭州刻元公文紙印本（五卷六冊）。', sources: ['#1725 (Syzygy)', '#2054 (玄晖allen)'], status: 'underway' },
       { edition: '元至正十五年（1355）刊本（五卷）', holder: NAJ, href: commons('NAJDA-別049-0003 増修互註礼部韻略 巻1.pdf'), status: 'planned' }] },
@@ -240,7 +241,9 @@ export const STAGES = [
     { title: '新鍥閣老台山葉先生訂釋龍頭切韻海篇心鏡', desc: '明刊心鏡系海篇字書，題葉向高撰、鄒啟元校、朱鼎臣輯（十九卷，或題《海篇星鏡》）；據《海篇正宗》改編，上欄雜法多收〈初學入門筆法〉等書道條目。', sources: ['#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [
       { edition: '明刊本（十冊，請求番号278-0187）', holder: NAJ, href: naj(1071072), iiif: 'https://www.digital.archives.go.jp/api/iiif/4051610/manifest.json', credit: '千千结', sources: ['#2126 (千千结)', '#2136 (千千结)'], status: 'planned' }] },
     { title: '新鍥玉堂補訂海篇正鵠', by: '唐文獻', credit: '玄晖allen', sources: ['#2408 (玄晖allen, 2026-12-15)'], editions: [
-      { edition: '明萬曆元年濬發堂余祥我刊本', holder: NDL, href: ndl(14902584), volumes: '10冊', credit: '玄晖allen', brief: '目錄題「新鍥玉堂補訂龍官板海篇正鵠目錄」，十冊，請求記号181-323。', sources: ['#2408 (玄晖allen, 2026-12-15)'], status: 'planned' }] },
+      { edition: '明萬曆元年濬發堂余祥我刊本', holder: NDL, href: ndl(14902584), iiif: ndlIiif(14902896), links: Array.from({ length: 10 }, (_, i) => ({ label: `冊${i + 1}`, href: ndl(14902896 + i) })), aliases: Array.from({ length: 10 }, (_, i) => ndlIiif(14902896 + i)), volumes: '10冊', credit: '玄晖allen', brief: '目錄題「新鍥玉堂補訂龍官板海篇正鵠目錄」，十冊，請求記号181-323。', sources: ['#2408 (玄晖allen, 2026-12-15)'], status: 'planned' }] },
+    { title: '新刻黃石齋先生彙輯辯疑正韻海篇犀炤', by: '黃道周彙輯', volumes: '15卷（首1卷）', credit: '玄晖allen', sources: ['#2409 (玄晖allen, 2026-12-15)'], editions: [
+      { edition: '明崇禎十七年序鄭尚玄刊本', holder: NDL, href: ndl(14902593), iiif: ndlIiif(14902906), links: [{ label: '冊1', href: ndl(14902906) }, { label: '冊2', href: ndl(14902907) }], aliases: [ndlIiif(14902906), ndlIiif(14902907)], volumes: '2冊', credit: '玄晖allen', brief: '崇禎十七年（1644）序人瑞堂鄭尚玄刊，請求記号222-31；NDL著錄作「海篇犀照」，依原書作「炤」。', sources: ['#2409 (玄晖allen, 2026-12-15)'], status: 'planned' }] },
     { title: '篇海類編', by: '題宋濂撰', volumes: '20卷', desc: '明代篇海系字書，託名宋濂詮次、屠隆訂正；字書義訓全承《重刊詳校篇海》而改為天文、地理等門類分部，附錄雜法疑自《五侯鯖字海》等書摘錄。', sources: ['#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [
       { edition: '明刻本（十二冊）', holder: NLC, href: commons('NLC892-411999032211-163685 篇海類編 第1冊.pdf'), status: 'planned' },
       { edition: '明刊本（內閣文庫藏）', holder: NAJ, href: naj(1070069), credit: '玄晖allen', sources: ['#2024 (玄晖allen)'], status: 'planned' }] },
@@ -261,6 +264,8 @@ export const STAGES = [
       { edition: '明萬曆刊本', holder: NAJ, href: naj(1071829), iiif: 'https://www.digital.archives.go.jp/api/iiif/4421246/manifest.json', volumes: '4冊', pageCount: 416, credit: '千千结', brief: '四卷四冊，紅葉山文庫舊藏，請求番号経045-0001。', sources: ['#2231 (千千结)', '#2391 (千千结, 2026-12-15)'], status: 'planned' }] },
     { title: '字學集要', by: '陶承學、毛曾', volumes: '4卷', credit: '千千结', sources: ['#2231 (千千结)'], editions: [
       { edition: '明萬曆刊本', holder: NAJ, href: naj(1070354), iiif: 'https://www.digital.archives.go.jp/api/iiif/4421528/manifest.json', volumes: '4冊', pageCount: 383, credit: '千千结', brief: '四卷四冊，陶承學選、周恪校訂，紅葉山文庫舊藏，請求番号経050-0003。', sources: ['#2231 (千千结)', '#2391 (千千结, 2026-12-15)'], status: 'planned' }] },
+    { title: '字學正本', by: '李京', volumes: '5卷', credit: '千千结', sources: ['千千结 (2026-12-15)'], editions: [
+      { edition: 'CADAL掃描分冊本（五冊）', holder: PKU, href: commons('CADAL02046438 字學正本（一）.djvu'), volumes: '5冊', credit: '千千结', sources: ['千千结 (2026-12-15)'], status: 'planned' }] },
     { title: '書文音義便考私編', by: '李登', credit: '千千结', sources: ['#2231 (千千结)'], editions: [] },
     { title: '難字直音', by: '李登', credit: '千千结', sources: ['#2231 (千千结)'], editions: [] },
     { title: '韻略易通', by: '蘭茂', volumes: '2卷', credit: '千千结', sources: ['#2231 (千千结)'], editions: [
