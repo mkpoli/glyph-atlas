@@ -496,7 +496,7 @@ def main(argv: list[str] | None = None) -> int:
                     box=box,
                     unicode=pred_char,
                     script=unit_script,
-                    method="ocr" if pred_char else "detect",
+                    method="detect-align" if pred_char else "detect",
                     review=ReviewState.MACHINE,
                     meta=unit_meta,
                 )
