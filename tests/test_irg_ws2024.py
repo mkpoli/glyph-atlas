@@ -204,3 +204,20 @@ def test_irg_ws2024_registered_as_corpus() -> None:
     assert "irg-ws2024" in ID_FAMILIES
     assert UNIT_ID_PREFIXES.get("irg-ws2024:") == "irg-ws2024"
     assert any(known["name"] == "irg-ws2024" for known in KNOWN)
+
+
+def test_detect_red_boxes_keeps_all_mixed_boxes_and_rejects_diagonal_stroke() -> None:
+    # 9 boxes (mixed strict red + softer red) must all be detected without an 8-box cap.
+    img = Image.new("RGB", (600, 600), (250, 248, 240))
+    draw = ImageDraw.Draw(img)
+    for idx in range(9):
+        col, row = idx % 3, idx // 3
+        x, y = 30 + col * 180, 30 + row * 180
+        color = (220, 20, 20) if idx % 2 == 0 else (175, 115, 115)
+        draw.rectangle([x, y, x + 80, y + 80], outline=color, width=4)
+    assert len(irg_ws2024.detect_red_boxes(img)) == 9
+
+    # A bare diagonal red stroke is not an enclosed box and must yield [] (triggering fallback).
+    slash = Image.new("RGB", (300, 300), (250, 248, 240))
+    ImageDraw.Draw(slash).line([40, 40, 160, 160], fill=(220, 20, 20), width=4)
+    assert irg_ws2024.detect_red_boxes(slash) == []

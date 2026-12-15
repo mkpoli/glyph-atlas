@@ -32,10 +32,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-import numpy as np
 import yaml
 from PIL import Image
-from scipy import ndimage
 
 from .. import rights, style, tables
 from ..registry import SOURCES
@@ -63,8 +61,6 @@ CROPS_DIR = "crops"
 
 USER_AGENT = "glyph-atlas-importer/1.0 (+https://glyphatlas.org)"
 WEBP_QUALITY = 92
-MAX_BOXES_PER_PAGE = 8
-MAX_PDF_PAGES = 4
 PDF_DPI = 200
 
 DATA_EVIDENCE_RE = re.compile(r'data-evidence="([^"]+)"')
@@ -216,27 +212,58 @@ def parse_ort_evidence(page_html: str) -> dict[str, Any]:
 def detect_red_boxes(image: Image.Image) -> list[tuple[int, int, int, int]]:
     """Detect submitter red highlight boxes on an IRG evidence image and inset past the red stroke.
 
-    Returns a list of `(x, y, w, h)` integer rectangles in pixel coordinates, sorted top-to-bottom,
-    left-to-right, capped at `MAX_BOXES_PER_PAGE`. Returns `[]` when no red box is found.
+    Returns all detected `(x, y, w, h)` integer rectangles in pixel coordinates, sorted top-to-bottom,
+    left-to-right. Returns `[]` when no enclosed red box is found.
     """
+    import numpy as np
+
     rgb = np.asarray(image.convert("RGB"), dtype=np.int16)
     height, width = rgb.shape[:2]
     if width < 16 or height < 16:
         return []
 
     r, g, b = rgb[:, :, 0], rgb[:, :, 1], rgb[:, :, 2]
-    # Primary strict red mask (handles pure red and JPEG-compressed crimson borders).
-    mask = (r >= 150) & ((r - g) >= 60) & ((r - b) >= 60)
-    boxes = _extract_boxes_from_mask(mask, width, height)
-    if boxes:
-        return boxes
-
-    # Relaxed fallback for softer red/orange annotations if strict mask found nothing.
+    # Strict + softer red masks combined so mixed-intensity annotations on one page are all kept.
+    strict = (r >= 150) & ((r - g) >= 60) & ((r - b) >= 60)
     relaxed = (r >= 130) & ((r - g) >= 40) & ((r - b) >= 40)
-    return _extract_boxes_from_mask(relaxed, width, height)
+    boxes = _extract_boxes_from_mask(strict, width, height)
+    extra = _extract_boxes_from_mask(relaxed, width, height)
+    merged = list(boxes)
+    for cand in extra:
+        if not any(_boxes_overlap(cand, existing) for existing in merged):
+            merged.append(cand)
+    merged.sort(key=lambda b: (b[1], b[0]))
+    return merged
 
 
-def _extract_boxes_from_mask(mask: np.ndarray, width: int, height: int) -> list[tuple[int, int, int, int]]:
+def _boxes_overlap(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> bool:
+    ax, ay, aw, ah = a
+    bx, by, bw, bh = b
+    ix = max(0, min(ax + aw, bx + bw) - max(ax, bx))
+    iy = max(0, min(ay + ah, by + bh) - max(ay, by))
+    if ix == 0 or iy == 0:
+        return False
+    inter = ix * iy
+    return inter / float(min(aw * ah, bw * bh)) >= 0.3
+
+
+def _is_enclosed_frame(sub: Any, w: int, h: int) -> bool:
+    """Return True when red pixels span at least three edges of the candidate bounding box."""
+    import numpy as np
+
+    band = max(2, min(16, min(w, h) // 5))
+    top_cov = float(np.any(sub[:band, :], axis=0).mean())
+    bot_cov = float(np.any(sub[-band:, :], axis=0).mean())
+    left_cov = float(np.any(sub[:, :band], axis=1).mean())
+    right_cov = float(np.any(sub[:, -band:], axis=1).mean())
+    strong_edges = sum(cov >= 0.35 for cov in (top_cov, bot_cov, left_cov, right_cov))
+    return strong_edges >= 3
+
+
+def _extract_boxes_from_mask(mask: Any, width: int, height: int) -> list[tuple[int, int, int, int]]:
+    import numpy as np
+    from scipy import ndimage
+
     # Close tiny 1-2px JPEG breaks in box borders.
     structure = np.ones((3, 3), dtype=bool)
     closed = ndimage.binary_closing(mask, structure=structure)
@@ -262,13 +289,16 @@ def _extract_boxes_from_mask(mask: np.ndarray, width: int, height: int) -> list[
         if aspect > 4.0:
             continue
         area = int(np.count_nonzero(labeled[slc] == label_idx))
-        # A hollow box/circle has a modest fill ratio (< 0.75).
+        # A hollow box/circle has a modest fill ratio (< 0.75) and spans at least 3 edges.
         fill_ratio = area / float(w * h)
         if fill_ratio > 0.75:
             continue
 
-        # Estimate border stroke thickness by measuring contiguous red runs from each edge inward.
         sub = mask[y : y + h, x : x + w]
+        if not _is_enclosed_frame(sub, w, h):
+            continue
+
+        # Estimate border stroke thickness by measuring contiguous red runs from each edge inward.
         inset = _estimate_border_inset(sub, w, h)
         ix = x + inset
         iy = y + inset
@@ -291,11 +321,13 @@ def _extract_boxes_from_mask(mask: np.ndarray, width: int, height: int) -> list[
         )
     ]
     filtered.sort(key=lambda b: (b[1], b[0]))
-    return filtered[:MAX_BOXES_PER_PAGE]
+    return filtered
 
 
-def _estimate_border_inset(sub: np.ndarray, w: int, h: int) -> int:
+def _estimate_border_inset(sub: Any, w: int, h: int) -> int:
     """Estimate red border stroke width in pixels to inset cleanly inside the box."""
+    import numpy as np
+
     max_probe = max(2, min(20, min(w, h) // 6))
     runs: list[int] = []
     mid_y, mid_x = h // 2, w // 2
@@ -399,15 +431,15 @@ def ensure_evidence_file(
 
 
 def rasterize_evidence(path: Path) -> list[Image.Image]:
-    """Open an image or rasterize a PDF (up to `MAX_PDF_PAGES` pages) into RGB PIL Images."""
+    """Open an image or rasterize every page of a PDF into RGB PIL Images."""
     if path.suffix.lower() == ".pdf" or path.read_bytes()[:5] == b"%PDF-":
         try:
             import pymupdf
 
             pages: list[Image.Image] = []
             with pymupdf.open(path) as doc:
-                for idx in range(min(len(doc), MAX_PDF_PAGES)):
-                    pix = doc[idx].get_pixmap(dpi=PDF_DPI, alpha=False)
+                for page in doc:
+                    pix = page.get_pixmap(dpi=PDF_DPI, alpha=False)
                     pages.append(Image.frombytes("RGB", (pix.width, pix.height), pix.samples))
             return pages
         except ImportError:
@@ -419,10 +451,6 @@ def rasterize_evidence(path: Path) -> list[Image.Image]:
                         "-png",
                         "-r",
                         str(PDF_DPI),
-                        "-f",
-                        "1",
-                        "-l",
-                        str(MAX_PDF_PAGES),
                         str(path),
                         str(prefix),
                     ],
