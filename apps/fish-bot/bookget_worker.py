@@ -101,8 +101,8 @@ class Config:
     concurrent: int = 4
     sleep_seconds: int = 3
     retries: int = 3
-    timeout_minutes: int = 60
-    stale_minutes: int = 120
+    timeout_minutes: int = 240
+    stale_minutes: int = 300
     min_free_gb: int = MIN_FREE_GB
 
 
