@@ -11,7 +11,7 @@
 import { MOJI_JOHO } from './compatibilityData';
 import { customPart, spelt, unknownParts } from './customParts';
 import { DRAWN, DRAWN_NAMESPACE, DRAWN_VERSION } from './drawnFormsData';
-import { arity, units, yaoSpelling } from './idsOperators';
+import { arity, TIAN_ALIAS, units, yaoSpelling } from './idsOperators';
 
 export const FORM_LONGEST = 64;
 /** The longest text a request may name a form with: every component a part's identifier, nine code
@@ -118,7 +118,10 @@ export const drawnFormsOf = (head: string) => drawnForms().filter(char => DRAWN[
  *  (`standsFor`). */
 export function typed(written: string): Representation | FormProblem | 'private' {
   // The short 天 component alias names the plain character in stored forms.
-  written = written.replace(/&GW-u5929-g;(?![\uFE00-\uFE0F\u{E0100}-\u{E01EF}])/gu, '天');
+  if (written.includes(TIAN_ALIAS)) {
+    const parts = units(written);
+    written = parts.map((part, i) => part === TIAN_ALIAS && !selector(parts[i + 1]) ? '天' : part).join('');
+  }
   if (isSequence(written)) {
     if (unknownParts(written).length) return 'component';
     written = spelt(standsFor(written));

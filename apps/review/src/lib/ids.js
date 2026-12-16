@@ -1,5 +1,4 @@
-import { tianFamily } from 'han-compose/variants'
-import { units, yaoSpelling } from '../../../cloudflare/src/idsOperators.ts'
+import { TIAN_ALIAS, isTianComponent, units, yaoSpelling } from '../../../cloudflare/src/idsOperators.ts'
 import { customPart } from '../../../cloudflare/src/customParts.ts'
 
 // Ideographic description sequences as the form picker reads and writes them, by the rules of the
@@ -43,9 +42,8 @@ export const EMPTY = '⬚'
 /** Read as an empty slot too, as drafts were once written: ＋ reads as the component 十 in CJK text. */
 const EMPTY_READ = new Set([EMPTY, '＋'])
 
-const tianForms = new Set(tianFamily.forms.flatMap(({ text, aliases = [] }) => [text, ...aliases]))
-export const isTianComponent = text => tianForms.has(text)
-const namedPart = text => Boolean(text && ((text.startsWith('&') && isTianComponent(text)) || yaoSpelling(text) || customPart(text)))
+export { isTianComponent }
+const namedPart = text => Boolean(text && (text === TIAN_ALIAS || yaoSpelling(text) || customPart(text)))
 const isSelector = char => char !== undefined && /^[︀-️\u{E0100}-\u{E01EF}]$/u.test(char)
 /** A part no code point names, as a saved form writes it. */
 export const isPart = unit => /^&X-[0-9]{5};$/.test(unit ?? '')
@@ -172,7 +170,7 @@ export const isDescription = text => isSequence(text) && !parse(text).problem
 
 /** Only explicit operands select these forms; encoded hosts and ordinary prose keep stored drawings. */
 export function usesTianForms(text) {
-  if (!text || (!text.includes(tianFamily.reference) && !text.includes('&GW-'))) return false
+  if (!text || (!text.includes('天') && !text.includes(TIAN_ALIAS))) return false
   const parsed = parse(text, { open: true })
   return !parsed.problem && leaves(parsed.tree).some(({ char }) => isTianComponent(char))
 }

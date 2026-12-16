@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'bun:test'
+import { tianFamily } from 'han-compose/variants'
 import { componentDrawing, componentRecord } from 'han-compose/component-forms'
 import { descriptionEnd, isDescription, isTianComponent, parse, usesTianForms, write } from '../src/lib/ids.js'
 import { scriptParts } from '../src/lib/identity.js'
 import { composerText } from '../src/lib/composer/parts.js'
 import { tokens } from '../src/lib/decompose.js'
 
-const short = '天', long = '天\u{E0100}', alias = '&GW-u5929-g;'
+const short = tianFamily.reference, long = '天\u{E0100}', alias = '&GW-u5929-g;'
 
 describe('explicit 天 components', () => {
   it('keeps each spelling atomic through the editor and ScriptText', async () => {
-    for (const form of [short, long, alias]) {
+    for (const form of tianFamily.forms.flatMap(item => [item.text, ...(item.aliases ?? [])])) {
       expect(isTianComponent(form)).toBe(true)
       expect(write(parse(form, { open: true }).tree)).toBe(form)
       const text = `⿰${form}木`
