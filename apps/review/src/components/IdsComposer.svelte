@@ -14,6 +14,7 @@
   // Every change can be undone, a hundred steps back.
   import { tick, untrack } from 'svelte'
   import { isFigure } from '../lib/mjFigures.js'
+  import { idsCard } from '../lib/idsCard.js'
   import { selectYao, yaoOccurrences } from 'han-compose/yao-occurrences'
   import { yaoFamily } from 'han-compose/yao-catalogue'
   import { rateFormsFor } from 'han-compose/rate-forms'
@@ -752,6 +753,7 @@
           {@const label = [point(form.char), form.mj].filter(Boolean).join(' · ')}
           <button type="button" role="menuitemradio" class="ids-forms-item" data-form={form.char}
             aria-checked={variantPart === form.char} title={label} aria-label={`${form.char} ${label}`}
+            {@attach isFigure(form.char) ? idsCard('', { char: form.char, meta: form.mj ?? '' }) : idsCard('')}
             onclick={() => pickVariant(form.char)}><FigureText text={form.char} /></button>
         {/each}
       </div>
@@ -854,6 +856,7 @@
         <div class="ids-options">
           {#each figured as figure (figure.char)}
             <button type="button" class="ids-swap ids-figure" {disabled} title={[point(figure.char), figure.mj].filter(Boolean).join(' · ')} aria-label={[figure.char, point(figure.char), figure.mj].filter(Boolean).join(' ')}
+              {@attach idsCard('', { char: figure.char, meta: figure.mj ?? '' })}
               onclick={() => place(figure.char)}><FigureText text={figure.char} /></button>
           {/each}
           {#each pickedSwaps as item (item.char)}

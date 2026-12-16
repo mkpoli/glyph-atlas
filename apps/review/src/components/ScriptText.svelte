@@ -4,7 +4,6 @@
   import { drawn, isDescription, loadDrawing } from '../lib/ids.js'
   import { paintDrawing, paintedDrawing } from '../lib/composer/paint.js'
   import { isFigure } from '../lib/mjFigures.js'
-  import { figureFamilies } from '../lib/figures.js'
   import { tokens } from '../lib/decompose.js'
   import FigureText from './FigureText.svelte'
   import { t } from '../lib/i18n.svelte.js'
@@ -48,18 +47,12 @@
   $effect(() => {
     for (const part of parts) if (part.described && !drawn(part.text) && paintedDrawing(part.text) === undefined) show(part.text)
   })
-  let figured = $state({})
-  $effect(() => { for (const part of parts) if (part.figure && !figured[part.text]) figureFamilies(part.text).then(families => { figured[part.text] = families }, () => {}) })
-  const face = name => name ? `"${name}"` : null
   const language = ({ key, lang: own }) => own || lang || (key === 'hangul' || key === 'gugyeol' ? 'ko' : key === 'tangut' ? 'txg' : key === 'seal' ? 'lzh' : 'ja')
 </script>
 
-<span class="script-text" role="img" aria-label={description}>{#each parts as part, index (index)}{#if drawings[index]}<span class="script-char ids-drawing" data-script={part.key} lang={language(part)} title={titled ? `${part.said} · ${part.label}` : undefined} aria-hidden="true" style:--drawing={`url("${drawings[index]}")`}><span class="ids-copy">{part.text}</span></span>{:else}<span class="script-char" class:ids-text={part.described} class:figure={figured[part.text]} style:--figure-sans={face(figured[part.text]?.sans)} style:--figure-serif={face(figured[part.text]?.serif)} style:font-family={part.drawn ? DRAWN_FONT : null} data-script={part.key} lang={language(part)} title={titled ? `${part.said} · ${part.label}` : undefined} aria-hidden="true">{#each pieces(part) as token, at (at)}{#if partDrawing(token)}<span class="ids-drawing ids-part" style:--drawing={`url("${partDrawing(token)}")`}><span class="ids-copy">{token}</span></span>{:else if part.described && isFigure(token)}<FigureText text={token} />{:else}{token}{/if}{/each}</span>{/if}{/each}</span>
+<span class="script-text" role="img" aria-label={description}>{#each parts as part, index (index)}{#if drawings[index]}<span class="script-char ids-drawing" data-script={part.key} lang={language(part)} title={titled ? `${part.said} · ${part.label}` : undefined} aria-hidden="true" style:--drawing={`url("${drawings[index]}")`}><span class="ids-copy">{part.text}</span></span>{:else if part.figure}<span class="script-char" data-script={part.key} lang={language(part)} title={titled ? `${part.said} · ${part.label}` : undefined} aria-hidden="true"><FigureText text={part.text} /></span>{:else}<span class="script-char" class:ids-text={part.described} style:font-family={part.drawn ? DRAWN_FONT : null} data-script={part.key} lang={language(part)} title={titled ? `${part.said} · ${part.label}` : undefined} aria-hidden="true">{#each pieces(part) as token, at (at)}{#if partDrawing(token)}<span class="ids-drawing ids-part" style:--drawing={`url("${partDrawing(token)}")`}><span class="ids-copy">{token}</span></span>{:else if part.described && isFigure(token)}<FigureText text={token} />{:else}{token}{/if}{/each}</span>{/if}{/each}</span>
 
 <style>
-  /* A figure in the font that maps its sequence under the reader's face, then the fonts around it. */
-  .figure{font-family:var(--figure-sans,var(--char-face)),var(--char-font)}
-  :global(:root[data-typeface=serif]) .figure{font-family:var(--figure-serif,var(--char-face)),var(--char-font)}
   .ids-drawing{position:relative;display:inline-block;width:1em;height:1em;vertical-align:-0.12em;background:currentColor;
     -webkit-print-color-adjust:exact;print-color-adjust:exact;
     -webkit-mask:var(--drawing) center/contain no-repeat;mask:var(--drawing) center/contain no-repeat}
