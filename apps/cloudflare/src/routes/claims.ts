@@ -636,8 +636,21 @@ export const existingFormsQuery = () => 'SELECT f.id FROM json_each(?) j JOIN fo
 export const ownStructuresBatchQuery = (owned: string) => `SELECT a.subject,a.id,a.slot FROM json_each(?1) j
   JOIN assertions a ON a.subject=j.value AND a.predicate='has_structure' AND a.scope=''
   WHERE (a.asserted_by=?2 OR a.asserted_by IN ${owned})
-    AND NOT EXISTS (SELECT 1 FROM assertion_actions x WHERE x.assertion=a.id AND x.action='retract')
-  ORDER BY a.rowid DESC`;
+    AND NOT EXISTS (SELECT 1 FROM assertion_actions x WHERE x.assertion=a.id AND x.action='retract')`;
+const retractOtherStructures = (env: Env, key: string, actor: string, at: string, form: string, keepSlot: string, reason: string) =>
+  env.ATLAS.prepare(`INSERT INTO assertion_actions(id,submission,assertion,action,actor,at,reason)
+    SELECT 'cf:'||${SQL_UUID},?1,a.id,'retract',?2,?3,?4 FROM assertions a
+    WHERE a.subject=?5 AND a.predicate='has_structure' AND a.scope='' AND a.slot!=?6
+      AND (a.asserted_by=?2 OR a.asserted_by IN ${ownedActors(actor)})
+      AND NOT EXISTS (SELECT 1 FROM assertion_actions x WHERE x.assertion=a.id AND x.action='retract')`)
+    .bind(key + '/retract', actor, at, reason, form, keepSlot);
+const retractOneStructure = (env: Env, key: string, actor: string, at: string, form: string, slot: string, reason: string) =>
+  env.ATLAS.prepare(`INSERT INTO assertion_actions(id,submission,assertion,action,actor,at,reason)
+    SELECT 'cf:'||${SQL_UUID},?1,a.id,'retract',?2,?3,?4 FROM assertions a
+    WHERE a.subject=?5 AND a.predicate='has_structure' AND a.scope='' AND a.slot=?6
+      AND (a.asserted_by=?2 OR a.asserted_by IN ${ownedActors(actor)})
+      AND NOT EXISTS (SELECT 1 FROM assertion_actions x WHERE x.assertion=a.id AND x.action='retract')`)
+    .bind(key + '/retract', actor, at, reason, form, slot);
 /** Move or clear `actor`'s `has_structure` claims on up to `STRUCTURE_BATCH_MAX` forms in one
  *  atomic ledger submission (used when renaming or dissolving a 構形 folder). Each move names `form`
  *  (id or written text), a target structure (as `setStructure` names one), and optionally `remove`
@@ -674,7 +687,6 @@ export async function setStructuresBatch(env: Env, input: Json, actor: string, t
     if (seenForms.has(form)) tools.fail(422, 'A batch names each form once.');
     seenForms.add(form);
     const remove = (entry as Json).remove === true;
-    const replace = (entry as Json).replace !== false && !remove;
     const targetKey = tools.canonical({
       structure: (entry as Json).structure ?? null,
       label: (entry as Json).label ?? null,
@@ -683,7 +695,7 @@ export async function setStructuresBatch(env: Env, input: Json, actor: string, t
       head: (entry as Json).head === true,
       known: !remove,
     });
-    parsed.push({ form, representation, remove, replace, targetKey, entry: entry as Json });
+    parsed.push({ form, representation, remove, replace: !remove, targetKey, entry: entry as Json });
   }
   const formIds = parsed.map(m => m.form);
   const [existingRows, ownRows, currentRows] = await Promise.all([
@@ -725,17 +737,20 @@ export async function setStructuresBatch(env: Env, input: Json, actor: string, t
     const held = heldByForm.get(move.form)?.has(structure.id) ?? false;
     if (move.remove) {
       if (!own) continue;
-      const retract = await planAction(env, { key: key + '/retract', actor, target: own.id, action: 'retract', reason: 'cleared', admin: false, at }, ledger);
-      plan.statements.push(...retract.statements); plan.keys.push(...retract.keys);
+      plan.statements.push(retractOneStructure(env, key, actor, at, move.form, structure.id, 'cleared'));
+      plan.keys.push([move.form, 'has_structure', '', structure.id]);
       removed += 1;
       continue;
     }
+    // Atomically retract any other live has_structure claims by this actor inside the D1 batch
+    // so concurrent moves cannot leave conflicting filings for the same form.
+    plan.statements.push(retractOtherStructures(env, key, actor, at, move.form, structure.id, 'replaced'));
+    for (const claim of others) plan.keys.push([move.form, 'has_structure', '', claim.slot]);
     if (own && held && !others.length) continue;
     const again = Boolean(own) && !held;
-    const taken = [...(again ? [own!] : []), ...others];
-    for (const claim of taken) {
-      const retract = await planAction(env, { key: key + '/retract', actor, target: claim.id, action: 'retract', reason: 'replaced', admin: false, at }, ledger);
-      plan.statements.push(...retract.statements); plan.keys.push(...retract.keys);
+    if (again) {
+      plan.statements.push(retractOneStructure(env, key, actor, at, move.form, structure.id, 'replaced'));
+      plan.keys.push([move.form, 'has_structure', '', structure.id]);
     }
     if (!own || again) {
       if (!existing.has(move.form) && !namedForms.has(move.form)) {

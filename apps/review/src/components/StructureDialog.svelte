@@ -198,11 +198,13 @@
     renameComposing = false
     tick().then(() => { renameInput?.focus(); renameInput?.select() })
   }
-  function cancelRename() {
+  function cancelRename(restoreFocus = false) {
+    const prev = renaming
     renaming = null
     renameDraft = ''
     renameComposing = false
     error = ''
+    if (restoreFocus && prev) tick().then(() => handleOf(prev)?.focus({ preventScroll: true }))
   }
   async function applyRename(tray, rawSequence) {
     if (busy || !me) return
@@ -219,7 +221,12 @@
     const targetLabel = existing ? existing.label : created.label
     const targetSpec = existing ? existing.target : { label: created.label }
     const members = tray.forms.map(form => form.char)
-    if (!members.length) {
+    const allChildFolds = [...folds.entries()].filter(([, link]) => link.head === tray.id)
+    const childFolds = allChildFolds
+      .filter(([, link]) => link.by.includes(me))
+      .map(([partId]) => trays.find(other => other.id === partId))
+      .filter(Boolean)
+    if (!members.length && !allChildFolds.length) {
       if (existing) {
         trays = trays.filter(other => other.id !== tray.id)
       } else {
@@ -230,30 +237,32 @@
       handleOf(targetId)?.focus({ preventScroll: true })
       return
     }
-    const dropIds = new Set([tray.id])
-    const childFolds = [...folds.entries()]
-      .filter(([, link]) => link.head === tray.id && link.by.includes(me))
-      .map(([partId]) => trays.find(other => other.id === partId))
-      .filter(Boolean)
+    if (!members.length && !childFolds.length) {
+      notice = t('structure.removeDerived')
+      return
+    }
+    const dropIds = allChildFolds.length === childFolds.length ? new Set([tray.id]) : null
     await commit(
       { tray: targetId },
       targetId,
       () => {
-        if (existing) {
+        if (existing && dropIds) {
           trays = trays.filter(other => other.id !== tray.id)
-        } else {
+        } else if (dropIds) {
           trays = trays.map(other => other.id === tray.id ? { ...other, id: targetId, label: targetLabel, rank: 0, target: { label: targetLabel } } : other)
+        } else if (!existing) {
+          trays = [...trays, { id: targetId, label: targetLabel, rank: 0, target: { label: targetLabel } }]
         }
         const nextKnown = new Map(known)
         for (const char of members) nextKnown.set(char, standsIn(targetId, [me], targetLabel))
         known = nextKnown
         if (childFolds.length) {
-          folds = new Map([...folds].map(([part, link]) => [part, link.head === tray.id ? { ...link, head: targetId } : link]))
+          folds = new Map([...folds].map(([part, link]) => [part, link.head === tray.id && link.by.includes(me) ? { ...link, head: targetId } : link]))
         }
         landed = targetId
       },
       async () => {
-        await setStructuresBatch(members.map(form => ({ form, ...targetSpec })))
+        if (members.length) await setStructuresBatch(members.map(form => ({ form, ...targetSpec })))
         for (const part of childFolds) {
           if (part.id !== targetId) await setFold(part.target, targetSpec)
         }
@@ -271,7 +280,12 @@
     error = ''
     notice = ''
     if (foldedByMe(tray.id)) return split(tray.id)
+    const hasChildren = [...folds.values()].some(link => link.head === tray.id)
     if (!tray.forms.length) {
+      if (hasChildren) {
+        notice = t('structure.removeDerived')
+        return
+      }
       trays = trays.filter(other => other.id !== tray.id)
       return
     }
@@ -280,7 +294,7 @@
       notice = t('structure.removeDerived')
       return
     }
-    const dropIds = mine.length === tray.forms.length ? new Set([tray.id]) : null
+    const dropIds = !hasChildren && mine.length === tray.forms.length ? new Set([tray.id]) : null
     await commit(
       { tray: tray.id },
       null,
@@ -513,7 +527,7 @@
     if (event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
-      cancelRename()
+      cancelRename(true)
     } else if (event.key === 'Enter') {
       event.preventDefault()
       if (event.isComposing || event.keyCode === 229) return
@@ -530,7 +544,7 @@
 
   const titleOf = form => form.regions ? `${form.char} ${form.regions}` : proposedHere(form.char) ? `${form.char} · ${t('chips.derived')}` : form.char
   function cancel(event) {
-    if (renaming) { event.preventDefault(); cancelRename() }
+    if (renaming) { event.preventDefault(); cancelRename(true) }
     else if (held || lifted) { event.preventDefault(); release() }
     else if (creating) { event.preventDefault(); creating = false }
   }
@@ -586,7 +600,7 @@
           title={t('structure.renameSave')} aria-label={t('structure.renameSave')}>✓</button>
         <button type="button" class="tray-act" disabled={Boolean(busy)}
           title={t('structure.close')} aria-label={t('structure.close')}
-          onclick={event => { event.stopPropagation(); cancelRename() }}>×</button>
+          onclick={event => { event.stopPropagation(); cancelRename(true) }}>×</button>
       </form>
       {#if renameComposing}
         <div class="tray-rename-composer">
