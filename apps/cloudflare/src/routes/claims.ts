@@ -525,7 +525,8 @@ const UNSTRUCTURED = /[〾㇯]/u;
 export const CUSTOM_STRUCTURE = { scheme: 'custom-ids', version: '1', policy: 'custom-v1' } as const;
 type StructureSource = NonNullable<Awaited<ReturnType<typeof structureSource>>>;
 /** Validates and normalizes a reader-written 構形 label: variation selectors are dropped, custom
- *  parts and compatibility ideographs are normalized, and approximate/subtracting operators are refused. */
+ *  parts, compatibility ideographs and curated lossless component folds are normalized, and
+ *  approximate/subtracting operators are refused. */
 export function customStructureLabel(raw: string, fail: ClaimTools['fail']): string {
   const cleaned = raw.trim().normalize('NFC').replace(SELECTORS, '');
   const value = typed(cleaned);
