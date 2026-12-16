@@ -139,6 +139,18 @@ export function fineStyleOfName(name: string | null | undefined): FineStyle {
   if (name === 'printed') return 'ming';
   return 'unassessed';
 }
+export const REVIEWED_STATES = new Set(['checked', 'flagged', 'hard']);
+/** State codes that count as reviewed (`checked`, `flagged`, `hard`) from `codeNames(env)`. */
+export function reviewedStateCodes(names: Map<string, string>): Set<number> {
+  const out = new Set<number>();
+  for (const [key, val] of names) {
+    if (!key.startsWith('state:') || !REVIEWED_STATES.has(val)) continue;
+    const code = Number(key.slice(6));
+    if (Number.isInteger(code)) out.add(code);
+  }
+  return out;
+}
+
 export type StyleLookup = {
   nameOf: (code: number | null) => FineStyle;
   codesOf: (selected: Iterable<FineStyle>) => number[];
@@ -381,11 +393,11 @@ export async function galleryPage(env: Env, q: GalleryQuery): Promise<{ ids: num
   return { ids: page.map(row => row.id), next: rows.length > q.limit ? cursor(last.at[0], last.at[1], last) : null };
 }
 
-/** How many crops each style group holds in a year range, the withheld apart, which the counts cannot
+/** How many crops each style group holds in a year range, the withheld and review state apart, which the counts cannot
  *  answer, on either axis: one count per source, over the index the range is read from. */
 export function rangeCountQuery(q: GalleryQuery, phase: 'R' | 'K', source: Source) {
   const range = rangeQuery({ ...q, group: null, styles: null, withheld: true }, phase, source, null, 1);
   if (!range) return null;
   const from = range.sql.slice(range.sql.indexOf(' FROM '), range.sql.lastIndexOf(' ORDER BY '));
-  return { sql: `SELECT style,quiz,count(*) AS n${from} GROUP BY style,quiz`, values: range.values.slice(0, -1) };
+  return { sql: `SELECT style,quiz,state,count(*) AS n${from} GROUP BY style,quiz,state`, values: range.values.slice(0, -1) };
 }
