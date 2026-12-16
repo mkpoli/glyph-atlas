@@ -5661,7 +5661,7 @@ def test_submit_roadmap_iiif_rights_gate_duplicate_and_submission(tmp_path, monk
     assert calls[-1] == (
         "/api/roadmap/submissions",
         "bot-secret",
-        {"url": "https://kokusho.nijl.ac.jp/biblio/300080902/1", "stage": "dictionaries", "credit_name": "玄晖allen"},
+        {"url": "https://kokusho.nijl.ac.jp/biblio/300080902/1", "stage": "dictionaries", "credit_name": "allen"},
     )
 
 
