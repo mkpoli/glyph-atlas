@@ -145,4 +145,19 @@ const sampleCounts = [
   assert.deepEqual(pageWindow(10, 10), [1, '…', 8, 9, 10])
 }
 
+// Unlabelled-only graphemes are retained with 0 attested forms and excluded from length=1
+{
+  const withUnlabelled = [...sampleCounts, ['', 'U+6642', 3, 0]]
+  const all = buildGraphemePage(withUnlabelled, {})
+  const unlabelled = all.items.find(g => g.key === 'U+6642')
+  assert.ok(unlabelled)
+  assert.equal(unlabelled.count, 3)
+  assert.deepEqual(unlabelled.members, [])
+  assert.equal(all.lengthCounts.all, 6)
+  assert.equal(all.lengthCounts['1'], 2)
+
+  const exact1 = buildGraphemePage(withUnlabelled, { length: '1' })
+  assert.equal(exact1.items.some(g => g.key === 'U+6642'), false)
+}
+
 console.log('grapheme-list.test.mjs: ok')

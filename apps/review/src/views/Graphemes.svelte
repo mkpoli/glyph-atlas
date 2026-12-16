@@ -1,5 +1,5 @@
 <script>
-  import { onMount } from 'svelte'
+  import { untrack } from 'svelte'
   import ReferenceGlyph from '../components/ReferenceGlyph.svelte'
   import { labelParts, labelSize } from '$worker/graphemeLabel.ts'
   import { graphemeCounts, number } from '../lib/client.js'
@@ -56,8 +56,14 @@
     }
   }
 
-  onMount(() => {
-    if (!initial) loadCounts()
+  $effect(() => {
+    if (initial) {
+      error = ''
+      return
+    }
+    if (!counts && !untrack(() => loading || error)) {
+      untrack(() => loadCounts())
+    }
   })
 </script>
 

@@ -66,7 +66,12 @@ export function buildGraphemePage(counts, params = {}) {
   const allGroups = gatherGraphemes({
     counts: counts ?? [],
     ...(group === 'all' ? {} : { inScript: text => categoryOf(text) === group }),
-  })
+  }).map(item => ({
+    ...item,
+    // `gatherGraphemes` inserts a zero-count placeholder when only unlabelled crops exist;
+    // keep the grapheme, but count and display only genuinely attested character forms.
+    members: item.members.filter(member => member.count > 0),
+  }))
 
   const lengthCounts = Object.fromEntries(LENGTH_PRESETS.map(preset => [preset, 0]))
   let maxLength = 0
