@@ -1,0 +1,10 @@
+id: rcc
+name: 珍字集覽（Rare Character Compendium, RCC）
+publisher: Rare Character Compendium contributors
+kind: reference-table
+url: https://rare.glyphatlas.org/
+licence: CC-BY-SA-4.0
+licence_evidence: https://rare.glyphatlas.org/
+attribution: 珍字集覽（Rare Character Compendium）, CC BY-SA 4.0
+notes:
+  - Attested encoded variant and simplified relations exported from rare.glyphatlas.org via han-variants.
