@@ -130,6 +130,7 @@ def test_an_image_another_crop_names_stays_mapped(layout, withdraw, monkeypatch,
     k1, k2, kb1 = media_key("ex:a1"), media_key("ex:a2"), media_key("ex:b1")
     publish.media_map.merge([(k1, PACK, 0, 10, "image/webp"), (k2, PACK, 10, 10, "image/webp")])
     publish.media_map.send(remote.upload)
+    remote.packs[PACK] = 20
     twin = list(unit("ex:z1", "hl:z1", {"x": 0, "y": 0, "w": 10, "h": 10}, "あ", document="book:z"))
     twin[UNITS.index("data")] = json.dumps({"page_id": "hl:z1", "box": {"x": 0, "y": 0, "w": 10, "h": 10},
                                             "image": media_url("ex:a1"), "label": "あ"})

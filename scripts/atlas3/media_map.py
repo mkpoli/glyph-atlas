@@ -42,6 +42,21 @@ def read_shard(prefix):
     return json.loads(gzip.decompress(path.read_bytes()))
 
 
+def require_range(ends, obj, offset, size):
+    """Track the minimum length of each content-addressed pack. Older numbered packs live elsewhere."""
+    if addressed(obj):
+        if offset < 0 or size <= 0:
+            sys.exit(f"invalid image pack range in {obj} at {offset} of size {size}")
+        ends[obj] = max(ends.get(obj, 0), offset + size)
+
+
+def pack_ends(places):
+    ends = {}
+    for obj, offset, size in places:
+        require_range(ends, obj, offset, size)
+    return ends
+
+
 def grow(rows):
     """The local shards that (key, object, offset, size, content_type) rows add keys to, as merged, the
     rows whose keys are new, and where each key's image is served from, as {key: [object, offset, size]}.
@@ -76,11 +91,11 @@ def grow(rows):
     return grown, fresh, placed
 
 
-def merge(rows, save=True):
+def merge(rows):
     """Merge (key, object, offset, size, content_type) rows into the local shards and return the number
     of new keys and of shards they fall in."""
     grown, fresh, _placed = grow(rows)
-    if save and grown:
+    if grown:
         write(grown)
     return len(fresh), len(grown)
 
@@ -116,6 +131,16 @@ def remove(keys):
     return gone
 
 
+def queued_ranges(ends):
+    """A send also publishes shards left by an interrupted command. Check only objects still in use."""
+    unsent = OUT / "media" / "unsent"
+    if unsent.exists():
+        for prefix in set(unsent.read_text().split()):
+            shard = read_shard(prefix)
+            for index, offset, size, *_ in shard["keys"].values():
+                require_range(ends, shard["objects"][index], offset, size)
+
+
 def send(upload):
     """Upload the shards listed in `out/media/unsent` with `upload(files, prefix)`, then clear the list."""
     unsent = OUT / "media" / "unsent"
@@ -132,7 +157,7 @@ def send(upload):
 
 
 def main():
-    from publish import upload  # publish imports this module, so it is read here
+    from publish import upload, verify_media_packs  # publish imports this module, so it is read here
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("media", type=Path, help="an SQLite file with a media(key, object, offset, size, content_type) table")
@@ -142,11 +167,14 @@ def main():
     fcntl.flock(lock, fcntl.LOCK_EX)
     src = sqlite3.connect(f"file:{args.media}?mode=ro", uri=True)
     rows = src.execute("SELECT key, object, offset, size, content_type FROM media")
-    new, shards = merge(rows, save=not args.dry_run)
-    print(f"{new} new images in {shards} shards", flush=True)
+    grown, fresh, placed = grow(rows)
+    print(f"{len(fresh)} new images in {len(grown)} shards", flush=True)
     if args.dry_run:
         print("dry run: nothing written or uploaded", flush=True)
         return
+    verify_media_packs(pack_ends(placed.values()))
+    if grown:
+        write(grown)
     print(f"{send(upload)} shards uploaded", flush=True)
 
 

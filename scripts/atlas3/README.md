@@ -298,10 +298,11 @@ Hangul pool 1,750; each crop taken from the list costs three more D1 rows.
 
 `media_map.py <media.sqlite>` (dry run with `--dry-run`) merges a `media` table into the image key
 map: `v3/media/<first three hex digits>.json.gz` in R2, each image key's pack, offset and size, with
-local copies under `out/media/`. A key mapped to another place stops the run before anything is
-written. So does a new key in a pack not named by its content (`pack_names.py`): the bucket's
-numbered packs belong to earlier publications. A publish also stops when a corpus glyph it has never published
-has its record in such a pack. Changed shards are listed in `out/media/unsent` until they are uploaded, so an interrupted
+local copies under `out/media/`. An existing key keeps its published location. Before sending, `publish.py` and
+`media_map.py` check the sizes of the content-addressed image packs in R2 against the byte ranges
+they need, including unsent shards. Dry runs skip this listing. A new key in a numbered pack
+stops the run (`pack_names.py`) because the bucket's numbered packs belong to earlier publications.
+A publish also stops when a new corpus glyph has its record in such a pack. Changed shards are listed in `out/media/unsent` until they are uploaded, so an interrupted
 run's shards go with the next. A publish whose catalogue has a `media` table adds its images the same
 way and uploads them before its bundles. The first map comes from the live `media` table:
 5,271,887 images in 4,096 shards, 354 MB.
