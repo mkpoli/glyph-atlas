@@ -99,3 +99,32 @@ def test_offline_discovery_limit_and_missing_bid(tmp_path: Path) -> None:
 
     with pytest.raises(FileNotFoundError):
         nijl_kokusho.import_all(tmp_path / "missing", bids=["999999999"], cache=cache, offline=True)
+
+
+def test_discover_bids_and_manifest_use_net_download(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, str | None]] = []
+
+    def fake_download(url: str, dest: Path, *, expected: str | None = None, refresh: bool = False, **_: object) -> Path:
+        calls.append((url, expected))
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if "groups/Kokusho/projects" in url:
+            payload = [{"path": "300096393_text"}, {"path": "other_repo"}, {"path": "300096392_text"}]
+            dest.write_text(json.dumps(payload), encoding="utf-8")
+            return dest
+        if "300096393/manifest" in url:
+            dest.write_text(json.dumps({"label": "風詠林", "attribution": "九州大学"}), encoding="utf-8")
+            return dest
+        raise nijl_kokusho.net.DownloadError("404")
+
+    monkeypatch.setattr(nijl_kokusho.net, "download", fake_download)
+    raw = nijl_kokusho.source_file()
+
+    bids = nijl_kokusho.discover_bids(2, raw=raw, cache=tmp_path)
+    assert bids == ["300096393", "300096392"]
+
+    meta = nijl_kokusho._fetch_manifest_meta("300096393", tmp_path, offline=False, raw=raw)
+    assert meta["label"] == "風詠林"
+
+    missing = nijl_kokusho._fetch_manifest_meta("999999999", tmp_path, offline=False, raw=raw)
+    assert missing == {}
+    assert all(expected == "json" for _, expected in calls)
