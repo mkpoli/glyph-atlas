@@ -1,4 +1,5 @@
 import { claimedGrapheme, writtenLabel } from './identity.js'
+import { formNames } from './formState.js'
 import { fineStyleOf } from './style.js'
 
 const reviewBucket = item => item?.state === 'checked' ? 'checked'
@@ -21,6 +22,7 @@ export function savedTile(tile, record) {
 export function countsMoved(before, after) {
   if (!before || writtenLabel(before) !== writtenLabel(after)) return 'totals'
   if (Object.hasOwn(before, 'grapheme_claim') && claimedGrapheme(before) !== claimedGrapheme(after)) return 'totals'
+  if (formNames(before?.form).join('\0') !== formNames(after?.form).join('\0')) return 'totals'
   return fineStyleOf(before) === fineStyleOf(after) && reviewBucket(before) === reviewBucket(after) ? null : 'facets'
 }
 
