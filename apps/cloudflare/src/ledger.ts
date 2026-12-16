@@ -7,6 +7,8 @@
 import catalogue from '../../../data/ledger.json';
 import { publicId } from './atlas3';
 import { catalogueStamps, headsKey } from './atlas3Stamps';
+import { idsCharacter } from './category';
+import { FORM_LONGEST, FORM_TEXT_LONGEST, drawnForm, isSequence } from './representation';
 
 type Json = Record<string, any>;
 type Predicate = { label: string; subject: string; objects: string[]; values?: string[]; value_shape?: string; cardinality: 'one' | 'many';
@@ -345,15 +347,47 @@ async function refiled(plan: Plan, tools: LedgerTools) {
   if (tools.refile && plan.keys.some(key => key[1] === 'has_grapheme')) for (const crop of plan.crops ?? []) await tools.refile(crop);
 }
 
-// A grapheme is named by its code points (`U+5F8C`, at most four), as the site's character keys are.
-export const GRAPHEME_KEY = /^U\+[0-9A-F]{4,6}( U\+[0-9A-F]{4,6}){0,3}$/;
+// A grapheme is named by its code points (`U+5F8C`, at most four, or a well-formed IDS description),
+// as the site's character keys are.
+export const GRAPHEME_KEY = /^U\+[0-9A-F]{4,6}( U\+[0-9A-F]{4,6})*$/;
 export const keyText = (key: string) => key.split(' ').map(point => String.fromCodePoint(parseInt(point.slice(2), 16))).join('');
 // A Unicode scalar value: within the code space, and no surrogate.
 const scalar = (point: string) => { const n = parseInt(point.slice(2), 16); return n <= 0x10FFFF && (n < 0xD800 || n > 0xDFFF) };
 const keyOf = (text: string) => [...text].map(c => 'U+' + c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')).join(' ');
 /** Whether `key` names a grapheme as the site writes its keys: `U+5F8C`, never `U+005F8C`. */
-export const graphemeKey = (key: unknown): key is string => typeof key === 'string' && GRAPHEME_KEY.test(key) && key.split(' ').every(scalar)
-  && keyOf(keyText(key)) === key;
+export const graphemeKey = (key: unknown): key is string => {
+  if (typeof key !== 'string' || !GRAPHEME_KEY.test(key)) return false;
+  const points = key.split(' ');
+  if (points.length > FORM_LONGEST || !points.every(scalar)) return false;
+  const text = keyText(key);
+  return keyOf(text) === key && (points.length <= 4 || idsCharacter(text));
+};
+/** Whether `text` may be added as a new grapheme: not control/format/surrogate/whitespace,
+ *  not a bare combining mark, and if it begins with an IDS operator, a well-formed IDS. */
+export const validGraphemeText = (text: string): boolean => {
+  if (!text || /[\p{Cc}\p{Cf}\p{Cs}\p{Z}]/u.test(text) || /^\p{M}/u.test(text)) return false;
+  return isSequence(text) ? idsCharacter(text) : true;
+};
+/** Resolve a grapheme key to the head of its family. If the character is not in `graphemes` yet
+ *  and is a valid grapheme (or a drawn form whose grapheme is resolved), returns `{ head, create: true }`
+ *  so the caller can insert it atomically in the same batch as the claim. */
+export async function resolveGrapheme(env: Env, key: unknown): Promise<{ head: string; create: boolean } | null> {
+  if (!graphemeKey(key)) return null;
+  let head = (await keyHeads(env, [key], { fresh: true })).get(key)!;
+  if ((await headKeys(env, [head])).length) return { head, create: false };
+  const text = keyText(head);
+  const drawn = drawnForm(text);
+  if (drawn) {
+    const forKey = keyOf(drawn.for);
+    head = (await keyHeads(env, [forKey], { fresh: true })).get(forKey)!;
+    if ((await headKeys(env, [head])).length) return { head, create: false };
+    return validGraphemeText(keyText(head)) ? { head, create: true } : null;
+  }
+  return validGraphemeText(text) ? { head, create: true } : null;
+}
+/** Statement that adds a newly claimed grapheme to `graphemes` as its own family head. */
+export const ensureGraphemeStatement = (env: Env, key: string) =>
+  env.ATLAS.prepare('INSERT OR IGNORE INTO graphemes(text) VALUES(?)').bind(keyText(key));
 /** The key of the grapheme that heads the family each of `keys` is filed under now; a key the table
  *  does not hold heads itself. Uses `JOIN json_each` instead of an `IN` subquery to avoid a temp B-tree. */
 export const keyHeadsQuery = () => `SELECT g.text,coalesce(h.text,g.text) AS head FROM json_each(?) j
@@ -444,16 +478,28 @@ export async function writeClaim(env: Env, input: Json, actor: string, tools: Le
   const scope = tools.text(input.scope ?? '', 128, 'scope') ?? '';
   const raw = input.claims;
   if (!Array.isArray(raw) || raw.length < 1 || raw.length > MEMBERS_MAX) tools.fail(422, `A claim names 1–${MEMBERS_MAX} values.`);
-  const members: Member[] = raw.map((m: Json) => ({ object: m?.object == null ? null : tools.text(m.object, 128, 'object', true),
+  const members: Member[] = raw.map((m: Json) => ({ object: m?.object == null ? null : tools.text(m.object, FORM_TEXT_LONGEST, 'object', true),
     value: m?.value ?? null, confidence: m?.confidence ?? null, confidence_scheme: m?.confidence_scheme == null ? null : tools.text(m.confidence_scheme, 64, 'confidence scheme', true) }));
   // An object this route can name is a form or a word the site holds, or a grapheme: the head of the family
-  // its key is filed under now, so a claim kept under a key that has joined another family is the head's.
+  // its key is filed under now (or a new grapheme added with the claim), so a claim kept under a key that
+  // has joined another family is the head's.
   const heads = await keyHeads(env, members.flatMap(m => m.object === null ? [] : [m.object]), { fresh: true });
   for (const m of members) if (m.object !== null) m.object = heads.get(m.object)!;
   const named = members.flatMap(m => m.object === null ? [] : [m.object]);
   const kinds: Record<string, string> = named.length ? Object.fromEntries((await env.ATLAS.prepare(`SELECT id,'form' AS kind FROM forms WHERE id IN (SELECT value FROM json_each(?1))
     UNION ALL SELECT id,'word' FROM words WHERE id IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(named)).all<{ id: string; kind: string }>()).results.map(r => [r.id, r.kind])) : {};
   for (const key of await headKeys(env, named)) kinds[key] = 'grapheme';
+  const newGraphemes = new Set<string>();
+  if (spec.objects.includes('grapheme')) {
+    for (const m of members) {
+      if (m.object === null || kinds[m.object]) continue;
+      const resolved = await resolveGrapheme(env, m.object);
+      if (!resolved) continue;
+      m.object = resolved.head;
+      kinds[resolved.head] = 'grapheme';
+      if (resolved.create) newGraphemes.add(resolved.head);
+    }
+  }
   const method = tools.text(input.method ?? null, 64, 'method');
   if (input.evidence != null && !Array.isArray(input.evidence)) tools.fail(422, 'Evidence is a list.');
   const evidence: Evidence[] = (input.evidence ?? []).map((e: Json) => ({ kind: tools.text(e?.kind, 16, 'evidence kind', true)!,
@@ -464,6 +510,7 @@ export async function writeClaim(env: Env, input: Json, actor: string, tools: Le
   sameVersion(crop, input.crop_version, tools.fail);
   const at = new Date().toISOString();
   const plan = await planClaim(env, { key, actor, crop, predicate, scope, members, at, method, evidence }, tools);
+  for (const grapheme of newGraphemes) plan.statements.unshift(ensureGraphemeStatement(env, grapheme));
   const saved = await commitPlan(env, { key, actor, signature, at }, plan, { submission: key, crop: crop.id, cut: crop.cut, assertions: plan.assertions }, tools);
   return { ...answered(saved), current: await currentOf(env, { crop: crop.id }) };
 }

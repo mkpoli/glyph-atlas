@@ -10,8 +10,8 @@ import { cropGraphemes, cropStructures, structureLabelsQuery, cropWords } from '
 import { cropReadings, READING_PREDICATES } from '../cropReadings';
 import { slotBacking, wordSlot } from '../cropWords';
 import { axisOf } from '../dating';
-import { actOnClaim, checkClaims, claimsOf, commitPlan, type CropNow, effectiveCut, graphemeKey, headKeys, keyHeads, keyText, ledgerPage, type LedgerTools, type Member,
-  ownedActors, planAction, planClaim, planSubjectClaim, PREDICATES, type Plan, resolveSlots, restsOn, retractOwn, RUN_MAX, sameVersion, savedSubmission, SQL_UUID, submissionId, withCrop, writeClaim } from '../ledger';
+import { actOnClaim, checkClaims, claimsOf, commitPlan, type CropNow, effectiveCut, ensureGraphemeStatement, graphemeKey, keyHeads, keyText, ledgerPage, type LedgerTools, type Member,
+  ownedActors, planAction, planClaim, planSubjectClaim, PREDICATES, type Plan, resolveGrapheme, resolveSlots, restsOn, retractOwn, RUN_MAX, sameVersion, savedSubmission, SQL_UUID, submissionId, withCrop, writeClaim } from '../ledger';
 import { canonical, literal } from '../input';
 import { readRecords, recordKey } from '../records';
 import { refileRuns } from './runs';
@@ -297,12 +297,11 @@ async function namingId(form: string) {
 }
 
 /** The grapheme a new claim names: the head its key is filed under, so a claim made on a page read, or
- *  kept on a device, before its key joined another family is the head's. 422 for a character the site
- *  does not hold. */
-async function claimedHead(env: Env, key: unknown, tools: ClaimTools): Promise<string> {
-  if (!graphemeKey(key)) return tools.fail(422, 'Name a grapheme by its code points.');
-  const head = (await keyHeads(env, [key], { fresh: true })).get(key)!;
-  return (await headKeys(env, [head])).length ? head : tools.fail(422, 'No such character.');
+ *  kept on a device, before its key joined another family is the head's. A valid character the site
+ *  does not hold yet is flagged with `create: true` so the save inserts it into `graphemes`. */
+async function claimedHead(env: Env, key: unknown, tools: ClaimTools): Promise<{ head: string; create: boolean }> {
+  const resolved = await resolveGrapheme(env, key);
+  return resolved ?? tools.fail(422, 'Name a grapheme by its code points.');
 }
 /** Set the reader's grapheme for one crop, named by its key (`U+5F8C`), or take back their own claim
  *  with `grapheme: null`; answer with the crop's grapheme slot and the grapheme the save took back. */
@@ -318,12 +317,14 @@ export async function setGrapheme(env: Env, input: Json, named: string, actor: s
     return { id: publicId(crop), grapheme_claim: (await cropGraphemes(env, [crop])).get(crop) ?? null, replaced: saved.replaced ?? null };
   }
   let member: Member | null = null;
+  let createGrapheme: string | null = null;
   if (input.grapheme !== null) {
     if (typeof input.grapheme === 'string' && GRAPHEME_STATES.has(input.grapheme)) {
       member = { object: null, value: input.grapheme, confidence: null, confidence_scheme: null };
       checkClaims('has_grapheme', [member], {}, tools.fail);
     } else {
-      const grapheme = await claimedHead(env, input.grapheme, tools);
+      const { head: grapheme, create } = await claimedHead(env, input.grapheme, tools);
+      if (create) createGrapheme = grapheme;
       member = { object: grapheme, value: null, confidence: null, confidence_scheme: null };
       checkClaims('has_grapheme', [member], { [grapheme]: 'grapheme' }, tools.fail);
     }
@@ -335,6 +336,7 @@ export async function setGrapheme(env: Env, input: Json, named: string, actor: s
   const at = new Date().toISOString();
   const plan = member ? await planClaim(env, { key, actor, crop, predicate: 'has_grapheme', scope: '', members: [member], at, method: 'crop-page' }, ledger)
     : await planAction(env, { key, actor, target: own!.id, action: 'retract', reason: 'cleared', admin: false, at }, ledger);
+  if (createGrapheme) plan.statements.unshift(ensureGraphemeStatement(env, createGrapheme));
   const result = await commitPlan(env, { key, actor, signature, at }, plan, { submission: key, crop: crop.id, cut: crop.cut, replaced: own?.object ?? ownState(own) }, ledger);
   return { id: publicId(crop.id), grapheme_claim: (await cropGraphemes(env, [crop.id])).get(crop.id) ?? null, replaced: result.replaced ?? null };
 }
@@ -418,12 +420,13 @@ export async function setWrittenFor(env: Env, input: Json, form: string, actor: 
   const saved = await savedSubmission(env, key, signature, tools.fail);
   if (saved) return { id: form, grapheme: (await keyHeads(env, [input.grapheme], { fresh: true })).get(input.grapheme), written_for: await writtenForOf(env, form), replaced: saved.replaced ?? null };
   if (!FORM_ID.test(form) || !await env.ATLAS.prepare('SELECT 1 FROM forms WHERE id=?').bind(form).first()) tools.fail(404, 'No such form.');
-  const named = input.grapheme == null ? null : tools.text(input.grapheme, 64, 'grapheme', true)!;
+  const named = input.grapheme == null ? null : tools.text(input.grapheme, FORM_TEXT_LONGEST, 'grapheme', true)!;
   if (!graphemeKey(named)) return tools.fail(422, 'Name a grapheme by its code points.');
   const remove = input.remove === true;
   const ownOf = (grapheme: string) => env.ATLAS.prepare(ownWrittenForQuery(ownedActors(actor))).bind(form, grapheme, actor).first<{ id: string }>();
   // A claim is taken back by the key it was recorded under, or by one that key heads.
-  let grapheme = remove ? named : await claimedHead(env, named, tools), own = await ownOf(grapheme);
+  const resolved = remove ? null : await claimedHead(env, named, tools);
+  let grapheme = remove ? named : resolved!.head, own = await ownOf(grapheme);
   if (remove && !own) {
     const head = (await keyHeads(env, [named], { fresh: true })).get(named)!;
     if (head !== named) { grapheme = head; own = await ownOf(head); }
@@ -450,6 +453,7 @@ export async function setWrittenFor(env: Env, input: Json, form: string, actor: 
     const claim = await planSubjectClaim(env, { key, actor, subject: form, predicate: 'written_for', scope: '', members: [member],
       at, method: 'form-picker' }, ledger);
     plan.statements.push(...claim.statements); plan.keys.push(...claim.keys);
+    if (resolved?.create) plan.statements.unshift(ensureGraphemeStatement(env, grapheme));
   }
   await commitPlan(env, { key, actor, signature, at }, plan, { submission: key, subject: form, replaced: remove ? grapheme : null }, ledger);
   return { id: form, grapheme, written_for: await writtenForOf(env, form), replaced: remove ? grapheme : null };
