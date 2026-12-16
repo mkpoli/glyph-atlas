@@ -178,8 +178,7 @@ def hosted_media_key(url):
 
 
 def validate_catalogue_images(src, catalogue_dir, tables, media_placed, published_place):
-    """Refuse to publish any live crop whose image or context_image is non-proxyable, external,
-    malformed, unreadable from its pack, or missing from the image key map."""
+    """Validate hosted images and return the required pack lengths for crops, contexts and scans."""
     bad, unmapped, missing_packs = [], [], []
     needed = defaultdict(dict)
     ends = media_map.pack_ends(media_placed.values())
@@ -205,6 +204,10 @@ def validate_catalogue_images(src, catalogue_dir, tables, media_placed, publishe
                 continue
             check_url(row_id, "image", data.get("image"), required=True)
             check_url(row_id, "context_image", data.get("context_image"), required=False)
+
+    if "pages" in tables:
+        for row_id, raw in src.execute("SELECT id, data FROM pages"):
+            check_url(row_id, "photo", json.loads(raw).get("photo"), required=False)
 
     for table in ("corpus_units", "record_places"):
         if table not in tables:
@@ -723,11 +726,12 @@ def send(database, file, stamp):
 
 def verify_media_packs(ends):
     """Check that R2 holds the byte ranges the image map will serve. One listing covers a whole catalogue."""
+    ends = ends.copy()
     media_map.queued_ranges(ends)
     if not ends:
         return
     listing = subprocess.run(["rclone", "lsf", f"{R2_REMOTE}:{BUCKET}/packs", "--files-only", "--max-depth", "1",
-                              "--format", "ps", "--separator", " "], capture_output=True, text=True, check=False)
+                              "--format", "ps", "--separator", " ", "--s3-no-check-bucket"], capture_output=True, text=True, check=False)
     if listing.returncode:
         sys.exit(f"cannot verify image packs in R2: {listing.stderr.strip() or 'rclone lsf failed'}")
     missing = set(ends)
@@ -1525,11 +1529,13 @@ def finish_unfinished(m):
     for (name,) in m.ids.execute("SELECT run FROM pending ORDER BY run").fetchall():
         print(f"finishing {name}", flush=True)
         run = OUT / "publish" / name
+        ends = {}
         if (run / "image-packs.json").exists():
-            verify_media_packs(json.loads((run / "image-packs.json").read_text()))
+            ends = json.loads((run / "image-packs.json").read_text())
         elif (run / "media.json").exists():
             # A run allocated before the full list of ranges was recorded.
-            verify_media_packs(media_map.pack_ends(row[1:4] for row in json.loads((run / "media.json").read_text())))
+            ends = media_map.pack_ends(row[1:4] for row in json.loads((run / "media.json").read_text()))
+        verify_media_packs(ends)
         deliver(m, run)
         if (OUT / "publish" / name / "refused-withdrawals.txt").exists():
             print(f"WARNING: {name} left withdrawn crops live that were reviewed on the site since; "

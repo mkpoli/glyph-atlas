@@ -215,3 +215,17 @@ def test_map_command_checks_shards_waiting_to_upload(layout, monkeypatch, tmp_pa
     remote.packs[A] = 10
     publish.media_map.main()
     assert remote.uploaded == ["abc.json.gz"]
+
+
+def test_resume_checks_queued_images_even_without_a_media_table(layout, monkeypatch):  # noqa: F811
+    _root, publish, remote = layout
+    mirror = publish.Mirror()
+    mirror.ids.execute("INSERT INTO pending VALUES('queued')")
+    publish.media_map.merge([(KEY, A, 0, 10, "image/webp")])
+    monkeypatch.setattr(publish, "deliver", lambda *args: pytest.fail("unchecked delivery"))
+    with pytest.raises(SystemExit, match="image packs missing"):
+        publish.finish_unfinished(mirror)
+    remote.packs[A] = 10
+    ends = {}
+    publish.verify_media_packs(ends)
+    assert not ends

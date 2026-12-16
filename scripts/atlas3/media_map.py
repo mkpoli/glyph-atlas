@@ -45,7 +45,7 @@ def read_shard(prefix):
 def require_range(ends, obj, offset, size):
     """Track the minimum length of each content-addressed pack. Older numbered packs live elsewhere."""
     if addressed(obj):
-        if offset < 0 or size <= 0:
+        if type(offset) is not int or type(size) is not int or offset < 0 or size <= 0:
             sys.exit(f"invalid image pack range in {obj} at {offset} of size {size}")
         ends[obj] = max(ends.get(obj, 0), offset + size)
 
