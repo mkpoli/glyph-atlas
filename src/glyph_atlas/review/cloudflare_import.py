@@ -8,10 +8,11 @@ from collections import Counter, defaultdict
 from copy import deepcopy
 
 from .. import evidence, recorded_terms, refs
+from ..clusters import is_one_character
 from ..evidence import crop_version
 from ..schema import Review
 from ..unit_scope import character_count
-from .atlas import identity_text, script_of_identity, single_character
+from .atlas import identity_text, script_of_identity
 from .characters import _source_digest, written_identity
 from .receipts import fingerprint
 from .store import RECUT, _change, _review, advanced
@@ -147,7 +148,7 @@ def _step(record, before):
     if verdict == "wrong" and not issue:
         raise Rejected("missing issue")
     written = identity_text(answer["character"]) if answer.get("character") else None
-    if written and (not single_character(written) or verdict != "wrong"):
+    if written and (not is_one_character(written) or verdict != "wrong"):
         raise Rejected("written identity does not match the decision")
     after = {**before, "revision": revision + 1}
     if written:
