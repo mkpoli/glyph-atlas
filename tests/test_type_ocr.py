@@ -214,3 +214,67 @@ def test_koji_line_text_and_enrich_lines_preserve_warichu_reading_order():
     enriched = enrich_lines_with_honkoku_koji(ocr, hl)
     assert enriched[0].text == "壁於保加倍と記載せり"
     assert enriched[0].confidence >= 0.99
+
+    # Also supports honkoku-lines jsonl.gz `bbox: [x, y, w, h]` + `text` schema.
+    hl_bbox = [{"bbox": [2310, 590, 90, 1820], "text": "壁《割書：於保｜加倍》と記載せり"}]
+    enriched_bbox = enrich_lines_with_honkoku_koji(ocr, hl_bbox)
+    assert enriched_bbox[0].text == "壁於保加倍と記載せり"
+    assert enriched_bbox[0].confidence >= 0.99
+
+
+def test_find_line_warichu_blocks_strips_edge_bleed_and_skips_single_kanji():
+    import numpy as np
+    from PIL import Image, ImageDraw
+
+    from glyph_atlas.type_ocr import find_line_warichu_blocks
+
+    # Wide skewed strip (x=0..115) with a 5px neighbor-column bleed on far left (x=0..4),
+    # a single left-right kanji like 海/距 (two halves separated by a central gutter, h=58),
+    # a kanji with a flat top bar like 五 (h=52), and a genuine 2x2 warichū block (x=52..112).
+    img = Image.new("L", (140, 420), 255)
+    dr = ImageDraw.Draw(img)
+
+    # Single left-right kanji (e.g. 海/距): h=56, left radical + right component
+    dr.rectangle([52, 20, 72, 76], fill=20)
+    dr.rectangle([80, 20, 112, 76], fill=20)
+
+    # Single kanji with flat horizontal top bar (e.g. 五): h=50
+    dr.rectangle([54, 100, 110, 106], fill=20)
+    dr.rectangle([60, 106, 74, 150], fill=20)
+    dr.rectangle([88, 106, 104, 150], fill=20)
+
+    # Genuine 2x2 warichū block with neighbor-column bleed at x=2..6 on top row
+    dr.rectangle([2, 182, 6, 212], fill=20)  # neighbor-column bleed
+    dr.rectangle([86, 182, 114, 214], fill=20)  # 於
+    dr.rectangle([86, 232, 114, 264], fill=20)  # 保
+    dr.rectangle([52, 182, 80, 214], fill=20)  # 加
+    dr.rectangle([52, 232, 80, 264], fill=20)  # 倍
+
+    gray = np.asarray(img, dtype=np.uint8)
+    line = OcrLine(x1=0, y1=0, x2=116, y2=300, text="海五於保加", vertical=True)
+    blocks = find_line_warichu_blocks(gray, line)
+
+    # Only the genuine 2x2 warichū block is detected (neither 海/距 nor 五 is split, and bleed is ignored).
+    assert len(blocks) == 1
+    blk = blocks[0]
+    assert len(blk.boxes) == 4
+    assert blk.x >= 48
+    assert blk.boxes[0][0] >= 80 and blk.boxes[1][0] >= 80
+    assert blk.boxes[2][0] < 80 and blk.boxes[3][0] < 80
+
+
+def test_sort_vertical_line_crops_warichu_handles_wide_skewed_line():
+    from glyph_atlas.type_ocr import _sort_vertical_line_crops_warichu
+
+    # Normal kanji are w=58 inside a skewed line box of line_width=116; warichū chars are w=34.
+    crops = [
+        CropItem(id="k1", x=2700, y=1900, w=58, h=58),
+        CropItem(id="k2", x=2700, y=1965, w=58, h=58),
+        CropItem(id="w_rt", x=2722, y=2030, w=36, h=33),  # 和 (right top)
+        CropItem(id="w_lt", x=2692, y=2029, w=32, h=35),  # 無 (left top)
+        CropItem(id="w_rb", x=2722, y=2064, w=36, h=35),  # 多 (right bottom)
+        CropItem(id="w_lb", x=2692, y=2062, w=33, h=36),  # 都 (left bottom)
+        CropItem(id="k3", x=2700, y=2115, w=58, h=58),
+    ]
+    ordered = [c.id for c in _sort_vertical_line_crops_warichu(crops, line_width=116.0)]
+    assert ordered == ["k1", "k2", "w_rt", "w_rb", "w_lt", "w_lb", "k3"]
