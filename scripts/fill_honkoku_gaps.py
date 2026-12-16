@@ -307,6 +307,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--ndlocr-bin", default="ndlocr-lite", help="Path to ndlocr-lite binary for --ocr-type")
     parser.add_argument("--ndl-cache", type=Path, default=None, help="Cache dir for ndlocr-lite JSONs")
+    parser.add_argument(
+        "--honkoku-lines",
+        type=Path,
+        default=None,
+        help="Optional honkoku-lines Parquet directory to enrich OCR lines with koji 割書 transcriptions",
+    )
     args = parser.parse_args(argv)
 
     t0 = time.monotonic()
@@ -391,6 +397,16 @@ def main(argv: list[str] | None = None) -> int:
                 ndlocr_bin=args.ndlocr_bin,
                 cache_dir=args.ndl_cache,
             ).get(img_path, [])
+            if args.honkoku_lines and args.honkoku_lines.exists():
+                import pyarrow.parquet as pq
+
+                hl_rows: list[dict] = []
+                for shard in sorted(args.honkoku_lines.glob("*.parquet")):
+                    tbl = pq.read_table(shard, filters=[("page_id", "=", pkey)])
+                    if tbl.num_rows > 0:
+                        hl_rows.extend(tbl.to_pylist())
+                if hl_rows:
+                    ndl_lines = type_ocr.enrich_lines_with_honkoku_koji(ndl_lines, hl_rows)
 
         with Image.open(img_path) as im:
             rgb = im.convert("RGB")
@@ -406,22 +422,28 @@ def main(argv: list[str] | None = None) -> int:
             pieces = segment.cut_page(dets, rgb, classifier, framing, style="auto")
             gray = np.asarray(rgb.convert("L"), dtype=np.uint8)
             rgb_arr = np.asarray(rgb, dtype=np.uint8)
-            new_boxes = select_gap_pieces(
-                pieces=pieces,
-                existing_boxes=existing_boxes,
-                page_layout=lay,
-                gray=gray,
-                rgb=rgb_arr,
-                width=iw,
-                height=ih,
-            )
+            new_boxes: list[Box] = []
+            # On typeset pages, run the warichū-aware 1D line-strip cutter FIRST so double-column
+            # inline annotations (於保｜加倍, 和地な｜らんか) are cut into individual glyphs before
+            # glyph-cutter can emit a merged multi-char box over them.
             if ndl_lines:
-                # Add line-guided projection cuts for any typeset characters missed by glyph-cutter.
-                occupied = [(b.x, b.y, b.w, b.h) for b in existing_boxes] + [
-                    (float(b.x), float(b.y), float(b.w), float(b.h)) for b in new_boxes
-                ]
+                occupied = [(b.x, b.y, b.w, b.h) for b in existing_boxes]
                 for bx, by, bw, bh in type_ocr.cut_typeset_page(rgb, ndl_lines, existing_boxes=occupied):
                     new_boxes.append(Box(x=bx, y=by, w=bw, h=bh))
+            all_existing_for_cutter = existing_boxes + [
+                CutterBox(float(b.x), float(b.y), float(b.w), float(b.h)) for b in new_boxes
+            ]
+            new_boxes.extend(
+                select_gap_pieces(
+                    pieces=pieces,
+                    existing_boxes=all_existing_for_cutter,
+                    page_layout=lay,
+                    gray=gray,
+                    rgb=rgb_arr,
+                    width=iw,
+                    height=ih,
+                )
+            )
 
         if len(new_boxes) < args.min_new:
             continue

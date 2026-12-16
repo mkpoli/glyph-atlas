@@ -123,13 +123,108 @@ def crops_from_bundle(bundle_crops: Sequence[dict[str, Any]]) -> list[CropItem]:
     return out
 
 
+def _sort_vertical_line_crops_warichu(crops: list[CropItem], line_width: float) -> list[CropItem]:
+    """Sort crops in a vertical line top-to-bottom, ordering double-column warichū right-column then left-column."""
+    if len(crops) < 2 or line_width <= 0:
+        return sorted(crops, key=lambda c: c.cy)
+    by_y = sorted(crops, key=lambda c: c.cy)
+    out: list[CropItem] = []
+    i = 0
+    n = len(by_y)
+    while i < n:
+        c = by_y[i]
+        # Check if `c` starts a narrow double-column warichū cluster (y-overlapping narrow crops).
+        if c.w <= 0.65 * line_width:
+            j = i + 1
+            cluster = [c]
+            max_y2 = c.y + c.h
+            while j < n and by_y[j].w <= 0.65 * line_width and by_y[j].y <= max_y2 + 0.55 * line_width:
+                cluster.append(by_y[j])
+                max_y2 = max(max_y2, by_y[j].y + by_y[j].h)
+                j += 1
+            if len(cluster) >= 2:
+                xs = [k.cx for k in cluster]
+                if max(xs) - min(xs) >= 0.25 * line_width:
+                    mid_x = (min(xs) + max(xs)) / 2.0
+                    right = sorted([k for k in cluster if k.cx >= mid_x], key=lambda k: k.cy)
+                    left = sorted([k for k in cluster if k.cx < mid_x], key=lambda k: k.cy)
+                    if right and left:
+                        out.extend(right)
+                        out.extend(left)
+                        i = j
+                        continue
+        out.append(c)
+        i += 1
+    return out
+
+
+def koji_line_text(raw_text: str) -> str:
+    """Extract clean reading-order Han/kana text (main + 割書 columns) from みんなで翻刻 koji markup."""
+    from . import koji
+
+    parsed = koji.parse(raw_text)
+    return "".join(
+        ch.text for ch in parsed.chars if ch.role in ("main", "warigaki") and is_han_or_kana(ch.text)
+    )
+
+
+def enrich_lines_with_honkoku_koji(
+    ocr_lines: Sequence[OcrLine],
+    honkoku_lines: Sequence[dict[str, Any]],
+) -> list[OcrLine]:
+    """Replace `OcrLine.text` with human-transcribed `koji` reading-order text when boxes overlap.
+
+    Especially improves 割註 (`《割書：於保｜加倍》`, `(《割書：和地な｜らんか》)`) where line OCR
+    often scrambles or drops double-column inline annotations.
+    """
+    if not honkoku_lines:
+        return list(ocr_lines)
+    out: list[OcrLine] = []
+    for ln in ocr_lines:
+        best_text: str | None = None
+        best_ov = 0.0
+        for hl in honkoku_lines:
+            hb = hl.get("box")
+            raw = hl.get("text_raw") or hl.get("text") or ""
+            if not hb or not raw:
+                continue
+            hx1, hy1 = float(hb["x"]), float(hb["y"])
+            hx2, hy2 = hx1 + float(hb["w"]), hy1 + float(hb["h"])
+            ix1, iy1 = max(ln.x1, hx1), max(ln.y1, hy1)
+            ix2, iy2 = min(ln.x2, hx2), min(ln.y2, hy2)
+            if ix2 <= ix1 or iy2 <= iy1:
+                continue
+            inter = (ix2 - ix1) * (iy2 - iy1)
+            ov = inter / max(1.0, min(ln.width * ln.height, float(hb["w"]) * float(hb["h"])))
+            if ov >= 0.45 and ov > best_ov:
+                clean = koji_line_text(str(raw))
+                if clean:
+                    best_ov = ov
+                    best_text = clean
+        if best_text is not None:
+            out.append(
+                OcrLine(
+                    x1=ln.x1,
+                    y1=ln.y1,
+                    x2=ln.x2,
+                    y2=ln.y2,
+                    text=best_text,
+                    vertical=ln.vertical,
+                    confidence=max(ln.confidence, 0.99),
+                )
+            )
+        else:
+            out.append(ln)
+    return out
+
+
 def assign_crops_to_lines(
     crops: Sequence[CropItem],
     lines: Sequence[OcrLine],
     *,
     min_cross_ratio: float = 0.52,
 ) -> dict[int, list[CropItem]]:
-    """Assign each crop to its best-matching OCR line, excluding tiny ruby/interlinear crops."""
+    """Assign each crop to its best-matching OCR line, preserving warichū and narrow kana."""
     line_crops: dict[int, list[CropItem]] = {i: [] for i in range(len(lines))}
     for crop in crops:
         best_idx: int | None = None
@@ -145,8 +240,13 @@ def assign_crops_to_lines(
             cross_dim = crop.w if line.vertical else crop.h
             along_dim = crop.h if line.vertical else crop.w
             line_cross = line.width if line.vertical else line.height
-            # Exclude tiny furigana/ruby boxes (small in both dimensions) while keeping thin main-line kana like し/り.
-            if line_cross > 0 and cross_dim < min_cross_ratio * line_cross and along_dim < min_cross_ratio * line_cross:
+            # Exclude only tiny stray specks (small in both dimensions) sitting outside the line core;
+            # keep warichū half-size glyphs (typically 0.35–0.55 * line_cross) inside the line box.
+            inside_core = (
+                (line.x1 <= crop.cx <= line.x2) if line.vertical else (line.y1 <= crop.cy <= line.y2)
+            )
+            ratio_gate = 0.30 if inside_core else min_cross_ratio
+            if line_cross > 0 and cross_dim < ratio_gate * line_cross and along_dim < ratio_gate * line_cross:
                 continue
             dist = abs(crop.cx - (line.x1 + line.x2) / 2.0) if line.vertical else abs(crop.cy - (line.y1 + line.y2) / 2.0)
             if dist < best_dist:
@@ -158,12 +258,15 @@ def assign_crops_to_lines(
     for idx, line in enumerate(lines):
         if len(line_crops[idx]) >= 3:
             # Guard only against tiny sub-glyph specks (small in both dimensions),
-            # keeping narrow full-height kana (く, し, り, い) and thin horizontal strokes (一).
+            # keeping narrow full-height kana (く, し, り, い), thin 一, and half-size warichū glyphs.
             med_cross = median(c.w if line.vertical else c.h for c in line_crops[idx])
             line_crops[idx] = [
-                c for c in line_crops[idx] if max(c.w, c.h) >= 0.45 * med_cross
+                c for c in line_crops[idx] if max(c.w, c.h) >= 0.32 * med_cross
             ]
-        line_crops[idx].sort(key=lambda c: c.cy if line.vertical else c.cx)
+        if line.vertical:
+            line_crops[idx] = _sort_vertical_line_crops_warichu(line_crops[idx], line.width)
+        else:
+            line_crops[idx].sort(key=lambda c: c.cx)
     return line_crops
 
 
@@ -443,6 +546,209 @@ class RapidCropRecognizer:
         }
 
 
+def _extract_1d_runs(proj: np.ndarray) -> list[list[int]]:
+    runs: list[list[int]] = []
+    in_run = False
+    start = 0
+    for idx, val in enumerate(proj):
+        if val > 0 and not in_run:
+            start = idx
+            in_run = True
+        elif val == 0 and in_run:
+            runs.append([start, idx])
+            in_run = False
+    if in_run:
+        runs.append([start, len(proj)])
+    return runs
+
+
+def _merge_and_split_runs(
+    runs: list[list[int]],
+    proj: np.ndarray,
+    pitch: float,
+    *,
+    merge_span_ratio: float = 0.92,
+    merge_gap_ratio: float = 0.28,
+    split_ratio: float = 1.55,
+) -> list[tuple[int, int]]:
+    if not runs:
+        return []
+    merged: list[list[int]] = [list(runs[0])]
+    for s, e in runs[1:]:
+        prev_s, prev_e = merged[-1]
+        if (e - prev_s) <= merge_span_ratio * pitch and (s - prev_e) <= max(4.0, merge_gap_ratio * pitch):
+            merged[-1][1] = e
+        else:
+            merged.append([s, e])
+
+    segments: list[tuple[int, int]] = []
+    for s, e in merged:
+        length = e - s
+        if length >= split_ratio * pitch:
+            k = max(2, round(length / pitch))
+            cuts = [s]
+            for i in range(1, k):
+                target = s + (length * i) / k
+                lo = max(cuts[-1] + 4, round(target - 0.3 * (length / k)))
+                hi = min(e - 4, round(target + 0.3 * (length / k)))
+                if hi > lo:
+                    cuts.append(lo + int(np.argmin(proj[lo:hi])))
+            cuts.append(e)
+            for a, b in itertools.pairwise(cuts):
+                if b > a:
+                    segments.append((a, b))
+        else:
+            segments.append((s, e))
+    return segments
+
+
+def _peel_vertical_paren_arc(sub: np.ndarray, pitch: float) -> tuple[int, int]:
+    """Detect a curved vertical parenthesis arc (`︵` at top or `︶` at bottom) touching a warichū row.
+
+    Returns `(trim_top, trim_bot)` row offsets to peel off before checking for a central vertical gutter.
+    """
+    h, w = sub.shape[:2]
+    if h < 0.65 * pitch or w < 0.70 * pitch:
+        return 0, 0
+    max_trim = min(h // 2, round(0.42 * pitch))
+    trim_top = 0
+    trim_bot = 0
+    # Check if peeling a thin top band (︵) exposes a clean central vertical zero-ink gutter.
+    xs_nz = np.flatnonzero(sub.any(axis=0))
+    if xs_nz.size < 2:
+        return 0, 0
+    ix1, ix2 = int(xs_nz[0]), int(xs_nz[-1]) + 1
+    ink_w = ix2 - ix1
+    lo = ix1 + max(4, round(0.30 * ink_w))
+    hi = ix1 + min(ink_w - 4, round(0.70 * ink_w))
+    if hi <= lo:
+        return 0, 0
+    full_min = int(sub.sum(axis=0)[lo:hi].min())
+    if full_min > 0:
+        vproj = sub.sum(axis=1)
+        for t in range(4, max_trim + 1):
+            if int(sub[t:, :].sum(axis=0)[lo:hi].min()) == 0:
+                # Advance t to the local ink-projection valley so the full curved ︵ arch is peeled cleanly.
+                valley_hi = min(max_trim, t + 14)
+                if valley_hi > t:
+                    t = t + int(np.argmin(vproj[t : valley_hi + 1]))
+                top_band = sub[:t, ix1:ix2]
+                if top_band.mean() < 0.48 and t <= 0.40 * pitch:
+                    trim_top = t
+                break
+        if trim_top == 0:
+            for b in range(4, max_trim + 1):
+                if int(sub[: h - b, :].sum(axis=0)[lo:hi].min()) == 0:
+                    valley_hi = min(max_trim, b + 14)
+                    if valley_hi > b:
+                        rev_slice = vproj[h - valley_hi : h - b + 1][::-1]
+                        b = b + int(np.argmin(rev_slice))
+                    bot_band = sub[h - b :, ix1:ix2]
+                    if bot_band.mean() < 0.48 and b <= 0.40 * pitch:
+                        trim_bot = b
+                    break
+    return trim_top, trim_bot
+
+
+def _find_warichu_split_x(sub: np.ndarray, pitch: float) -> tuple[int, bool] | None:
+    """Detect a vertical double-column warichū slice purely from pixels.
+
+    Returns `(split_x, is_strong)` where `split_x` is the column index of the central vertical
+    gutter inside `sub`, and `is_strong` is True when either half contains >= 2 vertically
+    stacked small glyphs (unambiguously warichū) vs a single short-wide candidate row.
+    """
+    h, w = sub.shape[:2]
+    if h < 12 or w < 24:
+        return None
+    xs_nz = np.flatnonzero(sub.any(axis=0))
+    if xs_nz.size < 2:
+        return None
+    ix1, ix2 = int(xs_nz[0]), int(xs_nz[-1]) + 1
+    ink_w = ix2 - ix1
+    if ink_w < 0.70 * pitch:
+        return None
+
+    lo = ix1 + max(4, round(0.30 * ink_w))
+    hi = ix1 + min(ink_w - 4, round(0.70 * ink_w))
+    if hi <= lo:
+        return None
+    hproj = sub.sum(axis=0)
+    split_x = lo + int(np.argmin(hproj[lo:hi]))
+    # Require a clean vertical gutter (0 ink pixels, or <= 1px noise on taller multi-row blocks).
+    if int(hproj[split_x]) > (1 if h >= 0.9 * pitch else 0):
+        return None
+
+    left = sub[:, ix1:split_x]
+    right = sub[:, split_x + 1 : ix2]
+    l_xs = np.flatnonzero(left.any(axis=0))
+    r_xs = np.flatnonzero(right.any(axis=0))
+    if l_xs.size == 0 or r_xs.size == 0:
+        return None
+    w_left = int(l_xs[-1]) - int(l_xs[0]) + 1
+    w_right = int(r_xs[-1]) - int(r_xs[0]) + 1
+    if w_left < 0.22 * pitch or w_right < 0.22 * pitch:
+        return None
+    if min(w_left, w_right) / max(w_left, w_right) < 0.42:
+        return None
+
+    # Check if either half has >= 2 vertically stacked half-size glyphs (e.g. 於+保 or 和+地+な).
+    half_pitch = max(10.0, 0.52 * pitch)
+    l_runs = _merge_and_split_runs(_extract_1d_runs(left.sum(axis=1)), left.sum(axis=1), half_pitch, split_ratio=1.65)
+    r_runs = _merge_and_split_runs(_extract_1d_runs(right.sum(axis=1)), right.sum(axis=1), half_pitch, split_ratio=1.65)
+    if len(l_runs) >= 2 or len(r_runs) >= 2:
+        med_h = median([b - a for a, b in (l_runs + r_runs)])
+        if med_h <= 0.78 * pitch:
+            return split_x, True
+
+    # Single-row warichū pair (e.g. 加於, 倍保, ら和, ん地, かな): short & wide with two square-ish halves.
+    if (
+        h <= 0.75 * pitch
+        and ink_w >= 1.25 * h
+        and 0.45 <= (w_left / max(1, h)) <= 1.85
+        and 0.45 <= (w_right / max(1, h)) <= 1.85
+    ):
+        return split_x, False
+    return None
+
+
+def _cut_warichu_subcolumn(
+    sub_mask: np.ndarray,
+    *,
+    x_origin: int,
+    y_origin: int,
+    half_pitch: float,
+    iw: int,
+    ih: int,
+    pad: int,
+) -> list[tuple[int, int, int, int]]:
+    vproj = sub_mask.sum(axis=1)
+    segs = _merge_and_split_runs(
+        _extract_1d_runs(vproj),
+        vproj,
+        half_pitch,
+        merge_span_ratio=0.95,
+        merge_gap_ratio=0.25,
+        split_ratio=1.60,
+    )
+    boxes: list[tuple[int, int, int, int]] = []
+    for s, e in segs:
+        patch = sub_mask[s:e, :]
+        if not patch.any():
+            continue
+        ys_nz = np.flatnonzero(patch.any(axis=1))
+        xs_nz = np.flatnonzero(patch.any(axis=0))
+        if ys_nz.size == 0 or xs_nz.size == 0:
+            continue
+        bx1 = max(0, x_origin + int(xs_nz[0]) - pad)
+        by1 = max(0, y_origin + s + int(ys_nz[0]) - pad)
+        bx2 = min(iw, x_origin + int(xs_nz[-1]) + 1 + pad)
+        by2 = min(ih, y_origin + s + int(ys_nz[-1]) + 1 + pad)
+        bw, bh = bx2 - bx1, by2 - by1
+        if max(bw, bh) >= 6 and min(bw, bh) >= 3:
+            boxes.append((bx1, by1, bw, bh))
+    return boxes
+
+
 def cut_line_characters(
     gray: np.ndarray,
     line: OcrLine,
@@ -451,8 +757,10 @@ def cut_line_characters(
 ) -> list[tuple[int, int, int, int]]:
     """Segment every character inside a movable-type `OcrLine` via 1D ink projection.
 
-    Returns `(x, y, w, h)` boxes in page coordinates with zero area/aspect drop gates
-    so thin strokes (`一`) and narrow kana (`く`, `し`, `り`) are always preserved.
+    Automatically detects and splits double-column inline annotations (割註 / warichū) purely
+    from pixel geometry (right sub-column top-to-bottom, then left sub-column top-to-bottom),
+    with zero area/aspect drop gates so thin strokes (`一`) and narrow kana (`く`, `し`, `り`)
+    are always preserved.
     """
     ih, iw = gray.shape[:2]
     x1 = max(0, min(iw - 1, round(line.x1) - pad))
@@ -476,102 +784,142 @@ def cut_line_characters(
     est_pitch = (span_len / n_chars) if n_chars >= 2 else line_cross
     pitch = max(12.0, min(line_cross * 1.35, est_pitch))
 
-    # 1. Extract contiguous non-zero ink runs along the reading axis.
-    runs: list[list[int]] = []
-    in_run = False
-    start = 0
-    for idx, val in enumerate(proj):
-        if val > 0 and not in_run:
-            start = idx
-            in_run = True
-        elif val == 0 and in_run:
-            runs.append([start, idx])
-            in_run = False
-    if in_run:
-        runs.append([start, span_len])
-    if not runs:
+    raw_runs = _extract_1d_runs(proj)
+    if not raw_runs:
         return []
 
-    # 2. Merge top-bottom (or left-right) split radicals (e.g. 二, 三, 艹+早, 宀+子) within one glyph pitch.
-    merged: list[list[int]] = [runs[0]]
-    for s, e in runs[1:]:
-        prev_s, prev_e = merged[-1]
-        gap = s - prev_e
-        combined = e - prev_s
-        if combined <= 0.92 * pitch and gap <= max(6.0, 0.28 * pitch):
-            merged[-1][1] = e
-        else:
-            merged.append([s, e])
+    # For vertical lines, detect warichū (double-column inline annotation) runs before normal merging,
+    # so short warichū rows (加於 + 倍保, ら和 + ん地 + かな) are cut into right/left sub-columns
+    # instead of merged into a single wide box.
+    if line.vertical:
+        run_info: list[tuple[int, int, tuple[int, bool] | None]] = []
+        for s, e in raw_runs:
+            sub = mask[s:e, :]
+            winfo = _find_warichu_split_x(sub, pitch)
+            if winfo is None:
+                # Check if a touching vertical parenthesis arc (︵ or ︶) bridged across the central gutter.
+                tt, tb = _peel_vertical_paren_arc(sub, pitch)
+                if tt > 0 or tb > 0:
+                    inner = mask[s + tt : e - tb, :]
+                    inner_w = _find_warichu_split_x(inner, pitch)
+                    if inner_w is not None:
+                        if tt > 0:
+                            run_info.append((s, s + tt, None))
+                        run_info.append((s + tt, e - tb, inner_w))
+                        if tb > 0:
+                            run_info.append((e - tb, e, None))
+                        continue
+            run_info.append((s, e, winfo))
 
-    # 3. Split rare touching consecutive glyphs at the ink valley nearest expected pitch boundaries.
-    segments: list[tuple[int, int]] = []
-    for s, e in merged:
-        length = e - s
-        if length >= 1.55 * pitch:
-            k = max(2, round(length / pitch))
-            cuts = [s]
-            for i in range(1, k):
-                target = s + (length * i) / k
-                lo = max(cuts[-1] + 4, round(target - 0.3 * (length / k)))
-                hi = min(e - 4, round(target + 0.3 * (length / k)))
-                if hi > lo:
-                    best = lo + int(np.argmin(proj[lo:hi]))
-                    cuts.append(best)
-            cuts.append(e)
-            for a, b in itertools.pairwise(cuts):
-                if b > a:
-                    segments.append((a, b))
-        else:
-            segments.append((s, e))
+        # Group contiguous warichū runs (a strong multi-row block, or >= 2 adjacent short warichū rows).
+        blocks: list[tuple[str, int, int, int | None]] = []  # ("warichu"|"normal", s, e, split_x)
+        i = 0
+        while i < len(run_info):
+            s, e, winfo = run_info[i]
+            if winfo is not None:
+                j = i + 1
+                splits = [winfo[0]]
+                has_strong = winfo[1]
+                prev_e = e
+                while j < len(run_info) and run_info[j][2] is not None and (run_info[j][0] - prev_e) <= 0.60 * pitch:
+                    splits.append(run_info[j][2][0])
+                    has_strong = has_strong or run_info[j][2][1]
+                    prev_e = run_info[j][1]
+                    j += 1
+                if has_strong or (j - i) >= 2:
+                    blocks.append(("warichu", s, prev_e, round(median(splits))))
+                    i = j
+                    continue
+            blocks.append(("normal", s, e, None))
+            i += 1
 
-    # 4. Tightly bound each segment in 2D image coordinates.
-    boxes: list[tuple[int, int, int, int]] = []
+        boxes: list[tuple[int, int, int, int]] = []
+        normal_buf: list[list[int]] = []
+
+        def _flush_normal() -> None:
+            if not normal_buf:
+                return
+            segs = _merge_and_split_runs(normal_buf, proj, pitch)
+            normal_buf.clear()
+            for s, e in segs:
+                sub = mask[s:e, :]
+                if not sub.any():
+                    continue
+                ys_nz = np.flatnonzero(sub.any(axis=1))
+                xs_nz = np.flatnonzero(sub.any(axis=0))
+                if ys_nz.size == 0 or xs_nz.size == 0:
+                    continue
+                cross_span = int(xs_nz[-1]) - int(xs_nz[0]) + 1
+                if cross_span > 1.35 * pitch:
+                    col_mask = sub.any(axis=0)
+                    center = sub.shape[1] / 2.0
+                    c_runs = _extract_1d_runs(col_mask.astype(np.uint8))
+                    if len(c_runs) > 1:
+                        anchor = min(c_runs, key=lambda r: abs((r[0] + r[1] - 1) / 2.0 - center))
+                        ac = (anchor[0] + anchor[1] - 1) / 2.0
+                        kept_runs = [r for r in c_runs if abs((r[0] + r[1] - 1) / 2.0 - ac) <= 0.65 * pitch]
+                        if kept_runs:
+                            xs_nz = np.array([kept_runs[0][0], kept_runs[-1][1] - 1])
+                bx1 = max(0, x1 + int(xs_nz[0]) - pad)
+                by1 = max(0, y1 + s + int(ys_nz[0]) - pad)
+                bx2 = min(iw, x1 + int(xs_nz[-1]) + 1 + pad)
+                by2 = min(ih, y1 + s + int(ys_nz[-1]) + 1 + pad)
+                bw, bh = bx2 - bx1, by2 - by1
+                if max(bw, bh) >= 6 and min(bw, bh) >= 3:
+                    boxes.append((bx1, by1, bw, bh))
+
+        half_pitch = max(10.0, 0.55 * pitch)
+        for kind, s, e, split_x in blocks:
+            if kind == "normal":
+                normal_buf.append([s, e])
+            else:
+                _flush_normal()
+                assert split_x is not None
+                # Reading order: right sub-column top-to-bottom, then left sub-column top-to-bottom.
+                right_mask = mask[s:e, split_x + 1 :]
+                left_mask = mask[s:e, :split_x]
+                boxes.extend(
+                    _cut_warichu_subcolumn(
+                        right_mask,
+                        x_origin=x1 + split_x + 1,
+                        y_origin=y1 + s,
+                        half_pitch=half_pitch,
+                        iw=iw,
+                        ih=ih,
+                        pad=pad,
+                    )
+                )
+                boxes.extend(
+                    _cut_warichu_subcolumn(
+                        left_mask,
+                        x_origin=x1,
+                        y_origin=y1 + s,
+                        half_pitch=half_pitch,
+                        iw=iw,
+                        ih=ih,
+                        pad=pad,
+                    )
+                )
+        _flush_normal()
+        return boxes
+
+    segments = _merge_and_split_runs(raw_runs, proj, pitch)
+    boxes = []
     for s, e in segments:
-        sub = mask[s:e, :] if line.vertical else mask[:, s:e]
+        sub = mask[:, s:e]
         if not sub.any():
             continue
         ys_nz = np.flatnonzero(sub.any(axis=1))
         xs_nz = np.flatnonzero(sub.any(axis=0))
         if ys_nz.size == 0 or xs_nz.size == 0:
             continue
-        if line.vertical:
-            # Trim stray edge bleed from an adjacent column when a line box is slightly wide.
-            cross_span = int(xs_nz[-1]) - int(xs_nz[0]) + 1
-            if cross_span > 1.35 * pitch:
-                col_mask = sub.any(axis=0)
-                center = sub.shape[1] / 2.0
-                c_runs: list[tuple[int, int]] = []
-                in_c = False
-                cs = 0
-                for ci, val in enumerate(col_mask):
-                    if val and not in_c:
-                        cs = ci
-                        in_c = True
-                    elif not val and in_c:
-                        c_runs.append((cs, ci - 1))
-                        in_c = False
-                if in_c:
-                    c_runs.append((cs, len(col_mask) - 1))
-                # Keep runs within 0.65 * pitch of the run closest to the line center.
-                if len(c_runs) > 1:
-                    anchor = min(c_runs, key=lambda r: abs((r[0] + r[1]) / 2.0 - center))
-                    ac = (anchor[0] + anchor[1]) / 2.0
-                    kept_runs = [r for r in c_runs if abs((r[0] + r[1]) / 2.0 - ac) <= 0.65 * pitch]
-                    if kept_runs:
-                        xs_nz = np.array([kept_runs[0][0], kept_runs[-1][1]])
-            bx1 = max(0, x1 + int(xs_nz[0]) - pad)
-            by1 = max(0, y1 + s + int(ys_nz[0]) - pad)
-            bx2 = min(iw, x1 + int(xs_nz[-1]) + 1 + pad)
-            by2 = min(ih, y1 + s + int(ys_nz[-1]) + 1 + pad)
-        else:
-            bx1 = max(0, x1 + s + int(xs_nz[0]) - pad)
-            by1 = max(0, y1 + int(ys_nz[0]) - pad)
-            bx2 = min(iw, x1 + s + int(xs_nz[-1]) + 1 + pad)
-            by2 = min(ih, y1 + int(ys_nz[-1]) + 1 + pad)
+        bx1 = max(0, x1 + s + int(xs_nz[0]) - pad)
+        by1 = max(0, y1 + int(ys_nz[0]) - pad)
+        bx2 = min(iw, x1 + s + int(xs_nz[-1]) + 1 + pad)
+        by2 = min(ih, y1 + int(ys_nz[-1]) + 1 + pad)
         bw, bh = bx2 - bx1, by2 - by1
-        if max(bw, bh) < 6 or min(bw, bh) < 3:
-            continue
-        boxes.append((bx1, by1, bw, bh))
+        if max(bw, bh) >= 6 and min(bw, bh) >= 3:
+            boxes.append((bx1, by1, bw, bh))
     return boxes
 
 
