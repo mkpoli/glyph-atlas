@@ -239,12 +239,19 @@ describe('roadmap IIIF submissions API', () => {
     }, fakeFetch);
     expect(matched.credit).toEqual({ user: 'u1', name: 'Ada', image: null, anonymous: false });
 
-    // Unmatched chat contributor stores credit_name with submitted_by = null.
-    const chatOnly = await createRoadmapSubmission(env, null, {
+    // Known static alias (玄晖allen) links directly to its Glyph Atlas account ID.
+    const linkedAlias = await createRoadmapSubmission(env, null, {
       url: 'https://kokusho.nijl.ac.jp/biblio/222/manifest',
       credit_name: '玄晖allen',
     }, fakeFetch);
-    expect(chatOnly.credit).toEqual({ user: null, name: '玄晖allen', image: null, anonymous: false });
+    expect(linkedAlias.credit.user).toBe('8116c221-a74a-439d-9e02-b043c9c83ca6');
+
+    // Unmatched chat contributor stores credit_name with submitted_by = null.
+    const chatOnly = await createRoadmapSubmission(env, null, {
+      url: 'https://kokusho.nijl.ac.jp/biblio/223/manifest',
+      credit_name: 'UnmatchedGuest',
+    }, fakeFetch);
+    expect(chatOnly.credit).toEqual({ user: null, name: 'UnmatchedGuest', image: null, anonymous: false });
 
     // Ambiguous duplicate display name leaves submitted_by = null instead of guessing.
     const at = '2026-12-05T00:00:00.000Z';
