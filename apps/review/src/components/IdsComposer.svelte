@@ -95,7 +95,6 @@
     if (typeof part !== 'string') return []
     const c = lookupChar(part)
     const sequences = variantMap.get(c)
-    if (!sequences?.length) return []
     return componentVariantForms(c, sequences, figures[c] ?? [])
   }
   const isVaried = part => typeof part === 'string' && part !== lookupChar(part)

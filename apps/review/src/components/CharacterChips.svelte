@@ -16,6 +16,7 @@
   import { matchesLabel } from '../lib/layers.js'
   import { isDescription } from '../lib/ids.js'
   import { idsCard } from '../lib/idsCard.js'
+  import { shortTian, tianSelector } from '../lib/tian.js'
   import { isFigure } from '../lib/mjFigures.js'
   import { cardStructures, layouts, proposed, standing } from '../lib/structures.js'
   import { loadLazyComponent } from '../lib/lazyComponent.js'
@@ -34,7 +35,7 @@
   let { card = null, expand = $bindable('none'), structure = null, narrowed = {}, onreview = null } = $props()
   // The page is the grapheme's or the one character's, and the chip of it is marked rather than linked.
   const whole = $derived(expand === 'grapheme')
-  const { members, seals, variants, grapheme, writers, sharedWriters, writes, selfGrapheme, shared, written, related, described } = $derived(cardTiers(card))
+  const { members, seals, variants, grapheme, writers, sharedWriters, writes, selfGrapheme, shared, written, related, figures, described } = $derived(cardTiers(card))
   const kanaGroups = $derived(groupByJibo(members))
   // What the gallery shows, cited: the grapheme, or the one form. A widening to variants has no address of
   // its own to cite.
@@ -91,7 +92,7 @@
   const HAN = /^[\p{Script=Han}\u{323B0}-\u{3347F}]$/u
   const composable = list => [...new Set(list.map(v => v.char)
     .filter(char => HAN.test(char ?? '') || isSeal(char) || isDescription(char) || isFigure(char ?? '')))]
-  const forms = $derived(structureForms({ members, written, described, seals, related }))
+  const forms = $derived(structureForms({ members, written, figures, described, seals, related }))
   const composedOf = $derived(composable(forms).slice(0, 48).join(''))
   // The forms shown when arranging 構形: the grapheme's 字体 and its related characters.
   const arrangeOf = $derived(composable([...forms, ...related]))
@@ -210,7 +211,19 @@
     <div class="layer-row">
       <span class="layer-label">{t('chips.forms')}</span>
       <div class="character-members">
-        {#each members as member (member.code_point)}{@render choice(member)}{/each}
+        {#each members as member (member.code_point)}
+          {@render choice(member)}
+          {#if member.char === shortTian}
+            {#each figures as v (v.char)}
+              <svelte:element this={v.form ? 'a' : 'span'} class="member figure-choice"
+                href={v.form ? localize('/form/' + encodeURIComponent(v.form)) : undefined}
+                {@attach idsCard('', { char: v.char })}>
+                <ReferenceGlyph char={v.char} /><small class="use">{tianSelector}</small>
+                {#if crops(v)}<small class="use">{formatNumber(crops(v))}</small>{/if}
+              </svelte:element>
+            {/each}
+          {/if}
+        {/each}
         {#each written as v (v.code_point)}
           <a class="variant" href={localize(characterAddress(v.code_point))} title={relationTitle(v)}><ScriptText text={v.char} script={v.script} lang="zh" titled={false} />{#if named(v)}<small class="code">{v.code_point}</small>{/if}{#if sharedWriters.has(v.code_point)}<small class="share">{t('chips.shared')}</small>{/if}<small>{#if !v.widens}{mainRelation(v)}{#if crops(v)}{' · '}{/if}{/if}{#if crops(v)}{formatNumber(crops(v))}{/if}</small></a>
         {/each}
@@ -314,7 +327,9 @@
   .variant-chips .variant, .character-members > .variant{min-height:43px;box-sizing:border-box;align-items:center}
   .member-choice{display:flex;flex-direction:column;align-items:center;gap:4px}
   .member{display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid var(--line);border-radius:7px;background:transparent}
-  a.member:hover{border-color:var(--line-strong)}
+  span.figure-choice{cursor:help}
+  .figure-choice:focus-visible{outline:2px solid var(--focus-ring)}
+  .figure-choice:hover,a.member:hover{border-color:var(--line-strong)}
   .member .use{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
   .active,.member[aria-current],.variant[aria-current]{color:var(--accent);border-color:var(--accent);background:var(--accent-light)}
   .forms-row{font-size:12px;color:var(--muted);align-items:center}

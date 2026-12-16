@@ -1,3 +1,7 @@
+import { cardTargets, cardTiers } from '../src/lib/cardTiers.js'
+import { sortForms } from '../src/lib/formOffers.js'
+import { graphemeChips } from '../src/lib/graphemeBar.js'
+import { componentVariantForms, figuresFor } from '../src/lib/partFigures.js'
 import { describe, expect, it } from 'bun:test'
 import { tianFamily } from 'han-compose/variants'
 import { componentDrawing, componentRecord } from 'han-compose/component-forms'
@@ -49,5 +53,40 @@ describe('explicit 天 components', () => {
       expect(componentRecord(short, style).ink).toBeGreaterThan(0)
     }
     expect(componentDrawing(short, 'sans')).toBeTruthy()
+  })
+})
+
+describe('天 choices', () => {
+  const member = { char: short, code_point: 'U+5929', shapes: [] }
+  const card = { ...member, grapheme: { char: short, members: [member] } }
+  const chars = rows => rows.map(row => row.char)
+
+  it('lists VS17 beside the character before any form is filed', () => {
+    expect(chars(cardTiers(card).figures)).toEqual([long])
+    expect(chars(cardTargets(card))).toEqual([short, long])
+    expect(cardTiers(card).figures[0].count).toBeUndefined()
+    expect(cardTiers({ char: '夭' }).figures).toEqual([])
+  })
+
+  it('preserves a filed VS17 link and count exactly once', () => {
+    const saved = { char: long, form: 'example', count: 4 }
+    const filed = { ...card, variants: { forms: [saved] } }
+    expect(cardTiers(filed).figures).toEqual([saved])
+    expect(chars(cardTargets(filed))).toEqual([short, long])
+  })
+
+  it('offers both lengths when the export has no selector or marks the long one as default', async () => {
+    expect(chars(componentVariantForms(short, undefined))).toEqual([short, long])
+    expect(chars(componentVariantForms(short, [long]))).toEqual([short, long])
+    expect(chars(await figuresFor(short))).toEqual([long])
+    const registered = { char: long, mj: null, ids: '⿱一大' }
+    expect(componentVariantForms(short, undefined, [registered])[1]).toEqual(registered)
+    const sorted = sortForms(short, [{ char: long, default: true }], [])
+    expect(chars(sorted.figures)).toEqual([long])
+    expect(sorted.alike.figures).toEqual([])
+    const group = { head: short, members: [member], variants: [], forms: [], related: [], derived: [] }
+    const { chips } = graphemeChips(group, new Map())
+    expect(chars(chips)).toEqual([short, long])
+    expect(chips[1].base).toBe(short)
   })
 })
