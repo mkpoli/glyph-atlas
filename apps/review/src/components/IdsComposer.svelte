@@ -26,7 +26,7 @@
   import FigureText from './FigureText.svelte'
   import ScriptText from './ScriptText.svelte'
   import OperatorIcon from './OperatorIcon.svelte'
-  import { CODES, KEYS, OPERATORS, OP_NAMES, arity, isDescription, isNode, isPart, isSequence, layout, neighbor, nextEmpty, parse, partAt, paths,
+  import { CODES, KEYS, OPERATORS, OP_NAMES, arity, isDescription, isNode, isPart, isTianComponent, isSequence, layout, neighbor, nextEmpty, parse, partAt, paths,
     rangeToken, reorderSiblings, replaceAt, samePath, siblings, swapOp, swapParts, swappable, tokenize, unalias, unwrap, clear, wrap, write,
     namingOperator, isComponent, leaves, EMPTY } from '../lib/ids.js'
   import { lookupChar, regionNames, startCharacter, tokens, variants } from '../lib/decompose.js'
@@ -614,11 +614,11 @@
 </script>
 
 {#snippet named(key, part)}
-  {@const [before, after] = t(key, { part: '\u0000' }).split('\u0000')}{before}{#if isPart(part)}<ScriptText text={part} script="han" titled={false} />{:else}<FigureText text={part} />{/if}{after}
+  {@const [before, after] = t(key, { part: '\u0000' }).split('\u0000')}{before}{#if isPart(part) || isTianComponent(part)}<ScriptText text={part} script="han" titled={false} />{:else}<FigureText text={part} />{/if}{after}
 {/snippet}
 
 {#snippet sequenceInline(sequence)}
-  {#each tokens(normaliseParts(sequence)) as token, i (i)}{#if isPart(token)}<ScriptText text={token} script="han" titled={false} />{:else}{token}{/if}{/each}
+  {#each tokens(normaliseParts(sequence)) as token, i (i)}{#if isPart(token) || isTianComponent(token)}<ScriptText text={token} script="han" titled={false} />{:else}{token}{/if}{/each}
 {/snippet}
 
 {#snippet box(part, path, parent)}
@@ -662,7 +662,7 @@
       aria-label={parent ? t('form.ids.part', { part: label, n: parent.n, name: name(parent.op) }) : label}
       onclick={() => choose(path)} oncontextmenu={event => { event.preventDefault(); openMenu(path, event.clientX, event.clientY) }}
       onkeydown={event => partKey(event, path)} ondragstart={event => startDrag(event, path)} ondragend={endDrag}
-      ondragover={event => dragover(event, path)} ondragleave={() => { overPath = null; overSwap = false }} ondrop={event => drop(event, path)}>{#if part === null}{EMPTY}{:else if yao}<svg class="ids-yao-glyph" viewBox={yao.viewBox} aria-hidden="true"><path d={yao.d} /></svg>{:else if isPart(part)}<ScriptText text={part} script="han" titled={false} />{:else}<FigureText text={part} />{/if}</button>
+      ondragover={event => dragover(event, path)} ondragleave={() => { overPath = null; overSwap = false }} ondrop={event => drop(event, path)}>{#if part === null}{EMPTY}{:else if yao}<svg class="ids-yao-glyph" viewBox={yao.viewBox} aria-hidden="true"><path d={yao.d} /></svg>{:else if isPart(part) || isTianComponent(part)}<ScriptText text={part} script="han" titled={false} />{:else}<FigureText text={part} />{/if}</button>
     {#if partForms.length}
       {@const isOpen = variantMenu !== null && samePath(variantMenu.path, path)}
       <button type="button" class="ids-forms-toggle" class:varied={isVaried(part)} {disabled}
@@ -754,7 +754,7 @@
           <button type="button" role="menuitemradio" class="ids-forms-item" data-form={form.char}
             aria-checked={variantPart === form.char} title={label} aria-label={`${form.char} ${label}`}
             {@attach isFigure(form.char) ? idsCard('', { char: form.char, meta: form.mj ?? '' }) : idsCard('')}
-            onclick={() => pickVariant(form.char)}><FigureText text={form.char} /></button>
+            onclick={() => pickVariant(form.char)}>{#if isTianComponent(form.char)}<ScriptText text={form.char} titled={false} />{:else}<FigureText text={form.char} />{/if}</button>
         {/each}
       </div>
     {/if}
@@ -857,10 +857,10 @@
           {#each figured as figure (figure.char)}
             <button type="button" class="ids-swap ids-figure" {disabled} title={[point(figure.char), figure.mj].filter(Boolean).join(' · ')} aria-label={[figure.char, point(figure.char), figure.mj].filter(Boolean).join(' ')}
               {@attach idsCard('', { char: figure.char, meta: figure.mj ?? '' })}
-              onclick={() => place(figure.char)}><FigureText text={figure.char} /></button>
+              onclick={() => place(figure.char)}>{#if isTianComponent(figure.char)}<ScriptText text={figure.char} titled={false} />{:else}<FigureText text={figure.char} />{/if}</button>
           {/each}
           {#each pickedSwaps as item (item.char)}
-            <button type="button" class="ids-swap" {disabled} title={`${picked} → ${item.char} · ${item.count}`} onclick={() => swap(item)}>{#if isPart(item.char) || isDescription(item.char)}<ScriptText text={item.char} script="han" titled={false} />{:else}{item.char}{/if}</button>
+            <button type="button" class="ids-swap" {disabled} title={`${picked} → ${item.char} · ${item.count}`} onclick={() => swap(item)}>{#if isPart(item.char) || isTianComponent(item.char) || isDescription(item.char)}<ScriptText text={item.char} script="han" titled={false} />{:else}{item.char}{/if}</button>
           {/each}
           {#each splits as sequence (sequence)}
             <button type="button" class="ids-swap ids-split" {disabled} title={t('form.ids.split', { part: picked })} onclick={() => split(sequence)}>{@render sequenceInline(sequence)}</button>

@@ -122,3 +122,10 @@ test('writes a registered 幺 design as an atomic IDS and preserves each operand
   expect(typed('⿰𦃃⿳亠⿴{11}&GW-u5e7a-t;十')).toMatchObject({scheme:'ids', value:'⿰𦃃⿳亠⿴&X-00011;&VR-5E7A-02;十'})
   expect(typed('⿰木&VR-unknown;')).toBe('component')
 })
+
+test('the short 天 alias saves in the same representation as plain 天', () => {
+  expect(typed('&GW-u5929-g;')).toEqual(typed('天'))
+  expect(typed('⿰&GW-u5929-g;木')).toEqual(typed('⿰天木'))
+  expect(typed('⿰天\u{E0100}木')).toMatchObject({ scheme: 'ids', value: '⿰天\u{E0100}木' })
+  expect(typed('⿰&GW-u5929-g;\u{E0100}木')).toBe('component')
+})

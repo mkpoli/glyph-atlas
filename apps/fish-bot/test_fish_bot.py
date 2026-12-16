@@ -10386,3 +10386,24 @@ def test_annotate_ids_wraps_exact_idc_trees_and_excludes_trailing_prose(tmp_path
     # parse_act strips any accidental <ids> tags echoed by the model
     act = fish_bot.parse_act(json.dumps({"say": "已把 <ids>⿱二山</ids> 录入珍字集览"}), 1)
     assert act.say == ("已把 ⿱二山 录入珍字集览",)
+
+
+def test_recent_bot_announcements_bridges_sibling_project_room_context(tmp_path):
+    """Announcements posted by 大肥魚 in #atlas mirror into the same QQ group as #zh, so
+    Store.recent_bot_announcements surfaces them when a QQ user replies in #zh minutes later."""
+    store = fish_bot.Store(tmp_path / "ann.db")
+    t0 = 1_797_408_188_000
+    atlas_room = "!atlas:example"
+    zh_room = "!zh:example"
+    bot_id = "@bigfatfish:example"
+    store.add_event("$a1", atlas_room, bot_id, t0, "[圖譜] 《廣韻》三個版本缺少的24,784張縮圖都已補回。", "m.text", backfilled=False)
+    store.add_event("$img1", atlas_room, bot_id, t0 + 1000, "[image] grid.png", "m.image", backfilled=False, media="mxc://e/1")
+    store.add_event("$q1", zh_room, "@qian:example", t0 + 145_000, "原来少切了这么多嘛", "m.text", backfilled=False)
+
+    anns = store.recent_bot_announcements(zh_room, bot_id, t0 + 145_000)
+    assert len(anns) == 1
+    assert str(anns[0]["event_id"]) == "$a1"
+    assert "24,784" in str(anns[0]["body"])
+    # Does not include messages from the same room or older than window_ms
+    assert store.recent_bot_announcements(atlas_room, bot_id, t0 + 145_000) == []
+    assert store.recent_bot_announcements(zh_room, bot_id, t0 + 900_000, window_ms=600_000) == []

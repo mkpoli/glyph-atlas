@@ -133,6 +133,7 @@ UNIT_ID_PREFIXES = {
     "daijiten:": "daijiten",
     "rare-compendium:": "rare-compendium",
     "irg-ws2024:": "irg-ws2024",
+    "irg-ws-archive:": "irg-ws-archive",
     "nijl-kokusho:": "nijl-kokusho",
     "gl:": "glossary-headwords",
     "krm:": "hdic-krm",
@@ -240,6 +241,7 @@ ID_FAMILIES = {
     "daijiten": "daijiten",
     "rare-compendium": "rare-compendium",
     "irg-ws2024": "irg-ws2024",
+    "irg-ws-archive": "irg-ws-archive",
     "nijl-kokusho": "nijl-kokusho",
     "glossary-headwords": "glossary-headwords",
     "hdic-krm": "hdic-krm",
@@ -384,6 +386,10 @@ KNOWN: tuple[dict[str, Any], ...] = (
     {
         "name": "irg-ws2024",
         "note": "IRG Working Set 2024 evidence crops: single-character cuts from hc.jsecs.org/irg/ws2024/.",
+    },
+    {
+        "name": "irg-ws-archive",
+        "note": "IRG Working Sets 2017 & 2021 archive evidence crops: single-character cuts from hc.jsecs.org/irg/.",
     },
     {
         "name": "nijl-kokusho",
