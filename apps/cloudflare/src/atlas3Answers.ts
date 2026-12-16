@@ -140,11 +140,11 @@ type Delta = { kind: number; char: number; filed: number; book: number; producti
 // another has read takes its copy, and D1 reads every row above the generation once per location.
 // A key is read before its deltas, so a copy is never older than the stamps that name it, and a
 // reviewer's own save, which moves the stamps, is read afresh.
-/** Narrow a 7-part `catalogueKey` (`gen:import:event:submission:undos:ledger:decision`) to the stamps
- *  that can write `tally` (`gen:import:event:decision`), dropping `submission`, `undos`, and `ledger`. */
+/** Narrow an 8-part `catalogueKey` (`gen:import:event:submission:undos:ledger:decision:damage`) to the stamps
+ *  that can write `tally` (`gen:import:event:decision`), dropping `submission`, `undos`, `ledger` and `damage`. */
 export function deltasVersion(stamps: string): string {
   const parts = stamps.split(':');
-  return parts.length === 7 ? `${parts[0]}:${parts[1]}:${parts[2]}:${parts[6]}` : stamps;
+  return parts.length === 8 ? `${parts[0]}:${parts[1]}:${parts[2]}:${parts[6]}` : stamps;
 }
 const DELTAS_EDGE_SECONDS = 300;
 let deltasHeld: { key: string; value: Delta[] } | null = null;

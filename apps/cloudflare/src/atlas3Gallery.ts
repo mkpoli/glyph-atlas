@@ -209,11 +209,11 @@ export function claimsAt<T extends FiledAt>(rows: T[], grapheme: string, members
   const inFamily = (r: Filed) => r.char !== null ? own.has(r.char) : r.family !== null && own.has(r.family);
   return { away: rows.filter(r => r.head !== grapheme && inFamily(r)), here: rows.filter(r => r.head === grapheme && !inFamily(r)) };
 }
-/** Narrow a 7-part `catalogueKey` (`gen:import:event:submission:undos:ledger:decision`) to the stamps
+/** Narrow an 8-part `catalogueKey` (`gen:import:event:submission:undos:ledger:decision:damage`) to the stamps
  *  that can change `filedClaims` (`gen:import:event:ledger:decision`), leaving other keys untouched. */
 export function claimsVersion(version: string): string {
   const parts = version.split(':');
-  return parts.length === 7 ? `${parts[0]}:${parts[1]}:${parts[2]}:${parts[5]}:${parts[6]}` : version;
+  return parts.length === 8 ? `${parts[0]}:${parts[1]}:${parts[2]}:${parts[5]}:${parts[6]}` : version;
 }
 const CLAIMS_TTL_MS = 3600_000;
 let claimsSeq = 0;

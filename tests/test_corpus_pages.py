@@ -198,6 +198,7 @@ def test_build_emits_iiif_hosted_non_iiif_and_plain_corpus_pages(
             },
         ],
     )
+    damage = {"cause": "insect", "unrecoverable": True, "attribution": "Editor"}
     _write_parquet(
         cdir / "units.parquet",
         [
@@ -205,7 +206,7 @@ def test_build_emits_iiif_hosted_non_iiif_and_plain_corpus_pages(
                 "id": "u-iiif-1",
                 "document_id": "iiif:book",
                 "page_id": "iiif:book:p1",
-                "line_id": "l1", "role": "gloss",
+                "line_id": "l1", "role": "gloss", "meta": json.dumps({"source_damage": damage}),
                 "seq": 0,
                 "box": {"x": 10, "y": 20, "w": 30, "h": 40},
             },
@@ -259,7 +260,7 @@ def test_build_emits_iiif_hosted_non_iiif_and_plain_corpus_pages(
     assert len(iiif_bundle["pages"]) == 1
     assert iiif_bundle["pages"][0]["service"] == "https://dl.ndl.go.jp/api/iiif/2540585/R0000003"
     assert "photo" not in iiif_bundle["pages"][0]
-    assert iiif_bundle["pages"][0]["units"] == [[101, 10, 20, 30, 40, "l1", "gloss"]]
+    assert iiif_bundle["pages"][0]["units"] == [[101, 10, 20, 30, 40, "l1", "gloss", damage]]
 
     # Non-IIIF book not opted out: p1 gets MediaCache photo, p2 keeps direct valid photo, p3 rejects invalid photo.
     hosted_bundle = _read_gz_json(out_dir / "books" / "nlc:hosted.json.gz")

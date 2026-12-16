@@ -27,6 +27,7 @@ describe('the catalogue version', () => {
       `UPDATE generation SET gen=2 WHERE id=0`,
       `INSERT INTO submissions(id,key,actor,request,response,at) VALUES(1,'a:1',1,'{}','{}',1)`,
       `INSERT INTO events(id,crop,revision,cut,gen,actor,submission,at,kind) VALUES(1,16777216,1,0,2,1,1,1,0)`,
+      `INSERT INTO crop_damage VALUES(1,16777216,1,'x',0,1,1)`,
       // An undo that adds no event still moves the version, by its count.
       undoCountQuery(),
       undoCountQuery(),
@@ -37,7 +38,7 @@ describe('the catalogue version', () => {
       keys.push(await catalogueVersion(env(0)));
     }
     expect(new Set(keys).size).toBe(keys.length);
-    expect(keys[0]).toBe('1:1:0:0:0:0:0');
+    expect(keys[0]).toBe('1:1:0:0:0:0:0:0');
   });
 
   it('keys the publication by generation and imports alone', async () => {
@@ -47,7 +48,7 @@ describe('the catalogue version', () => {
     expect(publicationKey(await catalogueStamps(env(0)))).toBe(before);
     db.exec(`UPDATE generation SET gen=2 WHERE id=0`);
     expect(publicationKey(await catalogueStamps(env(0)))).not.toBe(before);
-    expect(catalogueKey(null)).toBe('0:0:0:0:0:0:0');
+    expect(catalogueKey(null)).toBe('0:0:0:0:0:0:0:0');
   });
 
   it('keys filedClaims by generation, imports, claims_rev, ledger, and decisions without ordinary events', async () => {
@@ -84,6 +85,6 @@ describe('the catalogue version', () => {
     const { db } = setup();
     const plan = (db.query(`EXPLAIN QUERY PLAN ${stampsQuery()}`).all() as { detail: string }[]).map(row => row.detail);
     expect(plan.filter(detail => detail.startsWith('SCAN'))).toEqual(['SCAN CONSTANT ROW']);
-    expect(plan.filter(detail => detail.startsWith('SEARCH'))).toHaveLength(8);
+    expect(plan.filter(detail => detail.startsWith('SEARCH'))).toHaveLength(9);
   });
 });

@@ -25,6 +25,7 @@ let pages = 1000;
 function setup() {
   const db = new Database(':memory:'); databases.push(db);
   db.exec(readFileSync(new URL('../migrations-atlas/0001_init.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('../migrations-atlas/0044_crop_damage.sql', import.meta.url), 'utf8'));
   // Each test takes pages of its own, since bundles are held per isolate by page and revision.
   const page = ++pages, corpusPage = ++pages;
   const a = cropId(page, 0), b = cropId(page, 1), c = cropId(page, 2), g = cropId(corpusPage, 0);
@@ -74,6 +75,12 @@ describe('new-layout crop ids', () => {
 });
 
 describe('new-layout listing items', () => {
+  it('shows the latest insect damage decision on collected and corpus tiles', async () => {
+    const { db, env, a, g } = setup();
+    db.exec(`INSERT INTO crop_damage VALUES(1,${a},1,'a',0,1,1),(2,${a},1,'b',1,0,1),(3,${g},1,'c',0,1,1)`);
+    expect((await cropItems(env, [a, g])).map(item => item.insect_damage)).toEqual([false, true]);
+  });
+
   it('show the bundle record under the row’s current values, in the order asked', async () => {
     const { env, a, b } = setup();
     const items = await cropItems(env, [b, a]);

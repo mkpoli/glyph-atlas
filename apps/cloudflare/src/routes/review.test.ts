@@ -989,6 +989,23 @@ describe('a crop\'s style', () => {
   const styles = (db: Database) => Object.fromEntries((db.query(`SELECT s.key,sum(t.n) AS n FROM tally t JOIN codes s ON s.field='style' AND s.code=t.style
     GROUP BY s.key HAVING sum(t.n)<>0`).all() as any[]).map(r => [r.key, r.n]));
 
+  it('saves and clears insect damage independently, rejecting stale edits and altered retries', async () => {
+    const { db, env, ids } = styledSetup();
+    const path = `/atlas/characters/${publicId(ids[0])}/insect-damage`;
+    const before = crop(db, ids[0]);
+    const first = { id: uuid(951), damage_revision: 0, marked: true };
+    expect((await send(env, path, { ...first, marked: 'false' })).status).toBe(422);
+    expect(await send(env, path, first)).toMatchObject({ status: 200, body: { damage_revision: 1, insect_damage: true, revision: 0 } });
+    expect((await send(env, path, { ...first, marked: false })).status).toBe(409);
+    expect((await send(env, path, { ...first, id: uuid(952) })).status).toBe(409);
+    const cleared = await send(env, path, { id: uuid(953), damage_revision: 1, marked: false });
+    expect(cleared).toMatchObject({ status: 200, body: { damage_revision: 2, insect_damage: false, revision: 0 } });
+    expect(await send(env, path, first)).toMatchObject({ status: 200, body: { damage_revision: 2, insect_damage: false } });
+    expect(crop(db, ids[0])).toEqual(before);
+    expect(db.query('SELECT count(*) AS n FROM events WHERE crop=?').get(ids[0])).toEqual({ n: 0 });
+    expect(db.query('SELECT marked FROM crop_damage ORDER BY id').all()).toEqual([{ marked: 1 }, { marked: 0 }]);
+  });
+
   it('lists the crop under the style a reviewer gave it, and its record says so', async () => {
     const { db, env, ids } = styledSetup();
     const saved = await send(env, `/atlas/characters/${publicId(ids[0])}/style`, { id: uuid(901), revision: 0, style: 'regular' });

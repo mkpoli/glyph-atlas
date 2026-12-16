@@ -53,6 +53,9 @@ const old = (id: string, label: string, x: number, extra: object = {}) => ({ id,
 
 // An isolate holds the layout's build id for a minute; every test file names the same one.
 const BUILD = '20261020T120000';
+const damage = { cause: 'insect', unrecoverable: true, attribution: 'Editor',
+  reconstruction: { reading: '鼓', witness: 'Copy B', locator: '3-020' } };
+
 function setup() {
   const db = atlasSchema(), runs = schema('migrations-atlas-runs');
   const page = nextPage(), corpusPage = nextPage(), book = 'hk:0123456789abcdef0123456789abcdef', pageKey = `${book}:4`;
@@ -117,7 +120,7 @@ function setup() {
   const objects = new Map<string, Uint8Array>([
     [bundleKey(page, 3), gzipSync(JSON.stringify({ key: pageKey, book: 1, rev: 3, page: pageFacts, crops: [
       { slot: 0, id: text.a, ...bundleEntry(records.a), cuts: [cutA], encodings: [encodingA], cut_at: '2026-10-13T16:53:07.985Z', image_place: ['packs/p', 0, 1] },
-      { slot: 1, id: text.b, ...bundleEntry(records.b) }, { slot: 2, id: text.c, ...bundleEntry({ ...records.c, label: 'ム', role: 'gloss' }) },
+      { slot: 1, id: text.b, ...bundleEntry(records.b) }, { slot: 2, id: text.c, ...bundleEntry({ ...records.c, label: 'ム', role: 'gloss', source_damage: damage }) },
       { slot: 3, id: text.d, ...bundleEntry(records.d), cut_at: '2026-10-01T00:00:00.000Z' }, { slot: 4, id: text.r, retired: true, replaced_by: a, ...bundleEntry(old(text.r, '五', 130)) },
       { slot: 5, id: text.x, ...bundleEntry(old(text.x, '三', 160)) }] }))],
     [bundleKey(corpusPage, 1), gzipSync(JSON.stringify({ key: 'corpus:codh:x:0', book: 2, rev: 1, page: null,
@@ -151,7 +154,7 @@ describe('a crop\'s record', () => {
     const response = await get(`/atlas/characters/${publicId(ids.a)}`);
     expect(response.status).toBe(200);
     const pub = publicId(ids.a);
-    const want = { ...withoutNulls(records.a), id: pub, source_id: records.a.id, crop_version: `${pub}@${hash}@10,10,20,30`, crop_editable: true,
+    const want = { ...withoutNulls(records.a), damage_revision: 0, id: pub, source_id: records.a.id, crop_version: `${pub}@${hash}@10,10,20,30`, crop_editable: true,
       // The style it is listed under, which a reviewer may change.
       style: 'unassessed', style_basis: 'none', style_editable: true, style_inherited: 'unassessed', style_choices: [],
       grapheme_claim: null, form: { status: 'single', values: [{ form: 'form:1', scheme: 'unicode', text: '弌', confidence: null }], supporting: ['f1'], by: ['x'] },
@@ -591,10 +594,13 @@ describe('a crop\'s line', () => {
 
 describe('a source page', () => {
   it('holds its collected crops in the record\'s order, as the site has them now', async () => {
-    const { get, ids, pageKey, book } = setup();
+    const { db, get, ids, pageKey, book } = setup();
+    db.exec(`INSERT INTO crop_damage VALUES(1,${ids.c},1,'clear',0,0,1),(2,${ids.a},1,'mark',0,1,1)`);
     const view = await (await get(`/atlas/pages/${encodeURIComponent(pageKey)}`)).json() as any;
     expect(view.units.map((u: any) => [u.id, u.character, u.state])).toEqual([[publicId(ids.c), 'ム', 'checked'], [publicId(ids.a), '一', 'pending'],
       [publicId(ids.b), '二', 'flagged']]);
+    expect(view.units.map((u: any) => u.insect_damage)).toEqual([false, true, undefined]);
+    expect(view.units.map((u: any) => u.source_damage)).toEqual([damage, undefined, undefined]);
     expect(view.units.map((u: any) => u.role)).toEqual(['gloss', undefined, undefined]);
     expect(view.units[2]).toMatchObject({ issue: 'crop', box: { x: 40, y: 10, w: 20, h: 30 }, line_id: `${book}:4:L1`, code_point: null });
     expect(view).toMatchObject({ id: pageKey, document_id: book, document_title: 'Book', seq: 4, previous: `${book}:3`, next: null, drawable: true,
@@ -666,7 +672,7 @@ describe('a source page', () => {
         height: 3600,
         service: 'https://codh.example/iiif/p1',
         source_url: 'https://codh.example/canvas/1',
-        units: [[ids.glyph, 100, 200, 50, 60, 'l-corpus', 'gloss']],
+        units: [[ids.glyph, 100, 200, 50, 60, 'l-corpus', 'gloss', damage]],
       }, {
         id: 'codh:x:p2',
         seq: 2,
@@ -694,7 +700,7 @@ describe('a source page', () => {
     });
     expect(view.units).toEqual([expect.objectContaining({
       id: publicId(ids.glyph),
-      line_id: 'l-corpus', role: 'gloss',
+      line_id: 'l-corpus', role: 'gloss', source_damage: damage,
       box: { x: 100, y: 200, w: 50, h: 60 },
     })]);
     const plan = (db.query(`EXPLAIN QUERY PLAN ${listedCorpusCropsQuery()}`).all(JSON.stringify([ids.glyph])) as { detail: string }[])

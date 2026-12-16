@@ -527,9 +527,9 @@ describe('per-book index export', () => {
   });
 
   it('narrows book export edge cache key to gen:import:event:decision and caches across submission/undo/ledger writes', async () => {
-    expect(exportVersion('1:2:3:4:5:6:7')).toBe('1:2:3:7');
-    expect(exportVersion('1:2:3:99:88:77:7')).toBe('1:2:3:7');
-    expect(exportVersion('1:2:3:4:5:6:8')).toBe('1:2:3:8');
+    expect(exportVersion('1:2:3:4:5:6:7:0')).toBe('1:2:3:7');
+    expect(exportVersion('1:2:3:99:88:77:7:9')).toBe('1:2:3:7');
+    expect(exportVersion('1:2:3:4:5:6:8:0')).toBe('1:2:3:8');
     expect(exportVersion('custom-key')).toBe('custom-key');
 
     const { db, env } = setupExport();
