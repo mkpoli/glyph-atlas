@@ -18,6 +18,7 @@ import { MARKS, WRITTEN, redrawLimits, underHeads, writtenRecord } from '../crop
 import { integer, text } from '../input';
 import { keyHeads, keyText } from '../ledger';
 import { odorijiVariants } from '../odoriji';
+import { written as splitWritten } from '../representation';
 import { readRecords, recordKey } from '../records';
 import { Timing } from '../timing';
 
@@ -148,8 +149,9 @@ function handGroup(q: URLSearchParams): number | null {
 const RUN_FORMS_MAX = 24, RUN_MAX = 8, RUN_PAGE_CROPS = 192, RUN_COUNT_MAX = 2000, RUN_PROBE_MAX = 5000, RUN_WORKS_MAX = 60, RUN_NEAR_MAX = 12;
 const RUN_COLUMNS = ['first', 'second', 'third'];
 const segments = new Intl.Segmenter('ja', { granularity: 'grapheme' });
-/** The characters of a run, one crop each. */
-export const runCharacters = (value: string) => [...segments.segment(value)].map(s => s.segment);
+const IDS_OPERATOR = /[⿰-⿿㇯〾]/u;
+/** The characters of a run, one crop each, keeping each IDS description together as one unit. */
+export const runCharacters = (value: string) => IDS_OPERATOR.test(value) ? splitWritten(value) : [...segments.segment(value)].map(s => s.segment);
 /** How a run of `size` crops is read when its row `a` starts at crop `anchor`: the joins after it, the
  *  crop each member is (`members`), and the first crop of each pair they bind a text to, in the order
  *  they are bound. */

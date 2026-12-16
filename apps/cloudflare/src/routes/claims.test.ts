@@ -333,7 +333,7 @@ describe('the crop grapheme picker', () => {
     expect((await familyClaims(env, QUEEN, [2])).away.map(r => r.id)).toEqual([local]);
   });
 
-  it('files the crop\'s runs under the grapheme it is read as, and back once taken back', async () => {
+  it('files the crop\'s runs under the grapheme it is read as, and back once taken back (including IDS graphemes)', async () => {
     const { db, runs, local, corpus, pick } = graphemes();
     // A run 後后 whose 后 is the crop.
     db.exec(`UPDATE crops SET char=1 WHERE id=${corpus}`);
@@ -341,6 +341,11 @@ describe('the crop grapheme picker', () => {
     const held = () => [runs.query('SELECT graphemes FROM runs').all(), runs.query('SELECT graphemes,n FROM run_stats').all(), runs.query('SELECT crop,char FROM run_written').all()];
     await pick(AFTER);
     expect(held()).toEqual([[{ graphemes: '後後' }], [{ graphemes: '後後', n: 1 }], [{ crop: local, char: '后' }]]);
+    await pick(null);
+    expect(held()).toEqual([[{ graphemes: '後后' }], [{ graphemes: '後后', n: 1 }], []]);
+    // A new multi-code-point IDS grapheme preserves its boundary when refiling and restores on clear.
+    await pick('U+2FF0 U+4EBB U+2FF1 U+4E00 U+6728');
+    expect(held()).toEqual([[{ graphemes: '後⿰亻⿱一木' }], [{ graphemes: '後⿰亻⿱一木', n: 1 }], [{ crop: local, char: '后' }]]);
     await pick(null);
     expect(held()).toEqual([[{ graphemes: '後后' }], [{ graphemes: '後后', n: 1 }], []]);
   });
