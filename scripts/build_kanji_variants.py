@@ -197,7 +197,6 @@ RELATIONS = [
 ]
 HAN_VARIANTS_SOURCES = (
     "moedict-variants",
-    "nyukanseiji",
     "cbeta",
     "tongyong-guifan",
     "iwds",
@@ -554,7 +553,7 @@ def _source_detail(source: str, note: str) -> str:
     if source == "cbeta":
         return " | ".join(p for p in parts if re.fullmatch(r"CB\d+", p))
     if source == "rcc":
-        return " | ".join(p for p in parts if re.fullmatch(r"R\+\d+", p))
+        return " | ".join(p for p in parts if re.fullmatch(r"R\+[0-9A-Fa-f]+", p))
     return ""
 
 
@@ -579,27 +578,45 @@ def han_variants_edges(blocks_dir: Path) -> list[Edge]:
                     continue
                 detail = _source_detail(src, note)
                 if src == "doon":
-                    if ">:substitute" in rel_set:
+                    if ">:substitute" in rel_set and "<:substitute" not in rel_set:
                         if item := edge(a, b, "substitute", src, detail):
                             rows.append(item)
                 elif src == "joyokanjihyo":
-                    if ">:shinjitai" in rel_set:
+                    if ">:shinjitai" in rel_set and "<:shinjitai" not in rel_set:
                         if item := edge(a, b, "shinjitai", src, detail):
                             rows.append(item)
-                    elif "<:shinjitai" not in rel_set and a < b:
+                    elif "<:shinjitai" not in rel_set and ">:shinjitai" not in rel_set and a < b:
                         if item := edge(a, b, "variant", src, detail):
                             rows.append(item)
                 elif src in ("tongyong-guifan", "rcc"):
-                    if ">:simplified" in rel_set:
+                    if ">:simplified" in rel_set and "<:simplified" not in rel_set:
                         if item := edge(a, b, "simplified", src, detail):
                             rows.append(item)
-                    elif "<:simplified" not in rel_set and a < b:
+                    elif "<:simplified" not in rel_set and ">:simplified" not in rel_set and a < b:
                         if item := edge(a, b, "variant", src, detail):
                             rows.append(item)
                 elif a < b:
                     if item := edge(a, b, "variant", src, detail):
                         rows.append(item)
     return rows
+
+
+def extract_han_variants_blocks(tarball: Path, dest_dir: Path) -> Path:
+    """Safely extract only regular `data/blocks/*.tsv` files from a `han-variants` tarball."""
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(tarball, "r:gz") as tf:
+        for member in tf.getmembers():
+            if not member.isfile():
+                continue
+            parts = Path(member.name).parts
+            if len(parts) == 4 and parts[1] == "data" and parts[2] == "blocks" and parts[3].endswith(".tsv"):
+                name = parts[3]
+                if "/" in name or "\\" in name or name in (".", ".."):
+                    continue
+                src_stream = tf.extractfile(member)
+                if src_stream is not None:
+                    (dest_dir / name).write_bytes(src_stream.read())
+    return dest_dir
 
 
 def figures_by_name(text: str) -> dict[str, str]:
@@ -618,7 +635,7 @@ def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()[:16]
 
 
-def provenance(paths: dict[str, Path], counts: dict[str, int], fetched: str) -> list[str]:
+def provenance(paths: dict[str, Path], counts: dict[str, int], fetched: str, hv_origin: str) -> list[str]:
     def source(identifier: str) -> dict:
         return yaml.safe_load((SOURCES / f"{identifier}.yaml").read_text(encoding="utf-8"))
 
@@ -639,7 +656,7 @@ def provenance(paths: dict[str, Path], counts: dict[str, int], fetched: str) -> 
         f"#   opencc: {OPENCC_URL.format(revision=OPENCC_REVISION, name='…')} ({', '.join(OPENCC_FILES)})",
         f"#   mj-shrink-map: {SHRINK_MAP_URL} sha256:{digest(paths['shrink'])}; figures from data/vocab/mj-kanji.tsv",
         f"#   hng-basic-data: {HNG_URL.format(revision=HNG_REVISION, name=HNG_INDEX)}, columns 文字, 異体字, 統合ID",
-        f"#   han-variants: {HAN_VARIANTS_TARBALL_URL} ({', '.join(HAN_VARIANTS_SOURCES)})",
+        f"#   han-variants: {hv_origin} ({', '.join(HAN_VARIANTS_SOURCES)})",
         (
             "# symmetric relations keep a before b in code point order; a directed row reads "
             '"b is the <relation> of a".'
@@ -659,7 +676,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     cache = args.cache / "variants"
 
-    def fetch(url: str, dest: Path, expected: str = "text") -> Path:
+    def fetch(url: str, dest: Path, expected: str | None = "text") -> Path:
         return download(url, dest, expected=expected, refresh=args.refresh, timeout=300)
 
     paths = {
@@ -702,17 +719,20 @@ def main(argv: list[str] | None = None) -> int:
     rows += hng_edges(paths["hng"].read_text(encoding="utf-8-sig"))
 
     hv_blocks = args.han_variants
-    if hv_blocks is None:
+    if hv_blocks is not None:
+        hv_origin = f"local:{hv_blocks.name}"
+    else:
         sibling = ROOT.parent / "han-variants" / "data" / "blocks"
-        if sibling.is_dir():
+        if sibling.is_dir() and not args.refresh:
             hv_blocks = sibling
+            hv_origin = f"sibling:{HAN_VARIANTS_REVISION}"
         else:
-            tarball = fetch(HAN_VARIANTS_TARBALL_URL, cache / f"han-variants-{HAN_VARIANTS_REVISION}.tar.gz", "binary")
-            extract_dir = cache / f"han-variants-{HAN_VARIANTS_REVISION}"
-            if not (extract_dir / "data" / "blocks").is_dir() or args.refresh:
-                with tarfile.open(tarball, "r:gz") as tf:
-                    tf.extractall(cache)
-            hv_blocks = extract_dir / "data" / "blocks"
+            tarball = fetch(HAN_VARIANTS_TARBALL_URL, cache / f"han-variants-{HAN_VARIANTS_REVISION}.tar.gz", None)
+            blocks_cache = cache / f"han-variants-{HAN_VARIANTS_REVISION}" / "blocks"
+            if not any(blocks_cache.glob("*.tsv")) or args.refresh:
+                extract_han_variants_blocks(tarball, blocks_cache)
+            hv_blocks = blocks_cache
+            hv_origin = HAN_VARIANTS_TARBALL_URL
     rows += han_variants_edges(hv_blocks)
 
     table = merged(rows)
@@ -720,7 +740,7 @@ def main(argv: list[str] | None = None) -> int:
     for name, count in counts.items():
         if not count:
             raise SystemExit(f"no {name} rows; nothing is written rather than a table without that source")
-    lines = provenance(paths, counts, fetched) + ["\t".join(COLUMNS)]
+    lines = provenance(paths, counts, fetched, hv_origin) + ["\t".join(COLUMNS)]
     lines += [f"{row.a}\t{row.b}\t{row.relation}\t{row.source}\t{row.detail}" for row in table]
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text("\n".join(lines) + "\n", encoding="utf-8")
