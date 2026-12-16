@@ -662,4 +662,116 @@ describe('public v1 API', () => {
     expect(outerErr.headers.get('access-control-expose-headers')).toBe('ETag, Retry-After');
     expect(await outerErr.text()).toBe('');
   });
+
+  it('skips pending box dimensions on redraws and filters stale-character corpus samples', async () => {
+    const f = createFixture();
+    // Crop with no published image_size + a pending redrawn box in `reviews` returns size: null,
+    // while one with `image_size` keeps the published image dimensions.
+    const pendingNoImg = cropId(9004, 0);
+    const pendingWithImg = cropId(9004, 1);
+    const relabelledCorpus = cropId(9004, 2);
+    f.sqlite.exec(`
+      INSERT INTO pages(id, key, book, rev) VALUES (9004, 'book-a:4', 1, 1);
+      INSERT INTO graphemes(id, text, head) VALUES (904, '木', 904), (905, '林', 905);
+      INSERT INTO crops(id, kind, book, char, family, style, state, quiz, category, production, year, shuffle, revision, cut, flags)
+        VALUES
+          (${pendingNoImg}, 0, 1, 904, 904, 4, 1, 1, 1, 1, 1750, 10, 1, 1, 0),
+          (${pendingWithImg}, 0, 1, 904, 904, 4, 1, 1, 1, 1, 1750, 20, 1, 1, 0),
+          (${relabelledCorpus}, 1, 1, 904, 904, 4, 1, 1, 1, 1, 1750, 30, 1, 1, 0);
+      INSERT INTO reviews(crop, gen, at, char, state, style, quiz, mark, x, y, w, h)
+        VALUES
+          (${pendingNoImg}, 1, 1700000100, 904, 1, 4, 1, NULL, 1, 2, 120, 130),
+          (${pendingWithImg}, 1, 1700000100, 904, 1, 4, 1, NULL, 1, 2, 120, 130);
+      INSERT INTO form_glyphs(crop, family, cluster, decision, carried, form, issue, character, written_family)
+        VALUES (${relabelledCorpus}, 'U+6728', NULL, 'd2', NULL, '林', NULL, '林', NULL);
+    `);
+    f.objects.set(
+      'v3/reference/char/U+6728.json.gz',
+      gzipSync(
+        JSON.stringify({
+          grapheme: 904,
+          data: {
+            code_point: 'U+6728',
+            char: '木',
+            name: 'CJK UNIFIED IDEOGRAPH-6728',
+            script: 'han',
+            readings: ['モク'],
+            occurrence_count: 2,
+            grapheme: { code_point: 'U+6728', char: '木', members: [{ code_point: 'U+6728', char: '木' }] },
+            candidates: { glyphs: 1 },
+          },
+          detail: { visual_analysis: { status: 'not_analyzed', groups: [] } },
+          variants: [],
+          variant_families: {},
+          derived: [],
+          substitutions: [],
+          writes: [],
+          writers: [],
+          ids: { 木: 904 },
+        }),
+      ),
+    );
+    f.objects.set(
+      bundleKey(9004, 1),
+      gzipSync(
+        JSON.stringify({
+          key: 'book-a:4',
+          book: 1,
+          rev: 1,
+          page: { width: 1000, height: 1500 },
+          crops: [
+            {
+              slot: 0,
+              id: 'book-a:4:0',
+              label: '木',
+              image: `/atlas/media/${'c'.padStart(64, 'c')}.webp`,
+              source: 'Test Book A',
+            },
+            {
+              slot: 1,
+              id: 'book-a:4:1',
+              label: '木',
+              image: `/atlas/media/${'d'.padStart(64, 'd')}.webp`,
+              image_size: [48, 56],
+              source: 'Test Book A',
+            },
+            {
+              slot: 2,
+              id: 'book-a:4:2',
+              label: '木',
+              image: `/atlas/media/${'e'.padStart(64, 'e')}.webp`,
+              image_size: [50, 52],
+              source: 'Test Book A',
+            },
+          ],
+        }),
+      ),
+    );
+    f.objects.set(
+      `v3/pub/pub-test/counts/${904 % SHARDS}.json.gz`,
+      gzipSync(
+        JSON.stringify({
+          pub: 'pub-test',
+          chars: {
+            '904': [
+              [0, 4, 1, 1, 1750, null, 2],
+              [1, 4, 1, 1, 1750, null, 1],
+            ],
+          },
+          families: {},
+        }),
+      ),
+    );
+
+    const g0 = (await (await worker.fetch(req(`/api/v1/glyphs/${publicId(pendingNoImg)}`), f.env, f.ctx)).json()) as any;
+    expect(g0.size).toBeNull();
+    const g1 = (await (await worker.fetch(req(`/api/v1/glyphs/${publicId(pendingWithImg)}`), f.env, f.ctx)).json()) as any;
+    expect(g1.size).toEqual([48, 56]);
+
+    // Character samples for 木 exclude the corpus glyph relabelled to 林 via form_glyphs.
+    const charRes = await worker.fetch(req('/api/v1/characters/U+6728'), f.env, f.ctx);
+    expect(charRes.status).toBe(200);
+    const charBody = (await charRes.json()) as any;
+    expect(charBody.samples.map((s: any) => s.id)).toEqual([publicId(pendingNoImg), publicId(pendingWithImg)]);
+  });
 });

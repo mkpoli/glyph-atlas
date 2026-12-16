@@ -85,12 +85,19 @@ function respond(request: Request, response: Response): Response {
   return response;
 }
 
-function cropSize(item: Json): [number, number] | null {
-  if (Array.isArray(item.size) && item.size.length === 2
-    && Number.isFinite(item.size[0]) && Number.isFinite(item.size[1])
-    && item.size[0] > 0 && item.size[1] > 0) {
-    return [item.size[0], item.size[1]];
+function sizeTuple(value: unknown): [number, number] | null {
+  if (Array.isArray(value) && value.length === 2
+    && Number.isFinite(value[0]) && Number.isFinite(value[1])
+    && value[0] > 0 && value[1] > 0) {
+    return [value[0], value[1]];
   }
+  return null;
+}
+
+function cropSize(item: Json): [number, number] | null {
+  const published = sizeTuple(item.image_size) ?? sizeTuple(item.size);
+  if (published) return published;
+  if (item.box_pending) return null;
   const box = item.crop_box ?? item.box;
   if (box && typeof box === 'object' && Number.isFinite(box.w) && Number.isFinite(box.h) && box.w > 0 && box.h > 0) {
     return [box.w, box.h];
@@ -156,6 +163,7 @@ export const corpusSampleQuery = () =>
 async function selectCharacterSamples(
   env: Env,
   charId: number | null,
+  expectedChar: string,
   ctx?: ExecutionContext,
 ): Promise<{ collectionCount: number; corpusCount: number; items: Json[] }> {
   if (charId === null) return { collectionCount: 0, corpusCount: 0, items: [] };
@@ -228,7 +236,12 @@ async function selectCharacterSamples(
     take(corpus.results ?? [], SAMPLE_LIMIT - pickedIds.length, false);
   }
 
-  const items = pickedIds.length ? await listingItems(env, pickedIds, { ctx }) : [];
+  const hydrated = pickedIds.length ? await listingItems(env, pickedIds, { ctx }) : [];
+  const items = hydrated.filter(item => {
+    if (item.withheld && item.origin !== 'corpus') return false;
+    const effective = item.written_character ?? item.char ?? item.label;
+    return effective === expectedChar;
+  });
   return { collectionCount, corpusCount, items };
 }
 
@@ -294,7 +307,7 @@ async function handleCharacter(
 
   const data = card.data;
   const charId = card.object && Object.hasOwn(card.object.ids, data.char) ? card.object.ids[data.char] : null;
-  const { collectionCount, corpusCount, items } = await selectCharacterSamples(env, charId, ctx);
+  const { collectionCount, corpusCount, items } = await selectCharacterSamples(env, charId, String(data.char), ctx);
   const samples = items.map(item => projectSample(item, url.origin));
 
   const codePoint = String(data.code_point ?? canonicalCodePoint);

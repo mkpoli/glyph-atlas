@@ -30,6 +30,7 @@
       <li><a href={localize('/stemma')}>{t('stemma.title')}</a></li>
       <li><a href={localize('/hierarchy')}>{t('hierarchy.title')}</a></li>
       <li><a href={localize('/datasets')}>{t('datasets.title')}</a></li>
+      <li><a href={`${localize('/datasets')}#api`}>{t('datasets.api.title')}</a></li>
       <li><a href={localize('/ranking')}>{t('ranking.title')}</a></li>
       <li><a href={localize('/timeline')}>{t('timeline.title')}</a></li>
       <li><a href={localize('/changelog')}>{t('changelog.title')}</a></li>
