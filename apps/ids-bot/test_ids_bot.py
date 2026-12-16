@@ -414,6 +414,10 @@ def test_stack_pngs_reconstructs_all_row0_filters_and_falls_back_on_mismatch():
     bot.user_id = USER
     bot.answer(ROOM, message("⿰木木 ⿱日曰"))
     assert len(matrix.uploads) == 2 and len(matrix.calls) == 2
+    matrix.answers.extend([{}, {}])
+    bot.answer(ROOM, message("⿰木木 ⿱日曰") | {"event_id": "$again"})
+    assert len(matrix.uploads) == 2
+    assert [call[3]["url"] for call in matrix.calls[2:]] == ["mxc://example/c0", "mxc://example/c1"]
 
 
 def test_falls_back_to_link_when_card_fetch_or_upload_fails():
@@ -436,6 +440,10 @@ def test_falls_back_to_link_when_card_fetch_or_upload_fails():
     assert matrix.calls[1][3]["msgtype"] == "m.text"
     assert matrix.calls[1][3]["body"] == "⿱日曰 https://ids.mkpo.li/%E2%BF%B1%E6%97%A5%E6%9B%B0"
     assert matrix.calls[1][1].endswith(f"/{ids_bot.transaction_id('$event', 'fallback')}")
+    matrix.answers.append({})
+    bot.answer(ROOM, message("⿰木木") | {"event_id": "$again"})
+    assert len(matrix.uploads) == 1
+    assert matrix.calls[2][3]["url"] == "mxc://example/card0"
 
 
 def test_answers_nothing_to_a_message_without_a_description():
@@ -582,6 +590,17 @@ def test_raises_auth_errors_on_startup():
         raise AssertionError("auth error during startup should not be retried")
 
 
+def test_fetch_card_requests_revalidation(monkeypatch):
+    from io import BytesIO
+
+    def fetch(request, *, timeout):
+        assert request.get_header("Cache-control") == "no-cache"
+        return BytesIO(SAMPLE_PNG)
+
+    monkeypatch.setattr(ids_bot.urllib.request, "urlopen", fetch)
+    assert ids_bot.fetch_card("⿰木木") == SAMPLE_PNG
+
+
 def test_fetch_card_wraps_incomplete_read_as_card_error(monkeypatch):
     import http.client
 
@@ -604,28 +623,70 @@ def test_fetch_card_wraps_incomplete_read_as_card_error(monkeypatch):
         raise AssertionError("IncompleteRead should be wrapped as CardError")
 
 
-def test_reuses_uploaded_card_for_repeated_descriptions():
-    fetches = 0
-
-    def fetch(_seq: str) -> bytes:
-        nonlocal fetches
-        fetches += 1
-        return SAMPLE_PNG
-
-    matrix = Fake("mxc://example/card0", {"event_id": "$a1"}, {"event_id": "$a2"})
-    bot = ids_bot.Bot(matrix, ids_bot.State(), fetch_card=fetch)
+def test_rechecks_the_workshop_before_reusing_a_card():
+    old = make_png(8, 4, (0, 0, 0, 255))
+    new = make_png(8, 4, (1, 2, 3, 255))
+    images = iter([old, new, new])
+    matrix = Fake("mxc://example/old", {}, "mxc://example/new", {}, {})
+    bot = ids_bot.Bot(matrix, ids_bot.State(), fetch_card=lambda _: next(images))
     bot.user_id = USER
-    bot.answer(ROOM, message("⿰木木"))
-    second = message("⿰木木")
-    second["event_id"] = "$event2"
-    bot.answer(ROOM, second)
-    assert fetches == 1
-    assert len(matrix.uploads) == 1
-    assert [call[3]["url"] for call in matrix.calls] == ["mxc://example/card0", "mxc://example/card0"]
+    for index in range(3):
+        bot.answer(ROOM, message("⿱吅⿹⿷尤口口") | {"event_id": f"$event{index}"})
+    assert [upload[0] for upload in matrix.uploads] == [old, new]
+    assert [call[3]["url"] for call in matrix.calls] == [
+        "mxc://example/old", "mxc://example/new", "mxc://example/new",
+    ]
+
+
+def test_reuses_a_combined_upload_until_one_image_changes():
+    first = make_png(8, 4, (1, 2, 3, 255))
+    second = make_png(8, 4, (4, 5, 6, 255))
+    changed = make_png(8, 4, (7, 8, 9, 255))
+    images = iter([first, second, first, second, first, changed])
+    matrix = Fake("mxc://example/list", {}, {}, "mxc://example/revised", {})
+    bot = ids_bot.Bot(matrix, ids_bot.State(), fetch_card=lambda _: next(images))
+    bot.user_id = USER
+    for index in range(3):
+        bot.answer(ROOM, message("⿱吅⿹⿷尤口口 ⿱吅⿹⿷尢口口") | {"event_id": f"$list{index}"})
+    assert [upload[0] for upload in matrix.uploads] == [
+        ids_bot.stack_pngs([first, second]), ids_bot.stack_pngs([first, changed]),
+    ]
+    assert [call[3]["url"] for call in matrix.calls] == [
+        "mxc://example/list", "mxc://example/list", "mxc://example/revised",
+    ]
+
+
+def test_failed_refresh_uses_a_link_and_retries_the_next_upload():
+    old = make_png(8, 4, (1, 2, 3, 255))
+    new = make_png(8, 4, (4, 5, 6, 255))
+    images = iter([old, b"invalid", new, new])
+    matrix = Fake("mxc://example/old", {}, {}, ids_bot.MatrixError(503, "busy"), {}, "mxc://example/new", {})
+    bot = ids_bot.Bot(matrix, ids_bot.State(), fetch_card=lambda _: next(images))
+    bot.user_id = USER
+    for index in range(4):
+        bot.answer(ROOM, message("⿰木木") | {"event_id": f"$event{index}"})
+    assert [upload[0] for upload in matrix.uploads] == [old, new, new]
+    assert [call[3]["msgtype"] for call in matrix.calls] == ["m.image", "m.text", "m.text", "m.image"]
+    assert matrix.calls[-1][3]["url"] == "mxc://example/new"
+
+
+def test_upload_cache_evicts_the_least_recently_used_image(monkeypatch):
+    monkeypatch.setattr(ids_bot, "CARD_CACHE_SIZE", 2)
+    a, b, c = [make_png(8, 4, (v, 0, 0, 255)) for v in range(3)]
+    images = iter([a, b, a, c, a, b])
+    matrix = Fake(
+        "mxc://example/a", {}, "mxc://example/b", {}, {},
+        "mxc://example/c", {}, {}, "mxc://example/b2", {},
+    )
+    bot = ids_bot.Bot(matrix, ids_bot.State(), fetch_card=lambda _: next(images))
+    bot.user_id = USER
+    for index in range(6):
+        bot.answer(ROOM, message("⿰木木") | {"event_id": f"$event{index}"})
+    assert [upload[0] for upload in matrix.uploads] == [a, b, c, b]
 
 
 def test_suppresses_recent_bot_echo_in_same_room_but_renders_new_ids():
-    matrix = Fake("mxc://example/card0", {"event_id": "$a1"}, "mxc://example/card1", {"event_id": "$a2"})
+    matrix = Fake("mxc://example/card0", {"event_id": "$a1"}, {"event_id": "$a2"})
     bot = ids_bot.Bot(matrix, ids_bot.State(), fetch_card=lambda _s: SAMPLE_PNG, dedup_seconds=90.0)
     bot.user_id = USER
 
@@ -639,6 +700,8 @@ def test_suppresses_recent_bot_echo_in_same_room_but_renders_new_ids():
     fresh["event_id"] = "$fish2"
     bot.answer(ROOM, fresh)
     assert len(matrix.calls) == 2
+    assert len(matrix.uploads) == 1
+    assert matrix.calls[1][3]["body"].startswith("⿰木功\n")
 
 
 def test_reads_all_seventeen_zi_tools_abbreviations():
