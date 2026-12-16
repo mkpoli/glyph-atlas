@@ -140,16 +140,21 @@ export function fineStyleOfName(name: string | null | undefined): FineStyle {
   return 'unassessed';
 }
 export const REVIEWED_STATES = new Set(['checked', 'flagged', 'hard']);
-/** State codes that count as reviewed (`checked`, `flagged`, `hard`) from `codeNames(env)`. */
-export function reviewedStateCodes(names: Map<string, string>): Set<number> {
+export const FLAGGED_STATES = new Set(['flagged', 'hard']);
+/** State codes matching a set of state names from `codeNames(env)`. */
+function stateCodesOf(names: Map<string, string>, states: ReadonlySet<string>): Set<number> {
   const out = new Set<number>();
   for (const [key, val] of names) {
-    if (!key.startsWith('state:') || !REVIEWED_STATES.has(val)) continue;
+    if (!key.startsWith('state:') || !states.has(val)) continue;
     const code = Number(key.slice(6));
     if (Number.isInteger(code)) out.add(code);
   }
   return out;
 }
+/** State codes that count as reviewed (`checked`, `flagged`, `hard`) from `codeNames(env)`. */
+export const reviewedStateCodes = (names: Map<string, string>) => stateCodesOf(names, REVIEWED_STATES);
+/** State codes that count as needing fixing (`flagged`, `hard`) from `codeNames(env)`. */
+export const flaggedStateCodes = (names: Map<string, string>) => stateCodesOf(names, FLAGGED_STATES);
 
 export type StyleLookup = {
   nameOf: (code: number | null) => FineStyle;

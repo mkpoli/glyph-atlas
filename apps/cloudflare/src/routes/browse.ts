@@ -5,7 +5,7 @@
 // listings deal crops in shuffle order from the indexes of migration 0011.
 import { codeNames, cropOf, publicId, type Entry } from '../atlas3';
 import { answer, bookCounts, bookMeta, bookMetaQuery, codePoints, collectedCounts, corpusBookStateCounts, corpusCounts, currentPointer, deltasVersion, filedCounted, galleryIndex, galleryShard, productionKeys, tallyDeltas, type CharInfo, type CorpusBookState, type SampleEntry } from '../atlas3Answers';
-import { REVIEWED_STATES, STYLE_GROUPS, STYLE_NAMES, filedClaimsKept, groupOf, type FiledAt, type StyleGroup } from '../atlas3Gallery';
+import { FLAGGED_STATES, REVIEWED_STATES, STYLE_GROUPS, STYLE_NAMES, filedClaimsKept, groupOf, type FiledAt, type StyleGroup } from '../atlas3Gallery';
 import { addCrops, crops, fileClaims, type Rows, type Under } from '../graphemeTotals';
 import { listingItems, marksOf, suspectOf } from '../atlas3Listing';
 import { catalogueKey, catalogueStamps, claimsKey, publicationKey, type CatalogueStamps } from '../atlas3Stamps';
@@ -208,10 +208,11 @@ export async function groupStats(env: Env, ctx: ExecutionContext, url: URL): Pro
   const stateOf = new Map([...names].filter(([k]) => k.startsWith('state:')).map(([k, v]) => [Number(k.slice(6)), v]));
   const categoryByCode = new Map([...names].filter(([k]) => k.startsWith('category:')).map(([k, v]) => [Number(k.slice(9)), v]));
   const hasStyles = collected.cells.every(c => c.style !== null) && corpus.cells.every(c => c.style !== null);
-  const buckets = Object.fromEntries(GROUP_ORDER.map(g => [g, { collected: emptyScope(), corpus: emptyScope(), styles: emptyStyles(), styles_reviewed: emptyStyles() }])) as Record<GroupKey, { collected: ScopeCounts; corpus: ScopeCounts; styles: Record<StyleGroup, number>; styles_reviewed: Record<StyleGroup, number> }>;
+  const buckets = Object.fromEntries(GROUP_ORDER.map(g => [g, { collected: emptyScope(), corpus: emptyScope(), styles: emptyStyles(), styles_reviewed: emptyStyles(), styles_flagged: emptyStyles() }])) as Record<GroupKey, { collected: ScopeCounts; corpus: ScopeCounts; styles: Record<StyleGroup, number>; styles_reviewed: Record<StyleGroup, number>; styles_flagged: Record<StyleGroup, number> }>;
   const add = (scope: 'collected' | 'corpus', group: ScriptGroup, stateCode: number, quiz: number, n: number, style: StyleGroup | null = null) => {
     const state = toGroupState(stateOf.get(stateCode));
     const isReviewed = REVIEWED_STATES.has(state);
+    const isFlagged = FLAGGED_STATES.has(state);
     for (const target of ['all', group] as const) {
       const s = buckets[target][scope];
       s.total += n; s[state] += n;
@@ -219,6 +220,7 @@ export async function groupStats(env: Env, ctx: ExecutionContext, url: URL): Pro
       if (hasStyles && style) {
         buckets[target].styles[style] += n;
         if (isReviewed) buckets[target].styles_reviewed[style] += n;
+        if (isFlagged) buckets[target].styles_flagged[style] += n;
       }
     }
   };
@@ -254,6 +256,7 @@ export async function groupStats(env: Env, ctx: ExecutionContext, url: URL): Pro
       withheld: collectedSummary.withheld + corpusSummary.withheld,
       styles: hasStyles ? Object.fromEntries(STYLE_NAMES.map(name => [name, Math.max(0, buckets[group].styles[name])])) : null,
       styles_reviewed: hasStyles ? Object.fromEntries(STYLE_NAMES.map(name => [name, Math.max(0, buckets[group].styles_reviewed[name])])) : null,
+      styles_flagged: hasStyles ? Object.fromEntries(STYLE_NAMES.map(name => [name, Math.max(0, buckets[group].styles_flagged[name])])) : null,
       collected: collectedSummary,
       corpus: corpusSummary,
     };
@@ -819,7 +822,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   // The review priorities a crop may hold (`review_priority` gives 0 to 2), and any other a count names.
   const priorities = meta.priorities;
   let stages: Stage[], total: number | null, reportedCount = 0;
-  let bookCorpusStyles: { styles: Record<StyleGroup, number>; reviewed: Record<StyleGroup, number> } | null | undefined = undefined;
+  let bookCorpusStyles: { styles: Record<StyleGroup, number>; reviewed: Record<StyleGroup, number>; flagged: Record<StyleGroup, number> } | null | undefined = undefined;
   if (flaggedView) {
     // `attention` is every crop waiting for a person, flagged or hard to read; `flagged` the flagged ones.
     // The Flagged view hides crops already looked at in the inspector on `reported=hide`, and counts them.
@@ -900,18 +903,20 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
         const counting = bookGlyphsStylesQuery({ ...filter, style: null, styles: null });
         const styleHash = await digest(`${counting.sql}\0${JSON.stringify(counting.values)}`);
         const styleKey = new Request(`${url.origin}/_book_styles/${styleHash}?v=${encodeURIComponent(deltasVersion(version))}`);
-        const cachedStyles = await caches.default.match(styleKey).then(r => r ? r.json() as Promise<{ styles: Record<StyleGroup, number>; reviewed: Record<StyleGroup, number> }> : null).catch(() => null);
-        let grouped: { styles: Record<StyleGroup, number>; reviewed: Record<StyleGroup, number> };
-        if (cachedStyles && cachedStyles.styles && cachedStyles.reviewed) {
+        const cachedStyles = await caches.default.match(styleKey).then(r => r ? r.json() as Promise<{ styles: Record<StyleGroup, number>; reviewed: Record<StyleGroup, number>; flagged: Record<StyleGroup, number> }> : null).catch(() => null);
+        let grouped: { styles: Record<StyleGroup, number>; reviewed: Record<StyleGroup, number>; flagged: Record<StyleGroup, number> };
+        if (cachedStyles && cachedStyles.styles && cachedStyles.reviewed && cachedStyles.flagged) {
           grouped = cachedStyles;
         } else {
           const rows = (await env.ATLAS.prepare(counting.sql).bind(...counting.values).all<{ sg: number; state: number | null; n: number }>()).results;
-          grouped = { styles: emptyStyles(), reviewed: emptyStyles() };
+          grouped = { styles: emptyStyles(), reviewed: emptyStyles(), flagged: emptyStyles() };
           for (const row of rows) {
             const name = STYLE_INDEX_GROUP[row.sg];
             if (name) {
               grouped.styles[name] += row.n;
-              if (row.state !== null && REVIEWED_STATES.has(stateOf.get(row.state) ?? '')) grouped.reviewed[name] += row.n;
+              const st = row.state !== null ? (stateOf.get(row.state) ?? '') : '';
+              if (REVIEWED_STATES.has(st)) grouped.reviewed[name] += row.n;
+              if (FLAGGED_STATES.has(st)) grouped.flagged[name] += row.n;
             }
           }
           ctx.waitUntil(caches.default.put(styleKey, Response.json(grouped, { headers: { 'cache-control': `public, max-age=${FACETS_TTL}` } })).catch(() => {}));
@@ -946,22 +951,27 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   // Counts by style group for the current browse filter (excluding style itself), when the publication carries them.
   let styleCounts: Record<StyleGroup, number> | null = null;
   let styleReviewedCounts: Record<StyleGroup, number> | null = null;
+  let styleFlaggedCounts: Record<StyleGroup, number> | null = null;
   if (!review && meta.hasStyles && bookCorpusStyles !== null) {
-    const byStyle = emptyStyles(), byStyleReviewed = emptyStyles();
+    const byStyle = emptyStyles(), byStyleReviewed = emptyStyles(), byStyleFlagged = emptyStyles();
     const unstyled: Filter = { ...filter, style: null, styles: null, state: flaggedView ? null : wantedState };
     for (const c of cells) {
       if (flaggedView && c.state !== 2 && c.state !== 4) continue;
       if (c.style && matches(unstyled, c)) {
         byStyle[c.style] += c.n;
-        if (REVIEWED_STATES.has(stateOf.get(c.state) ?? '')) byStyleReviewed[c.style] += c.n;
+        const st = stateOf.get(c.state) ?? '';
+        if (REVIEWED_STATES.has(st)) byStyleReviewed[c.style] += c.n;
+        if (FLAGGED_STATES.has(st)) byStyleFlagged[c.style] += c.n;
       }
     }
     if (bookCorpusStyles) for (const name of STYLE_NAMES) {
       byStyle[name] += bookCorpusStyles.styles[name];
       byStyleReviewed[name] += bookCorpusStyles.reviewed[name];
+      byStyleFlagged[name] += bookCorpusStyles.flagged[name];
     }
     styleCounts = Object.fromEntries(STYLE_NAMES.map(name => [name, Math.max(0, byStyle[name])])) as Record<StyleGroup, number>;
     styleReviewedCounts = Object.fromEntries(STYLE_NAMES.map(name => [name, Math.max(0, byStyleReviewed[name])])) as Record<StyleGroup, number>;
+    styleFlaggedCounts = Object.fromEntries(STYLE_NAMES.map(name => [name, Math.max(0, byStyleFlagged[name])])) as Record<StyleGroup, number>;
   }
   // Dealing suspects alone, a round's characters are those with any, each counting the crops the classifier doubts.
   let categories = facets.categories;
@@ -983,7 +993,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
     // `facets=counts` leaves out the counts by character and by work, a few hundred kilobytes a page that
     // shows its rows first and reads them after (`limit=0`) does not wait for.
     ...(q.get('facets') === 'counts' ? { categories: [], documents: [] } : { categories, documents: facets.documents }),
-    reported_count: reportedCount, withheld_count: withheldCount, style_groups: STYLE_NAMES, styles: styleCounts, styles_reviewed: styleReviewedCounts, items };
+    reported_count: reportedCount, withheld_count: withheldCount, style_groups: STYLE_NAMES, styles: styleCounts, styles_reviewed: styleReviewedCounts, styles_flagged: styleFlaggedCounts, items };
   if (listingKey && whole) ctx.waitUntil(caches.default.put(listingKey, Response.json(body, { headers: { 'cache-control': `public, max-age=${KEPT_SECONDS}` } })));
   return body;
 }

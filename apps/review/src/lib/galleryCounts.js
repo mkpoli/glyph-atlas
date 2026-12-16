@@ -1,8 +1,8 @@
 import { claimedGrapheme, writtenLabel } from './identity.js'
 import { fineStyleOf } from './style.js'
 
-const REVIEWED_STATES = new Set(['checked', 'flagged', 'hard'])
-const isReviewed = item => REVIEWED_STATES.has(item?.state)
+const reviewBucket = item => item?.state === 'checked' ? 'checked'
+  : item?.state === 'flagged' || item?.state === 'hard' ? 'fixing' : 'open'
 
 // Keeping a gallery's counts true to what a save did, without reading the gallery again.
 
@@ -14,14 +14,14 @@ export function savedTile(tile, record) {
 
 /**
  * What of the counts a save moved, from a crop as it was to as it is: `totals`, when it changed characters
- * or graphemes; `facets`, when its style or review status changed; or null. A crop
+ * or graphemes; `facets`, when its style or review bucket changed; or null. A crop
  * nothing was known of before may have changed either. A list's tile states no grapheme claim, so only a
  * record that does is compared by it.
  */
 export function countsMoved(before, after) {
   if (!before || writtenLabel(before) !== writtenLabel(after)) return 'totals'
   if (Object.hasOwn(before, 'grapheme_claim') && claimedGrapheme(before) !== claimedGrapheme(after)) return 'totals'
-  return fineStyleOf(before) === fineStyleOf(after) && isReviewed(before) === isReviewed(after) ? null : 'facets'
+  return fineStyleOf(before) === fineStyleOf(after) && reviewBucket(before) === reviewBucket(after) ? null : 'facets'
 }
 
 /** The catalogue's counts after a save, taken into what a view shows: an open gallery keeps its own
@@ -29,7 +29,8 @@ export function countsMoved(before, after) {
 export const withSummary = (data, summary, gallery) => ({ ...(data ?? {}), counts: summary.counts, categories: summary.categories, documents: summary.documents,
   ...(gallery ? {} : { total: summary.total, available: summary.available,
     ...(summary.styles !== undefined ? { styles: summary.styles } : {}),
-    ...(summary.styles_reviewed !== undefined ? { styles_reviewed: summary.styles_reviewed } : {}) }),
+    ...(summary.styles_reviewed !== undefined ? { styles_reviewed: summary.styles_reviewed } : {}),
+    ...(summary.styles_flagged !== undefined ? { styles_flagged: summary.styles_flagged } : {}) }),
   reported_count: summary.reported_count, withheld_count: summary.withheld_count })
 
 /** Whether a list of crops read a page at a time has no more to bring: its last page named no next one, or

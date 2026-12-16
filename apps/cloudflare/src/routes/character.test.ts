@@ -455,14 +455,17 @@ describe('a gallery of the collection', () => {
       const unranged = await get('/layers/occurrences?code_point=U%2B6642');
       expect(unranged.body.styles).toEqual(fine({ cursive: 1, running: 1, unassessed: 2, regular: 1 }));
       expect(unranged.body.styles_reviewed).toEqual(fine({ cursive: 1, running: 1, unassessed: 2, regular: 0 }));
+      expect(unranged.body.styles_flagged).toEqual(fine({ unassessed: 1 }));
 
       const ranged = await get('/layers/occurrences?code_point=U%2B6642&years=1801-1900');
       expect(ranged.body.styles).toEqual(fine({ unassessed: 1, regular: 1 }));
       expect(ranged.body.styles_reviewed).toEqual(fine({ unassessed: 1, regular: 0 }));
+      expect(ranged.body.styles_flagged).toEqual(fine({ unassessed: 1 }));
 
       const byBook = await get('/layers/books?code_point=U%2B6642&years=1801-1900');
       expect(byBook.body.styles.local).toEqual(fine({ unassessed: 1, regular: 1 }));
       expect(byBook.body.styles_reviewed.local).toEqual(fine({ unassessed: 1, regular: 0 }));
+      expect(byBook.body.styles_flagged.local).toEqual(fine({ unassessed: 1 }));
     } finally {
       db.exec(`UPDATE crops SET state=1 WHERE id=${cid}; DELETE FROM tally WHERE gen=5 AND char=${G.時}; DELETE FROM imports WHERE stamp='style-rev';`);
     }
