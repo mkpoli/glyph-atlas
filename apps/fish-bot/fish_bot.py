@@ -5144,23 +5144,32 @@ class DeepSeek(Model):
                             })
                         continue
                     said = msg.get("content")
+                    empty_direct_reply = False
                     if isinstance(said, str) and said.strip():
                         try:
                             parsed = parse_act(said, len(events), stickers)
                             if parsed.say or parsed.recap or not has_tool_history or task != "called":
                                 return parsed
+                            empty_direct_reply = True
                         except (TypeError, ValueError):
                             pass
-                    # DeepSeek thinking or final tool rounds occasionally return empty or non-JSON
-                    # content; nudge once with thinking off (stripping reasoning_content and keeping
-                    # tools+tool_choice=none when tool history exists) before failing the turn.
+                    # DeepSeek thinking or final tool rounds occasionally return empty, non-JSON,
+                    # or {"say": ""} content; nudge once with thinking off (stripping
+                    # reasoning_content and keeping tools+tool_choice=none when tool history exists)
+                    # before falling back to a flat tool-free turn.
                     nudge_msgs = [
                         {k: v for k, v in m.items() if k != "reasoning_content"}
                         for m in messages
                     ]
-                    if isinstance(said, str) and said.strip():
+                    if isinstance(said, str) and said.strip() and not empty_direct_reply:
                         nudge_msgs.append({"role": "assistant", "content": said[:2000]})
-                    nudge_msgs.append({"role": "user", "content": "Return only one valid JSON object with your final reply now."})
+                    nudge_prompt = (
+                        "You returned an empty 'say' field for a direct question. Answer the caller now with a "
+                        "non-empty 'say' string inside a single valid JSON object."
+                        if empty_direct_reply else
+                        "Return only one valid JSON object with your final reply now."
+                    )
+                    nudge_msgs.append({"role": "user", "content": nudge_prompt})
                     nudge_req: dict[str, Any] = {
                         "model": self.model,
                         "messages": nudge_msgs,
@@ -5176,10 +5185,20 @@ class DeepSeek(Model):
                     nchoices = nudge.get("choices") if isinstance(nudge, dict) else None
                     nmsg = nchoices[0].get("message") if isinstance(nchoices, list) and nchoices and isinstance(nchoices[0], dict) else None
                     said = nmsg.get("content") if isinstance(nmsg, dict) else None
-                    if (not isinstance(said, str) or not said.strip()) and has_tool_history:
-                        # DeepSeek occasionally still returns empty content when tool_choice=none
-                        # combines with response_format=json_object; flatten tool results into a
-                        # plain tool-free user turn as a last-resort recovery.
+                    nudge_parsed: Act | None = None
+                    if isinstance(said, str) and said.strip():
+                        try:
+                            cand = parse_act(said, len(events), stickers)
+                            if cand.say or cand.recap or not has_tool_history or task != "called":
+                                nudge_parsed = cand
+                        except (TypeError, ValueError):
+                            pass
+                    if nudge_parsed is not None:
+                        return nudge_parsed
+                    if has_tool_history:
+                        # DeepSeek occasionally still returns empty or {"say": ""} content when
+                        # tool_choice=none combines with response_format=json_object; flatten tool
+                        # results into a plain tool-free user turn as a last-resort recovery.
                         summary = "\n".join(tool_log[-12:])[:8000]
                         flat_msgs = [
                             messages[0],
@@ -5188,7 +5207,7 @@ class DeepSeek(Model):
                                 "role": "user",
                                 "content": (
                                     f"Tool results already collected:\n{summary}\n\n"
-                                    "Return only one valid JSON object with your final reply now."
+                                    "Return only one valid JSON object with a non-empty 'say' string answering the caller now."
                                 ),
                             },
                         ]
@@ -13521,11 +13540,14 @@ class Bot:
                             "en": "I ran out of tool rounds before actually writing to the Rare Character Compendium, so no record was created yet — please ping me once more and I'll add it right away 🐳",
                         }.get(lang, "老師，剛才查資料把這輪工具次數用完了，實際上還沒來得及寫入珍字集覽，麻煩您再叫本鯨一次，我立刻幫您建好 🐳")
                     act = dataclasses.replace(act, say=(honest,))
-            if ack_sent and not act.say and not act.recap and not (self.lookup is not None and self.lookup.pending_images):
+            empty_reply = not act.say and not act.recap and not (self.lookup is not None and self.lookup.pending_images)
+            if empty_reply and (ack_sent or (task == "called" and not act.react and not act.sticker)):
                 line = str(events[trigger]["body"]) if trigger is not None else ""
                 lang = _reply_language(line, room_name=room_name, aliases=self.config.aliases)
-                log.warning("working ack was sent for %s in %s, but model returned empty say; posting fallback",
-                            event_id, room_id)
+                log.warning(
+                    "empty say for %s in %s (task=%s, ack_sent=%s); posting retry fallback",
+                    event_id, room_id, task, ack_sent,
+                )
                 act = dataclasses.replace(act, say=(FAILED_LINES["retry"].get(lang) or FAILED_LINES["retry"]["zh-Hant"],))
             if act.say or act.sticker:
                 self._set_persona_name(DEEPSEEK_DISPLAY_NAME if used_deepseek else GEMINI_DISPLAY_NAME)
