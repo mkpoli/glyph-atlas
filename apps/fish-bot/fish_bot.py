@@ -737,6 +737,39 @@ IDS_JAMO_RANGES = (
     ("V", 0x1161, 0x11A7), ("V", 0xD7B0, 0xD7C6),
     ("T", 0x11A8, 0x11FF), ("T", 0xD7CB, 0xD7FB),
 )
+# Unicode 15.1–18.0 combining marks (Mn/Mc/Me) and modifier letters (Lm) missing from Python 3.12's
+# Unicode 15.0 unicodedata, matching ids-bot's EXTRA_MARK_RANGES (from Unicode 18.0.0).
+IDS_EXTRA_COMBINING_MARK_RANGES = (
+    (0x5C8, 0x5C9), (0x897, 0x897), (0xB53, 0xB54), (0x1ACF, 0x1AF0),
+    (0x10D69, 0x10D6D), (0x10ECB, 0x10ECF), (0x10EF0, 0x10EFC),
+    (0x113B8, 0x113C0), (0x113C2, 0x113C2), (0x113C5, 0x113C5), (0x113C7, 0x113CA),
+    (0x113CC, 0x113D0), (0x113D2, 0x113D2), (0x113E1, 0x113E2),
+    (0x11B60, 0x11B67), (0x11DF0, 0x11DF0), (0x11F5A, 0x11F5A), (0x1611E, 0x1612F),
+    (0x1D127, 0x1D128), (0x1D250, 0x1D252), (0x1D25B, 0x1D25C), (0x1D25F, 0x1D25F),
+    (0x1D280, 0x1D281), (0x1E5EE, 0x1E5EF), (0x1E6E3, 0x1E6E3), (0x1E6E6, 0x1E6E6),
+    (0x1E6EE, 0x1E6EF), (0x1E6F5, 0x1E6F5),
+)
+IDS_EXTRA_COMBINING_MARK_STARTS = tuple(first for first, _ in IDS_EXTRA_COMBINING_MARK_RANGES)
+IDS_EXTRA_MODIFIER_LETTER_RANGES = (
+    (0x558, 0x558), (0x58B, 0x58C), (0x208F, 0x208F), (0x209D, 0x209F), (0xA7F1, 0xA7F1),
+    (0x107BB, 0x107BF), (0x10D4E, 0x10D4E), (0x10D6F, 0x10D6F), (0x10EC5, 0x10EC5),
+    (0x11DD9, 0x11DD9), (0x16D40, 0x16D42), (0x16D6B, 0x16D6C), (0x16FF2, 0x16FF3),
+    (0x1DFCD, 0x1DFFF), (0x1E6FF, 0x1E6FF),
+)
+IDS_EXTRA_MODIFIER_LETTER_STARTS = tuple(first for first, _ in IDS_EXTRA_MODIFIER_LETTER_RANGES)
+
+
+def _ids_in_ranges(cp: int, ranges: tuple[tuple[int, int], ...], starts: tuple[int, ...]) -> bool:
+    idx = bisect.bisect_right(starts, cp) - 1
+    return idx >= 0 and cp <= ranges[idx][1]
+
+
+def _ids_is_combining_mark(char: str) -> bool:
+    """Whether `char` is a Unicode 18.0 combining mark (Mn/Me/Mc), independent of runtime unicodedata."""
+    return (
+        unicodedata.category(char) in ("Mn", "Me", "Mc")
+        or _ids_in_ranges(ord(char), IDS_EXTRA_COMBINING_MARK_RANGES, IDS_EXTRA_COMBINING_MARK_STARTS)
+    )
 
 
 def _ids_is_variation_selector(char: str) -> bool:
@@ -775,10 +808,12 @@ def _ids_is_trailing_mark(char: str) -> bool:
         return True
     if char in IDS_IGNORABLE or _ids_is_variation_selector(char):
         return False
-    cat = unicodedata.category(char)
-    if cat.startswith("M") or cat == "Lm":
-        return True
     cp = ord(char)
+    if _ids_is_combining_mark(char) or _ids_in_ranges(cp, IDS_EXTRA_MODIFIER_LETTER_RANGES, IDS_EXTRA_MODIFIER_LETTER_STARTS):
+        return True
+    cat = unicodedata.category(char)
+    if cat == "Lm":
+        return True
     if cat == "No":
         return cp in (0xB2, 0xB3, 0xB9) or 0x2070 <= cp <= 0x209F
     if cat == "Sk":
@@ -803,8 +838,11 @@ def validate_ids(text: str) -> str | None:
     if len(text) > IDS_MAX_LENGTH:
         return f"IDS '{text[:40]}…' exceeds maximum length of {IDS_MAX_LENGTH} characters"
     for ch in text:
-        if ch.isspace() or unicodedata.category(ch).startswith("Z"):
+        cat = unicodedata.category(ch)
+        if ch.isspace() or cat.startswith("Z"):
             return f"invalid IDS '{text}': must not contain whitespace"
+        if ch in IDS_IGNORABLE or cat in ("Cc", "Cf", "Cs"):
+            return f"invalid IDS '{text}': disallowed control or invisible character U+{ord(ch):04X}"
     root = text[0]
     root_arity = IDS_OPERATORS.get(root)
     if root_arity is None:
@@ -852,10 +890,7 @@ def validate_ids(text: str) -> str | None:
             return f"invalid IDS '{text}': contains unfilled placeholder '{ch}'"
         if _ids_is_variation_selector(ch):
             return f"invalid IDS '{text}': stray variation selector U+{ord(ch):04X} without a base component"
-        cat = unicodedata.category(ch)
-        if ch in IDS_IGNORABLE or cat in ("Cc", "Cf", "Cs"):
-            return f"invalid IDS '{text}': disallowed control or invisible character U+{ord(ch):04X}"
-        if cat in ("Mn", "Me", "Mc"):
+        if _ids_is_combining_mark(ch):
             return f"invalid IDS '{text}': stray combining mark U+{ord(ch):04X} without a base component"
 
         jamo_end = _ids_jamo_end(text, at)

@@ -10377,6 +10377,7 @@ def test_model_send_retries_transient_connection_reset(monkeypatch):
     "⿻[1:]十口", "⿴[0.5]囗玉",
     # Variation selectors, trailing loose marks, unknown component, Hangul jamo, high-plane CJK
     "⿰邊\U000E0100火", "⿰木\uFE00火", "⿰亻木ˊ", "⿰氵青゛",
+    "⿰木木\U0001E5EE", "⿰木木\U0001E6E3", "⿰木木\U00016FF2",
     "⿰？木", "⿰\u1100\u1161木", "⿰\U00031350木",
 ])
 def test_validate_ids_accepts_well_formed_sequences(ids):
@@ -10409,13 +10410,18 @@ def test_validate_ids_accepts_well_formed_sequences(ids):
     # Draft slots
     ("⿰山⬚", "placeholder"),
     ("⿰山＋", "placeholder"),
-    # Stray selectors, combining marks, control/invisible chars
+    # Stray selectors, combining marks, control/invisible chars (including inside custom components)
     ("⿰\uFE00木", "variation selector"),
     ("⿰木木\uFE00\uFE00", "extra trailing"),
     ("⿰\u0301木", "combining mark"),
+    ("⿰\U0001E5EE木", "combining mark"),
+    ("⿰\U0001E6E3木", "combining mark"),
     ("⿰\x00木", "control or invisible"),
     ("⿰\u200b木", "control or invisible"),
     ("⿰\u034f木", "control or invisible"),
+    ("⿰#(\u200b)木", "control or invisible"),
+    ("⿰#(\x00)木", "control or invisible"),
+    ("⿰#(\u034f)木", "control or invisible"),
     # Malformed custom entities
     ("⿰&CDP-8BD0木", "extra trailing"),
     ("⿰{12木", "extra trailing"),
@@ -10427,6 +10433,25 @@ def test_validate_ids_rejects_malformed_sequences(ids, expected):
     err = fish_bot.validate_ids(ids)
     assert err is not None
     assert expected in err
+
+
+def test_validate_ids_classifies_unicode_18_marks_on_older_unicodedata(monkeypatch):
+    real_category = fish_bot.unicodedata.category
+
+    def fake_category(ch: str) -> str:
+        # Simulate Python 3.12 (Unicode 15.0) where U+1E5EE and U+1E6E3 are Cn.
+        if ord(ch) in (0x1E5EE, 0x1E6E3, 0x16FF2):
+            return "Cn"
+        return real_category(ch)
+
+    monkeypatch.setattr(fish_bot.unicodedata, "category", fake_category)
+    assert fish_bot.validate_ids("⿰木木\U0001E5EE") is None
+    assert fish_bot.validate_ids("⿰木木\U0001E6E3") is None
+    assert fish_bot.validate_ids("⿰木木\U00016FF2") is None
+    err_1e5ee = fish_bot.validate_ids("⿰\U0001E5EE木")
+    assert err_1e5ee is not None and "combining mark" in err_1e5ee
+    err_1e6e3 = fish_bot.validate_ids("⿰\U0001E6E3木")
+    assert err_1e6e3 is not None and "combining mark" in err_1e6e3
 
 
 def test_compendium_validates_ids_before_add_and_edit(tmp_path, monkeypatch):
@@ -10463,8 +10488,8 @@ def test_compendium_validates_ids_before_add_and_edit(tmp_path, monkeypatch):
     assert not any(m == "tools/call" for m, _, _ in server.requests)
     assert store.compendium_writes(0) == 0
 
-    # Empty list, non-list, and mixed valid+invalid lists are also rejected.
-    for bad_ids in ([], "⿱二山", ["⿱二山", "⿱二"], [123]):
+    # Empty list, non-list, invisible char in custom component, and mixed valid+invalid lists are also rejected.
+    for bad_ids in ([], "⿱二山", ["⿱二山", "⿱二"], ["⿰#(\u200b)木"], [123]):
         res = lookup.run("rare_add_record", {"ids": bad_ids, "sightings": [{"place": "test"}]})
         assert "error" in res
     assert not any(m == "tools/call" for m, _, _ in server.requests)
