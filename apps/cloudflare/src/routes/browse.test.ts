@@ -717,12 +717,13 @@ describe('the browse page', () => {
     const entries = [
       [crop(c, 0), 10, 'kana', { id: 'codh:0', label: 'は', proxyable: true, image: '/c0.webp' }, 'cursive'],
       [crop(c, 4), 20, 'kana', { id: 'codh:4', label: '𛂞', proxyable: true, image: '/c4.webp' }, 'unassessed'],
-      [crop(c, 6), 30, 'kana', { id: 'codh:6', label: '𛂞', proxyable: true, image: '/c6.webp' }, 'formal'],
+      [crop(c, 6), 30, 'kana', { id: 'codh:6', role: 'gloss', label: '𛂞', proxyable: true, image: '/c6.webp' }, 'formal'],
     ];
     objects.set(`v3/pub/${pub}/gallery/index.json.gz`, gz({ pub, pools: { sample: { range: 100, shards: 1, glyphs: 3, categories: { kana: 3 }, styles: { cursive: 1, unassessed: 1, formal: 1 } } } }));
     objects.set(`v3/pub/${pub}/gallery/sample/0.json.gz`, gz({ pub, entries }));
     const formalSample = await gallery(env, ctx, new URLSearchParams('limit=24&seed=0&style=formal'));
     expect(formalSample.items.map((i: any) => i.id)).toEqual([publicId(crop(c, 6))]);
+    expect(formalSample.items[0].role).toBe('gloss');
     const cursiveSample = await gallery(env, ctx, new URLSearchParams('limit=24&seed=0&style=cursive'));
     expect(cursiveSample.items.map((i: any) => i.id)).toEqual([publicId(crop(c, 0))]);
     await expect(gallery(env, ctx, new URLSearchParams('style=bogus'))).rejects.toMatchObject({ status: 422 });

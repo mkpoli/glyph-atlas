@@ -391,6 +391,7 @@ class DetailResolver:
             extra={
                 "kind": "sequence" if unit_scope(row)["needs_segmentation"] else joined.get("kind"),
                 **unit_scope(row),
+                **({"role": row["role"]} if row.get("role") else {}),
                 **({"script": row["script"]} if row.get("script") else {}),
                 **({"source_label_scope": scope} if (scope := label_scope(row)) else {}),
                 "method": joined.get("method"),
@@ -540,6 +541,7 @@ class DetailResolver:
                     "text_source",
                     "unicode",
                     "script",
+                    "role",
                     "method",
                     "review",
                     "active",

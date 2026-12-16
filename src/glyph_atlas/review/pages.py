@@ -123,6 +123,7 @@ def router(store: Store) -> APIRouter:
     def unit_item(unit: Unit, revision: int) -> dict[str, Any]:
         return {
             "id": unit.id,
+            **({"role": unit.role} if unit.role is not None else {}),
             "line_id": unit.line_id,
             "box": unit.box.model_dump() if unit.box else None,
             "character": written_identity(unit) or None,

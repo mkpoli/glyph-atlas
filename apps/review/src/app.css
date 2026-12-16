@@ -346,3 +346,8 @@ body.drag-selecting{user-select:none;-webkit-user-select:none}
 .site-out{color:var(--muted)}
 @media(max-width:700px){.site-select>.wordmark{margin:-6px -8px}.site-menu{top:calc(100% + 10px)}}
 .site-menu .atlas-symbol *{animation:none}
+
+/* Match the page frames, gallery borders and filter keys. */
+[data-role="headword"]{--role-color:light-dark(#007368,#42cdb9)}
+[data-role="nonheadword"]{--role-color:light-dark(#a14b03,#f4a75f)}
+[data-role="unclassified"]{--role-color:light-dark(#646879,#aeb5c7)}
