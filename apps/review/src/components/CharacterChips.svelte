@@ -29,6 +29,8 @@
   import { originTitle } from '../lib/origin.js'
   import { familyCodeSet } from '../lib/forms.js'
   import { cardTiers, inferred, isSeal, structureForms } from '../lib/cardTiers.js'
+  import { buildIdsMap, sortFormList } from '../lib/formSort.js'
+  import { stored, remember } from '../lib/client.js'
   import { groupByJibo } from '../lib/kanaJibo.js'
   // `narrowed` is the style group, order and years the gallery is shown with, which the pages of the
   // grapheme and of its forms keep.
@@ -122,6 +124,14 @@
   }
   // The derived forms are drawn once the list is open, since each drawing is a request.
   let derivedOpen = $state(false)
+  let formsSort = $state(stored('atlas.formsSort', 'crops') === 'ids' ? 'ids' : 'crops')
+  function setFormsSort(mode) { formsSort = mode; remember('atlas.formsSort', mode) }
+  const idsMap = $derived(buildIdsMap(composed, twins, cardChar))
+  const sortedMembers = $derived(sortFormList(members, formsSort, idsMap, crops))
+  const sortedWritten = $derived(sortFormList(written, formsSort, idsMap, crops))
+  const sortedDescribed = $derived(sortFormList(described, formsSort, idsMap, crops))
+  const sortedSeals = $derived(sortFormList(seals, formsSort, idsMap, crops))
+  const canSortForms = $derived(members.length + written.length + described.length + seals.length > 1 && (composed.length > 0 || described.length > 0))
   const cardChar = $derived(card?.char)
   $effect(() => {
     cardChar
@@ -209,9 +219,17 @@
       </div>
     {/if}
     <div class="layer-row">
-      <span class="layer-label">{t('chips.forms')}</span>
+      <div class="layer-label forms-label">
+        <span>{t('chips.forms')}</span>
+        {#if canSortForms}
+          <div class="forms-sort" role="group" aria-label={t('chips.formsSort.label')}>
+            <button type="button" aria-pressed={formsSort === 'crops'} onclick={() => setFormsSort('crops')}>{t('chips.formsSort.crops')}</button>
+            <button type="button" aria-pressed={formsSort === 'ids'} onclick={() => setFormsSort('ids')}>{t('chips.formsSort.ids')}</button>
+          </div>
+        {/if}
+      </div>
       <div class="character-members">
-        {#each members as member (member.code_point)}
+        {#each sortedMembers as member (member.code_point)}
           {@render choice(member)}
           {#if member.char === shortTian}
             {#each figures as v (v.char)}
@@ -224,17 +242,17 @@
             {/each}
           {/if}
         {/each}
-        {#each written as v (v.code_point)}
+        {#each sortedWritten as v (v.code_point)}
           <a class="variant" href={localize(characterAddress(v.code_point))} title={relationTitle(v)}><ScriptText text={v.char} script={v.script} lang="zh" titled={false} />{#if named(v)}<small class="code">{v.code_point}</small>{/if}{#if sharedWriters.has(v.code_point)}<small class="share">{t('chips.shared')}</small>{/if}<small>{#if !v.widens}{mainRelation(v)}{#if crops(v)}{' · '}{/if}{/if}{#if crops(v)}{formatNumber(crops(v))}{/if}</small></a>
         {/each}
-        {#each described as v (v.form ?? v.char)}
+        {#each sortedDescribed as v (v.form ?? v.char)}
           {#if v.form}
             <a class="variant" href={localize('/form/' + encodeURIComponent(v.form))} title={crops(v) ? t('explore.meta.glyphs', { count: crops(v) }) : v.char}><FormText text={v.char} />{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</a>
           {:else}
             <span class="variant unencoded" title={crops(v) ? t('explore.meta.glyphs', { count: crops(v) }) : v.char}><FormText text={v.char} />{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</span>
           {/if}
         {/each}
-        {#each seals as member (member.code_point)}{@render choice(member)}{/each}
+        {#each sortedSeals as member (member.code_point)}{@render choice(member)}{/each}
         {#if variants.derived.length}
           <details class="derived" bind:open={derivedOpen}>
             <summary>{t('chips.derived')} <small>{formatNumber(variants.derived.length)}</small></summary>
@@ -321,6 +339,13 @@
   /* A label sits on the first line of chips, however many lines a row wraps to. */
   .layer-row{display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap}
   .layer-label{font-size:11px;color:var(--muted);min-width:76px;line-height:43px}
+  .forms-label{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding-top:4px;line-height:1.25;width:76px;flex-shrink:0}
+  .forms-sort{display:inline-flex;flex-direction:column;width:100%;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--surface)}
+  .forms-sort button{border:0;background:transparent;padding:2px 6px;font-size:10px;line-height:1.4;color:var(--muted);text-align:left;white-space:nowrap;cursor:pointer}
+  .forms-sort button+button{border-top:1px solid var(--line)}
+  .forms-sort button[aria-pressed='true']{background:var(--accent-light);color:var(--accent);font-weight:500}
+  .forms-sort button:focus-visible{outline:2px solid var(--focus-ring);outline-offset:-2px}
+  @media(max-width:600px){.forms-label{flex-direction:row;align-items:center;gap:8px;padding-top:0;width:100%}.forms-sort{flex-direction:row;width:auto}.forms-sort button+button{border-top:0;border-left:1px solid var(--line)}}
   .layer-legend{padding-left:92px}
   @media(max-width:600px){.layer-legend{padding-left:0}}
   .character-members{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;flex:1}
