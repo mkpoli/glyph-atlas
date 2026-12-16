@@ -136,10 +136,19 @@ def test_ws2017_evidence_url_resolution() -> None:
         f"{irg_ws_archive.WS2015_RAW_BASE}/t-evidence/IRGN2128A4Evidences-007.png",
         "https://hc.jsecs.org/irg/ws2017/data/t-evidence/T13-1234.png",
     ]
+    # Keep-every-cut: Deleted K entries still retain their evidence URL and record the deletion note.
     assert irg_ws_archive._ws2017_evidence_urls(
         "K",
         {"K file name of evidence image": "KC-0001.jpg", "K Revised information (2018.03.16)": "Deleted"},
-    ) == []
+    ) == ["https://hc.jsecs.org/irg/ws2017/data/k-evidence/KC-0001.jpg"]
+    assert "Deleted" in irg_ws_archive._ws2017_description({"K Revised information (2018.03.16)": "Deleted"})
+
+
+def test_ensure_tsv_respects_offline_flag(tmp_path: Path) -> None:
+    import pytest
+
+    with pytest.raises(FileNotFoundError):
+        irg_ws_archive.ensure_tsv(tmp_path, irg_ws_archive.source_file(), offline=True)
 
 
 def test_import_irg_ws_archive_handles_ws2017_and_ws2021(tmp_path: Path) -> None:

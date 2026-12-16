@@ -208,9 +208,10 @@ def resolve_unified_ucs(key: tuple[str, str], rows: dict[tuple[str, str], Archiv
 
 
 def _ws2017_evidence_urls(region: str, data: dict[str, Any]) -> list[str]:
-    """Resolve WS2017 evidence file URLs from `data` per `ws2017/app/component-ws-evidences.js`."""
-    if str(data.get("K Revised information (2018.03.16)") or "").strip() == "Deleted":
-        return []
+    """Resolve WS2017 evidence file URLs from `data` per `ws2017/app/component-ws-evidences.js`.
+
+    Even entries marked Deleted in `K Revised information` keep their evidence URLs per keep-every-cut.
+    """
     raw_field = next((str(data[k]).strip() for k in WS2017_FILENAME_KEYS if data.get(k)), "")
     if not raw_field:
         return []
@@ -243,6 +244,9 @@ def _ws2017_evidence_urls(region: str, data: dict[str, Any]) -> list[str]:
 
 def _ws2017_description(data: dict[str, Any]) -> str:
     parts = [str(data[k]).strip() for k in WS2017_DESC_KEYS if data.get(k) and str(data[k]).strip()]
+    k_rev = str(data.get("K Revised information (2018.03.16)") or "").strip()
+    if k_rev:
+        parts.append(f"K Revised: {k_rev}")
     return " ".join(parts)
 
 
@@ -259,10 +263,13 @@ def _download(url: str, dest: Path, *, timeout: float = 30.0) -> Path:
     return dest
 
 
-def ensure_tsv(cache: Path, raw: dict[str, Any], *, refresh: bool = False) -> Path:
+def ensure_tsv(cache: Path, raw: dict[str, Any], *, refresh: bool = False, offline: bool = False) -> Path:
     path = cache / TSV_FILE
-    if refresh or not path.is_file():
-        _download(raw["access"]["tsv"], path, timeout=60.0)
+    if path.is_file() and (offline or not refresh):
+        return path
+    if offline:
+        raise FileNotFoundError(f"{path} is missing and offline=True")
+    _download(raw["access"]["tsv"], path, timeout=60.0)
     return path
 
 
@@ -509,7 +516,7 @@ def import_all(
     cache = Path(cache) if cache is not None else default_cache()
     raw = source_file()
 
-    src_tsv = Path(tsv_path) if tsv_path is not None else ensure_tsv(cache, raw, refresh=refresh)
+    src_tsv = Path(tsv_path) if tsv_path is not None else ensure_tsv(cache, raw, refresh=refresh, offline=offline)
     rows = parse_tsv(src_tsv.read_text(encoding="utf-8"))
 
     counts: Counter[str] = Counter(red_box=0, fallback_full=0, missing_evidence=0)
