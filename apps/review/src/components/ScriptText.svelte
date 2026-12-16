@@ -5,6 +5,7 @@
   import { paintDrawing, paintedDrawing } from '../lib/composer/paint.js'
   import { isFigure } from '../lib/mjFigures.js'
   import { figureFamilies } from '../lib/figures.js'
+  import { getFontSource, onFontSourceChange } from '../lib/fontSource.js'
   import { tokens } from '../lib/decompose.js'
   import FigureText from './FigureText.svelte'
   import { t } from '../lib/i18n.svelte.js'
@@ -49,7 +50,9 @@
     for (const part of parts) if (part.described && !drawn(part.text) && paintedDrawing(part.text) === undefined) show(part.text)
   })
   let figured = $state({})
-  $effect(() => { for (const part of parts) if (part.figure && !figured[part.text]) figureFamilies(part.text).then(families => { figured[part.text] = families }, () => {}) })
+  let fontSource = $state(getFontSource())
+  $effect(() => onFontSourceChange(next => { fontSource = next }))
+  $effect(() => { if (fontSource !== 'web') return; for (const part of parts) if (part.figure && !figured[part.text]) figureFamilies(part.text).then(families => { figured[part.text] = families }, () => {}) })
   const face = name => name ? `"${name}"` : null
   const language = ({ key, lang: own }) => own || lang || (key === 'hangul' || key === 'gugyeol' ? 'ko' : key === 'tangut' ? 'txg' : key === 'seal' ? 'lzh' : 'ja')
 </script>
@@ -60,6 +63,7 @@
   /* A figure in the font that maps its sequence under the reader's face, then the fonts around it. */
   .figure{font-family:var(--figure-sans,var(--char-face)),var(--char-font)}
   :global(:root[data-typeface=serif]) .figure{font-family:var(--figure-serif,var(--char-face)),var(--char-font)}
+  :global(:root[data-font-source=system]) .figure,:global(:root[data-font-source=browser]) .figure{font-family:var(--char-font)}
   .ids-drawing{position:relative;display:inline-block;width:1em;height:1em;vertical-align:-0.12em;background:currentColor;
     -webkit-print-color-adjust:exact;print-color-adjust:exact;
     -webkit-mask:var(--drawing) center/contain no-repeat;mask:var(--drawing) center/contain no-repeat}

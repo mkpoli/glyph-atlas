@@ -21,9 +21,9 @@ export function isCacheableHtmlRequest(request, strippedPath) {
   return true
 }
 
-/** Synthetic `caches.default` key isolating build, catalogue version, theme, typeface, and URL. */
-export function htmlCacheKey(url, { theme, typeface, buildVersion, pubVersion }) {
-  const prefix = `/__html_cache/${encodeURIComponent(buildVersion)}/${encodeURIComponent(pubVersion)}/${theme}/${typeface}`
+/** Synthetic `caches.default` key isolating build, catalogue version, theme, typeface, font source, and URL. */
+export function htmlCacheKey(url, { theme, typeface, fontSource = 'web', buildVersion, pubVersion }) {
+  const prefix = `/__html_cache/${encodeURIComponent(buildVersion)}/${encodeURIComponent(pubVersion)}/${theme}/${typeface}/${fontSource}`
   return new Request(`${url.origin}${prefix}${url.pathname}${url.search}`, { method: 'GET' })
 }
 
