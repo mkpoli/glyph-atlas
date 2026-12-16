@@ -17,6 +17,7 @@ import csv
 import json
 import re
 import subprocess
+import tempfile
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -57,27 +58,36 @@ def text_rights_of(raw: dict[str, Any]) -> Rights:
     )
 
 
-def discover_bids(limit: int, *, raw: dict[str, Any] | None = None) -> list[str]:
+def discover_bids(
+    limit: int,
+    *,
+    raw: dict[str, Any] | None = None,
+    cache: Path | None = None,
+) -> list[str]:
     """List `<BID>_text` repository BIDs from `gitlab.nijl.ac.jp/Kokusho`."""
     raw = raw or source_file()
     base = raw["access"]["group_api"]
     bids: list[str] = []
     page = 1
     per_page = min(100, limit) if limit > 0 else 100
-    while True:
-        url = f"{base}?per_page={per_page}&page={page}&simple=true"
-        payload = json.loads(net.fetch(url).decode("utf-8"))
-        if not payload:
-            break
-        for project in payload:
-            match = _BID_REPO.match(str(project.get("path") or ""))
-            if match:
-                bids.append(match["bid"])
-                if limit > 0 and len(bids) >= limit:
-                    return bids
-        if len(payload) < per_page:
-            break
-        page += 1
+    with tempfile.TemporaryDirectory() as tmp:
+        page_dir = (cache / "_pages") if cache is not None else Path(tmp)
+        while True:
+            url = f"{base}?per_page={per_page}&page={page}&simple=true"
+            dest = page_dir / f"projects_{per_page}_p{page}.json"
+            net.download(url, dest, expected="json", refresh=True)
+            payload = json.loads(dest.read_text(encoding="utf-8"))
+            if not payload:
+                break
+            for project in payload:
+                match = _BID_REPO.match(str(project.get("path") or ""))
+                if match:
+                    bids.append(match["bid"])
+                    if limit > 0 and len(bids) >= limit:
+                        return bids
+            if len(payload) < per_page:
+                break
+            page += 1
     return bids
 
 
@@ -123,12 +133,10 @@ def _fetch_manifest_meta(bid: str, cache: Path, *, offline: bool, raw: dict[str,
         return {}
     url = raw["access"]["manifest"].format(bid=bid)
     try:
-        data = json.loads(net.fetch(url).decode("utf-8"))
-    except (OSError, ValueError, httpx.HTTPError):
+        net.download(url, meta_path, expected="json")
+        return json.loads(meta_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, httpx.HTTPError, net.DownloadError):
         return {}
-    cache.mkdir(parents=True, exist_ok=True)
-    meta_path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-    return data
 
 
 def _manifest_label(value: Any) -> str:
@@ -282,7 +290,7 @@ def import_all(
         if limit > 0:
             selected = selected[:limit]
     else:
-        selected = discover_bids(limit, raw=raw)
+        selected = discover_bids(limit, raw=raw, cache=cache)
 
     documents: list[Document] = []
     pages: list[Page] = []

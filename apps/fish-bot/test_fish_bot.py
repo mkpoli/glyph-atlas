@@ -5661,7 +5661,7 @@ def test_submit_roadmap_iiif_rights_gate_duplicate_and_submission(tmp_path, monk
     assert calls[-1] == (
         "/api/roadmap/submissions",
         "bot-secret",
-        {"url": "https://kokusho.nijl.ac.jp/biblio/300080902/1", "stage": "dictionaries", "credit_name": "玄晖allen"},
+        {"url": "https://kokusho.nijl.ac.jp/biblio/300080902/1", "stage": "dictionaries", "credit_name": "allen"},
     )
 
 
@@ -10359,3 +10359,51 @@ def test_model_send_retries_transient_connection_reset(monkeypatch):
     assert data["choices"][0]["message"]["content"] == "ok"
     assert len(calls) == 2
     assert sleeps == [1.0]
+
+
+def test_annotate_ids_wraps_exact_idc_trees_and_excludes_trailing_prose(tmp_path):
+    ann, found = fish_bot._annotate_ids("大肥鱼，加到⿱二山中，出典为皇上皇广告")
+    assert ann == "大肥鱼，加到<ids>⿱二山</ids>中，出典为皇上皇广告"
+    assert found == ["⿱二山"]
+
+    # Nested IDS + variation selector (負 + VS18) stays intact; URLs are untouched
+    ann2, found2 = fish_bot._annotate_ids("⿱負\U000E0101⿰貝貝 和 ⿳艹冖日 https://ids.mkpo.li/⿱二山")
+    assert ann2 == "<ids>⿱負\U000E0101⿰貝貝</ids> 和 <ids>⿳艹冖日</ids> https://ids.mkpo.li/⿱二山"
+    assert found2 == ["⿱負\U000E0101⿰貝貝", "⿳艹冖日"]
+
+    # format_chat includes annotated body and structured ids list
+    store = fish_bot.Store(tmp_path / "ids_ann.db")
+    ts = 1_797_400_000_000
+    store.add_event("$i1", ROOM, "@zhu:example", ts, "大肥鱼，加到⿱二山中，出典为皇上皇广告", "m.text", backfilled=False)
+    events = store.context(ROOM, ts + 1000, 10)
+    payload = json.loads(fish_bot.format_chat(
+        ROOM, "", events, {"@zhu:example": "渚"}, task="called", trigger=0, bot_user_id="@fish:example",
+    ))
+    assert payload["trigger_message"]["body"] == "大肥鱼，加到<ids>⿱二山</ids>中，出典为皇上皇广告"
+    assert payload["trigger_message"]["ids"] == ["⿱二山"]
+    assert payload["messages"][0]["ids"] == ["⿱二山"]
+
+    # parse_act strips any accidental <ids> tags echoed by the model
+    act = fish_bot.parse_act(json.dumps({"say": "已把 <ids>⿱二山</ids> 录入珍字集览"}), 1)
+    assert act.say == ("已把 ⿱二山 录入珍字集览",)
+
+
+def test_recent_bot_announcements_bridges_sibling_project_room_context(tmp_path):
+    """Announcements posted by 大肥魚 in #atlas mirror into the same QQ group as #zh, so
+    Store.recent_bot_announcements surfaces them when a QQ user replies in #zh minutes later."""
+    store = fish_bot.Store(tmp_path / "ann.db")
+    t0 = 1_797_408_188_000
+    atlas_room = "!atlas:example"
+    zh_room = "!zh:example"
+    bot_id = "@bigfatfish:example"
+    store.add_event("$a1", atlas_room, bot_id, t0, "[圖譜] 《廣韻》三個版本缺少的24,784張縮圖都已補回。", "m.text", backfilled=False)
+    store.add_event("$img1", atlas_room, bot_id, t0 + 1000, "[image] grid.png", "m.image", backfilled=False, media="mxc://e/1")
+    store.add_event("$q1", zh_room, "@qian:example", t0 + 145_000, "原来少切了这么多嘛", "m.text", backfilled=False)
+
+    anns = store.recent_bot_announcements(zh_room, bot_id, t0 + 145_000)
+    assert len(anns) == 1
+    assert str(anns[0]["event_id"]) == "$a1"
+    assert "24,784" in str(anns[0]["body"])
+    # Does not include messages from the same room or older than window_ms
+    assert store.recent_bot_announcements(atlas_room, bot_id, t0 + 145_000) == []
+    assert store.recent_bot_announcements(zh_room, bot_id, t0 + 900_000, window_ms=600_000) == []

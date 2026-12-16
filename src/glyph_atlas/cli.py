@@ -1280,6 +1280,33 @@ def import_irg_ws2024(
         typer.echo(f"{name:<18} {rows:>10}")
 
 
+@import_app.command("irg-ws-archive")
+def import_irg_ws_archive(
+    cache: Annotated[Path | None, typer.Option(help="cache directory for TSV, ORT JSON, evidence, and crops")] = None,
+    tsv: Annotated[Path | None, typer.Option(help="path to a local irg-ws-archive.tsv")] = None,
+    ws: Annotated[list[str] | None, typer.Option(help="working set to import (ws2017 or ws2021, repeatable)")] = None,
+    refresh: Annotated[bool, typer.Option(help="re-download TSV and ORT metadata")] = False,
+    offline: Annotated[bool, typer.Option(help="use only already-cached ORT and evidence files")] = False,
+    limit: Annotated[int | None, typer.Option(help="stop after this many crops")] = None,
+    out: Annotated[Path, typer.Option(help="directory for the tables")] = Path("work/irg-ws-archive"),
+) -> None:
+    """Import archived IRG WS2017 & WS2021 evidence glyph crops from hc.jsecs.org/irg/."""
+    from .importers import irg_ws_archive
+
+    sets = {w.strip().lower() for w in ws if w.strip()} if ws else None
+    counts = irg_ws_archive.import_all(
+        out,
+        cache=cache,
+        tsv_path=tsv,
+        sets=sets,
+        refresh=refresh,
+        offline=offline,
+        limit=limit,
+    )
+    for name, rows in counts.items():
+        typer.echo(f"{name:<18} {rows:>10}")
+
+
 @import_app.command("nijl-kokusho")
 def import_nijl_kokusho(
     bid: Annotated[list[str] | None, typer.Option(help="国書データベース BID to import (repeatable)")] = None,
