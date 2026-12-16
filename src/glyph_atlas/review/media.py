@@ -60,6 +60,7 @@ class MediaCache:
         self.roots["daijiten"] = (images.cache_root() / "daijiten-data").resolve()
         self.roots["rare-compendium"] = (images.cache_root() / "rare-compendium").resolve()
         self.roots["irg-ws2024"] = (images.cache_root() / "irg-ws2024").resolve()
+        self.roots["irg-ws-archive"] = (images.cache_root() / "irg-ws-archive").resolve()
         if corpus_root is not None:
             self.roots["corpus"] = Path(corpus_root).resolve()
         self.path = self.directory / STORE
