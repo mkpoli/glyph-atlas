@@ -56,7 +56,7 @@ export async function loadStructureGallery({ fetch, params, url }) {
       expand: 'grapheme',
       structure: { id: found.id, label: found.label, parent: found.parent ?? null, folded: found.folded ?? [] },
       visual: '', style: '', order: '', years: '', styled: false,
-      localStyles: null, corpusStyles: null,
+      localStyles: null, corpusStyles: null, localStylesReviewed: null, corpusStylesReviewed: null, localStylesFlagged: null, corpusStylesFlagged: null,
       local, localAfter: null, total: local.length, available: local.length, withheld: 0,
       corpus, corpusTotal: corpus.length, corpusAfter: null, corpusFault: null,
       analysis: card.visual_analysis ?? null, familyTotal: found.count ?? local.length + corpus.length, unassignedCount: 0,
