@@ -224,3 +224,37 @@ Review `circle` for a proposed trim above a 字頭, `neighbor` for a blocked ext
 into another candidate, `touching` for ambiguous components and `unclear` for
 insufficient ink. Faint or detached strokes can still be missed. An unflagged box
 still needs independent validation before publication.
+
+### Visible ink in dictionary cuts
+
+Use the same traced pages for both baseline cutters and each candidate. Freeze the
+traces before examining predictions. Keep development and previously inspected pages
+separate from whole works held out of training and tuning.
+
+```sh
+uv run python models/benchmark/dictionary.py references.jsonl baseline.jsonl --ink traces --opaque
+uv run python models/benchmark/dictionary.py references.jsonl proposed.jsonl --ink traces --alpha visibility
+```
+
+Save each array with `np.save(plane_path(directory, scan), array)` using
+`plane_path` and `read_scans` from `dictionary.py`. The filename binds the array to
+the scan metadata and its ordered cuts. Include empty pages in both inputs.
+
+| Directory | Scan | Array |
+| --- | --- | --- |
+| `traces` | Reference | Integer array of shape `(height, width)`. Each traced pixel holds the one-based position of its cut, including headings and marks. Zero denotes background or excluded material. Each cut must tightly bound all its pixels. |
+| `visibility` | Prediction | Flat `uint8` array. Concatenate the row-major alpha bytes of **every** crop in order, including other roles. Use 255 throughout an opaque crop. For a page without crops save an empty array. |
+
+The original `roles` scores measure box coverage. The following stricter scores
+use the same role checks, geometric exclusions and denominators.
+
+| Score | Required for one credit |
+| --- | --- |
+| `complete` | Every traced target pixel remains fully opaque. |
+| `isolated` | A complete crop contains no visible pixel traced to another cut. |
+
+For duplicates, credit the crop with the fewest dimmed target pixels, breaking ties
+by the fewest visible foreign pixels and then cut ID. The pixel totals and issue IDs describe only
+the selected geometric matches. Inspect clipped, merged and unmatched boxes separately.
+Even a single disputed pixel can change the result. Preserve the frozen trace when
+documenting uncertain boundaries.
