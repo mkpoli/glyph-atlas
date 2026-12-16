@@ -1,3 +1,4 @@
+import { shortTian, longTian } from './tian.js'
 import { compatibility } from '../../../cloudflare/src/representation.ts'
 
 // A compatibility ideograph is no 字体 of its own: its figure is named by a variation sequence
@@ -48,15 +49,19 @@ export function cardTiers(card) {
     .filter(v => !own.has(v.code_point) && form(v)).sort((a, b) => writers.has(b.code_point) - writers.has(a.code_point))
   const related = variants.related.filter(v => !v.written && !writers.has(v.code_point) && !own.has(v.code_point) && form(v))
   // A shape Unicode lacks has no character page, so it joins the 字体 as its own sequence.
-  const described = variants.forms ?? []
-  return { members, seals, variants, grapheme, writers, sharedWriters, writes, selfGrapheme, shared, written, related, described }
+  // Keep a filed figure's link and count. A selectable spelling alone has neither.
+  const filed = variants.forms ?? []
+  const figures = members.some(member => member.char === shortTian)
+    ? [filed.find(row => row.char === longTian) ?? { char: longTian }] : []
+  const described = figures.length ? filed.filter(row => row.char !== longTian) : filed
+  return { members, seals, variants, grapheme, writers, sharedWriters, writes, selfGrapheme, shared, written, related, figures, described }
 }
 
 /** The forms a card's 構形 row reads, the small seal characters last: the grapheme's, and those still
  *  among the related, where the reference data a card was read from does not hold them as members. Each
  *  is in one of the two. */
-export const structureForms = ({ members, written, described, seals, related }) =>
-  [...members, ...written, ...described, ...seals, ...related.filter(v => isSeal(v.char) && !inferred(v))]
+export const structureForms = ({ members, written, figures = [], described, seals, related }) =>
+  [...members, ...written, ...figures, ...described, ...seals, ...related.filter(v => isSeal(v.char) && !inferred(v))]
 
 /** How many crops a card's gallery can list, withheld ones among them, as it is widened: the grapheme's,
  *  the character's, or the character's and its variants'. Null where the card counts none. */
@@ -72,9 +77,9 @@ export function galleryCount(card, expand) {
  *  are inferred, so they stay behind the search box. */
 export function cardTargets(card) {
   if (!card?.char) return []
-  const { members, seals, grapheme, writes, selfGrapheme, written, described } = cardTiers(card)
+  const { members, seals, grapheme, writes, selfGrapheme, written, figures, described } = cardTiers(card)
   const seen = new Set()
-  return [...(selfGrapheme ? [grapheme] : []), ...writes, ...members, ...written, ...described, ...seals]
+  return [...(selfGrapheme ? [grapheme] : []), ...writes, ...members, ...figures, ...written, ...described, ...seals]
     .filter(v => v?.char && !compatibility(v.char) && !seen.has(v.char) && seen.add(v.char))
     .map(v => ({ char: v.char, code_point: v.code_point, script: v.script }))
 }
