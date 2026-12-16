@@ -625,12 +625,23 @@ def _edge(char: str) -> bool:
     )
 
 
+def _right_edge(text: str, end: int) -> bool:
+    """Whether `end` is a valid right boundary: end of text, non-operator break, or the start of
+    another valid description (so `⿰氵.⿱[:-1]一.冉K(J)` does not emit `⿰氵.`)."""
+    if end >= len(text):
+        return True
+    char = text[end]
+    if char in OPERATORS:
+        return description_end(text, end) > 0 or _abbr_description(text, end)[0] > 0
+    return _edge(char)
+
+
 def _delimited(text: str, at: int, end: int, after: int = -1) -> bool:
     """Whether a description between `at` and `end` stands apart: at the start, beside a break, or
     directly after `after`, the end of the description before it (⿰木木⿰日曰, ⿰土蘇⿰土格𡔔)."""
     if at == after:
         return True
-    return (at == 0 or _edge(text[at - 1])) and (end >= len(text) or _edge(text[end]))
+    return (at == 0 or _edge(text[at - 1])) and _right_edge(text, end)
 
 
 def sequences(text: str) -> list[str]:
