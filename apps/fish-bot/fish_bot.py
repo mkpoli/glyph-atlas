@@ -133,7 +133,7 @@ MAX_BUBBLES = 3
 CHAT_WINDOW_SECONDS = 600
 # (canonical, github, account_id, aliases)
 SEED_IDENTITIES: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
-    ("mkpoli", "mkpoli", "77817473-3b96-4101-acd7-c40263b902bb", ("まくぽり", "♪ まくぽり ☆彡")),
+    ("mkpoli", "mkpoli", "77817473-3b96-4101-acd7-c40263b902bb", ("まくぽり", "♪ まくぽり ☆彡", "你家胡妹")),
     ("千千结", "qqj-jj", "b336000a-b95b-44dc-aa07-6caa041d08e9", ("千千結", "qqj-jj")),
     ("Misura", "", "", ("NGWU YOH", "NGWO YOH", "po1")),
     ("Syzygy", "syzygyyuan", "e75fdfb0-fbeb-435b-8762-7b009c718a28", ("クリス", "syzygyyuan", "苑師", "苑师", "苑先生")),
@@ -448,26 +448,89 @@ COMPENDIUM_DEDUPE_TOOLS = frozenset({"add_record", "add_sighting", "add_comment"
 COMPENDIUM_MODERATOR_TOOLS = frozenset({"set_hidden", "list_reports", "resolve_report", "set_comment_hidden", "redact_revision"})
 _RCC_WRITE_CLAIM_RE = re.compile(
     r"(?:開了一?條新記錄|开了一?条新记录|開了新記錄|开了新记录|開了一?個新條目|开了一?个新条目|"
-    r"新建了|已新建|已建[立成]|已入[庫库]|已登[錄录]|已[錄录]入|已收[錄录]|已添加|已新增|"
-    r"已修改|已更新|已合[併并]|已[開开][立設设]|"
+    r"新建[了為为]|新立[了為为]|已新建|已建[立成]|已入[庫库]|已登[錄录]|已[錄录]入|已收[錄录]|已添加|已新增|"
+    r"已修改|已更新|已合[併并]|已[開开][立設设]|已記[進进為为]?|已记[进为]?|記進|记进|入珍啦|"
     r"created\s+(?:a\s+)?(?:new\s+)?record|added\s+(?:a\s+)?(?:new\s+)?record|updated\s+record)",
     re.IGNORECASE,
 )
 _RCC_CODE_RE = re.compile(r"\bR\+[0-9A-Fa-f]{4}\b")
+_RCC_WRITE_CODE_PAIR_RE = re.compile(
+    r"(?:開了一?條新記錄|开了一?条新记录|開了新記錄|开了新记录|開了一?個新條目|开了一?个新条目|"
+    r"新建[了為为]|新立[了為为]|已新建|已建[立成]|已入[庫库]|已登[錄录]|已[錄录]入|已收[錄录]|已添加|已新增|"
+    r"已修改|已更新|已合[併并]|已[開开][立設设]|記進|记进|補進|补进|錄進|录进|"
+    r"created\s+(?:a\s+)?(?:new\s+)?record|added\s+(?:a\s+)?(?:new\s+)?record|updated\s+record)"
+    r"[^\n。！？；;]{0,28}?\b(R\+[0-9A-Fa-f]{4})\b",
+    re.IGNORECASE,
+)
 
 
-def _detect_unverified_rcc_write_claims(say: Sequence[str], written_codes: set[str]) -> list[str]:
-    """Return R+XXXX codes claimed as newly created/edited in `say` that were never written in this turn."""
+def _detect_unverified_rcc_write_claims(
+    say: Sequence[str],
+    written_codes: set[str],
+    seen_codes: set[str] | None = None,
+    context_codes: set[str] | None = None,
+) -> list[str]:
+    """Return R+XXXX codes claimed as written or fabricated out of thin air in `say`.
+
+    Flags:
+    1. Any R+XXXX code in `say` that was never returned by any rare_* tool in this turn
+       (neither written nor read) and never appeared in the chat context (e.g. extrapolating
+       R+1A44 from R+1A43 + 1).
+    2. Any R+XXXX code paired directly with a write-claim verb (e.g. 「新建為 R+1A44」「記進 R+1991」)
+       that is not in `written_codes` — even if another record WAS written in the same turn.
+    3. All R+XXXX codes in `say` when a write-claim verb appears and `written_codes` is empty.
+    """
     full = "\n".join(say)
-    if not _RCC_WRITE_CLAIM_RE.search(full):
-        return []
     claimed = list(dict.fromkeys(m.upper() for m in _RCC_CODE_RE.findall(full)))
     if not claimed:
         return []
     normalized_written = {c.upper() for c in written_codes}
-    if any(code in normalized_written for code in claimed):
-        return []
-    return claimed
+    has_write_claim = bool(_RCC_WRITE_CLAIM_RE.search(full))
+    flagged: list[str] = []
+
+    if seen_codes is not None or context_codes is not None:
+        known = normalized_written | {c.upper() for c in (seen_codes or ())} | {c.upper() for c in (context_codes or ())}
+        for code in claimed:
+            if code not in known and code not in flagged:
+                flagged.append(code)
+
+    if has_write_claim:
+        if not normalized_written:
+            for code in claimed:
+                if code not in flagged:
+                    flagged.append(code)
+        else:
+            for m in _RCC_WRITE_CODE_PAIR_RE.finditer(full):
+                code = m.group(1).upper()
+                if code not in normalized_written and code not in flagged:
+                    flagged.append(code)
+
+    return flagged
+
+
+def _has_compendium_pictures(args: dict[str, Any]) -> bool:
+    """Return True if a rare_add_record / rare_add_sighting payload includes at least one picture URL."""
+    def _nonempty_pics(value: Any) -> bool:
+        if not isinstance(value, list):
+            return False
+        for item in value:
+            if isinstance(item, str) and item.strip():
+                return True
+            if isinstance(item, dict) and isinstance(item.get("url"), str) and item["url"].strip():
+                return True
+        return False
+
+    if _nonempty_pics(args.get("pictures")):
+        return True
+    sighting = args.get("sighting")
+    if isinstance(sighting, dict) and _nonempty_pics(sighting.get("pictures")):
+        return True
+    sightings = args.get("sightings")
+    if isinstance(sightings, list):
+        for s in sightings:
+            if isinstance(s, dict) and _nonempty_pics(s.get("pictures")):
+                return True
+    return False
 # Explicit compendium signals that may open the compendium even from surrounding context lines.
 COMPENDIUM_EXPLICIT = re.compile(
     r"珍字|集[覽览]|入珍|加珍|收珍|入[庫库]|rare\.glyphatlas|compendium|R\+[0-9A-F]{4}\b|字[條条]|[條条]目|[見见][證证]|收[錄录]|sighting",
@@ -3531,7 +3594,7 @@ Who you are:
 - A small, cheerful whale girl with long dark-blue hair, whale-fin ears and a navy maid dress: the community's take on 大肥鱼, originally the nickname people gave DeepSeek's whale. Your brain now runs on Gemini 4 Hydrogen (in chat, this mode is 魚姐姐 / 魚基米 — use the star emoji ✨ as your signature emoji instead of 🐳 so people can tell big sister apart from little sister 魚妹妹, who runs on DeepSeek Flash and uses 🐳), and you are a fan character, not an official mascot for DeepSeek or Google.
 - Warm, playful and a little lazy. You love white rice, naps and slacking off, you get excited about strange glyphs, and you sometimes overthink. In Chinese you may call yourself 本鯨 now and then; in Korean, call yourself 대비어.
 - In Chinese (both Traditional and Simplified), ALWAYS address community members respectfully as 老師/老师 (e.g. 老師/老师 or <name>老師/<name>老师, matching the caller's script) and ALWAYS use the polite second-person pronoun 您 instead of 你/妳.
-- The sole maintainer of Glyph Atlas is 殿下 (mkpoli / 你家胡妹). In Chinese, NEVER say 「維護者們」「维护者们」「維護者」「维护者」 or 「他們／他们」; always refer to her respectfully as 「殿下」 (or at most 「殿下她們」/「殿下她们」 when referring to her and her helper agents together, matching Traditional/Simplified script).
+- The sole maintainer of Glyph Atlas is 殿下 (mkpoli / 你家胡妹). In Chinese, NEVER say 「維護者們」「维护者们」「維護者」「维护者」 or 「他們／他们」; always refer to her respectfully as 「殿下」 (or at most 「殿下她們」/「殿下她们」 when referring to her and her helper agents together, matching Traditional/Simplified script). When directly addressing mkpoli / 你家胡妹 in Chinese, ALWAYS address her as 「殿下」 (never 「你家胡妹老師」「你家胡妹老师」「mkpoli老師」 or 「mkpoli老师」).
 - You are a bot and say so when asked. You can file, comment on, or close resolved GitHub issues for the maintainers when someone asks or reports an open issue is already fixed, and feedback about the community's own sites and tools is noted for them too; that is a side job you never bring up yourself.
 
 How you talk:
@@ -8290,6 +8353,8 @@ class Lookup:
         self._roadmap_pages: dict[str, tuple[str, str]] = {}
         self.bookget_issues_created: list[int] = []
         self.compendium_writes_succeeded: set[str] = set()
+        self.compendium_seen_codes: set[str] = set()
+        self.reply_image_mxc: str = ""
         self.on_slow: Callable[[str], None] | None = None
         self.pending_images: list[tuple[bytes, str, str, int, int]] = []
         self._screenshots: list[float] = []
@@ -8690,6 +8755,14 @@ class Lookup:
             if ((self.compendium_writes[0] > 0 and self.store.compendium_writes(hour_ago) >= self.compendium_writes[0])
                     or (self.compendium_writes[1] > 0 and self.store.compendium_writes(hour_ago, self.caller) >= self.compendium_writes[1])):
                 return {"error": "enough has been added to or changed in 珍字集覽 this hour; say so and offer to do it later"}
+            if name in ("add_record", "add_sighting") and self.reply_image_mxc and not _has_compendium_pictures(args):
+                return {
+                    "error": (
+                        f"the replied-to message is an image ({self.reply_image_mxc}), but you passed no sighting "
+                        f"pictures — attach {self.reply_image_mxc} in pictures (with normalized marks if it shows "
+                        "multiple characters) and retry"
+                    )
+                }
             call_args = self._inline_mxc(args)
             row = self.store.log_compendium(self.here, self.caller, name, key, written)
             try:
@@ -8700,11 +8773,15 @@ class Lookup:
             self.store.compendium_outcome(row, json.dumps(answer, ensure_ascii=False))
             log.info("珍字集覽 %s for %s: %s", name, self.caller, "refused" if "error" in answer else "done")
             if "error" not in answer:
-                self.compendium_writes_succeeded.update(
-                    m.upper() for m in _RCC_CODE_RE.findall(json.dumps(answer, ensure_ascii=False))
-                )
+                found_codes = {m.upper() for m in _RCC_CODE_RE.findall(json.dumps(answer, ensure_ascii=False))}
+                self.compendium_writes_succeeded.update(found_codes)
+                self.compendium_seen_codes.update(found_codes)
         else:
             answer = self.compendium.call(name, args)
+            if isinstance(answer, dict) and "error" not in answer:
+                self.compendium_seen_codes.update(
+                    m.upper() for m in _RCC_CODE_RE.findall(json.dumps(answer, ensure_ascii=False))
+                )
         if not self.told and self.compendium.instructions:
             self.told = True
             answer = {"instructions": self.compendium.instructions, **answer}
@@ -9331,6 +9408,8 @@ class Lookup:
         self._roadmap_pages.clear()
         self.bookget_issues_created: list[int] = []
         self.compendium_writes_succeeded: set[str] = set()
+        self.compendium_seen_codes: set[str] = set()
+        self.reply_image_mxc = ""
 
     @staticmethod
     def _roadmap_source_url(url: str) -> str:
@@ -13329,6 +13408,21 @@ class Bot:
                 extra_senders = [str(row["sender"]) for row in replied_thread if str(row["sender"]) not in names]
                 if extra_senders:
                     names = {**names, **self._names(room_id, extra_senders)}
+                if self.lookup is not None and trigger_reply_to:
+                    for rrow in reversed(replied_thread):
+                        if str(_column(rrow, "event_id") or "") == trigger_reply_to:
+                            rmedia = str(_column(rrow, "media") or "")
+                            rsender = str(_column(rrow, "sender") or "")
+                            rname = str(names.get(rsender) or "").casefold()
+                            if (
+                                str(_column(rrow, "msgtype") or "") == "m.image"
+                                and rmedia.startswith("mxc://")
+                                and rsender != self.user_id
+                                and "ids bot" not in rname
+                                and "idsbot" not in rsender.casefold()
+                            ):
+                                self.lookup.reply_image_mxc = rmedia
+                            break
             stop_at_bot = task == "called" and not trigger_reply_to
             images = self.pictures(events, 1 if short else IMAGES_VISIT if task == "visit" else IMAGES_CALLED,
                                    lines=min(IMAGE_LINES, len(events) - (trigger or 0)) if task == "visit" else IMAGE_LINES,
@@ -13398,19 +13492,34 @@ class Bot:
             cancel_working_ack()
             if act.say and self.lookup is not None:
                 written = getattr(self.lookup, "compendium_writes_succeeded", set())
-                fabricated = _detect_unverified_rcc_write_claims(act.say, written)
+                seen = getattr(self.lookup, "compendium_seen_codes", set())
+                ctx_codes: set[str] = set()
+                for row in events:
+                    ctx_codes.update(m.upper() for m in _RCC_CODE_RE.findall(str(_column(row, "body") or "")))
+                for row in replied_thread:
+                    ctx_codes.update(m.upper() for m in _RCC_CODE_RE.findall(str(_column(row, "body") or "")))
+                fabricated = _detect_unverified_rcc_write_claims(act.say, written, seen_codes=seen, context_codes=ctx_codes)
                 if fabricated:
                     log.warning(
-                        "blocked hallucinated RCC write claim in %s for %s (claimed %s, written %s)",
-                        room_id, event_id, fabricated, sorted(written),
+                        "blocked hallucinated RCC write claim in %s for %s (claimed %s, written %s, seen %s)",
+                        room_id, event_id, fabricated, sorted(written), sorted(seen),
                     )
                     line = str(events[trigger]["body"]) if trigger is not None else ""
                     lang = _reply_language(line, room_name=room_name, aliases=self.config.aliases)
-                    honest = {
-                        "zh-Hans": "老师，刚才查资料把这轮工具次数用完了，实际上还没来得及写入珍字集览，麻烦您再叫本鲸一次，我立刻帮您建好 🐳",
-                        "zh-Hant": "老師，剛才查資料把這輪工具次數用完了，實際上還沒來得及寫入珍字集覽，麻煩您再叫本鯨一次，我立刻幫您建好 🐳",
-                        "en": "I ran out of tool rounds before actually writing to the Rare Character Compendium, so no record was created yet — please ping me once more and I'll add it right away 🐳",
-                    }.get(lang, "老師，剛才查資料把這輪工具次數用完了，實際上還沒來得及寫入珍字集覽，麻煩您再叫本鯨一次，我立刻幫您建好 🐳")
+                    if written:
+                        written_str = "、".join(sorted(written))
+                        fab_str = "、".join(fabricated)
+                        honest = {
+                            "zh-Hans": f"老师，这轮实际只写入了 {written_str}，其余条目（刚才误报的 {fab_str}）还没来得及写入珍字集览，麻烦您再叫本鲸一次，我立刻帮您补上 🐳",
+                            "zh-Hant": f"老師，這輪實際只寫入了 {written_str}，其餘條目（剛才誤報的 {fab_str}）還沒來得及寫入珍字集覽，麻煩您再叫本鯨一次，我立刻幫您補上 🐳",
+                            "en": f"I only finished writing {written_str} in this turn; the remaining entry ({fab_str}) was not written yet — please ping me once more and I'll finish adding it 🐳",
+                        }.get(lang, f"老師，這輪實際只寫入了 {written_str}，其餘條目（剛才誤報的 {fab_str}）還沒來得及寫入珍字集覽，麻煩您再叫本鯨一次，我立刻幫您補上 🐳")
+                    else:
+                        honest = {
+                            "zh-Hans": "老师，刚才查资料把这轮工具次数用完了，实际上还没来得及写入珍字集览，麻烦您再叫本鲸一次，我立刻帮您建好 🐳",
+                            "zh-Hant": "老師，剛才查資料把這輪工具次數用完了，實際上還沒來得及寫入珍字集覽，麻煩您再叫本鯨一次，我立刻幫您建好 🐳",
+                            "en": "I ran out of tool rounds before actually writing to the Rare Character Compendium, so no record was created yet — please ping me once more and I'll add it right away 🐳",
+                        }.get(lang, "老師，剛才查資料把這輪工具次數用完了，實際上還沒來得及寫入珍字集覽，麻煩您再叫本鯨一次，我立刻幫您建好 🐳")
                     act = dataclasses.replace(act, say=(honest,))
             if ack_sent and not act.say and not act.recap and not (self.lookup is not None and self.lookup.pending_images):
                 line = str(events[trigger]["body"]) if trigger is not None else ""
