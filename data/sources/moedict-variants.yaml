@@ -1,0 +1,11 @@
+id: moedict-variants
+name: 教育部《異體字字典》（moedict-variants）
+publisher: 中華民國教育部；轉錄：kcwu
+kind: reference-table
+url: https://dict.variants.moe.edu.tw/
+licence: PD
+licence_evidence: https://github.com/kcwu/moedict-variants
+attribution: 中華民國教育部《異體字字典》（經kcwu/moedict-variants整理）
+notes:
+  - Encoded variant pairs (A/B/C tables, including Extension B–G code points) imported via han-variants.
+  - The repository states no licence and MOE's general CC grant does not list this dictionary; the atlas treats the extracted character-variant pairs as public domain because variant relations are linguistic facts carrying no copyrightable expression.
