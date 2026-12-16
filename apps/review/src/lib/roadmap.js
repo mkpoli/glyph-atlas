@@ -192,7 +192,8 @@ export const STAGES = [
       { edition: '清影宋抄本', holder: '天一閣博物院', href: commons('Tianyige-330000-1705-0000003 集韻十卷 宋丁度等脩定 清影宋抄本.pdf'), source: 'jiyun-tianyige', credit: '玄晖allen', status: 'published' },
       { edition: '清康熙四十五年（1706）揚州使院刊本', holder: WUL, href: commons('WUL-ho04_00021 集韻 01.pdf'), source: 'jiyun-wul', credit: '玄晖allen', brief: '曹寅揚州使院刻本，為清代以後最通行之本。', status: 'published' },
       { edition: '清康熙四十五年（1706）揚州使院刊本', holder: NCL, href: commons('NCL-01074 01 集韻.pdf'), source: 'jiyun-qing', status: 'published' }] },
-    { title: '集韻考正', by: '方成珪', volumes: '10卷', desc: '清道光間方成珪校勘《集韻》諸本訛脫而成之考訂專著，具體底本待核。', sources: ['#2019 (千千结)'], credit: '千千结', editions: [] },
+    { title: '集韻考正', by: '方成珪', volumes: '10卷', desc: '清道光間方成珪校勘《集韻》諸本訛脫而成之考訂專著。', sources: ['#2019 (千千结)', '#2479 (千千结, 2026-12-16)'], credit: '千千结', editions: [
+      { edition: '清光緒五年刊本（十卷）', holder: '', credit: '千千结', sources: ['#2019 (千千结)', '#2479 (千千结, 2026-12-16)'], status: 'planned' }] },
     { title: '改併五音集韻', by: '韓道昭', volumes: '15卷', desc: '金崇慶元年（1212）成書的韻書，將《廣韻》206韻併為160韻，並依三十六字母次序重編韻目小韻。', credit: '千千结', editions: [
       { edition: '金崇慶元年（1212）荊珍刻本', holder: NLC, href: commons('NLC892-412004000251-401912 崇慶新雕改併五音集韻 十五卷 第1冊.pdf'), source: 'wuyin-jiyun-jin', brief: '金代初刻系統，珍貴早期見證。', status: 'published' },
       { edition: '元前至元二十六年（1289）琴臺張仁刊本', holder: NCL, href: commons('NCL-01097 改併五音集韻.pdf'), source: 'wuyin-jiyun-yuan', status: 'published' },
@@ -244,7 +245,7 @@ export const STAGES = [
     { title: '新鍥閣老台山葉先生訂釋龍頭切韻海篇心鏡', desc: '明刊心鏡系海篇字書，題葉向高撰、鄒啟元校、朱鼎臣輯（十九卷，或題《海篇星鏡》）；據《海篇正宗》改編，上欄雜法多收〈初學入門筆法〉等書道條目。', sources: ['#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [
       { edition: '明刊本（十冊，請求番号278-0187）', holder: NAJ, href: naj(1071072), iiif: 'https://www.digital.archives.go.jp/api/iiif/4051610/manifest.json', credit: '千千结', sources: ['#2126 (千千结)', '#2136 (千千结)'], status: 'planned' }] },
     { title: '新鍥玉堂補訂海篇正鵠', by: '唐文獻', credit: '玄晖allen', sources: ['#2408 (玄晖allen, 2026-12-15)'], desc: '明萬曆間刊行之海篇系字書，依部首編排並附直音釋義。', editions: [
-      { edition: '明萬曆元年濬發堂余祥我刊本', holder: NDL, href: ndl(14902584), iiif: ndlIiif(14902896), links: Array.from({ length: 10 }, (_, i) => ({ label: `冊${i + 1}`, href: ndl(14902896 + i) })), aliases: Array.from({ length: 10 }, (_, i) => ndlIiif(14902896 + i)), volumes: '10冊', credit: '玄晖allen', brief: '目錄題「新鍥玉堂補訂龍官板海篇正鵠目錄」，十冊，請求記号181-323。', sources: ['#2408 (玄晖allen, 2026-12-15)'], status: 'planned' }] },
+      { edition: '明萬曆元年濬發堂余祥我刊本', holder: NDL, href: ndl(14902584), iiif: ndlIiif(14902896), links: Array.from({ length: 10 }, (_, i) => ({ label: `冊${i + 1}`, href: ndl(14902896 + i) })), aliases: Array.from({ length: 10 }, (_, i) => ndlIiif(14902896 + i)), volumes: '10冊', credit: '玄晖allen', brief: '請求記号181-323。', sources: ['#2408 (玄晖allen, 2026-12-15)'], status: 'planned' }] },
     { title: '新刻黃石齋先生彙輯辯疑正韻海篇犀炤', by: '黃道周彙輯', volumes: '15卷（首1卷）', credit: '玄晖allen', sources: ['#2409 (玄晖allen, 2026-12-15)'], desc: '明崇禎間刊行之海篇系字書，題黃道周彙輯，兼辨正字形與字音。', editions: [
       { edition: '明崇禎十七年序鄭尚玄刊本', holder: NDL, href: ndl(14902593), iiif: ndlIiif(14902906), links: [{ label: '冊1', href: ndl(14902906) }, { label: '冊2', href: ndl(14902907) }], aliases: [ndlIiif(14902906), ndlIiif(14902907)], volumes: '2冊', credit: '玄晖allen', brief: '崇禎十七年（1644）序人瑞堂鄭尚玄刊，請求記号222-31；NDL著錄作「海篇犀照」，依原書作「炤」。', sources: ['#2409 (玄晖allen, 2026-12-15)'], status: 'planned' }] },
     { title: '篇海類編', by: '題宋濂撰', volumes: '20卷', desc: '明代篇海系字書，託名宋濂詮次、屠隆訂正；字書義訓全承《重刊詳校篇海》而改為天文、地理等門類分部，附錄雜法疑自《五侯鯖字海》等書摘錄。', sources: ['#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [
@@ -510,7 +511,7 @@ export const STAGES = [
       { edition: '汗簡七卷刻本', holder: NAJ, href: commons('NAJDA-278-0085 汗簡1.pdf'), status: 'planned' }] },
     { title: '古文四聲韻', by: '夏竦', volumes: '5卷', desc: '北宋夏竦輯錄古文奇字，按四聲韻部排列。', editions: [
       { edition: '新集古文四聲韻五卷刻本（四冊，WUL-ho04 00037）', holder: WUL, href: commons('WUL-ho04_00037_新集古文四聲韻_1.pdf'), source: 'guwen-sishengyun-wul', totalVolumes: 5, brief: '早稲田大学図書館藏清代刻本（五卷四冊），目前已切卷三至卷五部分葉面，尚待補齊全卷。', status: 'underway' },
-      { edition: '集古文韻（殘卷）', holder: '', credit: 'Syzygy', status: 'planned' }] },
+      { edition: '集古文韻（殘卷）', holder: '', credit: '玄晖allen', sources: ['#2300 (玄晖allen, 2026-12-15)'], status: 'planned' }] },
     { title: '集篆古文韻海', by: '杜從古', volumes: '5卷', desc: '宋代杜從古輯錄歷代篆書與古文奇字，按四聲韻部排列。', credit: 'Syzygy', editions: [
       { edition: '清嘉慶元年（1796）項世英抄本（二冊）', holder: NLC, href: commons('NLC892-411999014686-116138 集篆古文韻海 第1冊.pdf'), status: 'planned' }] },
     { title: '集鐘鼎古文韻選', by: '釋道泰', volumes: '5卷', desc: '明代釋道泰輯錄鐘鼎彝器古文，按四聲韻次編排。', credit: 'Syzygy', editions: [] },
@@ -596,6 +597,8 @@ export const STAGES = [
       { edition: '西貢 Rey, Curiol & Cie 鉛印本（1895–1896，二卷）', holder: '', href: commons('Đại_Nam_quấc_âm_tự_vị_1.pdf'), source: 'dainam-quac-am-tu-vi', status: 'published' }] },
     { title: '通俗編', by: '翟灝', volumes: '38卷', desc: '清乾隆間翟灝撰，三十八卷，分類考釋歷代俗語成語與方言用字出處。', credit: 'Syzygy', editions: [
       { edition: '清乾隆間無不宜齋刻本（三十八卷，六冊）', holder: NLC, href: archive('nlc-892-002314803-402606'), iiif: 'https://iiif.archive.org/iiif/nlc-892-002314803-402606/manifest.json', pageCount: 124, volumes: '6冊', links: [{ label: '一', href: archive('nlc-892-002314803-402606') }, { label: '二', href: archive('nlc-892-002314803-402605') }, { label: '三', href: archive('nlc-892-002314803-402602') }, { label: '四', href: archive('nlc-892-002314803-402607') }, { label: '五', href: archive('nlc-892-002314803-402603') }, { label: '六', href: archive('nlc-892-002314803-402604') }], credit: 'Syzygy', status: 'planned' }] },
+    { title: '同文千字文', by: '汪以成輯', desc: '明代輯錄多體古文與篆隸字形之《千字文》字學本。', credit: 'Syzygy', sources: ['#2480 (Syzygy, 2026-12-16)'], editions: [
+      { edition: '明萬曆十年（1582）刊本', holder: NDL, href: 'https://ndlsearch.ndl.go.jp/books/R100000002-I000007537078', credit: 'Syzygy', sources: ['#2480 (Syzygy, 2026-12-16)'], status: 'planned' }] },
   ] },
   { key: 'corpora', works: [
     { title: '日本古典籍くずし字データセット', lang: 'ja', desc: 'CODH公開の江戸期以前古典籍くずし字単字画像データセット。', credit: 'mkpoli', editions: [
@@ -624,6 +627,8 @@ export const STAGES = [
       { edition: 'IRG Working Set 2024 (WS2024)', holder: 'ISO/IEC JTC 1/SC 2/WG 2 IRG', href: 'https://hc.jsecs.org/irg/ws2024/app/chart.php', source: 'irg-ws2024', status: 'underway' }] },
     { title: 'Nom OCR Dataset', lang: 'vi', desc: 'CC-BY-4.0 Hán-Nôm historical text OCR training corpus of page images and character annotations.', credit: 'mkpoli', editions: [
       { edition: 'Aerbote88/nom-ocr-data (CC BY 4.0)', holder: 'Albert Errickson', href: 'https://huggingface.co/datasets/Aerbote88/nom-ocr-data', source: 'nom-ocr-data', status: 'published' }] },
+    { title: 'Unicode IVD (Ideographic Variation Database)', lang: 'en', desc: 'Ideographic Variation Sequences and representative glyph collections registered with the Unicode Consortium.', credit: '渚', sources: ['#2447 (渚, 2026-12-15)'], editions: [
+      { edition: 'Unicode Ideographic Variation Database (IVD)', holder: 'Unicode Consortium', href: 'https://www.unicode.org/ivd/', credit: '渚', sources: ['#2447 (渚, 2026-12-15)'], status: 'planned' }] },
   ] },
   { key: 'calligraphy', works: [
     { title: '高野切', by: '伝紀貫之', lang: 'ja', editions: [
@@ -735,6 +740,8 @@ export const STAGES = [
     { title: '真草千字文', by: '智永', editions: [
       { edition: '墨拓智永書真草千文 冊', holder: NPM, href: commons('NPM-故帖000004 墨拓智永書真草千文 冊.pdf'), status: 'planned' },
       { edition: '宋拓智永真草千字文', holder: KNM, href: colbase('kyohaku/B%E7%94%B2338'), status: 'planned' }] },
+    { title: '篆書千字文殘卷', by: '舊題徐鉉', credit: 'Syzygy', sources: ['#2480 (Syzygy, 2026-12-16)'], editions: [
+      { edition: '偽託徐鉉篆書寫本殘卷（孤本）', holder: '黑龍江省博物館', credit: 'Syzygy', sources: ['#2480 (Syzygy, 2026-12-16)'], status: 'planned' }] },
     { title: '孔子廟堂碑', by: '虞世南', editions: [
       { edition: '宋搨夫子廟堂碑 冊', holder: NPM, href: commons('NPM-故帖000041 宋搨夫子廟堂碑 冊.pdf'), status: 'planned' },
       { edition: '虞世南孔子廟堂碑（日本書道學院，1944）', holder: NDL, href: ndl(1139431), status: 'planned' }] },
