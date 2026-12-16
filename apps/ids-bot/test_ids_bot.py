@@ -715,6 +715,10 @@ def test_avoids_false_positives_on_prose_acronyms_and_incomplete_abbr_runs():
         "PRO木", "用LR木木", "LR木木是林", "aLR木木",
         # Incomplete operator runs (must not leak inner fragments)
         "LRUD排字", "⿰UD排字", "⿰MI木", "用⿰LR木木", "⿱LR木木", "XX[1:]LR木木", "⿻[1:]LR木木",
+        # Malformed zi.tools entries / unsupported modifiers on non-modifiable operators
+        "yi-bai/ids 裏面確實是好像有 ⿰氵.再(.);⿰氵.⿱[:-1]一.冉K(J),",
+        "lv0 洅    ⿰氵.再(.);⿰氵.⿱[:-1]一.冉K(J))",
+        "⿰[:-1]丿飞", "⿻于⿰[:-1]丿飞",
         # RP replacement is not supported by the Workshop card renderer
         "RP林木火", "RP[1]林木火",
     )
