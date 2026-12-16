@@ -35,7 +35,8 @@ export function sortForms(char, figures, shapes) {
     figures: offered,
     shapes: shapes.filter(shape => !same(shape)),
     alike: { figures: drawn ? figures.filter(figure => figure.default) : [], shapes: shapes.filter(same),
-      chars: shapes.filter(drawnAlike).flatMap(shape => shape.chars ?? []) },
+      chars: shapes.filter(drawnAlike).flatMap(shape => shape.chars ?? []),
+      described: [...described] },
   }
 }
 

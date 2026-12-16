@@ -47,6 +47,12 @@ LABELS = ROOT / "apps" / "cloudflare" / "src" / "graphemeLabels.json"
 UNIHAN_SHA256 = "4c93ea9c1f636451729a840978f1667a53886af37ba854fdcce109721c63d43e"
 #: The characters of the 通用规范汉字表.
 TONGYONG_SIZE = 8105
+#: Grapheme heads whose canonical display form is a registered IVS figure rather than the bare character
+#: (which Noto CJK JP draws in its Japanese shinjitai shape): 器 U+5668 is drawn ⿳吅大吅 under JP,
+#: whereas the canonical grapheme form is 器󠄃 (U+5668 U+E0103, MJ030252, ⿳吅犬吅).
+CANONICAL_LABELS: dict[str, str] = {
+    "器": "器\U000E0103",
+}
 
 
 def tongyong_table(archive: Path) -> str:
@@ -144,6 +150,7 @@ def labels() -> dict[str, str]:
         label = "".join(dict.fromkeys((old or full) + head + simple))
         if label != head:
             out[head] = label
+    out.update(CANONICAL_LABELS)
     return dict(sorted(out.items()))
 
 

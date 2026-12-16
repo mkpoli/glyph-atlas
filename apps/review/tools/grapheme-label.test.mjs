@@ -3,7 +3,7 @@ import LABELS from '../../cloudflare/src/graphemeLabels.json'
 
 mock.module('../src/lib/i18n.svelte.js', () => ({ t: (key, values) => `${key} ${values.char} ${values.codePoint}`, formatDate: () => '', localize: path => path, locale: () => 'en' }))
 mock.module('../src/lib/client.js', () => ({ request: async () => ({}) }))
-const { graphemeLabel, labelParts, labelSize } = await import('../../cloudflare/src/graphemeLabel.ts')
+const { graphemeLabel, labelClusters, labelParts, labelSize } = await import('../../cloudflare/src/graphemeLabel.ts')
 const { bibtex, characterEntry, citationKey, hayagriva, linkedData } = await import('../../cloudflare/src/citation.ts')
 const { galleryName, galleryTitle } = await import('../src/lib/citation.js')
 const { graphemeAddress } = await import('../src/lib/addresses.js')
@@ -20,8 +20,16 @@ describe('what stands for a grapheme', () => {
     // a description and a key that names nothing.
     for (const text of ['假', '语', '遇', '神', '青', '機', '弁', '確', '确', 'は', '⿰木木', '', 'toString']) expect(graphemeLabel(text)).toBe(text)
   })
-  it('is two or three characters, the head among them, whatever the table holds', () => {
-    for (const [head, label] of Object.entries(LABELS)) expect([[2, 3].includes([...label].length), [...label].includes(head)]).toEqual([true, true])
+  it('is one canonical IVS figure or two or three characters, the head among them, whatever the table holds', () => {
+    for (const [head, label] of Object.entries(LABELS)) {
+      const units = labelClusters(label)
+      const canonicalFigure = units.length === 1 && units[0].startsWith(head) && units[0] !== head
+      expect(canonicalFigure || ([2, 3].includes(units.length) && units.includes(head))).toBe(true)
+    }
+    expect(graphemeLabel('器')).toBe('器\u{E0103}')
+    expect(labelSize('器')).toBe(1)
+    expect(labelParts('器')).toEqual({ text: '器\u{E0103}', simplified: '' })
+    expect(linkedData(characterEntry('grapheme', { code_point: 'U+5668', char: '器' }), '')).toMatchObject({ name: '器', alternateName: ['器\u{E0103}'] })
   })
   it('is set with its 简体字 apart, unless that is the head', () => {
     expect(['図', '語', '国', '仮', '弯', 'は', '⿰木木', ''].map(labelParts)).toEqual([{ text: '圖図', simplified: '图' }, { text: '語', simplified: '语' }, { text: '國国', simplified: '' },

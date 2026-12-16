@@ -41,6 +41,10 @@ SOURCE = {'url': 'https://dforest.watch.impress.co.jp/library/i/ipamjfont/10750/
 # Each sequence's IDS, read from GlyphWiki, Noto Sans CJK and IPAmj明朝 (ids-input's open data, CC0).
 DESCRIPTIONS = {'url': 'https://raw.githubusercontent.com/mkpoli/ids-input/1e5dd49caecd5ba4461b7ccf84e236ef6e666000/data/open-data/ivd/sequences.tsv.gz',
                 'sha256': 'a236925162a70751987bb3ee86d5e3c0ee25a275109202b91b44f1d9a30c6930'}
+# Verified IDS corrections where the upstream IVD descriptions are nested or inaccurate.
+IDS_OVERRIDES = {
+    '器\U000E0104': '⿳𫩏大𫩏',  # MJ057164: flat ⿳ rather than nested ⿱⿱𫩏大𫩏
+}
 
 
 def download(source, name):
@@ -59,7 +63,7 @@ def fetch():
 def descriptions():
     """Each sequence's IDS where the IVD descriptions give one (agreed or single), by its text."""
     rows = gzip.decompress(download(DESCRIPTIONS, 'ivd-sequences.tsv.gz').read_bytes()).decode('utf-8').splitlines()[1:]
-    return {fields[1]: fields[3] for fields in (row.split('\t') for row in rows) if fields[3]}
+    return {**{fields[1]: fields[3] for fields in (row.split('\t') for row in rows) if fields[3]}, **IDS_OVERRIDES}
 
 
 def figures():

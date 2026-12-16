@@ -278,8 +278,11 @@
     const next = swapParts(tree, from, to)
     if (next !== tree) change(next, to)
   }
-  // The descriptions a component can be split into, those the editor can read.
-  const splits = $derived(typeof picked === 'string' ? sequencesOf(lookupChar(picked)).filter(sequence => !parse(sequence, { open: true }).problem) : [])
+  // The descriptions a component can be split into, those the editor can read; an IVS figure splits by its own IDS.
+  const pickedFigureIds = $derived(typeof picked === 'string' && isFigure(picked) ? figures[lookupChar(picked)]?.find(f => f.char === picked)?.ids ?? '' : '')
+  const splits = $derived(typeof picked === 'string'
+    ? (pickedFigureIds && !parse(pickedFigureIds, { open: true }).problem ? [pickedFigureIds] : sequencesOf(lookupChar(picked)).filter(sequence => !parse(sequence, { open: true }).problem))
+    : [])
   const pickedSwaps = $derived(typeof picked === 'string' ? swaps[lookupChar(picked) || picked] ?? [] : [])
   const rateToken = $derived(chosen === null ? whole : text(picked))
   const yaoSites = $derived(yaoOccurrences(rateToken))
