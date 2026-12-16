@@ -29,6 +29,7 @@ export const STATIC_ROADMAP_CREDIT_ACCOUNTS: Record<string, string> = {
   '千千結': 'b336000a-b95b-44dc-aa07-6caa041d08e9',
   '玄晖allen': '8116c221-a74a-439d-9e02-b043c9c83ca6',
   '玄暉allen': '8116c221-a74a-439d-9e02-b043c9c83ca6',
+  allen: '8116c221-a74a-439d-9e02-b043c9c83ca6',
   Mugaaaaa: '87d339f9-8c8b-473c-ac9d-d2c78202bb3a',
   MethylOrange: 'e5a52b96-2959-4873-9574-9835dc277795',
   '小隹': 'c8983fcd-92f3-4474-891e-cd7a9325ef64',
@@ -139,8 +140,10 @@ export function isRoadmapBot(request: Request, env: Env & { ROADMAP_BOT_TOKEN?: 
   return timingSafeEqualString(match[1].trim(), expected);
 }
 
-/** Match an exact non-anonymous display name in ACCOUNTS when unambiguous (exactly 1 user). */
+/** Match a known alias or exact non-anonymous display name in ACCOUNTS when unambiguous (exactly 1 user). */
 async function matchUserByDisplayName(env: Env, creditName: string): Promise<string | null> {
+  const mapped = STATIC_ROADMAP_CREDIT_ACCOUNTS[creditName];
+  if (mapped) return mapped;
   const res = await env.ACCOUNTS.prepare(
     `SELECT id FROM "user" WHERE name=? AND name NOT LIKE 'anon-%' LIMIT 2`,
   ).bind(creditName).all<{ id: string }>();
@@ -218,12 +221,15 @@ export async function findDuplicate(env: Env, manifest: ParsedIiifManifest): Pro
 }
 
 async function hydrateRows(env: Env, rows: SubmissionRow[]): Promise<RoadmapSubmissionItem[]> {
-  const userIds = rows.map(r => r.submitted_by).filter((id): id is string => Boolean(id));
+  const effectiveUserId = (r: SubmissionRow): string | null =>
+    r.submitted_by ?? (r.credit_name ? STATIC_ROADMAP_CREDIT_ACCOUNTS[r.credit_name] ?? null : null);
+  const userIds = rows.map(effectiveUserId).filter((id): id is string => Boolean(id));
   const byUser = userIds.length ? await people(env, userIds) : new Map();
 
   return rows.map(row => {
-    const person = row.submitted_by ? byUser.get(row.submitted_by) : undefined;
-    const named = Boolean(row.submitted_by && person) && !person?.anonymous;
+    const uid = effectiveUserId(row);
+    const person = uid ? byUser.get(uid) : undefined;
+    const named = Boolean(uid && person) && !person?.anonymous;
     return {
       id: row.id,
       manifest_url: row.manifest_url,
@@ -240,7 +246,7 @@ async function hydrateRows(env: Env, rows: SubmissionRow[]): Promise<RoadmapSubm
       source_key: row.source_key,
       created_at: row.created_at,
       credit: {
-        user: row.submitted_by,
+        user: uid,
         name: named ? (person?.name ?? row.credit_name ?? null) : (row.credit_name ?? null),
         image: named ? (person?.image ?? null) : null,
         anonymous: !named && !row.credit_name,

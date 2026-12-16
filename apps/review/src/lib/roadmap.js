@@ -1257,6 +1257,7 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
       submittedAt,
       status: item.status === 'published' || item.status === 'underway' ? item.status : 'planned',
     }
+    hydrateAccount(newEdition, accounts)
 
     const existingWork = stage.works.find(w => w.title === item.title) ?? byWorkTitle.get(item.title)
     if (existingWork) {
