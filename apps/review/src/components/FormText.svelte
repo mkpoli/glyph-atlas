@@ -10,13 +10,13 @@
   import { isFigure } from '../lib/mjFigures.js'
   import { idsCard } from '../lib/idsCard.js'
   import { t } from '../lib/i18n.svelte.js'
-  let { text = '', script = '', lang = '', stacked = false, inline = false, card = true } = $props()
+  let { text = '', script = '', lang = '', stacked = false, inline = false, card = true, tag = true } = $props()
   const described = $derived(isDescription(text))
   const figured = $derived(!described && isFigure(text))
 </script>
 
 {#if described}
-  <span class="ids-form" class:stacked title="" {@attach idsCard(card ? text : '', { lang, inline })}><ScriptText {text} script="han" {lang} titled={false} /><small class="ids-tag">{t('form.ids.tag')}</small></span>
+  <span class="ids-form" class:stacked title="" {@attach idsCard(card ? text : '', { lang, inline })}><ScriptText {text} script="han" {lang} titled={false} />{#if tag}<small class="ids-tag">{t('form.ids.tag')}</small>{/if}</span>
 {:else if figured}
   <span class="figure-form" title="" {@attach card ? idsCard('', { char: text, script: script || 'han', lang, inline }) : idsCard('')}><ScriptText {text} {script} {lang} titled={false} /></span>
 {:else}
