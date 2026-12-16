@@ -9,7 +9,7 @@ import { bundleKey, cropId, publicId } from '../atlas3';
 import { claimHistoryQuery, corpusRowQuery, currentClaimsQuery, currentCropClaimsQuery, ledgerActionsQuery, ledgerClaimsQuery, resolveClearQuery,
   resolveSlots, resolveWriteQuery } from '../ledger';
 import { bookDateClaimsQuery, bookDates, bookDatesQuery, bookKeyQuery, claimRead, claimWrite, type ClaimTools, cropNow, cropNowQuery, cropSlotsQuery, formNamesQuery,
-  CUSTOM_STRUCTURE, formOfCrop, ownClaimQuery, setCropStructure, setForm, setForms, setGrapheme, ownStructuresQuery, setStructure, setFold, foldsOf, foldsQuery, ownFoldQuery, ownReadingsQuery, savedRunsQuery, setReading, setWrittenFor, structureId, structureLabelsQuery, structuresOf, structuresQuery, claimedStructures, claimedStructuresQuery, wordMethodsQuery, wordNamesQuery, wordOfCrop,
+  CUSTOM_STRUCTURE, existingFormsQuery, formOfCrop, ownClaimQuery, ownStructuresBatchQuery, setCropStructure, setForm, setForms, setGrapheme, ownStructuresQuery, setStructure, setStructuresBatch, setFold, foldsOf, foldsQuery, ownFoldQuery, ownReadingsQuery, savedRunsQuery, setReading, setWrittenFor, structureId, structureLabelsQuery, structuresOf, structuresQuery, claimedStructures, claimedStructuresQuery, wordMethodsQuery, wordNamesQuery, wordOfCrop,
   writtenForOf, writtenForQuery } from './claims';
 import { cropStructures } from '../cropPanels';
 import { cropReadings } from '../cropReadings';
@@ -819,6 +819,66 @@ describe('a form filed under a structure', () => {
     expect(answer.structures).toEqual([{ structure: beside, label: '⿰山夆', by: ['reader'] }]);
     expect(await structuresOf(env, form)).toEqual(answer.structures);
   });
+
+  it('moves and clears multiple forms atomically through /atlas/structures/batch', async () => {
+    const { env, post } = await forms();
+    const firstId = await structureId('⿰木𡗗', CUSTOM_STRUCTURE.scheme, CUSTOM_STRUCTURE.policy);
+    const renamedId = await structureId('⿱山丰', CUSTOM_STRUCTURE.scheme, CUSTOM_STRUCTURE.policy);
+    const moveId = crypto.randomUUID();
+    const moved = await post('/atlas/structures/batch', {
+      id: moveId,
+      moves: [
+        { form: '峰', label: '⿰木𡗗' },
+        { form: '峯', label: '⿰木𡗗' },
+      ],
+    }) as any;
+    expect(moved).toEqual({ id: moveId, moved: 2, removed: 0 });
+    // Retry with same submission id is idempotent.
+    expect(await post('/atlas/structures/batch', {
+      id: moveId,
+      moves: [
+        { form: '峰', label: '⿰木𡗗' },
+        { form: '峯', label: '⿰木𡗗' },
+      ],
+    })).toEqual(moved);
+    const afterMove = await claimedStructures(env, ['峰', '峯']);
+    expect(afterMove.get('峰')).toEqual([{ id: firstId, label: '⿰木𡗗', by: ['reader'] }]);
+    expect(afterMove.get('峯')).toEqual([{ id: firstId, label: '⿰木𡗗', by: ['reader'] }]);
+
+    // Rename folder: moves both forms from firstId to renamedId atomically, replacing prior filings.
+    const renamed = await post('/atlas/structures/batch', {
+      id: crypto.randomUUID(),
+      moves: [
+        { form: '峰', label: '⿱山丰' },
+        { form: '峯', label: '⿱山丰' },
+      ],
+    }) as any;
+    expect(renamed.moved).toBe(2);
+    const afterRename = await claimedStructures(env, ['峰', '峯']);
+    expect(afterRename.get('峰')).toEqual([{ id: renamedId, label: '⿱山丰', by: ['reader'] }]);
+    expect(afterRename.get('峯')).toEqual([{ id: renamedId, label: '⿱山丰', by: ['reader'] }]);
+
+    // Dissolve folder: retracts reader filings and skips unfiled forms cleanly.
+    const dissolved = await post('/atlas/structures/batch', {
+      id: crypto.randomUUID(),
+      moves: [
+        { form: '峰', structure: renamedId, remove: true },
+        { form: '峯', structure: renamedId, remove: true },
+        { form: '山', structure: renamedId, remove: true },
+      ],
+    }) as any;
+    expect(dissolved.removed).toBe(2);
+    expect(dissolved.moved).toBe(0);
+    const afterDissolve = await claimedStructures(env, ['峰', '峯']);
+    expect(afterDissolve.size).toBe(0);
+
+    // Rejects duplicate forms and empty batches.
+    await expect(post('/atlas/structures/batch', { id: crypto.randomUUID(), moves: [] })).rejects.toThrow('422');
+    await expect(post('/atlas/structures/batch', {
+      id: crypto.randomUUID(),
+      moves: [{ form: '峰', label: '⿱山丰' }, { form: '峰', label: '⿰木𡗗' }],
+    })).rejects.toThrow('422 A batch names each form once.');
+  });
 });
 
 describe('a crop read in a run', () => {
@@ -1263,6 +1323,7 @@ describe('the ledger queries', () => {
       [claimHistoryQuery('crop'), [1]], [claimHistoryQuery('subject'), ['s']], [ledgerClaimsQuery(), [0, 10]], [ledgerActionsQuery(), [0, 10]],
       [bookDatesQuery(), [1]], [bookKeyQuery(), ['k']], [bookDateClaimsQuery(), [1]], [resolveClearQuery(), ['[["s","p","",""]]']], [corpusRowQuery(), [1]],
       [structuresQuery(), ['fm:1']], [structureLabelsQuery(), ['["st:1"]']], [ownStructuresQuery('(SELECT key FROM actors WHERE user=\'u\')'), ['fm:1', 'u']],
+      [existingFormsQuery(), ['["fm:1"]']], [ownStructuresBatchQuery('(SELECT key FROM actors WHERE user=\'u\')'), ['["fm:1"]', 'u']],
       [claimedStructuresQuery(), ['["fm:1"]']], [foldsQuery(), ['["st:1"]']], [ownFoldQuery('(SELECT key FROM actors WHERE user=\'u\')'), ['st:1', 'u']],
       [ownReadingsQuery('(SELECT key FROM actors WHERE user=\'u\')'), ['[1]', 'u']], [savedRunsQuery(), ['["k"]']],
     ];

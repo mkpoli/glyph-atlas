@@ -18,7 +18,7 @@
   import { idsCard } from '../lib/idsCard.js'
   import { shortTian, tianSelector } from '../lib/tian.js'
   import { isFigure } from '../lib/mjFigures.js'
-  import { cardStructures, layouts, proposed, standing } from '../lib/structures.js'
+  import { cardStructures, groupsFromStanding, layouts, proposed, standing } from '../lib/structures.js'
   import { loadLazyComponent } from '../lib/lazyComponent.js'
   import { signedInUser } from '../lib/session.svelte.js'
   import { page } from '$app/state'
@@ -95,15 +95,21 @@
   const composable = list => [...new Set(list.map(v => v.char)
     .filter(char => HAN.test(char ?? '') || isSeal(char) || isDescription(char) || isFigure(char ?? '')))]
   const forms = $derived(structureForms({ members, written, figures, described, seals, related }))
-  const composedOf = $derived(composable(forms).slice(0, 48).join(''))
+  const composedList = $derived(composable(forms).slice(0, 48))
+  const composedOf = $derived(composedList.join(''))
   // The forms shown when arranging 構形: the grapheme's 字体 and its related characters.
   const arrangeOf = $derived(composable([...forms, ...related]))
   const composedNames = $derived(composed.reduce((n, group) => n + group.chars.length, 0))
+  function applyLiveStructures(liveKnown) {
+    if (!liveKnown?.size) return
+    composed = groupsFromStanding(liveKnown, composedList)
+  }
   // The last answer stays until the next one arrives, so the rows below do not jump while it loads.
   // A signed-in reader opens the 構形 to arrange them, and the row is read again once they have.
-  let composed = $state([]), twins = $state([]), arranging = $state(false), arrangedTimes = $state(0)
+  let composed = $state([]), twins = $state([]), arranging = $state(false), arrangedTimes = $state(0), arrangeRenameId = $state(null)
   let structureDialog = $state(null), loadingArrange = $state(false), arrangeFailed = $state(false)
-  async function openArrange() {
+  async function openArrange(renameId = null) {
+    arrangeRenameId = typeof renameId === 'string' ? renameId : null
     if (loadingArrange) return
     if (arranging && structureDialog) return
     arrangeFailed = false
@@ -203,15 +209,15 @@
         <div class="variant-chips">
           {#each composed as s (s.id)}
             {@const { own, folded } = layouts(s)}
-            <span class="variant structure" aria-current={structure?.id === s.id ? 'page' : undefined}>{#if structure?.id === s.id}<IdsLabel text={s.label} />{:else}<a class="structure-link" href={localize(structureAddress(s.id, grapheme?.code_point))}><IdsLabel text={s.label} /></a>{/if}{@render sharing(own, s)}{#each folded as part (part.id)}<span class="layout" aria-current={structure?.id === part.id ? 'page' : undefined}>{#if structure?.id === part.id}<IdsLabel text={part.label} />{:else}<a class="structure-link" href={localize(structureAddress(part.id, grapheme?.code_point))}><IdsLabel text={part.label} /></a>{/if}{@render sharing(part.chars, s)}</span>{/each}</span>
+            <span class="variant structure" aria-current={structure?.id === s.id ? 'page' : undefined}>{#if structure?.id === s.id}<IdsLabel text={s.label} />{:else}<a class="structure-link" href={localize(structureAddress(s.id, grapheme?.code_point))}><IdsLabel text={s.label} /></a>{/if}{@render sharing(own, s)}{#each folded as part (part.id)}<span class="layout" aria-current={structure?.id === part.id ? 'page' : undefined}>{#if structure?.id === part.id}<IdsLabel text={part.label} />{:else}<a class="structure-link" href={localize(structureAddress(part.id, grapheme?.code_point))}><IdsLabel text={part.label} /></a>{/if}{@render sharing(part.chars, s)}</span>{/each}{#if signedInUser()}<button type="button" class="structure-rename-btn" aria-label={t('structure.renameFolder', { structure: s.label })} title={t('structure.rename')} onclick={() => openArrange(s.id)}>✎</button>{/if}</span>
           {/each}
-          {#if signedInUser()}<button type="button" class="arrange" aria-haspopup="dialog" aria-busy={loadingArrange || undefined} disabled={loadingArrange} onclick={openArrange}>{t('structure.arrange')}</button>{/if}
-          {#if arrangeFailed}<span class="arrange-error" role="alert">{t('layers.readError')}<button type="button" class="quiet-link" onclick={openArrange}>{t('common.retry')}</button></span>{/if}
+          {#if signedInUser()}<button type="button" class="arrange" aria-haspopup="dialog" aria-busy={loadingArrange || undefined} disabled={loadingArrange} onclick={() => openArrange()}>{t('structure.arrange')}</button>{/if}
+          {#if arrangeFailed}<span class="arrange-error" role="alert">{t('layers.readError')}<button type="button" class="quiet-link" onclick={() => openArrange()}>{t('common.retry')}</button></span>{/if}
         </div>
       </div>
       {#if arranging && structureDialog}
         {@const StructureDialog = structureDialog}
-        <StructureDialog of={card.char} forms={arrangeOf.map(char => ({ char }))} read={standing} current={card.char} close={() => arranging = false} changed={() => arrangedTimes++} />
+        <StructureDialog of={card.char} forms={arrangeOf.map(char => ({ char }))} read={standing} current={card.char} initialRename={arrangeRenameId} close={() => { arranging = false; arrangeRenameId = null }} onupdate={applyLiveStructures} changed={() => arrangedTimes++} />
       {/if}
     {:else if kanaGroups}
       <div class="layer-row">
@@ -389,6 +395,10 @@
   .layout[aria-current]{color:var(--accent);font-weight:500}
   .variant.structure:hover{border-color:var(--line)}
   .variant.structure[aria-current]:hover{border-color:var(--accent)}
+  .structure-rename-btn{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin-left:2px;padding:0;border:0;border-radius:4px;
+    background:transparent;color:var(--muted);font-size:12px;line-height:1;opacity:.55;cursor:pointer}
+  .variant.structure:hover .structure-rename-btn,.structure-rename-btn:focus-visible{opacity:1}
+  .structure-rename-btn:hover{color:var(--accent);background:var(--accent-light)}
   .arrange{align-self:center;border:0;background:transparent;color:var(--accent);padding:0 4px;font-size:12px;text-decoration:underline;text-underline-offset:3px}
   .arrange:not(:disabled):hover{color:var(--ink)}
   .arrange:disabled{opacity:.6;cursor:wait}

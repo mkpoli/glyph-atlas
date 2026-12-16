@@ -1,5 +1,5 @@
 import { ids as readIds, structures as readStructures } from './layers.js'
-import { isDescription } from './ids.js'
+import { isDescription, unalias } from './ids.js'
 import { isSeal } from './cardTiers.js'
 import { sortForms } from './formOffers.js'
 import { standsFor } from '../../../cloudflare/src/representation.ts'
@@ -13,7 +13,7 @@ const CUSTOM_POLICY = 'custom-v1'
 /** Validates and hashes a reader-created 構形 from a written IDS sequence, matching the Worker's
  *  `customStructureLabel` and `structureId`. Answers `{ id, label }` or `{ problem }`. */
 export async function customStructure(raw) {
-  const cleaned = (raw ?? '').trim().normalize('NFC').replace(SELECTORS, '')
+  const cleaned = unalias(raw ?? '').trim().normalize('NFC').replace(SELECTORS, '')
   if (!cleaned || unknownParts(cleaned).length) return { problem: 'invalid' }
   const label = spelt(standsFor(cleaned))
   if (!isDescription(label)) return { problem: 'invalid' }
@@ -21,6 +21,30 @@ export async function customStructure(raw) {
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`structure\n${label}\n${CUSTOM_SCHEME}\n${CUSTOM_POLICY}`)))
   const id = 'st:' + [...bytes].map(byte => byte.toString(16).padStart(2, '0')).join('').slice(0, 32)
   return { id, label }
+}
+
+/**
+ * Builds the 構形 group list (`[{ id, label, chars, claimed, folded }]`) directly from a live
+ * `known` map (`Map<char, { id, label, by, part }>`) for instant realtime UI reflection without
+ * waiting for a round-trip to `/layers/structures`.
+ */
+export function groupsFromStanding(known, names) {
+  const groups = new Map()
+  for (const char of names) {
+    const stands = known.get(char)
+    if (!stands) continue
+    let group = groups.get(stands.id)
+    if (!group) groups.set(stands.id, group = { id: stands.id, label: stands.label, chars: [] })
+    if (!group.chars.includes(char)) group.chars.push(char)
+    if (stands.by?.length) group.claimed = { ...group.claimed, [char]: stands.by }
+    if (stands.part) {
+      group.folded ??= []
+      let part = group.folded.find(one => one.id === stands.part.id)
+      if (!part) group.folded.push(part = { id: stands.part.id, label: stands.part.label, by: stands.part.by ?? [], chars: [] })
+      if (!part.chars.includes(char)) part.chars.push(char)
+    }
+  }
+  return [...groups.values()]
 }
 /** How many written values one reading asks for. */
 export const NAMES = 48
