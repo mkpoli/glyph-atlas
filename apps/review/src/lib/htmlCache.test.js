@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  HTML_EDGE_TTL_SECONDS,
   htmlCacheKey,
   isCacheableHtmlRequest,
   isCacheableHtmlResponse,
@@ -11,7 +12,7 @@ const req = (url = 'https://glyphatlas.org/zh-Hant/books', init = {}) => new Req
 
 describe('htmlCache', () => {
   test('allows anonymous GET requests on public deterministic routes', () => {
-    for (const path of ['/books', '/books/hl:123', '/pages/hl:123:1', '/crop/ze0003k', '/character/一', '/forms', '/forms/abc', '/roadmap', '/ranking']) {
+    for (const path of ['/books', '/books/hl:123', '/pages/hl:123:1', '/crop/ze0003k', '/character/一', '/forms', '/forms/abc', '/roadmap', '/ranking', '/changelog']) {
       expect(isCacheableHtmlRequest(req(), path)).toBe(true)
     }
   })
@@ -51,10 +52,11 @@ describe('htmlCache', () => {
     expect(isCacheableHtmlResponse(new Response('<html/>', { status: 200, headers: { 'content-type': 'text/html', 'set-cookie': 'a=1' } }))).toBe(false)
   })
 
-  test('stores with public max-age=60 and serves hits with private, no-cache and x-html-cache: HIT', async () => {
+  test('stores with default 600s public max-age and serves hits with private, no-cache and x-html-cache: HIT', async () => {
+    expect(HTML_EDGE_TTL_SECONDS).toBe(600)
     const orig = new Response('<html>ok</html>', { status: 200, headers: { 'content-type': 'text/html', 'cache-control': 'private, no-cache' } })
-    const stored = toEdgeCachedResponse(orig, 60)
-    expect(stored.headers.get('cache-control')).toBe('public, max-age=60')
+    const stored = toEdgeCachedResponse(orig)
+    expect(stored.headers.get('cache-control')).toBe('public, max-age=600')
     const hit = toClientHitResponse(stored)
     expect(hit.headers.get('cache-control')).toBe('private, no-cache')
     expect(hit.headers.get('x-html-cache')).toBe('HIT')
