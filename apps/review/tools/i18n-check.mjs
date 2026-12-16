@@ -63,24 +63,46 @@ function tCalls(text) {
   return calls
 }
 
-const KEY = '[a-zA-Z0-9_.]+'
+const KEY = '[a-zA-Z0-9_.-]+'
 const literalRe = new RegExp(`['"\`](${KEY})['"\`]`, 'g')
 // A template literal key with one or more `${...}` holes, e.g. `script.${key}` or `issue.${id}.title`.
-const templateRe = /`([a-zA-Z0-9_.]*(?:\$\{[^}]*\}[a-zA-Z0-9_.]*)+)`/g
+const templateRe = /`([a-zA-Z0-9_.-]*(?:\$\{[^}]*\}[a-zA-Z0-9_.-]*)+)`/g
+// Strip comparison literals inside ternary conditions (e.g. `selected === 'streak' ? ...`).
+const comparisonRe = /(?:===?|!==?)\s*['"`][^'"`]*['"`]|['"`][^'"`]*['"`]\s*(?:===?|!==?)/g
 
 const usedLiteral = new Set()
 const usedPatterns = []
 
+/** Extract string values from top-level object literals (e.g. `const PREDICATE_KEYS = { ... }`) indexed in `t(...)`. */
+function lookupTables(text) {
+  const tables = new Map()
+  const re = /\bconst\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*\{([^}]*)\}/g
+  let m
+  while ((m = re.exec(text))) {
+    const values = []
+    for (const entry of m[2].matchAll(/:\s*['"`]([a-zA-Z0-9_-]+\.[a-zA-Z0-9_.-]+)['"`]/g)) values.push(entry[1])
+    if (values.length) tables.set(m[1], values)
+  }
+  return tables
+}
+
 for (const file of walk(SRC)) {
   const text = readFileSync(file, 'utf8')
+  const tables = lookupTables(text)
   for (const call of tCalls(text)) {
     // Literal keys: every quoted, non-templated token that looks like a key. This also picks up
-    // both sides of a ternary passed as the first argument.
+    // both sides of a ternary passed as the first argument, while ignoring comparison operands.
     // A template's keys are its pattern's, below: what its `${...}` hole compares or chooses between is no key.
-    for (const m of call.replace(/`[^`]*\$\{[^`]*`/g, '').matchAll(literalRe)) usedLiteral.add(m[1])
+    const cleaned = call.replace(/`[^`]*\$\{[^`]*`/g, '').replace(comparisonRe, '')
+    for (const m of cleaned.matchAll(literalRe)) usedLiteral.add(m[1])
     for (const m of call.matchAll(templateRe)) {
-      const pattern = '^' + m[1].replace(/\$\{[^}]*\}/g, '[a-zA-Z0-9_]+').replace(/\./g, '\\.') + '$'
+      const pattern = '^' + m[1].replace(/\$\{[^}]*\}/g, '[a-zA-Z0-9_-]+').replace(/\./g, '\\.') + '$'
       usedPatterns.push(new RegExp(pattern))
+    }
+    for (const [name, values] of tables) {
+      if (new RegExp(`\\b${name}\\s*\\[`).test(call)) {
+        for (const v of values) usedLiteral.add(v)
+      }
     }
   }
 }
