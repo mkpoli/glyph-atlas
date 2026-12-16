@@ -1,0 +1,186 @@
+"""A shared stroke must stay visible in another cut of the same scan."""
+
+import hashlib
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image, ImageDraw
+
+pytest.importorskip("cv2")
+
+
+@pytest.fixture
+def api(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "models/benchmark"))
+    import shared_ink
+
+    return shared_ink
+
+
+@pytest.fixture
+def pair(api, tmp_path):
+    image = Image.new("RGB", (80, 40), "white")
+    draw = ImageDraw.Draw(image)
+    # Two horizontal strokes cross opposite edges of the overlap.
+    draw.rectangle((8, 10, 39, 13), fill="black")
+    draw.rectangle((40, 25, 71, 28), fill="black")
+    file = tmp_path / "page.png"
+    image.save(file)
+    digest = hashlib.sha256(file.read_bytes()).hexdigest()
+    path = tmp_path / digest[:2] / (digest + ".png")
+    path.parent.mkdir()
+    file.rename(path)
+    scan = api.Scan(
+        edition="book",
+        page="book:1",
+        sha256=digest,
+        width=80,
+        height=40,
+        cuts=[
+            {"id": "a", "box": (0, 0, 42, 40), "role": "headword"},
+            {"id": "b", "box": (38, 0, 80, 40), "role": "gloss"},
+        ],
+    )
+    return image, scan, api._opaque(scan)
+
+
+def test_simultaneous_transfers_are_order_independent(api, pair):
+    image, scan, alpha = pair
+    changes = api.propose(scan, image, alpha)
+    assert changes == {
+        "a": {"b": [42 * y + x for y in range(25, 29) for x in (40, 41)]},
+        "b": {"a": [42 * y + x for y in range(10, 14) for x in (0, 1)]},
+    }
+    scan.cuts.reverse()
+    assert api.propose(scan, image, alpha) == changes
+    assert all(a.min() == 255 for a in alpha.values())
+
+
+@pytest.mark.parametrize("role", ["heading", "mark", "unknown", "gloss"])
+def test_ambiguous_claim_vetoes_component(api, pair, role):
+    image, scan, alpha = pair
+    scan.cuts.append(scan.cuts[0].model_copy(update={"id": "third", "role": role}))
+    assert "b" not in api.propose(scan, image, api._opaque(scan))
+    scan.cuts[0].role = "mark"
+    scan.cuts.pop()
+    assert not api.propose(scan, image, alpha)
+
+
+def test_connected_strokes_and_low_support_stay_visible(api, pair):
+    image, scan, alpha = pair
+    ImageDraw.Draw(image).line((39, 13, 40, 25), fill="black")
+    assert not api.propose(scan, image, alpha)
+    scan.cuts.pop()
+    assert not api.propose(scan, image, alpha)
+
+
+def test_existing_transparency_never_counts_as_preserved_ink(api, pair):
+    image, scan, alpha = pair
+    alpha["b"][25, 2] = 254
+    assert set(api.propose(scan, image, alpha)) == {"b"}
+    alpha["a"][10, 38] = 0
+    assert not api.propose(scan, image, alpha)
+
+
+def test_read_only_pass_carries_reviews_and_existing_masks(api, pair, tmp_path):
+    _, scan, alpha = pair
+    alpha["a"][26, 41] = 0
+    alpha["a"][26, 40] = 180
+    prior = api.plane_path(tmp_path, scan)
+    np.save(prior, np.concatenate([a.ravel() for a in alpha.values()]))
+    saved = prior.read_bytes()
+    source = tmp_path / "input.jsonl"
+    source.write_text(scan.model_dump_json())
+    keep = tmp_path / "protect.jsonl"
+    keep.write_text(json.dumps({"page": "book:1", "id": "b"}))
+    output = tmp_path / "trial"
+    api.run(source, tmp_path, output, alpha=tmp_path, protect=keep)
+    assert prior.read_bytes() == saved and source.read_text() == scan.model_dump_json()
+    masks = api.load_alpha(output, scan)
+    change = json.loads((output / "changes.jsonl").read_text())
+    assert change["id"] == "a" and change["page"] == scan.page
+    changed = change["owners"]["b"]
+    assert len(changed) == 6
+    alpha["a"].flat[changed] = 0
+    for uid in alpha:
+        np.testing.assert_array_equal(masks[uid], alpha[uid])
+    with pytest.raises(FileExistsError):
+        api.run(source, tmp_path, output, opaque=True)
+
+
+def test_empty_page(api, pair, tmp_path):
+    _, scan, _ = pair
+    scan.cuts.clear()
+    source = tmp_path / "input.jsonl"
+    source.write_text(scan.model_dump_json())
+    output = tmp_path / "out"
+    api.run(source, tmp_path, output, opaque=True)
+    assert api.load_alpha(output, scan) == {}
+    assert (output / "changes.jsonl").read_bytes() == b""
+
+
+def test_no_partial_results_on_invalid_input(api, pair, tmp_path):
+    _, scan, _ = pair
+    second = scan.model_copy(update={"page": "book:2", "sha256": "f" * 64})
+    source = tmp_path / "input.jsonl"
+    source.write_text(scan.model_dump_json() + "\n" + second.model_dump_json())
+    output = tmp_path / "trial"
+    with pytest.raises(ValueError, match="cached image"):
+        api.run(source, tmp_path, output, opaque=True)
+    assert not output.exists()
+    keep = tmp_path / "protect.jsonl"
+    keep.write_text(json.dumps({"page": "book:1", "id": "missing"}))
+    with pytest.raises(ValueError, match="unknown protected cut"):
+        api.run(source, tmp_path, output, opaque=True, protect=keep)
+    assert not output.exists()
+
+
+def test_hidden_interior_cannot_supply_ownership(api, pair):
+    image, scan, alpha = pair
+    alpha["b"][:, 5:] = 0
+    assert "a" not in api.propose(scan, image, alpha)
+
+
+def test_faint_bridge_protects_both_characters(api, pair):
+    image, scan, alpha = pair
+    ImageDraw.Draw(image).line((39, 13, 40, 25), fill=(233, 233, 233))
+    assert not api.propose(scan, image, alpha)
+
+
+def test_thick_ink_cannot_hide_connectivity(api, pair):
+    image, scan, alpha = pair
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((8, 0, 32, 23), fill="black")
+    draw.line((32, 23, 40, 25), fill="black")
+    assert not api.propose(scan, image, alpha)
+
+
+def test_long_peripheral_stroke_attached_to_other_character(api, pair):
+    image, scan, alpha = pair
+    ImageDraw.Draw(image).line((40, 16, 40, 28), fill="black")
+    assert "a" not in api.propose(scan, image, alpha)
+
+
+def test_rejects_unverified_scan(api, pair, tmp_path):
+    _, scan, _ = pair
+    source = tmp_path / "input.jsonl"
+    source.write_text(scan.model_dump_json())
+    path = tmp_path / scan.sha256[:2] / (scan.sha256 + ".png")
+    path.write_bytes(b"changed")
+    output = tmp_path / "out"
+    with pytest.raises(ValueError, match="digest"):
+        api.run(source, tmp_path, output, opaque=True)
+    assert not output.exists()
+
+
+def test_second_pass_leaves_same_visibility(api, pair, tmp_path):
+    _, scan, _ = pair
+    source = tmp_path / "input.jsonl"
+    source.write_text(scan.model_dump_json())
+    initial, repeated = tmp_path / "initial", tmp_path / "repeated"
+    api.run(source, tmp_path, initial, opaque=True)
+    api.run(source, tmp_path, repeated, alpha=initial)
+    assert (repeated / "changes.jsonl").read_bytes() == b""
+    assert api.plane_path(initial, scan).read_bytes() == api.plane_path(repeated, scan).read_bytes()
