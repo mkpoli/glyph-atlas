@@ -1105,18 +1105,45 @@ def import_honkoku_data(
     projects: Annotated[str | None, typer.Option(help="comma-separated project ids")] = None,
     limit: Annotated[int | None, typer.Option(help="stop after this many entries")] = None,
     out: Annotated[Path, typer.Option(help="directory for the tables")] = Path("work/honkoku-data"),
+    reuse: Annotated[
+        list[Path] | None,
+        typer.Option(help="existing dataset directories to reuse resolved manifest pages from"),
+    ] = None,
+    no_reuse: Annotated[
+        bool, typer.Option("--no-reuse", help="do not auto-reuse work/honkoku-collection/current")
+    ] = False,
+    retry_failed: Annotated[
+        bool, typer.Option("--retry-failed", help="retry recently failed manifest URLs instead of using failure cache")
+    ] = False,
+    workers: Annotated[int, typer.Option(help="concurrent host workers")] = 12,
+    quiet: Annotated[bool, typer.Option("--quiet", help="suppress progress output")] = False,
 ) -> None:
     """Import みんなで翻刻データ v3 and the manifests."""
     from .importers import honkoku_data
+
+    reuse_dirs: list[Path] = list(reuse or [])
+    if not no_reuse and not reuse_dirs:
+        default_reuse = Path("work/honkoku-collection/current")
+        if default_reuse.is_dir():
+            reuse_dirs.append(default_reuse)
+
+    def on_progress(event: dict) -> None:
+        if not quiet:
+            typer.echo(honkoku_data.format_progress(event), err=True)
 
     counts = honkoku_data.import_all(
         out,
         clone=clone,
         projects=projects.split(",") if projects else None,
         limit=limit,
+        workers=workers,
+        reuse=reuse_dirs or None,
+        retry_failed=retry_failed,
+        progress=on_progress,
+        progress_file=out / ".import-progress.json",
     )
     for name, rows in counts.items():
-        typer.echo(f"{name:<12} {rows:>10}")
+        typer.echo(f"{name:<22} {rows:>10}")
     typer.echo(f"-> {out}")
 
 
