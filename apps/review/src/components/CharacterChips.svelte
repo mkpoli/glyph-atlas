@@ -127,11 +127,16 @@
   let formsSort = $state(stored('atlas.formsSort', 'crops') === 'ids' ? 'ids' : 'crops')
   function setFormsSort(mode) { formsSort = mode; remember('atlas.formsSort', mode) }
   const idsMap = $derived(buildIdsMap(composed, twins, cardChar))
-  const sortedMembers = $derived(sortFormList(members, formsSort, idsMap, crops))
-  const sortedWritten = $derived(sortFormList(written, formsSort, idsMap, crops))
-  const sortedDescribed = $derived(sortFormList(described, formsSort, idsMap, crops))
-  const sortedSeals = $derived(sortFormList(seals, formsSort, idsMap, crops))
-  const canSortForms = $derived(members.length + written.length + described.length + seals.length > 1 && (composed.length > 0 || described.length > 0))
+  const unifiedForms = $derived(sortFormList([
+    ...members.flatMap(v => [
+      { kind: 'member', key: `m:${v.code_point}`, item: v },
+      ...(v.char === shortTian ? figures.map(f => ({ kind: 'figure', key: `f:${f.char}`, item: f })) : []),
+    ]),
+    ...written.map(v => ({ kind: 'written', key: `w:${v.code_point}`, item: v })),
+    ...described.map(v => ({ kind: 'described', key: `d:${v.form ?? v.char}`, item: v })),
+    ...seals.map(v => ({ kind: 'seal', key: `s:${v.code_point}`, item: v })),
+  ], formsSort, idsMap, entry => crops(entry.item), entry => entry.item))
+  const canSortForms = $derived(unifiedForms.length > 1 && (composed.length > 0 || described.length > 0))
   const cardChar = $derived(card?.char)
   $effect(() => {
     cardChar
@@ -229,30 +234,29 @@
         {/if}
       </div>
       <div class="character-members">
-        {#each sortedMembers as member (member.code_point)}
-          {@render choice(member)}
-          {#if member.char === shortTian}
-            {#each figures as v (v.char)}
-              <svelte:element this={v.form ? 'a' : 'span'} class="member figure-choice"
-                href={v.form ? localize('/form/' + encodeURIComponent(v.form)) : undefined}
-                {@attach idsCard('', { char: v.char })}>
-                <ReferenceGlyph char={v.char} /><small class="use">{tianSelector}</small>
-                {#if crops(v)}<small class="use">{formatNumber(crops(v))}</small>{/if}
-              </svelte:element>
-            {/each}
+        {#each unifiedForms as entry (entry.key)}
+          {#if entry.kind === 'member' || entry.kind === 'seal'}
+            {@render choice(entry.item)}
+          {:else if entry.kind === 'figure'}
+            {@const v = entry.item}
+            <svelte:element this={v.form ? 'a' : 'span'} class="member figure-choice"
+              href={v.form ? localize('/form/' + encodeURIComponent(v.form)) : undefined}
+              {@attach idsCard('', { char: v.char })}>
+              <ReferenceGlyph char={v.char} /><small class="use">{tianSelector}</small>
+              {#if crops(v)}<small class="use">{formatNumber(crops(v))}</small>{/if}
+            </svelte:element>
+          {:else if entry.kind === 'written'}
+            {@const v = entry.item}
+            <a class="variant" href={localize(characterAddress(v.code_point))} title={relationTitle(v)}><ScriptText text={v.char} script={v.script} lang="zh" titled={false} />{#if named(v)}<small class="code">{v.code_point}</small>{/if}{#if sharedWriters.has(v.code_point)}<small class="share">{t('chips.shared')}</small>{/if}<small>{#if !v.widens}{mainRelation(v)}{#if crops(v)}{' · '}{/if}{/if}{#if crops(v)}{formatNumber(crops(v))}{/if}</small></a>
+          {:else if entry.kind === 'described'}
+            {@const v = entry.item}
+            {#if v.form}
+              <a class="variant" href={localize('/form/' + encodeURIComponent(v.form))} title={crops(v) ? t('explore.meta.glyphs', { count: crops(v) }) : v.char}><FormText text={v.char} />{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</a>
+            {:else}
+              <span class="variant unencoded" title={crops(v) ? t('explore.meta.glyphs', { count: crops(v) }) : v.char}><FormText text={v.char} />{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</span>
+            {/if}
           {/if}
         {/each}
-        {#each sortedWritten as v (v.code_point)}
-          <a class="variant" href={localize(characterAddress(v.code_point))} title={relationTitle(v)}><ScriptText text={v.char} script={v.script} lang="zh" titled={false} />{#if named(v)}<small class="code">{v.code_point}</small>{/if}{#if sharedWriters.has(v.code_point)}<small class="share">{t('chips.shared')}</small>{/if}<small>{#if !v.widens}{mainRelation(v)}{#if crops(v)}{' · '}{/if}{/if}{#if crops(v)}{formatNumber(crops(v))}{/if}</small></a>
-        {/each}
-        {#each sortedDescribed as v (v.form ?? v.char)}
-          {#if v.form}
-            <a class="variant" href={localize('/form/' + encodeURIComponent(v.form))} title={crops(v) ? t('explore.meta.glyphs', { count: crops(v) }) : v.char}><FormText text={v.char} />{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</a>
-          {:else}
-            <span class="variant unencoded" title={crops(v) ? t('explore.meta.glyphs', { count: crops(v) }) : v.char}><FormText text={v.char} />{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</span>
-          {/if}
-        {/each}
-        {#each sortedSeals as member (member.code_point)}{@render choice(member)}{/each}
         {#if variants.derived.length}
           <details class="derived" bind:open={derivedOpen}>
             <summary>{t('chips.derived')} <small>{formatNumber(variants.derived.length)}</small></summary>

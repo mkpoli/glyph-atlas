@@ -41,14 +41,21 @@ function compareStrings(a, b) {
  * Sort a list of form entries either by most crops descending (`'crops'`, default)
  * or by IDS structure (`'ids'`, with IDS-bearing forms grouped lexicographically by IDS,
  * breaking ties by crop count descending and original order).
+ * Pass `itemOf` when entries are wrapped (e.g. `{ kind, item }`).
  */
-export function sortFormList(items, mode = 'crops', idsMap = null, countOf = v => (v?.count ?? 0) + (v?.corpus_count ?? 0)) {
+export function sortFormList(
+  items,
+  mode = 'crops',
+  idsMap = null,
+  countOf = v => (v?.count ?? 0) + (v?.corpus_count ?? 0),
+  itemOf = v => v,
+) {
   if (!Array.isArray(items) || items.length <= 1) return items ?? []
-  const indexed = items.map((item, index) => ({
-    item,
+  const indexed = items.map((entry, index) => ({
+    entry,
     index,
-    count: countOf(item),
-    ids: mode === 'ids' ? idsKeyOf(item, idsMap) : '',
+    count: countOf(entry),
+    ids: mode === 'ids' ? idsKeyOf(itemOf(entry), idsMap) : '',
   }))
   indexed.sort((a, b) => {
     if (mode === 'ids') {
@@ -59,5 +66,5 @@ export function sortFormList(items, mode = 'crops', idsMap = null, countOf = v =
     if (b.count !== a.count) return b.count - a.count
     return a.index - b.index
   })
-  return indexed.map(entry => entry.item)
+  return indexed.map(x => x.entry)
 }

@@ -46,4 +46,22 @@ describe('formSort', () => {
     expect(idsKeyOf({ char: '𦤀' }, map)).toBe('⿺辶禺')
     expect(idsKeyOf({ char: '⿰辵禺' }, map)).toBe('⿺辶禺\0⿰辵禺')
   })
+
+  it('sorts wrapped mixed-tier entries (members, written, described, seals) in one unified order', () => {
+    const wrapped = [
+      { kind: 'member', item: { char: '器', count: 523 } },
+      { kind: 'member', item: { char: '𠾓', count: 0 } },
+      { kind: 'written', item: { char: '噐', count: 51 } },
+      { kind: 'described', item: { char: '⿰日土', count: 25 } },
+      { kind: 'seal', item: { char: '𽙟', count: 6 } },
+    ]
+    const byCrops = sortFormList(wrapped, 'crops', idsMap, e => e.item.count, e => e.item)
+    expect(byCrops.map(e => [e.kind, e.item.count])).toEqual([
+      ['member', 523],
+      ['written', 51],
+      ['described', 25],
+      ['seal', 6],
+      ['member', 0],
+    ])
+  })
 })
