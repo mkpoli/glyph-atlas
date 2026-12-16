@@ -269,3 +269,19 @@ def test_dictionary_roles_follow_the_same_crops_in_pages_and_explore(dataset: Pa
         second = client.get("/atlas", params={"limit": 2, "cursor": first["next"]}).json()
         assert first["items"] + second["items"] == crops
         assert not second.get("next")
+
+
+def test_damage_is_visible_without_assigning_the_conjecture(dataset: Path) -> None:
+    damage = {"cause": "insect", "unrecoverable": True, "attribution": "Editor",
+              "reconstruction": {"reading": "鼓", "witness": "Copy B", "locator": "3-020"}}
+    unit = Unit(id="damaged", document_id=DOCUMENT, page_id=PAGE, box=Box(x=3, y=5, w=20, h=20),
+                role=UnitRole.GLOSS, meta={"source_damage": damage})
+    tables.write(dataset / "units.parquet", [unit], Unit)
+    with TestClient(create_app(dataset, corpus=None)) as client:
+        page, = client.get(f"/atlas/pages/{PAGE}").json()["units"]
+        tile, = client.get("/atlas").json()["items"]
+        detail = client.get("/atlas/characters/damaged").json()
+        for item in [page, tile, detail]:
+            assert item["source_damage"] == damage
+            assert item["role"] == "gloss"
+            assert not any(item.get(k) for k in ("character", "label", "written_character", "source_label"))

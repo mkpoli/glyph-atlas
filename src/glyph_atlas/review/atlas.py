@@ -29,6 +29,7 @@ from .. import production as production_metadata
 from .. import style as style_module
 from ..clusters import is_one_character
 from ..context import CONTEXT_REACH, reach
+from ..damage import damage_fields
 from ..production import production_info
 from ..representation import TEXT_LONGEST
 from ..schema import Box, ReviewState, Script, Unit
@@ -876,11 +877,11 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
 
     def eligible(unit: Unit) -> bool:
         """Whether a unit is a crop of the collection: one character, or a box filed under a script
-        that waits for a reader to name its character (`atlas review propose-characters`)."""
+        that waits for a reader to name it, or an unread damaged character."""
         readable = single_character(transcription(unit)) or (
             not transcription(unit) and single_character(written_identity(unit))
             and not is_space_identity(written_identity(unit))
-        ) or (unread(unit) and unit.script in SCRIPT_GROUPS)
+        ) or (unread(unit) and (unit.script in SCRIPT_GROUPS or "source_damage" in unit.meta))
         return unit.active and unit.granularity == "char" and bool(readable) and bool(
             unit.crop_sha256 or (unit.page_id and unit.box and unit.box.w > 0 and unit.box.h > 0)
         ) and image_source(unit) is not None
@@ -928,6 +929,7 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
         image_url = crop_url(unit, revision, source)
         return {"id": unit.id, "label": shown(unit),
                 **production,
+                **damage_fields(unit.meta),
                 **({"role": unit.role} if unit.role is not None else {}),
                 "script": unit.script, "jibo": refs.jibo_of_unit(unit.unicode), "revision": revision,
                 **({"source_label_scope": "grapheme", "written_character": None, "identity_status": "unassigned"}

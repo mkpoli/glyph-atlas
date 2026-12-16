@@ -37,6 +37,7 @@ from typing import Any
 import numpy as np
 
 from ..clusters import clusters, is_one_character
+from ..damage import damage_fields
 from ..unit_scope import unit_scope
 from . import sources as corpus_sources
 from .occurrence import (
@@ -1548,6 +1549,7 @@ def _unit_row(
         "line_id": row.get("line_id"),
         "seq": row.get("seq"),
         "kind": row.get("kind"),
+        **damage_fields(row.get("meta")),
         **({"role": row["role"]} if row.get("role") else {}),
         **unit_scope(row),
         "text_source": row.get("text_source"),
@@ -1675,6 +1677,7 @@ def sample_units(
                             "document_id": doc_id,
                             "page_id": page_id,
                             "kind": row.get("kind"),
+                            **damage_fields(row.get("meta")),
                             **({"role": row["role"]} if row.get("role") else {}),
                             **unit_scope(row),
                             "box": box,

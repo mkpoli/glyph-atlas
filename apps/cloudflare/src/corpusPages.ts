@@ -3,7 +3,7 @@
 // numeric crop IDs never change, while `/atlas/books`, `/atlas/books/:key`, and `/atlas/pages/:key`
 // read these sidecar indexes and overlay live D1 crop states and boxes.
 
-export type CorpusPackedUnit = [number, number | null, number | null, number | null, number | null, string | null, string?];
+export type CorpusPackedUnit = [number, number | null, number | null, number | null, number | null, string | null, (string | null)?, Record<string, unknown>?];
 
 export type CorpusPageEntry = {
   id: string;

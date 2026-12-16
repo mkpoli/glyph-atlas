@@ -41,6 +41,7 @@ import pyarrow.parquet as pq
 from glyph_atlas import images, registry
 from glyph_atlas.corpus.api import PROXYABLE
 from glyph_atlas.corpus.crops import CropResolver
+from glyph_atlas.damage import damage_fields
 from glyph_atlas.review.media import MediaCache
 
 REPO = Path(__file__).resolve().parents[2]
@@ -76,7 +77,14 @@ def _read_parquet_rows(files: list[Path], wanted_cols: list[str]) -> list[dict[s
     cols = [c for c in wanted_cols if c in dataset.schema.names]
     if not cols:
         return []
-    return dataset.to_table(columns=cols).to_pylist()
+    # Read unit metadata in bounded batches. Only the damage note belongs in the page index.
+    rows = []
+    for batch in dataset.to_batches(columns=cols, batch_size=4096):
+        for row in batch.to_pylist():
+            if "meta" in row:
+                row.update(damage_fields(row.pop("meta")))
+            rows.append(row)
+    return rows
 
 
 def _load_corpus_only_books(atlas_path: Path) -> dict[str, str | None]:
@@ -339,7 +347,7 @@ def build(
         units_by_page: dict[str, list[dict[str, Any]]] = defaultdict(list)
         all_unit_ids: list[str] = []
         if ufiles:
-            for urow in _read_parquet_rows(ufiles, ["id", "document_id", "page_id", "line_id", "seq", "box", "role"]):
+            for urow in _read_parquet_rows(ufiles, ["id", "document_id", "page_id", "line_id", "seq", "box", "role", "meta"]):
                 doc_id = urow.get("document_id")
                 pid = urow.get("page_id")
                 uid = urow.get("id")
@@ -393,8 +401,10 @@ def build(
                     box = _clean_box(u.get("box"))
                     line_id = u.get("line_id") or None
                     packed = [cid, *(box or [None] * 4), line_id]
-                    if u.get("role"):
-                        packed.append(u["role"])
+                    if u.get("role") or u.get("source_damage"):
+                        packed.append(u.get("role"))
+                    if u.get("source_damage"):
+                        packed.append(u["source_damage"])
                     packed_units.append(packed)
                 page_entry: dict[str, Any] = {
                     "id": pid,

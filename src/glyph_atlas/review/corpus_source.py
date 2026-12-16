@@ -278,6 +278,7 @@ def _unit_row(row: dict[str, Any]) -> dict[str, Any]:
         "unit_id": row.get("unit_id"),
         "char": row.get("char"),
         "code_point": row.get("codepoint") or row.get("code_point"),
+        **({"source_damage": row["source_damage"]} if row.get("source_damage") else {}),
         "role": row.get("role") or thumb.get("role") or "glyph",
         "source_kind": row.get("source_kind"),
         "method": row.get("method"),
