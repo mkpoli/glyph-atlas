@@ -1,6 +1,6 @@
 import { yaoSpelling } from '../../../cloudflare/src/idsOperators.ts'
 import { drawnForm } from './drawnForms.js'
-import { arity, descriptionEnd, isDescription, isPart, units } from './ids.js'
+import { arity, descriptionEnd, isDescription, isPart, isTianComponent, units } from './ids.js'
 import { graphemeText } from './reviewRounds.js'
 
 /** A transcription bucket cannot identify the character written in its image. */
@@ -40,7 +40,7 @@ const SCRIPT_NAMES = { hiragana: 'Hiragana', hentaigana: 'Hiragana', katakana: '
 const KATAKANA_MARKS = new Set(['ー'])
 export function scriptInfo(text, stated = '') {
   if (text && [...text].every(char => KATAKANA_MARKS.has(char))) return { key: 'katakana', label: SCRIPT_NAMES.katakana }
-  if (isDescription(text) || isPart(text)) return { key: 'kanji', label: SCRIPT_NAMES.kanji }
+  if (isDescription(text) || isPart(text) || isTianComponent(text)) return { key: 'kanji', label: SCRIPT_NAMES.kanji }
   // A drawn form is of the script its table gives it; its private-use code point says nothing.
   if (drawnForm(text)) stated = drawnForm(text).script
   if (stated && stated !== 'unknown' && SCRIPT_NAMES[stated]) {
@@ -77,7 +77,7 @@ function segments(text) {
   for (let k = 0; k < all.length;) {
     const { segment, index } = all[k]
     const named = segment === '&' && text.slice(index, index + 48).match(/^&[^;]+;/u)?.[0]
-    if (named && isPart(named)) {
+    if (named && (isPart(named) || isTianComponent(named))) {
       const next = all.findIndex(item => item.index >= index + named.length)
       parts.push(named)
       k = next === -1 ? all.length : next

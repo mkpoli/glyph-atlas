@@ -1,7 +1,7 @@
 <script>
   import { scriptParts } from '../lib/identity.js'
   import { DRAWN_FONT, drawnForm } from '../lib/drawnForms.js'
-  import { drawn, isDescription, loadDrawing } from '../lib/ids.js'
+  import { drawn, isDescription, isTianComponent, loadDrawing } from '../lib/ids.js'
   import { paintDrawing, paintedDrawing } from '../lib/composer/paint.js'
   import { isFigure } from '../lib/mjFigures.js'
   import { figureFamilies } from '../lib/figures.js'
@@ -15,6 +15,7 @@
   // masked in its script's colour; where the site holds none, the browser draws it. It stays the
   // sequence's text until a drawing is ready or where none can be made. The drawing keeps the sequence
   // inside it, so a selection copies the text.
+  // Explicit 天 component spellings use the composer in glyph labels, including its long VS17 form.
   // A registered figure, a character with an ideographic variation selector (突󠄃), is set in a font
   // that maps its sequence (`lib/figures.js`): any other draws the character without its selector.
   // The font can differ with the face the reader chose, so the part carries one for each, and a
@@ -30,23 +31,23 @@
   // `scriptParts` returns a fixed English `label` for use outside a Svelte context (it is also
   // called directly by a plain-Node check); the label shown here is looked up again from `key` so
   // it follows the interface language.
-  const parts = $derived([...scriptParts(text, script), ...scriptParts(simplified).map(part => ({ ...part, lang: 'zh-Hans' }))].map(part => ({ ...part, label: t(`script.${part.key}`), described: isDescription(part.text), figure: isFigure(part.text), drawn: Boolean(drawnForm(part.text)),
+  const parts = $derived([...scriptParts(text, script), ...scriptParts(simplified).map(part => ({ ...part, lang: 'zh-Hans' }))].map(part => ({ ...part, label: t(`script.${part.key}`), described: isDescription(part.text), composed: isDescription(part.text) || isTianComponent(part.text), figure: isFigure(part.text) && !isTianComponent(part.text), drawn: Boolean(drawnForm(part.text)),
     // A drawn form is read out and titled by what it looks like: its code point says nothing.
     said: drawnForm(part.text)?.name ?? part.text })))
   const description = $derived(parts.map(part => `${part.said} · ${part.label}`).join(', '))
   // Bumped as a drawing loads, so the parts read the cache again.
   let loaded = $state(0)
-  const drawings = $derived((void loaded, parts.map(part => part.described ? drawn(part.text) || paintedDrawing(part.text) || null : null)))
-  const PART = /^&X-[0-9]{5};$/
+  const drawings = $derived((void loaded, parts.map(part => part.composed ? drawn(part.text) || paintedDrawing(part.text) || null : null)))
+  const inlineDrawing = text => /^&X-[0-9]{5};$/.test(text) || isTianComponent(text)
   const pieces = part => part.described ? tokens(part.text) : [part.text]
-  const partDrawing = token => (void loaded, PART.test(token) ? paintedDrawing(token) : null)
+  const partDrawing = token => (void loaded, inlineDrawing(token) ? paintedDrawing(token) : null)
   $effect(() => {
     for (const [index, part] of parts.entries()) if (!drawings[index]) for (const token of pieces(part))
-      if (PART.test(token) && paintedDrawing(token) === undefined) paintDrawing(token).then(url => { if (url) loaded++ })
+      if (inlineDrawing(token) && paintedDrawing(token) === undefined) paintDrawing(token).then(url => { if (url) loaded++ })
   })
   const show = text => loadDrawing(text).then(url => url ?? paintDrawing(text)).then(url => { if (url) loaded++ })
   $effect(() => {
-    for (const part of parts) if (part.described && !drawn(part.text) && paintedDrawing(part.text) === undefined) show(part.text)
+    for (const part of parts) if (part.composed && !drawn(part.text) && paintedDrawing(part.text) === undefined) show(part.text)
   })
   let figured = $state({})
   $effect(() => { for (const part of parts) if (part.figure && !figured[part.text]) figureFamilies(part.text).then(families => { figured[part.text] = families }, () => {}) })

@@ -30,7 +30,6 @@ export const STATIC_ROADMAP_CREDIT_ACCOUNTS: Record<string, string> = {
   allen: '8116c221-a74a-439d-9e02-b043c9c83ca6',
   '玄晖allen': '8116c221-a74a-439d-9e02-b043c9c83ca6',
   '玄暉allen': '8116c221-a74a-439d-9e02-b043c9c83ca6',
-  allen: '8116c221-a74a-439d-9e02-b043c9c83ca6',
   Mugaaaaa: '87d339f9-8c8b-473c-ac9d-d2c78202bb3a',
   MethylOrange: 'e5a52b96-2959-4873-9574-9835dc277795',
   '小隹': 'c8983fcd-92f3-4474-891e-cd7a9325ef64',
