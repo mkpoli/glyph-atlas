@@ -117,6 +117,8 @@ export const drawnFormsOf = (head: string) => drawnForms().filter(char => DRAWN[
  *  which a picker cannot give, so it is refused. A compatibility ideograph is what it stands for
  *  (`standsFor`). */
 export function typed(written: string): Representation | FormProblem | 'private' {
+  // The short 天 component alias names the plain character in stored forms.
+  written = written.replace(/&GW-u5929-g;(?![\uFE00-\uFE0F\u{E0100}-\u{E01EF}])/gu, '天');
   if (isSequence(written)) {
     if (unknownParts(written).length) return 'component';
     written = spelt(standsFor(written));

@@ -29,3 +29,18 @@ describe('a description drawing', () => {
     expect(requested.filter(url => url === address('⿱龴疋'))).toHaveLength(1)
   })
 })
+
+
+describe('explicit component drawings', () => {
+  it('bypasses even available stored drawings for the three 天 spellings', async () => {
+    const before = requested.length
+    for (const text of ['天', '天\u{E0100}', '&GW-u5929-g;', '⿰天木', '⿱天\u{E0100}木', '⿰&GW-u5929-g;木']) {
+      expect(await loadDrawing(text)).toBeNull()
+      expect(drawn(text)).toBeNull()
+    }
+    expect(requested.length).toBe(before)
+  })
+  it('preserves stored drawings for encoded hosts and other selectors', async () => {
+    for (const text of ['吞', '⿰氵吞', '⿱一大', '天\u{E0101}']) expect(await loadDrawing(text)).toBe(address(text))
+  })
+})
