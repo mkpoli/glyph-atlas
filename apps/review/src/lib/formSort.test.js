@@ -37,4 +37,13 @@ describe('formSort', () => {
     // ⿰日寸 (U+5BF8) < ⿰日寺 (U+5BFA) < ⿰日寺\0⿱日寺 < ''
     expect(sortFormList(items, 'ids', idsMap).map(v => v.char)).toEqual(['时', '吋', '時', '旹', 'あ'])
   })
+
+  it('maps twins to cardChar structure and prefers idsMap over raw described IDS', () => {
+    const withFoldedDesc = [
+      { id: 's1', label: '⿺辶禺', chars: ['遇', '⿰辵禺'], folded: [{ id: 'f1', label: '⿰辵禺', chars: ['⿰辵禺'] }] },
+    ]
+    const map = buildIdsMap(withFoldedDesc, ['𦤀'], '遇')
+    expect(idsKeyOf({ char: '𦤀' }, map)).toBe('⿺辶禺')
+    expect(idsKeyOf({ char: '⿰辵禺' }, map)).toBe('⿺辶禺\0⿰辵禺')
+  })
 })

@@ -126,7 +126,7 @@
   let derivedOpen = $state(false)
   let formsSort = $state(stored('atlas.formsSort', 'crops') === 'ids' ? 'ids' : 'crops')
   function setFormsSort(mode) { formsSort = mode; remember('atlas.formsSort', mode) }
-  const idsMap = $derived(buildIdsMap(composed))
+  const idsMap = $derived(buildIdsMap(composed, twins, cardChar))
   const sortedMembers = $derived(sortFormList(members, formsSort, idsMap, crops))
   const sortedWritten = $derived(sortFormList(written, formsSort, idsMap, crops))
   const sortedDescribed = $derived(sortFormList(described, formsSort, idsMap, crops))

@@ -1,7 +1,7 @@
 import { isDescription } from './ids.js'
 
 /** Build a lookup from written form character/IDS to its IDS sort key from `cardStructures` items. */
-export function buildIdsMap(composed = []) {
+export function buildIdsMap(composed = [], twins = [], cardChar = '') {
   const map = new Map()
   for (const group of composed ?? []) {
     if (!group?.label) continue
@@ -15,6 +15,12 @@ export function buildIdsMap(composed = []) {
       if (!map.has(ch)) map.set(ch, group.label)
     }
   }
+  const ownKey = cardChar ? map.get(cardChar) : ''
+  if (ownKey) {
+    for (const twin of twins ?? []) {
+      if (!map.has(twin)) map.set(twin, ownKey)
+    }
+  }
   return map
 }
 
@@ -22,8 +28,9 @@ export function buildIdsMap(composed = []) {
 export function idsKeyOf(item, idsMap) {
   const ch = item?.char ?? ''
   if (!ch) return ''
-  if (isDescription(ch)) return ch
-  return idsMap?.get(ch) ?? ''
+  const mapped = idsMap?.get(ch)
+  if (mapped) return mapped
+  return isDescription(ch) ? ch : ''
 }
 
 function compareStrings(a, b) {
