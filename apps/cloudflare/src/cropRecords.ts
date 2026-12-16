@@ -1,3 +1,4 @@
+import { DAMAGE_COLUMNS, DAMAGE_JOIN, damageFields, type DamageRow } from './cropDamage';
 // A crop's record on glyph-atlas-v3, as the inspector reads it: the bundle entry (a collected crop) or the
 // published record its entry points to (a corpus glyph), under the crop's row and what reviews and form
 // decisions have set since. The publisher leaves out of a bundle entry the fields a row, a review or a form
@@ -56,7 +57,7 @@ export const recordState = (state: string | null) => state === null || MARK_STAT
 const STYLE_KEYS = new Set(['seal', 'clerical', 'regular', 'running', 'cursive', 'ming', 'gothic', 'mixed', 'unassessed']);
 const recordStyle = (style: string | null) => style !== null && STYLE_KEYS.has(style) ? style : 'unassessed';
 
-export type RecordRow = { id: number; kind: number; book: number; state: string | null; revision: number; cut: number;
+export type RecordRow = DamageRow & { id: number; kind: number; book: number; state: string | null; revision: number; cut: number;
   category: string | null; char: string | null; head: string | null; production: string | null; rev: number; page_key: string;
   document: string; x: number | null; y: number | null; w: number | null; h: number | null; issue: string | null;
   reviewed: number; written: number; settled: number; redrawn_at: number | null; cluster_key: string | null; form_row: number; glyph_set: number; form: string | null; form_issue: string | null;
@@ -91,7 +92,7 @@ export const FORM_COLUMNS = `fc.key AS cluster_key,fg.crop IS NOT NULL AS form_r
   iif(fg.crop IS NULL,fc.written_family,fg.written_family) AS written_family`;
 export const FORM_JOINS = 'LEFT JOIN form_glyphs fg ON fg.crop=c.id LEFT JOIN form_clusters fc ON fc.id=coalesce(fg.cluster,c.cluster)';
 export type FormColumns = Pick<RecordRow, 'id' | 'cluster_key' | 'form_row' | 'glyph_set' | 'form' | 'form_issue' | 'form_character' | 'written_family'>;
-export const recordQuery = () => `SELECT c.id,c.kind,c.book,s.key AS state,c.revision,c.cut,k.key AS category,g.text AS char,
+export const recordQuery = () => `SELECT c.id,${DAMAGE_COLUMNS},c.kind,c.book,s.key AS state,c.revision,c.cut,k.key AS category,g.text AS char,
   h.text AS head,p.key AS production,pg.rev,pg.key AS page_key,b.key AS document,r.x,r.y,r.w,r.h,
   CASE WHEN s.key='flagged' THEN (SELECT i.key FROM events e LEFT JOIN codes i ON i.field='issue' AND i.code=coalesce(e.kept_issue,e.issue)
     WHERE e.crop=c.id ORDER BY e.revision DESC LIMIT 1) END AS issue,
@@ -108,6 +109,7 @@ export const recordQuery = () => `SELECT c.id,c.kind,c.book,s.key AS state,c.rev
   LEFT JOIN codes st ON st.field='style' AND st.code=c.style
   LEFT JOIN graphemes g ON g.id=c.char LEFT JOIN graphemes h ON h.id=g.head LEFT JOIN productions p ON p.id=c.production
   LEFT JOIN reviews r ON r.crop=c.id ${FORM_JOINS}
+  ${DAMAGE_JOIN}
   WHERE c.id=?1 AND c.kind<2`;
 
 // A corpus glyph's forms tool row, in the shape `formed` reads: its `form_glyphs` row (its own glyph
@@ -166,7 +168,7 @@ export function cropRecord(row: RecordRow, base: Json, source: string): Json {
   Object.assign(record, { id: publicId(row.id), source_id: source, ...(corpus ? { origin: 'corpus' } : {}) });
   if (!corpus) Object.assign(record, { label: row.char ?? record.label, production: row.production ?? 'unknown', page_id: row.page_key });
   Object.assign(record, { state: recordState(row.state), revision: row.settled });
-  Object.assign(record, styleFields(row));
+  Object.assign(record, styleFields(row), damageFields(row), { damage_revision: row.damage_revision ?? 0 });
   // A review keeps the crop's category on its record, and the issue it stands flagged for.
   if (row.reviewed) record.category = row.category ?? categoryOf(record.label ?? '');
   if (row.reviewed || row.issue !== null) record.issue = record.state !== 'flagged' ? null : recordIssue(row.issue);

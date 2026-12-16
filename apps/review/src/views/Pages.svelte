@@ -1,4 +1,5 @@
 <script>
+  import { damageCause } from '../lib/sourceDamage.js'
   import { damageLabel } from '../components/SourceDamage.svelte'
   import CropRoles from '../components/CropRoles.svelte'
   import { cropRole, inRoles, roleCounts, roleGroups } from '../lib/cropRoles.js'
@@ -667,7 +668,7 @@
               {#if box}
                 {#if editing || showFrames}
                   <rect data-unit={unit.id} data-role={unitRole(unit)} class="unit-box"
-                        class:damaged={!!unit.source_damage}
+                        class:damaged={!!damageCause(unit)}
                         class:auxiliary={unitRole(unit) === 'nonheadword' && unit.role !== 'gloss'}
                         class:manual={unit.manual || (unit.detected && !unit.proposed)}
                         class:proposed={unit.proposed}
@@ -901,7 +902,7 @@
                   <span class="box-seq">{idx + 1}</span>
                   <span class="box-glyph" style:background={unit.tone ?? undefined}>{#if unit.image && thumbsReady}<img src={unit.image} alt="" loading="lazy" decoding="async" fetchpriority="low" />{:else if !unit.image && isDescription(effectiveChar(unit))}<FormText text={effectiveChar(unit)} inline card={false} />{:else if !unit.image && effectiveChar(unit)}<ReferenceGlyph char={effectiveChar(unit)} code_point={unit.code_point ?? ''} size="sm" />{:else if !unit.image}<span class="box-none">?</span>{/if}</span>
                   <span class="box-name">{#if isDescription(effectiveChar(unit))}<FormText text={effectiveChar(unit)} inline card={false} />{:else}{effectiveChar(unit) || unitLabel(unit)}{/if}</span>
-                  {#if unit.source_damage}<span class="damage">{damageLabel(unit.source_damage)}</span>{/if}
+                  {#if damageCause(unit)}<span class="damage">{damageLabel(damageCause(unit))}</span>{/if}
                   <small>{unit.isNew ? t('pages.batch.new') : isEdited(unit) ? t('pages.batch.modified') : tagged ? roleLabel(unit) : origin(unit)}</small>
                 </button>
                 {#if editing && isManualCrop(unit)}

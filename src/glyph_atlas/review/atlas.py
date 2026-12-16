@@ -640,6 +640,14 @@ class CharacterEdit(BaseModel):
     bad_crop: bool = False
 
 
+class DamageEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: UUID
+    client_id: str = Field(min_length=1, max_length=128)
+    damage_revision: int = Field(ge=0, strict=True)
+    marked: bool = Field(strict=True)
+
+
 class StyleEdit(BaseModel):
     """A reviewer's style for one crop; `unassessed` clears it, so the crop takes its page's or document's."""
 
@@ -1207,6 +1215,7 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
             result["crop_box"] = {"x": x, "y": y, "w": w, "h": h}
         # The pixels a claim made in this inspector is about, named as the Worker names them.
         result["crop_version"] = evidence.record_version(result)
+        result.update(store.damage_for([unit_id]).get(unit_id, {"damage_revision": 0}))
         result["form"] = store.forms_for({unit_id: result["crop_version"]}).get(unit_id)
         result["structure"] = store.built_as(unit_id, result["crop_version"])
         return result
@@ -1228,7 +1237,8 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
     def with_forms(items: list[dict]) -> list[dict]:
         """Listing items with the form each crop holds on the version it is listed with."""
         forms = store.forms_for({entry["id"]: evidence.record_version(entry) for entry in items})
-        return [{**entry, "form": forms.get(entry["id"])} for entry in items]
+        damage = store.damage_for(entry["id"] for entry in items)
+        return [{**entry, **damage.get(entry["id"], {}), "form": forms.get(entry["id"])} for entry in items]
 
     def ledger_call(write, **arguments):
         try:
@@ -1617,6 +1627,12 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
         if edit.issue == "merged":
             schedule_refinement(background, {unit_id})
         return {"results": results}
+
+    @api.post("/atlas/characters/{unit_id}/insect-damage")
+    def set_insect_damage(unit_id: str, edit: DamageEdit) -> dict:
+        one(unit_id)
+        store.set_insect_damage(unit_id, edit.client_id, str(edit.id), edit.damage_revision, edit.marked)
+        return character(unit_id)
 
     @api.post("/atlas/characters/{unit_id}/style")
     def set_style(unit_id: str, edit: StyleEdit) -> dict:

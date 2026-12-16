@@ -1,4 +1,5 @@
 <script>
+  import { damageCause } from '../lib/sourceDamage.js'
   import { damageLabel } from '../components/SourceDamage.svelte'
   import CropRoles from '../components/CropRoles.svelte'
   import { cropRole, inRoles, roleCounts, roleGroups, readRoles, roleParam } from '../lib/cropRoles.js'
@@ -1774,7 +1775,7 @@
 {#snippet tileCaption(item)}
   {#if tagged}<span class="role-frame" class:auxiliary={cropRole(item) === 'nonheadword' && item.role !== 'gloss'}></span>{/if}
   <span class="tile-caption">
-    <span class="tile-label"><span class="tile-glyph" class:unassigned={isUnassigned(item)}>{@render tileLabel(item)}</span>{#if item.source_damage}<span class="damage" title={damageLabel(item.source_damage)}>{damageLabel(item.source_damage)}</span>{/if}{#if shownGrapheme(item)}<span class="tile-grapheme" title={t('chips.grapheme')}><ScriptText {...isUnassigned(item) ? labelParts(tileGrapheme(item)) : { text: shownGrapheme(item) }} titled={false} /></span>{/if}{#if tileState(item) === 'checked' || !flagged && waiting(tileState(item))}<span class="tile-verdict" aria-hidden="true">{tileState(item) === 'checked' ? '✓' : '!'}</span>{/if}</span>
+    <span class="tile-label"><span class="tile-glyph" class:unassigned={isUnassigned(item)}>{@render tileLabel(item)}</span>{#if damageCause(item)}<span class="damage" title={damageLabel(damageCause(item))}>{damageLabel(damageCause(item))}</span>{/if}{#if shownGrapheme(item)}<span class="tile-grapheme" title={t('chips.grapheme')}><ScriptText {...isUnassigned(item) ? labelParts(tileGrapheme(item)) : { text: shownGrapheme(item) }} titled={false} /></span>{/if}{#if tileState(item) === 'checked' || !flagged && waiting(tileState(item))}<span class="tile-verdict" aria-hidden="true">{tileState(item) === 'checked' ? '✓' : '!'}</span>{/if}</span>
     <span class="tile-footer">{#if tileCount(item)}{@const count = tileCount(item)}<span class="tile-count" title={[...count.lines, t('tile.countScope')].join('\n')}>{count.text}</span>{/if}{#if tileState(item) === 'withheld'}<span class="tile-withheld">{t('repair.withheld')}</span>{/if}{#if tileDate(item)}<span class="tile-year">{tileDate(item)}</span>{/if}{#if workTitle(item)}<span class="tile-work">{workTitle(item)}</span>{/if}<span class="tile-arrow">↗</span></span>
   </span>
 {/snippet}

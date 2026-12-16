@@ -1,3 +1,4 @@
+import { DAMAGE_COLUMNS, DAMAGE_JOIN, damageFields, type DamageRow } from './cropDamage';
 import { readRecords, recordKey } from './records';
 import { isCropEditable } from './cropRecords';
 import type { Timing } from './timing';
@@ -122,15 +123,16 @@ export async function codeNames(env: Env, fresh = false): Promise<Map<string, st
   return codes = new Map(r.results.map(row => [`${row.field}:${row.code}`, row.key]));
 }
 
-export type CropRow = { id: number; kind: number; char: string | null; production: string | null; category: number | null;
+export type CropRow = DamageRow & { id: number; kind: number; char: string | null; production: string | null; category: number | null;
   style: number | null; state: number; quiz: number; year: number | null; cut: number; revision: number; flags: number;
   rev: number; page_key: string; document: string };
 // One read for a bounded list of crops: each crop's row with its page's revision, its character,
 // book and production by name. Each join is a primary-key or unique-key lookup.
-export const cropRowsQuery = () => `SELECT c.id,c.kind,g.text AS char,p.key AS production,c.category,c.style,c.state,c.quiz,
+export const cropRowsQuery = () => `SELECT c.id,${DAMAGE_COLUMNS},c.kind,g.text AS char,p.key AS production,c.category,c.style,c.state,c.quiz,
   c.year,c.cut,c.revision,c.flags,pg.rev,pg.key AS page_key,b.key AS document
   FROM json_each(?) j JOIN crops c ON c.id=j.value JOIN pages pg ON pg.id=c.id>>24 JOIN books b ON b.id=c.book
-  LEFT JOIN graphemes g ON g.id=c.char LEFT JOIN productions p ON p.id=c.production`;
+  LEFT JOIN graphemes g ON g.id=c.char LEFT JOIN productions p ON p.id=c.production
+  ${DAMAGE_JOIN}`;
 
 // Fields only a crop's inspector reads, where the images sit in their packs, which only the image route
 // reads, and the cuts a crop has had, which only its versions read.
@@ -168,7 +170,7 @@ export async function cropItems(env: Env, ids: number[], { given = new Map(), kn
     if (!whole) continue;
     const record = Object.fromEntries(Object.entries(whole).filter(([k]) => !UNLISTED.includes(k)));
     // A corpus glyph with no character yet keeps the label its source gave it.
-    items.push({ ...record, id: publicId(id), source_id: entry.id, label: row.char ?? (row.kind === 1 ? whole.label ?? '' : ''),
+    items.push({ ...record, ...damageFields(row), id: publicId(id), source_id: entry.id, label: row.char ?? (row.kind === 1 ? whole.label ?? '' : ''),
       origin: row.kind === 1 ? 'corpus' : 'local', production: row.production ?? 'unknown',
       crop_editable: isCropEditable(whole),
       category: name('category', row.category), style: name('style', row.style), state: name('state', row.state),

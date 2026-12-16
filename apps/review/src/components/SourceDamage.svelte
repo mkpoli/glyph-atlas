@@ -1,18 +1,18 @@
 <script module>
   import { t } from '../lib/i18n.svelte.js'
 
-  export function damageLabel(damage) {
-    return damage.cause === 'insect' ? t('damage.insect') : t('damage.unknown')
+  export function damageLabel(cause) {
+    return cause === 'insect' ? t('damage.insect') : t('damage.unknown')
   }
 </script>
 
 <script>
-  let { damage } = $props()
+  let { damage, cause } = $props()
   const reading = $derived(damage.reconstruction)
 </script>
 
 <div class="source-damage">
-  <div><strong title={damage.attribution}>{damageLabel(damage)}</strong>
+  <div><strong title={cause === damage.cause ? damage.attribution : undefined}>{damageLabel(cause)}</strong>
     {#if damage.unrecoverable}<span>{t('damage.unrecoverable')}</span>{/if}
   </div>
   {#if reading}

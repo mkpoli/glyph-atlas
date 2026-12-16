@@ -865,23 +865,23 @@ describe('the reviews since the publication', () => {
   });
 
   it('narrows tallyDeltas keys to gen:import:event:decision and shares one D1 read per request in graphemeCounts and groupStats', async () => {
-    expect(deltasVersion('1:2:3:4:5:6:7')).toBe('1:2:3:7');
-    expect(deltasVersion('1:2:3:99:88:77:7')).toBe('1:2:3:7');
-    expect(deltasVersion('1:2:3:4:5:6:8')).toBe('1:2:3:8');
+    expect(deltasVersion('1:2:3:4:5:6:7:0')).toBe('1:2:3:7');
+    expect(deltasVersion('1:2:3:99:88:77:7:9')).toBe('1:2:3:7');
+    expect(deltasVersion('1:2:3:4:5:6:8:0')).toBe('1:2:3:8');
     expect(deltasVersion('k1')).toBe('k1');
 
     const { env, pub } = await setup();
     let reads = 0;
     const counted = { ...env, ATLAS: { ...env.ATLAS, prepare: (sql: string) => { if (sql === tallyDeltasQuery()) reads++; return env.ATLAS.prepare(sql); } } } as Env;
-    const first = await tallyDeltas(counted, pub, 0, '1:2:3:10:0:6:7');
+    const first = await tallyDeltas(counted, pub, 0, '1:2:3:10:0:6:7:0');
     expect(reads).toBe(1);
-    // Changing only submission, undos, or ledger keeps the same isolate/edge entry.
-    expect(await tallyDeltas(counted, pub, 0, '1:2:3:99:5:42:7')).toBe(first);
+    // Changing only submission, undos, ledger, or damage keeps the same isolate/edge entry.
+    expect(await tallyDeltas(counted, pub, 0, '1:2:3:99:5:42:7:12')).toBe(first);
     expect(reads).toBe(1);
     // Changing event or decision invalidates.
-    await tallyDeltas(counted, pub, 0, '1:2:4:99:5:42:7');
+    await tallyDeltas(counted, pub, 0, '1:2:4:99:5:42:7:12');
     expect(reads).toBe(2);
-    await tallyDeltas(counted, pub, 0, '1:2:4:99:5:42:8');
+    await tallyDeltas(counted, pub, 0, '1:2:4:99:5:42:8:12');
     expect(reads).toBe(3);
 
     // Cold graphemeCounts and groupStats each execute tallyDeltasQuery once (not 3x in parallel).

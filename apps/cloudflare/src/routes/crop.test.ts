@@ -154,7 +154,7 @@ describe('a crop\'s record', () => {
     const response = await get(`/atlas/characters/${publicId(ids.a)}`);
     expect(response.status).toBe(200);
     const pub = publicId(ids.a);
-    const want = { ...withoutNulls(records.a), id: pub, source_id: records.a.id, crop_version: `${pub}@${hash}@10,10,20,30`, crop_editable: true,
+    const want = { ...withoutNulls(records.a), damage_revision: 0, id: pub, source_id: records.a.id, crop_version: `${pub}@${hash}@10,10,20,30`, crop_editable: true,
       // The style it is listed under, which a reviewer may change.
       style: 'unassessed', style_basis: 'none', style_editable: true, style_inherited: 'unassessed', style_choices: [],
       grapheme_claim: null, form: { status: 'single', values: [{ form: 'form:1', scheme: 'unicode', text: '弌', confidence: null }], supporting: ['f1'], by: ['x'] },
@@ -594,10 +594,12 @@ describe('a crop\'s line', () => {
 
 describe('a source page', () => {
   it('holds its collected crops in the record\'s order, as the site has them now', async () => {
-    const { get, ids, pageKey, book } = setup();
+    const { db, get, ids, pageKey, book } = setup();
+    db.exec(`INSERT INTO crop_damage VALUES(1,${ids.c},1,'clear',0,0,1),(2,${ids.a},1,'mark',0,1,1)`);
     const view = await (await get(`/atlas/pages/${encodeURIComponent(pageKey)}`)).json() as any;
     expect(view.units.map((u: any) => [u.id, u.character, u.state])).toEqual([[publicId(ids.c), 'ム', 'checked'], [publicId(ids.a), '一', 'pending'],
       [publicId(ids.b), '二', 'flagged']]);
+    expect(view.units.map((u: any) => u.insect_damage)).toEqual([false, true, undefined]);
     expect(view.units.map((u: any) => u.source_damage)).toEqual([damage, undefined, undefined]);
     expect(view.units.map((u: any) => u.role)).toEqual(['gloss', undefined, undefined]);
     expect(view.units[2]).toMatchObject({ issue: 'crop', box: { x: 40, y: 10, w: 20, h: 30 }, line_id: `${book}:4:L1`, code_point: null });

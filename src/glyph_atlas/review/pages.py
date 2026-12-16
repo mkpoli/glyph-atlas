@@ -237,6 +237,7 @@ def router(store: Store) -> APIRouter:
         index = next(i for i, page in enumerate(siblings) if page.id == page_id)
         units = sorted(store.units_of_page(page_id), key=lambda unit: unit.id)
         revisions = store.revisions([unit.id for unit in units])
+        damage = store.damage_for(unit.id for unit in units)
         return {
             "id": record.id,
             "document_id": record.document_id,
@@ -253,7 +254,7 @@ def router(store: Store) -> APIRouter:
             "dating": dating_of(document) if document else {},
             **page_sources.page_sources(document.source_refs if document else None,
                                        record.canvas, record.image, catalogue),
-            "units": [unit_item(unit, revisions.get(unit.id, 0)) for unit in units],
+            "units": [{**unit_item(unit, revisions.get(unit.id, 0)), **damage.get(unit.id, {})} for unit in units],
         }
 
     @api.get("/atlas/thumbnail/{sha256}")

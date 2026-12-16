@@ -1,3 +1,4 @@
+import { DAMAGE_COLUMNS, DAMAGE_JOIN, damageFields, type DamageRow } from '../cropDamage';
 // A crop's pages on glyph-atlas-v3: its record for the inspector with its form, word and book dates, its
 // evidence versions, its citation, its neighbours on its line, its model votes, its image, and the source
 // page it sits on. Crops are named by public id; an old text id or a retired crop's id redirects
@@ -272,12 +273,13 @@ async function cite(env: Env, ctx: ExecutionContext, url: URL, raw: string): Pro
 // (`recordQuery`), its page's revision, and the issue it
 // stands flagged for, its last event's (`recordQuery`). One primary-key lookup per crop, and for a flagged
 // one the last entry of its `event_crop` range.
-export const listedCropsQuery = () => `SELECT c.id,s.key AS state,c.revision-${MARKS('c')} AS revision,g.text AS char,pg.rev,r.x,r.y,r.w,r.h,
+export const listedCropsQuery = () => `SELECT c.id,${DAMAGE_COLUMNS},s.key AS state,c.revision-${MARKS('c')} AS revision,g.text AS char,pg.rev,r.x,r.y,r.w,r.h,
   CASE WHEN s.key='flagged' THEN (SELECT i.key FROM events e LEFT JOIN codes i ON i.field='issue' AND i.code=coalesce(e.kept_issue,e.issue)
     WHERE e.crop=c.id ORDER BY e.revision DESC LIMIT 1) END AS issue
   FROM json_each(?1) j JOIN crops c ON c.id=j.value AND c.kind=0 JOIN pages pg ON pg.id=c.id>>24
-  LEFT JOIN codes s ON s.field='state' AND s.code=c.state LEFT JOIN graphemes g ON g.id=c.char LEFT JOIN reviews r ON r.crop=c.id`;
-type Listed = { id: number; state: string | null; revision: number; char: string | null; rev: number; x: number | null; y: number | null;
+  LEFT JOIN codes s ON s.field='state' AND s.code=c.state LEFT JOIN graphemes g ON g.id=c.char LEFT JOIN reviews r ON r.crop=c.id
+  ${DAMAGE_JOIN}`;
+type Listed = DamageRow & { id: number; state: string | null; revision: number; char: string | null; rev: number; x: number | null; y: number | null;
   w: number | null; h: number | null; issue: string | null };
 /** Each listed crop with its bundle entry, by id; a crop not collected or not in its bundle is absent. */
 async function listedCrops(env: Env, ids: number[]): Promise<Map<number, { row: Listed; entry: Json }>> {
@@ -290,11 +292,12 @@ async function listedCrops(env: Env, ids: number[]): Promise<Map<number, { row: 
     return entry && !entry.retired ? [[row.id, { row, entry }] as const] : [];
   }));
 }
-export const listedCorpusCropsQuery = () => `SELECT c.id,s.key AS state,c.revision-${MARKS('c')} AS revision,g.text AS char,0 AS rev,r.x,r.y,r.w,r.h,
+export const listedCorpusCropsQuery = () => `SELECT c.id,${DAMAGE_COLUMNS},s.key AS state,c.revision-${MARKS('c')} AS revision,g.text AS char,0 AS rev,r.x,r.y,r.w,r.h,
   CASE WHEN s.key='flagged' THEN (SELECT i.key FROM events e LEFT JOIN codes i ON i.field='issue' AND i.code=coalesce(e.kept_issue,e.issue)
     WHERE e.crop=c.id ORDER BY e.revision DESC LIMIT 1) END AS issue
   FROM json_each(?1) j JOIN crops c ON c.id=j.value AND c.kind<2
-  LEFT JOIN codes s ON s.field='state' AND s.code=c.state LEFT JOIN graphemes g ON g.id=c.char LEFT JOIN reviews r ON r.crop=c.id`;
+  LEFT JOIN codes s ON s.field='state' AND s.code=c.state LEFT JOIN graphemes g ON g.id=c.char LEFT JOIN reviews r ON r.crop=c.id
+  ${DAMAGE_JOIN}`;
 async function listedCorpusCrops(env: Env, ids: number[]): Promise<Map<number, Listed>> {
   if (!ids.length) return new Map();
   const rows = (await env.ATLAS.prepare(listedCorpusCropsQuery()).bind(JSON.stringify(ids)).all<Listed>()).results;
@@ -370,6 +373,7 @@ export function pageView(record: Json, crops: { row: Listed; entry: Json }[]): J
     units: crops
       .filter(({ row }) => !(recordState(row.state) === 'flagged' && recordIssue(row.issue) === 'blank'))
       .map(({ row, entry }) => ({ id: publicId(row.id), line_id: entry.line_id ?? null, box: boxOf(row, entry), character: row.char,
+        ...damageFields(row),
         ...(entry.source_damage ? { source_damage: entry.source_damage } : {}),
         ...(entry.role ? { role: entry.role } : {}),
         code_point: null, image: entry.image ?? null, state: recordState(row.state), issue: recordIssue(row.issue), tone: entry.tone ?? null, image_size: entry.image_size ?? null })) };
@@ -443,7 +447,7 @@ async function sourcePage(env: Env, ctx: ExecutionContext, url: URL, key: string
 const segment = (raw: string, message: string) => { try { return decodeURIComponent(raw) } catch { throw new Problem(404, message) } };
 
 // Part of the edge key of a crop's record: moves when the answer gains or changes a field.
-const CROP_SHAPE = 2;
+const CROP_SHAPE = 3;
 /** The answer of a crop route, or null for a path that is none of them. */
 export async function cropRoute(env: Env, ctx: ExecutionContext, url: URL): Promise<Response | null> {
   const path = url.pathname, q = url.searchParams;

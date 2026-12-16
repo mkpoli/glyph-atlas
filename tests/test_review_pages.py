@@ -18,7 +18,7 @@ from PIL import Image
 
 from glyph_atlas import tables
 from glyph_atlas.review.server import create_app
-from glyph_atlas.review.store import Store, apply, replay
+from glyph_atlas.review.store import StaleTables, Store, apply, replay
 from glyph_atlas.schema import Box, Dating, Document, Licence, Line, Page, Rights, Unit, UnitRole
 
 DOCUMENT = "khs:fixture"
@@ -285,3 +285,34 @@ def test_damage_is_visible_without_assigning_the_conjecture(dataset: Path) -> No
             assert item["source_damage"] == damage
             assert item["role"] == "gloss"
             assert not any(item.get(k) for k in ("character", "label", "written_character", "source_label"))
+        url = "/atlas/characters/damaged/insect-damage"
+        clear = {"client_id": "reader", "id": "971fc719-4832-49cd-a952-74ca36c18eb1",
+                 "marked": False, "damage_revision": detail["damage_revision"]}
+        assert client.post(url, json={**clear, "marked": "false"}).status_code == 422
+        assert client.post(url, json=clear).json()["insect_damage"] is False
+
+    with TestClient(create_app(dataset, corpus=None)) as client:
+        for item in [client.get(f"/atlas/pages/{PAGE}").json()["units"][0], client.get("/atlas").json()["items"][0],
+                     client.get("/atlas/characters/damaged").json()]:
+            assert item["insect_damage"] is False
+            assert item["source_damage"] == damage
+        assert client.post(url, json={**clear, "marked": True}).status_code == 409
+        mark = {**clear, "marked": True, "id": "70228a1e-f465-42b8-9871-a6ebfc45e0da"}
+        assert client.post(url, json=mark).status_code == 409
+        marked = client.post(url, json={**mark, "damage_revision": item["damage_revision"]}).json()
+        assert marked["insect_damage"] is True
+        assert client.post(url, json=clear).json() == marked
+        for key in ("revision", "crop_version", "state", "label", "source_damage"):
+            assert marked[key] == detail[key]
+
+    # An export and a fresh store must preserve the audit trail, including the explicit clear.
+    tables.write(dataset / "units.parquet", [unit.model_copy(update={"role": UnitRole.HEADWORD})], Unit)
+    with pytest.raises(StaleTables, match="crop-damage"):
+        Store(dataset)
+    apply(dataset)
+    (dataset / "review.sqlite").unlink()
+    with TestClient(create_app(dataset, corpus=None)) as client:
+        restored = client.post(url, json=clear).json()
+        assert restored["damage_revision"] == marked["damage_revision"]
+        assert restored["insect_damage"] is True
+        assert restored["source_damage"] == damage
