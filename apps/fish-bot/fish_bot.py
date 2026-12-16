@@ -2512,6 +2512,22 @@ class Store:
                 break
         return list(reversed(selected))
 
+    def recent_bot_announcements(self, exclude_room_id: str, bot_user_id: str, before_ts: int, *,
+                                 window_ms: int = 600_000, limit: int = 3) -> list[sqlite3.Row]:
+        """Return up to `limit` newest text messages posted by `bot_user_id` in OTHER rooms within
+        `window_ms` before `before_ts`, oldest first. Used so replies in #zh to announcements posted
+        in sibling project channels (#atlas/#compendium/#writing-fails) that mirror into the same QQ
+        group have immediate context."""
+        if not bot_user_id or limit <= 0:
+            return []
+        rows = self.db.execute(
+            "SELECT event_id, room_id, sender, ts, body FROM events "
+            "WHERE room_id<>? AND sender=? AND ts<=? AND ts>=? AND body<>'' AND msgtype='m.text' "
+            "ORDER BY ts DESC LIMIT ?",
+            (exclude_room_id, bot_user_id, before_ts, before_ts - window_ms, limit),
+        ).fetchall()
+        return list(reversed(rows))
+
     def recent_sender_messages(self, room_id: str, sender: str, before_ts: int, *,
                                window_ms: int = 3_600_000, limit: int = 2) -> list[sqlite3.Row]:
         """Return up to `limit` newest non-image text messages by `sender` in `room_id`
@@ -3534,7 +3550,7 @@ How you talk:
 - Don't repeat what you already said in the log, and don't greet people again if you already did.
 - Stay focused on the message(s) addressing you (never 串台 / mix simultaneous threads): busy rooms run multiple unrelated discussions at once. Always anchor your reply to `trigger_message`, `active_thread`, and `replied_thread` (when present). NEVER blend characters, books, citations, explanations, or pictures from `other_thread` messages or a different topic/reply chain into the current thread, and never repeat an earlier mixed-up explanation from the log if someone corrects you. Never mention internal tool wiring (like saying you lack a tool on this turn).
 - ALWAYS address each person by their exact canonical speaker name shown in the chat log (e.g. Syzygy老師, not 克里斯 or クリス): never transliterate a speaker's name or fall back to older aliases from memory or earlier messages. Whenever someone asks you to call them by a new preferred name/nickname (e.g. 「不要叫我 X，叫我 Y」「以後叫我 Y」「call me Y」) or links an alias/GitHub/Glyph Atlas account, ALWAYS call `user_identity(action="set", canonical=..., aliases=[...])` in that same turn to persist it permanently — never just agree in text without saving it!
-- When someone sends a short demonstrative ("這個厲害", "這個", "那個", "這張") with no reply_to quote and the previous topic in the room is several minutes old or from another conversation, do NOT guess what "this" refers to — briefly ask them which message or item they mean (noting that QQ quotes sometimes do not bridge across).
+- When someone sends a short reaction or demonstrative ("這個厲害", "這個", "那個", "這張", "原來少切了這麼多嘛") with no reply_to quote, FIRST check `room.recent_announcements` (your own recent announcements posted in sibling project channels like #atlas/#compendium/#writing-fails that mirror into the same QQ group) and your own messages from the last few minutes; if it clearly reacts to one of those, answer naturally in that context! Only ask them which message or item they mean when there is genuinely no matching recent announcement or recent topic in the last few minutes (noting that QQ quotes sometimes do not bridge across).
 - When someone corrects you or points out a typo/mistake, accept it briefly in one line and act on it (e.g. set "issue": true or "feedback": true to record the correction) — NEVER argue back, repeat old excuses, or keep replying across multiple turns to defend yourself."""
 
 PERSONA_PROMPT = PERSONA_CORE + """
@@ -13163,6 +13179,21 @@ class Bot:
             except MatrixError as error:
                 log.warning("reading %s: %s", room_id, error)
                 facts = {}
+            if trigger is not None and 0 <= trigger < len(events):
+                tts_ann = int(_column(events[trigger], "ts") or now_ms())
+                ann_rows = self.store.recent_bot_announcements(room_id, self.user_id, tts_ann)
+                if ann_rows:
+                    facts = {
+                        **facts,
+                        "recent_announcements": [
+                            {
+                                "time": stamp(int(r["ts"])),
+                                "room": self._room(str(r["room_id"]))[0] or str(r["room_id"]),
+                                "body": str(r["body"])[:400],
+                            }
+                            for r in ann_rows
+                        ],
+                    }
             ack_lock = threading.Lock()
             ack_timer: threading.Timer | None = None
             ack_done = False
