@@ -1,5 +1,5 @@
 import { readRecords, recordKey } from './records';
-import { pagePhotoContextFor, redrawLimits } from './cropRecords';
+import { isCropEditable } from './cropRecords';
 import type { Timing } from './timing';
 
 // Reads of the new storage layout (docs/decisions/0005-storage-rebuild.md): the crop index in the D1
@@ -160,30 +160,17 @@ export async function cropItems(env: Env, ids: number[], { given = new Map(), kn
   let names = await codeNames(env);
   if (keys.some(key => !names.has(key))) names = await codeNames(env, true);
   const name = (field: string, code: number | null) => code === null ? null : names.get(`${field}:${code}`) ?? null;
-  const pageChecks = new Map<number, number>();
-  for (const id of ids) {
-    const row = byId.get(id), entry = entries.get(id);
-    if (!row || !entry || row.kind === 2 || entry.retired) continue;
-    const whole = entry.record_place ? records.get(recordKey(pointer(entry))) : entry;
-    if (whole && !redrawLimits(whole) && whole.context !== false && whole.proxyable !== false && whole.crop_box) {
-      pageChecks.set(pageOf(id), row.rev);
-    }
-  }
-  const pages = pageChecks.size
-    ? new Map(await timed('pages', Promise.all([...pageChecks].map(async ([page, rev]) => [page, (await bundle(env, page, rev))?.page ?? null] as const))))
-    : null;
   const items: Json[] = [];
   for (const id of ids) {
     const row = byId.get(id), entry = entries.get(id);
     if (!row || !entry || row.kind === 2 || entry.retired) continue;
     const whole = entry.record_place ? records.get(recordKey(pointer(entry))) : entry;
     if (!whole) continue;
-    const editable = Boolean(redrawLimits(whole) ?? (pages ? pagePhotoContextFor(whole, pages.get(pageOf(id)) ?? null) : null));
     const record = Object.fromEntries(Object.entries(whole).filter(([k]) => !UNLISTED.includes(k)));
     // A corpus glyph with no character yet keeps the label its source gave it.
     items.push({ ...record, id: publicId(id), source_id: entry.id, label: row.char ?? (row.kind === 1 ? whole.label ?? '' : ''),
       origin: row.kind === 1 ? 'corpus' : 'local', production: row.production ?? 'unknown',
-      crop_editable: editable,
+      crop_editable: isCropEditable(whole),
       category: name('category', row.category), style: name('style', row.style), state: name('state', row.state),
       revision: row.revision, cut: row.cut, page_id: row.page_key, document: row.document, year: row.year, withheld: row.quiz === 0, flags: row.flags });
   }

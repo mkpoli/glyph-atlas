@@ -398,6 +398,7 @@ describe('a crop\'s record', () => {
     expect(iiifContextFor({ ...baseRecord, context: false }, { width: 5436, height: 4080 })).toBeNull();
     expect(iiifContextFor({ ...baseRecord, proxyable: false }, { width: 5436, height: 4080 })).toBeNull();
     expect(iiifContextFor({ ...baseRecord, source: { image_service: 'http://127.0.0.1/iiif' } }, { width: 5436, height: 4080 })).toBeNull();
+    expect(iiifContextFor({ ...baseRecord, source_scale: [2, 2] }, { width: 5436, height: 4080 })).toBeNull();
 
     // End-to-end hydration resolves sibling page dimensions from the local page bundle without network calls.
     const siblingPage = nextPage(), corpusPage = nextPage(), gid = cropId(corpusPage, 0), pub = publicId(gid);

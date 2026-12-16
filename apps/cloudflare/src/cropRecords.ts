@@ -20,6 +20,19 @@ export function redrawLimits(data: Json): { x: number; y: number; w: number; h: 
   if (!Array.isArray(s) || !(s[0] > 0) || !(s[1] > 0)) return null;
   return { x: Math.floor(c.x / s[0]), y: Math.floor(c.y / s[1]), w: Math.ceil((c.x + c.w) / s[0]) - Math.floor(c.x / s[0]), h: Math.ceil((c.y + c.h) / s[1]) - Math.floor(c.y / s[1]) };
 }
+
+/** Whether a crop record or bundle entry can be redrawn without reading its page bundle. */
+export function isCropEditable(data: Json): boolean {
+  if (redrawLimits(data)) return true;
+  const s = data?.source_scale ?? [1, 1];
+  return Boolean(
+    data?.context_basis === 'page_photo'
+    && data?.context !== false
+    && data?.proxyable !== false
+    && data?.crop_box
+    && Array.isArray(s) && s[0] > 0 && s[1] > 0,
+  );
+}
 // A crop's evidence version: its id, its image checksum and its box in whole pixels; a box of anything
 // else has none. A crop is named by its public id.
 export function cropVersion(id: string, data: Json): string | null {
@@ -222,6 +235,8 @@ export function iiifContextFor(
   if (record?.context_image && record?.context_box) return null;
   const service = record?.source?.image_service ?? fallbackService ?? null;
   const box = record?.crop_box;
+  const s = record?.source_scale ?? [1, 1];
+  if (!Array.isArray(s) || s[0] !== 1 || s[1] !== 1) return null;
   if (!isPublicHttpsService(service) || !box || !pageSize) return null;
   const { width: pageW, height: pageH } = pageSize;
   if (!(pageW > 0) || !(pageH > 0)) return null;
@@ -291,6 +306,24 @@ async function resolveIiifPageSize(env: Env, row: RecordRow, record: Json, page:
   return isPublicHttpsService(service) ? fetchIiifSize(service) : null;
 }
 
+/** Derive missing `context_image`/`context_box` from a hosted `page.photo` or IIIF `service`.
+ *  Shared by inspector hydration and review box-redraw validation. */
+export async function resolveDerivedContext(
+  env: Env,
+  record: Json,
+  page: Json | null,
+  pageKey?: string | null,
+): Promise<{ context: true; context_box: { x: number; y: number; w: number; h: number }; context_image: string; context_basis: 'page_photo' | 'derived_viewport' } | null> {
+  if (record?.context === false || record?.proxyable === false) return null;
+  if ((record?.context_image && record?.context_box) || !record?.crop_box) return null;
+  const derivedPage = pagePhotoContextFor(record, page);
+  if (derivedPage) return derivedPage;
+  const service = record.source?.image_service ?? page?.service ?? null;
+  if (!isPublicHttpsService(service)) return null;
+  const dims = await resolveIiifPageSize(env, { page_key: pageKey ?? '' } as RecordRow, record, page);
+  return iiifContextFor(record, dims, service);
+}
+
 export type FoundCrop = { row: RecordRow; entry: Entry; base: Json; record: Json };
 /** Hydrate a crop's bundle entry and record from an already-read `RecordRow`. */
 export async function hydrateCrop(env: Env, row: RecordRow): Promise<FoundCrop | null> {
@@ -304,23 +337,10 @@ export async function hydrateCrop(env: Env, row: RecordRow): Promise<FoundCrop |
   }
   if (!base) return null;
   let record = cropRecord(row, base, entry.id);
-  if (record.context !== false && record.proxyable !== false
-    && (!record.context_image || !record.context_box) && record.crop_box) {
-    const derivedPage = pagePhotoContextFor(record, b?.page ?? null);
-    if (derivedPage) {
-      record = { ...record, ...derivedPage };
-      record.crop_editable = Boolean(redrawLimits(record));
-    } else {
-      const service = record.source?.image_service ?? b?.page?.service ?? null;
-      if (isPublicHttpsService(service)) {
-        const dims = await resolveIiifPageSize(env, row, record, b?.page ?? null);
-        const derived = iiifContextFor(record, dims, service);
-        if (derived) {
-          record = { ...record, ...derived };
-          record.crop_editable = Boolean(redrawLimits(record));
-        }
-      }
-    }
+  const derived = await resolveDerivedContext(env, record, b?.page ?? null, row.page_key);
+  if (derived) {
+    record = { ...record, ...derived };
+    record.crop_editable = Boolean(redrawLimits(record));
   }
   return { row, entry, base, record: row.written && row.char ? record : (await underHeads(env, [{ record, char: row.char, head: row.head }]))[0] };
 }
