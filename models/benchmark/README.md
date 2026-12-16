@@ -314,3 +314,39 @@ claim, and a proposed pixel cannot lie inside any other input box. The pass
 also checks each protruding piece for weak contrast, rejects red extensions and
 looks for enclosed loops near the boundary. Broken circles can still escape
 these checks. A veto can leave a real stroke clipped.
+
+### Circular entry marks
+
+Run this optional trial on vertical dictionary pages with small hollow circles
+above headwords. It estimates scale from the median headword width and searches
+the original page for detached rings. Each accepted proposal appends a `mark`
+and masks its overlap with the following headword or preceding gloss. An
+unassigned ring in the gap can receive its own cut without changing a character.
+
+```sh
+uv run --extra marks python models/benchmark/separate_rings.py predictions.jsonl cache/images rings --alpha visibility --protect protected.jsonl
+```
+
+Use the shared ink pass input format. For fully opaque inputs replace
+`--alpha visibility` with `--opaque`. The trial writes `predictions.jsonl`,
+visibility planes and `changes.jsonl` in a fresh directory. Each record gives
+the page, mark ID and box, following headword ID, template correlation and
+`hidden` pixel offsets by source crop ID (zero-based row-major order). Keep
+the original masks to restore partial transparency.
+
+Protected cuts, existing mark boxes and competing claims block a proposal.
+Broken circles can go undetected and a detached round component can resemble
+a mark. Inspect the original context and score visible ink before accepting a
+trial. A template correlation measures shape similarity only.
+
+The search covers ring centres above the top edge of a headword, up to
+40% of the median width. It skips pages without headwords and widths outside
+40–220 pixels. The log lists proposals only. An empty log gives no assurance
+that a page has no marks. A scan pixel already hidden or dimmed in every crop
+covering it blocks the proposal.
+
+The character benchmark gives no credit for marks. On traced pages, check
+each appended mask against the ownership plane separately. Count a mark
+once if the mask contains every pixel of a single reference mark and no
+other labelled ink. Report the count against both proposals and all reference
+marks for the edition, including marks outside this search.
