@@ -35,7 +35,7 @@ from glyph_cutter.schema import Box as CutterBox
 from glyph_cutter.schema import Detection, PageLayout
 from PIL import Image
 
-from glyph_atlas import cutter_meta, layout_profile, production, tables, type_ocr
+from glyph_atlas import cutter_meta, honkoku_align, layout_profile, production, tables, type_ocr
 from glyph_atlas.review.atlas import script_of_identity
 from glyph_atlas.schema import Box, Document, Licence, Line, Page, ReviewState, Rights, Script, Unit
 
@@ -313,6 +313,17 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Optional honkoku-lines Parquet directory to enrich OCR lines with koji 割書 transcriptions",
     )
+    parser.add_argument(
+        "--honkoku-root",
+        type=Path,
+        default=honkoku_align.DEFAULT_HONKOKU_ROOT,
+        help="Honkoku collection root used to guard transcribed pages against blind OCR labeling",
+    )
+    parser.add_argument(
+        "--allow-transcribed-ocr",
+        action="store_true",
+        help="Allow --ocr-type to assign blind OCR labels on pages with Honkoku transcriptions (not recommended)",
+    )
     args = parser.parse_args(argv)
 
     t0 = time.monotonic()
@@ -481,7 +492,10 @@ def main(argv: list[str] | None = None) -> int:
         )
         start_seq = next_gap_seq(pkey, crops)
         ocr_preds: dict[str, type_ocr.CropPrediction] = {}
-        if args.ocr_type and is_typeset:
+        if args.ocr_type and is_typeset and (
+            args.allow_transcribed_ocr
+            or not honkoku_align.has_ground_truth_transcription(pkey, honkoku_root=args.honkoku_root)
+        ):
             existing_items = type_ocr.crops_from_bundle(crops)
             new_items = [
                 type_ocr.CropItem(
