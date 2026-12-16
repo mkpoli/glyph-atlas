@@ -151,3 +151,82 @@ def test_a_whole_page_is_kept_at_its_size_and_at_the_quality_asked(media):
     assert plain != lighter
     with Image.open(cache.materialize(key(lighter))) as picture:
         assert (picture.format, picture.size) == ("WEBP", (600, 800))
+
+
+@pytest.mark.parametrize("mode", ["RGBA", "LA", "P", "RGB"])
+def test_thumbnail_respects_transparency(media, mode):
+    from io import BytesIO
+
+    cache, path = media
+    # All four formats hide a black strip along the left edge of the crop.
+    image = Image.new(mode, (60, 36))
+    if mode == "P":
+        image.putpalette([0, 0, 0, 40, 40, 40])
+        image.paste(1, (20, 0, 60, 36))
+        image.info["transparency"] = 0
+    elif mode == "RGB":
+        image.paste((40, 40, 40), (20, 0, 60, 36))
+        image.info["transparency"] = (0, 0, 0)
+    else:
+        image.paste((40,) * (len(mode) - 1) + (255,), (20, 0, 60, 36))
+        image.paste((0,) * (len(mode) - 1) + (128,), (20, 0, 40, 36))
+    image.save(path)
+
+    url = cache.local(path)
+    spec = cache.descriptor(key(url))
+    assert cache.local(path, write=False) == url
+    jpeg = atlas.thumbnail(str(path), path.stat().st_mtime_ns, None, False)
+    for file in (BytesIO(jpeg), cache.materialize(key(url))):
+        with Image.open(file) as shown:
+            assert shown.size == image.size
+            assert min(shown.getpixel((8, 18))) >= 250
+            assert shown.getpixel((51, 18))[0] == pytest.approx(40, abs=4)
+            if mode in ("RGBA", "LA"):
+                assert shown.getpixel((30, 18))[0] == pytest.approx(127, abs=4)
+
+    # Old descriptors must still reproduce the pixels promised by their immutable URL.
+    assert spec.pop("matte") == "white"
+    old = cache._register(spec)
+    assert old != url
+    with Image.open(cache.materialize(key(old))) as original:
+        assert original.getpixel((8, 18))[0] <= 5
+    assert MediaCache().local(path) == url
+
+
+def test_opaque_source_keeps_its_media_key(media):
+    cache, path = media
+    assert "matte" not in cache.descriptor(key(cache.local(path)))
+    atlas.decoded_image(str(path), path.stat().st_mtime_ns)
+    hits = atlas.decoded_image.cache_info().hits
+    cache.materialize(key(cache.local(path)))
+    assert atlas.decoded_image.cache_info().hits == hits + 1
+
+
+def test_masked_annotation_stays_hidden_in_box_context_and_recognition(media, monkeypatch):
+    from glyph_atlas.review import suggestions
+
+    cache, path = media
+    path = path.with_suffix(".jpg")
+    image = Image.new("RGBA", (80, 60), (255, 0, 0, 0))
+    image.paste((0, 0, 0, 255), (40, 0, 80, 60))
+    image.save(path, format="PNG")
+    box = (10, 10, 60, 40)
+    for options in ({"exact": True}, {"context": True}, {}):
+        url = cache.local(path, box, **options)
+        with Image.open(cache.materialize(key(url))) as shown:
+            assert min(shown.getpixel((8, 18))) >= 250
+            assert max(shown.getpixel((shown.width - 8, 18))) <= 5
+
+    monkeypatch.setattr(suggestions, "recognizer", lambda: SimpleNamespace(read=lambda crop: crop))
+    crop = suggestions.infer(str(path), path.stat().st_mtime_ns, box)
+    assert crop.size == (60, 40)
+    assert crop.getpixel((8, 18)) == (255, 255, 255)
+    assert crop.getpixel((52, 18)) == (0, 0, 0)
+
+
+def test_unreadable_source_only_fails_when_rendered(media):
+    cache, path = media
+    path.write_bytes(b"broken scan")
+    url = cache.local(path)
+    with pytest.raises(OSError):
+        cache.materialize(key(url))

@@ -536,9 +536,15 @@ def image_size(path: str, stamp: int) -> tuple[int, int] | None:
 
 
 @lru_cache(maxsize=3)
-def decoded_image(path: str, stamp: int) -> Image.Image:
+def decoded_image(path: str, stamp: int, matte: str | None = "white") -> Image.Image:
     """Reuse nearby crops without repeatedly decoding the same manuscript image."""
     with Image.open(path) as image:
+        if matte and image.has_transparency_data:
+            # A masked crop still stores the original scan under its transparent pixels.
+            rgba = image.convert("RGBA")
+            paper = Image.new("RGB", rgba.size, matte)
+            paper.paste(rgba, mask=rgba.getchannel("A"))
+            return paper
         return image.convert("RGB")
 
 
