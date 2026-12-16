@@ -9996,6 +9996,68 @@ def test_rcc_rounds_and_unverified_write_claim_guard():
         set(),
     ) == []
 
+    # Partial write where R+1A43 was created but R+1A44 was extrapolated/fabricated must be caught
+    assert fish_bot._detect_unverified_rcc_write_claims(
+        ("已記的：⿰纟韋 新建為 R+1A43，⿰纟從 新建為 R+1A44，並把這張圖也記進 R+1991",),
+        {"R+1A43", "R+1991"},
+        seen_codes={"R+1A43", "R+1991"},
+        context_codes=set(),
+    ) == ["R+1A44"]
+
+    # Verified write + legitimate comparison to a read-only record seen via rare_search_records passes
+    assert fish_bot._detect_unverified_rcc_write_claims(
+        ("已新建 R+1A43，與已編碼的 R+12B1 不同。",),
+        {"R+1A43"},
+        seen_codes={"R+1A43", "R+12B1"},
+        context_codes=set(),
+    ) == []
+
+    # Never-seen code mentioned even without a write verb is caught when seen_codes/context_codes are tracked
+    assert fish_bot._detect_unverified_rcc_write_claims(
+        ("對應條目是 R+9999。",),
+        set(),
+        seen_codes={"R+12B1"},
+        context_codes=set(),
+    ) == ["R+9999"]
+
+
+def test_compendium_reply_image_guard_and_maintainer_alias(tmp_path):
+    assert not fish_bot._has_compendium_pictures({})
+    assert not fish_bot._has_compendium_pictures({"sighting": {"pictures": []}})
+    assert fish_bot._has_compendium_pictures({"pictures": [{"url": "mxc://example/img1"}]})
+    assert fish_bot._has_compendium_pictures({"sighting": {"pictures": [{"url": "mxc://example/img1"}]}})
+
+    class FakeCompendium:
+        agent = None
+        instructions = ""
+
+        def tools(self):
+            return [{"name": "add_record"}, {"name": "add_sighting"}]
+
+        def writes(self, name):
+            return name in ("add_record", "add_sighting")
+
+        def takes_agent(self, _name):
+            return False
+
+        def call(self, _name, _args):
+            return {"code": "R+1A44"}
+
+    store = fish_bot.Store(tmp_path / "rcc_img.db")
+    lookup = fish_bot.Lookup(None, None, owner="mkpoli", store=store, compendium=FakeCompendium())
+    lookup.here = ROOM
+    lookup.caller = "@user:example"
+    lookup.offer_compendium = True
+    lookup.may_write = True
+    lookup.reply_image_mxc = "mxc://example/reply-photo"
+
+    err = lookup._compendium("add_record", {"ids": "⿰禾鬼", "sighting": {"source": "book"}})
+    assert "error" in err and "mxc://example/reply-photo" in err["error"]
+
+    # Maintainer alias 你家胡妹 is seeded under mkpoli
+    mkpoli_row = next(row for row in fish_bot.SEED_IDENTITIES if row[0] == "mkpoli")
+    assert "你家胡妹" in mkpoli_row[3]
+
 
 def test_format_chat_isolates_active_thread_and_marks_other_threads(tmp_path):
     store = fish_bot.Store(tmp_path / "threads.db")
