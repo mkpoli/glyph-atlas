@@ -1971,5 +1971,6 @@ describe('roadmap stats', () => {
     expect(calli.find(w => w.title === '篆書千字文殘卷').editions[0]).toMatchObject({ holder: '黑龍江省博物館', credit: 'Syzygy', status: 'planned' })
     expect(dicts.find(w => w.title === '古文四聲韻').editions.find(e => e.edition === '集古文韻（殘卷）')).toMatchObject({ credit: '玄晖allen', status: 'planned' })
     expect(corpora.find(w => w.title === 'Unicode IVD (Ideographic Variation Database)').editions[0]).toMatchObject({ holder: 'Unicode Consortium', credit: '渚', status: 'planned' })
+    expect(dicts.find(w => w.title === '新鍥玉堂補訂海篇正鵠').editions[0].brief).toBe('請求記号181-323。')
   })
 })
