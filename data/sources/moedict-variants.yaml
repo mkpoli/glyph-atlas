@@ -1,0 +1,11 @@
+id: moedict-variants
+name: 教育部《異體字字典》（moedict-variants）
+publisher: 中華民國教育部；轉錄：kcwu
+kind: reference-table
+url: https://dict.variants.moe.edu.tw/
+licence: CC-BY-ND-3.0-TW
+licence_evidence: https://github.com/kcwu/moedict-variants
+attribution: 中華民國教育部《異體字字典》（經kcwu/moedict-variants整理）
+notes:
+  - Encoded variant pairs (A/B/C tables, including Extension B–G code points) imported via han-variants.
+  - Variant character relations are linguistic facts and carry no copyrightable expression.

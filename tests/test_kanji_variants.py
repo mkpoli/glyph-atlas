@@ -204,6 +204,35 @@ def test_merged_joins_the_details_of_one_claim_and_keeps_sources_apart():
     assert [(e.source, e.detail) for e in got] == [("wikidata", "Q1 | Q2"), ("hng-basic-data", "04251")]
 
 
+def test_han_variants_reads_additional_sources_and_skips_pua_and_ids(tmp_path):
+    block = tmp_path / "53.tsv"
+    block.write_text(
+        "\n".join([
+            "char\ttarget\tflags\trelations\tsources\tnote",
+            "叔\t𠦑\tW\t<:reduction,>:variant\tcbeta,cjkvi-variants,moedict-variants\tA00474-002; CB14695; moe:a00474-002",
+            "𠦑\t叔\tW\t>:reduction,<:variant\tcbeta,cjkvi-variants,moedict-variants\tA00474-002; CB14695; moe:a00474-002",
+            "崠\t崬\tW\t>:simplified\trcc\tR+0003",
+            "崬\t崠\tW\t<:simplified\trcc\tR+0003",
+            "國\t国\tW\t>:shinjitai\tjoyokanjihyo\t",
+            "国\t國\tW\t<:shinjitai\tjoyokanjihyo\t",
+            "歎\t嘆\t\t>:substitute\tdoon\t",
+            "嘆\t歎\t\t<:substitute\tdoon\t",
+            "叔\t⿰尗刂\tW\t>:ids-variant\trcc\tR+9999",
+            "雞\t\uE001\tW\t>:pua\tnyukanseiji\t",
+        ]) + "\n",
+        encoding="utf-8",
+    )
+    got = rows(variants.han_variants_edges(tmp_path))
+    assert ("叔", "𠦑", "variant", "moedict-variants", "A00474-002 | moe:a00474-002") in got
+    assert ("叔", "𠦑", "variant", "cbeta", "CB14695") in got
+    assert ("崠", "崬", "simplified", "rcc", "R+0003") in got
+    assert ("國", "国", "shinjitai", "joyokanjihyo", "") in got
+    assert ("歎", "嘆", "substitute", "doon", "") in got
+    # Skips existing sources (cjkvi-variants), IDS targets, and PUA endpoints
+    assert not any(src == "cjkvi-variants" for _, _, _, src, _ in got)
+    assert not any(len(b) > 1 or a == "\uE001" or b == "\uE001" for a, b, *_ in got)
+
+
 def test_the_committed_table_keeps_its_promises():
     lines = TABLE.read_text(encoding="utf-8").splitlines()
     header = [line for line in lines if line.startswith("#")]

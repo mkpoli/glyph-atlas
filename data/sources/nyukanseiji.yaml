@@ -1,0 +1,10 @@
+id: nyukanseiji
+name: 出入国在留管理庁 別表第四 正字・簡体字・異体字対応表
+publisher: 出入国在留管理庁；轉錄：mandel59
+kind: reference-table
+url: https://github.com/mandel59/nyukanseiji
+licence: PD
+licence_evidence: https://github.com/mandel59/nyukanseiji
+attribution: 出入国在留管理庁 正字範囲別表第四（mandel59/nyukanseiji整理）
+notes:
+  - Encoded variant correspondences imported via han-variants.
