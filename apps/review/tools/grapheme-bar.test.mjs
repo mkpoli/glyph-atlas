@@ -49,6 +49,31 @@ describe('the bar of a whole grapheme', () => {
     expect(derived[0].routes).toEqual([[{ was: '⺀', became: '二' }]])
     expect(bar(['図', '圖']).shaped).toEqual(['図', '圖'])
   })
+  it('deduplicates carried and derived IDS forms already covered by an offered IVS figure', () => {
+    const qiFound = {
+      head: '器',
+      members: [{ char: '器', code_point: 'U+5668', shapes: [{ text: '⿳吅犬吅', regions: 'GHTKPV', base: '器' }, { text: '⿳吅大吅', regions: 'J', chars: ['𠾖'], base: '器' }] }],
+      variants: [],
+      related: [],
+      derived: [{ char: '⿳𫩏大𫩏', code_point: null, encoded: false, route: [['吅', '𫩏']], via: ['器'] }, { char: '⿳吅𡗜吅', code_point: null, encoded: false, route: [], via: ['器'] }],
+      forms: [{ char: '⿳𫩏大𫩏' }, { char: '⿳吅犬吅' }, { char: '⿳吅大𫩏' }, { char: '⿳吅太𫩏' }],
+    }
+    const qiFigures = new Map([['器', [
+      { char: '器\u{E0102}', mj: 'MJ008683', default: true, ids: '⿳吅大吅' },
+      { char: '器\u{E0103}', mj: 'MJ030252', default: false, ids: '⿳吅犬吅' },
+      { char: '器\u{E0104}', mj: 'MJ057164', default: false, ids: '⿳𫩏大𫩏' },
+      { char: '器\u{E0105}', mj: 'MJ058033', default: false, ids: '⿳𫩏犬𫩏' },
+    ]]])
+    const result = graphemeChips(qiFound, qiFigures, ['器'])
+    const chars = of(result.chips)
+    expect(chars).toContain('器\u{E0104}')
+    expect(chars).not.toContain('⿳𫩏大𫩏')
+    expect(chars).not.toContain('⿳吅犬吅')
+    expect(chars).toContain('⿳吅大𫩏')
+    expect(chars).toContain('⿳吅太𫩏')
+    expect(of(result.derived)).toEqual(['⿳吅𡗜吅'])
+    expect(result.chips.find(c => c.char === '器\u{E0104}')?.ids).toBe('⿳𫩏大𫩏')
+  })
 })
 
 describe('what a bar lists before it is read', () => {

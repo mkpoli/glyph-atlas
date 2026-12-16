@@ -22,6 +22,7 @@ import { yearOptions, type YearOptions } from '../dating';
 import { WIDENED_CAP, addCrops, fileClaims, soleForms, type Rows } from '../graphemeTotals';
 import { compatibility, drawnForm, drawnFormsOf } from '../representation';
 import { WRITERS, WRITER_SOURCES } from '../writtenWithData';
+import { GRAPHEME_IDS_VARIANTS } from '../graphemeIdsVariantsData';
 import { irgOf, workingSet } from '../irgWorkingSet';
 
 type Json = any;
@@ -298,16 +299,30 @@ export const carriedFormsQuery = () => `SELECT c.form,r.scheme,r.value,sum(k.kin
   CROSS JOIN crops k ON k.id=c.crop LEFT JOIN reviews v ON v.crop=k.id JOIN forms f ON f.id=c.form JOIN representations r ON r.id=f.anchor
   WHERE k.kind<2 AND c.cut=k.cut+(v.x IS NOT NULL) GROUP BY c.form`;
 async function carriedForms(env: Env, card: Card, rows: Json[], claimed: Claimed) {
+  const head = card.data.grapheme?.char ?? card.data.char;
+  const curated = Object.hasOwn(GRAPHEME_IDS_VARIANTS, head) ? GRAPHEME_IDS_VARIANTS[head] : [];
   const { members } = await familyOf(env, card);
-  if (!members.length) return [];
-  const { away, here } = claimsAt(await claimed(), cp(card.data.grapheme?.char ?? card.data.char), members);
-  const carried = (await env.ATLAS.prepare(carriedFormsQuery()).bind(JSON.stringify(members), JSON.stringify(away.map(r => r.id)), JSON.stringify(here.map(r => r.id)))
-    .all<{ form: string; scheme: string; value: string; count: number; corpus_count: number }>()).results;
+  const carried = members.length
+    ? await (async () => {
+      const { away, here } = claimsAt(await claimed(), cp(head), members);
+      return (await env.ATLAS.prepare(carriedFormsQuery()).bind(JSON.stringify(members), JSON.stringify(away.map(r => r.id)), JSON.stringify(here.map(r => r.id)))
+        .all<{ form: string; scheme: string; value: string; count: number; corpus_count: number }>()).results;
+    })()
+    : [];
   // A form already on the card as a member or a static variant is not listed twice.
   const known = new Set([...(card.detail.grapheme?.members ?? []).map((m: Json) => m.char), ...rows.map(r => r.char)]);
-  return carried.filter(row => !known.has(row.value))
+  const listed: { char: string; code_point: null; form: string | null; scheme: string; count: number; corpus_count: number }[] = carried
+    .filter(row => !known.has(row.value))
     .map(({ value, ...row }) => ({ char: value, code_point: null, form: row.form, scheme: row.scheme, count: row.count, corpus_count: row.corpus_count }))
     .sort((a, b) => (b.count + b.corpus_count) - (a.count + a.corpus_count) || (a.char < b.char ? -1 : a.char > b.char ? 1 : 0));
+  const seen = new Set([...known, ...listed.map(row => row.char)]);
+  for (const ids of curated) {
+    if (!seen.has(ids)) {
+      seen.add(ids);
+      listed.push({ char: ids, code_point: null, form: null, scheme: 'ids', count: 0, corpus_count: 0 });
+    }
+  }
+  return listed;
 }
 /** The characters `char` shares an edge with, most attested first and at most VARIANTS_SHOWN of each kind, with
  *  every edge kept, and how many there are in all. */
@@ -390,7 +405,7 @@ async function variantsOf(env: Env, ctx: ExecutionContext, origin: string, card:
 // A family lists at most this many members' shapes and variants, each a reference object and a shard of the IDS.
 const FORMS_MEMBERS = 64;
 // Raised when graphemeForms answers differently for the same data, so no older answer is served.
-const GRAPHEME_FORMS_SHAPE = 1;
+const GRAPHEME_FORMS_SHAPE = 2;
 /** The forms a crop of a grapheme (字種) with no character of its own may be: every member with its regional
  *  shapes, the characters the sources attest as variants of any member, those related otherwise and those
  *  derived, each with the members it is one of (`via`), and the forms the grapheme's crops carry. A regional
@@ -434,7 +449,7 @@ export async function graphemeForms(env: Env, ctx: ExecutionContext, url: URL, v
         shapes: read[i].shapes.map(shape => ({ ...shape, base: shared(shape, i) ? null : m.char })) })),
       variants: list(variants, []), related: list(related, [variants]), derived: list(derived, [variants, related]) };
   }, () => (due - Date.now()) / 1000);
-  const forms = await edge(ctx, new Request(`${url.origin}/layers/grapheme-forms/carried?c=${encodeURIComponent(head)}&v=${encodeURIComponent(version)}`),
+  const forms = await edge(ctx, new Request(`${url.origin}/layers/grapheme-forms/carried?c=${encodeURIComponent(head)}&v=${encodeURIComponent(`${GRAPHEME_FORMS_SHAPE}:${version}`)}`),
     () => carriedForms(env, card, known.variants, claimsKept(env, claimsKey(stamps))));
   return { ...known, forms };
 }
@@ -465,7 +480,7 @@ async function familyUsage(env: Env, ctx: ExecutionContext, origin: string, card
   });
 }
 // The shape of the totals an edge copy holds; a change of what they count raises it.
-const TOTALS_SHAPE = 2;
+const TOTALS_SHAPE = 3;
 // The crops grapheme claims file, read once a request.
 type Claimed = () => Promise<FiledAt[]>;
 function claimsKept(env: Env, version: string): Claimed {

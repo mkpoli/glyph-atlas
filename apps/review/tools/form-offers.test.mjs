@@ -68,6 +68,19 @@ describe('form offers', () => {
     expect(sortForms('𠔥', figures, []).figures).toEqual(figures)
   })
 
+  it('reports offered figure descriptions in alike.described for deduplication', () => {
+    const qiFigures = [
+      { char: '器\u{E0102}', mj: 'MJ008683', default: true, ids: '⿳吅大吅' },
+      { char: '器\u{E0103}', mj: 'MJ030252', default: false, ids: '⿳吅犬吅' },
+      { char: '器\u{E0104}', mj: 'MJ057164', default: false, ids: '⿳𫩏大𫩏' },
+      { char: '器\u{E0105}', mj: 'MJ058033', default: false, ids: '⿳𫩏犬𫩏' },
+    ]
+    const sorted = sortForms('器', qiFigures, [{ text: '⿳吅犬吅', regions: 'GHTKPV' }, { text: '⿳吅大吅', regions: 'J', chars: ['𠾖'] }])
+    expect(sorted.figures.map(f => f.mj)).toEqual(['MJ030252', 'MJ057164', 'MJ058033'])
+    expect(sorted.alike.described).toEqual(['⿳吅犬吅', '⿳𫩏大𫩏', '⿳𫩏犬𫩏'])
+    expect(sorted.alike.chars).toEqual(['𠾖'])
+  })
+
   it('knows the ranges both faces take from Noto CJK JP', () => {
     expect(['㐀', '䶵', '一', '鿯'].map(notoDraws)).toEqual([true, true, true, true])
     expect(['䶶', '鿰', '𠀀', '邦\u{E0103}'].map(notoDraws)).toEqual([false, false, false, false])

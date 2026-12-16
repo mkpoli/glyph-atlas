@@ -192,7 +192,8 @@
   const ordered = $derived(chipsOf(shownGroups))
   const keyOf = $derived(new Map(ordered.slice(0, 10).map((form, i) => [form.char, '1234567890'[i]])))
   const q = $derived(query.trim().toUpperCase())
-  const matches = item => (!q || item.char.toUpperCase().includes(q) || (item.code_point ?? '').includes(q)) && !bar.some(chip => chip.char === item.char)
+  const coveredIds = $derived(new Set(bar.map(chip => chip.ids).filter(Boolean)))
+  const matches = item => (!q || item.char.toUpperCase().includes(q) || (item.code_point ?? '').includes(q)) && !bar.some(chip => chip.char === item.char) && !coveredIds.has(item.char)
   const derivedOptions = $derived(whole || listed.derived.length ? listed.derived : pickerDerived.char === asked ? pickerDerived.items : [])
   const sections = $derived([
     ...listed.chips ? [['related', t('chips.related'), listed.related]] : [],
@@ -241,7 +242,7 @@
       if (!composable(form.char) || seen.has(form.char)) continue
       seen.add(form.char)
       const stands = structureOf.get(form.char)
-      const ids = isDescription(form.char) ? form.char : (stands?.part ?? stands)?.label ?? ''
+      const ids = isDescription(form.char) ? form.char : form.ids || (stands?.part ?? stands)?.label || ''
       const start = isDescription(ids) ? ids : form.char
       out.push({ key: form.char, char: form.char, script: form.script ?? '', lang: form.lang ?? '', ids: isDescription(ids) ? ids : '', start, title: ids && ids !== form.char ? `${form.char} · ${ids}` : form.char })
     }
@@ -270,7 +271,7 @@
     if (isDescription(char)) return { text: char, lang, oncompose }
     if (!composable(char)) return null
     const stands = structureOf.get(char)
-    const text = (stands?.part ?? stands)?.label ?? ''
+    const text = form?.ids || (stands?.part ?? stands)?.label || ''
     const meta = [form?.mj, form?.regions].filter(Boolean).join(' · ')
     return { text, char, script, lang, meta, oncompose }
   }

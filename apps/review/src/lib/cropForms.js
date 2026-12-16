@@ -78,7 +78,7 @@ export function listForms(char) {
       const twin = v => twins.has(v.char)
       const family = sealsLast(card?.grapheme?.members ?? [{ char }]).filter(offered)
       const members = family.filter(v => !twin(v)).map(entry)
-      const figureEntry = figure => ({ ...entry(figure), mj: figure.mj })
+      const figureEntry = figure => ({ ...entry(figure), mj: figure.mj, ...(figure.ids ? { ids: figure.ids } : {}) })
       const shapeEntry = ({ text, regions }) => ({ char: text, code_point: null, script: '', encoded: false, regions, lang: langOf(regions) })
       const shapes = regional.map(shapeEntry)
       const found = card?.variants ?? {}
@@ -86,12 +86,12 @@ export function listForms(char) {
       // The card's order: a form that writes this grapheme first (後: 后), then the others.
       const forms = [...found.items ?? [], ...(found.related ?? []).filter(v => v.written || writers.has(v.char))].filter(v => !writes.has(v.char) && offered(v) && !twin(v))
         .sort((a, b) => writers.has(b.char) - writers.has(a.char))
-      // One drawn as the bare character is among the forms set apart.
-      const apart = new Set([...alike.figures.map(figure => figure.char), ...alike.shapes.map(shape => shape.text)])
+      // One drawn as the bare character or already described by an offered figure is among the forms set apart.
+      const apart = new Set([...alike.figures.map(figure => figure.char), ...alike.shapes.map(shape => shape.text), ...alike.described ?? []])
       const carried = (found.forms ?? []).filter(form => !apart.has(form.char)).map(carriedEntry)
       const variants = [...figures.map(figureEntry), ...shapes, ...forms.map(entry), ...carried]
       const related = [...found.items ?? [], ...found.related ?? []].filter(v => !forms.includes(v) && offered(v) && !twin(v)).map(entry)
-      const derived = (found.derived ?? []).map(derivedEntry)
+      const derived = (found.derived ?? []).filter(form => !apart.has(form.char)).map(derivedEntry)
       const seen = new Set(members.map(m => m.char))
       const fresh = list => list.filter(item => !seen.has(item.char) && seen.add(item.char))
       return { members, variants: fresh(variants), related: fresh(related), derived: fresh(derived),
