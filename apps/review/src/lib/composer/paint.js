@@ -5,6 +5,7 @@
 // composer knows it by (`parts.js`).
 
 const painted = new Map(), painting = new Map()
+const paintedStrict = new Map(), paintingStrict = new Map()
 // A sequence that could not be drawn is tried again after five minutes, as `loadDrawing` asks again
 // after a miss, so a failed request does not keep it as text for the whole visit.
 const MISS_MS = 5 * 60 * 1000
@@ -21,6 +22,9 @@ const loadRenderer = () => renderer ??= Promise.all([
 
 /** The browser's drawing of the description `text`: its URL, null where it cannot be drawn, undefined until known. */
 export const paintedDrawing = text => painted.get(text.normalize('NFC'))
+
+/** The browser's strict drawing of `text` (no empty slots or approximate operators): URL, null, or undefined. */
+export const paintedStrictDrawing = text => paintedStrict.get(text.normalize('NFC'))
 
 /** Draws the description `text` once, answering its URL or null. */
 export function paintDrawing(text) {
@@ -39,4 +43,28 @@ export function paintDrawing(text) {
     return url
   }))
   return painting.get(text)
+}
+
+/**
+ * Draws `text` with han-compose only when it can be reproduced cleanly (no unresolved slots,
+ * no placeholder `⬚`/`？`, and no approximate operators). Used for Sans rendering of IVD sequences
+ * where falling back to the Serif font is preferable to an incomplete composition.
+ */
+export function paintStrictDrawing(text) {
+  text = text.normalize('NFC')
+  if (paintedStrict.has(text)) return Promise.resolve(paintedStrict.get(text))
+  if (typeof Worker === 'undefined') return Promise.resolve(null)
+  if (!paintingStrict.has(text)) paintingStrict.set(text, loadRenderer().then(async ({ drawingSvg, composerPainter, composerText }) => {
+    const sequence = await composerText(text)
+    if (!sequence || sequence.includes('⬚') || sequence.includes('？')) return null
+    const drawn = await composerPainter().paint(sequence)
+    if (!drawn?.d || drawn.slots?.length || drawn.approximate?.length) return null
+    return URL.createObjectURL(new Blob([drawingSvg(drawn, { placeholders: false })], { type: 'image/svg+xml' }))
+  }).catch(() => null).then(url => {
+    paintedStrict.set(text, url)
+    paintingStrict.delete(text)
+    if (url === null) setTimeout(() => paintedStrict.delete(text), MISS_MS)
+    return url
+  }))
+  return paintingStrict.get(text)
 }
