@@ -278,7 +278,7 @@ def _unit_row(row: dict[str, Any]) -> dict[str, Any]:
         "unit_id": row.get("unit_id"),
         "char": row.get("char"),
         "code_point": row.get("codepoint") or row.get("code_point"),
-        "role": thumb.get("role") or "glyph",
+        "role": row.get("role") or thumb.get("role") or "glyph",
         "source_kind": row.get("source_kind"),
         "method": row.get("method"),
         "score": row.get("heuristic_score"),

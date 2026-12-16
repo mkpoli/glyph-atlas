@@ -339,7 +339,7 @@ def build(
         units_by_page: dict[str, list[dict[str, Any]]] = defaultdict(list)
         all_unit_ids: list[str] = []
         if ufiles:
-            for urow in _read_parquet_rows(ufiles, ["id", "document_id", "page_id", "line_id", "seq", "box"]):
+            for urow in _read_parquet_rows(ufiles, ["id", "document_id", "page_id", "line_id", "seq", "box", "role"]):
                 doc_id = urow.get("document_id")
                 pid = urow.get("page_id")
                 uid = urow.get("id")
@@ -392,10 +392,10 @@ def build(
                     matched_units += 1
                     box = _clean_box(u.get("box"))
                     line_id = u.get("line_id") or None
-                    if box:
-                        packed_units.append([cid, box[0], box[1], box[2], box[3], line_id])
-                    else:
-                        packed_units.append([cid, None, None, None, None, line_id])
+                    packed = [cid, *(box or [None] * 4), line_id]
+                    if u.get("role"):
+                        packed.append(u["role"])
+                    packed_units.append(packed)
                 page_entry: dict[str, Any] = {
                     "id": pid,
                     "seq": seq,

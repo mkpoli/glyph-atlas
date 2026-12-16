@@ -12,8 +12,9 @@ export const unslug = value => /^U\+[0-9A-F]{4,6}(-U\+[0-9A-F]{4,6})*$/.test(val
   ? value.split('-').join(' ') : null
 
 /** Non-default display options serialized into gallery and collection URLs. */
-export function displayQuery({ reviewed = '', withheld = '', layout = '', ink = '' } = {}) {
+export function displayQuery({ roles = '', reviewed = '', withheld = '', layout = '', ink = '' } = {}) {
   return {
+    ...(roles ? { roles } : {}),
     reviewed: reviewed === 'hide' ? 'hide' : '',
     withheld: withheld === 'show' ? 'show' : '',
     layout: layout === 'grid' ? 'grid' : '',
@@ -37,11 +38,11 @@ export function readDisplayParams(searchParams) {
 /** The widening a page is shown with: a grapheme's page gathers every form of it, and a character's shows
  *  the character alone, or with its 異体字 (`scope=variants`). */
 export const expandFor = (of, scope = null) => of === 'grapheme' ? 'grapheme' : scope === 'variants' ? 'variants' : 'none'
-const pageAddress = (of, codePoint, { scope = null, visual = '', style = '', order = '', sort = '', per = '', years = '', reviewed = '', withheld = '', layout = '', ink = '' } = {}) => {
+const pageAddress = (of, codePoint, { scope = null, visual = '', style = '', order = '', sort = '', per = '', years = '', roles = '', reviewed = '', withheld = '', layout = '', ink = '' } = {}) => {
   const perNum = Number(per)
   const perValue = order === 'book' && [12, 24, 120].includes(perNum) ? String(perNum) : ''
   const sortValue = order === 'book' && ['fewest', 'year', 'year_desc'].includes(sort) ? sort : ''
-  const query = new URLSearchParams(Object.entries({ scope, visual, style, order, sort: sortValue, per: perValue, years, ...displayQuery({ reviewed, withheld, layout, ink }) }).filter(([, value]) => value))
+  const query = new URLSearchParams(Object.entries({ scope, visual, style, order, sort: sortValue, per: perValue, years, ...displayQuery({ roles, reviewed, withheld, layout, ink }) }).filter(([, value]) => value))
   return `/${of}/${slug(codePoint)}` + (query.size ? '?' + query : '')
 }
 /** The page of one character, with the scope (`variants`), style group, order and years it is shown with. */
@@ -81,7 +82,7 @@ export function canonicalAddress(card, expand) {
 }
 
 /** The collection with a search and filters: a grapheme key, a work's document id, a script group, a style group and display options. */
-export function collectionAddress({ q = '', grapheme = '', work = '', group = 'all', style = '', reviewed = '', withheld = '', layout = '', ink = '' } = {}) {
-  const query = new URLSearchParams(Object.entries({ q, grapheme, work, group: group === 'all' ? '' : group, style, ...displayQuery({ reviewed, withheld, layout, ink }) }).filter(([, value]) => value))
+export function collectionAddress({ q = '', grapheme = '', work = '', group = 'all', style = '', roles = '', reviewed = '', withheld = '', layout = '', ink = '' } = {}) {
+  const query = new URLSearchParams(Object.entries({ q, grapheme, work, group: group === 'all' ? '' : group, style, ...displayQuery({ roles, reviewed, withheld, layout, ink }) }).filter(([, value]) => value))
   return '/' + (query.size ? '?' + query : '')
 }

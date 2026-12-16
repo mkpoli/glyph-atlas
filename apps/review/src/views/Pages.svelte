@@ -1,4 +1,6 @@
 <script>
+  import CropRoles from '../components/CropRoles.svelte'
+  import { cropRole, inRoles, roleCounts, roleGroups } from '../lib/cropRoles.js'
   import { onMount, tick, untrack } from 'svelte'
   import FormText from '../components/FormText.svelte'
   import IdsPick from '../components/IdsPick.svelte'
@@ -76,6 +78,14 @@
     }
     return unseen.length ? insertUnitsInReadingOrder(ordered, unseen, effectiveBox, pageWritingMode) : ordered
   })
+  let roles = $state(roleGroups)
+  const counts = $derived(roleCounts(allUnits))
+  const tagged = $derived(counts.headword + counts.nonheadword > 0)
+  // Editing, sequence numbers and order changes always refer to the complete page.
+  const shownUnits = $derived(editing || drawing ? allUnits : allUnits.filter(unit => inRoles(unit, roles)))
+  const position = $derived(new Map(allUnits.map((unit, index) => [unit.id, index])))
+  const unitRole = unit => tagged ? cropRole(unit) : undefined
+  const roleLabel = unit => unit.role === 'gloss' ? t('cropRole.gloss') : t(`cropRole.${cropRole(unit)}`)
   const unitById = id => allUnits.find(u => u.id === id) ?? null
   const isEdited = unit => Boolean(unit && (unit.isNew || editHasChanges(unit, edits[unit.id])))
   const dirtyEntries = $derived([
@@ -459,7 +469,7 @@
       return
     }
     if (onPage(unit)) open = unit
-    else inspect(unit.id, data.units.filter(item => item.character && !onPage(item)).map(item => ({ id: item.id })),
+    else inspect(unit.id, shownUnits.filter(item => item.character && !onPage(item)).map(item => ({ id: item.id })),
       (_id, result) => { if (result && data) loadPage(data.id, { keepView: true }) })
   }
   function changed(message) {
@@ -512,6 +522,7 @@
   })
   $effect(() => {
     const id = pageId
+    roles = roleGroups
     closed = false
     if (id && initial?.id === id) {
       generation++
@@ -534,6 +545,7 @@
   // Another crop of the same page opens on it without reloading the page.
   $effect(() => {
     focus
+    if (focus) roles = roleGroups
     untrack(() => { if (data?.id === pageId) centreFocus() })
   })
   onMount(() => {
@@ -545,7 +557,7 @@
   const unitLabel = unit => unit.code_point || unit.character || t('pages.box.unidentified')
   const origin = unit => unit.proposed ? t('pages.box.proposed') : unit.detected ? t('pages.box.confirmed')
     : unit.manual ? t('pages.box.drawn') : t('pages.box.imported')
-  const proposedCount = $derived(data ? data.units.filter(unit => unit.proposed).length : 0)
+  const proposedCount = $derived(data ? shownUnits.filter(unit => unit.proposed).length : 0)
   // The page's source under its title: holder, licence, dates and records, then the viewers its manifest opens in.
   const credit = $derived(data ? { holder: data.holder, attribution: data.attribution, licence: data.licence, rights_url: data.rights_url,
     catalogue_url: data.catalogue_url, honkoku_url: data.honkoku_url, dating: data.dating, dates: data.dates } : null)
@@ -636,6 +648,9 @@
     </section>
   {/if}
   {#if data}
+    {#if tagged && !editing && !drawing}
+      <div class="page-roles"><CropRoles {counts} {roles} onchange={value => { roles = value; showFrames = true }} /></div>
+    {/if}
     <div class="page-workspace">
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class="page-stage" class:drawing={(drawing && data.drawable) || (editing && adding)} bind:this={stage}
@@ -645,11 +660,13 @@
         <div class="page-sheet" class:blank={!data.image_url} style="width:{data.width}px;height:{data.height}px;transform:translate({tx}px,{ty}px) scale({scale})">
           {#if data.image_url}<img bind:this={pageImg} src={data.image_url} alt={t('pages.photoAlt', { number: data.seq + 1 })} draggable="false" fetchpriority="high" decoding="async" onload={() => thumbsReady = true} onerror={() => thumbsReady = true} />{/if}
           <svg viewBox="0 0 {data.width} {data.height}" aria-hidden="true">
-            {#each allUnits as unit, idx (unit.id)}
+            {#each shownUnits as unit (unit.id)}
+              {@const idx = position.get(unit.id)}
               {@const box = effectiveBox(unit)}
               {#if box}
                 {#if editing || showFrames}
-                  <rect data-unit={unit.id} class="unit-box"
+                  <rect data-unit={unit.id} data-role={unitRole(unit)} class="unit-box"
+                        class:auxiliary={unitRole(unit) === 'nonheadword' && unit.role !== 'gloss'}
                         class:manual={unit.manual || (unit.detected && !unit.proposed)}
                         class:proposed={unit.proposed}
                         class:unidentified={!effectiveChar(unit)}
@@ -759,7 +776,7 @@
         {/if}
       </div>
       <aside class="page-boxes" bind:this={list}>
-        <h2>{t('pages.boxes.count', { count: allUnits.length })}{#if proposedCount}<span class="proposed-count">{t('pages.boxes.proposed', { count: proposedCount })}</span>{/if}</h2>
+        <h2>{t('pages.boxes.count', { count: shownUnits.length })}{#if proposedCount}<span class="proposed-count">{t('pages.boxes.proposed', { count: proposedCount })}</span>{/if}</h2>
         {#if editing && allUnits.length > 1}
           <div class="order-toolbar" role="group" aria-label={t('pages.order.title')}>
             <span class="order-label">{t('pages.order.title')}</span>
@@ -847,9 +864,10 @@
           </div>
         {/if}
         {#if data.drawable && !editing}<p class="page-note">{t('pages.draw.hint')}</p>{/if}
-        {#if allUnits.length}
+        {#if shownUnits.length}
           <ul>
-            {#each allUnits as unit, idx (unit.id)}
+            {#each shownUnits as unit (unit.id)}
+              {@const idx = position.get(unit.id)}
               <li class:drop-target={editing && dropIndex === idx && dragIndex !== idx}
                   draggable={editing}
                   ondragstart={e => {
@@ -872,7 +890,7 @@
                     moveInOrder(from, idx)
                   }}
                   ondragend={() => { dragIndex = -1; dropIndex = -1 }}>
-                <button onclick={() => choose(unit)}
+                <button data-role={unitRole(unit)} title={origin(unit)} onclick={() => choose(unit)}
                         class:manual={onPage(unit) && !unit.proposed}
                         class:proposed={unit.proposed}
                         class:focused={unit.id === focus || (editing && unit.id === selectedId)}
@@ -881,7 +899,7 @@
                   <span class="box-seq">{idx + 1}</span>
                   <span class="box-glyph" style:background={unit.tone ?? undefined}>{#if unit.image && thumbsReady}<img src={unit.image} alt="" loading="lazy" decoding="async" fetchpriority="low" />{:else if !unit.image && isDescription(effectiveChar(unit))}<FormText text={effectiveChar(unit)} inline card={false} />{:else if !unit.image && effectiveChar(unit)}<ReferenceGlyph char={effectiveChar(unit)} code_point={unit.code_point ?? ''} size="sm" />{:else if !unit.image}<span class="box-none">?</span>{/if}</span>
                   <span class="box-name">{#if isDescription(effectiveChar(unit))}<FormText text={effectiveChar(unit)} inline card={false} />{:else}{effectiveChar(unit) || unitLabel(unit)}{/if}</span>
-                  <small>{unit.isNew ? t('pages.batch.new') : isEdited(unit) ? t('pages.batch.modified') : origin(unit)}</small>
+                  <small>{unit.isNew ? t('pages.batch.new') : isEdited(unit) ? t('pages.batch.modified') : tagged ? roleLabel(unit) : origin(unit)}</small>
                 </button>
                 {#if editing && isManualCrop(unit)}
                   <button type="button" class="box-remove-inline" disabled={busy}
@@ -947,10 +965,15 @@
   .page-sheet img{display:block;width:100%;height:100%;user-select:none;pointer-events:none;image-orientation:none}
   .page-sheet svg{position:absolute;inset:0;width:100%;height:100%}
   .unit-box{fill:light-dark(#d0890014, #d0890014);stroke:light-dark(#c07c00, #c07c00);stroke-width:1.5;cursor:pointer}
+  .page-roles{padding:0 0 8px}
+  .unit-box[data-role="headword"]{stroke-width:2}
+  .page-boxes button[data-role] .box-glyph{outline:2px solid var(--role-color);outline-offset:-2px}
+  .unit-box.auxiliary{stroke-dasharray:1 2}
   .unit-box.manual{fill:light-dark(#6356e51f, #6356e51f);stroke:var(--accent-solid);stroke-width:2}
   .unit-box.unidentified{stroke-dasharray:5 3}
   .unit-box.focused{fill:light-dark(#6356e533, #6356e533);stroke:var(--accent-solid);stroke-width:3}
   .unit-box.proposed{fill:light-dark(#0e8a7a2e, #0e8a7a2e);stroke:light-dark(#0e8a7a, #0e8a7a);stroke-width:2.5;stroke-dasharray:3 2}
+  .unit-box[data-role]{stroke:var(--role-color);fill:color-mix(in srgb,var(--role-color) 8%,transparent)}
   .unit-box.edited{fill:light-dark(#0e8a7a29, #0e8a7a29);stroke:light-dark(#0e8a7a, #0e8a7a);stroke-width:2.5}
   .unit-box.bad-crop{fill:light-dark(#d9302526, #d9302526);stroke:light-dark(#d93025, #d93025);stroke-dasharray:4 2}
   .unit-box.selected{fill:light-dark(#6356e533, #6356e533);stroke:var(--accent-solid);stroke-width:3;cursor:move}

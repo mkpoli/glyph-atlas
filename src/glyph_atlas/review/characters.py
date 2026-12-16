@@ -204,6 +204,7 @@ def _item(store: Store, unit: Unit, revision: int) -> dict[str, Any]:
     digest = _source_digest(store, unit)
     return {
         "id": unit.id,
+        **({"role": unit.role} if unit.role is not None else {}),
         "label": written_identity(unit) or transcription(unit),
         "script": str(unit.script),
         "jibo": refs.jibo_of_unit(unit.unicode),
@@ -393,6 +394,7 @@ class Layers:
         state = self.state(unit.id)
         return {
             "id": unit.id,
+            **({"role": unit.role} if unit.role is not None else {}),
             "label": written_identity(unit) or transcription(unit) or form,
             "written_character": written_identity(unit) or None,
             "code_point": form,

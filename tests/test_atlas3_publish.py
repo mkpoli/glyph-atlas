@@ -402,11 +402,12 @@ def test_a_page_bundle_carries_the_whole_record_but_what_the_crop_row_holds(layo
     root, publish, _remote = layout
     row = list(unit("ex:a1", "hl:p1", {"x": 0, "y": 0, "w": 10, "h": 10}, "お"))
     data = json.loads(row[-1])
-    data.update(production_evidence=[{"source": "colophon"}], context=True, source_scale=[1, 1], state="pending")
+    data.update(role="gloss", production_evidence=[{"source": "colophon"}], context=True, source_scale=[1, 1], state="pending")
     row[-1] = json.dumps(data)
     run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [tuple(row)]))
     pid = dict(sqlite3.connect(root / "out" / "mirror.sqlite").execute("SELECT text, id FROM ids"))["ex:a1"] // PAGE
     entry = json.loads(gzip.decompress((root / "out" / "pages" / f"{pid}-2.json.gz").read_bytes()))["crops"][0]
+    assert entry["role"] == "gloss"
     assert entry["production_evidence"] == [{"source": "colophon"}] and entry["context"] is True and entry["source_scale"] == [1, 1]
     assert "state" not in entry and "page_id" not in entry and entry["id"] == "ex:a1"
 

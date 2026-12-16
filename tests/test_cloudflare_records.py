@@ -356,7 +356,7 @@ def test_corpus_export_packs_cached_pages_locally_and_skips_uncached_remote_iiif
     ], Page)
     tables.write(corpus_dir / "units.parquet", [
         Unit(id="hl:d1:0:1", document_id="hl:d1", page_id="hl:d1:0", kind="char", granularity="char",
-             box=Box(x=20, y=20, w=40, h=40), unicode="U+4E00", text_source="一", method="import"),
+             role="headword", box=Box(x=20, y=20, w=40, h=40), unicode="U+4E00", text_source="一", method="import"),
         Unit(id="hl:d1:1:1", document_id="hl:d1", page_id="hl:d1:1", kind="char", granularity="char",
              box=Box(x=20, y=20, w=40, h=40), unicode="U+4E8C", text_source="二", method="import"),
     ], Unit)
@@ -373,6 +373,7 @@ def test_corpus_export_packs_cached_pages_locally_and_skips_uncached_remote_iiif
     assert [r[0] for r in rows] == ["hl:d1:0:1"]
     _, obj, offset, size = rows[0]
     record = json.loads((out / obj).read_bytes()[offset:offset + size])
+    assert record["role"] == "headword"
     assert record["image"].startswith("/atlas/media/")
     assert record["context_image"].startswith("/atlas/media/")
     assert record["image"].rsplit("/", 1)[-1].removesuffix(".webp") in media_keys
