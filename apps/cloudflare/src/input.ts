@@ -1,5 +1,6 @@
 // What a write sends: its JSON body, bounded, and the text fields and characters in it.
 import { Problem } from './busy';
+import { FORM_TEXT_LONGEST } from './representation';
 
 type Json = Record<string, any>;
 
@@ -63,7 +64,7 @@ export const GRAPHEME_KEY = /^U\+[0-9A-F]{4,6}( U\+[0-9A-F]{4,6})*$/;
 export const graphemeText = (key: string) => key.split(' ').map(point => String.fromCodePoint(parseInt(point.slice(2), 16))).join('');
 // A grapheme key as a request names it, upper-cased with single spaces, or null when none is named.
 export function graphemeKey(value: string | null | undefined): string | null {
-  const key = text(value, 256, 'grapheme')?.toUpperCase().split(/\s+/).join(' ');
+  const key = text(value, FORM_TEXT_LONGEST, 'grapheme')?.toUpperCase().split(/\s+/).join(' ');
   if (!key) return null;
   if (!GRAPHEME_KEY.test(key) || key.split(' ').some(p => parseInt(p.slice(2), 16) > 0x10FFFF)) throw new Problem(422, 'Invalid grapheme.');
   return key;

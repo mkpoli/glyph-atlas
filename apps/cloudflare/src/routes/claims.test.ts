@@ -288,17 +288,39 @@ describe('the crop grapheme picker', () => {
     expect(await claim('U+3D307', again)).toEqual(made);
   });
 
-  it('names only a grapheme the site holds, on the generic route too', async () => {
-    const { local, version, pick, post } = graphemes();
-    await expect(pick('U+9999')).rejects.toThrow('422 No such character.');
+  it('adds a new grapheme on save (including IDS descriptions) and refuses invalid keys, on the generic route too', async () => {
+    const { db, env, local, version, pick, post, tools } = graphemes();
+    const saved = await pick('U+9999');
+    expect(saved.grapheme_claim).toMatchObject({ status: 'asserted', values: [{ grapheme: 'U+9999', char: '香', by: ['reader'] }] });
+    expect(db.query('SELECT text,head FROM graphemes WHERE text=?').get('香')).toEqual({ text: '香', head: null });
+    // Unencoded IDS (3 code points, like ⿱吅命, and 5 code points, like ⿰亻⿱一木) are added and saved.
+    const ids3 = 'U+2FF1 U+5405 U+547D';
+    const savedIds = await pick(ids3);
+    expect(savedIds.grapheme_claim).toMatchObject({ status: 'asserted', values: [{ grapheme: ids3, char: '⿱吅命', by: ['reader'] }] });
+    expect(db.query('SELECT text,head FROM graphemes WHERE text=?').get('⿱吅命')).toEqual({ text: '⿱吅命', head: null });
+    const ids5 = 'U+2FF0 U+4EBB U+2FF1 U+4E00 U+6728';
+    const savedIds5 = await pick(ids5);
+    expect(savedIds5.grapheme_claim).toMatchObject({ status: 'asserted', values: [{ grapheme: ids5, char: '⿰亻⿱一木', by: ['reader'] }] });
+    expect(db.query('SELECT text,head FROM graphemes WHERE text=?').get('⿰亻⿱一木')).toEqual({ text: '⿰亻⿱一木', head: null });
+    // A failed save (stale version) does not add the new grapheme.
+    await expect(setGrapheme(env, { id: crypto.randomUUID(), crop_version: 'stale', grapheme: 'U+9998' }, publicId(local), 'reader', tools))
+      .rejects.toThrow('409');
+    expect(db.query('SELECT text FROM graphemes WHERE text=?').get('\u9998')).toBeNull();
+    // Invalid keys and non-grapheme code points (including multi-character strings) are still refused without inserting.
     await expect(pick('後')).rejects.toThrow('422 Name a grapheme by its code points.');
     await expect(pick('U+005F8C')).rejects.toThrow('422 Name a grapheme by its code points.');
-    for (const key of ['U+110000', 'U+D800', 'U+FFFFFF']) await expect(pick(key)).rejects.toThrow('422 Name a grapheme by its code points.');
+    for (const key of ['U+110000', 'U+D800', 'U+FFFFFF', 'U+0020', 'U+2FF0', 'U+0041 U+0042']) await expect(pick(key)).rejects.toThrow('422 Name a grapheme by its code points.');
+    expect(db.query('SELECT text FROM graphemes WHERE text IN (?,?,?)').all(' ', '⿰', 'AB')).toEqual([]);
+    await pick(null);
     await expect(pick(null)).rejects.toThrow('409 You have no grapheme on this crop to clear.');
     const claim = (object: string) => post('/atlas/claims', { id: crypto.randomUUID(), crop_version: version(local), subject: publicId(local),
       predicate: 'has_grapheme', claims: [{ object }] }) as Promise<any>;
     await expect(claim('U+005F8C')).rejects.toThrow('422 U+005F8C cannot be the object of has_grapheme.');
     await expect(claim('U+110000')).rejects.toThrow('422 U+110000 cannot be the object of has_grapheme.');
+    await expect(claim('U+0020')).rejects.toThrow('422 U+0020 cannot be the object of has_grapheme.');
+    await expect(claim('U+0041 U+0042')).rejects.toThrow('422 U+0041 U+0042 cannot be the object of has_grapheme.');
+    expect((await claim('U+9997')).current[0]).toMatchObject({ predicate: 'has_grapheme', status: 'asserted', object: 'U+9997' });
+    expect(db.query('SELECT text,head FROM graphemes WHERE text=?').get('\u9997')).toEqual({ text: '\u9997', head: null });
     expect((await claim(AFTER)).current[0]).toMatchObject({ predicate: 'has_grapheme', status: 'asserted', object: AFTER });
   });
 
@@ -311,7 +333,7 @@ describe('the crop grapheme picker', () => {
     expect((await familyClaims(env, QUEEN, [2])).away.map(r => r.id)).toEqual([local]);
   });
 
-  it('files the crop\'s runs under the grapheme it is read as, and back once taken back', async () => {
+  it('files the crop\'s runs under the grapheme it is read as, and back once taken back (including IDS graphemes)', async () => {
     const { db, runs, local, corpus, pick } = graphemes();
     // A run 後后 whose 后 is the crop.
     db.exec(`UPDATE crops SET char=1 WHERE id=${corpus}`);
@@ -319,6 +341,11 @@ describe('the crop grapheme picker', () => {
     const held = () => [runs.query('SELECT graphemes FROM runs').all(), runs.query('SELECT graphemes,n FROM run_stats').all(), runs.query('SELECT crop,char FROM run_written').all()];
     await pick(AFTER);
     expect(held()).toEqual([[{ graphemes: '後後' }], [{ graphemes: '後後', n: 1 }], [{ crop: local, char: '后' }]]);
+    await pick(null);
+    expect(held()).toEqual([[{ graphemes: '後后' }], [{ graphemes: '後后', n: 1 }], []]);
+    // A new multi-code-point IDS grapheme preserves its boundary when refiling and restores on clear.
+    await pick('U+2FF0 U+4EBB U+2FF1 U+4E00 U+6728');
+    expect(held()).toEqual([[{ graphemes: '後⿰亻⿱一木' }], [{ graphemes: '後⿰亻⿱一木', n: 1 }], [{ crop: local, char: '后' }]]);
     await pick(null);
     expect(held()).toEqual([[{ graphemes: '後后' }], [{ graphemes: '後后', n: 1 }], []]);
   });
@@ -419,16 +446,26 @@ describe('a form written for a grapheme', () => {
     expect(await add(AFTER, true)).toMatchObject({ written_for: [], replaced: AFTER });
   });
 
-  it('takes back only the reader\'s own claim, and names only a grapheme the site holds', async () => {
+  it('takes back only the reader\'s own claim, adds new graphemes on save, and refuses invalid keys', async () => {
     const { db, env, tools, form, add } = await forms();
     await add(AFTER);
     await add(AFTER, false, 'other');
     expect(db.query("SELECT count(*) AS n FROM assertions WHERE predicate='written_for'").get()).toEqual({ n: 2 });
     expect((await add(AFTER, true, 'other')).written_for).toEqual([{ grapheme: AFTER, char: '後', by: ['reader'] }]);
     await expect(add(AFTER, true, 'third')).rejects.toThrow('409 You have not said this form writes 後.');
-    await expect(add('U+9999')).rejects.toThrow('422 No such character.');
+    expect((await add('U+9999')).written_for).toContainEqual({ grapheme: 'U+9999', char: '香', by: ['reader'] });
+    expect(db.query('SELECT text,head FROM graphemes WHERE text=?').get('香')).toEqual({ text: '香', head: null });
+    // Drawn form absent from graphemes resolves to its target head on save, replay, and removal.
+    const drawnId = crypto.randomUUID();
+    const drawnSaved = await add('U+F0000', false, 'reader', drawnId);
+    expect(drawnSaved).toMatchObject({ grapheme: 'U+4E8B' });
+    expect(drawnSaved.written_for).toContainEqual({ grapheme: 'U+4E8B', char: '事', by: ['reader'] });
+    expect(await add('U+F0000', false, 'reader', drawnId)).toEqual(drawnSaved);
+    expect(await add('U+F0000', true)).toMatchObject({ grapheme: 'U+4E8B', replaced: 'U+4E8B' });
     await expect(add('後')).rejects.toThrow('422 Name a grapheme by its code points.');
     await expect(add('U+005F8C')).rejects.toThrow('422 Name a grapheme by its code points.');
+    await expect(add('U+0020')).rejects.toThrow('422 Name a grapheme by its code points.');
+    await expect(add('U+0041 U+0042')).rejects.toThrow('422 Name a grapheme by its code points.');
     await expect(setWrittenFor(env, { id: crypto.randomUUID(), grapheme: AFTER }, 'fm:' + '0'.repeat(32), 'reader', tools))
       .rejects.toThrow('404 No such form.');
   });
