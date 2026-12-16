@@ -13,7 +13,7 @@ import { drawnHeads, formed } from '../forms';
 import { drawnForm } from '../representation';
 import { cropNow, filedRuns, planFormUndo, planReviewForm } from './claims';
 import { inspected } from './crop';
-import { FORM_COLUMNS, FORM_JOINS, STYLE_KIND, STYLE_TARGET, codePoints, foundCrop, formRow, recordQuery, redrawLimits, styleFields, type FormColumns, type RecordRow } from '../cropRecords';
+import { FORM_COLUMNS, FORM_JOINS, STYLE_KIND, STYLE_TARGET, codePoints, foundCrop, formRow, recordQuery, redrawLimits, resolveDerivedContext, styleFields, type FormColumns, type RecordRow } from '../cropRecords';
 import { resolveCrops } from '../ledger';
 import { body, canonical, compose, graphemeKey, graphemeText, text, unified, writtenCharacter } from '../input';
 import { readRecords, recordKey } from '../records';
@@ -700,8 +700,18 @@ async function save(env: Env, sent: Json, address: string | null, user: string, 
   for (const answer of answers) {
     const found = rows.get(answer.id)!;
     if (found instanceof Problem) throw found;
-    const row = found, current = row.data, glyph = row.kind === 1;
-    const limits = answer.box !== undefined ? redrawLimits(current) : null;
+    const row = found, glyph = row.kind === 1;
+    let current = row.data;
+    let limits = answer.box !== undefined ? redrawLimits(current) : null;
+    if (answer.box !== undefined && limits === null && current.context !== false && current.proxyable !== false && current.crop_box) {
+      const read = await bundle(env, pageOf(row.id), row.pageRevision);
+      const derived = await resolveDerivedContext(env, current, read?.page ?? null, current.page_id ?? null);
+      if (derived) {
+        current = { ...current, ...derived };
+        row.data = current;
+        limits = redrawLimits(current);
+      }
+    }
     const needsPageBounds = answer.box !== undefined && limits !== null &&
       typeof answer.box === 'object' && answer.box !== null &&
       ['x', 'y', 'w', 'h'].every(k => Number.isSafeInteger(answer.box[k])) &&

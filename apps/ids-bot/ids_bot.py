@@ -885,6 +885,7 @@ def fetch_card(sequence: str, *, timeout: float = CARD_TIMEOUT) -> bytes:
     request = urllib.request.Request(card_url(sequence), headers={
         "User-Agent": USER_AGENT,
         "Accept": "image/png",
+        "Cache-Control": "no-cache",
     })
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
@@ -1096,7 +1097,7 @@ class Bot:
         self.state = state
         self.refresh_seconds = refresh_seconds
         self._fetch_card = fetch_card
-        self._card_cache: OrderedDict[str, tuple[str, int, int, int]] = OrderedDict()
+        self._uploads: OrderedDict[bytes, str] = OrderedDict()
         self._dedup_seconds = dedup_seconds
         self._recent: dict[tuple[str, str], float] = {}
         self.user_id = ""
@@ -1192,24 +1193,11 @@ class Bot:
                     # stop the stream or replay it after a restart.
                     log.exception("answering in %s", room_id)
 
-    def _card_media(self, sequence: str) -> tuple[str, int, int, int]:
-        """Return `(mxc_uri, size, width, height)` for `sequence`, reusing cached uploads."""
-        cached = self._card_cache.get(sequence)
-        if cached is not None:
-            self._card_cache.move_to_end(sequence)
-            return cached
-        data = self._fetch_card(sequence)
-        width, height = png_dimensions(data)
-        mxc_uri = self.upload(data, "image/png", card_filename(sequence))
-        entry = (mxc_uri, len(data), width, height)
-        self._card_cache[sequence] = entry
-        if len(self._card_cache) > CARD_CACHE_SIZE:
-            self._card_cache.popitem(last=False)
-        return entry
-
     def _send_single_card(self, room_id: str, event_id: str, sequence: str, index: int) -> bool:
         try:
-            mxc_uri, size, width, height = self._card_media(sequence)
+            data = self._fetch_card(sequence)
+            width, height = png_dimensions(data)
+            mxc_uri = self._upload_card(data, card_filename(sequence))
         except (CardError, MatrixError) as error:
             log.warning("card for %s in %s: %s; falling back to link", sequence, room_id, error)
             return False
@@ -1218,7 +1206,7 @@ class Bot:
         content = image_reply_content(
             sequence,
             mxc_uri,
-            size=size,
+            size=len(data),
             width=width,
             height=height,
             event_id=event_id,
@@ -1266,7 +1254,7 @@ class Bot:
                 seq, data = fetched[0]
                 width, height = png_dimensions(data)
                 try:
-                    mxc_uri = self.upload(data, "image/png", card_filename(seq))
+                    mxc_uri = self._upload_card(data, card_filename(seq))
                     txn = transaction_id(event_id, 0)
                     path = f"/_matrix/client/v3/rooms/{_room(room_id)}/send/m.room.message/{txn}"
                     self.send(path, image_reply_content(
@@ -1284,7 +1272,7 @@ class Bot:
                     for idx, (seq, data) in enumerate(fetched):
                         width, height = png_dimensions(data)
                         try:
-                            mxc_uri = self.upload(data, "image/png", card_filename(seq))
+                            mxc_uri = self._upload_card(data, card_filename(seq))
                             txn = transaction_id(event_id, idx)
                             path = f"/_matrix/client/v3/rooms/{_room(room_id)}/send/m.room.message/{txn}"
                             self.send(path, image_reply_content(
@@ -1296,7 +1284,7 @@ class Bot:
                 else:
                     width, height = png_dimensions(combined)
                     try:
-                        mxc_uri = self.upload(combined, "image/png", list_filename(seqs))
+                        mxc_uri = self._upload_card(combined, list_filename(seqs))
                         txn = transaction_id(event_id, "list")
                         path = f"/_matrix/client/v3/rooms/{_room(room_id)}/send/m.room.message/{txn}"
                         self.send(path, image_list_reply_content(
@@ -1326,9 +1314,18 @@ class Bot:
                 raise
         raise AssertionError("unreachable")
 
-    def upload(self, data: bytes, content_type: str, filename: str) -> str:
-        """Upload one media file, waiting out a rate limit instead of losing the card to it."""
-        return self._with_rate_limit(lambda: self.matrix.upload(data, content_type, filename))
+    def _upload_card(self, data: bytes, filename: str) -> str:
+        """Reuse an upload only when the current single or stacked PNG has identical bytes."""
+        digest = hashlib.sha256(data).digest()
+        cached = self._uploads.get(digest)
+        if cached is not None:
+            self._uploads.move_to_end(digest)
+            return cached
+        uri = self._with_rate_limit(lambda: self.matrix.upload(data, "image/png", filename))
+        self._uploads[digest] = uri
+        if len(self._uploads) > CARD_CACHE_SIZE:
+            self._uploads.popitem(last=False)
+        return uri
 
     def send(self, path: str, content: dict[str, Any]) -> None:
         """Send one message, waiting out a rate limit instead of losing the answer to it."""

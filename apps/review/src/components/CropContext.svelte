@@ -141,7 +141,7 @@
   const known = $derived(rawKnown?.w > 0 && rawKnown?.h > 0 ? rawKnown : null)
   const cut = $derived(known ? cropCut(known, {
     padded: isPaddedCrop(item, { corpus: isCorpus, data }),
-    contextBox: !isCorpus || data?.context_basis === 'derived_viewport' ? data?.context_box : null,
+    contextBox: !isCorpus || data?.context_basis === 'derived_viewport' || data?.context_basis === 'page_photo' ? data?.context_box : null,
   }) : null)
   const early = $derived.by(() => {
     if (!known) return ''

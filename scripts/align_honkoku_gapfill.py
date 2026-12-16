@@ -45,6 +45,10 @@ def _find_cached_image(image_root: Path, sha: str) -> Path | None:
     return Path(matches[0]) if matches else None
 
 
+def _is_gap_id(uid: str) -> bool:
+    return uid.startswith(("hl-gap:", "gap:hk:"))
+
+
 def select_target_books(
     atlas: sqlite3.Connection,
     mirror: sqlite3.Connection,
@@ -64,7 +68,9 @@ def select_target_books(
         # Select all hl:/hk: books that have unreviewed kind=8 (batch-relabel/OCR) events on hl-gap: crops.
         gap_ids = {
             r[0]
-            for r in mirror.execute("SELECT id FROM ids WHERE text LIKE 'hl-gap:%'").fetchall()
+            for r in mirror.execute(
+                "SELECT id FROM ids WHERE text LIKE 'hl-gap:%' OR text LIKE 'gap:hk:%'"
+            ).fetchall()
         }
         book_ids: set[int] = set()
         for cid, bid in atlas.execute(
@@ -143,6 +149,8 @@ def main(argv: list[str] | None = None) -> int:
 
     target_books = select_target_books(atlas, mirror, books=args.books, reconcile_ocr=args.reconcile_ocr)
     if not target_books:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text("[]\n", encoding="utf-8")
         print("No matching Honkoku books found.")
         return 0
 
@@ -227,11 +235,11 @@ def main(argv: list[str] | None = None) -> int:
                 merged = {**entry, "label": char_text or ""}
                 live_entries.append(merged)
                 uid = entry["id"]
-                is_gap = uid.startswith("hl-gap:")
+                is_gap = _is_gap_id(uid)
                 is_pending = state == 0 and not styled(atlas, cid)
                 if not is_gap and char_text:
                     anchor_ids.add(uid)
-                elif is_pending and (not char_text or (args.reconcile_ocr and is_gap and cid in ocr_page_cids)):
+                elif is_gap and is_pending and (not char_text or (args.reconcile_ocr and cid in ocr_page_cids)):
                     target_entries.append(merged)
 
             if not target_entries:

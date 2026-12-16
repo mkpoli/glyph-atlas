@@ -97,7 +97,11 @@ def clean_honkoku_line(raw_line: str) -> str:
     if not line:
         return ""
     if NOTATION.search(line):
-        chars = [c.text for c in koji.parse(line).chars if c.role in DOCUMENT_ROLES]
+        chars = [
+            c.text
+            for c in koji.parse(line).chars
+            if c.role in DOCUMENT_ROLES or (c.role == "gap" and c.text == "〓")
+        ]
         line = "".join(chars)
     return _NON_CHAR_RE.sub("", line)
 
@@ -114,6 +118,8 @@ def extract_honkoku_lines(text_raw: str) -> list[str]:
 
 @lru_cache(maxsize=16384)
 def equiv_codes(ch: str) -> frozenset[str]:
+    if len(ch) != 1:
+        return frozenset()
     codes = {f"U+{ord(ch):04X}"}
     for v, _ in refs.variants(ch):
         if len(v) == 1:
@@ -127,6 +133,8 @@ def are_variants(a: str, b: str, family_head: dict[str, str] | None = None) -> b
         return True
     if family_head and family_head.get(a) and family_head.get(a) == family_head.get(b):
         return True
+    if len(a) != 1 or len(b) != 1:
+        return False
     return f"U+{ord(b):04X}" in equiv_codes(a) or f"U+{ord(a):04X}" in equiv_codes(b)
 
 
@@ -280,17 +288,24 @@ def dp_align_column(
                     s_row[j] = 0.0
                     c_row[j] = 12.0
         else:
-            other_p = max(float(p[other_idx]), 0.05) if (p is not None and other_idx >= 0) else 0.0
+            other_dp_p = max(float(p[other_idx]), 0.05) if (p is not None and other_idx >= 0) else 0.0
             for j, ch in enumerate(text):
                 if ch == "〓":
-                    s_row[j] = 0.05
+                    s_row[j] = 0.0
                     c_row[j] = 4.0 + small_pen
                 else:
                     if p is None:
                         sc = 0.0
+                        dp_p = 0.0
                     else:
                         idxs = line_cls_idxs[j]
-                        sc = float(sum(p[k] for k in idxs)) if idxs else other_p
+                        if idxs:
+                            sc = float(sum(p[k] for k in idxs))
+                            dp_p = sc
+                        else:
+                            # Keep OOV fallback out of relabel evidence so OOV chars require positional support.
+                            sc = 0.0
+                            dp_p = other_dp_p
                     # Soft agreement boost when an existing OCR label already matches the Honkoku char/variant.
                     if lbl and (
                         lbl == ch
@@ -298,8 +313,9 @@ def dp_align_column(
                         or (lbl_cp and lbl_cp in line_equiv[j])
                     ):
                         sc = max(sc, 0.50)
+                        dp_p = max(dp_p, 0.50)
                     s_row[j] = sc
-                    c_row[j] = -math.log(max(sc, 1e-4)) + small_pen
+                    c_row[j] = -math.log(max(dp_p, 1e-4)) + small_pen
 
     for i in range(1, m + 1):
         s_box = box_skip_costs[i - 1]
@@ -507,7 +523,10 @@ def align_honkoku_page(
         col = columns[ci]
         line = honkoku_lines[li]
         aligned = pair_aligned[(ci, li)]
-        confident = [is_anc or sc >= 0.05 for _, _, sc, is_anc in aligned]
+        confident = [
+            (is_anc and sc >= 0.99) or (not is_anc and sc >= 0.05)
+            for _, _, sc, is_anc in aligned
+        ]
 
         for k, (bi, tj, sc, is_anc) in enumerate(aligned):
             c = col[bi]

@@ -398,6 +398,7 @@ describe('a crop\'s record', () => {
     expect(iiifContextFor({ ...baseRecord, context: false }, { width: 5436, height: 4080 })).toBeNull();
     expect(iiifContextFor({ ...baseRecord, proxyable: false }, { width: 5436, height: 4080 })).toBeNull();
     expect(iiifContextFor({ ...baseRecord, source: { image_service: 'http://127.0.0.1/iiif' } }, { width: 5436, height: 4080 })).toBeNull();
+    expect(iiifContextFor({ ...baseRecord, source_scale: [2, 2] }, { width: 5436, height: 4080 })).toBeNull();
 
     // End-to-end hydration resolves sibling page dimensions from the local page bundle without network calls.
     const siblingPage = nextPage(), corpusPage = nextPage(), gid = cropId(corpusPage, 0), pub = publicId(gid);
@@ -441,6 +442,58 @@ describe('a crop\'s record', () => {
       context_basis: 'derived_viewport',
       context_box: { x: 2299, y: 0, w: 1673, h: 2219 },
       context_image: `${service}/2299,0,1673,2219/900,/0/default.jpg`,
+      crop_editable: true,
+    });
+  });
+
+  it('derives page_photo context for local crops exported without context_image when page.photo is hosted', async () => {
+    const { db, objects, get } = setup();
+    const { pagePhotoContextFor } = await import('../cropRecords');
+    const photo = `/atlas/media/${'b'.repeat(64)}.webp`;
+    const localBase = {
+      origin: 'local',
+      proxyable: true,
+      context: true,
+      crop_box: { x: 200, y: 300, w: 80, h: 100 },
+      source_scale: [2, 2],
+      context_box: null,
+      context_image: null,
+    };
+    expect(pagePhotoContextFor(localBase, { photo, width: 1500, height: 2000 })).toEqual({
+      context: true,
+      context_box: { x: 0, y: 0, w: 3000, h: 4000 },
+      context_image: photo,
+      context_basis: 'page_photo',
+    });
+    expect(pagePhotoContextFor({ ...localBase, context: false }, { photo, width: 1500, height: 2000 })).toBeNull();
+    expect(pagePhotoContextFor({ ...localBase, proxyable: false }, { photo, width: 1500, height: 2000 })).toBeNull();
+    expect(pagePhotoContextFor(localBase, { photo: 'https://example.org/page.jpg', width: 1500, height: 2000 })).toBeNull();
+
+    const p = nextPage(), cid = cropId(p, 0), pub = publicId(cid);
+    objects.set(bundleKey(p, 1), gzipSync(JSON.stringify({
+      key: `doc:p${p}`, book: 1, rev: 1,
+      page: { width: 1500, height: 2000, photo },
+      crops: [{
+        slot: 0, id: `doc:p${p}:0`, label: 'あ', char: 'あ', code_point: 'U+3042',
+        box: { x: 100, y: 150, w: 40, h: 50 },
+        crop_box: { x: 200, y: 300, w: 80, h: 100 },
+        source_scale: [2, 2],
+        context: true, context_image: null, context_box: null,
+        image: `/atlas/media/${'c'.repeat(64)}.webp`,
+        image_sha256: hash, proxyable: true, licence: 'PD',
+      }],
+    })));
+    db.exec(`INSERT INTO pages(id,key,book,rev,next_slot) VALUES(${p},'doc:p${p}',1,1,1);
+      INSERT INTO crops(id,kind,book,char,production,category,style,state,quiz,shuffle,cut,revision)
+      VALUES(${cid},0,1,1,1,1,1,0,1,42,0,0)`);
+
+    const record = await (await get(`/atlas/characters/${pub}`)).json() as any;
+    expect(record).toMatchObject({
+      id: pub,
+      context: true,
+      context_basis: 'page_photo',
+      context_box: { x: 0, y: 0, w: 3000, h: 4000 },
+      context_image: photo,
       crop_editable: true,
     });
   });
