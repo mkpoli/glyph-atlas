@@ -9447,6 +9447,50 @@ def test_deepseek_nudges_empty_say_after_tool_calls_and_turn_recovers_after_work
     assert any("卡住" in m[1].get("body", "") or "缓" in m[1].get("body", "") for m in matrix.sent)
 
 
+def test_deepseek_flat_recovers_when_nudge_also_returns_empty_say_and_called_never_ghosts(tmp_path):
+    calls = []
+
+    class DoubleEmptySayDeepSeek(fish_bot.DeepSeek):
+        def _post(self, body, *, timeout=None, kind="chat"):
+            calls.append(body)
+            if len(calls) == 1:
+                return {"choices": [{"message": {
+                    "role": "assistant", "content": "",
+                    "tool_calls": [{"id": "tc1", "type": "function",
+                                    "function": {"name": "characters", "arguments": '{"text": "史"}'}}],
+                }}]}
+            if len(calls) in (2, 3):
+                # Both the post-tool round AND the tool_choice=none nudge return {"say": ""}
+                return {"choices": [{"message": {
+                    "role": "assistant",
+                    "content": '{"say": "", "react": null, "sticker": null, "issue": false}',
+                }}]}
+            # Call 4: tool-free flattened recovery must succeed
+            assert "tools" not in body and "tool_choice" not in body
+            return {"choices": [{"message": {
+                "role": "assistant",
+                "content": '{"say": "明代文人科举外也常读史汉和文选～", "react": null, "sticker": null, "issue": false}',
+            }}]}
+
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "chat.sqlite3"), owner="mkpoli")
+    ds = DoubleEmptySayDeepSeek("key")
+    act = ds.act("中文", "", [message_row("鱼，明代文人一般读啥书呢 他们读史汉不 读不读文选")], {},
+                 task="called", trigger=0, bot_user_id=USER, lookup=lookup)
+    assert act.say == ("明代文人科举外也常读史汉和文选～",)
+    assert len(calls) == 4
+
+    # Even when no working ack was sent (fast turn), a direct call with completely empty Act must not ghost
+    bot, matrix, store = make_bot(tmp_path / "bot_no_ack")
+    store.add_event("$q_fast_empty", ROOM, "@qq_user:example", fish_bot.now_ms(), "鱼，明代文人一般读啥书呢", "m.text", backfilled=False)
+    bot.lookup = fish_bot.Lookup(FakeWeb(), None, store, owner="mkpoli")
+    bot.gemini.act = lambda *a, **kw: fish_bot.Act(
+        say=(), react="", react_to=None, sticker="", issue=False, feedback=False, pr=False, recap=False, remember=False, interest=0
+    )
+    res = bot.turn(ROOM, "$q_fast_empty", task="called")
+    assert res.say and any("卡住" in s or "缓" in s for s in res.say)
+    assert any("卡住" in m[1].get("body", "") or "缓" in m[1].get("body", "") for m in matrix.sent)
+
+
 def test_queue_bookget_tool_creates_labelled_issue_and_blocks_invalid_hosts(tmp_path):
     captured = []
     gh = fish_bot.GitHub("fake-token", "mkpoli/glyph-atlas")
