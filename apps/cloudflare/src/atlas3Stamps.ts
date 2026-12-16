@@ -41,6 +41,9 @@ export async function claimsStampVersion(env: Env, now = Date.now()): Promise<st
 }
 // The publication the collection's crops come from, without the reviews since.
 export const publicationKey = (stamps: CatalogueStamps | null) => [stamps?.gen ?? 0, stamps?.import ?? 0].join(':');
+export async function publicationVersion(env: Env, now = Date.now()): Promise<string> {
+  return publicationKey(await catalogueStamps(env, now));
+}
 // The stamps that can change character totals, variants, carried forms, and witness decades:
 // publications, imports, review events, ledger claims, and form decisions (omitting `submission` and `undos`).
 export const characterKey = (stamps: CatalogueStamps | null) => [stamps?.gen ?? 0, stamps?.import ?? 0,

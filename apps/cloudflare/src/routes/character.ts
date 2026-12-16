@@ -35,8 +35,9 @@ function integer(q: URLSearchParams, key: string, fallback: number, max = 100000
   return n;
 }
 const fail = (status: number, message: string): never => { throw new Problem(status, message) };
-// Answers that change only with the catalogue are kept at the edge an hour.
-const KEPT = 3600;
+// Answers that change only with the catalogue are kept at the edge an hour; publication-only
+// answers (which never change between publications) are kept a full day.
+const KEPT = 3600, PUB_KEPT = 86400;
 async function edge<T>(ctx: ExecutionContext, key: Request, build: () => Promise<T>, kept = () => KEPT): Promise<T> {
   const cached = await caches.default.match(key);
   if (cached) return await cached.json() as T;
@@ -538,7 +539,7 @@ async function wordsOf(env: Env, ctx: ExecutionContext, origin: string, char: st
     const all: Record<string, string> = (await siteValue(env, 'word_sources', Date.now(), version)) || {};
     const used = [...new Set(rows.map(row => row.source))].sort();
     return { items, sources: Object.fromEntries(used.map(source => [source, all[source] ?? source])) };
-  });
+  }, () => PUB_KEPT);
 }
 
 // Galleries.

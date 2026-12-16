@@ -4,11 +4,11 @@
 // Browsers still receive `Cache-Control: private, no-cache` so signing in never shows a stale
 // anonymous page from the browser cache.
 
-export const HTML_EDGE_TTL_SECONDS = 60
+export const HTML_EDGE_TTL_SECONDS = 600
 
 // Explicit allowlist of localized paths (after stripping `/<locale>`) whose SSR HTML depends only
 // on the URL, theme, typeface, build version, and published catalogue state.
-const PUBLIC_HTML_PATH = /^\/(books(\/[^/]+)?|pages\/[^/]+|crop\/[^/]+|character\/[^/]+|grapheme\/[^/]+|form\/[^/]+|forms(\/[^/]+)?|structure\/[^/]+|chronology\/[^/]+|sequence\/[^/]+|roadmap|datasets|privacy|design|timeline|ranking)$/
+const PUBLIC_HTML_PATH = /^\/(books(\/[^/]+)?|pages\/[^/]+|crop\/[^/]+|character\/[^/]+|grapheme\/[^/]+|form\/[^/]+|forms(\/[^/]+)?|structure\/[^/]+|chronology\/[^/]+|sequence\/[^/]+|roadmap|datasets|privacy|design|timeline|ranking|changelog)$/
 
 /** Whether an incoming request is eligible for the anonymous SSR HTML edge cache. */
 export function isCacheableHtmlRequest(request, strippedPath) {
