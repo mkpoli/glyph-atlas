@@ -238,3 +238,26 @@ def test_irg_ws_archive_registered_as_corpus() -> None:
     assert "irg-ws-archive" in ID_FAMILIES
     assert UNIT_ID_PREFIXES.get("irg-ws-archive:") == "irg-ws-archive"
     assert any(known["name"] == "irg-ws-archive" for known in KNOWN)
+
+
+def test_archive_multibox_evidence_keeps_cuts_unlabelled(tmp_path: Path) -> None:
+    cache = tmp_path / "cache" / "irg-ws-archive"
+    tsv_path = _build_fixture(cache)
+    ws2017_url = "https://hc.jsecs.org/irg/ws2017/data/g-evidence/GXM-00417.jpg"
+    ws2017_key = irg_ws_archive._cache_key_for_url("ws2017", ws2017_url)
+    _make_boxed_image(
+        cache / irg_ws_archive.EVIDENCE_DIR / ws2017_key,
+        (400, 220),
+        [(30, 40, 70, 80), (220, 40, 70, 80)],
+    )
+    out = tmp_path / "work" / "irg-ws-archive"
+    counts = irg_ws_archive.import_all(out, cache=cache, tsv_path=tsv_path, sets={"ws2017"}, offline=True)
+    assert counts["ambiguous_multi_box"] == 2
+    units = {u.id: u for u in tables.read(out / "units.parquet", Unit)}
+    for idx in (0, 1):
+        u = units[f"irg-ws-archive:ws2017:00004:GXM-00417:e0:p0:b{idx}"]
+        assert u.classification == Classification.UNIDENTIFIED
+        assert u.text_source is None
+        assert u.unicode is None
+        assert u.meta["ambiguous_multi_box"] is True
+        assert u.upstream["candidate_ids"] == "⿱一丛"
