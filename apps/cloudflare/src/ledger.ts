@@ -8,6 +8,7 @@ import catalogue from '../../../data/ledger.json';
 import { publicId } from './atlas3';
 import { catalogueStamps, headsKey } from './atlas3Stamps';
 import { idsCharacter } from './category';
+import { single } from './input';
 import { FORM_LONGEST, FORM_TEXT_LONGEST, drawnForm, isSequence } from './representation';
 
 type Json = Record<string, any>;
@@ -362,11 +363,11 @@ export const graphemeKey = (key: unknown): key is string => {
   const text = keyText(key);
   return keyOf(text) === key && (points.length <= 4 || idsCharacter(text));
 };
-/** Whether `text` may be added as a new grapheme: not control/format/surrogate/whitespace,
- *  not a bare combining mark, and if it begins with an IDS operator, a well-formed IDS. */
+/** Whether `text` may be added as a new grapheme: one grapheme cluster or a well-formed IDS,
+ *  with no control, format, surrogate, or whitespace characters and no leading combining mark. */
 export const validGraphemeText = (text: string): boolean => {
   if (!text || /[\p{Cc}\p{Cf}\p{Cs}\p{Z}]/u.test(text) || /^\p{M}/u.test(text)) return false;
-  return isSequence(text) ? idsCharacter(text) : true;
+  return isSequence(text) ? idsCharacter(text) : single(text);
 };
 /** Resolve a grapheme key to the head of its family. If the character is not in `graphemes` yet
  *  and is a valid grapheme (or a drawn form whose grapheme is resolved), returns `{ head, create: true }`

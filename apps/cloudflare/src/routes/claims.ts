@@ -418,17 +418,18 @@ export async function setWrittenFor(env: Env, input: Json, form: string, actor: 
   const ledger = ledgerTools(env, tools, ctx);
   const id = submissionId(input, tools), key = actor + ':' + id, signature = tools.canonical({ form, input });
   const saved = await savedSubmission(env, key, signature, tools.fail);
-  if (saved) return { id: form, grapheme: (await keyHeads(env, [input.grapheme], { fresh: true })).get(input.grapheme), written_for: await writtenForOf(env, form), replaced: saved.replaced ?? null };
+  if (saved) return { id: form, grapheme: saved.grapheme ?? (await resolveGrapheme(env, input.grapheme))?.head ?? (await keyHeads(env, [input.grapheme], { fresh: true })).get(input.grapheme),
+    written_for: await writtenForOf(env, form), replaced: saved.replaced ?? null };
   if (!FORM_ID.test(form) || !await env.ATLAS.prepare('SELECT 1 FROM forms WHERE id=?').bind(form).first()) tools.fail(404, 'No such form.');
   const named = input.grapheme == null ? null : tools.text(input.grapheme, FORM_TEXT_LONGEST, 'grapheme', true)!;
   if (!graphemeKey(named)) return tools.fail(422, 'Name a grapheme by its code points.');
   const remove = input.remove === true;
   const ownOf = (grapheme: string) => env.ATLAS.prepare(ownWrittenForQuery(ownedActors(actor))).bind(form, grapheme, actor).first<{ id: string }>();
-  // A claim is taken back by the key it was recorded under, or by one that key heads.
+  // A claim is taken back by the key it was recorded under, or by one that key heads (or a drawn form's head).
   const resolved = remove ? null : await claimedHead(env, named, tools);
   let grapheme = remove ? named : resolved!.head, own = await ownOf(grapheme);
   if (remove && !own) {
-    const head = (await keyHeads(env, [named], { fresh: true })).get(named)!;
+    const head = (await resolveGrapheme(env, named))?.head ?? (await keyHeads(env, [named], { fresh: true })).get(named)!;
     if (head !== named) { grapheme = head; own = await ownOf(head); }
   }
   const linked = (await writtenForOf(env, form)).some(value => value.grapheme === grapheme);
@@ -438,7 +439,7 @@ export async function setWrittenFor(env: Env, input: Json, form: string, actor: 
   // the answer is saved so a retry reads it.
   if (!remove && own && linked) {
     await env.ATLAS.prepare('INSERT OR IGNORE INTO ledger_submissions(id,actor,request,response,at) VALUES(?,?,?,?,?)')
-      .bind(key, actor, signature, JSON.stringify({ submission: key, subject: form, replaced: null }), at).run();
+      .bind(key, actor, signature, JSON.stringify({ submission: key, subject: form, grapheme, replaced: null }), at).run();
     return { id: form, grapheme, written_for: await writtenForOf(env, form), replaced: null };
   }
   const plan: Plan = { statements: [], keys: [] };
@@ -455,7 +456,7 @@ export async function setWrittenFor(env: Env, input: Json, form: string, actor: 
     plan.statements.push(...claim.statements); plan.keys.push(...claim.keys);
     if (resolved?.create) plan.statements.unshift(ensureGraphemeStatement(env, grapheme));
   }
-  await commitPlan(env, { key, actor, signature, at }, plan, { submission: key, subject: form, replaced: remove ? grapheme : null }, ledger);
+  await commitPlan(env, { key, actor, signature, at }, plan, { submission: key, subject: form, grapheme, replaced: remove ? grapheme : null }, ledger);
   return { id: form, grapheme, written_for: await writtenForOf(env, form), replaced: remove ? grapheme : null };
 }
 

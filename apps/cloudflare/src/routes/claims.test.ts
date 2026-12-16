@@ -306,11 +306,11 @@ describe('the crop grapheme picker', () => {
     await expect(setGrapheme(env, { id: crypto.randomUUID(), crop_version: 'stale', grapheme: 'U+9998' }, publicId(local), 'reader', tools))
       .rejects.toThrow('409');
     expect(db.query('SELECT text FROM graphemes WHERE text=?').get('\u9998')).toBeNull();
-    // Invalid keys and non-grapheme code points are still refused without inserting.
+    // Invalid keys and non-grapheme code points (including multi-character strings) are still refused without inserting.
     await expect(pick('後')).rejects.toThrow('422 Name a grapheme by its code points.');
     await expect(pick('U+005F8C')).rejects.toThrow('422 Name a grapheme by its code points.');
-    for (const key of ['U+110000', 'U+D800', 'U+FFFFFF', 'U+0020', 'U+2FF0']) await expect(pick(key)).rejects.toThrow('422 Name a grapheme by its code points.');
-    expect(db.query('SELECT text FROM graphemes WHERE text IN (?,?)').all(' ', '⿰')).toEqual([]);
+    for (const key of ['U+110000', 'U+D800', 'U+FFFFFF', 'U+0020', 'U+2FF0', 'U+0041 U+0042']) await expect(pick(key)).rejects.toThrow('422 Name a grapheme by its code points.');
+    expect(db.query('SELECT text FROM graphemes WHERE text IN (?,?,?)').all(' ', '⿰', 'AB')).toEqual([]);
     await pick(null);
     await expect(pick(null)).rejects.toThrow('409 You have no grapheme on this crop to clear.');
     const claim = (object: string) => post('/atlas/claims', { id: crypto.randomUUID(), crop_version: version(local), subject: publicId(local),
@@ -318,6 +318,7 @@ describe('the crop grapheme picker', () => {
     await expect(claim('U+005F8C')).rejects.toThrow('422 U+005F8C cannot be the object of has_grapheme.');
     await expect(claim('U+110000')).rejects.toThrow('422 U+110000 cannot be the object of has_grapheme.');
     await expect(claim('U+0020')).rejects.toThrow('422 U+0020 cannot be the object of has_grapheme.');
+    await expect(claim('U+0041 U+0042')).rejects.toThrow('422 U+0041 U+0042 cannot be the object of has_grapheme.');
     expect((await claim('U+9997')).current[0]).toMatchObject({ predicate: 'has_grapheme', status: 'asserted', object: 'U+9997' });
     expect(db.query('SELECT text,head FROM graphemes WHERE text=?').get('\u9997')).toEqual({ text: '\u9997', head: null });
     expect((await claim(AFTER)).current[0]).toMatchObject({ predicate: 'has_grapheme', status: 'asserted', object: AFTER });
@@ -449,9 +450,17 @@ describe('a form written for a grapheme', () => {
     await expect(add(AFTER, true, 'third')).rejects.toThrow('409 You have not said this form writes 後.');
     expect((await add('U+9999')).written_for).toContainEqual({ grapheme: 'U+9999', char: '香', by: ['reader'] });
     expect(db.query('SELECT text,head FROM graphemes WHERE text=?').get('香')).toEqual({ text: '香', head: null });
+    // Drawn form absent from graphemes resolves to its target head on save, replay, and removal.
+    const drawnId = crypto.randomUUID();
+    const drawnSaved = await add('U+F0000', false, 'reader', drawnId);
+    expect(drawnSaved).toMatchObject({ grapheme: 'U+4E8B' });
+    expect(drawnSaved.written_for).toContainEqual({ grapheme: 'U+4E8B', char: '事', by: ['reader'] });
+    expect(await add('U+F0000', false, 'reader', drawnId)).toEqual(drawnSaved);
+    expect(await add('U+F0000', true)).toMatchObject({ grapheme: 'U+4E8B', replaced: 'U+4E8B' });
     await expect(add('後')).rejects.toThrow('422 Name a grapheme by its code points.');
     await expect(add('U+005F8C')).rejects.toThrow('422 Name a grapheme by its code points.');
     await expect(add('U+0020')).rejects.toThrow('422 Name a grapheme by its code points.');
+    await expect(add('U+0041 U+0042')).rejects.toThrow('422 Name a grapheme by its code points.');
     await expect(setWrittenFor(env, { id: crypto.randomUUID(), grapheme: AFTER }, 'fm:' + '0'.repeat(32), 'reader', tools))
       .rejects.toThrow('404 No such form.');
   });
