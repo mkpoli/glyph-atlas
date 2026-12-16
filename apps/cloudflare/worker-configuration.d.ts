@@ -16,6 +16,8 @@ interface __BaseEnv_Env {
 	CONTACT: RateLimit;
 	OLD_IDS: RateLimit;
 	REQUESTS: RateLimit;
+	API_ANON: RateLimit;
+	API_BUILDS: RateLimit;
 	ASSETS: Fetcher;
 	MAIL_FROM: "sign-in@glyphatlas.org";
 	SIMILAR_INDEX_NAME: "glyph-atlas-similar-5dc40a3e";

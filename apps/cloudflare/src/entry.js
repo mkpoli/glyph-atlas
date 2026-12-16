@@ -20,14 +20,16 @@ globalThis.__GLYPH_ATLAS_API__ = { worker, viewer, providers, formsAvailable, ca
 // with no Origin, which the site's cross-site form check refuses; they go to the API directly.
 const SERVER_TO_SERVER = /^\/api\/auth\/oauth2\/(token|revoke|introspect)$/;
 
-// Hot read-only binary and health endpoints that have no SvelteKit page logic or CSRF check;
+// Hot read-only binary, health, and public API endpoints that have no SvelteKit page logic or CSRF check;
 // routing them straight to the API worker avoids SvelteKit router + handle hook CPU on every
-// crop tile, font chunk, avatar, and health check.
-const DIRECT_GET = /^\/(?:atlas\/(?:media|fonts)\/|api\/avatars\/|health$)/;
+// crop tile, font chunk, avatar, public API call, and health check.
+const DIRECT_GET = /^\/(?:atlas\/(?:media|fonts)\/|api\/(?:avatars|v1)\/|health$)/;
+const PUBLIC_API = /^\/api\/v1\//;
 
 function bypassSite(request) {
   const { pathname } = new URL(request.url);
   if (SERVER_TO_SERVER.test(pathname)) return true;
+  if (PUBLIC_API.test(pathname)) return true;
   return (request.method === 'GET' || request.method === 'HEAD') && DIRECT_GET.test(pathname);
 }
 
