@@ -178,20 +178,12 @@ def hosted_media_key(url):
 
 
 def validate_catalogue_images(src, catalogue_dir, tables, media_placed, published_place):
-    """Refuse to publish any live crop whose image or context_image is non-proxyable, external,
-    malformed, unreadable from its pack, or missing from the image key map."""
+    """Validate hosted images and return the required pack lengths for crops, contexts and scans."""
     bad, unmapped, missing_packs = [], [], []
-    shards = {}
+    needed = defaultdict(dict)
+    ends = media_map.pack_ends(media_placed.values())
     media_dir = OUT / "media"
     check_map = "media" in tables or (media_dir.is_dir() and any(media_dir.glob("*.json.gz")))
-
-    def mapped(key):
-        if key in media_placed:
-            return True
-        prefix = key[:3]
-        if prefix not in shards:
-            shards[prefix] = set(media_map.read_shard(prefix)["keys"])
-        return key[3:] in shards[prefix]
 
     def check_url(cid, field, url, *, required):
         if url is None or url == "":
@@ -201,8 +193,8 @@ def validate_catalogue_images(src, catalogue_dir, tables, media_placed, publishe
         key = hosted_media_key(url)
         if key is None:
             bad.append(f"{cid} ({field}={url!r})")
-        elif check_map and not mapped(key):
-            unmapped.append(f"{cid} ({field}={url})")
+        elif check_map and key not in media_placed:
+            needed[key[:3]][key[3:]] = (cid, field)
 
     if "units" in tables:
         for row_id, raw in src.execute("SELECT id, data FROM units WHERE origin='local' ORDER BY id"):
@@ -212,6 +204,10 @@ def validate_catalogue_images(src, catalogue_dir, tables, media_placed, publishe
                 continue
             check_url(row_id, "image", data.get("image"), required=True)
             check_url(row_id, "context_image", data.get("context_image"), required=False)
+
+    if "pages" in tables:
+        for row_id, raw in src.execute("SELECT id, data FROM pages"):
+            check_url(row_id, "photo", json.loads(raw).get("photo"), required=False)
 
     for table in ("corpus_units", "record_places"):
         if table not in tables:
@@ -243,9 +239,20 @@ def validate_catalogue_images(src, catalogue_dir, tables, media_placed, publishe
     if bad:
         sys.exit(f"{len(bad)} crops have non-proxyable or unhosted images, for example {', '.join(bad[:5])}; "
                  "pack them into /atlas/media/ first; nothing published")
+    # Resolve existing images a shard at a time, including catalogues without a media table.
+    for prefix, keys in needed.items():
+        shard = media_map.read_shard(prefix)
+        for suffix, (cid, field) in keys.items():
+            place = shard["keys"].get(suffix)
+            if place is None:
+                unmapped.append(f"{cid} ({field}=/atlas/media/{prefix}{suffix}.webp)")
+            else:
+                index, offset, size = place[:3]
+                media_map.require_range(ends, shard["objects"][index], offset, size)
     if unmapped:
-        sys.exit(f"{len(unmapped)} crops point at /atlas/media/ keys absent from the media map, for example "
+        sys.exit(f"{len(unmapped)} images point at /atlas/media/ keys absent from the media map, for example "
                  f"{', '.join(unmapped[:5])}; include their media table first; nothing published")
+    return ends
 
 
 def image_keys(entry):
@@ -715,6 +722,27 @@ def send(database, file, stamp):
         wrangler("d1", "execute", database, "--remote", "--yes", "--file", str(file))
         time.sleep(5)
     return applied(database, stamp)
+
+
+def verify_media_packs(ends):
+    """Check that R2 holds the byte ranges the image map will serve. One listing covers a whole catalogue."""
+    ends = ends.copy()
+    media_map.queued_ranges(ends)
+    if not ends:
+        return
+    listing = subprocess.run(["rclone", "lsf", f"{R2_REMOTE}:{BUCKET}/packs", "--files-only", "--max-depth", "1",
+                              "--format", "ps", "--separator", " ", "--s3-no-check-bucket"], capture_output=True, text=True, check=False)
+    if listing.returncode:
+        sys.exit(f"cannot verify image packs in R2: {listing.stderr.strip() or 'rclone lsf failed'}")
+    missing = set(ends)
+    for line in listing.stdout.splitlines():
+        name, _, size = line.rpartition(" ")
+        obj = f"packs/{name}"
+        if obj in ends and size.isdecimal() and int(size) >= ends[obj]:
+            missing.discard(obj)
+    if missing:
+        sys.exit(f"{len(missing)} image packs missing or too short in R2, for example {', '.join(sorted(missing)[:5])}. "
+                 "Upload the complete packs before publishing.")
 
 
 def upload(files, prefix=BUNDLE_PREFIX):
@@ -1500,7 +1528,15 @@ def published_bundles(m, cached):
 def finish_unfinished(m):
     for (name,) in m.ids.execute("SELECT run FROM pending ORDER BY run").fetchall():
         print(f"finishing {name}", flush=True)
-        deliver(m, OUT / "publish" / name)
+        run = OUT / "publish" / name
+        ends = {}
+        if (run / "image-packs.json").exists():
+            ends = json.loads((run / "image-packs.json").read_text())
+        elif (run / "media.json").exists():
+            # A run allocated before the full list of ranges was recorded.
+            ends = media_map.pack_ends(row[1:4] for row in json.loads((run / "media.json").read_text()))
+        verify_media_packs(ends)
+        deliver(m, run)
         if (OUT / "publish" / name / "refused-withdrawals.txt").exists():
             print(f"WARNING: {name} left withdrawn crops live that were reviewed on the site since; "
                   f"see {name}/refused-withdrawals.txt", file=sys.stderr, flush=True)
@@ -1678,7 +1714,9 @@ def main():
     if withdrawing and (len(withdrawing) < len(units) or "corpus_units" in tables or args.replacements):
         sys.exit("a withdrawal catalogue (withdraw.py) holds withdrawn units alone and is published without "
                  "--replacements; nothing published")
-    validate_catalogue_images(src, catalogue.parent if catalogue else None, tables, media, published_place)
+    pack_ends = validate_catalogue_images(src, catalogue.parent if catalogue else None, tables, media, published_place)
+    if not dry:
+        verify_media_packs(pack_ends)
     # A live crop with another box or image on its own page is re-cut: it keeps its id and its cut
     # moves on, so claims and reviews made on the old cut stay with it.
     recut = set()
@@ -2462,6 +2500,8 @@ def main():
     if unmapped:
         (run / "unmapped.json").write_text(json.dumps(sorted(unmapped)))
         print(f"{len(unmapped)} images of withdrawn crops leave the image key map", flush=True)
+    if pack_ends:
+        (run / "image-packs.json").write_text(json.dumps(pack_ends))
     if fresh_media:
         (run / "media.json").write_text(json.dumps(fresh_media))
     if flags:

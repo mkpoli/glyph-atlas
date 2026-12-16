@@ -7,6 +7,8 @@ import re
 import sqlite3
 import sys
 from pathlib import Path
+from subprocess import CompletedProcess
+from types import SimpleNamespace
 
 import pytest
 
@@ -70,6 +72,11 @@ class FakeD1:
         self.dbs["glyph-atlas-v3"].execute("INSERT INTO imports VALUES(?, 0)", (f"build:{build}",))
         self.dbs["glyph-atlas-v3"].commit()
         self.uploaded = []
+        self.packs = {}
+
+    def list_packs(self, args, **kwargs):
+        assert args[:2] == ["rclone", "lsf"] and args[2].endswith("/packs")
+        return CompletedProcess(args, 0, "".join(f"{Path(name).name} {size}\n" for name, size in self.packs.items()))
 
     def send(self, database, file, stamp):
         db = self.dbs[database]
@@ -122,6 +129,7 @@ def layout(tmp_path, monkeypatch):
     monkeypatch.setattr(publish, "send", remote.send)
     monkeypatch.setattr(publish, "query", remote.query)
     monkeypatch.setattr(publish, "upload", remote.upload)
+    monkeypatch.setattr(publish, "subprocess", SimpleNamespace(run=remote.list_packs))
     # A publish ends by publishing its answers; test_atlas3_answers.py runs them.
     remote.answered = 0
     monkeypatch.setattr(publish, "answer", lambda: setattr(remote, "answered", remote.answered + 1))
@@ -1223,6 +1231,7 @@ def test_a_publish_stopped_before_its_bundles_reached_r2_is_finished_by_the_next
     with pytest.raises(SystemExit):
         run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [unit("ex:new", "hl:p5", {"x": 0, "y": 0, "w": 10, "h": 10})]))
     monkeypatch.setattr(publish, "upload", remote.upload)
+    monkeypatch.setattr(publish, "subprocess", SimpleNamespace(run=remote.list_packs))
     run(publish, monkeypatch, catalogue(tmp_path / "other.sqlite", [unit("ex:other", "hl:p6", {"x": 0, "y": 0, "w": 10, "h": 10})]))
     ids = dict(sqlite3.connect(root / "out" / "mirror.sqlite").execute("SELECT text, id FROM ids"))
     assert ids["ex:new"] in crops(remote) and ids["ex:other"] in crops(remote)
@@ -2251,6 +2260,7 @@ def test_pack_corpus_images_repacks_external_crops_and_publishes_with_media(monk
     monkeypatch.setattr(publish, "send", remote.send)
     monkeypatch.setattr(publish, "query", remote.query)
     monkeypatch.setattr(publish, "upload", remote.upload)
+    monkeypatch.setattr(publish, "subprocess", SimpleNamespace(run=remote.list_packs))
     monkeypatch.setattr(publish, "answer", lambda: None)
     before_crops = remote.query("glyph-atlas-v3", "SELECT * FROM crops ORDER BY id")
 
@@ -2294,6 +2304,7 @@ def test_pack_corpus_images_repacks_external_crops_and_publishes_with_media(monk
     assert publish.hosted_media_key(new_hl["context_image"]) in media_rows
     assert new_hl["context_box"] is not None
 
+    remote.packs = {obj: (tmp_path / "repack" / obj).stat().st_size for obj, *_ in media_rows.values()}
     # Publish records.sqlite (with both media and record_places) atomically!
     remote.uploaded.clear()
     remote.prefixes = []
