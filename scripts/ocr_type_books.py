@@ -28,7 +28,7 @@ from typing import Any
 
 from PIL import Image
 
-from glyph_atlas import production, type_ocr
+from glyph_atlas import honkoku_align, production, type_ocr
 
 
 def _find_cached_image(image_root: Path, sha: str) -> Path | None:
@@ -110,6 +110,17 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional path to local Atlas ConvNeXt classifier.onnx for ensemble single-crop scoring",
     )
     parser.add_argument("--eval-blind", action="store_true", help="Also score blind accuracy against existing labeled crops")
+    parser.add_argument(
+        "--honkoku-root",
+        type=Path,
+        default=honkoku_align.DEFAULT_HONKOKU_ROOT,
+        help="Honkoku collection root used to guard transcribed pages against blind OCR",
+    )
+    parser.add_argument(
+        "--allow-transcribed",
+        action="store_true",
+        help="Allow blind OCR on pages that already have ground-truth Honkoku transcription text (not recommended)",
+    )
     parser.add_argument("--report", type=Path, default=None, help="Optional JSON report path")
     args = parser.parse_args(argv)
 
@@ -123,12 +134,18 @@ def main(argv: list[str] | None = None) -> int:
 
     # Collect pages that have at least one unlabeled crop (or all pages if --eval-blind).
     page_jobs: list[dict[str, Any]] = []
+    skipped_transcribed = 0
     for bid, bkey, btitle in target_books:
         pages = conn.execute(
             "SELECT id, key, rev FROM pages WHERE book = ? ORDER BY id",
             (bid,),
         ).fetchall()
         for pid, pkey, rev in pages:
+            if not args.allow_transcribed and honkoku_align.has_ground_truth_transcription(
+                pkey, honkoku_root=args.honkoku_root
+            ):
+                skipped_transcribed += 1
+                continue
             pfile = args.pages_dir / f"{pid}-{rev}.json.gz"
             if not pfile.exists():
                 continue
@@ -154,6 +171,11 @@ def main(argv: list[str] | None = None) -> int:
             )
     conn.close()
 
+    if skipped_transcribed:
+        print(
+            f"Skipped {skipped_transcribed} page(s) with existing Honkoku transcriptions "
+            "(use scripts/align_honkoku_gapfill.py instead of blind OCR)."
+        )
     if not page_jobs:
         print("No cached pages with unlabeled crops found.")
         return 0
