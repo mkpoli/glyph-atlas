@@ -19,7 +19,7 @@ from PIL import Image
 from glyph_atlas import tables
 from glyph_atlas.review.server import create_app
 from glyph_atlas.review.store import Store, apply, replay
-from glyph_atlas.schema import Dating, Document, Licence, Line, Page, Rights, Unit
+from glyph_atlas.schema import Box, Dating, Document, Licence, Line, Page, Rights, Unit, UnitRole
 
 DOCUMENT = "khs:fixture"
 PAGE = f"{DOCUMENT}:1"
@@ -250,3 +250,22 @@ def test_the_page_line_is_not_a_text_line() -> None:
     page_line = Line(id=f"{PAGE}:l1", page_id=PAGE, seq=1, text_raw="", text="", meta={"scope": "page"})
     text_line = Line(id=f"{PAGE}:l2", page_id=PAGE, seq=2, text_raw="天", text="天")
     assert page_line.page_scope and not text_line.page_scope
+
+
+def test_dictionary_roles_follow_the_same_crops_in_pages_and_explore(dataset: Path) -> None:
+    units = [
+        Unit(id=f"crop-{i}", document_id=DOCUMENT, page_id=PAGE, box=Box(x=i * 20, y=0, w=20, h=20),
+             unicode="U+6728", text_source="木", role=role)
+        for i, role in enumerate([UnitRole.HEADWORD, UnitRole.GLOSS, None])
+    ]
+    tables.write(dataset / "units.parquet", units, Unit)
+    with TestClient(create_app(dataset, corpus=None)) as client:
+        for path, key in [(f"/atlas/pages/{PAGE}", "units"), ("/atlas", "items")]:
+            crops = client.get(path).json()[key]
+            assert {crop["id"]: crop.get("role") for crop in crops} == {
+                "crop-0": "headword", "crop-1": "gloss", "crop-2": None,
+            }
+        first = client.get("/atlas?limit=2").json()
+        second = client.get("/atlas", params={"limit": 2, "cursor": first["next"]}).json()
+        assert first["items"] + second["items"] == crops
+        assert not second.get("next")

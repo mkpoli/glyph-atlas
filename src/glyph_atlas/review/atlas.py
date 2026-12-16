@@ -928,6 +928,7 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
         image_url = crop_url(unit, revision, source)
         return {"id": unit.id, "label": shown(unit),
                 **production,
+                **({"role": unit.role} if unit.role is not None else {}),
                 "script": unit.script, "jibo": refs.jibo_of_unit(unit.unicode), "revision": revision,
                 **({"source_label_scope": "grapheme", "written_character": None, "identity_status": "unassigned"}
                    if unit.meta.get("label_scope") == "grapheme" and unit.review not in CONFIRMED else {}),
@@ -1022,6 +1023,7 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
         seed: int = 0,
         limit: Annotated[int, Query(ge=0, le=96)] = 60,
         offset: Annotated[int, Query(ge=0)] = 0,
+        cursor: Annotated[int | None, Query(ge=0)] = None,
     ) -> dict:
         """One listing, two questions, and they are not the same question.
 
@@ -1107,7 +1109,11 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
             # other caller) leaves them in.
             if reported == "hide":
                 selected = [(u, rev) for u, rev in selected if u.id not in reviewed]
+        # Explore follows the returned cursor to find matches beyond a filtered batch.
+        if cursor is not None:
+            offset = cursor
         return {"total": len(selected), "available": len(records), "counts": dict(counts),
+                **({"next": str(offset + limit)} if limit and offset + limit < len(selected) else {}),
                 # Which question this answer is: a caller reading `available` has to know whether it
                 # counts the collection or only the queue.
                 "purpose": purpose, "production": scope, "review_epoch": store.review_epoch(),

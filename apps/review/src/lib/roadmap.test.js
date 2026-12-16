@@ -97,7 +97,7 @@ describe('roadmap stats', () => {
         href: 'https://www.digital.archives.go.jp/file/1070253',
         volumes: '40卷',
         brief: '簿冊標題：字貫；関連事項：字貫提要。',
-        credit: '玄晖allen',
+        credit: 'allen',
         sources: ['#2283 (玄晖allen, 2026-12-14)', 'https://www.digital.archives.go.jp/file/1070253'],
         status: 'planned',
       },
@@ -107,7 +107,7 @@ describe('roadmap stats', () => {
         href: 'https://www.digital.archives.go.jp/file/1070262',
         volumes: '40卷（検具12卷・首1卷）',
         brief: '旧蔵者：豊後佐伯藩主毛利高標献上本。',
-        credit: '玄晖allen',
+        credit: 'allen',
         sources: ['#2283 (玄晖allen, 2026-12-14)', 'https://www.digital.archives.go.jp/file/1070262'],
         status: 'planned',
       },
@@ -168,7 +168,7 @@ describe('roadmap stats', () => {
       holder: '国立国会図書館',
       href: 'https://dl.ndl.go.jp/pid/2605561',
       iiif: 'https://dl.ndl.go.jp/api/iiif/2544303/manifest.json',
-      credit: '玄晖allen',
+      credit: 'allen',
       sources: ['#2233'],
       status: 'planned',
     })
@@ -250,7 +250,7 @@ describe('roadmap stats', () => {
     expect(works).toHaveLength(1)
     expect(works[0].credit).toBe('千千结')
     expect(works[0].editions.find(edition => edition.source === 'yupian-jin')?.status).toBe('published')
-    const nlc = works[0].editions.find(edition => edition.credit === '玄晖allen')
+    const nlc = works[0].editions.find(edition => edition.credit === 'allen')
     expect(nlc).toMatchObject({
       edition: '金刻本（十二冊，存二十九卷，國圖索書號11540，珍貴古籍00355）',
       holder: '中國國家圖書館',
@@ -299,7 +299,7 @@ describe('roadmap stats', () => {
         manifest_url: 'https://commons.wikimedia.org/wiki/File:Tianyige.pdf',
         stage: 'dictionaries',
         status: 'published',
-        credit: { name: '玄晖allen', image: 'https://example.com/a.png' },
+        credit: { name: 'allen', image: 'https://example.com/a.png' },
       },
       {
         id: 'proposal-sample-1',
@@ -329,7 +329,7 @@ describe('roadmap stats', () => {
     expect(sample.editions[0].status).toBe('planned')
 
     const calligraphy = merged.find(s => s.key === 'calligraphy')
-    expect(calligraphy.works.filter(w => w.credit != null).map(w => [w.title, w.credit])).toEqual([['大般涅槃經', '老赵'], ['王勃集巻第二十九残巻', 'Syzygy']])
+    expect(calligraphy.works.filter(w => w.credit != null).map(w => [w.title, w.credit])).toEqual([['篆書千字文殘卷', 'Syzygy'], ['大般涅槃經', '老赵'], ['王勃集巻第二十九残巻', 'Syzygy']])
 
     const corpora = merged.find(s => s.key === 'corpora')
     expect(corpora).toBeTruthy()
@@ -340,6 +340,7 @@ describe('roadmap stats', () => {
   test('mergeSubmissions hydrates static contributor handles with linked accounts', () => {
     const merged = mergeSubmissions(STAGES, [], {
       mkpoli: { user: 'u-mk', name: '♪ まくぽり ☆彡', image: 'https://example.com/mk.png' },
+      allen: { user: 'u-allen', name: 'allen', image: null },
       '玄晖allen': { user: 'u-allen', name: 'allen', image: null },
     })
     const krm = merged.find(s => s.key === 'dictionaries').works.find(w => w.title === '類聚名義抄')
@@ -539,9 +540,9 @@ describe('roadmap stats', () => {
     ])
 
     const yupian = dictionaries.find(w => w.title === '大廣益會玉篇')
-    expect(yupian.editions.find(e => e.source === 'yupian-shoryobu').credit).toBe('玄晖allen')
+    expect(yupian.editions.find(e => e.source === 'yupian-shoryobu').credit).toBe('allen')
     expect(yupian.editions.find(e => e.edition === '宋刊本（殘本）').credit).toBe('千千结')
-    expect(yupian.editions.find(e => e.source === 'yupian-zecuntang').credit).toBe('玄晖allen')
+    expect(yupian.editions.find(e => e.source === 'yupian-zecuntang').credit).toBe('allen')
     expect(yupian.editions.find(e => e.source === 'yupian-songben').credit).toBeUndefined()
 
     const gyujang = dictionaries.find(w => w.title === '奎章全韻')
@@ -549,21 +550,21 @@ describe('roadmap stats', () => {
     expect(gyujang.editions.some(e => e.holder === '國家圖書館（臺北）')).toBe(true)
 
     const chongjiao = dictionaries.find(w => w.title === '重校經史海篇直音')
-    expect(chongjiao.credit).toBe('玄晖allen')
+    expect(chongjiao.credit).toBe('allen')
     expect(chongjiao.editions[0].holder).toBe('浙江圖書館')
 
     const quanbu = dictionaries.find(w => w.title === '重校全補海篇直音')
-    expect(quanbu.credit).toBe('玄晖allen')
+    expect(quanbu.credit).toBe('allen')
     expect(quanbu.editions[0].holder).toBe('浙江圖書館')
 
     const yinyun = dictionaries.find(w => w.title === '音韻正訛')
     expect(yinyun.credit).toBe('千千结')
-    expect(yinyun.editions[0].credit).toBe('玄晖allen')
+    expect(yinyun.editions[0].credit).toBe('allen')
 
     const technical = STAGES.find(s => s.key === 'technical').works
     const chem = technical.find(w => w.title === '中國化學會歐洲支會記錄')
     expect(chem.credit).toBe('MethylOrange')
-    expect(chem.editions[0].credit).toBe('玄晖allen')
+    expect(chem.editions[0].credit).toBe('allen')
     expect(chem.editions[0].holder).toBe('中國國家圖書館')
 
     const pianhai = dictionaries.find(w => w.title === '改併五音類聚四聲篇海')
@@ -596,7 +597,7 @@ describe('roadmap stats', () => {
       title: '康熙字典',
       edition: '康熙字典十二集',
       holder: '中國國家圖書館',
-      credit: '玄晖allen',
+      credit: 'allen',
       source_url: 'http://read.nlc.cn/allSearch/searchDetail?searchType=all&showType=1&indexName=data_892&fid=412000002824',
       status: 'planned',
     }]).find(s => s.key === 'dictionaries').works.find(w => w.title === '康熙字典')
@@ -684,7 +685,7 @@ describe('roadmap stats', () => {
     const xiangjiao = dicts.find(w => w.title === '重刊詳校篇海')
     expect(xiangjiao.credit).toBe('Syzygy')
     expect(xiangjiao.editions[0].href).toBe('https://dl.ndl.go.jp/pid/2609259')
-    expect(xiangjiao.editions[0].credit).toBe('玄晖allen')
+    expect(xiangjiao.editions[0].credit).toBe('allen')
 
     const wuhouqing = dicts.find(w => w.title === '五侯鯖字海')
     expect(wuhouqing.credit).toBe('Kushim Jiang')
@@ -1020,9 +1021,9 @@ describe('roadmap stats', () => {
     const dicts = STAGES.find(s => s.key === 'dictionaries').works
     const taizen = dicts.find(w => w.title === '增續大廣益會玉篇大全')
     const nihon = dicts.find(w => w.title === '日本大玉篇')
-    expect(taizen?.credit).toBe('玄晖allen')
+    expect(taizen?.credit).toBe('allen')
     expect(taizen?.editions).toHaveLength(2)
-    expect(nihon?.credit).toBe('玄晖allen')
+    expect(nihon?.credit).toBe('allen')
     expect(nihon?.editions).toHaveLength(2)
     expect([...taizen.editions, ...nihon.editions].every(e => e.status === 'planned' && /^https:\/\//.test(e.href))).toBe(true)
   })
@@ -1098,7 +1099,7 @@ describe('roadmap stats', () => {
     expect(work.by).toBe('東麓破衲')
     expect(work.lang).toBe('ja')
     expect(work.volumes).toBe('2巻')
-    expect(work.credit).toBe('玄晖allen')
+    expect(work.credit).toBe('allen')
     expect(work.sources).toContain('#2245 (玄晖allen, 2026-12-13)')
     expect(work.editions.filter(e => e.holder === '国立国会図書館')).toHaveLength(5)
     for (const pid of ['2538644', '2532290', '2533068', '2533037', '13706497']) {
@@ -1122,7 +1123,7 @@ describe('roadmap stats', () => {
     ]
     for (const [name, holder, shelfmark, pageCount, volumes, href, iiif] of copies) {
       const edition = work.editions.find(e => e.edition.includes(name))
-      expect(edition).toMatchObject({ holder, pageCount, volumes, href, iiif, credit: '玄晖allen', status: 'planned' })
+      expect(edition).toMatchObject({ holder, pageCount, volumes, href, iiif, credit: 'allen', status: 'planned' })
       expect(edition.edition).toContain(shelfmark)
       expect(edition.sources).toContain('#2302 (玄晖allen, 2026-12-15)')
       expect(filterStagesByQuery(STAGES, shelfmark)[0].works).toContain(work)
@@ -1202,7 +1203,7 @@ describe('roadmap stats', () => {
     const yonezawa = wagokuhen.editions.find(e => e.href === 'https://www.library.yonezawa.yamagata.jp/dg/AA180.html')
     expect(yonezawa).toMatchObject({
       holder: '市立米沢図書館',
-      credit: '玄晖allen',
+      credit: 'allen',
       status: 'planned',
     })
     expect(yonezawa.edition).toContain('米沢善本180')
@@ -1236,7 +1237,7 @@ describe('roadmap stats', () => {
       edition: '題韻直音篇 明成化間刻本（自序署天順四年）',
       holder: 'Library of Congress',
       iiif: 'https://www.loc.gov/item/2012402113/manifest.json',
-      credit: '玄晖allen',
+      credit: 'allen',
       status: 'planned',
     })
     expect(loc.sources).toContain('#2232 (千千结, 玄晖allen, 2026-12-12)')
@@ -1472,7 +1473,7 @@ describe('roadmap stats', () => {
     expect(sbb).toMatchObject({
       href: 'https://digital.staatsbibliothek-berlin.de/werkansicht?PPN=PPN334366863X',
       iiif: 'https://content.staatsbibliothek-berlin.de/dc/334366863X/manifest',
-      credit: '玄晖allen',
+      credit: 'allen',
       status: 'planned',
     })
 
@@ -1481,7 +1482,7 @@ describe('roadmap stats', () => {
     expect(bsb).toMatchObject({
       href: 'https://ostasien.digitale-sammlungen.de/view/bsb00067064?locale=zh_TW&page=1',
       iiif: 'https://api.digitale-sammlungen.de/iiif/presentation/v2/bsb00067064/manifest',
-      credit: '玄晖allen',
+      credit: 'allen',
       status: 'planned',
     })
   })
@@ -1627,7 +1628,7 @@ describe('roadmap stats', () => {
       holder: '南京圖書館',
       href: 'https://guji.nlc.cn/resource/resourceDetail?id=1401372&type=ziyuan',
       volumes: '16冊',
-      credit: '玄晖allen',
+      credit: 'allen',
       status: 'planned',
     })
     expect(ed.brief).toContain('27.7×19.1cm')
@@ -1712,7 +1713,7 @@ describe('roadmap stats', () => {
     }
     // #2206 東國正韻 (NLK 國寶第142號, uploaded by 玄晖allen)
     const dongguk = dicts.find(w => w.title === '東國正韻')
-    expect(dongguk.editions[0]).toMatchObject({ holder: '국립중앙도서관', credit: '玄晖allen', status: 'planned' })
+    expect(dongguk.editions[0]).toMatchObject({ holder: '국립중앙도서관', credit: 'allen', status: 'planned' })
     expect(dongguk.editions[0].edition).toContain('國寶第142號')
     // #2363 & #2371 書譜 停雲館帖本 (故宮 + 東京大学附属図書館 IIIF)
     const shupu = calligraphy.find(w => w.title === '書譜')
@@ -1805,10 +1806,10 @@ describe('roadmap stats', () => {
     }
     const zhenggu = dicts.find(w => w.title === '新鍥玉堂補訂海篇正鵠')
     expect(zhenggu).toBeTruthy()
-    expect(zhenggu.editions[0]).toMatchObject({ edition: '明萬曆元年濬發堂余祥我刊本', holder: '国立国会図書館', href: 'https://dl.ndl.go.jp/pid/14902584', credit: '玄晖allen', status: 'planned' })
+    expect(zhenggu.editions[0]).toMatchObject({ edition: '明萬曆元年濬發堂余祥我刊本', holder: '国立国会図書館', href: 'https://dl.ndl.go.jp/pid/14902584', credit: 'allen', status: 'planned' })
     expect(zhenggu.editions[0].links).toHaveLength(10)
     const xizhao = dicts.find(w => w.title === '新刻黃石齋先生彙輯辯疑正韻海篇犀炤')
-    expect(xizhao.editions[0]).toMatchObject({ edition: '明崇禎十七年序鄭尚玄刊本', holder: '国立国会図書館', href: 'https://dl.ndl.go.jp/pid/14902593', credit: '玄晖allen', status: 'planned' })
+    expect(xizhao.editions[0]).toMatchObject({ edition: '明崇禎十七年序鄭尚玄刊本', holder: '国立国会図書館', href: 'https://dl.ndl.go.jp/pid/14902593', credit: 'allen', status: 'planned' })
     expect(xizhao.editions[0].links).toHaveLength(2)
     const yunbu = dicts.find(w => w.title === '韻補')
     expect(yunbu.editions[0]).toMatchObject({ edition: '宋刻本', holder: '中國國家圖書館', href: 'http://read.nlc.cn/allSearch/searchDetail?searchType=10024&showType=1&indexName=data_892&fid=0117', status: 'planned' })
@@ -1831,7 +1832,7 @@ describe('roadmap stats', () => {
     expect(misc.find(w => w.title === '群芳譜')).toMatchObject({ by: '王象晉', volumes: '30卷', credit: '千千结' })
     expect(misc.find(w => w.title === '廣群芳譜')).toMatchObject({ by: '汪灝等', volumes: '100卷', credit: '千千结' })
     const yinyunchanwei = dicts.find(w => w.title === '音韻闡微')
-    expect(yinyunchanwei).toMatchObject({ by: '李光地', credit: '玄晖allen' })
+    expect(yinyunchanwei).toMatchObject({ by: '李光地', credit: 'allen' })
     expect(yinyunchanwei.editions[0]).toMatchObject({ edition: '清雍正間武英殿刻本', holder: '中國國家圖書館', href: 'https://guji.nlc.cn/resource/resourceDetail?id=1002531&type=ziyuan', volumes: '10冊', status: 'planned' })
     const ucla = handwritten.editions.find(e => e.edition === '清順治六年蕭世蕡殿試卷')
     expect(ucla).toMatchObject({ holder: 'UCLA Library', iiif: 'https://iiif.library.ucla.edu/ark%3A%2F21198%2Fzz0019p79f/manifest', pageCount: 4, credit: '小隹', status: 'planned' })
@@ -1871,13 +1872,13 @@ describe('roadmap stats', () => {
     expect(dicts.find(w => w.title === '康熙字典考異正誤')).toMatchObject({ by: '渡部溫', lang: 'ja', credit: '千千结' })
     expect(dicts.find(w => w.title === '康熙字典音讀訂誤')).toMatchObject({ by: '王力', credit: '千千结' })
     const wamyo = dicts.find(w => w.title === '和名類聚抄')
-    expect(wamyo.editions.find(e => e.href === 'https://kokusho.nijl.ac.jp/biblio/100390164/1?ln=ja')).toMatchObject({ holder: '神戸大学附属図書館', pageCount: 451, credit: '玄晖allen', status: 'planned' })
-    expect(wamyo.editions.find(e => e.href === 'https://kokusho.nijl.ac.jp/biblio/100302154/1?ln=ja')).toMatchObject({ holder: '広島大学図書館', pageCount: 444, credit: '玄晖allen', status: 'planned' })
+    expect(wamyo.editions.find(e => e.href === 'https://kokusho.nijl.ac.jp/biblio/100390164/1?ln=ja')).toMatchObject({ holder: '神戸大学附属図書館', pageCount: 451, credit: 'allen', status: 'planned' })
+    expect(wamyo.editions.find(e => e.href === 'https://kokusho.nijl.ac.jp/biblio/100302154/1?ln=ja')).toMatchObject({ holder: '広島大学図書館', pageCount: 444, credit: 'allen', status: 'planned' })
     for (const title of ['抱朴子', '博物志', '夢溪筆談', '北夢瑣言', '草木子', '吹劍錄', '管子', '淮南子', '穆天子傳', '禽經', '雲笈七籤', '雲麓漫鈔']) {
       expect(misc.find(w => w.title === title)).toMatchObject({ credit: '千千结', editions: [] })
     }
     const shanhai = misc.find(w => w.title === '山海經')
-    expect(shanhai.editions[0]).toMatchObject({ edition: '宋淳熙七年（1180）池陽郡齋刻本', holder: '中國國家圖書館', href: 'https://guji.nlc.cn/resource/resourceDetail?id=1&type=ziyuan', credit: '玄晖allen', status: 'planned' })
+    expect(shanhai.editions[0]).toMatchObject({ edition: '宋淳熙七年（1180）池陽郡齋刻本', holder: '中國國家圖書館', href: 'https://guji.nlc.cn/resource/resourceDetail?id=1&type=ziyuan', credit: 'allen', status: 'planned' })
     expect(histories.find(w => w.title === '水經注')).toMatchObject({ by: '酈道元', credit: '千千结' })
     expect(histories.find(w => w.title === '文獻通考')).toMatchObject({ by: '馬端臨', credit: '千千结' })
     expect(STAGES.find(s => s.key === 'collections').works.find(w => w.title === '觀林詩話')).toMatchObject({ by: '吳聿', credit: '千千结' })
@@ -1962,7 +1963,37 @@ describe('roadmap stats', () => {
     expect(merged.find(s => s.key === 'calligraphy').works.find(w => w.title === '王勃集巻第二十九残巻').editions).toHaveLength(1)
 
     // 2 new corpora entries
-    expect(corpora.find(w => w.title === 'IRG Working Set 2024').editions[0]).toMatchObject({ source: 'irg-ws2024', status: 'underway' })
+    expect(corpora.find(w => w.title === 'IRG Working Set 2024').editions[0]).toMatchObject({ source: 'irg-ws2024', status: 'published' })
     expect(corpora.find(w => w.title === 'Nom OCR Dataset').editions[0]).toMatchObject({ source: 'nom-ocr-data', status: 'published' })
+
+    // #2479, #2480, #2300, #2447
+    expect(dicts.find(w => w.title === '集韻考正').editions[0]).toMatchObject({ edition: '清光緒五年刊本（十卷）', credit: '千千结', status: 'planned' })
+    expect(dicts.find(w => w.title === '同文千字文').editions[0]).toMatchObject({ holder: '国立国会図書館', credit: 'Syzygy', status: 'planned' })
+    expect(calli.find(w => w.title === '篆書千字文殘卷').editions[0]).toMatchObject({ holder: '黑龍江省博物館', credit: 'Syzygy', status: 'planned' })
+    expect(dicts.find(w => w.title === '古文四聲韻').editions.find(e => e.edition === '集古文韻（殘卷）')).toMatchObject({ credit: 'allen', status: 'planned' })
+    expect(corpora.find(w => w.title === 'Unicode IVD (Ideographic Variation Database)').editions[0]).toMatchObject({ holder: 'Unicode Consortium', credit: '渚', status: 'planned' })
+    expect(dicts.find(w => w.title === '新鍥玉堂補訂海篇正鵠').editions[0].brief).toBe('請求記号181-323。')
+
+    // #2486: all static credits use 'allen' (never '玄晖allen'), and live submissions hydrate aliases
+    for (const s of STAGES) {
+      for (const w of s.works) {
+        expect(w.credit).not.toBe('玄晖allen')
+        for (const e of w.editions) expect(e.credit).not.toBe('玄晖allen')
+      }
+    }
+    const hydratedLive = mergeSubmissions(STAGES, [{
+      id: 'sub-allen-alias',
+      title: '測試古籍條目',
+      edition: '測試刊本',
+      holder: '測試館藏',
+      manifest_url: 'https://example.org/test-allen-alias',
+      stage: 'dictionaries',
+      status: 'planned',
+      credit: { name: '玄晖allen', image: null },
+    }], { '玄晖allen': { user: 'u-allen', name: 'allen', image: null } })
+    const liveWork = hydratedLive.find(s => s.key === 'dictionaries').works.find(w => w.title === '測試古籍條目')
+    expect(liveWork.credit).toBe('allen')
+    expect(liveWork.creditUser).toBe('u-allen')
+    expect(liveWork.editions[0].credit).toBe('allen')
   })
 })
