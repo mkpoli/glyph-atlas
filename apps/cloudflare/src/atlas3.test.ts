@@ -129,6 +129,32 @@ describe('new-layout listing items', () => {
     expect(item.context_image).toBeUndefined();
   });
 
+  it('marks listing items crop_editable when context comes from the page bundle photo', async () => {
+    const { db, env, page } = setup();
+    const p = page + 10, cid = cropId(p, 0);
+    const photo = `/atlas/media/${'d'.repeat(64)}.webp`;
+    db.exec(`INSERT INTO pages(id,key,book,rev) VALUES(${p},'doc:photo',1,1);
+      INSERT INTO crops(id,kind,book,char,production,category,style,state,quiz,year,shuffle,cut,revision,flags)
+      VALUES(${cid},0,1,1,1,1,1,0,1,1600,9,0,0,0)`);
+    const putBundle = env.MEDIA.get;
+    const bundleBytes = Bun.gzipSync(JSON.stringify({
+      key: 'doc:photo', book: 1, rev: 1,
+      page: { width: 1200, height: 1600, photo },
+      crops: [{
+        slot: 0, id: 'doc:photo:0', label: '所', image: '/atlas/media/a.webp',
+        proxyable: true, context: true, context_image: null, context_box: null,
+        crop_box: { x: 100, y: 200, w: 40, h: 50 }, source_scale: [1, 1],
+      }],
+    }));
+    (env.MEDIA as any).get = async (key: string, opts?: any) => {
+      if (key === bundleKey(p, 1)) return { body: new Response(bundleBytes).body, arrayBuffer: async () => new Uint8Array(bundleBytes).buffer };
+      return await putBundle(key, opts);
+    };
+    const [item] = await cropItems(env, [cid]);
+    expect(item).toMatchObject({ id: publicId(cid), origin: 'local', crop_editable: true });
+    expect(item.context_image).toBeUndefined();
+  });
+
   it('read nearby corpus records in one range', async () => {
     const { env, reads, g } = setup();
     await cropItems(env, [g, g]);

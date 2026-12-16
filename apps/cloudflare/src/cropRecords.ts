@@ -187,15 +187,40 @@ function isPublicHttpsService(raw: unknown): raw is string {
   }
 }
 
-/** Derive a clamped IIIF context viewport (`derived_viewport`) when a proxyable IIIF corpus crop was
- *  exported without a packed `context_image`/`context_box` (e.g. `honkoku-lines` with remote-only pages). */
+const HOSTED_MEDIA_RE = /^\/atlas\/media\/[a-f0-9]{64}\.webp$/;
+
+/** Derive a full-page context viewport (`page_photo`) when a crop was exported without a packed
+ *  `context_image`/`context_box` and its page bundle holds a hosted `page.photo`. */
+export function pagePhotoContextFor(
+  record: Json,
+  page: Json | null,
+): { context: true; context_box: { x: number; y: number; w: number; h: number }; context_image: string; context_basis: 'page_photo' } | null {
+  if (record?.context === false || record?.proxyable === false) return null;
+  if (record?.context_image && record?.context_box) return null;
+  const photo = page?.photo;
+  if (typeof photo !== 'string' || !HOSTED_MEDIA_RE.test(photo)) return null;
+  const pageW = Number(page?.width), pageH = Number(page?.height);
+  if (!(pageW > 0) || !(pageH > 0)) return null;
+  const box = record?.crop_box;
+  if (!box || !Number.isFinite(box.x) || !Number.isFinite(box.y) || !(box.w > 0) || !(box.h > 0)) return null;
+  const s = record?.source_scale ?? [1, 1];
+  if (!Array.isArray(s) || !(s[0] > 0) || !(s[1] > 0)) return null;
+  const w = Math.round(pageW * s[0]), h = Math.round(pageH * s[1]);
+  if (!(w > 0) || !(h > 0)) return null;
+  return { context: true, context_box: { x: 0, y: 0, w, h }, context_image: photo, context_basis: 'page_photo' };
+}
+
+/** Derive a clamped IIIF context viewport (`derived_viewport`) when a proxyable IIIF crop was
+ *  exported without a packed `context_image`/`context_box` (e.g. `honkoku-lines` with remote-only
+ *  pages or an opted-out book with an IIIF service). */
 export function iiifContextFor(
   record: Json,
   pageSize: { width: number; height: number } | null,
+  fallbackService?: string | null,
 ): { context: true; context_box: { x: number; y: number; w: number; h: number }; context_image: string; context_basis: 'derived_viewport' } | null {
-  if (record?.origin !== 'corpus' || record?.context === false || record?.proxyable === false) return null;
+  if (record?.context === false || record?.proxyable === false) return null;
   if (record?.context_image && record?.context_box) return null;
-  const service = record?.source?.image_service;
+  const service = record?.source?.image_service ?? fallbackService ?? null;
   const box = record?.crop_box;
   if (!isPublicHttpsService(service) || !box || !pageSize) return null;
   const { width: pageW, height: pageH } = pageSize;
@@ -279,14 +304,22 @@ export async function hydrateCrop(env: Env, row: RecordRow): Promise<FoundCrop |
   }
   if (!base) return null;
   let record = cropRecord(row, base, entry.id);
-  if (row.kind === 1 && record.context !== false && record.proxyable !== false
-    && (!record.context_image || !record.context_box)
-    && isPublicHttpsService(record.source?.image_service) && record.crop_box) {
-    const dims = await resolveIiifPageSize(env, row, record, b?.page ?? null);
-    const derived = iiifContextFor(record, dims);
-    if (derived) {
-      record = { ...record, ...derived };
+  if (record.context !== false && record.proxyable !== false
+    && (!record.context_image || !record.context_box) && record.crop_box) {
+    const derivedPage = pagePhotoContextFor(record, b?.page ?? null);
+    if (derivedPage) {
+      record = { ...record, ...derivedPage };
       record.crop_editable = Boolean(redrawLimits(record));
+    } else {
+      const service = record.source?.image_service ?? b?.page?.service ?? null;
+      if (isPublicHttpsService(service)) {
+        const dims = await resolveIiifPageSize(env, row, record, b?.page ?? null);
+        const derived = iiifContextFor(record, dims, service);
+        if (derived) {
+          record = { ...record, ...derived };
+          record.crop_editable = Boolean(redrawLimits(record));
+        }
+      }
     }
   }
   return { row, entry, base, record: row.written && row.char ? record : (await underHeads(env, [{ record, char: row.char, head: row.head }]))[0] };

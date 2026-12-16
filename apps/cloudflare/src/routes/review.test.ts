@@ -1678,4 +1678,29 @@ describe('redrawn crop bounds (#2030)', () => {
     expect(oob.status).toBe(422);
     expect(oob.body.detail).toBe('The crop must stay inside the source image.');
   });
+
+  it('allows redraws for local crops exported without context_image when the page bundle carries a hosted photo', async () => {
+    const { env, ids, page, objects } = setup();
+    const raw = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(objects.get(bundleKey(page, 1))! as Uint8Array<ArrayBuffer>)));
+    raw.page = { width: 1000, height: 1200, photo: `/atlas/media/${'e'.repeat(64)}.webp` };
+    for (const slot of [0, 1]) {
+      const entry = raw.crops.find((c: any) => c.slot === slot);
+      entry.context_image = null;
+      entry.context_box = null;
+    }
+    objects.set(bundleKey(page, 1), gzipSync(JSON.stringify(raw)));
+
+    const ok = await send(env, `/atlas/characters/${publicId(ids[0])}`, {
+      id: uuid(34), revision: 0, image_sha256: H, verdict: 'match',
+      box: { x: 400, y: 500, w: 40, h: 50 },
+    });
+    expect(ok.status).toBe(200);
+
+    const oob = await send(env, `/atlas/characters/${publicId(ids[1])}`, {
+      id: uuid(35), revision: 0, image_sha256: H, verdict: 'match',
+      box: { x: 980, y: 500, w: 40, h: 50 },
+    });
+    expect(oob.status).toBe(422);
+    expect(oob.body.detail).toBe('The crop must stay inside the source image.');
+  });
 });
