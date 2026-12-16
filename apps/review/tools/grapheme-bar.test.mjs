@@ -53,7 +53,7 @@ describe('the bar of a whole grapheme', () => {
     const qiFound = {
       head: '器',
       members: [{ char: '器', code_point: 'U+5668', shapes: [{ text: '⿳吅犬吅', regions: 'GHTKPV', base: '器' }, { text: '⿳吅大吅', regions: 'J', chars: ['𠾖'], base: '器' }] }],
-      variants: [],
+      variants: [{ char: '⿳𫩏大𫩏', via: ['器'] }],
       related: [],
       derived: [{ char: '⿳𫩏大𫩏', code_point: null, encoded: false, route: [['吅', '𫩏']], via: ['器'] }, { char: '⿳吅𡗜吅', code_point: null, encoded: false, route: [], via: ['器'] }],
       forms: [{ char: '⿳𫩏大𫩏' }, { char: '⿳吅犬吅' }, { char: '⿳吅大𫩏' }, { char: '⿳吅太𫩏' }],

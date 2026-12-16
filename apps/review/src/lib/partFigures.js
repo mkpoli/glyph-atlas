@@ -20,7 +20,10 @@ export function drawnFigures(char, selectors, registered = []) {
     ? selectors.map(sequence => [...sequence].slice(1).join(''))
     : [...selectors ?? '']
   return list.filter(selector => SELECTOR.test(selector))
-    .map(selector => ({ char: char + selector, mj: registered.find(figure => figure.char === char + selector)?.mj ?? null }))
+    .map(selector => {
+      const match = registered.find(figure => figure.char === char + selector)
+      return { char: char + selector, mj: match?.mj ?? null, ...(match?.ids ? { ids: match.ids } : {}) }
+    })
 }
 
 /** All selectable forms of a component `char` (the plain character followed by its drawn IVS

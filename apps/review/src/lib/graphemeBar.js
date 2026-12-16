@@ -41,7 +41,7 @@ export function graphemeChips(found, figures, focal = []) {
   const chips = [
     ...ordered.filter(member => !twins.has(member.char)).flatMap(member => [entry(member),
       ...sorted.get(member.char).figures.map(each => figure(member, each)), ...sorted.get(member.char).shapes.map(each => shape(member, each))]),
-    ...[...found.variants.filter(ofFocal), ...found.variants.filter(row => !ofFocal(row))].map(outside),
+    ...[...found.variants.filter(ofFocal), ...found.variants.filter(row => !ofFocal(row))].filter(row => !apart.has(row.char)).map(outside),
     ...found.forms.filter(form => !apart.has(form.char)).map(carried),
   ].filter(chip => !seen.has(chip.char) && seen.add(chip.char))
   const bases = new Map([...alike, ...chips].map(chip => [chip.char, chip.base]))

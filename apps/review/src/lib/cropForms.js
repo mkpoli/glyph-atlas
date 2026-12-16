@@ -83,11 +83,10 @@ export function listForms(char) {
       const shapes = regional.map(shapeEntry)
       const found = card?.variants ?? {}
       const writers = new Set((found.writers ?? []).map(v => v.char)), writes = new Set((found.writes ?? []).map(v => v.char))
-      // The card's order: a form that writes this grapheme first (後: 后), then the others.
-      const forms = [...found.items ?? [], ...(found.related ?? []).filter(v => v.written || writers.has(v.char))].filter(v => !writes.has(v.char) && offered(v) && !twin(v))
-        .sort((a, b) => writers.has(b.char) - writers.has(a.char))
       // One drawn as the bare character or already described by an offered figure is among the forms set apart.
       const apart = new Set([...alike.figures.map(figure => figure.char), ...alike.shapes.map(shape => shape.text), ...alike.described ?? []])
+      const forms = [...found.items ?? [], ...(found.related ?? []).filter(v => v.written || writers.has(v.char))].filter(v => !writes.has(v.char) && offered(v) && !twin(v) && !apart.has(v.char))
+        .sort((a, b) => writers.has(b.char) - writers.has(a.char))
       const carried = (found.forms ?? []).filter(form => !apart.has(form.char)).map(carriedEntry)
       const variants = [...figures.map(figureEntry), ...shapes, ...forms.map(entry), ...carried]
       const related = [...found.items ?? [], ...found.related ?? []].filter(v => !forms.includes(v) && offered(v) && !twin(v)).map(entry)
