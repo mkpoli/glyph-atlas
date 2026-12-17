@@ -2023,4 +2023,12 @@ describe('roadmap stats', () => {
     expect(titlesFor('内阁文库 广韵')).toContain('廣韻')
     expect(titlesFor('早稻田大学图书馆 山海经')).toContain('山海經')
   })
+
+  test('records uploaded NLC scan Reference IDs for #2700 集韻 and #2701 大廣益會玉篇', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    const yupian10506 = dicts.find(w => w.title === '大廣益會玉篇').editions.find(e => e.edition.includes('10506'))
+    expect(yupian10506.sources.some(s => s.includes('84b5f40e-6fd5-487c-8bac-ed5bfba9fcb3'))).toBe(true)
+    const jiyun12357 = dicts.find(w => w.title === '集韻').editions.find(e => e.source === 'jiyun-song')
+    expect(jiyun12357.sources.some(s => s.includes('d846bf5f-0805-4ecf-87cb-141a37998ea0'))).toBe(true)
+  })
 })
