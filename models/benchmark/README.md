@@ -293,6 +293,11 @@ paper. A component touching an existing transparency mask is ineligible. The
 input rectangle retains its visibility byte for byte. Only the accepted stroke
 pixels are visible outside it.
 
+The trial checks for broken page rules parallel to the crop edges. A long,
+straight line of ink on both sides of a proposed tip blocks the connected
+stroke, even if small gaps separate it from the rule. Faint, short, slanted or curved
+rules can escape this check. Dense aligned text can prevent a genuine extension.
+
 ```sh
 uv run --extra marks python models/benchmark/recover_ink.py predictions.jsonl cache/images expanded --alpha visibility --protect protected.jsonl
 uv run python models/benchmark/dictionary.py references.jsonl expanded/predictions.jsonl --ink traces --alpha expanded

@@ -180,3 +180,107 @@ def test_touching_separator_and_internal_hole(api, sample):
     pen.ellipse((23, 7, 37, 21), outline=0, width=2)
     pen.line((30, 21, 30, 40), fill=0, width=3)
     assert not api.process(scan, image, masks, set())[2]
+
+
+@pytest.mark.parametrize("horizontal", [False, True])
+@pytest.mark.parametrize("role", ["headword", "gloss"])
+def test_broken_ruling_at_a_stroke_tip(api, horizontal, role):
+    page = Image.new("L", (160, 160), 255)
+    pen = ImageDraw.Draw(page)
+    # A gap on either side of the crossing separates the rule from the tip.
+    pen.line((59, 12, 59, 147), fill=0)
+    pen.line((59, 74, 59, 85), fill=255)
+    pen.rectangle((59, 79, 84, 80), fill=0)
+    # The second stroke crosses the opposite edge without reaching a rule.
+    pen.rectangle((78, 87, 101, 89), fill=0)
+    if horizontal:
+        page = page.transpose(Image.Transpose.TRANSPOSE)
+    scan = api.Scan(
+        page="book:1",
+        edition="book",
+        width=160,
+        height=160,
+        sha256="a" * 64,
+        cuts=[{"id": "crop", "role": role, "box": (60, 60, 100, 100)}],
+    )
+    masks = api.ink_pass.opaque_masks(scan)
+    revised, alpha, changes = api.process(scan, page, masks, set())
+    expected = (60, 60, 100, 102) if horizontal else (60, 60, 102, 100)
+    assert revised.cuts[0].box == expected
+    assert len(changes[0]["added"]) == 6
+    assert np.count_nonzero(alpha["crop"]) == 1606
+    assert np.all(masks["crop"] == 255)
+
+
+@pytest.mark.parametrize("line", ["offset", "one-sided", "short"])
+def test_nearby_ink_keeps_the_stroke_tip(api, line):
+    page = Image.new("L", (160, 160), 255)
+    pen = ImageDraw.Draw(page)
+    x = 58 if line == "offset" else 59
+    start, stop = (60, 99) if line == "short" else (12, 147)
+    pen.line((x, start, x, 73), fill=0)
+    if line != "one-sided":
+        pen.line((x, 86, x, stop), fill=0)
+    pen.rectangle((59, 79, 84, 80), fill=0)
+    scan = api.Scan(
+        page="book:1",
+        edition="book",
+        width=160,
+        height=160,
+        sha256="a" * 64,
+        cuts=[{"id": "crop", "role": "headword", "box": (60, 60, 100, 100)}],
+    )
+    masks = api.ink_pass.opaque_masks(scan)
+    revised, alpha, changes = api.process(scan, page, masks, set())
+    assert revised.cuts[0].box == (59, 60, 100, 100)
+    assert len(changes[0]["added"]) == 2
+    assert np.count_nonzero(alpha["crop"]) == 1602
+
+
+def test_rule_needs_evidence_inside_the_scan(api):
+    labels = np.ones((160, 1), dtype=np.int32)
+    cols = np.array([0])
+    labels[[0, 19, 20, 139, 140, 159], 0] = 2
+    for y in (0, 19, 140, 159):
+        assert not api._on_rule(labels, np.array([y]), cols, 40)
+    for y in (20, 139):
+        assert api._on_rule(labels, np.array([y]), cols, 40)
+
+
+def test_tall_headword_does_not_supply_its_own_rule(api):
+    page = Image.new("L", (240, 240), 255)
+    pen = ImageDraw.Draw(page)
+    pen.rectangle((89, 87, 91, 145), fill=0)
+    pen.rectangle((89, 27, 91, 80), fill=0)
+    scan = api.Scan(
+        page="book:1",
+        edition="book",
+        width=240,
+        height=240,
+        sha256="a" * 64,
+        cuts=[
+            {"id": "head", "role": "headword", "box": (60, 90, 120, 150)},
+            {"id": "a", "role": "gloss", "box": (180, 0, 220, 40)},
+            {"id": "b", "role": "gloss", "box": (180, 50, 220, 90)},
+        ],
+    )
+    result, _, _ = api.process(scan, page, api.ink_pass.opaque_masks(scan), set())
+    assert result.cuts[0].box == (60, 87, 120, 150)
+
+
+def test_second_tip_near_scan_edge_cannot_hide_a_rule(api):
+    page = Image.new("L", (160, 160), 255)
+    pen = ImageDraw.Draw(page)
+    pen.line((59, 0, 59, 147), fill=0)
+    pen.line((59, 34, 59, 45), fill=255)
+    pen.rectangle((59, 39, 84, 40), fill=0)
+    pen.rectangle((80, 17, 82, 50), fill=0)
+    scan = api.Scan(
+        page="book:1",
+        edition="book",
+        width=160,
+        height=160,
+        sha256="a" * 64,
+        cuts=[{"id": "head", "role": "headword", "box": (60, 20, 100, 60)}],
+    )
+    assert not api.process(scan, page, api.ink_pass.opaque_masks(scan), set())[2]
