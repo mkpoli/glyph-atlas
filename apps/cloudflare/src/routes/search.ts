@@ -8,7 +8,7 @@
 import { characterObject, characterIds, componentMatches, familyCards, familySummaries, nameIndex, readingKanji as readingObject, structureSource, type NameIndex, type Structure } from '../atlas3Reference';
 import { normaliseParts } from '../customParts';
 import { compatibility, structureKey, written } from '../representation';
-import { boardFormsOf, claimedStructures, dissociatedFormsOf, foldsOf, formLinksOf, standingOf, structureOrderOf } from './claims';
+import { boardFormsOf, claimedStructures, dissociatedFormsOf, foldGraphOf, formLinksOf, standingOf, structureOrderOf } from './claims';
 import { catalogueVersion } from '../atlas3Stamps';
 import { Problem } from '../busy';
 import { idsCharacter, isExtJ, isSeal } from '../category';
@@ -347,7 +347,7 @@ export async function idsOf(env: Env, ctx: ExecutionContext, origin: string, cha
 // written variants.
 export const STRUCTURE_CHARS = 48;
 type Group = { id: string; label: string; chars: string[]; claimed?: Record<string, string[]>;
-  folded?: { id: string; label: string; by: string[]; chars: string[] }[] };
+  folded?: { id: string; label: string; by: string[]; chars: string[]; parent?: string }[] };
 /** The 構形 of each character or description named, as groups of those that share one (峰 and 峯 are two
  *  groups, 說 and 説 one, and ⿰月兊 joins 脫), in the order named. A name stands under the structure
  *  readers filed its form under, the one most of them name, and `claimed` names who says so; with no
@@ -376,7 +376,7 @@ export async function structuresOf(env: Env, ctx: ExecutionContext, origin: stri
   const built = new Map(named.flatMap(char => { const structure = claimed.get(char)?.[0] ?? (dissociated.has(char) ? undefined : derived[char]); return structure ? [[char, structure] as const] : [] }));
   const others = named.flatMap(char => (claimed.get(char) ?? []).slice(1));
   const standing = await standingOf([...built.values(), ...others], () => structureSource(env, ctx),
-    ids => foldsOf(env, ids).catch(unread(new Map() as Awaited<ReturnType<typeof foldsOf>>)));
+    ids => foldGraphOf(env, ids).catch(unread(new Map() as Awaited<ReturnType<typeof foldGraphOf>>)));
   const groups = new Map<string, Group>();
   const filed: Record<string, { id: string; label: string; by: string[]; head?: string }[]> = {};
   for (const [char, structure] of built) {
@@ -388,8 +388,19 @@ export async function structuresOf(env: Env, ctx: ExecutionContext, origin: stri
     if (rest.length) filed[char] = rest.map(other => { const under = standing(other); return under ? { ...other, label: normaliseParts(other.label), head: under.head.id } : { ...other, label: normaliseParts(other.label) } });
     if (fold) {
       group.folded ??= [];
+      for (let i = fold.ancestors.length - 1; i >= 0; i -= 1) {
+        const anc = fold.ancestors[i]!;
+        if (!group.folded.some(one => one.id === anc.id)) {
+          group.folded.push({ id: anc.id, label: normaliseParts(anc.label), by: anc.by, chars: [],
+            ...(anc.parent !== head.id ? { parent: anc.parent } : {}) });
+        }
+      }
       let part = group.folded.find(one => one.id === structure.id);
-      if (!part) group.folded.push(part = { id: structure.id, label: normaliseParts(structure.label), by: fold.by, chars: [] });
+      if (!part) {
+        part = { id: structure.id, label: normaliseParts(structure.label), by: fold.by, chars: [],
+          ...(fold.parent.id !== head.id ? { parent: fold.parent.id } : {}) };
+        group.folded.push(part);
+      }
       part.chars.push(char);
     }
     groups.set(head.id, group);

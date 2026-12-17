@@ -819,12 +819,8 @@ export const foldsQuery = () => `WITH RECURSIVE reach(id,depth) AS (SELECT j.val
 // A chain longer than one read follows is read on from where the read stopped, this many times.
 const FOLD_READS = 4;
 export type Fold = { head: { id: string; label: string }; by: string[]; path: string[] };
-/** Where each of these structures stands now: the structure at the end of its folds, with who folded
- *  it (its own fold, not the ones after it) and the structures its folds pass through, the end
- *  among them (`path`). A structure that folds nowhere is not in the answer; folds that lead round
- *  stop at the lowest id among them. */
-export async function foldsOf(env: Env, ids: string[]): Promise<Map<string, Fold>> {
-  const found = new Map<string, Fold>();
+export type FoldGraphEntry = Fold & { direct: { id: string; label: string } };
+async function readFoldRows(env: Env, ids: string[]) {
   type Row = { id: string; head: string; claims: string; label: string | null; depth: number };
   const rows = new Map<string, Row>();
   for (let from = [...new Set(ids)], read = 0; from.length && read < FOLD_READS; read++) {
@@ -834,6 +830,15 @@ export async function foldsOf(env: Env, ids: string[]): Promise<Map<string, Fold
     from = [...new Set(more.filter(row => row.depth >= FOLD_DEPTH && !rows.has(row.head)).map(row => row.head))];
   }
   const labels = new Map([...rows.values()].map(row => [row.head, row.label ?? '']));
+  return { rows, labels };
+}
+/** Where each of these structures stands now: the structure at the end of its folds, with who folded
+ *  it (its own fold, not the ones after it) and the structures its folds pass through, the end
+ *  among them (`path`). A structure that folds nowhere is not in the answer; folds that lead round
+ *  stop at the lowest id among them. */
+export async function foldsOf(env: Env, ids: string[]): Promise<Map<string, Fold>> {
+  const found = new Map<string, Fold>();
+  const { rows, labels } = await readFoldRows(env, ids);
   for (const id of new Set(ids)) {
     const first = rows.get(id);
     if (!first) continue;
@@ -847,15 +852,35 @@ export async function foldsOf(env: Env, ids: string[]): Promise<Map<string, Fold
   }
   return found;
 }
+/** Like `foldsOf`, but includes every intermediate structure met along each chain and each node's
+ *  immediate parent (`direct`) so multi-layer nested folds can be reconstructed faithfully. */
+export async function foldGraphOf(env: Env, ids: string[]): Promise<Map<string, FoldGraphEntry>> {
+  const found = new Map<string, FoldGraphEntry>();
+  const { rows, labels } = await readFoldRows(env, ids);
+  for (const id of new Set([...ids, ...rows.keys()])) {
+    const first = rows.get(id);
+    if (!first) continue;
+    const seen = [id];
+    while (rows.has(seen.at(-1)!) && !seen.includes(rows.get(seen.at(-1)!)!.head)) seen.push(rows.get(seen.at(-1)!)!.head);
+    const back = rows.get(seen.at(-1)!)?.head, end = back === undefined ? seen.at(-1)! : seen.slice(seen.indexOf(back)).sort()[0];
+    if (end === id) continue;
+    found.set(id, { head: { id: end, label: labels.get(end) ?? '' }, direct: { id: first.head, label: labels.get(first.head) ?? '' },
+      path: seen.slice(1), by: [...new Set((JSON.parse(first.claims) as Json[]).filter(c => c.standing).map(c => c.asserted_by as string))] });
+  }
+  return found;
+}
 // The label of the structure another layout of the same parts stands under: 辵 beside X (⿰辵禺) or
 // whole under it (⿺辵土) under ⿺辶X. `glyph_atlas.structures.head` answers the same.
 const headOf = (label: string) => /^[⿰⿺]辵/u.test(label) ? '⿺辶' + label.slice(2) : label.startsWith('⿲辵') ? '⿺辶⿰' + label.slice(2) : null;
 type Named = { id: string; label: string };
+export type StandingAncestor = { id: string; label: string; parent: string; by: string[] };
 /** Where each named structure stands, null for one that stands on its own: at the end of the readers'
- *  folds and of the layouts, a reader's fold first. A layout whose head a reader folded into it stands
- *  on its own. `source` gives what the structures were read under, without which no layout is known. */
-export async function standingOf(named: Named[], source: () => Promise<{ scheme: string; policy: string } | null>, folds: (ids: string[]) => Promise<Map<string, Fold>>) {
-  const heads = new Map<string, Named>(), folded = new Map<string, Fold>(), asked = new Set<string>();
+ *  folds and of the layouts, a reader's fold first. Also returns the immediate `parent` and any
+ *  intermediate `ancestors` between the structure and `head` so multi-layer nesting is preserved.
+ *  A layout whose head a reader folded into it stands on its own. `source` gives what the structures
+ *  were read under, without which no layout is known. */
+export async function standingOf(named: Named[], source: () => Promise<{ scheme: string; policy: string } | null>, folds: (ids: string[]) => Promise<Map<string, Fold & { direct?: { id: string; label: string } }>>) {
+  const heads = new Map<string, Named>(), folded = new Map<string, Fold & { direct?: { id: string; label: string } }>(), asked = new Set<string>();
   for (let reading = named; reading.length;) {
     for (const { id, label } of reading) {
       const head = heads.has(id) ? null : headOf(label), read = head && await source();
@@ -863,22 +888,35 @@ export async function standingOf(named: Named[], source: () => Promise<{ scheme:
     }
     const wanted = [...new Set(reading.flatMap(({ id }) => [id, heads.get(id)?.id ?? id]))].filter(id => !asked.has(id));
     for (const id of wanted) asked.add(id);
-    const more = wanted.length ? await folds(wanted) : new Map<string, Fold>();
+    const more = wanted.length ? await folds(wanted) : new Map<string, Fold & { direct?: { id: string; label: string } }>();
     for (const [id, fold] of more) folded.set(id, fold);
-    reading = [...more.values()].map(fold => fold.head).filter(head => !asked.has(head.id));
+    reading = [...more.values()].flatMap(fold => fold.direct ? [fold.direct, fold.head] : [fold.head]).filter(target => !asked.has(target.id));
   }
-  return (structure: Named): { head: Named; by: string[] } | null => {
+  return (structure: Named): { head: Named; parent: Named; by: string[]; ancestors: StandingAncestor[] } | null => {
     const path: Named[] = [structure];
     for (;;) {
       const at = path.at(-1)!.id, fold = folded.get(at), head = heads.get(at);
-      const next = fold?.head ?? (head && !folded.get(head.id)?.path.includes(at) ? head : null);
+      const next = fold ? (fold.direct ?? fold.head) : (head && !folded.get(head.id)?.path.includes(at) ? head : null);
       if (!next) break;
       const seen = path.findIndex(one => one.id === next.id);
-      if (seen >= 0) { path.push(path.slice(seen).sort((a, b) => a.id < b.id ? -1 : 1)[0]); break; }
+      if (seen >= 0) {
+        const end = path.slice(seen).sort((a, b) => a.id < b.id ? -1 : 1)[0]!;
+        return end.id === structure.id ? null : { head: { id: end.id, label: end.label }, parent: { id: end.id, label: end.label },
+          by: folded.get(structure.id)?.by ?? [], ancestors: [] };
+      }
       path.push(next);
     }
     const head = path.at(-1)!;
-    return head.id === structure.id ? null : { head: { id: head.id, label: head.label }, by: folded.get(structure.id)?.by ?? [] };
+    if (head.id === structure.id) return null;
+    const parent = path[1]!;
+    const ancestors: StandingAncestor[] = path.slice(1, -1).map((node, i) => ({
+      id: node.id,
+      label: node.label,
+      parent: path[i + 2]!.id,
+      by: folded.get(node.id)?.by ?? [],
+    }));
+    return { head: { id: head.id, label: head.label }, parent: { id: parent.id, label: parent.label },
+      by: folded.get(structure.id)?.by ?? [], ancestors };
   };
 }
 // The actor's own live fold of a structure: one range of `assertion_slot`.

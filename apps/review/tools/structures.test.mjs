@@ -220,6 +220,38 @@ describe('groupsFromStanding', () => {
     ])
     expect(groupsFromStanding(known, ['器', '噐', '氣'], ['st:c', 'st:a']).map(g => g.id)).toEqual(['st:c', 'st:a', 'st:b'])
   })
+
+  it('preserves multi-layer nested parent links and intermediate folders', () => {
+    const known = new Map([
+      ['所', { id: 'st:a', label: '⿰戶斤', by: null, others: [], part: null }],
+      ['盯', { id: 'st:a', label: '⿰戶斤', by: ['u1'], others: [], part: { id: 'st:c', label: '⿱一盯', by: ['u1'], parent: 'st:b' } }],
+    ])
+    known.folds = [
+      { id: 'st:b', label: '⿱一昕', head: 'st:a', root: 'st:a', rootLabel: '⿰戶斤', by: ['u1'] },
+      { id: 'st:c', label: '⿱一盯', head: 'st:b', root: 'st:a', rootLabel: '⿰戶斤', by: ['u1'] },
+    ]
+    const groups = groupsFromStanding(known, ['所', '盯'])
+    expect(groups).toEqual([{
+      id: 'st:a',
+      label: '⿰戶斤',
+      chars: ['所', '盯'],
+      claimed: { '盯': ['u1'] },
+      folded: [
+        { id: 'st:b', label: '⿱一昕', by: ['u1'], chars: [] },
+        { id: 'st:c', label: '⿱一盯', by: ['u1'], chars: ['盯'], parent: 'st:b' },
+      ],
+    }])
+    expect(layouts(groups[0])).toEqual({
+      own: ['所'],
+      folded: [{
+        id: 'st:b',
+        label: '⿱一昕',
+        by: ['u1'],
+        chars: [],
+        children: [{ id: 'st:c', label: '⿱一盯', by: ['u1'], chars: ['盯'], parent: 'st:b' }],
+      }],
+    })
+  })
 })
 
 describe('formLinkGroups', () => {
