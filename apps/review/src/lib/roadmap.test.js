@@ -2006,4 +2006,17 @@ describe('roadmap stats', () => {
     expect(shj.editions).toHaveLength(4)
     expect(shj.editions.filter(e => e.holder === '早稲田大学図書館')).toHaveLength(3)
   })
+
+  test('filterStagesByQuery matches Traditional and Kyujitai entries from Simplified Chinese and Shinjitai queries (#2588)', () => {
+    const titlesFor = (q) => filterStagesByQuery(STAGES, q).flatMap(s => s.works).map(w => w.title)
+    expect(titlesFor('广韵')).toContain('廣韻')
+    expect(titlesFor('広韻')).toContain('廣韻')
+    expect(titlesFor('说文解字')).toContain('說文解字')
+    expect(titlesFor('龙龛手镜')).toContain('龍龕手鏡')
+    expect(titlesFor('海篇群玉')).toContain('海篇羣玉')
+    expect(titlesFor('山海经笺疏')).toContain('山海經')
+    expect(titlesFor('丹铅总录')).toContain('丹鉛總錄')
+    expect(titlesFor('内阁文库 广韵')).toContain('廣韻')
+    expect(titlesFor('早稻田大学图书馆 山海经')).toContain('山海經')
+  })
 })
