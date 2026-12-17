@@ -5201,13 +5201,33 @@ def test_jp_fish_nicknames_gate_string_bool_and_whoami_retry(tmp_path):
     ):
         assert fish_bot.call_of(event(line), USER, "大肥魚", (), fish_bot.DEFAULT_ALIASES) is not None, line
 
-    # DeepSeek.gate coerces string booleans ("true"/"false").
-    class StringBoolDeepSeek(fish_bot.DeepSeek):
-        def _ask(self, system, text, pictures, *, kind, timeout):
-            return '{"reply": "true", "feedback": "true"}'
+    # DeepSeek.gate coerces string booleans ("true"/"false"), 0/1, yes/no, and null/missing reply.
+    class RawGateDeepSeek(fish_bot.DeepSeek):
+        def __init__(self, payload: str):
+            super().__init__("key")
+            self._payload = payload
 
-    ds = StringBoolDeepSeek("key")
-    assert ds.gate("Room", "", [message_row("hi")], {}, task="follow", trigger=0, bot_user_id=USER) == (True, 0, True)
+        def _ask(self, system, text, pictures, *, kind, timeout):
+            return self._payload
+
+    for payload, expected in (
+        ('{"reply": "true", "feedback": "true"}', (True, 0, True)),
+        ('{"reply": "false", "feedback": false}', (False, 0, False)),
+        ('{"reply": "yes", "feedback": false}', (True, 0, False)),
+        ('{"reply": "no", "feedback": false}', (False, 0, False)),
+        ('{"reply": 1, "feedback": false}', (True, 0, False)),
+        ('{"reply": 0, "feedback": false}', (False, 0, False)),
+        ('{"reply": null, "feedback": false}', (False, 0, False)),
+        ('{"feedback": false}', (False, 0, False)),
+        ('{"reply": "", "feedback": false}', (False, 0, False)),
+    ):
+        ds = RawGateDeepSeek(payload)
+        assert ds.gate("Room", "", [message_row("hi")], {}, task="follow", trigger=0, bot_user_id=USER) == expected, payload
+
+    # Non-boolean text reply still raises ModelError with diagnostic value info.
+    bad_ds = RawGateDeepSeek('{"reply": "好嘞，没问题", "feedback": false}')
+    with pytest.raises(fish_bot.ModelError, match="reply must be a boolean, got str"):
+        bad_ds.gate("Room", "", [message_row("hi")], {}, task="follow", trigger=0, bot_user_id=USER)
 
     # _whoami_with_retry retries transient connection errors (status=None) and succeeds.
     bot, matrix, _ = make_bot(tmp_path)
