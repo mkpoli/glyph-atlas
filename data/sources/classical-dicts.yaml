@@ -1,0 +1,10 @@
+id: classical-dicts
+name: 古典字書・韻書釋義（康熙字典・洪武正韻・五音集韻・集韻・廣韻・說文解字・類篇）
+publisher: Historical Chinese Lexicography (Public Domain)
+kind: reference-table
+url: https://github.com/mkpoli/han-variants
+licence: PD
+licence_evidence: https://github.com/mkpoli/han-variants
+attribution: 古典字書・韻書釋義（康熙字典・洪武正韻・五音集韻・集韻・廣韻・說文解字・類篇）
+notes:
+  - Explicit variant attestations (或作・俗作・古作・亦作・正作・古文) extracted from classical Chinese dictionaries via han-variants v0.7.0.
