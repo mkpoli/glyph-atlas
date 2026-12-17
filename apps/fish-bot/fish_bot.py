@@ -8084,7 +8084,7 @@ def _fetch_ndl_item_detail(url: str, *, timeout: float = 15.0) -> dict[str, Any]
 
 
 CATALOG_MAX_BYTES = 4_000_000
-CATALOG_DEADLINE = 25.0  # seconds for all catalogs together; replies wait on this call
+CATALOG_DEADLINE = 40.0  # seconds for all catalogs together; replies wait on this call
 CATALOG_MAX_ROWS = 10  # per catalog, so that both fit in the tool result
 
 
@@ -8102,7 +8102,7 @@ def _catalog_result(catalog: str, total: int, rows: list[dict[str, str]], editio
     return out
 
 
-def _search_rbook_ncl(title: str, *, edition: str = "", limit: int = 10, timeout: float = 15.0) -> dict[str, Any]:
+def _search_rbook_ncl(title: str, *, edition: str = "", limit: int = 10, timeout: float = 35.0) -> dict[str, Any]:
     """Query Taiwan NCL Chinese Rare Book Union Catalog (rbook.ncl.edu.tw) by book title."""
     cj = http.cookiejar.CookieJar()
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
