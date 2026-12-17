@@ -7,7 +7,7 @@ import { THEME_COOKIE, colorScheme, isTheme, themeColorMedia } from '$lib/theme.
 import { TYPEFACE_COOKIE, isTypeface } from '$lib/typeface.js'
 import { FONT_SOURCE_COOKIE, isFontSource, noscriptTypefaceSheet, typefaceSheetAttrs } from '$lib/fontSource.js'
 import { htmlCacheKey, isCacheableHtmlRequest, isCacheableHtmlResponse, toClientHitResponse, toEdgeCachedResponse } from '$lib/htmlCache.js'
-import { formatServerError } from '$lib/errorPage.js'
+import { formatServerError, makeErrorRef } from '$lib/errorPage.js'
 import sealFontSheet from './seal-font.css?url'
 import tangutFontSheet from './tangut-font.css?url'
 
@@ -121,8 +121,13 @@ export async function handle({ event, resolve }) {
       .replaceAll('%seal-font-sheet%', sealFontSheet).replaceAll('%tangut-font-sheet%', tangutFontSheet)
       .replace('%color-scheme%', colorScheme(theme))
       .replace('%theme-color-light%', themeColorMedia(theme, 'light')).replace('%theme-color-dark%', themeColorMedia(theme, 'dark')) })
-    // A page carries who is signed in, so no shared cache may keep one reader's copy for another.
-    if (!response.headers.has('cache-control')) response.headers.set('cache-control', 'private, no-cache')
+    // Never let browsers or proxies store 5xx error pages; normal pages carry auth state so stay private.
+    if (response.status >= 500) {
+      response.headers.set('cache-control', 'no-store')
+      if (event.locals.errorRef) response.headers.set('x-error-ref', event.locals.errorRef)
+    } else if (!response.headers.has('cache-control')) {
+      response.headers.set('cache-control', 'private, no-cache')
+    }
     for (const [name, value] of PAGE_HEADERS) if (!response.headers.has(name)) response.headers.set(name, value)
     if (edgeCache && cacheKey && isCacheableHtmlResponse(response)) {
       event.platform.ctx.waitUntil(edgeCache.put(cacheKey, toEdgeCachedResponse(response.clone())).catch(() => {}))
@@ -140,6 +145,8 @@ export async function handle({ event, resolve }) {
 }
 
 export function handleError({ error, event, status, message }) {
-  console.error('[ssr]', JSON.stringify(formatServerError({ error, event, status })))
-  return { message }
+  const ref = event?.request?.headers?.get('cf-ray') || makeErrorRef('s')
+  if (event?.locals) event.locals.errorRef = ref
+  console.error('[ssr]', JSON.stringify(formatServerError({ error, event, status, ref, build: buildVersion })))
+  return { message, ref, source: 'server', build: buildVersion }
 }
