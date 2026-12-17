@@ -185,13 +185,13 @@ def test_prune_dead_pack_compact_repoint_and_post_upload_retire_guard(reclaim, t
     assert len(blocked2) == 1
 
 
-def test_rewrite_iiif_bundle_strips_unit_scale_and_historical_cut_contexts_and_audits_corpus_packs(reclaim):
-    crop_k, ctx_k, cut_img_k, cut_ctx_k = _key("1"), _key("2"), _key("3"), _key("4")
-    iiif_bundle = {
+def test_rewrite_strips_historical_cut_contexts_skips_iiif_only_and_audits_corpus_packs(reclaim):
+    photo_k, crop_k, ctx_k, cut_img_k, cut_ctx_k = _key("a"), _key("1"), _key("2"), _key("3"), _key("4")
+    hosted_with_cuts = {
         "key": "hl:0",
         "book": 1,
         "rev": 2,
-        "page": {"width": 5951, "height": 4324, "photo": None, "service": "https://iiif.example.org/iiif/2/p1"},
+        "page": {"width": 2000, "height": 3000, "photo": f"/atlas/media/{photo_k}.webp"},
         "crops": [
             {
                 "slot": 0,
@@ -203,23 +203,17 @@ def test_rewrite_iiif_bundle_strips_unit_scale_and_historical_cut_contexts_and_a
                 "source_scale": [1, 1],
                 "cuts": [{"cut": 0, "image": f"/atlas/media/{cut_img_k}.webp", "context_image": f"/atlas/media/{cut_ctx_k}.webp"}],
             },
-            # Non-unit source_scale on IIIF-only page must NOT be stripped (iiifContextFor requires 1:1).
-            {
-                "slot": 1,
-                "id": "hl:0:1",
-                "image": f"/atlas/media/{crop_k}.webp",
-                "context_image": f"/atlas/media/{_key('5')}.webp",
-                "crop_box": {"x": 100, "y": 100, "w": 50, "h": 50},
-                "source_scale": [2, 2],
-            },
         ],
     }
-    updated, stripped = reclaim.rewrite_bundle(iiif_bundle)
+    updated, stripped = reclaim.rewrite_bundle(hosted_with_cuts)
     assert updated is not None and updated["rev"] == 3
     assert stripped == {ctx_k, cut_ctx_k}
-    assert updated["crops"][0]["context_basis"] == "derived_viewport"
+    assert updated["crops"][0]["context_basis"] == "page_photo"
     assert updated["crops"][0]["cuts"] == [{"cut": 0, "image": f"/atlas/media/{cut_img_k}.webp"}]
-    assert updated["crops"][1]["context_image"] == f"/atlas/media/{_key('5')}.webp"
+
+    # IIIF-only page without hosted page.photo is left untouched (avoids IIIF full-size vs. scan-size mismatch).
+    iiif_only = {**hosted_with_cuts, "page": {"width": 1350, "height": 1800, "photo": None, "service": "https://iiif.example.org/iiif/2/p1"}}
+    assert reclaim.rewrite_bundle(iiif_only) == (None, set())
 
     # Corpus pack audit reads record_place pointers and protects referenced corpus media keys.
     corpus_img_k, corpus_ctx_k = _key("6"), _key("7")

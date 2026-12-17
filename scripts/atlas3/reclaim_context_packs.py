@@ -107,46 +107,25 @@ def _crop_matches_page_photo(entry: dict) -> bool:
     return True
 
 
-def has_iiif_page_service(page: dict | None) -> bool:
-    """True when a page bundle carries a public HTTPS IIIF `page.service` and positive dimensions."""
-    if not isinstance(page, dict):
-        return False
-    service = page.get("service")
-    if not isinstance(service, str) or not service.startswith("https://"):
-        return False
-    host = service.removeprefix("https://").split("/", 1)[0].split(":", 1)[0].lower()
-    if not host or host == "localhost" or host.endswith((".local", ".internal")):
-        return False
-    return _valid_positive_number(page.get("width")) and _valid_positive_number(page.get("height"))
-
-
-def _is_unit_scale(entry: dict) -> bool:
-    scale = entry.get("source_scale", [1, 1])
-    return isinstance(scale, list) and len(scale) >= 2 and scale[0] == 1 and scale[1] == 1
-
-
 def rewrite_bundle(bundle: dict) -> tuple[dict | None, set[str]]:
-    """Strip per-crop `context_image` cutouts from a hosted-page or IIIF-service bundle.
+    """Strip per-crop `context_image` cutouts from a hosted-page bundle (including `cuts[]`).
 
-    Returns `(updated_bundle, stripped_keys)`. Returns `(None, set())` when the bundle has
-    neither a hosted `page.photo` nor a public HTTPS IIIF `page.service`, or no crop needs rewriting.
+    Only strips pages carrying a hosted `page.photo` (where pixel coordinates match the cached
+    source file). IIIF-only pages are left untouched because IIIF `service` full-size dimensions
+    can differ from downscaled scan coordinates.
     """
-    page = bundle.get("page")
-    hosted = has_hosted_page_photo(page)
-    iiif = (not hosted) and has_iiif_page_service(page)
-    if not hosted and not iiif:
+    if not has_hosted_page_photo(bundle.get("page")):
         return None, set()
 
     crops = bundle.get("crops")
     if not isinstance(crops, list):
         return None, set()
 
-    basis = "page_photo" if hosted else "derived_viewport"
     changed = False
     stripped: set[str] = set()
     new_crops: list[dict] = []
     for entry in crops:
-        if not _crop_matches_page_photo(entry) or (iiif and not _is_unit_scale(entry)):
+        if not _crop_matches_page_photo(entry):
             new_crops.append(entry)
             continue
 
@@ -182,7 +161,7 @@ def rewrite_bundle(bundle: dict) -> tuple[dict | None, set[str]]:
         if cuts_changed:
             updated["cuts"] = new_cuts
         if has_legacy_ctx:
-            updated["context_basis"] = basis
+            updated["context_basis"] = "page_photo"
         new_crops.append(updated)
         changed = True
         if ctx_key:
@@ -615,6 +594,8 @@ def _cmd_rewrite_bundles(args: argparse.Namespace) -> int:
 
 
 def _cmd_plan_prune(args: argparse.Namespace) -> int:
+    if args.apply and not args.packs_dir and not args.extra_referenced:
+        sys.exit("plan-prune --apply requires --packs-dir (to audit corpus record_place packs) or --extra-referenced")
     atlas_db = Path(args.atlas_db)
     media_dir = Path(args.media_dir)
     bundles_dir = Path(args.bundles_dir)
