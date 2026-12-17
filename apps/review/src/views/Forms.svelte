@@ -2,7 +2,6 @@
   import { onMount, onDestroy, untrack } from 'svelte'
   import { tileDate } from '../lib/dating.js'
   import SiteLinks from '../components/SiteLinks.svelte'
-  import { replaceState } from '$app/navigation'
   import { page } from '$app/state'
   import Glyph from '../components/Glyph.svelte'
   import ReferenceGlyph from '../components/ReferenceGlyph.svelte'
@@ -21,6 +20,7 @@
   import { suggest } from '../lib/layers.js'
   import { t, around, localize, delocalize } from '../lib/i18n.svelte.js'
   import { rememberLastBrowse } from '../lib/cropReturn.js'
+  import { rewriteAddress } from '../lib/listAddress.js'
   import { graphemeAddress, slug } from '../lib/addresses.js'
   import { graphemeLabel, labelParts, labelSize } from '$worker/graphemeLabel.ts'
   import { originTitle } from '../lib/origin.js'
@@ -158,7 +158,7 @@
     error = ''
     code = codePoint
     const address = localize('/forms/' + slug(codePoint))
-    if (page.url.pathname !== address) replaceState(address, page.state)
+    if (page.url.pathname !== address) rewriteAddress(address)
     rememberLastBrowse(address, p => delocalize(p).path)
     const keepId = keep ? current?.items[active]?.id : null
     if (!keep) loadingFamily = codePoint
