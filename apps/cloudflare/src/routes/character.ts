@@ -8,7 +8,7 @@
 import { codeNames, cropOf, publicId } from '../atlas3';
 import { FINE_STYLE_ALIASES, FINE_STYLE_NAMES, characterCounts, claimsAt, composedBooks, cursorOf, familyClaims, filedCell, filedClaimsKept, filedCounts, flaggedStateCodes, galleryPage, phasesOf,
   rangeCountQuery, reviewedStateCodes, sourceWhere, styleLookup, type Cell, type Filed, type FiledAt, type FineStyle, type GalleryQuery, type Phase, type Source, type StyleLookup } from '../atlas3Gallery';
-import { listingItems } from '../atlas3Listing';
+import { listingItems, pendingPreviewsFor } from '../atlas3Listing';
 import { cardList, characterIds, characterObject, type CharacterObject } from '../atlas3Reference';
 import { currentPointer } from '../atlas3Answers';
 import { catalogueStamps, catalogueVersion, characterKey, claimsKey, publicationKey } from '../atlas3Stamps';
@@ -142,15 +142,19 @@ function ownCard(text: string, card: { data: Json; detail: Json }, id: number | 
 // A visual group's code and each sample's crop, as the reference object holds them, by the names a page
 // reads: the group's key, and each sample's public id with the address of its image.
 export const groupKeysQuery = () => `SELECT code,key FROM codes WHERE field='visual_group' AND code IN (SELECT value FROM json_each(?))`;
-async function namedGroups(env: Env, detail: Json): Promise<Json> {
+async function namedGroups(env: Env, detail: Json, ctx?: ExecutionContext): Promise<Json> {
   const groups: Json[] = detail?.visual_analysis?.groups ?? [];
   if (!groups.length) return detail;
   const codes = groups.map(g => g.code).filter(code => code != null);
-  const keys = new Map(codes.length ? (await env.ATLAS.prepare(groupKeysQuery()).bind(JSON.stringify(codes)).all<{ code: number; key: string }>())
-    .results.map(r => [r.code, r.key]) : []);
+  const repCrops = groups.flatMap(g => (g.representatives ?? []).map((r: Json) => r.crop)).filter((id: unknown): id is number => typeof id === 'number');
+  const [keyRows, pending] = await Promise.all([
+    codes.length ? env.ATLAS.prepare(groupKeysQuery()).bind(JSON.stringify(codes)).all<{ code: number; key: string }>().then(r => r.results) : [],
+    repCrops.length ? pendingPreviewsFor(env, repCrops, ctx) : new Map<number, Record<string, unknown>>(),
+  ]);
+  const keys = new Map(keyRows.map(r => [r.code, r.key]));
   const sample = (imaged: boolean) => ({ crop, ...rest }: Json) => {
     const id = publicId(crop);
-    return { id, ...(imaged ? { image: `/layers/visual-groups/samples/${id}/image` } : {}), ...rest };
+    return { id, ...(imaged ? { image: `/layers/visual-groups/samples/${id}/image`, ...(pending.get(crop) ?? {}) } : {}), ...rest };
   };
   const named = groups.map(({ code, ...group }) => ({ ...(code == null ? {} : { id: keys.get(code) ?? String(code) }), ...group,
     ...(group.representatives ? { representatives: group.representatives.map(sample(true)) } : {}),
@@ -163,10 +167,10 @@ export async function characterCard(env: Env, value: string, tools: CharacterToo
   const text = tools.literal(value);
   const object = text ? await characterObject(env, cp(text), ctx) : null;
   if (object && idsCharacter(text)) {
-    const card = withCandidates({ data: drawnIn(object.data), detail: drawnIn(await namedGroups(env, object.detail)) }, irgOf(await workingSet(), text));
+    const card = withCandidates({ data: drawnIn(object.data), detail: drawnIn(await namedGroups(env, object.detail, ctx)) }, irgOf(await workingSet(), text));
     return { ...card, object };
   }
-  if (object) return { data: drawnIn(object.data), detail: drawnIn(await namedGroups(env, object.detail)), object };
+  if (object) return { data: drawnIn(object.data), detail: drawnIn(await namedGroups(env, object.detail, ctx)), object };
   const row = async () => (await env.ATLAS.prepare('SELECT id FROM graphemes WHERE text=?').bind(text).first<{ id: number }>())?.id ?? null;
   if (idsCharacter(text)) return ownCard(text, withCandidates(describedCard(text), irgOf(await workingSet(), text)), await row());
   if ([...text].length === 1 && isExtJ(text)) return ownCard(text, extJCard(text), await row());

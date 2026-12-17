@@ -708,6 +708,22 @@ describe('a gallery of the corpus', () => {
     expect(group.representatives).toEqual([{ id: crop(PAGE_C, 2), image: `/layers/visual-groups/samples/${crop(PAGE_C, 2)}/image`, source_label: 'ね' }]);
     expect(group.anchors).toEqual([{ id: crop(PAGE_C, 3), distance: 0.1 }]);
   });
+  it('attaches pending redraw preview bounds to visual group representatives', async () => {
+    const target = cropId(PAGE_C, 2);
+    db.exec(`INSERT INTO reviews(crop,gen,at,state,x,y,w,h) VALUES(${target},1,0,0,15,25,35,45)`);
+    try {
+      const { body } = await get('/layers/characters/U+306D');
+      const [group] = body.visual_analysis.groups;
+      expect(group.representatives[0]).toMatchObject({
+        id: crop(PAGE_C, 2),
+        image: `/layers/visual-groups/samples/${crop(PAGE_C, 2)}/image`,
+        box: { x: 15, y: 25, w: 35, h: 45 },
+        box_pending: true,
+      });
+    } finally {
+      db.exec(`DELETE FROM reviews WHERE crop=${target}`);
+    }
+  });
 });
 
 describe('a gallery grouped by book', () => {
