@@ -24,7 +24,7 @@
   import { signedInUser } from '../lib/session.svelte.js'
   import { page } from '$app/state'
   import { t, withText, formatNumber, localize } from '../lib/i18n.svelte.js'
-  import { characterAddress, graphemeAddress, structureAddress } from '../lib/addresses.js'
+  import { characterAddress, formAddress, graphemeAddress, structureAddress } from '../lib/addresses.js'
   import { roundAddress } from '../lib/reviewRounds.js'
   import { runAddress } from '../lib/ngrams.js'
   import { originTitle } from '../lib/origin.js'
@@ -35,14 +35,14 @@
   import { groupByJibo } from '../lib/kanaJibo.js'
   // `narrowed` is the style group, order and years the gallery is shown with, which the pages of the
   // grapheme and of its forms keep.
-  let { card = null, expand = $bindable('none'), structure = null, narrowed = {}, onreview = null, onstructures = null } = $props()
+  let { card = null, expand = $bindable('none'), structure = null, form = null, narrowed = {}, onreview = null, onstructures = null } = $props()
   // The page is the grapheme's or the one character's, and the chip of it is marked rather than linked.
   const whole = $derived(expand === 'grapheme')
   const { members, seals, variants, grapheme, writers, sharedWriters, writes, selfGrapheme, shared, written, related, figures, described } = $derived(cardTiers(card))
   const kanaGroups = $derived(groupByJibo(members))
   // What the gallery shows, cited: the grapheme, or the one form. A widening to variants has no address of
   // its own to cite.
-  const entry = $derived(card?.code_point && expand !== 'variants' ? characterEntry(whole ? 'grapheme' : 'form', card) : null)
+  const entry = $derived(!structure && !form && card?.code_point && expand !== 'variants' ? characterEntry(whole ? 'grapheme' : 'form', card) : null)
   // The Forms family this character is clustered in, by its grapheme or its own code point; none, no link.
   let clustered = $state(null)
   $effect(() => { if (page.data.forms) familyCodeSet().then(codes => { clustered = codes }) })
@@ -140,13 +140,15 @@
   const idsTextOf = item => (idsKeyOf(item, idsMap) || '').split('\0').at(-1) || ''
   const structureMap = $derived(buildStructureMap(composed, twins, cardChar))
   const effectiveFormsSort = $derived(formsSort === 'structure' && !composed.length ? 'crops' : formsSort)
+  const extraDescribed = $derived(form && ![...described, ...figures].some(v => v.form === form.id)
+    ? [{ char: form.form, code_point: null, form: form.id, scheme: form.scheme, count: 0, corpus_count: 0 }] : [])
   const unifiedForms = $derived(sortFormList([
     ...members.flatMap(v => [
       { kind: 'member', key: `m:${v.code_point}`, item: v },
       ...(v.char === shortTian ? figures.map(f => ({ kind: 'figure', key: `f:${f.char}`, item: f })) : []),
     ]),
     ...written.map(v => ({ kind: 'written', key: `w:${v.code_point}`, item: v })),
-    ...described.map(v => ({ kind: 'described', key: `d:${v.form ?? v.char}`, item: v })),
+    ...[...described, ...extraDescribed].map(v => ({ kind: 'described', key: `d:${v.form ?? v.char}`, item: v })),
     ...seals.map(v => ({ kind: 'seal', key: `s:${v.code_point}`, item: v })),
   ], effectiveFormsSort, idsMap, entry => crops(entry.item), entry => entry.item, structureMap))
   const canSortForms = $derived(unifiedForms.length > 1 && (composed.length > 0 || described.length > 0))
@@ -184,7 +186,7 @@
   {#if names.length}<span class="sharing">{#each names as name (name)}{#if composedNames > 1}{#if isDescription(name)}<FormText text={name} tag={false} />{:else}<ScriptText text={name} lang="zh" titled={false} />{/if}{/if}{#if proposed(name, group.claimed?.[name])}<sup class="derived-mark" title="{name} · {t('chips.derived')}">*</sup>{/if}{/each}</span>{/if}
 {/snippet}
 
-{#snippet form(member)}
+{#snippet memberGlyph(member)}
   <ReferenceGlyph char={member.char} code_point={member.code_point} script={member.script} size="md" showCodePoint={isSeal(member.char) || twins.includes(member.char)} />
   {#if crops(member)}<small class="use">{formatNumber(crops(member))}</small>{/if}
 {/snippet}
@@ -194,26 +196,28 @@
 {#snippet choice(member)}
   {@const title = isSeal(member.char) ? sealTitle(member) : glyphCount(member)}
   {@const cardAttach = decomposable(member.char) ? idsCard(idsTextOf(member), { char: member.char, script: member.script || 'han', lang: 'zh' }) : idsCard('')}
-  <div class="member-choice">{#if !whole && member.code_point === card.code_point}<span class="member" aria-current="page" {title} {@attach cardAttach}>{@render form(member)}</span><ZiLink character={member.char} compact /><RareLink character={member.char} grapheme={grapheme?.char} compact /><IrgLink candidates={card.irg} compact />
+  <div class="member-choice">{#if !whole && !structure && !form && member.code_point === card.code_point}<span class="member" aria-current="page" {title} {@attach cardAttach}>{@render memberGlyph(member)}</span><ZiLink character={member.char} compact /><RareLink character={member.char} grapheme={grapheme?.char} compact /><IrgLink candidates={card.irg} compact />
     {:else}<a class="member" href={localize(characterAddress(member.code_point, narrowed))} {title}
       aria-label={crops(member) ? `${t('chips.showCharacter', { char: member.char })} · ${formatNumber(crops(member))}`
-        : t('chips.showCharacter', { char: member.char })} {@attach cardAttach}>{@render form(member)}</a>{/if}</div>
+        : t('chips.showCharacter', { char: member.char })} {@attach cardAttach}>{@render memberGlyph(member)}</a>{/if}</div>
 {/snippet}
 
 {#if card}
   <div class="character-layers" aria-label={t('chips.layers.label')}>
-    <div class="layer-row">
-      <span class="layer-label">{t('chips.grapheme')}</span>
-      <div class="variant-chips">
-        {#if selfGrapheme || whole}
-          <div class="member-choice">{#if whole && !structure}<span class="variant" aria-current="page" title={glyphCount(grapheme)}>{@render head()}</span><ZiLink character={grapheme.char} compact /><RareLink character={grapheme.char} compact />
-            {:else}<a class="variant" href={localize(graphemeAddress(grapheme.code_point, grapheme.char, narrowed))} title={glyphCount(grapheme)}>{@render head()}</a>{/if}</div>
-        {/if}
-        {#each writes as v (v.code_point)}
-          <a class="variant" href={localize(graphemeAddress(v.code_point, v.char))} title={glyphCount(v) ? `${shareLabel(v)}\n${glyphCount(v)}` : shareLabel(v)}><ScriptText {...labelParts(v.char)} titled={false} />{#if shared}<small class="share">{t('chips.shared')}</small>{/if}{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</a>
-        {/each}
+    {#if (selfGrapheme || whole) && grapheme?.code_point || writes.length}
+      <div class="layer-row">
+        <span class="layer-label">{t('chips.grapheme')}</span>
+        <div class="variant-chips">
+          {#if (selfGrapheme || whole) && grapheme?.code_point}
+            <div class="member-choice">{#if whole && !structure && !form}<span class="variant" aria-current="page" title={glyphCount(grapheme)}>{@render head()}</span><ZiLink character={grapheme.char} compact /><RareLink character={grapheme.char} compact />
+              {:else}<a class="variant" href={localize(graphemeAddress(grapheme.code_point, grapheme.char, narrowed))} title={glyphCount(grapheme)}>{@render head()}</a>{/if}</div>
+          {/if}
+          {#each writes as v (v.code_point)}
+            <a class="variant" href={localize(graphemeAddress(v.code_point, v.char))} title={glyphCount(v) ? `${shareLabel(v)}\n${glyphCount(v)}` : shareLabel(v)}><ScriptText {...labelParts(v.char)} titled={false} />{#if shared}<small class="share">{t('chips.shared')}</small>{/if}{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</a>
+          {/each}
+        </div>
       </div>
-    </div>
+    {/if}
     {#if composed.length}
       <div class="layer-row">
         <span class="layer-label">{t('chips.structure')}</span>
@@ -259,8 +263,10 @@
             {@render choice(entry.item)}
           {:else if entry.kind === 'figure'}
             {@const v = entry.item}
-            <svelte:element this={v.form ? 'a' : 'span'} class="member figure-choice"
-              href={v.form ? localize('/form/' + encodeURIComponent(v.form)) : undefined}
+            {@const current = Boolean(v.form && form?.id === v.form)}
+            <svelte:element this={v.form && !current ? 'a' : 'span'} class="member figure-choice"
+              aria-current={current ? 'page' : undefined}
+              href={v.form && !current ? localize(formAddress(v.form, grapheme?.code_point)) : undefined}
               {@attach idsCard(idsTextOf(v), { char: v.char })}>
               <ReferenceGlyph char={v.char} /><small class="use">{tianSelector}</small>
               {#if crops(v)}<small class="use">{formatNumber(crops(v))}</small>{/if}
@@ -271,8 +277,10 @@
               {@attach decomposable(v.char) ? idsCard(idsTextOf(v), { char: v.char, script: v.script || 'han', lang: 'zh' }) : idsCard('')}><ScriptText text={v.char} script={v.script} lang="zh" titled={false} />{#if named(v)}<small class="code">{v.code_point}</small>{/if}{#if sharedWriters.has(v.code_point)}<small class="share">{t('chips.shared')}</small>{/if}<small>{#if !v.widens}{mainRelation(v)}{#if crops(v)}{' · '}{/if}{/if}{#if crops(v)}{formatNumber(crops(v))}{/if}</small></a>
           {:else if entry.kind === 'described'}
             {@const v = entry.item}
-            {#if v.form}
-              <a class="variant" href={localize('/form/' + encodeURIComponent(v.form))} title={crops(v) ? t('explore.meta.glyphs', { count: crops(v) }) : v.char}><FormText text={v.char} />{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</a>
+            {#if v.form && form?.id === v.form}
+              <span class="variant" aria-current="page" title={crops(v) ? t('explore.meta.glyphs', { count: crops(v) }) : v.char}><FormText text={v.char} />{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</span>
+            {:else if v.form}
+              <a class="variant" href={localize(formAddress(v.form, grapheme?.code_point))} title={crops(v) ? t('explore.meta.glyphs', { count: crops(v) }) : v.char}><FormText text={v.char} />{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</a>
             {:else}
               <span class="variant unencoded" title={crops(v) ? t('explore.meta.glyphs', { count: crops(v) }) : v.char}><FormText text={v.char} />{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</span>
             {/if}
@@ -336,7 +344,7 @@
     <div class="layer-legend"><ScriptLegend /></div>
     <div class="layer-row forms-row">
       <span class="layer-label">{t('chips.glyphs')}</span>
-      <span>{#if whole}<ScriptLine line={{ ...withText('cite.label.grapheme', 'char', { char: card.char, codePoint: card.code_point }), ...labelParts(card.char) }} />{:else}<ScriptText text={card.char} script={card.script} />{/if}</span>
+      <span>{#if form}<FormText text={form.form} />{:else if whole}<ScriptLine line={{ ...withText('cite.label.grapheme', 'char', { char: card.char, codePoint: card.code_point }), ...labelParts(card.char) }} />{:else}<ScriptText text={card.char} script={card.script} />{/if}</span>
       {#if formsFamily}<a class="forms-link" href={localize('/forms/' + formsFamily)}>{t('nav.forms')} →</a>{/if}
       {#if card.code_point}<a class="forms-link" href={localize(chronologyAddress(card.code_point, { scope: whole ? 'grapheme' : '' }))}>{t('nav.chronology')} →</a>{/if}
       {#if grapheme?.code_point}<a class="forms-link" href={localize(roundAddress(grapheme.code_point))}>{t('nav.quickReview')} →</a>{/if}
