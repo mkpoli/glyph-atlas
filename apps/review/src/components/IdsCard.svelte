@@ -175,7 +175,7 @@
   {#if figure && figInfo}
     <div class="figure-refs" role="group" aria-label={t('form.figure.references')}>
       {#if hasSansRef}
-        <div class="figure-ref" title={figInfo.sansFont ? 'Atlas Sans' : 'han-compose'}>
+        <div class="figure-ref" title={figInfo.sansSource || 'han-compose'}>
           <span class="figure-ref-glyph" lang={lang || 'ja'}><FigureText text={char} forceFace="sans" /></span>
           <span class="figure-ref-label">{t('menu.typeface.sans')}</span>
         </div>
