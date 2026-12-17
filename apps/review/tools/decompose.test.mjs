@@ -31,10 +31,9 @@ describe('a character\'s descriptions', () => {
     expect(found.map(v => [v.text, v.regions])).toEqual([['⿳𭁟冖⺼', 'T'], ['⿳𭁟冖⺝', 'HJKP'], ['⿰亻木', '']])
     expect(found[0].tree).toEqual({ op: '⿳', parts: ['𭁟', '冖', '⺼'] })
   })
-  // The structure route drops these today; the box still has to show one that reaches it.
-  it('keeps a sequence naming an unencoded component as text, with its encoded parts', () => {
+  it('parses a sequence naming an unencoded component into its tree and encoded parts', () => {
     const [found] = variants(ready(['⿹{22}一']))
-    expect(found.tree).toBeNull()
+    expect(found.tree).toEqual({ op: '⿹', parts: ['{22}', '一'] })
     expect(tokens('⿹{22}一')).toEqual(['⿹', '{22}', '一'])
     expect(unencoded('{22}')).toBe('22')
     expect(unencoded('一')).toBeNull()
