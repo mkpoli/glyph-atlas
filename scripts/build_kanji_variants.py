@@ -88,7 +88,7 @@ SHRINK_MAP_URL = "https://moji.or.jp/wp-content/mojikiban/oscdl/MJShrinkMap.1.2.
 HNG_REVISION = "e2174a30844b8100c34af1c0dbe1e301f186883e"
 HNG_URL = "https://raw.githubusercontent.com/chise/hng-basic-data/{revision}/{name}"
 HNG_INDEX = "all_table_v.5.0_2019-01-15.csv"
-HAN_VARIANTS_REVISION = "9e03c3227696202ab926aad33eb042b210f04015"
+HAN_VARIANTS_REVISION = "226d08a230a5425f607addcd22d97c03e964eb7a"
 HAN_VARIANTS_TARBALL_URL = f"https://github.com/mkpoli/han-variants/archive/{HAN_VARIANTS_REVISION}.tar.gz"
 CJKVI_REVISION = "e4f1da248c9737a243f9930b5dc497cef5d5ae16"
 CJKVI_URL = "https://raw.githubusercontent.com/cjkvi/cjkvi-variants/{revision}/{name}"
@@ -210,6 +210,7 @@ HAN_VARIANTS_SOURCES = (
     "mcpdict",
     "hdic",
     "kip-sutian",
+    "classical-dicts",
 )
 SOURCE_IDS = [
     "unihan",
@@ -560,11 +561,19 @@ def _source_detail(source: str, note: str) -> str:
     if source == "rcc":
         return " | ".join(p for p in parts if re.fullmatch(r"R\+[0-9A-Fa-f]+", p))
     if source == "hdic":
-        return " | ".join(p for p in parts if p.startswith(("宋本玉篇:", "新撰字鏡:", "新修玉篇:")))
+        return " | ".join(p for p in parts if p.startswith(("宋本玉篇:", "新撰字鏡:", "新修玉篇:", "類聚名義抄:")))
+    if source == "classical-dicts":
+        return " | ".join(
+            p for p in parts
+            if p.startswith(("康熙字典:", "洪武正韻:", "五音集韻:", "集韻:", "廣韻:", "說文解字:", "類篇:", "王仁昫切韻:"))
+        )
     if source == "chd":
         return " | ".join(
             p for p in parts
-            if not p.startswith(("moe:", "table4_", "宋本玉篇:", "新撰字鏡:", "新修玉篇:", "台語異用字"))
+            if not p.startswith((
+                "moe:", "table4_", "宋本玉篇:", "新撰字鏡:", "新修玉篇:", "類聚名義抄:", "台語異用字",
+                "康熙字典:", "洪武正韻:", "五音集韻:", "集韻:", "廣韻:", "說文解字:", "類篇:", "王仁昫切韻:",
+            ))
             and not re.fullmatch(r"[ABC]\d{5}-\d{3}|CB\d+|R\+[0-9A-Fa-f]+", p)
         )
     return ""
