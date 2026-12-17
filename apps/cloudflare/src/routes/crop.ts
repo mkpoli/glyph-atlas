@@ -119,7 +119,14 @@ async function buildContextCrops(
     const base = rec ?? entry;
     const pendingBox = row.x != null && row.y != null && row.w != null && row.h != null
       ? { x: row.x, y: row.y, w: row.w, h: row.h } : null;
-    const preview = pendingBox ? pendingPreviewFromBundle(base, pageBundle?.page ?? null, pendingBox) : {};
+    const baseWithPage = pendingBox && !pageBundle?.page && found.record?.page_image && found.record?.page_box
+      && (sourcePageId !== null ? rec?.source?.page_id === sourcePageId : true)
+      ? { ...base, page_image: found.record.page_image, page_box: found.record.page_box }
+      : base;
+    let preview = pendingBox ? pendingPreviewFromBundle(baseWithPage, pageBundle?.page ?? null, pendingBox) : {};
+    if (pendingBox && !Object.keys(preview).length && baseWithPage?.page_image && baseWithPage?.page_box) {
+      preview = { page_image: baseWithPage.page_image, page_box: baseWithPage.page_box, ...(baseWithPage.source_scale ? { source_scale: baseWithPage.source_scale } : {}) };
+    }
     return {
       id: publicId(row.id),
       label: row.label ?? base?.written_character ?? base?.label ?? null,

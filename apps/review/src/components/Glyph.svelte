@@ -10,11 +10,11 @@
     onload = () => {}, onerror = () => {}, ...rest } = $props()
   // What came of each image is kept by its address, so a record given a new image (a crop cut again)
   // starts over: painted in its own shape, faded in once it is here.
-  let came = $state({ src: null, shape: null }), lost = $state(null)
+  let came = $state({ src: null, shape: null }), lostWin = $state(null), lostSrc = $state(null)
   const rawWin = $derived(useWindow && src === item.image ? pendingCropWindow(item, cropBox) : null)
-  const win = $derived(rawWin && lost !== rawWin.src ? rawWin : null)
+  const win = $derived(rawWin && lostWin !== rawWin.src ? rawWin : null)
   const activeSrc = $derived(win ? win.src : src)
-  const loaded = $derived(came.src === activeSrc), failed = $derived(!win && lost === activeSrc)
+  const loaded = $derived(came.src === activeSrc), failed = $derived(!win && lostSrc === activeSrc)
   // Its own size once it is here, so the tone's shape is exact even for a record that does not name it.
   const shape = $derived(win ? [win.cut.w, win.cut.h] : loaded ? came.shape : null)
   const arrived = image => {
@@ -24,8 +24,9 @@
   }
   const broke = image => {
     const srcAttr = image.getAttribute('src')
-    lost = srcAttr
-    if (!rawWin || srcAttr !== rawWin.src) onerror(item.id)
+    if (rawWin && srcAttr === rawWin.src) { lostWin = srcAttr; return }
+    lostSrc = srcAttr
+    onerror(item.id)
   }
   // A server-rendered image may have loaded, or failed, before the page hydrated.
   const settled = image => untrack(() => { if (image.complete) { if (image.naturalWidth) arrived(image); else broke(image) } })

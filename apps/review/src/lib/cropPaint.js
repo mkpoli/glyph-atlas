@@ -11,7 +11,6 @@ const TONE = /^#[0-9a-f]{6}$/i
 const validBox = b => Boolean(b && Number.isFinite(b.x) && Number.isFinite(b.y) && b.w > 0 && b.h > 0)
 const boxInside = (inner, outer) => inner.x >= outer.x && inner.y >= outer.y
   && inner.x + inner.w <= outer.x + outer.w && inner.y + inner.h <= outer.y + outer.h
-const boxOverlaps = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
 
 /**
  * Source image and CSS crop window for a pending redrawn box (`item.box_pending`) or an active
@@ -28,10 +27,8 @@ export function pendingCropWindow(item, boxOverride = null) {
   let src = null, bounds = null
   if (hasContext && boxInside(target, item.context_box)) {
     src = item.context_image; bounds = item.context_box
-  } else if (hasPage && boxOverlaps(target, item.page_box)) {
+  } else if (hasPage && boxInside(target, item.page_box)) {
     src = item.page_image; bounds = item.page_box
-  } else if (hasContext && boxOverlaps(target, item.context_box)) {
-    src = item.context_image; bounds = item.context_box
   } else {
     return null
   }

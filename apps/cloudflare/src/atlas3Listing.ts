@@ -145,25 +145,51 @@ export async function listingItems(env: Env, ids: number[], reads: CropReads = {
     const bundles = new Map(await Promise.all([...pages].map(async ([page, rev]) => [page, await bundle(env, page, rev)] as const)));
     const pointers: RecordPointer[] = [];
     for (const row of pageRows) {
-      const entry = reads.given?.get(row.id) ?? bundles.get(pageOf(row.id))?.bySlot.get(slotOf(row.id));
+      const entry = bundles.get(pageOf(row.id))?.bySlot.get(slotOf(row.id)) ?? reads.given?.get(row.id);
       if (entry?.record_place) pointers.push({ object: entry.record_place[0], offset: entry.record_place[1], size: entry.record_place[2] });
     }
     const records = pointers.length ? await readRecords(env, pointers, reads.ctx) : null;
-    await Promise.all(pageRows.map(async row => {
+    // Batch-resolve distinct sibling page keys once for corpus crops that lack packed context.
+    const resolved: { row: { id: number; rev: number; page_key: string }; whole: Json; page: Json | null; box: { x: number; y: number; w: number; h: number } }[] = [];
+    const siblingKeys = new Set<string>();
+    for (const row of pageRows) {
       const r = since.get(row.id);
-      if (!r || r.x === null) return;
+      if (!r || r.x === null) continue;
       const b = bundles.get(pageOf(row.id));
-      const entry = reads.given?.get(row.id) ?? b?.bySlot.get(slotOf(row.id));
-      if (!entry || entry.retired) return;
+      const entry = b?.bySlot.get(slotOf(row.id)) ?? reads.given?.get(row.id);
+      if (!entry || entry.retired) continue;
       const whole = entry.record_place
         ? records?.get(recordKey({ object: entry.record_place[0], offset: entry.record_place[1], size: entry.record_place[2] }))
         : entry;
-      if (!whole) return;
+      if (!whole) continue;
       const box = { x: r.x, y: r.y!, w: r.w!, h: r.h! };
-      let preview = pendingPreviewFromBundle(whole, b?.page ?? null, box);
+      const preview = pendingPreviewFromBundle(whole, b?.page ?? null, box);
+      if (Object.keys(preview).length) {
+        pendingPreviews.set(row.id, preview);
+      } else {
+        resolved.push({ row, whole, page: b?.page ?? null, box });
+        const sourcePageId = whole.source?.page_id;
+        if (!b?.page && typeof sourcePageId === 'string' && sourcePageId && sourcePageId !== row.page_key && !sourcePageId.startsWith('corpus:')) {
+          siblingKeys.add(sourcePageId);
+        }
+      }
+    }
+    const siblingPages = new Map<string, Json | null>();
+    if (siblingKeys.size) {
+      const sibRows = (await env.ATLAS.prepare(
+        `SELECT key,id,rev FROM pages WHERE key IN (SELECT value FROM json_each(?))`,
+      ).bind(JSON.stringify([...siblingKeys])).all<{ key: string; id: number; rev: number }>()).results;
+      await Promise.all(sibRows.map(async s => {
+        siblingPages.set(s.key, (await bundle(env, s.id, s.rev))?.page ?? null);
+      }));
+    }
+    await Promise.all(resolved.map(async ({ row, whole, page, box }) => {
+      const sib = !page && typeof whole.source?.page_id === 'string' ? (siblingPages.get(whole.source.page_id) ?? null) : null;
+      const effectivePage = page ?? sib;
+      let preview = effectivePage ? pendingPreviewFromBundle(whole, effectivePage, box) : {};
       if (!Object.keys(preview).length) {
-        const derived = await resolveDerivedContext(env, whole, b?.page ?? null, row.page_key);
-        if (derived) preview = pendingPreviewFromBundle({ ...whole, ...derived }, b?.page ?? null, box);
+        const derived = await resolveDerivedContext(env, whole, effectivePage, row.page_key);
+        if (derived) preview = pendingPreviewFromBundle({ ...whole, ...derived }, effectivePage, box);
       }
       if (Object.keys(preview).length) pendingPreviews.set(row.id, preview);
     }));

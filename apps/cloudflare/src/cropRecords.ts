@@ -235,8 +235,6 @@ const validBox = (b: unknown): b is Box =>
   Boolean(b && typeof b === 'object' && Number.isFinite((b as Box).x) && Number.isFinite((b as Box).y) && (b as Box).w > 0 && (b as Box).h > 0);
 const boxInside = (inner: Box, outer: Box) =>
   inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.w <= outer.x + outer.w && inner.y + inner.h <= outer.y + outer.h;
-const boxOverlaps = (a: Box, b: Box) =>
-  a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
 /** Minimal source-image bounds needed for thumbnails to render a pending redrawn box before re-cut. */
 export function pendingPreviewFromBundle(
@@ -254,18 +252,15 @@ export function pendingPreviewFromBundle(
     return { context_image: record.context_image, context_box: record.context_box, ...scaleField };
   }
   const full = fullPageFor(record, page ?? null);
-  if (full && boxOverlaps(target, full.page_box)) {
+  if (full && boxInside(target, full.page_box)) {
     return { page_image: full.page_image, page_box: full.page_box, ...scaleField };
   }
   const pageW = Number(page?.width), pageH = Number(page?.height);
   if (record.origin !== 'corpus' && record.full_page_available !== false && typeof record.image_sha256 === 'string' && record.image_sha256 && pageW > 0 && pageH > 0) {
     const pageBox: Box = { x: 0, y: 0, w: Math.round(pageW * sx), h: Math.round(pageH * sy) };
-    if (boxOverlaps(target, pageBox)) {
+    if (boxInside(target, pageBox)) {
       return { page_image: '/images/' + record.image_sha256, page_box: pageBox, ...scaleField };
     }
-  }
-  if (typeof record.context_image === 'string' && record.context_image && validBox(record.context_box) && boxOverlaps(target, record.context_box)) {
-    return { context_image: record.context_image, context_box: record.context_box, ...scaleField };
   }
   return {};
 }

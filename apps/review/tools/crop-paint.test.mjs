@@ -105,6 +105,17 @@ describe('pending redrawn crop window for thumbnails', () => {
     expect(win.cut).toEqual({ x: 0, y: 0, w: 108, h: 108 })
   })
 
+  it('returns null when the pending box is only partially covered by available source bounds', () => {
+    const item = {
+      image: '/atlas/media/old.webp',
+      box: { x: 245, y: 100, w: 40, h: 40 },
+      box_pending: true,
+      context_image: '/atlas/media/ctx.webp',
+      context_box: { x: 50, y: 50, w: 200, h: 200 },
+    }
+    expect(pendingCropWindow(item)).toBeNull()
+  })
+
   it('prefers the pending redrawn box over stale image_size in cropShape', () => {
     const item = { ...base, box: { x: 100, y: 100, w: 80, h: 40 }, box_pending: true }
     expect(cropShape(item)).toEqual([92.8, 52.8])
