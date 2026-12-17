@@ -740,10 +740,10 @@ def test_the_collation_of_a_headword_is_read():
 def test_the_forms_joined_and_the_forms_apart_are_pinned():
     apart = table("grapheme-apart.tsv")
     joined = {row["b"] for row in table("grapheme-families.tsv") if row["source"] == "tongyong-guifan"}
-    assert (len(joined), len(apart)) == (323, 185)
+    assert (len(joined), len(apart)) == (2780, 191)
     assert Counter(reason.partition(":")[0].partition(" of ")[0] for row in apart for reason in row["reasons"].split(" | ")) == {
-        "a headword": 114, "OpenCC gives it for itself too": 96, "the table gives it for itself too": 71, "several characters": 29,
-        "a loan or a substitute": 15, "the table lists the full form too": 14, "a further character": 31, "its full form is": 6, "a 重文": 5}
+        "a headword": 113, "OpenCC gives it for itself too": 96, "the table gives it for itself too": 71, "several characters": 29,
+        "a loan or a substitute": 23, "the table lists the full form too": 14, "a further character": 34, "its full form is": 6, "a 重文": 5}
 
 
 def test_every_form_the_rule_names_stays_apart():
@@ -764,9 +764,9 @@ def test_the_forms_that_write_one_character_join():
 
 
 def test_the_full_forms_of_one_form_are_one_grapheme_or_the_form_is_in_neither():
-    one = ("骂駡 骂罵 钩鈎 钩鉤 绣綉 绣繡 蕴藴 蕴蘊 赃贜 赃贓 奖奬 奖獎 鉴鑒 鉴鑑 镰鐮 镰鎌 鳄鰐 鳄鱷 启啓 启啟 酝醖 酝醞")
+    one = ("骂駡 骂罵 钩鈎 钩鉤 绣綉 绣繡 蕴藴 蕴蘊 赃贜 赃贓 奖奬 奖獎 鉴鑒 鉴鑑 镰鐮 镰鎌 鳄鰐 鳄鱷 启啓 启啟 酝醖 酝醞 枪槍 枪鎗")
     assert [pair for pair in one.split() if not same(*pair)] == []
-    two = "叹嘆 叹歎 嘆歎 夹夾 夹袷 夾袷 赞贊 赞讚 枪槍 枪鎗 炼煉 炼鍊 鍾鐘 曆歷 當噹 壇罎 个個 个箇 個箇 荡蕩 荡盪 蕩盪"
+    two = "叹嘆 叹歎 嘆歎 夹夾 夹袷 夾袷 赞贊 赞讚 炼煉 炼鍊 鍾鐘 曆歷 當噹 壇罎 个個 个箇 個箇 荡蕩 荡盪 蕩盪"
     assert [pair for pair in two.split() if same(*pair)] == []
     assert refs.grapheme("U+9A82") == refs.to_code_point("罵")
 
