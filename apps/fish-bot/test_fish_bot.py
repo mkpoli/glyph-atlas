@@ -10449,6 +10449,13 @@ def test_edit_roadmap_entry_and_apply_overrides_in_site_state(tmp_path, monkeypa
     }])
     assert updated[0]["title"] == "明清試卷"
 
+    # Prompt and submit_roadmap_iiif tool spec must not tell the model curated entries require maintainer issues.
+    assert "static curated entry needs maintainer edits" not in fish_bot.PERSONA_CORE
+    specs = {t["name"]: t["description"] for t in lookup.specs()}
+    assert "edit_roadmap_entry" in specs
+    assert "edit_roadmap_entry" in specs["submit_roadmap_iiif"]
+    assert "Only use feedback/issue=true when asked to rename" not in specs["submit_roadmap_iiif"]
+
 
 def test_user_identity_set_auto_binds_caller_display_name_as_alias(tmp_path):
     store = fish_bot.Store(tmp_path / "id.db")
