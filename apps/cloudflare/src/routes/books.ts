@@ -163,7 +163,7 @@ async function detail(env: Env, key: string, ctx?: ExecutionContext): Promise<Re
   const ordered = scans.map(row => ({ row, seq: pageSeq(row.key) }))
     .sort((a, b) => (a.seq ?? Number.MAX_SAFE_INTEGER) - (b.seq ?? Number.MAX_SAFE_INTEGER) || a.row.id - b.row.id)
     .map(({ row, seq }, position) => ({ id: row.key, seq: seq ?? position,
-      units: (units.get(row.id) ?? 0) + (extra?.get(row.key) ?? 0) + (manualByPage.get(row.key) ?? 0),
+      units: (units.get(row.id) ?? 0) + (extra?.counts.get(row.key) ?? 0) + (manualByPage.get(row.key) ?? 0),
       width: null, height: null, thumb_url: null }));
   const boxCount = (counts.results as { page: number; n: number }[]).reduce((sum, row) => sum + row.n, 0) + manualTotal;
   if (!ordered.length) {
@@ -186,7 +186,7 @@ async function detail(env: Env, key: string, ctx?: ExecutionContext): Promise<Re
     }
   }
   const response = json({ ...bookItem(book, ordered.length, boxCount, dating, ordered.length > 0), pages: ordered });
-  if (extra === null) response.headers.set('cache-control', 'no-store');
+  if (extra && !extra.complete) response.headers.set('cache-control', 'no-store');
   return response;
 }
 

@@ -1656,7 +1656,7 @@ describe('redrawn crop bounds (#2030)', () => {
     expect(oob.body.detail).toBe('The crop must stay inside the source image.');
   });
 
-  for (const mode of ['corpus', 'collected', 'photo']) it(`allows a corpus redraw on a ${mode} scan beyond context_box`, async () => {
+  for (const mode of ['corpus', 'collected', 'photo', 'unreadable']) it(`allows a corpus redraw beyond context_box with scan mode ${mode}`, async () => {
     const { env, ids, page, objects, db } = setup();
     const corpusPageKey = `jiyun-test:${page}`;
     const docKey = `jiyun-test-doc-${page}`;
@@ -1684,8 +1684,10 @@ describe('redrawn crop bounds (#2030)', () => {
     if (mode !== 'corpus') {
       const physical = nextPage();
       db.exec(`INSERT INTO pages(id,key,book,rev) VALUES(${physical},'${corpusPageKey}',1,1)`);
-      objects.set(bundleKey(physical, 1), gzipSync(JSON.stringify({ page: scan, crops: [] })));
-    } else {
+      objects.set(bundleKey(physical, 1), mode === 'unreadable'
+        ? new Uint8Array([1]) : gzipSync(JSON.stringify({ page: scan, crops: [] })));
+    }
+    if (mode === 'corpus' || mode === 'unreadable') {
       objects.set(corpusMapKey(corpusPageShard(corpusPageKey)), gzipSync(JSON.stringify({ [corpusPageKey]: docKey })));
       objects.set(corpusBookKey(docKey), gzipSync(JSON.stringify({
         document: docKey, title: '集韻測試', pages: [{ ...scan, source_url: null, units: [] }],

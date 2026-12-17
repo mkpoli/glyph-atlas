@@ -191,6 +191,9 @@ describe('the public books', () => {
     const { body } = await get(env, '/atlas/books/hk:a');
     expect(body.pages.map((page: any) => page.units)).toEqual([3, 2]);
     expect(body.box_count).toBe(5);
+    await env.ATLAS.prepare('UPDATE pages SET rev=4 WHERE id=1040').run();
+    const missing = await booksRoute(env, new URL('https://glyphatlas.org/atlas/books/hk:a'));
+    expect(missing!.headers.get('cache-control')).toBe('no-store');
     // A sibling changed in revision 2. Only revision 3 replaced this record.
     await env.ATLAS.prepare('UPDATE pages SET rev=2 WHERE id=1040').run();
     expect((await get(env, '/atlas/books/hk:a')).body.pages[1].units).toBe(2);

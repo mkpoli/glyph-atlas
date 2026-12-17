@@ -659,6 +659,26 @@ describe('a source page', () => {
     expect((await get(url)).status).toBe(200);
     expect([...edge.keys()].some(key => key.includes('mixed-pages'))).toBe(true);
   });
+  it('retries a failed storage revision check without caching the partial page', async () => {
+    const { get, db, objects, book, pageKey } = setup();
+    const page = nextPage(), id = cropId(page, 0);
+    db.exec(`INSERT INTO pages(id,key,book,rev) VALUES(${page},'corpus:retry:0',1,2);
+      INSERT INTO crops(id,kind,book,state,quiz,shuffle) VALUES(${id},1,1,0,1,11);`);
+    const place = ['packs/check', 1, 2];
+    objects.set(`v3/mixed-pages/${book}.json.gz`, gzipSync(JSON.stringify({
+      document: book, pages: { [pageKey]: [{ id, place, cut: 0, rev: 1, box: { x: 20, y: 40, w: 25, h: 25 } }] },
+    })));
+    const url = '/atlas/pages/' + encodeURIComponent(pageKey);
+    for (const corrupt of [false, true]) {
+      if (corrupt) objects.set(bundleKey(page, 2), new Uint8Array([1]));
+      expect((await (await get(url)).json() as any).units).toHaveLength(3);
+      expect([...edge.keys()].some(key => key.includes('/atlas/pages/'))).toBe(false);
+    }
+    objects.set(bundleKey(page, 2), gzipSync(JSON.stringify({ key: 'corpus:retry:0', book: 1, rev: 2,
+      crops: [{ id: 'old', slot: 0, record_place: place }] })));
+    expect((await (await get(url)).json() as any).units.at(-1).id).toBe(publicId(id));
+    expect([...edge.keys()].some(key => key.includes('/atlas/pages/'))).toBe(true);
+  });
   it('combines a scan with its live corpus cuts while retaining the scan and the reviewed boxes', async () => {
     const { get, db, objects, book, pageKey, ids } = setup();
     const id = cropId(nextPage(), 1), image = '/atlas/media/' + 'c'.repeat(64) + '.webp';

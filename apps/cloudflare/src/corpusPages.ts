@@ -150,7 +150,7 @@ export async function currentMixedCuts<T extends { cut: number; rev: number }>(
       console.warn('Could not check archived records', page, rev, error);
       return null;
     })] as const)));
-  return entries.flatMap(entry => {
+  const cuts = entries.flatMap(entry => {
     const row = live.get(entry.id);
     if (!row || row.cut !== entry.cut) return [];
     if (row.rev !== entry.rev) {
@@ -161,27 +161,28 @@ export async function currentMixedCuts<T extends { cut: number; rev: number }>(
     live.delete(entry.id);
     return [{ row, entry }];
   });
+  return { cuts, complete: ![...chunks.values()].includes(null) };
 }
 
 export async function mixedCounts(env: Env, document: string, book: number, ctx?: ExecutionContext) {
   const pages = await mixedPages(env, document, ctx);
   const counts = new Map<string, number>();
-  if (!pages) return null;
-  if (!pages.size) return counts;
+  if (!pages?.size) return { counts, complete: pages !== null };
   const ids = [...new Set([...pages.values()].flatMap(entries => entries.map(item => item.id)))];
   const live = new Map<number, { cut: number; rev: number }>();
   const statements = [];
   for (let offset = 0; offset < ids.length; offset += 1000) {
     statements.push(env.ATLAS.prepare(mixedCountsQuery()).bind(JSON.stringify(ids.slice(offset, offset + 1000)), book));
   }
-  if (!statements.length) return counts;
+  if (!statements.length) return { counts, complete: true };
   for (const group of await env.ATLAS.batch<{ id: number; cut: number; rev: number }>(statements)) {
     for (const row of group.results) live.set(row.id, row);
   }
   const byPage = new Map([...pages].flatMap(([key, entries]) => entries.map(entry => [entry, key] as const)));
-  for (const { entry } of await currentMixedCuts(env, [...byPage.keys()], live)) {
+  const { cuts, complete } = await currentMixedCuts(env, [...byPage.keys()], live);
+  for (const { entry } of cuts) {
     const key = byPage.get(entry)!;
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
-  return counts;
+  return { counts, complete };
 }

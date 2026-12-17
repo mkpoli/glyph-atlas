@@ -381,14 +381,14 @@ export function pageView(record: Json, crops: { row: Listed; entry: Json }[]): J
 }
 async function mixedCuts(env: Env, ctx: ExecutionContext, document: string, book: number, key: string) {
   const mixed = await mixedPages(env, document, ctx);
-  if (!mixed) return null;
+  if (!mixed) return { cuts: [], complete: false };
   const entries = mixed.get(key) ?? [];
   const rows = await listedCorpusCrops(env, [...new Set(entries.map(entry => entry.id))]);
   for (const [id, row] of rows) {
     if (row.book !== book || row.kind !== 1) rows.delete(id);
   }
-  const cuts = await currentMixedCuts(env, entries, rows);
-  return cuts.map(({ row, entry }) => ({ row, entry: { ...entry, image: hostedPhoto(entry.image) } }));
+  const { cuts, complete } = await currentMixedCuts(env, entries, rows);
+  return { complete, cuts: cuts.map(({ row, entry }) => ({ row, entry: { ...entry, image: hostedPhoto(entry.image) } })) };
 }
 
 async function sourcePage(env: Env, ctx: ExecutionContext, url: URL, key: string) {
@@ -421,8 +421,8 @@ async function sourcePage(env: Env, ctx: ExecutionContext, url: URL, key: string
       bookDates(env, read.page.document ?? null, stamps),
     ]);
     const ordered = ids.flatMap(id => crops.has(id) ? [crops.get(id)!] : []);
-    const body = { ...pageView(read.page, [...ordered, ...(extra ?? [])]), ...dates, ...(extra?.length ? { mixed: true } : {}) };
-    if (extra !== null) ctx.waitUntil(caches.default.put(cacheKey, Response.json(body, { headers: { 'cache-control': 'public, max-age=60' } })));
+    const body = { ...pageView(read.page, [...ordered, ...extra.cuts]), ...dates, ...(extra.cuts.length ? { mixed: true } : {}) };
+    if (extra.complete) ctx.waitUntil(caches.default.put(cacheKey, Response.json(body, { headers: { 'cache-control': 'public, max-age=60' } })));
     return withOverlays(body);
   }
   const corpus = await corpusPageByKey(env, key, ctx);

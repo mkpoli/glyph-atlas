@@ -297,9 +297,14 @@ async function fetchIiifSize(service: string): Promise<{ width: number; height: 
 export async function collectedScan(env: Env, record: Json) {
   const key = record?.source?.page_id, document = record?.source?.document_id;
   if (!document || !key || typeof key !== 'string' || key.startsWith('corpus:')) return null;
-  const scan = await env.ATLAS.prepare('SELECT id,rev FROM pages WHERE key=?').bind(key).first<{ id: number; rev: number }>();
-  const page = scan ? (await bundle(env, scan.id, scan.rev))?.page : null;
-  return page?.document === document && page.id === key ? page : null;
+  try {
+    const scan = await env.ATLAS.prepare('SELECT id,rev FROM pages WHERE key=?').bind(key).first<{ id: number; rev: number }>();
+    const page = scan ? (await bundle(env, scan.id, scan.rev))?.page : null;
+    return page?.document === document && page.id === key ? page : null;
+  } catch (error) {
+    console.warn('Could not read the optional scan for a corpus crop', key, error);
+    return null;
+  }
 }
 
 async function resolveIiifPageSize(env: Env, row: RecordRow, record: Json, page: Json | null): Promise<{ width: number; height: number } | null> {
