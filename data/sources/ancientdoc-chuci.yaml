@@ -1,0 +1,37 @@
+id: ancientdoc-chuci
+corpus: ancientdoc-chuci
+prefix: ad-cc
+name: AncientDoc古籍語料・楚辭類（ByteDance/AncientDoc，哈佛燕京圖書館藏善本）
+publisher: ByteDance / AncientDoc (Hugging Face Datasets)
+holder: Harvard-Yenching Library / ByteDance AncientDoc
+kind: ocr-corpus
+url: https://huggingface.co/datasets/ByteDance/AncientDoc
+revision: huggingface-2026-12
+licence: CC0-1.0
+licence_evidence: https://huggingface.co/datasets/ByteDance/AncientDoc
+attribution: ByteDance/AncientDoc (CC0 1.0); digitized ancient Chinese woodblock prints (Harvard-Yenching Library)
+origin: china
+production: printed/woodblock
+register: kanbun
+category: 楚辞类
+genre:
+  - literature
+  - verse
+  - commentary
+works:
+  楚辭集註:
+    short_id: chuci-jizhu
+    title: 楚辭集註（AncientDoc 哈佛藏刻本）
+    work: 楚辭集註
+  楚辭朱註:
+    short_id: chuci-zhuzhu
+    title: 楚辭朱註（AncientDoc 哈佛藏刻本）
+    work: 楚辭朱註
+  楚辭新註:
+    short_id: chuci-xinzhu
+    title: 楚辭新註（AncientDoc 哈佛藏刻本）
+    work: 楚辭新註
+notes:
+  - "Category 楚辞类 (200 pages across 楚辭集註, 楚辭朱註, 楚辭新註) from ByteDance/AncientDoc (CC0-1.0)."
+  - "Character boxes detected on GPU (models/detector/artifacts/detector.onnx @ 1.5x) and aligned to label.csv OCR text using models/classifier/artifacts/classifier.onnx with align-v1 equivalence."
+  - "All detected boxes are kept under the keep-all-cuts policy; unmatched or low-confidence boxes remain unlabelled."

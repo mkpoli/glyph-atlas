@@ -218,6 +218,7 @@ UNIT_ID_PREFIXES = {
     "daio-ku:": "daio-kokushi-goroku",
     "hs-gzl:": "hanshu-guzilei",
     "nom-ocr:": "nom-ocr-data",
+    "ad-cc:": "ancientdoc-chuci",
     "gc:": "gunjin-chokuyu",
 }
 
@@ -324,6 +325,7 @@ ID_FAMILIES = {
     "daio-kokushi-goroku": "daio-kokushi-goroku",
     "hanshu-guzilei": "hanshu-guzilei",
     "nom-ocr-data": "nom-ocr-data",
+    "ancientdoc-chuci": "ancientdoc-chuci",
     "gunjin-chokuyu": "gunjin-chokuyu",
     "codh-tensho": "codh-tensho",
     "nogeoldae-eonhae": "nogeoldae-eonhae",
@@ -718,6 +720,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "note": "越南漢喃古籍OCR語料庫（Aerbote88/nom-ocr-data，CC-BY-4.0，VNPF／越南國家圖書館／哥倫比亞大學圖書館 Digitizing Vietnam）"
                 "13 works of human-corrected Hán-Nôm character crops seeded by Kandianguji and Nôm Na Việt OCR "
                 "(glyph_atlas.importers.nom_ocr_data).",
+    },
+    {
+        "name": "ancientdoc-chuci",
+        "note": "AncientDoc古籍語料・楚辭類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本：《楚辭集註》《楚辭朱註》《楚辭新註》）"
+                "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
     },
     {
         "name": "gunjin-chokuyu",
