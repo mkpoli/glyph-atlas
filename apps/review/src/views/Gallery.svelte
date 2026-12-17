@@ -18,7 +18,7 @@
   let moved = $state(undefined)
   const own = $derived({ char: gallery.picked.char, code_point: gallery.picked.code_point, of: gallery.expand === 'grapheme' ? 'grapheme' : 'character' })
   const shown = $derived(moved === undefined ? own : moved)
-  const here = $derived(own.code_point ? shown?.of === own.of && shown.code_point === own.code_point : shown === null)
+  const here = $derived(own.code_point ? shown?.of === own.of && shown.code_point === own.code_point : shown === null || shown === own)
   // A grapheme is described by its forms that hold crops (仮/假), a character by its code point.
   const used = $derived((graphemeOf(gallery.picked).members ?? []).filter(v => (v.count ?? 0) + (v.corpus_count ?? 0)).map(v => v.char))
   const named = $derived(here && own.of === 'grapheme' && used.length > 1 ? used.join('/') : shown?.code_point)

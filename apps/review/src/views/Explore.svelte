@@ -1092,7 +1092,7 @@
   function fitsGallery(row) {
     if (!flagged && !matchesStyleFilter(row, style)) return false
     if (!picked) return true
-    if (form) return (row.form?.values ?? []).some(v => v.form === form.id)
+    if (form) return ['asserted', 'accepted', 'adjudicated'].includes(row.form?.status) && (row.form?.values ?? []).some(v => v.form === form.id)
     if (!matchesVisualGroup(row, visual)) return false
     if (expand === 'variants') return !isUnassigned(row)
       && [picked.char, ...(picked.variants?.items ?? []).map(v => v.char)].includes(writtenLabel(row))
@@ -1126,6 +1126,9 @@
     const code = picked?.code_point, id = requestId, current = galleryRead()
     if (!code || !localAnswered) { if (await listed) done(); return }
     if (structure || form) {
+      corpusTotal = corpus.length
+      familyTotal = local.length + corpus.length
+      data = { ...(data ?? {}), total: local.length, available: local.length }
       if (whole) {
         try {
           const [counted, card] = await Promise.all([listed, layerCharacter(code, 'none')])
