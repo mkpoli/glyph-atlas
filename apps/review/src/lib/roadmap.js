@@ -513,6 +513,8 @@ export const STAGES = [
     { title: '班馬字類', by: '婁機', credit: '千千结', sources: ['#2231 (千千结)'], desc: '南宋婁機撰，五卷，按韻彙錄《史記》《漢書》古字、異體與通假字。', editions: [
       { edition: '四庫全書本（CADAL掃描分冊）', holder: '', href: commons('CADAL06052858 班馬字類·卷一.djvu'), credit: '千千结', sources: ['#2231 (千千结)'], status: 'planned' }] },
     { title: '字通', by: '李從周', credit: '千千结', sources: ['#2231 (千千结)'], desc: '南宋李從周撰，一卷，依《說文》考辨楷書偏旁正俗。', editions: [] },
+    { title: '倭楷正訛', by: '太宰春台', lang: 'ja', volumes: '1巻', desc: '江戸中期に太宰春台が著した字様書（宝暦三年・1753初刊）。日本通用の俗字・訛字や省文・略体を掲げて正楷を弁正する。', sources: ['#2633 (千千结, 2026-12-17)'], credit: '千千结', editions: [] },
+    { title: '正楷録', by: '近藤篤（西涯）', lang: 'ja', volumes: '3巻', desc: '江戸中期に近藤西涯が著した字様書（寛延三年・1750序刊）。正字・俗字・異体字の用例を広く収めて楷書字形を弁別する。', sources: ['#2633 (千千结, 2026-12-17)'], credit: '千千结', editions: [] },
     { title: '漢隸字源', by: '婁機', volumes: '5卷', desc: '南宋婁機輯錄漢代碑刻隸書字形，按四聲分韻排比並附碑目。', credit: '千千结', sources: ['#2231 (千千结)'], editions: [
       { edition: '宋慶元間刊嘉定五年修補本（六冊，索書號110.2 00988）', holder: NCL, href: commons('NCL-00988 漢隸字源.pdf'), volumes: '6冊', pageCount: 375, status: 'planned' },
       { edition: '明末虞山毛氏汲古閣刊本（五卷附碑目一卷，六冊，索書號110.2 00989）', holder: NCL, href: commons('NCL-00989 漢隸字源.pdf'), volumes: '6冊', status: 'planned' }] },
