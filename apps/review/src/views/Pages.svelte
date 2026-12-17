@@ -811,7 +811,7 @@
           </div>
         {/if}
       </div>
-      <aside class="page-boxes" bind:this={list}>
+      <aside class="page-boxes">
         <h2>{t('pages.boxes.count', { count: shownUnits.length })}{#if proposedCount}<span class="proposed-count">{t('pages.boxes.proposed', { count: proposedCount })}</span>{/if}</h2>
         {#if editing && allUnits.length > 1}
           <div class="order-toolbar" role="group" aria-label={t('pages.order.title')}>
@@ -901,7 +901,7 @@
         {/if}
         {#if data.drawable && !editing}<p class="page-note">{t('pages.draw.hint')}</p>{/if}
         {#if shownUnits.length}
-          <ul>
+          <ul bind:this={list}>
             {#each shownUnits as unit (unit.id)}
               {@const idx = position.get(unit.id)}
               <li class:drop-target={editing && dropIndex === idx && dragIndex !== idx}
@@ -1042,9 +1042,9 @@
   .page-boxes li button.edited small{color:light-dark(#0e8a7a, #3ec4b2);font-weight:600}
   .page-note{font-size:12px;color:var(--muted)}
   .page-note.missing{padding:40px;text-align:center}
-  .page-boxes{overflow:auto;border-left:1px solid var(--line);padding-left:16px}
-  .page-boxes h2{font-size:13px;font-weight:500;margin-bottom:6px}
-  .page-boxes ul{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:4px}
+  .page-boxes{display:flex;flex-direction:column;min-height:0;overflow:hidden;border-left:1px solid var(--line);padding-left:16px}
+  .page-boxes h2{flex:none;font-size:13px;font-weight:500;margin-bottom:6px}
+  .page-boxes ul{flex:1;min-height:0;overflow:auto;list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
   .page-boxes li{display:flex;align-items:center;gap:4px}
   .page-boxes li button{display:flex;align-items:center;gap:10px;flex:1;min-width:0;padding:6px 8px;border:1px solid transparent;background:transparent;text-align:left;font-size:12px}
   .page-boxes li .box-remove-inline{flex:none;width:24px;height:24px;padding:0;justify-content:center;font-size:15px;color:var(--muted);border-radius:5px}
@@ -1079,6 +1079,7 @@
   @media(max-width:700px){
     .page-view{height:calc(100dvh - 73px);padding:0 16px 12px}
     .page-workspace{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}
-    .page-boxes{border-left:0;padding-left:0;max-height:160px}
+    .page-boxes{border-left:0;padding-left:0;max-height:160px;overflow:auto}
+    .page-boxes ul{overflow:visible}
   }
 </style>
