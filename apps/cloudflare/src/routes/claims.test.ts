@@ -83,7 +83,11 @@ function setup() {
       if (typeof value !== 'string' || (required && !value.trim())) throw new Error(`422 Invalid ${name}.`);
       return value;
     },
-    integer: (q, key, fallback) => Number(q.get(key) ?? fallback),
+    integer: (q, key, fallback, max = 1000000) => {
+      const n = Number(q.get(key) ?? fallback);
+      if (!Number.isInteger(n) || n < 0 || n > max) throw new Error(`422 Invalid ${key}.`);
+      return n;
+    },
   };
   const version = (id: number, pixels = 'px') => `${publicId(id)}@${pixels}@0,0,10,10`;
   // A reading of one crop with the word it writes, or, with no word, the reader's reading and word taken back.

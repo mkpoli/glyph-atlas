@@ -1478,7 +1478,7 @@ export async function claimRead(env: Env, url: URL, tools: ClaimTools, ctx?: Exe
   if (path === '/atlas/structures/history') {
     const grapheme = (q.get('grapheme') ?? '').trim().normalize('NFC');
     if (!grapheme || [...grapheme].length > 16) tools.fail(422, 'Name a grapheme.');
-    const limit = tools.integer(q, 'limit', 50, 1, 100);
+    const limit = tools.integer(q, 'limit', 50, 100);
     return { grapheme, items: await structureHistoryOf(env, grapheme, limit) };
   }
   if (path === '/atlas/readings') {
