@@ -88,7 +88,7 @@ SHRINK_MAP_URL = "https://moji.or.jp/wp-content/mojikiban/oscdl/MJShrinkMap.1.2.
 HNG_REVISION = "e2174a30844b8100c34af1c0dbe1e301f186883e"
 HNG_URL = "https://raw.githubusercontent.com/chise/hng-basic-data/{revision}/{name}"
 HNG_INDEX = "all_table_v.5.0_2019-01-15.csv"
-HAN_VARIANTS_REVISION = "fe83a044f5d4357f5ac7ca11fb231cda56c3e755"
+HAN_VARIANTS_REVISION = "9e03c3227696202ab926aad33eb042b210f04015"
 HAN_VARIANTS_TARBALL_URL = f"https://github.com/mkpoli/han-variants/archive/{HAN_VARIANTS_REVISION}.tar.gz"
 CJKVI_REVISION = "e4f1da248c9737a243f9930b5dc497cef5d5ae16"
 CJKVI_URL = "https://raw.githubusercontent.com/cjkvi/cjkvi-variants/{revision}/{name}"
@@ -207,6 +207,9 @@ HAN_VARIANTS_SOURCES = (
     "mj-kanji",
     "chd",
     "xinhua12",
+    "mcpdict",
+    "hdic",
+    "kip-sutian",
 )
 SOURCE_IDS = [
     "unihan",
@@ -556,10 +559,12 @@ def _source_detail(source: str, note: str) -> str:
         return " | ".join(p for p in parts if re.fullmatch(r"CB\d+", p))
     if source == "rcc":
         return " | ".join(p for p in parts if re.fullmatch(r"R\+[0-9A-Fa-f]+", p))
+    if source == "hdic":
+        return " | ".join(p for p in parts if p.startswith(("宋本玉篇:", "新撰字鏡:", "新修玉篇:")))
     if source == "chd":
         return " | ".join(
             p for p in parts
-            if not p.startswith(("moe:", "table4_"))
+            if not p.startswith(("moe:", "table4_", "宋本玉篇:", "新撰字鏡:", "新修玉篇:", "台語異用字"))
             and not re.fullmatch(r"[ABC]\d{5}-\d{3}|CB\d+|R\+[0-9A-Fa-f]+", p)
         )
     return ""
@@ -585,7 +590,7 @@ def han_variants_edges(blocks_dir: Path) -> list[Edge]:
                 if src not in wanted:
                     continue
                 detail = _source_detail(src, note)
-                if src == "doon":
+                if src in ("doon", "kip-sutian"):
                     if ">:substitute" in rel_set and "<:substitute" not in rel_set:
                         if item := edge(a, b, "substitute", src, detail):
                             rows.append(item)
