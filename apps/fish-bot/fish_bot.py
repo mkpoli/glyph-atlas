@@ -192,6 +192,30 @@ WELCOME_WAIT = (40.0, 120.0)
 WELCOME_FLOOD = 5
 WELCOME_LATE_SECONDS = 6 * 3600
 WELCOME_PER_HOUR = 0
+WELCOME_CUE_WAIT = 20.0
+WELCOME_CUE_COOLDOWN = 600.0
+WELCOME_CUE_RE = re.compile(
+    r"^\s*(?:"
+    r"\[(?:欢|歡)迎光[临臨]\]"
+    r"|(?:欢|歡)迎(?:\s*(?:光[临臨]|入群|[进進]群|加入|(?:欢|歡)迎|"
+    r"新?(?:佬|大佬|朋友|人|老[师師]|同[学學]|伙[伴])|"
+    r"(?P<name>[^\s，,。！？!?\[\]「」“”\"'()（）]{1,20}?)\s*(?:佬|大佬|老[师師]|入群|[进進]群)))?"
+    r")[!！~～。\s]*$"
+)
+
+
+def _welcome_cue(body: str) -> str | None:
+    """Return newcomer name (or '' if unnamed) when a short message is a group welcome cue, else None."""
+    text = body.strip()
+    if not text or len(text) > 32:
+        return None
+    m = WELCOME_CUE_RE.match(text)
+    if not m:
+        return None
+    name = (m.group("name") or "").strip()
+    if name in ("新", "新来的", "新來的", "大", "各位", "大家", "一下"):
+        name = ""
+    return name
 # Newcomers wait this long again when the day's money is gone, up to WELCOME_LATE_SECONDS in all.
 WELCOME_BROKE = 1800.0
 # Reading along: she opens a room with unread lines at random times, as a person checks a chat, and
@@ -12170,6 +12194,7 @@ class Bot:
         self._pace = 1.0
         self._newcomers: dict[str, dict[str, Any]] = {}
         self._welcomes: list[float] = []
+        self._welcome_cue_at: dict[str, float] = {}
         self._rooms_met: set[str] = set()
         self._sync_until = 0.0
         self._talks: dict[str, Talk] = {}
@@ -12699,6 +12724,8 @@ class Bot:
         waiting = self._newcomers.get(person)
         if waiting is None:
             if self.store.knows(person):
+                if event.get("type") != "m.room.member" and isinstance(line, str):
+                    self._note_welcome_cue(room_id, event, line)
                 return
             self.store.know([person])
             if time.monotonic() < self._sync_until:
@@ -12711,6 +12738,7 @@ class Bot:
                 log.info("%s is known under another account; not welcomed", person)
                 return
             pause = WELCOME_WAIT[0] + (WELCOME_WAIT[1] - WELCOME_WAIT[0]) * self._random()
+            self._newcomers.pop(f"cue:{room_id}", None)
             self._newcomers[person] = {"room": room_id, "event_id": "", "name": name, "how": how, "line": "",
                                        "due": time.monotonic() + pause, "since": time.monotonic()}
             fresh = [person for person, waiting in self._newcomers.items() if not waiting.get("postponed")]
@@ -12728,6 +12756,33 @@ class Bot:
             if platform_of(person) == "Telegram":
                 # Its bridge too may add a longtime member only now.
                 waiting["how"] = "first line"
+
+    def _note_welcome_cue(self, room_id: str, event: dict[str, Any], line: str) -> None:
+        """Schedule a single debounced group welcome when known members post a short welcome cue
+        (e.g. '欢迎佬', '[欢迎光临]', '欢迎Seuil佬') for a QQ newcomer whose silent join has no API event."""
+        cue_name = _welcome_cue(line)
+        if cue_name is None:
+            return
+        if _mentions_me(line, event.get("content") or {}, self.user_id, self.config.display_name, self.config.aliases):
+            return
+        ts = event.get("origin_server_ts")
+        if isinstance(ts, int) and now_ms() - ts > WELCOME_LATE_SECONDS * 1000:
+            return
+        now = time.monotonic()
+        if now - self._welcome_cue_at.get(room_id, -1e9) < WELCOME_CUE_COOLDOWN:
+            return
+        cue_key = f"cue:{room_id}"
+        # Skip if a real newcomer is already queued for this room.
+        if any(k != cue_key and w["room"] == room_id for k, w in self._newcomers.items()):
+            return
+        existing = self._newcomers.get(cue_key)
+        if existing is None:
+            self._newcomers[cue_key] = {
+                "room": room_id, "event_id": "", "name": cue_name or "新朋友",
+                "how": "joined", "line": "", "due": now + WELCOME_CUE_WAIT, "since": now, "cue": True,
+            }
+        elif cue_name and existing["name"] == "新朋友":
+            existing["name"] = cue_name
 
     def welcome(self) -> None:
         """Greet the newcomers whose wait is over, together when they came to the same room."""
@@ -12750,7 +12805,8 @@ class Bot:
                     continue
                 self._welcomes.append(now)
             spoken = next((waiting["event_id"] for waiting in reversed(people.values()) if waiting["event_id"]), "")
-            about = json.dumps({"people": [{"name": waiting["name"][:100], "platform": platform_of(person),
+            about = json.dumps({"people": [{"name": waiting["name"][:100],
+                                            "platform": "QQ" if person.startswith("cue:") else platform_of(person),
                                             "how": waiting["how"], "line": waiting["line"][:500]}
                                            for person, waiting in people.items()],
                                 "multilingual": self._intro_room(room_id)}, ensure_ascii=False)
@@ -12758,8 +12814,12 @@ class Bot:
                 act = self.turn(room_id, spoken or f"welcome {next(iter(people))}", task="welcome",
                                 reply_to=spoken or None, rooms=about)
                 log.info("welcomed %s in %s", len(people), room_id)
+                if any(person.startswith("cue:") for person in people):
+                    self._welcome_cue_at[room_id] = now
                 if act is not None and len(people) == 1:
-                    self._listen(room_id, next(iter(people)))
+                    sole = next(iter(people))
+                    if not sole.startswith("cue:"):
+                        self._listen(room_id, sole)
             except SpendError as error:
                 log.info("not welcomed in %s yet: %s", room_id, error)
                 self._newcomers.update({person: {**waiting, "due": now + WELCOME_BROKE, "postponed": True}
