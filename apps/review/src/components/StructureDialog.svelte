@@ -57,8 +57,10 @@
     const next = dropIds ? trays.filter(tray => !dropIds.has(tray.id)) : [...trays]
     const links = new Map(), filled = new Set()
     const trayOf = (trayId, label) => next.find(tray => tray.id === trayId) ?? next[next.push({ id: trayId, label, rank: 0, target: { structure: trayId } }) - 1]
+    const roots = new Set()
     for (const item of found?.folds ?? []) {
       if (dropIds?.has(item.id) || dropIds?.has(item.head)) continue
+      if (item.root) roots.add(item.root)
       if (item.root && item.rootLabel) trayOf(item.root, item.rootLabel)
       trayOf(item.id, item.label)
       if (item.head && item.head !== item.id) links.set(item.id, { head: item.head, by: item.by ?? [] })
@@ -66,6 +68,7 @@
     for (const form of listed) {
       const stands = found.get(form.char)
       if (!stands) continue
+      roots.add(stands.id)
       trayOf(stands.id, stands.label)
       const tray = stands.part ? trayOf(stands.part.id, stands.part.label) : trayOf(stands.id, stands.label)
       filled.add(tray.id)
@@ -95,7 +98,7 @@
       return false
     }
     for (const [part, link] of folds) {
-      if (filled.has(part) || links.has(part) || dropIds?.has(part)) continue
+      if (filled.has(part) || links.has(part) || roots.has(part) || dropIds?.has(part)) continue
       const parentId = link.head
       if (parentId && parentId !== part && !dropIds?.has(parentId) && !leadsTo(parentId, part)) links.set(part, { ...link, head: parentId })
     }
@@ -381,6 +384,7 @@
     const focus = () => (mark.tray ? handleOf(mark.tray) : chipOf(mark))?.focus({ preventScroll: true })
     busy = mark.tray ?? mark; error = ''; notice = ''; wrote = true; reads += 1
     change()
+    attachFolds(known, folds)
     onupdate?.(known, heads.map(tray => tray.id))
     await tick()
     focus()
@@ -394,7 +398,7 @@
       changed(known)
       logOp(action, summary || item(), baseline)
     }
-    const stood = mark.tray ? headOf(mark.tray) : innerOf(mark)
+    const stood = mark.tray ? (parentOf(mark.tray) ?? mark.tray) : innerOf(mark)
     const laid = mark.tray && folds.has(mark.tray) && !folds.get(mark.tray).by.length
     if (saved && checkDispute && to && stood !== to && !laid) notice = t('structure.disputed', { item: item() })
     said = [...new Set([item(), labelOf(stood)])].filter(Boolean).join(' · ')
@@ -423,7 +427,7 @@
     return commit(char, null, () => {
       const next = new Map(known)
       next.delete(char)
-      known = next
+      known = attachFolds(next, folds)
     }, () => setStructure(char, {}, { dissociate: true }), { checkDispute: false, action: 'dissociate', summary: `${char} ✕ ${fromLabel || ''}`.trim() })
   }
   function requestDismissForm(char) {
@@ -449,7 +453,7 @@
       added = added.filter(form => form.char !== char)
       const next = new Map(known)
       next.delete(char)
-      known = next
+      known = attachFolds(next, folds)
       wrote = true
       onupdate?.(known, heads.map(tray => tray.id))
       said = t('structure.take', { form: char })
