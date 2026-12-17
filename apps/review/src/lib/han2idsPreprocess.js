@@ -37,6 +37,43 @@ export function idsComponents(ids) {
 }
 
 /**
+ * Resolve matching encoded characters and full search items for a predicted IDS.
+ * Tries the full IDS first, then supplements with stripped components when fewer than 2
+ * single-character candidates matched.
+ */
+export async function lookupIdsCandidates(ids, limit, lookup) {
+  const items = []
+  const seen = new Set()
+  const isSingleChar = text => [...(text || '')].length === 1
+  const add = list => {
+    for (const item of list ?? []) {
+      if (!item?.char || seen.has(item.char)) continue
+      seen.add(item.char)
+      items.push(item)
+    }
+  }
+  const trimmed = (ids || '').trim()
+  if (trimmed) {
+    try {
+      const exact = await lookup(trimmed, limit)
+      add(exact?.items)
+    } catch { /* fallback below */ }
+  }
+  const singleCount = items.filter(item => isSingleChar(item.char)).length
+  const parts = idsComponents(trimmed)
+  if (singleCount < 2 && [...parts].length >= 2) {
+    try {
+      const byParts = await lookup(parts, limit)
+      add(byParts?.items)
+    } catch { /* IDS reading still returned even if lookup fails */ }
+  }
+  const candidates = items
+    .filter(item => item?.char && isSingleChar(item.char))
+    .map(item => ({ text: item.char, script: item.script || 'han', item }))
+  return { items, candidates }
+}
+
+/**
  * Convert an RGBA crop image (already resized to fit inside 224x224) into a 3 x 224 x 224
  * Float32Array tensor normalized to [-1, 1], with border-based polarity inversion, percentile
  * auto-contrast, and optional Otsu auto-binarization.
