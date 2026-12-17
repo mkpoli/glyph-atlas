@@ -1737,6 +1737,40 @@ def test_welcomes_a_newcomer_once_after_a_wait(tmp_path, monkeypatch):
     assert len(welcomes(bot)) == 1
 
 
+def test_welcome_cue_greets_silent_qq_newcomer_once_with_cooldown(tmp_path, monkeypatch):
+    # Helper checks: real short welcome cues match; meta-discussion does not.
+    assert fish_bot._welcome_cue("欢迎佬") == ""
+    assert fish_bot._welcome_cue("[欢迎光临]") == ""
+    assert fish_bot._welcome_cue("欢迎Seuil佬") == "Seuil"
+    assert fish_bot._welcome_cue("歡迎新人！") == ""
+    assert fish_bot._welcome_cue("鱼能看到新佬入群吗，怎么忘了欢迎") is None
+    assert fish_bot._welcome_cue("大肥鱼，以后看到我发「欢迎」相关字样，就出来欢迎就行") is None
+
+    bot, matrix, store, clock = door(tmp_path, monkeypatch)
+    store.know(["@qian:example", "@allen:example", "@zhu:example"])
+    # Three members welcome a silent QQ newcomer in quick succession -> one welcome with extracted name.
+    arrive(bot, event("欢迎佬", sender="@qian:example", event_id="$w1"))
+    clock["now"] += 5
+    arrive(bot, event("[欢迎光临]", sender="@allen:example", event_id="$w2"))
+    clock["now"] += 5
+    arrive(bot, event("欢迎Seuil佬", sender="@zhu:example", event_id="$w3"))
+    bot.tick()
+    assert welcomes(bot) == []
+    assert bot._newcomers[f"cue:{ROOM}"]["name"] == "Seuil"
+    clock["now"] += 15
+    bot.tick()
+    assert len(welcomes(bot)) == 1
+    assert "m.relates_to" not in matrix.sent[-1][1]
+    assert bot._talks[ROOM].partner == ""  # cue does not bind partner to synthetic cue: key
+
+    # Another welcome cue inside the 10-minute cooldown does not trigger a second welcome.
+    clock["now"] += 30
+    arrive(bot, event("欢迎欢迎", sender="@zhu:example", event_id="$w4"))
+    clock["now"] += 25
+    bot.tick()
+    assert len(welcomes(bot)) == 1
+
+
 def test_a_join_and_a_first_line_make_one_welcome_that_answers_the_line(tmp_path, monkeypatch):
     bot, matrix, _, clock = door(tmp_path, monkeypatch)
     arrive(bot, joins("@new:example"), room="!welcome:example")
