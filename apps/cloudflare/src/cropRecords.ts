@@ -4,6 +4,7 @@ import { DAMAGE_COLUMNS, DAMAGE_JOIN, damageFields, type DamageRow } from './cro
 // decisions have set since. The publisher leaves out of a bundle entry the fields a row, a review or a form
 // decision holds and those the Worker computes (scripts/atlas3/build.py `ROW_FIELDS`); this puts them back.
 import { bundle, publicId, pageOf, slotOf, type Entry } from './atlas3';
+import { corpusPageByKey } from './corpusPages';
 import { readRecords, recordKey } from './records';
 import { formed, type UnitForm } from './forms';
 import { categoryOf, isGugyeol, isHan, isSeal } from './category';
@@ -380,12 +381,19 @@ export async function hydrateCrop(env: Env, row: RecordRow): Promise<FoundCrop |
   }
   if (!base) return null;
   let record = cropRecord(row, base, entry.id);
-  const derived = await resolveDerivedContext(env, record, b?.page ?? null, row.page_key);
+  let effectivePage: Json | null = b?.page ?? null;
+  if (!effectivePage && row.kind === 1 && record.context !== false && record.proxyable !== false && record.crop_box) {
+    const sourcePageId = record.source?.page_id;
+    if (typeof sourcePageId === 'string' && sourcePageId) {
+      effectivePage = (await corpusPageByKey(env, sourcePageId))?.page ?? null;
+    }
+  }
+  const derived = await resolveDerivedContext(env, record, effectivePage, row.page_key);
   if (derived) {
     record = { ...record, ...derived };
     record.crop_editable = Boolean(redrawLimits(record));
   }
-  const fullPage = fullPageFor(record, b?.page ?? null);
+  const fullPage = fullPageFor(record, effectivePage);
   if (fullPage) {
     record = { ...record, ...fullPage };
   }
