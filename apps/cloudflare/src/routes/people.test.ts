@@ -25,6 +25,7 @@ import {
   historyCropLabelsQuery,
   historyFormLabelsQuery,
   historyQuery,
+  historyRoute,
   historyStructureLabelsQuery,
   historyWordLabelsQuery,
   manualHistoryQuery,
@@ -228,11 +229,65 @@ describe('the history', () => {
       const { sql, values } = historyQuery(actors as number[] | null, label, cursor);
       const details = plan(atlas, sql, [...values, 41]);
       expect(scans(details, ['events', 'submissions', 'seen', 'graphemes', 'pages', 'crops'])).toEqual([]);
-      if (actors) expect(details.some(d => /SEARCH events USING INDEX event_actor_history/.test(d) || /SEARCH events USING INDEX event_shown/.test(d))).toBe(true);
+      if (!actors && !label) {
+        expect(details.some(d => /USING INDEX event_listed_history/.test(d))).toBe(true);
+        expect(details.some(d => /USING INDEX submission_passed_history/.test(d))).toBe(true);
+      }
+      if (actors && !label) {
+        expect(details.some(d => /SEARCH events USING INDEX event_listed_actor_history/.test(d))).toBe(true);
+        expect(details.some(d => /SEARCH submissions USING INDEX submission_passed_actor/.test(d))).toBe(true);
+      }
       if (label && !actors) expect(details.some(d => /event_shown/.test(d))).toBe(true);
       if (label && !actors) expect(details.some(d => /submission_label/.test(d))).toBe(true);
+      // Inner bounded arms must read in index order without temp B-tree sorting; only the bounded
+      // outer merge over <= limit+1 rows per arm may sort on (at, src, id).
+      const innerLines = details.filter((d, i) => !(i > 0 && /^SCAN \(subquery-\d+\)/.test(details[i - 1])));
+      expect(innerLines.some(d => d.includes('TEMP B-TREE'))).toBe(false);
     }
+    // Prove the index guard fails when the partial indexes are absent.
+    const { atlas: unindexed } = setup();
+    unindexed.exec('DROP INDEX event_listed_history; DROP INDEX submission_passed_history;');
+    const degraded = plan(unindexed, historyQuery(null, null, null).sql, [41]);
+    expect(degraded.some(d => /USING INDEX event_listed_history/.test(d))).toBe(false);
+    expect(degraded.some(d => /USING INDEX submission_passed_history/.test(d))).toBe(false);
     expect(scans(plan(atlas, bookDatingQuery(), ['[1]']), ['book_dates'])).toEqual([]);
+  });
+
+  it('edge-caches anonymous /atlas/history responses and bypasses for signed-in or fresh writers', async () => {
+    const { env } = setup();
+    const store = new Map<string, Response>();
+    const prevCaches = (globalThis as any).caches;
+    (globalThis as any).caches = {
+      default: {
+        match: async (req: Request) => store.get(req.url)?.clone() ?? undefined,
+        put: async (req: Request, res: Response) => { store.set(req.url, res.clone()); },
+      },
+    };
+    try {
+      const cachedEnv = { ...env, CATALOGUE_LAG: '60' } as Env;
+      const url = new URL('https://glyphatlas.org/atlas/history?limit=5');
+      const r1 = await historyRoute(cachedEnv, url, null, tools);
+      expect(r1.headers.get('cache-control')).toBe('public, max-age=60');
+      expect(store.size).toBe(1);
+      const body1 = await r1.json();
+
+      // Second anonymous hit returns the cached copy without touching D1.
+      const brokenAtlas = { ...cachedEnv, ATLAS: { prepare: () => { throw new Error('D1 should not be queried on cache hit'); } } } as unknown as Env;
+      const r2 = await historyRoute(brokenAtlas, url, null, tools);
+      expect(await r2.json()).toEqual(body1);
+
+      // Signed-in request bypasses the anonymous edge cache and sets viewer-specific `mine`.
+      const r3 = await historyRoute(cachedEnv, url, 'u1', tools);
+      expect(r3.headers.get('cache-control')).toBeNull();
+      const body3 = await r3.json() as any;
+      expect(body3.items.some((i: any) => i.reviewer.mine)).toBe(true);
+
+      // Recent writer (CATALOGUE_LAG=0) bypasses the edge cache.
+      const r4 = await historyRoute({ ...env, CATALOGUE_LAG: '0' } as Env, url, null, tools);
+      expect(r4.headers.get('cache-control')).toBeNull();
+    } finally {
+      (globalThis as any).caches = prevCaches;
+    }
   });
 
   it('marks corpus targets with origin so history opens the corpus dialog', async () => {

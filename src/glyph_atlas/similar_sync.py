@@ -25,9 +25,11 @@ import shutil
 import sqlite3
 import struct
 import subprocess
+import sys
 import time
 import unicodedata
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -161,9 +163,51 @@ def _read_page_bundle(pages_dir: Path, page_id: int, rev: int) -> dict | None:
         return None
 
 
-def snapshot(store: Path, atlas_out: Path, *, encoder: str, now: float | None = None) -> dict:
-    """Snapshot live atlas-v3 crops under a brief shared `mirror.lock`, diffing only changed pages."""
-    clock = time.time() if now is None else now
+def _log(msg: str) -> None:
+    print(f"[similar-sync] {msg}", file=sys.stderr, flush=True)
+
+
+def _create_crop_indexes(db: sqlite3.Connection) -> None:
+    db.executescript("""
+        CREATE INDEX IF NOT EXISTS idx_crops_source ON crops(source_id);
+        CREATE INDEX IF NOT EXISTS idx_crops_dirty_vec ON crops(status, dirty_vec);
+        CREATE INDEX IF NOT EXISTS idx_crops_dirty_nb ON crops(status, dirty_nb);
+        CREATE INDEX IF NOT EXISTS idx_crops_dirty_pub ON crops(status, dirty_pub);
+    """)
+
+
+def _drop_crop_indexes(db: sqlite3.Connection) -> None:
+    db.executescript("""
+        DROP INDEX IF EXISTS idx_crops_source;
+        DROP INDEX IF EXISTS idx_crops_dirty_vec;
+        DROP INDEX IF EXISTS idx_crops_dirty_nb;
+        DROP INDEX IF EXISTS idx_crops_dirty_pub;
+    """)
+
+
+def _read_page_bundle_entries(args: tuple[Path, int, int]) -> tuple[int, int, dict[int, tuple[str | None, str | None, str | None, int | None, int | None]]]:
+    pages_dir, pid, rev = args
+    bundle = _read_page_bundle(pages_dir, pid, rev)
+    info: dict[int, tuple[str | None, str | None, str | None, int | None, int | None]] = {}
+    if bundle:
+        for entry in bundle.get("crops", ()):
+            slot = entry.get("slot")
+            if slot is None:
+                continue
+            cid = (pid << 14) | int(slot)
+            src = entry.get("id")
+            img_key = _extract_image_key(entry.get("image"))
+            rp = entry.get("record_place")
+            r_pack, r_off, r_sz = (rp[0], int(rp[1]), int(rp[2])) if isinstance(rp, list) and len(rp) == 3 else (None, None, None)
+            info[cid] = (src, img_key, r_pack, r_off, r_sz)
+    return pid, rev, info
+
+
+def snapshot(store: Path, atlas_out: Path, *, encoder: str, now: float | None = None,
+             page_batch: int = 1000, workers: int = 4) -> dict:
+    """Snapshot live atlas-v3 crops under shared `mirror.lock`, streaming changed pages in resumable batches."""
+    t0 = time.time()
+    clock = t0 if now is None else now
     lock_path = atlas_out / "mirror.lock"
     lock_fd = None
     if lock_path.exists():
@@ -174,148 +218,218 @@ def snapshot(store: Path, atlas_out: Path, *, encoder: str, now: float | None = 
             os.close(lock_fd)
             return {"skipped": "mirror_locked"}
 
+    db = None
+    mdb = None
     try:
         mirror_path = atlas_out / "mirror.sqlite"
         atlas_path = atlas_out / "atlas.sqlite"
         if not atlas_path.is_file() or not mirror_path.is_file():
             return {"skipped": "missing_atlas_db"}
 
-        with sqlite3.connect(f"file:{mirror_path}?mode=ro", uri=True) as mdb:
-            has_pending = mdb.execute(
-                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='pending'"
-            ).fetchone()
-            if has_pending:
-                pending_count = mdb.execute("SELECT count(*) FROM pending").fetchone()[0]
-                if pending_count > 0:
-                    return {"skipped": "publish_pending", "pending": pending_count}
-            id_to_source = dict(mdb.execute("SELECT id, text FROM ids"))
+        mdb = sqlite3.connect(f"file:{mirror_path}?mode=ro", uri=True)
+        has_pending = mdb.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='pending'"
+        ).fetchone()
+        if has_pending:
+            pending_count = mdb.execute("SELECT count(*) FROM pending").fetchone()[0]
+            if pending_count > 0:
+                return {"skipped": "publish_pending", "pending": pending_count}
 
         with sqlite3.connect(f"file:{atlas_path}?mode=ro", uri=True) as adb:
-            graphemes = dict(adb.execute("SELECT id, text FROM graphemes"))
+            graphemes = {gid: unicodedata.normalize("NFC", txt) if txt else None
+                         for gid, txt in adb.execute("SELECT id, text FROM graphemes")}
             live_pages = dict(adb.execute("SELECT id, rev FROM pages"))
-            live_crops = adb.execute("SELECT id, kind, char FROM crops WHERE kind < 2").fetchall()
+            by_page: dict[int, list[tuple[int, int, int | None]]] = defaultdict(list)
+            live_count = 0
+            for cid, kind, char_id in adb.execute("SELECT id, kind, char FROM crops WHERE kind < 2"):
+                by_page[cid >> 14].append((cid, kind, char_id))
+                live_count += 1
+        _log(f"snapshot: read {live_count} live crops across {len(live_pages)} pages in {time.time() - t0:.1f}s")
 
         db = open_inventory(store)
-        try:
-            old_encoder = _get_meta(db, "encoder")
-            if old_encoder and old_encoder != encoder:
-                raise ValueError(f"store encoder {old_encoder[:12]} differs from {encoder[:12]}; start a new store")
-            _set_meta(db, "encoder", encoder)
+        old_encoder = _get_meta(db, "encoder")
+        if old_encoder and old_encoder != encoder:
+            raise ValueError(f"store encoder {old_encoder[:12]} differs from {encoder[:12]}; start a new store")
+        _set_meta(db, "encoder", encoder)
 
-            known_pages = dict(db.execute("SELECT page_id, rev FROM pages"))
-            changed_pages = {pid: rev for pid, rev in live_pages.items() if known_pages.get(pid) != rev}
+        known_pages = dict(db.execute("SELECT page_id, rev FROM pages"))
+        changed_pages = [(pid, rev) for pid, rev in live_pages.items() if known_pages.get(pid) != rev]
+        existing_count = db.execute("SELECT count(*) FROM crops").fetchone()[0]
+        bulk_mode = existing_count == 0 and len(changed_pages) > 1000
+        if bulk_mode:
+            _log(f"snapshot: initial bulk load ({len(changed_pages)} pages); deferring secondary indexes")
+            _drop_crop_indexes(db)
+            db.commit()
 
-            # Read only changed page bundles while holding the shared lock so publish.py cannot prune them.
-            pages_dir = atlas_out / "pages"
-            bundle_info: dict[int, tuple[str | None, str | None, str | None, int | None, int | None]] = {}
-            for pid, rev in changed_pages.items():
-                bundle = _read_page_bundle(pages_dir, pid, rev)
-                if not bundle:
-                    continue
-                for entry in bundle.get("crops", ()):
-                    slot = entry.get("slot")
-                    if slot is None:
-                        continue
-                    cid = (pid << 14) | int(slot)
-                    src = entry.get("id")
-                    img_key = _extract_image_key(entry.get("image"))
-                    rp = entry.get("record_place")
-                    r_pack, r_off, r_sz = (rp[0], int(rp[1]), int(rp[2])) if isinstance(rp, list) and len(rp) == 3 else (None, None, None)
-                    bundle_info[cid] = (src, img_key, r_pack, r_off, r_sz)
-        finally:
-            pass
-    finally:
-        if lock_fd is not None:
-            fcntl.flock(lock_fd, fcntl.LOCK_UN)
-            os.close(lock_fd)
+        def lookup_source(cid: int) -> str | None:
+            row = mdb.execute("SELECT text FROM ids WHERE id=?", (cid,)).fetchone()
+            return row[0] if row else None
 
-    # Lock is released! Now reconcile inventory.sqlite without blocking atlas-v3 publishes.
-    try:
-        existing = {
-            row[0]: row[1:]
-            for row in db.execute(
-                "SELECT crop_id, label, image_key, fingerprint, vector_row, status FROM crops"
-            )
-        }
-        live_ids = set()
         added = updated_label = recut = revived = 0
-        upserts = []
+        pages_dir = atlas_out / "pages"
 
-        for cid, kind, char_id in live_crops:
-            live_ids.add(cid)
-            page_id = cid >> 14
-            raw_label = graphemes.get(char_id) if char_id is not None else None
-            label = unicodedata.normalize("NFC", raw_label) if raw_label else None
-            prev = existing.get(cid)
-            binfo = bundle_info.get(cid)
+        # Process changed pages in resumable batches so each batch commits promptly and RAM stays bounded.
+        with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+            for start in range(0, len(changed_pages), page_batch):
+                batch = changed_pages[start:start + page_batch]
+                batch_pids = [pid for pid, _ in batch]
+                # Load existing rows only for pages in this batch
+                existing_batch: dict[int, tuple] = {}
+                if not bulk_mode and batch_pids:
+                    placeholders = ",".join("?" * len(batch_pids))
+                    for row in db.execute(
+                        f"SELECT crop_id, label, image_key, fingerprint, vector_row, status FROM crops WHERE page_id IN ({placeholders})",
+                        batch_pids,
+                    ):
+                        existing_batch[row[0]] = row[1:]
 
-            if prev is None:
-                src = (binfo[0] if binfo else None) or id_to_source.get(cid)
-                img_key = binfo[1] if binfo else None
-                r_pack, r_off, r_sz = binfo[2:5] if binfo else (None, None, None)
-                fp = _content_fingerprint(img_key, src, encoder)
-                upserts.append((cid, page_id, src, kind, label, img_key, r_pack, r_off, r_sz, fp, None, "active", 1, 1, 1, clock))
-                added += 1
-            else:
-                prev_label, prev_img_key, prev_fp, vec_row, prev_status = prev
-                img_key = binfo[1] if binfo else prev_img_key
-                src = (binfo[0] if binfo else None) or id_to_source.get(cid)
-                new_fp = _content_fingerprint(img_key, src, encoder) if binfo else prev_fp
-                if prev_status == "retired":
-                    revived += 1
-                    dirty_vec = 1 if (vec_row is None or new_fp != prev_fp) else 0
-                    db.execute(
+                upserts = []
+                updates_revive = []
+                updates_recut = []
+                updates_label = []
+                updates_meta = []
+
+                for pid, rev, bmap in pool.map(_read_page_bundle_entries, [(pages_dir, p, r) for p, r in batch]):
+                    for cid, kind, char_id in by_page.get(pid, ()):
+                        label = graphemes.get(char_id) if char_id is not None else None
+                        binfo = bmap.get(cid)
+                        prev = existing_batch.get(cid)
+
+                        if prev is None:
+                            src = (binfo[0] if binfo else None) or lookup_source(cid)
+                            img_key = binfo[1] if binfo else None
+                            r_pack, r_off, r_sz = binfo[2:5] if binfo else (None, None, None)
+                            fp = _content_fingerprint(img_key, src, encoder)
+                            upserts.append((cid, pid, src, kind, label, img_key, r_pack, r_off, r_sz, fp, None, "active", 1, 1, 1, clock))
+                            added += 1
+                        else:
+                            prev_label, prev_img_key, prev_fp, vec_row, prev_status = prev
+                            img_key = binfo[1] if binfo else prev_img_key
+                            src = (binfo[0] if binfo else None) or lookup_source(cid)
+                            new_fp = _content_fingerprint(img_key, src, encoder) if binfo else prev_fp
+                            if prev_status == "retired":
+                                revived += 1
+                                dirty_vec = 1 if (vec_row is None or new_fp != prev_fp) else 0
+                                updates_revive.append((label, img_key, new_fp, dirty_vec, clock, cid))
+                            elif binfo and new_fp != prev_fp:
+                                recut += 1
+                                updates_recut.append((label, img_key, binfo[2], binfo[3], binfo[4], new_fp, clock, cid))
+                            elif label != prev_label:
+                                updated_label += 1
+                                updates_label.append((label, clock, cid))
+                            elif binfo and (prev_img_key is None and img_key is not None):
+                                updates_meta.append((img_key, binfo[2], binfo[3], binfo[4], new_fp, clock, cid))
+
+                if upserts:
+                    db.executemany(
+                        """INSERT OR REPLACE INTO crops(crop_id, page_id, source_id, kind, label, image_key,
+                           record_pack, record_offset, record_size, fingerprint, vector_row, status,
+                           dirty_vec, dirty_nb, dirty_pub, updated_at)
+                           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                        upserts,
+                    )
+                if updates_revive:
+                    db.executemany(
                         """UPDATE crops SET status='active', label=?, image_key=?, fingerprint=?,
                            dirty_vec=?, dirty_nb=1, dirty_pub=1, updated_at=? WHERE crop_id=?""",
-                        (label, img_key, new_fp, dirty_vec, clock, cid),
+                        updates_revive,
                     )
-                elif binfo and new_fp != prev_fp:
-                    recut += 1
-                    db.execute(
+                if updates_recut:
+                    db.executemany(
                         """UPDATE crops SET label=?, image_key=?, record_pack=?, record_offset=?, record_size=?,
                            fingerprint=?, vector_row=NULL, status='active', dirty_vec=1, dirty_nb=1, dirty_pub=1, updated_at=?
                            WHERE crop_id=?""",
-                        (label, img_key, binfo[2], binfo[3], binfo[4], new_fp, clock, cid),
+                        updates_recut,
                     )
-                elif label != prev_label:
-                    updated_label += 1
-                    db.execute(
+                if updates_label:
+                    db.executemany(
                         "UPDATE crops SET label=?, dirty_nb=1, dirty_pub=1, updated_at=? WHERE crop_id=?",
-                        (label, clock, cid),
+                        updates_label,
                     )
-                elif binfo and (prev_img_key is None and img_key is not None):
-                    db.execute(
+                if updates_meta:
+                    db.executemany(
                         """UPDATE crops SET image_key=?, record_pack=?, record_offset=?, record_size=?,
                            fingerprint=?, updated_at=? WHERE crop_id=?""",
-                        (img_key, binfo[2], binfo[3], binfo[4], new_fp, clock, cid),
+                        updates_meta,
                     )
+                db.executemany("INSERT OR REPLACE INTO pages(page_id, rev) VALUES(?, ?)", batch)
+                db.commit()
+                if len(changed_pages) >= page_batch and ((start + len(batch)) % (page_batch * 2) == 0 or start + len(batch) == len(changed_pages)):
+                    _log(f"snapshot: {start + len(batch)}/{len(changed_pages)} pages ({added} added, {time.time() - t0:.1f}s)")
 
-        if upserts:
-            db.executemany(
-                """INSERT INTO crops(crop_id, page_id, source_id, kind, label, image_key,
-                   record_pack, record_offset, record_size, fingerprint, vector_row, status,
-                   dirty_vec, dirty_nb, dirty_pub, updated_at)
-                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                upserts,
-            )
-
+        # Reconcile label changes / retirements / additions on unchanged pages (skipped on empty initial load).
         retired = 0
-        retired_ids = [cid for cid, row in existing.items() if row[4] != "retired" and cid not in live_ids]
-        if retired_ids:
-            retired = len(retired_ids)
-            db.executemany(
-                "UPDATE crops SET status='retired', dirty_nb=1, dirty_pub=1, updated_at=? WHERE crop_id=?",
-                [(clock, cid) for cid in retired_ids],
-            )
+        if not bulk_mode:
+            changed_set = {pid for pid, _ in changed_pages}
+            live_ids: set[int] = set()
+            unchanged_label_updates = []
+            unchanged_revives = []
+            unchanged_adds = []
+            existing_unchanged = {
+                row[0]: row[1:]
+                for row in db.execute("SELECT crop_id, page_id, label, vector_row, status FROM crops")
+                if row[1] not in changed_set
+            }
+            for pid, items in by_page.items():
+                for cid, kind, char_id in items:
+                    live_ids.add(cid)
+                    if pid in changed_set:
+                        continue
+                    label = graphemes.get(char_id) if char_id is not None else None
+                    prev = existing_unchanged.get(cid)
+                    if prev is None:
+                        src = lookup_source(cid)
+                        fp = _content_fingerprint(None, src, encoder)
+                        unchanged_adds.append((cid, pid, src, kind, label, None, None, None, None, fp, None, "active", 1, 1, 1, clock))
+                        added += 1
+                    else:
+                        _, prev_label, vec_row, prev_status = prev
+                        if prev_status == "retired":
+                            revived += 1
+                            unchanged_revives.append((label, 1 if vec_row is None else 0, clock, cid))
+                        elif label != prev_label:
+                            updated_label += 1
+                            unchanged_label_updates.append((label, clock, cid))
+            if unchanged_adds:
+                db.executemany(
+                    """INSERT OR REPLACE INTO crops(crop_id, page_id, source_id, kind, label, image_key,
+                       record_pack, record_offset, record_size, fingerprint, vector_row, status,
+                       dirty_vec, dirty_nb, dirty_pub, updated_at)
+                       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    unchanged_adds,
+                )
+            if unchanged_revives:
+                db.executemany(
+                    "UPDATE crops SET status='active', label=?, dirty_vec=?, dirty_nb=1, dirty_pub=1, updated_at=? WHERE crop_id=?",
+                    unchanged_revives,
+                )
+            if unchanged_label_updates:
+                db.executemany(
+                    "UPDATE crops SET label=?, dirty_nb=1, dirty_pub=1, updated_at=? WHERE crop_id=?",
+                    unchanged_label_updates,
+                )
+            retired_ids = [
+                row[0]
+                for row in db.execute("SELECT crop_id FROM crops WHERE status!='retired'")
+                if row[0] not in live_ids
+            ]
+            if retired_ids:
+                retired = len(retired_ids)
+                db.executemany(
+                    "UPDATE crops SET status='retired', dirty_nb=1, dirty_pub=1, updated_at=? WHERE crop_id=?",
+                    [(clock, cid) for cid in retired_ids],
+                )
+            db.commit()
 
-        if changed_pages:
-            db.executemany(
-                "INSERT OR REPLACE INTO pages(page_id, rev) VALUES(?, ?)",
-                list(changed_pages.items()),
-            )
-        db.commit()
+        if bulk_mode:
+            t_idx = time.time()
+            _create_crop_indexes(db)
+            db.commit()
+            _log(f"snapshot: built secondary indexes in {time.time() - t_idx:.1f}s")
+
+        _log(f"snapshot: done in {time.time() - t0:.1f}s (live={live_count}, added={added}, label={updated_label}, recut={recut}, retired={retired})")
         return {
-            "live": len(live_ids),
+            "live": live_count,
             "changed_pages": len(changed_pages),
             "added": added,
             "updated_label": updated_label,
@@ -324,7 +438,13 @@ def snapshot(store: Path, atlas_out: Path, *, encoder: str, now: float | None = 
             "retired": retired,
         }
     finally:
-        db.close()
+        if db is not None:
+            db.close()
+        if mdb is not None:
+            mdb.close()
+        if lock_fd is not None:
+            fcntl.flock(lock_fd, fcntl.LOCK_UN)
+            os.close(lock_fd)
 
 
 def _vector_count(store: Path, dim: int) -> int:
@@ -397,6 +517,7 @@ def bootstrap_legacy(store: Path, legacy_dirs: list[Path], *, encoder: str) -> d
                 reused += len(cids_slice)
 
         remaining = db.execute("SELECT count(*) FROM crops WHERE status='active' AND dirty_vec=1").fetchone()[0]
+        _log(f"bootstrap_legacy: reused={reused}, remaining={remaining}")
         return {"reused": reused, "remaining": remaining}
     finally:
         db.close()
@@ -551,6 +672,7 @@ def embed_pending(store: Path, atlas_out: Path, *, checkpoint: Path, work_root: 
             db.commit()
 
         remaining = db.execute("SELECT count(*) FROM crops WHERE status='active' AND dirty_vec=1").fetchone()[0]
+        _log(f"embed_pending: embedded={embedded}, missing_media={missing}, remaining={remaining}")
         return {"embedded": embedded, "missing_media": missing, "remaining": remaining}
     finally:
         db.close()
@@ -850,6 +972,7 @@ def update_neighbours(store: Path, *, k: int = NEIGHBOURS, block: int = 1024, ga
         if retired_dirty:
             db.execute("UPDATE crops SET dirty_nb=0 WHERE status='retired' AND dirty_nb=1")
         db.commit()
+        _log(f"update_neighbours: mode={'full' if is_full else 'incremental'}, updated={int(query_indices.size)}, reverse={reverse_updated}, gallery={len(active)}")
         return {
             "updated": int(query_indices.size),
             "reverse_updated": reverse_updated,

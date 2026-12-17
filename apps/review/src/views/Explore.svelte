@@ -1,4 +1,6 @@
 <script>
+  import { damageCause } from '../lib/sourceDamage.js'
+  import { damageLabel } from '../components/SourceDamage.svelte'
   import CropRoles from '../components/CropRoles.svelte'
   import { cropRole, inRoles, roleCounts, roleGroups, readRoles, roleParam } from '../lib/cropRoles.js'
   import { onDestroy, onMount, tick, untrack } from 'svelte'
@@ -9,7 +11,7 @@
   import { tileDate, datingLine, eventLabel } from '../lib/dating.js'
   import StyleFilter from '../components/StyleFilter.svelte'
   import PeriodFilter from '../components/PeriodFilter.svelte'
-  import { FINE_STYLES, fineStyleOf, parseStyleParam, styleParam, styleRank } from '../lib/style.js'
+  import { FINE_STYLES, fineStyleOf, matchesStyleFilter, parseStyleParam, styleParam, styleRank } from '../lib/style.js'
   import { isUnassigned, writtenLabel, visualGroup, matchesVisualGroup, graphemeChar, claimedGrapheme, kanaFolded } from '../lib/identity.js'
   import { categoryOf } from '../../../cloudflare/src/category.ts'
   import Glyph from '../components/Glyph.svelte'
@@ -44,7 +46,7 @@
   import { styleCrops, styleOf, unstyleCrops } from '../lib/cropStyle.js'
   import { isDescription } from '../lib/ids.js'
   import { isFigure } from '../lib/mjFigures.js'
-  import { confirmationBatches, confirmationBody, confirmationOutcome, chosenCrops, confirmationPlan, correctionBatches, restoredCrops, sendBatches, sendEach } from '../lib/corrections.js'
+  import { confirmationBatches, confirmationBody, confirmationOutcome, chosenCrops, confirmationPlan, correctionBatches, describedOutcome, restoredCrops, sendBatches, sendEach } from '../lib/corrections.js'
   import { arrowTarget, sectionChosen, toggled, withRange, withSection } from '../lib/selection.js'
   import { dragSelect } from '../lib/dragSelect.js'
   import { ROUND_MAX } from '../../../cloudflare/src/rounds.ts'
@@ -209,6 +211,8 @@
     return () => { live = false }
   })
   let localStyles = $state(opened?.localStyles ?? null), corpusStyles = $state(opened?.corpusStyles ?? null)
+  let localStylesReviewed = $state(opened?.localStylesReviewed ?? null), corpusStylesReviewed = $state(opened?.corpusStylesReviewed ?? null)
+  let localStylesFlagged = $state(opened?.localStylesFlagged ?? null), corpusStylesFlagged = $state(opened?.corpusStylesFlagged ?? null)
   // Whether the corpus has answered this gallery's first page; a page the server rendered has it.
   let corpusAnswered = $state(Boolean(opened))
   // A run the collection holds no crop of, read one character at a time: its characters are tabs, and
@@ -269,6 +273,8 @@
   const groupMap = $derived(new Map((groupStats?.groups ?? []).map(entry => [entry.group, entry])))
   const activeGroup = $derived(groupMap.get(filter) ?? null)
   const browseStyles = $derived(!flagged && !query.trim() && !grapheme && !work ? (activeGroup?.styles ?? data?.styles ?? null) : (data?.styles ?? null))
+  const browseStylesReviewed = $derived(!flagged && !query.trim() && !grapheme && !work ? (activeGroup?.styles_reviewed ?? data?.styles_reviewed ?? null) : (data?.styles_reviewed ?? null))
+  const browseStylesFlagged = $derived(!flagged && !query.trim() && !grapheme && !work ? (activeGroup?.styles_flagged ?? data?.styles_flagged ?? null) : (data?.styles_flagged ?? null))
   const bottomChecked = $derived(!picked && activeGroup ? activeGroup.checked : data?.counts?.checked)
   const bottomFlagged = $derived(!picked && activeGroup ? activeGroup.need_fixing : data?.counts?.flagged)
   // Unfiltered, the catalogue's own list: a further page keeps it, and so leaves everything gathered from it alone.
@@ -446,6 +452,8 @@
   // the view, so theirs are counted from the tiles shown.
   const shownStyles = items => Object.fromEntries(FINE_STYLES.map(s => [s, items.filter(item => fineStyleOf(item) === s).length]))
   const styles = $derived(styleCounts(visual ? shownStyles(visibleLocal) : localStyles, corpusStyles))
+  const stylesReviewed = $derived(styleCounts(visual ? shownStyles(visibleLocal.filter(reviewed)) : localStylesReviewed, corpusStylesReviewed))
+  const stylesFlagged = $derived(styleCounts(visual ? shownStyles(visibleLocal.filter(item => waiting(tileState(item)))) : localStylesFlagged, corpusStylesFlagged))
   const bookPlace = $derived(new Map(galleryBooks.flatMap((book, i) => book.records.map(record => [record, i]))))
   const bookLoaded = $derived.by(() => {
     if (!byBook) return new Map()
@@ -693,7 +701,7 @@
         return
       }
       if (picked) {
-        if (!append) { local = []; corpus = []; corpusTotal = 0; corpusAfter = null; localAfter = null; localAnswered = false; localStyles = null; corpusStyles = null; corpusAnswered = false }
+        if (!append) { local = []; corpus = []; corpusTotal = 0; corpusAfter = null; localAfter = null; localAnswered = false; localStyles = null; corpusStyles = null; localStylesReviewed = null; corpusStylesReviewed = null; localStylesFlagged = null; corpusStylesFlagged = null; corpusAnswered = false }
         if (byBook) { await loadBooks(id, append); return }
         // Local records page by their own count, and they are shown before the corpus is asked:
         // a corpus that cannot answer must not hide the records this collection does hold.
@@ -705,7 +713,7 @@
         // the collection's own crops, so the tiles from the end of those crops on are drawn again.
         reach = append ? Math.min(reach, local.length) : 0
         local = append ? [...local, ...rows] : rows
-        localStyles = found.styles ?? null; styled = Boolean(found.style_groups)
+        localStyles = found.styles ?? null; localStylesReviewed = found.styles_reviewed ?? null; localStylesFlagged = found.styles_flagged ?? null; styled = Boolean(found.style_groups)
         data = { ...(data ?? {}), query: picked.char, total: found.counts.total, available: found.counts.exact_total,
                  categories: data?.categories ?? [], documents: data?.documents ?? [], counts: data?.counts ?? {} }
         if (append) return
@@ -717,13 +725,13 @@
           const leads = await layerCandidates(picked.code_point, 60, null,
             { scope: corpusScope(expand), visual_group: visual || undefined, style: style || undefined, ...dateParams() })
           if (closed || id !== requestId) return
-          corpusStyles = leads.styles ?? null; corpusAnswered = true
+          corpusStyles = leads.styles ?? null; corpusStylesReviewed = leads.styles_reviewed ?? null; corpusStylesFlagged = leads.styles_flagged ?? null; corpusAnswered = true
           corpus = (leads.glyph_items ?? []).map(item => ({ ...item, label: writtenLabel(item), origin: 'corpus' }))
           corpusTotal = leads.glyphs ?? 0; corpusAfter = leads.next ?? null
           analysis = leads.visual_analysis ?? picked.visual_analysis ?? null
           familyTotal = leads.family_total ?? null; unassignedCount = leads.unassigned_count ?? null
         } catch (e) {
-          if (!closed && id === requestId) { corpusFault = e.status === 502 ? 'error' : 'not-loaded'; corpusStyles = {} }
+          if (!closed && id === requestId) { corpusFault = e.status === 502 ? 'error' : 'not-loaded'; corpusStyles = {}; corpusStylesReviewed = {}; corpusStylesFlagged = {} }
         }
         return
       }
@@ -780,7 +788,7 @@
     const found = await layerBooks(picked.code_point, bookParams(append ? { after: booksAfter } : {}))
     if (closed || id !== requestId) return
     const rows = bookPage(found), held = new Set(galleryBooks.flatMap(book => book.records))
-    if (!append) { localStyles = found.styles.local; corpusStyles = found.styles.corpus }
+    if (!append) { localStyles = found.styles.local; corpusStyles = found.styles.corpus; localStylesReviewed = found.styles_reviewed?.local ?? null; corpusStylesReviewed = found.styles_reviewed?.corpus ?? null; localStylesFlagged = found.styles_flagged?.local ?? null; corpusStylesFlagged = found.styles_flagged?.corpus ?? null }
     styled = Boolean(found.style_groups); localWithheld = found.withheld ?? null; localAnswered = true; corpusAnswered = true; corpusFault = null
     corpusTotal = found.listed.corpus
     // A book whose place moved since the page before is shown where it first was.
@@ -1067,6 +1075,7 @@
   // Whether a choice waits for its card: nothing is picked yet, and no search is on show.
   const picking = () => readingPick !== 0 && readingPick === pickId
   function fitsGallery(row) {
+    if (!flagged && !matchesStyleFilter(row, style)) return false
     if (!picked) return true
     if (!matchesVisualGroup(row, visual)) return false
     if (expand === 'variants') return !isUnassigned(row)
@@ -1112,9 +1121,11 @@
       localWithheld = found.withheld ?? null
       data = { ...(data ?? {}), ...byBook ? { total: found.listed.local, available: found.listed.local } : { total: found.counts.total, available: found.counts.exact_total } }
       localStyles = byBook ? found.styles.local : found.styles ?? null
+      localStylesReviewed = byBook ? (found.styles_reviewed?.local ?? null) : (found.styles_reviewed ?? null)
+      localStylesFlagged = byBook ? (found.styles_flagged?.local ?? null) : (found.styles_flagged ?? null)
       // A corpus that cannot answer keeps what it answered, and so do the decades.
-      if (byBook) { corpusStyles = found.styles.corpus; corpusTotal = found.listed.corpus }
-      else if (leads) { corpusStyles = leads.styles ?? null; corpusTotal = leads.glyphs ?? 0; familyTotal = leads.family_total ?? null; unassignedCount = leads.unassigned_count ?? null }
+      if (byBook) { corpusStyles = found.styles.corpus; corpusStylesReviewed = found.styles_reviewed?.corpus ?? null; corpusStylesFlagged = found.styles_flagged?.corpus ?? null; corpusTotal = found.listed.corpus }
+      else if (leads) { corpusStyles = leads.styles ?? null; corpusStylesReviewed = leads.styles_reviewed ?? null; corpusStylesFlagged = leads.styles_flagged ?? null; corpusTotal = leads.glyphs ?? 0; familyTotal = leads.family_total ?? null; unassignedCount = leads.unassigned_count ?? null }
       if (dated) decadeCounts = [...dated.local, ...dated.corpus]
       if (counted) done()
     } catch { /* The counts stand, and what moved stays due, until the next save or visit. */ }
@@ -1162,6 +1173,8 @@
   let bulkDone = $state(null), bulkReport = $state([])
   // A character's page offers the forms its card lists as the character to give a selection.
   const bulkChoices = $derived(picked ? cardTargets(picked) : [])
+  let cardStructInfo = $state({ items: [], twins: [] })
+  $effect(() => { if (!picked) cardStructInfo = { items: [], twins: [] } })
   // Crops "Looks right" confirmed on this page: their tick says so, so they drop the empty select box until chosen again.
   let confirmedHere = $state(new Set())
   /** A corpus glyph whose image this site may not show cannot be judged from the grid. A pair or trigram
@@ -1320,6 +1333,12 @@
    * Give `crops` the style chosen in the bar, after the character or form the same Apply gave them (`done`, then
    * held with the style for Undo). A crop just corrected is named with no revision and styled as it stands.
    */
+  /** Keep selected tiles that remain visible in the gallery; drop any that left display or were refused. */
+  function pruneSelection(drop = []) {
+    const shown = new Set(display.map(item => item.id)), dropped = new Set(drop)
+    selected = new Set([...selected].filter(id => shown.has(id) && !dropped.has(id)))
+    anchor = null
+  }
   async function styleBulk(crops, style, done = null) {
     if (!style || !crops.length) return
     let styled = [], refused = [], kept = []
@@ -1333,8 +1352,7 @@
       restyle(styled)
       bulkDone = done ? { ...done, styled, style } : { kind: 'style', styled, style, count: styled.length }
     } else if (done) bulkDone = done
-    const handled = new Set([...styled.map(({ after }) => after.id), ...kept.map(crop => crop.id), ...refused.map(entry => entry.id)])
-    selected = new Set([...selected].filter(id => !handled.has(id))); anchor = null
+    pruneSelection(refused.map(entry => entry.id))
     if (refused.length) await refresh(refused.map(entry => entry.id))
   }
   /** Tiles take the style a save gave their crops, over what they show now (a character corrected in the same
@@ -1343,11 +1361,11 @@
     const now = Object.fromEntries(styled.map(({ after }) => [after.id, { ...tileById(after.id) ?? after, ...styleOf(after) }]))
     patch(Object.fromEntries(Object.entries(now).map(([id, next]) => [id, shownAs(next)])), now)
   }
-  async function applyBulk() {
+  async function applyBulk(confirmForm = false) {
     const target = bulkTarget, style = bulkStyle
     if ((!target && !style) || bulkBusy) return
     if (!target) { bulkError = ''; bulkReport = []; return styleBulk(display.filter(item => selected.has(item.id) && selectable(item)), style) }
-    if (isDescription(target) || isFigure(target)) return describeBulk(target, style)
+    if (isDescription(target) || isFigure(target)) return describeBulk(target, style, { confirm: confirmForm })
     const chosen = display.filter(item => selected.has(item.id) && selectable(item))
     // A tile a person already checked as the character has nothing to change; every other one is sent,
     // and one already written as the character is confirmed.
@@ -1392,8 +1410,8 @@
     }
     // The style goes to the crops corrected and to those that were already the character.
     const styling = chosen.filter(item => item.id in before || !crops.includes(item)).map(item => item.id in before ? { ...item, revision: null } : item)
-    // What was saved, kept or refused leaves the selection; what a later batch never reached stays selected.
-    selected = new Set([...selected].filter(id => !handled.has(id))); anchor = null
+    // Keep tiles that remain visible in the gallery selected until the user clears manually; drop refused or hidden ones.
+    pruneSelection(refused)
     if (refused.length) await refresh(refused)
     if (style && !bulkError) await styleBulk(styling, style, bulkDone)
   }
@@ -1402,6 +1420,17 @@
   // "Looks right": every selected crop confirmed as the character it is labelled with, through the same
   // correction batches (`lib/corrections.js`). The crops it could not confirm are reported by reason and
   // read again, so their tiles show what they are now; what a stopped run never sent stays selected.
+  function formatReport(entries, chosen) {
+    // Each reported crop keeps its label and origin, so it opens even when reading it again takes its tile away.
+    const tileOf = id => chosen.find(tile => tile.id === id)
+    // A crop with no character to show is named by its image, and by its id to a screen reader.
+    return entries.map(entry => {
+      const tile = tileOf(entry.id), label = tile ? shownLabel(tile).trim() : '', named = Boolean(label) && !isUnassigned(tile)
+      const origin = tile?.origin === 'corpus' ? 'corpus' : 'collection', shown = named ? label : [label, entry.id].filter(Boolean).join(' ')
+      return { ...entry, label, named, origin, thumb: tile?.image && selectable(tile) ? tile : null,
+        name: origin === 'corpus' ? t('explore.tile.inspectCorpus', { label: shown }) : t('explore.tile.inspect', { label: shown }) }
+    })
+  }
   async function confirmSelected() {
     if (bulkBusy || !selected.size) return
     const runs = runsChosen, chosen = chosenCrops(display, runs, selected)
@@ -1425,15 +1454,7 @@
       const next = now[item.id] = { ...item, state: saved.state, revision: saved.revision }
       after[item.id] = (flagged && !waiting(next.state)) || !fitsGallery(next) ? null : next
     }
-    // Each reported crop keeps its label and origin, so it opens even when reading it again takes its tile away.
-    const tileOf = id => chosen.find(tile => tile.id === id)
-    // A crop with no character to show is named by its image, and by its id to a screen reader.
-    bulkReport = [...plan.report, ...outcome.report].map(entry => {
-      const tile = tileOf(entry.id), label = tile ? shownLabel(tile).trim() : '', named = Boolean(label) && !isUnassigned(tile)
-      const origin = tile?.origin === 'corpus' ? 'corpus' : 'collection', shown = named ? label : [label, entry.id].filter(Boolean).join(' ')
-      return { ...entry, label, named, origin, thumb: tile?.image && selectable(tile) ? tile : null,
-        name: origin === 'corpus' ? t('explore.tile.inspectCorpus', { label: shown }) : t('explore.tile.inspect', { label: shown }) }
-    })
+    bulkReport = formatReport([...plan.report, ...outcome.report], chosen)
     if (outcome.saved.size) {
       patch(after, now)
       confirmedHere = new Set([...confirmedHere, ...outcome.saved.keys()])
@@ -1452,34 +1473,148 @@
     if (stale.length) await refresh(stale)
     if (bulkStyle && outcome.saved.size && !bulkError) await styleBulk(Object.values(now), bulkStyle, bulkDone)
   }
-  // A form written as an ideographic description sequence is a claim on each selected crop and no review,
-  // as it is on one crop: the tiles keep their character and take the form.
-  const withForms = marked => Object.fromEntries(marked.flatMap(({ crop }) => { const tile = display.find(item => item.id === crop.id); return tile ? [[crop.id, { ...tile, form: crop.form }]] : [] }))
-  async function describeBulk(target, style = null) {
+  // A form written as an IDS or figure is claimed on each selected crop; when `confirm` is true, each
+  // unreviewed crop is also confirmed as its own character, matching single-crop review and Quick Review.
+  const withForms = marked => Object.fromEntries(marked.flatMap(({ crop }) => { const tile = tileById(crop.id); return tile ? [[crop.id, { ...tile, form: crop.form }]] : [] }))
+  async function describeBulk(target, style = null, { confirm = false } = {}) {
     const chosen = display.filter(item => selected.has(item.id) && selectable(item))
-    let marked = [], kept = []
+    if (!chosen.length) return
+    let marked = [], kept = [], answered = [], confirmKept = [], reconciled = null, stillMarked = [], created = null
+    const before = {}, after = {}, now = {}
     bulkBusy = true; bulkError = ''; bulkReport = []
-    try { ({ marked, kept } = await markForms(chosen, target)) }
-    catch (e) { marked = e.marked ?? []; kept = e.kept ?? []; bulkError = failure(e) }
-    finally { bulkBusy = false }
-    if (kept.length && !bulkError) bulkError = t('client.pausedKept')
-    if (marked.length) {
-      patch(withForms(marked))
-      bulkDone = { kind: 'form', described: marked, count: marked.length, char: target, kept: 0 }
+    try {
+      try { ({ marked, kept } = await markForms(chosen, target)) }
+      catch (e) { marked = e.marked ?? []; kept = e.kept ?? []; bulkError = failure(e) }
+      if (confirm) {
+        // Plan confirmation for both saved and outbox-paused form claims so queued writes replay in order.
+        const plan = confirmationPlan([...marked.map(({ crop }) => crop), ...kept])
+        if (plan.crops.length) {
+          try {
+            ({ answered, kept: confirmKept } = await sendBatches(confirmationBatches(plan.crops, ROUND_MAX),
+              batch => request('/atlas/corrections', confirmationBody(batch))))
+          } catch (e) {
+            answered = e.answered ?? []; confirmKept = e.kept ?? []
+            if (!bulkError) bulkError = failure(e)
+          }
+        }
+        const outcome = confirmationOutcome(answered)
+        reconciled = describedOutcome(marked, plan, outcome, confirmKept)
+        if (reconciled.lost.length) {
+          let back = [], pausedBack = []
+          try { ({ marked: back, kept: pausedBack } = await unmarkForms(reconciled.lost)) }
+          catch (e) {
+            back = e.marked ?? []; pausedBack = e.kept ?? []
+            if (!bulkError) bulkError = failure(e)
+          }
+          const rolledBack = new Set([...back.map(({ crop }) => crop.id), ...pausedBack.map(crop => crop.id)])
+          stillMarked = reconciled.lost.filter(({ crop }) => !rolledBack.has(crop.id))
+        }
+      } else {
+        reconciled = { kept: marked, lost: [], confirmed: new Map(), alreadyChecked: new Set(), report: [], stale: [] }
+      }
+      if ((kept.length || confirmKept.length) && !bulkError) bulkError = t('client.pausedKept')
+      bulkReport = formatReport(reconciled.report, chosen)
+      const persisted = [...reconciled.kept, ...stillMarked]
+      const queuedConfirmIds = new Set(confirmKept.flatMap(batch => batch.crops).map(crop => crop.id))
+      for (const { crop } of persisted) {
+        const tile = tileById(crop.id) ?? chosen.find(item => item.id === crop.id)
+        if (!tile) continue
+        const saved = reconciled.confirmed.get(crop.id)
+        if (saved || queuedConfirmIds.has(crop.id)) before[crop.id] = tile
+        const next = now[crop.id] = saved
+          ? { ...tile, form: crop.form, state: saved.state, revision: saved.revision }
+          : reconciled.alreadyChecked.has(crop.id)
+            ? { ...tile, form: crop.form, state: 'checked' }
+            : { ...tile, form: crop.form }
+        after[crop.id] = (flagged && !waiting(next.state)) || !fitsGallery(next) ? null : next
+      }
+      if (persisted.length) {
+        patch(after, now)
+        if (reconciled.confirmed.size) confirmedHere = new Set([...confirmedHere, ...reconciled.confirmed.keys()])
+        // Track both answered and outbox-paused confirmation batches with their crop IDs so Undo cannot
+        // leave a queued confirmation behind.
+        const batches = [
+          ...answered.map(({ item }) => ({ id: item.id, ids: item.crops.map(crop => crop.id) })),
+          ...confirmKept.map(batch => ({ id: batch.id, ids: batch.crops.map(crop => crop.id) })),
+        ]
+        created = bulkDone = {
+          kind: 'form',
+          described: persisted,
+          batches,
+          before,
+          count: persisted.length,
+          char: target,
+          kept: 0,
+        }
+        moved('totals')
+        if (confirm) {
+          runsChanged()
+          readGroupStats()
+        }
+      }
+      // Keep tiles that remain visible selected so the user can clear manually or take a follow-up action.
+      pruneSelection(reconciled.stale)
+      if (reconciled.stale.length) await refresh(reconciled.stale)
+    } finally {
+      bulkBusy = false
     }
-    const handled = new Set([...marked, ...kept.map(crop => ({ crop }))].map(({ crop }) => crop.id))
-    selected = new Set([...selected].filter(id => !handled.has(id))); anchor = null
-    if (style && !bulkError) await styleBulk(marked.map(({ crop }) => crop), style, bulkDone)
+    if (style && !bulkError && reconciled.kept.length && bulkDone === created) {
+      await styleBulk(reconciled.kept.map(({ crop }) => now[crop.id] ?? crop), style, bulkDone)
+    }
   }
   async function undoDescribed(done) {
-    let marked = []
     bulkBusy = true; bulkError = ''
-    try { ({ marked } = await unmarkForms(done.described)) }
-    catch (e) { marked = e.marked ?? []; bulkError = e.message }
-    finally { bulkBusy = false }
-    patch(withForms(marked))
-    const back = new Set(marked.map(({ crop }) => crop.id)), left = done.described.filter(({ crop }) => !back.has(crop.id))
-    bulkDone = left.length ? { ...done, described: left, count: left.length } : null
+    try {
+      const batches = done.batches ?? [], before = done.before ?? {}
+      if (batches.length) {
+        let answered = [], waiting = []
+        try { ({ answered, kept: waiting } = await sendEach([...batches].reverse(), batch => request(`/atlas/corrections/${batch.id}/undo`, {}))) }
+        catch (e) {
+          answered = e.answered ?? []; waiting = e.kept ?? []
+          bulkError = failure(e)
+        }
+        const undone = new Set([...answered.map(({ item }) => item.id), ...waiting.map(batch => batch.id)])
+        const leftBatches = batches.filter(batch => !undone.has(batch.id))
+        if (answered.length) {
+          const restoredResults = answered.flatMap(({ result }) => (result?.results ?? []).filter(r => r.revision != null))
+          const restoredIds = new Set(restoredResults.map(r => r.target_id))
+          confirmedHere = new Set([...confirmedHere].filter(id => !restoredIds.has(id)))
+          const batchCropIds = new Set(answered.flatMap(({ item }) => item.ids ?? []))
+          const batchBefore = Object.fromEntries(Object.entries(before).filter(([id]) => batchCropIds.has(id)))
+          const shown = new Set([...items, ...local, ...corpus, ...sample, ...scattered.flatMap(run => run?.crops ?? [])].map(item => item.id))
+          const restored = waiting.length || !Object.keys(batchBefore).length ? null : restoredCrops(batchBefore, answered)
+          if (restored && Object.keys(restored).every(id => shown.has(id))) {
+            // Preserve the current form until unmarkForms succeeds below.
+            patch(Object.fromEntries(Object.entries(restored).map(([id, tile]) => {
+              const current = tileById(id)
+              return [id, current ? { ...tile, form: current.form } : tile]
+            })))
+          } else { moved('totals'); await load() }
+          runsChanged()
+          readGroupStats()
+        }
+        if (waiting.length && !bulkError) bulkError = t('client.pausedKept')
+        if (leftBatches.length) {
+          bulkDone = { ...done, batches: leftBatches }
+          return
+        }
+        done = bulkDone = { ...done, batches: [] }
+      }
+      let marked = [], paused = []
+      try { ({ marked, kept: paused } = await unmarkForms(done.described)) }
+      catch (e) { marked = e.marked ?? []; paused = e.kept ?? []; bulkError = failure(e) }
+      if (marked.length) {
+        patch(withForms(marked))
+        moved('totals')
+      }
+      if (paused.length && !bulkError) bulkError = t('client.pausedKept')
+      const back = new Set([...marked.map(({ crop }) => crop.id), ...paused.map(crop => crop.id)])
+      const left = done.described.filter(({ crop }) => !back.has(crop.id))
+      bulkDone = left.length ? { ...done, described: left, count: left.length } : null
+      if (!left.length) bulkReport = []
+    } finally {
+      bulkBusy = false
+    }
   }
   async function undoBulk() {
     let done = bulkDone
@@ -1491,7 +1626,11 @@
       try { back = await unstyleCrops(done.styled) }
       catch (e) { back = { styled: e.styled ?? [], refused: e.refused ?? [], kept: e.kept ?? [] }; failed = e }
       finally { bulkBusy = false }
-      if (back.styled.length) restyle(back.styled)
+      if (back.styled.length) {
+        const missing = back.styled.some(({ after }) => shownAs(after) && !tileById(after.id))
+        restyle(back.styled)
+        if (missing) { moved('facets'); await load() }
+      }
       const left = done.styled.filter(({ after }) => !back.styled.some(each => each.after.id === after.id))
       if (left.length) { bulkDone = { ...done, styled: left }; bulkError = failed ? failure(failed) : back.kept.length ? t('client.pausedKept') : t('bulk.refused', { count: left.length }); return }
       if (done.kind === 'style') { bulkDone = null; return }
@@ -1671,7 +1810,7 @@
   let growing = false, current = entry()
   const capture = () => ({ data, items, error, grapheme, work, seed, query, filter, picked, expand, local, corpus, visual, analysis,
     familyTotal, unassignedCount, corpusTotal, corpusFault, localAfter, corpusAfter, localAnswered, style, styled, dateOrder, bookSort, bookPer, galleryBooks, booksAfter,
-    yearRange, decadeCounts, decadesFor: decadeCounts ? decadesFor : '', localStyles, corpusStyles, corpusAnswered, split, sample, sampleFault,
+    yearRange, decadeCounts, decadesFor: decadeCounts ? decadesFor : '', localStyles, corpusStyles, localStylesReviewed, corpusStylesReviewed, localStylesFlagged, corpusStylesFlagged, corpusAnswered, split, sample, sampleFault,
     collection, groupStats, localWithheld, cropCounts, countsAsked: Boolean(cropCounts), runs, runsFailed, runsFor: runs || runsFailed ? runsFor : null,
     runKind, homeRuns, scattered, scatteredFor: scattered.length ? scatteredFor : null, charRuns,
     charRunsFor: charRuns?.char === charRunsFor ? charRunsFor : '', confirmedHere, showWithheld, hideReviewed, roles, scrollY })
@@ -1687,7 +1826,7 @@
     familyTotal = back.familyTotal; unassignedCount = back.unassignedCount; corpusTotal = back.corpusTotal; corpusFault = back.corpusFault; localAfter = back.localAfter;
     corpusAfter = back.corpusAfter; localAnswered = back.localAnswered; style = back.style; styled = back.styled;
     dateOrder = back.dateOrder; bookSort = back.bookSort ?? ''; if (back.bookPer) bookPer = back.bookPer; galleryBooks = back.galleryBooks; booksAfter = back.booksAfter; failedBook = ''; bookAutoLoads = new Map(); booksRead += 1; yearRange = back.yearRange; decadeCounts = back.decadeCounts;
-    decadesFor = back.decadesFor; localStyles = back.localStyles; corpusStyles = back.corpusStyles;
+    decadesFor = back.decadesFor; localStyles = back.localStyles; corpusStyles = back.corpusStyles; localStylesReviewed = back.localStylesReviewed ?? null; corpusStylesReviewed = back.corpusStylesReviewed ?? null; localStylesFlagged = back.localStylesFlagged ?? null; corpusStylesFlagged = back.corpusStylesFlagged ?? null;
     corpusAnswered = back.corpusAnswered; split = back.split; sample = back.sample; sampleFault = back.sampleFault;
     collection = back.collection; groupStats = back.groupStats ?? groupStats; localWithheld = back.localWithheld; cropCounts = back.cropCounts;
     countsAsked = back.countsAsked; runs = back.runs; runsFailed = back.runsFailed; runsFor = back.runsFor;
@@ -1773,7 +1912,7 @@
 {#snippet tileCaption(item)}
   {#if tagged}<span class="role-frame" class:auxiliary={cropRole(item) === 'nonheadword' && item.role !== 'gloss'}></span>{/if}
   <span class="tile-caption">
-    <span class="tile-label"><span class="tile-glyph" class:unassigned={isUnassigned(item)}>{@render tileLabel(item)}</span>{#if shownGrapheme(item)}<span class="tile-grapheme" title={t('chips.grapheme')}><ScriptText {...isUnassigned(item) ? labelParts(tileGrapheme(item)) : { text: shownGrapheme(item) }} titled={false} /></span>{/if}{#if tileState(item) === 'checked' || !flagged && waiting(tileState(item))}<span class="tile-verdict" aria-hidden="true">{tileState(item) === 'checked' ? '✓' : '!'}</span>{/if}</span>
+    <span class="tile-label"><span class="tile-glyph" class:unassigned={isUnassigned(item)}>{@render tileLabel(item)}</span>{#if damageCause(item)}<span class="damage" title={damageLabel(damageCause(item))}>{damageLabel(damageCause(item))}</span>{/if}{#if shownGrapheme(item)}<span class="tile-grapheme" title={t('chips.grapheme')}><ScriptText {...isUnassigned(item) ? labelParts(tileGrapheme(item)) : { text: shownGrapheme(item) }} titled={false} /></span>{/if}{#if tileState(item) === 'checked' || !flagged && waiting(tileState(item))}<span class="tile-verdict" aria-hidden="true">{tileState(item) === 'checked' ? '✓' : '!'}</span>{/if}</span>
     <span class="tile-footer">{#if tileCount(item)}{@const count = tileCount(item)}<span class="tile-count" title={[...count.lines, t('tile.countScope')].join('\n')}>{count.text}</span>{/if}{#if tileState(item) === 'withheld'}<span class="tile-withheld">{t('repair.withheld')}</span>{/if}{#if tileDate(item)}<span class="tile-year">{tileDate(item)}</span>{/if}{#if workTitle(item)}<span class="tile-work">{workTitle(item)}</span>{/if}<span class="tile-arrow">↗</span></span>
   </span>
 {/snippet}
@@ -1882,15 +2021,15 @@
       </div>
     </div>
   </div>
-  {#if !picked}<StyleFilter counts={browseStyles} value={style} onchange={value => { style = value; load() }} />{/if}
+  {#if !picked}<StyleFilter counts={browseStyles} reviewed={browseStylesReviewed} flagged={browseStylesFlagged} value={style} onchange={value => { style = value; load() }} />{/if}
   {#if imaging && ImageSearchComponent}<ImageSearchComponent given={imaging} onclose={() => imaging = null} {inspect} />{/if}
   {#if error}<div class="error-message" role="alert">{error}<button onclick={() => load()}>{t('common.retry')}</button></div>{/if}
   {#if split}<div class="split-term"><span>{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}<ScriptText text={split.term} />{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}</span>
     <div class="split-tabs" role="group" aria-label={t('explore.byCharacter')}>{#each split.parts as part}<button type="button" aria-pressed={split.active === part} onclick={() => openPart(part)}><ScriptText text={part} /></button>{/each}</div></div>{/if}
   {#if picked}
-    <CharacterChips card={picked} bind:expand {structure} narrowed={{ style, ...(expand === 'variants' ? {} : { order: dateOrder === 'structure' ? '' : dateOrder, sort: dateOrder === 'book' ? bookSort : '', per: dateOrder === 'book' && bookPer !== BOOK_PER_DEFAULT ? bookPer : '', years: yearRange }), ...displayOptions() }} />
+    <CharacterChips card={picked} bind:expand {structure} onstructures={info => cardStructInfo = info} narrowed={{ style, ...(expand === 'variants' ? {} : { order: dateOrder === 'structure' ? '' : dateOrder, sort: dateOrder === 'book' ? bookSort : '', per: dateOrder === 'book' && bookPer !== BOOK_PER_DEFAULT ? bookPer : '', years: yearRange }), ...displayOptions() }} />
     {#if charRuns?.char === picked.char && charRuns.items.length}<RunStrip runs={charRuns.items} heading={t('explore.runs.with', { char: picked.char })} />{/if}
-    {#if !structure && (styled || style)}<StyleFilter counts={styles} value={style} onchange={value => { style = value; load() }} />{/if}
+    {#if !structure && (styled || style)}<StyleFilter counts={styles} reviewed={stylesReviewed} flagged={stylesFlagged} value={style} onchange={value => { style = value; load() }} />{/if}
     {#if !structure && picked && expand !== 'variants'}<PeriodFilter counts={decadeCounts} value={yearRange} order={dateOrder} sort={bookSort} byStructure={expand === 'grapheme'} jiboOrder={kanaGrapheme} onchange={value => { yearRange = value; load() }} onorder={value => { const wasBook = dateOrder === 'book'; dateOrder = value; if (value === 'book' || value === 'structure') visual = ''; if (wasBook || value === 'book' || value === 'year' || !value) load() }} onsort={value => { bookSort = value; load() }} />{/if}
     {#if !structure && expand === 'grapheme' && !byBook && !byStructure && VisualGroupsComponent}<VisualGroupsComponent {analysis} count={familyTotal} unassigned={unassignedCount} value={visual} onchange={value => { visual = value; load() }} />{/if}
     <p class="find-count" role="status">
@@ -1952,8 +2091,8 @@
   {#if !loading && !display.length && roleHidden}
     <div class="empty"><button class="primary" onclick={() => changeRoles(roleGroups)}>{t('cropRole.showAll')}</button></div>
   {:else if !choosing && !loading && !sections.length && !(byBook && !error && (hasMore || growingBook))}<div class="empty"><span class="empty-mark">{picked || (settled && settled.total === 0) ? '∅' : flagged ? '✓' : '∅'}</span><h2>{#if picked}<ScriptLine line={withText(corpusFault ? 'explore.empty.samplesFailed' : 'explore.empty.noOccurrenceOf', 'char', { char: galleryName(subject ?? picked) })} />{:else if settled && settled.total === 0}{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}{@render term()}{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}{:else}{flagged ? t('explore.empty.nothingFlagged') : t('explore.empty.noCharacters')}{/if}</h2>{#if query}<button class="primary" onclick={clearQuery}>{t('explore.clearSearch')}</button>{:else}<a href={localize('/review')} class="primary">{t('explore.startRound')}</a>{/if}</div>{/if}
-  {#if selecting || bulkDone || bulkError || bulkReport.length}<BulkBar {selecting} count={selected.size} {confirmable} runs={runsChosen.length} choices={bulkChoices} bind:target={bulkTarget} bind:style={bulkStyle} busy={bulkBusy} error={bulkError} done={bulkDone} report={bulkReport}
-    onconfirm={confirmSelected} onapply={applyBulk} onselectall={selectShown} onclear={clearSelection} onleave={stopSelecting} onundo={undoBulk} onopen={openReported}
+  {#if selecting || bulkDone || bulkError || bulkReport.length}<BulkBar {selecting} count={selected.size} {confirmable} runs={runsChosen.length} choices={bulkChoices} structures={cardStructInfo.items} twins={cardStructInfo.twins} cardChar={picked?.char ?? ''} bind:target={bulkTarget} bind:style={bulkStyle} busy={bulkBusy} error={bulkError} done={bulkDone} report={bulkReport}
+    onconfirm={confirmSelected} onapply={() => applyBulk(false)} onapplyconfirm={() => applyBulk(true)} onselectall={selectShown} onclear={clearSelection} onleave={stopSelecting} onundo={undoBulk} onopen={openReported}
     ondismiss={() => { bulkDone = null; bulkError = ''; bulkReport = [] }} />{/if}
   {#if hasMore && !loading && !error && moreByHand}
     <div class="book-more"><button class="quiet-link" onclick={() => { roleLoads = 0; more() }}>{t('nav.more')}</button></div>
@@ -1970,6 +2109,7 @@
   :global(:root:not([data-gallery="grid"])) .role-frame{bottom:var(--collage-caption)}
   .glyph-tile:is(.decided-checked,.decided-flagged,.selected) .role-frame{--edge:4px}
   .role-frame.auxiliary{border-style:dotted}
+  .damage{min-width:0;overflow:hidden;text-overflow:ellipsis;padding:2px 5px;border-radius:4px;background:light-dark(#fff0d8,#432c1c);color:light-dark(#8c420a,#ffc689);font-size:11px;font-weight:600;line-height:1.3}
   .glyph-tile[data-role="unclassified"] .role-frame{border-width:1px;border-style:dashed}
   .noscript-note{margin:0 0 12px;color:var(--muted);font-size:14px}
   .split-term{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:4px 0 10px;font-size:13px;color:var(--muted)}

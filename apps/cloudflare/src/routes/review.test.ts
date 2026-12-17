@@ -989,6 +989,23 @@ describe('a crop\'s style', () => {
   const styles = (db: Database) => Object.fromEntries((db.query(`SELECT s.key,sum(t.n) AS n FROM tally t JOIN codes s ON s.field='style' AND s.code=t.style
     GROUP BY s.key HAVING sum(t.n)<>0`).all() as any[]).map(r => [r.key, r.n]));
 
+  it('saves and clears insect damage independently, rejecting stale edits and altered retries', async () => {
+    const { db, env, ids } = styledSetup();
+    const path = `/atlas/characters/${publicId(ids[0])}/insect-damage`;
+    const before = crop(db, ids[0]);
+    const first = { id: uuid(951), damage_revision: 0, marked: true };
+    expect((await send(env, path, { ...first, marked: 'false' })).status).toBe(422);
+    expect(await send(env, path, first)).toMatchObject({ status: 200, body: { damage_revision: 1, insect_damage: true, revision: 0 } });
+    expect((await send(env, path, { ...first, marked: false })).status).toBe(409);
+    expect((await send(env, path, { ...first, id: uuid(952) })).status).toBe(409);
+    const cleared = await send(env, path, { id: uuid(953), damage_revision: 1, marked: false });
+    expect(cleared).toMatchObject({ status: 200, body: { damage_revision: 2, insect_damage: false, revision: 0 } });
+    expect(await send(env, path, first)).toMatchObject({ status: 200, body: { damage_revision: 2, insect_damage: false } });
+    expect(crop(db, ids[0])).toEqual(before);
+    expect(db.query('SELECT count(*) AS n FROM events WHERE crop=?').get(ids[0])).toEqual({ n: 0 });
+    expect(db.query('SELECT marked FROM crop_damage ORDER BY id').all()).toEqual([{ marked: 1 }, { marked: 0 }]);
+  });
+
   it('lists the crop under the style a reviewer gave it, and its record says so', async () => {
     const { db, env, ids } = styledSetup();
     const saved = await send(env, `/atlas/characters/${publicId(ids[0])}/style`, { id: uuid(901), revision: 0, style: 'regular' });
@@ -1639,8 +1656,8 @@ describe('redrawn crop bounds (#2030)', () => {
     expect(oob.body.detail).toBe('The crop must stay inside the source image.');
   });
 
-  it('allows full-page redraws for corpus crops outside context_box using corpus-pages dimensions', async () => {
-    const { env, ids, page, objects } = setup();
+  for (const mode of ['corpus', 'collected', 'photo', 'unreadable']) it(`allows a corpus redraw beyond context_box with scan mode ${mode}`, async () => {
+    const { env, ids, page, objects, db } = setup();
     const corpusPageKey = `jiyun-test:${page}`;
     const docKey = `jiyun-test-doc-${page}`;
     const rec = JSON.stringify({
@@ -1648,8 +1665,8 @@ describe('redrawn crop bounds (#2030)', () => {
       proxyable: true, source_revision: G, image: 'https://example.org/6.jpg',
       box: { x: 2510, y: 2306, w: 91, h: 125 },
       crop_box: { x: 2510, y: 2306, w: 91, h: 125 },
-      context_image: '/atlas/media/ctx.webp',
-      context_box: { x: 2135, y: 1681, w: 841, h: 1147 },
+      context_image: mode === 'photo' ? null : '/atlas/media/ctx.webp',
+      context_box: mode === 'photo' ? null : { x: 2135, y: 1681, w: 841, h: 1147 },
       source: { document_id: docKey, page_id: corpusPageKey },
       grapheme: 'U+306F', visual_group: { id: 'U+306F:01' },
     });
@@ -1658,12 +1675,24 @@ describe('redrawn crop bounds (#2030)', () => {
     const raw = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(objects.get(bundleKey(page, 1))! as Uint8Array<ArrayBuffer>)));
     raw.crops.find((c: any) => c.slot === 6).record_place = ['packs/jiyun.bin', 0, recBytes.length];
     objects.set(bundleKey(page, 1), gzipSync(JSON.stringify(raw)));
-    objects.set(corpusMapKey(corpusPageShard(corpusPageKey)), gzipSync(JSON.stringify({ [corpusPageKey]: docKey })));
-    objects.set(corpusBookKey(docKey), gzipSync(JSON.stringify({
-      document: docKey, title: '集韻測試', pages: [{
-        id: corpusPageKey, page_number: 1, width: 3535, height: 2828, service: null, source_url: null, units: [],
-      }],
-    })));
+    const scan = { id: corpusPageKey, document: docKey, page_number: 1, width: 3535, height: 2828, service: null };
+    if (mode === 'photo') {
+      raw.page = null;
+      objects.set(bundleKey(page, 1), gzipSync(JSON.stringify(raw)));
+      Object.assign(scan, { photo: `/atlas/media/${'c'.repeat(64)}.webp` });
+    }
+    if (mode !== 'corpus') {
+      const physical = nextPage();
+      db.exec(`INSERT INTO pages(id,key,book,rev) VALUES(${physical},'${corpusPageKey}',1,1)`);
+      objects.set(bundleKey(physical, 1), mode === 'unreadable'
+        ? new Uint8Array([1]) : gzipSync(JSON.stringify({ page: scan, crops: [] })));
+    }
+    if (mode === 'corpus' || mode === 'unreadable') {
+      objects.set(corpusMapKey(corpusPageShard(corpusPageKey)), gzipSync(JSON.stringify({ [corpusPageKey]: docKey })));
+      objects.set(corpusBookKey(docKey), gzipSync(JSON.stringify({
+        document: docKey, title: '集韻測試', pages: [{ ...scan, source_url: null, units: [] }],
+      })));
+    }
     // Move box to (500, 400) — well outside context_box (2135..2976, 1681..2828) but inside 3535x2828 page.
     const ok = await send(env, `/atlas/characters/${publicId(ids[6])}`, {
       id: uuid(32), revision: 0, source_revision: G, verdict: 'match',
@@ -1674,6 +1703,31 @@ describe('redrawn crop bounds (#2030)', () => {
     const oob = await send(env, `/atlas/characters/${publicId(ids[6])}`, {
       id: uuid(33), revision: 1, source_revision: G, verdict: 'match',
       box: { x: 3500, y: 400, w: 90, h: 120 },
+    });
+    expect(oob.status).toBe(422);
+    expect(oob.body.detail).toBe('The crop must stay inside the source image.');
+  });
+
+  it('allows redraws for local crops exported without context_image when the page bundle carries a hosted photo', async () => {
+    const { env, ids, page, objects } = setup();
+    const raw = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(objects.get(bundleKey(page, 1))! as Uint8Array<ArrayBuffer>)));
+    raw.page = { width: 1000, height: 1200, photo: `/atlas/media/${'e'.repeat(64)}.webp` };
+    for (const slot of [0, 1]) {
+      const entry = raw.crops.find((c: any) => c.slot === slot);
+      entry.context_image = null;
+      entry.context_box = null;
+    }
+    objects.set(bundleKey(page, 1), gzipSync(JSON.stringify(raw)));
+
+    const ok = await send(env, `/atlas/characters/${publicId(ids[0])}`, {
+      id: uuid(34), revision: 0, image_sha256: H, verdict: 'match',
+      box: { x: 400, y: 500, w: 40, h: 50 },
+    });
+    expect(ok.status).toBe(200);
+
+    const oob = await send(env, `/atlas/characters/${publicId(ids[1])}`, {
+      id: uuid(35), revision: 0, image_sha256: H, verdict: 'match',
+      box: { x: 980, y: 500, w: 40, h: 50 },
     });
     expect(oob.status).toBe(422);
     expect(oob.body.detail).toBe('The crop must stay inside the source image.');

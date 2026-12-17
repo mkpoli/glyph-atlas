@@ -8,7 +8,7 @@ import { cropId, publicId } from '../atlas3';
 import { LOGICAL } from './review';
 import { DRAWN } from '../drawnFormsData';
 import { drawnHeads } from '../forms';
-import { FOLLOW_BATCH, describedClaimsQuery, clusterGlyphsQuery, clusterQuery, familyClustersQuery, familyGlyphsQuery, followCorpus, followStatements, formCropsQuery,
+import { FOLLOW_BATCH, describedClaimsQuery, clusterGlyphsQuery, clusterQuery, familyClustersQuery, familyGlyphsQuery, followCorpus, followStatements, formCropsQuery, formCropsSampleQuery, formLookupByValueQuery,
   formsRoute, glyphFamiliesQuery, listFollowQuery, memberDatesQuery, memberRowsQuery, recountQuery, stateQuery } from './forms';
 
 const databases: Database[] = [];
@@ -255,6 +255,31 @@ describe('the forms routes on glyph-atlas-v3', () => {
     expect(db.prepare(formCropsQuery()).all('f:ids')).toEqual([{ crop }]);
   });
 
+  it('samples crops by form value with indexed queries', async () => {
+    const { db, env } = newDatabase(), crop = glyphs[0].crop;
+    const ivs = '所\u{E0102}';
+    db.exec(`INSERT INTO representations(id,scheme,value) VALUES('r:ivs','ivs','${ivs}'); INSERT INTO forms VALUES('f:ivs','r:ivs','u','t');`);
+    const call = (params: Record<string, string>) => {
+      const q = new URLSearchParams(params);
+      return formsRoute(env, new Request(`https://atlas.test/atlas/forms/crops?${q}`), '/atlas/forms/crops', q, tools, ctx());
+    };
+    expect(await call({ value: '所\u{E0103}' })).toEqual({ id: null, scheme: null, form: '所\u{E0103}', count: 0, items: [] });
+    expect(await call({ value: ivs })).toEqual({ id: 'f:ivs', scheme: 'ivs', form: ivs, count: 0, items: [] });
+    db.exec(`INSERT INTO current_claims(subject,predicate,scope,slot,crop,cut,status,object,members,supporting,claims,resolver,at)
+      VALUES('c:${crop}','has_form','','',${crop},0,'asserted','f:ivs','[]','[]','[]','r','t');`);
+    expect(db.prepare(formCropsSampleQuery()).all('f:ivs', 6)).toEqual([{ crop }]);
+    expect(await call({ value: ivs, limit: '0' })).toEqual({ id: null, scheme: null, form: ivs, count: 0, items: [] });
+    await expect(call({ value: '' })).rejects.toThrow('422 Invalid value.');
+    await expect(call({ value: ivs, limit: '20' })).rejects.toThrow('422 Invalid limit.');
+    const lookupPlan = (db.query(`EXPLAIN QUERY PLAN ${formLookupByValueQuery()}`).all(ivs) as { detail: string }[]).map(r => r.detail).join(' | ');
+    expect(lookupPlan).toContain('USING INDEX representation_value');
+    expect(lookupPlan).not.toContain('SCAN');
+    const cropsPlan = (db.query(`EXPLAIN QUERY PLAN ${formCropsSampleQuery()}`).all('f:ivs', 6) as { detail: string }[]).map(r => r.detail).join(' | ');
+    expect(cropsPlan).toContain('USING INDEX current_claim_object');
+    expect(cropsPlan).not.toContain('TEMP B-TREE');
+    expect(cropsPlan).not.toContain('SCAN');
+  });
+
   it('offer a family its drawn forms, and file their glyphs under the family', async () => {
     // The table gives 事 its drawn forms; the fixture's family is は, so one is lent to it here.
     const mine = '\u{F0000}', other = '\u{F0001}', was = DRAWN[mine];
@@ -442,6 +467,7 @@ describe('the forms routes on glyph-atlas-v3', () => {
   const plans: [string, unknown[]][] = [ [familyClustersQuery('shape'), [FAMILY]], [familyClustersQuery('size'), [FAMILY]],
       [familyGlyphsQuery(), [FAMILY]], [describedClaimsQuery(), [FAMILY]], [clusterQuery(), ['k']], [memberRowsQuery(), ['[]']], [memberDatesQuery(), ['[]']],
       [clusterGlyphsQuery(), [1]], [glyphFamiliesQuery(), ['[]']], [recountQuery(), [FAMILY]], [listFollowQuery(), ['[]']],
+      [formLookupByValueQuery(), ['所\u{E0102}']], [formCropsSampleQuery(), ['f:ivs', 6]],
       ...followStatements().map(sql => [sql, []] as [string, unknown[]])];
     for (const [sql, args] of plans) {
       const scans = (db.query('EXPLAIN QUERY PLAN ' + sql).all(...(args as any[])) as { detail: string }[]).map(r => r.detail)

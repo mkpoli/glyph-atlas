@@ -1,5 +1,5 @@
 import { ids as readIds, structures as readStructures } from './layers.js'
-import { isDescription } from './ids.js'
+import { isDescription, unalias } from './ids.js'
 import { isSeal } from './cardTiers.js'
 import { sortForms } from './formOffers.js'
 import { standsFor } from '../../../cloudflare/src/representation.ts'
@@ -13,7 +13,7 @@ const CUSTOM_POLICY = 'custom-v1'
 /** Validates and hashes a reader-created 構形 from a written IDS sequence, matching the Worker's
  *  `customStructureLabel` and `structureId`. Answers `{ id, label }` or `{ problem }`. */
 export async function customStructure(raw) {
-  const cleaned = (raw ?? '').trim().normalize('NFC').replace(SELECTORS, '')
+  const cleaned = unalias(raw ?? '').trim().normalize('NFC').replace(SELECTORS, '')
   if (!cleaned || unknownParts(cleaned).length) return { problem: 'invalid' }
   const label = spelt(standsFor(cleaned))
   if (!isDescription(label)) return { problem: 'invalid' }
@@ -21,6 +21,36 @@ export async function customStructure(raw) {
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`structure\n${label}\n${CUSTOM_SCHEME}\n${CUSTOM_POLICY}`)))
   const id = 'st:' + [...bytes].map(byte => byte.toString(16).padStart(2, '0')).join('').slice(0, 32)
   return { id, label }
+}
+
+/**
+ * Builds the 構形 group list (`[{ id, label, chars, claimed, folded }]`) directly from a live
+ * `known` map (`Map<char, { id, label, by, part }>`) for instant realtime UI reflection without
+ * waiting for a round-trip to `/layers/structures`.
+ */
+export function groupsFromStanding(known, names, orderedIds = null) {
+  const groups = new Map()
+  for (const char of names) {
+    const stands = known.get(char)
+    if (!stands) continue
+    let group = groups.get(stands.id)
+    if (!group) groups.set(stands.id, group = { id: stands.id, label: stands.label, chars: [] })
+    if (!group.chars.includes(char)) group.chars.push(char)
+    if (stands.by?.length) group.claimed = { ...group.claimed, [char]: stands.by }
+    if (stands.part) {
+      group.folded ??= []
+      let part = group.folded.find(one => one.id === stands.part.id)
+      if (!part) group.folded.push(part = { id: stands.part.id, label: stands.part.label, by: stands.part.by ?? [], chars: [] })
+      if (!part.chars.includes(char)) part.chars.push(char)
+    }
+  }
+  const values = [...groups.values()]
+  if (!orderedIds?.length) return values
+  const rank = new Map(orderedIds.map((id, i) => [id, i]))
+  return values
+    .map((item, idx) => ({ item, idx, pos: rank.get(item.id) ?? Infinity }))
+    .sort((a, b) => a.pos - b.pos || a.idx - b.idx)
+    .map(({ item }) => item)
 }
 /** How many written values one reading asks for. */
 export const NAMES = 48
@@ -64,8 +94,8 @@ export const layouts = group => {
  * the `twins`: the characters of the group of `char` drawn as `char` itself (𦤀, 臭 encoded again as its
  * J shape). The group leaves out those built as its own; one a reader filed elsewhere stands there.
  */
-export async function cardStructures(char, names) {
-  const items = (await readStructures(names)).items ?? []
+export async function cardStructures(char, names, grapheme = '') {
+  const items = (await readStructures(names, '', grapheme || char)).items ?? []
   const own = items.find(group => group.chars.includes(char))
   if (!own?.chars.some(name => name !== char && /^[\p{Script=Han}\u{323B0}-\u{3347F}]$/u.test(name))) return { items, twins: [] }
   const alike = await readIds(char).then(found => sortForms(char, [], found.shapes ?? []).alike.chars, () => [])
@@ -81,12 +111,12 @@ export async function cardStructures(char, names) {
  * at most NAMES values at a time; a value the site knows no structure of has none here. What is asked
  * again replaces what was `known` of those names.
  */
-export async function standing(names, known = new Map(), of = '') {
+export async function standing(names, known = new Map(), of = '', grapheme = '') {
   const wanted = [...new Set(names)].filter(composable)
   if (!wanted.length) return known
   const chunks = []
   for (let from = 0; from < wanted.length; from += NAMES) chunks.push(wanted.slice(from, from + NAMES))
-  const settled = await Promise.allSettled(chunks.map(chunk => readStructures(chunk.join(''), of)))
+  const settled = await Promise.allSettled(chunks.map(chunk => readStructures(chunk.join(''), of, grapheme)))
   if (settled.every(answer => answer.status === 'rejected')) throw settled[0].reason
   // A chunk that failed keeps what was known of its names.
   const asked = new Set(chunks.filter((_, i) => settled[i].status === 'fulfilled').flat())

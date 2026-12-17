@@ -24,10 +24,11 @@ from collections import Counter
 from PIL import Image
 
 from .. import refs
+from ..clusters import is_one_character
 from ..feedback import QUARANTINE_IMPLICIT_QUIZ_MATCH, normalize_export
 from ..schema import Box, ReviewState
 from ..split_proposals import Limits, propose_split
-from .atlas import identity_text, script_of_identity, single_character
+from .atlas import identity_text, script_of_identity
 from .characters import _source_digest, written_identity
 from .receipts import fingerprint
 from .store import SEEN, BadRequest, Conflict, ReviewRequest, Store
@@ -82,7 +83,7 @@ class SplitEngine:
             votes = result.get("votes", result["candidates"])
             best = next((c for c in votes if c["engine"] == "NDLkotenOCR"), None)
             results.append({encoded(best["text"]): best["score"]}
-                           if best and best.get("text") and single_character(best["text"]) else {})
+                           if best and best.get("text") and is_one_character(best["text"]) else {})
         return results
 
     def assess_unit(self, unit, crop: Image.Image, expected: str | None = None) -> dict:
@@ -398,7 +399,7 @@ def refine_feedback(store: Store, payload: dict, *, apply=False, engine=None, ma
             proposed = identity_text(proposed) if proposed else proposed
             # One character, counted as the character layer counts it: a base and
             # its mark is one identity, however many code points it is written with.
-            if not proposed or not single_character(proposed) or written_identity(unit) not in (f.original_identity, proposed):
+            if not proposed or not is_one_character(proposed) or written_identity(unit) not in (f.original_identity, proposed):
                 item["status"] = "stale"
                 continue
             values.update(unicode=encoded(proposed), review="reviewed")

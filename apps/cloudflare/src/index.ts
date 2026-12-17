@@ -27,7 +27,7 @@ import { timelineRoute } from './timeline';
 import { changelogRoute } from './changelog';
 import { PreferencesError, getPreferences, markNotificationsSeen, updatePreferences } from './preferences';
 import { flagCorpus, flaggedCorpus, reject, reviewerActors, reviewers, submissions } from './routes/admin';
-import { history } from './routes/history';
+import { historyRoute } from './routes/history';
 import { reviewsPage } from './routes/reviews';
 import { listingItems } from './atlas3Listing';
 import { StaleCrop, staleResponse } from './atlas3Crops';
@@ -42,11 +42,12 @@ import { cropRoute } from './routes/crop';
 import { booksRoute } from './routes/books';
 import { runsRoute } from './routes/runs';
 import { Timing } from './timing';
-import { OPEN, opened } from './open';
+import { OPEN, opened, openHeaders } from './open';
 import { sendContact } from './contact';
 import { communityCounts } from './community';
 import { communityPreview } from './preview';
 import { bookGallery, cards, characterCard, characterPage, graphemeForms, chronology, citeCharacter, corpusOccurrences, decades, describedIds, occurrences, type CharacterTools } from './routes/character';
+import { apiV1Route } from './routes/apiV1';
 import * as browse from './routes/browse';
 export { claimHistoryQuery, currentClaimsQuery, ledgerActionsQuery, ledgerClaimsQuery, resolveClearQuery, resolveWriteQuery } from './ledger';
 type Json = Record<string, any>;
@@ -92,6 +93,9 @@ const routes = {
   async fetch(request:Request,env:Env,ctx:ExecutionContext):Promise<Response>{
     const url=new URL(request.url),path=url.pathname,q=url.searchParams;
     try{
+      // Public read-only v1 API: handles its own OPTIONS preflight, rate limits, and API_PAUSED kill switch.
+      const v1=await apiV1Route(env,request,url,characterTools,ctx);
+      if(v1)return v1;
       // Another site asking before it reads the composer's export; this writes nothing, so it is answered under the freeze too.
       if(request.method==='OPTIONS'&&path.startsWith('/atlas/composer/'))return composerPreflight();
       // The write freeze: one check before any route, so no write is reached while it holds.
@@ -342,7 +346,7 @@ const routes = {
       }
       if(path==='/api/timeline')return await timelineRoute(env,url,ctx);
       if(path==='/api/changelog')return await changelogRoute(env,url,ctx);
-      if(path==='/atlas/history')return json(await history(env,q,(await viewer(env,request))?.id??null,{text,integer}));
+      if(path==='/atlas/history')return await historyRoute(env,url,(await viewer(env,request))?.id??null,{text,integer},ctx);
       const run=await runsRoute(env,ctx,url);
       if(run)return run;
       if(path==='/atlas/graphemes/counts'){
@@ -400,7 +404,7 @@ const routes = {
       if(path==='/layers/word-choices')return json({items:await wordChoices(env,text(q.get('q')??'',128,'reading')??'',[...(q.get('c')??'')].slice(0,4))});
       if(path==='/layers/suggest')return json(await suggest(env,q,ctx));
       if(path==='/layers/ids')return json(await idsOf(env,ctx,url.origin,q.get('c')||''));
-      if(path==='/layers/structures')return json(await structuresOf(env,ctx,url.origin,q.get('c')||'',q.get('of')||''));
+      if(path==='/layers/structures')return json(await structuresOf(env,ctx,url.origin,q.get('c')||'',q.get('of')||'',q.get('grapheme')||''));
       const structureMatch=path.match(/^\/layers\/structures\/([^/]+)$/);
       if(structureMatch)return json(await structurePage(env,ctx,url,decodeURIComponent(structureMatch[1]),q.get('grapheme')||null,characterTools));
       if(path==='/layers/search'){const found=await suggest(env,q,ctx);return json({...found,results:found.items,match:found.items[0]||null})}
@@ -423,10 +427,13 @@ const routes = {
         if(formed)return formed instanceof Response?formed:json(formed)}
       throw new Problem(404,'Unknown endpoint.');
     }catch(error){
-      const open=opened(path)?OPEN:{};
+      const open=openHeaders(path);
       if(error instanceof StorageUnavailable)console.error(JSON.stringify({event:'storage_unavailable',path,where:error.where,...described(error.cause)}));
-      if(error instanceof Problem)return json({detail:error.message,...error.extra},error.status,
-        error.extra.code==='busy'?{...open,'retry-after':String(RETRY_AFTER)}:open);
+      if(error instanceof Problem){
+        const headers=error.extra.code==='busy'?{...open,'retry-after':String(RETRY_AFTER)}:open;
+        if(request.method==='HEAD')return new Response(null,{status:error.status,headers:{'content-type':'application/json',...headers}});
+        return json({detail:error.message,...error.extra},error.status,headers);
+      }
       throw error;
     }
   },
@@ -449,13 +456,19 @@ export default {
     // A read is tried again while D1 is busy; a write is answered at once, and the browser keeps it
     // until the database is back.
     const read=request.method==='GET'||request.method==='HEAD';
-    const scoped=wroteLately(request.headers.get('cookie'))?{...env,CATALOGUE_LAG:'0' as string} as Env:env;
+    const isPublicApi=new URL(request.url).pathname.startsWith('/api/v1/');
+    const scoped=!isPublicApi&&wroteLately(request.headers.get('cookie'))?{...env,CATALOGUE_LAG:'0' as string} as Env:env;
     const outcome=await retried(()=>routes.fetch(request,scoped,ctx),read?READ_BUDGET:0);
-    if('value' in outcome)return read?outcome.value:markWriter(outcome.value,Number(env.CATALOGUE_LAG),browse.KEPT_SECONDS);
-    const path=new URL(request.url).pathname,open=opened(path)?OPEN:{};
+    if('value' in outcome)return read||isPublicApi?outcome.value:markWriter(outcome.value,Number(env.CATALOGUE_LAG),browse.KEPT_SECONDS);
+    const path=new URL(request.url).pathname,open=openHeaders(path);
     const busy=transient(outcome.error);
     console.error(JSON.stringify({event:'request_failed',path,method:request.method,busy,attempts:outcome.attempts,...described(outcome.error)}));
-    if(busy)return json({detail:'The database is updating. Try again in a moment.',code:'busy'},503,{...open,'retry-after':String(RETRY_AFTER)});
+    if(busy){
+      const headers={...open,'retry-after':String(RETRY_AFTER)};
+      if(request.method==='HEAD')return new Response(null,{status:503,headers:{'content-type':'application/json',...headers}});
+      return json({detail:'The database is updating. Try again in a moment.',code:'busy'},503,headers);
+    }
+    if(request.method==='HEAD')return new Response(null,{status:500,headers:{'content-type':'application/json',...open}});
     return json({detail:'The request could not be completed.',code:'failed'},500,open);
   },
 } satisfies ExportedHandler<Env>;

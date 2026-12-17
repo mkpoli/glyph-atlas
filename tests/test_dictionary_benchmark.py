@@ -5,6 +5,7 @@ import json
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 _spec = importlib.util.spec_from_file_location(
@@ -129,3 +130,96 @@ def test_exact_character_with_nested_mark():
     counts, issues = score_scan(truth, truth)
     assert issues == {}
     assert report(counts)["gloss"]["correct"] == 1
+
+
+def traced(tmp_path, *predictions):
+    truth = scan(cut("a"), cut("dot", (100, 70, 110, 80), "mark"))
+    found = scan(*predictions)
+    ref, pred = tmp_path / "ref", tmp_path / "pred"
+    ref.write_text(truth.model_dump_json())
+    pred.write_text(found.model_dump_json())
+    owners = np.zeros((400, 300), np.uint16)
+    owners[50:100, 50:100] = 1
+    owners[70:80, 100:110] = 2
+    np.save(dictionary.plane_path(tmp_path, truth), owners)
+    return ref, pred, dictionary.plane_path(tmp_path, found)
+
+
+def test_visible_ink_and_isolation_share_the_same_geometric_gate(tmp_path):
+    ref, pred, path = traced(tmp_path, cut("one", (50, 50, 102, 100)))
+    args = {"ink": tmp_path, "alpha": tmp_path}
+    alpha = np.full((50, 52), 255, np.uint8)
+    alpha[12, 12] = 254
+    alpha[:, 50:] = 0
+    alpha[25, 51] = 1
+    np.save(path, alpha.ravel())
+    result = benchmark(ref, pred, **args)["editions"]["edition"]
+    assert result["roles"]["gloss"]["recall"] == 1
+    assert result["complete"]["gloss"]["recall"] == result["isolated"]["gloss"]["recall"] == 0
+    assert result["issues"] == {"hidden_ink": 1, "foreign_ink": 1}
+    assert result["hidden_pixels"] == result["foreign_pixels"] == 1
+    alpha[12, 12] = 255
+    alpha[25, 51] = 0
+    np.save(path, alpha.ravel())
+    result = benchmark(ref, pred, **args)["editions"]["edition"]
+    assert result["complete"]["gloss"]["correct"] == result["isolated"]["gloss"]["correct"] == 1
+    opaque = benchmark(ref, pred, ink=tmp_path, opaque=True)["editions"]["edition"]
+    assert opaque["complete"]["gloss"]["correct"] == 1
+    assert opaque["isolated"]["gloss"]["correct"] == 0
+    assert opaque["foreign_pixels"] == 20
+
+
+def test_duplicates_use_the_best_visible_cut_only(tmp_path):
+    ref, pred, path = traced(tmp_path, cut("dim"), cut("clean"), cut("clipped", (50, 50, 99, 100)))
+    alpha = np.full(2500 + 2500 + 2450, 255, np.uint8)
+    alpha[:2500] = 0
+    np.save(path, alpha)
+    page = benchmark(ref, pred, ink=tmp_path, alpha=tmp_path)["pages"]["edition:1"]
+    assert page["issues"] == {"clipped": ["clipped"], "duplicate": ["dim"]}
+    assert page["isolated"]["gloss"]["precision"] == 1 / 3
+    assert page["hidden_pixels"] == 0
+
+
+def test_pixel_inputs_are_explicit_and_bound_to_the_ordered_cuts(tmp_path):
+    ref, pred, path = traced(tmp_path, cut("a"), cut("b"))
+    for args in (
+        {"ink": tmp_path},
+        {"alpha": tmp_path},
+        {"ink": tmp_path, "alpha": tmp_path, "opaque": True},
+    ):
+        with pytest.raises(ValueError, match="pixel scoring"):
+            benchmark(ref, pred, **args)
+    for alpha in [np.zeros(5000), np.zeros(4999, np.uint8), np.zeros(5001, np.uint8)]:
+        np.save(path, alpha)
+        with pytest.raises(ValueError, match="alpha"):
+            benchmark(ref, pred, ink=tmp_path, alpha=tmp_path)
+    np.save(path, np.zeros(5000, np.uint8))
+    pred.write_text(scan(cut("b"), cut("a")).model_dump_json())
+    with pytest.raises(FileNotFoundError):
+        benchmark(ref, pred, ink=tmp_path, alpha=tmp_path)
+
+
+def test_reject_wrong_or_missing_traces_and_score_empty_scans(tmp_path):
+    ref, pred, _ = traced(tmp_path)
+    path = dictionary.plane_path(tmp_path, dictionary.read_scans(ref)["edition:1"])
+    owners = np.load(path)
+    for y, x, value in [(0, 0, 1), (50, slice(50, 100), 0), (0, 0, 3)]:
+        bad = owners.copy()
+        bad[y, x] = value
+        np.save(path, bad)
+        with pytest.raises(ValueError, match="ownership|extent"):
+            benchmark(ref, pred, ink=tmp_path, opaque=True)
+    ref.write_text(scan().model_dump_json())
+    np.save(dictionary.plane_path(tmp_path, scan()), np.zeros_like(owners))
+    data = benchmark(ref, pred, ink=tmp_path, opaque=True)["editions"]["edition"]
+    assert data["roles"] == data["complete"] == data["isolated"]
+    assert data["issues"] == {}
+
+
+def test_equal_loss_duplicate_diagnostics_are_stable(tmp_path):
+    for first, second in [("z", "a"), ("a", "z")]:
+        ref, pred, path = traced(tmp_path, cut(first), cut(second))
+        np.save(path, np.zeros(5000, np.uint8))
+        page = benchmark(ref, pred, ink=tmp_path, alpha=tmp_path)["pages"]["edition:1"]
+        assert page["issues"] == {"hidden_ink": ["a"], "duplicate": ["z"]}
+        assert page["complete"]["gloss"]["correct"] == 0

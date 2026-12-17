@@ -2,10 +2,18 @@ import { describe, expect, it, jest, mock } from 'bun:test'
 
 mock.module('../src/lib/i18n.svelte.js', () => ({ t: (key, values = {}) => `${key} ${values.count ?? ''}`.trim() }))
 mock.module('../src/lib/busy.svelte.js', () => ({ isReload: () => false }))
+mock.module('../src/lib/client.js', () => ({ afterWrite: () => {} }))
 const { afterBurst, countsMoved, latest, listDone, owed, savedTile, withSummary } = await import('../src/lib/galleryCounts.js')
 const { matchesLabel } = await import('../src/lib/layers.js')
 
 describe('a save', () => {
+  it('applies an explicit clear without changing the source evidence or gallery counts', () => {
+    const tile = { id: 'a', label: '仮', state: 'pending', source_damage: { cause: 'insect' }, insect_damage: true }
+    const next = savedTile(tile, { insect_damage: false })
+    expect(next.insect_damage).toBe(false)
+    expect(next.source_damage).toEqual(tile.source_damage)
+    expect(countsMoved(tile, next)).toBeNull()
+  })
   const claim = grapheme => ({ grapheme_claim: { status: 'asserted', values: [{ grapheme }] } })
   const named = { id: 'b', label: 'は', written_character: null, identity_basis: 'normalized_transcription', identity_status: 'unassigned' }
   it('moves the totals when it changes a crop\'s character or its grapheme, and nothing when it confirms it', () => {

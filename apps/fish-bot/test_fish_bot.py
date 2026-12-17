@@ -9300,6 +9300,27 @@ def test_la_glyph_pull_phrases_trigger_direct_call(phrase):
     assert fish_bot._mentions_me(phrase, {}, USER, "大肥魚", ("肥魚", "肥鱼", "大肥鱼")) is True
 
 
+@pytest.mark.parametrize("phrase", [
+    "而且鱼我之前曾好奇泽存堂本的玉篇后来有没有原版再刷过",
+    "对了鱼，这个版本是什么年代",
+    "我发现鱼没有回答这个问题",
+    "感觉鱼漏加了一个",
+    "怎么鱼不理我了",
+])
+def test_discourse_connector_and_bot_action_fish_phrases_trigger_direct_call(phrase):
+    assert fish_bot._mentions_me(phrase, {}, USER, "大肥魚", ("肥魚", "肥鱼", "大肥鱼")) is True
+
+
+@pytest.mark.parametrize("phrase", [
+    "是不是被我或者鱼打断了）",
+    "他被鱼打断了",
+    "今天吃鯨魚",
+    "减肥鱼油有用吗",
+])
+def test_non_call_fish_phrases_still_do_not_trigger(phrase):
+    assert fish_bot._mentions_me(phrase, {}, USER, "大肥魚", ("肥魚", "肥鱼", "大肥鱼")) is False
+
+
 def test_show_glyph_images_handles_la_shorthand_quotes_digits_and_simplified_fallback(tmp_path, monkeypatch):
     png_1x1 = (
         b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
@@ -9444,6 +9465,50 @@ def test_deepseek_nudges_empty_say_after_tool_calls_and_turn_recovers_after_work
         fish_bot.WORKING_ACK_DELAY = old_delay
 
     assert res.say and any("卡住" in s or "稍" in s or "缓" in s for s in res.say)
+    assert any("卡住" in m[1].get("body", "") or "缓" in m[1].get("body", "") for m in matrix.sent)
+
+
+def test_deepseek_flat_recovers_when_nudge_also_returns_empty_say_and_called_never_ghosts(tmp_path):
+    calls = []
+
+    class DoubleEmptySayDeepSeek(fish_bot.DeepSeek):
+        def _post(self, body, *, timeout=None, kind="chat"):
+            calls.append(body)
+            if len(calls) == 1:
+                return {"choices": [{"message": {
+                    "role": "assistant", "content": "",
+                    "tool_calls": [{"id": "tc1", "type": "function",
+                                    "function": {"name": "characters", "arguments": '{"text": "史"}'}}],
+                }}]}
+            if len(calls) in (2, 3):
+                # Both the post-tool round AND the tool_choice=none nudge return {"say": ""}
+                return {"choices": [{"message": {
+                    "role": "assistant",
+                    "content": '{"say": "", "react": null, "sticker": null, "issue": false}',
+                }}]}
+            # Call 4: tool-free flattened recovery must succeed
+            assert "tools" not in body and "tool_choice" not in body
+            return {"choices": [{"message": {
+                "role": "assistant",
+                "content": '{"say": "明代文人科举外也常读史汉和文选～", "react": null, "sticker": null, "issue": false}',
+            }}]}
+
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "chat.sqlite3"), owner="mkpoli")
+    ds = DoubleEmptySayDeepSeek("key")
+    act = ds.act("中文", "", [message_row("鱼，明代文人一般读啥书呢 他们读史汉不 读不读文选")], {},
+                 task="called", trigger=0, bot_user_id=USER, lookup=lookup)
+    assert act.say == ("明代文人科举外也常读史汉和文选～",)
+    assert len(calls) == 4
+
+    # Even when no working ack was sent (fast turn), a direct call with completely empty Act must not ghost
+    bot, matrix, store = make_bot(tmp_path / "bot_no_ack")
+    store.add_event("$q_fast_empty", ROOM, "@qq_user:example", fish_bot.now_ms(), "鱼，明代文人一般读啥书呢", "m.text", backfilled=False)
+    bot.lookup = fish_bot.Lookup(FakeWeb(), None, store, owner="mkpoli")
+    bot.gemini.act = lambda *a, **kw: fish_bot.Act(
+        say=(), react="", react_to=None, sticker="", issue=False, feedback=False, pr=False, recap=False, remember=False, interest=0
+    )
+    res = bot.turn(ROOM, "$q_fast_empty", task="called")
+    assert res.say and any("卡住" in s or "缓" in s for s in res.say)
     assert any("卡住" in m[1].get("body", "") or "缓" in m[1].get("body", "") for m in matrix.sent)
 
 
@@ -9996,6 +10061,68 @@ def test_rcc_rounds_and_unverified_write_claim_guard():
         set(),
     ) == []
 
+    # Partial write where R+1A43 was created but R+1A44 was extrapolated/fabricated must be caught
+    assert fish_bot._detect_unverified_rcc_write_claims(
+        ("已記的：⿰纟韋 新建為 R+1A43，⿰纟從 新建為 R+1A44，並把這張圖也記進 R+1991",),
+        {"R+1A43", "R+1991"},
+        seen_codes={"R+1A43", "R+1991"},
+        context_codes=set(),
+    ) == ["R+1A44"]
+
+    # Verified write + legitimate comparison to a read-only record seen via rare_search_records passes
+    assert fish_bot._detect_unverified_rcc_write_claims(
+        ("已新建 R+1A43，與已編碼的 R+12B1 不同。",),
+        {"R+1A43"},
+        seen_codes={"R+1A43", "R+12B1"},
+        context_codes=set(),
+    ) == []
+
+    # Never-seen code mentioned even without a write verb is caught when seen_codes/context_codes are tracked
+    assert fish_bot._detect_unverified_rcc_write_claims(
+        ("對應條目是 R+9999。",),
+        set(),
+        seen_codes={"R+12B1"},
+        context_codes=set(),
+    ) == ["R+9999"]
+
+
+def test_compendium_reply_image_guard_and_maintainer_alias(tmp_path):
+    assert not fish_bot._has_compendium_pictures({})
+    assert not fish_bot._has_compendium_pictures({"sighting": {"pictures": []}})
+    assert fish_bot._has_compendium_pictures({"pictures": [{"url": "mxc://example/img1"}]})
+    assert fish_bot._has_compendium_pictures({"sighting": {"pictures": [{"url": "mxc://example/img1"}]}})
+
+    class FakeCompendium:
+        agent = None
+        instructions = ""
+
+        def tools(self):
+            return [{"name": "add_record"}, {"name": "add_sighting"}]
+
+        def writes(self, name):
+            return name in ("add_record", "add_sighting")
+
+        def takes_agent(self, _name):
+            return False
+
+        def call(self, _name, _args):
+            return {"code": "R+1A44"}
+
+    store = fish_bot.Store(tmp_path / "rcc_img.db")
+    lookup = fish_bot.Lookup(None, None, owner="mkpoli", store=store, compendium=FakeCompendium())
+    lookup.here = ROOM
+    lookup.caller = "@user:example"
+    lookup.offer_compendium = True
+    lookup.may_write = True
+    lookup.reply_image_mxc = "mxc://example/reply-photo"
+
+    err = lookup._compendium("add_record", {"ids": "⿰禾鬼", "sighting": {"source": "book"}})
+    assert "error" in err and "mxc://example/reply-photo" in err["error"]
+
+    # Maintainer alias 你家胡妹 is seeded under mkpoli
+    mkpoli_row = next(row for row in fish_bot.SEED_IDENTITIES if row[0] == "mkpoli")
+    assert "你家胡妹" in mkpoli_row[3]
+
 
 def test_format_chat_isolates_active_thread_and_marks_other_threads(tmp_path):
     store = fish_bot.Store(tmp_path / "threads.db")
@@ -10361,6 +10488,178 @@ def test_model_send_retries_transient_connection_reset(monkeypatch):
     assert sleeps == [1.0]
 
 
+@pytest.mark.parametrize("ids", [
+    # All 13 binary operators
+    "⿰木木", "⿱二山", "⿴囗玉", "⿵冂人", "⿶凵木", "⿷匚木",
+    "⿸广木", "⿹勹木", "⿺辶木", "⿻十〇", "⿼コ一", "⿽戈一", "㇯大一",
+    # Both ternary operators
+    "⿲木火木", "⿳艹罒心",
+    # All 3 unary operators
+    "⿾木", "⿿木", "〾木",
+    # Nested compositions
+    "⿰亻⿱艹木", "⿳艹⿲木火木心", "⿰⿾木⿿火",
+    # Custom unencoded component forms
+    "⿰{1}木", "⿰{53}火", "⿰&CDP-8BD0;木", "⿰#(-𠃌㇉)木",
+    # Modifiable operators with zi.tools modifier
+    "⿻[1:]十口", "⿴[0.5]囗玉",
+    # Variation selectors, trailing loose marks, unknown component, Hangul jamo, high-plane CJK
+    "⿰邊\U000E0100火", "⿰木\uFE00火", "⿰亻木ˊ", "⿰氵青゛",
+    "⿰木木\U0001E5EE", "⿰木木\U0001E6E3", "⿰木木\U00016FF2",
+    "⿰？木", "⿰\u1100\u1161木", "⿰\U00031350木",
+])
+def test_validate_ids_accepts_well_formed_sequences(ids):
+    assert fish_bot.validate_ids(ids) is None
+
+
+@pytest.mark.parametrize("ids, expected", [
+    # Issue #2478 regression: extra trailing component on binary operator
+    ("⿱二山中", "extra trailing"),
+    ("⿰木木木", "extra trailing"),
+    ("⿲木木木木", "extra trailing"),
+    ("⿾木木", "extra trailing"),
+    ("⿰木木⿰日日", "extra trailing"),
+    # Truncated / missing components
+    ("⿱二", "incomplete IDS"),
+    ("⿲木木", "incomplete IDS"),
+    ("⿲木", "incomplete IDS"),
+    ("⿾", "incomplete IDS"),
+    ("⿰木⿱日", "incomplete IDS"),
+    ("㇯大", "incomplete IDS"),
+    # Non-IDC start / bare character
+    ("峠", "must start with"),
+    ("山", "must start with"),
+    ("木⿰日月", "must start with"),
+    # Empty / whitespace
+    ("", "non-empty"),
+    ("   ", "whitespace"),
+    ("⿰ 山 東", "whitespace"),
+    ("⿰山\n東", "whitespace"),
+    # Draft slots
+    ("⿰山⬚", "placeholder"),
+    ("⿰山＋", "placeholder"),
+    # Stray selectors, combining marks, control/invisible chars (including inside custom components)
+    ("⿰\uFE00木", "variation selector"),
+    ("⿰木木\uFE00\uFE00", "extra trailing"),
+    ("⿰\u0301木", "combining mark"),
+    ("⿰\U0001E5EE木", "combining mark"),
+    ("⿰\U0001E6E3木", "combining mark"),
+    ("⿰\x00木", "control or invisible"),
+    ("⿰\u200b木", "control or invisible"),
+    ("⿰\u034f木", "control or invisible"),
+    ("⿰#(\u200b)木", "control or invisible"),
+    ("⿰#(\x00)木", "control or invisible"),
+    ("⿰#(\u034f)木", "control or invisible"),
+    # Unicode noncharacters (direct and inside custom components)
+    ("⿰\uffff木", "noncharacter"),
+    ("⿰\ufffe木", "noncharacter"),
+    ("⿰\ufdd0木", "noncharacter"),
+    ("⿰\U0001ffff木", "noncharacter"),
+    ("⿰#(\uffff)木", "noncharacter"),
+    ("⿰#(\ufdd0)木", "noncharacter"),
+    # Malformed custom entities
+    ("⿰&CDP-8BD0木", "extra trailing"),
+    ("⿰{12木", "extra trailing"),
+    ("⿰{12345}木", "extra trailing"),
+    # Over max length
+    ("⿰" * 101 + "木" * 102, "maximum length"),
+])
+def test_validate_ids_rejects_malformed_sequences(ids, expected):
+    err = fish_bot.validate_ids(ids)
+    assert err is not None
+    assert expected in err
+
+
+def test_validate_ids_classifies_unicode_18_marks_on_older_unicodedata(monkeypatch):
+    real_category = fish_bot.unicodedata.category
+
+    def fake_category(ch: str) -> str:
+        # Simulate Python 3.12 (Unicode 15.0) where U+1E5EE and U+1E6E3 are Cn.
+        if ord(ch) in (0x1E5EE, 0x1E6E3, 0x16FF2):
+            return "Cn"
+        return real_category(ch)
+
+    monkeypatch.setattr(fish_bot.unicodedata, "category", fake_category)
+    assert fish_bot.validate_ids("⿰木木\U0001E5EE") is None
+    assert fish_bot.validate_ids("⿰木木\U0001E6E3") is None
+    assert fish_bot.validate_ids("⿰木木\U00016FF2") is None
+    err_1e5ee = fish_bot.validate_ids("⿰\U0001E5EE木")
+    assert err_1e5ee is not None and "combining mark" in err_1e5ee
+    err_1e6e3 = fish_bot.validate_ids("⿰\U0001E6E3木")
+    assert err_1e6e3 is not None and "combining mark" in err_1e6e3
+
+
+def test_compendium_validates_ids_before_add_and_edit(tmp_path, monkeypatch):
+    server = FakeCompendium()
+    server_tools = [
+        COMPENDIUM_TOOLS[0],
+        COMPENDIUM_TOOLS[1],
+        {"name": "edit_record", "description": "Edit a record", "annotations": {"readOnlyHint": False},
+         "inputSchema": {"type": "object", "required": ["record", "rev"], "properties": {
+             "record": {"type": "string"}, "rev": {"type": "integer"},
+             "ids": {"type": "array", "items": {"type": "string"}},
+         }}},
+    ]
+    orig = server.__call__
+
+    def fake_urlopen(request, timeout=None):
+        body = json.loads(request.data)
+        if body["method"] == "tools/list":
+            payload = {"jsonrpc": "2.0", "id": body["id"], "result": {"tools": server_tools}}
+            return contextlib.nullcontext(type("R", (), {"headers": {}, "read": lambda self: json.dumps(payload).encode()})())
+        return orig(request, timeout)
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", fake_urlopen)
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    compendium = fish_bot.Compendium("https://rare.example/mcp", store)
+    lookup = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False, compendium=compendium)
+    lookup.offer_compendium, lookup.may_write, lookup.caller, lookup.here = True, True, "@asker:example", ROOM
+
+    # Invalid IDS on add_record is blocked before any remote call or write log entry.
+    bad = lookup.run("rare_add_record", {"ids": ["⿱二山中"], "sightings": [{"place": "test"}]})
+    assert "error" in bad
+    assert "extra trailing" in bad["error"]
+    assert "Do NOT silently guess" in bad["error"]
+    assert not any(m == "tools/call" for m, _, _ in server.requests)
+    assert store.compendium_writes(0) == 0
+
+    # Empty list, non-list, invisible char in custom component, and mixed valid+invalid lists are also rejected.
+    for bad_ids in ([], "⿱二山", ["⿱二山", "⿱二"], ["⿰#(\u200b)木"], [123]):
+        res = lookup.run("rare_add_record", {"ids": bad_ids, "sightings": [{"place": "test"}]})
+        assert "error" in res
+    assert not any(m == "tools/call" for m, _, _ in server.requests)
+
+    # Invalid IDS on edit_record is also blocked.
+    bad_edit = lookup.run("rare_edit_record", {"record": "1", "rev": 1, "ids": ["峠"]})
+    assert "error" in bad_edit
+    assert "must start with" in bad_edit["error"]
+    assert not any(m == "tools/call" for m, _, _ in server.requests)
+
+    # Valid IDS on add_record passes through verbatim.
+    ok_add = lookup.run("rare_add_record", {"ids": ["⿱二山"], "sightings": [{"place": "test"}]})
+    assert "result" in ok_add
+    sent_add = [p["arguments"] for m, p, _ in server.requests if m == "tools/call"][-1]
+    assert sent_add["ids"] == ["⿱二山"]
+
+    # Omitting ids on add_record or edit_record remains allowed.
+    ok_no_ids = lookup.run("rare_add_record", {"sightings": [{"place": "undescribable"}]})
+    assert "result" in ok_no_ids
+    ok_edit = lookup.run("rare_edit_record", {"record": "1", "rev": 2, "ids": ["⿱二山", "⿳一一日"]})
+    assert "result" in ok_edit
+    ok_edit_no_ids = lookup.run("rare_edit_record", {"record": "1", "rev": 3})
+    assert "result" in ok_edit_no_ids
+
+    # Clearing all IDS with ids=[] is allowed on edit_record (replaces the list on the server).
+    ok_edit_clear_ids = lookup.run("rare_edit_record", {"record": "1", "rev": 4, "ids": []})
+    assert "result" in ok_edit_clear_ids
+    sent_clear = [p["arguments"] for m, p, _ in server.requests if m == "tools/call"][-1]
+    assert sent_clear["ids"] == []
+
+
+def test_persona_instructs_verbatim_ids_and_validation_confirmation():
+    assert "verbatim" in fish_bot.PERSONA_PROMPT
+    assert "never add, drop, or silently rewrite components" in fish_bot.PERSONA_PROMPT
+
+
 def test_annotate_ids_wraps_exact_idc_trees_and_excludes_trailing_prose(tmp_path):
     ann, found = fish_bot._annotate_ids("大肥鱼，加到⿱二山中，出典为皇上皇广告")
     assert ann == "大肥鱼，加到<ids>⿱二山</ids>中，出典为皇上皇广告"
@@ -10386,3 +10685,24 @@ def test_annotate_ids_wraps_exact_idc_trees_and_excludes_trailing_prose(tmp_path
     # parse_act strips any accidental <ids> tags echoed by the model
     act = fish_bot.parse_act(json.dumps({"say": "已把 <ids>⿱二山</ids> 录入珍字集览"}), 1)
     assert act.say == ("已把 ⿱二山 录入珍字集览",)
+
+
+def test_recent_bot_announcements_bridges_sibling_project_room_context(tmp_path):
+    """Announcements posted by 大肥魚 in #atlas mirror into the same QQ group as #zh, so
+    Store.recent_bot_announcements surfaces them when a QQ user replies in #zh minutes later."""
+    store = fish_bot.Store(tmp_path / "ann.db")
+    t0 = 1_797_408_188_000
+    atlas_room = "!atlas:example"
+    zh_room = "!zh:example"
+    bot_id = "@bigfatfish:example"
+    store.add_event("$a1", atlas_room, bot_id, t0, "[圖譜] 《廣韻》三個版本缺少的24,784張縮圖都已補回。", "m.text", backfilled=False)
+    store.add_event("$img1", atlas_room, bot_id, t0 + 1000, "[image] grid.png", "m.image", backfilled=False, media="mxc://e/1")
+    store.add_event("$q1", zh_room, "@qian:example", t0 + 145_000, "原来少切了这么多嘛", "m.text", backfilled=False)
+
+    anns = store.recent_bot_announcements(zh_room, bot_id, t0 + 145_000)
+    assert len(anns) == 1
+    assert str(anns[0]["event_id"]) == "$a1"
+    assert "24,784" in str(anns[0]["body"])
+    # Does not include messages from the same room or older than window_ms
+    assert store.recent_bot_announcements(atlas_room, bot_id, t0 + 145_000) == []
+    assert store.recent_bot_announcements(zh_room, bot_id, t0 + 900_000, window_ms=600_000) == []

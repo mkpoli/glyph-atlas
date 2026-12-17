@@ -5,13 +5,14 @@
 // radical, a stroke, a katakana letter standing for a component of that shape (コ in ⿱コ疋, which no
 // ideograph writes), a private-use character, ？ for a part no character names, or a part no code point
 // names written as its identifier (`&X-00087;`, the top of 合), and may carry a variation selector. A
-// description holding such a part has one spelling (`spelt`): ⿱{88}龴 and ⿱⿵𠆢一龴 are ⿱&X-00087;龴. The review app checks what a reader types by the same rules (`lib/ids.js`).
+// description holding such a part or a curated lossless component subtree (`data/vocab/ids-folds.tsv`)
+// has one spelling (`spelt`): ⿱{88}龴 and ⿱⿵𠆢一龴 are ⿱&X-00087;龴, and ⿱⿰口口命 is ⿱吅命. The review app checks what a reader types by the same rules (`lib/ids.js`).
 // A private-use character names a form only where the site's own mapping gives it: the drawn forms
 // (data/vocab/drawn-forms.yaml, docs/decisions/0014-drawn-forms.md).
 import { MOJI_JOHO } from './compatibilityData';
 import { customPart, spelt, unknownParts } from './customParts';
 import { DRAWN, DRAWN_NAMESPACE, DRAWN_VERSION } from './drawnFormsData';
-import { arity, units, yaoSpelling } from './idsOperators';
+import { arity, TIAN_ALIAS, units, yaoSpelling } from './idsOperators';
 
 export const FORM_LONGEST = 64;
 /** The longest text a request may name a form with: every component a part's identifier, nine code
@@ -117,6 +118,11 @@ export const drawnFormsOf = (head: string) => drawnForms().filter(char => DRAWN[
  *  which a picker cannot give, so it is refused. A compatibility ideograph is what it stands for
  *  (`standsFor`). */
 export function typed(written: string): Representation | FormProblem | 'private' {
+  // The short 天 component alias names the plain character in stored forms.
+  if (written.includes(TIAN_ALIAS)) {
+    const parts = units(written);
+    written = parts.map((part, i) => part === TIAN_ALIAS && !selector(parts[i + 1]) ? '天' : part).join('');
+  }
   if (isSequence(written)) {
     if (unknownParts(written).length) return 'component';
     written = spelt(standsFor(written));

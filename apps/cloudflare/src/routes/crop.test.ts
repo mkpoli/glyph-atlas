@@ -53,6 +53,9 @@ const old = (id: string, label: string, x: number, extra: object = {}) => ({ id,
 
 // An isolate holds the layout's build id for a minute; every test file names the same one.
 const BUILD = '20261020T120000';
+const damage = { cause: 'insect', unrecoverable: true, attribution: 'Editor',
+  reconstruction: { reading: '鼓', witness: 'Copy B', locator: '3-020' } };
+
 function setup() {
   const db = atlasSchema(), runs = schema('migrations-atlas-runs');
   const page = nextPage(), corpusPage = nextPage(), book = 'hk:0123456789abcdef0123456789abcdef', pageKey = `${book}:4`;
@@ -117,7 +120,7 @@ function setup() {
   const objects = new Map<string, Uint8Array>([
     [bundleKey(page, 3), gzipSync(JSON.stringify({ key: pageKey, book: 1, rev: 3, page: pageFacts, crops: [
       { slot: 0, id: text.a, ...bundleEntry(records.a), cuts: [cutA], encodings: [encodingA], cut_at: '2026-10-13T16:53:07.985Z', image_place: ['packs/p', 0, 1] },
-      { slot: 1, id: text.b, ...bundleEntry(records.b) }, { slot: 2, id: text.c, ...bundleEntry({ ...records.c, label: 'ム', role: 'gloss' }) },
+      { slot: 1, id: text.b, ...bundleEntry(records.b) }, { slot: 2, id: text.c, ...bundleEntry({ ...records.c, label: 'ム', role: 'gloss', source_damage: damage }) },
       { slot: 3, id: text.d, ...bundleEntry(records.d), cut_at: '2026-10-01T00:00:00.000Z' }, { slot: 4, id: text.r, retired: true, replaced_by: a, ...bundleEntry(old(text.r, '五', 130)) },
       { slot: 5, id: text.x, ...bundleEntry(old(text.x, '三', 160)) }] }))],
     [bundleKey(corpusPage, 1), gzipSync(JSON.stringify({ key: 'corpus:codh:x:0', book: 2, rev: 1, page: null,
@@ -151,7 +154,7 @@ describe('a crop\'s record', () => {
     const response = await get(`/atlas/characters/${publicId(ids.a)}`);
     expect(response.status).toBe(200);
     const pub = publicId(ids.a);
-    const want = { ...withoutNulls(records.a), id: pub, source_id: records.a.id, crop_version: `${pub}@${hash}@10,10,20,30`, crop_editable: true,
+    const want = { ...withoutNulls(records.a), damage_revision: 0, id: pub, source_id: records.a.id, crop_version: `${pub}@${hash}@10,10,20,30`, crop_editable: true,
       // The style it is listed under, which a reviewer may change.
       style: 'unassessed', style_basis: 'none', style_editable: true, style_inherited: 'unassessed', style_choices: [],
       grapheme_claim: null, form: { status: 'single', values: [{ form: 'form:1', scheme: 'unicode', text: '弌', confidence: null }], supporting: ['f1'], by: ['x'] },
@@ -398,6 +401,7 @@ describe('a crop\'s record', () => {
     expect(iiifContextFor({ ...baseRecord, context: false }, { width: 5436, height: 4080 })).toBeNull();
     expect(iiifContextFor({ ...baseRecord, proxyable: false }, { width: 5436, height: 4080 })).toBeNull();
     expect(iiifContextFor({ ...baseRecord, source: { image_service: 'http://127.0.0.1/iiif' } }, { width: 5436, height: 4080 })).toBeNull();
+    expect(iiifContextFor({ ...baseRecord, source_scale: [2, 2] }, { width: 5436, height: 4080 })).toBeNull();
 
     // End-to-end hydration resolves sibling page dimensions from the local page bundle without network calls.
     const siblingPage = nextPage(), corpusPage = nextPage(), gid = cropId(corpusPage, 0), pub = publicId(gid);
@@ -441,6 +445,58 @@ describe('a crop\'s record', () => {
       context_basis: 'derived_viewport',
       context_box: { x: 2299, y: 0, w: 1673, h: 2219 },
       context_image: `${service}/2299,0,1673,2219/900,/0/default.jpg`,
+      crop_editable: true,
+    });
+  });
+
+  it('derives page_photo context for local crops exported without context_image when page.photo is hosted', async () => {
+    const { db, objects, get } = setup();
+    const { pagePhotoContextFor } = await import('../cropRecords');
+    const photo = `/atlas/media/${'b'.repeat(64)}.webp`;
+    const localBase = {
+      origin: 'local',
+      proxyable: true,
+      context: true,
+      crop_box: { x: 200, y: 300, w: 80, h: 100 },
+      source_scale: [2, 2],
+      context_box: null,
+      context_image: null,
+    };
+    expect(pagePhotoContextFor(localBase, { photo, width: 1500, height: 2000 })).toEqual({
+      context: true,
+      context_box: { x: 0, y: 0, w: 3000, h: 4000 },
+      context_image: photo,
+      context_basis: 'page_photo',
+    });
+    expect(pagePhotoContextFor({ ...localBase, context: false }, { photo, width: 1500, height: 2000 })).toBeNull();
+    expect(pagePhotoContextFor({ ...localBase, proxyable: false }, { photo, width: 1500, height: 2000 })).toBeNull();
+    expect(pagePhotoContextFor(localBase, { photo: 'https://example.org/page.jpg', width: 1500, height: 2000 })).toBeNull();
+
+    const p = nextPage(), cid = cropId(p, 0), pub = publicId(cid);
+    objects.set(bundleKey(p, 1), gzipSync(JSON.stringify({
+      key: `doc:p${p}`, book: 1, rev: 1,
+      page: { width: 1500, height: 2000, photo },
+      crops: [{
+        slot: 0, id: `doc:p${p}:0`, label: 'あ', char: 'あ', code_point: 'U+3042',
+        box: { x: 100, y: 150, w: 40, h: 50 },
+        crop_box: { x: 200, y: 300, w: 80, h: 100 },
+        source_scale: [2, 2],
+        context: true, context_image: null, context_box: null,
+        image: `/atlas/media/${'c'.repeat(64)}.webp`,
+        image_sha256: hash, proxyable: true, licence: 'PD',
+      }],
+    })));
+    db.exec(`INSERT INTO pages(id,key,book,rev,next_slot) VALUES(${p},'doc:p${p}',1,1,1);
+      INSERT INTO crops(id,kind,book,char,production,category,style,state,quiz,shuffle,cut,revision)
+      VALUES(${cid},0,1,1,1,1,1,0,1,42,0,0)`);
+
+    const record = await (await get(`/atlas/characters/${pub}`)).json() as any;
+    expect(record).toMatchObject({
+      id: pub,
+      context: true,
+      context_basis: 'page_photo',
+      context_box: { x: 0, y: 0, w: 3000, h: 4000 },
+      context_image: photo,
       crop_editable: true,
     });
   });
@@ -538,10 +594,13 @@ describe('a crop\'s line', () => {
 
 describe('a source page', () => {
   it('holds its collected crops in the record\'s order, as the site has them now', async () => {
-    const { get, ids, pageKey, book } = setup();
+    const { db, get, ids, pageKey, book } = setup();
+    db.exec(`INSERT INTO crop_damage VALUES(1,${ids.c},1,'clear',0,0,1),(2,${ids.a},1,'mark',0,1,1)`);
     const view = await (await get(`/atlas/pages/${encodeURIComponent(pageKey)}`)).json() as any;
     expect(view.units.map((u: any) => [u.id, u.character, u.state])).toEqual([[publicId(ids.c), 'ム', 'checked'], [publicId(ids.a), '一', 'pending'],
       [publicId(ids.b), '二', 'flagged']]);
+    expect(view.units.map((u: any) => u.insect_damage)).toEqual([false, true, undefined]);
+    expect(view.units.map((u: any) => u.source_damage)).toEqual([damage, undefined, undefined]);
     expect(view.units.map((u: any) => u.role)).toEqual(['gloss', undefined, undefined]);
     expect(view.units[2]).toMatchObject({ issue: 'crop', box: { x: 40, y: 10, w: 20, h: 30 }, line_id: `${book}:4:L1`, code_point: null });
     expect(view).toMatchObject({ id: pageKey, document_id: book, document_title: 'Book', seq: 4, previous: `${book}:3`, next: null, drawable: true,
@@ -587,6 +646,58 @@ describe('a source page', () => {
     expect((await get('/atlas/pages/constructor')).status).toBe(404);
     expect((await get('/atlas/pages/corpus:codh:x:0')).status).toBe(404);
   });
+  it('serves the original page and retries an unreadable archive on the next visit', async () => {
+    const { get, objects, book, pageKey } = setup();
+    const key = `v3/mixed-pages/${book}.json.gz`;
+    const url = '/atlas/pages/' + encodeURIComponent(pageKey);
+    objects.set(key, new Uint8Array([0]));
+    const first = await get(url);
+    expect(first.status).toBe(200);
+    expect((await first.json() as any).units).toHaveLength(3);
+    expect([...edge.keys()].some(key => key.includes('/atlas/pages/') || key.includes('mixed-pages'))).toBe(false);
+    objects.set(key, gzipSync(JSON.stringify({ document: book, pages: {} })));
+    expect((await get(url)).status).toBe(200);
+    expect([...edge.keys()].some(key => key.includes('mixed-pages'))).toBe(true);
+  });
+  it('retries a failed storage revision check without caching the partial page', async () => {
+    const { get, db, objects, book, pageKey } = setup();
+    const page = nextPage(), id = cropId(page, 0);
+    db.exec(`INSERT INTO pages(id,key,book,rev) VALUES(${page},'corpus:retry:0',1,2);
+      INSERT INTO crops(id,kind,book,state,quiz,shuffle) VALUES(${id},1,1,0,1,11);`);
+    const place = ['packs/check', 1, 2];
+    objects.set(`v3/mixed-pages/${book}.json.gz`, gzipSync(JSON.stringify({
+      document: book, pages: { [pageKey]: [{ id, place, cut: 0, rev: 1, box: { x: 20, y: 40, w: 25, h: 25 } }] },
+    })));
+    const url = '/atlas/pages/' + encodeURIComponent(pageKey);
+    for (const corrupt of [false, true]) {
+      if (corrupt) objects.set(bundleKey(page, 2), new Uint8Array([1]));
+      expect((await (await get(url)).json() as any).units).toHaveLength(3);
+      expect([...edge.keys()].some(key => key.includes('/atlas/pages/'))).toBe(false);
+    }
+    objects.set(bundleKey(page, 2), gzipSync(JSON.stringify({ key: 'corpus:retry:0', book: 1, rev: 2,
+      crops: [{ id: 'old', slot: 0, record_place: place }] })));
+    expect((await (await get(url)).json() as any).units.at(-1).id).toBe(publicId(id));
+    expect([...edge.keys()].some(key => key.includes('/atlas/pages/'))).toBe(true);
+  });
+  it('combines a scan with its live corpus cuts while retaining the scan and the reviewed boxes', async () => {
+    const { get, db, objects, book, pageKey, ids } = setup();
+    const id = cropId(nextPage(), 1), image = '/atlas/media/' + 'c'.repeat(64) + '.webp';
+    db.exec(`INSERT INTO pages(id,key,book,rev) VALUES(${Math.floor(id / 2 ** 24)},'corpus:mixed:0',1,2);
+      INSERT INTO crops(id,kind,book,char,production,state,quiz,shuffle,cut,revision)
+      VALUES(${id},1,1,5,2,1,1,10,0,1);
+      INSERT INTO reviews(crop,gen,at,state,x,y,w,h) VALUES(${id},1,1,1,131,50,35,35);`);
+    const item = { id, cut: 0, rev: 2, image, box: { x: 130, y: 50, w: 35, h: 35 }, role: 'headword', source_damage: damage };
+    objects.set(`v3/mixed-pages/${book}.json.gz`, gzipSync(JSON.stringify({
+      document: book, pages: { [pageKey]: [
+        { ...item, cut: 9 }, { ...item, rev: 1, image: null }, item, item, { ...item, id: ids.a }, { ...item, id: ids.glyph }, { ...item, id: 1 },
+      ] },
+    })));
+    const view = await (await get('/atlas/pages/' + encodeURIComponent(pageKey))).json() as any;
+    expect(view.units.map((u: any) => u.id)).toEqual([ids.c, ids.a, ids.b, id].map(publicId));
+    expect(view.units.at(-1)).toMatchObject({ character: '四', image, role: 'headword', source_damage: damage,
+      box: { x: 131, y: 50, w: 35, h: 35 } });
+    expect(view.image_url).toContain('https://x.org/iiif/p/full/');
+  });
   it('serves a corpus page from v3/corpus-pages with IIIF image_url and live D1 crop state', async () => {
     const { get, objects, ids, db } = setup();
     const corpusPageKey = 'codh:x:p1';
@@ -613,7 +724,7 @@ describe('a source page', () => {
         height: 3600,
         service: 'https://codh.example/iiif/p1',
         source_url: 'https://codh.example/canvas/1',
-        units: [[ids.glyph, 100, 200, 50, 60, 'l-corpus', 'gloss']],
+        units: [[ids.glyph, 100, 200, 50, 60, 'l-corpus', 'gloss', damage]],
       }, {
         id: 'codh:x:p2',
         seq: 2,
@@ -641,7 +752,7 @@ describe('a source page', () => {
     });
     expect(view.units).toEqual([expect.objectContaining({
       id: publicId(ids.glyph),
-      line_id: 'l-corpus', role: 'gloss',
+      line_id: 'l-corpus', role: 'gloss', source_damage: damage,
       box: { x: 100, y: 200, w: 50, h: 60 },
     })]);
     const plan = (db.query(`EXPLAIN QUERY PLAN ${listedCorpusCropsQuery()}`).all(JSON.stringify([ids.glyph])) as { detail: string }[])

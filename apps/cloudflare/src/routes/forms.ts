@@ -509,12 +509,33 @@ export const formCropsQuery = () => `SELECT c.crop FROM current_claims c JOIN cr
     AND c.status IN ('asserted','accepted','adjudicated') AND c.cut=k.cut+(r.x IS NOT NULL)
   GROUP BY c.crop ORDER BY c.crop LIMIT 500`;
 
+export const formLookupByValueQuery = () =>
+  `SELECT f.id,r.scheme,r.value FROM representations r JOIN forms f ON f.anchor=r.id WHERE r.value=?1 LIMIT 1`;
+
+export const formCropsSampleQuery = () => `SELECT c.crop FROM current_claims c JOIN crops k ON k.id=c.crop
+  LEFT JOIN reviews r ON r.crop=k.id
+  WHERE c.predicate='has_form' AND c.object=?1 AND c.scope='' AND c.slot=''
+    AND c.status IN ('asserted','accepted','adjudicated') AND c.cut=k.cut+(r.x IS NOT NULL)
+  ORDER BY c.subject LIMIT ?2`;
+
 async function formGlyphs(env: Env, id: string, tools: FormTools, ctx?: ExecutionContext) {
   const found = await env.ATLAS.prepare('SELECT f.id,r.scheme,r.value FROM forms f JOIN representations r ON r.id=f.anchor WHERE f.id=?')
     .bind(id).first<{ id: string; scheme: string; value: string }>();
   if (!found) tools.fail(404, 'No such form.');
   const rows = await env.ATLAS.prepare(formCropsQuery()).bind(id).all<{ crop: number }>();
   const items = await listingItems(env, rows.results.map(row => row.crop), { ctx });
+  return { id: found.id, scheme: found.scheme, form: found.value, count: items.length, items };
+}
+
+async function formCropsByValue(env: Env, q: URLSearchParams, tools: FormTools, ctx?: ExecutionContext) {
+  const value = (q.get('value') ?? '').trim().normalize('NFC');
+  if (!value || [...value].length > FORM_TEXT_LONGEST) tools.fail(422, 'Invalid value.');
+  const limit = count(q, 'limit', 6, 12, tools);
+  if (limit === 0) return { id: null, scheme: null, form: value, count: 0, items: [] };
+  const found = await env.ATLAS.prepare(formLookupByValueQuery()).bind(value).first<{ id: string; scheme: string; value: string }>();
+  if (!found) return { id: null, scheme: null, form: value, count: 0, items: [] };
+  const rows = await env.ATLAS.prepare(formCropsSampleQuery()).bind(found.id, limit).all<{ crop: number }>();
+  const items = rows.results.length ? await listingItems(env, rows.results.map(row => row.crop), { ctx }) : [];
   return { id: found.id, scheme: found.scheme, form: found.value, count: items.length, items };
 }
 
@@ -559,6 +580,7 @@ export async function formsRoute(env: Env, request: Request, path: string, q: UR
     return Response.json(value, { headers: { 'cache-control': 'public, max-age=300', 'x-content-type-options': 'nosniff' } });
   }
   if (path === '/atlas/forms/decisions.jsonl') return decisionLog(env);
+  if (path === '/atlas/forms/crops') return formCropsByValue(env, q, tools, ctx);
   const formPath = path.match(/^\/atlas\/forms\/form\/([^/]+)$/);
   if (formPath) return formGlyphs(env, decoded(formPath[1], tools), tools, ctx);
   const familyPath = path.match(/^\/atlas\/forms\/families\/([^/]+)$/);

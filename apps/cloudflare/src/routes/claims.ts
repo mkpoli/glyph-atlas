@@ -10,8 +10,8 @@ import { cropGraphemes, cropStructures, structureLabelsQuery, cropWords } from '
 import { cropReadings, READING_PREDICATES } from '../cropReadings';
 import { slotBacking, wordSlot } from '../cropWords';
 import { axisOf } from '../dating';
-import { actOnClaim, checkClaims, claimsOf, commitPlan, type CropNow, effectiveCut, graphemeKey, headKeys, keyHeads, keyText, ledgerPage, type LedgerTools, type Member,
-  ownedActors, planAction, planClaim, planSubjectClaim, PREDICATES, type Plan, resolveSlots, restsOn, retractOwn, RUN_MAX, sameVersion, savedSubmission, SQL_UUID, submissionId, withCrop, writeClaim } from '../ledger';
+import { actOnClaim, checkClaims, claimsOf, commitPlan, type CropNow, effectiveCut, ensureGraphemeStatement, graphemeKey, keyHeads, keyText, ledgerPage, type LedgerTools, type Member,
+  ownedActors, planAction, planClaim, planSubjectClaim, PREDICATES, type Plan, resolveGrapheme, resolveSlots, restsOn, retractOwn, RUN_MAX, sameVersion, savedSubmission, SQL_UUID, submissionId, withCrop, writeClaim } from '../ledger';
 import { canonical, literal } from '../input';
 import { readRecords, recordKey } from '../records';
 import { refileRuns } from './runs';
@@ -297,12 +297,11 @@ async function namingId(form: string) {
 }
 
 /** The grapheme a new claim names: the head its key is filed under, so a claim made on a page read, or
- *  kept on a device, before its key joined another family is the head's. 422 for a character the site
- *  does not hold. */
-async function claimedHead(env: Env, key: unknown, tools: ClaimTools): Promise<string> {
-  if (!graphemeKey(key)) return tools.fail(422, 'Name a grapheme by its code points.');
-  const head = (await keyHeads(env, [key], { fresh: true })).get(key)!;
-  return (await headKeys(env, [head])).length ? head : tools.fail(422, 'No such character.');
+ *  kept on a device, before its key joined another family is the head's. A valid character the site
+ *  does not hold yet is flagged with `create: true` so the save inserts it into `graphemes`. */
+async function claimedHead(env: Env, key: unknown, tools: ClaimTools): Promise<{ head: string; create: boolean }> {
+  const resolved = await resolveGrapheme(env, key);
+  return resolved ?? tools.fail(422, 'Name a grapheme by its code points.');
 }
 /** Set the reader's grapheme for one crop, named by its key (`U+5F8C`), or take back their own claim
  *  with `grapheme: null`; answer with the crop's grapheme slot and the grapheme the save took back. */
@@ -318,12 +317,14 @@ export async function setGrapheme(env: Env, input: Json, named: string, actor: s
     return { id: publicId(crop), grapheme_claim: (await cropGraphemes(env, [crop])).get(crop) ?? null, replaced: saved.replaced ?? null };
   }
   let member: Member | null = null;
+  let createGrapheme: string | null = null;
   if (input.grapheme !== null) {
     if (typeof input.grapheme === 'string' && GRAPHEME_STATES.has(input.grapheme)) {
       member = { object: null, value: input.grapheme, confidence: null, confidence_scheme: null };
       checkClaims('has_grapheme', [member], {}, tools.fail);
     } else {
-      const grapheme = await claimedHead(env, input.grapheme, tools);
+      const { head: grapheme, create } = await claimedHead(env, input.grapheme, tools);
+      if (create) createGrapheme = grapheme;
       member = { object: grapheme, value: null, confidence: null, confidence_scheme: null };
       checkClaims('has_grapheme', [member], { [grapheme]: 'grapheme' }, tools.fail);
     }
@@ -335,6 +336,7 @@ export async function setGrapheme(env: Env, input: Json, named: string, actor: s
   const at = new Date().toISOString();
   const plan = member ? await planClaim(env, { key, actor, crop, predicate: 'has_grapheme', scope: '', members: [member], at, method: 'crop-page' }, ledger)
     : await planAction(env, { key, actor, target: own!.id, action: 'retract', reason: 'cleared', admin: false, at }, ledger);
+  if (createGrapheme) plan.statements.unshift(ensureGraphemeStatement(env, createGrapheme));
   const result = await commitPlan(env, { key, actor, signature, at }, plan, { submission: key, crop: crop.id, cut: crop.cut, replaced: own?.object ?? ownState(own) }, ledger);
   return { id: publicId(crop.id), grapheme_claim: (await cropGraphemes(env, [crop.id])).get(crop.id) ?? null, replaced: result.replaced ?? null };
 }
@@ -416,16 +418,18 @@ export async function setWrittenFor(env: Env, input: Json, form: string, actor: 
   const ledger = ledgerTools(env, tools, ctx);
   const id = submissionId(input, tools), key = actor + ':' + id, signature = tools.canonical({ form, input });
   const saved = await savedSubmission(env, key, signature, tools.fail);
-  if (saved) return { id: form, grapheme: (await keyHeads(env, [input.grapheme], { fresh: true })).get(input.grapheme), written_for: await writtenForOf(env, form), replaced: saved.replaced ?? null };
+  if (saved) return { id: form, grapheme: saved.grapheme ?? (await resolveGrapheme(env, input.grapheme))?.head ?? (await keyHeads(env, [input.grapheme], { fresh: true })).get(input.grapheme),
+    written_for: await writtenForOf(env, form), replaced: saved.replaced ?? null };
   if (!FORM_ID.test(form) || !await env.ATLAS.prepare('SELECT 1 FROM forms WHERE id=?').bind(form).first()) tools.fail(404, 'No such form.');
-  const named = input.grapheme == null ? null : tools.text(input.grapheme, 64, 'grapheme', true)!;
+  const named = input.grapheme == null ? null : tools.text(input.grapheme, FORM_TEXT_LONGEST, 'grapheme', true)!;
   if (!graphemeKey(named)) return tools.fail(422, 'Name a grapheme by its code points.');
   const remove = input.remove === true;
   const ownOf = (grapheme: string) => env.ATLAS.prepare(ownWrittenForQuery(ownedActors(actor))).bind(form, grapheme, actor).first<{ id: string }>();
-  // A claim is taken back by the key it was recorded under, or by one that key heads.
-  let grapheme = remove ? named : await claimedHead(env, named, tools), own = await ownOf(grapheme);
+  // A claim is taken back by the key it was recorded under, or by one that key heads (or a drawn form's head).
+  const resolved = remove ? null : await claimedHead(env, named, tools);
+  let grapheme = remove ? named : resolved!.head, own = await ownOf(grapheme);
   if (remove && !own) {
-    const head = (await keyHeads(env, [named], { fresh: true })).get(named)!;
+    const head = (await resolveGrapheme(env, named))?.head ?? (await keyHeads(env, [named], { fresh: true })).get(named)!;
     if (head !== named) { grapheme = head; own = await ownOf(head); }
   }
   const linked = (await writtenForOf(env, form)).some(value => value.grapheme === grapheme);
@@ -435,7 +439,7 @@ export async function setWrittenFor(env: Env, input: Json, form: string, actor: 
   // the answer is saved so a retry reads it.
   if (!remove && own && linked) {
     await env.ATLAS.prepare('INSERT OR IGNORE INTO ledger_submissions(id,actor,request,response,at) VALUES(?,?,?,?,?)')
-      .bind(key, actor, signature, JSON.stringify({ submission: key, subject: form, replaced: null }), at).run();
+      .bind(key, actor, signature, JSON.stringify({ submission: key, subject: form, grapheme, replaced: null }), at).run();
     return { id: form, grapheme, written_for: await writtenForOf(env, form), replaced: null };
   }
   const plan: Plan = { statements: [], keys: [] };
@@ -450,8 +454,9 @@ export async function setWrittenFor(env: Env, input: Json, form: string, actor: 
     const claim = await planSubjectClaim(env, { key, actor, subject: form, predicate: 'written_for', scope: '', members: [member],
       at, method: 'form-picker' }, ledger);
     plan.statements.push(...claim.statements); plan.keys.push(...claim.keys);
+    if (resolved?.create) plan.statements.unshift(ensureGraphemeStatement(env, grapheme));
   }
-  await commitPlan(env, { key, actor, signature, at }, plan, { submission: key, subject: form, replaced: remove ? grapheme : null }, ledger);
+  await commitPlan(env, { key, actor, signature, at }, plan, { submission: key, subject: form, grapheme, replaced: remove ? grapheme : null }, ledger);
   return { id: form, grapheme, written_for: await writtenForOf(env, form), replaced: remove ? grapheme : null };
 }
 
@@ -520,7 +525,8 @@ const UNSTRUCTURED = /[〾㇯]/u;
 export const CUSTOM_STRUCTURE = { scheme: 'custom-ids', version: '1', policy: 'custom-v1' } as const;
 type StructureSource = NonNullable<Awaited<ReturnType<typeof structureSource>>>;
 /** Validates and normalizes a reader-written 構形 label: variation selectors are dropped, custom
- *  parts and compatibility ideographs are normalized, and approximate/subtracting operators are refused. */
+ *  parts, compatibility ideographs and curated lossless component folds are normalized, and
+ *  approximate/subtracting operators are refused. */
 export function customStructureLabel(raw: string, fail: ClaimTools['fail']): string {
   const cleaned = raw.trim().normalize('NFC').replace(SELECTORS, '');
   const value = typed(cleaned);
@@ -624,6 +630,148 @@ export async function setStructure(env: Env, input: Json, named: string, actor: 
   const replaced = remove ? [structure.id] : [...new Set(others.map(claim => claim.slot))];
   await commitPlan(env, { key, actor, signature, at }, plan, { submission: key, subject: form, replaced }, ledger);
   return { id: form, structures: await structuresOf(env, form), replaced };
+}
+
+export const STRUCTURE_BATCH_MAX = 48;
+export const existingFormsQuery = () => 'SELECT f.id FROM json_each(?) j JOIN forms f ON f.id=j.value';
+export const ownStructuresBatchQuery = (owned: string) => `SELECT a.subject,a.id,a.slot FROM json_each(?1) j
+  JOIN assertions a ON a.subject=j.value AND a.predicate='has_structure' AND a.scope=''
+  WHERE (a.asserted_by=?2 OR a.asserted_by IN ${owned})
+    AND NOT EXISTS (SELECT 1 FROM assertion_actions x WHERE x.assertion=a.id AND x.action='retract')`;
+const retractOtherStructures = (env: Env, key: string, actor: string, at: string, form: string, keepSlot: string, reason: string) =>
+  env.ATLAS.prepare(`INSERT INTO assertion_actions(id,submission,assertion,action,actor,at,reason)
+    SELECT 'cf:'||${SQL_UUID},?1,a.id,'retract',?2,?3,?4 FROM assertions a
+    WHERE a.subject=?5 AND a.predicate='has_structure' AND a.scope='' AND a.slot!=?6
+      AND (a.asserted_by=?2 OR a.asserted_by IN ${ownedActors(actor)})
+      AND NOT EXISTS (SELECT 1 FROM assertion_actions x WHERE x.assertion=a.id AND x.action='retract')`)
+    .bind(key + '/retract', actor, at, reason, form, keepSlot);
+const retractOneStructure = (env: Env, key: string, actor: string, at: string, form: string, slot: string, reason: string) =>
+  env.ATLAS.prepare(`INSERT INTO assertion_actions(id,submission,assertion,action,actor,at,reason)
+    SELECT 'cf:'||${SQL_UUID},?1,a.id,'retract',?2,?3,?4 FROM assertions a
+    WHERE a.subject=?5 AND a.predicate='has_structure' AND a.scope='' AND a.slot=?6
+      AND (a.asserted_by=?2 OR a.asserted_by IN ${ownedActors(actor)})
+      AND NOT EXISTS (SELECT 1 FROM assertion_actions x WHERE x.assertion=a.id AND x.action='retract')`)
+    .bind(key + '/retract', actor, at, reason, form, slot);
+/** Move or clear `actor`'s `has_structure` claims on up to `STRUCTURE_BATCH_MAX` forms in one
+ *  atomic ledger submission (used when renaming or dissolving a 構形 folder). Each move names `form`
+ *  (id or written text), a target structure (as `setStructure` names one), and optionally `remove`
+ *  (to retract the reader's own filing on that form; forms the reader has not filed are skipped). */
+export async function setStructuresBatch(env: Env, input: Json, actor: string, tools: ClaimTools, ctx?: ExecutionContext) {
+  const ledger = ledgerTools(env, tools, ctx);
+  const id = submissionId(input, tools), key = actor + ':' + id, signature = tools.canonical({ structure_batch: input });
+  const saved = await savedSubmission(env, key, signature, tools.fail);
+  if (saved) return { id, moved: saved.moved ?? 0, removed: saved.removed ?? 0 };
+  const raw = input.moves;
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > STRUCTURE_BATCH_MAX) {
+    tools.fail(422, `A batch names 1–${STRUCTURE_BATCH_MAX} forms.`);
+  }
+  type ParsedMove = {
+    form: string;
+    representation: Representation | null;
+    remove: boolean;
+    replace: boolean;
+    targetKey: string;
+    entry: Json;
+  };
+  const parsed: ParsedMove[] = [];
+  const seenForms = new Set<string>();
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) tools.fail(422, 'Name a form and a structure.');
+    const named = tools.text((entry as Json).form, FORM_TEXT_LONGEST, 'form', true)!;
+    let representation: Representation | null = null;
+    if (!FORM_ID.test(named)) {
+      const value = typed(tools.literal(named));
+      if (typeof value === 'string') tools.fail(422, PROBLEMS[value]);
+      representation = value as Representation;
+    }
+    const form = representation ? await anchoredForm(await representationId(representation)) : named;
+    if (seenForms.has(form)) tools.fail(422, 'A batch names each form once.');
+    seenForms.add(form);
+    const remove = (entry as Json).remove === true;
+    const targetKey = tools.canonical({
+      structure: (entry as Json).structure ?? null,
+      label: (entry as Json).label ?? null,
+      char: (entry as Json).char ?? null,
+      of: (entry as Json).of ?? null,
+      head: (entry as Json).head === true,
+      known: !remove,
+    });
+    parsed.push({ form, representation, remove, replace: !remove, targetKey, entry: entry as Json });
+  }
+  const formIds = parsed.map(m => m.form);
+  const [existingRows, ownRows, currentRows] = await Promise.all([
+    env.ATLAS.prepare(existingFormsQuery()).bind(JSON.stringify(formIds)).all<{ id: string }>(),
+    env.ATLAS.prepare(ownStructuresBatchQuery(ownedActors(actor))).bind(JSON.stringify(formIds), actor).all<{ subject: string; id: string; slot: string }>(),
+    env.ATLAS.prepare(claimedStructuresQuery()).bind(JSON.stringify(formIds)).all<{ form: string; structure: string | null; status: string }>(),
+  ]);
+  const existing = new Set(existingRows.results.map(r => r.id));
+  for (const move of parsed) if (!existing.has(move.form) && !move.representation) tools.fail(404, 'No such form.');
+  const ownByForm = new Map<string, { id: string; slot: string }[]>();
+  for (const row of ownRows.results) {
+    const list = ownByForm.get(row.subject) ?? [];
+    list.push({ id: row.id, slot: row.slot });
+    ownByForm.set(row.subject, list);
+  }
+  const heldByForm = new Map<string, Set<string>>();
+  for (const row of currentRows.results) {
+    if (!FILED.has(row.status) || !row.structure) continue;
+    let set = heldByForm.get(row.form);
+    if (!set) heldByForm.set(row.form, set = new Set());
+    set.add(row.structure);
+  }
+  const resolvedTargets = new Map<string, Awaited<ReturnType<typeof namedStructure>>>();
+  for (const move of parsed) {
+    if (!resolvedTargets.has(move.targetKey)) {
+      resolvedTargets.set(move.targetKey, await namedStructure(env, move.entry, tools, ctx, !move.remove));
+    }
+  }
+  const at = new Date().toISOString();
+  const plan: Plan = { statements: [], keys: [] };
+  const namedForms = new Set<string>();
+  const writtenStructures = new Set<string>();
+  let moved = 0, removed = 0;
+  for (const move of parsed) {
+    const { structure, source } = resolvedTargets.get(move.targetKey)!;
+    const mine = ownByForm.get(move.form) ?? [];
+    const own = mine.find(claim => claim.slot === structure.id);
+    const others = move.replace ? mine.filter(claim => claim.slot !== structure.id) : [];
+    const held = heldByForm.get(move.form)?.has(structure.id) ?? false;
+    if (move.remove) {
+      if (!own) continue;
+      plan.statements.push(retractOneStructure(env, key, actor, at, move.form, structure.id, 'cleared'));
+      plan.keys.push([move.form, 'has_structure', '', structure.id]);
+      removed += 1;
+      continue;
+    }
+    // Atomically retract any other live has_structure claims by this actor inside the D1 batch
+    // so concurrent moves cannot leave conflicting filings for the same form.
+    plan.statements.push(retractOtherStructures(env, key, actor, at, move.form, structure.id, 'replaced'));
+    for (const claim of others) plan.keys.push([move.form, 'has_structure', '', claim.slot]);
+    if (own && held && !others.length) continue;
+    const again = Boolean(own) && !held;
+    if (again) {
+      plan.statements.push(retractOneStructure(env, key, actor, at, move.form, structure.id, 'replaced'));
+      plan.keys.push([move.form, 'has_structure', '', structure.id]);
+    }
+    if (!own || again) {
+      if (!existing.has(move.form) && !namedForms.has(move.form)) {
+        namedForms.add(move.form);
+        await planNaming(env, { key, actor, representation: move.representation!, at }, plan);
+      }
+      const member: Member = { object: structure.id, value: null, confidence: null, confidence_scheme: null };
+      checkClaims('has_structure', [member], { [structure.id]: 'structure' }, tools.fail);
+      if (source && !writtenStructures.has(structure.id)) {
+        writtenStructures.add(structure.id);
+        plan.statements.push(structureRow(env, structure, source, actor, at));
+      }
+      const claim = await planSubjectClaim(env, { key, actor, subject: move.form, predicate: 'has_structure', scope: '', members: [member],
+        at, method: 'form-picker' }, ledger);
+      plan.statements.push(...claim.statements); plan.keys.push(...claim.keys);
+    }
+    moved += 1;
+  }
+  await commitPlan(env, { key, actor, signature, at }, plan, { submission: key, moved, removed }, ledger);
+  return { id, moved, removed };
 }
 
 // A structure's `folds_into` claim: a reader's word that it is one 構形 with another and stands under
@@ -877,12 +1025,53 @@ export async function bookDates(env: Env, book: number | null): Promise<Json> {
   return { dating, ...(dates.length ? { dates } : {}) };
 }
 
+const STRUCTURE_ORDER_MAX = 128;
+const STRUCTURE_ID_RE = /^st:[0-9a-f]{32}$/;
+
+/** The reader-defined display order of 構形 ids for `grapheme`, or an empty list when none is saved. */
+export async function structureOrderOf(env: Env, grapheme: string): Promise<string[]> {
+  const key = (grapheme ?? '').trim().normalize('NFC');
+  if (!key) return [];
+  const row = await env.ATLAS.prepare('SELECT order_json FROM structure_orders WHERE grapheme=?')
+    .bind(key).first<{ order_json: string }>();
+  if (!row?.order_json) return [];
+  try {
+    const parsed = JSON.parse(row.order_json);
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string' && STRUCTURE_ID_RE.test(id)) : [];
+  } catch { return []; }
+}
+
+/** Saves (or clears when `order` is empty) the display order of 構形 trays for a grapheme. */
+export async function setStructureOrder(env: Env, input: Json, actor: string, tools: ClaimTools) {
+  const grapheme = typeof input.grapheme === 'string' ? input.grapheme.trim().normalize('NFC') : '';
+  if (!grapheme || [...grapheme].length > 16) tools.fail(422, 'Name a grapheme.');
+  if (!Array.isArray(input.order)) tools.fail(422, 'Provide an order array.');
+  const seen = new Set<string>();
+  const order: string[] = [];
+  for (const item of input.order) {
+    if (typeof item !== 'string' || !STRUCTURE_ID_RE.test(item)) tools.fail(422, 'Invalid structure id.');
+    if (!seen.has(item)) { seen.add(item); order.push(item); }
+    if (order.length > STRUCTURE_ORDER_MAX) tools.fail(422, 'Too many structures in order.');
+  }
+  const now = new Date().toISOString();
+  if (!order.length) {
+    await env.ATLAS.prepare('DELETE FROM structure_orders WHERE grapheme=?').bind(grapheme).run();
+  } else {
+    await env.ATLAS.prepare(
+      `INSERT INTO structure_orders (grapheme, order_json, updated_by, updated_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(grapheme) DO UPDATE SET order_json=excluded.order_json, updated_by=excluded.updated_by, updated_at=excluded.updated_at`
+    ).bind(grapheme, JSON.stringify(order), actor, now).run();
+  }
+  return { grapheme, order };
+}
+
 /** A write to the ledger: a claim, an action on one, a crop's form, reading or grapheme, or a fold of a structure. `null` for another path. */
 export async function claimWrite(env: Env, request: Request, path: string, me: { id: string; admin: boolean }, tools: ClaimTools,
   limit: () => Promise<void>, ctx?: ExecutionContext): Promise<Json | Response | null> {
   const acted = path.match(/^\/atlas\/claims\/([^/]+)\/actions$/), picked = path.match(/^\/atlas\/characters\/([^/]+)\/(form|reading|grapheme|structure)$/),
     linked = path.match(/^\/atlas\/forms\/([^/]+)\/(written_for|structure)$/);
-  if (path !== '/atlas/claims' && path !== '/atlas/forms' && path !== '/atlas/structures/folds' && !acted && !picked && !linked) return null;
+  if (path !== '/atlas/claims' && path !== '/atlas/forms' && path !== '/atlas/structures/folds' && path !== '/atlas/structures/batch' && path !== '/atlas/structures/order' && !acted && !picked && !linked) return null;
   // A claim, an action or a crop's form is a few small rows, and one address is held to a rate.
   await limit();
   const input = await tools.body(request);
@@ -891,6 +1080,8 @@ export async function claimWrite(env: Env, request: Request, path: string, me: {
   try {
     if (path === '/atlas/forms') return await setForms(env, input, me.id, tools, ctx);
     if (path === '/atlas/structures/folds') return await setFold(env, input, me.id, tools, ctx);
+    if (path === '/atlas/structures/batch') return await setStructuresBatch(env, input, me.id, tools, ctx);
+    if (path === '/atlas/structures/order') return await setStructureOrder(env, input, me.id, tools);
     if (linked) return linked[2] === 'structure' ? await setStructure(env, input, target, me.id, tools, ctx)
       : await setWrittenFor(env, input, target, me.id, tools, ctx);
     if (picked) return picked[2] === 'reading' ? await setReading(env, input, target, me.id, tools, ctx)

@@ -394,7 +394,13 @@ describe('a gallery of the collection', () => {
     const { body } = await get('/layers/occurrences?code_point=U%2B6642&limit=2');
     expect(ids(body.items)).toEqual([crop(PAGE_A, 0), crop(PAGE_A, 1)]);
     // The counts by fine style are of every crop, the withheld one among them.
-    expect([body.total, body.styles, body.withheld, body.scope]).toEqual([4, fine({ cursive: 1, running: 1, unassessed: 2, regular: 1 }), 1, 'character']);
+    expect([body.total, body.styles, body.styles_reviewed, body.withheld, body.scope]).toEqual([
+      4,
+      fine({ cursive: 1, running: 1, unassessed: 2, regular: 1 }),
+      fine({ cursive: 1, running: 1, unassessed: 2, regular: 1 }),
+      1,
+      'character',
+    ]);
     expect(await every('/layers/occurrences?code_point=U%2B6642&limit=2')).toEqual([crop(PAGE_A, 0), crop(PAGE_A, 1), crop(PAGE_B, 0), crop(PAGE_B, 1)]);
     const shown = await get('/layers/occurrences?code_point=U%2B6642&withheld=show&style=unassessed');
     expect([ids(shown.body.items), shown.body.total, shown.body.withheld]).toEqual([[crop(PAGE_B, 0), crop(PAGE_A, 2)], 2, null]);
@@ -420,8 +426,8 @@ describe('a gallery of the collection', () => {
     expect(await every('/layers/occurrences?code_point=U%2B6642&order=year&withheld=show&limit=2')).toEqual(
       [crop(PAGE_A, 1), crop(PAGE_A, 2), crop(PAGE_A, 0), crop(PAGE_B, 0), crop(PAGE_B, 1)]);
     const ranged = await get('/layers/occurrences?code_point=U%2B6642&years=1801-1900');
-    expect([ids(ranged.body.items), ranged.body.styles, ranged.body.withheld, ranged.body.years]).toEqual(
-      [[crop(PAGE_B, 0), crop(PAGE_B, 1)], fine({ unassessed: 1, regular: 1 }), 0, { from: 1801, to: 1900 }]);
+    expect([ids(ranged.body.items), ranged.body.styles, ranged.body.styles_reviewed, ranged.body.withheld, ranged.body.years]).toEqual(
+      [[crop(PAGE_B, 0), crop(PAGE_B, 1)], fine({ unassessed: 1, regular: 1 }), fine({ unassessed: 1, regular: 1 }), 0, { from: 1801, to: 1900 }]);
     expect((await get('/layers/occurrences?code_point=U%2B6642&years=undated')).body.items).toEqual([]);
     // On the composed axis only book a is dated (1653); book b's crops have no composed year.
     expect(await every('/layers/occurrences?code_point=U%2B6642&order=year&axis=composed&limit=2')).toEqual(
@@ -436,6 +442,33 @@ describe('a gallery of the collection', () => {
     expect((await get('/layers/occurrences?code_point=U%2B6642&offset=0')).status).toBe(200);
     expect((await get('/layers/occurrences?code_point=U%2B6642&after=x')).status).toBe(422);
     expect((await get('/layers/occurrences?code_point=U%2B6642&after=9S0.1.' + crop(PAGE_A, 0))).status).toBe(422);
+  });
+
+  it('counts only reviewed states in styles_reviewed across unranged, dated, and book galleries', async () => {
+    const cid = cropId(PAGE_B, 1); // 時, style=4 (regular), year=1813, state=1
+    db.exec(`UPDATE crops SET state=0 WHERE id=${cid};
+      INSERT INTO tally(gen,kind,char,family,book,production,state,style,quiz,decade,n) VALUES
+        (5,0,${G.時},${G.時},${BOOK.b},3,1,4,1,1810,-1),
+        (5,0,${G.時},${G.時},${BOOK.b},3,0,4,1,1810,1);
+      INSERT INTO imports(stamp,at) VALUES('style-rev',0);`);
+    try {
+      const unranged = await get('/layers/occurrences?code_point=U%2B6642');
+      expect(unranged.body.styles).toEqual(fine({ cursive: 1, running: 1, unassessed: 2, regular: 1 }));
+      expect(unranged.body.styles_reviewed).toEqual(fine({ cursive: 1, running: 1, unassessed: 2, regular: 0 }));
+      expect(unranged.body.styles_flagged).toEqual(fine({ unassessed: 1 }));
+
+      const ranged = await get('/layers/occurrences?code_point=U%2B6642&years=1801-1900');
+      expect(ranged.body.styles).toEqual(fine({ unassessed: 1, regular: 1 }));
+      expect(ranged.body.styles_reviewed).toEqual(fine({ unassessed: 1, regular: 0 }));
+      expect(ranged.body.styles_flagged).toEqual(fine({ unassessed: 1 }));
+
+      const byBook = await get('/layers/books?code_point=U%2B6642&years=1801-1900');
+      expect(byBook.body.styles.local).toEqual(fine({ unassessed: 1, regular: 1 }));
+      expect(byBook.body.styles_reviewed.local).toEqual(fine({ unassessed: 1, regular: 0 }));
+      expect(byBook.body.styles_flagged.local).toEqual(fine({ unassessed: 1 }));
+    } finally {
+      db.exec(`UPDATE crops SET state=1 WHERE id=${cid}; DELETE FROM tally WHERE gen=5 AND char=${G.時}; DELETE FROM imports WHERE stamp='style-rev';`);
+    }
   });
 });
 
@@ -659,7 +692,9 @@ describe('a gallery of the corpus', () => {
     const unassigned = await get('/layers/candidates?code_point=U%2B306D&scope=grapheme&visual_group=unassigned');
     expect(ids(unassigned.body.glyph_items)).toEqual([crop(PAGE_C, 3), crop(PAGE_C, 2), crop(PAGE_C, 4)]);
     const grouped = await get('/layers/candidates?code_point=U%2B306D&scope=grapheme&visual_group=U%2B306D%3Aabc&limit=1');
-    expect([ids(grouped.body.glyph_items), grouped.body.styles]).toEqual([[crop(PAGE_C, 3)], {
+    expect([ids(grouped.body.glyph_items), grouped.body.styles, grouped.body.styles_reviewed]).toEqual([[crop(PAGE_C, 3)], {
+      regular: 0, ming: 0, gothic: 0, running: 0, cursive: 1, clerical: 0, seal: 0, unassessed: 1,
+    }, {
       regular: 0, ming: 0, gothic: 0, running: 0, cursive: 1, clerical: 0, seal: 0, unassessed: 1,
     }]);
     const next = await get(`/layers/candidates?code_point=U%2B306D&scope=grapheme&visual_group=U%2B306D%3Aabc&limit=1&after=${grouped.body.next}`);
@@ -685,6 +720,10 @@ describe('a gallery grouped by book', () => {
       ['codh:c', 'C', 0, 1, [[crop(PAGE_C, 0), 'corpus']]]]);
     expect([body.total, body.next, body.withheld]).toEqual([3, null, 1]);
     expect(body.styles).toEqual({
+      local: { regular: 1, ming: 0, gothic: 0, running: 1, cursive: 1, clerical: 0, seal: 0, unassessed: 2 },
+      corpus: { regular: 0, ming: 0, gothic: 0, running: 0, cursive: 0, clerical: 0, seal: 0, unassessed: 2 },
+    });
+    expect(body.styles_reviewed).toEqual({
       local: { regular: 1, ming: 0, gothic: 0, running: 1, cursive: 1, clerical: 0, seal: 0, unassessed: 2 },
       corpus: { regular: 0, ming: 0, gothic: 0, running: 0, cursive: 0, clerical: 0, seal: 0, unassessed: 2 },
     });

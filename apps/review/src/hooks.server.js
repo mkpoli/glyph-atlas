@@ -96,12 +96,13 @@ export async function handle({ event, resolve }) {
     const fontSource = isFontSource(event.cookies.get(FONT_SOURCE_COOKIE)) ? event.cookies.get(FONT_SOURCE_COOKIE) : 'web'
     const strippedPath = '/' + rest.join('/')
     const bridge = globalThis.__GLYPH_ATLAS_API__
-    const edgeCache = typeof caches !== 'undefined' && !env.ATLAS_REVIEW_API && !event.isDataRequest && !event.isSubRequest && event.platform?.env && event.platform?.ctx && bridge?.catalogueVersion && isCacheableHtmlRequest(event.request, strippedPath)
+    const htmlVersion = bridge?.publicationVersion ?? bridge?.catalogueVersion
+    const edgeCache = typeof caches !== 'undefined' && !env.ATLAS_REVIEW_API && !event.isDataRequest && !event.isSubRequest && event.platform?.env && event.platform?.ctx && htmlVersion && isCacheableHtmlRequest(event.request, strippedPath)
       ? caches.default
       : null
     let cacheKey = null
     if (edgeCache) {
-      const pubVersion = await bridge.catalogueVersion(event.platform.env).catch(() => null)
+      const pubVersion = await htmlVersion(event.platform.env).catch(() => null)
       if (pubVersion) {
         cacheKey = htmlCacheKey(event.url, { theme, typeface, fontSource, buildVersion, pubVersion })
         const hit = await edgeCache.match(cacheKey).catch(() => null)

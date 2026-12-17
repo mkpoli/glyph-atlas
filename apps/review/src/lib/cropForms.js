@@ -78,20 +78,19 @@ export function listForms(char) {
       const twin = v => twins.has(v.char)
       const family = sealsLast(card?.grapheme?.members ?? [{ char }]).filter(offered)
       const members = family.filter(v => !twin(v)).map(entry)
-      const figureEntry = figure => ({ ...entry(figure), mj: figure.mj })
+      const figureEntry = figure => ({ ...entry(figure), mj: figure.mj, ...(figure.ids ? { ids: figure.ids } : {}) })
       const shapeEntry = ({ text, regions }) => ({ char: text, code_point: null, script: '', encoded: false, regions, lang: langOf(regions) })
       const shapes = regional.map(shapeEntry)
       const found = card?.variants ?? {}
       const writers = new Set((found.writers ?? []).map(v => v.char)), writes = new Set((found.writes ?? []).map(v => v.char))
-      // The card's order: a form that writes this grapheme first (後: 后), then the others.
-      const forms = [...found.items ?? [], ...(found.related ?? []).filter(v => v.written || writers.has(v.char))].filter(v => !writes.has(v.char) && offered(v) && !twin(v))
+      // One drawn as the bare character or already described by an offered figure is among the forms set apart.
+      const apart = new Set([...alike.figures.map(figure => figure.char), ...alike.shapes.map(shape => shape.text), ...alike.described ?? []])
+      const forms = [...found.items ?? [], ...(found.related ?? []).filter(v => v.written || writers.has(v.char))].filter(v => !writes.has(v.char) && offered(v) && !twin(v) && !apart.has(v.char))
         .sort((a, b) => writers.has(b.char) - writers.has(a.char))
-      // One drawn as the bare character is among the forms set apart.
-      const apart = new Set([...alike.figures.map(figure => figure.char), ...alike.shapes.map(shape => shape.text)])
       const carried = (found.forms ?? []).filter(form => !apart.has(form.char)).map(carriedEntry)
       const variants = [...figures.map(figureEntry), ...shapes, ...forms.map(entry), ...carried]
       const related = [...found.items ?? [], ...found.related ?? []].filter(v => !forms.includes(v) && offered(v) && !twin(v)).map(entry)
-      const derived = (found.derived ?? []).map(derivedEntry)
+      const derived = (found.derived ?? []).filter(form => !apart.has(form.char)).map(derivedEntry)
       const seen = new Set(members.map(m => m.char))
       const fresh = list => list.filter(item => !seen.has(item.char) && seen.add(item.char))
       return { members, variants: fresh(variants), related: fresh(related), derived: fresh(derived),
@@ -247,6 +246,32 @@ export async function setStructure(form, target, { remove = false } = {}) {
   } catch (error) { if (error.status) filed.delete(key); throw error }
 }
 
+const STRUCTURE_BATCH = 48
+const structureBatches = new Map()
+/**
+ * Move or clear the reader's `has_structure` claims on many forms in atomic batches (used when
+ * renaming or dissolving a 構形 folder). Each move is `{ form, ...target }` or
+ * `{ form, structure, remove: true }`.
+ */
+export async function setStructuresBatch(moves) {
+  let moved = 0, removed = 0
+  for (let from = 0; from < moves.length; from += STRUCTURE_BATCH) {
+    const part = moves.slice(from, from + STRUCTURE_BATCH)
+    const key = JSON.stringify(part)
+    if (!structureBatches.has(key)) structureBatches.set(key, crypto.randomUUID())
+    try {
+      const result = await request('/atlas/structures/batch', { id: structureBatches.get(key), moves: part })
+      structureBatches.delete(key)
+      moved += result.moved ?? 0
+      removed += result.removed ?? 0
+    } catch (error) {
+      if (error.status) structureBatches.delete(key)
+      throw error
+    }
+  }
+  return { moved, removed }
+}
+
 // One submission id per fold, so a retry after a lost answer is the same write.
 const folds = new Map()
 /**
@@ -263,4 +288,11 @@ export async function setFold(from, into) {
     folds.delete(key)
     return result
   } catch (error) { if (error.status) folds.delete(key); throw error }
+}
+
+/**
+ * Persists the display order of 構形 trays for a grapheme (`order` is an array of `st:...` ids).
+ */
+export async function setStructureOrder(grapheme, order) {
+  return await request('/atlas/structures/order', { grapheme, order })
 }

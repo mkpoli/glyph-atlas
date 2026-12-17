@@ -1,3 +1,4 @@
+import { DAMAGE_COLUMNS, DAMAGE_JOIN, damageFields, type DamageRow } from './cropDamage';
 // A crop's record on glyph-atlas-v3, as the inspector reads it: the bundle entry (a collected crop) or the
 // published record its entry points to (a corpus glyph), under the crop's row and what reviews and form
 // decisions have set since. The publisher leaves out of a bundle entry the fields a row, a review or a form
@@ -19,6 +20,19 @@ export function redrawLimits(data: Json): { x: number; y: number; w: number; h: 
   if (data?.context === false || data?.proxyable === false || !c || !data?.crop_box || !data?.context_image) return null;
   if (!Array.isArray(s) || !(s[0] > 0) || !(s[1] > 0)) return null;
   return { x: Math.floor(c.x / s[0]), y: Math.floor(c.y / s[1]), w: Math.ceil((c.x + c.w) / s[0]) - Math.floor(c.x / s[0]), h: Math.ceil((c.y + c.h) / s[1]) - Math.floor(c.y / s[1]) };
+}
+
+/** Whether a crop record or bundle entry can be redrawn without reading its page bundle. */
+export function isCropEditable(data: Json): boolean {
+  if (redrawLimits(data)) return true;
+  const s = data?.source_scale ?? [1, 1];
+  return Boolean(
+    data?.context_basis === 'page_photo'
+    && data?.context !== false
+    && data?.proxyable !== false
+    && data?.crop_box
+    && Array.isArray(s) && s[0] > 0 && s[1] > 0,
+  );
 }
 // A crop's evidence version: its id, its image checksum and its box in whole pixels; a box of anything
 // else has none. A crop is named by its public id.
@@ -43,7 +57,7 @@ export const recordState = (state: string | null) => state === null || MARK_STAT
 const STYLE_KEYS = new Set(['seal', 'clerical', 'regular', 'running', 'cursive', 'ming', 'gothic', 'mixed', 'unassessed']);
 const recordStyle = (style: string | null) => style !== null && STYLE_KEYS.has(style) ? style : 'unassessed';
 
-export type RecordRow = { id: number; kind: number; book: number; state: string | null; revision: number; cut: number;
+export type RecordRow = DamageRow & { id: number; kind: number; book: number; state: string | null; revision: number; cut: number;
   category: string | null; char: string | null; head: string | null; production: string | null; rev: number; page_key: string;
   document: string; x: number | null; y: number | null; w: number | null; h: number | null; issue: string | null;
   reviewed: number; written: number; settled: number; redrawn_at: number | null; cluster_key: string | null; form_row: number; glyph_set: number; form: string | null; form_issue: string | null;
@@ -78,7 +92,7 @@ export const FORM_COLUMNS = `fc.key AS cluster_key,fg.crop IS NOT NULL AS form_r
   iif(fg.crop IS NULL,fc.written_family,fg.written_family) AS written_family`;
 export const FORM_JOINS = 'LEFT JOIN form_glyphs fg ON fg.crop=c.id LEFT JOIN form_clusters fc ON fc.id=coalesce(fg.cluster,c.cluster)';
 export type FormColumns = Pick<RecordRow, 'id' | 'cluster_key' | 'form_row' | 'glyph_set' | 'form' | 'form_issue' | 'form_character' | 'written_family'>;
-export const recordQuery = () => `SELECT c.id,c.kind,c.book,s.key AS state,c.revision,c.cut,k.key AS category,g.text AS char,
+export const recordQuery = () => `SELECT c.id,${DAMAGE_COLUMNS},c.kind,c.book,s.key AS state,c.revision,c.cut,k.key AS category,g.text AS char,
   h.text AS head,p.key AS production,pg.rev,pg.key AS page_key,b.key AS document,r.x,r.y,r.w,r.h,
   CASE WHEN s.key='flagged' THEN (SELECT i.key FROM events e LEFT JOIN codes i ON i.field='issue' AND i.code=coalesce(e.kept_issue,e.issue)
     WHERE e.crop=c.id ORDER BY e.revision DESC LIMIT 1) END AS issue,
@@ -95,6 +109,7 @@ export const recordQuery = () => `SELECT c.id,c.kind,c.book,s.key AS state,c.rev
   LEFT JOIN codes st ON st.field='style' AND st.code=c.style
   LEFT JOIN graphemes g ON g.id=c.char LEFT JOIN graphemes h ON h.id=g.head LEFT JOIN productions p ON p.id=c.production
   LEFT JOIN reviews r ON r.crop=c.id ${FORM_JOINS}
+  ${DAMAGE_JOIN}
   WHERE c.id=?1 AND c.kind<2`;
 
 // A corpus glyph's forms tool row, in the shape `formed` reads: its `form_glyphs` row (its own glyph
@@ -153,7 +168,7 @@ export function cropRecord(row: RecordRow, base: Json, source: string): Json {
   Object.assign(record, { id: publicId(row.id), source_id: source, ...(corpus ? { origin: 'corpus' } : {}) });
   if (!corpus) Object.assign(record, { label: row.char ?? record.label, production: row.production ?? 'unknown', page_id: row.page_key });
   Object.assign(record, { state: recordState(row.state), revision: row.settled });
-  Object.assign(record, styleFields(row));
+  Object.assign(record, styleFields(row), damageFields(row), { damage_revision: row.damage_revision ?? 0 });
   // A review keeps the crop's category on its record, and the issue it stands flagged for.
   if (row.reviewed) record.category = row.category ?? categoryOf(record.label ?? '');
   if (row.reviewed || row.issue !== null) record.issue = record.state !== 'flagged' ? null : recordIssue(row.issue);
@@ -187,16 +202,43 @@ function isPublicHttpsService(raw: unknown): raw is string {
   }
 }
 
-/** Derive a clamped IIIF context viewport (`derived_viewport`) when a proxyable IIIF corpus crop was
- *  exported without a packed `context_image`/`context_box` (e.g. `honkoku-lines` with remote-only pages). */
+const HOSTED_MEDIA_RE = /^\/atlas\/media\/[a-f0-9]{64}\.webp$/;
+
+/** Derive a full-page context viewport (`page_photo`) when a crop was exported without a packed
+ *  `context_image`/`context_box` and its page bundle holds a hosted `page.photo`. */
+export function pagePhotoContextFor(
+  record: Json,
+  page: Json | null,
+): { context: true; context_box: { x: number; y: number; w: number; h: number }; context_image: string; context_basis: 'page_photo' } | null {
+  if (record?.context === false || record?.proxyable === false) return null;
+  if (record?.context_image && record?.context_box) return null;
+  const photo = page?.photo;
+  if (typeof photo !== 'string' || !HOSTED_MEDIA_RE.test(photo)) return null;
+  const pageW = Number(page?.width), pageH = Number(page?.height);
+  if (!(pageW > 0) || !(pageH > 0)) return null;
+  const box = record?.crop_box;
+  if (!box || !Number.isFinite(box.x) || !Number.isFinite(box.y) || !(box.w > 0) || !(box.h > 0)) return null;
+  const s = record?.source_scale ?? [1, 1];
+  if (!Array.isArray(s) || !(s[0] > 0) || !(s[1] > 0)) return null;
+  const w = Math.round(pageW * s[0]), h = Math.round(pageH * s[1]);
+  if (!(w > 0) || !(h > 0)) return null;
+  return { context: true, context_box: { x: 0, y: 0, w, h }, context_image: photo, context_basis: 'page_photo' };
+}
+
+/** Derive a clamped IIIF context viewport (`derived_viewport`) when a proxyable IIIF crop was
+ *  exported without a packed `context_image`/`context_box` (e.g. `honkoku-lines` with remote-only
+ *  pages or an opted-out book with an IIIF service). */
 export function iiifContextFor(
   record: Json,
   pageSize: { width: number; height: number } | null,
+  fallbackService?: string | null,
 ): { context: true; context_box: { x: number; y: number; w: number; h: number }; context_image: string; context_basis: 'derived_viewport' } | null {
-  if (record?.origin !== 'corpus' || record?.context === false || record?.proxyable === false) return null;
+  if (record?.context === false || record?.proxyable === false) return null;
   if (record?.context_image && record?.context_box) return null;
-  const service = record?.source?.image_service;
+  const service = record?.source?.image_service ?? fallbackService ?? null;
   const box = record?.crop_box;
+  const s = record?.source_scale ?? [1, 1];
+  if (!Array.isArray(s) || s[0] !== 1 || s[1] !== 1) return null;
   if (!isPublicHttpsService(service) || !box || !pageSize) return null;
   const { width: pageW, height: pageH } = pageSize;
   if (!(pageW > 0) || !(pageH > 0)) return null;
@@ -251,6 +293,20 @@ async function fetchIiifSize(service: string): Promise<{ width: number; height: 
   return pending;
 }
 
+/** Corpus records can point at a photograph held by a collected page in the same book. */
+export async function collectedScan(env: Env, record: Json) {
+  const key = record?.source?.page_id, document = record?.source?.document_id;
+  if (!document || !key || typeof key !== 'string' || key.startsWith('corpus:')) return null;
+  try {
+    const scan = await env.ATLAS.prepare('SELECT id,rev FROM pages WHERE key=?').bind(key).first<{ id: number; rev: number }>();
+    const page = scan ? (await bundle(env, scan.id, scan.rev))?.page : null;
+    return page?.document === document && page.id === key ? page : null;
+  } catch (error) {
+    console.warn('Could not read the optional scan for a corpus crop', key, error);
+    return null;
+  }
+}
+
 async function resolveIiifPageSize(env: Env, row: RecordRow, record: Json, page: Json | null): Promise<{ width: number; height: number } | null> {
   if (page && page.width > 0 && page.height > 0) return { width: page.width, height: page.height };
   const sourcePageId = record?.source?.page_id;
@@ -266,6 +322,25 @@ async function resolveIiifPageSize(env: Env, row: RecordRow, record: Json, page:
   return isPublicHttpsService(service) ? fetchIiifSize(service) : null;
 }
 
+/** Derive missing `context_image`/`context_box` from a hosted `page.photo` or IIIF `service`.
+ *  Shared by inspector hydration and review box-redraw validation. */
+export async function resolveDerivedContext(
+  env: Env,
+  record: Json,
+  page: Json | null,
+  pageKey?: string | null,
+): Promise<{ context: true; context_box: { x: number; y: number; w: number; h: number }; context_image: string; context_basis: 'page_photo' | 'derived_viewport' } | null> {
+  if (record?.context === false || record?.proxyable === false) return null;
+  if ((record?.context_image && record?.context_box) || !record?.crop_box) return null;
+  if (!page && !record.source?.image_service) page = await collectedScan(env, record);
+  const derivedPage = pagePhotoContextFor(record, page);
+  if (derivedPage) return derivedPage;
+  const service = record.source?.image_service ?? page?.service ?? null;
+  if (!isPublicHttpsService(service)) return null;
+  const dims = await resolveIiifPageSize(env, { page_key: pageKey ?? '' } as RecordRow, record, page);
+  return iiifContextFor(record, dims, service);
+}
+
 export type FoundCrop = { row: RecordRow; entry: Entry; base: Json; record: Json };
 /** Hydrate a crop's bundle entry and record from an already-read `RecordRow`. */
 export async function hydrateCrop(env: Env, row: RecordRow): Promise<FoundCrop | null> {
@@ -279,15 +354,10 @@ export async function hydrateCrop(env: Env, row: RecordRow): Promise<FoundCrop |
   }
   if (!base) return null;
   let record = cropRecord(row, base, entry.id);
-  if (row.kind === 1 && record.context !== false && record.proxyable !== false
-    && (!record.context_image || !record.context_box)
-    && isPublicHttpsService(record.source?.image_service) && record.crop_box) {
-    const dims = await resolveIiifPageSize(env, row, record, b?.page ?? null);
-    const derived = iiifContextFor(record, dims);
-    if (derived) {
-      record = { ...record, ...derived };
-      record.crop_editable = Boolean(redrawLimits(record));
-    }
+  const derived = await resolveDerivedContext(env, record, b?.page ?? null, row.page_key);
+  if (derived) {
+    record = { ...record, ...derived };
+    record.crop_editable = Boolean(redrawLimits(record));
   }
   return { row, entry, base, record: row.written && row.char ? record : (await underHeads(env, [{ record, char: row.char, head: row.head }]))[0] };
 }

@@ -482,9 +482,10 @@
   let formStyle = $state(null)
   // The forms the bar offers a selection: those the inspector offers a crop of the round's grapheme
   // (`listGrapheme`), its members until they are read and where they cannot be, with the character each names.
-  let barRead = $state({ of: '', chips: [], bases: null })
+  let barRead = $state({ of: '', chips: [], bases: null }), barVersion = $state(0)
   $effect(() => {
     const char = graphemeChar
+    void barVersion
     if (!char) return
     let live = true
     listGrapheme(char, [char]).then(found => { if (live) barRead = { of: char, chips: found.chips ?? [], bases: found.bases ?? null } }, () => {})
@@ -590,6 +591,7 @@
     await assignForm(form, Object.values(claims).map(claim => claim.crop), claims, false, named)
     const lost = Object.values(claims).filter(claim => !markedAs[claim.crop.id])
     if (lost.length) await unmarkForms(lost).catch(() => {})
+    if (Object.keys(claims).length > lost.length && (isDescription(form) || isFigure(form))) barVersion += 1
     const waited = kept.map(crop => crop.id)
     selected = without(selected, waited); choices = without(choices, waited)
     if (waited.length && !formError) formError = t('client.pausedKept')
@@ -766,6 +768,7 @@
         const back = failure ? [...marked.map(({ crop }) => crop.id), ...paused.map(crop => crop.id)] : Object.keys(claims)
         const now = new Map(marked.map(({ crop }) => [crop.id, crop.form]))
         items = items.map(i => now.has(i.id) ? { ...i, form: now.get(i.id) } : i)
+        if (marked.length) barVersion += 1
         for (const id of back) delete claims[id]
         unmark(back)
         if (failure) throw failure

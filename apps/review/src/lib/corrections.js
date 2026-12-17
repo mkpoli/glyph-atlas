@@ -113,6 +113,45 @@ export function reportByReason(report) {
   return REASONS.map(reason => [reason, report.filter(entry => entry.reason === reason).map(entry => entry.id)]).filter(([, ids]) => ids.length)
 }
 
+/**
+ * Reconcile form claims (`marked` from `markForms`) with the confirmation pass that follows them:
+ * crops that were confirmed, already checked, unassigned (no single character to confirm), or whose
+ * confirmation is queued while writes are paused keep their form claim (`kept`); crops the
+ * confirmation planned to send but skipped or failed to reach are returned in `lost` so their form
+ * claims can be rolled back, with any server-reported issues in `report` and `stale`.
+ */
+export function describedOutcome(marked, plan, outcome, confirmKept = []) {
+  const planned = new Set(plan.crops.map(crop => crop.id))
+  const paused = new Set(confirmKept.flatMap(batch => batch.crops).map(crop => crop.id))
+  const byReport = new Map(outcome.report.map(entry => [entry.id, entry]))
+  const kept = [], lost = [], confirmed = new Map(), alreadyChecked = new Set(), report = [], stale = []
+  for (const entry of marked) {
+    const id = entry.crop.id
+    if (!planned.has(id)) { kept.push(entry); continue }
+    const saved = outcome.saved.get(id)
+    if (saved) {
+      kept.push(entry)
+      confirmed.set(id, saved)
+      const flagged = byReport.get(id)
+      if (flagged?.reason === 'flagged') report.push(flagged)
+      continue
+    }
+    const reported = byReport.get(id)
+    if (reported?.reason === 'checked') {
+      kept.push(entry)
+      alreadyChecked.add(id)
+      continue
+    }
+    if (paused.has(id)) { kept.push(entry); continue }
+    lost.push(entry)
+    if (reported) {
+      report.push(reported)
+      stale.push(id)
+    }
+  }
+  return { kept, lost, confirmed, alreadyChecked, report, stale }
+}
+
 const forget = batch => { if (submissions.get(batch.key) === batch.id) submissions.delete(batch.key) }
 
 /**
@@ -139,7 +178,9 @@ export async function sendBatches(batches, send) {
  * them again.
  */
 export function restoredCrops(before, answered) {
-  const revisions = new Map(answered.flatMap(({ result }) => result?.results ?? []).map(r => [r.target_id, r.revision]))
+  const revisions = new Map(answered.flatMap(({ result }) => result?.results ?? [])
+    .filter(r => r.revision != null)
+    .map(r => [r.target_id, r.revision]))
   const restored = {}
   for (const [id, item] of Object.entries(before)) {
     if (!revisions.has(id)) return null
