@@ -116,7 +116,7 @@ describe('a crop’s citation', () => {
 describe('a character’s citation', () => {
   const card = { code_point: 'U+1B002', char: '𛀂', grapheme: { code_point: 'U+3042', char: 'あ' } };
   it('names the grapheme or the form alone, each at its own page', () => {
-    expect(characterEntry('grapheme', card)).toEqual({ kind: 'grapheme', id: 'U+3042', label: 'あ', codePoint: 'U+3042', path: '/grapheme/U+3042' });
+    expect(characterEntry('grapheme', card)).toEqual({ kind: 'grapheme', id: 'U+3042', label: 'あア𛀂', key: 'あ', codePoint: 'U+3042', path: '/grapheme/U+3042' });
     expect(characterEntry('form', card).path).toBe('/character/U+1B002');
     expect(characterEntry('form', { code_point: 'U+304B U+309A', char: 'か゚' }).path).toBe('/character/U+304B-U+309A');
   });
