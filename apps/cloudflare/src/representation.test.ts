@@ -148,4 +148,13 @@ test('curated lossless IDS component folds normalize subtrees conservatively', a
   expect(typed('⿱⿰十十早')).toEqual({ scheme: 'ids', value: '⿱⿰十十早', namespace: null, version: null })
   expect(typed('⿱⿰亻匕木')).toEqual({ scheme: 'ids', value: '⿱⿰亻匕木', namespace: null, version: null })
   expect(typed('⿰木⿱口口')).toEqual({ scheme: 'ids', value: '⿰木⿱口口', namespace: null, version: null })
+  // Asymmetric lossless folds (太, 犬, 𫩏): ⿳吅⿱大丶吅 -> ⿳吅太吅 and ⿳吅太⿴口丨 -> ⿳吅太𫩏,
+  // while ⿻大丶 and ⿻口丨 stay unfolded.
+  expect(typed('⿳吅⿱大丶吅')).toEqual({ scheme: 'ids', value: '⿳吅太吅', namespace: null, version: null })
+  expect(typed('⿳吅⿵大丶吅')).toEqual({ scheme: 'ids', value: '⿳吅太吅', namespace: null, version: null })
+  expect(typed('⿳吅太⿴囗丨')).toEqual({ scheme: 'ids', value: '⿳吅太𫩏', namespace: null, version: null })
+  expect(typed('⿳吅太⿴口丨')).toEqual({ scheme: 'ids', value: '⿳吅太𫩏', namespace: null, version: null })
+  expect(typed('⿳吅⿺大丶𫩏')).toEqual({ scheme: 'ids', value: '⿳吅犬𫩏', namespace: null, version: null })
+  expect(typed('⿳𫩏⿻大丶𫩏')).toEqual({ scheme: 'ids', value: '⿳𫩏⿻大丶𫩏', namespace: null, version: null })
+  expect(typed('⿰木⿻口丨')).toEqual({ scheme: 'ids', value: '⿰木⿻口丨', namespace: null, version: null })
 })

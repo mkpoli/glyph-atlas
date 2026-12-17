@@ -88,3 +88,8 @@ sequence	component	note
 ⿱力⿰力力	劦	three 力 (keeps ⿰力力 unfolded standalone)
 ⿱止⿰止止	歮	three 止 (keeps ⿰止止 unfolded standalone)
 ⿱心⿰心心	惢	three 心 (keeps ⿰心心 unfolded standalone)
+⿵大丶	太	大 over 丶 (BabelStone IDS for 太)
+⿱大丶	太	大 over 丶 (e.g. ⿳吅⿱大丶吅 -> ⿳吅太吅; ⿻大丶 stays unfolded)
+⿺大丶	犬	大 with upper-right 丶 (BabelStone IDS for 犬)
+⿴囗丨	𫩏	connected double mouth (BabelStone IDS for 𫩏; distinct from 吅)
+⿴口丨	𫩏	connected double mouth (e.g. ⿳吅太⿴口丨 -> ⿳吅太𫩏; ⿻口丨 is 中 and stays unfolded)
