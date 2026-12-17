@@ -28,6 +28,7 @@ export const SECONDARY_NAV_GROUPS = [
     labelKey: 'nav.group.project',
     items: [
       { path: '/about', labelKey: 'about.title' },
+      { path: '/blog', labelKey: 'blog.title' },
       { path: '/contact', labelKey: 'contact.title' },
       { path: '/design', labelKey: 'nav.design' },
       { path: '/privacy', labelKey: 'footer.privacy', mark: 'privacy' },
