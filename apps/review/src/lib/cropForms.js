@@ -246,6 +246,32 @@ export async function setStructure(form, target, { remove = false } = {}) {
   } catch (error) { if (error.status) filed.delete(key); throw error }
 }
 
+const STRUCTURE_BATCH = 48
+const structureBatches = new Map()
+/**
+ * Move or clear the reader's `has_structure` claims on many forms in atomic batches (used when
+ * renaming or dissolving a 構形 folder). Each move is `{ form, ...target }` or
+ * `{ form, structure, remove: true }`.
+ */
+export async function setStructuresBatch(moves) {
+  let moved = 0, removed = 0
+  for (let from = 0; from < moves.length; from += STRUCTURE_BATCH) {
+    const part = moves.slice(from, from + STRUCTURE_BATCH)
+    const key = JSON.stringify(part)
+    if (!structureBatches.has(key)) structureBatches.set(key, crypto.randomUUID())
+    try {
+      const result = await request('/atlas/structures/batch', { id: structureBatches.get(key), moves: part })
+      structureBatches.delete(key)
+      moved += result.moved ?? 0
+      removed += result.removed ?? 0
+    } catch (error) {
+      if (error.status) structureBatches.delete(key)
+      throw error
+    }
+  }
+  return { moved, removed }
+}
+
 // One submission id per fold, so a retry after a lost answer is the same write.
 const folds = new Map()
 /**
