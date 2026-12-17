@@ -127,7 +127,10 @@
     editing = !editing
     if (editing) {
       drawing = false
-      if (!selectedId && focus && unitById(focus)) selectedId = focus
+      if (!selectedId && focus && unitById(focus)) {
+        selectedId = focus
+        scrollListToUnit(focus, { smooth: false })
+      }
     } else {
       adding = false
       selectedId = null
@@ -339,6 +342,18 @@
     tx = (r.width - data.width * scale) / 2
     ty = (r.height - data.height * scale) / 2
   }
+  /** Scroll the right-hand glyph list so `id` is centred in view. */
+  function scrollListToUnit(id, { smooth = true } = {}) {
+    if (!list || !id) return
+    tick().then(() => {
+      if (!list) return
+      const item = [...list.querySelectorAll('button[data-list-unit]')].find(el => el.dataset.listUnit === id)
+      if (!item) return
+      const a = item.getBoundingClientRect(), b = list.getBoundingClientRect()
+      const target = Math.max(0, list.scrollTop + (a.top - b.top) - (b.height - a.height) / 2)
+      list.scrollTo({ top: target, behavior: smooth ? 'smooth' : 'auto' })
+    })
+  }
   /** Opens on the focused crop: centred, its longer side a twelfth of the view's shorter one, or the whole page if that is nearer. */
   function centreFocus() {
     const box = data?.units.find(unit => unit.id === focus)?.box
@@ -347,10 +362,7 @@
     scale = Math.min(8, Math.max(fitted, Math.min(r.width, r.height) / (Math.max(box.w, box.h) * 12)))
     tx = r.width / 2 - (box.x + box.w / 2) * scale
     ty = r.height / 2 - (box.y + box.h / 2) * scale
-    const item = list?.querySelector('button.focused')
-    if (!item) return
-    const a = item.getBoundingClientRect(), b = list.getBoundingClientRect()
-    list.scrollTop += a.top - b.top - (b.height - a.height) / 2
+    scrollListToUnit(focus, { smooth: false })
   }
   function zoomAt(factor, cx, cy) {
     const next = Math.min(8, Math.max(fitted * 0.5, scale * factor))
@@ -438,6 +450,7 @@
       selectedId = id
       entryPopupId = id
       adding = false
+      scrollListToUnit(id)
       tick().then(() => popupInput?.focus())
       return
     }
@@ -446,8 +459,10 @@
       const id = !finished.moved && finished.target?.dataset?.unit
       if (id) {
         const unit = unitById(id)
-        if (editing) selectedId = unit?.id ?? null
-        else choose(unit)
+        if (editing) {
+          selectedId = unit?.id ?? null
+          if (unit) scrollListToUnit(unit.id)
+        } else choose(unit)
       } else if (!finished.moved && editing) {
         selectedId = null
       }
@@ -691,7 +706,7 @@
                         class:manual={unit.manual || (unit.detected && !unit.proposed)}
                         class:proposed={unit.proposed}
                         class:unidentified={!effectiveChar(unit)}
-                        class:focused={unit.id === focus}
+                        class:focused={!editing && unit.id === focus}
                         class:edited={isEdited(unit)}
                         class:bad-crop={Boolean(edits[unit.id]?.badCrop || edits[unit.id]?.retire)}
                         class:selected={editing && unit.id === selectedId}
@@ -796,7 +811,7 @@
           </div>
         {/if}
       </div>
-      <aside class="page-boxes" bind:this={list}>
+      <aside class="page-boxes">
         <h2>{t('pages.boxes.count', { count: shownUnits.length })}{#if proposedCount}<span class="proposed-count">{t('pages.boxes.proposed', { count: proposedCount })}</span>{/if}</h2>
         {#if editing && allUnits.length > 1}
           <div class="order-toolbar" role="group" aria-label={t('pages.order.title')}>
@@ -886,7 +901,7 @@
         {/if}
         {#if data.drawable && !editing}<p class="page-note">{t('pages.draw.hint')}</p>{/if}
         {#if shownUnits.length}
-          <ul>
+          <ul bind:this={list}>
             {#each shownUnits as unit (unit.id)}
               {@const idx = position.get(unit.id)}
               <li class:drop-target={editing && dropIndex === idx && dragIndex !== idx}
@@ -911,10 +926,11 @@
                     moveInOrder(from, idx)
                   }}
                   ondragend={() => { dragIndex = -1; dropIndex = -1 }}>
-                <button data-role={unitRole(unit)} title={origin(unit)} onclick={() => choose(unit)}
+                <button data-list-unit={unit.id} data-role={unitRole(unit)} title={origin(unit)} onclick={() => choose(unit)}
+                        aria-current={editing && unit.id === selectedId ? 'true' : undefined}
                         class:manual={onPage(unit) && !unit.proposed}
                         class:proposed={unit.proposed}
-                        class:focused={unit.id === focus || (editing && unit.id === selectedId)}
+                        class:focused={editing ? unit.id === selectedId : unit.id === focus}
                         class:edited={isEdited(unit)}>
                   {#if editing}<span class="drag-grip" aria-hidden="true">⋮⋮</span>{/if}
                   <span class="box-seq">{idx + 1}</span>
@@ -1026,9 +1042,9 @@
   .page-boxes li button.edited small{color:light-dark(#0e8a7a, #3ec4b2);font-weight:600}
   .page-note{font-size:12px;color:var(--muted)}
   .page-note.missing{padding:40px;text-align:center}
-  .page-boxes{overflow:auto;border-left:1px solid var(--line);padding-left:16px}
-  .page-boxes h2{font-size:13px;font-weight:500;margin-bottom:6px}
-  .page-boxes ul{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:4px}
+  .page-boxes{display:flex;flex-direction:column;min-height:0;overflow:hidden;border-left:1px solid var(--line);padding-left:16px}
+  .page-boxes h2{flex:none;font-size:13px;font-weight:500;margin-bottom:6px}
+  .page-boxes ul{flex:1;min-height:0;overflow:auto;list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
   .page-boxes li{display:flex;align-items:center;gap:4px}
   .page-boxes li button{display:flex;align-items:center;gap:10px;flex:1;min-width:0;padding:6px 8px;border:1px solid transparent;background:transparent;text-align:left;font-size:12px}
   .page-boxes li .box-remove-inline{flex:none;width:24px;height:24px;padding:0;justify-content:center;font-size:15px;color:var(--muted);border-radius:5px}
@@ -1063,6 +1079,7 @@
   @media(max-width:700px){
     .page-view{height:calc(100dvh - 73px);padding:0 16px 12px}
     .page-workspace{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}
-    .page-boxes{border-left:0;padding-left:0;max-height:160px}
+    .page-boxes{border-left:0;padding-left:0;max-height:160px;overflow:auto}
+    .page-boxes ul{overflow:visible}
   }
 </style>
