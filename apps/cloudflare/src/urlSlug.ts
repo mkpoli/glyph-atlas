@@ -14,10 +14,12 @@ const formatPoint = (cp: number) => 'U+' + cp.toString(16).toUpperCase().padStar
 export const pointOfText = (value: string): string =>
   [...value].map(ch => formatPoint(ch.codePointAt(0)!)).join(' ');
 
+const isValidCodePoint = (cp: number) => cp <= 0x10FFFF && (cp < 0xD800 || cp > 0xDFFF);
+
 export function codePointToText(key: string): string | null {
   if (!/^U\+[0-9A-F]{4,6}(\s+U\+[0-9A-F]{4,6})*$/i.test(key?.trim() ?? '')) return null;
   const points = key.trim().split(/\s+/).map(p => parseInt(p.slice(2), 16));
-  return points.every(p => p <= 0x10FFFF) ? String.fromCodePoint(...points) : null;
+  return points.every(isValidCodePoint) ? String.fromCodePoint(...points) : null;
 }
 
 /**
@@ -98,14 +100,14 @@ export function decodeGlyphSlug(segment: string): DecodedGlyphSlug | null {
   let wasLegacyCodePoint = false;
   if (LEGACY_CP_RE.test(decoded)) {
     const parts = decoded.split('-').map(p => parseInt(p.slice(2), 16));
-    if (parts.some(p => p > 0x10FFFF)) return null;
+    if (parts.some(p => !isValidCodePoint(p))) return null;
     text = normalizePreservingCompatibility(String.fromCodePoint(...parts));
     wasLegacyCodePoint = true;
   } else {
     let invalid = false;
     const expanded = decoded.replace(INLINE_CP_RE, (_, hex) => {
       const cp = parseInt(hex, 16);
-      if (cp > 0x10FFFF) { invalid = true; return ''; }
+      if (!isValidCodePoint(cp)) { invalid = true; return ''; }
       return String.fromCodePoint(cp);
     });
     if (invalid || !expanded) return null;

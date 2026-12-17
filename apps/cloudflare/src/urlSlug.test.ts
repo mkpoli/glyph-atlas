@@ -29,6 +29,9 @@ describe('urlSlug', () => {
     expect(decodeGlyphSlug('fm:cb6bc120279b26df0f57e22e98c43fae')).toBeNull();
     expect(decodeGlyphSlug('st:abc')).toBeNull();
     expect(decodeGlyphSlug('U+110000')).toBeNull();
+    expect(decodeGlyphSlug('U+D800')).toBeNull();
+    expect(decodeGlyphSlug('字U+DFFF')).toBeNull();
+    expect(canonicalRedirectPath('/form/U+D800')).toBeNull();
     expect(isIvsText('說\u{E0102}')).toBe(true);
     expect(isIvsText('說')).toBe(false);
   });

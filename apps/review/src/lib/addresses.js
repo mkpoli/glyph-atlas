@@ -1,5 +1,6 @@
 import { isSeal } from './cardTiers.js'
 import { hasCharacterPage } from './issues.js'
+import { isSequence } from '../../../cloudflare/src/representation.ts'
 import { decodeGlyphSlug, glyphSlug, slugFromCodePoint } from '../../../cloudflare/src/urlSlug.ts'
 
 // The addresses of the collection, of a form (字体) and of a grapheme (字種). A page is of one of the
@@ -8,7 +9,7 @@ import { decodeGlyphSlug, glyphSlug, slugFromCodePoint } from '../../../cloudfla
 /** A code point or a sequence (`U+304B U+309A`) as it reads in an address: literal NFC text (`仮`, `か゚`),
  *  with `U+XXXX` only for variation selectors, PUA, compatibility ideographs, lone ASCII, or lone marks. */
 export const slug = codePoint => slugFromCodePoint(codePoint)
-const isCharacterSlugText = text => hasCharacterPage(text) || /^\P{M}\p{M}+$/u.test(text)
+const isCharacterSlugText = text => hasCharacterPage(text) || /^\P{M}\p{M}+$/u.test(text) || isSequence(text)
 /** An address's code points (from text-first or legacy `U+XXXX` slug), or null when it names none. */
 export const unslug = value => {
   const decoded = decodeGlyphSlug(value)
