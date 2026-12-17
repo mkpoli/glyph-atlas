@@ -196,9 +196,17 @@ class MediaCache:
                     picture = page.crop(crop_bounds(page, spec["box"], spec["context"]))
             edge = spec["edge"]
             bounds = (edge, edge) if edge else (960, 1280) if spec["context"] else (240, 280)
-            picture.thumbnail(bounds, Image.Resampling.LANCZOS)
+            needs_resize = picture.width > bounds[0] or picture.height > bounds[1]
+            if picture.mode == "1" and needs_resize:
+                # Downscaling a bilevel scan uses grayscale LANCZOS so thin strokes do not drop out.
+                picture = picture.convert("L")
+            if needs_resize:
+                picture.thumbnail(bounds, Image.Resampling.LANCZOS)
             buffer = io.BytesIO()
-            picture.save(buffer, format="WEBP", quality=spec.get("quality", 90), method=4)
+            if picture.mode == "1":
+                picture.save(buffer, format="WEBP", lossless=True, quality=100, method=6)
+            else:
+                picture.save(buffer, format="WEBP", quality=spec.get("quality", 90), method=4)
             output.parent.mkdir(parents=True, exist_ok=True)
             self._write(output, buffer.getvalue())
             return output
