@@ -14,6 +14,7 @@
   import SponsorButton from '$components/SponsorButton.svelte'
   import NotificationBell from '$components/NotificationBell.svelte'
   import { createInspector, provideInspector } from '$lib/inspector.svelte.js'
+  import { clearCropReturn, consumeCropReturn, isCropPath, isPagePath, rememberCropReturn, shouldClearReturn } from '$lib/cropReturn.js'
   import { isReviewedItem, nextInspectIndex } from '$lib/inspectQueue.js'
   import { prefetchCrop, forgetCrop } from '$lib/cropCache.js'
   import { number } from '$lib/client.js'
@@ -174,7 +175,11 @@
   $effect(() => { document.documentElement.dataset.ink = session.state.ink })
   function close() {
     if (inspector.shown && !inspector.shown.standalone) inspector.close()
-    else if (routed || inspector.shown?.standalone) pushState(localize('/'), { closed: true })
+    else if (routed || inspector.shown?.standalone) {
+      const target = consumeCropReturn(p => delocalize(p).path)
+      if (target) goto(target)
+      else pushState(localize('/'), { closed: true })
+    }
   }
   // A write that keeps the inspector open (a crop's style): the crop's tile and record are stale all
   // the same, so the next open reads it afresh.
@@ -221,8 +226,21 @@
   function exportReviews() { menu = false; exporting = true }
   function showProgress() { menu = false; session.showProgress(menuButton) }
   // A new page closes whatever the last one left open.
-  beforeNavigate(navigation => noteNavigation(navigation.type))
-  afterNavigate(navigation => { menu = false; closeMore(); inspector.forget(); noteArrival(navigation.type) })
+  beforeNavigate(navigation => {
+    noteNavigation(navigation.type)
+    if (navigation.to && navigation.from) {
+      const toPath = delocalize(navigation.to.url.pathname).path
+      const fromPath = delocalize(navigation.from.url.pathname).path
+      if (isCropPath(toPath) && !isCropPath(fromPath) && !isPagePath(fromPath)) {
+        rememberCropReturn(navigation.from.url.pathname + navigation.from.url.search, p => delocalize(p).path)
+      }
+    }
+  })
+  afterNavigate(navigation => {
+    menu = false; closeMore(); inspector.forget(); noteArrival(navigation.type)
+    const arrived = delocalize(navigation.to?.url.pathname ?? location.pathname).path
+    if (shouldClearReturn(arrived)) clearCropReturn()
+  })
   // Once the dialog has gone, by its close button or by Back, the focus returns to what opened it.
   let wasShown = false, loadingDialog = false
   $effect(() => { const now = Boolean(shown); void page.state.inspect; inspector.settle(); if (wasShown && !now) inspector.restoreFocus(); wasShown = now })

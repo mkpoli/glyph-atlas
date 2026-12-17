@@ -1,7 +1,8 @@
 import { getContext, setContext } from 'svelte'
 import { pushState, replaceState } from '$app/navigation'
 import { page } from '$app/state'
-import { localize } from './i18n.svelte.js'
+import { delocalize, localize } from './i18n.svelte.js'
+import { clearCropReturn, rememberCropReturn } from './cropReturn.js'
 import { showing } from './inspectQueue.js'
 
 const KEY = Symbol('inspector')
@@ -53,7 +54,12 @@ export function createInspector() {
     inspect(id, collection = [], update = null, opening = null) {
       // A crop opened from inside the inspector takes the open one's entry rather than stacking another.
       const open = Boolean(page.state.inspect)
-      if (!open) lastFocus = document.activeElement
+      if (!open) {
+        lastFocus = document.activeElement
+        if (typeof location !== 'undefined') {
+          rememberCropReturn(location.pathname + location.search, p => delocalize(p).path)
+        }
+      }
       Object.assign(state, { queue: [...collection], key: state.key + 1, opening, opened: id })
       updateItem = update
       show(id, !open)
@@ -78,6 +84,7 @@ export function createInspector() {
       // A second close before the first Back lands would leave the list too.
       if (!page.state.inspect || closing) return
       closing = true
+      clearCropReturn()
       history.back()
     },
     /** The crop on show opened as another id (an old one, or a retired crop's replacement); the entry names
