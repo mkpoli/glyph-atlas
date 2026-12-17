@@ -198,6 +198,8 @@ export const STAGES = [
     { title: '集韻', by: '丁度等', volumes: '10卷', desc: '北宋景祐四年（1037）奉勅編纂、治平四年（1067）刊行的大型官修韻書，收字逾五萬，廣收異體。', credit: '千千结', editions: [
       { edition: '宋刻本（十卷十冊，索書號12357）', holder: NLC, href: 'https://guji.nlc.cn/resource/resourceDetail?id=1011216&type=ziyuan', volumes: '10冊', source: 'jiyun-song', brief: '國家珍貴古籍名錄號00375，10行，大小字不等，白口，左右雙邊；國圖藏南宋刻本，現存最早完整宋版見證之一。', sources: ['#2271 (玄晖allen, 2026-12-15)'], status: 'published' },
       { edition: '宋刻金州本', holder: '宮内庁書陵部', href: 'https://db2.sido.keio.ac.jp/kanseki/bib_detail?bibid=006679', credit: 'Syzygy', brief: '慶應斯道文庫著錄之宋刻金州本。', status: 'planned' },
+      { edition: '南宋明州刻本', holder: '上海圖書館', credit: 'allen', brief: '上海圖書館藏南宋明州刻本，《集韻》存世重要宋版系統之一。', sources: ['#zh (allen, 2026-12-17)'], status: 'planned' },
+      { edition: '清初錢曾述古堂影宋抄本', holder: '上海圖書館', credit: 'allen', brief: '上海圖書館藏述古堂影宋抄本（上海古籍出版社影印底本）。', sources: ['#zh (allen, 2026-12-17)'], status: 'planned' },
       { edition: '清影宋抄本', holder: '天一閣博物院', href: commons('Tianyige-330000-1705-0000003 集韻十卷 宋丁度等脩定 清影宋抄本.pdf'), source: 'jiyun-tianyige', credit: 'allen', status: 'published' },
       { edition: '清康熙四十五年（1706）揚州使院刊本', holder: WUL, href: commons('WUL-ho04_00021 集韻 01.pdf'), source: 'jiyun-wul', credit: 'allen', brief: '曹寅揚州使院刻本，為清代以後最通行之本。', status: 'published' },
       { edition: '清康熙四十五年（1706）揚州使院刊本', holder: NCL, href: commons('NCL-01074 01 集韻.pdf'), source: 'jiyun-qing', status: 'published' }] },
