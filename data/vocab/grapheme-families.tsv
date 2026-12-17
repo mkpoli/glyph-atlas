@@ -24,7 +24,7 @@
 #   unihan: Unihan_IRGSources.txt kIRG_JSource J0 (JIS X 0208) of Unicode 18.0.0, for the representative and for which reductions need a second source; Unihan_Readings.txt, for the forms with no reading or definition of their own
 # role: merge joins a and b; corroborates is the second source a reduction between two JIS X 0208 characters needs; writes says the end outside the family, a form that writes several characters, writes this one too; stands-for says the end outside the family, a form with no reading or definition of its own, stands for this one; seal says b, a small seal character, is a member by a, the Han character Unicode gives as its modern equivalent.
 # columns: head, a, b, relation, source, role, detail
-# families: 19321 (281 curated), characters: 68099, writers: 2053, rows: 94088
+# families: 19378 (281 curated), characters: 68098, writers: 2053, rows: 94029
 head	a	b	relation	source	role	detail
 U+3401	㐁	𠀬	variant	cjkvi-variants	merge	㐁→𠀬 hydzd/variant | 㐁→𠀬 koseki/variant | 㐁→𠀬 twedu/variant
 U+3401	㐁	𠀬	variant	moedict-variants	merge	C00005-001
@@ -428,6 +428,7 @@ U+3659	㙙	𿄸	small-seal	unicode-ucd	seal	𿄸→㙙 kSEAL_MCJK
 U+3659	㙙	𿢇	small-seal	unicode-ucd	seal	𿢇→㙙 kSEAL_MCJK
 U+365E	㙞	𡎏	variant	cjkvi-variants	merge	㙞→𡎏 hydzd/variant
 U+365E	㙞	𡎏	variant	wikidata	merge	Q109782940; P248 Q55686705 | Q109808130; P248 Q55686705
+U+3660	㙠	𿣡	small-seal	unicode-ucd	seal	𿣡→㙠 kSEAL_MCJK
 U+3661	㙡	𭎂	simplified	unihan	merge	㙡→𭎂 kSimplifiedVariant | 𭎂→㙡 kTraditionalVariant
 U+3661	㙡	𭎂	variant	wikidata	merge	Q109782945; P248 Q55686705; P282 Q185614 | Q109957263; P248 Q55686705; P282 Q178528
 U+3662	㙢	𰊟	simplified	unihan	merge	㙢→𰊟 kSimplifiedVariant | 𰊟→㙢 kTraditionalVariant
@@ -467,6 +468,7 @@ U+3696	㚖	𤽈	variant	cjkvi-variants	merge	㚖→𤽈 twedu/variant
 U+3696	㚖	𤽈	variant	moedict-variants	merge	C01950-002
 U+3696	㚖	𤽈	variant	wikidata	merge	Q109783020; P248 Q10427532 | Q109839332; P248 Q10427532
 U+3696	㚖	𾸂	small-seal	unicode-ucd	seal	𾸂→㚖 kSEAL_MCJK
+U+3698	㚘	𾸉	small-seal	unicode-ucd	seal	𾸉→㚘 kSEAL_MCJK
 U+369B	㚛	𡘐	variant	wikidata	merge	Q109783026; P248 Q10427532 | Q109809290; P248 Q10427532
 U+36A1	㚡	𥪼	variant	iwds	merge	
 U+36A2	㚢	𿑾	small-seal	unicode-ucd	seal	𿑾→㚢 kSEAL_MCJK
@@ -1046,6 +1048,7 @@ U+395B	㥛	𢞳	variant	cjkvi-variants	merge	㥛→𢞳 koseki/variant | 㥛→�
 U+395B	㥛	𢞳	variant	moedict-variants	merge	C03785-001
 U+395B	㥛	𢞳	variant	wikidata	merge	Q109783925; P248 Q10427532 | Q109816823; P248 Q10427532
 U+395B	㥛	𾺠	small-seal	unicode-ucd	seal	𾺠→㥛 kSEAL_MCJK
+U+395D	㥝	𾽋	small-seal	unicode-ucd	seal	𾽋→㥝 kSEAL_MCJK
 U+395E	㥞	𾹭	small-seal	unicode-ucd	seal	𾹭→㥞 kSEAL_MCJK
 U+395F	㥟	𢞶	variant	cjkvi-variants	merge	㥟→𢞶 koseki/variant | 㥟→𢞶 twedu/variant
 U+395F	㥟	𢞶	variant	moedict-variants	merge	C03812-002
@@ -1343,6 +1346,7 @@ U+3A9B	㪛	𢾤	variant	iwds	stands-for
 U+3AA2	㪢	𢾐	variant	cjkvi-variants	merge	㪢→𢾐 twedu/variant | 𢾐→㪢 hydzd/variant | 𢾐→㪢 koseki/variant
 U+3AA2	㪢	𢾐	variant	moedict-variants	merge	C04630-001
 U+3AA2	㪢	𢾐	variant	wikidata	merge	Q109784349; P248 Q10427532 | Q109819647; P248 Q10427532
+U+3AA4	㪤	𽥅	small-seal	unicode-ucd	seal	𽥅→㪤 kSEAL_MCJK
 U+3AA7	㪧	𢿴	variant	iwds	stands-for	
 U+3AA7	㪧	𢿴	variant	wikidata	stands-for	Q109784367; P248 Q10427532 | Q109819791; P248 Q10427532
 U+3AAA	㪪	𩐅	variant	wikidata	merge	Q109784375; P248 Q63443408 | Q109873647; P248 Q63443408
@@ -1507,6 +1511,7 @@ U+3BDB	㯛	𣝄	variant	moedict-variants	merge	C05408-001
 U+3BDB	㯛	𣝄	variant	wikidata	merge	Q109784731; P248 Q10427532 | Q109822338; P248 Q10427532
 U+3BDE	㯞	𣚓	variant	iwds	merge	
 U+3BE1	㯡	𾆿	small-seal	unicode-ucd	seal	𾆿→㯡 kSEAL_MCJK
+U+3BE5	㯥	𾆅	small-seal	unicode-ucd	seal	𾆅→㯥 kSEAL_MCJK
 U+3BE9	㯩	𣜹	variant	wikidata	merge	Q109784747; P248 Q10427532 | Q109822324; P248 Q10427532
 U+3BEC	㯬	𮟘	variant	wikidata	merge	Q109784750; P248 Q137966511 | Q109965782; P248 Q137966511
 U+3BEF	㯯	𿖤	small-seal	unicode-ucd	seal	𿖤→㯯 kSEAL_MCJK
@@ -1522,6 +1527,7 @@ U+3BF1	㯱	𣞉	variant	cjkvi-variants	merge	㯱→𣞉 twedu/variant
 U+3BF1	㯱	𣞉	variant	moedict-variants	merge	C05456-003
 U+3BF1	㯱	𣞉	variant	wikidata	merge	Q109784757; P248 Q10427532 | Q109822432; P248 Q10427532
 U+3BF1	𣞈	𾇈	small-seal	unicode-ucd	seal	𾇈→𣞈 kSEAL_MCJK
+U+3BF7	㯷	𾀁	small-seal	unicode-ucd	seal	𾀁→㯷 kSEAL_MCJK
 U+3BF8	㯸	𰗦	simplified	unihan	merge	㯸→𰗦 kSimplifiedVariant | 𰗦→㯸 kTraditionalVariant
 U+3BF8	㯸	𰗦	variant	wikidata	merge	Q109784764; P248 Q55686705; P282 Q185614 | Q109976342; P248 Q55686705; P282 Q178528
 U+3BFA	㯺	𣠿	variant	cjkvi-variants	merge	㯺→𣠿 twedu/variant
@@ -2783,6 +2789,7 @@ U+412F	䄯	𢆚	variant	moedict-variants	stands-for	C03221-004
 U+412F	䄯	𢆚	variant	wikidata	stands-for	Q109788946; P248 Q10427532 | Q109814652; P248 Q10427532
 U+412F	𢆚	䄯	variant	cjkvi-variants	stands-for	𢆚→䄯 twedu/variant
 U+412F	𢆚	䄯	variant	moedict-variants	stands-for	C03221-005
+U+4137	䄷	𾐵	small-seal	unicode-ucd	seal	𾐵→䄷 kSEAL_MCJK
 U+413B	䄻	𥟯	variant	cjkvi-variants	merge	䄻→𥟯 hydzd/variant
 U+413B	䄻	𥟯	variant	wikidata	merge	Q109788960; P248 Q55686705 | Q109841984; P248 Q55686705
 U+413B	䄻	𰨪	variant	wikidata	merge	Q109788960; P248 Q55686705 | Q109978108; P248 Q55686705
@@ -3590,6 +3597,8 @@ U+43C6	䏆	𦗠	variant	wikidata	merge	Q109789741; P248 Q10427532 | Q109845923; 
 U+43C7	䏇	𦗩	variant	cjkvi-variants	merge	䏇→𦗩 hydzd/variant | 䏇→𦗩 twedu/variant
 U+43C7	䏇	𦗩	variant	moedict-variants	merge	C10810-001
 U+43C7	䏇	𦗩	variant	wikidata	merge	Q109789742; P248 Q10427532 | Q109845932; P248 Q10427532
+U+43CC	䏌	𰮀	variant	wikidata	merge	Q109789747; P248 Q837315 | Q109978552; P248 Q837315
+U+43CC	䏌	𽰄	small-seal	unicode-ucd	seal	𽰄→䏌 kSEAL_MCJK
 U+43D0	䏐	𦚀	variant	cjkvi-variants	merge	䏐→𦚀 koseki/variant | 䏐→𦚀 twedu/variant
 U+43D0	䏐	𦚀	variant	moedict-variants	merge	C10855-001
 U+43D0	䏐	𦚀	variant	wikidata	merge	Q109789751; P248 Q10427532 | Q109846091; P248 Q10427532
@@ -4238,7 +4247,6 @@ U+4658	䙘	𧞰	variant	wikidata	merge	Q109790509; P248 Q10427532 | Q109862890; 
 U+4659	䙙	𧞘	variant	wikidata	merge	Q109790510; P248 Q10427532 | Q109862860; P248 Q10427532
 U+465B	䙛	𬓕	variant	wikidata	merge	Q109790513; P248 Q136643781 | Q109951651; P248 Q136643781
 U+465C	䙜	𧜨	variant	wikidata	merge	Q109790514; P248 Q55686705 | Q109862723; P248 Q55686705
-U+465F	䙟	𠆎	variant	cjkvi-variants	merge	䙟→𠆎 hydzd/variant
 U+465F	䙟	𧝕	variant	cjkvi-variants	merge	䙟→𧝕 hydzd/variant | 䙟→𧝕 koseki/variant | 䙟→𧝕 twedu/variant
 U+465F	䙟	𧝕	variant	moedict-variants	merge	C12796-002
 U+465F	䙟	𧝕	variant	wikidata	merge	Q109790518; P248 Q10427532 | Q109862780; P248 Q10427532
@@ -4246,7 +4254,6 @@ U+465F	䙟	𧝖	variant	cjkvi-variants	merge	䙟→𧝖 hydzd/variant | 䙟→�
 U+465F	䙟	𧝖	variant	moedict-variants	merge	C12796-001
 U+465F	䙟	𧝖	variant	wikidata	merge	Q109790518; P248 Q10427532 | Q109862781; P248 Q10427532
 U+465F	䙟	𾟱	small-seal	unicode-ucd	seal	𾟱→䙟 kSEAL_MCJK
-U+465F	𠆎	𾷑	small-seal	unicode-ucd	seal	𾷑→𠆎 kSEAL_MCJK
 U+4661	䙌	䙡	variant	wikidata	merge	Q109790495; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109790521; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 U+4661	䙡	䙌	simplified	cjkvi-variants	merge	䙌→䙡 cjkvi/traditional | 䙡→䙌 cjkvi/simplified | 䙡→䙌 hydzd/simplified
 U+4661	䙡	䙌	simplified	opencc	merge	STCharacters | TSCharacters
@@ -4731,6 +4738,7 @@ U+47D0	䟐	𫎱	simplified	cjkvi-variants	merge	䟐→𫎱 cjkvi/simplified | �
 U+47D0	䟐	𫎱	simplified	opencc	merge	STCharacters | TSCharacters (self first)
 U+47D0	䟐	𫎱	simplified	unihan	merge	䟐→𫎱 kSimplifiedVariant | 𫎱→䟐 kTraditionalVariant
 U+47D0	䟐	𫎱	variant	wikidata	merge	Q109791725; P248 Q55686705; P282 Q185614 | Q109900401; P248 Q55686705; P282 Q178528
+U+47D1	䟑	𽒌	small-seal	unicode-ucd	seal	𽒌→䟑 kSEAL_MCJK
 U+47D2	䟒	𧼚	variant	cjkvi-variants	merge	䟒→𧼚 hydzd/variant | 䟒→𧼚 koseki/variant | 䟒→𧼚 twedu/variant
 U+47D2	䟒	𧼚	variant	moedict-variants	merge	C13862-001
 U+47D2	䟒	𧼚	variant	wikidata	merge	Q109791727; P248 Q10427532 | Q109866644; P248 Q10427532
@@ -5049,6 +5057,7 @@ U+48F8	䣸	𿰳	small-seal	unicode-ucd	seal	𿰳→䣸 kSEAL_MCJK
 U+48F9	䣹	𨠰	variant	cjkvi-variants	merge	䣹→𨠰 hydzd/variant
 U+48F9	䣹	𨠰	variant	wikidata	merge	Q109793291; P248 Q10427532 | Q109869772; P248 Q10427532
 U+48FA	䣺	𿯰	small-seal	unicode-ucd	seal	𿯰→䣺 kSEAL_MCJK
+U+48FC	䣼	𿰰	small-seal	unicode-ucd	seal	𿰰→䣼 kSEAL_MCJK
 U+48FD	䣽	𨢱	variant	cjkvi-variants	stands-for	䣽→𨢱 koseki/variant | 䣽→𨢱 twedu/variant
 U+48FD	䣽	𨢱	variant	moedict-variants	stands-for	C14756-002
 U+48FD	䣽	𨢱	variant	wikidata	stands-for	Q109793295; P248 Q10427532 | Q109869918; P248 Q10427532
@@ -5291,6 +5300,7 @@ U+49B1	䦱	𨷕	variant	wikidata	merge	Q109793597; P248 Q10427532 | Q109871613; 
 U+49B1	䦱	𰿫	simplified	unihan	merge	䦱→𰿫 kSimplifiedVariant | 𰿫→䦱 kTraditionalVariant
 U+49B1	䦱	𰿫	variant	wikidata	merge	Q109793597; P248 Q55686705; P282 Q185614 | Q109979887; P248 Q55686705; P282 Q178528
 U+49B1	䦱	𿊳	small-seal	unicode-ucd	seal	𿊳→䦱 kSEAL_MCJK
+U+49B2	䦲	𿊝	small-seal	unicode-ucd	seal	𿊝→䦲 kSEAL_MCJK
 U+49B3	䦳	𨷿	simplified	cjkvi-variants	merge	䦳→𨷿 cjkvi/simplified | 𨷿→䦳 cjkvi/traditional
 U+49B3	䦳	𨷿	simplified	opencc	merge	STCharacters | TSCharacters (self first)
 U+49B3	䦳	𨷿	simplified	unihan	merge	䦳→𨷿 kSimplifiedVariant | 𨷿→䦳 kTraditionalVariant
@@ -5321,6 +5331,10 @@ U+49C5	䧅	𬯐	variant	wikidata	merge	Q109793622; P248 Q137120432 | Q109954447;
 U+49C7	䧇	𿬿	small-seal	unicode-ucd	seal	𿬿→䧇 kSEAL_MCJK
 U+49C8	䧈	𿣊	small-seal	unicode-ucd	seal	𿣊→䧈 kSEAL_MCJK
 U+49C8	䧈	𿣋	small-seal	unicode-ucd	seal	𿣋→䧈 kSEAL_MCJK
+U+49C9	䧉	𨛋	variant	cjkvi-variants	merge	𨛋→䧉 hydzd/variant | 𨛋→䧉 koseki/variant | 𨛋→䧉 twedu/variant
+U+49C9	䧉	𨛋	variant	moedict-variants	merge	C14577-002
+U+49C9	䧉	𨛋	variant	wikidata	merge	Q109793627; P248 Q10427532 | Q109869174; P248 Q10427532
+U+49C9	𨛋	𾊎	small-seal	unicode-ucd	seal	𾊎→𨛋 kSEAL_MCJK
 U+49CA	䧊	𿭆	small-seal	unicode-ucd	seal	𿭆→䧊 kSEAL_MCJK
 U+49D1	䧑	𱀔	variant	wikidata	merge	Q109793637; P248 Q55686705 | Q109979941; P248 Q55686705
 U+49D6	䧖	𿭤	small-seal	unicode-ucd	seal	𿭤→䧖 kSEAL_MCJK
@@ -5353,6 +5367,7 @@ U+4A0D	𤌌	𤍧	variant	cjkvi-variants	merge	𤌌→𤍧 koseki/variant | 𤌌�
 U+4A0D	𤌌	𤍧	variant	moedict-variants	merge	C06814-001
 U+4A0D	𤌌	𤍧	variant	wikidata	merge	Q109833800; P248 Q10427532 | Q109833919; P248 Q10427532
 U+4A0D	𤍧	𽺉	small-seal	unicode-ucd	seal	𽺉→𤍧 kSEAL_MCJK
+U+4A12	䨒	𿇧	small-seal	unicode-ucd	seal	𿇧→䨒 kSEAL_MCJK
 U+4A15	䨕	𩂧	variant	cjkvi-variants	merge	𩂧→䨕 hydzd/variant | 𩂧→䨕 koseki/variant | 𩂧→䨕 twedu/variant
 U+4A15	䨕	𩂧	variant	moedict-variants	merge	C15570-001
 U+4A15	䨕	𩂧	variant	wikidata	merge	Q109794076; P248 Q10427532 | Q109872460; P248 Q10427532
@@ -7789,8 +7804,6 @@ U+4F2F	伯	𰙛	variant	wikidata	merge	Q109976477; P248 Q135457562 | Q55406142; 
 U+4F2F	伯	𾚂	small-seal	unicode-ucd	seal	𾚂→伯 kSEAL_MCJK
 U+4F30	估	嫴	variant	cjkvi-variants	merge	估→嫴 hydzd/variant
 U+4F30	嫴	𿓜	small-seal	unicode-ucd	seal	𿓜→嫴 kSEAL_MCJK
-U+4F34	㚘	伴	variant	cjkvi-variants	merge	伴→㚘 hydzd/variant
-U+4F34	㚘	𾸉	small-seal	unicode-ucd	seal	𾸉→㚘 kSEAL_MCJK
 U+4F34	伴	𾚮	small-seal	unicode-ucd	seal	𾚮→伴 kSEAL_MCJK
 U+4F36	伶	𱎦	variant	wikidata	merge	Q109737237; P248 Q63443408 | Q117442529; P248 Q63443408
 U+4F36	伶	𾜑	small-seal	unicode-ucd	seal	𾜑→伶 kSEAL_MCJK
@@ -7988,6 +8001,8 @@ U+4F76	𩢴	𩧵	simplified	unihan	merge	𩢴→𩧵 kSimplifiedVariant | 𩧵�
 U+4F76	𩢴	𩧵	variant	wikidata	merge	Q109878289; P248 Q55686705; P282 Q185614 | Q109878703; P248 Q55686705; P282 Q178528
 U+4F76	𩢴	𩧵	simplified	yitizi	merge	ytenx/JihThex.csv
 U+4F76	佶	𾚢	small-seal	unicode-ucd	seal	𾚢→佶 kSEAL_MCJK
+U+4F78	𠈲	佸	reduction	mj-shrink-map	merge	MJ030608: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
+U+4F78	𠈲	𾛲	small-seal	unicode-ucd	seal	𾛲→𠈲 kSEAL_MCJK
 U+4F7A	佺	𾛌	small-seal	unicode-ucd	seal	𾛌→佺 kSEAL_MCJK
 U+4F7B	𨋫	佻	reduction	mj-shrink-map	merge	MJ050520: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+4F7B	佻	𢓝	variant	cjkvi-variants	merge	佻→𢓝 hydzd/variant | 佻→𢓝 twedu/variant
@@ -7998,9 +8013,6 @@ U+4F7B	佻	𾜫	small-seal	unicode-ucd	seal	𾜫→佻 kSEAL_MCJK
 U+4F7C	佼	𾙸	small-seal	unicode-ucd	seal	𾙸→佼 kSEAL_MCJK
 U+4F7D	佽	𾛜	small-seal	unicode-ucd	seal	𾛜→佽 kSEAL_MCJK
 U+4F7E	𢔍	佾	reduction	mj-shrink-map	merge	MJ035860: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-U+4F7E	䏌	佾	variant	cjkvi-variants	merge	佾→䏌 hydzd/variant
-U+4F7E	䏌	𰮀	variant	wikidata	merge	Q109789747; P248 Q837315 | Q109978552; P248 Q837315
-U+4F7E	䏌	𽰄	small-seal	unicode-ucd	seal	𽰄→䏌 kSEAL_MCJK
 U+4F7E	佾	𾝷	small-seal	unicode-ucd	seal	𾝷→佾 kSEAL_MCJK
 U+4F7F	𠉕	使	reduction	mj-shrink-map	merge	MJ030629: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+4F7F	𡷮	使	reduction	mj-shrink-map	merge	MJ034598: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -8220,12 +8232,7 @@ U+4FD9	俙	𢓬	variant	cjkvi-variants	merge	俙→𢓬 twedu/variant
 U+4FD9	俙	𢓬	variant	moedict-variants	merge	B00081-002
 U+4FD9	俙	𢓬	variant	wikidata	merge	Q109737432; P248 Q10427532 | Q109815821; P248 Q10427532
 U+4FD9	俙	𾝅	small-seal	unicode-ucd	seal	𾝅→俙 kSEAL_MCJK
-U+4FDA	䧉	𨛋	variant	cjkvi-variants	merge	𨛋→䧉 hydzd/variant | 𨛋→䧉 koseki/variant | 𨛋→䧉 twedu/variant
-U+4FDA	䧉	𨛋	variant	moedict-variants	merge	C14577-002
-U+4FDA	䧉	𨛋	variant	wikidata	merge	Q109793627; P248 Q10427532 | Q109869174; P248 Q10427532
-U+4FDA	俚	𨛋	variant	cjkvi-variants	merge	俚→𨛋 hydzd/variant
 U+4FDA	俚	𾚭	small-seal	unicode-ucd	seal	𾚭→俚 kSEAL_MCJK
-U+4FDA	𨛋	𾊎	small-seal	unicode-ucd	seal	𾊎→𨛋 kSEAL_MCJK
 U+4FDB	俛	𬾲	variant	wikidata	merge	Q109737434; P248 Q10427532 | Q109955959; P248 Q10427532
 U+4FDB	俛	𾦁	small-seal	unicode-ucd	seal	𾦁→俛 kSEAL_MCJK
 U+4FDB	俛	俯	simplified	cjkvi-variants	writes	俛→俯 cjkvi/simplified
@@ -8819,6 +8826,7 @@ U+50BE	傾	倾	simplified	xinhua12	merge
 U+50BE	傾	倾	simplified	yitizi	merge	ytenx/JihThex.csv
 U+50BE	傾	𮨆	variant	wikidata	merge	Q109966512; P248 Q837315 | Q55406210; P248 Q837315
 U+50BE	傾	𾛠	small-seal	unicode-ucd	seal	𾛠→傾 kSEAL_MCJK
+U+50BF	傿	𾜟	small-seal	unicode-ucd	seal	𾜟→傿 kSEAL_MCJK
 U+50C0	僀	𰂗	simplified	unihan	merge	僀→𰂗 kSimplifiedVariant | 𰂗→僀 kTraditionalVariant
 U+50C0	僀	𰂗	variant	wikidata	merge	Q109737748; P248 Q55686705; P282 Q185614 | Q109972046; P248 Q55686705; P282 Q178528
 U+50C1	僁	𠋱	variant	cjkvi-variants	merge	僁→𠋱 hydzd/variant | 僁→𠋱 koseki/variant | 僁→𠋱 twedu/variant
@@ -9209,13 +9217,11 @@ U+512A	優	优	simplified	tongyong-guifan	merge
 U+512A	優	优	simplified	unihan	merge	优→優 kTraditionalVariant | 優→优 kSimplifiedVariant
 U+512A	優	优	simplified	xinhua12	merge	
 U+512A	優	优	simplified	yitizi	merge	ytenx/JihThex.csv
-U+512A	優	瀀	variant	cjkvi-variants	merge	優→瀀 hydzd/variant
 U+512A	優	𡔀	variant	cjkvi-variants	merge	優→𡔀 hydzd/variant
 U+512A	優	𡔀	variant	wikidata	merge	Q109808834; P248 Q55686705 | Q54918719; P248 Q55686705
 U+512A	優	𭐰	variant	wikidata	merge	Q109957488; P248 Q65229515 | Q54918719; P248 Q65229515
 U+512A	優	𭒩	variant	wikidata	merge	Q109957627; P248 Q137916925 | Q54918719; P248 Q137916925
 U+512A	優	𾜅	small-seal	unicode-ucd	seal	𾜅→優 kSEAL_MCJK
-U+512A	瀀	𿃊	small-seal	unicode-ucd	seal	𿃊→瀀 kSEAL_MCJK
 U+512A	優	𢥙	variant	wikidata	stands-for	Q109817463; P248 Q55686705 | Q54918719; P248 Q55686705
 U+512D	儭	𠋆	simplified	cjkvi-variants	merge	儭→𠋆 cjkvi/simplified | 𠋆→儭 cjkvi/traditional
 U+512D	儭	𠋆	simplified	opencc	merge	STCharacters | TSCharacters (self first)
@@ -9575,14 +9581,12 @@ U+5178	𠔰	典	reduction	mj-shrink-map	merge	MJ031017: 法務省戸籍法関連
 U+5178	䓦	典	variant	cjkvi-variants	merge	典→䓦 hydzd/variant | 典→䓦 koseki/variant | 典→䓦 twedu/variant
 U+5178	䓦	典	variant	moedict-variants	merge	A00293-003
 U+5178	䓦	典	variant	wikidata	merge	Q109790065; P248 Q10427532 | Q54882089; P248 Q10427532
-U+5178	典	敟	variant	cjkvi-variants	merge	典→敟 hydzd/variant
 U+5178	典	𠔩	variant	cjkvi-variants	merge	典→𠔩 hydzd/variant | 典→𠔩 twedu/variant
 U+5178	典	𠔩	variant	moedict-variants	merge	A00293-002
 U+5178	典	𠔩	variant	wikidata	merge	Q109798601; P248 Q10427532 | Q54882089; P248 Q10427532
 U+5178	典	𠩷	variant	wikidata	merge	Q109800051; P248 Q55686705 | Q54882089; P248 Q55686705
 U+5178	典	𮎒	variant	wikidata	merge	Q109964447; P248 Q137916925 | Q54882089; P248 Q137916925
 U+5178	典	𽶴	small-seal	unicode-ucd	seal	𽶴→典 kSEAL_MCJK
-U+5178	敟	𽤛	small-seal	unicode-ucd	seal	𽤛→敟 kSEAL_MCJK
 U+517C	𥡝	兼	reduction	mj-shrink-map	merge	MJ043265: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+517C	𬻵	兼	reduction	mj-shrink-map	merge	MJ057638: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+517C	𭁐	兼	reduction	mj-shrink-map	merge	MJ056987: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -10450,12 +10454,10 @@ U+526F	𠠦	副	reduction	mj-shrink-map	merge	MJ031488: 法務省戸籍法関連
 U+526F	㨽	副	variant	cjkvi-variants	merge	副→㨽 hydzd/variant | 副→㨽 twedu/variant
 U+526F	㨽	副	variant	moedict-variants	merge	A00365-002
 U+526F	㨽	副	variant	wikidata	merge	Q109784228; P248 Q10427532 | Q54884376; P248 Q10427532
-U+526F	副	𤗚	variant	cjkvi-variants	merge	副→𤗚 hydzd/variant
 U+526F	副	𫤊	variant	wikidata	merge	Q109944801 | Q54884376
 U+526F	副	𭃴	variant	wikidata	merge	Q109956399; P248 Q137916925 | Q54884376; P248 Q137916925
 U+526F	副	𽲑	small-seal	unicode-ucd	seal	𽲑→副 kSEAL_MCJK
 U+526F	𠠦	𽲒	small-seal	unicode-ucd	seal	𽲒→𠠦 kSEAL_MCJK
-U+526F	𤗚	𾏁	small-seal	unicode-ucd	seal	𾏁→𤗚 kSEAL_MCJK
 U+5270	剩	剰	reduction	mj-shrink-map	merge	MJ007559: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+5270	𠟇	剩	reduction	mj-shrink-map	merge	MJ031427: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+5272	割	割	compatibility	unicode-ucd	merge	5272
@@ -10673,6 +10675,7 @@ U+52A3	劣	𡭣	variant	wikidata	merge	Q109812109; P248 Q55686705 | Q55408067; P
 U+52A3	劣	𭝂	variant	wikidata	merge	Q109958423; P248 Q837315 | Q55408067; P248 Q837315
 U+52A3	劣	𿥚	small-seal	unicode-ucd	seal	𿥚→劣 kSEAL_MCJK
 U+52A4	劤	𣂒	variant	wikidata	merge	Q109738334; P248 Q55686705 | Q109819996; P248 Q55686705
+U+52A6	劦	𿥳	small-seal	unicode-ucd	seal	𿥳→劦 kSEAL_MCJK
 U+52A9	𤋰	助	reduction	mj-shrink-map	merge	MJ039984: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+52A9	助	𦔳	variant	cbeta	merge	CB30190 | CB30190
 U+52A9	助	𦔳	variant	cjkvi-variants	merge	助→𦔳 cjkvi/variant | 助→𦔳 twedu/variant
@@ -10907,7 +10910,6 @@ U+52E3	勣	绩	simplified	opencc	writes	TSCharacters
 U+52E3	勣	绩	simplified	xinhua12	writes	
 U+52E4	勤	勤	compatibility	unicode-ucd	merge	52E4
 U+52E4	勤	勤	compatibility	unicode-ucd	merge	52E4
-U+52E4	勤	瘽	variant	cjkvi-variants	merge	勤→瘽 hydzd/variant
 U+52E4	勤	𠢀	variant	cjkvi-variants	merge	勤→𠢀 twedu/variant
 U+52E4	勤	𠢀	variant	moedict-variants	merge	
 U+52E4	勤	𠢀	variant	wikidata	merge	Q109799489; P248 Q10427532 | Q54911426; P248 Q10427532
@@ -10916,7 +10918,6 @@ U+52E4	勤	𠢄	variant	moedict-variants	merge	A00401-001
 U+52E4	勤	𠢄	variant	wikidata	merge	Q109799494; P248 Q10427532 | Q54911426; P248 Q10427532
 U+52E4	勤	𭅂	variant	wikidata	merge	Q109956520; P248 Q65229515 | Q54911426; P248 Q65229515
 U+52E4	勤	𿥣	small-seal	unicode-ucd	seal	𿥣→勤 kSEAL_MCJK
-U+52E4	瘽	𾕐	small-seal	unicode-ucd	seal	𾕐→瘽 kSEAL_MCJK
 U+52E4	勤	𰅉	simplified	rcc	stands-for	R+0C73
 U+52E5	勥	𿥉	small-seal	unicode-ucd	seal	𿥉→勥 kSEAL_MCJK
 U+52E6	𠢶	勦	reduction	mj-shrink-map	merge	MJ031581: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -11257,13 +11258,11 @@ U+5352	卆	卒	variant	hng-basic-data	merge	01004
 U+5352	卆	卒	variant	moedict-variants	merge	A00437-001 | moe:a00437-001
 U+5352	卆	卒	variant	wikidata	merge	Q109738531; P248 Q10427532 | Q54881904; P248 Q10427532
 U+5352	卆	卒	equivalent	yitizi	merge	ytenx/JihThex.csv
-U+5352	卒	𣨛	variant	cjkvi-variants	merge	卒→𣨛 hydzd/variant
 U+5352	卒	𤬧	variant	wikidata	merge	Q109837951; P248 Q55686705 | Q54881904; P248 Q55686705
 U+5352	卒	𨔊	variant	wikidata	merge	Q109868552; P248 Q130335703 | Q54881904; P248 Q130335703
 U+5352	卒	𭂩	variant	wikidata	merge	Q109956299; P248 Q837315 | Q54881904; P248 Q837315
 U+5352	卒	𰠄	variant	wikidata	merge	Q109977413; P248 Q63443408 | Q54881904; P248 Q63443408
 U+5352	卒	𾠮	small-seal	unicode-ucd	seal	𾠮→卒 kSEAL_MCJK
-U+5352	𣨛	𽮄	small-seal	unicode-ucd	seal	𽮄→𣨛 kSEAL_MCJK
 U+5353	㔬	卓	reduction	mj-shrink-map	merge	MJ000260: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+5353	槕	卓	reduction	mj-shrink-map	merge	MJ014352: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+5353	𠤚	卓	reduction	mj-shrink-map	merge	MJ031655: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -11281,7 +11280,6 @@ U+5353	𢂦	𾞐	small-seal	unicode-ucd	seal	𾞐→𢂦 kSEAL_MCJK
 U+5354	旪	協	reduction	mj-shrink-map	merge	MJ013157: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+5354	𠦢	協	reduction	mj-shrink-map	merge	MJ031754: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+5354	𭜴	協	reduction	mj-shrink-map	merge	MJ057497: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-U+5354	劦	協	variant	cjkvi-variants	merge	協→劦 hydzd/variant
 U+5354	协	協	variant	cjkvi-variants	merge	協→协 twedu/variant
 U+5354	协	協	variant	moedict-variants	merge	A00438-001
 U+5354	协	協	variant	wikidata	merge	Q109738542; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q54879267; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
@@ -11293,7 +11291,6 @@ U+5354	協	协	simplified	xinhua12	merge
 U+5354	協	协	simplified	yitizi	merge	ytenx/JihThex.csv
 U+5354	協	𫝓	variant	wikidata	merge	Q109914841; P248 Q65229515 | Q54879267; P248 Q65229515
 U+5354	協	𬳫	variant	wikidata	merge	Q109954849; P248 Q137120432 | Q54879267; P248 Q137120432
-U+5354	劦	𿥳	small-seal	unicode-ucd	seal	𿥳→劦 kSEAL_MCJK
 U+5354	協	𿥶	small-seal	unicode-ucd	seal	𿥶→協 kSEAL_MCJK
 U+5354	旪	𿥷	small-seal	unicode-ucd	seal	𿥷→旪 kSEAL_MCJK
 U+5357	𡴖	南	reduction	mj-shrink-map	merge	MJ034455: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -11829,6 +11826,7 @@ U+53D4	𡭫	叔	reduction	mj-shrink-map	merge	MJ034206: 法務省戸籍法関連
 U+53D4	𢆑	叔	reduction	mj-shrink-map	merge	MJ035219: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+53D4	𭐳	叔	reduction	mj-shrink-map	merge	MJ057265: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+53D4	叔	𽢦	small-seal	unicode-ucd	seal	𽢦→叔 kSEAL_MCJK
+U+53D5	叕	𿭵	small-seal	unicode-ucd	seal	𿭵→叕 kSEAL_MCJK
 U+53D6	取	𲹨	variant	cbeta	merge	CB31409
 U+53D6	取	𽢩	small-seal	unicode-ucd	seal	𽢩→取 kSEAL_MCJK
 U+53D7	𠭧	受	reduction	mj-shrink-map	merge	MJ032067: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -13122,6 +13120,7 @@ U+55DA	嗚	呜	simplified	unihan	merge	呜→嗚 kTraditionalVariant | 嗚→呜
 U+55DA	嗚	呜	simplified	xinhua12	merge	
 U+55DA	嗚	呜	simplified	yitizi	merge	ytenx/JihThex.csv
 U+55DA	嗚	𭇩	variant	wikidata	merge	Q109739366; P248 Q130335703 | Q109956727; P248 Q130335703
+U+55DB	嗛	𽎎	small-seal	unicode-ucd	seal	𽎎→嗛 kSEAL_MCJK
 U+55DC	呩	嗜	reduction	mj-shrink-map	merge	MJ008160: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+55DC	𦞯	嗜	reduction	mj-shrink-map	merge	MJ045718: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+55DC	𨢍	嗜	reduction	mj-shrink-map	merge	MJ051575: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -14482,6 +14481,7 @@ U+5773	坳	垇	variant	wikidata	merge	Q109739857; P248 Q10427532 | Q109739882; P
 U+5773	坳	𡌝	variant	cjkvi-variants	merge	坳→𡌝 hydzd/variant
 U+5773	坳	𡌝	variant	wikidata	merge	Q109739857; P248 Q10427532 | Q109807917; P248 Q10427532
 U+5773	坳	𿤀	small-seal	unicode-ucd	seal	𿤀→坳 kSEAL_MCJK
+U+5774	坴	𿡫	small-seal	unicode-ucd	seal	𿡫→坴 kSEAL_MCJK
 U+5775	坵	𭎌	variant	wikidata	merge	Q109739860; P248 Q837315 | Q109957274; P248 Q837315
 U+5775	坵	𰉟	variant	wikidata	merge	Q109739860; P248 Q123740387 | Q109972664; P248 Q123740387
 U+5776	坶	𿡡	small-seal	unicode-ucd	seal	𿡡→坶 kSEAL_MCJK
@@ -14494,7 +14494,6 @@ U+577B	𡊆	坻	reduction	mj-shrink-map	merge	MJ032972: 法務省戸籍法関連
 U+577B	𡊈	坻	reduction	mj-shrink-map	merge	MJ032974: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+577B	𡍓	坻	reduction	mj-shrink-map	merge	MJ033074: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+577B	𣲋	坻	reduction	mj-shrink-map	merge	MJ039203: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-U+577B	坻	泜	variant	cjkvi-variants	merge	坻→泜 hydzd/variant
 U+577B	坻	𡉪	variant	wikidata	merge	Q109739867; P248 Q55686705 | Q109806249; P248 Q55686705
 U+577B	坘	𡉳	variant	cjkvi-variants	merge	坘→𡉳 koseki/variant
 U+577B	坻	𡉳	variant	cjkvi-variants	merge	坻→𡉳 hydzd/variant | 坻→𡉳 twedu/variant
@@ -14511,7 +14510,6 @@ U+577B	坻	𡊓	variant	wikidata	merge	Q109739867; P248 Q10427532 | Q109806320; 
 U+577B	𡊈	𡊓	variant	iwds	merge	
 U+577B	坻	𡌞	variant	wikidata	merge	Q109739867; P248 Q10427532 | Q109807918; P248 Q10427532
 U+577B	坻	𿢪	small-seal	unicode-ucd	seal	𿢪→坻 kSEAL_MCJK
-U+577B	泜	𾿔	small-seal	unicode-ucd	seal	𾿔→泜 kSEAL_MCJK
 U+577B	𣲋	𿢫	small-seal	unicode-ucd	seal	𿢫→𣲋 kSEAL_MCJK
 U+577C	𡍔	坼	reduction	mj-shrink-map	merge	MJ033075: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+577C	𡍩	坼	reduction	mj-shrink-map	merge	MJ057235: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -15174,9 +15172,7 @@ U+585E	𡔂	塞	reduction	mj-shrink-map	merge	MJ033269: 法務省戸籍法関連
 U+585E	𡩿	塞	reduction	mj-shrink-map	merge	MJ034056: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+585E	𡫩	塞	reduction	mj-shrink-map	merge	MJ034112: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+585E	𡺶	塞	reduction	mj-shrink-map	merge	MJ034707: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-U+585E	塞	簺	variant	cjkvi-variants	merge	簺→塞 hydzd/variant
 U+585E	塞	𿢴	small-seal	unicode-ucd	seal	𿢴→塞 kSEAL_MCJK
-U+585E	簺	𽶚	small-seal	unicode-ucd	seal	𽶚→簺 kSEAL_MCJK
 U+5860	塠	𡒳	variant	cjkvi-variants	merge	塠→𡒳 hydzd/variant
 U+5861	塡	填	z	unihan	merge	塡→填 kZVariant | 填→塡 kZVariant
 U+5861	填	塡	reduction	mj-shrink-map	merge	MJ009235: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -17489,6 +17485,7 @@ U+5B38	嬸	婶	simplified	tongyong-guifan	merge
 U+5B38	嬸	婶	simplified	unihan	merge	婶→嬸 kTraditionalVariant | 嬸→婶 kSimplifiedVariant
 U+5B38	嬸	婶	simplified	xinhua12	merge	
 U+5B38	嬸	婶	simplified	yitizi	merge	ytenx/JihThex.csv
+U+5B39	嬹	𿒜	small-seal	unicode-ucd	seal	𿒜→嬹 kSEAL_MCJK
 U+5B3B	嬻	𪥿	simplified	cjkvi-variants	merge	嬻→𪥿 cjkvi/simplified | 𪥿→嬻 cjkvi/traditional
 U+5B3B	嬻	𪥿	simplified	opencc	merge	STCharacters | TSCharacters (self first)
 U+5B3B	嬻	𪥿	simplified	unihan	merge	嬻→𪥿 kSimplifiedVariant | 𪥿→嬻 kTraditionalVariant
@@ -17799,13 +17796,12 @@ U+5B8B	宋	𠳼	variant	cjkvi-variants	merge	宋→𠳼 hydzd/variant
 U+5B8B	宋	𾓸	small-seal	unicode-ucd	seal	𾓸→宋 kSEAL_MCJK
 U+5B8C	完	𾓋	small-seal	unicode-ucd	seal	𾓋→完 kSEAL_MCJK
 U+5B8E	㝔	宎	variant	cjkvi-variants	merge	㝔→宎 hydzd/variant
-U+5B8F	宏	宖	variant	cjkvi-variants	merge	宏→宖 hydzd/variant
 U+5B8F	宏	𾒺	small-seal	unicode-ucd	seal	𾒺→宏 kSEAL_MCJK
-U+5B8F	宖	𾒻	small-seal	unicode-ucd	seal	𾒻→宖 kSEAL_MCJK
 U+5B93	宓	𾓄	small-seal	unicode-ucd	seal	𾓄→宓 kSEAL_MCJK
 U+5B94	宔	𥘭	variant	cjkvi-variants	merge	宔→𥘭 hydzd/variant | 宔→𥘭 koseki/variant
 U+5B94	宔	𾓻	small-seal	unicode-ucd	seal	𾓻→宔 kSEAL_MCJK
 U+5B95	宕	𾓷	small-seal	unicode-ucd	seal	𾓷→宕 kSEAL_MCJK
+U+5B96	宖	𾒻	small-seal	unicode-ucd	seal	𾒻→宖 kSEAL_MCJK
 U+5B97	宗	𾓺	small-seal	unicode-ucd	seal	𾓺→宗 kSEAL_MCJK
 U+5B98	𠕍	官	reduction	mj-shrink-map	merge	MJ031037: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+5B98	𡦹	官	reduction	mj-shrink-map	merge	MJ033933: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -17895,14 +17891,11 @@ U+5BA2	客	𾓨	small-seal	unicode-ucd	seal	𾓨→客 kSEAL_MCJK
 U+5BA3	𡨈	宣	reduction	mj-shrink-map	merge	MJ033988: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+5BA3	𡩦	宣	reduction	mj-shrink-map	merge	MJ034044: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+5BA3	𡪏	宣	reduction	mj-shrink-map	merge	MJ034066: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-U+5BA3	𤧺	瑄	reduction	mj-shrink-map	merge	MJ041041: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-U+5BA3	宣	瑄	variant	cjkvi-variants	merge	瑄→宣 hydzd/variant
 U+5BA3	宣	𠖚	variant	cjkvi-variants	merge	宣→𠖚 hydzd/variant | 宣→𠖚 twedu/variant
 U+5BA3	宣	𠖚	variant	moedict-variants	merge	A01019-003
 U+5BA3	宣	𠖚	variant	wikidata	merge	Q109798719; P248 Q10427532 | Q54911966; P248 Q10427532
 U+5BA3	宣	𫧑	variant	wikidata	merge	Q109945142; P248 Q137120432 | Q54911966; P248 Q137120432
 U+5BA3	宣	𭁴	variant	wikidata	merge	Q109956224; P248 Q65229515 | Q54911966; P248 Q65229515
-U+5BA3	瑄	𽄊	small-seal	unicode-ucd	seal	𽄊→瑄 kSEAL_MCJK
 U+5BA3	𡨈	𾒮	small-seal	unicode-ucd	seal	𾒮→𡨈 kSEAL_MCJK
 U+5BA4	室	𩋡	variant	cjkvi-variants	merge	室→𩋡 hydzd/variant
 U+5BA4	室	𪧧	variant	wikidata	merge	Q109890978; P248 Q137120432 | Q54553144; P248 Q137120432
@@ -20497,13 +20490,11 @@ U+5E68	幨	𢅐	variant	cjkvi-variants	merge	幨→𢅐 hydzd/variant | 幨→�
 U+5E68	幨	𢅐	variant	moedict-variants	merge	B00944-001
 U+5E68	幨	𢅐	variant	wikidata	merge	Q109742103; P248 Q10427532 | Q109814557; P248 Q10427532
 U+5E69	幩	幩	compatibility	unicode-ucd	merge	5E69
-U+5E69	幩	𢅯	variant	cjkvi-variants	merge	𢅯→幩 hydzd/variant
 U+5E69	幩	𪩸	simplified	cjkvi-variants	merge	幩→𪩸 cjkvi/simplified | 𪩸→幩 cjkvi/traditional
 U+5E69	幩	𪩸	simplified	opencc	merge	STCharacters | TSCharacters (self first)
 U+5E69	幩	𪩸	simplified	unihan	merge	幩→𪩸 kSimplifiedVariant | 𪩸→幩 kTraditionalVariant
 U+5E69	幩	𪩸	variant	wikidata	merge	Q109742104; P248 Q55686705 Q63443408; P282 Q185614 | Q109891568; P248 Q55686705 Q63443408; P282 Q178528
 U+5E69	幩	𾘾	small-seal	unicode-ucd	seal	𾘾→幩 kSEAL_MCJK
-U+5E69	𢅯	𾘻	small-seal	unicode-ucd	seal	𾘻→𢅯 kSEAL_MCJK
 U+5E6C	𢃖	幬	reduction	mj-shrink-map	merge	MJ035080: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+5E6C	𢄛	幬	reduction	mj-shrink-map	merge	MJ035132: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+5E6C	𢅂	幬	reduction	mj-shrink-map	merge	MJ035161: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -21388,7 +21379,6 @@ U+5F2B	弫	弬	variant	iwds	merge
 U+5F2B	弫	𢏈	variant	cjkvi-variants	merge	弫→𢏈 twedu/variant
 U+5F2B	弫	𢏈	variant	moedict-variants	merge	C03424-001
 U+5F2B	弫	𢏈	variant	wikidata	merge	Q109742308; P248 Q10427532 | Q109815452; P248 Q10427532
-U+5F2D	㥝	弭	variant	cjkvi-variants	merge	弭→㥝 hydzd/variant
 U+5F2D	弭	𢏱	variant	cbeta	merge	CB10486 | CB10486
 U+5F2D	弭	𢏱	variant	cjkvi-variants	merge	弭→𢏱 hydzd/variant | 弭→𢏱 koseki/variant | 弭→𢏱 twedu/variant
 U+5F2D	弭	𢏱	variant	moedict-variants	merge	A01255-001 | moe:a01255-001
@@ -21398,7 +21388,6 @@ U+5F2D	弭	𭚽	variant	wikidata	merge	Q109742310; P248 Q130335703 | Q109958246;
 U+5F2D	弭	𭤭	variant	wikidata	merge	Q109742310; P248 Q837315 | Q109959043; P248 Q837315
 U+5F2D	弭	𭤶	variant	wikidata	merge	Q109742310; P248 Q10427532 | Q109959052; P248 Q10427532
 U+5F2D	弭	𰷀	variant	wikidata	merge	Q109742310; P248 Q137916925 | Q109979205; P248 Q137916925
-U+5F2D	㥝	𾽋	small-seal	unicode-ucd	seal	𾽋→㥝 kSEAL_MCJK
 U+5F2D	弭	𿗟	small-seal	unicode-ucd	seal	𿗟→弭 kSEAL_MCJK
 U+5F2D	𢏱	𿗠	small-seal	unicode-ucd	seal	𿗠→𢏱 kSEAL_MCJK
 U+5F2F	弯	彎	variant	cjkvi-variants	merge	弯→彎 jisx0213/variant | 彎→弯 hyogai/variant | 彎→弯 jisx0212/variant | 彎→弯 koseki/variant | 彎→弯 twedu/variant
@@ -24546,8 +24535,6 @@ U+62E1	擴	扩	simplified	unihan	merge	扩→擴 kTraditionalVariant | 擴→扩
 U+62E1	擴	扩	simplified	yitizi	merge	ytenx/JihThex.csv
 U+62EA	拪	𪠧	variant	wikidata	merge	Q109748180; P248 Q137120432 | Q109889505; P248 Q137120432
 U+62EA	拪	𽔉	small-seal	unicode-ucd	seal	𽔉→拪 kSEAL_MCJK
-U+62EC	𠈲	佸	reduction	mj-shrink-map	merge	MJ030608: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-U+62EC	佸	括	variant	cjkvi-variants	merge	佸→括 hydzd/variant
 U+62EC	括	𢬸	variant	cbeta	merge	CB08816 | CB08816
 U+62EC	括	𢬸	variant	cjkvi-variants	merge	括→𢬸 dypytz/variant | 括→𢬸 hydzd/variant | 括→𢬸 koseki/variant | 括→𢬸 twedu/variant
 U+62EC	括	𢬸	variant	moedict-variants	merge	A01565-001 | moe:a01565-001
@@ -24557,7 +24544,6 @@ U+62EC	𢬸	括	simplified	cjkvi-variants	merge	𢬸→括 cjkvi/simplified
 U+62EC	𢬸	括	simplified	tongyong-guifan	merge	
 U+62EC	𢬸	括	simplified	xinhua12	merge	
 U+62EC	括	𬛺	variant	wikidata	merge	Q109952438; P248 Q137120432 | Q55414584; P248 Q137120432
-U+62EC	𠈲	𾛲	small-seal	unicode-ucd	seal	𾛲→𠈲 kSEAL_MCJK
 U+62EC	𢬸	𿏢	small-seal	unicode-ucd	seal	𿏢→𢬸 kSEAL_MCJK
 U+62ED	𢂑	拭	reduction	mj-shrink-map	merge	MJ035030: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+62EE	拮	𮰱	variant	wikidata	merge	Q109748184; P248 Q139006076 | Q122603699; P248 Q139006076
@@ -24736,9 +24722,7 @@ U+6343	捃	𭭀	variant	wikidata	merge	Q109748285; P248 Q1094562 | Q109959663; P
 U+6343	捃	𮃨	variant	wikidata	merge	Q109748285; P248 Q837315 | Q109962627; P248 Q837315
 U+6343	捃	𰔼	variant	wikidata	merge	Q109748285; P248 Q10427532 | Q109976144; P248 Q10427532
 U+6343	攈	𿎾	small-seal	unicode-ucd	seal	𿎾→攈 kSEAL_MCJK
-U+6344	捄	莍	variant	cjkvi-variants	merge	莍→捄 hydzd/variant
 U+6344	捄	𿏮	small-seal	unicode-ucd	seal	𿏮→捄 kSEAL_MCJK
-U+6344	莍	𽈶	small-seal	unicode-ucd	seal	𽈶→莍 kSEAL_MCJK
 U+6345	捅	𢳟	variant	cbeta	merge	CB29950 | CB29950
 U+6345	捅	𢳟	variant	cjkvi-variants	merge	捅→𢳟 hydzd/variant
 U+6345	捅	𢳟	variant	wikidata	merge	Q109748287; P248 Q10427532 | Q109818717; P248 Q10427532
@@ -24873,6 +24857,7 @@ U+637D	捽	𢪄	variant	moedict-variants	merge	B01309-001
 U+637D	捽	𢪄	variant	wikidata	merge	Q109748349; P248 Q10427532 | Q109817892; P248 Q10427532
 U+637D	捽	𢫆	variant	wikidata	merge	Q109748349; P248 Q55686705 | Q109817994; P248 Q55686705
 U+637D	捽	𿍣	small-seal	unicode-ucd	seal	𿍣→捽 kSEAL_MCJK
+U+637E	捾	𿌠	small-seal	unicode-ucd	seal	𿌠→捾 kSEAL_MCJK
 U+6380	掀	𪯱	variant	wikidata	merge	Q109748353; P248 Q137120432 | Q109892971; P248 Q137120432
 U+6380	掀	𭡓	variant	wikidata	merge	Q109748353; P248 Q137916925 | Q109958758; P248 Q137916925
 U+6380	掀	𮛧	variant	wikidata	merge	Q109748353; P248 Q837315 | Q109965505; P248 Q837315
@@ -25097,10 +25082,8 @@ U+63C5	揅	𫷛	variant	wikidata	merge	Q109748434; P248 Q137120432 | Q109946793;
 U+63C5	揅	𮀶	variant	wikidata	merge	Q109748434; P248 Q137966511 | Q109962097; P248 Q137966511
 U+63C5	揅	𿏛	small-seal	unicode-ucd	seal	𿏛→揅 kSEAL_MCJK
 U+63C6	𢲕	揆	reduction	mj-shrink-map	merge	MJ036948: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-U+63C6	揆	楑	variant	cjkvi-variants	merge	揆→楑 hydzd/variant
 U+63C6	揆	𬆬	variant	wikidata	merge	Q109748435; P248 Q137120432 | Q109950385; P248 Q137120432
 U+63C6	揆	𿎱	small-seal	unicode-ucd	seal	𿎱→揆 kSEAL_MCJK
-U+63C6	楑	𽿈	small-seal	unicode-ucd	seal	𽿈→楑 kSEAL_MCJK
 U+63C8	揈	𿍦	small-seal	unicode-ucd	seal	𿍦→揈 kSEAL_MCJK
 U+63C8	揈	轰	simplified	xinhua12	writes	
 U+63C9	揉	𭏋	variant	wikidata	merge	Q109748438; P248 Q837315 | Q109957350; P248 Q837315
@@ -25353,9 +25336,7 @@ U+6432	搲	攨	variant	cjkvi-variants	merge	搲→攨 hydzd/variant | 搲→攨 
 U+6432	搲	攨	variant	moedict-variants	merge	C04339-001
 U+6432	搲	攨	variant	wikidata	merge	Q109748560; P248 Q10427532 | Q109749025; P248 Q10427532
 U+6432	搲	𢱑	variant	wikidata	merge	Q109748560; P248 Q10427532 | Q109818551; P248 Q10427532
-U+6433	捾	搳	variant	cjkvi-variants	merge	搳→捾 hydzd/variant
 U+6433	搳	𫳶	variant	wikidata	merge	Q109748561; P248 Q137120432 | Q109946444; P248 Q137120432
-U+6433	捾	𿌠	small-seal	unicode-ucd	seal	𿌠→捾 kSEAL_MCJK
 U+6433	搳	𿎉	small-seal	unicode-ucd	seal	𿎉→搳 kSEAL_MCJK
 U+6434	𢶊	搴	reduction	mj-shrink-map	merge	MJ037047: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+6434	𢷘	搴	reduction	mj-shrink-map	merge	MJ037086: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -25591,6 +25572,7 @@ U+6473	摳	抠	simplified	xinhua12	merge
 U+6473	摳	抠	simplified	yitizi	merge	ytenx/JihThex.csv
 U+6473	摳	𿌕	small-seal	unicode-ucd	seal	𿌕→摳 kSEAL_MCJK
 U+6474	摴	𿐾	small-seal	unicode-ucd	seal	𿐾→摴 kSEAL_MCJK
+U+6475	摵	𿐺	small-seal	unicode-ucd	seal	𿐺→摵 kSEAL_MCJK
 U+6476	㩛	摶	reduction	mj-shrink-map	merge	MJ001469: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+6476	𢰁	摶	reduction	mj-shrink-map	merge	MJ036888: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+6476	𧽢	摶	reduction	mj-shrink-map	merge	MJ049937: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -26503,6 +26485,7 @@ U+655E	僘	敞	variant	cjkvi-variants	merge	敞→僘 hydzd/variant | 敞→僘 
 U+655E	敞	𰕋	variant	cbeta	merge	CB09029 | CB09029
 U+655E	敞	𰕋	variant	wikidata	merge	Q109749082; P248 Q10427532 | Q109976162; P248 Q10427532
 U+655E	敞	𽤣	small-seal	unicode-ucd	seal	𽤣→敞 kSEAL_MCJK
+U+655F	敟	𽤛	small-seal	unicode-ucd	seal	𽤛→敟 kSEAL_MCJK
 U+6561	敡	𫾻	variant	cjkvi-variants	merge	敡→𫾻 koseki/variant
 U+6561	敡	𫾻	variant	wikidata	merge	Q109749086; P248 Q10427532 | Q109949609; P248 Q10427532
 U+6561	敡	𽤺	small-seal	unicode-ucd	seal	𽤺→敡 kSEAL_MCJK
@@ -27877,11 +27860,9 @@ U+66B9	暹	𮟌	variant	wikidata	merge	Q109749501; P248 Q837315 | Q109965768; P2
 U+66BA	㫜	暺	variant	cjkvi-variants	merge	㫜→暺 hydzd/variant
 U+66BE	𣌘	暾	reduction	mj-shrink-map	merge	MJ037843: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+66BE	暾	𬚧	variant	wikidata	merge	Q109749506; P248 Q136643781 | Q109952315; P248 Q136643781
-U+66C0	㙠	曀	variant	cjkvi-variants	merge	曀→㙠 hydzd/variant
 U+66C0	曀	𣌐	variant	cjkvi-variants	merge	曀→𣌐 hydzd/variant
 U+66C0	曀	𣌐	variant	wikidata	merge	Q109749508; P248 Q55686705 | Q109820911; P248 Q55686705
 U+66C0	曀	𮧑	variant	wikidata	merge	Q109749508; P248 Q837315 | Q109966432; P248 Q837315
-U+66C0	㙠	𿣡	small-seal	unicode-ucd	seal	𿣡→㙠 kSEAL_MCJK
 U+66C0	曀	𾌝	small-seal	unicode-ucd	seal	𾌝→曀 kSEAL_MCJK
 U+66C1	暨	曁	itaiji	mj-kanji	merge	X0213 包摂
 U+66C1	䰇	曁	reduction	mj-shrink-map	merge	MJ005885: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -28080,13 +28061,11 @@ U+66F8	書	𽣆	small-seal	unicode-ucd	seal	𽣆→書 kSEAL_MCJK
 U+66F9	𣊛	曹	reduction	mj-shrink-map	merge	MJ037789: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+66F9	𣌼	曹	reduction	mj-shrink-map	merge	MJ037856: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+66F9	𣍘	曹	reduction	mj-shrink-map	merge	MJ037869: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-U+66F9	㯥	曹	variant	cjkvi-variants	merge	曹→㯥 hydzd/variant
 U+66F9	曹	曺	variant	cbeta	merge	CB08670
 U+66F9	曹	曺	variant	cjkvi-variants	merge	曹→曺 hydzd/variant | 曹→曺 jisx0212/variant | 曹→曺 jisx0213/variant
 U+66F9	曹	曺	variant	wikidata	merge	Q109749570; P248 Q10427532 | Q3594981; P248 Q10427532
 U+66F9	曹	曺	equivalent	yitizi	merge	ytenx/JihThex.csv
 U+66F9	曹	𣈅	variant	wikidata	merge	Q109820509; P248 Q55686705 | Q3594981; P248 Q55686705
-U+66F9	㯥	𾆅	small-seal	unicode-ucd	seal	𾆅→㯥 kSEAL_MCJK
 U+66F9	𣍘	𽷚	small-seal	unicode-ucd	seal	𽷚→𣍘 kSEAL_MCJK
 U+66FC	㬅	曼	reduction	mj-shrink-map	merge	MJ001623: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+66FC	𭦗	曼	reduction	mj-shrink-map	merge	MJ057668: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -28270,6 +28249,10 @@ U+6735	朶	𾁣	small-seal	unicode-ucd	seal	𾁣→朶 kSEAL_MCJK
 U+6738	朸	𾂀	small-seal	unicode-ucd	seal	𾂀→朸 kSEAL_MCJK
 U+6739	朹	𽵓	small-seal	unicode-ucd	seal	𽵓→朹 kSEAL_MCJK
 U+673A	机	𾀽	small-seal	unicode-ucd	seal	𾀽→机 kSEAL_MCJK
+U+673B	朻	𣎹	variant	cjkvi-variants	merge	朻→𣎹 hydzd/variant | 朻→𣎹 koseki/variant | 朻→𣎹 twedu/variant
+U+673B	朻	𣎹	variant	moedict-variants	merge	B01609-001
+U+673B	朻	𣎹	variant	wikidata	merge	Q109749642; P248 Q10427532 | Q109821155; P248 Q10427532
+U+673B	朻	𾁪	small-seal	unicode-ucd	seal	𾁪→朻 kSEAL_MCJK
 U+673D	朽	𽮕	small-seal	unicode-ucd	seal	𽮕→朽 kSEAL_MCJK
 U+673D	朽	𣦿	variant	cjkvi-variants	stands-for	朽→𣦿 hydzd/variant | 朽→𣦿 twedu/variant
 U+673D	朽	𣦿	variant	moedict-variants	stands-for	A01859-011
@@ -28573,9 +28556,7 @@ U+67D0	𣏁	某	reduction	mj-shrink-map	merge	MJ037930: 法務省戸籍法関連
 U+67D0	某	𰍇	variant	wikidata	merge	Q109974715; P248 Q63443408 | Q55765828; P248 Q63443408
 U+67D0	某	𾁅	small-seal	unicode-ucd	seal	𾁅→某 kSEAL_MCJK
 U+67D3	𣑱	染	reduction	mj-shrink-map	merge	MJ038012: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-U+67D3	染	𩃵	variant	cjkvi-variants	merge	染→𩃵 hydzd/variant
 U+67D3	染	𿄻	small-seal	unicode-ucd	seal	𿄻→染 kSEAL_MCJK
-U+67D3	𩃵	𿇕	small-seal	unicode-ucd	seal	𿇕→𩃵 kSEAL_MCJK
 U+67D4	𭩲	柔	reduction	mj-shrink-map	merge	MJ057717: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+67D4	𭪗	柔	reduction	mj-shrink-map	merge	MJ057737: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+67D4	柔	渘	variant	cjkvi-variants	merge	柔→渘 hydzd/variant
@@ -28943,11 +28924,7 @@ U+6871	桱	𣐕	simplified	opencc	merge	STCharacters | TSCharacters
 U+6871	桱	𣐕	simplified	unihan	merge	桱→𣐕 kSimplifiedVariant | 𣐕→桱 kTraditionalVariant
 U+6871	桱	𣐕	variant	wikidata	merge	Q109750115; P248 Q55686705; P282 Q185614 | Q109821283; P248 Q55686705; P282 Q178528
 U+6871	桱	𾃅	small-seal	unicode-ucd	seal	𾃅→桱 kSEAL_MCJK
-U+6874	𣻜	泭	reduction	mj-shrink-map	merge	MJ039518: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-U+6874	桴	泭	variant	cjkvi-variants	merge	桴→泭 hydzd/variant
-U+6874	桴	𣻜	variant	cjkvi-variants	merge	桴→𣻜 hydzd/variant
 U+6874	桴	𾂎	small-seal	unicode-ucd	seal	𾂎→桴 kSEAL_MCJK
-U+6874	泭	𿂛	small-seal	unicode-ucd	seal	𿂛→泭 kSEAL_MCJK
 U+6875	桵	𽿫	small-seal	unicode-ucd	seal	𽿫→桵 kSEAL_MCJK
 U+6876	桶	𪟍	variant	wikidata	merge	Q109750120; P248 Q137120432 | Q109888868; P248 Q137120432
 U+6876	桶	𫦞	variant	wikidata	merge	Q109750120; P248 Q137120432 | Q109945053; P248 Q137120432
@@ -29545,6 +29522,7 @@ U+6947	楇	𣒌	simplified	opencc	merge	STCharacters | TSCharacters (self first)
 U+6947	楇	𣒌	simplified	unihan	merge	楇→𣒌 kSimplifiedVariant | 𣒌→楇 kTraditionalVariant
 U+6947	楇	𣒌	variant	wikidata	merge	Q109750523; P248 Q55686705; P282 Q185614 | Q109821456; P248 Q55686705; P282 Q178528
 U+6947	楇	𾄹	small-seal	unicode-ucd	seal	𾄹→楇 kSEAL_MCJK
+U+6948	楈	𽿆	small-seal	unicode-ucd	seal	𽿆→楈 kSEAL_MCJK
 U+694A	杨	楊	variant	wikidata	merge	Q109749692; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109750528; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 U+694A	楊	杨	simplified	cjkvi-variants	merge	杨→楊 cjkvi/traditional | 楊→杨 cjkvi/simplified | 楊→杨 hydzd/simplified
 U+694A	楊	杨	simplified	opencc	merge	STCharacters | TSCharacters
@@ -29560,6 +29538,7 @@ U+694B	楋	𾀉	small-seal	unicode-ucd	seal	𾀉→楋 kSEAL_MCJK
 U+694E	楎	𰗢	simplified	unihan	merge	楎→𰗢 kSimplifiedVariant | 𰗢→楎 kTraditionalVariant
 U+694E	楎	𰗢	variant	wikidata	merge	Q109750535; P248 Q55686705; P282 Q185614 | Q109976338; P248 Q55686705; P282 Q178528
 U+694E	楎	𾃗	small-seal	unicode-ucd	seal	𾃗→楎 kSEAL_MCJK
+U+6951	楑	𽿈	small-seal	unicode-ucd	seal	𽿈→楑 kSEAL_MCJK
 U+6953	枫	楓	variant	wikidata	merge	Q109749762; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109750545; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 U+6953	楓	枫	simplified	cjkvi-variants	merge	枫→楓 cjkvi/traditional | 楓→枫 cjkvi/simplified | 楓→枫 hydzd/simplified
 U+6953	楓	枫	simplified	opencc	merge	STCharacters | TSCharacters
@@ -29991,8 +29970,6 @@ U+69EB	槫	𣏢	simplified	opencc	merge	STCharacters | TSCharacters (self first)
 U+69EB	槫	𣏢	simplified	unihan	merge	槫→𣏢 kSimplifiedVariant | 𣏢→槫 kTraditionalVariant
 U+69EB	槫	𣏢	variant	wikidata	merge	Q109750716; P248 Q55686705; P282 Q185614 | Q109821209; P248 Q55686705; P282 Q178528
 U+69ED	㰗	槭	reduction	mj-shrink-map	merge	MJ001881: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-U+69ED	摵	槭	variant	cjkvi-variants	merge	槭→摵 hydzd/variant
-U+69ED	摵	𿐺	small-seal	unicode-ucd	seal	𿐺→摵 kSEAL_MCJK
 U+69ED	槭	𾀓	small-seal	unicode-ucd	seal	𾀓→槭 kSEAL_MCJK
 U+69EE	椮	槮	variant	cjkvi-variants	merge	槮→椮 twedu/variant
 U+69EE	椮	槮	variant	moedict-variants	merge	B01829-002
@@ -30122,11 +30099,6 @@ U+6A19	標	标	simplified	chd	merge
 U+6A19	標	标	simplified	xinhua12	merge	
 U+6A19	𣠙	𾁡	small-seal	unicode-ucd	seal	𾁡→𣠙 kSEAL_MCJK
 U+6A1B	𣚉	樛	reduction	mj-shrink-map	merge	MJ038255: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-U+6A1B	朻	樛	variant	cjkvi-variants	merge	樛→朻 hydzd/variant
-U+6A1B	朻	𣎹	variant	cjkvi-variants	merge	朻→𣎹 hydzd/variant | 朻→𣎹 koseki/variant | 朻→𣎹 twedu/variant
-U+6A1B	朻	𣎹	variant	moedict-variants	merge	B01609-001
-U+6A1B	朻	𣎹	variant	wikidata	merge	Q109749642; P248 Q10427532 | Q109821155; P248 Q10427532
-U+6A1B	朻	𾁪	small-seal	unicode-ucd	seal	𾁪→朻 kSEAL_MCJK
 U+6A1B	樛	𾁩	small-seal	unicode-ucd	seal	𾁩→樛 kSEAL_MCJK
 U+6A1D	樝	𣙁	variant	cjkvi-variants	merge	樝→𣙁 cjkvi/variant | 樝→𣙁 twedu/variant
 U+6A1D	樝	𣙁	variant	iwds	merge	
@@ -30205,9 +30177,7 @@ U+6A35	𣛑	𾀶	small-seal	unicode-ucd	seal	𾀶→𣛑 kSEAL_MCJK
 U+6A36	𣖱	樶	reduction	mj-shrink-map	merge	MJ038156: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+6A36	𣖱	𰘢	variant	wikidata	merge	Q109821820; P248 Q55686705 | Q109976415; P248 Q55686705
 U+6A38	檏	樸	reduction	mj-shrink-map	merge	MJ014572: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-U+6A38	㯷	樸	variant	cjkvi-variants	merge	樸→㯷 hydzd/variant
 U+6A38	樸	𮆢	variant	wikidata	merge	Q109750800; P248 Q137916925 | Q109963360; P248 Q137916925
-U+6A38	㯷	𾀁	small-seal	unicode-ucd	seal	𾀁→㯷 kSEAL_MCJK
 U+6A38	樸	朴	simplified	cjkvi-variants	writes	朴→樸 cjkvi/traditional | 樸→朴 cjkvi/simplified | 樸→朴 hydzd/simplified
 U+6A38	樸	朴	simplified	opencc	writes	STCharacters (also itself) | TSCharacters
 U+6A38	樸	朴	simplified	tongyong-guifan	writes	
@@ -30424,12 +30394,10 @@ U+6A8D	𣚍	𽿢	small-seal	unicode-ucd	seal	𽿢→𣚍 kSEAL_MCJK
 U+6A90	櫩	檐	reduction	mj-shrink-map	merge	MJ014690: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+6A90	簷	檐	reduction	mj-shrink-map	merge	MJ019713: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+6A90	𣡞	檐	reduction	mj-shrink-map	merge	MJ038476: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-U+6A90	䦲	檐	variant	cjkvi-variants	merge	檐→䦲 hydzd/variant
 U+6A90	檐	𨎻	variant	wikidata	merge	Q109750899; P248 Q130335703 | Q109868113; P248 Q130335703
 U+6A90	檐	𭢶	variant	wikidata	merge	Q109750899; P248 Q837315 | Q109958893; P248 Q837315
 U+6A90	櫩	𰘠	simplified	unihan	merge	櫩→𰘠 kSimplifiedVariant | 𰘠→櫩 kTraditionalVariant
 U+6A90	櫩	𰘠	variant	wikidata	merge	Q109750996; P248 Q55686705; P282 Q185614 | Q109976413; P248 Q55686705; P282 Q178528
-U+6A90	䦲	𿊝	small-seal	unicode-ucd	seal	𿊝→䦲 kSEAL_MCJK
 U+6A90	檐	𾂥	small-seal	unicode-ucd	seal	𾂥→檐 kSEAL_MCJK
 U+6A90	檐	𣚞	variant	moedict-variants	stands-for	B01867-015
 U+6A92	檒	𩙐	variant	wikidata	merge	Q109750901; P248 Q55686705 | Q109874386; P248 Q55686705
@@ -31505,8 +31473,6 @@ U+6BB5	𠩻	段	reduction	mj-shrink-map	merge	MJ031902: 法務省戸籍法関連
 U+6BB5	𤖰	段	reduction	mj-shrink-map	merge	MJ040347: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+6BB5	𫨻	段	reduction	mj-shrink-map	merge	MJ057915: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+6BB5	𭮭	段	reduction	mj-shrink-map	merge	MJ057916: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-U+6BB5	㱭	毈	reduction	mj-shrink-map	merge	MJ001963: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-U+6BB5	段	毈	variant	cjkvi-variants	merge	毈→段 hydzd/variant
 U+6BB5	段	腶	variant	cjkvi-variants	merge	腶→段 hydzd/variant
 U+6BB5	段	𠪅	variant	cjkvi-variants	merge	段→𠪅 hydzd/variant
 U+6BB5	段	𠪅	variant	wikidata	merge	Q109800065; P248 Q10427532 | Q54912005; P248 Q10427532
@@ -31514,7 +31480,6 @@ U+6BB5	段	𬆣	variant	wikidata	merge	Q109950373; P248 Q130335703 | Q54912005; 
 U+6BB5	段	𭣨	variant	wikidata	merge	Q109958949; P248 Q837315 | Q54912005; P248 Q837315
 U+6BB5	段	𭮫	variant	wikidata	merge	Q109959783; P248 Q65229515 | Q54912005; P248 Q65229515
 U+6BB5	段	𽣦	small-seal	unicode-ucd	seal	𽣦→段 kSEAL_MCJK
-U+6BB5	毈	𿡏	small-seal	unicode-ucd	seal	𿡏→毈 kSEAL_MCJK
 U+6BB7	𭮱	殷	reduction	mj-shrink-map	merge	MJ057920: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+6BB7	殷	磤	variant	cjkvi-variants	merge	殷→磤 hydzd/variant
 U+6BB7	殷	𣪞	variant	cbeta	merge	CB21947 | CB32696
@@ -31657,6 +31622,8 @@ U+6BC7	毇	𭮯	variant	wikidata	merge	Q109751479; P248 Q130335703 | Q109959788;
 U+6BC7	𥽿	𮈀	variant	wikidata	merge	Q109844130; P248 Q137916925 | Q109963937; P248 Q137916925
 U+6BC7	毇	𰫄	variant	wikidata	merge	Q109751479; P248 Q63443408 | Q109978288; P248 Q63443408
 U+6BC7	毇	𾑼	small-seal	unicode-ucd	seal	𾑼→毇 kSEAL_MCJK
+U+6BC8	㱭	毈	reduction	mj-shrink-map	merge	MJ001963: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
+U+6BC8	毈	𿡏	small-seal	unicode-ucd	seal	𿡏→毈 kSEAL_MCJK
 U+6BC9	毉	医	simplified	xinhua12	writes	
 U+6BCA	毊	𪵑	simplified	cjkvi-variants	merge	毊→𪵑 cjkvi/simplified | 𪵑→毊 cjkvi/traditional
 U+6BCA	毊	𪵑	simplified	opencc	merge	STCharacters | TSCharacters (self first)
@@ -32295,19 +32262,15 @@ U+6CAB	沫	𾽬	small-seal	unicode-ucd	seal	𾽬→沫 kSEAL_MCJK
 U+6CAC	沬	𧗏	variant	cjkvi-variants	merge	沬→𧗏 twedu/variant
 U+6CAC	沬	𧗏	variant	moedict-variants	merge	B02050-001
 U+6CAC	沬	𧗏	variant	wikidata	merge	Q109751994; P248 Q10427532 | Q109862198; P248 Q10427532
-U+6CAC	沬	𩒳	variant	cjkvi-variants	merge	沬→𩒳 hydzd/variant
 U+6CAC	沬	𬐿	variant	wikidata	merge	Q109751994; P248 Q137120432 | Q109951400; P248 Q137120432
 U+6CAC	沬	𿄩	small-seal	unicode-ucd	seal	𿄩→沬 kSEAL_MCJK
-U+6CAC	𩒳	𾥫	small-seal	unicode-ucd	seal	𾥫→𩒳 kSEAL_MCJK
 U+6CAC	沬	𩉓	variant	wikidata	stands-for	Q109751994; P248 Q55686705 | Q109873055; P248 Q55686705
 U+6CAD	沭	𣻚	variant	cjkvi-variants	merge	沭→𣻚 hydzd/variant | 沭→𣻚 twedu/variant
 U+6CAD	沭	𣻚	variant	moedict-variants	merge	B02052-001
 U+6CAD	沭	𣻚	variant	wikidata	merge	Q109751995; P248 Q10427532 | Q109825142; P248 Q10427532
 U+6CAD	沭	𾿅	small-seal	unicode-ucd	seal	𾿅→沭 kSEAL_MCJK
-U+6CAE	沮	𣻐	variant	cjkvi-variants	merge	沮→𣻐 hydzd/variant
 U+6CAE	沮	𭁎	variant	wikidata	merge	Q109751996; P248 Q837315 | Q109956162; P248 Q837315
 U+6CAE	沮	𾽯	small-seal	unicode-ucd	seal	𾽯→沮 kSEAL_MCJK
-U+6CAE	𣻐	𾿜	small-seal	unicode-ucd	seal	𾿜→𣻐 kSEAL_MCJK
 U+6CB0	沰	𣶦	variant	cjkvi-variants	merge	沰→𣶦 twedu/variant
 U+6CB0	沰	𣶦	variant	moedict-variants	merge	C06106-001
 U+6CB0	沰	𣶦	variant	wikidata	merge	Q109751999; P248 Q10427532 | Q109824783; P248 Q10427532
@@ -32462,6 +32425,7 @@ U+6CDA	泚	𭱨	variant	wikidata	merge	Q109752088; P248 Q837315 | Q109960052; P2
 U+6CDA	泚	𿀗	small-seal	unicode-ucd	seal	𿀗→泚 kSEAL_MCJK
 U+6CDB	𣳋	泛	reduction	mj-shrink-map	merge	MJ039240: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+6CDB	𣳋	𿂥	small-seal	unicode-ucd	seal	𿂥→𣳋 kSEAL_MCJK
+U+6CDC	泜	𾿔	small-seal	unicode-ucd	seal	𾿔→泜 kSEAL_MCJK
 U+6CDD	𣳙	泝	reduction	mj-shrink-map	merge	MJ039243: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+6CDD	𣴔	泝	reduction	mj-shrink-map	merge	MJ039280: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+6CDD	泝	㴑	shuowen	opencc	writes	SealVariants
@@ -32500,6 +32464,8 @@ U+6CE7	泧	𿃱	small-seal	unicode-ucd	seal	𿃱→泧 kSEAL_MCJK
 U+6CE8	注	𿂓	small-seal	unicode-ucd	seal	𿂓→注 kSEAL_MCJK
 U+6CEB	泫	𿀏	small-seal	unicode-ucd	seal	𿀏→泫 kSEAL_MCJK
 U+6CEC	泬	𿀞	small-seal	unicode-ucd	seal	𿀞→泬 kSEAL_MCJK
+U+6CED	𣻜	泭	reduction	mj-shrink-map	merge	MJ039518: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
+U+6CED	泭	𿂛	small-seal	unicode-ucd	seal	𿂛→泭 kSEAL_MCJK
 U+6CEE	沜	泮	reduction	mj-shrink-map	merge	MJ015154: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+6CEE	頖	泮	reduction	mj-shrink-map	merge	MJ028178: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+6CEE	𣳝	泮	reduction	mj-shrink-map	merge	MJ039246: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -32581,9 +32547,7 @@ U+6D1B	洛	𾾃	small-seal	unicode-ucd	seal	𾾃→洛 kSEAL_MCJK
 U+6D1D	洝	𿃵	small-seal	unicode-ucd	seal	𿃵→洝 kSEAL_MCJK
 U+6D1E	洞	洞	compatibility	unicode-ucd	merge	6D1E
 U+6D1E	䆚	洞	variant	cjkvi-variants	merge	洞→䆚 hydzd/variant
-U+6D1E	洞	迵	variant	cjkvi-variants	merge	洞→迵 hydzd/variant
 U+6D1E	洞	𿀴	small-seal	unicode-ucd	seal	𿀴→洞 kSEAL_MCJK
-U+6D1E	迵	𽔬	small-seal	unicode-ucd	seal	𽔬→迵 kSEAL_MCJK
 U+6D1F	洟	𿅂	small-seal	unicode-ucd	seal	𿅂→洟 kSEAL_MCJK
 U+6D25	冿	津	reduction	mj-shrink-map	merge	MJ007381: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+6D25	𣸁	津	reduction	mj-shrink-map	merge	MJ039407: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -32976,7 +32940,6 @@ U+6DBA	涺	𣶅	variant	moedict-variants	merge	C06204-001
 U+6DBA	涺	𣶅	variant	wikidata	merge	Q109752416; P248 Q10427532 | Q109824743; P248 Q10427532
 U+6DBA	涺	𾿪	small-seal	unicode-ucd	seal	𾿪→涺 kSEAL_MCJK
 U+6DBB	涻	𾿦	small-seal	unicode-ucd	seal	𾿦→涻 kSEAL_MCJK
-U+6DBC	䣼	涼	variant	cjkvi-variants	merge	涼→䣼 hydzd/variant
 U+6DBC	凉	凉	compatibility	unicode-ucd	merge	51C9
 U+6DBC	𠒨	凉	reduction	mj-shrink-map	merge	MJ030933: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+6DBC	𡮎	凉	reduction	mj-shrink-map	merge	MJ034222: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -32988,7 +32951,6 @@ U+6DBC	涼	凉	simplified	opencc	merge	STCharacters | TSCharacters
 U+6DBC	涼	凉	simplified	tongyong-guifan	merge	
 U+6DBC	涼	凉	simplified	chd	merge	韓國人名
 U+6DBC	涼	凉	simplified	xinhua12	merge	
-U+6DBC	䣼	𿰰	small-seal	unicode-ucd	seal	𿰰→䣼 kSEAL_MCJK
 U+6DBC	涼	𿄓	small-seal	unicode-ucd	seal	𿄓→涼 kSEAL_MCJK
 U+6DBC	𠅽	𡮎	variant	cjkvi-variants	stands-for	𡮎→𠅽 hydzd/variant
 U+6DBE	涾	𿃹	small-seal	unicode-ucd	seal	𿃹→涾 kSEAL_MCJK
@@ -33751,10 +33713,8 @@ U+6EAF	溯	㴑	shuowen	opencc	writes	SealVariants
 U+6EAF	溯	𣶮	variant	wikidata	stands-for	Q109752685; P248 Q699477 | Q109824792; P248 Q699477
 U+6EAF	溯	𣹫	variant	cjkvi-variants	stands-for	溯→𣹫 hydzd/variant | 溯→𣹫 twedu/variant
 U+6EAF	溯	𣹫	variant	moedict-variants	stands-for	A02278-009
-U+6EB1	溱	潧	variant	cjkvi-variants	merge	溱→潧 hydzd/variant
 U+6EB1	溱	𭲊	variant	wikidata	merge	Q109752687; P248 Q137916925 | Q109960092; P248 Q137916925
 U+6EB1	溱	𾾝	small-seal	unicode-ucd	seal	𾾝→溱 kSEAL_MCJK
-U+6EB1	潧	𾾷	small-seal	unicode-ucd	seal	𾾷→潧 kSEAL_MCJK
 U+6EB2	𣸈	溲	reduction	mj-shrink-map	merge	MJ039415: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+6EB2	𦦼	溲	reduction	mj-shrink-map	merge	MJ046046: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+6EB2	溲	𬜀	variant	wikidata	merge	Q109752688; P248 Q850590 | Q109952507; P248 Q850590
@@ -33827,7 +33787,6 @@ U+6EC5	滅	𢧞	variant	wikidata	merge	Q109817659; P248 Q55686705 | Q55765903; P
 U+6EC5	滅	𢨖	variant	wikidata	merge	Q109817751; P248 Q55686705 | Q55765903; P248 Q55686705
 U+6EC5	滅	𣸵	variant	cbeta	merge	CB31525 | CB31525
 U+6EC5	滅	𣸵	variant	wikidata	merge	Q109824953; P248 Q10427532 | Q55765903; P248 Q10427532
-U+6EC5	滅	𤇳	variant	cjkvi-variants	merge	滅→𤇳 hydzd/variant
 U+6EC5	滅	𰟠	variant	wikidata	merge	Q109977370; P248 Q10427532 | Q55765903; P248 Q10427532
 U+6EC5	滅	𿅋	small-seal	unicode-ucd	seal	𿅋→滅 kSEAL_MCJK
 U+6EC6	滆	𣽐	variant	cjkvi-variants	merge	滆→𣽐 hydzd/variant | 滆→𣽐 koseki/variant | 滆→𣽐 twedu/variant
@@ -34414,6 +34373,7 @@ U+6F64	潤	𿃨	small-seal	unicode-ucd	seal	𿃨→潤 kSEAL_MCJK
 U+6F66	𣿳	潦	reduction	mj-shrink-map	merge	MJ039646: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+6F66	潦	𰜉	variant	wikidata	merge	Q109752909; P248 Q63443408 | Q109976885; P248 Q63443408
 U+6F66	𣿳	𿂻	small-seal	unicode-ucd	seal	𿂻→𣿳 kSEAL_MCJK
+U+6F67	潧	𾾷	small-seal	unicode-ucd	seal	𾾷→潧 kSEAL_MCJK
 U+6F68	𣽇	潨	reduction	mj-shrink-map	merge	MJ039554: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+6F69	潩	𾾆	small-seal	unicode-ucd	seal	𾾆→潩 kSEAL_MCJK
 U+6F6C	潬	灗	variant	cjkvi-variants	merge	潬→灗 koseki/variant
@@ -34936,6 +34896,7 @@ U+6FFE	濾	滤	simplified	xinhua12	merge
 U+6FFE	濾	滤	simplified	yitizi	merge	ytenx/JihThex.csv
 U+6FFE	濾	𭳩	variant	wikidata	merge	Q109753089; P248 Q65229515 | Q109960202; P248 Q65229515
 U+6FFE	濾	沪	shinjitai	opencc	writes	JPShinjitaiCharacters
+U+7000	瀀	𿃊	small-seal	unicode-ucd	seal	𿃊→瀀 kSEAL_MCJK
 U+7001	𤂡	瀁	reduction	mj-shrink-map	merge	MJ039725: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+7001	瀁	𤄂	variant	wikidata	merge	Q109753095; P248 Q1138917 | Q109831515; P248 Q1138917
 U+7001	瀁	𤄾	variant	wikidata	merge	Q109753095; P248 Q1138917 | Q109831585; P248 Q1138917
@@ -35884,10 +35845,8 @@ U+7148	煈	𮳠	variant	wikidata	merge	Q109753444; P248 Q63443408; P282 Q185614 
 U+7149	煉	煉	compatibility	unicode-ucd	merge	7149
 U+7149	𥒯	煉	reduction	mj-shrink-map	merge	MJ042793: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+7149	𧹯	煉	reduction	mj-shrink-map	merge	MJ049784: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-U+7149	煉	𣿊	variant	cjkvi-variants	merge	煉→𣿊 hydzd/variant
 U+7149	煉	𮳣	variant	wikidata	merge	Q109753445; P248 Q10427532 | Q122605108; P248 Q10427532
 U+7149	煉	𾴝	small-seal	unicode-ucd	seal	𾴝→煉 kSEAL_MCJK
-U+7149	𣿊	𽤞	small-seal	unicode-ucd	seal	𽤞→𣿊 kSEAL_MCJK
 U+714C	䪄	煌	reduction	mj-shrink-map	merge	MJ005482: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+714C	𤌼	煌	reduction	mj-shrink-map	merge	MJ040012: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+714C	𪏥	煌	reduction	mj-shrink-map	merge	MJ056201: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -38432,6 +38391,8 @@ U+7442	瑂	𤩣	variant	moedict-variants	merge	C07475-001
 U+7442	瑂	𤩣	shuowen	opencc	merge	SealVariants
 U+7442	瑂	𤩣	variant	wikidata	merge	Q109754268; P248 Q10427532 | Q109836955; P248 Q10427532
 U+7442	𤩣	𽃞	small-seal	unicode-ucd	seal	𽃞→𤩣 kSEAL_MCJK
+U+7444	𤧺	瑄	reduction	mj-shrink-map	merge	MJ041041: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
+U+7444	瑄	𽄊	small-seal	unicode-ucd	seal	𽄊→瑄 kSEAL_MCJK
 U+7448	瑈	𭺖	variant	wikidata	merge	Q109754274; P248 Q137916925 | Q109960714; P248 Q137916925
 U+744B	玮	瑋	variant	wikidata	merge	Q109754109; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109754277; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 U+744B	瑋	玮	simplified	cjkvi-variants	merge	玮→瑋 cjkvi/traditional | 瑋→玮 cjkvi/simplified | 瑋→玮 hydzd/simplified
@@ -39519,7 +39480,6 @@ U+7560	甾	畠	variant	cbeta	merge	CB02770
 U+7560	甾	畠	variant	cjkvi-variants	merge	甾→畠 twedu/variant
 U+7560	甾	畠	variant	wikidata	merge	Q109754613; P248 Q10427532 | Q109754653; P248 Q10427532
 U+7562	罼	畢	reduction	mj-shrink-map	merge	MJ020575: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-U+7562	㪤	畢	variant	cjkvi-variants	merge	畢→㪤 hydzd/variant
 U+7562	毕	畢	variant	wikidata	merge	Q109751495; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109754655; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 U+7562	畢	毕	simplified	cjkvi-variants	merge	毕→畢 cjkvi/traditional | 畢→毕 cjkvi/simplified | 畢→毕 hydzd/simplified
 U+7562	畢	毕	simplified	opencc	merge	STCharacters | TSCharacters
@@ -39548,7 +39508,6 @@ U+7562	罼	𭂂	variant	wikidata	merge	Q109757811; P248 Q137916925 | Q109956245;
 U+7562	畢	𭛐	variant	wikidata	merge	Q109754655; P248 Q137916925 | Q109958270; P248 Q137916925
 U+7562	畢	𭺾	variant	wikidata	merge	Q109754655; P248 Q10427532 | Q109960796; P248 Q10427532
 U+7562	畢	𰻐	variant	wikidata	merge	Q109754655; P248 Q63443408 | Q109979524; P248 Q63443408
-U+7562	㪤	𽥅	small-seal	unicode-ucd	seal	𽥅→㪤 kSEAL_MCJK
 U+7564	畤	𿤧	small-seal	unicode-ucd	seal	𿤧→畤 kSEAL_MCJK
 U+7565	略	略	compatibility	unicode-ucd	merge	7565
 U+7565	𤴂	略	reduction	mj-shrink-map	merge	MJ041493: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -40211,6 +40170,7 @@ U+763B	瘻	瘘	simplified	chd	merge
 U+763B	瘻	瘘	simplified	xinhua12	merge	
 U+763B	瘻	𾕨	small-seal	unicode-ucd	seal	𾕨→瘻 kSEAL_MCJK
 U+763C	瘼	𾕓	small-seal	unicode-ucd	seal	𾕓→瘼 kSEAL_MCJK
+U+763D	瘽	𾕐	small-seal	unicode-ucd	seal	𾕐→瘽 kSEAL_MCJK
 U+7640	癀	㾮	reduction	mj-shrink-map	merge	MJ017915: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+7642	療	療	compatibility	unicode-ucd	merge	7642
 U+7642	疗	療	variant	wikidata	merge	Q109754713; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55765984; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
@@ -41112,10 +41072,8 @@ U+76FB	盻	𬑌	variant	wikidata	merge	Q109755088; P248 Q136643781 | Q109951436;
 U+76FB	盻	𬚔	variant	wikidata	merge	Q109755088; P248 Q136643781 | Q109952284; P248 Q136643781
 U+76FB	盻	𬚵	variant	wikidata	merge	Q109755088; P248 Q136643781 | Q109952335; P248 Q136643781
 U+76FB	盻	𽧺	small-seal	unicode-ucd	seal	𽧺→盻 kSEAL_MCJK
-U+76FC	盼	𥌊	variant	cjkvi-variants	merge	盼→𥌊 hydzd/variant
 U+76FC	盼	𲤐	variant	cbeta	merge	CB17378
 U+76FC	盼	𽦓	small-seal	unicode-ucd	seal	𽦓→盼 kSEAL_MCJK
-U+76FC	𥌊	𽦶	small-seal	unicode-ucd	seal	𽦶→𥌊 kSEAL_MCJK
 U+76FC	盼	𬥏	variant	wikidata	stands-for	Q109755089; P248 Q136643781 | Q109953500; P248 Q136643781
 U+76FD	䀱	盽	variant	cjkvi-variants	merge	䀱→盽 hydzd/variant | 䀱→盽 koseki/variant | 䀱→盽 twedu/variant
 U+76FD	䀱	盽	variant	moedict-variants	merge	C08353-001
@@ -41137,10 +41095,8 @@ U+7701	𥅱	省	reduction	mj-shrink-map	merge	MJ042266: 法務省戸籍法関連
 U+7701	𨵥	省	reduction	mj-shrink-map	merge	MJ052196: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+7701	㗂	省	variant	cjkvi-variants	merge	省→㗂 hydzd/variant
 U+7701	䚇	省	variant	cjkvi-variants	merge	省→䚇 hydzd/variant
-U+7701	省	𡞞	variant	cjkvi-variants	merge	省→𡞞 hydzd/variant
 U+7701	省	𮙷	variant	wikidata	merge	Q109965376; P248 Q137916925 | Q54881718; P248 Q137916925
 U+7701	省	𰎋	variant	wikidata	merge	Q109974940; P248 Q63443408 | Q54881718; P248 Q63443408
-U+7701	𡞞	𿔄	small-seal	unicode-ucd	seal	𿔄→𡞞 kSEAL_MCJK
 U+7701	𡮀	𽨇	small-seal	unicode-ucd	seal	𽨇→𡮀 kSEAL_MCJK
 U+7701	𥅱	𽨆	small-seal	unicode-ucd	seal	𽨆→𥅱 kSEAL_MCJK
 U+7702	眂	𽦣	small-seal	unicode-ucd	seal	𽦣→眂 kSEAL_MCJK
@@ -41947,8 +41903,6 @@ U+77F3	䂖	石	variant	moedict-variants	merge	A02823-001
 U+77F3	䂖	石	variant	wikidata	merge	Q109788552; P248 Q10427532 | Q54373734; P248 Q10427532
 U+77F3	石	䂖	variant	cjkvi-variants	merge	石→䂖 twedu/variant
 U+77F3	石	䂖	variant	moedict-variants	merge	A02823-003
-U+77F3	䄷	石	variant	cjkvi-variants	merge	石→䄷 hydzd/variant
-U+77F3	䄷	𾐵	small-seal	unicode-ucd	seal	𾐵→䄷 kSEAL_MCJK
 U+77F3	石	𾬊	small-seal	unicode-ucd	seal	𾬊→石 kSEAL_MCJK
 U+77F4	磸	矴	reduction	mj-shrink-map	merge	MJ018673: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+77F4	矴	碇	simplified	cjkvi-variants	writes	矴→碇 cjkvi/simplified
@@ -45340,6 +45294,7 @@ U+7C39	簹	筜	simplified	tongyong-guifan	merge
 U+7C39	簹	筜	simplified	unihan	merge	筜→簹 kTraditionalVariant | 簹→筜 kSimplifiedVariant
 U+7C39	簹	筜	simplified	xinhua12	merge	
 U+7C39	簹	筜	simplified	yitizi	merge	ytenx/JihThex.csv
+U+7C3A	簺	𽶚	small-seal	unicode-ucd	seal	𽶚→簺 kSEAL_MCJK
 U+7C3B	簻	𰩻	simplified	unihan	merge	簻→𰩻 kSimplifiedVariant | 𰩻→簻 kTraditionalVariant
 U+7C3B	簻	𰩻	variant	wikidata	merge	Q109756658; P248 Q55686705; P282 Q185614 | Q109978206; P248 Q55686705; P282 Q178528
 U+7C3D	簽	签	simplified	cjkvi-variants	writes	签→簽 cjkvi/traditional | 簽→签 cjkvi/simplified | 簽→签 hydzd/simplified
@@ -46162,13 +46117,11 @@ U+7D14	純	纯	simplified	unihan	merge	純→纯 kSimplifiedVariant | 纯→純 
 U+7D14	純	纯	variant	wikidata	merge	Q109757392; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q54911929; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 U+7D14	純	纯	simplified	xinhua12	merge	
 U+7D14	純	纯	simplified	yitizi	merge	ytenx/JihThex.csv
-U+7D14	純	𡗥	variant	cjkvi-variants	merge	純→𡗥 hydzd/variant
 U+7D14	純	𥾑	variant	cbeta	merge	CB27666 | CB27666
 U+7D14	純	𥾑	variant	cjkvi-variants	merge	純→𥾑 hydzd/variant | 純→𥾑 twedu/variant
 U+7D14	純	𥾑	variant	moedict-variants	merge	A03094-004 | moe:A03094-004
 U+7D14	純	𥾑	variant	wikidata	merge	Q109844148; P248 Q10427532 | Q54911929; P248 Q10427532
 U+7D14	純	𿘕	small-seal	unicode-ucd	seal	𿘕→純 kSEAL_MCJK
-U+7D14	𡗥	𾷁	small-seal	unicode-ucd	seal	𾷁→𡗥 kSEAL_MCJK
 U+7D15	毞	紕	reduction	mj-shrink-map	merge	MJ014953: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+7D15	𣭁	紕	reduction	mj-shrink-map	merge	MJ039013: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+7D15	紕	纰	simplified	cjkvi-variants	merge	紕→纰 cjkvi/simplified | 紕→纰 hydzd/simplified | 纰→紕 cjkvi/traditional
@@ -47225,7 +47178,6 @@ U+7DB2	𦉯	𾗏	small-seal	unicode-ucd	seal	𾗏→𦉯 kSEAL_MCJK
 U+7DB2	䋄	纲	simplified	cjkvi-variants	writes	䋄→纲 cjkvi/simplified | 纲→䋄 cjkvi/traditional
 U+7DB2	网	𡉮	variant	wikidata	stands-for	Q109757762; P248 Q10427532 | Q109806256; P248 Q10427532
 U+7DB2	网	𦉺	variant	wikidata	stands-for	Q109757762; P248 Q55686705 | Q109844967; P248 Q55686705
-U+7DB4	叕	綴	variant	cjkvi-variants	merge	綴→叕 hydzd/variant | 綴→叕 jisx0212/variant
 U+7DB4	綴	缀	simplified	cjkvi-variants	merge	綴→缀 cjkvi/simplified | 綴→缀 hydzd/simplified | 缀→綴 cjkvi/traditional
 U+7DB4	綴	缀	simplified	opencc	merge	STCharacters | TSCharacters
 U+7DB4	綴	缀	simplified	tongyong-guifan	merge	
@@ -47234,7 +47186,6 @@ U+7DB4	綴	缀	variant	wikidata	merge	Q109757084; P248 Q10427532 Q14941454 Q6344
 U+7DB4	綴	缀	simplified	xinhua12	merge	
 U+7DB4	綴	缀	simplified	yitizi	merge	ytenx/JihThex.csv
 U+7DB4	綴	𬾧	variant	wikidata	merge	Q109757084; P248 Q837315 | Q109955945; P248 Q837315
-U+7DB4	叕	𿭵	small-seal	unicode-ucd	seal	𿭵→叕 kSEAL_MCJK
 U+7DB4	綴	𿭶	small-seal	unicode-ucd	seal	𿭶→綴 kSEAL_MCJK
 U+7DB5	䌽	綵	variant	wikidata	merge	Q109757085; P248 Q55686705; P282 Q185614 | Q109789587; P248 Q55686705; P282 Q178528
 U+7DB5	綵	䌽	simplified	cjkvi-variants	merge	䌽→綵 cjkvi/traditional | 綵→䌽 cjkvi/variant-simplified
@@ -49565,14 +49516,12 @@ U+7FBA	羺	𦎀	variant	wikidata	merge	Q109757876; P248 Q10427532 | Q109845235; 
 U+7FBC	羼	𭚎	variant	wikidata	merge	Q109757878; P248 Q137916925 | Q109958194; P248 Q137916925
 U+7FBC	羼	𽪩	small-seal	unicode-ucd	seal	𽪩→羼 kSEAL_MCJK
 U+7FBD	羽	羽	compatibility	unicode-ucd	merge	7FBD
-U+7FBD	䨒	羽	variant	cjkvi-variants	merge	羽→䨒 hydzd/variant
 U+7FBD	羽	𡱐	variant	cjkvi-variants	merge	𡱐→羽 koseki/variant
 U+7FBD	羽	𦏲	variant	cjkvi-variants	merge	羽→𦏲 twedu/variant
 U+7FBD	羽	𦏲	variant	moedict-variants	merge	A03231-001
 U+7FBD	羽	𦏲	shuowen	opencc	merge	SealVariants
 U+7FBD	羽	𦏲	variant	wikidata	merge	Q109845353; P248 Q10427532 | Q54552683; P248 Q10427532
 U+7FBD	羽	𦏲	variant	cjkvi-variants	merge	羽→𦏲 koseki/variant
-U+7FBD	䨒	𿇧	small-seal	unicode-ucd	seal	𿇧→䨒 kSEAL_MCJK
 U+7FBD	𦏲	𽨢	small-seal	unicode-ucd	seal	𽨢→𦏲 kSEAL_MCJK
 U+7FBF	𢏖	羿	reduction	mj-shrink-map	merge	MJ035614: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+7FBF	羿	𦐒	variant	wikidata	merge	Q109757881; P248 Q130335703 | Q109845385; P248 Q130335703
@@ -50675,9 +50624,7 @@ U+80E5	偦	胥	reduction	mj-shrink-map	merge	MJ006935: 法務省戸籍法関連�
 U+80E5	縃	胥	reduction	mj-shrink-map	merge	MJ020293: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+80E5	𣆁	胥	reduction	mj-shrink-map	merge	MJ057662: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+80E5	𦙃	胥	reduction	mj-shrink-map	merge	MJ045479: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-U+80E5	楈	胥	variant	cjkvi-variants	merge	楈→胥 hydzd/variant
 U+80E5	胥	𭥝	variant	wikidata	merge	Q109758442; P248 Q837315 | Q109959096; P248 Q837315
-U+80E5	楈	𽿆	small-seal	unicode-ucd	seal	𽿆→楈 kSEAL_MCJK
 U+80E5	胥	𽰸	small-seal	unicode-ucd	seal	𽰸→胥 kSEAL_MCJK
 U+80EE	胮	𭼣	variant	wikidata	merge	Q109758454; P248 Q837315 | Q109961244; P248 Q837315
 U+80EE	胮	膀	simplified	xinhua12	writes	
@@ -51843,14 +51790,12 @@ U+8208	興	兴	simplified	tongyong-guifan	merge
 U+8208	興	兴	simplified	unihan	merge	兴→興 kTraditionalVariant | 興→兴 kSimplifiedVariant
 U+8208	興	兴	simplified	xinhua12	merge	
 U+8208	興	兴	simplified	yitizi	merge	ytenx/JihThex.csv
-U+8208	嬹	興	variant	cjkvi-variants	merge	興→嬹 hydzd/variant
 U+8208	興	𦥷	variant	cjkvi-variants	merge	興→𦥷 hydzd/variant | 興→𦥷 koseki/variant | 興→𦥷 twedu/variant
 U+8208	興	𦥷	variant	moedict-variants	merge	A03399-005
 U+8208	興	𦥷	variant	wikidata	merge	Q109846884; P248 Q10427532 | Q54901324; P248 Q10427532
 U+8208	興	𫤭	variant	cbeta	merge	CB31204 | CB31204
 U+8208	興	𫵪	variant	wikidata	merge	Q109946626; P248 Q137120432 | Q54901324; P248 Q137120432
 U+8208	興	𬌐	variant	wikidata	merge	Q109950925; P248 Q130335703 | Q54901324; P248 Q130335703
-U+8208	嬹	𿒜	small-seal	unicode-ucd	seal	𿒜→嬹 kSEAL_MCJK
 U+8208	𢍯	𽟭	small-seal	unicode-ucd	seal	𽟭→𢍯 kSEAL_MCJK
 U+8209	舉	𠦮	variant	cjkvi-variants	merge	舉→𠦮 hydzd/variant
 U+8209	舉	𠦮	variant	wikidata	merge	Q109799801; P248 Q10427532 | Q55646166; P248 Q10427532
@@ -52741,6 +52686,7 @@ U+838C	莌	𦮀	variant	wikidata	merge	Q109760335; P248 Q10427532 | Q109847485; 
 U+838C	莌	𦸍	variant	cjkvi-variants	merge	莌→𦸍 hydzd/variant | 莌→𦸍 koseki/variant | 莌→𦸍 twedu/variant | 𦸍→莌 koseki/variant
 U+838C	莌	𦸍	variant	moedict-variants	merge	B03881-002
 U+838C	莌	𦸍	variant	wikidata	merge	Q109760335; P248 Q10427532 | Q109848208; P248 Q10427532
+U+838D	莍	𽈶	small-seal	unicode-ucd	seal	𽈶→莍 kSEAL_MCJK
 U+838E	𢘿	莎	reduction	mj-shrink-map	merge	MJ036054: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+838E	𦹈	莎	reduction	mj-shrink-map	merge	MJ046820: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+838E	𪍬	莎	reduction	mj-shrink-map	merge	MJ056104: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -53247,9 +53193,7 @@ U+843C	萼	蘁	variant	cjkvi-variants	merge	萼→蘁 hydzd/variant
 U+843C	萼	𫉞	variant	wikidata	merge	Q109760527; P248 Q10427532 | Q109899915; P248 Q10427532
 U+843C	萼	𰱹	variant	wikidata	merge	Q109760527; P248 Q837315 | Q109978824; P248 Q837315
 U+843D	落	落	compatibility	unicode-ucd	merge	843D
-U+843D	落	𩂣	variant	cjkvi-variants	merge	落→𩂣 hydzd/variant
 U+843D	落	𽉵	small-seal	unicode-ucd	seal	𽉵→落 kSEAL_MCJK
-U+843D	𩂣	𿇄	small-seal	unicode-ucd	seal	𿇄→𩂣 kSEAL_MCJK
 U+843E	䕦	萾	variant	cjkvi-variants	merge	䕦→萾 hydzd/variant | 䕦→萾 koseki/variant | 䕦→萾 twedu/variant
 U+843E	䕦	萾	variant	moedict-variants	merge	C12051-001
 U+843E	䕦	萾	variant	wikidata	merge	Q109760530; P248 Q10427532 | Q109790219; P248 Q10427532
@@ -53325,9 +53269,7 @@ U+8457	著	著	compatibility	unicode-ucd	merge	8457
 U+8457	𣋐	著	reduction	mj-shrink-map	merge	MJ037817: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+845A	𣞵	葚	reduction	mj-shrink-map	merge	MJ038403: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+845A	葚	𽈯	small-seal	unicode-ucd	seal	𽈯→葚 kSEAL_MCJK
-U+845B	葛	𨞛	variant	cjkvi-variants	merge	葛→𨞛 hydzd/variant
 U+845B	葛	𽈗	small-seal	unicode-ucd	seal	𽈗→葛 kSEAL_MCJK
-U+845B	𨞛	𾊔	small-seal	unicode-ucd	seal	𾊔→𨞛 kSEAL_MCJK
 U+845C	𦳴	葜	reduction	mj-shrink-map	merge	MJ046607: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+845C	葜	𦸉	variant	cjkvi-variants	merge	葜→𦸉 twedu/variant | 𦸉→葜 koseki/variant
 U+845C	葜	𦸉	variant	moedict-variants	merge	C11721-002
@@ -62670,14 +62612,12 @@ U+8D89	趉	𽒓	small-seal	unicode-ucd	seal	𽒓→趉 kSEAL_MCJK
 U+8D8A	𦈭	越	reduction	mj-shrink-map	merge	MJ044783: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+8D8A	𧻂	越	reduction	mj-shrink-map	merge	MJ049837: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+8D8A	越	𣦏	variant	wikidata	merge	Q109823231; P248 Q55686705 | Q55814866; P248 Q55686705
-U+8D8A	越	𨒋	variant	cjkvi-variants	merge	越→𨒋 hydzd/variant
 U+8D8A	越	𫑛	variant	wikidata	merge	Q109900614; P248 Q137120432 | Q55814866; P248 Q137120432
 U+8D8A	越	𬦌	variant	wikidata	merge	Q109953581; P248 Q130335703 | Q55814866; P248 Q130335703
 U+8D8A	越	𭦯	variant	wikidata	merge	Q109959191; P248 Q837315 | Q55814866; P248 Q837315
 U+8D8A	越	𰙦	variant	wikidata	merge	Q109976491; P248 Q10427532 | Q55814866; P248 Q10427532
 U+8D8A	越	𰙯	variant	wikidata	merge	Q109976502; P248 Q10427532 | Q55814866; P248 Q10427532
 U+8D8A	越	𽑞	small-seal	unicode-ucd	seal	𽑞→越 kSEAL_MCJK
-U+8D8A	𨒋	𽕑	small-seal	unicode-ucd	seal	𽕑→𨒋 kSEAL_MCJK
 U+8D8C	趌	𽑿	small-seal	unicode-ucd	seal	𽑿→趌 kSEAL_MCJK
 U+8D8F	趏	𬦐	variant	wikidata	merge	Q109763522; P248 Q137120432 | Q109953585; P248 Q137120432
 U+8D91	䠖	趑	variant	wikidata	merge	Q109763524; P248 Q22001375 | Q109792077; P248 Q22001375
@@ -62713,7 +62653,6 @@ U+8D99	趙	𽒈	small-seal	unicode-ucd	seal	𽒈→趙 kSEAL_MCJK
 U+8D9B	趛	𽑾	small-seal	unicode-ucd	seal	𽑾→趛 kSEAL_MCJK
 U+8D9C	趜	𧺤	variant	cjkvi-variants	merge	𧺤→趜 hydzd/variant
 U+8D9C	趜	𽒔	small-seal	unicode-ucd	seal	𽒔→趜 kSEAL_MCJK
-U+8DA0	趠	逴	variant	cjkvi-variants	merge	逴→趠 hydzd/variant
 U+8DA0	趠	𢔄	variant	cjkvi-variants	merge	趠→𢔄 hydzd/variant | 趠→𢔄 koseki/variant | 趠→𢔄 twedu/variant
 U+8DA0	趠	𢔄	variant	moedict-variants	merge	B04853-001
 U+8DA0	趠	𢔄	variant	wikidata	merge	Q109763540; P248 Q10427532 | Q109815853; P248 Q10427532
@@ -62721,7 +62660,6 @@ U+8DA0	趠	𧻠	variant	cbeta	merge	CB05557 | CB05557
 U+8DA0	趠	𧻠	variant	wikidata	merge	Q109763540; P248 Q10427532 | Q109866547; P248 Q10427532
 U+8DA0	趠	𪍈	variant	wikidata	merge	Q109763540; P248 Q55686705 | Q109884291; P248 Q55686705
 U+8DA0	趠	𽒋	small-seal	unicode-ucd	seal	𽒋→趠 kSEAL_MCJK
-U+8DA0	逴	𽕙	small-seal	unicode-ucd	seal	𽕙→逴 kSEAL_MCJK
 U+8DA1	趡	踓	variant	cjkvi-variants	merge	踓→趡 hydzd/variant
 U+8DA1	趡	𽒢	small-seal	unicode-ucd	seal	𽒢→趡 kSEAL_MCJK
 U+8DA2	趢	𧼢	variant	wikidata	merge	Q109763542; P248 Q130335703 | Q109866653; P248 Q130335703
@@ -63364,7 +63302,6 @@ U+8E8B	躋	𨼻	variant	cjkvi-variants	merge	躋→𨼻 hydzd/variant
 U+8E8B	躋	𨼻	variant	wikidata	merge	Q109763848; P248 Q55686705 | Q109872042; P248 Q55686705
 U+8E8B	躋	𬩣	variant	wikidata	merge	Q109763848; P248 Q137120432 | Q109953914; P248 Q137120432
 U+8E8B	躋	𽗼	small-seal	unicode-ucd	seal	𽗼→躋 kSEAL_MCJK
-U+8E8D	䟑	躍	variant	cjkvi-variants	merge	躍→䟑 hydzd/variant
 U+8E8D	跃	躍	variant	cjkvi-variants	merge	躍→跃 twedu/variant
 U+8E8D	跃	躍	variant	moedict-variants	merge	A04052-002
 U+8E8D	跃	躍	variant	wikidata	merge	Q109763576; P248 Q10427532 | Q55814999; P248 Q10427532
@@ -63375,7 +63312,6 @@ U+8E8D	躍	跃	simplified	unihan	merge	跃→躍 kTraditionalVariant | 躍→跃
 U+8E8D	躍	跃	simplified	xinhua12	merge	
 U+8E8D	躍	跃	simplified	yitizi	merge	ytenx/JihThex.csv
 U+8E8D	躍	𰸳	variant	wikidata	merge	Q109979352; P248 Q137916925 | Q55814999; P248 Q137916925
-U+8E8D	䟑	𽒌	small-seal	unicode-ucd	seal	𽒌→䟑 kSEAL_MCJK
 U+8E8D	躍	𽗽	small-seal	unicode-ucd	seal	𽗽→躍 kSEAL_MCJK
 U+8E90	躐	𨆍	variant	cjkvi-variants	merge	躐→𨆍 hydzd/variant | 躐→𨆍 koseki/variant | 躐→𨆍 twedu/variant
 U+8E90	躐	𨆍	variant	moedict-variants	merge	B04975-001
@@ -65052,6 +64988,7 @@ U+8FF4	迴	回	simplified	opencc	writes	STCharacters (also itself) | TSCharacter
 U+8FF4	迴	回	simplified	tongyong-guifan	writes	
 U+8FF4	迴	回	simplified	unihan	writes	回→迴 kTraditionalVariant | 迴→回 kSimplifiedVariant
 U+8FF4	迴	回	simplified	xinhua12	writes	
+U+8FF5	迵	𽔬	small-seal	unicode-ucd	seal	𽔬→迵 kSEAL_MCJK
 U+8FF7	𨒲	迷	reduction	mj-shrink-map	merge	MJ050855: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+8FF7	迷	𽔮	small-seal	unicode-ucd	seal	𽔮→迷 kSEAL_MCJK
 U+8FF8	迸	𽕫	small-seal	unicode-ucd	seal	𽕫→迸 kSEAL_MCJK
@@ -65302,6 +65239,7 @@ U+9032	進	进	simplified	xinhua12	merge
 U+9032	進	进	simplified	yitizi	merge	ytenx/JihThex.csv
 U+9032	進	𬯪	variant	wikidata	merge	Q109954482; P248 Q137120432 | Q54874854; P248 Q137120432
 U+9032	進	𽓪	small-seal	unicode-ucd	seal	𽓪→進 kSEAL_MCJK
+U+9034	逴	𽕙	small-seal	unicode-ucd	seal	𽕙→逴 kSEAL_MCJK
 U+9035	𨘫	逵	reduction	mj-shrink-map	merge	MJ051127: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+9035	逵	𿭿	small-seal	unicode-ucd	seal	𿭿→逵 kSEAL_MCJK
 U+9036	㣦	逶	reduction	mj-shrink-map	merge	MJ001119: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -66252,8 +66190,6 @@ U+9121	鄡	𰻮	simplified	unihan	merge	鄡→𰻮 kSimplifiedVariant | 𰻮→�
 U+9121	鄡	𰻮	variant	wikidata	merge	Q109764556; P248 Q55686705; P282 Q185614 | Q109979557; P248 Q55686705; P282 Q178528
 U+9121	鄡	𾉻	small-seal	unicode-ucd	seal	𾉻→鄡 kSEAL_MCJK
 U+9121	鄡	𨜇	variant	cjkvi-variants	stands-for	鄡→𨜇 hydzd/variant
-U+9122	傿	鄢	variant	cjkvi-variants	merge	鄢→傿 hydzd/variant
-U+9122	傿	𾜟	small-seal	unicode-ucd	seal	𾜟→傿 kSEAL_MCJK
 U+9122	鄢	𾊒	small-seal	unicode-ucd	seal	𾊒→鄢 kSEAL_MCJK
 U+9123	鄣	𾋁	small-seal	unicode-ucd	seal	𾋁→鄣 kSEAL_MCJK
 U+9126	鄦	𨝬	variant	cjkvi-variants	merge	鄦→𨝬 hydzd/variant | 鄦→𨝬 koseki/variant | 鄦→𨝬 twedu/variant
@@ -68106,7 +68042,6 @@ U+929B	銛	𮢍	variant	wikidata	merge	Q109764947; P248 Q137966511 | Q109966015;
 U+929B	銛	𿧓	small-seal	unicode-ucd	seal	𿧓→銛 kSEAL_MCJK
 U+929B	銽	𿨻	small-seal	unicode-ucd	seal	𿨻→銽 kSEAL_MCJK
 U+929C	㘅	銜	reduction	mj-shrink-map	merge	MJ000445: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-U+929C	嗛	銜	variant	cjkvi-variants	merge	銜→嗛 hydzd/variant
 U+929C	銜	𠷢	variant	cbeta	merge	CB15888 | CB33582
 U+929C	銜	𠷢	variant	cjkvi-variants	merge	銜→𠷢 hydzd/variant
 U+929C	銜	𠷢	variant	wikidata	merge	Q109764948; P248 Q10427532 | Q109801001; P248 Q10427532
@@ -68122,7 +68057,6 @@ U+929C	銜	衔	simplified	opencc	merge	STCharacters | TSCharacters
 U+929C	銜	衔	simplified	tongyong-guifan	merge	
 U+929C	銜	衔	simplified	chd	merge	
 U+929C	銜	衔	simplified	xinhua12	merge	
-U+929C	嗛	𽎎	small-seal	unicode-ucd	seal	𽎎→嗛 kSEAL_MCJK
 U+929C	銜	𿨩	small-seal	unicode-ucd	seal	𿨩→銜 kSEAL_MCJK
 U+929C	銜	𠾑	variant	cbeta	stands-for	CB05327 | CB05327
 U+929C	銜	𠾑	variant	cjkvi-variants	stands-for	銜→𠾑 hydzd/variant
@@ -71741,7 +71675,6 @@ U+9678	𤱒	陸	reduction	mj-shrink-map	merge	MJ041377: 法務省戸籍法関連
 U+9678	𨸪	陸	reduction	mj-shrink-map	merge	MJ052303: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+9678	𨽫	陸	reduction	mj-shrink-map	merge	MJ052491: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+9678	𨽰	陸	reduction	mj-shrink-map	merge	MJ052495: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-U+9678	坴	陸	variant	cjkvi-variants	merge	陸→坴 hydzd/variant
 U+9678	陆	陸	variant	wikidata	merge	Q109765942; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q54884580; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 U+9678	陸	陆	simplified	cjkvi-variants	merge	陆→陸 cjkvi/traditional | 陸→陆 cjkvi/simplified | 陸→陆 hydzd/simplified
 U+9678	陸	陆	simplified	opencc	merge	STCharacters | TSCharacters
@@ -71756,7 +71689,6 @@ U+9678	陸	𡽷	variant	wikidata	merge	Q109813933; P248 Q10427532 | Q54884580; P
 U+9678	陸	𨽱	variant	cjkvi-variants	merge	陸→𨽱 koseki/variant | 陸→𨽱 twedu/variant
 U+9678	陸	𨽱	variant	moedict-variants	merge	A04424-004
 U+9678	陸	𨽱	variant	wikidata	merge	Q109872108; P248 Q10427532 | Q54884580; P248 Q10427532
-U+9678	坴	𿡫	small-seal	unicode-ucd	seal	𿡫→坴 kSEAL_MCJK
 U+9678	陸	𿬇	small-seal	unicode-ucd	seal	𿬇→陸 kSEAL_MCJK
 U+9678	𠃈	𿬈	small-seal	unicode-ucd	seal	𿬈→𠃈 kSEAL_MCJK
 U+9678	陸	𡸱	variant	wikidata	stands-for	Q109813545; P248 Q699477 | Q54884580; P248 Q699477
@@ -72208,7 +72140,6 @@ U+96D1	襍	雜	variant	moedict-variants	corroborates	A04462-001 | moe:a04462-001
 U+96D1	襍	雜	variant	tongyong-guifan	corroborates	
 U+96D1	襍	雜	variant	wikidata	corroborates	Q109762268; P248 Q10427532 | Q109766096; P248 Q10427532
 U+96D1	雜	雑	reduction	mj-shrink-map	merge	MJ027755: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-U+96D1	雜	雥	variant	cjkvi-variants	merge	雜→雥 hydzd/variant
 U+96D1	雜	𣜫	variant	wikidata	merge	Q109766096; P248 Q10427532 | Q109822306; P248 Q10427532
 U+96D1	雜	𨿼	variant	cjkvi-variants	merge	雜→𨿼 hydzd/variant
 U+96D1	雜	𨿼	variant	wikidata	merge	Q109766096; P248 Q10427532 | Q109872260; P248 Q10427532
@@ -72225,7 +72156,6 @@ U+96D1	雜	杂	simplified	tongyong-guifan	merge
 U+96D1	雜	杂	simplified	chd	merge	
 U+96D1	雜	杂	simplified	xinhua12	merge	
 U+96D1	雜	𾠐	small-seal	unicode-ucd	seal	𾠐→雜 kSEAL_MCJK
-U+96D1	雥	𽪯	small-seal	unicode-ucd	seal	𽪯→雥 kSEAL_MCJK
 U+96D2	𩁗	雒	reduction	mj-shrink-map	merge	MJ052701: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+96D2	雒	𽩋	small-seal	unicode-ucd	seal	𽩋→雒 kSEAL_MCJK
 U+96D4	㘜	雔	variant	cjkvi-variants	merge	雔→㘜 hydzd/variant | 雔→㘜 koseki/variant | 雔→㘜 twedu/variant
@@ -72327,6 +72257,7 @@ U+96E3	難	难	simplified	xinhua12	merge
 U+96E3	𩁘	𽫛	small-seal	unicode-ucd	seal	𽫛→𩁘 kSEAL_MCJK
 U+96E3	𩁳	𽫟	small-seal	unicode-ucd	seal	𽫟→𩁳 kSEAL_MCJK
 U+96E3	難	𪅀	variant	cjkvi-variants	stands-for	難→𪅀 hydzd/variant
+U+96E5	雥	𽪯	small-seal	unicode-ucd	seal	𽪯→雥 kSEAL_MCJK
 U+96E8	㲾	雨	reduction	mj-shrink-map	merge	MJ002038: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+96E8	𠕒	雨	reduction	mj-shrink-map	merge	MJ031040: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+96E8	𠕘	雨	reduction	mj-shrink-map	merge	MJ031044: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -72375,7 +72306,6 @@ U+96F6	零	零	compatibility	unicode-ucd	merge	96F6
 U+96F6	霗	零	reduction	mj-shrink-map	merge	MJ027827: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+96F6	𤅫	零	reduction	mj-shrink-map	merge	MJ039830: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+96F6	𩆖	零	reduction	mj-shrink-map	merge	MJ052906: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-U+96F6	零	霝	variant	cjkvi-variants	merge	零→霝 hydzd/variant
 U+96F6	零	𥥋	variant	cjkvi-variants	merge	零→𥥋 cjkvi/variant | 零→𥥋 twedu/variant
 U+96F6	零	𩂙	variant	cjkvi-variants	merge	零→𩂙 hydzd/variant
 U+96F6	零	𩂙	variant	wikidata	merge	Q109872445; P248 Q10427532 | Q55814480; P248 Q10427532
@@ -72385,7 +72315,6 @@ U+96F6	零	𮖿	variant	cbeta	merge	CB13896 | CB13896
 U+96F6	零	𮖿	variant	wikidata	merge	Q109965163; P248 Q10427532 | Q55814480; P248 Q10427532
 U+96F6	零	𮦜	variant	wikidata	merge	Q109966354; P248 Q137966511 | Q55814480; P248 Q137966511
 U+96F6	零	𿇅	small-seal	unicode-ucd	seal	𿇅→零 kSEAL_MCJK
-U+96F6	霝	𿇃	small-seal	unicode-ucd	seal	𿇃→霝 kSEAL_MCJK
 U+96F7	雷	雷	compatibility	unicode-ucd	merge	96F7
 U+96F7	壨	雷	reduction	mj-shrink-map	merge	MJ009381: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+96F7	䨓	靁	reduction	mj-shrink-map	merge	MJ005371: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -72549,6 +72478,7 @@ U+9719	霙	𩅊	variant	wikidata	merge	Q109766159; P248 Q10427532 | Q109872697; 
 U+9719	霙	𮦟	variant	wikidata	merge	Q109766159; P248 Q65229515 | Q109966357; P248 Q65229515
 U+971C	霜	𱎈	variant	wikidata	merge	Q117442493; P248 Q137660091; P282 Q109378423 | Q55814940; P248 Q137660091; P282 Q109378423
 U+971C	霜	𿇝	small-seal	unicode-ucd	seal	𿇝→霜 kSEAL_MCJK
+U+971D	霝	𿇃	small-seal	unicode-ucd	seal	𿇃→霝 kSEAL_MCJK
 U+971E	霞	𨲑	variant	wikidata	merge	Q109766164; P248 Q55686705 | Q109871210; P248 Q55686705
 U+971E	霞	𿇨	small-seal	unicode-ucd	seal	𿇨→霞 kSEAL_MCJK
 U+9721	霡	𩄂	variant	wikidata	merge	Q109766167; P248 Q55686705 | Q109872607; P248 Q55686705
@@ -75620,8 +75550,6 @@ U+99A8	𡄈	馨	reduction	mj-shrink-map	merge	MJ032735: 法務省戸籍法関連
 U+99A8	𤯒	𪐕	z	cjkvi-variants	merge	𤯒→𪐕 cjkvi/duplicate
 U+99A8	𪐕	馨	reduction	mj-shrink-map	merge	MJ056240: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+99A8	馨	馫	variant	cjkvi-variants	merge	馨→馫 hydzd/variant
-U+99A8	馨	𠷓	variant	cjkvi-variants	merge	馨→𠷓 hydzd/variant
-U+99A8	𠷓	𽙭	small-seal	unicode-ucd	seal	𽙭→𠷓 kSEAL_MCJK
 U+99A8	𪐕	𾑇	small-seal	unicode-ucd	seal	𾑇→𪐕 kSEAL_MCJK
 U+99A9	馩	𬳟	simplified	cjkvi-variants	merge	馩→𬳟 cjkvi/simplified | 𬳟→馩 cjkvi/traditional
 U+99A9	馩	𬳟	simplified	unihan	merge	馩→𬳟 kSimplifiedVariant | 𬳟→馩 kTraditionalVariant
@@ -77864,9 +77792,7 @@ U+9B5A	魚	鱼	simplified	unihan	merge	魚→鱼 kSimplifiedVariant | 鱼→魚 
 U+9B5A	魚	鱼	variant	wikidata	merge	Q54552822; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q56243039; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 U+9B5A	魚	鱼	simplified	xinhua12	merge	
 U+9B5A	魚	鱼	simplified	yitizi	merge	ytenx/JihThex.csv
-U+9B5A	魚	𩺰	variant	cjkvi-variants	merge	魚→𩺰 hydzd/variant
 U+9B5A	𤋳	𿇳	small-seal	unicode-ucd	seal	𿇳→𤋳 kSEAL_MCJK
-U+9B5A	𩺰	𿉤	small-seal	unicode-ucd	seal	𿉤→𩺰 kSEAL_MCJK
 U+9B5B	魛	鱽	simplified	cjkvi-variants	merge	魛→鱽 cjkvi/simplified | 魛→鱽 hydzd/simplified | 鱽→魛 cjkvi/traditional
 U+9B5B	魛	鱽	simplified	opencc	merge	STCharacters | TSCharacters
 U+9B5B	魛	鱽	simplified	tongyong-guifan	merge	
@@ -81531,10 +81457,8 @@ U+9E81	麁	麤	reduction	mj-shrink-map	merge	MJ029781: 法務省戸籍法関連�
 U+9E81	麄	麤	reduction	mj-shrink-map	merge	MJ029785: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+9E81	𡔙	麤	reduction	mj-shrink-map	merge	MJ033279: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+9E81	𫝖	麁	reduction	mj-shrink-map	merge	MJ057113: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-U+9E81	麤	𧆓	variant	cjkvi-variants	merge	麤→𧆓 hydzd/variant
 U+9E81	麤	𮭲	variant	wikidata	merge	Q109770799; P248 Q137916925 | Q109966954; P248 Q137916925
 U+9E81	麤	𾱐	small-seal	unicode-ucd	seal	𾱐→麤 kSEAL_MCJK
-U+9E81	𧆓	𽊵	small-seal	unicode-ucd	seal	𽊵→𧆓 kSEAL_MCJK
 U+9E81	麁	粗	simplified	xinhua12	writes	
 U+9E81	麤	粗	simplified	cjkvi-variants	writes	麤→粗 cjkvi/simplified
 U+9E81	麤	粗	simplified	tongyong-guifan	writes	
@@ -83235,6 +83159,7 @@ U+20186	𠆆	𽼾	small-seal	unicode-ucd	seal	𽼾→𠆆 kSEAL_MCJK
 U+20186	𠆆	𦎫	variant	cjkvi-variants	stands-for	𦎫→𠆆 twedu/variant
 U+20186	𠆆	𦎫	variant	moedict-variants	stands-for	C10559-001
 U+20186	𠆆	𦎫	variant	wikidata	stands-for	Q109797620; P248 Q10427532 | Q109845278; P248 Q10427532
+U+2018E	𠆎	𾷑	small-seal	unicode-ucd	seal	𾷑→𠆎 kSEAL_MCJK
 U+20192	𠆒	𦤘	variant	cjkvi-variants	merge	𦤘→𠆒 twedu/variant
 U+20192	𠆒	𦤘	variant	moedict-variants	merge	C11187-001
 U+20192	𠆒	𦤘	variant	wikidata	merge	Q109797633; P248 Q10427532 | Q109846782; P248 Q10427532
@@ -83854,6 +83779,7 @@ U+20DCF	𠷏	𫡬	simplified	unihan	merge	𠷏→𫡬 kSimplifiedVariant | 𫡬�
 U+20DCF	𠷏	𫡬	variant	wikidata	merge	Q109800982; P248 Q131782202; P282 Q185614 | Q109944556; P248 Q131782202; P282 Q178528
 U+20DCF	𠷏	𾬅	small-seal	unicode-ucd	seal	𾬅→𠷏 kSEAL_MCJK
 U+20DD0	𠷐	𭈲	variant	wikidata	merge	Q109800983; P248 Q837315 | Q109956834; P248 Q837315
+U+20DD3	𠷓	𽙭	small-seal	unicode-ucd	seal	𽙭→𠷓 kSEAL_MCJK
 U+20DD9	𠷙	𠷾	variant	cjkvi-variants	merge	𠷾→𠷙 koseki/variant | 𠷾→𠷙 twedu/variant
 U+20DD9	𠷙	𠷾	variant	moedict-variants	merge	C01303-001
 U+20DD9	𠷙	𠷾	variant	wikidata	merge	Q109800992; P248 Q10427532 | Q109801029; P248 Q10427532
@@ -84194,6 +84120,7 @@ U+215C6	𡗆	𰋖	simplified	unihan	merge	𡗆→𰋖 kSimplifiedVariant | 𰋖�
 U+215CA	𡗊	𬲢	variant	wikidata	merge	Q109809173; P248 Q137660091; P282 Q109378423 | Q109954758; P248 Q137660091; P282 Q109378423
 U+215D0	𡗐	𬞁	variant	wikidata	merge	Q109809186; P248 Q137660091; P282 Q109378423 | Q109952718; P248 Q137660091; P282 Q109378423
 U+215D3	𡗓	𾸊	small-seal	unicode-ucd	seal	𾸊→𡗓 kSEAL_MCJK
+U+215E5	𡗥	𾷁	small-seal	unicode-ucd	seal	𾷁→𡗥 kSEAL_MCJK
 U+215E6	𡗦	𾶾	small-seal	unicode-ucd	seal	𾶾→𡗦 kSEAL_MCJK
 U+215F7	𡗷	𾶷	small-seal	unicode-ucd	seal	𾶷→𡗷 kSEAL_MCJK
 U+215FC	𡗼	𾶿	small-seal	unicode-ucd	seal	𾶿→𡗼 kSEAL_MCJK
@@ -84246,6 +84173,7 @@ U+2176B	𡝫	𿒸	small-seal	unicode-ucd	seal	𿒸→𡝫 kSEAL_MCJK
 U+2176C	𡝬	𡤧	variant	wikidata	merge	Q109809800; P248 Q63443408; P282 Q178528 | Q109810950; P248 Q63443408; P282 Q185614
 U+2178F	𡞏	𡞫	variant	cjkvi-variants	merge	𡞫→𡞏 hydzd/variant
 U+2179C	𡞜	𿔭	small-seal	unicode-ucd	seal	𿔭→𡞜 kSEAL_MCJK
+U+2179E	𡞞	𿔄	small-seal	unicode-ucd	seal	𿔄→𡞞 kSEAL_MCJK
 U+217A5	𡞥	𡟑	variant	wikidata	merge	Q109809871; P248 Q10427532 | Q109809928; P248 Q10427532
 U+217AE	𡞮	𡡥	variant	cjkvi-variants	merge	𡡥→𡞮 hydzd/variant | 𡡥→𡞮 koseki/variant
 U+217B5	㛟	𡞵	variant	iwds	merge	
@@ -84728,6 +84656,7 @@ U+22167	𢅧	𬡴	variant	wikidata	merge	Q109814589; P248 Q137660091; P282 Q1093
 U+2216E	𢅮	𢅲	variant	cjkvi-variants	merge	𢅮→𢅲 twedu/variant
 U+2216E	𢅮	𢅲	variant	moedict-variants	merge	C03210-002
 U+2216E	𢅮	𢅲	variant	wikidata	merge	Q109814599; P248 Q10427532 | Q109814603; P248 Q10427532
+U+2216F	𢅯	𾘻	small-seal	unicode-ucd	seal	𾘻→𢅯 kSEAL_MCJK
 U+2217C	𢅼	𾘿	small-seal	unicode-ucd	seal	𾘿→𢅼 kSEAL_MCJK
 U+22183	𢆃	𢆃	compatibility	unicode-ucd	merge	22183
 U+22185	𢆅	𣍚	variant	cjkvi-variants	merge	𢆅→𣍚 hydzd/variant | 𢆅→𣍚 koseki/variant
@@ -85978,6 +85907,7 @@ U+23A06	𣨆	𩛨	variant	cjkvi-variants	merge	𩛨→𣨆 hydzd/variant | 𩛨�
 U+23A06	𣨆	𩛨	variant	moedict-variants	merge	C16440-001
 U+23A06	𣨆	𩛨	variant	wikidata	merge	Q109823375; P248 Q10427532 | Q109874567; P248 Q10427532
 U+23A0D	𣨍	𧣡	variant	cjkvi-variants	merge	𣨍→𧣡 koseki/variant
+U+23A1B	𣨛	𽮄	small-seal	unicode-ucd	seal	𽮄→𣨛 kSEAL_MCJK
 U+23A1D	𣨝	𮌠	variant	wikidata	merge	Q109823401; P248 Q130335703 | Q109964309; P248 Q130335703
 U+23A35	𣨵	𣩱	variant	cjkvi-variants	merge	𣩱→𣨵 hydzd/variant | 𣩱→𣨵 koseki/variant | 𣩱→𣨵 twedu/variant
 U+23A35	𣨵	𣩱	variant	moedict-variants	merge	C05890-001
@@ -86120,6 +86050,7 @@ U+23E81	𣺁	𣺭	variant	cjkvi-variants	merge	𣺭→𣺁 hydzd/variant
 U+23ECF	𣻏	𬇼	simplified	cjkvi-variants	merge	𣻏→𬇼 cjkvi/simplified | 𬇼→𣻏 cjkvi/traditional
 U+23ECF	𣻏	𬇼	simplified	unihan	merge	𣻏→𬇼 kSimplifiedVariant | 𬇼→𣻏 kTraditionalVariant
 U+23ECF	𣻏	𬇼	variant	wikidata	merge	Q109825130; P248 Q55686705; P282 Q185614 | Q109950487; P248 Q55686705; P282 Q178528
+U+23ED0	𣻐	𾿜	small-seal	unicode-ucd	seal	𾿜→𣻐 kSEAL_MCJK
 U+23ED1	𣻑	𣻑	compatibility	unicode-ucd	merge	23ED1
 U+23ED1	𣻑	𭰒	simplified	unihan	merge	𣻑→𭰒 kSimplifiedVariant | 𭰒→𣻑 kTraditionalVariant
 U+23ED1	𣻑	𭰒	variant	wikidata	merge	Q109825132; P248 Q63443408; P282 Q185614 | Q109959951; P248 Q63443408; P282 Q178528
@@ -86162,6 +86093,7 @@ U+23FC9	𣿉	𣶫	simplified	cjkvi-variants	merge	𣶫→𣿉 cjkvi/traditional 
 U+23FC9	𣿉	𣶫	simplified	opencc	merge	STCharacters | TSCharacters (self first)
 U+23FC9	𣿉	𣶫	simplified	unihan	merge	𣶫→𣿉 kTraditionalVariant | 𣿉→𣶫 kSimplifiedVariant
 U+23FC9	𣿉	𣶫	simplified	yitizi	merge	ytenx/JihThex.csv
+U+23FCA	𣿊	𽤞	small-seal	unicode-ucd	seal	𽤞→𣿊 kSEAL_MCJK
 U+23FD2	𣿒	𿃮	small-seal	unicode-ucd	seal	𿃮→𣿒 kSEAL_MCJK
 U+23FE2	𣿢	𤁥	variant	cjkvi-variants	merge	𤁥→𣿢 hydzd/variant
 U+23FE5	𣿥	𣿧	variant	wikidata	merge	Q109825629; P248 Q1138917 | Q109825635; P248 Q1138917
@@ -86465,6 +86397,7 @@ U+245AF	𤖯	𤗏	variant	cjkvi-variants	merge	𤗏→𤖯 hydzd/variant | 𤗏�
 U+245AF	𤖯	𤗏	variant	moedict-variants	merge	C06976-001
 U+245AF	𤖯	𤗏	variant	wikidata	merge	Q109834692; P248 Q10427532 | Q109834747; P248 Q10427532
 U+245BC	𤖼	𤖿	variant	wikidata	merge	Q109834717; P248 Q55686705 | Q109834723; P248 Q55686705
+U+245DA	𤗚	𾏁	small-seal	unicode-ucd	seal	𾏁→𤗚 kSEAL_MCJK
 U+245F9	𤗹	𬌌	variant	wikidata	merge	Q109834791; P248 Q137660091; P282 Q109378423 | Q109950919; P248 Q137660091; P282 Q109378423
 U+24600	𤘀	𪺣	simplified	cjkvi-variants	merge	𤘀→𪺣 cjkvi/simplified | 𪺣→𤘀 cjkvi/traditional
 U+24600	𤘀	𪺣	simplified	opencc	merge	STCharacters | TSCharacters (self first)
@@ -87193,6 +87126,7 @@ U+252E2	𥋢	𥌪	variant	wikidata	merge	Q109840407; P248 Q10427532 | Q109840484
 U+252EE	𥋮	𥋯	variant	wikidata	merge	Q109840420; P248 Q10427532 | Q109840421; P248 Q10427532
 U+25303	𥌃	𭨁	variant	wikidata	merge	Q109840443; P248 Q837315 | Q109959295; P248 Q837315
 U+25308	𥌈	𽧈	small-seal	unicode-ucd	seal	𽧈→𥌈 kSEAL_MCJK
+U+2530A	𥌊	𽦶	small-seal	unicode-ucd	seal	𽦶→𥌊 kSEAL_MCJK
 U+25317	𥌗	𽦉	small-seal	unicode-ucd	seal	𽦉→𥌗 kSEAL_MCJK
 U+2531A	𥌚	𬑙	simplified	cjkvi-variants	merge	𥌚→𬑙 cjkvi/simplified | 𬑙→𥌚 cjkvi/traditional
 U+2531A	𥌚	𬑙	simplified	unihan	merge	𥌚→𬑙 kSimplifiedVariant | 𬑙→𥌚 kTraditionalVariant
@@ -88669,6 +88603,7 @@ U+2717A	𧅺	𧆔	variant	wikidata	merge	Q109849231; P248 Q10427532 | Q109849261
 U+2717B	𧅻	𽋞	small-seal	unicode-ucd	seal	𽋞→𧅻 kSEAL_MCJK
 U+27189	𧆉	𰫻	variant	wikidata	merge	Q109849249; P248 Q55686705 | Q109978350; P248 Q55686705
 U+27191	𧆑	𽄲	small-seal	unicode-ucd	seal	𽄲→𧆑 kSEAL_MCJK
+U+27193	𧆓	𽊵	small-seal	unicode-ucd	seal	𽊵→𧆓 kSEAL_MCJK
 U+271A3	𧆣	𧆭	variant	cjkvi-variants	stands-for	𧆣→𧆭 hydzd/variant
 U+271A3	𧆣	𧇕	variant	cjkvi-variants	stands-for	𧆣→𧇕 twedu/variant
 U+271A3	𧆣	𧇕	variant	moedict-variants	stands-for	C12152-001
@@ -90018,6 +89953,7 @@ U+28469	𨑩	𽕢	small-seal	unicode-ucd	seal	𽕢→𨑩 kSEAL_MCJK
 U+2846D	𨑭	𽔃	small-seal	unicode-ucd	seal	𽔃→𨑭 kSEAL_MCJK
 U+2846D	𨑭	𿍷	small-seal	unicode-ucd	seal	𿍷→𨑭 kSEAL_MCJK
 U+28485	𨒅	𽔞	small-seal	unicode-ucd	seal	𽔞→𨒅 kSEAL_MCJK
+U+2848B	𨒋	𽕑	small-seal	unicode-ucd	seal	𽕑→𨒋 kSEAL_MCJK
 U+2848C	𨒌	𽓚	small-seal	unicode-ucd	seal	𽓚→𨒌 kSEAL_MCJK
 U+284B0	𨒰	𾍫	small-seal	unicode-ucd	seal	𾍫→𨒰 kSEAL_MCJK
 U+284E1	𨓡	𬏖	variant	wikidata	merge	Q109868477; P248 Q137660091; P282 Q109378423 | Q109951229; P248 Q137660091; P282 Q109378423
@@ -90187,6 +90123,7 @@ U+28778	𨟬	𾋏	small-seal	unicode-ucd	seal	𾋏→𨟬 kSEAL_MCJK
 U+2879A	𨞚	𨞞	variant	cjkvi-variants	merge	𨞚→𨞞 twedu/variant
 U+2879A	𨞚	𨞞	variant	moedict-variants	merge	C14675-001
 U+2879A	𨞚	𨞞	variant	wikidata	merge	Q109869593; P248 Q10427532 | Q109869598; P248 Q10427532
+U+2879B	𨞛	𾊔	small-seal	unicode-ucd	seal	𾊔→𨞛 kSEAL_MCJK
 U+287AA	𨞪	𫜷	simplified	unihan	merge	𨞪→𫜷 kSimplifiedVariant | 𫜷→𨞪 kTraditionalVariant
 U+287AA	𨞪	𫜷	variant	wikidata	merge	Q109869612; P248 Q63443408; P282 Q185614 | Q109901720; P248 Q63443408; P282 Q178528
 U+287AA	𨞪	𾊛	small-seal	unicode-ucd	seal	𾊛→𨞪 kSEAL_MCJK
@@ -90932,6 +90869,7 @@ U+2907A	𩆷	𩇏	variant	wikidata	merge	Q109872857; P248 Q55686705 | Q109872892
 U+2907A	𩃔	𿇊	small-seal	unicode-ucd	seal	𿇊→𩃔 kSEAL_MCJK
 U+2908A	𩂊	𩂐	variant	iwds	merge	
 U+290A2	𩂢	𿇐	small-seal	unicode-ucd	seal	𿇐→𩂢 kSEAL_MCJK
+U+290A3	𩂣	𿇄	small-seal	unicode-ucd	seal	𿇄→𩂣 kSEAL_MCJK
 U+290BB	𩂻	𱁜	variant	wikidata	merge	Q109872490; P248 Q55686705 | Q109980017; P248 Q55686705
 U+290BB	𩂻	𱁝	variant	wikidata	merge	Q109872490; P248 Q55686705 | Q109980018; P248 Q55686705
 U+290BE	𩂾	𮦪	variant	wikidata	merge	Q109872495; P248 Q137916925 | Q109966371; P248 Q137916925
@@ -90939,6 +90877,7 @@ U+290D9	𩃙	𩅔	variant	wikidata	merge	Q109872535; P248 Q55686705 | Q109872708
 U+290EC	𩃬	𿇰	small-seal	unicode-ucd	seal	𿇰→𩃬 kSEAL_MCJK
 U+290EC	𩃬	𩄈	variant	cjkvi-variants	stands-for	𩃬→𩄈 hydzd/variant
 U+290F1	𩃱	𮦏	variant	wikidata	merge	Q109872569; P248 Q837315 | Q109966332; P248 Q837315
+U+290F5	𩃵	𿇕	small-seal	unicode-ucd	seal	𿇕→𩃵 kSEAL_MCJK
 U+290F8	𩃸	𩆦	variant	cjkvi-variants	merge	𩃸→𩆦 twedu/variant
 U+290F8	𩃸	𩆦	variant	moedict-variants	merge	C15611-002
 U+290F8	𩃸	𩆦	variant	wikidata	merge	Q109872578; P248 Q10427532 | Q109872825; P248 Q10427532
@@ -91246,6 +91185,7 @@ U+294B1	𩓽	𾦌	small-seal	unicode-ucd	seal	𾦌→𩓽 kSEAL_MCJK
 U+294B2	𩒲	𾥱	small-seal	unicode-ucd	seal	𾥱→𩒲 kSEAL_MCJK
 U+294B2	𩒲	𬱤	simplified	cjkvi-variants	stands-for	𩒲→𬱤 cjkvi/simplified | 𬱤→𩒲 cjkvi/traditional
 U+294B2	𩒲	𬱤	simplified	unihan	stands-for	𩒲→𬱤 kSimplifiedVariant | 𬱤→𩒲 kTraditionalVariant
+U+294B3	𩒳	𾥫	small-seal	unicode-ucd	seal	𾥫→𩒳 kSEAL_MCJK
 U+294BA	𩒺	𱂩	simplified	unihan	merge	𩒺→𱂩 kSimplifiedVariant | 𱂩→𩒺 kTraditionalVariant
 U+294BA	𩒺	𱂩	variant	wikidata	merge	Q109873862; P248 Q55686705; P282 Q185614 | Q109980102; P248 Q55686705; P282 Q178528
 U+294BC	𩒼	𬱥	simplified	cjkvi-variants	merge	𩒼→𬱥 cjkvi/simplified | 𬱥→𩒼 cjkvi/traditional
@@ -92301,6 +92241,7 @@ U+29E9E	𩺞	𱈎	simplified	unihan	merge	𩺞→𱈎 kSimplifiedVariant | 𱈎�
 U+29E9E	𩺞	𱈎	variant	wikidata	merge	Q109882421; P248 Q55686705; P282 Q185614 | Q109980498; P248 Q55686705; P282 Q178528
 U+29EA0	𩺠	𩻎	variant	cjkvi-variants	merge	𩻎→𩺠 hydzd/variant
 U+29EAF	𩺯	𩻀	variant	wikidata	merge	Q109882440; P248 Q55686705 | Q109882458; P248 Q55686705
+U+29EB0	𩺰	𿉤	small-seal	unicode-ucd	seal	𿉤→𩺰 kSEAL_MCJK
 U+29EB2	𩺲	𱇀	variant	wikidata	merge	Q109882443; P248 Q10427532 | Q109980404; P248 Q10427532
 U+29EBE	𩺾	𩻜	variant	cjkvi-variants	merge	𩻜→𩺾 twedu/variant
 U+29EBE	𩺾	𩻜	variant	moedict-variants	merge	C17426-001
