@@ -104,7 +104,8 @@
   const composedNames = $derived(composed.reduce((n, group) => n + group.chars.length, 0))
   function applyLiveStructures(liveKnown, liveOrder = null) {
     if (!liveKnown?.size) return
-    composed = groupsFromStanding(liveKnown, composedList, liveOrder)
+    const names = [...new Set([...composedList, ...(liveKnown.added ?? [])])]
+    composed = groupsFromStanding(liveKnown, names, liveOrder)
   }
   // The last answer stays until the next one arrives, so the rows below do not jump while it loads.
   // A signed-in reader opens the 構形 to arrange them, and the row is read again once they have.

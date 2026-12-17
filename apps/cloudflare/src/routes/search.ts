@@ -8,7 +8,7 @@
 import { characterObject, characterIds, componentMatches, familyCards, familySummaries, nameIndex, readingKanji as readingObject, structureSource, type NameIndex, type Structure } from '../atlas3Reference';
 import { normaliseParts } from '../customParts';
 import { compatibility, structureKey, written } from '../representation';
-import { claimedStructures, dissociatedFormsOf, foldsOf, formLinksOf, standingOf, structureOrderOf } from './claims';
+import { boardFormsOf, claimedStructures, dissociatedFormsOf, foldsOf, formLinksOf, standingOf, structureOrderOf } from './claims';
 import { catalogueVersion } from '../atlas3Stamps';
 import { Problem } from '../busy';
 import { idsCharacter, isExtJ, isSeal } from '../category';
@@ -286,11 +286,13 @@ type Group = { id: string; label: string; chars: string[]; claimed?: Record<stri
  *  catalogue version; the claims and folds are read each time, and an answer that could not read
  *  them gives the descriptions' alone. */
 export async function structuresOf(env: Env, ctx: ExecutionContext, origin: string, chars: string, of = '', grapheme = '') {
-  const named = [...new Set(written(chars))].slice(0, STRUCTURE_CHARS);
-  if (!named.length) throw new Problem(422, 'Name a character.');
+  const baseNamed = [...new Set(written(chars))].slice(0, STRUCTURE_CHARS);
+  if (!baseNamed.length) throw new Problem(422, 'Name a character.');
   const shaped = [...new Set(written(of))].filter(char => [...char].length === 1).slice(0, STRUCTURE_CHARS);
   const orderKey = grapheme.trim() || shaped[0] || '';
   const unread = <T>(empty: T) => (error: unknown) => { console.log(JSON.stringify({ event: 'structure_claims_unread', message: String(error) })); return empty };
+  const added = orderKey ? await boardFormsOf(env, orderKey).catch(() => [] as string[]) : [];
+  const named = [...new Set([...baseNamed, ...added])].slice(0, STRUCTURE_CHARS);
   const [derived, claimed, order, links, dissociated] = await Promise.all([derivedStructures(env, ctx, origin, named, shaped),
     claimedStructures(env, named).catch(unread(new Map() as Awaited<ReturnType<typeof claimedStructures>>)),
     orderKey ? structureOrderOf(env, orderKey).catch(() => [] as string[]) : Promise.resolve([] as string[]),
@@ -325,7 +327,7 @@ export async function structuresOf(env: Env, ctx: ExecutionContext, origin: stri
       .sort((a, b) => a.pos - b.pos || a.idx - b.idx)
       .map(({ item }) => item);
   }
-  return { items, ...(Object.keys(filed).length ? { filed } : {}), ...(order.length ? { order } : {}), ...(links.length ? { links } : {}) };
+  return { items, ...(Object.keys(filed).length ? { filed } : {}), ...(order.length ? { order } : {}), ...(links.length ? { links } : {}), ...(added.length ? { added } : {}) };
 }
 // Raised when derivedStructures answers differently for the same catalogue, so no older answer is served.
 const DERIVED_SHAPE = 2;

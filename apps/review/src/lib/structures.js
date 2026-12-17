@@ -173,6 +173,8 @@ export async function standing(names, known = new Map(), of = '', grapheme = '')
   map.links = [...seenLinks.values()]
   const order = found.find(answer => answer.order?.length)?.order ?? known?.order ?? []
   if (order.length) map.order = order
+  const seenAdded = new Set([...(known?.added ?? []), ...found.flatMap(answer => answer.added ?? [])])
+  if (seenAdded.size) map.added = [...seenAdded]
   return map
 }
 

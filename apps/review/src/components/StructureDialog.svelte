@@ -14,7 +14,7 @@
   import FormText from './FormText.svelte'
   import IdsLabel from './IdsLabel.svelte'
   import CharacterSearch from './CharacterSearch.svelte'
-  import { setStructure, setStructuresBatch, setFold, setStructureOrder, setFormLink } from '../lib/cropForms.js'
+  import { setStructure, setStructuresBatch, setFold, setStructureOrder, setFormLink, setStructureBoardForm } from '../lib/cropForms.js'
   import { composable, customStructure, formLinkGroups, headTarget, NAMES, proposed } from '../lib/structures.js'
   import { isDescription } from '../lib/ids.js'
   import { signedInUser } from '../lib/session.svelte.js'
@@ -44,6 +44,11 @@
   const naming = form => form.regions ? [1, { char: form.char, of: form.of ?? of }] : isDescription(form.char) ? [2, { char: form.char }] : [3, { char: form.char }]
 
   function absorb(found, { dropIds = null } = {}) {
+    if (found?.added?.length) {
+      const existing = new Set([...forms.map(f => f.char), ...added.map(f => f.char)])
+      const extra = found.added.filter(char => composable(char) && !existing.has(char)).map(char => ({ char, script: '', lang: '' }))
+      if (extra.length) added = [...added, ...extra]
+    }
     const next = dropIds ? trays.filter(tray => !dropIds.has(tray.id)) : [...trays]
     const links = new Map(), filled = new Set()
     const trayOf = (trayId, label) => next.find(tray => tray.id === trayId) ?? next[next.push({ id: trayId, label, rank: 0, target: { structure: trayId } }) - 1]
@@ -136,6 +141,8 @@
       const seenLinks = new Map()
       for (const part of found) for (const link of part?.links ?? []) seenLinks.set(`${link.a}\0${link.b}`, link)
       merged.links = [...seenLinks.values()]
+      const seenAdded = new Set(found.flatMap(part => part?.added ?? []))
+      if (seenAdded.size) merged.added = [...seenAdded]
       absorb(merged, opts)
     }
   }
@@ -201,16 +208,18 @@
       const next = new Map(known)
       next.delete(char)
       known = next
+      wrote = true
+      onupdate?.(known, heads.map(tray => tray.id))
       said = t('structure.take', { form: char })
-      if (mine) {
-        try {
-          await setStructure(char, { structure: mine }, { remove: true })
-          changed(known)
-        } catch (failure) {
-          added = prevAdded
-          known = prevKnown
-          error = failure.message
-        }
+      try {
+        if (orderKey) await setStructureBoardForm(orderKey, char, { remove: true })
+        if (mine) await setStructure(char, { structure: mine }, { remove: true })
+        changed(known)
+      } catch (failure) {
+        added = prevAdded
+        known = prevKnown
+        onupdate?.(known, heads.map(tray => tray.id))
+        error = failure.message
       }
       return
     }
@@ -724,9 +733,21 @@
     notice = ''
     highlighted = null
     if (!composable(item.char)) return
-    if (!listed.some(form => form.char === item.char)) {
+    const wasListed = listed.some(form => form.char === item.char)
+    if (!wasListed) {
+      const prevAdded = added
       added = [...added, { char: item.char, script: item.script ?? '', lang: item.lang ?? '' }]
-      try { await refresh([item.char]) } catch (failure) { error = failure.message }
+      wrote = true
+      try {
+        if (me && orderKey) await setStructureBoardForm(orderKey, item.char)
+        await refresh([item.char])
+        onupdate?.(known, heads.map(tray => tray.id))
+        changed(known)
+      } catch (failure) {
+        added = prevAdded
+        error = failure.message
+        return
+      }
     }
     const trayId = innerOf(item.char)
     if (trayId) landed = null
