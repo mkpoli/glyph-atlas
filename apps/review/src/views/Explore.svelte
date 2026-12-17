@@ -2082,16 +2082,7 @@
   {@const text = failedBook === head.book.document ? t('common.retry') : remaining > 0 ? t('forms.showMore', { count: remaining }) : t('explore.runs.more')}
   <div class="book-more"><button class="quiet-link" aria-label={`${text} · ${head.text}`} aria-disabled={busy} aria-busy={busy} onclick={() => { const next = new Map(bookAutoLoads); next.delete(head.book.document); bookAutoLoads = next; moreOfBook(head.book) }}>{text}{#if busy}<span class="find-pending" aria-hidden="true"> …</span>{/if}</button></div>
 {/snippet}
-<section class="explore" use:dragSelect={() => ({
-  canMarquee: () => reviewer && !choosing && !loading && !bulkBusy,
-  canPaint: () => reviewer && selecting && !choosing && !loading && !bulkBusy,
-  tileSelector: '.glyph-grid .glyph-tile, .glyph-grid .run-tile',
-  idOf: el => el.dataset.unit ?? el.dataset.corpus ?? el.dataset.run ?? null,
-  canSelect: id => { const item = display.find(t => t.id === id) ?? runTiles.find(r => r.id === id); return Boolean(item && selectable(item)) },
-  getSelected: () => selected,
-  onStart: () => { if (!selecting) startSelecting(); bulkError = '' },
-  onApply: next => { selected = next; bulkError = '' },
-})}>
+<section class="explore">
   <div class="page-status">
     <h1 class="visually-hidden">{flagged ? t('explore.heading.flagged') : subject ? galleryTitle(subject) : t('explore.heading.atlas')}</h1>
     <SiteLinks />
@@ -2215,7 +2206,16 @@
   {#if !flagged && (tagged || roleParam(roles))}
     <div class="gallery-roles"><CropRoles {roles} onchange={changeRoles} /></div>
   {/if}
-  <div class="glyph-grid collage" class:selecting bind:this={grid} aria-label={flagged ? t('explore.heading.flagged') : t('explore.grid.collection')} aria-busy={loading && mounted}>
+  <div class="glyph-grid collage" class:selecting bind:this={grid} aria-label={flagged ? t('explore.heading.flagged') : t('explore.grid.collection')} aria-busy={loading && mounted} use:dragSelect={() => ({
+    canMarquee: () => reviewer && !choosing && !loading && !bulkBusy,
+    canPaint: () => reviewer && selecting && !choosing && !loading && !bulkBusy,
+    tileSelector: '.glyph-tile, .run-tile',
+    idOf: el => el.dataset.unit ?? el.dataset.corpus ?? el.dataset.run ?? null,
+    canSelect: id => { const item = display.find(t => t.id === id) ?? runTiles.find(r => r.id === id); return Boolean(item && selectable(item)) },
+    getSelected: () => selected,
+    onStart: () => { if (!selecting) startSelecting(); bulkError = '' },
+    onApply: next => { selected = next; bulkError = '' },
+  })}>
     {#if loading && !display.length}<noscript><p class="noscript-note">{t('explore.noscript')}</p></noscript><div class="collage-block" style={skeleton.block}>{#each skeleton.tiles as style}<div class="glyph-skeleton collage-cell" {style}></div>{/each}</div>
     {:else}{#each sections as section (section.key)}{#if section.heading}{@render sectionHeading(section)}{/if}<div class="collage-block" style={section.block}>{#each section.tiles.filter(([, i]) => i < reach) as [item, i, style] (item.id)}{@render tile(item, i, style)}{/each}</div>{#if section.head?.book?.next}{@render bookMore(section.head)}{/if}{/each}{/if}
   </div>
