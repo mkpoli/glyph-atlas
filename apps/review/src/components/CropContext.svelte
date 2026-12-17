@@ -82,7 +82,7 @@
     observer.observe(viewport)
     return () => observer.disconnect()
   })
-  const pageTarget = $derived(page === false ? null : (page ?? (data ? pageLink(data, isCorpus) : pageLink(item, isCorpus))))
+  const pageTarget = $derived(page === false ? null : (page ?? (data ? pageLink(data) : pageLink(item))))
   // The rubies of the crop's line: the one readers give its run, and those its transcription gives.
   const read = $derived(lineRubies(data))
   const contextual = $derived(Boolean(data?.context !== false && data?.context_box && data?.crop_box && data?.context_image))

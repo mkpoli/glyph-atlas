@@ -419,13 +419,21 @@ export async function hydrateCrop(env: Env, row: RecordRow): Promise<FoundCrop |
   if (!base) return null;
   let record = cropRecord(row, base, entry.id);
   let effectivePage: Json | null = b?.page ?? null;
-  if (!effectivePage && row.kind === 1 && record.context !== false && record.proxyable !== false && record.crop_box) {
+  if (!effectivePage && row.kind === 1) {
     const sourcePageId = record.source?.page_id;
-    if (typeof sourcePageId === 'string' && sourcePageId) {
+    if (typeof sourcePageId === 'string' && sourcePageId && !sourcePageId.startsWith('corpus:')) {
       try {
         effectivePage = (await corpusPageByKey(env, sourcePageId))?.page ?? null;
       } catch (error) {
         console.warn('Could not read corpus-pages entry for crop', sourcePageId, error);
+      }
+      if (!effectivePage) effectivePage = await collectedScan(env, record);
+      if (effectivePage) {
+        record = {
+          ...record,
+          page_id: sourcePageId,
+          ...(record.page_number == null && effectivePage.page_number != null ? { page_number: effectivePage.page_number } : {}),
+        };
       }
     }
   }
