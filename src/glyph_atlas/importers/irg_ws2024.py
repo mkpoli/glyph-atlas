@@ -57,12 +57,16 @@ DOCUMENT_ID = "irg-ws2024:evidence"
 TSV_FILE = "irg-ws2024.tsv"
 ORT_DIR = "ort"
 EVIDENCE_DIR = "evidence"
+BITMAPS_DIR = "bitmaps"
 CROPS_DIR = "crops"
 
 USER_AGENT = "glyph-atlas-importer/1.0 (+https://glyphatlas.org)"
 WEBP_QUALITY = 92
 PDF_DPI = 200
 MAX_DETECT_PIXELS = 16_000_000
+REF_NCC_HIGH = 0.45
+REF_NCC_UNIQUE = 0.32
+REF_NCC_MARGIN = 0.12
 
 DATA_EVIDENCE_RE = re.compile(r'data-evidence="([^"]+)"')
 UCS_RE = re.compile(r"^U\+([0-9A-Fa-f]{4,6})$")
@@ -374,6 +378,129 @@ def _estimate_border_inset(sub: Any, w: int, h: int) -> int:
     return min(max_probe, int(np.median(runs)) + 1)
 
 
+def _ink_ncc_vector(image: Image.Image) -> Any:
+    """Return a unit-norm, zero-mean 32x32 ink vector for NCC glyph comparison, or None if blank."""
+    import numpy as np
+
+    arr = np.asarray(image.convert("L"), dtype=np.float32)
+    lo = float(arr.min())
+    hi = float(np.percentile(arr, 95))
+    if hi - lo < 10:
+        return None
+    ink = np.clip((hi - arr) / (hi - lo), 0.0, 1.0)
+    ys, xs = np.where(ink > 0.25)
+    if len(xs) >= 4:
+        ink = ink[int(ys.min()) : int(ys.max()) + 1, int(xs.min()) : int(xs.max()) + 1]
+    # Add a small zero-ink border so single-stroke glyphs retain non-zero variance after resize.
+    pad = max(1, min(ink.shape[0], ink.shape[1]) // 8)
+    ink = np.pad(ink, pad_width=pad, mode="constant", constant_values=0.0)
+    tile = Image.fromarray((ink * 255).astype(np.uint8)).resize((32, 32), Image.Resampling.BILINEAR)
+    vec = np.asarray(tile, dtype=np.float32).ravel()
+    vec = vec - float(vec.mean())
+    norm = float(np.linalg.norm(vec))
+    return vec / norm if norm > 1e-6 else None
+
+
+def score_boxes_against_reference(
+    page_img: Image.Image,
+    boxes: list[tuple[int, int, int, int]],
+    ref_img: Image.Image,
+) -> list[float]:
+    """Compute mean-centered NCC scores in [-1, 1] between `ref_img` and each box on `page_img`."""
+    import numpy as np
+
+    rv = _ink_ncc_vector(ref_img)
+    if rv is None:
+        return [-1.0] * len(boxes)
+    width, height = page_img.size
+    scores: list[float] = []
+    for x, y, w, h in boxes:
+        left, top = max(0, x), max(0, y)
+        right, bottom = min(x + w, width), min(y + h, height)
+        if right <= left or bottom <= top:
+            scores.append(-1.0)
+            continue
+        cv = _ink_ncc_vector(page_img.crop((left, top, right, bottom)))
+        scores.append(float(np.dot(rv, cv)) if cv is not None else -1.0)
+    return scores
+
+
+def select_matching_boxes(scores: list[float]) -> set[int]:
+    """Select box indices that confidently match the ORT reference glyph on a multi-box page.
+
+    Accepts all boxes clearing `REF_NCC_HIGH` (0.45), or—when none clear 0.45—the single best box
+    when it clears `REF_NCC_UNIQUE` (0.32) and beats the runner-up by at least `REF_NCC_MARGIN` (0.12).
+    """
+    if not scores:
+        return set()
+    high = {i for i, s in enumerate(scores) if s >= REF_NCC_HIGH}
+    if high:
+        return high
+    order = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)
+    best_i = order[0]
+    best = scores[best_i]
+    second = scores[order[1]] if len(order) > 1 else -1.0
+    if best >= REF_NCC_UNIQUE and (best - second) >= REF_NCC_MARGIN:
+        return {best_i}
+    return set()
+
+
+def load_reference_glyph(path: Path) -> Image.Image | None:
+    """Load a cached ORT reference glyph (SVG via PyMuPDF, or PNG/JPEG via Pillow)."""
+    if not path.is_file() or path.stat().st_size == 0:
+        return None
+    if path.suffix.lower() == ".svg" or path.read_bytes()[:256].lstrip().startswith((b"<svg", b"<?xml")):
+        try:
+            import pymupdf
+
+            with pymupdf.open(path) as doc:
+                if len(doc) == 0:
+                    return None
+                pix = doc[0].get_pixmap(dpi=150, alpha=False)
+                return Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+        except (ImportError, OSError, RuntimeError, ValueError):
+            return None
+    try:
+        with Image.open(path) as img:
+            img.load()
+            if img.mode in ("RGBA", "LA") or "transparency" in img.info:
+                rgba = img.convert("RGBA")
+                bg = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+                return Image.alpha_composite(bg, rgba).convert("RGB")
+            return img.convert("RGB")
+    except OSError:
+        return None
+
+
+def ensure_reference_glyph(
+    cache: Path,
+    source_ref: str,
+    raw: dict[str, Any],
+    *,
+    offline: bool = False,
+) -> Image.Image | None:
+    """Return the ORT reference glyph image for `source_ref`, downloading unless `offline=True`."""
+    safe = _safe_token(source_ref)
+    for ext in (".png", ".svg"):
+        existing = cache / BITMAPS_DIR / f"{safe}{ext}"
+        if existing.is_file() and existing.stat().st_size > 0:
+            loaded = load_reference_glyph(existing)
+            if loaded is not None:
+                return loaded
+    if offline:
+        return None
+    template = raw.get("access", {}).get("bitmap")
+    if not template:
+        return None
+    url = template.format(ref=quote(source_ref))
+    dest = cache / BITMAPS_DIR / f"{safe}.svg"
+    try:
+        _download(url, dest, timeout=20.0)
+    except (urllib.error.URLError, TimeoutError, ValueError, OSError):
+        return None
+    return load_reference_glyph(dest)
+
+
 def _download(url: str, dest: Path, *, timeout: float = 30.0) -> Path:
     dest.parent.mkdir(parents=True, exist_ok=True)
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
@@ -583,6 +710,7 @@ def unit_of(
     rel_path: str,
     sha256: str,
     ambiguous_multi_box: bool = False,
+    ref_ncc: float | None = None,
 ) -> Unit:
     """Convert one materialized IRG WS2024 evidence cut into a `Unit`."""
     if ambiguous_multi_box:
@@ -640,6 +768,10 @@ def unit_of(
         meta["unboxed"] = True
     if ambiguous_multi_box:
         meta["ambiguous_multi_box"] = True
+    if ref_ncc is not None:
+        meta["ref_ncc"] = round(ref_ncc, 3)
+        if not ambiguous_multi_box and box is not None:
+            meta["box_method"] = "red_box_ref"
 
     return Unit(
         id=unit_id,
@@ -679,7 +811,13 @@ def import_all(
     src_tsv = Path(tsv_path) if tsv_path is not None else ensure_tsv(cache, raw, refresh=refresh)
     rows = parse_tsv(src_tsv.read_text(encoding="utf-8"))
 
-    counts: Counter[str] = Counter(red_box=0, ambiguous_multi_box=0, fallback_full=0, missing_evidence=0)
+    counts: Counter[str] = Counter(
+        red_box=0,
+        ref_disambiguated=0,
+        ambiguous_multi_box=0,
+        fallback_full=0,
+        missing_evidence=0,
+    )
     units: list[Unit] = []
     seen_serials: set[str] = set()
 
@@ -708,10 +846,18 @@ def import_all(
                 break
             boxes = detect_red_boxes(page_img)
             if boxes:
-                ambiguous = len(boxes) > 1
+                ref_scores: list[float] | None = None
+                matched_indices: set[int] = set()
+                if len(boxes) > 1:
+                    ref_img = ensure_reference_glyph(cache, item.source_ref, raw, offline=offline)
+                    if ref_img is not None:
+                        ref_scores = score_boxes_against_reference(page_img, boxes, ref_img)
+                        matched_indices = select_matching_boxes(ref_scores)
                 for box_idx, box in enumerate(boxes):
                     if limit is not None and len(units) >= limit:
                         break
+                    ambiguous = len(boxes) > 1 and box_idx not in matched_indices
+                    score = ref_scores[box_idx] if ref_scores is not None else None
                     spec = _crop_spec_hash(item.path, page_idx, box)
                     fname = f"{item.serial}_{_safe_token(item.source_ref)}_e{item.evidence_no}_p{page_idx}_b{box_idx}_{spec}.webp"
                     rel_path = f"{CROPS_DIR}/{fname}"
@@ -726,11 +872,14 @@ def import_all(
                             rel_path=rel_path,
                             sha256=sha256,
                             ambiguous_multi_box=ambiguous,
+                            ref_ncc=score,
                         )
                     )
                     counts["red_box"] += 1
                     if ambiguous:
                         counts["ambiguous_multi_box"] += 1
+                    elif len(boxes) > 1:
+                        counts["ref_disambiguated"] += 1
                     seen_serials.add(item.serial)
             else:
                 spec = _crop_spec_hash(item.path, page_idx, None)
