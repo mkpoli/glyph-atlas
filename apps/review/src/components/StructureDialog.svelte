@@ -9,7 +9,7 @@
   // Every edit reflects immediately to the parent page via `onupdate` / `changed` without closing.
   import { onDestroy, onMount, tick, untrack } from 'svelte'
   import { flip } from 'svelte/animate'
-  import { crossfade } from 'svelte/transition'
+  import { crossfade, slide as slideDown } from 'svelte/transition'
   import { cubicOut } from 'svelte/easing'
   import FormText from './FormText.svelte'
   import IdsLabel from './IdsLabel.svelte'
@@ -18,7 +18,7 @@
   import { composable, customStructure, formLinkGroups, headTarget, NAMES, proposed } from '../lib/structures.js'
   import { isDescription } from '../lib/ids.js'
   import { signedInUser } from '../lib/session.svelte.js'
-  import { t } from '../lib/i18n.svelte.js'
+  import { formatDateTime, t } from '../lib/i18n.svelte.js'
 
   let { of = '', grapheme = '', initialOrder = [], forms = [], known: opened = new Map(), read, current = null, initialRename = null, close, changed = () => {}, onupdate = null } = $props()
   const id = $props.id()
@@ -243,11 +243,24 @@
     redoStack = redoStack.slice(0, -1)
     return applyRestore(targetVersion, { action: 'redo', nextCursor: targetVersion })
   }
+  function opLabel(entry) {
+    if (entry.action === 'baseline') return t('structure.baseline')
+    const key = `structure.op.${entry.action}`
+    const translated = t(key)
+    return translated === key ? entry.action : translated
+  }
+  function opDetail(entry) {
+    if (entry.action === 'baseline') return ''
+    return (entry.summary || '').replace(/^(?:Undo|Redo|Restore)\s*→\s*/i, '').replace(/^Split\s+/i, '').replace(/^[+−-]\s*/, '')
+  }
   function formatTime(iso) {
     if (!iso) return ''
-    try {
-      return new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-    } catch { return iso.slice(0, 16).replace('T', ' ') }
+    try { return formatDateTime(iso) } catch { return iso.slice(0, 16).replace('T', ' ') }
+  }
+  let confirmCancelBtn = $state(null)
+  function openConfirm(spec) {
+    pendingConfirm = spec
+    tick().then(() => confirmCancelBtn?.focus({ preventScroll: true }))
   }
   function handleDialogKeydown(event) {
     if (event.key === 'Escape' && pendingConfirm) {
@@ -327,10 +340,12 @@
     const message = isAdded(char)
       ? t('structure.confirmRemoveForm', { form: char })
       : t('structure.confirmDissociateForm', { form: char, structure: structureLabel || '' })
-    pendingConfirm = {
+    openConfirm({
+      kind: 'form',
+      key: char,
       message,
       onConfirm: () => { pendingConfirm = null; dismissForm(char) },
-    }
+    })
   }
   async function dismissForm(char) {
     if (!me || busy) return
@@ -383,7 +398,7 @@
       known = new Map([...known].map(([char, stands]) => stands.part?.id === from ? [char, { ...stands, id: from, label: tray.label, part: null }] : [char, stands]))
       folds = new Map([...folds].filter(([part]) => part !== from))
       landed = from
-    }, () => setFold({ structure: from }, null), { action: 'split', summary: `Split ${tray.label}` })
+    }, () => setFold({ structure: from }, null), { action: 'split', summary: tray.label })
   }
 
   // Folder rename: empty folder renames in place; non-empty folder moves all its forms atomically.
@@ -473,10 +488,12 @@
 
   function requestRemoveFolder(tray) {
     if (busy || !me) return
-    pendingConfirm = {
+    openConfirm({
+      kind: 'tray',
+      key: tray.id,
       message: t('structure.confirmDeleteFolder', { structure: tray.label, count: tray.forms.length }),
       onConfirm: () => { pendingConfirm = null; removeFolder(tray) },
-    }
+    })
   }
 
   // Folder removal: empty folder disappears immediately; folded sub-folder splits off; folder with
@@ -1008,9 +1025,36 @@
   </svg>
 {/snippet}
 
+{#snippet undoIcon()}
+  <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M4.5 6.5H10a3.5 3.5 0 1 1 0 7H8" />
+    <path d="M6.8 4 4.2 6.5 6.8 9" />
+  </svg>
+{/snippet}
+{#snippet redoIcon()}
+  <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M11.5 6.5H6a3.5 3.5 0 1 0 0 7h2" />
+    <path d="M9.2 4 11.8 6.5 9.2 9" />
+  </svg>
+{/snippet}
+{#snippet historyIcon()}
+  <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M2.5 8a5.5 5.5 0 1 0 1.4-3.7L2.5 5.7" />
+    <path d="M2.5 2.8v2.9h2.9" />
+    <path d="M8 5v3.2l2.1 1.3" />
+  </svg>
+{/snippet}
+{#snippet alertIcon()}
+  <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <circle cx="8" cy="8" r="6" />
+    <path d="M8 5.2v3.3" />
+    <circle cx="8" cy="11.1" r=".5" fill="currentColor" stroke="none" />
+  </svg>
+{/snippet}
 {#snippet tokenWrap(form)}
   <span class="token" class:mine={canTakeOut(form.char)} class:held={held === form.char} class:dragging={dragging && held === form.char}
     class:linking={dragging && held === form.char && Boolean(linkOver)} class:link-target={linkOver === form.char} class:saving={busy === form.char}
+    class:confirming={pendingConfirm?.kind === 'form' && pendingConfirm.key === form.char}
     class:highlighted={highlighted === form.char} onanimationend={() => { if (highlighted === form.char) highlighted = null }}>
     {@render token(form)}{#if linkOver === form.char}<span class="link-badge" aria-hidden="true">{@render linkIcon()}</span>{/if}
   </span>
@@ -1110,28 +1154,41 @@
     <h1 class="overline" id="{id}-title">{t('structure.arrange')}</h1>
     <div class="header-actions">
       {#if me}
-        <button type="button" class="hdr-btn" disabled={!canUndo} title="{t('structure.undo')} (Ctrl+Z)" aria-label={t('structure.undo')} onclick={undo}>↶ {t('structure.undo')}</button>
-        <button type="button" class="hdr-btn" disabled={!canRedo} title="{t('structure.redo')} (Ctrl+Shift+Z)" aria-label={t('structure.redo')} onclick={redo}>↷ {t('structure.redo')}</button>
+        <div class="hdr-group" role="group" aria-label="{t('structure.undo')} / {t('structure.redo')}">
+          <button type="button" class="hdr-btn hdr-seg" disabled={!canUndo} title="{t('structure.undo')} (Ctrl+Z)" aria-label={t('structure.undo')} onclick={undo}>
+            {@render undoIcon()}<span>{t('structure.undo')}</span>
+          </button>
+          <button type="button" class="hdr-btn hdr-seg" disabled={!canRedo} title="{t('structure.redo')} (Ctrl+Shift+Z)" aria-label={t('structure.redo')} onclick={redo}>
+            {@render redoIcon()}<span>{t('structure.redo')}</span>
+          </button>
+        </div>
       {/if}
       {#if orderKey}
         <button type="button" class="hdr-btn" class:active={historyOpen} aria-expanded={historyOpen} onclick={() => { historyOpen = !historyOpen; if (historyOpen) loadHistory() }}>
-          {t('structure.history')}{#if history.length}<span class="hdr-badge">{history.length}</span>{/if}
+          {@render historyIcon()}<span>{t('structure.history')}</span>{#if history.length}<span class="hdr-badge">{history.length}</span>{/if}
         </button>
       {/if}
+      <span class="hdr-sep" aria-hidden="true"></span>
       <button type="button" class="icon-button" aria-label={t('structure.close')} onclick={() => dialog.close()}>×</button>
     </div>
   </header>
   {#if pendingConfirm}
-    <div class="confirm-bar" role="alertdialog" aria-live="assertive">
+    <div class="confirm-bar" role="alertdialog" aria-live="assertive" transition:slideDown={{ duration: calm() ? 0 : 150 }}>
+      <span class="confirm-icon">{@render alertIcon()}</span>
       <span class="confirm-msg">{pendingConfirm.message}</span>
       <div class="confirm-actions">
-        <button type="button" class="confirm-cancel" onclick={() => { pendingConfirm = null }}>{t('structure.cancel')}</button>
+        <button type="button" class="confirm-cancel" bind:this={confirmCancelBtn} onclick={() => { pendingConfirm = null }}>{t('structure.cancel')}</button>
         <button type="button" class="confirm-ok" onclick={() => pendingConfirm?.onConfirm()}>{t('structure.confirm')}</button>
       </div>
     </div>
   {/if}
   {#if historyOpen}
-    <section class="history-panel" aria-label={t('structure.history')}>
+    <section class="history-panel" aria-label={t('structure.history')} transition:slideDown={{ duration: calm() ? 0 : 180 }}>
+      <div class="history-head">
+        <span class="history-title">{t('structure.history')}</span>
+        {#if history.length}<span class="history-count">{history.length}</span>{/if}
+        <button type="button" class="history-close" aria-label={t('structure.close')} onclick={() => { historyOpen = false }}>×</button>
+      </div>
       {#if historyLoading && !history.length}
         <p class="history-empty">…</p>
       {:else if !history.length}
@@ -1139,11 +1196,17 @@
       {:else}
         <ol class="history-list">
           {#each history as entry (entry.version)}
-            <li class="history-row" class:current={entry.version === (cursorVersion ?? history[0]?.version)}>
+            {@const isCurrent = entry.version === (cursorVersion ?? history[0]?.version)}
+            {@const detail = opDetail(entry)}
+            <li class="history-row" class:current={isCurrent}>
+              <span class="history-dot" aria-hidden="true"></span>
               <span class="history-ver">v{entry.version}</span>
-              <span class="history-summary">{entry.action === 'baseline' ? t('structure.baseline') : (entry.summary || entry.action)}</span>
-              <span class="history-meta">{formatTime(entry.created_at)}</span>
-              {#if me}
+              <span class="history-op">{opLabel(entry)}</span>
+              {#if detail}<span class="history-detail" lang="zh">{detail}</span>{/if}
+              <span class="history-meta" title={entry.created_at}>{formatTime(entry.created_at)}</span>
+              {#if isCurrent}
+                <span class="history-current">{t('structure.current')}</span>
+              {:else if me}
                 <button type="button" class="history-restore" disabled={Boolean(busy)} onclick={() => applyRestore(entry.version)}>{t('structure.restore')}</button>
               {/if}
             </li>
@@ -1157,6 +1220,7 @@
     {#each heads as tray (tray.id)}
       <section class="tray" class:target={targets.includes(tray.id)} class:over={over === tray.id} class:lifted={lifted === tray.id} class:dragging={dragging && lifted === tray.id}
         class:saving={busy === tray.id} class:landed={landed === tray.id} class:empty={!tray.forms.length}
+        class:confirming={pendingConfirm?.kind === 'tray' && pendingConfirm.key === tray.id}
         class:insert-before={reorderAt?.trayId === tray.id && reorderAt.side === 'before'}
         class:insert-after={reorderAt?.trayId === tray.id && reorderAt.side === 'after'}
         data-insert-axis={reorderAt?.trayId === tray.id ? reorderAt.axis : undefined}
@@ -1330,31 +1394,53 @@
   .structure-composer{padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--paper)}
   .structure-error,.structure-notice{margin:0;font-size:12px;line-height:1.4;color:var(--wrong)}
   .structure-notice{color:var(--muted)}
-  .header-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-  .hdr-btn{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;font-size:12px;line-height:1.2;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);cursor:pointer;transition:border-color .15s,background .15s,color .15s}
-  .hdr-btn:hover:not(:disabled){border-color:var(--line-strong)}
-  .hdr-btn:disabled{opacity:.42;cursor:default}
+  .header-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .hdr-group{display:inline-flex;align-items:center;border-radius:7px;overflow:hidden;border:1px solid var(--line);background:var(--paper)}
+  .hdr-btn{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;font-size:12px;font-weight:500;line-height:1.2;border:1px solid var(--line);border-radius:7px;background:var(--paper);color:var(--ink);cursor:pointer;transition:border-color .15s,background .15s,color .15s}
+  .hdr-btn.hdr-seg{border:0;border-radius:0;background:transparent}
+  .hdr-btn.hdr-seg + .hdr-btn.hdr-seg{border-left:1px solid var(--line)}
+  .hdr-btn:hover:not(:disabled){border-color:var(--line-strong);background:var(--surface)}
+  .hdr-btn.hdr-seg:hover:not(:disabled){background:var(--surface)}
+  .hdr-btn:disabled{opacity:.38;cursor:default}
   .hdr-btn.active{border-color:var(--accent);background:var(--accent-light);color:var(--accent)}
-  .hdr-badge{display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;border-radius:999px;font-size:10px;font-weight:600;background:var(--line);color:var(--ink)}
+  .hdr-badge{display:inline-flex;align-items:center;justify-content:center;min-width:17px;height:17px;padding:0 5px;border-radius:999px;font-size:10px;font-weight:600;font-variant-numeric:tabular-nums;background:var(--line);color:var(--ink)}
   .hdr-btn.active .hdr-badge{background:var(--accent);color:#fff}
-  .confirm-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;border:1px solid var(--wrong);border-radius:8px;background:color-mix(in srgb, var(--wrong) 8%, var(--paper))}
-  .confirm-msg{font-size:13px;line-height:1.4;color:var(--ink);font-family:var(--char-font)}
-  .confirm-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
-  .confirm-cancel,.confirm-ok{padding:4px 12px;font-size:12px;border-radius:6px;cursor:pointer;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+  .hdr-sep{width:1px;height:18px;background:var(--line);margin:0 2px}
+  .confirm-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border:1px solid color-mix(in srgb, var(--wrong) 45%, var(--line));border-radius:9px;background:color-mix(in srgb, var(--wrong) 7%, var(--paper));box-shadow:0 2px 10px color-mix(in srgb, var(--wrong) 8%, transparent)}
+  .confirm-icon{display:inline-flex;color:var(--wrong);flex-shrink:0}
+  .confirm-msg{flex:1 1 200px;font-size:13px;font-weight:500;line-height:1.4;color:var(--ink);font-family:var(--char-font)}
+  .confirm-actions{display:flex;align-items:center;gap:6px;flex-shrink:0;margin-left:auto}
+  .confirm-cancel,.confirm-ok{padding:5px 12px;font-size:12px;font-weight:500;border-radius:6px;cursor:pointer;border:1px solid var(--line);background:var(--surface);color:var(--ink);transition:filter .15s,border-color .15s}
+  .confirm-cancel:hover{border-color:var(--line-strong)}
   .confirm-ok{border-color:light-dark(#b91c1c, #dc2626);background:light-dark(#b91c1c, #dc2626);color:#fff}
   .confirm-ok:hover{filter:brightness(1.08)}
-  .history-panel{border:1px solid var(--line);border-radius:8px;background:var(--paper);padding:8px 10px;max-height:210px;overflow:auto}
-  .history-empty{margin:4px 2px;font-size:12px;color:var(--muted)}
-  .history-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
-  .history-row{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;font-size:12px;background:transparent}
-  .history-row.current{background:var(--accent-light)}
-  .history-ver{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;font-weight:600;padding:1px 6px;border-radius:4px;background:var(--line);color:var(--ink);flex-shrink:0}
+  .token.confirming .piece,.token.confirming .take{border-color:var(--wrong);box-shadow:0 0 0 2px color-mix(in srgb, var(--wrong) 28%, transparent)}
+  .tray.confirming{border-color:var(--wrong);box-shadow:0 0 0 2px color-mix(in srgb, var(--wrong) 22%, transparent)}
+  .history-panel{border:1px solid var(--line);border-radius:10px;background:var(--paper);overflow:hidden}
+  .history-head{display:flex;align-items:center;gap:6px;padding:7px 12px;border-bottom:1px solid var(--line);background:color-mix(in srgb, var(--surface) 60%, var(--paper))}
+  .history-title{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+  .history-count{font-size:10px;font-weight:600;font-variant-numeric:tabular-nums;padding:1px 6px;border-radius:999px;background:var(--line);color:var(--ink)}
+  .history-close{margin-left:auto;border:0;background:transparent;color:var(--muted);font-size:15px;line-height:1;padding:2px 5px;border-radius:4px;cursor:pointer}
+  .history-close:hover{color:var(--ink);background:var(--line)}
+  .history-empty{margin:0;padding:12px;font-size:12px;color:var(--muted)}
+  .history-list{list-style:none;margin:0;padding:8px 10px;max-height:200px;overflow:auto;display:flex;flex-direction:column;gap:2px;position:relative}
+  .history-row{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 20px;border-radius:7px;font-size:12px;position:relative;transition:background .12s}
+  .history-row::before{content:'';position:absolute;left:9px;top:0;bottom:0;width:1px;background:var(--line)}
+  .history-row:first-child::before{top:50%}
+  .history-row:last-child::before{bottom:50%}
+  .history-row:only-child::before{display:none}
+  .history-dot{position:absolute;left:6px;top:50%;width:7px;height:7px;border-radius:999px;transform:translateY(-50%);background:var(--paper);border:1.5px solid var(--line-strong);z-index:1}
+  .history-row.current{background:color-mix(in srgb, var(--accent) 10%, transparent)}
+  .history-row.current .history-dot{background:var(--accent);border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent)}
+  .history-ver{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;padding:1px 6px;border-radius:4px;background:var(--line);color:var(--ink);flex-shrink:0}
   .history-row.current .history-ver{background:var(--accent);color:#fff}
-  .history-summary{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--char-font);color:var(--ink)}
-  .history-meta{font-size:11px;color:var(--muted);flex-shrink:0}
-  .history-restore{padding:2px 8px;font-size:11px;border:1px solid var(--line);border-radius:5px;background:var(--surface);color:var(--ink);cursor:pointer;flex-shrink:0}
+  .history-op{font-weight:500;color:var(--ink);flex-shrink:0}
+  .history-detail{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--char-font);color:var(--muted)}
+  .history-meta{margin-left:auto;font-size:11px;color:var(--muted);flex-shrink:0;font-variant-numeric:tabular-nums}
+  .history-current{padding:2px 8px;font-size:11px;font-weight:500;border-radius:999px;background:color-mix(in srgb, var(--accent) 16%, transparent);color:var(--accent);flex-shrink:0}
+  .history-restore{padding:3px 9px;font-size:11px;font-weight:500;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);cursor:pointer;flex-shrink:0;transition:border-color .15s,color .15s}
   .history-restore:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
-  .history-restore:disabled{opacity:.45;cursor:default}
+  .history-restore:disabled{opacity:.42;cursor:default}
   .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
   .said{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   @media(max-width:700px){.structure-dialog{padding:16px}.piece,.ghost{font-size:19px;padding:3px 8px}}

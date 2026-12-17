@@ -1290,7 +1290,7 @@ export async function recordStructureHistory(env: Env, input: Json, actor: strin
   if (nextVersion === 1 && baseline) {
     await env.ATLAS.prepare(
       `INSERT INTO structure_history (grapheme, version, action, summary, snapshot_json, actor, created_at)
-       VALUES (?, 1, 'baseline', 'Initial state', ?, ?, ?)`
+       VALUES (?, 1, 'baseline', '', ?, ?, ?)`
     ).bind(grapheme, JSON.stringify(baseline), actor, now).run();
     nextVersion = 2;
   }
@@ -1313,7 +1313,7 @@ export async function restoreStructureHistory(env: Env, input: Json, actor: stri
   const action = rawAction === 'undo' || rawAction === 'redo' ? rawAction : 'restore';
   const summary = typeof input.summary === 'string' && input.summary.trim()
     ? input.summary.trim().slice(0, 200)
-    : `${action === 'undo' ? 'Undo' : action === 'redo' ? 'Redo' : 'Restore'} → v${version}`;
+    : `v${version}`;
 
   const row = await env.ATLAS.prepare(
     'SELECT version, snapshot_json FROM structure_history WHERE grapheme=? AND version=?'
