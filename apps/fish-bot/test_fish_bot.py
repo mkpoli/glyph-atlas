@@ -10780,6 +10780,19 @@ def test_search_rare_catalog_reports_a_failed_catalog_before_the_records(monkeyp
     assert list(res).index("errors") < list(res).index("sources")
 
 
+def test_search_rare_catalog_stops_waiting_at_the_deadline(monkeypatch):
+    release = threading.Event()
+    monkeypatch.setattr(fish_bot, "CATALOG_DEADLINE", 0.2)
+    monkeypatch.setattr(fish_bot, "_search_rbook_ncl", lambda title, **kwargs: release.wait(10))
+    monkeypatch.setattr(fish_bot, "_search_ndl_catalog", lambda title, **kwargs: {"catalog": "ndl", "results": []})
+    started = time.monotonic()
+    res = fish_bot._search_rare_catalog("康熙字典")
+    release.set()
+    assert time.monotonic() - started < 5
+    assert res["errors"] == ["rbook.ncl.edu.tw: no answer in time"]
+    assert [s["catalog"] for s in res["sources"]] == ["ndl"]
+
+
 def test_submit_roadmap_iiif_hints_queue_bookget_on_nlc_preview_failure(tmp_path, monkeypatch):
     store = fish_bot.Store(tmp_path / "nlc_hint.db")
     lookup = fish_bot.Lookup(

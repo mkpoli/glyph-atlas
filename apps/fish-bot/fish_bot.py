@@ -8084,6 +8084,8 @@ def _fetch_ndl_item_detail(url: str, *, timeout: float = 15.0) -> dict[str, Any]
 
 
 CATALOG_MAX_BYTES = 4_000_000
+CATALOG_DEADLINE = 25.0  # seconds for all catalogs together; replies wait on this call
+CATALOG_MAX_ROWS = 10  # per catalog, so that both fit in the tool result
 
 
 def _catalog_result(catalog: str, total: int, rows: list[dict[str, str]], edition: str, limit: int) -> dict[str, Any]:
@@ -8096,7 +8098,7 @@ def _catalog_result(catalog: str, total: int, rows: list[dict[str, str]], editio
         out["edition_matches"] = len(matched)
         if not matched and out["total"] > out["fetched"]:
             out["edition_note"] = "None of the fetched records names this edition; later result pages were not read."
-    out["results"] = rows[:max(1, min(limit, 20))]
+    out["results"] = rows[:max(1, min(limit, CATALOG_MAX_ROWS))]
     return out
 
 
@@ -8176,13 +8178,17 @@ def _search_rare_catalog(title: str, *, source: str = "all", edition: str = "", 
     }
     sources: list[dict[str, Any]] = []
     errors: list[str] = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-        futures = {name: pool.submit(search, title, edition=edition, limit=limit) for name, search in searches.items()}
-        for name, future in futures.items():
-            try:
-                sources.append(future.result())
-            except Exception as err:
-                errors.append(f"{name}: {err}")
+    deadline = time.monotonic() + CATALOG_DEADLINE
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=2)
+    futures = {name: pool.submit(search, title, edition=edition, limit=limit) for name, search in searches.items()}
+    for name, future in futures.items():
+        try:
+            sources.append(future.result(timeout=max(0.0, deadline - time.monotonic())))
+        except concurrent.futures.TimeoutError:
+            errors.append(f"{name}: no answer in time")
+        except Exception as err:
+            errors.append(f"{name}: {err}")
+    pool.shutdown(wait=False, cancel_futures=True)
     # Long results are cut at the end before the model reads them, so errors come before records.
     return {
         "title": title,
@@ -8980,7 +8986,7 @@ class Lookup:
                       "title": {"type": "string", "description": "Book title to search (e.g. 康熙字典, 字學一覽, 廣韻)."},
                       "edition": {"type": "string", "description": "Optional era/edition keyword to prioritize in results (e.g. 道光, 嘉慶, 萬曆)."},
                       "source": {"type": "string", "enum": ["all", "rbook", "ndl"], "description": "Which catalog(s) to query (default all)."},
-                      "limit": {"type": "integer", "description": "Max entries per catalog (default 10, max 20)."},
+                      "limit": {"type": "integer", "description": "Max entries per catalog (default and max 10)."},
                   }, ["title"]),
             _tool("characters", "Code point, Unicode name, block and version of each character in a short text, "
                   "or of code points written as U+XXXX.",
@@ -9611,7 +9617,7 @@ class Lookup:
             if source_q not in ("all", "rbook", "ndl"):
                 source_q = "all"
             raw_limit = args.get("limit", 10)
-            limit_n = max(1, min(20, int(raw_limit))) if isinstance(raw_limit, int) and not isinstance(raw_limit, bool) else 10
+            limit_n = max(1, min(CATALOG_MAX_ROWS, raw_limit)) if isinstance(raw_limit, int) and not isinstance(raw_limit, bool) else CATALOG_MAX_ROWS
             return _search_rare_catalog(title_q, source=source_q, edition=edition_q, limit=limit_n)
         if name == "read_page":
             url = text("url", limit=2000)
