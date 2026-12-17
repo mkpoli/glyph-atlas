@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { buildIdsMap, buildStructureMap, groupFormList, idsKeyOf, sortFormList } from './formSort.js'
+import { cardTargets } from './cardTiers.js'
 
 describe('formSort', () => {
   const composed = [
@@ -94,5 +95,23 @@ describe('formSort', () => {
       ['s2', '⿰日寸', ['时', '吋']],
       [null, '', ['あ']],
     ])
+  })
+
+  it('prefers individual member counts over grapheme aggregate totals in cardTargets', () => {
+    const card = {
+      char: '時',
+      code_point: 'U+6642',
+      grapheme: {
+        char: '時',
+        code_point: 'U+6642',
+        count: 11,
+        members: [
+          { char: '時', code_point: 'U+6642', count: 1, corpus_count: 0 },
+          { char: '时', code_point: 'U+65F6', count: 10, corpus_count: 0 },
+        ],
+      },
+    }
+    const sorted = sortFormList(cardTargets(card), 'crops')
+    expect(sorted.map(v => [v.char, v.count])).toEqual([['时', 10], ['時', 1]])
   })
 })

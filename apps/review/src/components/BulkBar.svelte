@@ -24,6 +24,7 @@
   let { selecting = false, count = 0, confirmable = count, runs = 0, choices = [], structures = [], twins = [], cardChar = '',
     target = $bindable(''), style = $bindable(null), busy = false, error = '', done = null, report = [],
     onconfirm, onapply, onselectall, onclear, onleave, onundo, onopen, ondismiss } = $props()
+  const id = $props.id()
   let query = $state('')
   const VALID_SORTS = new Set(['crops', 'ids', 'structure'])
   const savedSort = stored('atlas.bulkSort', 'crops')
@@ -100,9 +101,9 @@
         {/if}
         {#if groupedChoices.length}
           <div class="bulk-choice-groups" role="group" aria-label={t('chips.forms')}>
-            {#each groupedChoices as group (group.id ?? '__none__')}
-              <div class="bulk-choice-group">
-                <span class="bulk-group-label" class:none={!group.label}>
+            {#each groupedChoices as group, gi (group.id ?? '__none__')}
+              <div class="bulk-choice-group" role="group" aria-labelledby="{id}-group-{gi}">
+                <span class="bulk-group-label" class:none={!group.label} id="{id}-group-{gi}">
                   {#if group.label}<IdsLabel text={group.label} />{:else}{t('explore.structure.none')}{/if}
                 </span>
                 <div class="bulk-group-items">

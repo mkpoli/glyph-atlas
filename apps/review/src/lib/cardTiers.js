@@ -78,8 +78,16 @@ export function galleryCount(card, expand) {
 export function cardTargets(card) {
   if (!card?.char) return []
   const { members, seals, grapheme, writes, selfGrapheme, written, figures, described } = cardTiers(card)
+  // Prefer individual form counts over grapheme aggregate totals when a grapheme head is also a member.
+  const individual = new Map()
+  for (const v of [...members, ...figures, ...written, ...described, ...seals]) {
+    if (v?.char && !individual.has(v.char)) individual.set(v.char, v)
+  }
   const seen = new Set()
   return [...(selfGrapheme ? [grapheme] : []), ...writes, ...members, ...figures, ...written, ...described, ...seals]
     .filter(v => v?.char && !compatibility(v.char) && !seen.has(v.char) && seen.add(v.char))
-    .map(v => ({ char: v.char, code_point: v.code_point, script: v.script, count: v.count ?? 0, corpus_count: v.corpus_count ?? 0 }))
+    .map(v => {
+      const own = individual.get(v.char) ?? v
+      return { char: v.char, code_point: v.code_point, script: v.script, count: own.count ?? 0, corpus_count: own.corpus_count ?? 0 }
+    })
 }
