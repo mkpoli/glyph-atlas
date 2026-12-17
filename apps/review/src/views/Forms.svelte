@@ -19,7 +19,8 @@
   import { history, step, undo, redo } from '../lib/formHistory.svelte.js'
   import { number } from '../lib/client.js'
   import { suggest } from '../lib/layers.js'
-  import { t, around, localize } from '../lib/i18n.svelte.js'
+  import { t, around, localize, delocalize } from '../lib/i18n.svelte.js'
+  import { rememberLastBrowse } from '../lib/cropReturn.js'
   import { graphemeAddress, slug } from '../lib/addresses.js'
   import { graphemeLabel, labelParts, labelSize } from '$worker/graphemeLabel.ts'
   import { originTitle } from '../lib/origin.js'
@@ -158,6 +159,7 @@
     code = codePoint
     const address = localize('/forms/' + slug(codePoint))
     if (page.url.pathname !== address) replaceState(address, page.state)
+    rememberLastBrowse(address, p => delocalize(p).path)
     const keepId = keep ? current?.items[active]?.id : null
     if (!keep) loadingFamily = codePoint
     let loaded
