@@ -31,7 +31,7 @@
   let cropsState = $state({ key: '', loading: false, items: [] })
   const figure = $derived(isFigure(char))
   const shownMeta = $derived(meta || figInfo?.mj || '')
-  const rawText = $derived(text || (figure ? figInfo?.ids || '' : '') || fallbackText)
+  const rawText = $derived((figure ? figInfo?.ids || '' : '') || text || fallbackText)
   const shown = $derived(rawText ? (/[{&#]/.test(rawText) ? normaliseParts(rawText) : rawText) : '')
   const tree = $derived(shown ? readSequence(shown) : null)
   const size = $derived(tree ? boxSize(tree) : null)
@@ -110,7 +110,7 @@
     return () => { cancelled = true }
   })
   $effect(() => {
-    if (text || (figure && figInfo?.ids) || !char || !decomposable(char)) { fallbackText = ''; return }
+    if ((figure && figInfo === null) || (figure && figInfo?.ids) || text || !char || !decomposable(char)) { fallbackText = ''; return }
     const key = lookupChar(char)
     if (fallbackCache.has(key)) { fallbackText = fallbackCache.get(key); return }
     let cancelled = false
