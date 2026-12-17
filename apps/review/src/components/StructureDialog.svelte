@@ -582,7 +582,7 @@
     aria-disabled={!me || Boolean(busy)} title={titleOf(form)} aria-label={titleOf(form)}
     onpointerdown={event => down(event, 'form', form.char)} onpointermove={move} onpointerup={up} onpointercancel={lost} onlostpointercapture={lost} oncontextmenu={blockMenu}
     onclick={event => tap(event, 'form', form.char)} onkeydown={event => keys(event, 'form', form.char)}>
-    <FormText text={form.char} script={form.script} lang={form.lang} />{#if proposedHere(form.char)}<sup aria-hidden="true">*</sup>{/if}
+    <FormText text={form.char} ids={(known.get(form.char)?.part ?? known.get(form.char))?.label ?? ''} script={form.script} lang={form.lang} />{#if proposedHere(form.char)}<sup aria-hidden="true">*</sup>{/if}
   </button>{#if mine}<button type="button" class="take" disabled={Boolean(busy)} aria-label={t('structure.take', { form: form.char })} title={t('structure.take', { form: form.char })}
     onclick={event => { event.stopPropagation(); takeOut(form.char) }}>×</button>{/if}
 {/snippet}

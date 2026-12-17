@@ -15,6 +15,7 @@
   import OriginText from './OriginText.svelte'
   import { matchesLabel } from '../lib/layers.js'
   import { isDescription } from '../lib/ids.js'
+  import { decomposable } from '../lib/decompose.js'
   import { idsCard } from '../lib/idsCard.js'
   import { shortTian, tianSelector } from '../lib/tian.js'
   import { isFigure } from '../lib/mjFigures.js'
@@ -29,7 +30,7 @@
   import { originTitle } from '../lib/origin.js'
   import { familyCodeSet } from '../lib/forms.js'
   import { cardTiers, inferred, isSeal, structureForms } from '../lib/cardTiers.js'
-  import { buildIdsMap, buildStructureMap, sortFormList } from '../lib/formSort.js'
+  import { buildIdsMap, buildStructureMap, idsKeyOf, sortFormList } from '../lib/formSort.js'
   import { stored, remember } from '../lib/client.js'
   import { groupByJibo } from '../lib/kanaJibo.js'
   // `narrowed` is the style group, order and years the gallery is shown with, which the pages of the
@@ -135,6 +136,7 @@
   let formsSort = $state(VALID_FORMS_SORTS.has(initialFormsSort) ? initialFormsSort : 'crops')
   function setFormsSort(mode) { formsSort = mode; remember('atlas.formsSort', mode) }
   const idsMap = $derived(buildIdsMap(composed, twins, cardChar))
+  const idsTextOf = item => (idsKeyOf(item, idsMap) || '').split('\0').at(-1) || ''
   const structureMap = $derived(buildStructureMap(composed, twins, cardChar))
   const effectiveFormsSort = $derived(formsSort === 'structure' && !composed.length ? 'crops' : formsSort)
   const unifiedForms = $derived(sortFormList([
@@ -190,10 +192,11 @@
 
 {#snippet choice(member)}
   {@const title = isSeal(member.char) ? sealTitle(member) : glyphCount(member)}
-  <div class="member-choice">{#if !whole && member.code_point === card.code_point}<span class="member" aria-current="page" {title}>{@render form(member)}</span><ZiLink character={member.char} compact /><RareLink character={member.char} grapheme={grapheme?.char} compact /><IrgLink candidates={card.irg} compact />
+  {@const cardAttach = decomposable(member.char) ? idsCard(idsTextOf(member), { char: member.char, script: member.script || 'han', lang: 'zh' }) : idsCard('')}
+  <div class="member-choice">{#if !whole && member.code_point === card.code_point}<span class="member" aria-current="page" {title} {@attach cardAttach}>{@render form(member)}</span><ZiLink character={member.char} compact /><RareLink character={member.char} grapheme={grapheme?.char} compact /><IrgLink candidates={card.irg} compact />
     {:else}<a class="member" href={localize(characterAddress(member.code_point, narrowed))} {title}
       aria-label={crops(member) ? `${t('chips.showCharacter', { char: member.char })} · ${formatNumber(crops(member))}`
-        : t('chips.showCharacter', { char: member.char })}>{@render form(member)}</a>{/if}</div>
+        : t('chips.showCharacter', { char: member.char })} {@attach cardAttach}>{@render form(member)}</a>{/if}</div>
 {/snippet}
 
 {#if card}
@@ -257,13 +260,14 @@
             {@const v = entry.item}
             <svelte:element this={v.form ? 'a' : 'span'} class="member figure-choice"
               href={v.form ? localize('/form/' + encodeURIComponent(v.form)) : undefined}
-              {@attach idsCard('', { char: v.char })}>
+              {@attach idsCard(idsTextOf(v), { char: v.char })}>
               <ReferenceGlyph char={v.char} /><small class="use">{tianSelector}</small>
               {#if crops(v)}<small class="use">{formatNumber(crops(v))}</small>{/if}
             </svelte:element>
           {:else if entry.kind === 'written'}
             {@const v = entry.item}
-            <a class="variant" href={localize(characterAddress(v.code_point))} title={relationTitle(v)}><ScriptText text={v.char} script={v.script} lang="zh" titled={false} />{#if named(v)}<small class="code">{v.code_point}</small>{/if}{#if sharedWriters.has(v.code_point)}<small class="share">{t('chips.shared')}</small>{/if}<small>{#if !v.widens}{mainRelation(v)}{#if crops(v)}{' · '}{/if}{/if}{#if crops(v)}{formatNumber(crops(v))}{/if}</small></a>
+            <a class="variant" href={localize(characterAddress(v.code_point))} title={relationTitle(v)}
+              {@attach decomposable(v.char) ? idsCard(idsTextOf(v), { char: v.char, script: v.script || 'han', lang: 'zh' }) : idsCard('')}><ScriptText text={v.char} script={v.script} lang="zh" titled={false} />{#if named(v)}<small class="code">{v.code_point}</small>{/if}{#if sharedWriters.has(v.code_point)}<small class="share">{t('chips.shared')}</small>{/if}<small>{#if !v.widens}{mainRelation(v)}{#if crops(v)}{' · '}{/if}{/if}{#if crops(v)}{formatNumber(crops(v))}{/if}</small></a>
           {:else if entry.kind === 'described'}
             {@const v = entry.item}
             {#if v.form}
