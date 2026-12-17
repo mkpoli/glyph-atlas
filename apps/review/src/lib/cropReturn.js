@@ -11,12 +11,22 @@ export const isCropPath = path => /^\/crop(?:\/|$)/.test(path)
 /** Whether a delocalized path is a full-page review route. */
 export const isPagePath = path => /^\/pages(?:\/|$)/.test(path)
 
-/** Validate a same-origin relative return path and reject crop routes or protocol-relative URLs. */
+/** Validate and normalize a same-origin relative return path, rejecting external, backslash, or crop targets. */
 export function safeReturnTarget(target, delocalizePath = p => p) {
-  if (typeof target !== 'string' || !target.startsWith('/') || target.startsWith('//')) return null
-  const pathname = target.split(/[?#]/, 1)[0]
-  if (isCropPath(delocalizePath(pathname))) return null
-  return target
+  if (typeof target !== 'string' || !target.startsWith('/') || target.startsWith('//') || target.includes('\\')) return null
+  let parsed
+  try { parsed = new URL(target, 'https://atlas.local') } catch { return null }
+  if (parsed.origin !== 'https://atlas.local') return null
+  if (isCropPath(delocalizePath(parsed.pathname))) return null
+  return parsed.pathname + parsed.search + parsed.hash
+}
+
+/** Relocalize a validated return path to the active locale while preserving its query and hash. */
+export function relocalizeReturnTarget(target, delocalizePath, localizePath) {
+  const safe = safeReturnTarget(target, delocalizePath)
+  if (!safe) return null
+  const parsed = new URL(safe, 'https://atlas.local')
+  return localizePath(delocalizePath(parsed.pathname)) + parsed.search + parsed.hash
 }
 
 /** Whether arriving at a delocalized path should clear the remembered return address. */

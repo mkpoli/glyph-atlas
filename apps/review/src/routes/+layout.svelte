@@ -14,7 +14,7 @@
   import SponsorButton from '$components/SponsorButton.svelte'
   import NotificationBell from '$components/NotificationBell.svelte'
   import { createInspector, provideInspector } from '$lib/inspector.svelte.js'
-  import { clearCropReturn, consumeCropReturn, isCropPath, isPagePath, rememberCropReturn, shouldClearReturn } from '$lib/cropReturn.js'
+  import { clearCropReturn, consumeCropReturn, isCropPath, isPagePath, relocalizeReturnTarget, rememberCropReturn, shouldClearReturn } from '$lib/cropReturn.js'
   import { isReviewedItem, nextInspectIndex } from '$lib/inspectQueue.js'
   import { prefetchCrop, forgetCrop } from '$lib/cropCache.js'
   import { number } from '$lib/client.js'
@@ -176,7 +176,8 @@
   function close() {
     if (inspector.shown && !inspector.shown.standalone) inspector.close()
     else if (routed || inspector.shown?.standalone) {
-      const target = consumeCropReturn(p => delocalize(p).path)
+      const raw = consumeCropReturn(p => delocalize(p).path)
+      const target = raw ? relocalizeReturnTarget(raw, p => delocalize(p).path, localize) : null
       if (target) goto(target)
       else pushState(localize('/'), { closed: true })
     }
@@ -228,11 +229,13 @@
   // A new page closes whatever the last one left open.
   beforeNavigate(navigation => {
     noteNavigation(navigation.type)
-    if (navigation.to && navigation.from) {
+    if (navigation.type !== 'popstate' && navigation.to && navigation.from) {
       const toPath = delocalize(navigation.to.url.pathname).path
-      const fromPath = delocalize(navigation.from.url.pathname).path
+      const currentPath = typeof location !== 'undefined' ? location.pathname : navigation.from.url.pathname
+      const currentSearch = typeof location !== 'undefined' ? location.search : navigation.from.url.search
+      const fromPath = delocalize(currentPath).path
       if (isCropPath(toPath) && !isCropPath(fromPath) && !isPagePath(fromPath)) {
-        rememberCropReturn(navigation.from.url.pathname + navigation.from.url.search, p => delocalize(p).path)
+        rememberCropReturn(currentPath + currentSearch, p => delocalize(p).path)
       }
     }
   })

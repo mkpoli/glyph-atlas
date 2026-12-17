@@ -4,6 +4,7 @@ import {
   consumeCropReturn,
   isCropPath,
   isPagePath,
+  relocalizeReturnTarget,
   rememberCropReturn,
   safeReturnTarget,
   shouldClearReturn,
@@ -41,10 +42,19 @@ describe('cropReturn helpers', () => {
     expect(safeReturnTarget('/zh-Hans/review?style=regular', stripLocale))
       .toBe('/zh-Hans/review?style=regular')
     expect(safeReturnTarget('/zh-Hans/crop/6rf0000b', stripLocale)).toBeNull()
+    expect(safeReturnTarget('/en/../en/crop/6rf0000b', stripLocale)).toBeNull()
+    expect(safeReturnTarget('/\\evil.example/path', stripLocale)).toBeNull()
     expect(safeReturnTarget('//evil.example/zh-Hans', stripLocale)).toBeNull()
     expect(safeReturnTarget('https://evil.example/zh-Hans', stripLocale)).toBeNull()
     expect(safeReturnTarget('', stripLocale)).toBeNull()
     expect(safeReturnTarget(null, stripLocale)).toBeNull()
+  })
+
+  it('relocalizes a remembered return path to the current locale while keeping its query', () => {
+    expect(relocalizeReturnTarget('/en?work=jiyun-song%3A1&reviewed=hide', stripLocale, p => (p === '/' ? '/ja' : '/ja' + p)))
+      .toBe('/ja?work=jiyun-song%3A1&reviewed=hide')
+    expect(relocalizeReturnTarget('/en/review?style=regular', stripLocale, p => (p === '/' ? '/zh-Hans' : '/zh-Hans' + p)))
+      .toBe('/zh-Hans/review?style=regular')
   })
 
   it('remembers, consumes once, and clears across storage and memory fallback', () => {
