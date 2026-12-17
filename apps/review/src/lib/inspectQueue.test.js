@@ -78,5 +78,19 @@ describe('inspectQueue persistence', () => {
     expect(readInspectQueue(brokenStorage)[0].state).toBe('checked')
     clearInspectQueue(brokenStorage)
     expect(readInspectQueue(brokenStorage)).toEqual([])
+
+    // When writes fail (quota exceeded) but reads still succeed, prefer newer memory fallback
+    const backing = memoryStorage()
+    rememberInspectQueue([{ id: 'old' }], backing)
+    const quotaStorage = {
+      getItem: k => backing.getItem(k),
+      setItem: () => { throw new Error('QuotaExceededError') },
+      removeItem: k => backing.removeItem(k),
+    }
+    rememberInspectQueue([{ id: 'a' }, { id: 'b' }], quotaStorage)
+    expect(readInspectQueue(quotaStorage).map(i => i.id)).toEqual(['a', 'b'])
+    expect(markInspectQueueReviewed('b', quotaStorage)).toBe(true)
+    expect(readInspectQueue(quotaStorage)[1].state).toBe('checked')
+    clearInspectQueue(backing)
   })
 })

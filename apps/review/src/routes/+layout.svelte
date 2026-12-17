@@ -98,8 +98,8 @@
   const routed = $derived(page.data.record && !page.state.closed && !page.state.inspect && /^\/crop\//.test(path) ? { id: page.params.id } : null)
   const shown = $derived(inspector.shown ?? routed)
   const index = $derived(inspector.indexFor(shown))
-  const previous = $derived(index > 0 ? () => inspector.step(-1) : null)
-  const next = $derived(index >= 0 && index + 1 < inspector.queue.length ? () => inspector.step(1) : null)
+  const previous = $derived(index > 0 ? () => inspector.stepTo(index - 1) : null)
+  const next = $derived(index >= 0 && index + 1 < inspector.queue.length ? () => inspector.stepTo(index + 1) : null)
   // A crop page's record is what its load read. Once this session writes to that crop the record is
   // stale, and handing it to the dialog again (Back, or a link to the same crop) would reopen it at
   // the old revision and have its next save refused; the dialog then reads the crop itself.

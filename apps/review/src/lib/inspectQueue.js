@@ -74,19 +74,12 @@ export function rememberInspectQueue(collection, storage = defaultQueueStorage()
 
 /** Read the persisted inspect queue from sessionStorage (or memory fallback). */
 export function readInspectQueue(storage = defaultQueueStorage()) {
-  let raw = null
-  let readOk = false
-  if (storage) {
+  let parsed = queueMemoryFallback
+  if (parsed === null && storage) {
     try {
-      raw = storage.getItem(QUEUE_STORAGE_KEY)
-      readOk = true
-    } catch { /* fall back to memory */ }
-  }
-  let parsed = null
-  if (readOk && raw !== null) {
-    try { parsed = JSON.parse(raw) } catch { parsed = null }
-  } else if (!readOk || queueMemoryFallback) {
-    parsed = queueMemoryFallback
+      const raw = storage.getItem(QUEUE_STORAGE_KEY)
+      if (raw !== null) parsed = JSON.parse(raw)
+    } catch { /* ignore */ }
   }
   if (!Array.isArray(parsed)) return []
   return parsed.filter(item => item && typeof item.id === 'string' && item.id)
