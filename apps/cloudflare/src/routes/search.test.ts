@@ -7,6 +7,7 @@ import { IDS_DIGITS, SUMMARY_DIGITS, componentMatches, referenceShard } from '..
 import { formNamed } from './claims';
 import { WORKING_SET_TABLE, forgetWorkingSet } from '../irgWorkingSet';
 import { TABLE } from '../irgWorkingSet.fixture';
+import { HAN_INPUT_ORIGIN, codeBucket, fold, forgetHanInputCache, partBucket, wordBucket } from '../hanInput';
 import { choiceSpellingsQuery, headsQuery, namesQuery, idsOf, structuresOf, substitutesQuery, suggest, unlistedForms, wordChoices, wordChoicesQuery } from './search';
 
 // The edge cache.
@@ -428,6 +429,49 @@ describe('a character search', () => {
     } finally {
       globalThis.fetch = real;
       forgetWorkingSet();
+    }
+  });
+
+  it('supports han-input parity: bare code points, IDS-to-char matching, arithmetic composition, multi-clue, roles, strokes, codes, and glosses', async () => {
+    const real = globalThis.fetch;
+    const files: Record<string, string> = {
+      'chars.tsv.gz': '滑\t20\t13\t水\n候\t30\t10\t人\n時\t10\t10\t日\n',
+      'variants.json.gz': JSON.stringify({ component: {} }),
+      'roles.tsv.gz': '滑\t氵\t骨\trcc\t⿰氵骨\tcmn\thuá\t\n',
+      [`p/${partBucket('氵')}.gz`]: '氵\t滑\n',
+      [`c/${codeBucket(fold('ebbb'))}.gz`]: 'ebbb\tebbb\tcangjie5\t滑\n',
+      [`m/${wordBucket('slippery')}.gz`]: 'slippery\t滑\n',
+    };
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith(`${HAN_INPUT_ORIGIN}/data/`)) {
+        const key = url.slice(`${HAN_INPUT_ORIGIN}/data/`.length);
+        if (key in files) {
+          return new Response(gzipSync(Buffer.from(files[key], 'utf8')), {
+            status: 200,
+            headers: { 'content-type': 'application/gzip' },
+          });
+        }
+      }
+      return new Response('', { status: 404 });
+    }) as typeof fetch;
+    try {
+      // Bare code point without `+`
+      expect((await suggest(newEnv, ask('u6ed1', 8), ctx)).items.map((i: { char: string }) => i.char)).toEqual(['滑']);
+      // IDS sequence keeps the described card first and appends matching encoded characters
+      expect((await suggest(newEnv, ask('⿰氵骨', 8), ctx)).items.map((i: { char: string }) => i.char)).toEqual(['⿰氵骨', '滑']);
+      // Arithmetic composition finds matching encoded characters and appends the derived IDS
+      expect((await suggest(newEnv, ask('氵+骨', 8), ctx)).items.map((i: { char: string }) => i.char)).toEqual(['滑', '⿰氵骨']);
+      // Multi-clue intersection (component + stroke count)
+      expect((await suggest(newEnv, ask('氵 13畫', 8), ctx)).items.map((i: { char: string }) => i.char)).toEqual(['滑']);
+      // Scoped input method code, component role, and Wiktionary meaning
+      expect((await suggest(newEnv, ask('cangjie5:ebbb', 8), ctx)).items.map((i: { char: string }) => i.char)).toEqual(['滑']);
+      expect((await suggest(newEnv, ask('形旁:氵 聲旁:骨', 8), ctx)).items.map((i: { char: string }) => i.char)).toEqual(['滑']);
+      expect((await suggest(newEnv, ask('slippery', 8), ctx)).items.map((i: { char: string }) => i.char)).toEqual(['滑']);
+    } finally {
+      globalThis.fetch = real;
+      forgetWorkingSet();
+      forgetHanInputCache();
     }
   });
 });
