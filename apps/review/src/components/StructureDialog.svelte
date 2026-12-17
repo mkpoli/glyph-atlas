@@ -32,7 +32,7 @@
   // folded tray's id: `{ head, by }`). What is held is a form (`held`, its text) or a tray (`lifted`,
   // its id), and `over` is the tray aimed at.
   let trays = $state([]), folds = $state(new Map()), held = $state(null), lifted = $state(null), over = $state(null), dragging = $state(false)
-  let busy = $state(null), landed = $state(null), error = $state(''), notice = $state(''), said = $state('')
+  let busy = $state(null), landed = $state(null), highlighted = $state(null), error = $state(''), notice = $state(''), said = $state('')
   const me = $derived(signedInUser()?.id ?? null)
   const listed = $derived.by(() => {
     const seen = new Set()
@@ -344,11 +344,20 @@
 
   async function add(item) {
     query = ''
+    error = ''
+    notice = ''
+    highlighted = null
     if (!composable(item.char)) return
     if (!listed.some(form => form.char === item.char)) {
       added = [...added, { char: item.char, script: item.script ?? '', lang: item.lang ?? '' }]
       try { await refresh([item.char]) } catch (failure) { error = failure.message }
     }
+    const trayId = innerOf(item.char)
+    if (trayId) landed = null
+    await tick()
+    if (trayId) landed = trayId
+    highlighted = item.char
+    said = [item.char, trayId ? labelOf(trayId) : ''].filter(Boolean).join(' · ')
     await tick()
     const chip = chipOf(item.char)
     chip?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
@@ -408,6 +417,7 @@
 {#snippet tokens(list)}
   {#each list as form (form.char)}
     <span class="token" class:mine={Boolean(mineOf(form.char))} class:held={held === form.char} class:dragging={dragging && held === form.char} class:saving={busy === form.char}
+      class:highlighted={highlighted === form.char} onanimationend={() => { if (highlighted === form.char) highlighted = null }}
       in:receive={{ key: form.char }} out:send={{ key: form.char }} animate:flip={slide}>{@render token(form)}</span>
   {/each}
 {/snippet}
@@ -466,10 +476,13 @@
   </div>
   <footer>
     <div class="structure-tools">
-      <CharacterSearch compact codePoints bind:value={query} label={t('form.add')} placeholder={t('search.placeholder')} onselect={add} />
+      <div class="structure-add-form">
+        <span class="structure-tool-label" aria-hidden="true">{t('form.add')}</span>
+        <CharacterSearch compact codePoints bind:value={query} label={t('form.add')} placeholder={t('search.placeholder')} onselect={add} />
+      </div>
       {#if me}
         <button type="button" class="structure-create" aria-expanded={creating} disabled={Boolean(busy)}
-          onclick={() => { release(); creating = !creating; error = '' }}>{t('structure.create')}</button>
+          onclick={() => { release(); creating = !creating; error = '' }}>+ {t('structure.create')}</button>
       {/if}
     </div>
     {#if creating && me}
@@ -537,17 +550,20 @@
   .token.held:not(.dragging){box-shadow:0 0 0 2px var(--accent)}
   .token.dragging{z-index:2;scale:1.06;filter:drop-shadow(0 8px 14px var(--shadow))}
   .token.saving{opacity:.55}
+  .token.highlighted .piece{animation:landed .9s ease-out}
   .ghost{display:inline-flex;align-items:baseline;padding:4px 10px;border:1px dashed var(--accent);border-radius:7px;font-size:22px;line-height:1.2;color:var(--accent);opacity:.75;
     font-family:var(--char-font)}
-  footer{display:flex;flex-direction:column;gap:8px}
-  .structure-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-  footer :global(.character-search){flex:1 1 220px;max-width:320px;min-width:0}
-  .structure-create{white-space:nowrap;font-size:13px;padding:6px 10px}
+  footer{display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--line)}
+  .structure-tools{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 16px}
+  .structure-add-form{display:flex;flex-direction:column;gap:4px;flex:1 1 240px;max-width:320px;min-width:0}
+  .structure-tool-label{font-size:12px;line-height:1.2;color:var(--muted)}
+  footer :global(.character-search){width:100%;min-width:0}
+  .structure-create{white-space:nowrap;font-size:13px;padding:7px 12px}
   .structure-create[aria-expanded="true"]{color:var(--accent);border-color:var(--accent)}
   .structure-composer{padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--paper)}
   .structure-error,.structure-notice{margin:0;font-size:12px;line-height:1.4;color:var(--wrong)}
   .structure-notice{color:var(--muted)}
   .said{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   @media(max-width:700px){.structure-dialog{padding:16px}.piece,.ghost{font-size:19px;padding:3px 8px}}
-  @media(prefers-reduced-motion:reduce){.tray{transition:none}.tray.landed{animation-duration:1ms}}
+  @media(prefers-reduced-motion:reduce){.tray{transition:none}.tray.landed,.token.highlighted .piece{animation-duration:1ms}}
 </style>
