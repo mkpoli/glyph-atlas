@@ -19,7 +19,7 @@
 #   unihan: Unihan_IRGSources.txt kIRG_JSource J0 (JIS X 0208) of Unicode 18.0.0, for the representative and for which reductions need a second source; Unihan_Readings.txt, for the forms with no reading or definition of their own
 # role: merge joins a and b; corroborates is the second source a reduction between two JIS X 0208 characters needs; writes says the end outside the family, a form that writes several characters, writes this one too; stands-for says the end outside the family, a form with no reading or definition of its own, stands for this one; seal says b, a small seal character, is a member by a, the Han character Unicode gives as its modern equivalent.
 # columns: head, a, b, relation, source, role, detail
-# families: 19276 (271 curated), characters: 68070, writers: 1932, rows: 89823
+# families: 19277 (271 curated), characters: 68070, writers: 1932, rows: 89822
 head	a	b	relation	source	role	detail
 U+3401	㐁	𠀬	variant	cjkvi-variants	merge	㐁→𠀬 hydzd/variant | 㐁→𠀬 koseki/variant | 㐁→𠀬 twedu/variant
 U+3401	㐁	𠀬	variant	moedict-variants	merge	C00005-001
@@ -14416,8 +14416,6 @@ U+5806	堆	𡻛	variant	moedict-variants	merge	A00778-008
 U+5806	堆	𡻛	variant	wikidata	merge	Q109813724; P248 Q10427532 | Q55851921; P248 Q10427532
 U+5806	堆	𭎱	variant	wikidata	merge	Q109957319; P248 Q837315 | Q55851921; P248 Q837315
 U+5806	堆	𰍄	variant	wikidata	merge	Q109974711; P248 Q55686705 | Q55851921; P248 Q55686705
-U+5807	𡒣	墐	reduction	mj-shrink-map	merge	MJ033229: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-U+5807	堇	墐	variant	cjkvi-variants	merge	墐→堇 hydzd/variant
 U+5807	堇	𡏳	variant	cjkvi-variants	merge	堇→𡏳 hydzd/variant | 堇→𡏳 koseki/variant | 堇→𡏳 twedu/variant
 U+5807	堇	𡏳	variant	moedict-variants	merge	B00549-002
 U+5807	堇	𡏳	variant	wikidata	merge	Q109740141; P248 Q10427532 | Q109808342; P248 Q10427532
@@ -14429,7 +14427,6 @@ U+5807	堇	𮎹	variant	wikidata	merge	Q109740141; P248 Q65229515 | Q109964494; 
 U+5807	堇	𮎺	variant	wikidata	merge	Q109740141; P248 Q65229515 | Q109964495; P248 Q65229515
 U+5807	堇	𿤋	small-seal	unicode-ucd	seal	𿤋→堇 kSEAL_MCJK
 U+5807	𡏳	𿤈	small-seal	unicode-ucd	seal	𿤈→𡏳 kSEAL_MCJK
-U+5807	𡒣	𿢉	small-seal	unicode-ucd	seal	𿢉→𡒣 kSEAL_MCJK
 U+5807	堇	𦰌	variant	iwds	stands-for	
 U+5808	堈	𰉙	simplified	unihan	merge	堈→𰉙 kSimplifiedVariant | 𰉙→堈 kTraditionalVariant
 U+5808	堈	𰉙	variant	wikidata	merge	Q109740142; P248 Q55686705 Q63443408; P282 Q185614 | Q109972656; P248 Q55686705 Q63443408; P282 Q178528
@@ -14888,6 +14885,8 @@ U+588D	𡒖	墍	reduction	mj-shrink-map	merge	MJ033227: 法務省戸籍法関連
 U+588D	𡏲	𿢊	small-seal	unicode-ucd	seal	𿢊→𡏲 kSEAL_MCJK
 U+588F	墏	𰊈	simplified	unihan	merge	墏→𰊈 kSimplifiedVariant | 𰊈→墏 kTraditionalVariant
 U+588F	墏	𰊈	variant	wikidata	merge	Q109740331; P248 Q63443408; P282 Q185614 | Q109972711; P248 Q63443408; P282 Q178528
+U+5890	𡒣	墐	reduction	mj-shrink-map	merge	MJ033229: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
+U+5890	𡒣	𿢉	small-seal	unicode-ucd	seal	𿢉→𡒣 kSEAL_MCJK
 U+5893	墓	𭍺	variant	wikidata	merge	Q109957255; P248 Q137916925 | Q54901664; P248 Q137916925
 U+5893	墓	𿣮	small-seal	unicode-ucd	seal	𿣮→墓 kSEAL_MCJK
 U+5897	増	增	itaiji	mj-kanji	merge	X0213 包摂

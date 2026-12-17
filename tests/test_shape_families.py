@@ -5,7 +5,7 @@ from __future__ import annotations
 import random
 
 from glyph_atlas import refs
-from glyph_atlas.shape_families import STANDS_FOR, families
+from glyph_atlas.shape_families import STANDS_FOR, Ruling, families
 
 OYAJI = "{figure}: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1"
 
@@ -453,3 +453,24 @@ def test_the_site_puts_utsu_variants_in_one_grapheme():
     assert utsu["code_point"] == "U+9B31"
     assert "欝" in {member["char"] for member in utsu["members"]}
     assert refs.grapheme(refs.to_code_point("欝")) == "U+9B31"
+
+
+def test_a_two_ruling_keeps_yixiezi_groups_apart():
+    """A `two` ruling in grapheme-rulings.tsv stops the 異寫字 pass from merging two groups."""
+    rows = [
+        edge("墐", "堇", "variant", "cjkvi-variants", "墐→堇 hydzd/variant"),
+        edge("墐", "𡒣", "variant", "cjkvi-variants", "墐→𡒣 hydzd/variant"),
+    ]
+    chars = set("墐堇𡒣")
+    ruled = {("墐", "堇"): Ruling(False, "owner", "2026-12-17")}
+    refused = []
+    found = families(rows, (), chars, {}, set(), rulings=ruled, refused=refused)
+    assert {family.head: "".join(sorted(family.members)) for family in found} == {"墐": "墐𡒣"}
+    assert any(reason == "ruled two characters" for reason, _ in refused)
+
+
+def test_the_site_keeps_jin_and_qin_as_separate_graphemes():
+    assert refs.grapheme(refs.to_code_point("堇")) == "U+5807"
+    assert refs.grapheme(refs.to_code_point("墐")) == "U+5890"
+    assert refs.grapheme(refs.to_code_point("𡒣")) == "U+5890"
+    assert refs.grapheme(refs.to_code_point("𿢉")) == "U+5890"
