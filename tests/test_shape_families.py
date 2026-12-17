@@ -495,6 +495,13 @@ def test_non_grouping_sources_neither_join_nor_shatter_pass_two():
     assert grouped(rows, jis="鬱") == {"鬱": "欝鬱"}
 
 
+def test_the_site_splits_distinct_shuowen_headwords_on_weak_hydzd_only():
+    for a, b in (("宣", "瑄"), ("塞", "簺"), ("優", "瀀"), ("段", "毈"), ("坴", "陸"), ("雜", "雥"), ("零", "霝")):
+        assert refs.grapheme(refs.to_code_point(a)) != refs.grapheme(refs.to_code_point(b)), f"{a}/{b}"
+    # 淬/焠 has xinhua12 corroboration and stays merged.
+    assert refs.grapheme(refs.to_code_point("淬")) == refs.grapheme(refs.to_code_point("焠"))
+
+
 def test_the_site_unifies_the_nine_corroborated_variant_pairs():
     for head, variant in [
         ("嫩", "媆"), ("朵", "朶"), ("檐", "簷"), ("猿", "蝯"), ("篠", "筱"),

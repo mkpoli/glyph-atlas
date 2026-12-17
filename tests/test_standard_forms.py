@@ -671,16 +671,26 @@ def test_what_heads_a_family_takes_it_along_and_the_head_is_one_of_the_two():
 
 
 def test_two_headwords_with_no_reading_in_common_do_not_join_on_a_variant_row():
-    rows = [edge("螮", "蚳", "variant", "cjkvi-variants", "螮→蚳 hydzd/variant")]
+    rows = [edge("螮", "蚳", "variant", "cjkvi-variants", "螮→蚳 twedu/variant")]
     assert decided(rows, {})[0] == {"螮": "蚳螮"} or decided(rows, {})[0] == {"蚳": "蚳螮"}
     apart = [(book, f"{book}{n}", char, reading) for book in ("shuowen", "guangyun") for n, (char, reading) in enumerate((("螮", "a"), ("蚳", "b")))]
     assert decided(rows, {}, words=headwords(*apart))[0] == {}
-    # One dictionary is not enough, nor are two readings of which they share one.
+    # One dictionary is not enough on corroborated variant evidence, nor are two readings of which they share one.
     assert decided(rows, {}, words=headwords(*apart[:2]))[0] != {}
     assert decided(rows, {}, words=headwords(*apart, ("guangyun", "guangyun9", "螮", "b")))[0] != {}
     # A ruling that the two are one joins them, whichever it names first.
     for pair in ("螮蚳", "蚳螮"):
         assert decided(rows, {}, words=headwords(*apart), hand=ruled((*pair, "one")))[0] != {}
+
+
+def test_two_shuowen_headwords_do_not_join_on_weak_hydzd_evidence_alone():
+    weak = [edge("宣", "瑄", "variant", "cjkvi-variants", "瑄→宣 hydzd/variant")]
+    sw = headwords(("shuowen", "sw1", "宣", "a"), ("shuowen", "sw2", "瑄", "a"))
+    assert decided(weak, {}, words=sw)[0] == {}
+    # A `one` ruling overrides the refusal, and a non-weak second source (e.g. xinhua12) still joins.
+    assert decided(weak, {}, words=sw, hand=ruled(("宣", "瑄", "one")))[0] != {}
+    corroborated = [*weak, edge("宣", "瑄", "simplified", "xinhua12", "")]
+    assert decided(corroborated, {}, words=sw)[0] != {}
 
 
 # --- the tables as they are ---------------------------------------------------------------------------

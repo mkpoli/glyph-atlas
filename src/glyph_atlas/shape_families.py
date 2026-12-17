@@ -599,6 +599,19 @@ def _whole(row: Mapping[str, str], standalone: set[str]) -> bool:
     return bool(claims)
 
 
+def _weak_edge(edge: Edge) -> bool:
+    """Whether an edge carries only weak dictionary cross-reference evidence (hydzd/… or RELATED_ONLY)."""
+    if edge.source in NON_GROUPING_SOURCES:
+        return True
+    if edge.source != "cjkvi-variants":
+        return False
+    claims = [claim for claim in edge.detail.split(" | ") if refs._counts(edge.relation, claim)]
+    return bool(claims) and all(
+        claim.split()[1:2] and (claim.split()[1].startswith("hydzd/") or claim.split()[1] in RELATED_ONLY)
+        for claim in claims
+    )
+
+
 def _stated_by(standard: str, edge: Edge) -> bool:
     """Whether a standard's own tradition states a pair one character (rule 6)."""
     if edge.relation in ENCODED_TWICE:
@@ -725,6 +738,12 @@ def _join_yixiezi(
         # Every pair the join makes, of what either has taken in so far too: 忦 and 𢗊 are each a variant of 恝.
         if headwords.two_groups(gone.members, keep.members) and not ruled_one(edges):
             refuse("two headwords of both dictionaries with no reading in common", edges[0])
+            continue
+        if (all(_weak_edge(edge) for edge in edges)
+                and any(headwords.entries_apart((edge.a,), (edge.b,)) and not headwords.one_entry((edge.a,), (edge.b,))
+                        for edge in edges)
+                and not ruled_one(edges)):
+            refuse("two Shuowen headwords on weak variant evidence alone", edges[0])
             continue
         # The pairs this join makes; its edges speak only for the leaf and its target as they were.
         if any(not (x in leaf and y in target)
