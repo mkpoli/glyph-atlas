@@ -13,6 +13,11 @@
   <h1>{t('about.title')}</h1>
   <p class="about-intro">{t('about.intro')}</p>
 
+  <blockquote class="about-epigraph" lang="lzh">
+    <p>夫文字之盛，自生民以來，倉頡造字，四海異俗，各有其書。或圓或方，或繁或簡，非一人所生，亦非一邦之物也。其形萬變，其用殊異，因時易制，古今遞襲，更替不斷，正俗互引，紛然莫可殫紀，何其宏富焉！</p>
+    <p>欲格其實，窮其義，究其源，明其道者，必先遍覽其跡，博攷其體，參稽古今，互證異同，然後庶幾得察其幽微，尋其脈絡矣。今盍盡集天下萬世之所書，旁搜衆證，網羅古今，比勘校讎，以爲廣觀乎？</p>
+  </blockquote>
+
   <section>
     <h2>{t('about.records.title')}</h2>
     <p>{t('about.records.body')}</p>
@@ -48,6 +53,9 @@
   .about { max-width: 720px; margin: auto; padding: 40px 20px 64px; font-size: 14px; line-height: 1.7; }
   .about h1 { font-size: 30px; font-weight: 500; letter-spacing: -.6px; }
   .about-intro { color: var(--muted); margin: 6px 0 12px; }
+  .about-epigraph { margin: 20px 0 24px; padding: 18px 22px; border-inline-start: 3px solid var(--line-strong); background: var(--surface); border-radius: 0 10px 10px 0; font-family: var(--char-font); font-size: 15.5px; line-height: 1.9; color: var(--ink); }
+  .about-epigraph p { margin: 0; }
+  .about-epigraph p + p { margin-top: 10px; }
   .about h2 { font-size: 16px; font-weight: 600; margin: 28px 0 8px; }
   .about p + p { margin-top: 10px; }
   .about a { text-decoration: underline; text-underline-offset: 2px; }
