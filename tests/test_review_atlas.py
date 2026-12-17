@@ -74,6 +74,43 @@ def round_payload(client, count=4):
                         for item in data['items']]}
 
 
+def test_catalogue_keeps_one_ideographic_description_as_a_headword(dataset):
+    # 韻典網《廣韻》卷三第46頁, nk2028 字序表 w343b0202. The cutter supplies only text_source for IDS.
+    text = "⿱𱡘正"
+    head = Unit(id="head", document_id="d", page_id=PAGE, role="headword", script="han",
+                text_source=text, box=Box(x=20, y=20, w=65, h=100))
+    tables.write(dataset / "units.parquet", [head], Unit)
+    client = TestClient(create_app(dataset))
+    items = client.get("/atlas", params={"character": text, "group": "kanji"}).json()["items"]
+    assert [(r["id"], r["label"], r["role"]) for r in items] == [("head", text, "headword")]
+    assert atlas_module.written_identity(head) == text
+    assert atlas_module.script_of_identity(text) == "han"
+    search = client.get("/atlas", params={"q": text}).json()
+    assert [item["id"] for item in search["items"]] == ["head"]
+    assert search["categories"][0]["grapheme"] == "U+2FF1 U+31858 U+6B63"
+    assert client.get("/atlas", params={"q": "正"}).json()["total"] == 0
+    review = {"id": str(uuid4()), "client_id": "fixture-reviewer", "revision": items[0]["revision"],
+              "image_sha256": items[0]["image_sha256"], "verdict": "match"}
+    # An IDS already in the source can be reviewed, but is never written to the Unicode field.
+    correction = {**review, "character": "⿱⿰来攵正", "issue": "character", "verdict": "wrong"}
+    assert client.post("/layers/units/head", json=correction).status_code == 422
+    redraw = {**review, "box": {"x": 20, "y": 20, "w": 68, "h": 100}}
+    answer = client.post("/layers/units/head", json=redraw).json()
+    assert answer["layers"]["script"] == "han"
+    assert answer["layers"]["character"] == text
+    assert [event["field"] for event in answer["results"]] == ["box", "review"]
+
+
+def test_nested_description_stays_together():
+    assert atlas_module.one_character("⿱⿰来攵正") == "⿱⿰来攵正"
+
+
+@pytest.mark.parametrize("text", ["⿱", "⿱𱡘", "⿱𱡘正正", "⿱𱡘正⿱𱡘正", "同上"])
+def test_description_must_name_exactly_one_character(text):
+    assert not atlas_module.single_character(text)
+    assert atlas_module.one_character(text) == ""
+
+
 def test_catalogue_filters_and_shuffle(dataset):
     client = TestClient(create_app(dataset))
     data = client.get('/atlas').json()

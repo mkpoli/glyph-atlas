@@ -31,7 +31,7 @@ from ..clusters import is_one_character
 from ..context import CONTEXT_REACH, reach
 from ..damage import damage_fields
 from ..production import production_info
-from ..representation import TEXT_LONGEST
+from ..representation import TEXT_LONGEST, described, is_sequence
 from ..schema import Box, ReviewState, Script, Unit
 from . import ledger, quiz_shapes, quiz_suspects, status
 from .request_cache import file_stamp, memoize
@@ -173,7 +173,8 @@ def grapheme_members(key: str) -> list[str]:
 
 
 def single_character(text: str) -> bool:
-    return is_one_character(text)
+    """One encoded character with its marks or one complete ideographic description."""
+    return described(text) if is_sequence(text) else is_one_character(text)
 
 
 def review_priority(unit: Unit) -> int:
@@ -204,6 +205,8 @@ def character_group(unit: Unit) -> str:
         return SCRIPT_GROUPS.get(unit.script, "other")
     if unit.script is Script.SEAL and unit.meta.get("label_scope") == "grapheme":
         return "seal"
+    if described(shown):
+        return "kanji"
     # A drawn form is of the category of the grapheme it writes.
     char = drawn.written_for if (drawn := drawn_forms.drawn(shown)) else shown[0]
     name = unicodedata.name(char, "") if char else ""
@@ -340,13 +343,8 @@ def written_identity(unit: Unit) -> str:
 
 
 def one_character(text: str) -> str:
-    """`text` when it is one character, marks included; else the empty string.
-
-    One character is a base and the marks that belong to it: か + U+3099 is one character written
-    with two code points, so counting code points would refuse it while counting が as one, and the
-    two are the same character. The bases are counted, as `single_character` counts them.
-    """
-    return text if is_one_character(text) else ""
+    """Keep one written character, including its marks or its full ideographic description."""
+    return text if single_character(text) else ""
 
 
 def canonical_identity(value: str) -> str:
@@ -396,6 +394,8 @@ def kana_of(identity: str) -> str | None:
 
 def script_of_identity(text: str) -> str:
     """The script of a written identity: that of its base character, whatever marks it carries."""
+    if described(text):
+        return str(Script.HAN)
     if is_one_character(text):
         script = refs.script_of(text)
         if script != Script.UNKNOWN:
@@ -1383,7 +1383,7 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
         if issue != "character":
             raise BadRequest("A written character belongs to a wrong-character issue.")
         identity = canonical_identity(value)
-        if not one_character(identity_text(identity)):
+        if not is_one_character(identity_text(identity)):
             raise BadRequest(
                 "A character correction is one character; a ligature is one code point too.")
         return identity
