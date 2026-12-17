@@ -587,6 +587,9 @@ export const STAGES = [
     { title: '字典考證', by: '王引之', volumes: '12冊', desc: '清道光十一年（1831）王引之奉敕撰，考訂《康熙字典》引書與字形訛誤凡二千五百八十八條。', credit: '千千结', sources: ['#2448 (千千结, 2026-12-15)'], editions: [
       { edition: '清道光十一年（1831）刊本（第一冊）', holder: '', href: commons('CADAL02040855 字典考證（一）.djvu'), credit: '千千结', sources: ['#2448 (千千结, 2026-12-15)'], status: 'planned' }] },
     { title: '康熙字典考異正誤', by: '渡部溫', lang: 'ja', desc: '明治期に渡部温が著した『康熙字典』の校勘書。王引之『字典考証』を補い引書・字形の誤りを正す。', credit: '千千结', sources: ['#2448 (千千结, 2026-12-15)'], editions: [] },
+    { title: '字典校錄', by: '英浩', volumes: '1卷（首1卷）', desc: '清光緒十九年（1893）長白英浩（字慕純）撰，增補《康熙字典》漏收之字與義項。', credit: '脱缰凯喵', sources: ['#zh (脱缰凯喵, 2026-12-17)'], editions: [
+      { edition: '清光緒十九年（1893）紅格抄本', holder: NLC, credit: '脱缰凯喵', sources: ['#zh (脱缰凯喵, 2026-12-17)'], status: 'planned' },
+      { edition: '清光緒十九年（1893）慕純氏刻朱印本', holder: '湖北省圖書館', credit: '脱缰凯喵', brief: '北京大學圖書館亦藏同版。', sources: ['#zh (脱缰凯喵, 2026-12-17)'], status: 'planned' }] },
     { title: '康熙字典音讀訂誤', by: '王力', desc: '王力撰，專訂《康熙字典》反切與注音訛誤之校勘著作。', credit: '千千结', sources: ['#2448 (千千结, 2026-12-15)'], editions: [] },
     { title: '東國正韻', by: '申叔舟等奉教撰', lang: 'ko', volumes: '6卷', desc: '朝鮮世宗三十年（1448）刊行之官修諺文注音韻書。', credit: 'allen', sources: ['#2206 (玄晖allen, 千千结)'], editions: [
       { edition: '國寶第142號（1972年建國大出版部影印本，禮・樂・射・御・書・數六冊）', holder: NLK, volumes: '6冊', credit: 'allen', sources: ['#2206 (玄晖allen, 千千结)', 'Reference ID: 0548334c-be39-4683-9ec6-fa745f80f363-Files'], status: 'planned' }] },
