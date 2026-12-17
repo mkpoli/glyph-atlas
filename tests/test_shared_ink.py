@@ -187,3 +187,34 @@ def test_second_pass_leaves_same_visibility(api, pair, tmp_path):
         api.ink_pass.plane_path(initial, scan).read_bytes()
         == api.ink_pass.plane_path(repeated, scan).read_bytes()
     )
+
+
+@pytest.mark.parametrize("contrast", [21, 22, 24, 27, 28])
+def test_distant_grain_cannot_break_a_join(api, pair, contrast):
+    image, scan, alpha = pair
+    paper = np.random.default_rng(9).integers(203, 256, (40, 80), dtype=np.uint8)
+    paper[:, 32:48] = 255
+    noisy = Image.fromarray(np.minimum(np.asarray(image.convert("L")), paper))
+    ImageDraw.Draw(noisy).line((39, 14, 40, 24), fill=255 - contrast)
+    assert not api.propose(scan, noisy, alpha)
+
+
+def test_dot_keeps_its_own_area_even_inside_an_overlapping_core(api, pair):
+    image, scan, _ = pair
+    scan.cuts[0].box = (0, 0, 48, 40)
+    scan.cuts[1].box = (40, 0, 80, 40)
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((40, 25, 48, 28), fill="white")
+    draw.rectangle((46, 22, 47, 23), fill="black")
+    draw.line((48, 24, 49, 24), fill=(233, 233, 233))
+    assert not api.propose(scan, image, api.ink_pass.opaque_masks(scan))
+
+
+def test_dot_hanging_from_faint_bridge_has_no_confirmed_home(api, pair):
+    image, scan, alpha = pair
+    draw = ImageDraw.Draw(image)
+    draw.line((40, 21, 40, 24), fill=(233, 233, 233))
+    draw.point((40, 21), fill="black")
+    changes = api.propose(scan, image, alpha)
+    assert 21 * 42 + 40 not in changes["a"]["b"]
+    assert len(changes["a"]["b"]) == 8

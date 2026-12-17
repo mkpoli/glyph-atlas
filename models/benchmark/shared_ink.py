@@ -61,9 +61,24 @@ def propose(
 
     fine = contrast(0.45)
     broad = contrast(1.05)
-    _, labels, stats, _ = cv2.connectedComponentsWithStats(((fine >= 21) | (broad >= 43)).astype("uint8"))
-    sizes = stats[:, cv2.CC_STAT_AREA]
-    homes = _owners(scan, labels, sizes, fine, pitch, alpha)
+
+    def components(ink):
+        _, labels, stats, _ = cv2.connectedComponentsWithStats(ink.astype("uint8"))
+        sizes = stats[:, cv2.CC_STAT_AREA]
+        return labels, sizes, _owners(scan, labels, sizes, fine, pitch, alpha)
+
+    # The wider contour keeps faint and thick connections as ownership vetoes.
+    # The dark contour prevents a detached dot from borrowing a nearby stroke's area.
+    weak, weak_sizes, confirmed = components((fine >= 21) | (broad >= 43))
+    labels, sizes, homes = components(fine >= 28)
+
+    def on_fringe(hit, area, pad):
+        if hit[pad:-pad, pad:-pad].any() or hit.sum() > 0.12 * area:
+            return False
+        # Long strokes parallel to the boundary can belong to this character.
+        ys, xs = np.where(hit)
+        return max(np.ptp(ys), np.ptp(xs)) < 0.2 * pitch
+
     result = {}
     for index, cut in enumerate(scan.cuts, 1):
         if cut.role not in TARGETS or cut.id in protected:
@@ -77,21 +92,22 @@ def propose(
         if not away.any():
             continue
         pad = max(2, round(0.1 * min(pitch, r - x, b - y)))
-        # Require the whole fragment to stay on the fringe, including previously masked pixels.
+        # A dark component is contained in exactly one weak component.
+        # Check the entire fragment, including previously masked pixels.
+        weak_tile = weak[y:b, x:r]
         changed = {}
         for i in np.unique(tile[away]):
             hit = tile == i
-            if hit[pad:-pad, pad:-pad].any() or hit.sum() > 0.12 * sizes[i]:
+            if not on_fringe(hit, sizes[i], pad):
                 continue
             # Each connected component can have just one home. It never loses its own
             # pixels, even when both crops receive other proposals in the same pass.
             other = scan.cuts[homes[i] - 1]
             l, t, p, q = other.box
-            # Long strokes parallel to the boundary can belong to this character.
-            ys, xs = np.where(hit)
-            if max(np.ptp(ys), np.ptp(xs)) >= 0.2 * pitch:
+            parent = weak_tile.flat[hit.argmax()]
+            if confirmed[parent] != homes[i] or not on_fringe(weak_tile == parent, weak_sizes[parent], pad):
                 continue
-            yy, xx = np.nonzero(hit & (fine[y:b, x:r] >= 28) & (alpha[cut.id] == 255))
+            yy, xx = np.nonzero(hit & (alpha[cut.id] == 255))
             if not len(xx):
                 continue
             dy, dx = yy + y - t, xx + x - l
