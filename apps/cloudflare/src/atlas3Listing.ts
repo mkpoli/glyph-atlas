@@ -1,10 +1,11 @@
-import { WRITTEN, underHeads, writtenRecord } from './cropRecords';
+import { WRITTEN, pendingPreviewFromBundle, resolveDerivedContext, underHeads, writtenRecord } from './cropRecords';
 import { cropForms } from './cropPanels';
 // Listing items on the new storage layout: each crop's bundle record under its row's values
 // (`cropItems`), with what the site has said of it since. A corpus glyph shows the form the forms tool
 // decided for it or its cluster, every crop the form a person named for its cut (`has_form`), and every
 // crop its book's dating.
-import { codeNames, cropItems, publicId, type CropReads } from './atlas3';
+import { bundle, codeNames, cropItems, pageOf, publicId, slotOf, type CropReads } from './atlas3';
+import { readRecords, recordKey, type RecordPointer } from './records';
 import { codePoints } from './atlas3Answers';
 import { catalogueStamps, publicationKey } from './atlas3Stamps';
 import { axisOf } from './dating';
@@ -133,10 +134,44 @@ export async function listingItems(env: Env, ids: number[], reads: CropReads = {
   if (reviewed.results.some(row => row.issue !== null && !names.has(`issue:${row.issue}`))) names = await codeNames(env, true);
   const shown = items.map((item, i) => item.origin === 'corpus' ? formed(item, forms.get(listed[i]) ?? null, { codePoints }) : item);
   const filed = await underHeads(env, shown.map((record, i) => ({ record, char: since.get(listed[i])?.char ?? null, head: since.get(listed[i])?.head ?? null })));
+  const pendingRows = reviewed.results.filter(row => row.x !== null);
+  const pendingPreviews = new Map<number, Record<string, unknown>>();
+  if (pendingRows.length) {
+    const pendingIds = pendingRows.map(row => row.crop);
+    const pageRows = (await env.ATLAS.prepare(
+      `SELECT c.id,pg.rev,pg.key AS page_key FROM json_each(?) j JOIN crops c ON c.id=j.value JOIN pages pg ON pg.id=c.id>>24`,
+    ).bind(JSON.stringify(pendingIds)).all<{ id: number; rev: number; page_key: string }>()).results;
+    const pages = new Map(pageRows.map(row => [pageOf(row.id), row.rev]));
+    const bundles = new Map(await Promise.all([...pages].map(async ([page, rev]) => [page, await bundle(env, page, rev)] as const)));
+    const pointers: RecordPointer[] = [];
+    for (const row of pageRows) {
+      const entry = reads.given?.get(row.id) ?? bundles.get(pageOf(row.id))?.bySlot.get(slotOf(row.id));
+      if (entry?.record_place) pointers.push({ object: entry.record_place[0], offset: entry.record_place[1], size: entry.record_place[2] });
+    }
+    const records = pointers.length ? await readRecords(env, pointers, reads.ctx) : null;
+    await Promise.all(pageRows.map(async row => {
+      const r = since.get(row.id);
+      if (!r || r.x === null) return;
+      const b = bundles.get(pageOf(row.id));
+      const entry = reads.given?.get(row.id) ?? b?.bySlot.get(slotOf(row.id));
+      if (!entry || entry.retired) return;
+      const whole = entry.record_place
+        ? records?.get(recordKey({ object: entry.record_place[0], offset: entry.record_place[1], size: entry.record_place[2] }))
+        : entry;
+      if (!whole) return;
+      const box = { x: r.x, y: r.y!, w: r.w!, h: r.h! };
+      let preview = pendingPreviewFromBundle(whole, b?.page ?? null, box);
+      if (!Object.keys(preview).length) {
+        const derived = await resolveDerivedContext(env, whole, b?.page ?? null, row.page_key);
+        if (derived) preview = pendingPreviewFromBundle({ ...whole, ...derived }, b?.page ?? null, box);
+      }
+      if (Object.keys(preview).length) pendingPreviews.set(row.id, preview);
+    }));
+  }
   return items.map((item, i) => {
     const id = listed[i], r = since.get(id);
     return { ...(r?.written && r.char ? writtenRecord(shown[i], r.char, r.head) : filed[i]),
-      ...(r && r.x !== null ? { box: { x: r.x, y: r.y, w: r.w, h: r.h }, box_pending: true } : {}),
+      ...(r && r.x !== null ? { box: { x: r.x, y: r.y, w: r.w, h: r.h }, box_pending: true, ...(pendingPreviews.get(id) ?? {}) } : {}),
       issue: item.state === 'flagged' && r?.issue != null ? issueName(names.get(`issue:${r.issue}`)) : null,
       form: claims.get(id) ?? null, dating: dating.get(item.document) ?? {} };
   });

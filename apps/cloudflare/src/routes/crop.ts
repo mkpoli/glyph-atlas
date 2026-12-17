@@ -18,7 +18,7 @@ import { CROP_CHANGES_LIMIT, cropAssertionsQuery, cropChangesFromRows, cropEvent
 import { cropReadingsFromSlots, READING_PREDICATES } from '../cropReadings';
 import { lineRubies } from '../lineRubies';
 import { keyHeads, RUN_MAX } from '../ledger';
-import { MARKS, codePoints, cropVersion, cropVersions, foundCrop, hydrateCrop, recordIssue, recordQuery, recordState, type FoundCrop, type RecordRow } from '../cropRecords';
+import { MARKS, codePoints, cropVersion, cropVersions, foundCrop, hydrateCrop, pendingPreviewFromBundle, recordIssue, recordQuery, recordState, type FoundCrop, type RecordRow } from '../cropRecords';
 import { readRecords, recordKey, type RecordPointer } from '../records';
 
 type Json = Record<string, any>;
@@ -86,10 +86,10 @@ const FILING = new Set(['asserted', 'accepted', 'adjudicated']);
 const READING_SET = new Set<string>(READING_PREDICATES);
 const STYLE_CHOICES_QUERY = `SELECT key FROM codes WHERE field='style' AND key<>'unassessed' ORDER BY key`;
 const CONTEXT_REACH = 4;
-export const prevCropsQuery = (reach = CONTEXT_REACH) => `SELECT c.id,g.text AS label FROM crops c LEFT JOIN graphemes g ON g.id=c.char WHERE c.id<?1 AND c.id>=?2 AND c.kind<2 ORDER BY c.id DESC LIMIT ${reach}`;
-export const nextCropsQuery = (reach = CONTEXT_REACH) => `SELECT c.id,g.text AS label FROM crops c LEFT JOIN graphemes g ON g.id=c.char WHERE c.id>?1 AND c.id<?2 AND c.kind<2 ORDER BY c.id ASC LIMIT ${reach}`;
-type ContextRow = { id: number; label: string | null };
-type ContextCrop = { id: string; label: string | null; image: string | null; tone: string | null; image_size: [number, number] | null };
+export const prevCropsQuery = (reach = CONTEXT_REACH) => `SELECT c.id,g.text AS label,r.x,r.y,r.w,r.h FROM crops c LEFT JOIN graphemes g ON g.id=c.char LEFT JOIN reviews r ON r.crop=c.id WHERE c.id<?1 AND c.id>=?2 AND c.kind<2 ORDER BY c.id DESC LIMIT ${reach}`;
+export const nextCropsQuery = (reach = CONTEXT_REACH) => `SELECT c.id,g.text AS label,r.x,r.y,r.w,r.h FROM crops c LEFT JOIN graphemes g ON g.id=c.char LEFT JOIN reviews r ON r.crop=c.id WHERE c.id>?1 AND c.id<?2 AND c.kind<2 ORDER BY c.id ASC LIMIT ${reach}`;
+type ContextRow = { id: number; label: string | null; x?: number | null; y?: number | null; w?: number | null; h?: number | null };
+type ContextCrop = { id: string; label: string | null; image: string | null; tone: string | null; image_size: [number, number] | null; [key: string]: unknown };
 type ContextCrops = { previous: ContextCrop[]; next: ContextCrop[] };
 const placePointer = (place: unknown): RecordPointer | null =>
   Array.isArray(place) && place.length === 3 ? { object: place[0], offset: place[1], size: place[2] } : null;
@@ -98,7 +98,7 @@ async function buildContextCrops(
   found: FoundCrop,
   prev: ContextRow[],
   next: ContextRow[],
-  pageBundle: { bySlot: Map<number, Json> } | null,
+  pageBundle: { page?: Json | null; bySlot: Map<number, Json> } | null,
   ctx?: ExecutionContext,
 ): Promise<ContextCrops | null> {
   const pointers: RecordPointer[] = [];
@@ -117,12 +117,16 @@ async function buildContextCrops(
     const rec = pointer ? records?.get(recordKey(pointer)) ?? null : null;
     if (sourcePageId !== null && rec?.source?.page_id !== sourcePageId) return null;
     const base = rec ?? entry;
+    const pendingBox = row.x != null && row.y != null && row.w != null && row.h != null
+      ? { x: row.x, y: row.y, w: row.w, h: row.h } : null;
+    const preview = pendingBox ? pendingPreviewFromBundle(base, pageBundle?.page ?? null, pendingBox) : {};
     return {
       id: publicId(row.id),
       label: row.label ?? base?.written_character ?? base?.label ?? null,
       image: base?.image ?? null,
       tone: base?.tone ?? null,
       image_size: base?.image_size ?? null,
+      ...(pendingBox ? { box: pendingBox, box_pending: true, ...preview } : {}),
     };
   };
   const previous = [...prev].reverse().map(toItem).filter((item): item is ContextCrop => item !== null);

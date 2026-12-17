@@ -8,6 +8,54 @@
 
 const TONE = /^#[0-9a-f]{6}$/i
 
+const validBox = b => Boolean(b && Number.isFinite(b.x) && Number.isFinite(b.y) && b.w > 0 && b.h > 0)
+const boxInside = (inner, outer) => inner.x >= outer.x && inner.y >= outer.y
+  && inner.x + inner.w <= outer.x + outer.w && inner.y + inner.h <= outer.y + outer.h
+const boxOverlaps = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
+
+/**
+ * Source image and CSS crop window for a pending redrawn box (`item.box_pending`) or an active
+ * box edit (`boxOverride`, in page pixels), so thumbnails reflect the updated crop before re-cut.
+ * Returns null when no pending/override box applies or no covering source image is available.
+ */
+export function pendingCropWindow(item, boxOverride = null) {
+  const rawBox = boxOverride ?? (item?.box_pending ? item.box : null)
+  if (!validBox(rawBox)) return null
+  const s = Array.isArray(item?.source_scale) && item.source_scale[0] > 0 && item.source_scale[1] > 0 ? item.source_scale : [1, 1]
+  const target = { x: rawBox.x * s[0], y: rawBox.y * s[1], w: rawBox.w * s[0], h: rawBox.h * s[1] }
+  const hasContext = Boolean(item?.context_image && validBox(item?.context_box))
+  const hasPage = Boolean(item?.page_image && validBox(item?.page_box))
+  let src = null, bounds = null
+  if (hasContext && boxInside(target, item.context_box)) {
+    src = item.context_image; bounds = item.context_box
+  } else if (hasPage && boxOverlaps(target, item.page_box)) {
+    src = item.page_image; bounds = item.page_box
+  } else if (hasContext && boxOverlaps(target, item.context_box)) {
+    src = item.context_image; bounds = item.context_box
+  } else {
+    return null
+  }
+  const padded = isPaddedCrop(item, { corpus: item?.origin === 'corpus', data: item })
+  const rawCut = cropCut(target, { padded })
+  const left = Math.max(bounds.x, rawCut.x)
+  const top = Math.max(bounds.y, rawCut.y)
+  const right = Math.min(bounds.x + bounds.w, rawCut.x + rawCut.w)
+  const bottom = Math.min(bounds.y + bounds.h, rawCut.y + rawCut.h)
+  if (!(right > left && bottom > top)) return null
+  const cut = { x: left, y: top, w: right - left, h: bottom - top }
+  const imgStyle = [
+    'position:absolute',
+    `left:${100 * (bounds.x - cut.x) / cut.w}%`,
+    `top:${100 * (bounds.y - cut.y) / cut.h}%`,
+    `width:${100 * bounds.w / cut.w}%`,
+    `height:${100 * bounds.h / cut.h}%`,
+    'max-width:none',
+    'max-height:none',
+    'object-fit:fill',
+  ].join(';')
+  return { src, bounds, cut, imgStyle }
+}
+
 /** The margin the site's display crops are cut with around their box, as a share of its longer side. */
 const MARGIN = 0.08
 
@@ -47,9 +95,9 @@ export function cropCut(box, { padded = false, contextBox = null } = {}) {
  */
 export function cropShape(item) {
   const size = item?.image_size
-  if (Array.isArray(size) && size[0] > 0 && size[1] > 0) return [size[0], size[1]]
+  if (!item?.box_pending && Array.isArray(size) && size[0] > 0 && size[1] > 0) return [size[0], size[1]]
   const box = item?.box, [sx, sy] = item?.source_scale ?? [1, 1]
-  if (!(box?.w > 0 && box?.h > 0)) return null
+  if (!(box?.w > 0 && box?.h > 0)) return Array.isArray(size) && size[0] > 0 && size[1] > 0 ? [size[0], size[1]] : null
   const w = box.w * sx, h = box.h * sy
   const margin = String(item.image ?? '').startsWith('/atlas/media/') ? 2 * MARGIN * Math.max(w, h) : 0
   return [w + margin, h + margin]

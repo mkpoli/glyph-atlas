@@ -9,7 +9,7 @@
 
   const ORDER_KEY = 'glyph-atlas:crop-neighbors-order'
 
-  let { item, disabled = false, onvisit = null } = $props()
+  let { item, cropBox = null, disabled = false, onvisit = null } = $props()
   let order = $state('rtl')
   const context = $derived(item?.context_crops ?? null)
   const previous = $derived(context?.previous ?? [])
@@ -60,7 +60,7 @@
         </a>
       {/each}
       <span class="neighbor-tile current" dir="ltr" aria-current="page">
-        <span class="neighbor-thumb">{#if item?.image}<Glyph {item} alt="" />{:else}<span class="neighbor-blank"></span>{/if}</span>
+        <span class="neighbor-thumb">{#if item?.image}<Glyph {item} {cropBox} alt="" />{:else}<span class="neighbor-blank"></span>{/if}</span>
         <span class="neighbor-label" lang="ja">{#if currentLabel}<ScriptText text={currentLabel} titled={false} />{:else}—{/if}</span>
       </span>
       {#each next as entry (entry.id)}

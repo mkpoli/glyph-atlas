@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { cropCut, cropPaint, cropShape, cropTone, isPaddedCrop } from '../src/lib/cropPaint.js'
+import { cropCut, cropPaint, cropShape, cropTone, isPaddedCrop, pendingCropWindow } from '../src/lib/cropPaint.js'
 
 const box = { x: 10, y: 20, w: 40, h: 50 }
 
@@ -50,5 +50,63 @@ describe('crop cut bounds before context arrives', () => {
       padded: true,
       contextBox: { x: 655, y: 398, w: 345, h: 602 },
     })).toEqual({ x: 947, y: 890, w: 53, h: 110 })
+  })
+})
+
+describe('pending redrawn crop window for thumbnails', () => {
+  const base = {
+    image: '/atlas/media/old.webp',
+    image_size: [40, 40],
+    box: { x: 100, y: 100, w: 50, h: 50 },
+    context_image: '/atlas/media/ctx.webp',
+    context_box: { x: 50, y: 50, w: 200, h: 200 },
+    page_image: '/atlas/media/page.webp',
+    page_box: { x: 0, y: 0, w: 1000, h: 1000 },
+  }
+
+  it('returns null when no pending redraw or override box is present', () => {
+    expect(pendingCropWindow(base)).toBeNull()
+  })
+
+  it('uses context_image when the pending box fits inside context_box', () => {
+    const item = { ...base, box: { x: 100, y: 100, w: 50, h: 50 }, box_pending: true }
+    const win = pendingCropWindow(item)
+    expect(win).not.toBeNull()
+    expect(win.src).toBe('/atlas/media/ctx.webp')
+    expect(win.cut).toEqual({ x: 96, y: 96, w: 58, h: 58 })
+    expect(win.imgStyle).toContain('position:absolute')
+    expect(win.imgStyle).toContain('object-fit:fill')
+    expect(win.imgStyle).toContain(`width:${100 * 200 / 58}%`)
+    expect(win.imgStyle).toContain(`left:${100 * (50 - 96) / 58}%`)
+  })
+
+  it('uses page_image when the pending box moves outside context_box', () => {
+    const item = { ...base, box: { x: 400, y: 500, w: 100, h: 100 }, box_pending: true }
+    const win = pendingCropWindow(item)
+    expect(win).not.toBeNull()
+    expect(win.src).toBe('/atlas/media/page.webp')
+    expect(win.cut).toEqual({ x: 392, y: 492, w: 116, h: 116 })
+    expect(win.imgStyle).toContain(`width:${100 * 1000 / 116}%`)
+  })
+
+  it('supports live box overrides and source_scale conversion', () => {
+    const item = { ...base, source_scale: [2, 2], box_pending: false }
+    const win = pendingCropWindow(item, { x: 60, y: 60, w: 25, h: 25 })
+    expect(win).not.toBeNull()
+    expect(win.src).toBe('/atlas/media/ctx.webp')
+    expect(win.cut).toEqual({ x: 116, y: 116, w: 58, h: 58 })
+  })
+
+  it('clamps padded cut bounds to the source image bounds', () => {
+    const item = { ...base, box: { x: 0, y: 0, w: 100, h: 100 }, box_pending: true }
+    const win = pendingCropWindow(item)
+    expect(win).not.toBeNull()
+    expect(win.src).toBe('/atlas/media/page.webp')
+    expect(win.cut).toEqual({ x: 0, y: 0, w: 108, h: 108 })
+  })
+
+  it('prefers the pending redrawn box over stale image_size in cropShape', () => {
+    const item = { ...base, box: { x: 100, y: 100, w: 80, h: 40 }, box_pending: true }
+    expect(cropShape(item)).toEqual([92.8, 52.8])
   })
 })
