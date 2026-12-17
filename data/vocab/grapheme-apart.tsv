@@ -1,7 +1,7 @@
 # The 简体字 of the 通用规范汉字表 and the 新字体 of the 常用漢字表 that are not in the grapheme of their full
 # form, with the rules of src/glyph_atlas/shape_families.py that keep them apart; the sources of the edges as
 # in grapheme-families.tsv.
-# standard forms: 576, joined: 391, apart: 185
+# standard forms: 605, joined: 419, apart: 186
 form	full	reasons	sources
 厂	廠	OpenCC gives it for itself too | a headword of the guangyun with another reading	cjkvi-variants opencc tongyong-guifan unihan yitizi
 卜	蔔	the table gives it for itself too | OpenCC gives it for itself too | a headword of the guangyun with another reading	cjkvi-variants opencc tongyong-guifan unihan
@@ -27,7 +27,7 @@ form	full	reasons	sources
 斗	鬥	the table gives it for itself too | OpenCC gives it for itself too | a headword of the shuowen with another reading | a headword of the guangyun with another reading	cjkvi-variants opencc tongyong-guifan unihan yitizi
 丑	醜	the table gives it for itself too | OpenCC gives it for itself too | a headword of the shuowen with another reading | a headword of the guangyun with another reading	cjkvi-variants opencc tongyong-guifan unihan yitizi
 术	術	the table gives it for itself too | a further character: 朮	cjkvi-variants opencc tongyong-guifan unihan yitizi
-叶	葉	the table gives it for itself too | OpenCC gives it for itself too | a headword of the guangyun with another reading | a 重文 of another character: 協	cjkvi-variants opencc tongyong-guifan unihan yitizi
+叶	葉	the table gives it for itself too | OpenCC gives it for itself too | a headword of the guangyun with another reading | a 重文 of another character: 協	cjkvi-variants opencc rcc tongyong-guifan unihan yitizi
 只	衹隻	OpenCC gives it for itself too | several characters: 衹隻 | a further character: 戠祇 | a headword of the shuowen with another reading	cjkvi-variants opencc tongyong-guifan unihan yitizi
 叹	嘆	a further character: 歎	cjkvi-variants opencc tongyong-guifan unihan yitizi
 冬	鼕	the table gives it for itself too | OpenCC gives it for itself too | a headword of the guangyun with another reading	cjkvi-variants opencc tongyong-guifan unihan yitizi
@@ -37,7 +37,7 @@ form	full	reasons	sources
 出	齣	the table gives it for itself too | OpenCC gives it for itself too	cjkvi-variants opencc tongyong-guifan unihan
 发	發髮	several characters: 發髮	cjkvi-variants opencc tongyong-guifan unihan yitizi
 圣	聖	a headword of the shuowen with another reading | a headword of the guangyun with another reading	cjkvi-variants opencc tongyong-guifan unihan yitizi
-台	檯颱	the table gives it for itself too | OpenCC gives it for itself too | several characters: 檯臺颱 | a headword of the shuowen with another reading | a headword of the guangyun with another reading	cjkvi-variants opencc tongyong-guifan unihan yitizi
+台	檯颱	the table gives it for itself too | OpenCC gives it for itself too | several characters: 檯臺颱 | a headword of the shuowen with another reading | a headword of the guangyun with another reading | a loan or a substitute	cjkvi-variants opencc tongyong-guifan unihan yitizi
 朴	樸	the table gives it for itself too | OpenCC gives it for itself too	cjkvi-variants opencc tongyong-guifan unihan yitizi
 机	機	a headword of the shuowen with another reading | a headword of the guangyun with another reading	cjkvi-variants opencc tongyong-guifan unihan yitizi
 夸	誇	the table gives it for itself too | OpenCC gives it for itself too	cjkvi-variants opencc tongyong-guifan unihan yitizi
@@ -53,7 +53,7 @@ form	full	reasons	sources
 迁	遷	a headword of the guangyun with another reading	cjkvi-variants opencc tongyong-guifan unihan yitizi
 价	價	OpenCC gives it for itself too | a headword of the shuowen with another reading | a headword of the guangyun with another reading	cjkvi-variants opencc tongyong-guifan unihan yitizi
 伙	夥	the table gives it for itself too | OpenCC gives it for itself too | the table lists the full form too: 夥	cjkvi-variants opencc tongyong-guifan unihan
-向	嚮	the table gives it for itself too | OpenCC gives it for itself too | a further character: 曏 | a headword of the shuowen with another reading | a loan or a substitute	cjkvi-variants opencc tongyong-guifan unihan yitizi
+向	嚮	the table gives it for itself too | OpenCC gives it for itself too | a headword of the shuowen with another reading | a loan or a substitute	cjkvi-variants opencc tongyong-guifan unihan yitizi
 后	後	the table gives it for itself too | OpenCC gives it for itself too | a loan or a substitute	cjkvi-variants opencc tongyong-guifan unihan yitizi
 合	閤	the table gives it for itself too | OpenCC gives it for itself too | a headword of the shuowen with another reading	cjkvi-variants opencc tongyong-guifan unihan
 冲	衝	the table gives it for itself too	cjkvi-variants opencc tongyong-guifan unihan yitizi
@@ -67,7 +67,7 @@ form	full	reasons	sources
 坝	垻壩	several characters: 垻壩	cjkvi-variants opencc tongyong-guifan unihan yitizi
 折	摺	the table gives it for itself too | OpenCC gives it for itself too | a headword of the guangyun with another reading	cjkvi-variants opencc tongyong-guifan unihan
 志	誌	OpenCC gives it for itself too | a loan or a substitute	cjkvi-variants opencc tongyong-guifan unihan yitizi
-克	剋	the table gives it for itself too | OpenCC gives it for itself too | the table lists the full form too: 剋	cjkvi-variants opencc tongyong-guifan unihan yitizi
+克	剋	the table gives it for itself too | OpenCC gives it for itself too | the table lists the full form too: 剋 | a loan or a substitute	cjkvi-variants opencc tongyong-guifan unihan yitizi
 苏	囌蘇	several characters: 囌蘇 | a further character: 甦	cjkvi-variants opencc tongyong-guifan unihan yitizi
 杆	桿	OpenCC gives it for itself too	cjkvi-variants opencc tongyong-guifan unihan yitizi
 极	極	OpenCC gives it for itself too | a headword of the shuowen with another reading | a headword of the guangyun with another reading	cjkvi-variants opencc tongyong-guifan unihan yitizi
@@ -78,6 +78,7 @@ form	full	reasons	sources
 困	睏	the table gives it for itself too | OpenCC gives it for itself too	cjkvi-variants opencc tongyong-guifan unihan yitizi
 听	聽	a headword of the shuowen with another reading | a headword of the guangyun with another reading	cjkvi-variants opencc tongyong-guifan unihan yitizi
 别	彆	the table gives it for itself too | a further character: 別	cjkvi-variants opencc tongyong-guifan unihan
+针	針	a further character: 鍼	cjkvi-variants opencc tongyong-guifan unihan yitizi
 佣	傭	OpenCC gives it for itself too	cjkvi-variants opencc tongyong-guifan unihan yitizi
 谷	穀	the table gives it for itself too | OpenCC gives it for itself too | a headword of the shuowen with another reading	cjkvi-variants opencc tongyong-guifan unihan yitizi
 系	係繫	the table gives it for itself too | OpenCC gives it for itself too | several characters: 係繫	cjkvi-variants opencc tongyong-guifan unihan yitizi
@@ -90,7 +91,6 @@ form	full	reasons	sources
 柜	櫃	OpenCC gives it for itself too | a headword of the guangyun with another reading	cjkvi-variants opencc tongyong-guifan unihan yitizi
 板	闆	the table gives it for itself too | OpenCC gives it for itself too	cjkvi-variants opencc tongyong-guifan unihan yitizi
 松	鬆	the table gives it for itself too | OpenCC gives it for itself too | a headword of the guangyun with another reading	cjkvi-variants opencc tongyong-guifan unihan yitizi
-枪	槍	a further character: 鎗	cjkvi-variants opencc tongyong-guifan unihan yitizi
 杰	傑	OpenCC gives it for itself too	cjkvi-variants opencc tongyong-guifan unihan yitizi
 郁	鬱	the table gives it for itself too | OpenCC gives it for itself too | a headword of the shuowen with another reading | a headword of the guangyun with another reading | a loan or a substitute	cjkvi-variants opencc tongyong-guifan unihan yitizi
 岭	嶺	a headword of the guangyun with another reading	cjkvi-variants opencc tongyong-guifan unihan yitizi
@@ -98,10 +98,10 @@ form	full	reasons	sources
 刮	颳	the table gives it for itself too | OpenCC gives it for itself too	cjkvi-variants opencc tongyong-guifan unihan yitizi
 征	徵	the table gives it for itself too | OpenCC gives it for itself too | the table lists the full form too: 徵 | a headword of the guangyun with another reading | a 重文 of another character: 𨒌	cjkvi-variants opencc tongyong-guifan unihan yitizi
 舍	捨	the table gives it for itself too | OpenCC gives it for itself too | a headword of the shuowen with another reading | a loan or a substitute	cjkvi-variants opencc tongyong-guifan unihan yitizi
-采	埰採	OpenCC gives it for itself too | several characters: 埰採 | a further character: 寀	cjkvi-variants opencc tongyong-guifan unihan yitizi
+采	埰採	OpenCC gives it for itself too | several characters: 埰採 | a further character: 寀	cjkvi-variants opencc rcc tongyong-guifan unihan yitizi
 肮	骯	a headword of the guangyun with another reading	cjkvi-variants opencc tongyong-guifan unihan yitizi
 卷	捲	the table gives it for itself too | OpenCC gives it for itself too | a headword of the shuowen with another reading	cjkvi-variants opencc tongyong-guifan unihan
-注	註	OpenCC gives it for itself too	cjkvi-variants opencc tongyong-guifan unihan yitizi
+注	註	OpenCC gives it for itself too | a loan or a substitute	cjkvi-variants opencc tongyong-guifan unihan yitizi
 帘	簾	the table gives it for itself too | OpenCC gives it for itself too	cjkvi-variants opencc tongyong-guifan unihan yitizi
 录	録	a further character: 彔	cjkvi-variants opencc tongyong-guifan unihan
 隶	隸	a headword of the shuowen with another reading | a headword of the guangyun with another reading	cjkvi-variants opencc tongyong-guifan unihan yitizi
@@ -122,6 +122,7 @@ form	full	reasons	sources
 复	復複	several characters: 復複 | a further character: 覆	cjkvi-variants opencc tongyong-guifan unihan yitizi
 须	須鬚	several characters: 須鬚	cjkvi-variants opencc tongyong-guifan unihan yitizi
 胜	勝	OpenCC gives it for itself too | a headword of the shuowen with another reading | a headword of the guangyun with another reading	cjkvi-variants opencc tongyong-guifan unihan yitizi
+迹	跡	a further character: 蹟	cjkvi-variants opencc tongyong-guifan unihan yitizi
 姜	薑	the table gives it for itself too | OpenCC gives it for itself too	cjkvi-variants opencc tongyong-guifan unihan
 炼	煉	a further character: 鍊	cjkvi-variants opencc tongyong-guifan unihan yitizi
 洁	潔	a headword of the guangyun with another reading	cjkvi-variants opencc tongyong-guifan unihan yitizi
