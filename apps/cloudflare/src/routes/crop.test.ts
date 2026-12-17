@@ -646,6 +646,38 @@ describe('a source page', () => {
     expect((await get('/atlas/pages/constructor')).status).toBe(404);
     expect((await get('/atlas/pages/corpus:codh:x:0')).status).toBe(404);
   });
+  it('serves the original page and retries an unreadable archive on the next visit', async () => {
+    const { get, objects, book, pageKey } = setup();
+    const key = `v3/mixed-pages/${book}.json.gz`;
+    const url = '/atlas/pages/' + encodeURIComponent(pageKey);
+    objects.set(key, new Uint8Array([0]));
+    const first = await get(url);
+    expect(first.status).toBe(200);
+    expect((await first.json() as any).units).toHaveLength(3);
+    expect([...edge.keys()].some(key => key.includes('/atlas/pages/') || key.includes('mixed-pages'))).toBe(false);
+    objects.set(key, gzipSync(JSON.stringify({ document: book, pages: {} })));
+    expect((await get(url)).status).toBe(200);
+    expect([...edge.keys()].some(key => key.includes('mixed-pages'))).toBe(true);
+  });
+  it('combines a scan with its live corpus cuts while retaining the scan and the reviewed boxes', async () => {
+    const { get, db, objects, book, pageKey, ids } = setup();
+    const id = cropId(nextPage(), 1), image = '/atlas/media/' + 'c'.repeat(64) + '.webp';
+    db.exec(`INSERT INTO pages(id,key,book,rev) VALUES(${Math.floor(id / 2 ** 24)},'corpus:mixed:0',1,2);
+      INSERT INTO crops(id,kind,book,char,production,state,quiz,shuffle,cut,revision)
+      VALUES(${id},1,1,5,2,1,1,10,0,1);
+      INSERT INTO reviews(crop,gen,at,state,x,y,w,h) VALUES(${id},1,1,1,131,50,35,35);`);
+    const item = { id, cut: 0, rev: 2, image, box: { x: 130, y: 50, w: 35, h: 35 }, role: 'headword', source_damage: damage };
+    objects.set(`v3/mixed-pages/${book}.json.gz`, gzipSync(JSON.stringify({
+      document: book, pages: { [pageKey]: [
+        { ...item, cut: 9 }, { ...item, rev: 1, image: null }, item, item, { ...item, id: ids.a }, { ...item, id: ids.glyph }, { ...item, id: 1 },
+      ] },
+    })));
+    const view = await (await get('/atlas/pages/' + encodeURIComponent(pageKey))).json() as any;
+    expect(view.units.map((u: any) => u.id)).toEqual([ids.c, ids.a, ids.b, id].map(publicId));
+    expect(view.units.at(-1)).toMatchObject({ character: '四', image, role: 'headword', source_damage: damage,
+      box: { x: 131, y: 50, w: 35, h: 35 } });
+    expect(view.image_url).toContain('https://x.org/iiif/p/full/');
+  });
   it('serves a corpus page from v3/corpus-pages with IIIF image_url and live D1 crop state', async () => {
     const { get, objects, ids, db } = setup();
     const corpusPageKey = 'codh:x:p1';

@@ -8,7 +8,7 @@ import { cropParam, movedPathResponse } from '../atlas3Crops';
 import { catalogueKey, catalogueStamps, catalogueVersion, type CatalogueStamps } from '../atlas3Stamps';
 import { cropVotes, restoreVotes } from '../atlas3Votes';
 import { Problem } from '../busy';
-import { corpusPageByKey } from '../corpusPages';
+import { corpusPageByKey, currentMixedCuts, mixedPages } from '../corpusPages';
 import { applyPageOrder, getPageOrder, listPageCrops } from './pageCrops';
 import { bibtex, citedVersion, cropEntry, csl, FORMATS, hayagriva, type Day, type Format } from '../citation';
 import { axisOf } from '../dating';
@@ -292,15 +292,16 @@ async function listedCrops(env: Env, ids: number[]): Promise<Map<number, { row: 
     return entry && !entry.retired ? [[row.id, { row, entry }] as const] : [];
   }));
 }
-export const listedCorpusCropsQuery = () => `SELECT c.id,${DAMAGE_COLUMNS},s.key AS state,c.revision-${MARKS('c')} AS revision,g.text AS char,0 AS rev,r.x,r.y,r.w,r.h,
+export const listedCorpusCropsQuery = () => `SELECT c.id,c.book,c.kind,c.cut,${DAMAGE_COLUMNS},s.key AS state,c.revision-${MARKS('c')} AS revision,g.text AS char,pg.rev,r.x,r.y,r.w,r.h,
   CASE WHEN s.key='flagged' THEN (SELECT i.key FROM events e LEFT JOIN codes i ON i.field='issue' AND i.code=coalesce(e.kept_issue,e.issue)
     WHERE e.crop=c.id ORDER BY e.revision DESC LIMIT 1) END AS issue
-  FROM json_each(?1) j JOIN crops c ON c.id=j.value AND c.kind<2
+  FROM json_each(?1) j JOIN crops c ON c.id=j.value AND c.kind<2 JOIN pages pg ON pg.id=c.id>>24
   LEFT JOIN codes s ON s.field='state' AND s.code=c.state LEFT JOIN graphemes g ON g.id=c.char LEFT JOIN reviews r ON r.crop=c.id
   ${DAMAGE_JOIN}`;
-async function listedCorpusCrops(env: Env, ids: number[]): Promise<Map<number, Listed>> {
+type CorpusRow = Listed & { book: number; kind: number; cut: number };
+async function listedCorpusCrops(env: Env, ids: number[]): Promise<Map<number, CorpusRow>> {
   if (!ids.length) return new Map();
-  const rows = (await env.ATLAS.prepare(listedCorpusCropsQuery()).bind(JSON.stringify(ids)).all<Listed>()).results;
+  const rows = (await env.ATLAS.prepare(listedCorpusCropsQuery()).bind(JSON.stringify(ids)).all<CorpusRow>()).results;
   return new Map(rows.map(row => [row.id, row]));
 }
 const boxOf = (row: Listed, entry: Json) => row.x !== null ? { x: row.x, y: row.y, w: row.w, h: row.h } : entry.box ?? null;
@@ -354,7 +355,7 @@ async function line(env: Env, ctx: ExecutionContext, url: URL, id: number, name:
 // record), a page carries its book's dates and its page on みんなで翻刻. A page is named by its key.
 const PAGE_IMAGE = 3000;
 // Part of the edge key of a page's answer: moves when the answer gains or changes a field.
-const PAGE_SHAPE = 8;
+const PAGE_SHAPE = 9;
 // A hosted photo is named by its path among the site's images and by nothing else.
 const hostedPhoto = (photo: unknown) => typeof photo === 'string' && /^\/atlas\/media\/[a-f0-9]{64}\.webp$/.test(photo) ? photo : null;
 function photoRequest(service: string, width: unknown, height: unknown) {
@@ -378,6 +379,18 @@ export function pageView(record: Json, crops: { row: Listed; entry: Json }[]): J
         ...(entry.role ? { role: entry.role } : {}),
         code_point: null, image: entry.image ?? null, state: recordState(row.state), issue: recordIssue(row.issue), tone: entry.tone ?? null, image_size: entry.image_size ?? null })) };
 }
+async function mixedCuts(env: Env, ctx: ExecutionContext, document: string, book: number, key: string) {
+  const mixed = await mixedPages(env, document, ctx);
+  if (!mixed) return null;
+  const entries = mixed.get(key) ?? [];
+  const rows = await listedCorpusCrops(env, [...new Set(entries.map(entry => entry.id))]);
+  for (const [id, row] of rows) {
+    if (row.book !== book || row.kind !== 1) rows.delete(id);
+  }
+  const cuts = await currentMixedCuts(env, entries, rows);
+  return cuts.map(({ row, entry }) => ({ row, entry: { ...entry, image: hostedPhoto(entry.image) } }));
+}
+
 async function sourcePage(env: Env, ctx: ExecutionContext, url: URL, key: string) {
   const stamps = await catalogueStamps(env);
   const cacheKey = new Request(`${url.origin}${url.pathname}?v=${encodeURIComponent(`${PAGE_SHAPE}:${catalogueKey(stamps)}`)}`);
@@ -392,6 +405,7 @@ async function sourcePage(env: Env, ctx: ExecutionContext, url: URL, key: string
     return {
       ...base,
       units,
+      ...(savedOrder && base.mixed ? { ranked_ids: savedOrder.crop_ids } : {}),
       order_custom: Boolean(savedOrder),
       order_revision: savedOrder?.revision ?? 0,
     };
@@ -402,9 +416,13 @@ async function sourcePage(env: Env, ctx: ExecutionContext, url: URL, key: string
   if (page && read?.page) {
     const slots = new Map([...read.bySlot.values()].map(entry => [entry.id, entry.slot]));
     const ids = ((read.page.crops ?? []) as string[]).flatMap(text => slots.has(text) ? [page.id * 2 ** 24 + slots.get(text)!] : []);
-    const [crops, dates] = await Promise.all([listedCrops(env, ids), bookDates(env, read.page.document ?? null, stamps)]);
-    const body = { ...pageView(read.page, ids.flatMap(id => crops.has(id) ? [crops.get(id)!] : [])), ...dates };
-    ctx.waitUntil(caches.default.put(cacheKey, Response.json(body, { headers: { 'cache-control': 'public, max-age=60' } })));
+    const [crops, extra, dates] = await Promise.all([
+      listedCrops(env, ids), mixedCuts(env, ctx, read.page.document, read.book, key),
+      bookDates(env, read.page.document ?? null, stamps),
+    ]);
+    const ordered = ids.flatMap(id => crops.has(id) ? [crops.get(id)!] : []);
+    const body = { ...pageView(read.page, [...ordered, ...(extra ?? [])]), ...dates, ...(extra?.length ? { mixed: true } : {}) };
+    if (extra !== null) ctx.waitUntil(caches.default.put(cacheKey, Response.json(body, { headers: { 'cache-control': 'public, max-age=60' } })));
     return withOverlays(body);
   }
   const corpus = await corpusPageByKey(env, key, ctx);
