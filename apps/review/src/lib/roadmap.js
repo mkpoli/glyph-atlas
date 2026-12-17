@@ -175,6 +175,9 @@ export const STAGES = [
       { edition: 'P.2011（王一）', holder: BNF, href: 'https://gallica.bnf.fr/ark:/12148/btv1b8300232g', iiif: 'https://gallica.bnf.fr/iiif/ark:/12148/btv1b8300232g/manifest.json', sources: ['#2333 (玄晖allen, 2026-12-15)'], status: 'planned' },
       { edition: '裴務齊正字本（王二）', holder: PM, status: 'planned' },
       { edition: '宋濂跋本（王三）', holder: PM, href: 'https://github.com/nk2028/tshet-uinh-images/tree/main/王三/蘇教版', source: 'qieyun-wangsan-gugong', brief: '故宮藏唐寫全本，首尾完具，字體工整。', status: 'published' }] },
+    { title: '唐韻', by: '孫愐', volumes: '5卷', desc: '唐天寶十載（751）孫愐增修之《切韻》系韻書，原書已佚，今存蔣斧舊藏唐寫本去・入聲殘卷。', sources: ['#2578 (千千结, 2026-12-17)'], credit: '千千结', editions: [
+      { edition: '蔣斧舊藏唐寫本殘卷（王國維跋，國圖影印本 A02143）', holder: NLC, href: commons('NLC892-412000002838-151823 唐寫本唐韻殘卷.pdf'), pageCount: 52, credit: '千千结', brief: '存去聲殘部及入聲全卷，每葉23行，有直格。', sources: ['#2578 (千千结, 2026-12-17)'], status: 'planned' },
+      { edition: '蔣斧舊藏唐寫本殘卷（清光緒三十四年〔1908〕影印本）', holder: '國家哲學社會科學文獻中心', href: commons('NCPSSD-70065175 唐寫本唐韻不分卷 第一册.pdf'), pageCount: 53, credit: '千千结', sources: ['#2578 (千千结, 2026-12-17)'], status: 'planned' }] },
     { title: '廣韻', by: '陳彭年、丘雍等', volumes: '5卷', desc: '北宋景德四年（1007）勅修、大中祥符元年（1008）頒行之官修韻書，分206韻，收字26,194。', credit: '千千结', editions: [
       { edition: '北宋殘本（黑水城文獻）', holder: IOM, credit: 'Syzygy', status: 'planned' },
       { edition: '南宋高宗時期刊本', holder: '静嘉堂文庫', credit: 'Syzygy', brief: '南宋早期獨立宋本見證。', status: 'planned' },
