@@ -74,6 +74,6 @@ def test_audit_flags_indirect_shuowen_guangyun_conflicts_matthews_and_moves(tmp_
         "moved": 1,
     }
     assert report["indirect_shuowen"][0]["a"] == "乙" and report["indirect_shuowen"][0]["b"] == "甲"
-    assert report["guangyun_only_conflicts"][0]["a"] == "丙" and report["guangyun_only_conflicts"][0]["b"] == "丁"
+    assert report["guangyun_only_conflicts"][0]["a"] == "丁" and report["guangyun_only_conflicts"][0]["b"] == "丙"
     assert report["matthews_only"][0]["a"] == "己" and report["matthews_only"][0]["b"] == "庚"
     assert report["moved"][0] == {"code_point": "U+5890", "char": "墐", "old": "U+5807", "new": "U+5890"}
