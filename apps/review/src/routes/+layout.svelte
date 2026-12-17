@@ -14,13 +14,8 @@
   import SponsorButton from '$components/SponsorButton.svelte'
   import NotificationBell from '$components/NotificationBell.svelte'
   import { createInspector, provideInspector } from '$lib/inspector.svelte.js'
-<<<<<<< HEAD
-  import { clearCropReturn, consumeCropReturn, isCropPath, isPagePath, relocalizeReturnTarget, rememberCropReturn, shouldClearReturn } from '$lib/cropReturn.js'
-  import { clearInspectQueue, isReviewedItem, markInspectQueueReviewed, nextInspectIndex } from '$lib/inspectQueue.js'
-=======
   import { clearCropReturn, consumeCropReturn, isBrowseReturnPath, isCropPath, isPagePath, relocalizeReturnTarget, rememberCropReturn, rememberLastBrowse, shouldClearReturn } from '$lib/cropReturn.js'
-  import { isReviewedItem, nextInspectIndex } from '$lib/inspectQueue.js'
->>>>>>> origin/main
+  import { clearInspectQueue, isReviewedItem, markInspectQueueReviewed, nextInspectIndex } from '$lib/inspectQueue.js'
   import { prefetchCrop, forgetCrop } from '$lib/cropCache.js'
   import { number } from '$lib/client.js'
   import { createSession, provideSession } from '$lib/session.svelte.js'
