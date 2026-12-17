@@ -107,3 +107,46 @@ export function sortFormList(
   })
   return indexed.map(x => x.entry)
 }
+
+/**
+ * Group a list of form entries by their 構型 from `composed` (preserving the Structure row's group
+ * order, with ungrouped forms in a trailing `{ id: null, label: '', items }` group when present).
+ * Items within each group are sorted according to `mode` (`'crops'`, `'ids'`, or `'structure'`).
+ */
+export function groupFormList(
+  items,
+  composed = [],
+  mode = 'crops',
+  idsMap = null,
+  countOf = v => (v?.count ?? 0) + (v?.corpus_count ?? 0),
+  itemOf = v => v,
+  structureMap = null,
+) {
+  if (!Array.isArray(items) || !items.length) return []
+  const map = structureMap ?? buildStructureMap(composed)
+  const buckets = new Map()
+  const ungrouped = []
+  for (const entry of items) {
+    const ch = itemOf(entry)?.char ?? ''
+    const pos = ch ? map.get(ch) : null
+    if (pos && composed[pos.groupIndex]) {
+      const group = composed[pos.groupIndex]
+      let bucket = buckets.get(pos.groupIndex)
+      if (!bucket) buckets.set(pos.groupIndex, bucket = { id: group.id, label: group.label ?? '', index: pos.groupIndex, items: [] })
+      bucket.items.push(entry)
+    } else {
+      ungrouped.push(entry)
+    }
+  }
+  const ordered = [...buckets.values()]
+    .sort((a, b) => a.index - b.index)
+    .map(({ id, label, items: list }) => ({
+      id,
+      label,
+      items: sortFormList(list, mode, idsMap, countOf, itemOf, map),
+    }))
+  if (ungrouped.length) {
+    ordered.push({ id: null, label: '', items: sortFormList(ungrouped, mode, idsMap, countOf, itemOf, map) })
+  }
+  return ordered
+}

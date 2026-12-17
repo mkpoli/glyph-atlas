@@ -3,9 +3,11 @@
   // them, the character to give them all or a form written as an ideographic description sequence (not
   // while a pair or trigram is chosen, `runs`: its crops are different characters), the result of the
   // last batch save with its undo, and the crops it could not save, by reason, each of which opens. On a
-  // character's page the forms its card lists (`choices`) are offered as the character to give, unsearched.
+  // character's page the forms its card lists (`choices`) are offered as the character to give, unsearched,
+  // with sort (Most crops / By IDS / By structure) and optional grouping by structure.
   import CharacterSearch from './CharacterSearch.svelte'
   import IdsPick from './IdsPick.svelte'
+  import IdsLabel from './IdsLabel.svelte'
   import ContributionTerms from './ContributionTerms.svelte'
   import ScriptText from './ScriptText.svelte'
   import Glyph from './Glyph.svelte'
@@ -13,23 +15,53 @@
   import StyleOptions from './StyleOptions.svelte'
   import { CROP_STYLES } from '../lib/cropStyle.js'
   import { isDescription } from '../lib/ids.js'
+  import { isFigure } from '../lib/mjFigures.js'
   import { reportByReason } from '../lib/corrections.js'
-  import { t } from '../lib/i18n.svelte.js'
-  let { selecting = false, count = 0, confirmable = count, runs = 0, choices = [], target = $bindable(''), style = $bindable(null), busy = false, error = '', done = null, report = [],
+  import { buildIdsMap, buildStructureMap, groupFormList, sortFormList } from '../lib/formSort.js'
+  import { remember, stored } from '../lib/client.js'
+  import { around, formatNumber, t } from '../lib/i18n.svelte.js'
+
+  let { selecting = false, count = 0, confirmable = count, runs = 0, choices = [], structures = [], twins = [], cardChar = '',
+    target = $bindable(''), style = $bindable(null), busy = false, error = '', done = null, report = [],
     onconfirm, onapply, onselectall, onclear, onleave, onundo, onopen, ondismiss } = $props()
   let query = $state('')
+  const VALID_SORTS = new Set(['crops', 'ids', 'structure'])
+  const savedSort = stored('atlas.bulkSort', 'crops')
+  let choiceSort = $state(VALID_SORTS.has(savedSort) ? savedSort : 'crops')
+  let choiceGrouped = $state(stored('atlas.bulkGroup', false) === true)
+  function setChoiceSort(mode) { choiceSort = mode; remember('atlas.bulkSort', mode) }
+  function toggleChoiceGroup() { choiceGrouped = !choiceGrouped; remember('atlas.bulkGroup', choiceGrouped) }
+
+  const countOf = c => (c?.count ?? 0) + (c?.corpus_count ?? 0)
+  const idsMap = $derived(buildIdsMap(structures, twins, cardChar))
+  const structureMap = $derived(buildStructureMap(structures, twins, cardChar))
+  const effectiveSort = $derived(choiceSort === 'structure' && !structures.length ? 'crops' : choiceSort)
+  const effectiveGrouped = $derived(choiceGrouped && structures.length > 0)
+  const canSortChoices = $derived(choices.length > 1 && (structures.length > 0 || choices.some(c => isDescription(c.char) || countOf(c) > 0)))
+  const sortedChoices = $derived(sortFormList(choices, effectiveSort, idsMap, countOf, v => v, structureMap))
+  const groupedChoices = $derived(effectiveGrouped ? groupFormList(choices, structures, effectiveSort, idsMap, countOf, v => v, structureMap) : [])
+
   const groups = $derived(reportByReason(report))
   const entries = $derived(new Map(report.map(entry => [entry.id, entry])))
-  // Outside the unified ideographs' main block a form may be missing from the reader's fonts or look
-  // like another, so its chip names its code point too.
   // What Apply gives the selection: the character or form chosen, the style chosen, or both.
-  const applyLabel = $derived(target && style ? t('bulk.applyBoth', { char: target, style: t(`style.kind.${style}`) })
-    : target ? t('bulk.apply', { char: target }) : style ? t('bulk.applyStyle', { style: t(`style.kind.${style}`) }) : t('bulk.chooseFirst'))
+  const applyParts = $derived(target && style ? around('bulk.applyBoth', 'char', { style: t(`style.kind.${style}`) })
+    : target ? around('bulk.apply', 'char') : null)
+  const applyFallback = $derived(style ? t('bulk.applyStyle', { style: t(`style.kind.${style}`) }) : t('bulk.chooseFirst'))
   const hasApply = $derived(Boolean((target || style) && runs === 0))
   const canConfirm = $derived(count > 0 && confirmable > 0 && !busy)
   const canApply = $derived(count > 0 && hasApply && !busy)
   const outside = char => { const p = char.codePointAt(0); return p > 0x3000 && !(p >= 0x4e00 && p <= 0x9fff) && !(p >= 0x3040 && p <= 0x30ff) }
 </script>
+
+{#snippet choiceBtn(choice)}
+  {@const n = countOf(choice)}
+  {@const rich = isDescription(choice.char) || isFigure(choice.char)}
+  <button type="button" class="bulk-choice" class:active={target === choice.char} aria-pressed={target === choice.char} disabled={busy || runs > 0}
+    title={runs ? t('bulk.apply.runs') : rich ? undefined : choice.code_point ?? choice.char}
+    onclick={() => { if (target === choice.char) { target = ''; query = '' } else { target = choice.char; query = choice.char } }}>
+    {#if rich}<FormText text={choice.char} script={choice.script} lang="zh" tag={false} />{:else}<ScriptText text={choice.char} script={choice.script} lang="zh" titled={false} />{#if outside(choice.char)}<small class="choice-code">{choice.code_point}</small>{/if}{/if}{#if n > 0}<small class="choice-count">{formatNumber(n)}</small>{/if}
+  </button>
+{/snippet}
 
 <div class="bulk-bar" role="region" aria-label={t('bulk.label')}>
   {#if selecting}
@@ -39,7 +71,9 @@
       <div class="bulk-assign">
         <CharacterSearch compact bind:value={query} label={t('bulk.character.label')} placeholder={t('bulk.character.placeholder')}
           oninput={() => target = ''} onselect={item => { target = item.char; query = item.char }} />
-        <button class="bulk-apply" class:primary={hasApply} disabled={!canApply} title={runs ? t('bulk.apply.runs') : undefined} onclick={onapply}>{applyLabel}</button>
+        <button class="bulk-apply" class:primary={hasApply} disabled={!canApply} title={runs ? t('bulk.apply.runs') : undefined} onclick={onapply}>
+          {#if applyParts}{applyParts[0]}<span class="bulk-apply-char"><FormText text={target} lang="zh" inline card={false} tag={false} /></span>{applyParts[1]}{:else}{applyFallback}{/if}
+        </button>
       </div>
       <IdsPick char={target} disabled={busy || runs > 0} title={runs ? t('bulk.apply.runs') : undefined} onuse={sequence => { target = sequence; query = sequence }} />
       <span class="bulk-tools">
@@ -49,12 +83,43 @@
       </span>
     </div>
     {#if choices.length}
-      <div class="bulk-choices" role="group" aria-label={t('chips.forms')}>
-        {#each choices as choice (choice.char)}
-          <button class="bulk-choice" class:active={target === choice.char} aria-pressed={target === choice.char} disabled={busy || runs > 0}
-            title={runs ? t('bulk.apply.runs') : choice.code_point ?? choice.char} onclick={() => { if (target === choice.char) { target = ''; query = '' } else { target = choice.char; query = choice.char } }}>
-            {#if isDescription(choice.char)}<FormText text={choice.char} />{:else}<ScriptText text={choice.char} script={choice.script} lang="zh" titled={false} />{#if outside(choice.char)}<small class="choice-code">{choice.code_point}</small>{/if}{/if}</button>
-        {/each}
+      <div class="bulk-choices-section">
+        {#if canSortChoices}
+          <div class="bulk-choices-controls">
+            <div class="bulk-sort" role="group" aria-label={t('chips.formsSort.label')}>
+              <button type="button" aria-pressed={effectiveSort === 'crops'} onclick={() => setChoiceSort('crops')}>{t('chips.formsSort.crops')}</button>
+              <button type="button" aria-pressed={effectiveSort === 'ids'} onclick={() => setChoiceSort('ids')}>{t('chips.formsSort.ids')}</button>
+              {#if structures.length}
+                <button type="button" aria-pressed={effectiveSort === 'structure'} onclick={() => setChoiceSort('structure')}>{t('chips.formsSort.structure')}</button>
+              {/if}
+            </div>
+            {#if structures.length}
+              <button type="button" class="bulk-group-toggle" aria-pressed={effectiveGrouped} onclick={toggleChoiceGroup}>{t('bulk.groupByStructure')}</button>
+            {/if}
+          </div>
+        {/if}
+        {#if groupedChoices.length}
+          <div class="bulk-choice-groups" role="group" aria-label={t('chips.forms')}>
+            {#each groupedChoices as group (group.id ?? '__none__')}
+              <div class="bulk-choice-group">
+                <span class="bulk-group-label" class:none={!group.label}>
+                  {#if group.label}<IdsLabel text={group.label} />{:else}{t('explore.structure.none')}{/if}
+                </span>
+                <div class="bulk-group-items">
+                  {#each group.items as choice (choice.char)}
+                    {@render choiceBtn(choice)}
+                  {/each}
+                </div>
+              </div>
+            {/each}
+          </div>
+        {:else}
+          <div class="bulk-choices" role="group" aria-label={t('chips.forms')}>
+            {#each sortedChoices as choice (choice.char)}
+              {@render choiceBtn(choice)}
+            {/each}
+          </div>
+        {/if}
       </div>
     {/if}
     <div class="bulk-style" role="group" aria-label={t('style.label')}>
@@ -94,15 +159,33 @@
   .bulk-confirm{display:inline-flex;align-items:center;white-space:nowrap;min-width:0;gap:8px;justify-content:center;padding:10px 18px}
   .bulk-assign{display:flex;align-items:center;gap:8px;flex:1 1 300px;min-width:0}
   .bulk-assign :global(.character-search){flex:1;min-width:0}
-  .bulk-apply{white-space:nowrap;padding:10px 14px;gap:8px}
+  .bulk-apply{display:inline-flex;align-items:center;gap:2px;white-space:nowrap;padding:10px 14px}
+  .bulk-apply-char{display:inline-flex;align-items:center;font-size:1.15em;line-height:1}
+  .bulk-apply.primary .bulk-apply-char :global(*){color:inherit;fill:currentColor}
   .bulk-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-left:auto}
   .bulk-leave{padding:8px 12px}
   .bulk-style{display:flex;align-items:center;gap:12px;flex-basis:100%;min-width:0}
   .bulk-style-label{flex:none;font-size:12px;color:var(--muted)}
-  .bulk-choices{display:flex;flex-wrap:wrap;gap:6px}
-  .bulk-choice{min-width:38px;min-height:38px;padding:3px 8px;font-size:20px;line-height:1.2;justify-content:center;gap:4px;border-radius:6px}
-  .choice-code{font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .bulk-choices-section{display:flex;flex-direction:column;gap:6px}
+  .bulk-choices-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .bulk-sort{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--paper)}
+  .bulk-sort button{border:0;border-radius:0;background:transparent;color:var(--muted);padding:3px 9px;font-size:11px;line-height:1.3;cursor:pointer}
+  .bulk-sort button + button{border-left:1px solid var(--line)}
+  .bulk-sort button:hover{color:var(--ink)}
+  .bulk-sort button[aria-pressed="true"]{color:var(--accent);background:var(--accent-light);font-weight:500}
+  .bulk-group-toggle{border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--muted);padding:3px 9px;font-size:11px;line-height:1.3;cursor:pointer}
+  .bulk-group-toggle:hover{color:var(--ink);border-color:var(--line-strong)}
+  .bulk-group-toggle[aria-pressed="true"]{color:var(--accent);border-color:var(--accent);background:var(--accent-light);font-weight:500}
+  .bulk-choices{display:flex;flex-wrap:wrap;gap:6px;max-height:10.5em;overflow:auto}
+  .bulk-choice-groups{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;max-height:12em;overflow:auto}
+  .bulk-choice-group{display:inline-flex;flex-wrap:wrap;align-items:center;gap:5px;padding:4px 7px;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
+  .bulk-group-label{display:inline-flex;align-items:center;font-size:13px;color:var(--muted);padding-right:4px;border-right:1px solid var(--line)}
+  .bulk-group-label.none{font-size:11px}
+  .bulk-group-items{display:inline-flex;flex-wrap:wrap;gap:4px}
+  .bulk-choice{display:inline-flex;align-items:baseline;min-width:36px;min-height:36px;padding:3px 8px;font-size:19px;line-height:1.2;justify-content:center;gap:4px;border-radius:6px}
+  .choice-code,.choice-count{font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
   .bulk-choice.active{color:var(--accent);border-color:var(--accent);background:var(--accent-light)}
+  .bulk-choice.active .choice-count,.bulk-choice.active .choice-code{color:inherit}
   .quiet{border:0;background:transparent;color:var(--muted);text-decoration:underline;text-underline-offset:3px;padding:6px 4px}
   .bulk-result{gap:8px 12px}
   .bulk-report{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:9.5em;overflow:auto}

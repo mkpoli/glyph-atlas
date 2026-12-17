@@ -81,5 +81,5 @@ export function cardTargets(card) {
   const seen = new Set()
   return [...(selfGrapheme ? [grapheme] : []), ...writes, ...members, ...figures, ...written, ...described, ...seals]
     .filter(v => v?.char && !compatibility(v.char) && !seen.has(v.char) && seen.add(v.char))
-    .map(v => ({ char: v.char, code_point: v.code_point, script: v.script }))
+    .map(v => ({ char: v.char, code_point: v.code_point, script: v.script, count: v.count ?? 0, corpus_count: v.corpus_count ?? 0 }))
 }

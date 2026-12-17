@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { buildIdsMap, buildStructureMap, idsKeyOf, sortFormList } from './formSort.js'
+import { buildIdsMap, buildStructureMap, groupFormList, idsKeyOf, sortFormList } from './formSort.js'
 
 describe('formSort', () => {
   const composed = [
@@ -78,5 +78,21 @@ describe('formSort', () => {
     // Group 0 (s1): own ['時' (100), '𦤀' (5)], then folded ['旹' (200)]; Group 1 (s2): ['时' (50), '吋' (2)]; Ungrouped: ['あ' (999)]
     expect(sortFormList(items, 'structure', idsMap, undefined, undefined, structureMap).map(v => v.char))
       .toEqual(['時', '𦤀', '旹', '时', '吋', 'あ'])
+  })
+
+  it('groups forms by 構型 in Structure row order with trailing ungrouped bucket and sorts within each group', () => {
+    const items = [
+      { char: 'あ', count: 500, corpus_count: 0 },
+      { char: '吋', count: 2, corpus_count: 0 },
+      { char: '时', count: 50, corpus_count: 0 },
+      { char: '旹', count: 10, corpus_count: 0 },
+      { char: '時', count: 100, corpus_count: 0 },
+    ]
+    const grouped = groupFormList(items, composed, 'crops', idsMap)
+    expect(grouped.map(g => [g.id, g.label, g.items.map(v => v.char)])).toEqual([
+      ['s1', '⿰日寺', ['時', '旹']],
+      ['s2', '⿰日寸', ['时', '吋']],
+      [null, '', ['あ']],
+    ])
   })
 })

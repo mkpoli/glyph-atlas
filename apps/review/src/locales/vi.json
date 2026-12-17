@@ -229,6 +229,7 @@
   "bulk.confirmed.other": "Đã xác nhận {count} vùng cắt",
   "bulk.dismiss": "Đóng",
   "bulk.done.other": "Đã đánh dấu {count} vùng cắt là {char}",
+  "bulk.groupByStructure": "Nhóm theo cách ghép",
   "bulk.hint": "Nhấn, click hoặc phím cách để thêm hay bớt, Shift để chọn khoảng, phím mũi tên để di chuyển, Esc để dừng",
   "bulk.kept.other": "{count} đã được xác nhận là chữ đó",
   "bulk.label": "Vùng cắt đã chọn",
