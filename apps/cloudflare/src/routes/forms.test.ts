@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { d1 } from '../forms.test';
 import { cropId, publicId } from '../atlas3';
+import { pendingReviewRowsQuery } from '../atlas3Listing';
 import { LOGICAL } from './review';
 import { DRAWN } from '../drawnFormsData';
 import { drawnHeads } from '../forms';
@@ -460,6 +461,41 @@ describe('the forms routes on glyph-atlas-v3', () => {
     expect(fresh.db.query('SELECT crops FROM form_decisions WHERE kind=?').get('glyph')).toEqual({ crops: JSON.stringify([glyphs[2].crop]) });
   });
 
+  it('attaches pending redraw preview bounds on family, member, and split thumbnails', async () => {
+    const { fresh } = both();
+    const target = glyphs[0].crop;
+    const untouched = glyphs[1].crop;
+    const pageId = Math.floor(target / (2 ** 24));
+    const slot0 = target % (2 ** 24), slot1 = untouched % (2 ** 24);
+    const pageBody = {
+      key: 'doc:p1', book: 1, rev: 1, page: { id: 'doc:p1', document: 'doc', width: 1000, height: 1000 },
+      crops: [
+        { slot: slot0, id: 'u0', box: { x: 10, y: 10, w: 40, h: 40 }, crop_box: { x: 10, y: 10, w: 40, h: 40 }, context_image: '/atlas/media/ctx-f.webp', context_box: { x: 0, y: 0, w: 300, h: 300 } },
+        { slot: slot1, id: 'u1', box: { x: 60, y: 10, w: 40, h: 40 }, crop_box: { x: 60, y: 10, w: 40, h: 40 }, context_image: '/atlas/media/ctx-f.webp', context_box: { x: 0, y: 0, w: 300, h: 300 } },
+      ],
+    };
+    fresh.objects.set(`v3/pages/${pageId}-1.json.gz`, gzipSync(JSON.stringify(pageBody)));
+    fresh.db.exec(`INSERT INTO reviews(crop,gen,at,state,x,y,w,h) VALUES(${target},1,0,0,25,30,45,55)`);
+    const read = async (path: string, query = '') => await formsRoute(
+      fresh.env, new Request(`https://atlas.test${path}${query ? `?${query}` : ''}`), path, new URLSearchParams(query), tools, ctx(),
+    ) as any;
+
+    const fam = await read(`/atlas/forms/families/${encodeURIComponent(FAMILY)}`);
+    const rep0 = fam.items[0].representatives.find((r: any) => r.id === publicId(target));
+    const rep1 = fam.items[0].representatives.find((r: any) => r.id === publicId(untouched));
+    expect(rep0).toMatchObject({ box: { x: 25, y: 30, w: 45, h: 55 }, box_pending: true, context_image: '/atlas/media/ctx-f.webp', context_box: { x: 0, y: 0, w: 300, h: 300 } });
+    expect(rep1.box_pending).toBeUndefined();
+
+    const mem = await read(`/atlas/forms/clusters/${fam.items[0].id}`);
+    expect(mem.items.find((r: any) => r.id === publicId(target))).toMatchObject({ box: { x: 25, y: 30, w: 45, h: 55 }, box_pending: true, context_image: '/atlas/media/ctx-f.webp' });
+    expect(mem.items.find((r: any) => r.id === publicId(untouched)).box_pending).toBeUndefined();
+
+    const spl = await read(`/atlas/forms/split/${fam.items[0].id}`, 'k=2');
+    const splitItems = spl.groups.flatMap((g: any) => g.items);
+    expect(splitItems.find((r: any) => r.id === publicId(target))).toMatchObject({ box: { x: 25, y: 30, w: 45, h: 55 }, box_pending: true, context_image: '/atlas/media/ctx-f.webp' });
+    expect(splitItems.find((r: any) => r.id === publicId(untouched)).box_pending).toBeUndefined();
+  });
+
   it('read every table by an index', () => {
     const { db } = newDatabase();
     // The state reads the first row of `form_families` and of `corpus_follow`.
@@ -468,7 +504,7 @@ describe('the forms routes on glyph-atlas-v3', () => {
   const plans: [string, unknown[]][] = [ [familyClustersQuery('shape'), [FAMILY]], [familyClustersQuery('size'), [FAMILY]],
       [familyGlyphsQuery(), [FAMILY]], [describedClaimsQuery(), [FAMILY]], [clusterQuery(), ['k']], [memberRowsQuery(), ['[]']], [memberDatesQuery(), ['[]']],
       [clusterGlyphsQuery(), [1]], [glyphFamiliesQuery(), ['[]']], [recountQuery(), [FAMILY]], [listFollowQuery(), ['[]']],
-      [formLookupByValueQuery(), ['所\u{E0102}']], [formCropsSampleQuery(), ['f:ivs', 6]],
+      [formLookupByValueQuery(), ['所\u{E0102}']], [formCropsSampleQuery(), ['f:ivs', 6]], [pendingReviewRowsQuery(), ['[]']],
       ...followStatements().map(sql => [sql, []] as [string, unknown[]])];
     for (const [sql, args] of plans) {
       const scans = (db.query('EXPLAIN QUERY PLAN ' + sql).all(...(args as any[])) as { detail: string }[]).map(r => r.detail)

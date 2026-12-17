@@ -8,7 +8,7 @@
 import { codeNames, cropOf, publicId } from '../atlas3';
 import { FINE_STYLE_ALIASES, FINE_STYLE_NAMES, characterCounts, claimsAt, composedBooks, cursorOf, familyClaims, filedCell, filedClaimsKept, filedCounts, flaggedStateCodes, galleryPage, phasesOf,
   rangeCountQuery, reviewedStateCodes, sourceWhere, styleLookup, type Cell, type Filed, type FiledAt, type FineStyle, type GalleryQuery, type Phase, type Source, type StyleLookup } from '../atlas3Gallery';
-import { listingItems } from '../atlas3Listing';
+import { listingItems, pendingPreviewsFor } from '../atlas3Listing';
 import { cardList, characterIds, characterObject, type CharacterObject } from '../atlas3Reference';
 import { currentPointer } from '../atlas3Answers';
 import { catalogueStamps, catalogueVersion, characterKey, claimsKey, publicationKey } from '../atlas3Stamps';
@@ -156,6 +156,22 @@ async function namedGroups(env: Env, detail: Json): Promise<Json> {
     ...(group.representatives ? { representatives: group.representatives.map(sample(true)) } : {}),
     ...(group.anchors ? { anchors: group.anchors.map(sample(false)) } : {}) }));
   return { ...detail, visual_analysis: { ...detail.visual_analysis, groups: named } };
+}
+async function withGroupPendingPreviews(env: Env, detail: Json, ctx?: ExecutionContext): Promise<Json> {
+  const groups: Json[] = detail?.visual_analysis?.groups ?? [];
+  if (!groups.length) return detail;
+  const repIds = groups.flatMap(g => (g.representatives ?? []).map((r: Json) => typeof r.id === 'string' ? cropOf(r.id) : null))
+    .filter((id: number | null): id is number => id !== null);
+  if (!repIds.length) return detail;
+  const pending = await pendingPreviewsFor(env, repIds, ctx);
+  if (!pending.size) return detail;
+  const enriched = groups.map(group => group.representatives
+    ? { ...group, representatives: group.representatives.map((r: Json) => {
+        const crop = typeof r.id === 'string' ? cropOf(r.id) : null;
+        return crop !== null && pending.has(crop) ? { ...r, ...pending.get(crop) } : r;
+      }) }
+    : group);
+  return { ...detail, visual_analysis: { ...detail.visual_analysis, groups: enriched } };
 }
 /** A character's card, by code point or the character itself; 404 when no card has it and it is
  *  neither a description sequence nor an old Hangul syllable. One reference object. */
@@ -1170,12 +1186,13 @@ export async function characterPage(env: Env, ctx: ExecutionContext, url: URL, v
   // its pointer did is the last one's.
   const counted = `${(await currentPointer(env)).pub}:${version}`;
   const includeDerived = url.searchParams.get('derived') !== '0';
-  const [variants, words, usage] = await Promise.all([variantsOf(env, ctx, url.origin, card, counted, claimed, includeDerived),
-    wordsOf(env, ctx, url.origin, detail.char, pubVersion), familyUsage(env, ctx, url.origin, card, counted, claimed)]);
+  const [variants, words, usage, enrichedDetail] = await Promise.all([variantsOf(env, ctx, url.origin, card, counted, claimed, includeDerived),
+    wordsOf(env, ctx, url.origin, detail.char, pubVersion), familyUsage(env, ctx, url.origin, card, counted, claimed),
+    withGroupPendingPreviews(env, detail, ctx)]);
   // A card with no `members` keeps none: an empty list would read as a family with no forms.
-  const listed = detail.grapheme?.members;
+  const listed = enrichedDetail.grapheme?.members;
   const members = listed && usage ? listed.map((member: Json) => ({ ...member, ...(usage.forms[member.char] ?? {}) })) : listed;
-  return { ...detail, ...(listed && usage ? { grapheme: { ...detail.grapheme, members, ...usage.total, sole: usage.sole } } : {}), variants, words, query: detail.code_point };
+  return { ...enrichedDetail, ...(listed && usage ? { grapheme: { ...enrichedDetail.grapheme, members, ...usage.total, sole: usage.sole } } : {}), variants, words, query: enrichedDetail.code_point };
 }
 
 const CITABLE_CHARACTER = /^U\+[0-9A-Fa-f]{4,6}(-U\+[0-9A-Fa-f]{4,6})*$/;
