@@ -142,24 +142,36 @@ function ownCard(text: string, card: { data: Json; detail: Json }, id: number | 
 // A visual group's code and each sample's crop, as the reference object holds them, by the names a page
 // reads: the group's key, and each sample's public id with the address of its image.
 export const groupKeysQuery = () => `SELECT code,key FROM codes WHERE field='visual_group' AND code IN (SELECT value FROM json_each(?))`;
-async function namedGroups(env: Env, detail: Json, ctx?: ExecutionContext): Promise<Json> {
+async function namedGroups(env: Env, detail: Json): Promise<Json> {
   const groups: Json[] = detail?.visual_analysis?.groups ?? [];
   if (!groups.length) return detail;
   const codes = groups.map(g => g.code).filter(code => code != null);
-  const repCrops = groups.flatMap(g => (g.representatives ?? []).map((r: Json) => r.crop)).filter((id: unknown): id is number => typeof id === 'number');
-  const [keyRows, pending] = await Promise.all([
-    codes.length ? env.ATLAS.prepare(groupKeysQuery()).bind(JSON.stringify(codes)).all<{ code: number; key: string }>().then(r => r.results) : [],
-    repCrops.length ? pendingPreviewsFor(env, repCrops, ctx) : new Map<number, Record<string, unknown>>(),
-  ]);
-  const keys = new Map(keyRows.map(r => [r.code, r.key]));
+  const keys = new Map(codes.length ? (await env.ATLAS.prepare(groupKeysQuery()).bind(JSON.stringify(codes)).all<{ code: number; key: string }>())
+    .results.map(r => [r.code, r.key]) : []);
   const sample = (imaged: boolean) => ({ crop, ...rest }: Json) => {
     const id = publicId(crop);
-    return { id, ...(imaged ? { image: `/layers/visual-groups/samples/${id}/image`, ...(pending.get(crop) ?? {}) } : {}), ...rest };
+    return { id, ...(imaged ? { image: `/layers/visual-groups/samples/${id}/image` } : {}), ...rest };
   };
   const named = groups.map(({ code, ...group }) => ({ ...(code == null ? {} : { id: keys.get(code) ?? String(code) }), ...group,
     ...(group.representatives ? { representatives: group.representatives.map(sample(true)) } : {}),
     ...(group.anchors ? { anchors: group.anchors.map(sample(false)) } : {}) }));
   return { ...detail, visual_analysis: { ...detail.visual_analysis, groups: named } };
+}
+async function withGroupPendingPreviews(env: Env, detail: Json, ctx?: ExecutionContext): Promise<Json> {
+  const groups: Json[] = detail?.visual_analysis?.groups ?? [];
+  if (!groups.length) return detail;
+  const repIds = groups.flatMap(g => (g.representatives ?? []).map((r: Json) => typeof r.id === 'string' ? cropOf(r.id) : null))
+    .filter((id: number | null): id is number => id !== null);
+  if (!repIds.length) return detail;
+  const pending = await pendingPreviewsFor(env, repIds, ctx);
+  if (!pending.size) return detail;
+  const enriched = groups.map(group => group.representatives
+    ? { ...group, representatives: group.representatives.map((r: Json) => {
+        const crop = typeof r.id === 'string' ? cropOf(r.id) : null;
+        return crop !== null && pending.has(crop) ? { ...r, ...pending.get(crop) } : r;
+      }) }
+    : group);
+  return { ...detail, visual_analysis: { ...detail.visual_analysis, groups: enriched } };
 }
 /** A character's card, by code point or the character itself; 404 when no card has it and it is
  *  neither a description sequence nor an old Hangul syllable. One reference object. */
@@ -167,10 +179,10 @@ export async function characterCard(env: Env, value: string, tools: CharacterToo
   const text = tools.literal(value);
   const object = text ? await characterObject(env, cp(text), ctx) : null;
   if (object && idsCharacter(text)) {
-    const card = withCandidates({ data: drawnIn(object.data), detail: drawnIn(await namedGroups(env, object.detail, ctx)) }, irgOf(await workingSet(), text));
+    const card = withCandidates({ data: drawnIn(object.data), detail: drawnIn(await namedGroups(env, object.detail)) }, irgOf(await workingSet(), text));
     return { ...card, object };
   }
-  if (object) return { data: drawnIn(object.data), detail: drawnIn(await namedGroups(env, object.detail, ctx)), object };
+  if (object) return { data: drawnIn(object.data), detail: drawnIn(await namedGroups(env, object.detail)), object };
   const row = async () => (await env.ATLAS.prepare('SELECT id FROM graphemes WHERE text=?').bind(text).first<{ id: number }>())?.id ?? null;
   if (idsCharacter(text)) return ownCard(text, withCandidates(describedCard(text), irgOf(await workingSet(), text)), await row());
   if ([...text].length === 1 && isExtJ(text)) return ownCard(text, extJCard(text), await row());
@@ -1174,12 +1186,13 @@ export async function characterPage(env: Env, ctx: ExecutionContext, url: URL, v
   // its pointer did is the last one's.
   const counted = `${(await currentPointer(env)).pub}:${version}`;
   const includeDerived = url.searchParams.get('derived') !== '0';
-  const [variants, words, usage] = await Promise.all([variantsOf(env, ctx, url.origin, card, counted, claimed, includeDerived),
-    wordsOf(env, ctx, url.origin, detail.char, pubVersion), familyUsage(env, ctx, url.origin, card, counted, claimed)]);
+  const [variants, words, usage, enrichedDetail] = await Promise.all([variantsOf(env, ctx, url.origin, card, counted, claimed, includeDerived),
+    wordsOf(env, ctx, url.origin, detail.char, pubVersion), familyUsage(env, ctx, url.origin, card, counted, claimed),
+    withGroupPendingPreviews(env, detail, ctx)]);
   // A card with no `members` keeps none: an empty list would read as a family with no forms.
-  const listed = detail.grapheme?.members;
+  const listed = enrichedDetail.grapheme?.members;
   const members = listed && usage ? listed.map((member: Json) => ({ ...member, ...(usage.forms[member.char] ?? {}) })) : listed;
-  return { ...detail, ...(listed && usage ? { grapheme: { ...detail.grapheme, members, ...usage.total, sole: usage.sole } } : {}), variants, words, query: detail.code_point };
+  return { ...enrichedDetail, ...(listed && usage ? { grapheme: { ...enrichedDetail.grapheme, members, ...usage.total, sole: usage.sole } } : {}), variants, words, query: enrichedDetail.code_point };
 }
 
 const CITABLE_CHARACTER = /^U\+[0-9A-Fa-f]{4,6}(-U\+[0-9A-Fa-f]{4,6})*$/;

@@ -134,7 +134,7 @@ function palette(found: Json, tools: FormTools): Json[] {
 const mostUsed = (counts: Map<string, number>) =>
   [...counts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([char, count]) => ({ char, count }));
 
-async function family(env: Env, codePoint: string, q: URLSearchParams, tools: FormTools) {
+async function family(env: Env, codePoint: string, q: URLSearchParams, tools: FormTools, ctx?: ExecutionContext) {
   const found = await env.ATLAS.prepare('SELECT * FROM form_families WHERE code_point=?').bind(codePoint).first<Json>();
   if (!found) tools.fail(404, 'This family was not clustered.');
   const order = q.get('order') === 'size' ? 'size' : 'shape';
@@ -198,7 +198,7 @@ async function family(env: Env, codePoint: string, q: URLSearchParams, tools: Fo
     ...unusual.map(([crop]) => crop),
     ...[...strays.values()].flatMap(glyphs => glyphs.map(g => g.crop)),
   ]);
-  const pending = await pendingPreviewsFor(env, shownCrops);
+  const pending = await pendingPreviewsFor(env, shownCrops, ctx);
   const items = rawItems.map(({ c, t, reps, unusual, strays }) => ({
     id: c.key, label: c.label, count: c.count, coherence: c.coherence, form: c.form, issue: c.issue, style: c.style,
     exceptions: t.own, assigned: t.assigned, rejected: t.rejected, majority: t.majority, majority_count: t.majorityCount,
@@ -223,7 +223,7 @@ export const memberRowsQuery = () => `SELECT j.value AS crop,c.book,b.key AS doc
 export const memberDatesQuery = () => `SELECT b.key AS document,d.* FROM json_each(?) j JOIN books b ON b.id=j.value
   JOIN book_dates d ON d.book=b.id`;
 
-async function members(env: Env, key: string, q: URLSearchParams, tools: FormTools) {
+async function members(env: Env, key: string, q: URLSearchParams, tools: FormTools, ctx?: ExecutionContext) {
   const cluster = await env.ATLAS.prepare(clusterQuery()).bind(key).first<ClusterRow>();
   if (!cluster) tools.fail(404, 'Unknown cluster.');
   const offset = count(q, 'offset', 0, 1_000_000, tools), limit = count(q, 'limit', 120, 500, tools);
@@ -234,7 +234,7 @@ async function members(env: Env, key: string, q: URLSearchParams, tools: FormToo
   const [rows, pending] = page.length
     ? await Promise.all([
         env.ATLAS.prepare(memberRowsQuery()).bind(JSON.stringify(pageCropIds)).all<Json>().then(r => r.results),
-        pendingPreviewsFor(env, pageCropIds),
+        pendingPreviewsFor(env, pageCropIds, ctx),
       ])
     : [[], new Map<number, Record<string, unknown>>()];
   const byCrop = new Map(rows.map(r => [r.crop as number, r]));
@@ -254,7 +254,7 @@ async function members(env: Env, key: string, q: URLSearchParams, tools: FormToo
 // A cluster's glyphs with their own or a carried decision, along `form_glyph_cluster`.
 export const clusterGlyphsQuery = () => `SELECT crop,cluster,${OWN('form_glyphs')} AS own,form,issue,character,style FROM form_glyphs WHERE cluster=?`;
 
-async function split(env: Env, key: string, q: URLSearchParams, tools: FormTools) {
+async function split(env: Env, key: string, q: URLSearchParams, tools: FormTools, ctx?: ExecutionContext) {
   const k = count(q, 'k', 4, 8, tools), shown = count(q, 'shown', 60, 240, tools);
   if (k < 2) tools.fail(422, 'Invalid k.');
   const cluster = await env.ATLAS.prepare(clusterQuery()).bind(key).first<ClusterRow>();
@@ -269,7 +269,7 @@ async function split(env: Env, key: string, q: URLSearchParams, tools: FormTools
   for (const e of list) groups.set(e[4][k - 2], [...(groups.get(e[4][k - 2]) ?? []), e]);
   const sortedGroups = [...groups.values()].sort((a, b) => b.length - a.length);
   const shownCrops = sortedGroups.flatMap(g => g.slice(0, shown).map(e => e[0]));
-  const pending = await pendingPreviewsFor(env, shownCrops);
+  const pending = await pendingPreviewsFor(env, shownCrops, ctx);
   return { id: cluster!.key, k, groups: sortedGroups.map(g => ({
     count: g.length, ids: g.map(e => publicId(e[0])),
     items: g.slice(0, shown).map(e => ({ ...member(e[0], e[3], settled(cluster!, own.get(e[0])), null, null), ...(pending.get(e[0]) ?? {}) })) })) };
@@ -505,7 +505,7 @@ function decoded(segment: string, tools: FormTools) {
 // bounds a copy's life.
 const FORMS_TTL = 3600;
 // The shape of what `family` and `families` answer; a change to it leaves the older copies behind.
-const FORMS_SHAPE = 5;
+const FORMS_SHAPE = 6;
 type FormsState = { loading: number; lists: string; revision: string | null; decision: number | null; following: number; ledger: number | null; event: number | null; publication: number | null };
 export const stateQuery = () => `SELECT s.loading,s.lists,(SELECT revision FROM form_families LIMIT 1) AS revision,
   (SELECT max(seq) FROM form_decisions) AS decision,EXISTS(SELECT 1 FROM corpus_follow) AS following,
@@ -609,11 +609,11 @@ export async function formsRoute(env: Env, request: Request, path: string, q: UR
   const familyPath = path.match(/^\/atlas\/forms\/families\/([^/]+)$/);
   if (familyPath) {
     const code = decoded(familyPath[1], tools), order = q.get('order') === 'size' ? 'size' : 'shape';
-    return cached(url, state, `family/${encodeURIComponent(code)}/${order}/${state.ledger ?? 0}:${state.event ?? 0}:${state.publication ?? 0}`, () => family(env, code, q, tools), ctx);
+    return cached(url, state, `family/${encodeURIComponent(code)}/${order}/${state.ledger ?? 0}:${state.event ?? 0}:${state.publication ?? 0}`, () => family(env, code, q, tools, ctx), ctx);
   }
   const clusterPath = path.match(/^\/atlas\/forms\/clusters\/(.+)$/);
-  if (clusterPath) return members(env, decoded(clusterPath[1], tools), q, tools);
+  if (clusterPath) return members(env, decoded(clusterPath[1], tools), q, tools, ctx);
   const splitPath = path.match(/^\/atlas\/forms\/split\/(.+)$/);
-  if (splitPath) return split(env, decoded(splitPath[1], tools), q, tools);
+  if (splitPath) return split(env, decoded(splitPath[1], tools), q, tools, ctx);
   return null;
 }

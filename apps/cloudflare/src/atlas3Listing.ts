@@ -5,6 +5,7 @@ import { cropForms } from './cropPanels';
 // decided for it or its cluster, every crop the form a person named for its cut (`has_form`), and every
 // crop its book's dating.
 import { bundle, codeNames, cropItems, pageOf, publicId, slotOf, type CropReads } from './atlas3';
+import { corpusPageByKey } from './corpusPages';
 import { readRecords, recordKey, type RecordPointer } from './records';
 import { codePoints } from './atlas3Answers';
 import { catalogueStamps, publicationKey } from './atlas3Stamps';
@@ -161,13 +162,33 @@ async function resolvePendingPreviews(
     await Promise.all(sibRows.map(async s => {
       siblingPages.set(s.key, (await bundle(env, s.id, s.rev))?.page ?? null);
     }));
+    const missingKeys = [...siblingKeys].filter(key => !siblingPages.get(key));
+    if (missingKeys.length) {
+      await Promise.all(missingKeys.map(async key => {
+        const corpus = await corpusPageByKey(env, key, ctx);
+        if (corpus?.page) {
+          siblingPages.set(key, {
+            id: corpus.page.id,
+            width: corpus.page.width,
+            height: corpus.page.height,
+            photo: corpus.page.photo,
+            service: corpus.page.service,
+          });
+        }
+      }));
+    }
   }
   await Promise.all(unresolved.map(async ({ row, whole, page, box }) => {
-    const sib = !page && typeof whole.source?.page_id === 'string' ? (siblingPages.get(whole.source.page_id) ?? null) : null;
+    const sourcePageId = typeof whole.source?.page_id === 'string' ? whole.source.page_id : null;
+    const sib = !page && sourcePageId ? (siblingPages.get(sourcePageId) ?? null) : null;
     const effectivePage = page ?? sib;
     let preview = effectivePage ? pendingPreviewFromBundle(whole, effectivePage, box) : {};
-    if (!Object.keys(preview).length) {
-      const derived = await resolveDerivedContext(env, whole, effectivePage, row.page_key);
+    if (!Object.keys(preview).length && (effectivePage || whole.source?.image_service)) {
+      // Avoid re-querying D1 for a sibling page already checked above.
+      const probe = !effectivePage && sourcePageId && siblingKeys.has(sourcePageId)
+        ? { ...whole, source: { ...whole.source, page_id: null } }
+        : whole;
+      const derived = await resolveDerivedContext(env, probe, effectivePage, row.page_key);
       if (derived) preview = pendingPreviewFromBundle({ ...whole, ...derived }, effectivePage, box);
     }
     if (Object.keys(preview).length) previews.set(row.id, preview);
