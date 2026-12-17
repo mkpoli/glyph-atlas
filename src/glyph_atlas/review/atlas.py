@@ -551,7 +551,8 @@ def decoded_image(path: str, stamp: int, matte: str | None = "white") -> Image.I
     """Reuse nearby crops without repeatedly decoding the same manuscript image.
 
     Genuine bilevel scans stay in mode `"1"` so display crops encode as lossless WebP
-    instead of lossy RGB. Lossy containers (such as JPEG) are never thresholded.
+    instead of lossy RGB. Lossy containers (such as JPEG) are never thresholded, and any
+    `tRNS` transparency metadata is stripped so bilevel outputs stay opaque.
     """
     with Image.open(path) as image:
         if matte and image.has_transparency_data:
