@@ -580,6 +580,8 @@ describe('a crop\'s record', () => {
     expect(record).toMatchObject({
       id: pub,
       origin: 'corpus',
+      page_id: corpusPageKey,
+      page_number: 1,
       context: true,
       context_basis: 'page_photo',
       context_box: { x: 0, y: 0, w: 2400, h: 3000 },
