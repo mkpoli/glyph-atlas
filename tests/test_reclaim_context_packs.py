@@ -183,3 +183,47 @@ def test_prune_dead_pack_compact_repoint_and_post_upload_retire_guard(reclaim, t
     deletable2, blocked2 = reclaim.check_retire_ready(records, shards, now=now)
     assert deletable2 == ["packs/interleaved.bin"]
     assert len(blocked2) == 1
+
+
+def test_rewrite_iiif_bundle_strips_unit_scale_and_historical_cut_contexts_and_audits_corpus_packs(reclaim):
+    crop_k, ctx_k, cut_img_k, cut_ctx_k = _key("1"), _key("2"), _key("3"), _key("4")
+    iiif_bundle = {
+        "key": "hl:0",
+        "book": 1,
+        "rev": 2,
+        "page": {"width": 5951, "height": 4324, "photo": None, "service": "https://iiif.example.org/iiif/2/p1"},
+        "crops": [
+            {
+                "slot": 0,
+                "id": "hl:0:0",
+                "image": f"/atlas/media/{crop_k}.webp",
+                "context_image": f"/atlas/media/{ctx_k}.webp",
+                "context_box": {"x": 0, "y": 0, "w": 500, "h": 500},
+                "crop_box": {"x": 100, "y": 100, "w": 50, "h": 50},
+                "source_scale": [1, 1],
+                "cuts": [{"cut": 0, "image": f"/atlas/media/{cut_img_k}.webp", "context_image": f"/atlas/media/{cut_ctx_k}.webp"}],
+            },
+            # Non-unit source_scale on IIIF-only page must NOT be stripped (iiifContextFor requires 1:1).
+            {
+                "slot": 1,
+                "id": "hl:0:1",
+                "image": f"/atlas/media/{crop_k}.webp",
+                "context_image": f"/atlas/media/{_key('5')}.webp",
+                "crop_box": {"x": 100, "y": 100, "w": 50, "h": 50},
+                "source_scale": [2, 2],
+            },
+        ],
+    }
+    updated, stripped = reclaim.rewrite_bundle(iiif_bundle)
+    assert updated is not None and updated["rev"] == 3
+    assert stripped == {ctx_k, cut_ctx_k}
+    assert updated["crops"][0]["context_basis"] == "derived_viewport"
+    assert updated["crops"][0]["cuts"] == [{"cut": 0, "image": f"/atlas/media/{cut_img_k}.webp"}]
+    assert updated["crops"][1]["context_image"] == f"/atlas/media/{_key('5')}.webp"
+
+    # Corpus pack audit reads record_place pointers and protects referenced corpus media keys.
+    corpus_img_k, corpus_ctx_k = _key("6"), _key("7")
+    rec_bytes = json.dumps({"image": f"/atlas/media/{corpus_img_k}.webp", "context_image": f"/atlas/media/{corpus_ctx_k}.webp"}).encode()
+    corpus_bundle = {"key": "corpus:0", "rev": 1, "page": None, "crops": [{"slot": 0, "record_place": ["packs/c.bin", 0, len(rec_bytes)]}]}
+    keys = reclaim.collect_corpus_pack_keys([corpus_bundle], lambda _o, off, sz: rec_bytes[off : off + sz])
+    assert keys == {corpus_img_k, corpus_ctx_k}
