@@ -28,7 +28,7 @@ export function isCropEditable(data: Json): boolean {
   if (redrawLimits(data)) return true;
   const s = data?.source_scale ?? [1, 1];
   return Boolean(
-    data?.context_basis === 'page_photo'
+    (data?.context_basis === 'page_photo' || data?.context_basis === 'derived_viewport')
     && data?.context !== false
     && data?.proxyable !== false
     && data?.crop_box
@@ -223,8 +223,9 @@ export function fullPageFor(
   if (typeof photo === 'string' && HOSTED_MEDIA_RE.test(photo)) {
     return { page_image: photo, page_box: { x: 0, y: 0, w, h } };
   }
-  const service = record?.source?.image_service ?? page?.service ?? null;
-  if (!isPublicHttpsService(service)) return null;
+  const srcService = record?.source?.image_service;
+  const service = isPublicHttpsService(srcService) ? srcService : isPublicHttpsService(page?.service) ? page.service : null;
+  if (!service) return null;
   const base = service.replace(/\/+$/, '');
   const side = Math.min(FULL_PAGE_EDGE, Math.max(pageW, pageH));
   const page_image = `${base}/full/${pageW >= pageH ? `${side},` : `,${side}`}/0/default.jpg`;
@@ -362,8 +363,9 @@ export async function resolveDerivedContext(
   if (!page && !record.source?.image_service) page = await collectedScan(env, record);
   const derivedPage = pagePhotoContextFor(record, page);
   if (derivedPage) return derivedPage;
-  const service = record.source?.image_service ?? page?.service ?? null;
-  if (!isPublicHttpsService(service)) return null;
+  const srcService = record.source?.image_service;
+  const service = isPublicHttpsService(srcService) ? srcService : isPublicHttpsService(page?.service) ? page.service : null;
+  if (!service) return null;
   const dims = await resolveIiifPageSize(env, { page_key: pageKey ?? '' } as RecordRow, record, page);
   return iiifContextFor(record, dims, service);
 }
@@ -385,7 +387,11 @@ export async function hydrateCrop(env: Env, row: RecordRow): Promise<FoundCrop |
   if (!effectivePage && row.kind === 1 && record.context !== false && record.proxyable !== false && record.crop_box) {
     const sourcePageId = record.source?.page_id;
     if (typeof sourcePageId === 'string' && sourcePageId) {
-      effectivePage = (await corpusPageByKey(env, sourcePageId))?.page ?? null;
+      try {
+        effectivePage = (await corpusPageByKey(env, sourcePageId))?.page ?? null;
+      } catch (error) {
+        console.warn('Could not read corpus-pages entry for crop', sourcePageId, error);
+      }
     }
   }
   const derived = await resolveDerivedContext(env, record, effectivePage, row.page_key);

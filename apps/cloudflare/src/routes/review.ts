@@ -734,7 +734,10 @@ async function save(env: Env, sent: Json, address: string | null, user: string, 
       let page: Json | null = (await bundle(env, pageOf(row.id), row.pageRevision))?.page ?? null;
       if (!page && glyph) {
         const key = current.source?.page_id ?? current.page_id ?? null;
-        if (typeof key === 'string' && key) page = (await corpusPageByKey(env, key))?.page ?? null;
+        if (typeof key === 'string' && key) {
+          try { page = (await corpusPageByKey(env, key))?.page ?? null; }
+          catch { page = null; }
+        }
       }
       const derived = await resolveDerivedContext(env, current, page, current.page_id ?? null);
       if (derived) {

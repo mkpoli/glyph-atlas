@@ -146,7 +146,7 @@ def repack_record(
     size_cache: dict[Path, tuple[int, int]],
     page_meta: PageMeta | None = None,
     *,
-    pack_context: bool = False,
+    omit_context: bool = False,
 ) -> tuple[dict | None, str]:
     """Return `(rewritten_record, status)` for one published corpus record.
 
@@ -219,18 +219,18 @@ def repack_record(
         new["image_unavailable_reason"] = None
         new.update(tone.crop_tone(rendered))
 
-    if pack_context:
+    if omit_context:
+        # Context and full-page pan are derived from `v3/corpus-pages/` (hosted `page.photo` or IIIF `service`).
+        new["context_image"] = None
+        new["context_box"] = None
+        new["context_basis"] = "page_photo"
+    else:
         context_url = media.local(page_path, coords, context=True)
         pack_key(context_url)
         l, t, r, b = crop_bounds(SimpleNamespace(width=width, height=height), coords, context=True)
         new["context_image"] = context_url
         new["context_box"] = {"x": l, "y": t, "w": r - l, "h": b - t}
         new["context_basis"] = "derived_viewport"
-    else:
-        # Context and full-page pan are derived from `v3/corpus-pages/` (hosted `page.photo` or IIIF `service`).
-        new["context_image"] = None
-        new["context_box"] = None
-        new["context_basis"] = "page_photo"
 
     return new, "rewritten"
 
@@ -244,8 +244,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--list", action="store_true", help="name the packs the records are in, and write nothing")
     parser.add_argument("--corpus-root", type=Path, default=Path("work"),
                         help="corpus root directory for resolving local files (default: work)")
-    parser.add_argument("--pack-context", action="store_true",
-                        help="also pack per-crop 960x1280 context cutouts (default: omit and derive from corpus-pages)")
+    parser.add_argument("--omit-context", action="store_true",
+                        help="skip packing per-crop 960x1280 context cutouts (use only when v3/corpus-pages hosts the book's pages)")
     args = parser.parse_args(argv)
 
     found = placed(args.books)
@@ -296,7 +296,7 @@ def main(argv: list[str] | None = None) -> None:
                         page_cache=page_cache,
                         size_cache=size_cache,
                         page_meta=page_meta,
-                        pack_context=args.pack_context,
+                        omit_context=args.omit_context,
                     )
                     if status.startswith("uncached:"):
                         counts["uncached"] += 1
