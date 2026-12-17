@@ -34,7 +34,7 @@
   import { groupByJibo } from '../lib/kanaJibo.js'
   // `narrowed` is the style group, order and years the gallery is shown with, which the pages of the
   // grapheme and of its forms keep.
-  let { card = null, expand = $bindable('none'), structure = null, narrowed = {}, onreview = null } = $props()
+  let { card = null, expand = $bindable('none'), structure = null, narrowed = {}, onreview = null, onstructures = null } = $props()
   // The page is the grapheme's or the one character's, and the chip of it is marked rather than linked.
   const whole = $derived(expand === 'grapheme')
   const { members, seals, variants, grapheme, writers, sharedWriters, writes, selfGrapheme, shared, written, related, figures, described } = $derived(cardTiers(card))
@@ -152,6 +152,9 @@
     cardChar
     arranging = false
     arrangeFailed = false
+  })
+  $effect(() => {
+    onstructures?.({ items: composed, twins })
   })
   $effect(() => {
     const chars = composedOf, char = cardChar

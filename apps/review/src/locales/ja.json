@@ -229,6 +229,7 @@
   "bulk.confirmed.other": "{count}件を確認しました",
   "bulk.dismiss": "閉じる",
   "bulk.done.other": "{count}件を{char}にしました",
+  "bulk.groupByStructure": "構形でまとめる",
   "bulk.hint": "クリック・タップかSpaceで追加・解除、Shiftで範囲選択、矢印キーで移動、Escで終了",
   "bulk.kept.other": "{count}件はすでにその文字として確認済みでした",
   "bulk.label": "選択中の切り出し",
