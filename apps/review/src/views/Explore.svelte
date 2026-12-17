@@ -1,4 +1,6 @@
 <script>
+  import { damageCause } from '../lib/sourceDamage.js'
+  import { damageLabel } from '../components/SourceDamage.svelte'
   import CropRoles from '../components/CropRoles.svelte'
   import { cropRole, inRoles, roleCounts, roleGroups, readRoles, roleParam } from '../lib/cropRoles.js'
   import { onDestroy, onMount, tick, untrack } from 'svelte'
@@ -9,7 +11,7 @@
   import { tileDate, datingLine, eventLabel } from '../lib/dating.js'
   import StyleFilter from '../components/StyleFilter.svelte'
   import PeriodFilter from '../components/PeriodFilter.svelte'
-  import { FINE_STYLES, fineStyleOf, parseStyleParam, styleParam, styleRank } from '../lib/style.js'
+  import { FINE_STYLES, fineStyleOf, matchesStyleFilter, parseStyleParam, styleParam, styleRank } from '../lib/style.js'
   import { isUnassigned, writtenLabel, visualGroup, matchesVisualGroup, graphemeChar, claimedGrapheme, kanaFolded } from '../lib/identity.js'
   import { categoryOf } from '../../../cloudflare/src/category.ts'
   import Glyph from '../components/Glyph.svelte'
@@ -209,6 +211,8 @@
     return () => { live = false }
   })
   let localStyles = $state(opened?.localStyles ?? null), corpusStyles = $state(opened?.corpusStyles ?? null)
+  let localStylesReviewed = $state(opened?.localStylesReviewed ?? null), corpusStylesReviewed = $state(opened?.corpusStylesReviewed ?? null)
+  let localStylesFlagged = $state(opened?.localStylesFlagged ?? null), corpusStylesFlagged = $state(opened?.corpusStylesFlagged ?? null)
   // Whether the corpus has answered this gallery's first page; a page the server rendered has it.
   let corpusAnswered = $state(Boolean(opened))
   // A run the collection holds no crop of, read one character at a time: its characters are tabs, and
@@ -269,6 +273,8 @@
   const groupMap = $derived(new Map((groupStats?.groups ?? []).map(entry => [entry.group, entry])))
   const activeGroup = $derived(groupMap.get(filter) ?? null)
   const browseStyles = $derived(!flagged && !query.trim() && !grapheme && !work ? (activeGroup?.styles ?? data?.styles ?? null) : (data?.styles ?? null))
+  const browseStylesReviewed = $derived(!flagged && !query.trim() && !grapheme && !work ? (activeGroup?.styles_reviewed ?? data?.styles_reviewed ?? null) : (data?.styles_reviewed ?? null))
+  const browseStylesFlagged = $derived(!flagged && !query.trim() && !grapheme && !work ? (activeGroup?.styles_flagged ?? data?.styles_flagged ?? null) : (data?.styles_flagged ?? null))
   const bottomChecked = $derived(!picked && activeGroup ? activeGroup.checked : data?.counts?.checked)
   const bottomFlagged = $derived(!picked && activeGroup ? activeGroup.need_fixing : data?.counts?.flagged)
   // Unfiltered, the catalogue's own list: a further page keeps it, and so leaves everything gathered from it alone.
@@ -446,6 +452,8 @@
   // the view, so theirs are counted from the tiles shown.
   const shownStyles = items => Object.fromEntries(FINE_STYLES.map(s => [s, items.filter(item => fineStyleOf(item) === s).length]))
   const styles = $derived(styleCounts(visual ? shownStyles(visibleLocal) : localStyles, corpusStyles))
+  const stylesReviewed = $derived(styleCounts(visual ? shownStyles(visibleLocal.filter(reviewed)) : localStylesReviewed, corpusStylesReviewed))
+  const stylesFlagged = $derived(styleCounts(visual ? shownStyles(visibleLocal.filter(item => waiting(tileState(item)))) : localStylesFlagged, corpusStylesFlagged))
   const bookPlace = $derived(new Map(galleryBooks.flatMap((book, i) => book.records.map(record => [record, i]))))
   const bookLoaded = $derived.by(() => {
     if (!byBook) return new Map()
@@ -693,7 +701,7 @@
         return
       }
       if (picked) {
-        if (!append) { local = []; corpus = []; corpusTotal = 0; corpusAfter = null; localAfter = null; localAnswered = false; localStyles = null; corpusStyles = null; corpusAnswered = false }
+        if (!append) { local = []; corpus = []; corpusTotal = 0; corpusAfter = null; localAfter = null; localAnswered = false; localStyles = null; corpusStyles = null; localStylesReviewed = null; corpusStylesReviewed = null; localStylesFlagged = null; corpusStylesFlagged = null; corpusAnswered = false }
         if (byBook) { await loadBooks(id, append); return }
         // Local records page by their own count, and they are shown before the corpus is asked:
         // a corpus that cannot answer must not hide the records this collection does hold.
@@ -705,7 +713,7 @@
         // the collection's own crops, so the tiles from the end of those crops on are drawn again.
         reach = append ? Math.min(reach, local.length) : 0
         local = append ? [...local, ...rows] : rows
-        localStyles = found.styles ?? null; styled = Boolean(found.style_groups)
+        localStyles = found.styles ?? null; localStylesReviewed = found.styles_reviewed ?? null; localStylesFlagged = found.styles_flagged ?? null; styled = Boolean(found.style_groups)
         data = { ...(data ?? {}), query: picked.char, total: found.counts.total, available: found.counts.exact_total,
                  categories: data?.categories ?? [], documents: data?.documents ?? [], counts: data?.counts ?? {} }
         if (append) return
@@ -717,13 +725,13 @@
           const leads = await layerCandidates(picked.code_point, 60, null,
             { scope: corpusScope(expand), visual_group: visual || undefined, style: style || undefined, ...dateParams() })
           if (closed || id !== requestId) return
-          corpusStyles = leads.styles ?? null; corpusAnswered = true
+          corpusStyles = leads.styles ?? null; corpusStylesReviewed = leads.styles_reviewed ?? null; corpusStylesFlagged = leads.styles_flagged ?? null; corpusAnswered = true
           corpus = (leads.glyph_items ?? []).map(item => ({ ...item, label: writtenLabel(item), origin: 'corpus' }))
           corpusTotal = leads.glyphs ?? 0; corpusAfter = leads.next ?? null
           analysis = leads.visual_analysis ?? picked.visual_analysis ?? null
           familyTotal = leads.family_total ?? null; unassignedCount = leads.unassigned_count ?? null
         } catch (e) {
-          if (!closed && id === requestId) { corpusFault = e.status === 502 ? 'error' : 'not-loaded'; corpusStyles = {} }
+          if (!closed && id === requestId) { corpusFault = e.status === 502 ? 'error' : 'not-loaded'; corpusStyles = {}; corpusStylesReviewed = {}; corpusStylesFlagged = {} }
         }
         return
       }
@@ -780,7 +788,7 @@
     const found = await layerBooks(picked.code_point, bookParams(append ? { after: booksAfter } : {}))
     if (closed || id !== requestId) return
     const rows = bookPage(found), held = new Set(galleryBooks.flatMap(book => book.records))
-    if (!append) { localStyles = found.styles.local; corpusStyles = found.styles.corpus }
+    if (!append) { localStyles = found.styles.local; corpusStyles = found.styles.corpus; localStylesReviewed = found.styles_reviewed?.local ?? null; corpusStylesReviewed = found.styles_reviewed?.corpus ?? null; localStylesFlagged = found.styles_flagged?.local ?? null; corpusStylesFlagged = found.styles_flagged?.corpus ?? null }
     styled = Boolean(found.style_groups); localWithheld = found.withheld ?? null; localAnswered = true; corpusAnswered = true; corpusFault = null
     corpusTotal = found.listed.corpus
     // A book whose place moved since the page before is shown where it first was.
@@ -1067,6 +1075,7 @@
   // Whether a choice waits for its card: nothing is picked yet, and no search is on show.
   const picking = () => readingPick !== 0 && readingPick === pickId
   function fitsGallery(row) {
+    if (!flagged && !matchesStyleFilter(row, style)) return false
     if (!picked) return true
     if (!matchesVisualGroup(row, visual)) return false
     if (expand === 'variants') return !isUnassigned(row)
@@ -1112,9 +1121,11 @@
       localWithheld = found.withheld ?? null
       data = { ...(data ?? {}), ...byBook ? { total: found.listed.local, available: found.listed.local } : { total: found.counts.total, available: found.counts.exact_total } }
       localStyles = byBook ? found.styles.local : found.styles ?? null
+      localStylesReviewed = byBook ? (found.styles_reviewed?.local ?? null) : (found.styles_reviewed ?? null)
+      localStylesFlagged = byBook ? (found.styles_flagged?.local ?? null) : (found.styles_flagged ?? null)
       // A corpus that cannot answer keeps what it answered, and so do the decades.
-      if (byBook) { corpusStyles = found.styles.corpus; corpusTotal = found.listed.corpus }
-      else if (leads) { corpusStyles = leads.styles ?? null; corpusTotal = leads.glyphs ?? 0; familyTotal = leads.family_total ?? null; unassignedCount = leads.unassigned_count ?? null }
+      if (byBook) { corpusStyles = found.styles.corpus; corpusStylesReviewed = found.styles_reviewed?.corpus ?? null; corpusStylesFlagged = found.styles_flagged?.corpus ?? null; corpusTotal = found.listed.corpus }
+      else if (leads) { corpusStyles = leads.styles ?? null; corpusStylesReviewed = leads.styles_reviewed ?? null; corpusStylesFlagged = leads.styles_flagged ?? null; corpusTotal = leads.glyphs ?? 0; familyTotal = leads.family_total ?? null; unassignedCount = leads.unassigned_count ?? null }
       if (dated) decadeCounts = [...dated.local, ...dated.corpus]
       if (counted) done()
     } catch { /* The counts stand, and what moved stays due, until the next save or visit. */ }
@@ -1162,6 +1173,8 @@
   let bulkDone = $state(null), bulkReport = $state([])
   // A character's page offers the forms its card lists as the character to give a selection.
   const bulkChoices = $derived(picked ? cardTargets(picked) : [])
+  let cardStructInfo = $state({ items: [], twins: [] })
+  $effect(() => { if (!picked) cardStructInfo = { items: [], twins: [] } })
   // Crops "Looks right" confirmed on this page: their tick says so, so they drop the empty select box until chosen again.
   let confirmedHere = $state(new Set())
   /** A corpus glyph whose image this site may not show cannot be judged from the grid. A pair or trigram
@@ -1613,7 +1626,11 @@
       try { back = await unstyleCrops(done.styled) }
       catch (e) { back = { styled: e.styled ?? [], refused: e.refused ?? [], kept: e.kept ?? [] }; failed = e }
       finally { bulkBusy = false }
-      if (back.styled.length) restyle(back.styled)
+      if (back.styled.length) {
+        const missing = back.styled.some(({ after }) => shownAs(after) && !tileById(after.id))
+        restyle(back.styled)
+        if (missing) { moved('facets'); await load() }
+      }
       const left = done.styled.filter(({ after }) => !back.styled.some(each => each.after.id === after.id))
       if (left.length) { bulkDone = { ...done, styled: left }; bulkError = failed ? failure(failed) : back.kept.length ? t('client.pausedKept') : t('bulk.refused', { count: left.length }); return }
       if (done.kind === 'style') { bulkDone = null; return }
@@ -1793,7 +1810,7 @@
   let growing = false, current = entry()
   const capture = () => ({ data, items, error, grapheme, work, seed, query, filter, picked, expand, local, corpus, visual, analysis,
     familyTotal, unassignedCount, corpusTotal, corpusFault, localAfter, corpusAfter, localAnswered, style, styled, dateOrder, bookSort, bookPer, galleryBooks, booksAfter,
-    yearRange, decadeCounts, decadesFor: decadeCounts ? decadesFor : '', localStyles, corpusStyles, corpusAnswered, split, sample, sampleFault,
+    yearRange, decadeCounts, decadesFor: decadeCounts ? decadesFor : '', localStyles, corpusStyles, localStylesReviewed, corpusStylesReviewed, localStylesFlagged, corpusStylesFlagged, corpusAnswered, split, sample, sampleFault,
     collection, groupStats, localWithheld, cropCounts, countsAsked: Boolean(cropCounts), runs, runsFailed, runsFor: runs || runsFailed ? runsFor : null,
     runKind, homeRuns, scattered, scatteredFor: scattered.length ? scatteredFor : null, charRuns,
     charRunsFor: charRuns?.char === charRunsFor ? charRunsFor : '', confirmedHere, showWithheld, hideReviewed, roles, scrollY })
@@ -1809,7 +1826,7 @@
     familyTotal = back.familyTotal; unassignedCount = back.unassignedCount; corpusTotal = back.corpusTotal; corpusFault = back.corpusFault; localAfter = back.localAfter;
     corpusAfter = back.corpusAfter; localAnswered = back.localAnswered; style = back.style; styled = back.styled;
     dateOrder = back.dateOrder; bookSort = back.bookSort ?? ''; if (back.bookPer) bookPer = back.bookPer; galleryBooks = back.galleryBooks; booksAfter = back.booksAfter; failedBook = ''; bookAutoLoads = new Map(); booksRead += 1; yearRange = back.yearRange; decadeCounts = back.decadeCounts;
-    decadesFor = back.decadesFor; localStyles = back.localStyles; corpusStyles = back.corpusStyles;
+    decadesFor = back.decadesFor; localStyles = back.localStyles; corpusStyles = back.corpusStyles; localStylesReviewed = back.localStylesReviewed ?? null; corpusStylesReviewed = back.corpusStylesReviewed ?? null; localStylesFlagged = back.localStylesFlagged ?? null; corpusStylesFlagged = back.corpusStylesFlagged ?? null;
     corpusAnswered = back.corpusAnswered; split = back.split; sample = back.sample; sampleFault = back.sampleFault;
     collection = back.collection; groupStats = back.groupStats ?? groupStats; localWithheld = back.localWithheld; cropCounts = back.cropCounts;
     countsAsked = back.countsAsked; runs = back.runs; runsFailed = back.runsFailed; runsFor = back.runsFor;
@@ -1895,7 +1912,7 @@
 {#snippet tileCaption(item)}
   {#if tagged}<span class="role-frame" class:auxiliary={cropRole(item) === 'nonheadword' && item.role !== 'gloss'}></span>{/if}
   <span class="tile-caption">
-    <span class="tile-label"><span class="tile-glyph" class:unassigned={isUnassigned(item)}>{@render tileLabel(item)}</span>{#if shownGrapheme(item)}<span class="tile-grapheme" title={t('chips.grapheme')}><ScriptText {...isUnassigned(item) ? labelParts(tileGrapheme(item)) : { text: shownGrapheme(item) }} titled={false} /></span>{/if}{#if tileState(item) === 'checked' || !flagged && waiting(tileState(item))}<span class="tile-verdict" aria-hidden="true">{tileState(item) === 'checked' ? '✓' : '!'}</span>{/if}</span>
+    <span class="tile-label"><span class="tile-glyph" class:unassigned={isUnassigned(item)}>{@render tileLabel(item)}</span>{#if damageCause(item)}<span class="damage" title={damageLabel(damageCause(item))}>{damageLabel(damageCause(item))}</span>{/if}{#if shownGrapheme(item)}<span class="tile-grapheme" title={t('chips.grapheme')}><ScriptText {...isUnassigned(item) ? labelParts(tileGrapheme(item)) : { text: shownGrapheme(item) }} titled={false} /></span>{/if}{#if tileState(item) === 'checked' || !flagged && waiting(tileState(item))}<span class="tile-verdict" aria-hidden="true">{tileState(item) === 'checked' ? '✓' : '!'}</span>{/if}</span>
     <span class="tile-footer">{#if tileCount(item)}{@const count = tileCount(item)}<span class="tile-count" title={[...count.lines, t('tile.countScope')].join('\n')}>{count.text}</span>{/if}{#if tileState(item) === 'withheld'}<span class="tile-withheld">{t('repair.withheld')}</span>{/if}{#if tileDate(item)}<span class="tile-year">{tileDate(item)}</span>{/if}{#if workTitle(item)}<span class="tile-work">{workTitle(item)}</span>{/if}<span class="tile-arrow">↗</span></span>
   </span>
 {/snippet}
@@ -2004,15 +2021,15 @@
       </div>
     </div>
   </div>
-  {#if !picked}<StyleFilter counts={browseStyles} value={style} onchange={value => { style = value; load() }} />{/if}
+  {#if !picked}<StyleFilter counts={browseStyles} reviewed={browseStylesReviewed} flagged={browseStylesFlagged} value={style} onchange={value => { style = value; load() }} />{/if}
   {#if imaging && ImageSearchComponent}<ImageSearchComponent given={imaging} onclose={() => imaging = null} {inspect} />{/if}
   {#if error}<div class="error-message" role="alert">{error}<button onclick={() => load()}>{t('common.retry')}</button></div>{/if}
   {#if split}<div class="split-term"><span>{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}<ScriptText text={split.term} />{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}</span>
     <div class="split-tabs" role="group" aria-label={t('explore.byCharacter')}>{#each split.parts as part}<button type="button" aria-pressed={split.active === part} onclick={() => openPart(part)}><ScriptText text={part} /></button>{/each}</div></div>{/if}
   {#if picked}
-    <CharacterChips card={picked} bind:expand {structure} narrowed={{ style, ...(expand === 'variants' ? {} : { order: dateOrder === 'structure' ? '' : dateOrder, sort: dateOrder === 'book' ? bookSort : '', per: dateOrder === 'book' && bookPer !== BOOK_PER_DEFAULT ? bookPer : '', years: yearRange }), ...displayOptions() }} />
+    <CharacterChips card={picked} bind:expand {structure} onstructures={info => cardStructInfo = info} narrowed={{ style, ...(expand === 'variants' ? {} : { order: dateOrder === 'structure' ? '' : dateOrder, sort: dateOrder === 'book' ? bookSort : '', per: dateOrder === 'book' && bookPer !== BOOK_PER_DEFAULT ? bookPer : '', years: yearRange }), ...displayOptions() }} />
     {#if charRuns?.char === picked.char && charRuns.items.length}<RunStrip runs={charRuns.items} heading={t('explore.runs.with', { char: picked.char })} />{/if}
-    {#if !structure && (styled || style)}<StyleFilter counts={styles} value={style} onchange={value => { style = value; load() }} />{/if}
+    {#if !structure && (styled || style)}<StyleFilter counts={styles} reviewed={stylesReviewed} flagged={stylesFlagged} value={style} onchange={value => { style = value; load() }} />{/if}
     {#if !structure && picked && expand !== 'variants'}<PeriodFilter counts={decadeCounts} value={yearRange} order={dateOrder} sort={bookSort} byStructure={expand === 'grapheme'} jiboOrder={kanaGrapheme} onchange={value => { yearRange = value; load() }} onorder={value => { const wasBook = dateOrder === 'book'; dateOrder = value; if (value === 'book' || value === 'structure') visual = ''; if (wasBook || value === 'book' || value === 'year' || !value) load() }} onsort={value => { bookSort = value; load() }} />{/if}
     {#if !structure && expand === 'grapheme' && !byBook && !byStructure && VisualGroupsComponent}<VisualGroupsComponent {analysis} count={familyTotal} unassigned={unassignedCount} value={visual} onchange={value => { visual = value; load() }} />{/if}
     <p class="find-count" role="status">
@@ -2074,7 +2091,7 @@
   {#if !loading && !display.length && roleHidden}
     <div class="empty"><button class="primary" onclick={() => changeRoles(roleGroups)}>{t('cropRole.showAll')}</button></div>
   {:else if !choosing && !loading && !sections.length && !(byBook && !error && (hasMore || growingBook))}<div class="empty"><span class="empty-mark">{picked || (settled && settled.total === 0) ? '∅' : flagged ? '✓' : '∅'}</span><h2>{#if picked}<ScriptLine line={withText(corpusFault ? 'explore.empty.samplesFailed' : 'explore.empty.noOccurrenceOf', 'char', { char: galleryName(subject ?? picked) })} />{:else if settled && settled.total === 0}{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}{@render term()}{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}{:else}{flagged ? t('explore.empty.nothingFlagged') : t('explore.empty.noCharacters')}{/if}</h2>{#if query}<button class="primary" onclick={clearQuery}>{t('explore.clearSearch')}</button>{:else}<a href={localize('/review')} class="primary">{t('explore.startRound')}</a>{/if}</div>{/if}
-  {#if selecting || bulkDone || bulkError || bulkReport.length}<BulkBar {selecting} count={selected.size} {confirmable} runs={runsChosen.length} choices={bulkChoices} bind:target={bulkTarget} bind:style={bulkStyle} busy={bulkBusy} error={bulkError} done={bulkDone} report={bulkReport}
+  {#if selecting || bulkDone || bulkError || bulkReport.length}<BulkBar {selecting} count={selected.size} {confirmable} runs={runsChosen.length} choices={bulkChoices} structures={cardStructInfo.items} twins={cardStructInfo.twins} cardChar={picked?.char ?? ''} bind:target={bulkTarget} bind:style={bulkStyle} busy={bulkBusy} error={bulkError} done={bulkDone} report={bulkReport}
     onconfirm={confirmSelected} onapply={() => applyBulk(false)} onapplyconfirm={() => applyBulk(true)} onselectall={selectShown} onclear={clearSelection} onleave={stopSelecting} onundo={undoBulk} onopen={openReported}
     ondismiss={() => { bulkDone = null; bulkError = ''; bulkReport = [] }} />{/if}
   {#if hasMore && !loading && !error && moreByHand}
@@ -2092,6 +2109,7 @@
   :global(:root:not([data-gallery="grid"])) .role-frame{bottom:var(--collage-caption)}
   .glyph-tile:is(.decided-checked,.decided-flagged,.selected) .role-frame{--edge:4px}
   .role-frame.auxiliary{border-style:dotted}
+  .damage{min-width:0;overflow:hidden;text-overflow:ellipsis;padding:2px 5px;border-radius:4px;background:light-dark(#fff0d8,#432c1c);color:light-dark(#8c420a,#ffc689);font-size:11px;font-weight:600;line-height:1.3}
   .glyph-tile[data-role="unclassified"] .role-frame{border-width:1px;border-style:dashed}
   .noscript-note{margin:0 0 12px;color:var(--muted);font-size:14px}
   .split-term{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:4px 0 10px;font-size:13px;color:var(--muted)}

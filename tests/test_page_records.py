@@ -147,4 +147,8 @@ def test_a_page_keeps_no_photograph_unless_every_condition_holds(scripts, scan):
     assert "photo" not in export.page_record(scan, book(), [])
     # A cached IIIF page still gets a hosted photo so the site prioritizes its own copy.
     served_cached = scan.model_copy(update={"image": "https://x.org/iiif/2/p"})
+    assert hosted.eligible(served_cached, book()) is True
     assert hosted(served_cached, book()) is not None
+    # Opted-out or uncached pages are ineligible, so the exporter retains per-crop context cutouts for them.
+    assert export.PagePhotos(media, packs, unhosted={"doc"}, unhosted_sources=set()).eligible(scan, book()) is False
+    assert hosted.eligible(served_uncached, book()) is False

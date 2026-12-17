@@ -149,8 +149,9 @@ characters:
   U+1B11E:
     letter: む
 
-# Explicit orthographic families. Only unambiguous one-modern/one-old pairs in the
-# first (character) cell of the official table are included. Multi-character old-form
+# Explicit orthographic families. Includes unambiguous one-modern/one-old pairs in the
+# first (character) cell of the official Jōyō table and curated shape-variant families
+# backed by cited lexicographical or textual attestations. Multi-character old-form
 # entries, compatibility ideographs and semantic/phonetic equivalences stay separate.
 # The representative labels a family; it never replaces an occurrence's code point.
 sources:
@@ -168,6 +169,9 @@ sources:
   cjkvi-variants:
     title: CJKVI Variants Database (cjkvi-variants)
     url: https://github.com/cjkvi/cjkvi-variants
+  kehong-yinyi:
+    title: 可洪《新集藏經音義隨函錄》（《可洪音義》「侵𥌓：常去反」），經《漢典》引錄
+    url: https://www.zdic.net/hans/%F0%A5%8C%93
 families:
   U+4E07: {members: [万, 萬], relation: shinjitai-kyujitai, sources: [joyo-2010]}
   U+4E0E: {members: [与, 與], relation: shinjitai-kyujitai, sources: [joyo-2010]}
@@ -292,6 +296,7 @@ families:
   U+65E7: {members: [旧, 舊], relation: shinjitai-kyujitai, sources: [joyo-2010]}
   U+663C: {members: [昼, 晝], relation: shinjitai-kyujitai, sources: [joyo-2010]}
   U+6681: {members: [暁, 曉], relation: shinjitai-kyujitai, sources: [joyo-2010]}
+  U+66D9: {members: [曙, 𥌓], relation: shape-variant, sources: [kehong-yinyi]}
   U+66FD: {members: [曽, 曾], relation: shinjitai-kyujitai, sources: [joyo-2010]}
   U+6761: {members: [条, 條], relation: shinjitai-kyujitai, sources: [joyo-2010]}
   U+6765: {members: [来, 來], relation: shinjitai-kyujitai, sources: [joyo-2010]}

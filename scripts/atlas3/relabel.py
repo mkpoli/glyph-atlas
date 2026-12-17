@@ -44,11 +44,20 @@ def script_of(character):
     return Script(script_of_identity(character))
 
 
+_PAGE_BUNDLE_CACHE: dict[tuple[int, int], dict[int, dict]] = {}
+
+
 def entry_of(atlas, cid):
     """A crop's entry in its page's published bundle."""
-    (rev,) = atlas.execute("SELECT rev FROM pages WHERE id=?", (cid // PAGE,)).fetchone()
-    body = json.loads(gzip.decompress((OUT / "pages" / f"{cid // PAGE}-{rev}.json.gz").read_bytes()))
-    return next(e for e in body["crops"] if e["slot"] == cid % PAGE)
+    pid = cid // PAGE
+    (rev,) = atlas.execute("SELECT rev FROM pages WHERE id=?", (pid,)).fetchone()
+    key = (pid, rev)
+    by_slot = _PAGE_BUNDLE_CACHE.get(key)
+    if by_slot is None:
+        body = json.loads(gzip.decompress((OUT / "pages" / f"{pid}-{rev}.json.gz").read_bytes()))
+        by_slot = {e["slot"]: e for e in body["crops"]}
+        _PAGE_BUNDLE_CACHE[key] = by_slot
+    return by_slot[cid % PAGE]
 
 
 def crop_of(atlas, cid):
@@ -148,13 +157,33 @@ def ngrams(moved, mirror, atlas, runs):
             members = [m for m in (r["first"], r["second"], r["third"]) if m is not None]
             heads, written = graphemes_of(r["graphemes"]), graphemes_of(r["text"]) if r["text"] else None
             if any(len(parts) != len(members) for parts in (heads, written) if parts):
-                sys.exit(f"the run of {name(first)} reads {r['graphemes']} as {r['text']}: not one grapheme a crop")
-            for i, member in enumerate(members):
-                if member in moved:
-                    if written:
-                        written[i] = moved[member][0]
-                    if heads:
-                        heads[i] = moved[member][1]
+                # Reconstruct run text from moved / live crop labels when an earlier unlabelled member made the stored run short.
+                rebuilt_written, rebuilt_heads = [], []
+                for member in members:
+                    if member in moved:
+                        rebuilt_written.append(moved[member][0])
+                        rebuilt_heads.append(moved[member][1])
+                    else:
+                        row = atlas.execute(
+                            "SELECT g.text, h.text FROM crops c JOIN graphemes g ON g.id=c.char "
+                            "JOIN graphemes h ON h.id=coalesce(g.head, g.id) WHERE c.id=?",
+                            (member,),
+                        ).fetchone()
+                        if not row or not row[0]:
+                            rebuilt_written = []
+                            break
+                        rebuilt_written.append(row[0])
+                        rebuilt_heads.append(row[1])
+                if len(rebuilt_written) != len(members):
+                    continue
+                written, heads = rebuilt_written, rebuilt_heads
+            else:
+                for i, member in enumerate(members):
+                    if member in moved:
+                        if written:
+                            written[i] = moved[member][0]
+                        if heads:
+                            heads[i] = moved[member][1]
             (book,) = atlas.execute("SELECT key FROM books WHERE id=?", (r["book"],)).fetchone()
             out.append((r["size"], "".join(heads), "".join(written) if written else None, r["hand"], name(first), name(r["second"]),
                         name(r["third"]), book, 1))

@@ -271,8 +271,8 @@ def _identity(label: str, *, scheme: str = SCHEME, policy: str = POLICY) -> str:
 
 def custom(sequence: str) -> Structure:
     """A reader-created 構形 from a written IDS sequence: variation selectors are dropped,
-    compatibility ideographs and custom parts are normalized, and approximate or subtracting
-    operators are refused. Matches the Worker's `customStructureLabel`."""
+    compatibility ideographs, custom parts and curated lossless component folds are normalized, and
+    approximate or subtracting operators are refused. Matches the Worker's `customStructureLabel`."""
     cleaned = SELECTORS.sub("", unicodedata.normalize("NFC", sequence.strip()))
     named = representation.typed(cleaned)
     if named.scheme != "ids":

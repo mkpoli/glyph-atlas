@@ -22,7 +22,7 @@ mock.module('../src/lib/layers.js', () => ({
   },
 }))
 
-const { cardStructures, customStructure, headTarget, layouts, NAMES, proposed, standing, structureTarget } = await import('../src/lib/structures.js')
+const { cardStructures, customStructure, groupsFromStanding, headTarget, layouts, NAMES, proposed, standing, structureTarget } = await import('../src/lib/structures.js')
 
 describe('reading structures beyond NAMES', () => {
   it('chunks composable names by NAMES and merges every answer into known', async () => {
@@ -173,10 +173,41 @@ describe('customStructure', () => {
     expect(b).toEqual(a)
   })
 
+  it('accepts ASCII IDS operator aliases such as lr and tb', async () => {
+    const aliased = await customStructure('lr木𡗗')
+    const direct = await customStructure('⿰木𡗗')
+    expect(aliased).toEqual(direct)
+  })
+
   it('rejects non-IDS, malformed, approximate, and subtracting sequences', async () => {
     expect(await customStructure('峰')).toEqual({ problem: 'invalid' })
     expect(await customStructure('⿰木')).toEqual({ problem: 'invalid' })
     expect(await customStructure('〾⿻一乚')).toEqual({ problem: 'unstructured' })
     expect(await customStructure('㇯鸟丶')).toEqual({ problem: 'unstructured' })
+  })
+})
+
+describe('groupsFromStanding', () => {
+  it('rebuilds structure groups with claimed and folded metadata in char order', () => {
+    const known = new Map([
+      ['器', { id: 'st:a', label: '⿳吅犬吅', by: null, others: [], part: null }],
+      ['噐', { id: 'st:b', label: '⿳吅工吅', by: ['u1'], others: [], part: null }],
+      ['𽓻', { id: 'st:a', label: '⿳吅犬吅', by: ['u1'], others: [], part: { id: 'st:p', label: '⿳吅大吅', by: ['u1'] } }],
+    ])
+    expect(groupsFromStanding(known, ['器', '噐', '𽓻', '無'])).toEqual([
+      {
+        id: 'st:a',
+        label: '⿳吅犬吅',
+        chars: ['器', '𽓻'],
+        claimed: { '𽓻': ['u1'] },
+        folded: [{ id: 'st:p', label: '⿳吅大吅', by: ['u1'], chars: ['𽓻'] }],
+      },
+      {
+        id: 'st:b',
+        label: '⿳吅工吅',
+        chars: ['噐'],
+        claimed: { '噐': ['u1'] },
+      },
+    ])
   })
 })

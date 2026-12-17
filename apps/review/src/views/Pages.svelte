@@ -1,4 +1,6 @@
 <script>
+  import { damageCause } from '../lib/sourceDamage.js'
+  import { damageLabel } from '../components/SourceDamage.svelte'
   import CropRoles from '../components/CropRoles.svelte'
   import { cropRole, inRoles, roleCounts, roleGroups } from '../lib/cropRoles.js'
   import { onMount, tick, untrack } from 'svelte'
@@ -666,6 +668,7 @@
               {#if box}
                 {#if editing || showFrames}
                   <rect data-unit={unit.id} data-role={unitRole(unit)} class="unit-box"
+                        class:damaged={!!damageCause(unit)}
                         class:auxiliary={unitRole(unit) === 'nonheadword' && unit.role !== 'gloss'}
                         class:manual={unit.manual || (unit.detected && !unit.proposed)}
                         class:proposed={unit.proposed}
@@ -899,6 +902,7 @@
                   <span class="box-seq">{idx + 1}</span>
                   <span class="box-glyph" style:background={unit.tone ?? undefined}>{#if unit.image && thumbsReady}<img src={unit.image} alt="" loading="lazy" decoding="async" fetchpriority="low" />{:else if !unit.image && isDescription(effectiveChar(unit))}<FormText text={effectiveChar(unit)} inline card={false} />{:else if !unit.image && effectiveChar(unit)}<ReferenceGlyph char={effectiveChar(unit)} code_point={unit.code_point ?? ''} size="sm" />{:else if !unit.image}<span class="box-none">?</span>{/if}</span>
                   <span class="box-name">{#if isDescription(effectiveChar(unit))}<FormText text={effectiveChar(unit)} inline card={false} />{:else}{effectiveChar(unit) || unitLabel(unit)}{/if}</span>
+                  {#if damageCause(unit)}<span class="damage">{damageLabel(damageCause(unit))}</span>{/if}
                   <small>{unit.isNew ? t('pages.batch.new') : isEdited(unit) ? t('pages.batch.modified') : tagged ? roleLabel(unit) : origin(unit)}</small>
                 </button>
                 {#if editing && isManualCrop(unit)}
@@ -974,6 +978,8 @@
   .unit-box.focused{fill:light-dark(#6356e533, #6356e533);stroke:var(--accent-solid);stroke-width:3}
   .unit-box.proposed{fill:light-dark(#0e8a7a2e, #0e8a7a2e);stroke:light-dark(#0e8a7a, #0e8a7a);stroke-width:2.5;stroke-dasharray:3 2}
   .unit-box[data-role]{stroke:var(--role-color);fill:color-mix(in srgb,var(--role-color) 8%,transparent)}
+  .unit-box.damaged{stroke:light-dark(#b04408,#ff9748);stroke-width:2.5;stroke-dasharray:7 2;fill:#e779161a}
+  .damage{font-size:11px;font-weight:600;color:light-dark(#924205,#ffc689)}
   .unit-box.edited{fill:light-dark(#0e8a7a29, #0e8a7a29);stroke:light-dark(#0e8a7a, #0e8a7a);stroke-width:2.5}
   .unit-box.bad-crop{fill:light-dark(#d9302526, #d9302526);stroke:light-dark(#d93025, #d93025);stroke-dasharray:4 2}
   .unit-box.selected{fill:light-dark(#6356e533, #6356e533);stroke:var(--accent-solid);stroke-width:3;cursor:move}

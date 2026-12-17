@@ -9447,6 +9447,50 @@ def test_deepseek_nudges_empty_say_after_tool_calls_and_turn_recovers_after_work
     assert any("卡住" in m[1].get("body", "") or "缓" in m[1].get("body", "") for m in matrix.sent)
 
 
+def test_deepseek_flat_recovers_when_nudge_also_returns_empty_say_and_called_never_ghosts(tmp_path):
+    calls = []
+
+    class DoubleEmptySayDeepSeek(fish_bot.DeepSeek):
+        def _post(self, body, *, timeout=None, kind="chat"):
+            calls.append(body)
+            if len(calls) == 1:
+                return {"choices": [{"message": {
+                    "role": "assistant", "content": "",
+                    "tool_calls": [{"id": "tc1", "type": "function",
+                                    "function": {"name": "characters", "arguments": '{"text": "史"}'}}],
+                }}]}
+            if len(calls) in (2, 3):
+                # Both the post-tool round AND the tool_choice=none nudge return {"say": ""}
+                return {"choices": [{"message": {
+                    "role": "assistant",
+                    "content": '{"say": "", "react": null, "sticker": null, "issue": false}',
+                }}]}
+            # Call 4: tool-free flattened recovery must succeed
+            assert "tools" not in body and "tool_choice" not in body
+            return {"choices": [{"message": {
+                "role": "assistant",
+                "content": '{"say": "明代文人科举外也常读史汉和文选～", "react": null, "sticker": null, "issue": false}',
+            }}]}
+
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "chat.sqlite3"), owner="mkpoli")
+    ds = DoubleEmptySayDeepSeek("key")
+    act = ds.act("中文", "", [message_row("鱼，明代文人一般读啥书呢 他们读史汉不 读不读文选")], {},
+                 task="called", trigger=0, bot_user_id=USER, lookup=lookup)
+    assert act.say == ("明代文人科举外也常读史汉和文选～",)
+    assert len(calls) == 4
+
+    # Even when no working ack was sent (fast turn), a direct call with completely empty Act must not ghost
+    bot, matrix, store = make_bot(tmp_path / "bot_no_ack")
+    store.add_event("$q_fast_empty", ROOM, "@qq_user:example", fish_bot.now_ms(), "鱼，明代文人一般读啥书呢", "m.text", backfilled=False)
+    bot.lookup = fish_bot.Lookup(FakeWeb(), None, store, owner="mkpoli")
+    bot.gemini.act = lambda *a, **kw: fish_bot.Act(
+        say=(), react="", react_to=None, sticker="", issue=False, feedback=False, pr=False, recap=False, remember=False, interest=0
+    )
+    res = bot.turn(ROOM, "$q_fast_empty", task="called")
+    assert res.say and any("卡住" in s or "缓" in s for s in res.say)
+    assert any("卡住" in m[1].get("body", "") or "缓" in m[1].get("body", "") for m in matrix.sent)
+
+
 def test_queue_bookget_tool_creates_labelled_issue_and_blocks_invalid_hosts(tmp_path):
     captured = []
     gh = fish_bot.GitHub("fake-token", "mkpoli/glyph-atlas")
@@ -9995,6 +10039,68 @@ def test_rcc_rounds_and_unverified_write_claim_guard():
         ("珍字集覽裡最接近的是 R+12B1（⿱負⿰負負），跟老師要的字不一樣。",),
         set(),
     ) == []
+
+    # Partial write where R+1A43 was created but R+1A44 was extrapolated/fabricated must be caught
+    assert fish_bot._detect_unverified_rcc_write_claims(
+        ("已記的：⿰纟韋 新建為 R+1A43，⿰纟從 新建為 R+1A44，並把這張圖也記進 R+1991",),
+        {"R+1A43", "R+1991"},
+        seen_codes={"R+1A43", "R+1991"},
+        context_codes=set(),
+    ) == ["R+1A44"]
+
+    # Verified write + legitimate comparison to a read-only record seen via rare_search_records passes
+    assert fish_bot._detect_unverified_rcc_write_claims(
+        ("已新建 R+1A43，與已編碼的 R+12B1 不同。",),
+        {"R+1A43"},
+        seen_codes={"R+1A43", "R+12B1"},
+        context_codes=set(),
+    ) == []
+
+    # Never-seen code mentioned even without a write verb is caught when seen_codes/context_codes are tracked
+    assert fish_bot._detect_unverified_rcc_write_claims(
+        ("對應條目是 R+9999。",),
+        set(),
+        seen_codes={"R+12B1"},
+        context_codes=set(),
+    ) == ["R+9999"]
+
+
+def test_compendium_reply_image_guard_and_maintainer_alias(tmp_path):
+    assert not fish_bot._has_compendium_pictures({})
+    assert not fish_bot._has_compendium_pictures({"sighting": {"pictures": []}})
+    assert fish_bot._has_compendium_pictures({"pictures": [{"url": "mxc://example/img1"}]})
+    assert fish_bot._has_compendium_pictures({"sighting": {"pictures": [{"url": "mxc://example/img1"}]}})
+
+    class FakeCompendium:
+        agent = None
+        instructions = ""
+
+        def tools(self):
+            return [{"name": "add_record"}, {"name": "add_sighting"}]
+
+        def writes(self, name):
+            return name in ("add_record", "add_sighting")
+
+        def takes_agent(self, _name):
+            return False
+
+        def call(self, _name, _args):
+            return {"code": "R+1A44"}
+
+    store = fish_bot.Store(tmp_path / "rcc_img.db")
+    lookup = fish_bot.Lookup(None, None, owner="mkpoli", store=store, compendium=FakeCompendium())
+    lookup.here = ROOM
+    lookup.caller = "@user:example"
+    lookup.offer_compendium = True
+    lookup.may_write = True
+    lookup.reply_image_mxc = "mxc://example/reply-photo"
+
+    err = lookup._compendium("add_record", {"ids": "⿰禾鬼", "sighting": {"source": "book"}})
+    assert "error" in err and "mxc://example/reply-photo" in err["error"]
+
+    # Maintainer alias 你家胡妹 is seeded under mkpoli
+    mkpoli_row = next(row for row in fish_bot.SEED_IDENTITIES if row[0] == "mkpoli")
+    assert "你家胡妹" in mkpoli_row[3]
 
 
 def test_format_chat_isolates_active_thread_and_marks_other_threads(tmp_path):

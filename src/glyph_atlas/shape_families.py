@@ -121,8 +121,9 @@ A form an earlier pass joined to its full form is held to the same rules, and pa
 alone, where one of them says so; a curated pair stays.
 
 A ruling of `data/vocab/grapheme-rulings.tsv` settles a pair before these rules do: `one` joins the form to the
-full form named, the only one it then has, and `two` keeps the form out of every family that character is in; of two
-full forms it says whether rule 2 joins them. What 7 says of the rest of the form's family still holds.
+full form named, the only one it then has, and `two` keeps the form out of every family that character is in
+(in the 異寫字 pass as well as the standard-form pass); of two full forms it says whether rule 2 joins them.
+What 7 says of the rest of the form's family still holds.
 
 A form the second pass put elsewhere leaves that family with what hangs on it alone (备 under 留, 壳 under
 売), and a form that heads its own takes the whole of it along (黄). The joined family keeps the head of
@@ -698,6 +699,16 @@ def _join_yixiezi(
         gone, keep = group[min(leaf, key=ord)], group[min(target, key=ord)]
         if gone is keep:
             continue  # two groups tied to each other only, joined from the other side already
+        barred = {
+            (a, b) for (a, b), ruling in rulings.items()
+            if not ruling.one and (
+                (a in gone.members and b in keep.members) or (b in gone.members and a in keep.members)
+            )
+        }
+        if barred:
+            settled.update(barred)
+            refuse("ruled two characters", edges[0])
+            continue
         if any(different.get(char, set()) & keep.members for char in gone.members):
             refuse("a pair the relations keep apart, through the family", edges[0])
             continue

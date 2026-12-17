@@ -244,3 +244,26 @@ def test_detect_red_boxes_downscales_by_pixel_budget_with_per_axis_rescaling(mon
     assert len(boxes) == 1
     x, y, w, h = boxes[0]
     assert 395 <= x <= 420 and 5 <= y <= 25 and 55 <= w <= 85 and 55 <= h <= 85
+
+
+def test_multibox_evidence_keeps_cuts_unlabelled(tmp_path: Path) -> None:
+    cache = tmp_path / "cache" / "irg-ws2024"
+    tsv_path = _build_fixture(cache)
+    # Overwrite evidence 1 with a 2-box multi-character sheet.
+    _make_boxed_image(
+        cache / irg_ws2024.EVIDENCE_DIR / "gz-evidence" / "GZ-3932501.jpg",
+        (400, 240),
+        [(30, 40, 80, 90), (220, 40, 80, 90)],
+    )
+    out = tmp_path / "work" / "irg-ws2024"
+    counts = irg_ws2024.import_all(out, cache=cache, tsv_path=tsv_path, serials={"00001"}, offline=True)
+    assert counts["units"] == 2
+    assert counts["ambiguous_multi_box"] == 2
+    assert counts["unidentified"] == 2
+    units = list(tables.read(out / "units.parquet", Unit))
+    for u in units:
+        assert u.classification == Classification.UNIDENTIFIED
+        assert u.text_source is None
+        assert u.unicode is None
+        assert u.meta["ambiguous_multi_box"] is True
+        assert u.upstream["candidate_ids"] == "⿰㐅丂"

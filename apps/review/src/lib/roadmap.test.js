@@ -1995,5 +1995,10 @@ describe('roadmap stats', () => {
     expect(liveWork.credit).toBe('allen')
     expect(liveWork.creditUser).toBe('u-allen')
     expect(liveWork.editions[0].credit).toBe('allen')
+
+    // 丹鉛總錄 (Syzygy, 2026-12-16)
+    const danqian = misc.find(w => w.title === '丹鉛總錄')
+    expect(danqian).toMatchObject({ by: '楊慎', volumes: '27卷', credit: 'Syzygy' })
+    expect(danqian.editions[0]).toMatchObject({ holder: '國家圖書館（臺北）', pageCount: 554, status: 'planned' })
   })
 })

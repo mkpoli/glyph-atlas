@@ -433,17 +433,25 @@ def unit_of(
     box: tuple[int, int, int, int] | None,
     rel_path: str,
     sha256: str,
+    ambiguous_multi_box: bool = False,
 ) -> Unit:
     """Convert one materialized archived WS2017/WS2021 evidence cut into a `Unit`."""
-    if item.unicode is not None:
+    if ambiguous_multi_box:
+        classification = Classification.UNIDENTIFIED
+        text_source = None
+        code_point = None
+    elif item.unicode is not None:
         classification = Classification.IDENTIFIED
         text_source = chr(int(item.unicode.removeprefix("U+"), 16))
+        code_point = item.unicode
     elif item.ids is not None:
         classification = Classification.UNENCODED
         text_source = item.ids
+        code_point = None
     else:
         classification = Classification.UNIDENTIFIED
         text_source = None
+        code_point = None
 
     ws_code = f"{item.ws.upper()}-{item.serial}"
     suffix = f"b{box_idx}" if box_idx is not None else "full"
@@ -464,7 +472,9 @@ def unit_of(
     if item.region:
         upstream["region"] = item.region
     if item.ids:
-        upstream["ids"] = item.ids
+        upstream["candidate_ids" if ambiguous_multi_box else "ids"] = item.ids
+    if ambiguous_multi_box and item.unicode:
+        upstream["candidate_unicode"] = item.unicode
     if item.unified_to:
         upstream["unified_to"] = item.unified_to
     if item.description:
@@ -480,6 +490,8 @@ def unit_of(
     }
     if box is None:
         meta["unboxed"] = True
+    if ambiguous_multi_box:
+        meta["ambiguous_multi_box"] = True
 
     return Unit(
         id=unit_id,
@@ -490,7 +502,7 @@ def unit_of(
         kind=UnitKind.CHAR,
         granularity="char",
         text_source=text_source,
-        unicode=item.unicode,
+        unicode=code_point,
         classification=classification,
         script=Script.HAN,
         style=style.UNASSESSED,
@@ -519,7 +531,7 @@ def import_all(
     src_tsv = Path(tsv_path) if tsv_path is not None else ensure_tsv(cache, raw, refresh=refresh, offline=offline)
     rows = parse_tsv(src_tsv.read_text(encoding="utf-8"))
 
-    counts: Counter[str] = Counter(red_box=0, fallback_full=0, missing_evidence=0)
+    counts: Counter[str] = Counter(red_box=0, ambiguous_multi_box=0, fallback_full=0, missing_evidence=0)
     units: list[Unit] = []
     seen_keys: set[tuple[str, str]] = set()
 
@@ -548,6 +560,7 @@ def import_all(
                 break
             boxes = irg_ws2024.detect_red_boxes(page_img)
             if boxes:
+                ambiguous = len(boxes) > 1
                 for box_idx, box in enumerate(boxes):
                     if limit is not None and len(units) >= limit:
                         break
@@ -567,9 +580,12 @@ def import_all(
                             box=box,
                             rel_path=rel_path,
                             sha256=sha256,
+                            ambiguous_multi_box=ambiguous,
                         )
                     )
                     counts["red_box"] += 1
+                    if ambiguous:
+                        counts["ambiguous_multi_box"] += 1
                     seen_keys.add((item.ws, item.serial))
             else:
                 spec = _crop_spec_hash(item.cache_key, page_idx, None)

@@ -361,7 +361,7 @@
   {/if}
   {#if arranging && structureDialog}
     {@const StructureDialog = structureDialog}
-    <StructureDialog of={written} forms={arranged} known={structureOf} read={stands} current={open ? current : chosen ?? current} close={() => arranging = false} changed={rearranged} />
+    <StructureDialog of={written} forms={arranged} known={structureOf} read={stands} current={open ? current : chosen ?? current} close={() => arranging = false} onupdate={liveKnown => { if (liveKnown) structureOf = liveKnown }} changed={rearranged} />
   {/if}
   {#if picking}
     <div class="form-picker" role="dialog" aria-label={t('form.add')}>

@@ -1,6 +1,8 @@
 <script>
   import ContributionTerms from './ContributionTerms.svelte'
   import ProductionBadge, { productionLabel } from './ProductionBadge.svelte'
+  import { damageCause } from '../lib/sourceDamage.js'
+  import SourceDamage from './SourceDamage.svelte'
   import SourceCredit from './SourceCredit.svelte'
   import CropChanges from './CropChanges.svelte'
   import { pageLink } from '../lib/licence.js'
@@ -316,6 +318,22 @@
     close()
   }
 
+  const insect = $derived(data && damageCause(data) === 'insect')
+  async function toggleDamage() {
+    if (busy || !fresh || unavailable || data?.damage_revision == null) return
+    const current = generation, was = data
+    busy = true
+    error = ''
+    try {
+      const saved = await request(`/atlas/characters/${encodeURIComponent(was.id)}/insect-damage`, {
+        id: crypto.randomUUID(), damage_revision: was.damage_revision, marked: !insect,
+      })
+      fieldSaved(saved, was)
+    } catch (e) {
+      if (!closed && current === generation) error = e.message
+    } finally { busy = false }
+  }
+
   async function save(matches = false) {
     if (busy || !data || !fresh || unavailable || !loaded || imageFailed || (!matches && needsChoice)) return
     // A replaced crop is saved as the crop on screen, not the retired one the link named.
@@ -510,7 +528,15 @@
       </div>
       <div class="inspector-right">
         <div class="inspector-production">{#if productionLabel(data)}<ProductionBadge item={data} />{/if}</div>
-        <div class="inspector-title">{#if naming || !isUnassigned(data)}<CropTitle char={naming ?? data.written_character ?? data.label} script={data.script} />{#if !isGraphemeUnknown(data) || naming}<ZiLink character={naming ?? readAs(data)?.char ?? data.written_character ?? data.label} /><RareLink character={typeof form === 'string' && isDescription(form) ? form : (naming ?? data.written_character ?? data.label)} cropId={data.id} grapheme={readAs(data)?.char ?? ''} />{/if}{:else}<h2 class="unassigned-title copyable">{t('corpus.unassigned')}{#if graphemeChar(data) && !isGraphemeUnknown(data)}<span class="title-grapheme" title={t('chips.grapheme')}><ScriptText {...labelParts(graphemeChar(data))} titled={false} /></span><CopyValue value={graphemeChar(data)} />{/if}</h2>{/if}{#if data.repair?.reason}<span class="repair-note" title={data.repair.reason}>{data.repair.withheld ? t('repair.withheld') : data.repair.verified ? t('repair.checked') : t('repair.machine')}</span>{:else if repairOf(data)?.label === 'no-class'}<span class="repair-note" title={t('repair.reason.noClass')}>{t('repair.noClass')}</span>{/if}{#if data.box_pending}<ReviewState tone="waiting" text={t('character.crop.pending')} />{/if}{#if naming}{:else if data.needs_segmentation}<ReviewState tone="waiting" text={t('corpus.state.needsSplitting')} />{:else if data.state === 'checked' || repairOf(data)?.kind === 'verified'}<ReviewState tone="checked" text={t('state.checked')} />{:else if data.state === 'flagged'}<ReviewState tone="flagged" text={t('state.flagged')} />{:else if data.state === 'hard'}<ReviewState tone="waiting" text={t('state.hard')} />{:else if data.state === 'stale'}<ReviewState tone="waiting" text={t('corpus.state.sourceChanged')} />{:else}<ReviewState text={t('state.unchecked')} />{/if}</div>
+        <div class="inspector-title">{#if naming || !isUnassigned(data)}<CropTitle char={naming ?? data.written_character ?? data.label} script={data.script} />{#if !isGraphemeUnknown(data) || naming}<ZiLink character={naming ?? readAs(data)?.char ?? data.written_character ?? data.label} /><RareLink character={typeof form === 'string' && isDescription(form) ? form : (naming ?? data.written_character ?? data.label)} cropId={data.id} grapheme={readAs(data)?.char ?? ''} />{/if}{:else}<h2 class="unassigned-title copyable">{t('corpus.unassigned')}{#if graphemeChar(data) && !isGraphemeUnknown(data)}<span class="title-grapheme" title={t('chips.grapheme')}><ScriptText {...labelParts(graphemeChar(data))} titled={false} /></span><CopyValue value={graphemeChar(data)} />{/if}</h2>{/if}{#if data.repair?.reason}<span class="repair-note" title={data.repair.reason}>{data.repair.withheld ? t('repair.withheld') : data.repair.verified ? t('repair.checked') : t('repair.machine')}</span>{:else if repairOf(data)?.label === 'no-class'}<span class="repair-note" title={t('repair.reason.noClass')}>{t('repair.noClass')}</span>{/if}{#if data.box_pending}<ReviewState tone="waiting" text={t('character.crop.pending')} />{/if}{#if naming}{:else if data.needs_segmentation}<ReviewState tone="waiting" text={t('corpus.state.needsSplitting')} />{:else if data.state === 'checked' || repairOf(data)?.kind === 'verified'}<ReviewState tone="checked" text={t('state.checked')} />{:else if data.state === 'flagged'}<ReviewState tone="flagged" text={t('state.flagged')} />{:else if data.state === 'hard'}<ReviewState tone="waiting" text={t('state.hard')} />{:else if data.state === 'stale'}<ReviewState tone="waiting" text={t('corpus.state.sourceChanged')} />{:else}<ReviewState text={t('state.unchecked')} />{/if}
+          {#if data.damage_revision != null}
+            <button type="button" class="damage-toggle" role="switch" aria-checked={insect}
+              disabled={busy || !fresh || unavailable} onclick={toggleDamage}>
+              {t('damage.insect')}<span aria-hidden="true"></span>
+            </button>
+          {/if}
+        </div>
+        {#if data.source_damage}<SourceDamage damage={data.source_damage} cause={damageCause(data)} />{/if}
         {#if !data.needs_segmentation}<CropGrapheme item={data} {naming} disabled={busy || !fresh || !Object.hasOwn(data, 'grapheme_claim')} working={value => busy = value} saved={fieldSaved} suggestions={titleSuggestions} />{/if}
         {#if data.source_label != null && (data.needs_segmentation || isUnassigned(data) || (data.written_character ?? data.label) !== data.source_label)}<p class="corpus-source-label">{#if data.needs_segmentation}<span>{t('corpus.characterCount', { count: data.character_count })} · </span>{/if}{t('corpus.sourceLabel', { source: data.source?.corpus === 'codh-full' ? 'CODH' : (data.source?.corpus || t('corpus.genericName')) })} <b lang="ja">{data.source_label}</b> <ZiLink character={data.source_label} compact />{#if !isUnassigned(data) && (data.written_character ?? data.label) !== data.source_label}<span> → <b lang="ja">{data.written_character ?? data.label}</b> · {t('corpus.atlasCorrection')}</span>{/if}</p>{/if}
         {#if !unassigned}<div class="inspector-words">
@@ -537,6 +563,12 @@
 </dialog>
 
 <style>
+  .damage-toggle{display:inline-flex;align-items:center;gap:7px;margin-inline-start:auto;min-height:34px;padding:4px 6px;border:0;background:transparent;font-size:13px;color:var(--muted)}
+  .damage-toggle span{display:flex;align-items:center;width:30px;height:18px;padding:3px;border-radius:12px;background:var(--muted)}
+  .damage-toggle span::before{content:"";width:12px;height:12px;border-radius:50%;background:var(--surface)}
+  .damage-toggle[aria-checked=true]{color:light-dark(#8c420a,#ffc689)}
+  .damage-toggle[aria-checked=true] span{justify-content:flex-end;background:light-dark(#a85416,#ffc689)}
+
   .inspector-words{margin:4px 0 12px}
   .inspector-title+:global(.crop-review),.corpus-source-label+:global(.crop-review){margin-top:16px}
   .unassigned-title{font-size:28px}

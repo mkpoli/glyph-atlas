@@ -1,0 +1,10 @@
+id: joyokanjihyo
+name: 常用漢字表 新旧字体・許容字体（文化庁）
+publisher: 文化庁；轉錄：mandel59
+kind: reference-table
+url: https://github.com/mandel59/joyokanjihyo
+licence: PD
+licence_evidence: https://github.com/mandel59/joyokanjihyo
+attribution: 文化庁『常用漢字表』（平成22年内閣告示第2号，mandel59/joyokanjihyo整理）
+notes:
+  - Shinjitai/kyujitai and tolerated-form (許容字体) pairs imported via han-variants.

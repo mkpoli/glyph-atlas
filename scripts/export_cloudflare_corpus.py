@@ -28,6 +28,7 @@ from glyph_atlas.corpus.index import (
     _unit_row,
 )
 from glyph_atlas.credit_line import credit_line
+from glyph_atlas.damage import damage_fields
 from glyph_atlas.importers.codh_all import reading_place
 from glyph_atlas.review.media import MediaCache
 
@@ -388,9 +389,10 @@ def export(output, *, resume=False, published=None, corpora=None, skip=frozenset
                 if not _character_unit_row(row):
                     continue
                 char = _char_of_codepoint(row.get("unicode")) or row.get("text_source")
-                if not char:
+                damage = damage_fields(row.get("meta"))
+                if not char and not damage:
                     continue
-                joined = _unit_row(corpus, context, row, char, row.get("unicode") or "")
+                joined = _unit_row(corpus, context, row, char or "", row.get("unicode") or "")
                 if joined.get("image_licence") not in PROXYABLE:
                     counts["licence-link-only"] += 1
                     continue
@@ -444,6 +446,7 @@ def export(output, *, resume=False, published=None, corpora=None, skip=frozenset
                     context_basis="derived_viewport" if context_box else None, crop_box=box,
                     record_url=resolver._record_url(corpus, joined, box),
                     extra={"kind": "char", "method": joined.get("method"), "basis": "upstream_bbox" if box else "upstream_crop",
+                    **damage,
                     **({"role": row["role"]} if row.get("role") else {}),
                     **({"script": row["script"]} if row.get("script") else {}),
                     **({"source_label_scope": scope} if (scope := label_scope(row)) else {}),

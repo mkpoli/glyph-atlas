@@ -1,5 +1,6 @@
-# Pairs of a standard form (简体字 or 新字体) and a full form, or of two full forms of one, ruled on by hand, which
-# scripts/build_character_table.py reads before the rules of src/glyph_atlas/shape_families.py decide them.
+# Pairs of a standard form (简体字 or 新字体) and a full form, two full forms of one, or two characters
+# linked by the 異寫字 pass, ruled on by hand, which scripts/build_character_table.py reads before the
+# rules of src/glyph_atlas/shape_families.py decide them.
 # ruling: `one` character, joined, or `two`, kept apart; by and date: who ruled, and when (`owner`: the pair lists the
 # owner approved; `kept`: one grapheme before the rules, left as it was with no ruling yet); note: why, or the source.
 form	full	ruling	by	date	note
@@ -38,3 +39,4 @@ form	full	ruling	by	date	note
 𫄨	絺	one	kept	2026-11-25	one before this table, joined by an earlier pass, not on the lists of 2026-11-25; 絺 is of the grapheme of 黹, another character of the table
 暅	𣈶	one	kept	2026-11-25	one before this table, joined by an earlier pass, not on the lists of 2026-11-25; 𣈶 is of the grapheme of 晅, another character of the table
 𨱑	鐄	one	kept	2026-11-25	one before this table, joined by an earlier pass, not on the lists of 2026-11-25; 鐄 is of the grapheme of 簧, another character of the table
+墐	堇	two	owner	2026-12-17	partial overlap (qín 黏土); 說文解字 9014 and 9120; 異體字字典 B00574 and B00549

@@ -49,7 +49,7 @@ UNIT_COLUMNS = ("id,origin,character,family,visual_group,production,category,sta
 #: What a crop's record holds about its cut: kept from an earlier run of a resumed export while the
 #: crop's image is the same, since the images they describe are already packed. `tone` and `image_size`
 #: (`glyph_atlas.tone`) are what the site paints in the crop's place until its image arrives.
-CUT_KEYS = ("context_image", "context", "context_box", "line", "source_scale", "crop_editable", "crop_box",
+CUT_KEYS = ("context_image", "context", "context_box", "context_basis", "line", "source_scale", "crop_editable", "crop_box",
             "tone", "image_size")
 
 
@@ -258,9 +258,12 @@ class PagePhotos:
         self.media, self.packs = media, packs
         self.unhosted = registry.unhosted_documents() if unhosted is None else frozenset(unhosted)
         self.unhosted_sources = registry.unhosted_sources() if unhosted_sources is None else frozenset(unhosted_sources)
+        self._eligible = {}
 
-    def __call__(self, page, doc):
-        if (doc is None
+    def eligible(self, page, doc) -> bool:
+        """Whether `page` receives a hosted page photograph in this export."""
+        if (page is None
+                or doc is None
                 or registry.is_page_hosting_opted_out(
                     page.document_id,
                     unhosted=self.unhosted,
@@ -268,6 +271,14 @@ class PagePhotos:
                 )
                 or not doc.image_rights
                 or str(doc.image_rights.licence) not in PROXYABLE):
+            return False
+        cache_key = (page.id, page.document_id, page.sha256, page.image)
+        if cache_key not in self._eligible:
+            self._eligible[cache_key] = page_file(page) is not None
+        return self._eligible[cache_key]
+
+    def __call__(self, page, doc):
+        if not self.eligible(page, doc):
             return None
         path = page_file(page)
         if path is None:
@@ -404,6 +415,7 @@ def export(dataset: Path, output: Path, *, resume=False, pages: set[str] | None 
     db = sqlite3.connect(output / "catalogue.sqlite")
     schema(db)
     packs = Packs(output, db)
+    page_photos = PagePhotos(media, packs)
     with lookup_scope():
         existing = {r[0] for r in db.execute("SELECT id FROM units")}
         listing = endpoints["/atlas"](limit=10**7)
@@ -439,7 +451,10 @@ def export(dataset: Path, output: Path, *, resume=False, pages: set[str] | None 
                 data, stored = db.execute("SELECT data,visual FROM units WHERE id=?", (item["id"],)).fetchone()
                 earlier = json.loads(data)
                 if earlier.get("image") == item["image"]:
-                    cut = {key: earlier[key] for key in CUT_KEYS if key in earlier}
+                    # If a previously kept crop relied on a hosted page photo (no per-crop cutout) and its
+                    # page is no longer eligible for page hosting, recut so it receives a cutout.
+                    if earlier.get("context_image") is not None or page_photos.eligible(page, doc):
+                        cut = {key: earlier[key] for key in CUT_KEYS if key in earlier}
                     visual = json.loads(stored)
                 else:
                     # A crop whose box moved since the earlier run (a reviewer redrew it) is cut again from
@@ -454,15 +469,22 @@ def export(dataset: Path, output: Path, *, resume=False, pages: set[str] | None 
                 spec = media.descriptor(key)
                 path = media.roots[spec["source"]] / spec["path"]
                 box = spec["box"]
-                cut = {"context_image": media.local(path, box, context=True), "context": bool(box),
-                       "context_box": None, "line": None, "source_scale": [1, 1], "crop_editable": bool(box)}
+                hosted_page = page_photos.eligible(page, doc)
+                # Hosted pages serve their single packed page photograph as the crop's context view,
+                # avoiding ~25-50x duplicated 960x1280 context cutouts per dense page. Unhosted pages
+                # keep per-crop context cutouts.
+                cut = {"context_image": None if hosted_page else media.local(path, box, context=True),
+                       "context": bool(box), "context_box": None,
+                       **({"context_basis": "page_photo"} if hosted_page and box else {}),
+                       "line": None, "source_scale": [1, 1], "crop_editable": bool(box)}
                 if box:
-                    with Image.open(path) as picture:
-                        left, top, right, bottom = atlas.crop_bounds(picture, box, context=True)
-                    cut["context_box"] = {"x": left, "y": top, "w": right-left, "h": bottom-top}
+                    if not hosted_page:
+                        with Image.open(path) as picture:
+                            left, top, right, bottom = atlas.crop_bounds(picture, box, context=True)
+                        cut["context_box"] = {"x": left, "y": top, "w": right-left, "h": bottom-top}
                     cut["crop_box"] = dict(zip(("x", "y", "w", "h"), box, strict=True))
                     cut["source_scale"] = [box[2]/unit.box.w, box[3]/unit.box.h]
-                for url in {item["image"], cut["context_image"]}:
+                for url in {u for u in (item["image"], cut["context_image"]) if u}:
                     key = url.rsplit("/", 1)[-1].removesuffix(".webp")
                     packs.add(key, media.materialize(key))
             if "tone" not in cut:
@@ -499,7 +521,7 @@ def export(dataset: Path, output: Path, *, resume=False, pages: set[str] | None 
                 print(encoded({"stage": "local-crops", "done": i}), flush=True)
         packs.sync()
         page_rows(db, [i for i, in db.execute("SELECT id FROM units WHERE origin='local'")], units, pages, documents,
-                  PagePhotos(media, packs))
+                  page_photos)
         # The claims made here, and those an action here names, go to the site's ledger, but none about a
         # crop of a withdrawn document; the site resolves their slots once they are there (`seal_cloudflare`).
         gone = withdrawn.documents()
