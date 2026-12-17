@@ -14,7 +14,8 @@ import { Problem } from '../busy';
 import { bookDating } from '../dating';
 import { formed, type UnitForm } from '../forms';
 import { honkokuPage } from '../honkoku';
-import { MARKS, WRITTEN, isCropEditable, pagePhotoContextFor, underHeads, writtenRecord } from '../cropRecords';
+import { MARKS, WRITTEN, isCropEditable, isPublicHttpsService, pagePhotoContextFor, underHeads, writtenRecord } from '../cropRecords';
+import { corpusPageByKey } from '../corpusPages';
 import { integer, text } from '../input';
 import { keyHeads, keyText } from '../ledger';
 import { odorijiVariants } from '../odoriji';
@@ -121,22 +122,26 @@ export function runPage(crops: Json[], page?: Json | null): { image: string; box
   const pageW = Number(page.width), pageH = Number(page.height);
   if (!(pageW > 0) || !(pageH > 0)) return null;
   // Prefer a small IIIF region cut when the page has a public HTTPS IIIF service and 1:1 source coordinates.
-  const service = crops[0]?.source?.image_service ?? page.service ?? null;
+  const srcService = crops[0]?.source?.image_service;
+  const service = isPublicHttpsService(srcService) ? srcService : isPublicHttpsService(page.service) ? page.service : null;
   const unitScale = crops.every(c => {
     const s = c.source_scale ?? [1, 1];
     return Array.isArray(s) && s[0] === 1 && s[1] === 1;
   });
-  if (typeof service === 'string' && /^https:\/\//i.test(service) && unitScale) {
+  if (service && unitScale) {
     const box: Rect = { x: 0, y: 0, w: pageW, h: pageH };
     if (holds(box)) {
       const region = regionIn(box);
       const base = service.replace(/\/+$/, '');
+      const side = Math.min(3000, Math.max(pageW, pageH));
+      const fullImage = `${base}/full/${pageW >= pageH ? `${side},` : `,${side}`}/0/default.jpg`;
       const cut = runCut(base, `${base}/`, region);
-      if (cut) return { image: cut, box: region, region, cut };
+      if (cut) return { image: fullImage, box, region, cut };
     }
   }
   // Otherwise fall back to the page bundle's hosted `page.photo` clipped to the run's region.
-  const photoCtx = crops[0] ? pagePhotoContextFor(crops[0], page) : null;
+  const probe = crops[0] ? { ...crops[0], context_image: null, context_box: null } : null;
+  const photoCtx = probe ? pagePhotoContextFor(probe, page) : null;
   if (photoCtx && holds(photoCtx.context_box)) {
     const box = photoCtx.context_box, region = regionIn(box);
     return { image: photoCtx.context_image, box, region, cut: null };
@@ -305,10 +310,22 @@ async function runCrops(env: Env, ids: number[]): Promise<Map<number, { item: Js
   const reviewOf = (item: Json) => since.get(crop.get(item.id)!);
   const shownRecords = items.map(item => item.origin === 'corpus' ? formed(item, forms.get(crop.get(item.id)!) ?? null, { codePoints }) : item);
   const filed = await underHeads(env, items.map((item, i) => ({ record: shownRecords[i], char: reviewOf(item)?.char ?? null, head: reviewOf(item)?.head ?? null })));
+  const corpusPageKeys = [...new Set(
+    [...given.entries()]
+      .filter(([id, w]) => !bundles.get(pageOf(id))?.page && typeof w.source?.page_id === 'string' && w.source.page_id)
+      .map(([, w]) => w.source.page_id as string),
+  )];
+  const corpusPages = corpusPageKeys.length
+    ? new Map(await Promise.all(corpusPageKeys.map(async key => {
+        try { return [key, (await corpusPageByKey(env, key))?.page ?? null] as const; }
+        catch { return [key, null] as const; }
+      })))
+    : null;
   for (const [i, item] of items.entries()) {
     const id = crop.get(item.id)!, whole = given.get(id)!, review = since.get(id);
     const shown = review?.written && review.char ? writtenRecord(shownRecords[i], review.char, review.head) : filed[i];
-    found.set(id, { whole, page: bundles.get(pageOf(id))?.page ?? null, item: { ...shown, state: shownState(shown.state), revision: shown.revision - (review?.marks ?? 0),
+    const page = bundles.get(pageOf(id))?.page ?? (typeof whole.source?.page_id === 'string' ? corpusPages?.get(whole.source.page_id) ?? null : null);
+    found.set(id, { whole, page, item: { ...shown, state: shownState(shown.state), revision: shown.revision - (review?.marks ?? 0),
       // A corpus glyph's record names the page of its source; its row names the page the layout files it on.
       page_id: whole.page_id ?? shown.page_id,
       ...(review && review.x !== null ? { box: { x: review.x, y: review.y, w: review.w, h: review.h }, box_pending: true } : {}),

@@ -189,7 +189,7 @@ const IIIF_INFO_TTL = 86400;
 const IIIF_INFO_CAP = 256;
 const iiifInfoCache = new Map<string, Promise<{ width: number; height: number } | null>>();
 
-function isPublicHttpsService(raw: unknown): raw is string {
+export function isPublicHttpsService(raw: unknown): raw is string {
   if (typeof raw !== 'string' || !raw.startsWith('https://')) return false;
   try {
     const u = new URL(raw);
