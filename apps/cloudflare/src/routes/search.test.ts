@@ -505,9 +505,10 @@ describe("the IDS editor's structure", () => {
       .run(from, into, JSON.stringify([{ asserted_by: 'reader', standing: true }]), at);
     fold(meet, other);
     expect(await structuresOf(newEnv, ctx, 'https://new.test', '遇𽓻')).toEqual({ items: [{ id: other, label: '骨', chars: ['遇', '𽓻'],
-      folded: [{ id: meet, label: '⿺辶禺', by: ['reader'], chars: ['遇'] }, part] }] });
-    // What stands there does not depend on what else is asked for, and folds and layouts lead to one end.
-    expect((await structuresOf(newEnv, ctx, 'https://new.test', '𽓻')).items).toEqual([{ id: other, label: '骨', chars: ['𽓻'], folded: [part] }]);
+      folded: [{ id: meet, label: '⿺辶禺', by: ['reader'], chars: ['遇'] }, { ...part, parent: meet }] }] });
+    // What stands there does not depend on what else is asked for, and folds and layouts lead to one end, preserving intermediate ancestors.
+    expect((await structuresOf(newEnv, ctx, 'https://new.test', '𽓻')).items).toEqual([{ id: other, label: '骨', chars: ['𽓻'],
+      folded: [{ id: meet, label: '⿺辶禺', by: ['reader'], chars: [] }, { ...part, parent: meet }] }]);
     const ji = await structureId('⿰辵丌', 'babelstone-ids', 'structure-v1'), end = await structureId('⿺辶丌', 'babelstone-ids', 'structure-v1');
     atlasDb.query("INSERT OR IGNORE INTO structures(id,label,scheme,version,policy,created_by,created_at) VALUES(?,'⿰辵丌','babelstone-ids','v','structure-v1','u',?)").run(ji, at);
     fold(meet, ji);

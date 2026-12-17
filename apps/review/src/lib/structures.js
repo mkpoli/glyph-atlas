@@ -31,6 +31,16 @@ export async function customStructure(raw) {
  */
 export function groupsFromStanding(known, names, orderedIds = null) {
   const groups = new Map()
+  const foldMeta = new Map((known?.folds ?? []).map(item => [item.id, item]))
+  const ensurePart = (group, id, label, by, parent) => {
+    group.folded ??= []
+    let part = group.folded.find(one => one.id === id)
+    if (!part) {
+      part = { id, label, by: by ?? [], chars: [], ...(parent && parent !== group.id ? { parent } : {}) }
+      group.folded.push(part)
+    }
+    return part
+  }
   for (const char of names) {
     const stands = known.get(char)
     if (!stands) continue
@@ -39,9 +49,19 @@ export function groupsFromStanding(known, names, orderedIds = null) {
     if (!group.chars.includes(char)) group.chars.push(char)
     if (stands.by?.length) group.claimed = { ...group.claimed, [char]: stands.by }
     if (stands.part) {
-      group.folded ??= []
-      let part = group.folded.find(one => one.id === stands.part.id)
-      if (!part) group.folded.push(part = { id: stands.part.id, label: stands.part.label, by: stands.part.by ?? [], chars: [] })
+      // Seed intermediate ancestors from known.folds (outermost first) so multi-layer chains stay intact.
+      const chain = []
+      const seen = new Set([stands.part.id])
+      for (let p = stands.part.parent ?? foldMeta.get(stands.part.id)?.head; p && p !== stands.id && !seen.has(p);) {
+        seen.add(p)
+        const meta = foldMeta.get(p)
+        if (!meta) break
+        chain.unshift(meta)
+        p = meta.head
+      }
+      for (const anc of chain) ensurePart(group, anc.id, anc.label, anc.by, anc.head)
+      const parent = stands.part.parent ?? foldMeta.get(stands.part.id)?.head
+      const part = ensurePart(group, stands.part.id, stands.part.label, stands.part.by, parent)
       if (!part.chars.includes(char)) part.chars.push(char)
     }
   }
@@ -84,10 +104,31 @@ export function structureTarget(group, block, structureOf, of) {
   return claimed ? { structure: block.id } : null
 }
 /** A 構形 group's names as they stand: those built as its own, then each 構形 that stands under it
- *  (`folded`, ⿰辵禺 under ⿺辶禺) with the names built as that. */
+ *  (`folded`, ⿰辵禺 under ⿺辶禺, with nested `children` for multi-layer folds) with the names built as that. */
 export const layouts = group => {
-  const folded = (group.folded ?? []).map(part => ({ ...part, chars: part.chars.filter(char => group.chars.includes(char)) })).filter(part => part.chars.length)
-  return { own: group.chars.filter(char => !folded.some(part => part.chars.includes(char))), folded }
+  const raw = (group.folded ?? []).map(part => ({ ...part, chars: part.chars.filter(char => group.chars.includes(char)) }))
+  const byId = new Map(raw.map(part => [part.id, part]))
+  const childrenOf = new Map()
+  const roots = []
+  for (const part of raw) {
+    const parentId = part.parent && part.parent !== group.id && part.parent !== part.id && byId.has(part.parent) ? part.parent : null
+    if (parentId) {
+      if (!childrenOf.has(parentId)) childrenOf.set(parentId, [])
+      childrenOf.get(parentId).push(part)
+    } else {
+      roots.push(part)
+    }
+  }
+  const taken = new Set()
+  const build = (part, seen) => {
+    const nextSeen = new Set([...seen, part.id])
+    const kids = (childrenOf.get(part.id) ?? []).filter(child => !nextSeen.has(child.id)).map(child => build(child, nextSeen)).filter(Boolean)
+    if (!part.chars.length && !kids.length) return null
+    for (const c of part.chars) taken.add(c)
+    return kids.length ? { ...part, children: kids } : part
+  }
+  const folded = roots.map(part => build(part, new Set())).filter(Boolean)
+  return { own: group.chars.filter(char => !taken.has(char)), folded }
 }
 
 /**
@@ -167,6 +208,16 @@ export async function standing(names, known = new Map(), of = '', grapheme = '')
       [char, { id: group.id, label: group.label, by: group.claimed?.[char] ?? null, others: answer.filed?.[char] ?? [],
         part: (group.folded ?? []).find(part => part.chars.includes(char)) ?? null }]))),
   ])
+  const seenFolds = new Map()
+  for (const item of known?.folds ?? []) seenFolds.set(item.id, item)
+  for (const answer of found) {
+    for (const group of answer.items ?? []) {
+      for (const part of group.folded ?? []) {
+        seenFolds.set(part.id, { id: part.id, label: part.label, head: part.parent ?? group.id, root: group.id, rootLabel: group.label, by: part.by ?? [] })
+      }
+    }
+  }
+  if (seenFolds.size) map.folds = [...seenFolds.values()]
   const seenLinks = new Map()
   for (const link of known?.links ?? []) seenLinks.set(`${link.a}\0${link.b}`, link)
   for (const answer of found) for (const link of answer.links ?? []) seenLinks.set(`${link.a}\0${link.b}`, link)

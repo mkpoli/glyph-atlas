@@ -57,13 +57,25 @@
     const next = dropIds ? trays.filter(tray => !dropIds.has(tray.id)) : [...trays]
     const links = new Map(), filled = new Set()
     const trayOf = (trayId, label) => next.find(tray => tray.id === trayId) ?? next[next.push({ id: trayId, label, rank: 0, target: { structure: trayId } }) - 1]
+    const roots = new Set()
+    for (const item of found?.folds ?? []) {
+      if (dropIds?.has(item.id) || dropIds?.has(item.head)) continue
+      if (item.root) roots.add(item.root)
+      if (item.root && item.rootLabel) trayOf(item.root, item.rootLabel)
+      trayOf(item.id, item.label)
+      if (item.head && item.head !== item.id) links.set(item.id, { head: item.head, by: item.by ?? [] })
+    }
     for (const form of listed) {
       const stands = found.get(form.char)
       if (!stands) continue
+      roots.add(stands.id)
       trayOf(stands.id, stands.label)
       const tray = stands.part ? trayOf(stands.part.id, stands.part.label) : trayOf(stands.id, stands.label)
       filled.add(tray.id)
-      if (stands.part) links.set(stands.part.id, { head: stands.id, by: stands.part.by ?? [] })
+      if (stands.part && !links.has(stands.part.id)) {
+        const parentId = stands.part.parent ?? stands.id
+        if (parentId !== stands.part.id) links.set(stands.part.id, { head: parentId, by: stands.part.by ?? [] })
+      }
       if (stands.by) continue
       home.set(form.char, tray.id)
       const [rank, target] = naming(form)
@@ -72,12 +84,23 @@
       const named = headTarget(stands, target), head = named && trayOf(stands.id, stands.label)
       if (head && !head.rank) Object.assign(head, { rank: 0.5, target: named })
     }
-    // A tray with no form left on the board keeps the fold it was last seen in, led on to where that ends now.
+    // A tray with no form left on the board keeps the immediate fold it was last seen in, unless that would cycle.
+    const leadsTo = (fromId, targetId) => {
+      let at = fromId
+      const seen = new Set([at])
+      while (links.has(at)) {
+        const nxt = links.get(at).head
+        if (nxt === targetId) return true
+        if (seen.has(nxt)) break
+        seen.add(nxt)
+        at = nxt
+      }
+      return false
+    }
     for (const [part, link] of folds) {
-      if (filled.has(part) || links.has(part) || dropIds?.has(part)) continue
-      let head = link.head
-      for (let step = 0; step < 8 && links.has(head); step += 1) head = links.get(head).head
-      if (head !== part && !links.has(head) && !dropIds?.has(head)) links.set(part, { ...link, head })
+      if (filled.has(part) || links.has(part) || roots.has(part) || dropIds?.has(part)) continue
+      const parentId = link.head
+      if (parentId && parentId !== part && !dropIds?.has(parentId) && !leadsTo(parentId, part)) links.set(part, { ...link, head: parentId })
     }
     if (!appliedInitialOrder && initialOrder.length && next.length) {
       const rank = new Map(initialOrder.map((trayId, idx) => [trayId, idx]))
@@ -95,25 +118,67 @@
 
   // The tray a form stands in: the 構形 it is built as, folded or not.
   const innerOf = char => { const stands = known.get(char); return stands ? stands.part?.id ?? stands.id : null }
-  // The tray a folded tray ends in, however many folds lead there.
-  const headOf = trayId => { let at = trayId; for (let step = 0; step < 8 && folds.has(at); step += 1) at = folds.get(at).head; return at }
+  // The immediate parent tray of a folded tray, or null for a top-level tray.
+  const parentOf = (trayId, map = folds) => map.get(trayId)?.head ?? null
+  // The top-level tray a folded tray ends in, however many nested folds lead there.
+  const headOf = (trayId, map = folds) => {
+    let at = trayId
+    const seen = new Set([at])
+    while (map.has(at)) {
+      const nxt = map.get(at).head
+      if (seen.has(nxt)) break
+      seen.add(nxt)
+      at = nxt
+    }
+    return at
+  }
+  const isAncestor = (ancestorId, nodeId, map = folds) => {
+    let at = nodeId
+    const seen = new Set([at])
+    while (map.has(at)) {
+      const nxt = map.get(at).head
+      if (nxt === ancestorId) return true
+      if (seen.has(nxt)) break
+      seen.add(nxt)
+      at = nxt
+    }
+    return false
+  }
   const labelOf = trayId => trays.find(tray => tray.id === trayId)?.label ?? ''
   const filled = $derived(trays.map(tray => ({ ...tray, forms: listed.filter(form => innerOf(form.char) === tray.id) })))
-  const heads = $derived(filled.filter(tray => !folds.has(tray.id)).map(tray => ({ ...tray, parts: filled.filter(part => folds.has(part.id) && headOf(part.id) === tray.id) })))
+  const heads = $derived.by(() => {
+    const ids = new Set(filled.map(tray => tray.id))
+    const childrenOf = new Map()
+    for (const tray of filled) {
+      const parent = parentOf(tray.id)
+      if (!parent || !ids.has(parent) || parent === tray.id) continue
+      if (!childrenOf.has(parent)) childrenOf.set(parent, [])
+      childrenOf.get(parent).push(tray)
+    }
+    const build = (tray, seen) => {
+      const nextSeen = new Set([...seen, tray.id])
+      const parts = (childrenOf.get(tray.id) ?? [])
+        .filter(child => !nextSeen.has(child.id))
+        .map(child => build(child, nextSeen))
+      return { ...tray, parts }
+    }
+    return filled
+      .filter(tray => { const p = parentOf(tray.id); return !p || !ids.has(p) || p === tray.id })
+      .map(tray => build(tray, new Set()))
+  })
   const loose = $derived(listed.filter(form => !known.get(form.char)))
   const existingStructures = $derived.by(() => {
     const seen = new Set()
     const out = []
-    const push = tray => {
+    const walk = tray => {
       const label = (tray?.label ?? '').trim()
-      if (!label || seen.has(label)) return
-      seen.add(label)
-      out.push({ id: tray.id, label, count: tray.forms.length })
+      if (label && !seen.has(label)) {
+        seen.add(label)
+        out.push({ id: tray.id, label, count: tray.forms.length })
+      }
+      for (const part of tray.parts ?? []) walk(part)
     }
-    for (const head of heads) {
-      push(head)
-      for (const part of head.parts) push(part)
-    }
+    for (const head of heads) walk(head)
     return out
   })
 
@@ -121,7 +186,16 @@
   const standsIn = (trayId, by, labelOverride = null) => {
     const link = folds.get(trayId), head = link ? headOf(trayId) : trayId
     const label = labelOverride ?? labelOf(head)
-    return { id: head, label, by, others: [], part: link ? { id: trayId, label: labelOverride ?? labelOf(trayId), by: link.by } : null }
+    const parent = link?.head
+    return { id: head, label, by, others: [], part: link ? { id: trayId, label: labelOverride ?? labelOf(trayId), by: link.by, ...(parent && parent !== head ? { parent } : {}) } : null }
+  }
+  const attachFolds = (map, foldMap) => {
+    const entries = [...foldMap.entries()].map(([id, link]) => {
+      const root = headOf(id, foldMap)
+      return { id, label: labelOf(id), head: link.head, root, rootLabel: labelOf(root), by: link.by ?? [] }
+    })
+    if (entries.length) map.folds = entries
+    return map
   }
   // The 構形 the reader's own filing of a form names: another reader's may hold the form elsewhere.
   const mineOf = char => {
@@ -134,14 +208,15 @@
   const canTakeOut = char => Boolean(me && (mineOf(char) || isAdded(char) || innerOf(char)))
 
   // Where what is held can be put. A form goes to every tray but the one it stands in; a tray into
-  // every tray that is not itself folded, but its own. Either goes out of the reader's own word for it.
+  // any tray other than itself, its immediate parent, or its own descendants. Either goes out of
+  // the reader's own word for it.
   const OUT = 'out'
   const out = $derived(held && canTakeOut(held) ? t('structure.take', { form: held }) : lifted && foldedByMe(lifted) ? t('structure.split', { structure: labelOf(lifted) }) : '')
   // A proposed form can be filed where it stands, which confirms it.
   const proposedHere = char => known.has(char) && proposed(char, known.get(char).by)
   const targets = $derived.by(() => {
     const open = held ? trays.filter(tray => tray.id !== innerOf(held) || proposedHere(held))
-      : lifted ? trays.filter(tray => tray.id !== lifted && !folds.has(tray.id) && tray.id !== headOf(lifted)) : []
+      : lifted ? trays.filter(tray => tray.id !== lifted && tray.id !== parentOf(lifted) && !isAncestor(lifted, tray.id)) : []
     return [...open.map(tray => tray.id), ...(out ? [OUT] : [])]
   })
   const offer = tray => held ? `${tray.label} · ${t('structure.place', { form: held })}` : t('structure.merge', { structure: tray.label })
@@ -158,6 +233,9 @@
     const found = await Promise.all(chunks.map(chunk => read(chunk, new Map())))
     if (turn === reads) {
       const merged = new Map([...[...known].filter(([char]) => !asked.includes(char)), ...found.flatMap(part => [...part])])
+      const seenFolds = new Map()
+      for (const item of found.flatMap(part => part?.folds ?? [])) seenFolds.set(item.id, item)
+      if (seenFolds.size) merged.folds = [...seenFolds.values()]
       const seenLinks = new Map()
       for (const part of found) for (const link of part?.links ?? []) seenLinks.set(`${link.a}\0${link.b}`, link)
       merged.links = [...seenLinks.values()]
@@ -306,6 +384,7 @@
     const focus = () => (mark.tray ? handleOf(mark.tray) : chipOf(mark))?.focus({ preventScroll: true })
     busy = mark.tray ?? mark; error = ''; notice = ''; wrote = true; reads += 1
     change()
+    attachFolds(known, folds)
     onupdate?.(known, heads.map(tray => tray.id))
     await tick()
     focus()
@@ -319,7 +398,7 @@
       changed(known)
       logOp(action, summary || item(), baseline)
     }
-    const stood = mark.tray ? headOf(mark.tray) : innerOf(mark)
+    const stood = mark.tray ? (parentOf(mark.tray) ?? mark.tray) : innerOf(mark)
     const laid = mark.tray && folds.has(mark.tray) && !folds.get(mark.tray).by.length
     if (saved && checkDispute && to && stood !== to && !laid) notice = t('structure.disputed', { item: item() })
     said = [...new Set([item(), labelOf(stood)])].filter(Boolean).join(' · ')
@@ -348,7 +427,7 @@
     return commit(char, null, () => {
       const next = new Map(known)
       next.delete(char)
-      known = next
+      known = attachFolds(next, folds)
     }, () => setStructure(char, {}, { dissociate: true }), { checkDispute: false, action: 'dissociate', summary: `${char} ✕ ${fromLabel || ''}`.trim() })
   }
   function requestDismissForm(char) {
@@ -374,7 +453,7 @@
       added = added.filter(form => form.char !== char)
       const next = new Map(known)
       next.delete(char)
-      known = next
+      known = attachFolds(next, folds)
       wrote = true
       onupdate?.(known, heads.map(tray => tray.id))
       said = t('structure.take', { form: char })
@@ -394,26 +473,53 @@
     if (mineOf(char)) return takeOut(char)
     if (innerOf(char)) return dissociate(char)
   }
-  // One tray folded into another: its forms, and the trays folded into it, stand under that one.
+  // One tray folded into another: it and any nested trays within it now stand under that parent,
+  // preserving multi-layer inclusion.
   function fold(from, into) {
-    const tray = trays.find(tray => tray.id === from), head = trays.find(tray => tray.id === into)
-    if (!tray || !head || busy) return
+    const tray = trays.find(tray => tray.id === from), target = trays.find(tray => tray.id === into)
+    if (!tray || !target || busy || from === into || isAncestor(from, into)) return
     return commit({ tray: from }, into, () => {
-      const part = { id: from, label: tray.label, by: [me] }
-      known = new Map([...known].map(([char, stands]) => innerOf(char) === from ? [char, { ...stands, id: into, label: head.label, part }]
-        : stands.id === from ? [char, { ...stands, id: into, label: head.label }] : [char, stands]))
-      folds = new Map([...[...folds].map(([part, link]) => [part, link.head === from ? { ...link, head: into } : link]), [from, { head: into, by: [me] }]])
+      const nextFolds = new Map([...folds, [from, { head: into, by: [me] }]])
+      const rootId = headOf(into, nextFolds)
+      const rootLabel = labelOf(rootId)
+      const part = { id: from, label: tray.label, by: [me], ...(into !== rootId ? { parent: into } : {}) }
+      const nextKnown = new Map([...known].map(([char, stands]) => {
+        const inner = innerOf(char)
+        if (inner === from) return [char, { ...stands, id: rootId, label: rootLabel, part }]
+        if (inner && isAncestor(from, inner, nextFolds)) {
+          const p = parentOf(inner, nextFolds)
+          return [char, { ...stands, id: rootId, label: rootLabel, part: stands.part ? { ...stands.part, ...(p && p !== rootId ? { parent: p } : {}) } : stands.part }]
+        }
+        return [char, stands]
+      }))
+      known = attachFolds(nextKnown, nextFolds)
+      folds = nextFolds
       landed = into
-    }, () => setFold(tray.target, head.target), { action: 'fold', summary: `${tray.label} ⊂ ${head.label}` })
+    }, () => setFold(tray.target, target.target), { action: 'fold', summary: `${tray.label} ⊂ ${target.label}` })
   }
-  // The reader's fold of a tray taken back: it stands on its own again, unless another reader folds it too.
+  // The reader's fold of a tray taken back: it stands on its own again, keeping its own nested trays.
   function split(from) {
     const tray = trays.find(tray => tray.id === from)
     if (!tray || !foldedByMe(from) || busy) return
     release()
     return commit({ tray: from }, from, () => {
-      known = new Map([...known].map(([char, stands]) => stands.part?.id === from ? [char, { ...stands, id: from, label: tray.label, part: null }] : [char, stands]))
-      folds = new Map([...folds].filter(([part]) => part !== from))
+      const nextFolds = new Map([...folds].filter(([part]) => part !== from))
+      const nextKnown = new Map([...known].map(([char, stands]) => {
+        const inner = innerOf(char)
+        if (inner === from) return [char, { ...stands, id: from, label: tray.label, part: null }]
+        if (inner && isAncestor(from, inner, nextFolds)) {
+          const p = parentOf(inner, nextFolds)
+          const nextPart = stands.part ? { ...stands.part } : null
+          if (nextPart) {
+            if (p && p !== from) nextPart.parent = p
+            else delete nextPart.parent
+          }
+          return [char, { ...stands, id: from, label: tray.label, part: nextPart }]
+        }
+        return [char, stands]
+      }))
+      known = attachFolds(nextKnown, nextFolds)
+      folds = nextFolds
       landed = from
     }, () => setFold({ structure: from }, null), { action: 'split', summary: tray.label })
   }
@@ -743,7 +849,7 @@
         reorderAt = null
         over = OUT
       } else {
-        const slot = reorderTargetAt(grip.lastX, grip.lastY)
+        const slot = under && folds.has(under) ? null : reorderTargetAt(grip.lastX, grip.lastY)
         if (slot) { reorderAt = slot; over = null }
         else { reorderAt = null; over = under }
       }
@@ -1170,6 +1276,25 @@
   </div>
 {/snippet}
 
+{#snippet trayList(list, depth = 0)}
+  {#each list as tray (tray.id)}
+    <section class="tray" class:part={depth > 0} data-depth={depth}
+      class:target={targets.includes(tray.id)} class:over={over === tray.id} class:lifted={lifted === tray.id} class:dragging={dragging && lifted === tray.id}
+      class:saving={busy === tray.id} class:landed={landed === tray.id} class:empty={!tray.forms.length}
+      class:confirming={pendingConfirm?.kind === 'tray' && pendingConfirm.key === tray.id}
+      class:insert-before={depth === 0 && reorderAt?.trayId === tray.id && reorderAt.side === 'before'}
+      class:insert-after={depth === 0 && reorderAt?.trayId === tray.id && reorderAt.side === 'after'}
+      data-insert-axis={depth === 0 && reorderAt?.trayId === tray.id ? reorderAt.axis : undefined}
+      onanimationend={event => { if (depth > 0) event.stopPropagation(); if (landed === tray.id) landed = null }} data-tray={tray.id}
+      in:receive={{ key: 'tray ' + tray.id }} out:send={{ key: 'tray ' + tray.id }} animate:flip={slide}
+      aria-label={targets.includes(tray.id) ? offer(tray) : tray.label}>
+      {@render body(tray)}
+      {@render trayList(tray.parts, depth + 1)}
+      {#if over === tray.id && lifted}<div class="ghost within" lang="zh" aria-hidden="true">{labelOf(lifted)}</div>{/if}
+    </section>
+  {/each}
+{/snippet}
+
 <svelte:window onkeyup={keyup} />
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -1242,28 +1367,7 @@
   {/if}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="board" class:holding={held || lifted} class:dragging data-ids-quiet={held || lifted ? '' : undefined} bind:this={board} onclick={clicked}>
-    {#each heads as tray (tray.id)}
-      <section class="tray" class:target={targets.includes(tray.id)} class:over={over === tray.id} class:lifted={lifted === tray.id} class:dragging={dragging && lifted === tray.id}
-        class:saving={busy === tray.id} class:landed={landed === tray.id} class:empty={!tray.forms.length}
-        class:confirming={pendingConfirm?.kind === 'tray' && pendingConfirm.key === tray.id}
-        class:insert-before={reorderAt?.trayId === tray.id && reorderAt.side === 'before'}
-        class:insert-after={reorderAt?.trayId === tray.id && reorderAt.side === 'after'}
-        data-insert-axis={reorderAt?.trayId === tray.id ? reorderAt.axis : undefined}
-        onanimationend={() => { if (landed === tray.id) landed = null }} data-tray={tray.id}
-        in:receive={{ key: 'tray ' + tray.id }} out:send={{ key: 'tray ' + tray.id }} animate:flip={slide}
-        aria-label={targets.includes(tray.id) ? offer(tray) : tray.label}>
-        {@render body(tray)}
-        {#each tray.parts as part (part.id)}
-          <section class="tray part" class:target={targets.includes(part.id)} class:over={over === part.id} class:lifted={lifted === part.id} class:dragging={dragging && lifted === part.id}
-            class:saving={busy === part.id} class:landed={landed === part.id} class:empty={!part.forms.length} onanimationend={event => { event.stopPropagation(); if (landed === part.id) landed = null }} data-tray={part.id}
-            in:receive={{ key: 'tray ' + part.id }} out:send={{ key: 'tray ' + part.id }} animate:flip={slide}
-            aria-label={targets.includes(part.id) ? offer(part) : part.label}>
-            {@render body(part)}
-          </section>
-        {/each}
-        {#if over === tray.id && lifted}<div class="ghost within" lang="zh" aria-hidden="true">{labelOf(lifted)}</div>{/if}
-      </section>
-    {/each}
+    {@render trayList(heads, 0)}
     {#if loose.length}
       <section class="tray loose"><div class="tray-forms">{@render tokens(loose)}</div></section>
     {/if}
@@ -1357,8 +1461,11 @@
   .handle[aria-disabled="true"]{cursor:default}
   .handle[aria-disabled="true"]::before{display:none}
   .handle:not([aria-disabled="true"]):hover{color:var(--accent)}
-  /* A tray folded into another stands within it. */
+  /* A tray folded into another stands within it, alternating surface/paper across nested layers. */
   .tray.part{min-width:0;padding:8px 10px 10px;background:var(--surface)}
+  .tray.part .tray.part{background:var(--paper)}
+  .tray.part .tray.part .tray.part{background:var(--surface)}
+  .tray.part .tray.part .tray.part .tray.part{background:var(--paper)}
   .tray[inert] .tray.part{visibility:hidden}
   .tray.lifted{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
   .tray.dragging{position:relative;z-index:3;scale:1.02;box-shadow:0 10px 24px var(--shadow)}

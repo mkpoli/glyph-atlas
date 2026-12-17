@@ -183,6 +183,10 @@
   const named = v => { const p = v.char.codePointAt(0); return !(p >= 0x4e00 && p <= 0x9fff) }
 </script>
 
+{#snippet layoutNode(part, s)}
+  <span class="layout" aria-current={structure?.id === part.id ? 'page' : undefined}>{#if structure?.id === part.id}<IdsLabel text={part.label} />{:else}<a class="structure-link" href={localize(structureAddress(part.id, grapheme?.code_point))}><IdsLabel text={part.label} /></a>{/if}{@render sharing(part.chars, s)}{#each part.children ?? [] as child (child.id)}{@render layoutNode(child, s)}{/each}</span>
+{/snippet}
+
 {#snippet sharing(names, group)}
   {#if names.length}<span class="sharing">{#each names as name (name)}{#if composedNames > 1}{#if isDescription(name)}<FormText text={name} tag={false} />{:else}<ScriptText text={name} lang="zh" titled={false} />{/if}{/if}{#if proposed(name, group.claimed?.[name])}<sup class="derived-mark" title="{name} · {t('chips.derived')}">*</sup>{/if}{/each}</span>{/if}
 {/snippet}
@@ -225,7 +229,7 @@
         <div class="variant-chips">
           {#each composed as s (s.id)}
             {@const { own, folded } = layouts(s)}
-            <span class="variant structure" aria-current={structure?.id === s.id ? 'page' : undefined}>{#if structure?.id === s.id}<IdsLabel text={s.label} />{:else}<a class="structure-link" href={localize(structureAddress(s.id, grapheme?.code_point))}><IdsLabel text={s.label} /></a>{/if}{@render sharing(own, s)}{#each folded as part (part.id)}<span class="layout" aria-current={structure?.id === part.id ? 'page' : undefined}>{#if structure?.id === part.id}<IdsLabel text={part.label} />{:else}<a class="structure-link" href={localize(structureAddress(part.id, grapheme?.code_point))}><IdsLabel text={part.label} /></a>{/if}{@render sharing(part.chars, s)}</span>{/each}{#if signedInUser()}<button type="button" class="structure-rename-btn" aria-label={t('structure.renameFolder', { structure: s.label })} title={t('structure.rename')} onclick={() => openArrange(s.id)}>✎</button>{/if}</span>
+            <span class="variant structure" aria-current={structure?.id === s.id ? 'page' : undefined}>{#if structure?.id === s.id}<IdsLabel text={s.label} />{:else}<a class="structure-link" href={localize(structureAddress(s.id, grapheme?.code_point))}><IdsLabel text={s.label} /></a>{/if}{@render sharing(own, s)}{#each folded as part (part.id)}{@render layoutNode(part, s)}{/each}{#if signedInUser()}<button type="button" class="structure-rename-btn" aria-label={t('structure.renameFolder', { structure: s.label })} title={t('structure.rename')} onclick={() => openArrange(s.id)}>✎</button>{/if}</span>
           {/each}
           {#if signedInUser()}<button type="button" class="arrange" aria-haspopup="dialog" aria-busy={loadingArrange || undefined} disabled={loadingArrange} onclick={() => openArrange()}>{t('structure.arrange')}</button>{/if}
           {#if arrangeFailed}<span class="arrange-error" role="alert">{t('layers.readError')}<button type="button" class="quiet-link" onclick={() => openArrange()}>{t('common.retry')}</button></span>{/if}
@@ -415,7 +419,7 @@
   .variant.structure{font-size:15px}
   .structure-link{color:inherit;text-decoration:none}
   .structure-link:hover,.structure-link:focus-visible{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
-  .layout{display:inline-flex;align-items:baseline;gap:6px;padding-left:8px;border-left:1px solid var(--line)}
+  .layout{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:6px;padding-left:8px;border-left:1px solid var(--line)}
   .layout[aria-current]{color:var(--accent);font-weight:500}
   .variant.structure:hover{border-color:var(--line)}
   .variant.structure[aria-current]:hover{border-color:var(--accent)}
