@@ -31,6 +31,7 @@
   import { composable, proposed, standing, structureTarget } from '../lib/structures.js'
   import { loadLazyComponent } from '../lib/lazyComponent.js'
   import { isDescription } from '../lib/ids.js'
+  import { isFigure } from '../lib/mjFigures.js'
   import { idsCard } from '../lib/idsCard.js'
   import { chipsOf, groupForms } from '../lib/formOffers.js'
   import { jiboStructureMap } from '../lib/kanaJibo.js'
@@ -242,7 +243,7 @@
       if (!composable(form.char) || seen.has(form.char)) continue
       seen.add(form.char)
       const stands = structureOf.get(form.char)
-      const ids = isDescription(form.char) ? form.char : form.ids || (stands?.part ?? stands)?.label || ''
+      const ids = isDescription(form.char) ? form.char : form.ids || (isFigure(form.char) ? '' : (stands?.part ?? stands)?.label || '')
       const start = isDescription(ids) ? ids : form.char
       out.push({ key: form.char, char: form.char, script: form.script ?? '', lang: form.lang ?? '', ids: isDescription(ids) ? ids : '', start, title: ids && ids !== form.char ? `${form.char} · ${ids}` : form.char })
     }
@@ -271,7 +272,7 @@
     if (isDescription(char)) return { text: char, lang, oncompose }
     if (!composable(char)) return null
     const stands = structureOf.get(char)
-    const text = form?.ids || (stands?.part ?? stands)?.label || ''
+    const text = form?.ids || (isFigure(char) ? '' : (stands?.part ?? stands)?.label || '')
     const meta = [form?.mj, form?.regions].filter(Boolean).join(' · ')
     return { text, char, script, lang, meta, oncompose }
   }

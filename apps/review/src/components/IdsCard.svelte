@@ -26,12 +26,13 @@
   let { text = '', char = '', script = '', lang = '', meta = '', side = false, oncompose = null, trigger, stay, leave, hide } = $props()
   let fallbackText = $state('')
   let figInfo = $state(null)
+  let figLoading = $state(false)
   let figSansDrawing = $state(null)
   let gwFailed = $state(false)
   let cropsState = $state({ key: '', loading: false, items: [] })
   const figure = $derived(isFigure(char))
   const shownMeta = $derived(meta || figInfo?.mj || '')
-  const rawText = $derived(text || (figure ? figInfo?.ids || '' : '') || fallbackText)
+  const rawText = $derived((figure ? figInfo?.ids || '' : '') || text || fallbackText)
   const shown = $derived(rawText ? (/[{&#]/.test(rawText) ? normaliseParts(rawText) : rawText) : '')
   const tree = $derived(shown ? readSequence(shown) : null)
   const size = $derived(tree ? boxSize(tree) : null)
@@ -75,16 +76,17 @@
   const replace = () => queueMicrotask(() => { if (root?.matches(':popover-open')) place() })
   $effect(() => {
     if (!figure) {
-      figInfo = null; figSansDrawing = null; gwFailed = false
+      figInfo = null; figLoading = false; figSansDrawing = null; gwFailed = false
       cropsState = { key: '', loading: false, items: [] }
       return
     }
     const target = char
-    figInfo = null; figSansDrawing = null; gwFailed = false
+    figInfo = null; figLoading = true; figSansDrawing = null; gwFailed = false
     let cancelled = false
     figureInfo(target).then(found => {
       if (cancelled) return
       figInfo = found
+      figLoading = false
       replace()
       if (!found.sansFont && found.ids) {
         const cached = cachedFigureSansDrawing(found.ids)
@@ -93,7 +95,7 @@
           if (!cancelled && url) { figSansDrawing = url; replace() }
         }, () => {})
       }
-    }, () => {})
+    }, () => { if (!cancelled) figLoading = false })
     if (cropsCache.has(target)) {
       cropsState = { key: target, loading: false, items: cropsCache.get(target) }
       replace()
@@ -110,7 +112,7 @@
     return () => { cancelled = true }
   })
   $effect(() => {
-    if (text || (figure && figInfo?.ids) || !char || !decomposable(char)) { fallbackText = ''; return }
+    if ((figure && figLoading) || (figure && figInfo?.ids) || text || !char || !decomposable(char)) { fallbackText = ''; return }
     const key = lookupChar(char)
     if (fallbackCache.has(key)) { fallbackText = fallbackCache.get(key); return }
     let cancelled = false
