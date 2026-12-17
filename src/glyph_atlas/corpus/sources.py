@@ -219,6 +219,7 @@ UNIT_ID_PREFIXES = {
     "hs-gzl:": "hanshu-guzilei",
     "nom-ocr:": "nom-ocr-data",
     "ad-cc:": "ancientdoc-chuci",
+    "ad-yj:": "ancientdoc-yijia",
     "gc:": "gunjin-chokuyu",
 }
 
@@ -326,6 +327,7 @@ ID_FAMILIES = {
     "hanshu-guzilei": "hanshu-guzilei",
     "nom-ocr-data": "nom-ocr-data",
     "ancientdoc-chuci": "ancientdoc-chuci",
+    "ancientdoc-yijia": "ancientdoc-yijia",
     "gunjin-chokuyu": "gunjin-chokuyu",
     "codh-tensho": "codh-tensho",
     "nogeoldae-eonhae": "nogeoldae-eonhae",
@@ -724,6 +726,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
     {
         "name": "ancientdoc-chuci",
         "note": "AncientDoc古籍語料・楚辭類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本：《楚辭集註》《楚辭朱註》《楚辭新註》）"
+                "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
+    },
+    {
+        "name": "ancientdoc-yijia",
+        "note": "AncientDoc古籍語料・醫家類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本10種：《思濟堂方書》《温疫方論》《丹方彙編》《醫門法律》等）"
                 "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
     },
     {
