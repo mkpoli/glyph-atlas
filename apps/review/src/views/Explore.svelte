@@ -1068,7 +1068,7 @@
   // `of` is whether it is chosen as a character or as a grapheme, or says so for the card; `scope` is a
   // character address's, and `years` the range an address narrows it to. A grapheme is shown by its head's
   // card, whichever member names it.
-  async function pick(item, of = 'character', scope = null, years = '') {
+  async function pick(item, of = 'character', scope = null, years = '', { keepRoles = false } = {}) {
     let expansionWillLoad = false
     // Any choice but one of the run's tabs leaves the run.
     if (!splitting) split = null
@@ -1083,7 +1083,7 @@
     // A chip passes a code point and a candidate row passes itself; whichever it is, the card is
     // given the fields the chips read so a half-known character never renders as undefined.
     const bare = { char: '', characters: [], derived: [], jibo: [], expansions: [], candidates: null }
-    query = item.char ?? ''; grapheme = ''; filter = 'all'; applyWork(''); expand = 'none'
+    query = item.char ?? ''; grapheme = ''; filter = 'all'; if (keepRoles) work = ''; else applyWork(''); expand = 'none'
     local = []; corpus = []; corpusTotal = 0; corpusAfter = null; localAfter = null; localAnswered = false; corpusFault = null
     visual = ''; analysis = null; familyTotal = null; unassignedCount = null
     if (item.code_point) {
@@ -1925,7 +1925,7 @@
       if (perChanged) bookPer = nextPer
       const widened = expandFor(named.of, scope), narrowed = withheldChanged || perChanged || style !== asked('style') || dateOrder !== asked('order') || bookSort !== nextSort || yearRange !== asked('years') || visual !== asked('visual')
       style = asked('style'); dateOrder = asked('order'); bookSort = nextSort
-      if (named.codePoint !== picked?.code_point) return pick({ code_point: named.codePoint }, named.of, scope, asked('years'))
+      if (named.codePoint !== picked?.code_point) return pick({ code_point: named.codePoint }, named.of, scope, asked('years'), { keepRoles: true })
       yearRange = asked('years')
       // A grapheme, its head and the head's variants are one character widened; the widening reads the gallery.
       if (widened !== expand) expand = widened
