@@ -15,7 +15,7 @@
   import NotificationBell from '$components/NotificationBell.svelte'
   import { createInspector, provideInspector } from '$lib/inspector.svelte.js'
   import { clearCropReturn, consumeCropReturn, isBrowseReturnPath, isCropPath, isPagePath, relocalizeReturnTarget, rememberCropReturn, rememberLastBrowse, shouldClearReturn } from '$lib/cropReturn.js'
-  import { advanceFrom } from '$lib/inspectQueue.js'
+  import { advanceFrom, isReviewedItem } from '$lib/inspectQueue.js'
   import { prefetchCrop, forgetCrop } from '$lib/cropCache.js'
   import { number } from '$lib/client.js'
   import { createSession, provideSession } from '$lib/session.svelte.js'
@@ -105,8 +105,11 @@
   // A crop page's record is what its load read. Once this session writes to that crop the record is
   // stale, and handing it to the dialog again (Back, or a link to the same crop) would reopen it at
   // the old revision and have its next save refused; the dialog then reads the crop itself.
-  let written = $state({})
-  const advanceIndex = $derived(advanceFrom(queue, place, { skipReviewed: session.state.skipReviewed }))
+  let written = $state({}), reviewedIds = $state({})
+  const advanceIndex = $derived(advanceFrom(queue, place, {
+    skipReviewed: session.state.skipReviewed,
+    isReviewed: item => isReviewedItem(item) || Boolean(reviewedIds[item.id]),
+  }))
   const advanceNext = $derived(step(advanceIndex))
   const initial = $derived(routed && shown?.id === routed.id && !written[routed.id] ? page.data.record : null)
   // The cut a crop page's address cites, for the crop that page shows.
@@ -195,6 +198,7 @@
     inspector.reviewed(id)
     inspector.update?.(id, result, 'saved', was)
     written = { ...written, [id]: true }
+    reviewedIds = { ...reviewedIds, [id]: true }
   }
   // The reader declined to judge the crop; a round counts it as skipped.
   const skipped = id => inspector.update?.(id, null, 'skipped')

@@ -111,6 +111,7 @@ export function createInspectLists(storage = defaultStorage()) {
       const last = trail.at(-1)
       if (!lists.has(key) || last?.key === key && last.at === at) return
       trail = [...trail.filter(step => step.key !== key), { key, at }]
+      if (lists.get(key).length > MAX_STORED) saveLists()
       saveTrail()
     },
     /** A crop named without its list: the trail's latest list that holds it, or the place the trail had reached. */
