@@ -366,6 +366,8 @@ export const STAGES = [
     { title: '俗書刊誤', by: '焦竑', volumes: '12卷', desc: '明萬曆間焦竑撰正字專書，分平上去入辨正通行俗字、字畫及讀音訛誤。', credit: '千千结', editions: [
       { edition: '明萬曆間見過齋刻本（請求番号 経049-0004，與《六書本義》合刻，六冊）', holder: NAJ, href: naj(1071998), credit: 'Syzygy', brief: '明萬曆見過齋刻本，內閣文庫著錄取首書名「六書本義」，合訂12卷首1卷・俗書刊誤12卷・童蒙習句1卷。', sources: ['#1959 (Syzygy, 玄晖allen)'], status: 'planned' },
       { edition: '清抄四庫全書本（十二卷，一冊，善000857）', holder: '浙江圖書館', href: commons('ZJLib-6264eb840aa54158f394114b 俗書刊誤十二卷.pdf'), status: 'planned' }] },
+    { title: '字體辨訛', by: '萬青銓', volumes: '1卷', desc: '清道光十三年（1833）萬青銓撰正字辨訛書，辨正日常通行字形訛誤。', credit: '脱缰凯喵', sources: ['#zh (脱缰凯喵, 2026-12-17)'], editions: [
+      { edition: '清道光十三年（1833）刻本', holder: '北京師範大學圖書館', credit: '脱缰凯喵', brief: '小學文獻資源庫收有線上預覽。', sources: ['#zh (脱缰凯喵, 2026-12-17)'], status: 'planned' }] },
     { title: '字義總略', by: '顧充', volumes: '4卷', desc: '明萬曆間顧充撰字書，分門辨析形似、音同與偏旁易混之字。', credit: '千千结', editions: [
       { edition: '明萬曆三十六年（1608）古虞顧氏重刊本（四卷，四冊）', holder: NCL, href: commons('NCL-01031 字義總略.pdf'), status: 'planned' },
       { edition: '清康熙四十二年（1703）古虞顧氏刻本（四卷，四冊）', holder: NLC, href: commons('NLC892-312002104731-327379 重刊字義總略 四卷 第1冊.pdf'), status: 'planned' }] },
