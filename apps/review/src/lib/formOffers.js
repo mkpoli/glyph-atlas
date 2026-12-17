@@ -34,7 +34,13 @@ export function sortForms(char, figures, shapes) {
   }
   const drawn = notoDraws(char)
   const offered = drawn ? figures.filter(figure => !figure.default) : figures
-  const described = new Set(offered.map(figure => figure.ids).filter(Boolean))
+  const described = new Set()
+  for (const figure of offered) {
+    if (!figure.ids) continue
+    described.add(figure.ids)
+    const plain = figure.ids.replace(/[\u{E0100}-\u{E01EF}]/gu, '')
+    if (plain !== figure.ids) described.add(plain)
+  }
   const drawnAlike = shape => drawn && shape.regions.includes('J')
   const same = shape => drawnAlike(shape) || described.has(shape.text) || Boolean(shape.chars?.length)
   return {

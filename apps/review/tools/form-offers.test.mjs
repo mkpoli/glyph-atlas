@@ -81,6 +81,16 @@ describe('form offers', () => {
     expect(sorted.alike.chars).toEqual(['𠾖'])
   })
 
+  it('deduplicates plain regional shapes against IVS-qualified finer figure descriptions', () => {
+    const figures = [
+      { char: '㗻\u{E0100}', mj: 'MJ000437', default: false, ids: '⿰口過\u{E0101}' },
+      { char: '㗻\u{E0101}', mj: 'MJ000436', default: true, ids: '⿰口過\u{E0100}' },
+    ]
+    const sorted = sortForms('㗻', figures, [{ text: '⿰口過', regions: 'GTK' }])
+    expect(sorted.shapes).toEqual([])
+    expect(sorted.alike.described).toEqual(['⿰口過\u{E0101}', '⿰口過'])
+  })
+
   it('knows the ranges both faces take from Noto CJK JP', () => {
     expect(['㐀', '䶵', '一', '鿯'].map(notoDraws)).toEqual([true, true, true, true])
     expect(['䶶', '鿰', '𠀀', '邦\u{E0103}'].map(notoDraws)).toEqual([false, false, false, false])
