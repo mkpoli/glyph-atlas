@@ -660,7 +660,7 @@
   .export-error{font-size:10px;color:var(--danger,#b42318)}
   .book-card :global(.source-credit){margin-top:2px}
   .book-group-item{border-bottom:1px solid var(--line)}
-  .genre-group-summary,.corpus-group-summary,.book-group-summary,.version-group-summary{list-style:none;display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none}
+  .genre-group-summary,.corpus-group-summary,.book-group-summary,.version-group-summary{list-style:none;display:flex;align-items:center;gap:10px;cursor:pointer}
   .genre-group-summary::-webkit-details-marker,.corpus-group-summary::-webkit-details-marker,.book-group-summary::-webkit-details-marker,.version-group-summary::-webkit-details-marker{display:none}
   .book-group-summary{padding:12px 10px}
   .book-group-summary:hover,.version-group-summary:hover{background:var(--surface-sunken)}

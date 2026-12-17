@@ -394,7 +394,7 @@
   }
   .work-genre-item{margin-top:4px;padding-top:4px;border-top:1px solid var(--line)}
   .work-genre-books{list-style:none;margin:0;padding:2px 0 2px 10px}
-  .work-summary{list-style:none;display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:5px;cursor:pointer;font-size:13px;user-select:none}
+  .work-summary{list-style:none;display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:5px;cursor:pointer;font-size:13px}
   .work-summary::-webkit-details-marker{display:none}
   .work-summary:hover,.work-summary.chosen-row{background:var(--accent-light);color:var(--accent)}
   .work-menu .work-pick{width:auto;flex:none;padding:2px 6px;border:1px solid var(--line);border-radius:4px;font-size:10px;color:var(--muted);background:var(--surface)}
