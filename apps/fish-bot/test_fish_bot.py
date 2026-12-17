@@ -2553,6 +2553,25 @@ def test_the_characters_tool_costs_no_budget(tmp_path):
     assert "budget" in lookup.run("web_search", {"query": "x"})["error"]
 
 
+def test_default_quotas_are_unlimited_unless_explicitly_configured(tmp_path):
+    cfg = fish_bot.Config(user_id=USER)
+    assert cfg.lookup_per_hour is None
+    assert cfg.max_calls_per_hour == 0
+    assert cfg.max_calls_per_user_per_hour == 0
+    assert cfg.max_chats_per_hour == 0
+    assert cfg.max_chats_per_user_per_hour == 0
+    assert cfg.max_drafts_per_day == 0
+    assert fish_bot.CHAT_ROOM_PER_HOUR == 0
+    assert fish_bot.FOLLOW_PER_HOUR == 0
+    assert fish_bot.SCREENSHOT_PER_HOUR == 0
+
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "unlimited.sqlite3"), owner="mkpoli")
+    assert lookup.per_hour is None
+    for _ in range(5):
+        res = lookup.run("web_search", {"query": "古本節用集の研究"})
+        assert "error" not in res
+
+
 def test_no_recall_tool_while_memory_is_off(tmp_path):
     lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "chat.sqlite3"), owner="mkpoli", memory=False)
     assert "recall" not in [tool["name"] for tool in lookup.specs()]
@@ -5981,8 +6000,8 @@ def test_catch_up_uses_deepseek_budget_and_nudges_empty_content(tmp_path, monkey
     assert store.outcome("$feiyu1")[0] == "caught-up"
     assert any("Roadmap" in msg["body"] for _, msg, _ in matrix.sent)
 
-    # 3. Room hourly cap allows lively rooms past 30 calls/hour without dropping 肥鱼.
-    assert fish_bot.CHAT_ROOM_PER_HOUR >= 90
+    # 3. Room hourly cap is disabled (0 = unlimited) or >= 90 calls/hour so lively rooms never drop 肥鱼.
+    assert fish_bot.CHAT_ROOM_PER_HOUR == 0 or fish_bot.CHAT_ROOM_PER_HOUR >= 90
 
 
 def test_working_ack_cooldown_notice_outbox_flush_and_decide_retry_thinking_off(tmp_path, monkeypatch):

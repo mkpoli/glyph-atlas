@@ -147,8 +147,8 @@ SEED_IDENTITIES: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
 DEFAULT_ALIASES = ("大肥魚", "大肥鱼", "肥魚", "肥鱼", "Big Fat Fish", "魚基米", "鱼基米", "대비어", "딥식이", "딥식아")
 GEMINI_DISPLAY_NAME = "魚基米"
 DEEPSEEK_DISPLAY_NAME = "大肥魚"
-# Chat turns answered in one room in an hour, whoever calls.
-CHAT_ROOM_PER_HOUR = 90
+# Chat turns answered in one room in an hour, whoever calls (0 = unlimited).
+CHAT_ROOM_PER_HOUR = 0
 # A conversation stays open this long after she speaks. While it is, she reads each new line after a
 # short pause and decides whether it is for her; people rarely name the person they are already
 # talking to. Looks that end in silence close it: fewer for bystanders than for the person she was
@@ -179,7 +179,7 @@ CALL_PAUSE = 3.0
 CALL_PAUSE_LIMIT = 10.0
 # Answers in one conversation before she needs to be called again, so two bots cannot keep it going.
 TALK_TURNS = 12
-FOLLOW_PER_HOUR = 200
+FOLLOW_PER_HOUR = 0
 # Typing: a bubble takes about as long as a quick typist needs for it, shown as typing in the room. The
 # time the model took to answer a call, shown as typing too, counts towards the first one.
 TYPING_HAN_PER_SECOND = 5.0
@@ -764,7 +764,7 @@ LOOKUP_REMINDER = ('Now answer the chat as 大肥魚 in the language of the mess
                    '"sticker": null, "issue": false}')
 REPAIR = ('Your last answer was not the json object the chat needs. Answer the chat now with only that object, '
           'keeping what you already wrote: {"say": "...", "react": null, "sticker": null, "issue": false}')
-LOOKUP_CALLS = 4
+LOOKUP_CALLS = 12
 # The bot answers one thing at a time, so a turn stops looking things up after this long, and each
 # lookup gives up sooner than a chat call.
 LOOKUP_DEADLINE_SECONDS = 60
@@ -1432,14 +1432,14 @@ class Config:
     min_confidence: float = 0.7
     max_issues_per_day: int = 20
     file_feedback: bool = True
-    max_drafts_per_day: int = 3
+    max_drafts_per_day: int = 0
     draft_label: str = "fish-pr"
     room_cooldown_seconds: int = 60
     call_window_seconds: int = 86_400
-    max_calls_per_hour: int = 60
-    max_calls_per_user_per_hour: int = 5
-    max_chats_per_hour: int = 120
-    max_chats_per_user_per_hour: int = 20
+    max_calls_per_hour: int = 0
+    max_calls_per_user_per_hour: int = 0
+    max_chats_per_hour: int = 0
+    max_chats_per_user_per_hour: int = 0
     visit_minutes: float = 25.0
     visits_per_hour: int = 8
     welcome: bool = True
@@ -1449,7 +1449,7 @@ class Config:
     memory_enabled: bool = True
     memory_days: int = 365
     lookup_enabled: bool = True
-    lookup_per_hour: int = 120
+    lookup_per_hour: int | None = None
     retention_days: int = 180
     weekly_usd: float = 5.25
     deepseek_weekly_usd: float = 2.0
@@ -1653,10 +1653,10 @@ class Config:
             max_drafts_per_day=max(0, min(20, int(field(limits, "max_drafts_per_day", cls.max_drafts_per_day)))),
             room_cooldown_seconds=max(0, int(field(limits, "room_cooldown_seconds", cls.room_cooldown_seconds))),
             call_window_seconds=max(60, int(field(limits, "call_window_seconds", cls.call_window_seconds))),
-            max_calls_per_hour=max(1, min(1000, int(field(limits, "max_calls_per_hour", cls.max_calls_per_hour)))),
-            max_calls_per_user_per_hour=max(1, min(100, int(field(limits, "max_calls_per_user_per_hour", cls.max_calls_per_user_per_hour)))),
-            max_chats_per_hour=max(1, min(2000, int(field(limits, "max_chats_per_hour", cls.max_chats_per_hour)))),
-            max_chats_per_user_per_hour=max(1, min(500, int(field(limits, "max_chats_per_user_per_hour", cls.max_chats_per_user_per_hour)))),
+            max_calls_per_hour=max(0, min(10_000, int(field(limits, "max_calls_per_hour", cls.max_calls_per_hour)))),
+            max_calls_per_user_per_hour=max(0, min(10_000, int(field(limits, "max_calls_per_user_per_hour", cls.max_calls_per_user_per_hour)))),
+            max_chats_per_hour=max(0, min(10_000, int(field(limits, "max_chats_per_hour", cls.max_chats_per_hour)))),
+            max_chats_per_user_per_hour=max(0, min(10_000, int(field(limits, "max_chats_per_user_per_hour", cls.max_chats_per_user_per_hour)))),
             visit_minutes=_clamp(_finite(field(chat, "visit_minutes", cls.visit_minutes), cls.visit_minutes), 3.0, 1440.0),
             welcome=field(chat, "welcome", cls.welcome) is True,
             visits_per_hour=max(0, min(1000, int(field(chat, "visits_per_hour", cls.visits_per_hour)))),
@@ -1666,7 +1666,11 @@ class Config:
             memory_enabled=memory_enabled,
             memory_days=max(1, min(3650, int(field(memory, "days", cls.memory_days)))),
             lookup_enabled=lookup_enabled,
-            lookup_per_hour=max(0, min(10_000, int(field(lookup, "per_hour", cls.lookup_per_hour)))),
+            lookup_per_hour=(
+                None
+                if field(lookup, "per_hour", None) is None or int(field(lookup, "per_hour", 0)) <= 0
+                else min(10_000, int(field(lookup, "per_hour", 0)))
+            ),
             retention_days=max(1, min(3650, int(field(limits, "retention_days", cls.retention_days)))),
             weekly_usd=_clamp(_finite(field(budget, "weekly_usd", cls.weekly_usd), cls.weekly_usd), 0.0, 140.0),
             deepseek_weekly_usd=_clamp(
@@ -7083,7 +7087,7 @@ def _parse_roadmap_js(text: str) -> list[dict[str, str]]:
 MICROLINK_URL = "https://api.microlink.io/"
 SCREENSHOT_HOSTS = ("glyphatlas.org", "mkpo.li", "github.com")
 SCREENSHOT_MAX_BYTES = 8 * 1024 * 1024
-SCREENSHOT_PER_HOUR = 6
+SCREENSHOT_PER_HOUR = 0
 ROADMAP_STAGES = ("dictionaries", "calligraphy", "collections", "miscellanies", "technical", "classics", "histories", "gazetteers")
 WRITING_FAILS_REPO = "mkpoli/writing-fails"
 WRITING_FAIL_KINDS = ("Direction", "Layout", "Flipped", "Assembly", "Look-alike", "Typo", "Wording", "Unfamiliar", "Translation", "Conversion", "Damage")
@@ -8560,7 +8564,7 @@ class Lookup:
     through GitHub, and the bot's own memory, within an hourly budget."""
 
     def __init__(self, gemini: Gemini, github: GitHub | None, store: Store, *, owner: str,
-                 rooms: Any = frozenset, per_hour: int = 120, memory: bool = True,
+                 rooms: Any = frozenset, per_hour: int | None = None, memory: bool = True,
                  community: Community | None = None, compendium: Compendium | None = None,
                  compendium_writes: tuple[int, int] = (0, 0), matrix: Matrix | None = None,
                  roadmap_endpoint: str = "", roadmap_token: str = "",
@@ -8962,7 +8966,7 @@ class Lookup:
             args = json.loads(arguments) if isinstance(arguments, str) else arguments
             if not isinstance(args, dict):
                 raise TypeError("arguments must be a JSON object")
-            if name not in ("characters", "unicode", "ids_lookup", "search_chat", "chat_overview", "rooms", "room_info", "members", "user_identity"):
+            if self.per_hour is not None and name not in ("characters", "unicode", "ids_lookup", "search_chat", "chat_overview", "rooms", "room_info", "members", "user_identity"):
                 now = time.monotonic()
                 self._used = [at for at in self._used if now - at < 3600]
                 if len(self._used) >= self.per_hour:
@@ -11345,7 +11349,7 @@ class Lookup:
             return {"error": "a screenshot is already queued for this turn"}
         now = time.monotonic()
         self._screenshots = [at for at in self._screenshots if now - at < 3600]
-        if len(self._screenshots) >= SCREENSHOT_PER_HOUR:
+        if SCREENSHOT_PER_HOUR > 0 and len(self._screenshots) >= SCREENSHOT_PER_HOUR:
             return {"error": "screenshot hourly limit reached; try again later"}
         raw, content_type, width, height = _capture_screenshot(url, full_page=full_page, dark=dark)
         slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", urllib.parse.urlsplit(url).path.strip("/") or "page").strip("-")[:40] or "page"
@@ -12821,7 +12825,7 @@ class Bot:
             event_id, sender, body = talk.event_id, talk.sender, talk.body
             talk.event_id = ""
             self._follows = [at for at in self._follows if now - at < 3600]
-            if len(self._follows) >= FOLLOW_PER_HOUR or not self._chat_allowed(sender, room_id):
+            if (FOLLOW_PER_HOUR > 0 and len(self._follows) >= FOLLOW_PER_HOUR) or not self._chat_allowed(sender, room_id):
                 log.info("follow budget reached in %s", room_id)
                 continue
             self._follows.append(now)
@@ -14108,10 +14112,10 @@ class Bot:
             self.store.set_sticker(sticker.name, sticker.sha256, mxc, len(data))
 
     def _chat_allowed(self, sender: str, room_id: str) -> bool:
-        """Only unsolicited follow-ups and visits need an hourly slot."""
+        """Only unsolicited follow-ups and visits need an hourly slot when caps are enabled (>0)."""
         cutoff = time.monotonic() - 3600
         return all(
-            len(times) < cap or times[0] <= cutoff for times, cap in (
+            cap <= 0 or len(times) < cap or times[0] <= cutoff for times, cap in (
                 (self._chats, self.config.max_chats_per_hour),
                 (self._user_chats.get(sender, []), self.config.max_chats_per_user_per_hour),
                 (self._room_chats.get(room_id, []), CHAT_ROOM_PER_HOUR),
@@ -14120,18 +14124,22 @@ class Bot:
 
     def _record_chat(self, sender: str, room_id: str) -> None:
         now = time.monotonic()
-        self._chats = [*self._chats, now][-self.config.max_chats_per_hour:]
-        if sender:
+        if self.config.max_chats_per_hour > 0:
+            self._chats = [*self._chats, now][-self.config.max_chats_per_hour:]
+        if sender and self.config.max_chats_per_user_per_hour > 0:
             self._user_chats[sender] = [*self._user_chats.get(sender, []), now][-self.config.max_chats_per_user_per_hour:]
-        self._room_chats[room_id] = [*self._room_chats.get(room_id, []), now][-CHAT_ROOM_PER_HOUR:]
+        if CHAT_ROOM_PER_HOUR > 0:
+            self._room_chats[room_id] = [*self._room_chats.get(room_id, []), now][-CHAT_ROOM_PER_HOUR:]
 
     def _within_budget(self, sender: str) -> bool:
         now = time.monotonic()
         self._calls = [at for at in self._calls if now - at < 3600]
         calls = [at for at in self._user_calls.get(sender, []) if now - at < 3600]
         self._user_calls[sender] = calls
-        return (len(self._calls) < self.config.max_calls_per_hour
-                and len(calls) < self.config.max_calls_per_user_per_hour)
+        return (
+            (self.config.max_calls_per_hour <= 0 or len(self._calls) < self.config.max_calls_per_hour)
+            and (self.config.max_calls_per_user_per_hour <= 0 or len(calls) < self.config.max_calls_per_user_per_hour)
+        )
 
     def _record_call(self, sender: str) -> None:
         now = time.monotonic()
@@ -14391,8 +14399,10 @@ class Bot:
                 "ja": f"こちらはすでにドラフト PR を予約済みです～ {link}",
             }.get(lang, f"A draft was asked for already. {link}")
         day_ago = now_ms() - 86_400_000
-        if (self.store.drafts_since(day_ago) >= self.config.max_drafts_per_day
-                or self.store.drafts_since(day_ago, sender) >= DRAFTS_PER_PERSON):
+        if self.config.max_drafts_per_day > 0 and (
+            self.store.drafts_since(day_ago) >= self.config.max_drafts_per_day
+            or self.store.drafts_since(day_ago, sender) >= DRAFTS_PER_PERSON
+        ):
             return {
                 "zh-Hans": f"今天的草稿 PR 额度用完啦，先记在 issue 里慢慢排着～ {link}",
                 "zh-Hant": f"今天的草稿 PR 額度用完啦，先記在 issue 裡慢慢排著～ {link}",
