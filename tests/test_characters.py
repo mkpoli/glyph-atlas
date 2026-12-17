@@ -353,7 +353,7 @@ def test_cited_kanji_families_keep_character_identity_separate():
 
 def test_every_declared_family_agrees_with_generated_character_table():
     document = yaml.safe_load((VOCAB / "graphemes.yaml").read_text())
-    assert len(document["families"]) == 272
+    assert len(document["families"]) == 281
     for head, family in document["families"].items():
         points = [refs.to_code_point(char) for char in family["members"]]
         assert set(points) <= set(refs.graphemes()[head]), "a shape family may add members, never drop one"
