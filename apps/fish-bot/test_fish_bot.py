@@ -9300,6 +9300,27 @@ def test_la_glyph_pull_phrases_trigger_direct_call(phrase):
     assert fish_bot._mentions_me(phrase, {}, USER, "大肥魚", ("肥魚", "肥鱼", "大肥鱼")) is True
 
 
+@pytest.mark.parametrize("phrase", [
+    "而且鱼我之前曾好奇泽存堂本的玉篇后来有没有原版再刷过",
+    "对了鱼，这个版本是什么年代",
+    "我发现鱼没有回答这个问题",
+    "感觉鱼漏加了一个",
+    "怎么鱼不理我了",
+])
+def test_discourse_connector_and_bot_action_fish_phrases_trigger_direct_call(phrase):
+    assert fish_bot._mentions_me(phrase, {}, USER, "大肥魚", ("肥魚", "肥鱼", "大肥鱼")) is True
+
+
+@pytest.mark.parametrize("phrase", [
+    "是不是被我或者鱼打断了）",
+    "他被鱼打断了",
+    "今天吃鯨魚",
+    "减肥鱼油有用吗",
+])
+def test_non_call_fish_phrases_still_do_not_trigger(phrase):
+    assert fish_bot._mentions_me(phrase, {}, USER, "大肥魚", ("肥魚", "肥鱼", "大肥鱼")) is False
+
+
 def test_show_glyph_images_handles_la_shorthand_quotes_digits_and_simplified_fallback(tmp_path, monkeypatch):
     png_1x1 = (
         b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
