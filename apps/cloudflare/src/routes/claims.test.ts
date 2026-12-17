@@ -9,7 +9,7 @@ import { bundleKey, cropId, publicId } from '../atlas3';
 import { claimHistoryQuery, corpusRowQuery, currentClaimsQuery, currentCropClaimsQuery, ledgerActionsQuery, ledgerClaimsQuery, resolveClearQuery,
   resolveSlots, resolveWriteQuery } from '../ledger';
 import { bookDateClaimsQuery, bookDates, bookDatesQuery, bookKeyQuery, claimRead, claimWrite, type ClaimTools, cropNow, cropNowQuery, cropSlotsQuery, formNamesQuery,
-  boardFormsOf, CUSTOM_STRUCTURE, dissociatedFormsOf, existingFormsQuery, formLinksOf, formOfCrop, ownClaimQuery, ownStructuresBatchQuery, setCropStructure, setForm, setFormLink, setForms, setGrapheme, ownStructuresQuery, setStructure, setStructureBoardForm, setStructuresBatch, setStructureOrder, setFold, foldsOf, foldsQuery, ownFoldQuery, ownReadingsQuery, savedRunsQuery, setReading, setWrittenFor, structureId, structureLabelsQuery, structureOrderOf, structuresOf, structuresQuery, claimedStructures, claimedStructuresQuery, wordMethodsQuery, wordNamesQuery, wordOfCrop,
+  boardFormsOf, CUSTOM_STRUCTURE, dissociatedFormsOf, existingFormsQuery, formLinksOf, formOfCrop, ownClaimQuery, ownStructuresBatchQuery, recordStructureHistory, restoreStructureHistory, setCropStructure, setForm, setFormLink, setForms, setGrapheme, ownStructuresQuery, setStructure, setStructureBoardForm, setStructuresBatch, setStructureOrder, setFold, foldsOf, foldsQuery, ownFoldQuery, ownReadingsQuery, savedRunsQuery, setReading, setWrittenFor, structureHistoryOf, structureId, structureLabelsQuery, structureOrderOf, structuresOf, structuresQuery, claimedStructures, claimedStructuresQuery, wordMethodsQuery, wordNamesQuery, wordOfCrop,
   writtenForOf, writtenForQuery } from './claims';
 import { cropStructures } from '../cropPanels';
 import { cropReadings } from '../cropReadings';
@@ -1408,6 +1408,82 @@ describe('structure board persisted forms', () => {
 
     await expect(post('/atlas/structures/forms', { grapheme: '', form: '木' })).rejects.toThrow('422 Name a grapheme.');
     await expect(post('/atlas/structures/forms', { grapheme: '器', form: '' })).rejects.toThrow('422 Name a form.');
+  });
+});
+
+describe('structure board versioned history and restore', () => {
+  it('records baseline + versioned operations and restores prior state across board tables', async () => {
+    const { env, post, tools } = setup();
+    const stA = 'st:' + 'a'.repeat(32);
+    const stB = 'st:' + 'b'.repeat(32);
+
+    expect(await structureHistoryOf(env, '器')).toEqual([]);
+
+    const baseline = {
+      placements: [{ form: '器', structure: stA, label: '⿳吅犬吅', claimed: false }],
+      folds: [],
+      order: [stA, stB],
+      links: [],
+      added: [],
+    };
+    const afterAdd = {
+      placements: [
+        { form: '器', structure: stA, label: '⿳吅犬吅', claimed: false },
+        { form: '木', structure: null },
+      ],
+      folds: [],
+      order: [stB, stA],
+      links: [{ a: '器', b: '木' }],
+      added: ['木'],
+    };
+
+    // Simulate live edits before recording v2
+    await post('/atlas/structures/forms', { grapheme: '器', form: '木' });
+    await post('/atlas/structures/order', { grapheme: '器', order: [stB, stA] });
+    await post('/atlas/forms/links', { a: '器', b: '木', grapheme: '器' });
+
+    const rec = await post('/atlas/structures/history', {
+      grapheme: '器',
+      action: 'add_form',
+      summary: 'Add 木',
+      snapshot: afterAdd,
+      baseline,
+    }) as any;
+    expect(rec.version).toBe(2);
+    expect(rec.items.map((i: any) => [i.version, i.action])).toEqual([[2, 'add_form'], [1, 'baseline']]);
+
+    // Read via GET /atlas/structures/history
+    const readRes = await claimRead(env, new URL('https://x/atlas/structures/history?grapheme=%E5%99%A8'), tools) as any;
+    expect(readRes.grapheme).toBe('器');
+    expect(readRes.items.length).toBe(2);
+
+    // Restore back to v1 (baseline)
+    const restored = await post('/atlas/structures/restore', {
+      grapheme: '器',
+      version: 1,
+      action: 'undo',
+    }) as any;
+    expect(restored.ok).toBe(true);
+    expect(restored.restoredVersion).toBe(1);
+    expect(restored.version).toBe(3);
+    expect(await boardFormsOf(env, '器')).toEqual([]);
+    expect(await structureOrderOf(env, '器')).toEqual([stA, stB]);
+    expect(await formLinksOf(env, ['器', '木'])).toEqual([]);
+
+    // Redo back to v2
+    const redone = await post('/atlas/structures/restore', {
+      grapheme: '器',
+      version: 2,
+      action: 'redo',
+    }) as any;
+    expect(redone.version).toBe(4);
+    expect(await boardFormsOf(env, '器')).toEqual(['木']);
+    expect(await structureOrderOf(env, '器')).toEqual([stB, stA]);
+    expect(await formLinksOf(env, ['器', '木'])).toEqual([{ a: '器', b: '木', by: 'reader' }]);
+
+    // Validation & 404
+    await expect(post('/atlas/structures/restore', { grapheme: '器', version: 99 })).rejects.toThrow('404');
+    await expect(post('/atlas/structures/history', { grapheme: '', action: 'place', snapshot: baseline })).rejects.toThrow('422');
   });
 });
 
