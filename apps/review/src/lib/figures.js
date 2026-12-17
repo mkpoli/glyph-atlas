@@ -1,19 +1,33 @@
 // Which font or drawing renders a registered figure, a character with an ideographic variation
 // selector. A font draws a sequence only when it maps it; any other draws the character without
-// its selector. Three fonts map sequences: MJ Figures, the Moji_Joho collection's reference font
-// (`mjFigures.js`), and the figure files of Atlas Sans and Atlas Serif (docs/typefaces.md), whose
-// lists say which sequences each holds. When the reader selects Sans and Atlas Sans Figures does
-// not map a sequence, han-compose can reproduce it in Sans from its IVD IDS description.
+// its selector. Resolution order for Sans:
+//   1. Direct IVS in Atlas Sans Figures (Noto Sans CJK JP)
+//   2. IVD regional font index (`/fonts/ivd-sans/`): same-glyph AJ1 IVS in Atlas Sans Figures,
+//      encoded JP/Plangothic char in Atlas Sans, or non-JP regional glyph (SC/TC/HK/KR) in
+//      Atlas Sans Regional (Noto Sans CJK 2.004)
+//   3. Strict han-compose Sans composition from the sequence's IVD IDS (no placeholders/approximations)
+//   4. Serif fallback (MJ Figures or Atlas Serif Figures)
 import { TYPEFACE_VERSION } from '../../../cloudflare/src/typefaceVersions.ts'
 import { FAMILY as MJ, drawFigure, figuresOf, isFigure } from './mjFigures.js'
 import { drawn, isDescription, loadDrawing } from './ids.js'
 import { paintStrictDrawing, paintedStrictDrawing } from './composer/paint.js'
 
 const BASE = `/atlas/fonts/${TYPEFACE_VERSION}/`
-const FAMILIES = { sans: 'Atlas Sans Figures', serif: 'Atlas Serif Figures' }
+const REGIONAL_BASE = '/fonts/ivd-sans/'
+const FAMILIES = {
+  sans: 'Atlas Sans Figures',
+  sansBase: 'Atlas Sans',
+  sansRegional: 'Atlas Sans Regional',
+  serif: 'Atlas Serif Figures',
+}
 const FIRST = 0xE0100
 const hex = code => code.toString(16).toUpperCase()
 const gwHex = code => code.toString(16).toLowerCase().padStart(4, '0')
+
+/** Block filename hex for `/fonts/ivd-sans/map-<blk>.json` (1024 code points per shard). */
+export const regionalBlockHex = code => (code >> 10).toString(16).padStart(2, '0')
+/** Lookup key inside a regional map shard (`"<HEX>:<selIndex>"`). */
+export const regionalKey = (code, selIndex) => `${hex(code)}:${selIndex}`
 
 /** GlyphWiki glyph name for an IVD variation sequence (e.g. `所󠄂` -> `u6240-ue0102`). */
 export function glyphwikiName(text) {
@@ -58,9 +72,51 @@ function load(face, code) {
   return faces.get(key)
 }
 
+let regionalIndex = null
+const regionalMaps = new Map()
+const regionalFaces = new Map()
+
+function loadRegionalIndex() {
+  return regionalIndex ??= fetch(`${REGIONAL_BASE}index.json`)
+    .then(r => r.ok ? r.json() : Promise.reject(new Error(`ivd-sans index: ${r.status}`)))
+    .catch(error => { regionalIndex = null; throw error })
+}
+
+async function regionalEntry(code, selIndex) {
+  const idx = await loadRegionalIndex().catch(() => null)
+  const blk = regionalBlockHex(code)
+  if (!idx || !idx.blocks?.includes(blk)) return null
+  if (!regionalMaps.has(blk)) {
+    regionalMaps.set(blk, fetch(`${REGIONAL_BASE}map-${blk}.json`)
+      .then(r => r.ok ? r.json() : r.status === 404 ? {} : Promise.reject(new Error(`map-${blk}: ${r.status}`)))
+      .catch(error => { regionalMaps.delete(blk); throw error }))
+  }
+  const map = await regionalMaps.get(blk).catch(() => ({}))
+  const hit = map[regionalKey(code, selIndex)]
+  return Array.isArray(hit) ? { kind: hit[0], target: hit[1], regions: hit[2] } : null
+}
+
+async function loadRegionalFont(chunkName) {
+  if (!regionalFaces.has(chunkName)) {
+    const idx = await loadRegionalIndex()
+    const entry = idx.files?.find(([name]) => name === chunkName)
+    if (!entry) return false
+    const [, first, last] = entry
+    const made = new FontFace(FAMILIES.sansRegional, `url(${REGIONAL_BASE}${chunkName}.woff2) format("woff2")`,
+      { display: 'swap', unicodeRange: `U+${hex(first)}-${hex(last)}, U+E0100-E01EF` })
+    document.fonts.add(made)
+    regionalFaces.set(chunkName, made.load().then(() => true, error => {
+      regionalFaces.delete(chunkName)
+      document.fonts.delete(made)
+      throw error
+    }))
+  }
+  return regionalFaces.get(chunkName)
+}
+
 const sansDrawings = new Map()
 
-/** Synchronously returns a cached Sans drawing URL for `ids` if already known, else undefined/null. */
+/** Synchronously returns a cached Sans drawing URL for `ids` if already known, else null. */
 export function cachedFigureSansDrawing(ids) {
   if (!ids || !isDescription(ids) || ids.includes('？')) return null
   const key = ids.normalize('NFC')
@@ -91,25 +147,64 @@ export function resolveFigureSansDrawing(ids) {
 
 /**
  * Full rendering metadata for a registered IVD figure `text`: which fonts map it (`sansFont`,
- * `mjFont`, `atlasSerifFont`), the effective `{ sans, serif }` font families, its MJ id and IDS
- * description when registered in Moji_Joho, and its GlyphWiki URLs.
+ * `sansText`, `sansSource`, `mjFont`, `atlasSerifFont`), the effective `{ sans, serif }` font
+ * families, its MJ id and IDS description when registered in Moji_Joho, and its GlyphWiki URLs.
  */
 export async function figureInfo(text) {
   const [base, selector] = [...text], code = base.codePointAt(0), index = selector.codePointAt(0) - FIRST
-  const [registered, sansList, serifList] = await Promise.all([
+  const [registered, sansList, serifList, regional] = await Promise.all([
     figuresOf(base).catch(() => []),
     listed('sans', code),
     listed('serif', code),
+    regionalEntry(code, index),
   ])
   const mjEntry = registered.find(figure => figure.char === text) ?? null
   const has = list => list[hex(code)]?.includes(index)
-  const [hasMj, inSans, inSerif] = await Promise.all([
+
+  let sansFont = null
+  let sansText = text
+  let sansSource = ''
+
+  const directSans = has(sansList)
+  const loadSansPromise = (async () => {
+    if (directSans) {
+      await load('sans', code)
+      sansFont = FAMILIES.sans
+      sansText = text
+      sansSource = 'Atlas Sans'
+      return
+    }
+    if (!regional) return
+    if (regional.kind === 'a') {
+      const aliasCode = [...regional.target][0].codePointAt(0)
+      await load('sans', aliasCode)
+      sansFont = FAMILIES.sans
+      sansText = regional.target
+      sansSource = `Noto Sans CJK (${regional.regions})`
+    } else if (regional.kind === 'c') {
+      sansFont = FAMILIES.sansBase
+      sansText = regional.target
+      sansSource = `Noto Sans CJK (${regional.regions})`
+    } else if (regional.kind === 'p') {
+      sansFont = FAMILIES.sansBase
+      sansText = regional.target
+      sansSource = 'Plangothic'
+    } else if (regional.kind === 'r') {
+      const ok = await loadRegionalFont(regional.target).catch(() => false)
+      if (ok) {
+        sansFont = FAMILIES.sansRegional
+        sansText = text
+        sansSource = `Noto Sans CJK (${regional.regions})`
+      }
+    }
+  })()
+
+  const [hasMj, inSerif] = await Promise.all([
     mjEntry ? drawFigure(text).then(() => true) : false,
-    has(sansList) ? load('sans', code) : false,
     has(serifList) ? load('serif', code) : false,
+    loadSansPromise,
   ])
   const mjFont = hasMj ? MJ : null
-  const sansFont = inSans ? FAMILIES.sans : null
   const atlasSerifFont = inSerif ? FAMILIES.serif : null
   const serif = mjFont ?? atlasSerifFont ?? null
   const sans = sansFont ?? serif
@@ -117,6 +212,8 @@ export async function figureInfo(text) {
     sans,
     serif,
     sansFont,
+    sansText,
+    sansSource,
     mjFont,
     atlasSerifFont,
     mj: mjEntry?.mj ?? null,
@@ -128,9 +225,7 @@ export async function figureInfo(text) {
 }
 
 /** The font family that draws the figure `text` under each face, `{ sans, serif }`, null where no
- *  font maps the sequence: Atlas Sans Figures when it maps it, else MJ Figures or Atlas Serif
- *  Figures. Rejects when a list or a font could not be read, so the caller keeps nothing and the
- *  next call asks again. */
+ *  font maps the sequence. */
 export async function figureFamilies(text) {
   const { sans, serif } = await figureInfo(text)
   return { sans, serif }

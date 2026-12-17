@@ -129,3 +129,32 @@ test('the short 天 alias saves in the same representation as plain 天', () => 
   expect(typed('⿰天\u{E0100}木')).toMatchObject({ scheme: 'ids', value: '⿰天\u{E0100}木' })
   expect(typed('⿰&GW-u5929-g;\u{E0100}木')).toBe('component')
 })
+
+test('curated lossless IDS component folds normalize subtrees conservatively', async () => {
+  // tests/test_representation.py holds the same cases.
+  const one = { scheme: 'ids', value: '⿱吅命', namespace: null, version: null }
+  expect(typed('⿱⿰口口命')).toEqual(one)
+  expect(typed('⿱吅命')).toEqual(one)
+  expect(await representationId(typed('⿱⿰口口命') as Representation)).toBe(await representationId(one as Representation))
+  expect(typed('⿰亻⿱口⿰口口')).toEqual({ scheme: 'ids', value: '⿰亻品', namespace: null, version: null })
+  expect(typed('⿰亻⿱⿰口口⿰口口')).toEqual({ scheme: 'ids', value: '⿰亻㗊', namespace: null, version: null })
+  // Chaining into custom-part folds: ⿰口口 -> 吅, then ⿻土吅 -> &X-00746;.
+  expect(typed('⿰亻⿻土⿰口口')).toEqual({ scheme: 'ids', value: '⿰亻&X-00746;', namespace: null, version: null })
+  // The whole top-level IDS is never replaced with a single character.
+  expect(typed('⿰口口')).toEqual({ scheme: 'ids', value: '⿰口口', namespace: null, version: null })
+  expect(typed('⿱口⿰口口')).toEqual({ scheme: 'ids', value: '⿱口吅', namespace: null, version: null })
+  // Subtrees with variation selectors or design-distinct parts stay unfolded.
+  expect(typed('⿱⿰口\ufe00口命')).toEqual({ scheme: 'ids', value: '⿱⿰口\ufe00口命', namespace: null, version: null })
+  expect(typed('⿱⿰十十早')).toEqual({ scheme: 'ids', value: '⿱⿰十十早', namespace: null, version: null })
+  expect(typed('⿱⿰亻匕木')).toEqual({ scheme: 'ids', value: '⿱⿰亻匕木', namespace: null, version: null })
+  expect(typed('⿰木⿱口口')).toEqual({ scheme: 'ids', value: '⿰木⿱口口', namespace: null, version: null })
+  // Asymmetric lossless folds (太, 犬, 𫩏): ⿳吅⿱大丶吅 -> ⿳吅太吅 and ⿳吅太⿴口丨 -> ⿳吅太𫩏,
+  // while ⿻大丶 and ⿻口丨 stay unfolded.
+  expect(typed('⿳吅⿱大丶吅')).toEqual({ scheme: 'ids', value: '⿳吅太吅', namespace: null, version: null })
+  expect(typed('⿳吅⿵大丶吅')).toEqual({ scheme: 'ids', value: '⿳吅太吅', namespace: null, version: null })
+  expect(typed('⿳吅太⿴囗丨')).toEqual({ scheme: 'ids', value: '⿳吅太𫩏', namespace: null, version: null })
+  expect(typed('⿳吅太⿴口丨')).toEqual({ scheme: 'ids', value: '⿳吅太𫩏', namespace: null, version: null })
+  expect(typed('⿳吅⿺大丶𫩏')).toEqual({ scheme: 'ids', value: '⿳吅犬𫩏', namespace: null, version: null })
+  expect(typed('⿳𫩏⿻大丶𫩏')).toEqual({ scheme: 'ids', value: '⿳𫩏⿻大丶𫩏', namespace: null, version: null })
+  expect(typed('⿰木⿻口丨')).toEqual({ scheme: 'ids', value: '⿰木⿻口丨', namespace: null, version: null })
+})

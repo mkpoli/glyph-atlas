@@ -2,7 +2,8 @@ import { describe, expect, it } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
-import { cropId, publicId } from '../atlas3';
+import { bundleKey, cropId, publicId } from '../atlas3';
+import { mixedCountsQuery } from '../corpusPages';
 import { currentPointer } from '../atlas3Answers';
 import { bookExportCropsQuery, compareNatural, exportVersion, extractPageNumber } from '../bookExport';
 import { booksRoute, bookSays } from './books';
@@ -169,6 +170,40 @@ describe('the public books', () => {
     const { status, body } = await get(await setup(), '/atlas/books/codh%3Ac');
     expect(status).toBe(200);
     expect(body).toMatchObject({ id: 'codh:c', page_count: 0, box_count: 1, has_pages: false, pages: [] });
+  });
+
+  it('counts a mixed book’s corpus cuts on their scans exactly once', async () => {
+    const id = cropId(1040, 0);
+    const place = ['packs/test', 1, 2];
+    const item = { id, cut: 0, rev: 1, place };
+    const chunk = (rev: number, location: (string | number)[]) => gzipSync(JSON.stringify({
+      key: 'corpus:hk:a:0', rev, book: 1, page: null, crops: [{ slot: 0, id: 'old', record_place: location }],
+    }));
+    const env = await setup([
+      ['v3/mixed-pages/hk:a.json.gz', gzipSync(JSON.stringify({
+        document: 'hk:a', pages: { 'hk:a:10': [item, item, { ...item, id: cropId(100, 0) }] },
+      }))],
+      [bundleKey(1040, 2), chunk(2, place)],
+      [bundleKey(1040, 3), chunk(3, ['packs/replacement', 1, 2])],
+    ]);
+    await env.ATLAS.prepare("INSERT INTO pages(id,key,book,rev) VALUES(1040,'corpus:hk:a:0',1,1)").run();
+    await env.ATLAS.prepare('INSERT INTO crops(id,kind,book,state,quiz,shuffle) VALUES(?,1,1,0,1,91)').bind(id).run();
+    const { body } = await get(env, '/atlas/books/hk:a');
+    expect(body.pages.map((page: any) => page.units)).toEqual([3, 2]);
+    expect(body.box_count).toBe(5);
+    await env.ATLAS.prepare('UPDATE pages SET rev=4 WHERE id=1040').run();
+    const missing = await booksRoute(env, new URL('https://glyphatlas.org/atlas/books/hk:a'));
+    expect(missing!.headers.get('cache-control')).toBe('no-store');
+    // A sibling changed in revision 2. Only revision 3 replaced this record.
+    await env.ATLAS.prepare('UPDATE pages SET rev=2 WHERE id=1040').run();
+    expect((await get(env, '/atlas/books/hk:a')).body.pages[1].units).toBe(2);
+    await env.ATLAS.prepare('UPDATE pages SET rev=3 WHERE id=1040').run();
+    expect((await get(env, '/atlas/books/hk:a')).body.pages[1].units).toBe(1);
+    const plan = (await env.ATLAS.prepare('EXPLAIN QUERY PLAN ' + mixedCountsQuery()).bind(JSON.stringify([id]), 1)
+      .all<{ detail: string }>()).results.map(r => r.detail).join(' ');
+    expect(plan).toContain('SEARCH c USING INTEGER PRIMARY KEY');
+    expect(plan).toContain('SEARCH pg USING INTEGER PRIMARY KEY');
+    expect(plan).not.toContain('TEMP B-TREE');
   });
 
   it('serves real IIIF pages for corpus-only books when v3/corpus-pages exists in R2', async () => {

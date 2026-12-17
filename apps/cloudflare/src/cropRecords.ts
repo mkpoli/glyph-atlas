@@ -293,6 +293,20 @@ async function fetchIiifSize(service: string): Promise<{ width: number; height: 
   return pending;
 }
 
+/** Corpus records can point at a photograph held by a collected page in the same book. */
+export async function collectedScan(env: Env, record: Json) {
+  const key = record?.source?.page_id, document = record?.source?.document_id;
+  if (!document || !key || typeof key !== 'string' || key.startsWith('corpus:')) return null;
+  try {
+    const scan = await env.ATLAS.prepare('SELECT id,rev FROM pages WHERE key=?').bind(key).first<{ id: number; rev: number }>();
+    const page = scan ? (await bundle(env, scan.id, scan.rev))?.page : null;
+    return page?.document === document && page.id === key ? page : null;
+  } catch (error) {
+    console.warn('Could not read the optional scan for a corpus crop', key, error);
+    return null;
+  }
+}
+
 async function resolveIiifPageSize(env: Env, row: RecordRow, record: Json, page: Json | null): Promise<{ width: number; height: number } | null> {
   if (page && page.width > 0 && page.height > 0) return { width: page.width, height: page.height };
   const sourcePageId = record?.source?.page_id;
@@ -318,6 +332,7 @@ export async function resolveDerivedContext(
 ): Promise<{ context: true; context_box: { x: number; y: number; w: number; h: number }; context_image: string; context_basis: 'page_photo' | 'derived_viewport' } | null> {
   if (record?.context === false || record?.proxyable === false) return null;
   if ((record?.context_image && record?.context_box) || !record?.crop_box) return null;
+  if (!page && !record.source?.image_service) page = await collectedScan(env, record);
   const derivedPage = pagePhotoContextFor(record, page);
   if (derivedPage) return derivedPage;
   const service = record.source?.image_service ?? page?.service ?? null;

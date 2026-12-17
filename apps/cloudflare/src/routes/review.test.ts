@@ -1656,8 +1656,8 @@ describe('redrawn crop bounds (#2030)', () => {
     expect(oob.body.detail).toBe('The crop must stay inside the source image.');
   });
 
-  it('allows full-page redraws for corpus crops outside context_box using corpus-pages dimensions', async () => {
-    const { env, ids, page, objects } = setup();
+  for (const mode of ['corpus', 'collected', 'photo', 'unreadable']) it(`allows a corpus redraw beyond context_box with scan mode ${mode}`, async () => {
+    const { env, ids, page, objects, db } = setup();
     const corpusPageKey = `jiyun-test:${page}`;
     const docKey = `jiyun-test-doc-${page}`;
     const rec = JSON.stringify({
@@ -1665,8 +1665,8 @@ describe('redrawn crop bounds (#2030)', () => {
       proxyable: true, source_revision: G, image: 'https://example.org/6.jpg',
       box: { x: 2510, y: 2306, w: 91, h: 125 },
       crop_box: { x: 2510, y: 2306, w: 91, h: 125 },
-      context_image: '/atlas/media/ctx.webp',
-      context_box: { x: 2135, y: 1681, w: 841, h: 1147 },
+      context_image: mode === 'photo' ? null : '/atlas/media/ctx.webp',
+      context_box: mode === 'photo' ? null : { x: 2135, y: 1681, w: 841, h: 1147 },
       source: { document_id: docKey, page_id: corpusPageKey },
       grapheme: 'U+306F', visual_group: { id: 'U+306F:01' },
     });
@@ -1675,12 +1675,24 @@ describe('redrawn crop bounds (#2030)', () => {
     const raw = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(objects.get(bundleKey(page, 1))! as Uint8Array<ArrayBuffer>)));
     raw.crops.find((c: any) => c.slot === 6).record_place = ['packs/jiyun.bin', 0, recBytes.length];
     objects.set(bundleKey(page, 1), gzipSync(JSON.stringify(raw)));
-    objects.set(corpusMapKey(corpusPageShard(corpusPageKey)), gzipSync(JSON.stringify({ [corpusPageKey]: docKey })));
-    objects.set(corpusBookKey(docKey), gzipSync(JSON.stringify({
-      document: docKey, title: '集韻測試', pages: [{
-        id: corpusPageKey, page_number: 1, width: 3535, height: 2828, service: null, source_url: null, units: [],
-      }],
-    })));
+    const scan = { id: corpusPageKey, document: docKey, page_number: 1, width: 3535, height: 2828, service: null };
+    if (mode === 'photo') {
+      raw.page = null;
+      objects.set(bundleKey(page, 1), gzipSync(JSON.stringify(raw)));
+      Object.assign(scan, { photo: `/atlas/media/${'c'.repeat(64)}.webp` });
+    }
+    if (mode !== 'corpus') {
+      const physical = nextPage();
+      db.exec(`INSERT INTO pages(id,key,book,rev) VALUES(${physical},'${corpusPageKey}',1,1)`);
+      objects.set(bundleKey(physical, 1), mode === 'unreadable'
+        ? new Uint8Array([1]) : gzipSync(JSON.stringify({ page: scan, crops: [] })));
+    }
+    if (mode === 'corpus' || mode === 'unreadable') {
+      objects.set(corpusMapKey(corpusPageShard(corpusPageKey)), gzipSync(JSON.stringify({ [corpusPageKey]: docKey })));
+      objects.set(corpusBookKey(docKey), gzipSync(JSON.stringify({
+        document: docKey, title: '集韻測試', pages: [{ ...scan, source_url: null, units: [] }],
+      })));
+    }
     // Move box to (500, 400) — well outside context_box (2135..2976, 1681..2828) but inside 3535x2828 page.
     const ok = await send(env, `/atlas/characters/${publicId(ids[6])}`, {
       id: uuid(32), revision: 0, source_revision: G, verdict: 'match',

@@ -1,0 +1,309 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["fonttools[woff]==4.63.0", "brotli==1.2.0"]
+# ///
+"""Build the IVD regional Sans font index and compact regional WOFF2 chunks.
+
+Maps every Unicode IVD variation sequence to the native Sans font that already
+implements its glyph, across Noto Sans CJK 2.004 (JP, SC, TC, HK, KR) and
+Plangothic P1/P2, using ids-input's CC0 IVD same-glyph relations:
+
+  1. jp-ivs        Direct IVS in Atlas Sans Figures (Noto Sans CJK JP)
+  2. jp-ivs-alias  Same-glyph as an Adobe-Japan1 IVS already in Atlas Sans Figures
+  3. jp-char       Same-glyph as an encoded character already in Atlas Sans (JP)
+  4. plangothic    Same-glyph as an encoded character already in Atlas Sans (Plangothic)
+  5. regional      Same-glyph as an encoded character in Noto Sans CJK SC/TC/HK/KR
+                   (extracted into small WOFF2 chunks under apps/review/static/fonts/ivd-sans/)
+
+Outputs:
+  - data/vocab/ivd-regional-fonts.tsv   Human-readable index of all native/regional Sans matches
+  - apps/review/static/fonts/ivd-sans/  Block-sharded JSON lookup maps + regional WOFF2 chunks
+"""
+from __future__ import annotations
+
+import argparse
+import gzip
+import hashlib
+import json
+from collections import Counter, defaultdict
+from pathlib import Path
+
+from fontTools.fontBuilder import FontBuilder
+from fontTools.pens.cu2quPen import Cu2QuPen
+from fontTools.pens.transformPen import TransformPen
+from fontTools.pens.ttGlyphPen import TTGlyphPen
+from fontTools.ttLib import TTCollection, TTFont
+
+ROOT = Path(__file__).resolve().parents[1]
+MAIN_CACHE = Path('/home/mkpoli/projects/Philology/glyph-atlas/cache/fonts')
+IVD_DATA = Path('/home/mkpoli/projects/Philology/ids-input/data/open-data/ivd')
+NOTO_TTC = Path('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc')
+OUT_TSV = ROOT / 'data/vocab/ivd-regional-fonts.tsv'
+OUT_DIR = ROOT / 'apps/review/static/fonts/ivd-sans'
+
+FAMILY = 'Atlas Sans Regional'
+UPEM, ASCENT, DESCENT = 1000, 880, -120
+FIRST_VS = 0xE0100
+REGIONAL_CHUNK_BASES = 120
+REGION_NAMES = {'J': 'JP', 'G': 'SC', 'T': 'TC', 'H': 'HK', 'K': 'KR'}
+REGION_ORDER = ('G', 'T', 'H', 'K')
+
+
+def find_font(name: str) -> Path:
+    for base in (ROOT / 'cache/fonts', MAIN_CACHE):
+        p = base / name
+        if p.exists():
+            return p
+    raise FileNotFoundError(f'Missing font {name} in cache/fonts')
+
+
+def draw_tt_glyph(font: TTFont, glyph_set, name: str):
+    scale = UPEM / font['head'].unitsPerEm
+    cubic = 'glyf' not in font
+    pen = TTGlyphPen(None)
+    to = TransformPen(pen, (scale, 0, 0, scale, 0, 0)) if scale != 1 else pen
+    glyph_set[name].draw(Cu2QuPen(to, 0.5, reverse_direction=True) if cubic else to)
+    return pen.glyph(dropImpliedOnCurves=True), round(font['hmtx'][name][0] * scale)
+
+
+def build_regional_woff2(path: Path, ttc_faces: dict[str, TTFont], glyph_sets: dict[str, object],
+                         entries: list[tuple[int, int, str, str]], copyright_text: str):
+    """Build one WOFF2 chunk mapping `(base, selector)` -> regional Noto Sans CJK glyph."""
+    order = ['.notdef']
+    glyf = {'.notdef': TTGlyphPen(None).glyph()}
+    advances = {'.notdef': UPEM}
+    glyph_keys: dict[tuple[str, str], str] = {}
+    cmap: dict[int, str] = {}
+    uvs: list[tuple[int, int, str]] = []
+
+    def add_glyph(reg: str, src_name: str) -> str:
+        key = (reg, src_name)
+        if key not in glyph_keys:
+            gname = f'g{len(order):04d}'
+            glyph_keys[key] = gname
+            order.append(gname)
+            glyf[gname], advances[gname] = draw_tt_glyph(ttc_faces[reg], glyph_sets[reg], src_name)
+        return glyph_keys[key]
+
+    # Map each base code point in cmap (required by cmap format 14) to its JP glyph if available,
+    # else its first regional glyph in this chunk.
+    jp_cmap = ttc_faces['J'].getBestCmap()
+    for base, sel, reg, src_name in sorted(entries):
+        if base not in cmap:
+            if base in jp_cmap:
+                cmap[base] = add_glyph('J', jp_cmap[base])
+            else:
+                cmap[base] = add_glyph(reg, src_name)
+        gname = add_glyph(reg, src_name)
+        uvs.append((base, sel, gname))
+
+    builder = FontBuilder(UPEM, isTTF=True)
+    builder.setupGlyphOrder(order)
+    builder.setupCharacterMap(cmap, uvs=uvs)
+    builder.setupGlyf(glyf)
+    bounds = builder.font['glyf']
+    builder.setupHorizontalMetrics({n: (adv, getattr(bounds[n], 'xMin', 0)) for n, adv in advances.items()})
+    builder.setupHorizontalHeader(ascent=ASCENT, descent=DESCENT)
+    builder.setupNameTable({
+        'familyName': FAMILY,
+        'styleName': 'Regular',
+        'copyright': f'Noto Sans CJK 2.004: {copyright_text.strip()} (SIL OFL 1.1).',
+        'licenseDescription': 'This Font Software is licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org).',
+        'licenseInfoURL': 'https://openfontlicense.org',
+    })
+    builder.setupOS2(usWeightClass=400, sTypoAscender=ASCENT, sTypoDescender=DESCENT,
+                     sTypoLineGap=0, usWinAscent=ASCENT, usWinDescent=-DESCENT)
+    builder.setupPost(keepGlyphNames=False)
+    builder.font.flavor = 'woff2'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    builder.save(path)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--ivd-dir', type=Path, default=IVD_DATA)
+    parser.add_argument('--noto-ttc', type=Path, default=NOTO_TTC)
+    args = parser.parse_args()
+
+    ttc = TTCollection(str(args.noto_ttc))
+    # 0:JP, 1:KR, 2:SC, 3:TC, 4:HK
+    faces = {'J': ttc.fonts[0], 'K': ttc.fonts[1], 'G': ttc.fonts[2], 'T': ttc.fonts[3], 'H': ttc.fonts[4]}
+    cmaps = {r: f.getBestCmap() for r, f in faces.items()}
+    glyph_sets = {r: f.getGlyphSet() for r, f in faces.items()}
+    copyright_text = faces['J']['name'].getDebugName(0) or ''
+
+    jp_uvs: dict[tuple[int, int], str] = {}
+    for table in faces['J']['cmap'].tables:
+        if table.format == 14:
+            for sel, pairs in table.uvsDict.items():
+                for base, g in pairs:
+                    if g or base in cmaps['J']:
+                        jp_uvs[(base, sel)] = g or cmaps['J'][base]
+
+    p1 = TTFont(str(find_font('PlangothicP1-Regular.ttf')), lazy=True).getBestCmap()
+    p2 = TTFont(str(find_font('PlangothicP2-Regular.ttf')), lazy=True).getBestCmap()
+    plangothic = set(p1) | set(p2)
+
+    same_seq: dict[str, set[tuple[str, str]]] = defaultdict(set)
+    same_reg: dict[str, set[tuple[int, str, str]]] = defaultdict(set)
+    with gzip.open(args.ivd_dir / 'relations.tsv.gz', 'rt', encoding='utf-8') as f:
+        f.readline()
+        for line in f:
+            seq, rel, other, witness, _glyph = line.rstrip('\n').split('\t')
+            if rel != 'same-glyph':
+                continue
+            if other.startswith('U+'):
+                if '(' in other:
+                    cp_s, reg = other[:-1].split('(')
+                    same_reg[seq].add((int(cp_s[2:], 16), reg, witness))
+                else:
+                    same_reg[seq].add((int(other[2:], 16), '', witness))
+            elif ' ' in other:
+                same_seq[seq].add((other, witness))
+                same_seq[other].add((seq, witness))
+
+    tsv_rows: list[tuple[str, str, str, str, str, str, str, str]] = []
+    # Runtime lookup entries for non-direct sequences: block -> { "HEX:selIdx": [code, target, regions] }
+    runtime_maps: dict[str, dict[str, list[str]]] = defaultdict(dict)
+    regional_entries: list[tuple[int, int, str, str, str, str]] = []  # (base, sel, reg, glyph, regions_label, seq_key)
+    stats = Counter()
+
+    def region_label_for(seq: str, fallback: str) -> str:
+        regs = []
+        for r_code in ('J', 'G', 'T', 'H', 'K'):
+            if any(reg == r_code for _, reg, _ in same_reg[seq]):
+                regs.append(REGION_NAMES[r_code])
+        return '/'.join(regs) if regs else fallback
+
+    with gzip.open(args.ivd_dir / 'sequences.tsv.gz', 'rt', encoding='utf-8') as f:
+        f.readline()
+        for line in f:
+            cols = line.rstrip('\n').split('\t')
+            seq, text = cols[0], cols[1]
+            base, sel = (int(x, 16) for x in seq.split())
+            sel_idx = sel - FIRST_VS
+            blk = f'{base >> 10:02x}'
+            key = f'{base:X}:{sel_idx}'
+
+            # 1. Direct IVS in Noto Sans CJK JP (Atlas Sans Figures)
+            if (base, sel) in jp_uvs:
+                stats['jp-ivs'] += 1
+                tsv_rows.append((seq, text, 'jp-ivs', 'noto-sans-cjk', region_label_for(seq, 'JP'), seq, jp_uvs[(base, sel)], 'noto'))
+                continue
+
+            # 2. Same-glyph alias to an AJ1 IVS already in Atlas Sans Figures
+            aj1_hits = []
+            for other, witness in sorted(same_seq[seq]):
+                ob, os_ = (int(x, 16) for x in other.split())
+                if (ob, os_) in jp_uvs:
+                    # Prefer same base, then lowest selector, then noto witness
+                    aj1_hits.append((0 if ob == base else 1, 0 if witness == 'noto' else 1, ob, os_, other, jp_uvs[(ob, os_)], witness))
+            if aj1_hits:
+                aj1_hits.sort()
+                _, _, ob, os_, other, gname, witness = aj1_hits[0]
+                alias_text = chr(ob) + chr(os_)
+                rlabel = region_label_for(seq, 'JP')
+                stats['jp-ivs-alias'] += 1
+                tsv_rows.append((seq, text, 'jp-ivs-alias', 'noto-sans-cjk', rlabel, other, gname, witness))
+                runtime_maps[blk][key] = ['a', alias_text, rlabel]
+                continue
+
+            # 3. Same-glyph encoded char in Noto Sans CJK JP (Atlas Sans)
+            jp_hits = [(0 if cp == base else 1, 0 if w == 'noto' else 1, cp, cmaps['J'][cp], w)
+                       for cp, reg, w in same_reg[seq] if reg == 'J' and cp in cmaps['J']]
+            if jp_hits:
+                jp_hits.sort()
+                _, _, cp, gname, witness = jp_hits[0]
+                rlabel = region_label_for(seq, 'JP')
+                stats['jp-char'] += 1
+                tsv_rows.append((seq, text, 'jp-char', 'noto-sans-cjk', rlabel, f'U+{cp:04X}', gname, witness))
+                runtime_maps[blk][key] = ['c', chr(cp), rlabel]
+                continue
+
+            # 4. Same-glyph encoded char in Noto Sans CJK SC / TC / HK / KR
+            reg_hit = None
+            for pref in REGION_ORDER:
+                hits = [(0 if cp == base else 1, 0 if w == 'noto' else 1, cp, pref, cmaps[pref][cp], w)
+                        for cp, reg, w in same_reg[seq] if reg == pref and cp in cmaps[pref]]
+                if hits:
+                    hits.sort()
+                    reg_hit = hits[0]
+                    break
+            if reg_hit:
+                _, _, cp, reg, gname, witness = reg_hit
+                rlabel = region_label_for(seq, REGION_NAMES[reg])
+                stats[f'regional-{REGION_NAMES[reg]}'] += 1
+                tsv_rows.append((seq, text, 'regional', 'noto-sans-cjk', rlabel, f'U+{cp:04X}({REGION_NAMES[reg]})', gname, witness))
+                regional_entries.append((base, sel, reg, gname, rlabel, key))
+                continue
+
+            # 5. Same-glyph encoded char in Plangothic P1/P2 (already in Atlas Sans)
+            pg_hits = [(0 if cp == base else 1, cp, w)
+                       for cp, _reg, w in same_reg[seq] if cp in plangothic and cp not in cmaps['J']]
+            if pg_hits:
+                pg_hits.sort()
+                _, cp, witness = pg_hits[0]
+                stats['plangothic'] += 1
+                tsv_rows.append((seq, text, 'plangothic', 'plangothic', 'Plangothic', f'U+{cp:04X}', f'U+{cp:04X}', witness))
+                runtime_maps[blk][key] = ['p', chr(cp), 'Plangothic']
+                continue
+
+            stats['unmapped'] += 1
+
+    # Write data/vocab/ivd-regional-fonts.tsv
+    OUT_TSV.parent.mkdir(parents=True, exist_ok=True)
+    with OUT_TSV.open('w', encoding='utf-8') as out:
+        out.write('# IVD variation sequences implemented by native or regional Sans fonts\n')
+        out.write('# Sources: Unicode IVD 2026-08-03, ids-input ivd-ids (CC0), Noto Sans CJK 2.004 (OFL 1.1), Plangothic V2.9.5795 (OFL 1.1)\n')
+        out.write('sequence\ttext\ttier\tfont\tregion\ttarget\tglyph\twitness\n')
+        for row in tsv_rows:
+            out.write('\t'.join(row) + '\n')
+
+    # Clean old files in OUT_DIR
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    for old in [*OUT_DIR.glob('*.woff2'), *OUT_DIR.glob('*.json')]:
+        old.unlink()
+
+    # Build regional WOFF2 chunks grouped by base code point
+    by_base: dict[int, list[tuple[int, int, str, str, str, str]]] = defaultdict(list)
+    for item in regional_entries:
+        by_base[item[0]].append(item)
+    sorted_bases = sorted(by_base)
+    chunk_files = []
+    for i in range(0, len(sorted_bases), REGIONAL_CHUNK_BASES):
+        bases = sorted_bases[i:i + REGIONAL_CHUNK_BASES]
+        chunk_name = f'regional-{i // REGIONAL_CHUNK_BASES:02d}'
+        chunk_items = [entry for b in bases for entry in by_base[b]]
+        woff_entries = [(b, s, reg, gname) for b, s, reg, gname, _, _ in chunk_items]
+        woff_path = OUT_DIR / f'{chunk_name}.woff2'
+        build_regional_woff2(woff_path, faces, glyph_sets, woff_entries, copyright_text)
+        chunk_files.append([chunk_name, bases[0], bases[-1]])
+        for b, _s, _reg, _gname, rlabel, key in chunk_items:
+            blk = f'{b >> 10:02x}'
+            runtime_maps[blk][key] = ['r', chunk_name, rlabel]
+
+    # Write block-sharded runtime JSON maps
+    for blk, entries in sorted(runtime_maps.items()):
+        (OUT_DIR / f'map-{blk}.json').write_text(
+            json.dumps(entries, ensure_ascii=False, separators=(',', ':')) + '\n',
+            encoding='utf-8',
+        )
+
+    # Write index.json
+    (OUT_DIR / 'index.json').write_text(json.dumps({
+        'source': 'Noto Sans CJK 2.004 (SIL OFL 1.1) + Plangothic V2.9.5795 (SIL OFL 1.1) via ids-input IVD same-glyph index (CC0)',
+        'family': FAMILY,
+        'files': chunk_files,
+        'blocks': sorted(runtime_maps),
+    }, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
+
+    woff_bytes = sum(p.stat().st_size for p in OUT_DIR.glob('*.woff2'))
+    json_bytes = sum(p.stat().st_size for p in OUT_DIR.glob('*.json'))
+    print('Stats:', dict(sorted(stats.items())))
+    print(f'TSV rows: {len(tsv_rows)} ({OUT_TSV.stat().st_size:,} bytes)')
+    print(f'WOFF2 chunks: {len(chunk_files)} ({woff_bytes:,} bytes total)')
+    print(f'JSON maps: {len(runtime_maps)} blocks ({json_bytes:,} bytes total)')
+
+
+if __name__ == '__main__':
+    main()

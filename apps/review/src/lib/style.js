@@ -61,3 +61,8 @@ export function toggleStyleParam(current, style, available = FINE_STYLES) {
 }
 /** Normalized fine-style parameter an address may name (`ming,regular`), or '' for all of them. */
 export const styleParam = value => formatStyleParam(parseStyleParam(value))
+/** Whether `item` matches a URL `style` filter (empty means all styles match). */
+export function matchesStyleFilter(item, value) {
+  const wanted = parseStyleParam(value)
+  return !wanted.length || wanted.includes(fineStyleOf(item))
+}

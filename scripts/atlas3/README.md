@@ -196,7 +196,20 @@ An export resumed later reads its packs, so `packs/` stays beside it.
 One publish runs at a time. The first build's bundles went to R2 with
 `rclone copy out/pages r2:glyph-atlas/v3/pages --header-upload "Content-Type: application/json" --header-upload "Content-Encoding: gzip"`.
 
-### Fill missing crop roles
+## Archived crops on collected scans
+
+Build the page index after staging the physical scans and corpus records in the same Atlas snapshot. Use the published record packs listed by the first command, with their original filenames in the pack directory.
+
+```sh
+python scripts/atlas3/mixed_pages.py --book guangyun-photographs:1 --list
+python scripts/atlas3/mixed_pages.py --book guangyun-photographs:1 --packs "$PACK_DIR" --output "$STAGE"
+```
+
+Repeat `--book` for each volume. The build checks the pack digests, source identities and scan bounds before replacing each index. During publication, upload `$STAGE/v3/mixed-pages/<book>.json.gz` to the media bucket at the same relative key with gzip encoding.
+
+Rebuild when a corpus record or the physical scan changes. Reviews, labels and redraws come from the live catalogue. Allow five minutes for cached index lookups (including misses) and another minute for cached pages.
+
+## Fill missing crop roles
 
 Use one JSON line per checked crop with its stable text ID, physical page, original pixel bounds
 `[left, top, right, bottom]`, published cut number, current image URL and a `UnitRole` value.

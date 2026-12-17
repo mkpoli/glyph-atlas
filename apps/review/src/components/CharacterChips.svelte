@@ -15,10 +15,11 @@
   import OriginText from './OriginText.svelte'
   import { matchesLabel } from '../lib/layers.js'
   import { isDescription } from '../lib/ids.js'
+  import { decomposable } from '../lib/decompose.js'
   import { idsCard } from '../lib/idsCard.js'
   import { shortTian, tianSelector } from '../lib/tian.js'
   import { isFigure } from '../lib/mjFigures.js'
-  import { cardStructures, layouts, proposed, standing } from '../lib/structures.js'
+  import { cardStructures, groupsFromStanding, layouts, proposed, standing } from '../lib/structures.js'
   import { loadLazyComponent } from '../lib/lazyComponent.js'
   import { signedInUser } from '../lib/session.svelte.js'
   import { page } from '$app/state'
@@ -29,12 +30,12 @@
   import { originTitle } from '../lib/origin.js'
   import { familyCodeSet } from '../lib/forms.js'
   import { cardTiers, inferred, isSeal, structureForms } from '../lib/cardTiers.js'
-  import { buildIdsMap, sortFormList } from '../lib/formSort.js'
+  import { buildIdsMap, buildStructureMap, idsKeyOf, sortFormList } from '../lib/formSort.js'
   import { stored, remember } from '../lib/client.js'
   import { groupByJibo } from '../lib/kanaJibo.js'
   // `narrowed` is the style group, order and years the gallery is shown with, which the pages of the
   // grapheme and of its forms keep.
-  let { card = null, expand = $bindable('none'), structure = null, narrowed = {}, onreview = null } = $props()
+  let { card = null, expand = $bindable('none'), structure = null, narrowed = {}, onreview = null, onstructures = null } = $props()
   // The page is the grapheme's or the one character's, and the chip of it is marked rather than linked.
   const whole = $derived(expand === 'grapheme')
   const { members, seals, variants, grapheme, writers, sharedWriters, writes, selfGrapheme, shared, written, related, figures, described } = $derived(cardTiers(card))
@@ -95,15 +96,21 @@
   const composable = list => [...new Set(list.map(v => v.char)
     .filter(char => HAN.test(char ?? '') || isSeal(char) || isDescription(char) || isFigure(char ?? '')))]
   const forms = $derived(structureForms({ members, written, figures, described, seals, related }))
-  const composedOf = $derived(composable(forms).slice(0, 48).join(''))
+  const composedList = $derived(composable(forms).slice(0, 48))
+  const composedOf = $derived(composedList.join(''))
   // The forms shown when arranging 構形: the grapheme's 字体 and its related characters.
   const arrangeOf = $derived(composable([...forms, ...related]))
   const composedNames = $derived(composed.reduce((n, group) => n + group.chars.length, 0))
+  function applyLiveStructures(liveKnown) {
+    if (!liveKnown?.size) return
+    composed = groupsFromStanding(liveKnown, composedList)
+  }
   // The last answer stays until the next one arrives, so the rows below do not jump while it loads.
   // A signed-in reader opens the 構形 to arrange them, and the row is read again once they have.
-  let composed = $state([]), twins = $state([]), arranging = $state(false), arrangedTimes = $state(0)
+  let composed = $state([]), twins = $state([]), arranging = $state(false), arrangedTimes = $state(0), arrangeRenameId = $state(null)
   let structureDialog = $state(null), loadingArrange = $state(false), arrangeFailed = $state(false)
-  async function openArrange() {
+  async function openArrange(renameId = null) {
+    arrangeRenameId = typeof renameId === 'string' ? renameId : null
     if (loadingArrange) return
     if (arranging && structureDialog) return
     arrangeFailed = false
@@ -124,9 +131,14 @@
   }
   // The derived forms are drawn once the list is open, since each drawing is a request.
   let derivedOpen = $state(false)
-  let formsSort = $state(stored('atlas.formsSort', 'crops') === 'ids' ? 'ids' : 'crops')
+  const VALID_FORMS_SORTS = new Set(['crops', 'ids', 'structure'])
+  const initialFormsSort = stored('atlas.formsSort', 'crops')
+  let formsSort = $state(VALID_FORMS_SORTS.has(initialFormsSort) ? initialFormsSort : 'crops')
   function setFormsSort(mode) { formsSort = mode; remember('atlas.formsSort', mode) }
   const idsMap = $derived(buildIdsMap(composed, twins, cardChar))
+  const idsTextOf = item => (idsKeyOf(item, idsMap) || '').split('\0').at(-1) || ''
+  const structureMap = $derived(buildStructureMap(composed, twins, cardChar))
+  const effectiveFormsSort = $derived(formsSort === 'structure' && !composed.length ? 'crops' : formsSort)
   const unifiedForms = $derived(sortFormList([
     ...members.flatMap(v => [
       { kind: 'member', key: `m:${v.code_point}`, item: v },
@@ -135,13 +147,16 @@
     ...written.map(v => ({ kind: 'written', key: `w:${v.code_point}`, item: v })),
     ...described.map(v => ({ kind: 'described', key: `d:${v.form ?? v.char}`, item: v })),
     ...seals.map(v => ({ kind: 'seal', key: `s:${v.code_point}`, item: v })),
-  ], formsSort, idsMap, entry => crops(entry.item), entry => entry.item))
+  ], effectiveFormsSort, idsMap, entry => crops(entry.item), entry => entry.item, structureMap))
   const canSortForms = $derived(unifiedForms.length > 1 && (composed.length > 0 || described.length > 0))
   const cardChar = $derived(card?.char)
   $effect(() => {
     cardChar
     arranging = false
     arrangeFailed = false
+  })
+  $effect(() => {
+    onstructures?.({ items: composed, twins })
   })
   $effect(() => {
     const chars = composedOf, char = cardChar
@@ -177,10 +192,11 @@
 
 {#snippet choice(member)}
   {@const title = isSeal(member.char) ? sealTitle(member) : glyphCount(member)}
-  <div class="member-choice">{#if !whole && member.code_point === card.code_point}<span class="member" aria-current="page" {title}>{@render form(member)}</span><ZiLink character={member.char} compact /><RareLink character={member.char} grapheme={grapheme?.char} compact /><IrgLink candidates={card.irg} compact />
+  {@const cardAttach = decomposable(member.char) ? idsCard(idsTextOf(member), { char: member.char, script: member.script || 'han', lang: 'zh' }) : idsCard('')}
+  <div class="member-choice">{#if !whole && member.code_point === card.code_point}<span class="member" aria-current="page" {title} {@attach cardAttach}>{@render form(member)}</span><ZiLink character={member.char} compact /><RareLink character={member.char} grapheme={grapheme?.char} compact /><IrgLink candidates={card.irg} compact />
     {:else}<a class="member" href={localize(characterAddress(member.code_point, narrowed))} {title}
       aria-label={crops(member) ? `${t('chips.showCharacter', { char: member.char })} · ${formatNumber(crops(member))}`
-        : t('chips.showCharacter', { char: member.char })}>{@render form(member)}</a>{/if}</div>
+        : t('chips.showCharacter', { char: member.char })} {@attach cardAttach}>{@render form(member)}</a>{/if}</div>
 {/snippet}
 
 {#if card}
@@ -203,15 +219,15 @@
         <div class="variant-chips">
           {#each composed as s (s.id)}
             {@const { own, folded } = layouts(s)}
-            <span class="variant structure" aria-current={structure?.id === s.id ? 'page' : undefined}>{#if structure?.id === s.id}<IdsLabel text={s.label} />{:else}<a class="structure-link" href={localize(structureAddress(s.id, grapheme?.code_point))}><IdsLabel text={s.label} /></a>{/if}{@render sharing(own, s)}{#each folded as part (part.id)}<span class="layout" aria-current={structure?.id === part.id ? 'page' : undefined}>{#if structure?.id === part.id}<IdsLabel text={part.label} />{:else}<a class="structure-link" href={localize(structureAddress(part.id, grapheme?.code_point))}><IdsLabel text={part.label} /></a>{/if}{@render sharing(part.chars, s)}</span>{/each}</span>
+            <span class="variant structure" aria-current={structure?.id === s.id ? 'page' : undefined}>{#if structure?.id === s.id}<IdsLabel text={s.label} />{:else}<a class="structure-link" href={localize(structureAddress(s.id, grapheme?.code_point))}><IdsLabel text={s.label} /></a>{/if}{@render sharing(own, s)}{#each folded as part (part.id)}<span class="layout" aria-current={structure?.id === part.id ? 'page' : undefined}>{#if structure?.id === part.id}<IdsLabel text={part.label} />{:else}<a class="structure-link" href={localize(structureAddress(part.id, grapheme?.code_point))}><IdsLabel text={part.label} /></a>{/if}{@render sharing(part.chars, s)}</span>{/each}{#if signedInUser()}<button type="button" class="structure-rename-btn" aria-label={t('structure.renameFolder', { structure: s.label })} title={t('structure.rename')} onclick={() => openArrange(s.id)}>✎</button>{/if}</span>
           {/each}
-          {#if signedInUser()}<button type="button" class="arrange" aria-haspopup="dialog" aria-busy={loadingArrange || undefined} disabled={loadingArrange} onclick={openArrange}>{t('structure.arrange')}</button>{/if}
-          {#if arrangeFailed}<span class="arrange-error" role="alert">{t('layers.readError')}<button type="button" class="quiet-link" onclick={openArrange}>{t('common.retry')}</button></span>{/if}
+          {#if signedInUser()}<button type="button" class="arrange" aria-haspopup="dialog" aria-busy={loadingArrange || undefined} disabled={loadingArrange} onclick={() => openArrange()}>{t('structure.arrange')}</button>{/if}
+          {#if arrangeFailed}<span class="arrange-error" role="alert">{t('layers.readError')}<button type="button" class="quiet-link" onclick={() => openArrange()}>{t('common.retry')}</button></span>{/if}
         </div>
       </div>
       {#if arranging && structureDialog}
         {@const StructureDialog = structureDialog}
-        <StructureDialog of={card.char} forms={arrangeOf.map(char => ({ char }))} read={standing} current={card.char} close={() => arranging = false} changed={() => arrangedTimes++} />
+        <StructureDialog of={card.char} forms={arrangeOf.map(char => ({ char }))} read={standing} current={card.char} initialRename={arrangeRenameId} close={() => { arranging = false; arrangeRenameId = null }} onupdate={applyLiveStructures} changed={() => arrangedTimes++} />
       {/if}
     {:else if kanaGroups}
       <div class="layer-row">
@@ -228,8 +244,11 @@
         <span>{t('chips.forms')}</span>
         {#if canSortForms}
           <div class="forms-sort" role="group" aria-label={t('chips.formsSort.label')}>
-            <button type="button" aria-pressed={formsSort === 'crops'} onclick={() => setFormsSort('crops')}>{t('chips.formsSort.crops')}</button>
-            <button type="button" aria-pressed={formsSort === 'ids'} onclick={() => setFormsSort('ids')}>{t('chips.formsSort.ids')}</button>
+            <button type="button" aria-pressed={effectiveFormsSort === 'crops'} onclick={() => setFormsSort('crops')}>{t('chips.formsSort.crops')}</button>
+            <button type="button" aria-pressed={effectiveFormsSort === 'ids'} onclick={() => setFormsSort('ids')}>{t('chips.formsSort.ids')}</button>
+            {#if composed.length}
+              <button type="button" aria-pressed={effectiveFormsSort === 'structure'} onclick={() => setFormsSort('structure')}>{t('chips.formsSort.structure')}</button>
+            {/if}
           </div>
         {/if}
       </div>
@@ -241,13 +260,14 @@
             {@const v = entry.item}
             <svelte:element this={v.form ? 'a' : 'span'} class="member figure-choice"
               href={v.form ? localize('/form/' + encodeURIComponent(v.form)) : undefined}
-              {@attach idsCard('', { char: v.char })}>
+              {@attach idsCard(idsTextOf(v), { char: v.char })}>
               <ReferenceGlyph char={v.char} /><small class="use">{tianSelector}</small>
               {#if crops(v)}<small class="use">{formatNumber(crops(v))}</small>{/if}
             </svelte:element>
           {:else if entry.kind === 'written'}
             {@const v = entry.item}
-            <a class="variant" href={localize(characterAddress(v.code_point))} title={relationTitle(v)}><ScriptText text={v.char} script={v.script} lang="zh" titled={false} />{#if named(v)}<small class="code">{v.code_point}</small>{/if}{#if sharedWriters.has(v.code_point)}<small class="share">{t('chips.shared')}</small>{/if}<small>{#if !v.widens}{mainRelation(v)}{#if crops(v)}{' · '}{/if}{/if}{#if crops(v)}{formatNumber(crops(v))}{/if}</small></a>
+            <a class="variant" href={localize(characterAddress(v.code_point))} title={relationTitle(v)}
+              {@attach decomposable(v.char) ? idsCard(idsTextOf(v), { char: v.char, script: v.script || 'han', lang: 'zh' }) : idsCard('')}><ScriptText text={v.char} script={v.script} lang="zh" titled={false} />{#if named(v)}<small class="code">{v.code_point}</small>{/if}{#if sharedWriters.has(v.code_point)}<small class="share">{t('chips.shared')}</small>{/if}<small>{#if !v.widens}{mainRelation(v)}{#if crops(v)}{' · '}{/if}{/if}{#if crops(v)}{formatNumber(crops(v))}{/if}</small></a>
           {:else if entry.kind === 'described'}
             {@const v = entry.item}
             {#if v.form}
@@ -389,6 +409,10 @@
   .layout[aria-current]{color:var(--accent);font-weight:500}
   .variant.structure:hover{border-color:var(--line)}
   .variant.structure[aria-current]:hover{border-color:var(--accent)}
+  .structure-rename-btn{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin-left:2px;padding:0;border:0;border-radius:4px;
+    background:transparent;color:var(--muted);font-size:12px;line-height:1;opacity:.55;cursor:pointer}
+  .variant.structure:hover .structure-rename-btn,.structure-rename-btn:focus-visible{opacity:1}
+  .structure-rename-btn:hover{color:var(--accent);background:var(--accent-light)}
   .arrange{align-self:center;border:0;background:transparent;color:var(--accent);padding:0 4px;font-size:12px;text-decoration:underline;text-underline-offset:3px}
   .arrange:not(:disabled):hover{color:var(--ink)}
   .arrange:disabled{opacity:.6;cursor:wait}
