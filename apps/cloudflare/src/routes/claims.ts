@@ -583,6 +583,16 @@ const structureRow = (env: Env, structure: { id: string; label: string }, source
  *  are taken back in the same save, so the form moves. `replaced` lists the structures of the claims
  *  taken back. A structure's row is written with its first claim, under the version the policy object
  *  names at that moment. */
+/** Forms explicitly dissociated from their derived structure (`form_dissociations`). */
+export async function dissociatedFormsOf(env: Env, names: string[]): Promise<Set<string>> {
+  const unique = [...new Set(names.map(n => (n ?? '').trim().normalize('NFC')).filter(Boolean))];
+  if (!unique.length) return new Set();
+  const rows = (await env.ATLAS.prepare(
+    `SELECT form FROM form_dissociations WHERE form IN (SELECT value FROM json_each(?))`
+  ).bind(JSON.stringify(unique)).all<{ form: string }>()).results;
+  return new Set(rows.map(r => r.form));
+}
+
 export async function setStructure(env: Env, input: Json, named: string, actor: string, tools: ClaimTools, ctx?: ExecutionContext) {
   const ledger = ledgerTools(env, tools, ctx);
   const id = submissionId(input, tools), key = actor + ':' + id, signature = tools.canonical({ form: named, structure: input });
@@ -595,19 +605,37 @@ export async function setStructure(env: Env, input: Json, named: string, actor: 
   const form = representation ? await anchoredForm(await representationId(representation)) : named;
   const saved = await savedSubmission(env, key, signature, tools.fail);
   if (saved) return { id: form, structures: await structuresOf(env, form), replaced: saved.replaced ?? [] };
-  const remove = input.remove === true, replace = input.replace === true && !remove;
+  const dissociate = input.dissociate === true;
+  const remove = input.remove === true && !dissociate, replace = input.replace === true && !remove && !dissociate;
   const exists = Boolean(await env.ATLAS.prepare('SELECT 1 FROM forms WHERE id=?').bind(form).first());
   if (!exists && !representation) tools.fail(404, 'No such form.');
+  const at = new Date().toISOString();
+  if (dissociate) {
+    const rawForm = representation?.value ?? named.trim().normalize('NFC');
+    const mine = exists ? (await env.ATLAS.prepare(ownStructuresQuery(ownedActors(actor))).bind(form, actor).all<{ id: string; slot: string }>()).results : [];
+    const plan: Plan = { statements: [], keys: [] };
+    for (const claim of mine) {
+      const retract = await planAction(env, { key: key + '/retract/' + claim.id, actor, target: claim.id, action: 'retract',
+        reason: 'dissociated', admin: false, at }, ledger);
+      plan.statements.push(...retract.statements); plan.keys.push(...retract.keys);
+    }
+    plan.statements.push(env.ATLAS.prepare(
+      `INSERT INTO form_dissociations (form, dissociated_by, dissociated_at) VALUES (?, ?, ?)
+       ON CONFLICT(form) DO UPDATE SET dissociated_by=excluded.dissociated_by, dissociated_at=excluded.dissociated_at`
+    ).bind(rawForm, actor, at));
+    await commitPlan(env, { key, actor, signature, at }, plan, { submission: key, subject: form, replaced: mine.map(c => c.slot), dissociated: true }, ledger);
+    return { id: form, structures: await structuresOf(env, form), replaced: mine.map(c => c.slot), dissociated: true };
+  }
   const { structure, source } = await namedStructure(env, input, tools, ctx, !remove);
   const mine = exists ? (await env.ATLAS.prepare(ownStructuresQuery(ownedActors(actor))).bind(form, actor).all<{ id: string; slot: string }>()).results : [];
   const own = mine.find(claim => claim.slot === structure.id);
   const others = replace ? mine.filter(claim => claim.slot !== structure.id) : [];
   const held = exists && (await structuresOf(env, form)).some(value => value.structure === structure.id);
   if (remove && !own) tools.fail(409, 'You have not said this form has this structure.');
-  const at = new Date().toISOString();
   if (!remove && own && held && !others.length) {
     await env.ATLAS.prepare('INSERT OR IGNORE INTO ledger_submissions(id,actor,request,response,at) VALUES(?,?,?,?,?)')
       .bind(key, actor, signature, JSON.stringify({ submission: key, subject: form, replaced: [] }), at).run();
+    if (representation?.value) await env.ATLAS.prepare('DELETE FROM form_dissociations WHERE form=?').bind(representation.value).run().catch(() => {});
     return { id: form, structures: await structuresOf(env, form), replaced: [] };
   }
   const plan: Plan = { statements: [], keys: [] };
@@ -626,6 +654,9 @@ export async function setStructure(env: Env, input: Json, named: string, actor: 
     const claim = await planSubjectClaim(env, { key, actor, subject: form, predicate: 'has_structure', scope: '', members: [member],
       at, method: 'form-picker' }, ledger);
     plan.statements.push(...claim.statements); plan.keys.push(...claim.keys);
+    if (representation?.value) {
+      plan.statements.push(env.ATLAS.prepare('DELETE FROM form_dissociations WHERE form=?').bind(representation.value));
+    }
   }
   const replaced = remove ? [structure.id] : [...new Set(others.map(claim => claim.slot))];
   await commitPlan(env, { key, actor, signature, at }, plan, { submission: key, subject: form, replaced }, ledger);

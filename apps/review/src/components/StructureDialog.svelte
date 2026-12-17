@@ -105,11 +105,13 @@
     return stands.by?.includes(me) ? stands.part?.id ?? stands.id : (stands.others ?? []).find(other => other.by.includes(me))?.id ?? null
   }
   const foldedByMe = trayId => Boolean(me && folds.get(trayId)?.by.includes(me))
+  const isAdded = char => added.some(form => form.char === char) && !forms.some(form => form.char === char)
+  const canTakeOut = char => Boolean(me && (mineOf(char) || isAdded(char) || innerOf(char)))
 
   // Where what is held can be put. A form goes to every tray but the one it stands in; a tray into
   // every tray that is not itself folded, but its own. Either goes out of the reader's own word for it.
   const OUT = 'out'
-  const out = $derived(held && mineOf(held) ? t('structure.take', { form: held }) : lifted && foldedByMe(lifted) ? t('structure.split', { structure: labelOf(lifted) }) : '')
+  const out = $derived(held && canTakeOut(held) ? t('structure.take', { form: held }) : lifted && foldedByMe(lifted) ? t('structure.split', { structure: labelOf(lifted) }) : '')
   // A proposed form can be filed where it stands, which confirms it.
   const proposedHere = char => known.has(char) && proposed(char, known.get(char).by)
   const targets = $derived.by(() => {
@@ -179,6 +181,41 @@
       if (back) { known = new Map([...known, [char, standsIn(back, null)]]); landed = back }
       else { const next = new Map(known); next.delete(char); known = next }
     }, () => setStructure(char, { structure: mine }, { remove: true }))
+  }
+  function dissociate(char) {
+    if (!me || busy || !innerOf(char)) return
+    release()
+    return commit(char, null, () => {
+      const next = new Map(known)
+      next.delete(char)
+      known = next
+    }, () => setStructure(char, {}, { dissociate: true }), { checkDispute: false })
+  }
+  async function dismissForm(char) {
+    if (!me || busy) return
+    if (isAdded(char)) {
+      const mine = mineOf(char)
+      release()
+      const prevAdded = added, prevKnown = known
+      added = added.filter(form => form.char !== char)
+      const next = new Map(known)
+      next.delete(char)
+      known = next
+      said = t('structure.take', { form: char })
+      if (mine) {
+        try {
+          await setStructure(char, { structure: mine }, { remove: true })
+          changed(known)
+        } catch (failure) {
+          added = prevAdded
+          known = prevKnown
+          error = failure.message
+        }
+      }
+      return
+    }
+    if (mineOf(char)) return takeOut(char)
+    if (innerOf(char)) return dissociate(char)
   }
   // One tray folded into another: its forms, and the trays folded into it, stand under that one.
   function fold(from, into) {
@@ -436,7 +473,7 @@
   }
   function drop(to) {
     const char = held, from = lifted, tray = trays.find(tray => tray.id === to)
-    if (to === OUT) return char ? takeOut(char) : split(from)
+    if (to === OUT) return char ? dismissForm(char) : split(from)
     release()
     if (tray && char) place(char, tray)
     else if (tray && from) fold(from, tray.id)
@@ -779,14 +816,15 @@
 </script>
 
 {#snippet token(form)}
-  {@const mine = Boolean(mineOf(form.char))}
+  {@const removable = canTakeOut(form.char)}
+  {@const mine = Boolean(mineOf(form.char) || isAdded(form.char))}
   <button type="button" class="piece" class:current={form.char === current} data-form={form.char} aria-pressed={held === form.char} aria-busy={busy === form.char}
     aria-disabled={!me || Boolean(busy)} title={titleOf(form)} aria-label={titleOf(form)}
     onpointerdown={event => down(event, 'form', form.char)} onpointermove={move} onpointerup={up} onpointercancel={lost} onlostpointercapture={lost} oncontextmenu={blockMenu}
     onclick={event => tap(event, 'form', form.char)} onkeydown={event => keys(event, 'form', form.char)}>
     <FormText text={form.char} ids={(known.get(form.char)?.part ?? known.get(form.char))?.label ?? ''} script={form.script} lang={form.lang} />{#if proposedHere(form.char)}<sup aria-hidden="true">*</sup>{/if}
-  </button>{#if mine}<button type="button" class="take" disabled={Boolean(busy)} aria-label={t('structure.take', { form: form.char })} title={t('structure.take', { form: form.char })}
-    onclick={event => { event.stopPropagation(); takeOut(form.char) }}>×</button>{/if}
+  </button>{#if removable}<button type="button" class="take" class:subtle={!mine} disabled={Boolean(busy)} aria-label={t('structure.take', { form: form.char })} title={t('structure.take', { form: form.char })}
+    onclick={event => { event.stopPropagation(); dismissForm(form.char) }}>×</button>{/if}
 {/snippet}
 
 {#snippet linkIcon()}
@@ -797,7 +835,7 @@
 {/snippet}
 
 {#snippet tokenWrap(form)}
-  <span class="token" class:mine={Boolean(mineOf(form.char))} class:held={held === form.char} class:dragging={dragging && held === form.char}
+  <span class="token" class:mine={canTakeOut(form.char)} class:held={held === form.char} class:dragging={dragging && held === form.char}
     class:linking={dragging && held === form.char && Boolean(linkOver)} class:link-target={linkOver === form.char} class:saving={busy === form.char}
     class:highlighted={highlighted === form.char} onanimationend={() => { if (highlighted === form.char) highlighted = null }}>
     {@render token(form)}{#if linkOver === form.char}<span class="link-badge" aria-hidden="true">{@render linkIcon()}</span>{/if}
@@ -1049,7 +1087,9 @@
   .piece:not([aria-disabled="true"]):hover{border-color:var(--accent)}
   .piece.current{border-color:var(--line-strong);box-shadow:inset 0 -2px 0 var(--line-strong)}
   .token.mine .piece{border-right:0;border-top-right-radius:0;border-bottom-right-radius:0}
-  .take{padding:0 7px;font-size:15px;line-height:1;color:var(--muted);border-top-left-radius:0;border-bottom-left-radius:0}
+  .take{padding:0 7px;font-size:15px;line-height:1;color:var(--muted);border-top-left-radius:0;border-bottom-left-radius:0;transition:opacity .15s,color .15s,border-color .15s}
+  .take.subtle{opacity:.45}
+  .token:hover .take.subtle,.token:focus-within .take.subtle{opacity:1}
   .take:not(:disabled):hover{color:var(--wrong);border-color:var(--wrong)}
   .token.held .piece,.token.held .take{border-color:var(--accent);background:var(--accent-light)}
   .token.held:not(.dragging){box-shadow:0 0 0 2px var(--accent)}

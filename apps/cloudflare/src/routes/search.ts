@@ -8,7 +8,7 @@
 import { characterObject, characterIds, componentMatches, familyCards, familySummaries, nameIndex, readingKanji as readingObject, structureSource, type NameIndex, type Structure } from '../atlas3Reference';
 import { normaliseParts } from '../customParts';
 import { compatibility, structureKey, written } from '../representation';
-import { claimedStructures, foldsOf, formLinksOf, standingOf, structureOrderOf } from './claims';
+import { claimedStructures, dissociatedFormsOf, foldsOf, formLinksOf, standingOf, structureOrderOf } from './claims';
 import { catalogueVersion } from '../atlas3Stamps';
 import { Problem } from '../busy';
 import { idsCharacter, isExtJ, isSeal } from '../category';
@@ -291,11 +291,12 @@ export async function structuresOf(env: Env, ctx: ExecutionContext, origin: stri
   const shaped = [...new Set(written(of))].filter(char => [...char].length === 1).slice(0, STRUCTURE_CHARS);
   const orderKey = grapheme.trim() || shaped[0] || '';
   const unread = <T>(empty: T) => (error: unknown) => { console.log(JSON.stringify({ event: 'structure_claims_unread', message: String(error) })); return empty };
-  const [derived, claimed, order, links] = await Promise.all([derivedStructures(env, ctx, origin, named, shaped),
+  const [derived, claimed, order, links, dissociated] = await Promise.all([derivedStructures(env, ctx, origin, named, shaped),
     claimedStructures(env, named).catch(unread(new Map() as Awaited<ReturnType<typeof claimedStructures>>)),
     orderKey ? structureOrderOf(env, orderKey).catch(() => [] as string[]) : Promise.resolve([] as string[]),
-    formLinksOf(env, named).catch(() => [] as Awaited<ReturnType<typeof formLinksOf>>)]);
-  const built = new Map(named.flatMap(char => { const structure = claimed.get(char)?.[0] ?? derived[char]; return structure ? [[char, structure] as const] : [] }));
+    formLinksOf(env, named).catch(() => [] as Awaited<ReturnType<typeof formLinksOf>>),
+    dissociatedFormsOf(env, named).catch(() => new Set<string>())]);
+  const built = new Map(named.flatMap(char => { const structure = claimed.get(char)?.[0] ?? (dissociated.has(char) ? undefined : derived[char]); return structure ? [[char, structure] as const] : [] }));
   const others = named.flatMap(char => (claimed.get(char) ?? []).slice(1));
   const standing = await standingOf([...built.values(), ...others], () => structureSource(env, ctx),
     ids => foldsOf(env, ids).catch(unread(new Map() as Awaited<ReturnType<typeof foldsOf>>)));
