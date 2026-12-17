@@ -11634,7 +11634,16 @@ def _mention_scan_text(body: str) -> str:
 
 # In continuous Chinese prose an isolated 魚 can be the subject of a report about the bot.
 FISH_AS_SUBJECT = re.compile(r"(?:或者|或是|還是|还是|被|讓|让|跟|和|由|聽|听|這是|这是|那是|他說|他说|她說|她说)\s*大?$")
-FISH_ADDRESS = re.compile(r"(?:^|[\s，,。！？!?、:：])(?:大|小|哈基|笨比|デブ|でぶ|バカ|ばか|馬鹿|おい|[某笨傻蠢呆憨壞坏壊臭懶懒死胖饞馋乖萌肥瘦]){0,3}$")
+FISH_ADDRESS = re.compile(
+    r"(?:^|[\s，,。！？!?、:：])"
+    r"(?:而且|對了|对了|順便|顺便|另外|不過|不过|但是|所以|那[麼么]?|話說|话说|還有|还有|然後|然后|其實|其实)?"
+    r"(?:大|小|哈基|笨比|デブ|でぶ|バカ|ばか|馬鹿|おい|[某笨傻蠢呆憨壞坏壊臭懶懒死胖饞馋乖萌肥瘦]){0,3}$"
+)
+FISH_BOT_ACTION = re.compile(
+    r"^\s*(?:[沒没](?:有)?(?:回[答覆复]?|理|看[到見见]|加|記|记|入|收)|"
+    r"不回[答覆复]?|不理|忘[記记了]|漏[加記记了]|又睡了|睡[著着]了|卡住了|掉[線线]了|"
+    r"[記记搞說说答][錯错]了|[幫帮]我|[幫帮]忙|看看|查[查一]?下)"
+)
 DISMISS = re.compile(
     r"(?:我)?(?:这块|這塊|這個|这个|這句|这句|剛才|刚才)?(?:我)?(?:[没沒](?:有)?(?:在)?[问問叫喊]你|不是(?:在)?[问問叫]你)"
     r"|(?:請|请)?(?:[閉闭]嘴|[别別]插嘴|[别別][说說][话話]|不要插嘴)")
@@ -11669,7 +11678,11 @@ def _mentions_me(body: str, content: dict[str, Any], user_id: str, display_name:
                 return True
     for match in PLAYFUL_NICKNAME.finditer(scan):
         prefix = scan[:match.start()]
-        if match[0] not in ("魚", "鱼", "鲸", "鯨") or (FISH_ADDRESS.search(prefix) and not FISH_AS_SUBJECT.search(prefix)):
+        suffix = scan[match.end():]
+        if match[0] not in ("魚", "鱼", "鲸", "鯨") or (
+            not FISH_AS_SUBJECT.search(prefix)
+            and (FISH_ADDRESS.search(prefix) or FISH_BOT_ACTION.search(suffix))
+        ):
             return True
     if _mentions_fish_word(scan):
         return True
