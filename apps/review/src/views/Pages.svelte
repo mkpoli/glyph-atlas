@@ -980,7 +980,8 @@
                         aria-current={highlighted ? 'true' : undefined}>
                   {#if editing}<span class="drag-grip" aria-hidden="true">⋮⋮</span>{/if}
                   <span class="box-seq">{idx + 1}</span>
-                  <span class="box-glyph" style:background={unit.tone ?? undefined}>{#if hasSidebarPreview(unit) && thumbsReady}<Glyph item={sidebarGlyphItem(unit)} cropBox={sidebarCropBox(unit)} alt="" />{:else if !hasSidebarPreview(unit) && isDescription(effectiveChar(unit))}<FormText text={effectiveChar(unit)} inline card={false} />{:else if !hasSidebarPreview(unit) && effectiveChar(unit)}<ReferenceGlyph char={effectiveChar(unit)} code_point={unit.code_point ?? ''} size="sm" />{:else if !hasSidebarPreview(unit)}<span class="box-none">?</span>{/if}</span>
+                  {#if hasSidebarPreview(unit)}<span class="box-glyph" style:background={unit.tone ?? undefined}>{#if thumbsReady}<Glyph item={sidebarGlyphItem(unit)} cropBox={sidebarCropBox(unit)} alt="" />{/if}</span>{/if}
+                  <span class="box-ref">{#if isDescription(effectiveChar(unit))}<FormText text={effectiveChar(unit)} inline card={false} />{:else if effectiveChar(unit)}<ReferenceGlyph char={effectiveChar(unit)} code_point={unit.code_point ?? ''} size="sm" />{:else}<span class="box-none">?</span>{/if}</span>
                   <span class="box-name">{#if isDescription(effectiveChar(unit))}<FormText text={effectiveChar(unit)} inline card={false} />{:else}{effectiveChar(unit) || unitLabel(unit)}{/if}</span>
                   {#if damageCause(unit)}<span class="damage">{damageLabel(damageCause(unit))}</span>{/if}
                   <small>{unit.isNew ? t('pages.batch.new') : isEdited(unit) ? t('pages.batch.modified') : tagged ? roleLabel(unit) : origin(unit)}</small>
@@ -1039,7 +1040,7 @@
   .entry-popup-actions{display:flex;gap:6px;margin-top:2px}
   .entry-popup-actions button{flex:1;font-size:12px;padding:6px 10px}
   .entry-popup-done{background:var(--accent-solid);border-color:var(--accent-solid);color:var(--on-color);font-weight:500}
-  .page-workspace{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:16px}
+  .page-workspace{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 272px;gap:16px}
   /* Scan backing and annotations retain their source-viewing colours. */
   .page-stage{position:relative;overflow:hidden;background:light-dark(#e7e7ea, #e7e7ea);border:1px solid var(--line);border-radius:8px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;min-height:320px}
   .page-stage:active{cursor:grabbing}
@@ -1092,11 +1093,11 @@
   .page-boxes h2{flex:none;font-size:13px;font-weight:500;margin-bottom:6px}
   .page-boxes ul{flex:1;min-height:0;overflow:auto;list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
   .page-boxes li{display:flex;align-items:center;gap:4px}
-  .page-boxes li button{display:flex;align-items:center;gap:10px;flex:1;min-width:0;padding:6px 8px;border:1px solid transparent;background:transparent;text-align:left;font-size:12px}
+  .page-boxes li button{display:flex;align-items:center;gap:8px;flex:1;min-width:0;padding:6px 8px;border:1px solid transparent;background:transparent;text-align:left;font-size:12px}
   .page-boxes li .box-remove-inline{flex:none;width:24px;height:24px;padding:0;justify-content:center;font-size:15px;color:var(--muted);border-radius:5px}
   .page-boxes li .box-remove-inline:hover{color:light-dark(#d93025, #ff6b60);background:var(--surface-badge)}
   .page-boxes li button:hover{background:var(--surface-badge)}
-  .box-glyph{width:30px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;font-size:20px;background:var(--surface-tile);border-radius:5px;overflow:hidden}
+  .box-glyph,.box-ref{width:30px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;font-size:20px;background:var(--surface-tile);border-radius:5px;overflow:hidden}
   .box-glyph img{width:100%;height:100%;object-fit:contain}
   .page-boxes li button.focused{border-color:var(--accent-solid);background:var(--accent-light)}
   .box-none{color:var(--muted)}
