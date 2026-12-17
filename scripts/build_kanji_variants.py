@@ -201,6 +201,7 @@ SOURCE_IDS = [
     "opencc",
     "mj-shrink-map",
     "hng-basic-data",
+    "han-variants",
 ]
 COLUMNS = ["a", "b", "relation", "source", "detail"]
 HEX = re.compile(r"U\+([0-9A-F]{4,6})")
@@ -540,6 +541,38 @@ def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()[:16]
 
 
+def han_variants_edges(blocks_dir: Path) -> list[Edge]:
+    """Encoded single-character RCC edges from `han-variants/data/blocks/*.tsv`.
+
+    Skips sources that this script already ingests directly, keeping only RCC-attested encoded
+    variant, equivalent (unifiable), and simplified pairs.
+    """
+    rows: list[Edge] = []
+    for path in sorted(blocks_dir.glob("*.tsv")):
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split("\t")
+            if len(parts) < 5:
+                continue
+            ch, target, _flags, rels, srcs = parts[:5]
+            note = parts[5] if len(parts) > 5 else ""
+            if len(ch) != 1 or len(target) != 1 or ch == target:
+                continue
+            if "rcc" not in srcs.split(","):
+                continue
+            detail = f"rcc {note}".strip()
+            for token in rels.split(","):
+                if ":" not in token:
+                    continue
+                direction, rel = token.split(":", 1)
+                if rel in ("variant", "equivalent"):
+                    rows.append(edge(ch, target, rel, "han-variants", detail))
+                elif rel == "simplified" and direction == ">":
+                    rows.append(edge(ch, target, "simplified", "han-variants", detail))
+    return [row for row in rows if row]
+
+
 def provenance(paths: dict[str, Path], counts: dict[str, int], fetched: str) -> list[str]:
     def source(identifier: str) -> dict:
         return yaml.safe_load((SOURCES / f"{identifier}.yaml").read_text(encoding="utf-8"))
@@ -561,6 +594,7 @@ def provenance(paths: dict[str, Path], counts: dict[str, int], fetched: str) -> 
         f"#   opencc: {OPENCC_URL.format(revision=OPENCC_REVISION, name='…')} ({', '.join(OPENCC_FILES)})",
         f"#   mj-shrink-map: {SHRINK_MAP_URL} sha256:{digest(paths['shrink'])}; figures from data/vocab/mj-kanji.tsv",
         f"#   hng-basic-data: {HNG_URL.format(revision=HNG_REVISION, name=HNG_INDEX)}, columns 文字, 異体字, 統合ID",
+        "#   han-variants: https://github.com/mkpoli/han-variants (data/blocks/*.tsv, source rcc)",
         (
             "# symmetric relations keep a before b in code point order; a directed row reads "
             '"b is the <relation> of a".'
@@ -575,6 +609,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--cache", type=Path, default=ROOT / "cache")
     parser.add_argument("--out", type=Path, default=TARGET)
+    parser.add_argument(
+        "--han-variants",
+        type=Path,
+        default=ROOT.parent / "han-variants",
+        help="path to local han-variants checkout holding data/blocks/*.tsv",
+    )
     parser.add_argument("--refresh", action="store_true", help="download again even when cached")
     args = parser.parse_args(argv)
     cache = args.cache / "variants"
@@ -620,6 +660,10 @@ def main(argv: list[str] | None = None) -> int:
     figures = figures_by_name(MJ_KANJI.read_text(encoding="utf-8"))
     rows += shrink_map_edges(json.loads(paths["shrink"].read_text(encoding="utf-8")), figures)
     rows += hng_edges(paths["hng"].read_text(encoding="utf-8-sig"))
+    blocks_dir = args.han_variants / "data" / "blocks"
+    if not blocks_dir.is_dir():
+        raise SystemExit(f"han-variants blocks directory not found: {blocks_dir}")
+    rows += han_variants_edges(blocks_dir)
 
     table = merged(rows)
     counts = {name: sum(1 for row in table if row.source == name) for name in SOURCE_IDS}

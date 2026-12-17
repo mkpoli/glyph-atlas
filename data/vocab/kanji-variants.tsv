@@ -7,6 +7,7 @@
 # source opencc: Open Chinese Convert (OpenCC) dictionaries; Apache-2.0 (https://github.com/BYVoid/OpenCC/blob/2939943bd6f4d459b46d7fdcf07a885ab3f01761/LICENSE); OpenCC contributors, Apache License 2.0
 # source mj-shrink-map: MJ縮退マップ; CC-BY-SA-2.1-JP (https://moji.or.jp/wp-content/mojikiban/oscdl/MJShrinkMap.1.2.0.json); 文字情報基盤 MJ縮退マップ（IPA）, CC BY-SA 2.1 JP
 # source hng-basic-data: 漢字字体規範史データセット（HNG）基本データセット; CC-BY-SA-4.0 (https://github.com/chise/hng-basic-data/blob/e2174a30844b8100c34af1c0dbe1e301f186883e/README.md); 漢字字体規範史データセット保存会『漢字字体規範史データセット（HNG）』基本データセット, CC BY-SA 4.0
+# source han-variants: han-variants (Rare Character Compendium / RCC encoded variant layer); CC-BY-SA-4.0 (https://github.com/mkpoli/han-variants/blob/main/LICENSE); Rare Character Compendium (https://rare.glyphatlas.org/) via han-variants, CC BY-SA 4.0
 #   unihan: https://www.unicode.org/Public/18.0.0/ucd/Unihan.zip sha256:4c93ea9c1f636451
 #   unicode-ucd: https://www.unicode.org/Public/18.0.0/ucd/UnicodeData.txt sha256:0736451de439ae7b
 #   unicode-ucd: https://www.unicode.org/Public/18.0.0/ucd/SealSources.txt sha256:05ba2c220c4f34a0
@@ -16,9 +17,10 @@
 #   opencc: https://raw.githubusercontent.com/BYVoid/OpenCC/2939943bd6f4d459b46d7fdcf07a885ab3f01761/data/dictionary/… (TSCharacters.txt, STCharacters.txt, JPShinjitaiCharacters.txt, TWVariants.txt, HKVariants.txt, SealVariants.txt)
 #   mj-shrink-map: https://moji.or.jp/wp-content/mojikiban/oscdl/MJShrinkMap.1.2.0.json sha256:275b57ecd5929edb; figures from data/vocab/mj-kanji.tsv
 #   hng-basic-data: https://raw.githubusercontent.com/chise/hng-basic-data/e2174a30844b8100c34af1c0dbe1e301f186883e/all_table_v.5.0_2019-01-15.csv, columns 文字, 異体字, 統合ID
+#   han-variants: https://github.com/mkpoli/han-variants (data/blocks/*.tsv, source rcc)
 # symmetric relations keep a before b in code point order; a directed row reads "b is the <relation> of a".
 # columns: a, b, relation, source, detail
-# rows: unihan 10350, unicode-ucd 12549, wikidata 58922, cjkvi-variants 53630, yitizi 6608, opencc 5738, mj-shrink-map 27950, hng-basic-data 549
+# rows: unihan 10350, unicode-ucd 12549, wikidata 58922, cjkvi-variants 53630, yitizi 6608, opencc 5738, mj-shrink-map 27950, hng-basic-data 549, han-variants 278
 a	b	relation	source	detail
 ⺅	⼈	variant	wikidata	Q87531049 | Q93331
 ⺈	⺉	variant	wikidata	Q87531058 | Q87531060
@@ -320,6 +322,7 @@ a	b	relation	source	detail
 㐁	𽙪	small-seal	unicode-ucd	𽙪→㐁 kSEAL_MCJK
 㐂	喜	variant	wikidata	Q109781831; P248 Q22001375 | Q54879253; P248 Q22001375
 㐂	喜	variant	cjkvi-variants	喜→㐂 jisx0213/variant | 喜→㐂 koseki/variant
+㐂	喜	variant	han-variants	rcc R+121A
 㐂	喜	reduction	mj-shrink-map	MJ000006: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ000006: 法務省戸籍法関連通達・通知, 種別 民一2842号通達別表 誤字俗字・正字一覧表
 㐂	憙	variant	cjkvi-variants	憙→㐂 jisx0213/variant
 㐄	井	reduction	mj-shrink-map	MJ000007: 法務省告示582号別表第四, 表 二, 順位 第2順位 | MJ000008: 法務省告示582号別表第四, 表 二, 順位 第2順位 | MJ068055: 法務省告示582号別表第四, 表 二, 順位 第2順位
@@ -1051,6 +1054,7 @@ a	b	relation	source	detail
 㓯	劙	variant	wikidata	Q109738321; P248 Q10427532 | Q109782196; P248 Q10427532
 㓯	劙	variant	cjkvi-variants	劙→㓯 hydzd/variant | 劙→㓯 koseki/variant | 劙→㓯 twedu/variant
 㓰	劃	variant	wikidata	Q109738293; P248 Q10427532 | Q109782197; P248 Q10427532
+㓰	劃	variant	han-variants	rcc R+06B4
 㓱	兪	reduction	mj-shrink-map	MJ000201: 法務省告示582号別表第四, 表 二, 順位 第1順位
 㓱	鄃	variant	cjkvi-variants	鄃→㓱 hydzd/variant
 㓱	𠞼	variant	wikidata	Q109782198; P248 Q10427532 | Q109799283; P248 Q10427532
@@ -2185,6 +2189,7 @@ a	b	relation	source	detail
 㘭	坳	reduction	mj-shrink-map	MJ000480: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ000480: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ000480: 辞書類等による関連字
 㘯	場	variant	wikidata	Q109782876; P248 Q10427532 | Q54553157; P248 Q10427532
 㘯	場	variant	cjkvi-variants	場→㘯 cjkvi/variant | 場→㘯 twedu/variant
+㘯	場	variant	han-variants	rcc R+0772
 㘰	斟	variant	wikidata	Q109749157; P248 Q10427532 | Q109782877; P248 Q10427532
 㘰	斟	variant	cjkvi-variants	斟→㘰 koseki/variant | 斟→㘰 twedu/variant
 㘰	斟	reduction	mj-shrink-map	MJ000481: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ000481: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ000481: 辞書類等による関連字
@@ -2423,8 +2428,10 @@ a	b	relation	source	detail
 㙺	馗	reduction	mj-shrink-map	MJ000547: 法務省告示582号別表第四, 表 一, 順位 第2順位
 㙺	𰊛	variant	wikidata	Q109782978; P248 Q63443408; P282 Q185614 | Q109972733; P248 Q63443408; P282 Q178528
 㙺	𰊛	simplified	unihan	㙺→𰊛 kSimplifiedVariant | 𰊛→㙺 kTraditionalVariant
+㙻	壥	variant	han-variants	rcc R+19B0
 㙻	廛	variant	wikidata	Q109742223; P248 Q10427532 | Q109782979; P248 Q10427532
 㙻	廛	variant	cjkvi-variants	廛→㙻 hydzd/variant | 廛→㙻 koseki/variant | 廛→㙻 twedu/variant
+㙻	廛	variant	han-variants	rcc R+19B0
 㙻	廛	reduction	mj-shrink-map	MJ000548: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ000548: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ000548: 辞書類等による関連字
 㙻	鄽	reduction	mj-shrink-map	MJ000548: 辞書類等による関連字
 㙼	塁	reduction	mj-shrink-map	MJ000549: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ000549: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2 | MJ000549: 辞書類等による関連字
@@ -3413,6 +3420,7 @@ a	b	relation	source	detail
 㞦	𡼠	variant	wikidata	Q109783373; P248 Q837315 | Q109813820; P248 Q837315
 㞦	𾩥	small-seal	unicode-ucd	𾩥→㞦 kSEAL_MCJK
 㞧	会	reduction	mj-shrink-map	MJ000820: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ000820: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2
+㞧	岃	variant	han-variants	rcc R+10CA
 㞧	會	variant	wikidata	Q109749583; P248 Q10427532 | Q109783374; P248 Q10427532
 㞧	會	variant	cjkvi-variants	會→㞧 hydzd/variant | 會→㞧 koseki/variant | 會→㞧 twedu/variant
 㞧	會	reduction	mj-shrink-map	MJ000820: 法務省告示582号別表第四, 表 一, 順位 第2順位 | MJ000820: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ000820: 辞書類等による関連字
@@ -11093,6 +11101,7 @@ a	b	relation	source	detail
 䃾	𥘇	variant	cjkvi-variants	䃾→𥘇 hydzd/variant | 䃾→𥘇 koseki/variant
 䃾	𧘱	reduction	mj-shrink-map	MJ003033: 法務省告示582号別表第四, 表 二, 順位 第1順位 | MJ003034: 法務省告示582号別表第四, 表 二, 順位 第1順位
 䃾	𽀺	small-seal	unicode-ucd	𽀺→䃾 kSEAL_MCJK
+䃿	福	variant	han-variants	rcc R+079E
 䄀	禍	variant	wikidata	Q109788890; P248 Q10427532 | Q55766018; P248 Q10427532
 䄀	禍	variant	cjkvi-variants	禍→䄀 hydzd/variant | 禍→䄀 twedu/variant
 䄀	禍	reduction	mj-shrink-map	MJ003036: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ003036: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2 | MJ003036: 辞書類等による関連字
@@ -11522,6 +11531,7 @@ a	b	relation	source	detail
 䆐	国	reduction	mj-shrink-map	MJ003188: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ003188: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2
 䆐	國	variant	wikidata	Q109789060; P248 Q10427532 | Q56224463; P248 Q10427532
 䆐	國	variant	cjkvi-variants	國→䆐 hydzd/variant | 國→䆐 koseki/variant | 國→䆐 twedu/variant
+䆐	國	variant	han-variants	rcc R+12B9
 䆐	國	reduction	mj-shrink-map	MJ003188: 法務省告示582号別表第四, 表 一, 順位 第2順位 | MJ003188: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ003188: 辞書類等による関連字
 䆑	宁	reduction	mj-shrink-map	MJ003189: 法務省告示582号別表第四, 表 二, 順位 第1順位
 䆑	穵	reduction	mj-shrink-map	MJ003189: 法務省告示582号別表第四, 表 二, 順位 第2順位
@@ -14188,6 +14198,7 @@ a	b	relation	source	detail
 䓀	桔	variant	wikidata	Q109750074; P248 Q10427532 | Q109790023; P248 Q10427532
 䓁	等	variant	wikidata	Q109790024; P248 Q10427532 | Q54875022; P248 Q10427532
 䓁	等	variant	cjkvi-variants	等→䓁 koseki/variant | 等→䓁 twedu/variant
+䓁	等	variant	han-variants	rcc R+0775
 䓁	等	reduction	mj-shrink-map	MJ004020: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ004020: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ004020: 辞書類等による関連字 | MJ004021: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ004021: 辞書類等による関連字
 䓂	萻	variant	cjkvi-variants	萻→䓂 sawndip/variant
 䓂	詈	reduction	mj-shrink-map	MJ004022: 法務省告示582号別表第四, 表 二, 順位 第1順位
@@ -17104,6 +17115,7 @@ a	b	relation	source	detail
 䟱	迹	reduction	mj-shrink-map	MJ004851: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ004851: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ004851: 辞書類等による関連字
 䟴	蜄	variant	cjkvi-variants	䟴→蜄 hydzd/variant
 䟴	跟	reduction	mj-shrink-map	MJ004852: 法務省告示582号別表第四, 表 二, 順位 第1順位
+䟴	震	variant	han-variants	rcc R+06AB
 䟴	𢼧	variant	cjkvi-variants	䟴→𢼧 hydzd/variant
 䟴	𬅾	variant	wikidata	Q109791894; P248 Q137120432 | Q109950323; P248 Q137120432
 䟴	𽘕	small-seal	unicode-ucd	𽘕→䟴 kSEAL_MCJK
@@ -17958,6 +17970,7 @@ a	b	relation	source	detail
 䣪	𿰂	small-seal	unicode-ucd	𿰂→䣪 kSEAL_MCJK
 䣫	酘	reduction	mj-shrink-map	MJ005097: 法務省告示582号別表第四, 表 二, 順位 第1順位
 䣫	𨠃	variant	wikidata	Q109793259; P248 Q130335703 | Q109869720; P248 Q130335703
+䣬	戏	variant	han-variants	rcc R+0C64
 䣬	𨟶	variant	wikidata	Q109793272; P248 Q10427532 | Q109869699; P248 Q10427532
 䣬	𨟶	variant	cjkvi-variants	䣬→𨟶 twedu/variant | 𨟶→䣬 hydzd/variant
 䣭	猷	variant	wikidata	Q109753984; P248 Q10427532 | Q109793276; P248 Q10427532
@@ -18232,8 +18245,10 @@ a	b	relation	source	detail
 䤻	𰾖	variant	wikidata	Q109793393; P248 Q55686705; P282 Q185614 | Q109979760; P248 Q55686705; P282 Q178528
 䤻	𰾖	simplified	unihan	䤻→𰾖 kSimplifiedVariant | 𰾖→䤻 kTraditionalVariant
 䤼	𬭣	variant	wikidata	Q109793394; P248 Q55686705; P282 Q185614 | Q109954293; P248 Q55686705; P282 Q178528
+䤼	𬭣	variant	han-variants	rcc R+092A
 䤼	𬭣	simplified	unihan	䤼→𬭣 kSimplifiedVariant | 𬭣→䤼 kTraditionalVariant
 䤼	𬭣	simplified	cjkvi-variants	䤼→𬭣 cjkvi/simplified | 𬭣→䤼 cjkvi/traditional
+䤼	𬭣	simplified	han-variants	rcc R+092A
 䤽	録	reduction	mj-shrink-map	MJ005177: 法務省告示582号別表第四, 表 二, 順位 第2順位
 䤽	鰥	reduction	mj-shrink-map	MJ005177: 法務省告示582号別表第四, 表 二, 順位 第1順位
 䤾	蹈	reduction	mj-shrink-map	MJ005178: 法務省告示582号別表第四, 表 二, 順位 第1順位
@@ -18495,6 +18510,8 @@ a	b	relation	source	detail
 䥸	𨨮	variant	cjkvi-variants	𨨮→䥸 twedu/variant
 䥺	釾	variant	wikidata	Q109764780; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109793532; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 䥽	鏺	variant	wikidata	Q109765342; P248 Q14941454 Q10427532 Q63443408; P282 Q185614 | Q109793535; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+䥽	鏺	variant	han-variants	rcc R+1A11
+䥽	鏺	simplified	han-variants	rcc R+1A11
 䥿	𨯅	variant	wikidata	Q109793538; P248 Q63443408; P282 Q178528 | Q109870905; P248 Q63443408; P282 Q185614
 䦀	𨦫	variant	wikidata	Q109793540; P248 Q63443408; P282 Q178528 | Q109870208; P248 Q63443408; P282 Q185614
 䦁	𨧜	variant	wikidata	Q109793541; P248 Q63443408; P282 Q178528 | Q109870265; P248 Q63443408; P282 Q185614
@@ -19113,6 +19130,7 @@ a	b	relation	source	detail
 䨺	雲	reduction	mj-shrink-map	MJ005409: 法務省告示582号別表第四, 表 二, 順位 第1順位
 䨺	𩅣	variant	wikidata	Q109794135; P248 Q10427532 | Q109872724; P248 Q10427532
 䨺	𩅣	variant	cjkvi-variants	䨺→𩅣 hydzd/variant | 䨺→𩅣 koseki/variant | 䨺→𩅣 twedu/variant
+䨺	𲐈	variant	han-variants	rcc R+1243
 䨻	雷	reduction	mj-shrink-map	MJ005410: 法務省告示582号別表第四, 表 二, 順位 第2順位
 䨻	靁	reduction	mj-shrink-map	MJ005410: 法務省告示582号別表第四, 表 二, 順位 第1順位
 䨼	𩇥	variant	wikidata	Q109794137; P248 Q55686705 | Q109872917; P248 Q55686705
@@ -23047,6 +23065,7 @@ a	b	relation	source	detail
 世	𠀍	variant	cjkvi-variants	世→𠀍 hydzd/variant | 世→𠀍 koseki/variant
 世	𠦔	variant	wikidata	Q109799773; P248 Q10427532 | Q12174387; P248 Q10427532
 世	𠦔	variant	cjkvi-variants	世→𠦔 koseki/variant | 世→𠦔 twedu/variant
+世	𡷈	variant	han-variants	rcc R+1224
 世	𬃯	variant	wikidata	Q109950107; P248 Q137120432 | Q12174387; P248 Q137120432
 世	𬆑	variant	wikidata	Q109950349; P248 Q137120432 | Q12174387; P248 Q137120432
 世	𬔛	variant	wikidata	Q109951752; P248 Q137120432 | Q12174387; P248 Q137120432
@@ -23081,6 +23100,7 @@ a	b	relation	source	detail
 丘	𡊣	variant	cjkvi-variants	丘→𡊣 hydzd/variant | 丘→𡊣 koseki/variant | 丘→𡊣 twedu/variant
 丘	𤤘	variant	wikidata	Q109836332; P248 Q10427532 | Q12174388; P248 Q10427532
 丘	𤤘	variant	cjkvi-variants	丘→𤤘 koseki/variant | 丘→𤤘 twedu/variant
+丘	𮯰	variant	han-variants	rcc R+103C
 丙	炳	variant	cjkvi-variants	炳→丙 hydzd/variant
 丙	𠁣	variant	cjkvi-variants	𠁣→丙 sawndip/variant
 丙	𠰳	variant	wikidata	Q109800524; P248 Q55686705 | Q12174389; P248 Q55686705
@@ -23357,6 +23377,7 @@ a	b	relation	source	detail
 乃	𠄎	shuowen	opencc	SealVariants
 乃	𠄕	variant	wikidata	Q109797452; P248 Q10427532 | Q12174408; P248 Q10427532
 乃	𠄕	variant	cjkvi-variants	乃→𠄕 hydzd/variant | 乃→𠄕 koseki/variant | 乃→𠄕 twedu/variant
+乃	𠄕	variant	han-variants	rcc R+121C
 乃	𠚝	variant	wikidata	Q109798987; P248 Q10427532 | Q12174408; P248 Q10427532
 乃	𠚝	variant	cjkvi-variants	乃→𠚝 hydzd/variant | 乃→𠚝 koseki/variant | 乃→𠚝 twedu/variant
 乃	𠧟	variant	cjkvi-variants	乃→𠧟 hydzd/variant
@@ -23367,6 +23388,7 @@ a	b	relation	source	detail
 乃	𢎗	variant	cjkvi-variants	乃→𢎗 hydzd/variant | 乃→𢎗 koseki/variant
 乃	𢎧	variant	wikidata	Q109815411; P248 Q10427532 | Q12174408; P248 Q10427532
 乃	𢎧	variant	cjkvi-variants	乃→𢎧 hydzd/variant | 乃→𢎧 koseki/variant | 乃→𢎧 twedu/variant
+乃	𢏝	variant	han-variants	rcc R+1226
 乃	𢏩	variant	wikidata	Q109815492; P248 Q10427532 | Q12174408; P248 Q10427532
 乃	𢏩	variant	cjkvi-variants	乃→𢏩 hydzd/variant | 乃→𢏩 koseki/variant | 乃→𢏩 twedu/variant
 乃	𤷈	variant	cjkvi-variants	𤷈→乃 sawndip/variant
@@ -24432,12 +24454,15 @@ a	b	relation	source	detail
 他	她	semantic	unihan	他→她 kSemanticVariant<kMatthews | 她→他 kSemanticVariant<kMatthews
 他	它	overlap	yitizi	ytenx/JihThex.csv 他它牠
 他	它	variant	cjkvi-variants	他→它 hydzd/variant
+他	彵	variant	han-variants	rcc R+0C92
 他	怹	variant	cjkvi-variants	他→怹 hydzd/variant | 他→怹 koseki/variant
 他	汏	variant	cjkvi-variants	汏→他 sawndip/variant
 他	牠	overlap	yitizi	ytenx/JihThex.csv 他她牠 | ytenx/JihThex.csv 他它牠
 他	牠	semantic	unihan	他→牠 kSemanticVariant<kMatthews | 牠→他 kSemanticVariant<kMatthews
 他	馱	variant	cjkvi-variants	馱→他 hydzd/variant
 他	𥅂	variant	cjkvi-variants	𥅂→他 sawndip/variant
+他	𲎿	variant	han-variants	rcc R+0CA3
+他	𲰼	variant	han-variants	rcc R+0C8F
 仗	𬋼	specialized-semantic	wikidata	Q109737122; P248 Q137660091; P282 Q109378423
 付	仅	specialized-semantic	wikidata	Q54884334; P248 Q10427532
 付	傅	borrowed	cjkvi-variants	付→傅 hydcd/borrowed 5303
@@ -24721,6 +24746,7 @@ a	b	relation	source	detail
 伊	洢	variant	cjkvi-variants	伊→洢 hydzd/variant | 伊→洢 koseki/variant
 伊	𠁼	variant	wikidata	Q109737187; P248 Q10427532 | Q109797291; P248 Q10427532
 伊	𠁼	variant	cjkvi-variants	伊→𠁼 hydzd/variant
+伊	𠁼	variant	han-variants	rcc R+1217
 伊	𠈽	variant	wikidata	Q109737187; P248 Q10427532 | Q109797811; P248 Q10427532
 伊	𠈽	variant	cjkvi-variants	伊→𠈽 hydzd/variant | 伊→𠈽 koseki/variant | 伊→𠈽 twedu/variant
 伊	𠜧	variant	wikidata	Q109737187; P248 Q10427532 | Q109799129; P248 Q10427532
@@ -24812,6 +24838,7 @@ a	b	relation	source	detail
 众	眾	variant	cjkvi-variants	眾→众 twedu/variant
 众	穷	variant	cjkvi-variants	穷→众 sawndip/variant
 众	衆	variant	wikidata	Q109737202; P248 Q14941454 Q63443408; P282 Q178528 | Q54911909; P248 Q14941454 Q63443408; P282 Q185614
+众	𠂝	variant	han-variants	rcc R+0C7D
 优	優	variant	wikidata	Q109737203; P248 Q10427532 Q14941454 Q63443408; P1552 Q178528 | Q54918719; P248 Q10427532 Q14941454 Q63443408; P1552 Q185614
 优	優	variant	cjkvi-variants	優→优 twedu/variant
 优	優	reduction	mj-shrink-map	MJ006584: 法務省告示582号別表第四, 表 一, 順位 第1順位
@@ -24852,6 +24879,7 @@ a	b	relation	source	detail
 传	傳	variant	wikidata	Q109737212; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109737732; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 伡	俥	equivalent	yitizi	ytenx/JihThex.csv
 伡	俥	variant	wikidata	Q109737213; P248 Q63443408; P282 Q178528 | Q109737448; P248 Q63443408; P282 Q185614
+伡	车	variant	han-variants	rcc R+1215
 伢	依	variant	cjkvi-variants	伢→依 sawndip/variant
 伢	牙	variant	cjkvi-variants	伢→牙 hydzd/variant
 伢	雅	variant	cjkvi-variants	伢→雅 hydzd/variant
@@ -25348,6 +25376,7 @@ a	b	relation	source	detail
 佹	㩻	specialized-semantic	wikidata	Q109737321; P248 Q10427532
 佹	詭	borrowed	cjkvi-variants	詭→佹 hydcd/borrowed 5316
 佺	𾛌	small-seal	unicode-ucd	𾛌→佺 kSEAL_MCJK
+佻	兆	variant	han-variants	rcc R+0CC8
 佻	兆	borrowed	cjkvi-variants	佻→兆 hydcd/borrowed 5295
 佻	姚	borrowed	cjkvi-variants	佻→姚 hydcd/borrowed 5296
 佻	挑	borrowed	cjkvi-variants	佻→挑 hydcd/borrowed 5296 | 挑→佻 hydcd/borrowed 5295
@@ -28392,6 +28421,7 @@ a	b	relation	source	detail
 兼	𮏳	variant	wikidata	Q109964558; P248 Q65229515 | Q55407945; P248 Q65229515
 兼	𠔥	variant	cjkvi-variants	兼→𠔥 twedu/variant
 兼	𾐺	small-seal	unicode-ucd	𾐺→兼 kSEAL_MCJK
+兽	嘼	variant	han-variants	rcc R+0C58
 兽	獸	variant	wikidata	Q109737975; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109754052; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 兾	冀	variant	wikidata	Q109737976; P248 Q10427532 | Q109737978; P248 Q10427532
 兾	冀	variant	cjkvi-variants	冀→兾 hydzd/variant | 冀→兾 jisx0212/variant | 冀→兾 koseki/variant | 冀→兾 twedu/variant
@@ -28886,6 +28916,7 @@ a	b	relation	source	detail
 冷	泠	specialized-semantic	wikidata	Q54884671; P248 Q10427532
 冷	𠘤	variant	wikidata	Q109798863; P248 Q10427532 | Q54884671; P248 Q10427532
 冷	𠘤	variant	cjkvi-variants	冷→𠘤 hydzd/variant | 冷→𠘤 koseki/variant | 冷→𠘤 twedu/variant
+冷	𪞘	variant	han-variants	rcc R+06B3
 冷	𫭶	variant	wikidata	Q109945871; P248 Q137120432 | Q54884671; P248 Q137120432
 冷	𿆨	small-seal	unicode-ucd	𿆨→冷 kSEAL_MCJK
 冸	泮	variant	wikidata	Q109738045; P248 Q10427532 | Q109752117; P248 Q10427532
@@ -28987,6 +29018,7 @@ a	b	relation	source	detail
 凌	𣎎	variant	cjkvi-variants	凌→𣎎 hydzd/variant | 凌→𣎎 koseki/variant
 凌	𣎐	variant	wikidata	Q109738067; P248 Q10427532 | Q109821099; P248 Q10427532
 凌	𣎐	variant	cjkvi-variants	凌→𣎐 twedu/variant
+凌	𣸤	variant	han-variants	rcc R+1040
 凌	𧹙	variant	cjkvi-variants	凌→𧹙 sawndip/variant
 凌	𭰗	specialized-semantic	wikidata	Q109738067; P248 Q10427532
 凌	𿆠	small-seal	unicode-ucd	𿆠→凌 kSEAL_MCJK
@@ -29476,6 +29508,7 @@ a	b	relation	source	detail
 刕	州	specialized-semantic	wikidata	Q109738164; P248 Q10427532
 刕	州	variant	cjkvi-variants	刕→州 cjkvi/variant | 州→刕 twedu/variant
 刕	𭃊	variant	wikidata	Q109738164; P248 Q130335703 | Q109956345; P248 Q130335703
+刕	𭃊	variant	han-variants	rcc R+121D
 刖	跀	variant	wikidata	Q109738165; P248 Q10427532 | Q109763573; P248 Q10427532
 刖	跀	variant	cjkvi-variants	刖→跀 hydzd/variant | 刖→跀 twedu/variant
 刖	𧿁	variant	wikidata	Q109738165; P248 Q10427532 | Q109866878; P248 Q10427532
@@ -30262,6 +30295,7 @@ a	b	relation	source	detail
 剷	𣂧	variant	wikidata	Q109738280; P248 Q10427532 | Q109820022; P248 Q10427532
 剷	𣂧	variant	cjkvi-variants	剷→𣂧 twedu/variant
 剷	剷	variant	cjkvi-variants	剷→剷 twedu/variant
+剷	𱐙	variant	han-variants	rcc R+0771
 剸	剬	specialized-semantic	wikidata	Q109738281; P248 Q10427532
 剸	𩠹	variant	wikidata	Q109738281; P248 Q10427532 | Q109878119; P248 Q10427532
 剸	𩠹	variant	cjkvi-variants	剸→𩠹 hydzd/variant | 剸→𩠹 twedu/variant
@@ -30354,6 +30388,7 @@ a	b	relation	source	detail
 劂	𽱼	small-seal	unicode-ucd	𽱼→劂 kSEAL_MCJK
 劃	㓰	simplified	cjkvi-variants	㓰→劃 cjkvi/traditional | 劃→㓰 cjkvi/pseudo-simplified
 劃	㓰	simplified	opencc	STCharacters | TSCharacters
+劃	㓰	simplified	han-variants	rcc R+06B4
 劃	划	specialized-semantic	unihan	劃→划 kSpecializedSemanticVariant<kFenn
 劃	划	specialized-semantic	wikidata	Q109738293; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 劃	划	simplified	unihan	划→劃 kTraditionalVariant | 劃→划 kSimplifiedVariant
@@ -30925,6 +30960,8 @@ a	b	relation	source	detail
 勛	𿥂	small-seal	unicode-ucd	𿥂→勛 kSEAL_MCJK
 勜	𩔚	variant	cjkvi-variants	勜→𩔚 hydzd/variant
 勝	升	borrowed	cjkvi-variants	升→勝 hydcd/borrowed 5291
+勝	肋	variant	han-variants	rcc R+1021
+勝	胂	variant	han-variants	rcc R+0920
 勝	胜	specialized-semantic	wikidata	Q54874847; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 勝	胜	simplified	unihan	勝→胜 kSimplifiedVariant | 胜→勝 kTraditionalVariant
 勝	胜	simplified	cjkvi-variants	勝→胜 cjkvi/simplified | 勝→胜 hydzd/simplified | 胜→勝 cjkvi/traditional
@@ -31038,6 +31075,7 @@ a	b	relation	source	detail
 勤	𭅂	variant	wikidata	Q109956520; P248 Q65229515 | Q54911426; P248 Q65229515
 勤	勤	variant	cjkvi-variants	勤→勤 twedu/variant
 勤	𰅉	specialized-semantic	wikidata	Q54911426; P248 Q104940083; P282 Q906650
+勤	𰅉	variant	han-variants	rcc R+0C73
 勤	𿥣	small-seal	unicode-ucd	𿥣→勤 kSEAL_MCJK
 勥	𠣀	variant	wikidata	Q109738407; P248 Q10427532 | Q109799555; P248 Q10427532
 勥	𠣀	variant	cjkvi-variants	勥→𠣀 hydzd/variant | 勥→𠣀 koseki/variant | 𠣀→勥 twedu/variant
@@ -31669,6 +31707,7 @@ a	b	relation	source	detail
 卅	𠦃	variant	cjkvi-variants	卅→𠦃 hydzd/variant | 卅→𠦃 koseki/variant | 卅→𠦃 twedu/variant | 𠦃→卅 koseki/variant
 卅	𠦃	shuowen	opencc	SealVariants
 卅	𠦄	specialized-semantic	wikidata	Q109738529; P248 Q10427532
+卅	𠦄	variant	han-variants	rcc R+1219
 卅	卉	variant	cjkvi-variants	卅→卉 twedu/variant
 卆	卒	equivalent	yitizi	ytenx/JihThex.csv
 卆	卒	variant	wikidata	Q109738531; P248 Q10427532 | Q54881904; P248 Q10427532
@@ -31705,6 +31744,7 @@ a	b	relation	source	detail
 卉	芔	shuowen	opencc	SealVariants
 卉	𠦄	specialized-semantic	wikidata	Q109738535; P248 Q10427532
 卉	𠦄	variant	cjkvi-variants	卉→𠦄 cjkvi/variant | 卉→𠦄 hydzd/variant | 卉→𠦄 koseki/variant | 𠦄→卉 koseki/variant
+卉	𠦄	variant	han-variants	rcc R+1219
 卉	𠦄	non-cognate	cjkvi-variants	卉→𠦄 cjkvi/non-cognate
 卉	𡭛	variant	wikidata	Q109738535; P248 Q55686705 | Q109812087; P248 Q55686705
 卉	𦴬	specialized-semantic	wikidata	Q109738535; P248 Q10427532
@@ -32256,6 +32296,7 @@ a	b	relation	source	detail
 厄	𢨩	variant	cjkvi-variants	厄→𢨩 hydzd/variant | 厄→𢨩 koseki/variant | 厄→𢨩 twedu/variant
 厄	𨸷	variant	cjkvi-variants	厄→𨸷 hydzd/variant
 厄	𮛊	variant	wikidata	Q109965471; P248 Q137916925 | Q22947587; P248 Q137916925
+厅	厛	variant	han-variants	rcc R+0C5C
 厅	廳	variant	wikidata	Q109738607; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109742248; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 历	厲	overlap	yitizi	ytenx/JihThex.csv 历厲
 历	厲	semantic	unihan	历→厲 kSemanticVariant<kFenn | 厲→历 kSemanticVariant<kFenn
@@ -32450,6 +32491,7 @@ a	b	relation	source	detail
 原	𨘡	variant	wikidata	Q109868925; P248 Q10427532 | Q54552835; P248 Q10427532
 原	𨘡	variant	cjkvi-variants	原→𨘡 koseki/variant | 原→𨘡 twedu/variant
 原	𰆖	variant	wikidata	Q109972384; P248 Q104940083; P282 Q906650 | Q54552835; P248 Q104940083; P282 Q906650
+原	𰆖	variant	han-variants	rcc R+076F
 厠	厕	simplified	unihan	厕→厠 kTraditionalVariant | 厠→厕 kSimplifiedVariant
 厠	厕	simplified	cjkvi-variants	厕→厠 cjkvi/traditional | 厠→厕 cjkvi/simplified | 厠→厕 hydzd/simplified
 厠	厕	simplified	yitizi	ytenx/JihThex.csv
@@ -32892,8 +32934,11 @@ a	b	relation	source	detail
 发	彂	equivalent	yitizi	ytenx/JihThex.csv
 发	発	equivalent	yitizi	ytenx/JihThex.csv
 发	發	equivalent	yitizi	ytenx/JihThex.csv
+发	發	equivalent	han-variants	rcc R+1A0D
 发	發	specialized-semantic	wikidata	Q109738699; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+发	發	simplified	han-variants	rcc R+1A0D
 发	髮	specialized-semantic	wikidata	Q109738699; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+发	髮	simplified	han-variants	rcc R+1A0D
 发	𢫯	variant	cjkvi-variants	𢫯→发 sawndip/variant
 发	𣰥	variant	cjkvi-variants	𣰥→发 sawndip/variant
 叒	朽	variant	cjkvi-variants	叒→朽 sawndip/variant
@@ -33282,9 +33327,11 @@ a	b	relation	source	detail
 叵	𬽯	variant	wikidata	Q109738742; P248 Q837315 | Q109955867; P248 Q837315
 叵	𽷩	small-seal	unicode-ucd	𽷩→叵 kSEAL_MCJK
 叶	協	specialized-semantic	wikidata	Q3594950; P248 Q10427532
+叶	業	variant	han-variants	rcc R+1A16
 叶	汁	borrowed	cjkvi-variants	叶→汁 hydcd/borrowed 5329
 叶	葉	specialized-semantic	wikidata	Q3594950; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 叶	葉	variant	cjkvi-variants	葉→叶 twedu/variant
+叶	葉	variant	han-variants	rcc R+1A16
 叶	𿥸	small-seal	unicode-ucd	𿥸→叶 kSEAL_MCJK
 号	呺	variant	cjkvi-variants	号→呺 hydzd/variant | 呺→号 hydzd/variant
 号	嚎	variant	cjkvi-variants	嚎→号 hydzd/variant
@@ -33480,8 +33527,10 @@ a	b	relation	source	detail
 吓	𫰈	variant	cjkvi-variants	𫰈→吓 sawndip/variant
 吓	𭆼	specialized-semantic	wikidata	Q109738784; P248 Q137285673; P282 Q923677
 吕	呂	equivalent	yitizi	ytenx/JihThex.csv
+吕	呂	equivalent	han-variants	rcc R+07E0
 吕	呂	variant	wikidata	Q109738787; P248 Q10427532 | Q55851757; P248 Q10427532
 吕	呂	variant	cjkvi-variants	吕→呂 ucs-scs/variant | 呂→吕 twedu/variant
+吕	呂	variant	han-variants	rcc R+07E0
 吕	旅	borrowed	cjkvi-variants	旅→吕 hydcd/borrowed 5303
 吕	郘	variant	cjkvi-variants	吕→郘 hydzd/variant
 吖	呵	variant	cjkvi-variants	吖→呵 sawndip/variant
@@ -33842,6 +33891,7 @@ a	b	relation	source	detail
 呂	吕	simplified	unihan	吕→呂 kTraditionalVariant | 呂→吕 kSimplifiedVariant
 呂	吕	simplified	yitizi	ytenx/JihThex.csv
 呂	吕	simplified	opencc	STCharacters | TSCharacters
+呂	吕	simplified	han-variants	rcc R+07E0
 呂	膂	specialized-semantic	wikidata	Q55851757; P248 Q10427532
 呂	膂	variant	cjkvi-variants	呂→膂 cjkvi/variant | 呂→膂 twedu/variant
 呂	𦛗	variant	cjkvi-variants	呂→𦛗 twedu/variant
@@ -34154,6 +34204,7 @@ a	b	relation	source	detail
 命	𠇭	variant	cjkvi-variants	命→𠇭 hydzd/variant
 命	𠇮	variant	wikidata	Q109797727; P248 Q10427532 | Q54875255; P248 Q10427532
 命	𠇮	variant	cjkvi-variants	命→𠇮 dypytz/variant | 命→𠇮 hydzd/variant | 命→𠇮 koseki/variant
+命	𠇮	variant	han-variants	rcc R+0C79
 命	𠋒	variant	wikidata	Q109797968; P248 Q10427532 | Q54875255; P248 Q10427532
 命	𠋒	variant	cjkvi-variants	命→𠋒 hydzd/variant | 命→𠋒 koseki/variant | 命→𠋒 twedu/variant
 命	𫝇	variant	wikidata	Q109914828; P248 Q10427532 | Q54875255; P248 Q10427532
@@ -36257,6 +36308,7 @@ a	b	relation	source	detail
 嘉	賀	borrowed	cjkvi-variants	嘉→賀 hydcd/borrowed 5322
 嘉	𫅘	variant	wikidata	Q109739427; P248 Q10427532 | Q109899551; P248 Q10427532
 嘉	𬻎	variant	wikidata	Q109739427; P248 Q65229515 | Q109955648; P248 Q65229515
+嘉	𭌳	variant	han-variants	rcc R+1288
 嘉	𭐒	variant	wikidata	Q109739427; P248 Q10427532 | Q109957453; P248 Q10427532
 嘉	𽸃	small-seal	unicode-ucd	𽸃→嘉 kSEAL_MCJK
 嘊	啀	reduction	mj-shrink-map	MJ008585: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ008585: 辞書類等による関連字
@@ -36608,10 +36660,12 @@ a	b	relation	source	detail
 噏	歙	variant	cjkvi-variants	歙→噏 twedu/variant
 噏	𭌁	variant	wikidata	Q109739509; P248 Q837315 | Q109957112; P248 Q837315
 噐	器	equivalent	yitizi	ytenx/JihThex.csv
+噐	器	equivalent	han-variants	rcc R+0004
 噐	器	semantic	unihan	噐→器 kSemanticVariant<kMatthews | 器→噐 kSemanticVariant<kMatthews
 噐	器	variant	wikidata	Q109739510; P248 Q10427532 | Q54879255; P248 Q10427532
 噐	器	variant	cjkvi-variants	器→噐 hydzd/variant | 器→噐 jisx0212/variant | 器→噐 jisx0213/variant | 器→噐 koseki/variant | 器→噐 twedu/variant
 噐	器	variant	hng-basic-data	01523
+噐	器	variant	han-variants	rcc R+0004
 噐	器	reduction	mj-shrink-map	MJ008661: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 噐	器	variant	cjkvi-variants	噐→器 jisx0213/variant | 器→噐 koseki/variant
 噑	嘷	reduction	mj-shrink-map	MJ008628: 法務省告示582号別表第四, 表 二, 順位 第1順位 | MJ008628: 辞書類等による関連字
@@ -37453,6 +37507,7 @@ a	b	relation	source	detail
 因	𡆬	variant	wikidata	Q109806011; P248 Q10427532 | Q54901185; P248 Q10427532
 因	𡆮	variant	wikidata	Q109806013; P248 Q10427532 | Q54901185; P248 Q10427532
 因	𡇂	variant	wikidata	Q109806034; P248 Q10427532 | Q54901185; P248 Q10427532
+因	𡈲	variant	han-variants	rcc R+126F
 因	𤇀	specialized-semantic	wikidata	Q54901185; P248 Q10427532
 因	𤇀	variant	cjkvi-variants	因→𤇀 hydzd/variant | 因→𤇀 koseki/variant | 因→𤇀 twedu/variant
 因	𤶑	variant	cjkvi-variants	𤶑→因 sawndip/variant
@@ -37535,6 +37590,7 @@ a	b	relation	source	detail
 园	團	specialized-semantic	wikidata	Q109739694; P248 Q10427532
 园	團	variant	cjkvi-variants	團→园 twedu/variant
 园	𡆶	non-cognate	cjkvi-variants	园→𡆶 cjkvi/non-cognate
+园	𱽪	variant	han-variants	rcc R+1323
 囮	諤	specialized-semantic	unihan	囮→諤 kSpecializedSemanticVariant<kMeyerWempe
 囮	𡈙	overlap	yitizi	ytenx/JihThex.csv 囮𡈙
 囮	𡈙	semantic	unihan	囮→𡈙 kSemanticVariant<kFenn | 𡈙→囮 kSemanticVariant<kFenn
@@ -37580,6 +37636,7 @@ a	b	relation	source	detail
 囱	窻	reduction	mj-shrink-map	MJ008840: 辞書類等による関連字
 囱	𡆧	variant	cjkvi-variants	囱→𡆧 hydzd/variant | 囱→𡆧 koseki/variant
 囱	𡆪	variant	wikidata	Q109739699; P248 Q55686705 | Q109806008; P248 Q55686705
+囲	围	variant	han-variants	rcc R+0C60
 囲	圍	equivalent	yitizi	ytenx/JihThex.csv
 囲	圍	specialized-semantic	wikidata	Q54879220; P248 Q115296982 Q10427532; P282 Q178528 Q1147857
 囲	圍	variant	cjkvi-variants	囲→圍 jisx0212/variant | 囲→圍 jisx0213/variant | 囲→圍 joyo/variant | 囲→圍 koseki/variant | 圍→囲 twedu/variant
@@ -37628,6 +37685,7 @@ a	b	relation	source	detail
 国	國	variant	wikidata	Q2014925; P248 Q55502741 Q14941454; P282 Q178528 Q1147857 | Q56224463; P248 Q55502741 Q10427532 Q14941454; P282 Q185614 Q1055887
 国	國	variant	cjkvi-variants	国→國 jinmei2/variant | 国→國 jisx0212/variant | 国→國 jisx0213/variant | 国→國 joyo/variant | 国→國 koseki/variant | 國→国 hydzd/variant | 國→国 twedu/variant
 国	國	variant	hng-basic-data	01639 | 01639b
+国	𠰧	variant	han-variants	rcc R+0C68
 图	圖	variant	wikidata	Q109739716; P248 Q10427532; P282 Q178528 | Q109739747; P248 Q10427532; P282 Q185614
 图	徒	variant	cjkvi-variants	徒→图 sawndip/variant
 囿	宥	borrowed	cjkvi-variants	囿→宥 hydcd/borrowed 5287
@@ -37680,6 +37738,7 @@ a	b	relation	source	detail
 圈	𡈕	variant	cjkvi-variants	圈→𡈕 hydzd/variant | 圈→𡈕 koseki/variant | 圈→𡈕 twedu/variant
 圈	𣙢	variant	wikidata	Q109739730; P248 Q55686705 | Q109822056; P248 Q55686705
 圈	𣙢	variant	cjkvi-variants	圈→𣙢 hydzd/variant
+圈	𨫡	variant	han-variants	rcc R+1429
 圈	𾇖	small-seal	unicode-ucd	𾇖→圈 kSEAL_MCJK
 圉	敔	variant	cjkvi-variants	敔→圉 hydzd/variant
 圉	禦	borrowed	cjkvi-variants	禦→圉 hydcd/borrowed 5304
@@ -37792,6 +37851,7 @@ a	b	relation	source	detail
 圔	𡈮	variant	cjkvi-variants	圔→𡈮 koseki/variant | 圔→𡈮 twedu/variant
 圕	圖	overlap	yitizi	ytenx/JihThex.csv 圕圖
 圕	圖	semantic	unihan	圕→圖 kSemanticVariant<kMatthews | 圖→圕 kSemanticVariant<kMatthews
+圕	𱕸	variant	han-variants	rcc R+0D39
 圖	啚	specialized-semantic	wikidata	Q109739747; P248 Q10427532
 圖	図	shinjitai	unihan	図→圖 kJapaneseOldVariant | 圖→図 kJapaneseNewVariant
 圖	図	shinjitai	cjkvi-variants	図󠄀→圖󠄀 jp-old-style
@@ -37893,6 +37953,7 @@ a	b	relation	source	detail
 圣	𢀖	variant	cjkvi-variants	圣→𢀖 cjkvi/variant
 圣	𢀖	non-cognate	cjkvi-variants	𢀖→圣 cjkvi/non-cognate
 圣	𪢶	variant	cjkvi-variants	圣→𪢶 cjkvi/variant
+圣	𮴡	variant	han-variants	rcc R+1035
 圣	𿢵	small-seal	unicode-ucd	𿢵→圣 kSEAL_MCJK
 圤	墣	variant	wikidata	Q109739765; P248 Q10427532 | Q109740353; P248 Q10427532
 圤	墣	variant	cjkvi-variants	墣→圤 hydzd/variant | 墣→圤 koseki/variant | 墣→圤 twedu/variant
@@ -38022,6 +38083,8 @@ a	b	relation	source	detail
 圶	𡉊	non-cognate	cjkvi-variants	圶→𡉊 cjkvi/non-cognate
 圷	𭖄	variant	wikidata	Q109739785; P248 Q135457562; P282 Q82772 | Q109957887; P248 Q135457562; P282 Q82772
 圹	壙	variant	wikidata	Q109739789; P248 Q10427532; P282 Q178528 | Q109740416; P248 Q10427532; P282 Q185614
+圹	壙	variant	han-variants	rcc R+1A06
+圹	壙	simplified	han-variants	rcc R+1A06
 场	場	variant	wikidata	Q109739791; P282 Q178528 | Q54553157; P248 Q10427532; P282 Q185614
 圻	垠	equivalent	yitizi	ytenx/JihThex.csv
 圻	垠	specialized-semantic	wikidata	Q109739792; P248 Q10427532
@@ -38248,6 +38311,7 @@ a	b	relation	source	detail
 块	塊	variant	cjkvi-variants	塊→块 koseki/variant | 塊→块 twedu/variant
 块	塊	reduction	mj-shrink-map	MJ008952: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ008952: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ008952: 辞書類等による関連字
 块	隤	reduction	mj-shrink-map	MJ008952: 辞書類等による関連字
+块	𠚛	variant	han-variants	rcc R+1257
 坘	坻	variant	wikidata	Q109739828; P248 Q10427532 | Q109739867; P248 Q10427532
 坘	坻	variant	cjkvi-variants	坻→坘 hydzd/variant | 坻→坘 koseki/variant | 坻→坘 twedu/variant
 坘	坻	reduction	mj-shrink-map	MJ008953: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ008953: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ008953: 辞書類等による関連字
@@ -38347,6 +38411,7 @@ a	b	relation	source	detail
 坭	𰊒	variant	wikidata	Q109739851; P248 Q10427532 | Q109972723; P248 Q10427532
 坮	䑓	reduction	mj-shrink-map	MJ008971: 辞書類等による関連字
 坮	台	reduction	mj-shrink-map	MJ008971: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2 | MJ008971: 辞書類等による関連字
+坮	壇	variant	han-variants	rcc R+1351
 坮	臺	variant	wikidata	Q109739852; P248 Q10427532 | Q109759303; P248 Q10427532
 坮	臺	variant	cjkvi-variants	臺→坮 hydzd/variant | 臺→坮 koseki/variant | 臺→坮 twedu/variant
 坮	臺	reduction	mj-shrink-map	MJ008971: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ008971: 辞書類等による関連字
@@ -39243,6 +39308,7 @@ a	b	relation	source	detail
 堘	塍	variant	cjkvi-variants	塍→堘 dypytz/variant | 塍→堘 hydzd/variant | 塍→堘 koseki/variant | 塍→堘 twedu/variant
 堘	塍	simplified	cjkvi-variants	堘→塍 cjkvi/simplified
 堘	塖	variant	cjkvi-variants	堘→塖 koseki/variant
+堘	𰊷	variant	han-variants	rcc R+1072
 堙	垔	specialized-semantic	wikidata	Q109740167; P248 Q10427532
 堙	湮	borrowed	cjkvi-variants	堙→湮 hydcd/borrowed 5315
 堙	闉	borrowed	cjkvi-variants	堙→闉 hydcd/borrowed 5315
@@ -39494,6 +39560,7 @@ a	b	relation	source	detail
 塂	𫭸	variant	wikidata	Q109740224; P248 Q137285673 | Q109945874; P248 Q137285673
 塂	𫭸	variant	cjkvi-variants	塂→𫭸 sawndip/variant
 塃	𥔾	specialized-semantic	wikidata	Q109740226; P248 Q55686705
+塄	𣸤	variant	han-variants	rcc R+1040
 塆	壪	equivalent	yitizi	ytenx/JihThex.csv
 塆	壪	variant	wikidata	Q109740230; P248 Q63443408; P282 Q178528 | Q109740435; P248 Q63443408; P282 Q185614
 塈	墍	equivalent	yitizi	ytenx/JihThex.csv
@@ -39597,6 +39664,7 @@ a	b	relation	source	detail
 塔	𮁇	specialized-semantic	wikidata	Q55408325; P248 Q137916925
 塔	𱅸	variant	wikidata	Q109980327; P248 Q10427532 | Q55408325; P248 Q10427532
 塔	𿤃	small-seal	unicode-ucd	𿤃→塔 kSEAL_MCJK
+塖	𰊓	variant	han-variants	rcc R+1073
 塗	嵞	specialized-semantic	wikidata	Q55408332; P248 Q10427532
 塗	嵞	variant	cjkvi-variants	塗→嵞 twedu/variant | 嵞→塗 hydzd/variant
 塗	涂	specialized-semantic	wikidata	Q55408332; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
@@ -40366,6 +40434,7 @@ a	b	relation	source	detail
 壒	𡑷	variant	cjkvi-variants	壒→𡑷 koseki/variant | 壒→𡑷 twedu/variant
 壒	𭏦	variant	wikidata	Q109740408; P248 Q10427532; P282 Q185614 | Q109957394; P248 Q10427532; P282 Q178528
 壒	𭏦	simplified	unihan	壒→𭏦 kSimplifiedVariant | 𭏦→壒 kTraditionalVariant
+壒	𱖕	variant	han-variants	rcc R+1119
 壒	𿤁	small-seal	unicode-ucd	𿤁→壒 kSEAL_MCJK
 壓	压	simplified	unihan	压→壓 kTraditionalVariant | 壓→压 kSimplifiedVariant
 壓	压	simplified	cjkvi-variants	压→壓 cjkvi/traditional | 壓→压 cjkvi/simplified | 壓→压 hydzd/simplified
@@ -40430,6 +40499,7 @@ a	b	relation	source	detail
 壙	圹	simplified	cjkvi-variants	圹→壙 cjkvi/traditional | 壙→圹 cjkvi/simplified | 壙→圹 hydzd/simplified
 壙	圹	simplified	yitizi	ytenx/JihThex.csv
 壙	圹	simplified	opencc	STCharacters | TSCharacters
+壙	圹	simplified	han-variants	rcc R+1A06
 壙	廣	borrowed	cjkvi-variants	壙→廣 hydcd/borrowed 5308
 壙	曠	variant	cjkvi-variants	曠→壙 hydzd/variant
 壙	𬽷	variant	wikidata	Q109740416; P248 Q65229515 | Q109955888; P248 Q65229515
@@ -40918,6 +40988,7 @@ a	b	relation	source	detail
 夏	𡕾	variant	cjkvi-variants	夏→𡕾 hydzd/variant | 夏→𡕾 koseki/variant | 夏→𡕾 twedu/variant
 夏	𡖃	variant	wikidata	Q109809079; P248 Q10427532 | Q54552694; P248 Q10427532
 夏	𡖃	variant	cjkvi-variants	夏→𡖃 hydzd/variant
+夏	𡖃	variant	han-variants	rcc R+12BA
 夏	𣋗	variant	wikidata	Q109820814; P248 Q10427532 | Q54552694; P248 Q10427532
 夏	𣋗	variant	cjkvi-variants	夏→𣋗 hydzd/variant | 夏→𣋗 koseki/variant | 夏→𣋗 twedu/variant
 夏	𤴞	variant	wikidata	Q109838672; P248 Q10427532 | Q54552694; P248 Q10427532
@@ -41111,6 +41182,7 @@ a	b	relation	source	detail
 夢	夣	semantic	unihan	夢→夣 kSemanticVariant<kMatthews | 夣→夢 kSemanticVariant<kMatthews
 夢	夣	variant	wikidata	Q109740529; P248 Q10427532 | Q54901676; P248 Q10427532
 夢	夣	variant	cjkvi-variants	夢→夣 hydzd/variant | 夢→夣 jisx0212/variant | 夢→夣 koseki/variant | 夢→夣 twedu/variant
+夢	夣	variant	han-variants	rcc R+13FC
 夢	梦	overlap	yitizi	ytenx/JihThex.csv 夢夣梦 | ytenx/JihThex.csv 夢梦
 夢	梦	semantic	unihan	夢→梦 kSemanticVariant<kLau,kMeyerWempe | 梦→夢 kSemanticVariant<kLau,kMeyerWempe
 夢	梦	variant	wikidata	Q109750184; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q54901676; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
@@ -41188,6 +41260,7 @@ a	b	relation	source	detail
 天	𠕹	variant	wikidata	Q109798685; P248 Q10427532 | Q54552061; P248 Q10427532
 天	𠕹	variant	cjkvi-variants	天→𠕹 hydzd/variant | 天→𠕹 koseki/variant | 天→𠕹 twedu/variant
 天	𠘲	specialized-semantic	wikidata	Q54552061; P248 Q10427532
+天	𡙎	variant	han-variants	rcc R+1086
 天	𡰭	variant	cjkvi-variants	天→𡰭 hydzd/variant
 天	𦴞	variant	wikidata	Q109847953; P248 Q10427532 | Q54552061; P248 Q10427532
 天	𦴞	variant	cjkvi-variants	天→𦴞 koseki/variant | 天→𦴞 twedu/variant
@@ -41205,6 +41278,7 @@ a	b	relation	source	detail
 太	泰	variant	cjkvi-variants	太→泰 hydzd/variant | 泰→太 hydzd/variant
 太	𡘙	specialized-semantic	wikidata	Q54553213; P248 Q10427532
 太	𡘙	variant	cjkvi-variants	太→𡘙 hydzd/variant
+太	𡘙	variant	han-variants	rcc R+1225
 太	𣡳	variant	wikidata	Q109822900; P248 Q10427532 | Q54553213; P248 Q10427532
 太	𣡳	variant	cjkvi-variants	太→𣡳 hydzd/variant | 太→𣡳 koseki/variant | 太→𣡳 twedu/variant
 夫	趺	variant	cjkvi-variants	趺→夫 hydzd/variant
@@ -41527,6 +41601,7 @@ a	b	relation	source	detail
 奔	𢍃	variant	cjkvi-variants	奔→𢍃 hydzd/variant | 奔→𢍃 koseki/variant | 奔→𢍃 twedu/variant
 奔	𣦴	variant	wikidata	Q109823273; P248 Q10427532 | Q55408403; P248 Q10427532
 奔	𣦴	variant	cjkvi-variants	奔→𣦴 hydzd/variant
+奔	𣦴	variant	han-variants	rcc R+129C
 奔	𥝯	variant	wikidata	Q109841855; P248 Q10427532 | Q55408403; P248 Q10427532
 奔	𥝯	variant	cjkvi-variants	奔→𥝯 hydzd/variant | 奔→𥝯 koseki/variant | 奔→𥝯 twedu/variant
 奔	𧾜	variant	wikidata	Q109866825; P248 Q10427532 | Q55408403; P248 Q10427532
@@ -41809,6 +41884,7 @@ a	b	relation	source	detail
 她	姐	variant	cjkvi-variants	姐→她 hydzd/variant | 姐→她 twedu/variant
 她	姐	reduction	mj-shrink-map	MJ009549: 辞書類等による関連字
 她	牠	overlap	yitizi	ytenx/JihThex.csv 他她牠
+她	𡛥	variant	han-variants	rcc R+0C8E
 奺	玖	reduction	mj-shrink-map	MJ009550: 法務省告示582号別表第四, 表 二, 順位 第2順位
 奺	𡚮	variant	cjkvi-variants	𡚮→奺 hydzd/variant
 奺	𡚰	variant	wikidata	Q109740670; P248 Q10427532 | Q109809552; P248 Q10427532
@@ -43992,6 +44068,8 @@ a	b	relation	source	detail
 孿	𤲶	variant	cjkvi-variants	孿→𤲶 hydzd/variant | 孿→𤲶 twedu/variant
 孿	𭓝	variant	wikidata	Q109741253; P248 Q137916925 | Q109957686; P248 Q137916925
 孿	𿮷	small-seal	unicode-ucd	𿮷→孿 kSEAL_MCJK
+宀	密	variant	han-variants	rcc R+19FF
+宀	蜜	variant	han-variants	rcc R+19FF
 宀	𰀃	variant	wikidata	Q109971870; P248 Q123740387 | Q56436068; P248 Q123740387
 宀	𰃦	specialized-semantic	wikidata	Q56436068; P248 Q123740387
 宀	𾒧	small-seal	unicode-ucd	𾒧→宀 kSEAL_MCJK
@@ -44379,6 +44457,7 @@ a	b	relation	source	detail
 家	𡩵	variant	wikidata	Q109811493; P248 Q10427532 | Q54552697; P248 Q10427532
 家	𡩵	variant	cjkvi-variants	家→𡩵 hydzd/variant
 家	𰍀	variant	wikidata	Q109974707; P248 Q55686705 | Q54552697; P248 Q55686705
+家	𱚅	variant	han-variants	rcc R+0C6B
 家	𾒨	small-seal	unicode-ucd	𾒨→家 kSEAL_MCJK
 宷	寀	specialized-semantic	wikidata	Q109741312; P248 Q10427532
 宷	寀	variant	cjkvi-variants	宷→寀 cjkvi/variant | 寀→宷 twedu/variant
@@ -44440,8 +44519,10 @@ a	b	relation	source	detail
 寀	宷	specialized-semantic	wikidata	Q109741322; P248 Q10427532
 寀	審	variant	cjkvi-variants	審→寀 hydzd/variant
 寀	采	variant	cjkvi-variants	采→寀 dypytz/variant | 采→寀 hydzd/variant
+寀	采	variant	han-variants	rcc R+1A03
 寀	采	simplified	cjkvi-variants	寀→采 cjkvi/simplified
 寀	采	simplified	opencc	STCharacters (also itself) | TSCharacters
+寀	采	simplified	han-variants	rcc R+1A03
 寀	𾓿	small-seal	unicode-ucd	𾓿→寀 kSEAL_MCJK
 寁	簪	borrowed	cjkvi-variants	寁→簪 hydcd/borrowed 5330
 寁	𢧣	variant	wikidata	Q109741323; P248 Q10427532 | Q109817666; P248 Q10427532
@@ -44567,6 +44648,7 @@ a	b	relation	source	detail
 富	福	borrowed	cjkvi-variants	福→富 hydcd/borrowed 5290
 富	𠖐	variant	wikidata	Q109798709; P248 Q10427532 | Q54901633; P248 Q10427532
 富	𠛈	variant	cjkvi-variants	𠛈→富 sawndip/variant
+富	𡧛	variant	han-variants	rcc R+0C76
 富	𭁻	variant	wikidata	Q109956234; P248 Q65229515 | Q54901633; P248 Q65229515
 富	𮡑	variant	wikidata	Q109965947; P248 Q837315 | Q54901633; P248 Q837315
 富	𾓌	small-seal	unicode-ucd	𾓌→富 kSEAL_MCJK
@@ -44940,6 +45022,7 @@ a	b	relation	source	detail
 寮	𥨤	variant	cjkvi-variants	寮→𥨤 hydzd/variant
 寮	𥨽	variant	cjkvi-variants	寮→𥨽 hydzd/variant
 寮	𨖚	borrowed	cjkvi-variants	寮→𨖚 hydcd/borrowed 5296
+寮	𪜜	variant	han-variants	rcc R+1079
 寮	𰩐	variant	wikidata	Q109978154; P248 Q10427532 | Q55408488; P248 Q10427532
 寮	𰩜	variant	wikidata	Q109978168; P248 Q10427532 | Q55408488; P248 Q10427532
 寯	㝦	simplified	unihan	㝦→寯 kTraditionalVariant | 寯→㝦 kSimplifiedVariant
@@ -45672,7 +45755,9 @@ a	b	relation	source	detail
 屁	𥧔	specialized-semantic	wikidata	Q109741464; P248 Q10427532
 屁	𥧔	variant	cjkvi-variants	屁→𥧔 hydzd/variant | 屁→𥧔 koseki/variant | 屁→𥧔 twedu/variant
 层	層	variant	wikidata	Q109741466; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q54911989; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+层	𡰦	variant	han-variants	rcc R+0C59
 屃	屓	variant	wikidata	Q109741467; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109741484; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+屃	𡳻	variant	han-variants	rcc R+129B
 屄	毴	variant	wikidata	Q109741468; P248 Q10427532 | Q109751573; P248 Q10427532
 屄	毴	variant	cjkvi-variants	屄→毴 hydzd/variant | 屄→毴 koseki/variant | 屄→毴 twedu/variant
 屄	穴	reduction	mj-shrink-map	MJ010339: 法務省告示582号別表第四, 表 二, 順位 第2順位
@@ -45831,6 +45916,7 @@ a	b	relation	source	detail
 展	㞡	shuowen	opencc	SealVariants
 展	襢	borrowed	cjkvi-variants	襢→展 hydcd/borrowed 5327
 展	𠌄	variant	wikidata	Q109798031; P248 Q22001375 | Q54918629; P248 Q22001375
+展	𡰥	variant	han-variants	rcc R+078E
 展	𰍰	variant	wikidata	Q109974852; P248 Q104940083; P282 Q906650 | Q54918629; P248 Q104940083; P282 Q906650
 屖	犀	specialized-semantic	wikidata	Q109741487; P248 Q10427532
 屖	犀	variant	cjkvi-variants	犀→屖 twedu/variant
@@ -46085,6 +46171,7 @@ a	b	relation	source	detail
 屾	艸	non-cognate	cjkvi-variants	屾→艸 cjkvi/non-cognate
 屾	𾪡	small-seal	unicode-ucd	𾪡→屾 kSEAL_MCJK
 屿	嶼	variant	wikidata	Q109741530; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109741893; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+屿	𱛇	variant	han-variants	rcc R+1317
 岀	出	reduction	mj-shrink-map	MJ010405: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ010405: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ010405: 法務省戸籍法関連通達・通知, 種別 民一2842号通達別表 誤字俗字・正字一覧表 | MJ010405: 法務省戸籍法関連通達・通知, 種別 民二5202号通知別表 正字・俗字等対照表 | MJ010405: 辞書類等による関連字
 岁	歲	overlap	yitizi	ytenx/JihThex.csv 亗岁歲𡻕
 岁	歲	semantic	unihan	岁→歲 kSemanticVariant<kMatthews | 歲→岁 kSemanticVariant<kMatthews
@@ -46769,8 +46856,11 @@ a	b	relation	source	detail
 崟	𡷧	variant	cjkvi-variants	崟→𡷧 hydzd/variant | 崟→𡷧 koseki/variant | 崟→𡷧 twedu/variant
 崟	𾩲	small-seal	unicode-ucd	𾩲→崟 kSEAL_MCJK
 崠	崬	variant	cjkvi-variants	崬→崠 sawndip/variant
+崠	崬	variant	han-variants	rcc R+0003
+崠	𮱪	variant	han-variants	rcc R+0003
 崠	𰎏	variant	wikidata	Q109741710; P248 Q55686705 Q63443408; P282 Q185614 | Q109974944; P248 Q55686705 Q63443408; P282 Q178528
 崠	𰎏	simplified	unihan	崠→𰎏 kSimplifiedVariant | 𰎏→崠 kTraditionalVariant
+崠	𱎶	variant	han-variants	rcc R+0003
 崡	涵	reduction	mj-shrink-map	MJ010562: 法務省告示582号別表第四, 表 二, 順位 第1順位 | MJ010563: 法務省告示582号別表第四, 表 二, 順位 第1順位
 崢	峥	simplified	unihan	峥→崢 kTraditionalVariant | 崢→峥 kSimplifiedVariant
 崢	峥	simplified	yitizi	ytenx/JihThex.csv
@@ -48105,6 +48195,7 @@ a	b	relation	source	detail
 帯	帶	variant	wikidata	Q109742049; P248 Q10427532 | Q54881940; P248 Q10427532
 帯	帶	variant	cjkvi-variants	帯→帶 jinmei2/variant | 帯→帶 jisx0212/variant | 帯→帶 jisx0213/variant | 帯→帶 joyo/variant | 帯→帶 koseki/variant | 帯→帶 ucs-scs/variant | 帶→帯 hydzd/variant | 帶→帯 koseki/variant | 帶→帯 twedu/variant
 帯	帶	variant	hng-basic-data	02846
+帰	归	variant	han-variants	rcc R+0C5D
 帰	歸	equivalent	yitizi	ytenx/JihThex.csv
 帰	歸	variant	wikidata	Q109751343; P248 Q115296982 Q10427532; P282 Q1055887 | Q54552819; P248 Q115296982 Q10427532; P282 Q1147857
 帰	歸	variant	cjkvi-variants	帰→歸 jisx0212/variant | 帰→歸 jisx0213/variant | 帰→歸 joyo/variant | 帰→歸 koseki/variant | 歸→帰 hydzd/variant | 歸→帰 twedu/variant
@@ -48174,6 +48265,7 @@ a	b	relation	source	detail
 帼	幗	variant	wikidata	Q109742056; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109742085; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 帽	𧛕	variant	wikidata	Q109862611; P248 Q10427532 | Q55414094; P248 Q10427532
 帽	𧛕	variant	cjkvi-variants	帽→𧛕 hydzd/variant | 帽→𧛕 koseki/variant | 帽→𧛕 twedu/variant
+帽	𫷀	variant	han-variants	rcc R+0C7A
 帽	𭎯	variant	wikidata	Q109957317; P248 Q837315 | Q55414094; P248 Q837315
 帽	帽	variant	cjkvi-variants	帽→帽 twedu/variant
 帿	侯	reduction	mj-shrink-map	MJ010871: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ010871: 辞書類等による関連字
@@ -48675,8 +48767,21 @@ a	b	relation	source	detail
 幾	𽭖	small-seal	unicode-ucd	𽭖→幾 kSEAL_MCJK
 广	庵	specialized-semantic	wikidata	Q70838581; P248 Q10427532
 广	庵	variant	cjkvi-variants	庵→广 hydzd/variant | 庵→广 twedu/variant
+广	庵	variant	han-variants	rcc R+19E8
+广	庵	simplified	han-variants	rcc R+19E8
+广	廉	variant	han-variants	rcc R+19E8
 广	廣	specialized-semantic	wikidata	Q70838581; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 广	廣	variant	cjkvi-variants	廣→广 twedu/variant
+广	廣	variant	han-variants	rcc R+19E8
+广	廣	simplified	han-variants	rcc R+19E8
+广	廳	variant	han-variants	rcc R+19E8
+广	應	variant	han-variants	rcc R+19E8
+广	摩	variant	han-variants	rcc R+19E8
+广	磨	variant	han-variants	rcc R+19E8
+广	魔	variant	han-variants	rcc R+19E8
+广	鷹	variant	han-variants	rcc R+19E8
+广	麝	variant	han-variants	rcc R+19E8
+广	麻	variant	han-variants	rcc R+19E8
 广	𾪩	small-seal	unicode-ucd	𾪩→广 kSEAL_MCJK
 庀	䚰	specialized-semantic	wikidata	Q109742128; P248 Q10427532
 庀	庇	variant	cjkvi-variants	庀→庇 hydzd/variant
@@ -48837,6 +48942,8 @@ a	b	relation	source	detail
 庞	龐	variant	wikidata	Q109742159; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109771083; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 庞	𢤱	variant	cjkvi-variants	𢤱→庞 sawndip/variant
 废	廢	variant	wikidata	Q109742160; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109742230; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+废	廢	variant	han-variants	rcc R+1A0F
+废	廢	simplified	han-variants	rcc R+1A0F
 庠	𾪬	small-seal	unicode-ucd	𾪬→庠 kSEAL_MCJK
 庡	䒾	reduction	mj-shrink-map	MJ010991: 法務省告示582号別表第四, 表 二, 順位 第1順位
 庢	𾫉	small-seal	unicode-ucd	𾫉→庢 kSEAL_MCJK
@@ -49044,6 +49151,7 @@ a	b	relation	source	detail
 廁	𨕟	variant	cjkvi-variants	廁→𨕟 hydzd/variant | 廁→𨕟 koseki/variant | 廁→𨕟 twedu/variant
 廁	𭕤	variant	wikidata	Q109742194; P248 Q837315 | Q109957851; P248 Q837315
 廁	𰣷	variant	wikidata	Q109742194; P248 Q10427532 | Q109977705; P248 Q10427532
+廁	𰣷	variant	han-variants	rcc R+143F
 廁	𾫀	small-seal	unicode-ucd	𾫀→廁 kSEAL_MCJK
 廂	厢	simplified	unihan	厢→廂 kTraditionalVariant | 廂→厢 kSimplifiedVariant
 廂	厢	simplified	cjkvi-variants	廂→厢 cjkvi/simplified
@@ -49291,6 +49399,7 @@ a	b	relation	source	detail
 廢	废	simplified	cjkvi-variants	废→廢 cjkvi/traditional | 廢→废 cjkvi/simplified | 廢→废 hydzd/simplified
 廢	废	simplified	yitizi	ytenx/JihThex.csv
 廢	废	simplified	opencc	STCharacters | TSCharacters
+廢	废	simplified	han-variants	rcc R+1A0F
 廢	廃	shinjitai	unihan	廃→廢 kJapaneseOldVariant | 廢→廃 kJapaneseNewVariant
 廢	廃	shinjitai	cjkvi-variants	廃󠄀→廢󠄀 jp-old-style
 廢	廃	shinjitai	opencc	JPShinjitaiCharacters
@@ -49306,6 +49415,7 @@ a	b	relation	source	detail
 廣	广	simplified	cjkvi-variants	广→廣 cjkvi/traditional | 廣→广 cjkvi/simplified | 廣→广 hydzd/simplified
 廣	广	simplified	yitizi	ytenx/JihThex.csv
 廣	广	simplified	opencc	STCharacters (also itself) | TSCharacters
+廣	广	simplified	han-variants	rcc R+19E8
 廣	広	shinjitai	unihan	広→廣 kJapaneseOldVariant | 廣→広 kJapaneseNewVariant
 廣	広	shinjitai	cjkvi-variants	広󠄀→廣󠄀 jp-old-style
 廣	広	shinjitai	opencc	JPShinjitaiCharacters
@@ -50562,6 +50672,7 @@ a	b	relation	source	detail
 徒	𨑒	semantic	unihan	徒→𨑒 kSemanticVariant<kFenn | 𨑒→徒 kSemanticVariant<kFenn
 徒	𨑒	variant	wikidata	Q109868292; P248 Q10427532 | Q54882106; P248 Q10427532
 徒	𨑒	variant	cjkvi-variants	徒→𨑒 hydzd/variant | 徒→𨑒 koseki/variant | 徒→𨑒 twedu/variant
+徒	𨑒	variant	han-variants	rcc R+1160
 徒	𨑒	shuowen	opencc	SealVariants
 徒	𨑡	variant	wikidata	Q109868307; P248 Q10427532 | Q54882106; P248 Q10427532
 徒	𨑡	variant	cjkvi-variants	徒→𨑡 hydzd/variant | 徒→𨑡 twedu/variant
@@ -50898,6 +51009,7 @@ a	b	relation	source	detail
 德	𫣜	variant	wikidata	Q109742457; P248 Q10427532 | Q109944717; P248 Q10427532
 德	𭲓	variant	wikidata	Q109742457; P248 Q137966511 | Q109960101; P248 Q137966511
 德	𭲖	variant	wikidata	Q109742457; P248 Q137916925 | Q109960104; P248 Q137916925
+德	𱴱	variant	han-variants	rcc R+1117
 德	𽕲	small-seal	unicode-ucd	𽕲→德 kSEAL_MCJK
 徸	踵	variant	cjkvi-variants	踵→徸 hydzd/variant
 徸	蹱	specialized-semantic	wikidata	Q109742458; P248 Q10427532
@@ -52283,6 +52395,7 @@ a	b	relation	source	detail
 惢	蕊	specialized-semantic	wikidata	Q109747037; P248 Q10427532
 惢	蕊	variant	cjkvi-variants	蕊→惢 hydzd/variant | 蕊→惢 twedu/variant
 惢	语	variant	cjkvi-variants	惢→语 sawndip/variant
+惢	𬼫	variant	han-variants	rcc R+1229
 惢	𾽜	small-seal	unicode-ucd	𾽜→惢 kSEAL_MCJK
 惣	揔	variant	cjkvi-variants	揔→惣 hydzd/variant
 惣	総	substitute	cjkvi-variants	惣→総 jp/borrowed
@@ -52500,6 +52613,7 @@ a	b	relation	source	detail
 愆	𠌤	variant	cjkvi-variants	愆→𠌤 hydzd/variant
 愆	𠍴	specialized-semantic	wikidata	Q109747085; P248 Q10427532
 愆	𠍴	variant	cjkvi-variants	愆→𠍴 hydzd/variant | 愆→𠍴 koseki/variant | 愆→𠍴 twedu/variant
+愆	𠍴	variant	han-variants	rcc R+143E
 愆	𠎝	variant	wikidata	Q109747085; P248 Q10427532 | Q109798193; P248 Q10427532
 愆	𠎝	variant	cjkvi-variants	愆→𠎝 hydzd/variant
 愆	𠎱	variant	wikidata	Q109747085; P248 Q10427532 | Q109798213; P248 Q10427532
@@ -52826,6 +52940,7 @@ a	b	relation	source	detail
 愿	願	variant	cjkvi-variants	願→愿 twedu/variant
 愿	𠪰	specialized-semantic	wikidata	Q109747149; P248 Q10427532
 愿	𠪰	variant	cjkvi-variants	愿→𠪰 twedu/variant
+愿	𫖸	variant	han-variants	rcc R+0773
 愿	𾹉	small-seal	unicode-ucd	𾹉→愿 kSEAL_MCJK
 慀	傒	reduction	mj-shrink-map	MJ011794: 法務省告示582号別表第四, 表 二, 順位 第1順位
 慁	𾼣	small-seal	unicode-ucd	𾼣→慁 kSEAL_MCJK
@@ -53740,6 +53855,7 @@ a	b	relation	source	detail
 懞	蒙	simplified	unihan	懞→蒙 kSimplifiedVariant | 蒙→懞 kTraditionalVariant
 懞	蒙	simplified	cjkvi-variants	懞→蒙 cjkvi/simplified | 蒙→懞 cjkvi/traditional
 懞	蒙	simplified	opencc	STCharacters (also itself) | TSCharacters
+懞	蒙	simplified	han-variants	rcc R+1A00
 懞	𭞾	variant	wikidata	Q109747378; P248 Q137966511 | Q109958580; P248 Q137966511
 懞	懞	variant	cjkvi-variants	懞→懞 twedu/variant
 懟	怼	simplified	unihan	怼→懟 kTraditionalVariant | 懟→怼 kSimplifiedVariant
@@ -54700,6 +54816,7 @@ a	b	relation	source	detail
 扥	扽	specialized-semantic	wikidata	Q109748031; P248 Q10427532
 扥	扽	variant	cjkvi-variants	扽→扥 koseki/variant | 扽→扥 twedu/variant
 扦	扞	reduction	mj-shrink-map	MJ012168: 法務省告示582号別表第四, 表 二, 順位 第1順位
+扦	插	variant	han-variants	rcc R+091D
 扦	𢳍	variant	wikidata	Q109748032; P248 Q10427532 | Q109818697; P248 Q10427532
 扦	𢳍	variant	cjkvi-variants	扦→𢳍 hydzd/variant | 扦→𢳍 twedu/variant | 𢳍→扦 koseki/variant
 扦	𢸯	variant	wikidata	Q109748032; P248 Q10427532 | Q109819153; P248 Q10427532
@@ -54711,9 +54828,12 @@ a	b	relation	source	detail
 执	𢩾	variant	cjkvi-variants	执→𢩾 cjkvi/variant
 执	𢩾	z	cjkvi-variants	执→𢩾 cjkvi/duplicate
 扩	擴	variant	wikidata	Q109748036; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109748814; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+扩	擴	variant	han-variants	rcc R+1A07
+扩	擴	simplified	han-variants	rcc R+1A07
 扪	捫	variant	wikidata	Q109748037; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109748330; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 扫	掃	variant	wikidata	Q109748039; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55414628; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 扬	揚	variant	wikidata	Q3594974; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55414670; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+扬	𢪏	variant	han-variants	rcc R+0C63
 扬	𨒫	variant	cjkvi-variants	𨒫→扬 sawndip/variant
 扭	杽	variant	cjkvi-variants	杽→扭 hydzd/variant
 扮	𢪆	variant	wikidata	Q109748043; P248 Q10427532 | Q109817895; P248 Q10427532
@@ -55486,6 +55606,8 @@ a	b	relation	source	detail
 拧	擰	variant	wikidata	Q109748177; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109748810; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 拧	擰	variant	cjkvi-variants	擰→拧 hydzd/variant
 拨	撥	variant	wikidata	Q109748178; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109748716; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+拨	撥	variant	han-variants	rcc R+1A10
+拨	撥	simplified	han-variants	rcc R+1A10
 择	擇	variant	wikidata	Q109748179; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109748761; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 拪	遷	variant	wikidata	Q109748180; P248 Q10427532; P282 Q178528 | Q55814911; P248 Q10427532; P282 Q185614
 拪	遷	variant	cjkvi-variants	遷→拪 hydzd/variant | 遷→拪 twedu/variant
@@ -55781,6 +55903,7 @@ a	b	relation	source	detail
 挣	撑	variant	cjkvi-variants	撑→挣 sawndip/variant
 挣	𧶄	variant	cjkvi-variants	挣→𧶄 hydzd/variant
 挤	擠	variant	wikidata	Q109748248; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109748793; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+挤	𡬚	variant	han-variants	rcc R+12AE
 挥	揮	variant	wikidata	Q109748249; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q54911415; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 挦	撏	variant	wikidata	Q109748250; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109748681; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 挧	𭎛	variant	wikidata	Q109748251; P248 Q65229515 | Q109957292; P248 Q65229515
@@ -56471,10 +56594,12 @@ a	b	relation	source	detail
 掠	𿐶	small-seal	unicode-ucd	𿐶→掠 kSEAL_MCJK
 採	睬	variant	cjkvi-variants	睬→採 hydzd/variant
 採	采	variant	cjkvi-variants	采→採 dypytz/variant | 采→採 hydzd/variant
+採	采	variant	han-variants	rcc R+1A03
 採	采	simplified	unihan	採→采 kSimplifiedVariant | 采→採 kTraditionalVariant
 採	采	simplified	cjkvi-variants	採→采 cjkvi/simplified
 採	采	simplified	yitizi	ytenx/JihThex.csv
 採	采	simplified	opencc	STCharacters (also itself) | TSCharacters
+採	采	simplified	han-variants	rcc R+1A03
 採	𭡽	variant	wikidata	Q109958828; P248 Q837315 | Q54901336; P248 Q837315
 採	𭫏	variant	wikidata	Q109959532; P248 Q837315 | Q54901336; P248 Q837315
 探	撏	variant	cjkvi-variants	撏→探 hydzd/variant
@@ -56661,6 +56786,7 @@ a	b	relation	source	detail
 揌	塞	reduction	mj-shrink-map	MJ012534: 法務省告示582号別表第四, 表 一, 順位 第1順位
 揌	總	specialized-semantic	wikidata	Q109748442; P248 Q10427532
 揌	總	variant	cjkvi-variants	總→揌 twedu/variant
+揌	𧛚	variant	han-variants	rcc R+1046
 揍	奏	reduction	mj-shrink-map	MJ012535: 法務省告示582号別表第四, 表 一, 順位 第1順位
 揎	㩊	specialized-semantic	wikidata	Q109748444; P248 Q10427532
 揎	擐	variant	cjkvi-variants	揎→擐 hydzd/variant
@@ -57895,6 +58021,7 @@ a	b	relation	source	detail
 撥	拨	simplified	cjkvi-variants	拨→撥 cjkvi/traditional | 撥→拨 cjkvi/simplified | 撥→拨 hydzd/simplified
 撥	拨	simplified	yitizi	ytenx/JihThex.csv
 撥	拨	simplified	opencc	STCharacters | TSCharacters
+撥	拨	simplified	han-variants	rcc R+1A10
 撥	発	substitute	cjkvi-variants	撥→発 jp/borrowed 文脈依存
 撥	瞂	borrowed	cjkvi-variants	瞂→撥 hydcd/borrowed 5324
 撥	𢫯	variant	cjkvi-variants	撥→𢫯 sawndip/variant
@@ -58427,6 +58554,7 @@ a	b	relation	source	detail
 擴	扩	simplified	cjkvi-variants	扩→擴 cjkvi/traditional | 擴→扩 cjkvi/simplified | 擴→扩 hydzd/simplified
 擴	扩	simplified	yitizi	ytenx/JihThex.csv
 擴	扩	simplified	opencc	STCharacters | TSCharacters
+擴	扩	simplified	han-variants	rcc R+1A07
 擴	拡	shinjitai	unihan	拡→擴 kJapaneseOldVariant | 擴→拡 kJapaneseNewVariant
 擴	拡	shinjitai	cjkvi-variants	拡󠄀→擴󠄀 jp-old-style
 擴	拡	shinjitai	opencc	JPShinjitaiCharacters
@@ -59267,6 +59395,7 @@ a	b	relation	source	detail
 数	數	variant	hng-basic-data	04298 | 04298b | 04298c
 数	素	variant	cjkvi-variants	数→素 sawndip/variant
 数	𠈅	variant	cjkvi-variants	𠈅→数 sawndip/variant
+数	𮲓	variant	han-variants	rcc R+0779
 敱	敳	overlap	yitizi	ytenx/ThaJihThex.csv 敱敳
 敱	敳	specialized-semantic	wikidata	Q109749104; P248 Q10427532
 敱	敳	variant	cjkvi-variants	敱→敳 cjkvi/variant | 敱→敳 twedu/variant | 敳→敱 twedu/variant
@@ -60210,6 +60339,7 @@ a	b	relation	source	detail
 旤	禍	reduction	mj-shrink-map	MJ013150: 法務省告示582号別表第四, 表 一, 順位 第2順位 | MJ013150: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ013150: 辞書類等による関連字
 旤	𣄸	specialized-semantic	wikidata	Q109749252; P248 Q10427532
 旤	𣄸	variant	cjkvi-variants	𣄸→旤 hydzd/variant | 𣄸→旤 twedu/variant
+日	晅	variant	han-variants	rcc R+136F
 日	曰	non-cognate	cjkvi-variants	日→曰 cjkvi/non-cognate
 日	𡆠	variant	wikidata	Q109805995; P248 Q10427532 | Q3594977; P248 Q10427532
 日	𡆠	variant	cjkvi-variants	日→𡆠 hydzd/variant | 日→𡆠 koseki/variant | 日→𡆠 twedu/variant
@@ -60221,6 +60351,7 @@ a	b	relation	source	detail
 日	𡇗	variant	cjkvi-variants	日→𡇗 hydzd/variant | 日→𡇗 twedu/variant
 日	𡈎	variant	wikidata	Q109806138; P248 Q10427532 | Q3594977; P248 Q10427532
 日	𡈎	variant	cjkvi-variants	日→𡈎 hydzd/variant | 日→𡈎 koseki/variant | 日→𡈎 twedu/variant
+日	𱓰	variant	han-variants	rcc R+133E
 日	𾋳	small-seal	unicode-ucd	𾋳→日 kSEAL_MCJK
 旦	㫜	specialized-semantic	wikidata	Q55851925; P248 Q10427532
 旦	且	specialized-semantic	wikidata	Q55851925; P248 Q10427532
@@ -60331,6 +60462,8 @@ a	b	relation	source	detail
 时	時	variant	cjkvi-variants	時→时 hydzd/variant | 時→时 koseki/variant | 時→时 twedu/variant
 时	時	reduction	mj-shrink-map	MJ013170: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ013170: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ013170: 辞書類等による関連字
 旷	曠	variant	wikidata	Q109749276; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109749542; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+旷	曠	variant	han-variants	rcc R+1A0A
+旷	曠	simplified	han-variants	rcc R+1A0A
 旸	暘	variant	wikidata	Q109749277; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109749467; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 旹	时	simplified	cjkvi-variants	旹→时 cjkvi/simplified
 旹	時	overlap	yitizi	ytenx/JihThex.csv 时旹時
@@ -61024,6 +61157,7 @@ a	b	relation	source	detail
 晶	晿	variant	cjkvi-variants	晶→晿 cjkvi/variant
 晶	𣇵	variant	wikidata	Q109820449; P248 Q10427532 | Q55765809; P248 Q10427532
 晶	𦜳	variant	wikidata	Q109846277; P248 Q10427532 | Q55765809; P248 Q10427532
+晶	𦜳	variant	han-variants	rcc R+123C
 晶	𭨽	variant	wikidata	Q109959364; P248 Q135457562 | Q55765809; P248 Q135457562
 晶	𭲟	variant	wikidata	Q109960116; P248 Q137916925 | Q55765809; P248 Q137916925
 晶	𰃭	variant	wikidata	Q109972143; P248 Q123740387 | Q55765809; P248 Q123740387
@@ -61531,6 +61665,7 @@ a	b	relation	source	detail
 曠	旷	simplified	cjkvi-variants	旷→曠 cjkvi/traditional | 曠→旷 cjkvi/simplified | 曠→旷 hydzd/simplified
 曠	旷	simplified	yitizi	ytenx/JihThex.csv
 曠	旷	simplified	opencc	STCharacters | TSCharacters
+曠	旷	simplified	han-variants	rcc R+1A0A
 曠	爌	variant	cjkvi-variants	曠→爌 hydzd/variant
 曠	𣊥	variant	wikidata	Q109749542; P248 Q10427532 | Q109820741; P248 Q10427532
 曠	𣊥	variant	cjkvi-variants	曠→𣊥 hydzd/variant | 曠→𣊥 koseki/variant | 曠→𣊥 twedu/variant
@@ -61775,6 +61910,7 @@ a	b	relation	source	detail
 朇	裨	variant	cjkvi-variants	裨→朇 hydzd/variant | 裨→朇 jisx0212/variant | 裨→朇 koseki/variant
 朇	裨	reduction	mj-shrink-map	MJ013516: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ013516: 辞書類等による関連字
 朇	𽻸	small-seal	unicode-ucd	𽻸→朇 kSEAL_MCJK
+月	朒	variant	han-variants	rcc R+1371
 月	肉	variant	cjkvi-variants	肉→月 hydzd/variant
 月	𠥱	specialized-semantic	wikidata	Q3594982; P248 Q10427532
 月	𠥱	variant	cjkvi-variants	月→𠥱 koseki/variant | 月→𠥱 twedu/variant
@@ -62557,6 +62693,7 @@ a	b	relation	source	detail
 构	構	specialized-semantic	wikidata	Q109749722; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 构	構	variant	cjkvi-variants	構→构 hydzd/variant | 構→构 jisx0212/variant | 構→构 koseki/variant | 構→构 twedu/variant
 构	構	reduction	mj-shrink-map	MJ013676: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ013676: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2 | MJ013676: 辞書類等による関連字
+构	𣏨	variant	han-variants	rcc R+094A
 枅	𣓖	variant	wikidata	Q109749723; P248 Q10427532 | Q109821562; P248 Q10427532
 枅	𣓖	variant	cjkvi-variants	枅→𣓖 hydzd/variant [枅=幵] | 枅→𣓖 koseki/variant | 枅→𣓖 twedu/variant
 枅	𮲏	specialized-semantic	wikidata	Q109749723; P248 Q837315
@@ -63476,6 +63613,7 @@ a	b	relation	source	detail
 桑	𣕐	variant	wikidata	Q109821706; P248 Q10427532 | Q55765834; P248 Q10427532
 桑	𣕐	variant	cjkvi-variants	桑→𣕐 hydzd/variant | 桑→𣕐 koseki/variant | 桑→𣕐 twedu/variant
 桑	𣕫	variant	wikidata	Q109821737; P248 Q130335703 | Q55765834; P248 Q130335703
+桑	𤌧	variant	han-variants	rcc R+105B
 桑	𦶫	specialized-semantic	wikidata	Q55765834; P248 Q10427532
 桑	𦶫	variant	cjkvi-variants	桑→𦶫 twedu/variant
 桑	𦶿	variant	wikidata	Q109848126; P248 Q10427532 | Q55765834; P248 Q10427532
@@ -63893,6 +64031,7 @@ a	b	relation	source	detail
 梸	棃	variant	cjkvi-variants	棃→梸 hydzd/variant | 棃→梸 koseki/variant
 梸	棃	reduction	mj-shrink-map	MJ014025: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ014025: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ014025: 辞書類等による関連字
 梸	檑	variant	cjkvi-variants	檑→梸 sawndip/variant
+梹	槟	variant	han-variants	rcc R+0794
 梹	檳	equivalent	yitizi	ytenx/JihThex.csv
 梹	檳	semantic	unihan	梹→檳 kSemanticVariant<kMatthews,kMeyerWempe | 檳→梹 kSemanticVariant<kMatthews,kMeyerWempe
 梹	檳	variant	wikidata	Q109750223; P248 Q10427532 | Q109750936; P248 Q10427532
@@ -63905,6 +64044,7 @@ a	b	relation	source	detail
 梾	棶	variant	wikidata	Q109750233; P248 Q14941454 Q63443408; P282 Q178528 | Q109750342; P248 Q14941454 Q63443408; P282 Q185614
 梿	槤	variant	wikidata	Q109750234; P248 Q14941454 Q63443408; P282 Q178528 | Q109750708; P248 Q14941454 Q63443408; P282 Q185614
 检	檢	variant	wikidata	Q109750237; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109750917; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+检	𬂣	variant	han-variants	rcc R+079C
 棁	梲	shuowen	opencc	SealVariants
 棁	梲	reduction	mj-shrink-map	MJ014030: JIS包摂規準・UCS統合規則 | MJ014030: 法務省告示582号別表第四, 表 一, 順位 第1順位
 棁	脱	borrowed	cjkvi-variants	脱→棁 hydcd/borrowed 5323
@@ -64471,6 +64611,7 @@ a	b	relation	source	detail
 楊	杨	simplified	yitizi	ytenx/JihThex.csv
 楊	杨	simplified	opencc	STCharacters | TSCharacters
 楊	鸉	variant	cjkvi-variants	鸉→楊 hydzd/variant
+楊	𣏬	variant	han-variants	rcc R+19FC
 楊	𮈬	variant	wikidata	Q109750528; P248 Q837315 | Q109963987; P248 Q837315
 楊	𾀔	small-seal	unicode-ucd	𾀔→楊 kSEAL_MCJK
 楋	溂	reduction	mj-shrink-map	MJ014183: 法務省告示582号別表第四, 表 二, 順位 第1順位
@@ -64542,6 +64683,7 @@ a	b	relation	source	detail
 楞	稜	semantic	unihan	楞→稜 kSemanticVariant<kFenn | 稜→楞 kSemanticVariant<kFenn
 楞	稜	specialized-semantic	wikidata	Q109750558; P248 Q10427532
 楞	稜	variant	cjkvi-variants	稜→楞 twedu/variant
+楞	𣸤	variant	han-variants	rcc R+1040
 楞	𭖴	variant	wikidata	Q109750558; P248 Q837315 | Q109957941; P248 Q837315
 楞	𮃕	variant	wikidata	Q109750558; P248 Q137916925 | Q109962561; P248 Q137916925
 楟	椁	reduction	mj-shrink-map	MJ014209: 法務省告示582号別表第四, 表 二, 順位 第1順位
@@ -64563,6 +64705,7 @@ a	b	relation	source	detail
 楣	𣖙	variant	cjkvi-variants	𣖙→楣 sawndip/variant
 楣	𮲉	variant	wikidata	Q109750563; P248 Q123740387 | Q122604012; P248 Q123740387
 楣	𾂡	small-seal	unicode-ucd	𾂡→楣 kSEAL_MCJK
+楤	𣐄	variant	han-variants	rcc R+1482
 楥	援	specialized-semantic	wikidata	Q109750567; P248 Q10427532
 楥	楦	overlap	yitizi	ytenx/JihThex.csv 楥楦
 楥	楦	semantic	unihan	楥→楦 kSemanticVariant<kMatthews,kMeyerWempe | 楦→楥 kSemanticVariant<kMatthews,kMeyerWempe
@@ -65063,6 +65206,7 @@ a	b	relation	source	detail
 槓	杠	simplified	opencc	STCharacters (also itself) | TSCharacters
 槓	篢	overlap	yitizi	ytenx/JihThex.csv 杠槓篢 | ytenx/JihThex.csv 槓篢
 槓	篢	semantic	unihan	槓→篢 kSemanticVariant<kMeyerWempe | 篢→槓 kSemanticVariant<kMeyerWempe
+槓	𱣛	variant	han-variants	rcc R+1163
 槔	槹	variant	wikidata	Q109750689; P248 Q10427532 | Q109750731; P248 Q10427532
 槔	槹	variant	cjkvi-variants	槔→槹 hydzd/variant | 槔→槹 koseki/variant | 槔→槹 twedu/variant
 槔	槹	reduction	mj-shrink-map	MJ014351: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ014351: 辞書類等による関連字
@@ -66088,6 +66232,7 @@ a	b	relation	source	detail
 檪	櫟	variant	cjkvi-variants	檪→櫟 jisx0213/variant | 櫟→檪 jisx0212/variant | 櫟→檪 koseki/variant | 櫟→檪 twedu/variant
 檪	櫟	reduction	mj-shrink-map	MJ014606: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 檫	𣘤	variant	cjkvi-variants	𣘤→檫 hydzd/variant
+檬	𭩛	variant	han-variants	rcc R+07A3
 檬	𰰡	specialized-semantic	wikidata	Q109750928; P248 Q104940083; P282 Q906650
 檭	銀	reduction	mj-shrink-map	MJ014612: 法務省告示582号別表第四, 表 二, 順位 第1順位
 檭	𣘴	variant	wikidata	Q109750929; P248 Q55686705; P282 Q185614 | Q109821992; P248 Q55686705; P282 Q178528
@@ -66696,6 +66841,7 @@ a	b	relation	source	detail
 欠	缼	variant	cjkvi-variants	欠→缼 jisx0212/variant | 欠→缼 jisx0213/variant
 欠	𣣓	variant	wikidata	Q109823014; P248 Q10427532 | Q54879458; P248 Q10427532
 欠	𣣓	variant	cjkvi-variants	欠→𣣓 hydzd/variant | 欠→𣣓 koseki/variant | 欠→𣣓 twedu/variant
+欠	𣣓	variant	han-variants	rcc R+123D
 欠	𭭆	variant	wikidata	Q109959669; P248 Q837315 | Q54879458; P248 Q837315
 欠	𰶷	specialized-semantic	wikidata	Q54879458; P248 Q55686705
 欠	𾣦	small-seal	unicode-ucd	𾣦→欠 kSEAL_MCJK
@@ -66935,6 +67081,7 @@ a	b	relation	source	detail
 歌	謌	semantic	unihan	歌→謌 kSemanticVariant<kLau,kMatthews | 謌→歌 kSemanticVariant<kLau,kMatthews
 歌	謌	variant	wikidata	Q109762748; P248 Q10427532 | Q54552699; P248 Q10427532
 歌	謌	variant	cjkvi-variants	歌→謌 dypytz/variant | 歌→謌 hydzd/variant | 歌→謌 koseki/variant | 歌→謌 twedu/variant
+歌	𠾳	variant	han-variants	rcc R+1259
 歌	𡃭	variant	wikidata	Q109805751; P248 Q10427532 | Q54552699; P248 Q10427532
 歌	𡃭	variant	cjkvi-variants	歌→𡃭 hydzd/variant | 歌→𡃭 koseki/variant | 歌→𡃭 twedu/variant
 歌	𣤑	variant	wikidata	Q109823087; P248 Q10427532 | Q54552699; P248 Q10427532
@@ -67172,6 +67319,7 @@ a	b	relation	source	detail
 歮	澀	reduction	mj-shrink-map	MJ014836: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ014836: 辞書類等による関連字
 歮	澁	variant	cjkvi-variants	澁→歮 jisx0212/variant
 歮	澁	reduction	mj-shrink-map	MJ014836: 辞書類等による関連字
+歮	𬼫	variant	han-variants	rcc R+1229
 歯	齒	equivalent	yitizi	ytenx/JihThex.csv
 歯	齒	variant	wikidata	Q109770989; P248 Q115296982 Q10427532; P282 Q1055887 | Q54874256; P248 Q115296982 Q10427532; P282 Q1147857
 歯	齒	variant	cjkvi-variants	歯→齒 jisx0212/variant | 歯→齒 jisx0213/variant | 歯→齒 joyo/variant | 歯→齒 koseki/variant | 齒→歯 hydzd/variant | 齒→歯 koseki/variant | 齒→歯 twedu/variant
@@ -68465,6 +68613,7 @@ a	b	relation	source	detail
 氫	氳	reduction	mj-shrink-map	MJ015027: 法務省告示582号別表第四, 表 二, 順位 第1順位
 氫	𣱮	variant	wikidata	Q109751749; P248 Q10427532 | Q109824237; P248 Q10427532
 氫	𣱮	variant	cjkvi-variants	氫→𣱮 hydzd/variant | 氫→𣱮 koseki/variant | 氫→𣱮 twedu/variant
+氫	𣱮	variant	han-variants	rcc R+0CAC
 氬	氩	simplified	unihan	氩→氬 kTraditionalVariant | 氬→氩 kSimplifiedVariant
 氬	氩	simplified	cjkvi-variants	氩→氬 cjkvi/traditional | 氬→氩 cjkvi/simplified | 氬→氩 hydzd/simplified
 氬	氩	simplified	yitizi	ytenx/JihThex.csv
@@ -68522,6 +68671,7 @@ a	b	relation	source	detail
 永	𰀺	variant	wikidata	Q109971939; P248 Q10427532 | Q3594992; P248 Q10427532
 永	𰛆	variant	wikidata	Q109976611; P248 Q10427532 | Q3594992; P248 Q10427532
 永	𿆈	small-seal	unicode-ucd	𿆈→永 kSEAL_MCJK
+氹	𨑾	variant	han-variants	rcc R+1074
 氹	𰋆	variant	wikidata	Q109751777; P248 Q131782202 | Q109972787; P248 Q131782202
 氹	𱎄	variant	wikidata	Q109751777; P248 Q139006076 | Q117442489; P248 Q139006076
 氻	泐	specialized-semantic	wikidata	Q109751784; P248 Q10427532
@@ -69148,6 +69298,7 @@ a	b	relation	source	detail
 沲	𣴾	variant	cjkvi-variants	沲→𣴾 koseki/variant
 河	𢀎	variant	wikidata	Q109814095; P248 Q10427532 | Q54901223; P248 Q10427532
 河	𢀎	variant	cjkvi-variants	河→𢀎 hydzd/variant | 河→𢀎 koseki/variant | 河→𢀎 twedu/variant
+河	𢀎	variant	han-variants	rcc R+129A
 河	𬈊	variant	wikidata	Q109950563; P248 Q137120432 | Q54901223; P248 Q137120432
 河	𾽠	small-seal	unicode-ucd	𾽠→河 kSEAL_MCJK
 沴	沵	specialized-semantic	wikidata	Q109752003; P248 Q10427532
@@ -69524,6 +69675,8 @@ a	b	relation	source	detail
 泻	瀉	variant	wikidata	Q109752133; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109753105; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 泻	瀉	variant	cjkvi-variants	瀉→泻 jisx0213/variant
 泼	潑	variant	wikidata	Q109752134; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109752881; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+泼	潑	variant	han-variants	rcc R+1A0E
+泼	潑	simplified	han-variants	rcc R+1A0E
 泽	澤	variant	wikidata	Q109752135; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109752993; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 泾	涇	variant	wikidata	Q109752136; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109752360; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 泾	𣲾	variant	cjkvi-variants	泾→𣲾 cjkvi/variant
@@ -70538,6 +70691,7 @@ a	b	relation	source	detail
 深	𭰹	variant	wikidata	Q109959996; P248 Q10427532 | Q54874853; P248 Q10427532
 深	𰜞	variant	wikidata	Q109976953; P248 Q10427532 | Q54874853; P248 Q10427532
 深	𰜿	variant	wikidata	Q109977059; P248 Q10427532 | Q54874853; P248 Q10427532
+深	𱴑	variant	han-variants	rcc R+111F
 淲	滮	specialized-semantic	wikidata	Q109752477; P248 Q10427532
 淲	滮	variant	cjkvi-variants	淲→滮 koseki/variant | 滮→淲 hydzd/variant | 滮→淲 twedu/variant
 淲	滸	variant	cjkvi-variants	滸→淲 hydzd/variant
@@ -70934,6 +71088,7 @@ a	b	relation	source	detail
 渹	𥔀	semantic	unihan	渹→𥔀 kSemanticVariant | 𥔀→渹 kSemanticVariant<kMeterWempe
 渺	𡙎	specialized-semantic	wikidata	Q109752556; P248 Q10427532
 渺	𡙎	variant	cjkvi-variants	渺→𡙎 hydzd/variant | 渺→𡙎 twedu/variant
+渺	𡙎	variant	han-variants	rcc R+1086
 渺	𢡾	variant	cjkvi-variants	渺→𢡾 hydzd/variant
 渺	𣺌	variant	wikidata	Q109752556; P248 Q10427532 | Q109825052; P248 Q10427532
 渺	𣺌	variant	cjkvi-variants	渺→𣺌 dypytz/variant | 渺→𣺌 twedu/variant
@@ -71228,6 +71383,7 @@ a	b	relation	source	detail
 源	𠫐	variant	cjkvi-variants	源→𠫐 hydzd/variant | 源→𠫐 twedu/variant
 源	𠫒	variant	wikidata	Q109800150; P248 Q10427532 | Q54911448; P248 Q10427532
 源	𠫒	variant	cjkvi-variants	源→𠫒 twedu/variant
+源	𠫒	variant	han-variants	rcc R+12C5
 源	𣸼	variant	wikidata	Q109824961; P248 Q130335703 | Q54911448; P248 Q130335703
 源	𨻣	variant	wikidata	Q109871938; P248 Q55686705 | Q54911448; P248 Q55686705
 溑	湞	reduction	mj-shrink-map	MJ015673: 法務省告示582号別表第四, 表 二, 順位 第1順位
@@ -72185,6 +72341,7 @@ a	b	relation	source	detail
 潑	泼	simplified	cjkvi-variants	泼→潑 cjkvi/traditional | 潑→泼 cjkvi/simplified | 潑→泼 hydzd/simplified
 潑	泼	simplified	yitizi	ytenx/JihThex.csv
 潑	泼	simplified	opencc	STCharacters | TSCharacters
+潑	泼	simplified	han-variants	rcc R+1A0E
 潑	溌	shinjitai	cjkvi-variants	溌󠄀→潑󠄀 jp-old-style
 潑	溌	shinjitai	opencc	JPShinjitaiCharacters (self first)
 潑	発	substitute	cjkvi-variants	潑→発 jp/borrowed 文脈依存
@@ -72906,6 +73063,7 @@ a	b	relation	source	detail
 濛	蒙	simplified	unihan	濛→蒙 kSimplifiedVariant | 蒙→濛 kTraditionalVariant
 濛	蒙	simplified	cjkvi-variants	濛→蒙 cjkvi/simplified | 濛→蒙 hydzd/simplified | 蒙→濛 cjkvi/traditional
 濛	蒙	simplified	opencc	STCharacters (also itself) | TSCharacters
+濛	蒙	simplified	han-variants	rcc R+1A00
 濛	霥	overlap	yitizi	ytenx/JihThex.csv 濛霥 | ytenx/JihThex.csv 濛霥靀
 濛	霥	semantic	unihan	濛→霥 kSemanticVariant<kMeyerWempe | 霥→濛 kSemanticVariant<kMeyerWempe
 濛	靀	overlap	yitizi	ytenx/JihThex.csv 濛霥靀 | ytenx/JihThex.csv 濛靀
@@ -73534,6 +73692,7 @@ a	b	relation	source	detail
 灌	盥	variant	cjkvi-variants	盥→灌 hydzd/variant
 灌	𤂦	variant	wikidata	Q109753175; P248 Q10427532 | Q109831385; P248 Q10427532
 灌	𤂦	variant	cjkvi-variants	灌→𤂦 hydzd/variant | 灌→𤂦 koseki/variant | 灌→𤂦 twedu/variant
+灌	𦹏	variant	han-variants	rcc R+077E
 灌	𫞞	variant	wikidata	Q109753175; P248 Q65229515 | Q109914922; P248 Q65229515
 灌	𫞞	variant	cjkvi-variants	灌→𫞞 koseki/variant
 灌	𾾖	small-seal	unicode-ucd	𾾖→灌 kSEAL_MCJK
@@ -75673,6 +75832,7 @@ a	b	relation	source	detail
 燣	𭐌	variant	wikidata	Q109753608; P248 Q837315 | Q109957447; P248 Q837315
 燤	𣜜	reduction	mj-shrink-map	MJ016651: 法務省告示582号別表第四, 表 二, 順位 第1順位
 燥	煰	specialized-semantic	wikidata	Q55765938; P248 Q10427532
+燥	𤌧	variant	han-variants	rcc R+105B
 燥	𤍜	variant	wikidata	Q109833904; P248 Q10427532 | Q55765938; P248 Q10427532
 燥	𤍜	variant	cjkvi-variants	燥→𤍜 hydzd/variant | 燥→𤍜 koseki/variant | 燥→𤍜 twedu/variant
 燥	𤏟	variant	wikidata	Q109834067; P248 Q10427532 | Q55765938; P248 Q10427532
@@ -75683,6 +75843,7 @@ a	b	relation	source	detail
 燦	灿	simplified	cjkvi-variants	灿→燦 cjkvi/traditional | 燦→灿 cjkvi/simplified | 燦→灿 hydzd/simplified
 燦	灿	simplified	yitizi	ytenx/JihThex.csv
 燦	灿	simplified	opencc	STCharacters | TSCharacters
+燦	𤌧	variant	han-variants	rcc R+105B
 燦	𪞆	variant	wikidata	Q109753611; P248 Q136643781 | Q109888780; P248 Q136643781
 燦	𬋁	variant	wikidata	Q109753611; P248 Q136643781 | Q109950809; P248 Q136643781
 燦	𰟬	variant	wikidata	Q109753611; P248 Q10427532 | Q109977382; P248 Q10427532
@@ -76654,6 +76815,7 @@ a	b	relation	source	detail
 犇	奔	simplified	cjkvi-variants	犇→奔 cjkvi/simplified
 犇	奔	simplified	opencc	TSCharacters (self first)
 犇	逩	overlap	yitizi	ytenx/JihThex.csv 奔犇逩
+犇	𭅦	variant	han-variants	rcc R+123F
 犈	捲	reduction	mj-shrink-map	MJ016851: 法務省告示582号別表第四, 表 二, 順位 第1順位
 犉	𤚮	variant	wikidata	Q109753796; P248 Q10427532 | Q109835024; P248 Q10427532
 犉	𤚮	variant	cjkvi-variants	犉→𤚮 hydzd/variant | 犉→𤚮 koseki/variant | 犉→𤚮 twedu/variant
@@ -76869,6 +77031,8 @@ a	b	relation	source	detail
 状	狀	variant	hng-basic-data	07122 | 07122b
 状	狀	non-cognate	cjkvi-variants	状→狀 cjkvi/non-cognate
 犷	獷	variant	wikidata	Q109753846; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109754051; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+犷	獷	variant	han-variants	rcc R+1A08
+犷	獷	simplified	han-variants	rcc R+1A08
 犸	獁	variant	wikidata	Q109753847; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109753995; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 犸	𬌫	variant	cjkvi-variants	𬌫→犸 sawndip/variant
 犹	猶	overlap	yitizi	ytenx/JihThex.csv 犹猶
@@ -77356,6 +77520,7 @@ a	b	relation	source	detail
 猟	獵	variant	hng-basic-data	07244 | 07244b | 07244c
 猡	玀	variant	wikidata	Q109753961; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109754061; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 猢	𪕮	variant	cjkvi-variants	猢→𪕮 koseki/variant
+猢	𱮏	variant	han-variants	rcc R+1427
 猣	狻	reduction	mj-shrink-map	MJ017001: 法務省告示582号別表第四, 表 二, 順位 第1順位
 猤	𤢑	variant	wikidata	Q109753964; P248 Q10427532 | Q109835938; P248 Q10427532
 猤	𤢑	variant	cjkvi-variants	猤→𤢑 hydzd/variant | 猤→𤢑 koseki/variant | 猤→𤢑 twedu/variant
@@ -77838,6 +78003,7 @@ a	b	relation	source	detail
 獷	犷	simplified	cjkvi-variants	犷→獷 cjkvi/traditional | 獷→犷 cjkvi/simplified | 獷→犷 hydzd/simplified
 獷	犷	simplified	yitizi	ytenx/JihThex.csv
 獷	犷	simplified	opencc	STCharacters | TSCharacters
+獷	犷	simplified	han-variants	rcc R+1A08
 獷	𤣊	variant	wikidata	Q109754051; P248 Q10427532 | Q109836043; P248 Q10427532
 獷	𤣊	variant	cjkvi-variants	獷→𤣊 hydzd/variant | 獷→𤣊 koseki/variant
 獷	𥜟	variant	wikidata	Q109754051; P248 Q10427532 | Q109841771; P248 Q10427532
@@ -77922,7 +78088,9 @@ a	b	relation	source	detail
 玁	𭸅	variant	wikidata	Q109754062; P248 Q137916925 | Q109960548; P248 Q137916925
 玂	蘄	reduction	mj-shrink-map	MJ017110: 法務省告示582号別表第四, 表 二, 順位 第1順位
 玂	𰡩	variant	wikidata	Q109754063; P248 Q63443408; P282 Q185614 | Q109977523; P248 Q63443408; P282 Q178528
+玂	𰡩	variant	han-variants	rcc R+1066
 玂	𰡩	simplified	unihan	玂→𰡩 kSimplifiedVariant | 𰡩→玂 kTraditionalVariant
+玂	𰡩	simplified	han-variants	rcc R+1066
 玃	蠼	variant	cjkvi-variants	玃→蠼 hydzd/variant | 玃→蠼 jisx0212/variant
 玃	貜	variant	cjkvi-variants	玃→貜 hydzd/variant | 玃→貜 jisx0212/variant | 玃→貜 koseki/variant
 玃	𤣓	specialized-semantic	wikidata	Q109754064; P248 Q10427532
@@ -78176,6 +78344,7 @@ a	b	relation	source	detail
 玾	珅	reduction	mj-shrink-map	MJ017175: 法務省告示582号別表第四, 表 二, 順位 第1順位
 珀	砶	variant	wikidata	Q109754128; P248 Q10427532 | Q109755432; P248 Q10427532
 珀	砶	variant	cjkvi-variants	珀→砶 hydzd/variant | 珀→砶 koseki/variant | 珀→砶 twedu/variant
+珀	𤤿	variant	han-variants	rcc R+105C
 珀	𤽞	variant	wikidata	Q109754128; P248 Q130335703 | Q109839355; P248 Q130335703
 珁	瓷	variant	wikidata	Q109754129; P248 Q10427532 | Q109754483; P248 Q10427532
 珁	瓷	variant	cjkvi-variants	瓷→珁 hydzd/variant | 瓷→珁 koseki/variant | 瓷→珁 twedu/variant
@@ -79233,6 +79402,7 @@ a	b	relation	source	detail
 瓊	𤦱	variant	cjkvi-variants	瓊→𤦱 hydzd/variant | 瓊→𤦱 koseki/variant
 瓊	𪼌	variant	wikidata	Q109754420; P248 Q130335703 | Q109898131; P248 Q130335703
 瓊	𬎘	variant	wikidata	Q109754420; P248 Q10427532 | Q109951148; P248 Q10427532
+瓊	𬎝	variant	han-variants	rcc R+149F
 瓊	𬎞	variant	wikidata	Q109754420; P248 Q10427532 | Q109951157; P248 Q10427532
 瓊	𭲦	variant	wikidata	Q109754420; P248 Q137916925 | Q109960124; P248 Q137916925
 瓊	𮥮	variant	wikidata	Q109754420; P248 Q837315 | Q109966280; P248 Q837315
@@ -80047,6 +80217,7 @@ a	b	relation	source	detail
 畚	𤲛	variant	cjkvi-variants	畚→𤲛 hydzd/variant | 畚→𤲛 koseki/variant | 畚→𤲛 twedu/variant
 畚	𮢲	variant	wikidata	Q109754647; P248 Q137916925 | Q109966058; P248 Q137916925
 畚	𮵵	variant	wikidata	Q109754647; P248 Q139006076 | Q122606956; P248 Q139006076
+畚	𱸛	variant	han-variants	rcc R+12EC
 畚	𿖻	small-seal	unicode-ucd	𿖻→畚 kSEAL_MCJK
 畛	聄	variant	cjkvi-variants	畛→聄 hydzd/variant
 畛	診	borrowed	cjkvi-variants	畛→診 hydcd/borrowed 5319
@@ -81200,6 +81371,7 @@ a	b	relation	source	detail
 瘥	𤻸	shuowen	opencc	SealVariants
 瘥	𦏱	variant	wikidata	Q109754860; P248 Q10427532 | Q109845352; P248 Q10427532
 瘥	𦏱	variant	cjkvi-variants	瘥→𦏱 hydzd/variant
+瘥	𦏱	variant	han-variants	rcc R+12AD
 瘥	𫺳	variant	wikidata	Q109754860; P248 Q130335703 | Q109949083; P248 Q130335703
 瘥	𬏢	variant	wikidata	Q109754860; P248 Q137120432 | Q109951246; P248 Q137120432
 瘥	𬏵	variant	wikidata	Q109754860; P248 Q137120432 | Q109951271; P248 Q137120432
@@ -81667,6 +81839,7 @@ a	b	relation	source	detail
 發	发	simplified	cjkvi-variants	发→發 cjkvi/traditional | 發→发 cjkvi/simplified | 發→发 hydzd/simplified
 發	发	simplified	yitizi	ytenx/JihThex.csv
 發	发	simplified	opencc	STCharacters | TSCharacters
+發	发	simplified	han-variants	rcc R+1A0D
 發	発	shinjitai	unihan	発→發 kJapaneseOldVariant | 發→発 kJapaneseNewVariant
 發	発	shinjitai	cjkvi-variants	発󠄀→發󠄀 jp-old-style
 發	発	shinjitai	opencc	JPShinjitaiCharacters
@@ -81846,6 +82019,7 @@ a	b	relation	source	detail
 皎	賋	variant	cjkvi-variants	皎→賋 hydzd/variant | 皎→賋 twedu/variant
 皎	𡙎	specialized-semantic	wikidata	Q109754970; P248 Q10427532
 皎	𡙎	variant	cjkvi-variants	皎→𡙎 hydzd/variant | 皎→𡙎 koseki/variant | 皎→𡙎 twedu/variant
+皎	𡙎	variant	han-variants	rcc R+1086
 皎	𡚌	specialized-semantic	wikidata	Q109754970; P248 Q10427532
 皎	𣈁	variant	wikidata	Q109754970; P248 Q130335703 | Q109820502; P248 Q130335703
 皎	𣎣	variant	wikidata	Q109754970; P248 Q10427532 | Q109821128; P248 Q10427532
@@ -83342,6 +83516,7 @@ a	b	relation	source	detail
 瞐	晶	reduction	mj-shrink-map	MJ018301: 法務省告示582号別表第四, 表 二, 順位 第1順位
 瞐	𦋹	variant	wikidata	Q109755253; P248 Q10427532 | Q109845097; P248 Q10427532
 瞐	𦋹	variant	cjkvi-variants	瞐→𦋹 hydzd/variant | 瞐→𦋹 koseki/variant | 瞐→𦋹 twedu/variant
+瞐	𦋹	variant	han-variants	rcc R+125A
 瞑	眠	specialized-semantic	wikidata	Q109755254; P248 Q10427532
 瞑	𥌯	variant	cjkvi-variants	𥌯→瞑 hydzd/variant
 瞑	𭿜	variant	wikidata	Q109755254; P248 Q10427532 | Q109961729; P248 Q10427532
@@ -83608,6 +83783,7 @@ a	b	relation	source	detail
 矇	蒙	simplified	unihan	矇→蒙 kSimplifiedVariant | 蒙→矇 kTraditionalVariant
 矇	蒙	simplified	cjkvi-variants	矇→蒙 cjkvi/simplified | 蒙→矇 cjkvi/traditional
 矇	蒙	simplified	opencc	STCharacters (also itself) | TSCharacters
+矇	蒙	simplified	han-variants	rcc R+1A00
 矇	蒙	borrowed	cjkvi-variants	矇→蒙 hydcd/borrowed 5301
 矇	𥉕	variant	wikidata	Q109755309; P248 Q10427532 | Q109840256; P248 Q10427532
 矇	𥉕	variant	cjkvi-variants	矇→𥉕 hydzd/variant | 矇→𥉕 twedu/variant
@@ -83923,10 +84099,13 @@ a	b	relation	source	detail
 矻	𥐬	variant	cjkvi-variants	矻→𥐬 cjkvi/variant
 矽	劯	reduction	mj-shrink-map	MJ018422: 法務省告示582号別表第四, 表 二, 順位 第1順位
 矾	礬	variant	wikidata	Q109755367; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109755705; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+矾	礬	variant	han-variants	rcc R+077F
 矾	𥐥	variant	wikidata	Q109755367; P248 Q130335703 | Q109840793; P248 Q130335703
 矾	𥐥	variant	cjkvi-variants	矾→𥐥 cjkvi/variant
 矾	𥐲	variant	wikidata	Q109755367; P248 Q130335703 | Q109840807; P248 Q130335703
 矿	礦	variant	wikidata	Q109755368; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109755699; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+矿	礦	variant	han-variants	rcc R+1A04
+矿	礦	simplified	han-variants	rcc R+1A04
 砀	碭	variant	wikidata	Q109755375; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109755555; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 码	碼	variant	wikidata	Q109755376; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109755570; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 砂	沙	specialized-semantic	wikidata	Q54911599; P248 Q10427532
@@ -84715,6 +84894,7 @@ a	b	relation	source	detail
 磛	𾬥	small-seal	unicode-ucd	𾬥→磛 kSEAL_MCJK
 磜	砌	reduction	mj-shrink-map	MJ018642: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ018642: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ018642: 辞書類等による関連字
 磜	𮀔	variant	wikidata	Q109755604; P248 Q63443408 | Q109962010; P248 Q63443408
+磜	𱳪	variant	han-variants	rcc R+111E
 磝	磽	specialized-semantic	wikidata	Q109755605; P248 Q10427532
 磝	磽	variant	cjkvi-variants	磝→磽 hydzd/variant | 磽→磝 hydzd/variant | 磽→磝 twedu/variant
 磝	磽	reduction	mj-shrink-map	MJ018643: 法務省告示582号別表第四, 表 一, 順位 第1順位
@@ -84987,6 +85167,7 @@ a	b	relation	source	detail
 礦	矿	simplified	cjkvi-variants	矿→礦 cjkvi/traditional | 礦→矿 cjkvi/simplified | 礦→矿 hydzd/simplified
 礦	矿	simplified	yitizi	ytenx/JihThex.csv
 礦	矿	simplified	opencc	STCharacters | TSCharacters
+礦	矿	simplified	han-variants	rcc R+1A04
 礦	砿	shinjitai	cjkvi-variants	砿󠄀→礦󠄀 jp-old-style
 礦	鉱	equivalent	yitizi	ytenx/JihThex.csv
 礦	鉱	variant	wikidata	Q109755699; P248 Q115296982 Q10427532; P282 Q1055887 | Q54901320; P248 Q115296982 Q10427532; P282 Q1147857
@@ -85056,6 +85237,7 @@ a	b	relation	source	detail
 礬	矾	simplified	cjkvi-variants	矾→礬 cjkvi/traditional | 礬→矾 cjkvi/simplified | 礬→矾 hydzd/simplified
 礬	矾	simplified	yitizi	ytenx/JihThex.csv
 礬	矾	simplified	opencc	STCharacters | TSCharacters
+礬	矾	simplified	han-variants	rcc R+077F
 礬	𥖎	variant	wikidata	Q109755705; P248 Q55686705 | Q109841265; P248 Q55686705
 礬	𥖎	variant	cjkvi-variants	礬→𥖎 hydzd/variant
 礬	𬒟	variant	wikidata	Q109755705; P248 Q136643781 | Q109951580; P248 Q136643781
@@ -85434,6 +85616,7 @@ a	b	relation	source	detail
 祬	祗	reduction	mj-shrink-map	MJ018835: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ018835: 辞書類等による関連字 | MJ018836: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ018836: 辞書類等による関連字
 祭	𥙊	variant	wikidata	Q109841522; P248 Q10427532 | Q54874235; P248 Q10427532
 祭	𥙊	variant	cjkvi-variants	祭→𥙊 koseki/variant | 祭→𥙊 twedu/variant
+祭	𥙊	variant	han-variants	rcc R+0774
 祭	𨢵	variant	wikidata	Q109869922; P248 Q10427532 | Q54874235; P248 Q10427532
 祭	𨢵	variant	cjkvi-variants	祭→𨢵 hydzd/variant | 祭→𨢵 koseki/variant | 祭→𨢵 twedu/variant
 祭	𫞴	variant	wikidata	Q109914947; P248 Q10427532 | Q54874235; P248 Q10427532
@@ -86543,6 +86726,7 @@ a	b	relation	source	detail
 稻	稲	shinjitai	cjkvi-variants	稲󠄀→稻󠄀 jp-old-style
 稻	稲	shinjitai	opencc	JPShinjitaiCharacters
 稻	稲	reduction	mj-shrink-map	MJ019130: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
+稻	𥝢	variant	han-variants	rcc R+078D
 稻	𬀢	variant	wikidata	Q109756052; P248 Q130335703 | Q109949823; P248 Q130335703
 稻	𮇷	variant	wikidata	Q109756052; P248 Q137916925 | Q109963627; P248 Q137916925
 稻	𰨬	variant	wikidata	Q109756052; P248 Q10427532 | Q109978110; P248 Q10427532
@@ -89676,6 +89860,7 @@ a	b	relation	source	detail
 粮	糧	variant	cjkvi-variants	糧→粮 hydzd/variant | 糧→粮 jisx0212/variant | 糧→粮 jisx0213/variant | 糧→粮 koseki/variant | 糧→粮 twedu/variant
 粮	糧	variant	hng-basic-data	08718 | 08718b
 粮	糧	reduction	mj-shrink-map	MJ019857: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
+粮	𲶵	variant	han-variants	rcc R+0C61
 粯	梘	reduction	mj-shrink-map	MJ019859: 法務省告示582号別表第四, 表 二, 順位 第1順位
 粯	𬖑	variant	wikidata	Q109756802; P248 Q55686705; P282 Q185614 | Q109951906; P248 Q55686705; P282 Q178528
 粯	𬖑	simplified	unihan	粯→𬖑 kSimplifiedVariant | 𬖑→粯 kTraditionalVariant
@@ -91564,6 +91749,7 @@ a	b	relation	source	detail
 綫	線	semantic	unihan	綫→線 kSemanticVariant<kHKGlyph,kLau,kMatthews,kMeyerWempe | 線→綫 kSemanticVariant<kHKGlyph,kLau,kMatthews,kMeyerWempe
 綫	線	variant	wikidata	Q109757075; P248 Q10427532 | Q54553205; P248 Q10427532
 綫	線	variant	cjkvi-variants	綫→線 dypytz/variant | 綫→線 hydzd/variant | 線→綫 jisx0212/variant | 線→綫 jisx0213/variant | 線→綫 koseki/variant | 線→綫 twedu/variant
+綫	線	variant	han-variants	rcc R+06B5
 綫	線	reduction	mj-shrink-map	MJ020185: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 綫	线	simplified	unihan	綫→线 kSimplifiedVariant | 线→綫 kTraditionalVariant
 綫	线	simplified	cjkvi-variants	綫→线 cjkvi/simplified | 綫→线 hydzd/simplified | 线→綫 cjkvi/traditional
@@ -93305,10 +93491,12 @@ a	b	relation	source	detail
 纊	絖	specialized-semantic	unihan	纊→絖 kSpecializedSemanticVariant<kMeyerWempe
 纊	絖	specialized-semantic	wikidata	Q109757354; P248 Q10427532
 纊	纩	variant	wikidata	Q109757354; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109757386; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+纊	纩	variant	han-variants	rcc R+1A09
 纊	纩	simplified	unihan	纊→纩 kSimplifiedVariant | 纩→纊 kTraditionalVariant
 纊	纩	simplified	cjkvi-variants	纊→纩 cjkvi/simplified | 纊→纩 hydzd/simplified | 纩→纊 cjkvi/traditional
 纊	纩	simplified	yitizi	ytenx/JihThex.csv
 纊	纩	simplified	opencc	STCharacters | TSCharacters
+纊	纩	simplified	han-variants	rcc R+1A09
 纊	𿛼	small-seal	unicode-ucd	𿛼→纊 kSEAL_MCJK
 纋	𰭀	variant	wikidata	Q109757355; P248 Q55686705; P282 Q185614 | Q109978460; P248 Q55686705; P282 Q178528
 纋	𰭀	simplified	unihan	纋→𰭀 kSimplifiedVariant | 𰭀→纋 kTraditionalVariant
@@ -93453,6 +93641,7 @@ a	b	relation	source	detail
 纞	𦃳	variant	cjkvi-variants	纞→𦃳 cjkvi/variant
 纤	縴	specialized-semantic	wikidata	Q109757381; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 纤	纖	specialized-semantic	wikidata	Q109757381; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+纩	纊	simplified	han-variants	rcc R+1A09
 经	𣻳	variant	cjkvi-variants	𣻳→经 sawndip/variant
 绔	袴	equivalent	yitizi	ytenx/JihThex.csv
 绔	褲	equivalent	yitizi	ytenx/JihThex.csv
@@ -93708,6 +93897,7 @@ a	b	relation	source	detail
 罐	𢑆	variant	cjkvi-variants	罐→𢑆 hydzd/variant
 罐	𤮳	specialized-semantic	wikidata	Q109757761; P248 Q10427532
 罐	𤮳	variant	cjkvi-variants	罐→𤮳 hydzd/variant
+罐	𤮳	variant	han-variants	rcc R+111D
 罐	𤮴	variant	wikidata	Q109757761; P248 Q10427532 | Q109838104; P248 Q10427532
 罐	𤮴	variant	cjkvi-variants	罐→𤮴 hydzd/variant
 罐	𮉷	variant	wikidata	Q109757761; P248 Q137916925 | Q109964072; P248 Q137916925
@@ -93715,6 +93905,7 @@ a	b	relation	source	detail
 罐	𮉹	variant	wikidata	Q109757761; P248 Q137916925 | Q109964074; P248 Q137916925
 罐	𰭃	specialized-semantic	wikidata	Q109757761; P248 Q104940083; P282 Q906650
 罐	𰭆	variant	wikidata	Q109757761; P248 Q10427532 | Q109978470; P248 Q10427532
+罐	𲉨	variant	han-variants	rcc R+111B
 罐	𽼛	small-seal	unicode-ucd	𽼛→罐 kSEAL_MCJK
 网	冈	specialized-semantic	wikidata	Q109757762; P248 Q10427532
 网	網	specialized-semantic	wikidata	Q109757762; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
@@ -94918,6 +95109,7 @@ a	b	relation	source	detail
 耀	𫾥	variant	wikidata	Q109757955; P248 Q63443408 | Q109949567; P248 Q63443408
 耀	𬯬	variant	wikidata	Q109757955; P248 Q130335703 | Q109954485; P248 Q130335703
 耀	𭀦	variant	wikidata	Q109757955; P248 Q130335703 | Q109956105; P248 Q130335703
+耀	𭀦	variant	han-variants	rcc R+0770
 老	耂	equivalent	yitizi	ytenx/JihThex.csv
 老	耂	variant	wikidata	Q109757957; P248 Q1639000 Q63443408 | Q54884690; P248 Q1639000 Q63443408
 老	𠄰	variant	wikidata	Q109797495; P248 Q10427532 | Q54884690; P248 Q10427532
@@ -95208,6 +95400,7 @@ a	b	relation	source	detail
 耿	𤓐	variant	cjkvi-variants	耿→𤓐 hydzd/variant | 耿→𤓐 koseki/variant | 耿→𤓐 twedu/variant
 耿	𬚓	variant	wikidata	Q109758021; P248 Q10427532 | Q109952283; P248 Q10427532
 耿	𿋧	small-seal	unicode-ucd	𿋧→耿 kSEAL_MCJK
+聀	职	variant	han-variants	rcc R+0790
 聀	職	variant	wikidata	Q109758022; P248 Q10427532 | Q54901458; P248 Q10427532
 聀	職	variant	cjkvi-variants	職→聀 hydzd/variant | 職→聀 jisx0212/variant | 職→聀 koseki/variant | 職→聀 twedu/variant
 聀	職	reduction	mj-shrink-map	MJ020828: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ020828: 辞書類等による関連字
@@ -95251,6 +95444,7 @@ a	b	relation	source	detail
 聊	𦖂	variant	cjkvi-variants	聊→𦖂 twedu/variant
 聊	𦗖	specialized-semantic	wikidata	Q109758032; P248 Q10427532
 聊	𦗖	variant	cjkvi-variants	聊→𦗖 hydzd/variant | 聊→𦗖 koseki/variant | 聊→𦗖 twedu/variant
+聊	𪜜	variant	han-variants	rcc R+1079
 聊	𿋩	small-seal	unicode-ucd	𿋩→聊 kSEAL_MCJK
 聋	聾	variant	wikidata	Q109758033; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109758089; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 职	職	variant	wikidata	Q109758034; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q54901458; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
@@ -96075,6 +96269,7 @@ a	b	relation	source	detail
 胆	膽	specialized-semantic	wikidata	Q55814469; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 胆	膽	variant	cjkvi-variants	胆→膽 jisx0212/variant | 胆→膽 jisx0213/variant | 胆→膽 joyo/variant | 胆→膽 koseki/variant | 膽→胆 hydzd/variant | 膽→胆 twedu/variant
 胆	膽	variant	hng-basic-data	09562
+胆	膽	variant	han-variants	rcc R+06B6
 胇	䏟	specialized-semantic	wikidata	Q109758370; P248 Q10427532
 胇	肺	reduction	mj-shrink-map	MJ020976: 法務省告示582号別表第四, 表 一, 順位 第1順位
 胇	𦕚	variant	wikidata	Q109758370; P248 Q10427532 | Q109845776; P248 Q10427532
@@ -96240,7 +96435,9 @@ a	b	relation	source	detail
 胠	𰮠	variant	wikidata	Q109758437; P248 Q837315 | Q109978586; P248 Q837315
 胡	號	borrowed	cjkvi-variants	胡→號 hydcd/borrowed 5295
 胡	衚	variant	cjkvi-variants	胡→衚 dypytz/variant
+胡	衚	variant	han-variants	rcc R+1A01
 胡	遐	borrowed	cjkvi-variants	胡→遐 hydcd/borrowed 5303
+胡	鬍	simplified	han-variants	rcc R+1A01
 胡	𠴱	variant	cjkvi-variants	胡→𠴱 hydzd/variant | 胡→𠴱 koseki/variant
 胡	𡋞	variant	wikidata	Q109806436; P248 Q10427532 | Q56225673; P248 Q10427532
 胡	𡋞	variant	cjkvi-variants	胡→𡋞 koseki/variant | 胡→𡋞 twedu/variant
@@ -96394,6 +96591,7 @@ a	b	relation	source	detail
 能	𨂾	variant	cjkvi-variants	𨂾→能 sawndip/variant
 能	𫧇	variant	wikidata	Q109945125; P248 Q10427532 | Q54901612; P248 Q10427532
 能	𫧇	variant	cjkvi-variants	𫧇→能 sawndip/variant
+能	𫧇	variant	han-variants	rcc R+076E
 能	𮌛	variant	wikidata	Q109964302; P248 Q65229515 | Q54901612; P248 Q65229515
 能	𾳘	small-seal	unicode-ucd	𾳘→能 kSEAL_MCJK
 胾	𡥎	variant	cjkvi-variants	胾→𡥎 hydzd/variant
@@ -97282,6 +97480,7 @@ a	b	relation	source	detail
 膽	胆	simplified	cjkvi-variants	胆→膽 cjkvi/traditional | 膽→胆 cjkvi/simplified | 膽→胆 hydzd/simplified
 膽	胆	simplified	yitizi	ytenx/JihThex.csv
 膽	胆	simplified	opencc	STCharacters | TSCharacters
+膽	胆	simplified	han-variants	rcc R+06B6
 膽	胆	shinjitai	unihan	胆→膽 kJapaneseOldVariant | 膽→胆 kJapaneseNewVariant
 膽	胆	shinjitai	cjkvi-variants	胆󠄀→膽󠄀 jp-old-style
 膽	胆	shinjitai	opencc	JPShinjitaiCharacters
@@ -97529,6 +97728,7 @@ a	b	relation	source	detail
 臟	𦿑	specialized-semantic	wikidata	Q109759233; P248 Q10427532
 臟	𦿑	variant	cjkvi-variants	臟→𦿑 twedu/variant
 臟	𮍄	variant	wikidata	Q109759233; P248 Q65229515 | Q109964352; P248 Q65229515
+臟	𮍄	variant	han-variants	rcc R+14D6
 臠	脔	simplified	unihan	脔→臠 kTraditionalVariant | 臠→脔 kSimplifiedVariant
 臠	脔	simplified	cjkvi-variants	脔→臠 cjkvi/traditional | 臠→脔 cjkvi/simplified | 臠→脔 hydzd/simplified
 臠	脔	simplified	yitizi	ytenx/JihThex.csv
@@ -97643,6 +97843,7 @@ a	b	relation	source	detail
 臭	𦤀	spoofing	unihan	臭→𦤀 kSpoofingVariant | 𦤀→臭 kSpoofingVariant
 臭	𦤁	variant	wikidata	Q109846757; P248 Q55686705 | Q55814471; P248 Q55686705
 臭	𫜤	variant	wikidata	Q109901686; P248 Q55686705 | Q55814471; P248 Q55686705
+臭	𱰗	variant	han-variants	rcc R+1118
 臭	𾲟	small-seal	unicode-ucd	𾲟→臭 kSEAL_MCJK
 臮	暨	specialized-semantic	wikidata	Q109759275; P248 Q10427532
 臮	臬	reduction	mj-shrink-map	MJ021300: 法務省告示582号別表第四, 表 二, 順位 第1順位 | MJ045921: 法務省告示582号別表第四, 表 二, 順位 第1順位
@@ -97661,6 +97862,7 @@ a	b	relation	source	detail
 臰	臭	reduction	mj-shrink-map	MJ021302: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2
 臰	臭	variant	cjkvi-variants	臭→臰 koseki/variant
 臰	臭	reduction	mj-shrink-map	MJ021302: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ021302: 辞書類等による関連字
+臰	𱰗	variant	han-variants	rcc R+1118
 臱	𤾜	specialized-semantic	wikidata	Q109759283; P248 Q10427532
 臱	𤾜	variant	cjkvi-variants	臱→𤾜 twedu/variant
 臱	𦤔	variant	wikidata	Q109759283; P248 Q10427532 | Q109846778; P248 Q10427532
@@ -98558,6 +98760,7 @@ a	b	relation	source	detail
 芋	芌	variant	wikidata	Q109759743; P248 Q10427532 | Q55814576; P248 Q10427532
 芋	芌	variant	cjkvi-variants	芋→芌 hydzd/variant | 芋→芌 koseki/variant | 芋→芌 twedu/variant
 芋	芌	shuowen	opencc	SealVariants
+芋	𦭨	variant	han-variants	rcc R+103E
 芋	芋	variant	cjkvi-variants	芋→芋 twedu/variant
 芌	芋	reduction	mj-shrink-map	MJ021513: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ021513: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ021513: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2 | MJ021513: 辞書類等による関連字 | MJ021514: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ021514: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ021514: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2 | MJ021514: 辞書類等による関連字
 芌	𬞲	variant	wikidata	Q109759743; P248 Q137660091; P282 Q109378423 | Q109952802; P248 Q137660091; P282 Q109378423
@@ -98814,6 +99017,7 @@ a	b	relation	source	detail
 苌	萇	variant	wikidata	Q109759954; P248 Q14941454 Q63443408; P282 Q178528 | Q109760471; P248 Q14941454 Q63443408; P282 Q185614
 苍	蒼	variant	wikidata	Q109759959; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109760663; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 苎	苧	variant	wikidata	Q109759961; P248 Q14941454 Q63443408; P282 Q178528
+苎	𦭨	variant	han-variants	rcc R+103E
 苏	囌	specialized-semantic	wikidata	Q109759964; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 苏	蘇	specialized-semantic	wikidata	Q109759964; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 苏	𠈅	variant	cjkvi-variants	𠈅→苏 sawndip/variant
@@ -98960,9 +99164,11 @@ a	b	relation	source	detail
 苧	苎	simplified	yitizi	ytenx/JihThex.csv
 苧	苎	simplified	opencc	STCharacters | TSCharacters
 苧	薴	specialized-semantic	wikidata	Q109760023; P248 Q14941454 Q63443408; P282 Q178528
+苧	𦭨	variant	han-variants	rcc R+103E
 苩	葩	specialized-semantic	wikidata	Q109760032; P248 Q10427532
 苩	葩	variant	cjkvi-variants	葩→苩 hydzd/variant | 葩→苩 twedu/variant
 苩	葩	reduction	mj-shrink-map	MJ021687: 法務省告示582号別表第四, 表 一, 順位 第1順位
+苩	蔔	variant	han-variants	rcc R+14DD
 苫	葠	specialized-semantic	wikidata	Q109760042; P248 Q10427532
 苫	葠	variant	cjkvi-variants	苫→葠 hydzd/variant | 苫→葠 twedu/variant
 苫	𦬿	non-cognate	cjkvi-variants	苫→𦬿 cjkvi/non-cognate
@@ -99404,6 +99610,7 @@ a	b	relation	source	detail
 荠	薺	variant	wikidata	Q109760287; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109760932; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 荡	蕩	variant	wikidata	Q109760288; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109760847; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 荢	苧	reduction	mj-shrink-map	MJ021915: 法務省戸籍法関連通達・通知, 種別 民一2842号通達別表 誤字俗字・正字一覧表 | MJ021917: 法務省戸籍法関連通達・通知, 種別 民一2842号通達別表 誤字俗字・正字一覧表
+荢	𦭨	variant	han-variants	rcc R+103E
 荣	栄	reduction	mj-shrink-map	MJ021918: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 荣	榮	reduction	mj-shrink-map	MJ021918: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 荤	葷	variant	wikidata	Q109760291; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109760592; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
@@ -99536,6 +99743,7 @@ a	b	relation	source	detail
 莊	𫻾	variant	wikidata	Q109760332; P248 Q137120432 | Q109949236; P248 Q137120432
 莊	𭡟	variant	wikidata	Q109760332; P248 Q837315 | Q109958772; P248 Q837315
 莊	𰱆	variant	wikidata	Q109760332; P248 Q130335703 | Q109978770; P248 Q130335703
+莊	𱖕	variant	han-variants	rcc R+1119
 莊	𽄩	small-seal	unicode-ucd	𽄩→莊 kSEAL_MCJK
 莋	筰	reduction	mj-shrink-map	MJ021973: 法務省告示582号別表第四, 表 二, 順位 第1順位
 莋	𦰼	variant	wikidata	Q109760333; P248 Q10427532 | Q109847697; P248 Q10427532
@@ -100262,6 +100470,7 @@ a	b	relation	source	detail
 萠	萌	shinjitai	opencc	JPShinjitaiCharacters
 萠	萌	reduction	mj-shrink-map	MJ022240: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ022241: 法務省戸籍法関連通達・通知, 種別 民一2842号通達別表 誤字俗字・正字一覧表
 萠	蓉	variant	cjkvi-variants	萠→蓉 sawndip/variant
+萡	薄	variant	han-variants	rcc R+07A0
 萢	𫮤	variant	cjkvi-variants	萢→𫮤 cjkvi/variant
 萤	蛍	reduction	mj-shrink-map	MJ022246: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ022246: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 萤	螢	variant	wikidata	Q109760501; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109761556; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
@@ -100445,6 +100654,7 @@ a	b	relation	source	detail
 葉	叶	simplified	cjkvi-variants	叶→葉 cjkvi/traditional | 葉→叶 cjkvi/simplified | 葉→叶 hydzd/simplified
 葉	叶	simplified	yitizi	ytenx/JihThex.csv
 葉	叶	simplified	opencc	STCharacters (also itself) | TSCharacters
+葉	叶	simplified	han-variants	rcc R+1A16
 葉	𥮧	variant	cjkvi-variants	葉→𥮧 hydzd/variant
 葉	𦯧	variant	wikidata	Q109847593; P248 Q10427532 | Q54875295; P248 Q10427532
 葉	𦯧	variant	cjkvi-variants	葉→𦯧 hydzd/variant | 葉→𦯧 koseki/variant
@@ -100577,6 +100787,7 @@ a	b	relation	source	detail
 董	菫	specialized-semantic	wikidata	Q109760569; P248 Q10427532
 董	蕫	specialized-semantic	wikidata	Q109760569; P248 Q10427532
 董	蕫	variant	cjkvi-variants	董→蕫 hydzd/variant | 董→蕫 twedu/variant
+董	𦬕	variant	han-variants	rcc R+07A4
 董	𦱦	variant	wikidata	Q109760569; P248 Q10427532 | Q109847746; P248 Q10427532
 董	𦱦	variant	cjkvi-variants	董→𦱦 hydzd/variant | 董→𦱦 koseki/variant | 董→𦱦 twedu/variant
 葤	荮	simplified	unihan	荮→葤 kTraditionalVariant | 葤→荮 kSimplifiedVariant
@@ -100791,8 +101002,11 @@ a	b	relation	source	detail
 蒘	挐	reduction	mj-shrink-map	MJ022451: 法務省告示582号別表第四, 表 二, 順位 第1順位
 蒙	冡	specialized-semantic	wikidata	Q109760628; P248 Q10427532
 蒙	懞	specialized-semantic	wikidata	Q109760628; P248 Q10427532 Q14941454; P282 Q178528
+蒙	懞	simplified	han-variants	rcc R+1A00
 蒙	濛	specialized-semantic	wikidata	Q109760628; P248 Q10427532 Q14941454; P282 Q178528
+蒙	濛	simplified	han-variants	rcc R+1A00
 蒙	矇	specialized-semantic	wikidata	Q109760628; P248 Q14941454 Q63443408; P282 Q178528
+蒙	矇	simplified	han-variants	rcc R+1A00
 蒙	𠐁	variant	wikidata	Q109760628; P248 Q55686705 | Q109798295; P248 Q55686705
 蒙	𠐁	variant	cjkvi-variants	蒙→𠐁 hydzd/variant
 蒙	𣉭	variant	wikidata	Q109760628; P248 Q10427532 | Q109820662; P248 Q10427532
@@ -100913,6 +101127,7 @@ a	b	relation	source	detail
 蒷	蕓	specialized-semantic	wikidata	Q109760658; P248 Q10427532
 蒷	蕓	variant	cjkvi-variants	蕓→蒷 hydzd/variant | 蕓→蒷 koseki/variant | 蕓→蒷 twedu/variant
 蒷	蕓	reduction	mj-shrink-map	MJ022505: 法務省告示582号別表第四, 表 一, 順位 第2順位 | MJ022505: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ022505: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2 | MJ022505: 辞書類等による関連字
+蒸	𦭒	variant	han-variants	rcc R+14D4
 蒸	𦲶	variant	wikidata	Q109847843; P248 Q10427532 | Q54911948; P248 Q10427532
 蒸	𦻛	variant	wikidata	Q109848460; P248 Q10427532 | Q54911948; P248 Q10427532
 蒸	𩟘	specialized-semantic	wikidata	Q54911948; P248 Q10427532
@@ -102885,6 +103100,7 @@ a	b	relation	source	detail
 處	𭣕	variant	wikidata	Q109958929; P248 Q837315 | Q12174442; P248 Q837315
 處	𮌶	variant	wikidata	Q109964334; P248 Q837315 | Q12174442; P248 Q837315
 處	𮓝	variant	wikidata	Q109964856; P248 Q137916925 | Q12174442; P248 Q137916925
+處	𱖘	variant	han-variants	rcc R+12F1
 處	𿩜	small-seal	unicode-ucd	𿩜→處 kSEAL_MCJK
 虖	䖉	specialized-semantic	wikidata	Q109761101; P248 Q10427532
 虖	乎	specialized-semantic	wikidata	Q109761101; P248 Q10427532
@@ -103646,6 +103862,7 @@ a	b	relation	source	detail
 蛙	𡔻	variant	cjkvi-variants	蛙→𡔻 hydzd/variant | 蛙→𡔻 koseki/variant | 蛙→𡔻 twedu/variant
 蛙	𪓤	variant	wikidata	Q109761234; P248 Q10427532 | Q109884834; P248 Q10427532
 蛙	𪓤	variant	cjkvi-variants	蛙→𪓤 hydzd/variant | 蛙→𪓤 twedu/variant
+蛙	𰊷	variant	han-variants	rcc R+1072
 蛚	𧊿	variant	wikidata	Q109761235; P248 Q10427532 | Q109849833; P248 Q10427532
 蛚	𧊿	variant	cjkvi-variants	蛚→𧊿 hydzd/variant | 蛚→𧊿 koseki/variant | 蛚→𧊿 twedu/variant
 蛚	𧌵	variant	wikidata	Q109761235; P248 Q10427532 | Q109850029; P248 Q10427532
@@ -105483,6 +105700,7 @@ a	b	relation	source	detail
 衚	胡	simplified	cjkvi-variants	衚→胡 cjkvi/simplified
 衚	胡	simplified	yitizi	ytenx/JihThex.csv
 衚	胡	simplified	opencc	STCharacters (also itself) | TSCharacters
+衚	胡	simplified	han-variants	rcc R+1A01
 衛	卫	simplified	unihan	卫→衛 kTraditionalVariant | 衛→卫 kSimplifiedVariant
 衛	卫	simplified	cjkvi-variants	卫→衛 cjkvi/traditional | 衛→卫 cjkvi/simplified | 衛→卫 hydzd/simplified
 衛	卫	simplified	yitizi	ytenx/JihThex.csv
@@ -105622,6 +105840,7 @@ a	b	relation	source	detail
 衫	襳	variant	cjkvi-variants	衫→襳 twedu/variant
 衫	𥘎	variant	wikidata	Q109761997; P248 Q130335703 | Q109841447; P248 Q130335703
 衫	𧛄	variant	wikidata	Q109761997; P248 Q10427532 | Q109862592; P248 Q10427532
+衫	𧛚	variant	han-variants	rcc R+1046
 衫	𧟖	variant	wikidata	Q109761997; P248 Q10427532 | Q109862934; P248 Q10427532
 衫	𧟖	variant	cjkvi-variants	衫→𧟖 hydzd/variant | 衫→𧟖 koseki/variant | 衫→𧟖 twedu/variant
 衫	𮂸	variant	wikidata	Q109761997; P248 Q837315 | Q109962453; P248 Q837315
@@ -105759,6 +105978,7 @@ a	b	relation	source	detail
 袄	襖	reduction	mj-shrink-map	MJ023923: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ023923: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ023923: 辞書類等による関連字
 袄	𬡢	variant	wikidata	Q109762033; P248 Q137660091; P282 Q109378423 | Q109953141; P248 Q137660091; P282 Q109378423
 袅	裊	variant	wikidata	Q109762034; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109762130; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+袅	𱗥	variant	han-variants	rcc R+131C
 袆	褘	variant	wikidata	Q109762035; P248 Q14941454 Q63443408; P282 Q178528 | Q109762214; P248 Q14941454 Q63443408; P282 Q185614
 袇	袡	variant	wikidata	Q109762036; P248 Q10427532 | Q109762073; P248 Q10427532
 袈	𣮫	variant	cjkvi-variants	袈→𣮫 hydzd/variant
@@ -106066,6 +106286,7 @@ a	b	relation	source	detail
 裏	里	simplified	cjkvi-variants	裏→里 cjkvi/simplified | 裏→里 hydzd/simplified | 里→裏 cjkvi/traditional
 裏	里	simplified	yitizi	ytenx/JihThex.csv
 裏	里	simplified	opencc	STCharacters (also itself) | TSCharacters
+裏	里	simplified	han-variants	rcc R+1A02
 裏	里	borrowed	cjkvi-variants	裏→里 hydcd/borrowed 5288
 裏	𫟚	variant	cjkvi-variants	裏→𫟚 koseki/variant
 裏	𭔉	variant	wikidata	Q109957749; P248 Q837315 | Q54918734; P248 Q837315
@@ -106177,10 +106398,12 @@ a	b	relation	source	detail
 裡	裏	shuowen	opencc	SealVariants
 裡	里	specialized-semantic	wikidata	Q109762155; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 裡	里	variant	cjkvi-variants	裡→里 twedu/variant
+裡	里	variant	han-variants	rcc R+1A02
 裡	里	simplified	unihan	裡→里 kSimplifiedVariant | 里→裡 kTraditionalVariant
 裡	里	simplified	cjkvi-variants	裡→里 cjkvi/simplified
 裡	里	simplified	yitizi	ytenx/JihThex.csv
 裡	里	simplified	opencc	TSCharacters
+裡	里	simplified	han-variants	rcc R+1A02
 裡	𥚃	variant	wikidata	Q109762155; P248 Q10427532 | Q109841597; P248 Q10427532
 裡	𫟚	variant	wikidata	Q109762155; P248 Q10427532 | Q109914988; P248 Q10427532
 裢	褳	variant	wikidata	Q109762156; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109762242; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
@@ -107257,6 +107480,7 @@ a	b	relation	source	detail
 親	𪧭	variant	wikidata	Q109890997; P248 Q137120432 | Q54553167; P248 Q137120432
 親	𭮸	variant	wikidata	Q109959801; P248 Q837315 | Q54553167; P248 Q837315
 親	𰭎	variant	wikidata	Q109978482; P248 Q63443408 | Q54553167; P248 Q63443408
+親	𲁗	variant	han-variants	rcc R+0778
 覫	旁	reduction	mj-shrink-map	MJ024253: 法務省告示582号別表第四, 表 二, 順位 第2順位
 覫	親	reduction	mj-shrink-map	MJ024253: 法務省告示582号別表第四, 表 二, 順位 第1順位
 覫	𲁙	simplified	unihan	覫→𲁙 kSimplifiedVariant | 𲁙→覫 kTraditionalVariant
@@ -109240,6 +109464,7 @@ a	b	relation	source	detail
 諍	诤	simplified	cjkvi-variants	諍→诤 cjkvi/simplified | 諍→诤 hydzd/simplified | 诤→諍 cjkvi/traditional
 諍	诤	simplified	yitizi	ytenx/JihThex.csv
 諍	诤	simplified	opencc	STCharacters | TSCharacters
+諍	𠲜	variant	han-variants	rcc R+1432
 諍	𽛹	small-seal	unicode-ucd	𽛹→諍 kSEAL_MCJK
 諎	𧬢	variant	wikidata	Q109762681; P248 Q10427532 | Q109864406; P248 Q10427532
 諎	𧬢	variant	cjkvi-variants	諎→𧬢 hydzd/variant | 諎→𧬢 koseki/variant | 諎→𧬢 twedu/variant
@@ -110422,6 +110647,7 @@ a	b	relation	source	detail
 譶	𧮦	variant	cjkvi-variants	譶→𧮦 hydzd/variant
 譶	𨑂	variant	wikidata	Q109762861; P248 Q10427532 | Q109868271; P248 Q10427532
 譶	𨑂	variant	cjkvi-variants	譶→𨑂 hydzd/variant | 譶→𨑂 koseki/variant | 譶→𨑂 twedu/variant
+譶	𨑂	variant	han-variants	rcc R+12BB
 譶	𽞤	small-seal	unicode-ucd	𽞤→譶 kSEAL_MCJK
 護	护	simplified	unihan	护→護 kTraditionalVariant | 護→护 kSimplifiedVariant
 護	护	simplified	cjkvi-variants	护→護 cjkvi/traditional | 護→护 cjkvi/simplified | 護→护 hydzd/simplified
@@ -110754,6 +110980,7 @@ a	b	relation	source	detail
 讟	𮙋	variant	wikidata	Q109762906; P248 Q55686705; P282 Q185614 | Q109965327; P248 Q55686705; P282 Q178528
 讟	𮙋	simplified	unihan	讟→𮙋 kSimplifiedVariant | 𮙋→讟 kTraditionalVariant
 讟	𽞱	small-seal	unicode-ucd	𽞱→讟 kSEAL_MCJK
+让	𬣼	variant	han-variants	rcc R+0C66
 谷	穀	specialized-semantic	wikidata	Q54552898; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 谷	𠔌	specialized-semantic	wikidata	Q54552898; P248 Q10427532
 谷	𠔌	variant	cjkvi-variants	谷→𠔌 twedu/variant
@@ -112595,7 +112822,9 @@ a	b	relation	source	detail
 贔	赑	simplified	opencc	STCharacters | TSCharacters
 贔	𩖏	specialized-semantic	wikidata	Q109763393; P248 Q10427532
 贔	𩖏	variant	cjkvi-variants	贔→𩖏 hydzd/variant | 贔→𩖏 koseki/variant | 贔→𩖏 twedu/variant
+贔	𩖏	variant	han-variants	rcc R+12AF
 贔	𮚰	variant	wikidata	Q109763393; P248 Q137966511 | Q109965442; P248 Q137966511
+贔	𮚰	variant	han-variants	rcc R+12B1
 贔	𰀝	variant	wikidata	Q109763393; P248 Q55686705 | Q109971904; P248 Q55686705
 贕	贖	reduction	mj-shrink-map	MJ025143: 法務省告示582号別表第四, 表 二, 順位 第1順位
 贕	𧸷	variant	wikidata	Q109763394; P248 Q10427532 | Q109866337; P248 Q10427532
@@ -112664,6 +112893,7 @@ a	b	relation	source	detail
 贝	𫨰	variant	cjkvi-variants	贝→𫨰 sawndip/variant
 贮	𮷍	semantic	unihan	贮→𮷍 kSemanticVariant | 𮷍→贮 kSemanticVariant
 赖	𡃤	variant	cjkvi-variants	𡃤→赖 sawndip/variant
+赛	𡧳	variant	han-variants	rcc R+0C6D
 赤	𣇐	variant	cjkvi-variants	𣇐→赤 sawndip/variant
 赤	𤆍	overlap	yitizi	ytenx/JihThex.csv 赤𤆍
 赤	𤆍	semantic	unihan	赤→𤆍 kSemanticVariant<kFenn | 𤆍→赤 kSemanticVariant<kFenn
@@ -112776,6 +113006,7 @@ a	b	relation	source	detail
 赳	𽑙	small-seal	unicode-ucd	𽑙→赳 kSEAL_MCJK
 赴	䞯	specialized-semantic	wikidata	Q55814671; P248 Q10427532
 赴	䟔	specialized-semantic	wikidata	Q55814671; P248 Q10427532
+赴	𠓗	variant	han-variants	rcc R+1296
 赴	𨕍	variant	wikidata	Q109868633; P248 Q10427532 | Q55814671; P248 Q10427532
 赴	𨕍	variant	cjkvi-variants	赴→𨕍 hydzd/variant | 赴→𨕍 koseki/variant | 赴→𨕍 twedu/variant
 赴	𫹏	variant	wikidata	Q109948878; P248 Q130335703 | Q55814671; P248 Q130335703
@@ -117291,6 +117522,8 @@ a	b	relation	source	detail
 邛	𪵹	variant	wikidata	Q109764399; P248 Q137120432 | Q109896366; P248 Q137120432
 邛	𾊲	small-seal	unicode-ucd	𾊲→邛 kSEAL_MCJK
 邝	鄺	variant	wikidata	Q109764401; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109764581; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+邝	鄺	variant	han-variants	rcc R+1A05
+邝	鄺	simplified	han-variants	rcc R+1A05
 邞	郟	reduction	mj-shrink-map	MJ026233: 法務省告示582号別表第四, 表 二, 順位 第1順位
 邞	𾋊	small-seal	unicode-ucd	𾋊→邞 kSEAL_MCJK
 邟	𨚂	variant	wikidata	Q109764403; P248 Q10427532 | Q109869059; P248 Q10427532
@@ -117347,6 +117580,7 @@ a	b	relation	source	detail
 邦	𨚜	specialized-semantic	wikidata	Q55814717; P248 Q10427532
 邦	𨚦	variant	wikidata	Q109869129; P248 Q10427532 | Q55814717; P248 Q10427532
 邦	𨚦	variant	cjkvi-variants	邦→𨚦 hydzd/variant
+邦	𨚦	variant	han-variants	rcc R+094F
 邦	𨛁	variant	wikidata	Q109869162; P248 Q10427532 | Q55814717; P248 Q10427532
 邦	𨛁	variant	cjkvi-variants	邦→𨛁 hydzd/variant | 邦→𨛁 koseki/variant | 邦→𨛁 twedu/variant
 邦	𨛝	variant	wikidata	Q109869196; P248 Q10427532 | Q55814717; P248 Q10427532
@@ -118087,6 +118321,7 @@ a	b	relation	source	detail
 鄺	邝	simplified	cjkvi-variants	邝→鄺 cjkvi/traditional | 鄺→邝 cjkvi/simplified | 鄺→邝 hydzd/simplified
 鄺	邝	simplified	yitizi	ytenx/JihThex.csv
 鄺	邝	simplified	opencc	STCharacters | TSCharacters
+鄺	邝	simplified	han-variants	rcc R+1A05
 鄻	輦	reduction	mj-shrink-map	MJ026417: 法務省告示582号別表第四, 表 二, 順位 第1順位
 鄻	𾉝	small-seal	unicode-ucd	𾉝→鄻 kSEAL_MCJK
 鄼	酇	variant	wikidata	Q109764583; P248 Q10427532 | Q109764594; P248 Q10427532
@@ -118798,6 +119033,7 @@ a	b	relation	source	detail
 釋	𮇸	variant	wikidata	Q109764728; P248 Q837315 | Q109963629; P248 Q837315
 釋	𽌹	small-seal	unicode-ucd	𽌹→釋 kSEAL_MCJK
 里	裏	specialized-semantic	wikidata	Q54553343; P248 Q14941454 Q63443408; P282 Q178528
+里	裏	simplified	han-variants	rcc R+1A02
 里	裡	specialized-semantic	wikidata	Q54553343; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 Q906019
 里	𠡏	variant	cjkvi-variants	𠡏→里 sawndip/variant
 里	𡊠	variant	cjkvi-variants	𡊠→里 sawndip/variant
@@ -122170,6 +122406,7 @@ a	b	relation	source	detail
 鏺	䥽	simplified	cjkvi-variants	䥽→鏺 cjkvi/traditional | 鏺→䥽 cjkvi/simplified | 鏺→䥽 hydzd/simplified
 鏺	䥽	simplified	yitizi	ytenx/JihThex.csv
 鏺	䥽	simplified	opencc	STCharacters | TSCharacters
+鏺	䥽	simplified	han-variants	rcc R+1A11
 鏺	𨨻	variant	wikidata	Q109765342; P248 Q10427532 | Q109870390; P248 Q10427532
 鏺	𨨻	variant	cjkvi-variants	鏺→𨨻 hydzd/variant | 鏺→𨨻 koseki/variant | 鏺→𨨻 twedu/variant
 鏺	𨫁	variant	wikidata	Q109765342; P248 Q10427532 | Q109870552; P248 Q10427532
@@ -123870,6 +124107,7 @@ a	b	relation	source	detail
 關	𨵿	shuowen	opencc	SealVariants
 關	𨶚	variant	wikidata	Q109765833; P248 Q10427532 | Q109871546; P248 Q10427532
 關	𨶚	variant	cjkvi-variants	關→𨶚 hydzd/variant | 關→𨶚 koseki/variant | 關→𨶚 twedu/variant
+關	𨶹	variant	han-variants	rcc R+06A7
 關	𨷀	variant	wikidata	Q109765833; P248 Q10427532 | Q109871588; P248 Q10427532
 關	𨷀	variant	cjkvi-variants	關→𨷀 hydzd/variant
 關	𫔢	variant	wikidata	Q109765833; P248 Q10427532 | Q109900994; P248 Q10427532
@@ -123958,6 +124196,7 @@ a	b	relation	source	detail
 闵	𣙕	variant	cjkvi-variants	𣙕→闵 sawndip/variant
 闹	鬧	variant	wikidata	Q109765862; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109769810; P248 Q14941454 Q63443408 Q10427532; P282 Q185614
 闹	鬧	variant	cjkvi-variants	鬧→闹 hydzd/variant
+闹	𢅈	variant	han-variants	rcc R+1255
 闼	𡐿	variant	cjkvi-variants	𡐿→闼 sawndip/variant
 阄	鬮	variant	wikidata	Q109765874; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109769817; P248 Q14941454 Q63443408 Q10427532; P282 Q185614
 阋	鬩	variant	wikidata	Q109765881; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109769812; P248 Q14941454 Q63443408 Q10427532; P282 Q185614
@@ -126089,6 +126328,7 @@ a	b	relation	source	detail
 靡	𿉳	small-seal	unicode-ucd	𿉳→靡 kSEAL_MCJK
 面	靣	variant	wikidata	Q109766233; P248 Q10427532 | Q54875258; P248 Q10427532
 面	靣	variant	cjkvi-variants	面→靣 hydzd/variant | 面→靣 jisx0212/variant | 面→靣 koseki/variant | 面→靣 twedu/variant
+面	靣	variant	han-variants	rcc R+0C67
 面	麵	specialized-semantic	wikidata	Q54875258; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 面	麵	variant	cjkvi-variants	麵→面 twedu/variant
 面	𠚑	variant	wikidata	Q109798975; P248 Q10427532 | Q54875258; P248 Q10427532
@@ -126099,6 +126339,7 @@ a	b	relation	source	detail
 面	𨉥	specialized-semantic	wikidata	Q54875258; P248 Q10427532
 面	𨉥	variant	cjkvi-variants	面→𨉥 hydzd/variant | 面→𨉥 koseki/variant | 面→𨉥 twedu/variant
 面	𫩑	variant	cjkvi-variants	面→𫩑 cjkvi/variant
+面	𫩑	variant	han-variants	rcc R+0781
 面	𰔆	variant	wikidata	Q109976067; P248 Q137916925 | Q54875258; P248 Q137916925
 靣	面	reduction	mj-shrink-map	MJ027930: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ027930: 法務省戸籍法関連通達・通知, 種別 民一2842号通達別表 誤字俗字・正字一覧表 | MJ027930: 法務省戸籍法関連通達・通知, 種別 民二5202号通知別表 正字・俗字等対照表 | MJ027930: 辞書類等による関連字
 靤	皰	reduction	mj-shrink-map	MJ027931: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -127388,6 +127629,7 @@ a	b	relation	source	detail
 頮	颒	simplified	cjkvi-variants	頮→颒 cjkvi/simplified | 颒→頮 cjkvi/traditional
 頮	颒	simplified	yitizi	ytenx/JihThex.csv
 頮	颒	simplified	opencc	STCharacters | TSCharacters
+頮	𩉖	variant	han-variants	rcc R+12AA
 頮	𩒌	variant	cjkvi-variants	頮→𩒌 hydzd/variant | 頮→𩒌 koseki/variant
 頮	𩔁	variant	cjkvi-variants	頮→𩔁 hydzd/variant
 頮	𿄫	small-seal	unicode-ucd	𿄫→頮 kSEAL_MCJK
@@ -127704,9 +127946,11 @@ a	b	relation	source	detail
 願	𩕾	specialized-semantic	wikidata	Q54879247; P248 Q10427532
 願	𩕾	variant	cjkvi-variants	願→𩕾 hydzd/variant | 願→𩕾 koseki/variant | 願→𩕾 twedu/variant
 願	𫖸	variant	wikidata	Q109901212; P248 Q63443408; P282 Q178528 | Q54879247; P248 Q63443408; P282 Q185614
+願	𫖸	variant	han-variants	rcc R+0773
 願	𫖸	simplified	unihan	願→𫖸 kSimplifiedVariant | 𫖸→願 kTraditionalVariant
 願	𫖸	simplified	cjkvi-variants	願→𫖸 cjkvi/pseudo-simplified | 𫖸→願 cjkvi/traditional
 願	𫖸	simplified	opencc	STCharacters | TSCharacters
+願	𫖸	simplified	han-variants	rcc R+0773
 願	𭛔	specialized-semantic	wikidata	Q54879247; P248 Q837315
 願	𾥦	small-seal	unicode-ucd	𾥦→願 kSEAL_MCJK
 顙	颡	variant	wikidata	Q109766534; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109766610; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
@@ -128249,7 +128493,9 @@ a	b	relation	source	detail
 飌	風	reduction	mj-shrink-map	MJ028331: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ028331: 辞書類等による関連字
 飍	風	reduction	mj-shrink-map	MJ028332: 法務省告示582号別表第四, 表 二, 順位 第1順位
 飍	𱃝	variant	wikidata	Q109766655; P248 Q55686705; P282 Q185614 | Q109980158; P248 Q55686705; P282 Q178528
+飍	𱃝	variant	han-variants	rcc R+1242
 飍	𱃝	simplified	unihan	飍→𱃝 kSimplifiedVariant | 𱃝→飍 kTraditionalVariant
+飍	𱃝	simplified	han-variants	rcc R+1242
 风	風	specialized-semantic	wikidata	Q109766656; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 风	鳳	specialized-semantic	wikidata	Q109766656; P248 Q10427532
 风	鳳	variant	cjkvi-variants	鳳→风 twedu/variant
@@ -130983,6 +131229,7 @@ a	b	relation	source	detail
 驫	𠫑	variant	cjkvi-variants	驫→𠫑 hydzd/variant
 驫	𾰣	small-seal	unicode-ucd	𾰣→驫 kSEAL_MCJK
 驮	𡚻	variant	cjkvi-variants	𡚻→驮 sawndip/variant
+验	𩧦	variant	han-variants	rcc R+077A
 骔	鬃	equivalent	yitizi	ytenx/JihThex.csv
 骨	𫩏	variant	cjkvi-variants	𫩏→骨 sawndip/variant
 骨	𽮮	small-seal	unicode-ucd	𽮮→骨 kSEAL_MCJK
@@ -131327,6 +131574,7 @@ a	b	relation	source	detail
 髮	发	simplified	cjkvi-variants	发→髮 cjkvi/traditional | 髮→发 cjkvi/simplified | 髮→发 hydzd/simplified
 髮	发	simplified	yitizi	ytenx/JihThex.csv
 髮	发	simplified	opencc	STCharacters | TSCharacters
+髮	发	simplified	han-variants	rcc R+1A0D
 髮	髪	shinjitai	unihan	髪→髮 kJapaneseOldVariant | 髮→髪 kJapaneseNewVariant
 髮	髪	shinjitai	cjkvi-variants	髪󠄀→髮󠄀 jp-old-style
 髮	髪	shinjitai	opencc	JPShinjitaiCharacters
@@ -131537,6 +131785,7 @@ a	b	relation	source	detail
 鬍	胡	simplified	cjkvi-variants	胡→鬍 cjkvi/traditional | 鬍→胡 cjkvi/simplified | 鬍→胡 hydzd/simplified
 鬍	胡	simplified	yitizi	ytenx/JihThex.csv
 鬍	胡	simplified	opencc	STCharacters (also itself) | TSCharacters
+鬍	胡	simplified	han-variants	rcc R+1A01
 鬍	𣬣	variant	wikidata	Q109769780; P248 Q10427532 | Q109823716; P248 Q10427532
 鬍	𣬣	variant	cjkvi-variants	鬍→𣬣 hydzd/variant | 鬍→𣬣 koseki/variant | 鬍→𣬣 twedu/variant
 鬎	𩯽	variant	wikidata	Q109769781; P248 Q55686705 | Q109879946; P248 Q55686705
@@ -131999,6 +132248,7 @@ a	b	relation	source	detail
 魁	𩲙	variant	cjkvi-variants	魁→𩲙 hydzd/variant | 魁→𩲙 koseki/variant | 魁→𩲙 twedu/variant
 魁	𩳭	variant	wikidata	Q109769837; P248 Q10427532 | Q109880750; P248 Q10427532
 魁	𩳭	variant	cjkvi-variants	魁→𩳭 hydzd/variant | 魁→𩳭 koseki/variant | 魁→𩳭 twedu/variant
+魁	𪲄	variant	han-variants	rcc R+147E
 魁	𭔷	variant	wikidata	Q109769837; P248 Q137966511 | Q109957802; P248 Q137966511
 魁	𰁩	variant	wikidata	Q109769837; P248 Q10427532 | Q109971994; P248 Q10427532
 魁	𱆗	variant	wikidata	Q109769837; P248 Q10427532 | Q109980360; P248 Q10427532
@@ -133920,7 +134170,9 @@ a	b	relation	source	detail
 鱻	鮮	specialized-semantic	wikidata	Q109770201; P248 Q10427532
 鱻	鲜	simplified	cjkvi-variants	鱻→鲜 cjkvi/simplified
 鱻	𱈜	variant	wikidata	Q109770201; P248 Q55686705; P282 Q185614 | Q109980512; P248 Q55686705; P282 Q178528
+鱻	𱈜	variant	han-variants	rcc R+129E
 鱻	𱈜	simplified	unihan	鱻→𱈜 kSimplifiedVariant | 𱈜→鱻 kTraditionalVariant
+鱻	𱈜	simplified	han-variants	rcc R+129E
 鱻	𿉠	small-seal	unicode-ucd	𿉠→鱻 kSEAL_MCJK
 鲁	𬐰	variant	wikidata	Q109770207; P248 Q137120432 | Q109951380; P248 Q137120432
 鲞	鯗	specialized-semantic	wikidata	Q109770238; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
@@ -136246,6 +136498,7 @@ a	b	relation	source	detail
 鸞	𪈽	variant	wikidata	Q109770658; P248 Q130335703 | Q109883953; P248 Q130335703
 鸞	𬷛	variant	wikidata	Q109770658; P248 Q136643781 | Q109955144; P248 Q136643781
 鸞	𽪷	small-seal	unicode-ucd	𽪷→鸞 kSEAL_MCJK
+鸟	𪈼	variant	han-variants	rcc R+12C4
 鸨	𪀀	variant	cjkvi-variants	鸨→𪀀 cjkvi/variant
 鸹	𫕛	variant	cjkvi-variants	鸹→𫕛 cjkvi/variant
 鹵	卣	specialized-semantic	wikidata	Q109770752; P248 Q10427532
@@ -136340,9 +136593,11 @@ a	b	relation	source	detail
 鹽	𤅸	specialized-semantic	wikidata	Q109770760; P248 Q10427532
 鹽	𤅸	variant	cjkvi-variants	鹽→𤅸 twedu/variant
 鹽	𥂁	equivalent	yitizi	ytenx/JihThex.csv
+鹽	𥂁	equivalent	han-variants	rcc R+0CA7
 鹽	𥂁	overlap	yitizi	ytenx/JihThex.csv 鹽𥂁
 鹽	𥂁	semantic	unihan	鹽→𥂁 kSemanticVariant<kMeyerWempe | 𥂁→鹽 kSemanticVariant<kMeyerWempe
 鹽	𥂁	variant	wikidata	Q109770760; P248 Q10427532 | Q109839731; P248 Q10427532
+鹽	𥂁	variant	han-variants	rcc R+0CA7
 鹽	𦣪	variant	wikidata	Q109770760; P248 Q65229515 | Q109846730; P248 Q65229515
 鹽	𦣪	variant	cjkvi-variants	鹽→𦣪 jisx0213/variant
 鹽	𨣎	variant	wikidata	Q109770760; P248 Q10427532 | Q109869950; P248 Q10427532
@@ -136961,6 +137216,7 @@ a	b	relation	source	detail
 黑	黒	shinjitai	cjkvi-variants	黒󠄀→黑󠄀 jp-old-style
 黑	黒	shinjitai	opencc	JPShinjitaiCharacters
 黑	黒	reduction	mj-shrink-map	MJ029892: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
+黑	𠎁	variant	han-variants	rcc R+103D
 黑	𦋎	variant	wikidata	Q109770846; P248 Q699477 | Q109845054; P248 Q699477
 黑	𪐗	variant	wikidata	Q109770846; P248 Q10427532 | Q109884584; P248 Q10427532
 黑	𪐗	variant	cjkvi-variants	黑→𪐗 hydzd/variant | 黑→𪐗 koseki/variant | 黑→𪐗 twedu/variant
@@ -138396,6 +138652,7 @@ a	b	relation	source	detail
 龕	𱍀	variant	wikidata	Q109771089; P248 Q10427532 | Q109980852; P248 Q10427532
 龕	𿉪	small-seal	unicode-ucd	𿉪→龕 kSEAL_MCJK
 龖	龘	variant	cjkvi-variants	龖→龘 twedu/variant
+龖	𮄿	variant	han-variants	rcc R+12BE
 龖	𱍂	variant	wikidata	Q109771091; P248 Q55686705; P282 Q185614 | Q109980855; P248 Q55686705; P282 Q178528
 龖	𱍂	simplified	unihan	龖→𱍂 kSimplifiedVariant | 𱍂→龖 kTraditionalVariant
 龖	𿉭	small-seal	unicode-ucd	𿉭→龖 kSEAL_MCJK
@@ -139304,8 +139561,10 @@ a	b	relation	source	detail
 𠁩	中	reduction	mj-shrink-map	MJ030358: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ030358: 辞書類等による関連字
 𠁩	𽄛	small-seal	unicode-ucd	𽄛→𠁩 kSEAL_MCJK
 𠁫	𰀧	variant	wikidata	Q109797271; P248 Q10427532 | Q109971916; P248 Q10427532
+𠁭	𠓪	variant	han-variants	rcc R+1223
 𠁭	𥫧	variant	wikidata	Q109797274; P248 Q130335703 | Q109842847; P248 Q130335703
 𠁭	𥫮	variant	wikidata	Q109797274; P248 Q130335703 | Q109842854; P248 Q130335703
+𠁭	𥫮	variant	han-variants	rcc R+1228
 𠁮	叔	reduction	mj-shrink-map	MJ030360: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ030360: 辞書類等による関連字
 𠁰	乖	reduction	mj-shrink-map	MJ030361: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ030361: 辞書類等による関連字
 𠁱	亊	reduction	mj-shrink-map	MJ030362: 辞書類等による関連字
@@ -139700,6 +139959,7 @@ a	b	relation	source	detail
 𠇞	伎	reduction	mj-shrink-map	MJ030565: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ030565: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ030565: 辞書類等による関連字
 𠇬	𾭐	small-seal	unicode-ucd	𾭐→𠇬 kSEAL_MCJK
 𠇮	命	simplified	cjkvi-variants	𠇮→命 cjkvi/simplified
+𠇮	命	simplified	han-variants	rcc R+0C79
 𠇮	命	reduction	mj-shrink-map	MJ030566: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ030566: 辞書類等による関連字
 𠇱	佅	specialized-semantic	wikidata	Q109797730; P248 Q10427532
 𠇲	休	reduction	mj-shrink-map	MJ030569: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ030569: 辞書類等による関連字
@@ -140209,6 +140469,7 @@ a	b	relation	source	detail
 𠒰	嬲	reduction	mj-shrink-map	MJ030936: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ030936: 辞書類等による関連字
 𠒰	孿	reduction	mj-shrink-map	MJ030936: 辞書類等による関連字
 𠒱	僻	reduction	mj-shrink-map	MJ030937: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ030937: 辞書類等による関連字
+𠒶	𡴫	variant	han-variants	rcc R+1256
 𠒶	𽄦	small-seal	unicode-ucd	𽄦→𠒶 kSEAL_MCJK
 𠓁	𬋌	variant	wikidata	Q109798494; P248 Q137660091; P282 Q109378423 | Q109950823; P248 Q137660091; P282 Q109378423
 𠓆	兢	reduction	mj-shrink-map	MJ030941: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ030941: 辞書類等による関連字
@@ -140825,8 +141086,10 @@ a	b	relation	source	detail
 𠞐	剉	reduction	mj-shrink-map	MJ031396: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ031396: 辞書類等による関連字
 𠞐	𽲩	small-seal	unicode-ucd	𽲩→𠞐 kSEAL_MCJK
 𠞖	𠠖	variant	wikidata	Q109799244; P248 Q55686705 | Q109799378; P248 Q55686705
+𠞖	𠠖	variant	han-variants	rcc R+1406; R+1407
 𠞖	𥨐	variant	wikidata	Q109799244; P248 Q55686705 | Q109842620; P248 Q55686705
 𠞖	𥨐	variant	cjkvi-variants	𥨐→𠞖 hydzd/variant
+𠞖	𥨐	variant	han-variants	rcc R+1406; R+1408
 𠞝	茢	reduction	mj-shrink-map	MJ031399: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ031399: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2 | MJ031399: 辞書類等による関連字
 𠞞	搯	specialized-semantic	wikidata	Q109799253; P248 Q10427532
 𠞞	𠜼	specialized-semantic	wikidata	Q109799253; P248 Q10427532
@@ -144595,6 +144858,7 @@ a	b	relation	source	detail
 𡫽	𡬊	variant	cjkvi-variants	𡫽→𡬊 hydzd/variant | 𡫽→𡬊 koseki/variant | 𡫽→𡬊 twedu/variant
 𡫽	𾕀	small-seal	unicode-ucd	𾕀→𡫽 kSEAL_MCJK
 𡫾	寒	reduction	mj-shrink-map	MJ034128: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ034128: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2 | MJ034128: 辞書類等による関連字
+𡬀	𡬏	variant	han-variants	rcc R+1287
 𡬁	𡬃	variant	wikidata	Q109811894; P248 Q10427532 | Q109811898; P248 Q10427532
 𡬁	𡬃	variant	cjkvi-variants	𡬁→𡬃 hydzd/variant | 𡬁→𡬃 koseki/variant | 𡬁→𡬃 twedu/variant
 𡬄	𾕃	small-seal	unicode-ucd	𾕃→𡬄 kSEAL_MCJK
@@ -145077,6 +145341,7 @@ a	b	relation	source	detail
 𡴨	奏	reduction	mj-shrink-map	MJ034468: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ034468: 辞書類等による関連字
 𡴨	𡼘	variant	cjkvi-variants	𡴨→𡼘 koseki/variant
 𡴩	本	reduction	mj-shrink-map	MJ034469: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ034469: 辞書類等による関連字
+𡴪	𡴫	variant	han-variants	rcc R+126E
 𡴬	拜	reduction	mj-shrink-map	MJ034471: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2 | MJ034471: 辞書類等による関連字
 𡴬	拝	reduction	mj-shrink-map	MJ034471: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 3
 𡴬	𢷎	variant	cjkvi-variants	𢷎→𡴬 koseki/variant
@@ -145192,6 +145457,8 @@ a	b	relation	source	detail
 𡷉	青	reduction	mj-shrink-map	MJ034563: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ034563: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2 | MJ034563: 辞書類等による関連字
 𡷉	𽺆	small-seal	unicode-ucd	𽺆→𡷉 kSEAL_MCJK
 𡷌	崩	reduction	mj-shrink-map	MJ034564: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ034564: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2 | MJ034564: 辞書類等による関連字
+𡷏	𱛏	variant	han-variants	rcc R+1326
+𡷏	𱛐	variant	han-variants	rcc R+1325
 𡷒	岳	reduction	mj-shrink-map	MJ034567: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2 | MJ034567: 辞書類等による関連字
 𡷒	嶽	reduction	mj-shrink-map	MJ034567: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ034567: 辞書類等による関連字
 𡷗	峘	specialized-semantic	wikidata	Q109813446; P248 Q10427532
@@ -153479,6 +153746,7 @@ a	b	relation	source	detail
 𤮲	甕	specialized-semantic	wikidata	Q109838102; P248 Q10427532
 𤮲	甕	reduction	mj-shrink-map	MJ041279: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ041279: 辞書類等による関連字
 𤮳	罐	specialized-semantic	wikidata	Q109838103; P248 Q10427532
+𤮳	𲉨	variant	han-variants	rcc R+111B; R+111D
 𤮵	𧰓	variant	cjkvi-variants	𧰓→𤮵 twedu/variant
 𤮵	𧰠	variant	wikidata	Q109838105; P248 Q10427532 | Q109865555; P248 Q10427532
 𤮵	𧰠	variant	cjkvi-variants	𧰠→𤮵 twedu/variant
@@ -155222,6 +155490,7 @@ a	b	relation	source	detail
 𥕥	𥐰	simplified	yitizi	ytenx/JihThex.csv
 𥕥	𥐰	simplified	opencc	STCharacters | TSCharacters
 𥕧	𬒛	variant	wikidata	Q109841218; P248 Q136643781 | Q109951574; P248 Q136643781
+𥕧	𬒛	variant	han-variants	rcc R+11BC
 𥕱	硼	specialized-semantic	wikidata	Q109841230; P248 Q10427532
 𥕱	硼	reduction	mj-shrink-map	MJ042890: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ042890: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2
 𥕲	𥕳	variant	wikidata	Q109841231; P248 Q10427532 | Q109841232; P248 Q10427532
@@ -159515,6 +159784,7 @@ a	b	relation	source	detail
 𦸮	𦺘	specialized-semantic	wikidata	Q109848243; P248 Q10427532
 𦸮	𦺘	variant	cjkvi-variants	𦸮→𦺘 twedu/variant
 𦸯	莘	reduction	mj-shrink-map	MJ046802: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ046802: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2 | MJ046802: 辞書類等による関連字
+𦸰	𱽤	variant	han-variants	rcc R+1120
 𦸲	藕	reduction	mj-shrink-map	MJ046805: 辞書類等による関連字
 𦸳	蓐	reduction	mj-shrink-map	MJ046806: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ046806: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2 | MJ046806: 辞書類等による関連字
 𦸳	𽌘	small-seal	unicode-ucd	𽌘→𦸳 kSEAL_MCJK
@@ -163068,8 +163338,10 @@ a	b	relation	source	detail
 𨀷	蹣	reduction	mj-shrink-map	MJ050096: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2
 𨁀	𽗹	small-seal	unicode-ucd	𽗹→𨁀 kSEAL_MCJK
 𨁂	𬦯	variant	wikidata	Q109867050; P248 Q55686705; P282 Q185614 | Q109953626; P248 Q55686705; P282 Q178528
+𨁂	𬦯	variant	han-variants	rcc R+102E; R+102F
 𨁂	𬦯	simplified	unihan	𨁂→𬦯 kSimplifiedVariant | 𬦯→𨁂 kTraditionalVariant
 𨁂	𬦯	simplified	cjkvi-variants	𨁂→𬦯 cjkvi/simplified | 𬦯→𨁂 cjkvi/traditional
+𨁂	𬦯	simplified	han-variants	rcc R+102E; R+102F
 𨁃	踶	specialized-semantic	wikidata	Q109867051; P248 Q10427532
 𨁈	𽕡	small-seal	unicode-ucd	𽕡→𨁈 kSEAL_MCJK
 𨁉	𽘲	small-seal	unicode-ucd	𽘲→𨁉 kSEAL_MCJK
@@ -169366,8 +169638,10 @@ a	b	relation	source	detail
 𩹝	𬶡	simplified	cjkvi-variants	𩹝→𬶡 cjkvi/simplified | 𬶡→𩹝 cjkvi/traditional
 𩹟	𩺚	variant	cjkvi-variants	𩹟→𩺚 hydzd/variant
 𩹡	𬶘	variant	wikidata	Q109882348; P248 Q63443408; P282 Q185614 | Q109955067; P248 Q63443408; P282 Q178528
+𩹡	𬶘	variant	han-variants	rcc R+107C; R+107E
 𩹡	𬶘	simplified	unihan	𩹡→𬶘 kSimplifiedVariant | 𬶘→𩹡 kTraditionalVariant
 𩹡	𬶘	simplified	cjkvi-variants	𩹡→𬶘 cjkvi/simplified | 𬶘→𩹡 cjkvi/traditional
+𩹡	𬶘	simplified	han-variants	rcc R+107C; R+107E
 𩹨	鰕	reduction	mj-shrink-map	MJ060354: 読み・字形による類推
 𩹲	鯆	reduction	mj-shrink-map	MJ055244: 辞書類等による関連字
 𩹳	𧎫	specialized-semantic	wikidata	Q109882367; P248 Q10427532
@@ -172522,6 +172796,7 @@ a	b	relation	source	detail
 𬮠	𰐡	variant	wikidata	Q109954366; P248 Q137285673; P282 Q923677 | Q109975437; P248 Q137285673; P282 Q923677
 𬮤	阖	specialized-semantic	unihan	𬮤→阖 kSpecializedSemanticVariant<sGZJZD1989:TZ
 𬮦	関	reduction	mj-shrink-map	MJ060310: 法務省戸籍法関連通達・通知, 種別 民一2842号通達別表 誤字俗字・正字一覧表
+𬮨	𬻤	variant	han-variants	rcc R+103A; R+103B
 𬮬	𮤒	variant	wikidata	Q109954382; P248 Q55686705; P282 Q178528 | Q109966177; P248 Q55686705; P282 Q185614
 𬮶	戲	specialized-semantic	wikidata	Q109954396; P248 Q137660091; P282 Q109378423
 𬯊	𬯘	variant	wikidata	Q109954436; P248 Q131782202; P282 Q178528 | Q109954457; P248 Q131782202; P282 Q185614
@@ -173211,6 +173486,7 @@ a	b	relation	source	detail
 𭏢	𭤵	variant	wikidata	Q109957382; P248 Q137285673; P282 Q923677 | Q109959051; P248 Q137285673; P282 Q923677
 𭏣	㙈	specialized-semantic	wikidata	Q109957386; P248 Q130335703
 𭏣	𢲽	specialized-semantic	wikidata	Q109957386; P248 Q837315
+𭏦	𱖕	variant	han-variants	rcc R+1119
 𭏨	阜	specialized-semantic	wikidata	Q109957396; P248 Q131782202
 𭏨	鹽	specialized-semantic	wikidata	Q109957396; P248 Q837315
 𭐀	壇	reduction	mj-shrink-map	MJ057246: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -174321,6 +174597,7 @@ a	b	relation	source	detail
 𮀊	𰦘	variant	wikidata	Q109961978; P248 Q137285673; P282 Q923677 | Q109977910; P248 Q137285673; P282 Q923677
 𮀌	𮵉	variant	wikidata	Q109961983; P248 Q137916925 | Q122606374; P248 Q137916925
 𮀓	𱊷	variant	wikidata	Q109962005; P248 Q137285673; P282 Q923677 | Q109980698; P248 Q137285673; P282 Q923677
+𮀔	𱳪	variant	han-variants	rcc R+111E
 𮀖	𱣒	variant	wikidata	Q109962016; P248 Q137285673; P282 Q923677 | Q117449717; P248 Q137285673; P282 Q923677
 𮀙	𬒞	specialized-semantic	wikidata	Q109962026; P248 Q137285673; P282 Q923677
 𮀙	𰆛	specialized-semantic	wikidata	Q109962026; P248 Q137285673; P282 Q923677
@@ -175891,6 +176168,7 @@ a	b	relation	source	detail
 𰈾	𲘉	variant	wikidata	Q109972625; P248 Q63443408 | Q136571810; P248 Q63443408
 𰉀	𪢋	simplified	unihan	𪢋→𰉀 kTraditionalVariant | 𰉀→𪢋 kSimplifiedVariant
 𰉞	引	specialized-semantic	wikidata	Q109972662; P248 Q123740387
+𰊓	𰊷	variant	han-variants	rcc R+1072
 𰊔	𱠢	variant	wikidata	Q109972725; P248 Q123740387 | Q117449248; P248 Q123740387
 𰊹	𱴥	variant	wikidata	Q109972771; P248 Q137285673; P282 Q923677 | Q117456987; P248 Q137285673; P282 Q923677
 𰋆	𪤅	simplified	unihan	𪤅→𰋆 kTraditionalVariant | 𰋆→𪤅 kSimplifiedVariant
@@ -176152,8 +176430,10 @@ a	b	relation	source	detail
 𰹷	轅	specialized-semantic	wikidata	Q109979429; P248 Q104940083; P282 Q906650
 𰺩	𮒀	specialized-semantic	wikidata	Q109979483; P248 Q137285673; P282 Q923677
 𰻝	𰻞	variant	wikidata	Q109979539; P248 Q63443408; P282 Q178528 | Q109979540; P248 Q63443408; P282 Q185614
+𰻝	𰻞	variant	han-variants	rcc R+10CD; R+10CE
 𰻞	𰻝	simplified	unihan	𰻝→𰻞 kTraditionalVariant | 𰻞→𰻝 kSimplifiedVariant
 𰻞	𰻝	simplified	opencc	STCharacters | TSCharacters
+𰻞	𰻝	simplified	han-variants	rcc R+10CD; R+10CE
 𰻸	垠	specialized-semantic	wikidata	Q109979567; P248 Q137285673; P282 Q923677
 𰻸	𭉆	specialized-semantic	wikidata	Q109979567; P248 Q137285673; P282 Q923677
 𰼞	𱟔	variant	wikidata	Q109979607; P248 Q137285673; P282 Q923677 | Q117449031; P248 Q137285673; P282 Q923677

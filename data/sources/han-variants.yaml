@@ -1,0 +1,11 @@
+id: han-variants
+name: han-variants (Rare Character Compendium / RCC encoded variant layer)
+publisher: mkpoli
+kind: reference-table
+url: https://github.com/mkpoli/han-variants
+version: "0.1.0"
+licence: CC-BY-SA-4.0
+licence_evidence: https://github.com/mkpoli/han-variants/blob/main/LICENSE
+attribution: Rare Character Compendium (https://rare.glyphatlas.org/) via han-variants, CC BY-SA 4.0
+notes:
+  - Ingests encoded single-character RCC variant, unifiable (equivalent), and simplified edges from han-variants sharded data blocks (data/blocks/*.tsv), omitting upstream sources that scripts/build_kanji_variants.py already reads directly.

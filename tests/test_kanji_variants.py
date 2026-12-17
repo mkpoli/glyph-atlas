@@ -102,6 +102,22 @@ def test_opencc_marks_a_simplified_form_listed_among_its_own_traditional_forms()
     }
 
 
+def test_han_variants_ingests_encoded_rcc_edges_only(tmp_path):
+    block = tmp_path / "200.tsv"
+    block.write_text(
+        "# comment\n"
+        "𠎁\t黑\t3\t>:variant\trcc\tR+103D\n"
+        "𠂝\t⿰亻众\t3\t>:ids-variant\trcc\tR+0C7D\n"
+        "総\t總\t3\t=:variant\tcjkvi-variants,wikidata\t\n"
+        "來\t来\t1\t>:simplified\trcc\tR+0001\n",
+        encoding="utf-8",
+    )
+    assert rows(variants.han_variants_edges(tmp_path)) == {
+        ("黑", "𠎁", "variant", "han-variants", "rcc R+103D"),
+        ("來", "来", "simplified", "han-variants", "rcc R+0001"),
+    }
+
+
 def test_cjkvi_reads_variant_tags_by_table_and_refuses_unknown_tags():
     text = (
         "# 異體字表\n"
