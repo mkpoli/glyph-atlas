@@ -94,6 +94,45 @@ export const layouts = group => {
  * the `twins`: the characters of the group of `char` drawn as `char` itself (𦤀, 臭 encoded again as its
  * J shape). The group leaves out those built as its own; one a reader filed elsewhere stands there.
  */
+/**
+ * Groups `list` of form objects into standalone entries (`{ kind: 'single', key, form }`) and
+ * connected linked groups (`{ kind: 'group', key, forms, edges }`) using `links` (`[{ a, b }]`),
+ * preserving the first-appearance order of forms in `list`.
+ */
+export function formLinkGroups(list, links = []) {
+  if (!links?.length || list.length < 2) return list.map(form => ({ kind: 'single', key: form.char, form }))
+  const byChar = new Map(list.map(form => [form.char, form]))
+  const adj = new Map()
+  for (const link of links) {
+    if (!byChar.has(link.a) || !byChar.has(link.b) || link.a === link.b) continue
+    if (!adj.has(link.a)) adj.set(link.a, new Set())
+    if (!adj.has(link.b)) adj.set(link.b, new Set())
+    adj.get(link.a).add(link.b)
+    adj.get(link.b).add(link.a)
+  }
+  const visited = new Set(), out = []
+  for (const form of list) {
+    if (visited.has(form.char)) continue
+    if (!adj.has(form.char)) {
+      visited.add(form.char)
+      out.push({ kind: 'single', key: form.char, form })
+      continue
+    }
+    const comp = new Set(), queue = [form.char]
+    visited.add(form.char); comp.add(form.char)
+    while (queue.length) {
+      const cur = queue.shift()
+      for (const nxt of adj.get(cur) ?? []) {
+        if (!visited.has(nxt)) { visited.add(nxt); comp.add(nxt); queue.push(nxt) }
+      }
+    }
+    const members = list.filter(item => comp.has(item.char))
+    const edges = links.filter(link => comp.has(link.a) && comp.has(link.b))
+    out.push({ kind: 'group', key: 'link:' + members.map(m => m.char).sort().join('\0'), forms: members, edges })
+  }
+  return out
+}
+
 export async function cardStructures(char, names, grapheme = '') {
   const items = (await readStructures(names, '', grapheme || char)).items ?? []
   const own = items.find(group => group.chars.includes(char))
@@ -121,10 +160,15 @@ export async function standing(names, known = new Map(), of = '', grapheme = '')
   // A chunk that failed keeps what was known of its names.
   const asked = new Set(chunks.filter((_, i) => settled[i].status === 'fulfilled').flat())
   const found = settled.filter(answer => answer.status === 'fulfilled').map(answer => answer.value)
-  return new Map([
+  const map = new Map([
     ...[...known].filter(([char]) => !asked.has(char)),
     ...found.flatMap(answer => (answer.items ?? []).flatMap(group => group.chars.map(char =>
       [char, { id: group.id, label: group.label, by: group.claimed?.[char] ?? null, others: answer.filed?.[char] ?? [],
         part: (group.folded ?? []).find(part => part.chars.includes(char)) ?? null }]))),
   ])
+  const seenLinks = new Map()
+  for (const link of known?.links ?? []) seenLinks.set(`${link.a}\0${link.b}`, link)
+  for (const answer of found) for (const link of answer.links ?? []) seenLinks.set(`${link.a}\0${link.b}`, link)
+  map.links = [...seenLinks.values()]
+  return map
 }

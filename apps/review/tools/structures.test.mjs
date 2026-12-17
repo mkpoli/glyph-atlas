@@ -22,7 +22,7 @@ mock.module('../src/lib/layers.js', () => ({
   },
 }))
 
-const { cardStructures, customStructure, groupsFromStanding, headTarget, layouts, NAMES, proposed, standing, structureTarget } = await import('../src/lib/structures.js')
+const { cardStructures, customStructure, formLinkGroups, groupsFromStanding, headTarget, layouts, NAMES, proposed, standing, structureTarget } = await import('../src/lib/structures.js')
 
 describe('reading structures beyond NAMES', () => {
   it('chunks composable names by NAMES and merges every answer into known', async () => {
@@ -218,5 +218,16 @@ describe('groupsFromStanding', () => {
       ['氣', { id: 'st:c', label: '气米', by: null, others: [], part: null }],
     ])
     expect(groupsFromStanding(known, ['器', '噐', '氣'], ['st:c', 'st:a']).map(g => g.id)).toEqual(['st:c', 'st:a', 'st:b'])
+  })
+})
+
+describe('formLinkGroups', () => {
+  it('groups transitively linked forms while keeping unlinked forms standalone', () => {
+    const list = [{ char: 'a' }, { char: 'b' }, { char: 'c' }, { char: 'd' }]
+    const groups = formLinkGroups(list, [{ a: 'a', b: 'c' }, { a: 'c', b: 'd' }])
+    expect(groups.map(g => g.kind === 'group' ? g.forms.map(f => f.char) : g.form.char)).toEqual([
+      ['a', 'c', 'd'],
+      'b',
+    ])
   })
 })

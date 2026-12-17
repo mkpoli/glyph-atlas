@@ -1802,6 +1802,8 @@
   "structure.disputed": "{item}ニ異論アリ",
   "structure.empty": "空",
   "structure.invalid": "正シキIDSヲ記スベシ。",
+  "structure.link": "{a}ト{b}ヲ繋グ",
+  "structure.unlink": "{a}ト{b}ノ繋ギヲ解ク",
   "structure.merge": "{structure}ニ併ス",
   "structure.newPlaceholder": "IDS（例: ⿰口犬 / lr口犬）",
   "structure.place": "{form}ヲ此ニ置ク",

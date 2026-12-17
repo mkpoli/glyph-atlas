@@ -9,7 +9,7 @@ import { bundleKey, cropId, publicId } from '../atlas3';
 import { claimHistoryQuery, corpusRowQuery, currentClaimsQuery, currentCropClaimsQuery, ledgerActionsQuery, ledgerClaimsQuery, resolveClearQuery,
   resolveSlots, resolveWriteQuery } from '../ledger';
 import { bookDateClaimsQuery, bookDates, bookDatesQuery, bookKeyQuery, claimRead, claimWrite, type ClaimTools, cropNow, cropNowQuery, cropSlotsQuery, formNamesQuery,
-  CUSTOM_STRUCTURE, existingFormsQuery, formOfCrop, ownClaimQuery, ownStructuresBatchQuery, setCropStructure, setForm, setForms, setGrapheme, ownStructuresQuery, setStructure, setStructuresBatch, setStructureOrder, setFold, foldsOf, foldsQuery, ownFoldQuery, ownReadingsQuery, savedRunsQuery, setReading, setWrittenFor, structureId, structureLabelsQuery, structureOrderOf, structuresOf, structuresQuery, claimedStructures, claimedStructuresQuery, wordMethodsQuery, wordNamesQuery, wordOfCrop,
+  CUSTOM_STRUCTURE, existingFormsQuery, formLinksOf, formOfCrop, ownClaimQuery, ownStructuresBatchQuery, setCropStructure, setForm, setFormLink, setForms, setGrapheme, ownStructuresQuery, setStructure, setStructuresBatch, setStructureOrder, setFold, foldsOf, foldsQuery, ownFoldQuery, ownReadingsQuery, savedRunsQuery, setReading, setWrittenFor, structureId, structureLabelsQuery, structureOrderOf, structuresOf, structuresQuery, claimedStructures, claimedStructuresQuery, wordMethodsQuery, wordNamesQuery, wordOfCrop,
   writtenForOf, writtenForQuery } from './claims';
 import { cropStructures } from '../cropPanels';
 import { cropReadings } from '../cropReadings';
@@ -1335,6 +1335,34 @@ describe('structure display order', () => {
 
     await expect(post('/atlas/structures/order', { grapheme: '', order: [idA] })).rejects.toThrow('422 Name a grapheme.');
     await expect(post('/atlas/structures/order', { grapheme: '器', order: ['bad-id'] })).rejects.toThrow('422 Invalid structure id.');
+  });
+});
+
+describe('form equivalence links', () => {
+  it('links two IDS forms canonically, reads them from either side, and unlinks cleanly', async () => {
+    const { env, post } = setup();
+    const a = '⿳𫩏ユ𫩏', b = '⿳吅ユ吅';
+    const [first, second] = a < b ? [a, b] : [b, a];
+
+    expect(await formLinksOf(env, [a])).toEqual([]);
+
+    const linked = await post('/atlas/forms/links', { a: second, b: first, grapheme: '器' }) as any;
+    expect(linked).toEqual({ a: first, b: second, linked: true, by: 'reader' });
+    expect(await formLinksOf(env, [first])).toEqual([{ a: first, b: second, by: 'reader' }]);
+    expect(await formLinksOf(env, [second])).toEqual([{ a: first, b: second, by: 'reader' }]);
+
+    // Idempotent duplicate link
+    const again = await post('/atlas/forms/links', { a: first, b: second, grapheme: '器' }) as any;
+    expect(again.linked).toBe(true);
+    expect(await formLinksOf(env, [first, second])).toHaveLength(1);
+
+    // Unlink works regardless of argument order
+    const unlinked = await post('/atlas/forms/links', { a: second, b: first, remove: true }) as any;
+    expect(unlinked).toEqual({ a: first, b: second, linked: false });
+    expect(await formLinksOf(env, [first, second])).toEqual([]);
+
+    await expect(post('/atlas/forms/links', { a: first, b: first })).rejects.toThrow('422 A form cannot link to itself.');
+    await expect(post('/atlas/forms/links', { a: '', b: second })).rejects.toThrow('422 Name two forms.');
   });
 });
 

@@ -1788,6 +1788,8 @@
   "structure.disputed": "Người đọc còn ý khác về {item}",
   "structure.empty": "Trống",
   "structure.invalid": "Hãy nhập chuỗi IDS hợp lệ.",
+  "structure.link": "Liên kết {a} và {b}",
+  "structure.unlink": "Gỡ liên kết {a} và {b}",
   "structure.merge": "Nhập vào {structure}",
   "structure.newPlaceholder": "IDS (vd. ⿰口犬 / lr口犬)",
   "structure.place": "Đặt {form} vào đây",
