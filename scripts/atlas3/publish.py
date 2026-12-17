@@ -49,6 +49,8 @@ images to the image key map (`media_map.py`).
 - Every live crop published (`units`, `corpus_units`, and `record_places` whose packs sit beside the catalogue)
   must be proxyable and serve its `image` from `/atlas/media/`, never from an external URL; when media shards are
   checked, every referenced 64-hex `/atlas/media/` key must already be mapped or added by the catalogue's `media`.
+- A standalone `crop_roles` catalogue (crop_roles.py) fills missing structural roles on collected crops
+  after checking their page, box and cut. Archive records use `record_places`.
 - A catalogue's `credits` (attribution, credit), as `credits.py` writes it, gives every published page
   and crop entry that carries the attribution the credit in its place, or none where it names no one.
   Only their bundles change, and the revisions of their pages.
@@ -1620,6 +1622,8 @@ def main():
         if unaddressed:
             sys.exit(f"{len(unaddressed)} record_places rows sit in numbered packs, for example "
                      f"{unaddressed[0][0]} in {unaddressed[0][1]}; name the packs by their content first")
+    if "crop_roles" in tables and (tables != {"crop_roles"} or args.replacements):
+        sys.exit("crop_roles must be published alone without replacements")
     if "credits" in tables and tables - {"credits"}:
         sys.exit(f"a credits catalogue holds credits alone, not {sorted(tables - {'credits'})}; nothing published")
     # Witness years: the catalogue's own dating rows, else the dating already published (dates reach
@@ -2024,15 +2028,45 @@ def main():
         if gone:
             print(f"cut_facts: {gone} crops retired or without an entry, left as they are", flush=True)
 
+    if "crop_roles" in tables:
+        from crop_roles import Binding
+
+        for uid, raw in src.execute("SELECT id, binding FROM crop_roles ORDER BY id"):
+            cid = m.known(uid)
+            row = m.atlas.execute("SELECT c.kind, c.cut, p.key, p.rev FROM crops c JOIN pages p ON p.id=c.id/? "
+                                  "WHERE c.id=?", (PAGE, cid)).fetchone()
+            if not row or row["kind"] != 0:
+                sys.exit(f"{uid}: missing or non-collected crop")
+            pid, slot = divmod(cid, PAGE)
+            bundle = bundle_of(pid)
+            if (bundle["key"], bundle["rev"]) != (row["key"], row["rev"]) or len(bundle["by_slot"]) != len(bundle["crops"]):
+                sys.exit(f"{uid}: inconsistent page")
+            old = entry(cid)
+            try:
+                binding = Binding.model_validate_json(raw)
+                if binding.id != uid or slot in m.touched_pages.get(pid, {}) or old.get("record_place"):
+                    raise ValueError(f"{uid}: inconsistent crop binding")
+                updated = binding.update(old, row["key"], row["cut"])
+            except ValueError as exc:
+                sys.exit(f"{exc}; nothing published")
+            if updated:
+                del updated["slot"]
+                m.touched_pages[pid][slot] = (updated, False)
+
     # A corpus glyph's record written again in another pack: its entry points there, and nothing else moves.
     if "record_places" in tables:
         unplaced, moved = [], []
+        guard_cut = "expected_cut" in {r[1] for r in src.execute("PRAGMA table_info(record_places)")}
         for r in src.execute("SELECT * FROM record_places ORDER BY id"):
             cid = m.known(r["id"])
             old = entry(cid) if cid is not None else {}
             if not old.get("record_place") or old.get("retired"):
                 unplaced.append(r["id"])
                 continue
+            if guard_cut:
+                row = m.atlas.execute("SELECT kind, cut FROM crops WHERE id=?", (cid,)).fetchone()
+                if old["id"] != r["id"] or not row or tuple(row) != (1, r["expected_cut"]):
+                    sys.exit(f"{r['id']}: stale corpus cut; nothing published")
             place = [r["object"], r["offset"], r["size"]]
             if old["record_place"] == place:
                 continue

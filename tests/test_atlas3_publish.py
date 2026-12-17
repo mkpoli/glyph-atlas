@@ -2336,3 +2336,94 @@ def test_crop_runs_uses_run_second_index_even_for_100_id_batch():
     assert any("INDEX run_second" in line for line in plan), plan
     assert not any("PRIMARY KEY (size=?)" in line or "SCAN runs" in line for line in plan), plan
 
+
+
+def test_crop_roles_only_fill_bound_crops(layout, monkeypatch, tmp_path, capsys):
+    import crop_roles
+
+    root, publish, remote = layout
+    out = root / "out"
+    manifest = tmp_path / "roles.jsonl"
+    target = tmp_path / "planned"
+    row = {"id": "ex:a1", "page": "hl:p1", "box": [0, 0, 10, 10], "cut": 0,
+           "image": media_url("ex:a1"), "role": "headword"}
+    pid = ids(root)["ex:a1"] // PAGE
+
+    def bundle():
+        rev = remote.query("glyph-atlas-v3", f"SELECT rev FROM pages WHERE id={pid}")[0]["rev"]
+        return json.loads(gzip.decompress((out / "pages" / f"{pid}-{rev}.json.gz").read_bytes()))
+
+    before = bundle()
+    crops = remote.query("glyph-atlas-v3", "SELECT * FROM crops ORDER BY id")
+    for invalid in ({"cut": True}, {"cut": 1}, {"role": "maybe"}, {"image": media_url("ex:a2")},
+                    {"page": "hl:p2"}, {"box": [0, 0, 9, 10]}, {"box": [1, 1, 1, 2]}, {"id": "missing"}, {}):
+        lines = [{**row, **invalid}] if invalid else [row, row]
+        manifest.write_text("\n".join(map(json.dumps, lines)))
+        with pytest.raises(ValueError):
+            crop_roles.prepare(out, manifest, tmp_path, target)
+        assert not target.exists()
+    manifest.write_text(json.dumps(row))
+    assert crop_roles.prepare(out, manifest, tmp_path, target) == (1, 0)
+    catalogue_path = target / "roles.sqlite"
+    with sqlite3.connect(catalogue_path) as db:
+        db.execute("UPDATE crop_roles SET binding=json_set(binding,'$.cut',2)")
+    with pytest.raises(SystemExit, match="stale crop binding"):
+        run(publish, monkeypatch, catalogue_path)
+    with sqlite3.connect(catalogue_path) as db:
+        db.execute("UPDATE crop_roles SET binding=?", (json.dumps(row),))
+    with pytest.raises(SystemExit, match="published alone"):
+        run(publish, monkeypatch, catalogue_path, "--replacements")
+    run(publish, monkeypatch, catalogue_path)
+    before["rev"] += 1
+    next(e for e in before["crops"] if e["id"] == "ex:a1")["role"] = "headword"
+    assert bundle() == before
+    assert remote.query("glyph-atlas-v3", "SELECT * FROM crops ORDER BY id") == crops
+    capsys.readouterr()
+    run(publish, monkeypatch, catalogue_path)
+    assert "nothing changed" in capsys.readouterr().out
+    assert crop_roles.prepare(out, manifest, tmp_path, tmp_path / "again") == (0, 0)
+    manifest.write_text(json.dumps({**row, "role": "gloss"}))
+    with pytest.raises(ValueError, match="conflicting role"):
+        crop_roles.prepare(out, manifest, tmp_path, tmp_path / "conflict")
+
+
+def test_crop_roles_check_archive_bytes_and_keep_record_fields(layout, monkeypatch, tmp_path):
+    import crop_roles
+
+    root, publish, _ = layout
+    record = {"id": "codh:g1", "source": {"page_id": "print:1"}, "label": "が", "image": media_url("codh:g1"),
+              "box": {"x": 5, "y": 2, "w": 12, "h": 15}, "review": {"state": "checked"}}
+    raw = json.dumps(record).encode()
+    data = b"first" + raw
+    name = f"packs/{hashlib.sha256(data).hexdigest()}.bin"
+    (tmp_path / "packs").mkdir(exist_ok=True)
+    (tmp_path / name).write_bytes(data)
+    seed = tmp_path / "seed.sqlite"
+    with sqlite3.connect(seed) as db:
+        db.execute("CREATE TABLE corpus_units(id,character,family,visual_group,shuffle,object,offset,size,"
+                   "production,named,style,document,label)")
+        db.execute("INSERT INTO corpus_units VALUES('codh:g1','が',NULL,NULL,7,?,5,?,'printed',0,'unassessed','codh:b',NULL)",
+                   (name, len(raw)))
+    run(publish, monkeypatch, seed)
+    manifest = tmp_path / "roles.jsonl"
+    manifest.write_text(json.dumps({"id": "codh:g1", "page": "print:1", "box": [5, 2, 17, 17],
+                                    "cut": 0, "image": record["image"], "role": "gloss"}))
+    target = tmp_path / "planned"
+    (tmp_path / name).write_bytes(b"other" + raw)
+    with pytest.raises(ValueError, match="digest"):
+        crop_roles.prepare(root / "out", manifest, tmp_path / "packs", target)
+    assert not target.exists()
+    (tmp_path / name).write_bytes(data)
+    assert crop_roles.prepare(root / "out", manifest, tmp_path / "packs", target) == (0, 1)
+    path = target / "records.sqlite"
+    with sqlite3.connect(path) as db:
+        (uid, pack, offset, size, *guard), = db.execute("SELECT * FROM record_places")
+        db.execute("UPDATE record_places SET expected_cut=1")
+    assert (uid, guard) == ("codh:g1", [name, 5, len(raw), 0])
+    assert json.loads((target / pack).read_bytes()[offset:offset + size]) == {**record, "role": "gloss"}
+    with pytest.raises(SystemExit, match="stale corpus cut"):
+        run(publish, monkeypatch, path)
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE record_places SET expected_cut=0")
+    run(publish, monkeypatch, path)
+    assert crop_roles.prepare(root / "out", manifest, target / "packs", tmp_path / "again") == (0, 0)

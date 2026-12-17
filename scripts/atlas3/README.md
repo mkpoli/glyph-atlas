@@ -196,6 +196,35 @@ An export resumed later reads its packs, so `packs/` stays beside it.
 One publish runs at a time. The first build's bundles went to R2 with
 `rclone copy out/pages r2:glyph-atlas/v3/pages --header-upload "Content-Type: application/json" --header-upload "Content-Encoding: gzip"`.
 
+### Fill missing crop roles
+
+Use one JSON line per checked crop with its stable text ID, physical page, original pixel bounds
+`[left, top, right, bottom]`, published cut number, current image URL and a `UnitRole` value.
+
+```json
+{"id":"book:unit:0","page":"book:1","box":[32,15,87,70],"cut":0,"image":"/atlas/media/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.webp","role":"headword"}
+```
+
+With the project environment active, point `--packs` at the local directory of published record
+packs and choose a new output directory. Run the dry run for each catalogue present.
+
+```sh
+python3 scripts/atlas3/crop_roles.py roles.jsonl planned --packs archive/packs
+python3 scripts/atlas3/publish.py planned/roles.sqlite --dry-run
+python3 scripts/atlas3/publish.py planned/records.sqlite --dry-run
+```
+
+Duplicate, stale and conflicting bindings stop preparation. Identical roles produce no change.
+The two catalogues publish independently.
+
+| Catalogue | Content | Publication checks |
+| --- | --- | --- |
+| `roles.sqlite` | Collected crops | ID, live crop, page, cut, bounds, image and role |
+| `records.sqlite` | Corpus records in `planned/packs` | ID, live crop, cut and original record pointer |
+
+Follow the immutable pack upload procedure above before publishing archive records.
+Refresh derived page indexes after both publications. A later full export should carry the same roles.
+
 ## Review exports
 
 `/atlas/reviews.json` lists every review in the order it committed, 200 a page; `scripts/fetch_reviews.py`
