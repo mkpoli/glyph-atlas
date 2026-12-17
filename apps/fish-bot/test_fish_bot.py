@@ -10547,6 +10547,25 @@ def test_edit_roadmap_entry_and_apply_overrides_in_site_state(tmp_path, monkeypa
     assert "Only use feedback/issue=true when asked to rename" not in specs["submit_roadmap_iiif"]
 
 
+def test_submit_roadmap_iiif_hints_queue_bookget_on_nlc_preview_failure(tmp_path, monkeypatch):
+    store = fish_bot.Store(tmp_path / "nlc_hint.db")
+    lookup = fish_bot.Lookup(
+        None, FakeGitHub(), store, owner="mkpoli", memory=False,
+        roadmap_endpoint="https://glyphatlas.org", roadmap_token="tok-secret",
+    )
+    lookup.allow_roadmap_submit = True
+    monkeypatch.setattr(
+        fish_bot, "_roadmap_post",
+        lambda ep, path, tok, body, **kw: (422, {"detail": "no IIIF manifest found"}),
+    )
+    res = lookup.run("submit_roadmap_iiif", {
+        "url": "https://guji.nlc.cn/resource/resourceDetail?id=1011118&type=ziyuan",
+        "title": "大廣益會玉篇",
+    })
+    assert res["ok"] is False
+    assert "queue_bookget" in res.get("hint", "")
+
+
 def test_user_identity_set_auto_binds_caller_display_name_as_alias(tmp_path):
     store = fish_bot.Store(tmp_path / "id.db")
     caller_mxid = "@qq_cat123:glyphatlas.org"

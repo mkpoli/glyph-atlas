@@ -9856,7 +9856,16 @@ class Lookup:
         p_status, preview = _roadmap_post(self.roadmap_endpoint, "/api/roadmap/submissions/preview",
                                           self.roadmap_token, {"url": url})
         if p_status >= 400:
-            return {"ok": False, "error": str(preview.get("detail") or preview.get("message") or f"preview failed (HTTP {p_status})")}
+            err_msg = str(preview.get("detail") or preview.get("message") or f"preview failed (HTTP {p_status})")
+            out_err: dict[str, Any] = {"ok": False, "error": err_msg}
+            if url.startswith("https://") or url.startswith("http://"):
+                err_host = (urllib.parse.urlsplit(url).hostname or "").rstrip(".").lower()
+                if (err_host == "nlc.cn" or err_host.endswith(".nlc.cn")) and self.github is not None:
+                    out_err["hint"] = (
+                        "NLC pages (guji.nlc.cn / read.nlc.cn) do not expose a public IIIF manifest; "
+                        "call queue_bookget with this URL and title to queue automatic local download."
+                    )
+            return out_err
         if preview.get("duplicate"):
             return {"ok": False, "status": "duplicate", "duplicate": preview["duplicate"],
                     "title": preview.get("title"), "roadmap_url": roadmap_url}
