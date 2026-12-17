@@ -483,6 +483,18 @@ def test_the_site_groups_shu_eye_variant_under_shu():
     assert refs.grapheme(refs.to_code_point("𥌓")) == "U+66D9"
 
 
+def test_non_grouping_sources_neither_join_nor_shatter_pass_two():
+    """Flattened regional/monograph/historical sources (mcpdict, chd, hdic, classical-dicts) stay
+    in the variant graph without joining or blocking pass-2 grapheme families."""
+    rows = [
+        edge("鬱", "欝", "variant", "cjkvi-variants", "鬱→欝 hydzd/variant"),
+        edge("欝", "郁", "variant", "mcpdict", ""),
+        edge("墐", "𥡣", "variant", "chd", "疑難字續考"),
+        edge("堇", "槿", "variant", "classical-dicts", "洪武正韻:亦作"),
+    ]
+    assert grouped(rows, jis="鬱") == {"鬱": "欝鬱"}
+
+
 def test_the_site_unifies_the_nine_corroborated_variant_pairs():
     for head, variant in [
         ("嫩", "媆"), ("朵", "朶"), ("檐", "簷"), ("猿", "蝯"), ("篠", "筱"),

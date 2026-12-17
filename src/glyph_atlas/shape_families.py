@@ -227,6 +227,11 @@ STANDS_FOR = "stands-for"
 SEAL = "seal"
 #: cjkvi tables whose rows only say two characters are related (関連字, 原規格分離).
 RELATED_ONLY = frozenset({"cjkvi/variant", "jisx0212/variant", "jisx0213/variant", "ucs-scs/variant"})
+
+#: Variant sources whose rows carry flattened cross-regional or historical 亦作/或作 cross-references
+#: rather than whole-character orthographic identity; kept in the variant graph without joining or
+#: blocking pass-2 families.
+NON_GROUPING_SOURCES = frozenset({"mcpdict", "chd", "hdic", "classical-dicts"})
 #: Relations another source uses for the same character in another shape; they corroborate a
 #: reduction between two JIS X 0208 characters and join nothing themselves.
 CORROBORATING = frozenset({"variant", "equivalent", "shinjitai", "z"})
@@ -584,6 +589,8 @@ def _related_only(row: Mapping[str, str]) -> bool:
 
 def _whole(row: Mapping[str, str], standalone: set[str]) -> bool:
     """Whether a row states one character written whole for the other (rules 2 and 4)."""
+    if row["source"] in NON_GROUPING_SOURCES:
+        return False
     if row["relation"] not in WHOLE or (row["relation"] == "simplified" and row["b"] in standalone):
         return False
     claims = [claim for claim in row["detail"].split(" | ") if refs._counts(row["relation"], claim)]
@@ -656,7 +663,7 @@ def _join_yixiezi(
             unlike.setdefault(b, set()).add(a)
         if relation == "simplified" and b in standalone:
             merged.add(pair)
-        if relation not in refs.WRITTEN_FOR or not any(
+        if row["source"] in NON_GROUPING_SOURCES or relation not in refs.WRITTEN_FOR or not any(
                 refs._counts(relation, claim) for claim in row["detail"].split(" | ")):
             continue
         if _related_only(row):
