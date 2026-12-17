@@ -267,3 +267,56 @@ def test_multibox_evidence_keeps_cuts_unlabelled(tmp_path: Path) -> None:
         assert u.unicode is None
         assert u.meta["ambiguous_multi_box"] is True
         assert u.upstream["candidate_ids"] == "⿰㐅丂"
+
+
+def test_select_matching_boxes_thresholds() -> None:
+    assert irg_ws2024.select_matching_boxes([0.76, 0.72]) == {0, 1}
+    assert irg_ws2024.select_matching_boxes([0.52, 0.15, 0.48]) == {0, 2}
+    assert irg_ws2024.select_matching_boxes([0.36, 0.16, 0.02]) == {0}
+    assert irg_ws2024.select_matching_boxes([0.36, 0.28, 0.10]) == set()
+    assert irg_ws2024.select_matching_boxes([0.25, 0.05]) == set()
+
+
+def test_multibox_disambiguated_by_reference_glyph(tmp_path: Path) -> None:
+    cache = tmp_path / "cache" / "irg-ws2024"
+    tsv_path = _build_fixture(cache)
+    # Build a 2-box evidence page: box 0 contains a '+' cross, box 1 contains an 'O' ring.
+    ev_path = cache / irg_ws2024.EVIDENCE_DIR / "gz-evidence" / "GZ-3932501.jpg"
+    img = Image.new("RGB", (400, 240), (250, 248, 240))
+    draw = ImageDraw.Draw(img)
+    # Box 0: '+' glyph
+    draw.rectangle([30, 40, 110, 120], outline=(220, 20, 20), width=4)
+    draw.line([70, 52, 70, 108], fill=(15, 15, 15), width=8)
+    draw.line([42, 80, 98, 80], fill=(15, 15, 15), width=8)
+    # Box 1: 'O' ring
+    draw.rectangle([220, 40, 300, 120], outline=(220, 20, 20), width=4)
+    draw.ellipse([232, 52, 288, 108], outline=(15, 15, 15), width=8)
+    img.save(ev_path, format="PNG")
+
+    # Cache a '+' reference glyph PNG for GZ-3932501.
+    ref_path = cache / irg_ws2024.BITMAPS_DIR / "GZ-3932501.png"
+    ref_path.parent.mkdir(parents=True, exist_ok=True)
+    ref = Image.new("RGB", (100, 100), (255, 255, 255))
+    rdraw = ImageDraw.Draw(ref)
+    rdraw.line([50, 15, 50, 85], fill=(0, 0, 0), width=10)
+    rdraw.line([15, 50, 85, 50], fill=(0, 0, 0), width=10)
+    ref.save(ref_path, format="PNG")
+
+    out = tmp_path / "work" / "irg-ws2024"
+    counts = irg_ws2024.import_all(out, cache=cache, tsv_path=tsv_path, serials={"00001"}, offline=True)
+    assert counts["units"] == 2
+    assert counts["ref_disambiguated"] == 1
+    assert counts["ambiguous_multi_box"] == 1
+
+    units = {u.id: u for u in tables.read(out / "units.parquet", Unit)}
+    matched = units["irg-ws2024:00001:GZ-3932501:e0:p0:b0"]
+    assert matched.classification == Classification.UNENCODED
+    assert matched.text_source == "⿰㐅丂"
+    assert matched.meta["box_method"] == "red_box_ref"
+    assert matched.meta["ref_ncc"] >= 0.45
+
+    unmatched = units["irg-ws2024:00001:GZ-3932501:e0:p0:b1"]
+    assert unmatched.classification == Classification.UNIDENTIFIED
+    assert unmatched.text_source is None
+    assert unmatched.meta["ambiguous_multi_box"] is True
+    assert unmatched.upstream["candidate_ids"] == "⿰㐅丂"
