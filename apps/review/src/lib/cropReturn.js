@@ -108,20 +108,16 @@ export function readLastBrowse(
   persistStorage = defaultPersistStorage(),
   now = Date.now(),
 ) {
-  let raw = null
-  let readOk = false
+  let storedEntry = null
   if (persistStorage) {
     try {
-      raw = persistStorage.getItem(PERSIST_KEY)
-      readOk = true
-    } catch { /* fall back to memory */ }
+      const raw = persistStorage.getItem(PERSIST_KEY)
+      if (raw !== null) storedEntry = JSON.parse(raw)
+    } catch { /* ignore */ }
   }
-  let entry = null
-  if (readOk && raw !== null) {
-    try { entry = JSON.parse(raw) } catch { entry = null }
-  } else if (!readOk || lastBrowseMemory) {
-    entry = lastBrowseMemory
-  }
+  const entry = lastBrowseMemory && (!storedEntry || typeof storedEntry.at !== 'number' || lastBrowseMemory.at >= storedEntry.at)
+    ? lastBrowseMemory
+    : storedEntry
   if (!entry || typeof entry.target !== 'string' || typeof entry.at !== 'number') return null
   if (now - entry.at > PERSIST_TTL_MS) return null
   return isSafeBrowseTarget(entry.target, delocalizePath)
@@ -156,8 +152,8 @@ export function clearCropReturn(storage = defaultStorage()) {
 /**
  * Resolve the return URL when closing a standalone/reloaded crop page:
  * 1. Exact per-tab return address from sessionStorage (consumed once).
- * 2. Same-origin browse `document.referrer` (e.g. crop opened in a new tab).
- * 3. Persisted last browse/filter URL from localStorage (survives refresh/session loss).
+ * 2. Persisted last browse/filter URL from localStorage (kept current across SPA navigations and reloads).
+ * 3. Same-origin browse `document.referrer` (fallback when storage is empty/unavailable).
  */
 export function consumeCropReturn(
   delocalizePath = p => p,
@@ -169,15 +165,14 @@ export function consumeCropReturn(
     now = Date.now(),
   } = {},
 ) {
-  let raw = null
-  if (storage) {
-    try { raw = storage.getItem(SESSION_KEY) } catch { /* fall back to memory */ }
+  let raw = memoryFallback
+  if (raw === null && storage) {
+    try { raw = storage.getItem(SESSION_KEY) } catch { /* ignore */ }
   }
-  if (raw === null) raw = memoryFallback
   clearCropReturn(storage)
   const fromSession = safeReturnTarget(raw, delocalizePath)
   if (fromSession) return fromSession
-  const fromReferrer = sameOriginReferrerTarget(referrer, origin, delocalizePath)
-  if (fromReferrer) return fromReferrer
-  return readLastBrowse(delocalizePath, persistStorage, now)
+  const fromPersist = readLastBrowse(delocalizePath, persistStorage, now)
+  if (fromPersist) return fromPersist
+  return sameOriginReferrerTarget(referrer, origin, delocalizePath)
 }

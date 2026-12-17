@@ -128,7 +128,7 @@ describe('cropReturn helpers', () => {
     expect(readLastBrowse(stripLocale, persist, now)).toBeNull()
   })
 
-  it('resolves return target in priority order: sessionStorage -> same-origin referrer -> persisted localStorage', () => {
+  it('resolves return target in priority order: sessionStorage -> persisted localStorage -> same-origin referrer', () => {
     const session = memoryStorage()
     const persist = memoryStorage()
     const now = 1_700_000_000_000
@@ -143,7 +143,7 @@ describe('cropReturn helpers', () => {
     // rememberCropReturn also updated localStorage to sessionUrl; reset persist to persistedUrl to test precedence
     rememberLastBrowse(persistedUrl, stripLocale, persist, now)
 
-    // 1. sessionStorage wins over referrer and localStorage, and is consumed
+    // 1. sessionStorage wins over localStorage and referrer, and is consumed
     expect(consumeCropReturn(stripLocale, session, {
       persistStorage: persist,
       referrer: origin + referrerUrl,
@@ -151,19 +151,11 @@ describe('cropReturn helpers', () => {
       now,
     })).toBe(sessionUrl)
 
-    // 2. Once sessionStorage is empty (e.g. new tab), same-origin browse referrer wins over localStorage
+    // 2. Once sessionStorage is empty, fresh persisted localStorage wins over a stale SPA document.referrer
+    // and remains available for repeated closes
     expect(consumeCropReturn(stripLocale, session, {
       persistStorage: persist,
       referrer: origin + referrerUrl,
-      origin,
-      now,
-    })).toBe(referrerUrl)
-
-    // 3. When sessionStorage is lost AND referrer is empty, /crop/, or /pages/ (e.g. refresh or state loss),
-    // persisted localStorage still recovers the filtered grapheme page and remains available for repeated closes
-    expect(consumeCropReturn(stripLocale, session, {
-      persistStorage: persist,
-      referrer: '',
       origin,
       now,
     })).toBe(persistedUrl)
@@ -173,6 +165,30 @@ describe('cropReturn helpers', () => {
       origin,
       now,
     })).toBe(persistedUrl)
+
+    // 3. When both sessionStorage and localStorage are empty, same-origin browse referrer still recovers
+    persist.clear()
+    expect(consumeCropReturn(stripLocale, session, {
+      persistStorage: persist,
+      referrer: origin + referrerUrl,
+      origin,
+      now,
+    })).toBe(referrerUrl)
+  })
+
+  it('prefers newer memory fallback when localStorage write fails (quota exceeded) but reads still succeed', () => {
+    const backing = memoryStorage()
+    const now = 1_700_000_000_000
+    rememberLastBrowse('/zh-Hans?work=old', stripLocale, backing, now)
+    const quotaStorage = {
+      getItem: k => backing.getItem(k),
+      setItem: () => { throw new Error('QuotaExceededError') },
+      removeItem: k => backing.removeItem(k),
+    }
+    rememberLastBrowse('/zh-Hans?work=new', stripLocale, quotaStorage, now + 10)
+    expect(readLastBrowse(stripLocale, quotaStorage, now + 20)).toBe('/zh-Hans?work=new')
+    // Reset memory fallback via a successful write
+    rememberLastBrowse('/zh-Hans?work=reset', stripLocale, backing, now + 30)
   })
 
   it('survives broken sessionStorage and localStorage via memory fallbacks', () => {
