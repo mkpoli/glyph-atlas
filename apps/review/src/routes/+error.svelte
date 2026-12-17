@@ -36,12 +36,16 @@
   // Another error page in the same visit has its own count of lit cells; the crops already read are dealt again.
   $effect(() => { const lit = code.lit; untrack(() => { if (pool.length) { dealt = Array.from({ length: lit }, (_, slot) => deal(pool[(next + slot) % pool.length], slot)); next += lit } }) })
   onMount(() => {
+    let alive = true
     online = navigator.onLine
     if (online && status >= 500) {
+      const failedHref = location.href
       let storage = null
       try { storage = sessionStorage } catch {}
       updated.check().then(stale => {
-        if (stale) tryRecoverOnce({ url: location.href, build: buildVersion, online: navigator.onLine, canRecover: true, storage, reload: href => location.assign(href) })
+        if (alive && stale && location.href === failedHref) {
+          tryRecoverOnce({ url: failedHref, build: buildVersion, online: navigator.onLine, canRecover: true, storage, reload: href => location.assign(href) })
+        }
       }).catch(() => {})
     }
     // Back online, the page is asked for again.
@@ -65,7 +69,7 @@
         dealt[slot] = deal(pool[next++ % pool.length], slot, true)
       }, 2600)
     }, () => {}).finally(() => clearTimeout(stop))
-    return () => { removeEventListener('online', reconnect); removeEventListener('offline', disconnect); controller.abort(); clearTimeout(stop); clearInterval(timer) }
+    return () => { alive = false; removeEventListener('online', reconnect); removeEventListener('offline', disconnect); controller.abort(); clearTimeout(stop); clearInterval(timer) }
   })
 </script>
 

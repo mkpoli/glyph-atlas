@@ -84,10 +84,20 @@ const PAGE_HEADERS = [
 
 const moved = (status, location) => new Response(null, { status, headers: { location, vary: 'Accept-Language, Cookie' } })
 
+/** Ensure every 5xx response disables caching and carries a correlation reference header. */
+function finalizeServerError(response, event) {
+  if (response.status < 500) return response
+  const ref = event?.locals?.errorRef || event?.request?.headers?.get('cf-ray') || makeErrorRef('s')
+  const headers = new Headers(response.headers)
+  headers.set('cache-control', 'no-store')
+  if (!headers.has('x-error-ref')) headers.set('x-error-ref', ref)
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+}
+
 export async function handle({ event, resolve }) {
   const { pathname, search } = event.url
-  if (API.test(pathname)) return api(event)
-  if (UNLOCALIZED.test(pathname)) return resolve(event)
+  if (API.test(pathname)) return finalizeServerError(await api(event), event)
+  if (UNLOCALIZED.test(pathname)) return finalizeServerError(await resolve(event), event)
   const [, first, ...rest] = pathname.split('/')
   if (isLocale(first)) {
     event.locals.locale = first
@@ -123,11 +133,10 @@ export async function handle({ event, resolve }) {
       .replace('%theme-color-light%', themeColorMedia(theme, 'light')).replace('%theme-color-dark%', themeColorMedia(theme, 'dark')) })
     // Never let browsers or proxies store 5xx error pages; normal pages carry auth state so stay private.
     if (response.status >= 500) {
-      response.headers.set('cache-control', 'no-store')
-      if (event.locals.errorRef) response.headers.set('x-error-ref', event.locals.errorRef)
-    } else if (!response.headers.has('cache-control')) {
-      response.headers.set('cache-control', 'private, no-cache')
+      for (const [name, value] of PAGE_HEADERS) if (!response.headers.has(name)) response.headers.set(name, value)
+      return finalizeServerError(response, event)
     }
+    if (!response.headers.has('cache-control')) response.headers.set('cache-control', 'private, no-cache')
     for (const [name, value] of PAGE_HEADERS) if (!response.headers.has(name)) response.headers.set(name, value)
     if (edgeCache && cacheKey && isCacheableHtmlResponse(response)) {
       event.platform.ctx.waitUntil(edgeCache.put(cacheKey, toEdgeCachedResponse(response.clone())).catch(() => {}))
