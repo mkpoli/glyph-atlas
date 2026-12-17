@@ -51,6 +51,7 @@
     normalizeMaterialScope, normalizeStyleScope,
   } from '../lib/reviewRounds.js'
   import { t, around, withText, localize, delocalize } from '../lib/i18n.svelte.js'
+  import { rememberLastBrowse } from '../lib/cropReturn.js'
   import { graphemeAddress, ledTo, unslug } from '../lib/addresses.js'
   import { character as layerCharacter } from '../lib/layers.js'
   import { useSession } from '../lib/session.svelte.js'
@@ -248,7 +249,9 @@
     if (page.state !== followedState) return
     const state = { round: { entry, grapheme, production, suspects: onlySuspects, showSeal, style: styleScope } }
     followedState = state
-    ;(how === 'push' && addressed ? pushState : replaceState)(localize(roundAddress(grapheme, production, onlySuspects, showSeal, styleScope)), state)
+    const target = localize(roundAddress(grapheme, production, onlySuspects, showSeal, styleScope))
+    ;(how === 'push' && addressed ? pushState : replaceState)(target, state)
+    rememberLastBrowse(target, p => delocalize(p).path)
     addressed = true
   }
   // Back and Forward bring the entry's round back, once nothing is being dealt or saved: from this page's

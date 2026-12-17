@@ -689,6 +689,7 @@
   "explore.withheld.label": "保留中",
   "explore.works.all": "すべての資料",
   "explore.works.find": "資料を検索…",
+  "explore.works.groupsFailed": "文献分類を読み込めませんでした。",
   "explore.works.label": "資料",
   "explore.works.next": "次の巻",
   "explore.works.nextUnfinished": "次の未完了巻",
