@@ -108,10 +108,11 @@ def _crop_matches_page_photo(entry: dict) -> bool:
 
 
 def rewrite_bundle(bundle: dict) -> tuple[dict | None, set[str]]:
-    """Strip per-crop `context_image` cutouts from a hosted-page bundle.
+    """Strip per-crop `context_image` cutouts from a hosted-page bundle (including `cuts[]`).
 
-    Returns `(updated_bundle, stripped_keys)`. Returns `(None, set())` when the bundle has no
-    hosted `page.photo` or no crop needs rewriting.
+    Only strips pages carrying a hosted `page.photo` (where pixel coordinates match the cached
+    source file). IIIF-only pages are left untouched because IIIF `service` full-size dimensions
+    can differ from downscaled scan coordinates.
     """
     if not has_hosted_page_photo(bundle.get("page")):
         return None, set()
@@ -130,7 +131,25 @@ def rewrite_bundle(bundle: dict) -> tuple[dict | None, set[str]]:
 
         ctx_key = media_key(entry.get("context_image"))
         has_legacy_ctx = any(k in entry for k in ("context_image", "context_box", "context_image_place"))
-        if not has_legacy_ctx:
+
+        # Historical `cuts[]` only serve `cut.image` (the tiny crop); strip legacy `cut.context_image`.
+        cuts = entry.get("cuts")
+        cuts_changed = False
+        new_cuts = cuts
+        if isinstance(cuts, list):
+            rebuilt_cuts = []
+            for cut in cuts:
+                if isinstance(cut, dict) and any(k in cut for k in ("context_image", "context_box", "context_image_place")):
+                    if ck := media_key(cut.get("context_image")):
+                        stripped.add(ck)
+                    rebuilt_cuts.append({k: v for k, v in cut.items() if k not in ("context_image", "context_box", "context_image_place")})
+                    cuts_changed = True
+                else:
+                    rebuilt_cuts.append(cut)
+            if cuts_changed:
+                new_cuts = rebuilt_cuts
+
+        if not has_legacy_ctx and not cuts_changed:
             new_crops.append(entry)
             continue
 
@@ -139,7 +158,10 @@ def rewrite_bundle(bundle: dict) -> tuple[dict | None, set[str]]:
             for k, v in entry.items()
             if k not in ("context_image", "context_box", "context_image_place")
         }
-        updated["context_basis"] = "page_photo"
+        if cuts_changed:
+            updated["cuts"] = new_cuts
+        if has_legacy_ctx:
+            updated["context_basis"] = "page_photo"
         new_crops.append(updated)
         changed = True
         if ctx_key:
@@ -154,6 +176,22 @@ def rewrite_bundle(bundle: dict) -> tuple[dict | None, set[str]]:
     return next_bundle, stripped
 
 
+def collect_record_keys(record: dict) -> set[str]:
+    """Return every hosted `/atlas/media/<key>.webp` key referenced by one crop/corpus record."""
+    keys: set[str] = set()
+    for field in ("image", "context_image"):
+        if k := media_key(record.get(field)):
+            keys.add(k)
+    for nested_list in (record.get("cuts") or (), record.get("encodings") or ()):
+        for item in nested_list:
+            if not isinstance(item, dict):
+                continue
+            for field in ("image", "context_image"):
+                if k := media_key(item.get(field)):
+                    keys.add(k)
+    return keys
+
+
 def collect_bundle_keys(bundle: dict) -> set[str]:
     """Return every hosted `/atlas/media/<key>.webp` key still referenced by a page bundle."""
     keys: set[str] = set()
@@ -164,16 +202,32 @@ def collect_bundle_keys(bundle: dict) -> set[str]:
     for entry in bundle.get("crops") or ():
         if not isinstance(entry, dict):
             continue
-        for field in ("image", "context_image"):
-            if k := media_key(entry.get(field)):
-                keys.add(k)
-        for nested_list in (entry.get("cuts") or (), entry.get("encodings") or ()):
-            for item in nested_list:
-                if not isinstance(item, dict):
-                    continue
-                for field in ("image", "context_image"):
-                    if k := media_key(item.get(field)):
-                        keys.add(k)
+        keys.update(collect_record_keys(entry))
+    return keys
+
+
+def collect_corpus_pack_keys(
+    bundles: Iterable[dict],
+    read_range: Callable[[str, int, int], bytes],
+) -> set[str]:
+    """Read every `record_place` pointer across `bundles` and collect all referenced media keys."""
+    keys: set[str] = set()
+    pointers: list[tuple[str, int, int]] = []
+    for bundle in bundles:
+        for entry in bundle.get("crops") or ():
+            if not isinstance(entry, dict) or entry.get("retired"):
+                continue
+            place = entry.get("record_place")
+            if isinstance(place, list) and len(place) == 3:
+                pointers.append((str(place[0]), int(place[1]), int(place[2])))
+    pointers.sort()
+    for obj, offset, size in pointers:
+        raw = read_range(obj, offset, size)
+        if len(raw) != size:
+            raise RuntimeError(f"short corpus record read in {obj}@{offset}: expected {size}, got {len(raw)}")
+        rec = json.loads(raw)
+        if isinstance(rec, dict):
+            keys.update(collect_record_keys(rec))
     return keys
 
 
@@ -540,14 +594,26 @@ def _cmd_rewrite_bundles(args: argparse.Namespace) -> int:
 
 
 def _cmd_plan_prune(args: argparse.Namespace) -> int:
+    if args.apply and not args.packs_dir and not args.extra_referenced:
+        sys.exit("plan-prune --apply requires --packs-dir (to audit corpus record_place packs) or --extra-referenced")
     atlas_db = Path(args.atlas_db)
     media_dir = Path(args.media_dir)
     bundles_dir = Path(args.bundles_dir)
     shards = load_shards(media_dir)
 
+    live_bundles = [b for _pid, _rev, b in load_live_page_bundles(atlas_db, bundles_dir)]
     referenced: set[str] = set()
-    for _pid, _rev, bundle in load_live_page_bundles(atlas_db, bundles_dir):
+    for bundle in live_bundles:
         referenced.update(collect_bundle_keys(bundle))
+    if args.packs_dir:
+        packs_root = Path(args.packs_dir)
+
+        def read_local_range(obj: str, offset: int, size: int) -> bytes:
+            with open(packs_root / obj, "rb") as fh:
+                fh.seek(offset)
+                return fh.read(size)
+
+        referenced.update(collect_corpus_pack_keys(live_bundles, read_local_range))
     for extra in args.extra_referenced or ():
         for line in Path(extra).read_text().splitlines():
             k = line.strip()
@@ -676,7 +742,8 @@ def main(argv: list[str] | None = None) -> int:
     p_pr.add_argument("--media-dir", required=True)
     p_pr.add_argument("--bundles-dir", required=True)
     p_pr.add_argument("--candidates", required=True, help="File of candidate 64-hex keys (e.g. stripped-context-keys.txt).")
-    p_pr.add_argument("--extra-referenced", action="append", help="File of additional referenced 64-hex keys (e.g. corpus packs).")
+    p_pr.add_argument("--packs-dir", help="Local directory holding corpus record packs to audit `record_place` references.")
+    p_pr.add_argument("--extra-referenced", action="append", help="File of additional referenced 64-hex keys.")
     p_pr.add_argument("--apply", action="store_true")
     p_pr.set_defaults(func=_cmd_plan_prune)
 

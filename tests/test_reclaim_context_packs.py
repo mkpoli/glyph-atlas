@@ -183,3 +183,41 @@ def test_prune_dead_pack_compact_repoint_and_post_upload_retire_guard(reclaim, t
     deletable2, blocked2 = reclaim.check_retire_ready(records, shards, now=now)
     assert deletable2 == ["packs/interleaved.bin"]
     assert len(blocked2) == 1
+
+
+def test_rewrite_strips_historical_cut_contexts_skips_iiif_only_and_audits_corpus_packs(reclaim):
+    photo_k, crop_k, ctx_k, cut_img_k, cut_ctx_k = _key("a"), _key("1"), _key("2"), _key("3"), _key("4")
+    hosted_with_cuts = {
+        "key": "hl:0",
+        "book": 1,
+        "rev": 2,
+        "page": {"width": 2000, "height": 3000, "photo": f"/atlas/media/{photo_k}.webp"},
+        "crops": [
+            {
+                "slot": 0,
+                "id": "hl:0:0",
+                "image": f"/atlas/media/{crop_k}.webp",
+                "context_image": f"/atlas/media/{ctx_k}.webp",
+                "context_box": {"x": 0, "y": 0, "w": 500, "h": 500},
+                "crop_box": {"x": 100, "y": 100, "w": 50, "h": 50},
+                "source_scale": [1, 1],
+                "cuts": [{"cut": 0, "image": f"/atlas/media/{cut_img_k}.webp", "context_image": f"/atlas/media/{cut_ctx_k}.webp"}],
+            },
+        ],
+    }
+    updated, stripped = reclaim.rewrite_bundle(hosted_with_cuts)
+    assert updated is not None and updated["rev"] == 3
+    assert stripped == {ctx_k, cut_ctx_k}
+    assert updated["crops"][0]["context_basis"] == "page_photo"
+    assert updated["crops"][0]["cuts"] == [{"cut": 0, "image": f"/atlas/media/{cut_img_k}.webp"}]
+
+    # IIIF-only page without hosted page.photo is left untouched (avoids IIIF full-size vs. scan-size mismatch).
+    iiif_only = {**hosted_with_cuts, "page": {"width": 1350, "height": 1800, "photo": None, "service": "https://iiif.example.org/iiif/2/p1"}}
+    assert reclaim.rewrite_bundle(iiif_only) == (None, set())
+
+    # Corpus pack audit reads record_place pointers and protects referenced corpus media keys.
+    corpus_img_k, corpus_ctx_k = _key("6"), _key("7")
+    rec_bytes = json.dumps({"image": f"/atlas/media/{corpus_img_k}.webp", "context_image": f"/atlas/media/{corpus_ctx_k}.webp"}).encode()
+    corpus_bundle = {"key": "corpus:0", "rev": 1, "page": None, "crops": [{"slot": 0, "record_place": ["packs/c.bin", 0, len(rec_bytes)]}]}
+    keys = reclaim.collect_corpus_pack_keys([corpus_bundle], lambda _o, off, sz: rec_bytes[off : off + sz])
+    assert keys == {corpus_img_k, corpus_ctx_k}

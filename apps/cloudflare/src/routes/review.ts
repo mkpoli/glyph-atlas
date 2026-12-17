@@ -731,8 +731,15 @@ async function save(env: Env, sent: Json, address: string | null, user: string, 
     let current = row.data;
     let limits = answer.box !== undefined ? redrawLimits(current) : null;
     if (answer.box !== undefined && limits === null && current.context !== false && current.proxyable !== false && current.crop_box) {
-      const read = await bundle(env, pageOf(row.id), row.pageRevision);
-      const derived = await resolveDerivedContext(env, current, read?.page ?? null, current.page_id ?? null);
+      let page: Json | null = (await bundle(env, pageOf(row.id), row.pageRevision))?.page ?? null;
+      if (!page && glyph) {
+        const key = current.source?.page_id ?? current.page_id ?? null;
+        if (typeof key === 'string' && key) {
+          try { page = (await corpusPageByKey(env, key))?.page ?? null; }
+          catch { page = null; }
+        }
+      }
+      const derived = await resolveDerivedContext(env, current, page, current.page_id ?? null);
       if (derived) {
         current = { ...current, ...derived };
         row.data = current;

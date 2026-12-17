@@ -538,6 +538,58 @@ describe('a crop\'s record', () => {
     });
   });
 
+  it('derives page_photo context and page_image for corpus crops from v3/corpus-pages hosted photo', async () => {
+    const { db, objects, get } = setup();
+    const corpusPage = nextPage(), gid = cropId(corpusPage, 0), pub = publicId(gid);
+    const photo = `/atlas/media/${'f'.repeat(64)}.webp`;
+    const corpusPageKey = `jiyun-hosted:${corpusPage}`;
+    const docKey = `jiyun-hosted-doc-${corpusPage}`;
+    const corpusDoc = {
+      id: `hng:${corpusPage}:0`,
+      unit_id: `hng:${corpusPage}:0`,
+      char: '山',
+      label: '山',
+      code_point: 'U+5C71',
+      box: { x: 400, y: 500, w: 80, h: 90 },
+      crop_box: { x: 400, y: 500, w: 80, h: 90 },
+      context_box: null,
+      context_image: null,
+      context_basis: 'page_photo',
+      image: `/atlas/media/${'1'.repeat(64)}.webp`,
+      source: { corpus: 'hng', document_id: docKey, page_id: corpusPageKey },
+      source_revision: 'rev-jiyun',
+      proxyable: true,
+      licence: 'PD',
+    };
+    const packed = new TextEncoder().encode(JSON.stringify(corpusDoc));
+    objects.set('packs/jiyun-ctx', packed);
+    objects.set(bundleKey(corpusPage, 1), gzipSync(JSON.stringify({
+      key: `corpus:jiyun:${corpusPage}`, book: 2, rev: 1, page: null,
+      crops: [{ slot: 0, id: corpusDoc.id, label: '山', record_place: ['packs/jiyun-ctx', 0, packed.length] }],
+    })));
+    objects.set(corpusMapKey(corpusPageShard(corpusPageKey)), gzipSync(JSON.stringify({ [corpusPageKey]: docKey })));
+    objects.set(corpusBookKey(docKey), gzipSync(JSON.stringify({
+      document: docKey, title: '集韻託管測試',
+      pages: [{ id: corpusPageKey, seq: 0, page_number: 1, width: 2400, height: 3000, service: null, photo, source_url: null, units: [] }],
+    })));
+    db.exec(`INSERT INTO pages(id,key,book,rev,next_slot) VALUES(${corpusPage},'corpus:jiyun:${corpusPage}',2,1,1);
+      INSERT INTO crops(id,kind,book,char,production,category,style,state,quiz,shuffle,cut,revision)
+      VALUES(${gid},1,2,6,2,NULL,0,0,1,11,0,0)`);
+
+    const record = await (await get(`/atlas/characters/${pub}`)).json() as any;
+    expect(record).toMatchObject({
+      id: pub,
+      origin: 'corpus',
+      context: true,
+      context_basis: 'page_photo',
+      context_box: { x: 0, y: 0, w: 2400, h: 3000 },
+      context_image: photo,
+      page_image: photo,
+      page_box: { x: 0, y: 0, w: 2400, h: 3000 },
+      crop_editable: true,
+    });
+  });
+
   it('redirects an old text id and a retired crop to the crop\'s public id, and answers 404 for a candidate or nothing', async () => {
     const { get, ids, text } = setup();
     const moved = await get(`/atlas/characters/${encodeURIComponent(text.a)}`);
