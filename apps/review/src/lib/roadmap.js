@@ -10,6 +10,8 @@
 // Editions were checked against each holder's catalogue record or manifest on 2026-11-20
 // (calligraphy entries on 2026-11-30 and 2026-12-01).
 
+import { foldCjkForSearch } from './cjkSearchFold.js'
+
 const ndl = pid => `https://dl.ndl.go.jp/pid/${pid}`
 const ndlIiif = pid => `https://dl.ndl.go.jp/api/iiif/${pid}/manifest.json`
 const naj = file => `https://www.digital.archives.go.jp/file/${file}`
@@ -1472,18 +1474,18 @@ export function filterStagesByStatus(stages = STAGES, statusFilter = null) {
  * description, edition label, holder, and brief (space-separated tokens must all match).
  */
 export function filterStagesByQuery(stages = STAGES, query = '') {
-  const tokens = String(query ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const tokens = foldCjkForSearch(query).trim().split(/\s+/).filter(Boolean)
   if (!tokens.length) return stages
   const out = []
   for (const stage of stages) {
     const works = []
     for (const work of stage.works) {
-      const haystack = [
+      const haystack = foldCjkForSearch([
         work.title,
         work.by,
         work.desc,
         ...(work.editions ?? []).flatMap(ed => [ed.edition, ed.holder, ed.brief]),
-      ].filter(Boolean).join(' ').toLowerCase()
+      ].filter(Boolean).join(' '))
       if (tokens.every(tok => haystack.includes(tok))) works.push(work)
     }
     if (works.length) out.push({ ...stage, works })
