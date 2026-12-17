@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { boxInside, boxOverlaps, canOpenPageOnDoubleClick, displayedBox, frameTargetBox, nextFrameState, pendingSourceBox, redrawable, sameBox } from '../src/lib/cropBox.js'
+import { boxInside, boxOverlaps, canOpenPageOnDoubleClick, displayedBox, DOUBLE_CLICK_DRAG_GUARD_MS, frameTargetBox, nextFrameState, pendingSourceBox, redrawable, sameBox } from '../src/lib/cropBox.js'
 import { cropPixels } from '../src/lib/identity.js'
 
 const box = { x: 10, y: 20, w: 30, h: 40 }
@@ -120,5 +120,12 @@ describe('double-clicking a crop image to open its full-page view', () => {
     expect(canOpenPageOnDoubleClick({ pageHref, dragged: true })).toBe(false)
     expect(canOpenPageOnDoubleClick({ pageHref, interactiveTarget: true })).toBe(false)
     expect(canOpenPageOnDoubleClick({ pageHref: null })).toBe(false)
+  })
+
+  it('suppresses navigation when a drag on the first click is followed by a stationary second click, then allows later double-clicks', () => {
+    // Click 1 drags and releases at t=1000; click 2 is stationary at t=1250 (dragged reset on pointerdown).
+    expect(canOpenPageOnDoubleClick({ pageHref, dragged: false, lastDragAt: 1000, now: 1250 })).toBe(false)
+    // After the double-click guard window expires, a fresh double-click opens the page view.
+    expect(canOpenPageOnDoubleClick({ pageHref, dragged: false, lastDragAt: 1000, now: 1000 + DOUBLE_CLICK_DRAG_GUARD_MS })).toBe(true)
   })
 })

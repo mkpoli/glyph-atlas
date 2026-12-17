@@ -34,7 +34,7 @@
   let pageSize = $state({ width: 0, height: 0 }), size = $state({ width: 400, height: 380 })
   let zoom = $state(1), pan = $state({ x: 0, y: 0 }), dragging = $state(false)
   let cropReady = $state(false), cropFailed = $state(false), notified = $state(null)
-  let pointer = null, dragged = false
+  let pointer = null, dragged = false, lastDragAt = -Infinity
 
   let rendered = first
   $effect(() => {
@@ -55,7 +55,7 @@
     cropReady = false; cropFailed = false; notified = null
     pageSize = { width: 0, height: 0 }; zoom = 1; pan = { x: 0, y: 0 }
     pinnedFrame = null; settledFrame = null
-    pointer = null; dragged = false; dragging = false
+    pointer = null; dragged = false; lastDragAt = -Infinity; dragging = false
     if (supplied) {
       if (matches(supplied, { id, revision, image_sha256, source_revision })) data = supplied
       else detailFailed = true
@@ -213,11 +213,15 @@
   }
   function move(event) {
     if (!pointer || pointer.id !== event.pointerId) return
-    if (Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > 6) dragged = true
+    if (Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > 6) {
+      dragged = true
+      lastDragAt = event.timeStamp
+    }
     pan = limitPan({ x: pointer.pan.x + event.clientX - pointer.x, y: pointer.pan.y + event.clientY - pointer.y })
   }
   function up(event) {
     if (!pointer || pointer.id !== event.pointerId) return
+    if (dragged) lastDragAt = event.timeStamp
     if (viewport.hasPointerCapture(event.pointerId)) viewport.releasePointerCapture(event.pointerId)
     pointer = null; dragging = false
   }
@@ -226,6 +230,8 @@
       disabled,
       editing,
       dragged,
+      lastDragAt,
+      now: event.timeStamp,
       pageHref: pageTarget?.href,
       interactiveTarget: Boolean(event.target?.closest?.('button, a')),
     })) return
