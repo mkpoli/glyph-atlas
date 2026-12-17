@@ -14,6 +14,9 @@ describe('galleryCounts', () => {
     expect(countsMoved({ ...base, state: 'checked' }, { ...base, state: 'pending' })).toBe('facets')
     expect(countsMoved(base, { ...base, style: 'ming' })).toBe('facets')
     expect(countsMoved(base, { ...base, label: '时' })).toBe('totals')
+    expect(countsMoved(base, { ...base, form: { values: [] } })).toBeNull()
+    expect(countsMoved(base, { ...base, form: { values: [{ text: '⿰日寺' }] } })).toBe('totals')
+    expect(countsMoved({ ...base, form: { values: [{ text: '⿰日寺' }] } }, { ...base, form: { values: [] } })).toBe('totals')
   })
 
   it('copies styles and styles_reviewed into browse summary when not in gallery', () => {
