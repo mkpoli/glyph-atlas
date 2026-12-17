@@ -6,6 +6,7 @@ const asked = []
 let answer = null
 const FAIL = '鬱'
 mock.module('../src/lib/layers.js', () => ({
+  character: async () => null,
   ids: async char => { asked.push(char); return { shapes: shapes[char] ?? [] } },
   structures: async (chars, of) => {
     if (answer) return { items: answer }
@@ -22,7 +23,7 @@ mock.module('../src/lib/layers.js', () => ({
   },
 }))
 
-const { cardStructures, customStructure, formLinkGroups, groupsFromStanding, headTarget, layouts, NAMES, proposed, standing, structureTarget } = await import('../src/lib/structures.js')
+const { arrangeFormsOfCard, cardStructures, customStructure, formLinkGroups, groupsFromStanding, headTarget, layouts, NAMES, proposed, standing, structureTarget } = await import('../src/lib/structures.js')
 
 describe('reading structures beyond NAMES', () => {
   it('chunks composable names by NAMES and merges every answer into known', async () => {
@@ -229,5 +230,19 @@ describe('formLinkGroups', () => {
       ['a', 'c', 'd'],
       'b',
     ])
+  })
+})
+
+describe('arrangeFormsOfCard', () => {
+  it('produces canonical grapheme head and deduplicated arrangeable forms including extras', () => {
+    const card = {
+      char: '説',
+      code_point: 'U+8AAC',
+      grapheme: { char: '説', code_point: 'U+8AAC', members: [{ char: '説', code_point: 'U+8AAC' }, { char: '說', code_point: 'U+8AAA' }] },
+      variants: { items: [], related: [{ char: '税', code_point: 'U+7A0E' }], forms: [{ char: '⿰言兌', form: 'fm:1' }] },
+    }
+    const board = arrangeFormsOfCard(card, ['⿰訁⿱八𠃔', '說'])
+    expect(board.grapheme).toBe('説')
+    expect(board.forms.map(f => f.char)).toEqual(['説', '說', '⿰言兌', '税', '⿰訁⿱八𠃔'])
   })
 })
