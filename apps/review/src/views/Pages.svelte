@@ -5,11 +5,13 @@
   import { cropRole, inRoles, roleCounts, roleGroups } from '../lib/cropRoles.js'
   import { onMount, tick, untrack } from 'svelte'
   import FormText from '../components/FormText.svelte'
+  import Glyph from '../components/Glyph.svelte'
   import IdsPick from '../components/IdsPick.svelte'
   import ReferenceGlyph from '../components/ReferenceGlyph.svelte'
   import SourceCredit from '../components/SourceCredit.svelte'
   import CopyValue from '../components/CopyValue.svelte'
   import { isDescription } from '../lib/ids.js'
+  import { sameBox } from '../lib/cropBox.js'
   import { viewerLinks } from '../lib/iiifViewers.js'
   import { pageRecord, drawBox, updateManualBox, savePageOrder } from '../lib/pages.js'
   import { character as fetchCharacter, cropPixels, request } from '../lib/client.js'
@@ -49,6 +51,19 @@
 
   const isManualCrop = unit => Boolean(unit && (unit.isNew || String(unit.id).startsWith('mc:')))
   const effectiveBox = unit => (unit ? (unit.isNew ? unit.box : (edits[unit.id]?.box ?? unit.box)) : null)
+  const editedBoxFor = unit => {
+    const edited = unit ? edits[unit.id]?.box : null
+    return edited && !sameBox(edited, unit.box) ? edited : null
+  }
+  const sidebarGlyphItem = unit => {
+    const liveBox = editedBoxFor(unit)
+    if (!unit || (!unit.box_pending && !liveBox)) return unit
+    if (unit.page_image) return unit
+    if (!data?.image_url || !(data?.width > 0) || !(data?.height > 0)) return unit
+    const [sx, sy] = Array.isArray(unit.source_scale) && unit.source_scale[0] > 0 && unit.source_scale[1] > 0 ? unit.source_scale : [1, 1]
+    return { ...unit, page_image: data.image_url, page_box: { x: 0, y: 0, w: Math.round(data.width * sx), h: Math.round(data.height * sy) } }
+  }
+  const hasSidebarPreview = unit => Boolean(unit && (unit.image || (unit.box_pending && (unit.page_image || unit.context_image || data?.image_url)) || (editedBoxFor(unit) && data?.image_url)))
   const effectiveChar = unit => (unit ? (unit.isNew ? (unit.character ?? '') : (edits[unit.id]?.character ?? unit.character ?? '')) : '')
   const pageWritingMode = $derived(resolvePageWritingMode(data))
   const baselineUnits = $derived(data?.mixed
@@ -116,7 +131,7 @@
       drawing = false
       if (!selectedId && focus && unitById(focus)) {
         selectedId = focus
-        tick().then(() => scrollListToUnit(focus, { align: 'center' }))
+        scrollListToUnit(focus, { align: 'center', smooth: false })
       }
     } else {
       adding = false
@@ -330,29 +345,34 @@
     tx = (r.width - data.width * scale) / 2
     ty = (r.height - data.height * scale) / 2
   }
-  function scrollListToUnit(unitId, { align = 'center' } = {}) {
+  /** Scroll the right-hand glyph list so `unitId` is brought into view. */
+  function scrollListToUnit(unitId, { align = 'center', smooth = true } = {}) {
     if (!unitId) return
-    const item = listEl
-      ? Array.from(listEl.querySelectorAll('button[data-unit]')).find(el => el.dataset.unit === unitId)
-      : null
-    if (!item) return
-    const listScrolls = Boolean(listEl && listEl.scrollHeight > listEl.clientHeight)
-    if (listScrolls) {
-      listEl.scrollTop = computeListScrollTop(
-        listEl.getBoundingClientRect(),
-        item.getBoundingClientRect(),
-        listEl.scrollTop,
-        { align },
-      )
-    }
-    if (asideEl && asideEl.scrollHeight > asideEl.clientHeight) {
-      asideEl.scrollTop = computeListScrollTop(
-        asideEl.getBoundingClientRect(),
-        item.getBoundingClientRect(),
-        asideEl.scrollTop,
-        { align: listScrolls ? 'nearest' : align },
-      )
-    }
+    tick().then(() => {
+      if (!listEl) return
+      const item = Array.from(listEl.querySelectorAll('button[data-list-unit]')).find(el => el.dataset.listUnit === unitId)
+      if (!item) return
+      const behavior = smooth ? 'smooth' : 'auto'
+      const listScrolls = listEl.scrollHeight > listEl.clientHeight
+      if (listScrolls) {
+        const target = computeListScrollTop(
+          listEl.getBoundingClientRect(),
+          item.getBoundingClientRect(),
+          listEl.scrollTop,
+          { align },
+        )
+        listEl.scrollTo({ top: target, behavior })
+      }
+      if (asideEl && asideEl.scrollHeight > asideEl.clientHeight) {
+        const target = computeListScrollTop(
+          asideEl.getBoundingClientRect(),
+          item.getBoundingClientRect(),
+          asideEl.scrollTop,
+          { align: listScrolls ? 'nearest' : align },
+        )
+        asideEl.scrollTo({ top: target, behavior })
+      }
+    })
   }
   /** Opens on the focused crop: centred, its longer side a twelfth of the view's shorter one, or the whole page if that is nearer. */
   function centreFocus() {
@@ -362,7 +382,7 @@
     scale = Math.min(8, Math.max(fitted, Math.min(r.width, r.height) / (Math.max(box.w, box.h) * 12)))
     tx = r.width / 2 - (box.x + box.w / 2) * scale
     ty = r.height / 2 - (box.y + box.h / 2) * scale
-    scrollListToUnit(focus, { align: 'center' })
+    scrollListToUnit(focus, { align: 'center', smooth: false })
   }
   function zoomAt(factor, cx, cy) {
     const next = Math.min(8, Math.max(fitted * 0.5, scale * factor))
@@ -456,10 +476,8 @@
       selectedId = id
       entryPopupId = id
       adding = false
-      tick().then(() => {
-        popupInput?.focus()
-        scrollListToUnit(id, { align: 'center' })
-      })
+      scrollListToUnit(id)
+      tick().then(() => popupInput?.focus())
       return
     }
     if (finished.kind === 'pan') {
@@ -469,9 +487,8 @@
         const unit = unitById(id)
         if (editing) {
           selectedId = unit?.id ?? null
-          if (unit?.id) tick().then(() => scrollListToUnit(unit.id, { align: 'center' }))
-        }
-        else choose(unit)
+          if (unit) scrollListToUnit(unit.id)
+        } else choose(unit)
       } else if (!finished.moved && editing) {
         selectedId = null
       }
@@ -940,7 +957,7 @@
                     moveInOrder(from, idx)
                   }}
                   ondragend={() => { dragIndex = -1; dropIndex = -1 }}>
-                <button data-unit={unit.id} data-role={unitRole(unit)} title={origin(unit)} onclick={() => choose(unit)}
+                <button data-list-unit={unit.id} data-role={unitRole(unit)} title={origin(unit)} onclick={() => choose(unit)}
                         class:manual={onPage(unit) && !unit.proposed}
                         class:proposed={unit.proposed}
                         class:focused={highlighted}
@@ -948,7 +965,7 @@
                         aria-current={highlighted ? 'true' : undefined}>
                   {#if editing}<span class="drag-grip" aria-hidden="true">⋮⋮</span>{/if}
                   <span class="box-seq">{idx + 1}</span>
-                  <span class="box-glyph" style:background={unit.tone ?? undefined}>{#if unit.image && thumbsReady}<img src={unit.image} alt="" loading="lazy" decoding="async" fetchpriority="low" />{:else if !unit.image && isDescription(effectiveChar(unit))}<FormText text={effectiveChar(unit)} inline card={false} />{:else if !unit.image && effectiveChar(unit)}<ReferenceGlyph char={effectiveChar(unit)} code_point={unit.code_point ?? ''} size="sm" />{:else if !unit.image}<span class="box-none">?</span>{/if}</span>
+                  <span class="box-glyph" style:background={unit.tone ?? undefined}>{#if hasSidebarPreview(unit) && thumbsReady}<Glyph item={sidebarGlyphItem(unit)} cropBox={editedBoxFor(unit)} alt="" />{:else if !hasSidebarPreview(unit) && isDescription(effectiveChar(unit))}<FormText text={effectiveChar(unit)} inline card={false} />{:else if !hasSidebarPreview(unit) && effectiveChar(unit)}<ReferenceGlyph char={effectiveChar(unit)} code_point={unit.code_point ?? ''} size="sm" />{:else if !hasSidebarPreview(unit)}<span class="box-none">?</span>{/if}</span>
                   <span class="box-name">{#if isDescription(effectiveChar(unit))}<FormText text={effectiveChar(unit)} inline card={false} />{:else}{effectiveChar(unit) || unitLabel(unit)}{/if}</span>
                   {#if damageCause(unit)}<span class="damage">{damageLabel(damageCause(unit))}</span>{/if}
                   <small>{unit.isNew ? t('pages.batch.new') : isEdited(unit) ? t('pages.batch.modified') : tagged ? roleLabel(unit) : origin(unit)}</small>
@@ -1056,9 +1073,9 @@
   .page-boxes li button.edited small{color:light-dark(#0e8a7a, #3ec4b2);font-weight:600}
   .page-note{flex:none;font-size:12px;color:var(--muted)}
   .page-note.missing{padding:40px;text-align:center}
-  .page-boxes{display:flex;flex-direction:column;min-height:0;overflow-y:auto;border-left:1px solid var(--line);padding-left:16px}
+  .page-boxes{display:flex;flex-direction:column;min-height:0;overflow:hidden;border-left:1px solid var(--line);padding-left:16px}
   .page-boxes h2{flex:none;font-size:13px;font-weight:500;margin-bottom:6px}
-  .page-boxes ul{flex:1 1 180px;min-height:140px;overflow-y:auto;align-content:start;list-style:none;margin:12px 0 0;padding:0 2px 4px 0;display:grid;gap:4px}
+  .page-boxes ul{flex:1;min-height:0;overflow:auto;list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
   .page-boxes li{display:flex;align-items:center;gap:4px}
   .page-boxes li button{display:flex;align-items:center;gap:10px;flex:1;min-width:0;padding:6px 8px;border:1px solid transparent;background:transparent;text-align:left;font-size:12px}
   .page-boxes li .box-remove-inline{flex:none;width:24px;height:24px;padding:0;justify-content:center;font-size:15px;color:var(--muted);border-radius:5px}

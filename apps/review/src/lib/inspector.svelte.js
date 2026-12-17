@@ -3,7 +3,7 @@ import { pushState, replaceState } from '$app/navigation'
 import { page } from '$app/state'
 import { delocalize, localize } from './i18n.svelte.js'
 import { clearCropReturn, rememberCropReturn } from './cropReturn.js'
-import { showing } from './inspectQueue.js'
+import { clearInspectQueue, readInspectQueue, rememberInspectQueue, showing } from './inspectQueue.js'
 
 const KEY = Symbol('inspector')
 
@@ -21,7 +21,7 @@ export const cropAddress = id => localize('/crop/' + encodeURIComponent(id))
  * `inspect` that set them, and an entry with another key (Forward to a crop opened before) has none.
  */
 export function createInspector() {
-  const state = $state({ queue: [], key: 0, opening: null, opened: null })
+  const state = $state({ queue: [], key: 0, opening: null, opened: null, standaloneQueue: false })
   let dialog = $state.raw(null)
   let updateItem = null, lastFocus = null, closing = false
   // What this page saved for each crop, so stepping back to one shows the decision it was given.
@@ -29,7 +29,8 @@ export function createInspector() {
   const current = () => page.state.inspect?.key === state.key
   function show(id, push) {
     closing = false
-    const entry = { ...page.state, inspect: { id, key: state.key } }
+    const standalone = !push && (!page.state.inspect || Boolean(page.state.inspect.standalone))
+    const entry = { ...page.state, inspect: { id, key: state.key, ...(standalone ? { standalone: true } : {}) } }
     if (push) pushState(cropAddress(id), entry)
     else replaceState(cropAddress(id), entry)
   }
@@ -40,8 +41,9 @@ export function createInspector() {
     registerDialog(component) { if (!dialog) dialog = component },
     /** The crop on show, as `{ id }`, or null. */
     get shown() { return page.state.inspect ?? null },
-    get queue() { return current() ? state.queue : [] },
-    get index() { return current() ? state.queue.findIndex(item => showing(item, page.state.inspect)) : -1 },
+    get queue() { return current() || (!page.state.inspect && state.standaloneQueue) ? state.queue : [] },
+    indexFor(target) { return target ? this.queue.findIndex(item => showing(item, target)) : -1 },
+    get index() { return this.indexFor(page.state.inspect) },
     // A save may land after the inspector has closed; until another crop is opened or the page changes, it
     // still reaches the list that opened it.
     get update() { return current() || !page.state.inspect ? updateItem : null },
@@ -60,9 +62,24 @@ export function createInspector() {
           rememberCropReturn(location.pathname + location.search, p => delocalize(p).path)
         }
       }
-      Object.assign(state, { queue: [...collection], key: state.key + 1, opening, opened: id })
+      Object.assign(state, { queue: [...collection], key: state.key + 1, opening, opened: id, standaloneQueue: false })
+      rememberInspectQueue(collection)
       updateItem = update
       show(id, !open)
+    },
+    /** Rehydrate the persisted inspect queue after a `/pages/...` detour or reload when the shown crop belongs to it. */
+    restore(target) {
+      if (!target || this.queue.length) return false
+      const saved = readInspectQueue()
+      if (!saved.length || saved.findIndex(item => showing(item, target)) < 0) return false
+      state.queue = saved
+      if (target.key != null) {
+        state.key = target.key
+        state.standaloneQueue = false
+      } else {
+        state.standaloneQueue = true
+      }
+      return true
     },
     step(direction) {
       const item = state.queue[this.index + direction]
@@ -85,6 +102,7 @@ export function createInspector() {
       if (!page.state.inspect || closing) return
       closing = true
       clearCropReturn()
+      clearInspectQueue()
       history.back()
     },
     /** The crop on show opened as another id (an old one, or a retired crop's replacement); the entry names
@@ -96,7 +114,7 @@ export function createInspector() {
       } else replaceState(cropAddress(id), page.state)
     },
     /** A new page has nothing of the last one's to step through. */
-    forget() { Object.assign(state, { queue: [], key: state.key + 1, opening: null, opened: null }); updateItem = null; lastFocus = null },
+    forget() { Object.assign(state, { queue: [], key: state.key + 1, opening: null, opened: null, standaloneQueue: false }); updateItem = null; lastFocus = null },
     /** The entry changed (a close landed, or Forward reopened a crop): a close may go back again. */
     settle() { closing = false },
     restoreFocus() { if (lastFocus?.isConnected) lastFocus.focus() },

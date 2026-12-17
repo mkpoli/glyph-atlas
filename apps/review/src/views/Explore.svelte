@@ -2,7 +2,7 @@
   import { damageCause } from '../lib/sourceDamage.js'
   import { damageLabel } from '../components/SourceDamage.svelte'
   import CropRoles from '../components/CropRoles.svelte'
-  import { cropRole, inRoles, roleCounts, roleGroups, readRoles, roleParam } from '../lib/cropRoles.js'
+  import { cropRole, defaultRolesFor, inRoles, roleCounts, roleGroups, readRoles, roleParam } from '../lib/cropRoles.js'
   import { onDestroy, onMount, tick, untrack } from 'svelte'
   import { afterNavigate, beforeNavigate, replaceState } from '$app/navigation'
   import { entry, keepView, keptView } from '../lib/keptViews.js'
@@ -52,6 +52,7 @@
   import { ROUND_MAX } from '../../../cloudflare/src/rounds.ts'
   import { character as layerCharacter, occurrences, candidates as layerCandidates, gallery as layerGallery, decades, bookGallery as layerBooks } from '../lib/layers.js'
   import { t, around, withText, localName, locale, localize, delocalize, formatNumber, formatCompactNumber } from '../lib/i18n.svelte.js'
+  import { rememberLastBrowse } from '../lib/cropReturn.js'
   import { SearchGroups, groupOf } from '../lib/searchGroups.svelte.js'
   import { collectionAddress, expandFor, formAddress, galleryAddress, galleryPage, graphemeAddress, graphemeOf, readDisplayParams, structureAddress } from '../lib/addresses.js'
   import { structureDetail } from '../lib/layers.js'
@@ -122,7 +123,8 @@
   let mounted = $state(false)
   onMount(() => { mounted = true })
   const urlDisplay = untrack(() => readDisplayParams(page.url.searchParams))
-  let roles = $state(untrack(() => flagged ? roleGroups : readRoles(page.url.searchParams.get('roles'))))
+  const bookFiltered = $derived(Boolean(work))
+  let roles = $state(untrack(() => flagged ? roleGroups : readRoles(page.url.searchParams.get('roles'), Boolean(work))))
   const roleVisible = item => inRoles(item, roles)
   const roleLabel = item => item.role === 'gloss' ? t('cropRole.gloss') : t(`cropRole.${cropRole(item)}`)
   function changeRoles(value) {
@@ -131,6 +133,15 @@
     bookAutoLoads = new Map()
     clearSelection()
     showInAddress()
+  }
+  function applyWork(nextWork) {
+    const wasBook = Boolean(work)
+    const isBook = Boolean(nextWork)
+    work = nextWork
+    if (!flagged && wasBook !== isBook) {
+      roles = defaultRolesFor(isBook)
+      roleLoads = 0
+    }
   }
   // The Flagged view hides crops already reviewed in the inspector by default; the choice is
   // remembered across visits, and an explicit URL param overrides it.
@@ -227,7 +238,7 @@
    * shows in place and rewrites the address to match, so typing never leaves the page.
    */
   const displayOptions = () => ({
-    roles: flagged ? '' : roleParam(roles),
+    roles: flagged ? '' : roleParam(roles, bookFiltered),
     reviewed: !flagged && hideReviewed ? 'hide' : '',
     withheld: !flagged && showWithheld ? 'show' : '',
     layout: layout === 'grid' ? 'grid' : '',
@@ -252,6 +263,7 @@
       }).filter(([, value]) => value))
       const target = location.pathname + (query.size ? '?' + query : '')
       if (location.pathname + location.search !== target) replaceState(target, page.state)
+      rememberLastBrowse(target, p => delocalize(p).path)
       return
     }
     if (!addressed) return
@@ -259,6 +271,7 @@
     const target = localize(path) + (search && '?' + search)
     // A shallow rewrite leaves `page.url` as it was loaded, so the address bar is what is compared.
     if (location.pathname + location.search !== target) replaceState(target, page.state)
+    rememberLastBrowse(target, p => delocalize(p).path)
   }
   // The unfiltered homepage, or one narrowed to a script group, shows the collection's own rows and then
   // a bounded corpus sample of the same group. The
@@ -493,7 +506,9 @@
   const homeCorpus = $derived(sample.filter(other => !items.some(unit => sameInk(unit, other))))
   const listed = $derived(choosing ? [] : picked ? galleryTiles : [...items, ...homeCorpus])
   const counts = $derived(roleCounts(listed, dealtRuns))
-  const tagged = $derived(counts.headword + counts.nonheadword > 0)
+  const hasTaggedRoles = $derived(counts.headword + counts.nonheadword > 0)
+  const showRoles = $derived(!flagged && ((bookFiltered && hasTaggedRoles) || Boolean(roleParam(roles, bookFiltered))))
+  const tagged = $derived(showRoles && hasTaggedRoles)
   const roleFiltered = $derived(listed.filter(roleVisible))
   const roleHidden = $derived(listed.length - roleFiltered.length + dealtRuns.length - roleRuns.length)
   const baseDisplay = $derived(unreviewed(roleFiltered))
@@ -1004,7 +1019,7 @@
     // A direct character search answers its own question, so it drops the grapheme, type and work filters
     // rather than intersecting with them: with シ selected, searching ア used to answer nothing and
     // say there was no such occurrence, when the filter was what excluded it.
-    if (value) { grapheme = ''; filter = 'all'; work = '' }
+    if (value) { grapheme = ''; filter = 'all'; applyWork('') }
     clearTimeout(searchTimer)
     // Readings such as トモ ask the candidate index first. Scanning the crop catalogue for every
     // intermediate spelling only competes with the list the reader is trying to choose from.
@@ -1056,7 +1071,7 @@
   // `of` is whether it is chosen as a character or as a grapheme, or says so for the card; `scope` is a
   // character address's, and `years` the range an address narrows it to. A grapheme is shown by its head's
   // card, whichever member names it.
-  async function pick(item, of = 'character', scope = null, years = '') {
+  async function pick(item, of = 'character', scope = null, years = '', { keepRoles = false } = {}) {
     let expansionWillLoad = false
     // Any choice but one of the run's tabs leaves the run.
     if (!splitting) split = null
@@ -1071,7 +1086,7 @@
     // A chip passes a code point and a candidate row passes itself; whichever it is, the card is
     // given the fields the chips read so a half-known character never renders as undefined.
     const bare = { char: '', characters: [], derived: [], jibo: [], expansions: [], candidates: null }
-    query = item.char ?? ''; grapheme = ''; filter = 'all'; work = ''; expand = 'none'
+    query = item.char ?? ''; grapheme = ''; filter = 'all'; if (keepRoles) work = ''; else applyWork(''); expand = 'none'
     local = []; corpus = []; corpusTotal = 0; corpusAfter = null; localAfter = null; localAnswered = false; corpusFault = null
     visual = ''; analysis = null; familyTotal = null; unassignedCount = null
     if (item.code_point) {
@@ -1886,10 +1901,14 @@
     const named = galleryPage(path), wanted = new URLSearchParams(location.search)
     const asked = name => wanted.get(name) ?? '', scope = wanted.get('scope')
     const askedDisplay = readDisplayParams(wanted)
-    if (!flagged && asked('roles') !== roleParam(roles)) {
-      roles = readRoles(asked('roles'))
-      roleLoads = 0
-      clearSelection()
+    const nextBook = !named && path === '/' && Boolean(wanted.get('work'))
+    if (!flagged) {
+      const nextRoles = readRoles(asked('roles'), nextBook)
+      if (nextRoles.join() !== roles.join()) {
+        roles = nextRoles
+        roleLoads = 0
+        clearSelection()
+      }
     }
     let withheldChanged = false
     if (askedDisplay.reviewed) hideReviewed = askedDisplay.reviewed === 'hide'
@@ -1909,7 +1928,7 @@
       if (perChanged) bookPer = nextPer
       const widened = expandFor(named.of, scope), narrowed = withheldChanged || perChanged || style !== asked('style') || dateOrder !== asked('order') || bookSort !== nextSort || yearRange !== asked('years') || visual !== asked('visual')
       style = asked('style'); dateOrder = asked('order'); bookSort = nextSort
-      if (named.codePoint !== picked?.code_point) return pick({ code_point: named.codePoint }, named.of, scope, asked('years'))
+      if (named.codePoint !== picked?.code_point) return pick({ code_point: named.codePoint }, named.of, scope, asked('years'), { keepRoles: true })
       yearRange = asked('years')
       // A grapheme, its head and the head's variants are one character widened; the widening reads the gallery.
       if (widened !== expand) expand = widened
@@ -1984,6 +2003,15 @@
     clearTimeout(searchTimer); choosing = false
     restore(view); clearSelection(); shownExpand = expand
     tick().then(() => scrollTo(0, view.scrollY))
+  })
+  // Closing a shallow-pushed crop (`history.back()`) changes `location` back to the list URL
+  // without firing `afterNavigate`; if the view remounted behind the crop after a `/pages/...`
+  // detour with stale initial data, resync filters to the restored address bar.
+  let wasInspecting = untrack(() => Boolean(page.state.inspect))
+  $effect(() => {
+    const inspecting = Boolean(page.state.inspect)
+    if (wasInspecting && !inspecting && addressed) followAddress()
+    wasInspecting = inspecting
   })
   // A character's page, and the collection's when no search or filter narrows it, come without the
   // collection's counts by character and by work, which run to hundreds of kilobytes: they are read
@@ -2082,16 +2110,7 @@
   {@const text = failedBook === head.book.document ? t('common.retry') : remaining > 0 ? t('forms.showMore', { count: remaining }) : t('explore.runs.more')}
   <div class="book-more"><button class="quiet-link" aria-label={`${text} · ${head.text}`} aria-disabled={busy} aria-busy={busy} onclick={() => { const next = new Map(bookAutoLoads); next.delete(head.book.document); bookAutoLoads = next; moreOfBook(head.book) }}>{text}{#if busy}<span class="find-pending" aria-hidden="true"> …</span>{/if}</button></div>
 {/snippet}
-<section class="explore" use:dragSelect={() => ({
-  canMarquee: () => reviewer && !choosing && !loading && !bulkBusy,
-  canPaint: () => reviewer && selecting && !choosing && !loading && !bulkBusy,
-  tileSelector: '.glyph-grid .glyph-tile, .glyph-grid .run-tile',
-  idOf: el => el.dataset.unit ?? el.dataset.corpus ?? el.dataset.run ?? null,
-  canSelect: id => { const item = display.find(t => t.id === id) ?? runTiles.find(r => r.id === id); return Boolean(item && selectable(item)) },
-  getSelected: () => selected,
-  onStart: () => { if (!selecting) startSelecting(); bulkError = '' },
-  onApply: next => { selected = next; bulkError = '' },
-})}>
+<section class="explore">
   <div class="page-status">
     <h1 class="visually-hidden">{flagged ? t('explore.heading.flagged') : subject ? galleryTitle(subject) : t('explore.heading.atlas')}</h1>
     <SiteLinks />
@@ -2138,7 +2157,7 @@
                        onsubmit={() => { clearTimeout(searchTimer); submitQuery() }}
                        onimage={flagged ? null : openImageSearch} />
       <!-- A work narrows the collection's listing; choosing one leaves a picked character's gallery. -->
-      <WorkFilter {works} value={work} onchange={value => { work = value; if (picked || query) clearQuery(); else load() }} />
+      <WorkFilter {works} value={work} onchange={value => { applyWork(value); if (picked || query) clearQuery(); else load() }} />
       <button class="shuffle" onclick={shuffle} disabled={loading} aria-label={t('explore.shuffle.aria')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h3c4 0 8 12 12 12h3M17 14l4 4-4 4M3 18h3c1.7 0 3.5-2.3 5-5M14 8c1.5-1.4 2.6-2 4-2h3M17 2l4 4-4 4"/></svg>{t('explore.shuffle')}</button>
       <div class="filter-tabs" aria-label={t('explore.filter.label')}>
         {#each [['all', () => t('explore.filter.all')], ['kana', () => t('explore.filter.kana')], ['kanji', () => t('explore.filter.kanji')], ['hangul', () => t('explore.filter.hangul')], ['gugyeol', () => t('explore.filter.gugyeol')], ['tangut', () => t('explore.filter.tangut')], ['seal', () => t('explore.filter.seal')]] as [value, text]}
@@ -2212,10 +2231,19 @@
       <button class="shuffle sheet-save" onclick={saveSheet} disabled={!sheetable} aria-disabled={Boolean(sheeting)} aria-busy={Boolean(sheeting)} title={t('explore.sheet.save')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>{#if sheeting}<span class="sheet-count">{sheeting.done} / {sheeting.total}</span>{:else if sheetFailed}<span role="alert">{t('explore.sheet.failed')}</span>{:else}{t('explore.sheet.save')}{/if}</button>
     </div>
   </div>
-  {#if !flagged && (tagged || roleParam(roles))}
+  {#if showRoles}
     <div class="gallery-roles"><CropRoles {roles} onchange={changeRoles} /></div>
   {/if}
-  <div class="glyph-grid collage" class:selecting bind:this={grid} aria-label={flagged ? t('explore.heading.flagged') : t('explore.grid.collection')} aria-busy={loading && mounted}>
+  <div class="glyph-grid collage" class:selecting bind:this={grid} aria-label={flagged ? t('explore.heading.flagged') : t('explore.grid.collection')} aria-busy={loading && mounted} use:dragSelect={() => ({
+    canMarquee: () => reviewer && !choosing && !loading && !bulkBusy,
+    canPaint: () => reviewer && selecting && !choosing && !loading && !bulkBusy,
+    tileSelector: '.glyph-tile, .run-tile',
+    idOf: el => el.dataset.unit ?? el.dataset.corpus ?? el.dataset.run ?? null,
+    canSelect: id => { const item = display.find(t => t.id === id) ?? runTiles.find(r => r.id === id); return Boolean(item && selectable(item)) },
+    getSelected: () => selected,
+    onStart: () => { if (!selecting) startSelecting(); bulkError = '' },
+    onApply: next => { selected = next; bulkError = '' },
+  })}>
     {#if loading && !display.length}<noscript><p class="noscript-note">{t('explore.noscript')}</p></noscript><div class="collage-block" style={skeleton.block}>{#each skeleton.tiles as style}<div class="glyph-skeleton collage-cell" {style}></div>{/each}</div>
     {:else}{#each sections as section (section.key)}{#if section.heading}{@render sectionHeading(section)}{/if}<div class="collage-block" style={section.block}>{#each section.tiles.filter(([, i]) => i < reach) as [item, i, style] (item.id)}{@render tile(item, i, style)}{/each}</div>{#if section.head?.book?.next}{@render bookMore(section.head)}{/if}{/each}{/if}
   </div>

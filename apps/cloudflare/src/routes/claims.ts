@@ -1386,12 +1386,12 @@ export async function restoreStructureHistory(env: Env, input: Json, actor: stri
     const currentFolds = await foldsOf(env, trayIds);
     const desiredFolds = new Map(snapshot.folds.map(f => [f.part, f.head]));
     for (const [part, cur] of currentFolds) {
-      if (cur.by.includes(actor) && desiredFolds.get(part) !== cur.head) {
-        await setFold(env, { id: crypto.randomUUID(), from: { structure: part }, into: { structure: cur.head }, remove: true }, actor, tools, ctx).catch(() => {});
+      if (cur.by.includes(actor) && desiredFolds.get(part) !== cur.head.id) {
+        await setFold(env, { id: crypto.randomUUID(), from: { structure: part }, into: { structure: cur.head.id }, remove: true }, actor, tools, ctx).catch(() => {});
       }
     }
     for (const { part, head } of snapshot.folds) {
-      if (currentFolds.get(part)?.head !== head) {
+      if (currentFolds.get(part)?.head.id !== head) {
         await setFold(env, { id: crypto.randomUUID(), from: { structure: part }, into: { structure: head } }, actor, tools, ctx).catch(() => {});
       }
     }

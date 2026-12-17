@@ -1849,6 +1849,7 @@
   "structure.restore": "復原",
   "structure.restored": "已復至v{version}",
   "structure.split": "分出{structure}",
+  "structure.startExisting": "自既有構形始",
   "structure.take": "去{form}於此",
   "structure.undo": "復舊",
   "structure.unlink": "解{a}與{b}連",

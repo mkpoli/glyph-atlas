@@ -668,6 +668,13 @@ describe('a crop\'s line', () => {
       crop_version: `${publicId(ids.a)}@${hash}@10,10,20,30`, box: { x: 10, y: 10, w: 20, h: 30 }, state: 'pending', issue: null, tone: '#c7b9a2', image_size: [20, 30] });
     // A neighbour's version is its own record's, a box redrawn and not yet cut included.
     for (const [item, id] of [[body.items[0], ids.a], [body.items[3], ids.d]]) expect(item.crop_version).toBe((await (await get(`/atlas/characters/${publicId(id)}`)).json() as any).crop_version);
+    expect(body.items[0].box_pending).toBeUndefined();
+    expect(body.items[3]).toMatchObject({
+      box: { x: 101, y: 11, w: 22, h: 33 },
+      box_pending: true,
+      context_image: '/atlas/media/ctx.webp',
+      context_box: { x: 0, y: 0, w: 400, h: 400 },
+    });
   });
   it('reaches as far as it is asked, within the longest run', async () => {
     const { get, ids } = setup();
@@ -697,6 +704,28 @@ describe('a source page', () => {
     expect(view).toMatchObject({ id: pageKey, document_id: book, document_title: 'Book', seq: 4, previous: `${book}:3`, next: null, drawable: true,
       image_url: 'https://x.org/iiif/p/full/400,/0/default.jpg' });
     expect(view.crops).toBeUndefined();
+  });
+  it('attaches pending preview bounds only for redrawn units on collected and corpus pages', () => {
+    const photo = `/atlas/media/${'b'.repeat(64)}.webp`;
+    const facts = { id: 'doc:p1', document: 'doc', title: 'Book', page_number: 1, width: 1000, height: 1000, service: null, photo, crops: [] };
+    const pendingCollected = {
+      row: { id: 2 ** 24 + 1, state: 'pending', revision: 1, char: '一', rev: 1, x: 120, y: 120, w: 40, h: 50, issue: null, insect_damage: null, insect_damage_revision: null },
+      entry: { id: 'u1', image: '/atlas/media/old1.webp', box: { x: 100, y: 100, w: 40, h: 50 }, crop_box: { x: 100, y: 100, w: 40, h: 50 }, context_image: '/atlas/media/ctx1.webp', context_box: { x: 50, y: 50, w: 200, h: 200 } },
+    };
+    const pendingCorpus = {
+      row: { id: 2 ** 24 + 2, state: 'checked', revision: 1, char: '二', rev: 1, x: 500, y: 500, w: 60, h: 70, issue: null, insect_damage: null, insect_damage_revision: null },
+      entry: { id: 'u2', image: '/atlas/media/old2.webp', box: { x: 400, y: 400, w: 60, h: 70 } },
+    };
+    const untouched = {
+      row: { id: 2 ** 24 + 3, state: 'pending', revision: 0, char: '三', rev: 1, x: null, y: null, w: null, h: null, issue: null, insect_damage: null, insect_damage_revision: null },
+      entry: { id: 'u3', image: '/atlas/media/old3.webp', box: { x: 10, y: 10, w: 20, h: 20 }, context_image: '/atlas/media/ctx3.webp', context_box: { x: 0, y: 0, w: 100, h: 100 } },
+    };
+    const view = pageView(facts, [pendingCollected, pendingCorpus, untouched]);
+    expect(view.units[0]).toMatchObject({ box: { x: 120, y: 120, w: 40, h: 50 }, box_pending: true, context_image: '/atlas/media/ctx1.webp', context_box: { x: 50, y: 50, w: 200, h: 200 } });
+    expect(view.units[1]).toMatchObject({ box: { x: 500, y: 500, w: 60, h: 70 }, box_pending: true, page_image: photo, page_box: { x: 0, y: 0, w: 1000, h: 1000 } });
+    expect(view.units[2].box_pending).toBeUndefined();
+    expect(view.units[2].context_image).toBeUndefined();
+    expect(view.units[2].page_image).toBeUndefined();
   });
   it('omits crops retired as blank on the page view while keeping other flagged crops (#2084)', async () => {
     const { get, db, ids, pageKey } = setup();

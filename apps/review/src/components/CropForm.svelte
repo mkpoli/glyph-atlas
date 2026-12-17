@@ -32,6 +32,8 @@
   import { composable, loadArrangeBoard, proposed, standing, structureTarget } from '../lib/structures.js'
   import { loadLazyComponent } from '../lib/lazyComponent.js'
   import { isDescription } from '../lib/ids.js'
+  import { decomposable } from '../lib/decompose.js'
+  import { isSeal } from '../lib/cardTiers.js'
   import { isFigure } from '../lib/mjFigures.js'
   import { idsCard } from '../lib/idsCard.js'
   import { chipsOf, groupForms } from '../lib/formOffers.js'
@@ -247,7 +249,8 @@
       if (!composable(form.char) || seen.has(form.char)) continue
       seen.add(form.char)
       const stands = structureOf.get(form.char)
-      const ids = isDescription(form.char) ? form.char : form.ids || (isFigure(form.char) ? '' : (stands?.part ?? stands)?.label || '')
+      const useGroupLabel = !isFigure(form.char) && (isSeal(form.char) || !decomposable(form.char))
+      const ids = isDescription(form.char) ? form.char : form.ids || (useGroupLabel ? (stands?.part ?? stands)?.label || '' : '')
       const start = isDescription(ids) ? ids : form.char
       out.push({ key: form.char, char: form.char, script: form.script ?? '', lang: form.lang ?? '', ids: isDescription(ids) ? ids : '', start, title: ids && ids !== form.char ? `${form.char} · ${ids}` : form.char })
     }

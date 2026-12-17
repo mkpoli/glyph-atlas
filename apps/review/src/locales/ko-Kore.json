@@ -1847,6 +1847,7 @@
   "structure.restore": "復原",
   "structure.restored": "v{version}(으)로 復原했습니다",
   "structure.split": "{structure} 分離",
+  "structure.startExisting": "既存 構成에서 始作",
   "structure.take": "{form} 여기서 빼기",
   "structure.undo": "되돌리기",
   "structure.unlink": "{a}와 {b} 連結 解除",

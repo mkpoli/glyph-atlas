@@ -1,3 +1,8 @@
+<script module>
+  const ownCache = new Map()
+  const cropsCache = new Map()
+</script>
+
 <script>
   // What an IDS chip opens (`lib/idsCard.js`): its description as text, coloured by layer with a line
   // under what each operator takes, a button that copies it, and the same layers as boxes laid out as
@@ -11,28 +16,33 @@
   import ScriptText from './ScriptText.svelte'
   import { normaliseParts } from '../../../cloudflare/src/customParts.ts'
   import { OP_NAMES, isNode, write } from '../lib/ids.js'
-  import { decomposable, lookupChar, unencoded, variants } from '../lib/decompose.js'
+  import { decomposable, lookupChar, pickOwnIds, unencoded } from '../lib/decompose.js'
   import { cachedFigureSansDrawing, figureInfo, resolveFigureSansDrawing } from '../lib/figures.js'
   import { formCrops } from '../lib/forms.js'
   import { cropAddress } from '../lib/inspector.svelte.js'
   import { ids as readIds } from '../lib/layers.js'
+  import { isSeal } from '../lib/cardTiers.js'
   import { isFigure } from '../lib/mjFigures.js'
   import { boxLayout, boxSize, height, readSequence, tint } from '../lib/idsView.js'
   import { placeBeside } from '../lib/popoverPlace.js'
   import { t } from '../lib/i18n.svelte.js'
-  const fallbackCache = new Map()
-  const cropsCache = new Map()
   const FIGURE_CROPS_LIMIT = 6
   let { text = '', char = '', script = '', lang = '', meta = '', side = false, oncompose = null, trigger, stay, leave, hide } = $props()
-  let fallbackText = $state('')
+  let ownIds = $state('')
+  let ownLoading = $state(false)
   let figInfo = $state(null)
   let figLoading = $state(false)
   let figSansDrawing = $state(null)
   let gwFailed = $state(false)
   let cropsState = $state({ key: '', loading: false, items: [] })
   const figure = $derived(isFigure(char))
+  const canReadOwn = $derived(Boolean(!figure && char && !isSeal(char) && decomposable(char)))
   const shownMeta = $derived(meta || figInfo?.mj || '')
-  const rawText = $derived((figure ? figInfo?.ids || '' : '') || text || fallbackText)
+  const rawText = $derived(
+    figure
+      ? (figInfo?.ids || text || ownIds)
+      : (canReadOwn ? (ownIds || (ownLoading ? '' : text)) : text)
+  )
   const shown = $derived(rawText ? (/[{&#]/.test(rawText) ? normaliseParts(rawText) : rawText) : '')
   const tree = $derived(shown ? readSequence(shown) : null)
   const size = $derived(tree ? boxSize(tree) : null)
@@ -112,18 +122,27 @@
     return () => { cancelled = true }
   })
   $effect(() => {
-    if ((figure && figLoading) || (figure && figInfo?.ids) || text || !char || !decomposable(char)) { fallbackText = ''; return }
+    const needFallback = figure && !figLoading && !figInfo?.ids && !text && char && decomposable(char)
+    if (!canReadOwn && !needFallback) { ownIds = ''; ownLoading = false; return }
     const key = lookupChar(char)
-    if (fallbackCache.has(key)) { fallbackText = fallbackCache.get(key); return }
+    if (ownCache.has(key)) {
+      ownIds = pickOwnIds(ownCache.get(key), { char: key, lang })
+      ownLoading = false
+      return
+    }
+    ownIds = ''
+    ownLoading = true
     let cancelled = false
     readIds(key).then(found => {
-      const first = variants(found)[0]?.text ?? ''
-      fallbackCache.set(key, first)
+      ownCache.set(key, found)
       if (!cancelled) {
-        fallbackText = first
+        ownIds = pickOwnIds(found, { char: key, lang })
+        ownLoading = false
         queueMicrotask(() => { if (!cancelled && root?.matches(':popover-open')) place() })
       }
-    }).catch(() => {})
+    }).catch(() => {
+      if (!cancelled) { ownIds = ''; ownLoading = false }
+    })
     return () => { cancelled = true }
   })
   onMount(() => {
