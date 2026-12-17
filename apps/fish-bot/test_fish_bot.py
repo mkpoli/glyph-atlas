@@ -10733,7 +10733,7 @@ def test_search_rare_catalog_parses_rbook_and_ndl_and_prioritizes_edition(tmp_pa
         def __init__(self, data: bytes):
             self._data = data
 
-        def read(self):
+        def read(self, limit=-1):
             return self._data
 
     class FakeOpener:
@@ -10763,6 +10763,21 @@ def test_search_rare_catalog_parses_rbook_and_ndl_and_prioritizes_edition(tmp_pa
     assert "王引之校改本康煕字典" in ndl["results"][0]["summary"]
     assert ndl["results"][0]["url"] == "https://ndlsearch.ndl.go.jp/books/R1"
     assert "search_rare_catalog" in fish_bot.PERSONA_PROMPT
+    assert rbook["edition_matches"] == 1
+    assert ndl["edition_matches"] == 0 and "edition_note" in ndl
+    assert fish_bot._deepseek_allowed_tool("search_rare_catalog")
+
+
+def test_search_rare_catalog_reports_a_failed_catalog_before_the_records(monkeypatch):
+    def down(title, **kwargs):
+        raise fish_bot.ModelError("timed out")
+
+    monkeypatch.setattr(fish_bot, "_search_rbook_ncl", down)
+    monkeypatch.setattr(fish_bot, "_search_ndl_catalog", lambda title, **kwargs: {"catalog": "ndl", "results": []})
+    res = fish_bot._search_rare_catalog("康熙字典")
+    assert res["errors"] == ["rbook.ncl.edu.tw: timed out"]
+    assert [s["catalog"] for s in res["sources"]] == ["ndl"]
+    assert list(res).index("errors") < list(res).index("sources")
 
 
 def test_submit_roadmap_iiif_hints_queue_bookget_on_nlc_preview_failure(tmp_path, monkeypatch):

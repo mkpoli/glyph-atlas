@@ -19,6 +19,7 @@ import argparse
 import base64
 import binascii
 import bisect
+import concurrent.futures
 import contextlib
 import dataclasses
 import datetime
@@ -5241,6 +5242,7 @@ DEEPSEEK_FREE_TOOLS = frozenset({
     "characters", "unicode", "ids_lookup", "search_chat", "chat_overview", "recall", "site_state", "screenshot_page", "show_glyph_images",
     "rooms", "room_info", "members", "web_search", "read_page", "github_search", "github_read", "github_item",
     "submit_roadmap_iiif", "update_roadmap_submission", "edit_roadmap_entry", "delete_roadmap_submission", "queue_bookget", "submit_writing_fail", "user_identity", "learn_memory", "read_pdf", "read_file", "cut_glyphs", "codex_vision", "han2ids_read", "work_overview", "render_diagram",
+    "search_rare_catalog",
 })
 DEEPSEEK_THINKING_TASKS = frozenset({"called", "follow", "catchup"})
 
@@ -8081,14 +8083,31 @@ def _fetch_ndl_item_detail(url: str, *, timeout: float = 15.0) -> dict[str, Any]
     return out
 
 
-def _search_rbook_ncl(title: str, *, edition: str = "", limit: int = 10, timeout: float = 35.0) -> dict[str, Any]:
+CATALOG_MAX_BYTES = 4_000_000
+
+
+def _catalog_result(catalog: str, total: int, rows: list[dict[str, str]], edition: str, limit: int) -> dict[str, Any]:
+    """One catalog's rows, those naming `edition` first, with how many of the fetched rows name it."""
+    out: dict[str, Any] = {"catalog": catalog, "total": total or len(rows), "fetched": len(rows)}
+    wanted = edition.strip()
+    if wanted:
+        matched = [r for r in rows if wanted in r["summary"]]
+        rows = matched + [r for r in rows if wanted not in r["summary"]]
+        out["edition_matches"] = len(matched)
+        if not matched and out["total"] > out["fetched"]:
+            out["edition_note"] = "None of the fetched records names this edition; later result pages were not read."
+    out["results"] = rows[:max(1, min(limit, 20))]
+    return out
+
+
+def _search_rbook_ncl(title: str, *, edition: str = "", limit: int = 10, timeout: float = 15.0) -> dict[str, Any]:
     """Query Taiwan NCL Chinese Rare Book Union Catalog (rbook.ncl.edu.tw) by book title."""
     cj = http.cookiejar.CookieJar()
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
     opener.addheaders = [
         ("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"),
     ]
-    landing = opener.open("https://rbook.ncl.edu.tw/NCLSearch/", timeout=min(timeout, 20.0)).read().decode("utf-8", errors="replace")
+    landing = opener.open("https://rbook.ncl.edu.tw/NCLSearch/", timeout=timeout).read(CATALOG_MAX_BYTES).decode("utf-8", errors="replace")
     tok_match = re.search(r'name=["\']__RequestVerificationToken["\'][^>]*value=["\']([^"\']+)["\']', landing)
     if not tok_match:
         raise ModelError("rbook.ncl.edu.tw did not return a form token")
@@ -8096,7 +8115,7 @@ def _search_rbook_ncl(title: str, *, edition: str = "", limit: int = 10, timeout
         "__RequestVerificationToken": tok_match.group(1),
         "Title_Main": title,
     }).encode("utf-8")
-    body = opener.open("https://rbook.ncl.edu.tw/NCLSearch/Search/SearchResult/0", data=payload, timeout=timeout).read().decode("utf-8", errors="replace")
+    body = opener.open("https://rbook.ncl.edu.tw/NCLSearch/Search/SearchResult/0", data=payload, timeout=timeout).read(CATALOG_MAX_BYTES).decode("utf-8", errors="replace")
     tot_match = re.search(r"總筆數：\s*(\d+)", body)
     total = int(tot_match.group(1)) if tot_match else 0
     rows: list[dict[str, str]] = []
@@ -8116,16 +8135,7 @@ def _search_rbook_ncl(title: str, *, edition: str = "", limit: int = 10, timeout
         summary = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", row_html))).strip()
         summary = re.sub(r"^\d+\.\s*", "", summary)
         rows.append({"summary": summary[:300], "url": url})
-    edition_clean = edition.strip()
-    if edition_clean:
-        matched = [r for r in rows if edition_clean in r["summary"]]
-        if matched:
-            rows = matched + [r for r in rows if edition_clean not in r["summary"]]
-    return {
-        "catalog": "國家圖書館中文古籍聯合目錄 (rbook.ncl.edu.tw)",
-        "total": total or len(rows),
-        "results": rows[:max(1, min(limit, 20))],
-    }
+    return _catalog_result("國家圖書館中文古籍聯合目錄 (rbook.ncl.edu.tw)", total, rows, edition, limit)
 
 
 def _search_ndl_catalog(title: str, *, edition: str = "", limit: int = 10, timeout: float = 15.0) -> dict[str, Any]:
@@ -8133,7 +8143,7 @@ def _search_ndl_catalog(title: str, *, edition: str = "", limit: int = 10, timeo
     params = {"title": title, "cnt": str(max(1, min(limit * 2, 20)))}
     url = "https://ndlsearch.ndl.go.jp/api/opensearch?" + urllib.parse.urlencode(params)
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/rss+xml, application/xml"})
-    xml_bytes = urllib.request.urlopen(req, timeout=timeout).read()
+    xml_bytes = urllib.request.urlopen(req, timeout=timeout).read(CATALOG_MAX_BYTES)
     root = ET.fromstring(xml_bytes)
     dc = "{http://purl.org/dc/elements/1.1/}"
     os_ns = "{http://a9.com/-/spec/opensearchrss/1.0/}"
@@ -8150,39 +8160,37 @@ def _search_ndl_catalog(title: str, *, edition: str = "", limit: int = 10, timeo
         if not parts or not link:
             continue
         rows.append({"summary": " | ".join(parts)[:300], "url": link})
-    edition_clean = edition.strip()
-    if edition_clean:
-        matched = [r for r in rows if edition_clean in r["summary"]]
-        if matched:
-            rows = matched + [r for r in rows if edition_clean not in r["summary"]]
-    return {
-        "catalog": "国立国会図書館サーチ (ndlsearch.ndl.go.jp)",
-        "total": total or len(rows),
-        "results": rows[:max(1, min(limit, 20))],
-    }
+    return _catalog_result("国立国会図書館サーチ (ndlsearch.ndl.go.jp)", total, rows, edition, limit)
 
 
 def _search_rare_catalog(title: str, *, source: str = "all", edition: str = "", limit: int = 10) -> dict[str, Any]:
     """Search public rare-book union catalogs (Taiwan NCL rbook.ncl.edu.tw and Japan NDL Search)."""
     want = source.strip().lower() or "all"
-    out: dict[str, Any] = {
+    searches = {
+        name: search
+        for key, name, search in (
+            ("rbook", "rbook.ncl.edu.tw", _search_rbook_ncl),
+            ("ndl", "ndlsearch.ndl.go.jp", _search_ndl_catalog),
+        )
+        if want in ("all", key)
+    }
+    sources: list[dict[str, Any]] = []
+    errors: list[str] = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        futures = {name: pool.submit(search, title, edition=edition, limit=limit) for name, search in searches.items()}
+        for name, future in futures.items():
+            try:
+                sources.append(future.result())
+            except Exception as err:
+                errors.append(f"{name}: {err}")
+    # Long results are cut at the end before the model reads them, so errors come before records.
+    return {
         "title": title,
         "edition_filter": edition,
-        "sources": [],
-        "errors": [],
         "note": "《中國古籍總目》官方數據庫（籍合網）需機構或付費權限；以下為公開古籍聯合目錄的實時檢索結果。",
+        "errors": errors,
+        "sources": sources,
     }
-    if want in ("all", "rbook"):
-        try:
-            out["sources"].append(_search_rbook_ncl(title, edition=edition, limit=limit))
-        except Exception as err:
-            out["errors"].append(f"rbook.ncl.edu.tw: {err}")
-    if want in ("all", "ndl"):
-        try:
-            out["sources"].append(_search_ndl_catalog(title, edition=edition, limit=limit))
-        except Exception as err:
-            out["errors"].append(f"ndlsearch.ndl.go.jp: {err}")
-    return out
 
 
 def _free_web_search(query: str, count: int = 10) -> list[dict[str, Any]]:
@@ -11596,7 +11604,6 @@ class Lookup:
                     if len(chosen) >= wanted:
                         break
 
-        import concurrent.futures
 
         def _fetch_one(entry: dict[str, Any]) -> tuple[dict[str, Any], bytes, str, str, str, int, int, str] | None:
             img_path = entry["image"]
