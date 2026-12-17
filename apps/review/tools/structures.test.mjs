@@ -210,4 +210,13 @@ describe('groupsFromStanding', () => {
       },
     ])
   })
+
+  it('orders groups by explicit orderedIds while preserving remaining groups', () => {
+    const known = new Map([
+      ['器', { id: 'st:a', label: '⿳吅犬吅', by: null, others: [], part: null }],
+      ['噐', { id: 'st:b', label: '⿳吅工吅', by: null, others: [], part: null }],
+      ['氣', { id: 'st:c', label: '气米', by: null, others: [], part: null }],
+    ])
+    expect(groupsFromStanding(known, ['器', '噐', '氣'], ['st:c', 'st:a']).map(g => g.id)).toEqual(['st:c', 'st:a', 'st:b'])
+  })
 })

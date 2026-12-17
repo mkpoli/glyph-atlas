@@ -1025,12 +1025,53 @@ export async function bookDates(env: Env, book: number | null): Promise<Json> {
   return { dating, ...(dates.length ? { dates } : {}) };
 }
 
+const STRUCTURE_ORDER_MAX = 128;
+const STRUCTURE_ID_RE = /^st:[0-9a-f]{32}$/;
+
+/** The reader-defined display order of 構形 ids for `grapheme`, or an empty list when none is saved. */
+export async function structureOrderOf(env: Env, grapheme: string): Promise<string[]> {
+  const key = (grapheme ?? '').trim().normalize('NFC');
+  if (!key) return [];
+  const row = await env.ATLAS.prepare('SELECT order_json FROM structure_orders WHERE grapheme=?')
+    .bind(key).first<{ order_json: string }>();
+  if (!row?.order_json) return [];
+  try {
+    const parsed = JSON.parse(row.order_json);
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string' && STRUCTURE_ID_RE.test(id)) : [];
+  } catch { return []; }
+}
+
+/** Saves (or clears when `order` is empty) the display order of 構形 trays for a grapheme. */
+export async function setStructureOrder(env: Env, input: Json, actor: string, tools: ClaimTools) {
+  const grapheme = typeof input.grapheme === 'string' ? input.grapheme.trim().normalize('NFC') : '';
+  if (!grapheme || [...grapheme].length > 16) tools.fail(422, 'Name a grapheme.');
+  if (!Array.isArray(input.order)) tools.fail(422, 'Provide an order array.');
+  const seen = new Set<string>();
+  const order: string[] = [];
+  for (const item of input.order) {
+    if (typeof item !== 'string' || !STRUCTURE_ID_RE.test(item)) tools.fail(422, 'Invalid structure id.');
+    if (!seen.has(item)) { seen.add(item); order.push(item); }
+    if (order.length > STRUCTURE_ORDER_MAX) tools.fail(422, 'Too many structures in order.');
+  }
+  const now = new Date().toISOString();
+  if (!order.length) {
+    await env.ATLAS.prepare('DELETE FROM structure_orders WHERE grapheme=?').bind(grapheme).run();
+  } else {
+    await env.ATLAS.prepare(
+      `INSERT INTO structure_orders (grapheme, order_json, updated_by, updated_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(grapheme) DO UPDATE SET order_json=excluded.order_json, updated_by=excluded.updated_by, updated_at=excluded.updated_at`
+    ).bind(grapheme, JSON.stringify(order), actor, now).run();
+  }
+  return { grapheme, order };
+}
+
 /** A write to the ledger: a claim, an action on one, a crop's form, reading or grapheme, or a fold of a structure. `null` for another path. */
 export async function claimWrite(env: Env, request: Request, path: string, me: { id: string; admin: boolean }, tools: ClaimTools,
   limit: () => Promise<void>, ctx?: ExecutionContext): Promise<Json | Response | null> {
   const acted = path.match(/^\/atlas\/claims\/([^/]+)\/actions$/), picked = path.match(/^\/atlas\/characters\/([^/]+)\/(form|reading|grapheme|structure)$/),
     linked = path.match(/^\/atlas\/forms\/([^/]+)\/(written_for|structure)$/);
-  if (path !== '/atlas/claims' && path !== '/atlas/forms' && path !== '/atlas/structures/folds' && path !== '/atlas/structures/batch' && !acted && !picked && !linked) return null;
+  if (path !== '/atlas/claims' && path !== '/atlas/forms' && path !== '/atlas/structures/folds' && path !== '/atlas/structures/batch' && path !== '/atlas/structures/order' && !acted && !picked && !linked) return null;
   // A claim, an action or a crop's form is a few small rows, and one address is held to a rate.
   await limit();
   const input = await tools.body(request);
@@ -1040,6 +1081,7 @@ export async function claimWrite(env: Env, request: Request, path: string, me: {
     if (path === '/atlas/forms') return await setForms(env, input, me.id, tools, ctx);
     if (path === '/atlas/structures/folds') return await setFold(env, input, me.id, tools, ctx);
     if (path === '/atlas/structures/batch') return await setStructuresBatch(env, input, me.id, tools, ctx);
+    if (path === '/atlas/structures/order') return await setStructureOrder(env, input, me.id, tools);
     if (linked) return linked[2] === 'structure' ? await setStructure(env, input, target, me.id, tools, ctx)
       : await setWrittenFor(env, input, target, me.id, tools, ctx);
     if (picked) return picked[2] === 'reading' ? await setReading(env, input, target, me.id, tools, ctx)

@@ -289,3 +289,10 @@ export async function setFold(from, into) {
     return result
   } catch (error) { if (error.status) folds.delete(key); throw error }
 }
+
+/**
+ * Persists the display order of 構形 trays for a grapheme (`order` is an array of `st:...` ids).
+ */
+export async function setStructureOrder(grapheme, order) {
+  return await request('/atlas/structures/order', { grapheme, order })
+}

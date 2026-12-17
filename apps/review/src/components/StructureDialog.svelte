@@ -14,20 +14,22 @@
   import FormText from './FormText.svelte'
   import IdsLabel from './IdsLabel.svelte'
   import CharacterSearch from './CharacterSearch.svelte'
-  import { setStructure, setStructuresBatch, setFold } from '../lib/cropForms.js'
+  import { setStructure, setStructuresBatch, setFold, setStructureOrder } from '../lib/cropForms.js'
   import { composable, customStructure, headTarget, NAMES, proposed } from '../lib/structures.js'
   import { isDescription } from '../lib/ids.js'
   import { signedInUser } from '../lib/session.svelte.js'
   import { t } from '../lib/i18n.svelte.js'
 
-  let { of = '', forms = [], known: opened = new Map(), read, current = null, initialRename = null, close, changed = () => {}, onupdate = null } = $props()
+  let { of = '', grapheme = '', initialOrder = [], forms = [], known: opened = new Map(), read, current = null, initialRename = null, close, changed = () => {}, onupdate = null } = $props()
   const id = $props.id()
   let dialog, board = $state(null)
   let known = $state(untrack(() => opened)), added = $state([]), query = $state('')
   let newLabel = $state(''), creating = $state(false)
   let renaming = $state(null), renameDraft = $state(''), renameComposing = $state(false), renameInput = $state(null)
-  let trays = $state([]), folds = $state(new Map()), held = $state(null), lifted = $state(null), over = $state(null), dragging = $state(false)
+  let trays = $state([]), folds = $state(new Map()), held = $state(null), lifted = $state(null), over = $state(null), reorderAt = $state(null), dragging = $state(false)
   let busy = $state(null), landed = $state(null), highlighted = $state(null), error = $state(''), notice = $state(''), said = $state('')
+  let appliedInitialOrder = false
+  const orderKey = $derived((grapheme || of || '').trim())
   const me = $derived(signedInUser()?.id ?? null)
   const listed = $derived.by(() => {
     const seen = new Set()
@@ -65,6 +67,11 @@
       let head = link.head
       for (let step = 0; step < 8 && links.has(head); step += 1) head = links.get(head).head
       if (head !== part && !links.has(head) && !dropIds?.has(head)) links.set(part, { ...link, head })
+    }
+    if (!appliedInitialOrder && initialOrder.length && next.length) {
+      const rank = new Map(initialOrder.map((trayId, idx) => [trayId, idx]))
+      next.sort((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity))
+      appliedInitialOrder = true
     }
     known = found; trays = next; folds = links
   }
@@ -128,16 +135,16 @@
     const focus = () => (mark.tray ? handleOf(mark.tray) : chipOf(mark))?.focus({ preventScroll: true })
     busy = mark.tray ?? mark; error = ''; notice = ''; wrote = true; reads += 1
     change()
-    onupdate?.(known)
+    onupdate?.(known, heads.map(tray => tray.id))
     await tick()
     focus()
     let saved = true
-    try { await save() } catch (failure) { saved = false; [known, trays, folds] = before; onupdate?.(known); error = failure.message }
+    try { await save() } catch (failure) { saved = false; [known, trays, folds] = before; onupdate?.(known, heads.map(tray => tray.id)); error = failure.message }
     // Read again either way: the site may hold a save whose answer was lost.
     try { await refresh(listed.map(form => form.char), saved && dropIds ? { dropIds } : undefined) } catch (failure) { if (saved) error = failure.message }
     busy = null
     if (saved) {
-      onupdate?.(known)
+      onupdate?.(known, heads.map(tray => tray.id))
       changed(known)
     }
     const stood = mark.tray ? headOf(mark.tray) : innerOf(mark)
@@ -313,10 +320,47 @@
     )
   }
 
+  async function reorderTray(fromId, targetId, side) {
+    if (busy || !me || !fromId || !targetId || fromId === targetId) return
+    const fromIdx = trays.findIndex(tray => tray.id === fromId)
+    const targetIdx = trays.findIndex(tray => tray.id === targetId)
+    if (fromIdx < 0 || targetIdx < 0) return
+    const prevTrays = trays
+    const beforeHeads = heads.map(tray => tray.id)
+    const next = [...trays]
+    const [moved] = next.splice(fromIdx, 1)
+    const insertAt = next.findIndex(tray => tray.id === targetId) + (side === 'after' ? 1 : 0)
+    next.splice(insertAt, 0, moved)
+    trays = next
+    const afterHeads = heads.map(tray => tray.id)
+    if (beforeHeads.length === afterHeads.length && beforeHeads.every((id, i) => id === afterHeads[i])) {
+      trays = prevTrays
+      return
+    }
+    landed = fromId
+    wrote = true
+    error = ''
+    notice = ''
+    onupdate?.(known, afterHeads)
+    const pos = afterHeads.indexOf(fromId) + 1
+    said = `${labelOf(fromId)} · ${pos}/${afterHeads.length}`
+    await tick()
+    handleOf(fromId)?.focus({ preventScroll: true })
+    if (!orderKey) return
+    try {
+      await setStructureOrder(orderKey, afterHeads)
+      changed(known)
+    } catch (failure) {
+      trays = prevTrays
+      onupdate?.(known, beforeHeads)
+      error = failure.message
+    }
+  }
+
   function release() {
     stopScroll()
     if (grip) { const { node, moved } = grip; grip = null; if (moved) settle(node) }
-    held = null; lifted = null; over = null; dragging = false
+    held = null; lifted = null; over = null; reorderAt = null; dragging = false
   }
   const holding = (kind, key) => (kind === 'form' ? held : lifted) === key
   function pick(kind, key) {
@@ -343,13 +387,68 @@
     return null
   }
   const trayAt = (x, y) => aim(document.elementsFromPoint(x, y).find(element => !grip.node.contains(element)))
+  function reorderTargetAt(x, y) {
+    if (!board || !lifted || folds.has(lifted)) return null
+    const nodes = [...board.querySelectorAll(':scope > .tray[data-tray]:not(.loose):not(.out)')]
+      .filter(el => el.dataset.tray !== lifted && !el.inert)
+    if (!nodes.length) return null
+    const boardRect = board.getBoundingClientRect()
+    for (const el of nodes) {
+      const r = el.getBoundingClientRect()
+      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+        const stacked = r.width >= boardRect.width * 0.65
+        if (stacked) {
+          const band = Math.min(34, Math.max(18, r.height * 0.28))
+          if (y - r.top <= band) return { trayId: el.dataset.tray, side: 'before', axis: 'y' }
+          if (r.bottom - y <= band) return { trayId: el.dataset.tray, side: 'after', axis: 'y' }
+          return null
+        }
+        const band = Math.min(34, Math.max(18, r.width * 0.28))
+        if (x - r.left <= band) return { trayId: el.dataset.tray, side: 'before', axis: 'x' }
+        if (r.right - x <= band) return { trayId: el.dataset.tray, side: 'after', axis: 'x' }
+        return null
+      }
+    }
+    if (x < boardRect.left - 24 || x > boardRect.right + 24 || y < boardRect.top - 24 || y > boardRect.bottom + 24) return null
+    const sameRow = nodes.filter(el => {
+      const r = el.getBoundingClientRect()
+      return y >= r.top - 14 && y <= r.bottom + 14
+    })
+    const pool = sameRow.length ? sameRow : nodes
+    let best = null, bestDist = Infinity
+    for (const el of pool) {
+      const r = el.getBoundingClientRect()
+      const cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2
+      const d = Math.hypot(x - cx, y - cy)
+      if (d < bestDist) { bestDist = d; best = { el, r } }
+    }
+    if (!best) return null
+    const stacked = !sameRow.length || best.r.width >= boardRect.width * 0.65
+    const side = stacked
+      ? (y < best.r.top + best.r.height / 2 ? 'before' : 'after')
+      : (x < best.r.left + best.r.width / 2 ? 'before' : 'after')
+    return { trayId: best.el.dataset.tray, side, axis: stacked ? 'y' : 'x' }
+  }
   function stopScroll() { if (scrollFrame) { cancelAnimationFrame(scrollFrame); scrollFrame = 0 } scrollAt = 0 }
   function positionDragged() {
     if (!grip || !grip.moved) return
     const dx = (grip.lastX - grip.x) + ((dialog?.scrollLeft ?? 0) - grip.scrollLeft)
     const dy = (grip.lastY - grip.y) + ((dialog?.scrollTop ?? 0) - grip.scrollTop)
     grip.node.style.translate = `${dx}px ${dy}px`
-    over = trayAt(grip.lastX, grip.lastY)
+    if (lifted && !folds.has(lifted)) {
+      const under = trayAt(grip.lastX, grip.lastY)
+      if (under === OUT) {
+        reorderAt = null
+        over = OUT
+      } else {
+        const slot = reorderTargetAt(grip.lastX, grip.lastY)
+        if (slot) { reorderAt = slot; over = null }
+        else { reorderAt = null; over = under }
+      }
+    } else {
+      reorderAt = null
+      over = trayAt(grip.lastX, grip.lastY)
+    }
   }
   function stepScroll(now) {
     if (!grip || !grip.moved || !dialog) { stopScroll(); return }
@@ -417,6 +516,14 @@
     skipClick = true
     clearTimeout(skipTimer)
     skipTimer = setTimeout(() => { skipClick = false }, 400)
+    if (reorderAt && lifted) {
+      const { trayId, side } = reorderAt
+      const from = lifted
+      release()
+      reorderTray(from, trayId, side)
+      tick().then(() => { if (node.isConnected && !node.inert) settle(node) })
+      return
+    }
     if (!over) { settle(node); release(); return }
     drop(over)
     tick().then(() => { if (node.isConnected && !node.inert) settle(node) })
@@ -440,6 +547,15 @@
   function keys(event, kind, key) {
     if (!holding(kind, key)) return
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]
+    if (step && kind === 'tray' && event.shiftKey && !folds.has(key)) {
+      event.preventDefault()
+      const idx = heads.findIndex(tray => tray.id === key)
+      const nextIdx = idx + step
+      if (idx >= 0 && nextIdx >= 0 && nextIdx < heads.length) {
+        reorderTray(key, heads[nextIdx].id, step < 0 ? 'before' : 'after')
+      }
+      return
+    }
     if (step) {
       event.preventDefault()
       const order = [...board.querySelectorAll('[data-tray]')].map(element => element.dataset.tray).filter(to => targets.includes(to)), at = order.indexOf(over)
@@ -667,7 +783,11 @@
   <div class="board" class:holding={held || lifted} class:dragging data-ids-quiet={held || lifted ? '' : undefined} bind:this={board} onclick={clicked}>
     {#each heads as tray (tray.id)}
       <section class="tray" class:target={targets.includes(tray.id)} class:over={over === tray.id} class:lifted={lifted === tray.id} class:dragging={dragging && lifted === tray.id}
-        class:saving={busy === tray.id} class:landed={landed === tray.id} class:empty={!tray.forms.length} onanimationend={() => { if (landed === tray.id) landed = null }} data-tray={tray.id}
+        class:saving={busy === tray.id} class:landed={landed === tray.id} class:empty={!tray.forms.length}
+        class:insert-before={reorderAt?.trayId === tray.id && reorderAt.side === 'before'}
+        class:insert-after={reorderAt?.trayId === tray.id && reorderAt.side === 'after'}
+        data-insert-axis={reorderAt?.trayId === tray.id ? reorderAt.axis : undefined}
+        onanimationend={() => { if (landed === tray.id) landed = null }} data-tray={tray.id}
         in:receive={{ key: 'tray ' + tray.id }} out:send={{ key: 'tray ' + tray.id }} animate:flip={slide}
         aria-label={targets.includes(tray.id) ? offer(tray) : tray.label}>
         {@render body(tray)}
@@ -731,8 +851,16 @@
   header h1{margin:0;font-weight:500}
   .board{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px}
   .board.dragging,.board.dragging :global(*){cursor:grabbing;-webkit-user-select:none;user-select:none}
-  .tray{display:flex;flex-direction:column;gap:8px;min-width:160px;padding:10px 12px 12px;border:1px solid var(--line);border-radius:10px;background:var(--paper);
+  .tray{position:relative;display:flex;flex-direction:column;gap:8px;min-width:160px;padding:10px 12px 12px;border:1px solid var(--line);border-radius:10px;background:var(--paper);
     transition:border-color .15s,background-color .15s,box-shadow .15s}
+  .tray.insert-before[data-insert-axis="y"]::before,.tray.insert-after[data-insert-axis="y"]::after{
+    content:"";position:absolute;left:6px;right:6px;height:3px;border-radius:999px;background:var(--accent);box-shadow:0 0 8px var(--accent);pointer-events:none;z-index:4}
+  .tray.insert-before[data-insert-axis="y"]::before{top:-8px}
+  .tray.insert-after[data-insert-axis="y"]::after{bottom:-8px}
+  .tray.insert-before[data-insert-axis="x"]::before,.tray.insert-after[data-insert-axis="x"]::after{
+    content:"";position:absolute;top:6px;bottom:6px;width:3px;border-radius:999px;background:var(--accent);box-shadow:0 0 8px var(--accent);pointer-events:none;z-index:4}
+  .tray.insert-before[data-insert-axis="x"]::before{left:-8px}
+  .tray.insert-after[data-insert-axis="x"]::after{right:-8px}
   .tray.empty{border-style:dashed}
   .tray-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
   .tray h3{display:flex;align-items:center;gap:6px;margin:0;font-size:15px;font-weight:400;line-height:1.3;min-width:0}
