@@ -23,6 +23,7 @@
   import FormChips from './FormChips.svelte'
   import FormText from './FormText.svelte'
   import IdsLabel from './IdsLabel.svelte'
+  import LazyIdsComposer from './LazyIdsComposer.svelte'
   import CopyValue from './CopyValue.svelte'
   import CharacterSearch from './CharacterSearch.svelte'
   import { baseOf, builtAs, hasSelectedForm, listDerivedForms, listForms, listGrapheme, formOf } from '../lib/cropForms.js'
@@ -424,9 +425,7 @@
         </div>
       {/if}
       {#key composeSeq}
-        {#await import('./IdsComposer.svelte') then { default: IdsComposer }}
-          <IdsComposer {disabled} start={composeStart ?? (typeof chosen === 'string' ? chosen : current)} char={written} onuse={char => add({ char })} />
-        {/await}
+        <LazyIdsComposer {disabled} start={composeStart ?? (typeof chosen === 'string' ? chosen : current)} char={written} onuse={char => add({ char })} />
       {/key}
     </div>
   {/if}

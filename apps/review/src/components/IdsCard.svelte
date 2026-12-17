@@ -231,7 +231,7 @@
   {/if}
   {#if oncompose}
     <div class="card-actions">
-      <button type="button" class="compose-from" onclick={() => { hide(); oncompose(tree ? shown : char) }}>{t('form.ids.createFrom')}</button>
+      <button type="button" class="compose-from" onclick={() => { const start = tree ? shown : char, compose = oncompose; hide(); compose(start) }}>{t('form.ids.createFrom')}</button>
     </div>
   {/if}
 </div>
