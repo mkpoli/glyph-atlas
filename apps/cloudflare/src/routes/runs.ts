@@ -14,7 +14,7 @@ import { Problem } from '../busy';
 import { bookDating } from '../dating';
 import { formed, type UnitForm } from '../forms';
 import { honkokuPage } from '../honkoku';
-import { MARKS, WRITTEN, isCropEditable, isPublicHttpsService, pagePhotoContextFor, underHeads, writtenRecord } from '../cropRecords';
+import { MARKS, WRITTEN, isCropEditable, isPublicHttpsService, pagePhotoContextFor, pendingPreviewFromBundle, underHeads, writtenRecord } from '../cropRecords';
 import { corpusPageByKey } from '../corpusPages';
 import { integer, text } from '../input';
 import { keyHeads, keyText } from '../ledger';
@@ -328,7 +328,11 @@ async function runCrops(env: Env, ids: number[]): Promise<Map<number, { item: Js
     found.set(id, { whole, page, item: { ...shown, state: shownState(shown.state), revision: shown.revision - (review?.marks ?? 0),
       // A corpus glyph's record names the page of its source; its row names the page the layout files it on.
       page_id: whole.page_id ?? shown.page_id,
-      ...(review && review.x !== null ? { box: { x: review.x, y: review.y, w: review.w, h: review.h }, box_pending: true } : {}),
+      ...(review && review.x !== null ? {
+        box: { x: review.x, y: review.y, w: review.w, h: review.h },
+        box_pending: true,
+        ...pendingPreviewFromBundle(whole, bundles.get(pageOf(id))?.page ?? null, { x: review.x, y: review.y!, w: review.w!, h: review.h! }),
+      } : {}),
       ...(item.state === 'flagged' ? { issue: issueName(review?.issue ?? null) } : {}),
       crop_editable: isCropEditable(whole) } });
   }

@@ -255,7 +255,7 @@
        onlostpointercapture={() => { pointer = null; dragging = false }} onkeydown={keydown}>
     <!-- One crop image from the first paint: where the page will put it once the record is in, and by
          the same rule before then, so neither the record nor the page around it moves it. -->
-    {#if !ready && item.image && !cropFailed}<Glyph {item} class={known ? 'crop-early placed' : 'crop-early'} frame={early} eager
+    {#if !ready && item.image && !cropFailed}<Glyph {item} useWindow={false} class={known ? 'crop-early placed' : 'crop-early'} frame={early} eager
       alt={contextual ? '' : t('character.glyph.alt', { label: item.label })} draggable="false" onload={() => cropReady = true} onerror={() => cropFailed = true} />{/if}
     {#if contextual}
       <div class="crop-plane" style={`transform:${transform}`} aria-hidden="true">

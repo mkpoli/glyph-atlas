@@ -523,7 +523,7 @@
             {#if editingBox}<p class="crop-keys" id="crop-keys">{t('character.crop.keys')}<button type="button" disabled={busy} onclick={endCrop}>{t('character.crop.doneAdjusting')}</button></p>{/if}
           {:else}<div class="figure-note">{t('character.image.unavailable')}</div>{/if}
         </div>
-        <CropNeighbors item={data} disabled={busy} onvisit={targetId => inspector.visit(targetId)} />
+        <CropNeighbors item={data} cropBox={drawn} disabled={busy} onvisit={targetId => inspector.visit(targetId)} />
         <div class="credit-beside"><SourceCredit item={data} /><CropChanges changes={data?.changes} /></div>
       </div>
       <div class="inspector-right">

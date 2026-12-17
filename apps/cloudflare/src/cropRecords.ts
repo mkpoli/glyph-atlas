@@ -232,6 +232,41 @@ export function fullPageFor(
   return { page_image, page_box: { x: 0, y: 0, w, h } };
 }
 
+type Box = { x: number; y: number; w: number; h: number };
+const validBox = (b: unknown): b is Box =>
+  Boolean(b && typeof b === 'object' && Number.isFinite((b as Box).x) && Number.isFinite((b as Box).y) && (b as Box).w > 0 && (b as Box).h > 0);
+const boxInside = (inner: Box, outer: Box) =>
+  inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.w <= outer.x + outer.w && inner.y + inner.h <= outer.y + outer.h;
+
+/** Minimal source-image bounds needed for thumbnails to render a pending redrawn box before re-cut. */
+export function pendingPreviewFromBundle(
+  record: Json | null | undefined,
+  page: Json | null | undefined,
+  box: Box | null | undefined,
+): Record<string, unknown> {
+  if (!record || !validBox(box) || record.context === false || record.proxyable === false) return {};
+  const s = Array.isArray(record.source_scale) && record.source_scale[0] > 0 && record.source_scale[1] > 0 ? record.source_scale : null;
+  const [sx, sy] = s ?? [1, 1];
+  const target: Box = { x: box.x * sx, y: box.y * sy, w: box.w * sx, h: box.h * sy };
+  const scaleField = s && (s[0] !== 1 || s[1] !== 1) ? { source_scale: s } : {};
+
+  if (typeof record.context_image === 'string' && record.context_image && validBox(record.context_box) && boxInside(target, record.context_box)) {
+    return { context_image: record.context_image, context_box: record.context_box, ...scaleField };
+  }
+  const full = fullPageFor(record, page ?? null);
+  if (full && boxInside(target, full.page_box)) {
+    return { page_image: full.page_image, page_box: full.page_box, ...scaleField };
+  }
+  const pageW = Number(page?.width), pageH = Number(page?.height);
+  if (record.origin !== 'corpus' && record.full_page_available !== false && typeof record.image_sha256 === 'string' && record.image_sha256 && pageW > 0 && pageH > 0) {
+    const pageBox: Box = { x: 0, y: 0, w: Math.round(pageW * sx), h: Math.round(pageH * sy) };
+    if (boxInside(target, pageBox)) {
+      return { page_image: '/images/' + record.image_sha256, page_box: pageBox, ...scaleField };
+    }
+  }
+  return {};
+}
+
 /** Derive a full-page context viewport (`page_photo`) when a crop was exported without a packed
  *  `context_image`/`context_box` and its page bundle holds a hosted `page.photo`. */
 export function pagePhotoContextFor(

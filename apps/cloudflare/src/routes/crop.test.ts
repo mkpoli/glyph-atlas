@@ -163,7 +163,8 @@ describe('a crop\'s record', () => {
       context_crops: { previous: [], next: [
         { id: publicId(ids.b), label: '二', image: '/atlas/media/20108.webp', tone: '#c7b9a2', image_size: [20, 30] },
         { id: publicId(ids.c), label: 'ム', image: '/atlas/media/12512.webp', tone: '#c7b9a2', image_size: [20, 30] },
-        { id: publicId(ids.d), label: '四', image: '/atlas/media/22235.webp', tone: '#c7b9a2', image_size: [20, 30] },
+        { id: publicId(ids.d), label: '四', image: '/atlas/media/22235.webp', tone: '#c7b9a2', image_size: [20, 30],
+          box: { x: 101, y: 11, w: 22, h: 33 }, box_pending: true, context_image: '/atlas/media/ctx.webp', context_box: { x: 0, y: 0, w: 400, h: 400 } },
       ] },
       honkoku_url: `https://app.honkoku.org/transcription/${book.slice(3)}/5`,
       page_image: 'https://x.org/iiif/p/full/400,/0/default.jpg',

@@ -781,6 +781,55 @@ describe('the browse page', () => {
     expect([0, 1, 2, 3].map(slot => shown(slot).suspect === null)).toEqual([true, true, false, false]);
     expect(shown(1)).toMatchObject({ box: { x: 5, y: 5, w: 2, h: 2 }, box_pending: true });
     expect(shown(3).box_pending).toBeUndefined();
+    expect(shown(3).context_image).toBeUndefined();
+    expect(shown(3).page_image).toBeUndefined();
+  });
+
+  it('includes source preview bounds on listing items with pending redrawn boxes only', async () => {
+    const { env, db, objects, a, crop } = await setup();
+    const pendingId = crop(a, 1);
+    const untouchedId = crop(a, 2);
+    // Replace page a's bundle with context_image/context_box and a hosted page.photo so both in-context
+    // and out-of-context redraws can be tested on the browse listing.
+    const raw = await env.MEDIA.get(`v3/pages/${a}-1.json.gz`);
+    const body = await new Response(new Response(await raw!.arrayBuffer()).body!.pipeThrough(new DecompressionStream('gzip'))).json() as any;
+    const hostedPhoto = `/atlas/media/${'a'.repeat(64)}.webp`;
+    body.page = { ...(body.page ?? {}), width: 1000, height: 1000, photo: hostedPhoto };
+    for (const entry of body.crops) {
+      entry.crop_box = { x: 100, y: 100, w: 50, h: 50 };
+      entry.context_image = '/atlas/media/ctx-a.webp';
+      entry.context_box = { x: 50, y: 50, w: 200, h: 200 };
+    }
+    objects.set(`v3/pages/${a}-2.json.gz`, gz(body));
+    db.exec(`UPDATE pages SET rev=2 WHERE id=${a}`);
+
+    // Pending redraw inside context_box -> uses context_image/context_box.
+    db.exec(`INSERT INTO reviews(crop,gen,at,char,state,x,y,w,h) VALUES(${pendingId},1,0,1,0,80,80,40,40)`);
+    let items = (await get(env, '/atlas?document=hk:a&withheld=show&limit=20')).items;
+    let pending = items.find((i: any) => i.id === publicId(pendingId));
+    let untouched = items.find((i: any) => i.id === publicId(untouchedId));
+    expect(pending).toMatchObject({
+      box: { x: 80, y: 80, w: 40, h: 40 },
+      box_pending: true,
+      context_image: '/atlas/media/ctx-a.webp',
+      context_box: { x: 50, y: 50, w: 200, h: 200 },
+    });
+    expect(pending.page_image).toBeUndefined();
+    expect(untouched.box_pending).toBeUndefined();
+    expect(untouched.context_image).toBeUndefined();
+    expect(untouched.page_image).toBeUndefined();
+
+    // Pending redraw outside context_box -> falls back to hosted page_image/page_box.
+    db.exec(`UPDATE reviews SET x=400,y=400,w=60,h=70 WHERE crop=${pendingId}`);
+    items = (await get(env, '/atlas?document=hk:a&withheld=show&limit=20')).items;
+    pending = items.find((i: any) => i.id === publicId(pendingId));
+    expect(pending).toMatchObject({
+      box: { x: 400, y: 400, w: 60, h: 70 },
+      box_pending: true,
+      page_image: hostedPhoto,
+      page_box: { x: 0, y: 0, w: 1000, h: 1000 },
+    });
+    expect(pending.context_image).toBeUndefined();
   });
 
   it('hold a doubt from a crop\'s neighbours while it keeps its label and its cut', async () => {
