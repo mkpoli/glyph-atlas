@@ -145,7 +145,6 @@ def repack_record(
     page_cache: dict[tuple[str | None, str], Path | None],
     size_cache: dict[Path, tuple[int, int]],
     page_meta: PageMeta | None = None,
-    *,
     omit_context: bool = False,
 ) -> tuple[dict | None, str]:
     """Return `(rewritten_record, status)` for one published corpus record.
