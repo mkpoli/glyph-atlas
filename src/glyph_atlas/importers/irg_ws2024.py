@@ -383,13 +383,17 @@ def _ink_ncc_vector(image: Image.Image) -> Any:
     import numpy as np
 
     arr = np.asarray(image.convert("L"), dtype=np.float32)
-    lo, hi = np.percentile(arr, [5, 95])
+    lo = float(arr.min())
+    hi = float(np.percentile(arr, 95))
     if hi - lo < 10:
         return None
     ink = np.clip((hi - arr) / (hi - lo), 0.0, 1.0)
     ys, xs = np.where(ink > 0.25)
-    if len(xs) >= 10:
+    if len(xs) >= 4:
         ink = ink[int(ys.min()) : int(ys.max()) + 1, int(xs.min()) : int(xs.max()) + 1]
+    # Add a small zero-ink border so single-stroke glyphs retain non-zero variance after resize.
+    pad = max(1, min(ink.shape[0], ink.shape[1]) // 8)
+    ink = np.pad(ink, pad_width=pad, mode="constant", constant_values=0.0)
     tile = Image.fromarray((ink * 255).astype(np.uint8)).resize((32, 32), Image.Resampling.BILINEAR)
     vec = np.asarray(tile, dtype=np.float32).ravel()
     vec = vec - float(vec.mean())
@@ -459,6 +463,10 @@ def load_reference_glyph(path: Path) -> Image.Image | None:
     try:
         with Image.open(path) as img:
             img.load()
+            if img.mode in ("RGBA", "LA") or "transparency" in img.info:
+                rgba = img.convert("RGBA")
+                bg = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+                return Image.alpha_composite(bg, rgba).convert("RGB")
             return img.convert("RGB")
     except OSError:
         return None
@@ -476,7 +484,9 @@ def ensure_reference_glyph(
     for ext in (".png", ".svg"):
         existing = cache / BITMAPS_DIR / f"{safe}{ext}"
         if existing.is_file() and existing.stat().st_size > 0:
-            return load_reference_glyph(existing)
+            loaded = load_reference_glyph(existing)
+            if loaded is not None:
+                return loaded
     if offline:
         return None
     template = raw.get("access", {}).get("bitmap")

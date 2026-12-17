@@ -264,7 +264,9 @@ def ensure_reference_glyph(
     for ext in (".png", ".svg"):
         existing = cache / BITMAPS_DIR / ws / f"{safe}{ext}"
         if existing.is_file() and existing.stat().st_size > 0:
-            return irg_ws2024.load_reference_glyph(existing)
+            loaded = irg_ws2024.load_reference_glyph(existing)
+            if loaded is not None:
+                return loaded
     if offline:
         return None
     candidates: list[tuple[str, str]]

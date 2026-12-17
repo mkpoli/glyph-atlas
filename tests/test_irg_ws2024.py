@@ -320,3 +320,14 @@ def test_multibox_disambiguated_by_reference_glyph(tmp_path: Path) -> None:
     assert unmatched.text_source is None
     assert unmatched.meta["ambiguous_multi_box"] is True
     assert unmatched.upstream["candidate_ids"] == "⿰㐅丂"
+
+
+def test_reference_glyph_handles_transparent_png_and_sparse_stroke(tmp_path: Path) -> None:
+    # Black single horizontal stroke (<5% ink) on transparent black background.
+    ref_path = tmp_path / "sparse.png"
+    rgba = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+    ImageDraw.Draw(rgba).line([16, 64, 112, 64], fill=(0, 0, 0, 255), width=3)
+    rgba.save(ref_path, format="PNG")
+    loaded = irg_ws2024.load_reference_glyph(ref_path)
+    assert loaded is not None
+    assert irg_ws2024._ink_ncc_vector(loaded) is not None
