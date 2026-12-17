@@ -481,3 +481,11 @@ def test_the_site_groups_shu_eye_variant_under_shu():
     assert shu["code_point"] == "U+66D9"
     assert "𥌓" in {member["char"] for member in shu["members"]}
     assert refs.grapheme(refs.to_code_point("𥌓")) == "U+66D9"
+
+
+def test_the_site_unifies_the_nine_corroborated_variant_pairs():
+    for head, variant in [
+        ("嫩", "媆"), ("朵", "朶"), ("檐", "簷"), ("猿", "蝯"), ("篠", "筱"),
+        ("蟻", "螘"), ("訛", "譌"), ("貌", "皃"), ("飼", "飤"),
+    ]:
+        assert refs.grapheme(refs.to_code_point(variant)) == refs.to_code_point(head)

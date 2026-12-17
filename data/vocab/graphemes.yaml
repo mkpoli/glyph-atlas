@@ -445,3 +445,14 @@ families:
   U+9ED2: {members: [黒, 黑], relation: shinjitai-kyujitai, sources: [joyo-2010]}
   U+9ED9: {members: [黙, 默], relation: shinjitai-kyujitai, sources: [joyo-2010]}
   U+9F62: {members: [齢, 齡], relation: shinjitai-kyujitai, sources: [joyo-2010]}
+  # Same-word variant pairs corroborated by Shuowen, Guangyun, Unihan, MJ, and CJKVI
+  # that were kept apart solely by Wikidata specialized-semantic tags.
+  U+5AE9: {members: [嫩, 媆], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}
+  U+6735: {members: [朵, 朶], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}
+  U+6A90: {members: [檐, 簷], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}
+  U+733F: {members: [猿, 蝯], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}
+  U+7BE0: {members: [篠, 筱], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}
+  U+87FB: {members: [蟻, 螘], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}
+  U+8A1B: {members: [訛, 譌], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}
+  U+8C8C: {members: [貌, 皃], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}
+  U+98FC: {members: [飼, 飤], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}
