@@ -706,6 +706,7 @@
   "explore.withheld.label": "Withheld",
   "explore.works.all": "All works",
   "explore.works.find": "Find a work…",
+  "explore.works.groupsFailed": "Could not load book categories.",
   "explore.works.label": "Work",
   "explore.works.next": "Next volume",
   "explore.works.nextUnfinished": "Next unfinished volume",

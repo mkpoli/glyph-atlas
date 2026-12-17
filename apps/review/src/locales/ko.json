@@ -689,6 +689,7 @@
   "explore.withheld.label": "보류",
   "explore.works.all": "모든 자료",
   "explore.works.find": "자료 찾기…",
+  "explore.works.groupsFailed": "문헌 분류를 불러올 수 없습니다.",
   "explore.works.label": "자료",
   "explore.works.next": "다음 권",
   "explore.works.nextUnfinished": "다음 미완료 권",
