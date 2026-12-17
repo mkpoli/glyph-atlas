@@ -43,7 +43,7 @@ def pair(api, tmp_path):
             {"id": "b", "box": (38, 0, 80, 40), "role": "gloss"},
         ],
     )
-    return image, scan, api._opaque(scan)
+    return image, scan, api.ink_pass.opaque_masks(scan)
 
 
 def test_simultaneous_transfers_are_order_independent(api, pair):
@@ -62,7 +62,7 @@ def test_simultaneous_transfers_are_order_independent(api, pair):
 def test_ambiguous_claim_vetoes_component(api, pair, role):
     image, scan, alpha = pair
     scan.cuts.append(scan.cuts[0].model_copy(update={"id": "third", "role": role}))
-    assert "b" not in api.propose(scan, image, api._opaque(scan))
+    assert "b" not in api.propose(scan, image, api.ink_pass.opaque_masks(scan))
     scan.cuts[0].role = "mark"
     scan.cuts.pop()
     assert not api.propose(scan, image, alpha)
@@ -88,7 +88,7 @@ def test_read_only_pass_carries_reviews_and_existing_masks(api, pair, tmp_path):
     _, scan, alpha = pair
     alpha["a"][26, 41] = 0
     alpha["a"][26, 40] = 180
-    prior = api.plane_path(tmp_path, scan)
+    prior = api.ink_pass.plane_path(tmp_path, scan)
     np.save(prior, np.concatenate([a.ravel() for a in alpha.values()]))
     saved = prior.read_bytes()
     source = tmp_path / "input.jsonl"
@@ -96,9 +96,9 @@ def test_read_only_pass_carries_reviews_and_existing_masks(api, pair, tmp_path):
     keep = tmp_path / "protect.jsonl"
     keep.write_text(json.dumps({"page": "book:1", "id": "b"}))
     output = tmp_path / "trial"
-    api.run(source, tmp_path, output, alpha=tmp_path, protect=keep)
+    api.ink_pass.run(api.process, source, tmp_path, output, alpha=tmp_path, protect=keep)
     assert prior.read_bytes() == saved and source.read_text() == scan.model_dump_json()
-    masks = api.load_alpha(output, scan)
+    masks = api.ink_pass.load_alpha(output, scan)
     change = json.loads((output / "changes.jsonl").read_text())
     assert change["id"] == "a" and change["page"] == scan.page
     changed = change["owners"]["b"]
@@ -107,7 +107,7 @@ def test_read_only_pass_carries_reviews_and_existing_masks(api, pair, tmp_path):
     for uid in alpha:
         np.testing.assert_array_equal(masks[uid], alpha[uid])
     with pytest.raises(FileExistsError):
-        api.run(source, tmp_path, output, opaque=True)
+        api.ink_pass.run(api.process, source, tmp_path, output, opaque=True)
 
 
 def test_empty_page(api, pair, tmp_path):
@@ -116,8 +116,8 @@ def test_empty_page(api, pair, tmp_path):
     source = tmp_path / "input.jsonl"
     source.write_text(scan.model_dump_json())
     output = tmp_path / "out"
-    api.run(source, tmp_path, output, opaque=True)
-    assert api.load_alpha(output, scan) == {}
+    api.ink_pass.run(api.process, source, tmp_path, output, opaque=True)
+    assert api.ink_pass.load_alpha(output, scan) == {}
     assert (output / "changes.jsonl").read_bytes() == b""
 
 
@@ -128,12 +128,12 @@ def test_no_partial_results_on_invalid_input(api, pair, tmp_path):
     source.write_text(scan.model_dump_json() + "\n" + second.model_dump_json())
     output = tmp_path / "trial"
     with pytest.raises(ValueError, match="cached image"):
-        api.run(source, tmp_path, output, opaque=True)
+        api.ink_pass.run(api.process, source, tmp_path, output, opaque=True)
     assert not output.exists()
     keep = tmp_path / "protect.jsonl"
     keep.write_text(json.dumps({"page": "book:1", "id": "missing"}))
     with pytest.raises(ValueError, match="unknown protected cut"):
-        api.run(source, tmp_path, output, opaque=True, protect=keep)
+        api.ink_pass.run(api.process, source, tmp_path, output, opaque=True, protect=keep)
     assert not output.exists()
 
 
@@ -171,7 +171,7 @@ def test_rejects_unverified_scan(api, pair, tmp_path):
     path.write_bytes(b"changed")
     output = tmp_path / "out"
     with pytest.raises(ValueError, match="digest"):
-        api.run(source, tmp_path, output, opaque=True)
+        api.ink_pass.run(api.process, source, tmp_path, output, opaque=True)
     assert not output.exists()
 
 
@@ -180,7 +180,10 @@ def test_second_pass_leaves_same_visibility(api, pair, tmp_path):
     source = tmp_path / "input.jsonl"
     source.write_text(scan.model_dump_json())
     initial, repeated = tmp_path / "initial", tmp_path / "repeated"
-    api.run(source, tmp_path, initial, opaque=True)
-    api.run(source, tmp_path, repeated, alpha=initial)
+    api.ink_pass.run(api.process, source, tmp_path, initial, opaque=True)
+    api.ink_pass.run(api.process, source, tmp_path, repeated, alpha=initial)
     assert (repeated / "changes.jsonl").read_bytes() == b""
-    assert api.plane_path(initial, scan).read_bytes() == api.plane_path(repeated, scan).read_bytes()
+    assert (
+        api.ink_pass.plane_path(initial, scan).read_bytes()
+        == api.ink_pass.plane_path(repeated, scan).read_bytes()
+    )
