@@ -262,7 +262,7 @@ describe('public v1 API', () => {
     expect(body.code_point).toBe('U+6F22');
     expect(body.count).toBe(6);
     expect(body.corpus_count).toBe(0);
-    expect(body.url).toBe('https://glyphatlas.org/character/U+6F22');
+    expect(body.url).toBe('https://glyphatlas.org/form/%E6%BC%A2');
     expect(body.samples.length).toBe(6);
     // Balanced mix: includes regular and running, not six cursive crops.
     const styles = body.samples.map((s: any) => s.style);

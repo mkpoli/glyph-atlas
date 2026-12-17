@@ -236,7 +236,7 @@
   const shownAddress = () => structure
     ? structureAddress(structure.id, picked?.code_point, displayOptions())
     : form
-      ? formAddress(form.id, form.grapheme, displayOptions())
+      ? formAddress(form.id, form.grapheme, displayOptions(), form.form)
       : picked?.code_point
       ? galleryAddress(picked, expand, { visual, style, ...(expand === 'variants' ? {} : { order: dateOrder, sort: dateOrder === 'book' ? bookSort : '', per: dateOrder === 'book' && bookPer !== BOOK_PER_DEFAULT ? bookPer : '', years: yearRange }), ...displayOptions() })
       // Text still being chosen from the candidate list is not a search yet.
@@ -1019,8 +1019,9 @@
   }
   function submitQuery(value = query) {
     const term = value.trim()
-    const written = keyText(term) ?? term
-    if (hasCharacterPage(written)) return pick({ code_point: pointOf(written), char: written })
+    const explicitCode = keyText(term)
+    const written = explicitCode ?? term
+    if (hasCharacterPage(written)) return pick({ code_point: pointOf(written), char: written }, explicitCode ? 'character' : 'grapheme')
     load()
   }
   function clearQuery() {
@@ -1819,7 +1820,7 @@
   function openPart(part) {
     if (split.active === part) return
     split.active = part; splitting = true
-    pick({ code_point: codesOf(part), char: part })
+    pick({ code_point: codesOf(part), char: part }, 'grapheme')
   }
   // The graphemes the browser lists, by key: a query's candidate shows in its grapheme's card when the
   // collection holds that very character, as the browser's card lists it. Needs fixing lists only reported
@@ -2131,7 +2132,7 @@
     <!-- What to look through: a character, a work, a fresh deal, and the script. A row too narrow for
          them all puts the scripts on a line of their own. -->
     <div class="toolbar-query">
-      <CharacterSearch bind:value={query} oninput={seek} onselect={pick} {browse} groupOf={searchGroups?.groupOf ?? (item => groupOf(graphemeByKey, item))} countOf={searchGroups?.countOf ?? (char => tileCounts ? tileCounts.forms.get(char) ?? 0 : undefined)} lead={run ? runLead : null}
+      <CharacterSearch bind:value={query} oninput={seek} onselect={item => pick(item, 'grapheme')} {browse} groupOf={searchGroups?.groupOf ?? (item => groupOf(graphemeByKey, item))} countOf={searchGroups?.countOf ?? (char => tileCounts ? tileCounts.forms.get(char) ?? 0 : undefined)} lead={run ? runLead : null}
                        onform={form => pick({ code_point: codesOf(form), char: form })}
                        token={grapheme ? charOf(grapheme) : ''} tokenLabel={t('explore.clearGrapheme', { grapheme: graphemeLabel(charOf(grapheme)) })} ontokenclear={() => select('')}
                        onsubmit={() => { clearTimeout(searchTimer); submitQuery() }}

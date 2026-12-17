@@ -247,6 +247,7 @@ describe('the forms routes on glyph-atlas-v3', () => {
     db.exec(`INSERT INTO representations(id,scheme,value) VALUES('r:ids','ids','⿱日𤴓'); INSERT INTO forms VALUES('f:ids','r:ids','u','t');`);
     const call = (path: string) => formsRoute(env, new Request('https://atlas.test' + path), path, new URLSearchParams(), tools, ctx());
     expect(await call('/atlas/forms/form/f%3Aids')).toMatchObject({ id: 'f:ids', scheme: 'ids', form: '⿱日𤴓', count: 0, items: [] });
+    expect(await call('/atlas/forms/form/' + encodeURIComponent('⿱日𤴓'))).toMatchObject({ id: 'f:ids', scheme: 'ids', form: '⿱日𤴓', count: 0, items: [] });
     await expect(call('/atlas/forms/form/f%3Anope')).rejects.toThrow('404 No such form.');
     expect(db.prepare(formCropsQuery()).all('f:ids')).toEqual([]);
     db.exec(`INSERT INTO current_claims(subject,predicate,scope,slot,crop,cut,status,object,members,supporting,claims,resolver,at)

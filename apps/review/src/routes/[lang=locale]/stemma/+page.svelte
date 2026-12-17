@@ -4,6 +4,8 @@
   import { replaceState } from '$app/navigation'
   import Seo from '$components/Seo.svelte'
   import { t, localize, formatNumber } from '$lib/i18n.svelte.js'
+  import { isSequence } from '$worker/representation.ts'
+  import { glyphSlug, isIvsText } from '$worker/urlSlug.ts'
 
   const FAMILY_COLOR = {
     rhyme: 'var(--accent)',
@@ -205,12 +207,10 @@
   function charHref(ch) {
     if (!ch) return localize('/')
     const chars = [...ch]
-    if (chars.length !== 1) return localize('/grapheme/' + encodeURIComponent(ch))
-    const cp = ch.codePointAt(0)
-    if (!cp || (cp >= 0xE000 && cp <= 0xF8FF) || (cp >= 0x2FF0 && cp <= 0x2FFF)) {
-      return localize('/grapheme/' + encodeURIComponent(ch))
+    if (chars.length === 1 || isIvsText(ch) || isSequence(ch)) {
+      return localize('/form/' + glyphSlug(ch))
     }
-    return localize('/character/U+' + cp.toString(16).toUpperCase().padStart(4, '0'))
+    return localize('/sequence/' + encodeURIComponent(ch))
   }
 
   function cropHref(pid) {

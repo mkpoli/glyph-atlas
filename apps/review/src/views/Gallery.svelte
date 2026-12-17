@@ -32,7 +32,7 @@
 {#if structured && here}<Seo title={`${structured.label} · ${t('chips.structure')}`} description={t('forms.glyphs.count', { count: gallery.familyTotal ?? gallery.local.length + gallery.corpus.length })}
      path={structureAddress(structured.id, gallery.picked?.code_point)}
      image={image ? new URL(image, page.url.origin).href : null} />{:else if formed && here}<Seo title={`${formed.form} · ${t('nav.forms')}`} description={t('forms.glyphs.count', { count: gallery.familyTotal ?? gallery.local.length + gallery.corpus.length })}
-     path={formAddress(formed.id, formed.grapheme)}
+     path={formAddress(formed.id, formed.grapheme, {}, formed.form)}
      image={image ? new URL(image, page.url.origin).href : null} />{:else if shown}<Seo title={galleryTitle(shown)} description={t('meta.character.description', { character: galleryName(shown), codePoint: named })}
      path={here ? canonicalAddress(gallery.picked, gallery.expand) : undefined}
      image={image && here ? new URL(image, page.url.origin).href : null} data={here && entry ? linkedData(entry, page.url.origin) : null} />{:else}<Seo />{/if}

@@ -1,5 +1,5 @@
 import { error, redirect } from '@sveltejs/kit'
-import { expandFor, graphemeAddress, graphemeOf, unslug } from './addresses.js'
+import { expandFor, formAddress, graphemeAddress, graphemeOf, unslug } from './addresses.js'
 import { cardGallery, galleryCard } from './gallery.js'
 import { structureDetail } from './layers.js'
 import { formGlyphs } from './forms.js'
@@ -8,6 +8,8 @@ import { keyText } from './codePoints.js'
 import { hasCharacterPage, pointOf } from './issues.js'
 import { runsWith } from './frequentRuns.js'
 import { localize } from './i18n.svelte.js'
+import { isSequence } from '../../../cloudflare/src/representation.ts'
+import { decodeGlyphSlug, isIvsText } from '../../../cloudflare/src/urlSlug.ts'
 
 /**
  * Server loader of a character's page and a grapheme's (`of`): its gallery with the scope, visual group,
@@ -94,9 +96,20 @@ export function inferFormGrapheme(found) {
  * only the crops carrying that form.
  */
 export async function loadFormGallery({ fetch, params, url }) {
+  const decoded = decodeGlyphSlug(params.id)
+  if (decoded && !isIvsText(decoded.text) && !isSequence(decoded.text) && (hasCharacterPage(decoded.text) || /^\P{M}\p{M}+$/u.test(decoded.text))) {
+    return loadGallery('character', { fetch, params: { ...params, code: params.id }, url })
+  }
   const refused = e => error(e.status === 404 ? 404 : 503, { message: e.message, code: e.code === 'busy' ? 'busy' : undefined })
-  const askedGrapheme = url.searchParams.get('grapheme') ?? ''
-  const found = await formGlyphs(params.id, { fetch }).catch(refused)
+  const rawGrapheme = url.searchParams.get('grapheme') ?? ''
+  const askedGrapheme = rawGrapheme ? (unslug(rawGrapheme) ?? rawGrapheme) : ''
+  const found = await formGlyphs(decoded ? decoded.text : params.id, { fetch }).catch(refused)
+  if (/^fm:/i.test(params.id) && found.scheme !== 'unicode' && found.form) {
+    const [path, query] = formAddress(found.id, rawGrapheme, {}, found.form).split('?')
+    const extra = new URLSearchParams(url.searchParams)
+    if (query) for (const [k, v] of new URLSearchParams(query)) extra.set(k, v)
+    redirect(301, localize(path, params.lang) + (extra.size ? '?' + extra : ''))
+  }
   const local = (found.items ?? []).filter(item => item.origin !== 'corpus').map(item => ({ ...item, origin: 'collection' }))
   const corpus = (found.items ?? []).filter(item => item.origin === 'corpus').map(item => ({ ...item, label: writtenLabel(item), origin: 'corpus' }))
   const headCode = askedGrapheme || inferFormGrapheme(found)
@@ -115,7 +128,7 @@ export async function loadFormGallery({ fetch, params, url }) {
     gallery: {
       picked: card,
       expand: 'grapheme',
-      form: { id: found.id, scheme: found.scheme, form: found.form, grapheme: askedGrapheme },
+      form: { id: found.id, scheme: found.scheme, form: found.form, grapheme: rawGrapheme },
       visual: '', style: '', order: '', years: '', styled: false,
       localStyles: null, corpusStyles: null, localStylesReviewed: null, corpusStylesReviewed: null, localStylesFlagged: null, corpusStylesFlagged: null,
       local, localAfter: null, total: local.length, available: local.length, withheld: 0,

@@ -4,6 +4,7 @@
 // same entry from the record they render. Nothing is stated that the record does not carry;
 // attributions stay verbatim.
 import { graphemeLabel, labelClusters } from './graphemeLabel';
+import { slugFromCodePoint } from './urlSlug';
 
 type Json = Record<string, any>;
 
@@ -101,7 +102,7 @@ export function characterEntry(kind: 'grapheme' | 'form', card: Json): Entry {
   const codePoint = String(named.code_point);
   const char = text(named.char) ?? null, label = char && kind === 'grapheme' ? graphemeLabel(char) : char;
   return { kind, id: slug(codePoint), label, ...(char && label !== char ? { key: char } : {}), codePoint,
-    path: `/${kind === 'grapheme' ? 'grapheme' : 'character'}/${slug(codePoint)}` };
+    path: `/${kind === 'grapheme' ? 'grapheme' : 'form'}/${slugFromCodePoint(codePoint)}` };
 }
 
 export const FORMATS = ['csl', 'bibtex', 'hayagriva'] as const;

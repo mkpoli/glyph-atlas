@@ -1,6 +1,7 @@
 import { env } from '$env/dynamic/private'
 import { version as buildVersion } from '$app/environment'
 import { PASS_HEADER } from '../../cloudflare/src/rateLimit.ts'
+import { canonicalRedirectPath } from '../../cloudflare/src/urlSlug.ts'
 import { LOCALES, LOCALE_COOKIE, isLocale, loadLocale, localize, negotiate } from '$lib/i18n.svelte.js'
 import { THEME_COOKIE, colorScheme, isTheme, themeColorMedia } from '$lib/theme.js'
 import { TYPEFACE_COOKIE, isTypeface } from '$lib/typeface.js'
@@ -95,6 +96,10 @@ export async function handle({ event, resolve }) {
     const typeface = isTypeface(event.cookies.get(TYPEFACE_COOKIE)) ? event.cookies.get(TYPEFACE_COOKIE) : 'sans'
     const fontSource = isFontSource(event.cookies.get(FONT_SOURCE_COOKIE)) ? event.cookies.get(FONT_SOURCE_COOKIE) : 'web'
     const strippedPath = '/' + rest.join('/')
+    if (!event.isDataRequest) {
+      const redirected = canonicalRedirectPath(strippedPath)
+      if (redirected) return new Response(null, { status: 301, headers: { location: localize(redirected, first) + search, 'cache-control': 'public, max-age=86400' } })
+    }
     const bridge = globalThis.__GLYPH_ATLAS_API__
     const htmlVersion = bridge?.publicationVersion ?? bridge?.catalogueVersion
     const edgeCache = typeof caches !== 'undefined' && !env.ATLAS_REVIEW_API && !event.isDataRequest && !event.isSubRequest && event.platform?.env && event.platform?.ctx && htmlVersion && isCacheableHtmlRequest(event.request, strippedPath)
@@ -130,7 +135,8 @@ export async function handle({ event, resolve }) {
   // Leading slashes are collapsed so the target stays on this site (`//example.com` would leave it).
   const known = LANGUAGE_TAG.test(first) && LOCALES.find(locale => locale.tag.toLowerCase() === first.toLowerCase())
   const page = '/' + (LANGUAGE_TAG.test(first) ? rest : [first, ...rest]).join('/').replace(/^[/\\]+/, '')
-  return moved(302, localize(page, known ? known.tag : preferred(event)) + search)
+  const canonical = canonicalRedirectPath(page) ?? page
+  return moved(302, localize(canonical, known ? known.tag : preferred(event)) + search)
 }
 
 export function handleError({ error, event, status, message }) {

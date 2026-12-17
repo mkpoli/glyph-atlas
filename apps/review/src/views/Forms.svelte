@@ -20,7 +20,7 @@
   import { number } from '../lib/client.js'
   import { suggest } from '../lib/layers.js'
   import { t, around, localize } from '../lib/i18n.svelte.js'
-  import { graphemeAddress } from '../lib/addresses.js'
+  import { graphemeAddress, slug } from '../lib/addresses.js'
   import { graphemeLabel, labelParts, labelSize } from '$worker/graphemeLabel.ts'
   import { originTitle } from '../lib/origin.js'
 
@@ -156,7 +156,7 @@
   async function pick(codePoint, keep = false) {
     error = ''
     code = codePoint
-    const address = localize('/forms/' + codePoint)
+    const address = localize('/forms/' + slug(codePoint))
     if (page.url.pathname !== address) replaceState(address, page.state)
     const keepId = keep ? current?.items[active]?.id : null
     if (!keep) loadingFamily = codePoint

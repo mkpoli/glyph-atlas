@@ -24,7 +24,7 @@
   import { signedInUser } from '../lib/session.svelte.js'
   import { page } from '$app/state'
   import { t, withText, formatNumber, localize } from '../lib/i18n.svelte.js'
-  import { characterAddress, formAddress, graphemeAddress, structureAddress } from '../lib/addresses.js'
+  import { characterAddress, formAddress, graphemeAddress, slug, structureAddress } from '../lib/addresses.js'
   import { roundAddress } from '../lib/reviewRounds.js'
   import { runAddress } from '../lib/ngrams.js'
   import { originTitle } from '../lib/origin.js'
@@ -267,7 +267,7 @@
             {@const current = Boolean(v.form && form?.id === v.form)}
             <svelte:element this={v.form && !current ? 'a' : 'span'} class="member figure-choice"
               aria-current={current ? 'page' : undefined}
-              href={v.form && !current ? localize(formAddress(v.form, grapheme?.code_point)) : undefined}
+              href={v.form && !current ? localize(formAddress(v.form, grapheme?.code_point, {}, v.char)) : undefined}
               {@attach idsCard(idsTextOf(v), { char: v.char })}>
               <ReferenceGlyph char={v.char} /><small class="use">{tianSelector}</small>
               {#if crops(v)}<small class="use">{formatNumber(crops(v))}</small>{/if}
@@ -281,7 +281,7 @@
             {#if v.form && form?.id === v.form}
               <span class="variant" aria-current="page" title={crops(v) ? t('explore.meta.glyphs', { count: crops(v) }) : v.char}><FormText text={v.char} />{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</span>
             {:else if v.form}
-              <a class="variant" href={localize(formAddress(v.form, grapheme?.code_point))} title={crops(v) ? t('explore.meta.glyphs', { count: crops(v) }) : v.char}><FormText text={v.char} />{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</a>
+              <a class="variant" href={localize(formAddress(v.form, grapheme?.code_point, {}, v.char))} title={crops(v) ? t('explore.meta.glyphs', { count: crops(v) }) : v.char}><FormText text={v.char} />{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</a>
             {:else}
               <span class="variant unencoded" title={crops(v) ? t('explore.meta.glyphs', { count: crops(v) }) : v.char}><FormText text={v.char} />{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</span>
             {/if}
@@ -346,7 +346,7 @@
     <div class="layer-row forms-row">
       <span class="layer-label">{t('chips.glyphs')}</span>
       <span>{#if form}<FormText text={form.form} />{:else if whole}<ScriptLine line={{ ...withText('cite.label.grapheme', 'char', { char: card.char, codePoint: card.code_point }), ...labelParts(card.char) }} />{:else}<ScriptText text={card.char} script={card.script} />{/if}</span>
-      {#if formsFamily}<a class="forms-link" href={localize('/forms/' + formsFamily)}>{t('nav.forms')} →</a>{/if}
+      {#if formsFamily}<a class="forms-link" href={localize('/forms/' + slug(formsFamily))}>{t('nav.forms')} →</a>{/if}
       {#if card.code_point}<a class="forms-link" href={localize(chronologyAddress(card.code_point, { scope: whole ? 'grapheme' : '' }))}>{t('nav.chronology')} →</a>{/if}
       {#if grapheme?.code_point}<a class="forms-link" href={localize(roundAddress(grapheme.code_point))}>{t('nav.quickReview')} →</a>{/if}
       {#if entry}<Cite {entry} class="cite-link" />{/if}

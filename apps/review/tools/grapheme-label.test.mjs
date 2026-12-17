@@ -48,12 +48,12 @@ describe('what stands for a grapheme', () => {
     expect([galleryName({ char: '仮', of: 'grapheme' }), galleryName({ char: '仮', of: 'character' })]).toEqual(['假仮', '仮'])
     expect(galleryTitle({ char: '仮', code_point: 'U+4EEE', of: 'grapheme' })).toBe('cite.label.grapheme 假仮 U+4EEE')
     expect(galleryTitle({ char: '仮', code_point: 'U+4EEE', of: 'character' })).toBe('仮 (U+4EEE)')
-    expect(characterEntry('grapheme', card)).toEqual({ kind: 'grapheme', id: 'U+4EEE', label: '假仮', key: '仮', codePoint: 'U+4EEE', path: '/grapheme/U+4EEE' })
+    expect(characterEntry('grapheme', card)).toEqual({ kind: 'grapheme', id: 'U+4EEE', label: '假仮', key: '仮', codePoint: 'U+4EEE', path: '/grapheme/%E4%BB%AE' })
     expect(characterEntry('form', { code_point: 'U+4EEE', char: '仮' }).label).toBe('仮')
-    expect(linkedData(characterEntry('grapheme', card), 'https://glyphatlas.org')).toMatchObject({ name: '仮', alternateName: ['假'], termCode: 'U+4EEE', url: 'https://glyphatlas.org/grapheme/U+4EEE' })
+    expect(linkedData(characterEntry('grapheme', card), 'https://glyphatlas.org')).toMatchObject({ name: '仮', alternateName: ['假'], termCode: 'U+4EEE', url: 'https://glyphatlas.org/grapheme/%E4%BB%AE' })
     expect(linkedData(characterEntry('grapheme', { code_point: 'U+56F3', char: '図' }), '')).toMatchObject({ name: '図', alternateName: ['圖', '图'] })
     expect(linkedData(characterEntry('grapheme', { code_point: 'U+30FF', char: 'ヿ' }), '')).not.toHaveProperty('alternateName')
-    expect(graphemeAddress('U+4EEE', '仮')).toBe('/grapheme/U+4EEE')
+    expect(graphemeAddress('U+4EEE', '仮')).toBe('/grapheme/%E4%BB%AE')
   })
   it('leaves the key a bibliography cites a grapheme by', () => {
     const entry = characterEntry('grapheme', card), day = [2026, 11, 24]
@@ -64,7 +64,7 @@ describe('what stands for a grapheme', () => {
   })
   it('names a time axis by what its scope is of, with that one\'s code point, and a script for a character alone', () => {
     const kana = { code_point: 'U+30CD', char: 'ネ', script: 'katakana', grapheme: { code_point: 'U+306D', char: 'ね' } }, of = (card, scope) => { const { label, code_point, script, path } = chronologyName(card, scope); return [label, code_point, script, path] }
-    expect([of(card, 'grapheme'), of(card, '')]).toEqual([['假仮', 'U+4EEE', '', '/chronology/U+4EEE?scope=grapheme'], ['假', 'U+5047', undefined, '/chronology/U+5047']])
-    expect([of(kana, 'grapheme'), of(kana, '')]).toEqual([['ねネ𛄧', 'U+306D', '', '/chronology/U+306D?scope=grapheme'], ['ネ', 'U+30CD', 'katakana', '/chronology/U+30CD']])
+    expect([of(card, 'grapheme'), of(card, '')]).toEqual([['假仮', 'U+4EEE', '', '/chronology/%E4%BB%AE?scope=grapheme'], ['假', 'U+5047', undefined, '/chronology/%E5%81%87']])
+    expect([of(kana, 'grapheme'), of(kana, '')]).toEqual([['ねネ𛄧', 'U+306D', '', '/chronology/%E3%81%AD?scope=grapheme'], ['ネ', 'U+30CD', 'katakana', '/chronology/%E3%83%8D']])
   })
 })

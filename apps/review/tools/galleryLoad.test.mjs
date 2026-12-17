@@ -77,8 +77,8 @@ describe('loadFormGallery', () => {
     }
     const { gallery } = await loadFormGallery({
       fetch,
-      params: { id: 'fm:abc' },
-      url: new URL('https://glyphatlas.org/en/form/fm%3Aabc'),
+      params: { id: '說U+E0102', lang: 'en' },
+      url: new URL('https://glyphatlas.org/en/form/%E8%AA%AAU+E0102'),
     })
     expect(gallery.picked.code_point).toBe('U+8AAC')
     expect(gallery.expand).toBe('grapheme')
@@ -87,6 +87,26 @@ describe('loadFormGallery', () => {
     expect(gallery.corpus.map(i => i.id)).toEqual(['c1'])
     expect(gallery.familyTotal).toBe(2)
     expect(requested.some(u => u.startsWith('/layers/characters/U%2B8AAC'))).toBe(true)
+  })
+
+  it('301-redirects fm: IDs for named IVS/IDS forms to their text-first /form/ slug', async () => {
+    const fetch = async url => {
+      if (String(url).startsWith('/atlas/forms/form/')) {
+        return Response.json({ id: 'fm:abc', scheme: 'ivs', form: '說\u{E0102}', count: 0, items: [] })
+      }
+      return new Response('not found', { status: 404 })
+    }
+    let thrown = null
+    try {
+      await loadFormGallery({
+        fetch,
+        params: { id: 'fm:abc', lang: 'en' },
+        url: new URL('https://glyphatlas.org/en/form/fm%3Aabc'),
+      })
+    } catch (e) {
+      thrown = e
+    }
+    expect(thrown).toMatchObject({ status: 301, location: '/en/form/%E8%AA%AAU+E0102' })
   })
 
   it('falls back to a synthetic card when an IDS form has no crops and no grapheme param', async () => {
@@ -98,8 +118,8 @@ describe('loadFormGallery', () => {
     }
     const { gallery } = await loadFormGallery({
       fetch,
-      params: { id: 'fm:empty' },
-      url: new URL('https://glyphatlas.org/en/form/fm%3Aempty'),
+      params: { id: '⿱日𤴓', lang: 'en' },
+      url: new URL('https://glyphatlas.org/en/form/%E2%BF%B1%E6%97%A5%F0%A4%B4%93'),
     })
     expect(gallery.picked.code_point).toBe('')
     expect(gallery.picked.variants.forms[0].form).toBe('fm:empty')
