@@ -13,7 +13,7 @@ import { drawnHeads, formed } from '../forms';
 import { drawnForm } from '../representation';
 import { cropNow, filedRuns, planFormUndo, planReviewForm } from './claims';
 import { inspected } from './crop';
-import { FORM_COLUMNS, FORM_JOINS, STYLE_KIND, STYLE_TARGET, codePoints, foundCrop, formRow, recordQuery, redrawLimits, resolveDerivedContext, styleFields, type FormColumns, type RecordRow } from '../cropRecords';
+import { FORM_COLUMNS, FORM_JOINS, STYLE_KIND, STYLE_TARGET, codePoints, collectedScan, foundCrop, formRow, recordQuery, redrawLimits, resolveDerivedContext, styleFields, type FormColumns, type RecordRow } from '../cropRecords';
 import { resolveCrops } from '../ledger';
 import { body, canonical, compose, graphemeKey, graphemeText, text, unified, writtenCharacter } from '../input';
 import { readRecords, recordKey } from '../records';
@@ -162,8 +162,8 @@ async function pageBoundsFor(env: Env, row: Current): Promise<Box | null> {
   }
   const key = row.data.source?.page_id ?? row.data.page_id ?? null;
   if (typeof key !== 'string' || !key) return null;
-  const corpus = await corpusPageByKey(env, key);
-  const w = Number(corpus?.page?.width), h = Number(corpus?.page?.height);
+  const page = await collectedScan(env, row.data) ?? (await corpusPageByKey(env, key))?.page;
+  const w = Number(page?.width), h = Number(page?.height);
   return w > 0 && h > 0 ? { x: 0, y: 0, w, h } : null;
 }
 
