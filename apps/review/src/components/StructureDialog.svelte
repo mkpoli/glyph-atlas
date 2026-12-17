@@ -14,7 +14,7 @@
   import FormText from './FormText.svelte'
   import IdsLabel from './IdsLabel.svelte'
   import CharacterSearch from './CharacterSearch.svelte'
-  import { setStructure, setStructuresBatch, setFold, setStructureOrder, setFormLink, setStructureBoardForm } from '../lib/cropForms.js'
+  import { setStructure, setStructuresBatch, setFold, setStructureOrder, setFormLink, setStructureBoardForm, getStructureHistory, recordStructureHistory, restoreStructureHistory } from '../lib/cropForms.js'
   import { composable, customStructure, formLinkGroups, headTarget, NAMES, proposed } from '../lib/structures.js'
   import { isDescription } from '../lib/ids.js'
   import { signedInUser } from '../lib/session.svelte.js'
@@ -28,6 +28,9 @@
   let renaming = $state(null), renameDraft = $state(''), renameComposing = $state(false), renameInput = $state(null)
   let trays = $state([]), folds = $state(new Map()), held = $state(null), lifted = $state(null), over = $state(null), reorderAt = $state(null), linkOver = $state(null), dragging = $state(false)
   let formLinks = $state([]), justLinked = $state(null)
+  let history = $state([]), historyOpen = $state(false), historyLoading = $state(false)
+  let cursorVersion = $state(null), redoStack = $state([])
+  let pendingConfirm = $state(null)
   let busy = $state(null), landed = $state(null), highlighted = $state(null), error = $state(''), notice = $state(''), said = $state('')
   let appliedInitialOrder = false
   const orderKey = $derived((grapheme || of || '').trim())
@@ -148,10 +151,128 @@
   }
   let wrote = false
 
+  const canUndo = $derived.by(() => {
+    if (!me || busy || !history.length) return false
+    const cur = cursorVersion ?? history[0]?.version
+    return history.some(item => item.version < cur)
+  })
+  const canRedo = $derived(Boolean(me && !busy && redoStack.length))
+
+  function captureSnapshot() {
+    return {
+      placements: listed.map(form => {
+        const stands = known.get(form.char)
+        const inner = stands ? (stands.part?.id ?? stands.id) : null
+        const label = stands ? (stands.part?.label ?? stands.label) : undefined
+        const claimed = Boolean(stands && (mineOf(form.char) || stands.by?.length))
+        return { form: form.char, structure: inner, ...(label ? { label } : {}), ...(claimed ? { claimed: true } : {}) }
+      }),
+      folds: [...folds.entries()].map(([part, link]) => ({ part, head: link.head })),
+      order: heads.map(tray => tray.id),
+      links: formLinks.map(({ a, b }) => ({ a, b })),
+      added: added.map(form => form.char),
+    }
+  }
+  async function loadHistory() {
+    if (!orderKey) return
+    historyLoading = true
+    try {
+      const res = await getStructureHistory(orderKey)
+      history = res.items ?? []
+      if (cursorVersion == null && history.length) cursorVersion = history[0].version
+    } catch { /* non-fatal */ } finally { historyLoading = false }
+  }
+  async function logOp(action, summary, baseline = null) {
+    if (!orderKey || !me) return
+    try {
+      const res = await recordStructureHistory(orderKey, {
+        action,
+        summary,
+        snapshot: captureSnapshot(),
+        ...(history.length === 0 && baseline ? { baseline } : {}),
+      })
+      history = res.items ?? history
+      cursorVersion = res.version ?? cursorVersion
+      redoStack = []
+    } catch { /* non-fatal: primary write already succeeded */ }
+  }
+  async function applyRestore(version, { action = 'restore', nextCursor = version, pushRedo = null } = {}) {
+    if (!orderKey || !me || busy) return
+    pendingConfirm = null
+    release()
+    busy = 'history'
+    error = ''
+    notice = ''
+    wrote = true
+    try {
+      const res = await restoreStructureHistory(orderKey, version, { action })
+      history = res.items ?? history
+      cursorVersion = nextCursor
+      if (pushRedo != null) redoStack = [...redoStack, pushRedo]
+      else if (action === 'restore') redoStack = []
+      const snap = res.snapshot
+      if (snap) {
+        const baseSet = new Set(forms.map(f => f.char))
+        added = (snap.added ?? []).filter(char => composable(char) && !baseSet.has(char)).map(char => ({ char, script: '', lang: '' }))
+        formLinks = (snap.links ?? []).map(l => ({ ...l, by: me }))
+        if (snap.order?.length) {
+          const rank = new Map(snap.order.map((tid, idx) => [tid, idx]))
+          trays = [...trays].sort((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity))
+        }
+      }
+      await refresh([...new Set([...listed.map(f => f.char), ...(snap?.added ?? []), ...(snap?.placements?.map(p => p.form) ?? [])])])
+      onupdate?.(known, heads.map(tray => tray.id))
+      changed(known)
+      said = t('structure.restored', { version })
+    } catch (failure) {
+      error = failure.message
+    } finally {
+      busy = null
+    }
+  }
+  function undo() {
+    if (!canUndo) return
+    const cur = cursorVersion ?? history[0]?.version
+    const target = history.find(item => item.version < cur)
+    if (!target) return
+    return applyRestore(target.version, { action: 'undo', nextCursor: target.version, pushRedo: cur })
+  }
+  function redo() {
+    if (!canRedo) return
+    const targetVersion = redoStack[redoStack.length - 1]
+    redoStack = redoStack.slice(0, -1)
+    return applyRestore(targetVersion, { action: 'redo', nextCursor: targetVersion })
+  }
+  function formatTime(iso) {
+    if (!iso) return ''
+    try {
+      return new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+    } catch { return iso.slice(0, 16).replace('T', ' ') }
+  }
+  function handleDialogKeydown(event) {
+    if (event.key === 'Escape' && pendingConfirm) {
+      event.preventDefault()
+      event.stopPropagation()
+      pendingConfirm = null
+      return
+    }
+    if (!me || busy) return
+    const tag = event.target?.tagName
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return
+    const mod = event.metaKey || event.ctrlKey
+    if (!mod) return
+    if (event.key.toLowerCase() === 'z' && !event.shiftKey) {
+      if (canUndo) { event.preventDefault(); undo() }
+    } else if ((event.key.toLowerCase() === 'z' && event.shiftKey) || event.key.toLowerCase() === 'y') {
+      if (canRedo) { event.preventDefault(); redo() }
+    }
+  }
+
   // A move shows at once, reflects immediately to the parent page via `onupdate`, and is read again
   // once saved. A save the site refuses restores the prior snapshot.
-  async function commit(mark, to, change, save, { dropIds = null, checkDispute = true } = {}) {
+  async function commit(mark, to, change, save, { dropIds = null, checkDispute = true, action = 'edit', summary = '' } = {}) {
     const before = [known, trays, folds], item = () => mark.tray ? labelOf(mark.tray) : mark
+    const baseline = captureSnapshot()
     const focus = () => (mark.tray ? handleOf(mark.tray) : chipOf(mark))?.focus({ preventScroll: true })
     busy = mark.tray ?? mark; error = ''; notice = ''; wrote = true; reads += 1
     change()
@@ -166,6 +287,7 @@
     if (saved) {
       onupdate?.(known, heads.map(tray => tray.id))
       changed(known)
+      logOp(action, summary || item(), baseline)
     }
     const stood = mark.tray ? headOf(mark.tray) : innerOf(mark)
     const laid = mark.tray && folds.has(mark.tray) && !folds.get(mark.tray).by.length
@@ -178,7 +300,7 @@
   function place(char, tray) {
     if (innerOf(char) === tray.id && !proposedHere(char)) return
     if (mineOf(char) && home.get(char) === tray.id) return takeOut(char)
-    return commit(char, tray.id, () => { known = new Map([...known, [char, standsIn(tray.id, [me])]]); landed = tray.id }, () => setStructure(char, tray.target))
+    return commit(char, tray.id, () => { known = new Map([...known, [char, standsIn(tray.id, [me])]]); landed = tray.id }, () => setStructure(char, tray.target), { action: 'place', summary: `${char} → ${tray.label}` })
   }
   function takeOut(char) {
     const mine = mineOf(char), back = home.get(char)
@@ -187,21 +309,34 @@
     return commit(char, back, () => {
       if (back) { known = new Map([...known, [char, standsIn(back, null)]]); landed = back }
       else { const next = new Map(known); next.delete(char); known = next }
-    }, () => setStructure(char, { structure: mine }, { remove: true }))
+    }, () => setStructure(char, { structure: mine }, { remove: true }), { action: 'take_out', summary: `${char} ✕ ${labelOf(mine) || ''}`.trim() })
   }
   function dissociate(char) {
     if (!me || busy || !innerOf(char)) return
+    const fromLabel = labelOf(innerOf(char))
     release()
     return commit(char, null, () => {
       const next = new Map(known)
       next.delete(char)
       known = next
-    }, () => setStructure(char, {}, { dissociate: true }), { checkDispute: false })
+    }, () => setStructure(char, {}, { dissociate: true }), { checkDispute: false, action: 'dissociate', summary: `${char} ✕ ${fromLabel || ''}`.trim() })
+  }
+  function requestDismissForm(char) {
+    if (!me || busy) return
+    const structureLabel = labelOf(innerOf(char))
+    const message = isAdded(char)
+      ? t('structure.confirmRemoveForm', { form: char })
+      : t('structure.confirmDissociateForm', { form: char, structure: structureLabel || '' })
+    pendingConfirm = {
+      message,
+      onConfirm: () => { pendingConfirm = null; dismissForm(char) },
+    }
   }
   async function dismissForm(char) {
     if (!me || busy) return
     if (isAdded(char)) {
       const mine = mineOf(char)
+      const baseline = captureSnapshot()
       release()
       const prevAdded = added, prevKnown = known
       added = added.filter(form => form.char !== char)
@@ -215,6 +350,7 @@
         if (orderKey) await setStructureBoardForm(orderKey, char, { remove: true })
         if (mine) await setStructure(char, { structure: mine }, { remove: true })
         changed(known)
+        logOp('remove_form', `− ${char}`, baseline)
       } catch (failure) {
         added = prevAdded
         known = prevKnown
@@ -236,7 +372,7 @@
         : stands.id === from ? [char, { ...stands, id: into, label: head.label }] : [char, stands]))
       folds = new Map([...[...folds].map(([part, link]) => [part, link.head === from ? { ...link, head: into } : link]), [from, { head: into, by: [me] }]])
       landed = into
-    }, () => setFold(tray.target, head.target))
+    }, () => setFold(tray.target, head.target), { action: 'fold', summary: `${tray.label} ⊂ ${head.label}` })
   }
   // The reader's fold of a tray taken back: it stands on its own again, unless another reader folds it too.
   function split(from) {
@@ -247,7 +383,7 @@
       known = new Map([...known].map(([char, stands]) => stands.part?.id === from ? [char, { ...stands, id: from, label: tray.label, part: null }] : [char, stands]))
       folds = new Map([...folds].filter(([part]) => part !== from))
       landed = from
-    }, () => setFold({ structure: from }, null))
+    }, () => setFold({ structure: from }, null), { action: 'split', summary: `Split ${tray.label}` })
   }
 
   // Folder rename: empty folder renames in place; non-empty folder moves all its forms atomically.
@@ -331,8 +467,16 @@
           if (part.id !== targetId) await setFold(part.target, targetSpec)
         }
       },
-      { dropIds, checkDispute: false },
+      { dropIds, checkDispute: false, action: 'rename_folder', summary: `${tray.label} → ${targetLabel}` },
     )
+  }
+
+  function requestRemoveFolder(tray) {
+    if (busy || !me) return
+    pendingConfirm = {
+      message: t('structure.confirmDeleteFolder', { structure: tray.label, count: tray.forms.length }),
+      onConfirm: () => { pendingConfirm = null; removeFolder(tray) },
+    }
   }
 
   // Folder removal: empty folder disappears immediately; folded sub-folder splits off; folder with
@@ -373,7 +517,7 @@
         if (dropIds) trays = trays.filter(other => !dropIds.has(other.id))
       },
       () => setStructuresBatch(mine.map(form => ({ form: form.char, structure: tray.id, remove: true }))),
-      { dropIds, checkDispute: false },
+      { dropIds, checkDispute: false, action: 'delete_folder', summary: `− ${tray.label}` },
     )
   }
 
@@ -382,6 +526,7 @@
     const fromIdx = trays.findIndex(tray => tray.id === fromId)
     const targetIdx = trays.findIndex(tray => tray.id === targetId)
     if (fromIdx < 0 || targetIdx < 0) return
+    const baseline = captureSnapshot()
     const prevTrays = trays
     const beforeHeads = heads.map(tray => tray.id)
     const next = [...trays]
@@ -407,6 +552,7 @@
     try {
       await setStructureOrder(orderKey, afterHeads)
       changed(known)
+      logOp('reorder', `${labelOf(fromId)} #${pos}`, baseline)
     } catch (failure) {
       trays = prevTrays
       onupdate?.(known, beforeHeads)
@@ -423,6 +569,7 @@
     if (busy || !me || !fromChar || !targetChar || fromChar === targetChar) return
     const [a, b] = canonicalPair(fromChar, targetChar)
     if (areLinked(a, b)) return
+    const baseline = captureSnapshot()
     const prevLinks = formLinks
     formLinks = [...formLinks, { a, b, by: me }]
     const targetTrayId = innerOf(targetChar)
@@ -441,7 +588,7 @@
     try {
       await setFormLink(a, b, { grapheme: orderKey })
       if (targetTray) await place(fromChar, targetTray)
-      else changed(known)
+      else { changed(known); logOp('link', `${a} ↔ ${b}`, baseline) }
     } catch (failure) {
       formLinks = prevLinks
       justLinked = null
@@ -452,6 +599,7 @@
     if (busy || !me) return
     const [a, b] = canonicalPair(aChar, bChar)
     if (!areLinked(a, b)) return
+    const baseline = captureSnapshot()
     const prevLinks = formLinks
     formLinks = formLinks.filter(link => !(link.a === a && link.b === b))
     error = ''
@@ -461,6 +609,7 @@
     try {
       await setFormLink(a, b, { grapheme: orderKey, remove: true })
       changed(known)
+      logOp('unlink', `${a} ↮ ${b}`, baseline)
     } catch (failure) {
       formLinks = prevLinks
       error = failure.message
@@ -735,6 +884,7 @@
     if (!composable(item.char)) return
     const wasListed = listed.some(form => form.char === item.char)
     if (!wasListed) {
+      const baseline = captureSnapshot()
       const prevAdded = added
       added = [...added, { char: item.char, script: item.script ?? '', lang: item.lang ?? '' }]
       wrote = true
@@ -743,6 +893,7 @@
         await refresh([item.char])
         onupdate?.(known, heads.map(tray => tray.id))
         changed(known)
+        logOp('add_form', `+ ${item.char}`, baseline)
       } catch (failure) {
         added = prevAdded
         error = failure.message
@@ -813,7 +964,8 @@
 
   const titleOf = form => form.regions ? `${form.char} ${form.regions}` : proposedHere(form.char) ? `${form.char} · ${t('chips.derived')}` : form.char
   function cancel(event) {
-    if (renaming) { event.preventDefault(); cancelRename(true) }
+    if (pendingConfirm) { event.preventDefault(); pendingConfirm = null }
+    else if (renaming) { event.preventDefault(); cancelRename(true) }
     else if (held || lifted) { event.preventDefault(); release() }
     else if (creating) { event.preventDefault(); creating = false }
   }
@@ -821,6 +973,7 @@
   onMount(() => {
     if (!dialog.open) dialog.showModal()
     absorb(opened)
+    loadHistory()
     if (initialRename && me) {
       const target = trays.find(tray => tray.id === initialRename)
       if (target) startRename(target)
@@ -845,7 +998,7 @@
     onclick={event => tap(event, 'form', form.char)} onkeydown={event => keys(event, 'form', form.char)}>
     <FormText text={form.char} ids={(known.get(form.char)?.part ?? known.get(form.char))?.label ?? ''} script={form.script} lang={form.lang} />{#if proposedHere(form.char)}<sup aria-hidden="true">*</sup>{/if}
   </button>{#if removable}<button type="button" class="take" class:subtle={!mine} disabled={Boolean(busy)} aria-label={t('structure.take', { form: form.char })} title={t('structure.take', { form: form.char })}
-    onclick={event => { event.stopPropagation(); dismissForm(form.char) }}>×</button>{/if}
+    onclick={event => { event.stopPropagation(); requestDismissForm(form.char) }}>×</button>{/if}
 {/snippet}
 
 {#snippet linkIcon()}
@@ -930,7 +1083,7 @@
           <button type="button" class="tray-act remove" disabled={Boolean(busy)}
             aria-label={foldedByMe(tray.id) ? t('structure.split', { structure: tray.label }) : t('structure.removeFolder', { structure: tray.label })}
             title={foldedByMe(tray.id) ? t('structure.split', { structure: tray.label }) : t('structure.remove')}
-            onclick={event => { event.stopPropagation(); removeFolder(tray) }}>×</button>
+            onclick={event => { event.stopPropagation(); requestRemoveFolder(tray) }}>×</button>
         </div>
       {/if}
     </div>
@@ -952,11 +1105,53 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <dialog class="structure-dialog" bind:this={dialog} aria-labelledby="{id}-title" oncancel={cancel} onclose={closed}
-  onpointerdown={dialogPointerDown} onpointerup={dialogPointerUp}>
+  onkeydown={handleDialogKeydown} onpointerdown={dialogPointerDown} onpointerup={dialogPointerUp}>
   <header>
     <h1 class="overline" id="{id}-title">{t('structure.arrange')}</h1>
-    <button type="button" class="icon-button" aria-label={t('structure.close')} onclick={() => dialog.close()}>×</button>
+    <div class="header-actions">
+      {#if me}
+        <button type="button" class="hdr-btn" disabled={!canUndo} title="{t('structure.undo')} (Ctrl+Z)" aria-label={t('structure.undo')} onclick={undo}>↶ {t('structure.undo')}</button>
+        <button type="button" class="hdr-btn" disabled={!canRedo} title="{t('structure.redo')} (Ctrl+Shift+Z)" aria-label={t('structure.redo')} onclick={redo}>↷ {t('structure.redo')}</button>
+      {/if}
+      {#if orderKey}
+        <button type="button" class="hdr-btn" class:active={historyOpen} aria-expanded={historyOpen} onclick={() => { historyOpen = !historyOpen; if (historyOpen) loadHistory() }}>
+          {t('structure.history')}{#if history.length}<span class="hdr-badge">{history.length}</span>{/if}
+        </button>
+      {/if}
+      <button type="button" class="icon-button" aria-label={t('structure.close')} onclick={() => dialog.close()}>×</button>
+    </div>
   </header>
+  {#if pendingConfirm}
+    <div class="confirm-bar" role="alertdialog" aria-live="assertive">
+      <span class="confirm-msg">{pendingConfirm.message}</span>
+      <div class="confirm-actions">
+        <button type="button" class="confirm-cancel" onclick={() => { pendingConfirm = null }}>{t('structure.cancel')}</button>
+        <button type="button" class="confirm-ok" onclick={() => pendingConfirm?.onConfirm()}>{t('structure.confirm')}</button>
+      </div>
+    </div>
+  {/if}
+  {#if historyOpen}
+    <section class="history-panel" aria-label={t('structure.history')}>
+      {#if historyLoading && !history.length}
+        <p class="history-empty">…</p>
+      {:else if !history.length}
+        <p class="history-empty">{t('structure.historyEmpty')}</p>
+      {:else}
+        <ol class="history-list">
+          {#each history as entry (entry.version)}
+            <li class="history-row" class:current={entry.version === (cursorVersion ?? history[0]?.version)}>
+              <span class="history-ver">v{entry.version}</span>
+              <span class="history-summary">{entry.action === 'baseline' ? t('structure.baseline') : (entry.summary || entry.action)}</span>
+              <span class="history-meta">{formatTime(entry.created_at)}</span>
+              {#if me}
+                <button type="button" class="history-restore" disabled={Boolean(busy)} onclick={() => applyRestore(entry.version)}>{t('structure.restore')}</button>
+              {/if}
+            </li>
+          {/each}
+        </ol>
+      {/if}
+    </section>
+  {/if}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="board" class:holding={held || lifted} class:dragging data-ids-quiet={held || lifted ? '' : undefined} bind:this={board} onclick={clicked}>
     {#each heads as tray (tray.id)}
@@ -1135,6 +1330,31 @@
   .structure-composer{padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--paper)}
   .structure-error,.structure-notice{margin:0;font-size:12px;line-height:1.4;color:var(--wrong)}
   .structure-notice{color:var(--muted)}
+  .header-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .hdr-btn{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;font-size:12px;line-height:1.2;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);cursor:pointer;transition:border-color .15s,background .15s,color .15s}
+  .hdr-btn:hover:not(:disabled){border-color:var(--line-strong)}
+  .hdr-btn:disabled{opacity:.42;cursor:default}
+  .hdr-btn.active{border-color:var(--accent);background:var(--accent-light);color:var(--accent)}
+  .hdr-badge{display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;border-radius:999px;font-size:10px;font-weight:600;background:var(--line);color:var(--ink)}
+  .hdr-btn.active .hdr-badge{background:var(--accent);color:#fff}
+  .confirm-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;border:1px solid var(--wrong);border-radius:8px;background:color-mix(in srgb, var(--wrong) 8%, var(--paper))}
+  .confirm-msg{font-size:13px;line-height:1.4;color:var(--ink);font-family:var(--char-font)}
+  .confirm-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
+  .confirm-cancel,.confirm-ok{padding:4px 12px;font-size:12px;border-radius:6px;cursor:pointer;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+  .confirm-ok{border-color:light-dark(#b91c1c, #dc2626);background:light-dark(#b91c1c, #dc2626);color:#fff}
+  .confirm-ok:hover{filter:brightness(1.08)}
+  .history-panel{border:1px solid var(--line);border-radius:8px;background:var(--paper);padding:8px 10px;max-height:210px;overflow:auto}
+  .history-empty{margin:4px 2px;font-size:12px;color:var(--muted)}
+  .history-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+  .history-row{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;font-size:12px;background:transparent}
+  .history-row.current{background:var(--accent-light)}
+  .history-ver{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;font-weight:600;padding:1px 6px;border-radius:4px;background:var(--line);color:var(--ink);flex-shrink:0}
+  .history-row.current .history-ver{background:var(--accent);color:#fff}
+  .history-summary{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--char-font);color:var(--ink)}
+  .history-meta{font-size:11px;color:var(--muted);flex-shrink:0}
+  .history-restore{padding:2px 8px;font-size:11px;border:1px solid var(--line);border-radius:5px;background:var(--surface);color:var(--ink);cursor:pointer;flex-shrink:0}
+  .history-restore:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+  .history-restore:disabled{opacity:.45;cursor:default}
   .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
   .said{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   @media(max-width:700px){.structure-dialog{padding:16px}.piece,.ghost{font-size:19px;padding:3px 8px}}

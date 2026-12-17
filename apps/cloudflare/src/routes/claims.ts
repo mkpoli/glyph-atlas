@@ -1166,12 +1166,262 @@ export async function setStructureBoardForm(env: Env, input: Json, actor: string
   return { grapheme, form, present: true };
 }
 
+export type SnapshotPlacement = { form: string; structure: string | null; label?: string; claimed?: boolean };
+export type StructureSnapshot = {
+  placements: SnapshotPlacement[];
+  folds: { part: string; head: string }[];
+  order: string[];
+  links: { a: string; b: string }[];
+  added: string[];
+};
+export type StructureHistoryEntry = {
+  id: number;
+  grapheme: string;
+  version: number;
+  action: string;
+  summary: string;
+  snapshot: StructureSnapshot;
+  actor: string;
+  created_at: string;
+};
+
+const HISTORY_ACTION_RE = /^[a-z0-9_-]{1,32}$/;
+
+function parseSnapshot(raw: unknown, fail: ClaimTools['fail']): StructureSnapshot {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail(422, 'Provide a snapshot object.');
+  const obj = raw as Record<string, unknown>;
+  const placements: SnapshotPlacement[] = [];
+  if (Array.isArray(obj.placements)) {
+    if (obj.placements.length > 128) fail(422, 'Too many placements in snapshot.');
+    for (const item of obj.placements) {
+      if (!item || typeof item !== 'object') continue;
+      const p = item as Record<string, unknown>;
+      const form = typeof p.form === 'string' ? p.form.trim().normalize('NFC') : '';
+      if (!form || [...form].length > 64) continue;
+      const structure = typeof p.structure === 'string' && STRUCTURE_ID_RE.test(p.structure) ? p.structure : null;
+      const label = typeof p.label === 'string' ? p.label.trim().normalize('NFC').slice(0, 64) : undefined;
+      const claimed = Boolean(p.claimed);
+      placements.push({ form, structure, ...(label ? { label } : {}), ...(claimed ? { claimed: true } : {}) });
+    }
+  }
+  const folds: { part: string; head: string }[] = [];
+  if (Array.isArray(obj.folds)) {
+    if (obj.folds.length > 64) fail(422, 'Too many folds in snapshot.');
+    for (const item of obj.folds) {
+      if (!item || typeof item !== 'object') continue;
+      const f = item as Record<string, unknown>;
+      if (typeof f.part === 'string' && typeof f.head === 'string' && STRUCTURE_ID_RE.test(f.part) && STRUCTURE_ID_RE.test(f.head) && f.part !== f.head) {
+        folds.push({ part: f.part, head: f.head });
+      }
+    }
+  }
+  const order: string[] = [];
+  if (Array.isArray(obj.order)) {
+    const seen = new Set<string>();
+    for (const id of obj.order) {
+      if (typeof id === 'string' && STRUCTURE_ID_RE.test(id) && !seen.has(id) && order.length < STRUCTURE_ORDER_MAX) {
+        seen.add(id);
+        order.push(id);
+      }
+    }
+  }
+  const links: { a: string; b: string }[] = [];
+  if (Array.isArray(obj.links)) {
+    const seen = new Set<string>();
+    for (const item of obj.links) {
+      if (!item || typeof item !== 'object' || links.length >= 128) continue;
+      const l = item as Record<string, unknown>;
+      const rawA = typeof l.a === 'string' ? l.a.trim().normalize('NFC') : '';
+      const rawB = typeof l.b === 'string' ? l.b.trim().normalize('NFC') : '';
+      if (!rawA || !rawB || rawA === rawB || [...rawA].length > 64 || [...rawB].length > 64) continue;
+      const [a, b] = rawA < rawB ? [rawA, rawB] : [rawB, rawA];
+      const k = `${a}\0${b}`;
+      if (!seen.has(k)) { seen.add(k); links.push({ a, b }); }
+    }
+  }
+  const added: string[] = [];
+  if (Array.isArray(obj.added)) {
+    const seen = new Set<string>();
+    for (const item of obj.added) {
+      if (typeof item !== 'string' || added.length >= 64) continue;
+      const form = item.trim().normalize('NFC');
+      if (form && [...form].length <= 64 && !seen.has(form)) { seen.add(form); added.push(form); }
+    }
+  }
+  return { placements, folds, order, links, added };
+}
+
+/** Lists versioned structure board history snapshots for `grapheme`, newest first. */
+export async function structureHistoryOf(env: Env, grapheme: string, limit = 50): Promise<StructureHistoryEntry[]> {
+  const key = (grapheme ?? '').trim().normalize('NFC');
+  if (!key) return [];
+  const cap = Math.max(1, Math.min(100, Math.floor(limit) || 50));
+  const rows = (await env.ATLAS.prepare(
+    `SELECT id, grapheme, version, action, summary, snapshot_json, actor, created_at
+     FROM structure_history WHERE grapheme=? ORDER BY version DESC LIMIT ?`
+  ).bind(key, cap).all<{
+    id: number; grapheme: string; version: number; action: string; summary: string;
+    snapshot_json: string; actor: string; created_at: string;
+  }>()).results;
+  const out: StructureHistoryEntry[] = [];
+  for (const row of rows) {
+    try {
+      const snapshot = JSON.parse(row.snapshot_json) as StructureSnapshot;
+      out.push({ id: row.id, grapheme: row.grapheme, version: row.version, action: row.action,
+        summary: row.summary, snapshot, actor: row.actor, created_at: row.created_at });
+    } catch { /* skip malformed row */ }
+  }
+  return out;
+}
+
+/** Appends a versioned board snapshot (and optional v1 baseline on first edit) to `structure_history`. */
+export async function recordStructureHistory(env: Env, input: Json, actor: string, tools: ClaimTools) {
+  const grapheme = typeof input.grapheme === 'string' ? input.grapheme.trim().normalize('NFC') : '';
+  if (!grapheme || [...grapheme].length > 16) tools.fail(422, 'Name a grapheme.');
+  const action = typeof input.action === 'string' ? input.action.trim().toLowerCase() : '';
+  if (!HISTORY_ACTION_RE.test(action)) tools.fail(422, 'Name a valid action.');
+  const summary = typeof input.summary === 'string' ? input.summary.trim().slice(0, 200) : '';
+  const snapshot = parseSnapshot(input.snapshot, tools.fail);
+  const baseline = input.baseline != null ? parseSnapshot(input.baseline, tools.fail) : null;
+  const maxRow = await env.ATLAS.prepare('SELECT COALESCE(MAX(version), 0) AS max_v FROM structure_history WHERE grapheme=?')
+    .bind(grapheme).first<{ max_v: number }>();
+  let nextVersion = (maxRow?.max_v ?? 0) + 1;
+  const now = new Date().toISOString();
+  if (nextVersion === 1 && baseline) {
+    await env.ATLAS.prepare(
+      `INSERT INTO structure_history (grapheme, version, action, summary, snapshot_json, actor, created_at)
+       VALUES (?, 1, 'baseline', 'Initial state', ?, ?, ?)`
+    ).bind(grapheme, JSON.stringify(baseline), actor, now).run();
+    nextVersion = 2;
+  }
+  await env.ATLAS.prepare(
+    `INSERT INTO structure_history (grapheme, version, action, summary, snapshot_json, actor, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  ).bind(grapheme, nextVersion, action, summary, JSON.stringify(snapshot), actor, now).run();
+  return { grapheme, version: nextVersion, items: await structureHistoryOf(env, grapheme) };
+}
+
+/** Restores a grapheme's 構形 board to a previously recorded `structure_history` version,
+ *  reconciling board forms, tray order, form links, dissociations, filings, and folds, and
+ *  appending a new versioned history entry so restores are never destructive. */
+export async function restoreStructureHistory(env: Env, input: Json, actor: string, tools: ClaimTools, ctx?: ExecutionContext) {
+  const grapheme = typeof input.grapheme === 'string' ? input.grapheme.trim().normalize('NFC') : '';
+  if (!grapheme || [...grapheme].length > 16) tools.fail(422, 'Name a grapheme.');
+  const version = typeof input.version === 'number' && Number.isInteger(input.version) && input.version > 0 ? input.version : 0;
+  if (!version) tools.fail(422, 'Name a valid version.');
+  const rawAction = typeof input.action === 'string' ? input.action.trim().toLowerCase() : 'restore';
+  const action = rawAction === 'undo' || rawAction === 'redo' ? rawAction : 'restore';
+  const summary = typeof input.summary === 'string' && input.summary.trim()
+    ? input.summary.trim().slice(0, 200)
+    : `${action === 'undo' ? 'Undo' : action === 'redo' ? 'Redo' : 'Restore'} → v${version}`;
+
+  const row = await env.ATLAS.prepare(
+    'SELECT version, snapshot_json FROM structure_history WHERE grapheme=? AND version=?'
+  ).bind(grapheme, version).first<{ version: number; snapshot_json: string }>();
+  if (!row) tools.fail(404, `No history version v${version} for ${grapheme}.`);
+
+  const snapshot = parseSnapshot(JSON.parse(row.snapshot_json), tools.fail);
+  const now = new Date().toISOString();
+
+  // 1. Reconcile structure_board_forms
+  await env.ATLAS.prepare('DELETE FROM structure_board_forms WHERE grapheme=?').bind(grapheme).run();
+  for (const form of snapshot.added) {
+    await env.ATLAS.prepare(
+      `INSERT INTO structure_board_forms (grapheme, form, added_by, added_at)
+       VALUES (?, ?, ?, ?) ON CONFLICT(grapheme, form) DO NOTHING`
+    ).bind(grapheme, form, actor, now).run();
+  }
+
+  // 2. Reconcile structure_orders
+  if (snapshot.order.length) {
+    await env.ATLAS.prepare(
+      `INSERT INTO structure_orders (grapheme, order_json, updated_by, updated_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(grapheme) DO UPDATE SET order_json=excluded.order_json, updated_by=excluded.updated_by, updated_at=excluded.updated_at`
+    ).bind(grapheme, JSON.stringify(snapshot.order), actor, now).run();
+  } else {
+    await env.ATLAS.prepare('DELETE FROM structure_orders WHERE grapheme=?').bind(grapheme).run();
+  }
+
+  // 3. Reconcile form_links for this grapheme
+  await env.ATLAS.prepare('DELETE FROM form_links WHERE grapheme=?').bind(grapheme).run();
+  for (const link of snapshot.links) {
+    await env.ATLAS.prepare(
+      `INSERT INTO form_links (form_a, form_b, grapheme, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?) ON CONFLICT(form_a, form_b) DO NOTHING`
+    ).bind(link.a, link.b, grapheme, actor, now).run();
+  }
+
+  // 4. Reconcile form placements (dissociations & reader filings)
+  for (const p of snapshot.placements) {
+    if (p.structure === null) {
+      await setStructure(env, { id: crypto.randomUUID(), dissociate: true }, p.form, actor, tools, ctx).catch(() => {});
+    } else if (p.claimed) {
+      await env.ATLAS.prepare('DELETE FROM form_dissociations WHERE form=?').bind(p.form).run().catch(() => {});
+      const exists = await env.ATLAS.prepare('SELECT 1 FROM structures WHERE id=?').bind(p.structure).first();
+      const target = exists ? { structure: p.structure } : p.label ? { label: p.label } : null;
+      if (target) {
+        await setStructure(env, { id: crypto.randomUUID(), ...target, replace: true }, p.form, actor, tools, ctx).catch(() => {});
+      }
+    } else {
+      await env.ATLAS.prepare('DELETE FROM form_dissociations WHERE form=?').bind(p.form).run().catch(() => {});
+      const value = typed(p.form);
+      if (typeof value !== 'string') {
+        const formId = await anchoredForm(await representationId(value));
+        const mine = (await env.ATLAS.prepare(ownStructuresQuery(ownedActors(actor))).bind(formId, actor).all<{ id: string; slot: string }>()).results;
+        for (const claim of mine) {
+          await setStructure(env, { id: crypto.randomUUID(), structure: claim.slot, remove: true }, p.form, actor, tools, ctx).catch(() => {});
+        }
+      }
+    }
+  }
+
+  // 5. Reconcile folds on trays referenced in snapshot
+  const trayIds = [...new Set([
+    ...snapshot.order,
+    ...snapshot.placements.map(p => p.structure).filter((s): s is string => Boolean(s)),
+    ...snapshot.folds.flatMap(f => [f.part, f.head]),
+  ])];
+  if (trayIds.length) {
+    const currentFolds = await foldsOf(env, trayIds);
+    const desiredFolds = new Map(snapshot.folds.map(f => [f.part, f.head]));
+    for (const [part, cur] of currentFolds) {
+      if (cur.by.includes(actor) && desiredFolds.get(part) !== cur.head) {
+        await setFold(env, { id: crypto.randomUUID(), from: { structure: part }, into: { structure: cur.head }, remove: true }, actor, tools, ctx).catch(() => {});
+      }
+    }
+    for (const { part, head } of snapshot.folds) {
+      if (currentFolds.get(part)?.head !== head) {
+        await setFold(env, { id: crypto.randomUUID(), from: { structure: part }, into: { structure: head } }, actor, tools, ctx).catch(() => {});
+      }
+    }
+  }
+
+  // 6. Append new version entry so restore/undo/redo itself is versioned
+  const maxRow = await env.ATLAS.prepare('SELECT COALESCE(MAX(version), 0) AS max_v FROM structure_history WHERE grapheme=?')
+    .bind(grapheme).first<{ max_v: number }>();
+  const newVersion = (maxRow?.max_v ?? 0) + 1;
+  await env.ATLAS.prepare(
+    `INSERT INTO structure_history (grapheme, version, action, summary, snapshot_json, actor, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  ).bind(grapheme, newVersion, action, summary, row.snapshot_json, actor, now).run();
+
+  return {
+    ok: true,
+    grapheme,
+    restoredVersion: version,
+    version: newVersion,
+    snapshot,
+    items: await structureHistoryOf(env, grapheme),
+  };
+}
+
 /** A write to the ledger: a claim, an action on one, a crop's form, reading or grapheme, or a fold of a structure. `null` for another path. */
 export async function claimWrite(env: Env, request: Request, path: string, me: { id: string; admin: boolean }, tools: ClaimTools,
   limit: () => Promise<void>, ctx?: ExecutionContext): Promise<Json | Response | null> {
   const acted = path.match(/^\/atlas\/claims\/([^/]+)\/actions$/), picked = path.match(/^\/atlas\/characters\/([^/]+)\/(form|reading|grapheme|structure)$/),
     linked = path.match(/^\/atlas\/forms\/([^/]+)\/(written_for|structure)$/);
-  if (path !== '/atlas/claims' && path !== '/atlas/forms' && path !== '/atlas/forms/links' && path !== '/atlas/structures/folds' && path !== '/atlas/structures/batch' && path !== '/atlas/structures/order' && path !== '/atlas/structures/forms' && !acted && !picked && !linked) return null;
+  if (path !== '/atlas/claims' && path !== '/atlas/forms' && path !== '/atlas/forms/links' && path !== '/atlas/structures/folds' && path !== '/atlas/structures/batch' && path !== '/atlas/structures/order' && path !== '/atlas/structures/forms' && path !== '/atlas/structures/history' && path !== '/atlas/structures/restore' && !acted && !picked && !linked) return null;
   // A claim, an action or a crop's form is a few small rows, and one address is held to a rate.
   await limit();
   const input = await tools.body(request);
@@ -1184,6 +1434,8 @@ export async function claimWrite(env: Env, request: Request, path: string, me: {
     if (path === '/atlas/structures/batch') return await setStructuresBatch(env, input, me.id, tools, ctx);
     if (path === '/atlas/structures/order') return await setStructureOrder(env, input, me.id, tools);
     if (path === '/atlas/structures/forms') return await setStructureBoardForm(env, input, me.id, tools);
+    if (path === '/atlas/structures/history') return await recordStructureHistory(env, input, me.id, tools);
+    if (path === '/atlas/structures/restore') return await restoreStructureHistory(env, input, me.id, tools, ctx);
     if (linked) return linked[2] === 'structure' ? await setStructure(env, input, target, me.id, tools, ctx)
       : await setWrittenFor(env, input, target, me.id, tools, ctx);
     if (picked) return picked[2] === 'reading' ? await setReading(env, input, target, me.id, tools, ctx)
@@ -1222,6 +1474,12 @@ export async function claimRead(env: Env, url: URL, tools: ClaimTools, ctx?: Exe
     const page = await ledgerPage(env, q, tools.integer);
     return Response.json(page, { headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
       ...(path.endsWith('.json') ? { 'content-disposition': 'attachment; filename="atlas-ledger.json"' } : {}) } });
+  }
+  if (path === '/atlas/structures/history') {
+    const grapheme = (q.get('grapheme') ?? '').trim().normalize('NFC');
+    if (!grapheme || [...grapheme].length > 16) tools.fail(422, 'Name a grapheme.');
+    const limit = tools.integer(q, 'limit', 50, 1, 100);
+    return { grapheme, items: await structureHistoryOf(env, grapheme, limit) };
   }
   if (path === '/atlas/readings') {
     const named = (q.get('crops') ?? '').split(',').filter(Boolean);

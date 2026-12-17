@@ -310,3 +310,28 @@ export async function setFormLink(a, b, { grapheme = '', remove = false } = {}) 
 export async function setStructureBoardForm(grapheme, form, { remove = false } = {}) {
   return await request('/atlas/structures/forms', { grapheme, form, ...(remove ? { remove: true } : {}) })
 }
+
+/**
+ * Reads versioned 構形 arrangement history for a grapheme (`{ grapheme, items }`).
+ */
+export async function getStructureHistory(grapheme, limit = 50) {
+  const query = new URLSearchParams({ grapheme, limit: String(limit) })
+  const response = await fetch(`/atlas/structures/history?${query}`, { headers: { accept: 'application/json' } })
+  const value = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(typeof value.detail === 'string' ? value.detail : 'Could not load history.')
+  return value
+}
+
+/**
+ * Appends a versioned board snapshot (and optional initial baseline) to `structure_history`.
+ */
+export async function recordStructureHistory(grapheme, { action, summary = '', snapshot, baseline = null }) {
+  return await request('/atlas/structures/history', { grapheme, action, summary, snapshot, ...(baseline ? { baseline } : {}) })
+}
+
+/**
+ * Restores a grapheme's 構形 board to a previously recorded history version.
+ */
+export async function restoreStructureHistory(grapheme, version, { action = 'restore', summary = '' } = {}) {
+  return await request('/atlas/structures/restore', { grapheme, version, action, ...(summary ? { summary } : {}) })
+}
