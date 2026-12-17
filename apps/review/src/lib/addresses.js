@@ -54,6 +54,12 @@ export const structureAddress = (id, grapheme = '', shown = {}) => {
   return `/structure/${encodeURIComponent(id)}` + (query.size ? '?' + query : '')
 }
 
+/** The page of a described form (e.g. an IVS or IDS form), optionally scoped to one grapheme's header. */
+export const formAddress = (id, grapheme = '', shown = {}) => {
+  const query = new URLSearchParams(Object.entries({ grapheme, ...displayQuery(shown) }).filter(([, value]) => value))
+  return `/form/${encodeURIComponent(id)}` + (query.size ? '?' + query : '')
+}
+
 /** The page of a grapheme, by its key and the text it is shown as, with the visual group, style group,
  * order and years it is shown with; a member's key leads to its grapheme's page. A grapheme of more than
  * one character has no page of its own, so its address narrows the collection to it. */
