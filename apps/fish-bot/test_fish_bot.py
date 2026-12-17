@@ -10501,6 +10501,62 @@ def test_library_write_suppresses_extra_ref_id_issue_filing(tmp_path, monkeypatc
     assert noticed == []
     assert desk == []
 
+
+def test_follow_visit_and_catchup_skip_redundant_issue_after_direct_write(tmp_path, monkeypatch):
+    bot, _, store = make_bot(tmp_path)
+    bot.lookup = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False)
+    noticed = []
+    desk = []
+    monkeypatch.setattr(bot, "_notice", lambda *a, **kw: noticed.append((a, kw)))
+    monkeypatch.setattr(bot, "_to_desk", lambda *a, **kw: desk.append((a, kw)))
+    now = [1000.0]
+    monkeypatch.setattr(fish_bot.time, "monotonic", lambda: now[0])
+
+    # 1. follow(): lib_create_record succeeded -> neither _notice nor _to_desk fires.
+    def fake_follow_turn(*a, **kw):
+        bot.lookup.library_writes_succeeded.add("create_record")
+        return fish_bot.Act(say=("收进文献学书库啦",), react_to=None, react="", feedback=True, issue=True)
+
+    monkeypatch.setattr(bot, "turn", fake_follow_turn)
+    talk = fish_bot.Talk(until=now[0] + 60, partner="@allen:example",
+                         event_id="$f1", sender="@allen:example",
+                         body="Reference ID: 6263d089-aae3-4189-9a4e-7f2120817fd1-paper.pdf 传上去了，可以放到文献库",
+                         due=now[0] - 1)
+    bot._talks[ROOM] = talk
+    bot.follow()
+    assert noticed == []
+    assert desk == []
+
+    # 2. follow(): explicit PR draft still routes to _to_desk even after a direct write.
+    bot.lookup.library_writes_succeeded.clear()
+    def fake_follow_pr_turn(*a, **kw):
+        bot.lookup.bookget_issues_created = [2626]
+        return fish_bot.Act(say=("好嘞",), react_to=None, react="", issue=False, pr=True)
+
+    monkeypatch.setattr(bot, "turn", fake_follow_pr_turn)
+    bot._talks[ROOM] = fish_bot.Talk(until=now[0] + 60, partner="@allen:example",
+                                     event_id="$f2", sender="@allen:example", body="顺手开个草稿PR", due=now[0] - 1)
+    bot.follow()
+    assert len(desk) == 1 and desk[0][1].get("draft") is True
+    desk.clear()
+
+    # 3. visit(): direct library write suppresses _notice.
+    bot.lookup.bookget_issues_created = []
+    bot.lookup.library_writes_succeeded.clear()
+    monkeypatch.setattr(bot, "turn", fake_follow_turn)
+    bot._unread[ROOM] = {"first": "$v1", "last": now[0] - 100, "due": now[0] - 1, "count": 1}
+    bot.visit()
+    assert noticed == []
+
+    # 4. catch_up(): direct library write suppresses _notice and _to_desk.
+    bot.lookup.library_writes_succeeded.clear()
+    store.add_event("$c1", ROOM, "@allen:example", fish_bot.now_ms(), "传上去了，可以放到文献库", "m.text", backfilled=False)
+    store.defer("$c1", ROOM, "@allen:example", 0)
+    monkeypatch.setattr(bot, "turn", fake_follow_turn)
+    bot.catch_up()
+    assert noticed == []
+    assert desk == []
+
 def test_adaptive_glyph_grid_forms_compact_rectangles():
     assert fish_bot._adaptive_glyph_grid(6) == (3, 2)
     assert fish_bot._adaptive_glyph_grid(12) == (4, 3)
