@@ -3,7 +3,8 @@
   import { page } from '$app/state'
   import { replaceState } from '$app/navigation'
   import Seo from '$components/Seo.svelte'
-  import { t, localize, formatNumber } from '$lib/i18n.svelte.js'
+  import { t, localize, delocalize, formatNumber } from '$lib/i18n.svelte.js'
+  import { rememberLastBrowse } from '$lib/cropReturn.js'
   import { isSequence } from '$worker/representation.ts'
   import { glyphSlug, isIvsText } from '$worker/urlSlug.ts'
 
@@ -188,6 +189,7 @@
         url.searchParams.delete('pair')
       }
       replaceState(url, {})
+      rememberLastBrowse(url.pathname + url.search, p => delocalize(p).path)
     } catch {}
   }
 

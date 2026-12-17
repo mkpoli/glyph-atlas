@@ -29,7 +29,8 @@
     sortPeriodKeys,
   } from '../lib/bookFilters.js'
   import { groupGenreHierarchy, roadmapWorkAnchor } from '../lib/bookHierarchy.js'
-  import { t, locale, localize } from '../lib/i18n.svelte.js'
+  import { t, locale, localize, delocalize } from '../lib/i18n.svelte.js'
+  import { rememberLastBrowse } from '../lib/cropReturn.js'
   const genreLabel = key => key === 'other' ? t('books.genre.other') : t(`roadmap.stage.${key}`)
   const tagLabel = id => KNOWN_BOOK_TAGS.has(id) ? t(`books.tag.${id}`) : id
   const itemHref = item => item.has_pages === false
@@ -257,7 +258,9 @@
   }
 
   function syncAddress(overrides = {}) {
-    replaceState(address(overrides), page.state)
+    const target = address(overrides)
+    replaceState(target, page.state)
+    rememberLastBrowse(target, p => delocalize(p).path)
   }
 
   function setStyles(next) {

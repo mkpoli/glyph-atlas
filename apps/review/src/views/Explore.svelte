@@ -52,6 +52,7 @@
   import { ROUND_MAX } from '../../../cloudflare/src/rounds.ts'
   import { character as layerCharacter, occurrences, candidates as layerCandidates, gallery as layerGallery, decades, bookGallery as layerBooks } from '../lib/layers.js'
   import { t, around, withText, localName, locale, localize, delocalize, formatNumber, formatCompactNumber } from '../lib/i18n.svelte.js'
+  import { rememberLastBrowse } from '../lib/cropReturn.js'
   import { SearchGroups, groupOf } from '../lib/searchGroups.svelte.js'
   import { collectionAddress, expandFor, formAddress, galleryAddress, galleryPage, graphemeAddress, graphemeOf, readDisplayParams, structureAddress } from '../lib/addresses.js'
   import { structureDetail } from '../lib/layers.js'
@@ -252,6 +253,7 @@
       }).filter(([, value]) => value))
       const target = location.pathname + (query.size ? '?' + query : '')
       if (location.pathname + location.search !== target) replaceState(target, page.state)
+      rememberLastBrowse(target, p => delocalize(p).path)
       return
     }
     if (!addressed) return
@@ -259,6 +261,7 @@
     const target = localize(path) + (search && '?' + search)
     // A shallow rewrite leaves `page.url` as it was loaded, so the address bar is what is compared.
     if (location.pathname + location.search !== target) replaceState(target, page.state)
+    rememberLastBrowse(target, p => delocalize(p).path)
   }
   // The unfiltered homepage, or one narrowed to a script group, shows the collection's own rows and then
   // a bounded corpus sample of the same group. The
@@ -1984,6 +1987,15 @@
     clearTimeout(searchTimer); choosing = false
     restore(view); clearSelection(); shownExpand = expand
     tick().then(() => scrollTo(0, view.scrollY))
+  })
+  // Closing a shallow-pushed crop (`history.back()`) changes `location` back to the list URL
+  // without firing `afterNavigate`; if the view remounted behind the crop after a `/pages/...`
+  // detour with stale initial data, resync filters to the restored address bar.
+  let wasInspecting = untrack(() => Boolean(page.state.inspect))
+  $effect(() => {
+    const inspecting = Boolean(page.state.inspect)
+    if (wasInspecting && !inspecting && addressed) followAddress()
+    wasInspecting = inspecting
   })
   // A character's page, and the collection's when no search or filter narrows it, come without the
   // collection's counts by character and by work, which run to hundreds of kilobytes: they are read

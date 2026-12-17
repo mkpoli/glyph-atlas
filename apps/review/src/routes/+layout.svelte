@@ -14,7 +14,7 @@
   import SponsorButton from '$components/SponsorButton.svelte'
   import NotificationBell from '$components/NotificationBell.svelte'
   import { createInspector, provideInspector } from '$lib/inspector.svelte.js'
-  import { clearCropReturn, consumeCropReturn, isCropPath, isPagePath, relocalizeReturnTarget, rememberCropReturn, shouldClearReturn } from '$lib/cropReturn.js'
+  import { clearCropReturn, consumeCropReturn, isBrowseReturnPath, isCropPath, isPagePath, relocalizeReturnTarget, rememberCropReturn, rememberLastBrowse, shouldClearReturn } from '$lib/cropReturn.js'
   import { isReviewedItem, nextInspectIndex } from '$lib/inspectQueue.js'
   import { prefetchCrop, forgetCrop } from '$lib/cropCache.js'
   import { number } from '$lib/client.js'
@@ -243,6 +243,9 @@
     menu = false; closeMore(); inspector.forget(); noteArrival(navigation.type)
     const arrived = delocalize(navigation.to?.url.pathname ?? location.pathname).path
     if (shouldClearReturn(arrived)) clearCropReturn()
+    if (isBrowseReturnPath(arrived) && typeof location !== 'undefined') {
+      rememberLastBrowse(location.pathname + location.search, p => delocalize(p).path)
+    }
   })
   // Once the dialog has gone, by its close button or by Back, the focus returns to what opened it.
   let wasShown = false, loadingDialog = false

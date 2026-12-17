@@ -28,7 +28,8 @@
   import { mergeCropPatch, occurrenceState, occurrenceWritten, resolveInspectedCrop } from '../lib/sequenceReview.js'
   import { character, number } from '../lib/client.js'
   import { sourceTitle } from '../lib/seo.js'
-  import { t, localize } from '../lib/i18n.svelte.js'
+  import { t, localize, delocalize } from '../lib/i18n.svelte.js'
+  import { rememberLastBrowse } from '../lib/cropReturn.js'
 
   let { text, work: given = '', form: written = '', hand: handed = '', sort: ordered = '', inspect } = $props()
   let work = $state(untrack(() => given)), form = $state(untrack(() => written)), hand = $state(untrack(() => handed)), sort = $state(untrack(() => ordered))
@@ -88,7 +89,9 @@
   // A choice reloads the page from its start and is kept in the address, so a copy of it shows the same.
   function choose(change) {
     work = change.work ?? work; form = change.form ?? form; hand = change.hand ?? hand; sort = change.sort ?? sort; detailIndex = null
-    replaceState(localize(runAddress(text, { work, form, hand, sort })), {})
+    const target = localize(runAddress(text, { work, form, hand, sort }))
+    replaceState(target, {})
+    rememberLastBrowse(target, p => delocalize(p).path)
     load()
   }
   const searchGroups = new SearchGroups()
