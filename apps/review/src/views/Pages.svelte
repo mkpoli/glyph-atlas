@@ -127,7 +127,10 @@
     editing = !editing
     if (editing) {
       drawing = false
-      if (!selectedId && focus && unitById(focus)) selectedId = focus
+      if (!selectedId && focus && unitById(focus)) {
+        selectedId = focus
+        scrollListToUnit(focus, { smooth: false })
+      }
     } else {
       adding = false
       selectedId = null
@@ -339,6 +342,18 @@
     tx = (r.width - data.width * scale) / 2
     ty = (r.height - data.height * scale) / 2
   }
+  /** Scroll the right-hand glyph list so `id` is centred in view. */
+  function scrollListToUnit(id, { smooth = true } = {}) {
+    if (!list || !id) return
+    tick().then(() => {
+      if (!list) return
+      const item = [...list.querySelectorAll('button[data-list-unit]')].find(el => el.dataset.listUnit === id)
+      if (!item) return
+      const a = item.getBoundingClientRect(), b = list.getBoundingClientRect()
+      const target = Math.max(0, list.scrollTop + (a.top - b.top) - (b.height - a.height) / 2)
+      list.scrollTo({ top: target, behavior: smooth ? 'smooth' : 'auto' })
+    })
+  }
   /** Opens on the focused crop: centred, its longer side a twelfth of the view's shorter one, or the whole page if that is nearer. */
   function centreFocus() {
     const box = data?.units.find(unit => unit.id === focus)?.box
@@ -347,10 +362,7 @@
     scale = Math.min(8, Math.max(fitted, Math.min(r.width, r.height) / (Math.max(box.w, box.h) * 12)))
     tx = r.width / 2 - (box.x + box.w / 2) * scale
     ty = r.height / 2 - (box.y + box.h / 2) * scale
-    const item = list?.querySelector('button.focused')
-    if (!item) return
-    const a = item.getBoundingClientRect(), b = list.getBoundingClientRect()
-    list.scrollTop += a.top - b.top - (b.height - a.height) / 2
+    scrollListToUnit(focus, { smooth: false })
   }
   function zoomAt(factor, cx, cy) {
     const next = Math.min(8, Math.max(fitted * 0.5, scale * factor))
@@ -438,6 +450,7 @@
       selectedId = id
       entryPopupId = id
       adding = false
+      scrollListToUnit(id)
       tick().then(() => popupInput?.focus())
       return
     }
@@ -446,8 +459,10 @@
       const id = !finished.moved && finished.target?.dataset?.unit
       if (id) {
         const unit = unitById(id)
-        if (editing) selectedId = unit?.id ?? null
-        else choose(unit)
+        if (editing) {
+          selectedId = unit?.id ?? null
+          if (unit) scrollListToUnit(unit.id)
+        } else choose(unit)
       } else if (!finished.moved && editing) {
         selectedId = null
       }
@@ -691,7 +706,7 @@
                         class:manual={unit.manual || (unit.detected && !unit.proposed)}
                         class:proposed={unit.proposed}
                         class:unidentified={!effectiveChar(unit)}
-                        class:focused={unit.id === focus}
+                        class:focused={!editing && unit.id === focus}
                         class:edited={isEdited(unit)}
                         class:bad-crop={Boolean(edits[unit.id]?.badCrop || edits[unit.id]?.retire)}
                         class:selected={editing && unit.id === selectedId}
@@ -911,10 +926,11 @@
                     moveInOrder(from, idx)
                   }}
                   ondragend={() => { dragIndex = -1; dropIndex = -1 }}>
-                <button data-role={unitRole(unit)} title={origin(unit)} onclick={() => choose(unit)}
+                <button data-list-unit={unit.id} data-role={unitRole(unit)} title={origin(unit)} onclick={() => choose(unit)}
+                        aria-current={editing && unit.id === selectedId ? 'true' : undefined}
                         class:manual={onPage(unit) && !unit.proposed}
                         class:proposed={unit.proposed}
-                        class:focused={unit.id === focus || (editing && unit.id === selectedId)}
+                        class:focused={editing ? unit.id === selectedId : unit.id === focus}
                         class:edited={isEdited(unit)}>
                   {#if editing}<span class="drag-grip" aria-hidden="true">⋮⋮</span>{/if}
                   <span class="box-seq">{idx + 1}</span>
