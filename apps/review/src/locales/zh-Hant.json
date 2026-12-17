@@ -329,6 +329,7 @@
   "chips.formsSort.crops": "依數量",
   "chips.formsSort.ids": "依IDS",
   "chips.formsSort.label": "字樣排序",
+  "chips.formsSort.structure": "依構形",
   "chips.glyphs": "字形",
   "chips.grapheme": "字種",
   "chips.includeVariants": "包括異體字",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { buildIdsMap, idsKeyOf, sortFormList } from './formSort.js'
+import { buildIdsMap, buildStructureMap, idsKeyOf, sortFormList } from './formSort.js'
 
 describe('formSort', () => {
   const composed = [
@@ -63,5 +63,20 @@ describe('formSort', () => {
       ['seal', 6],
       ['member', 0],
     ])
+  })
+
+  it('sorts by 構型 group order matching the Structure row, own forms before folded layouts, ungrouped last', () => {
+    const structureMap = buildStructureMap(composed, ['𦤀'], '時')
+    const items = [
+      { char: 'あ', count: 999, corpus_count: 0 },
+      { char: '吋', count: 2, corpus_count: 0 },
+      { char: '时', count: 50, corpus_count: 0 },
+      { char: '旹', count: 200, corpus_count: 0 },
+      { char: '時', count: 100, corpus_count: 0 },
+      { char: '𦤀', count: 5, corpus_count: 0 },
+    ]
+    // Group 0 (s1): own ['時' (100), '𦤀' (5)], then folded ['旹' (200)]; Group 1 (s2): ['时' (50), '吋' (2)]; Ungrouped: ['あ' (999)]
+    expect(sortFormList(items, 'structure', idsMap, undefined, undefined, structureMap).map(v => v.char))
+      .toEqual(['時', '𦤀', '旹', '时', '吋', 'あ'])
   })
 })

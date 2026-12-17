@@ -29,7 +29,7 @@
   import { originTitle } from '../lib/origin.js'
   import { familyCodeSet } from '../lib/forms.js'
   import { cardTiers, inferred, isSeal, structureForms } from '../lib/cardTiers.js'
-  import { buildIdsMap, sortFormList } from '../lib/formSort.js'
+  import { buildIdsMap, buildStructureMap, sortFormList } from '../lib/formSort.js'
   import { stored, remember } from '../lib/client.js'
   import { groupByJibo } from '../lib/kanaJibo.js'
   // `narrowed` is the style group, order and years the gallery is shown with, which the pages of the
@@ -130,9 +130,13 @@
   }
   // The derived forms are drawn once the list is open, since each drawing is a request.
   let derivedOpen = $state(false)
-  let formsSort = $state(stored('atlas.formsSort', 'crops') === 'ids' ? 'ids' : 'crops')
+  const VALID_FORMS_SORTS = new Set(['crops', 'ids', 'structure'])
+  const initialFormsSort = stored('atlas.formsSort', 'crops')
+  let formsSort = $state(VALID_FORMS_SORTS.has(initialFormsSort) ? initialFormsSort : 'crops')
   function setFormsSort(mode) { formsSort = mode; remember('atlas.formsSort', mode) }
   const idsMap = $derived(buildIdsMap(composed, twins, cardChar))
+  const structureMap = $derived(buildStructureMap(composed, twins, cardChar))
+  const effectiveFormsSort = $derived(formsSort === 'structure' && !composed.length ? 'crops' : formsSort)
   const unifiedForms = $derived(sortFormList([
     ...members.flatMap(v => [
       { kind: 'member', key: `m:${v.code_point}`, item: v },
@@ -141,7 +145,7 @@
     ...written.map(v => ({ kind: 'written', key: `w:${v.code_point}`, item: v })),
     ...described.map(v => ({ kind: 'described', key: `d:${v.form ?? v.char}`, item: v })),
     ...seals.map(v => ({ kind: 'seal', key: `s:${v.code_point}`, item: v })),
-  ], formsSort, idsMap, entry => crops(entry.item), entry => entry.item))
+  ], effectiveFormsSort, idsMap, entry => crops(entry.item), entry => entry.item, structureMap))
   const canSortForms = $derived(unifiedForms.length > 1 && (composed.length > 0 || described.length > 0))
   const cardChar = $derived(card?.char)
   $effect(() => {
@@ -234,8 +238,11 @@
         <span>{t('chips.forms')}</span>
         {#if canSortForms}
           <div class="forms-sort" role="group" aria-label={t('chips.formsSort.label')}>
-            <button type="button" aria-pressed={formsSort === 'crops'} onclick={() => setFormsSort('crops')}>{t('chips.formsSort.crops')}</button>
-            <button type="button" aria-pressed={formsSort === 'ids'} onclick={() => setFormsSort('ids')}>{t('chips.formsSort.ids')}</button>
+            <button type="button" aria-pressed={effectiveFormsSort === 'crops'} onclick={() => setFormsSort('crops')}>{t('chips.formsSort.crops')}</button>
+            <button type="button" aria-pressed={effectiveFormsSort === 'ids'} onclick={() => setFormsSort('ids')}>{t('chips.formsSort.ids')}</button>
+            {#if composed.length}
+              <button type="button" aria-pressed={effectiveFormsSort === 'structure'} onclick={() => setFormsSort('structure')}>{t('chips.formsSort.structure')}</button>
+            {/if}
           </div>
         {/if}
       </div>

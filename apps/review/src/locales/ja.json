@@ -326,6 +326,7 @@
   "chips.formsSort.crops": "件数順",
   "chips.formsSort.ids": "IDS順",
   "chips.formsSort.label": "字体の並び順",
+  "chips.formsSort.structure": "構形順",
   "chips.glyphs": "字形",
   "chips.grapheme": "字種",
   "chips.includeVariants": "異体字も含める",
