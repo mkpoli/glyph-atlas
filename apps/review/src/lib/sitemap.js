@@ -4,6 +4,7 @@ import { graphemeCounts } from './client.js'
 import { hasCharacterPage, pointOf } from './issues.js'
 import { characterAddress, graphemeAddress, slug } from './addresses.js'
 import { keyText } from './codePoints.js'
+import { BLOG_POSTS } from './blog/posts.js'
 
 const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
 const xml = body => new Response(`<?xml version="1.0" encoding="UTF-8"?>\n${body}\n`, {
@@ -43,7 +44,7 @@ ${paths.map(entry).join('\n')}
 
 /** Public landing pages and each character's forms; /forms itself redirects to a family. */
 export async function pagePaths(fetch) {
-  const paths = ['/', '/about', '/changelog', '/contact', '/datasets', '/graphemes', '/hierarchy', '/privacy', '/ranking', '/roadmap', '/stemma', '/timeline']
+  const paths = ['/', '/about', '/blog', ...BLOG_POSTS.map(post => `/blog/${post.slug}`), '/changelog', '/contact', '/datasets', '/graphemes', '/hierarchy', '/privacy', '/ranking', '/roadmap', '/stemma', '/timeline']
   paths.push(...((await familyCodes(fetch)) ?? []).map(code => '/forms/' + slug(code)))
   return paths
 }

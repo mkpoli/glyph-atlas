@@ -34,6 +34,7 @@
       <li><a href={localize('/ranking')}>{t('ranking.title')}</a></li>
       <li><a href={localize('/timeline')}>{t('timeline.title')}</a></li>
       <li><a href={localize('/changelog')}>{t('changelog.title')}</a></li>
+      <li><a href={localize('/blog')}>{t('blog.title')}</a></li>
       <li><a href={localize('/roadmap')}>{t('roadmap.title')}</a></li>
       <li><a href={localize('/design')}>{t('nav.design')}</a></li>
       <li><a href={localize('/privacy')}><LinkMark name="privacy" />{t('footer.privacy')}</a></li>
