@@ -421,7 +421,14 @@ def import_ancientdoc(
             page_url = f"{DATASET_URL}/resolve/main/{urllib.parse.quote(rf)}"
             if not img_path.exists():
                 tmp_png = book_dir / f"p{page_no:04d}.png.tmp"
-                urllib.request.urlretrieve(page_url, tmp_png)
+                for attempt in range(3):
+                    try:
+                        with urllib.request.urlopen(page_url, timeout=30) as resp:
+                            tmp_png.write_bytes(resp.read())
+                        break
+                    except OSError:
+                        if attempt == 2:
+                            raise
                 with Image.open(tmp_png) as im_src:
                     im_src.convert("RGB").save(img_path, format="JPEG", quality=92)
                 tmp_png.unlink(missing_ok=True)
