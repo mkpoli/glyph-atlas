@@ -1,7 +1,7 @@
 import { isSeal } from './cardTiers.js'
 import { hasCharacterPage } from './issues.js'
 import { isSequence } from '../../../cloudflare/src/representation.ts'
-import { decodeGlyphSlug, glyphSlug, slugFromCodePoint } from '../../../cloudflare/src/urlSlug.ts'
+import { decodeGlyphSlug, glyphSlug, isIvsText, slugFromCodePoint } from '../../../cloudflare/src/urlSlug.ts'
 
 // The addresses of the collection, of a form (字体) and of a grapheme (字種). A page is of one of the
 // three, and its address says which.
@@ -9,7 +9,8 @@ import { decodeGlyphSlug, glyphSlug, slugFromCodePoint } from '../../../cloudfla
 /** A code point or a sequence (`U+304B U+309A`) as it reads in an address: literal NFC text (`仮`, `か゚`),
  *  with `U+XXXX` only for variation selectors, PUA, compatibility ideographs, lone ASCII, or lone marks. */
 export const slug = codePoint => slugFromCodePoint(codePoint)
-const isCharacterSlugText = text => hasCharacterPage(text) || /^\P{M}\p{M}+$/u.test(text) || isSequence(text)
+const isEncodedSlugText = text => !isIvsText(text) && (hasCharacterPage(text) || /^\P{M}\p{M}+$/u.test(text))
+const isCharacterSlugText = text => isEncodedSlugText(text) || isSequence(text)
 /** An address's code points (from text-first or legacy `U+XXXX` slug), or null when it names none. */
 export const unslug = value => {
   const decoded = decodeGlyphSlug(value)
@@ -80,11 +81,14 @@ export const ledTo = card => isSeal(card.char) ? card.code_point : graphemeOf(ca
 /** The page a card's gallery is on, as it is widened. */
 export const galleryAddress = (card, expand, shown = {}) => expand === 'grapheme' ? graphemeAddress(graphemeOf(card).code_point, graphemeOf(card).char, shown)
   : characterAddress(card.code_point, { ...shown, scope: expand === 'variants' ? 'variants' : null })
-/** The page a path names, `{ of: 'character' | 'grapheme', codePoint }`, or null. */
+/** The page a path names, `{ of: 'character' | 'grapheme', codePoint }`, or null.
+ *  Excludes IVS and IDS `/form/` pages, which are loaded by `formGlyphs` rather than `/layers/characters/`. */
 export function galleryPage(path) {
   const [, of, value] = /^\/(form|character|grapheme)\/([^/]+)$/.exec(path) ?? []
-  const codePoint = of ? unslug(value) : null
-  return codePoint ? { of: of === 'grapheme' ? 'grapheme' : 'character', codePoint } : null
+  const decoded = of ? decodeGlyphSlug(value) : null
+  return decoded && isEncodedSlugText(decoded.text)
+    ? { of: of === 'grapheme' ? 'grapheme' : 'character', codePoint: decoded.codePoint }
+    : null
 }
 
 /** The address search engines keep for a page, without its language: a grapheme page is always
