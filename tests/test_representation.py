@@ -145,6 +145,13 @@ def test_curated_lossless_ids_component_folds_normalize_subtrees_conservatively(
     assert representation.typed("⿱⿰口口命").id == representation.typed("⿱吅命").id
     assert representation.typed("⿱⿰亻匕木") == Representation("ids", "⿱⿰亻匕木")
     assert representation.typed("⿰木⿱口口") == Representation("ids", "⿰木⿱口口")
+    # Asymmetric lossless folds (太, 犬, 𫩏): ⿳吅⿱大丶吅 -> ⿳吅太吅 and ⿳吅太⿴口丨 -> ⿳吅太𫩏,
+    # while ⿻大丶 and ⿻口丨 stay unfolded.
+    assert representation.typed("⿳吅⿱大丶吅") == representation.typed("⿳吅⿵大丶吅") == Representation("ids", "⿳吅太吅")
+    assert representation.typed("⿳吅太⿴囗丨") == representation.typed("⿳吅太⿴口丨") == Representation("ids", "⿳吅太𫩏")
+    assert representation.typed("⿳吅⿺大丶𫩏") == Representation("ids", "⿳吅犬𫩏")
+    assert representation.typed("⿳𫩏⿻大丶𫩏") == Representation("ids", "⿳𫩏⿻大丶𫩏")
+    assert representation.typed("⿰木⿻口丨") == Representation("ids", "⿰木⿻口丨")
 
 
 def test_the_workers_ids_folds_match_the_vocab_table():

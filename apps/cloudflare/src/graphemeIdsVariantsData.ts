@@ -10,7 +10,6 @@ export const GRAPHEME_IDS_VARIANTS: Record<string, readonly string[]> = {
     "⿱吅⿻尢吅",
     "⿳吅太吅",
     "⿳吅太𫩏",
-    "⿳吅⿱大丶吅",
     "⿳吅⿱ユ丶吅",
     "⿳吅ユ吅",
     "⿳吅五吅",

@@ -6,6 +6,8 @@ from pathlib import Path
 
 import yaml
 
+from glyph_atlas import representation
+
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "data" / "vocab" / "grapheme-ids-variants.yaml"
 TARGET = ROOT / "apps" / "cloudflare" / "src" / "graphemeIdsVariantsData.ts"
@@ -18,6 +20,7 @@ def build() -> str:
         seen: list[str] = []
         for entry in entries or []:
             ids = entry["ids"] if isinstance(entry, dict) else str(entry)
+            ids = representation.typed(ids).value
             if ids not in seen:
                 seen.append(ids)
         if seen:
