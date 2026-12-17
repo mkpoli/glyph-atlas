@@ -69,8 +69,8 @@ def propose(
 
     # The wider contour keeps faint and thick connections as ownership vetoes.
     # The dark contour prevents a detached dot from borrowing a nearby stroke's area.
-    weak, weak_sizes, confirmed = components((fine >= 21) | (broad >= 43))
-    labels, sizes, homes = components(fine >= 28)
+    labels, sizes, homes = components((fine >= 21) | (broad >= 43))
+    dark, dark_sizes, confirmed = components(fine >= 28)
 
     def on_fringe(hit, area, pad):
         if hit[pad:-pad, pad:-pad].any() or hit.sum() > 0.12 * area:
@@ -92,9 +92,9 @@ def propose(
         if not away.any():
             continue
         pad = max(2, round(0.1 * min(pitch, r - x, b - y)))
-        # A dark component is contained in exactly one weak component.
         # Check the entire fragment, including previously masked pixels.
-        weak_tile = weak[y:b, x:r]
+        dark_tile = dark[y:b, x:r]
+        proposed = 0
         changed = {}
         for i in np.unique(tile[away]):
             hit = tile == i
@@ -104,10 +104,7 @@ def propose(
             # pixels, even when both crops receive other proposals in the same pass.
             other = scan.cuts[homes[i] - 1]
             l, t, p, q = other.box
-            parent = weak_tile.flat[hit.argmax()]
-            if confirmed[parent] != homes[i] or not on_fringe(weak_tile == parent, weak_sizes[parent], pad):
-                continue
-            yy, xx = np.nonzero(hit & (alpha[cut.id] == 255))
+            yy, xx = np.nonzero(hit & (dark_tile > 0) & (alpha[cut.id] == 255))
             if not len(xx):
                 continue
             dy, dx = yy + y - t, xx + x - l
@@ -115,10 +112,16 @@ def propose(
                 continue
             if not (alpha[other.id][dy, dx] == 255).all():
                 continue
-            changed.setdefault(other.id, []).extend((yy * (r - x) + xx).tolist())
-        if changed and sum(map(len, changed.values())) < 0.12 * np.count_nonzero(
-            (tile > 0) & (alpha[cut.id] > 0)
-        ):
+            # Count the whole proposal against the cap before vetoing individual dots.
+            # A veto must never enable other transfers that failed the original checks.
+            proposed += len(xx)
+            ids = dark_tile[yy, xx]
+            for j in np.unique(ids):
+                if confirmed[j] != homes[i] or not on_fringe(dark_tile == j, dark_sizes[j], pad):
+                    continue
+                indices = (yy * (r - x) + xx)[ids == j]
+                changed.setdefault(other.id, []).extend(indices.tolist())
+        if changed and proposed < 0.12 * np.count_nonzero((tile > 0) & (alpha[cut.id] > 0)):
             result[cut.id] = changed
     return result
 

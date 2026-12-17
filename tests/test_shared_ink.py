@@ -218,3 +218,23 @@ def test_dot_hanging_from_faint_bridge_has_no_confirmed_home(api, pair):
     changes = api.propose(scan, image, alpha)
     assert 21 * 42 + 40 not in changes["a"]["b"]
     assert len(changes["a"]["b"]) == 8
+
+
+def test_one_dimmed_tip_vetoes_the_whole_faintly_joined_stroke(api, pair):
+    image, scan, alpha = pair
+    draw = ImageDraw.Draw(image)
+    draw.line((40, 26, 71, 26), fill=(233, 233, 233))
+    assert len(api.propose(scan, image, alpha)["a"]["b"]) == 6
+    alpha["b"][25, 2] = 254
+    assert "a" not in api.propose(scan, image, alpha)
+
+
+def test_vetoing_a_dot_cannot_relax_the_crop_limit(api, pair):
+    image, scan, alpha = pair
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((23, 10, 39, 13), fill="white")
+    assert len(api.propose(scan, image, alpha)["a"]["b"]) == 8
+    # Together the dot and eight edge pixels exceed 12% of the visible ink.
+    draw.line((40, 21, 40, 24), fill=(233, 233, 233))
+    draw.point((40, 21), fill="black")
+    assert not api.propose(scan, image, alpha)
