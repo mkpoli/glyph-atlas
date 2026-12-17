@@ -225,13 +225,13 @@ export const STAGES = [
     { title: '增修互注禮部韻略', by: '毛晃增注、毛居正校勘重增', volumes: '5卷', desc: '南宋紹興間毛晃據《禮部韻略》增注、子毛居正重增，為宋元科舉與音韻考據要籍。', credit: 'allen', editions: [
       { edition: '宋刻本（線善754016-21）', holder: '上海圖書館', credit: 'Syzygy', brief: '宋杭州刻元公文紙印本（五卷六冊）。', sources: ['#1725 (Syzygy)', '#2054 (玄晖allen)'], status: 'underway' },
       { edition: '元至正十五年（1355）刊本（五卷）', holder: NAJ, href: commons('NAJDA-別049-0003 増修互註礼部韻略 巻1.pdf'), status: 'planned' }] },
-    { title: '新校經史海篇直音', volumes: '5卷', desc: '明代直音系海篇類字書之祖，以成化本《五音篇海》為底本，沿用三十六字母分部並將反切盡改直音，卷首載〈背篇列部之字引〉。', sources: ['#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [
+    { title: '重校經史海篇直音', volumes: '10卷', desc: '明代直音系海篇類字書，據明成化本《改併四聲篇海》改編而成，卷首〈背篇列部之字〉與〈重編增改雜部〉猶保留聲類標記。', sources: ['#2147 (大岩本幸次 2004)', '#2622 (郭敬燕 2014)'], credit: 'allen', editions: [
+      { edition: '十卷（十冊）', holder: '浙江圖書館', href: commons('ZJLib-6264eb840aa54158f3941151-1 重校經史海篇直音十卷 第1冊.pdf'), status: 'planned' }] },
+    { title: '新校經史海篇直音', volumes: '5卷', desc: '明正德至嘉靖初據成化本《篇海》及《重校經史海篇直音》改編而成之全直音商業字書，沿用三十六字母分部，將近四萬處反切盡改直音，卷首載〈背篇列部之字引〉。', sources: ['#2147 (大岩本幸次 2004)', '#2622 (韋樂・韋一心 2015)', '#2622 (郭敬燕 2014)'], credit: '千千结', editions: [
       { edition: '明初刊藍印本', holder: NCL, href: commons('NCL-01012 經史海篇直音.pdf'), status: 'planned' },
       { edition: '明刊本', holder: HYL, href: harvard(4006515), status: 'planned' },
       { edition: '明刊本', holder: NAJ, href: naj(1072081), status: 'planned' },
       { edition: '天一閣藏本', holder: '天一閣博物院', href: 'https://gj.tianyige.com.cn/#/SearchPage/eb9122734a2bd487ead993c983958cd7', credit: '千千结', status: 'planned' }] },
-    { title: '重校經史海篇直音', volumes: '10卷', desc: '明代直音系海篇類字書，本編沿襲《新校經史海篇直音》，卷首〈背篇列部之字〉與〈重編增改雜部〉則直接據《五音篇海》保留聲類標記。', sources: ['#2147 (大岩本幸次 2004)'], credit: 'allen', editions: [
-      { edition: '十卷（十冊）', holder: '浙江圖書館', href: commons('ZJLib-6264eb840aa54158f3941151-1 重校經史海篇直音十卷 第1冊.pdf'), status: 'planned' }] },
     { title: '重校全補海篇直音', volumes: '12卷（首3卷）', desc: '明萬曆二十三年（1595）刊，題李廷機校正、蔡崳輯書；承《重校經史海篇直音》字母分部而卷首增補字體字音雜法，並於長訓中酌補別義與出處。', sources: ['#2147 (大岩本幸次 2004)'], credit: 'allen', editions: [
       { edition: '十二卷首三卷；附新集背篇列部之字一卷（六冊）', holder: '浙江圖書館', href: commons('ZJLib-6264eb860aa54158f3941167-1 重校全補海篇直音十二卷首三卷；附新集背篇列部之字一卷 第1冊.pdf'), status: 'planned' }] },
     { title: '翰林重攷字義韻律大版海篇', volumes: '20卷（首1卷）', desc: '明萬曆二十四年（1596）刊，題劉孔當重訂、彭應起校錄；在《翰林筆削字義韻律鰲頭海篇心鏡》基礎上增補首卷雜法（含諸家篆式、夷字音釋等）。', sources: ['#2147 (大岩本幸次 2004)'], credit: '千千结', editions: [
