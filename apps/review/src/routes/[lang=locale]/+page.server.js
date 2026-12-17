@@ -1,6 +1,6 @@
 import { redirect } from '@sveltejs/kit'
 import { catalogue, request, shuffleSeed } from '$lib/client.js'
-import { characterAddress, collectionAddress } from '$lib/addresses.js'
+import { characterAddress, collectionAddress, graphemeAddress } from '$lib/addresses.js'
 import { keyText } from '$lib/codePoints.js'
 import { localize } from '$lib/i18n.svelte.js'
 import { hasCharacterPage, pointOf } from '$lib/issues.js'
@@ -25,10 +25,16 @@ export async function load({ fetch, params, url }) {
   const style = styleParam(url.searchParams.get('style') ?? '')
   const display = { reviewed: url.searchParams.get('reviewed') ?? '', withheld: url.searchParams.get('withheld') ?? '', layout: url.searchParams.get('layout') ?? '', ink: url.searchParams.get('ink') ?? '' }
   const withheldShown = display.withheld === 'show'
-  // One character, by itself or by code point, has a page of its own.
-  const written = keyText(q) ?? q
+  // One character opens its grapheme by default; an explicit `U+XXXX` code point opens that form.
+  const explicitCode = keyText(q)
+  const written = explicitCode ?? q
   const point = hasCharacterPage(written) ? pointOf(written) : null
-  if (point) redirect(307, localize(characterAddress(point, { style, ...display }), params.lang))
+  if (point) {
+    const target = explicitCode
+      ? characterAddress(point, { style, ...display })
+      : graphemeAddress(point, written, { style, ...display })
+    redirect(307, localize(target, params.lang))
+  }
   const seed = shuffleSeed()
   const sampled = !q && !grapheme && !work, bare = sampled && group === 'all' && !style
   const [result, collection, runs, groupStats] = await Promise.all([

@@ -9,6 +9,7 @@
   import ScriptText from '../components/ScriptText.svelte'
   import ScriptLine from '../components/ScriptLine.svelte'
   import { t, withText, formatDateTime, localize } from '../lib/i18n.svelte.js'
+  import { formAddress, slug } from '../lib/addresses.js'
   import { groupRuns } from '../lib/historyGroups.js'
   import {
     actionLabel,
@@ -233,7 +234,7 @@
                 {@const decision = formDecisionLabel(item.decision, t)}
                 {@const formText = item.form && !isInternalId(item.form) ? decodeGraphemeKey(item.form) : null}
                 {@const issueText = formIssueLabel(item.issue, hasIssueTitle, t)}
-                <a class="history-row manual" href={item.form ? localize(`/form/${encodeURIComponent(item.form)}`) : localize(`/forms/${encodeURIComponent(item.family ?? '')}`)}>
+                <a class="history-row manual" href={item.form ? localize(formAddress(item.form, '', {}, formText ?? '')) : localize(`/forms/${slug(item.family ?? '')}`)}>
                   <span class="history-time">{when(item.at)}</span>
                   {@render reviewer(item)}
                   <span class="history-label">{@render label(glyph)}</span>

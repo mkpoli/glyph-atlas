@@ -5,7 +5,8 @@ import { characterCounts, styleLookup, type FineStyle } from '../atlas3Gallery';
 import { listingItems } from '../atlas3Listing';
 import { publicationVersion } from '../atlas3Stamps';
 import { Problem } from '../busy';
-import { cropSource, idPath, slug } from '../citation';
+import { cropSource, idPath } from '../citation';
+import { slugFromCodePoint } from '../urlSlug';
 import { API_V1_CORS } from '../open';
 import { addressKey } from '../reverse';
 import { characterCard, type CharacterTools } from './character';
@@ -330,7 +331,7 @@ async function handleCharacter(
       : null,
     count: collectionCount,
     corpus_count: corpusCount,
-    url: `${url.origin}/character/${slug(codePoint)}`,
+    url: `${url.origin}/form/${slugFromCodePoint(codePoint)}`,
     samples,
   };
 

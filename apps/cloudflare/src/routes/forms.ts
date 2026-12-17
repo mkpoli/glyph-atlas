@@ -519,10 +519,12 @@ export const formCropsSampleQuery = () => `SELECT c.crop FROM current_claims c J
   ORDER BY c.subject LIMIT ?2`;
 
 async function formGlyphs(env: Env, id: string, tools: FormTools, ctx?: ExecutionContext) {
-  const found = await env.ATLAS.prepare('SELECT f.id,r.scheme,r.value FROM forms f JOIN representations r ON r.id=f.anchor WHERE f.id=?')
+  const byId = await env.ATLAS.prepare('SELECT f.id,r.scheme,r.value FROM forms f JOIN representations r ON r.id=f.anchor WHERE f.id=?')
     .bind(id).first<{ id: string; scheme: string; value: string }>();
+  const found = byId ?? await env.ATLAS.prepare(formLookupByValueQuery())
+    .bind(id.normalize('NFC')).first<{ id: string; scheme: string; value: string }>();
   if (!found) tools.fail(404, 'No such form.');
-  const rows = await env.ATLAS.prepare(formCropsQuery()).bind(id).all<{ crop: number }>();
+  const rows = await env.ATLAS.prepare(formCropsQuery()).bind(found.id).all<{ crop: number }>();
   const items = await listingItems(env, rows.results.map(row => row.crop), { ctx });
   return { id: found.id, scheme: found.scheme, form: found.value, count: items.length, items };
 }
