@@ -229,6 +229,17 @@
   checked: 2026-09-11
 
 - match:
+    - GlyphWiki-License
+    - https://glyphwiki.org/wiki/GlyphWiki:%e3%83%a9%e3%82%a4%e3%82%bb%e3%83%b3%e3%82%b9
+  licence: GlyphWiki-License
+  label: GlyphWiki
+  evidence: https://glyphwiki.org/wiki/GlyphWiki:%e3%83%a9%e3%82%a4%e3%82%bb%e3%83%b3%e3%82%b9
+  eligible: false
+  # GlyphWiki Project, LICENSE.txt (2009), distributed with the GlyphWiki data dump.
+  obligations: "The dump permits redistribution with modifications. Atlas policy retains the contributor credit and source link in the variant table and leaves this identifier out of dataset releases."
+  checked: 2026-12-17
+
+- match:
     - bespoke-free
     - free reuse
   licence: bespoke-free
