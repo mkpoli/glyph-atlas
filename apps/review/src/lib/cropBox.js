@@ -108,3 +108,8 @@ const validScale = s => !s || (Array.isArray(s) && s[0] > 0 && s[1] > 0)
 
 /** Whether a record's box can be redrawn here. */
 export const redrawable = data => Boolean(data?.context !== false && data?.proxyable !== false && data?.context_image && data.context_box && data.crop_box && data.crop_editable !== false && validScale(data?.source_scale))
+
+/** Whether a double-click on the crop viewport should jump to the crop's full-page review view. */
+export function canOpenPageOnDoubleClick({ disabled = false, editing = false, dragged = false, pageHref = null, interactiveTarget = false }) {
+  return Boolean(!disabled && !editing && !dragged && !interactiveTarget && pageHref)
+}

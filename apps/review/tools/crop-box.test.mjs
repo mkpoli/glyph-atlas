@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { boxInside, boxOverlaps, displayedBox, frameTargetBox, nextFrameState, pendingSourceBox, redrawable, sameBox } from '../src/lib/cropBox.js'
+import { boxInside, boxOverlaps, canOpenPageOnDoubleClick, displayedBox, frameTargetBox, nextFrameState, pendingSourceBox, redrawable, sameBox } from '../src/lib/cropBox.js'
 import { cropPixels } from '../src/lib/identity.js'
 
 const box = { x: 10, y: 20, w: 30, h: 40 }
@@ -104,5 +104,21 @@ describe('crop framing after moving a box', () => {
     expect(frameTargetBox({ crop: partial, fallback: cut, contextBox: ctx, contextual: true, fullPageAvailable: false })).toEqual(partial)
     expect(frameTargetBox({ crop: disjoint, fallback: cut, contextBox: ctx, contextual: false, fullPageAvailable: false })).toEqual(disjoint)
     expect(frameTargetBox({ crop: null, fallback: cut, contextBox: ctx, contextual: true, fullPageAvailable: false })).toEqual(cut)
+  })
+})
+
+describe('double-clicking a crop image to open its full-page view', () => {
+  const pageHref = '/en/pages/doc-1%3Ap1?crop=doc-1%3Ap1%3Al1%3Au0'
+
+  it('opens the page view for any crop with a page link when not editing or dragging', () => {
+    expect(canOpenPageOnDoubleClick({ pageHref })).toBe(true)
+  })
+
+  it('ignores double-clicks while disabled, editing, after a drag, on controls, or without a page link', () => {
+    expect(canOpenPageOnDoubleClick({ pageHref, disabled: true })).toBe(false)
+    expect(canOpenPageOnDoubleClick({ pageHref, editing: true })).toBe(false)
+    expect(canOpenPageOnDoubleClick({ pageHref, dragged: true })).toBe(false)
+    expect(canOpenPageOnDoubleClick({ pageHref, interactiveTarget: true })).toBe(false)
+    expect(canOpenPageOnDoubleClick({ pageHref: null })).toBe(false)
   })
 })
