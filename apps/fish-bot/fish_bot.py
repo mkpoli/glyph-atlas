@@ -100,7 +100,7 @@ ISSUE_INTERVAL_SECONDS = 30
 # Feedback she notices without being asked: checked frequently with a low bar so real bugs,
 # bad crops, corpus requests, and UX ideas get filed proactively while leaving room for explicit asks.
 NOTICE_ROOM_SECONDS = 300
-NOTICES_PER_DAY = 80
+NOTICES_PER_DAY = 0
 _REF_ID_RE = re.compile(
     r"Reference\s*ID\s*[:：]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-",
     re.IGNORECASE,
@@ -108,9 +108,9 @@ _REF_ID_RE = re.compile(
 NOTICE_CONFIDENCE = 0.70
 ISSUES_KEPT_FOR_ASKS = 2
 # A draft pull request is asked for by putting a label on its issue; a program on a maintainer's own
-# machine writes it (pr_worker.py). One person may ask once a day. The bot looks this often at what
-# became of each, for this many days, and tells the room.
-DRAFTS_PER_PERSON = 1
+# machine writes it (pr_worker.py). 0 = unlimited per person per day. The bot looks this often at
+# what became of each, for this many days, and tells the room.
+DRAFTS_PER_PERSON = 0
 DRAFT_CHECK_SECONDS = 600
 DRAFT_WAIT_DAYS = 7
 # The pending proposal from `!fish review` is kept for a day.
@@ -191,7 +191,7 @@ TYPING_LONGEST = 6.0
 WELCOME_WAIT = (40.0, 120.0)
 WELCOME_FLOOD = 5
 WELCOME_LATE_SECONDS = 6 * 3600
-WELCOME_PER_HOUR = 10
+WELCOME_PER_HOUR = 0
 # Newcomers wait this long again when the day's money is gone, up to WELCOME_LATE_SECONDS in all.
 WELCOME_BROKE = 1800.0
 # Reading along: she opens a room with unread lines at random times, as a person checks a chat, and
@@ -764,7 +764,7 @@ LOOKUP_REMINDER = ('Now answer the chat as 大肥魚 in the language of the mess
                    '"sticker": null, "issue": false}')
 REPAIR = ('Your last answer was not the json object the chat needs. Answer the chat now with only that object, '
           'keeping what you already wrote: {"say": "...", "react": null, "sticker": null, "issue": false}')
-LOOKUP_CALLS = 12
+LOOKUP_CALLS = 4
 # The bot answers one thing at a time, so a turn stops looking things up after this long, and each
 # lookup gives up sooner than a chat call.
 LOOKUP_DEADLINE_SECONDS = 60
@@ -1455,7 +1455,7 @@ class Config:
     deepseek_weekly_usd: float = 2.0
     translate_listen: str = ""
     translate_token_file: Path | None = None
-    translate_max_per_hour: int = 120
+    translate_max_per_hour: int = 0
 
     @classmethod
     def load(cls, path: Path) -> Config:
@@ -1604,6 +1604,13 @@ class Config:
         translate_max_per_hour = max(
             0, min(2000, int(field(translate, "max_per_hour", cls.translate_max_per_hour)))
         )
+        raw_lookup_per_hour = field(lookup, "per_hour", None)
+        if raw_lookup_per_hour is not None:
+            if isinstance(raw_lookup_per_hour, bool) or not isinstance(raw_lookup_per_hour, int):
+                raise TypeError("lookup.per_hour must be an integer")
+            lookup_per_hour: int | None = None if raw_lookup_per_hour <= 0 else min(10_000, raw_lookup_per_hour)
+        else:
+            lookup_per_hour = None
         return cls(
             homeserver=homeserver.rstrip("/"),
             token_file=token_file,
@@ -1666,11 +1673,7 @@ class Config:
             memory_enabled=memory_enabled,
             memory_days=max(1, min(3650, int(field(memory, "days", cls.memory_days)))),
             lookup_enabled=lookup_enabled,
-            lookup_per_hour=(
-                None
-                if field(lookup, "per_hour", None) is None or int(field(lookup, "per_hour", 0)) <= 0
-                else min(10_000, int(field(lookup, "per_hour", 0)))
-            ),
+            lookup_per_hour=lookup_per_hour,
             retention_days=max(1, min(3650, int(field(limits, "retention_days", cls.retention_days)))),
             weekly_usd=_clamp(_finite(field(budget, "weekly_usd", cls.weekly_usd), cls.weekly_usd), 0.0, 140.0),
             deepseek_weekly_usd=_clamp(
@@ -11348,15 +11351,17 @@ class Lookup:
         if self.pending_images:
             return {"error": "a screenshot is already queued for this turn"}
         now = time.monotonic()
-        self._screenshots = [at for at in self._screenshots if now - at < 3600]
-        if SCREENSHOT_PER_HOUR > 0 and len(self._screenshots) >= SCREENSHOT_PER_HOUR:
-            return {"error": "screenshot hourly limit reached; try again later"}
+        if SCREENSHOT_PER_HOUR > 0:
+            self._screenshots = [at for at in self._screenshots if now - at < 3600]
+            if len(self._screenshots) >= SCREENSHOT_PER_HOUR:
+                return {"error": "screenshot hourly limit reached; try again later"}
         raw, content_type, width, height = _capture_screenshot(url, full_page=full_page, dark=dark)
         slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", urllib.parse.urlsplit(url).path.strip("/") or "page").strip("-")[:40] or "page"
         ext = "jpg" if content_type == "image/jpeg" else "png"
         filename = f"screenshot-{slug}.{ext}"
         self.pending_images.append((raw, content_type, filename, width, height))
-        self._screenshots.append(now)
+        if SCREENSHOT_PER_HOUR > 0:
+            self._screenshots.append(now)
         return {
             "ok": True,
             "url": url,
@@ -12727,11 +12732,12 @@ class Bot:
             people = {person: waiting for person, waiting in people.items() if person not in gone}
             if not people:
                 continue
-            self._welcomes = [at for at in self._welcomes if now - at < 3600]
-            if len(self._welcomes) >= WELCOME_PER_HOUR:
-                log.info("welcome budget reached in %s", room_id)
-                continue
-            self._welcomes.append(now)
+            if WELCOME_PER_HOUR > 0:
+                self._welcomes = [at for at in self._welcomes if now - at < 3600]
+                if len(self._welcomes) >= WELCOME_PER_HOUR:
+                    log.info("welcome budget reached in %s", room_id)
+                    continue
+                self._welcomes.append(now)
             spoken = next((waiting["event_id"] for waiting in reversed(people.values()) if waiting["event_id"]), "")
             about = json.dumps({"people": [{"name": waiting["name"][:100], "platform": platform_of(person),
                                             "how": waiting["how"], "line": waiting["line"][:500]}
@@ -12824,11 +12830,15 @@ class Bot:
             talk = self._talks[room_id]
             event_id, sender, body = talk.event_id, talk.sender, talk.body
             talk.event_id = ""
-            self._follows = [at for at in self._follows if now - at < 3600]
-            if (FOLLOW_PER_HOUR > 0 and len(self._follows) >= FOLLOW_PER_HOUR) or not self._chat_allowed(sender, room_id):
+            if FOLLOW_PER_HOUR > 0:
+                self._follows = [at for at in self._follows if now - at < 3600]
+                if len(self._follows) >= FOLLOW_PER_HOUR or not self._chat_allowed(sender, room_id):
+                    log.info("follow budget reached in %s", room_id)
+                    continue
+                self._follows.append(now)
+            elif not self._chat_allowed(sender, room_id):
                 log.info("follow budget reached in %s", room_id)
                 continue
-            self._follows.append(now)
             partner = bool(talk.partner) and sender == talk.partner
             if not partner and self.gemini.purse.short():
                 continue
@@ -13404,7 +13414,7 @@ class Bot:
                 now - last < NOTICE_ROOM_SECONDS * 1000
                 or (filed and now - filed < ISSUE_INTERVAL_SECONDS * 1000)
             )
-            daily_hit = (not has_ref_id) and (len(times) >= NOTICES_PER_DAY)
+            daily_hit = (not has_ref_id) and (NOTICES_PER_DAY > 0 and len(times) >= NOTICES_PER_DAY)
             if daily_hit or cooldown_hit:
                 return
             read["times"] = [*times, now]
@@ -14133,9 +14143,24 @@ class Bot:
 
     def _within_budget(self, sender: str) -> bool:
         now = time.monotonic()
-        self._calls = [at for at in self._calls if now - at < 3600]
-        calls = [at for at in self._user_calls.get(sender, []) if now - at < 3600]
-        self._user_calls[sender] = calls
+        if self.config.max_calls_per_hour > 0:
+            self._calls = [at for at in self._calls if now - at < 3600]
+        else:
+            self._calls.clear()
+        if self.config.max_calls_per_user_per_hour > 0:
+            stale = []
+            for user, times in self._user_calls.items():
+                kept = [at for at in times if now - at < 3600]
+                if kept:
+                    self._user_calls[user] = kept
+                else:
+                    stale.append(user)
+            for user in stale:
+                del self._user_calls[user]
+            calls = self._user_calls.get(sender, [])
+        else:
+            self._user_calls.clear()
+            calls = []
         return (
             (self.config.max_calls_per_hour <= 0 or len(self._calls) < self.config.max_calls_per_hour)
             and (self.config.max_calls_per_user_per_hour <= 0 or len(calls) < self.config.max_calls_per_user_per_hour)
@@ -14143,8 +14168,10 @@ class Bot:
 
     def _record_call(self, sender: str) -> None:
         now = time.monotonic()
-        self._calls.append(now)
-        self._user_calls.setdefault(sender, []).append(now)
+        if self.config.max_calls_per_hour > 0:
+            self._calls.append(now)
+        if sender and self.config.max_calls_per_user_per_hour > 0:
+            self._user_calls.setdefault(sender, []).append(now)
 
     def _answer(self, room_id: str, event_id: str, call: Call, *, quiet: bool = False) -> None:
         """Have the issue desk read a room. A quiet reading was asked for by nobody: it reads up to
@@ -14399,9 +14426,9 @@ class Bot:
                 "ja": f"こちらはすでにドラフト PR を予約済みです～ {link}",
             }.get(lang, f"A draft was asked for already. {link}")
         day_ago = now_ms() - 86_400_000
-        if self.config.max_drafts_per_day > 0 and (
-            self.store.drafts_since(day_ago) >= self.config.max_drafts_per_day
-            or self.store.drafts_since(day_ago, sender) >= DRAFTS_PER_PERSON
+        if (
+            (self.config.max_drafts_per_day > 0 and self.store.drafts_since(day_ago) >= self.config.max_drafts_per_day)
+            or (DRAFTS_PER_PERSON > 0 and self.store.drafts_since(day_ago, sender) >= DRAFTS_PER_PERSON)
         ):
             return {
                 "zh-Hans": f"今天的草稿 PR 额度用完啦，先记在 issue 里慢慢排着～ {link}",
@@ -14694,7 +14721,7 @@ class TranslateService:
     """Translates chat messages on behalf of local bridges using dedicated clients and purses sharing the weekly DB ledger."""
 
     def __init__(self, gemini: Model | None, deepseek: Model | None, *,
-                 token: str, max_per_hour: int = 120):
+                 token: str, max_per_hour: int = 0):
         self.gemini = gemini
         self.deepseek = deepseek
         self.token = token
@@ -14717,7 +14744,7 @@ class TranslateService:
 
     def _take_slot(self) -> bool:
         if self.max_per_hour <= 0:
-            return False
+            return True
         now = self._now()
         cutoff = now - 3600.0
         self._times = [ts for ts in self._times if ts > cutoff]
