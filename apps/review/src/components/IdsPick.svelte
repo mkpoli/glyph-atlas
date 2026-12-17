@@ -4,6 +4,7 @@
   // `char` is the character the composer starts from when nothing was typed.
   // `items` are the currently selected crops, kept visible in a pinned strip while composing.
   import Glyph from './Glyph.svelte'
+  import LazyIdsComposer from './LazyIdsComposer.svelte'
   import { t } from '../lib/i18n.svelte.js'
   let { char = '', items = [], disabled = false, title, onuse } = $props()
   let open = $state(false)
@@ -25,7 +26,7 @@
         </div>
       {/if}
       <div class="ids-composer-scroll">
-        {#await import('./IdsComposer.svelte') then { default: IdsComposer }}<IdsComposer {disabled} {char} start={char} onuse={sequence => { open = false; onuse(sequence) }} />{/await}
+        <LazyIdsComposer {disabled} {char} start={char} onuse={sequence => { open = false; onuse(sequence) }} />
       </div>
     </div>
   {/if}

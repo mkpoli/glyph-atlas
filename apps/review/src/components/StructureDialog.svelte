@@ -13,6 +13,7 @@
   import { cubicOut } from 'svelte/easing'
   import FormText from './FormText.svelte'
   import IdsLabel from './IdsLabel.svelte'
+  import LazyIdsComposer from './LazyIdsComposer.svelte'
   import CharacterSearch from './CharacterSearch.svelte'
   import { setStructure, setStructuresBatch, setFold, setStructureOrder, setFormLink, setStructureBoardForm } from '../lib/cropForms.js'
   import { composable, customStructure, formLinkGroups, headTarget, NAMES, proposed } from '../lib/structures.js'
@@ -908,9 +909,7 @@
       </form>
       {#if renameComposing}
         <div class="tray-rename-composer">
-          {#await import('./IdsComposer.svelte') then { default: IdsComposer }}
-            <IdsComposer disabled={Boolean(busy)} start={renameDraft.trim() || tray.label} char={of} useLabel={t('structure.renameSave')} onuse={seq => applyRename(tray, seq)} />
-          {/await}
+          <LazyIdsComposer disabled={Boolean(busy)} start={renameDraft.trim() || tray.label} char={of} useLabel={t('structure.renameSave')} onuse={seq => applyRename(tray, seq)} />
         </div>
       {/if}
     </div>
@@ -1009,9 +1008,7 @@
     </div>
     {#if creating && me}
       <div class="structure-composer">
-        {#await import('./IdsComposer.svelte') then { default: IdsComposer }}
-          <IdsComposer disabled={Boolean(busy)} start={newLabel.trim() || query.trim() || of} char={of} useLabel={t('structure.create')} onuse={createStructure} />
-        {/await}
+        <LazyIdsComposer disabled={Boolean(busy)} start={newLabel.trim() || query.trim() || of} char={of} useLabel={t('structure.create')} onuse={createStructure} />
       </div>
     {/if}
     {#if error}<p class="structure-error" role="alert">{error}</p>{/if}
