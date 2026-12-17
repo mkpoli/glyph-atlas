@@ -1586,6 +1586,27 @@ def test_third_person_fish_is_not_a_call():
         assert fish_bot.call_of(event(text), USER, "大肥魚", aliases=fish_bot.DEFAULT_ALIASES)
 
 
+def test_leading_at_mention_of_another_user_is_not_a_call():
+    # Talking to another person about 大肥鱼 must not wake the bot as a direct call.
+    for text in (
+        "@渚 大肥鱼好像认为 韩文ㅇ在confusable对应的是小写字母o，就觉得可以不用加了www",
+        "@allen 肥鱼刚才说文献库里没有这篇",
+        "@Syzygy 鱼查出来的那个条目是不是写错了",
+    ):
+        assert fish_bot.call_of(event(text), USER, "大肥魚", aliases=fish_bot.DEFAULT_ALIASES) is None
+    # Explicit @-mention of the bot, Matrix m.mentions, or !fish command still wakes it.
+    for text in (
+        "@大肥鱼 帮我看看",
+        "@渚 @大肥鱼 帮我看看",
+        "@渚 @鱼 看看这个",
+        "@渚 !fish review",
+        "@bigfatfish look",
+    ):
+        assert fish_bot.call_of(event(text), USER, "大肥魚", aliases=fish_bot.DEFAULT_ALIASES) is not None, text
+    mentioned_ev = event("@渚 大肥鱼看看", **{"m.mentions": {"user_ids": [USER]}})
+    assert fish_bot.call_of(mentioned_ev, USER, "大肥魚", aliases=fish_bot.DEFAULT_ALIASES) is not None
+
+
 def test_waits_for_someone_to_finish_before_following(tmp_path, monkeypatch):
     bot, _, _, clock = talking(tmp_path, monkeypatch)
     for number in range(3):

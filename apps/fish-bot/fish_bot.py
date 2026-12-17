@@ -11922,7 +11922,19 @@ def _mentions_me(body: str, content: dict[str, Any], user_id: str, display_name:
     localpart = re.escape(_localpart(user_id))
     if re.search(rf"(?<![\w@])@{localpart}(?::[A-Za-z0-9.-]+)?(?![\w])", scan, re.IGNORECASE):
         return True
-    for name in _names_of(display_name, aliases):
+    if re.search(COMMAND + r"(?![\w-])", scan, re.IGNORECASE):
+        return True
+    names = _names_of(display_name, aliases)
+    # When a message explicitly @-addresses someone else at the start (e.g. "@渚 大肥鱼好像认为…"),
+    # only treat it as a direct call if the bot itself is also explicitly @-mentioned.
+    if re.match(r"^\s*@\S+", scan):
+        for name in names:
+            if re.search(rf"(?<![\w@])@{_name_pattern(name)}", scan, re.IGNORECASE):
+                return True
+        if re.search(rf"(?<![\w@])@{PLAYFUL_NICKNAME.pattern}", scan):
+            return True
+        return False
+    for name in names:
         for match in re.finditer(_name_pattern(name), scan, re.IGNORECASE):
             if not FISH_AS_SUBJECT.search(scan[:match.start()]):
                 return True
@@ -11934,9 +11946,7 @@ def _mentions_me(body: str, content: dict[str, Any], user_id: str, display_name:
             and (FISH_ADDRESS.search(prefix) or FISH_BOT_ACTION.search(suffix))
         ):
             return True
-    if _mentions_fish_word(scan):
-        return True
-    return bool(re.search(COMMAND + r"(?![\w-])", scan, re.IGNORECASE))
+    return _mentions_fish_word(scan)
 
 
 def _mode(body: str) -> str:
