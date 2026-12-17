@@ -87,7 +87,8 @@ ALLOWED_HOST_SUFFIXES = (
     "umich.edu",
     "ucla.edu",
 )
-IGNORED_FILENAMES = frozenset({"bookget.log", "urls.txt", "manifest.json", ".DS_Store"})
+IGNORED_FILENAMES = frozenset({"bookget.log", "urls.txt", "manifest.json", "catalog.txt", ".DS_Store"})
+VOLUME_PAGES_RE = re.compile(r"\b\d+/\d+\s+volume,\s+(\d+)\s+pages\b")
 HTTP_ONLY_HOSTS = frozenset({"read.nlc.cn"})
 MIN_FREE_GB = 10
 
@@ -293,6 +294,19 @@ def run_bookget(config: Config, urls: list[str], dest: Path, log_path: Path) -> 
         url_file.unlink(missing_ok=True)
 
 
+def _expected_pages_from_log(log_path: Path, offset: int) -> int:
+    """Sum declared page counts from bookget volume headers written since `offset`."""
+    if not log_path.exists():
+        return 0
+    try:
+        with log_path.open("rb") as fh:
+            fh.seek(offset)
+            chunk = fh.read().decode("utf-8", errors="ignore")
+    except OSError:
+        return 0
+    return sum(int(m.group(1)) for m in VOLUME_PAGES_RE.finditer(chunk))
+
+
 def _issue_label_names(issue: dict[str, Any]) -> set[str]:
     names: set[str] = set()
     for item in issue.get("labels") or []:
@@ -367,16 +381,24 @@ class BookgetWorker:
             for idx, url in enumerate(urls, start=1):
                 url_dest = dest / f"url-{idx}"
                 before = snapshot_files(url_dest)
+                log_offset = log_path.stat().st_size if log_path.exists() else 0
                 rc = self.runner(self.config, [url], url_dest, log_path)
                 after = snapshot_files(url_dest)
                 added = {p: sz for p, sz in after.items() if p not in before or before[p] != sz}
-                if rc == 0 and added:
+                total_new_files += len(added)
+                total_new_bytes += sum(added.values())
+                expected_pages = _expected_pages_from_log(log_path, log_offset)
+                host = urllib.parse.urlsplit(url).hostname or "source"
+                if rc == 0 and added and (expected_pages <= 0 or len(after) >= expected_pages):
                     succeeded += 1
-                    total_new_files += len(added)
-                    total_new_bytes += sum(added.values())
+                elif rc == 0 and added and expected_pages > 0:
+                    failed_details.append(f"URL {idx} ({host}): incomplete ({len(after)}/{expected_pages} pages)")
                 else:
                     reason = "timed out" if rc == 124 else (f"exit {rc}" if rc != 0 else "no new files downloaded")
-                    host = urllib.parse.urlsplit(url).hostname or "source"
+                    if expected_pages > 0 and after:
+                        reason += f" ({len(after)}/{expected_pages} pages)"
+                    elif added:
+                        reason += f" ({len(added)} partial file(s))"
                     failed_details.append(f"URL {idx} ({host}): {reason}")
 
             elapsed = int(time.monotonic() - started)
