@@ -474,3 +474,10 @@ def test_the_site_keeps_jin_and_qin_as_separate_graphemes():
     assert refs.grapheme(refs.to_code_point("墐")) == "U+5890"
     assert refs.grapheme(refs.to_code_point("𡒣")) == "U+5890"
     assert refs.grapheme(refs.to_code_point("𿢉")) == "U+5890"
+
+
+def test_the_site_groups_shu_eye_variant_under_shu():
+    shu = refs.grapheme_info(refs.to_code_point("曙"))
+    assert shu["code_point"] == "U+66D9"
+    assert "𥌓" in {member["char"] for member in shu["members"]}
+    assert refs.grapheme(refs.to_code_point("𥌓")) == "U+66D9"
