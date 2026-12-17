@@ -13,6 +13,8 @@ import { catalogueVersion } from '../atlas3Stamps';
 import { Problem } from '../busy';
 import { idsCharacter, isExtJ, isSeal } from '../category';
 import { componentTerm } from '../components';
+import { arithmeticFormula, isArithmetic } from '../hanArithmetic';
+import { hanInputComponentMatches, hanInputSearch, hasHanInputSyntax } from '../hanInput';
 import { hira } from '../index';
 import { integer, literal } from '../input';
 import { modernSpellings } from '../kanaSpelling';
@@ -147,8 +149,35 @@ export function unlistedForms(found: Json[], cards: Map<string, Json>) {
 // docs/decisions/0013-finer-forms.md), so a search finds that character; a list names a compatibility
 // ideograph only while crops are filed under it.
 const unified = (term: string) => [...term].map(c => compatibility(c) ? c.normalize('NFC') : c).join('');
+// Bare code points without `+` (`u5b57`) normalize to `U+5B57` so alias lookup resolves them.
+const normaliseCodePoint = (term: string) => {
+  const m = /^[uU]([0-9a-fA-F]{4,6})$/.exec(term);
+  return m ? `U+${m[1].toUpperCase()}` : term;
+};
+const IDS_STRIP = /[⿰-⿿㇯〾？?]/gu;
+const SPELLED_CODES = /^u\+[0-9a-f]{4,6}( u\+[0-9a-f]{4,6})+$/i;
+
+async function hydrateGrouped(env: Env, index: NameIndex, codes: string[], rank: number, ctx?: ExecutionContext): Promise<Json[]> {
+  const unique = [...new Set(codes)];
+  const held = unique.filter(code => index.occurrences.has(code));
+  const cards = await cardsOf(env, held, new Map(), ctx);
+  const grouped = new Map<string, Json[]>();
+  for (const code of unique) {
+    let base = cards.get(code);
+    if (!base) {
+      const char = textOf(code);
+      if ([...char].length === 1 && isExtJ(char)) base = extJCard(char).data;
+    }
+    if (!base) continue;
+    const item = { ...base, rank };
+    const key = familyOf(item);
+    grouped.set(key, [...(grouped.get(key) ?? []), item]);
+  }
+  return [...grouped.values()].flat();
+}
+
 export async function suggest(env: Env, q: URLSearchParams, ctx?: ExecutionContext) {
-  const asked = (q.get('q') || '').slice(0, 128).trim(), typed = unified(asked);
+  const asked = (q.get('q') || '').slice(0, 128).trim(), typed = normaliseCodePoint(unified(asked));
   if (!typed) return { items: [], total: 0, status: 'idle' };
   const limit = integer(q, 'limit', 8, 48);
   // A Rare Character Compendium code (R+1929) is the character its record describes.
@@ -168,33 +197,64 @@ export async function suggest(env: Env, q: URLSearchParams, ctx?: ExecutionConte
     return { query: asked, items: [item], total: 1, more: 0, status: 'ok', corpus: { ready: true } };
   }
   const index = await nameIndex(env, ctx) ?? { occurrences: new Map<string, number>(), named: () => [] };
+  const single = literal(term);
+
+  // Arithmetic composition (`氵+青`, `日*月`, `[木+目]`, Korean History DB & CBETA) resolves to
+  // matching encoded characters (via native component index + han-input) and the derived IDS card.
+  if (isArithmetic(term)) {
+    const formula = arithmeticFormula(term);
+    if (formula) {
+      const wanted = formula.parts.length >= 2 ? componentTerm(formula.parts.join('')) : null;
+      const [local, remote] = await Promise.all([
+        wanted ? componentMatches(env, wanted, limit, ctx) : Promise.resolve({ codes: [] as string[], more: false }),
+        hanInputSearch(term, limit + 1),
+      ]);
+      const mergedCodes = [...new Set([...local.codes, ...remote.chars.map(cp)])].slice(0, limit);
+      const items = await hydrateGrouped(env, index, mergedCodes, 7, ctx);
+      if (formula.ids && idsCharacter(formula.ids) && !items.some(it => it.char === formula.ids)) {
+        const [set, rareCodes] = await Promise.all([workingSet(), rareMatches(formula.ids)]);
+        items.push({ ...describedCard(formula.ids).data, ...irgOf(set, formula.ids), ...rareOf(rareCodes), rank: items.length ? 8 : 0 });
+      }
+      const more = local.more || remote.more > 0 ? Math.max(1, remote.more) : 0;
+      return { query: asked, match_kind: 'components', items, total: items.length, more, status: 'ok', corpus: { ready: true } };
+    }
+  }
+
   const found = await aliasHits(env, index, term, limit + 1);
   if (!found.length && /^[a-z0-9 -]+$/i.test(term)) found.push(...index.named(term, limit + 1).map(code => ({ code, rank: 5 })));
-  // A description sequence no name gives is the character it describes, which has no card.
-  const single = literal(term);
+  // A description sequence no name gives is the character it describes, followed by any encoded
+  // characters built from its components (local index + han-input).
   if (!found.length && idsCharacter(single)) {
-    const [set, codes] = await Promise.all([workingSet(), rareMatches(single)]);
+    const parts = [...single.replace(IDS_STRIP, '')];
+    const wanted = parts.length >= 2 ? componentTerm(parts.join('')) : null;
+    const [set, codes, local, remote] = await Promise.all([
+      workingSet(),
+      rareMatches(single),
+      wanted ? componentMatches(env, wanted, limit, ctx) : Promise.resolve({ codes: [] as string[], more: false }),
+      parts.length >= 2 ? hanInputComponentMatches(parts, limit) : Promise.resolve([] as string[]),
+    ]);
     const item = { ...describedCard(single).data, ...irgOf(set, single), ...rareOf(codes), rank: 0 };
-    return { query: asked, items: [item], total: 1, more: 0, status: 'ok', corpus: { ready: true } };
+    const matchedCodes = [...new Set([...local.codes, ...remote.map(cp)])].slice(0, Math.max(0, limit - 1));
+    const matched = matchedCodes.length ? await hydrateGrouped(env, index, matchedCodes, 7, ctx) : [];
+    const items = [item, ...matched];
+    return { query: asked, items, total: items.length, more: local.more ? 1 : 0, status: 'ok', corpus: { ready: true } };
   }
   // A CJK Extension J ideograph (Unicode 17.0) not yet in the reference table has its own card.
   if (!found.length && [...single].length === 1 && isExtJ(single)) {
     const item = { ...extJCard(single).data, rank: 0 };
     return { query: asked, items: [item], total: 1, more: 0, status: 'ok', corpus: { ready: true } };
   }
-  // A term no name gives that is two or more ideographs asks for the characters built from them.
-  const wanted = found.length ? null : componentTerm(literal(term));
+  // A term no name gives that is two or more ideographs asks for the characters built from them,
+  // augmented with han-input's component-variant spelling expansion when native matches are sparse.
+  const wanted = found.length ? null : componentTerm(single);
   if (wanted) {
     const { codes, more } = await componentMatches(env, wanted, limit, ctx);
-    const held = codes.filter(code => index.occurrences.has(code)), cards = await cardsOf(env, held, new Map(), ctx);
-    const grouped = new Map<string, Json[]>();
-    for (const code of held) {
-      if (!cards.has(code)) continue;
-      const item = { ...cards.get(code), rank: 7 };
-      const key = familyOf(item);
-      grouped.set(key, [...(grouped.get(key) ?? []), item]);
+    let merged = codes;
+    if (codes.length < limit) {
+      const extra = await hanInputComponentMatches([...single.normalize('NFKC').replace(/\s+/g, '')], limit);
+      merged = [...new Set([...codes, ...extra.map(cp)])].slice(0, limit);
     }
-    const items = [...grouped.values()].flat();
+    const items = await hydrateGrouped(env, index, merged, 7, ctx);
     return { query: asked, match_kind: 'components', items, total: items.length, more: more ? 1 : 0, status: 'ok', corpus: { ready: true } };
   }
   const rarePromise = idsCharacter(single) ? rareMatches(single) : null;
@@ -202,6 +262,21 @@ export async function suggest(env: Env, q: URLSearchParams, ctx?: ExecutionConte
   found.push(...kanji.hits);
   const variants = await searchVariants(env, index, literal(term), found, limit, ctx);
   found.push(...variants.hits);
+
+  // Fall back to han-input parity search for multi-clue queries, stroke counts (`12畫`),
+  // component roles (`聲旁:青`, `形旁:氵`), scoped/unscoped input method codes (`cangjie5:jnd`,
+  // `jnd`, `30407`, `ユタヘヘミ`), multilingual readings (`chữ`, `tsɿ`, `luong`), and Wiktionary glosses (`river`).
+  if (!found.length && !SPELLED_CODES.test(term)) {
+    const remote = await hanInputSearch(term, limit + 1);
+    if (remote.chars.length) {
+      const items = (await hydrateGrouped(env, index, remote.chars.slice(0, limit).map(cp), 6, ctx))
+        .filter((item: Json) => !compatibility(item.char) || (index.occurrences.get(item.code_point) ?? 0) > 0);
+      if (items.length) {
+        return { query: asked, match_kind: 'han_input', items, total: items.length + remote.more, more: remote.more, status: 'ok', corpus: { ready: true } };
+      }
+    }
+  }
+
   const hitsShown = found.slice(0, limit);
   const [cards, rareCodes] = await Promise.all([
     cardsOf(env, hitsShown.map(hit => hit.code), new Map([...kanji.cards, ...variants.cards]), ctx),
