@@ -1,6 +1,7 @@
-import { ids as readIds, structures as readStructures } from './layers.js'
+import { character as readCard, ids as readIds, structures as readStructures } from './layers.js'
 import { isDescription, unalias } from './ids.js'
-import { isSeal } from './cardTiers.js'
+import { cardTiers, isSeal, structureForms } from './cardTiers.js'
+import { isFigure } from './mjFigures.js'
 import { sortForms } from './formOffers.js'
 import { standsFor } from '../../../cloudflare/src/representation.ts'
 import { spelt, unknownParts } from '../../../cloudflare/src/customParts.ts'
@@ -170,5 +171,46 @@ export async function standing(names, known = new Map(), of = '', grapheme = '')
   for (const link of known?.links ?? []) seenLinks.set(`${link.a}\0${link.b}`, link)
   for (const answer of found) for (const link of answer.links ?? []) seenLinks.set(`${link.a}\0${link.b}`, link)
   map.links = [...seenLinks.values()]
+  const order = found.find(answer => answer.order?.length)?.order ?? known?.order ?? []
+  if (order.length) map.order = order
   return map
+}
+
+const SINGLE_HAN = /^[\p{Script=Han}\u{323B0}-\u{3347F}]$/u
+const pointOf = char => [...char].map(c => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' ')
+const arrangeable = char => SINGLE_HAN.test(char ?? '') || isSeal(char) || isDescription(char) || isFigure(char ?? '')
+
+/**
+ * Canonical form list and grapheme head for `StructureDialog`, shared by both the character/grapheme
+ * page (`CharacterChips`) and the crop inspector (`CropForm`) so both open the exact same board.
+ */
+export function arrangeFormsOfCard(card, extraChars = []) {
+  if (!card) {
+    const chars = [...new Set(extraChars.filter(arrangeable))]
+    return { grapheme: '', forms: chars.map(char => ({ char })) }
+  }
+  const { members, written, figures, described, seals, related, grapheme } = cardTiers(card)
+  const base = structureForms({ members, written, figures, described, seals, related })
+  const seen = new Set()
+  const chars = [...base, ...related].map(v => v?.char).concat(extraChars)
+    .filter(char => arrangeable(char) && !seen.has(char) && seen.add(char))
+  return { grapheme: grapheme?.char || card.char || '', forms: chars.map(char => ({ char })) }
+}
+
+/**
+ * Loads the canonical grapheme card, form list, standing structure map, and saved tray order for
+ * opening `StructureDialog` from any character or crop belonging to that grapheme.
+ */
+export async function loadArrangeBoard(char, extraChars = []) {
+  const code = char ? pointOf(char) : ''
+  let card = code ? await readCard(code, 'none', { derived: false }).catch(() => null) : null
+  const headCode = card?.grapheme?.code_point
+  if (headCode && headCode !== card?.code_point) {
+    const headCard = await readCard(headCode, 'none', { derived: false }).catch(() => null)
+    if (headCard) card = headCard
+  }
+  const { grapheme, forms } = arrangeFormsOfCard(card, extraChars)
+  const graphemeKey = grapheme || char || ''
+  const known = await standing(forms.map(f => f.char), new Map(), '', graphemeKey)
+  return { grapheme: graphemeKey, forms, known, order: known.order ?? [] }
 }

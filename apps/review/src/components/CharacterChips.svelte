@@ -19,7 +19,7 @@
   import { idsCard } from '../lib/idsCard.js'
   import { shortTian, tianSelector } from '../lib/tian.js'
   import { isFigure } from '../lib/mjFigures.js'
-  import { cardStructures, groupsFromStanding, layouts, proposed, standing } from '../lib/structures.js'
+  import { arrangeFormsOfCard, cardStructures, groupsFromStanding, layouts, proposed, standing } from '../lib/structures.js'
   import { loadLazyComponent } from '../lib/lazyComponent.js'
   import { signedInUser } from '../lib/session.svelte.js'
   import { page } from '$app/state'
@@ -99,7 +99,8 @@
   const composedList = $derived(composable(forms).slice(0, 48))
   const composedOf = $derived(composedList.join(''))
   // The forms shown when arranging 構形: the grapheme's 字体 and its related characters.
-  const arrangeOf = $derived(composable([...forms, ...related]))
+  const arrangeBoard = $derived(arrangeFormsOfCard(card))
+  const arrangeRead = (names, known) => standing(names, known, '', grapheme?.char || card?.char || '')
   const composedNames = $derived(composed.reduce((n, group) => n + group.chars.length, 0))
   function applyLiveStructures(liveKnown, liveOrder = null) {
     if (!liveKnown?.size) return
@@ -227,7 +228,7 @@
       </div>
       {#if arranging && structureDialog}
         {@const StructureDialog = structureDialog}
-        <StructureDialog of={card.char} grapheme={grapheme?.char || card.char} initialOrder={composed.map(s => s.id)} forms={arrangeOf.map(char => ({ char }))} read={standing} current={card.char} initialRename={arrangeRenameId} close={() => { arranging = false; arrangeRenameId = null }} onupdate={applyLiveStructures} changed={() => arrangedTimes++} />
+        <StructureDialog of={card.char} grapheme={arrangeBoard.grapheme || card.char} initialOrder={composed.map(s => s.id)} forms={arrangeBoard.forms} read={arrangeRead} current={card.char} initialRename={arrangeRenameId} close={() => { arranging = false; arrangeRenameId = null }} onupdate={applyLiveStructures} changed={() => arrangedTimes++} />
       {/if}
     {:else if kanaGroups}
       <div class="layer-row">
