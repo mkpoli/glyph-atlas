@@ -47,7 +47,7 @@
       && supplied.context_image === on.context_image && supplied.image === on.image) { data = supplied; return }
     const abort = new AbortController()
     data = null; loading = true; detailFailed = false
-    contextReady = false; contextFailed = false; fullReady = false; fullFailed = fromCorpus
+    contextReady = false; contextFailed = false; fullReady = false; fullFailed = false
     expandPage = false
     cropReady = false; cropFailed = false; notified = null
     pageSize = { width: 0, height: 0 }; zoom = 1; pan = { x: 0, y: 0 }
@@ -82,7 +82,15 @@
   // The rubies of the crop's line: the one readers give its run, and those its transcription gives.
   const read = $derived(lineRubies(data))
   const contextual = $derived(Boolean(data?.context !== false && data?.context_box && data?.crop_box && data?.context_image))
-  const canLoadFullPage = $derived(contextual && !isCorpus && data?.full_page_available !== false && Boolean(data?.image_sha256))
+  const fullPageSrc = $derived(data?.page_image || (!isCorpus && data?.full_page_available !== false && data?.image_sha256 ? '/images/' + data.image_sha256 : null))
+  const canLoadFullPage = $derived(contextual && Boolean(fullPageSrc) && data?.context_image !== fullPageSrc)
+  const fullPageBounds = $derived(
+    data?.page_box
+      ? data.page_box
+      : pageSize.width > 0 && pageSize.height > 0
+        ? { x: 0, y: 0, w: pageSize.width, h: pageSize.height }
+        : null,
+  )
   // The box shown and outlined: an active edit, a saved redraw awaiting re-cut, else the cut crop.
   const crop = $derived(displayedBox(data, cropBox))
   // While editing, keep the view pinned to the box that editing started from (or the last Home reset)
@@ -169,7 +177,7 @@
     if (viewport) { viewport.scrollLeft = 0; viewport.scrollTop = 0 }
   }
   function limitPan(next) {
-    const bounds = fullReady ? { x: 0, y: 0, w: pageSize.width, h: pageSize.height } : data.context_box
+    const bounds = fullReady && fullPageBounds ? fullPageBounds : data.context_box
     const center = { x: frame.x + frame.w / 2, y: frame.y + frame.h / 2 }
     // Keep some photograph in reach at an edge; reset always returns to the reviewed crop.
     const edge = 32
@@ -254,8 +262,8 @@
         {#if !fullReady && !contextFailed}<img class="context-photo" src={data.context_image} alt="" draggable="false" fetchpriority="high"
           style={`left:${data.context_box.x}px;top:${data.context_box.y}px;width:${data.context_box.w}px;height:${data.context_box.h}px;visibility:${contextReady ? 'visible' : 'hidden'}`}
           onload={() => contextReady = true} onerror={() => contextFailed = true} />{/if}
-        {#if fullPage && !fullFailed}<img class="page-photo" src={'/images/' + data.image_sha256} alt="" draggable="false" fetchpriority={outsideContext ? 'high' : 'low'}
-          style={`width:${pageSize.width}px;height:${pageSize.height}px;visibility:${fullReady ? 'visible' : 'hidden'}`}
+        {#if fullPage && !fullFailed && fullPageSrc}<img class="page-photo" src={fullPageSrc} alt="" draggable="false" fetchpriority={outsideContext ? 'high' : 'low'}
+          style={`width:${fullPageBounds?.w ?? pageSize.width}px;height:${fullPageBounds?.h ?? pageSize.height}px;visibility:${fullReady ? 'visible' : 'hidden'}`}
           onload={event => { pageSize = { width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight }; fullReady = true }}
           onerror={() => fullFailed = true} />{/if}
       </div>

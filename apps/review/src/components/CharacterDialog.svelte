@@ -340,7 +340,7 @@
     const target = data.id ?? id, current = generation
     if (matches) { if (unassigned || unformed !== false) return; discardProposals() }
     // The decision already saved is not sent again.
-    if (settled) { if (advancing) { leaving = target; next() } else close(); return }
+    if (settled) { if (advancing) { leaving = target; targetNext() } else close(); return }
     // A bad crop redrawn here is fixed by the save: alone, the crop is reviewed with its new box, and
     // beside another problem the box is saved with that problem.
     const fixed = badCrop && box
@@ -353,7 +353,7 @@
     if (styleAlone && !matches) {
       try { fieldSaved(await setStyle(data, style)) }
       catch (e) { if (!closed && current === generation) error = e.message; busy = false; return }
-      if (!closed && current === generation) { style = null; if (advancing) { leaving = target; next() } else close() }
+      if (!closed && current === generation) { style = null; if (advancing) { leaving = target; targetNext() } else close() }
       busy = false
       return
     }

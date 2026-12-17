@@ -8,7 +8,7 @@
 import { characterObject, characterIds, componentMatches, familyCards, familySummaries, nameIndex, readingKanji as readingObject, structureSource, type NameIndex, type Structure } from '../atlas3Reference';
 import { normaliseParts } from '../customParts';
 import { compatibility, structureKey, written } from '../representation';
-import { claimedStructures, foldsOf, standingOf } from './claims';
+import { boardFormsOf, claimedStructures, dissociatedFormsOf, foldsOf, formLinksOf, standingOf, structureOrderOf } from './claims';
 import { catalogueVersion } from '../atlas3Stamps';
 import { Problem } from '../busy';
 import { idsCharacter, isExtJ, isSeal } from '../category';
@@ -285,14 +285,20 @@ type Group = { id: string; label: string; chars: string[]; claimed?: Record<stri
  *  structures, the others with who says so and, for one that is folded, where it stands (`head`). What the descriptions give is kept at the edge by the
  *  catalogue version; the claims and folds are read each time, and an answer that could not read
  *  them gives the descriptions' alone. */
-export async function structuresOf(env: Env, ctx: ExecutionContext, origin: string, chars: string, of = '') {
-  const named = [...new Set(written(chars))].slice(0, STRUCTURE_CHARS);
-  if (!named.length) throw new Problem(422, 'Name a character.');
+export async function structuresOf(env: Env, ctx: ExecutionContext, origin: string, chars: string, of = '', grapheme = '') {
+  const baseNamed = [...new Set(written(chars))].slice(0, STRUCTURE_CHARS);
+  if (!baseNamed.length) throw new Problem(422, 'Name a character.');
   const shaped = [...new Set(written(of))].filter(char => [...char].length === 1).slice(0, STRUCTURE_CHARS);
+  const orderKey = grapheme.trim() || shaped[0] || '';
   const unread = <T>(empty: T) => (error: unknown) => { console.log(JSON.stringify({ event: 'structure_claims_unread', message: String(error) })); return empty };
-  const [derived, claimed] = await Promise.all([derivedStructures(env, ctx, origin, named, shaped),
-    claimedStructures(env, named).catch(unread(new Map() as Awaited<ReturnType<typeof claimedStructures>>))]);
-  const built = new Map(named.flatMap(char => { const structure = claimed.get(char)?.[0] ?? derived[char]; return structure ? [[char, structure] as const] : [] }));
+  const added = orderKey ? await boardFormsOf(env, orderKey).catch(() => [] as string[]) : [];
+  const named = [...new Set([...baseNamed, ...added])].slice(0, STRUCTURE_CHARS);
+  const [derived, claimed, order, links, dissociated] = await Promise.all([derivedStructures(env, ctx, origin, named, shaped),
+    claimedStructures(env, named).catch(unread(new Map() as Awaited<ReturnType<typeof claimedStructures>>)),
+    orderKey ? structureOrderOf(env, orderKey).catch(() => [] as string[]) : Promise.resolve([] as string[]),
+    formLinksOf(env, named).catch(() => [] as Awaited<ReturnType<typeof formLinksOf>>),
+    dissociatedFormsOf(env, named).catch(() => new Set<string>())]);
+  const built = new Map(named.flatMap(char => { const structure = claimed.get(char)?.[0] ?? (dissociated.has(char) ? undefined : derived[char]); return structure ? [[char, structure] as const] : [] }));
   const others = named.flatMap(char => (claimed.get(char) ?? []).slice(1));
   const standing = await standingOf([...built.values(), ...others], () => structureSource(env, ctx),
     ids => foldsOf(env, ids).catch(unread(new Map() as Awaited<ReturnType<typeof foldsOf>>)));
@@ -313,7 +319,15 @@ export async function structuresOf(env: Env, ctx: ExecutionContext, origin: stri
     }
     groups.set(head.id, group);
   }
-  return { items: [...groups.values()], ...(Object.keys(filed).length ? { filed } : {}) };
+  let items = [...groups.values()];
+  if (order.length) {
+    const rank = new Map(order.map((id, i) => [id, i]));
+    items = items
+      .map((item, idx) => ({ item, idx, pos: rank.get(item.id) ?? Infinity }))
+      .sort((a, b) => a.pos - b.pos || a.idx - b.idx)
+      .map(({ item }) => item);
+  }
+  return { items, ...(Object.keys(filed).length ? { filed } : {}), ...(order.length ? { order } : {}), ...(links.length ? { links } : {}), ...(added.length ? { added } : {}) };
 }
 // Raised when derivedStructures answers differently for the same catalogue, so no older answer is served.
 const DERIVED_SHAPE = 2;

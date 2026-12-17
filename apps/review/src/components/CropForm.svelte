@@ -28,7 +28,7 @@
   import { baseOf, builtAs, hasSelectedForm, listDerivedForms, listForms, listGrapheme, formOf } from '../lib/cropForms.js'
   import { similar } from '../lib/client.js'
   import { needsFormHint, preselectForm, similarForms } from '../lib/lookAlikes.js'
-  import { composable, proposed, standing, structureTarget } from '../lib/structures.js'
+  import { composable, loadArrangeBoard, proposed, standing, structureTarget } from '../lib/structures.js'
   import { loadLazyComponent } from '../lib/lazyComponent.js'
   import { isDescription } from '../lib/ids.js'
   import { isFigure } from '../lib/mjFigures.js'
@@ -55,23 +55,26 @@
   })
   let composing = $state(false), composeStart = $state(null), composeSeq = $state(0), templateChar = $state(null), composerEl = $state(null)
   let arranging = $state(false), expanded = $state(false)
-  let structureDialog = $state(null), loadingArrange = $state(false), arrangeFailed = $state(false)
+  let structureDialog = $state(null), arrangeBoard = $state(null), loadingArrange = $state(false), arrangeFailed = $state(false)
   async function openArrange() {
     if (disabled || loadingArrange) return
-    if (arranging && structureDialog) return
+    if (arranging && structureDialog && arrangeBoard) return
     arrangeFailed = false
-    if (!structureDialog) {
-      loadingArrange = true
-      try {
-        const component = await loadLazyComponent(() => import('./StructureDialog.svelte'))
-        if (!component) return
-        structureDialog = component
-      } catch {
-        arrangeFailed = true
-        return
-      } finally {
-        loadingArrange = false
-      }
+    loadingArrange = true
+    try {
+      const extras = [current, chosen, ...added.map(f => f.char)].filter(Boolean)
+      const [component, board] = await Promise.all([
+        structureDialog ? Promise.resolve(structureDialog) : loadLazyComponent(() => import('./StructureDialog.svelte')),
+        loadArrangeBoard(asked, extras),
+      ])
+      if (!component) return
+      structureDialog = component
+      arrangeBoard = board
+    } catch {
+      arrangeFailed = true
+      return
+    } finally {
+      loadingArrange = false
     }
     arranging = true
   }
@@ -360,9 +363,15 @@
       {#if arrangeFailed}<span class="form-arrange-error" role="alert">{t('layers.readError')}<button type="button" class="quiet-link" onclick={openArrange}>{t('common.retry')}</button></span>{/if}
     </div>
   {/if}
-  {#if arranging && structureDialog}
+  {#if arranging && structureDialog && arrangeBoard}
     {@const StructureDialog = structureDialog}
-    <StructureDialog of={written} forms={arranged} known={structureOf} read={stands} current={open ? current : chosen ?? current} close={() => arranging = false} onupdate={liveKnown => { if (liveKnown) structureOf = liveKnown }} changed={rearranged} />
+    <StructureDialog of={arrangeBoard.grapheme || written} grapheme={arrangeBoard.grapheme || asked} initialOrder={arrangeBoard.order}
+      forms={arrangeBoard.forms} known={arrangeBoard.known}
+      read={(names, known) => standing(names, known, '', arrangeBoard.grapheme || asked)}
+      current={open ? current : chosen ?? current}
+      close={() => { arranging = false; arrangeBoard = null }}
+      onupdate={liveKnown => { if (liveKnown) structureOf = new Map([...structureOf, ...liveKnown]) }}
+      changed={rearranged} />
   {/if}
   {#if picking}
     <div class="form-picker" role="dialog" aria-label={t('form.add')}>

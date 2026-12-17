@@ -964,7 +964,8 @@ def test_an_issue_a_draft_was_asked_for_is_not_asked_again(tmp_path, label):
     assert [text for text in sent_texts(matrix) if "asked for already" in text or "已經排上草稿 PR" in text]
 
 
-def test_one_person_asks_for_one_draft_a_day_and_all_for_a_few(tmp_path):
+def test_one_person_asks_for_one_draft_a_day_and_all_for_a_few(tmp_path, monkeypatch):
+    monkeypatch.setattr(fish_bot, "DRAFTS_PER_PERSON", 1)
     issues = [fish_bot.IssueRef(number=number, title=f"Thing {number}", labels=(), url=f"https://github.com/mkpoli/glyph-atlas/issues/{number}")
               for number in (1, 2, 3)]
     config = fish_bot.Config(user_id=USER, room_cooldown_seconds=0, context_messages=20, max_drafts_per_day=2)
@@ -1110,7 +1111,7 @@ def test_historical_missed_calls_still_have_a_reason(tmp_path):
 
 
 def test_joined_calls_count_once_toward_passive_limits(tmp_path, monkeypatch):
-    bot, _, store, clock = reading_bot(tmp_path, monkeypatch, max_chats_per_user_per_hour=4)
+    bot, _, store, clock = reading_bot(tmp_path, monkeypatch, max_chats_per_hour=10, max_chats_per_user_per_hour=4)
     bot._call_pause = fish_bot.CALL_PAUSE
     hear(bot, clock, "大肥魚 one", "$one", after=1)
     hear(bot, clock, "大肥魚 two", "$two", after=fish_bot.CALL_PAUSE)
@@ -2551,6 +2552,75 @@ def test_the_characters_tool_costs_no_budget(tmp_path):
     lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "chat.sqlite3"), owner="mkpoli", per_hour=0)
     assert lookup.run("characters", {"text": "字"})["characters"][0]["code_point"] == "U+5B57"
     assert "budget" in lookup.run("web_search", {"query": "x"})["error"]
+
+
+def test_default_quotas_are_unlimited_unless_explicitly_configured(tmp_path, monkeypatch):
+    cfg = fish_bot.Config(user_id=USER)
+    assert cfg.lookup_per_hour is None
+    assert cfg.max_calls_per_hour == 0
+    assert cfg.max_calls_per_user_per_hour == 0
+    assert cfg.max_chats_per_hour == 0
+    assert cfg.max_chats_per_user_per_hour == 0
+    assert cfg.max_drafts_per_day == 0
+    assert cfg.translate_max_per_hour == 0
+    assert fish_bot.CHAT_ROOM_PER_HOUR == 0
+    assert fish_bot.FOLLOW_PER_HOUR == 0
+    assert fish_bot.SCREENSHOT_PER_HOUR == 0
+    assert fish_bot.WELCOME_PER_HOUR == 0
+    assert fish_bot.NOTICES_PER_DAY == 0
+    assert fish_bot.DRAFTS_PER_PERSON == 0
+
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "unlimited.sqlite3"), owner="mkpoli")
+    assert lookup.per_hour is None
+    for _ in range(125):
+        res = lookup.run("web_search", {"query": "古本節用集の研究"})
+        assert "error" not in res
+    assert lookup._used == []
+
+    # Default unlimited calls keep call-history structures empty.
+    bot, _matrix, _store = make_bot(tmp_path / "unlim-bot", config=cfg)
+    for i in range(10):
+        assert bot._within_budget(f"@u{i}:example")
+        bot._record_call(f"@u{i}:example")
+    assert bot._calls == []
+    assert bot._user_calls == {}
+
+    # Explicit per-user cap evicts stale inactive senders once > 1h old.
+    now = [1000.0]
+    monkeypatch.setattr(fish_bot.time, "monotonic", lambda: now[0])
+    capped_cfg = fish_bot.Config(user_id=USER, max_calls_per_user_per_hour=2)
+    capped_bot, _, _ = make_bot(tmp_path / "cap-bot", config=capped_cfg)
+    capped_bot._record_call("@stale:example")
+    assert "@stale:example" in capped_bot._user_calls
+    now[0] += 3601.0
+    assert capped_bot._within_budget("@fresh:example")
+    assert "@stale:example" not in capped_bot._user_calls
+
+    # Setting a global draft cap does not secretly impose a 1/person cap.
+    draft_cfg = fish_bot.Config(user_id=USER, max_drafts_per_day=10)
+    draft_gh = FakeGitHub()
+    draft_bot, _, draft_store = make_bot(tmp_path / "draft-bot", github=draft_gh, config=draft_cfg)
+    draft_store.add_draft(1, "!r:example", "@same:example", fish_bot.now_ms())
+    issue = fish_bot.IssueRef(number=2, title="test", labels=(), url="https://example.org/2")
+    draft_bot._queue("!r:example", issue, "@same:example")
+    assert (2, draft_cfg.draft_label) in draft_gh.labelled
+
+    # Default TranslateService (max_per_hour=0) is unlimited.
+    svc = fish_bot.TranslateService(None, None, token="tok")
+    assert all(svc._take_slot() for _ in range(150))
+
+    # TOML lookup.per_hour rejects booleans/floats and treats <=0 as unlimited.
+    (tmp_path / "tok").write_text("secret")
+    (tmp_path / "key").write_text("secret")
+    base_toml = '[matrix]\ntoken_file = "tok"\n[gemini]\napi_key_file = "key"\n'
+    for bad in ("false", "0.5"):
+        bad_path = tmp_path / f"bad-{bad}.toml"
+        bad_path.write_text(base_toml + f"[lookup]\nper_hour = {bad}\n")
+        with pytest.raises(TypeError, match="lookup.per_hour"):
+            fish_bot.Config.load(bad_path)
+    zero_path = tmp_path / "zero.toml"
+    zero_path.write_text(base_toml + "[lookup]\nper_hour = 0\n")
+    assert fish_bot.Config.load(zero_path).lookup_per_hour is None
 
 
 def test_no_recall_tool_while_memory_is_off(tmp_path):
@@ -5981,8 +6051,8 @@ def test_catch_up_uses_deepseek_budget_and_nudges_empty_content(tmp_path, monkey
     assert store.outcome("$feiyu1")[0] == "caught-up"
     assert any("Roadmap" in msg["body"] for _, msg, _ in matrix.sent)
 
-    # 3. Room hourly cap allows lively rooms past 30 calls/hour without dropping 肥鱼.
-    assert fish_bot.CHAT_ROOM_PER_HOUR >= 90
+    # 3. Room hourly cap is disabled (0 = unlimited) or >= 90 calls/hour so lively rooms never drop 肥鱼.
+    assert fish_bot.CHAT_ROOM_PER_HOUR == 0 or fish_bot.CHAT_ROOM_PER_HOUR >= 90
 
 
 def test_working_ack_cooldown_notice_outbox_flush_and_decide_retry_thinking_off(tmp_path, monkeypatch):
@@ -10486,6 +10556,178 @@ def test_model_send_retries_transient_connection_reset(monkeypatch):
     assert data["choices"][0]["message"]["content"] == "ok"
     assert len(calls) == 2
     assert sleeps == [1.0]
+
+
+@pytest.mark.parametrize("ids", [
+    # All 13 binary operators
+    "⿰木木", "⿱二山", "⿴囗玉", "⿵冂人", "⿶凵木", "⿷匚木",
+    "⿸广木", "⿹勹木", "⿺辶木", "⿻十〇", "⿼コ一", "⿽戈一", "㇯大一",
+    # Both ternary operators
+    "⿲木火木", "⿳艹罒心",
+    # All 3 unary operators
+    "⿾木", "⿿木", "〾木",
+    # Nested compositions
+    "⿰亻⿱艹木", "⿳艹⿲木火木心", "⿰⿾木⿿火",
+    # Custom unencoded component forms
+    "⿰{1}木", "⿰{53}火", "⿰&CDP-8BD0;木", "⿰#(-𠃌㇉)木",
+    # Modifiable operators with zi.tools modifier
+    "⿻[1:]十口", "⿴[0.5]囗玉",
+    # Variation selectors, trailing loose marks, unknown component, Hangul jamo, high-plane CJK
+    "⿰邊\U000E0100火", "⿰木\uFE00火", "⿰亻木ˊ", "⿰氵青゛",
+    "⿰木木\U0001E5EE", "⿰木木\U0001E6E3", "⿰木木\U00016FF2",
+    "⿰？木", "⿰\u1100\u1161木", "⿰\U00031350木",
+])
+def test_validate_ids_accepts_well_formed_sequences(ids):
+    assert fish_bot.validate_ids(ids) is None
+
+
+@pytest.mark.parametrize("ids, expected", [
+    # Issue #2478 regression: extra trailing component on binary operator
+    ("⿱二山中", "extra trailing"),
+    ("⿰木木木", "extra trailing"),
+    ("⿲木木木木", "extra trailing"),
+    ("⿾木木", "extra trailing"),
+    ("⿰木木⿰日日", "extra trailing"),
+    # Truncated / missing components
+    ("⿱二", "incomplete IDS"),
+    ("⿲木木", "incomplete IDS"),
+    ("⿲木", "incomplete IDS"),
+    ("⿾", "incomplete IDS"),
+    ("⿰木⿱日", "incomplete IDS"),
+    ("㇯大", "incomplete IDS"),
+    # Non-IDC start / bare character
+    ("峠", "must start with"),
+    ("山", "must start with"),
+    ("木⿰日月", "must start with"),
+    # Empty / whitespace
+    ("", "non-empty"),
+    ("   ", "whitespace"),
+    ("⿰ 山 東", "whitespace"),
+    ("⿰山\n東", "whitespace"),
+    # Draft slots
+    ("⿰山⬚", "placeholder"),
+    ("⿰山＋", "placeholder"),
+    # Stray selectors, combining marks, control/invisible chars (including inside custom components)
+    ("⿰\uFE00木", "variation selector"),
+    ("⿰木木\uFE00\uFE00", "extra trailing"),
+    ("⿰\u0301木", "combining mark"),
+    ("⿰\U0001E5EE木", "combining mark"),
+    ("⿰\U0001E6E3木", "combining mark"),
+    ("⿰\x00木", "control or invisible"),
+    ("⿰\u200b木", "control or invisible"),
+    ("⿰\u034f木", "control or invisible"),
+    ("⿰#(\u200b)木", "control or invisible"),
+    ("⿰#(\x00)木", "control or invisible"),
+    ("⿰#(\u034f)木", "control or invisible"),
+    # Unicode noncharacters (direct and inside custom components)
+    ("⿰\uffff木", "noncharacter"),
+    ("⿰\ufffe木", "noncharacter"),
+    ("⿰\ufdd0木", "noncharacter"),
+    ("⿰\U0001ffff木", "noncharacter"),
+    ("⿰#(\uffff)木", "noncharacter"),
+    ("⿰#(\ufdd0)木", "noncharacter"),
+    # Malformed custom entities
+    ("⿰&CDP-8BD0木", "extra trailing"),
+    ("⿰{12木", "extra trailing"),
+    ("⿰{12345}木", "extra trailing"),
+    # Over max length
+    ("⿰" * 101 + "木" * 102, "maximum length"),
+])
+def test_validate_ids_rejects_malformed_sequences(ids, expected):
+    err = fish_bot.validate_ids(ids)
+    assert err is not None
+    assert expected in err
+
+
+def test_validate_ids_classifies_unicode_18_marks_on_older_unicodedata(monkeypatch):
+    real_category = fish_bot.unicodedata.category
+
+    def fake_category(ch: str) -> str:
+        # Simulate Python 3.12 (Unicode 15.0) where U+1E5EE and U+1E6E3 are Cn.
+        if ord(ch) in (0x1E5EE, 0x1E6E3, 0x16FF2):
+            return "Cn"
+        return real_category(ch)
+
+    monkeypatch.setattr(fish_bot.unicodedata, "category", fake_category)
+    assert fish_bot.validate_ids("⿰木木\U0001E5EE") is None
+    assert fish_bot.validate_ids("⿰木木\U0001E6E3") is None
+    assert fish_bot.validate_ids("⿰木木\U00016FF2") is None
+    err_1e5ee = fish_bot.validate_ids("⿰\U0001E5EE木")
+    assert err_1e5ee is not None and "combining mark" in err_1e5ee
+    err_1e6e3 = fish_bot.validate_ids("⿰\U0001E6E3木")
+    assert err_1e6e3 is not None and "combining mark" in err_1e6e3
+
+
+def test_compendium_validates_ids_before_add_and_edit(tmp_path, monkeypatch):
+    server = FakeCompendium()
+    server_tools = [
+        COMPENDIUM_TOOLS[0],
+        COMPENDIUM_TOOLS[1],
+        {"name": "edit_record", "description": "Edit a record", "annotations": {"readOnlyHint": False},
+         "inputSchema": {"type": "object", "required": ["record", "rev"], "properties": {
+             "record": {"type": "string"}, "rev": {"type": "integer"},
+             "ids": {"type": "array", "items": {"type": "string"}},
+         }}},
+    ]
+    orig = server.__call__
+
+    def fake_urlopen(request, timeout=None):
+        body = json.loads(request.data)
+        if body["method"] == "tools/list":
+            payload = {"jsonrpc": "2.0", "id": body["id"], "result": {"tools": server_tools}}
+            return contextlib.nullcontext(type("R", (), {"headers": {}, "read": lambda self: json.dumps(payload).encode()})())
+        return orig(request, timeout)
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", fake_urlopen)
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    compendium = fish_bot.Compendium("https://rare.example/mcp", store)
+    lookup = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False, compendium=compendium)
+    lookup.offer_compendium, lookup.may_write, lookup.caller, lookup.here = True, True, "@asker:example", ROOM
+
+    # Invalid IDS on add_record is blocked before any remote call or write log entry.
+    bad = lookup.run("rare_add_record", {"ids": ["⿱二山中"], "sightings": [{"place": "test"}]})
+    assert "error" in bad
+    assert "extra trailing" in bad["error"]
+    assert "Do NOT silently guess" in bad["error"]
+    assert not any(m == "tools/call" for m, _, _ in server.requests)
+    assert store.compendium_writes(0) == 0
+
+    # Empty list, non-list, invisible char in custom component, and mixed valid+invalid lists are also rejected.
+    for bad_ids in ([], "⿱二山", ["⿱二山", "⿱二"], ["⿰#(\u200b)木"], [123]):
+        res = lookup.run("rare_add_record", {"ids": bad_ids, "sightings": [{"place": "test"}]})
+        assert "error" in res
+    assert not any(m == "tools/call" for m, _, _ in server.requests)
+
+    # Invalid IDS on edit_record is also blocked.
+    bad_edit = lookup.run("rare_edit_record", {"record": "1", "rev": 1, "ids": ["峠"]})
+    assert "error" in bad_edit
+    assert "must start with" in bad_edit["error"]
+    assert not any(m == "tools/call" for m, _, _ in server.requests)
+
+    # Valid IDS on add_record passes through verbatim.
+    ok_add = lookup.run("rare_add_record", {"ids": ["⿱二山"], "sightings": [{"place": "test"}]})
+    assert "result" in ok_add
+    sent_add = [p["arguments"] for m, p, _ in server.requests if m == "tools/call"][-1]
+    assert sent_add["ids"] == ["⿱二山"]
+
+    # Omitting ids on add_record or edit_record remains allowed.
+    ok_no_ids = lookup.run("rare_add_record", {"sightings": [{"place": "undescribable"}]})
+    assert "result" in ok_no_ids
+    ok_edit = lookup.run("rare_edit_record", {"record": "1", "rev": 2, "ids": ["⿱二山", "⿳一一日"]})
+    assert "result" in ok_edit
+    ok_edit_no_ids = lookup.run("rare_edit_record", {"record": "1", "rev": 3})
+    assert "result" in ok_edit_no_ids
+
+    # Clearing all IDS with ids=[] is allowed on edit_record (replaces the list on the server).
+    ok_edit_clear_ids = lookup.run("rare_edit_record", {"record": "1", "rev": 4, "ids": []})
+    assert "result" in ok_edit_clear_ids
+    sent_clear = [p["arguments"] for m, p, _ in server.requests if m == "tools/call"][-1]
+    assert sent_clear["ids"] == []
+
+
+def test_persona_instructs_verbatim_ids_and_validation_confirmation():
+    assert "verbatim" in fish_bot.PERSONA_PROMPT
+    assert "never add, drop, or silently rewrite components" in fish_bot.PERSONA_PROMPT
 
 
 def test_annotate_ids_wraps_exact_idc_trees_and_excludes_trailing_prose(tmp_path):

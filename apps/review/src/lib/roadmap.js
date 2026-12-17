@@ -10,6 +10,8 @@
 // Editions were checked against each holder's catalogue record or manifest on 2026-11-20
 // (calligraphy entries on 2026-11-30 and 2026-12-01).
 
+import { foldCjkForSearch } from './cjkSearchFold.js'
+
 const ndl = pid => `https://dl.ndl.go.jp/pid/${pid}`
 const ndlIiif = pid => `https://dl.ndl.go.jp/api/iiif/${pid}/manifest.json`
 const naj = file => `https://www.digital.archives.go.jp/file/${file}`
@@ -129,6 +131,10 @@ export const STAGES = [
     { title: '原本玉篇殘卷', by: '顧野王', volumes: '原30卷（殘存數卷）', desc: '南朝梁大同九年（543）顧野王原撰字書殘卷，今僅存日本古寫本數卷，保存大量六朝古訓與楷書字形。', credit: 'Syzygy', editions: [
       { edition: '續修四庫全書本（經部第228冊，影印東方文化叢書第六七卷，部分據古逸叢書本補配）', holder: '', credit: 'Syzygy', brief: '頁碼對照：早稻田大學藏唐寫本245–321、334–373；神宮廳庫延喜四年抄本455–567；高山寺唐寫本575–640；石山寺唐寫本641–672。黎本（古逸叢書覆刻）有改字與補刻「釆」字；羅振玉民國六年珂羅版僅收卷九崇蘭館藏本影抄，均作參照註記。', sources: ['#2316 (Syzygy, 2026-12-15)', 'Reference ID: c5d7ab32-7fd8-441f-b1b8-03c88acf92b6-原本玉篇殘卷（續四庫）.pdf'], status: 'planned' },
       { edition: '得能良介翻刻本（卷廿七，明治十六年・1883印刷局藏版，題箋「玉篇零本高山寺本」，34丁，R823-Ko11ウ）', holder: NDL, href: ndl(1087734), iiif: ndlIiif(1087734), pageCount: 37, credit: 'Syzygy', brief: '收卷廿七前半（系部「系」字至「孃」字），以照相法刊刻，底本為京都高山寺藏唐寫本（日本國寶）；NDL書目題「玉篇. 第27巻」，和裝（26cm）。', sources: ['#2317 (Syzygy, 2026-12-15)', '国立国会図書館デジタルコレクション, NDLBibID 000000547281, DOI 10.11501/1087734 (2026-12-15): https://dl.ndl.go.jp/pid/1087734'], status: 'planned' }] },
+    { title: '像文玉篇', by: '釋慧力', volumes: '原30卷（殘存數片）', desc: '唐釋慧力增廣《玉篇》而成，原書已佚；呂浩（2025）據「標文示象」體例推定敦煌唐寫《玉篇》殘片當屬此書。', sources: ['#2581 (Syzygy, 2026-12-17)'], credit: 'Syzygy', editions: [
+      { edition: 'S.6311 髟部殘片（貼於《善惡因果經》紙背）', holder: BL, credit: 'Syzygy', brief: '存髟部「翳」「鬚」二字；呂浩（2025）考與俄藏Дх.1399+2844屬同一寫本。', sources: ['#2581 (Syzygy, 2026-12-17)'], status: 'planned' },
+      { edition: 'Дх.1399+2844 殘卷', holder: IOM, credit: 'Syzygy', brief: '存彡部、須部等二十餘行，背面為《論語・鄉黨》何晏集解。', sources: ['#2581 (Syzygy, 2026-12-17)'], status: 'planned' },
+      { edition: '舊編國圖洪字第三十號殘片（現藏歷史博物館）', holder: '中國國家博物館', credit: 'Syzygy', brief: '高田時雄（2016）指出已不在國圖，《敦煌遺書總目索引新編》記為「空號，現存歷史博物館」，未見公開影印。', sources: ['#2581 (Syzygy, 2026-12-17)'], status: 'planned' }] },
     { title: '大廣益會玉篇', by: '顧野王撰、孫強增字、陳彭年等重修', volumes: '30卷', desc: '北宋大中祥符六年（1013）官修重訂本《玉篇》，分542部，為宋元明清最通行之部首字書。', credit: '千千结', editions: [
       { edition: '宋刊本（元版補刻，三冊，慶應斯道文庫影印）', holder: '宮内庁書陵部', href: 'https://db2.sido.keio.ac.jp/kanseki/bib_detail?bibid=043739', source: 'yupian-shoryobu', credit: 'allen', brief: '南宋寧宗時期浙刊本（元代補版），現存最早宋版系統之一。', status: 'published' },
       { edition: '宋刊本（殘本）', holder: NAJ, href: naj(3003219), iiif: 'https://www.digital.archives.go.jp/api/iiif/3218419/manifest.json', aliases: ['https://www.digital.archives.go.jp/api/iiif/3218801/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/3218802/manifest.json'], pageCount: 176, credit: '千千结', brief: '內閣文庫藏宋刊殘本，缺卷缺頁且版面蟲蝕較重。', sources: ['玄晖allen (2026-12-15)', naj(3003219)], status: 'planned' },
@@ -175,6 +181,9 @@ export const STAGES = [
       { edition: 'P.2011（王一）', holder: BNF, href: 'https://gallica.bnf.fr/ark:/12148/btv1b8300232g', iiif: 'https://gallica.bnf.fr/iiif/ark:/12148/btv1b8300232g/manifest.json', sources: ['#2333 (玄晖allen, 2026-12-15)'], status: 'planned' },
       { edition: '裴務齊正字本（王二）', holder: PM, status: 'planned' },
       { edition: '宋濂跋本（王三）', holder: PM, href: 'https://github.com/nk2028/tshet-uinh-images/tree/main/王三/蘇教版', source: 'qieyun-wangsan-gugong', brief: '故宮藏唐寫全本，首尾完具，字體工整。', status: 'published' }] },
+    { title: '唐韻', by: '孫愐', volumes: '5卷', desc: '唐天寶十載（751）孫愐增修之《切韻》系韻書，原書已佚，今存蔣斧舊藏唐寫本去・入聲殘卷。', sources: ['#2578 (千千结, 2026-12-17)'], credit: '千千结', editions: [
+      { edition: '蔣斧舊藏唐寫本殘卷（王國維跋，國圖影印本 A02143）', holder: NLC, href: commons('NLC892-412000002838-151823 唐寫本唐韻殘卷.pdf'), pageCount: 52, credit: '千千结', brief: '存去聲殘部及入聲全卷，每葉23行，有直格。', sources: ['#2578 (千千结, 2026-12-17)'], status: 'planned' },
+      { edition: '蔣斧舊藏唐寫本殘卷（清光緒三十四年〔1908〕影印本）', holder: '國家哲學社會科學文獻中心', href: commons('NCPSSD-70065175 唐寫本唐韻不分卷 第一册.pdf'), pageCount: 53, credit: '千千结', sources: ['#2578 (千千结, 2026-12-17)'], status: 'planned' }] },
     { title: '廣韻', by: '陳彭年、丘雍等', volumes: '5卷', desc: '北宋景德四年（1007）勅修、大中祥符元年（1008）頒行之官修韻書，分206韻，收字26,194。', credit: '千千结', editions: [
       { edition: '北宋殘本（黑水城文獻）', holder: IOM, credit: 'Syzygy', status: 'planned' },
       { edition: '南宋高宗時期刊本', holder: '静嘉堂文庫', credit: 'Syzygy', brief: '南宋早期獨立宋本見證。', status: 'planned' },
@@ -547,7 +556,11 @@ export const STAGES = [
       { edition: '明萬曆間見過齋刻本（請求番号 経049-0004，與《俗書刊誤》合刻，六冊）', holder: NAJ, href: naj(1071998), credit: 'allen', sources: ['#1964 (玄晖allen)'], status: 'planned' }] },
     { title: '洪武正韻', by: '樂韶鳳等', volumes: '16卷', desc: '明洪武八年（1375）奉勅編纂的官修韻書，定本76韻，另有早期80韻本存世。', editions: [
       { edition: '欽定四庫全書本（清乾隆間寫本影印）', holder: '', href: commons('洪武正韻卷一.pdf'), source: 'hongwu-zhengyun-commons', brief: '七十六韻定本系統。', status: 'published' },
-      { edition: '八十韻本 明初刊本（十六卷，卷四至六配明抄本，索書號16636）', holder: NLC, credit: 'allen', brief: '明初八十韻本孤罕見證，卷四至六配明抄本。', sources: ['#1834 (玄晖allen)'], status: 'underway' }] },
+      { edition: '八十韻本 明初刊本（十六卷，卷四至六配明抄本，索書號16636）', holder: NLC, credit: 'allen', brief: '明初八十韻本孤罕見證，卷四至六配明抄本。', sources: ['#1834 (玄晖allen)'], status: 'underway' },
+      { edition: '明刊本（十六卷，附李畿《玉鍵釋義》二卷，請求番号 経044-0019，八冊）', holder: NAJ, href: naj(1071828), iiif: 'https://www.digital.archives.go.jp/api/iiif/2318950/manifest.json', aliases: Array.from({ length: 7 }, (_, i) => `https://www.digital.archives.go.jp/api/iiif/${2318951 + i}/manifest.json`), pageCount: 708, credit: 'allen', brief: '紅葉山文庫舊藏，第七至八冊附李畿《玉鍵釋義》二卷。', sources: ['#zh (allen, 2026-12-17)', naj(1071828)], status: 'planned' }] },
+    { title: '洪武正韻彙編', by: '周家棟', volumes: '4卷', desc: '明萬曆三十年（1602）周家棟依《洪武正韻》改編之字書，部首與部內字俱按筆畫排列。', sources: ['#zh (allen, 2026-12-17)'], credit: 'allen', editions: [
+      { edition: '明萬曆刻本（四卷四冊）', holder: '浙江圖書館', href: commons('ZJLib-6264eb860aa54158f3941171-1 洪武正韻彙編四卷 第1冊.pdf'), aliases: Array.from({ length: 3 }, (_, i) => commons(`ZJLib-6264eb860aa54158f3941171-${i + 2} 洪武正韻彙編四卷 第${i + 2}冊.pdf`)), credit: 'allen', sources: ['#zh (allen, 2026-12-17)'], status: 'planned' }] },
+    { title: '洪武正韻玉鍵', by: '張士佩', volumes: '1卷', desc: '明萬曆間張士佩為《洪武正韻》所編檢字索引，以部首統字、部內仍循韻序，後另有李畿增補《洪武正韻玉鍵釋義》。', sources: ['#zh (allen, 2026-12-17)'], credit: 'allen', editions: [] },
     { title: '中原音韻', by: '周德清', volumes: '2卷', desc: '元泰定元年（1324）成書的北曲韻書，分19韻部，反映早期近代北方官話音系。', credit: 'mkpoli', editions: [
       { edition: '明刻本（明王文璧增註，二卷）', holder: '南京圖書館', href: commons('NJlib-0117745-0001_中原音韻二卷.pdf'), source: 'zhongyuan-yinyun-njlib', status: 'published' }] },
     { title: '蒙古字韻', volumes: '2卷', desc: '元代朱宗文校訂的八思巴字對音韻書，分15韻部；大英圖書館藏清抄本為唯一存世底本，壺井義正（1956，續修四庫覆印）、羅常培・蔡美彪及韓國學中央研究院諸影印本皆源出此本。', sources: ['#1825 (Syzygy)'], credit: 'mkpoli', editions: [] },
@@ -896,8 +909,11 @@ export const STAGES = [
     { title: '淮南子', by: '劉安', volumes: '21卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '西漢淮南王劉安招致賓客合撰，二十一卷，融匯道儒法陰陽諸家思想與古語奇字。', editions: [] },
     { title: '穆天子傳', by: '郭璞注', volumes: '6卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '西晉汲冢出土戰國竹書，晉郭璞注，六卷，記周穆王西巡史事與古地名。', editions: [] },
     { title: '禽經', by: '舊題師曠撰、張華注', volumes: '1卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '舊題師曠撰、晉張華注，一卷，專記鳥類形狀習性與異名之譜錄書。', editions: [] },
-    { title: '山海經', by: '郭璞注', volumes: '18卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '先秦古籍，十八卷，漢劉歆校定、晉郭璞注，記山川地理、神話異物與罕見名物字。', editions: [
-      { edition: '宋淳熙七年（1180）池陽郡齋刻本', holder: NLC, href: 'https://guji.nlc.cn/resource/resourceDetail?id=1&type=ziyuan', credit: 'allen', brief: '十八卷，晉郭璞注，10行21–23字，白口，左右雙邊。', sources: ['#2462 (玄晖allen, 2026-12-15)'], status: 'planned' }] },
+    { title: '山海經', by: '郭璞注', volumes: '18卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)', '#2524 (千千结, 2026-12-17)'], desc: '先秦古籍，十八卷，漢劉歆校定、晉郭璞注，記山川地理、神話異物與罕見名物字。', editions: [
+      { edition: '宋淳熙七年（1180）池陽郡齋刻本', holder: NLC, href: 'https://guji.nlc.cn/resource/resourceDetail?id=1&type=ziyuan', credit: 'allen', brief: '十八卷，晉郭璞注，10行21–23字，白口，左右雙邊。', sources: ['#2462 (玄晖allen, 2026-12-15)'], status: 'planned' },
+      { edition: '清乾隆五十一年（1786）金閶書業堂刻本（吳任臣《山海經廣注》，五冊）', holder: WUL, href: 'https://www.wul.waseda.ac.jp/kotenseki/html/bunko19/bunko19_f0033/index.html', volumes: '5冊', credit: '千千结', sources: ['#2524 (千千结, 2026-12-17)'], status: 'planned' },
+      { edition: '清嘉慶十四年（1809）阮氏琅嬛僊館刻本（郝懿行《山海經箋疏》，附《圖贊》《訂訛》《敘錄》，四冊）', holder: WUL, href: 'https://www.wul.waseda.ac.jp/kotenseki/html/bunko19/bunko19_f0034/index.html', volumes: '4冊', credit: '千千结', sources: ['#2524 (千千结, 2026-12-17)'], status: 'planned' },
+      { edition: '清光緒三年（1877）浙江書局刻本（畢沅《山海經新校正》，三冊）', holder: WUL, href: 'https://www.wul.waseda.ac.jp/kotenseki/html/bunko19/bunko19_f0032/index.html', volumes: '3冊', credit: '千千结', sources: ['#2524 (千千结, 2026-12-17)'], status: 'planned' }] },
     { title: '雲笈七籤', by: '張君房', volumes: '122卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '北宋張君房奉敕編纂之道教類書，一百二十二卷，輯錄宋以前道藏要典。', editions: [] },
     { title: '雲麓漫鈔', by: '趙彥衛', volumes: '15卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '南宋趙彥衛撰筆記，十五卷，考訂典章制度、金石文字與地理方俗。', editions: [] },
     { title: '明清試卷', desc: '明清殿試卷與科舉試帖手寫文獻，收錄作近代實用楷行書字形樣本。', credit: 'Syzygy', sources: ['#2315 (Syzygy, 2026-12-15)', '#2420 (Syzygy, 2026-12-15)'], editions: [
@@ -1458,18 +1474,18 @@ export function filterStagesByStatus(stages = STAGES, statusFilter = null) {
  * description, edition label, holder, and brief (space-separated tokens must all match).
  */
 export function filterStagesByQuery(stages = STAGES, query = '') {
-  const tokens = String(query ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const tokens = foldCjkForSearch(query).trim().split(/\s+/).filter(Boolean)
   if (!tokens.length) return stages
   const out = []
   for (const stage of stages) {
     const works = []
     for (const work of stage.works) {
-      const haystack = [
+      const haystack = foldCjkForSearch([
         work.title,
         work.by,
         work.desc,
         ...(work.editions ?? []).flatMap(ed => [ed.edition, ed.holder, ed.brief]),
-      ].filter(Boolean).join(' ').toLowerCase()
+      ].filter(Boolean).join(' '))
       if (tokens.every(tok => haystack.includes(tok))) works.push(work)
     }
     if (works.length) out.push({ ...stage, works })

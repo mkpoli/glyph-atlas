@@ -1,6 +1,7 @@
-import { ids as readIds, structures as readStructures } from './layers.js'
+import { character as readCard, ids as readIds, structures as readStructures } from './layers.js'
 import { isDescription, unalias } from './ids.js'
-import { isSeal } from './cardTiers.js'
+import { cardTiers, isSeal, structureForms } from './cardTiers.js'
+import { isFigure } from './mjFigures.js'
 import { sortForms } from './formOffers.js'
 import { standsFor } from '../../../cloudflare/src/representation.ts'
 import { spelt, unknownParts } from '../../../cloudflare/src/customParts.ts'
@@ -28,7 +29,7 @@ export async function customStructure(raw) {
  * `known` map (`Map<char, { id, label, by, part }>`) for instant realtime UI reflection without
  * waiting for a round-trip to `/layers/structures`.
  */
-export function groupsFromStanding(known, names) {
+export function groupsFromStanding(known, names, orderedIds = null) {
   const groups = new Map()
   for (const char of names) {
     const stands = known.get(char)
@@ -44,7 +45,13 @@ export function groupsFromStanding(known, names) {
       if (!part.chars.includes(char)) part.chars.push(char)
     }
   }
-  return [...groups.values()]
+  const values = [...groups.values()]
+  if (!orderedIds?.length) return values
+  const rank = new Map(orderedIds.map((id, i) => [id, i]))
+  return values
+    .map((item, idx) => ({ item, idx, pos: rank.get(item.id) ?? Infinity }))
+    .sort((a, b) => a.pos - b.pos || a.idx - b.idx)
+    .map(({ item }) => item)
 }
 /** How many written values one reading asks for. */
 export const NAMES = 48
@@ -88,8 +95,47 @@ export const layouts = group => {
  * the `twins`: the characters of the group of `char` drawn as `char` itself (𦤀, 臭 encoded again as its
  * J shape). The group leaves out those built as its own; one a reader filed elsewhere stands there.
  */
-export async function cardStructures(char, names) {
-  const items = (await readStructures(names)).items ?? []
+/**
+ * Groups `list` of form objects into standalone entries (`{ kind: 'single', key, form }`) and
+ * connected linked groups (`{ kind: 'group', key, forms, edges }`) using `links` (`[{ a, b }]`),
+ * preserving the first-appearance order of forms in `list`.
+ */
+export function formLinkGroups(list, links = []) {
+  if (!links?.length || list.length < 2) return list.map(form => ({ kind: 'single', key: form.char, form }))
+  const byChar = new Map(list.map(form => [form.char, form]))
+  const adj = new Map()
+  for (const link of links) {
+    if (!byChar.has(link.a) || !byChar.has(link.b) || link.a === link.b) continue
+    if (!adj.has(link.a)) adj.set(link.a, new Set())
+    if (!adj.has(link.b)) adj.set(link.b, new Set())
+    adj.get(link.a).add(link.b)
+    adj.get(link.b).add(link.a)
+  }
+  const visited = new Set(), out = []
+  for (const form of list) {
+    if (visited.has(form.char)) continue
+    if (!adj.has(form.char)) {
+      visited.add(form.char)
+      out.push({ kind: 'single', key: form.char, form })
+      continue
+    }
+    const comp = new Set(), queue = [form.char]
+    visited.add(form.char); comp.add(form.char)
+    while (queue.length) {
+      const cur = queue.shift()
+      for (const nxt of adj.get(cur) ?? []) {
+        if (!visited.has(nxt)) { visited.add(nxt); comp.add(nxt); queue.push(nxt) }
+      }
+    }
+    const members = list.filter(item => comp.has(item.char))
+    const edges = links.filter(link => comp.has(link.a) && comp.has(link.b))
+    out.push({ kind: 'group', key: 'link:' + members.map(m => m.char).sort().join('\0'), forms: members, edges })
+  }
+  return out
+}
+
+export async function cardStructures(char, names, grapheme = '') {
+  const items = (await readStructures(names, '', grapheme || char)).items ?? []
   const own = items.find(group => group.chars.includes(char))
   if (!own?.chars.some(name => name !== char && /^[\p{Script=Han}\u{323B0}-\u{3347F}]$/u.test(name))) return { items, twins: [] }
   const alike = await readIds(char).then(found => sortForms(char, [], found.shapes ?? []).alike.chars, () => [])
@@ -105,20 +151,68 @@ export async function cardStructures(char, names) {
  * at most NAMES values at a time; a value the site knows no structure of has none here. What is asked
  * again replaces what was `known` of those names.
  */
-export async function standing(names, known = new Map(), of = '') {
+export async function standing(names, known = new Map(), of = '', grapheme = '') {
   const wanted = [...new Set(names)].filter(composable)
   if (!wanted.length) return known
   const chunks = []
   for (let from = 0; from < wanted.length; from += NAMES) chunks.push(wanted.slice(from, from + NAMES))
-  const settled = await Promise.allSettled(chunks.map(chunk => readStructures(chunk.join(''), of)))
+  const settled = await Promise.allSettled(chunks.map(chunk => readStructures(chunk.join(''), of, grapheme)))
   if (settled.every(answer => answer.status === 'rejected')) throw settled[0].reason
   // A chunk that failed keeps what was known of its names.
   const asked = new Set(chunks.filter((_, i) => settled[i].status === 'fulfilled').flat())
   const found = settled.filter(answer => answer.status === 'fulfilled').map(answer => answer.value)
-  return new Map([
+  const map = new Map([
     ...[...known].filter(([char]) => !asked.has(char)),
     ...found.flatMap(answer => (answer.items ?? []).flatMap(group => group.chars.map(char =>
       [char, { id: group.id, label: group.label, by: group.claimed?.[char] ?? null, others: answer.filed?.[char] ?? [],
         part: (group.folded ?? []).find(part => part.chars.includes(char)) ?? null }]))),
   ])
+  const seenLinks = new Map()
+  for (const link of known?.links ?? []) seenLinks.set(`${link.a}\0${link.b}`, link)
+  for (const answer of found) for (const link of answer.links ?? []) seenLinks.set(`${link.a}\0${link.b}`, link)
+  map.links = [...seenLinks.values()]
+  const order = found.find(answer => answer.order?.length)?.order ?? known?.order ?? []
+  if (order.length) map.order = order
+  const seenAdded = new Set([...(known?.added ?? []), ...found.flatMap(answer => answer.added ?? [])])
+  if (seenAdded.size) map.added = [...seenAdded]
+  return map
+}
+
+const SINGLE_HAN = /^[\p{Script=Han}\u{323B0}-\u{3347F}]$/u
+const pointOf = char => [...char].map(c => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' ')
+const arrangeable = char => SINGLE_HAN.test(char ?? '') || isSeal(char) || isDescription(char) || isFigure(char ?? '')
+
+/**
+ * Canonical form list and grapheme head for `StructureDialog`, shared by both the character/grapheme
+ * page (`CharacterChips`) and the crop inspector (`CropForm`) so both open the exact same board.
+ */
+export function arrangeFormsOfCard(card, extraChars = []) {
+  if (!card) {
+    const chars = [...new Set(extraChars.filter(arrangeable))]
+    return { grapheme: '', forms: chars.map(char => ({ char })) }
+  }
+  const { members, written, figures, described, seals, related, grapheme } = cardTiers(card)
+  const base = structureForms({ members, written, figures, described, seals, related })
+  const seen = new Set()
+  const chars = [...base, ...related].map(v => v?.char).concat(extraChars)
+    .filter(char => arrangeable(char) && !seen.has(char) && seen.add(char))
+  return { grapheme: grapheme?.char || card.char || '', forms: chars.map(char => ({ char })) }
+}
+
+/**
+ * Loads the canonical grapheme card, form list, standing structure map, and saved tray order for
+ * opening `StructureDialog` from any character or crop belonging to that grapheme.
+ */
+export async function loadArrangeBoard(char, extraChars = []) {
+  const code = char ? pointOf(char) : ''
+  let card = code ? await readCard(code, 'none', { derived: false }).catch(() => null) : null
+  const headCode = card?.grapheme?.code_point
+  if (headCode && headCode !== card?.code_point) {
+    const headCard = await readCard(headCode, 'none', { derived: false }).catch(() => null)
+    if (headCard) card = headCard
+  }
+  const { grapheme, forms } = arrangeFormsOfCard(card, extraChars)
+  const graphemeKey = grapheme || char || ''
+  const known = await standing(forms.map(f => f.char), new Map(), '', graphemeKey)
+  return { grapheme: graphemeKey, forms, known, order: known.order ?? [] }
 }

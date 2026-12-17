@@ -1,7 +1,7 @@
 import { describe, expect, it, mock } from 'bun:test'
 
 mock.module('../src/lib/i18n.svelte.js', () => ({ t: key => key }))
-const { canonicalAddress, characterAddress, collectionAddress, displayQuery, expandFor, galleryAddress, galleryPage, graphemeAddress, ledTo, readDisplayParams, structureAddress } = await import('../src/lib/addresses.js')
+const { canonicalAddress, characterAddress, collectionAddress, displayQuery, expandFor, formAddress, galleryAddress, galleryPage, graphemeAddress, ledTo, readDisplayParams, structureAddress } = await import('../src/lib/addresses.js')
 
 const member = char => ({ char, code_point: 'U+' + char.codePointAt(0).toString(16).toUpperCase() })
 const grapheme = (members, sole) => ({ ...members[0], members, sole })
@@ -79,6 +79,10 @@ describe('display options in addresses', () => {
       .toBe('/')
     expect(structureAddress('s1', 'U+5047', { reviewed: 'hide', ink: 'bw' }))
       .toBe('/structure/s1?grapheme=U%2B5047&reviewed=hide&ink=bw')
+    expect(formAddress('fm:abc', 'U+8AAC', { reviewed: 'hide', ink: 'bw' }))
+      .toBe('/form/fm%3Aabc?grapheme=U%2B8AAC&reviewed=hide&ink=bw')
+    expect(formAddress('fm:abc'))
+      .toBe('/form/fm%3Aabc')
     expect(canonicalAddress(ka, 'grapheme')).toBe('/grapheme/U+4EEE')
   })
 

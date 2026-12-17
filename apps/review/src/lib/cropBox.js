@@ -9,9 +9,9 @@ export function toSource(data, b) {
   return { x: b.x * sx, y: b.y * sy, w: b.w * sx, h: b.h * sy }
 }
 
-/** The context rectangle in page pixels, which is what a drag is bounded by. */
+/** The page/context rectangle in page pixels, which is what a drag is bounded by. */
 export function pageBounds(data) {
-  const c = data.context_box, [sx, sy] = scaleOf(data)
+  const c = data.page_box ?? data.context_box, [sx, sy] = scaleOf(data)
   return { x: c.x / sx, y: c.y / sy, w: c.w / sx, h: c.h / sy }
 }
 

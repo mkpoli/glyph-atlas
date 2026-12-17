@@ -6,6 +6,7 @@ const asked = []
 let answer = null
 const FAIL = '鬱'
 mock.module('../src/lib/layers.js', () => ({
+  character: async () => null,
   ids: async char => { asked.push(char); return { shapes: shapes[char] ?? [] } },
   structures: async (chars, of) => {
     if (answer) return { items: answer }
@@ -22,7 +23,7 @@ mock.module('../src/lib/layers.js', () => ({
   },
 }))
 
-const { cardStructures, customStructure, groupsFromStanding, headTarget, layouts, NAMES, proposed, standing, structureTarget } = await import('../src/lib/structures.js')
+const { arrangeFormsOfCard, cardStructures, customStructure, formLinkGroups, groupsFromStanding, headTarget, layouts, NAMES, proposed, standing, structureTarget } = await import('../src/lib/structures.js')
 
 describe('reading structures beyond NAMES', () => {
   it('chunks composable names by NAMES and merges every answer into known', async () => {
@@ -209,5 +210,39 @@ describe('groupsFromStanding', () => {
         claimed: { '噐': ['u1'] },
       },
     ])
+  })
+
+  it('orders groups by explicit orderedIds while preserving remaining groups', () => {
+    const known = new Map([
+      ['器', { id: 'st:a', label: '⿳吅犬吅', by: null, others: [], part: null }],
+      ['噐', { id: 'st:b', label: '⿳吅工吅', by: null, others: [], part: null }],
+      ['氣', { id: 'st:c', label: '气米', by: null, others: [], part: null }],
+    ])
+    expect(groupsFromStanding(known, ['器', '噐', '氣'], ['st:c', 'st:a']).map(g => g.id)).toEqual(['st:c', 'st:a', 'st:b'])
+  })
+})
+
+describe('formLinkGroups', () => {
+  it('groups transitively linked forms while keeping unlinked forms standalone', () => {
+    const list = [{ char: 'a' }, { char: 'b' }, { char: 'c' }, { char: 'd' }]
+    const groups = formLinkGroups(list, [{ a: 'a', b: 'c' }, { a: 'c', b: 'd' }])
+    expect(groups.map(g => g.kind === 'group' ? g.forms.map(f => f.char) : g.form.char)).toEqual([
+      ['a', 'c', 'd'],
+      'b',
+    ])
+  })
+})
+
+describe('arrangeFormsOfCard', () => {
+  it('produces canonical grapheme head and deduplicated arrangeable forms including extras', () => {
+    const card = {
+      char: '説',
+      code_point: 'U+8AAC',
+      grapheme: { char: '説', code_point: 'U+8AAC', members: [{ char: '説', code_point: 'U+8AAC' }, { char: '說', code_point: 'U+8AAA' }] },
+      variants: { items: [], related: [{ char: '税', code_point: 'U+7A0E' }], forms: [{ char: '⿰言兌', form: 'fm:1' }] },
+    }
+    const board = arrangeFormsOfCard(card, ['⿰訁⿱八𠃔', '說'])
+    expect(board.grapheme).toBe('説')
+    expect(board.forms.map(f => f.char)).toEqual(['説', '說', '⿰言兌', '税', '⿰訁⿱八𠃔'])
   })
 })

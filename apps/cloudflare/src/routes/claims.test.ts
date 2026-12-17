@@ -9,7 +9,7 @@ import { bundleKey, cropId, publicId } from '../atlas3';
 import { claimHistoryQuery, corpusRowQuery, currentClaimsQuery, currentCropClaimsQuery, ledgerActionsQuery, ledgerClaimsQuery, resolveClearQuery,
   resolveSlots, resolveWriteQuery } from '../ledger';
 import { bookDateClaimsQuery, bookDates, bookDatesQuery, bookKeyQuery, claimRead, claimWrite, type ClaimTools, cropNow, cropNowQuery, cropSlotsQuery, formNamesQuery,
-  CUSTOM_STRUCTURE, existingFormsQuery, formOfCrop, ownClaimQuery, ownStructuresBatchQuery, setCropStructure, setForm, setForms, setGrapheme, ownStructuresQuery, setStructure, setStructuresBatch, setFold, foldsOf, foldsQuery, ownFoldQuery, ownReadingsQuery, savedRunsQuery, setReading, setWrittenFor, structureId, structureLabelsQuery, structuresOf, structuresQuery, claimedStructures, claimedStructuresQuery, wordMethodsQuery, wordNamesQuery, wordOfCrop,
+  boardFormsOf, CUSTOM_STRUCTURE, dissociatedFormsOf, existingFormsQuery, formLinksOf, formOfCrop, ownClaimQuery, ownStructuresBatchQuery, setCropStructure, setForm, setFormLink, setForms, setGrapheme, ownStructuresQuery, setStructure, setStructureBoardForm, setStructuresBatch, setStructureOrder, setFold, foldsOf, foldsQuery, ownFoldQuery, ownReadingsQuery, savedRunsQuery, setReading, setWrittenFor, structureId, structureLabelsQuery, structureOrderOf, structuresOf, structuresQuery, claimedStructures, claimedStructuresQuery, wordMethodsQuery, wordNamesQuery, wordOfCrop,
   writtenForOf, writtenForQuery } from './claims';
 import { cropStructures } from '../cropPanels';
 import { cropReadings } from '../cropReadings';
@@ -1309,6 +1309,105 @@ describe('the ledger read', () => {
     expect(await bookDates(env, 1)).toMatchObject({ dating: { witness: { kind: 'copied', start: 1700, text: '元禄十三年' } },
       dates: [{ id: 'cf:d1', kind: 'copied', text: '元禄十三年', start: 1700, source: 'src:1', locator: 'f. 3', tier: 'attested' }] });
     expect(await bookDates(env, null)).toEqual({ dating: {} });
+  });
+});
+
+describe('structure display order', () => {
+  it('saves, updates, deduplicates, and clears per-grapheme structure tray order', async () => {
+    const { env, post } = setup();
+    const idA = 'st:' + 'a'.repeat(32);
+    const idB = 'st:' + 'b'.repeat(32);
+    const idC = 'st:' + 'c'.repeat(32);
+
+    expect(await structureOrderOf(env, '器')).toEqual([]);
+
+    const saved = await post('/atlas/structures/order', { grapheme: '器', order: [idB, idA, idB, idC] }) as any;
+    expect(saved).toEqual({ grapheme: '器', order: [idB, idA, idC] });
+    expect(await structureOrderOf(env, '器')).toEqual([idB, idA, idC]);
+
+    const updated = await post('/atlas/structures/order', { grapheme: '器', order: [idC, idA] }) as any;
+    expect(updated).toEqual({ grapheme: '器', order: [idC, idA] });
+    expect(await structureOrderOf(env, '器')).toEqual([idC, idA]);
+
+    const cleared = await post('/atlas/structures/order', { grapheme: '器', order: [] }) as any;
+    expect(cleared).toEqual({ grapheme: '器', order: [] });
+    expect(await structureOrderOf(env, '器')).toEqual([]);
+
+    await expect(post('/atlas/structures/order', { grapheme: '', order: [idA] })).rejects.toThrow('422 Name a grapheme.');
+    await expect(post('/atlas/structures/order', { grapheme: '器', order: ['bad-id'] })).rejects.toThrow('422 Invalid structure id.');
+  });
+});
+
+describe('form equivalence links', () => {
+  it('links two IDS forms canonically, reads them from either side, and unlinks cleanly', async () => {
+    const { env, post } = setup();
+    const a = '⿳𫩏ユ𫩏', b = '⿳吅ユ吅';
+    const [first, second] = a < b ? [a, b] : [b, a];
+
+    expect(await formLinksOf(env, [a])).toEqual([]);
+
+    const linked = await post('/atlas/forms/links', { a: second, b: first, grapheme: '器' }) as any;
+    expect(linked).toEqual({ a: first, b: second, linked: true, by: 'reader' });
+    expect(await formLinksOf(env, [first])).toEqual([{ a: first, b: second, by: 'reader' }]);
+    expect(await formLinksOf(env, [second])).toEqual([{ a: first, b: second, by: 'reader' }]);
+
+    // Idempotent duplicate link
+    const again = await post('/atlas/forms/links', { a: first, b: second, grapheme: '器' }) as any;
+    expect(again.linked).toBe(true);
+    expect(await formLinksOf(env, [first, second])).toHaveLength(1);
+
+    // Unlink works regardless of argument order
+    const unlinked = await post('/atlas/forms/links', { a: second, b: first, remove: true }) as any;
+    expect(unlinked).toEqual({ a: first, b: second, linked: false });
+    expect(await formLinksOf(env, [first, second])).toEqual([]);
+
+    await expect(post('/atlas/forms/links', { a: first, b: first })).rejects.toThrow('422 A form cannot link to itself.');
+    await expect(post('/atlas/forms/links', { a: '', b: second })).rejects.toThrow('422 Name two forms.');
+  });
+});
+
+describe('form structure dissociation', () => {
+  it('dissociates a non-IDS character from its structure and re-associates when filed again', async () => {
+    const { env, post } = setup();
+    expect((await dissociatedFormsOf(env, ['氣'])).has('氣')).toBe(false);
+
+    const out = await post(`/atlas/forms/${encodeURIComponent('氣')}/structure`, {
+      id: crypto.randomUUID(),
+      dissociate: true,
+    }) as any;
+    expect(out.dissociated).toBe(true);
+    expect((await dissociatedFormsOf(env, ['氣'])).has('氣')).toBe(true);
+
+    // Filing it under a structure clears the dissociation
+    const refiled = await post(`/atlas/forms/${encodeURIComponent('氣')}/structure`, {
+      id: crypto.randomUUID(),
+      label: '⿹气米',
+      replace: true,
+    }) as any;
+    expect(refiled.structures.length).toBe(1);
+    expect((await dissociatedFormsOf(env, ['氣'])).has('氣')).toBe(false);
+  });
+});
+
+describe('structure board persisted forms', () => {
+  it('persists added forms per grapheme and removes them cleanly', async () => {
+    const { env, post } = setup();
+    expect(await boardFormsOf(env, '器')).toEqual([]);
+
+    const added = await post('/atlas/structures/forms', { grapheme: '器', form: '木' }) as any;
+    expect(added).toEqual({ grapheme: '器', form: '木', present: true });
+    expect(await boardFormsOf(env, '器')).toEqual(['木']);
+
+    // Idempotent duplicate add
+    await post('/atlas/structures/forms', { grapheme: '器', form: '木' });
+    expect(await boardFormsOf(env, '器')).toEqual(['木']);
+
+    const removed = await post('/atlas/structures/forms', { grapheme: '器', form: '木', remove: true }) as any;
+    expect(removed).toEqual({ grapheme: '器', form: '木', present: false });
+    expect(await boardFormsOf(env, '器')).toEqual([]);
+
+    await expect(post('/atlas/structures/forms', { grapheme: '', form: '木' })).rejects.toThrow('422 Name a grapheme.');
+    await expect(post('/atlas/structures/forms', { grapheme: '器', form: '' })).rejects.toThrow('422 Name a form.');
   });
 });
 

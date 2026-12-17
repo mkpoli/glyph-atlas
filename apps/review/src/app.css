@@ -26,8 +26,33 @@
 :root[data-typeface=serif]{--char-face:"Atlas Serif";--char-generic:serif;
   --char-font:"Sealie","Glyph Atlas Drawn Forms Serif",var(--char-face),"GenZui Sans","Noto Serif Tangut",var(--char-generic);
   --ga-font-ui:"Sealie","Glyph Atlas Drawn Forms Serif","Source Serif 4","Source Serif Pro","Noto Serif",Georgia,"Times New Roman","Atlas Serif","GenZui Sans","Noto Serif Tangut",serif}
-/* Each option of the menu's face choice is set in its own face. */
+/* Font source overrides: locally installed system fonts or the browser's own default fonts.
+   The range-restricted private-use drawn-forms face stands first so installed PUA fonts cannot
+   override site-drawn forms in inputs or plain text, without affecting any standard Unicode character. */
+:root[data-font-source=system]{--char-face:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","PingFang TC","Hiragino Sans","Yu Gothic UI","Microsoft YaHei UI","Microsoft JhengHei UI","Malgun Gothic","Noto Sans CJK SC","Noto Sans CJK TC","Noto Sans CJK JP","Noto Sans CJK KR";--char-generic:sans-serif;
+  --char-font:"Glyph Atlas Drawn Forms",var(--char-face),var(--char-generic);
+  --ga-font-ui:"Glyph Atlas Drawn Forms",var(--char-face),var(--char-generic)}
+:root[data-font-source=system][data-typeface=serif]{--char-face:ui-serif,"Songti SC","Songti TC","Hiragino Mincho ProN","Yu Mincho","SimSun","PMingLiU","Batang","Noto Serif CJK SC","Noto Serif CJK TC","Noto Serif CJK JP","Noto Serif CJK KR",Georgia,"Times New Roman";--char-generic:serif;
+  --char-font:"Glyph Atlas Drawn Forms Serif",var(--char-face),var(--char-generic);
+  --ga-font-ui:"Glyph Atlas Drawn Forms Serif",var(--char-face),var(--char-generic)}
+:root[data-font-source=browser]{--char-face:sans-serif;--char-generic:sans-serif;
+  --char-font:"Glyph Atlas Drawn Forms",sans-serif;
+  --ga-font-ui:"Glyph Atlas Drawn Forms",sans-serif}
+:root[data-font-source=browser][data-typeface=serif]{--char-face:serif;--char-generic:serif;
+  --char-font:"Glyph Atlas Drawn Forms Serif",serif;
+  --ga-font-ui:"Glyph Atlas Drawn Forms Serif",serif}
+/* Each option of the menu's face and font-source choices is previewed in its own stack. */
 .typeface-option[data-face=sans]{font-family:"Atlas Sans",sans-serif}.typeface-option[data-face=serif]{font-family:"Atlas Serif",serif}
+:root[data-font-source=system] .typeface-option[data-face=sans]{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+:root[data-font-source=system] .typeface-option[data-face=serif]{font-family:ui-serif,Georgia,serif}
+:root[data-font-source=browser] .typeface-option[data-face=sans]{font-family:sans-serif}
+:root[data-font-source=browser] .typeface-option[data-face=serif]{font-family:serif}
+.font-source-option[data-font-source=web]{font-family:"Atlas Sans",sans-serif}
+:root[data-typeface=serif] .font-source-option[data-font-source=web]{font-family:"Atlas Serif",serif}
+.font-source-option[data-font-source=system]{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+:root[data-typeface=serif] .font-source-option[data-font-source=system]{font-family:ui-serif,Georgia,serif}
+.font-source-option[data-font-source=browser]{font-family:sans-serif}
+:root[data-typeface=serif] .font-source-option[data-font-source=browser]{font-family:serif}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 /* One thin scrollbar everywhere, in the page's own colours. */
 *{scrollbar-width:thin;scrollbar-color:var(--scrollbar) transparent}
@@ -226,7 +251,7 @@ body.drag-selecting{user-select:none;-webkit-user-select:none}
 .nav-more-group a:hover{background:var(--accent-hover);color:var(--accent)}
 .nav-more-group a[aria-current="page"]{color:var(--accent);font-weight:600;background:var(--accent-hover);box-shadow:inset 3px 0 0 var(--accent)}
 @media(forced-colors:active){.nav-more-group a[aria-current="page"]{box-shadow:none;outline:2px solid Highlight}}
-.options-menu{scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
+.options-menu{max-height:calc(100dvh - 104px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
 @supports not (scrollbar-color: auto){.options-menu::-webkit-scrollbar{width:6px}.options-menu::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:3px}}
 .menu-nav-group{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
 .menu-nav-group small{display:block;color:var(--muted);padding:4px 14px 4px;font-family:ui-monospace,SFMono-Regular,Consolas,"GenZui Sans",monospace;font-size:10px;letter-spacing:1.1px;text-transform:uppercase;font-weight:600}
@@ -248,7 +273,9 @@ body.drag-selecting{user-select:none;-webkit-user-select:none}
    takes in the small seal block, so Sealie stands before it and a seal character does not fetch it. */
 @font-face{font-family:"Plangothic vi-Hani";src:url("/fonts/Plangothic-vi-Hani.woff2") format("woff2");font-display:swap;unicode-range:U+20000-3FFFF;ascent-override:88%;descent-override:12%;line-gap-override:0%}
 :root:lang(vi-Hani),.language-options [lang=vi-Hani]{font-family:"Sealie","Glyph Atlas Drawn Forms",Inter,"Helvetica Neue",Arial,"Noto Sans","Plangothic vi-Hani","GenZui Sans","Noto Serif Tangut",sans-serif}
-:root[data-typeface=serif]:lang(vi-Hani),:root[data-typeface=serif] .language-options [lang=vi-Hani]{font-family:var(--ga-font-ui)}
+:root[data-typeface=serif]:lang(vi-Hani),:root[data-typeface=serif] .language-options [lang=vi-Hani],
+:root[data-font-source=system]:lang(vi-Hani),:root[data-font-source=system] .language-options [lang=vi-Hani],
+:root[data-font-source=browser]:lang(vi-Hani),:root[data-font-source=browser] .language-options [lang=vi-Hani]{font-family:var(--ga-font-ui)}
 :root:lang(vi-Hani) :is(.overline,.tile-footer,.collection-bottom,.tile-id,.quiz-tile-tools kbd,.review-actions kbd,.review-form kbd,.form-choice small,.form-choice kbd,.chip-identity,.layer-code,.candidate-code,.candidate-name,.glyph-codepoint){font-family:ui-monospace,SFMono-Regular,Consolas,monospace,"Plangothic vi-Hani"}
 /* The wide tracking suits a wordmark of three to five Han characters; a Latin-script name keeps its own. */
 .wordmark .local-name[lang=vi]{letter-spacing:.01em}

@@ -14,20 +14,23 @@
   import FormText from './FormText.svelte'
   import IdsLabel from './IdsLabel.svelte'
   import CharacterSearch from './CharacterSearch.svelte'
-  import { setStructure, setStructuresBatch, setFold } from '../lib/cropForms.js'
-  import { composable, customStructure, headTarget, NAMES, proposed } from '../lib/structures.js'
+  import { setStructure, setStructuresBatch, setFold, setStructureOrder, setFormLink, setStructureBoardForm } from '../lib/cropForms.js'
+  import { composable, customStructure, formLinkGroups, headTarget, NAMES, proposed } from '../lib/structures.js'
   import { isDescription } from '../lib/ids.js'
   import { signedInUser } from '../lib/session.svelte.js'
   import { t } from '../lib/i18n.svelte.js'
 
-  let { of = '', forms = [], known: opened = new Map(), read, current = null, initialRename = null, close, changed = () => {}, onupdate = null } = $props()
+  let { of = '', grapheme = '', initialOrder = [], forms = [], known: opened = new Map(), read, current = null, initialRename = null, close, changed = () => {}, onupdate = null } = $props()
   const id = $props.id()
   let dialog, board = $state(null)
   let known = $state(untrack(() => opened)), added = $state([]), query = $state('')
   let newLabel = $state(''), creating = $state(false)
   let renaming = $state(null), renameDraft = $state(''), renameComposing = $state(false), renameInput = $state(null)
-  let trays = $state([]), folds = $state(new Map()), held = $state(null), lifted = $state(null), over = $state(null), dragging = $state(false)
+  let trays = $state([]), folds = $state(new Map()), held = $state(null), lifted = $state(null), over = $state(null), reorderAt = $state(null), linkOver = $state(null), dragging = $state(false)
+  let formLinks = $state([]), justLinked = $state(null)
   let busy = $state(null), landed = $state(null), highlighted = $state(null), error = $state(''), notice = $state(''), said = $state('')
+  let appliedInitialOrder = false
+  const orderKey = $derived((grapheme || of || '').trim())
   const me = $derived(signedInUser()?.id ?? null)
   const listed = $derived.by(() => {
     const seen = new Set()
@@ -41,6 +44,11 @@
   const naming = form => form.regions ? [1, { char: form.char, of: form.of ?? of }] : isDescription(form.char) ? [2, { char: form.char }] : [3, { char: form.char }]
 
   function absorb(found, { dropIds = null } = {}) {
+    if (found?.added?.length) {
+      const existing = new Set([...forms.map(f => f.char), ...added.map(f => f.char)])
+      const extra = found.added.filter(char => composable(char) && !existing.has(char)).map(char => ({ char, script: '', lang: '' }))
+      if (extra.length) added = [...added, ...extra]
+    }
     const next = dropIds ? trays.filter(tray => !dropIds.has(tray.id)) : [...trays]
     const links = new Map(), filled = new Set()
     const trayOf = (trayId, label) => next.find(tray => tray.id === trayId) ?? next[next.push({ id: trayId, label, rank: 0, target: { structure: trayId } }) - 1]
@@ -65,6 +73,17 @@
       let head = link.head
       for (let step = 0; step < 8 && links.has(head); step += 1) head = links.get(head).head
       if (head !== part && !links.has(head) && !dropIds?.has(head)) links.set(part, { ...link, head })
+    }
+    if (!appliedInitialOrder && initialOrder.length && next.length) {
+      const rank = new Map(initialOrder.map((trayId, idx) => [trayId, idx]))
+      next.sort((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity))
+      appliedInitialOrder = true
+    }
+    if (found?.links) {
+      const merged = new Map()
+      for (const link of formLinks) merged.set(`${link.a}\0${link.b}`, link)
+      for (const link of found.links) merged.set(`${link.a}\0${link.b}`, link)
+      formLinks = [...merged.values()]
     }
     known = found; trays = next; folds = links
   }
@@ -91,11 +110,13 @@
     return stands.by?.includes(me) ? stands.part?.id ?? stands.id : (stands.others ?? []).find(other => other.by.includes(me))?.id ?? null
   }
   const foldedByMe = trayId => Boolean(me && folds.get(trayId)?.by.includes(me))
+  const isAdded = char => added.some(form => form.char === char) && !forms.some(form => form.char === char)
+  const canTakeOut = char => Boolean(me && (mineOf(char) || isAdded(char) || innerOf(char)))
 
   // Where what is held can be put. A form goes to every tray but the one it stands in; a tray into
   // every tray that is not itself folded, but its own. Either goes out of the reader's own word for it.
   const OUT = 'out'
-  const out = $derived(held && mineOf(held) ? t('structure.take', { form: held }) : lifted && foldedByMe(lifted) ? t('structure.split', { structure: labelOf(lifted) }) : '')
+  const out = $derived(held && canTakeOut(held) ? t('structure.take', { form: held }) : lifted && foldedByMe(lifted) ? t('structure.split', { structure: labelOf(lifted) }) : '')
   // A proposed form can be filed where it stands, which confirms it.
   const proposedHere = char => known.has(char) && proposed(char, known.get(char).by)
   const targets = $derived.by(() => {
@@ -116,7 +137,13 @@
     for (let from = 0; from < asked.length; from += NAMES) chunks.push(asked.slice(from, from + NAMES))
     const found = await Promise.all(chunks.map(chunk => read(chunk, new Map())))
     if (turn === reads) {
-      absorb(new Map([...[...known].filter(([char]) => !asked.includes(char)), ...found.flatMap(part => [...part])]), opts)
+      const merged = new Map([...[...known].filter(([char]) => !asked.includes(char)), ...found.flatMap(part => [...part])])
+      const seenLinks = new Map()
+      for (const part of found) for (const link of part?.links ?? []) seenLinks.set(`${link.a}\0${link.b}`, link)
+      merged.links = [...seenLinks.values()]
+      const seenAdded = new Set(found.flatMap(part => part?.added ?? []))
+      if (seenAdded.size) merged.added = [...seenAdded]
+      absorb(merged, opts)
     }
   }
   let wrote = false
@@ -128,16 +155,16 @@
     const focus = () => (mark.tray ? handleOf(mark.tray) : chipOf(mark))?.focus({ preventScroll: true })
     busy = mark.tray ?? mark; error = ''; notice = ''; wrote = true; reads += 1
     change()
-    onupdate?.(known)
+    onupdate?.(known, heads.map(tray => tray.id))
     await tick()
     focus()
     let saved = true
-    try { await save() } catch (failure) { saved = false; [known, trays, folds] = before; onupdate?.(known); error = failure.message }
+    try { await save() } catch (failure) { saved = false; [known, trays, folds] = before; onupdate?.(known, heads.map(tray => tray.id)); error = failure.message }
     // Read again either way: the site may hold a save whose answer was lost.
     try { await refresh(listed.map(form => form.char), saved && dropIds ? { dropIds } : undefined) } catch (failure) { if (saved) error = failure.message }
     busy = null
     if (saved) {
-      onupdate?.(known)
+      onupdate?.(known, heads.map(tray => tray.id))
       changed(known)
     }
     const stood = mark.tray ? headOf(mark.tray) : innerOf(mark)
@@ -161,6 +188,43 @@
       if (back) { known = new Map([...known, [char, standsIn(back, null)]]); landed = back }
       else { const next = new Map(known); next.delete(char); known = next }
     }, () => setStructure(char, { structure: mine }, { remove: true }))
+  }
+  function dissociate(char) {
+    if (!me || busy || !innerOf(char)) return
+    release()
+    return commit(char, null, () => {
+      const next = new Map(known)
+      next.delete(char)
+      known = next
+    }, () => setStructure(char, {}, { dissociate: true }), { checkDispute: false })
+  }
+  async function dismissForm(char) {
+    if (!me || busy) return
+    if (isAdded(char)) {
+      const mine = mineOf(char)
+      release()
+      const prevAdded = added, prevKnown = known
+      added = added.filter(form => form.char !== char)
+      const next = new Map(known)
+      next.delete(char)
+      known = next
+      wrote = true
+      onupdate?.(known, heads.map(tray => tray.id))
+      said = t('structure.take', { form: char })
+      try {
+        if (orderKey) await setStructureBoardForm(orderKey, char, { remove: true })
+        if (mine) await setStructure(char, { structure: mine }, { remove: true })
+        changed(known)
+      } catch (failure) {
+        added = prevAdded
+        known = prevKnown
+        onupdate?.(known, heads.map(tray => tray.id))
+        error = failure.message
+      }
+      return
+    }
+    if (mineOf(char)) return takeOut(char)
+    if (innerOf(char)) return dissociate(char)
   }
   // One tray folded into another: its forms, and the trays folded into it, stand under that one.
   function fold(from, into) {
@@ -313,10 +377,100 @@
     )
   }
 
+  async function reorderTray(fromId, targetId, side) {
+    if (busy || !me || !fromId || !targetId || fromId === targetId) return
+    const fromIdx = trays.findIndex(tray => tray.id === fromId)
+    const targetIdx = trays.findIndex(tray => tray.id === targetId)
+    if (fromIdx < 0 || targetIdx < 0) return
+    const prevTrays = trays
+    const beforeHeads = heads.map(tray => tray.id)
+    const next = [...trays]
+    const [moved] = next.splice(fromIdx, 1)
+    const insertAt = next.findIndex(tray => tray.id === targetId) + (side === 'after' ? 1 : 0)
+    next.splice(insertAt, 0, moved)
+    trays = next
+    const afterHeads = heads.map(tray => tray.id)
+    if (beforeHeads.length === afterHeads.length && beforeHeads.every((id, i) => id === afterHeads[i])) {
+      trays = prevTrays
+      return
+    }
+    landed = fromId
+    wrote = true
+    error = ''
+    notice = ''
+    onupdate?.(known, afterHeads)
+    const pos = afterHeads.indexOf(fromId) + 1
+    said = `${labelOf(fromId)} · ${pos}/${afterHeads.length}`
+    await tick()
+    handleOf(fromId)?.focus({ preventScroll: true })
+    if (!orderKey) return
+    try {
+      await setStructureOrder(orderKey, afterHeads)
+      changed(known)
+    } catch (failure) {
+      trays = prevTrays
+      onupdate?.(known, beforeHeads)
+      error = failure.message
+    }
+  }
+
+  const canonicalPair = (a, b) => a < b ? [a, b] : [b, a]
+  const areLinked = (a, b) => {
+    const [x, y] = canonicalPair(a, b)
+    return formLinks.some(link => link.a === x && link.b === y)
+  }
+  async function linkForms(fromChar, targetChar) {
+    if (busy || !me || !fromChar || !targetChar || fromChar === targetChar) return
+    const [a, b] = canonicalPair(fromChar, targetChar)
+    if (areLinked(a, b)) return
+    const prevLinks = formLinks
+    formLinks = [...formLinks, { a, b, by: me }]
+    const targetTrayId = innerOf(targetChar)
+    const fromTrayId = innerOf(fromChar)
+    const moveNeeded = targetTrayId && fromTrayId !== targetTrayId
+    const targetTray = moveNeeded ? trays.find(tray => tray.id === targetTrayId) : null
+    error = ''
+    notice = ''
+    wrote = true
+    justLinked = null
+    await tick()
+    const trayForms = targetTrayId ? listed.filter(f => innerOf(f.char) === targetTrayId || f.char === fromChar) : listed
+    const groupEntry = formLinkGroups(trayForms, formLinks).find(e => e.kind === 'group' && e.forms.some(f => f.char === a) && e.forms.some(f => f.char === b))
+    if (groupEntry) justLinked = groupEntry.key
+    said = t('structure.link', { a, b })
+    try {
+      await setFormLink(a, b, { grapheme: orderKey })
+      if (targetTray) await place(fromChar, targetTray)
+      else changed(known)
+    } catch (failure) {
+      formLinks = prevLinks
+      justLinked = null
+      error = failure.message
+    }
+  }
+  async function unlinkForms(aChar, bChar) {
+    if (busy || !me) return
+    const [a, b] = canonicalPair(aChar, bChar)
+    if (!areLinked(a, b)) return
+    const prevLinks = formLinks
+    formLinks = formLinks.filter(link => !(link.a === a && link.b === b))
+    error = ''
+    notice = ''
+    wrote = true
+    said = t('structure.unlink', { a, b })
+    try {
+      await setFormLink(a, b, { grapheme: orderKey, remove: true })
+      changed(known)
+    } catch (failure) {
+      formLinks = prevLinks
+      error = failure.message
+    }
+  }
+
   function release() {
     stopScroll()
     if (grip) { const { node, moved } = grip; grip = null; if (moved) settle(node) }
-    held = null; lifted = null; over = null; dragging = false
+    held = null; lifted = null; over = null; reorderAt = null; linkOver = null; dragging = false
   }
   const holding = (kind, key) => (kind === 'form' ? held : lifted) === key
   function pick(kind, key) {
@@ -328,7 +482,7 @@
   }
   function drop(to) {
     const char = held, from = lifted, tray = trays.find(tray => tray.id === to)
-    if (to === OUT) return char ? takeOut(char) : split(from)
+    if (to === OUT) return char ? dismissForm(char) : split(from)
     release()
     if (tray && char) place(char, tray)
     else if (tray && from) fold(from, tray.id)
@@ -343,13 +497,83 @@
     return null
   }
   const trayAt = (x, y) => aim(document.elementsFromPoint(x, y).find(element => !grip.node.contains(element)))
+  function idsTargetAt(x, y) {
+    if (!held || !isDescription(held)) return null
+    const hit = document.elementsFromPoint(x, y).find(element => !grip.node.contains(element) && element.closest?.('[data-form]'))
+    const formEl = hit?.closest?.('[data-form]')
+    const target = formEl?.dataset?.form
+    if (!target || target === held || !isDescription(target) || areLinked(held, target)) return null
+    return target
+  }
+  function reorderTargetAt(x, y) {
+    if (!board || !lifted || folds.has(lifted)) return null
+    const nodes = [...board.querySelectorAll(':scope > .tray[data-tray]:not(.loose):not(.out)')]
+      .filter(el => el.dataset.tray !== lifted && !el.inert)
+    if (!nodes.length) return null
+    const boardRect = board.getBoundingClientRect()
+    for (const el of nodes) {
+      const r = el.getBoundingClientRect()
+      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+        const stacked = r.width >= boardRect.width * 0.65
+        if (stacked) {
+          const band = Math.min(34, Math.max(18, r.height * 0.28))
+          if (y - r.top <= band) return { trayId: el.dataset.tray, side: 'before', axis: 'y' }
+          if (r.bottom - y <= band) return { trayId: el.dataset.tray, side: 'after', axis: 'y' }
+          return null
+        }
+        const band = Math.min(34, Math.max(18, r.width * 0.28))
+        if (x - r.left <= band) return { trayId: el.dataset.tray, side: 'before', axis: 'x' }
+        if (r.right - x <= band) return { trayId: el.dataset.tray, side: 'after', axis: 'x' }
+        return null
+      }
+    }
+    if (x < boardRect.left - 24 || x > boardRect.right + 24 || y < boardRect.top - 24 || y > boardRect.bottom + 24) return null
+    const sameRow = nodes.filter(el => {
+      const r = el.getBoundingClientRect()
+      return y >= r.top - 14 && y <= r.bottom + 14
+    })
+    const pool = sameRow.length ? sameRow : nodes
+    let best = null, bestDist = Infinity
+    for (const el of pool) {
+      const r = el.getBoundingClientRect()
+      const cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2
+      const d = Math.hypot(x - cx, y - cy)
+      if (d < bestDist) { bestDist = d; best = { el, r } }
+    }
+    if (!best) return null
+    const stacked = !sameRow.length || best.r.width >= boardRect.width * 0.65
+    const side = stacked
+      ? (y < best.r.top + best.r.height / 2 ? 'before' : 'after')
+      : (x < best.r.left + best.r.width / 2 ? 'before' : 'after')
+    return { trayId: best.el.dataset.tray, side, axis: stacked ? 'y' : 'x' }
+  }
   function stopScroll() { if (scrollFrame) { cancelAnimationFrame(scrollFrame); scrollFrame = 0 } scrollAt = 0 }
   function positionDragged() {
     if (!grip || !grip.moved) return
     const dx = (grip.lastX - grip.x) + ((dialog?.scrollLeft ?? 0) - grip.scrollLeft)
     const dy = (grip.lastY - grip.y) + ((dialog?.scrollTop ?? 0) - grip.scrollTop)
     grip.node.style.translate = `${dx}px ${dy}px`
-    over = trayAt(grip.lastX, grip.lastY)
+    if (lifted && !folds.has(lifted)) {
+      linkOver = null
+      const under = trayAt(grip.lastX, grip.lastY)
+      if (under === OUT) {
+        reorderAt = null
+        over = OUT
+      } else {
+        const slot = reorderTargetAt(grip.lastX, grip.lastY)
+        if (slot) { reorderAt = slot; over = null }
+        else { reorderAt = null; over = under }
+      }
+    } else if (held && isDescription(held)) {
+      reorderAt = null
+      const idsHit = idsTargetAt(grip.lastX, grip.lastY)
+      if (idsHit) { linkOver = idsHit; over = null }
+      else { linkOver = null; over = trayAt(grip.lastX, grip.lastY) }
+    } else {
+      reorderAt = null
+      linkOver = null
+      over = trayAt(grip.lastX, grip.lastY)
+    }
   }
   function stepScroll(now) {
     if (!grip || !grip.moved || !dialog) { stopScroll(); return }
@@ -417,6 +641,21 @@
     skipClick = true
     clearTimeout(skipTimer)
     skipTimer = setTimeout(() => { skipClick = false }, 400)
+    if (linkOver && held) {
+      const from = held, target = linkOver
+      release()
+      linkForms(from, target)
+      tick().then(() => { if (node.isConnected && !node.inert) settle(node) })
+      return
+    }
+    if (reorderAt && lifted) {
+      const { trayId, side } = reorderAt
+      const from = lifted
+      release()
+      reorderTray(from, trayId, side)
+      tick().then(() => { if (node.isConnected && !node.inert) settle(node) })
+      return
+    }
     if (!over) { settle(node); release(); return }
     drop(over)
     tick().then(() => { if (node.isConnected && !node.inert) settle(node) })
@@ -440,6 +679,15 @@
   function keys(event, kind, key) {
     if (!holding(kind, key)) return
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]
+    if (step && kind === 'tray' && event.shiftKey && !folds.has(key)) {
+      event.preventDefault()
+      const idx = heads.findIndex(tray => tray.id === key)
+      const nextIdx = idx + step
+      if (idx >= 0 && nextIdx >= 0 && nextIdx < heads.length) {
+        reorderTray(key, heads[nextIdx].id, step < 0 ? 'before' : 'after')
+      }
+      return
+    }
     if (step) {
       event.preventDefault()
       const order = [...board.querySelectorAll('[data-tray]')].map(element => element.dataset.tray).filter(to => targets.includes(to)), at = order.indexOf(over)
@@ -485,9 +733,21 @@
     notice = ''
     highlighted = null
     if (!composable(item.char)) return
-    if (!listed.some(form => form.char === item.char)) {
+    const wasListed = listed.some(form => form.char === item.char)
+    if (!wasListed) {
+      const prevAdded = added
       added = [...added, { char: item.char, script: item.script ?? '', lang: item.lang ?? '' }]
-      try { await refresh([item.char]) } catch (failure) { error = failure.message }
+      wrote = true
+      try {
+        if (me && orderKey) await setStructureBoardForm(orderKey, item.char)
+        await refresh([item.char])
+        onupdate?.(known, heads.map(tray => tray.id))
+        changed(known)
+      } catch (failure) {
+        added = prevAdded
+        error = failure.message
+        return
+      }
     }
     const trayId = innerOf(item.char)
     if (trayId) landed = null
@@ -577,21 +837,55 @@
 </script>
 
 {#snippet token(form)}
-  {@const mine = Boolean(mineOf(form.char))}
+  {@const removable = canTakeOut(form.char)}
+  {@const mine = Boolean(mineOf(form.char) || isAdded(form.char))}
   <button type="button" class="piece" class:current={form.char === current} data-form={form.char} aria-pressed={held === form.char} aria-busy={busy === form.char}
     aria-disabled={!me || Boolean(busy)} title={titleOf(form)} aria-label={titleOf(form)}
     onpointerdown={event => down(event, 'form', form.char)} onpointermove={move} onpointerup={up} onpointercancel={lost} onlostpointercapture={lost} oncontextmenu={blockMenu}
     onclick={event => tap(event, 'form', form.char)} onkeydown={event => keys(event, 'form', form.char)}>
     <FormText text={form.char} ids={(known.get(form.char)?.part ?? known.get(form.char))?.label ?? ''} script={form.script} lang={form.lang} />{#if proposedHere(form.char)}<sup aria-hidden="true">*</sup>{/if}
-  </button>{#if mine}<button type="button" class="take" disabled={Boolean(busy)} aria-label={t('structure.take', { form: form.char })} title={t('structure.take', { form: form.char })}
-    onclick={event => { event.stopPropagation(); takeOut(form.char) }}>×</button>{/if}
+  </button>{#if removable}<button type="button" class="take" class:subtle={!mine} disabled={Boolean(busy)} aria-label={t('structure.take', { form: form.char })} title={t('structure.take', { form: form.char })}
+    onclick={event => { event.stopPropagation(); dismissForm(form.char) }}>×</button>{/if}
+{/snippet}
+
+{#snippet linkIcon()}
+  <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M6.8 9.2a3 3 0 0 0 4.2 0l1.7-1.7a3 3 0 0 0-4.2-4.2L7.5 4.3" />
+    <path d="M9.2 6.8a3 3 0 0 0-4.2 0L3.3 8.5a3 3 0 0 0 4.2 4.2l1-1" />
+  </svg>
+{/snippet}
+
+{#snippet tokenWrap(form)}
+  <span class="token" class:mine={canTakeOut(form.char)} class:held={held === form.char} class:dragging={dragging && held === form.char}
+    class:linking={dragging && held === form.char && Boolean(linkOver)} class:link-target={linkOver === form.char} class:saving={busy === form.char}
+    class:highlighted={highlighted === form.char} onanimationend={() => { if (highlighted === form.char) highlighted = null }}>
+    {@render token(form)}{#if linkOver === form.char}<span class="link-badge" aria-hidden="true">{@render linkIcon()}</span>{/if}
+  </span>
 {/snippet}
 
 {#snippet tokens(list)}
-  {#each list as form (form.char)}
-    <span class="token" class:mine={Boolean(mineOf(form.char))} class:held={held === form.char} class:dragging={dragging && held === form.char} class:saving={busy === form.char}
-      class:highlighted={highlighted === form.char} onanimationend={() => { if (highlighted === form.char) highlighted = null }}
-      in:receive={{ key: form.char }} out:send={{ key: form.char }} animate:flip={slide}>{@render token(form)}</span>
+  {#each formLinkGroups(list, formLinks) as entry (entry.key)}
+    <span class="token-slot" animate:flip={slide}>
+      {#if entry.kind === 'group'}
+        <span class="token-group" class:just-linked={justLinked === entry.key}
+          onanimationend={event => { event.stopPropagation(); if (justLinked === entry.key) justLinked = null }}>
+          {#each entry.forms as form, idx (form.char)}
+            {@render tokenWrap(form)}
+            {#if idx < entry.forms.length - 1}
+              {@const nextForm = entry.forms[idx + 1]}
+              {@const edge = entry.edges.find(e => (e.a === form.char && e.b === nextForm.char) || (e.a === nextForm.char && e.b === form.char)) ?? { a: form.char, b: nextForm.char }}
+              <button type="button" class="link-join" disabled={!me || Boolean(busy)}
+                aria-label={t('structure.unlink', { a: edge.a, b: edge.b })} title={t('structure.unlink', { a: edge.a, b: edge.b })}
+                onclick={event => { event.stopPropagation(); unlinkForms(edge.a, edge.b) }}>{@render linkIcon()}</button>
+            {/if}
+          {/each}
+        </span>
+      {:else}
+        <span class="token-slot" in:receive={{ key: entry.form.char }} out:send={{ key: entry.form.char }}>
+          {@render tokenWrap(entry.form)}
+        </span>
+      {/if}
+    </span>
   {/each}
 {/snippet}
 
@@ -667,7 +961,11 @@
   <div class="board" class:holding={held || lifted} class:dragging data-ids-quiet={held || lifted ? '' : undefined} bind:this={board} onclick={clicked}>
     {#each heads as tray (tray.id)}
       <section class="tray" class:target={targets.includes(tray.id)} class:over={over === tray.id} class:lifted={lifted === tray.id} class:dragging={dragging && lifted === tray.id}
-        class:saving={busy === tray.id} class:landed={landed === tray.id} class:empty={!tray.forms.length} onanimationend={() => { if (landed === tray.id) landed = null }} data-tray={tray.id}
+        class:saving={busy === tray.id} class:landed={landed === tray.id} class:empty={!tray.forms.length}
+        class:insert-before={reorderAt?.trayId === tray.id && reorderAt.side === 'before'}
+        class:insert-after={reorderAt?.trayId === tray.id && reorderAt.side === 'after'}
+        data-insert-axis={reorderAt?.trayId === tray.id ? reorderAt.axis : undefined}
+        onanimationend={() => { if (landed === tray.id) landed = null }} data-tray={tray.id}
         in:receive={{ key: 'tray ' + tray.id }} out:send={{ key: 'tray ' + tray.id }} animate:flip={slide}
         aria-label={targets.includes(tray.id) ? offer(tray) : tray.label}>
         {@render body(tray)}
@@ -731,8 +1029,16 @@
   header h1{margin:0;font-weight:500}
   .board{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px}
   .board.dragging,.board.dragging :global(*){cursor:grabbing;-webkit-user-select:none;user-select:none}
-  .tray{display:flex;flex-direction:column;gap:8px;min-width:160px;padding:10px 12px 12px;border:1px solid var(--line);border-radius:10px;background:var(--paper);
+  .tray{position:relative;display:flex;flex-direction:column;gap:8px;min-width:160px;padding:10px 12px 12px;border:1px solid var(--line);border-radius:10px;background:var(--paper);
     transition:border-color .15s,background-color .15s,box-shadow .15s}
+  .tray.insert-before[data-insert-axis="y"]::before,.tray.insert-after[data-insert-axis="y"]::after{
+    content:"";position:absolute;left:6px;right:6px;height:3px;border-radius:999px;background:var(--accent);box-shadow:0 0 8px var(--accent);pointer-events:none;z-index:4}
+  .tray.insert-before[data-insert-axis="y"]::before{top:-8px}
+  .tray.insert-after[data-insert-axis="y"]::after{bottom:-8px}
+  .tray.insert-before[data-insert-axis="x"]::before,.tray.insert-after[data-insert-axis="x"]::after{
+    content:"";position:absolute;top:6px;bottom:6px;width:3px;border-radius:999px;background:var(--accent);box-shadow:0 0 8px var(--accent);pointer-events:none;z-index:4}
+  .tray.insert-before[data-insert-axis="x"]::before{left:-8px}
+  .tray.insert-after[data-insert-axis="x"]::after{right:-8px}
   .tray.empty{border-style:dashed}
   .tray-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
   .tray h3{display:flex;align-items:center;gap:6px;margin:0;font-size:15px;font-weight:400;line-height:1.3;min-width:0}
@@ -772,7 +1078,28 @@
   .tray.over{border-style:solid;background:var(--accent-light);box-shadow:0 0 0 2px var(--accent)}
   .tray.landed{animation:landed .7s ease-out}
   @keyframes landed{from{background:var(--accent-light);box-shadow:0 0 0 2px var(--accent)}}
-  .token{display:inline-flex;align-items:stretch;border-radius:7px}
+  .token-slot{display:inline-flex}
+  .token{position:relative;display:inline-flex;align-items:stretch;border-radius:7px;transition:transform .16s ease-out,box-shadow .16s ease-out}
+  .token.link-target{transform:scale(1.05);box-shadow:0 0 0 2px var(--accent),0 0 18px color-mix(in srgb,var(--accent) 45%,transparent);z-index:2}
+  .token.link-target .piece{border-color:var(--accent);background:var(--accent-light)}
+  .token.dragging.linking .piece{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent),0 0 14px color-mix(in srgb,var(--accent) 35%,transparent)}
+  .link-badge{position:absolute;top:-9px;right:-9px;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:999px;
+    background:var(--accent);color:var(--on-color,#fff);box-shadow:0 2px 8px color-mix(in srgb,var(--accent) 55%,transparent);pointer-events:none;
+    animation:linkPulse .9s ease-in-out infinite}
+  @keyframes linkPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.16)}}
+  .token-group{display:inline-flex;flex-wrap:wrap;align-items:center;gap:3px;padding:3px 5px;border:1.5px solid color-mix(in srgb,var(--accent) 55%,var(--line));
+    border-radius:10px;background:color-mix(in srgb,var(--accent-light) 55%,var(--surface));transition:border-color .2s,background-color .2s,box-shadow .2s}
+  .token-group.just-linked{animation:linkFuse .75s cubic-bezier(.22,1.2,.36,1)}
+  @keyframes linkFuse{
+    0%{transform:scale(.92);box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 70%,transparent)}
+    45%{transform:scale(1.04);box-shadow:0 0 0 8px color-mix(in srgb,var(--accent) 22%,transparent),0 0 22px color-mix(in srgb,var(--accent) 45%,transparent)}
+    100%{transform:scale(1);box-shadow:0 0 0 14px transparent}
+  }
+  .link-join{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border-radius:999px;
+    border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));background:var(--surface);color:var(--accent);
+    transition:color .15s,border-color .15s,background-color .15s,transform .15s}
+  .link-join:not(:disabled):hover,.link-join:not(:disabled):focus-visible{color:var(--wrong);border-color:var(--wrong);
+    background:color-mix(in srgb,var(--wrong) 10%,var(--surface));transform:scale(1.1)}
   .piece sup{font-size:11px;line-height:1;color:var(--muted);margin-left:-4px;align-self:flex-start}
   .piece{display:inline-flex;align-items:baseline;gap:6px;padding:4px 10px;font-size:22px;line-height:1.2;cursor:grab;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
     font-family:var(--char-font)}
@@ -781,7 +1108,9 @@
   .piece:not([aria-disabled="true"]):hover{border-color:var(--accent)}
   .piece.current{border-color:var(--line-strong);box-shadow:inset 0 -2px 0 var(--line-strong)}
   .token.mine .piece{border-right:0;border-top-right-radius:0;border-bottom-right-radius:0}
-  .take{padding:0 7px;font-size:15px;line-height:1;color:var(--muted);border-top-left-radius:0;border-bottom-left-radius:0}
+  .take{padding:0 7px;font-size:15px;line-height:1;color:var(--muted);border-top-left-radius:0;border-bottom-left-radius:0;transition:opacity .15s,color .15s,border-color .15s}
+  .take.subtle{opacity:.45}
+  .token:hover .take.subtle,.token:focus-within .take.subtle{opacity:1}
   .take:not(:disabled):hover{color:var(--wrong);border-color:var(--wrong)}
   .token.held .piece,.token.held .take{border-color:var(--accent);background:var(--accent-light)}
   .token.held:not(.dragging){box-shadow:0 0 0 2px var(--accent)}
@@ -809,5 +1138,5 @@
   .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
   .said{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   @media(max-width:700px){.structure-dialog{padding:16px}.piece,.ghost{font-size:19px;padding:3px 8px}}
-  @media(prefers-reduced-motion:reduce){.tray{transition:none}.tray.landed,.token.highlighted .piece{animation-duration:1ms}}
+  @media(prefers-reduced-motion:reduce){.tray{transition:none}.tray.landed,.token.highlighted .piece,.token-group.just-linked,.link-badge{animation-duration:1ms}}
 </style>

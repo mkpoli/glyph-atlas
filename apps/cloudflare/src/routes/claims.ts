@@ -583,6 +583,16 @@ const structureRow = (env: Env, structure: { id: string; label: string }, source
  *  are taken back in the same save, so the form moves. `replaced` lists the structures of the claims
  *  taken back. A structure's row is written with its first claim, under the version the policy object
  *  names at that moment. */
+/** Forms explicitly dissociated from their derived structure (`form_dissociations`). */
+export async function dissociatedFormsOf(env: Env, names: string[]): Promise<Set<string>> {
+  const unique = [...new Set(names.map(n => (n ?? '').trim().normalize('NFC')).filter(Boolean))];
+  if (!unique.length) return new Set();
+  const rows = (await env.ATLAS.prepare(
+    `SELECT form FROM form_dissociations WHERE form IN (SELECT value FROM json_each(?))`
+  ).bind(JSON.stringify(unique)).all<{ form: string }>()).results;
+  return new Set(rows.map(r => r.form));
+}
+
 export async function setStructure(env: Env, input: Json, named: string, actor: string, tools: ClaimTools, ctx?: ExecutionContext) {
   const ledger = ledgerTools(env, tools, ctx);
   const id = submissionId(input, tools), key = actor + ':' + id, signature = tools.canonical({ form: named, structure: input });
@@ -595,19 +605,37 @@ export async function setStructure(env: Env, input: Json, named: string, actor: 
   const form = representation ? await anchoredForm(await representationId(representation)) : named;
   const saved = await savedSubmission(env, key, signature, tools.fail);
   if (saved) return { id: form, structures: await structuresOf(env, form), replaced: saved.replaced ?? [] };
-  const remove = input.remove === true, replace = input.replace === true && !remove;
+  const dissociate = input.dissociate === true;
+  const remove = input.remove === true && !dissociate, replace = input.replace === true && !remove && !dissociate;
   const exists = Boolean(await env.ATLAS.prepare('SELECT 1 FROM forms WHERE id=?').bind(form).first());
   if (!exists && !representation) tools.fail(404, 'No such form.');
+  const at = new Date().toISOString();
+  if (dissociate) {
+    const rawForm = representation?.value ?? named.trim().normalize('NFC');
+    const mine = exists ? (await env.ATLAS.prepare(ownStructuresQuery(ownedActors(actor))).bind(form, actor).all<{ id: string; slot: string }>()).results : [];
+    const plan: Plan = { statements: [], keys: [] };
+    for (const claim of mine) {
+      const retract = await planAction(env, { key: key + '/retract/' + claim.id, actor, target: claim.id, action: 'retract',
+        reason: 'dissociated', admin: false, at }, ledger);
+      plan.statements.push(...retract.statements); plan.keys.push(...retract.keys);
+    }
+    plan.statements.push(env.ATLAS.prepare(
+      `INSERT INTO form_dissociations (form, dissociated_by, dissociated_at) VALUES (?, ?, ?)
+       ON CONFLICT(form) DO UPDATE SET dissociated_by=excluded.dissociated_by, dissociated_at=excluded.dissociated_at`
+    ).bind(rawForm, actor, at));
+    await commitPlan(env, { key, actor, signature, at }, plan, { submission: key, subject: form, replaced: mine.map(c => c.slot), dissociated: true }, ledger);
+    return { id: form, structures: await structuresOf(env, form), replaced: mine.map(c => c.slot), dissociated: true };
+  }
   const { structure, source } = await namedStructure(env, input, tools, ctx, !remove);
   const mine = exists ? (await env.ATLAS.prepare(ownStructuresQuery(ownedActors(actor))).bind(form, actor).all<{ id: string; slot: string }>()).results : [];
   const own = mine.find(claim => claim.slot === structure.id);
   const others = replace ? mine.filter(claim => claim.slot !== structure.id) : [];
   const held = exists && (await structuresOf(env, form)).some(value => value.structure === structure.id);
   if (remove && !own) tools.fail(409, 'You have not said this form has this structure.');
-  const at = new Date().toISOString();
   if (!remove && own && held && !others.length) {
     await env.ATLAS.prepare('INSERT OR IGNORE INTO ledger_submissions(id,actor,request,response,at) VALUES(?,?,?,?,?)')
       .bind(key, actor, signature, JSON.stringify({ submission: key, subject: form, replaced: [] }), at).run();
+    if (representation?.value) await env.ATLAS.prepare('DELETE FROM form_dissociations WHERE form=?').bind(representation.value).run().catch(() => {});
     return { id: form, structures: await structuresOf(env, form), replaced: [] };
   }
   const plan: Plan = { statements: [], keys: [] };
@@ -626,6 +654,9 @@ export async function setStructure(env: Env, input: Json, named: string, actor: 
     const claim = await planSubjectClaim(env, { key, actor, subject: form, predicate: 'has_structure', scope: '', members: [member],
       at, method: 'form-picker' }, ledger);
     plan.statements.push(...claim.statements); plan.keys.push(...claim.keys);
+    if (representation?.value) {
+      plan.statements.push(env.ATLAS.prepare('DELETE FROM form_dissociations WHERE form=?').bind(representation.value));
+    }
   }
   const replaced = remove ? [structure.id] : [...new Set(others.map(claim => claim.slot))];
   await commitPlan(env, { key, actor, signature, at }, plan, { submission: key, subject: form, replaced }, ledger);
@@ -1025,12 +1056,122 @@ export async function bookDates(env: Env, book: number | null): Promise<Json> {
   return { dating, ...(dates.length ? { dates } : {}) };
 }
 
+const STRUCTURE_ORDER_MAX = 128;
+const STRUCTURE_ID_RE = /^st:[0-9a-f]{32}$/;
+
+/** The reader-defined display order of 構形 ids for `grapheme`, or an empty list when none is saved. */
+export async function structureOrderOf(env: Env, grapheme: string): Promise<string[]> {
+  const key = (grapheme ?? '').trim().normalize('NFC');
+  if (!key) return [];
+  const row = await env.ATLAS.prepare('SELECT order_json FROM structure_orders WHERE grapheme=?')
+    .bind(key).first<{ order_json: string }>();
+  if (!row?.order_json) return [];
+  try {
+    const parsed = JSON.parse(row.order_json);
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string' && STRUCTURE_ID_RE.test(id)) : [];
+  } catch { return []; }
+}
+
+/** Saves (or clears when `order` is empty) the display order of 構形 trays for a grapheme. */
+export async function setStructureOrder(env: Env, input: Json, actor: string, tools: ClaimTools) {
+  const grapheme = typeof input.grapheme === 'string' ? input.grapheme.trim().normalize('NFC') : '';
+  if (!grapheme || [...grapheme].length > 16) tools.fail(422, 'Name a grapheme.');
+  if (!Array.isArray(input.order)) tools.fail(422, 'Provide an order array.');
+  const seen = new Set<string>();
+  const order: string[] = [];
+  for (const item of input.order) {
+    if (typeof item !== 'string' || !STRUCTURE_ID_RE.test(item)) tools.fail(422, 'Invalid structure id.');
+    if (!seen.has(item)) { seen.add(item); order.push(item); }
+    if (order.length > STRUCTURE_ORDER_MAX) tools.fail(422, 'Too many structures in order.');
+  }
+  const now = new Date().toISOString();
+  if (!order.length) {
+    await env.ATLAS.prepare('DELETE FROM structure_orders WHERE grapheme=?').bind(grapheme).run();
+  } else {
+    await env.ATLAS.prepare(
+      `INSERT INTO structure_orders (grapheme, order_json, updated_by, updated_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(grapheme) DO UPDATE SET order_json=excluded.order_json, updated_by=excluded.updated_by, updated_at=excluded.updated_at`
+    ).bind(grapheme, JSON.stringify(order), actor, now).run();
+  }
+  return { grapheme, order };
+}
+
+export type FormLink = { a: string; b: string; by: string };
+
+/** Reads equivalence links touching any of `forms` (by indexed `form_a` and `form_b` lookups). */
+export async function formLinksOf(env: Env, forms: string[]): Promise<FormLink[]> {
+  const unique = [...new Set(forms.map(f => (f ?? '').trim().normalize('NFC')).filter(Boolean))];
+  if (!unique.length) return [];
+  const jsonList = JSON.stringify(unique);
+  const rows = (await env.ATLAS.prepare(
+    `SELECT form_a, form_b, created_by FROM form_links
+     WHERE form_a IN (SELECT value FROM json_each(?))
+     UNION
+     SELECT form_a, form_b, created_by FROM form_links
+     WHERE form_b IN (SELECT value FROM json_each(?))`
+  ).bind(jsonList, jsonList).all<{ form_a: string; form_b: string; created_by: string }>()).results;
+  return rows.map(r => ({ a: r.form_a, b: r.form_b, by: r.created_by }));
+}
+
+/** Links or unlinks two written forms as equivalent aliases (`POST /atlas/forms/links`). */
+export async function setFormLink(env: Env, input: Json, actor: string, tools: ClaimTools) {
+  const rawA = typeof input.a === 'string' ? input.a.trim().normalize('NFC') : '';
+  const rawB = typeof input.b === 'string' ? input.b.trim().normalize('NFC') : '';
+  if (!rawA || !rawB || [...rawA].length > 64 || [...rawB].length > 64) tools.fail(422, 'Name two forms.');
+  if (rawA === rawB) tools.fail(422, 'A form cannot link to itself.');
+  const [formA, formB] = rawA < rawB ? [rawA, rawB] : [rawB, rawA];
+  const grapheme = typeof input.grapheme === 'string' ? input.grapheme.trim().normalize('NFC').slice(0, 16) : '';
+  const remove = Boolean(input.remove);
+  if (remove) {
+    await env.ATLAS.prepare('DELETE FROM form_links WHERE form_a=? AND form_b=?').bind(formA, formB).run();
+    return { a: formA, b: formB, linked: false };
+  }
+  const now = new Date().toISOString();
+  await env.ATLAS.prepare(
+    `INSERT INTO form_links (form_a, form_b, grapheme, created_by, created_at)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(form_a, form_b) DO NOTHING`
+  ).bind(formA, formB, grapheme, actor, now).run();
+  return { a: formA, b: formB, linked: true, by: actor };
+}
+
+/** Extra forms added by readers to a grapheme's 構形 arrangement board (`structure_board_forms`). */
+export async function boardFormsOf(env: Env, grapheme: string): Promise<string[]> {
+  const key = (grapheme ?? '').trim().normalize('NFC');
+  if (!key) return [];
+  const rows = (await env.ATLAS.prepare(
+    `SELECT form FROM structure_board_forms WHERE grapheme=? ORDER BY added_at ASC, form ASC`
+  ).bind(key).all<{ form: string }>()).results;
+  return rows.map(r => r.form);
+}
+
+/** Adds or removes an extra form on a grapheme's 構形 board (`POST /atlas/structures/forms`). */
+export async function setStructureBoardForm(env: Env, input: Json, actor: string, tools: ClaimTools) {
+  const grapheme = typeof input.grapheme === 'string' ? input.grapheme.trim().normalize('NFC') : '';
+  const form = typeof input.form === 'string' ? input.form.trim().normalize('NFC') : '';
+  if (!grapheme || [...grapheme].length > 16) tools.fail(422, 'Name a grapheme.');
+  if (!form || [...form].length > 64) tools.fail(422, 'Name a form.');
+  const remove = Boolean(input.remove);
+  if (remove) {
+    await env.ATLAS.prepare('DELETE FROM structure_board_forms WHERE grapheme=? AND form=?').bind(grapheme, form).run();
+    return { grapheme, form, present: false };
+  }
+  const now = new Date().toISOString();
+  await env.ATLAS.prepare(
+    `INSERT INTO structure_board_forms (grapheme, form, added_by, added_at)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(grapheme, form) DO NOTHING`
+  ).bind(grapheme, form, actor, now).run();
+  return { grapheme, form, present: true };
+}
+
 /** A write to the ledger: a claim, an action on one, a crop's form, reading or grapheme, or a fold of a structure. `null` for another path. */
 export async function claimWrite(env: Env, request: Request, path: string, me: { id: string; admin: boolean }, tools: ClaimTools,
   limit: () => Promise<void>, ctx?: ExecutionContext): Promise<Json | Response | null> {
   const acted = path.match(/^\/atlas\/claims\/([^/]+)\/actions$/), picked = path.match(/^\/atlas\/characters\/([^/]+)\/(form|reading|grapheme|structure)$/),
     linked = path.match(/^\/atlas\/forms\/([^/]+)\/(written_for|structure)$/);
-  if (path !== '/atlas/claims' && path !== '/atlas/forms' && path !== '/atlas/structures/folds' && path !== '/atlas/structures/batch' && !acted && !picked && !linked) return null;
+  if (path !== '/atlas/claims' && path !== '/atlas/forms' && path !== '/atlas/forms/links' && path !== '/atlas/structures/folds' && path !== '/atlas/structures/batch' && path !== '/atlas/structures/order' && path !== '/atlas/structures/forms' && !acted && !picked && !linked) return null;
   // A claim, an action or a crop's form is a few small rows, and one address is held to a rate.
   await limit();
   const input = await tools.body(request);
@@ -1038,8 +1179,11 @@ export async function claimWrite(env: Env, request: Request, path: string, me: {
   try { target = decodeURIComponent((acted ?? picked ?? linked)?.[1] ?? '') } catch { tools.fail(404, acted ? 'No such claim.' : linked ? 'No such form.' : NOT_HERE) }
   try {
     if (path === '/atlas/forms') return await setForms(env, input, me.id, tools, ctx);
+    if (path === '/atlas/forms/links') return await setFormLink(env, input, me.id, tools);
     if (path === '/atlas/structures/folds') return await setFold(env, input, me.id, tools, ctx);
     if (path === '/atlas/structures/batch') return await setStructuresBatch(env, input, me.id, tools, ctx);
+    if (path === '/atlas/structures/order') return await setStructureOrder(env, input, me.id, tools);
+    if (path === '/atlas/structures/forms') return await setStructureBoardForm(env, input, me.id, tools);
     if (linked) return linked[2] === 'structure' ? await setStructure(env, input, target, me.id, tools, ctx)
       : await setWrittenFor(env, input, target, me.id, tools, ctx);
     if (picked) return picked[2] === 'reading' ? await setReading(env, input, target, me.id, tools, ctx)

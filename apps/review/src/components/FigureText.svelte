@@ -6,14 +6,17 @@
   // `forceFace` ('sans' | 'serif') pins a specific face for side-by-side comparison previews.
   import { isFigure } from '../lib/mjFigures.js'
   import { cachedFigureSansDrawing, figureInfo, resolveFigureSansDrawing } from '../lib/figures.js'
+  import { getFontSource, onFontSourceChange } from '../lib/fontSource.js'
   let { text = '', forceFace = '' } = $props()
   let info = $state(null)
   let sansDrawing = $state(null)
+  let fontSource = $state(getFontSource())
+  $effect(() => onFontSourceChange(next => { fontSource = next }))
   $effect(() => {
     const of = text
     info = null
     sansDrawing = null
-    if (!isFigure(of)) return
+    if (fontSource !== 'web' || !isFigure(of)) return
     let live = true
     figureInfo(of).then(found => {
       if (!live) return
@@ -53,6 +56,7 @@
 <style>
   .figure{font-family:var(--figure-sans,var(--char-face)),var(--char-font)}
   :global(:root[data-typeface=serif]) .figure{font-family:var(--figure-serif,var(--char-face)),var(--char-font)}
+  :global(:root[data-font-source=system]) .figure,:global(:root[data-font-source=browser]) .figure{font-family:var(--char-font)}
   .figure-dual{display:inline}
   .figure-sans-text{position:relative;display:inline}
   .figure-visual{user-select:none;-webkit-user-select:none}

@@ -403,6 +403,7 @@ describe('roadmap stats', () => {
       '広益字林大成',
       '四声音訓明治字林玉篇大成',
       '類篇',
+      '唐韻',
       '廣韻',
       '集韻',
       '集韻考正',
@@ -2000,5 +2001,23 @@ describe('roadmap stats', () => {
     const danqian = misc.find(w => w.title === '丹鉛總錄')
     expect(danqian).toMatchObject({ by: '楊慎', volumes: '27卷', credit: 'Syzygy' })
     expect(danqian.editions[0]).toMatchObject({ holder: '國家圖書館（臺北）', pageCount: 554, status: 'planned' })
+
+    // #2524 山海經 3 Qing commentary editions
+    const shj = misc.find(w => w.title === '山海經')
+    expect(shj.editions).toHaveLength(4)
+    expect(shj.editions.filter(e => e.holder === '早稲田大学図書館')).toHaveLength(3)
+  })
+
+  test('filterStagesByQuery matches Traditional and Kyujitai entries from Simplified Chinese and Shinjitai queries (#2588)', () => {
+    const titlesFor = (q) => filterStagesByQuery(STAGES, q).flatMap(s => s.works).map(w => w.title)
+    expect(titlesFor('广韵')).toContain('廣韻')
+    expect(titlesFor('広韻')).toContain('廣韻')
+    expect(titlesFor('说文解字')).toContain('說文解字')
+    expect(titlesFor('龙龛手镜')).toContain('龍龕手鏡')
+    expect(titlesFor('海篇群玉')).toContain('海篇羣玉')
+    expect(titlesFor('山海经笺疏')).toContain('山海經')
+    expect(titlesFor('丹铅总录')).toContain('丹鉛總錄')
+    expect(titlesFor('内阁文库 广韵')).toContain('廣韻')
+    expect(titlesFor('早稻田大学图书馆 山海经')).toContain('山海經')
   })
 })

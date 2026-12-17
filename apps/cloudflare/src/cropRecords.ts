@@ -203,6 +203,32 @@ function isPublicHttpsService(raw: unknown): raw is string {
 }
 
 const HOSTED_MEDIA_RE = /^\/atlas\/media\/[a-f0-9]{64}\.webp$/;
+const FULL_PAGE_EDGE = 3000;
+
+/** Full-page photograph URL and source-pixel bounds for free panning in the crop viewer.
+ *  Prefers the page bundle's hosted `page.photo`, falling back to its IIIF `service`. */
+export function fullPageFor(
+  record: Json,
+  page: Json | null,
+): { page_image: string; page_box: { x: number; y: number; w: number; h: number } } | null {
+  if (record?.context === false || record?.proxyable === false || !record?.crop_box) return null;
+  const pageW = Number(page?.width), pageH = Number(page?.height);
+  if (!(pageW > 0) || !(pageH > 0)) return null;
+  const s = record?.source_scale ?? [1, 1];
+  if (!Array.isArray(s) || !(s[0] > 0) || !(s[1] > 0)) return null;
+  const w = Math.round(pageW * s[0]), h = Math.round(pageH * s[1]);
+  if (!(w > 0) || !(h > 0)) return null;
+  const photo = page?.photo;
+  if (typeof photo === 'string' && HOSTED_MEDIA_RE.test(photo)) {
+    return { page_image: photo, page_box: { x: 0, y: 0, w, h } };
+  }
+  const service = record?.source?.image_service ?? page?.service ?? null;
+  if (!isPublicHttpsService(service)) return null;
+  const base = service.replace(/\/+$/, '');
+  const side = Math.min(FULL_PAGE_EDGE, Math.max(pageW, pageH));
+  const page_image = `${base}/full/${pageW >= pageH ? `${side},` : `,${side}`}/0/default.jpg`;
+  return { page_image, page_box: { x: 0, y: 0, w, h } };
+}
 
 /** Derive a full-page context viewport (`page_photo`) when a crop was exported without a packed
  *  `context_image`/`context_box` and its page bundle holds a hosted `page.photo`. */
@@ -358,6 +384,10 @@ export async function hydrateCrop(env: Env, row: RecordRow): Promise<FoundCrop |
   if (derived) {
     record = { ...record, ...derived };
     record.crop_editable = Boolean(redrawLimits(record));
+  }
+  const fullPage = fullPageFor(record, b?.page ?? null);
+  if (fullPage) {
+    record = { ...record, ...fullPage };
   }
   return { row, entry, base, record: row.written && row.char ? record : (await underHeads(env, [{ record, char: row.char, head: row.head }]))[0] };
 }

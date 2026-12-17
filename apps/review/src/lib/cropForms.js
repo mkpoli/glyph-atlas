@@ -235,12 +235,12 @@ const filed = new Map()
  * other 構形 are taken back in the same save. Answers `{ structures, replaced }`: the 構形 the form
  * stands under now with who says so, and those of the claims taken back.
  */
-export async function setStructure(form, target, { remove = false } = {}) {
-  const key = [form, JSON.stringify(target), remove].join('\u0000')
+export async function setStructure(form, target, { remove = false, dissociate = false } = {}) {
+  const key = [form, JSON.stringify(target), remove, dissociate].join('\u0000')
   if (!filed.has(key)) filed.set(key, crypto.randomUUID())
   try {
-    const result = await request(`/atlas/forms/${encodeURIComponent(form)}/structure`, { id: filed.get(key), ...target,
-      ...(remove ? { remove: true } : { replace: true }) })
+    const result = await request(`/atlas/forms/${encodeURIComponent(form)}/structure`, { id: filed.get(key), ...(target ?? {}),
+      ...(dissociate ? { dissociate: true } : remove ? { remove: true } : { replace: true }) })
     for (const kept of [...filed.keys()]) if (kept.startsWith(form + '\u0000')) filed.delete(kept)
     return result
   } catch (error) { if (error.status) filed.delete(key); throw error }
@@ -288,4 +288,25 @@ export async function setFold(from, into) {
     folds.delete(key)
     return result
   } catch (error) { if (error.status) folds.delete(key); throw error }
+}
+
+/**
+ * Persists the display order of 構形 trays for a grapheme (`order` is an array of `st:...` ids).
+ */
+export async function setStructureOrder(grapheme, order) {
+  return await request('/atlas/structures/order', { grapheme, order })
+}
+
+/**
+ * Links or unlinks two written forms (e.g. IDS variants) as an equivalent pair.
+ */
+export async function setFormLink(a, b, { grapheme = '', remove = false } = {}) {
+  return await request('/atlas/forms/links', { a, b, ...(grapheme ? { grapheme } : {}), ...(remove ? { remove: true } : {}) })
+}
+
+/**
+ * Adds or removes an extra form persisted on a grapheme's 構形 arrangement board.
+ */
+export async function setStructureBoardForm(grapheme, form, { remove = false } = {}) {
+  return await request('/atlas/structures/forms', { grapheme, form, ...(remove ? { remove: true } : {}) })
 }
