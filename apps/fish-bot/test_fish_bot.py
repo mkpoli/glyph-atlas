@@ -9764,6 +9764,37 @@ def test_normalize_aliases_replaces_old_aliases_with_canonical_in_memory(tmp_pat
     assert "Syzygy 與" in normalized
 
 
+def test_post_recap_normalizes_identity_aliases(tmp_path):
+    bot, _matrix, store = make_bot(tmp_path)
+    room = "!zh:example"
+    bot.active_rooms.add(room)
+    store.set_room(room, "中文", "")
+    now = fish_bot.now_ms()
+    store.db.execute(
+        "INSERT INTO episodes(room_id, start_ts, end_ts, people, summary, created_at) VALUES(?,?,?,?,?,?)",
+        (room, now - 1_000, now, "玄晖allen", "玄晖allen 分享了洪武正韵，allen 也补充了海篇直音", now),
+    )
+    store.db.execute(
+        "INSERT INTO facts(subject, text, importance, created_at, updated_at, recalled_at) VALUES(?,?,?,?,?,?)",
+        ("community", "玄晖allen 熟悉明代韵书版本", 3, now, now, now),
+    )
+    store.db.commit()
+    captured = {}
+
+    def fake_recap(lang_hint, material, note_texts, request=""):
+        captured["material"] = material
+        captured["notes"] = note_texts
+        return "前情提要完成"
+
+    bot.gemini.recap = fake_recap
+    bot.post_recap(room, reply_to="$recap1", request="前情提要")
+    assert len(captured["material"]) == 1
+    assert "玄晖allen" not in captured["material"][0]["summary"]
+    assert "allen 分享了洪武正韵" in captured["material"][0]["summary"]
+    assert all("玄晖allen" not in note for note in captured["notes"])
+    assert any("allen 熟悉明代韵书版本" in note for note in captured["notes"])
+
+
 def test_roadmap_source_url_normalizes_idp_kokusho_tsukuba_and_multi_message_edition(tmp_path):
     idp_page = "https://idp.bl.uk/collection/7F4760132FFA4017ABBD62A5572DBDAF/"
     idp_manifest = "https://data.idp.bl.uk/iiif/3/manifest/7F4760132FFA4017ABBD62A5572DBDAF"

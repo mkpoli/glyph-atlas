@@ -13328,13 +13328,13 @@ class Bot:
         language."""
         episodes, notes = self.store.recap_material(self.active_rooms)
         material = [{"room": self._room(str(row["room_id"]))[0] or "a room", "date": local_day(int(row["end_ts"])),
-                     "summary": str(row["summary"])} for row in episodes]
+                     "summary": self.store.normalize_aliases(str(row["summary"]))} for row in episodes]
         if not material:
             self._post(room_id, EMPTY_RECAP, f"fish-e-{hashlib.sha256(reply_to.encode()).hexdigest()[:36]}", reply_to=reply_to)
             self.store.mark_handled(reply_to, "chatted")
             return
         lang_hint = "the language of the request, or the room's language when there is none"
-        note_texts = [str(row["text"]) for row in notes]
+        note_texts = [self.store.normalize_aliases(str(row["text"])) for row in notes]
         gemini_breaker = hasattr(self.gemini, "breaker_open") and self.gemini.breaker_open()
         deepseek_ready = self.deepseek is not None and not (
             hasattr(self.deepseek, "breaker_open") and self.deepseek.breaker_open()
