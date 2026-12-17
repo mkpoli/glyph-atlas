@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { FINE_STYLES, fineStyleOf, formatStyleParam, parseStyleParam, styleParam, toggleStyleParam } from './style.js'
+import { FINE_STYLES, fineStyleOf, formatStyleParam, matchesStyleFilter, parseStyleParam, styleParam, toggleStyleParam } from './style.js'
 
 describe('fine-grained multi-select style helpers', () => {
   it('parses single, comma-separated, and legacy alias values in canonical order', () => {
@@ -28,5 +28,15 @@ describe('fine-grained multi-select style helpers', () => {
     expect(fineStyleOf({ style: 'printed' })).toBe('ming')
     expect(fineStyleOf({ style: 'mixed' })).toBe('unassessed')
     expect(fineStyleOf({})).toBe('unassessed')
+  })
+
+  it('matches crops against active style filters and drops moved styles', () => {
+    expect(matchesStyleFilter({ style: 'regular' }, '')).toBe(true)
+    expect(matchesStyleFilter({ style: 'running' }, 'running')).toBe(true)
+    expect(matchesStyleFilter({ style: 'regular' }, 'running')).toBe(false)
+    expect(matchesStyleFilter({ style: 'regular' }, 'regular,ming')).toBe(true)
+    expect(matchesStyleFilter({ style: 'running' }, 'regular,ming')).toBe(false)
+    expect(matchesStyleFilter({}, 'unassessed')).toBe(true)
+    expect(matchesStyleFilter({}, 'running')).toBe(false)
   })
 })

@@ -11,7 +11,7 @@
   import { tileDate, datingLine, eventLabel } from '../lib/dating.js'
   import StyleFilter from '../components/StyleFilter.svelte'
   import PeriodFilter from '../components/PeriodFilter.svelte'
-  import { FINE_STYLES, fineStyleOf, parseStyleParam, styleParam, styleRank } from '../lib/style.js'
+  import { FINE_STYLES, fineStyleOf, matchesStyleFilter, parseStyleParam, styleParam, styleRank } from '../lib/style.js'
   import { isUnassigned, writtenLabel, visualGroup, matchesVisualGroup, graphemeChar, claimedGrapheme, kanaFolded } from '../lib/identity.js'
   import { categoryOf } from '../../../cloudflare/src/category.ts'
   import Glyph from '../components/Glyph.svelte'
@@ -1075,6 +1075,7 @@
   // Whether a choice waits for its card: nothing is picked yet, and no search is on show.
   const picking = () => readingPick !== 0 && readingPick === pickId
   function fitsGallery(row) {
+    if (!flagged && !matchesStyleFilter(row, style)) return false
     if (!picked) return true
     if (!matchesVisualGroup(row, visual)) return false
     if (expand === 'variants') return !isUnassigned(row)
@@ -1501,7 +1502,11 @@
       try { back = await unstyleCrops(done.styled) }
       catch (e) { back = { styled: e.styled ?? [], refused: e.refused ?? [], kept: e.kept ?? [] }; failed = e }
       finally { bulkBusy = false }
-      if (back.styled.length) restyle(back.styled)
+      if (back.styled.length) {
+        const missing = back.styled.some(({ after }) => shownAs(after) && !tileById(after.id))
+        restyle(back.styled)
+        if (missing) { moved('facets'); await load() }
+      }
       const left = done.styled.filter(({ after }) => !back.styled.some(each => each.after.id === after.id))
       if (left.length) { bulkDone = { ...done, styled: left }; bulkError = failed ? failure(failed) : back.kept.length ? t('client.pausedKept') : t('bulk.refused', { count: left.length }); return }
       if (done.kind === 'style') { bulkDone = null; return }
