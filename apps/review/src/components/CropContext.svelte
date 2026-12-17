@@ -1,19 +1,22 @@
 <script>
   import { untrack } from 'svelte'
+  import { goto } from '$app/navigation'
   import { request } from '../lib/client.js'
   import Glyph from './Glyph.svelte'
   import BoxEditor, { nudged } from './BoxEditor.svelte'
   import { t } from '../lib/i18n.svelte.js'
+  import { pageLink } from '../lib/licence.js'
   import { lineRubies } from '../lib/cropReadings.js'
   import ReadingRuby from './ReadingRuby.svelte'
-  import { boxInside, displayedBox, frameTargetBox, nextFrameState, toSource } from '../lib/cropBox.js'
+  import { boxInside, canOpenPageOnDoubleClick, displayedBox, frameTargetBox, nextFrameState, toSource } from '../lib/cropBox.js'
   import { cropCut, isPaddedCrop } from '../lib/cropPaint.js'
   // `cropBox` is a box drawn over the crop (a redraw), in source pixels; while `editing` is active
   // the view stays pinned so dragging moves the outline and never the page, then frames on the
   // updated box once editing ends or on Home/reset. `editing` turns the box into one the reader
   // moves and resizes here, and `onedit` hears each new box, in source pixels, `onexit` an Escape.
   // `page` is the link to the whole page the crop was cut from (`pageLink`), offered in the view's
-  // corner. `run` is the other boxes of a run the reader is reading the crop in, in source pixels,
+  // corner and on double-click; omit to derive it from the crop record, or pass `false` to disable.
+  // `run` is the other boxes of a run the reader is reading the crop in, in source pixels,
   // outlined on the page.
   let { item, detail = null, cropBox = null, disabled = false, editing = false, page = null, run = [],
     onedit = null, onexit = null, describedby = undefined, onload = () => {}, onerror = () => {} } = $props()
@@ -31,7 +34,7 @@
   let pageSize = $state({ width: 0, height: 0 }), size = $state({ width: 400, height: 380 })
   let zoom = $state(1), pan = $state({ x: 0, y: 0 }), dragging = $state(false)
   let cropReady = $state(false), cropFailed = $state(false), notified = $state(null)
-  let pointer = null
+  let pointer = null, dragged = false, lastDragAt = -Infinity
 
   let rendered = first
   $effect(() => {
@@ -52,7 +55,7 @@
     cropReady = false; cropFailed = false; notified = null
     pageSize = { width: 0, height: 0 }; zoom = 1; pan = { x: 0, y: 0 }
     pinnedFrame = null; settledFrame = null
-    pointer = null; dragging = false
+    pointer = null; dragged = false; lastDragAt = -Infinity; dragging = false
     if (supplied) {
       if (matches(supplied, { id, revision, image_sha256, source_revision })) data = supplied
       else detailFailed = true
@@ -79,6 +82,7 @@
     observer.observe(viewport)
     return () => observer.disconnect()
   })
+  const pageTarget = $derived(page === false ? null : (page ?? (data ? pageLink(data, isCorpus) : pageLink(item, isCorpus))))
   // The rubies of the crop's line: the one readers give its run, and those its transcription gives.
   const read = $derived(lineRubies(data))
   const contextual = $derived(Boolean(data?.context !== false && data?.context_box && data?.crop_box && data?.context_image))
@@ -196,6 +200,7 @@
     pan = limitPan({ x: pan.x * zoom / previous, y: pan.y * zoom / previous })
   }
   function down(event) {
+    dragged = false
     if (!ready || disabled || event.button !== 0 || event.target.closest('button, a')) return
     if (pointer) return
     expandPage = true
@@ -208,12 +213,30 @@
   }
   function move(event) {
     if (!pointer || pointer.id !== event.pointerId) return
+    if (Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > 6) {
+      dragged = true
+      lastDragAt = event.timeStamp
+    }
     pan = limitPan({ x: pointer.pan.x + event.clientX - pointer.x, y: pointer.pan.y + event.clientY - pointer.y })
   }
   function up(event) {
     if (!pointer || pointer.id !== event.pointerId) return
+    if (dragged) lastDragAt = event.timeStamp
     if (viewport.hasPointerCapture(event.pointerId)) viewport.releasePointerCapture(event.pointerId)
     pointer = null; dragging = false
+  }
+  function dblclick(event) {
+    if (!canOpenPageOnDoubleClick({
+      disabled,
+      editing,
+      dragged,
+      lastDragAt,
+      now: event.timeStamp,
+      pageHref: pageTarget?.href,
+      interactiveTarget: Boolean(event.target?.closest?.('button, a')),
+    })) return
+    event.preventDefault()
+    goto(pageTarget.href)
   }
   function keydown(event) {
     if (event.ctrlKey || event.metaKey || event.altKey) return
@@ -252,7 +275,7 @@
        role="application" aria-label={t('crop.viewer.label')} aria-describedby={editing ? describedby : undefined}
        aria-busy={loading} data-ready={ready} data-pan-x={pan.x} data-pan-y={pan.y} data-zoom={zoom}
        onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}
-       onlostpointercapture={() => { pointer = null; dragging = false }} onkeydown={keydown}>
+       onlostpointercapture={() => { pointer = null; dragging = false }} ondblclick={dblclick} onkeydown={keydown}>
     <!-- One crop image from the first paint: where the page will put it once the record is in, and by
          the same rule before then, so neither the record nor the page around it moves it. -->
     {#if !ready && item.image && !cropFailed}<Glyph {item} useWindow={false} class={known ? 'crop-early placed' : 'crop-early'} frame={early} eager
@@ -274,9 +297,9 @@
         {:else}<span class="crop-mask" style={mask} aria-hidden="true"></span>{/if}
       {/if}
     {/if}
-    {#if !loading && !ready && (detailFailed || !contextual || (contextFailed && (!fullPage || fullFailed)))}<span class="crop-only" class:beside-page={page}>{t('crop.only')}</span>{/if}
+    {#if !loading && !ready && (detailFailed || !contextual || (contextFailed && (!fullPage || fullFailed)))}<span class="crop-only" class:beside-page={pageTarget}>{t('crop.only')}</span>{/if}
     <!-- Leaving for the page would drop a box being drawn, so the link waits for the drawing to end. -->
-    {#if page && !editing}<div class="crop-tools crop-page"><a href={page.href} draggable="false" aria-disabled={disabled || undefined}
+    {#if pageTarget && !editing}<div class="crop-tools crop-page"><a href={pageTarget.href} draggable="false" aria-disabled={disabled || undefined}
       onclick={event => { if (disabled) event.preventDefault() }} aria-label={t('crop.wholePage')} title={t('crop.wholePage')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z M14 3v4h4"/><rect x="9" y="11" width="4" height="4"/></svg></a></div>{/if}
     <div class="crop-tools" aria-label={t('crop.tools.label')}>
       <button type="button" class="zoom-out" aria-label={t('crop.zoomOut')} title={t('crop.zoomOut')} disabled={disabled || !ready || zoom <= .6} onclick={() => magnify(1 / 1.25)}>−</button>

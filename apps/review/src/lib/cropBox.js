@@ -108,3 +108,12 @@ const validScale = s => !s || (Array.isArray(s) && s[0] > 0 && s[1] > 0)
 
 /** Whether a record's box can be redrawn here. */
 export const redrawable = data => Boolean(data?.context !== false && data?.proxyable !== false && data?.context_image && data.context_box && data.crop_box && data.crop_editable !== false && validScale(data?.source_scale))
+
+/** Window after a pan drag during which a follow-up click cannot trigger double-click navigation. */
+export const DOUBLE_CLICK_DRAG_GUARD_MS = 600
+
+/** Whether a double-click on the crop viewport should jump to the crop's full-page review view. */
+export function canOpenPageOnDoubleClick({ disabled = false, editing = false, dragged = false, lastDragAt = -Infinity, now = 0, pageHref = null, interactiveTarget = false }) {
+  const recentDrag = Number.isFinite(lastDragAt) && now - lastDragAt < DOUBLE_CLICK_DRAG_GUARD_MS
+  return Boolean(!disabled && !editing && !dragged && !recentDrag && !interactiveTarget && pageHref)
+}
