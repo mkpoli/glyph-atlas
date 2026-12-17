@@ -1847,6 +1847,7 @@
   "structure.restore": "復ス",
   "structure.restored": "v{version}ニ復シヌ",
   "structure.split": "{structure}ヲ分ツ",
+  "structure.startExisting": "既存ノ構形ヨリ始ム",
   "structure.take": "{form}ヲ此ヨリ外ス",
   "structure.undo": "戻ス",
   "structure.unlink": "{a}ト{b}ノ繋ギヲ解ク",

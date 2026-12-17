@@ -306,6 +306,9 @@ try {
   await open()
   await browser.evaluate(`${board}.querySelector('.structure-create').click()`)
   await browser.waitFor(`!!${board}.querySelector('.structure-composer .ids-field input')`, 20000)
+  await browser.waitFor(`${board}.querySelectorAll('.structure-composer .structure-template').length >= 2`, 20000)
+  await browser.evaluate(`${board}.querySelector(\`.structure-composer .structure-template[title="\${${JSON.stringify(to)}}"]\`).click()`)
+  await browser.waitFor(`${board}.querySelector('.structure-composer .ids-field input')?.value === ${JSON.stringify(to)}`, 20000)
   await shoot('structure-create-composer')
   const customLabel = '⿰戶木'
   await browser.evaluate(`(() => {
