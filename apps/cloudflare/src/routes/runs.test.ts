@@ -535,4 +535,32 @@ describe('a grapheme claim files a crop’s runs', () => {
     expect(head.filter(d => /^SCAN /.test(d) && !/^SCAN j /.test(d))).toEqual([]);
     expect(head.join('; ')).toMatch(/current_claim_crop \(crop=\? AND predicate=\?\)/);
   });
+
+  it('derives runPage from IIIF page.service or hosted page.photo when crops lack packed context_image', async () => {
+    const { runPage } = await import('./runs');
+    const crops = [
+      { crop_box: { x: 100, y: 200, w: 40, h: 50 }, source_scale: [1, 1], context: true, proxyable: true },
+      { crop_box: { x: 100, y: 255, w: 40, h: 50 }, source_scale: [1, 1], context: true, proxyable: true },
+    ];
+    // IIIF page.service yields a tiny direct IIIF region cut.
+    const service = 'https://iiif.example.org/iiif/2/p1';
+    const iiifRun = runPage(crops, { width: 2000, height: 3000, service });
+    expect(iiifRun).toEqual({
+      image: `${service}/90,190,60,125/60,/0/default.jpg`,
+      box: { x: 90, y: 190, w: 60, h: 125 },
+      region: { x: 90, y: 190, w: 60, h: 125 },
+      cut: `${service}/90,190,60,125/60,/0/default.jpg`,
+    });
+    // Hosted page.photo (no IIIF service) yields the page photo clipped to the run's region.
+    const photo = `/atlas/media/${'a'.repeat(64)}.webp`;
+    const photoRun = runPage(crops, { width: 2000, height: 3000, photo });
+    expect(photoRun).toEqual({
+      image: photo,
+      box: { x: 0, y: 0, w: 2000, h: 3000 },
+      region: { x: 90, y: 190, w: 60, h: 125 },
+      cut: null,
+    });
+    // Respects proxyable: false.
+    expect(runPage([{ ...crops[0], proxyable: false }, crops[1]], { width: 2000, height: 3000, photo })).toBeNull();
+  });
 });
