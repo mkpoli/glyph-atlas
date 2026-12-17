@@ -12859,9 +12859,10 @@ class Bot:
                         talk.quiet_partner += 1
                     else:
                         talk.quiet_others += 1
-                if act is not None and (act.issue or act.pr) and partner:
+                handled_direct = self._direct_write_handled()
+                if act is not None and partner and (act.pr or (act.issue and not handled_direct)):
                     self._to_desk(room_id, event_id, body, sender, draft=act.pr)
-                elif act is not None and act.feedback:
+                elif act is not None and act.feedback and not handled_direct:
                     self._notice(room_id, event_id, body, after_chat=bool(act.say))
             except ModelError as error:
                 log.info("not followed in %s: %s", room_id, error)
@@ -12910,7 +12911,7 @@ class Bot:
                         if part] if act is not None else []
                 log.info("visited %s: %s unread, interest %s, %s", room_id, unread["count"],
                          act.interest if act is not None else "-", ", ".join(done) or "stayed quiet")
-                if act is not None and act.feedback:
+                if act is not None and act.feedback and not self._direct_write_handled():
                     self._notice(room_id, str(unread["first"]), "")
             except SpendError as error:
                 log.info("not visited %s: %s", room_id, error)
@@ -13007,9 +13008,10 @@ class Bot:
             return
         self.store.finish_deferred(event_ids, "caught-up")
         log.info("caught up on %s missed calls in %s", len(rows), room_id)
-        if act is not None and (act.issue or act.pr):
+        handled_direct = self._direct_write_handled()
+        if act is not None and (act.pr or (act.issue and not handled_direct)):
             self._to_desk(room_id, event_id, str(newest["body"])[:MAX_PROMPT], sender, draft=act.pr)
-        elif act is not None and act.feedback:
+        elif act is not None and act.feedback and not handled_direct:
             self._notice(room_id, event_id, str(newest["body"])[:MAX_PROMPT])
 
     def _left_out(self) -> set[str]:
@@ -13373,16 +13375,25 @@ class Bot:
         self.turn(room_id, event_id, task="remember-me" if keep else "forgot", reply_to=event_id)
         self.store.mark_handled(event_id, "remembered" if keep else "forgot")
 
+    def _direct_write_handled(self) -> bool:
+        """Whether the last turn already completed a direct library write or queued a bookget/writing-fails issue."""
+        return bool(
+            self.lookup is not None
+            and (
+                getattr(self.lookup, "bookget_issues_created", None)
+                or getattr(self.lookup, "library_writes_succeeded", None)
+            )
+        )
+
     def chat(self, room_id: str, event_id: str, call: Call, sender: str = "") -> None:
         """Answer a call as 大肥魚, and hand the discussion to the issue desk when that was the ask,
         within the desk's own limits."""
         act = self.turn(room_id, event_id, task="called", reply_to=event_id)
         self.store.mark_handled(event_id, "chatted")
-        queued_bookget = bool(self.lookup is not None and getattr(self.lookup, "bookget_issues_created", None))
-        handled_library = bool(self.lookup is not None and getattr(self.lookup, "library_writes_succeeded", None))
-        if act is not None and (act.pr or (act.issue and not queued_bookget and not handled_library)):
+        handled_direct = self._direct_write_handled()
+        if act is not None and (act.pr or (act.issue and not handled_direct)):
             self._to_desk(room_id, event_id, call.prompt, sender, draft=act.pr)
-        elif act is not None and not queued_bookget and not handled_library and (
+        elif act is not None and not handled_direct and (
             act.feedback
             or bool(_REF_ID_RE.search(call.prompt))
             or (act.say and PROMISED_NOTE_RE.search(" ".join(act.say)))
