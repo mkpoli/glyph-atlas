@@ -12,6 +12,7 @@
   import CopyValue from '../components/CopyValue.svelte'
   import { isDescription } from '../lib/ids.js'
   import { sameBox } from '../lib/cropBox.js'
+  import { pendingCropWindow } from '../lib/cropPaint.js'
   import { viewerLinks } from '../lib/iiifViewers.js'
   import { pageRecord, drawBox, updateManualBox, savePageOrder } from '../lib/pages.js'
   import { character as fetchCharacter, cropPixels, request } from '../lib/client.js'
@@ -55,15 +56,29 @@
     const edited = unit ? edits[unit.id]?.box : null
     return edited && !sameBox(edited, unit.box) ? edited : null
   }
+  const hasValidBox = box => Boolean(box && box.w > 0 && box.h > 0)
+  const sidebarCropBox = unit => {
+    const edited = editedBoxFor(unit)
+    if (edited) return edited
+    if (unit && !unit.image) {
+      const box = effectiveBox(unit)
+      return hasValidBox(box) ? box : null
+    }
+    return null
+  }
   const sidebarGlyphItem = unit => {
-    const liveBox = editedBoxFor(unit)
-    if (!unit || (!unit.box_pending && !liveBox)) return unit
+    if (!unit) return unit
+    const cropBox = sidebarCropBox(unit)
+    if (!unit.box_pending && !cropBox) return unit
     if (unit.page_image) return unit
     if (!data?.image_url || !(data?.width > 0) || !(data?.height > 0)) return unit
     const [sx, sy] = Array.isArray(unit.source_scale) && unit.source_scale[0] > 0 && unit.source_scale[1] > 0 ? unit.source_scale : [1, 1]
     return { ...unit, page_image: data.image_url, page_box: { x: 0, y: 0, w: Math.round(data.width * sx), h: Math.round(data.height * sy) } }
   }
-  const hasSidebarPreview = unit => Boolean(unit && (unit.image || (unit.box_pending && (unit.page_image || unit.context_image || data?.image_url)) || (editedBoxFor(unit) && data?.image_url)))
+  const hasSidebarPreview = unit => Boolean(unit && (
+    unit.image
+    || pendingCropWindow(sidebarGlyphItem(unit), sidebarCropBox(unit))
+  ))
   const effectiveChar = unit => (unit ? (unit.isNew ? (unit.character ?? '') : (edits[unit.id]?.character ?? unit.character ?? '')) : '')
   const pageWritingMode = $derived(resolvePageWritingMode(data))
   const baselineUnits = $derived(data?.mixed
@@ -965,7 +980,7 @@
                         aria-current={highlighted ? 'true' : undefined}>
                   {#if editing}<span class="drag-grip" aria-hidden="true">⋮⋮</span>{/if}
                   <span class="box-seq">{idx + 1}</span>
-                  <span class="box-glyph" style:background={unit.tone ?? undefined}>{#if hasSidebarPreview(unit) && thumbsReady}<Glyph item={sidebarGlyphItem(unit)} cropBox={editedBoxFor(unit)} alt="" />{:else if !hasSidebarPreview(unit) && isDescription(effectiveChar(unit))}<FormText text={effectiveChar(unit)} inline card={false} />{:else if !hasSidebarPreview(unit) && effectiveChar(unit)}<ReferenceGlyph char={effectiveChar(unit)} code_point={unit.code_point ?? ''} size="sm" />{:else if !hasSidebarPreview(unit)}<span class="box-none">?</span>{/if}</span>
+                  <span class="box-glyph" style:background={unit.tone ?? undefined}>{#if hasSidebarPreview(unit) && thumbsReady}<Glyph item={sidebarGlyphItem(unit)} cropBox={sidebarCropBox(unit)} alt="" />{:else if !hasSidebarPreview(unit) && isDescription(effectiveChar(unit))}<FormText text={effectiveChar(unit)} inline card={false} />{:else if !hasSidebarPreview(unit) && effectiveChar(unit)}<ReferenceGlyph char={effectiveChar(unit)} code_point={unit.code_point ?? ''} size="sm" />{:else if !hasSidebarPreview(unit)}<span class="box-none">?</span>{/if}</span>
                   <span class="box-name">{#if isDescription(effectiveChar(unit))}<FormText text={effectiveChar(unit)} inline card={false} />{:else}{effectiveChar(unit) || unitLabel(unit)}{/if}</span>
                   {#if damageCause(unit)}<span class="damage">{damageLabel(damageCause(unit))}</span>{/if}
                   <small>{unit.isNew ? t('pages.batch.new') : isEdited(unit) ? t('pages.batch.modified') : tagged ? roleLabel(unit) : origin(unit)}</small>
