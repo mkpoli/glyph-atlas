@@ -22,9 +22,9 @@
   import { remember, stored } from '../lib/client.js'
   import { around, formatNumber, t } from '../lib/i18n.svelte.js'
 
-  let { selecting = false, count = 0, confirmable = count, runs = 0, choices = [], structures = [], twins = [], cardChar = '',
+  let { selecting = false, count = 0, confirmable = count, runs = 0, items = [], choices = [], structures = [], twins = [], cardChar = '',
     target = $bindable(''), style = $bindable(null), busy = false, error = '', done = null, report = [],
-    onconfirm, onapply, onapplyconfirm, onselectall, onclear, onleave, onundo, onopen, ondismiss } = $props()
+    onconfirm, onapply, onapplyconfirm, onunknown = null, onselectall, onclear, onleave, onundo, onopen, ondismiss } = $props()
   const id = $props.id()
   let query = $state('')
   const VALID_SORTS = new Set(['crops', 'ids', 'structure'])
@@ -87,7 +87,12 @@
           </button>
         {/if}
       </div>
-      <IdsPick char={target} disabled={busy || runs > 0} title={runs ? t('bulk.apply.runs') : undefined} onuse={sequence => { target = sequence; query = sequence }} />
+      <IdsPick char={target || cardChar} {items} disabled={busy || runs > 0} title={runs ? t('bulk.apply.runs') : undefined} onuse={sequence => { target = sequence; query = sequence }} />
+      {#if onunknown}
+        <button type="button" class="bulk-unknown" disabled={busy || !count || runs > 0}
+          title={runs ? t('bulk.apply.runs') : t('form.structureUnknown.title')}
+          onclick={onunknown}>{t('form.structureUnknown')}</button>
+      {/if}
       <span class="bulk-tools">
         <button class="quiet" disabled={busy} onclick={onselectall}>{t('bulk.selectAll')}</button>
         <button class="quiet" disabled={busy || !count} onclick={onclear}>{t('bulk.clear')}</button>
@@ -175,6 +180,7 @@
   .bulk-apply{flex:none;display:inline-flex;align-items:center;gap:2px;white-space:nowrap;padding:10px 14px}
   .bulk-apply-char{display:inline-flex;align-items:center;font-size:1.15em;line-height:1}
   .bulk-apply.primary .bulk-apply-char :global(*){color:inherit;fill:currentColor}
+  .bulk-unknown{white-space:nowrap;font-size:13px;padding:6px 10px}
   .bulk-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-left:auto}
   .bulk-leave{padding:8px 12px}
   .bulk-style{display:flex;align-items:center;gap:12px;flex-basis:100%;min-width:0}

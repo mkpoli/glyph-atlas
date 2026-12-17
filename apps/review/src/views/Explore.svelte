@@ -12,7 +12,7 @@
   import StyleFilter from '../components/StyleFilter.svelte'
   import PeriodFilter from '../components/PeriodFilter.svelte'
   import { FINE_STYLES, fineStyleOf, matchesStyleFilter, parseStyleParam, styleParam, styleRank } from '../lib/style.js'
-  import { isUnassigned, writtenLabel, visualGroup, matchesVisualGroup, graphemeChar, claimedGrapheme, kanaFolded } from '../lib/identity.js'
+  import { isUnassigned, writtenLabel, visualGroup, matchesVisualGroup, graphemeChar, claimedGrapheme, kanaFolded, UNRESOLVED } from '../lib/identity.js'
   import { categoryOf } from '../../../cloudflare/src/category.ts'
   import Glyph from '../components/Glyph.svelte'
   import ScriptText from '../components/ScriptText.svelte'
@@ -42,7 +42,7 @@
   import Switch from '../components/Switch.svelte'
   import { catalogue, character, cropPixels, request, shuffleSeed, HOME_FIRST_LIMIT, HOME_SAMPLE_LIMIT, number, stored, remember, saveFile, graphemeCounts } from '../lib/client.js'
   import { holderName, licenceName } from '../lib/licence.js'
-  import { markForms, unmarkForms } from '../lib/cropForms.js'
+  import { markForms, setForm, unmarkForms } from '../lib/cropForms.js'
   import { styleCrops, styleOf, unstyleCrops } from '../lib/cropStyle.js'
   import { isDescription } from '../lib/ids.js'
   import { isFigure } from '../lib/mjFigures.js'
@@ -1217,6 +1217,7 @@
   /** Whether every crop of a run's place is confirmed. */
   const runChecked = run => Boolean(run.crops?.length) && run.crops.every(crop => crop.state === 'checked')
   const runsChosen = $derived(runTiles.filter(run => selected.has(run.id) && selectable(run)))
+  const selectedItems = $derived(selecting && selected.size ? display.filter(item => selected.has(item.id) && selectable(item) && item.origin !== 'run') : [])
   const confirmable = $derived(selecting && selected.size ? confirmationPlan(chosenCrops(display, runsChosen, selected)).crops.length : 0)
   function startSelecting() { selecting = true; bulkError = '' }
   function stopSelecting() { selecting = false; clearSelection() }
@@ -1650,6 +1651,99 @@
       bulkBusy = false
     }
   }
+  async function markStructureUnknownBulk() {
+    if (bulkBusy) return
+    const chosen = display.filter(item => selected.has(item.id) && selectable(item) && item.origin !== 'run')
+    if (!chosen.length) return
+    bulkBusy = true; bulkError = ''; bulkReport = []
+    const entries = [], after = {}, now = {}, label = t('form.structureUnknown')
+    let paused = false
+    try {
+      for (const item of chosen) {
+        try {
+          const target = item.crop_version ? item : { ...item, ...await character(item.id) }
+          const res = await setForm(target, { target: { state: UNRESOLVED } })
+          const tile = tileById(item.id) ?? item
+          const next = now[item.id] = { ...tile, structure: res.crop.structure, form: res.crop.form }
+          after[item.id] = shownAs(next)
+          entries.push({ item: res.crop, replaced: res.replaced ?? null, replacedForm: res.replaced_form ?? null })
+        } catch (e) {
+          if (e?.kept) { paused = true; continue }
+          if (!bulkError) bulkError = failure(e)
+        }
+      }
+      if (paused && !bulkError) bulkError = t('client.pausedKept')
+      if (entries.length) {
+        patch(after, now)
+        bulkDone = { kind: 'structures', entries, char: label, count: entries.length }
+        moved('totals')
+      }
+      pruneSelection()
+    } finally {
+      bulkBusy = false
+    }
+  }
+  async function undoStructures(done) {
+    bulkBusy = true; bulkError = ''
+    const leftEntries = [], after = {}, now = {}
+    let paused = false
+    try {
+      for (const entry of done.entries ?? []) {
+        // Keep the original crop_version recorded by the bulk action so a recut crop is rejected (409)
+        // rather than silently overwriting newer edits.
+        const targetCrop = entry.item
+        let structureDone = Boolean(entry.structureRestored)
+        let latest = targetCrop
+        if (!structureDone) {
+          const restore = entry.replaced === UNRESOLVED ? { target: { state: UNRESOLVED } }
+            : entry.replaced ? { target: { structure: entry.replaced } } : { target: null }
+          try {
+            const res = await setForm(targetCrop, restore)
+            latest = res.crop
+            structureDone = true
+            const tile = tileById(targetCrop.id)
+            if (tile) {
+              const next = now[tile.id] = { ...tile, structure: res.crop.structure, form: res.crop.form }
+              after[tile.id] = shownAs(next)
+            }
+          } catch (e) {
+            if (e?.kept) {
+              paused = true
+              structureDone = true
+            } else {
+              leftEntries.push(entry)
+              if (!bulkError) bulkError = failure(e)
+              continue
+            }
+          }
+        }
+        if (entry.replacedForm) {
+          try {
+            const res = await setForm(latest, entry.replacedForm)
+            const tile = tileById(targetCrop.id)
+            if (tile) {
+              const next = now[tile.id] = { ...(now[tile.id] ?? tile), structure: res.crop.structure, form: res.crop.form }
+              after[tile.id] = shownAs(next)
+            }
+          } catch (e) {
+            if (e?.kept) { paused = true }
+            else {
+              leftEntries.push({ ...entry, structureRestored: structureDone })
+              if (!bulkError) bulkError = failure(e)
+            }
+          }
+        }
+      }
+      if (Object.keys(now).length) {
+        patch(after, now)
+        moved('totals')
+      }
+      if (paused && !bulkError) bulkError = t('client.pausedKept')
+      bulkDone = leftEntries.length ? { ...done, entries: leftEntries, count: leftEntries.length } : null
+    } finally {
+      bulkBusy = false
+    }
+  }
   async function undoBulk() {
     let done = bulkDone
     if (!done || bulkBusy) return
@@ -1671,6 +1765,7 @@
       done = bulkDone = { ...done, styled: [] }
     }
     if (done.kind === 'form') return undoDescribed(done)
+    if (done.kind === 'structures') return undoStructures(done)
     bulkBusy = true; bulkError = ''
     try {
       const { answered, kept: waiting } = await sendEach([...done.batches].reverse(), id => request(`/atlas/corrections/${id}/undo`, {}))
@@ -2126,8 +2221,8 @@
   {#if !loading && !display.length && roleHidden}
     <div class="empty"><button class="primary" onclick={() => changeRoles(roleGroups)}>{t('cropRole.showAll')}</button></div>
   {:else if !choosing && !loading && !sections.length && !(byBook && !error && (hasMore || growingBook))}<div class="empty"><span class="empty-mark">{picked || (settled && settled.total === 0) ? '∅' : flagged ? '✓' : '∅'}</span><h2>{#if picked}<ScriptLine line={withText(corpusFault ? 'explore.empty.samplesFailed' : 'explore.empty.noOccurrenceOf', 'char', { char: form ? form.form : galleryName(subject ?? picked) })} />{:else if settled && settled.total === 0}{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}{@render term()}{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}{:else}{flagged ? t('explore.empty.nothingFlagged') : t('explore.empty.noCharacters')}{/if}</h2>{#if query}<button class="primary" onclick={clearQuery}>{t('explore.clearSearch')}</button>{:else}<a href={localize('/review')} class="primary">{t('explore.startRound')}</a>{/if}</div>{/if}
-  {#if selecting || bulkDone || bulkError || bulkReport.length}<BulkBar {selecting} count={selected.size} {confirmable} runs={runsChosen.length} choices={bulkChoices} structures={cardStructInfo.items} twins={cardStructInfo.twins} cardChar={picked?.char ?? ''} bind:target={bulkTarget} bind:style={bulkStyle} busy={bulkBusy} error={bulkError} done={bulkDone} report={bulkReport}
-    onconfirm={confirmSelected} onapply={() => applyBulk(false)} onapplyconfirm={() => applyBulk(true)} onselectall={selectShown} onclear={clearSelection} onleave={stopSelecting} onundo={undoBulk} onopen={openReported}
+  {#if selecting || bulkDone || bulkError || bulkReport.length}<BulkBar {selecting} count={selected.size} {confirmable} runs={runsChosen.length} items={selectedItems} choices={bulkChoices} structures={cardStructInfo.items} twins={cardStructInfo.twins} cardChar={picked?.char ?? ''} bind:target={bulkTarget} bind:style={bulkStyle} busy={bulkBusy} error={bulkError} done={bulkDone} report={bulkReport}
+    onconfirm={confirmSelected} onapply={() => applyBulk(false)} onapplyconfirm={() => applyBulk(true)} onunknown={markStructureUnknownBulk} onselectall={selectShown} onclear={clearSelection} onleave={stopSelecting} onundo={undoBulk} onopen={openReported}
     ondismiss={() => { bulkDone = null; bulkError = ''; bulkReport = [] }} />{/if}
   {#if hasMore && !loading && !error && moreByHand}
     <div class="book-more"><button class="quiet-link" onclick={() => { roleLoads = 0; more() }}>{t('nav.more')}</button></div>
