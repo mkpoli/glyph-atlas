@@ -4,12 +4,14 @@
   // page is in the browser, real crops fly in and settle into the code's cells, each a link to its
   // crop; without them the code stays drawn in solid cells.
   import { onMount, untrack } from 'svelte'
-  import { page } from '$app/state'
+  import { version as buildVersion } from '$app/environment'
+  import { page, updated } from '$app/state'
+  import CopyValue from '$components/CopyValue.svelte'
   import Glyph from '$components/Glyph.svelte'
   import Seo from '$components/Seo.svelte'
   import { cropAddress } from '$lib/inspector.svelte.js'
   import { t, around, localize, delocalize } from '$lib/i18n.svelte.js'
-  import { codeCells, errorCase, suggestion, sampleCrops } from '$lib/errorPage.js'
+  import { codeCells, errorCase, formatErrorStamp, sampleCrops, suggestion, tryRecoverOnce } from '$lib/errorPage.js'
   import { runAddress } from '$lib/ngrams.js'
   import { cropTone } from '$lib/cropPaint.js'
 
@@ -21,6 +23,7 @@
   const code = $derived(codeCells(status))
   const title = $derived(t(`error.${kind}.title`))
   const retry = $derived(kind === 'server' || kind === 'offline')
+  const stamp = $derived(formatErrorStamp({ status, error: page.error, build: buildVersion }))
 
   // The crops dealt into the lit cells, by slot: `{ crop, key, dx, dy, r, delay, swap }`.
   let dealt = $state([]), runs = $state([])
@@ -33,7 +36,18 @@
   // Another error page in the same visit has its own count of lit cells; the crops already read are dealt again.
   $effect(() => { const lit = code.lit; untrack(() => { if (pool.length) { dealt = Array.from({ length: lit }, (_, slot) => deal(pool[(next + slot) % pool.length], slot)); next += lit } }) })
   onMount(() => {
+    let alive = true
     online = navigator.onLine
+    if (online && status >= 500) {
+      const failedHref = location.href
+      let storage = null
+      try { storage = sessionStorage } catch {}
+      updated.check().then(stale => {
+        if (alive && stale && location.href === failedHref) {
+          tryRecoverOnce({ url: failedHref, build: buildVersion, online: navigator.onLine, canRecover: true, storage, reload: href => location.assign(href) })
+        }
+      }).catch(() => {})
+    }
     // Back online, the page is asked for again.
     const reconnect = () => { if (kind === 'offline') location.reload(); online = true }
     const disconnect = () => { online = false }
@@ -55,7 +69,7 @@
         dealt[slot] = deal(pool[next++ % pool.length], slot, true)
       }, 2600)
     }, () => {}).finally(() => clearTimeout(stop))
-    return () => { removeEventListener('online', reconnect); removeEventListener('offline', disconnect); controller.abort(); clearTimeout(stop); clearInterval(timer) }
+    return () => { alive = false; removeEventListener('online', reconnect); removeEventListener('offline', disconnect); controller.abort(); clearTimeout(stop); clearInterval(timer) }
   })
 </script>
 
@@ -82,6 +96,9 @@
       {#if kind === 'forms'}<a href={localize('/forms')}>{t('nav.forms')}</a>{/if}
       <button type="button" onclick={() => history.back()}>{t('error.back')}</button>
     </div>
+    {#if stamp}
+      <p class="diag copyable"><code>{stamp}</code><CopyValue value={stamp} /></p>
+    {/if}
   </div>
   <div class="code">
     <!-- The code is drawn for the eye; the sentence above says what it means, and the crops are reached from their sequences below. -->
@@ -142,6 +159,9 @@
   .actions a:hover{border-color:var(--line-strong)}
   .actions .lead{background:var(--action-surface);border-color:var(--action-surface);color:var(--on-color)}
   .actions .lead:hover{border-color:var(--action-surface);opacity:.92}
+  .diag{margin-top:16px;display:inline-flex;align-items:center;gap:4px;max-width:100%;font-size:12px;color:var(--muted)}
+  .diag code{font-family:var(--mono,ui-monospace,SFMono-Regular,Menlo,monospace);overflow-wrap:anywhere;user-select:all}
+  .diag :global(.copy-value){opacity:.65}
 
   @media (max-width:760px){
     .error-page{grid-template-columns:minmax(0,1fr);gap:28px;min-height:0;padding:32px 16px 56px}

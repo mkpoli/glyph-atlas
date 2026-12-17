@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { codeCells, errorCase, formatServerError, handleClientError, isChunkLoadError, isNetworkError, sampleCrops, suggestion } from '../src/lib/errorPage.js'
+import { codeCells, errorCase, formatErrorStamp, formatServerError, handleClientError, isChunkLoadError, isNetworkError, makeErrorRef, sampleCrops, suggestion, tryRecoverOnce } from '../src/lib/errorPage.js'
 
 describe('the status code', () => {
   it('is drawn as three-by-five digits with a blank column between them', () => {
@@ -31,6 +31,8 @@ describe('an error', () => {
     expect(isChunkLoadError('Failed to fetch dynamically imported module: https://glyphatlas.org/_app/immutable/nodes/5.js')).toBe(true)
     expect(isChunkLoadError('Importing a module script failed.')).toBe(true)
     expect(isChunkLoadError('error loading dynamically imported module')).toBe(true)
+    expect(isChunkLoadError('Unable to preload CSS for /_app/immutable/assets/0.abc.css')).toBe(true)
+    expect(isChunkLoadError('Failed to load module script: Expected a JavaScript-or-Wasm module script')).toBe(true)
     expect(isChunkLoadError('TypeError: Failed to fetch')).toBe(false)
     expect(isNetworkError('TypeError: Load failed')).toBe(true)
     expect(isNetworkError('NetworkError when attempting to fetch resource.')).toBe(true)
@@ -50,51 +52,86 @@ describe('client handleError policy', () => {
       error: new TypeError('Failed to fetch'),
       url: 'https://glyphatlas.org/zh-Hant/review',
       message: 'Internal Error',
+      build: '1797507716146',
+      ref: 'c-12345678',
     })
-    expect(out).toEqual({ message: 'Failed to fetch' })
+    expect(out).toEqual({ message: 'Failed to fetch', ref: 'c-12345678', source: 'client', reason: 'network', build: '1797507716146' })
     expect(errorCase({ status: 500, message: out.message })).toBe('offline')
   })
 
-  it('reloads once on a stale chunk error when online and guards against loops', () => {
+  it('reloads once per (build, url) on stale chunks and recovers again after a later deploy', () => {
     const storage = memoryStorage()
     const reloaded = []
     const url = 'https://glyphatlas.org/zh-Hant/review'
     const err = new TypeError('Failed to fetch dynamically imported module: https://glyphatlas.org/_app/immutable/nodes/5.old.js')
-    const first = handleClientError({ error: err, url, online: true, storage, reload: href => reloaded.push(href) })
-    const second = handleClientError({ error: err, url, online: true, storage, reload: href => reloaded.push(href) })
-    expect(reloaded).toEqual([url])
+    const first = handleClientError({ error: err, url, build: 'b1', online: true, storage, reload: href => reloaded.push(href), ref: 'c-1' })
+    const second = handleClientError({ error: err, url, build: 'b1', online: true, storage, reload: href => reloaded.push(href), ref: 'c-2' })
+    const nextDeploy = handleClientError({ error: err, url, build: 'b2', online: true, storage, reload: href => reloaded.push(href), ref: 'c-3' })
+    expect(reloaded).toEqual([url, url])
+    expect(first.reason).toBe('chunk')
+    expect(nextDeploy.build).toBe('b2')
     expect(errorCase({ status: 500, message: first.message })).toBe('offline')
     expect(errorCase({ status: 500, message: second.message })).toBe('offline')
+  })
+
+  it('reloads once when an outdated client build hits a non-chunk error', () => {
+    const storage = memoryStorage()
+    const reloaded = []
+    const url = 'https://glyphatlas.org/zh-Hans'
+    const out = handleClientError({
+      error: new TypeError('Cannot read properties of undefined'),
+      url,
+      build: 'b1',
+      outdated: true,
+      online: true,
+      storage,
+      reload: href => reloaded.push(href),
+      ref: 'c-stale001',
+    })
+    expect(reloaded).toEqual([url])
+    expect(out).toEqual({ message: 'Internal Error', ref: 'c-stale001', source: 'client', reason: 'stale', build: 'b1' })
   })
 
   it('does not reload during preload, when offline, or when sessionStorage is blocked', () => {
     const reloaded = []
     const url = 'https://glyphatlas.org/zh-Hant/review'
     const err = new TypeError('Importing a module script failed.')
-    handleClientError({ error: err, url, online: true, canRecover: false, storage: memoryStorage(), reload: href => reloaded.push(href) })
-    handleClientError({ error: err, url, online: false, canRecover: true, storage: memoryStorage(), reload: href => reloaded.push(href) })
+    handleClientError({ error: err, url, build: 'b1', online: true, canRecover: false, storage: memoryStorage(), reload: href => reloaded.push(href) })
+    handleClientError({ error: err, url, build: 'b1', online: false, canRecover: true, storage: memoryStorage(), reload: href => reloaded.push(href) })
     const blocked = { getItem() { throw new Error('denied') }, setItem() { throw new Error('denied') } }
-    handleClientError({ error: err, url, online: true, canRecover: true, storage: blocked, reload: href => reloaded.push(href) })
+    handleClientError({ error: err, url, build: 'b1', online: true, canRecover: true, storage: blocked, reload: href => reloaded.push(href) })
     expect(reloaded).toEqual([])
   })
 
-  it('keeps the safe default message for ordinary runtime errors', () => {
+  it('keeps the safe default message for ordinary runtime errors while attaching diagnostics', () => {
     const out = handleClientError({
       error: new TypeError('Cannot read properties of undefined'),
       url: 'https://glyphatlas.org/zh-Hant/review',
       message: 'Internal Error',
+      build: 'b1',
+      ref: 'c-deadbeef',
     })
-    expect(out).toEqual({ message: 'Internal Error' })
+    expect(out).toEqual({ message: 'Internal Error', ref: 'c-deadbeef', source: 'client', reason: 'runtime', build: 'b1' })
     expect(errorCase({ status: 500, message: out.message })).toBe('server')
+  })
+
+  it('tryRecoverOnce returns whether a reload fired', () => {
+    const storage = memoryStorage()
+    const reloaded = []
+    expect(tryRecoverOnce({ url: 'https://glyphatlas.org/zh-Hans', build: 'b1', storage, reload: u => reloaded.push(u) })).toBe(true)
+    expect(tryRecoverOnce({ url: 'https://glyphatlas.org/zh-Hans', build: 'b1', storage, reload: u => reloaded.push(u) })).toBe(false)
+    expect(reloaded).toEqual(['https://glyphatlas.org/zh-Hans'])
   })
 })
 
-describe('server error formatting', () => {
-  it('captures status, method, pathname, route, and error without query strings or headers', () => {
+describe('server error formatting and diagnostic stamp', () => {
+  it('captures status, ref, build, method, pathname, route, and error without query strings or headers', () => {
     const err = new Error('boom')
     const formatted = formatServerError({
       error: err,
       status: 500,
+      ref: 'a6b5b84abde77635-NRT',
+      build: '1797507716146',
       event: {
         request: { method: 'GET', headers: new Headers({ cookie: 'secret=1' }) },
         url: new URL('https://glyphatlas.org/zh-Hant/review?token=abc'),
@@ -102,6 +139,8 @@ describe('server error formatting', () => {
       },
     })
     expect(formatted.status).toBe(500)
+    expect(formatted.ref).toBe('a6b5b84abde77635-NRT')
+    expect(formatted.build).toBe('1797507716146')
     expect(formatted.method).toBe('GET')
     expect(formatted.path).toBe('/zh-Hant/review')
     expect(formatted.route).toBe('/[lang=locale]/review/[[grapheme=grapheme]]')
@@ -109,6 +148,15 @@ describe('server error formatting', () => {
     expect(formatted.error.message).toBe('boom')
     expect(JSON.stringify(formatted)).not.toContain('secret=1')
     expect(JSON.stringify(formatted)).not.toContain('token=abc')
+  })
+
+  it('formats a compact stamp only for 5xx errors', () => {
+    expect(formatErrorStamp({ status: 404, error: { ref: 'x' }, build: '123' })).toBe(null)
+    expect(formatErrorStamp({ status: 500, error: { source: 'server', ref: 'a6b5-NRT', build: '1797507716146' } }))
+      .toBe('500 · server · v1797507716146 · a6b5-NRT')
+    expect(formatErrorStamp({ status: 500, error: { source: 'client', reason: 'runtime', ref: 'c-01020304' }, build: '1797507716146' }))
+      .toBe('500 · client/runtime · v1797507716146 · c-01020304')
+    expect(makeErrorRef('s', () => 0)).toBe('s-00000000')
   })
 })
 
