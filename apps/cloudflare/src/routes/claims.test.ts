@@ -9,7 +9,7 @@ import { bundleKey, cropId, publicId } from '../atlas3';
 import { claimHistoryQuery, corpusRowQuery, currentClaimsQuery, currentCropClaimsQuery, ledgerActionsQuery, ledgerClaimsQuery, resolveClearQuery,
   resolveSlots, resolveWriteQuery } from '../ledger';
 import { bookDateClaimsQuery, bookDates, bookDatesQuery, bookKeyQuery, claimRead, claimWrite, type ClaimTools, cropNow, cropNowQuery, cropSlotsQuery, formNamesQuery,
-  CUSTOM_STRUCTURE, existingFormsQuery, formOfCrop, ownClaimQuery, ownStructuresBatchQuery, setCropStructure, setForm, setForms, setGrapheme, ownStructuresQuery, setStructure, setStructuresBatch, setFold, foldsOf, foldsQuery, ownFoldQuery, ownReadingsQuery, savedRunsQuery, setReading, setWrittenFor, structureId, structureLabelsQuery, structuresOf, structuresQuery, claimedStructures, claimedStructuresQuery, wordMethodsQuery, wordNamesQuery, wordOfCrop,
+  CUSTOM_STRUCTURE, existingFormsQuery, formOfCrop, ownClaimQuery, ownStructuresBatchQuery, setCropStructure, setForm, setForms, setGrapheme, ownStructuresQuery, setStructure, setStructuresBatch, setStructureOrder, setFold, foldsOf, foldsQuery, ownFoldQuery, ownReadingsQuery, savedRunsQuery, setReading, setWrittenFor, structureId, structureLabelsQuery, structureOrderOf, structuresOf, structuresQuery, claimedStructures, claimedStructuresQuery, wordMethodsQuery, wordNamesQuery, wordOfCrop,
   writtenForOf, writtenForQuery } from './claims';
 import { cropStructures } from '../cropPanels';
 import { cropReadings } from '../cropReadings';
@@ -1309,6 +1309,32 @@ describe('the ledger read', () => {
     expect(await bookDates(env, 1)).toMatchObject({ dating: { witness: { kind: 'copied', start: 1700, text: '元禄十三年' } },
       dates: [{ id: 'cf:d1', kind: 'copied', text: '元禄十三年', start: 1700, source: 'src:1', locator: 'f. 3', tier: 'attested' }] });
     expect(await bookDates(env, null)).toEqual({ dating: {} });
+  });
+});
+
+describe('structure display order', () => {
+  it('saves, updates, deduplicates, and clears per-grapheme structure tray order', async () => {
+    const { env, post } = setup();
+    const idA = 'st:' + 'a'.repeat(32);
+    const idB = 'st:' + 'b'.repeat(32);
+    const idC = 'st:' + 'c'.repeat(32);
+
+    expect(await structureOrderOf(env, '器')).toEqual([]);
+
+    const saved = await post('/atlas/structures/order', { grapheme: '器', order: [idB, idA, idB, idC] }) as any;
+    expect(saved).toEqual({ grapheme: '器', order: [idB, idA, idC] });
+    expect(await structureOrderOf(env, '器')).toEqual([idB, idA, idC]);
+
+    const updated = await post('/atlas/structures/order', { grapheme: '器', order: [idC, idA] }) as any;
+    expect(updated).toEqual({ grapheme: '器', order: [idC, idA] });
+    expect(await structureOrderOf(env, '器')).toEqual([idC, idA]);
+
+    const cleared = await post('/atlas/structures/order', { grapheme: '器', order: [] }) as any;
+    expect(cleared).toEqual({ grapheme: '器', order: [] });
+    expect(await structureOrderOf(env, '器')).toEqual([]);
+
+    await expect(post('/atlas/structures/order', { grapheme: '', order: [idA] })).rejects.toThrow('422 Name a grapheme.');
+    await expect(post('/atlas/structures/order', { grapheme: '器', order: ['bad-id'] })).rejects.toThrow('422 Invalid structure id.');
   });
 });
 

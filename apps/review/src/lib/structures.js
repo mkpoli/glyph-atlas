@@ -28,7 +28,7 @@ export async function customStructure(raw) {
  * `known` map (`Map<char, { id, label, by, part }>`) for instant realtime UI reflection without
  * waiting for a round-trip to `/layers/structures`.
  */
-export function groupsFromStanding(known, names) {
+export function groupsFromStanding(known, names, orderedIds = null) {
   const groups = new Map()
   for (const char of names) {
     const stands = known.get(char)
@@ -44,7 +44,13 @@ export function groupsFromStanding(known, names) {
       if (!part.chars.includes(char)) part.chars.push(char)
     }
   }
-  return [...groups.values()]
+  const values = [...groups.values()]
+  if (!orderedIds?.length) return values
+  const rank = new Map(orderedIds.map((id, i) => [id, i]))
+  return values
+    .map((item, idx) => ({ item, idx, pos: rank.get(item.id) ?? Infinity }))
+    .sort((a, b) => a.pos - b.pos || a.idx - b.idx)
+    .map(({ item }) => item)
 }
 /** How many written values one reading asks for. */
 export const NAMES = 48
@@ -88,8 +94,8 @@ export const layouts = group => {
  * the `twins`: the characters of the group of `char` drawn as `char` itself (𦤀, 臭 encoded again as its
  * J shape). The group leaves out those built as its own; one a reader filed elsewhere stands there.
  */
-export async function cardStructures(char, names) {
-  const items = (await readStructures(names)).items ?? []
+export async function cardStructures(char, names, grapheme = '') {
+  const items = (await readStructures(names, '', grapheme || char)).items ?? []
   const own = items.find(group => group.chars.includes(char))
   if (!own?.chars.some(name => name !== char && /^[\p{Script=Han}\u{323B0}-\u{3347F}]$/u.test(name))) return { items, twins: [] }
   const alike = await readIds(char).then(found => sortForms(char, [], found.shapes ?? []).alike.chars, () => [])
@@ -105,12 +111,12 @@ export async function cardStructures(char, names) {
  * at most NAMES values at a time; a value the site knows no structure of has none here. What is asked
  * again replaces what was `known` of those names.
  */
-export async function standing(names, known = new Map(), of = '') {
+export async function standing(names, known = new Map(), of = '', grapheme = '') {
   const wanted = [...new Set(names)].filter(composable)
   if (!wanted.length) return known
   const chunks = []
   for (let from = 0; from < wanted.length; from += NAMES) chunks.push(wanted.slice(from, from + NAMES))
-  const settled = await Promise.allSettled(chunks.map(chunk => readStructures(chunk.join(''), of)))
+  const settled = await Promise.allSettled(chunks.map(chunk => readStructures(chunk.join(''), of, grapheme)))
   if (settled.every(answer => answer.status === 'rejected')) throw settled[0].reason
   // A chunk that failed keeps what was known of its names.
   const asked = new Set(chunks.filter((_, i) => settled[i].status === 'fulfilled').flat())

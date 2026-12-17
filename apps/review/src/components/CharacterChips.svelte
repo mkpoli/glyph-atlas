@@ -101,9 +101,9 @@
   // The forms shown when arranging 構形: the grapheme's 字体 and its related characters.
   const arrangeOf = $derived(composable([...forms, ...related]))
   const composedNames = $derived(composed.reduce((n, group) => n + group.chars.length, 0))
-  function applyLiveStructures(liveKnown) {
+  function applyLiveStructures(liveKnown, liveOrder = null) {
     if (!liveKnown?.size) return
-    composed = groupsFromStanding(liveKnown, composedList)
+    composed = groupsFromStanding(liveKnown, composedList, liveOrder)
   }
   // The last answer stays until the next one arrives, so the rows below do not jump while it loads.
   // A signed-in reader opens the 構形 to arrange them, and the row is read again once they have.
@@ -159,11 +159,11 @@
     onstructures?.({ items: composed, twins })
   })
   $effect(() => {
-    const chars = composedOf, char = cardChar
+    const chars = composedOf, char = cardChar, headChar = grapheme?.char || cardChar
     void arrangedTimes
     if (!chars) { composed = []; twins = []; return }
     let live = true
-    cardStructures(char, chars).then(found => { if (live) { composed = found.items; twins = found.twins } }, () => { if (live) { composed = []; twins = [] } })
+    cardStructures(char, chars, headChar).then(found => { if (live) { composed = found.items; twins = found.twins } }, () => { if (live) { composed = []; twins = [] } })
     return () => { live = false }
   })
   // The words this character is cited as writing (decision 0004), each with the other spellings cited
@@ -227,7 +227,7 @@
       </div>
       {#if arranging && structureDialog}
         {@const StructureDialog = structureDialog}
-        <StructureDialog of={card.char} forms={arrangeOf.map(char => ({ char }))} read={standing} current={card.char} initialRename={arrangeRenameId} close={() => { arranging = false; arrangeRenameId = null }} onupdate={applyLiveStructures} changed={() => arrangedTimes++} />
+        <StructureDialog of={card.char} grapheme={grapheme?.char || card.char} initialOrder={composed.map(s => s.id)} forms={arrangeOf.map(char => ({ char }))} read={standing} current={card.char} initialRename={arrangeRenameId} close={() => { arranging = false; arrangeRenameId = null }} onupdate={applyLiveStructures} changed={() => arrangedTimes++} />
       {/if}
     {:else if kanaGroups}
       <div class="layer-row">
