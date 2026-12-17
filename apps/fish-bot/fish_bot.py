@@ -14386,18 +14386,21 @@ class Bot:
         box = self._outbox.setdefault(room_id, [])
         waiting = len(box)
         say_lines = act.say
+        joined_say = ""
         if say_lines and not (self.lookup is not None and self.lookup.pending_images):
             last_map: dict[str, tuple[str, float]] = getattr(self, "_last_bot_say", None)
             if last_map is None:
                 last_map = {}
                 self._last_bot_say = last_map
             joined_say = " ".join(say_lines)
+            recent_texts = [item["say_summary"] for item in box if item.get("say_summary")]
             prev = last_map.get(room_id)
-            if prev is not None and due - prev[1] <= 25.0 and len(_dedup_bubbles([prev[0], joined_say])) == 1:
+            if prev is not None and due - prev[1] <= 25.0:
+                recent_texts.append(prev[0])
+            if any(len(_dedup_bubbles([prior, joined_say])) == 1 for prior in recent_texts):
                 log.info("suppressing near-duplicate rapid reply in %s for %s", room_id, event_id)
                 say_lines = ()
-            else:
-                last_map[room_id] = (joined_say, due)
+                joined_say = ""
         for number, line in enumerate(part for said in say_lines for part in split_message(said)):
             content: dict[str, Any] = {"msgtype": "m.text", "body": line}
             if number == 0 and reply_to:
@@ -14405,7 +14408,10 @@ class Bot:
             pause = typing_seconds(line) * (0.8 + 0.4 * self._random()) * self._pace
             due += max(0.0, pause - typed)
             typed = 0.0
-            box.append({"due": due, "content": content, "key": f"fish-s{number}-{key}", "type": "m.room.message", "task": task})
+            entry: dict[str, Any] = {"due": due, "content": content, "key": f"fish-s{number}-{key}", "type": "m.room.message", "task": task}
+            if number == 0 and joined_say:
+                entry["say_summary"] = joined_say
+            box.append(entry)
         uploaded = self.store.stickers().get(act.sticker) if act.sticker else None
         if uploaded is not None:
             mxc, size = uploaded
@@ -14433,6 +14439,12 @@ class Bot:
                 break
             # Taken out only once sent: a stop in between sends it again, and its key keeps it single.
             box.pop(0)
+            if item.get("say_summary"):
+                last_map = getattr(self, "_last_bot_say", None)
+                if last_map is None:
+                    last_map = {}
+                    self._last_bot_say = last_map
+                last_map[room_id] = (item["say_summary"], time.monotonic())
             if item.get("sticker"):
                 self._recent_stickers[room_id] = [*self._recent_stickers.get(room_id, []), item["sticker"]][-STICKERS_RESTING:]
         if not box:

@@ -1089,6 +1089,7 @@ def test_direct_calls_continue_after_all_hourly_chat_caps(tmp_path, monkeypatch)
     hear(bot, clock, "and then?", "$passive")
     assert len(bot.gemini.turns) == 1
     for i in range(21):
+        bot.gemini.act_value = act(f"好的，第{i}次回答你！", interest=4)
         hear(bot, clock, "@bigfatfish help", f"$direct{i}", after=0)
         assert store.outcome(f"$direct{i}")[0] == "chatted"
         assert matrix.sent[-1][1]["m.relates_to"]["m.in_reply_to"]["event_id"] == f"$direct{i}"
@@ -1426,10 +1427,12 @@ QUIET = fish_bot.Act(say=(), react_to=None, react="", issue=False)
 
 def test_carries_on_a_conversation_without_being_named_again(tmp_path, monkeypatch):
     bot, matrix, _, clock = talking(tmp_path, monkeypatch)
+    bot.gemini.act_value = act("全服今天聊了好多字書呢", interest=4)
     hear(bot, clock, "I mean the whole server!", "$more")
     assert [turn[0] for turn in bot.gemini.turns] == ["called", "follow"]
     assert bot.gemini.lookup is bot.lookup
     assert len(matrix.sent) == 2 and "m.relates_to" not in matrix.sent[1][1]
+    bot.gemini.act_value = act("上週大家也在看宋刻本", interest=4)
     hear(bot, clock, "thanks, and the last week?", "$again")
     assert [turn[0] for turn in bot.gemini.turns] == ["called", "follow", "follow"]
 
@@ -1663,6 +1666,7 @@ def test_bystanders_get_fewer_looks_and_leave_the_partner_theirs(tmp_path, monke
 
 def test_a_bystander_does_not_take_the_partners_turn(tmp_path, monkeypatch):
     bot, matrix, _, clock = talking(tmp_path, monkeypatch)
+    bot.gemini.act_value = act("全服的重點在這邊喔", interest=4)
     hear(bot, clock, "I mean the whole server", "$more", after=1.0)
     hear(bot, clock, "lunch?", "$lunch", sender="@other:example", after=2.0)
     assert bot.gemini.turns[1][:2] == ("follow", 1)
@@ -1885,6 +1889,7 @@ def test_the_models_time_counts_as_typing_the_answer_to_a_call(tmp_path, monkeyp
     bot.ingest(ROOM, call, backfilled=False)
     bot.answer(ROOM, call)
     assert len(matrix.sent) == 1 and bot._sync_wait_ms() == 2000
+    bot.gemini.act_value = act("你" * 10, "你" * 10)
     again = event("大肥魚!", event_id="$again")
     bot.ingest(ROOM, again, backfilled=False)
     bot.answer(ROOM, again)
@@ -2433,7 +2438,7 @@ def test_a_called_turn_looks_something_up_before_it_answers(tmp_path, monkeypatc
                     bot_user_id=USER, lookup=lookup, on_step=lambda: steps.append(1))
     assert act.say == ("It is a script.",) and steps == [1] and web.queries == ["Tangut script"]
     assert [tool["name"] for tool in bodies[0]["tools"]] == [
-        "web_search", "read_page", "read_pdf", "read_file", "characters", "unicode", "ids_lookup", "search_chat", "chat_overview", "user_identity", "render_diagram", "work_overview", "site_state", "recall",
+        "web_search", "read_page", "read_pdf", "read_file", "characters", "unicode", "ids_lookup", "search_chat", "chat_overview", "user_identity", "render_diagram", "work_overview", "site_state", "learn_memory", "recall",
     ]
     assert bodies[1]["previous_interaction_id"] == "v1_r1"
     assert bodies[1]["input"][0]["type"] == "function_result"
@@ -10424,7 +10429,7 @@ def test_compendium_reply_image_guard_and_maintainer_alias(tmp_path):
     lookup.may_write = True
     lookup.reply_image_mxc = "mxc://example/reply-photo"
 
-    err = lookup._compendium("add_record", {"ids": "⿰禾鬼", "sighting": {"source": "book"}})
+    err = lookup._compendium("add_record", {"ids": ["⿰禾鬼"], "sighting": {"source": "book"}})
     assert "error" in err and "mxc://example/reply-photo" in err["error"]
 
     # Maintainer alias 你家胡妹 is seeded under mkpoli
