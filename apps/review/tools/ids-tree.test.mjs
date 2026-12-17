@@ -86,6 +86,16 @@ describe('the editor verbs', () => {
     expect(write(swapOp(t, [], '⿲').tree)).toBe('⿲亻⿱七木⬚')
     expect(write(swapOp(tree('⿲亻木⬚'), [], '⿰').tree)).toBe('⿰亻木')
   })
+  it('flatten a nested same-axis binary chain when swapping to a ternary operator', () => {
+    expect(write(swapOp(tree('⿱⿱木人口'), [], '⿳').tree)).toBe('⿳木人口')
+    expect(write(swapOp(tree('⿱木⿱人口'), [], '⿳').tree)).toBe('⿳木人口')
+    expect(write(swapOp(tree('⿰⿰亻木口'), [], '⿲').tree)).toBe('⿲亻木口')
+    expect(write(swapOp(tree('⿰亻⿰木口'), [], '⿲').tree)).toBe('⿲亻木口')
+    expect(write(swapOp(tree('⿱⿱木人口'), [], '⿲').tree)).toBe('⿲木人口')
+    expect(write(swapOp(tree('⿰亻⿱⿱木人口'), [1], '⿳').tree)).toBe('⿰亻⿳木人口')
+    expect(write(swapOp(tree('⿱⿱木人⬚'), [], '⿳').tree)).toBe('⿳木人⬚')
+    expect(write(swapOp(tree('⿱⿱木人⿱口日'), [], '⿳').tree)).toBe('⿳⿱木人⿱口日⬚')
+  })
   it('refuse a swap that would drop a filled part unless drop is enabled', () => {
     expect(swapOp(tree('⿲亻木口'), [], '⿰')).toEqual({ problem: 'drop' })
     expect(swapOp(t, [1], '⿾')).toEqual({ problem: 'drop' })
