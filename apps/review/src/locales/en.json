@@ -220,6 +220,8 @@
   "bulk.apply": "Mark as {char}",
   "bulk.apply.runs": "Pairs and trigrams can only be confirmed: each holds several characters",
   "bulk.applyBoth": "Mark as {char} · {style}",
+  "bulk.applyBothConfirm": "Mark as {char} · {style} & confirm",
+  "bulk.applyConfirm": "Mark as {char} & confirm",
   "bulk.applyStyle": "Make {style}",
   "bulk.changed": "Some of these crops changed after the page loaded. Reload and try again.",
   "bulk.character.label": "Character to give the selection",

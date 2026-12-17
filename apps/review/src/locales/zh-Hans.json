@@ -223,6 +223,8 @@
   "bulk.apply": "标为{char}",
   "bulk.apply.runs": "二字组、三字组含多个字，只能确认",
   "bulk.applyBoth": "标为{char}·{style}",
+  "bulk.applyBothConfirm": "标为{char}·{style}并确认",
+  "bulk.applyConfirm": "标为{char}并确认",
   "bulk.applyStyle": "设为{style}",
   "bulk.changed": "页面载入后部分裁切已被修改，请重新载入后再试。",
   "bulk.character.label": "赋予所选裁切的字",

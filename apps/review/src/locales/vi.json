@@ -220,6 +220,8 @@
   "bulk.apply": "Đánh dấu là {char}",
   "bulk.apply.runs": "Cặp chữ và bộ ba chữ gồm nhiều chữ nên chỉ có thể xác nhận",
   "bulk.applyBoth": "Đánh dấu là {char} · {style}",
+  "bulk.applyBothConfirm": "Đánh dấu là {char} · {style} & xác nhận",
+  "bulk.applyConfirm": "Đánh dấu là {char} & xác nhận",
   "bulk.applyStyle": "Đặt kiểu chữ là {style}",
   "bulk.changed": "Có vùng cắt đã thay đổi sau khi trang tải. Hãy tải lại rồi thử lại.",
   "bulk.character.label": "Chữ gán cho các vùng cắt đã chọn",

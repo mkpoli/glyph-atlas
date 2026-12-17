@@ -13,21 +13,26 @@
   import StyleOptions from './StyleOptions.svelte'
   import { CROP_STYLES } from '../lib/cropStyle.js'
   import { isDescription } from '../lib/ids.js'
+  import { isFigure } from '../lib/mjFigures.js'
   import { reportByReason } from '../lib/corrections.js'
   import { t } from '../lib/i18n.svelte.js'
   let { selecting = false, count = 0, confirmable = count, runs = 0, choices = [], target = $bindable(''), style = $bindable(null), busy = false, error = '', done = null, report = [],
-    onconfirm, onapply, onselectall, onclear, onleave, onundo, onopen, ondismiss } = $props()
+    onconfirm, onapply, onapplyconfirm, onselectall, onclear, onleave, onundo, onopen, ondismiss } = $props()
   let query = $state('')
   const groups = $derived(reportByReason(report))
   const entries = $derived(new Map(report.map(entry => [entry.id, entry])))
   // Outside the unified ideographs' main block a form may be missing from the reader's fonts or look
   // like another, so its chip names its code point too.
   // What Apply gives the selection: the character or form chosen, the style chosen, or both.
+  const isFormTarget = $derived(Boolean(target && (isDescription(target) || isFigure(target))))
   const applyLabel = $derived(target && style ? t('bulk.applyBoth', { char: target, style: t(`style.kind.${style}`) })
     : target ? t('bulk.apply', { char: target }) : style ? t('bulk.applyStyle', { style: t(`style.kind.${style}`) }) : t('bulk.chooseFirst'))
+  const applyConfirmLabel = $derived(target && style ? t('bulk.applyBothConfirm', { char: target, style: t(`style.kind.${style}`) })
+    : target ? t('bulk.applyConfirm', { char: target }) : '')
   const hasApply = $derived(Boolean((target || style) && runs === 0))
   const canConfirm = $derived(count > 0 && confirmable > 0 && !busy)
   const canApply = $derived(count > 0 && hasApply && !busy)
+  const canApplyConfirm = $derived(canApply && isFormTarget && confirmable > 0)
   const outside = char => { const p = char.codePointAt(0); return p > 0x3000 && !(p >= 0x4e00 && p <= 0x9fff) && !(p >= 0x3040 && p <= 0x30ff) }
 </script>
 
@@ -39,7 +44,10 @@
       <div class="bulk-assign">
         <CharacterSearch compact bind:value={query} label={t('bulk.character.label')} placeholder={t('bulk.character.placeholder')}
           oninput={() => target = ''} onselect={item => { target = item.char; query = item.char }} />
-        <button class="bulk-apply" class:primary={hasApply} disabled={!canApply} title={runs ? t('bulk.apply.runs') : undefined} onclick={onapply}>{applyLabel}</button>
+        <button class="bulk-apply" class:primary={hasApply && !(isFormTarget && onapplyconfirm && confirmable > 0)} disabled={!canApply} title={runs ? t('bulk.apply.runs') : undefined} onclick={onapply}>{applyLabel}</button>
+        {#if isFormTarget && onapplyconfirm}
+          <button class="bulk-apply bulk-apply-confirm" class:primary={canApplyConfirm} disabled={!canApplyConfirm} title={runs ? t('bulk.apply.runs') : undefined} onclick={onapplyconfirm}>{applyConfirmLabel}</button>
+        {/if}
       </div>
       <IdsPick char={target} disabled={busy || runs > 0} title={runs ? t('bulk.apply.runs') : undefined} onuse={sequence => { target = sequence; query = sequence }} />
       <span class="bulk-tools">
@@ -92,9 +100,10 @@
   .bulk-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
   .bulk-count{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums;min-width:7ch}
   .bulk-confirm{display:inline-flex;align-items:center;white-space:nowrap;min-width:0;gap:8px;justify-content:center;padding:10px 18px}
-  .bulk-assign{display:flex;align-items:center;gap:8px;flex:1 1 300px;min-width:0}
-  .bulk-assign :global(.character-search){flex:1;min-width:0}
-  .bulk-apply{white-space:nowrap;padding:10px 14px;gap:8px}
+  .bulk-assign{display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:1 1 300px;min-width:0}
+  .bulk-assign :global(.character-search){flex:1 1 180px;min-width:0}
+  .bulk-assign :global(.find){min-width:0}
+  .bulk-apply{flex:none;white-space:nowrap;padding:10px 14px;gap:8px}
   .bulk-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-left:auto}
   .bulk-leave{padding:8px 12px}
   .bulk-style{display:flex;align-items:center;gap:12px;flex-basis:100%;min-width:0}

@@ -220,6 +220,8 @@
   "bulk.apply": "{char}(으)로 表示",
   "bulk.apply.runs": "文字 雙과 세 文字 묶음은 여러 글자로 이루어져 確認만 할 수 있습니다",
   "bulk.applyBoth": "{char} · {style}(으)로 表示",
+  "bulk.applyBothConfirm": "{char} · {style}(으)로 表示 및 確認",
+  "bulk.applyConfirm": "{char}(으)로 表示 및 確認",
   "bulk.applyStyle": "{style}(으)로 指定",
   "bulk.changed": "불러온 뒤 바뀐 크롭이 있습니다. 새로 고친 뒤 다시 해 보세요.",
   "bulk.character.label": "選擇한 크롭에 줄 글자",
