@@ -11925,14 +11925,24 @@ def _mentions_me(body: str, content: dict[str, Any], user_id: str, display_name:
     if re.search(COMMAND + r"(?![\w-])", scan, re.IGNORECASE):
         return True
     names = _names_of(display_name, aliases)
-    # When a message explicitly @-addresses someone else at the start (e.g. "@渚 大肥鱼好像认为…"),
-    # only treat it as a direct call if the bot itself is also explicitly @-mentioned.
+    # When a message explicitly @-addresses someone else at the start (e.g. "@渚 大肥鱼好像认为…"
+    # or QQ auto-prepending "@author " on replies like "@脱缰凯喵 大肥鱼，看下这个有没有计画"),
+    # only treat it as a direct call if the bot is explicitly @-mentioned or vocatively addressed
+    # (followed by comma/colon or at the end of the line), ignoring third-person mentions in prose.
     if re.match(r"^\s*@\S+", scan):
         for name in names:
-            if re.search(rf"(?<![\w@])@{_name_pattern(name)}", scan, re.IGNORECASE):
+            pat = _name_pattern(name)
+            if re.search(rf"(?<![\w@])@{pat}", scan, re.IGNORECASE):
+                return True
+            if re.search(rf"{pat}\s*(?:[,，、:：]|[?？!！]?$)", scan, re.IGNORECASE):
                 return True
         if re.search(rf"(?<![\w@])@{PLAYFUL_NICKNAME.pattern}", scan):
             return True
+        for match in PLAYFUL_NICKNAME.finditer(scan):
+            prefix = scan[:match.start()]
+            suffix = scan[match.end():]
+            if not FISH_AS_SUBJECT.search(prefix) and re.match(r"\s*(?:[,，、:：]|[?？!！]?$)", suffix):
+                return True
         return False
     for name in names:
         for match in re.finditer(_name_pattern(name), scan, re.IGNORECASE):

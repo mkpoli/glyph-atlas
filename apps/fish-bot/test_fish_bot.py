@@ -1594,11 +1594,15 @@ def test_leading_at_mention_of_another_user_is_not_a_call():
         "@Syzygy 鱼查出来的那个条目是不是写错了",
     ):
         assert fish_bot.call_of(event(text), USER, "大肥魚", aliases=fish_bot.DEFAULT_ALIASES) is None
-    # Explicit @-mention of the bot, Matrix m.mentions, or !fish command still wakes it.
+    # Explicit @-mention of the bot, vocative address after QQ's auto-prepended @author on replies,
+    # Matrix m.mentions, or !fish command still wakes it.
     for text in (
         "@大肥鱼 帮我看看",
         "@渚 @大肥鱼 帮我看看",
         "@渚 @鱼 看看这个",
+        "@脱缰凯喵 大肥鱼，看下这个有没有计画",
+        "@脱缰凯喵 鱼，加一下",
+        "@脱缰凯喵 这个有计划吗，大肥鱼？",
         "@渚 !fish review",
         "@bigfatfish look",
     ):
