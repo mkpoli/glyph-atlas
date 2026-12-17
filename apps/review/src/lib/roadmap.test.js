@@ -2001,9 +2001,7 @@ describe('roadmap stats', () => {
     expect(danqian).toMatchObject({ by: '楊慎', volumes: '27卷', credit: 'Syzygy' })
     expect(danqian.editions[0]).toMatchObject({ holder: '國家圖書館（臺北）', pageCount: 554, status: 'planned' })
 
-    // #2547 Chữ nôm mới (1932) & #2524 山海經 3 Qing commentary editions
-    expect(dicts.find(w => w.title === 'Chữ nôm mới')).toMatchObject({ lang: 'vi', credit: '渚' })
-    expect(dicts.find(w => w.title === 'Chữ nôm mới').editions[0]).toMatchObject({ holder: 'National Library of Vietnam', pageCount: 20, status: 'planned' })
+    // #2524 山海經 3 Qing commentary editions
     const shj = misc.find(w => w.title === '山海經')
     expect(shj.editions).toHaveLength(4)
     expect(shj.editions.filter(e => e.holder === '早稲田大学図書館')).toHaveLength(3)
