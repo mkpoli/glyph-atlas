@@ -896,8 +896,11 @@ export const STAGES = [
     { title: '淮南子', by: '劉安', volumes: '21卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '西漢淮南王劉安招致賓客合撰，二十一卷，融匯道儒法陰陽諸家思想與古語奇字。', editions: [] },
     { title: '穆天子傳', by: '郭璞注', volumes: '6卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '西晉汲冢出土戰國竹書，晉郭璞注，六卷，記周穆王西巡史事與古地名。', editions: [] },
     { title: '禽經', by: '舊題師曠撰、張華注', volumes: '1卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '舊題師曠撰、晉張華注，一卷，專記鳥類形狀習性與異名之譜錄書。', editions: [] },
-    { title: '山海經', by: '郭璞注', volumes: '18卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '先秦古籍，十八卷，漢劉歆校定、晉郭璞注，記山川地理、神話異物與罕見名物字。', editions: [
-      { edition: '宋淳熙七年（1180）池陽郡齋刻本', holder: NLC, href: 'https://guji.nlc.cn/resource/resourceDetail?id=1&type=ziyuan', credit: 'allen', brief: '十八卷，晉郭璞注，10行21–23字，白口，左右雙邊。', sources: ['#2462 (玄晖allen, 2026-12-15)'], status: 'planned' }] },
+    { title: '山海經', by: '郭璞注', volumes: '18卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)', '#2524 (千千结, 2026-12-17)'], desc: '先秦古籍，十八卷，漢劉歆校定、晉郭璞注，記山川地理、神話異物與罕見名物字。', editions: [
+      { edition: '宋淳熙七年（1180）池陽郡齋刻本', holder: NLC, href: 'https://guji.nlc.cn/resource/resourceDetail?id=1&type=ziyuan', credit: 'allen', brief: '十八卷，晉郭璞注，10行21–23字，白口，左右雙邊。', sources: ['#2462 (玄晖allen, 2026-12-15)'], status: 'planned' },
+      { edition: '清乾隆五十一年（1786）金閶書業堂刻本（吳任臣《山海經廣注》，五冊）', holder: WUL, href: 'https://www.wul.waseda.ac.jp/kotenseki/html/bunko19/bunko19_f0033/index.html', volumes: '5冊', credit: '千千结', sources: ['#2524 (千千结, 2026-12-17)'], status: 'planned' },
+      { edition: '清嘉慶十四年（1809）阮氏琅嬛僊館刻本（郝懿行《山海經箋疏》，附《圖贊》《訂訛》《敘錄》，四冊）', holder: WUL, href: 'https://www.wul.waseda.ac.jp/kotenseki/html/bunko19/bunko19_f0034/index.html', volumes: '4冊', credit: '千千结', sources: ['#2524 (千千结, 2026-12-17)'], status: 'planned' },
+      { edition: '清光緒三年（1877）浙江書局刻本（畢沅《山海經新校正》，三冊）', holder: WUL, href: 'https://www.wul.waseda.ac.jp/kotenseki/html/bunko19/bunko19_f0032/index.html', volumes: '3冊', credit: '千千结', sources: ['#2524 (千千结, 2026-12-17)'], status: 'planned' }] },
     { title: '雲笈七籤', by: '張君房', volumes: '122卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '北宋張君房奉敕編纂之道教類書，一百二十二卷，輯錄宋以前道藏要典。', editions: [] },
     { title: '雲麓漫鈔', by: '趙彥衛', volumes: '15卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '南宋趙彥衛撰筆記，十五卷，考訂典章制度、金石文字與地理方俗。', editions: [] },
     { title: '明清試卷', desc: '明清殿試卷與科舉試帖手寫文獻，收錄作近代實用楷行書字形樣本。', credit: 'Syzygy', sources: ['#2315 (Syzygy, 2026-12-15)', '#2420 (Syzygy, 2026-12-15)'], editions: [

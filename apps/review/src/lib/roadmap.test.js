@@ -2000,5 +2000,10 @@ describe('roadmap stats', () => {
     const danqian = misc.find(w => w.title === '丹鉛總錄')
     expect(danqian).toMatchObject({ by: '楊慎', volumes: '27卷', credit: 'Syzygy' })
     expect(danqian.editions[0]).toMatchObject({ holder: '國家圖書館（臺北）', pageCount: 554, status: 'planned' })
+
+    // #2524 山海經 3 Qing commentary editions
+    const shj = misc.find(w => w.title === '山海經')
+    expect(shj.editions).toHaveLength(4)
+    expect(shj.editions.filter(e => e.holder === '早稲田大学図書館')).toHaveLength(3)
   })
 })
