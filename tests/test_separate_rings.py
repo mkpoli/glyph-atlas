@@ -50,6 +50,7 @@ def test_separate_and_replay(api, sample):
     assert revised.cuts[:-1] == scan.cuts and len(scan.cuts) == 2
     mark = revised.cuts[-1]
     assert mark.role == "mark" and mark.id == log["id"]
+    assert log["method"] == "wide"
     assert set(np.unique(output[mark.id])) == {0, 255}
     x, y, r, b = mark.box
     assert output[mark.id].shape == (b - y, r - x)
@@ -171,3 +172,61 @@ def test_id_collision(api, sample):
     _, _, [proposal] = api.process(scan, page, masks, set())
     scan.cuts.append(api.Cut(id=proposal["id"], role="unknown", box=(0, 0, 10, 10)))
     assert not api.process(scan, page, api.ink_pass.opaque_masks(scan), set())[2]
+
+
+def test_circle_center_inside_headword_box(api, sample):
+    scan, page, _ = sample
+    scan.cuts[0].box = (60, 78, 140, 165)
+    masks = api.ink_pass.opaque_masks(scan)
+    revised, result, [log] = api.process(scan, page, masks, set())
+    assert log["head"] == "entry" and revised.cuts[-1].role == "mark"
+    assert log["method"] == "compact"
+    assert result["entry"][90 - 78, 100 - 60] == 0
+    np.testing.assert_array_equal(result["entry"][105 - 78 :], masks["entry"][105 - 78 :])
+    assert not api.process(revised, page, result, set())[2]
+    assert not api.process(scan, page, masks, {"one"})[2]
+
+
+@pytest.mark.parametrize("shape", ["nearby", "square", "bridge", "low"])
+def test_uncertain_circle_inside_headword(api, sample, shape):
+    scan, page, _ = sample
+    scan.cuts[0].box = (60, 62 if shape == "low" else 78, 140, 165)
+    pen = ImageDraw.Draw(page)
+    if shape == "nearby":
+        pen.line((83, 101, 116, 101), fill=0, width=2)
+    if shape == "square":
+        pen.rectangle((92, 82, 108, 98), fill=240, outline=30, width=2)
+    if shape == "bridge":
+        pen.line((100, 98, 100, 105), fill=180)
+    assert not api.process(scan, page, api.ink_pass.opaque_masks(scan), set())[2]
+
+
+@pytest.mark.parametrize("shape", ["beside", "above", "solid", "centre"])
+def test_keep_possible_components(api, sample, shape):
+    scan, page, _ = sample
+    scan.cuts[0].box = (60, 78, 140, 165)
+    pen = ImageDraw.Draw(page)
+    if shape == "beside":
+        pen.rectangle((76, 86, 80, 94), fill=0)
+    elif shape == "above":
+        pen.rectangle((76, 79, 80, 82), fill=0)
+    elif shape == "solid":
+        pen.ellipse((90, 80, 110, 100), fill=0)
+    else:
+        pen.ellipse((98, 88, 102, 92), fill=0)
+    assert not api.process(scan, page, api.ink_pass.opaque_masks(scan), set())[2]
+
+
+def test_compact_requires_clear_broad_contrast(api, sample):
+    scan, page, _ = sample
+    head = scan.cuts[0]
+    head.box = (60, 78, 140, 165)
+    local = 240 - np.asarray(page)
+    broad = local.copy()
+    assert api._locate(local, head, 80, broad=broad) is not None
+    # Only the wider window reveals the link between the circle and the next stroke.
+    broad[99:105, 100] = api.INK
+    assert api._locate(local, head, 80, broad=broad) is None
+    broad = local.copy()
+    broad[90, 100] = api.INK
+    assert api._locate(local, head, 80, broad=broad) is None

@@ -21,6 +21,7 @@ class Ring(NamedTuple):
     score: float
     box: tuple[int, int, int, int]
     mask: np.ndarray
+    method: str
 
 
 @lru_cache(maxsize=16)
@@ -40,27 +41,47 @@ def _templates(pitch):
     return distance, sector, circles, squares
 
 
-def _locate(field, head, pitch):
+def _locate(field, head, pitch, *, broad=None):
+    compact = broad is not None
     distance, sector, circles, squares = _templates(pitch)
     pad = len(distance) // 2
     left, top, right, _ = head.box
     mid = (left + right) // 2
     dx = round(0.22 * pitch)
     x0, y0 = max(0, mid - dx - pad), max(0, top - round(0.40 * pitch) - pad)
-    patch = field[y0 : top + pad, x0 : mid + dx + pad + 1].astype(np.float32)
+    bottom = top
+    if compact:
+        bottom = min(top + round(0.26 * pitch), head.box[3] - round(0.45 * pitch))
+        if bottom <= top:
+            return None
+    patch = field[y0 : bottom + pad, x0 : mid + dx + pad + 1].astype(np.float32)
     if min(patch.shape) < len(distance):
         return None
 
+    def inset(radius):
+        return max(0, pad - radius - round(0.04 * pitch)) if compact else 0
+
     def peak(radius, template):
-        _, score, _, (x, y) = cv2.minMaxLoc(cv2.matchTemplate(patch, template, cv2.TM_CCOEFF_NORMED))
+        # Keep the whole tile for checking connections but score only the circle and its rim.
+        window = patch
+        trim = inset(radius)
+        if trim:
+            window = patch[trim:-trim, trim:-trim]
+            template = template[trim:-trim, trim:-trim]
+        _, score, _, (x, y) = cv2.minMaxLoc(cv2.matchTemplate(window, template, cv2.TM_CCOEFF_NORMED))
         return score, radius, x, y
 
     score, radius, x, y = max(peak(r, template) for r, template in circles)
-    if score < 0.56:
+    if score < (0.66 if compact else 0.56):
         return None
     tile = patch[y : y + len(distance), x : x + len(distance)]
     # A square 口 can have an empty centre and ink in every direction.
-    if any(cv2.matchTemplate(tile, t, cv2.TM_CCOEFF_NORMED)[0, 0] >= score for t in squares):
+    trim = inset(radius)
+    core = slice(trim, len(distance) - trim)
+    if any(
+        cv2.matchTemplate(tile[core, core], t[core, core], cv2.TM_CCOEFF_NORMED)[0, 0] >= score
+        for t in squares
+    ):
         return None
     scale = max(0.8, pitch / 80)
     arc = (abs(distance - radius) < 2.3 * scale) & (tile >= 42)
@@ -84,11 +105,34 @@ def _locate(field, head, pitch):
     mask = cv2.drawContours(np.zeros_like(halo), contours, -1, 255, cv2.FILLED)
     if ((mask > 0) & ~ring & (tile >= INK)).any():
         return None
+    margin = 1
+    if compact:
+        # Local normalization can hide a faint bridge to a stronger stroke.
+        # Require a clear space outside the mark in the original contrast field.
+        margin = max(2, round(0.025 * pitch))
+        rim = cv2.dilate(mask, np.ones((2 * margin + 1,) * 2, np.uint8))
+        surrounding = broad[y0 + y : y0 + y + len(distance), x0 + x : x0 + x + len(distance)]
+        if (surrounding[distance < min(radius * 0.53, radius - 2)] >= INK).any():
+            return None
+        # A weak connection that continues across the gap in the wider field
+        # is evidence of a stroke, even if it faded out in the smaller window.
+        groups = cv2.connectedComponents((surrounding >= INK).astype(np.uint8))[1]
+        attached = np.isin(groups, np.unique(groups[arc]))
+        if distance[attached].max() > radius + 4.6 * scale:
+            return None
+        if ((rim > mask) & (surrounding >= 58)).any():
+            return None
     x1, y1, w, h = cv2.boundingRect(mask)
-    if min(x1, y1) == 0 or max(x1 + w, y1 + h) >= len(distance):
+    if min(x1, y1, len(distance) - x1 - w, len(distance) - y1 - h) < margin:
         return None
     l, t = x0 + x + x1, y0 + y + y1
-    return Ring((x0 + x + pad, y0 + y + pad), score, (l, t, l + w, t + h), mask[y1 : y1 + h, x1 : x1 + w])
+    return Ring(
+        (x0 + x + pad, y0 + y + pad),
+        score,
+        (l, t, l + w, t + h),
+        mask[y1 : y1 + h, x1 : x1 + w],
+        "compact" if compact else "wide",
+    )
 
 
 def _proposal(scan, masks, protected, field, boxes, head, mark, pitch):
@@ -119,6 +163,9 @@ def _proposal(scan, masks, protected, field, boxes, head, mark, pitch):
             continue
         dark = (field[t:v, l:u] >= 58) & (active > 0)
         dark[rows, cols] = False
+        if c.role == "headword" and cy >= t and dark[: (cy + b) // 2 - t].any():
+            # Ink beside a circle inside the box can belong to a compound character.
+            return None
         if c.role == "gloss" and l <= x and r <= u and t <= y and b <= v:
             # A round component in a syllable can resemble a detached mark.
             gap = round(0.18 * (v - t))
@@ -151,9 +198,14 @@ def process(scan: Scan, image: Image.Image, masks: dict[str, np.ndarray], protec
     if not 40 <= pitch <= 220:
         return scan, masks, []
     gray = cv2.GaussianBlur(np.asarray(image.convert("L")), (3, 3), 0.85)
-    d = round(pitch * 0.25) | 1
-    paper = cv2.dilate(gray, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (d, d)))
-    field = cv2.divide(cv2.subtract(paper, gray), np.maximum(paper, 90), scale=255)
+
+    def contrast(fraction):
+        d = round(pitch * fraction) | 1
+        paper = cv2.dilate(gray, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (d, d)))
+        return cv2.divide(cv2.subtract(paper, gray), np.maximum(paper, 90), scale=255)
+
+    field = contrast(0.25)
+    local = contrast(0.13)
     boxes = np.array([c.box for c in scan.cuts])
     proposals = []
     for head in heads:
@@ -163,6 +215,8 @@ def process(scan: Scan, image: Image.Image, masks: dict[str, np.ndarray], protec
         if np.count_nonzero((field[t:b, l:r] >= 58) & (masks[head.id] > 0)) < 0.02 * pitch**2:
             continue
         mark = _locate(field, head, pitch)
+        if mark is None:
+            mark = _locate(local, head, pitch, broad=field)
         if mark is not None:
             proposals.append((head, mark))
     revised = masks.copy()
@@ -185,7 +239,16 @@ def process(scan: Scan, image: Image.Image, masks: dict[str, np.ndarray], protec
             revised[crop].flat[pixels] = 0
         cuts.append(Cut(id=uid, role="mark", box=mark.box))
         revised[uid] = mark.mask
-        log.append({"id": uid, "head": head.id, "box": mark.box, "score": mark.score, "hidden": changes})
+        log.append(
+            {
+                "id": uid,
+                "head": head.id,
+                "box": mark.box,
+                "score": mark.score,
+                "method": mark.method,
+                "hidden": changes,
+            }
+        )
     return scan.model_copy(update={"cuts": cuts}), revised, log
 
 

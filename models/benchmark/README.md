@@ -330,7 +330,7 @@ uv run --extra marks python models/benchmark/separate_rings.py predictions.jsonl
 Use the shared ink pass input format. For fully opaque inputs replace
 `--alpha visibility` with `--opaque`. The trial writes `predictions.jsonl`,
 visibility planes and `changes.jsonl` in a fresh directory. Each record gives
-the page, mark ID and box, following headword ID, template correlation and
+the page, mark ID and box, following headword ID, search method, template correlation and
 `hidden` pixel offsets by source crop ID (zero-based row-major order). Keep
 the original masks to restore partial transparency.
 
@@ -339,8 +339,14 @@ Broken circles can go undetected and a detached round component can resemble
 a mark. Inspect the original context and score visible ink before accepting a
 trial. A template correlation measures shape similarity only.
 
-The search covers ring centres above the top edge of a headword, up to
-40% of the median width. It skips pages without headwords and widths outside
+The `wide` search covers centres up to 40% of the median headword width
+above the box. If it finds no ring, the `compact` search scores a tighter
+area around the rim. It retries above the box and extends up to 26% of the
+median width inside it, leaving at least 45% below the centre. It checks
+the centre and surrounding strokes again at the wider contrast scale.
+Compare scores only within the same method.
+
+The trial skips pages without headwords and median widths outside
 40–220 pixels. The log lists proposals only. An empty log gives no assurance
 that a page has no marks. A scan pixel already hidden or dimmed in every crop
 covering it blocks the proposal.
