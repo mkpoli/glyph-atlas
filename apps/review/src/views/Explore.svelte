@@ -46,7 +46,7 @@
   import { styleCrops, styleOf, unstyleCrops } from '../lib/cropStyle.js'
   import { isDescription } from '../lib/ids.js'
   import { isFigure } from '../lib/mjFigures.js'
-  import { confirmationBatches, confirmationBody, confirmationOutcome, chosenCrops, confirmationPlan, correctionBatches, restoredCrops, sendBatches, sendEach } from '../lib/corrections.js'
+  import { confirmationBatches, confirmationBody, confirmationOutcome, chosenCrops, confirmationPlan, correctionBatches, describedOutcome, restoredCrops, sendBatches, sendEach } from '../lib/corrections.js'
   import { arrowTarget, sectionChosen, toggled, withRange, withSection } from '../lib/selection.js'
   import { dragSelect } from '../lib/dragSelect.js'
   import { ROUND_MAX } from '../../../cloudflare/src/rounds.ts'
@@ -1333,6 +1333,12 @@
    * Give `crops` the style chosen in the bar, after the character or form the same Apply gave them (`done`, then
    * held with the style for Undo). A crop just corrected is named with no revision and styled as it stands.
    */
+  /** Keep selected tiles that remain visible in the gallery; drop any that left display or were refused. */
+  function pruneSelection(drop = []) {
+    const shown = new Set(display.map(item => item.id)), dropped = new Set(drop)
+    selected = new Set([...selected].filter(id => shown.has(id) && !dropped.has(id)))
+    anchor = null
+  }
   async function styleBulk(crops, style, done = null) {
     if (!style || !crops.length) return
     let styled = [], refused = [], kept = []
@@ -1346,8 +1352,7 @@
       restyle(styled)
       bulkDone = done ? { ...done, styled, style } : { kind: 'style', styled, style, count: styled.length }
     } else if (done) bulkDone = done
-    const handled = new Set([...styled.map(({ after }) => after.id), ...kept.map(crop => crop.id), ...refused.map(entry => entry.id)])
-    selected = new Set([...selected].filter(id => !handled.has(id))); anchor = null
+    pruneSelection(refused.map(entry => entry.id))
     if (refused.length) await refresh(refused.map(entry => entry.id))
   }
   /** Tiles take the style a save gave their crops, over what they show now (a character corrected in the same
@@ -1356,11 +1361,11 @@
     const now = Object.fromEntries(styled.map(({ after }) => [after.id, { ...tileById(after.id) ?? after, ...styleOf(after) }]))
     patch(Object.fromEntries(Object.entries(now).map(([id, next]) => [id, shownAs(next)])), now)
   }
-  async function applyBulk() {
+  async function applyBulk(confirmForm = false) {
     const target = bulkTarget, style = bulkStyle
     if ((!target && !style) || bulkBusy) return
     if (!target) { bulkError = ''; bulkReport = []; return styleBulk(display.filter(item => selected.has(item.id) && selectable(item)), style) }
-    if (isDescription(target) || isFigure(target)) return describeBulk(target, style)
+    if (isDescription(target) || isFigure(target)) return describeBulk(target, style, { confirm: confirmForm })
     const chosen = display.filter(item => selected.has(item.id) && selectable(item))
     // A tile a person already checked as the character has nothing to change; every other one is sent,
     // and one already written as the character is confirmed.
@@ -1405,8 +1410,8 @@
     }
     // The style goes to the crops corrected and to those that were already the character.
     const styling = chosen.filter(item => item.id in before || !crops.includes(item)).map(item => item.id in before ? { ...item, revision: null } : item)
-    // What was saved, kept or refused leaves the selection; what a later batch never reached stays selected.
-    selected = new Set([...selected].filter(id => !handled.has(id))); anchor = null
+    // Keep tiles that remain visible in the gallery selected until the user clears manually; drop refused or hidden ones.
+    pruneSelection(refused)
     if (refused.length) await refresh(refused)
     if (style && !bulkError) await styleBulk(styling, style, bulkDone)
   }
@@ -1415,6 +1420,17 @@
   // "Looks right": every selected crop confirmed as the character it is labelled with, through the same
   // correction batches (`lib/corrections.js`). The crops it could not confirm are reported by reason and
   // read again, so their tiles show what they are now; what a stopped run never sent stays selected.
+  function formatReport(entries, chosen) {
+    // Each reported crop keeps its label and origin, so it opens even when reading it again takes its tile away.
+    const tileOf = id => chosen.find(tile => tile.id === id)
+    // A crop with no character to show is named by its image, and by its id to a screen reader.
+    return entries.map(entry => {
+      const tile = tileOf(entry.id), label = tile ? shownLabel(tile).trim() : '', named = Boolean(label) && !isUnassigned(tile)
+      const origin = tile?.origin === 'corpus' ? 'corpus' : 'collection', shown = named ? label : [label, entry.id].filter(Boolean).join(' ')
+      return { ...entry, label, named, origin, thumb: tile?.image && selectable(tile) ? tile : null,
+        name: origin === 'corpus' ? t('explore.tile.inspectCorpus', { label: shown }) : t('explore.tile.inspect', { label: shown }) }
+    })
+  }
   async function confirmSelected() {
     if (bulkBusy || !selected.size) return
     const runs = runsChosen, chosen = chosenCrops(display, runs, selected)
@@ -1438,15 +1454,7 @@
       const next = now[item.id] = { ...item, state: saved.state, revision: saved.revision }
       after[item.id] = (flagged && !waiting(next.state)) || !fitsGallery(next) ? null : next
     }
-    // Each reported crop keeps its label and origin, so it opens even when reading it again takes its tile away.
-    const tileOf = id => chosen.find(tile => tile.id === id)
-    // A crop with no character to show is named by its image, and by its id to a screen reader.
-    bulkReport = [...plan.report, ...outcome.report].map(entry => {
-      const tile = tileOf(entry.id), label = tile ? shownLabel(tile).trim() : '', named = Boolean(label) && !isUnassigned(tile)
-      const origin = tile?.origin === 'corpus' ? 'corpus' : 'collection', shown = named ? label : [label, entry.id].filter(Boolean).join(' ')
-      return { ...entry, label, named, origin, thumb: tile?.image && selectable(tile) ? tile : null,
-        name: origin === 'corpus' ? t('explore.tile.inspectCorpus', { label: shown }) : t('explore.tile.inspect', { label: shown }) }
-    })
+    bulkReport = formatReport([...plan.report, ...outcome.report], chosen)
     if (outcome.saved.size) {
       patch(after, now)
       confirmedHere = new Set([...confirmedHere, ...outcome.saved.keys()])
@@ -1465,34 +1473,148 @@
     if (stale.length) await refresh(stale)
     if (bulkStyle && outcome.saved.size && !bulkError) await styleBulk(Object.values(now), bulkStyle, bulkDone)
   }
-  // A form written as an ideographic description sequence is a claim on each selected crop and no review,
-  // as it is on one crop: the tiles keep their character and take the form.
-  const withForms = marked => Object.fromEntries(marked.flatMap(({ crop }) => { const tile = display.find(item => item.id === crop.id); return tile ? [[crop.id, { ...tile, form: crop.form }]] : [] }))
-  async function describeBulk(target, style = null) {
+  // A form written as an IDS or figure is claimed on each selected crop; when `confirm` is true, each
+  // unreviewed crop is also confirmed as its own character, matching single-crop review and Quick Review.
+  const withForms = marked => Object.fromEntries(marked.flatMap(({ crop }) => { const tile = tileById(crop.id); return tile ? [[crop.id, { ...tile, form: crop.form }]] : [] }))
+  async function describeBulk(target, style = null, { confirm = false } = {}) {
     const chosen = display.filter(item => selected.has(item.id) && selectable(item))
-    let marked = [], kept = []
+    if (!chosen.length) return
+    let marked = [], kept = [], answered = [], confirmKept = [], reconciled = null, stillMarked = [], created = null
+    const before = {}, after = {}, now = {}
     bulkBusy = true; bulkError = ''; bulkReport = []
-    try { ({ marked, kept } = await markForms(chosen, target)) }
-    catch (e) { marked = e.marked ?? []; kept = e.kept ?? []; bulkError = failure(e) }
-    finally { bulkBusy = false }
-    if (kept.length && !bulkError) bulkError = t('client.pausedKept')
-    if (marked.length) {
-      patch(withForms(marked))
-      bulkDone = { kind: 'form', described: marked, count: marked.length, char: target, kept: 0 }
+    try {
+      try { ({ marked, kept } = await markForms(chosen, target)) }
+      catch (e) { marked = e.marked ?? []; kept = e.kept ?? []; bulkError = failure(e) }
+      if (confirm) {
+        // Plan confirmation for both saved and outbox-paused form claims so queued writes replay in order.
+        const plan = confirmationPlan([...marked.map(({ crop }) => crop), ...kept])
+        if (plan.crops.length) {
+          try {
+            ({ answered, kept: confirmKept } = await sendBatches(confirmationBatches(plan.crops, ROUND_MAX),
+              batch => request('/atlas/corrections', confirmationBody(batch))))
+          } catch (e) {
+            answered = e.answered ?? []; confirmKept = e.kept ?? []
+            if (!bulkError) bulkError = failure(e)
+          }
+        }
+        const outcome = confirmationOutcome(answered)
+        reconciled = describedOutcome(marked, plan, outcome, confirmKept)
+        if (reconciled.lost.length) {
+          let back = [], pausedBack = []
+          try { ({ marked: back, kept: pausedBack } = await unmarkForms(reconciled.lost)) }
+          catch (e) {
+            back = e.marked ?? []; pausedBack = e.kept ?? []
+            if (!bulkError) bulkError = failure(e)
+          }
+          const rolledBack = new Set([...back.map(({ crop }) => crop.id), ...pausedBack.map(crop => crop.id)])
+          stillMarked = reconciled.lost.filter(({ crop }) => !rolledBack.has(crop.id))
+        }
+      } else {
+        reconciled = { kept: marked, lost: [], confirmed: new Map(), alreadyChecked: new Set(), report: [], stale: [] }
+      }
+      if ((kept.length || confirmKept.length) && !bulkError) bulkError = t('client.pausedKept')
+      bulkReport = formatReport(reconciled.report, chosen)
+      const persisted = [...reconciled.kept, ...stillMarked]
+      const queuedConfirmIds = new Set(confirmKept.flatMap(batch => batch.crops).map(crop => crop.id))
+      for (const { crop } of persisted) {
+        const tile = tileById(crop.id) ?? chosen.find(item => item.id === crop.id)
+        if (!tile) continue
+        const saved = reconciled.confirmed.get(crop.id)
+        if (saved || queuedConfirmIds.has(crop.id)) before[crop.id] = tile
+        const next = now[crop.id] = saved
+          ? { ...tile, form: crop.form, state: saved.state, revision: saved.revision }
+          : reconciled.alreadyChecked.has(crop.id)
+            ? { ...tile, form: crop.form, state: 'checked' }
+            : { ...tile, form: crop.form }
+        after[crop.id] = (flagged && !waiting(next.state)) || !fitsGallery(next) ? null : next
+      }
+      if (persisted.length) {
+        patch(after, now)
+        if (reconciled.confirmed.size) confirmedHere = new Set([...confirmedHere, ...reconciled.confirmed.keys()])
+        // Track both answered and outbox-paused confirmation batches with their crop IDs so Undo cannot
+        // leave a queued confirmation behind.
+        const batches = [
+          ...answered.map(({ item }) => ({ id: item.id, ids: item.crops.map(crop => crop.id) })),
+          ...confirmKept.map(batch => ({ id: batch.id, ids: batch.crops.map(crop => crop.id) })),
+        ]
+        created = bulkDone = {
+          kind: 'form',
+          described: persisted,
+          batches,
+          before,
+          count: persisted.length,
+          char: target,
+          kept: 0,
+        }
+        moved('totals')
+        if (confirm) {
+          runsChanged()
+          readGroupStats()
+        }
+      }
+      // Keep tiles that remain visible selected so the user can clear manually or take a follow-up action.
+      pruneSelection(reconciled.stale)
+      if (reconciled.stale.length) await refresh(reconciled.stale)
+    } finally {
+      bulkBusy = false
     }
-    const handled = new Set([...marked, ...kept.map(crop => ({ crop }))].map(({ crop }) => crop.id))
-    selected = new Set([...selected].filter(id => !handled.has(id))); anchor = null
-    if (style && !bulkError) await styleBulk(marked.map(({ crop }) => crop), style, bulkDone)
+    if (style && !bulkError && reconciled.kept.length && bulkDone === created) {
+      await styleBulk(reconciled.kept.map(({ crop }) => now[crop.id] ?? crop), style, bulkDone)
+    }
   }
   async function undoDescribed(done) {
-    let marked = []
     bulkBusy = true; bulkError = ''
-    try { ({ marked } = await unmarkForms(done.described)) }
-    catch (e) { marked = e.marked ?? []; bulkError = e.message }
-    finally { bulkBusy = false }
-    patch(withForms(marked))
-    const back = new Set(marked.map(({ crop }) => crop.id)), left = done.described.filter(({ crop }) => !back.has(crop.id))
-    bulkDone = left.length ? { ...done, described: left, count: left.length } : null
+    try {
+      const batches = done.batches ?? [], before = done.before ?? {}
+      if (batches.length) {
+        let answered = [], waiting = []
+        try { ({ answered, kept: waiting } = await sendEach([...batches].reverse(), batch => request(`/atlas/corrections/${batch.id}/undo`, {}))) }
+        catch (e) {
+          answered = e.answered ?? []; waiting = e.kept ?? []
+          bulkError = failure(e)
+        }
+        const undone = new Set([...answered.map(({ item }) => item.id), ...waiting.map(batch => batch.id)])
+        const leftBatches = batches.filter(batch => !undone.has(batch.id))
+        if (answered.length) {
+          const restoredResults = answered.flatMap(({ result }) => (result?.results ?? []).filter(r => r.revision != null))
+          const restoredIds = new Set(restoredResults.map(r => r.target_id))
+          confirmedHere = new Set([...confirmedHere].filter(id => !restoredIds.has(id)))
+          const batchCropIds = new Set(answered.flatMap(({ item }) => item.ids ?? []))
+          const batchBefore = Object.fromEntries(Object.entries(before).filter(([id]) => batchCropIds.has(id)))
+          const shown = new Set([...items, ...local, ...corpus, ...sample, ...scattered.flatMap(run => run?.crops ?? [])].map(item => item.id))
+          const restored = waiting.length || !Object.keys(batchBefore).length ? null : restoredCrops(batchBefore, answered)
+          if (restored && Object.keys(restored).every(id => shown.has(id))) {
+            // Preserve the current form until unmarkForms succeeds below.
+            patch(Object.fromEntries(Object.entries(restored).map(([id, tile]) => {
+              const current = tileById(id)
+              return [id, current ? { ...tile, form: current.form } : tile]
+            })))
+          } else { moved('totals'); await load() }
+          runsChanged()
+          readGroupStats()
+        }
+        if (waiting.length && !bulkError) bulkError = t('client.pausedKept')
+        if (leftBatches.length) {
+          bulkDone = { ...done, batches: leftBatches }
+          return
+        }
+        done = bulkDone = { ...done, batches: [] }
+      }
+      let marked = [], paused = []
+      try { ({ marked, kept: paused } = await unmarkForms(done.described)) }
+      catch (e) { marked = e.marked ?? []; paused = e.kept ?? []; bulkError = failure(e) }
+      if (marked.length) {
+        patch(withForms(marked))
+        moved('totals')
+      }
+      if (paused.length && !bulkError) bulkError = t('client.pausedKept')
+      const back = new Set([...marked.map(({ crop }) => crop.id), ...paused.map(crop => crop.id)])
+      const left = done.described.filter(({ crop }) => !back.has(crop.id))
+      bulkDone = left.length ? { ...done, described: left, count: left.length } : null
+      if (!left.length) bulkReport = []
+    } finally {
+      bulkBusy = false
+    }
   }
   async function undoBulk() {
     let done = bulkDone
@@ -1970,7 +2092,7 @@
     <div class="empty"><button class="primary" onclick={() => changeRoles(roleGroups)}>{t('cropRole.showAll')}</button></div>
   {:else if !choosing && !loading && !sections.length && !(byBook && !error && (hasMore || growingBook))}<div class="empty"><span class="empty-mark">{picked || (settled && settled.total === 0) ? '∅' : flagged ? '✓' : '∅'}</span><h2>{#if picked}<ScriptLine line={withText(corpusFault ? 'explore.empty.samplesFailed' : 'explore.empty.noOccurrenceOf', 'char', { char: galleryName(subject ?? picked) })} />{:else if settled && settled.total === 0}{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}{@render term()}{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}{:else}{flagged ? t('explore.empty.nothingFlagged') : t('explore.empty.noCharacters')}{/if}</h2>{#if query}<button class="primary" onclick={clearQuery}>{t('explore.clearSearch')}</button>{:else}<a href={localize('/review')} class="primary">{t('explore.startRound')}</a>{/if}</div>{/if}
   {#if selecting || bulkDone || bulkError || bulkReport.length}<BulkBar {selecting} count={selected.size} {confirmable} runs={runsChosen.length} choices={bulkChoices} structures={cardStructInfo.items} twins={cardStructInfo.twins} cardChar={picked?.char ?? ''} bind:target={bulkTarget} bind:style={bulkStyle} busy={bulkBusy} error={bulkError} done={bulkDone} report={bulkReport}
-    onconfirm={confirmSelected} onapply={applyBulk} onselectall={selectShown} onclear={clearSelection} onleave={stopSelecting} onundo={undoBulk} onopen={openReported}
+    onconfirm={confirmSelected} onapply={() => applyBulk(false)} onapplyconfirm={() => applyBulk(true)} onselectall={selectShown} onclear={clearSelection} onleave={stopSelecting} onundo={undoBulk} onopen={openReported}
     ondismiss={() => { bulkDone = null; bulkError = ''; bulkReport = [] }} />{/if}
   {#if hasMore && !loading && !error && moreByHand}
     <div class="book-more"><button class="quiet-link" onclick={() => { roleLoads = 0; more() }}>{t('nav.more')}</button></div>

@@ -23,7 +23,7 @@
 
   let { selecting = false, count = 0, confirmable = count, runs = 0, choices = [], structures = [], twins = [], cardChar = '',
     target = $bindable(''), style = $bindable(null), busy = false, error = '', done = null, report = [],
-    onconfirm, onapply, onselectall, onclear, onleave, onundo, onopen, ondismiss } = $props()
+    onconfirm, onapply, onapplyconfirm, onselectall, onclear, onleave, onundo, onopen, ondismiss } = $props()
   const id = $props.id()
   let query = $state('')
   const VALID_SORTS = new Set(['crops', 'ids', 'structure'])
@@ -45,12 +45,16 @@
   const groups = $derived(reportByReason(report))
   const entries = $derived(new Map(report.map(entry => [entry.id, entry])))
   // What Apply gives the selection: the character or form chosen, the style chosen, or both.
+  const isFormTarget = $derived(Boolean(target && (isDescription(target) || isFigure(target))))
   const applyParts = $derived(target && style ? around('bulk.applyBoth', 'char', { style: t(`style.kind.${style}`) })
     : target ? around('bulk.apply', 'char') : null)
+  const applyConfirmParts = $derived(target && style ? around('bulk.applyBothConfirm', 'char', { style: t(`style.kind.${style}`) })
+    : target ? around('bulk.applyConfirm', 'char') : null)
   const applyFallback = $derived(style ? t('bulk.applyStyle', { style: t(`style.kind.${style}`) }) : t('bulk.chooseFirst'))
   const hasApply = $derived(Boolean((target || style) && runs === 0))
   const canConfirm = $derived(count > 0 && confirmable > 0 && !busy)
   const canApply = $derived(count > 0 && hasApply && !busy)
+  const canApplyConfirm = $derived(canApply && isFormTarget && confirmable > 0)
   const outside = char => { const p = char.codePointAt(0); return p > 0x3000 && !(p >= 0x4e00 && p <= 0x9fff) && !(p >= 0x3040 && p <= 0x30ff) }
 </script>
 
@@ -72,9 +76,14 @@
       <div class="bulk-assign">
         <CharacterSearch compact bind:value={query} label={t('bulk.character.label')} placeholder={t('bulk.character.placeholder')}
           oninput={() => target = ''} onselect={item => { target = item.char; query = item.char }} />
-        <button class="bulk-apply" class:primary={hasApply} disabled={!canApply} title={runs ? t('bulk.apply.runs') : undefined} onclick={onapply}>
+        <button class="bulk-apply" class:primary={hasApply && !(isFormTarget && onapplyconfirm && confirmable > 0)} disabled={!canApply} title={runs ? t('bulk.apply.runs') : undefined} onclick={onapply}>
           {#if applyParts}{applyParts[0]}<span class="bulk-apply-char"><FormText text={target} lang="zh" inline card={false} tag={false} /></span>{applyParts[1]}{:else}{applyFallback}{/if}
         </button>
+        {#if isFormTarget && onapplyconfirm && applyConfirmParts}
+          <button class="bulk-apply bulk-apply-confirm" class:primary={canApplyConfirm} disabled={!canApplyConfirm} title={runs ? t('bulk.apply.runs') : undefined} onclick={onapplyconfirm}>
+            {applyConfirmParts[0]}<span class="bulk-apply-char"><FormText text={target} lang="zh" inline card={false} tag={false} /></span>{applyConfirmParts[1]}
+          </button>
+        {/if}
       </div>
       <IdsPick char={target} disabled={busy || runs > 0} title={runs ? t('bulk.apply.runs') : undefined} onuse={sequence => { target = sequence; query = sequence }} />
       <span class="bulk-tools">
@@ -158,9 +167,10 @@
   .bulk-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
   .bulk-count{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums;min-width:7ch}
   .bulk-confirm{display:inline-flex;align-items:center;white-space:nowrap;min-width:0;gap:8px;justify-content:center;padding:10px 18px}
-  .bulk-assign{display:flex;align-items:center;gap:8px;flex:1 1 300px;min-width:0}
-  .bulk-assign :global(.character-search){flex:1;min-width:0}
-  .bulk-apply{display:inline-flex;align-items:center;gap:2px;white-space:nowrap;padding:10px 14px}
+  .bulk-assign{display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:1 1 300px;min-width:0}
+  .bulk-assign :global(.character-search){flex:1 1 180px;min-width:0}
+  .bulk-assign :global(.find){min-width:0}
+  .bulk-apply{flex:none;display:inline-flex;align-items:center;gap:2px;white-space:nowrap;padding:10px 14px}
   .bulk-apply-char{display:inline-flex;align-items:center;font-size:1.15em;line-height:1}
   .bulk-apply.primary .bulk-apply-char :global(*){color:inherit;fill:currentColor}
   .bulk-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-left:auto}

@@ -221,6 +221,8 @@
   "bulk.apply": "作{char}",
   "bulk.apply.runs": "字對、三字含數字，唯可定之",
   "bulk.applyBoth": "作{char}·{style}",
+  "bulk.applyBothConfirm": "作{char}·{style}且定",
+  "bulk.applyConfirm": "作{char}且定",
   "bulk.applyStyle": "作{style}",
   "bulk.changed": "載後有截已改，請重載再試。",
   "bulk.character.label": "所予之字",

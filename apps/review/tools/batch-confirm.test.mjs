@@ -2,7 +2,7 @@
 // toggles, ranges and arrow moves, and the confirmation's batches, bodies and per-crop report.
 import { describe, expect, it } from 'bun:test'
 import { arrowTarget, sectionChosen, toggled, withRange, withSection } from '../src/lib/selection.js'
-import { chosenCrops, confirmationBatches, confirmationBody, confirmationOutcome, confirmationPlan, confirmedCharacter, reportByReason, sendBatches } from '../src/lib/corrections.js'
+import { chosenCrops, confirmationBatches, confirmationBody, confirmationOutcome, confirmationPlan, confirmedCharacter, describedOutcome, reportByReason, restoredCrops, sendBatches } from '../src/lib/corrections.js'
 import { ROUND_MAX } from '../../cloudflare/src/rounds.ts'
 
 const tile = (id, extra = {}) => ({ id, label: 'あ', revision: 3, image_sha256: 'a'.repeat(64), state: 'pending', ...extra })
@@ -168,5 +168,58 @@ describe('choosing pairs and trigrams', () => {
     const plan = confirmationPlan(chosenCrops([], [{ id: 'run:0', crops: [glyph('c'), glyph('d', { written_character: null, identity_basis: 'normalized_transcription' })] }], new Set(['run:0'])))
     expect(plan.crops.map(item => item.id)).toEqual(['c'])
     expect(plan.report).toEqual([{ id: 'd', reason: 'unlabelled' }])
+  })
+})
+
+describe('reconciling bulk IDS/form claims with confirmation', () => {
+  const claim = (crop, replaced = null) => ({ crop: { ...crop, form: { status: 'single', values: [{ text: '⿱吅⿹⿷尤口口' }] } }, replaced })
+  it('keeps confirmed, already-checked, unassigned, and paused crops, and rolls back skipped or unsent ones', () => {
+    const a = tile('a', { label: '器' })
+    const b = tile('b', { label: '器', state: 'checked' })
+    const c = tile('c', { identity_status: 'unassigned', label: '' })
+    const d = tile('d', { label: '噐' })
+    const e = tile('e', { label: '器' })
+    const f = tile('f', { label: '器' })
+    const g = tile('g', { label: '器' })
+    const h = tile('h', { label: '器' })
+    const marked = [a, b, c, d, e, f, g, h].map(item => claim(item))
+    const plan = confirmationPlan(marked.map(({ crop }) => crop))
+    // a, d, e, f, g, h are planned; b is already checked; c is unassigned.
+    expect(plan.crops.map(crop => crop.id)).toEqual(['a', 'd', 'e', 'f', 'g', 'h'])
+    const batch = { id: 'b1', crops: [a, d, e, f].map(crop => ({ ...crop })) }
+    const outcome = confirmationOutcome([{
+      item: batch,
+      result: {
+        id: 'b1',
+        unchanged: ['d'],
+        skipped: [{ id: 'f', reason: 'changed' }],
+        results: [
+          { target_id: 'a', revision: 4, state: 'checked' },
+          { target_id: 'e', revision: 4, state: 'flagged' },
+        ],
+      },
+    }])
+    // g is paused in outbox; h was never sent after a batch error.
+    const reconciled = describedOutcome(marked, plan, outcome, [{ id: 'b2', crops: [g] }])
+    expect(reconciled.kept.map(({ crop }) => crop.id)).toEqual(['a', 'b', 'c', 'd', 'e', 'g'])
+    expect(reconciled.lost.map(({ crop }) => crop.id)).toEqual(['f', 'h'])
+    expect(Object.fromEntries(reconciled.confirmed)).toEqual({
+      a: { revision: 4, state: 'checked' },
+      e: { revision: 4, state: 'flagged' },
+    })
+    expect([...reconciled.alreadyChecked]).toEqual(['d'])
+    expect(reconciled.report).toEqual([
+      { id: 'e', reason: 'flagged' },
+      { id: 'f', reason: 'changed' },
+    ])
+    expect(reconciled.stale).toEqual(['f'])
+  })
+  it('treats undo entries without a revision (refused or duplicate) as requiring reload', () => {
+    const before = { a: tile('a', { label: '器', revision: 3 }) }
+    expect(restoredCrops(before, [{ item: 'b1', result: { results: [{ target_id: 'a', refused: true }] } }])).toBeNull()
+    expect(restoredCrops(before, [{ item: 'b1', result: { results: [], duplicate: true } }])).toBeNull()
+    expect(restoredCrops(before, [{ item: 'b1', result: { results: [{ target_id: 'a', revision: 5 }] } }])).toEqual({
+      a: { ...before.a, revision: 5 },
+    })
   })
 })
