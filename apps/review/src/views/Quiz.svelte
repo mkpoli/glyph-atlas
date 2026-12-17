@@ -247,6 +247,8 @@
   function address(how) {
     // Back or Forward came while this round was being dealt or saved: the page follows that entry instead.
     if (page.state !== followedState) return
+    // A crop open over the round has the history entry; the round's own, beneath it, names the round already.
+    if (page.state.inspect) { addressed = true; return }
     const state = { round: { entry, grapheme, production, suspects: onlySuspects, showSeal, style: styleScope } }
     followedState = state
     const target = localize(roundAddress(grapheme, production, onlySuspects, showSeal, styleScope))
@@ -297,10 +299,10 @@
   }
   /** Deals a round: of `target`, or the next. A target's key may have been a grapheme's and be a member's since
    *  (one an address or a kept round names): its grapheme's round is dealt. */
-  async function load({ target = null, replace = false, scope = production, seed: dealt = null, how = replace ? 'replace' : 'push', only = onlySuspects, seal = showSeal, style = styleScope } = {}) {
+  async function load({ target = null, replace = false, scope = production, seed: dealt = null, how = replace ? 'replace' : 'push', only = onlySuspects, seal = showSeal, style = styleScope, entry: dealtAt = null } = {}) {
     checkpoint()
-    // A round dealt again in place keeps its history entry.
-    const kept = replace ? entry : null
+    // A round dealt again in place keeps its history entry, as does one dealt under the crop opened from it.
+    const kept = replace ? entry : dealtAt
     const id = ++requestId
     loading = true; loadingMore = false; error = ''; errorStatus = 0; categoryOpen = false
     try {
@@ -1303,7 +1305,8 @@
     hideSkipped = stored('atlas.quiz.hide-skipped', false) === true
     const kept = carried(), round = page.state.round
     if (kept) resume(kept)
-    else if (round) load({ target: round.grapheme || null, scope: materialOf(round.production), how: 'replace', only: Boolean(round.suspects), seal: Boolean(round.showSeal), style: styleOfScope(round.style ?? '') })
+    else if (round) load({ target: round.grapheme || null, scope: materialOf(round.production), how: 'replace', only: Boolean(round.suspects), seal: Boolean(round.showSeal), style: styleOfScope(round.style ?? ''),
+      entry: page.state.inspect ? round.entry : null })
     else { const at = locationRound(); load({ target: initialGrapheme || null, how: 'replace', only: at.suspects, seal: at.showSeal, style: at.style }) }
     return () => { closed = true }
   })

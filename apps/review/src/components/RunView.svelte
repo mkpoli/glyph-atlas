@@ -9,7 +9,7 @@
   // by that group or by work, and the sequences near it are one link away. The search box above it
   // goes on to the next search: a run found on a line opens its own page, anything else the collection's search.
   import { tick, untrack } from 'svelte'
-  import { beforeNavigate, goto, replaceState } from '$app/navigation'
+  import { beforeNavigate, goto } from '$app/navigation'
   import CharacterSearch from './CharacterSearch.svelte'
   import RunCandidate from './RunCandidate.svelte'
   import RunImage from './RunImage.svelte'
@@ -30,6 +30,7 @@
   import { sourceTitle } from '../lib/seo.js'
   import { t, localize, delocalize } from '../lib/i18n.svelte.js'
   import { rememberLastBrowse } from '../lib/cropReturn.js'
+  import { rewriteAddress } from '../lib/listAddress.js'
 
   let { text, work: given = '', form: written = '', hand: handed = '', sort: ordered = '', inspect } = $props()
   let work = $state(untrack(() => given)), form = $state(untrack(() => written)), hand = $state(untrack(() => handed)), sort = $state(untrack(() => ordered))
@@ -90,7 +91,7 @@
   function choose(change) {
     work = change.work ?? work; form = change.form ?? form; hand = change.hand ?? hand; sort = change.sort ?? sort; detailIndex = null
     const target = localize(runAddress(text, { work, form, hand, sort }))
-    replaceState(target, {})
+    rewriteAddress(target, {})
     rememberLastBrowse(target, p => delocalize(p).path)
     load()
   }

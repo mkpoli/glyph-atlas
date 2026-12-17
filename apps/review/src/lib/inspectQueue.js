@@ -1,6 +1,7 @@
-const QUEUE_STORAGE_KEY = 'glyph-atlas:inspect-queue'
-const MAX_PERSISTED_QUEUE = 500
-let queueMemoryFallback = null
+const LISTS_KEY = 'glyph-atlas:inspect-lists'
+const TRAIL_KEY = 'glyph-atlas:inspect-trail'
+const MAX_LISTS = 8
+const MAX_STORED = 500
 
 /**
  * Whether a list's item is the crop the inspector shows (`inspect`, its history entry). An address swap
@@ -18,11 +19,11 @@ export const showing = (item, inspect) => Boolean(inspect) && (item.id === inspe
 export const keepCurrentRecord = (current, loaded, fresh) =>
   Boolean(fresh && current?.id === loaded.id && current.revision > loaded.revision)
 
-/** Whether a queue item is already reviewed (confirmed, flagged, or hard to read). */
+/** Whether a queue item is already reviewed (confirmed, flagged, hard to read, or saved from this list). */
 export function isReviewedItem(item) {
   if (!item) return false
   const state = item.state
-  return state === 'checked' || state === 'flagged' || state === 'hard' || Boolean(item.repair?.verified)
+  return Boolean(item.reviewed) || state === 'checked' || state === 'flagged' || state === 'hard' || Boolean(item.repair?.verified)
 }
 
 /** Next index in `queue` after `fromIndex`, optionally skipping already-reviewed items. Returns -1 if none. */
@@ -35,84 +36,105 @@ export function nextInspectIndex(queue, fromIndex, { skipReviewed = false, isRev
   return -1
 }
 
-function defaultQueueStorage() {
+/**
+ * Where a crop stands in its list: `index`, or -1 for one the list does not hold (a neighbour on the page,
+ * a similar crop), and `anchor`, the place in the list it was reached from.
+ */
+export function placeIn(queue, target) {
+  const index = target ? queue.findIndex(item => showing(item, target)) : -1
+  const anchor = index >= 0 ? index : target?.at != null ? queue.findIndex(item => item.id === target.at) : -1
+  return { index, anchor }
+}
+
+/** The index a save goes on to, or -1. From a crop outside the list it is the crop the reader left to see it,
+ *  while that one still waits for a review, and otherwise the one after. */
+export function advanceFrom(queue, { index, anchor }, options = {}) {
+  if (index < 0 && anchor >= 0 && !isReviewedItem(queue[anchor])) return anchor
+  return nextInspectIndex(queue, anchor, options)
+}
+
+function defaultStorage() {
   try { return typeof sessionStorage !== 'undefined' ? sessionStorage : null } catch { return null }
 }
 
-/** Compact serializable queue entries for persisting across `/pages/...` detours and reloads. */
-export function serializeInspectQueue(collection) {
-  if (!Array.isArray(collection) || !collection.length) return []
-  const out = []
-  for (const item of collection) {
-    if (!item || typeof item.id !== 'string' || !item.id) continue
-    const entry = { id: item.id }
-    if (typeof item.source_id === 'string' && item.source_id) entry.source_id = item.source_id
-    if (isReviewedItem(item)) entry.state = 'checked'
-    out.push(entry)
-    if (out.length >= MAX_PERSISTED_QUEUE) break
+/** What a reload needs of a list: its ids and which are reviewed. A long list keeps the part around `at`, mostly what follows it. */
+export function serializeInspectQueue(queue, at = null) {
+  const entries = []
+  for (const item of queue ?? []) {
+    if (typeof item?.id !== 'string' || !item.id) continue
+    entries.push({ id: item.id, ...(typeof item.source_id === 'string' && item.source_id ? { source_id: item.source_id } : {}),
+      ...(isReviewedItem(item) ? { reviewed: true } : {}) })
   }
-  return out
+  if (entries.length <= MAX_STORED) return entries
+  const place = Math.max(0, entries.findIndex(entry => entry.id === at))
+  const start = Math.min(Math.max(0, place - MAX_STORED / 5), entries.length - MAX_STORED)
+  return entries.slice(start, start + MAX_STORED)
 }
 
-/** Save the active inspect queue to sessionStorage so advance-on-save and prev/next survive `/pages/...` detours. */
-export function rememberInspectQueue(collection, storage = defaultQueueStorage()) {
-  const entries = serializeInspectQueue(collection)
-  if (!entries.length) {
-    clearInspectQueue(storage)
-    return []
+/**
+ * The lists crops were opened from, each under a key of its own that its history entries carry. Opening
+ * another crop elsewhere adds a list and takes none away, so Back and Forward find the list they left.
+ * The tab's storage holds a compact copy for a reload; where it is full or refused, memory still serves.
+ *
+ * The trail is the lists of the review under way, each with the crop last shown of it (`at`): it goes with
+ * the reader over crop pages and whole pages, which link to each other without a key, and ends elsewhere.
+ */
+export function createInspectLists(storage = defaultStorage()) {
+  let lists = null, trail = null
+  const read = key => { try { return JSON.parse(storage?.getItem(key) ?? 'null') } catch { return null } }
+  const write = (key, value) => { try { storage?.setItem(key, JSON.stringify(value)) } catch { /* Private mode or quota. */ } }
+  function load() {
+    if (lists) return
+    const stored = read(LISTS_KEY), walked = read(TRAIL_KEY)
+    lists = new Map((Array.isArray(stored) ? stored : []).filter(list => typeof list?.key === 'string' && Array.isArray(list.queue))
+      .map(list => [list.key, list.queue.filter(item => typeof item?.id === 'string' && item.id)]))
+    trail = (Array.isArray(walked) ? walked : []).filter(step => typeof step?.key === 'string')
   }
-  let stored = false
-  try {
-    if (storage) {
-      storage.setItem(QUEUE_STORAGE_KEY, JSON.stringify(entries))
-      stored = true
-    }
-  } catch { /* private mode or quota */ }
-  queueMemoryFallback = stored ? null : entries
-  return entries
-}
-
-/** Read the persisted inspect queue from sessionStorage (or memory fallback). */
-export function readInspectQueue(storage = defaultQueueStorage()) {
-  let parsed = queueMemoryFallback
-  if (parsed === null && storage) {
-    try {
-      const raw = storage.getItem(QUEUE_STORAGE_KEY)
-      if (raw !== null) parsed = JSON.parse(raw)
-    } catch { /* ignore */ }
-  }
-  if (!Array.isArray(parsed)) return []
-  return parsed.filter(item => item && typeof item.id === 'string' && item.id)
-}
-
-/** Mark a crop id as reviewed inside the persisted inspect queue so `skipReviewed` stays accurate. */
-export function markInspectQueueReviewed(id, storage = defaultQueueStorage()) {
-  if (typeof id !== 'string' || !id) return false
-  const entries = readInspectQueue(storage)
-  if (!entries.length) return false
-  let changed = false
-  for (const item of entries) {
-    if (item.id === id || item.source_id === id) {
-      if (item.state !== 'checked') {
-        item.state = 'checked'
+  const atOf = key => trail.find(step => step.key === key)?.at ?? null
+  const saveLists = () => write(LISTS_KEY, [...lists].map(([key, queue]) => ({ key, queue: serializeInspectQueue(queue, atOf(key)) })))
+  const saveTrail = () => write(TRAIL_KEY, trail)
+  return {
+    /** Keep `collection`, opened at `id`, and answer its key. An empty one is kept too: its crop was opened alone. */
+    open(collection, id) {
+      load()
+      const key = crypto.randomUUID()
+      lists.set(key, [...collection])
+      while (lists.size > MAX_LISTS) lists.delete(lists.keys().next().value)
+      trail = [...trail.filter(step => lists.has(step.key)), { key, at: id }]
+      saveLists(); saveTrail()
+      return key
+    },
+    get(key) { load(); return lists.get(key) ?? null },
+    /** The crop `at` of a list is on show. */
+    visit(key, at) {
+      load()
+      const last = trail.at(-1)
+      if (!lists.has(key) || last?.key === key && last.at === at) return
+      trail = [...trail.filter(step => step.key !== key), { key, at }]
+      saveTrail()
+    },
+    /** A crop named without its list: the trail's latest list that holds it, or the place the trail had reached. */
+    find(target) {
+      load()
+      const step = trail.findLast(step => lists.get(step.key)?.some(item => showing(item, target)))
+      if (step) return { key: step.key }
+      const last = trail.at(-1)
+      return last && lists.get(last.key)?.length ? { key: last.key, at: last.at } : null
+    },
+    /** The reader closed a list's crop; the list stays for Forward. */
+    leave(key) { load(); trail = trail.filter(step => step.key !== key); saveTrail() },
+    /** The review is over: the next crop page belongs to no list. */
+    end() { load(); if (trail.length) { trail = []; saveTrail() } },
+    /** `target` was reviewed, in every list that holds it. */
+    review(target) {
+      load()
+      let changed = false
+      for (const [key, queue] of lists) {
+        if (!queue.some(item => showing(item, target) && !item.reviewed)) continue
+        lists.set(key, queue.map(item => showing(item, target) ? { ...item, reviewed: true } : item))
         changed = true
       }
-    }
+      if (changed) saveLists()
+    },
   }
-  if (!changed) return false
-  let stored = false
-  try {
-    if (storage) {
-      storage.setItem(QUEUE_STORAGE_KEY, JSON.stringify(entries))
-      stored = true
-    }
-  } catch { /* private mode or quota */ }
-  queueMemoryFallback = stored ? null : entries
-  return true
-}
-
-/** Clear the persisted inspect queue when leaving the crop/page review flow. */
-export function clearInspectQueue(storage = defaultQueueStorage()) {
-  queueMemoryFallback = null
-  try { storage?.removeItem(QUEUE_STORAGE_KEY) } catch { /* ignore */ }
 }

@@ -1,6 +1,5 @@
 <script>
   import { onMount, untrack } from 'svelte'
-  import { replaceState } from '$app/navigation'
   import { page } from '$app/state'
   import BookFilterBar from '../components/BookFilterBar.svelte'
   import DateMark from '../components/DateMark.svelte'
@@ -31,6 +30,7 @@
   import { groupGenreHierarchy, roadmapWorkAnchor } from '../lib/bookHierarchy.js'
   import { t, locale, localize, delocalize } from '../lib/i18n.svelte.js'
   import { rememberLastBrowse } from '../lib/cropReturn.js'
+  import { rewriteAddress } from '../lib/listAddress.js'
   const genreLabel = key => key === 'other' ? t('books.genre.other') : t(`roadmap.stage.${key}`)
   const tagLabel = id => KNOWN_BOOK_TAGS.has(id) ? t(`books.tag.${id}`) : id
   const itemHref = item => item.has_pages === false
@@ -259,7 +259,7 @@
 
   function syncAddress(overrides = {}) {
     const target = address(overrides)
-    replaceState(target, page.state)
+    rewriteAddress(target)
     rememberLastBrowse(target, p => delocalize(p).path)
   }
 

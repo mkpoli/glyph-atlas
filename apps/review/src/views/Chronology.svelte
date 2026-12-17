@@ -5,13 +5,13 @@
   // more with no crop into a marked gap. The crops no source gives a year have a lane of their own. The axis places crops by when their copy was made, or by when their text
   // was composed, and can be narrowed to a script, a style group or a kind of production.
   import { untrack } from 'svelte'
-  import { replaceState } from '$app/navigation'
   import Seo from '../components/Seo.svelte'
   import ScriptText from '../components/ScriptText.svelte'
   import Glyph from '../components/Glyph.svelte'
   import SiteLinks from '../components/SiteLinks.svelte'
   import { t, localize, delocalize, formatNumber, formatYear } from '../lib/i18n.svelte.js'
   import { rememberLastBrowse } from '../lib/cropReturn.js'
+  import { rewriteAddress } from '../lib/listAddress.js'
   import { chronology, chronologyAddress, chronologyName, PRODUCTIONS } from '../lib/chronology.js'
   import { galleryAddress } from '../lib/addresses.js'
   import { FINE_STYLES, parseStyleParam, toggleStyleParam } from '../lib/style.js'
@@ -65,7 +65,7 @@
     chosen = { ...chosen, ...change }
     if ('scope' in change) chosen.script = ''
     const target = localize(chronologyAddress(card.code_point, chosen))
-    replaceState(target, {})
+    rewriteAddress(target, {})
     rememberLastBrowse(target, p => delocalize(p).path)
     const id = ++request
     loading = true; failed = ''

@@ -15,7 +15,7 @@
   import NotificationBell from '$components/NotificationBell.svelte'
   import { createInspector, provideInspector } from '$lib/inspector.svelte.js'
   import { clearCropReturn, consumeCropReturn, isBrowseReturnPath, isCropPath, isPagePath, relocalizeReturnTarget, rememberCropReturn, rememberLastBrowse, shouldClearReturn } from '$lib/cropReturn.js'
-  import { clearInspectQueue, isReviewedItem, markInspectQueueReviewed, nextInspectIndex } from '$lib/inspectQueue.js'
+  import { advanceFrom } from '$lib/inspectQueue.js'
   import { prefetchCrop, forgetCrop } from '$lib/cropCache.js'
   import { number } from '$lib/client.js'
   import { createSession, provideSession } from '$lib/session.svelte.js'
@@ -94,34 +94,33 @@
   })
   // A crop page is a crop opened over the collection; a crop the inspector opened takes over from it.
   // Closing it moves to the collection's address in place, and Back opens it again.
-  // A shallow Back to the list keeps the crop route mounted, so the address must still be the crop's.
-  const routed = $derived(page.data.record && !page.state.closed && !page.state.inspect && /^\/crop\//.test(path) ? { id: page.params.id } : null)
-  const shown = $derived(inspector.shown ?? routed)
-  const index = $derived(inspector.indexFor(shown))
-  const previous = $derived(index > 0 ? () => inspector.stepTo(index - 1) : null)
-  const next = $derived(index >= 0 && index + 1 < inspector.queue.length ? () => inspector.stepTo(index + 1) : null)
+  const routed = $derived(inspector.routed)
+  const shown = $derived(inspector.shown)
+  const place = $derived(inspector.place)
+  const { queue, index, anchor } = $derived(place)
+  const step = to => to >= 0 && to < queue.length ? () => inspector.stepTo(to) : null
+  // From a crop the list does not hold, Previous returns to the one it was reached from.
+  const previous = $derived(step(index >= 0 ? index - 1 : anchor))
+  const next = $derived(anchor >= 0 ? step(anchor + 1) : null)
   // A crop page's record is what its load read. Once this session writes to that crop the record is
   // stale, and handing it to the dialog again (Back, or a link to the same crop) would reopen it at
   // the old revision and have its next save refused; the dialog then reads the crop itself.
   let written = $state({})
-  const advanceIndex = $derived(nextInspectIndex(inspector.queue, index, {
-    skipReviewed: session.state.skipReviewed,
-    isReviewed: item => isReviewedItem(item) || Boolean(written[item.id]),
-  }))
-  const advanceNext = $derived(advanceIndex >= 0 ? () => inspector.stepTo(advanceIndex) : null)
+  const advanceIndex = $derived(advanceFrom(queue, place, { skipReviewed: session.state.skipReviewed }))
+  const advanceNext = $derived(step(advanceIndex))
   const initial = $derived(routed && shown?.id === routed.id && !written[routed.id] ? page.data.record : null)
   // The cut a crop page's address cites, for the crop that page shows.
   const cited = $derived(routed && shown?.id === routed.id ? page.data.cited ?? null : null)
   // The list's own row for the crop on show, drawn while its record loads.
-  const preview = $derived(index >= 0 && inspector.queue[index]?.image ? inspector.queue[index] : null)
+  const preview = $derived(index >= 0 && queue[index].image ? queue[index] : null)
   // The crops either side are read ahead once this one is on show, so stepping finds them ready.
   $effect(() => {
-    const queue = inspector.queue, near = [...new Set([queue[advanceIndex], queue[index + 1], queue[index - 1]].filter(Boolean))]
+    const near = [...new Set([queue[advanceIndex], queue[index + 1], queue[index - 1]].filter(Boolean))]
     // A moment later, so the crop on show is read first.
     const timer = setTimeout(() => { for (const item of near) prefetchCrop(item.id) }, 400)
     return () => clearTimeout(timer)
   })
-  const position = $derived(index >= 0 ? `${number(index + 1)} / ${number(inspector.queue.length)}` : '')
+  const position = $derived(index >= 0 ? `${number(index + 1)} / ${number(queue.length)}` : '')
   $effect(() => { document.documentElement.lang = locale() })
   // Load favourites, preferences, rank chip, and notifications in one bootstrap call per signed-in user.
   $effect(() => {
@@ -174,8 +173,8 @@
   // Set on the document so the single image rule in app.css reaches every view.
   $effect(() => { document.documentElement.dataset.ink = session.state.ink })
   function close() {
-    if (inspector.shown && !inspector.shown.standalone) inspector.close()
-    else if (routed || inspector.shown?.standalone) {
+    if (page.state.inspect && !page.state.inspect.standalone) inspector.close()
+    else if (shown) {
       const raw = consumeCropReturn(p => delocalize(p).path)
       const target = raw ? relocalizeReturnTarget(raw, p => delocalize(p).path, localize) : null
       if (target) goto(target)
@@ -193,20 +192,19 @@
   // labels, or a save that landed after the inspector closed or moved on.
   function reviewed(id, result, was = null) {
     forgetCrop(id)
-    markInspectQueueReviewed(id)
+    inspector.reviewed(id)
     inspector.update?.(id, result, 'saved', was)
     written = { ...written, [id]: true }
   }
   // The reader declined to judge the crop; a round counts it as skipped.
   const skipped = id => inspector.update?.(id, null, 'skipped')
   function saved(id, result, was = null) {
-    forgetCrop(id)
-    markInspectQueueReviewed(id)
-    inspector.update?.(id, result, 'saved', was)
-    written = { ...written, [id]: true }
+    // Where to go on to is settled before the list hears of the save and changes what it shows.
+    const go = session.state.advance ? advanceNext : null
+    reviewed(id, result, was)
     savedNotice = t('app.saved')
     setTimeout(() => savedNotice = '', 2000)
-    if (session.state.advance && advanceNext) advanceNext()
+    if (go) go()
     else close()
   }
   // The address bar, not `page.url`: a view may have rewritten the address in place since the page loaded.
@@ -238,25 +236,24 @@
       const fromPath = delocalize(currentPath).path
       if (isCropPath(toPath) && !isCropPath(fromPath) && !isPagePath(fromPath)) {
         rememberCropReturn(currentPath + currentSearch, p => delocalize(p).path)
+        inspector.finish()
       }
     }
   })
   afterNavigate(navigation => {
-    menu = false; closeMore(); inspector.forget(); noteArrival(navigation.type)
-    const arrived = delocalize(navigation.to?.url.pathname ?? location.pathname).path
+    menu = false; closeMore(); inspector.arrived(navigation.type); noteArrival(navigation.type)
+    // Back to a crop opened over a list navigates to the list, whose address `navigation.to` names; the
+    // address bar has the crop's.
+    const arrived = delocalize(location.pathname).path
     if (shouldClearReturn(arrived)) {
       clearCropReturn()
-      clearInspectQueue()
+      inspector.finish()
     }
-    if (isBrowseReturnPath(arrived) && typeof location !== 'undefined') {
+    if (isBrowseReturnPath(arrived)) {
       rememberLastBrowse(location.pathname + location.search, p => delocalize(p).path)
     }
   })
-  // Restore the persisted inspect queue when returning from `/pages/...` or reloading `/crop/[id]`
-  // so `save & view next` and prev/next navigation continue through the original list.
-  $effect(() => {
-    if (shown && !inspector.queue.length) inspector.restore(shown)
-  })
+  $effect(() => inspector.track())
   // Once the dialog has gone, by its close button or by Back, the focus returns to what opened it.
   let wasShown = false, loadingDialog = false
   $effect(() => { const now = Boolean(shown); void page.state.inspect; inspector.settle(); if (wasShown && !now) inspector.restoreFocus(); wasShown = now })
