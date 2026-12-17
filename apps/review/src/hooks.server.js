@@ -3,7 +3,8 @@ import { version as buildVersion } from '$app/environment'
 import { PASS_HEADER } from '../../cloudflare/src/rateLimit.ts'
 import { LOCALES, LOCALE_COOKIE, isLocale, loadLocale, localize, negotiate } from '$lib/i18n.svelte.js'
 import { THEME_COOKIE, colorScheme, isTheme, themeColorMedia } from '$lib/theme.js'
-import { TYPEFACE_COOKIE, isTypeface, typefaceSheet } from '$lib/typeface.js'
+import { TYPEFACE_COOKIE, isTypeface } from '$lib/typeface.js'
+import { FONT_SOURCE_COOKIE, isFontSource, noscriptTypefaceSheet, typefaceSheetAttrs } from '$lib/fontSource.js'
 import { htmlCacheKey, isCacheableHtmlRequest, isCacheableHtmlResponse, toClientHitResponse, toEdgeCachedResponse } from '$lib/htmlCache.js'
 import { formatServerError } from '$lib/errorPage.js'
 import sealFontSheet from './seal-font.css?url'
@@ -92,6 +93,7 @@ export async function handle({ event, resolve }) {
     await loadLocale(first)
     const theme = isTheme(event.cookies.get(THEME_COOKIE)) ? event.cookies.get(THEME_COOKIE) : 'system'
     const typeface = isTypeface(event.cookies.get(TYPEFACE_COOKIE)) ? event.cookies.get(TYPEFACE_COOKIE) : 'sans'
+    const fontSource = isFontSource(event.cookies.get(FONT_SOURCE_COOKIE)) ? event.cookies.get(FONT_SOURCE_COOKIE) : 'web'
     const strippedPath = '/' + rest.join('/')
     const bridge = globalThis.__GLYPH_ATLAS_API__
     const htmlVersion = bridge?.publicationVersion ?? bridge?.catalogueVersion
@@ -102,13 +104,15 @@ export async function handle({ event, resolve }) {
     if (edgeCache) {
       const pubVersion = await htmlVersion(event.platform.env).catch(() => null)
       if (pubVersion) {
-        cacheKey = htmlCacheKey(event.url, { theme, typeface, buildVersion, pubVersion })
+        cacheKey = htmlCacheKey(event.url, { theme, typeface, fontSource, buildVersion, pubVersion })
         const hit = await edgeCache.match(cacheKey).catch(() => null)
         if (hit) return toClientHitResponse(hit)
       }
     }
     const response = await resolve(event, { transformPageChunk: ({ html }) => html.replace('%lang%', first).replace('%theme%', theme)
-      .replace('%typeface%', typeface).replaceAll('%typeface-sheet%', typefaceSheet(typeface))
+      .replace('%typeface%', typeface).replace('%font-source%', fontSource)
+      .replace('%typeface-sheet-attrs%', typefaceSheetAttrs(typeface, fontSource))
+      .replace('%noscript-typeface-sheet%', noscriptTypefaceSheet(typeface, fontSource))
       .replaceAll('%seal-font-sheet%', sealFontSheet).replaceAll('%tangut-font-sheet%', tangutFontSheet)
       .replace('%color-scheme%', colorScheme(theme))
       .replace('%theme-color-light%', themeColorMedia(theme, 'light')).replace('%theme-color-dark%', themeColorMedia(theme, 'dark')) })
