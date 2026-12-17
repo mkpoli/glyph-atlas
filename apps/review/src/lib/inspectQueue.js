@@ -1,3 +1,7 @@
+const QUEUE_STORAGE_KEY = 'glyph-atlas:inspect-queue'
+const MAX_PERSISTED_QUEUE = 500
+let queueMemoryFallback = null
+
 /**
  * Whether a list's item is the crop the inspector shows (`inspect`, its history entry). An address swap
  * (an old id, or a retired crop, opened as the crop it names now) keeps the id the list asked for (`was`)
@@ -29,4 +33,93 @@ export function nextInspectIndex(queue, fromIndex, { skipReviewed = false, isRev
     if (!isReviewed(queue[i])) return i
   }
   return -1
+}
+
+function defaultQueueStorage() {
+  try { return typeof sessionStorage !== 'undefined' ? sessionStorage : null } catch { return null }
+}
+
+/** Compact serializable queue entries for persisting across `/pages/...` detours and reloads. */
+export function serializeInspectQueue(collection) {
+  if (!Array.isArray(collection) || !collection.length) return []
+  const out = []
+  for (const item of collection) {
+    if (!item || typeof item.id !== 'string' || !item.id) continue
+    const entry = { id: item.id }
+    if (typeof item.source_id === 'string' && item.source_id) entry.source_id = item.source_id
+    if (isReviewedItem(item)) entry.state = 'checked'
+    out.push(entry)
+    if (out.length >= MAX_PERSISTED_QUEUE) break
+  }
+  return out
+}
+
+/** Save the active inspect queue to sessionStorage so advance-on-save and prev/next survive `/pages/...` detours. */
+export function rememberInspectQueue(collection, storage = defaultQueueStorage()) {
+  const entries = serializeInspectQueue(collection)
+  if (!entries.length) {
+    clearInspectQueue(storage)
+    return []
+  }
+  let stored = false
+  try {
+    if (storage) {
+      storage.setItem(QUEUE_STORAGE_KEY, JSON.stringify(entries))
+      stored = true
+    }
+  } catch { /* private mode or quota */ }
+  queueMemoryFallback = stored ? null : entries
+  return entries
+}
+
+/** Read the persisted inspect queue from sessionStorage (or memory fallback). */
+export function readInspectQueue(storage = defaultQueueStorage()) {
+  let raw = null
+  let readOk = false
+  if (storage) {
+    try {
+      raw = storage.getItem(QUEUE_STORAGE_KEY)
+      readOk = true
+    } catch { /* fall back to memory */ }
+  }
+  let parsed = null
+  if (readOk && raw !== null) {
+    try { parsed = JSON.parse(raw) } catch { parsed = null }
+  } else if (!readOk || queueMemoryFallback) {
+    parsed = queueMemoryFallback
+  }
+  if (!Array.isArray(parsed)) return []
+  return parsed.filter(item => item && typeof item.id === 'string' && item.id)
+}
+
+/** Mark a crop id as reviewed inside the persisted inspect queue so `skipReviewed` stays accurate. */
+export function markInspectQueueReviewed(id, storage = defaultQueueStorage()) {
+  if (typeof id !== 'string' || !id) return false
+  const entries = readInspectQueue(storage)
+  if (!entries.length) return false
+  let changed = false
+  for (const item of entries) {
+    if (item.id === id || item.source_id === id) {
+      if (item.state !== 'checked') {
+        item.state = 'checked'
+        changed = true
+      }
+    }
+  }
+  if (!changed) return false
+  let stored = false
+  try {
+    if (storage) {
+      storage.setItem(QUEUE_STORAGE_KEY, JSON.stringify(entries))
+      stored = true
+    }
+  } catch { /* private mode or quota */ }
+  queueMemoryFallback = stored ? null : entries
+  return true
+}
+
+/** Clear the persisted inspect queue when leaving the crop/page review flow. */
+export function clearInspectQueue(storage = defaultQueueStorage()) {
+  queueMemoryFallback = null
+  try { storage?.removeItem(QUEUE_STORAGE_KEY) } catch { /* ignore */ }
 }

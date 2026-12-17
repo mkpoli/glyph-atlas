@@ -15,7 +15,7 @@
   import NotificationBell from '$components/NotificationBell.svelte'
   import { createInspector, provideInspector } from '$lib/inspector.svelte.js'
   import { clearCropReturn, consumeCropReturn, isCropPath, isPagePath, relocalizeReturnTarget, rememberCropReturn, shouldClearReturn } from '$lib/cropReturn.js'
-  import { isReviewedItem, nextInspectIndex } from '$lib/inspectQueue.js'
+  import { clearInspectQueue, isReviewedItem, markInspectQueueReviewed, nextInspectIndex } from '$lib/inspectQueue.js'
   import { prefetchCrop, forgetCrop } from '$lib/cropCache.js'
   import { number } from '$lib/client.js'
   import { createSession, provideSession } from '$lib/session.svelte.js'
@@ -97,7 +97,7 @@
   // A shallow Back to the list keeps the crop route mounted, so the address must still be the crop's.
   const routed = $derived(page.data.record && !page.state.closed && !page.state.inspect && /^\/crop\//.test(path) ? { id: page.params.id } : null)
   const shown = $derived(inspector.shown ?? routed)
-  const index = $derived(inspector.index)
+  const index = $derived(inspector.indexFor(shown))
   const previous = $derived(index > 0 ? () => inspector.step(-1) : null)
   const next = $derived(index >= 0 && index + 1 < inspector.queue.length ? () => inspector.step(1) : null)
   // A crop page's record is what its load read. Once this session writes to that crop the record is
@@ -193,6 +193,7 @@
   // labels, or a save that landed after the inspector closed or moved on.
   function reviewed(id, result, was = null) {
     forgetCrop(id)
+    markInspectQueueReviewed(id)
     inspector.update?.(id, result, 'saved', was)
     written = { ...written, [id]: true }
   }
@@ -200,6 +201,7 @@
   const skipped = id => inspector.update?.(id, null, 'skipped')
   function saved(id, result, was = null) {
     forgetCrop(id)
+    markInspectQueueReviewed(id)
     inspector.update?.(id, result, 'saved', was)
     written = { ...written, [id]: true }
     savedNotice = t('app.saved')
@@ -242,7 +244,15 @@
   afterNavigate(navigation => {
     menu = false; closeMore(); inspector.forget(); noteArrival(navigation.type)
     const arrived = delocalize(navigation.to?.url.pathname ?? location.pathname).path
-    if (shouldClearReturn(arrived)) clearCropReturn()
+    if (shouldClearReturn(arrived)) {
+      clearCropReturn()
+      clearInspectQueue()
+    }
+  })
+  // Restore the persisted inspect queue when returning from `/pages/...` or reloading `/crop/[id]`
+  // so `save & view next` and prev/next navigation continue through the original list.
+  $effect(() => {
+    if (shown && !inspector.queue.length) inspector.restore(shown)
   })
   // Once the dialog has gone, by its close button or by Back, the focus returns to what opened it.
   let wasShown = false, loadingDialog = false
