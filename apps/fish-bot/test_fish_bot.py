@@ -964,7 +964,8 @@ def test_an_issue_a_draft_was_asked_for_is_not_asked_again(tmp_path, label):
     assert [text for text in sent_texts(matrix) if "asked for already" in text or "已經排上草稿 PR" in text]
 
 
-def test_one_person_asks_for_one_draft_a_day_and_all_for_a_few(tmp_path):
+def test_one_person_asks_for_one_draft_a_day_and_all_for_a_few(tmp_path, monkeypatch):
+    monkeypatch.setattr(fish_bot, "DRAFTS_PER_PERSON", 1)
     issues = [fish_bot.IssueRef(number=number, title=f"Thing {number}", labels=(), url=f"https://github.com/mkpoli/glyph-atlas/issues/{number}")
               for number in (1, 2, 3)]
     config = fish_bot.Config(user_id=USER, room_cooldown_seconds=0, context_messages=20, max_drafts_per_day=2)
@@ -1110,7 +1111,7 @@ def test_historical_missed_calls_still_have_a_reason(tmp_path):
 
 
 def test_joined_calls_count_once_toward_passive_limits(tmp_path, monkeypatch):
-    bot, _, store, clock = reading_bot(tmp_path, monkeypatch, max_chats_per_user_per_hour=4)
+    bot, _, store, clock = reading_bot(tmp_path, monkeypatch, max_chats_per_hour=10, max_chats_per_user_per_hour=4)
     bot._call_pause = fish_bot.CALL_PAUSE
     hear(bot, clock, "大肥魚 one", "$one", after=1)
     hear(bot, clock, "大肥魚 two", "$two", after=fish_bot.CALL_PAUSE)
@@ -2551,6 +2552,75 @@ def test_the_characters_tool_costs_no_budget(tmp_path):
     lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "chat.sqlite3"), owner="mkpoli", per_hour=0)
     assert lookup.run("characters", {"text": "字"})["characters"][0]["code_point"] == "U+5B57"
     assert "budget" in lookup.run("web_search", {"query": "x"})["error"]
+
+
+def test_default_quotas_are_unlimited_unless_explicitly_configured(tmp_path, monkeypatch):
+    cfg = fish_bot.Config(user_id=USER)
+    assert cfg.lookup_per_hour is None
+    assert cfg.max_calls_per_hour == 0
+    assert cfg.max_calls_per_user_per_hour == 0
+    assert cfg.max_chats_per_hour == 0
+    assert cfg.max_chats_per_user_per_hour == 0
+    assert cfg.max_drafts_per_day == 0
+    assert cfg.translate_max_per_hour == 0
+    assert fish_bot.CHAT_ROOM_PER_HOUR == 0
+    assert fish_bot.FOLLOW_PER_HOUR == 0
+    assert fish_bot.SCREENSHOT_PER_HOUR == 0
+    assert fish_bot.WELCOME_PER_HOUR == 0
+    assert fish_bot.NOTICES_PER_DAY == 0
+    assert fish_bot.DRAFTS_PER_PERSON == 0
+
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "unlimited.sqlite3"), owner="mkpoli")
+    assert lookup.per_hour is None
+    for _ in range(125):
+        res = lookup.run("web_search", {"query": "古本節用集の研究"})
+        assert "error" not in res
+    assert lookup._used == []
+
+    # Default unlimited calls keep call-history structures empty.
+    bot, _matrix, _store = make_bot(tmp_path / "unlim-bot", config=cfg)
+    for i in range(10):
+        assert bot._within_budget(f"@u{i}:example")
+        bot._record_call(f"@u{i}:example")
+    assert bot._calls == []
+    assert bot._user_calls == {}
+
+    # Explicit per-user cap evicts stale inactive senders once > 1h old.
+    now = [1000.0]
+    monkeypatch.setattr(fish_bot.time, "monotonic", lambda: now[0])
+    capped_cfg = fish_bot.Config(user_id=USER, max_calls_per_user_per_hour=2)
+    capped_bot, _, _ = make_bot(tmp_path / "cap-bot", config=capped_cfg)
+    capped_bot._record_call("@stale:example")
+    assert "@stale:example" in capped_bot._user_calls
+    now[0] += 3601.0
+    assert capped_bot._within_budget("@fresh:example")
+    assert "@stale:example" not in capped_bot._user_calls
+
+    # Setting a global draft cap does not secretly impose a 1/person cap.
+    draft_cfg = fish_bot.Config(user_id=USER, max_drafts_per_day=10)
+    draft_gh = FakeGitHub()
+    draft_bot, _, draft_store = make_bot(tmp_path / "draft-bot", github=draft_gh, config=draft_cfg)
+    draft_store.add_draft(1, "!r:example", "@same:example", fish_bot.now_ms())
+    issue = fish_bot.IssueRef(number=2, title="test", labels=(), url="https://example.org/2")
+    draft_bot._queue("!r:example", issue, "@same:example")
+    assert (2, draft_cfg.draft_label) in draft_gh.labelled
+
+    # Default TranslateService (max_per_hour=0) is unlimited.
+    svc = fish_bot.TranslateService(None, None, token="tok")
+    assert all(svc._take_slot() for _ in range(150))
+
+    # TOML lookup.per_hour rejects booleans/floats and treats <=0 as unlimited.
+    (tmp_path / "tok").write_text("secret")
+    (tmp_path / "key").write_text("secret")
+    base_toml = '[matrix]\ntoken_file = "tok"\n[gemini]\napi_key_file = "key"\n'
+    for bad in ("false", "0.5"):
+        bad_path = tmp_path / f"bad-{bad}.toml"
+        bad_path.write_text(base_toml + f"[lookup]\nper_hour = {bad}\n")
+        with pytest.raises(TypeError, match="lookup.per_hour"):
+            fish_bot.Config.load(bad_path)
+    zero_path = tmp_path / "zero.toml"
+    zero_path.write_text(base_toml + "[lookup]\nper_hour = 0\n")
+    assert fish_bot.Config.load(zero_path).lookup_per_hour is None
 
 
 def test_no_recall_tool_while_memory_is_off(tmp_path):
@@ -5981,8 +6051,8 @@ def test_catch_up_uses_deepseek_budget_and_nudges_empty_content(tmp_path, monkey
     assert store.outcome("$feiyu1")[0] == "caught-up"
     assert any("Roadmap" in msg["body"] for _, msg, _ in matrix.sent)
 
-    # 3. Room hourly cap allows lively rooms past 30 calls/hour without dropping 肥鱼.
-    assert fish_bot.CHAT_ROOM_PER_HOUR >= 90
+    # 3. Room hourly cap is disabled (0 = unlimited) or >= 90 calls/hour so lively rooms never drop 肥鱼.
+    assert fish_bot.CHAT_ROOM_PER_HOUR == 0 or fish_bot.CHAT_ROOM_PER_HOUR >= 90
 
 
 def test_working_ack_cooldown_notice_outbox_flush_and_decide_retry_thinking_off(tmp_path, monkeypatch):
