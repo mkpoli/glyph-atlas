@@ -232,15 +232,30 @@ export function unwrap(tree, path) {
   return replaceAt(tree, path, node.parts.find(part => part !== null) ?? null)
 }
 
+const LINEAR_BINARY = new Set(['⿰', '⿱'])
+
+function flattenLinearTriple(node, n) {
+  if (n !== 3 || !LINEAR_BINARY.has(node.op) || node.parts.length !== 2) return null
+  const [first, second] = node.parts
+  const same = part => isNode(part) && part.op === node.op && !part.marks && !part.note && part.parts.length === 2
+  const left = same(first), right = same(second)
+  if (left === right) return null
+  return left ? [first.parts[0], first.parts[1], second] : [first, second.parts[0], second.parts[1]]
+}
+
 /**
  * `tree` with the node at `path` under the operator `op` instead, its parts kept in order: answers
  * `{ tree }`, or `{ problem: 'drop' }` when `op` takes fewer parts and one it would drop is filled.
  * With `drop`, filled parts move to the front and parts past `op`'s arity are dropped.
- * Parts it takes beyond the old ones are empty slots (⿰亻木 as ⿲ is ⿲亻木⬚).
+ * A nested same-axis binary chain swapped to a ternary operator flattens into its three parts
+ * (⿱⿱木人口 as ⿳ is ⿳木人口). Other parts it takes beyond the old ones are empty slots
+ * (⿰亻木 as ⿲ is ⿲亻木⬚).
  */
 export function swapOp(tree, path, op, { drop = false } = {}) {
   const node = partAt(tree, path), n = arity(op)
   if (!isNode(node) || !n) return { tree }
+  const flattened = flattenLinearTriple(node, n)
+  if (flattened) return { tree: replaceAt(tree, path, { op, parts: flattened }) }
   const surplus = node.parts.slice(n).some(part => part !== null)
   if (surplus && !drop) return { problem: 'drop' }
   const kept = surplus ? node.parts.filter(part => part !== null) : node.parts
