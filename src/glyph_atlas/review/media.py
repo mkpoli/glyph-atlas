@@ -51,6 +51,13 @@ def _resolved(path, device, inode):
     return Path(path).resolve()
 
 
+@lru_cache(maxsize=8192)
+def _transparent(path: Path, stamp: int, size: int) -> bool:
+    """Read the header once per source version, even when many crops share a page."""
+    with Image.open(path) as image:
+        return image.has_transparency_data
+
+
 class MediaCache:
     def __init__(self, *, corpus_root=None, directory=None):
         self.directory = Path(directory) if directory else images.cache_root() / "display-crops"
@@ -108,6 +115,12 @@ class MediaCache:
                 spec = {"source": name, "path": path.relative_to(root).as_posix(),
                     "stamp": stat.st_mtime_ns, "size": stat.st_size,
                     "box": list(box) if box else None, "context": context, "edge": edge}
+                try:
+                    if _transparent(path, stat.st_mtime_ns, stat.st_size):
+                        spec["matte"] = "white"
+                except (OSError, ValueError, Image.DecompressionBombError):
+                    # Defer unreadable sources to materialization as for existing descriptors.
+                    pass
                 if context:
                     # The reach is part of what a context image is, so a wider reach is a new image.
                     from ..context import CONTEXT_REACH
@@ -166,7 +179,11 @@ class MediaCache:
             if (stat.st_mtime_ns, stat.st_size) != (spec["stamp"], spec["size"]):
                 raise ValueError("display source changed before rendering")
             with _IMAGE_SLOTS:
-                page = decoded_image(str(source), spec["stamp"])
+                # Existing descriptors without a matte retain their original RGB rendering.
+                if "matte" not in spec and _transparent(source, spec["stamp"], spec["size"]):
+                    page = decoded_image(str(source), spec["stamp"], None)
+                else:
+                    page = decoded_image(str(source), spec["stamp"])
                 if not spec["box"]:
                     picture = page.copy()
                 elif spec.get("exact"):
