@@ -23,13 +23,15 @@
   let hierarchy = $state.raw(cachedHierarchy)
   let hierarchyFailed = $state(false)
   let hierarchyLoad = null
+  let reloadAllowed = false
   let alive = true
   onMount(() => () => { alive = false })
   function preloadHierarchy({ allowReload = false } = {}) {
+    if (allowReload) reloadAllowed = true
     if (hierarchy || hierarchyLoad) return
     hierarchyFailed = false
     hierarchyLoad = loadLazyComponent(() => import('../lib/bookHierarchy.js'), {
-      onOutdated: () => (allowReload && alive ? reloadIfOutdated({ reload: () => { if (alive) window.location.reload() } }) : false),
+      onOutdated: () => (reloadAllowed && alive ? reloadIfOutdated({ reload: () => { if (alive) window.location.reload() } }) : false),
     }).then(mod => {
       if (mod) {
         cachedHierarchy = mod
@@ -39,6 +41,7 @@
       if (alive) hierarchyFailed = true
     }).finally(() => {
       hierarchyLoad = null
+      reloadAllowed = false
     })
   }
   $effect(() => {
