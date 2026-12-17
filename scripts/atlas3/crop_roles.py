@@ -6,6 +6,7 @@ import argparse
 import gzip
 import hashlib
 import json
+import re
 import sqlite3
 import tempfile
 from contextlib import closing
@@ -28,6 +29,7 @@ class Binding(BaseModel):
     cut: StrictInt = Field(ge=0)
     box: tuple[StrictInt, StrictInt, StrictInt, StrictInt]
     role: UnitRole
+    pack_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
     @model_validator(mode="after")
     def valid_box(self):
@@ -56,13 +58,13 @@ class Binding(BaseModel):
         return {**record, "role": self.role.value}
 
 
-def read_record(packs: Path, place: list, verified: set[str]) -> dict:
+def read_record(packs: Path, place: list, verified: dict[str, str], expected: str | None) -> dict:
     if not isinstance(place, list) or len(place) != 3:
         raise ValueError(f"invalid record location {place}")
     name, offset, size = place
     if (
         not isinstance(name, str)
-        or not addressed(name)
+        or not (addressed(name) or re.fullmatch(r"(?:corpus|pack)-[0-9]{4,}\.bin", name))
         or type(offset) is not int
         or type(size) is not int
         or offset < 0
@@ -70,11 +72,17 @@ def read_record(packs: Path, place: list, verified: set[str]) -> dict:
     ):
         raise ValueError(f"invalid record location {place}")
     path = packs / Path(name).name
+    if addressed(name):
+        if expected is not None and expected != path.stem:
+            raise ValueError(f"conflicting digest for {name}")
+        expected = path.stem
+    if expected is None:
+        raise ValueError(f"{name}: numbered pack requires pack_sha256")
     with path.open("rb") as source:
         if name not in verified:
-            if hashlib.file_digest(source, "sha256").hexdigest() != path.stem:
-                raise ValueError(f"wrong digest for {name}")
-            verified.add(name)
+            verified[name] = hashlib.file_digest(source, "sha256").hexdigest()
+        if verified[name] != expected:
+            raise ValueError(f"wrong digest for {name}")
         if offset + size > path.stat().st_size:
             raise ValueError(f"record outside {name}")
         source.seek(offset)
@@ -102,7 +110,7 @@ def prepare(out: Path, manifest: Path, packs: Path, output: Path) -> tuple[int, 
     if output.exists():
         raise FileExistsError(output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    seen, verified, local = set(), set(), []
+    seen, verified, local = set(), {}, []
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         stage = Path(tmp)
         records = AddressedPacks(stage)
@@ -130,10 +138,12 @@ def prepare(out: Path, manifest: Path, packs: Path, output: Path) -> tuple[int, 
                 if entry.get("id") != uid or entry.get("retired") or bool(place) != bool(kind):
                     raise ValueError(f"{uid}: inconsistent page entry")
                 if kind == 0:
+                    if binding.pack_sha256 is not None:
+                        raise ValueError(f"{uid}: collected crop has no record pack")
                     if binding.update(entry, key, cut):
-                        local.append((uid, binding.model_dump_json()))
+                        local.append((uid, binding.model_dump_json(exclude_none=True)))
                 else:
-                    record = read_record(packs, place, verified)
+                    record = read_record(packs, place, verified, binding.pack_sha256)
                     # Corpus pages group slots by storage order. The physical page lives in the record.
                     if entry.get("cut", cut) != cut or any(
                         entry[k] != record.get(k) for k in ("box", "image", "role") if k in entry

@@ -222,7 +222,14 @@ The two catalogues publish independently.
 | `roles.sqlite` | Collected crops | ID, live crop, page, cut, bounds, image and role |
 | `records.sqlite` | Corpus records in `planned/packs` | ID, live crop, cut and original record pointer |
 
-Follow the immutable pack upload procedure above before publishing archive records.
+For a historical numbered pack such as `corpus-0001.bin`, include `pack_sha256` in each binding
+using the lowercase SHA-256 of the entire original published pack. New packs already have
+content addresses. Skip `address_packs.py` and upload the new packs before publishing archive records.
+
+```sh
+rclone copy planned/packs r2:glyph-atlas/packs --immutable
+```
+
 Refresh derived page indexes after both publications. A later full export should carry the same roles.
 
 ## Review exports

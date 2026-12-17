@@ -2427,3 +2427,24 @@ def test_crop_roles_check_archive_bytes_and_keep_record_fields(layout, monkeypat
         db.execute("UPDATE record_places SET expected_cut=0")
     run(publish, monkeypatch, path)
     assert crop_roles.prepare(root / "out", manifest, target / "packs", tmp_path / "again") == (0, 0)
+
+
+def test_numbered_role_packs_require_a_trusted_digest_on_every_binding(tmp_path):
+    import crop_roles
+
+    record = {"id": "book:g1", "source": {"page_id": "book:1"}}
+    data = b"other" + json.dumps(record).encode()
+    digest = hashlib.sha256(data).hexdigest()
+    name = "corpus-0001.bin"
+    (tmp_path / name).write_bytes(data)
+    place = [name, 5, len(data) - 5]
+    verified = {}
+    assert crop_roles.read_record(tmp_path, place, verified, digest) == record
+    with pytest.raises(ValueError, match="requires pack_sha256"):
+        crop_roles.read_record(tmp_path, place, verified, None)
+    with pytest.raises(ValueError, match="wrong digest"):
+        crop_roles.read_record(tmp_path, place, verified, "0" * 64)
+    with pytest.raises(ValueError, match="invalid record location"):
+        crop_roles.read_record(tmp_path, ["../" + name, *place[1:]], verified, digest)
+    with pytest.raises(ValueError, match="conflicting digest"):
+        crop_roles.read_record(tmp_path, [f"packs/{digest}.bin", *place[1:]], verified, "0" * 64)
