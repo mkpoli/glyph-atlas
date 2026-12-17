@@ -1066,12 +1066,51 @@ export async function setStructureOrder(env: Env, input: Json, actor: string, to
   return { grapheme, order };
 }
 
+export type FormLink = { a: string; b: string; by: string };
+
+/** Reads equivalence links touching any of `forms` (by indexed `form_a` and `form_b` lookups). */
+export async function formLinksOf(env: Env, forms: string[]): Promise<FormLink[]> {
+  const unique = [...new Set(forms.map(f => (f ?? '').trim().normalize('NFC')).filter(Boolean))];
+  if (!unique.length) return [];
+  const jsonList = JSON.stringify(unique);
+  const rows = (await env.ATLAS.prepare(
+    `SELECT form_a, form_b, created_by FROM form_links
+     WHERE form_a IN (SELECT value FROM json_each(?))
+     UNION
+     SELECT form_a, form_b, created_by FROM form_links
+     WHERE form_b IN (SELECT value FROM json_each(?))`
+  ).bind(jsonList, jsonList).all<{ form_a: string; form_b: string; created_by: string }>()).results;
+  return rows.map(r => ({ a: r.form_a, b: r.form_b, by: r.created_by }));
+}
+
+/** Links or unlinks two written forms as equivalent aliases (`POST /atlas/forms/links`). */
+export async function setFormLink(env: Env, input: Json, actor: string, tools: ClaimTools) {
+  const rawA = typeof input.a === 'string' ? input.a.trim().normalize('NFC') : '';
+  const rawB = typeof input.b === 'string' ? input.b.trim().normalize('NFC') : '';
+  if (!rawA || !rawB || [...rawA].length > 64 || [...rawB].length > 64) tools.fail(422, 'Name two forms.');
+  if (rawA === rawB) tools.fail(422, 'A form cannot link to itself.');
+  const [formA, formB] = rawA < rawB ? [rawA, rawB] : [rawB, rawA];
+  const grapheme = typeof input.grapheme === 'string' ? input.grapheme.trim().normalize('NFC').slice(0, 16) : '';
+  const remove = Boolean(input.remove);
+  if (remove) {
+    await env.ATLAS.prepare('DELETE FROM form_links WHERE form_a=? AND form_b=?').bind(formA, formB).run();
+    return { a: formA, b: formB, linked: false };
+  }
+  const now = new Date().toISOString();
+  await env.ATLAS.prepare(
+    `INSERT INTO form_links (form_a, form_b, grapheme, created_by, created_at)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(form_a, form_b) DO NOTHING`
+  ).bind(formA, formB, grapheme, actor, now).run();
+  return { a: formA, b: formB, linked: true, by: actor };
+}
+
 /** A write to the ledger: a claim, an action on one, a crop's form, reading or grapheme, or a fold of a structure. `null` for another path. */
 export async function claimWrite(env: Env, request: Request, path: string, me: { id: string; admin: boolean }, tools: ClaimTools,
   limit: () => Promise<void>, ctx?: ExecutionContext): Promise<Json | Response | null> {
   const acted = path.match(/^\/atlas\/claims\/([^/]+)\/actions$/), picked = path.match(/^\/atlas\/characters\/([^/]+)\/(form|reading|grapheme|structure)$/),
     linked = path.match(/^\/atlas\/forms\/([^/]+)\/(written_for|structure)$/);
-  if (path !== '/atlas/claims' && path !== '/atlas/forms' && path !== '/atlas/structures/folds' && path !== '/atlas/structures/batch' && path !== '/atlas/structures/order' && !acted && !picked && !linked) return null;
+  if (path !== '/atlas/claims' && path !== '/atlas/forms' && path !== '/atlas/forms/links' && path !== '/atlas/structures/folds' && path !== '/atlas/structures/batch' && path !== '/atlas/structures/order' && !acted && !picked && !linked) return null;
   // A claim, an action or a crop's form is a few small rows, and one address is held to a rate.
   await limit();
   const input = await tools.body(request);
@@ -1079,6 +1118,7 @@ export async function claimWrite(env: Env, request: Request, path: string, me: {
   try { target = decodeURIComponent((acted ?? picked ?? linked)?.[1] ?? '') } catch { tools.fail(404, acted ? 'No such claim.' : linked ? 'No such form.' : NOT_HERE) }
   try {
     if (path === '/atlas/forms') return await setForms(env, input, me.id, tools, ctx);
+    if (path === '/atlas/forms/links') return await setFormLink(env, input, me.id, tools);
     if (path === '/atlas/structures/folds') return await setFold(env, input, me.id, tools, ctx);
     if (path === '/atlas/structures/batch') return await setStructuresBatch(env, input, me.id, tools, ctx);
     if (path === '/atlas/structures/order') return await setStructureOrder(env, input, me.id, tools);

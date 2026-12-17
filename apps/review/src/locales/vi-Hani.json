@@ -1793,6 +1793,8 @@
   "structure.disputed": "𠊛讀羣意恪𡗅{item}",
   "structure.empty": "空",
   "structure.invalid": "請入IDS合例。",
+  "structure.link": "連結{a}吧{b}",
+  "structure.unlink": "攑連結{a}吧{b}",
   "structure.merge": "入𠓨{structure}",
   "structure.newPlaceholder": "IDS（例：⿰口犬 / lr口犬）",
   "structure.place": "撻{form}𠓨低",

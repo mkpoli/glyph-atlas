@@ -1871,6 +1871,8 @@
   "structure.disputed": "Readers disagree about {item}",
   "structure.empty": "Empty",
   "structure.invalid": "Write a valid IDS sequence.",
+  "structure.link": "Link {a} and {b}",
+  "structure.unlink": "Unlink {a} and {b}",
   "structure.merge": "Merge into {structure}",
   "structure.newPlaceholder": "IDS (e.g. ⿰口犬 / lr口犬)",
   "structure.place": "Place {form} here",

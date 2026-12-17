@@ -1806,6 +1806,8 @@
   "structure.disputed": "{item}は読者の意見が分かれています",
   "structure.empty": "空",
   "structure.invalid": "有効なIDSを入力してください。",
+  "structure.link": "{a}と{b}を連結",
+  "structure.unlink": "{a}と{b}の連結を解除",
   "structure.merge": "{structure}に併せる",
   "structure.newPlaceholder": "IDS（例: ⿰口犬 / lr口犬）",
   "structure.place": "{form}をここに置く",

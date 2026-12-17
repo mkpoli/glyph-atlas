@@ -296,3 +296,10 @@ export async function setFold(from, into) {
 export async function setStructureOrder(grapheme, order) {
   return await request('/atlas/structures/order', { grapheme, order })
 }
+
+/**
+ * Links or unlinks two written forms (e.g. IDS variants) as an equivalent pair.
+ */
+export async function setFormLink(a, b, { grapheme = '', remove = false } = {}) {
+  return await request('/atlas/forms/links', { a, b, ...(grapheme ? { grapheme } : {}), ...(remove ? { remove: true } : {}) })
+}
