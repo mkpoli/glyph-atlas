@@ -292,15 +292,16 @@ export const listedCropsQuery = () => `SELECT c.id,${DAMAGE_COLUMNS},s.key AS st
   ${DAMAGE_JOIN}`;
 type Listed = DamageRow & { id: number; state: string | null; revision: number; char: string | null; rev: number; x: number | null; y: number | null;
   w: number | null; h: number | null; issue: string | null };
-/** Each listed crop with its bundle entry, by id; a crop not collected or not in its bundle is absent. */
-async function listedCrops(env: Env, ids: number[]): Promise<Map<number, { row: Listed; entry: Json }>> {
+/** Each listed crop with its bundle entry and page metadata, by id; a crop not collected or not in its bundle is absent. */
+async function listedCrops(env: Env, ids: number[]): Promise<Map<number, { row: Listed; entry: Json; page?: Json | null }>> {
   if (!ids.length) return new Map();
   const rows = (await env.ATLAS.prepare(listedCropsQuery()).bind(JSON.stringify(ids)).all<Listed>()).results;
   const pages = new Map(rows.map(row => [pageOf(row.id), row.rev]));
   const bundles = new Map(await Promise.all([...pages].map(async ([page, rev]) => [page, await bundle(env, page, rev)] as const)));
   return new Map(rows.flatMap(row => {
-    const entry = bundles.get(pageOf(row.id))?.bySlot.get(slotOf(row.id));
-    return entry && !entry.retired ? [[row.id, { row, entry }] as const] : [];
+    const b = bundles.get(pageOf(row.id));
+    const entry = b?.bySlot.get(slotOf(row.id));
+    return entry && !entry.retired ? [[row.id, { row, entry, page: b?.page ?? null }] as const] : [];
   }));
 }
 export const listedCorpusCropsQuery = () => `SELECT c.id,c.book,c.kind,c.cut,${DAMAGE_COLUMNS},s.key AS state,c.revision-${MARKS('c')} AS revision,g.text AS char,pg.rev,r.x,r.y,r.w,r.h,
@@ -330,22 +331,24 @@ export const lineQuery = (reach = LINE_REACH) => `WITH RECURSIVE ahead(id,d) AS 
 // What the inspector's line strip needs of each neighbour: the crop as the review path judges it (revision
 // and pixels), the version a claim on it names, its box on the page, the label it carries now, and what is painted in its place until it loads. A crop with no
 // neighbours has an empty line.
-export function lineItems(steps: { d: number; id: number }[], crops: Map<number, { row: Listed; entry: Json }>): Json[] {
+export function lineItems(steps: { d: number; id: number }[], crops: Map<number, { row: Listed; entry: Json; page?: Json | null }>): Json[] {
   const seen = new Set<number>();
   const items = [...steps].sort((a, b) => a.d - b.d).flatMap(step => {
     const found = crops.get(step.id);
     if (!found || seen.has(step.id)) return [];
     seen.add(step.id);
-    const { row, entry } = found;
+    const { row, entry, page } = found;
+    const box = boxOf(row, entry);
+    const pending = row.x !== null && box ? { box_pending: true, ...pendingPreviewFromBundle(entry, page ?? null, box) } : {};
     return [{ id: publicId(row.id), offset: step.d, label: row.char ?? entry.label ?? null, image: entry.image ?? null, revision: row.revision,
-      image_sha256: entry.image_sha256 ?? null, crop_version: cropVersion(publicId(row.id), { ...entry, box: boxOf(row, entry) }), box: boxOf(row, entry),
+      image_sha256: entry.image_sha256 ?? null, crop_version: cropVersion(publicId(row.id), { ...entry, box }), box, ...pending,
       state: recordState(row.state), issue: recordIssue(row.issue), tone: entry.tone ?? null, image_size: entry.image_size ?? null }];
   });
   return items.length > 1 ? items : [];
 }
 // The edge keeps a copy per catalogue version; a review or an undo makes a new key.
 // `LINE_SHAPE` is part of its key: it moves when the answer gains or changes a field.
-const LINE_SHAPE = 3;
+const LINE_SHAPE = 4;
 async function line(env: Env, ctx: ExecutionContext, url: URL, id: number, name: string, reach: number) {
   const key = new Request(`${url.origin}${url.pathname}?r=${reach}&v=${encodeURIComponent(`${LINE_SHAPE}:${await catalogueVersion(env)}`)}`);
   const cached = await caches.default.match(key);
@@ -366,7 +369,7 @@ async function line(env: Env, ctx: ExecutionContext, url: URL, id: number, name:
 // record), a page carries its book's dates and its page on みんなで翻刻. A page is named by its key.
 const PAGE_IMAGE = 3000;
 // Part of the edge key of a page's answer: moves when the answer gains or changes a field.
-const PAGE_SHAPE = 9;
+const PAGE_SHAPE = 10;
 // A hosted photo is named by its path among the site's images and by nothing else.
 const hostedPhoto = (photo: unknown) => typeof photo === 'string' && /^\/atlas\/media\/[a-f0-9]{64}\.webp$/.test(photo) ? photo : null;
 function photoRequest(service: string, width: unknown, height: unknown) {
@@ -379,16 +382,31 @@ function photoRequest(service: string, width: unknown, height: unknown) {
 export function pageView(record: Json, crops: { row: Listed; entry: Json }[]): Json {
   const { crops: _, service, photo, page_number, document, title, ...rest } = record;
   const honkoku = honkokuPage({ page_number }, document);
+  const imageUrl = hostedPhoto(photo) ?? (service ? photoRequest(service, record.width, record.height) : null);
+  const pageW = Number(record.width), pageH = Number(record.height);
+  const fallbackPageBox = imageUrl && pageW > 0 && pageH > 0 ? { x: 0, y: 0, w: pageW, h: pageH } : null;
   return { ...rest, document_id: document, document_title: title, seq: page_number - 1, service: service ?? null,
     ...(honkoku ? { honkoku_url: honkoku } : {}),
-    image_url: hostedPhoto(photo) ?? (service ? photoRequest(service, record.width, record.height) : null), drawable: true,
+    image_url: imageUrl, drawable: true,
     units: crops
       .filter(({ row }) => !(recordState(row.state) === 'flagged' && recordIssue(row.issue) === 'blank'))
-      .map(({ row, entry }) => ({ id: publicId(row.id), line_id: entry.line_id ?? null, box: boxOf(row, entry), character: row.char,
-        ...damageFields(row),
-        ...(entry.source_damage ? { source_damage: entry.source_damage } : {}),
-        ...(entry.role ? { role: entry.role } : {}),
-        code_point: null, image: entry.image ?? null, state: recordState(row.state), issue: recordIssue(row.issue), tone: entry.tone ?? null, image_size: entry.image_size ?? null })) };
+      .map(({ row, entry }) => {
+        const box = boxOf(row, entry);
+        let pending: Record<string, unknown> = {};
+        if (row.x !== null && box) {
+          let preview = pendingPreviewFromBundle(entry, record, box);
+          if (!Object.keys(preview).length && fallbackPageBox
+            && box.x >= 0 && box.y >= 0 && box.x + box.w <= fallbackPageBox.w && box.y + box.h <= fallbackPageBox.h) {
+            preview = { page_image: imageUrl, page_box: fallbackPageBox };
+          }
+          pending = { box_pending: true, ...preview };
+        }
+        return { id: publicId(row.id), line_id: entry.line_id ?? null, box, ...pending, character: row.char,
+          ...damageFields(row),
+          ...(entry.source_damage ? { source_damage: entry.source_damage } : {}),
+          ...(entry.role ? { role: entry.role } : {}),
+          code_point: null, image: entry.image ?? null, state: recordState(row.state), issue: recordIssue(row.issue), tone: entry.tone ?? null, image_size: entry.image_size ?? null };
+      }) };
 }
 async function mixedCuts(env: Env, ctx: ExecutionContext, document: string, book: number, key: string) {
   const mixed = await mixedPages(env, document, ctx);
