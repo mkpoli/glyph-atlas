@@ -1655,22 +1655,49 @@
     let paused = false
     try {
       for (const entry of done.entries ?? []) {
-        try {
-          const current = tileById(entry.item.id) ?? entry.item
-          const withVersion = current.crop_version ? current : { ...current, crop_version: entry.item.crop_version }
+        // Keep the original crop_version recorded by the bulk action so a recut crop is rejected (409)
+        // rather than silently overwriting newer edits.
+        const targetCrop = entry.item
+        let structureDone = Boolean(entry.structureRestored)
+        let latest = targetCrop
+        if (!structureDone) {
           const restore = entry.replaced === UNRESOLVED ? { target: { state: UNRESOLVED } }
             : entry.replaced ? { target: { structure: entry.replaced } } : { target: null }
-          let res = await setForm(withVersion, restore)
-          if (entry.replacedForm) res = await setForm(res.crop, entry.replacedForm)
-          const tile = tileById(entry.item.id)
-          if (tile) {
-            const next = now[tile.id] = { ...tile, structure: res.crop.structure, form: res.crop.form }
-            after[tile.id] = shownAs(next)
+          try {
+            const res = await setForm(targetCrop, restore)
+            latest = res.crop
+            structureDone = true
+            const tile = tileById(targetCrop.id)
+            if (tile) {
+              const next = now[tile.id] = { ...tile, structure: res.crop.structure, form: res.crop.form }
+              after[tile.id] = shownAs(next)
+            }
+          } catch (e) {
+            if (e?.kept) {
+              paused = true
+              structureDone = true
+            } else {
+              leftEntries.push(entry)
+              if (!bulkError) bulkError = failure(e)
+              continue
+            }
           }
-        } catch (e) {
-          if (e?.kept) { paused = true; continue }
-          leftEntries.push(entry)
-          if (!bulkError) bulkError = failure(e)
+        }
+        if (entry.replacedForm) {
+          try {
+            const res = await setForm(latest, entry.replacedForm)
+            const tile = tileById(targetCrop.id)
+            if (tile) {
+              const next = now[tile.id] = { ...(now[tile.id] ?? tile), structure: res.crop.structure, form: res.crop.form }
+              after[tile.id] = shownAs(next)
+            }
+          } catch (e) {
+            if (e?.kept) { paused = true }
+            else {
+              leftEntries.push({ ...entry, structureRestored: structureDone })
+              if (!bulkError) bulkError = failure(e)
+            }
+          }
         }
       }
       if (Object.keys(now).length) {
