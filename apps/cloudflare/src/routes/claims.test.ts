@@ -9,7 +9,7 @@ import { bundleKey, cropId, publicId } from '../atlas3';
 import { claimHistoryQuery, corpusRowQuery, currentClaimsQuery, currentCropClaimsQuery, ledgerActionsQuery, ledgerClaimsQuery, resolveClearQuery,
   resolveSlots, resolveWriteQuery } from '../ledger';
 import { bookDateClaimsQuery, bookDates, bookDatesQuery, bookKeyQuery, claimRead, claimWrite, type ClaimTools, cropNow, cropNowQuery, cropSlotsQuery, formNamesQuery,
-  CUSTOM_STRUCTURE, dissociatedFormsOf, existingFormsQuery, formLinksOf, formOfCrop, ownClaimQuery, ownStructuresBatchQuery, setCropStructure, setForm, setFormLink, setForms, setGrapheme, ownStructuresQuery, setStructure, setStructuresBatch, setStructureOrder, setFold, foldsOf, foldsQuery, ownFoldQuery, ownReadingsQuery, savedRunsQuery, setReading, setWrittenFor, structureId, structureLabelsQuery, structureOrderOf, structuresOf, structuresQuery, claimedStructures, claimedStructuresQuery, wordMethodsQuery, wordNamesQuery, wordOfCrop,
+  boardFormsOf, CUSTOM_STRUCTURE, dissociatedFormsOf, existingFormsQuery, formLinksOf, formOfCrop, ownClaimQuery, ownStructuresBatchQuery, setCropStructure, setForm, setFormLink, setForms, setGrapheme, ownStructuresQuery, setStructure, setStructureBoardForm, setStructuresBatch, setStructureOrder, setFold, foldsOf, foldsQuery, ownFoldQuery, ownReadingsQuery, savedRunsQuery, setReading, setWrittenFor, structureId, structureLabelsQuery, structureOrderOf, structuresOf, structuresQuery, claimedStructures, claimedStructuresQuery, wordMethodsQuery, wordNamesQuery, wordOfCrop,
   writtenForOf, writtenForQuery } from './claims';
 import { cropStructures } from '../cropPanels';
 import { cropReadings } from '../cropReadings';
@@ -1386,6 +1386,28 @@ describe('form structure dissociation', () => {
     }) as any;
     expect(refiled.structures.length).toBe(1);
     expect((await dissociatedFormsOf(env, ['氣'])).has('氣')).toBe(false);
+  });
+});
+
+describe('structure board persisted forms', () => {
+  it('persists added forms per grapheme and removes them cleanly', async () => {
+    const { env, post } = setup();
+    expect(await boardFormsOf(env, '器')).toEqual([]);
+
+    const added = await post('/atlas/structures/forms', { grapheme: '器', form: '木' }) as any;
+    expect(added).toEqual({ grapheme: '器', form: '木', present: true });
+    expect(await boardFormsOf(env, '器')).toEqual(['木']);
+
+    // Idempotent duplicate add
+    await post('/atlas/structures/forms', { grapheme: '器', form: '木' });
+    expect(await boardFormsOf(env, '器')).toEqual(['木']);
+
+    const removed = await post('/atlas/structures/forms', { grapheme: '器', form: '木', remove: true }) as any;
+    expect(removed).toEqual({ grapheme: '器', form: '木', present: false });
+    expect(await boardFormsOf(env, '器')).toEqual([]);
+
+    await expect(post('/atlas/structures/forms', { grapheme: '', form: '木' })).rejects.toThrow('422 Name a grapheme.');
+    await expect(post('/atlas/structures/forms', { grapheme: '器', form: '' })).rejects.toThrow('422 Name a form.');
   });
 });
 

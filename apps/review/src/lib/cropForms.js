@@ -303,3 +303,10 @@ export async function setStructureOrder(grapheme, order) {
 export async function setFormLink(a, b, { grapheme = '', remove = false } = {}) {
   return await request('/atlas/forms/links', { a, b, ...(grapheme ? { grapheme } : {}), ...(remove ? { remove: true } : {}) })
 }
+
+/**
+ * Adds or removes an extra form persisted on a grapheme's 構形 arrangement board.
+ */
+export async function setStructureBoardForm(grapheme, form, { remove = false } = {}) {
+  return await request('/atlas/structures/forms', { grapheme, form, ...(remove ? { remove: true } : {}) })
+}

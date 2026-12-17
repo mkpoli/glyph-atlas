@@ -1136,12 +1136,42 @@ export async function setFormLink(env: Env, input: Json, actor: string, tools: C
   return { a: formA, b: formB, linked: true, by: actor };
 }
 
+/** Extra forms added by readers to a grapheme's 構形 arrangement board (`structure_board_forms`). */
+export async function boardFormsOf(env: Env, grapheme: string): Promise<string[]> {
+  const key = (grapheme ?? '').trim().normalize('NFC');
+  if (!key) return [];
+  const rows = (await env.ATLAS.prepare(
+    `SELECT form FROM structure_board_forms WHERE grapheme=? ORDER BY added_at ASC, form ASC`
+  ).bind(key).all<{ form: string }>()).results;
+  return rows.map(r => r.form);
+}
+
+/** Adds or removes an extra form on a grapheme's 構形 board (`POST /atlas/structures/forms`). */
+export async function setStructureBoardForm(env: Env, input: Json, actor: string, tools: ClaimTools) {
+  const grapheme = typeof input.grapheme === 'string' ? input.grapheme.trim().normalize('NFC') : '';
+  const form = typeof input.form === 'string' ? input.form.trim().normalize('NFC') : '';
+  if (!grapheme || [...grapheme].length > 16) tools.fail(422, 'Name a grapheme.');
+  if (!form || [...form].length > 64) tools.fail(422, 'Name a form.');
+  const remove = Boolean(input.remove);
+  if (remove) {
+    await env.ATLAS.prepare('DELETE FROM structure_board_forms WHERE grapheme=? AND form=?').bind(grapheme, form).run();
+    return { grapheme, form, present: false };
+  }
+  const now = new Date().toISOString();
+  await env.ATLAS.prepare(
+    `INSERT INTO structure_board_forms (grapheme, form, added_by, added_at)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(grapheme, form) DO NOTHING`
+  ).bind(grapheme, form, actor, now).run();
+  return { grapheme, form, present: true };
+}
+
 /** A write to the ledger: a claim, an action on one, a crop's form, reading or grapheme, or a fold of a structure. `null` for another path. */
 export async function claimWrite(env: Env, request: Request, path: string, me: { id: string; admin: boolean }, tools: ClaimTools,
   limit: () => Promise<void>, ctx?: ExecutionContext): Promise<Json | Response | null> {
   const acted = path.match(/^\/atlas\/claims\/([^/]+)\/actions$/), picked = path.match(/^\/atlas\/characters\/([^/]+)\/(form|reading|grapheme|structure)$/),
     linked = path.match(/^\/atlas\/forms\/([^/]+)\/(written_for|structure)$/);
-  if (path !== '/atlas/claims' && path !== '/atlas/forms' && path !== '/atlas/forms/links' && path !== '/atlas/structures/folds' && path !== '/atlas/structures/batch' && path !== '/atlas/structures/order' && !acted && !picked && !linked) return null;
+  if (path !== '/atlas/claims' && path !== '/atlas/forms' && path !== '/atlas/forms/links' && path !== '/atlas/structures/folds' && path !== '/atlas/structures/batch' && path !== '/atlas/structures/order' && path !== '/atlas/structures/forms' && !acted && !picked && !linked) return null;
   // A claim, an action or a crop's form is a few small rows, and one address is held to a rate.
   await limit();
   const input = await tools.body(request);
@@ -1153,6 +1183,7 @@ export async function claimWrite(env: Env, request: Request, path: string, me: {
     if (path === '/atlas/structures/folds') return await setFold(env, input, me.id, tools, ctx);
     if (path === '/atlas/structures/batch') return await setStructuresBatch(env, input, me.id, tools, ctx);
     if (path === '/atlas/structures/order') return await setStructureOrder(env, input, me.id, tools);
+    if (path === '/atlas/structures/forms') return await setStructureBoardForm(env, input, me.id, tools);
     if (linked) return linked[2] === 'structure' ? await setStructure(env, input, target, me.id, tools, ctx)
       : await setWrittenFor(env, input, target, me.id, tools, ctx);
     if (picked) return picked[2] === 'reading' ? await setReading(env, input, target, me.id, tools, ctx)
