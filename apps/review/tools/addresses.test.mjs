@@ -46,7 +46,7 @@ describe('an address', () => {
     expect(galleryPage('/grapheme/U+4EEE')).toEqual({ of: 'grapheme', codePoint: 'U+4EEE' })
     expect(galleryPage('/form/%E3%81%8B%E3%82%9A')).toEqual({ of: 'character', codePoint: 'U+304B U+309A' })
     expect(galleryPage('/character/U+304B-U+309A')).toEqual({ of: 'character', codePoint: 'U+304B U+309A' })
-    for (const path of ['/', '/form/fm%3Aabc', '/forms/U+4EEE', '/grapheme/U+4EEE/x']) expect(galleryPage(path)).toBe(null)
+    for (const path of ['/', '/form/fm%3Aabc', '/form/%E8%AA%AAU+E0102', '/form/%E2%BF%B0%E6%9C%88%E5%85%8A', '/forms/U+4EEE', '/grapheme/U+4EEE/x']) expect(galleryPage(path)).toBe(null)
   })
 })
 
