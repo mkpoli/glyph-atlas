@@ -2,6 +2,7 @@
 // each character's descriptions from `/layers/ids` (BabelStone IDS) with the source regions of
 // each, and the way the tree of them is stepped through by keys.
 import { isComponent, isDescription, isPart, isTianComponent, leaves, parse, unalias, units } from './ids.js'
+import { notoDraws } from './formOffers.js'
 
 /** How many characters the box decomposes at once. */
 export const ROOTS = 8
@@ -92,6 +93,24 @@ export function variants(found) {
     const read = parse(text)
     return { text, regions, tree: read.problem ? null : read.tree }
   })
+}
+
+const LANG_REGION = { 'zh-Hans': 'G', 'zh-CN': 'G', 'zh-HK': 'H', 'zh-MO': 'M', 'zh-Hant': 'T', 'zh-TW': 'T', ja: 'J', ko: 'K', vi: 'V' }
+
+/**
+ * The single IDS that best matches how `char` is visually rendered: when `found` carries multiple
+ * regional shapes, prefer the region matching `lang` (or `J` for characters drawn by Noto CJK JP
+ * when no other region is named), falling back to the first listed variant.
+ */
+export function pickOwnIds(found, { char = '', lang = '' } = {}) {
+  const list = variants(found)
+  if (!list.length) return ''
+  const region = LANG_REGION[lang] || LANG_REGION[lang?.split('-')[0]] || (notoDraws(char) ? 'J' : '')
+  if (region) {
+    const match = list.find(v => v.regions.includes(region))
+    if (match) return match.text
+  }
+  return list[0].text
 }
 
 /** The encoded components an unreadable sequence names, once each, so they can still be opened. */

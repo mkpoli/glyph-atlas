@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { decomposable, lookupChar, namedParts, regionNames, roots, searchParts, startCharacter, tokens, treeKey, unencoded, variants } from '../src/lib/decompose.js'
+import { decomposable, lookupChar, namedParts, pickOwnIds, regionNames, roots, searchParts, startCharacter, tokens, treeKey, unencoded, variants } from '../src/lib/decompose.js'
 
 const ready = (sequences, shapes = []) => ({ status: 'ready', sequences, shapes })
 
@@ -119,5 +119,20 @@ describe('starting from an existing character', () => {
     expect(regionNames('TJ', 'en')).toContain('J ')
     expect(regionNames('US', 'en')).toBe('U UTC · S SAT')
     expect(regionNames('', 'en')).toBe('')
+  })
+})
+
+describe('pickOwnIds', () => {
+  it('returns the character own IDS even when grouped under another structure', () => {
+    expect(pickOwnIds(ready(['⿲彳𮧮亍']), { char: '衞' })).toBe('⿲彳𮧮亍')
+    expect(pickOwnIds(ready(['⿲彳𮧯亍']), { char: '𫟘' })).toBe('⿲彳𮧯亍')
+    expect(pickOwnIds(ready([]), { char: '𽖯' })).toBe('')
+  })
+  it('prefers the J regional shape for Noto CJK JP characters when lang is unset or ja', () => {
+    const qi = ready(['⿳吅犬吅', '⿳吅大吅'], [{ text: '⿳吅犬吅', regions: 'GHTKPV' }, { text: '⿳吅大吅', regions: 'J' }])
+    expect(pickOwnIds(qi, { char: '器' })).toBe('⿳吅大吅')
+    expect(pickOwnIds(qi, { char: '器', lang: 'ja' })).toBe('⿳吅大吅')
+    expect(pickOwnIds(qi, { char: '器', lang: 'zh-Hant' })).toBe('⿳吅犬吅')
+    expect(pickOwnIds(qi, { char: '器', lang: 'ko' })).toBe('⿳吅犬吅')
   })
 })
