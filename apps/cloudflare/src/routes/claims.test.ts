@@ -9,7 +9,7 @@ import { bundleKey, cropId, publicId } from '../atlas3';
 import { claimHistoryQuery, corpusRowQuery, currentClaimsQuery, currentCropClaimsQuery, ledgerActionsQuery, ledgerClaimsQuery, resolveClearQuery,
   resolveSlots, resolveWriteQuery } from '../ledger';
 import { bookDateClaimsQuery, bookDates, bookDatesQuery, bookKeyQuery, claimRead, claimWrite, type ClaimTools, cropNow, cropNowQuery, cropSlotsQuery, formNamesQuery,
-  CUSTOM_STRUCTURE, existingFormsQuery, formLinksOf, formOfCrop, ownClaimQuery, ownStructuresBatchQuery, setCropStructure, setForm, setFormLink, setForms, setGrapheme, ownStructuresQuery, setStructure, setStructuresBatch, setStructureOrder, setFold, foldsOf, foldsQuery, ownFoldQuery, ownReadingsQuery, savedRunsQuery, setReading, setWrittenFor, structureId, structureLabelsQuery, structureOrderOf, structuresOf, structuresQuery, claimedStructures, claimedStructuresQuery, wordMethodsQuery, wordNamesQuery, wordOfCrop,
+  CUSTOM_STRUCTURE, dissociatedFormsOf, existingFormsQuery, formLinksOf, formOfCrop, ownClaimQuery, ownStructuresBatchQuery, setCropStructure, setForm, setFormLink, setForms, setGrapheme, ownStructuresQuery, setStructure, setStructuresBatch, setStructureOrder, setFold, foldsOf, foldsQuery, ownFoldQuery, ownReadingsQuery, savedRunsQuery, setReading, setWrittenFor, structureId, structureLabelsQuery, structureOrderOf, structuresOf, structuresQuery, claimedStructures, claimedStructuresQuery, wordMethodsQuery, wordNamesQuery, wordOfCrop,
   writtenForOf, writtenForQuery } from './claims';
 import { cropStructures } from '../cropPanels';
 import { cropReadings } from '../cropReadings';
@@ -1363,6 +1363,29 @@ describe('form equivalence links', () => {
 
     await expect(post('/atlas/forms/links', { a: first, b: first })).rejects.toThrow('422 A form cannot link to itself.');
     await expect(post('/atlas/forms/links', { a: '', b: second })).rejects.toThrow('422 Name two forms.');
+  });
+});
+
+describe('form structure dissociation', () => {
+  it('dissociates a non-IDS character from its structure and re-associates when filed again', async () => {
+    const { env, post } = setup();
+    expect((await dissociatedFormsOf(env, ['氣'])).has('氣')).toBe(false);
+
+    const out = await post(`/atlas/forms/${encodeURIComponent('氣')}/structure`, {
+      id: crypto.randomUUID(),
+      dissociate: true,
+    }) as any;
+    expect(out.dissociated).toBe(true);
+    expect((await dissociatedFormsOf(env, ['氣'])).has('氣')).toBe(true);
+
+    // Filing it under a structure clears the dissociation
+    const refiled = await post(`/atlas/forms/${encodeURIComponent('氣')}/structure`, {
+      id: crypto.randomUUID(),
+      label: '⿹气米',
+      replace: true,
+    }) as any;
+    expect(refiled.structures.length).toBe(1);
+    expect((await dissociatedFormsOf(env, ['氣'])).has('氣')).toBe(false);
   });
 });
 

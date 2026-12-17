@@ -235,12 +235,12 @@ const filed = new Map()
  * other 構形 are taken back in the same save. Answers `{ structures, replaced }`: the 構形 the form
  * stands under now with who says so, and those of the claims taken back.
  */
-export async function setStructure(form, target, { remove = false } = {}) {
-  const key = [form, JSON.stringify(target), remove].join('\u0000')
+export async function setStructure(form, target, { remove = false, dissociate = false } = {}) {
+  const key = [form, JSON.stringify(target), remove, dissociate].join('\u0000')
   if (!filed.has(key)) filed.set(key, crypto.randomUUID())
   try {
-    const result = await request(`/atlas/forms/${encodeURIComponent(form)}/structure`, { id: filed.get(key), ...target,
-      ...(remove ? { remove: true } : { replace: true }) })
+    const result = await request(`/atlas/forms/${encodeURIComponent(form)}/structure`, { id: filed.get(key), ...(target ?? {}),
+      ...(dissociate ? { dissociate: true } : remove ? { remove: true } : { replace: true }) })
     for (const kept of [...filed.keys()]) if (kept.startsWith(form + '\u0000')) filed.delete(kept)
     return result
   } catch (error) { if (error.status) filed.delete(key); throw error }
