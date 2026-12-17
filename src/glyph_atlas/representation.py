@@ -13,9 +13,10 @@ naming it, and never its identity. A scheme says how the value is read:
   them, each with its own number of operands; its components are ideographs, radicals, strokes,
   katakana letters standing for a component of that shape (コ in ⿱コ疋, which no ideograph writes),
   private-use characters, ？ for a part no character names, or a part no code point names written as
-  its identifier (`&X-00087;`, the top of 合). A description holding such a part has one spelling
-  (`custom_parts.spelt`): ⿱{88}龴, ⿱&CDP-…;龴 and ⿱⿵𠆢一龴 are all ⿱&X-00087;龴. Any other
-  description is kept as written.
+  its identifier (`&X-00087;`, the top of 合). A description holding such a part or a curated
+  lossless component subtree (`data/vocab/ids-folds.tsv`) has one spelling (`custom_parts.spelt`):
+  `⿱{88}龴`, `⿱&CDP-…;龴` and `⿱⿵𠆢一龴` are all `⿱&X-00087;龴`, and `⿱⿰口口命` is `⿱吅命`.
+  Any other description is kept as written.
 - `mj`: an MJ 文字図形名 (`MJ012345`), with the MJ文字情報一覧表 version it was read from when known.
 - `glyphwiki`: a GlyphWiki glyph name (`u2e7c3-j`), with its version when known.
 - `pua`: one private-use character, with the namespace of the mapping it belongs to and that
