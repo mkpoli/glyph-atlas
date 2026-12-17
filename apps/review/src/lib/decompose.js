@@ -95,7 +95,22 @@ export function variants(found) {
   })
 }
 
-const LANG_REGION = { 'zh-Hans': 'G', 'zh-CN': 'G', 'zh-HK': 'H', 'zh-MO': 'M', 'zh-Hant': 'T', 'zh-TW': 'T', ja: 'J', ko: 'K', vi: 'V' }
+function regionOfLang(lang) {
+  if (!lang) return ''
+  const parts = String(lang).toLowerCase().split('-')
+  const base = parts[0]
+  if (base === 'ja') return 'J'
+  if (base === 'ko') return 'K'
+  if (base === 'vi') return 'V'
+  if (base === 'zh') {
+    if (parts.includes('hk')) return 'H'
+    if (parts.includes('mo')) return 'M'
+    if (parts.includes('tw') || parts.includes('hant')) return 'T'
+    if (parts.includes('hans') || parts.includes('cn') || parts.includes('sg')) return 'G'
+    return 'T'
+  }
+  return ''
+}
 
 /**
  * The single IDS that best matches how `char` is visually rendered: when `found` carries multiple
@@ -105,7 +120,7 @@ const LANG_REGION = { 'zh-Hans': 'G', 'zh-CN': 'G', 'zh-HK': 'H', 'zh-MO': 'M', 
 export function pickOwnIds(found, { char = '', lang = '' } = {}) {
   const list = variants(found)
   if (!list.length) return ''
-  const region = LANG_REGION[lang] || LANG_REGION[lang?.split('-')[0]] || (notoDraws(char) ? 'J' : '')
+  const region = regionOfLang(lang) || (notoDraws(char) ? 'J' : '')
   if (region) {
     const match = list.find(v => v.regions.includes(region))
     if (match) return match.text

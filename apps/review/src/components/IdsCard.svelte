@@ -1,3 +1,8 @@
+<script module>
+  const ownCache = new Map()
+  const cropsCache = new Map()
+</script>
+
 <script>
   // What an IDS chip opens (`lib/idsCard.js`): its description as text, coloured by layer with a line
   // under what each operator takes, a button that copies it, and the same layers as boxes laid out as
@@ -16,12 +21,11 @@
   import { formCrops } from '../lib/forms.js'
   import { cropAddress } from '../lib/inspector.svelte.js'
   import { ids as readIds } from '../lib/layers.js'
+  import { isSeal } from '../lib/cardTiers.js'
   import { isFigure } from '../lib/mjFigures.js'
   import { boxLayout, boxSize, height, readSequence, tint } from '../lib/idsView.js'
   import { placeBeside } from '../lib/popoverPlace.js'
   import { t } from '../lib/i18n.svelte.js'
-  const ownCache = new Map()
-  const cropsCache = new Map()
   const FIGURE_CROPS_LIMIT = 6
   let { text = '', char = '', script = '', lang = '', meta = '', side = false, oncompose = null, trigger, stay, leave, hide } = $props()
   let ownIds = $state('')
@@ -32,7 +36,7 @@
   let gwFailed = $state(false)
   let cropsState = $state({ key: '', loading: false, items: [] })
   const figure = $derived(isFigure(char))
-  const canReadOwn = $derived(Boolean(!figure && char && decomposable(char)))
+  const canReadOwn = $derived(Boolean(!figure && char && !isSeal(char) && decomposable(char)))
   const shownMeta = $derived(meta || figInfo?.mj || '')
   const rawText = $derived(
     figure
