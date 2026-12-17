@@ -4,7 +4,7 @@
 
 <script>
   import { onMount } from 'svelte'
-  import { loadLazyComponent } from '../lib/lazyComponent.js'
+  import { loadLazyComponent, reloadIfOutdated } from '../lib/lazyComponent.js'
   import { t } from '../lib/i18n.svelte.js'
 
   let props = $props()
@@ -18,7 +18,9 @@
     failed = false
     loading = true
     try {
-      const mod = await loadLazyComponent(() => import('./IdsComposer.svelte'))
+      const mod = await loadLazyComponent(() => import('./IdsComposer.svelte'), {
+        onOutdated: () => (alive ? reloadIfOutdated({ reload: () => { if (alive) window.location.reload() } }) : false),
+      })
       if (mod) {
         cached = mod
         if (alive) Component = mod
