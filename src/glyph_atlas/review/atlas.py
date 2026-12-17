@@ -535,9 +535,25 @@ def image_size(path: str, stamp: int) -> tuple[int, int] | None:
     return _checked_pixels(path, stamp)[1]
 
 
+_LOSSLESS_FORMATS = frozenset({"PNG", "TIFF", "BMP", "GIF"})
+
+
+def _is_bilevel_l(image: Image.Image) -> bool:
+    """True when a lossless-container grayscale image holds only pure black/white (0 and/or 255)."""
+    if image.mode != "L" or image.format not in _LOSSLESS_FORMATS:
+        return False
+    hist = image.histogram()
+    return all(count == 0 for value, count in enumerate(hist) if value not in (0, 255))
+
+
 @lru_cache(maxsize=3)
 def decoded_image(path: str, stamp: int, matte: str | None = "white") -> Image.Image:
-    """Reuse nearby crops without repeatedly decoding the same manuscript image."""
+    """Reuse nearby crops without repeatedly decoding the same manuscript image.
+
+    Genuine bilevel scans stay in mode `"1"` so display crops encode as lossless WebP
+    instead of lossy RGB. Lossy containers (such as JPEG) are never thresholded, and any
+    `tRNS` transparency metadata is stripped so bilevel outputs stay opaque.
+    """
     with Image.open(path) as image:
         if matte and image.has_transparency_data:
             # A masked crop still stores the original scan under its transparent pixels.
@@ -545,6 +561,14 @@ def decoded_image(path: str, stamp: int, matte: str | None = "white") -> Image.I
             paper = Image.new("RGB", rgba.size, matte)
             paper.paste(rgba, mask=rgba.getchannel("A"))
             return paper
+        if image.mode == "1":
+            copy = image.copy()
+            copy.info.pop("transparency", None)
+            return copy
+        if _is_bilevel_l(image):
+            bilevel = image.point(lambda v: 255 if v else 0, mode="1")
+            bilevel.info.pop("transparency", None)
+            return bilevel
         return image.convert("RGB")
 
 
@@ -559,6 +583,8 @@ def thumbnail(path: str, stamp: int, box: tuple[float, ...] | None, context: boo
             image = image.crop(crop_bounds(image, box, context))
         else:
             image = image.copy()
+        if image.mode != "RGB":
+            image = image.convert("RGB")
         image.thumbnail((640, 640) if context else (240, 280), Image.Resampling.LANCZOS)
         output = io.BytesIO()
         image.save(output, format="JPEG", quality=88)

@@ -294,4 +294,6 @@ def infer(path: str, stamp: int, box: tuple[float, ...] | None) -> dict:
             x, y, w, h = box
             source = source.crop((max(0, int(x)), max(0, int(y)), min(source.width, int(x + w)),
                                   min(source.height, int(y + h))))
+        if source.mode != "RGB":
+            source = source.convert("RGB")
         return recognizer().read(source)

@@ -230,3 +230,65 @@ def test_unreadable_source_only_fails_when_rendered(media):
     url = cache.local(path)
     with pytest.raises(OSError):
         cache.materialize(key(url))
+
+
+def test_bilevel_scans_encode_as_lossless_webp_while_grayscale_and_jpeg_stay_lossy(media, tmp_path):
+    cache, _ = media
+    root = images.images_root()
+
+    # Genuine 1-bit PNG stays mode "1" and encodes as lossless WebP (VP8L chunk).
+    bin_png = root / "bilevel_1bit.png"
+    img1 = Image.new("1", (300, 300), 1)
+    for x in range(40, 120):
+        for y in range(40, 120):
+            if (x + y) % 3 == 0:
+                img1.putpixel((x, y), 0)
+    img1.save(bin_png)
+    bin_url = cache.local(bin_png, (30, 30, 100, 100))
+    bin_bytes = cache.materialize(key(bin_url)).read_bytes()
+    assert bin_bytes[:4] == b"RIFF" and bin_bytes[8:12] == b"WEBP"
+    assert bin_bytes[12:16] == b"VP8L"
+    # Lossless WebP preserves exact black/white pixels.
+    with Image.open(cache.materialize(key(bin_url))) as out:
+        pixels = set(out.convert("L").get_flattened_data())
+        assert pixels <= {0, 255}
+
+    # Lossless 8-bit grayscale PNG containing only 0 and 255 also encodes as VP8L with exact pixels.
+    bilevel_l = root / "bilevel_l.png"
+    img1.convert("L").save(bilevel_l)
+    l_url = cache.local(bilevel_l, (30, 30, 100, 100))
+    l_path = cache.materialize(key(l_url))
+    assert l_path.read_bytes()[12:16] == b"VP8L"
+    with Image.open(l_path) as out, Image.open(cache.materialize(key(bin_url))) as ref:
+        assert list(out.convert("L").get_flattened_data()) == list(ref.convert("L").get_flattened_data())
+
+    # Bilevel PNG carrying a tRNS transparency chunk stays opaque (no RGBA alpha dropout).
+    trns_png = root / "bilevel_trns.png"
+    img1.save(trns_png, transparency=0)
+    trns_url = cache.local(trns_png, (30, 30, 100, 100))
+    with Image.open(cache.materialize(key(trns_url))) as out:
+        assert "A" not in out.getbands()
+
+    # Grayscale PNG with intermediate grey values is never thresholded (stays lossy VP8).
+    gray_png = root / "gray.png"
+    gray = Image.new("L", (300, 300), 240)
+    for x in range(40, 120):
+        gray.putpixel((x, 80), 120)
+    gray.save(gray_png)
+    gray_url = cache.local(gray_png, (30, 30, 100, 100))
+    assert cache.materialize(key(gray_url)).read_bytes()[12:16] == b"VP8 "
+
+    # JPEG container is never thresholded even if it looks high-contrast.
+    jpeg = root / "scan.jpg"
+    img1.convert("RGB").save(jpeg, format="JPEG", quality=95)
+    jpeg_url = cache.local(jpeg, (30, 30, 100, 100))
+    assert cache.materialize(key(jpeg_url)).read_bytes()[12:16] == b"VP8 "
+
+    # Oversized 1-bit crop downscales cleanly via grayscale LANCZOS and thumbnail() returns valid JPEG.
+    big_bin = root / "big_bilevel.png"
+    Image.new("1", (600, 600), 1).save(big_bin)
+    big_url = cache.local(big_bin, (0, 0, 500, 500))
+    with Image.open(cache.materialize(key(big_url))) as out:
+        assert out.format == "WEBP" and max(out.size) <= 280
+    thumb = atlas.thumbnail(str(bin_png), bin_png.stat().st_mtime_ns, (30, 30, 100, 100), False)
+    assert thumb[:2] == b"\xff\xd8"
