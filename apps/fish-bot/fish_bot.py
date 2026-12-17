@@ -14146,12 +14146,24 @@ class Bot:
             empty_reply = not act.say and not act.recap and not (self.lookup is not None and self.lookup.pending_images)
             if empty_reply and (ack_sent or (task == "called" and not act.react and not act.sticker)):
                 line = str(events[trigger]["body"]) if trigger is not None else ""
-                lang = _reply_language(line, room_name=room_name, aliases=self.config.aliases)
-                log.warning(
-                    "empty say for %s in %s (task=%s, ack_sent=%s); posting retry fallback",
-                    event_id, room_id, task, ack_sent,
+                addressed_other_only = (
+                    not ack_sent
+                    and task == "called"
+                    and bool(re.match(r"^\s*@\S+", _mention_scan_text(line)))
+                    and not _mentions_me(line, {}, self.user_id, self.config.display_name, self.config.aliases)
                 )
-                act = dataclasses.replace(act, say=(FAILED_LINES["retry"].get(lang) or FAILED_LINES["retry"]["zh-Hant"],))
+                if addressed_other_only:
+                    log.info(
+                        "staying quiet on empty say for %s in %s (message @-addresses another user without naming bot)",
+                        event_id, room_id,
+                    )
+                else:
+                    lang = _reply_language(line, room_name=room_name, aliases=self.config.aliases)
+                    log.warning(
+                        "empty say for %s in %s (task=%s, ack_sent=%s); posting retry fallback",
+                        event_id, room_id, task, ack_sent,
+                    )
+                    act = dataclasses.replace(act, say=(FAILED_LINES["retry"].get(lang) or FAILED_LINES["retry"]["zh-Hant"],))
             if act.say or act.sticker:
                 self._set_persona_name(DEEPSEEK_DISPLAY_NAME if used_deepseek else GEMINI_DISPLAY_NAME)
             if task == "visit":

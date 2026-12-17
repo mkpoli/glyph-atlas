@@ -1611,6 +1611,24 @@ def test_leading_at_mention_of_another_user_is_not_a_call():
     assert fish_bot.call_of(mentioned_ev, USER, "大肥魚", aliases=fish_bot.DEFAULT_ALIASES) is not None
 
 
+def test_empty_say_on_other_user_at_mention_stays_silent_instead_of_stall_fallback(tmp_path):
+    bot, matrix, store = make_bot(tmp_path)
+    store.set_room(ROOM, "中文", "")
+    bot.gemini.act = lambda *a, **kw: fish_bot.Act(say=(), react_to=None, react="", issue=False)
+    ev = event("@千千结 現在捏", sender="@mkpoli:example", event_id="$qqrep1", **{"m.mentions": {"user_ids": [USER]}})
+    bot.ingest(ROOM, ev, backfilled=False)
+    bot.chat(ROOM, "$qqrep1", fish_bot.Call("chat", "@千千结 現在捏"), sender="@mkpoli:example")
+    bot.deliver(ROOM, everything=True)
+    assert matrix.sent == []
+
+    # Direct call that actually names the bot still gets the retry fallback when say is empty.
+    ev2 = event("大肥鱼，看看", sender="@mkpoli:example", event_id="$qqrep2")
+    bot.ingest(ROOM, ev2, backfilled=False)
+    bot.chat(ROOM, "$qqrep2", fish_bot.Call("chat", "看看"), sender="@mkpoli:example")
+    bot.deliver(ROOM, everything=True)
+    assert len(matrix.sent) == 1 and "卡住" in matrix.sent[0][1]["body"]
+
+
 def test_waits_for_someone_to_finish_before_following(tmp_path, monkeypatch):
     bot, _, _, clock = talking(tmp_path, monkeypatch)
     for number in range(3):
