@@ -16,8 +16,9 @@
   import { CROP_STYLES } from '../lib/cropStyle.js'
   import { isDescription } from '../lib/ids.js'
   import { isFigure } from '../lib/mjFigures.js'
+  import { decomposable } from '../lib/decompose.js'
   import { reportByReason } from '../lib/corrections.js'
-  import { buildIdsMap, buildStructureMap, groupFormList, sortFormList } from '../lib/formSort.js'
+  import { buildIdsMap, buildStructureMap, groupFormList, idsKeyOf, sortFormList } from '../lib/formSort.js'
   import { remember, stored } from '../lib/client.js'
   import { around, formatNumber, t } from '../lib/i18n.svelte.js'
 
@@ -56,11 +57,12 @@
 
 {#snippet choiceBtn(choice)}
   {@const n = countOf(choice)}
-  {@const rich = isDescription(choice.char) || isFigure(choice.char)}
+  {@const idsText = (idsKeyOf(choice, idsMap) || '').split('\0').at(-1) || ''}
+  {@const rich = isDescription(choice.char) || isFigure(choice.char) || decomposable(choice.char)}
   <button type="button" class="bulk-choice" class:active={target === choice.char} aria-pressed={target === choice.char} disabled={busy || runs > 0}
     title={runs ? t('bulk.apply.runs') : rich ? undefined : choice.code_point ?? choice.char}
     onclick={() => { if (target === choice.char) { target = ''; query = '' } else { target = choice.char; query = choice.char } }}>
-    {#if rich}<FormText text={choice.char} script={choice.script} lang="zh" tag={false} />{:else}<ScriptText text={choice.char} script={choice.script} lang="zh" titled={false} />{#if outside(choice.char)}<small class="choice-code">{choice.code_point}</small>{/if}{/if}{#if n > 0}<small class="choice-count">{formatNumber(n)}</small>{/if}
+    <FormText text={choice.char} ids={idsText} script={choice.script} lang="zh" tag={false} />{#if !isDescription(choice.char) && !isFigure(choice.char) && outside(choice.char)}<small class="choice-code">{choice.code_point}</small>{/if}{#if n > 0}<small class="choice-count">{formatNumber(n)}</small>{/if}
   </button>
 {/snippet}
 
