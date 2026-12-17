@@ -27,7 +27,7 @@
   let newLabel = $state(''), creating = $state(false)
   let renaming = $state(null), renameDraft = $state(''), renameComposing = $state(false), renameInput = $state(null)
   let trays = $state([]), folds = $state(new Map()), held = $state(null), lifted = $state(null), over = $state(null), dragging = $state(false)
-  let busy = $state(null), landed = $state(null), error = $state(''), notice = $state(''), said = $state('')
+  let busy = $state(null), landed = $state(null), highlighted = $state(null), error = $state(''), notice = $state(''), said = $state('')
   const me = $derived(signedInUser()?.id ?? null)
   const listed = $derived.by(() => {
     const seen = new Set()
@@ -481,11 +481,20 @@
 
   async function add(item) {
     query = ''
+    error = ''
+    notice = ''
+    highlighted = null
     if (!composable(item.char)) return
     if (!listed.some(form => form.char === item.char)) {
       added = [...added, { char: item.char, script: item.script ?? '', lang: item.lang ?? '' }]
       try { await refresh([item.char]) } catch (failure) { error = failure.message }
     }
+    const trayId = innerOf(item.char)
+    if (trayId) landed = null
+    await tick()
+    if (trayId) landed = trayId
+    highlighted = item.char
+    said = [item.char, trayId ? labelOf(trayId) : ''].filter(Boolean).join(' · ')
     await tick()
     const chip = chipOf(item.char)
     chip?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
@@ -581,6 +590,7 @@
 {#snippet tokens(list)}
   {#each list as form (form.char)}
     <span class="token" class:mine={Boolean(mineOf(form.char))} class:held={held === form.char} class:dragging={dragging && held === form.char} class:saving={busy === form.char}
+      class:highlighted={highlighted === form.char} onanimationend={() => { if (highlighted === form.char) highlighted = null }}
       in:receive={{ key: form.char }} out:send={{ key: form.char }} animate:flip={slide}>{@render token(form)}</span>
   {/each}
 {/snippet}
@@ -682,17 +692,22 @@
   <footer>
     <div class="structure-tools">
       {#if me}
-        <form class="structure-add-form" onsubmit={submitNewFolder}>
-          <label class="sr-only" for="{id}-new-folder">{t('structure.create')}</label>
-          <input id="{id}-new-folder" class="structure-add-input" type="text" bind:value={newLabel}
-            disabled={Boolean(busy)} placeholder={t('structure.newPlaceholder')}
-            onkeydown={handleNewKeydown} />
-          <button type="submit" class="structure-create" disabled={Boolean(busy) || !newLabel.trim()}>+ {t('structure.create')}</button>
-          <button type="button" class="structure-compose-toggle" aria-expanded={creating} disabled={Boolean(busy)}
-            onclick={() => { release(); cancelRename(); creating = !creating; error = '' }}>IDS</button>
-        </form>
+        <div class="structure-tool structure-create-group">
+          <label class="structure-tool-label" for="{id}-new-folder">{t('structure.create')}</label>
+          <form class="structure-add-form" onsubmit={submitNewFolder}>
+            <input id="{id}-new-folder" class="structure-add-input" type="text" bind:value={newLabel}
+              disabled={Boolean(busy)} placeholder={t('structure.newPlaceholder')}
+              onkeydown={handleNewKeydown} />
+            <button type="submit" class="structure-create" disabled={Boolean(busy) || !newLabel.trim()}>+ {t('structure.create')}</button>
+            <button type="button" class="structure-compose-toggle" aria-expanded={creating} disabled={Boolean(busy)}
+              onclick={() => { release(); cancelRename(); creating = !creating; error = '' }}>IDS</button>
+          </form>
+        </div>
       {/if}
-      <CharacterSearch compact codePoints bind:value={query} label={t('form.add')} placeholder={t('search.placeholder')} onselect={add} />
+      <div class="structure-tool structure-form-group">
+        <span class="structure-tool-label" aria-hidden="true">{t('form.add')}</span>
+        <CharacterSearch compact codePoints bind:value={query} label={t('form.add')} placeholder={t('search.placeholder')} onselect={add} />
+      </div>
     </div>
     {#if creating && me}
       <div class="structure-composer">
@@ -772,15 +787,20 @@
   .token.held:not(.dragging){box-shadow:0 0 0 2px var(--accent)}
   .token.dragging{z-index:2;scale:1.06;filter:drop-shadow(0 8px 14px var(--shadow))}
   .token.saving{opacity:.55}
+  .token.highlighted .piece{animation:landed .9s ease-out}
   .ghost{display:inline-flex;align-items:baseline;padding:4px 10px;border:1px dashed var(--accent);border-radius:7px;font-size:22px;line-height:1.2;color:var(--accent);opacity:.75;
     font-family:var(--char-font)}
-  footer{display:flex;flex-direction:column;gap:8px;padding-top:4px;border-top:1px solid var(--line)}
-  .structure-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-  .structure-add-form{display:flex;align-items:center;gap:6px;flex:1 1 260px;min-width:0}
+  footer{display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid var(--line)}
+  .structure-tools{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 16px}
+  .structure-tool{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .structure-create-group{flex:1 1 280px}
+  .structure-form-group{flex:1 1 220px;max-width:300px}
+  .structure-tool-label{font-size:12px;line-height:1.2;color:var(--muted)}
+  .structure-add-form{display:flex;align-items:center;gap:6px;min-width:0}
   .structure-add-input{flex:1 1 140px;min-width:0;padding:6px 9px;font-size:14px;font-family:var(--char-font);border:1px solid var(--line);border-radius:6px;
     background:var(--paper);color:var(--ink)}
   .structure-add-input:focus{outline:none;border-color:var(--accent)}
-  footer :global(.character-search){flex:1 1 200px;max-width:280px;min-width:0}
+  footer :global(.character-search){width:100%;min-width:0}
   .structure-create,.structure-compose-toggle{white-space:nowrap;font-size:13px;padding:6px 10px}
   .structure-compose-toggle[aria-expanded="true"]{color:var(--accent);border-color:var(--accent);background:var(--accent-light)}
   .structure-composer{padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--paper)}
@@ -789,5 +809,5 @@
   .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
   .said{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   @media(max-width:700px){.structure-dialog{padding:16px}.piece,.ghost{font-size:19px;padding:3px 8px}}
-  @media(prefers-reduced-motion:reduce){.tray{transition:none}.tray.landed{animation-duration:1ms}}
+  @media(prefers-reduced-motion:reduce){.tray{transition:none}.tray.landed,.token.highlighted .piece{animation-duration:1ms}}
 </style>
