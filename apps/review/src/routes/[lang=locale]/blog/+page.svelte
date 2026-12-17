@@ -1,9 +1,10 @@
 <script>
   import Seo from '$components/Seo.svelte'
-  import { BLOG_POSTS } from '$lib/blog/posts.js'
-  import { t, localize, formatDate } from '$lib/i18n.svelte.js'
+  import { BLOG_POSTS, resolveBlogPost } from '$lib/blog/posts.js'
+  import { t, locale, localize, formatDate } from '$lib/i18n.svelte.js'
 
   const formattedDate = iso => formatDate(new Date(`${iso}T12:00:00`))
+  const posts = $derived(BLOG_POSTS.map(post => resolveBlogPost(post, locale())))
 </script>
 
 <Seo title={t('blog.title')} description={t('blog.intro')} />
@@ -15,7 +16,7 @@
   </header>
 
   <ol class="blog-list">
-    {#each BLOG_POSTS as post, i (post.slug)}
+    {#each posts as post, i (post.slug)}
       <li class="blog-card">
         <a class="blog-card-link" href={localize(`/blog/${post.slug}`)}>
           <div class="blog-card-media">

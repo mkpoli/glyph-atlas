@@ -2,10 +2,13 @@
   import { page } from '$app/state'
   import Seo from '$components/Seo.svelte'
   import IntroducingGlyphAtlas from '$lib/blog/IntroducingGlyphAtlas.svelte'
-  import { t, localize, formatDate } from '$lib/i18n.svelte.js'
+  import IntroducingGlyphAtlasZh from '$lib/blog/IntroducingGlyphAtlasZh.svelte'
+  import IntroducingGlyphAtlasJa from '$lib/blog/IntroducingGlyphAtlasJa.svelte'
+  import { resolveBlogPost } from '$lib/blog/posts.js'
+  import { t, locale, localize, formatDate } from '$lib/i18n.svelte.js'
 
   let { data } = $props()
-  const post = $derived(data.post)
+  const post = $derived(resolveBlogPost(data.post, locale()))
 
   let zoomed = $state(null)
   let dialogEl = $state(null)
@@ -31,7 +34,7 @@
     headline: post.title,
     description: post.summary,
     datePublished: post.published,
-    inLanguage: 'en',
+    inLanguage: post.lang,
     image: new URL(post.cover.og, page.url.origin).href,
     author: {
       '@type': 'Person',
@@ -58,7 +61,7 @@
   data={jsonLd}
 />
 
-<article class="blog-post">
+<article class="blog-post" lang={post.lang}>
   <header class="blog-header">
     <nav class="blog-breadcrumb" aria-label={t('blog.title')}>
       <a href={localize('/blog')}>← {t('blog.back')}</a>
@@ -82,15 +85,24 @@
       <span>{t('blog.readTime', { minutes: post.readingMinutes })}</span>
     </div>
 
-    {#if post.translations?.length}
-      <div class="blog-translations">
-        <span class="blog-translations-label">{t('blog.alsoIn')}</span>
-        {#each post.translations as tr, i (tr.href)}
+    <div class="blog-translations">
+      <span class="blog-translations-label">{t('blog.alsoIn')}</span>
+      {#each post.siteLanguages as item, i (item.key)}
+        {#if i > 0}<span aria-hidden="true">·</span>{/if}
+        {#if item.key === post.editionKey}
+          <strong class="blog-lang-current">{item.label}</strong>
+        {:else}
+          <a href={localize(`/blog/${post.slug}`, item.locale)} lang={item.locale}>{item.label}</a>
+        {/if}
+      {/each}
+      {#if post.externalEditions?.length}
+        <span aria-hidden="true">|</span>
+        {#each post.externalEditions as ext, i (ext.href)}
           {#if i > 0}<span aria-hidden="true">·</span>{/if}
-          <a href={tr.href} rel="noopener" target="_blank" lang={tr.lang}>{tr.label} ↗</a>
+          <a href={ext.href} rel="noopener" target="_blank" lang={ext.lang}>{ext.label} ↗</a>
         {/each}
-      </div>
-    {/if}
+      {/if}
+    </div>
   </header>
 
   <figure class="blog-hero">
@@ -117,7 +129,13 @@
 
   <div class="blog-prose">
     {#if post.slug === 'introducing-glyph-atlas'}
-      <IntroducingGlyphAtlas onZoom={openZoom} />
+      {#if post.editionKey === 'zh'}
+        <IntroducingGlyphAtlasZh onZoom={openZoom} />
+      {:else if post.editionKey === 'ja'}
+        <IntroducingGlyphAtlasJa onZoom={openZoom} />
+      {:else}
+        <IntroducingGlyphAtlas onZoom={openZoom} />
+      {/if}
     {/if}
   </div>
 
@@ -185,7 +203,7 @@
   .blog-header h1 {
     font-size: clamp(26px, 4.2vw, 36px);
     font-weight: 650;
-    line-height: 1.22;
+    line-height: 1.24;
     letter-spacing: -0.025em;
     color: var(--ink);
   }
@@ -218,6 +236,10 @@
   }
   .blog-translations-label {
     color: var(--muted);
+  }
+  .blog-lang-current {
+    color: var(--ink);
+    font-weight: 600;
   }
   .blog-translations a {
     color: var(--ink-soft);
@@ -342,14 +364,18 @@
     border-radius: 0 10px 10px 0;
     color: var(--ink-soft);
   }
-  .blog-prose :global(.blog-epigraph p[lang="lzh"]) {
+  .blog-prose :global(.blog-epigraph p) {
     font-family: var(--char-font);
     font-size: 15.5px;
     line-height: 1.9;
     margin-bottom: 10px;
     color: var(--ink);
   }
+  .blog-prose :global(.blog-epigraph p:last-child) {
+    margin-bottom: 0;
+  }
   .blog-prose :global(.blog-epigraph-en) {
+    font-family: inherit;
     font-style: italic;
     font-size: 14.5px;
     line-height: 1.7;
