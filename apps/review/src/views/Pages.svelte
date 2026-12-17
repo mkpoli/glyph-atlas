@@ -15,8 +15,10 @@
   import { character as fetchCharacter, cropPixels, request } from '../lib/client.js'
   import {
     buildBatchRequest,
+    computeListScrollTop,
     editHasChanges,
     handlePositions,
+    isUnitHighlighted,
     movePageBox,
     resizePageBox,
   } from '../lib/pageBatchEdit.js'
@@ -36,7 +38,7 @@
   // tiny thumbnails do not starve the primary page photo over HTTP/2.
   let thumbsReady = $state(Boolean(first && !first.image_url))
   let pageImg = $state(null)
-  let stage = $state(null), list = $state(null), scale = $state(1), tx = $state(0), ty = $state(0), fitted = 1
+  let stage = $state(null), asideEl = $state(null), listEl = $state(null), scale = $state(1), tx = $state(0), ty = $state(0), fitted = 1
   let drawing = $state(false), draft = $state(null), busy = $state(false), open = $state(null)
   let editing = $state(false), adding = $state(false), selectedId = $state(null), edits = $state({}), newBoxes = $state([]), saveProgress = $state(null)
   let orderIds = $state(null), orderReset = $state(false), showFrames = $state(true), showNumbers = $state(false), showHelp = $state(false)
@@ -112,7 +114,10 @@
     editing = !editing
     if (editing) {
       drawing = false
-      if (!selectedId && focus && unitById(focus)) selectedId = focus
+      if (!selectedId && focus && unitById(focus)) {
+        selectedId = focus
+        tick().then(() => scrollListToUnit(focus, { align: 'center' }))
+      }
     } else {
       adding = false
       selectedId = null
@@ -188,6 +193,7 @@
     if (clamped === fromIndex) return
     orderIds = moveUnitOrder(ids, fromIndex, clamped)
     orderReset = false
+    if (selectedId) tick().then(() => scrollListToUnit(selectedId, { align: 'nearest' }))
   }
 
   function resetOrder() {
@@ -324,6 +330,30 @@
     tx = (r.width - data.width * scale) / 2
     ty = (r.height - data.height * scale) / 2
   }
+  function scrollListToUnit(unitId, { align = 'center' } = {}) {
+    if (!unitId) return
+    const item = listEl
+      ? Array.from(listEl.querySelectorAll('button[data-unit]')).find(el => el.dataset.unit === unitId)
+      : null
+    if (!item) return
+    const listScrolls = Boolean(listEl && listEl.scrollHeight > listEl.clientHeight)
+    if (listScrolls) {
+      listEl.scrollTop = computeListScrollTop(
+        listEl.getBoundingClientRect(),
+        item.getBoundingClientRect(),
+        listEl.scrollTop,
+        { align },
+      )
+    }
+    if (asideEl && asideEl.scrollHeight > asideEl.clientHeight) {
+      asideEl.scrollTop = computeListScrollTop(
+        asideEl.getBoundingClientRect(),
+        item.getBoundingClientRect(),
+        asideEl.scrollTop,
+        { align: listScrolls ? 'nearest' : align },
+      )
+    }
+  }
   /** Opens on the focused crop: centred, its longer side a twelfth of the view's shorter one, or the whole page if that is nearer. */
   function centreFocus() {
     const box = data?.units.find(unit => unit.id === focus)?.box
@@ -332,10 +362,7 @@
     scale = Math.min(8, Math.max(fitted, Math.min(r.width, r.height) / (Math.max(box.w, box.h) * 12)))
     tx = r.width / 2 - (box.x + box.w / 2) * scale
     ty = r.height / 2 - (box.y + box.h / 2) * scale
-    const item = list?.querySelector('button.focused')
-    if (!item) return
-    const a = item.getBoundingClientRect(), b = list.getBoundingClientRect()
-    list.scrollTop += a.top - b.top - (b.height - a.height) / 2
+    scrollListToUnit(focus, { align: 'center' })
   }
   function zoomAt(factor, cx, cy) {
     const next = Math.min(8, Math.max(fitted * 0.5, scale * factor))
@@ -413,7 +440,13 @@
     const finished = drag
     drag = null
     if (!finished) return
-    if (finished.kind === 'resize' || finished.kind === 'move') return
+    if (finished.kind === 'resize') return
+    if (finished.kind === 'move') {
+      if (!finished.moved && finished.unit?.id) {
+        tick().then(() => scrollListToUnit(finished.unit.id, { align: 'center' }))
+      }
+      return
+    }
     if (finished.kind === 'add-new') {
       const box = draft
       draft = null
@@ -423,7 +456,10 @@
       selectedId = id
       entryPopupId = id
       adding = false
-      tick().then(() => popupInput?.focus())
+      tick().then(() => {
+        popupInput?.focus()
+        scrollListToUnit(id, { align: 'center' })
+      })
       return
     }
     if (finished.kind === 'pan') {
@@ -431,7 +467,10 @@
       const id = !finished.moved && finished.target?.dataset?.unit
       if (id) {
         const unit = unitById(id)
-        if (editing) selectedId = unit?.id ?? null
+        if (editing) {
+          selectedId = unit?.id ?? null
+          if (unit?.id) tick().then(() => scrollListToUnit(unit.id, { align: 'center' }))
+        }
         else choose(unit)
       } else if (!finished.moved && editing) {
         selectedId = null
@@ -449,7 +488,10 @@
         editing = true
         selectedId = result.item.id
         entryPopupId = result.item.id
-        tick().then(() => popupInput?.focus())
+        tick().then(() => {
+          popupInput?.focus()
+          scrollListToUnit(result.item.id, { align: 'center' })
+        })
       }
     } catch (e) { error = e.message }
     finally { busy = false }
@@ -471,6 +513,7 @@
     if (editing) {
       selectedId = unit.id
       centreUnit(unit)
+      tick().then(() => scrollListToUnit(unit.id, { align: 'nearest' }))
       return
     }
     if (onPage(unit)) open = unit
@@ -676,7 +719,7 @@
                         class:manual={unit.manual || (unit.detected && !unit.proposed)}
                         class:proposed={unit.proposed}
                         class:unidentified={!effectiveChar(unit)}
-                        class:focused={unit.id === focus}
+                        class:focused={!editing && unit.id === focus}
                         class:edited={isEdited(unit)}
                         class:bad-crop={Boolean(edits[unit.id]?.badCrop || edits[unit.id]?.retire)}
                         class:selected={editing && unit.id === selectedId}
@@ -781,7 +824,7 @@
           </div>
         {/if}
       </div>
-      <aside class="page-boxes" bind:this={list}>
+      <aside class="page-boxes" bind:this={asideEl}>
         <h2>{t('pages.boxes.count', { count: shownUnits.length })}{#if proposedCount}<span class="proposed-count">{t('pages.boxes.proposed', { count: proposedCount })}</span>{/if}</h2>
         {#if editing && allUnits.length > 1}
           <div class="order-toolbar" role="group" aria-label={t('pages.order.title')}>
@@ -871,9 +914,10 @@
         {/if}
         {#if data.drawable && !editing}<p class="page-note">{t('pages.draw.hint')}</p>{/if}
         {#if shownUnits.length}
-          <ul>
+          <ul bind:this={listEl}>
             {#each shownUnits as unit (unit.id)}
               {@const idx = position.get(unit.id)}
+              {@const highlighted = isUnitHighlighted(unit.id, { editing, selectedId, focus })}
               <li class:drop-target={editing && dropIndex === idx && dragIndex !== idx}
                   draggable={editing}
                   ondragstart={e => {
@@ -896,11 +940,12 @@
                     moveInOrder(from, idx)
                   }}
                   ondragend={() => { dragIndex = -1; dropIndex = -1 }}>
-                <button data-role={unitRole(unit)} title={origin(unit)} onclick={() => choose(unit)}
+                <button data-unit={unit.id} data-role={unitRole(unit)} title={origin(unit)} onclick={() => choose(unit)}
                         class:manual={onPage(unit) && !unit.proposed}
                         class:proposed={unit.proposed}
-                        class:focused={unit.id === focus || (editing && unit.id === selectedId)}
-                        class:edited={isEdited(unit)}>
+                        class:focused={highlighted}
+                        class:edited={isEdited(unit)}
+                        aria-current={highlighted ? 'true' : undefined}>
                   {#if editing}<span class="drag-grip" aria-hidden="true">⋮⋮</span>{/if}
                   <span class="box-seq">{idx + 1}</span>
                   <span class="box-glyph" style:background={unit.tone ?? undefined}>{#if unit.image && thumbsReady}<img src={unit.image} alt="" loading="lazy" decoding="async" fetchpriority="low" />{:else if !unit.image && isDescription(effectiveChar(unit))}<FormText text={effectiveChar(unit)} inline card={false} />{:else if !unit.image && effectiveChar(unit)}<ReferenceGlyph char={effectiveChar(unit)} code_point={unit.code_point ?? ''} size="sm" />{:else if !unit.image}<span class="box-none">?</span>{/if}</span>
@@ -994,7 +1039,7 @@
   .page-stage.drawing .unit-box{pointer-events:none}
   .draft-box{fill:light-dark(#6356e526, #6356e526);stroke:var(--accent-solid);stroke-width:2;stroke-dasharray:4 3}
   .stage-status{position:absolute;left:12px;bottom:12px;background:var(--toast-surface);color:var(--on-color);border-radius:20px;padding:6px 14px;font-size:12px}
-  .batch-panel{display:grid;gap:8px;padding:10px;margin:8px 0 4px;border:1px solid var(--line);border-radius:8px;background:var(--surface-badge)}
+  .batch-panel{flex:none;display:grid;gap:8px;padding:10px;margin:8px 0 4px;border:1px solid var(--line);border-radius:8px;background:var(--surface-badge)}
   .batch-field{display:grid;gap:4px;font-size:11px;color:var(--muted)}
   .batch-char-row{display:flex;align-items:center;gap:6px}
   .batch-char-row input{flex:1;min-width:0;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font-size:15px}
@@ -1009,11 +1054,11 @@
   .batch-flag.negative{color:light-dark(#c62828, #ff6b60);border-color:light-dark(#d9302544, #ff6b6055)}
   .batch-flag.negative:hover{background:light-dark(#d93025, #e05246);border-color:transparent;color:#fff}
   .page-boxes li button.edited small{color:light-dark(#0e8a7a, #3ec4b2);font-weight:600}
-  .page-note{font-size:12px;color:var(--muted)}
+  .page-note{flex:none;font-size:12px;color:var(--muted)}
   .page-note.missing{padding:40px;text-align:center}
-  .page-boxes{overflow:auto;border-left:1px solid var(--line);padding-left:16px}
-  .page-boxes h2{font-size:13px;font-weight:500;margin-bottom:6px}
-  .page-boxes ul{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:4px}
+  .page-boxes{display:flex;flex-direction:column;min-height:0;overflow-y:auto;border-left:1px solid var(--line);padding-left:16px}
+  .page-boxes h2{flex:none;font-size:13px;font-weight:500;margin-bottom:6px}
+  .page-boxes ul{flex:1 1 180px;min-height:140px;overflow-y:auto;align-content:start;list-style:none;margin:12px 0 0;padding:0 2px 4px 0;display:grid;gap:4px}
   .page-boxes li{display:flex;align-items:center;gap:4px}
   .page-boxes li button{display:flex;align-items:center;gap:10px;flex:1;min-width:0;padding:6px 8px;border:1px solid transparent;background:transparent;text-align:left;font-size:12px}
   .page-boxes li .box-remove-inline{flex:none;width:24px;height:24px;padding:0;justify-content:center;font-size:15px;color:var(--muted);border-radius:5px}
@@ -1031,7 +1076,7 @@
   .order-badge{pointer-events:none}
   .order-badge text{fill:light-dark(#5a3900, #5a3900);stroke:light-dark(#fff, #fff);stroke-width:3px;paint-order:stroke;font-weight:700;font-variant-numeric:tabular-nums}
   .order-badge.selected text{fill:var(--accent-solid)}
-  .order-toolbar{display:grid;gap:6px;padding:8px 10px;margin:8px 0 4px;border:1px solid var(--line);border-radius:8px;background:var(--surface-badge)}
+  .order-toolbar{flex:none;display:grid;gap:6px;padding:8px 10px;margin:8px 0 4px;border:1px solid var(--line);border-radius:8px;background:var(--surface-badge)}
   .order-label{font-size:11px;color:var(--muted);font-weight:500}
   .order-buttons{display:flex;flex-wrap:wrap;gap:5px}
   .order-buttons button{font-size:11px;padding:4px 8px}
@@ -1045,9 +1090,14 @@
   .drag-grip{color:var(--muted);font-size:11px;cursor:grab;user-select:none;letter-spacing:-1px}
   .box-seq{min-width:20px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;text-align:right;flex:none}
   .page-boxes li.drop-target{border-top:2px solid var(--accent-solid)}
+  @media(max-height:560px){
+    .page-boxes{display:block;overflow:auto}
+    .page-boxes ul{min-height:0;overflow:visible}
+  }
   @media(max-width:700px){
     .page-view{height:calc(100dvh - 73px);padding:0 16px 12px}
     .page-workspace{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}
-    .page-boxes{border-left:0;padding-left:0;max-height:160px}
+    .page-boxes{display:block;overflow:auto;border-left:0;padding-left:0;max-height:160px}
+    .page-boxes ul{min-height:0;overflow:visible}
   }
 </style>
