@@ -508,3 +508,11 @@ def test_the_site_unifies_the_nine_corroborated_variant_pairs():
         ("蟻", "螘"), ("訛", "譌"), ("貌", "皃"), ("飼", "飤"),
     ]:
         assert refs.grapheme(refs.to_code_point(variant)) == refs.to_code_point(head)
+
+
+def test_the_site_unifies_the_twelve_corroborated_variant_pairs():
+    for head, variant in [
+        ("猿", "猨"), ("丐", "匃"), ("坑", "阬"), ("愧", "媿"), ("捍", "扞"), ("涎", "㳄"),
+        ("燕", "鷰"), ("砧", "碪"), ("粗", "觕"), ("耨", "鎒"), ("針", "鍼"), ("馘", "聝"),
+    ]:
+        assert refs.grapheme(refs.to_code_point(variant)) == refs.to_code_point(head)
