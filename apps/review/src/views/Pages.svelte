@@ -12,6 +12,7 @@
   import CopyValue from '../components/CopyValue.svelte'
   import { isDescription } from '../lib/ids.js'
   import { sameBox } from '../lib/cropBox.js'
+  import { pendingCropWindow } from '../lib/cropPaint.js'
   import { viewerLinks } from '../lib/iiifViewers.js'
   import { pageRecord, drawBox, updateManualBox, savePageOrder } from '../lib/pages.js'
   import { character as fetchCharacter, cropPixels, request } from '../lib/client.js'
@@ -74,8 +75,7 @@
   }
   const hasSidebarPreview = unit => Boolean(unit && (
     unit.image
-    || (unit.box_pending && (unit.page_image || unit.context_image || data?.image_url))
-    || (sidebarCropBox(unit) && (unit.page_image || unit.context_image || data?.image_url))
+    || pendingCropWindow(sidebarGlyphItem(unit), sidebarCropBox(unit))
   ))
   const effectiveChar = unit => (unit ? (unit.isNew ? (unit.character ?? '') : (edits[unit.id]?.character ?? unit.character ?? '')) : '')
   const pageWritingMode = $derived(resolvePageWritingMode(data))
