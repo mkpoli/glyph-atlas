@@ -36,10 +36,12 @@ export function sortForms(char, figures, shapes) {
   const offered = drawn ? figures.filter(figure => !figure.default) : figures
   const described = new Set()
   for (const figure of offered) {
-    if (!figure.ids) continue
-    described.add(figure.ids)
-    const plain = figure.ids.replace(/[\u{E0100}-\u{E01EF}]/gu, '')
-    if (plain !== figure.ids) described.add(plain)
+    if (figure.ids) {
+      described.add(figure.ids)
+      const plain = figure.ids.replace(/[\u{E0100}-\u{E01EF}]/gu, '')
+      if (plain !== figure.ids) described.add(plain)
+    }
+    if (figure.alias) described.add(figure.alias)
   }
   const drawnAlike = shape => drawn && shape.regions.includes('J')
   const same = shape => drawnAlike(shape) || described.has(shape.text) || Boolean(shape.chars?.length)

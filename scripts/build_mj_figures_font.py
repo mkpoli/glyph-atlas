@@ -101,12 +101,16 @@ def descriptions():
        or an encoded character with a single unambiguous IDS in han-ids.tsv)."""
     seq_rows = {}
     by_seq = {}
+    aliases = {}
     for row in gzip.decompress(download(DESCRIPTIONS, 'ivd-sequences.tsv.gz').read_bytes()).decode('utf-8').splitlines()[1:]:
         fields = row.split('\t')
         seq_rows[fields[0]] = fields
-        ids = fields[4] or fields[3]
+        coarse, finer = fields[3], fields[4]
+        ids = finer or coarse
         if ids:
             by_seq[fields[0]] = ids
+            if finer and coarse and re.sub(r'[\U000E0100-\U000E01EF]', '', finer) != coarse:
+                aliases[fields[0]] = coarse
 
     # Resolve `conflict` sequences from per-witness readings (preferring IPAmj for Moji_Joho figures).
     witness_readings = defaultdict(list)
@@ -136,24 +140,36 @@ def descriptions():
                 adj[b].append((a, witness))
     unambig = unambiguous_han_ids()
     witness_rank = {'ipamj': 0, 'glyphwiki': 1, 'noto': 2}
-    for seq, fields in seq_rows.items():
+    sorted_neighbors = {
+        seq: sorted(adj.get(seq, ()), key=lambda item: (witness_rank.get(item[1], 9), item[0]))
+        for seq in seq_rows
+    }
+    # Pass 1: direct same-glyph encoded character matches (unambiguous single IDS in han-ids.tsv).
+    for seq in seq_rows:
         if seq in by_seq:
             continue
-        neighbors = sorted(adj.get(seq, ()), key=lambda item: (witness_rank.get(item[1], 9), item[0]))
-        sib_ids = next((by_seq[b] for b, _ in neighbors if b in by_seq), None)
-        if sib_ids:
-            by_seq[seq] = sib_ids
-            continue
-        for b, _ in neighbors:
+        for b, _ in sorted_neighbors[seq]:
             m = re.match(r'^U\+([0-9A-F]+)', b)
             if m:
                 char = chr(int(m.group(1), 16))
                 if char in unambig:
                     by_seq[seq] = unambig[char]
                     break
+    # Pass 2: fixed-point propagation across same-glyph IVS siblings so row order never matters.
+    changed = True
+    while changed:
+        changed = False
+        for seq in seq_rows:
+            if seq in by_seq:
+                continue
+            sib_ids = next((by_seq[b] for b, _ in sorted_neighbors[seq] if b in by_seq), None)
+            if sib_ids:
+                by_seq[seq] = sib_ids
+                changed = True
 
     by_text = {seq_rows[seq][1]: ids for seq, ids in by_seq.items()}
-    return {**by_text, **IDS_OVERRIDES}
+    alias_by_text = {seq_rows[seq][1]: alias for seq, alias in aliases.items() if seq_rows[seq][1] not in IDS_OVERRIDES}
+    return {**by_text, **IDS_OVERRIDES}, alias_by_text
 
 
 def figures():
@@ -189,15 +205,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--json-only', action='store_true', help='Regenerate mj-figures-*.json without re-subsetting .woff2 fonts')
     args = parser.parse_args()
-    wanted, described = figures(), descriptions()
+    wanted = figures()
+    described, aliases = descriptions()
     OUT.mkdir(parents=True, exist_ok=True)
     codes, files = list(wanted), []
+    def entry(text, mj, default):
+        ids = described.get(text, '')
+        alias = aliases.get(text, '')
+        return [text, mj, default, ids, alias] if alias else [text, mj, default, ids]
     if args.json_only:
         for i in range(0, len(codes), CHUNK):
             part = codes[i:i + CHUNK]
             name = f'mj-figures-{i // CHUNK:02d}.json'
             (OUT / name).write_text(json.dumps(
-                {chr(code): [[text, mj, default, described.get(text, '')] for text, mj, default in wanted[code]] for code in part},
+                {chr(code): [entry(text, mj, default) for text, mj, default in wanted[code]] for code in part},
                 ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
         total = sum(map(len, wanted.values()))
         with_ids = sum(1 for rows in wanted.values() for text, _, _ in rows if described.get(text))
@@ -221,7 +242,7 @@ def main():
         name = f'mj-figures-{i // CHUNK:02d}.woff2'
         font.save(OUT / name)
         (OUT / name.replace('.woff2', '.json')).write_text(json.dumps(
-            {chr(code): [[text, mj, default, described.get(text, '')] for text, mj, default in wanted[code]] for code in part},
+            {chr(code): [entry(text, mj, default) for text, mj, default in wanted[code]] for code in part},
             ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
         files.append([name.removesuffix('.woff2'), part[0], part[-1]])
     (OUT / 'figures.json').write_text(json.dumps({

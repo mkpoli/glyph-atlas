@@ -26,7 +26,9 @@ export async function figuresOf(char) {
   if (!file) return []
   const [name] = file
   if (!figures.has(name)) figures.set(name, read(`/fonts/mj/${name}.json`).catch(error => { figures.delete(name); throw error }))
-  return ((await figures.get(name))[char] ?? []).map(([text, mj, isDefault, ids]) => ({ char: text, mj, default: isDefault, ids }))
+  return ((await figures.get(name))[char] ?? []).map(([text, mj, isDefault, ids, alias]) => (
+    alias ? { char: text, mj, default: isDefault, ids, alias } : { char: text, mj, default: isDefault, ids }
+  ))
 }
 
 const faces = new Map()
