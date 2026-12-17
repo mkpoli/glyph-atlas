@@ -10541,6 +10541,7 @@ def test_edit_roadmap_entry_and_apply_overrides_in_site_state(tmp_path, monkeypa
 
     # Prompt and submit_roadmap_iiif tool spec must not tell the model curated entries require maintainer issues.
     assert "static curated entry needs maintainer edits" not in fish_bot.PERSONA_CORE
+    assert "rm / RM = Roadmap" in fish_bot.PERSONA_CORE
     specs = {t["name"]: t["description"] for t in lookup.specs()}
     assert "edit_roadmap_entry" in specs
     assert "edit_roadmap_entry" in specs["submit_roadmap_iiif"]
