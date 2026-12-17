@@ -1461,13 +1461,14 @@
   async function describeBulk(target, style = null) {
     const chosen = display.filter(item => selected.has(item.id) && selectable(item))
     if (!chosen.length) return
-    let marked = [], kept = [], answered = [], confirmKept = [], reconciled = null
+    let marked = [], kept = [], answered = [], confirmKept = [], reconciled = null, stillMarked = [], created = null
     const before = {}, after = {}, now = {}
     bulkBusy = true; bulkError = ''; bulkReport = []
     try {
       try { ({ marked, kept } = await markForms(chosen, target)) }
       catch (e) { marked = e.marked ?? []; kept = e.kept ?? []; bulkError = failure(e) }
-      const plan = confirmationPlan(marked.map(({ crop }) => crop))
+      // Plan confirmation for both saved and outbox-paused form claims so queued writes replay in order.
+      const plan = confirmationPlan([...marked.map(({ crop }) => crop), ...kept])
       if (plan.crops.length) {
         try {
           ({ answered, kept: confirmKept } = await sendBatches(confirmationBatches(plan.crops, ROUND_MAX),
@@ -1479,48 +1480,65 @@
       }
       const outcome = confirmationOutcome(answered)
       reconciled = describedOutcome(marked, plan, outcome, confirmKept)
-      if (reconciled.lost.length) await unmarkForms(reconciled.lost).catch(() => {})
+      if (reconciled.lost.length) {
+        let back = [], pausedBack = []
+        try { ({ marked: back, kept: pausedBack } = await unmarkForms(reconciled.lost)) }
+        catch (e) {
+          back = e.marked ?? []; pausedBack = e.kept ?? []
+          if (!bulkError) bulkError = failure(e)
+        }
+        const rolledBack = new Set([...back.map(({ crop }) => crop.id), ...pausedBack.map(crop => crop.id)])
+        stillMarked = reconciled.lost.filter(({ crop }) => !rolledBack.has(crop.id))
+      }
+      if ((kept.length || confirmKept.length) && !bulkError) bulkError = t('client.pausedKept')
+      bulkReport = formatReport(reconciled.report, chosen)
+      const persisted = [...reconciled.kept, ...stillMarked]
+      const queuedConfirmIds = new Set(confirmKept.flatMap(batch => batch.crops).map(crop => crop.id))
+      for (const { crop } of persisted) {
+        const tile = tileById(crop.id) ?? chosen.find(item => item.id === crop.id)
+        if (!tile) continue
+        const saved = reconciled.confirmed.get(crop.id)
+        if (saved || queuedConfirmIds.has(crop.id)) before[crop.id] = tile
+        const next = now[crop.id] = saved
+          ? { ...tile, form: crop.form, state: saved.state, revision: saved.revision }
+          : reconciled.alreadyChecked.has(crop.id)
+            ? { ...tile, form: crop.form, state: 'checked' }
+            : { ...tile, form: crop.form }
+        after[crop.id] = (flagged && !waiting(next.state)) || !fitsGallery(next) ? null : next
+      }
+      if (persisted.length) {
+        patch(after, now)
+        if (reconciled.confirmed.size) confirmedHere = new Set([...confirmedHere, ...reconciled.confirmed.keys()])
+        // Track both answered and outbox-paused confirmation batches with their crop IDs so Undo cannot
+        // leave a queued confirmation behind.
+        const batches = [
+          ...answered.map(({ item }) => ({ id: item.id, ids: item.crops.map(crop => crop.id) })),
+          ...confirmKept.map(batch => ({ id: batch.id, ids: batch.crops.map(crop => crop.id) })),
+        ]
+        created = bulkDone = {
+          kind: 'form',
+          described: persisted,
+          batches,
+          before,
+          count: persisted.length,
+          char: target,
+          kept: 0,
+        }
+        moved('totals')
+        runsChanged()
+        readGroupStats()
+      }
+      const handled = new Set([
+        ...persisted.map(({ crop }) => crop.id),
+        ...kept.map(crop => crop.id),
+        ...reconciled.stale,
+      ])
+      selected = new Set([...selected].filter(id => !handled.has(id))); anchor = null
+      if (reconciled.stale.length) await refresh(reconciled.stale)
     } finally {
       bulkBusy = false
     }
-    if ((kept.length || confirmKept.length) && !bulkError) bulkError = t('client.pausedKept')
-    bulkReport = formatReport(reconciled.report, chosen)
-    for (const { crop } of reconciled.kept) {
-      const tile = tileById(crop.id) ?? chosen.find(item => item.id === crop.id)
-      if (!tile) continue
-      const saved = reconciled.confirmed.get(crop.id)
-      if (saved) before[crop.id] = tile
-      const next = now[crop.id] = saved
-        ? { ...tile, form: crop.form, state: saved.state, revision: saved.revision }
-        : reconciled.alreadyChecked.has(crop.id)
-          ? { ...tile, form: crop.form, state: 'checked' }
-          : { ...tile, form: crop.form }
-      after[crop.id] = (flagged && !waiting(next.state)) || !fitsGallery(next) ? null : next
-    }
-    if (reconciled.kept.length) {
-      patch(after, now)
-      if (reconciled.confirmed.size) confirmedHere = new Set([...confirmedHere, ...reconciled.confirmed.keys()])
-      bulkDone = {
-        kind: 'form',
-        described: reconciled.kept,
-        batches: answered.map(({ item }) => item.id),
-        before,
-        count: reconciled.kept.length,
-        char: target,
-        kept: 0,
-      }
-      moved('totals')
-      runsChanged()
-      readGroupStats()
-    }
-    const handled = new Set([
-      ...reconciled.kept.map(({ crop }) => crop.id),
-      ...kept.map(crop => crop.id),
-      ...reconciled.stale,
-    ])
-    selected = new Set([...selected].filter(id => !handled.has(id))); anchor = null
-    if (reconciled.stale.length) await refresh(reconciled.stale)
-    if (style && !bulkError && reconciled.kept.length) {
+    if (style && !bulkError && reconciled.kept.length && bulkDone === created) {
       await styleBulk(reconciled.kept.map(({ crop }) => now[crop.id] ?? crop), style, bulkDone)
     }
   }
@@ -1530,19 +1548,21 @@
       const batches = done.batches ?? [], before = done.before ?? {}
       if (batches.length) {
         let answered = [], waiting = []
-        try { ({ answered, kept: waiting } = await sendEach([...batches].reverse(), id => request(`/atlas/corrections/${id}/undo`, {}))) }
+        try { ({ answered, kept: waiting } = await sendEach([...batches].reverse(), batch => request(`/atlas/corrections/${batch.id}/undo`, {}))) }
         catch (e) {
           answered = e.answered ?? []; waiting = e.kept ?? []
           bulkError = failure(e)
         }
-        const undone = new Set([...answered.map(({ item }) => item), ...waiting])
-        const leftBatches = batches.filter(id => !undone.has(id))
+        const undone = new Set([...answered.map(({ item }) => item.id), ...waiting.map(batch => batch.id)])
+        const leftBatches = batches.filter(batch => !undone.has(batch.id))
         if (answered.length) {
-          const restoredIds = new Set(answered.flatMap(({ result }) => (result?.results ?? []).map(r => r.target_id)))
+          const restoredResults = answered.flatMap(({ result }) => (result?.results ?? []).filter(r => r.revision != null))
+          const restoredIds = new Set(restoredResults.map(r => r.target_id))
           confirmedHere = new Set([...confirmedHere].filter(id => !restoredIds.has(id)))
+          const batchCropIds = new Set(answered.flatMap(({ item }) => item.ids ?? []))
+          const batchBefore = Object.fromEntries(Object.entries(before).filter(([id]) => batchCropIds.has(id)))
           const shown = new Set([...items, ...local, ...corpus, ...sample, ...scattered.flatMap(run => run?.crops ?? [])].map(item => item.id))
-          const partialBefore = Object.fromEntries(Object.entries(before).filter(([id]) => restoredIds.has(id)))
-          const restored = waiting.length ? null : restoredCrops(partialBefore, answered)
+          const restored = waiting.length || !Object.keys(batchBefore).length ? null : restoredCrops(batchBefore, answered)
           if (restored && Object.keys(restored).every(id => shown.has(id))) {
             // Preserve the current form until unmarkForms succeeds below.
             patch(Object.fromEntries(Object.entries(restored).map(([id, tile]) => {
@@ -1560,14 +1580,16 @@
         }
         done = bulkDone = { ...done, batches: [] }
       }
-      let marked = []
-      try { ({ marked } = await unmarkForms(done.described)) }
-      catch (e) { marked = e.marked ?? []; bulkError = failure(e) }
+      let marked = [], paused = []
+      try { ({ marked, kept: paused } = await unmarkForms(done.described)) }
+      catch (e) { marked = e.marked ?? []; paused = e.kept ?? []; bulkError = failure(e) }
       if (marked.length) {
         patch(withForms(marked))
         moved('totals')
       }
-      const back = new Set(marked.map(({ crop }) => crop.id)), left = done.described.filter(({ crop }) => !back.has(crop.id))
+      if (paused.length && !bulkError) bulkError = t('client.pausedKept')
+      const back = new Set([...marked.map(({ crop }) => crop.id), ...paused.map(crop => crop.id)])
+      const left = done.described.filter(({ crop }) => !back.has(crop.id))
       bulkDone = left.length ? { ...done, described: left, count: left.length } : null
       if (!left.length) bulkReport = []
     } finally {

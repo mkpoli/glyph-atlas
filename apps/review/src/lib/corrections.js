@@ -178,7 +178,9 @@ export async function sendBatches(batches, send) {
  * them again.
  */
 export function restoredCrops(before, answered) {
-  const revisions = new Map(answered.flatMap(({ result }) => result?.results ?? []).map(r => [r.target_id, r.revision]))
+  const revisions = new Map(answered.flatMap(({ result }) => result?.results ?? [])
+    .filter(r => r.revision != null)
+    .map(r => [r.target_id, r.revision]))
   const restored = {}
   for (const [id, item] of Object.entries(before)) {
     if (!revisions.has(id)) return null

@@ -2,7 +2,7 @@
 // toggles, ranges and arrow moves, and the confirmation's batches, bodies and per-crop report.
 import { describe, expect, it } from 'bun:test'
 import { arrowTarget, sectionChosen, toggled, withRange, withSection } from '../src/lib/selection.js'
-import { chosenCrops, confirmationBatches, confirmationBody, confirmationOutcome, confirmationPlan, confirmedCharacter, describedOutcome, reportByReason, sendBatches } from '../src/lib/corrections.js'
+import { chosenCrops, confirmationBatches, confirmationBody, confirmationOutcome, confirmationPlan, confirmedCharacter, describedOutcome, reportByReason, restoredCrops, sendBatches } from '../src/lib/corrections.js'
 import { ROUND_MAX } from '../../cloudflare/src/rounds.ts'
 
 const tile = (id, extra = {}) => ({ id, label: 'あ', revision: 3, image_sha256: 'a'.repeat(64), state: 'pending', ...extra })
@@ -213,5 +213,13 @@ describe('reconciling bulk IDS/form claims with confirmation', () => {
       { id: 'f', reason: 'changed' },
     ])
     expect(reconciled.stale).toEqual(['f'])
+  })
+  it('treats undo entries without a revision (refused or duplicate) as requiring reload', () => {
+    const before = { a: tile('a', { label: '器', revision: 3 }) }
+    expect(restoredCrops(before, [{ item: 'b1', result: { results: [{ target_id: 'a', refused: true }] } }])).toBeNull()
+    expect(restoredCrops(before, [{ item: 'b1', result: { results: [], duplicate: true } }])).toBeNull()
+    expect(restoredCrops(before, [{ item: 'b1', result: { results: [{ target_id: 'a', revision: 5 }] } }])).toEqual({
+      a: { ...before.a, revision: 5 },
+    })
   })
 })
