@@ -21,9 +21,10 @@ import hashlib
 import io
 import json
 import re
+import unicodedata
 import urllib.request
 import zipfile
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from fontTools import subset
@@ -50,9 +51,15 @@ READINGS = {'url': f'{IVD_BASE}/readings.tsv.gz',
 RELATIONS = {'url': f'{IVD_BASE}/relations.tsv.gz',
              'sha256': '0d1a8a08b7c4cb7d892b1d446746ad1c89514d29482b976c57615297039af1a2'}
 IDS_OPS = set('⿰⿱⿲⿳⿴⿵⿶⿷⿸⿹⿺⿻⿼⿽㇯⿾⿿〾')
+ARITY = {**dict.fromkeys('⿰⿱⿴⿵⿶⿷⿸⿹⿺⿻⿼⿽㇯', 2), **dict.fromkeys('⿲⿳', 3), **dict.fromkeys('⿾⿿〾', 1)}
+DEFAULT_GW_DUMP = Path.home() / '.cache/han-decompose/glyphwiki/dump/dump_newest_only.txt'
 # Verified IDS corrections where the upstream IVD descriptions are nested or inaccurate.
 IDS_OVERRIDES = {
-    '器\U000E0104': '⿳𫩏大𫩏',  # MJ057164: flat ⿳ rather than nested ⿱⿱𫩏大𫩏
+    '器\U000E0104': '⿳𫩏大𫩏',      # MJ057164: flat ⿳ rather than nested ⿱⿱𫩏大𫩏
+    '𫟘\U000E0102': '⿲彳⿱五󠄀吊󠄀亍',  # MJ060164: flat 行-frame ⿲ rather than nested ⿰彳⿰...亍
+    '卿\U000E0104': '⿲𠂎{74}卩',    # MJ007915: flat ⿲ rather than nested ⿰𠂎⿰{74}卩
+    '徽\U000E0102': '⿲彳⿱山糸攵',  # MJ011362: flat ⿲ rather than nested ⿰彳⿰⿱山糸攵
+    '鄕\U000E0102': '⿲乡皀阝',      # MJ026366: flat ⿲ rather than nested ⿰乡⿰皀阝
 }
 
 
@@ -92,7 +99,200 @@ def unambiguous_han_ids():
     return out
 
 
-def descriptions():
+def whole_ids(text):
+    tokens = re.findall(r'\{\d+\}|.[\U000E0100-\U000E01EF]?', text or '')
+    if not tokens or tokens[0] not in ARITY or '？' in text:
+        return False
+    need = 1
+    for token in tokens:
+        if need == 0:
+            return False
+        need += ARITY.get(token, 0) - 1
+    return need == 0
+
+
+def recover_from_glyphwiki(unread_seqs, gw_dump_path):
+    """Recover unread IVD sequences from a local GlyphWiki KAGE dump by:
+    1. Following `head()` and `related` for non-`uXXXX` component names (koseki/aj1/jmj/j83/j90/juki/cdp).
+    2. Allowing NFC-normalized enclosure lookup (recovering 辶 U+FA66 -> ⿺).
+    3. Stripping place suffixes (-02, -03, etc.) on `u2ff*` named IDS components."""
+    if not gw_dump_path or not gw_dump_path.exists() or not unread_seqs:
+        return {}
+    enclosing = '⿴⿵⿶⿷⿸⿹⿺⿼⿽'
+    around_counts = defaultdict(Counter)
+    for line in HAN_IDS.read_text(encoding='utf-8').splitlines():
+        if not line.startswith('U+'):
+            continue
+        parts = line.split('\t')
+        if len(parts) < 3:
+            continue
+        for tok in parts[2].split():
+            m = re.match(r'^([^\(]+)', tok)
+            if m and len(m.group(1)) > 1 and m.group(1)[0] in enclosing:
+                around_counts[m.group(1)[1]][m.group(1)[0]] += 1
+    enclosure = {p: c.most_common(1)[0][0] for p, c in around_counts.items()
+                 if c.most_common(1)[0][1] >= 0.9 * sum(c.values())}
+
+    glyphs, related = {}, {}
+    with gw_dump_path.open(encoding='utf-8') as f:
+        for line in f:
+            fields = line.split('|')
+            if len(fields) == 3:
+                name = fields[0].strip()
+                if name and name != 'name' and not name.startswith('-'):
+                    glyphs[name] = fields[2].strip()
+                    related[name] = fields[1].strip()
+
+    alias_re = re.compile(r'99:0:0:0:0:200:200:([^:$]+)(?::0:0:0)?')
+    def head(name):
+        seen = set()
+        name = name.split('@')[0]
+        while name not in seen:
+            seen.add(name)
+            m = alias_re.fullmatch(glyphs.get(name, ''))
+            if not m:
+                return name
+            name = m.group(1).split('@')[0]
+        return name
+
+    def named_ids(name):
+        name = re.sub(r'(?:-[a-z]{1,2})?(?:-\d\d)?(?:-var-\d+)*$', '', name.split('@')[0])
+        if not name.startswith('u2ff'):
+            return None
+        parts = [re.fullmatch(r'u([0-9a-f]{4,6})', p) for p in name.split('-')]
+        return ''.join(chr(int(p.group(1), 16)) for p in parts) if all(parts) else None
+
+    def comp_char(name, of):
+        base = name.split('@')[0]
+        for cand in (base, head(base), related.get(base, ''), related.get(head(base), '')):
+            if not cand:
+                continue
+            ni = named_ids(cand)
+            if ni:
+                return ni
+            m = re.fullmatch(r'u([0-9a-f]{4,6})-u(e01[0-9a-f]{2})', cand)
+            if m:
+                t = chr(int(m.group(1), 16)) + chr(int(m.group(2), 16))
+                if t[0] != of:
+                    return t
+            m = re.match(r'u([0-9a-f]{4,6})(?:-|$)', cand)
+            if m:
+                cp = int(m.group(1), 16)
+                if 0x2FF0 <= cp <= 0x2FFF:
+                    continue
+                t = chr(cp)
+                if t != of:
+                    return t
+        return None
+
+    ink_boxes = {}
+    def ink(name, depth=0):
+        name = head(name)
+        if name in ink_boxes:
+            return ink_boxes[name]
+        ink_boxes[name] = None
+        xs, ys = [], []
+        for row in glyphs.get(name, '').split('$') if depth < 12 else ():
+            fields = row.split(':')
+            try:
+                if fields[0] == '99':
+                    x1, y1, x2, y2 = map(float, fields[3:7])
+                    box = ink(fields[7], depth + 1)
+                    if box:
+                        sx, sy = (x2 - x1) / 200, (y2 - y1) / 200
+                        xs += [x1 + box[0] * sx, x1 + box[2] * sx]
+                        ys += [y1 + box[1] * sy, y1 + box[3] * sy]
+                elif fields[0] not in ('0', ''):
+                    pts = list(map(float, fields[3:]))
+                    xs += pts[0::2]
+                    ys += pts[1::2]
+            except ValueError:
+                continue
+        ink_boxes[name] = (min(xs), min(ys), max(xs), max(ys)) if xs else None
+        return ink_boxes[name]
+
+    across, down, around = {'01', '02', '07', '08'}, {'03', '04', '09', '14'}, {'05', '06', '10', '11'}
+    tol = 12
+    def place(name):
+        name = re.sub(r'-(?:ue01[0-9a-f]{2}|var-\d+)', '', name.split('@')[0])
+        m = re.fullmatch(r'u[0-9a-f]+-(?:[a-z]{1,2})?(\d\d)(?:-.*)?', name)
+        return m.group(1) if m else ''
+
+    def cut(items, axis, loose):
+        low, high = axis, axis + 2
+        order = sorted(items, key=lambda it: (it[0][low] + it[0][high]) / 2)
+        cuts = []
+        for at in range(1, len(order)):
+            before, after = order[:at], order[at:]
+            end, start = max(i[0][high] for i in before), min(i[0][low] for i in after)
+            extent = min(end - min(i[0][low] for i in before), max(i[0][high] for i in after) - start)
+            if end - start <= (max(tol, 0.45 * extent) if loose else tol):
+                cuts.append(at)
+        return order, cuts
+
+    def arrange(items):
+        if len(items) == 1:
+            return items[0][1]
+        places = {place(it[2]) for it in items}
+        around_items = [it for it in items if place(it[2]) in around]
+        if not around_items:
+            axes = [1] if places & down and not places & across else [0] if places & across and not places & down else [1, 0]
+            for loose in (False, True):
+                for axis in axes:
+                    two, three = ('⿱', '⿳') if axis else ('⿰', '⿲')
+                    order, cuts = cut(items, axis, loose or len(axes) == 1)
+                    if not cuts:
+                        continue
+                    if len(order) == 3 and cuts == [1, 2]:
+                        parts = [arrange([it]) for it in order]
+                        return three + ''.join(parts) if all(parts) else None
+                    first, rest = arrange(order[:cuts[0]]), arrange(order[cuts[0]:])
+                    return two + first + rest if first and rest else None
+        outer = around_items[0] if around_items else max(items, key=lambda it: (it[0][2] - it[0][0]) * (it[0][3] - it[0][1]))
+        ch0 = outer[1][0]
+        op = enclosure.get(ch0) or enclosure.get(unicodedata.normalize('NFC', ch0)) if len(outer[1]) <= 2 else None
+        inner = [it for it in items if it is not outer]
+        inside = arrange(inner) if op else None
+        if not inside:
+            return None
+        x1, y1, x2, y2 = outer[0]
+        if not all(x1 - tol <= i[0][0] and y1 - tol <= i[0][1] and i[0][2] <= x2 + tol and i[0][3] <= y2 + tol for i in inner):
+            return None
+        return op + outer[1] + inside
+
+    recovered = {}
+    for seq, text in unread_seqs.items():
+        cp = text[0]
+        h = head(f'u{ord(text[0]):x}-u{ord(text[1]):x}')
+        data = glyphs.get(h, '')
+        if not data:
+            continue
+        rows = data.split('$')
+        if any(not r.startswith('99:') for r in rows):
+            continue
+        items = []
+        ok = True
+        for r in rows:
+            fields = r.split(':')
+            if len(fields) < 8:
+                ok = False
+                break
+            x1, y1, x2, y2 = map(float, fields[3:7])
+            box, comp = ink(fields[7]), comp_char(fields[7], cp)
+            if not box or not comp:
+                ok = False
+                break
+            sx, sy = (x2 - x1) / 200, (y2 - y1) / 200
+            items.append(((x1 + box[0] * sx, y1 + box[1] * sy, x1 + box[2] * sx, y1 + box[3] * sy), comp, fields[7]))
+        if not ok:
+            continue
+        res = arrange(items)
+        if whole_ids(res):
+            recovered[seq] = res
+    return recovered
+
+
+def descriptions(gw_dump_path=DEFAULT_GW_DUMP):
     """Each sequence's most accurate IDS by its text:
     1. Verified manual overrides (IDS_OVERRIDES).
     2. `finer` (IVS-qualified component IDS) or `ids` from ids-input sequences.tsv.gz.
@@ -155,6 +355,9 @@ def descriptions():
                 if char in unambig:
                     by_seq[seq] = unambig[char]
                     break
+    # Pass 1.5: recover unread sequences from local GlyphWiki KAGE dump (related components, 辶, suffixed u2ff*).
+    unread = {seq: fields[1] for seq, fields in seq_rows.items() if seq not in by_seq}
+    by_seq.update(recover_from_glyphwiki(unread, gw_dump_path))
     # Pass 2: fixed-point propagation across same-glyph IVS siblings so row order never matters.
     changed = True
     while changed:
@@ -204,9 +407,10 @@ def rename(font):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--json-only', action='store_true', help='Regenerate mj-figures-*.json without re-subsetting .woff2 fonts')
+    parser.add_argument('--glyphwiki-dump', type=Path, default=DEFAULT_GW_DUMP, help='Optional local GlyphWiki dump_newest_only.txt for unread recovery')
     args = parser.parse_args()
     wanted = figures()
-    described, aliases = descriptions()
+    described, aliases = descriptions(args.glyphwiki_dump)
     OUT.mkdir(parents=True, exist_ok=True)
     codes, files = list(wanted), []
     def entry(text, mj, default):
