@@ -1,6 +1,6 @@
 <script>
   // The 構形 of a character's forms, treated as folders of forms that edit in realtime:
-  // - Add a folder by typing/pasting an IDS (or ASCII alias like `lr口犬`) or opening IdsComposer.
+  // - Add a folder by opening IdsComposer (starting from the grapheme or an existing structure).
   // - Rename a folder inline (empty folders rename in place; non-empty folders move all their forms
   //   atomically in one batch submission, merging if the target folder already exists).
   // - Remove a folder (empty folders disappear immediately; folders with reader-filed forms retract
@@ -25,7 +25,8 @@
   const id = $props.id()
   let dialog, board = $state(null)
   let known = $state(untrack(() => opened)), added = $state([]), query = $state('')
-  let newLabel = $state(''), creating = $state(false)
+  let creating = $state(false), createStart = $state(null), createTemplateId = $state(null), createSeq = $state(0)
+  let createBtn = $state(null), composerEl = $state(null)
   let renaming = $state(null), renameDraft = $state(''), renameComposing = $state(false), renameInput = $state(null)
   let trays = $state([]), folds = $state(new Map()), held = $state(null), lifted = $state(null), over = $state(null), reorderAt = $state(null), linkOver = $state(null), dragging = $state(false)
   let formLinks = $state([]), justLinked = $state(null)
@@ -100,6 +101,21 @@
   const filled = $derived(trays.map(tray => ({ ...tray, forms: listed.filter(form => innerOf(form.char) === tray.id) })))
   const heads = $derived(filled.filter(tray => !folds.has(tray.id)).map(tray => ({ ...tray, parts: filled.filter(part => folds.has(part.id) && headOf(part.id) === tray.id) })))
   const loose = $derived(listed.filter(form => !known.get(form.char)))
+  const existingStructures = $derived.by(() => {
+    const seen = new Set()
+    const out = []
+    const push = tray => {
+      const label = (tray?.label ?? '').trim()
+      if (!label || seen.has(label)) return
+      seen.add(label)
+      out.push({ id: tray.id, label, count: tray.forms.length })
+    }
+    for (const head of heads) {
+      push(head)
+      for (const part of head.parts) push(part)
+    }
+    return out
+  })
 
   // How a form stands in a tray, folded or not, for a move shown before the site answers.
   const standsIn = (trayId, by, labelOverride = null) => {
@@ -406,7 +422,7 @@
   function startRename(tray) {
     if (busy || !me) return
     release()
-    creating = false
+    closeCreate()
     error = ''
     notice = ''
     renaming = tray.id
@@ -937,8 +953,7 @@
       error = created.problem === 'unstructured' ? t('structure.unstructured') : t('structure.invalid')
       return
     }
-    creating = false
-    newLabel = ''
+    closeCreate()
     query = ''
     const existing = trays.find(tray => tray.id === created.id || tray.label === created.label)
     if (existing) {
@@ -956,10 +971,28 @@
     handle?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     handle?.focus({ preventScroll: true })
   }
-  function submitNewFolder(event) {
-    event.preventDefault()
-    if (!newLabel.trim() || busy) return
-    createStructure(newLabel)
+  function toggleCreate() {
+    if (creating) { closeCreate(); return }
+    release()
+    cancelRename()
+    error = ''
+    notice = ''
+    creating = true
+    createStart = null
+    createTemplateId = null
+    createSeq += 1
+    tick().then(() => composerEl?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }))
+  }
+  function closeCreate({ refocus = false } = {}) {
+    creating = false
+    createStart = null
+    createTemplateId = null
+    if (refocus) tick().then(() => createBtn?.focus())
+  }
+  function useExistingStructure(tpl) {
+    createTemplateId = tpl.id
+    createStart = tpl.label
+    createSeq += 1
   }
   function handleRenameKeydown(event, tray) {
     if (event.key === 'Escape') {
@@ -972,20 +1005,13 @@
       applyRename(tray, renameDraft)
     }
   }
-  function handleNewKeydown(event) {
-    if (event.key === 'Enter') {
-      event.preventDefault()
-      if (event.isComposing || event.keyCode === 229) return
-      if (newLabel.trim() && !busy) createStructure(newLabel)
-    }
-  }
 
   const titleOf = form => form.regions ? `${form.char} ${form.regions}` : proposedHere(form.char) ? `${form.char} · ${t('chips.derived')}` : form.char
   function cancel(event) {
     if (pendingConfirm) { event.preventDefault(); pendingConfirm = null }
     else if (renaming) { event.preventDefault(); cancelRename(true) }
     else if (held || lifted) { event.preventDefault(); release() }
-    else if (creating) { event.preventDefault(); creating = false }
+    else if (creating) { event.preventDefault(); closeCreate({ refocus: true }) }
   }
   function closed() { if (wrote && busy) changed(known); close() }
   onMount(() => {
@@ -1248,17 +1274,8 @@
   <footer>
     <div class="structure-tools">
       {#if me}
-        <div class="structure-tool structure-create-group">
-          <label class="structure-tool-label" for="{id}-new-folder">{t('structure.create')}</label>
-          <form class="structure-add-form" onsubmit={submitNewFolder}>
-            <input id="{id}-new-folder" class="structure-add-input" type="text" bind:value={newLabel}
-              disabled={Boolean(busy)} placeholder={t('structure.newPlaceholder')}
-              onkeydown={handleNewKeydown} />
-            <button type="submit" class="structure-create" disabled={Boolean(busy) || !newLabel.trim()}>+ {t('structure.create')}</button>
-            <button type="button" class="structure-compose-toggle" aria-expanded={creating} disabled={Boolean(busy)}
-              onclick={() => { release(); cancelRename(); creating = !creating; error = '' }}>IDS</button>
-          </form>
-        </div>
+        <button type="button" class="structure-create" bind:this={createBtn} aria-expanded={creating} aria-controls="{id}-composer" disabled={Boolean(busy)}
+          onclick={toggleCreate}>+ {t('structure.create')}</button>
       {/if}
       <div class="structure-tool structure-form-group">
         <span class="structure-tool-label" aria-hidden="true">{t('form.add')}</span>
@@ -1266,8 +1283,28 @@
       </div>
     </div>
     {#if creating && me}
-      <div class="structure-composer">
-        <LazyIdsComposer disabled={Boolean(busy)} start={newLabel.trim() || query.trim() || of} char={of} useLabel={t('structure.create')} onuse={createStructure} />
+      <div id="{id}-composer" class="structure-composer" bind:this={composerEl}>
+        <div class="structure-composer-head">
+          <span class="structure-composer-title">{t('structure.create')}</span>
+          <button type="button" class="structure-composer-close" aria-label={t('structure.close')} title={t('structure.close')}
+            onclick={() => closeCreate({ refocus: true })}>×</button>
+        </div>
+        {#if existingStructures.length}
+          <div class="structure-templates" role="group" aria-label={t('structure.startExisting')}>
+            <span class="structure-composer-title">{t('structure.startExisting')}</span>
+            <div class="structure-template-chips">
+              {#each existingStructures as tpl (tpl.id)}
+                <button type="button" class="structure-template" class:active={createTemplateId === tpl.id} aria-pressed={createTemplateId === tpl.id}
+                  disabled={Boolean(busy)} title={tpl.label} onclick={() => useExistingStructure(tpl)}>
+                  <IdsLabel text={tpl.label} card={false} />{#if tpl.count}<small class="structure-template-count" aria-hidden="true">{tpl.count}</small>{/if}
+                </button>
+              {/each}
+            </div>
+          </div>
+        {/if}
+        {#key createSeq}
+          <LazyIdsComposer disabled={Boolean(busy)} start={createStart ?? (query.trim() || of)} char={of} useLabel={t('structure.create')} onuse={createStructure} />
+        {/key}
       </div>
     {/if}
     {#if error}<p class="structure-error" role="alert">{error}</p>{/if}
@@ -1378,17 +1415,22 @@
   footer{display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid var(--line)}
   .structure-tools{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 16px}
   .structure-tool{display:flex;flex-direction:column;gap:4px;min-width:0}
-  .structure-create-group{flex:1 1 280px}
-  .structure-form-group{flex:1 1 220px;max-width:300px}
+  .structure-form-group{flex:1 1 220px;max-width:300px;margin-left:auto}
   .structure-tool-label{font-size:12px;line-height:1.2;color:var(--muted)}
-  .structure-add-form{display:flex;align-items:center;gap:6px;min-width:0}
-  .structure-add-input{flex:1 1 140px;min-width:0;padding:6px 9px;font-size:14px;font-family:var(--char-font);border:1px solid var(--line);border-radius:6px;
-    background:var(--paper);color:var(--ink)}
-  .structure-add-input:focus{outline:none;border-color:var(--accent)}
   footer :global(.character-search){width:100%;min-width:0}
-  .structure-create,.structure-compose-toggle{white-space:nowrap;font-size:13px;padding:6px 10px}
-  .structure-compose-toggle[aria-expanded="true"]{color:var(--accent);border-color:var(--accent);background:var(--accent-light)}
-  .structure-composer{padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--paper)}
+  .structure-create{white-space:nowrap;font-size:13px;padding:6px 12px}
+  .structure-create[aria-expanded="true"]{color:var(--accent);border-color:var(--accent);background:var(--accent-light)}
+  .structure-composer{display:flex;flex-direction:column;gap:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--paper)}
+  .structure-composer-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .structure-composer-title{font-size:11px;color:var(--muted)}
+  .structure-composer-close{border:0;background:transparent;color:var(--muted);padding:2px 6px;font-size:18px;line-height:1;border-radius:5px}
+  .structure-composer-close:hover{color:var(--ink);background:var(--surface)}
+  .structure-templates{display:flex;flex-direction:column;gap:6px}
+  .structure-template-chips{display:flex;flex-wrap:wrap;gap:6px;max-height:132px;overflow:auto}
+  .structure-template{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;font-size:15px;line-height:1.25;font-family:var(--char-font);background:var(--surface)}
+  .structure-template:not(:disabled):hover{border-color:var(--accent)}
+  .structure-template.active{border-color:var(--accent);background:var(--accent-light);color:var(--accent)}
+  .structure-template-count{font-size:11px;font-variant-numeric:tabular-nums;color:var(--muted);padding:0 4px;border-radius:99px;background:var(--paper);border:1px solid var(--line)}
   .structure-error,.structure-notice{margin:0;font-size:12px;line-height:1.4;color:var(--wrong)}
   .structure-notice{color:var(--muted)}
   .header-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}

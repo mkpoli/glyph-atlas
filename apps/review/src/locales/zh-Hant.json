@@ -1851,6 +1851,7 @@
   "structure.restore": "還原",
   "structure.restored": "已還原至v{version}",
   "structure.split": "分出{structure}",
+  "structure.startExisting": "從現有構形開始",
   "structure.take": "將{form}從這裡移出",
   "structure.undo": "復原",
   "structure.unlink": "解除{a}與{b}的連結",

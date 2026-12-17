@@ -1913,6 +1913,7 @@
   "structure.restore": "Restore",
   "structure.restored": "Restored to v{version}",
   "structure.split": "Split {structure} off",
+  "structure.startExisting": "Start from an existing structure",
   "structure.take": "Take {form} out",
   "structure.undo": "Undo",
   "structure.unlink": "Unlink {a} and {b}",

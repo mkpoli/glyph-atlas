@@ -1833,6 +1833,7 @@
   "structure.restore": "Khôi phục",
   "structure.restored": "Đã khôi phục về v{version}",
   "structure.split": "Tách {structure} ra",
+  "structure.startExisting": "Bắt đầu từ cách ghép có sẵn",
   "structure.take": "Bỏ {form} khỏi đây",
   "structure.undo": "Hoàn tác",
   "structure.unlink": "Gỡ liên kết {a} và {b}",

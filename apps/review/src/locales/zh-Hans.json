@@ -1851,6 +1851,7 @@
   "structure.restore": "恢复",
   "structure.restored": "已恢复至v{version}",
   "structure.split": "分出{structure}",
+  "structure.startExisting": "从现有构形开始",
   "structure.take": "将{form}从这里移出",
   "structure.undo": "撤销",
   "structure.unlink": "解除{a}与{b}的链接",

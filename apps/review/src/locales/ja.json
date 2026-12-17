@@ -1848,6 +1848,7 @@
   "structure.restore": "復元",
   "structure.restored": "v{version}に復元しました",
   "structure.split": "{structure}を分ける",
+  "structure.startExisting": "既存の構形から始める",
   "structure.take": "{form}をここから外す",
   "structure.undo": "元に戻す",
   "structure.unlink": "{a}と{b}の連結を解除",
