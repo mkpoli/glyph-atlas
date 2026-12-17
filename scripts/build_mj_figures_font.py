@@ -101,7 +101,7 @@ def unambiguous_han_ids():
 
 def whole_ids(text):
     tokens = re.findall(r'\{\d+\}|.[\U000E0100-\U000E01EF]?', text or '')
-    if not tokens or tokens[0] not in ARITY or '？' in text:
+    if not tokens or tokens[0] not in ARITY or '？' in text or '〓' in text:
         return False
     need = 1
     for token in tokens:
@@ -113,7 +113,7 @@ def whole_ids(text):
 
 def recover_from_glyphwiki(unread_seqs, gw_dump_path):
     """Recover unread IVD sequences from a local GlyphWiki KAGE dump by:
-    1. Following `head()` and `related` for non-`uXXXX` component names (koseki/aj1/jmj/j83/j90/juki/cdp).
+    1. Following exact 1:1 `head()` aliases for non-`uXXXX` component names (koseki/aj1/jmj/j83/j90/juki).
     2. Allowing NFC-normalized enclosure lookup (recovering 辶 U+FA66 -> ⿺).
     3. Stripping place suffixes (-02, -03, etc.) on `u2ff*` named IDS components."""
     if not gw_dump_path or not gw_dump_path.exists() or not unread_seqs:
@@ -133,7 +133,7 @@ def recover_from_glyphwiki(unread_seqs, gw_dump_path):
     enclosure = {p: c.most_common(1)[0][0] for p, c in around_counts.items()
                  if c.most_common(1)[0][1] >= 0.9 * sum(c.values())}
 
-    glyphs, related = {}, {}
+    glyphs = {}
     with gw_dump_path.open(encoding='utf-8') as f:
         for line in f:
             fields = line.split('|')
@@ -141,7 +141,6 @@ def recover_from_glyphwiki(unread_seqs, gw_dump_path):
                 name = fields[0].strip()
                 if name and name != 'name' and not name.startswith('-'):
                     glyphs[name] = fields[2].strip()
-                    related[name] = fields[1].strip()
 
     alias_re = re.compile(r'99:0:0:0:0:200:200:([^:$]+)(?::0:0:0)?')
     def head(name):
@@ -164,7 +163,9 @@ def recover_from_glyphwiki(unread_seqs, gw_dump_path):
 
     def comp_char(name, of):
         base = name.split('@')[0]
-        for cand in (base, head(base), related.get(base, ''), related.get(head(base), '')):
+        # Follow exact 1:1 GlyphWiki aliases (`head`) only — never `related`, which can name a
+        # superset character for partial components (e.g. `cdp-8b7a` = 亻丨 has related = 攸).
+        for cand in (base, head(base)):
             if not cand:
                 continue
             ni = named_ids(cand)
@@ -173,12 +174,12 @@ def recover_from_glyphwiki(unread_seqs, gw_dump_path):
             m = re.fullmatch(r'u([0-9a-f]{4,6})-u(e01[0-9a-f]{2})', cand)
             if m:
                 t = chr(int(m.group(1), 16)) + chr(int(m.group(2), 16))
-                if t[0] != of:
+                if t[0] != of and t[0] != '〓':
                     return t
             m = re.match(r'u([0-9a-f]{4,6})(?:-|$)', cand)
             if m:
                 cp = int(m.group(1), 16)
-                if 0x2FF0 <= cp <= 0x2FFF:
+                if 0x2FF0 <= cp <= 0x2FFF or cp == 0x3013:
                     continue
                 t = chr(cp)
                 if t != of:
@@ -355,20 +356,24 @@ def descriptions(gw_dump_path=DEFAULT_GW_DUMP):
                 if char in unambig:
                     by_seq[seq] = unambig[char]
                     break
-    # Pass 1.5: recover unread sequences from local GlyphWiki KAGE dump (related components, 辶, suffixed u2ff*).
+    def propagate_siblings():
+        changed = True
+        while changed:
+            changed = False
+            for seq in seq_rows:
+                if seq in by_seq:
+                    continue
+                sib_ids = next((by_seq[b] for b, _ in sorted_neighbors[seq] if b in by_seq), None)
+                if sib_ids:
+                    by_seq[seq] = sib_ids
+                    changed = True
+
+    # Pass 2: fixed-point propagation across same-glyph IVS siblings before GlyphWiki recovery.
+    propagate_siblings()
+    # Pass 3: recover remaining unread sequences from local GlyphWiki KAGE dump (exact aliases, 辶, suffixed u2ff*).
     unread = {seq: fields[1] for seq, fields in seq_rows.items() if seq not in by_seq}
     by_seq.update(recover_from_glyphwiki(unread, gw_dump_path))
-    # Pass 2: fixed-point propagation across same-glyph IVS siblings so row order never matters.
-    changed = True
-    while changed:
-        changed = False
-        for seq in seq_rows:
-            if seq in by_seq:
-                continue
-            sib_ids = next((by_seq[b] for b, _ in sorted_neighbors[seq] if b in by_seq), None)
-            if sib_ids:
-                by_seq[seq] = sib_ids
-                changed = True
+    propagate_siblings()
 
     by_text = {seq_rows[seq][1]: ids for seq, ids in by_seq.items()}
     alias_by_text = {seq_rows[seq][1]: alias for seq, alias in aliases.items() if seq_rows[seq][1] not in IDS_OVERRIDES}
