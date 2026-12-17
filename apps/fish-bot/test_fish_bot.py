@@ -2438,7 +2438,7 @@ def test_a_called_turn_looks_something_up_before_it_answers(tmp_path, monkeypatc
                     bot_user_id=USER, lookup=lookup, on_step=lambda: steps.append(1))
     assert act.say == ("It is a script.",) and steps == [1] and web.queries == ["Tangut script"]
     assert [tool["name"] for tool in bodies[0]["tools"]] == [
-        "web_search", "read_page", "read_pdf", "read_file", "characters", "unicode", "ids_lookup", "search_chat", "chat_overview", "user_identity", "render_diagram", "work_overview", "site_state", "learn_memory", "recall",
+        "web_search", "read_page", "read_pdf", "read_file", "search_rare_catalog", "characters", "unicode", "ids_lookup", "search_chat", "chat_overview", "user_identity", "render_diagram", "work_overview", "site_state", "learn_memory", "recall",
     ]
     assert bodies[1]["previous_interaction_id"] == "v1_r1"
     assert bodies[1]["input"][0]["type"] == "function_result"
@@ -10710,6 +10710,59 @@ def test_edit_roadmap_entry_and_apply_overrides_in_site_state(tmp_path, monkeypa
     assert "edit_roadmap_entry" in specs
     assert "edit_roadmap_entry" in specs["submit_roadmap_iiif"]
     assert "Only use feedback/issue=true when asked to rename" not in specs["submit_roadmap_iiif"]
+
+
+def test_search_rare_catalog_parses_rbook_and_ndl_and_prioritizes_edition(tmp_path, monkeypatch):
+    landing_html = '<form><input name="__RequestVerificationToken" type="hidden" value="tok123" /></form>'
+    result_html = (
+        '<div>總筆數： 276</div><table>'
+        '<tr><td>1. <a href="/NCLSearch/Search/SearchDetail?item=abc&amp;SourceID=0">康熙字典</a> 石印本 國家圖書館</td></tr>'
+        '<tr><td>2. <a href="/NCLSearch/Search/SearchDetail?item=def&amp;SourceID=0">康熙字典 四二卷</a> 清道光七年(1827)重刊本 國家圖書館</td></tr>'
+        '</table>'
+    )
+    ndl_xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<rss xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:openSearch="http://a9.com/-/spec/opensearchrss/1.0/">'
+        '<channel><openSearch:totalResults>42</openSearch:totalResults>'
+        '<item><title>王引之校改本康煕字典</title><link>https://ndlsearch.ndl.go.jp/books/R1</link>'
+        '<dc:publisher>上海古籍出版社</dc:publisher><dc:date>1996</dc:date></item>'
+        '</channel></rss>'
+    ).encode("utf-8")
+
+    class FakeResp:
+        def __init__(self, data: bytes):
+            self._data = data
+
+        def read(self):
+            return self._data
+
+    class FakeOpener:
+        def __init__(self):
+            self.addheaders = []
+
+        def open(self, url, data=None, timeout=None):
+            if data is None:
+                return FakeResp(landing_html.encode("utf-8"))
+            assert b"Title_Main=" in data and b"tok123" in data
+            return FakeResp(result_html.encode("utf-8"))
+
+    monkeypatch.setattr(fish_bot.urllib.request, "build_opener", lambda *a, **kw: FakeOpener())
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", lambda req, timeout=None: FakeResp(ndl_xml))
+
+    store = fish_bot.Store(tmp_path / "catalog.db")
+    lookup = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False)
+    res = lookup.run("search_rare_catalog", {"title": "康熙字典", "edition": "道光", "source": "all", "limit": 5})
+    assert res["errors"] == []
+    assert len(res["sources"]) == 2
+    rbook = res["sources"][0]
+    assert rbook["total"] == 276
+    assert "清道光七年" in rbook["results"][0]["summary"]
+    assert rbook["results"][0]["url"] == "https://rbook.ncl.edu.tw/NCLSearch/Search/SearchDetail?item=def&SourceID=0"
+    ndl = res["sources"][1]
+    assert ndl["total"] == 42
+    assert "王引之校改本康煕字典" in ndl["results"][0]["summary"]
+    assert ndl["results"][0]["url"] == "https://ndlsearch.ndl.go.jp/books/R1"
+    assert "search_rare_catalog" in fish_bot.PERSONA_PROMPT
 
 
 def test_submit_roadmap_iiif_hints_queue_bookget_on_nlc_preview_failure(tmp_path, monkeypatch):
