@@ -166,6 +166,8 @@ describe('a crop\'s record', () => {
         { id: publicId(ids.d), label: '四', image: '/atlas/media/22235.webp', tone: '#c7b9a2', image_size: [20, 30] },
       ] },
       honkoku_url: `https://app.honkoku.org/transcription/${book.slice(3)}/5`,
+      page_image: 'https://x.org/iiif/p/full/400,/0/default.jpg',
+      page_box: { x: 0, y: 0, w: 400, h: 400 },
       dating: { witness: { kind: 'copied', start: 1790, end: 1790, precision: 'year', qualifier: null, uncertain: false, text: '寛政二年',
         label: '1790', status: 'single', calendar: 'japanese', source: 'src', hutime: 'q' } },
       dates: [{ id: 'd1', kind: 'copied', of: 'witness', text: '寛政二年', start: 1790, end: 1790, precision: 'year', qualifier: null,
@@ -497,6 +499,40 @@ describe('a crop\'s record', () => {
       context_basis: 'page_photo',
       context_box: { x: 0, y: 0, w: 3000, h: 4000 },
       context_image: photo,
+      page_image: photo,
+      page_box: { x: 0, y: 0, w: 3000, h: 4000 },
+      crop_editable: true,
+    });
+  });
+
+  it('attaches IIIF page_image and page_box for legacy crops on unhosted IIIF pages so the viewer can pan freely', async () => {
+    const { db, objects, get } = setup();
+    const service = 'https://iiif.dl.itc.u-tokyo.ac.jp/iiif/2/erilibsc%2FL000386%2FL000386_02.tif';
+    const p = nextPage(), cid = cropId(p, 0), pub = publicId(cid);
+    objects.set(bundleKey(p, 1), gzipSync(JSON.stringify({
+      key: `hl:page${p}`, book: 1, rev: 1,
+      page: { width: 5951, height: 4324, photo: null, service },
+      crops: [{
+        slot: 0, id: `hl:page${p}:0`, label: '山', char: '山', code_point: 'U+5C71',
+        box: { x: 1385, y: 1798, w: 95, h: 75 },
+        crop_box: { x: 1385, y: 1798, w: 95, h: 75 },
+        source_scale: [1, 1],
+        context: true,
+        context_image: `/atlas/media/${'d'.repeat(64)}.webp`,
+        context_box: { x: 1100, y: 1323, w: 665, h: 1025 },
+        image: `/atlas/media/${'e'.repeat(64)}.webp`,
+        image_sha256: hash, proxyable: true, licence: 'PD',
+      }],
+    })));
+    db.exec(`INSERT INTO pages(id,key,book,rev,next_slot) VALUES(${p},'hl:page${p}',1,1,1);
+      INSERT INTO crops(id,kind,book,char,production,category,style,state,quiz,shuffle,cut,revision)
+      VALUES(${cid},0,1,1,1,1,1,0,1,43,0,0)`);
+
+    const record = await (await get(`/atlas/characters/${pub}`)).json() as any;
+    expect(record).toMatchObject({
+      id: pub,
+      page_image: `${service}/full/3000,/0/default.jpg`,
+      page_box: { x: 0, y: 0, w: 5951, h: 4324 },
       crop_editable: true,
     });
   });
