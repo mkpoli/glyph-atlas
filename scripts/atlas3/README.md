@@ -356,6 +356,28 @@ run's shards go with the next. A publish whose catalogue has a `media` table add
 way and uploads them before its bundles. The first map comes from the live `media` table:
 5,271,887 images in 4,096 shards, 354 MB.
 
+## Reclaiming context cutouts
+
+A crop on a page with a hosted photograph draws its surroundings from that photograph, so the
+`context_image` older exports packed for it is unused. `reclaim_context_packs.py` removes those
+cutouts and frees their bytes in five stages, each a dry run without `--apply` and safe to run again:
+
+```sh
+export ATLAS3_DIR=~/projects/Philology/glyph-atlas/work/atlas-v3
+python3 scripts/atlas3/reclaim_context_packs.py plan --apply
+python3 scripts/atlas3/reclaim_context_packs.py compact --apply --upload   # reads and writes the bucket
+python3 scripts/atlas3/reclaim_context_packs.py switch --apply             # holds the publish lock
+python3 scripts/atlas3/reclaim_context_packs.py prune --apply --records-dir <folder>   # 24 h later
+python3 scripts/atlas3/reclaim_context_packs.py delete --apply             # 25 h after the prune
+```
+
+`compact` needs only `out/reclaim/plan.json`, `out/reclaim/dead-keys.txt` and the image map
+(`--media-dir`), so it can run on a machine with a fast link to the bucket; bring back `moves.jsonl`
+and `new-packs.json`. `switch` rewrites each affected bundle once and writes one D1 row per bundle.
+`prune` reads every corpus record from `<folder>/packs/`, a copy of the packs the bundles'
+`record_place` pointers name. Only packs that held a dead key are ever retired, and `delete` skips a
+pack any shard key or bundle pointer still names.
+
 ## Cutover
 
 The site moves to the new layout in one window; the old database stays untouched, so going back is
