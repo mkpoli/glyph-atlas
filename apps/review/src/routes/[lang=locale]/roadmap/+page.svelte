@@ -215,7 +215,7 @@
         }
       })
       .catch(() => {})
-      .finally(() => { if (!signal.aborted) votesRead = true })
+      .finally(() => { if (!controller.signal.aborted) votesRead = true })
     return () => controller.abort()
   })
 </script>

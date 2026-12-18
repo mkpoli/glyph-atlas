@@ -404,7 +404,7 @@
   // Read only with a grapheme chosen: gathering the graphemes sorts thousands of them, and every page of
   // the collection brings their counts again.
   // The browse panel waits for its graphemes while none are in and a read that brings them is on its way.
-  const graphemesLoading = $derived(!graphemes.length && (!data || loading || summaryReading || !flagged && !cropCounts && !countsFailed))
+  const graphemesLoading = $derived(!graphemes.length && (!data && !error || loading || summaryReading || !flagged && !cropCounts && !countsFailed))
   const chosenGrapheme = $derived(grapheme ? graphemes.find(group => group.key === grapheme) : undefined)
   // The browse panel counts single graphemes, pairs or trigrams; the choice is remembered. Runs are
   // counted for the work chosen, or the whole collection, and read when the panel first shows them.
@@ -423,7 +423,7 @@
   function runsChanged() { if (counting) loadRuns(); else { runsFor = null; runsRequest += 1 } }
   $effect(() => { if (counting && unit + '|' + work !== runsFor) untrack(loadRuns) })
   // The works are on their way while no listing has come, while one came without them, or while the summary is read.
-  const worksLoading = $derived(!data?.documents?.length && (!data || loading || summaryReading))
+  const worksLoading = $derived(!data?.documents?.length && (!data && !error || loading || summaryReading))
   const works = $derived((data?.documents ?? []).filter(w => !flagged || w.flagged || w.hard)
     .map(w => ({ ...w, count: flagged ? w.flagged + w.hard : w.total })))
   /** The label a tile shows. `identity.js` names an unassigned crop and a group without a label in
@@ -2170,7 +2170,7 @@
           <span>{t('explore.meta.crops', { count: activeGroup.total })}</span><span class="meta-divider">/</span><span>{t('explore.meta.reviewedCrops', { count: activeGroup.reviewed })}</span>
         {:else if !flagged && collection?.archive}
           <span>{t('explore.meta.indexedCrops', { count: collection.archive.character_crops })}</span>{#if data?.counts?.checked != null}<span class="meta-divider">/</span><span>{t('explore.meta.reviewedCrops', { count: (data.counts.checked ?? 0) + (data.counts.flagged ?? 0) })}</span>{/if}
-        {:else if !data}
+        {:else if !data && !error}
           <span class="pending-figure shimmer" aria-hidden="true"></span><span class="visually-hidden">{t('common.loading')}</span>
         {:else}
           <span>{t('explore.meta.glyphsTotal', { count: flagged ? (data.total ?? 0) + sample.length : data.available })}</span>{#if wholeCategories.length}<span class="meta-divider">/</span><span>{t('explore.meta.graphemes', { count: graphemes.filter(group => group.local > 0).length })}</span>{/if}
@@ -2207,7 +2207,7 @@
                        onsubmit={() => { clearTimeout(searchTimer); submitQuery() }}
                        onimage={flagged ? null : openImageSearch} />
       <!-- A work narrows the collection's listing; choosing one leaves a picked character's gallery. -->
-      <WorkFilter {works} value={work} loading={worksLoading} failed={summaryFailed || Boolean(error) && !loading} onretry={readSummary} onchange={value => { applyWork(value); if (picked || query) clearQuery(); else load() }} />
+      <WorkFilter {works} value={work} loading={worksLoading} failed={summaryFailed || Boolean(error) && !loading} onretry={data ? readSummary : () => load()} onchange={value => { applyWork(value); if (picked || query) clearQuery(); else load() }} />
       <button class="shuffle" onclick={shuffle} disabled={loading} aria-label={t('explore.shuffle.aria')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h3c4 0 8 12 12 12h3M17 14l4 4-4 4M3 18h3c1.7 0 3.5-2.3 5-5M14 8c1.5-1.4 2.6-2 4-2h3M17 2l4 4-4 4"/></svg>{t('explore.shuffle')}</button>
       {#if !flagged && !picked && !grapheme && !work}<button type="button" class="shuffle code-order" aria-pressed={deal === 'code'} title={t('explore.codeOrder.about')} onclick={() => listIn(deal === 'code' ? 'random' : 'code')}><span class="code-mark" aria-hidden="true">U+</span>{t('explore.order.code')}</button>{/if}
       <div class="filter-tabs" aria-label={t('explore.filter.label')}>
@@ -2234,7 +2234,7 @@
     {#if !structure && !form && picked && expand !== 'variants'}<PeriodFilter counts={decadeCounts} value={yearRange} order={dateOrder} sort={bookSort} byStructure={expand === 'grapheme'} jiboOrder={kanaGrapheme} onchange={value => { yearRange = value; load() }} onorder={value => { const wasBook = dateOrder === 'book'; dateOrder = value; if (value === 'book' || value === 'structure') visual = ''; if (wasBook || value === 'book' || value === 'year' || !value) load() }} onsort={value => { bookSort = value; load() }} />{/if}
     {#if !structure && !form && expand === 'grapheme' && !byBook && !byStructure && VisualGroupsComponent}<VisualGroupsComponent {analysis} count={familyTotal} unassigned={unassignedCount} value={visual} onchange={value => { visual = value; load() }} />{/if}
     <p class="find-count" role="status">
-      {#if !localAnswered && !corpusAnswered && !corpusFault}<span class="find-pending">{t('common.loading')}</span>{:else}{t('explore.meta.glyphs', { count: listedLocal + corpusTotal })}{/if}
+      {#if loading && !localAnswered && !corpusAnswered && !corpusFault}<span class="find-pending">{t('common.loading')}</span>{:else}{t('explore.meta.glyphs', { count: listedLocal + corpusTotal })}{/if}
       {#if listedLocal}<span class="separator">·</span> {t('explore.count.here', { count: listedLocal })}{/if}
       {#if corpusTotal}<span class="separator">·</span> {t('explore.count.fromCorpus', { count: corpusTotal })}{/if}
       {#if corpusFault}<span class="separator">·</span> <span class="corpus-fault" role="status">{t('explore.samplesUnavailable')}</span> <button class="quiet-link" onclick={() => load()}>{t('common.retry')}</button>{/if}

@@ -50,7 +50,7 @@
   })
   // Until the works and their grouping are in, the menu shows rows of these widths (percent of the row).
   const SKELETON = [58, 44, 66, 38, 52, 47, 61]
-  const pending = $derived(open && (loading && !works.length || !hierarchy && !hierarchyFailed))
+  const pending = $derived(open && !(failed && !works.length) && (loading && !works.length || !hierarchy && !hierarchyFailed))
   const ORDERS = ['count', 'title']
   const KEPT = 'explore.works.order'
   let order = $state('count'), reversed = $state(false)
