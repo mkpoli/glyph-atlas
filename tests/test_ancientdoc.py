@@ -231,6 +231,14 @@ def test_relabel_ancientdoc_keeps_unit_ids(tmp_path: Path) -> None:
     lines = tables.read(out_dir / "lines.parquet", Line)
     assert "".join(ln.text for ln in lines) == "藏"
 
+    # A second run keeps the readers' label as theirs: it is not page text.
+    again = relabel_ancientdoc(out_dir, csv_path, source, img_dir, readings=readings, classifier=clf)
+    rerun = tables.read(out_dir / "units.parquet", Unit)
+    assert rerun[1].unicode == "U+5B50"
+    assert rerun[1].text_source is None
+    assert rerun[1].meta["label_basis"] == "readers"
+    assert again["changed"] == 0
+
 
 def test_align_boxes_to_ocr_writes_the_printed_form_the_reading_sees() -> None:
     # The text gives simplified 参; the block prints 參, which the classifier knows only as 参.
@@ -256,3 +264,8 @@ def test_align_boxes_to_ocr_takes_an_earlier_placement_one_reader_confirms() -> 
     # An earlier placement neither reader names is not taken.
     unread = align_boxes_to_ocr(boxes, probs, classes, "", earlier=["天"])
     assert unread[0].unicode is None
+
+
+def test_reading_order_keeps_a_slanting_column_in_order() -> None:
+    boxes = [Box(x=100 + 4 * i, y=50 * i, w=40, h=40) for i in range(6)]
+    assert reading_order(boxes) == [0, 1, 2, 3, 4, 5]

@@ -174,7 +174,15 @@ def reading_order(boxes: Sequence[Box]) -> list[int]:
                 continue
             right = [r for r in run if boxes[r].x + boxes[r].w / 2 >= centre]
             left = [r for r in run if boxes[r].x + boxes[r].w / 2 < centre]
-            order.extend(right + left if right and left else run)
+            # Two lines stand apart; a slanting column of ordinary characters only drifts.
+            apart = (
+                right
+                and left
+                and min(boxes[r].x + boxes[r].w / 2 for r in right)
+                - max(boxes[r].x + boxes[r].w / 2 for r in left)
+                >= 0.2 * (x2 - x1)
+            )
+            order.extend(right + left if apart else run)
             run = []
             if k is not None:
                 order.append(k)
@@ -677,11 +685,14 @@ def read_readings(path: Path) -> dict[str, Reading]:
     return out
 
 
+def _filed(u: Unit) -> str | None:
+    """The character the corpus export files a unit under: its label, else its source text."""
+    return chr(int(u.unicode.removeprefix("U+"), 16)) if u.unicode else u.text_source
+
+
 def _earlier_text(u: Unit) -> str | None:
-    """The text character an earlier alignment placed on a unit: its label, its source text, or the
-    character it was only aligned against."""
-    if u.unicode:
-        return chr(int(u.unicode.removeprefix("U+"), 16))
+    """The page-text character an earlier alignment placed on a unit, confirmed or not. A label the
+    readers gave is not page text and is not offered again."""
     return u.text_source or u.meta.get("aligned_text")
 
 
@@ -750,9 +761,7 @@ def relabel_ancientdoc(
             )
             relabelled[u.id] = new
             stats[a.basis or "unlabelled"] += 1
-            stats["changed"] += (new.unicode or u.text_source) != (u.unicode or u.text_source) or (
-                new.text_source != u.text_source
-            )
+            stats["changed"] += _filed(new) != _filed(u)
 
     new_units = [relabelled[u.id] for u in units]
     texts: dict[str, str] = defaultdict(str)
