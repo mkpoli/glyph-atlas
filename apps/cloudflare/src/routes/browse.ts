@@ -602,7 +602,7 @@ export async function page(env: Env, stages: Stage[], start: number, cursor: str
 // Besides the deal from the seed, a browse page lists its crops character by character, each character's
 // crops in shuffle order, so the crops of one character stand together: in code-point order (`code`), or
 // grapheme by grapheme, the graphemes with the most crops first (`most`) or the fewest (`fewest`), each
-// grapheme's head before its other characters; in a work, or a few of them, its own crops alone. The counts name the characters a filter keeps and how many
+// grapheme's head before its other characters; in a work, or a few, their own crops alone. The counts name the characters a filter keeps and how many
 // crops each holds; a page reads the characters whose crops all fit it together, and the one it stops in,
 // or continues, up to the page alone. Each character has a key the order sorts by: its code points, or its
 // grapheme's rank, the head's code points and its own. A cursor holds a character's key, as
@@ -1124,7 +1124,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   // narrows no index range, so a listing by state stays dealt from the seed too.
   const ordered = orderOf(q.get('order'));
   const orderedWorks = ordered && books !== null && !review && books.size <= CODE_WORKS
-    ? await bookCounts(env).then(({ books: counted }) => [...books].every(id => (counted.get(id)?.[1] ?? 0) === 0)) : books === null;
+    ? await bookCounts(env).then(({ books: counted }) => [...books].every(id => counted.get(id)?.[1] === 0)) : books === null;
   const coded = ordered && !review && !flaggedView && wantedState === null && stateParam !== 'skipped' && orderedWorks && family === null
     ? codeOrderKept(env, JSON.stringify([pub, ordered, books && [...books].sort((a, b) => a - b), filter.chars && [...filter.chars], filter.category, filter.excludeCategory, filter.style, filter.styles && [...filter.styles],
       filter.state, filter.withheld, filter.productions && [...filter.productions]]), () => codeOrder(cells, chars, filter, ordered, published)) : null;
@@ -1132,7 +1132,9 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   // A ranked listing continues only under the publication its cursor ranked by; under another it says the
   // order moved, and the reader starts it again.
   const place = coded ? codeCursorOf(cursor) : null, tag = coded && ordered !== 'code' ? publicationTag(pub) : null;
-  const moved = place !== null && place.from !== null && (place.tag ?? null) !== tag;
+  // A cursor of an order the listing is no longer in (a work that gained corpus glyphs) moved it too.
+  const moved = place !== null ? place.from !== null && (place.tag ?? null) !== tag
+    : ordered !== null && cursor !== null && /^(u|r[0-9a-f]{8})\./.test(cursor);
   const dealt: { ids: number[]; next: string | null; from?: number; to?: number } = !wantsRows || moved ? { ids: [], next: null }
     : coded ? await codePage(env, coded, filter, categoryCodes, priorities, place!, limit, exclude, tag)
     : await page(env, stages, start(seed), cursor, limit, exclude);
@@ -1194,7 +1196,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   const roundMembers = members ? (excludeGroup ? members.texts.filter(t => categoryOf(t) !== excludeGroup) : members.texts) : null;
   // `order` names the order of characters a listing is in, and `heads` the heading each character of the page
   // stands under with its crops; a listing without is dealt from the seed.
-  const body = { total, next: dealt.next, has_more: dealt.next !== null, ...(coded ? { order: ordered, heads: codeHeads(coded, dealt.from ?? 0, dealt.to ?? 0), ...(moved ? { moved: true } : {}) } : {}), available: Object.values(facets.counts).reduce((a, b) => a + b, 0),
+  const body = { total, next: dealt.next, has_more: dealt.next !== null, ...(coded ? { order: ordered, heads: codeHeads(coded, dealt.from ?? 0, dealt.to ?? 0) } : {}), ...(moved ? { moved: true } : {}), available: Object.values(facets.counts).reduce((a, b) => a + b, 0),
     counts: facets.counts, purpose, production, review_limit: ROUND_MAX, review_epoch: await siteValue(env, 'review_epoch') || 0,
     query: q.get('q'), ...(scoped ? { grapheme: { code_point: grapheme, char: graphemeText(grapheme), members: roundMembers! } } : head ? { head } : {}),
     // `facets=counts` leaves out the counts by character and by work, a few hundred kilobytes a page that

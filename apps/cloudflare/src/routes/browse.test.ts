@@ -649,6 +649,9 @@ describe('the browse page', () => {
       expect(await labels('/atlas?order=code&document=hk:a,hk:b', limit)).toEqual(await labels('/atlas?order=code&document=hk:*', limit));
       expect(await labels('/atlas?order=code&document=hk:*', limit)).toEqual(await labels('/atlas?order=code', limit));
     }
+    // A cursor of an order a work is no longer listed in says the order moved.
+    expect(await get(env, '/atlas?order=code&document=codh:c&limit=5&cursor=u.306f')).toMatchObject({ moved: true, items: [] });
+    expect(await get(env, '/atlas?order=code&document=codh:c&limit=5&cursor=r0000abcd.306f.1.' + publicId(1))).toMatchObject({ moved: true });
     expect((await labels('/atlas?order=most&document=hk:b', 2)).labels).toEqual((await labels('/atlas?order=most&document=hk:b', 60)).labels);
     expect((await labels('/atlas?order=code&document=hk:b&group=kanji', 2)).labels.every((label: string) => /\p{Script=Han}/u.test(label))).toBe(true);
     await expect(get(env, '/atlas?order=code&cursor=3.a.1.x')).rejects.toThrow('Invalid cursor.');
