@@ -2034,5 +2034,10 @@
   "explore.order.each.one": "字種毎ニ字形{count}",
   "explore.order.each.other": "字種毎ニ字形{count}",
   "explore.mostOrder.about": "截片ヲ字種毎ニ、多キ順ニ並ブ",
+  "explore.order.strokes": "畫數順",
+  "explore.strokesOrder.about": "截片ヲ一字毎ニ、畫數ノ順ニ並ブ",
+  "explore.order.strokeCount.one": "{count}畫",
+  "explore.order.strokeCount.other": "{count}畫",
+  "explore.order.noStrokes": "畫數ナシ",
   "explore.fewestOrder.about": "截片ヲ字種毎ニ、少ナキ順ニ並ブ"
 }

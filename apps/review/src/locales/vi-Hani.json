@@ -2020,5 +2020,9 @@
   "explore.codeOrder.about": "各塳割蹺曾𡨸，蹺次序點碼",
   "explore.order.each.other": "每字位{count}字形",
   "explore.mostOrder.about": "各塳割蹺曾字位，自𡗉𦤾𠃣",
+  "explore.order.strokes": "數涅",
+  "explore.strokesOrder.about": "各塳割蹺曾𡨸，蹺數涅",
+  "explore.order.strokeCount.other": "{count}涅",
+  "explore.order.noStrokes": "空𣎏數涅",
   "explore.fewestOrder.about": "各塳割蹺曾字位，自𠃣𦤾𡗉"
 }

@@ -2036,5 +2036,10 @@
   "explore.order.each.one": "每字種字形{count}",
   "explore.order.each.other": "每字種字形{count}",
   "explore.mostOrder.about": "依字種列截，多者先",
+  "explore.order.strokes": "畫數序",
+  "explore.strokesOrder.about": "逐字列截，以畫數爲序",
+  "explore.order.strokeCount.one": "{count}畫",
+  "explore.order.strokeCount.other": "{count}畫",
+  "explore.order.noStrokes": "無畫數",
   "explore.fewestOrder.about": "依字種列截，少者先"
 }
