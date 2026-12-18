@@ -75,9 +75,12 @@ def test_removes_nothing_without_an_archive_record_or_on_a_dry_run(prune, monkey
 def test_removes_nothing_when_uploads_in_use_cannot_be_read(prune, monkeypatch):
     prune.ARCHIVED_UNTIL.write_text(str(int(time.time())))
     old = put(prune, "old", age_days=40, read_days=35)
-    monkeypatch.setattr(prune, "state_media", lambda token: {"a", "b", "c"})
-    monkeypatch.setattr(prune, "read_media", lambda ids, token: 2)
-    assert run(prune, monkeypatch) == 1
+    def unread(ids, token):
+        raise OSError("timed out")
+
+    monkeypatch.setattr(prune, "read_media", unread)
+    with pytest.raises(OSError):
+        run(prune, monkeypatch)
     assert old.exists()
 
     def unreachable(token):
@@ -100,3 +103,35 @@ def test_seeding_gives_old_uploads_a_grace_period_and_keeps_their_age(prune, mon
     prune.ARCHIVED_UNTIL.write_text(str(int(now)))
     assert run(prune, monkeypatch) == 0
     assert old.exists() and young.exists()
+
+
+def test_reading_in_use_uploads_tolerates_only_a_gone_upload_and_a_refused_thumbnail(prune, monkeypatch):
+    import io
+    import urllib.error
+
+    monkeypatch.undo()
+    asked: list[str] = []
+
+    def answer(status_by_fragment):
+        def request(path, token, **kwargs):
+            asked.append(path)
+            for fragment, status in status_by_fragment.items():
+                if fragment in path:
+                    raise urllib.error.HTTPError(path, status, "refused", {}, io.BytesIO())
+            return io.BytesIO(b"bytes")
+        return request
+
+    monkeypatch.setattr(prune, "request", answer({}))
+    assert prune.read_media({"pic"}, "t") == 0
+    assert len(asked) == 1 + len(prune.THUMBNAILS)
+
+    monkeypatch.setattr(prune, "request", answer({"/download/": 404}))
+    assert prune.read_media({"gone"}, "t") == 1
+
+    monkeypatch.setattr(prune, "request", answer({"/thumbnail/": 400}))
+    assert prune.read_media({"pdf"}, "t") == 0
+
+    for fragment, status in (("/download/", 500), ("/thumbnail/", 502), ("/download/", 403)):
+        monkeypatch.setattr(prune, "request", answer({fragment: status}))
+        with pytest.raises(urllib.error.HTTPError):
+            prune.read_media({"x"}, "t")

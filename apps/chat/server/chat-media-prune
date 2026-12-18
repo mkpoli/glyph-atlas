@@ -6,8 +6,9 @@ An upload is removed when all of these hold:
 - it is older than RETAIN_DAYS;
 - nothing has read it for RETAIN_DAYS.
 
-Uploads that room state points at (avatars of people and rooms, emote packs) are read here first, so
-they count as in use and stay. A removed upload shows as missing in Matrix; the homeserver's record
+Uploads that the state of a room the bot account is in points at (avatars of people and rooms, room
+emote packs) are read here first with their thumbnails, so they count as in use and stay. Emote packs
+kept in a person's own account are not seen and last only while clients keep reading them. A removed upload shows as missing in Matrix; the homeserver's record
 of it stays, so copying the file back from its archive restores it.
 
 `chat-media-prune --dry-run` reports without removing. `chat-media-prune --seed-last-read DAYS` is run
@@ -24,6 +25,7 @@ import os
 import re
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -56,17 +58,36 @@ def state_media(token: str) -> set[str]:
     return found
 
 
+# The sizes the homeserver keeps thumbnails in; clients mostly show avatars and emotes through these.
+THUMBNAILS = ((32, 32, "crop"), (96, 96, "crop"), (320, 240, "scale"), (640, 480, "scale"), (800, 600, "scale"))
+
+
 def read_media(media_ids: set[str], token: str) -> int:
-    """Download each upload through the homeserver so its file counts as read; returns how many failed."""
-    failed = 0
+    """Download each upload and its thumbnails through the homeserver so their files count as read.
+
+    Returns how many uploads the homeserver no longer has. Any other failure raises, because an upload
+    in use that was not read here would look unused.
+    """
+    missing = 0
     for media_id in sorted(media_ids):
-        try:
-            with request(f"/_matrix/client/v1/media/download/{SERVER_NAME}/{media_id}", token) as resp:
-                while resp.read(1 << 20):
-                    pass
-        except Exception:
-            failed += 1
-    return failed
+        paths = [f"/_matrix/client/v1/media/download/{SERVER_NAME}/{media_id}"] + [
+            f"/_matrix/client/v1/media/thumbnail/{SERVER_NAME}/{media_id}?width={w}&height={h}&method={method}"
+            for w, h, method in THUMBNAILS
+        ]
+        for index, path in enumerate(paths):
+            try:
+                with request(path, token) as resp:
+                    while resp.read(1 << 20):
+                        pass
+            except urllib.error.HTTPError as err:
+                if index == 0 and err.code == 404:
+                    missing += 1
+                    break
+                # An upload that is not a picture has no thumbnail; the homeserver refuses with a 4xx.
+                if index > 0 and 400 <= err.code < 500:
+                    break
+                raise
+    return missing
 
 
 def seed_last_read(days: int, now: float) -> int:
@@ -103,10 +124,7 @@ def main() -> int:
     # Anything that cannot be checked means nothing is removed.
     token = TOKEN.read_text().strip()
     in_use = state_media(token)
-    unreadable = read_media(in_use, token)
-    if unreadable > len(in_use) // 2:
-        print(f"{unreadable} of {len(in_use)} uploads in use could not be read; nothing removed", file=sys.stderr)
-        return 1
+    missing = read_media(in_use, token)
 
     cutoff = now - RETAIN_DAYS * DAY
     removed = freed = kept = 0
@@ -124,7 +142,7 @@ def main() -> int:
     verb = "would remove" if opts.dry_run else "removed"
     print(
         f"{verb} {removed} upload(s), {freed / (1 << 30):.2f} GB; kept {kept}; "
-        f"{len(in_use)} in use by room state ({unreadable} of them could not be read)"
+        f"{len(in_use)} in use by room state ({missing} of them already gone)"
     )
     return 0
 

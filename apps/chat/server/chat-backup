@@ -68,8 +68,10 @@ upload_parts() {
   export name targets
   local upload='cat > "$work/part"; for target in $targets; do rclone copyto "$work/part" "$remote/$target/$name/$FILE" --s3-no-check-bucket || exit 1; done'
   split -b "${PART:-1G}" -d -a 3 --filter="$upload" - part- || return 1
-  rclone size "$remote/$1/$name" --s3-no-check-bucket > "$work/complete"
-  for target in $targets; do rclone copyto "$work/complete" "$remote/$target/$name/complete" --s3-no-check-bucket; done
+  rclone size "$remote/$1/$name" --s3-no-check-bucket > "$work/complete" || return 1
+  for target in $targets; do
+    rclone copyto "$work/complete" "$remote/$target/$name/complete" --s3-no-check-bucket || return 1
+  done
 }
 # discard NAME TARGET...: a failed archive must not stay in the bucket looking like a backup.
 discard() {
@@ -89,11 +91,11 @@ echo "backed up $name ($(sed -n 's/^Total size: //p' "$work/complete"))"
 # archived twice, never missed.
 since=$(cat "$state/media-archived-until" 2>/dev/null || echo 0)
 media="$work/data/continuwuity-db/media"
-(cd "$media" && find . -type f -newermt "@$since" -printf '%P\n') > "$work/files.txt"
+(cd "$media" && find . -type f -newermt "@$since") > "$work/files.txt"
 if [ -s "$work/files.txt" ]; then
   media_name="media-$stamp.tar.age"
   # Uploads are already compressed formats, so the archive is not compressed again.
-  tar -C "$media" -cf - -T "$work/files.txt" | age -r "$recipient" | upload_parts "$media_name" media || discard "$media_name" media
+  tar -C "$media" -cf - --verbatim-files-from -T "$work/files.txt" | age -r "$recipient" | upload_parts "$media_name" media || discard "$media_name" media
   # The list of file names says which archive holds an upload that has to be brought back.
   rclone copyto "$work/files.txt" "$remote/media/$media_name/files.txt" --s3-no-check-bucket
   echo "archived $(wc -l < "$work/files.txt") upload(s) as $media_name ($(sed -n 's/^Total size: //p' "$work/complete"))"
