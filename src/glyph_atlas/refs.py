@@ -566,9 +566,9 @@ def substitutes(component: str) -> list[dict[str, Any]]:
 
 
 def ids_of(char: str) -> dict[str, Any]:
-    """What the IDS editor starts from for `char`: its descriptions, its regional shapes, its 構形 and
-    the substitutes of every component they name, as the Worker's `/layers/ids` answers."""
-    from . import structures
+    """What the IDS editor starts from for `char`: its descriptions, its regional shapes, its 構形, its
+    UCV forms and the substitutes of every component they name, as the Worker's `/layers/ids` answers."""
+    from . import structures, ucv_forms
 
     sequences = ids_sequences(char)
     structure = structures.for_character(char)
@@ -578,6 +578,7 @@ def ids_of(char: str) -> dict[str, Any]:
             "shapes": [{**shape, "text": custom_parts.normalise_tokens(shape["text"])}
                        for shape in structures.encoded_shapes(char, regional_shapes(char))],
             "structure": {"id": structure.id, "label": custom_parts.normalise_tokens(structure.label)} if structure else None,
+            "ucv": list(ucv_forms.ucv_forms(char)),
             "substitutes": {part: found for part in parts if (found := substitutes(part))}}
 
 
