@@ -10,6 +10,8 @@
   import ReadingRuby from './ReadingRuby.svelte'
   import { boxInside, canOpenPageOnDoubleClick, displayedBox, frameTargetBox, nextFrameState, toSource, wheelFactor, ZOOM_MAX, zoomAbout, zoomFloor } from '../lib/cropBox.js'
   import { cropCut, isPaddedCrop } from '../lib/cropPaint.js'
+  import { pageRecord } from '../lib/pages.js'
+  import { barePlaces, neighbourBoxes, neighbourOf, nextSide } from '../lib/pageNeighbours.js'
   // `cropBox` is a box drawn over the crop (a redraw), in source pixels; while `editing` is active
   // the view stays pinned so dragging moves the outline and never the page, then frames on the
   // updated box once editing ends or on Home/reset. `editing` turns the box into one the reader
@@ -31,6 +33,11 @@
   let viewport = $state(null), data = $state(first), loading = $state(!first), detailFailed = $state(false)
   let contextReady = $state(false), contextFailed = $state(false), fullReady = $state(false), fullFailed = $state(false)
   let expandPage = $state(false)
+  // The pages beside the crop's page, nearest first on each side, loaded as the reader pans past its
+  // edge (`pageNeighbours.js`). `home` is the crop's page record and the side its next page lies on.
+  let beside = $state({ left: [], right: [] }), besideEnd = { left: false, right: false }, besideBusy = { left: false, right: false }
+  let home = null, besideRun = 0
+  const BESIDE_MAX = 8
   let pageSize = $state({ width: 0, height: 0 }), size = $state({ width: 400, height: 380 })
   let zoom = $state(1), pan = $state({ x: 0, y: 0 }), dragging = $state(false)
   let cropReady = $state(false), cropFailed = $state(false), notified = $state(null)
@@ -60,6 +67,8 @@
     cropReady = false; cropFailed = false; notified = null
     pageSize = { width: 0, height: 0 }; zoom = 1; pan = { x: 0, y: 0 }
     pinnedFrame = null; settledFrame = null
+    beside = { left: [], right: [] }; besideEnd = { left: false, right: false }; besideBusy = { left: false, right: false }
+    home = null; besideRun += 1
     pointer = null; pinch = null; touches.clear(); dragged = false; lastDragAt = -Infinity; dragging = false
     if (supplied) {
       if (matches(supplied, { id, revision, image_sha256, source_revision })) data = supplied
@@ -131,6 +140,12 @@
   // The whole page where it is on the plane: its photograph loaded, or a context that is the page's own photograph.
   const wholePage = $derived(fullReady && fullPageBounds ? fullPageBounds
     : contextReady && data?.context_basis === 'page_photo' ? data.context_box : null)
+  const besideBoxes = $derived(wholePage ? neighbourBoxes(wholePage, beside) : { left: [], right: [] })
+  // The pages' extent across the plane: the crop's page and those loaded beside it.
+  const span = $derived(wholePage ? {
+    x0: besideBoxes.left.at(-1)?.x ?? wholePage.x,
+    x1: besideBoxes.right.at(-1) ? besideBoxes.right.at(-1).x + besideBoxes.right.at(-1).w : wholePage.x + wholePage.w,
+  } : null)
   // The box shown and outlined: an active edit, a saved redraw awaiting re-cut, else the cut crop.
   const crop = $derived(displayedBox(data, cropBox))
   // While editing, keep the view pinned to the box that editing started from (or the last Home reset)
@@ -218,8 +233,40 @@
     // including browsers recovering a focused descendant from an older render.
     if (viewport) { viewport.scrollLeft = 0; viewport.scrollTop = 0 }
   }
+  // Once the whole page is in, bare canvas beyond its edge brings in the page on that side, and the
+  // next beyond it; a page with no photograph ends that side.
+  $effect(() => {
+    if (!span || !data?.page_id || disabled) return
+    const bare = barePlaces({ x0: -origin.x / scale, x1: (size.width - origin.x) / scale }, span)
+    untrack(() => { for (const side of ['left', 'right']) if (bare[side]) turnTo(side) })
+  })
+  async function turnTo(side) {
+    if (besideEnd[side] || besideBusy[side] || beside[side].length >= BESIDE_MAX) return
+    besideBusy[side] = true
+    const run = besideRun
+    try {
+      home ??= pageRecord(data.page_id).then(record => ({ record, next: nextSide((record.units ?? []).map(unit => unit.box)) }))
+      const { record, next } = await home
+      if (run !== besideRun) return
+      const from = beside[side].at(-1) ?? record
+      const id = side === next ? from.next : from.previous
+      const found = id ? neighbourOf(await pageRecord(id)) : null
+      if (run !== besideRun) return
+      if (found) beside = { ...beside, [side]: [...beside[side], found] }
+      else besideEnd[side] = true
+    } catch {
+      if (run === besideRun) besideEnd[side] = true
+    } finally {
+      if (run === besideRun) besideBusy[side] = false
+    }
+  }
+  // A page beside whose photograph fails ends its side there.
+  function dropBeside(side, index) {
+    beside = { ...beside, [side]: beside[side].slice(0, index) }
+    besideEnd[side] = true
+  }
   function limitPan(next) {
-    const bounds = wholePage ?? data.context_box
+    const bounds = wholePage ? { x: span.x0, y: wholePage.y, w: span.x1 - span.x0, h: wholePage.h } : data.context_box
     const center = { x: frame.x + frame.w / 2, y: frame.y + frame.h / 2 }
     // Keep some photograph in reach at an edge; reset always returns to the reviewed crop.
     const edge = 32
@@ -374,6 +421,8 @@
           style={`width:${fullPageBounds?.w ?? pageSize.width}px;height:${fullPageBounds?.h ?? pageSize.height}px;visibility:${fullReady ? 'visible' : 'hidden'}`}
           onload={event => { pageSize = { width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight }; fullReady = true }}
           onerror={() => fullFailed = true} />{/if}
+        {#each ['left', 'right'] as side}{#each besideBoxes[side] as box, index (beside[side][index].id)}<img class="beside-photo" src={beside[side][index].src} alt="" draggable="false"
+          style={`left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px`} onerror={() => dropBeside(side, index)} />{/each}{/each}
       </div>
       {#if ready}
         <svg class="context-shade" viewBox={`0 0 ${size.width} ${size.height}`} preserveAspectRatio="none" aria-hidden="true"><path d={shadePath} fill-rule="evenodd" />{#each run as box}<rect class="run-outline" x={origin.x + box.x * scale} y={origin.y + box.y * scale} width={box.w * scale} height={box.h * scale} />{/each}</svg>
