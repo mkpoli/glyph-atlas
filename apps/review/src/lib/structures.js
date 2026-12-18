@@ -173,8 +173,8 @@ export function formLinkGroups(list, links = []) {
   return out
 }
 
-export async function cardStructures(char, names, grapheme = '') {
-  const items = (await readStructures(names, '', grapheme || char)).items ?? []
+export async function cardStructures(char, names, grapheme = '', of = '') {
+  const items = (await readStructures(names, of, grapheme || char)).items ?? []
   const own = items.find(group => group.chars.includes(char))
   if (!own?.chars.some(name => name !== char && /^[\p{Script=Han}\u{323B0}-\u{3347F}]$/u.test(name))) return { items, twins: [] }
   const alike = await readIds(char).then(found => sortForms(char, [], found.shapes ?? []).alike.chars, () => [])
@@ -235,24 +235,28 @@ export const arrangeable = isForm
  * Canonical form list and grapheme head for `StructureDialog`, shared by both the character/grapheme
  * page (`CharacterChips`) and the crop inspector (`CropForm`) so both open the exact same board.
  */
-export function arrangeFormsOfCard(card, extraChars = []) {
-  if (!card) {
-    const chars = [...new Set(extraChars.filter(arrangeable))]
-    return { grapheme: '', forms: chars.map(char => ({ char })) }
+export function arrangeFormsOfCard(card, extras = [], { apart = [] } = {}) {
+  // An extra is a character or a bar's chip, whose regions, language and character it keeps; a form the
+  // bar sets apart as drawn like another of its chips is left off.
+  const extra = new Map(extras.map(form => typeof form === 'string' ? { char: form } : form).filter(form => form?.char).map(form => [form.char, form]))
+  const away = new Set(apart)
+  const shown = ({ char, script, lang, regions, of }) => ({ char, ...(script ? { script } : {}), ...(lang ? { lang } : {}), ...(regions ? { regions, of } : {}) })
+  const listed = chars => {
+    const seen = new Set()
+    return chars.filter(char => arrangeable(char) && !(away.has(char) && !extra.has(char)) && !seen.has(char) && seen.add(char)).map(char => shown(extra.get(char) ?? { char }))
   }
+  if (!card) return { grapheme: '', forms: listed([...extra.keys()]) }
   const { members, written, figures, described, seals, related, grapheme } = cardTiers(card)
   const base = structureForms({ members, written, figures, described, seals, related })
-  const seen = new Set()
-  const chars = [...base, ...related].map(v => v?.char).concat(extraChars)
-    .filter(char => arrangeable(char) && !seen.has(char) && seen.add(char))
-  return { grapheme: grapheme?.char || card.char || '', forms: chars.map(char => ({ char })) }
+  return { grapheme: grapheme?.char || card.char || '', forms: listed([...base, ...related].map(v => v?.char).concat([...extra.keys()])) }
 }
 
 /**
  * Loads the canonical grapheme card, form list, standing structure map, and saved tray order for
- * opening `StructureDialog` from any character or crop belonging to that grapheme; `of` as for `standing`.
+ * opening `StructureDialog` from any character or crop belonging to that grapheme; `of` as for `standing`,
+ * `extras` and `apart` as for `arrangeFormsOfCard`.
  */
-export async function loadArrangeBoard(char, extraChars = [], of = '') {
+export async function loadArrangeBoard(char, extras = [], of = '', apart = []) {
   const code = char ? pointOf(char) : ''
   let card = code ? await readCard(code, 'none', { derived: false }).catch(() => null) : null
   const headCode = card?.grapheme?.code_point
@@ -260,7 +264,7 @@ export async function loadArrangeBoard(char, extraChars = [], of = '') {
     const headCard = await readCard(headCode, 'none', { derived: false }).catch(() => null)
     if (headCard) card = headCard
   }
-  const { grapheme, forms } = arrangeFormsOfCard(card, extraChars)
+  const { grapheme, forms } = arrangeFormsOfCard(card, extras, { apart })
   const graphemeKey = grapheme || char || ''
   const known = await standing(forms.map(f => f.char), new Map(), of, graphemeKey)
   return { grapheme: graphemeKey, forms, known, order: known.order ?? [] }

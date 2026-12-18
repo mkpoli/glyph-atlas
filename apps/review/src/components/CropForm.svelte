@@ -66,10 +66,10 @@
     loadingArrange = true
     try {
       // Every form the bar offers is on the board, its figures among them, beside the grapheme's.
-      const extras = [current, chosen, ...formsIn(listed).map(f => f.char), ...added.map(f => f.char)].filter(Boolean)
+      const extras = [current, chosen, ...formsIn(listed), ...added.map(f => f.char)].filter(Boolean)
       const [component, board] = await Promise.all([
         structureDialog ? Promise.resolve(structureDialog) : loadLazyComponent(() => import('./StructureDialog.svelte')),
-        loadArrangeBoard(asked, extras, shapedIn(listed, asked)),
+        loadArrangeBoard(asked, extras, shapedIn(listed, asked), listed.apart ?? []),
       ])
       if (!component) return
       structureDialog = component
