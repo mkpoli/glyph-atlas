@@ -31,7 +31,7 @@
   import { needsFormHint, preselectForm, similarForms } from '../lib/lookAlikes.js'
   import { composable, loadArrangeBoard, proposed, standing, structureTarget } from '../lib/structures.js'
   import { loadLazyComponent } from '../lib/lazyComponent.js'
-  import { isDescription } from '../lib/ids.js'
+  import { isComponent, isDescription } from '../lib/ids.js'
   import { decomposable } from '../lib/decompose.js'
   import { isSeal } from '../lib/cardTiers.js'
   import { isFigure } from '../lib/mjFigures.js'
@@ -251,6 +251,8 @@
       const useGroupLabel = !isFigure(form.char) && (isSeal(form.char) || !decomposable(form.char))
       const ids = isDescription(form.char) ? form.char : form.ids || (useGroupLabel ? (stands?.part ?? stands)?.label || '' : '')
       const start = isDescription(ids) ? ids : form.char
+      // A description can start only from one, or from a character it may hold as a part.
+      if (!isDescription(start) && !isComponent([...start][0])) continue
       out.push({ key: form.char, char: form.char, script: form.script ?? '', lang: form.lang ?? '', ids: isDescription(ids) ? ids : '', start, title: ids && ids !== form.char ? `${form.char} · ${ids}` : form.char })
     }
     return out
