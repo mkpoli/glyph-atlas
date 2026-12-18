@@ -2,7 +2,7 @@
 /**
  * The 構形 board treats every form alike, in a real browser, against a disposable dataset: 事's board
  * lists its drawn forms (docs/decisions/0014-drawn-forms.md) beside its encoded ones, and あ, whose
- * forms have no 構形 yet, offers a signed-in reader the board with all of its forms on it.
+ * forms have no 構形 yet, offers a signed-in reader the board with all of its forms on it, each under its 字母.
  *
  * Run through devrun, after `bun run build` in apps/review:
  *   devrun bun apps/review/tools/structure-form-parity-check.mjs [--shots DIR]
@@ -12,6 +12,7 @@ import { mkdirSync } from 'node:fs'
 import Browser from './browser.mjs'
 import { boot, options } from './harness.mjs'
 import { DRAWN } from '../../cloudflare/src/drawnFormsData.ts'
+import { jiboOf } from '../../cloudflare/src/kanaJibo.ts'
 
 const config = options()
 const service = await boot(config)
@@ -56,6 +57,12 @@ try {
   const a = await boardOf('U+3042')
   assert(a.includes('あ') && kana.every(char => a.includes(char)), `あ's board does not list its forms ${JSON.stringify(kana)}: ${JSON.stringify(a)}`)
   console.log(`PASS あ's board lists its ${kana.length} forms`)
+  const groups = await browser.evaluate(`[...${board}.querySelectorAll('.tray.loose')].map(tray => ({
+    label: tray.querySelector('.jibo')?.textContent.trim() ?? '', forms: [...tray.querySelectorAll('[data-form]')].map(chip => chip.dataset.form) }))`)
+  const standsUnder = char => groups.find(group => group.forms.includes(char))?.label ?? ''
+  const misplaced = kana.filter(char => standsUnder(char) !== (jiboOf(char) ?? ''))
+  assert(groups.some(group => group.label) && !misplaced.length, `あ's board does not group its forms by 字母: ${JSON.stringify(groups)}`)
+  console.log(`PASS あ's board groups its forms under ${groups.filter(group => group.label).length} 字母`)
   await shoot('board-kana')
   // Filed under a 構形, あ stands in the 構形 row, and the 字母 row stays.
   await browser.evaluate(`${board}.close()`)
