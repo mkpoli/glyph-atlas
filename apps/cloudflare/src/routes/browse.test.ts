@@ -643,6 +643,29 @@ describe('the browse page', () => {
     await expect(get(env, '/atlas?order=code&cursor=3.a.1.x')).rejects.toThrow('Invalid cursor.');
   });
 
+  it('page through the crops grapheme by grapheme, the most crops first or the fewest, whatever the page size', async () => {
+    const { env } = await setup();
+    const labels = async (path: string, limit: number) => {
+      const { seen, body } = await every(env, path, limit);
+      const all = (await get(env, `${path}&limit=96`)).items;
+      expect(all.map((item: any) => item.id)).toEqual(seen);
+      return { labels: all.map((item: any) => item.label), total: body.total };
+    };
+    // は's family (は, ハ, 𛂞) holds 8 crops, 所 5 and 処 1; a family's head comes before its other characters.
+    const most = ['は', 'は', 'は', 'は', 'は', 'ハ', 'ハ', '𛂞', '所', '所', '所', '所', '所', '処'];
+    const fewest = ['処', '所', '所', '所', '所', '所', 'は', 'は', 'は', 'は', 'は', 'ハ', 'ハ', '𛂞'];
+    for (const limit of [1, 2, 4, 7, 60]) {
+      expect(await labels('/atlas?order=most&seed=1', limit)).toEqual({ labels: most, total: 14 });
+      expect(await labels('/atlas?order=fewest&seed=1', limit)).toEqual({ labels: fewest, total: 14 });
+    }
+    // Each character of a page names the heading it stands under and that heading's crops.
+    const page = await get(env, '/atlas?order=most&limit=7');
+    expect(page.order).toBe('most');
+    expect(page.heads).toEqual({ は: ['は', 8], ハ: ['は', 8] });
+    expect((await get(env, '/atlas?order=code&limit=7')).heads).toEqual({ は: ['は', 5], ハ: ['ハ', 2] });
+    expect((await get(env, '/atlas?order=sideways&limit=7')).order).toBeUndefined();
+  });
+
   it('read a character larger than the page up to the page, and those that fit it together', async () => {
     const { env } = await setup();
     const statements: string[] = [];
@@ -1263,6 +1286,11 @@ describe('a listing ends where the index does', () => {
     // 所 had one pending crop, reviewed since; 処's only crop was relabelled away.
     const order = codeOrder([cell(1, 1), cell(1, -1), cell(1, 1, 1), cell(2, 1), cell(2, -1), cell(3, 2)], chars, browse);
     expect(order.map(({ char, n }) => [char, n])).toEqual([[1, 1], [3, 2]]);
+    // The publication ranks the graphemes: 𠀀's two crops before 所's one, though reviews since gave 所 three
+    // more; the counts and the heading's crops are as they stand.
+    const pub = [cell(1, 1), cell(3, 2)], since = [cell(1, 3, 1)];
+    const ranked = codeOrder([...pub, ...since], new Map([[1, { text: '所', grapheme: 'U+6240' }], [3, { text: '𠀀', grapheme: 'U+20000' }]]), browse, 'most', pub.length);
+    expect(ranked.map(({ text, n, head, total }) => [text, n, head, total])).toEqual([['𠀀', 2, '𠀀', 2], ['所', 4, '所', 4]]);
     let worked = 0;
     const work = () => (worked++, order);
     for (const lag of ['60', '60', '0', '0']) codeOrderKept({ CATALOGUE_LAG: lag } as unknown as Env, 'kx', work, 1e12);
