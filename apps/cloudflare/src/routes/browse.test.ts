@@ -657,6 +657,23 @@ describe('the browse page', () => {
     await expect(get(env, '/atlas?order=code&cursor=3.a.1.x')).rejects.toThrow('Invalid cursor.');
   });
 
+  it('page through the crops by stroke count, whatever the page size', async () => {
+    const { env } = await setup();
+    const labels = async (path: string, limit: number) => {
+      const { seen, body } = await every(env, path, limit);
+      const all = (await get(env, `${path}&limit=96`)).items;
+      expect(all.map((item: any) => item.id)).toEqual(seen);
+      return { labels: all.map((item: any) => item.label), total: body.total };
+    };
+    // 処 has 5 strokes and 所 8; kana have no count and follow in code-point order.
+    const strokes = ['処', '所', '所', '所', '所', '所', 'は', 'は', 'は', 'は', 'は', 'ハ', 'ハ', '𛂞'];
+    for (const limit of [1, 2, 4, 7, 60]) expect(await labels('/atlas?order=strokes&seed=1', limit)).toEqual({ labels: strokes, total: 14 });
+    const page = await get(env, '/atlas?order=strokes&limit=7');
+    expect(page.order).toBe('strokes');
+    expect(page.heads).toEqual({ 処: ['処', 1, 5], 所: ['所', 5, 8], は: ['は', 5, null] });
+    expect((await labels('/atlas?order=strokes&group=kanji', 2)).labels).toEqual(strokes.slice(0, 6));
+  });
+
   it('page through the crops grapheme by grapheme, the most crops first or the fewest, whatever the page size', async () => {
     const { env } = await setup();
     const labels = async (path: string, limit: number) => {

@@ -15,6 +15,7 @@ import { tallyDates } from '../dating';
 import { compose, graphemeKey, graphemeText, integer, literal, text } from '../input';
 import { digest } from '../representation';
 import { ROUND_MAX } from '../rounds';
+import { strokesOf } from '../strokes';
 import { Timing } from '../timing';
 
 type Json = any;
@@ -600,7 +601,8 @@ export async function page(env: Env, stages: Stage[], start: number, cursor: str
 
 // ---- A listing in an order of characters.
 // Besides the deal from the seed, a browse page lists its crops character by character, each character's
-// crops in shuffle order, so the crops of one character stand together: in code-point order (`code`), or
+// crops in shuffle order, so the crops of one character stand together: in code-point order (`code`), by
+// stroke count and then code point (`strokes`, the characters with no count last), or
 // grapheme by grapheme, the graphemes with the most crops first (`most`) or the fewest (`fewest`), each
 // grapheme's head before its other characters; in a work, or a few, their own crops alone. The counts name the characters a filter keeps and how many
 // crops each holds; a page reads the characters whose crops all fit it together, and the one it stops in,
@@ -611,7 +613,7 @@ export async function page(env: Env, stages: Stage[], start: number, cursor: str
 // it. A grapheme ranks by the publication's counts, which stand until the next, so a review between two
 // pages moves no grapheme past the cursor; a ranked cursor begins `r<tag>` in place of `u`, the tag naming
 // the publication it ranks by, and once another is current the listing says the order moved.
-export const ORDERS = ['code', 'most', 'fewest'] as const;
+export const ORDERS = ['code', 'strokes', 'most', 'fewest'] as const;
 export type OrderName = typeof ORDERS[number];
 export const orderOf = (value: string | null): OrderName | null => (ORDERS as readonly string[]).includes(value ?? '') ? value as OrderName : null;
 export type CodePlace = { from: number[] | null; after: { shuffle: number; id: number } | null; tag?: string | null };
@@ -637,8 +639,9 @@ export function codeCursorOf(text: string | null): CodePlace {
   throw new Problem(422, 'Invalid cursor.');
 }
 /** A character in an order: its crops (`n`), its key (`at`), and the heading it stands under with that
- *  heading's crops: itself in code-point order, its grapheme's head otherwise. */
-export type Coded = { char: number; text: string; n: number; at: number[]; head: string; total: number };
+ *  heading's crops: itself in code-point and stroke order, its grapheme's head otherwise; in stroke order,
+ *  its strokes too (null for none). */
+export type Coded = { char: number; text: string; n: number; at: number[]; head: string; total: number; strokes?: number | null };
 const comparePoints = (a: number[], b: number[]) => {
   for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i];
   return a.length - b.length;
@@ -650,7 +653,7 @@ export function codeIndex(order: Coded[], { from, after }: CodePlace): { at: num
   while (low < high) { const mid = (low + high) >> 1; if (comparePoints(order[mid].at, from) < 0) low = mid + 1; else high = mid; }
   return { at: low, after: low < order.length && comparePoints(order[low].at, from) === 0 ? after : null };
 }
-// A rank fits a key's six hex digits.
+// A rank fits a key's six hex digits; a character with no stroke count takes the top, after every count.
 const RANK_TOP = 0xffffff;
 /** The characters whose crops a filter keeps, in the order named, each with its count. `published` counts
  *  the publication's own cells at the head of `cells`, which rank the graphemes. */
@@ -664,6 +667,12 @@ export function codeOrder(cells: (Row & { n: number })[], chars: ReadonlyMap<num
   if (order === 'code') {
     return [...by].map(([char, n]) => { const text = chars.get(char)!.text; return { char, text, n, at: points(text), head: text, total: n } })
       .sort((a, b) => comparePoints(a.at, b.at) || a.char - b.char);
+  }
+  if (order === 'strokes') {
+    return [...by].map(([char, n]) => {
+      const text = chars.get(char)!.text, strokes = strokesOf(text);
+      return { char, text, n, at: [strokes ?? RANK_TOP, ...points(text)], head: text, total: n, strokes };
+    }).sort((a, b) => comparePoints(a.at, b.at) || a.char - b.char);
   }
   // A character's grapheme is its head's key (`U+306F`), the head's own text in the counts kept before keys.
   const heads = new Map<string, string>();
@@ -784,8 +793,9 @@ export async function codePage(env: Env, order: Coded[], f: Filter, categories: 
   return { ids, next: at < order.length ? codeCursorText(order[at].at, after, tag) : null, from: first, to: Math.min(after ? at + 1 : at, order.length) };
 }
 /** The heading each character of a page stands under, and its crops, by the character's text. */
+/** The heading of each character a page reached: its head and the head's crops, and in stroke order its strokes. */
 export const codeHeads = (order: Coded[], from: number, to: number) =>
-  Object.fromEntries(order.slice(from, to).map(entry => [entry.text, [entry.head, entry.total]]));
+  Object.fromEntries(order.slice(from, to).map(entry => [entry.text, entry.strokes !== undefined ? [entry.head, entry.total, entry.strokes] : [entry.head, entry.total]]));
 
 // The members of a grapheme a round names, by the grapheme table: は's family is は, ハ and its
 // hentaigana. A key that names no family is its own text alone, and so is one that names a family's
