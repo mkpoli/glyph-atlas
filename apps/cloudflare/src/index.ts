@@ -249,7 +249,7 @@ const routes = {
           const origin=request.headers.get('origin');
           if(origin&&origin!==url.origin)throw new Problem(403,'Use the site to answer.');
           if(me.anonymous)throw new Problem(401,'Sign in to record answers.');
-          const {success}=await env.CLAIMS.limit({key:`collation:${addressKey(request.headers.get('cf-connecting-ip'))}`});
+          const {success}=await env.CLAIMS.limit({key:`collation:${me.id}`});
           if(!success)throw new Problem(429,'Too many answers at once. Wait a minute and try again.');
           try{return json(await saveAnswers(env,me.id,await body(request)),200,{'cache-control':'private, no-store'})}
           catch(error){if(error instanceof CollationError)throw new Problem(error.status,error.message);throw error}

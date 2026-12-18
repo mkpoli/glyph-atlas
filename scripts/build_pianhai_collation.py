@@ -77,7 +77,7 @@ def examples(items: list[dict], answers: list[dict]) -> dict:
     out: dict[str, list] = {}
     for answer in sorted(answers, key=lambda a: -a["t"]):
         x = by_id.get(answer["id"])
-        if not x or not x["c"] or not x["z"] or None in x["c"] or None in x["z"]:
+        if answer.get("label") in (None, "skip") or not x or not x["c"] or not x["z"] or None in x["c"] or None in x["z"]:
             continue
         shown = out.setdefault(answer["label"], [])
         if len(shown) < EXAMPLES:

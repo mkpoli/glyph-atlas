@@ -14,6 +14,9 @@
   // has not signed in keeps them in this browser, and they are recorded once they sign in.
   const session = useSession()
   const STORE = 'atlas.collation.pianhai'
+  // Answers an account has given and the site has not yet confirmed, kept under that account's id so a
+  // reload, a failed send or a closed tab loses none and another account never sends them.
+  const OUTBOX = 'atlas.collation.pianhai.outbox'
   const SIDES = ['c', 'z']
   const LOOKAHEAD = 3
 
@@ -27,7 +30,8 @@
   let tip = $state(null), tipEl = $state(null)
   let history = []
   const pending = new Map()
-  let flushTimer = null, tallyTimer = null, pagesTimer = null, synced = null
+  let flushTimer = null, tallyTimer = null, pagesTimer = null, synced = null, closed = false
+  let onServer = new Set()
 
   const signedIn = $derived(Boolean(session.state.user && !session.state.user.anonymous))
   const items = $derived(data?.items ?? [])
@@ -58,50 +62,79 @@
 
   // -- answers ------------------------------------------------------------------------------------
 
+  const keepOutbox = () => {
+    if (synced) remember(OUTBOX, { user: synced, answers: Object.fromEntries(pending) })
+  }
+
+  function queue(answer) {
+    pending.set(answer.pair, answer)
+    keepOutbox()
+    // While a failed send waits to be retried, the retry sends this too.
+    if (saveFailed) return
+    clearTimeout(flushTimer)
+    flushTimer = setTimeout(flush, pending.size >= BATCH ? 0 : 2000)
+  }
+
   function record(answer) {
     answers[answer.pair] = answer
-    if (signedIn) {
-      pending.set(answer.pair, answer)
-      clearTimeout(flushTimer)
-      flushTimer = setTimeout(flush, pending.size >= BATCH ? 0 : 2000)
-    } else {
+    if (signedIn && synced) queue(answer)
+    else if (signedIn) pending.set(answer.pair, answer)
+    else {
       remember(STORE, Object.fromEntries(Object.entries(answers).filter(([, a]) => !isEmpty(a))))
     }
   }
 
+  // A batch stays in the outbox until the site confirms it. A refused batch (4xx other than 429) would
+  // be refused again, so it is dropped; anything else is sent again later.
   async function flush({ keepalive = false } = {}) {
     clearTimeout(flushTimer)
-    if (!pending.size || !signedIn) return
+    const user = synced
+    if (!pending.size || !signedIn || !user || session.state.user?.id !== user) return
     const batch = [...pending.values()].slice(0, BATCH)
     for (const answer of batch) pending.delete(answer.pair)
     saving += 1
+    let retry = false
     try {
       const result = await request('/api/collation/answers', { answers: batch }, keepalive ? { keepalive: true } : {})
       saveFailed = false
+      for (const answer of batch) onServer.add(answer.pair)
       if (result?.tally && batch.length === 1) tallies[batch[0].pair] = result.tally
       else for (const answer of batch) delete tallies[answer.pair]
-    } catch {
+    } catch (error) {
+      const status = error?.status ?? 0
+      retry = !status || status === 429 || status >= 500
       // A newer answer to the same pair made meanwhile goes in its place.
-      for (const answer of batch) if (!pending.has(answer.pair)) pending.set(answer.pair, answer)
-      saveFailed = true
-      flushTimer = setTimeout(flush, 15000)
+      if (retry && synced === user) for (const answer of batch) if (!pending.has(answer.pair)) pending.set(answer.pair, answer)
+      saveFailed = retry
     } finally {
       saving -= 1
-      if (pending.size && !saveFailed) flushTimer = setTimeout(flush, 2000)
+      if (synced === user) keepOutbox()
+      if (closed) return
+      if (retry) flushTimer = setTimeout(() => { saveFailed = false; flush() }, 15000)
+      else if (pending.size) flushTimer = setTimeout(flush, 2000)
     }
   }
 
   // Who reads decides where answers are kept: an account reads its own from the site and sends what
   // this browser kept meanwhile; anyone else plays from this browser's.
-  async function syncAnswers(user) {
+  async function syncAnswers(user, previous) {
+    // Another account's unsent answers and undo steps are not this reader's.
+    if (previous) { pending.clear(); history = []; onServer = new Set() }
     const local = stored(STORE, {})
     if (!user) { answers = local; rebuild(); return }
+    // Answers given while this loads are in `answers` already; a previous account's are not carried.
+    const carried = previous ? {} : answers
+    const outbox = stored(OUTBOX, null)
+    const unsent = outbox?.user === user ? outbox.answers ?? {} : {}
     try {
       const { answers: list } = await request('/api/collation/mine')
+      if (synced !== user) return
       const server = Object.fromEntries(list.map(answer => [answer.pair, answer]))
-      const { merged, newer } = mergeAnswers(server, local)
-      answers = merged
-      for (const pair of newer) pending.set(pair, merged[pair])
+      onServer = new Set(list.map(answer => answer.pair))
+      const { merged, newer } = mergeAnswers(server, { ...unsent, ...local, ...carried })
+      answers = Object.fromEntries(Object.entries(merged).filter(([pair]) => byPair.has(pair)))
+      for (const pair of newer) if (byPair.has(pair)) pending.set(pair, merged[pair])
+      keepOutbox()
       forget(STORE)
       rebuild()
       if (pending.size) flush()
@@ -111,8 +144,9 @@
   $effect(() => {
     const user = signedIn ? session.state.user.id : null
     if (!data || !session.state.ready || synced === user) return
+    const previous = synced
     synced = user
-    syncAnswers(user)
+    syncAnswers(user, previous)
   })
 
   function act(action) {
@@ -136,7 +170,13 @@
   function undo() {
     const step = history.pop()
     if (!step) return
-    record(step.prev ? { ...step.prev, at: Date.now() } : { pair: step.pair, label: null, style: false, wrong: null, at: Date.now() })
+    if (!step.prev && !onServer.has(step.pair) && pending.has(step.pair)) {
+      // Never sent: dropping it is the whole undo.
+      pending.delete(step.pair)
+      delete answers[step.pair]
+      if (signedIn) keepOutbox()
+      else remember(STORE, Object.fromEntries(Object.entries(answers).filter(([, a]) => !isEmpty(a))))
+    } else record(step.prev ? { ...step.prev, at: Date.now() } : { pair: step.pair, label: null, style: false, wrong: null, at: Date.now() })
     view = items.filter(item => inFilter(filter, item, answers[item.id]))
     const at = view.findIndex(item => item.id === step.pair)
     index = at >= 0 ? at : 0
@@ -194,17 +234,19 @@
     if (!pageCache.has(key)) pageCache.set(key, pageRecord(key).catch(() => null))
     return pageCache.get(key)
   }
+  let pagesWanted = 0
   function showPages(id, side) {
     clearTimeout(pagesTimer)
+    const wanted = ++pagesWanted
     pagesTimer = setTimeout(async () => {
       const crop = records[id]
       if (!crop) return
       const here = await pageOf(crop.source?.page_id)
       const [before, after] = here ? await Promise.all([pageOf(here.previous), pageOf(here.next)]) : [null, null]
-      pages = { id, side, crop, here, before, after }
+      if (wanted === pagesWanted) pages = { id, side, crop, here, before, after }
     }, 180)
   }
-  function hidePages() { clearTimeout(pagesTimer); pages = null }
+  function hidePages() { clearTimeout(pagesTimer); pagesWanted++; pages = null }
 
   // -- tips ---------------------------------------------------------------------------------------
 
@@ -243,9 +285,10 @@
   // -- keys ---------------------------------------------------------------------------------------
 
   function keydown(event) {
-    if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return
+    if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented || event.repeat || event.isComposing) return
     const target = event.target
-    if (target instanceof Element && target.closest('input, textarea, select, [contenteditable]')) return
+    if (target instanceof Element && target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return
+    if ((event.key === ' ' || event.key === 'Enter') && target instanceof Element && target.closest('button, a, [role=tab]')) return
     if (session.state.signingIn || document.querySelector('dialog[open]')) return
     const action = keyAction(event.key)
     if (!action) return
@@ -273,6 +316,8 @@
   onDestroy(() => {
     clearTimeout(tallyTimer); clearTimeout(pagesTimer)
     if (pending.size) flush({ keepalive: true })
+    closed = true
+    clearTimeout(flushTimer)
   })
 </script>
 
