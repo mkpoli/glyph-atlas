@@ -37,6 +37,9 @@
   // `pointer` pans with one finger or the mouse; a second finger turns it into a `pinch`.
   let pointer = null, pinch = null, dragged = false, lastDragAt = -Infinity
   const touches = new Map()
+  // A box drag in progress: zoom and pan wait for it, since the drag is measured at the scale it began.
+  let boxHeld = $state(false)
+  $effect(() => { if (!editing) boxHeld = false })
 
   let rendered = first
   $effect(() => {
@@ -91,6 +94,7 @@
     const wheel = event => {
       if (!ready || disabled || !event.deltaY || event.target.closest('button, a')) return
       event.preventDefault()
+      if (boxHeld) return
       magnify(wheelFactor(event), at(event))
     }
     // Safari sends a trackpad pinch as gesture events; a touch pinch is the pointers' own.
@@ -98,6 +102,7 @@
     const pinching = event => {
       if (!ready || disabled || touches.size) return
       event.preventDefault()
+      if (boxHeld) return
       if (event.type === 'gesturestart') gesture = 1
       else { magnify(event.scale / gesture, at(event)); gesture = event.scale }
     }
@@ -227,7 +232,7 @@
   }
   // Zoom by `factor` about `point` of the view (its centre by default), keeping the page under it.
   function magnify(factor, point = null, from = { zoom, pan }) {
-    if (!ready || disabled) return
+    if (!ready || disabled || boxHeld) return
     expandPage = true
     const next = zoomAbout({ ...from, factor, point, size })
     zoom = next.zoom
@@ -236,7 +241,7 @@
   const midpoint = ([a, b]) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
   const spread = ([a, b]) => Math.hypot(a.x - b.x, a.y - b.y)
   function down(event) {
-    if (!ready || disabled || event.button !== 0 || event.target.closest('button, a')) return
+    if (!ready || disabled || boxHeld || event.button !== 0 || event.target.closest('button, a')) return
     // A second finger on the view pinches: zoom follows the fingers' spread and pan their midpoint.
     if (pointer && !pinch && event.pointerType === 'touch' && touches.size === 1 && !touches.has(event.pointerId)) {
       event.preventDefault()
@@ -367,7 +372,7 @@
       </div>
       {#if ready}
         <svg class="context-shade" viewBox={`0 0 ${size.width} ${size.height}`} preserveAspectRatio="none" aria-hidden="true"><path d={shadePath} fill-rule="evenodd" />{#each run as box}<rect class="run-outline" x={origin.x + box.x * scale} y={origin.y + box.y * scale} width={box.w * scale} height={box.h * scale} />{/each}</svg>
-        {#if editing}<BoxEditor box={crop} {scale} {origin} {disabled} onedit={(box, mode) => onedit?.(box, mode)}
+        {#if editing}<BoxEditor bind:held={boxHeld} box={crop} {scale} {origin} {disabled} onedit={(box, mode) => onedit?.(box, mode)}
           onstart={() => { expandPage = true; viewport.focus({ preventScroll: true }) }} />
         {:else}<span class="crop-mask" style={mask} aria-hidden="true"></span>{/if}
       {/if}
