@@ -103,8 +103,9 @@ class Config:
     concurrent: int = 4
     sleep_seconds: int = 3
     retries: int = 3
-    timeout_minutes: int = 240
-    stale_minutes: int = 300
+    # One run works on one issue for at most this long per URL; a slow source is continued by later runs.
+    timeout_minutes: int = 180
+    stale_minutes: int = 420
     min_free_gb: int = MIN_FREE_GB
 
 
@@ -133,7 +134,8 @@ class Hub:
             "--limit", "20", "--json", "number,title,body,comments,url,labels,updatedAt",
         ])
         items = json.loads(raw or "[]")
-        return sorted(items, key=lambda it: int(it["number"]))
+        # Least recently touched first, so issues that are continued take turns.
+        return sorted(items, key=lambda it: (str(it.get("updatedAt") or ""), int(it["number"])))
 
     def transition(self, repo: str, number: int, *, add: str, remove: tuple[str, ...]) -> None:
         args = ["issue", "edit", str(number), "-R", repo, "--add-label", add]
@@ -376,6 +378,7 @@ class BookgetWorker:
             total_new_files = 0
             total_new_bytes = 0
             succeeded = 0
+            unfinished_new_files = 0
             failed_details: list[str] = []
 
             for idx, url in enumerate(urls, start=1):
@@ -389,9 +392,12 @@ class BookgetWorker:
                 total_new_bytes += sum(added.values())
                 expected_pages = _expected_pages_from_log(log_path, log_offset)
                 host = urllib.parse.urlsplit(url).hostname or "source"
-                if rc == 0 and added and (expected_pages <= 0 or len(after) >= expected_pages):
+                # A continued run may find every counted page already saved; without a count only new files prove a download.
+                if rc == 0 and (len(after) >= expected_pages if expected_pages > 0 else bool(added)):
                     succeeded += 1
-                elif rc == 0 and added and expected_pages > 0:
+                    continue
+                unfinished_new_files += len(added)
+                if rc == 0 and after and expected_pages > 0:
                     failed_details.append(f"URL {idx} ({host}): incomplete ({len(after)}/{expected_pages} pages)")
                 else:
                     reason = "timed out" if rc == 124 else (f"exit {rc}" if rc != 0 else "no new files downloaded")
@@ -415,6 +421,16 @@ class BookgetWorker:
                 return "done"
 
             summary = "; ".join(failed_details[:5])
+            if unfinished_new_files:
+                # bookget skips pages it already saved, so an unfinished URL that got somewhere is worth another run.
+                self._transition(number, label, known)
+                self.hub.comment(
+                    self.config.repo,
+                    number,
+                    f"bookget worker: download continues on the next run ({succeeded}/{len(urls)} URL(s) complete, "
+                    f"{total_new_files} new file(s), {size_mb:.1f} MB in {elapsed}s). So far: {summary}.",
+                )
+                return "continuing"
             return self._fail(
                 number,
                 f"download incomplete ({succeeded}/{len(urls)} URL(s) succeeded, {total_new_files} new file(s), {size_mb:.1f} MB in {elapsed}s). "
@@ -453,12 +469,11 @@ class BookgetWorker:
     def once(self) -> int:
         self.recover_stale_working()
         issues = self.hub.labelled(self.config.repo, self.config.label)
-        processed = 0
-        for issue in issues:
+        # One issue a run keeps the run inside the service's time limit; the timer starts the next.
+        for issue in issues[:1]:
             status = self.process_issue(issue)
             log.info("%s#%s: %s", self.config.repo, issue["number"], status)
-            processed += 1
-        return processed
+        return min(len(issues), 1)
 
 
 def main(argv: list[str] | None = None) -> int:

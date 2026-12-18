@@ -189,11 +189,46 @@ def test_worker_reports_partial_files_on_timeout_and_rejects_incomplete_exit_zer
 
     cfg1 = bw.Config(out_dir=tmp_path / "out1", state_dir=tmp_path / "state1", min_free_gb=0)
     w1 = bw.BookgetWorker(cfg1, hub=hub1, runner=timeout_runner, resolver=fake_public_dns)
-    assert w1.process_issue(timeout_issue) == "failed"
-    assert hub1.labels_by_issue[2301] == {"bookget-failed"}
+    # A run that saved pages before timing out is queued again, since bookget skips saved pages.
+    assert w1.process_issue(timeout_issue) == "continuing"
+    assert hub1.labels_by_issue[2301] == {"bookget"}
     comment1 = hub1.comments[-1][1]
+    assert "continues on the next run" in comment1
     assert "5 new file(s)" in comment1
     assert "timed out (5/84 pages)" in comment1
+
+    # The next run times out without saving anything new: the source is stuck, so the issue fails.
+    def stuck_runner(cfg, urls, dest, log_path):
+        with log_path.open("a", encoding="utf-8") as out:
+            out.write("2026/12/15 16:45:03  1/10 volume, 84 pages \n")
+        return 124
+
+    timeout_issue["labels"] = [{"name": "bookget"}]
+    w1b = bw.BookgetWorker(cfg1, hub=hub1, runner=stuck_runner, resolver=fake_public_dns)
+    assert w1b.process_issue(timeout_issue) == "failed"
+    assert hub1.labels_by_issue[2301] == {"bookget-failed"}
+    assert "timed out (5/84 pages)" in hub1.comments[-1][1]
+
+    # A later run that exits cleanly with every page present is done even if it saved nothing new.
+    def finishing_runner(cfg, urls, dest, log_path):
+        for i in range(5, 84):
+            (dest / f"{i:04d}.jpg").write_bytes(b"x" * 1024)
+        with log_path.open("a", encoding="utf-8") as out:
+            out.write("2026/12/15 17:45:03  1/1 volume, 84 pages \n")
+        return 0
+
+    def idle_runner(cfg, urls, dest, log_path):
+        with log_path.open("a", encoding="utf-8") as out:
+            out.write("2026/12/15 18:45:03  1/1 volume, 84 pages \n")
+        return 0
+
+    timeout_issue["labels"] = [{"name": "bookget-failed"}]
+    w1c = bw.BookgetWorker(cfg1, hub=hub1, runner=finishing_runner, resolver=fake_public_dns)
+    assert w1c.process_issue(timeout_issue) == "done"
+    timeout_issue["labels"] = [{"name": "bookget-done"}]
+    w1d = bw.BookgetWorker(cfg1, hub=hub1, runner=idle_runner, resolver=fake_public_dns)
+    assert w1d.process_issue(timeout_issue) == "done"
+    assert hub1.labels_by_issue[2301] == {"bookget-done"}
 
     # 2. Exit 0 with only 15/240 pages downloaded (like #2337) must NOT be marked bookget-done.
     partial_issue = {
@@ -222,8 +257,38 @@ def test_worker_reports_partial_files_on_timeout_and_rejects_incomplete_exit_zer
 
     cfg2 = bw.Config(out_dir=tmp_path / "out2", state_dir=tmp_path / "state2", min_free_gb=0)
     w2 = bw.BookgetWorker(cfg2, hub=hub2, runner=partial_exit_zero_runner, resolver=fake_public_dns)
-    assert w2.process_issue(partial_issue) == "failed"
-    assert hub2.labels_by_issue[2337] == {"bookget-failed"}
+    assert w2.process_issue(partial_issue) == "continuing"
+    assert hub2.labels_by_issue[2337] == {"bookget"}
     comment2 = hub2.comments[-1][1]
     assert "15 new file(s)" in comment2
     assert "incomplete (15/240 pages)" in comment2
+    # The same short result again saves nothing new, so the issue fails instead of looping.
+    partial_issue["labels"] = [{"name": "bookget"}]
+    (cfg2.state_dir / "logs" / "issue-2337.log").unlink()
+    assert w2.process_issue(partial_issue) == "failed"
+    assert hub2.labels_by_issue[2337] == {"bookget-failed"}
+    assert "incomplete (15/240 pages)" in hub2.comments[-1][1]
+
+
+def test_worker_takes_one_issue_a_run_least_recently_touched_first(tmp_path: Path):
+    def issue(number, updated):
+        return {"number": number, "title": f"bookget: {number}", "body": "https://guji.nlc.cn/x",
+                "comments": [], "labels": [{"name": "bookget"}], "updatedAt": updated}
+
+    listed = sorted(
+        [issue(2301, "2026-12-18T02:00:00Z"), issue(2339, "2026-12-17T09:00:00Z")],
+        key=lambda it: (str(it.get("updatedAt") or ""), int(it["number"])),
+    )
+    hub = FakeHub(listed)
+    seen = []
+
+    def runner(cfg, urls, dest, log_path):
+        seen.append(dest.parent.name.split("-")[1])
+        dest.mkdir(parents=True, exist_ok=True)
+        (dest / "0001.jpg").write_bytes(b"x")
+        return 0
+
+    cfg = bw.Config(out_dir=tmp_path / "out", state_dir=tmp_path / "state", min_free_gb=0)
+    worker = bw.BookgetWorker(cfg, hub=hub, runner=runner, resolver=fake_public_dns)
+    assert worker.once() == 1
+    assert seen == ["2339"]
