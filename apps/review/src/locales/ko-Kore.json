@@ -2028,5 +2028,7 @@
   "word.probable": "字形 推定",
   "written.detail": "字形 {form}",
   "ziLink.aria": "zi.tools에서 {char} 찾기",
-  "ziLink.text": "zi.tools ↗"
+  "ziLink.text": "zi.tools ↗",
+  "explore.order.code": "유니코드 順",
+  "explore.codeOrder.about": "크롭을 글字別로, 코드 포인트 順序로 羅列합니다"
 }

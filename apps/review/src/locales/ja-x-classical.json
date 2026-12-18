@@ -2028,5 +2028,7 @@
   "word.probable": "字形ハ推定",
   "written.detail": "字形：{form}",
   "ziLink.aria": "zi.toolsニ於テ{char}ヲ引ク",
-  "ziLink.text": "zi.tools ↗"
+  "ziLink.text": "zi.tools ↗",
+  "explore.order.code": "Unicode順",
+  "explore.codeOrder.about": "截片ヲ一字毎ニ、符號位置ノ順ニ並ブ"
 }

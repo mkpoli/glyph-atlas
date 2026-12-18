@@ -97,8 +97,10 @@ export function canonicalAddress(card, expand) {
   return galleryAddress(card, expand === 'variants' ? 'none' : expand)
 }
 
-/** The collection with a search and filters: a grapheme key, a work's document id, a script group, a style group and display options. */
-export function collectionAddress({ q = '', grapheme = '', work = '', group = 'all', style = '', roles = '', reviewed = '', withheld = '', layout = '', ink = '' } = {}) {
-  const query = new URLSearchParams(Object.entries({ q, grapheme, work, group: group === 'all' ? '' : group, style, ...displayQuery({ roles, reviewed, withheld, layout, ink }) }).filter(([, value]) => value))
+/** The collection with a search and filters: a grapheme key, a work's document id, a script group, a style group, the
+ *  order (`code` for code-point order, else dealt from a seed) and display options. */
+export function collectionAddress({ q = '', grapheme = '', work = '', group = 'all', style = '', order = '', roles = '', reviewed = '', withheld = '', layout = '', ink = '' } = {}) {
+  const query = new URLSearchParams(Object.entries({ q, grapheme, work, group: group === 'all' ? '' : group, style, order: order === 'code' ? 'code' : '',
+    ...displayQuery({ roles, reviewed, withheld, layout, ink }) }).filter(([, value]) => value))
   return '/' + (query.size ? '?' + query : '')
 }

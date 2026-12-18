@@ -2022,5 +2022,7 @@
   "word.probable": "dạng chữ suy đoán",
   "written.detail": "Viết là {form}",
   "ziLink.aria": "Tra {char} trên zi.tools",
-  "ziLink.text": "zi.tools ↗"
+  "ziLink.text": "zi.tools ↗",
+  "explore.order.code": "Thứ tự Unicode",
+  "explore.codeOrder.about": "Các vùng cắt theo từng chữ, theo thứ tự điểm mã"
 }

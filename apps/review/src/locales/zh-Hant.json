@@ -2040,5 +2040,7 @@
   "word.probable": "字形待考",
   "written.detail": "字形：{form}",
   "ziLink.aria": "在zi.tools查詢{char}",
-  "ziLink.text": "zi.tools ↗"
+  "ziLink.text": "zi.tools ↗",
+  "explore.order.code": "Unicode順序",
+  "explore.codeOrder.about": "裁切逐字分組，依碼位順序排列"
 }
