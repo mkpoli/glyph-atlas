@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, setSystemTime } from 'bun:
 import { bundle, bundleKey, cropId, cropOf, publicId } from '../atlas3';
 import { allBooksMetaQuery, bookMeta, bookMetaQuery, charsQuery, deltasVersion, tallyDeltas, tallyDeltasQuery } from '../atlas3Answers';
 import { allDatingQuery, corpusFormsQuery, datingOf, datingQuery, marksQuery, reviewedQuery } from '../atlas3Listing';
-import { REVIEWED_IN_INSPECTOR, STYLE_GROUP_EXPR, bookDatesQuery, booksQuery, codeCursorOf, codePage, cursorOf, cursorText, dateStats, doubtedQuery, flaggedQuery, byCodePoint, gallery, graphemeCounts, groupStats, page, type Stage,
+import { REVIEWED_IN_INSPECTOR, STYLE_GROUP_EXPR, bookDatesQuery, booksQuery, codeCursorOf, codeGroupQuery, codePage, cursorOf, cursorText, dateStats, doubtedQuery, flaggedQuery, byCodePoint, gallery, graphemeCounts, groupStats, page, type Stage,
   catalogue, familyQuery, graphemeQuery, health, keptFor, membersQuery, othersSkipsQuery, ownSkipsQuery, publishedAt, ranges, sideQuery, siteValue, type Filter, bookGlyphsQuery, bookGlyphsStylesQuery, BOOK_ROWS } from './browse';
 import { Timing } from '../timing';
 import worker from '../index';
@@ -1221,11 +1221,12 @@ describe('a listing ends where the index does', () => {
     const { env, db } = await setup();
     const browse: Filter = { chars: null, book: null, category: null, state: null, withheld: false, productions: null, named: false };
     const of = (char: number) => (db.query(`SELECT id FROM crops WHERE char=? AND kind=0 AND quiz=1 ORDER BY shuffle,id`).all(char) as { id: number }[]).map(row => row.id);
+    const points = (char: number) => [...(db.query('SELECT text FROM graphemes WHERE id=?').get(char) as { text: string }).text].map(c => c.codePointAt(0)!);
     const whole = [...of(1), ...of(2), ...of(6), ...of(4), ...of(3)];
     // Counted too few, a read of several characters together comes back fuller than the room it was given;
     // counted too many, a page reads on past them.
     for (const counts of [[1, 1, 1, 1, 1], [9, 9, 9, 9, 9], [1, 7, 1, 2, 1]]) {
-      const order = [1, 2, 6, 4, 3].map((char, i) => ({ char, n: counts[i] }));
+      const order = [1, 2, 6, 4, 3].map((char, i) => ({ char, n: counts[i], at: points(char) }));
       for (const limit of [1, 2, 3, 5, 8, 20]) {
         const seen: number[] = [];
         let place = codeCursorOf(null), pages = 0;
@@ -1240,6 +1241,24 @@ describe('a listing ends where the index does', () => {
         expect(seen).toEqual(whole);
       }
     }
+    // The order moves between two pages: a character before the cursor gains its first crop, or the
+    // one a page stopped in loses its last. The cursor names a character, so neither repeats nor skips the rest.
+    const order = [1, 2, 6, 4, 3].map(char => ({ char, n: of(char).length, at: points(char) }));
+    const first = await codePage(env, order, browse, [], [1], codeCursorOf(null), 6, new Set());
+    expect(first.ids).toEqual(whole.slice(0, 6));
+    const gained = [{ char: 99, n: 1, at: [0x3042] }, ...order];
+    expect((await codePage(env, gained, browse, [], [1], codeCursorOf(first.next), 60, new Set())).ids).toEqual(whole.slice(6));
+    const middle = await codePage(env, order, browse, [], [1], codeCursorOf(null), 3, new Set());
+    expect(middle.ids).toEqual(whole.slice(0, 3));
+    const lost = order.filter(entry => entry.char !== 1);
+    expect((await codePage(env, lost, browse, [], [1], codeCursorOf(middle.next), 60, new Set())).ids).toEqual(whole.slice(5));
+  });
+
+  it('read the characters of a style together within that style', async () => {
+    const { db } = await setup();
+    const sql = codeGroupQuery({ chars: null, book: null, category: null, style: 'cursive', state: null, withheld: false, productions: null, named: false });
+    const plan = (db.query(`EXPLAIN QUERY PLAN ${sql.sql}`).all(JSON.stringify([1, 4]), ...sql.values, 10) as { detail: string }[]).map(row => row.detail).join(' ');
+    expect(plan).toContain('INDEX crop_deal_style (char=? AND kind=? AND <expr>=?)');
   });
 });
 

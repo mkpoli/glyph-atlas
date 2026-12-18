@@ -602,33 +602,44 @@ export async function page(env: Env, stages: Stage[], start: number, cursor: str
 // Browsing in code-point order lists the crops character by character, each character's crops in shuffle
 // order, so the crops of one character stand together. The counts name the characters a filter keeps and
 // how many crops each holds; a page reads the characters whose crops all fit it together, and the one it
-// stops in, or continues, up to the page alone. A cursor is `u.<n>`, the n-th character of the order, or
-// `u.<n>.<shuffle>.<crop>`, after a crop of it.
-export type CodePlace = { at: number; after: { shuffle: number; id: number } | null };
-export const codeCursorText = ({ at, after }: CodePlace) => after ? `u.${at}.${after.shuffle}.${publicId(after.id)}` : `u.${at}`;
+// stops in, or continues, up to the page alone. A cursor names a character by its code points, as
+// `u.<hex>-<hex>`, the character to start at, or `u.<hex>-<hex>.<shuffle>.<crop>`, after a crop of it: the
+// order moves as characters gain their first crop or lose their last, and a character stays where it is in it.
+export type CodePlace = { from: number[] | null; after: { shuffle: number; id: number } | null };
+export const codeCursorText = (at: number[], after: CodePlace['after']) => {
+  const key = at.map(point => point.toString(16)).join('-');
+  return after ? `u.${key}.${after.shuffle}.${publicId(after.id)}` : `u.${key}`;
+};
 export function codeCursorOf(text: string | null): CodePlace {
-  if (text === null) return { at: 0, after: null };
+  if (text === null) return { from: null, after: null };
   const parts = text.split('.');
-  if (parts[0] === 'u' && /^\d{1,7}$/.test(parts[1] ?? '')) {
-    if (parts.length === 2) return { at: Number(parts[1]), after: null };
+  if (parts[0] === 'u' && /^[0-9a-f]{1,6}(-[0-9a-f]{1,6}){0,15}$/.test(parts[1] ?? '')) {
+    const from = parts[1].split('-').map(hex => parseInt(hex, 16));
+    if (parts.length === 2) return { from, after: null };
     const crop = parts.length === 4 && /^\d{1,10}$/.test(parts[2]) ? cropOf(parts[3]) : null;
-    if (crop !== null) return { at: Number(parts[1]), after: { shuffle: Number(parts[2]), id: crop } };
+    if (crop !== null) return { from, after: { shuffle: Number(parts[2]), id: crop } };
   }
   throw new Problem(422, 'Invalid cursor.');
 }
-export type Coded = { char: number; n: number };
+export type Coded = { char: number; n: number; at: number[] };
+const comparePoints = (a: number[], b: number[]) => {
+  for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i];
+  return a.length - b.length;
+};
+/** Where a place stands in the order: the character it names, or the first after it where that one has gone. */
+export function codeIndex(order: Coded[], { from, after }: CodePlace): { at: number; after: CodePlace['after'] } {
+  if (from === null) return { at: 0, after: null };
+  let low = 0, high = order.length;
+  while (low < high) { const mid = (low + high) >> 1; if (comparePoints(order[mid].at, from) < 0) low = mid + 1; else high = mid; }
+  return { at: low, after: low < order.length && comparePoints(order[low].at, from) === 0 ? after : null };
+}
 /** The characters whose crops a filter keeps, in code-point order, each with its count. */
 export function codeOrder(cells: (Row & { n: number })[], chars: ReadonlyMap<number, { text: string }>, f: Filter): Coded[] {
   const by = new Map<number, number>();
   for (const c of cells) if (c.char !== null && c.n > 0 && chars.has(c.char) && matches(f, c)) by.set(c.char, (by.get(c.char) ?? 0) + c.n);
   // Each text's code points are read once: the comparison runs some hundred thousand times on the whole collection.
   const points = (char: number) => [...chars.get(char)!.text].map(c => c.codePointAt(0)!);
-  const keyed = [...by].map(([char, n]) => ({ char, n, at: points(char) }));
-  keyed.sort((a, b) => {
-    for (let i = 0; i < Math.min(a.at.length, b.at.length); i++) if (a.at[i] !== b.at[i]) return a.at[i] - b.at[i];
-    return a.at.length - b.at.length || a.char - b.char;
-  });
-  return keyed.map(({ char, n }) => ({ char, n }));
+  return [...by].map(([char, n]) => ({ char, n, at: points(char) })).sort((a, b) => comparePoints(a.at, b.at) || a.char - b.char);
 }
 // The order an isolate worked out last, by publication and filter, for a minute: sorting every character
 // takes a tenth of a second, and a page reads on past counts that moved since.
@@ -641,17 +652,19 @@ export function codeOrderKept(key: string, work: () => Coded[], now = Date.now()
   while (codeOrders.size > 16) codeOrders.delete(codeOrders.keys().next().value!);
   return order;
 }
-// The crops of the characters named, in no order: those of a page's characters whose crops all fit it.
+// The crops of the characters named, in no order: those of a page's characters whose crops all fit it. A
+// style group narrows the index range itself, so a character's crops of other styles are not read past.
 export const codeGroupQuery = (f: Filter) => {
-  const rest = conditions(f, { chars: true });
-  return { sql: `SELECT id,shuffle,char FROM crops INDEXED BY crop_deal WHERE char IN (SELECT value FROM json_each(?)) AND char IS NOT NULL AND kind=0 AND kind<2${rest.sql} LIMIT ?`,
-    values: rest.values };
+  const styles = filterStyleIndices(f), rest = conditions(f, { chars: true, style: true });
+  const index = styles ? `crop_deal_style WHERE char IN (SELECT value FROM json_each(?)) AND char IS NOT NULL AND kind=0 AND kind<2 AND (${STYLE_GROUP_EXPR}) IN (${styles.map(() => '?').join(',')})`
+    : 'crop_deal WHERE char IN (SELECT value FROM json_each(?)) AND char IS NOT NULL AND kind=0 AND kind<2';
+  return { sql: `SELECT id,shuffle,char FROM crops INDEXED BY ${index}${rest.sql} LIMIT ?`, values: [...(styles ?? []), ...rest.values] };
 };
 /** One page of a listing in code-point order from `place`: the crops, and the cursor of the next page,
  *  null past the last character. */
 export async function codePage(env: Env, order: Coded[], f: Filter, categories: number[], priorities: number[], place: CodePlace, limit: number, exclude: Set<number>) {
   const ids: number[] = [];
-  let { at, after } = place;
+  let { at, after } = codeIndex(order, place);
   // Characters up to `alone` are read one at a time: a read of several together came back fuller than their counts.
   let alone = -1;
   for (let reads = 0; ids.length < limit && at < order.length && reads < 8; reads++) {
@@ -705,7 +718,7 @@ export async function codePage(env: Env, order: Coded[], f: Filter, categories: 
       if (ids.length >= limit) break;
     }
   }
-  return { ids, next: at < order.length ? codeCursorText({ at, after }) : null };
+  return { ids, next: at < order.length ? codeCursorText(order[at].at, after) : null };
 }
 
 // The members of a grapheme a round names, by the grapheme table: は's family is は, ハ and its
@@ -1041,7 +1054,8 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
     total = only ? null : head.length + claimed.length + listedCount(filter) - left - skippedOrHead(0, filter) + (corpus ? glyphTotal - skippedOrHead(1, corpusFilter) : bookGlyphs ? glyphTotal : 0);
   }
   // Code-point order lists a browse page's crops by character; a book's and a family's stay dealt from the seed.
-  const coded = q.get('order') === 'code' && !review && !flaggedView && stateParam !== 'skipped' && books === null && family === null
+  // A state narrows no index range, so a listing by state stays dealt from the seed too.
+  const coded = q.get('order') === 'code' && !review && !flaggedView && wantedState === null && stateParam !== 'skipped' && books === null && family === null
     ? codeOrderKept(JSON.stringify([pub, filter.chars && [...filter.chars], filter.category, filter.excludeCategory, filter.style, filter.styles && [...filter.styles],
       filter.state, filter.withheld, filter.productions && [...filter.productions]]), () => codeOrder(cells, chars, filter)) : null;
   if (coded) total = coded.reduce((sum, entry) => sum + entry.n, 0);
