@@ -23,6 +23,8 @@ const pointOf = char => [...char].map(c => 'U+' + c.codePointAt(0).toString(16).
 const entry = item => ({ char: item.char, code_point: item.code_point ?? pointOf(item.char), script: item.script ?? '' })
 // A derived form keeps whether it is encoded and how it was made, which the picker shows.
 const derivedEntry = item => ({ ...entry(item), code_point: item.code_point ?? null, encoded: item.encoded, routes: item.routes })
+const ucvEntry = form => ({ char: form.text, code_point: null, script: '', lang: '', encoded: false, ucv: form.ucv,
+  routes: [[{ was: form.was, became: form.became }]] })
 // A form the grapheme's crops carry has no character of its own: its value, an IDS or a figure, is its
 // name, and no character page can be linked.
 const carriedEntry = item => ({ char: item.char, code_point: null, script: 'han', lang: '', form: item.form, count: item.count, corpus_count: item.corpus_count })
@@ -32,11 +34,15 @@ const cards = new Map(), derivedCards = new Map()
 // A description or a figure claimed on a crop, or taken back, changes its grapheme's forms, so the cards
 // read here are read again. A character of its own is on its cards whatever is claimed.
 const formClaimed = (...values) => { if (values.some(value => [...value ?? ''].length > 1)) { cards.clear(); derivedCards.clear() } }
-/** Derived forms of `char`, read on demand when the form picker opens (avoids downloading large derived lists on initial crop open). */
+/** Derived forms of `char` and its UCV forms, read on demand when the form picker opens (avoids downloading large derived lists on initial crop open). */
 export function listDerivedForms(char) {
   if (!char) return Promise.resolve([])
   if (!derivedCards.has(char)) {
-    const read = readCard(pointOf(char)).then(card => (card?.variants?.derived ?? []).map(derivedEntry), error => error?.status === 404 ? [] : Promise.reject(error))
+    const card = readCard(pointOf(char)).then(card => (card?.variants?.derived ?? []).map(derivedEntry), error => error?.status === 404 ? [] : Promise.reject(error))
+    // Its UCV forms follow: the character written with a shape the IRG unifies (儻 with 黒). A failed
+    // read leaves them out.
+    const ucv = HAN.test(char) ? readIds(char).then(found => (found.ucv ?? []).map(ucvEntry), () => []) : Promise.resolve([])
+    const read = Promise.all([card, ucv]).then(([derived, unified]) => [...derived, ...unified.filter(form => !derived.some(item => item.char === form.char))])
     derivedCards.set(char, read.catch(error => { derivedCards.delete(char); throw error }))
   }
   return derivedCards.get(char)
