@@ -90,7 +90,8 @@
   const shareLabel = v => writers.has(v.code_point) ? t('chips.alsoOther') : t('chips.alsoWritten', { char: card.char })
   // The 構形 of the grapheme's 字体, each with the characters and described forms that share it (峰 and
   // 峯 are two, 說 and 説 one, and ⿰月兊 sits with 脫), its small seal characters last in theirs and
-  // marked as proposed (𾲟 with 臭). A name with no structure, and a site that knows none yet, shows no row.
+  // marked as proposed (𾲟 with 臭). A name with no structure, and a site that knows none yet, shows no row,
+  // except to a signed-in reader, who can arrange any of the grapheme's forms.
   const composable = list => [...new Set(list.map(v => v.char).filter(arrangeable))]
   const forms = $derived(structureForms({ members, written, figures, described, seals, related }))
   const composedList = $derived(composable(forms).slice(0, 48))
@@ -180,6 +181,11 @@
   const named = v => { const p = v.char.codePointAt(0); return !(p >= 0x4e00 && p <= 0x9fff) }
 </script>
 
+{#snippet arrangeControls()}
+  {#if signedInUser()}<button type="button" class="arrange" aria-haspopup="dialog" aria-busy={loadingArrange || undefined} disabled={loadingArrange} onclick={() => openArrange()}>{t('structure.arrange')}</button>{/if}
+  {#if arrangeFailed}<span class="arrange-error" role="alert">{t('layers.readError')}<button type="button" class="quiet-link" onclick={() => openArrange()}>{t('common.retry')}</button></span>{/if}
+{/snippet}
+
 {#snippet layoutNode(part, s)}
   <span class="layout" aria-current={structure?.id === part.id ? 'page' : undefined}>{#if structure?.id === part.id}<IdsLabel text={part.label} />{:else}<a class="structure-link" href={localize(structureAddress(part.id, grapheme?.code_point))}><IdsLabel text={part.label} /></a>{/if}{@render sharing(part.chars, s)}{#each part.children ?? [] as child (child.id)}{@render layoutNode(child, s)}{/each}</span>
 {/snippet}
@@ -220,7 +226,7 @@
         </div>
       </div>
     {/if}
-    {#if composed.length}
+    {#if composed.length || (!kanaGroups && signedInUser() && composedList.length)}
       <div class="layer-row">
         <span class="layer-label">{t('chips.structure')}</span>
         <div class="variant-chips">
@@ -228,23 +234,24 @@
             {@const { own, folded } = layouts(s)}
             <span class="variant structure" aria-current={structure?.id === s.id ? 'page' : undefined}>{#if structure?.id === s.id}<IdsLabel text={s.label} />{:else}<a class="structure-link" href={localize(structureAddress(s.id, grapheme?.code_point))}><IdsLabel text={s.label} /></a>{/if}{@render sharing(own, s)}{#each folded as part (part.id)}{@render layoutNode(part, s)}{/each}{#if signedInUser()}<button type="button" class="structure-rename-btn" aria-label={t('structure.renameFolder', { structure: s.label })} title={t('structure.rename')} onclick={() => openArrange(s.id)}>✎</button>{/if}</span>
           {/each}
-          {#if signedInUser()}<button type="button" class="arrange" aria-haspopup="dialog" aria-busy={loadingArrange || undefined} disabled={loadingArrange} onclick={() => openArrange()}>{t('structure.arrange')}</button>{/if}
-          {#if arrangeFailed}<span class="arrange-error" role="alert">{t('layers.readError')}<button type="button" class="quiet-link" onclick={() => openArrange()}>{t('common.retry')}</button></span>{/if}
+          {@render arrangeControls()}
         </div>
       </div>
-      {#if arranging && structureDialog}
-        {@const StructureDialog = structureDialog}
-        <StructureDialog of={card.char} grapheme={arrangeBoard.grapheme || card.char} initialOrder={composed.map(s => s.id)} forms={arrangeBoard.forms} read={arrangeRead} current={card.char} initialRename={arrangeRenameId} close={() => { arranging = false; arrangeRenameId = null }} onupdate={applyLiveStructures} changed={() => arrangedTimes++} />
-      {/if}
-    {:else if kanaGroups}
+    {/if}
+    {#if kanaGroups}
       <div class="layer-row">
         <span class="layer-label">{t('chips.jibo')}</span>
         <div class="variant-chips">
           {#each kanaGroups.filter(g => g.label) as group (group.id)}
             <span class="variant structure" aria-current={structure?.id === group.id ? 'page' : undefined}>{#if structure?.id === group.id}<ScriptText text={group.label} script="han" lang="zh" titled={false} />{:else}<a class="structure-link" href={localize(structureAddress(group.id, grapheme?.code_point))}><ScriptText text={group.label} script="han" lang="zh" titled={false} /></a>{/if}<span class="sharing">{#each group.items as m (m.code_point)}<ScriptText text={m.char} script={m.script} titled={false} />{/each}</span></span>
           {/each}
+          {#if !composed.length}{@render arrangeControls()}{/if}
         </div>
       </div>
+    {/if}
+    {#if arranging && structureDialog}
+      {@const StructureDialog = structureDialog}
+      <StructureDialog of={card.char} grapheme={arrangeBoard.grapheme || card.char} initialOrder={composed.map(s => s.id)} forms={arrangeBoard.forms} read={arrangeRead} current={card.char} initialRename={arrangeRenameId} close={() => { arranging = false; arrangeRenameId = null }} onupdate={applyLiveStructures} changed={() => arrangedTimes++} />
     {/if}
     <div class="layer-row">
       <div class="layer-label forms-label">
@@ -399,6 +406,7 @@
   .forms-row :global(.cite-link){border:0;background:none;padding:0;font-size:inherit;color:var(--accent)}.forms-row :global(.cite-link:hover){text-decoration:underline}
   .layer-chips{margin:0}
   .variant-chips{display:flex;flex-wrap:wrap;gap:6px;flex:1}
+  .variant-chips:has(> .arrange:first-child){min-height:43px}
   .variant{display:inline-flex;align-items:baseline;gap:6px;padding:4px 10px;border:1px solid var(--line);border-radius:7px;color:var(--ink);text-decoration:none;font-size:22px;line-height:1.2}
   .variant:hover{border-color:var(--accent)}
   /* A derived chip is a prediction: a small mark after the character says so; a form no character

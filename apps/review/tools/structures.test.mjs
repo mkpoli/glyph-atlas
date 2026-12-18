@@ -26,21 +26,21 @@ mock.module('../src/lib/layers.js', () => ({
 const { arrangeFormsOfCard, cardStructures, customStructure, formLinkGroups, groupsFromStanding, headTarget, layouts, NAMES, proposed, standing, structureTarget } = await import('../src/lib/structures.js')
 
 describe('reading structures beyond NAMES', () => {
-  it('chunks composable names by NAMES and merges every answer into known', async () => {
+  it('chunks form names by NAMES and merges every answer into known', async () => {
     calls.length = 0
     const han = Array.from({ length: NAMES + 5 }, (_, i) => String.fromCodePoint(0x4e00 + i))
     const initial = new Map([
-      ['あ', { id: 'kept', label: 'kept', by: null, others: [], part: null }],
+      ['ab', { id: 'kept', label: 'kept', by: null, others: [], part: null }],
       [han[0], { id: 'stale', label: 'stale', by: null, others: [], part: null }],
     ])
 
-    const result = await standing(['あ', ...han, han[0]], initial, '瓜')
+    const result = await standing(['ab', ...han, han[0]], initial, '瓜')
 
     expect(calls).toHaveLength(2)
     expect([...calls[0].chars]).toHaveLength(NAMES)
     expect([...calls[1].chars]).toHaveLength(5)
     expect(calls.every(call => call.of === '瓜')).toBe(true)
-    expect(result.get('あ')).toEqual({ id: 'kept', label: 'kept', by: null, others: [], part: null })
+    expect(result.get('ab')).toEqual({ id: 'kept', label: 'kept', by: null, others: [], part: null })
     expect(result.get(han[0])).toEqual({
       id: `st:${han[0]}`,
       label: han[0],
@@ -66,27 +66,27 @@ describe('reading structures beyond NAMES', () => {
     await expect(standing([FAIL])).rejects.toThrow('429')
   })
 
-  it('asks for a small seal character beside its Han equivalent', async () => {
+  it('asks for a small seal character and a kana beside a Han character', async () => {
     calls.length = 0
     const result = await standing(['臭', '\u{3EC9F}', 'あ'])
-    expect(calls.map(call => call.chars)).toEqual(['臭\u{3EC9F}'])
+    expect(calls.map(call => call.chars)).toEqual(['臭\u{3EC9F}あ'])
     expect(result.has('\u{3EC9F}')).toBe(true)
   })
 
-  it('treats CJK Extension J characters (U+323B0–U+3347F) as composable Han forms', async () => {
+  it('asks for a form whatever its block, CJK Extension J (U+323B0–U+3347F) and beyond', async () => {
     calls.length = 0
     const result = await standing(['繃', '\u{323B0}', '𲴳', '\u{3347F}', '\u{33480}'])
-    expect(calls.map(call => call.chars)).toEqual(['繃\u{323B0}𲴳\u{3347F}'])
+    expect(calls.map(call => call.chars)).toEqual(['繃\u{323B0}𲴳\u{3347F}\u{33480}'])
     expect(result.has('𲴳')).toBe(true)
     expect(result.has('\u{323B0}')).toBe(true)
     expect(result.has('\u{3347F}')).toBe(true)
-    expect(result.has('\u{33480}')).toBe(false)
+    expect(result.has('\u{33480}')).toBe(true)
   })
 
-  it('returns known unchanged when no name is composable', async () => {
+  it('returns known unchanged when no name is a form', async () => {
     calls.length = 0
     const initial = new Map([['a', { id: '1', label: 'a', by: null, others: [], part: null }]])
-    const result = await standing(['あ', 'カ'], initial)
+    const result = await standing(['ab', '', ' '], initial)
     expect(calls).toHaveLength(0)
     expect(result).toBe(initial)
   })

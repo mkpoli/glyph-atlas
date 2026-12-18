@@ -1,6 +1,6 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, it, test } from 'bun:test'
 import { categoryOf } from './category'
-import { FORM_TEXT_LONGEST, anchoredForm, compatibility, drawnForm, drawnFormsOf, formProblem, standsFor, isSequence, representationId, structureKey, typed, written, type Representation } from './representation'
+import { FORM_TEXT_LONGEST, anchoredForm, compatibility, drawnForm, drawnFormsOf, formProblem, isForm, standsFor, isSequence, representationId, structureKey, typed, written, type Representation } from './representation'
 
 test('a character or a description is a form a reviewer may type', () => {
   for (const value of ['𮟃', '還', 'が', '葛\u{E0100}', '⿺辶𦊷', '⿰氵⿱冖月', '⿲木木木', '⿱⿰口口⿰口口', '〾⿰木？', '⿰木', '⿰⺡骨'])
@@ -157,4 +157,13 @@ test('curated lossless IDS component folds normalize subtrees conservatively', a
   expect(typed('⿳吅⿺大丶𫩏')).toEqual({ scheme: 'ids', value: '⿳吅犬𫩏', namespace: null, version: null })
   expect(typed('⿳𫩏⿻大丶𫩏')).toEqual({ scheme: 'ids', value: '⿳𫩏⿻大丶𫩏', namespace: null, version: null })
   expect(typed('⿰木⿻口丨')).toEqual({ scheme: 'ids', value: '⿰木⿻口丨', namespace: null, version: null })
+})
+
+describe('isForm', () => {
+  it('takes every form a reader can file, whatever its script or scheme', () => {
+    for (const form of ['事', 'あ', '\u{1B002}', 'ヿ', '\u{17000}', '遇\u{E0101}', '⿺辶禺', '\u{F0000}', '\u{3D4FB}']) expect(isForm(form)).toBe(true)
+  })
+  it('refuses what names no form', () => {
+    for (const text of ['', 'ab', ' ', '\u{E000}', '\u{F00FF}', null, undefined]) expect(isForm(text)).toBe(false)
+  })
 })

@@ -31,7 +31,7 @@
   import { needsFormHint, preselectForm, similarForms } from '../lib/lookAlikes.js'
   import { composable, loadArrangeBoard, proposed, standing, structureTarget } from '../lib/structures.js'
   import { loadLazyComponent } from '../lib/lazyComponent.js'
-  import { isDescription } from '../lib/ids.js'
+  import { isComponent, isDescription } from '../lib/ids.js'
   import { decomposable } from '../lib/decompose.js'
   import { isSeal } from '../lib/cardTiers.js'
   import { isFigure } from '../lib/mjFigures.js'
@@ -194,7 +194,6 @@
   const shownGroups = $derived(expanded ? barGroups : folded.shown)
   const hidden = $derived(chipsOf(folded.hidden).length)
   const captioned = $derived(shownGroups.some(group => group.label))
-  const arrangeable = $derived(shownGroups.some(group => group.label && !group.id.startsWith('jibo:')))
   // The bar's forms in the order the number keys reach them.
   const ordered = $derived(chipsOf(shownGroups))
   const keyOf = $derived(new Map(ordered.slice(0, 10).map((form, i) => [form.char, '1234567890'[i]])))
@@ -252,6 +251,8 @@
       const useGroupLabel = !isFigure(form.char) && (isSeal(form.char) || !decomposable(form.char))
       const ids = isDescription(form.char) ? form.char : form.ids || (useGroupLabel ? (stands?.part ?? stands)?.label || '' : '')
       const start = isDescription(ids) ? ids : form.char
+      // A description can start only from one, or from a character it may hold as a part.
+      if (!isDescription(start) && !isComponent([...start][0])) continue
       out.push({ key: form.char, char: form.char, script: form.script ?? '', lang: form.lang ?? '', ids: isDescription(ids) ? ids : '', start, title: ids && ids !== form.char ? `${form.char} · ${ids}` : form.char })
     }
     return out
@@ -361,7 +362,7 @@
         aria-label={mineBuilt.structure ? t('form.structureOnly.remove', { structure: mineBuilt.label }) : t('form.structureUnknown.remove')} title={mineBuilt.structure ? t('form.structureOnly.remove', { structure: mineBuilt.label }) : t('form.structureUnknown.remove')}>×</button>{/if}
     </div>
   {/if}
-  {#if me && !others && arrangeable}
+  {#if me && !others && bar.length}
     <div class="form-arrange-row">
       <button type="button" class="form-arrange" disabled={disabled || loadingArrange} aria-haspopup="dialog" aria-busy={loadingArrange || undefined} onclick={openArrange}>{t('structure.arrange')}</button>
       {#if arrangeFailed}<span class="form-arrange-error" role="alert">{t('layers.readError')}<button type="button" class="quiet-link" onclick={openArrange}>{t('common.retry')}</button></span>{/if}

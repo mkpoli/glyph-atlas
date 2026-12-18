@@ -11,7 +11,7 @@ describe('structureCrops', () => {
     expect(cropForm({ id: '3', label: '遇', written_character: null, identity_status: 'unassigned' })).toBe('')
   })
 
-  it('collects distinct composable form names for structure lookup', () => {
+  it('collects every distinct form name for structure lookup, whatever its script', () => {
     const names = cropStructureNames([
       { id: '1', label: '遇', written_character: '遇' },
       { id: '2', label: '遇', form: { values: [{ value: FIG_GU, status: 'asserted' }] } },
@@ -19,7 +19,7 @@ describe('structureCrops', () => {
       { id: '4', label: 'あ', written_character: 'あ' },
       { id: '5', label: SEAL_GU, written_character: SEAL_GU },
     ])
-    expect(names).toEqual(['遇', FIG_GU, '⿺辶󠄁禺󠄁', SEAL_GU])
+    expect(names).toEqual(['遇', FIG_GU, '⿺辶󠄁禺󠄁', 'あ', SEAL_GU])
   })
 
   it('groups crops by structure and further forms, with folded layouts and unassigned last', () => {

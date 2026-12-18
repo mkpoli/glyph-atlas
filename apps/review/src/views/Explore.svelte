@@ -220,14 +220,18 @@
   const byBook = $derived(dateOrder === 'book' && expand !== 'variants')
   const byStructure = $derived(dateOrder === 'structure' && expand === 'grapheme')
   let cropStructures = $state(new Map())
+  // The names already asked for: one with no 構形 has no entry in `cropStructures`, and is not asked again.
+  const askedStructures = new Set()
   $effect(() => {
     if (!picked || !byStructure) return
     const names = cropStructureNames(baseDisplay)
-    const missing = names.filter(name => !untrack(() => cropStructures).has(name))
+    const missing = names.filter(name => !askedStructures.has(name) && !untrack(() => cropStructures).has(name))
     if (!missing.length) return
-    let live = true
-    standing(missing, untrack(() => cropStructures)).then(found => { if (live) cropStructures = found }, () => {})
-    return () => { live = false }
+    for (const name of missing) askedStructures.add(name)
+    let live = true, settled = false
+    const forget = () => { for (const name of missing) askedStructures.delete(name) }
+    standing(missing, untrack(() => cropStructures)).then(found => { settled = true; if (live) cropStructures = found; else forget() }, () => { settled = true; forget() })
+    return () => { live = false; if (!settled) forget() }
   })
   let localStyles = $state(opened?.localStyles ?? null), corpusStyles = $state(opened?.corpusStyles ?? null)
   let localStylesReviewed = $state(opened?.localStylesReviewed ?? null), corpusStylesReviewed = $state(opened?.corpusStylesReviewed ?? null)
