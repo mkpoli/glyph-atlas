@@ -552,6 +552,8 @@ export const STAGES = [
       { edition: '清咸豐七年（1857）巴郡張鳳藻理董軒刊本（理董軒增廣金石韻府，不分卷，附玉篇字略一卷）', holder: '', credit: '千千结', sources: ['#2014 (千千结)'], status: 'planned' }] },
     { title: '奇字韻', by: '楊慎', volumes: '5卷', desc: '明楊慎撰古文奇字韻書，按四聲韻部輯錄經史碑刻異體與古文。', sources: ['#2085 (千千结)'], credit: '千千结', editions: [
       { edition: '清刻本（李調元校定，二冊，索書號 FGPG 字139 75603）', holder: NLC, href: 'https://guji.nlc.cn/resource/resourceDetail?id=1002486&type=ziyuan', volumes: '2冊', credit: '千千结', brief: '10行20字，小字雙行同，白口，四周雙邊，單魚尾。', sources: ['#2085 (千千结)', '#2346 (玄晖allen, 2026-12-15)'], status: 'planned' }] },
+    { title: '奇字名', by: '李調元', volumes: '12卷', desc: '清李調元撰，收於所編叢書《函海》。', sources: ['#2755 (千千结, 2026-12-18)'], credit: '千千结', editions: [
+      { edition: '《函海》本（卷一至八，請求番号子276-0001）', holder: NAJ, href: 'https://www.digital.archives.go.jp/item/621300', iiif: 'https://www.digital.archives.go.jp/api/iiif/621300/manifest.json', links: [{ label: '一至八', href: 'https://www.digital.archives.go.jp/item/621300' }, { label: '七至十二', href: 'https://www.digital.archives.go.jp/item/588599' }], aliases: ['https://www.digital.archives.go.jp/img/621300', 'https://www.digital.archives.go.jp/item/588599'], pageCount: 82, credit: '千千结', brief: '卷七至十二見另一部《函海》（請求番号371-0042，昌平坂學問所舊藏），館方未公開影像。', sources: ['#2755 (千千结, 2026-12-18)', 'submission b538d05d (qqj-jj, 2026-12-18)'], status: 'planned' }] },
     { title: '六書故', by: '戴侗', volumes: '33卷', desc: '宋末元初戴侗撰，依九類（數、天文、地理、人、動物、植物、工事、雜、疑）重編《說文》並參引鐘鼎古文。', editions: [
       { edition: '六書故三十三卷刻本', holder: NLC, href: commons('NLC892-412004000220-141165 六書故 六書通釋 第1冊.pdf'), status: 'planned' }] },
     { title: '六書統', by: '楊桓', volumes: '20卷', desc: '元大德間楊桓撰，依六書分類統攝古文、大篆、小篆字形。', credit: '千千结', editions: [
