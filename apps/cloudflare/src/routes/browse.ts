@@ -621,7 +621,25 @@ export type Coded = { char: number; n: number };
 export function codeOrder(cells: (Row & { n: number })[], chars: ReadonlyMap<number, { text: string }>, f: Filter): Coded[] {
   const by = new Map<number, number>();
   for (const c of cells) if (c.char !== null && c.n > 0 && chars.has(c.char) && matches(f, c)) by.set(c.char, (by.get(c.char) ?? 0) + c.n);
-  return [...by].map(([char, n]) => ({ char, n })).sort((a, b) => byCodePoint(chars.get(a.char)!.text, chars.get(b.char)!.text) || a.char - b.char);
+  // Each text's code points are read once: the comparison runs some hundred thousand times on the whole collection.
+  const points = (char: number) => [...chars.get(char)!.text].map(c => c.codePointAt(0)!);
+  const keyed = [...by].map(([char, n]) => ({ char, n, at: points(char) }));
+  keyed.sort((a, b) => {
+    for (let i = 0; i < Math.min(a.at.length, b.at.length); i++) if (a.at[i] !== b.at[i]) return a.at[i] - b.at[i];
+    return a.at.length - b.at.length || a.char - b.char;
+  });
+  return keyed.map(({ char, n }) => ({ char, n }));
+}
+// The order an isolate worked out last, by publication and filter, for a minute: sorting every character
+// takes a tenth of a second, and a page reads on past counts that moved since.
+const codeOrders = new Map<string, { until: number; order: Coded[] }>();
+export function codeOrderKept(key: string, work: () => Coded[], now = Date.now()): Coded[] {
+  const kept = codeOrders.get(key);
+  if (kept && kept.until > now) return kept.order;
+  const order = work();
+  codeOrders.delete(key); codeOrders.set(key, { until: now + KEPT_SECONDS * 1000, order });
+  while (codeOrders.size > 16) codeOrders.delete(codeOrders.keys().next().value!);
+  return order;
 }
 // The crops of the characters named, in no order: those of a page's characters whose crops all fit it.
 export const codeGroupQuery = (f: Filter) => {
@@ -1024,7 +1042,8 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   }
   // Code-point order lists a browse page's crops by character; a book's and a family's stay dealt from the seed.
   const coded = q.get('order') === 'code' && !review && !flaggedView && stateParam !== 'skipped' && books === null && family === null
-    ? codeOrder(cells, chars, filter) : null;
+    ? codeOrderKept(JSON.stringify([pub, filter.chars && [...filter.chars], filter.category, filter.excludeCategory, filter.style, filter.styles && [...filter.styles],
+      filter.state, filter.withheld, filter.productions && [...filter.productions]]), () => codeOrder(cells, chars, filter)) : null;
   if (coded) total = coded.reduce((sum, entry) => sum + entry.n, 0);
   const dealt = !wantsRows ? { ids: [], next: null }
     : coded ? await codePage(env, coded, filter, categoryCodes, priorities, codeCursorOf(cursor), limit, exclude)
