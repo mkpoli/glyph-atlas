@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Remove old uploads from the homeserver's disk once they are archived in R2.
+
+An upload is removed when all of these hold:
+- it is in a media archive (written before /var/lib/chat-backup/media-archived-until);
+- it is older than RETAIN_DAYS;
+- nothing has read it for RETAIN_DAYS.
+
+Uploads that room state points at (avatars of people and rooms, emote packs) are read here first, so
+they count as in use and stay. A removed upload shows as missing in Matrix; the homeserver's record
+of it stays, so copying the file back from its archive restores it.
+
+`chat-media-prune --dry-run` reports without removing. `chat-media-prune --seed-last-read DAYS` is run
+once when pruning starts on a server whose backups used to read every upload nightly: it marks every
+upload as last read no later than RETAIN_DAYS - DAYS ago, so old ones go after DAYS unless read again.
+Installed as /usr/local/sbin/chat-media-prune and run by chat-backup.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+MEDIA = Path("/var/lib/continuwuity/db/media")
+ARCHIVED_UNTIL = Path("/var/lib/chat-backup/media-archived-until")
+TOKEN = Path("/etc/fish-bot/matrix-token")
+HOMESERVER = "http://127.0.0.1:6167"
+SERVER_NAME = "glyphatlas.org"
+RETAIN_DAYS = 30
+DAY = 86400
+
+
+def request(path: str, token: str, *, timeout: float = 60.0):
+    req = urllib.request.Request(HOMESERVER + path, headers={"Authorization": f"Bearer {token}"})
+    return urllib.request.urlopen(req, timeout=timeout)
+
+
+def state_media(token: str) -> set[str]:
+    """Media IDs on this server that any joined room's state points at."""
+    with request("/_matrix/client/v3/joined_rooms", token) as resp:
+        rooms = json.load(resp)["joined_rooms"]
+    if not rooms:
+        raise RuntimeError("the account is in no room, so nothing in use can be told apart")
+    pattern = re.compile(r"mxc://" + re.escape(SERVER_NAME) + r"/([A-Za-z0-9_-]+)")
+    found: set[str] = set()
+    for room in rooms:
+        with request(f"/_matrix/client/v3/rooms/{urllib.parse.quote(room, safe='')}/state", token) as resp:
+            found.update(pattern.findall(resp.read().decode("utf-8", errors="replace")))
+    return found
+
+
+def read_media(media_ids: set[str], token: str) -> int:
+    """Download each upload through the homeserver so its file counts as read; returns how many failed."""
+    failed = 0
+    for media_id in sorted(media_ids):
+        try:
+            with request(f"/_matrix/client/v1/media/download/{SERVER_NAME}/{media_id}", token) as resp:
+                while resp.read(1 << 20):
+                    pass
+        except Exception:
+            failed += 1
+    return failed
+
+
+def seed_last_read(days: int, now: float) -> int:
+    floor = now - (RETAIN_DAYS - days) * DAY
+    changed = 0
+    for entry in os.scandir(MEDIA):
+        if not entry.is_file(follow_symlinks=False):
+            continue
+        st = entry.stat(follow_symlinks=False)
+        os.utime(entry.path, ns=(int(min(max(st.st_mtime, floor), now) * 1e9), st.st_mtime_ns))
+        changed += 1
+    return changed
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--seed-last-read", type=int, metavar="DAYS")
+    opts = parser.parse_args()
+    now = time.time()
+
+    if opts.seed_last_read is not None:
+        if not 0 < opts.seed_last_read <= RETAIN_DAYS:
+            parser.error(f"DAYS must be between 1 and {RETAIN_DAYS}")
+        print(f"marked {seed_last_read(opts.seed_last_read, now)} upload(s)")
+        return 0
+
+    try:
+        archived_until = float(ARCHIVED_UNTIL.read_text().strip())
+    except (OSError, ValueError):
+        print("no media archive recorded yet; nothing removed")
+        return 0
+
+    # Anything that cannot be checked means nothing is removed.
+    token = TOKEN.read_text().strip()
+    in_use = state_media(token)
+    unreadable = read_media(in_use, token)
+    if unreadable > len(in_use) // 2:
+        print(f"{unreadable} of {len(in_use)} uploads in use could not be read; nothing removed", file=sys.stderr)
+        return 1
+
+    cutoff = now - RETAIN_DAYS * DAY
+    removed = freed = kept = 0
+    for entry in os.scandir(MEDIA):
+        if not entry.is_file(follow_symlinks=False):
+            continue
+        st = entry.stat(follow_symlinks=False)
+        if st.st_mtime < archived_until and st.st_mtime < cutoff and st.st_atime < cutoff:
+            if not opts.dry_run:
+                os.unlink(entry.path)
+            removed += 1
+            freed += st.st_size
+        else:
+            kept += 1
+    verb = "would remove" if opts.dry_run else "removed"
+    print(
+        f"{verb} {removed} upload(s), {freed / (1 << 30):.2f} GB; kept {kept}; "
+        f"{len(in_use)} in use by room state ({unreadable} of them could not be read)"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
