@@ -8,14 +8,17 @@ transform. The formats are guji-format specs 01 (cord) and 02 (char).
 
 Every cell with a box becomes a unit (keep-all-cuts). A single encoded Han character becomes an
 identified label; review is `transcriber` for a proofed volume and `machine` for one still in
-proofing. Lacunae (□), figure cells, `unk` cells, `zi` approximations of unencoded characters,
-`guess` cells and private-use code points stay unlabelled with the upstream fields in `meta`.
+proofing. A lacuna becomes source damage; figure cells, `unk` cells, `zi` approximations of unencoded
+characters, `guess` cells and private-use code points stay without a character, with the upstream
+fields in `meta`; printed marks (○ and the like) import as punctuation (see `read_cell`).
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import re
+import unicodedata
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -48,6 +51,9 @@ LACUNA = "\u25a1"
 #: Lane of a cell, from its explicit `lane` or the `a`/`b` suffix of its address (guji-format 02).
 LANE_ROLES = {"main": LineRole.MAIN, "solo": LineRole.NOTE, "jz_r": LineRole.WARIGAKI, "jz_l": LineRole.WARIGAKI}
 LANE_ORDER = {"main": 0, "jz_r": 1, "jz_l": 2, "solo": 3}
+CELL_SUFFIX = re.compile(r"^-?\d+([a-z]*)$")
+#: Placeholders that stand for an unread character, never for a written one.
+PLACEHOLDERS = frozenset({"\u3013"})
 
 
 @dataclass(frozen=True)
@@ -68,16 +74,47 @@ def image_url(sha256: str, base: str = IMAGE_BASE) -> str:
 
 
 def lane_of(cell: dict[str, Any]) -> str:
-    """The lane a cell sits in: `main`, `solo` or one of the two double-line note lanes."""
+    """The lane a cell sits in: `main`, `solo` or one of the two double-line note lanes.
+
+    The first letter after the cell number names the lane; a nested note (`5ba`) stays in its outer lane.
+    """
     lane = cell.get("lane")
     if lane:
         return str(lane)
-    address = str(cell.get("a") or "")
-    if address.endswith("a"):
+    match = CELL_SUFFIX.match(str(cell.get("a") or "").rsplit(":", 1)[-1])
+    suffix = match.group(1) if match else ""
+    if suffix.startswith("a"):
         return "jz_r"
-    if address.endswith("b"):
+    if suffix.startswith("b"):
         return "jz_l"
     return "main"
+
+
+def segments(cells: list[dict[str, Any]]) -> list[tuple[str, list[dict[str, Any]]]]:
+    """A column's cells as runs in reading order: each main-text run, then each note's lanes.
+
+    A note ends where main text resumes, so two notes in one column never share a line.
+    """
+    out: list[tuple[str, list[dict[str, Any]]]] = []
+    note: dict[str, list[dict[str, Any]]] = {}
+
+    def close_note() -> None:
+        for lane in sorted(note, key=lambda k: LANE_ORDER.get(k, 9)):
+            out.append((lane, note[lane]))
+        note.clear()
+
+    for cell in cells:
+        lane = lane_of(cell)
+        if lane == "main":
+            close_note()
+            if out and out[-1][0] == "main" and not note:
+                out[-1][1].append(cell)
+            else:
+                out.append(("main", [cell]))
+        else:
+            note.setdefault(lane, []).append(cell)
+    close_note()
+    return out
 
 
 def book_dirs(repo: Path) -> dict[str, Path]:
@@ -117,21 +154,45 @@ def volumes_of(version_dir: Path) -> list[Volume]:
     return sorted(out, key=lambda v: v.n)
 
 
-def label_of(cell: dict[str, Any]) -> tuple[str | None, Classification, dict[str, Any]]:
-    """The code point label a cell earns, its classification and the upstream flags kept in `meta`."""
+@dataclass(frozen=True)
+class Reading:
+    """What a cell contributes to its unit."""
+
+    unicode: str | None
+    classification: Classification
+    text: str | None
+    kind: UnitKind
+    meta: dict[str, Any]
+
+
+def read_cell(cell: dict[str, Any]) -> Reading:
+    """The label, written text, kind and upstream notes of one char.json cell.
+
+    Only an encoded Han character with no flag is a label. A lacuna becomes source damage, so it is
+    published as a cut whose character is lost. Figures, `unk` cells, `zi` approximations, `guess`
+    readings, private-use code points and 〓 keep no text: their `c` is not what the page shows. A
+    printed mark (○, □ and the like) keeps its text as punctuation.
+    """
     char = str(cell.get("c") or "")
-    flags: dict[str, Any] = {}
+    meta: dict[str, Any] = {}
     for key in ("lacuna", "guess", "guess_c", "fig", "unk", "zi"):
         if cell.get(key) not in (None, False, ""):
-            flags[f"og_{key}"] = cell[key]
+            meta[f"og_{key}"] = cell[key]
+    if char:
+        meta["og_c"] = char
+    if cell.get("lacuna"):
+        meta["source_damage"] = {"cause": "unknown", "unrecoverable": True, "attribution": "開源古籍 book-text（闕文）"}
+        return Reading(None, Classification.UNIDENTIFIED, None, UnitKind.CHAR, meta)
     if is_pua(char):
-        flags["og_pua"] = f"U+{ord(char):04X}"
-    if flags or not char or char == LACUNA:
-        hinted = bool(char) and char != LACUNA and not is_pua(char)
-        return None, Classification.AMBIGUOUS if hinted else Classification.UNIDENTIFIED, flags
+        meta["og_pua"] = f"U+{ord(char):04X}"
+    if len(meta) > 1 or not char or char in PLACEHOLDERS or is_pua(char):
+        hinted = Classification.AMBIGUOUS if "og_zi" in meta or "og_guess" in meta else Classification.UNIDENTIFIED
+        return Reading(None, hinted, None, UnitKind.CHAR, meta)
     if is_standard_cjk(char):
-        return f"U+{ord(char):04X}", Classification.IDENTIFIED, flags
-    return None, Classification.AMBIGUOUS, flags
+        return Reading(f"U+{ord(char):04X}", Classification.IDENTIFIED, char, UnitKind.CHAR, {})
+    if len(char) == 1 and unicodedata.category(char)[0] in "PS":
+        return Reading(None, Classification.UNIDENTIFIED, char, UnitKind.PUNCTUATION, {})
+    return Reading(None, Classification.AMBIGUOUS, None, UnitKind.CHAR, meta)
 
 
 def _clip(box: list[Any], width: int, height: int) -> Box | None:
@@ -263,12 +324,9 @@ def import_open_guji(
                 line_seq = 0
                 for column in columns:
                     col = int(column.get("col") or 0)
-                    lanes: dict[str, list[dict[str, Any]]] = {}
-                    for cell in column.get("cells") or []:
-                        lanes.setdefault(lane_of(cell), []).append(cell)
-                    for lane in sorted(lanes, key=lambda k: LANE_ORDER.get(k, 9)):
+                    for run, (lane, run_cells) in enumerate(segments(column.get("cells") or [])):
                         placed: list[tuple[dict[str, Any], Box]] = []
-                        for cell in lanes[lane]:
+                        for cell in run_cells:
                             raw = boxes.get(str(cell.get("a")))
                             box = _clip(raw, width, height) if raw else None
                             if box is None:
@@ -277,8 +335,9 @@ def import_open_guji(
                             placed.append((cell, box))
                         if not placed:
                             continue
-                        line_id = f"{prefix}:{short}:{vol}:p{page_no:04d}:c{col:02d}" + ("" if lane == "main" else f":{lane}")
-                        text = "".join(str(c.get("c") or "") for c, _ in placed)
+                        line_id = f"{prefix}:{short}:{vol}:p{page_no:04d}:c{col:02d}:{run:02d}" + ("" if lane == "main" else f":{lane}")
+                        readings = [(cell, box, read_cell(cell)) for cell, box in placed]
+                        text = "".join(r.text or "\u25a1" for _, _, r in readings)
                         x1 = min(b.x for _, b in placed)
                         y1 = min(b.y for _, b in placed)
                         x2 = max(b.x + b.w for _, b in placed)
@@ -299,17 +358,16 @@ def import_open_guji(
                             )
                         )
                         line_seq += 1
-                        for index, (cell, box) in enumerate(placed):
-                            unicode_value, classification, flags = label_of(cell)
-                            char = str(cell.get("c") or "")
-                            if unicode_value:
-                                script = refs.script_of(char)
+                        for index, (cell, box, reading) in enumerate(readings):
+                            if reading.unicode:
+                                script = refs.script_of(reading.text or "")
                                 stats["labelled"] += 1
                             else:
-                                script = Script.HAN
-                                stats["unlabelled"] += 1
-                            for flag in flags:
-                                stats[flag] += 1
+                                script = Script.HAN if reading.kind is UnitKind.CHAR else Script.UNKNOWN
+                                stats["unlabelled" if reading.kind is UnitKind.CHAR else "marks"] += 1
+                            for key in reading.meta:
+                                if key.startswith("og_") and key != "og_c":
+                                    stats[key] += 1
                             units.append(
                                 Unit(
                                     id=f"{prefix}:{short}:{vol}:{cell['u']}",
@@ -318,18 +376,19 @@ def import_open_guji(
                                     line_id=line_id,
                                     seq=index,
                                     box=box,
-                                    kind=UnitKind.CHAR,
+                                    kind=reading.kind,
                                     granularity="char",
-                                    text_source=char or None,
-                                    unicode=unicode_value,
-                                    classification=classification,
-                                    script=Script.HAN if script is Script.UNKNOWN else script,
+                                    text_source=reading.text,
+                                    unicode=reading.unicode,
+                                    classification=reading.classification,
+                                    script=Script.HAN if reading.unicode and script is Script.UNKNOWN else script,
                                     method="import",
                                     confidence=Confidence(model="open-guji-cv"),
-                                    review=review if unicode_value else ReviewState.MACHINE,
-                                    upstream={"source": source_id, "book": book_id, "volume": vol, "a": str(cell["a"]), "u": str(cell["u"])},
+                                    review=review if reading.unicode else ReviewState.MACHINE,
+                                    upstream={"source": source_id, "book": book_id, "volume": vol, "a": str(cell["a"]), "u": str(cell["u"]),
+                                              "url": f"{REPO_URL}/blob/dev/{volume.char_path.relative_to(repo)}"},
                                     active=True,
-                                    meta={"open_guji_a": str(cell["a"]), **flags},
+                                    meta={"open_guji_a": str(cell["a"]), **reading.meta},
                                 )
                             )
                             stats["units"] += 1

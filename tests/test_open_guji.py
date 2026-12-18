@@ -9,8 +9,8 @@ import pytest
 import yaml
 
 from glyph_atlas import tables
-from glyph_atlas.importers.open_guji import image_url, import_open_guji, lane_of
-from glyph_atlas.schema import Classification, Document, Line, LineRole, Page, ReviewState, Unit
+from glyph_atlas.importers.open_guji import image_url, import_open_guji, lane_of, read_cell, segments
+from glyph_atlas.schema import Classification, Document, Line, LineRole, Page, ReviewState, Unit, UnitKind
 
 SHA = "ab" + "0" * 62
 
@@ -95,23 +95,47 @@ def test_flags_keep_cuts_unlabelled(tmp_path: Path) -> None:
     _, units, _, _, _ = _run(tmp_path, proofing=True)
     by_u = {u.upstream["u"]: u for u in units}
     assert by_u["1"].unicode == "U+6B3D" and by_u["1"].classification is Classification.IDENTIFIED
-    assert by_u["2"].unicode is None and by_u["2"].meta["og_lacuna"] is True
-    assert by_u["2"].classification is Classification.UNIDENTIFIED
-    assert by_u["3"].unicode is None and by_u["3"].meta["og_zi"] == "⿰王旦"
-    assert by_u["3"].meta["og_pua"] == "U+10C000"
+    assert by_u["2"].unicode is None and by_u["2"].text_source is None
+    assert by_u["2"].meta["source_damage"]["unrecoverable"] is True
+    assert by_u["3"].unicode is None and by_u["3"].text_source is None
+    assert by_u["3"].meta["og_zi"] == "⿰王旦" and by_u["3"].meta["og_pua"] == "U+10C000"
+
+
+@pytest.mark.parametrize(("cell", "text", "kind"), [
+    ({"c": "□", "fig": "f1"}, None, UnitKind.CHAR),
+    ({"c": "□", "unk": "左王右旦"}, None, UnitKind.CHAR),
+    ({"c": "曰", "unk": "无法识别"}, None, UnitKind.CHAR),
+    ({"c": "爲", "guess": True}, None, UnitKind.CHAR),
+    ({"c": "〓"}, None, UnitKind.CHAR),
+    ({"c": "○"}, "○", UnitKind.PUNCTUATION),
+    ({"c": "□"}, "□", UnitKind.PUNCTUATION),
+    ({"c": "\U0002edf6"}, "\U0002edf6", UnitKind.CHAR),
+])
+def test_only_written_characters_keep_text(cell: dict, text: str | None, kind: UnitKind) -> None:
+    reading = read_cell(cell)
+    assert (reading.text, reading.kind) == (text, kind)
+    assert (reading.unicode is not None) == (kind is UnitKind.CHAR and text is not None)
 
 
 def test_double_line_notes_split_into_lanes(tmp_path: Path) -> None:
     _, units, lines, _, _ = _run(tmp_path, proofing=True)
     roles = {line.id: line.role for line in lines}
     assert roles == {
-        "og:test-book:01:p0001:c01": LineRole.MAIN,
-        "og:test-book:01:p0001:c01:jz_r": LineRole.WARIGAKI,
-        "og:test-book:01:p0001:c01:jz_l": LineRole.WARIGAKI,
+        "og:test-book:01:p0001:c01:00": LineRole.MAIN,
+        "og:test-book:01:p0001:c01:01:jz_r": LineRole.WARIGAKI,
+        "og:test-book:01:p0001:c01:02:jz_l": LineRole.WARIGAKI,
+        "og:test-book:01:p0001:c01:03": LineRole.MAIN,
     }
-    main = sorted((u for u in units if u.line_id.endswith("c01")), key=lambda u: u.seq)
-    assert [u.text_source for u in main] == ["欽", "□", "\U0010c000", "定"]
+    first = sorted((u for u in units if u.line_id.endswith("c01:00")), key=lambda u: u.seq)
+    assert [u.text_source or u.meta["og_c"] for u in first] == ["欽", "□", "\U0010c000"]
     assert lane_of({"a": "3:4:6a"}) == "jz_r" and lane_of({"a": "3:4:6", "lane": "solo"}) == "solo"
+
+
+def test_each_note_is_its_own_line_and_nested_notes_keep_their_lane() -> None:
+    cells = [{"a": a} for a in ("1:1:1", "1:1:2a", "1:1:2b", "1:1:3", "1:1:4a", "1:1:5ba", "1:1:5bb", "1:1:6")]
+    runs = [(lane, [c["a"].rsplit(":", 1)[1] for c in run]) for lane, run in segments(cells)]
+    assert runs == [("main", ["1"]), ("jz_r", ["2a"]), ("jz_l", ["2b"]), ("main", ["3"]),
+                    ("jz_r", ["4a"]), ("jz_l", ["5ba", "5bb"]), ("main", ["6"])]
 
 
 @pytest.mark.parametrize(("proofing", "review"), [(True, ReviewState.MACHINE), (False, ReviewState.TRANSCRIBER)])
