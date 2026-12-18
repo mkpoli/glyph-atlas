@@ -67,6 +67,9 @@ try {
     const overflow = await browser.evaluate(`${board}.querySelector('header').scrollWidth - ${board}.querySelector('header').clientWidth`)
     expect(overflow <= 0, `at ${width}px the drawer's header overflows by ${overflow}px`)
     await shoot(`drawer-${width}`)
+    // A board taller than the drawer, whatever forms the test data gives the character, so the drawer scrolls.
+    await browser.evaluate(`${board}.querySelector('.board').style.paddingTop = '120vh'`)
+    expect(await browser.evaluate(`${board}.scrollHeight > ${board}.clientHeight`), `at ${width}px the drawer does not scroll`)
     // Scrolled to its end, the header is still at the drawer's top.
     await browser.evaluate(`${board}.scrollTop = ${board}.scrollHeight`)
     await Bun.sleep(200)
