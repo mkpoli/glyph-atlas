@@ -20,7 +20,6 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-import math
 import re
 import urllib.parse
 import urllib.request
@@ -63,16 +62,35 @@ SIMPLIFIED_MARKERS = frozenset("师国为书与义经传论说见长门马鸟鱼
 TRADITIONAL_MARKERS = frozenset("師國爲書與義經傳論說見長門馬鳥魚龍風車東來時")
 
 
+#: The classifier's summed probability over a text character's equivalents that confirms it.
+ACCEPT_CLASSIFIER = 0.1
+#: The score of a reading's best character that confirms a text character of the same grapheme.
+ACCEPT_READING = 0.5
+#: The classifier probability at which its top character, read the same by a reading, labels a cut
+#: the page text does not confirm.
+AGREE_CLASSIFIER = 0.5
+
+#: Another image model's reading of one cut (han2ids beams resolved to characters), best first.
+Reading = Sequence[tuple[str, float]]
+
+
 @dataclass(frozen=True)
 class AlignedBox:
     box: Box
     det_score: float
     unicode: str | None
+    #: The page text's character for this cut, set only when an image reading confirms it.
     text_source: str | None
     match_prob: float | None
     aligned: bool
     top1_char: str | None
     top1_prob: float
+    #: The text character the alignment placed on this cut, confirmed or not.
+    aligned_text: str | None = None
+    #: What the label rests on: `text` (page text confirmed by the image), `readers` (the classifier
+    #: and the reading agree with no text to confirm), or None.
+    basis: str | None = None
+    reading: str | None = None
 
 
 def is_simplified_dominant(text: str) -> bool:
@@ -111,23 +129,155 @@ def suppress_contained(
     return kept
 
 
+def _grapheme(char: str | None) -> str | None:
+    """The grapheme family a character is filed under, as the site files labels."""
+    if not char:
+        return None
+    own = " ".join(refs.to_code_points(char))
+    return refs.grapheme(own) or own
+
+
+def reading_order(boxes: Sequence[Box]) -> list[int]:
+    """Indices of `boxes` in reading order: vertical bands right to left, each top to bottom.
+
+    A box joins the band its horizontal extent mostly overlaps, and a band never grows past 1.5 times
+    the page's large-character width, so neighbouring columns stay apart. Within a band, a run of boxes
+    narrower than the band is a two-line note (雙行小注): its right line is read before its left.
+    """
+    if not boxes:
+        return []
+    big = float(np.percentile([b.w for b in boxes], 90))
+    bands: list[list[Any]] = []  # [x1, x2, indices]
+    for i in sorted(range(len(boxes)), key=lambda k: boxes[k].x):
+        b = boxes[i]
+        joined = None
+        for band in bands[-3:]:
+            overlap = min(band[1], b.x + b.w) - max(band[0], b.x)
+            if overlap >= 0.4 * b.w and max(band[1], b.x + b.w) - min(band[0], b.x) <= 1.5 * big:
+                joined = band
+        if joined is None:
+            bands.append([b.x, b.x + b.w, [i]])
+        else:
+            joined[0] = min(joined[0], b.x)
+            joined[1] = max(joined[1], b.x + b.w)
+            joined[2].append(i)
+    bands.sort(key=lambda band: -(band[0] + band[1]))
+
+    order: list[int] = []
+    for x1, x2, members in bands:
+        centre = (x1 + x2) / 2
+        members.sort(key=lambda k: boxes[k].y + boxes[k].h / 2)
+        run: list[int] = []
+        for k in [*members, None]:
+            if k is not None and boxes[k].w < 0.7 * (x2 - x1):
+                run.append(k)
+                continue
+            right = [r for r in run if boxes[r].x + boxes[r].w / 2 >= centre]
+            left = [r for r in run if boxes[r].x + boxes[r].w / 2 < centre]
+            # Two lines stand apart; a slanting column of ordinary characters only drifts.
+            apart = (
+                right
+                and left
+                and min(boxes[r].x + boxes[r].w / 2 for r in right)
+                - max(boxes[r].x + boxes[r].w / 2 for r in left)
+                >= 0.2 * (x2 - x1)
+            )
+            order.extend(right + left if apart else run)
+            run = []
+            if k is not None:
+                order.append(k)
+    return order
+
+
+def _align(score: list[list[float]], gap: float) -> dict[int, int]:
+    """Global alignment of rows (cuts) to columns (text characters): the column each matched row takes."""
+    n = len(score)
+    m = len(score[0]) if n else 0
+    dp = [[0.0] * (m + 1) for _ in range(n + 1)]
+    bt = [[0] * (m + 1) for _ in range(n + 1)]  # 1 match, 2 skip a cut, 3 skip a character
+    for i in range(1, n + 1):
+        dp[i][0], bt[i][0] = i * gap, 2
+    for j in range(1, m + 1):
+        dp[0][j], bt[0][j] = j * gap, 3
+    for i in range(1, n + 1):
+        prev, cur, row, back = dp[i - 1], dp[i], score[i - 1], bt[i]
+        for j in range(1, m + 1):
+            a, s, c = prev[j - 1] + row[j - 1], prev[j] + gap, cur[j - 1] + gap
+            if a >= s and a >= c:
+                cur[j], back[j] = a, 1
+            elif s >= c:
+                cur[j], back[j] = s, 2
+            else:
+                cur[j], back[j] = c, 3
+    pairs: dict[int, int] = {}
+    i, j = n, m
+    while i > 0 or j > 0:
+        if bt[i][j] == 1:
+            pairs[i - 1] = j - 1
+            i, j = i - 1, j - 1
+        elif bt[i][j] == 2:
+            i -= 1
+        else:
+            j -= 1
+    return pairs
+
+
+def _basic(char: str) -> bool:
+    """Whether a character is in the basic CJK block or its compatibility-free extension A."""
+    return len(char) == 1 and (0x4E00 <= ord(char) <= 0x9FFF or 0x3400 <= ord(char) <= 0x4DBF)
+
+
+def _printed_form(
+    text: str, t1: str | None, t1p: float, r1: str | None, r1p: float, simplified_page: bool
+) -> str | None:
+    """The character a cut is labelled with when the page text's `text` is taken for it.
+
+    The text may be a simplified or otherwise normalised rendering of what the block prints. The
+    reading (`r1`, from the glyph's structure) names the printed form when it is a variant of the text
+    character in the basic blocks; the classifier's (`t1`) does when both readers agree on it, or on a
+    simplified page. A simplified marker the image does not show in another form gives no label.
+    """
+    eq = refs.equivalents(text, "align-v1")
+    same = _grapheme(text)
+    if r1 and r1 != text and r1p >= ACCEPT_READING and _basic(r1) and (r1 in eq or _grapheme(r1) == same):
+        return r1
+    if t1 and t1 != text and t1 in eq and t1p >= AGREE_CLASSIFIER and (r1 == t1 or simplified_page):
+        return t1
+    if simplified_page and text in SIMPLIFIED_MARKERS:
+        return None
+    return text
+
+
 def align_boxes_to_ocr(
     ordered_boxes: Sequence[tuple[Box, float]],
     probs: np.ndarray,
     classes: Sequence[str],
     ocr_text: str,
     *,
-    gap_box: float = -3.8,
-    gap_char: float = -3.8,
-    oov_score: float = -2.2,
+    readings: Sequence[Reading | None] | None = None,
+    earlier: Sequence[str | None] | None = None,
+    gap: float = -3.8,
     prob_floor: float = 1e-3,
-    min_align_prob: float = 0.01,
     simp_clf_threshold: float = 0.65,
 ) -> list[AlignedBox]:
-    """Globally align column-ordered detected boxes to page OCR text via DP."""
+    """Align a page's cuts to its text and label each cut only where the image confirms it.
+
+    The dataset's `OCR` field is not a faithful transcription: it often holds only part of a page,
+    leaves out the two-line notes, and runs on with text from elsewhere in the work, repeated. A text
+    character therefore labels a cut only when an image reading supports it: the classifier's summed
+    probability over its equivalents reaches `ACCEPT_CLASSIFIER`, or the best character of the cut's
+    `readings` entry (another model's reading, han2ids) is of its grapheme at `ACCEPT_READING`. A cut
+    the text does not confirm is labelled when the classifier's top character and the reading's best
+    agree on a grapheme; any other cut stays unlabelled, with the text character it was placed against
+    kept in `aligned_text` only. `earlier` names, per cut, the text character an earlier alignment
+    placed on it, taken when this alignment leaves the cut unconfirmed and one reader names it. A
+    taken text character is written in the printed form the readers see (`_printed_form`). Cuts are
+    aligned in `reading_order`, and the result follows `ordered_boxes`.
+    """
     n = len(ordered_boxes)
     if n == 0:
         return []
+    readings = list(readings) if readings is not None else [None] * n
 
     cls_to_idx: dict[str, int] = {}
     idx_to_char: dict[int, str] = {}
@@ -136,175 +286,87 @@ def align_boxes_to_ocr(
             ch = chr(int(name.removeprefix("U+"), 16))
             cls_to_idx[ch] = idx
             idx_to_char[idx] = ch
-
     top_idx = np.argmax(probs, axis=1)
     top_p = probs[np.arange(n), top_idx]
 
-    ocr_chars = [ch for ch in ocr_text if is_standard_cjk(ch)]
-    m = len(ocr_chars)
+    chars = [ch for ch in ocr_text if is_standard_cjk(ch)]
     simplified_page = is_simplified_dominant(ocr_text)
+    equivalents = {ch: refs.equivalents(ch, "align-v1") for ch in set(chars)}
+    graphemes = {ch: _grapheme(ch) for ch in set(chars)}
 
-    if m == 0:
-        results: list[AlignedBox] = []
-        for i, (box, sc) in enumerate(ordered_boxes):
-            t1_ch = idx_to_char.get(int(top_idx[i]))
-            t1_p = float(top_p[i])
-            results.append(
-                AlignedBox(
-                    box=box,
-                    det_score=sc,
-                    unicode=None,
-                    text_source=None,
-                    match_prob=None,
-                    aligned=False,
-                    top1_char=t1_ch,
-                    top1_prob=t1_p,
-                )
+    def read_score(i: int, ch: str) -> float:
+        reading = readings[i]
+        if not reading:
+            return 0.0
+        g = graphemes.get(ch) or _grapheme(ch)
+        return max((s for c, s in reading if _grapheme(c) == g), default=0.0)
+
+    order = reading_order([b for b, _ in ordered_boxes])
+    clf_p = np.zeros((n, len(chars)), dtype=np.float32)
+    for j, ch in enumerate(chars):
+        idxs = [cls_to_idx[e] for e in equivalents[ch] if e in cls_to_idx]
+        if idxs:
+            clf_p[:, j] = probs[:, idxs].sum(axis=1)
+    read_p = np.zeros_like(clf_p)
+    for i in range(n):
+        if readings[i]:
+            for j, ch in enumerate(chars):
+                read_p[i, j] = read_score(i, ch)
+    evidence = np.maximum(clf_p, read_p)
+    score = np.log(np.maximum(evidence[order], prob_floor)).tolist()
+    placed = {order[a]: j for a, j in _align(score, gap).items()} if chars else {}
+
+    results: list[AlignedBox] = []
+    for i, (box, det) in enumerate(ordered_boxes):
+        t1 = idx_to_char.get(int(top_idx[i]))
+        t1p = float(top_p[i])
+        reading = readings[i]
+        r1, r1p = (reading[0][0], float(reading[0][1])) if reading else (None, 0.0)
+        j = placed.get(i)
+        ch = chars[j] if j is not None else None
+        label: str | None = None
+        basis: str | None = None
+        prob: float | None = None
+        source: str | None = None
+        if ch is not None:
+            confirmed = clf_p[i, j] >= ACCEPT_CLASSIFIER or (
+                r1 is not None and _grapheme(r1) == graphemes[ch] and r1p >= ACCEPT_READING
             )
-        return results
-
-    ocr_cands: list[list[int]] = []
-    for ch in ocr_chars:
-        eqs = refs.equivalents(ch, "align-v1")
-        ocr_cands.append([cls_to_idx[e] for e in eqs if e in cls_to_idx])
-
-    dp = np.full((n + 1, m + 1), -1e9, dtype=np.float32)
-    bt = np.zeros((n + 1, m + 1), dtype=np.int8)  # 1=match, 2=skip_box, 3=skip_char
-    dp[0, 0] = 0.0
-    for i in range(1, n + 1):
-        dp[i, 0] = i * gap_box
-        bt[i, 0] = 2
-    for j in range(1, m + 1):
-        dp[0, j] = j * gap_char
-        bt[0, j] = 3
-
-    for i in range(1, n + 1):
-        pi = probs[i - 1]
-        row_prev = dp[i - 1]
-        row_cur = dp[i]
-        for j in range(1, m + 1):
-            idxs = ocr_cands[j - 1]
-            if idxs:
-                p = float(sum(pi[k] for k in idxs))
-                sc = math.log(max(p, prob_floor))
-            else:
-                sc = oov_score
-            m_val = row_prev[j - 1] + sc
-            b_val = row_prev[j] + gap_box
-            c_val = row_cur[j - 1] + gap_char
-            if m_val >= b_val and m_val >= c_val:
-                row_cur[j] = m_val
-                bt[i, j] = 1
-            elif b_val >= c_val:
-                row_cur[j] = b_val
-                bt[i, j] = 2
-            else:
-                row_cur[j] = c_val
-                bt[i, j] = 3
-
-    matched_for_box: dict[int, tuple[str, float | None]] = {}
-    i, j = n, m
-    while i > 0 or j > 0:
-        act = int(bt[i, j])
-        if act == 1:
-            idxs = ocr_cands[j - 1]
-            p_val: float | None = float(sum(probs[i - 1, k] for k in idxs)) if idxs else None
-            matched_for_box[i - 1] = (ocr_chars[j - 1], p_val)
-            i -= 1
-            j -= 1
-        elif act == 2:
-            i -= 1
-        else:
-            j -= 1
-
-    results = []
-    for idx_b, (box, sc) in enumerate(ordered_boxes):
-        t1_ch = idx_to_char.get(int(top_idx[idx_b]))
-        t1_p = float(top_p[idx_b])
-        if idx_b in matched_for_box:
-            ocr_ch, p_val = matched_for_box[idx_b]
-            if simplified_page:
-                # On simplified-OCR pages, avoid forcing a Simplified codepoint onto a Traditional woodblock glyph.
-                if t1_ch and is_standard_cjk(t1_ch) and t1_p >= simp_clf_threshold:
-                    chosen = t1_ch
-                    results.append(
-                        AlignedBox(
-                            box=box,
-                            det_score=sc,
-                            unicode=f"U+{ord(chosen):04X}",
-                            text_source=ocr_ch,
-                            match_prob=t1_p,
-                            aligned=True,
-                            top1_char=t1_ch,
-                            top1_prob=t1_p,
-                        )
-                    )
-                elif ocr_ch not in SIMPLIFIED_MARKERS and (p_val is None or p_val >= min_align_prob):
-                    results.append(
-                        AlignedBox(
-                            box=box,
-                            det_score=sc,
-                            unicode=f"U+{ord(ocr_ch):04X}",
-                            text_source=ocr_ch,
-                            match_prob=p_val,
-                            aligned=True,
-                            top1_char=t1_ch,
-                            top1_prob=t1_p,
-                        )
-                    )
-                else:
-                    results.append(
-                        AlignedBox(
-                            box=box,
-                            det_score=sc,
-                            unicode=None,
-                            text_source=ocr_ch,
-                            match_prob=p_val,
-                            aligned=False,
-                            top1_char=t1_ch,
-                            top1_prob=t1_p,
-                        )
-                    )
-            else:
-                if p_val is None or p_val >= min_align_prob:
-                    results.append(
-                        AlignedBox(
-                            box=box,
-                            det_score=sc,
-                            unicode=f"U+{ord(ocr_ch):04X}",
-                            text_source=ocr_ch,
-                            match_prob=p_val,
-                            aligned=True,
-                            top1_char=t1_ch,
-                            top1_prob=t1_p,
-                        )
-                    )
-                else:
-                    results.append(
-                        AlignedBox(
-                            box=box,
-                            det_score=sc,
-                            unicode=None,
-                            text_source=ocr_ch,
-                            match_prob=p_val,
-                            aligned=False,
-                            top1_char=t1_ch,
-                            top1_prob=t1_p,
-                        )
-                    )
-        else:
-            results.append(
-                AlignedBox(
-                    box=box,
-                    det_score=sc,
-                    unicode=None,
-                    text_source=None,
-                    match_prob=None,
-                    aligned=False,
-                    top1_char=t1_ch,
-                    top1_prob=t1_p,
-                )
+            if confirmed:
+                prob, source = float(evidence[i, j]), ch
+        old = earlier[i] if earlier is not None else None
+        if (
+            source is None
+            and old
+            and (
+                (t1 and _grapheme(t1) == _grapheme(old) and t1p >= AGREE_CLASSIFIER)
+                or (r1 and _grapheme(r1) == _grapheme(old) and r1p >= ACCEPT_READING)
             )
+        ):
+            prob, source = max(t1p, r1p), old
+        if source is not None:
+            label = _printed_form(source, t1, t1p, r1, r1p, simplified_page)
+            basis = "text" if label else None
+            source = source if label else None
+        if label is None and t1 and r1 and _grapheme(t1) == _grapheme(r1) and t1p >= AGREE_CLASSIFIER:
+            # The reading names the printed form by its structure, unless it is a rare form only an
+            # IDS table offers, where the classifier's is taken.
+            label, basis, prob = (r1 if _basic(r1) else t1), "readers", t1p
+        results.append(
+            AlignedBox(
+                box=box,
+                det_score=det,
+                unicode=f"U+{ord(label):04X}" if label and len(label) == 1 else None,
+                text_source=source,
+                match_prob=prob,
+                aligned=basis is not None,
+                top1_char=t1,
+                top1_prob=t1p,
+                aligned_text=ch,
+                basis=basis,
+                reading=r1,
+            )
+        )
     return results
 
 
@@ -328,6 +390,71 @@ def fetch_hf_file_map(cache_path: Path) -> dict[tuple[str, str], str]:
             cat, book, fname = parts[-3], parts[-2], parts[-1]
             by_key[(cat, book + fname)] = rf
     return by_key
+
+
+def _unit(
+    a: AlignedBox,
+    *,
+    unit_id: str,
+    document_id: str,
+    page_id: str,
+    line_id: str,
+    seq: int,
+    source_id: str,
+    book_name: str,
+    page_no: int,
+) -> Unit:
+    """The unit an aligned cut becomes."""
+    meta: dict[str, Any] = {
+        "ancientdoc_book": book_name,
+        "ancientdoc_page": page_no,
+        "det_score": round(a.det_score, 4),
+    }
+    if a.top1_char:
+        meta["clf_top1"] = a.top1_char
+        meta["clf_top1_p"] = round(a.top1_prob, 4)
+    if a.reading:
+        meta["reading_top1"] = a.reading
+    if a.aligned_text and a.aligned_text != a.text_source:
+        meta["aligned_text"] = a.aligned_text
+    if a.basis:
+        meta["label_basis"] = a.basis
+    if a.unicode is not None:
+        classification = Classification.IDENTIFIED
+        script = refs.script_of(chr(int(a.unicode.removeprefix("U+"), 16)))
+        if script is Script.UNKNOWN:
+            script = Script.HAN
+    else:
+        meta["low_confidence"] = True
+        classification = Classification.UNIDENTIFIED
+        script = Script.HAN
+    return Unit(
+        id=unit_id,
+        document_id=document_id,
+        page_id=page_id,
+        line_id=line_id,
+        seq=seq,
+        box=a.box,
+        kind=UnitKind.CHAR,
+        granularity="char",
+        text_source=a.text_source,
+        unicode=a.unicode,
+        classification=classification,
+        script=script,
+        method="detect-align",
+        confidence=Confidence(
+            score=a.match_prob if a.match_prob is not None else a.det_score,
+            detection=a.det_score,
+            text=a.match_prob,
+            model="detector+classifier+han2ids+ancientdoc-ocr"
+            if a.basis == "readers" or a.reading
+            else "detector+classifier+ancientdoc-ocr",
+        ),
+        review=ReviewState.MACHINE,
+        upstream={"source": source_id, "book": book_name, "page": str(page_no)},
+        active=True,
+        meta=meta,
+    )
 
 
 def import_ancientdoc(
@@ -500,57 +627,20 @@ def import_ancientdoc(
                 line_units: list[Unit] = []
 
                 for char_idx, a in enumerate(col_aligned):
-                    meta: dict[str, Any] = {
-                        "ancientdoc_book": book_name,
-                        "ancientdoc_page": page_no,
-                        "det_score": round(a.det_score, 4),
-                    }
-                    if a.top1_char:
-                        meta["clf_top1"] = a.top1_char
-                        meta["clf_top1_p"] = round(a.top1_prob, 4)
-
-                    if a.unicode is not None:
-                        labelled += 1
-                        classification = Classification.IDENTIFIED
-                        ch_char = chr(int(a.unicode.removeprefix("U+"), 16))
-                        script = refs.script_of(ch_char)
-                        if script is Script.UNKNOWN:
-                            script = Script.HAN
-                    else:
-                        unlabelled += 1
-                        meta["low_confidence"] = True
-                        classification = (
-                            Classification.AMBIGUOUS if a.text_source else Classification.UNIDENTIFIED
-                        )
-                        script = Script.HAN
-
-                    line_units.append(
-                        Unit(
-                            id=f"{line_id}:{char_idx}",
-                            document_id=doc_id,
-                            page_id=page_id,
-                            line_id=line_id,
-                            seq=char_idx,
-                            box=a.box,
-                            kind=UnitKind.CHAR,
-                            granularity="char",
-                            text_source=a.text_source,
-                            unicode=a.unicode,
-                            classification=classification,
-                            script=script,
-                            method="detect-align",
-                            confidence=Confidence(
-                                score=a.match_prob if a.match_prob is not None else a.det_score,
-                                detection=a.det_score,
-                                text=a.match_prob,
-                                model="detector+classifier+ancientdoc-ocr",
-                            ),
-                            review=ReviewState.MACHINE,
-                            upstream={"source": source_id, "book": book_name, "page": str(page_no)},
-                            active=True,
-                            meta=meta,
-                        )
+                    unit = _unit(
+                        a,
+                        unit_id=f"{line_id}:{char_idx}",
+                        document_id=doc_id,
+                        page_id=page_id,
+                        line_id=line_id,
+                        seq=char_idx,
+                        source_id=source_id,
+                        book_name=book_name,
+                        page_no=page_no,
                     )
+                    labelled += unit.unicode is not None
+                    unlabelled += unit.unicode is None
+                    line_units.append(unit)
 
                 lines.append(
                     Line(
@@ -583,6 +673,106 @@ def import_ancientdoc(
     }
 
 
+def read_readings(path: Path) -> dict[str, Reading]:
+    """Readings by unit id from a JSONL file of `{"id": ..., "reads": [[character, score], ...]}`, best
+    first: another image model's reading of each cut (han2ids beams resolved to characters)."""
+    out: dict[str, Reading] = {}
+    with path.open(encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                row = json.loads(line)
+                out[row["id"]] = [(str(c), float(s)) for c, s in row["reads"]]
+    return out
+
+
+def _filed(u: Unit) -> str | None:
+    """The character the corpus export files a unit under: its label, else its source text."""
+    return chr(int(u.unicode.removeprefix("U+"), 16)) if u.unicode else u.text_source
+
+
+def _earlier_text(u: Unit) -> str | None:
+    """The page-text character an earlier alignment placed on a unit, confirmed or not. A label the
+    readers gave is not page text and is not offered again."""
+    return u.text_source or u.meta.get("aligned_text")
+
+
+def relabel_ancientdoc(
+    work_dir: Path,
+    label_csv: Path,
+    source_yaml: Path,
+    image_dir: Path,
+    *,
+    readings: dict[str, Reading] | None = None,
+    classifier_onnx: Path = Path("models/classifier/artifacts/classifier.onnx"),
+    classifier: Any | None = None,
+) -> dict[str, int]:
+    """Label an imported corpus again from its own cuts, keeping every unit id, box and line.
+
+    Each page's cuts are classified again and aligned to its text with `align_boxes_to_ocr`, with
+    `readings` (by unit id) as the second image reading. `units.parquet` and `lines.parquet` in
+    `work_dir` are rewritten in place.
+    """
+    source = yaml.safe_load(source_yaml.read_text(encoding="utf-8"))
+    source_id = str(source["id"])
+    category = source.get("category")
+    with label_csv.open(encoding="utf-8-sig", newline="") as f:
+        text_by_name = {
+            r["name"]: str(r.get("OCR") or "") for r in csv.DictReader(f) if r.get("type") == category
+        }
+    clf = classifier if classifier is not None else Classifier(classifier_onnx)
+    readings = readings or {}
+
+    units = tables.read(work_dir / "units.parquet", Unit)
+    lines = tables.read(work_dir / "lines.parquet", Line)
+    by_page: dict[str, list[Unit]] = defaultdict(list)
+    for u in units:
+        by_page[u.page_id or ""].append(u)
+
+    relabelled: dict[str, Unit] = {}
+    stats = {"units": len(units), "text": 0, "readers": 0, "unlabelled": 0, "changed": 0}
+    for page_units in by_page.values():
+        page_units.sort(key=lambda u: (u.line_id or "", u.seq or 0))
+        book_name = str(page_units[0].meta["ancientdoc_book"])
+        page_no = int(page_units[0].meta["ancientdoc_page"])
+        short_id = (page_units[0].document_id or "").split(":", 1)[1]
+        with Image.open(image_dir / short_id / f"p{page_no:04d}.jpg") as im_raw:
+            im = im_raw.convert("RGB")
+        boxes = [(u.box, float(u.meta.get("det_score", u.confidence.detection or 0.0))) for u in page_units]
+        probs = clf.probabilities_many([im.crop((b.x, b.y, b.x + b.w, b.y + b.h)) for b, _ in boxes])
+        aligned = align_boxes_to_ocr(
+            boxes,
+            probs,
+            clf.classes,
+            text_by_name.get(f"{book_name}page_{page_no}.png", ""),
+            readings=[readings.get(u.id) for u in page_units],
+            earlier=[_earlier_text(u) for u in page_units],
+        )
+        for u, a in zip(page_units, aligned, strict=True):
+            new = _unit(
+                a,
+                unit_id=u.id,
+                document_id=u.document_id or "",
+                page_id=u.page_id or "",
+                line_id=u.line_id or "",
+                seq=u.seq or 0,
+                source_id=source_id,
+                book_name=book_name,
+                page_no=page_no,
+            )
+            relabelled[u.id] = new
+            stats[a.basis or "unlabelled"] += 1
+            stats["changed"] += _filed(new) != _filed(u)
+
+    new_units = [relabelled[u.id] for u in units]
+    texts: dict[str, str] = defaultdict(str)
+    for u in sorted(new_units, key=lambda u: (u.line_id or "", u.seq or 0)):
+        texts[u.line_id or ""] += u.text_source or ""
+    new_lines = [ln.model_copy(update={"text_raw": texts[ln.id], "text": texts[ln.id]}) for ln in lines]
+    tables.write(work_dir / "units.parquet", new_units, Unit)
+    tables.write(work_dir / "lines.parquet", new_lines, Line)
+    return stats
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Import a ByteDance/AncientDoc category corpus.")
     parser.add_argument("--label-csv", type=Path, default=Path("cache/ancientdoc/label.csv"))
@@ -593,17 +783,37 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--scale", type=float, default=1.5)
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--no-register", action="store_true")
-    args = parser.parse_args(argv)
-    stats = import_ancientdoc(
-        label_csv=args.label_csv,
-        source_yaml=args.source_yaml,
-        image_dir=args.image_dir,
-        output_dir=args.output_dir,
-        category=args.category,
-        scale=args.scale,
-        register_images=not args.no_register,
-        limit=args.limit,
+    parser.add_argument(
+        "--relabel",
+        action="store_true",
+        help="label the corpus already in --output-dir again from its own cuts, keeping every unit id",
     )
+    parser.add_argument(
+        "--readings",
+        type=Path,
+        default=None,
+        help='JSONL of {"id", "reads": [[character, score], ...]}: a second image reading per cut',
+    )
+    args = parser.parse_args(argv)
+    if args.relabel:
+        stats = relabel_ancientdoc(
+            args.output_dir,
+            args.label_csv,
+            args.source_yaml,
+            args.image_dir,
+            readings=read_readings(args.readings) if args.readings else None,
+        )
+    else:
+        stats = import_ancientdoc(
+            label_csv=args.label_csv,
+            source_yaml=args.source_yaml,
+            image_dir=args.image_dir,
+            output_dir=args.output_dir,
+            category=args.category,
+            scale=args.scale,
+            register_images=not args.no_register,
+            limit=args.limit,
+        )
     print(stats)
     return 0
 
