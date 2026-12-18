@@ -204,7 +204,7 @@ def named_keys(raw: bytes) -> set[str]:
 
 def live_page_revisions(atlas_db: Path) -> list[tuple[int, int]]:
     """Sorted `(page_id, rev)` pairs from `atlas.sqlite`; a page of revision 0 has no bundle yet."""
-    with sqlite3.connect(f"file:{atlas_db}?mode=ro", uri=True) as con:
+    with sqlite3.connect(f"file:{atlas_db}?mode=ro", uri=True, timeout=600) as con:
         rows = con.execute("SELECT id, rev FROM pages WHERE rev > 0 ORDER BY id").fetchall()
     return [(int(pid), int(rev)) for pid, rev in rows]
 
@@ -828,7 +828,7 @@ def _cmd_switch(args, site=None) -> int:
         return 0
     if rows:
         send_page_revisions(site, rows, files, work)
-        with sqlite3.connect(atlas_db) as con:
+        with sqlite3.connect(atlas_db, timeout=600) as con:
             for pid, old, new in rows:
                 if con.execute("UPDATE pages SET rev=? WHERE id=? AND rev=?", (new, pid, old)).rowcount != 1:
                     raise RuntimeError(f"page {pid} left revision {old} during the switch")
