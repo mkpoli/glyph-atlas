@@ -99,6 +99,7 @@ export function runCut(service: string | null | undefined, render: string, regio
   const scale = Math.min(1, CUT_WIDTH / region.w, CUT_HEIGHT / region.h);
   return `${service}/${region.x},${region.y},${region.w},${region.h}/${Math.max(1, Math.round(region.w * scale))},/0/default.jpg`;
 }
+const linkedPage = (c: Json) => c.context_basis === 'page_photo' && /^https:\/\//i.test(String(c.context_image));
 export function runPage(crops: Json[], page?: Json | null): { image: string; box: Rect; region: Rect; cut: string | null } | null {
   const boxes = crops.map(c => c.crop_box as Rect | null);
   if (boxes.some(b => !b)) return null;
@@ -112,7 +113,9 @@ export function runPage(crops: Json[], page?: Json | null): { image: string; box
     const rx = Math.floor(x), ry = Math.floor(y);
     return { x: rx, y: ry, w: Math.ceil(Math.min(box.x + box.w, right + margin)) - rx, h: Math.ceil(Math.min(box.y + box.h, bottom + margin)) - ry };
   };
-  const render = crops.filter(c => c.context_image && c.context_box && holds(c.context_box))
+  // A holder's linked page image (`link_pages`) is the whole page at full size, megabytes a card: such a
+  // run's crops are laid out apart.
+  const render = crops.filter(c => c.context_image && c.context_box && holds(c.context_box) && !linkedPage(c))
     .sort((a, b) => a.context_box.w * a.context_box.h - b.context_box.w * b.context_box.h)[0];
   if (render) {
     const box = render.context_box as Rect, region = regionIn(box);

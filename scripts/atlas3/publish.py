@@ -107,6 +107,8 @@ from pull import real
 from run_answers import PREFIX as ANSWER_PREFIX
 from run_answers import RUN_TEXT, Answers, pending, uploaded
 
+from glyph_atlas import registry
+
 ROOT = Path(__file__).resolve().parents[2]
 # Copies of the live tables and the build output live outside the repository.
 HERE = Path(os.environ.get("ATLAS3_DIR", ROOT / "work/atlas-v3"))
@@ -179,17 +181,10 @@ def hosted_media_key(url):
     return match.group(1) if match else None
 
 
-def linked_page_image(record):
-    """Whether a corpus record's context is its holder's whole-page image, linked at an HTTPS URL
-    (`link_pages`, docs/licensing.md): the one unhosted image a publication lets through."""
-    url, box = record.get("context_image"), record.get("context_box") or {}
-    return (record.get("context_basis") == "page_photo" and isinstance(url, str) and url.startswith("https://")
-            and box.get("x") == 0 and box.get("y") == 0)
-
-
 def validate_catalogue_images(src, catalogue_dir, tables, media_placed, published_place):
     """Validate hosted images and return the required pack lengths for crops, contexts and scans."""
     bad, unmapped, missing_packs = [], [], []
+    linked = registry.linked_sources()
     needed = defaultdict(dict)
     ends = media_map.pack_ends(media_placed.values())
     media_dir = OUT / "media"
@@ -241,7 +236,7 @@ def validate_catalogue_images(src, catalogue_dir, tables, media_placed, publishe
                         bad.append(f"{row_id} (proxyable=false)")
                         continue
                     check_url(row_id, "image", record.get("image"), required=True)
-                    if not linked_page_image(record):
+                    if not registry.is_linked_page_context(record, linked):
                         check_url(row_id, "context_image", record.get("context_image"), required=False)
 
     if missing_packs:

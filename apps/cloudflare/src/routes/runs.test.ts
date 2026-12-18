@@ -568,4 +568,15 @@ describe('a grapheme claim files a crop’s runs', () => {
     // Respects proxyable: false.
     expect(runPage([{ ...crops[0], proxyable: false }, crops[1]], { width: 2000, height: 3000, photo })).toBeNull();
   });
+
+  it('lays a run out apart rather than load a linked holder page as its card', async () => {
+    const { runPage } = await import('./runs');
+    const linked = { context_image: 'https://blob.open-guji.com/sha256/4a/4acf.png', context_box: { x: 0, y: 0, w: 2000, h: 3000 }, context_basis: 'page_photo' };
+    const crops = [
+      { crop_box: { x: 100, y: 200, w: 40, h: 50 }, source_scale: [1, 1], context: true, proxyable: true, ...linked },
+      { crop_box: { x: 100, y: 255, w: 40, h: 50 }, source_scale: [1, 1], context: true, proxyable: true, ...linked },
+    ];
+    expect(runPage(crops, { width: 2000, height: 3000 })).toBeNull();
+    expect(runPage(crops)).toBeNull();
+  });
 });
