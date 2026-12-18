@@ -5240,7 +5240,7 @@ class Model:
 
 
 DEEPSEEK_FREE_TOOLS = frozenset({
-    "characters", "unicode", "ids_lookup", "search_chat", "chat_overview", "recall", "site_state", "screenshot_page", "show_glyph_images",
+    "characters", "unicode", "ids_lookup", "search_chat", "chat_overview", "recall", "site_state", "screenshot_page", "show_glyph_images", "show_rare_evidence",
     "rooms", "room_info", "members", "web_search", "read_page", "github_search", "github_read", "github_item",
     "submit_roadmap_iiif", "update_roadmap_submission", "edit_roadmap_entry", "delete_roadmap_submission", "queue_bookget", "submit_writing_fail", "user_identity", "learn_memory", "read_pdf", "read_file", "cut_glyphs", "codex_vision", "han2ids_read", "work_overview", "render_diagram",
     "search_rare_catalog", "search_wikimedia",
@@ -9022,6 +9022,57 @@ def _compose_glyph_sheet(
         return None
 
 
+EVIDENCE_TILE = 480  # pixels a side; a photo of a sign or a page stays readable at this size
+EVIDENCE_PER_SHEET = 9
+EVIDENCE_SHEETS = 2
+
+
+def _compose_evidence_sheet(tiles: list[tuple[bytes, str, list[tuple[int, int, int, int]]]]) -> tuple[bytes, int, int] | None:
+    """Lay 1..9 (image bytes, extension, marked boxes) pictures out in reading order as one PNG, each
+    with its marked boxes outlined. Returns (png bytes, width, height), or None when ffmpeg fails."""
+    if not tiles or len(tiles) > EVIDENCE_PER_SHEET or not shutil.which("ffmpeg"):
+        return None
+    n = len(tiles)
+    cols = 1 if n == 1 else 2 if n <= 4 else 3
+    rows = math.ceil(n / cols)
+    size, box = EVIDENCE_TILE, EVIDENCE_TILE - 8
+    try:
+        with tempfile.TemporaryDirectory(prefix="fish-evidence-") as tmpdir:
+            tmp = Path(tmpdir)
+            cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error"]
+            parts: list[str] = []
+            for idx, (raw, ext, marks) in enumerate(tiles):
+                img_path = tmp / f"in_{idx}.{ext}"
+                img_path.write_bytes(raw)
+                cmd.extend(["-i", str(img_path)])
+                boxes = "".join(
+                    f"drawbox=x={x}:y={y}:w={w}:h={h}:color=red@0.9:t=max(3\\,iw/200),"
+                    for x, y, w, h in marks[:8]
+                )
+                parts.append(
+                    f"[{idx}:v]{boxes}scale={box}:{box}:force_original_aspect_ratio=decrease,"
+                    f"pad={size}:{size}:({size}-iw)/2:({size}-ih)/2:color=#FAF8F4[t{idx}]"
+                )
+            for idx in range(n, cols * rows):
+                parts.append(f"color=c=#FAF8F4:s={size}x{size}:d=1[t{idx}]")
+            row_labels: list[str] = []
+            for r in range(rows):
+                if cols == 1:
+                    row_labels.append(f"[t{r}]")
+                else:
+                    parts.append(f"{''.join(f'[t{r * cols + c}]' for c in range(cols))}hstack=inputs={cols}[r{r}]")
+                    row_labels.append(f"[r{r}]")
+            parts.append(f"{row_labels[0]}copy[out]" if rows == 1 else f"{''.join(row_labels)}vstack=inputs={rows}[out]")
+            out_path = tmp / "sheet.png"
+            cmd.extend(["-filter_complex", ";".join(parts), "-map", "[out]", "-frames:v", "1", str(out_path)])
+            subprocess.run(cmd, check=True, timeout=40.0, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            png_bytes = out_path.read_bytes()
+            return (png_bytes, cols * size, rows * size) if png_bytes.startswith(b"\x89PNG") else None
+    except (OSError, subprocess.SubprocessError) as err:
+        log.info("evidence sheet composition failed: %s", err)
+        return None
+
+
 class Lookup:
     """The tools a called turn may use: the web through Gemini, the community's repositories
     through GitHub, and the bot's own memory, within an hourly budget."""
@@ -9206,6 +9257,15 @@ class Lookup:
                    "query": {"type": "string", "description": "book title, character, IDS, code point, or search term"}},
                   ["site"]),
         ]
+        if self.allow_screenshot and self.compendium is not None and self.offer_compendium:
+            tools.append(_tool(
+                "show_rare_evidence",
+                "Post the pictures of every sighting (evidence) of one 珍字集覽 record as image sheets after your "
+                "reply, with the character boxed in red. Use it whenever someone asks to list, show or see a rare "
+                "character's evidence, sources or sightings (列出證據, 看證據, 證據圖), together with the text list.",
+                {"record": {"type": "string", "description": "the record's code such as R+0007, or its id"}},
+                ["record"],
+            ))
         if self.allow_screenshot:
             tools.append(_tool(
                 "show_glyph_images",
@@ -9955,6 +10015,8 @@ class Lookup:
                 text("kind", limit=20, required=False).lower() or "status",
                 text("query", limit=200, required=False),
             )
+        if name == "show_rare_evidence":
+            return self._show_rare_evidence(text("record", limit=40))
         if name == "show_glyph_images":
             raw_from = args.get("from_year")
             raw_to = args.get("to_year")
@@ -11601,6 +11663,82 @@ class Lookup:
         }
         self._overview_cache[cache_key] = (now_m, overview)
         return overview
+
+    def _show_rare_evidence(self, record: str) -> dict[str, Any]:
+        """Queue the pictures of a 珍字集覽 record's sightings, in the record's order, as image sheets."""
+        if self.compendium is None or not self.offer_compendium:
+            raise ValueError("珍字集覽 is not open in this turn")
+        if self.pending_images:
+            return {"error": "images are already queued for this turn"}
+        answer = self.compendium.call("get_record", {"record": record})
+        found = answer.get("result") if isinstance(answer, dict) else None
+        if not isinstance(found, dict):
+            return {"error": str((answer or {}).get("error") if isinstance(answer, dict) else "") or "no such record"}
+        host = (urllib.parse.urlsplit(self.compendium.endpoint).hostname or "").lower()
+        wanted: list[dict[str, Any]] = []
+        without: list[int] = []
+        sightings = [s for s in (found.get("sightings") or []) if isinstance(s, dict)]
+        for number, sighting in enumerate(sightings, 1):
+            pictures = [p for p in (sighting.get("pictures") or []) if isinstance(p, dict)]
+            pictures += [p for via in (sighting.get("vias") or []) if isinstance(via, dict)
+                         for p in (via.get("pictures") or []) if isinstance(p, dict)]
+            source = str(sighting.get("title") or sighting.get("place") or sighting.get("author") or "")[:80]
+            kept = 0
+            for picture in pictures:
+                url = str(picture.get("url") or "")
+                if (urllib.parse.urlsplit(url).hostname or "").lower() != host or not url.startswith("https://"):
+                    continue
+                marks = [tuple(int(v) for v in mark) for mark in (picture.get("marks") or [])
+                         if isinstance(mark, list) and len(mark) == 4 and all(isinstance(v, (int, float)) for v in mark)]
+                wanted.append({"sighting": number, "source": source, "url": url, "marks": marks})
+                kept += 1
+            if not kept:
+                without.append(number)
+        limit = EVIDENCE_PER_SHEET * EVIDENCE_SHEETS
+        chosen = wanted[:limit]
+
+        def fetch(entry: dict[str, Any]) -> tuple[bytes, str] | None:
+            try:
+                raw = _download(entry["url"], 12_000_000)
+            except OSError as err:
+                log.info("show_rare_evidence download failed for %s: %s", entry["url"], err)
+                return None
+            ext = "png" if raw.startswith(b"\x89PNG") else "jpg" if raw.startswith(b"\xff\xd8") else "webp"
+            return raw, ext
+
+        if chosen:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=min(6, len(chosen))) as pool:
+                fetched = list(pool.map(fetch, chosen))
+        else:
+            fetched = []
+        ready = [(entry, got) for entry, got in zip(chosen, fetched) if got is not None]
+        posted: list[dict[str, Any]] = []
+        code = str(found.get("code") or record)
+        for sheet_no, start in enumerate(range(0, len(ready), EVIDENCE_PER_SHEET), 1):
+            batch = ready[start:start + EVIDENCE_PER_SHEET]
+            sheet = _compose_evidence_sheet([(got[0], got[1], entry["marks"]) for entry, got in batch])
+            if sheet is None:
+                continue
+            png, width, height = sheet
+            self.pending_images.append((png, "image/png", f"rare-{code.replace('+', '')}-evidence-{sheet_no}.png", width, height))
+            posted += [{"image": sheet_no, "position": place, "sighting": entry["sighting"], "source": entry["source"]}
+                       for place, (entry, _) in enumerate(batch, 1)]
+        return {
+            "ok": bool(posted),
+            "record": code,
+            "record_url": found.get("url"),
+            "sightings": len(sightings),
+            "pictures_found": len(wanted),
+            "posted": posted,
+            "sightings_without_picture": without,
+            "not_posted": len(wanted) - len(posted),
+            "note": (
+                "The image(s) are posted after your reply. Pictures run left to right, top to bottom, in the order "
+                "of `posted`; the red boxes mark the character. Number the sightings in your reply the same way and "
+                "say which have no picture."
+                if posted else "No picture could be posted; say so."
+            ),
+        }
 
     def _show_glyph_images(
         self,

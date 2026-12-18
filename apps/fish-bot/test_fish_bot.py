@@ -11377,3 +11377,97 @@ def test_roadmap_stage_labels_match_the_page(monkeypatch):
     assert set(fish_bot.ROADMAP_STAGE_LABELS) == set(fish_bot.ROADMAP_STAGES)
     for stage, label in fish_bot.ROADMAP_STAGE_LABELS.items():
         assert page[f"roadmap.stage.{stage}"] == label
+
+
+class _FakeCompendium:
+    endpoint = "https://rare.glyphatlas.org/mcp"
+
+    def __init__(self, record):
+        self.record = record
+        self.calls: list[tuple[str, dict]] = []
+
+    def call(self, name, args):
+        self.calls.append((name, args))
+        return {"result": self.record} if self.record else {"error": "That record does not exist."}
+
+    def tools(self):
+        return []
+
+    def writes(self, name):
+        return False
+
+
+def _png(width: int, height: int) -> bytes:
+    import struct
+    import zlib
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+    rows = b"".join(b"\x00" + b"\xc8\xc8\xc8" * width for _ in range(height))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+def _evidence_lookup(tmp_path, record, name: str):
+    lookup = fish_bot.Lookup(FakeWeb(), FakeGitHub(), fish_bot.Store(tmp_path / name), owner="mkpoli")
+    lookup.compendium = _FakeCompendium(record)
+    lookup.offer_compendium = True
+    lookup.allow_screenshot = True
+    return lookup
+
+
+def test_show_rare_evidence_posts_sighting_pictures_in_record_order(tmp_path, monkeypatch):
+    media = "https://rare.glyphatlas.org/media/v2/"
+    record = {
+        "code": "R+0007", "url": "https://rare.glyphatlas.org/R+0007",
+        "sightings": [
+            {"title": None, "place": "X", "pictures": [{"url": media + "a.webp", "marks": [[10, 12, 20, 20]]}]},
+            {"title": "国台双語辞典", "pictures": [], "vias": [{"pictures": [{"url": media + "b.webp", "marks": []}]}]},
+            {"title": "無圖", "pictures": []},
+            {"title": "外站", "pictures": [{"url": "https://example.org/x.png", "marks": []}]},
+        ],
+    }
+    lookup = _evidence_lookup(tmp_path, record, "ev.sqlite3")
+    assert "show_rare_evidence" in {tool["name"] for tool in lookup.specs()}
+    fetched: list[str] = []
+    composed: list[list] = []
+    monkeypatch.setattr(fish_bot, "_download", lambda url, limit=0: fetched.append(url) or _png(40, 40))
+
+    def fake_sheet(tiles):
+        composed.append(tiles)
+        return b"\x89PNG-sheet", 960, 480
+
+    monkeypatch.setattr(fish_bot, "_compose_evidence_sheet", fake_sheet)
+    res = lookup.run("show_rare_evidence", {"record": "R+0007"})
+    assert res["ok"] is True and res["sightings"] == 4 and res["pictures_found"] == 2
+    assert sorted(fetched) == [media + "a.webp", media + "b.webp"]
+    assert [(p["position"], p["sighting"], p["source"]) for p in res["posted"]] == [(1, 1, "X"), (2, 2, "国台双語辞典")]
+    assert res["sightings_without_picture"] == [3, 4]
+    assert composed[0][0][2] == [(10, 12, 20, 20)]
+    assert lookup.pending_images == [(b"\x89PNG-sheet", "image/png", "rare-R0007-evidence-1.png", 960, 480)]
+
+
+def test_show_rare_evidence_says_when_there_is_nothing_to_post(tmp_path, monkeypatch):
+    lookup = _evidence_lookup(tmp_path, None, "ev-none.sqlite3")
+    assert lookup.run("show_rare_evidence", {"record": "R+FFFF"}) == {"error": "That record does not exist."}
+
+    lookup = _evidence_lookup(tmp_path, {"code": "R+0001", "sightings": [{"title": "書", "pictures": []}]}, "ev-empty.sqlite3")
+    res = lookup.run("show_rare_evidence", {"record": "R+0001"})
+    assert res["ok"] is False and res["sightings_without_picture"] == [1] and not lookup.pending_images
+
+    lookup.offer_compendium = False
+    assert "show_rare_evidence" not in {tool["name"] for tool in lookup.specs()}
+
+
+def test_compose_evidence_sheet_tiles_pictures_and_draws_marks():
+    import shutil as _shutil
+
+    if not _shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg is not installed")
+    one = fish_bot._compose_evidence_sheet([(_png(200, 100), "png", [(10, 10, 40, 40)])])
+    assert one is not None and one[1:] == (480, 480) and one[0].startswith(b"\x89PNG")
+    five = fish_bot._compose_evidence_sheet([(_png(60, 90), "png", [])] * 5)
+    assert five is not None and five[1:] == (1440, 960)
+    assert fish_bot._compose_evidence_sheet([]) is None
+    assert fish_bot._compose_evidence_sheet([(_png(8, 8), "png", [])] * 10) is None
