@@ -598,6 +598,98 @@ export async function page(env: Env, stages: Stage[], start: number, cursor: str
   return { ids, next: stage < stages.length ? cursorText(stage, null) : null };
 }
 
+// ---- A listing in code-point order.
+// Browsing in code-point order lists the crops character by character, each character's crops in shuffle
+// order, so the crops of one character stand together. The counts name the characters a filter keeps and
+// how many crops each holds; a page reads the characters whose crops all fit it together, and the one it
+// stops in, or continues, up to the page alone. A cursor is `u.<n>`, the n-th character of the order, or
+// `u.<n>.<shuffle>.<crop>`, after a crop of it.
+export type CodePlace = { at: number; after: { shuffle: number; id: number } | null };
+export const codeCursorText = ({ at, after }: CodePlace) => after ? `u.${at}.${after.shuffle}.${publicId(after.id)}` : `u.${at}`;
+export function codeCursorOf(text: string | null): CodePlace {
+  if (text === null) return { at: 0, after: null };
+  const parts = text.split('.');
+  if (parts[0] === 'u' && /^\d{1,7}$/.test(parts[1] ?? '')) {
+    if (parts.length === 2) return { at: Number(parts[1]), after: null };
+    const crop = parts.length === 4 && /^\d{1,10}$/.test(parts[2]) ? cropOf(parts[3]) : null;
+    if (crop !== null) return { at: Number(parts[1]), after: { shuffle: Number(parts[2]), id: crop } };
+  }
+  throw new Problem(422, 'Invalid cursor.');
+}
+export type Coded = { char: number; n: number };
+/** The characters whose crops a filter keeps, in code-point order, each with its count. */
+export function codeOrder(cells: (Row & { n: number })[], chars: ReadonlyMap<number, { text: string }>, f: Filter): Coded[] {
+  const by = new Map<number, number>();
+  for (const c of cells) if (c.char !== null && c.n > 0 && chars.has(c.char) && matches(f, c)) by.set(c.char, (by.get(c.char) ?? 0) + c.n);
+  return [...by].map(([char, n]) => ({ char, n })).sort((a, b) => byCodePoint(chars.get(a.char)!.text, chars.get(b.char)!.text) || a.char - b.char);
+}
+// The crops of the characters named, in no order: those of a page's characters whose crops all fit it.
+export const codeGroupQuery = (f: Filter) => {
+  const rest = conditions(f, { chars: true });
+  return { sql: `SELECT id,shuffle,char FROM crops INDEXED BY crop_deal WHERE char IN (SELECT value FROM json_each(?)) AND char IS NOT NULL AND kind=0 AND kind<2${rest.sql} LIMIT ?`,
+    values: rest.values };
+};
+/** One page of a listing in code-point order from `place`: the crops, and the cursor of the next page,
+ *  null past the last character. */
+export async function codePage(env: Env, order: Coded[], f: Filter, categories: number[], priorities: number[], place: CodePlace, limit: number, exclude: Set<number>) {
+  const ids: number[] = [];
+  let { at, after } = place;
+  // Characters up to `alone` are read one at a time: a read of several together came back fuller than their counts.
+  let alone = -1;
+  for (let reads = 0; ids.length < limit && at < order.length && reads < 8; reads++) {
+    const room = limit - ids.length, each = room + 1 + exclude.size;
+    const together: number[] = [], single: number[] = [];
+    let budget = room;
+    for (let i = at; i < order.length && budget > 0; i++) {
+      ((i === at && after) || i <= alone || order[i].n > budget ? single : together).push(i);
+      budget -= Math.min(order[i].n, budget);
+    }
+    const group = codeGroupQuery(f), cap = together.reduce((sum, i) => sum + order[i].n, 0) + room + exclude.size;
+    const lists = single.map(i => ranges({ ...f, chars: new Set([order[i].char]) }, 0, categories, priorities));
+    const from = (i: number) => i === at ? after : null;
+    const results = await env.ATLAS.batch<Dealt & { char?: number }>([
+      ...(together.length ? [env.ATLAS.prepare(group.sql).bind(JSON.stringify(together.map(i => order[i].char)), ...group.values, cap)] : []),
+      ...single.flatMap((i, k) => lists[k].map(range => {
+        const past = from(i);
+        return env.ATLAS.prepare(sideQuery(range, '>=', past !== null)).bind(...range.values, 0, ...(past ? [past.shuffle, past.id] : []), each);
+      })),
+    ]);
+    const ordered = (rows: Dealt[]) => rows.filter(row => !exclude.has(row.id)).sort((a, b) => a.shuffle - b.shuffle || a.id - b.id);
+    // Each character's crops as read, and whether they are all of them.
+    const read = new Map<number, { rows: Dealt[]; whole: boolean }>();
+    const grouped = together.length ? results[0].results : [];
+    const full = together.length > 0 && grouped.length >= cap;
+    if (!full) {
+      const index = new Map(together.map(i => [order[i].char, i]));
+      const rows = new Map(together.map(i => [i, [] as Dealt[]]));
+      for (const row of grouped) rows.get(index.get(row.char!)!)!.push(row);
+      for (const [i, list] of rows) read.set(i, { rows: ordered(list), whole: true });
+    }
+    let next = together.length ? 1 : 0;
+    single.forEach((i, k) => {
+      const kept = ordered(results.slice(next, next + lists[k].length).flatMap(r => r.results));
+      next += lists[k].length;
+      read.set(i, { rows: kept.slice(0, room), whole: kept.length <= room });
+    });
+    // Through the characters read, in order, as far as the page has room; characters read together that
+    // came back fuller than their counts are read again, one at a time.
+    for (let i = at; i < order.length; i++) {
+      const entry = read.get(i);
+      if (!entry) { if (full && together.includes(i)) alone = Math.max(...together); break; }
+      const taken = entry.rows.slice(0, limit - ids.length);
+      ids.push(...taken.map(row => row.id));
+      if (taken.length < entry.rows.length || !entry.whole) {
+        const last = taken.at(-1);
+        if (last) { at = i; after = { shuffle: last.shuffle, id: last.id }; }
+        break;
+      }
+      at = i + 1; after = null;
+      if (ids.length >= limit) break;
+    }
+  }
+  return { ids, next: at < order.length ? codeCursorText({ at, after }) : null };
+}
+
 // The members of a grapheme a round names, by the grapheme table: は's family is は, ハ and its
 // hentaigana. A key that names no family is its own text alone, and so is one that names a family's
 // member: its round is that member's. The head comes first, then the members by id, the small seal
@@ -930,7 +1022,13 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
     }
     total = only ? null : head.length + claimed.length + listedCount(filter) - left - skippedOrHead(0, filter) + (corpus ? glyphTotal - skippedOrHead(1, corpusFilter) : bookGlyphs ? glyphTotal : 0);
   }
-  const dealt = wantsRows ? await page(env, stages, start(seed), cursor, limit, exclude) : { ids: [], next: null };
+  // Code-point order lists a browse page's crops by character; a book's and a family's stay dealt from the seed.
+  const coded = q.get('order') === 'code' && !review && !flaggedView && stateParam !== 'skipped' && books === null && family === null
+    ? codeOrder(cells, chars, filter) : null;
+  if (coded) total = coded.reduce((sum, entry) => sum + entry.n, 0);
+  const dealt = !wantsRows ? { ids: [], next: null }
+    : coded ? await codePage(env, coded, filter, categoryCodes, priorities, codeCursorOf(cursor), limit, exclude)
+    : await page(env, stages, start(seed), cursor, limit, exclude);
   timing.step('page');
   const ids = dealt.ids;
   let items = wantsRows ? await listed(env, ctx, ids, new Set(own.map(row => row.id)), timing) : [];
