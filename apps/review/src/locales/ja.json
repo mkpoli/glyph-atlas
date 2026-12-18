@@ -2045,5 +2045,10 @@
   "explore.order.each.one": "各字種{count}字形",
   "explore.order.each.other": "各字種{count}字形",
   "explore.mostOrder.about": "切り出しを字種ごとに、多い順に並べます",
+  "explore.order.strokes": "画数順",
+  "explore.strokesOrder.about": "切り出しを一字ずつ、画数順に並べます",
+  "explore.order.strokeCount.one": "{count}画",
+  "explore.order.strokeCount.other": "{count}画",
+  "explore.order.noStrokes": "画数なし",
   "explore.fewestOrder.about": "切り出しを字種ごとに、少ない順に並べます"
 }

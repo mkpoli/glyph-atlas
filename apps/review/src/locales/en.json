@@ -2117,5 +2117,10 @@
   "explore.order.each.one": "{count} glyph each",
   "explore.order.each.other": "{count} glyphs each",
   "explore.mostOrder.about": "Crops grapheme by grapheme, the most common first",
+  "explore.order.strokes": "Stroke count",
+  "explore.strokesOrder.about": "Crops character by character, by stroke count",
+  "explore.order.strokeCount.one": "{count} stroke",
+  "explore.order.strokeCount.other": "{count} strokes",
+  "explore.order.noStrokes": "No stroke count",
   "explore.fewestOrder.about": "Crops grapheme by grapheme, the rarest first"
 }

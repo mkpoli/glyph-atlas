@@ -2036,5 +2036,10 @@
   "explore.order.each.one": "字素마다 字形 {count}個",
   "explore.order.each.other": "字素마다 字形 {count}個",
   "explore.mostOrder.about": "크롭을 字素別로, 많은 順으로 羅列합니다",
+  "explore.order.strokes": "畫數 順",
+  "explore.strokesOrder.about": "크롭을 글字別로, 畫數 順序로 羅列합니다",
+  "explore.order.strokeCount.one": "{count}畫",
+  "explore.order.strokeCount.other": "{count}畫",
+  "explore.order.noStrokes": "畫數 없음",
   "explore.fewestOrder.about": "크롭을 字素別로, 적은 順으로 羅列합니다"
 }

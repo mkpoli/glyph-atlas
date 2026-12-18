@@ -98,8 +98,8 @@
     if (!LISTING_ORDERS.includes(order)) return result.items
     const earlier = new Map(shown.filter(item => item.listedUnder !== undefined).map(item => [item.listedUnder, item.listedTotal]))
     return result.items.map(item => {
-      const [under, total] = result.heads?.[item.label] ?? [item.label, null]
-      return { ...item, listedUnder: under, listedTotal: earlier.get(under) ?? total }
+      const [under, total, strokes] = result.heads?.[item.label] ?? [item.label, null]
+      return { ...item, listedUnder: under, listedTotal: earlier.get(under) ?? total, ...(order === 'strokes' ? { listedStrokes: strokes ?? null } : {}) }
     })
   }
   // The order the crops on show were listed in, or null: until the listing asked for answers, the crops of
@@ -574,11 +574,16 @@
     text: book.document === 'unrecorded' ? t('explore.book.unrecorded') : book.title, date: item && book.document !== 'unrecorded' ? tileDate(item) : '' })
   const headingOf = item => {
     // In an order of characters each character's crops stand under it, or each grapheme's under its head;
-    // those of a few crops share a heading, in code-point order by their range, otherwise by their count.
+    // those of a few crops share a heading, in code-point order by their range, otherwise by their count. By
+    // stroke count, a band over the headings names each count, and a shared heading stays within its count.
     if (orderedRows) {
       if (item.origin === 'run') return null
       const under = codeLabel(item), total = item.listedTotal ?? codeCounts.get(under) ?? 0
       if (orderedRows === 'code') return total < FEW ? { key: 'few', code: true } : { key: 'char:' + under, text: under, code: true }
+      if (orderedRows === 'strokes') {
+        const strokes = item.listedStrokes ?? null
+        return total < FEW ? { key: 'few@' + strokes, code: true, strokes } : { key: 'char:' + under, text: under, code: true, strokes }
+      }
       return total < FEW ? { key: 'each:' + total, text: t('explore.order.each', { count: total }), each: true } : { key: 'grapheme:' + under, text: under, count: total, ranked: true }
     }
     if (picked && byBook) {
@@ -681,12 +686,17 @@
     }
     // A heading's key is its section's alone, should a character's crops stand in two places.
     const keys = new Set()
+    let strokesBefore
     return parts.map(part => {
       const placed = part.items.length ? collage(part.items.map(([item]) => tileAspect(item))) : { block: '', tiles: [] }
       // A heading in code-point order names its first and last characters.
       if (part.head?.code) {
         const first = codeLabel(part.items[0][0]), last = codeLabel(part.items.at(-1)[0])
-        part = { ...part, key: part.key === 'few' ? 'few:' + first : part.key, heading: first === last ? first : `${first}–${last}`, head: { ...part.head, first, last } }
+        part = { ...part, key: /^few(@|$)/.test(part.key) ? 'few:' + first : part.key, heading: first === last ? first : `${first}–${last}`, head: { ...part.head, first, last } }
+      }
+      if (part.head && 'strokes' in part.head) {
+        part = { ...part, head: { ...part.head, strokeStart: part.head.strokes !== strokesBefore } }
+        strokesBefore = part.head.strokes
       }
       let key = part.key || 'all'
       while (keys.has(key)) key += '+'
@@ -2166,6 +2176,9 @@
      crops on the page are chosen. Only a book the collection cut crops from has a page. -->
 {#snippet sectionHeading(section)}
   {@const head = section.head}{@const tiles = sectionTiles(section)}{@const offered = sectionOffered(tiles)}{@const state = sectionChosen(selected, tiles, offered)}
+  {#if head?.strokeStart}
+    <div class="structure-group-heading"><span class="structure-group-label">{head.strokes === null ? t('explore.order.noStrokes') : t('explore.order.strokeCount', { count: head.strokes })}</span></div>
+  {/if}
   {#if head?.structureGroup && head.structureStart}
     <div class="structure-group-heading">
       {#if head.structure?.unresolved}<span class="structure-group-label none">{t('form.structureUnknown')}</span>{:else if head.structure}<span class="structure-group-label"><IdsLabel text={head.structure.label} /></span>{:else}<span class="structure-group-label none">{t('explore.structure.none')}</span>{/if}
@@ -2246,7 +2259,7 @@
       <!-- How the collection is listed: dealt from a seed, or character by character in an order. -->
       <div class="deal-unit" role="group" aria-label={t('explore.browseOrder')}>
         <button class="shuffle" onclick={shuffle} disabled={loading} aria-pressed={orderable ? deal === 'random' || unordered : undefined} aria-label={t('explore.shuffle.aria')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h3c4 0 8 12 12 12h3M17 14l4 4-4 4M3 18h3c1.7 0 3.5-2.3 5-5M14 8c1.5-1.4 2.6-2 4-2h3M17 2l4 4-4 4"/></svg>{t('explore.shuffle')}</button>
-        {#if orderable}{#each LISTING_ORDERS as value}<button type="button" class="shuffle list-order" aria-pressed={deal === value && !unordered} title={t(`explore.${value}Order.about`)} onclick={() => deal !== value && listIn(value)}>{#if value === 'code'}<span class="code-mark" aria-hidden="true">U+</span>{:else}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d={value === 'most' ? 'M4 6h16M4 12h11M4 18h6' : 'M4 6h6M4 12h11M4 18h16'}/></svg>{/if}{t(`explore.order.${value}`)}</button>{/each}{/if}
+        {#if orderable}{#each LISTING_ORDERS as value}<button type="button" class="shuffle list-order" aria-pressed={deal === value && !unordered} title={t(`explore.${value}Order.about`)} onclick={() => deal !== value && listIn(value)}>{#if value === 'code'}<span class="code-mark" aria-hidden="true">U+</span>{:else if value === 'strokes'}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 6h14M12 6v12.5c0 1-.8 1.6-2.4.6"/></svg>{:else}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d={value === 'most' ? 'M4 6h16M4 12h11M4 18h6' : 'M4 6h6M4 12h11M4 18h16'}/></svg>{/if}{t(`explore.order.${value}`)}</button>{/each}{/if}
       </div>
       <div class="filter-tabs" aria-label={t('explore.filter.label')}>
         {#each [['all', () => t('explore.filter.all')], ['kana', () => t('explore.filter.kana')], ['kanji', () => t('explore.filter.kanji')], ['hangul', () => t('explore.filter.hangul')], ['gugyeol', () => t('explore.filter.gugyeol')], ['tangut', () => t('explore.filter.tangut')], ['seal', () => t('explore.filter.seal')]] as [value, text]}

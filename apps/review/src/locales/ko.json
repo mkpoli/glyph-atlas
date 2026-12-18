@@ -2045,5 +2045,10 @@
   "explore.order.each.one": "자소마다 글리프 {count}개",
   "explore.order.each.other": "자소마다 글리프 {count}개",
   "explore.mostOrder.about": "크롭을 자소별로, 많은 순으로 나열합니다",
+  "explore.order.strokes": "획수순",
+  "explore.strokesOrder.about": "크롭을 글자별로, 획수 순서로 나열합니다",
+  "explore.order.strokeCount.one": "{count}획",
+  "explore.order.strokeCount.other": "{count}획",
+  "explore.order.noStrokes": "획수 없음",
   "explore.fewestOrder.about": "크롭을 자소별로, 적은 순으로 나열합니다"
 }
