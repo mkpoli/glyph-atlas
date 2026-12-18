@@ -112,7 +112,7 @@ const structures: [string, string[], { text: string; regions: string }[] | null,
   ['磆', ['⿰石骨'], null, ['st:00000000000000000000000000000001', '⿰水骨']],
   // UCV 184 unifies 黑 and 黒, so 儻 (⿰亻黨, 黨 ⿱𫩠黑) may be written with 黒; {68} is the top of 黑.
   ['儻', ['⿰亻黨'], null, ['st:00000000000000000000000000000184', '⿰人黨'], [['⿰亻⿱𫩠黒', '184', '黑', '黒']]],
-  ['𭴬', ['⿱里火'], null, ['st:00000000000000000000000000000185', '⿱里火'], [['⿱{68}火', '184', '里', '{68}']]],
+  ['𭴬', ['⿱里火'], null, ['st:00000000000000000000000000000185', '⿱里火'], [['⿱{68}火', '184', '里', '&X-00067;']]],
   // A description the site names a form by, kept under its own text.
   ['⿰氵⿵冖月', ['⿰氵⿵冖月'], null, ['st:00000000000000000000000000000001', '⿰水骨']],
   // A character written as one component: nothing for the editor to start from, and a structure.
@@ -495,7 +495,7 @@ describe("the IDS editor's structure", () => {
     expect([...edge.keys()].some(key => key.startsWith('https://new.test/layers/ids?c=%E6%BB%91&v='))).toBe(true);
     // Its UCV forms, with a numbered part written as its identifier.
     expect((await idsOf(newEnv, ctx, 'https://new.test', '儻')).ucv).toEqual([{ text: '⿰亻⿱𫩠黒', ucv: '184', was: '黑', became: '黒' }]);
-    expect((await idsOf(newEnv, ctx, 'https://new.test', '𭴬')).ucv).toEqual([{ text: '⿱&X-00067;火', ucv: '184', was: '里', became: '{68}' }]);
+    expect((await idsOf(newEnv, ctx, 'https://new.test', '𭴬')).ucv).toEqual([{ text: '⿱&X-00067;火', ucv: '184', was: '里', became: '&X-00067;' }]);
     await expect(idsOf(newEnv, ctx, 'https://new.test', '')).rejects.toThrow('Name one character.');
     await expect(idsOf(newEnv, ctx, 'https://new.test', '滑骨')).rejects.toThrow('Name one character.');
   });
