@@ -223,7 +223,8 @@
     return [...open.map(tray => tray.id), ...(out ? [OUT] : [])]
   })
   const offer = tray => held ? `${tray.label} · ${t('structure.place', { form: held })}` : t('structure.merge', { structure: tray.label })
-  const chipOf = char => board?.querySelector(`.token:not([inert]) > [data-form="${CSS.escape(char)}"]`)
+  // A form's chip, not the copy of it still leaving another tray (its slot is inert while it goes).
+  const chipOf = char => [...(board?.querySelectorAll(`.token > [data-form="${CSS.escape(char)}"]`) ?? [])].find(chip => !chip.closest('[inert]'))
   const handleOf = trayId => board?.querySelector(`.tray:not([inert]) > .tray-head > h3 > [data-handle="${CSS.escape(trayId)}"]`)
   const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
   const [send, receive] = crossfade({ duration: () => calm() ? 0 : 280, easing: cubicOut })
