@@ -98,7 +98,8 @@
   const composedOf = $derived(composedList.join(''))
   // The forms shown when arranging 構形: the grapheme's 字体 and its related characters.
   const arrangeBoard = $derived(arrangeFormsOfCard(card))
-  const arrangeRead = (names, known) => standing(names, known, '', grapheme?.char || card?.char || '')
+  // The board reads as a crop's form bar does: a regional shape of the card's character stands under its 構形.
+  const arrangeRead = (names, known) => standing(names, known, /^[\p{Script=Han}\u{323B0}-\u{3347F}]$/u.test(card?.char ?? '') ? card.char : '', grapheme?.char || card?.char || '')
   const composedNames = $derived(composed.reduce((n, group) => n + group.chars.length, 0))
   function applyLiveStructures(liveKnown, liveOrder = null) {
     if (!liveKnown?.size) return

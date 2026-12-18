@@ -250,9 +250,9 @@ export function arrangeFormsOfCard(card, extraChars = []) {
 
 /**
  * Loads the canonical grapheme card, form list, standing structure map, and saved tray order for
- * opening `StructureDialog` from any character or crop belonging to that grapheme.
+ * opening `StructureDialog` from any character or crop belonging to that grapheme; `of` as for `standing`.
  */
-export async function loadArrangeBoard(char, extraChars = []) {
+export async function loadArrangeBoard(char, extraChars = [], of = '') {
   const code = char ? pointOf(char) : ''
   let card = code ? await readCard(code, 'none', { derived: false }).catch(() => null) : null
   const headCode = card?.grapheme?.code_point
@@ -262,6 +262,6 @@ export async function loadArrangeBoard(char, extraChars = []) {
   }
   const { grapheme, forms } = arrangeFormsOfCard(card, extraChars)
   const graphemeKey = grapheme || char || ''
-  const known = await standing(forms.map(f => f.char), new Map(), '', graphemeKey)
+  const known = await standing(forms.map(f => f.char), new Map(), of, graphemeKey)
   return { grapheme: graphemeKey, forms, known, order: known.order ?? [] }
 }

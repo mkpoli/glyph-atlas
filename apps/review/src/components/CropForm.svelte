@@ -65,10 +65,11 @@
     arrangeFailed = false
     loadingArrange = true
     try {
-      const extras = [current, chosen, ...added.map(f => f.char)].filter(Boolean)
+      // Every form the bar offers is on the board, its figures among them, beside the grapheme's.
+      const extras = [current, chosen, ...formsIn(listed).map(f => f.char), ...added.map(f => f.char)].filter(Boolean)
       const [component, board] = await Promise.all([
         structureDialog ? Promise.resolve(structureDialog) : loadLazyComponent(() => import('./StructureDialog.svelte')),
-        loadArrangeBoard(asked, extras),
+        loadArrangeBoard(asked, extras, shapedIn(listed, asked)),
       ])
       if (!component) return
       structureDialog = component
@@ -372,7 +373,7 @@
     {@const StructureDialog = structureDialog}
     <StructureDialog of={arrangeBoard.grapheme || written} grapheme={arrangeBoard.grapheme || asked} initialOrder={arrangeBoard.order}
       forms={arrangeBoard.forms} known={arrangeBoard.known}
-      read={(names, known) => standing(names, known, '', arrangeBoard.grapheme || asked)}
+      read={(names, known) => standing(names, known, shapedIn(listed, asked), arrangeBoard.grapheme || asked)}
       current={open ? current : chosen ?? current}
       close={() => { arranging = false; arrangeBoard = null }}
       onupdate={liveKnown => { if (liveKnown) structureOf = new Map([...structureOf, ...liveKnown]) }}
