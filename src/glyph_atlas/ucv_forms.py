@@ -23,8 +23,8 @@ import unicodedata
 from functools import cache
 
 from . import custom_parts, han_components
+from .han_component_variants import FLATTENING, Tree, parse, text
 from .han_component_variants import SKIPPED as UNCOMPOSED
-from .han_component_variants import Tree, parse, text
 
 #: How many components down a change may stand: 黑 in 黨 in 儻 is two.
 DEPTH = 3
@@ -65,15 +65,17 @@ def _ideograph(char: str) -> bool:
 
 
 @cache
-def entries() -> dict[str, tuple[int, tuple[str, ...], frozenset[str]]]:
+def entries() -> dict[str, tuple[int, tuple[str, ...], frozenset[str], frozenset[str]]]:
     """Each unifiable entry with two shapes or more that are single characters: its level, those
-    shapes and the characters it lists as unified."""
+    shapes, the characters it lists as unified, and those it lists as encoded apart (召 and 𠮥 under
+    UCV 149)."""
     listed = {row[0]: frozenset(row[1]) for row in han_components.read_rows("han-component-ucv-unified.tsv")}
     found = {}
-    for entry, kind, level, components, *_ in han_components.read_rows("han-component-ucv.tsv"):
+    for entry, kind, level, components, disunified, *_ in han_components.read_rows("han-component-ucv.tsv"):
         shapes = tuple(dict.fromkeys(shape for shape in components.split(" ") if len(shape) == 1 and _ideograph(shape)))
         if kind == "unifiable" and len(shapes) > 1 and level.isdigit():
-            found[entry] = (int(level), shapes, listed.get(entry, frozenset()))
+            apart = frozenset("".join(disunified.split(" "))) - set(shapes)
+            found[entry] = (int(level), shapes, listed.get(entry, frozenset()), apart)
     return found
 
 
@@ -81,7 +83,7 @@ def entries() -> dict[str, tuple[int, tuple[str, ...], frozenset[str]]]:
 def _whole() -> dict[str, tuple[tuple[str, str], ...]]:
     """Each shape and the (entry, shape) pairs it may be written as."""
     found: dict[str, list[tuple[str, str]]] = {}
-    for entry, (_, shapes, _) in entries().items():
+    for entry, (_, shapes, _, _) in entries().items():
         for shape in shapes:
             found.setdefault(shape, []).extend((entry, other) for other in shapes if other != shape)
     return {shape: tuple(pairs) for shape, pairs in found.items()}
@@ -110,7 +112,7 @@ def part_rows() -> tuple[tuple[str, str, str, Tree, Path], ...]:
     """(entry, a, b, frame, open place) for each part in which the descriptions of two shapes of an
     entry differ: UCV 184 gives ({68}, 里) in ⿱⬚灬."""
     rows: dict[tuple[str, str, str, str], tuple[str, str, str, Tree, Path]] = {}
-    for entry, (_, shapes, _) in entries().items():
+    for entry, (_, shapes, _, _) in entries().items():
         for i, first in enumerate(shapes):
             for second in shapes[i + 1:]:
                 for left in _sequences(first):
@@ -162,25 +164,81 @@ def _paths(tree: Tree, path: Path = ()) -> list[Path]:
 
 
 def _holds(entry: str, *chars: str) -> bool:
-    level, _, listed = entries()[entry]
+    """Whether an entry holds in a character, or in the component it stands in: everywhere at level 1,
+    in the characters it lists at level 2, and never in one it lists as encoded apart (召, whose 𠂊
+    form is 𠮥)."""
+    level, _, listed, apart = entries()[entry]
+    if any(char in apart for char in chars):
+        return False
     return level == 1 or any(char in listed for char in chars)
 
 
 def _plain(sequence: str) -> str:
-    """`sequence` with each radical form written as the ideograph Unicode unifies it with (⺯ is 糹).
-    Any other form is a shape of its own: 𭴬 ⿱里火 is encoded beside 黒 ⿱里灬, and UCV 405 unifies
-    攵 with 攴."""
+    """`sequence` as one key for the shape it writes: each radical form written as the ideograph
+    Unicode unifies it with (⺯ is 糹), ⿱X⿱YZ and ⿱⿱XYZ both as ⿳XYZ (and ⿰ as ⿲), and a part that
+    is a character's description as that character (`_named`). Any other
+    form is a shape of its own: 𭴬 ⿱里火 is encoded beside 黒 ⿱里灬, and UCV 405 unifies 攵 with 攴."""
+    flat = _bare(sequence)
+    tree = _tree(flat)
+    return flat if tree is None or isinstance(tree, str) else text((tree[0], tuple(_named(part) for part in tree[1])))
+
+
+def _bare(sequence: str) -> str:
     unified = han_components.unified()
-    return "".join(unified.get(token, token) for token in han_components.TOKEN.findall(sequence))
+    plain = "".join(unified.get(token, token) for token in han_components.TOKEN.findall(sequence))
+    tree = _tree(plain)
+    return plain if tree is None else text(_flat(tree))
+
+
+def _named(tree: Tree) -> Tree:
+    """`tree` with each part that is the one description of a character written as that character
+    (⿻彡丨 is 丯), so a component spelt out and the same one named read alike."""
+    if isinstance(tree, str):
+        return tree
+    tree = tree[0], tuple(_named(part) for part in tree[1])
+    chars = _bare_described().get(text(tree), ())
+    return next(iter(chars)) if len(chars) == 1 else tree
+
+
+def _spelt(tree: Tree) -> Tree:
+    """`tree` as written, with each part that is the one description of a character written as it."""
+    if isinstance(tree, str):
+        return tree
+    chars = _bare_described().get(_bare(text(tree)), ())
+    return next(iter(chars)) if len(chars) == 1 else (tree[0], tuple(_spelt(part) for part in tree[1]))
+
+
+@cache
+def _bare_described() -> dict[str, frozenset[str]]:
+    """Each description of a character that has only one, and that character: 墨, described ⿱黑土 and
+    ⿱黒土, names neither, since each is a shape of its own."""
+    found: dict[str, set[str]] = {}
+    for char in han_components._sequences():
+        described = {_bare(sequence) for sequence in _sequences(char)}
+        if len(described) == 1:
+            found.setdefault(described.pop(), set()).add(char)
+    return {key: frozenset(chars) for key, chars in found.items()}
+
+
+def _flat(tree: Tree) -> Tree:
+    if isinstance(tree, str):
+        return tree
+    operator, parts = tree[0], tuple(_flat(part) for part in tree[1])
+    if operator in FLATTENING and len(parts) == 2:
+        merged = [inner for part in parts for inner in (part[1] if not isinstance(part, str) and part[0] == operator and len(part[1]) == 2 else (part,))]
+        if len(merged) == 3:
+            return FLATTENING[operator], tuple(merged)
+    return operator, parts
 
 
 @cache
 def _described() -> dict[str, str]:
-    """Each description some character has, read through `_plain`, and that character."""
-    found: dict[str, str] = {}
+    """Each description some character has, read through `_plain`, and every character that has it
+    (召 ⿱刀口 and 𠮥 ⿱⺈口 share one)."""
+    found: dict[str, set[str]] = {}
     for char in han_components._sequences():
         for sequence in _sequences(char):
-            found.setdefault(_plain(sequence), char)
+            found.setdefault(_plain(sequence), set()).add(char)
     return found
 
 
@@ -227,13 +285,12 @@ def _folded(tree: Tree, path: Path, within: dict[Path, str]) -> Tree:
         opened = path[:k]
         if opened not in within:
             continue
-        char = _described().get(_plain(text(_at(tree, opened))))
-        if char is None:
+        chars = _described().get(_plain(text(_at(tree, opened))), set())
+        # Another shape of the component itself (墨 is ⿱黒土 in J), or a shape several characters
+        # share, stays spelt out: 嚜 is offered ⿰口⿱黒土.
+        if len(chars) != 1 or within[opened] in chars:
             break
-        if char == within[opened]:
-            # Another shape of the component itself (墨 is ⿱黒土 in J): 嚜 keeps it spelt out.
-            break
-        tree = _put(tree, opened, char)
+        tree = _put(tree, opened, next(iter(chars)))
     return tree
 
 
@@ -254,9 +311,11 @@ def ucv_forms(char: str) -> tuple[dict[str, str], ...]:
                 if any(opened and path[:len(opened)] != opened for opened in within):
                     continue
                 made = _folded(made, path, within)
+                if not isinstance(made, str):
+                    made = made[0], tuple(_spelt(part) for part in made[1])
                 written = text(made)
                 plain = _plain(written)
-                if plain in own or plain in seen or _described().get(plain, char) != char:
+                if plain in own or plain in seen or _described().get(plain, {char}) - {char}:
                     continue
                 seen.add(plain)
                 forms.append({"text": custom_parts.normalise_tokens(written), "ucv": entry,

@@ -49,3 +49,16 @@ def test_a_form_already_among_the_shapes_or_another_characters_is_left_out():
 def test_an_entry_stays_out_of_a_component_that_is_one_of_its_shapes():
     # UCV 239 unifies 大 and 犬 in 臭; 犬 is ⿺大丶, and its 大 is no 犬.
     assert texts("臭") == {}
+
+
+def test_an_entry_stays_out_of_a_character_it_lists_as_encoded_apart():
+    # UCV 149 lists 召 and 𠮥 (⿱⺈口) apart, and UCV 98 歃 and 㰱.
+    assert texts("召") == {}
+    assert "98" not in texts("歃").values() and "98" not in texts("㰱").values()
+
+
+def test_a_form_is_offered_once_however_its_parts_are_grouped_or_spelt():
+    # 契 is ⿱⿰⿻三丨刀大 in H and T; ⿻彡丨 is 丯, and 害's ⿱⿱宀丯口 is ⿳宀丯口.
+    assert texts("契")["⿱⿰丯刀大"] == "5"
+    assert "⿱⿰⿻彡丨刀大" not in texts("契")
+    assert texts("害") == {"⿳宀丯口": "5", "⿳宀主口": "201"}
