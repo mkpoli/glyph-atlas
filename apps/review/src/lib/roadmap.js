@@ -664,6 +664,8 @@ export const STAGES = [
       { edition: 'IRG Working Set 2024 (WS2024)', holder: 'ISO/IEC JTC 1/SC 2/WG 2 IRG', href: 'https://hc.jsecs.org/irg/ws2024/app/chart.php', source: 'irg-ws2024', status: 'published' }] },
     { title: 'Nom OCR Dataset', lang: 'vi', desc: 'CC-BY-4.0 Hán-Nôm historical text OCR training corpus of page images and character annotations.', credit: 'mkpoli', editions: [
       { edition: 'Aerbote88/nom-ocr-data (CC BY 4.0)', holder: 'Albert Errickson', href: 'https://huggingface.co/datasets/Aerbote88/nom-ocr-data', source: 'nom-ocr-data', status: 'published' }] },
+    { title: '開源古籍', lang: 'zh', desc: '開源古籍從書影整理的逐字定字與字框，含四庫全書總目、全唐文、文淵閣本四史等十部書。', credit: 'mkpoli', editions: [
+      { edition: 'open-guji/book-text (CC BY-SA 4.0)', holder: '開源古籍項目組', href: 'https://github.com/open-guji/book-text', source: 'open-guji', status: 'underway' }] },
     { title: 'Unicode IVD (Ideographic Variation Database)', lang: 'en', desc: 'Ideographic Variation Sequences and representative glyph collections registered with the Unicode Consortium.', credit: '渚', sources: ['#2447 (渚, 2026-12-15)'], editions: [
       { edition: 'Unicode Ideographic Variation Database (IVD)', holder: 'Unicode Consortium', href: 'https://www.unicode.org/ivd/', credit: '渚', sources: ['#2447 (渚, 2026-12-15)'], status: 'planned' }] },
   ] },
