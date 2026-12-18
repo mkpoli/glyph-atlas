@@ -18,8 +18,7 @@
   import { decomposable } from '../lib/decompose.js'
   import { idsCard } from '../lib/idsCard.js'
   import { shortTian, tianSelector } from '../lib/tian.js'
-  import { isFigure } from '../lib/mjFigures.js'
-  import { arrangeFormsOfCard, cardStructures, groupsFromStanding, layouts, proposed, standing } from '../lib/structures.js'
+  import { arrangeable, arrangeFormsOfCard, cardStructures, groupsFromStanding, layouts, proposed, standing } from '../lib/structures.js'
   import { loadLazyComponent } from '../lib/lazyComponent.js'
   import { signedInUser } from '../lib/session.svelte.js'
   import { page } from '$app/state'
@@ -92,9 +91,7 @@
   // The 構形 of the grapheme's 字体, each with the characters and described forms that share it (峰 and
   // 峯 are two, 說 and 説 one, and ⿰月兊 sits with 脫), its small seal characters last in theirs and
   // marked as proposed (𾲟 with 臭). A name with no structure, and a site that knows none yet, shows no row.
-  const HAN = /^[\p{Script=Han}\u{323B0}-\u{3347F}]$/u
-  const composable = list => [...new Set(list.map(v => v.char)
-    .filter(char => HAN.test(char ?? '') || isSeal(char) || isDescription(char) || isFigure(char ?? '')))]
+  const composable = list => [...new Set(list.map(v => v.char).filter(arrangeable))]
   const forms = $derived(structureForms({ members, written, figures, described, seals, related }))
   const composedList = $derived(composable(forms).slice(0, 48))
   const composedOf = $derived(composedList.join(''))

@@ -2,6 +2,7 @@ import { character as readCard, ids as readIds, structures as readStructures } f
 import { isDescription, unalias } from './ids.js'
 import { cardTiers, isSeal, structureForms } from './cardTiers.js'
 import { isFigure } from './mjFigures.js'
+import { drawnForm } from './drawnForms.js'
 import { sortForms } from './formOffers.js'
 import { standsFor } from '../../../cloudflare/src/representation.ts'
 import { spelt, unknownParts } from '../../../cloudflare/src/customParts.ts'
@@ -75,8 +76,8 @@ export function groupsFromStanding(known, names, orderedIds = null) {
 }
 /** How many written values one reading asks for. */
 export const NAMES = 48
-/** A written value that can have a 構形: a Han or small seal character, or a description. */
-export const composable = char => HAN.test(char ?? '') || isSeal(char) || isDescription(char)
+/** A written value that can have a 構形: a Han or small seal character, a drawn form, or a description. */
+export const composable = char => HAN.test(char ?? '') || isSeal(char) || isDescription(char) || Boolean(drawnForm(char))
 /** Whether a form stands under its 構形 as a proposal: a small seal character has that of its modern
  *  CJK equivalent until a reader files it (decision 0012). `by` is who filed it there. */
 export const proposed = (char, by) => isSeal(char) && !by
@@ -231,7 +232,8 @@ export async function standing(names, known = new Map(), of = '', grapheme = '')
 
 const SINGLE_HAN = /^[\p{Script=Han}\u{323B0}-\u{3347F}]$/u
 const pointOf = char => [...char].map(c => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' ')
-const arrangeable = char => SINGLE_HAN.test(char ?? '') || isSeal(char) || isDescription(char) || isFigure(char ?? '')
+/** A form the 構形 board lists: one Han or small seal character, a drawn form, a description or a registered figure. */
+export const arrangeable = char => SINGLE_HAN.test(char ?? '') || isSeal(char) || isDescription(char) || isFigure(char ?? '') || Boolean(drawnForm(char))
 
 /**
  * Canonical form list and grapheme head for `StructureDialog`, shared by both the character/grapheme
