@@ -13,6 +13,8 @@ from glyph_atlas.importers.ancientdoc import (
     align_boxes_to_ocr,
     import_ancientdoc,
     is_simplified_dominant,
+    reading_order,
+    relabel_ancientdoc,
     suppress_contained,
 )
 from glyph_atlas.schema import Box, Classification, Document, Line, Page, Unit
@@ -49,10 +51,10 @@ def test_suppress_contained_drops_subcomponent() -> None:
     assert kept[1][0] == other[0]
 
 
-def test_align_boxes_to_ocr_handles_traditional_oov_and_margin() -> None:
+def _four_boxes() -> tuple[list[tuple[Box, float]], np.ndarray, list[str]]:
     # Classes include shinjitai 蔵 (U+8535) and 書 (U+66F8), NOT 訛 (OOV).
     classes = ["U+8535", "U+66F8", "U+5927"]
-    # 4 boxes: box 0 = margin noise (大), box 1 = 藏 (matches 蔵 via align-v1), box 2 = 訛 (OOV), box 3 = 書
+    # box 0 = margin noise (大), box 1 = 藏 (matches 蔵 via align-v1), box 2 = 訛 (OOV), box 3 = 書
     boxes = [
         (Box(x=200, y=10, w=30, h=30), 0.5),
         (Box(x=150, y=10, w=30, h=30), 0.9),
@@ -68,15 +70,61 @@ def test_align_boxes_to_ocr_handles_traditional_oov_and_margin() -> None:
         ],
         dtype=np.float32,
     )
+    return boxes, probs, classes
+
+
+def test_align_boxes_to_ocr_keeps_traditional_text_and_margin_unlabelled() -> None:
+    boxes, probs, classes = _four_boxes()
     aligned = align_boxes_to_ocr(boxes, probs, classes, "藏訛書")
     assert len(aligned) == 4
     # Margin box kept unlabelled (keep-all-cuts)
     assert aligned[0].unicode is None
     # Traditional 藏 preserved even though classifier predicted shinjitai 蔵
     assert aligned[1].unicode == "U+85CF"
-    # OOV char 訛 aligned cleanly between 藏 and 書
-    assert aligned[2].unicode == "U+8A1B"
+    assert aligned[1].basis == "text"
+    # OOV 訛 is placed but nothing in the image confirms it: no label, and no source text either
+    assert aligned[2].unicode is None
+    assert aligned[2].text_source is None
+    assert aligned[2].aligned_text == "訛"
     assert aligned[3].unicode == "U+66F8"
+
+
+def test_align_boxes_to_ocr_takes_text_a_reading_confirms() -> None:
+    boxes, probs, classes = _four_boxes()
+    readings = [None, [("藏", 0.9)], [("訛", 0.8), ("化", 0.1)], [("書", 0.97)]]
+    aligned = align_boxes_to_ocr(boxes, probs, classes, "藏訛書", readings=readings)
+    assert aligned[2].unicode == "U+8A1B"
+    assert aligned[2].text_source == "訛"
+    assert aligned[2].basis == "text"
+
+
+def test_align_boxes_to_ocr_does_not_take_text_the_image_contradicts() -> None:
+    # The text names 天 where the page prints 書: the cut is labelled by its two readers instead.
+    classes = ["U+66F8", "U+5929"]
+    boxes = [(Box(x=150, y=10, w=30, h=30), 0.9)]
+    probs = np.array([[0.97, 0.001]], dtype=np.float32)
+    aligned = align_boxes_to_ocr(boxes, probs, classes, "天", readings=[[("書", 0.95)]])
+    assert aligned[0].unicode == "U+66F8"
+    assert aligned[0].basis == "readers"
+    assert aligned[0].text_source is None
+    assert aligned[0].aligned_text == "天"
+    # With one reader only, the cut stays unlabelled.
+    alone = align_boxes_to_ocr(boxes, probs, classes, "天")
+    assert alone[0].unicode is None
+
+
+def test_reading_order_reads_a_two_line_note_right_line_first() -> None:
+    # One column: a large character, then a two-line note (right line 0-1, left line 2-3), then large.
+    boxes = [
+        Box(x=100, y=0, w=40, h=40),
+        Box(x=100, y=50, w=18, h=18),  # left line, top
+        Box(x=122, y=50, w=18, h=18),  # right line, top
+        Box(x=100, y=70, w=18, h=18),  # left line, bottom
+        Box(x=122, y=70, w=18, h=18),  # right line, bottom
+        Box(x=100, y=100, w=40, h=40),
+        Box(x=40, y=0, w=40, h=40),  # the next column, to the left
+    ]
+    assert reading_order(boxes) == [0, 2, 4, 1, 3, 5, 6]
 
 
 def test_simplified_page_guard() -> None:
@@ -140,3 +188,71 @@ def test_import_ancientdoc_end_to_end(tmp_path: Path) -> None:
     unlab = [u for u in units if u.unicode is None]
     assert len(unlab) == 1
     assert unlab[0].classification == Classification.UNIDENTIFIED
+
+
+def test_relabel_ancientdoc_keeps_unit_ids(tmp_path: Path) -> None:
+    csv_path = tmp_path / "label.csv"
+    with csv_path.open("w", encoding="utf-8-sig", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=["type", "name", "OCR"])
+        w.writeheader()
+        w.writerow({"type": "楚辞类", "name": "楚辭集註page_8.png", "OCR": "藏書"})
+    img_dir = tmp_path / "pages"
+    (img_dir / "chuci-jizhu").mkdir(parents=True)
+    Image.new("RGB", (300, 300), (240, 235, 215)).save(img_dir / "chuci-jizhu" / "p0008.jpg", format="JPEG")
+    det = _FakeDetector([(Box(x=200, y=20, w=40, h=40), 0.92), (Box(x=200, y=80, w=40, h=40), 0.90)])
+    source = Path("data/sources/ancientdoc-chuci.yaml")
+    out_dir = tmp_path / "out"
+    import_ancientdoc(
+        label_csv=csv_path,
+        source_yaml=source,
+        image_dir=img_dir,
+        output_dir=out_dir,
+        scale=1.0,
+        register_images=False,
+        file_map={("楚辞类", "楚辭集註page_8.png"): "imgs/楚辞类/楚辭集註/page_8.png"},
+        detector=det,
+        classifier=_FakeClassifier(["U+8535", "U+66F8"], [0, 1], [0.95, 0.94]),
+    )
+    before = tables.read(out_dir / "units.parquet", Unit)
+
+    # The second cut really prints 子: the classifier and the reading both say so.
+    clf = _FakeClassifier(["U+8535", "U+66F8", "U+5B50"], [0, 2], [0.95, 0.9])
+    readings = {before[1].id: [("子", 0.96)]}
+    stats = relabel_ancientdoc(out_dir, csv_path, source, img_dir, readings=readings, classifier=clf)
+
+    after = tables.read(out_dir / "units.parquet", Unit)
+    assert [u.id for u in after] == [u.id for u in before]
+    assert [u.box for u in after] == [u.box for u in before]
+    assert after[0].unicode == "U+85CF"
+    assert after[1].unicode == "U+5B50"
+    assert after[1].text_source is None
+    assert after[1].meta["label_basis"] == "readers"
+    assert stats["changed"] == 1
+    lines = tables.read(out_dir / "lines.parquet", Line)
+    assert "".join(ln.text for ln in lines) == "藏"
+
+
+def test_align_boxes_to_ocr_writes_the_printed_form_the_reading_sees() -> None:
+    # The text gives simplified 参; the block prints 參, which the classifier knows only as 参.
+    classes = ["U+53C2"]
+    boxes = [(Box(x=150, y=10, w=30, h=30), 0.9)]
+    probs = np.array([[0.9]], dtype=np.float32)
+    aligned = align_boxes_to_ocr(boxes, probs, classes, "参", readings=[[("參", 0.9)]])
+    assert aligned[0].unicode == "U+53C3"
+    assert aligned[0].text_source == "参"
+    # A rare form only an IDS table offers is not taken for the printed one.
+    rare = align_boxes_to_ocr(boxes, probs, classes, "参", readings=[[("𠫭", 0.9)]])
+    assert rare[0].unicode == "U+53C2"
+
+
+def test_align_boxes_to_ocr_takes_an_earlier_placement_one_reader_confirms() -> None:
+    classes = ["U+751F", "U+5929"]
+    boxes = [(Box(x=150, y=10, w=30, h=30), 0.9)]
+    probs = np.array([[0.8, 0.01]], dtype=np.float32)
+    # The page text has nothing for this cut; an earlier alignment placed 生 on it.
+    aligned = align_boxes_to_ocr(boxes, probs, classes, "", earlier=["生"])
+    assert aligned[0].unicode == "U+751F"
+    assert aligned[0].basis == "text"
+    # An earlier placement neither reader names is not taken.
+    unread = align_boxes_to_ocr(boxes, probs, classes, "", earlier=["天"])
+    assert unread[0].unicode is None
