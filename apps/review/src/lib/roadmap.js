@@ -14,6 +14,7 @@ import { foldCjkForSearch } from './cjkSearchFold.js'
 
 const ndl = pid => `https://dl.ndl.go.jp/pid/${pid}`
 const ndlIiif = pid => `https://dl.ndl.go.jp/api/iiif/${pid}/manifest.json`
+const onbIiif = id => `https://api.onb.ac.at/iiif/presentation/v3/manifest/${id}`
 const naj = file => `https://www.digital.archives.go.jp/file/${file}`
 const commons = title => `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(title.replaceAll(' ', '_'))}`
 const archive = id => `https://archive.org/details/${id}`
@@ -577,7 +578,8 @@ export const STAGES = [
       { edition: '明刻本（明王文璧增註，二卷）', holder: '南京圖書館', href: commons('NJlib-0117745-0001_中原音韻二卷.pdf'), source: 'zhongyuan-yinyun-njlib', status: 'published' }] },
     { title: '蒙古字韻', volumes: '2卷', desc: '元代朱宗文校訂的八思巴字對音韻書，分15韻部；大英圖書館藏清抄本為唯一存世底本，壺井義正（1956，續修四庫覆印）、羅常培・蔡美彪及韓國學中央研究院諸影印本皆源出此本。', sources: ['#1825 (Syzygy)'], credit: 'mkpoli', editions: [] },
     { title: '字彙補', by: '吳任臣', volumes: '12集', desc: '清康熙五年（1666）吳任臣撰，補收《字彙》未載之僻字、俗字與古文萬餘字。', editions: [
-      { edition: '清康熙五年（1666）刊本（十二冊）', holder: PKU, href: archive('02076801.cn'), source: 'zihuibu-hyl', status: 'published' }] },
+      { edition: '清康熙五年（1666）刊本（十二冊）', holder: PKU, href: archive('02076801.cn'), source: 'zihuibu-hyl', status: 'published' },
+      { edition: '清康熙五年（1666）彙賢齋刻本（十二卷，三冊，Sin 1100-C）', holder: 'Österreichische Nationalbibliothek', href: 'https://data.onb.ac.at/rep/10388FA7', iiif: onbIiif('10388FA7'), aliases: ['https://data.onb.ac.at/rep/10388FB0', 'https://data.onb.ac.at/rep/10388FC9', onbIiif('10388FB0'), onbIiif('10388FC9')], volumes: '3冊', credit: 'allen', brief: '館方著錄 Huixian zhai，底本無刊記，據康熙五年定年（Courant 4456）；未見《拾遺》。', sources: ['#zh (玄晖allen, 2026-12-18)', 'Österreichische Nationalbibliothek, AC08502815 (2026-12-18): https://data.onb.ac.at/rec/AC08502815'], status: 'planned' }] },
     { title: '字彙數求聲', sources: ['#2201 (千千结, 2026-12-11)'], credit: '千千结', desc: '清康熙間撰韻字書，依筆畫與聲部編排。', editions: [] },
     { title: '諧聲品字箋', sources: ['#2201 (千千结, 2026-12-11)'], credit: '千千结', desc: '清虞德升撰字書，以部首諧聲編次收字釋義。', editions: [] },
     { title: '字貫', by: '王錫侯', volumes: '40卷', sources: ['#2283 (你家胡妹, 2026-12-14)', '#2283 (玄晖allen, 2026-12-14)'], credit: '你家胡妹', desc: '清乾隆間王錫侯撰，四十卷，依天文、地理等類改編《康熙字典》字目。', editions: [
@@ -586,6 +588,7 @@ export const STAGES = [
     { title: '康熙字典', by: '張玉書等', volumes: '42卷（12集）', desc: '清康熙五十五年（1716）內府勅修，沿用214部首，收字47,035，為清代官定字形標準。', editions: [
       { edition: '清坊刻本（五雲堂，題道光七年重刊，三十二冊）', holder: WUL, href: commons('WUL-ho04_02491_康熙字典_01.pdf'), source: 'kangxi-zidian-wul', status: 'published' },
       { edition: '清康熙五十五年（1716）內府刻本（A02130，故宮同版，巳集上缺第百十三葉）', holder: NLC, href: 'http://read.nlc.cn/allSearch/searchDetail?searchType=all&showType=1&indexName=data_892&fid=412000002824', credit: 'Syzygy', brief: '康熙殿版初刻本，與故宮藏本同版。', sources: ['#2311 (玄晖allen, 2026-12-15)'], status: 'planned' },
+      { edition: '清刻本（館方著錄1850年，十二集，六冊，Sin 696-C）', holder: 'Österreichische Nationalbibliothek', href: 'https://data.onb.ac.at/rep/10354384', iiif: onbIiif('10354384'), aliases: ['1035439D', '103543BE', '103543C7', '103543D0'].flatMap(id => [`https://data.onb.ac.at/rep/${id}`, onbIiif(id)]), links: [['一', 'rep/10354384'], ['二', 'rep/1035439D'], ['三', 'ABO/%2BZ117922708'], ['四', 'rep/103543BE'], ['五', 'rep/103543C7'], ['六', 'rep/103543D0']].map(([n, path]) => ({ label: `第${n}冊`, href: `https://data.onb.ac.at/${path}` })), volumes: '6冊', credit: 'allen',sources: ['#zh (玄晖allen, 2026-12-18)', 'Österreichische Nationalbibliothek, AC08102172 (2026-12-18): https://data.onb.ac.at/rec/AC08102172'], status: 'planned' },
       { edition: '清刻本（四十冊）', holder: NLK, href: commons('CNTS-00047968173_1_康熙字典.pdf'), source: 'kangxi-zidian-nlk', status: 'published' },
       { edition: '文久三年（1863）和刻本（三十九冊，上欄附篆文）', holder: NLK, href: commons('CNTS-00047969701_1_康熙字典.pdf'), source: 'kangxi-zidian-nlk2', brief: '韓國國立中央圖書館著錄年代1863年（文久三年），發行者不明；序言比對似與日本文久三年考槃莊藏梓《唐本翻刻篆字附鐫康熙字典》同板。', sources: ['#2314 (Syzygy, 2026-12-15)'], status: 'published' },
       { edition: '安永九年（1780）和刻本（安永本，附《字典啄屑》）', holder: '', credit: 'Syzygy', brief: '江戶時代和刻《康熙字典》代表本，附都賀庭鐘《字典啄屑》。', sources: ['#2448 (Syzygy, 2026-12-15)'], status: 'planned' },
