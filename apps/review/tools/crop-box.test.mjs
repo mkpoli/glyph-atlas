@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { boxInside, boxOverlaps, canOpenPageOnDoubleClick, displayedBox, DOUBLE_CLICK_DRAG_GUARD_MS, frameTargetBox, nextFrameState, pendingSourceBox, redrawable, sameBox, wheelFactor, ZOOM_MAX, ZOOM_MIN, zoomAbout } from '../src/lib/cropBox.js'
+import { boxInside, boxOverlaps, canOpenPageOnDoubleClick, displayedBox, DOUBLE_CLICK_DRAG_GUARD_MS, frameTargetBox, nextFrameState, pendingSourceBox, redrawable, sameBox, wheelFactor, ZOOM_MAX, ZOOM_MIN, zoomAbout, zoomFloor } from '../src/lib/cropBox.js'
 import { cropPixels } from '../src/lib/identity.js'
 
 const box = { x: 10, y: 20, w: 30, h: 40 }
@@ -147,6 +147,17 @@ describe('crop viewer zoom', () => {
     expect(zoomAbout({ zoom: 1, pan: { x: 10, y: 4 }, factor: 1.25, size })).toEqual({ zoom: 1.25, pan: { x: 12.5, y: 5 } })
     expect(zoomAbout({ zoom: 3.5, pan: { x: 0, y: 0 }, factor: 2, size }).zoom).toBe(ZOOM_MAX)
     expect(zoomAbout({ zoom: .7, pan: { x: 0, y: 0 }, factor: .5, size }).zoom).toBe(ZOOM_MIN)
+  })
+
+  it('lets a loaded page zoom out until all of it shows', () => {
+    const view = { width: 600, height: 400 }
+    // A crop framed at 2 screen pixels a source pixel, on a 3000 × 2000 page: the page fits at 0.2.
+    expect(zoomFloor({ w: 3000, h: 2000 }, view, 2)).toBeCloseTo(.9 * .2 / 2)
+    expect(zoomFloor(null, view, 2)).toBe(ZOOM_MIN)
+    // A page already in view at the usual floor keeps it.
+    expect(zoomFloor({ w: 100, h: 100 }, view, 2)).toBe(ZOOM_MIN)
+    expect(zoomAbout({ zoom: .2, pan: { x: 0, y: 0 }, factor: .5, size: view, min: .09 }).zoom).toBe(.1)
+    expect(zoomAbout({ zoom: .1, pan: { x: 0, y: 0 }, factor: .5, size: view, min: .09 }).zoom).toBe(.09)
   })
 
   it('steps a mouse-wheel notch about as far as a button and follows a pinch finely', () => {
