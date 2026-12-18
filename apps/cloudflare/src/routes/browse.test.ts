@@ -664,6 +664,14 @@ describe('the browse page', () => {
     expect(page.heads).toEqual({ は: ['は', 8], ハ: ['は', 8] });
     expect((await get(env, '/atlas?order=code&limit=7')).heads).toEqual({ は: ['は', 5], ハ: ['ハ', 2] });
     expect((await get(env, '/atlas?order=sideways&limit=7')).order).toBeUndefined();
+    // A ranked cursor names the publication it ranks by; under another, or from another order, the order moved.
+    expect(page.next).toMatch(/^r[0-9a-f]{8}\./);
+    const stale = page.next.replace(/^r[0-9a-f]{8}/, 'r00000000');
+    expect(await get(env, `/atlas?order=most&limit=7&cursor=${stale}`)).toMatchObject({ moved: true, items: [], next: null });
+    const coded = (await get(env, '/atlas?order=code&limit=3')).next;
+    expect((await get(env, `/atlas?order=most&limit=3&cursor=${coded}`)).moved).toBe(true);
+    expect((await get(env, `/atlas?order=code&limit=3&cursor=${page.next}`)).moved).toBe(true);
+    expect((await get(env, `/atlas?order=most&limit=7&cursor=${page.next}`)).moved).toBeUndefined();
   });
 
   it('read a character larger than the page up to the page, and those that fit it together', async () => {
