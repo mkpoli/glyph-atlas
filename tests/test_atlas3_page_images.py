@@ -125,3 +125,14 @@ def test_a_source_the_corpus_folder_kept_is_read_without_a_download(page_images,
         "https://viewer.example/conv/CNTS-1.pdf", tmp_path / "x.pdf", tmp_path, "nlk", pdf=True
     )
     assert found == kept
+
+
+def test_an_html_answer_for_a_pdf_is_refused(page_images, tmp_path, monkeypatch):
+    def html(url, path, **_kwargs):
+        path.write_bytes(b"<html>gone</html>")
+        return path
+
+    monkeypatch.setattr(page_images.net, "download", html)
+    with pytest.raises(page_images.net.DownloadError):
+        page_images.fetch_source("https://x/a.pdf", tmp_path / "a.pdf", tmp_path, "", pdf=True)
+    assert not (tmp_path / "a.pdf").exists()

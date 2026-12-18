@@ -231,14 +231,21 @@ def fetch_source(url: str, path: Path, corpus_root: Path, corpus: str, *, pdf: b
         return local
     if path.exists():
         return path
-    expected = "pdf" if pdf else "image"
+    # `net` checks images itself; a PDF is checked here by its signature.
+    expected = None if pdf else "image"
     try:
-        return net.download(url, path, pause=PAUSE, timeout=300.0, expected=expected)
+        found = net.download(url, path, pause=PAUSE, timeout=300.0, expected=expected)
     except net.DownloadError as error:
         original = archive_original(url) if " 404 " in str(error) else None
         if original is None:
             raise
-        return net.download(original, path, pause=PAUSE, timeout=300.0, expected=expected)
+        found = net.download(original, path, pause=PAUSE, timeout=300.0, expected=expected)
+    if pdf:
+        with found.open("rb") as handle:
+            if handle.read(5) != b"%PDF-":
+                found.unlink()
+                raise net.DownloadError(f"{url}: the server sent no PDF")
+    return found
 
 
 def restore(
