@@ -714,10 +714,10 @@ export async function codeOrderKept(env: Env, key: string, work: () => Coded[] |
   return order;
 }
 // The characters of works whose corpus glyphs the publication counts by work alone, counted from each
-// work's own index range: at most `BOOK_ROWS` rows all told, which the works' counts bound beforehand.
+// work's own index range: `BOOK_ROWS` rows at most, which the works' counts bound together beforehand.
 export const workCharsQuery = (f: Filter, book: number) => {
   const rest = conditions(f, { book: true });
-  return { sql: `SELECT char,count(*) AS n FROM crops INDEXED BY crop_book_style WHERE book=? AND kind<2 AND char IS NOT NULL${rest.sql} GROUP BY char`, values: [book, ...rest.values] };
+  return { sql: `SELECT char,count(*) AS n FROM (SELECT char FROM crops INDEXED BY crop_book_style WHERE book=? AND kind<2 AND char IS NOT NULL${rest.sql} LIMIT ${BOOK_ROWS}) GROUP BY char`, values: [book, ...rest.values] };
 };
 // The crops of the characters named, in no order: those of a page's characters whose crops all fit it. A
 // style group narrows the index range itself, so a character's crops of other styles are not read past;
@@ -1163,7 +1163,10 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   if (coded) total = coded.reduce((sum, entry) => sum + entry.n, 0);
   // A ranked listing continues only under the publication its cursor ranked by; under another it says the
   // order moved, and the reader starts it again.
-  const place = coded ? codeCursorOf(cursor) : null, lead = coded ? codeLead(ordered!, pub) : 'u';
+  // Ranked by counts read from the works themselves, an order moves with a review that relabels one of their
+  // crops, so its cursor holds those ranks as well as the publication.
+  const ranks = coded && inWorks === 'counted' && (ordered === 'most' || ordered === 'fewest') ? '|' + coded.map(entry => entry.at.join('.')).join(',') : '';
+  const place = coded ? codeCursorOf(cursor) : null, lead = coded ? codeLead(ordered!, pub + ranks) : 'u';
   // A cursor of an order the listing is no longer in (a work that gained corpus glyphs) moved it too.
   const moved = place !== null ? place.from !== null && place.lead !== lead
     : ordered !== null && cursor !== null && /^(u|s|r[0-9a-f]{8})\./.test(cursor);

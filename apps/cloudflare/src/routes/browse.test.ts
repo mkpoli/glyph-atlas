@@ -626,7 +626,7 @@ describe('the browse page', () => {
   });
 
   it('page through the crops character by character in code-point order, whatever the page size', async () => {
-    const { env } = await setup();
+    const { env, db } = await setup();
     const labels = async (path: string, limit: number) => {
       const { seen, body } = await every(env, path, limit);
       const all = (await get(env, `${path}&limit=96`)).items;
@@ -667,6 +667,13 @@ describe('the browse page', () => {
     expect(await get(env, '/atlas?order=code&state=pending&limit=5&cursor=u.306f')).toMatchObject({ moved: true, items: [] });
     expect(await get(env, '/atlas?order=code&state=pending&limit=5&cursor=r0000abcd.306f.1.' + publicId(1))).toMatchObject({ moved: true });
     expect((await labels('/atlas?order=most&document=hk:b', 2)).labels).toEqual((await labels('/atlas?order=most&document=hk:b', 60)).labels);
+    // Ranked by a work's own counts, a cursor says the order moved once a relabel changes them.
+    const ranked = await get(env, '/atlas?order=most&document=codh:c&limit=1');
+    expect(ranked.order).toBe('most');
+    expect(await get(env, `/atlas?order=most&document=codh:c&limit=1&cursor=${ranked.next}`)).not.toHaveProperty('moved');
+    // Corpus C's four crops of one character become crops of a character it had one of.
+    db.run('UPDATE crops SET char=(SELECT max(char) FROM crops WHERE book=3 AND kind=1) WHERE book=3 AND kind=1 AND char=(SELECT min(char) FROM crops WHERE book=3 AND kind=1)');
+    expect(await get(env, `/atlas?order=most&document=codh:c&limit=1&cursor=${ranked.next}`)).toMatchObject({ moved: true, items: [] });
     expect((await labels('/atlas?order=code&document=hk:b&group=kanji', 2)).labels.every((label: string) => /\p{Script=Han}/u.test(label))).toBe(true);
     await expect(get(env, '/atlas?order=code&cursor=3.a.1.x')).rejects.toThrow('Invalid cursor.');
   });
