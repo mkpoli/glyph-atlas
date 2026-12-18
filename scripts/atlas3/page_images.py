@@ -27,10 +27,12 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
+import pyarrow as pa
 from corpus_pages import (
     CORPUS_ROOT,
     OUT,
     _extract_rights,
+    _hosted_photo,
     _load_corpus_only_books,
     _load_image_index,
     _page_file,
@@ -81,17 +83,24 @@ def missing_pages(corpus_root: Path, atlas_path: Path, books: Iterable[str] | No
     img_root = images.images_root()
     resolver = CropResolver(corpus_root)
     wanted: dict[str, Wanted] = {}
+    sizes: dict[str, set[tuple[int, int]]] = defaultdict(set)
     for entry in sorted(corpus_root.iterdir()):
         if not entry.is_dir():
             continue
         pfiles = _parquet_files(entry, "pages")
         if not pfiles:
             continue
-        rows = [
-            row
-            for row in _read_parquet_rows(pfiles, ["id", "document_id", "image", "width", "height", "sha256", "photo"])
-            if row.get("document_id") in corpus_books
-        ]
+        try:
+            rows = [
+                row
+                for row in _read_parquet_rows(
+                    pfiles, ["id", "document_id", "image", "width", "height", "sha256", "photo"]
+                )
+                if row.get("document_id") in corpus_books and row.get("id")
+            ]
+        except (OSError, ValueError, pa.ArrowException) as exc:
+            print(f"skip {entry.name}: {exc}", file=sys.stderr)
+            continue
         if not rows:
             continue
         documents = {
@@ -101,7 +110,9 @@ def missing_pages(corpus_root: Path, atlas_path: Path, books: Iterable[str] | No
         }
         for row in rows:
             image, width, height = row.get("image"), row.get("width"), row.get("height")
-            if not image or not width or not height or row.get("photo") or images.service_of(str(image)):
+            if not image or not width or not height or images.service_of(str(image)):
+                continue
+            if _hosted_photo(row.get("photo")):
                 continue
             doc_id = row["document_id"]
             if registry.is_page_hosting_opted_out(doc_id, unhosted=unhosted_docs, unhosted_source_ids=unhosted_srcs):
@@ -109,11 +120,17 @@ def missing_pages(corpus_root: Path, atlas_path: Path, books: Iterable[str] | No
             if _extract_rights(documents.get(doc_id)).get("licence") not in PROXYABLE:
                 continue
             url = str(image)
-            if not url.startswith(("http://", "https://")) or url in wanted:
+            if not url.startswith(("http://", "https://")):
                 continue
             if _page_file(row, entry.name, resolver, url_to_sha, img_root) is not None:
                 continue
-            wanted[url] = Wanted(url, int(width), int(height))
+            sizes[url].add((int(width), int(height)))
+            wanted.setdefault(url, Wanted(url, int(width), int(height)))
+    # Copies of a book that record one image at two sizes leave no size to take it at.
+    for url, found in sizes.items():
+        if len(found) > 1:
+            print(f"skip {url}: recorded at {sorted(found)}", file=sys.stderr)
+            del wanted[url]
     return list(wanted.values())
 
 
@@ -121,6 +138,19 @@ def source_path(directory: Path, url: str) -> Path:
     """Where a downloaded source is kept: named by its URL's hash, with the URL's file suffix."""
     suffix = Path(unquote(urlsplit(url).path)).suffix.lower() or ".bin"
     return directory / f"{hashlib.sha256(url.encode()).hexdigest()[:24]}{suffix}"
+
+
+def whole_page_images(page: Any) -> list[int]:
+    """The images drawn over the whole page upright and unmirrored: the scans a page may be taken as."""
+    found = []
+    for info in page.get_image_info(xrefs=True):
+        a, b, c, d, _, _ = info["transform"]
+        bbox, rect = info["bbox"], page.rect
+        upright = a > 0 and d > 0 and abs(b) < 1e-6 and abs(c) < 1e-6 and page.rotation == 0
+        covers = all(abs(bbox[k] - rect[k]) <= 0.01 * max(rect.width, rect.height) for k in range(4))
+        if info.get("xref") and upright and covers:
+            found.append(info["xref"])
+    return found
 
 
 def pdf_pages(path: Path, pages: list[tuple[int, Wanted]], scratch: Path) -> tuple[list[tuple[Path, Wanted]], list[str]]:
@@ -137,7 +167,7 @@ def pdf_pages(path: Path, pages: list[tuple[int, Wanted]], scratch: Path) -> tup
                 continue
             page = document[number - 1]
             body, suffix = None, None
-            for xref, *_ in page.get_images(full=True):
+            for xref in whole_page_images(page):
                 info = document.extract_image(xref)
                 if info and fits((info["width"], info["height"]), wanted):
                     try:
@@ -174,17 +204,16 @@ def restore(wanted: list[Wanted], directory: Path, *, dry_run: bool = False) -> 
     scratch = directory / ".pages"
     for index, (base, items) in enumerate(sorted(by_source.items()), start=1):
         path = source_path(directory, base)
+        pdf = [(number, item) for number, item in items if number is not None]
+        plain = [item for number, item in items if number is None]
+        scratch.mkdir(parents=True, exist_ok=True)
+        taken: list[tuple[Path, Wanted]] = []
+        failed: list[str] = []
         try:
             if not path.exists():
-                net.download(base, path, pause=PAUSE, timeout=300.0)
-        except Exception as error:  # noqa: BLE001 - one unreachable source leaves the others to run
-            stats["failed"].extend(f"{item.url}: {error}" for _, item in items)
-            continue
-        scratch.mkdir(parents=True, exist_ok=True)
-        try:
-            pdf = [(number, item) for number, item in items if number is not None]
-            plain = [item for number, item in items if number is None]
-            taken, failed = pdf_pages(path, pdf, scratch) if pdf else ([], [])
+                net.download(base, path, pause=PAUSE, timeout=300.0, expected="pdf" if pdf else "image")
+            if pdf:
+                taken, failed = pdf_pages(path, pdf, scratch)
             for item in plain:
                 with Image.open(path) as image:
                     size = image.size
@@ -194,6 +223,9 @@ def restore(wanted: list[Wanted], directory: Path, *, dry_run: bool = False) -> 
                     failed.append(f"{item.url}: {size[0]}x{size[1]}, recorded {item.width}x{item.height}")
             images.register_all([(file, item.url, {}) for file, item in taken])
             stats["registered"] += len(taken)
+            stats["failed"].extend(failed)
+        except Exception as error:  # noqa: BLE001 - one bad source is reported and the others still run
+            taken, failed = [], [f"{item.url}: {error}" for _, item in items]
             stats["failed"].extend(failed)
         finally:
             for leftover in scratch.iterdir():

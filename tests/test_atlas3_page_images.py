@@ -80,3 +80,26 @@ def test_register_all_writes_every_row_and_supersedes_a_changed_one(tmp_path):
     assert current == {"https://x/a": records[0].sha256, "https://x/b": records[1].sha256}
     assert [row.superseded_by for row in rows if row.url == "https://x/a" and row.superseded_by] == [records[0].sha256]
     assert images.held("https://x/b", root=cache) is not None
+
+
+def test_register_all_with_one_url_twice_keeps_the_first_as_superseded(tmp_path):
+    cache = tmp_path / "cache"
+    first, second = tmp_path / "a.png", tmp_path / "b.png"
+    first.write_bytes(_png((4, 4), "red"))
+    second.write_bytes(_png((4, 4), "blue"))
+    one, two = images.register_all([(first, "https://x/a", {}), (second, "https://x/a", {})], root=cache)
+    rows = {row.sha256: row.superseded_by for row in images.index(cache)}
+    assert rows == {one.sha256: two.sha256, two.sha256: None}
+
+
+def test_a_rotated_scan_is_drawn_rather_than_taken(page_images, tmp_path):
+    pdf = tmp_path / "turned.pdf"
+    document = pymupdf.open()
+    page = document.new_page(width=200, height=300)
+    page.insert_image(page.rect, stream=_png((400, 600), "gray"), rotate=180)
+    document.save(pdf)
+    document.close()
+    with pymupdf.open(pdf) as opened:
+        assert page_images.whole_page_images(opened[0]) == []
+    taken, failed = page_images.pdf_pages(pdf, [(1, page_images.Wanted("https://x/turned.pdf#page=1", 400, 600))], tmp_path)
+    assert failed == [] and taken[0][0].suffix == ".jpg"
