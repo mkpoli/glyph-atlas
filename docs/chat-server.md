@@ -47,7 +47,6 @@ The server's Tailscale key is set never to expire (Tailscale admin console → M
 | `cloudflared` | The tunnel `glyphatlas-matrix` | `/etc/cloudflared/config.yml` and the tunnel's credential file beside it |
 | `tailscaled` | Tailscale | — |
 | `chat-backup.timer` | Nightly backup, then removal of old archived uploads | `/usr/local/sbin/chat-backup`, `/usr/local/sbin/chat-media-prune`; progress in `/var/lib/chat-backup` |
-| `chat-disk-alert.timer` | Warns the inbox when the disk is running out | `/usr/local/sbin/chat-disk-alert` |
 
 The bridges and the two bots declare `Requires=continuwuity.service`: stopping the homeserver stops
 them, and starting it does not start them. Start all seven together:
@@ -126,9 +125,6 @@ rclone copy r2:glyph-atlas-chat-backup/media/<name> ./media-archive
 cat media-archive/part-* | age -d -i ~/.config/glyph-atlas-matrix/backup-age-key.txt | tar -xf - <file>
 scp <file> root@glyphatlas-matrix:/var/lib/continuwuity/db/media/   # then chown continuwuity:
 ```
-
-`chat-disk-alert.timer` checks free space every 15 minutes and tells 收件 · Inbox when it falls
-below 3 GB.
 
 ### Restoring
 
