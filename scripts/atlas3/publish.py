@@ -107,6 +107,8 @@ from pull import real
 from run_answers import PREFIX as ANSWER_PREFIX
 from run_answers import RUN_TEXT, Answers, pending, uploaded
 
+from glyph_atlas import registry
+
 ROOT = Path(__file__).resolve().parents[2]
 # Copies of the live tables and the build output live outside the repository.
 HERE = Path(os.environ.get("ATLAS3_DIR", ROOT / "work/atlas-v3"))
@@ -182,6 +184,7 @@ def hosted_media_key(url):
 def validate_catalogue_images(src, catalogue_dir, tables, media_placed, published_place):
     """Validate hosted images and return the required pack lengths for crops, contexts and scans."""
     bad, unmapped, missing_packs = [], [], []
+    linked = registry.linked_sources()
     needed = defaultdict(dict)
     ends = media_map.pack_ends(media_placed.values())
     media_dir = OUT / "media"
@@ -233,7 +236,8 @@ def validate_catalogue_images(src, catalogue_dir, tables, media_placed, publishe
                         bad.append(f"{row_id} (proxyable=false)")
                         continue
                     check_url(row_id, "image", record.get("image"), required=True)
-                    check_url(row_id, "context_image", record.get("context_image"), required=False)
+                    if not registry.is_linked_page_context(record, linked):
+                        check_url(row_id, "context_image", record.get("context_image"), required=False)
 
     if missing_packs:
         sys.exit(f"{len(missing_packs)} record packs are missing beside the catalogue ({', '.join(missing_packs[:5])}); "
@@ -258,9 +262,10 @@ def validate_catalogue_images(src, catalogue_dir, tables, media_placed, publishe
 
 
 def image_keys(entry):
-    """The image keys a bundle entry names, its earlier cuts' among them."""
+    """The hosted image keys a bundle entry names, its earlier cuts' among them; a linked page image names none."""
     return {key for e in (entry, *entry.get("cuts", ())) for field in ("image", "context_image")
-            if (key := (e.get(field) or "").rsplit("/", 1)[-1].removesuffix(".webp"))}
+            if (url := e.get(field) or "") and not url.startswith("https://")
+            and (key := url.rsplit("/", 1)[-1].removesuffix(".webp"))}
 
 
 def photo_key(facts):

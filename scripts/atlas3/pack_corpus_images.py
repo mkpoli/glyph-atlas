@@ -32,7 +32,7 @@ from urllib.parse import urlparse
 import pyarrow.dataset as ds
 from PIL import Image
 
-from glyph_atlas import images, tone
+from glyph_atlas import images, registry, tone
 from glyph_atlas.corpus.crops import CropResolver
 from glyph_atlas.review.atlas import crop_bounds
 from glyph_atlas.review.media import MediaCache
@@ -160,7 +160,8 @@ def repack_record(
     if record.get("proxyable") is False:
         return None, "non_proxyable"
     ext_image = is_external(record.get("image"))
-    ext_context = is_external(record.get("context_image"))
+    # A linked page image (`link_pages`) is the holder's to serve, not an image to pack.
+    ext_context = is_external(record.get("context_image")) and not registry.is_linked_page_context(record)
     if not ext_image and not ext_context:
         return None, "hosted"
 
@@ -219,7 +220,9 @@ def repack_record(
         new["image_unavailable_reason"] = None
         new.update(tone.crop_tone(rendered))
 
-    if omit_context:
+    if not ext_context:
+        pass  # a hosted or linked context stays as it is
+    elif omit_context:
         # Context and full-page pan are derived from `v3/corpus-pages/` (hosted `page.photo` or IIIF `service`).
         new["context_image"] = None
         new["context_box"] = None
