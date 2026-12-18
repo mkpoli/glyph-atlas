@@ -15,7 +15,7 @@ pending or in a style a reviewer gave it, when the site does not hold the new ch
 character is neither Han nor kana. Its script, category and 字母 are the new character's. The catalogue names the revision of each
 crop and page it was made from (`based_on`), and the publisher refuses it once one of them has moved on.
 The relabel goes to the crop's store as well, or its next export leaves the crop behind the site's
-revision. Every file but the catalogue is only read here.
+revision. A run started by a crop in a reviewer's style is left as it is, and listed. Every file but the catalogue is only read here.
 """
 import argparse
 import gzip
@@ -202,10 +202,12 @@ def main():
     atlas.row_factory = runs.row_factory = sqlite3.Row
     rows, moved, left = units(json.loads(args.relabels.read_text(encoding="utf-8")), mirror, atlas)
     listed, starts = ngrams(moved, mirror, atlas, runs)
+    # A crop in a reviewer's style is listed nowhere, so the runs it starts keep their text until an export publishes them.
+    late = {text for text, first in starts if styled(atlas, first)}
+    listed = [r for r in listed if r[4] not in late]
     # A corpus glyph's record is its corpus's, so its runs wait for that corpus.
-    kept = [unit(atlas, text, crop) for text, first in starts if (crop := crop_of(atlas, first)) and crop["kind"] == 0]
-    if late := [text for text, first in starts if styled(atlas, first)]:
-        sys.exit(f"{late[0]} starts a run of a listed crop and has a reviewer's style; publish that run with an export")
+    kept = [unit(atlas, text, crop) for text, first in starts
+            if text not in late and (crop := crop_of(atlas, first)) and crop["kind"] == 0]
     based = []
     for text in [r[0] for r in rows + kept]:
         crop = crop_of(atlas, mirror.execute("SELECT id FROM ids WHERE text=?", (text,)).fetchone()[0])
@@ -219,6 +221,8 @@ def main():
     db.executemany(f"INSERT INTO unit_ngrams VALUES({','.join('?' * len(RUNS))})", listed)
     db.commit()
     print(f"{len(rows)} crops relabelled, {len(kept)} listed as they are for their runs, {len(listed)} runs -> {args.output}", flush=True)
+    for text in sorted(late):
+        print(f"runs left as they are: {text} starts them and has a reviewer's style", flush=True)
     for text, why in sorted(left.items()):
         print(f"left out: {text}: {why}", flush=True)
 

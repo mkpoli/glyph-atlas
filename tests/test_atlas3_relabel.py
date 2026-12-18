@@ -160,3 +160,25 @@ def test_a_crop_in_a_reviewers_style_is_left_out(layout, relabel, monkeypatch, t
     path = write(relabel, monkeypatch, tmp_path / "r.sqlite", ("ex:a1", "あ", "う"))
     assert sqlite3.connect(path).execute("SELECT count(*) FROM units").fetchone() == (0,)
     assert "left out: ex:a1: has a reviewer's style" in capsys.readouterr().out
+
+
+def test_a_run_started_by_a_crop_in_a_reviewers_style_stays_while_its_second_crop_moves(layout, relabel, monkeypatch, tmp_path, capsys):  # noqa: F811
+    root, publish, remote = layout
+    number = ids(root)
+    local = sqlite3.connect(root / "out" / "atlas.sqlite")
+    for db in (local, remote.dbs["glyph-atlas-v3"]):
+        db.execute("UPDATE crops SET state=(SELECT state FROM crops WHERE id=?) WHERE id=?", (number["ex:a1"], number["ex:a2"])).connection.commit()
+    before = crops(remote)
+    local.execute("CREATE TABLE IF NOT EXISTS reviewer_styles(crop INTEGER PRIMARY KEY)")
+    local.execute("INSERT INTO reviewer_styles VALUES(?)", (number["ex:a1"],))
+    local.commit()
+    path = write(relabel, monkeypatch, tmp_path / "r.sqlite", ("ex:a2", "い", "う"))
+    assert "runs left as they are: ex:a1 starts them and has a reviewer's style" in capsys.readouterr().out
+    catalogue_db = sqlite3.connect(path)
+    assert [r[0] for r in catalogue_db.execute("SELECT id FROM units")] == ["ex:a2"]
+    assert catalogue_db.execute("SELECT count(*) FROM unit_ngrams").fetchone() == (0,)
+    run(publish, monkeypatch, path)
+    after = crops(remote)
+    assert labels(remote)[number["ex:a2"]] == "う"
+    assert after[number["ex:a1"]] == before[number["ex:a1"]]
+    assert runs(remote) == [("あい", 1)]
