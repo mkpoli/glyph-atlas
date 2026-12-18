@@ -490,6 +490,18 @@ _RCC_WRITE_CLAIM_RE = re.compile(
     re.IGNORECASE,
 )
 _RCC_CODE_RE = re.compile(r"\bR\+[0-9A-Fa-f]{4}\b")
+# A file.mkpo.li upload is named by its Reference ID, a UUID joined to the file name; people often
+# paste it bare, without the "Reference ID:" label or the link.
+UPLOAD_REFERENCE = re.compile(
+    r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-[^\n/]*?\.(?:zip|pdf|7z|rar|tar|gz|tiff?|jpe?g|png|djvu)\b",
+    re.IGNORECASE)
+_LIBRARY_NAMED = re.compile(r"文獻學書庫|文献学书库|文献学書庫|書庫|书库|philology.library", re.IGNORECASE)
+_LIBRARY_REFUSED = re.compile(r"(?:不是|不要|不用|别|別|不)[^，。,.!！?？\n]{0,8}(?:書庫|书库|文庫|文库|library)", re.IGNORECASE)
+
+
+def _library_asked(request: str) -> bool:
+    """Whether a caller's lines ask for 文献学書庫 by name, and do not turn it down."""
+    return bool(_LIBRARY_NAMED.search(request)) and not _LIBRARY_REFUSED.search(request)
 _RCC_WRITE_CODE_PAIR_RE = re.compile(
     r"(?:開了一?條新記錄|开了一?条新记录|開了新記錄|开了新记录|開了一?個新條目|开了一?个新条目|"
     r"新建[了為为]|新立[了為为]|已新建|已建[立成]|已入[庫库]|已登[錄录]|已[錄录]入|已收[錄录]|已添加|已新增|"
@@ -4031,7 +4043,7 @@ Open an issue only when all of these hold:
 - The outcome is not already implemented or already tracked in the open issues provided.
 - A maintainer or the participants state or clearly imply that someone should act on it. Prefer explicit requests ("we should...", "can you add...", "this is broken", "make a tracking issue").
 - The issue can be described from the log without inventing facts. When one person originally shared a link, book, or suggestion and a different person only @-mentioned the bot to pass it along, attribute credit to the original proposer (preserving their exact display name and capitalization), not the person who merely pinged the bot.
-- Whenever someone shares a `file.mkpo.li` upload (`Reference ID: <uuid>-<filename>`), ALWAYS open a tracking issue (or comment on the existing open issue for that book) preserving the exact Reference ID verbatim so maintainers can ingest it.
+- Whenever someone shares a `file.mkpo.li` upload (`Reference ID: <uuid>-<filename>`, or the bare `<uuid>-<filename>` name, which is the same Reference ID), ALWAYS open a tracking issue (or comment on the existing open issue for that book) preserving the exact Reference ID verbatim so maintainers can ingest it.
 - Follow "reply_to" and "replied_thread" strictly: when the triggering message ("call"."trigger_index") replies to an earlier message or "replied_thread", base the issue's topic, edition/source, and links on that replied-to thread — NEVER conflate details (such as edition names, titles, or links) from an unrelated side conversation elsewhere in "messages". If "replied_thread" already cites an existing issue number (even if closed), reference that issue number in the body instead of inventing an unrelated edition.
 - Scope each issue strictly to ONE single topic: NEVER mention unrelated topics, other books/editions, side conversations, or "related but separate" issues from elsewhere in the chat slice in the title, body, background, notes, or comments. Keep every section focused solely on the requested item.
 - Follow these structured Markdown templates for `body` (pick the matching category; keep only verified facts from the log, NEVER extrapolate bibliographic qualifiers like 「刻本」 when unstated, NEVER add redundant negative disclaimers like 「不是xxx」「與某本不同版」, and NEVER put internal workflow phrases like 「PDF掃描已上傳，待入庫」 inside public Roadmap edition labels):
@@ -4139,6 +4151,7 @@ Return only a json object with this shape:
 {"say": "what you post, empty to stay quiet; a line break starts a new chat bubble", "react": null or {"to": index of a message, "emoji": "one emoji"}, "sticker": null or the name of one sticker, "issue": false, "feedback": false, "pr": false, "recap": false, "remember": false}
 "stickers" in the user message lists the stickers you have, drawn as you; send one alone or after a line. When "sticker_mood" is true, send one whenever one of them shows the mood of what you say. When it is false, send one only when someone asks for a sticker.
 Set "issue" to true when someone explicitly asks you to file, open, track, update, comment on, or close a GitHub issue (including adding a correction, attribution fix, or link to an existing issue like #1725), or to report a bug to the maintainers.
+Also set "issue" to true when someone shares an uploaded file for the Roadmap: a `Reference ID: <uuid>-<filename>`, a file.mkpo.li link, or the bare `<uuid>-<filename>` name (such as `b3f32192-19b0-…-广韵 五卷 ….zip`). The issue step records it on the open issue for that book. Such an upload never goes into 文献学書庫 unless the person names 文献学書庫.
 Set "pr" to true when someone asks you for a pull request, a patch or a fix to the community's own sites and tools ("做個 PR", "幫忙修一下這個 bug", "open a PR for #123"). The bot then finds or files its issue and queues a draft, which a program on a maintainer's machine writes later and a maintainer reviews. Say you will queue it; never say it is done, when it will come, or that it will be merged.
 Set "feedback" to true only when the lines you answer or have just read report a concrete, actionable bug (specific broken page/crop/display glitch), a specific missing book/edition/source with concrete details (unless you already added it directly via submit_roadmap_iiif or queue_bookget in this turn), or a deliberate feature/improvement proposal for the community's own sites and tools (glyphatlas.org, 珍字集覽, the bridges between the chats, yourself) that is not already fixed or tracked. Do NOT set "feedback" to true—and do NOT promise to file/note it for 殿下—for casual venting, banter, joking complaints (吐槽, playful nudges like 「快快…吧」「一大堆呢」), or offhand remarks unless someone explicitly asks you to open or track an issue.
 Set "recap" to true, with an empty "say" and no lookups, when the person you answer wants an overview of what the whole community or server has talked about: the bot then writes it from your memory of every room. One room, one topic or one person is an ordinary answer.
@@ -9725,6 +9738,13 @@ class Lookup:
         is_write = getattr(self.library, "writes", lambda n: n in PhilologyLibrary.LIBRARY_WRITE_TOOLS)
         if is_write(name) and not self.allow_roadmap_submit:
             raise ValueError(f"philology-library write tool {name} is only available on direct calls")
+        if (is_write(name) and not _library_asked(self._roadmap_request)
+                and UPLOAD_REFERENCE.search(f"{self._roadmap_request}\n{json.dumps(args, ensure_ascii=False)}")):
+            return {"error": (
+                "this is a file.mkpo.li upload (its Reference ID is a UUID joined to the file name) and the caller "
+                "did not ask for 文献学書庫; uploads go to the Roadmap's GitHub issue for that book. Do not add it "
+                "here: set \"issue\": true in your reply so the issue step records the Reference ID verbatim on the "
+                "open issue for that book, and tell the caller it is passed to the maintainers for the Roadmap.")}
         answer = self.library.call(name, args)
         if is_write(name) and "error" not in answer:
             self.library_writes_succeeded.add(name)

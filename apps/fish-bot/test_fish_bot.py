@@ -11562,3 +11562,39 @@ def test_deepseek_keeps_the_first_reply_when_the_correction_round_fails(tmp_path
     assert act.say == ("已新建為 R+1FFE 🐳",)
     assert len(calls) == 2
     assert calls[1]["messages"][-2]["reasoning_content"] == "thought"
+
+
+def test_library_refuses_a_roadmap_upload_the_caller_did_not_ask_to_shelve(tmp_path):
+    """allen pasted 「<uuid>-广韵 五卷 ….zip / roadmap「广韵」这个，文件我传上去了」; the fish filed it in
+    文献学書庫 instead of the Roadmap issue for that book."""
+    lib = fish_bot.PhilologyLibrary("https://library.example.test/mcp")
+    calls = []
+
+    def fake_send(method, params=None):
+        calls.append(method)
+        if method == "tools/list":
+            return {"tools": [{"name": "create_record", "description": "Create", "annotations": {"readOnlyHint": False},
+                               "inputSchema": {"type": "object", "properties": {"title": {"type": "string"}}}}]}
+        if method == "tools/call":
+            return {"content": [{"type": "text", "text": '{"id": "item-1"}'}]}
+        return {}
+
+    lib._send = fake_send
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "up.sqlite3"), owner="mkpoli", library=lib)
+    lookup.allow_roadmap_submit = True
+    upload = "b3f32192-19b0-4e23-a961-6751fb35154f-广韵 五卷 元泰定二年圆沙书院刻本 山东省图书馆 善0175.zip"
+
+    lookup.begin_roadmap_turn(f"鱼\n{upload}\nroadmap「广韵」这个，文件我传上去了")
+    refused = lookup.run("lib_create_record", {"title": "广韵", "note": f"Reference ID: {upload}"})
+    assert "error" in refused and '"issue": true' in refused["error"]
+    assert "tools/call" not in calls
+
+    lookup.begin_roadmap_turn("鱼，不是收进文献学书库！！！")
+    assert "error" in lookup.run("lib_create_record", {"title": "广韵", "note": upload})
+
+    lookup.begin_roadmap_turn(f"鱼 把 {upload} 收进文献学书库")
+    assert lookup.run("lib_create_record", {"title": "广韵", "note": upload})["result"]["id"] == "item-1"
+
+    lookup.begin_roadmap_turn("鱼 把静嘉堂文庫的这本收进书库")
+    assert lookup.run("lib_create_record", {"title": "字彙"})["result"]["id"] == "item-1"
+    assert not fish_bot.UPLOAD_REFERENCE.search("item-bca84307-8c82")
