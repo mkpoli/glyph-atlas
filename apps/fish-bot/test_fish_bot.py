@@ -11473,6 +11473,35 @@ def test_compose_evidence_sheet_tiles_pictures_and_draws_marks():
     assert fish_bot._compose_evidence_sheet([(_png(8, 8), "png", [])] * 10) is None
 
 
+def test_recent_compendium_writes_list_what_the_room_had_added_or_changed(tmp_path):
+    """A follow-up such as 「這個入了珍但是原圖沒入」 comes after the record's own message has
+    scrolled out of the lines shown, so the room facts carry the room's accepted writes."""
+    store = fish_bot.Store(tmp_path / "writes.db")
+    zh, other, asker = "!zh:example", "!other:example", "@hu:example"
+    added = store.log_compendium(zh, asker, "add_record", "k1", json.dumps(
+        {"ids": ["⿰阝⿱宀云"], "description": "「院」的異體寫法"}, ensure_ascii=False))
+    store.compendium_outcome(added, json.dumps({"result": {"id": 8206, "code": "R+200E"}}))
+    edited = store.log_compendium(zh, asker, "edit_sighting", "k2", json.dumps(
+        {"record": "R+200E", "sighting": 10024, "summary": "補上原圖"}, ensure_ascii=False))
+    store.compendium_outcome(edited, json.dumps({"result": {"record": {"code": "R+200E"}, "sighting": 10024}}))
+    lost = store.log_compendium(zh, asker, "add_record", "k3", "{}")
+    store.compendium_outcome(lost, "lost: timed out")
+    refused = store.log_compendium(zh, asker, "add_record", "k4", "{}")
+    store.compendium_outcome(refused, json.dumps({"error": "duplicate"}))
+    elsewhere = store.log_compendium(other, asker, "add_record", "k5", "{}")
+    store.compendium_outcome(elsewhere, json.dumps({"result": {"code": "R+1FFD"}}))
+
+    rows = store.recent_compendium_writes(zh, 0)
+    facts = fish_bot._recent_write_facts(rows, {asker: "你家胡妹"})
+    assert [(fact["tool"], fact["record"]) for fact in facts] == [("edit_sighting", "R+200E"), ("add_record", "R+200E")]
+    assert facts[1]["ids"] == ["⿰阝⿱宀云"]
+    assert facts[1]["what"] == "「院」的異體寫法"
+    assert facts[0]["what"] == "補上原圖"
+    assert all(fact["asked_by"] == "你家胡妹" for fact in facts)
+    assert fish_bot._recent_write_facts(rows, {})[0].get("asked_by") is None
+    assert store.recent_compendium_writes(zh, fish_bot.now_ms() + 60_000) == []
+
+
 def test_deepseek_sends_back_a_reply_that_claims_an_unmade_compendium_write(tmp_path):
     calls = []
 
