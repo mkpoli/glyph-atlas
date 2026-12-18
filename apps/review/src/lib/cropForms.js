@@ -40,10 +40,11 @@ export function listDerivedForms(char) {
   if (!derivedCards.has(char)) {
     const card = readCard(pointOf(char)).then(card => (card?.variants?.derived ?? []).map(derivedEntry), error => error?.status === 404 ? [] : Promise.reject(error))
     // Its UCV forms follow: the character written with a shape the IRG unifies (儻 with 黒). A failed
-    // read leaves them out.
-    const ucv = HAN.test(char) ? readIds(char).then(found => (found.ucv ?? []).map(ucvEntry), () => []) : Promise.resolve([])
+    // read leaves them out of this answer, which is not kept.
+    let partial = false
+    const ucv = HAN.test(char) ? readIds(char).then(found => (found.ucv ?? []).map(ucvEntry), () => { partial = true; return [] }) : Promise.resolve([])
     const read = Promise.all([card, ucv]).then(([derived, unified]) => [...derived, ...unified.filter(form => !derived.some(item => item.char === form.char))])
-    derivedCards.set(char, read.catch(error => { derivedCards.delete(char); throw error }))
+    derivedCards.set(char, read.then(found => (partial && derivedCards.delete(char), found), error => { derivedCards.delete(char); throw error }))
   }
   return derivedCards.get(char)
 }
