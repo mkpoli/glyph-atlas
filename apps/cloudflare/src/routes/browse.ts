@@ -660,11 +660,12 @@ export function codeIndex(order: Coded[], { from, after }: CodePlace): { at: num
 // A rank fits a key's six hex digits; a character with no stroke count takes the top, after every count.
 const RANK_TOP = 0xffffff;
 /** The characters whose crops a filter keeps, in the order named, each with its count. `published` counts
- *  the publication's own cells at the head of `cells`, which rank the graphemes. */
-export function codeOrder(cells: (Row & { n: number })[], chars: ReadonlyMap<number, CharInfo | { text: string; grapheme?: string }>, f: Filter, order: OrderName = 'code', published = cells.length): Coded[] {
-  const by = new Map<number, number>();
+ *  the publication's own cells at the head of `cells`, which rank the graphemes; `kept` cells are those the
+ *  filter already kept, counted from the works' own index ranges. */
+export function codeOrder(cells: (Row & { n: number })[], chars: ReadonlyMap<number, CharInfo | { text: string; grapheme?: string }>, f: Filter, order: OrderName = 'code', published = cells.length, kept = false): Coded[] {
+  const by = new Map<number, number>(), keeps = (c: Row) => kept || matches(f, c);
   // The reviews since the publication count as signed cells, so a character's are summed before one with none is left out.
-  for (const c of cells) if (c.char !== null && chars.has(c.char) && matches(f, c)) by.set(c.char, (by.get(c.char) ?? 0) + c.n);
+  for (const c of cells) if (c.char !== null && chars.has(c.char) && keeps(c)) by.set(c.char, (by.get(c.char) ?? 0) + c.n);
   for (const [char, n] of by) if (n <= 0) by.delete(char);
   // Each text's code points are read once: the comparison runs some hundred thousand times on the whole collection.
   const points = (text: string) => [...text].map(c => c.codePointAt(0)!);
@@ -689,7 +690,7 @@ export function codeOrder(cells: (Row & { n: number })[], chars: ReadonlyMap<num
   const ranked = new Map<string, number>(), totals = new Map<string, number>();
   for (let i = 0; i < published && i < cells.length; i++) {
     const c = cells[i];
-    if (c.char !== null && chars.has(c.char) && matches(f, c)) ranked.set(headOf(c.char), (ranked.get(headOf(c.char)) ?? 0) + c.n);
+    if (c.char !== null && chars.has(c.char) && keeps(c)) ranked.set(headOf(c.char), (ranked.get(headOf(c.char)) ?? 0) + c.n);
   }
   for (const [char, n] of by) totals.set(headOf(char), (totals.get(headOf(char)) ?? 0) + n);
   return [...by].map(([char, n]) => {
@@ -703,35 +704,41 @@ export function codeOrder(cells: (Row & { n: number })[], chars: ReadonlyMap<num
 // character takes a tenth of a second, and a page reads on past counts that moved since. A writer, whose
 // requests come with the lag at 0, has it worked out again, so a character its save gave a first crop is listed.
 const codeOrders = new Map<string, { until: number; order: Coded[] }>();
-export function codeOrderKept(env: Env, key: string, work: () => Coded[], now = Date.now()): Coded[] {
+export async function codeOrderKept(env: Env, key: string, work: () => Coded[] | Promise<Coded[]>, now = Date.now()): Promise<Coded[]> {
   if (!(Number(env.CATALOGUE_LAG) > 0)) return work();
   const kept = codeOrders.get(key);
   if (kept && kept.until > now) return kept.order;
-  const order = work();
+  const order = await work();
   codeOrders.delete(key); codeOrders.set(key, { until: now + KEPT_SECONDS * 1000, order });
   while (codeOrders.size > 16) codeOrders.delete(codeOrders.keys().next().value!);
   return order;
 }
+// The characters of works whose corpus glyphs the publication counts by work alone, counted from each
+// work's own index range: at most `BOOK_ROWS` rows all told, which the works' counts bound beforehand.
+export const workCharsQuery = (f: Filter, book: number) => {
+  const rest = conditions(f, { book: true });
+  return { sql: `SELECT char,count(*) AS n FROM crops INDEXED BY crop_book_style WHERE book=? AND kind<2 AND char IS NOT NULL${rest.sql} GROUP BY char`, values: [book, ...rest.values] };
+};
 // The crops of the characters named, in no order: those of a page's characters whose crops all fit it. A
 // style group narrows the index range itself, so a character's crops of other styles are not read past;
-// in a work, the work does, and the style is read from the index.
+// in a work, the work does, its collected crops and corpus glyphs both, and the style is read from the index.
 export const codeGroupQuery = (f: Filter) => {
   const styles = filterStyleIndices(f), rest = conditions(f, { chars: true, style: true });
   if (filterBooks(f) !== null) {
     const inWork = conditions(f, { chars: true });
-    return { sql: `SELECT id,shuffle,char FROM crops INDEXED BY crop_char_book WHERE char IN (SELECT value FROM json_each(?)) AND char IS NOT NULL AND kind=0 AND kind<2${inWork.sql} LIMIT ?`, values: inWork.values };
+    return { sql: `SELECT id,shuffle,char FROM crops INDEXED BY crop_char_book WHERE char IN (SELECT value FROM json_each(?)) AND char IS NOT NULL AND kind IN (0,1) AND kind<2${inWork.sql} LIMIT ?`, values: inWork.values };
   }
   const index = styles ? `crop_deal_style WHERE char IN (SELECT value FROM json_each(?)) AND char IS NOT NULL AND kind=0 AND kind<2 AND (${STYLE_GROUP_EXPR}) IN (${styles.map(() => '?').join(',')})`
     : 'crop_deal WHERE char IN (SELECT value FROM json_each(?)) AND char IS NOT NULL AND kind=0 AND kind<2';
   return { sql: `SELECT id,shuffle,char FROM crops INDEXED BY ${index}${rest.sql} LIMIT ?`, values: [...(styles ?? []), ...rest.values] };
 };
-/** A character's crops in shuffle order, read one range at a time: in a work, one range a work. */
+/** A character's crops in shuffle order, read one range at a time: in a work, one range a work and kind. */
 export function codeRanges(f: Filter, char: number, categories: number[], priorities: number[]): Range[] {
   const works = filterBooks(f);
   if (works === null) return ranges({ ...f, chars: new Set([char]) }, 0, categories, priorities);
   const rest = conditions(f, { chars: true, book: true });
-  return [...works].sort((a, b) => a - b).map(book => ({
-    from: `crops INDEXED BY crop_char_book WHERE char=? AND kind=0 AND kind<2 AND book=?${rest.sql}`, values: [char, book, ...rest.values] }));
+  return [...works].sort((a, b) => a - b).flatMap(book => [0, 1].map(kind => ({
+    from: `crops INDEXED BY crop_char_book WHERE char=? AND kind=? AND kind<2 AND book=?${rest.sql}`, values: [char, kind, book, ...rest.values] })));
 }
 // The works an order of characters lists together at most: a character reads one range a work.
 export const CODE_WORKS = 8;
@@ -1132,15 +1139,27 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
     }
     total = only ? null : head.length + claimed.length + listedCount(filter) - left - skippedOrHead(0, filter) + (corpus ? glyphTotal - skippedOrHead(1, corpusFilter) : bookGlyphs ? glyphTotal : 0);
   }
-  // An order of characters lists a browse page's crops by character, or a few works' crops; a family's, and
-  // a work's with corpus glyphs, which the counts do not hold by character, stay dealt from the seed. A state
-  // narrows no index range, so a listing by state stays dealt from the seed too.
+  // An order of characters lists a browse page's crops by character, or a few works' crops. A work of
+  // collected crops alone is counted by the publication; one with corpus glyphs, which it counts by work
+  // alone, from the works' own index ranges, as long as they hold `BOOK_ROWS` crops at most. A family's
+  // listing, and larger works, stay dealt from the seed. A state narrows no index range, so a listing by
+  // state stays dealt from the seed too.
   const ordered = orderOf(q.get('order'));
-  const orderedWorks = ordered && books !== null && !review && books.size <= CODE_WORKS
-    ? await bookCounts(env).then(({ books: counted }) => [...books].every(id => counted.get(id)?.[1] === 0)) : books === null;
-  const coded = ordered && !review && !flaggedView && wantedState === null && stateParam !== 'skipped' && orderedWorks && family === null
-    ? codeOrderKept(env, JSON.stringify([pub, ordered, books && [...books].sort((a, b) => a - b), filter.chars && [...filter.chars], filter.category, filter.excludeCategory, filter.style, filter.styles && [...filter.styles],
-      filter.state, filter.withheld, filter.productions && [...filter.productions]]), () => codeOrder(cells, chars, filter, ordered, published)) : null;
+  let inWorks: 'published' | 'counted' | null = books === null ? 'published' : null;
+  if (ordered && books !== null && !review && books.size <= CODE_WORKS) {
+    const counted = (await bookCounts(env)).books, sizes = [...books].map(id => counted.get(id));
+    if (sizes.every(n => n !== undefined && n[1] === 0)) inWorks = 'published';
+    else if (sizes.every(n => n !== undefined) && sizes.reduce((sum, n) => sum + n![0] + n![1], 0) <= BOOK_ROWS) inWorks = 'counted';
+  }
+  const coded = ordered && !review && !flaggedView && wantedState === null && stateParam !== 'skipped' && inWorks !== null && family === null
+    ? await codeOrderKept(env, JSON.stringify([pub, ordered, books && [...books].sort((a, b) => a - b), filter.chars && [...filter.chars], filter.category, filter.excludeCategory, filter.style, filter.styles && [...filter.styles],
+      filter.state, filter.withheld, filter.productions && [...filter.productions]]), async () => {
+        if (inWorks === 'published') return codeOrder(cells, chars, filter, ordered, published);
+        const reads = [...books!].map(book => workCharsQuery(filter, book));
+        const rows = (await env.ATLAS.batch<{ char: number; n: number }>(reads.map(read => env.ATLAS.prepare(read.sql).bind(...read.values)))).flatMap(result => result.results);
+        const known = new Map([...(await corpusCounts(env, version)).chars, ...chars]);
+        return codeOrder(rows as unknown as (Row & { n: number })[], known, filter, ordered, rows.length, true);
+      }) : null;
   if (coded) total = coded.reduce((sum, entry) => sum + entry.n, 0);
   // A ranked listing continues only under the publication its cursor ranked by; under another it says the
   // order moved, and the reader starts it again.

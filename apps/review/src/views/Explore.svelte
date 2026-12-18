@@ -84,12 +84,12 @@
   let grapheme = $state(asked?.grapheme ?? ''), work = $state(asked?.work ?? ''), seed = $state(asked?.seed ?? shuffleSeed())
   // The collection's crops are dealt from the seed (`random`) or listed character by character in one of
   // `LISTING_ORDERS` (code-point order, or grapheme by grapheme by their crops), which the address names. A
-  // grapheme is always dealt from the seed, and so is a work the server lists in no order (one with corpus
-  // glyphs): the reader's order stays chosen, and comes back with another work or none.
+  // grapheme is always dealt from the seed, and so is a work the server lists in no order (more than eight
+  // works, or works too large to count by character): the reader's order stays chosen, and comes back with another work or none.
   let deal = $state(LISTING_ORDERS.includes(asked?.order) ? asked.order : 'random')
   const orderable = $derived(!flagged && !picked && !grapheme)
   const ordered = $derived(deal !== 'random' && orderable)
-  // Whether the server listed the last first page from the seed though an order was asked (a work with corpus glyphs).
+  // Whether the server listed the last first page from the seed though an order was asked (works too large to count).
   let unordered = $state(Boolean(first?.result && LISTING_ORDERS.includes(asked?.order) && first.result.order !== asked.order))
   /** A page's rows as listed in `order`: each crop keeps the heading it was listed under and that heading's
    *  crops, which head it wherever a save relabels it to. A heading already on show keeps the count it came
