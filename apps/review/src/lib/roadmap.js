@@ -523,6 +523,9 @@ export const STAGES = [
     { title: '字通', by: '李從周', credit: '千千结', sources: ['#2231 (千千结)'], desc: '南宋李從周撰，一卷，依《說文》考辨楷書偏旁正俗。', editions: [] },
     { title: '倭楷正訛', by: '太宰春台', lang: 'ja', volumes: '1巻', desc: '江戸中期に太宰春台が著した字様書（宝暦三年・1753初刊）。日本通用の俗字・訛字や省文・略体を掲げて正楷を弁正する。', sources: ['#2633 (千千结, 2026-12-17)'], credit: '千千结', editions: [] },
     { title: '正楷録', by: '近藤篤（西涯）', lang: 'ja', volumes: '3巻', desc: '江戸中期に近藤西涯が著した字様書（寛延三年・1750序刊）。正字・俗字・異体字の用例を広く収めて楷書字形を弁別する。', sources: ['#2633 (千千结, 2026-12-17)'], credit: '千千结', editions: [] },
+    { title: '同文通考', by: '新井白石', lang: 'ja', volumes: '4巻', desc: '新井白石が著した文字論書。没後、新井白蛾の序（宝暦十年・1760）を付して刊行された。', sources: ['#zh (千千结, 2026-12-18)'], credit: '千千结', editions: [
+      { edition: '宝暦十年（1760）刊本（四冊、請求番号207-0370）', holder: NAJ, href: naj(1237647), iiif: 'https://www.digital.archives.go.jp/api/iiif/4361291/manifest.json', aliases: ['https://www.digital.archives.go.jp/api/iiif/4361292/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/4361293/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/4361294/manifest.json'], volumes: '4冊', pageCount: 159, credit: 'allen', sources: ['#zh (玄晖allen, 2026-12-18)'], status: 'planned' },
+      { edition: '写本（書写年不明、7冊、請求記号ホ02 00107）', holder: WUL, href: commons('WUL-ho02 00107 同文通考 1.pdf'), aliases: Array.from({ length: 6 }, (_, i) => commons(`WUL-ho02 00107 同文通考 ${i + 2}.pdf`)), volumes: '7冊', pageCount: 215, credit: 'qqj-jj', sources: ['submission 0e88f891 (qqj-jj, 2026-12-18)'], status: 'planned' }] },
     { title: '漢隸字源', by: '婁機', volumes: '5卷', desc: '南宋婁機輯錄漢代碑刻隸書字形，按四聲分韻排比並附碑目。', credit: '千千结', sources: ['#2231 (千千结)'], editions: [
       { edition: '宋慶元間刊嘉定五年修補本（六冊，索書號110.2 00988）', holder: NCL, href: commons('NCL-00988 漢隸字源.pdf'), volumes: '6冊', pageCount: 375, status: 'planned' },
       { edition: '明末虞山毛氏汲古閣刊本（五卷附碑目一卷，六冊，索書號110.2 00989）', holder: NCL, href: commons('NCL-00989 漢隸字源.pdf'), volumes: '6冊', status: 'planned' }] },
