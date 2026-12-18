@@ -135,11 +135,22 @@ export function wheelFactor({ deltaY = 0, deltaMode = 0, ctrlKey = false }) {
 }
 
 /**
- * Zoom and pan after zooming by `factor` about `point`, a point of the view, so the page under it
- * stays under it. Pan is the offset from the view's centre, the zoom clamped to the viewer's range.
+ * The least zoom of a viewer showing a whole page of `page` source pixels (`{ w, h }`, or null while
+ * it has not loaded) in a view of `size`, the crop framed at `scale`: low enough for the page to fit
+ * with a margin, and never above `ZOOM_MIN`.
  */
-export function zoomAbout({ zoom, pan, factor, point, size }) {
-  const next = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, zoom * factor))
+export function zoomFloor(page, size, scale) {
+  if (!page?.w || !page?.h || !(scale > 0)) return ZOOM_MIN
+  return Math.min(ZOOM_MIN, .9 * Math.min(size.width / page.w, size.height / page.h) / scale)
+}
+
+/**
+ * Zoom and pan after zooming by `factor` about `point`, a point of the view, so the page under it
+ * stays under it. Pan is the offset from the view's centre, the zoom clamped to the viewer's range,
+ * whose floor is `min`.
+ */
+export function zoomAbout({ zoom, pan, factor, point, size, min = ZOOM_MIN }) {
+  const next = Math.max(min, Math.min(ZOOM_MAX, zoom * factor))
   const k = next / zoom
   const at = point ?? { x: size.width / 2, y: size.height / 2 }
   return {

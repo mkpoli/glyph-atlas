@@ -8,7 +8,7 @@
   import { pageLink } from '../lib/licence.js'
   import { lineRubies } from '../lib/cropReadings.js'
   import ReadingRuby from './ReadingRuby.svelte'
-  import { boxInside, canOpenPageOnDoubleClick, displayedBox, frameTargetBox, nextFrameState, toSource, wheelFactor, ZOOM_MAX, ZOOM_MIN, zoomAbout } from '../lib/cropBox.js'
+  import { boxInside, canOpenPageOnDoubleClick, displayedBox, frameTargetBox, nextFrameState, toSource, wheelFactor, ZOOM_MAX, zoomAbout, zoomFloor } from '../lib/cropBox.js'
   import { cropCut, isPaddedCrop } from '../lib/cropPaint.js'
   // `cropBox` is a box drawn over the crop (a redraw), in source pixels; while `editing` is active
   // the view stays pinned so dragging moves the outline and never the page, then frames on the
@@ -128,6 +128,9 @@
         ? { x: 0, y: 0, w: pageSize.width, h: pageSize.height }
         : null,
   )
+  // The whole page where it is on the plane: its photograph loaded, or a context that is the page's own photograph.
+  const wholePage = $derived(fullReady && fullPageBounds ? fullPageBounds
+    : contextReady && data?.context_basis === 'page_photo' ? data.context_box : null)
   // The box shown and outlined: an active edit, a saved redraw awaiting re-cut, else the cut crop.
   const crop = $derived(displayedBox(data, cropBox))
   // While editing, keep the view pinned to the box that editing started from (or the last Home reset)
@@ -171,6 +174,8 @@
   const unit = $derived(frame ? Math.max(frame.w, frame.h) : 1)
   const baseScale = $derived(frame ? Math.min(Math.min(size.width, size.height) * .34 / unit, 8) : 1)
   const scale = $derived(baseScale * zoom)
+  // With the whole page in, the reader can zoom out until all of it shows.
+  const leastZoom = $derived(zoomFloor(wholePage, size, baseScale))
   // Both images and the crop mask use source-image pixels, not the page's metadata scale.
   const origin = $derived(frame ? {
     x: size.width / 2 - (frame.x + frame.w / 2) * scale + pan.x,
@@ -214,7 +219,7 @@
     if (viewport) { viewport.scrollLeft = 0; viewport.scrollTop = 0 }
   }
   function limitPan(next) {
-    const bounds = fullReady && fullPageBounds ? fullPageBounds : data.context_box
+    const bounds = wholePage ?? data.context_box
     const center = { x: frame.x + frame.w / 2, y: frame.y + frame.h / 2 }
     // Keep some photograph in reach at an edge; reset always returns to the reviewed crop.
     const edge = 32
@@ -234,7 +239,7 @@
   function magnify(factor, point = null, from = { zoom, pan }) {
     if (!ready || disabled || boxHeld) return
     expandPage = true
-    const next = zoomAbout({ ...from, factor, point, size })
+    const next = zoomAbout({ ...from, factor, point, size, min: leastZoom })
     zoom = next.zoom
     pan = limitPan(next.pan)
   }
@@ -382,7 +387,7 @@
     {#if pageTarget && !editing}<div class="crop-tools crop-page"><a href={pageTarget.href} draggable="false" aria-disabled={disabled || undefined}
       onclick={event => { if (disabled) event.preventDefault() }} aria-label={t('crop.wholePage')} title={t('crop.wholePage')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z M14 3v4h4"/><rect x="9" y="11" width="4" height="4"/></svg></a></div>{/if}
     <div class="crop-tools" aria-label={t('crop.tools.label')}>
-      <button type="button" class="zoom-out" aria-label={t('crop.zoomOut')} title={t('crop.zoomOut')} disabled={disabled || !ready || zoom <= ZOOM_MIN} onclick={() => magnify(1 / 1.25)}>−</button>
+      <button type="button" class="zoom-out" aria-label={t('crop.zoomOut')} title={t('crop.zoomOut')} disabled={disabled || !ready || zoom <= leastZoom} onclick={() => magnify(1 / 1.25)}>−</button>
       <button type="button" class="reset-crop" aria-label={t('crop.returnToCrop')} title={t('crop.returnToCrop.title')} disabled={disabled || !ready} onclick={reset}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4M9 9h6v6H9z"/></svg></button>
       <button type="button" class="zoom-in" aria-label={t('crop.zoomIn')} title={t('crop.zoomIn')} disabled={disabled || !ready || zoom >= ZOOM_MAX} onclick={() => magnify(1.25)}>+</button>
     </div>
