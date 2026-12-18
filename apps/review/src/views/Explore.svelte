@@ -86,6 +86,9 @@
   // order (`code`), which the address names. A work or a grapheme is always dealt from the seed.
   let deal = $state(asked?.order === 'code' ? 'code' : 'random')
   const coded = $derived(deal === 'code' && !flagged && !picked && !grapheme && !work)
+  // Whether the crops on show were listed in code-point order: until the listing asked for answers, the
+  // crops of the order before stay, without headings.
+  let codedRows = $state(untrack(() => coded))
   let query = $state(asked?.q ?? opened?.picked.char ?? '')
   let choosing = $state(false), catalogueRequest = null
   // Search by image: open with the image the box was given, or none yet.
@@ -547,7 +550,7 @@
     text: book.document === 'unrecorded' ? t('explore.book.unrecorded') : book.title, date: item && book.document !== 'unrecorded' ? tileDate(item) : '' })
   const headingOf = item => {
     // In code-point order each character's crops stand under it, and characters of a few crops share a heading.
-    if (coded) return item.origin === 'run' ? null : (codeCounts.get(item.label) ?? 0) < FEW ? { key: 'few', code: true } : { key: 'char:' + item.label, text: item.label, code: true }
+    if (codedRows) return item.origin === 'run' ? null : (codeCounts.get(item.label) ?? 0) < FEW ? { key: 'few', code: true } : { key: 'char:' + item.label, text: item.label, code: true }
     if (picked && byBook) {
       const book = galleryBooks[bookPlace.get(item.document)]
       if (!book) return null
@@ -558,7 +561,7 @@
     return { key: group.id, text: groupLabel(group) }
   }
   const FEW = 4
-  const codeCounts = $derived(coded ? display.reduce((counts, item) => counts.set(item.label, (counts.get(item.label) ?? 0) + 1), new Map()) : null)
+  const codeCounts = $derived(codedRows ? display.reduce((counts, item) => counts.set(item.label, (counts.get(item.label) ?? 0) + 1), new Map()) : null)
   const headings = $derived(picked && (byBook || byStructure) || display.some(headingOf))
   // The next page arrives as the reader nears the end of the gallery. While there is one to come, the
   // grid of squares shows whole rows only: the crops of a part-filled last row wait for the page that
@@ -645,6 +648,8 @@
       for (const book of galleryBooks) if (book.next && !headed.has('book:' + book.document)) { const head = bookHead(book); parts.push({ key: head.key, heading: head.text, head, items: [] }) }
       parts.sort((a, b) => place(a) - place(b))
     }
+    // A heading's key is its section's alone, should a character's crops stand in two places.
+    const keys = new Set()
     return parts.map(part => {
       const placed = part.items.length ? collage(part.items.map(([item]) => tileAspect(item))) : { block: '', tiles: [] }
       // A heading in code-point order names its first and last characters.
@@ -652,7 +657,10 @@
         const first = part.items[0][0].label, last = part.items.at(-1)[0].label
         part = { ...part, key: part.key === 'few' ? 'few:' + first : part.key, heading: first === last ? first : `${first}–${last}`, head: { ...part.head, first, last } }
       }
-      return { key: part.key || 'all', heading: part.heading, head: part.head, block: placed.block, tiles: part.items.map(([item, i], at) => [item, i, placed.tiles[at]]) }
+      let key = part.key || 'all'
+      while (keys.has(key)) key += '+'
+      keys.add(key)
+      return { key, heading: part.heading, head: part.head, block: placed.block, tiles: part.items.map(([item, i], at) => [item, i, placed.tiles[at]]) }
     })
   })
   function more() {
@@ -791,7 +799,7 @@
       }
       // A further page continues from the cursor the last one handed back. A view still without the
       // counts by character and by work asks for its rows without them, and reads them once the rows show.
-      const light = !append && !flagged && !data?.categories?.length
+      const light = !append && !flagged && !data?.categories?.length, asCode = coded
       const result = await catalogue({ grapheme, document: work, q: query, group: filter, style: style || null, state: flagged ? 'attention' : 'all',
         reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), cursor: append ? data?.next : null, seed, order: coded ? 'code' : null, limit: firstFold ? HOME_FIRST_LIMIT : 60,
         facets: light ? 'counts' : null },
@@ -812,7 +820,10 @@
       data = append && data ? { ...result, categories: data.categories, documents: data.documents } : result
       previewing = false
       reach = append ? Math.min(reach, items.length) : 0
-      items = append ? [...items, ...result.items] : result.items
+      // A crop a page before listed already is not listed again.
+      const held = new Set(items.map(item => item.id))
+      items = append ? [...items, ...result.items.filter(item => !held.has(item.id))] : result.items
+      codedRows = asCode
       if (light) readSummary()
       if (!append) {
         await showSample(id, sampled, result.items)
@@ -1219,7 +1230,7 @@
       readGroupStats()
       if (updated.origin !== 'corpus' && !structure && !form) {
         const summary = await catalogue({ grapheme, document: work, q: query, group: filter, state: flagged ? 'attention' : 'all',
-          reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), limit: 1 })
+          reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), order: codedRows ? 'code' : null, limit: 1 })
         if (!closed) data = withSummary(data, summary, picked)
       }
     } catch (e) { if (!closed) error = e.message }
@@ -1372,7 +1383,7 @@
     if (target?.origin !== 'corpus') {
       runsChanged()
       const summary = await catalogue({ grapheme, document: work, q: query, group: filter, state: flagged ? 'attention' : 'all',
-        reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), limit: 1 }).catch(() => null)
+        reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), order: codedRows ? 'code' : null, limit: 1 }).catch(() => null)
       if (summary && !closed) data = withSummary(data, summary, picked)
     }
   }
@@ -1977,7 +1988,7 @@
   const HOME_PREVIEW_KEY = 'atlas.homePreview'
   let previewing = $state(false)
   let growing = false, current = entry()
-  const capture = () => ({ data, items, error, grapheme, work, seed, deal, query, filter, picked, expand, structure, form, local, corpus, visual, analysis,
+  const capture = () => ({ data, items, error, grapheme, work, seed, deal, codedRows, query, filter, picked, expand, structure, form, local, corpus, visual, analysis,
     familyTotal, unassignedCount, corpusTotal, corpusFault, localAfter, corpusAfter, localAnswered, style, styled, dateOrder, bookSort, bookPer, galleryBooks, booksAfter,
     yearRange, decadeCounts, decadesFor: decadeCounts ? decadesFor : '', localStyles, corpusStyles, localStylesReviewed, corpusStylesReviewed, localStylesFlagged, corpusStylesFlagged, corpusAnswered, split, sample, sampleFault,
     collection, groupStats, localWithheld, cropCounts, countsAsked: Boolean(cropCounts), runs, runsFailed, runsFor: runs || runsFailed ? runsFor : null,
@@ -1990,7 +2001,7 @@
   })
   function restore(back) {
     data = back.data; items = back.items; error = back.error; grapheme = back.grapheme; work = back.work;
-    seed = back.seed; deal = back.deal ?? 'random'; query = back.query; filter = back.filter; picked = back.picked; expand = back.expand;
+    seed = back.seed; deal = back.deal ?? 'random'; codedRows = back.codedRows ?? false; query = back.query; filter = back.filter; picked = back.picked; expand = back.expand;
     structure = back.structure ?? null; form = back.form ?? null;
     local = back.local; corpus = back.corpus; visual = back.visual; analysis = back.analysis;
     familyTotal = back.familyTotal; unassignedCount = back.unassignedCount; corpusTotal = back.corpusTotal; corpusFault = back.corpusFault; localAfter = back.localAfter;
@@ -2180,7 +2191,7 @@
       <!-- A work narrows the collection's listing; choosing one leaves a picked character's gallery. -->
       <WorkFilter {works} value={work} onchange={value => { applyWork(value); if (picked || query) clearQuery(); else load() }} />
       <button class="shuffle" onclick={shuffle} disabled={loading} aria-label={t('explore.shuffle.aria')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h3c4 0 8 12 12 12h3M17 14l4 4-4 4M3 18h3c1.7 0 3.5-2.3 5-5M14 8c1.5-1.4 2.6-2 4-2h3M17 2l4 4-4 4"/></svg>{t('explore.shuffle')}</button>
-      {#if !flagged && !picked && !grapheme && !work}<button type="button" class="shuffle code-order" aria-pressed={deal === 'code'} disabled={loading && deal !== 'code'} title={t('explore.codeOrder.about')} onclick={() => listIn(deal === 'code' ? 'random' : 'code')}><span class="code-mark" aria-hidden="true">U+</span>{t('explore.order.code')}</button>{/if}
+      {#if !flagged && !picked && !grapheme && !work}<button type="button" class="shuffle code-order" aria-pressed={deal === 'code'} title={t('explore.codeOrder.about')} onclick={() => listIn(deal === 'code' ? 'random' : 'code')}><span class="code-mark" aria-hidden="true">U+</span>{t('explore.order.code')}</button>{/if}
       <div class="filter-tabs" aria-label={t('explore.filter.label')}>
         {#each [['all', () => t('explore.filter.all')], ['kana', () => t('explore.filter.kana')], ['kanji', () => t('explore.filter.kanji')], ['hangul', () => t('explore.filter.hangul')], ['gugyeol', () => t('explore.filter.gugyeol')], ['tangut', () => t('explore.filter.tangut')], ['seal', () => t('explore.filter.seal')]] as [value, text]}
           {@const entry = groupMap.get(value)}
