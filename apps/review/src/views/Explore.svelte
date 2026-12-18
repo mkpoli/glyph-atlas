@@ -83,10 +83,10 @@
   let items = $state(first?.result ? listedRows(first.result, first.result.order) : []), error = $state(''), loading = $state(!first && !opened)
   let grapheme = $state(asked?.grapheme ?? ''), work = $state(asked?.work ?? ''), seed = $state(asked?.seed ?? shuffleSeed())
   // The collection's crops are dealt from the seed (`random`) or listed character by character in one of
-  // `LISTING_ORDERS` (code-point order, or grapheme by grapheme by their crops), which the address names. A work
-  // or a grapheme is always dealt from the seed.
-  let deal = $state(LISTING_ORDERS.includes(asked?.order) ? asked.order : 'random')
-  const orderable = $derived(!flagged && !picked && !grapheme && !work)
+  // `LISTING_ORDERS` (code-point order, or grapheme by grapheme by their crops), which the address names. A
+  // grapheme is always dealt from the seed, and so is a work the server lists in no order (one with corpus glyphs).
+  let deal = $state(LISTING_ORDERS.includes(asked?.order) && (!first?.result || first.result.order === asked.order) ? asked.order : 'random')
+  const orderable = $derived(!flagged && !picked && !grapheme)
   const ordered = $derived(deal !== 'random' && orderable)
   /** A page's rows as listed in `order`: each crop keeps the heading it was listed under and that heading's
    *  crops, which head it wherever a save relabels it to. A heading already on show keeps the count it came
@@ -848,6 +848,8 @@
       reach = append ? Math.min(reach, items.length) : 0
       // A crop a page before listed already is not listed again.
       const listedIn = asOrder && result.order === asOrder ? asOrder : null, held = new Set(items.map(item => item.id))
+      // A work the counts do not hold by character (one with corpus glyphs) is dealt from the seed.
+      if (asOrder && !listedIn && !append) { deal = 'random'; showInAddress() }
       const rows = listedRows(result, listedIn, append ? items : [])
       items = append ? [...items, ...rows.filter(item => !held.has(item.id))] : rows
       orderedRows = listedIn
