@@ -2041,5 +2041,9 @@
   "ziLink.aria": "zi.toolsで{char}を検索",
   "ziLink.text": "zi.tools↗",
   "explore.order.code": "Unicode順",
-  "explore.codeOrder.about": "切り出しを一字ずつ、符号位置順に並べます"
+  "explore.codeOrder.about": "切り出しを一字ずつ、符号位置順に並べます",
+  "explore.order.each.one": "各字種{count}字形",
+  "explore.order.each.other": "各字種{count}字形",
+  "explore.mostOrder.about": "切り出しを字種ごとに、多い順に並べます",
+  "explore.fewestOrder.about": "切り出しを字種ごとに、少ない順に並べます"
 }

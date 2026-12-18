@@ -2113,5 +2113,9 @@
   "ziLink.aria": "Look up {char} on zi.tools",
   "ziLink.text": "zi.tools ↗",
   "explore.order.code": "Unicode order",
-  "explore.codeOrder.about": "Crops character by character, in code-point order"
+  "explore.codeOrder.about": "Crops character by character, in code-point order",
+  "explore.order.each.one": "{count} glyph each",
+  "explore.order.each.other": "{count} glyphs each",
+  "explore.mostOrder.about": "Crops grapheme by grapheme, the most common first",
+  "explore.fewestOrder.about": "Crops grapheme by grapheme, the rarest first"
 }

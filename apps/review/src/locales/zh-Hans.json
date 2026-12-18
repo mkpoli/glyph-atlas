@@ -2044,5 +2044,9 @@
   "ziLink.aria": "在zi.tools上查询{char}",
   "ziLink.text": "zi.tools ↗",
   "explore.order.code": "Unicode顺序",
-  "explore.codeOrder.about": "裁切逐字分组，按码位顺序排列"
+  "explore.codeOrder.about": "裁切逐字分组，按码位顺序排列",
+  "explore.order.each.one": "每字种{count}个字形",
+  "explore.order.each.other": "每字种{count}个字形",
+  "explore.mostOrder.about": "裁切按字种分组，字形多者在前",
+  "explore.fewestOrder.about": "裁切按字种分组，字形少者在前"
 }

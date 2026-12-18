@@ -2034,5 +2034,9 @@
   "ziLink.aria": "於zi.tools查{char}",
   "ziLink.text": "zi.tools ↗",
   "explore.order.code": "碼位序",
-  "explore.codeOrder.about": "逐字列截，以碼位爲序"
+  "explore.codeOrder.about": "逐字列截，以碼位爲序",
+  "explore.order.each.one": "每字種字形{count}",
+  "explore.order.each.other": "每字種字形{count}",
+  "explore.mostOrder.about": "依字種列截，多者先",
+  "explore.fewestOrder.about": "依字種列截，少者先"
 }

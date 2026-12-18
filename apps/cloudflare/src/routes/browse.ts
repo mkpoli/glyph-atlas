@@ -598,30 +598,47 @@ export async function page(env: Env, stages: Stage[], start: number, cursor: str
   return { ids, next: stage < stages.length ? cursorText(stage, null) : null };
 }
 
-// ---- A listing in code-point order.
-// Browsing in code-point order lists the crops character by character, each character's crops in shuffle
-// order, so the crops of one character stand together. The counts name the characters a filter keeps and
-// how many crops each holds; a page reads the characters whose crops all fit it together, and the one it
-// stops in, or continues, up to the page alone. A cursor names a character by its code points, as
-// `u.<hex>-<hex>`, the character to start at, or `u.<hex>-<hex>.<shuffle>.<crop>`, after a crop of it: the
-// order moves as characters gain their first crop or lose their last, and a character stays where it is in it.
-export type CodePlace = { from: number[] | null; after: { shuffle: number; id: number } | null };
-export const codeCursorText = (at: number[], after: CodePlace['after']) => {
-  const key = at.map(point => point.toString(16)).join('-');
-  return after ? `u.${key}.${after.shuffle}.${publicId(after.id)}` : `u.${key}`;
+// ---- A listing in an order of characters.
+// Besides the deal from the seed, a browse page lists its crops character by character, each character's
+// crops in shuffle order, so the crops of one character stand together: in code-point order (`code`), or
+// grapheme by grapheme, the graphemes with the most crops first (`most`) or the fewest (`fewest`), each
+// grapheme's head before its other characters. The counts name the characters a filter keeps and how many
+// crops each holds; a page reads the characters whose crops all fit it together, and the one it stops in,
+// or continues, up to the page alone. Each character has a key the order sorts by: its code points, or its
+// grapheme's rank, the head's code points and its own. A cursor holds a character's key, as
+// `u.<hex>-<hex>…`, the character to start at, or `u.<hex>-<hex>….<shuffle>.<crop>`, after a crop of it: the
+// order moves as characters gain their first crop or lose their last, and a character stays where it is in
+// it. A grapheme ranks by the publication's counts, which stand until the next, so a review between two
+// pages moves no grapheme past the cursor; a ranked cursor begins `r<tag>` in place of `u`, the tag naming
+// the publication it ranks by, and once another is current the listing says the order moved.
+export const ORDERS = ['code', 'most', 'fewest'] as const;
+export type OrderName = typeof ORDERS[number];
+export const orderOf = (value: string | null): OrderName | null => (ORDERS as readonly string[]).includes(value ?? '') ? value as OrderName : null;
+export type CodePlace = { from: number[] | null; after: { shuffle: number; id: number } | null; tag?: string | null };
+/** A publication's tag in a ranked cursor: eight hex digits of its FNV-1a hash. */
+export const publicationTag = (pub: string) => {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < pub.length; i++) hash = Math.imul(hash ^ pub.charCodeAt(i), 0x01000193) >>> 0;
+  return hash.toString(16).padStart(8, '0');
+};
+export const codeCursorText = (at: number[], after: CodePlace['after'], tag: string | null = null) => {
+  const key = `${tag ? 'r' + tag : 'u'}.${at.map(point => point.toString(16)).join('-')}`;
+  return after ? `${key}.${after.shuffle}.${publicId(after.id)}` : key;
 };
 export function codeCursorOf(text: string | null): CodePlace {
-  if (text === null) return { from: null, after: null };
-  const parts = text.split('.');
-  if (parts[0] === 'u' && /^[0-9a-f]{1,6}(-[0-9a-f]{1,6}){0,15}$/.test(parts[1] ?? '')) {
-    const from = parts[1].split('-').map(hex => parseInt(hex, 16));
-    if (parts.length === 2) return { from, after: null };
+  if (text === null) return { from: null, after: null, tag: null };
+  const parts = text.split('.'), lead = /^(u|r([0-9a-f]{8}))$/.exec(parts[0]);
+  if (lead && /^[0-9a-f]{1,6}(-[0-9a-f]{1,6}){0,63}$/.test(parts[1] ?? '')) {
+    const from = parts[1].split('-').map(hex => parseInt(hex, 16)), tag = lead[2] ?? null;
+    if (parts.length === 2) return { from, after: null, tag };
     const crop = parts.length === 4 && /^\d{1,10}$/.test(parts[2]) ? cropOf(parts[3]) : null;
-    if (crop !== null) return { from, after: { shuffle: Number(parts[2]), id: crop } };
+    if (crop !== null) return { from, after: { shuffle: Number(parts[2]), id: crop }, tag };
   }
   throw new Problem(422, 'Invalid cursor.');
 }
-export type Coded = { char: number; n: number; at: number[] };
+/** A character in an order: its crops (`n`), its key (`at`), and the heading it stands under with that
+ *  heading's crops: itself in code-point order, its grapheme's head otherwise. */
+export type Coded = { char: number; text: string; n: number; at: number[]; head: string; total: number };
 const comparePoints = (a: number[], b: number[]) => {
   for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i];
   return a.length - b.length;
@@ -633,19 +650,45 @@ export function codeIndex(order: Coded[], { from, after }: CodePlace): { at: num
   while (low < high) { const mid = (low + high) >> 1; if (comparePoints(order[mid].at, from) < 0) low = mid + 1; else high = mid; }
   return { at: low, after: low < order.length && comparePoints(order[low].at, from) === 0 ? after : null };
 }
-/** The characters whose crops a filter keeps, in code-point order, each with its count. */
-export function codeOrder(cells: (Row & { n: number })[], chars: ReadonlyMap<number, { text: string }>, f: Filter): Coded[] {
+// A rank fits a key's six hex digits.
+const RANK_TOP = 0xffffff;
+/** The characters whose crops a filter keeps, in the order named, each with its count. `published` counts
+ *  the publication's own cells at the head of `cells`, which rank the graphemes. */
+export function codeOrder(cells: (Row & { n: number })[], chars: ReadonlyMap<number, CharInfo | { text: string; grapheme?: string }>, f: Filter, order: OrderName = 'code', published = cells.length): Coded[] {
   const by = new Map<number, number>();
   // The reviews since the publication count as signed cells, so a character's are summed before one with none is left out.
   for (const c of cells) if (c.char !== null && chars.has(c.char) && matches(f, c)) by.set(c.char, (by.get(c.char) ?? 0) + c.n);
   for (const [char, n] of by) if (n <= 0) by.delete(char);
   // Each text's code points are read once: the comparison runs some hundred thousand times on the whole collection.
-  const points = (char: number) => [...chars.get(char)!.text].map(c => c.codePointAt(0)!);
-  return [...by].map(([char, n]) => ({ char, n, at: points(char) })).sort((a, b) => comparePoints(a.at, b.at) || a.char - b.char);
+  const points = (text: string) => [...text].map(c => c.codePointAt(0)!);
+  if (order === 'code') {
+    return [...by].map(([char, n]) => { const text = chars.get(char)!.text; return { char, text, n, at: points(text), head: text, total: n } })
+      .sort((a, b) => comparePoints(a.at, b.at) || a.char - b.char);
+  }
+  // A character's grapheme is its head's key (`U+306F`), the head's own text in the counts kept before keys.
+  const heads = new Map<string, string>();
+  const headOf = (char: number) => {
+    const info = chars.get(char)!, key = info.grapheme || info.text;
+    let head = heads.get(key);
+    if (head === undefined) heads.set(key, head = /^U\+[0-9A-F]{4,6}( U\+[0-9A-F]{4,6})*$/.test(key) ? graphemeText(key) : key);
+    return head;
+  };
+  const ranked = new Map<string, number>(), totals = new Map<string, number>();
+  for (let i = 0; i < published && i < cells.length; i++) {
+    const c = cells[i];
+    if (c.char !== null && chars.has(c.char) && matches(f, c)) ranked.set(headOf(c.char), (ranked.get(headOf(c.char)) ?? 0) + c.n);
+  }
+  for (const [char, n] of by) totals.set(headOf(char), (totals.get(headOf(char)) ?? 0) + n);
+  return [...by].map(([char, n]) => {
+    const head = headOf(char), text = chars.get(char)!.text, rank = Math.min(Math.max(ranked.get(head) ?? 0, 0), RANK_TOP);
+    // After the rank, the head's code points and a 0 (no code point is 0, so a longer head sorts apart),
+    // then 0 for the head itself and 1 for the other characters, in code-point order.
+    return { char, text, n, at: [order === 'most' ? RANK_TOP - rank : rank, ...points(head), 0, text === head ? 0 : 1, ...points(text)], head, total: totals.get(head)! };
+  }).sort((a, b) => comparePoints(a.at, b.at) || a.char - b.char);
 }
-// The order an isolate worked out last, by publication and filter, for a minute: sorting every character
-// takes a tenth of a second, and a page reads on past counts that moved since. A writer, whose requests
-// come with the lag at 0, has it worked out again, so a character its save gave a first crop is listed.
+// The order an isolate worked out last, by publication, order and filter, for a minute: sorting every
+// character takes a tenth of a second, and a page reads on past counts that moved since. A writer, whose
+// requests come with the lag at 0, has it worked out again, so a character its save gave a first crop is listed.
 const codeOrders = new Map<string, { until: number; order: Coded[] }>();
 export function codeOrderKept(env: Env, key: string, work: () => Coded[], now = Date.now()): Coded[] {
   if (!(Number(env.CATALOGUE_LAG) > 0)) return work();
@@ -664,11 +707,12 @@ export const codeGroupQuery = (f: Filter) => {
     : 'crop_deal WHERE char IN (SELECT value FROM json_each(?)) AND char IS NOT NULL AND kind=0 AND kind<2';
   return { sql: `SELECT id,shuffle,char FROM crops INDEXED BY ${index}${rest.sql} LIMIT ?`, values: [...(styles ?? []), ...rest.values] };
 };
-/** One page of a listing in code-point order from `place`: the crops, and the cursor of the next page,
- *  null past the last character. */
-export async function codePage(env: Env, order: Coded[], f: Filter, categories: number[], priorities: number[], place: CodePlace, limit: number, exclude: Set<number>) {
+/** One page of a listing in an order of characters from `place`: the crops, the cursor of the next page,
+ *  null past the last character, and the characters the page reached (`from` up to `to`). */
+export async function codePage(env: Env, order: Coded[], f: Filter, categories: number[], priorities: number[], place: CodePlace, limit: number, exclude: Set<number>, tag: string | null = null) {
   const ids: number[] = [];
   let { at, after } = codeIndex(order, place);
+  const first = at;
   // Characters up to `alone` are read one at a time: a read of several together came back fuller than their counts.
   let alone = -1;
   for (let reads = 0; ids.length < limit && at < order.length && reads < 8; reads++) {
@@ -722,8 +766,11 @@ export async function codePage(env: Env, order: Coded[], f: Filter, categories: 
       if (ids.length >= limit) break;
     }
   }
-  return { ids, next: at < order.length ? codeCursorText(order[at].at, after) : null };
+  return { ids, next: at < order.length ? codeCursorText(order[at].at, after, tag) : null, from: first, to: Math.min(after ? at + 1 : at, order.length) };
 }
+/** The heading each character of a page stands under, and its crops, by the character's text. */
+export const codeHeads = (order: Coded[], from: number, to: number) =>
+  Object.fromEntries(order.slice(from, to).map(entry => [entry.text, [entry.head, entry.total]]));
 
 // The members of a grapheme a round names, by the grapheme table: は's family is は, ハ and its
 // hentaigana. A key that names no family is its own text alone, and so is one that names a family's
@@ -856,7 +903,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   const kept = listingKey ? await caches.default.match(listingKey) : undefined;
   if (kept) { timing.step('listing-hit'); return await kept.json(); }
   // The productions are read beside the counts; a count naming one the isolate does not hold reads them again.
-  const [{ pub, through_gen, cells, chars, meta }, held, known] = await Promise.all([collectedCounts(env, version, timing), codeNames(env),
+  const [{ pub, through_gen, cells, published, chars, meta }, held, known] = await Promise.all([collectedCounts(env, version, timing), codeNames(env),
     timing.beside('productions', productionKeys(env))]);
   const publication = { pub, through_gen };
   const missingProductions = [...meta.productions].some(p => !known.has(p));
@@ -1057,14 +1104,19 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
     }
     total = only ? null : head.length + claimed.length + listedCount(filter) - left - skippedOrHead(0, filter) + (corpus ? glyphTotal - skippedOrHead(1, corpusFilter) : bookGlyphs ? glyphTotal : 0);
   }
-  // Code-point order lists a browse page's crops by character; a book's and a family's stay dealt from the seed.
-  // A state narrows no index range, so a listing by state stays dealt from the seed too.
-  const coded = q.get('order') === 'code' && !review && !flaggedView && wantedState === null && stateParam !== 'skipped' && books === null && family === null
-    ? codeOrderKept(env, JSON.stringify([pub, filter.chars && [...filter.chars], filter.category, filter.excludeCategory, filter.style, filter.styles && [...filter.styles],
-      filter.state, filter.withheld, filter.productions && [...filter.productions]]), () => codeOrder(cells, chars, filter)) : null;
+  // An order of characters lists a browse page's crops by character; a book's and a family's stay dealt from
+  // the seed. A state narrows no index range, so a listing by state stays dealt from the seed too.
+  const ordered = orderOf(q.get('order'));
+  const coded = ordered && !review && !flaggedView && wantedState === null && stateParam !== 'skipped' && books === null && family === null
+    ? codeOrderKept(env, JSON.stringify([pub, ordered, filter.chars && [...filter.chars], filter.category, filter.excludeCategory, filter.style, filter.styles && [...filter.styles],
+      filter.state, filter.withheld, filter.productions && [...filter.productions]]), () => codeOrder(cells, chars, filter, ordered, published)) : null;
   if (coded) total = coded.reduce((sum, entry) => sum + entry.n, 0);
-  const dealt = !wantsRows ? { ids: [], next: null }
-    : coded ? await codePage(env, coded, filter, categoryCodes, priorities, codeCursorOf(cursor), limit, exclude)
+  // A ranked listing continues only under the publication its cursor ranked by; under another it says the
+  // order moved, and the reader starts it again.
+  const place = coded ? codeCursorOf(cursor) : null, tag = coded && ordered !== 'code' ? publicationTag(pub) : null;
+  const moved = place !== null && place.from !== null && (place.tag ?? null) !== tag;
+  const dealt: { ids: number[]; next: string | null; from?: number; to?: number } = !wantsRows || moved ? { ids: [], next: null }
+    : coded ? await codePage(env, coded, filter, categoryCodes, priorities, place!, limit, exclude, tag)
     : await page(env, stages, start(seed), cursor, limit, exclude);
   timing.step('page');
   const ids = dealt.ids;
@@ -1127,8 +1179,9 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
     categories = facets.categories.flatMap(c => { const n = Math.min(by.get(`${c.label} ${c.grapheme}`) ?? 0, c.pending); return n ? [{ ...c, pending: n }] : [] });
   }
   const roundMembers = members ? (excludeGroup ? members.texts.filter(t => categoryOf(t) !== excludeGroup) : members.texts) : null;
-  // `order` says a listing is in code-point order; any other is dealt from the seed.
-  const body = { total, next: dealt.next, has_more: dealt.next !== null, ...(coded ? { order: 'code' } : {}), available: Object.values(facets.counts).reduce((a, b) => a + b, 0),
+  // `order` names the order of characters a listing is in, and `heads` the heading each character of the page
+  // stands under with its crops; a listing without is dealt from the seed.
+  const body = { total, next: dealt.next, has_more: dealt.next !== null, ...(coded ? { order: ordered, heads: codeHeads(coded, dealt.from ?? 0, dealt.to ?? 0), ...(moved ? { moved: true } : {}) } : {}), available: Object.values(facets.counts).reduce((a, b) => a + b, 0),
     counts: facets.counts, purpose, production, review_limit: ROUND_MAX, review_epoch: await siteValue(env, 'review_epoch') || 0,
     query: q.get('q'), ...(scoped ? { grapheme: { code_point: grapheme, char: graphemeText(grapheme), members: roundMembers! } } : head ? { head } : {}),
     categories: withCategories ? categories : [], documents: withDocuments ? facets.documents : [],

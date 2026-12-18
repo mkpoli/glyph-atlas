@@ -2032,5 +2032,9 @@
   "ziLink.aria": "zi.toolsニ於テ{char}ヲ引ク",
   "ziLink.text": "zi.tools ↗",
   "explore.order.code": "Unicode順",
-  "explore.codeOrder.about": "截片ヲ一字毎ニ、符號位置ノ順ニ並ブ"
+  "explore.codeOrder.about": "截片ヲ一字毎ニ、符號位置ノ順ニ並ブ",
+  "explore.order.each.one": "字種毎ニ字形{count}",
+  "explore.order.each.other": "字種毎ニ字形{count}",
+  "explore.mostOrder.about": "截片ヲ字種毎ニ、多キ順ニ並ブ",
+  "explore.fewestOrder.about": "截片ヲ字種毎ニ、少ナキ順ニ並ブ"
 }

@@ -1,6 +1,6 @@
 import { redirect } from '@sveltejs/kit'
 import { catalogue, request, shuffleSeed } from '$lib/client.js'
-import { characterAddress, collectionAddress, graphemeAddress } from '$lib/addresses.js'
+import { LISTING_ORDERS, characterAddress, collectionAddress, graphemeAddress } from '$lib/addresses.js'
 import { keyText } from '$lib/codePoints.js'
 import { localize } from '$lib/i18n.svelte.js'
 import { hasCharacterPage, pointOf } from '$lib/issues.js'
@@ -23,7 +23,7 @@ export async function load({ fetch, params, url }) {
   const q = url.searchParams.get('q')?.trim() ?? '', grapheme = url.searchParams.get('grapheme') ?? '', work = url.searchParams.get('work') ?? ''
   const group = GROUPS.includes(url.searchParams.get('group')) ? url.searchParams.get('group') : 'all'
   const style = styleParam(url.searchParams.get('style') ?? '')
-  const order = url.searchParams.get('order') === 'code' ? 'code' : ''
+  const order = LISTING_ORDERS.includes(url.searchParams.get('order')) ? url.searchParams.get('order') : ''
   const display = { reviewed: url.searchParams.get('reviewed') ?? '', withheld: url.searchParams.get('withheld') ?? '', layout: url.searchParams.get('layout') ?? '', ink: url.searchParams.get('ink') ?? '' }
   const withheldShown = display.withheld === 'show'
   // One character opens its grapheme by default; an explicit `U+XXXX` code point opens that form.
