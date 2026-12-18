@@ -844,6 +844,9 @@ def _cmd_switch(args, site=None) -> int:
         if short:
             sys.exit(f"{len(short)} new pack(s) missing or short in the bucket, for example {short[:3]}; upload them first")
         shards, moved, skipped = repoint_shards(media_dir, moves)
+        if shards:
+            # Whoever sends these shards, this run or a publish after a stop, cached ones name the old packs for a day.
+            write_json(work / "state.json", {**read_json(work / "state.json", {}), "switched_at": time.time()})
         print(f"image map: {moved} keys moved in {len(shards)} shards, {skipped} left where they are", flush=True)
 
     unresolved = 0
@@ -916,6 +919,7 @@ def _cmd_prune(args, site=None) -> int:
     lock = hold_lock(out) if args.apply else None  # noqa: F841 -- held until exit
     if unfinished_publish(out):
         sys.exit("an earlier publish is unfinished; run a publish to finish it first")
+    site = site or (Site(out) if args.apply else None)
     _dead, counts = audit(out / "atlas.sqlite", out / "pages", None)
     if counts["stripped"]:
         sys.exit(f"{counts['pages_stripped']} bundle(s) still carry contexts a switch would strip; run switch again")
@@ -928,7 +932,6 @@ def _cmd_prune(args, site=None) -> int:
           f"removed {removed} keys ({freed / 1e9:.2f} GB) in {len(shards)} shards", flush=True)
     if not args.apply:
         return 0
-    site = site or Site(out)
     sent = site.send_shards()
     now = time.time()
     retired = read_json(work / "retired.json", [])
@@ -966,6 +969,7 @@ def _cmd_delete(args, site=None) -> int:
     lock = hold_lock(out) if args.apply else None  # noqa: F841 -- held until exit
     if unfinished_publish(out):
         sys.exit("an earlier publish is unfinished; run a publish to finish it first")
+    site = site or (Site(out) if args.apply else None)
     # A switch run again after the prune repoints keys anew, and cached shards name the old packs for a day.
     wait = read_json(work / "state.json", {}).get("switched_at", 0) + MIN_RETIRE_AGE_SECONDS - time.time()
     if args.apply and wait > 0:
@@ -984,7 +988,6 @@ def _cmd_delete(args, site=None) -> int:
         return 0
     if (out / "media" / "unsent").exists():
         sys.exit("out/media/unsent lists shards the bucket has not received; send them (a publish does) before deleting")
-    site = site or Site(out)
     site.delete_packs(deletable)
     now = time.time()
     gone = set(deletable)

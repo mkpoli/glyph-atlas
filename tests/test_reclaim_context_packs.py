@@ -369,3 +369,17 @@ def test_legacy_packs_and_content_types_survive(reclaim, tmp_path):
     assert reclaim.shard_place(after, one[3:]) == ("pack-0002.bin", 0, 100, None)
     assert reclaim.shard_place(after, two[3:]) == ("packs/new.bin", 5, 100, "image/png")
     assert dead[3:] not in after["keys"] and after["objects"] == ["pack-0002.bin", "packs/new.bin"]
+
+
+def test_a_switch_that_stops_before_sending_its_shards_still_starts_the_hold(reclaim, tmp_path):
+    store = hosted_store(reclaim, tmp_path, 1)
+    (store.work / "plan.json").write_text(json.dumps({"dead": [], "compact": ["packs/old.bin"], "sizes": {}}))
+    move = {"key": key("1"), "old": "packs/old.bin", "new": "packs/new.bin", "offset": 0, "size": 100, "type": None}
+    (store.work / "moves.jsonl").write_text(json.dumps(move) + "\n")
+    store.bucket["packs/new.bin"] = b"c" * 100
+    store.send_shards = lambda: (_ for _ in ()).throw(SystemExit("upload to v3/media/ failed"))
+    before = time.time()
+    with pytest.raises(SystemExit, match="v3/media"):
+        reclaim._cmd_switch(store.args(), site=store)
+    assert json.loads((store.work / "state.json").read_text())["switched_at"] >= before
+    assert (store.out / "media" / "unsent").exists() and store.place("1")[0] == "packs/new.bin"
