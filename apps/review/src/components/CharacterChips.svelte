@@ -237,14 +237,15 @@
           {@render arrangeControls()}
         </div>
       </div>
-    {:else if kanaGroups}
+    {/if}
+    {#if kanaGroups}
       <div class="layer-row">
         <span class="layer-label">{t('chips.jibo')}</span>
         <div class="variant-chips">
           {#each kanaGroups.filter(g => g.label) as group (group.id)}
             <span class="variant structure" aria-current={structure?.id === group.id ? 'page' : undefined}>{#if structure?.id === group.id}<ScriptText text={group.label} script="han" lang="zh" titled={false} />{:else}<a class="structure-link" href={localize(structureAddress(group.id, grapheme?.code_point))}><ScriptText text={group.label} script="han" lang="zh" titled={false} /></a>{/if}<span class="sharing">{#each group.items as m (m.code_point)}<ScriptText text={m.char} script={m.script} titled={false} />{/each}</span></span>
           {/each}
-          {@render arrangeControls()}
+          {#if !composed.length}{@render arrangeControls()}{/if}
         </div>
       </div>
     {/if}

@@ -57,6 +57,21 @@ try {
   assert(a.includes('あ') && kana.every(char => a.includes(char)), `あ's board does not list its forms ${JSON.stringify(kana)}: ${JSON.stringify(a)}`)
   console.log(`PASS あ's board lists its ${kana.length} forms`)
   await shoot('board-kana')
+  // Filed under a 構形, あ stands in the 構形 row, and the 字母 row stays.
+  await browser.evaluate(`${board}.close()`)
+  const filed = await browser.evaluate(`(async () => {
+    const response = await fetch('/atlas/forms/' + encodeURIComponent('あ') + '/structure', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: crypto.randomUUID(), char: '安', replace: true }) })
+    return response.status + ' ' + await response.text()
+  })()`)
+  assert(filed.startsWith('2'), `あ could not be filed under 安's 構形: ${filed}`)
+  await browser.goto(`${service.base}/en/character/U+3042`, { waitFor: '!!document.querySelector(".character-members")', timeout: 90000 })
+  await browser.waitFor(`[...document.querySelectorAll('.layer-label')].some(label => label.textContent.trim() === 'Structure')`, 30000)
+  const rows = await browser.evaluate(`[...document.querySelectorAll('.layer-row > .layer-label')].map(label => label.textContent.trim())`)
+  assert(rows.includes('Structure') && rows.includes('Jibo'), `あ's page lost a row once あ was filed: ${JSON.stringify(rows)}`)
+  assert(await browser.evaluate(`document.querySelectorAll('.arrange').length`) === 1, 'あ\'s page offers Arrange more than once')
+  await shoot('kana-filed')
+  console.log('PASS a filed kana keeps its 字母 row beside its 構形')
   assert(!errors.length, 'page errors: ' + errors.join('; '))
   console.log('PASS 事\'s 構形 board lists its drawn forms')
 } finally {
