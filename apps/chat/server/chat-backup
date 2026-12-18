@@ -1,0 +1,64 @@
+#!/bin/bash
+# Nightly backup of the community chat: the homeserver's database and media (snapshotted while it is
+# stopped for a few seconds), the bridges' databases (copied with SQLite's online backup) and every
+# service's configuration. The archive is encrypted to /etc/chat-backup.recipient, whose private key is
+# not on this server, and uploaded in parts to the R2 bucket glyph-atlas-chat-backup (credentials in
+# /etc/chat-backup.env): every night under daily/, which the bucket deletes after 30 days, and on the
+# 1st of a month also under monthly/, kept a year. Nothing the size of the media is written to this
+# disk: the snapshot is hard links and the archive passes through one part at a time.
+# `chat-backup --local FILE` writes the encrypted archive to FILE instead of uploading it.
+# Installed as /usr/local/sbin/chat-backup.
+set -euo pipefail
+services="continuwuity mautrix-discord mautrix-telegram heisenbridge qq-bridge wecom-bridge ids-bot fish-bot parenbot"
+homeserver=/var/lib/continuwuity/db
+# The work directory shares a filesystem with the homeserver's data so the snapshot can be hard links.
+# A run that was killed leaves its directory behind, and its links keep deleted media on the disk.
+find /var/tmp -maxdepth 1 -name 'chat-backup.*' -mmin +360 -exec rm -rf {} +
+work=$(mktemp -d /var/tmp/chat-backup.XXXXXX); trap 'rm -rf "$work"; systemctl start $services || true' EXIT
+sqlite_copy() { python3 -c 'import sqlite3,sys; s=sqlite3.connect(sys.argv[1]); d=sqlite3.connect(sys.argv[2]); s.backup(d)' "$1" "$2"; }
+mkdir -p "$work/data"
+for bridge in mautrix-discord mautrix-telegram; do
+  mkdir -p "$work/data/$bridge"
+  for db in /var/lib/$bridge/*.db; do sqlite_copy "$db" "$work/data/$bridge/$(basename "$db")"; done
+  cp /var/lib/$bridge/*.yaml "$work/data/$bridge/"
+done
+mkdir -p "$work/data/heisenbridge"; cp /var/lib/heisenbridge/*.yaml "$work/data/heisenbridge/"
+mkdir -p "$work/data/qq-bridge"
+sqlite_copy /var/lib/qq-bridge/state.sqlite3 "$work/data/qq-bridge/state.sqlite3"
+cp /var/lib/qq-bridge/config.toml /var/lib/qq-bridge/registration.yaml "$work/data/qq-bridge/"
+mkdir -p "$work/data/wecom-bridge"
+if [ -f /var/lib/wecom-bridge/state.sqlite3 ]; then sqlite_copy /var/lib/wecom-bridge/state.sqlite3 "$work/data/wecom-bridge/state.sqlite3"; fi
+cp /var/lib/wecom-bridge/config.toml /var/lib/wecom-bridge/registration.yaml "$work/data/wecom-bridge/"
+systemctl stop continuwuity
+# Media files and RocksDB table files never change once written, so links hold their state; the
+# logs, manifest and options are rewritten by the running server and are copied.
+cp -al "$homeserver" "$work/data/continuwuity-db"
+find "$work/data/continuwuity-db" -maxdepth 1 -type f ! -name '*.sst' -print0 |
+  while IFS= read -r -d '' file; do cp -a --remove-destination "$homeserver/${file##*/}" "$file"; done
+# A service that fails to start is reported by its own unit; the backup goes on.
+systemctl start $services || true
+name="chat-$(date -u +%Y%m%dT%H%MZ).tar.zst.age"
+archive() {
+  tar -C "$work" -cf - data -C / opt/qq-bridge/src opt/wecom-bridge/src etc/continuwuity etc/cloudflared etc/caddy etc/systemd/system etc/chat-backup.recipient \
+    | nice zstd -q -6 -T0 | age -r "$(cat /etc/chat-backup.recipient)"
+}
+if [ "${1:-}" = --local ]; then
+  archive > "$2"
+  echo "backed up $name to $2 ($(du -h "$2" | cut -f1))"
+else
+  set -a; . /etc/chat-backup.env; set +a
+  remote="r2:glyph-atlas-chat-backup"
+  targets="daily"; if [ "$(date -u +%d)" = 01 ]; then targets="daily monthly"; fi
+  export work remote name targets
+  # Each part overwrites the one before it once that is uploaded, so a run needs PART of free space.
+  upload='cat > "$work/part"; for target in $targets; do rclone copyto "$work/part" "$remote/$target/$name/$FILE" --s3-no-check-bucket || exit 1; done'
+  # A failed archive must not stay in the bucket looking like a backup.
+  if ! archive | split -b "${PART:-1G}" -d -a 3 --filter="$upload" - part-; then
+    for target in $targets; do rclone purge "$remote/$target/$name" --s3-no-check-bucket 2>/dev/null || true; done
+    exit 1
+  fi
+  # Only a backup that holds `complete` is whole; parts without it are a run that was cut off.
+  rclone size "$remote/daily/$name" --s3-no-check-bucket > "$work/complete"
+  for target in $targets; do rclone copyto "$work/complete" "$remote/$target/$name/complete" --s3-no-check-bucket; done
+  echo "backed up $name ($(rclone size "$remote/daily/$name" --s3-no-check-bucket | sed -n 's/^Total size: //p'))"
+fi
