@@ -1,31 +1,33 @@
-"""Reclaim R2 storage from legacy per-crop context_image cutouts on hosted pages.
+"""Reclaim R2 storage from per-crop context cutouts on pages that carry a hosted page photograph.
 
-Five staged, dry-run-by-default subcommands preserve zero-downtime serving across the 24 h
-`MEDIA_SHARD_SECONDS` edge cache window:
+The viewer draws such a crop's surroundings from `page.photo`, so its `context_image` is unused weight.
+Image bytes sit in shared packs (`packs/<sha256>.bin`) beside crops and photographs that stay, so a
+pack is freed by copying what survives into new packs and deleting the old one. The stages run in
+order; each reads the state the one before left in the work folder (`out/reclaim/` by default), is a
+dry run without `--apply`, and can be run again after a stop.
 
-1. `rewrite-bundles` — read each live page at its `(id, rev)` from `atlas.sqlite`, strip
-   `context_image`/`context_box`/`context_image_place` from eligible crops on pages carrying a
-   hosted `page.photo`, set `context_basis = "page_photo"`, write bumped `<id>-<rev+1>.json.gz`
-   bundles, update `atlas.sqlite` `pages.rev` when `--apply` is set (keeping the publisher mirror
-   in sync so the next publish never reuses `<id>-<rev+1>`), and emit guarded D1 SQL.
-2. `plan-prune` — load every live page bundle at its exact `(id, rev)` from `atlas.sqlite`
-   (including `page.photo`, `cuts`, and `encodings`), require an explicit `--candidates` file,
-   prune only unreferenced candidate keys from `v3/media/` shards, and queue changed shards in
-   `media/unsent`.
-3. `compact-packs` — identify both fully dead packs (0 live keys) and fragmented packs, stream
-   surviving byte ranges into new content-addressed `packs/<sha256>.bin` files locally, record
-   retirement intent (`status: "pending_upload"`) BEFORE repointing `v3/media/` shards, and queue
-   changed shards in `media/unsent`. Upload new packs to R2 before uploading `media/unsent`.
-4. `mark-uploaded` — stamp `uploaded_at` on `pending_upload` entries in `retired-packs.json` once
-   both the new packs and the repointed `v3/media/` shards are confirmed live in R2.
-5. `delete-retired` — verify every pack in `retired-packs.json` has `uploaded_at` aged >= 25 h
-   (> 24 h edge cache TTL) and is referenced by zero `v3/media/` shards, then emit the verified
-   deletable object list (`--out-list`) for R2 deletion.
+1. `plan` reads every live page bundle, lists the context keys no bundle would still name once the
+   bundles are rewritten (`dead-keys.txt`), and chooses the packs to retire among the packs those keys
+   sit in (`plan.json`). A pack that holds none of them is never touched. With `--records-dir` it
+   also reads the corpus records; `prune` always does, so a key a record names is kept either way
+   and its old pack stays.
+2. `compact` copies the surviving images of the chosen packs into new content-addressed packs and
+   records each move in `moves.jsonl`. It changes nothing shared and needs only the image map, the
+   dead keys and the plan, so it can run on another machine against the bucket (`--remote`).
+3. `switch` holds the publish lock. It points the image map at the new packs, rewrites each affected
+   bundle once (contexts stripped, `image_place` pointers moved), uploads the bundles, moves
+   `pages.rev` in D1 and in `atlas.sqlite`, and sends the changed shards. Old and new packs both stay
+   readable, so every cached bundle and shard keeps working.
+4. `prune`, at least 24 h later (the edge keeps a bundle entry that long), audits again and takes the
+   dead keys that are still unnamed out of the image map.
+5. `delete`, at least 25 h after that (the edge keeps a shard for 24 h), deletes each retired pack
+   that no shard and no bundle pointer names any more.
 """
 
 from __future__ import annotations
 
 import argparse
+import fcntl
 import gzip
 import hashlib
 import json
@@ -33,20 +35,31 @@ import math
 import os
 import re
 import sqlite3
+import subprocess
 import sys
+import tempfile
 import time
 from collections import defaultdict
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Iterable
 
+ROOT = Path(__file__).resolve().parents[2]
+HERE = Path(os.environ.get("ATLAS3_DIR", ROOT / "work/atlas-v3"))
+DATABASE = "glyph-atlas-v3"
 HOSTED_MEDIA_RE = re.compile(r"^/atlas/media/([a-f0-9]{64})\.webp$")
+MEDIA_URL_RE = re.compile(rb"/atlas/media/([a-f0-9]{64})\.webp")
 DEFAULT_PACK_BYTES = 64 * 1024 * 1024
 DEFAULT_MIN_WASTE_RATIO = 0.30
 DEFAULT_MIN_WASTE_BYTES = 5 * 1024 * 1024
+# `BUNDLE_EDGE_SECONDS` in `apps/cloudflare/src/atlas3.ts`: a cached entry may name a context this long.
+BUNDLE_HOLD_SECONDS = 24 * 3600
 # Strictly exceeds `MEDIA_SHARD_SECONDS = 86400` in `apps/cloudflare/src/atlas3Media.ts`.
 MIN_RETIRE_AGE_SECONDS = 25 * 3600
 WEBP = "image/webp"
+CONTEXT_FIELDS = ("context_image", "context_box", "context_image_place")
+PLACED = (("image", "image_place"), ("context_image", "context_image_place"))
+Place = tuple[str, int, int]
 
 
 def media_key(url: str | None) -> str | None:
@@ -97,178 +110,188 @@ def _crop_matches_page_photo(entry: dict) -> bool:
     ):
         return False
     scale = entry.get("source_scale", [1, 1])
-    if not (
-        isinstance(scale, list)
-        and len(scale) >= 2
-        and _valid_positive_number(scale[0])
-        and _valid_positive_number(scale[1])
-    ):
-        return False
-    return True
+    return isinstance(scale, list) and len(scale) >= 2 and _valid_positive_number(scale[0]) and _valid_positive_number(scale[1])
 
 
-def rewrite_bundle(bundle: dict) -> tuple[dict | None, set[str]]:
-    """Strip per-crop `context_image` cutouts from a hosted-page bundle (including `cuts[]`).
+def _moved(item: dict, place_of: Callable[[str, list], Place | None]) -> dict | None:
+    out = None
+    for url_field, place_field in PLACED:
+        place = item.get(place_field)
+        key = media_key(item.get(url_field))
+        if key is None or not isinstance(place, list) or len(place) < 3:
+            continue
+        new = place_of(key, place)
+        if new is not None and list(new) != place[:3]:
+            out = dict(item) if out is None else out
+            out[place_field] = [*new, *place[3:]]
+    return out
 
-    Only strips pages carrying a hosted `page.photo` (where pixel coordinates match the cached
-    source file). IIIF-only pages are left untouched because IIIF `service` full-size dimensions
-    can differ from downscaled scan coordinates.
+
+def move_places(entry: dict, place_of: Callable[[str, list], Place | None]) -> dict | None:
+    """`entry` with its pack pointers (its own, its `cuts`' and its `encodings`') set to what
+    `place_of(key, place)` answers, or None when none moves."""
+    changed = _moved(entry, place_of)
+    current = changed or entry
+    for field in ("cuts", "encodings"):
+        items = current.get(field)
+        if not isinstance(items, list):
+            continue
+        rebuilt = [(_moved(item, place_of) or item) if isinstance(item, dict) else item for item in items]
+        if any(new is not old for new, old in zip(rebuilt, items)):
+            current = {**current, field: rebuilt}
+            changed = current
+    return changed
+
+
+def _strip_entry(entry: dict, stripped: set[str]) -> dict | None:
+    """`entry` without its context cutout and its historical cuts' cutouts, or None when it has none."""
+    has_context = any(k in entry for k in CONTEXT_FIELDS)
+    cuts = entry.get("cuts")
+    rebuilt_cuts = None
+    if isinstance(cuts, list) and any(isinstance(c, dict) and any(k in c for k in CONTEXT_FIELDS) for c in cuts):
+        rebuilt_cuts = []
+        for cut in cuts:
+            if isinstance(cut, dict) and any(k in cut for k in CONTEXT_FIELDS):
+                if key := media_key(cut.get("context_image")):
+                    stripped.add(key)
+                cut = {k: v for k, v in cut.items() if k not in CONTEXT_FIELDS}
+            rebuilt_cuts.append(cut)
+    if not has_context and rebuilt_cuts is None:
+        return None
+    if key := media_key(entry.get("context_image")):
+        stripped.add(key)
+    updated = {k: v for k, v in entry.items() if k not in CONTEXT_FIELDS}
+    if rebuilt_cuts is not None:
+        updated["cuts"] = rebuilt_cuts
+    if has_context:
+        updated["context_basis"] = "page_photo"
+    return updated
+
+
+def rewrite_bundle(
+    bundle: dict,
+    place_of: Callable[[str, list], Place | None] | None = None,
+) -> tuple[dict | None, set[str]]:
+    """The bundle one revision on, with the keys of the contexts it no longer names, or (None, set())
+    when nothing changes.
+
+    Contexts are stripped only on pages carrying a hosted `page.photo`, whose pixels are the cached
+    source file's. A page served only by IIIF keeps its cutouts, because the service's full size can
+    differ from the scan the boxes were measured on. With `place_of`, pack pointers move on any page.
     """
-    if not has_hosted_page_photo(bundle.get("page")):
-        return None, set()
-
     crops = bundle.get("crops")
     if not isinstance(crops, list):
         return None, set()
-
+    strip = has_hosted_page_photo(bundle.get("page"))
     changed = False
     stripped: set[str] = set()
-    new_crops: list[dict] = []
+    new_crops: list = []
     for entry in crops:
-        if not _crop_matches_page_photo(entry):
-            new_crops.append(entry)
-            continue
-
-        ctx_key = media_key(entry.get("context_image"))
-        has_legacy_ctx = any(k in entry for k in ("context_image", "context_box", "context_image_place"))
-
-        # Historical `cuts[]` only serve `cut.image` (the tiny crop); strip legacy `cut.context_image`.
-        cuts = entry.get("cuts")
-        cuts_changed = False
-        new_cuts = cuts
-        if isinstance(cuts, list):
-            rebuilt_cuts = []
-            for cut in cuts:
-                if isinstance(cut, dict) and any(k in cut for k in ("context_image", "context_box", "context_image_place")):
-                    if ck := media_key(cut.get("context_image")):
-                        stripped.add(ck)
-                    rebuilt_cuts.append({k: v for k, v in cut.items() if k not in ("context_image", "context_box", "context_image_place")})
-                    cuts_changed = True
-                else:
-                    rebuilt_cuts.append(cut)
-            if cuts_changed:
-                new_cuts = rebuilt_cuts
-
-        if not has_legacy_ctx and not cuts_changed:
-            new_crops.append(entry)
-            continue
-
-        updated = {
-            k: v
-            for k, v in entry.items()
-            if k not in ("context_image", "context_box", "context_image_place")
-        }
-        if cuts_changed:
-            updated["cuts"] = new_cuts
-        if has_legacy_ctx:
-            updated["context_basis"] = "page_photo"
-        new_crops.append(updated)
-        changed = True
-        if ctx_key:
-            stripped.add(ctx_key)
-
+        if strip and _crop_matches_page_photo(entry) and (updated := _strip_entry(entry, stripped)) is not None:
+            entry, changed = updated, True
+        if place_of is not None and isinstance(entry, dict) and (moved := move_places(entry, place_of)) is not None:
+            entry, changed = moved, True
+        new_crops.append(entry)
     if not changed:
         return None, set()
-
-    next_bundle = dict(bundle)
-    next_bundle["rev"] = int(bundle["rev"]) + 1
-    next_bundle["crops"] = new_crops
-    return next_bundle, stripped
+    return {**bundle, "rev": int(bundle["rev"]) + 1, "crops": new_crops}, stripped
 
 
-def collect_record_keys(record: dict) -> set[str]:
-    """Return every hosted `/atlas/media/<key>.webp` key referenced by one crop/corpus record."""
-    keys: set[str] = set()
-    for field in ("image", "context_image"):
-        if k := media_key(record.get(field)):
-            keys.add(k)
-    for nested_list in (record.get("cuts") or (), record.get("encodings") or ()):
-        for item in nested_list:
-            if not isinstance(item, dict):
-                continue
-            for field in ("image", "context_image"):
-                if k := media_key(item.get(field)):
-                    keys.add(k)
-    return keys
-
-
-def collect_bundle_keys(bundle: dict) -> set[str]:
-    """Return every hosted `/atlas/media/<key>.webp` key still referenced by a page bundle."""
-    keys: set[str] = set()
-    page = bundle.get("page")
-    if isinstance(page, dict):
-        if k := media_key(page.get("photo")):
-            keys.add(k)
-    for entry in bundle.get("crops") or ():
-        if not isinstance(entry, dict):
-            continue
-        keys.update(collect_record_keys(entry))
-    return keys
-
-
-def collect_corpus_pack_keys(
-    bundles: Iterable[dict],
-    read_range: Callable[[str, int, int], bytes],
-) -> set[str]:
-    """Read every `record_place` pointer across `bundles` and collect all referenced media keys."""
-    keys: set[str] = set()
-    pointers: list[tuple[str, int, int]] = []
-    for bundle in bundles:
-        for entry in bundle.get("crops") or ():
-            if not isinstance(entry, dict) or entry.get("retired"):
-                continue
-            place = entry.get("record_place")
-            if isinstance(place, list) and len(place) == 3:
-                pointers.append((str(place[0]), int(place[1]), int(place[2])))
-    pointers.sort()
-    for obj, offset, size in pointers:
-        raw = read_range(obj, offset, size)
-        if len(raw) != size:
-            raise RuntimeError(f"short corpus record read in {obj}@{offset}: expected {size}, got {len(raw)}")
-        rec = json.loads(raw)
-        if isinstance(rec, dict):
-            keys.update(collect_record_keys(rec))
-    return keys
+def named_keys(raw: bytes) -> set[str]:
+    """Every image key a bundle's or a record's JSON names, wherever in it."""
+    return {m.decode() for m in MEDIA_URL_RE.findall(raw)}
 
 
 def live_page_revisions(atlas_db: Path) -> list[tuple[int, int]]:
-    """Return sorted `(page_id, rev)` pairs from `atlas.sqlite`."""
-    with sqlite3.connect(f"file:{atlas_db}?mode=ro", uri=True) as con:
-        rows = con.execute("SELECT id, rev FROM pages ORDER BY id").fetchall()
+    """Sorted `(page_id, rev)` pairs from `atlas.sqlite`; a page of revision 0 has no bundle yet."""
+    with sqlite3.connect(f"file:{atlas_db}?mode=ro", uri=True, timeout=600) as con:
+        rows = con.execute("SELECT id, rev FROM pages WHERE rev > 0 ORDER BY id").fetchall()
     return [(int(pid), int(rev)) for pid, rev in rows]
 
 
-def load_live_page_bundles(atlas_db: Path, bundles_dir: Path) -> list[tuple[int, int, dict]]:
-    """Load exactly one bundle per live page at its `(id, rev)` in `atlas.sqlite`.
+def iter_live_page_bundles(atlas_db: Path, bundles_dir: Path) -> Iterator[tuple[int, int, dict]]:
+    """Each live page's bundle at its `(id, rev)` in `atlas.sqlite`, one at a time.
 
-    Raises `FileNotFoundError` if any live page bundle is missing so pruning can never
-    mistake an unreadable page's images for unreferenced keys.
+    Raises `FileNotFoundError` before the first when any is missing, so an unreadable page's images
+    are never taken for unnamed ones.
     """
-    loaded: list[tuple[int, int, dict]] = []
-    missing: list[str] = []
-    for pid, rev in live_page_revisions(atlas_db):
-        path = bundles_dir / f"{pid}-{rev}.json.gz"
-        if not path.is_file():
-            missing.append(path.name)
-            continue
-        loaded.append((pid, rev, json.loads(gzip.decompress(path.read_bytes()))))
+    revisions = live_page_revisions(atlas_db)
+    missing = [f"{pid}-{rev}.json.gz" for pid, rev in revisions if not (bundles_dir / f"{pid}-{rev}.json.gz").is_file()]
     if missing:
-        sample = ", ".join(missing[:5])
-        raise FileNotFoundError(f"missing {len(missing)} live page bundle(s) in {bundles_dir}: {sample}")
-    return loaded
+        raise FileNotFoundError(f"missing {len(missing)} live page bundle(s) in {bundles_dir}: {', '.join(missing[:5])}")
+    for pid, rev in revisions:
+        yield pid, rev, json.loads(gzip.decompress((bundles_dir / f"{pid}-{rev}.json.gz").read_bytes()))
 
 
-def load_shards(media_dir: Path) -> dict[str, dict]:
-    """Load all `<prefix>.json.gz` shards from `media_dir`."""
-    shards: dict[str, dict] = {}
+def encode_bundle(bundle: dict) -> bytes:
+    return gzip.compress(json.dumps(bundle, ensure_ascii=False).encode(), mtime=0)
+
+
+def record_pointers(bundle: dict) -> Iterator[Place]:
+    for entry in bundle.get("crops") or ():
+        place = entry.get("record_place") if isinstance(entry, dict) else None
+        if isinstance(place, list) and len(place) == 3:
+            yield str(place[0]), int(place[1]), int(place[2])
+
+
+def local_reader(root: Path) -> Callable[[str, int, int], bytes]:
+    """Byte ranges of pack files under `root` (`root/packs/<name>.bin`)."""
+    def read(obj: str, offset: int, size: int) -> bytes:
+        with open(root / obj, "rb") as fh:
+            fh.seek(offset)
+            return fh.read(size)
+    return read
+
+
+def audit(
+    atlas_db: Path,
+    bundles_dir: Path,
+    read_record: Callable[[str, int, int], bytes] | None,
+) -> tuple[set[str], dict[str, int]]:
+    """The context keys nothing names once every bundle is rewritten, with counts.
+
+    Two passes over the bundles: the first collects what a rewrite strips, the second drops every
+    stripped key that a rewritten bundle or a corpus record still names. Without `read_record` the
+    corpus records go unread and the counts say so.
+    """
+    stripped: set[str] = set()
+    counts = {"pages": 0, "pages_stripped": 0, "records": 0, "records_read": 0}
+    for _pid, _rev, bundle in iter_live_page_bundles(atlas_db, bundles_dir):
+        counts["pages"] += 1
+        updated, keys = rewrite_bundle(bundle)
+        if updated is not None:
+            counts["pages_stripped"] += 1
+            stripped |= keys
+    named: set[str] = set()
+    pointers: list[Place] = []
+    for _pid, _rev, bundle in iter_live_page_bundles(atlas_db, bundles_dir):
+        updated, _keys = rewrite_bundle(bundle)
+        named |= named_keys(json.dumps(updated or bundle).encode()) & stripped
+        pointers.extend(record_pointers(bundle))
+    counts["records"] = len(pointers)
+    if read_record is not None:
+        pointers.sort()
+        for obj, offset, size in pointers:
+            raw = read_record(obj, offset, size)
+            if len(raw) != size:
+                raise RuntimeError(f"short corpus record read in {obj}@{offset}: expected {size}, got {len(raw)}")
+            named |= named_keys(raw) & stripped
+            counts["records_read"] += 1
+    counts["stripped"] = len(stripped)
+    counts["still_named"] = len(named)
+    return stripped - named, counts
+
+
+# --- image map -------------------------------------------------------------------------------------
+
+
+def iter_shards(media_dir: Path) -> Iterator[tuple[str, dict]]:
     for path in sorted(media_dir.glob("*.json.gz")):
-        prefix = path.name.removesuffix(".json.gz")
-        shards[prefix] = json.loads(gzip.decompress(path.read_bytes()))
-    return shards
+        yield path.name.removesuffix(".json.gz"), json.loads(gzip.decompress(path.read_bytes()))
 
 
 def write_shard(media_dir: Path, prefix: str, shard: dict, *, queue_unsent: bool = True) -> Path:
-    """Atomically write one gzipped shard JSON file and record it in `media/unsent`."""
+    """Write one shard whole, listed in `media/unsent` first so a stop between the two leaves it queued."""
     media_dir.mkdir(parents=True, exist_ok=True)
     if queue_unsent:
         with open(media_dir / "unsent", "a") as unsent:
@@ -280,47 +303,30 @@ def write_shard(media_dir: Path, prefix: str, shard: dict, *, queue_unsent: bool
     return target
 
 
-def plan_prune(
-    shards: dict[str, dict],
-    referenced_keys: set[str],
-    candidate_keys: set[str],
-) -> tuple[list[str], int]:
-    """Identify keys inside `candidate_keys - referenced_keys` that are safe to remove.
-
-    Requires an explicit `candidate_keys` set so uninspected consumers (such as corpus packs
-    or historical assets) can never be pruned by omission.
-    """
-    prunable: list[str] = []
-    reclaimable_bytes = 0
-    for prefix, shard in sorted(shards.items()):
-        for rest, entry in shard.get("keys", {}).items():
-            full_key = prefix + rest
-            if full_key not in candidate_keys or full_key in referenced_keys:
-                continue
-            prunable.append(full_key)
-            reclaimable_bytes += int(entry[2])
-    prunable.sort()
-    return prunable, reclaimable_bytes
+def read_shard(media_dir: Path, prefix: str) -> dict | None:
+    path = media_dir / f"{prefix}.json.gz"
+    return json.loads(gzip.decompress(path.read_bytes())) if path.is_file() else None
 
 
-def apply_prune(media_dir: Path, shards: dict[str, dict], prunable_keys: Iterable[str]) -> list[str]:
-    """Remove `prunable_keys` from `shards`, persist changed shards, and queue them in `unsent`."""
-    by_prefix: dict[str, list[str]] = defaultdict(list)
-    for key in prunable_keys:
-        by_prefix[key[:3]].append(key[3:])
-    changed_prefixes: list[str] = []
-    for prefix, rests in sorted(by_prefix.items()):
-        shard = shards.get(prefix)
-        if not shard:
-            continue
-        removed = False
-        for rest in rests:
-            if shard["keys"].pop(rest, None) is not None:
-                removed = True
-        if removed:
-            write_shard(media_dir, prefix, shard, queue_unsent=True)
-            changed_prefixes.append(prefix)
-    return changed_prefixes
+def shard_place(shard: dict, rest: str) -> tuple[str, int, int, str | None] | None:
+    rec = shard["keys"].get(rest)
+    if rec is None:
+        return None
+    return shard["objects"][rec[0]], int(rec[1]), int(rec[2]), (rec[3] if len(rec) > 3 else None)
+
+
+def rebuild_shard(shard: dict, placed: dict[str, tuple[str, int, int, str | None]]) -> dict:
+    """The shard with the keys in `placed` at their new places and `objects` holding only packs in use."""
+    objects: list[str] = []
+    index: dict[str, int] = {}
+    keys: dict[str, list] = {}
+    for rest in shard["keys"]:
+        obj, offset, size, ctype = placed.get(rest) or shard_place(shard, rest)
+        if obj not in index:
+            index[obj] = len(objects)
+            objects.append(obj)
+        keys[rest] = [index[obj], offset, size] + ([] if ctype in (None, WEBP) else [ctype])
+    return {"objects": objects, "keys": keys}
 
 
 @dataclass(frozen=True)
@@ -337,6 +343,7 @@ class PackStats:
     obj: str
     live_count: int
     live_bytes: int
+    dead_bytes: int
     span_bytes: int
 
     @property
@@ -348,57 +355,49 @@ class PackStats:
         return (self.waste_bytes / self.span_bytes) if self.span_bytes > 0 else 0.0
 
 
-def analyze_packs(
-    shards: dict[str, dict],
-    pack_sizes: dict[str, int] | None = None,
-) -> tuple[dict[str, PackStats], dict[str, list[LiveEntry]]]:
-    """Compute live bytes vs. pack byte size for every pack in `shards` and `pack_sizes`.
-
-    Packs present in `pack_sizes` with zero live keys are included with `live_count=0` so
-    fully dead packs can be retired directly without compaction.
-    """
-    by_pack: dict[str, list[LiveEntry]] = defaultdict(list)
-    for prefix, shard in shards.items():
-        objects = shard.get("objects", [])
-        for rest, rec in shard.get("keys", {}).items():
+def pack_usage(shards: Iterable[tuple[str, dict]], dead: set[str], pack_sizes: dict[str, int]) -> dict[str, PackStats]:
+    """Surviving and dead bytes of every pack that holds a dead key. `span_bytes` is the pack's size in
+    the bucket; a pack whose size is unknown is left out, so it is never chosen."""
+    live: dict[str, list[int]] = defaultdict(lambda: [0, 0])
+    gone: dict[str, int] = defaultdict(int)
+    for prefix, shard in shards:
+        objects = shard["objects"]
+        for rest, rec in shard["keys"].items():
             obj = objects[rec[0]]
-            offset, size = int(rec[1]), int(rec[2])
-            ctype = rec[3] if len(rec) > 3 else None
-            by_pack[obj].append(LiveEntry(prefix + rest, obj, offset, size, ctype))
-
-    stats: dict[str, PackStats] = {}
-    all_packs = set(by_pack) | set(pack_sizes or ())
-    for obj in sorted(all_packs):
-        entries = by_pack.get(obj, [])
-        entries.sort(key=lambda e: (e.offset, e.key))
-        live_bytes = sum(e.size for e in entries)
-        max_end = max((e.offset + e.size for e in entries), default=0)
-        span_bytes = max(max_end, int((pack_sizes or {}).get(obj, 0)))
-        stats[obj] = PackStats(obj=obj, live_count=len(entries), live_bytes=live_bytes, span_bytes=span_bytes)
-    return stats, by_pack
+            if prefix + rest in dead:
+                gone[obj] += int(rec[2])
+            else:
+                live[obj][0] += 1
+                live[obj][1] += int(rec[2])
+    return {obj: PackStats(obj, live[obj][0], live[obj][1], dead_bytes, int(pack_sizes[obj]))
+            for obj, dead_bytes in sorted(gone.items()) if obj in pack_sizes}
 
 
-def select_dead_packs(stats: dict[str, PackStats]) -> list[PackStats]:
-    """Return packs with zero surviving keys (reclaimable directly without compaction)."""
-    dead = [s for s in stats.values() if s.live_count == 0 and s.span_bytes > 0]
-    dead.sort(key=lambda s: (-s.span_bytes, s.obj))
-    return dead
-
-
-def select_packs_to_compact(
-    stats: dict[str, PackStats],
+def choose_packs(
+    usage: dict[str, PackStats],
     *,
     min_waste_ratio: float = DEFAULT_MIN_WASTE_RATIO,
     min_waste_bytes: int = DEFAULT_MIN_WASTE_BYTES,
-) -> list[PackStats]:
-    """Select partially live packs whose dead-byte fraction and absolute waste exceed thresholds."""
-    selected = [
-        s
-        for s in stats.values()
-        if s.live_count > 0 and s.waste_ratio >= min_waste_ratio and s.waste_bytes >= min_waste_bytes
-    ]
-    selected.sort(key=lambda s: (-s.waste_bytes, s.obj))
-    return selected
+) -> tuple[list[PackStats], list[PackStats]]:
+    """`(dead, compact)`: packs nothing survives in, and packs whose waste passes both thresholds."""
+    dead = sorted((s for s in usage.values() if s.live_count == 0), key=lambda s: (-s.span_bytes, s.obj))
+    compact = sorted((s for s in usage.values()
+                      if s.live_count and s.waste_ratio >= min_waste_ratio and s.waste_bytes >= min_waste_bytes),
+                     key=lambda s: (-s.waste_bytes, s.obj))
+    return dead, compact
+
+
+def surviving_entries(shards: Iterable[tuple[str, dict]], packs: set[str], dead: set[str]) -> dict[str, list[LiveEntry]]:
+    by_pack: dict[str, list[LiveEntry]] = defaultdict(list)
+    for prefix, shard in shards:
+        objects = shard["objects"]
+        for rest, rec in shard["keys"].items():
+            obj = objects[rec[0]]
+            if obj in packs and prefix + rest not in dead:
+                by_pack[obj].append(LiveEntry(prefix + rest, obj, int(rec[1]), int(rec[2]), rec[3] if len(rec) > 3 else None))
+    for entries in by_pack.values():
+        entries.sort(key=lambda e: (e.offset, e.key))
+    return by_pack
 
 
 def compact_packs(
@@ -408,27 +407,28 @@ def compact_packs(
     output_dir: Path,
     *,
     max_pack_bytes: int = DEFAULT_PACK_BYTES,
-) -> tuple[list[tuple[str, Path, int]], dict[str, tuple[str, int, int, str | None]]]:
-    """Stream surviving entries from `selected_packs` into new content-addressed packs."""
+    sink: Callable[[str, Path, list[dict]], None] | None = None,
+) -> list[tuple[str, int]]:
+    """Copy the surviving entries of `selected_packs` into new content-addressed packs under
+    `output_dir`. `sink(object, path, moves)` is called once per finished pack with its moves
+    (`key`, `old`, `new`, `offset`, `size`, `type`). Returns the new packs as `(object, bytes)`."""
     output_dir.mkdir(parents=True, exist_ok=True)
-    written: list[tuple[str, Path, int]] = []
-    repoint: dict[str, tuple[str, int, int, str | None]] = {}
-
+    written: list[tuple[str, int]] = []
     buf = bytearray()
-    pending: list[tuple[str, int, int, str | None]] = []
+    pending: list[tuple[LiveEntry, int]] = []
 
     def flush() -> None:
         if not buf:
             return
-        digest = hashlib.sha256(buf).hexdigest()
-        obj_name = f"packs/{digest}.bin"
-        local_path = output_dir / f"{digest}.bin"
-        tmp_path = local_path.with_suffix(".part")
-        tmp_path.write_bytes(buf)
-        os.replace(tmp_path, local_path)
-        written.append((obj_name, local_path, len(buf)))
-        for key, off, sz, ctype in pending:
-            repoint[key] = (obj_name, off, sz, ctype)
+        obj_name = f"packs/{hashlib.sha256(buf).hexdigest()}.bin"
+        local_path = output_dir / obj_name.removeprefix("packs/")
+        part = local_path.with_suffix(".part")
+        part.write_bytes(buf)
+        os.replace(part, local_path)
+        written.append((obj_name, len(buf)))
+        if sink is not None:
+            sink(obj_name, local_path, [{"key": e.key, "old": e.obj, "new": obj_name, "offset": offset, "size": e.size,
+                                         "type": e.content_type} for e, offset in pending])
         buf.clear()
         pending.clear()
 
@@ -438,337 +438,598 @@ def compact_packs(
                 flush()
             raw = read_range(entry.obj, entry.offset, entry.size)
             if len(raw) != entry.size:
-                raise RuntimeError(
-                    f"short range read for {entry.key} in {entry.obj}@{entry.offset}: "
-                    f"expected {entry.size} bytes, got {len(raw)}"
-                )
-            offset = len(buf)
+                raise RuntimeError(f"short range read for {entry.key} in {entry.obj}@{entry.offset}: "
+                                   f"expected {entry.size} bytes, got {len(raw)}")
+            pending.append((entry, len(buf)))
             buf.extend(raw)
-            pending.append((entry.key, offset, entry.size, entry.content_type))
-
     flush()
-    return written, repoint
+    return written
 
 
-def repoint_shards(
-    media_dir: Path,
-    shards: dict[str, dict],
-    repoint_map: dict[str, tuple[str, int, int, str | None]],
-) -> list[str]:
-    """Update shard entries to new compacted packs, compact `objects`, and queue in `unsent`."""
-    by_prefix: dict[str, list[tuple[str, tuple[str, int, int, str | None]]]] = defaultdict(list)
-    for key, target in repoint_map.items():
-        by_prefix[key[:3]].append((key[3:], target))
-
+def repoint_shards(media_dir: Path, moves: dict[str, dict]) -> tuple[list[str], int, int]:
+    """Point each moved key at its new pack, where the image map still holds it at the place it was
+    copied from or already at the new one. Returns `(changed shards, keys moved, keys skipped)`."""
+    by_prefix: dict[str, list[tuple[str, dict]]] = defaultdict(list)
+    for key, move in moves.items():
+        by_prefix[key[:3]].append((key[3:], move))
     changed: list[str] = []
-    for prefix, updates in sorted(by_prefix.items()):
-        shard = shards.get(prefix)
-        if not shard:
+    moved = skipped = 0
+    for prefix, members in sorted(by_prefix.items()):
+        shard = read_shard(media_dir, prefix)
+        if shard is None:
+            skipped += len(members)
             continue
-        old_objects = shard.get("objects", [])
-        keys_map = shard.get("keys", {})
-        applied = False
-        for rest, (new_obj, new_offset, new_size, new_ctype) in updates:
-            if rest not in keys_map:
+        placed: dict[str, tuple[str, int, int, str | None]] = {}
+        for rest, move in members:
+            now = shard_place(shard, rest)
+            if now is None or now[2] != move["size"]:
+                skipped += 1
+            elif now[0] == move["new"] and now[1] == move["offset"]:
                 continue
-            keys_map[rest] = (new_obj, new_offset, new_size, new_ctype)
-            applied = True
-        if not applied:
-            continue
-
-        new_objects: list[str] = []
-        obj_index: dict[str, int] = {}
-        new_keys: dict[str, list] = {}
-        for rest, val in keys_map.items():
-            if isinstance(val, tuple):
-                obj_name, offset, size, ctype = val
+            elif now[0] == move["old"]:
+                placed[rest] = (move["new"], move["offset"], move["size"], now[3])
             else:
-                obj_name = old_objects[val[0]]
-                offset, size = val[1], val[2]
-                ctype = val[3] if len(val) > 3 else None
-            idx = obj_index.get(obj_name)
-            if idx is None:
-                idx = len(new_objects)
-                obj_index[obj_name] = idx
-                new_objects.append(obj_name)
-            rec: list = [idx, offset, size]
-            if ctype not in (None, WEBP):
-                rec.append(ctype)
-            new_keys[rest] = rec
+                skipped += 1
+        if placed:
+            write_shard(media_dir, prefix, rebuild_shard(shard, placed))
+            changed.append(prefix)
+            moved += len(placed)
+    return changed, moved, skipped
 
-        rebuilt = {"objects": new_objects, "keys": new_keys}
-        shards[prefix] = rebuilt
-        write_shard(media_dir, prefix, rebuilt, queue_unsent=True)
+
+def prune_keys(media_dir: Path, keys: Iterable[str], *, apply: bool) -> tuple[list[str], int, int]:
+    """Take `keys` out of the image map. Returns `(changed shards, keys removed, bytes they held)`."""
+    by_prefix: dict[str, list[str]] = defaultdict(list)
+    for key in keys:
+        by_prefix[key[:3]].append(key[3:])
+    changed: list[str] = []
+    removed = freed = 0
+    for prefix, rests in sorted(by_prefix.items()):
+        shard = read_shard(media_dir, prefix)
+        if shard is None:
+            continue
+        held = [rest for rest in rests if rest in shard["keys"]]
+        if not held:
+            continue
+        freed += sum(int(shard["keys"][rest][2]) for rest in held)
+        removed += len(held)
+        if apply:
+            for rest in held:
+                del shard["keys"][rest]
+            write_shard(media_dir, prefix, rebuild_shard(shard, {}))
         changed.append(prefix)
-    return changed
+    return changed, removed, freed
 
 
-def mark_retired_uploaded(retired_records: list[dict], *, uploaded_at: float | None = None) -> int:
-    """Stamp `uploaded_at` on all `pending_upload` records once shards are live on R2."""
-    ts = time.time() if uploaded_at is None else uploaded_at
-    updated = 0
-    for item in retired_records:
-        if item.get("status") == "pending_upload" or item.get("uploaded_at") is None:
-            item["status"] = "uploaded"
-            item["uploaded_at"] = ts
-            updated += 1
-    return updated
+def referenced_packs(media_dir: Path, atlas_db: Path, bundles_dir: Path) -> set[str]:
+    """Every pack a shard key, a bundle pointer or a corpus record pointer names."""
+    packs: set[str] = set()
+    for _prefix, shard in iter_shards(media_dir):
+        objects = shard["objects"]
+        packs.update(objects[rec[0]] for rec in shard["keys"].values())
+
+    def places(item: dict) -> None:
+        for field in ("image_place", "context_image_place", "record_place"):
+            place = item.get(field)
+            if isinstance(place, list) and place:
+                packs.add(str(place[0]))
+
+    for _pid, _rev, bundle in iter_live_page_bundles(atlas_db, bundles_dir):
+        for entry in bundle.get("crops") or ():
+            if not isinstance(entry, dict):
+                continue
+            places(entry)
+            for field in ("cuts", "encodings"):
+                for item in entry.get(field) or ():
+                    if isinstance(item, dict):
+                        places(item)
+    return packs
 
 
 def check_retire_ready(
-    retired_records: list[dict],
-    shards: dict[str, dict],
+    retired: list[dict],
+    referenced: set[str],
     *,
     now: float | None = None,
     min_age_seconds: int = MIN_RETIRE_AGE_SECONDS,
 ) -> tuple[list[str], list[tuple[str, str]]]:
-    """Return `(deletable_objects, blocked[(object, reason)])`.
-
-    Blocks deletion if any shard still references the object, if shards have not been marked
-    uploaded (`uploaded_at` missing), or if `now - uploaded_at < min_age_seconds`.
-    """
+    """`(deletable objects, blocked [(object, reason)])` among the retired packs not yet deleted."""
     current = time.time() if now is None else now
-    still_referenced: set[str] = set()
-    for shard in shards.values():
-        objects = shard.get("objects", [])
-        for rec in shard.get("keys", {}).values():
-            still_referenced.add(objects[rec[0]])
-
     deletable: list[str] = []
     blocked: list[tuple[str, str]] = []
-    for item in retired_records:
+    for item in retired:
         obj = item["object"]
-        if obj in still_referenced:
-            blocked.append((obj, "still referenced by v3/media shard"))
+        if item.get("deleted_at") is not None:
             continue
-        uploaded_at = item.get("uploaded_at")
-        if uploaded_at is None or item.get("status") == "pending_upload":
-            blocked.append((obj, "repointed shards not marked uploaded yet"))
-            continue
-        age = current - float(uploaded_at)
-        if age < min_age_seconds:
-            remaining_h = (min_age_seconds - age) / 3600
-            blocked.append((obj, f"cache hold active ({remaining_h:.1f}h remaining)"))
-            continue
-        deletable.append(obj)
+        if obj in referenced:
+            blocked.append((obj, "still named by the image map or a bundle"))
+        elif item.get("pruned_at") is None:
+            blocked.append((obj, "dead keys not pruned yet"))
+        elif current - float(item["pruned_at"]) < min_age_seconds:
+            blocked.append((obj, f"cache hold active ({(min_age_seconds - (current - float(item['pruned_at']))) / 3600:.1f} h remaining)"))
+        else:
+            deletable.append(obj)
     return deletable, blocked
 
 
-def _cmd_rewrite_bundles(args: argparse.Namespace) -> int:
-    atlas_db = Path(args.atlas_db)
-    bundles_dir = Path(args.bundles_dir)
-    out_dir = Path(args.out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
+# --- the bucket and D1 -----------------------------------------------------------------------------
 
-    live_bundles = load_live_page_bundles(atlas_db, bundles_dir)
-    rewritten: list[tuple[int, int, int, dict]] = []
-    all_stripped: set[str] = set()
-    sql_lines: list[str] = []
 
-    for page_id, old_rev, bundle in live_bundles:
-        updated, stripped = rewrite_bundle(bundle)
+class Site:
+    """The calls that reach R2 and D1, as `publish.py` makes them."""
+
+    def __init__(self, out: Path) -> None:
+        import media_map
+        import publish
+        if out.resolve() != publish.OUT.resolve():
+            sys.exit(f"--out is {out} but publish.py sends from {publish.OUT}; set ATLAS3_DIR")
+        self.publish, self.media_map = publish, media_map
+        self.bucket = f"{publish.R2_REMOTE}:{publish.BUCKET}"
+
+    def page_revisions(self, ids: list[int]) -> dict[int, int]:
+        found: dict[int, int] = {}
+        for i in range(0, len(ids), 500):
+            chunk = ",".join(map(str, ids[i:i + 500]))
+            found.update((int(r["id"]), int(r["rev"])) for r in self.publish.query(DATABASE, f"SELECT id, rev FROM pages WHERE id IN ({chunk})"))
+        return found
+
+    def applied(self, stamp: str) -> bool:
+        return self.publish.applied(DATABASE, stamp)
+
+    def send_sql(self, path: Path, stamp: str) -> bool:
+        return self.publish.send(DATABASE, path, stamp)
+
+    def upload_bundles(self, files: list[Path]) -> None:
+        """Bundles to `v3/pages/`, never over an object of the same name with other bytes."""
+        if not files:
+            return
+        names = "".join(f.name + "\n" for f in files)
+        target = f"{self.bucket}/{self.publish.BUNDLE_PREFIX}"
+        done = subprocess.run(["rclone", "copy", str(files[0].parent), target, "--files-from-raw", "-", "--immutable", "--checksum",
+                               "--transfers", "16", "--s3-no-check-bucket", "--header-upload", "Content-Type: application/json",
+                               "--header-upload", "Content-Encoding: gzip"], input=names, text=True, check=False)
+        listed = subprocess.run(["rclone", "lsf", target, "--files-from-raw", "-"], input=names, text=True, capture_output=True, check=False)
+        if done.returncode or not set(listed.stdout.split()) >= {f.name for f in files}:
+            sys.exit("bundle upload failed, or the bucket holds another bundle under one of these revisions; nothing moved in D1")
+
+    def send_shards(self) -> int:
+        self.publish.verify_media_packs({})
+        return self.media_map.send(self.publish.upload)
+
+    def pack_sizes(self) -> dict[str, int]:
+        return list_pack_sizes(self.bucket)
+
+    def delete_packs(self, objects: list[str]) -> None:
+        names = "".join(obj.removeprefix("packs/") + "\n" for obj in objects)
+        done = subprocess.run(["rclone", "delete", f"{self.bucket}/packs", "--files-from-raw", "-", "--s3-no-check-bucket"],
+                              input=names, text=True, check=False)
+        if done.returncode:
+            sys.exit("rclone delete failed; run delete again")
+
+
+def list_pack_sizes(bucket: str) -> dict[str, int]:
+    listing = subprocess.run(["rclone", "lsf", f"{bucket}/packs", "--files-only", "--max-depth", "1", "--format", "ps",
+                              "--separator", " ", "--s3-no-check-bucket"], capture_output=True, text=True, check=False)
+    if listing.returncode:
+        sys.exit(f"cannot list packs: {listing.stderr.strip() or 'rclone lsf failed'}")
+    return read_pack_sizes(listing.stdout)
+
+
+def read_pack_sizes(text: str) -> dict[str, int]:
+    sizes: dict[str, int] = {}
+    for line in text.splitlines():
+        name, _, size = line.rpartition(" ")
+        if name and size.isdecimal():
+            sizes[f"packs/{name}"] = int(size)
+    return sizes
+
+
+class RemotePacks:
+    """Byte ranges of packs in the bucket, one pack on disk at a time."""
+
+    def __init__(self, bucket: str, scratch: Path) -> None:
+        self.bucket, self.scratch, self.obj, self.handle = bucket, scratch, None, None
+        scratch.mkdir(parents=True, exist_ok=True)
+
+    def __call__(self, obj: str, offset: int, size: int) -> bytes:
+        if obj != self.obj:
+            self.close()
+            target = self.scratch / "source.bin"
+            done = subprocess.run(["rclone", "copyto", f"{self.bucket}/{obj}", str(target), "--s3-no-check-bucket"], check=False)
+            if done.returncode:
+                raise RuntimeError(f"cannot fetch {obj}")
+            self.obj, self.handle = obj, open(target, "rb")  # noqa: SIM115 -- closed with the next pack
+        self.handle.seek(offset)
+        return self.handle.read(size)
+
+    def close(self) -> None:
+        if self.handle is not None:
+            self.handle.close()
+            self.handle = None
+            (self.scratch / "source.bin").unlink(missing_ok=True)
+
+
+def unfinished_publish(out: Path) -> bool:
+    """Whether a publish stopped part-way: its bundles may be in the bucket under revisions the local
+    copy does not hold yet, and only the publisher can finish it."""
+    mirror = out / "mirror.sqlite"
+    if not mirror.exists():
+        return False
+    with sqlite3.connect(f"file:{mirror}?mode=ro", uri=True, timeout=600) as con:
+        if not con.execute("SELECT 1 FROM sqlite_master WHERE name='pending'").fetchone():
+            return False
+        return con.execute("SELECT 1 FROM pending").fetchone() is not None
+
+
+def send_page_revisions(
+    site,
+    rows: list[tuple[int, int, int]],
+    files: list[Path],
+    work: Path,
+    commit: Callable[[list[tuple[int, int, int]]], None],
+    *,
+    chunk: int = 1000,
+) -> None:
+    """Upload rewritten bundles, then move `pages.rev` in D1 a part at a time, each row only from the
+    revision it was rewritten from, and `commit` each part to the local copy once D1 holds it. The
+    rows of a part are written to `switch-rows.jsonl` first, so a stop between D1 and the local copy
+    is repaired by `settle_page_revisions` on the next run."""
+    held = site.page_revisions([pid for pid, _old, _new in rows])
+    wrong = [pid for pid, old, new in rows if held.get(pid) not in (old, new)]
+    if wrong:
+        sys.exit(f"D1 holds another revision for {len(wrong)} page(s), for example {wrong[:5]}; nothing sent")
+    site.upload_bundles(files)
+    for i in range(0, len(rows), chunk):
+        part = rows[i:i + chunk]
+        owed = [row for row in part if held[row[0]] == row[1]]
+        if owed:
+            body = "\n".join(f"UPDATE pages SET rev={new} WHERE id={pid} AND rev={old};" for pid, old, new in owed)
+            stamp = f"reclaim-contexts.{hashlib.sha256(body.encode()).hexdigest()[:12]}"
+            with open(work / "switch-rows.jsonl", "a") as intents:
+                intents.write("".join(json.dumps(row) + "\n" for row in owed))
+            path = work / f"bump-pages-{stamp.rsplit('.', 1)[1]}.sql"
+            path.write_text(body + f"\nINSERT INTO imports(stamp, at) VALUES('{stamp}', unixepoch());\n")
+            if not site.send_sql(path, stamp):
+                sys.exit(f"{path.name} did not apply; run switch again")
+            now = site.page_revisions([pid for pid, _old, _new in owed])
+            wrong = [pid for pid, _old, new in owed if now.get(pid) != new]
+            if wrong:
+                sys.exit(f"{len(wrong)} page(s) kept their old revision in D1, for example {wrong[:5]}")
+        commit(part)
+
+
+def settle_page_revisions(site, work: Path, atlas_db: Path) -> int:
+    """Finish a switch that stopped after D1 took a part and before the local copy did: every recorded
+    row the local copy still holds at its old revision and D1 at its new one moves locally."""
+    path = work / "switch-rows.jsonl"
+    if not path.exists():
+        return 0
+    rows = [tuple(json.loads(line)) for line in path.read_text().splitlines() if line]
+    with sqlite3.connect(atlas_db, timeout=600) as con:
+        local = dict(con.execute("SELECT id, rev FROM pages"))
+        behind = [(pid, old, new) for pid, old, new in rows if local.get(pid) == old]
+        held = site.page_revisions([pid for pid, _old, _new in behind]) if behind else {}
+        moved = [(pid, old, new) for pid, old, new in behind if held.get(pid) == new]
+        con.executemany("UPDATE pages SET rev=? WHERE id=? AND rev=?", [(new, pid, old) for pid, old, new in moved])
+    return len(moved)
+
+
+# --- stages ----------------------------------------------------------------------------------------
+
+
+def hold_lock(out: Path):
+    """The publish lock (`out/mirror.lock`), held until the process exits."""
+    lock = open(out / "mirror.lock", "w")  # noqa: SIM115
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print("a publish holds out/mirror.lock; waiting for it", flush=True)
+        fcntl.flock(lock, fcntl.LOCK_EX)
+    return lock
+
+
+def read_json(path: Path, default):
+    return json.loads(path.read_text()) if path.exists() else default
+
+
+def write_json(path: Path, value) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_suffix(path.suffix + ".part")
+    part.write_text(json.dumps(value, indent=1) + "\n")
+    os.replace(part, path)
+
+
+def read_keys(path: Path) -> set[str]:
+    return set(path.read_text().split()) if path.exists() else set()
+
+
+def read_moves(path: Path) -> dict[str, dict]:
+    moves: dict[str, dict] = {}
+    if path.exists():
+        with open(path) as lines:
+            for line in lines:
+                move = json.loads(line)
+                moves[move["key"]] = move
+    return moves
+
+
+def record_reader(args) -> Callable[[str, int, int], bytes] | None:
+    return local_reader(Path(args.records_dir)) if args.records_dir else None
+
+
+def _cmd_plan(args) -> int:
+    out, work = Path(args.out), Path(args.work)
+    dead, counts = audit(out / "atlas.sqlite", out / "pages", record_reader(args))
+    sizes = read_pack_sizes(Path(args.pack_sizes).read_text()) if args.pack_sizes else list_pack_sizes(args.remote)
+    usage = pack_usage(iter_shards(out / "media"), dead, sizes)
+    gone, compact = choose_packs(usage, min_waste_ratio=args.min_waste_ratio, min_waste_bytes=args.min_waste_bytes)
+    freed = sum(s.span_bytes for s in gone) + sum(s.waste_bytes for s in compact)
+    print(f"pages {counts['pages']}, to rewrite {counts['pages_stripped']}; contexts stripped {counts['stripped']}, "
+          f"still named {counts['still_named']}, dead {len(dead)}; corpus records read {counts['records_read']}/{counts['records']}")
+    print(f"packs holding dead keys {len(usage)} ({sum(s.dead_bytes for s in usage.values()) / 1e9:.2f} GB dead); "
+          f"to delete outright {len(gone)}, to compact {len(compact)} ({sum(s.live_bytes for s in compact) / 1e9:.2f} GB copied); "
+          f"freed {freed / 1e9:.2f} GB")
+    if not args.apply:
+        return 0
+    work.mkdir(parents=True, exist_ok=True)
+    (work / "dead-keys.txt").write_text("".join(key + "\n" for key in sorted(dead)))
+    write_json(work / "plan.json", {"planned_at": time.time(), "dead": [s.obj for s in gone],
+                                    "compact": [s.obj for s in compact], "sizes": {s.obj: s.span_bytes for s in (*gone, *compact)}})
+    print(f"wrote {work / 'dead-keys.txt'} and {work / 'plan.json'}")
+    return 0
+
+
+def _cmd_compact(args) -> int:
+    work = Path(args.work)
+    plan = read_json(work / "plan.json", None)
+    if plan is None:
+        sys.exit("no plan.json: run plan --apply first")
+    dead = read_keys(work / "dead-keys.txt")
+    by_pack = surviving_entries(iter_shards(Path(args.media_dir)), set(plan["compact"]), dead)
+    count, size = sum(map(len, by_pack.values())), sum(e.size for entries in by_pack.values() for e in entries)
+    print(f"packs to compact {len(plan['compact'])}, surviving images {count} ({size / 1e9:.2f} GB)")
+    if not args.apply:
+        return 0
+    moves_path = work / "moves.jsonl"
+    if moves_path.exists():
+        sys.exit(f"{moves_path} exists: a compaction already ran; remove it and {work / 'packs'} to start over")
+    part = moves_path.with_suffix(".part")
+    if args.packs_dir:
+        reader, remote = local_reader(Path(args.packs_dir)), None
+    else:
+        remote = reader = RemotePacks(args.remote, Path(tempfile.mkdtemp(prefix="reclaim-", dir=work)))
+    with open(part, "w") as lines:
+        def sink(obj: str, path: Path, moves: list[dict]) -> None:
+            if args.upload:
+                done = subprocess.run(["rclone", "copyto", str(path), f"{args.remote}/{obj}", "--immutable", "--size-only", "--s3-no-check-bucket"], check=False)
+                if done.returncode:
+                    raise RuntimeError(f"cannot upload {obj}")
+                path.unlink()
+            lines.write("".join(json.dumps(move, separators=(",", ":")) + "\n" for move in moves))
+            lines.flush()
+            print(f"{obj} {len(moves)} images", flush=True)
+
+        written = compact_packs(plan["compact"], by_pack, reader, work / "packs", max_pack_bytes=args.max_pack_bytes, sink=sink)
+    if remote is not None:
+        remote.close()
+    write_json(work / "new-packs.json", dict(written))
+    os.replace(part, moves_path)
+    print(f"wrote {len(written)} packs ({sum(size for _obj, size in written) / 1e9:.2f} GB) and {moves_path}")
+    return 0
+
+
+def _cmd_switch(args, site=None) -> int:
+    out, work = Path(args.out), Path(args.work)
+    plan = read_json(work / "plan.json", None)
+    if plan is None:
+        sys.exit("no plan.json: run plan --apply first")
+    if plan["compact"] and not (work / "moves.jsonl").exists():
+        sys.exit("no moves.jsonl: run compact --apply first")
+    lock = hold_lock(out) if args.apply else None  # noqa: F841 -- held until exit
+    if unfinished_publish(out):
+        sys.exit("an earlier publish is unfinished; run a publish to finish it first")
+    moves = read_moves(work / "moves.jsonl")
+    retiring = set(plan["dead"]) | set(plan["compact"])
+    media_dir, atlas_db, pages_dir = out / "media", out / "atlas.sqlite", out / "pages"
+    site = site or (Site(out) if args.apply else None)
+    if args.apply:
+        settled = settle_page_revisions(site, work, atlas_db)
+        if settled:
+            print(f"finished an earlier switch: {settled} page revisions taken from D1", flush=True)
+        new_packs: dict[str, int] = defaultdict(int)
+        for move in moves.values():
+            new_packs[move["new"]] = max(new_packs[move["new"]], move["offset"] + move["size"])
+        held = site.pack_sizes()
+        short = [obj for obj, size in new_packs.items() if held.get(obj, -1) < size]
+        if short:
+            sys.exit(f"{len(short)} new pack(s) missing or short in the bucket, for example {short[:3]}; upload them first")
+        shards, moved, skipped = repoint_shards(media_dir, moves)
+        if shards:
+            # Whoever sends these shards, this run or a publish after a stop, cached ones name the old packs for a day.
+            write_json(work / "state.json", {**read_json(work / "state.json", {}), "switched_at": time.time()})
+        print(f"image map: {moved} keys moved in {len(shards)} shards, {skipped} left where they are", flush=True)
+
+    unresolved = 0
+    cache: dict[str, dict | None] = {}
+
+    def place_of(key: str, place: list) -> Place | None:
+        nonlocal unresolved
+        if place[0] not in retiring:
+            return None
+        if (move := moves.get(key)) is not None:
+            return move["new"], move["offset"], move["size"]
+        prefix = key[:3]
+        if prefix not in cache:
+            if len(cache) > 64:
+                cache.clear()
+            cache[prefix] = read_shard(media_dir, prefix)
+        now = shard_place(cache[prefix], key[3:]) if cache[prefix] else None
+        if now is not None and now[0] not in retiring:
+            return now[:3]
+        unresolved += 1
+        return None
+
+    rows: list[tuple[int, int, int]] = []
+    files: list[Path] = []
+    stripped: set[str] = set()
+    for pid, rev, bundle in iter_live_page_bundles(atlas_db, pages_dir):
+        updated, keys = rewrite_bundle(bundle, place_of)
         if updated is None:
             continue
-        new_rev = int(updated["rev"])
-        rewritten.append((page_id, old_rev, new_rev, updated))
-        all_stripped.update(stripped)
-        sql_lines.append(f"UPDATE pages SET rev = {new_rev} WHERE id = {page_id} AND rev = {old_rev};")
-
-    if args.apply and rewritten:
-        for page_id, _old_rev, new_rev, updated in rewritten:
-            dest = bundles_dir / f"{page_id}-{new_rev}.json.gz"
-            part = dest.with_suffix(".part")
-            part.write_bytes(gzip.compress(json.dumps(updated, separators=(",", ":")).encode(), mtime=0))
-            os.replace(part, dest)
-        with sqlite3.connect(atlas_db) as con:
-            for page_id, old_rev, new_rev, _updated in rewritten:
-                cur = con.execute("UPDATE pages SET rev = ? WHERE id = ? AND rev = ?", (new_rev, page_id, old_rev))
-                if cur.rowcount != 1:
-                    raise RuntimeError(f"page {page_id} rev moved from {old_rev} during rewrite")
-        (out_dir / "stripped-context-keys.txt").write_text("\n".join(sorted(all_stripped)) + ("\n" if all_stripped else ""))
-        (out_dir / "bump-pages.sql").write_text("\n".join(sql_lines) + ("\n" if sql_lines else ""))
-
-    mode = "APPLIED" if args.apply else "DRY-RUN"
-    print(f"[{mode}] bundles rewritten: {len(rewritten)}/{len(live_bundles)}, stripped context keys: {len(all_stripped)}")
-    return 0
-
-
-def _cmd_plan_prune(args: argparse.Namespace) -> int:
-    if args.apply and not args.packs_dir and not args.extra_referenced:
-        sys.exit("plan-prune --apply requires --packs-dir (to audit corpus record_place packs) or --extra-referenced")
-    atlas_db = Path(args.atlas_db)
-    media_dir = Path(args.media_dir)
-    bundles_dir = Path(args.bundles_dir)
-    shards = load_shards(media_dir)
-
-    live_bundles = [b for _pid, _rev, b in load_live_page_bundles(atlas_db, bundles_dir)]
-    referenced: set[str] = set()
-    for bundle in live_bundles:
-        referenced.update(collect_bundle_keys(bundle))
-    if args.packs_dir:
-        packs_root = Path(args.packs_dir)
-
-        def read_local_range(obj: str, offset: int, size: int) -> bytes:
-            with open(packs_root / obj, "rb") as fh:
-                fh.seek(offset)
-                return fh.read(size)
-
-        referenced.update(collect_corpus_pack_keys(live_bundles, read_local_range))
-    for extra in args.extra_referenced or ():
-        for line in Path(extra).read_text().splitlines():
-            k = line.strip()
-            if k:
-                referenced.add(k)
-
-    candidates = {line.strip() for line in Path(args.candidates).read_text().splitlines() if line.strip()}
-    prunable, reclaimable_bytes = plan_prune(shards, referenced, candidates)
-    mode = "APPLIED" if args.apply else "DRY-RUN"
-    if args.apply and prunable:
-        changed = apply_prune(media_dir, shards, prunable)
-        print(f"[{mode}] pruned {len(prunable)} keys ({reclaimable_bytes / 1e9:.3f} GB) across {len(changed)} shards (queued in unsent)")
-    else:
-        print(f"[{mode}] prunable keys: {len(prunable)} ({reclaimable_bytes / 1e9:.3f} GB), referenced: {len(referenced)}")
-    return 0
-
-
-def _cmd_compact_packs(args: argparse.Namespace) -> int:
-    if args.apply:
-        missing = [f for f in ("packs_dir", "out_dir", "retired_json") if not getattr(args, f)]
-        if missing:
-            sys.exit(f"--apply requires {', '.join('--' + f.replace('_', '-') for f in missing)}")
-
-    media_dir = Path(args.media_dir)
-    shards = load_shards(media_dir)
-    if not args.pack_sizes_json:
-        print("WARNING: --pack-sizes-json omitted; trailing dead bytes and fully dead packs will not be detected.", file=sys.stderr)
-    pack_sizes = json.loads(Path(args.pack_sizes_json).read_text()) if args.pack_sizes_json else None
-    stats, by_pack = analyze_packs(shards, pack_sizes=pack_sizes)
-    dead = select_dead_packs(stats)
-    selected = select_packs_to_compact(
-        stats,
-        min_waste_ratio=args.min_waste_ratio,
-        min_waste_bytes=args.min_waste_bytes,
-    )
-    total_waste = sum(s.waste_bytes for s in selected) + sum(s.span_bytes for s in dead)
-    total_live = sum(s.live_bytes for s in selected)
-    mode = "APPLIED" if args.apply else "DRY-RUN"
-    if not args.apply or (not selected and not dead):
-        print(
-            f"[{mode}] dead packs: {len(dead)}, packs to compact: {len(selected)}, "
-            f"surviving: {total_live / 1e9:.3f} GB, reclaimable waste: {total_waste / 1e9:.3f} GB"
-        )
+        rows.append((pid, rev, rev + 1))
+        stripped |= keys
+        if args.apply:
+            path = pages_dir / f"{pid}-{rev + 1}.json.gz"
+            part = path.with_suffix(".part")
+            part.write_bytes(encode_bundle(updated))
+            os.replace(part, path)
+            files.append(path)
+    print(f"[{'APPLIED' if args.apply else 'DRY-RUN'}] bundles to rewrite {len(rows)}, contexts stripped {len(stripped)}, "
+          f"pointers into retiring packs left as they are {unresolved}", flush=True)
+    if not args.apply:
         return 0
+    if rows:
+        def commit(part: list[tuple[int, int, int]]) -> None:
+            with sqlite3.connect(atlas_db, timeout=600) as con:
+                for pid, old, new in part:
+                    if con.execute("UPDATE pages SET rev=? WHERE id=? AND rev=?", (new, pid, old)).rowcount != 1:
+                        raise RuntimeError(f"page {pid} left revision {old} during the switch")
 
-    packs_root = Path(args.packs_dir)
-    retired_path = Path(args.retired_json)
-    existing = json.loads(retired_path.read_text()) if retired_path.exists() else []
-    known = {item["object"] for item in existing}
-    # Record retirement intent BEFORE repointing shards so a crash cannot orphan old packs.
-    for s in (*dead, *selected):
-        if s.obj not in known:
-            existing.append({
-                "object": s.obj,
-                "status": "pending_upload",
-                "uploaded_at": None,
-                "waste_bytes": s.span_bytes if s.live_count == 0 else s.waste_bytes,
-            })
-            known.add(s.obj)
-    retired_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_ret = retired_path.with_suffix(".part")
-    tmp_ret.write_text(json.dumps(existing, indent=2) + "\n")
-    os.replace(tmp_ret, retired_path)
-
-    def read_local_range(obj: str, offset: int, size: int) -> bytes:
-        with open(packs_root / obj, "rb") as fh:
-            fh.seek(offset)
-            return fh.read(size)
-
-    written, repoint_map = compact_packs(
-        [s.obj for s in selected],
-        by_pack,
-        read_local_range,
-        Path(args.out_dir),
-        max_pack_bytes=args.max_pack_bytes,
-    )
-    changed_shards = repoint_shards(media_dir, shards, repoint_map)
-    print(
-        f"[{mode}] recorded {len(dead)} dead + {len(selected)} compacted packs in {retired_path}, "
-        f"wrote {len(written)} new packs, repointed {len(changed_shards)} shards (queued in unsent). "
-        "Upload new packs first, then upload media/unsent, then run `mark-uploaded`."
-    )
+        send_page_revisions(site, rows, files, work, commit)
+    sent = site.send_shards()
+    state = read_json(work / "state.json", {})
+    if rows or sent or "switched_at" not in state:
+        state["switched_at"] = time.time()
+    write_json(work / "state.json", state)
+    print(f"sent {len(rows)} bundles and {sent} shards; prune from {time.strftime('%Y-%m-%d %H:%M', time.localtime(state['switched_at'] + BUNDLE_HOLD_SECONDS))}")
     return 0
 
 
-def _cmd_mark_uploaded(args: argparse.Namespace) -> int:
-    retired_path = Path(args.retired_json)
-    records = json.loads(retired_path.read_text())
-    count = mark_retired_uploaded(records)
-    tmp = retired_path.with_suffix(".part")
-    tmp.write_text(json.dumps(records, indent=2) + "\n")
-    os.replace(tmp, retired_path)
-    print(f"Marked {count} retired pack(s) as uploaded; 25h cache hold clock started.")
+def _cmd_prune(args, site=None) -> int:
+    out, work = Path(args.out), Path(args.work)
+    plan = read_json(work / "plan.json", None)
+    state = read_json(work / "state.json", {})
+    if plan is None or "switched_at" not in state:
+        sys.exit("the switch has not run")
+    wait = state["switched_at"] + BUNDLE_HOLD_SECONDS - time.time()
+    if args.apply and wait > 0:
+        sys.exit(f"cached bundle entries may name the contexts for another {wait / 3600:.1f} h")
+    if args.apply and not args.records_dir:
+        sys.exit("prune --apply reads the corpus records: give --records-dir")
+    lock = hold_lock(out) if args.apply else None  # noqa: F841 -- held until exit
+    if unfinished_publish(out):
+        sys.exit("an earlier publish is unfinished; run a publish to finish it first")
+    site = site or (Site(out) if args.apply else None)
+    _dead, counts = audit(out / "atlas.sqlite", out / "pages", None)
+    if counts["stripped"]:
+        sys.exit(f"{counts['pages_stripped']} bundle(s) still carry contexts a switch would strip; run switch again")
+    # After the switch no bundle strips anything, so the audit cannot rediscover the keys: check the planned ones.
+    planned = read_keys(work / "dead-keys.txt")
+    named = named_in(out / "atlas.sqlite", out / "pages", record_reader(args), planned)
+    dead = planned - named
+    shards, removed, freed = prune_keys(out / "media", dead, apply=args.apply)
+    print(f"[{'APPLIED' if args.apply else 'DRY-RUN'}] planned {len(planned)}, named again {len(named)}, "
+          f"removed {removed} keys ({freed / 1e9:.2f} GB) in {len(shards)} shards", flush=True)
+    if not args.apply:
+        return 0
+    sent = site.send_shards()
+    now = time.time()
+    retired = read_json(work / "retired.json", [])
+    known = {item["object"] for item in retired}
+    retired += [{"object": obj, "size": plan["sizes"].get(obj), "pruned_at": None, "deleted_at": None}
+                for obj in (*plan["dead"], *plan["compact"]) if obj not in known]
+    for item in retired:
+        if item.get("pruned_at") is None or removed:
+            item["pruned_at"] = now
+    write_json(work / "retired.json", retired)
+    print(f"sent {sent} shards; delete from {time.strftime('%Y-%m-%d %H:%M', time.localtime(now + MIN_RETIRE_AGE_SECONDS))}")
     return 0
 
 
-def _cmd_delete_retired(args: argparse.Namespace) -> int:
-    media_dir = Path(args.media_dir)
-    retired_records = json.loads(Path(args.retired_json).read_text())
-    shards = load_shards(media_dir)
-    deletable, blocked = check_retire_ready(retired_records, shards, min_age_seconds=args.min_age_seconds)
-    print(f"deletable packs: {len(deletable)}, blocked: {len(blocked)}")
-    for obj, reason in blocked[:10]:
-        print(f"  BLOCKED {obj}: {reason}")
-    if args.out_list and deletable:
-        out_path = Path(args.out_list)
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text("\n".join(deletable) + "\n")
-        print(f"Wrote {len(deletable)} verified deletable pack name(s) to {out_path}")
+def named_in(atlas_db: Path, bundles_dir: Path, read_record, keys: set[str]) -> set[str]:
+    """Which of `keys` a live bundle or a corpus record names."""
+    named: set[str] = set()
+    pointers: list[Place] = []
+    for _pid, _rev, bundle in iter_live_page_bundles(atlas_db, bundles_dir):
+        named |= named_keys(json.dumps(bundle).encode()) & keys
+        pointers.extend(record_pointers(bundle))
+    if read_record is not None:
+        pointers.sort()
+        for obj, offset, size in pointers:
+            raw = read_record(obj, offset, size)
+            if len(raw) != size:
+                raise RuntimeError(f"short corpus record read in {obj}@{offset}: expected {size}, got {len(raw)}")
+            named |= named_keys(raw) & keys
+    return named
+
+
+def _cmd_delete(args, site=None) -> int:
+    out, work = Path(args.out), Path(args.work)
+    retired = read_json(work / "retired.json", [])
+    lock = hold_lock(out) if args.apply else None  # noqa: F841 -- held until exit
+    if unfinished_publish(out):
+        sys.exit("an earlier publish is unfinished; run a publish to finish it first")
+    site = site or (Site(out) if args.apply else None)
+    # A switch run again after the prune repoints keys anew, and cached shards name the old packs for a day.
+    wait = read_json(work / "state.json", {}).get("switched_at", 0) + MIN_RETIRE_AGE_SECONDS - time.time()
+    if args.apply and wait > 0:
+        sys.exit(f"the last switch sent shards {MIN_RETIRE_AGE_SECONDS / 3600 - wait / 3600:.1f} h ago; delete in {wait / 3600:.1f} h")
+    referenced = referenced_packs(out / "media", out / "atlas.sqlite", out / "pages")
+    deletable, blocked = check_retire_ready(retired, referenced)
+    sizes = {item["object"]: item.get("size") or 0 for item in retired}
+    print(f"[{'APPLIED' if args.apply else 'DRY-RUN'}] deletable packs {len(deletable)} "
+          f"({sum(sizes[obj] for obj in deletable) / 1e9:.2f} GB), blocked {len(blocked)}")
+    reasons: dict[str, int] = defaultdict(int)
+    for _obj, reason in blocked:
+        reasons[reason] += 1
+    for reason, count in sorted(reasons.items()):
+        print(f"  blocked {count}: {reason}")
+    if not args.apply or not deletable:
+        return 0
+    if (out / "media" / "unsent").exists():
+        sys.exit("out/media/unsent lists shards the bucket has not received; send them (a publish does) before deleting")
+    site.delete_packs(deletable)
+    now = time.time()
+    gone = set(deletable)
+    for item in retired:
+        if item["object"] in gone:
+            item["deleted_at"] = now
+    write_json(work / "retired.json", retired)
+    print(f"deleted {len(deletable)} packs")
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Reclaim legacy per-crop context_image storage from R2 packs.")
+    parser = argparse.ArgumentParser(description="Reclaim the storage of context cutouts on pages with a hosted photograph.")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_rw = sub.add_parser("rewrite-bundles", help="Strip context_image from live hosted page bundles.")
-    p_rw.add_argument("--atlas-db", required=True, help="Local atlas.sqlite mirror (updated in sync on --apply).")
-    p_rw.add_argument("--bundles-dir", required=True, help="Directory holding `<id>-<rev>.json.gz` bundles.")
-    p_rw.add_argument("--out-dir", required=True, help="Directory for stripped-context-keys.txt and bump-pages.sql.")
-    p_rw.add_argument("--apply", action="store_true")
-    p_rw.set_defaults(func=_cmd_rewrite_bundles)
+    def stage(name: str, func, text: str):
+        p = sub.add_parser(name, help=text)
+        p.add_argument("--out", default=str(HERE / "out"), help="The local copy (`atlas.sqlite`, `pages/`, `media/`).")
+        p.add_argument("--work", default=str(HERE / "out" / "reclaim"), help="Where the stages keep their state.")
+        p.add_argument("--apply", action="store_true")
+        p.set_defaults(func=func)
+        return p
 
-    p_pr = sub.add_parser("plan-prune", help="Audit live page bundles and prune unreferenced candidate keys.")
-    p_pr.add_argument("--atlas-db", required=True, help="Local atlas.sqlite mirror for exact live page revisions.")
-    p_pr.add_argument("--media-dir", required=True)
-    p_pr.add_argument("--bundles-dir", required=True)
-    p_pr.add_argument("--candidates", required=True, help="File of candidate 64-hex keys (e.g. stripped-context-keys.txt).")
-    p_pr.add_argument("--packs-dir", help="Local directory holding corpus record packs to audit `record_place` references.")
-    p_pr.add_argument("--extra-referenced", action="append", help="File of additional referenced 64-hex keys.")
-    p_pr.add_argument("--apply", action="store_true")
-    p_pr.set_defaults(func=_cmd_plan_prune)
+    remote = f"{os.environ.get('ATLAS3_R2_REMOTE', 'r2')}:glyph-atlas"
+    p = stage("plan", _cmd_plan, "List the dead context keys and choose the packs to retire.")
+    p.add_argument("--records-dir", help="Folder holding the corpus record packs (`packs/<name>.bin`).")
+    p.add_argument("--pack-sizes", help="`rclone lsf --format ps --separator ' '` listing of the bucket's packs; listed when absent.")
+    p.add_argument("--remote", default=remote)
+    p.add_argument("--min-waste-ratio", type=float, default=DEFAULT_MIN_WASTE_RATIO)
+    p.add_argument("--min-waste-bytes", type=int, default=DEFAULT_MIN_WASTE_BYTES)
 
-    p_cp = sub.add_parser("compact-packs", help="Compact fragmented packs into new content-addressed packs.")
-    p_cp.add_argument("--media-dir", required=True)
-    p_cp.add_argument("--packs-dir", help="Local directory holding source pack files (required with --apply).")
-    p_cp.add_argument("--out-dir", help="Output directory for compacted packs (required with --apply).")
-    p_cp.add_argument("--retired-json", help="Path to record retired pack intent (required with --apply).")
-    p_cp.add_argument("--pack-sizes-json", help="JSON map of {object: byte_size} for trailing-waste and dead-pack detection.")
-    p_cp.add_argument("--min-waste-ratio", type=float, default=DEFAULT_MIN_WASTE_RATIO)
-    p_cp.add_argument("--min-waste-bytes", type=int, default=DEFAULT_MIN_WASTE_BYTES)
-    p_cp.add_argument("--max-pack-bytes", type=int, default=DEFAULT_PACK_BYTES)
-    p_cp.add_argument("--apply", action="store_true")
-    p_cp.set_defaults(func=_cmd_compact_packs)
+    p = stage("compact", _cmd_compact, "Copy what survives in the chosen packs into new packs.")
+    p.add_argument("--media-dir", default=str(HERE / "out" / "media"), help="The image map shards to read.")
+    p.add_argument("--packs-dir", help="Read source packs from this folder (`packs/<name>.bin`) and not the bucket.")
+    p.add_argument("--remote", default=remote)
+    p.add_argument("--upload", action="store_true", help="Upload each new pack as it is written and drop the local file.")
+    p.add_argument("--max-pack-bytes", type=int, default=DEFAULT_PACK_BYTES)
 
-    p_up = sub.add_parser("mark-uploaded", help="Stamp uploaded_at on pending_upload retired packs after R2 shard upload.")
-    p_up.add_argument("--retired-json", required=True)
-    p_up.set_defaults(func=_cmd_mark_uploaded)
-
-    p_del = sub.add_parser("delete-retired", help="Verify >25h post-upload hold and zero shard references.")
-    p_del.add_argument("--media-dir", required=True)
-    p_del.add_argument("--retired-json", required=True)
-    p_del.add_argument("--out-list", help="Write verified deletable pack names (one per line) to this file.")
-    p_del.add_argument("--min-age-seconds", type=int, default=MIN_RETIRE_AGE_SECONDS)
-    p_del.set_defaults(func=_cmd_delete_retired)
+    stage("switch", _cmd_switch, "Point the image map and the bundles at the new packs and strip the contexts.")
+    p = stage("prune", _cmd_prune, "Take the dead keys out of the image map, 24 h after the switch.")
+    p.add_argument("--records-dir", help="Folder holding the corpus record packs (`packs/<name>.bin`).")
+    stage("delete", _cmd_delete, "Delete the retired packs nothing names, 25 h after the prune.")
 
     args = parser.parse_args(argv)
     return args.func(args)
