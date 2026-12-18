@@ -80,7 +80,7 @@
   const asked = untrack(() => initial), first = asked?.result ? asked : null, opened = untrack(() => gallery)
   let data = $state(first?.result ?? (opened ? { query: opened.picked.char, total: opened.total, available: opened.available,
     categories: [], documents: [], counts: {} } : null))
-  let items = $state(first?.result.items ?? []), error = $state(''), loading = $state(!first && !opened)
+  let items = $state(first?.result ? listedRows(first.result, first.result.order) : []), error = $state(''), loading = $state(!first && !opened)
   let grapheme = $state(asked?.grapheme ?? ''), work = $state(asked?.work ?? ''), seed = $state(asked?.seed ?? shuffleSeed())
   // The collection's crops are dealt from the seed (`random`) or listed character by character in one of
   // `LISTING_ORDERS` (code-point order, or grapheme by grapheme by their crops), which the address names. A work
@@ -88,6 +88,17 @@
   let deal = $state(LISTING_ORDERS.includes(asked?.order) ? asked.order : 'random')
   const orderable = $derived(!flagged && !picked && !grapheme && !work)
   const ordered = $derived(deal !== 'random' && orderable)
+  /** A page's rows as listed in `order`: each crop keeps the heading it was listed under and that heading's
+   *  crops, which head it wherever a save relabels it to. A heading already on show keeps the count it came
+   *  with, so a count that moved between pages does not split it. A listing without an order is as it came. */
+  function listedRows(result, order, shown = []) {
+    if (!LISTING_ORDERS.includes(order)) return result.items
+    const earlier = new Map(shown.filter(item => item.listedUnder !== undefined).map(item => [item.listedUnder, item.listedTotal]))
+    return result.items.map(item => {
+      const [under, total] = result.heads?.[item.label] ?? [item.label, null]
+      return { ...item, listedUnder: under, listedTotal: earlier.get(under) ?? total }
+    })
+  }
   // The order the crops on show were listed in, or null: until the listing asked for answers, the crops of
   // the order before stay, without headings.
   let orderedRows = $state(LISTING_ORDERS.includes(first?.result?.order) ? first.result.order : null)
@@ -821,6 +832,8 @@
       if (closed || id !== requestId) return
       // A key of a grapheme's member, in an address or a view kept from before a table joined the two, lists the
       // grapheme, which takes its place; a further page of the member's own crops is dealt again from the start.
+      // A ranked listing whose publication changed since its last page starts again from the first.
+      if (append && result.moved) { load(); return }
       const named = grapheme && result.head
       if (named && named !== grapheme) {
         grapheme = named
@@ -834,10 +847,8 @@
       previewing = false
       reach = append ? Math.min(reach, items.length) : 0
       // A crop a page before listed already is not listed again.
-      // A listing in an order of characters names it; a backend without one deals from the seed. Each crop keeps
-      // the heading it was listed under and that heading's crops, which head it wherever a save relabels it to.
       const listedIn = asOrder && result.order === asOrder ? asOrder : null, held = new Set(items.map(item => item.id))
-      const rows = listedIn ? result.items.map(item => { const [under, total] = result.heads?.[item.label] ?? [item.label, null]; return { ...item, listedUnder: under, listedTotal: total } }) : result.items
+      const rows = listedRows(result, listedIn, append ? items : [])
       items = append ? [...items, ...rows.filter(item => !held.has(item.id))] : rows
       orderedRows = listedIn
       if (light) readSummary()
