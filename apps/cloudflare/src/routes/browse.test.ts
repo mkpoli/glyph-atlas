@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, setSystemTime } from 'bun:
 import { bundle, bundleKey, cropId, cropOf, publicId } from '../atlas3';
 import { allBooksMetaQuery, bookMeta, bookMetaQuery, charsQuery, deltasVersion, tallyDeltas, tallyDeltasQuery } from '../atlas3Answers';
 import { allDatingQuery, corpusFormsQuery, datingOf, datingQuery, marksQuery, reviewedQuery } from '../atlas3Listing';
-import { REVIEWED_IN_INSPECTOR, STYLE_GROUP_EXPR, bookDatesQuery, booksQuery, cursorOf, cursorText, dateStats, doubtedQuery, flaggedQuery, byCodePoint, gallery, graphemeCounts, groupStats, page, type Stage,
+import { REVIEWED_IN_INSPECTOR, STYLE_GROUP_EXPR, bookDatesQuery, booksQuery, codeCursorOf, codeGroupQuery, codeOrder, codeOrderKept, codePage, cursorOf, cursorText, dateStats, doubtedQuery, flaggedQuery, byCodePoint, gallery, graphemeCounts, groupStats, page, type Stage,
   catalogue, familyQuery, graphemeQuery, health, keptFor, membersQuery, othersSkipsQuery, ownSkipsQuery, publishedAt, ranges, sideQuery, siteValue, type Filter, bookGlyphsQuery, bookGlyphsStylesQuery, BOOK_ROWS } from './browse';
 import { Timing } from '../timing';
 import worker from '../index';
@@ -621,6 +621,39 @@ describe('the browse page', () => {
     expect(seen.length).toBe(18);
   });
 
+  it('page through the crops character by character in code-point order, whatever the page size', async () => {
+    const { env } = await setup();
+    const labels = async (path: string, limit: number) => {
+      const { seen, body } = await every(env, path, limit);
+      const all = (await get(env, `${path}&limit=96`)).items;
+      expect(all.map((item: any) => item.id)).toEqual(seen);
+      return { labels: all.map((item: any) => item.label), total: body.total };
+    };
+    // は U+306F, ハ U+30CF, 処 U+51E6, 所 U+6240, 𛂞 U+1B09E; the crop with no character has no place.
+    const whole = ['は', 'は', 'は', 'は', 'は', 'ハ', 'ハ', '処', '所', '所', '所', '所', '所', '𛂞'];
+    for (const limit of [1, 2, 3, 4, 6, 7, 13, 60]) expect(await labels('/atlas?order=code&seed=1', limit)).toEqual({ labels: whole, total: 14 });
+    // The seed does not move it, and a script keeps its own characters.
+    expect((await labels('/atlas?order=code&seed=2', 3)).labels).toEqual(whole);
+    expect(await labels('/atlas?order=code&group=kanji', 2)).toEqual({ labels: ['処', '所', '所', '所', '所', '所'], total: 6 });
+    expect((await labels('/atlas?order=code&withheld=show', 4)).labels).toEqual([...whole.slice(0, 5), 'は', ...whole.slice(5, 7), 'ハ', ...whole.slice(7, 8), ...whole.slice(8, 13), '所', '𛂞']);
+    // The listing says it is in code-point order; a book, or a state, is still dealt from the seed.
+    expect((await get(env, '/atlas?order=code&limit=2')).order).toBe('code');
+    for (const path of ['/atlas?order=code&document=hk:b&seed=5&limit=60', '/atlas?order=code&state=pending&seed=5&limit=60', '/atlas?seed=5&limit=2'])
+      expect((await get(env, path)).order).toBeUndefined();
+    await expect(get(env, '/atlas?order=code&cursor=3.a.1.x')).rejects.toThrow('Invalid cursor.');
+  });
+
+  it('read a character larger than the page up to the page, and those that fit it together', async () => {
+    const { env } = await setup();
+    const statements: string[] = [];
+    const counted = { ...env, ATLAS: { ...env.ATLAS, prepare: (sql: string) => { statements.push(sql); return env.ATLAS.prepare(sql); }, batch: env.ATLAS.batch.bind(env.ATLAS) } } as unknown as Env;
+    await get(counted, '/atlas?order=code&limit=9');
+    const reads = statements.filter(sql => sql.includes('crop_deal'));
+    // は and ハ fit the page whole and are read together; 処 too; 所 is read up to the page by priority.
+    expect(reads.filter(sql => sql.includes('char IN')).length).toBe(1);
+    expect(reads.filter(sql => sql.includes('char=?')).length).toBeGreaterThan(0);
+  });
+
   it('narrow by character, family, book, script and state, each counted', async () => {
     const { env, a, b, crop } = await setup();
     const ids = async (path: string) => (await every(env, path, 3)).seen.sort();
@@ -1184,6 +1217,63 @@ describe('a listing ends where the index does', () => {
     expect(body.total).toBe(15);
     const round = await every(env, '/atlas?purpose=review&grapheme=U%2B6240&state=pending&production=all&seed=3', 1);
     expect(round.seen.sort()).toEqual([crop(a, 5), crop(a, 7), crop(b, 2), crop(c, 8)].map(publicId).sort());
+  });
+
+  it('in code-point order, when the counts are fewer than the crops or more', async () => {
+    const { env, db } = await setup();
+    const browse: Filter = { chars: null, book: null, category: null, state: null, withheld: false, productions: null, named: false };
+    const of = (char: number) => (db.query(`SELECT id FROM crops WHERE char=? AND kind=0 AND quiz=1 ORDER BY shuffle,id`).all(char) as { id: number }[]).map(row => row.id);
+    const points = (char: number) => [...(db.query('SELECT text FROM graphemes WHERE id=?').get(char) as { text: string }).text].map(c => c.codePointAt(0)!);
+    const whole = [...of(1), ...of(2), ...of(6), ...of(4), ...of(3)];
+    // Counted too few, a read of several characters together comes back fuller than the room it was given;
+    // counted too many, a page reads on past them.
+    for (const counts of [[1, 1, 1, 1, 1], [9, 9, 9, 9, 9], [1, 7, 1, 2, 1]]) {
+      const order = [1, 2, 6, 4, 3].map((char, i) => ({ char, n: counts[i], at: points(char) }));
+      for (const limit of [1, 2, 3, 5, 8, 20]) {
+        const seen: number[] = [];
+        let place = codeCursorOf(null), pages = 0;
+        for (;;) {
+          const dealt = await codePage(env, order, browse, [], [1], place, limit, new Set());
+          expect(dealt.ids.length).toBeLessThanOrEqual(limit);
+          seen.push(...dealt.ids);
+          if (dealt.next === null) break;
+          place = codeCursorOf(dealt.next);
+          if (++pages > 40) throw new Error('the listing does not end');
+        }
+        expect(seen).toEqual(whole);
+      }
+    }
+    // The order moves between two pages: a character before the cursor gains its first crop, or the
+    // one a page stopped in loses its last. The cursor names a character, so neither repeats nor skips the rest.
+    const order = [1, 2, 6, 4, 3].map(char => ({ char, n: of(char).length, at: points(char) }));
+    const first = await codePage(env, order, browse, [], [1], codeCursorOf(null), 6, new Set());
+    expect(first.ids).toEqual(whole.slice(0, 6));
+    const gained = [{ char: 99, n: 1, at: [0x3042] }, ...order];
+    expect((await codePage(env, gained, browse, [], [1], codeCursorOf(first.next), 60, new Set())).ids).toEqual(whole.slice(6));
+    const middle = await codePage(env, order, browse, [], [1], codeCursorOf(null), 3, new Set());
+    expect(middle.ids).toEqual(whole.slice(0, 3));
+    const lost = order.filter(entry => entry.char !== 1);
+    expect((await codePage(env, lost, browse, [], [1], codeCursorOf(middle.next), 60, new Set())).ids).toEqual(whole.slice(5));
+  });
+
+  it('count a character by its cells and the signed reviews since, and work the order out again for a writer', () => {
+    const cell = (char: number, n: number, state = 0) => ({ char, book: 1, production: 1, category: 2, style: null, state, quiz: 1, n });
+    const browse: Filter = { chars: null, book: null, category: null, state: null, withheld: false, productions: null, named: false };
+    const chars = new Map([[1, { text: '所' }], [2, { text: '処' }], [3, { text: '𠀀' }]]);
+    // 所 had one pending crop, reviewed since; 処's only crop was relabelled away.
+    const order = codeOrder([cell(1, 1), cell(1, -1), cell(1, 1, 1), cell(2, 1), cell(2, -1), cell(3, 2)], chars, browse);
+    expect(order.map(({ char, n }) => [char, n])).toEqual([[1, 1], [3, 2]]);
+    let worked = 0;
+    const work = () => (worked++, order);
+    for (const lag of ['60', '60', '0', '0']) codeOrderKept({ CATALOGUE_LAG: lag } as unknown as Env, 'kx', work, 1e12);
+    expect(worked).toBe(3);
+  });
+
+  it('read the characters of a style together within that style', async () => {
+    const { db } = await setup();
+    const sql = codeGroupQuery({ chars: null, book: null, category: null, style: 'cursive', state: null, withheld: false, productions: null, named: false });
+    const plan = (db.query(`EXPLAIN QUERY PLAN ${sql.sql}`).all(JSON.stringify([1, 4]), ...sql.values, 10) as { detail: string }[]).map(row => row.detail).join(' ');
+    expect(plan).toContain('INDEX crop_deal_style (char=? AND kind=? AND <expr>=?)');
   });
 });
 

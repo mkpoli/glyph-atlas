@@ -2109,5 +2109,7 @@
   "word.probable": "probable form",
   "written.detail": "Written {form}",
   "ziLink.aria": "Look up {char} on zi.tools",
-  "ziLink.text": "zi.tools ↗"
+  "ziLink.text": "zi.tools ↗",
+  "explore.order.code": "Unicode order",
+  "explore.codeOrder.about": "Crops character by character, in code-point order"
 }

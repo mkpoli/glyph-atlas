@@ -2037,5 +2037,7 @@
   "word.probable": "자형 추정",
   "written.detail": "자형 {form}",
   "ziLink.aria": "zi.tools에서 {char} 찾아보기",
-  "ziLink.text": "zi.tools ↗"
+  "ziLink.text": "zi.tools ↗",
+  "explore.order.code": "유니코드순",
+  "explore.codeOrder.about": "크롭을 글자별로, 코드 포인트 순서로 나열합니다"
 }

@@ -2015,5 +2015,7 @@
   "word.probable": "樣𡨸推斷",
   "written.detail": "曰羅{form}",
   "ziLink.aria": "查{char}𨕭zi.tools",
-  "ziLink.text": "zi.tools ↗"
+  "ziLink.text": "zi.tools ↗",
+  "explore.order.code": "次序Unicode",
+  "explore.codeOrder.about": "各塳割蹺曾𡨸，蹺次序點碼"
 }
