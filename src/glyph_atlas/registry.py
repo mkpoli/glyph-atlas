@@ -31,6 +31,11 @@ def unhosted_sources(folder: Path = SOURCES) -> frozenset[str]:
     return frozenset(source.id for source in load(folder) if not source.host_pages)
 
 
+def linked_sources(folder: Path = SOURCES) -> frozenset[str]:
+    """The source ids whose crops take their holder's whole-page image as context (`link_pages: true`)."""
+    return frozenset(source.id for source in load(folder) if source.link_pages)
+
+
 def is_page_hosting_opted_out(
     document_id: str,
     *,

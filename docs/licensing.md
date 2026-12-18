@@ -184,6 +184,15 @@ its crops, and opting a source or document out removes its photographs at the ne
 Opted out so far: `ecang-heishuicheng` (`host_pages: false`), whose scans of 俄藏黑水城文獻 were
 supplied privately by a reader.
 
+### Linked page images
+
+A source whose holder serves every page image at a stable HTTPS URL can set `link_pages: true` in
+`data/sources/<id>.yaml`. Its crops are still cut and hosted, but their context is the holder's own
+whole-page image, linked from the page's `image` URL (`context_basis: page_photo`), so no context cut
+or page photograph is packed and the holder's server carries the page images. The publication refuses
+any other unhosted image. Linked so far: `open-guji`, whose half-leaf PNGs at `blob.open-guji.com` are
+the very images its boxes were drawn on.
+
 A compilation may be protected under Articles 12 and 12-2. CC BY-SA 4.0 claims nothing over material
 that needs no permission (its section 2(a)(2)). The dataset states its own rights as applying to the
 annotations and the compilation. Contributors agree to CC BY-SA 4.0 for their annotations; a

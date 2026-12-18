@@ -13,6 +13,7 @@ attribution: >-
   開源古籍（Open Guji）book-text 自校本，CC BY-SA 4.0：逐字框（cord）與定字（char）由 open-guji-cv 從書影切出，
   部分經人工校對
 image_base: https://blob.open-guji.com/sha256
+link_pages: true
 image_rights_evidence: http://creativecommons.org/publicdomain/mark/1.0/
 origin: china
 register: kanbun

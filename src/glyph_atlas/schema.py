@@ -109,6 +109,11 @@ class Source(BaseModel):
         description="ids of this source's documents opted out of hosted whole-page photographs "
         "(docs/licensing.md, Hosted page photographs)",
     )
+    link_pages: bool = Field(
+        default=False,
+        description="whether a crop's context is its holder's own whole-page image, linked at the page's "
+        "HTTPS image URL, so that only the crop is hosted (docs/licensing.md, Linked page images)",
+    )
 
 
 #: A node of `data/vocab/production.yaml`, written as its path, e.g. `printed/type/metal/copper`.

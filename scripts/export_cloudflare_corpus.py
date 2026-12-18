@@ -15,7 +15,7 @@ import pyarrow.dataset as ds
 from catalogue_schema import schema
 from export_cloudflare import Packs, encoded
 
-from glyph_atlas import box_relabel, export_lock, ngrams, style, tone, withdrawn
+from glyph_atlas import box_relabel, export_lock, ngrams, registry, style, tone, withdrawn
 from glyph_atlas.corpus import sources
 from glyph_atlas.corpus.api import PROXYABLE, CorpusAPI
 from glyph_atlas.corpus.details import DetailResolver, unit_label
@@ -337,6 +337,19 @@ def drop_stale(db, ids) -> int:
     return db.execute("DELETE FROM corpus_units WHERE id IN (SELECT id FROM stale_units)").rowcount
 
 
+def linked_page(page, document_id, linked):
+    """The whole-page context box of a page whose source links its holder's page image (`link_pages`), or None.
+
+    The page must name an HTTPS image and its size, since the box is the whole page in its pixels.
+    """
+    if not document_id or document_id.split(":", 1)[0] not in linked:
+        return None
+    url, width, height = (page or {}).get("image"), (page or {}).get("width"), (page or {}).get("height")
+    if not (isinstance(url, str) and url.startswith("https://") and width and height and width > 0 and height > 0):
+        return None
+    return {"x": 0, "y": 0, "w": int(width), "h": int(height)}
+
+
 def export(output, *, resume=False, published=None, corpora=None, skip=frozenset(), layout=None, unlabelled=False):
     """Export every unit corpus, or only those named in `corpora`, leaving out the ids in `skip`. Runs
     read the characters the published layout in `layout` holds (`record_corpus_runs`). A cut with
@@ -371,6 +384,7 @@ def export(output, *, resume=False, published=None, corpora=None, skip=frozenset
                    sorted(corpus_titles(found).items()))
     db.commit()
     existing = held(db, skip)
+    linked = registry.linked_sources()
     counts = Counter(json.loads((output / "progress.json").read_text()) if (output / "progress.json").exists() else {})
     for corpus in found:
         paths = corpus.parquet_files("units")
@@ -426,10 +440,13 @@ def export(output, *, resume=False, published=None, corpora=None, skip=frozenset
                 except (OSError, ValueError):
                     counts["unavailable"] += 1
                     continue
-                # Every page-backed crop gets a locally packed context cut; a pre-cut dataset has none.
-                context_box, context_image = None, None
+                # A page-backed crop's context is its holder's linked page image (`link_pages`) or a locally
+                # packed context cut; a pre-cut dataset has none.
+                context_box, context_image, basis = None, None, None
                 spec = media.descriptor(key)
-                if spec.get("box"):
+                if spec.get("box") and (linked_box := linked_page(page, joined.get("document_id"), linked)):
+                    context_image, context_box, basis = page["image"], linked_box, "page_photo"
+                elif spec.get("box"):
                     path = media.roots[spec["source"]] / spec["path"]
                     context_image = media.local(path, spec["box"], context=True)
                     context_key = context_image.rsplit("/", 1)[-1].removesuffix(".webp")
@@ -443,7 +460,7 @@ def export(output, *, resume=False, published=None, corpora=None, skip=frozenset
                     from glyph_atlas.review.atlas import crop_bounds
                     with Image.open(path) as picture:
                         l, t, r, b = crop_bounds(picture, spec["box"], context=True)
-                    context_box = {"x": l, "y": t, "w": r-l, "h": b-t}
+                    context_box, basis = {"x": l, "y": t, "w": r-l, "h": b-t}, "derived_viewport"
                 source = {"corpus": corpus.name, **{k: joined.get(k) for k in
                     ("document_id", "page_id", "line_id", "title", "holder", "shelfmark", "image_service")},
                     "source_url": joined.get("canvas")}
@@ -452,7 +469,7 @@ def export(output, *, resume=False, published=None, corpora=None, skip=frozenset
                     box=box, image=image, image_reason=None, crop_sha256=row.get("crop_sha256"),
                     source_crop=row.get("crop"), proxyable=True, licence=joined.get("image_licence"),
                     source=source, context_box=context_box, context_image=context_image,
-                    context_basis="derived_viewport" if context_box else None, crop_box=box,
+                    context_basis=basis, crop_box=box,
                     record_url=resolver._record_url(corpus, joined, box),
                     extra={"kind": "char", "method": joined.get("method"), "basis": "upstream_bbox" if box else "upstream_crop",
                     **damage,
