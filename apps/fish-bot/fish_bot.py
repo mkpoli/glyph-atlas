@@ -544,6 +544,22 @@ def _detect_unverified_rcc_write_claims(
     return flagged
 
 
+def _write_claim_correction(lookup: Any, say: Sequence[str]) -> str:
+    """The note that sends a reply back when it says a 珍字集覽 write happened that no write tool did, in a
+    turn that may write; empty when the reply is fine. The model then makes the write or drops the claim."""
+    if lookup is None or not getattr(lookup, "offer_compendium", False) or not getattr(lookup, "may_write", False):
+        return ""
+    unwritten = _detect_unverified_rcc_write_claims(say, set(getattr(lookup, "compendium_writes_succeeded", set())))
+    if not unwritten:
+        return ""
+    return (
+        f"Your reply says {', '.join(unwritten)} was added to or changed in 珍字集覽, but no 珍字集覽 write tool "
+        "succeeded in this turn. If the caller asked for that addition, call the write tool now (rare_add_record, "
+        "rare_add_sighting or rare_edit_record) and then reply with what it returned. Otherwise reply without "
+        "claiming any write."
+    )
+
+
 def _has_compendium_pictures(args: dict[str, Any]) -> bool:
     """Return True if a rare_add_record / rare_add_sighting payload includes at least one picture URL."""
     def _nonempty_pics(value: Any) -> bool:
@@ -5508,6 +5524,7 @@ class DeepSeek(Model):
                     {"role": "user", "content": content},
                 ]
                 tool_log: list[str] = []
+                corrected = False
                 for round_idx in range(max_rounds):
                     has_tool_history = any(
                         m.get("role") == "tool" or m.get("tool_calls")
@@ -5592,6 +5609,13 @@ class DeepSeek(Model):
                     if isinstance(said, str) and said.strip():
                         try:
                             parsed = parse_act(said, len(events), stickers)
+                            correction = "" if corrected else _write_claim_correction(lookup, parsed.say)
+                            if correction and round_idx + 2 < max_rounds and not past_deadline:
+                                corrected = True
+                                log.info("sending back a reply that claims an unmade 珍字集覽 write")
+                                messages.append({"role": "assistant", "content": said[:4000]})
+                                messages.append({"role": "user", "content": correction})
+                                continue
                             if parsed.say or parsed.recap or not has_tool_history or task != "called":
                                 return parsed
                             empty_direct_reply = True
@@ -5821,6 +5845,7 @@ class Gemini(Model):
             body["tools"] = lookup.specs()
         last: Exception | None = None
         rounds = failures = 0
+        corrected = False
         longer = 1.5 if lookup is not None and lookup.offer_compendium else 1.0
         deadline = time.monotonic() + LOOKUP_DEADLINE_SECONDS * longer
         while failures < 2:
@@ -5868,7 +5893,25 @@ class Gemini(Model):
                 text = _interaction_text(answer)
                 if not text.strip():
                     raise TypeError("the answer has no message content")
-                return parse_act(text, len(events), stickers)
+                act = parse_act(text, len(events), stickers)
+                correction = "" if corrected else _write_claim_correction(lookup, act.say)
+                answered_id = answer.get("id")
+                if (correction and lookup is not None and isinstance(answered_id, str) and answered_id
+                        and rounds < lookup.rounds() and time.monotonic() <= deadline):
+                    corrected = True
+                    log.info("sending back a reply that claims an unmade 珍字集覽 write")
+                    body = {
+                        "model": self.model,
+                        "system_instruction": PERSONA_PROMPT,
+                        "previous_interaction_id": answered_id,
+                        "input": correction,
+                        "response_format": {"type": "text", "mime_type": "application/json"},
+                        "generation_config": {"thinking_level": CHAT_THINKING, "max_output_tokens": 4096},
+                        "store": True,
+                        "tools": lookup.specs(),
+                    }
+                    continue
+                return act
             except SpendError:
                 raise
             except (TypeError, ValueError, ModelError) as error:
@@ -14604,10 +14647,10 @@ class Bot:
                         }.get(lang, f"老師，這輪實際只寫入了 {written_str}，其餘條目（剛才誤報的 {fab_str}）還沒來得及寫入珍字集覽，麻煩您再叫本鯨一次，我立刻幫您補上 🐳")
                     else:
                         honest = {
-                            "zh-Hans": "老师，刚才查资料把这轮工具次数用完了，实际上还没来得及写入珍字集览，麻烦您再叫本鲸一次，我立刻帮您建好 🐳",
-                            "zh-Hant": "老師，剛才查資料把這輪工具次數用完了，實際上還沒來得及寫入珍字集覽，麻煩您再叫本鯨一次，我立刻幫您建好 🐳",
-                            "en": "I ran out of tool rounds before actually writing to the Rare Character Compendium, so no record was created yet — please ping me once more and I'll add it right away 🐳",
-                        }.get(lang, "老師，剛才查資料把這輪工具次數用完了，實際上還沒來得及寫入珍字集覽，麻煩您再叫本鯨一次，我立刻幫您建好 🐳")
+                            "zh-Hans": "老师，本鲸这轮其实没把它写进珍字集览，差点跟您误报了。麻烦您再叫本鲸一次，我这回一定真的建好 🐳",
+                            "zh-Hant": "老師，本鯨這輪其實沒把它寫進珍字集覽，差點跟您誤報了。麻煩您再叫本鯨一次，我這回一定真的建好 🐳",
+                            "en": "I had not actually written it to the Rare Character Compendium in this turn, so no record was created yet — please ping me once more and I'll add it right away 🐳",
+                        }.get(lang, "老師，本鯨這輪其實沒把它寫進珍字集覽，差點跟您誤報了。麻煩您再叫本鯨一次，我這回一定真的建好 🐳")
                     act = dataclasses.replace(act, say=(honest,))
             empty_reply = not act.say and not act.recap and not (self.lookup is not None and self.lookup.pending_images)
             if empty_reply and (ack_sent or (task == "called" and not act.react and not act.sticker)):

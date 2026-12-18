@@ -11471,3 +11471,41 @@ def test_compose_evidence_sheet_tiles_pictures_and_draws_marks():
     assert five is not None and five[1:] == (1440, 960)
     assert fish_bot._compose_evidence_sheet([]) is None
     assert fish_bot._compose_evidence_sheet([(_png(8, 8), "png", [])] * 10) is None
+
+
+def test_deepseek_sends_back_a_reply_that_claims_an_unmade_compendium_write(tmp_path):
+    calls = []
+
+    class Claims(fish_bot.DeepSeek):
+        def _post(self, body, *, timeout=None, kind="chat"):
+            calls.append(body)
+            if len(calls) == 1:
+                return {"choices": [{"message": {"role": "assistant",
+                                                 "content": '{"say": "已新建為 R+1FFE 🐳", "react": null, "sticker": null, "issue": false}'}}]}
+            return {"choices": [{"message": {"role": "assistant",
+                                             "content": '{"say": "還沒寫入，請老師確認要不要加", "react": null, "sticker": null, "issue": false}'}}]}
+
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "claim.sqlite3"), owner="mkpoli")
+    lookup.offer_compendium = True
+    lookup.may_write = True
+    act = Claims("key").act("中文", "", [message_row("魚 入")], {}, task="called", trigger=0,
+                            bot_user_id=USER, lookup=lookup)
+    assert act.say == ("還沒寫入，請老師確認要不要加",)
+    assert len(calls) == 2
+    sent_back = calls[1]["messages"]
+    assert sent_back[-2] == {"role": "assistant", "content": '{"say": "已新建為 R+1FFE 🐳", "react": null, "sticker": null, "issue": false}'}
+    assert "R+1FFE" in sent_back[-1]["content"] and "rare_add_record" in sent_back[-1]["content"]
+    assert calls[1].get("tools")
+
+
+def test_write_claim_correction_only_in_turns_that_may_write_and_only_for_unmade_writes(tmp_path):
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "claim2.sqlite3"), owner="mkpoli")
+    lookup.offer_compendium = True
+    lookup.may_write = True
+    assert fish_bot._write_claim_correction(lookup, ("已新建為 R+1FFE",))
+    lookup.compendium_writes_succeeded.add("R+1FFE")
+    assert fish_bot._write_claim_correction(lookup, ("已新建為 R+1FFE",)) == ""
+    assert fish_bot._write_claim_correction(lookup, ("R+0007 目前共 8 條證據",)) == ""
+    lookup.may_write = False
+    assert fish_bot._write_claim_correction(lookup, ("已新建為 R+2000",)) == ""
+    assert fish_bot._write_claim_correction(None, ("已新建為 R+2000",)) == ""
