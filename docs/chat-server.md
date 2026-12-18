@@ -46,7 +46,7 @@ The server's Tailscale key is set never to expire (Tailscale admin console → M
 | `fish-bot` | 大肥魚, the community's chat character; files an issue when asked | `/opt/fish-bot/fish_bot.py`; config and secrets in `/etc/fish-bot`, database in `/var/lib/fish-bot` |
 | `cloudflared` | The tunnel `glyphatlas-matrix` | `/etc/cloudflared/config.yml` and the tunnel's credential file beside it |
 | `tailscaled` | Tailscale | — |
-| `chat-backup.timer` | Nightly backup | `/usr/local/sbin/chat-backup` |
+| `chat-backup.timer` | Nightly backup, then removal of old archived uploads | `/usr/local/sbin/chat-backup`, `/usr/local/sbin/chat-media-prune`; progress in `/var/lib/chat-backup` |
 | `chat-disk-alert.timer` | Tells 收件 · Inbox when free disk space falls below 3 GB, checked every 15 minutes | `/usr/local/sbin/chat-disk-alert`; program and units in `apps/chat/server/` |
 
 The bridges and the two bots declare `Requires=continuwuity.service`: stopping the homeserver stops
@@ -88,18 +88,20 @@ account.
 
 ## Backups
 
-Every night at 04:30 JST `chat-backup` stops the homeserver for a few seconds to snapshot its
-database and media, copies the bridges' SQLite databases online, adds the configuration of every
-service, and uploads one archive in 1 GB parts to the R2 bucket `glyph-atlas-chat-backup`:
+Every night at 04:30 JST `chat-backup` stops the homeserver for a few seconds to snapshot its data,
+copies the bridges' SQLite databases online, adds the configuration of every service, and uploads to
+the R2 bucket `glyph-atlas-chat-backup` in 1 GB parts:
 
-- `daily/chat-<time>.tar.zst.age/part-NNN` and a `complete` file written last, deleted by the bucket
-  after 30 days; a folder without `complete` is a run that was cut off;
-- `monthly/…`, the backup of the 1st of each month, kept a year.
+- `daily/chat-<time>.tar.zst.age/`: the databases and configuration, without uploaded files. The
+  bucket deletes it after 30 days.
+- `monthly/…`: the same archive on the 1st of each month, kept a year.
+- `media/media-<time>.tar.age/`: the files uploaded since the run before. Each upload is archived
+  once and the bucket keeps these archives. `files.txt` in the folder lists the file names it holds.
 
-The script is `apps/chat/server/chat-backup` in this repository, installed as
-`/usr/local/sbin/chat-backup`. The snapshot is hard links beside the homeserver's data and the
-archive passes through the disk one part at a time, so a run needs about 1 GB free; an archive is
-about as large as the uploaded media (4.5 GB in December 2026). It is encrypted with `age` to the public key in
+Every folder ends with a `complete` file; a folder without one is a run that was cut off. The scripts
+are in `apps/chat/server/` in this repository and installed in `/usr/local/sbin/`. The snapshot is
+hard links beside the homeserver's data and an archive passes through the disk one part at a time,
+so a run needs about 1 GB free. Archives are encrypted with `age` to the public key in
 `/etc/chat-backup.recipient`; **the private key is only in `backup-age-key.txt`** on the maintainer's
 machine (keep a second copy in a password manager). Neither the server nor R2 can read a backup.
 The server's R2 key (`/etc/chat-backup.env`, copy in `chat-backup.env`) can reach this bucket only.
@@ -111,6 +113,20 @@ goes into the `services` list of the script, or it stays down after the first ni
 A failed run posts a notice to the private room 收件 · Inbox. To run one by hand:
 `systemctl start chat-backup`.
 
+### Old uploads
+
+After the media archive, `chat-media-prune` removes an upload from the server when it is archived,
+older than 30 days, and unread for 30 days. It first reads every upload that room state points at
+(avatars, emote packs) through the homeserver, so those stay. A removed upload shows as missing in
+Matrix; QQ and Discord keep their own copies. The homeserver keeps its record of the upload, so
+putting the file back restores it: find the archive whose `files.txt` names it, then
+
+```sh
+rclone copy r2:glyph-atlas-chat-backup/media/<name> ./media-archive
+cat media-archive/part-* | age -d -i ~/.config/glyph-atlas-matrix/backup-age-key.txt | tar -xf - <file>
+scp <file> root@glyphatlas-matrix:/var/lib/continuwuity/db/media/   # then chown continuwuity:
+```
+
 ### Restoring
 
 ```sh
@@ -121,9 +137,11 @@ cat backup/part-* | age -d -i ~/.config/glyph-atlas-matrix/backup-age-key.txt | 
 The archive holds `data/continuwuity-db` (the homeserver database), `data/mautrix-*` (bridge
 databases and configs), `data/heisenbridge/registration.yaml`, `data/qq-bridge` (the QQ bridge's
 config, registration and state), `opt/qq-bridge/src` (the QQ bridge's program), and `etc/`
-(homeserver, tunnel, systemd units). On a fresh server: install the same software versions, put the
-files back in the places listed under *What runs*, start `continuwuity`, then the bridges, then
-`cloudflared`. The tunnel's credential file brings `matrix.glyphatlas.org` back without touching DNS.
+(homeserver, tunnel, systemd units). Uploaded files come from the media archives: extract every
+`media/*` folder the same way, without `zstd`, into `data/continuwuity-db/media`. On a fresh server:
+install the same software versions, put the files back in the places listed under *What runs*, start
+`continuwuity`, then the bridges, then `cloudflared`. The tunnel's credential file brings
+`matrix.glyphatlas.org` back without touching DNS.
 
 ## Updating
 
