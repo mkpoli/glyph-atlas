@@ -9,7 +9,7 @@
   const session = useSession(), inspector = useInspector()
   const KINDS = ['active', 'accounts', 'anonymous', 'banned', 'admins', 'unclaimed']
   let kind = $state('active'), find = $state(''), people = $state([]), more = $state(null), loading = $state(false)
-  let chosen = $state(null), work = $state([]), workMore = $state(null), busy = $state(''), error = $state(''), notice = $state('')
+  let chosen = $state(null), work = $state([]), workMore = $state(null), workLoading = $state(false), busy = $state(''), error = $state(''), notice = $state('')
   let confirming = $state(null), reason = $state(''), banReason = $state('')
   let timer
   const json = path => fetch(path).then(async response => { const value = await response.json(); if (!response.ok) throw new Error(value.detail); return value })
@@ -24,12 +24,14 @@
     } catch (failure) { error = failure.message } finally { loading = false }
   }
   async function open(person, append = false) {
-    if (!append) { chosen = { ...person, user: Boolean(person.id) }; work = []; confirming = null }
+    if (!append) { chosen = { ...person, user: Boolean(person.id) }; work = []; confirming = null; workLoading = true }
+    const asking = chosen
     try {
       const value = await json('/api/admin/submissions?' + new URLSearchParams({ ...who(chosen), offset: append ? workMore : 0 }))
+      if (chosen !== asking) return
       work = append ? [...work, ...value.items] : value.items
       workMore = value.next
-    } catch (failure) { error = failure.message }
+    } catch (failure) { if (chosen === asking) error = failure.message } finally { if (chosen === asking) workLoading = false }
   }
   // A rejection goes to the reviewer and reason that were confirmed, a page at a time; the list is
   // held still until it ends.
@@ -137,7 +139,7 @@
               {#if item.state === 'standing'}<button class="quiet-link" disabled={Boolean(busy)} onclick={() => { confirming = item.id; reason = '' }}>{t('admin.reject')}</button>
               {:else}<span class="admin-pill" class:danger={item.state === 'rejected'} title={item.rejection ? `${item.rejection.by}${item.rejection.reason ? ': ' + item.rejection.reason : ''}` : ''}>{t(`admin.state.${item.state}`)}</span>{/if}
             </li>
-          {:else}<li class="admin-empty">{t('admin.noWork')}</li>{/each}
+          {:else}<li class="admin-empty">{workLoading ? t('common.loading') : t('admin.noWork')}</li>{/each}
         </ul>
         {#if workMore}<button class="quiet-link admin-more" onclick={() => open(chosen, true)}>{t('admin.more')}</button>{/if}
       {/if}

@@ -25,6 +25,8 @@
   let accounts = $state(null)
   let voteCounts = $state({})
   let myVotes = $state(new Set())
+  // Until the counts and the reader's own votes are read, the vote buttons wait.
+  let votesRead = $state(false)
   let pendingVotes = $state(new Set())
   let sortMode = $state('default')
   let statusFilter = $state(null)
@@ -213,6 +215,7 @@
         }
       })
       .catch(() => {})
+      .finally(() => { if (!controller.signal.aborted) votesRead = true })
     return () => controller.abort()
   })
 </script>
@@ -415,10 +418,10 @@
                                   {/if}
                                 </td>
                               {/if}
-                              <td class="status-col"><span class="status-cell"><span class="status" data-status={edition.status}>{t(`roadmap.status.${edition.status}`)}</span>{#if voteKey}<button type="button" class="vote-btn" class:voted={isVoted} aria-pressed={isVoted} aria-label={voteAriaLabel(work, edition, voteCount)} title={isVoted ? t('roadmap.voted') : t('roadmap.vote')} disabled={pendingVotes.has(voteKey)} onclick={() => toggleVote(voteKey)}><span class="vote-arrow" aria-hidden="true">▲</span>{#if voteCount > 0}<span class="vote-count">{formatNumber(voteCount)}</span>{/if}</button>{/if}</span></td>
+                              <td class="status-col"><span class="status-cell"><span class="status" data-status={edition.status}>{t(`roadmap.status.${edition.status}`)}</span>{#if voteKey}<button type="button" class="vote-btn" class:voted={isVoted} aria-pressed={isVoted} aria-label={voteAriaLabel(work, edition, voteCount)} title={isVoted ? t('roadmap.voted') : t('roadmap.vote')} disabled={!votesRead || pendingVotes.has(voteKey)} aria-busy={!votesRead} onclick={() => toggleVote(voteKey)}><span class="vote-arrow" aria-hidden="true">▲</span>{#if voteCount > 0}<span class="vote-count">{formatNumber(voteCount)}</span>{/if}</button>{/if}</span></td>
                             {:else}
                               <td class="open" colspan={liveTotals.crops > 0 ? 3 : 2}>{t('roadmap.edition.open')}</td>
-                              <td class="status-col"><span class="status-cell"><span class="status" data-status="planned">{t('roadmap.status.planned')}</span><button type="button" class="vote-btn" class:voted={isVoted} aria-pressed={isVoted} aria-label={voteAriaLabel(work, null, voteCount)} title={isVoted ? t('roadmap.voted') : t('roadmap.vote')} disabled={pendingVotes.has(voteKey)} onclick={() => toggleVote(voteKey)}><span class="vote-arrow" aria-hidden="true">▲</span>{#if voteCount > 0}<span class="vote-count">{formatNumber(voteCount)}</span>{/if}</button></span></td>
+                              <td class="status-col"><span class="status-cell"><span class="status" data-status="planned">{t('roadmap.status.planned')}</span><button type="button" class="vote-btn" class:voted={isVoted} aria-pressed={isVoted} aria-label={voteAriaLabel(work, null, voteCount)} title={isVoted ? t('roadmap.voted') : t('roadmap.vote')} disabled={!votesRead || pendingVotes.has(voteKey)} aria-busy={!votesRead} onclick={() => toggleVote(voteKey)}><span class="vote-arrow" aria-hidden="true">▲</span>{#if voteCount > 0}<span class="vote-count">{formatNumber(voteCount)}</span>{/if}</button></span></td>
                             {/if}
                           </tr>
                         {/each}
