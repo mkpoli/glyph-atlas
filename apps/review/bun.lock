@@ -9,7 +9,7 @@
         "@better-auth/passkey": "^1.7.7",
         "@glyph-atlas/design-system": "file:../../packages/design-system",
         "better-auth": "^1.7.7",
-        "han-compose": "github:mkpoli/han-compose#4523993b295ca6245ec829ed6e8c027c58567290",
+        "han-compose": "github:mkpoli/han-compose#a89985f2596069069927e37d2791ddf017b362cb",
         "onnxruntime-web": "1.30.0",
       },
       "devDependencies": {
@@ -371,7 +371,7 @@
 
     "guid-typescript": ["guid-typescript@1.0.9", "", {}, "sha512-Y8T4vYhEfwJOTbouREvG+3XDsjr8E3kIr7uf+JZ0BYloFsttiHU0WfvANVsR7TxNUJa/WpCnw/Ino/p+DeBhBQ=="],
 
-    "han-compose": ["han-compose@github:mkpoli/han-compose#4523993", { "dependencies": { "clipper-lib": "6.4.2", "d3-contour": "4.0.2" } }, "mkpoli-han-compose-4523993", "sha512-Mvj3GxGDd0L7n+1sHErkBUq/O4tn5PzQgJNcCnadbcsWgZAa9BNapw3BhBQIwGHBgC/OX6f7tPgSXbDdRDRH3g=="],
+    "han-compose": ["han-compose@github:mkpoli/han-compose#a89985f", { "dependencies": { "clipper-lib": "6.4.2", "d3-contour": "4.0.2" }, "bin": { "han-compose-typst": "bin/han-compose-typst.js" } }, "mkpoli-han-compose-a89985f", "sha512-2tcV7P2qs2hDUq5SffuFMh6Gqo82JRWvzs+5u4WYKlj1zO1RiJNyN/X8lCDi0TXLik5zGBngvyjofTmEN9lYuA=="],
 
     "internmap": ["internmap@2.0.3", "", {}, "sha512-5Hh7Y1wQbvY5ooGgPbDaL5iYLAPzMTUrjMulskHLH6wnv/A+1q5rgEaiuqEjB+oxGXIVZs1FF+R/KPN3ZSQYYg=="],
 

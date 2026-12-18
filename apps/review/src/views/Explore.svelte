@@ -416,6 +416,8 @@
   })
   // Read only with a grapheme chosen: gathering the graphemes sorts thousands of them, and every page of
   // the collection brings their counts again.
+  // The browse panel waits for its graphemes while none are in and a read that brings them is on its way.
+  const graphemesLoading = $derived(!graphemes.length && (!data && !error || loading || summaryReading || !flagged && !cropCounts && !countsFailed))
   const chosenGrapheme = $derived(grapheme ? graphemes.find(group => group.key === grapheme) : undefined)
   // The browse panel counts single graphemes, pairs or trigrams; the choice is remembered. Runs are
   // counted for the work chosen, or the whole collection, and read when the panel first shows them.
@@ -433,6 +435,8 @@
   }
   function runsChanged() { if (counting) loadRuns(); else { runsFor = null; runsRequest += 1 } }
   $effect(() => { if (counting && unit + '|' + work !== runsFor) untrack(loadRuns) })
+  // The works are on their way while no listing has come, while one came without them, or while the summary is read.
+  const worksLoading = $derived(!data?.documents?.length && (!data && !error || loading || summaryReading))
   const works = $derived((data?.documents ?? []).filter(w => !flagged || w.flagged || w.hard)
     .map(w => ({ ...w, count: flagged ? w.flagged + w.hard : w.total })))
   /** The label a tile shows. `identity.js` names an unassigned crop and a group without a label in
@@ -916,7 +920,7 @@
     decadesFor = key; decadeCounts = null
     decades(code, { scope: scope === 'grapheme' ? 'grapheme' : 'character' })
       .then(found => { if (!closed && decadesFor === key) decadeCounts = [...found.local, ...found.corpus] })
-      .catch(() => { if (decadesFor === key) decadesFor = '' })
+      .catch(() => { if (!closed && decadesFor === key) { decadesFor = ''; decadeCounts = [] } })
   }
   /** The homepage's corpus half: bounded, deduplicated against the local rows, never a scan. */
   function requestSample(limit = 60) {
@@ -2076,14 +2080,17 @@
   // once the page shows, for the work menu, the grapheme list and the tiles' ranks, and a failed read
   // leaves those empty. Counts a save or a listing brought in the meantime are newer, and stay. A
   // summary asked for again (the withheld crops shown or hidden meanwhile) replaces the one on its way.
-  let summaryRequest = null
+  // `summaryReading` holds while it is on its way, and `summaryFailed` once a read of it failed.
+  let summaryRequest = null, summaryReading = $state(false), summaryFailed = $state(false)
   async function readSummary() {
     summaryRequest?.abort()
     const reading = summaryRequest = new AbortController()
+    summaryReading = true; summaryFailed = false
     try {
       const summary = await catalogue({ group: filter, withheld: withheldParam(), limit: 1 }, { priority: 'low', signal: reading.signal })
       if (!closed && summaryRequest === reading && !data?.categories?.length) data = { ...data, counts: summary.counts, categories: summary.categories, documents: summary.documents }
-    } catch { /* the next save reads them again */ }
+    } catch { if (!closed && summaryRequest === reading) summaryFailed = true }
+    finally { if (summaryRequest === reading) summaryReading = false }
   }
   onMount(() => { if (restored ? restored.data?.categories?.length : !opened && !(first && !first.result.categories?.length)) return; readSummary(); return () => summaryRequest?.abort() })
   // The crop count is read again every half minute while the tab is in view; a hidden tab waits.
@@ -2183,8 +2190,10 @@
           <span>{t('explore.meta.crops', { count: activeGroup.total })}</span><span class="meta-divider">/</span><span>{t('explore.meta.reviewedCrops', { count: activeGroup.reviewed })}</span>
         {:else if !flagged && collection?.archive}
           <span>{t('explore.meta.indexedCrops', { count: collection.archive.character_crops })}</span>{#if data?.counts?.checked != null}<span class="meta-divider">/</span><span>{t('explore.meta.reviewedCrops', { count: (data.counts.checked ?? 0) + (data.counts.flagged ?? 0) })}</span>{/if}
+        {:else if !data && !error}
+          <span class="pending-figure shimmer" aria-hidden="true"></span><span class="visually-hidden">{t('common.loading')}</span>
         {:else}
-          <span>{t('explore.meta.glyphsTotal', { count: flagged ? (data?.total ?? 0) + sample.length : data?.available })}</span>{#if wholeCategories.length}<span class="meta-divider">/</span><span>{t('explore.meta.graphemes', { count: graphemes.filter(group => group.local > 0).length })}</span>{/if}
+          <span>{t('explore.meta.glyphsTotal', { count: flagged ? (data.total ?? 0) + sample.length : data.available })}</span>{#if wholeCategories.length}<span class="meta-divider">/</span><span>{t('explore.meta.graphemes', { count: graphemes.filter(group => group.local > 0).length })}</span>{/if}
         {/if}
         <span class="visually-hidden"> — {t('explore.collectionProgress')}</span>
       </button>
@@ -2204,8 +2213,9 @@
       </div>{/if}
       <!-- A grid draws a slice at a time; another order or kind starts it again from the first. -->
       {#if counting}{#if NgramGridComponent}{#key unit + '|' + work}<NgramGridComponent kind={unit} {runs} failed={runsFailed} onretry={loadRuns} {work} />{/key}{/if}
-      {:else if GraphemeGridComponent}{#key order}<GraphemeGridComponent groups={graphemes} value={grapheme} onchoose={key => { close(); openGrapheme(key) }}
-                    onform={form => { close(); pick({ code_point: codesOf(form), char: form }) }} />{/key}{/if}
+      {:else if GraphemeGridComponent && !graphemesLoading}{#key order}<GraphemeGridComponent groups={graphemes} value={grapheme} onchoose={key => { close(); openGrapheme(key) }}
+                    onform={form => { close(); pick({ code_point: codesOf(form), char: form }) }} />{/key}
+      {:else}<div class="category-options browse-skeleton" aria-busy="true"><span class="visually-hidden" role="status">{t('common.loading')}</span>{#each { length: 30 } as _, i (i)}<span class="shimmer" aria-hidden="true"></span>{/each}</div>{/if}
     {/snippet}
     {#snippet runLead()}{#key run}<RunCandidate text={run} />{/key}{/snippet}
     <!-- What to look through: a character, a work, a fresh deal, and the script. A row too narrow for
@@ -2217,7 +2227,7 @@
                        onsubmit={() => { clearTimeout(searchTimer); submitQuery() }}
                        onimage={flagged ? null : openImageSearch} />
       <!-- A work narrows the collection's listing; choosing one leaves a picked character's gallery. -->
-      <WorkFilter {works} value={work} onchange={value => { applyWork(value); if (picked || query) clearQuery(); else load() }} />
+      <WorkFilter {works} value={work} loading={worksLoading} failed={summaryFailed || Boolean(error) && !loading} onretry={data ? readSummary : () => load()} onchange={value => { applyWork(value); if (picked || query) clearQuery(); else load() }} />
       <!-- How the collection is listed: dealt from a seed, or character by character in an order. -->
       <div class="deal-unit" role="group" aria-label={t('explore.browseOrder')}>
         <button class="shuffle" onclick={shuffle} disabled={loading} aria-pressed={orderable ? deal === 'random' : undefined} aria-label={t('explore.shuffle.aria')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h3c4 0 8 12 12 12h3M17 14l4 4-4 4M3 18h3c1.7 0 3.5-2.3 5-5M14 8c1.5-1.4 2.6-2 4-2h3M17 2l4 4-4 4"/></svg>{t('explore.shuffle')}</button>
@@ -2247,11 +2257,11 @@
     {#if !structure && !form && picked && expand !== 'variants'}<PeriodFilter counts={decadeCounts} value={yearRange} order={dateOrder} sort={bookSort} byStructure={expand === 'grapheme'} jiboOrder={kanaGrapheme} onchange={value => { yearRange = value; load() }} onorder={value => { const wasBook = dateOrder === 'book'; dateOrder = value; if (value === 'book' || value === 'structure') visual = ''; if (wasBook || value === 'book' || value === 'year' || !value) load() }} onsort={value => { bookSort = value; load() }} />{/if}
     {#if !structure && !form && expand === 'grapheme' && !byBook && !byStructure && VisualGroupsComponent}<VisualGroupsComponent {analysis} count={familyTotal} unassigned={unassignedCount} value={visual} onchange={value => { visual = value; load() }} />{/if}
     <p class="find-count" role="status">
-      {t('explore.meta.glyphs', { count: listedLocal + corpusTotal })}
+      {#if loading && !localAnswered && !corpusAnswered && !corpusFault}<span class="find-pending">{t('common.loading')}</span>{:else}{t('explore.meta.glyphs', { count: listedLocal + corpusTotal })}{/if}
       {#if listedLocal}<span class="separator">·</span> {t('explore.count.here', { count: listedLocal })}{/if}
       {#if corpusTotal}<span class="separator">·</span> {t('explore.count.fromCorpus', { count: corpusTotal })}{/if}
       {#if corpusFault}<span class="separator">·</span> <span class="corpus-fault" role="status">{t('explore.samplesUnavailable')}</span> <button class="quiet-link" onclick={() => load()}>{t('common.retry')}</button>{/if}
-      {#if loading}<span class="find-pending"> …</span>{/if}
+      {#if loading && (localAnswered || corpusAnswered)}<span class="find-pending"> …</span>{/if}
     </p>
   {/if}
   {#if bare}{#if runKind === 'grapheme'}<RunStrip runs={frequentGraphemes} heading={t('explore.runs.heading')} failed={countsFailed ? t('explore.graphemes.failed') : ''} onretry={() => loadCounts(true)}
@@ -2358,6 +2368,8 @@
   .toolbar-view .quiet-link{white-space:nowrap}
   .collection-toolbar .toolbar-query .filter-tabs{flex-wrap:nowrap;gap:4px;margin-left:auto}
   .explore > .find-count{padding:12px 0 2px}
+  .pending-figure{display:inline-block;inline-size:9em;block-size:.9em;border-radius:999px;vertical-align:middle}
+  .browse-skeleton>span{min-block-size:54px}
   .toolbar-view{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 14px;padding:8px 0 12px}
   .view-settings,.view-actions,.view-toggles{display:flex;align-items:center;flex-wrap:wrap;gap:10px 12px}
   .view-toggles{padding-left:12px;border-left:1px solid var(--line)}
