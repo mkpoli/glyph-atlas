@@ -556,6 +556,8 @@ export const STAGES = [
       { edition: '清刻本（李調元校定，二冊，索書號 FGPG 字139 75603）', holder: NLC, href: 'https://guji.nlc.cn/resource/resourceDetail?id=1002486&type=ziyuan', volumes: '2冊', credit: '千千结', brief: '10行20字，小字雙行同，白口，四周雙邊，單魚尾。', sources: ['#2085 (千千结)', '#2346 (玄晖allen, 2026-12-15)'], status: 'planned' }] },
     { title: '奇字名', by: '李調元', volumes: '12卷', desc: '清李調元撰，收於所編叢書《函海》。', sources: ['#2755 (千千结, 2026-12-18)'], credit: '千千结', editions: [
       { edition: '《函海》本（卷一至八，請求番号子276-0001）', holder: NAJ, href: 'https://www.digital.archives.go.jp/item/621300', iiif: 'https://www.digital.archives.go.jp/api/iiif/621300/manifest.json', links: [{ label: '一至八', href: 'https://www.digital.archives.go.jp/item/621300' }, { label: '七至十二', href: 'https://www.digital.archives.go.jp/item/588599' }], aliases: ['https://www.digital.archives.go.jp/img/621300', 'https://www.digital.archives.go.jp/item/588599'], pageCount: 82, credit: '千千结', brief: '卷七至十二見另一部《函海》（請求番号371-0042，昌平坂學問所舊藏），館方未公開影像。', sources: ['#2755 (千千结, 2026-12-18)', 'submission b538d05d (qqj-jj, 2026-12-18)'], status: 'planned' }] },
+    { title: '通志·六書略', by: '鄭樵', volumes: '5卷', desc: '南宋鄭樵《通志》二十略之一，論六書與文字構造；別出單行。', sources: ['#2729 (千千结, 2026-12-18)'], credit: '千千结', editions: [
+      { edition: '享保十六年（1731）京師刊本《通志六書略七音略》（一冊）', holder: '東北大学附属図書館', href: 'https://touda.tohoku.ac.jp/portal/item/10050020000421', iiif: 'https://touda.tohoku.ac.jp/collection/iiif/metadata/10050020000421/manifest.json', volumes: '1冊', credit: '千千结', brief: '六書略、七音略合刊，25丁＋7丁；題簽作「上」。', sources: ['#2729 (千千结, 2026-12-18)'], status: 'planned' }] },
     { title: '六書故', by: '戴侗', volumes: '33卷', desc: '宋末元初戴侗撰，依九類（數、天文、地理、人、動物、植物、工事、雜、疑）重編《說文》並參引鐘鼎古文。', editions: [
       { edition: '六書故三十三卷刻本', holder: NLC, href: commons('NLC892-412004000220-141165 六書故 六書通釋 第1冊.pdf'), status: 'planned' }] },
     { title: '六書統', by: '楊桓', volumes: '20卷', desc: '元大德間楊桓撰，依六書分類統攝古文、大篆、小篆字形。', credit: '千千结', editions: [
@@ -1036,6 +1038,8 @@ export const STAGES = [
       { edition: '清文廷式抄本《經世大典集本》（不分卷）', holder: '上海圖書館', href: commons('Shanghai 經世大典集本不分卷.pdf'), pageCount: 163, credit: '千千结', status: 'planned' }] },
     { title: '路史', by: '羅泌', volumes: '47卷', desc: '南宋羅泌撰上古史，分前紀、後紀、國名紀、發揮、餘論五部分。', sources: ['#2731 (千千结, 2026-12-18)'], credit: '千千结', editions: [] },
     { title: '蠻書', by: '樊綽', volumes: '10卷', desc: '唐樊綽撰，記南詔及雲南史地風俗，又名《雲南志》。', sources: ['#2731 (千千结, 2026-12-18)'], credit: '千千结', editions: [] },
+    { title: '通志', by: '鄭樵', volumes: '200卷', desc: '南宋鄭樵撰紀傳體通史，紹興三十一年（1161）成書；二十略為其精華。', sources: ['#2729 (千千结, 2026-12-18)'], credit: '千千结', editions: [
+      { edition: '元至治間福州三山郡學刊明萬曆修本（一百十八冊，請求番号285-0080）', holder: NAJ, href: naj(1075264), volumes: '118冊', credit: '千千结', brief: '缺卷五十八、五十九、九十三。', sources: ['#2729 (千千结, 2026-12-18)'], status: 'planned' }] },
     { title: '水經注', by: '酈道元', volumes: '40卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '北魏酈道元為《水經》作注，四十卷，詳記全國水道地理、古地名與碑刻文獻。', editions: [] },
     { title: '文獻通考', by: '馬端臨', volumes: '348卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '宋末元初馬端臨編纂，三百四十八卷、二十四門，通考歷代典章制度與經籍。', editions: [] },
     { title: '舊五代史', by: '薛居正等', volumes: '150卷（存卷1–2）', credit: 'Syzygy', desc: '北宋薛居正等奉敕撰五代紀傳體正史，清乾隆間自《永樂大典》輯佚成書，文津閣四庫寫本存錄清代館閣楷書樣本。', editions: [
