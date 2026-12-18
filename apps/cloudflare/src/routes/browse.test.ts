@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, setSystemTime } from 'bun:
 import { bundle, bundleKey, cropId, cropOf, publicId } from '../atlas3';
 import { allBooksMetaQuery, bookMeta, bookMetaQuery, charsQuery, deltasVersion, tallyDeltas, tallyDeltasQuery } from '../atlas3Answers';
 import { allDatingQuery, corpusFormsQuery, datingOf, datingQuery, marksQuery, reviewedQuery } from '../atlas3Listing';
-import { REVIEWED_IN_INSPECTOR, STYLE_GROUP_EXPR, bookDatesQuery, booksQuery, codeCursorOf, codeGroupQuery, codePage, cursorOf, cursorText, dateStats, doubtedQuery, flaggedQuery, byCodePoint, gallery, graphemeCounts, groupStats, page, type Stage,
+import { REVIEWED_IN_INSPECTOR, STYLE_GROUP_EXPR, bookDatesQuery, booksQuery, codeCursorOf, codeGroupQuery, codeOrder, codeOrderKept, codePage, cursorOf, cursorText, dateStats, doubtedQuery, flaggedQuery, byCodePoint, gallery, graphemeCounts, groupStats, page, type Stage,
   catalogue, familyQuery, graphemeQuery, health, keptFor, membersQuery, othersSkipsQuery, ownSkipsQuery, publishedAt, ranges, sideQuery, siteValue, type Filter, bookGlyphsQuery, bookGlyphsStylesQuery, BOOK_ROWS } from './browse';
 import { Timing } from '../timing';
 import worker from '../index';
@@ -636,8 +636,10 @@ describe('the browse page', () => {
     expect((await labels('/atlas?order=code&seed=2', 3)).labels).toEqual(whole);
     expect(await labels('/atlas?order=code&group=kanji', 2)).toEqual({ labels: ['処', '所', '所', '所', '所', '所'], total: 6 });
     expect((await labels('/atlas?order=code&withheld=show', 4)).labels).toEqual([...whole.slice(0, 5), 'は', ...whole.slice(5, 7), 'ハ', ...whole.slice(7, 8), ...whole.slice(8, 13), '所', '𛂞']);
-    // A book is still dealt from the seed.
-    expect((await get(env, '/atlas?order=code&document=hk:b&seed=5&limit=60')).next).toBeNull();
+    // The listing says it is in code-point order; a book, or a state, is still dealt from the seed.
+    expect((await get(env, '/atlas?order=code&limit=2')).order).toBe('code');
+    for (const path of ['/atlas?order=code&document=hk:b&seed=5&limit=60', '/atlas?order=code&state=pending&seed=5&limit=60', '/atlas?seed=5&limit=2'])
+      expect((await get(env, path)).order).toBeUndefined();
     await expect(get(env, '/atlas?order=code&cursor=3.a.1.x')).rejects.toThrow('Invalid cursor.');
   });
 
@@ -1252,6 +1254,19 @@ describe('a listing ends where the index does', () => {
     expect(middle.ids).toEqual(whole.slice(0, 3));
     const lost = order.filter(entry => entry.char !== 1);
     expect((await codePage(env, lost, browse, [], [1], codeCursorOf(middle.next), 60, new Set())).ids).toEqual(whole.slice(5));
+  });
+
+  it('count a character by its cells and the signed reviews since, and work the order out again for a writer', () => {
+    const cell = (char: number, n: number, state = 0) => ({ char, book: 1, production: 1, category: 2, style: null, state, quiz: 1, n });
+    const browse: Filter = { chars: null, book: null, category: null, state: null, withheld: false, productions: null, named: false };
+    const chars = new Map([[1, { text: '所' }], [2, { text: '処' }], [3, { text: '𠀀' }]]);
+    // 所 had one pending crop, reviewed since; 処's only crop was relabelled away.
+    const order = codeOrder([cell(1, 1), cell(1, -1), cell(1, 1, 1), cell(2, 1), cell(2, -1), cell(3, 2)], chars, browse);
+    expect(order.map(({ char, n }) => [char, n])).toEqual([[1, 1], [3, 2]]);
+    let worked = 0;
+    const work = () => (worked++, order);
+    for (const lag of ['60', '60', '0', '0']) codeOrderKept({ CATALOGUE_LAG: lag } as unknown as Env, 'kx', work, 1e12);
+    expect(worked).toBe(3);
   });
 
   it('read the characters of a style together within that style', async () => {

@@ -636,15 +636,19 @@ export function codeIndex(order: Coded[], { from, after }: CodePlace): { at: num
 /** The characters whose crops a filter keeps, in code-point order, each with its count. */
 export function codeOrder(cells: (Row & { n: number })[], chars: ReadonlyMap<number, { text: string }>, f: Filter): Coded[] {
   const by = new Map<number, number>();
-  for (const c of cells) if (c.char !== null && c.n > 0 && chars.has(c.char) && matches(f, c)) by.set(c.char, (by.get(c.char) ?? 0) + c.n);
+  // The reviews since the publication count as signed cells, so a character's are summed before one with none is left out.
+  for (const c of cells) if (c.char !== null && chars.has(c.char) && matches(f, c)) by.set(c.char, (by.get(c.char) ?? 0) + c.n);
+  for (const [char, n] of by) if (n <= 0) by.delete(char);
   // Each text's code points are read once: the comparison runs some hundred thousand times on the whole collection.
   const points = (char: number) => [...chars.get(char)!.text].map(c => c.codePointAt(0)!);
   return [...by].map(([char, n]) => ({ char, n, at: points(char) })).sort((a, b) => comparePoints(a.at, b.at) || a.char - b.char);
 }
 // The order an isolate worked out last, by publication and filter, for a minute: sorting every character
-// takes a tenth of a second, and a page reads on past counts that moved since.
+// takes a tenth of a second, and a page reads on past counts that moved since. A writer, whose requests
+// come with the lag at 0, has it worked out again, so a character its save gave a first crop is listed.
 const codeOrders = new Map<string, { until: number; order: Coded[] }>();
-export function codeOrderKept(key: string, work: () => Coded[], now = Date.now()): Coded[] {
+export function codeOrderKept(env: Env, key: string, work: () => Coded[], now = Date.now()): Coded[] {
+  if (!(Number(env.CATALOGUE_LAG) > 0)) return work();
   const kept = codeOrders.get(key);
   if (kept && kept.until > now) return kept.order;
   const order = work();
@@ -1056,7 +1060,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   // Code-point order lists a browse page's crops by character; a book's and a family's stay dealt from the seed.
   // A state narrows no index range, so a listing by state stays dealt from the seed too.
   const coded = q.get('order') === 'code' && !review && !flaggedView && wantedState === null && stateParam !== 'skipped' && books === null && family === null
-    ? codeOrderKept(JSON.stringify([pub, filter.chars && [...filter.chars], filter.category, filter.excludeCategory, filter.style, filter.styles && [...filter.styles],
+    ? codeOrderKept(env, JSON.stringify([pub, filter.chars && [...filter.chars], filter.category, filter.excludeCategory, filter.style, filter.styles && [...filter.styles],
       filter.state, filter.withheld, filter.productions && [...filter.productions]]), () => codeOrder(cells, chars, filter)) : null;
   if (coded) total = coded.reduce((sum, entry) => sum + entry.n, 0);
   const dealt = !wantsRows ? { ids: [], next: null }
@@ -1118,7 +1122,8 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
     categories = facets.categories.flatMap(c => { const n = Math.min(by.get(`${c.label} ${c.grapheme}`) ?? 0, c.pending); return n ? [{ ...c, pending: n }] : [] });
   }
   const roundMembers = members ? (excludeGroup ? members.texts.filter(t => categoryOf(t) !== excludeGroup) : members.texts) : null;
-  const body = { total, next: dealt.next, has_more: dealt.next !== null, available: Object.values(facets.counts).reduce((a, b) => a + b, 0),
+  // `order` says a listing is in code-point order; any other is dealt from the seed.
+  const body = { total, next: dealt.next, has_more: dealt.next !== null, ...(coded ? { order: 'code' } : {}), available: Object.values(facets.counts).reduce((a, b) => a + b, 0),
     counts: facets.counts, purpose, production, review_limit: ROUND_MAX, review_epoch: await siteValue(env, 'review_epoch') || 0,
     query: q.get('q'), ...(scoped ? { grapheme: { code_point: grapheme, char: graphemeText(grapheme), members: roundMembers! } } : head ? { head } : {}),
     // `facets=counts` leaves out the counts by character and by work, a few hundred kilobytes a page that
