@@ -47,6 +47,7 @@ ELIGIBILITY = {
     Licence.BESPOKE_FREE: True,
     Licence.CC_BY_NC_4: False,
     Licence.CC_BY_ND_4: False,
+    Licence.CC_BY_ND_3_TW: False,
     Licence.CC_BY_NC_SA_4: False,
     Licence.CC_BY_NC_ND_4: False,
     Licence.RS_NOC_CR: False,

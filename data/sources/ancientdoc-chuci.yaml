@@ -4,7 +4,7 @@ prefix: ad-cc
 name: AncientDoc古籍語料・楚辭類（ByteDance/AncientDoc，哈佛燕京圖書館藏善本）
 publisher: ByteDance / AncientDoc (Hugging Face Datasets)
 holder: Harvard-Yenching Library / ByteDance AncientDoc
-kind: ocr-corpus
+kind: transcription-corpus
 url: https://huggingface.co/datasets/ByteDance/AncientDoc
 revision: huggingface-2026-12
 licence: CC0-1.0
