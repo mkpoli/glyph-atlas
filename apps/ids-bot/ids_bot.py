@@ -441,9 +441,10 @@ def _abbr_literal_component(char: str) -> bool:
     """Whether `char` may be a literal component when reading zi.tools abbreviations.
 
     Excludes punctuation and math/currency symbols so prose like `MI。`, `OR...`, or `MI→⿾`
-    is not mistaken for a description.
+    is not mistaken for a description, and ASCII letters and digits so an acronym before other
+    script (`OCR과`, `SUV車`) is not read as an operator and its components.
     """
-    if not _component(char):
+    if not _component(char) or (char.isascii() and char.isalnum()):
         return False
     category = unicodedata.category(char)
     return not category.startswith("P") and category not in ("Sm", "Sc")
