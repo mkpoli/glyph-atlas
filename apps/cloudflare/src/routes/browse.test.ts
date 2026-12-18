@@ -510,6 +510,10 @@ describe('the browse page', () => {
     // Asked for its rows alone, a page keeps the counts by state and leaves out those by character and work.
     const light = await get(env, '/atlas?seed=5&limit=2&facets=counts');
     expect([light.counts, light.categories, light.documents, light.items.length]).toEqual([body.counts, [], [], 2]);
+    // Each part can be read alone: the works without the characters, and the characters without the works.
+    const works = await get(env, '/atlas?limit=0&facets=documents'), chars = await get(env, '/atlas?limit=0&facets=categories');
+    expect([works.counts, works.categories, works.documents]).toEqual([body.counts, [], body.documents]);
+    expect([chars.categories, chars.documents]).toEqual([body.categories, []]);
     const shown = await get(env, '/atlas?limit=0&withheld=show');
     expect(shown.documents.map((d: any) => d.total)).toEqual([12, 10, 6]);
     expect(shown.withheld_count).toBeNull();

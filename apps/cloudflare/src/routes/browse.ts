@@ -1180,9 +1180,14 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
     styleReviewedCounts = Object.fromEntries(STYLE_NAMES.map(name => [name, Math.max(0, byStyleReviewed[name])])) as Record<StyleGroup, number>;
     styleFlaggedCounts = Object.fromEntries(STYLE_NAMES.map(name => [name, Math.max(0, byStyleFlagged[name])])) as Record<StyleGroup, number>;
   }
+  // `facets` names the counts a page wants beside those by state: `categories` (by character), `documents`
+  // (by work), or both when it is absent. `counts` names neither. A page that shows its rows first reads them
+  // after (`limit=0`), the short list of works apart from the long one of characters.
+  const facetsAsked = q.get('facets'), parts = facetsAsked === null ? null : new Set(facetsAsked.split(','));
+  const withCategories = !parts || parts.has('categories'), withDocuments = !parts || parts.has('documents');
   // Dealing suspects alone, a round's characters are those with any, each counting the crops the classifier doubts.
   let categories = facets.categories;
-  if (doubting && q.get('facets') !== 'counts') {
+  if (doubting && withCategories) {
     const by = new Map<string, number>();
     for (const row of await doubtedCounts(env, ctx, url.origin)) {
       const found = chars.get(row.char) ?? glyphs!.chars.get(row.char);
@@ -1199,9 +1204,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   const body = { total, next: dealt.next, has_more: dealt.next !== null, ...(coded ? { order: ordered, heads: codeHeads(coded, dealt.from ?? 0, dealt.to ?? 0) } : {}), ...(moved ? { moved: true } : {}), available: Object.values(facets.counts).reduce((a, b) => a + b, 0),
     counts: facets.counts, purpose, production, review_limit: ROUND_MAX, review_epoch: await siteValue(env, 'review_epoch') || 0,
     query: q.get('q'), ...(scoped ? { grapheme: { code_point: grapheme, char: graphemeText(grapheme), members: roundMembers! } } : head ? { head } : {}),
-    // `facets=counts` leaves out the counts by character and by work, a few hundred kilobytes a page that
-    // shows its rows first and reads them after (`limit=0`) does not wait for.
-    ...(q.get('facets') === 'counts' ? { categories: [], documents: [] } : { categories, documents: facets.documents }),
+    categories: withCategories ? categories : [], documents: withDocuments ? facets.documents : [],
     reported_count: reportedCount, withheld_count: withheldCount, style_groups: STYLE_NAMES, styles: styleCounts, styles_reviewed: styleReviewedCounts, styles_flagged: styleFlaggedCounts, items };
   if (listingKey && whole) ctx.waitUntil(caches.default.put(listingKey, Response.json(body, { headers: { 'cache-control': `public, max-age=${KEPT_SECONDS}` } })));
   return body;
