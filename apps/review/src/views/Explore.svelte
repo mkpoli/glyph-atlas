@@ -826,7 +826,9 @@
       if (!append && (openEmptyGrapheme(result) || openSplit(result))) return
       // A further page keeps the counts by character and work it came with: they answer the same filters,
       // and replacing them redraws the work menu and regathers thousands of graphemes for every page.
-      data = append && data ? { ...result, categories: data.categories, documents: data.documents } : result
+      // A page read without them keeps the works already read for the same withheld crops, as the work menu shows them.
+      const keepWorks = light && data?.documents?.length && worksFor === withheldParam()
+      data = append && data ? { ...result, categories: data.categories, documents: data.documents } : keepWorks ? { ...result, documents: data.documents } : result
       previewing = false
       reach = append ? Math.min(reach, items.length) : 0
       // A crop a page before listed already is not listed again.
@@ -2061,17 +2063,23 @@
   // once the page shows, for the work menu, the grapheme list and the tiles' ranks, and a failed read
   // leaves those empty. Counts a save or a listing brought in the meantime are newer, and stay. A
   // summary asked for again (the withheld crops shown or hidden meanwhile) replaces the one on its way.
-  // `summaryReading` holds while it is on its way, and `summaryFailed` once a read of it failed.
-  let summaryRequest = null, summaryReading = $state(false), summaryFailed = $state(false)
+  // The works and the characters are two reads side by side: the works, a short list, fill the work menu
+  // without waiting for the characters, which run to megabytes. `summaryReading` holds while either is on
+  // its way, and `summaryFailed` once the works failed.
+  // `worksFor` names the withheld crops the works on hand were counted with.
+  let summaryRequest = null, summaryReading = $state(false), summaryFailed = $state(false), worksFor
   async function readSummary() {
     summaryRequest?.abort()
-    const reading = summaryRequest = new AbortController()
+    const reading = summaryRequest = new AbortController(), withheld = withheldParam()
+    const current = () => !closed && summaryRequest === reading
+    const part = facets => catalogue({ group: filter, withheld, limit: 0, facets }, { priority: 'low', signal: reading.signal })
     summaryReading = true; summaryFailed = false
-    try {
-      const summary = await catalogue({ group: filter, withheld: withheldParam(), limit: 1 }, { priority: 'low', signal: reading.signal })
-      if (!closed && summaryRequest === reading && !data?.categories?.length) data = { ...data, counts: summary.counts, categories: summary.categories, documents: summary.documents }
-    } catch { if (!closed && summaryRequest === reading) summaryFailed = true }
-    finally { if (summaryRequest === reading) summaryReading = false }
+    const held = data?.documents?.length && worksFor === withheld
+    const works = held ? null : part('documents').then(found => { if (current() && !data?.documents?.length) { data = { ...data, counts: found.counts, documents: found.documents }; worksFor = withheld } })
+    const chars = part('categories').then(found => { if (current() && !data?.categories?.length) data = { ...data, counts: found.counts, categories: found.categories } })
+    const [read] = await Promise.allSettled([works ?? Promise.resolve(), chars])
+    if (read.status === 'rejected' && current()) summaryFailed = true
+    if (summaryRequest === reading) summaryReading = false
   }
   onMount(() => { if (restored ? restored.data?.categories?.length : !opened && !(first && !first.result.categories?.length)) return; readSummary(); return () => summaryRequest?.abort() })
   // The crop count is read again every half minute while the tab is in view; a hidden tab waits.
