@@ -40,7 +40,7 @@ images to the image key map (`media_map.py`).
 - A catalogue's `crop_issues` (id, character, issue), as `issues.py` writes it, flags each named
   collected crop with its issue (a bad cut, a merge...): an event of kind `flag` under a submission of
   the actor `publish` (one submission per issue) moves it to `flagged` one revision on, with its review
-  overlay and tally. Only a crop D1 shows pending under the named character is flagged, in D1 under its
+  overlay and tally. Only a crop D1 shows unreviewed (pending or seen) under the named character is flagged, in D1 under its
   revision; the outcome is read back as the corpus flags' is, into `flags-outcome.json`.
 - A catalogue's `book_styles` (document, style), as `styles.py` writes it, gives every collected crop
   and corpus glyph of each book that style, except one a review event gave a style of its own, and
@@ -168,6 +168,8 @@ RESTYLE = 400
 KEEP = object()
 # The actor a publish writes its flags under, and the glyphs one submission names (FLAG_MAX in the Worker).
 PUBLISHER, FLAG_MAX = "publish", 96
+# The rows a flag writes about its crop, which the read-back takes from D1.
+FLAG_TABLES = ("corpus_rows", "corpus_flags", "reviews", "events")
 # A crop facts load (crop_facts.py) names its run in `pending` with this prefix.
 FACTS_RUN = "crop-facts/"
 # A withdrawn crop's bundle entry: retired, with no record.
@@ -1401,11 +1403,15 @@ def deliver(m, run):
                     take_row(m.atlas, cid, found.get(cid), logical.get(cid))
             # A flagged glyph's corpus row, finding, overlay and events as D1 holds them: a flag D1 refused
             # (a round or a review wrote about the glyph first) leaves D1's rows.
+            # Every flagged crop's local rows go before any of D1's come in: D1 numbers the events it took
+            # otherwise than the local replay did, so one chunk's events can hold the ids of another's.
+            for i in range(0, len(flagged), 200):
+                for table in FLAG_TABLES:
+                    m.atlas.execute(f"DELETE FROM {table} WHERE crop IN ({','.join(map(str, flagged[i:i + 200]))})")
             for i in range(0, len(flagged), 200):
                 ids, chunk = flagged[i:i + 200], ",".join(map(str, flagged[i:i + 200]))
-                for table in ("corpus_rows", "corpus_flags", "reviews", "events"):
+                for table in FLAG_TABLES:
                     found = query(database, f"SELECT * FROM {table} WHERE crop IN ({chunk})")
-                    m.atlas.execute(f"DELETE FROM {table} WHERE crop IN ({chunk})")
                     cols = [c[1] for c in m.atlas.execute(f"PRAGMA table_info({table})")]
                     m.atlas.executemany(f"INSERT INTO {table}({','.join(cols)}) VALUES({','.join('?' * len(cols))})",
                                         [[r.get(c) for c in cols] for r in found])
@@ -1431,7 +1437,7 @@ def deliver(m, run):
             m.atlas.commit()
             if sent:
                 # What the publish flagged once D1 has answered: a glyph D1 refused is not flagged.
-                outcome = {"flagged": [t for t in sent["flagged"] if t not in set(kept)], "refused": kept}
+                outcome = {"flagged": [t for t in sent.get("flagged", []) if t not in set(kept)], "refused": kept}
                 (run / "flags-outcome.json").write_text(json.dumps(outcome))
                 print(f"flags: {len(outcome['flagged'])} flagged, {len(kept)} refused by D1 (a round or review came "
                       f"first; ids in {run.name}/flags-outcome.json)", flush=True)
@@ -2225,7 +2231,8 @@ def main():
     # submission of the publisher, which moves the crop to `flagged` one revision on with its review
     # overlay and tally cells, as a reviewer's flag does; a flag is no review, so no person's counts move.
     if "crop_issues" in tables:
-        flagged, unread = m.code("state", "flagged"), m.code("state", "pending")
+        # A crop no one reviewed: pending, or shown by a round and left as it was.
+        flagged, unread = m.code("state", "flagged"), (m.code("state", "pending"), m.code("state", "seen"))
         kind = m.atlas.execute("SELECT code FROM codes WHERE field='kind' AND key='flag'").fetchone()
         issues = dict(m.atlas.execute("SELECT key, code FROM codes WHERE field='issue'").fetchall())
         if kind is None:
@@ -2254,7 +2261,7 @@ def main():
                 flags["held"].append(r["id"])
             elif row["text"] != r["character"]:
                 flags["changed"].append(r["id"])
-            elif row["state"] != unread:
+            elif row["state"] not in unread:
                 flags["reviewed"].append(r["id"])
             else:
                 flags["flagged"].append(r["id"])
@@ -2286,7 +2293,7 @@ def main():
                     ("INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind,label,state,issue,shown,was_state,was_issue) "
                      f"SELECT c.id,c.revision+1,c.cut,{gen},{actor},{submission},{at},{kind[0]},c.char,{flagged},{issues[r['issue']]},c.char,"
                      "c.state,(SELECT coalesce(p.kept_issue,p.issue) FROM events p WHERE p.crop=c.id ORDER BY p.revision DESC LIMIT 1) "
-                     f"FROM crops c WHERE c.id={cid} AND c.revision={rev} AND c.kind=0 AND c.state={unread} "
+                     f"FROM crops c WHERE c.id={cid} AND c.revision={rev} AND c.kind=0 AND c.state IN {unread} "
                      f"AND c.char=(SELECT id FROM graphemes WHERE text={lit(r['character'])});"),
                     tally(-1, rev),
                     ("INSERT INTO reviews(crop,gen,at,char,state,style,quiz,x,y,w,h,base_char,base_state,base_style,base_quiz) "

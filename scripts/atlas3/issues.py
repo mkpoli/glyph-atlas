@@ -6,7 +6,7 @@
 
 ISSUES.json lists `{"id": text id, "character": the character the site shows, "issue": key}`, the issue one
 the site flags a crop with as it stands: `crop` (a bad cut), `merged`, `blank`, `unclear` or `other`. Each
-becomes a `crop_issues` row. The publish flags a crop only while D1 still shows it pending under that
+becomes a `crop_issues` row. The publish flags a crop only while D1 shows it unreviewed under that
 character, so a list published again writes nothing.
 """
 import argparse

@@ -121,7 +121,7 @@ The catalogue is what `export_cloudflare.py` and `export_cloudflare_corpus.py` a
   of kind `flag` with that issue one revision on, under a submission of the actor `publish` keyed
   `publish:<run>:issue:<n>` (one issue and at most 96 crops each), which moves the crop to `flagged`,
   its review overlay and its `tally` cells. A corpus glyph, a crop D1 shows under another character,
-  and one D1 holds as anything but pending are left out (`held`, `changed`, `reviewed` in
+  and one a person reviewed (any state but pending or seen) are left out (`held`, `changed`, `reviewed` in
   `flags.json`); in D1 each flag waits on the crop's revision, kind, state and character, and the
   read-back is the corpus flags'.
 - A catalogue's `book_styles` (document, style), which `styles.py` writes from

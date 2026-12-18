@@ -118,3 +118,14 @@ def test_a_crop_reviewed_after_it_was_read_keeps_the_sites_review(layout, monkey
     assert "flags: 0 flagged, 1 refused by D1" in capsys.readouterr().out
     assert local.execute("SELECT state, revision FROM crops WHERE id=?", (a1,)).fetchone() == (1, 1)
     assert delta(before[0], tally(local)) == delta(before[1], cells(local))
+
+
+def test_a_crop_a_round_showed_and_left_is_flagged(layout, monkeypatch, tmp_path):  # noqa: F811
+    root, publish, remote = layout
+    a1 = ids(root)["ex:a1"]
+    site = remote.dbs["glyph-atlas-v3"]
+    site.execute("UPDATE crops SET state=?, revision=1 WHERE id=?", (code(remote, "state", "seen"), a1))
+    site.commit()
+    run(publish, monkeypatch, write(tmp_path, "i", [{"id": "ex:a1", "character": "あ", "issue": "crop"}]))
+    assert (crops(remote)[a1]["state"], crops(remote)[a1]["revision"]) == (code(remote, "state", "flagged"), 2)
+    assert remote.query("glyph-atlas-v3", "SELECT was_state FROM events") == [{"was_state": code(remote, "state", "seen")}]
