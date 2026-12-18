@@ -11605,3 +11605,16 @@ def test_library_refuses_a_roadmap_upload_the_caller_did_not_ask_to_shelve(tmp_p
     lookup.begin_roadmap_turn("鱼 把静嘉堂文庫的这本收进书库")
     assert lookup.run("lib_create_record", {"title": "字彙"})["result"]["id"] == "item-1"
     assert not fish_bot.UPLOAD_REFERENCE.search("item-bca84307-8c82")
+    # Chinese runs straight into the name, before and after it.
+    assert fish_bot.UPLOAD_REFERENCE.search(f"文件{upload}传上去了")
+
+    # The upload alone does not say which; she asks.
+    lookup.begin_roadmap_turn(f"鱼 {upload}")
+    neither = lookup.run("lib_create_record", {"title": "广韵"})
+    assert "error" in neither and "Ask them" in neither["error"]
+    # A Roadmap mention in the message the caller replied to counts.
+    lookup.begin_roadmap_turn("鱼 就这个", f"roadmap「广韵」这个 {upload}")
+    assert '"issue": true' in lookup.run("lib_create_record", {"title": "广韵"})["error"]
+    # 「能不能…收进书库」 asks for the library.
+    lookup.begin_roadmap_turn(f"鱼 能不能把 {upload} 收进书库")
+    assert lookup.run("lib_create_record", {"title": "广韵"})["result"]["id"] == "item-1"
