@@ -11500,3 +11500,65 @@ def test_recent_compendium_writes_list_what_the_room_had_added_or_changed(tmp_pa
     assert all(fact["asked_by"] == "你家胡妹" for fact in facts)
     assert fish_bot._recent_write_facts(rows, {})[0].get("asked_by") is None
     assert store.recent_compendium_writes(zh, fish_bot.now_ms() + 60_000) == []
+
+
+def test_deepseek_sends_back_a_reply_that_claims_an_unmade_compendium_write(tmp_path):
+    calls = []
+
+    class Claims(fish_bot.DeepSeek):
+        def _post(self, body, *, timeout=None, kind="chat"):
+            calls.append(body)
+            if len(calls) == 1:
+                return {"choices": [{"message": {"role": "assistant",
+                                                 "content": '{"say": "已新建為 R+1FFE 🐳", "react": null, "sticker": null, "issue": false}'}}]}
+            return {"choices": [{"message": {"role": "assistant",
+                                             "content": '{"say": "還沒寫入，請老師確認要不要加", "react": null, "sticker": null, "issue": false}'}}]}
+
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "claim.sqlite3"), owner="mkpoli")
+    lookup.offer_compendium = True
+    lookup.may_write = True
+    act = Claims("key").act("中文", "", [message_row("魚 入")], {}, task="called", trigger=0,
+                            bot_user_id=USER, lookup=lookup)
+    assert act.say == ("還沒寫入，請老師確認要不要加",)
+    assert len(calls) == 2
+    sent_back = calls[1]["messages"]
+    assert sent_back[-2] == {"role": "assistant", "content": '{"say": "已新建為 R+1FFE 🐳", "react": null, "sticker": null, "issue": false}'}
+    assert "R+1FFE" in sent_back[-1]["content"] and "rare_add_record" in sent_back[-1]["content"]
+    assert calls[1].get("tools")
+
+
+def test_write_claim_correction_only_in_turns_that_may_write_and_only_for_unmade_writes(tmp_path):
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "claim2.sqlite3"), owner="mkpoli")
+    lookup.offer_compendium = True
+    lookup.may_write = True
+    assert fish_bot._write_claim_correction(lookup, ("已新建為 R+1FFE",))
+    lookup.compendium_writes_succeeded.add("R+1FFE")
+    assert fish_bot._write_claim_correction(lookup, ("已新建為 R+1FFE",)) == ""
+    assert fish_bot._write_claim_correction(lookup, ("R+0007 目前共 8 條證據",)) == ""
+    # A record a search returned is one 珍字集覽 already has; 「已收錄」 about it is no call to add it again.
+    lookup.compendium_seen_codes.add("R+0007")
+    assert fish_bot._write_claim_correction(lookup, ("這個字珍字集覽已收錄，是 R+0007",)) == ""
+    lookup.may_write = False
+    assert fish_bot._write_claim_correction(lookup, ("已新建為 R+2000",)) == ""
+    assert fish_bot._write_claim_correction(None, ("已新建為 R+2000",)) == ""
+
+
+def test_deepseek_keeps_the_first_reply_when_the_correction_round_fails(tmp_path):
+    calls = []
+
+    class Fails(fish_bot.DeepSeek):
+        def _post(self, body, *, timeout=None, kind="chat"):
+            calls.append(body)
+            if len(calls) == 1:
+                return {"choices": [{"message": {"role": "assistant", "reasoning_content": "thought",
+                                                 "content": '{"say": "已新建為 R+1FFE 🐳", "react": null, "sticker": null, "issue": false}'}}]}
+            raise fish_bot.ModelError("busy", status=503)
+
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "claim3.sqlite3"), owner="mkpoli")
+    lookup.offer_compendium = True
+    lookup.may_write = True
+    act = Fails("key").act("中文", "", [message_row("魚 入")], {}, task="called", trigger=0,
+                           bot_user_id=USER, lookup=lookup)
+    assert act.say == ("已新建為 R+1FFE 🐳",)
+    assert len(calls) == 2
+    assert calls[1]["messages"][-2]["reasoning_content"] == "thought"
