@@ -89,12 +89,26 @@
   $effect(() => {
     if (!viewport) return
     const wheel = event => {
-      if (!ready || disabled || event.target.closest('button, a')) return
+      if (!ready || disabled || !event.deltaY || event.target.closest('button, a')) return
       event.preventDefault()
       magnify(wheelFactor(event), at(event))
     }
+    // Safari sends a trackpad pinch as gesture events; a touch pinch is the pointers' own.
+    let gesture = 1
+    const pinching = event => {
+      if (!ready || disabled || touches.size) return
+      event.preventDefault()
+      if (event.type === 'gesturestart') gesture = 1
+      else { magnify(event.scale / gesture, at(event)); gesture = event.scale }
+    }
     viewport.addEventListener('wheel', wheel, { passive: false })
-    return () => viewport.removeEventListener('wheel', wheel)
+    viewport.addEventListener('gesturestart', pinching)
+    viewport.addEventListener('gesturechange', pinching)
+    return () => {
+      viewport.removeEventListener('wheel', wheel)
+      viewport.removeEventListener('gesturestart', pinching)
+      viewport.removeEventListener('gesturechange', pinching)
+    }
   })
   const pageTarget = $derived(page === false ? null : (page ?? (data ? pageLink(data) : pageLink(item))))
   // The rubies of the crop's line: the one readers give its run, and those its transcription gives.
@@ -245,8 +259,8 @@
     viewport.setPointerCapture(event.pointerId)
   }
   function move(event) {
+    if (touches.has(event.pointerId)) touches.set(event.pointerId, at(event))
     if (pinch && touches.has(event.pointerId)) {
-      touches.set(event.pointerId, at(event))
       lastDragAt = event.timeStamp
       const points = [...touches.values()], mid = midpoint(points)
       magnify(spread(points) / pinch.spread, mid, {
@@ -266,23 +280,25 @@
     if (!touches.has(event.pointerId) && (!pointer || pointer.id !== event.pointerId)) return
     if (dragged) lastDragAt = event.timeStamp
     if (viewport.hasPointerCapture(event.pointerId)) viewport.releasePointerCapture(event.pointerId)
-    touches.delete(event.pointerId)
+    release(event.pointerId)
+  }
+  function release(id) {
+    touches.delete(id)
     if (pinch) {
       // The finger left behind pans on from where the pinch left the page.
       pinch = null
-      const [id, place] = [...touches][0] ?? []
+      const [other, place] = [...touches][0] ?? []
       const rect = viewport.getBoundingClientRect()
-      pointer = id === undefined ? null : { id, x: place.x + rect.left, y: place.y + rect.top, pan: { ...pan } }
+      pointer = other === undefined ? null : { id: other, x: place.x + rect.left, y: place.y + rect.top, pan: { ...pan } }
       dragging = Boolean(pointer)
       return
     }
+    if (pointer?.id !== id) return
     touches.clear()
     pointer = null; dragging = false
   }
   function lost(event) {
-    if (pinch && touches.has(event.pointerId)) pinch = null
-    touches.delete(event.pointerId)
-    if (pointer?.id === event.pointerId) { pointer = null; dragging = false }
+    if (touches.has(event.pointerId) || pointer?.id === event.pointerId) release(event.pointerId)
   }
   function dblclick(event) {
     if (!canOpenPageOnDoubleClick({

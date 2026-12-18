@@ -38,7 +38,8 @@
   const style = $derived(box ? `left:${origin.x + box.x * scale}px;top:${origin.y + box.y * scale}px;width:${box.w * scale}px;height:${box.h * scale}px` : '')
 
   function down(event) {
-    if (disabled || event.button !== 0 || pointer) return
+    // A second finger belongs to the view's pinch, wherever it lands.
+    if (disabled || event.button !== 0 || pointer || (event.pointerType === 'touch' && !event.isPrimary)) return
     // The drag is the editor's: the view under it must not pan or draw.
     event.preventDefault()
     event.stopPropagation()
