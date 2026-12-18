@@ -869,9 +869,11 @@
     const dt = scrollAt ? Math.min(64, now - scrollAt) : 16
     scrollAt = now
     const box = dialog.getBoundingClientRect()
-    const zone = Math.min(72, box.height / 3)
+    // In the drawer the header stays on top, so the board's visible top is the header's bottom.
+    const top = matchMedia(DRAWER).matches ? dialog.querySelector(':scope > header')?.getBoundingClientRect().bottom ?? box.top : box.top
+    const zone = Math.min(72, (box.bottom - top) / 3)
     let speed = 0
-    if (grip.lastY < box.top + zone) speed = -Math.min(1.5, (box.top + zone - grip.lastY) / zone)
+    if (grip.lastY < top + zone) speed = -Math.min(1.5, (top + zone - grip.lastY) / zone)
     else if (grip.lastY > box.bottom - zone) speed = Math.min(1.5, (grip.lastY - (box.bottom - zone)) / zone)
     if (speed !== 0) {
       const prev = dialog.scrollTop
@@ -996,6 +998,42 @@
     const to = aim(event.target)
     if (to) drop(to)
     else release()
+  }
+
+  // On a phone the board is a drawer: a downward swipe that starts on its header, away from the header's
+  // buttons, carries it down and closes it once it has gone far enough or fast enough.
+  const DRAWER = '(max-width: 700px)'
+  let swiping = null, settling = 0
+  function swipeStart(event) {
+    if (swiping !== null || !event.isPrimary || !matchMedia(DRAWER).matches || event.button > 0 || event.target.closest('button, a, input')) return
+    const header = event.currentTarget, from = event.clientY, began = event.timeStamp
+    let moved = 0
+    swiping = event.pointerId
+    clearTimeout(settling)
+    try { header.setPointerCapture(event.pointerId) } catch {}
+    const move = e => {
+      if (e.pointerId !== swiping) return
+      moved = Math.max(0, e.clientY - from)
+      dialog.style.transition = 'none'
+      dialog.style.transform = moved ? `translateY(${moved}px)` : ''
+    }
+    const end = e => {
+      if (e.pointerId !== swiping) return
+      swiping = null
+      header.removeEventListener('pointermove', move)
+      header.removeEventListener('pointerup', end)
+      header.removeEventListener('pointercancel', end)
+      const fast = moved / Math.max(1, e.timeStamp - began) > 0.5
+      const away = e.type === 'pointerup' && (moved > dialog.offsetHeight / 4 || (fast && moved > 24))
+      dialog.style.transition = calm() ? 'none' : 'transform .18s ease-out'
+      dialog.style.transform = away ? 'translateY(100%)' : ''
+      const done = () => { dialog.style.transition = ''; dialog.style.transform = ''; if (away) dialog.close() }
+      if (calm() || !moved) done()
+      else settling = setTimeout(done, 180)
+    }
+    header.addEventListener('pointermove', move)
+    header.addEventListener('pointerup', end)
+    header.addEventListener('pointercancel', end)
   }
 
   // Require both press and release outside the dialog bounds so dragging or text selection that
@@ -1300,7 +1338,9 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <dialog class="structure-dialog" bind:this={dialog} aria-labelledby="{id}-title" oncancel={cancel} onclose={closed}
   onkeydown={handleDialogKeydown} onpointerdown={dialogPointerDown} onpointerup={dialogPointerUp}>
-  <header>
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <header onpointerdown={swipeStart}>
+    <span class="grip" aria-hidden="true"></span>
     <h1 class="overline" id="{id}-title">{t('structure.arrange')}</h1>
     <div class="header-actions">
       {#if me}
@@ -1589,6 +1629,20 @@
   .history-restore:disabled{opacity:.42;cursor:default}
   .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
   .said{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-  @media(max-width:700px){.structure-dialog{padding:16px}.piece,.ghost{font-size:19px;padding:3px 8px}}
+  .grip{display:none}
+  @media(max-width:700px){
+    .structure-dialog{inset:auto 0 0;margin:0;width:100%;max-width:none;max-height:calc(100dvh - 48px);padding:0 16px calc(16px + env(safe-area-inset-bottom));
+      border-width:1px 0 0;border-radius:16px 16px 0 0;box-shadow:0 -12px 40px var(--shadow)}
+    .structure-dialog[open]{animation:drawer-up .24s cubic-bezier(.2,.8,.2,1)}
+    header{position:sticky;top:0;z-index:5;margin:0 -16px;padding:20px 16px 10px;background:var(--surface);border-bottom:1px solid var(--line);touch-action:none}
+    .grip{display:block;position:absolute;top:8px;left:50%;width:36px;height:4px;translate:-50% 0;border-radius:999px;background:var(--line-strong)}
+    .header-actions{gap:6px}
+    .hdr-btn{padding:7px 9px}
+    .tray.dragging,.token.dragging{z-index:6}
+    .hdr-btn > span:not(.hdr-badge){position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+    .piece,.ghost{font-size:19px;padding:3px 8px}
+  }
+  @keyframes drawer-up{from{transform:translateY(100%)}}
+  @media(prefers-reduced-motion:reduce){.structure-dialog[open]{animation:none}}
   @media(prefers-reduced-motion:reduce){.tray{transition:none}.tray.landed,.token.highlighted .piece,.token-group.just-linked,.link-badge{animation-duration:1ms}}
 </style>
