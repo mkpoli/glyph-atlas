@@ -218,6 +218,7 @@ UNIT_ID_PREFIXES = {
     "daio-ku:": "daio-kokushi-goroku",
     "hs-gzl:": "hanshu-guzilei",
     "nom-ocr:": "nom-ocr-data",
+    "og:": "open-guji",
     "ad-cc:": "ancientdoc-chuci",
     "ad-yj:": "ancientdoc-yijia",
     "gc:": "gunjin-chokuyu",
@@ -326,6 +327,7 @@ ID_FAMILIES = {
     "daio-kokushi-goroku": "daio-kokushi-goroku",
     "hanshu-guzilei": "hanshu-guzilei",
     "nom-ocr-data": "nom-ocr-data",
+    "open-guji": "open-guji",
     "ancientdoc-chuci": "ancientdoc-chuci",
     "ancientdoc-yijia": "ancientdoc-yijia",
     "gunjin-chokuyu": "gunjin-chokuyu",
@@ -722,6 +724,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "note": "越南漢喃古籍OCR語料庫（Aerbote88/nom-ocr-data，CC-BY-4.0，VNPF／越南國家圖書館／哥倫比亞大學圖書館 Digitizing Vietnam）"
                 "13 works of human-corrected Hán-Nôm character crops seeded by Kandianguji and Nôm Na Việt OCR "
                 "(glyph_atlas.importers.nom_ocr_data).",
+    },
+    {
+        "name": "open-guji",
+        "note": "開源古籍逐字書影（open-guji/book-text，CC-BY-SA-4.0）：四庫全書總目、全唐文、文淵閣本四史等十部書的逐字框與定字，"
+                "由 open-guji-cv 從書影切出，校對中的冊為機器定字 (glyph_atlas.importers.open_guji).",
     },
     {
         "name": "ancientdoc-chuci",
