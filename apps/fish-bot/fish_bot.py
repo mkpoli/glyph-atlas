@@ -7294,6 +7294,11 @@ SCREENSHOT_HOSTS = ("glyphatlas.org", "mkpo.li", "github.com")
 SCREENSHOT_MAX_BYTES = 8 * 1024 * 1024
 SCREENSHOT_PER_HOUR = 0
 ROADMAP_STAGES = ("dictionaries", "calligraphy", "collections", "miscellanies", "technical", "classics", "histories", "gazetteers")
+# The heading the Roadmap page shows for each stage, so a reply names the one a reader will look for.
+ROADMAP_STAGE_LABELS = {
+    "dictionaries": "小學類（字書・韻書・訓詁書）", "calligraphy": "法書與碑帖", "collections": "文集", "miscellanies": "雜著",
+    "technical": "科技典籍", "classics": "經書（十三經等）", "histories": "史書", "gazetteers": "地方志",
+}
 WRITING_FAILS_REPO = "mkpoli/writing-fails"
 WRITING_FAIL_KINDS = ("Direction", "Layout", "Flipped", "Assembly", "Look-alike", "Typo", "Wording", "Unfamiliar", "Translation", "Conversion", "Damage")
 ROADMAP_OPEN_RIGHTS = (
@@ -9251,14 +9256,16 @@ class Lookup:
                 "preview or read_page for this URL (NEVER infer a printing date from a preface or include issue "
                 "numbers like #2187), and the holding institution name in `holder` (NEVER a URL or domain); (3) To edit, "
                 "rename, merge, move, or remove existing curated works, descriptions, or editions, call "
-                "edit_roadmap_entry directly instead of searching roadmap.js on GitHub or filing a feedback issue.",
+                "edit_roadmap_entry directly instead of searching roadmap.js on GitHub or filing a feedback issue; "
+                "(4) In the reply, name the heading with the result's `category` word for word and count linked "
+                "volumes from its `volumes`.",
                 {"url": {"type": "string", "description": "https:// IIIF manifest, library page, QQ group file (*.ftn.qq.com), direct PDF URL, or mxc:// URI from this room (NEVER file.mkpo.li)"},
                  "extra_urls": {"type": "array", "items": {"type": "string"},
-                                "description": "optional remaining volume URLs when a single work/edition spans multiple NDL/NAJDA/IIIF volumes (all combined into ONE Roadmap entry)"},
+                                "description": "optional remaining volume URLs when a single work/edition spans multiple NDL/NAJDA/IIIF volumes (ONE Roadmap entry: only `url` is linked and these are named in its note, so report it that way)"},
                  "credit_name": {"type": "string", "description": "display name of the chat member who originally suggested or shared this document (preserve exact capitalization; do not credit someone who only pinged the bot)"},
                  "stage": {"type": "string", "enum": list(ROADMAP_STAGES),
                            "description": "roadmap category (default: dictionaries; must match the existing work's stage when adding an edition under an existing book)"},
-                 "title": {"type": "string", "description": "book title override (REQUIRED to match the exact existing curated work title when attaching a new edition under an existing book)"},
+                 "title": {"type": "string", "description": "the work's own name without a series or facsimile-collection name (温故知新書, never 温故知新書 : 尊経閣叢刊) (REQUIRED to match the exact existing curated work title when attaching a new edition under an existing book)"},
                  "edition": {"type": "string", "description": "concise edition/witness label (e.g. '明萬曆刊本', '明刊本', '清乾隆刻本'); keep call numbers (請求番号/PPN), volume/fascicle counts, and provenance in `note` instead of stuffing them into `edition`; REQUIRED when adding an edition under an existing curated work; NEVER include GitHub issue numbers like #2187"},
                  "holder": {"type": "string", "description": "holding institution name (e.g. 'Staatsbibliothek zu Berlin', '早稲田大学図書館', '国立公文書館（内閣文庫）'); ALWAYS fill when known and NEVER pass a URL or domain name"},
                  "note": {"type": "string", "description": "optional short note for secondary details (call number / 請求番号, volume/fascicle counts, provenance / 旧蔵, author, or chat context)"}},
@@ -10369,6 +10376,13 @@ class Lookup:
         payload: dict[str, Any] = {"url": url, "stage": stage}
         if credit_name:
             payload["credit_name"] = self.store.canonical_name(credit_name)
+        catalogue_title = str(preview.get("title") or "").strip()
+        work_title, separator, _series = catalogue_title.partition(" : ")
+        host = (urllib.parse.urlsplit(url).hostname or "").lower()
+        if not title and separator and work_title.strip() and host == "dl.ndl.go.jp":
+            # NDL catalogues a facsimile as "work : series"; the Roadmap lists the work under its own name.
+            title = work_title.strip()
+            note = f"{note.strip()}\nCatalogue title: {catalogue_title}".strip()
         if title:
             payload["title"] = title
         if cleaned_edition:
@@ -10389,7 +10403,17 @@ class Lookup:
         if s_status >= 400:
             return {"ok": False, "error": str(created.get("detail") or created.get("message") or f"submit failed (HTTP {s_status})")}
         self._site_json_cache.clear()
-        return {"ok": True, "item": created.get("item") or created, "roadmap_url": roadmap_url}
+        out: dict[str, Any] = {"ok": True, "item": created.get("item") or created,
+                               "category": ROADMAP_STAGE_LABELS[stage], "roadmap_url": roadmap_url}
+        site_volumes = [v for v in (preview.get("volume_manifests") or []) if isinstance(v, str)]
+        unlinked = extra or site_volumes[1:]
+        if unlinked:
+            out["volumes"] = {
+                "linked": 1,
+                "only_named_in_note": len(unlinked),
+                "say": "Only the first volume opens from the entry; the others are named in its note and are not linked.",
+            }
+        return out
 
     def _update_roadmap_submission(
         self,
@@ -10498,7 +10522,12 @@ class Lookup:
         if p_status >= 400:
             return {"ok": False, "error": str(updated.get("detail") or updated.get("message") or f"update failed (HTTP {p_status})")}
         self._site_json_cache.clear()
-        return {"ok": True, "item": updated.get("item") or updated, "roadmap_url": roadmap_url}
+        item = updated.get("item") or updated
+        out: dict[str, Any] = {"ok": True, "item": item, "roadmap_url": roadmap_url}
+        label = ROADMAP_STAGE_LABELS.get(str(item.get("stage") or "")) if isinstance(item, dict) else None
+        if label:
+            out["category"] = label
+        return out
 
     def _edit_roadmap_entry(
         self,

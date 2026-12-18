@@ -11309,3 +11309,71 @@ def test_search_wikimedia_stops_waiting_at_the_deadline(monkeypatch):
     assert fish_bot.time.monotonic() - started < 5
     assert res["errors"] == ["commons.wikimedia.org: no answer in time"]
     assert [source["site"] for source in res["sources"]] == ["zh.wikisource.org"]
+
+
+def _roadmap_lookup(tmp_path, monkeypatch, preview: dict, name: str):
+    calls: list[tuple[str, dict]] = []
+
+    def fake_post(endpoint, path, token, body, **_):
+        calls.append((path, body))
+        if path.endswith("/preview"):
+            return 200, {"page_count": 30, "duplicate": None, **preview}
+        return 201, {"item": {"id": "sub-9", "title": body.get("title") or preview.get("title"), "status": "planned"}}
+
+    monkeypatch.setattr(fish_bot, "_roadmap_post", fake_post)
+    lookup = fish_bot.Lookup(
+        FakeWeb(), FakeGitHub(), fish_bot.Store(tmp_path / name), owner="mkpoli",
+        roadmap_endpoint="https://glyphatlas.org", roadmap_token="tok",
+    )
+    lookup.allow_roadmap_submit = True
+    return lookup, calls
+
+
+def test_submit_roadmap_iiif_reports_the_page_heading_and_which_volumes_are_linked(tmp_path, monkeypatch):
+    lookup, calls = _roadmap_lookup(tmp_path, monkeypatch, {"title": "温故知新書 : 尊経閣叢刊"}, "rm-vol.sqlite3")
+    res = lookup.run("submit_roadmap_iiif", {
+        "url": "https://dl.ndl.go.jp/pid/1144163",
+        "extra_urls": ["https://dl.ndl.go.jp/pid/1144167", "https://dl.ndl.go.jp/pid/1144171"],
+        "credit_name": "allen",
+    })
+    assert res["ok"] is True
+    assert res["category"] == "小學類（字書・韻書・訓詁書）"
+    assert res["volumes"]["linked"] == 1 and res["volumes"]["only_named_in_note"] == 2
+    body = calls[-1][1]
+    assert body["title"] == "温故知新書"
+    assert "Catalogue title: 温故知新書 : 尊経閣叢刊" in body["note"]
+    assert "https://dl.ndl.go.jp/pid/1144171" in body["note"]
+
+
+def test_submit_roadmap_iiif_keeps_a_given_title_and_other_libraries_titles(tmp_path, monkeypatch):
+    lookup, calls = _roadmap_lookup(tmp_path, monkeypatch, {"title": "節用文字 : 古典保存会"}, "rm-title.sqlite3")
+    res = lookup.run("submit_roadmap_iiif", {"url": "https://dl.ndl.go.jp/pid/1190227", "title": "節用文字 : 残本"})
+    assert calls[-1][1]["title"] == "節用文字 : 残本" and "note" not in calls[-1][1]
+    assert "volumes" not in res
+
+    lookup, calls = _roadmap_lookup(tmp_path, monkeypatch, {"title": "Shuowen : a study"}, "rm-other.sqlite3")
+    res = lookup.run("submit_roadmap_iiif", {"url": "https://archive.org/details/shuowen", "stage": "classics"})
+    assert "title" not in calls[-1][1]
+    assert res["category"] == "經書（十三經等）"
+
+
+def test_submit_roadmap_iiif_counts_volumes_the_site_expanded_itself(tmp_path, monkeypatch):
+    volumes = [f"https://dl.ndl.go.jp/api/iiif/{pid}/manifest.json" for pid in (1, 2, 3, 4)]
+    lookup, _ = _roadmap_lookup(tmp_path, monkeypatch, {"title": "某書", "volume_manifests": volumes}, "rm-site.sqlite3")
+    res = lookup.run("submit_roadmap_iiif", {"url": "https://dl.ndl.go.jp/pid/100"})
+    assert res["volumes"] == {
+        "linked": 1,
+        "only_named_in_note": 3,
+        "say": "Only the first volume opens from the entry; the others are named in its note and are not linked.",
+    }
+
+
+def test_roadmap_stage_labels_match_the_page(monkeypatch):
+    import json as _json
+    from pathlib import Path as _Path
+
+    locale = _Path(__file__).resolve().parents[1] / "review" / "src" / "locales" / "zh-Hant.json"
+    page = _json.loads(locale.read_text(encoding="utf-8"))
+    assert set(fish_bot.ROADMAP_STAGE_LABELS) == set(fish_bot.ROADMAP_STAGES)
+    for stage, label in fish_bot.ROADMAP_STAGE_LABELS.items():
+        assert page[f"roadmap.stage.{stage}"] == label
