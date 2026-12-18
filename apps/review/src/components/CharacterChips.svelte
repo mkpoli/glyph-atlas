@@ -90,7 +90,8 @@
   const shareLabel = v => writers.has(v.code_point) ? t('chips.alsoOther') : t('chips.alsoWritten', { char: card.char })
   // The 構形 of the grapheme's 字体, each with the characters and described forms that share it (峰 and
   // 峯 are two, 說 and 説 one, and ⿰月兊 sits with 脫), its small seal characters last in theirs and
-  // marked as proposed (𾲟 with 臭). A name with no structure, and a site that knows none yet, shows no row.
+  // marked as proposed (𾲟 with 臭). A name with no structure, and a site that knows none yet, shows no row,
+  // except to a signed-in reader, who can arrange any of the grapheme's forms.
   const composable = list => [...new Set(list.map(v => v.char).filter(arrangeable))]
   const forms = $derived(structureForms({ members, written, figures, described, seals, related }))
   const composedList = $derived(composable(forms).slice(0, 48))
@@ -220,7 +221,7 @@
         </div>
       </div>
     {/if}
-    {#if composed.length}
+    {#if composed.length || (signedInUser() && composedList.length)}
       <div class="layer-row">
         <span class="layer-label">{t('chips.structure')}</span>
         <div class="variant-chips">
@@ -398,7 +399,7 @@
   .forms-link{color:var(--accent);text-decoration:none}.forms-link:hover{text-decoration:underline}
   .forms-row :global(.cite-link){border:0;background:none;padding:0;font-size:inherit;color:var(--accent)}.forms-row :global(.cite-link:hover){text-decoration:underline}
   .layer-chips{margin:0}
-  .variant-chips{display:flex;flex-wrap:wrap;gap:6px;flex:1}
+  .variant-chips{display:flex;flex-wrap:wrap;gap:6px;flex:1;min-height:43px}
   .variant{display:inline-flex;align-items:baseline;gap:6px;padding:4px 10px;border:1px solid var(--line);border-radius:7px;color:var(--ink);text-decoration:none;font-size:22px;line-height:1.2}
   .variant:hover{border-color:var(--accent)}
   /* A derived chip is a prediction: a small mark after the character says so; a form no character

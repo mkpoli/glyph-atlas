@@ -194,7 +194,6 @@
   const shownGroups = $derived(expanded ? barGroups : folded.shown)
   const hidden = $derived(chipsOf(folded.hidden).length)
   const captioned = $derived(shownGroups.some(group => group.label))
-  const arrangeable = $derived(shownGroups.some(group => group.label && !group.id.startsWith('jibo:')))
   // The bar's forms in the order the number keys reach them.
   const ordered = $derived(chipsOf(shownGroups))
   const keyOf = $derived(new Map(ordered.slice(0, 10).map((form, i) => [form.char, '1234567890'[i]])))
@@ -361,7 +360,7 @@
         aria-label={mineBuilt.structure ? t('form.structureOnly.remove', { structure: mineBuilt.label }) : t('form.structureUnknown.remove')} title={mineBuilt.structure ? t('form.structureOnly.remove', { structure: mineBuilt.label }) : t('form.structureUnknown.remove')}>×</button>{/if}
     </div>
   {/if}
-  {#if me && !others && arrangeable}
+  {#if me && !others && bar.length}
     <div class="form-arrange-row">
       <button type="button" class="form-arrange" disabled={disabled || loadingArrange} aria-haspopup="dialog" aria-busy={loadingArrange || undefined} onclick={openArrange}>{t('structure.arrange')}</button>
       {#if arrangeFailed}<span class="form-arrange-error" role="alert">{t('layers.readError')}<button type="button" class="quiet-link" onclick={openArrange}>{t('common.retry')}</button></span>{/if}
