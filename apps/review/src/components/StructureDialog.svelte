@@ -1252,7 +1252,7 @@
           {/each}
         </span>
       {:else}
-        <span class="token-slot" in:receive={{ key: entry.form.char }} out:send={{ key: entry.form.char }}>
+        <span class="token-slot" in:receive|global={{ key: entry.form.char }} out:send|global={{ key: entry.form.char }}>
           {@render tokenWrap(entry.form)}
         </span>
       {/if}
@@ -1412,8 +1412,8 @@
   <div class="board" class:holding={held || lifted} class:dragging data-ids-quiet={held || lifted ? '' : undefined} bind:this={board} onclick={clicked}>
     {@render trayList(heads, 0)}
     {#each looseGroups as group (group.id)}
-      <section class="tray loose" aria-label={group.label ? `${t('chips.jibo')} ${group.label}` : undefined}>
-        {#if group.label}<div class="tray-head"><h3 lang="zh" title={t('chips.jibo')}><span class="jibo"><IdsLabel text={group.label} caption /></span><span class="tray-count" aria-hidden="true">{group.items.length}</span></h3></div>{/if}
+      <section class="tray loose" animate:flip={slide} aria-labelledby={group.label ? `${id}-${group.id}` : undefined}>
+        {#if group.label}<div class="tray-head"><h3 id="{id}-{group.id}" lang="zh" title={t('chips.jibo')}><span class="sr-only">{t('chips.jibo')}</span><span class="jibo"><IdsLabel text={group.label} caption /></span><span class="tray-count" aria-hidden="true">{group.items.length}</span></h3></div>{/if}
         <div class="tray-forms">{@render tokens(group.items)}</div>
       </section>
     {/each}
