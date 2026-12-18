@@ -18,6 +18,7 @@
   import { setStructure, setStructuresBatch, setFold, setStructureOrder, setFormLink, setStructureBoardForm, getStructureHistory, recordStructureHistory, restoreStructureHistory } from '../lib/cropForms.js'
   import { composable, customStructure, formLinkGroups, headTarget, NAMES, proposed } from '../lib/structures.js'
   import { isDescription } from '../lib/ids.js'
+  import { groupByJibo } from '../lib/kanaJibo.js'
   import { signedInUser } from '../lib/session.svelte.js'
   import { formatDateTime, t } from '../lib/i18n.svelte.js'
 
@@ -167,6 +168,8 @@
       .map(tray => build(tray, new Set()))
   })
   const loose = $derived(listed.filter(form => !known.get(form.char)))
+  // Unfiled kana stand under their 字母, as on the character page; other forms share one unlabelled tray.
+  const looseGroups = $derived(groupByJibo(loose, { min: 1 }) ?? (loose.length ? [{ id: '', label: '', items: loose }] : []))
   const existingStructures = $derived.by(() => {
     const seen = new Set()
     const out = []
@@ -1408,9 +1411,12 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="board" class:holding={held || lifted} class:dragging data-ids-quiet={held || lifted ? '' : undefined} bind:this={board} onclick={clicked}>
     {@render trayList(heads, 0)}
-    {#if loose.length}
-      <section class="tray loose"><div class="tray-forms">{@render tokens(loose)}</div></section>
-    {/if}
+    {#each looseGroups as group (group.id)}
+      <section class="tray loose" aria-label={group.label ? `${t('chips.jibo')} ${group.label}` : undefined}>
+        {#if group.label}<div class="tray-head"><h3 lang="zh" title={t('chips.jibo')}><span class="jibo"><IdsLabel text={group.label} caption /></span><span class="tray-count" aria-hidden="true">{group.items.length}</span></h3></div>{/if}
+        <div class="tray-forms">{@render tokens(group.items)}</div>
+      </section>
+    {/each}
     {#if out}
       <button type="button" class="tray out target" class:over={over === OUT} data-tray={OUT}>{out}</button>
     {/if}
@@ -1512,6 +1518,7 @@
   .tray.saving{opacity:.7}
   .ghost.within{align-self:flex-start;font-size:15px;padding:8px 10px}
   .tray.loose{border-style:dotted;background:transparent}
+  .tray.loose .jibo{padding:2px 4px;color:var(--muted)}
   .tray-forms{position:relative;display:flex;flex-wrap:wrap;gap:6px;min-height:36px}
   .tray.out{flex:1 1 100%;align-items:center;justify-content:center;min-height:44px;font-size:13px;color:var(--accent);background:transparent}
   .tray.target{border-style:dashed;border-color:var(--accent);cursor:copy}
