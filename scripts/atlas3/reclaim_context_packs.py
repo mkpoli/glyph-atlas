@@ -585,7 +585,7 @@ class Site:
             return
         names = "".join(f.name + "\n" for f in files)
         target = f"{self.bucket}/{self.publish.BUNDLE_PREFIX}"
-        done = subprocess.run(["rclone", "copy", str(files[0].parent), target, "--files-from-raw", "-", "--immutable",
+        done = subprocess.run(["rclone", "copy", str(files[0].parent), target, "--files-from-raw", "-", "--immutable", "--checksum",
                                "--transfers", "16", "--s3-no-check-bucket", "--header-upload", "Content-Type: application/json",
                                "--header-upload", "Content-Encoding: gzip"], input=names, text=True, check=False)
         listed = subprocess.run(["rclone", "lsf", target, "--files-from-raw", "-"], input=names, text=True, capture_output=True, check=False)
@@ -801,7 +801,7 @@ def _cmd_compact(args) -> int:
     with open(part, "w") as lines:
         def sink(obj: str, path: Path, moves: list[dict]) -> None:
             if args.upload:
-                done = subprocess.run(["rclone", "copyto", str(path), f"{args.remote}/{obj}", "--immutable", "--s3-no-check-bucket"], check=False)
+                done = subprocess.run(["rclone", "copyto", str(path), f"{args.remote}/{obj}", "--immutable", "--size-only", "--s3-no-check-bucket"], check=False)
                 if done.returncode:
                     raise RuntimeError(f"cannot upload {obj}")
                 path.unlink()
