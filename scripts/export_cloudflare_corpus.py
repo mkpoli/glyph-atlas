@@ -25,6 +25,7 @@ from glyph_atlas.corpus.index import (
     _char_of_codepoint,
     _character_unit_row,
     _MetaCache,
+    _renderable_unit_row,
     _unit_row,
 )
 from glyph_atlas.credit_line import credit_line
@@ -75,6 +76,12 @@ def published_keys(path: Path) -> set[str]:
 def unit_ids(path: Path) -> set[str]:
     """Unit ids from a text file, one per line: the corpus units a site already holds."""
     return {line.strip() for line in path.read_text().splitlines() if line.strip()}
+
+
+def unread_character(row) -> bool:
+    """A drawable cut of one character that nobody has read: no character and no source label."""
+    return (_renderable_unit_row(row) and row.get("kind") == "char" and row.get("granularity") == "char"
+            and not row.get("unicode") and not row.get("text_source"))
 
 
 def held(db, skip=frozenset()):
@@ -330,9 +337,11 @@ def drop_stale(db, ids) -> int:
     return db.execute("DELETE FROM corpus_units WHERE id IN (SELECT id FROM stale_units)").rowcount
 
 
-def export(output, *, resume=False, published=None, corpora=None, skip=frozenset(), layout=None):
+def export(output, *, resume=False, published=None, corpora=None, skip=frozenset(), layout=None, unlabelled=False):
     """Export every unit corpus, or only those named in `corpora`, leaving out the ids in `skip`. Runs
-    read the characters the published layout in `layout` holds (`record_corpus_runs`).
+    read the characters the published layout in `layout` holds (`record_corpus_runs`). A cut with
+    neither a character nor a source label is exported only with `unlabelled`, as a glyph with no
+    character; without it such a cut is left out unless it records source damage.
 
     Every exported glyph has its crop (and, for page-backed boxes, its context window) cut from locally
     held images and packed under `/atlas/media/`; uncached remote images are skipped.
@@ -386,11 +395,11 @@ def export(output, *, resume=False, published=None, corpora=None, skip=frozenset
                 if row["document_id"] in withdrawn.documents():
                     counts["withdrawn"] += 1
                     continue
-                if not _character_unit_row(row):
+                if not (_character_unit_row(row) or (unlabelled and unread_character(row))):
                     continue
                 char = _char_of_codepoint(row.get("unicode")) or row.get("text_source")
                 damage = damage_fields(row.get("meta"))
-                if not char and not damage:
+                if not char and not damage and not unlabelled:
                     continue
                 joined = _unit_row(corpus, context, row, char or "", row.get("unicode") or "")
                 if joined.get("image_licence") not in PROXYABLE:
@@ -507,9 +516,11 @@ if __name__ == "__main__":
     parser.add_argument("--layout", type=Path, default=Path("work/atlas-v3/out"),
                         help="the published layout's local copies (mirror.sqlite, atlas.sqlite), whose reviewed "
                              "and form-decided characters the runs read (default: work/atlas-v3/out)")
+    parser.add_argument("--unlabelled", action="store_true",
+                        help="export cuts with neither a character nor a source label, as glyphs with no character")
     args = parser.parse_args()
     if not ((args.layout / "mirror.sqlite").exists() and (args.layout / "atlas.sqlite").exists()):
         parser.error(f"{args.layout} holds no mirror.sqlite and atlas.sqlite; the runs need the published layout's characters")
     export(args.output, resume=args.resume, corpora=args.corpora, layout=args.layout,
            published=published_keys(args.records_only) if args.records_only else None,
-           skip=unit_ids(args.skip) if args.skip else frozenset())
+           skip=unit_ids(args.skip) if args.skip else frozenset(), unlabelled=args.unlabelled)
