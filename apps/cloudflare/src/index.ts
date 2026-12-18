@@ -22,6 +22,7 @@ import { userAwards } from './awards';
 import { FreezeError, freezeToday, userDailyTasks } from './dailyTasks';
 import { createRoadmapOverride, createRoadmapSubmission, deleteRoadmapOverride, deleteRoadmapSubmission, isRoadmapBot, linkRoadmapCredit, listRoadmapCreditAccounts, listRoadmapOverrides, listRoadmapSubmissions, listUserRoadmapSubmissions, previewRoadmapSubmission, RoadmapSubmissionError, updateRoadmapSubmission } from './roadmapSubmissions';
 import { listRoadmapVotes, RoadmapVoteError, toggleRoadmapVote } from './roadmapVotes';
+import { CollationError, mineAnswers, pairAnswers, saveAnswers } from './collation';
 import { userNotifications } from './notifications';
 import { timelineRoute } from './timeline';
 import { changelogRoute } from './changelog';
@@ -242,6 +243,17 @@ const routes = {
           try{return json(await toggleRoadmapVote(env,me.id,await body(request)),200,{'cache-control':'private, no-store'})}
           catch(error){if(error instanceof RoadmapVoteError)throw new Problem(error.status,error.message);throw error}
         }
+        if(path==='/api/collation/answers'){
+          // Answers count for the people who gave them, so only an account records one; a reader who
+          // has not signed in plays on with the answers kept in the browser.
+          const origin=request.headers.get('origin');
+          if(origin&&origin!==url.origin)throw new Problem(403,'Use the site to answer.');
+          if(me.anonymous)throw new Problem(401,'Sign in to record answers.');
+          const {success}=await env.CLAIMS.limit({key:`collation:${addressKey(request.headers.get('cf-connecting-ip'))}`});
+          if(!success)throw new Problem(429,'Too many answers at once. Wait a minute and try again.');
+          try{return json(await saveAnswers(env,me.id,await body(request)),200,{'cache-control':'private, no-store'})}
+          catch(error){if(error instanceof CollationError)throw new Problem(error.status,error.message);throw error}
+        }
         if(path==='/api/account/claim'){const {status,body:out}=await claim(env,me,String((await body(request)).reviewer??''),request.headers.get('cf-connecting-ip'));return json(out,status)}
         const pageCropped=await pageCropsRoute(env,request,path,me.id);
         if(pageCropped)return pageCropped;
@@ -343,6 +355,16 @@ const routes = {
       if(path==='/api/roadmap/votes'){
         const me=await viewer(env,request);
         return json(await listRoadmapVotes(env,me?.id??null),200,{'cache-control':'private, no-store'});
+      }
+      if(path==='/api/collation/pair'){
+        const me=await viewer(env,request);
+        try{return json(await pairAnswers(env,q.get('pair'),me&&!me.anonymous?me.id:null),200,{'cache-control':'private, no-store'})}
+        catch(error){if(error instanceof CollationError)throw new Problem(error.status,error.message);throw error}
+      }
+      if(path==='/api/collation/mine'){
+        const me=await viewer(env,request);
+        if(!me||me.anonymous)return json({answers:[]},200,{'cache-control':'private, no-store'});
+        return json(await mineAnswers(env,me.id),200,{'cache-control':'private, no-store'});
       }
       if(path==='/api/timeline')return await timelineRoute(env,url,ctx);
       if(path==='/api/changelog')return await changelogRoute(env,url,ctx);
