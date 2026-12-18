@@ -2438,7 +2438,7 @@ def test_a_called_turn_looks_something_up_before_it_answers(tmp_path, monkeypatc
                     bot_user_id=USER, lookup=lookup, on_step=lambda: steps.append(1))
     assert act.say == ("It is a script.",) and steps == [1] and web.queries == ["Tangut script"]
     assert [tool["name"] for tool in bodies[0]["tools"]] == [
-        "web_search", "read_page", "read_pdf", "read_file", "search_rare_catalog", "characters", "unicode", "ids_lookup", "search_chat", "chat_overview", "user_identity", "render_diagram", "work_overview", "site_state", "learn_memory", "recall",
+        "web_search", "read_page", "read_pdf", "read_file", "search_rare_catalog", "search_wikimedia", "characters", "unicode", "ids_lookup", "search_chat", "chat_overview", "user_identity", "render_diagram", "work_overview", "site_state", "learn_memory", "recall",
     ]
     assert bodies[1]["previous_interaction_id"] == "v1_r1"
     assert bodies[1]["input"][0]["type"] == "function_result"
@@ -11194,3 +11194,118 @@ def test_recent_bot_announcements_bridges_sibling_project_room_context(tmp_path)
     # Does not include messages from the same room or older than window_ms
     assert store.recent_bot_announcements(atlas_room, bot_id, t0 + 145_000) == []
     assert store.recent_bot_announcements(zh_room, bot_id, t0 + 900_000, window_ms=600_000) == []
+
+
+def test_wikimedia_queries_add_identifier_wildcards_and_title_forms():
+    assert fish_bot._wikimedia_queries("書學正韻  zhsy") == [
+        "書學正韻 zhsy*", "intitle:書學正韻 zhsy*", "intitle:書學正韻", "書學正韻 zhsy",
+    ]
+    assert fish_bot._wikimedia_queries("集韻 宋刻本") == ["intitle:集韻 intitle:宋刻本", "集韻 宋刻本"]
+    assert fish_bot._wikimedia_queries("ZHSY000538") == ["ZHSY000538*", "ZHSY000538"]
+    # A query that already carries search operators is the caller's own and goes out unchanged.
+    assert fish_bot._wikimedia_queries('intitle:書學正韻 filetype:pdf') == ['intitle:書學正韻 filetype:pdf']
+    assert fish_bot._wikimedia_queries("   ") == []
+
+
+def test_wikisource_host_follows_the_script_of_the_query():
+    assert fish_bot._wikisource_host("書學正韻") == "zh.wikisource.org"
+    assert fish_bot._wikisource_host("節用集 いろは") == "ja.wikisource.org"
+    assert fish_bot._wikisource_host("훈민정음") == "ko.wikisource.org"
+    assert fish_bot._wikisource_host("Kangxi dictionary") == "en.wikisource.org"
+
+
+def test_wikimedia_fetch_orders_by_relevance_and_reads_file_facts(monkeypatch):
+    seen = {}
+    payload = {"query": {"pages": {
+        "2": {"title": "Category:書學正韻", "index": 2},
+        "1": {"title": "File:ZHSY000538 書學正韻 二十四冊 元楊桓撰 元刻明修本.pdf", "index": 1,
+              "imageinfo": [{"size": 970279779, "pagecount": 1616, "mime": "application/pdf"}]},
+    }}}
+
+    class Response:
+        headers = {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self, limit):
+            return json.dumps(payload).encode()
+
+    def fake_urlopen(req, timeout):
+        seen["url"] = req.full_url
+        return Response()
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", fake_urlopen)
+    rows = fish_bot._wikimedia_fetch("commons.wikimedia.org", "書學正韻 zhsy*", 10)
+    query = fish_bot.urllib.parse.parse_qs(fish_bot.urllib.parse.urlsplit(seen["url"]).query)
+    assert query["gsrsearch"] == ["書學正韻 zhsy*"] and query["gsrnamespace"] == ["6|14"]
+    assert [row["title"] for row in rows] == [
+        "File:ZHSY000538 書學正韻 二十四冊 元楊桓撰 元刻明修本.pdf", "Category:書學正韻",
+    ]
+    assert rows[0]["pages"] == 1616 and rows[0]["size_mb"] == 925.3 and rows[0]["mime"] == "application/pdf"
+    assert rows[0]["url"].startswith("https://commons.wikimedia.org/wiki/File:ZHSY000538_")
+    assert "size_mb" not in rows[1]
+    payload = {"error": {"code": "ratelimited", "info": "slow down"}}
+    with pytest.raises(fish_bot.ModelError, match="slow down"):
+        fish_bot._wikimedia_fetch("zh.wikisource.org", "書學正韻", 10)
+    assert "gsrnamespace=0%7C106%7C252" in seen["url"]
+
+
+def test_search_wikimedia_merges_forms_exact_first_and_reports_a_failed_site(tmp_path, monkeypatch):
+    def row(title):
+        return {"title": title, "url": f"https://commons.wikimedia.org/wiki/{title}"}
+
+    def fake_fetch(host, search, limit, **kwargs):
+        if host != "commons.wikimedia.org":
+            raise fish_bot.ModelError("timed out")
+        return {
+            "書學正韻 zhsy*": [row("File:ZHSY000538")],
+            "intitle:書學正韻 zhsy*": [row("File:ZHSY000538")],
+            "intitle:書學正韻": [row("Category:書學正韻"), row("File:ZHSY000538"), row("File:NCL-01122")],
+            "書學正韻 zhsy": [],
+        }[search]
+
+    monkeypatch.setattr(fish_bot, "_wikimedia_fetch", fake_fetch)
+    lookup = fish_bot.Lookup(None, None, fish_bot.Store(tmp_path / "chat.sqlite3"), owner="mkpoli")
+    res = lookup.run("search_wikimedia", {"query": "書學正韻 zhsy", "limit": 99, "site": "nonsense"})
+    assert res["errors"] == ["zh.wikisource.org: timed out"]
+    assert [source["site"] for source in res["sources"]] == ["commons.wikimedia.org"]
+    assert [r["title"] for r in res["sources"][0]["results"]] == ["File:ZHSY000538", "Category:書學正韻", "File:NCL-01122"]
+    assert list(res).index("errors") < list(res).index("sources")
+    only = fish_bot._search_wikimedia("書學正韻 zhsy", site="commons", limit=2)
+    assert only["errors"] == [] and len(only["sources"][0]["results"]) == 2
+    assert "search_wikimedia" in fish_bot.PERSONA_PROMPT
+    assert fish_bot._deepseek_allowed_tool("search_wikimedia")
+
+
+def test_search_wikimedia_keeps_what_answered_when_one_form_fails(monkeypatch):
+    def fake_fetch(host, search, limit, **kwargs):
+        if search.startswith("intitle:"):
+            raise fish_bot.ModelError("search refused")
+        return [{"title": "File:A", "url": f"https://{host}/wiki/File:A"}]
+
+    monkeypatch.setattr(fish_bot, "_wikimedia_fetch", fake_fetch)
+    res = fish_bot._search_wikimedia("集韻 宋刻本", site="commons")
+    assert res["errors"] == ["commons.wikimedia.org: 1 of 2 query forms failed (search refused)"]
+    assert [r["title"] for r in res["sources"][0]["results"]] == ["File:A"]
+
+
+def test_search_wikimedia_stops_waiting_at_the_deadline(monkeypatch):
+    release = fish_bot.threading.Event()
+    monkeypatch.setattr(fish_bot, "WIKIMEDIA_DEADLINE", 0.2)
+
+    def fake_fetch(host, search, limit, **kwargs):
+        if host == "commons.wikimedia.org":
+            release.wait(10)
+        return [{"title": "集韻", "url": f"https://{host}/wiki/集韻"}]
+
+    monkeypatch.setattr(fish_bot, "_wikimedia_fetch", fake_fetch)
+    started = fish_bot.time.monotonic()
+    res = fish_bot._search_wikimedia("集韻")
+    release.set()
+    assert fish_bot.time.monotonic() - started < 5
+    assert res["errors"] == ["commons.wikimedia.org: no answer in time"]
+    assert [source["site"] for source in res["sources"]] == ["zh.wikisource.org"]
