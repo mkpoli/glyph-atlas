@@ -77,7 +77,7 @@ def main() -> None:
     counts = stroke_counts(unihan(CACHE))
     document = {"source": f"Unihan {UNICODE_VERSION} kTotalStrokes", "offset": OFFSET, "runs": runs(counts)}
     args.out.write_text(json.dumps(document, ensure_ascii=True, separators=(",", ":")) + "\n", encoding="utf-8")
-    print(f"{len(counts)} characters in {len(document['runs'])} runs → {args.out.relative_to(ROOT)}")
+    print(f"{len(counts)} characters in {len(document['runs'])} runs → {args.out}")
 
 
 if __name__ == "__main__":
