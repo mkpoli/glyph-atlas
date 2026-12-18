@@ -329,7 +329,7 @@ describe('roadmap stats', () => {
     expect(sample.editions[0].status).toBe('planned')
 
     const calligraphy = merged.find(s => s.key === 'calligraphy')
-    expect(calligraphy.works.filter(w => w.credit != null).map(w => [w.title, w.credit])).toEqual([['篆書千字文殘卷', 'Syzygy'], ['大般涅槃經', '老赵'], ['王勃集巻第二十九残巻', 'Syzygy']])
+    expect(calligraphy.works.filter(w => w.credit != null).map(w => [w.title, w.credit])).toEqual([['篆書千字文殘卷', 'Syzygy'], ['大般涅槃經', '老赵'], ['薛廷珪撰潁川郡王韓遜生祠文', 'Syzygy'], ['王勃集巻第二十九残巻', 'Syzygy']])
 
     const corpora = merged.find(s => s.key === 'corpora')
     expect(corpora).toBeTruthy()
@@ -530,6 +530,8 @@ describe('roadmap stats', () => {
       '廣金石韻府',
       '增廣金石韻府',
       '奇字韻',
+      '奇字名',
+      '通志·六書略',
       '六書統',
       '六書統溯源',
       '六書正譌',
