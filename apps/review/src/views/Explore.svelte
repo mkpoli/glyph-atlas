@@ -2047,6 +2047,7 @@
     requestId += 1; pickId += 1; runsRequest += 1; catalogueRequest?.abort()
     clearTimeout(searchTimer); choosing = false
     restore(view); clearSelection(); shownExpand = expand
+    if (!flagged && data && !summarized(data)) readSummary()
     tick().then(() => scrollTo(0, view.scrollY))
   })
   // Closing a shallow-pushed crop (`history.back()`) changes `location` back to the list URL
@@ -2075,13 +2076,15 @@
     const part = facets => catalogue({ group: filter, withheld, limit: 0, facets }, { priority: 'low', signal: reading.signal })
     summaryReading = true; summaryFailed = false
     const held = data?.documents?.length && worksFor === withheld
-    const works = held ? null : part('documents').then(found => { if (current() && !data?.documents?.length) { data = { ...data, counts: found.counts, documents: found.documents }; worksFor = withheld } })
-    const chars = part('categories').then(found => { if (current() && !data?.categories?.length) data = { ...data, counts: found.counts, categories: found.categories } })
-    const [read] = await Promise.allSettled([works ?? Promise.resolve(), chars])
-    if (read.status === 'rejected' && current()) summaryFailed = true
+    const works = held ? null : part('documents').then(found => { if (current() && !data?.documents?.length) { data = { ...data, counts: found.counts, documents: found.documents }; worksFor = withheld } },
+      () => { if (current()) summaryFailed = true })
+    const chars = data?.categories?.length ? null : part('categories').then(found => { if (current() && !data?.categories?.length) data = { ...data, counts: found.counts, categories: found.categories } })
+    await Promise.allSettled([works, chars])
     if (summaryRequest === reading) summaryReading = false
   }
-  onMount(() => { if (restored ? restored.data?.categories?.length : !opened && !(first && !first.result.categories?.length)) return; readSummary(); return () => summaryRequest?.abort() })
+  // A view kept with only one of the two parts reads the other.
+  const summarized = view => Boolean(view?.categories?.length && view?.documents?.length)
+  onMount(() => { if (restored ? summarized(restored.data) : !opened && !(first && !first.result.categories?.length)) return; readSummary(); return () => summaryRequest?.abort() })
   // The crop count is read again every half minute while the tab is in view; a hidden tab waits.
   onMount(() => {
     const redirected = !back && first ? openEmptyGrapheme(first.result) || openSplit(first.result) : false
