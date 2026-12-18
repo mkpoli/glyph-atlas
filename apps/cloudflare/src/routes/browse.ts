@@ -602,7 +602,7 @@ export async function page(env: Env, stages: Stage[], start: number, cursor: str
 // Besides the deal from the seed, a browse page lists its crops character by character, each character's
 // crops in shuffle order, so the crops of one character stand together: in code-point order (`code`), or
 // grapheme by grapheme, the graphemes with the most crops first (`most`) or the fewest (`fewest`), each
-// grapheme's head before its other characters. The counts name the characters a filter keeps and how many
+// grapheme's head before its other characters; in a work, or a few of them, its own crops alone. The counts name the characters a filter keeps and how many
 // crops each holds; a page reads the characters whose crops all fit it together, and the one it stops in,
 // or continues, up to the page alone. Each character has a key the order sorts by: its code points, or its
 // grapheme's rank, the head's code points and its own. A cursor holds a character's key, as
@@ -700,13 +700,28 @@ export function codeOrderKept(env: Env, key: string, work: () => Coded[], now = 
   return order;
 }
 // The crops of the characters named, in no order: those of a page's characters whose crops all fit it. A
-// style group narrows the index range itself, so a character's crops of other styles are not read past.
+// style group narrows the index range itself, so a character's crops of other styles are not read past;
+// in a work, the work does, and the style is read from the index.
 export const codeGroupQuery = (f: Filter) => {
   const styles = filterStyleIndices(f), rest = conditions(f, { chars: true, style: true });
+  if (filterBooks(f) !== null) {
+    const inWork = conditions(f, { chars: true });
+    return { sql: `SELECT id,shuffle,char FROM crops INDEXED BY crop_char_book WHERE char IN (SELECT value FROM json_each(?)) AND char IS NOT NULL AND kind=0 AND kind<2${inWork.sql} LIMIT ?`, values: inWork.values };
+  }
   const index = styles ? `crop_deal_style WHERE char IN (SELECT value FROM json_each(?)) AND char IS NOT NULL AND kind=0 AND kind<2 AND (${STYLE_GROUP_EXPR}) IN (${styles.map(() => '?').join(',')})`
     : 'crop_deal WHERE char IN (SELECT value FROM json_each(?)) AND char IS NOT NULL AND kind=0 AND kind<2';
   return { sql: `SELECT id,shuffle,char FROM crops INDEXED BY ${index}${rest.sql} LIMIT ?`, values: [...(styles ?? []), ...rest.values] };
 };
+/** A character's crops in shuffle order, read one range at a time: in a work, one range a work. */
+export function codeRanges(f: Filter, char: number, categories: number[], priorities: number[]): Range[] {
+  const works = filterBooks(f);
+  if (works === null) return ranges({ ...f, chars: new Set([char]) }, 0, categories, priorities);
+  const rest = conditions(f, { chars: true, book: true });
+  return [...works].sort((a, b) => a - b).map(book => ({
+    from: `crops INDEXED BY crop_char_book WHERE char=? AND kind=0 AND kind<2 AND book=?${rest.sql}`, values: [char, book, ...rest.values] }));
+}
+// The works an order of characters lists together at most: a character reads one range a work.
+export const CODE_WORKS = 8;
 /** One page of a listing in an order of characters from `place`: the crops, the cursor of the next page,
  *  null past the last character, and the characters the page reached (`from` up to `to`). */
 export async function codePage(env: Env, order: Coded[], f: Filter, categories: number[], priorities: number[], place: CodePlace, limit: number, exclude: Set<number>, tag: string | null = null) {
@@ -724,7 +739,7 @@ export async function codePage(env: Env, order: Coded[], f: Filter, categories: 
       budget -= Math.min(order[i].n, budget);
     }
     const group = codeGroupQuery(f), cap = together.reduce((sum, i) => sum + order[i].n, 0) + room + exclude.size;
-    const lists = single.map(i => ranges({ ...f, chars: new Set([order[i].char]) }, 0, categories, priorities));
+    const lists = single.map(i => codeRanges(f, order[i].char, categories, priorities));
     const from = (i: number) => i === at ? after : null;
     const results = await env.ATLAS.batch<Dealt & { char?: number }>([
       ...(together.length ? [env.ATLAS.prepare(group.sql).bind(JSON.stringify(together.map(i => order[i].char)), ...group.values, cap)] : []),
@@ -1104,11 +1119,14 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
     }
     total = only ? null : head.length + claimed.length + listedCount(filter) - left - skippedOrHead(0, filter) + (corpus ? glyphTotal - skippedOrHead(1, corpusFilter) : bookGlyphs ? glyphTotal : 0);
   }
-  // An order of characters lists a browse page's crops by character; a book's and a family's stay dealt from
-  // the seed. A state narrows no index range, so a listing by state stays dealt from the seed too.
+  // An order of characters lists a browse page's crops by character, or a few works' crops; a family's, and
+  // a work's with corpus glyphs, which the counts do not hold by character, stay dealt from the seed. A state
+  // narrows no index range, so a listing by state stays dealt from the seed too.
   const ordered = orderOf(q.get('order'));
-  const coded = ordered && !review && !flaggedView && wantedState === null && stateParam !== 'skipped' && books === null && family === null
-    ? codeOrderKept(env, JSON.stringify([pub, ordered, filter.chars && [...filter.chars], filter.category, filter.excludeCategory, filter.style, filter.styles && [...filter.styles],
+  const orderedWorks = ordered && books !== null && !review && books.size <= CODE_WORKS
+    ? await bookCounts(env).then(({ books: counted }) => [...books].every(id => (counted.get(id)?.[1] ?? 0) === 0)) : books === null;
+  const coded = ordered && !review && !flaggedView && wantedState === null && stateParam !== 'skipped' && orderedWorks && family === null
+    ? codeOrderKept(env, JSON.stringify([pub, ordered, books && [...books].sort((a, b) => a - b), filter.chars && [...filter.chars], filter.category, filter.excludeCategory, filter.style, filter.styles && [...filter.styles],
       filter.state, filter.withheld, filter.productions && [...filter.productions]]), () => codeOrder(cells, chars, filter, ordered, published)) : null;
   if (coded) total = coded.reduce((sum, entry) => sum + entry.n, 0);
   // A ranked listing continues only under the publication its cursor ranked by; under another it says the
