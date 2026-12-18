@@ -12,7 +12,9 @@ set -euo pipefail
 services="continuwuity mautrix-discord mautrix-telegram heisenbridge qq-bridge wecom-bridge ids-bot fish-bot parenbot"
 homeserver=/var/lib/continuwuity/db
 # The work directory shares a filesystem with the homeserver's data so the snapshot can be hard links.
-work=$(mktemp -d /var/tmp/chat-backup.XXXXXX); trap 'systemctl start $services; rm -rf "$work"' EXIT
+# A run that was killed leaves its directory behind, and its links keep deleted media on the disk.
+find /var/tmp -maxdepth 1 -name 'chat-backup.*' -mmin +360 -exec rm -rf {} +
+work=$(mktemp -d /var/tmp/chat-backup.XXXXXX); trap 'rm -rf "$work"; systemctl start $services || true' EXIT
 sqlite_copy() { python3 -c 'import sqlite3,sys; s=sqlite3.connect(sys.argv[1]); d=sqlite3.connect(sys.argv[2]); s.backup(d)' "$1" "$2"; }
 mkdir -p "$work/data"
 for bridge in mautrix-discord mautrix-telegram; do
@@ -33,7 +35,8 @@ systemctl stop continuwuity
 cp -al "$homeserver" "$work/data/continuwuity-db"
 find "$work/data/continuwuity-db" -maxdepth 1 -type f ! -name '*.sst' -print0 |
   while IFS= read -r -d '' file; do cp -a --remove-destination "$homeserver/${file##*/}" "$file"; done
-systemctl start $services
+# A service that fails to start is reported by its own unit; the backup goes on.
+systemctl start $services || true
 name="chat-$(date -u +%Y%m%dT%H%MZ).tar.zst.age"
 archive() {
   tar -C "$work" -cf - data -C / opt/qq-bridge/src opt/wecom-bridge/src etc/continuwuity etc/cloudflared etc/caddy etc/systemd/system etc/chat-backup.recipient \
@@ -54,5 +57,8 @@ else
     for target in $targets; do rclone purge "$remote/$target/$name" --s3-no-check-bucket 2>/dev/null || true; done
     exit 1
   fi
+  # Only a backup that holds `complete` is whole; parts without it are a run that was cut off.
+  rclone size "$remote/daily/$name" --s3-no-check-bucket > "$work/complete"
+  for target in $targets; do rclone copyto "$work/complete" "$remote/$target/$name/complete" --s3-no-check-bucket; done
   echo "backed up $name ($(rclone size "$remote/daily/$name" --s3-no-check-bucket | sed -n 's/^Total size: //p'))"
 fi

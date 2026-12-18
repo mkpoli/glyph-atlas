@@ -91,7 +91,8 @@ Every night at 04:30 JST `chat-backup` stops the homeserver for a few seconds to
 database and media, copies the bridges' SQLite databases online, adds the configuration of every
 service, and uploads one archive in 1 GB parts to the R2 bucket `glyph-atlas-chat-backup`:
 
-- `daily/chat-<time>.tar.zst.age/part-NNN`, deleted by the bucket after 30 days;
+- `daily/chat-<time>.tar.zst.age/part-NNN` and a `complete` file written last, deleted by the bucket
+  after 30 days; a folder without `complete` is a run that was cut off;
 - `monthly/…`, the backup of the 1st of each month, kept a year.
 
 The script is `apps/chat/server/chat-backup` in this repository, installed as
