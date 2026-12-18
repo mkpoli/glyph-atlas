@@ -672,6 +672,11 @@ describe('the browse page', () => {
     expect(page.order).toBe('strokes');
     expect(page.heads).toEqual({ 処: ['処', 1, 5], 所: ['所', 5, 8], は: ['は', 5, null] });
     expect((await labels('/atlas?order=strokes&group=kanji', 2)).labels).toEqual(strokes.slice(0, 6));
+    // A cursor in stroke order keeps its place across publications; one of another order says the order moved.
+    expect(page.next).toMatch(/^s\./);
+    expect((await get(env, `/atlas?order=strokes&limit=7&cursor=${page.next}`)).moved).toBeUndefined();
+    expect((await get(env, '/atlas?order=strokes&limit=7&cursor=u.306f')).moved).toBe(true);
+    expect((await get(env, `/atlas?order=code&limit=7&cursor=${page.next}`)).moved).toBe(true);
   });
 
   it('page through the crops grapheme by grapheme, the most crops first or the fewest, whatever the page size', async () => {

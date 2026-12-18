@@ -612,29 +612,33 @@ export async function page(env: Env, stages: Stage[], start: number, cursor: str
 // order moves as characters gain their first crop or lose their last, and a character stays where it is in
 // it. A grapheme ranks by the publication's counts, which stand until the next, so a review between two
 // pages moves no grapheme past the cursor; a ranked cursor begins `r<tag>` in place of `u`, the tag naming
-// the publication it ranks by, and once another is current the listing says the order moved.
+// the publication it ranks by, and once another is current the listing says the order moved. A cursor in
+// stroke order begins `s`; a cursor of another order than the one asked for says the order moved too.
 export const ORDERS = ['code', 'strokes', 'most', 'fewest'] as const;
 export type OrderName = typeof ORDERS[number];
 export const orderOf = (value: string | null): OrderName | null => (ORDERS as readonly string[]).includes(value ?? '') ? value as OrderName : null;
-export type CodePlace = { from: number[] | null; after: { shuffle: number; id: number } | null; tag?: string | null };
+export type CodePlace = { from: number[] | null; after: { shuffle: number; id: number } | null; lead?: string | null };
 /** A publication's tag in a ranked cursor: eight hex digits of its FNV-1a hash. */
 export const publicationTag = (pub: string) => {
   let hash = 0x811c9dc5;
   for (let i = 0; i < pub.length; i++) hash = Math.imul(hash ^ pub.charCodeAt(i), 0x01000193) >>> 0;
   return hash.toString(16).padStart(8, '0');
 };
-export const codeCursorText = (at: number[], after: CodePlace['after'], tag: string | null = null) => {
-  const key = `${tag ? 'r' + tag : 'u'}.${at.map(point => point.toString(16)).join('-')}`;
+/** The lead of a cursor in an order: `u` in code-point order, `s` by stroke count, `r<tag>` ranked by a publication. */
+export const codeLead = (order: OrderName, pub: string) => order === 'code' ? 'u' : order === 'strokes' ? 's' : 'r' + publicationTag(pub);
+const LEAD = /^(u|s|r[0-9a-f]{8})$/;
+export const codeCursorText = (at: number[], after: CodePlace['after'], lead = 'u') => {
+  const key = `${lead}.${at.map(point => point.toString(16)).join('-')}`;
   return after ? `${key}.${after.shuffle}.${publicId(after.id)}` : key;
 };
 export function codeCursorOf(text: string | null): CodePlace {
-  if (text === null) return { from: null, after: null, tag: null };
-  const parts = text.split('.'), lead = /^(u|r([0-9a-f]{8}))$/.exec(parts[0]);
-  if (lead && /^[0-9a-f]{1,6}(-[0-9a-f]{1,6}){0,63}$/.test(parts[1] ?? '')) {
-    const from = parts[1].split('-').map(hex => parseInt(hex, 16)), tag = lead[2] ?? null;
-    if (parts.length === 2) return { from, after: null, tag };
+  if (text === null) return { from: null, after: null, lead: null };
+  const parts = text.split('.'), lead = parts[0];
+  if (LEAD.test(lead) && /^[0-9a-f]{1,6}(-[0-9a-f]{1,6}){0,63}$/.test(parts[1] ?? '')) {
+    const from = parts[1].split('-').map(hex => parseInt(hex, 16));
+    if (parts.length === 2) return { from, after: null, lead };
     const crop = parts.length === 4 && /^\d{1,10}$/.test(parts[2]) ? cropOf(parts[3]) : null;
-    if (crop !== null) return { from, after: { shuffle: Number(parts[2]), id: crop }, tag };
+    if (crop !== null) return { from, after: { shuffle: Number(parts[2]), id: crop }, lead };
   }
   throw new Problem(422, 'Invalid cursor.');
 }
@@ -733,7 +737,7 @@ export function codeRanges(f: Filter, char: number, categories: number[], priori
 export const CODE_WORKS = 8;
 /** One page of a listing in an order of characters from `place`: the crops, the cursor of the next page,
  *  null past the last character, and the characters the page reached (`from` up to `to`). */
-export async function codePage(env: Env, order: Coded[], f: Filter, categories: number[], priorities: number[], place: CodePlace, limit: number, exclude: Set<number>, tag: string | null = null) {
+export async function codePage(env: Env, order: Coded[], f: Filter, categories: number[], priorities: number[], place: CodePlace, limit: number, exclude: Set<number>, lead = 'u') {
   const ids: number[] = [];
   let { at, after } = codeIndex(order, place);
   const first = at;
@@ -790,9 +794,8 @@ export async function codePage(env: Env, order: Coded[], f: Filter, categories: 
       if (ids.length >= limit) break;
     }
   }
-  return { ids, next: at < order.length ? codeCursorText(order[at].at, after, tag) : null, from: first, to: Math.min(after ? at + 1 : at, order.length) };
+  return { ids, next: at < order.length ? codeCursorText(order[at].at, after, lead) : null, from: first, to: Math.min(after ? at + 1 : at, order.length) };
 }
-/** The heading each character of a page stands under, and its crops, by the character's text. */
 /** The heading of each character a page reached: its head and the head's crops, and in stroke order its strokes. */
 export const codeHeads = (order: Coded[], from: number, to: number) =>
   Object.fromEntries(order.slice(from, to).map(entry => [entry.text, entry.strokes !== undefined ? [entry.head, entry.total, entry.strokes] : [entry.head, entry.total]]));
@@ -1141,12 +1144,12 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   if (coded) total = coded.reduce((sum, entry) => sum + entry.n, 0);
   // A ranked listing continues only under the publication its cursor ranked by; under another it says the
   // order moved, and the reader starts it again.
-  const place = coded ? codeCursorOf(cursor) : null, tag = coded && ordered !== 'code' ? publicationTag(pub) : null;
+  const place = coded ? codeCursorOf(cursor) : null, lead = coded ? codeLead(ordered!, pub) : 'u';
   // A cursor of an order the listing is no longer in (a work that gained corpus glyphs) moved it too.
-  const moved = place !== null ? place.from !== null && (place.tag ?? null) !== tag
-    : ordered !== null && cursor !== null && /^(u|r[0-9a-f]{8})\./.test(cursor);
+  const moved = place !== null ? place.from !== null && place.lead !== lead
+    : ordered !== null && cursor !== null && /^(u|s|r[0-9a-f]{8})\./.test(cursor);
   const dealt: { ids: number[]; next: string | null; from?: number; to?: number } = !wantsRows || moved ? { ids: [], next: null }
-    : coded ? await codePage(env, coded, filter, categoryCodes, priorities, place!, limit, exclude, tag)
+    : coded ? await codePage(env, coded, filter, categoryCodes, priorities, place!, limit, exclude, lead)
     : await page(env, stages, start(seed), cursor, limit, exclude);
   timing.step('page');
   const ids = dealt.ids;
