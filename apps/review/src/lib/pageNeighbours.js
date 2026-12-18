@@ -15,12 +15,12 @@ const CLEAR = 0.7
  * The side of a page its next page lies on, from the page's boxes in their reading order: `right`
  * where the writing clearly runs left to right (rows written left to right, or columns read left to
  * right), else `left`, the way books in vertical columns turn. The order a cutter gives is rough on
- * crowded pages, so only a clear majority of steps turns it right; with too few boxes it is `left`.
+ * crowded pages, so only a clear majority of steps turns it right. With too few boxes to tell, null.
  */
 export function nextSide(boxes) {
   const centres = (boxes ?? []).filter(b => b && b.w > 0 && b.h > 0).map(b => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 }))
   const steps = centres.slice(1).map((c, i) => ({ dx: c.x - centres[i].x, dy: c.y - centres[i].y }))
-  if (steps.length < FEWEST) return 'left'
+  if (steps.length < FEWEST) return null
   const down = steps.filter(s => s.dy > 0 && s.dy > Math.abs(s.dx))
   // In columns most steps go down a column and the moves to the next column go back up; in rows the
   // steps across the page run the way the writing does.
@@ -28,7 +28,7 @@ export function nextSide(boxes) {
     ? steps.filter(s => s.dy < 0 && -s.dy > Math.abs(s.dx)).map(s => s.dx)
     : steps.filter(s => Math.abs(s.dx) >= Math.abs(s.dy)).map(s => s.dx)
   const moving = runs.filter(dx => dx !== 0)
-  if (!moving.length) return 'left'
+  if (!moving.length) return null
   return moving.filter(dx => dx > 0).length >= CLEAR * moving.length ? 'right' : 'left'
 }
 

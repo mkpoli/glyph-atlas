@@ -30,10 +30,10 @@ describe('nextSide', () => {
     ;[11, 23, 35].forEach((at, i) => { boxes[at + 1] = { ...boxes[at + 1], x: boxes[at].x + 40 * (i + 1) } })
     expect(nextSide(boxes)).toBe('left')
   })
-  it('turns to the left when there are too few boxes to tell', () => {
-    expect(nextSide([])).toBe('left')
-    expect(nextSide(undefined)).toBe('left')
-    expect(nextSide(columns(1, 3))).toBe('left')
+  it('cannot tell from too few boxes', () => {
+    expect(nextSide([])).toBeNull()
+    expect(nextSide(undefined)).toBeNull()
+    expect(nextSide(columns(1, 3))).toBeNull()
   })
 })
 
