@@ -869,9 +869,11 @@
     const dt = scrollAt ? Math.min(64, now - scrollAt) : 16
     scrollAt = now
     const box = dialog.getBoundingClientRect()
-    const zone = Math.min(72, box.height / 3)
+    // In the drawer the header stays on top, so the board's visible top is the header's bottom.
+    const top = matchMedia(DRAWER).matches ? dialog.querySelector(':scope > header')?.getBoundingClientRect().bottom ?? box.top : box.top
+    const zone = Math.min(72, (box.bottom - top) / 3)
     let speed = 0
-    if (grip.lastY < box.top + zone) speed = -Math.min(1.5, (box.top + zone - grip.lastY) / zone)
+    if (grip.lastY < top + zone) speed = -Math.min(1.5, (top + zone - grip.lastY) / zone)
     else if (grip.lastY > box.bottom - zone) speed = Math.min(1.5, (grip.lastY - (box.bottom - zone)) / zone)
     if (speed !== 0) {
       const prev = dialog.scrollTop
@@ -1001,17 +1003,23 @@
   // On a phone the board is a drawer: a downward swipe that starts on its header, away from the header's
   // buttons, carries it down and closes it once it has gone far enough or fast enough.
   const DRAWER = '(max-width: 700px)'
+  let swiping = null, settling = 0
   function swipeStart(event) {
-    if (!matchMedia(DRAWER).matches || event.button > 0 || event.target.closest('button, a, input')) return
+    if (swiping !== null || !event.isPrimary || !matchMedia(DRAWER).matches || event.button > 0 || event.target.closest('button, a, input')) return
     const header = event.currentTarget, from = event.clientY, began = event.timeStamp
     let moved = 0
+    swiping = event.pointerId
+    clearTimeout(settling)
     try { header.setPointerCapture(event.pointerId) } catch {}
     const move = e => {
+      if (e.pointerId !== swiping) return
       moved = Math.max(0, e.clientY - from)
       dialog.style.transition = 'none'
       dialog.style.transform = moved ? `translateY(${moved}px)` : ''
     }
     const end = e => {
+      if (e.pointerId !== swiping) return
+      swiping = null
       header.removeEventListener('pointermove', move)
       header.removeEventListener('pointerup', end)
       header.removeEventListener('pointercancel', end)
@@ -1021,7 +1029,7 @@
       dialog.style.transform = away ? 'translateY(100%)' : ''
       const done = () => { dialog.style.transition = ''; dialog.style.transform = ''; if (away) dialog.close() }
       if (calm() || !moved) done()
-      else setTimeout(done, 180)
+      else settling = setTimeout(done, 180)
     }
     header.addEventListener('pointermove', move)
     header.addEventListener('pointerup', end)
@@ -1630,6 +1638,7 @@
     .grip{display:block;position:absolute;top:8px;left:50%;width:36px;height:4px;translate:-50% 0;border-radius:999px;background:var(--line-strong)}
     .header-actions{gap:6px}
     .hdr-btn{padding:7px 9px}
+    .tray.dragging,.token.dragging{z-index:6}
     .hdr-btn > span:not(.hdr-badge){position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
     .piece,.ghost{font-size:19px;padding:3px 8px}
   }
