@@ -774,6 +774,9 @@ def test_avoids_false_positives_on_prose_acronyms_and_incomplete_abbr_runs():
         "MI‼", "RO⁉", "MI↔", "MI©", "MI™",
         # URLs containing abbreviations
         "https://example.org/search?q=LR木木", "https://zh.wikipedia.org/wiki/OR邏輯",
+        # Acronyms written against other script
+        "OCR과", "OCR과 사전", "OCR字", "OCRで読む", "SUV車", "XXL號", "LRU快取", "ORM層", "UUID值",
+        "OCR과 LLM은", "MI6的人", "⿱UD木木R火",
         # Embedded in prose or words
         "PRO木", "用LR木木", "LR木木是林", "aLR木木",
         # Incomplete operator runs (must not leak inner fragments)
