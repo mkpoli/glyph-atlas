@@ -2,10 +2,10 @@
 # Nightly backup of the community chat: the homeserver's database and media (snapshotted while it is
 # stopped for a few seconds), the bridges' databases (copied with SQLite's online backup) and every
 # service's configuration. The archive is encrypted to /etc/chat-backup.recipient, whose private key is
-# not on this server, and streamed to the R2 bucket glyph-atlas-chat-backup (credentials in
+# not on this server, and uploaded in parts to the R2 bucket glyph-atlas-chat-backup (credentials in
 # /etc/chat-backup.env): every night under daily/, which the bucket deletes after 30 days, and on the
 # 1st of a month also under monthly/, kept a year. Nothing the size of the media is written to this
-# disk: the snapshot is hard links and the archive goes straight to the bucket.
+# disk: the snapshot is hard links and the archive passes through one part at a time.
 # `chat-backup --local FILE` writes the encrypted archive to FILE instead of uploading it.
 # Installed as /usr/local/sbin/chat-backup.
 set -euo pipefail
@@ -45,11 +45,14 @@ if [ "${1:-}" = --local ]; then
 else
   set -a; . /etc/chat-backup.env; set +a
   remote="r2:glyph-atlas-chat-backup"
+  targets="daily"; if [ "$(date -u +%d)" = 01 ]; then targets="daily monthly"; fi
+  export work remote name targets
+  # Each part overwrites the one before it once that is uploaded, so a run needs PART of free space.
+  upload='cat > "$work/part"; for target in $targets; do rclone copyto "$work/part" "$remote/$target/$name/$FILE" --s3-no-check-bucket || exit 1; done'
   # A failed archive must not stay in the bucket looking like a backup.
-  if ! archive | rclone rcat "$remote/daily/$name" --s3-no-check-bucket --s3-chunk-size 16M --s3-upload-concurrency 2; then
-    rclone deletefile "$remote/daily/$name" --s3-no-check-bucket 2>/dev/null || true
+  if ! archive | split -b "${PART:-1G}" -d -a 3 --filter="$upload" - part-; then
+    for target in $targets; do rclone purge "$remote/$target/$name" --s3-no-check-bucket 2>/dev/null || true; done
     exit 1
   fi
-  if [ "$(date -u +%d)" = 01 ]; then rclone copyto "$remote/daily/$name" "$remote/monthly/$name" --s3-no-check-bucket; fi
   echo "backed up $name ($(rclone size "$remote/daily/$name" --s3-no-check-bucket | sed -n 's/^Total size: //p'))"
 fi

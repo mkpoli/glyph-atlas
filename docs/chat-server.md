@@ -89,14 +89,14 @@ account.
 
 Every night at 04:30 JST `chat-backup` stops the homeserver for a few seconds to snapshot its
 database and media, copies the bridges' SQLite databases online, adds the configuration of every
-service, and streams one archive to the R2 bucket `glyph-atlas-chat-backup`:
+service, and uploads one archive in 1 GB parts to the R2 bucket `glyph-atlas-chat-backup`:
 
-- `daily/chat-<time>.tar.zst.age`, deleted by the bucket after 30 days;
+- `daily/chat-<time>.tar.zst.age/part-NNN`, deleted by the bucket after 30 days;
 - `monthly/…`, the backup of the 1st of each month, kept a year.
 
 The script is `apps/chat/server/chat-backup` in this repository, installed as
 `/usr/local/sbin/chat-backup`. The snapshot is hard links beside the homeserver's data and the
-archive is never written to the server's disk, so a run needs almost no free space; an archive is
+archive passes through the disk one part at a time, so a run needs about 1 GB free; an archive is
 about as large as the uploaded media (4.5 GB in December 2026). It is encrypted with `age` to the public key in
 `/etc/chat-backup.recipient`; **the private key is only in `backup-age-key.txt`** on the maintainer's
 machine (keep a second copy in a password manager). Neither the server nor R2 can read a backup.
@@ -112,8 +112,8 @@ A failed run posts a notice to the private room 收件 · Inbox. To run one by h
 ### Restoring
 
 ```sh
-rclone copyto r2:glyph-atlas-chat-backup/daily/<file> ./backup.age
-age -d -i ~/.config/glyph-atlas-matrix/backup-age-key.txt backup.age | zstd -dc | tar -xf -
+rclone copy r2:glyph-atlas-chat-backup/daily/<name> ./backup
+cat backup/part-* | age -d -i ~/.config/glyph-atlas-matrix/backup-age-key.txt | zstd -dc | tar -xf -
 ```
 
 The archive holds `data/continuwuity-db` (the homeserver database), `data/mautrix-*` (bridge
