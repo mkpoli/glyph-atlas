@@ -12,8 +12,9 @@ it shows.
 An entry of level 1 holds wherever its shape stands. One of level 2 holds only in the characters
 it lists as unified (`data/vocab/han-component-ucv-unified.tsv`: 東 and 柬 in 欄, 煉, 練), the
 character itself or the component the shape stands in. A form that is another character's
-description is that character and is left out: 棟 and 楝 are encoded apart. Each form makes one
-change, at most `DEPTH` components down.
+description is that character and is left out, and so is an entry in a character it lists as
+encoded apart (召 and 𠮥 under UCV 149). Each form makes one change, inside at most `DEPTH`
+components opened one within another.
 """
 
 from __future__ import annotations
@@ -26,7 +27,8 @@ from . import custom_parts, han_components
 from .han_component_variants import FLATTENING, Tree, parse, text
 from .han_component_variants import SKIPPED as UNCOMPOSED
 
-#: How many components down a change may stand: 黑 in 黨 in 儻 is two.
+#: How many components, one within another, are opened to reach a change: 黑 in 儻 takes one, 黨.
+#: A change within the character's own description is reached at any depth of it.
 DEPTH = 3
 #: How far inside a frame's open place the part may stand: 里 is one step inside ⿰里犬 in 黙.
 SPREAD = 2
@@ -60,7 +62,9 @@ def _tree(sequence: str) -> Tree | None:
 
 
 def _ideograph(char: str) -> bool:
-    """An encoded ideograph or radical form, never a private-use glyph."""
+    """An encoded ideograph or radical form (⺈ of UCV 149), never a private-use glyph."""
+    if 0x2E80 <= ord(char) <= 0x2FDF:
+        return True
     return unicodedata.category(char) == "Lo" and not 0xE000 <= ord(char) <= 0xF8FF and not ord(char) >= 0xF0000
 
 
