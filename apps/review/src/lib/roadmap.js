@@ -871,6 +871,8 @@ export const STAGES = [
       { edition: '膽巴碑卷', holder: PM, status: 'planned' }] },
     { title: '大般涅槃經', credit: '老赵', editions: [
       { edition: '隋代敦煌寫經楷書卷（F1982.2）', holder: 'Freer Gallery of Art', href: 'https://asia-archive.si.edu/object/F1982.2/', status: 'planned' }] },
+    { title: '薛廷珪撰潁川郡王韓遜生祠文', by: '薛廷珪', desc: '敦煌寫本，十世紀寫卷，記潁川郡王韓遜生祠事；題名依中國國家圖書館定名。', sources: ['#2726 (Syzygy, 2026-12-18)'], credit: 'Syzygy', editions: [
+      { edition: '敦煌寫本 P.5043（三紙，四十六行）', holder: BNF, credit: 'Syzygy', sources: ['#2726 (Syzygy, 2026-12-18)'], status: 'planned' }] },
     { title: '王勃集巻第二十九残巻', by: '王勃', lang: 'ja', volumes: '1巻', credit: 'Syzygy', editions: [
       { edition: '唐時代・7～8世紀 紙本墨書（重要文化財，TB-1571）', holder: TNM, href: 'https://emuseum.nich.go.jp/detail?langId=ja&content_base_id=100857&content_part_id=001', iiif: 'https://emuseum.nich.go.jp/iiifapi/100857001/manifest.json', pageCount: 1, credit: 'Syzygy', brief: 'e国宝；與卷二十八（個人藏）、卷二十九・三十（東京国立博物館）為同卷僚卷。', status: 'planned' }] },
   ] },
