@@ -41,7 +41,7 @@ export async function load({ fetch, params, url }) {
   const [result, collection, runs, groupStats] = await Promise.all([
     // The rows are on the path to the first byte, so a collection that stalls must not hold the page
     // open: the view loads and reports them itself, with the same filters.
-    sampled ? null : catalogue({ q, grapheme, document: work, group, style, state: 'all', withheld: withheldShown ? 'show' : null, seed, order: order && !grapheme && !work ? order : null, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) }).catch(() => null),
+    sampled ? null : catalogue({ q, grapheme, document: work, group, style, state: 'all', withheld: withheldShown ? 'show' : null, seed, order: order && !grapheme ? order : null, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) }).catch(() => null),
     request('/atlas/collection/status', undefined, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) }).catch(() => null),
     // The most frequent pairs, shown above the collection; the view reads them itself if they do not come.
     bare ? frequent('pair', { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) }).then(items => items.slice(0, KEPT)).catch(() => null) : null,

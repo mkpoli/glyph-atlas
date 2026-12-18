@@ -83,11 +83,14 @@
   let items = $state(first?.result ? listedRows(first.result, first.result.order) : []), error = $state(''), loading = $state(!first && !opened)
   let grapheme = $state(asked?.grapheme ?? ''), work = $state(asked?.work ?? ''), seed = $state(asked?.seed ?? shuffleSeed())
   // The collection's crops are dealt from the seed (`random`) or listed character by character in one of
-  // `LISTING_ORDERS` (code-point order, or grapheme by grapheme by their crops), which the address names. A work
-  // or a grapheme is always dealt from the seed.
+  // `LISTING_ORDERS` (code-point order, or grapheme by grapheme by their crops), which the address names. A
+  // grapheme is always dealt from the seed, and so is a work the server lists in no order (one with corpus
+  // glyphs): the reader's order stays chosen, and comes back with another work or none.
   let deal = $state(LISTING_ORDERS.includes(asked?.order) ? asked.order : 'random')
-  const orderable = $derived(!flagged && !picked && !grapheme && !work)
+  const orderable = $derived(!flagged && !picked && !grapheme)
   const ordered = $derived(deal !== 'random' && orderable)
+  // Whether the server listed the last first page from the seed though an order was asked (a work with corpus glyphs).
+  let unordered = $state(Boolean(first?.result && LISTING_ORDERS.includes(asked?.order) && first.result.order !== asked.order))
   /** A page's rows as listed in `order`: each crop keeps the heading it was listed under and that heading's
    *  crops, which head it wherever a save relabels it to. A heading already on show keeps the count it came
    *  with, so a count that moved between pages does not split it. A listing without an order is as it came. */
@@ -854,6 +857,7 @@
       reach = append ? Math.min(reach, items.length) : 0
       // A crop a page before listed already is not listed again.
       const listedIn = asOrder && result.order === asOrder ? asOrder : null, held = new Set(items.map(item => item.id))
+      if (!append) unordered = Boolean(asOrder && !listedIn)
       const rows = listedRows(result, listedIn, append ? items : [])
       items = append ? [...items, ...rows.filter(item => !held.has(item.id))] : rows
       orderedRows = listedIn
@@ -2241,8 +2245,8 @@
       <WorkFilter {works} value={work} loading={worksLoading} failed={summaryFailed || Boolean(error) && !loading} onretry={data ? readSummary : () => load()} onchange={value => { applyWork(value); if (picked || query) clearQuery(); else load() }} />
       <!-- How the collection is listed: dealt from a seed, or character by character in an order. -->
       <div class="deal-unit" role="group" aria-label={t('explore.browseOrder')}>
-        <button class="shuffle" onclick={shuffle} disabled={loading} aria-pressed={orderable ? deal === 'random' : undefined} aria-label={t('explore.shuffle.aria')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h3c4 0 8 12 12 12h3M17 14l4 4-4 4M3 18h3c1.7 0 3.5-2.3 5-5M14 8c1.5-1.4 2.6-2 4-2h3M17 2l4 4-4 4"/></svg>{t('explore.shuffle')}</button>
-        {#if orderable}{#each LISTING_ORDERS as value}<button type="button" class="shuffle list-order" aria-pressed={deal === value} title={t(`explore.${value}Order.about`)} onclick={() => deal !== value && listIn(value)}>{#if value === 'code'}<span class="code-mark" aria-hidden="true">U+</span>{:else}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d={value === 'most' ? 'M4 6h16M4 12h11M4 18h6' : 'M4 6h6M4 12h11M4 18h16'}/></svg>{/if}{t(`explore.order.${value}`)}</button>{/each}{/if}
+        <button class="shuffle" onclick={shuffle} disabled={loading} aria-pressed={orderable ? deal === 'random' || unordered : undefined} aria-label={t('explore.shuffle.aria')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h3c4 0 8 12 12 12h3M17 14l4 4-4 4M3 18h3c1.7 0 3.5-2.3 5-5M14 8c1.5-1.4 2.6-2 4-2h3M17 2l4 4-4 4"/></svg>{t('explore.shuffle')}</button>
+        {#if orderable}{#each LISTING_ORDERS as value}<button type="button" class="shuffle list-order" aria-pressed={deal === value && !unordered} title={t(`explore.${value}Order.about`)} onclick={() => deal !== value && listIn(value)}>{#if value === 'code'}<span class="code-mark" aria-hidden="true">U+</span>{:else}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d={value === 'most' ? 'M4 6h16M4 12h11M4 18h6' : 'M4 6h6M4 12h11M4 18h16'}/></svg>{/if}{t(`explore.order.${value}`)}</button>{/each}{/if}
       </div>
       <div class="filter-tabs" aria-label={t('explore.filter.label')}>
         {#each [['all', () => t('explore.filter.all')], ['kana', () => t('explore.filter.kana')], ['kanji', () => t('explore.filter.kanji')], ['hangul', () => t('explore.filter.hangul')], ['gugyeol', () => t('explore.filter.gugyeol')], ['tangut', () => t('explore.filter.tangut')], ['seal', () => t('explore.filter.seal')]] as [value, text]}

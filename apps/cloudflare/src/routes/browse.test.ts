@@ -640,10 +640,24 @@ describe('the browse page', () => {
     expect((await labels('/atlas?order=code&seed=2', 3)).labels).toEqual(whole);
     expect(await labels('/atlas?order=code&group=kanji', 2)).toEqual({ labels: ['処', '所', '所', '所', '所', '所'], total: 6 });
     expect((await labels('/atlas?order=code&withheld=show', 4)).labels).toEqual([...whole.slice(0, 5), 'は', ...whole.slice(5, 7), 'ハ', ...whole.slice(7, 8), ...whole.slice(8, 13), '所', '𛂞']);
-    // The listing says it is in code-point order; a book, or a state, is still dealt from the seed.
+    // The listing says it is in code-point order; a work with corpus glyphs, or a state, is still dealt from the seed.
     expect((await get(env, '/atlas?order=code&limit=2')).order).toBe('code');
-    for (const path of ['/atlas?order=code&document=hk:b&seed=5&limit=60', '/atlas?order=code&state=pending&seed=5&limit=60', '/atlas?seed=5&limit=2'])
+    for (const path of ['/atlas?order=code&document=codh:c&seed=5&limit=60', '/atlas?order=code&document=hk:b,codh:c&seed=5&limit=60',
+      '/atlas?order=code&state=pending&seed=5&limit=60', '/atlas?seed=5&limit=2'])
       expect((await get(env, path)).order).toBeUndefined();
+    // A work, or a few, lists its own crops in the order, those of each character from every work together.
+    const inWork = (await get(env, '/atlas?seed=5&document=hk:b&limit=60')).items.map((item: any) => item.label).sort();
+    for (const limit of [1, 2, 60]) {
+      const listed = await labels('/atlas?order=code&document=hk:b', limit);
+      expect(listed).toEqual({ labels: [...inWork].sort((x: string, y: string) => x.codePointAt(0)! - y.codePointAt(0)!), total: inWork.length });
+      expect(await labels('/atlas?order=code&document=hk:a,hk:b', limit)).toEqual(await labels('/atlas?order=code&document=hk:*', limit));
+      expect(await labels('/atlas?order=code&document=hk:*', limit)).toEqual(await labels('/atlas?order=code', limit));
+    }
+    // A cursor of an order a work is no longer listed in says the order moved.
+    expect(await get(env, '/atlas?order=code&document=codh:c&limit=5&cursor=u.306f')).toMatchObject({ moved: true, items: [] });
+    expect(await get(env, '/atlas?order=code&document=codh:c&limit=5&cursor=r0000abcd.306f.1.' + publicId(1))).toMatchObject({ moved: true });
+    expect((await labels('/atlas?order=most&document=hk:b', 2)).labels).toEqual((await labels('/atlas?order=most&document=hk:b', 60)).labels);
+    expect((await labels('/atlas?order=code&document=hk:b&group=kanji', 2)).labels.every((label: string) => /\p{Script=Han}/u.test(label))).toBe(true);
     await expect(get(env, '/atlas?order=code&cursor=3.a.1.x')).rejects.toThrow('Invalid cursor.');
   });
 
