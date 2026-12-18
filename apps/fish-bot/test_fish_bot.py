@@ -11595,6 +11595,13 @@ def test_library_refuses_a_roadmap_upload_the_caller_did_not_ask_to_shelve(tmp_p
     lookup.begin_roadmap_turn(f"鱼 把 {upload} 收进文献学书库")
     assert lookup.run("lib_create_record", {"title": "广韵", "note": upload})["result"]["id"] == "item-1"
 
+    lookup.begin_roadmap_turn("鱼，都说了是roadmap上面那个")
+    roadmap = lookup.run("lib_create_record", {"title": "广韵"})
+    assert "error" in roadmap and "update_roadmap_submission" in roadmap["error"]
+    lookup.begin_roadmap_turn("鱼 rm 上那条广韵也收进文献学书库吧")
+    assert lookup.run("lib_create_record", {"title": "广韵"})["result"]["id"] == "item-1"
+    assert "not the Roadmap" in next(s for s in lookup.specs() if s["name"] == "lib_create_record")["description"]
+
     lookup.begin_roadmap_turn("鱼 把静嘉堂文庫的这本收进书库")
     assert lookup.run("lib_create_record", {"title": "字彙"})["result"]["id"] == "item-1"
     assert not fish_bot.UPLOAD_REFERENCE.search("item-bca84307-8c82")

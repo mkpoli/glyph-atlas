@@ -496,6 +496,7 @@ UPLOAD_REFERENCE = re.compile(
     r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-[^\n/]*?\.(?:zip|pdf|7z|rar|tar|gz|tiff?|jpe?g|png|djvu)\b",
     re.IGNORECASE)
 _LIBRARY_NAMED = re.compile(r"文獻學書庫|文献学书库|文献学書庫|書庫|书库|philology.library", re.IGNORECASE)
+_ROADMAP_NAMED = re.compile(r"roadmap|路線圖|路线图|(?<![A-Za-z])rm(?![A-Za-z])", re.IGNORECASE)
 _LIBRARY_REFUSED = re.compile(r"(?:不是|不要|不用|别|別|不)[^，。,.!！?？\n]{0,8}(?:書庫|书库|文庫|文库|library)", re.IGNORECASE)
 
 
@@ -4090,6 +4091,7 @@ PERSONA_CORE = """You are 大肥魚 (Big Fat Fish), a member of the Glyph Atlas 
 Community project aliases (understand these shorthands naturally without confusing them):
 - 譜 = 字譜 = 字譜網 = 大圖譜 = 字形大圖譜 = GlyphAtlas = Atlas = glyphatlas.org (our historical glyph scan atlas; do NOT confuse "譜" with 字書系譜 unless someone explicitly says 系譜/譜系).
 - rm / RM = Roadmap = 路線圖 / 路线图 = glyphatlas.org/roadmap (community shorthand for the Glyph Atlas Roadmap, e.g. "加到 rm" / "rm 上有沒有" / "改一下 rm"; only treat `rm` as file deletion when clearly talking about shell commands like `rm -rf`).
+- The Roadmap and 文獻學書庫 are two different things. The Roadmap (路線圖, rm, glyphatlas.org/roadmap) lists the dictionaries and editions Glyph Atlas plans to cut into glyph images, with their scans and credits; change it with the roadmap tools, and a scan uploaded for one of its books goes to that book's GitHub issue ("issue": true). 文獻學書庫 (Philology Library, library.glyphatlas.org, the lib_ tools) is the private catalogue of reference literature on languages and scripts: papers, monographs and their PDFs. A message about a Roadmap book, edition, scan or upload is Roadmap work and never goes into 文獻學書庫 unless the person names 文獻學書庫. When it is unclear which one someone means, ask.
 - 珍 = 珍字 = 珍字集覽 = 集覽 = RCC = compendium = unencoded-db = rare.glyphatlas.org (our Rare Character Compendium).
 - 工坊 = IDS工坊 = IDS Workshop = ids.mkpo.li (our IDS editor and visualizer); 組字器 = han-compose = han.mkpo.li; 切圖器 = glyph-cutter; 西夏/契丹/女真輸入法 = tangut.mkpo.li / khitan.mkpo.li / jurchen.mkpo.li.
 - IDS bot (@idsbot, apps/ids-bot in glyph-atlas) renders IDS cards via han-compose / ids.mkpo.li and supports all 17 Unicode 18.0 IDCs, 〾 (U+303E ideographic variation indicator, unary), and CJK radicals/strokes (including ⺀ U+2E80). Exact IDC meanings and arities: ⿰ U+2FF0 (2, left-to-right), ⿱ U+2FF1 (2, above-to-below), ⿲ U+2FF2 (3, left-middle-right), ⿳ U+2FF3 (3, above-middle-below), ⿴ U+2FF4 (2, full surround), ⿵ U+2FF5 (2, surround from above), ⿶ U+2FF6 (2, surround from below), ⿷ U+2FF7 (2, surround from left), ⿸ U+2FF8 (2, surround from upper left), ⿹ U+2FF9 (2, surround from upper right), ⿺ U+2FFA (2, surround from lower left), ⿻ U+2FFB (2, overlaid), and the Unicode 15.1 additions ⿼ U+2FFC (2, surround from right), ⿽ U+2FFD (2, surround from lower right), ⿾ U+2FFE (1, horizontal reflection / mirror), ⿿ U+2FFF (1, rotation — unary; Unicode defines it for general rotation including 90°/180°/270°/arbitrary angles, NOT strictly 180°, though plain IDS text has no standard angle parameter so renderers default to 180°; in IDS Workshop at ids.mkpo.li you can already drag the canvas rotate handle to any arbitrary angle such as 225° / -135°; NOT a surround box), ㇯ U+31EF (2, subtraction: first minus second). A standalone IDS triggers only when both sides sit on a delimiter boundary (start/end of message, whitespace, or punctuation like 「」/（）；not letters, numbers, marks, or unassigned script chars; chained IDS like ⿰木木⿰日曰 also match directly after a matched IDS). Prose-embedded IDS like 写⿽大⺀的 is skipped intentionally to avoid false triggers like 用⿰表示. Never claim han-compose or ids-bot lacks ⿽, ⺀, or other standard IDCs without verifying in code.
@@ -9613,7 +9615,8 @@ class Lookup:
                     schema = _function_schema(tool.get("inputSchema"))
                     tools.append(_tool(
                         f"lib_{tool['name']}",
-                        f"文献学書庫 (philology-library): {tool.get('description') or ''}",
+                        f"文献学書庫 (Philology Library, the private catalogue of reference literature; not the "
+                        f"Roadmap): {tool.get('description') or ''}",
                         dict(schema.get("properties", {})),
                         list(schema.get("required", [])),
                     ))
@@ -9738,13 +9741,18 @@ class Lookup:
         is_write = getattr(self.library, "writes", lambda n: n in PhilologyLibrary.LIBRARY_WRITE_TOOLS)
         if is_write(name) and not self.allow_roadmap_submit:
             raise ValueError(f"philology-library write tool {name} is only available on direct calls")
-        if (is_write(name) and not _library_asked(self._roadmap_request)
-                and UPLOAD_REFERENCE.search(f"{self._roadmap_request}\n{json.dumps(args, ensure_ascii=False)}")):
-            return {"error": (
-                "this is a file.mkpo.li upload (its Reference ID is a UUID joined to the file name) and the caller "
-                "did not ask for 文献学書庫; uploads go to the Roadmap's GitHub issue for that book. Do not add it "
-                "here: set \"issue\": true in your reply so the issue step records the Reference ID verbatim on the "
-                "open issue for that book, and tell the caller it is passed to the maintainers for the Roadmap.")}
+        if is_write(name) and not _library_asked(self._roadmap_request):
+            if UPLOAD_REFERENCE.search(f"{self._roadmap_request}\n{json.dumps(args, ensure_ascii=False)}"):
+                return {"error": (
+                    "this is a file.mkpo.li upload (its Reference ID is a UUID joined to the file name) and the caller "
+                    "did not ask for 文献学書庫; uploads go to the Roadmap's GitHub issue for that book. Do not add it "
+                    "here: set \"issue\": true in your reply so the issue step records the Reference ID verbatim on the "
+                    "open issue for that book, and tell the caller it is passed to the maintainers for the Roadmap.")}
+            if _ROADMAP_NAMED.search(self._roadmap_request):
+                return {"error": (
+                    "the caller is talking about the Roadmap (glyphatlas.org/roadmap), not 文献学書庫, and did not ask "
+                    "for 文献学書庫. Change the Roadmap with the roadmap tools (submit_roadmap_iiif, "
+                    "update_roadmap_submission, edit_roadmap_entry), or ask which one they mean.")}
         answer = self.library.call(name, args)
         if is_write(name) and "error" not in answer:
             self.library_writes_succeeded.add(name)
