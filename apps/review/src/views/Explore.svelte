@@ -54,7 +54,7 @@
   import { t, around, withText, localName, locale, localize, delocalize, formatNumber, formatCompactNumber } from '../lib/i18n.svelte.js'
   import { rememberLastBrowse } from '../lib/cropReturn.js'
   import { SearchGroups, groupOf } from '../lib/searchGroups.svelte.js'
-  import { collectionAddress, expandFor, formAddress, galleryAddress, galleryPage, graphemeAddress, graphemeOf, readDisplayParams, structureAddress } from '../lib/addresses.js'
+  import { LISTING_ORDERS, collectionAddress, expandFor, formAddress, galleryAddress, galleryPage, graphemeAddress, graphemeOf, readDisplayParams, structureAddress } from '../lib/addresses.js'
   import { structureDetail } from '../lib/layers.js'
   import { formGlyphs } from '../lib/forms.js'
   import { corpusScope, bookPage, bookScope, bookSortParam, styleCounts, BOOK_MORE_PER, BOOK_PER_OPTIONS, BOOK_PER_DEFAULT, BOOK_PER_KEY, bookPerParam, bookRemaining, nextEmptyBook } from '../lib/gallery.js'
@@ -82,13 +82,15 @@
     categories: [], documents: [], counts: {} } : null))
   let items = $state(first?.result.items ?? []), error = $state(''), loading = $state(!first && !opened)
   let grapheme = $state(asked?.grapheme ?? ''), work = $state(asked?.work ?? ''), seed = $state(asked?.seed ?? shuffleSeed())
-  // The collection's crops are dealt from the seed (`random`) or listed character by character in code-point
-  // order (`code`), which the address names. A work or a grapheme is always dealt from the seed.
-  let deal = $state(asked?.order === 'code' ? 'code' : 'random')
-  const coded = $derived(deal === 'code' && !flagged && !picked && !grapheme && !work)
-  // Whether the crops on show were listed in code-point order: until the listing asked for answers, the
-  // crops of the order before stay, without headings.
-  let codedRows = $state(first?.result?.order === 'code')
+  // The collection's crops are dealt from the seed (`random`) or listed character by character in one of
+  // `LISTING_ORDERS` (code-point order, or grapheme by grapheme by their crops), which the address names. A work
+  // or a grapheme is always dealt from the seed.
+  let deal = $state(LISTING_ORDERS.includes(asked?.order) ? asked.order : 'random')
+  const orderable = $derived(!flagged && !picked && !grapheme && !work)
+  const ordered = $derived(deal !== 'random' && orderable)
+  // The order the crops on show were listed in, or null: until the listing asked for answers, the crops of
+  // the order before stay, without headings.
+  let orderedRows = $state(LISTING_ORDERS.includes(first?.result?.order) ? first.result.order : null)
   let query = $state(asked?.q ?? opened?.picked.char ?? '')
   let choosing = $state(false), catalogueRequest = null
   // Search by image: open with the image the box was given, or none yet.
@@ -553,8 +555,14 @@
   const bookHead = (book, item = null) => ({ key: 'book:' + book.document, book, count: book.count.local + book.count.corpus,
     text: book.document === 'unrecorded' ? t('explore.book.unrecorded') : book.title, date: item && book.document !== 'unrecorded' ? tileDate(item) : '' })
   const headingOf = item => {
-    // In code-point order each character's crops stand under it, and characters of a few crops share a heading.
-    if (codedRows) return item.origin === 'run' ? null : (codeCounts.get(codeLabel(item)) ?? 0) < FEW ? { key: 'few', code: true } : { key: 'char:' + codeLabel(item), text: codeLabel(item), code: true }
+    // In an order of characters each character's crops stand under it, or each grapheme's under its head;
+    // those of a few crops share a heading, in code-point order by their range, otherwise by their count.
+    if (orderedRows) {
+      if (item.origin === 'run') return null
+      const under = codeLabel(item), total = item.listedTotal ?? codeCounts.get(under) ?? 0
+      if (orderedRows === 'code') return total < FEW ? { key: 'few', code: true } : { key: 'char:' + under, text: under, code: true }
+      return total < FEW ? { key: 'each:' + total, text: t('explore.order.each', { count: total }), each: true } : { key: 'grapheme:' + under, text: under, count: total, ranked: true }
+    }
     if (picked && byBook) {
       const book = galleryBooks[bookPlace.get(item.document)]
       if (!book) return null
@@ -566,7 +574,7 @@
   }
   const FEW = 4
   const codeLabel = item => item.listedUnder ?? item.label
-  const codeCounts = $derived(codedRows ? display.reduce((counts, item) => counts.set(codeLabel(item), (counts.get(codeLabel(item)) ?? 0) + 1), new Map()) : null)
+  const codeCounts = $derived(orderedRows ? display.reduce((counts, item) => counts.set(codeLabel(item), (counts.get(codeLabel(item)) ?? 0) + 1), new Map()) : null)
   const headings = $derived(picked && (byBook || byStructure) || display.some(headingOf))
   // The next page arrives as the reader nears the end of the gallery. While there is one to come, the
   // grid of squares shows whole rows only: the crops of a part-filled last row wait for the page that
@@ -804,9 +812,9 @@
       }
       // A further page continues from the cursor the last one handed back. A view still without the
       // counts by character and by work asks for its rows without them, and reads them once the rows show.
-      const light = !append && !flagged && !data?.categories?.length, asCode = coded
+      const light = !append && !flagged && !data?.categories?.length, asOrder = ordered ? deal : null
       const result = await catalogue({ grapheme, document: work, q: query, group: filter, style: style || null, state: flagged ? 'attention' : 'all',
-        reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), cursor: append ? data?.next : null, seed, order: coded ? 'code' : null, limit: firstFold ? HOME_FIRST_LIMIT : 60,
+        reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), cursor: append ? data?.next : null, seed, order: asOrder, limit: firstFold ? HOME_FIRST_LIMIT : 60,
         facets: light ? 'counts' : null },
         // The rows of a page the server rendered without them are its first screen.
         { signal: catalogueRequest.signal, priority: data ? 'low' : 'high' })
@@ -826,12 +834,12 @@
       previewing = false
       reach = append ? Math.min(reach, items.length) : 0
       // A crop a page before listed already is not listed again.
-      // A listing in code-point order says so; a backend without one deals from the seed. Each crop keeps the
-      // character it was listed under, which heads it wherever a save relabels it to.
-      const listedCode = asCode && result.order === 'code', held = new Set(items.map(item => item.id))
-      const rows = listedCode ? result.items.map(item => ({ ...item, listedUnder: item.label })) : result.items
+      // A listing in an order of characters names it; a backend without one deals from the seed. Each crop keeps
+      // the heading it was listed under and that heading's crops, which head it wherever a save relabels it to.
+      const listedIn = asOrder && result.order === asOrder ? asOrder : null, held = new Set(items.map(item => item.id))
+      const rows = listedIn ? result.items.map(item => { const [under, total] = result.heads?.[item.label] ?? [item.label, null]; return { ...item, listedUnder: under, listedTotal: total } }) : result.items
       items = append ? [...items, ...rows.filter(item => !held.has(item.id))] : rows
-      codedRows = listedCode
+      orderedRows = listedIn
       if (light) readSummary()
       if (!append) {
         await showSample(id, sampled, result.items)
@@ -902,7 +910,7 @@
   /** The homepage's corpus half: bounded, deduplicated against the local rows, never a scan. */
   function requestSample(limit = 60) {
     // A listing in code-point order is the collection's crops alone.
-    const sampled = !query && !picked && !grapheme && !work && !coded
+    const sampled = !query && !picked && !grapheme && !work && !ordered
     const pending = flagged ? request('/atlas/corpus/reviews?state=flagged') : sampled ? layerGallery(limit, seed, filter, style) : null
     // Settled here, so a failure waits for `showSample` instead of surfacing as unhandled.
     return pending?.then(page => ({ page }), error => ({ error })) ?? null
@@ -945,7 +953,7 @@
   // graphemes are those the grapheme browser counts, crops and corpus glyphs under their grapheme, so they
   // wait for the corpus's counts; a list with the same counts as the one shown is kept, which keeps what
   // "More" has opened.
-  const bare = $derived(!flagged && !picked && !choosing && !query.trim() && !grapheme && !work && filter === 'all' && !style && !coded)
+  const bare = $derived(!flagged && !picked && !choosing && !query.trim() && !grapheme && !work && filter === 'all' && !style && !ordered)
   let runKind = $state('pair'), homeRuns = $state(asked?.runs ? { kind: 'pair', items: asked.runs } : null), homeRunsFailed = $state(false)
   async function loadHomeRuns(kind) {
     homeRunsFailed = false
@@ -1238,7 +1246,7 @@
       readGroupStats()
       if (updated.origin !== 'corpus' && !structure && !form) {
         const summary = await catalogue({ grapheme, document: work, q: query, group: filter, state: flagged ? 'attention' : 'all',
-          reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), order: codedRows ? 'code' : null, limit: 1 })
+          reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), order: orderedRows, limit: 1 })
         if (!closed) data = withSummary(data, summary, picked)
       }
     } catch (e) { if (!closed) error = e.message }
@@ -1391,7 +1399,7 @@
     if (target?.origin !== 'corpus') {
       runsChanged()
       const summary = await catalogue({ grapheme, document: work, q: query, group: filter, state: flagged ? 'attention' : 'all',
-        reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), order: codedRows ? 'code' : null, limit: 1 }).catch(() => null)
+        reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), order: orderedRows, limit: 1 }).catch(() => null)
       if (summary && !closed) data = withSummary(data, summary, picked)
     }
   }
@@ -1874,7 +1882,7 @@
   const graphemeByKey = $derived(new Map(graphemes.map(group => [group.key, group])))
   const searchGroups = untrack(() => flagged) ? new SearchGroups() : null
   function shuffle() { let next; do next = shuffleSeed(); while (next === seed); seed = next; listIn('random') }
-  /** Deals the collection from the seed, or lists it in code-point order. */
+  /** Deals the collection from the seed, or lists it character by character in one of `LISTING_ORDERS`. */
   function listIn(value) {
     const moved = value !== deal
     deal = value
@@ -1973,7 +1981,7 @@
       else if (narrowed) { visual = asked('visual'); load() }
     } else if (path === '/') {
       const q = wanted.get('q') ?? '', g = wanted.get('grapheme') ?? '', w = wanted.get('work') ?? '', group = wanted.get('group') ?? 'all', st = styleParam(wanted.get('style') ?? '')
-      const o = wanted.get('order') === 'code' ? 'code' : 'random'
+      const o = LISTING_ORDERS.includes(wanted.get('order')) ? wanted.get('order') : 'random'
       if (!withheldChanged && !picking() && !picked && q === query.trim() && g === grapheme && w === work && group === filter && st === style && o === deal) return
       clearTimeout(searchTimer); pickId += 1; choosing = false
       visual = ''; analysis = null; familyTotal = null; unassignedCount = null
@@ -1996,7 +2004,7 @@
   const HOME_PREVIEW_KEY = 'atlas.homePreview'
   let previewing = $state(false)
   let growing = false, current = entry()
-  const capture = () => ({ data, items, error, grapheme, work, seed, deal, codedRows, query, filter, picked, expand, structure, form, local, corpus, visual, analysis,
+  const capture = () => ({ data, items, error, grapheme, work, seed, deal, orderedRows, query, filter, picked, expand, structure, form, local, corpus, visual, analysis,
     familyTotal, unassignedCount, corpusTotal, corpusFault, localAfter, corpusAfter, localAnswered, style, styled, dateOrder, bookSort, bookPer, galleryBooks, booksAfter,
     yearRange, decadeCounts, decadesFor: decadeCounts ? decadesFor : '', localStyles, corpusStyles, localStylesReviewed, corpusStylesReviewed, localStylesFlagged, corpusStylesFlagged, corpusAnswered, split, sample, sampleFault,
     collection, groupStats, localWithheld, cropCounts, countsAsked: Boolean(cropCounts), runs, runsFailed, runsFor: runs || runsFailed ? runsFor : null,
@@ -2009,7 +2017,7 @@
   })
   function restore(back) {
     data = back.data; items = back.items; error = back.error; grapheme = back.grapheme; work = back.work;
-    seed = back.seed; deal = back.deal ?? 'random'; codedRows = back.codedRows ?? false; query = back.query; filter = back.filter; picked = back.picked; expand = back.expand;
+    seed = back.seed; deal = back.deal ?? 'random'; orderedRows = back.orderedRows ?? null; query = back.query; filter = back.filter; picked = back.picked; expand = back.expand;
     structure = back.structure ?? null; form = back.form ?? null;
     local = back.local; corpus = back.corpus; visual = back.visual; analysis = back.analysis;
     familyTotal = back.familyTotal; unassignedCount = back.unassignedCount; corpusTotal = back.corpusTotal; corpusFault = back.corpusFault; localAfter = back.localAfter;
@@ -2131,13 +2139,14 @@
       <span class="structure-group-count">{t('explore.meta.glyphs', { count: head.structureCount })}</span>
     </div>
   {/if}
-  <div class="visual-grid-heading section-heading" class:book-heading={head.book} class:code-heading={head?.code} class:form-sub-heading={head?.structureGroup}>
+  <div class="visual-grid-heading section-heading" class:book-heading={head.book} class:code-heading={head?.code || head?.ranked || head?.each} class:form-sub-heading={head?.structureGroup}>
     {#if reviewer && tiles.length}<button class="section-select" role="checkbox" aria-disabled={!offered.length && state === 'none'} aria-checked={state === 'some' ? 'mixed' : state === 'all'} aria-label={`${t('bulk.selectUnreviewed')} · ${section.heading}`} title={t('bulk.selectUnreviewed')} onclick={() => chooseSection(tiles, offered)}><span aria-hidden="true">{state === 'all' ? '✓' : state === 'some' ? '–' : ''}</span></button>{/if}
     {#if head?.structureGroup}
       {#if head.layout}<span class="sub-layout"><IdsLabel text={head.layout.label} caption /></span>{/if}
       {#if head.form}<span class="sub-form"><FormText text={head.form} /></span>{:else if head.structure?.unresolved}<span class="sub-form unassigned">{t('form.structureUnknown')}</span>{:else}<span class="sub-form unassigned">{t('corpus.unassigned')}</span>{/if}
       <span>{t('explore.meta.glyphs', { count: head.count })}</span>
     {:else if head.book}<span class="book-title" lang={head.book.document === 'unrecorded' ? undefined : 'ja'}>{head.text}</span>
+    {:else if head.ranked}<span class="code-char"><ScriptText text={head.text} /></span><span class="code-point">{t('explore.meta.glyphs', { count: head.count })}</span>
     {:else if head.code}<span class="code-char"><ScriptText text={head.first} />{#if head.last !== head.first}–<ScriptText text={head.last} />{/if}</span><span class="code-point">{codesOf(head.first)}{#if head.last !== head.first}–{codesOf(head.last)}{/if}</span>{:else}<span>{section.heading}</span>{/if}
     {#if head.date}<span>{head.date}</span>{/if}{#if head.book}<span>{t('explore.meta.glyphs', { count: head.count })}</span>{/if}
     {#if head.book?.page}<a class="book-page-link" href={localize('/books/' + encodeURIComponent(head.book.page))} aria-label={`${head.text} — ${t('nav.books')}`} title={`${head.text} — ${t('nav.books')}`}><span aria-hidden="true">↗</span></a>{/if}
@@ -2198,8 +2207,11 @@
                        onimage={flagged ? null : openImageSearch} />
       <!-- A work narrows the collection's listing; choosing one leaves a picked character's gallery. -->
       <WorkFilter {works} value={work} onchange={value => { applyWork(value); if (picked || query) clearQuery(); else load() }} />
-      <button class="shuffle" onclick={shuffle} disabled={loading} aria-label={t('explore.shuffle.aria')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h3c4 0 8 12 12 12h3M17 14l4 4-4 4M3 18h3c1.7 0 3.5-2.3 5-5M14 8c1.5-1.4 2.6-2 4-2h3M17 2l4 4-4 4"/></svg>{t('explore.shuffle')}</button>
-      {#if !flagged && !picked && !grapheme && !work}<button type="button" class="shuffle code-order" aria-pressed={deal === 'code'} title={t('explore.codeOrder.about')} onclick={() => listIn(deal === 'code' ? 'random' : 'code')}><span class="code-mark" aria-hidden="true">U+</span>{t('explore.order.code')}</button>{/if}
+      <!-- How the collection is listed: dealt from a seed, or character by character in an order. -->
+      <div class="deal-unit" role="group" aria-label={t('explore.browseOrder')}>
+        <button class="shuffle" onclick={shuffle} disabled={loading} aria-pressed={orderable ? deal === 'random' : undefined} aria-label={t('explore.shuffle.aria')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h3c4 0 8 12 12 12h3M17 14l4 4-4 4M3 18h3c1.7 0 3.5-2.3 5-5M14 8c1.5-1.4 2.6-2 4-2h3M17 2l4 4-4 4"/></svg>{t('explore.shuffle')}</button>
+        {#if orderable}{#each LISTING_ORDERS as value}<button type="button" class="shuffle list-order" aria-pressed={deal === value} title={t(`explore.${value}Order.about`)} onclick={() => deal !== value && listIn(value)}>{#if value === 'code'}<span class="code-mark" aria-hidden="true">U+</span>{:else}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d={value === 'most' ? 'M4 6h16M4 12h11M4 18h6' : 'M4 6h6M4 12h11M4 18h16'}/></svg>{/if}{t(`explore.order.${value}`)}</button>{/each}{/if}
+      </div>
       <div class="filter-tabs" aria-label={t('explore.filter.label')}>
         {#each [['all', () => t('explore.filter.all')], ['kana', () => t('explore.filter.kana')], ['kanji', () => t('explore.filter.kanji')], ['hangul', () => t('explore.filter.hangul')], ['gugyeol', () => t('explore.filter.gugyeol')], ['tangut', () => t('explore.filter.tangut')], ['seal', () => t('explore.filter.seal')]] as [value, text]}
           {@const entry = groupMap.get(value)}
@@ -2340,13 +2352,20 @@
   .view-toggles{padding-left:12px;border-left:1px solid var(--line)}
   .view-actions{margin-left:auto}
   .switch-count{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+  /* Where the first row is short of room, only the chosen order keeps its name; the others show as icons. */
+  @media(min-width:1241px) and (max-width:1600px){
+    .deal-unit{gap:4px}
+    .deal-unit > .shuffle:not([aria-pressed="true"]){font-size:0;gap:0;padding:8px}
+    .deal-unit > .shuffle:not([aria-pressed="true"]) svg{width:18px;height:18px}
+  }
   /* A narrower screen stacks each script's count under its name and shows the deal as an icon, so the
      scripts keep the first row. */
   @media(max-width:1240px){
     .toolbar-query{gap:10px}
     .collection-toolbar .toolbar-query :global(.character-search){flex-basis:200px}
-    .toolbar-query > .shuffle{font-size:0;gap:0;padding:8px}
-    .toolbar-query > .shuffle svg{width:18px;height:18px}
+    .deal-unit{gap:2px}
+    .deal-unit > .shuffle{font-size:0;gap:0;padding:8px}
+    .deal-unit > .shuffle svg{width:18px;height:18px}
     .collection-toolbar .toolbar-query .filter-tabs button{flex-direction:column;align-items:center;gap:2px;padding:4px 9px}
   }
   @media(max-width:900px){.collection-toolbar .toolbar-query :global(.character-search){flex-basis:170px}}
@@ -2356,8 +2375,8 @@
   @media(max-width:700px){
     .explore > .collection-toolbar{padding-top:12px}
     .toolbar-query{flex-wrap:wrap;gap:8px}
-    .collection-toolbar .toolbar-query :global(.character-search){flex:1 1 0}
-    .toolbar-query > .shuffle{margin-left:auto}
+    .collection-toolbar .toolbar-query :global(.character-search){flex:1 1 0;min-width:180px}
+    .toolbar-query > .deal-unit{margin-left:auto}
     .collection-toolbar .toolbar-query .filter-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 4px;flex-basis:100%;margin-left:0}
     .collection-toolbar .toolbar-query .filter-tabs button{flex-direction:row;justify-content:space-between;align-items:baseline;padding:6px 10px}
     .toolbar-view{gap:10px 8px}
@@ -2416,8 +2435,9 @@
   .code-heading{padding:10px 2px 6px;align-items:center}
   .code-char{font-size:20px;line-height:1.2;color:var(--ink)}
   .code-point{font:12px/1 var(--ga-font-mono,ui-monospace,monospace)}
-  .code-order .code-mark{font:600 11px/1 var(--ga-font-mono,ui-monospace,monospace);padding:2px 4px;border:1px solid currentColor;border-radius:4px}
-  .code-order[aria-pressed="true"]{color:var(--accent-solid)}
+  .deal-unit{display:flex;align-items:center;gap:14px}
+  .list-order .code-mark{font:600 11px/1 var(--ga-font-mono,ui-monospace,monospace);padding:2px 4px;border:1px solid currentColor;border-radius:4px}
+  .deal-unit [aria-pressed="true"]{color:var(--accent-solid)}
   .book-more{grid-column:1/-1;padding:8px 2px;background:var(--paper)}
   .book-more button[aria-disabled="true"]{cursor:default;opacity:.55}
   .structure-group-heading{grid-column:1/-1;display:flex;align-items:baseline;gap:10px;padding:18px 2px 6px;border-bottom:1px solid var(--line);background:var(--paper)}

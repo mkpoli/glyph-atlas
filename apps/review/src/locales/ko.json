@@ -2039,5 +2039,9 @@
   "ziLink.aria": "zi.tools에서 {char} 찾아보기",
   "ziLink.text": "zi.tools ↗",
   "explore.order.code": "유니코드순",
-  "explore.codeOrder.about": "크롭을 글자별로, 코드 포인트 순서로 나열합니다"
+  "explore.codeOrder.about": "크롭을 글자별로, 코드 포인트 순서로 나열합니다",
+  "explore.order.each.one": "자소마다 글리프 {count}개",
+  "explore.order.each.other": "자소마다 글리프 {count}개",
+  "explore.mostOrder.about": "크롭을 자소별로, 많은 순으로 나열합니다",
+  "explore.fewestOrder.about": "크롭을 자소별로, 적은 순으로 나열합니다"
 }

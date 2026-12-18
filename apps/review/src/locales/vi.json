@@ -2024,5 +2024,8 @@
   "ziLink.aria": "Tra {char} trên zi.tools",
   "ziLink.text": "zi.tools ↗",
   "explore.order.code": "Thứ tự Unicode",
-  "explore.codeOrder.about": "Các vùng cắt theo từng chữ, theo thứ tự điểm mã"
+  "explore.codeOrder.about": "Các vùng cắt theo từng chữ, theo thứ tự điểm mã",
+  "explore.order.each.other": "Mỗi tự vị {count} tự hình",
+  "explore.mostOrder.about": "Các vùng cắt theo từng tự vị, từ nhiều đến ít",
+  "explore.fewestOrder.about": "Các vùng cắt theo từng tự vị, từ ít đến nhiều"
 }
