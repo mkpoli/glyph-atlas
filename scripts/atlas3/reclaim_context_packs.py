@@ -558,9 +558,11 @@ def check_retire_ready(
 class Site:
     """The calls that reach R2 and D1, as `publish.py` makes them."""
 
-    def __init__(self) -> None:
+    def __init__(self, out: Path) -> None:
         import media_map
         import publish
+        if out.resolve() != publish.OUT.resolve():
+            sys.exit(f"--out is {out} but publish.py sends from {publish.OUT}; set ATLAS3_DIR")
         self.publish, self.media_map = publish, media_map
         self.bucket = f"{publish.R2_REMOTE}:{publish.BUCKET}"
 
@@ -578,7 +580,17 @@ class Site:
         return self.publish.send(DATABASE, path, stamp)
 
     def upload_bundles(self, files: list[Path]) -> None:
-        self.publish.upload(files)
+        """Bundles to `v3/pages/`, never over an object of the same name with other bytes."""
+        if not files:
+            return
+        names = "".join(f.name + "\n" for f in files)
+        target = f"{self.bucket}/{self.publish.BUNDLE_PREFIX}"
+        done = subprocess.run(["rclone", "copy", str(files[0].parent), target, "--files-from-raw", "-", "--immutable",
+                               "--transfers", "16", "--s3-no-check-bucket", "--header-upload", "Content-Type: application/json",
+                               "--header-upload", "Content-Encoding: gzip"], input=names, text=True, check=False)
+        listed = subprocess.run(["rclone", "lsf", target, "--files-from-raw", "-"], input=names, text=True, capture_output=True, check=False)
+        if done.returncode or not set(listed.stdout.split()) >= {f.name for f in files}:
+            sys.exit("bundle upload failed, or the bucket holds another bundle under one of these revisions; nothing moved in D1")
 
     def send_shards(self) -> int:
         self.publish.verify_media_packs({})
@@ -637,29 +649,69 @@ class RemotePacks:
             (self.scratch / "source.bin").unlink(missing_ok=True)
 
 
-def send_page_revisions(site, rows: list[tuple[int, int, int]], files: list[Path], work: Path, *, chunk: int = 1000) -> None:
-    """Upload rewritten bundles, then move `pages.rev` in D1, each row only from the revision it was
-    rewritten from. A part already applied (its stamp is in `imports`) is not sent again."""
+def unfinished_publish(out: Path) -> bool:
+    """Whether a publish stopped part-way: its bundles may be in the bucket under revisions the local
+    copy does not hold yet, and only the publisher can finish it."""
+    mirror = out / "mirror.sqlite"
+    if not mirror.exists():
+        return False
+    with sqlite3.connect(f"file:{mirror}?mode=ro", uri=True, timeout=600) as con:
+        if not con.execute("SELECT 1 FROM sqlite_master WHERE name='pending'").fetchone():
+            return False
+        return con.execute("SELECT 1 FROM pending").fetchone() is not None
+
+
+def send_page_revisions(
+    site,
+    rows: list[tuple[int, int, int]],
+    files: list[Path],
+    work: Path,
+    commit: Callable[[list[tuple[int, int, int]]], None],
+    *,
+    chunk: int = 1000,
+) -> None:
+    """Upload rewritten bundles, then move `pages.rev` in D1 a part at a time, each row only from the
+    revision it was rewritten from, and `commit` each part to the local copy once D1 holds it. The
+    rows of a part are written to `switch-rows.jsonl` first, so a stop between D1 and the local copy
+    is repaired by `settle_page_revisions` on the next run."""
+    held = site.page_revisions([pid for pid, _old, _new in rows])
+    wrong = [pid for pid, old, new in rows if held.get(pid) not in (old, new)]
+    if wrong:
+        sys.exit(f"D1 holds another revision for {len(wrong)} page(s), for example {wrong[:5]}; nothing sent")
     site.upload_bundles(files)
     for i in range(0, len(rows), chunk):
         part = rows[i:i + chunk]
-        body = "\n".join(f"UPDATE pages SET rev={new} WHERE id={pid} AND rev={old};" for pid, old, new in part)
-        stamp = f"reclaim-contexts.{hashlib.sha256(body.encode()).hexdigest()[:12]}"
-        done = site.applied(stamp)
-        held = site.page_revisions([pid for pid, _old, _new in part])
-        wrong = [pid for pid, old, new in part if held.get(pid) != (new if done else old)]
-        if wrong:
-            sys.exit(f"D1 holds another revision for {len(wrong)} page(s), for example {wrong[:5]}; nothing sent for this part")
-        if done:
-            continue
-        path = work / f"bump-pages-{stamp.rsplit('.', 1)[1]}.sql"
-        path.write_text(body + f"\nINSERT INTO imports(stamp, at) VALUES('{stamp}', unixepoch());\n")
-        if not site.send_sql(path, stamp):
-            sys.exit(f"{path.name} did not apply; run switch again")
-        held = site.page_revisions([pid for pid, _old, _new in part])
-        wrong = [pid for pid, _old, new in part if held.get(pid) != new]
-        if wrong:
-            sys.exit(f"{len(wrong)} page(s) kept their old revision in D1, for example {wrong[:5]}")
+        owed = [row for row in part if held[row[0]] == row[1]]
+        if owed:
+            body = "\n".join(f"UPDATE pages SET rev={new} WHERE id={pid} AND rev={old};" for pid, old, new in owed)
+            stamp = f"reclaim-contexts.{hashlib.sha256(body.encode()).hexdigest()[:12]}"
+            with open(work / "switch-rows.jsonl", "a") as intents:
+                intents.write("".join(json.dumps(row) + "\n" for row in owed))
+            path = work / f"bump-pages-{stamp.rsplit('.', 1)[1]}.sql"
+            path.write_text(body + f"\nINSERT INTO imports(stamp, at) VALUES('{stamp}', unixepoch());\n")
+            if not site.send_sql(path, stamp):
+                sys.exit(f"{path.name} did not apply; run switch again")
+            now = site.page_revisions([pid for pid, _old, _new in owed])
+            wrong = [pid for pid, _old, new in owed if now.get(pid) != new]
+            if wrong:
+                sys.exit(f"{len(wrong)} page(s) kept their old revision in D1, for example {wrong[:5]}")
+        commit(part)
+
+
+def settle_page_revisions(site, work: Path, atlas_db: Path) -> int:
+    """Finish a switch that stopped after D1 took a part and before the local copy did: every recorded
+    row the local copy still holds at its old revision and D1 at its new one moves locally."""
+    path = work / "switch-rows.jsonl"
+    if not path.exists():
+        return 0
+    rows = [tuple(json.loads(line)) for line in path.read_text().splitlines() if line]
+    with sqlite3.connect(atlas_db, timeout=600) as con:
+        local = dict(con.execute("SELECT id, rev FROM pages"))
+        behind = [(pid, old, new) for pid, old, new in rows if local.get(pid) == old]
+        held = site.page_revisions([pid for pid, _old, _new in behind]) if behind else {}
+        moved = [(pid, old, new) for pid, old, new in behind if held.get(pid) == new]
+        con.executemany("UPDATE pages SET rev=? WHERE id=? AND rev=?", [(new, pid, old) for pid, old, new in moved])
+    return len(moved)
 
 
 # --- stages ----------------------------------------------------------------------------------------
@@ -760,8 +812,8 @@ def _cmd_compact(args) -> int:
         written = compact_packs(plan["compact"], by_pack, reader, work / "packs", max_pack_bytes=args.max_pack_bytes, sink=sink)
     if remote is not None:
         remote.close()
-    os.replace(part, moves_path)
     write_json(work / "new-packs.json", dict(written))
+    os.replace(part, moves_path)
     print(f"wrote {len(written)} packs ({sum(size for _obj, size in written) / 1e9:.2f} GB) and {moves_path}")
     return 0
 
@@ -774,12 +826,19 @@ def _cmd_switch(args, site=None) -> int:
     if plan["compact"] and not (work / "moves.jsonl").exists():
         sys.exit("no moves.jsonl: run compact --apply first")
     lock = hold_lock(out) if args.apply else None  # noqa: F841 -- held until exit
+    if unfinished_publish(out):
+        sys.exit("an earlier publish is unfinished; run a publish to finish it first")
     moves = read_moves(work / "moves.jsonl")
     retiring = set(plan["dead"]) | set(plan["compact"])
     media_dir, atlas_db, pages_dir = out / "media", out / "atlas.sqlite", out / "pages"
-    site = site or (Site() if args.apply else None)
+    site = site or (Site(out) if args.apply else None)
     if args.apply:
-        new_packs = read_json(work / "new-packs.json", {})
+        settled = settle_page_revisions(site, work, atlas_db)
+        if settled:
+            print(f"finished an earlier switch: {settled} page revisions taken from D1", flush=True)
+        new_packs: dict[str, int] = defaultdict(int)
+        for move in moves.values():
+            new_packs[move["new"]] = max(new_packs[move["new"]], move["offset"] + move["size"])
         held = site.pack_sizes()
         short = [obj for obj, size in new_packs.items() if held.get(obj, -1) < size]
         if short:
@@ -827,11 +886,13 @@ def _cmd_switch(args, site=None) -> int:
     if not args.apply:
         return 0
     if rows:
-        send_page_revisions(site, rows, files, work)
-        with sqlite3.connect(atlas_db, timeout=600) as con:
-            for pid, old, new in rows:
-                if con.execute("UPDATE pages SET rev=? WHERE id=? AND rev=?", (new, pid, old)).rowcount != 1:
-                    raise RuntimeError(f"page {pid} left revision {old} during the switch")
+        def commit(part: list[tuple[int, int, int]]) -> None:
+            with sqlite3.connect(atlas_db, timeout=600) as con:
+                for pid, old, new in part:
+                    if con.execute("UPDATE pages SET rev=? WHERE id=? AND rev=?", (new, pid, old)).rowcount != 1:
+                        raise RuntimeError(f"page {pid} left revision {old} during the switch")
+
+        send_page_revisions(site, rows, files, work, commit)
     sent = site.send_shards()
     state = read_json(work / "state.json", {})
     if rows or sent or "switched_at" not in state:
@@ -853,6 +914,8 @@ def _cmd_prune(args, site=None) -> int:
     if args.apply and not args.records_dir:
         sys.exit("prune --apply reads the corpus records: give --records-dir")
     lock = hold_lock(out) if args.apply else None  # noqa: F841 -- held until exit
+    if unfinished_publish(out):
+        sys.exit("an earlier publish is unfinished; run a publish to finish it first")
     _dead, counts = audit(out / "atlas.sqlite", out / "pages", None)
     if counts["stripped"]:
         sys.exit(f"{counts['pages_stripped']} bundle(s) still carry contexts a switch would strip; run switch again")
@@ -865,7 +928,7 @@ def _cmd_prune(args, site=None) -> int:
           f"removed {removed} keys ({freed / 1e9:.2f} GB) in {len(shards)} shards", flush=True)
     if not args.apply:
         return 0
-    site = site or Site()
+    site = site or Site(out)
     sent = site.send_shards()
     now = time.time()
     retired = read_json(work / "retired.json", [])
@@ -901,6 +964,12 @@ def _cmd_delete(args, site=None) -> int:
     out, work = Path(args.out), Path(args.work)
     retired = read_json(work / "retired.json", [])
     lock = hold_lock(out) if args.apply else None  # noqa: F841 -- held until exit
+    if unfinished_publish(out):
+        sys.exit("an earlier publish is unfinished; run a publish to finish it first")
+    # A switch run again after the prune repoints keys anew, and cached shards name the old packs for a day.
+    wait = read_json(work / "state.json", {}).get("switched_at", 0) + MIN_RETIRE_AGE_SECONDS - time.time()
+    if args.apply and wait > 0:
+        sys.exit(f"the last switch sent shards {MIN_RETIRE_AGE_SECONDS / 3600 - wait / 3600:.1f} h ago; delete in {wait / 3600:.1f} h")
     referenced = referenced_packs(out / "media", out / "atlas.sqlite", out / "pages")
     deletable, blocked = check_retire_ready(retired, referenced)
     sizes = {item["object"]: item.get("size") or 0 for item in retired}
@@ -915,7 +984,7 @@ def _cmd_delete(args, site=None) -> int:
         return 0
     if (out / "media" / "unsent").exists():
         sys.exit("out/media/unsent lists shards the bucket has not received; send them (a publish does) before deleting")
-    site = site or Site()
+    site = site or Site(out)
     site.delete_packs(deletable)
     now = time.time()
     gone = set(deletable)

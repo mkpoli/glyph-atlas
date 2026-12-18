@@ -51,6 +51,8 @@ class Store:
         self.stamps: set[str] = set()
         self.bucket: dict[str, bytes] = {}
         self.uploaded: list[str] = []
+        self.objects: dict[str, bytes] = {}
+        self.fail_sql_after: int | None = None
         self.sent_shards = 0
         self.deleted: list[str] = []
 
@@ -96,6 +98,10 @@ class Store:
         return stamp in self.stamps
 
     def send_sql(self, path, stamp):
+        if self.fail_sql_after is not None:
+            if self.fail_sql_after == 0:
+                return False
+            self.fail_sql_after -= 1
         for line in path.read_text().splitlines():
             if line.startswith("UPDATE pages SET rev="):
                 new, pid, old = (int(part) for part in line.replace("UPDATE pages SET rev=", "").replace(" WHERE id=", " ")
@@ -106,6 +112,11 @@ class Store:
         return True
 
     def upload_bundles(self, files):
+        for f in files:
+            held = self.objects.get(f.name)
+            if held is not None and held != f.read_bytes():
+                raise SystemExit("the bucket holds another bundle under one of these revisions")
+            self.objects[f.name] = f.read_bytes()
         self.uploaded += [f.name for f in files]
 
     def send_shards(self):
@@ -261,8 +272,100 @@ def test_stages_end_to_end(reclaim, tmp_path, monkeypatch):
     for item in retired:
         item["pruned_at"] = time.time() - 26 * 3600
     (store.work / "retired.json").write_text(json.dumps(retired))
+    state["switched_at"] = time.time() - 3600
+    (store.work / "state.json").write_text(json.dumps(state))
+    with pytest.raises(SystemExit, match="last switch"):
+        reclaim._cmd_delete(store.args(), site=store)
+    state["switched_at"] = time.time() - 60 * 3600
+    (store.work / "state.json").write_text(json.dumps(state))
     assert reclaim._cmd_delete(store.args(), site=store) == 0
     assert sorted(store.deleted) == ["packs/alldead.bin", "packs/old.bin"]
     assert set(store.bucket) == {"packs/clean.bin", new_pack}
     for ch, raw in (("1", crop_bytes), ("3", crop_bytes), ("b", context_bytes), ("4", crop_bytes), ("f", photo_bytes)):
         assert store.read(*store.place(ch)[:3]) == raw
+
+
+def hosted_store(reclaim, tmp_path, pages: int) -> Store:
+    store = Store(reclaim, tmp_path)
+    store.pack("packs/old.bin", {"1": b"c" * 100, "a": b"x" * 1000})
+    for pid in range(1, pages + 1):
+        store.page(pid, 1, HOSTED, [crop(0, "1", "a")])
+    store.work.mkdir(parents=True)
+    (store.work / "plan.json").write_text(json.dumps({"dead": [], "compact": [], "sizes": {}}))
+    return store
+
+
+def test_switch_stopped_between_parts_finishes_on_the_next_run(reclaim, tmp_path, monkeypatch):
+    store = hosted_store(reclaim, tmp_path, 5)
+    send = reclaim.send_page_revisions
+    monkeypatch.setattr(reclaim, "send_page_revisions", lambda *a, **k: send(*a, chunk=2, **k))
+    store.fail_sql_after = 1
+    with pytest.raises(SystemExit, match="did not apply"):
+        reclaim._cmd_switch(store.args(), site=store)
+    assert store.d1 == {1: 2, 2: 2, 3: 1, 4: 1, 5: 1}
+    assert dict(store.db.execute("SELECT id, rev FROM pages")) == store.d1  # the local copy follows each part
+
+    store.fail_sql_after = None
+    assert reclaim._cmd_switch(store.args(), site=store) == 0
+    assert store.d1 == {pid: 2 for pid in range(1, 6)} == dict(store.db.execute("SELECT id, rev FROM pages"))
+
+
+def test_switch_takes_from_d1_what_a_stop_left_out_of_the_local_copy(reclaim, tmp_path):
+    store = hosted_store(reclaim, tmp_path, 2)
+    stripped, _keys = reclaim.rewrite_bundle(store.bundle(1))
+    (store.out / "pages" / "1-2.json.gz").write_bytes(reclaim.encode_bundle(stripped))
+    store.d1[1] = 2  # D1 took the row, then the run died
+    (store.work / "switch-rows.jsonl").write_text("[1, 1, 2]\n")
+    assert reclaim._cmd_switch(store.args(), site=store) == 0
+    assert store.d1 == {1: 2, 2: 2} == dict(store.db.execute("SELECT id, rev FROM pages"))
+    assert store.uploaded == ["2-2.json.gz"]
+
+
+def test_switch_refuses_beside_an_unfinished_publish_or_another_revision(reclaim, tmp_path):
+    store = hosted_store(reclaim, tmp_path, 2)
+    mirror = sqlite3.connect(store.out / "mirror.sqlite")
+    mirror.execute("CREATE TABLE pending(run TEXT PRIMARY KEY)")
+    mirror.execute("INSERT INTO pending VALUES('20261218-run')")
+    mirror.commit()
+    with pytest.raises(SystemExit, match="unfinished"):
+        reclaim._cmd_switch(store.args(), site=store)
+    mirror.execute("DELETE FROM pending")
+    mirror.commit()
+
+    store.d1[2] = 7
+    with pytest.raises(SystemExit, match="another revision"):
+        reclaim._cmd_switch(store.args(), site=store)
+    assert store.uploaded == [] and store.d1[1] == 1
+
+    store.d1[2] = 1
+    store.objects["1-2.json.gz"] = b"a publish put this here"
+    with pytest.raises(SystemExit, match="another bundle"):
+        reclaim._cmd_switch(store.args(), site=store)
+    assert store.d1 == {1: 1, 2: 1}
+
+
+def test_switch_checks_new_packs_by_what_the_moves_need(reclaim, tmp_path):
+    store = hosted_store(reclaim, tmp_path, 1)
+    (store.work / "plan.json").write_text(json.dumps({"dead": [], "compact": ["packs/old.bin"], "sizes": {}}))
+    move = {"key": key("1"), "old": "packs/old.bin", "new": "packs/new.bin", "offset": 0, "size": 100, "type": None}
+    (store.work / "moves.jsonl").write_text(json.dumps(move) + "\n")  # no new-packs.json: the compaction stopped
+    with pytest.raises(SystemExit, match="missing or short"):
+        reclaim._cmd_switch(store.args(), site=store)
+    assert store.uploaded == [] and store.place("1")[0] == "packs/old.bin"
+
+
+def test_legacy_packs_and_content_types_survive(reclaim, tmp_path):
+    media = tmp_path / "media"
+    one, two, dead = ("111" + ch * 61 for ch in "12a")
+    shard = {"objects": ["pack-0002.bin", "packs/old.bin"],
+             "keys": {one[3:]: [0, 0, 100], two[3:]: [1, 0, 100, "image/png"], dead[3:]: [1, 100, 1000]}}
+    reclaim.write_shard(media, "111", shard, queue_unsent=False)
+    usage = reclaim.pack_usage(reclaim.iter_shards(media), {dead}, {"packs/old.bin": 1100})
+    assert set(usage) == {"packs/old.bin"}
+    move = {"key": two, "old": "packs/old.bin", "new": "packs/new.bin", "offset": 5, "size": 100, "type": "image/png"}
+    assert reclaim.repoint_shards(media, {two: move})[1:] == (1, 0)
+    reclaim.prune_keys(media, [dead], apply=True)
+    after = reclaim.read_shard(media, "111")
+    assert reclaim.shard_place(after, one[3:]) == ("pack-0002.bin", 0, 100, None)
+    assert reclaim.shard_place(after, two[3:]) == ("packs/new.bin", 5, 100, "image/png")
+    assert dead[3:] not in after["keys"] and after["objects"] == ["pack-0002.bin", "packs/new.bin"]
