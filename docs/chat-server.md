@@ -87,22 +87,24 @@ account.
 
 ## Backups
 
-Every night at 04:30 JST `chat-backup` stops the homeserver for about ten seconds to copy its
-database, copies the bridges' SQLite databases online, adds the configuration of every service, and
-uploads one archive to the R2 bucket `glyph-atlas-chat-backup`:
+Every night at 04:30 JST `chat-backup` stops the homeserver for a few seconds to snapshot its
+database and media, copies the bridges' SQLite databases online, adds the configuration of every
+service, and streams one archive to the R2 bucket `glyph-atlas-chat-backup`:
 
 - `daily/chat-<time>.tar.zst.age`, deleted by the bucket after 30 days;
 - `monthly/…`, the backup of the 1st of each month, kept a year.
 
-Each archive is about 16 MB. It is encrypted with `age` to the public key in
+The script is `apps/chat/server/chat-backup` in this repository, installed as
+`/usr/local/sbin/chat-backup`. The snapshot is hard links beside the homeserver's data and the
+archive is never written to the server's disk, so a run needs almost no free space; an archive is
+about as large as the uploaded media (4.5 GB in December 2026). It is encrypted with `age` to the public key in
 `/etc/chat-backup.recipient`; **the private key is only in `backup-age-key.txt`** on the maintainer's
 machine (keep a second copy in a password manager). Neither the server nor R2 can read a backup.
 The server's R2 key (`/etc/chat-backup.env`, copy in `chat-backup.env`) can reach this bucket only.
 
 Stopping the homeserver also stops every service that requires it (the bridges and the bots), and
 the script starts them again by name, in its `trap` and after the copy. A new service of that kind
-goes into both `systemctl start` lines of `/usr/local/sbin/chat-backup`, or it stays down after the
-first night.
+goes into the `services` list of the script, or it stays down after the first night.
 
 A failed run posts a notice to the private room 收件 · Inbox. To run one by hand:
 `systemctl start chat-backup`.

@@ -1,0 +1,55 @@
+#!/bin/bash
+# Nightly backup of the community chat: the homeserver's database and media (snapshotted while it is
+# stopped for a few seconds), the bridges' databases (copied with SQLite's online backup) and every
+# service's configuration. The archive is encrypted to /etc/chat-backup.recipient, whose private key is
+# not on this server, and streamed to the R2 bucket glyph-atlas-chat-backup (credentials in
+# /etc/chat-backup.env): every night under daily/, which the bucket deletes after 30 days, and on the
+# 1st of a month also under monthly/, kept a year. Nothing the size of the media is written to this
+# disk: the snapshot is hard links and the archive goes straight to the bucket.
+# `chat-backup --local FILE` writes the encrypted archive to FILE instead of uploading it.
+# Installed as /usr/local/sbin/chat-backup.
+set -euo pipefail
+services="continuwuity mautrix-discord mautrix-telegram heisenbridge qq-bridge wecom-bridge ids-bot fish-bot parenbot"
+homeserver=/var/lib/continuwuity/db
+# The work directory shares a filesystem with the homeserver's data so the snapshot can be hard links.
+work=$(mktemp -d /var/tmp/chat-backup.XXXXXX); trap 'systemctl start $services; rm -rf "$work"' EXIT
+sqlite_copy() { python3 -c 'import sqlite3,sys; s=sqlite3.connect(sys.argv[1]); d=sqlite3.connect(sys.argv[2]); s.backup(d)' "$1" "$2"; }
+mkdir -p "$work/data"
+for bridge in mautrix-discord mautrix-telegram; do
+  mkdir -p "$work/data/$bridge"
+  for db in /var/lib/$bridge/*.db; do sqlite_copy "$db" "$work/data/$bridge/$(basename "$db")"; done
+  cp /var/lib/$bridge/*.yaml "$work/data/$bridge/"
+done
+mkdir -p "$work/data/heisenbridge"; cp /var/lib/heisenbridge/*.yaml "$work/data/heisenbridge/"
+mkdir -p "$work/data/qq-bridge"
+sqlite_copy /var/lib/qq-bridge/state.sqlite3 "$work/data/qq-bridge/state.sqlite3"
+cp /var/lib/qq-bridge/config.toml /var/lib/qq-bridge/registration.yaml "$work/data/qq-bridge/"
+mkdir -p "$work/data/wecom-bridge"
+if [ -f /var/lib/wecom-bridge/state.sqlite3 ]; then sqlite_copy /var/lib/wecom-bridge/state.sqlite3 "$work/data/wecom-bridge/state.sqlite3"; fi
+cp /var/lib/wecom-bridge/config.toml /var/lib/wecom-bridge/registration.yaml "$work/data/wecom-bridge/"
+systemctl stop continuwuity
+# Media files and RocksDB table files never change once written, so links hold their state; the
+# logs, manifest and options are rewritten by the running server and are copied.
+cp -al "$homeserver" "$work/data/continuwuity-db"
+find "$work/data/continuwuity-db" -maxdepth 1 -type f ! -name '*.sst' -print0 |
+  while IFS= read -r -d '' file; do cp -a --remove-destination "$homeserver/${file##*/}" "$file"; done
+systemctl start $services
+name="chat-$(date -u +%Y%m%dT%H%MZ).tar.zst.age"
+archive() {
+  tar -C "$work" -cf - data -C / opt/qq-bridge/src opt/wecom-bridge/src etc/continuwuity etc/cloudflared etc/caddy etc/systemd/system etc/chat-backup.recipient \
+    | nice zstd -q -6 -T0 | age -r "$(cat /etc/chat-backup.recipient)"
+}
+if [ "${1:-}" = --local ]; then
+  archive > "$2"
+  echo "backed up $name to $2 ($(du -h "$2" | cut -f1))"
+else
+  set -a; . /etc/chat-backup.env; set +a
+  remote="r2:glyph-atlas-chat-backup"
+  # A failed archive must not stay in the bucket looking like a backup.
+  if ! archive | rclone rcat "$remote/daily/$name" --s3-no-check-bucket --s3-chunk-size 16M --s3-upload-concurrency 2; then
+    rclone deletefile "$remote/daily/$name" --s3-no-check-bucket 2>/dev/null || true
+    exit 1
+  fi
+  if [ "$(date -u +%d)" = 01 ]; then rclone copyto "$remote/daily/$name" "$remote/monthly/$name" --s3-no-check-bucket; fi
+  echo "backed up $name ($(rclone size "$remote/daily/$name" --s3-no-check-bucket | sed -n 's/^Total size: //p'))"
+fi
