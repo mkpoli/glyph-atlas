@@ -47,6 +47,7 @@ The server's Tailscale key is set never to expire (Tailscale admin console → M
 | `cloudflared` | The tunnel `glyphatlas-matrix` | `/etc/cloudflared/config.yml` and the tunnel's credential file beside it |
 | `tailscaled` | Tailscale | — |
 | `chat-backup.timer` | Nightly backup, then removal of old archived uploads | `/usr/local/sbin/chat-backup`, `/usr/local/sbin/chat-media-prune`; progress in `/var/lib/chat-backup` |
+| `chat-disk-alert.timer` | Tells 收件 · Inbox when free disk space falls below 3 GB, checked every 15 minutes | `/usr/local/sbin/chat-disk-alert`; program and units in `apps/chat/server/` |
 
 The bridges and the two bots declare `Requires=continuwuity.service`: stopping the homeserver stops
 them, and starting it does not start them. Start all seven together:
