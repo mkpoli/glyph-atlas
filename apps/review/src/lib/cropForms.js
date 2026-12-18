@@ -75,8 +75,8 @@ export function listForms(char) {
     let partial = false
     const registered = figuresOf(char).then(async figures => (figures.length && await drawFigure(figures[0].char), figures))
       .catch(() => { partial = true; return [] })
-    const described = HAN.test(char) ? readIds(char).then(found => found.shapes ?? [], () => { partial = true; return [] }) : Promise.resolve([])
-    const loaded = Promise.all([card, registered, described]).then(([card, allFigures, allShapes]) => {
+    const described = HAN.test(char) ? readIds(char).then(found => found, () => { partial = true; return {} }) : Promise.resolve({})
+    const loaded = Promise.all([card, registered, described]).then(([card, allFigures, { shapes: allShapes = [], ucv = [] }]) => {
       const offered = v => !compatibility(v.char) || v.char === char
       const { figures, shapes: regional, alike } = sortForms(char, allFigures, allShapes)
       // A character drawn as the bare character (𦤀, 臭 encoded again as its J shape) is set apart.
@@ -96,7 +96,9 @@ export function listForms(char) {
       const carried = (found.forms ?? []).filter(form => !apart.has(form.char)).map(carriedEntry)
       const variants = [...figures.map(figureEntry), ...shapes, ...forms.map(entry), ...carried]
       const related = [...found.items ?? [], ...found.related ?? []].filter(v => !forms.includes(v) && offered(v) && !twin(v)).map(entry)
-      const derived = (found.derived ?? []).filter(form => !apart.has(form.char)).map(derivedEntry)
+      // Its UCV forms follow the derived ones, as `listDerivedForms` gives them to the picker.
+      const derived = [...(found.derived ?? []).filter(form => !apart.has(form.char)).map(derivedEntry),
+        ...ucv.filter(form => !apart.has(form.text)).map(ucvEntry)]
       const seen = new Set(members.map(m => m.char))
       const fresh = list => list.filter(item => !seen.has(item.char) && seen.add(item.char))
       return { members, variants: fresh(variants), related: fresh(related), derived: fresh(derived),

@@ -201,7 +201,8 @@
   const q = $derived(query.trim().toUpperCase())
   const coveredIds = $derived(new Set(bar.map(chip => chip.ids).filter(Boolean)))
   const matches = item => (!q || item.char.toUpperCase().includes(q) || (item.code_point ?? '').includes(q)) && !bar.some(chip => chip.char === item.char) && !coveredIds.has(item.char)
-  const derivedOptions = $derived(whole || listed.derived.length ? listed.derived : pickerDerived.char === asked ? pickerDerived.items : [])
+  // A whole read lists its derived and UCV forms; otherwise the picker reads them once it opens.
+  const derivedOptions = $derived(whole ? listed.derived : pickerDerived.char === asked ? pickerDerived.items : listed.derived)
   const sections = $derived([
     ...listed.chips ? [['related', t('chips.related'), listed.related]] : [],
     ['derived', t('chips.derived'), derivedOptions],
