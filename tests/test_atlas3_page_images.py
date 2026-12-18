@@ -58,7 +58,10 @@ def test_a_page_that_cannot_be_taken_at_its_size_is_reported(page_images, tmp_pa
     _pdf(pdf)
     taken, failed = page_images.pdf_pages(
         pdf,
-        [(1, page_images.Wanted("https://x/book.pdf#page=1", 400, 900)), (5, page_images.Wanted("https://x/book.pdf#page=5", 1, 1))],
+        [
+            (1, page_images.Wanted("https://x/book.pdf#page=1", 400, 900)),
+            (5, page_images.Wanted("https://x/book.pdf#page=5", 1, 1)),
+        ],
         tmp_path,
     )
     assert taken == []
@@ -78,7 +81,9 @@ def test_register_all_writes_every_row_and_supersedes_a_changed_one(tmp_path):
     rows = images.index(cache)
     current = {row.url: row.sha256 for row in rows if row.superseded_by is None}
     assert current == {"https://x/a": records[0].sha256, "https://x/b": records[1].sha256}
-    assert [row.superseded_by for row in rows if row.url == "https://x/a" and row.superseded_by] == [records[0].sha256]
+    assert [row.superseded_by for row in rows if row.url == "https://x/a" and row.superseded_by] == [
+        records[0].sha256
+    ]
     assert images.held("https://x/b", root=cache) is not None
 
 
@@ -101,5 +106,22 @@ def test_a_rotated_scan_is_drawn_rather_than_taken(page_images, tmp_path):
     document.close()
     with pymupdf.open(pdf) as opened:
         assert page_images.whole_page_images(opened[0]) == []
-    taken, failed = page_images.pdf_pages(pdf, [(1, page_images.Wanted("https://x/turned.pdf#page=1", 400, 600))], tmp_path)
+    taken, failed = page_images.pdf_pages(
+        pdf, [(1, page_images.Wanted("https://x/turned.pdf#page=1", 400, 600))], tmp_path
+    )
     assert failed == [] and taken[0][0].suffix == ".jpg"
+
+
+def test_a_source_the_corpus_folder_kept_is_read_without_a_download(page_images, tmp_path, monkeypatch):
+    kept = tmp_path / "nlk" / "upstream" / "CNTS-1.pdf"
+    kept.parent.mkdir(parents=True)
+    _pdf(kept)
+
+    def refuse(*_args, **_kwargs):
+        raise AssertionError("downloaded")
+
+    monkeypatch.setattr(page_images.net, "download", refuse)
+    found = page_images.fetch_source(
+        "https://viewer.example/conv/CNTS-1.pdf", tmp_path / "x.pdf", tmp_path, "nlk", pdf=True
+    )
+    assert found == kept

@@ -19,13 +19,15 @@ from __future__ import annotations
 import argparse
 import hashlib
 import io
+import json
 import sys
+import tempfile
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 import pyarrow as pa
 from corpus_pages import (
@@ -53,11 +55,12 @@ PAUSE = 1.0
 
 @dataclass(frozen=True)
 class Wanted:
-    """A page image to restore: its URL and the size the page records."""
+    """A page image to restore: its URL, the size the page records and the corpus folder it is in."""
 
     url: str
     width: int
     height: int
+    corpus: str = ""
 
 
 def split_page(url: str) -> tuple[str, int | None]:
@@ -115,7 +118,9 @@ def missing_pages(corpus_root: Path, atlas_path: Path, books: Iterable[str] | No
             if _hosted_photo(row.get("photo")):
                 continue
             doc_id = row["document_id"]
-            if registry.is_page_hosting_opted_out(doc_id, unhosted=unhosted_docs, unhosted_source_ids=unhosted_srcs):
+            if registry.is_page_hosting_opted_out(
+                doc_id, unhosted=unhosted_docs, unhosted_source_ids=unhosted_srcs
+            ):
                 continue
             if _extract_rights(documents.get(doc_id)).get("licence") not in PROXYABLE:
                 continue
@@ -125,7 +130,7 @@ def missing_pages(corpus_root: Path, atlas_path: Path, books: Iterable[str] | No
             if _page_file(row, entry.name, resolver, url_to_sha, img_root) is not None:
                 continue
             sizes[url].add((int(width), int(height)))
-            wanted.setdefault(url, Wanted(url, int(width), int(height)))
+            wanted.setdefault(url, Wanted(url, int(width), int(height), entry.name))
     # Copies of a book that record one image at two sizes leave no size to take it at.
     for url, found in sizes.items():
         if len(found) > 1:
@@ -153,7 +158,9 @@ def whole_page_images(page: Any) -> list[int]:
     return found
 
 
-def pdf_pages(path: Path, pages: list[tuple[int, Wanted]], scratch: Path) -> tuple[list[tuple[Path, Wanted]], list[str]]:
+def pdf_pages(
+    path: Path, pages: list[tuple[int, Wanted]], scratch: Path
+) -> tuple[list[tuple[Path, Wanted]], list[str]]:
     """Each asked page of the PDF at `path` as an image file of its recorded size, and the pages that
     could not be taken so."""
     import pymupdf
@@ -191,7 +198,52 @@ def pdf_pages(path: Path, pages: list[tuple[int, Wanted]], scratch: Path) -> tup
     return taken, failed
 
 
-def restore(wanted: list[Wanted], directory: Path, *, dry_run: bool = False) -> dict[str, Any]:
+def archive_original(url: str) -> str | None:
+    """The one original PDF of the archive.org item `url` names, where the file it names is not in
+    the item: a copy cut from a renamed download names the file as it was saved."""
+    parts = urlsplit(url)
+    segments = parts.path.split("/")
+    if parts.netloc != "archive.org" or len(segments) < 4 or segments[1] != "download":
+        return None
+    item = segments[2]
+    with tempfile.TemporaryDirectory() as scratch:
+        answer = net.download(
+            f"https://archive.org/metadata/{item}", Path(scratch) / "item.json", pause=PAUSE, expected="json"
+        )
+        metadata = json.loads(answer.read_text(encoding="utf-8"))
+    names = [
+        entry["name"]
+        for entry in metadata.get("files", [])
+        if entry.get("source") == "original"
+        and entry["name"].lower().endswith(".pdf")
+        and not entry["name"].lower().endswith("_text.pdf")
+    ]
+    return f"https://archive.org/download/{item}/{quote(names[0])}" if len(names) == 1 else None
+
+
+def fetch_source(url: str, path: Path, corpus_root: Path, corpus: str, *, pdf: bool) -> Path:
+    """The source file of `url`: the corpus folder's own download (`<corpus>/upstream/<name>`) where it
+    kept one, else a download to `path`, through the archive.org item's original where the named file
+    is missing there."""
+    name = Path(unquote(urlsplit(url).path)).name
+    local = corpus_root / corpus / "upstream" / name if corpus and name else None
+    if local is not None and local.is_file():
+        return local
+    if path.exists():
+        return path
+    expected = "pdf" if pdf else "image"
+    try:
+        return net.download(url, path, pause=PAUSE, timeout=300.0, expected=expected)
+    except net.DownloadError as error:
+        original = archive_original(url) if " 404 " in str(error) else None
+        if original is None:
+            raise
+        return net.download(original, path, pause=PAUSE, timeout=300.0, expected=expected)
+
+
+def restore(
+    wanted: list[Wanted], directory: Path, *, dry_run: bool = False, corpus_root: Path = CORPUS_ROOT
+) -> dict[str, Any]:
     """Download each source once, take its pages and register them, one source at a time."""
     by_source: dict[str, list[tuple[int | None, Wanted]]] = defaultdict(list)
     for item in wanted:
@@ -210,8 +262,7 @@ def restore(wanted: list[Wanted], directory: Path, *, dry_run: bool = False) -> 
         taken: list[tuple[Path, Wanted]] = []
         failed: list[str] = []
         try:
-            if not path.exists():
-                net.download(base, path, pause=PAUSE, timeout=300.0, expected="pdf" if pdf else "image")
+            path = fetch_source(base, path, corpus_root, items[0][1].corpus, pdf=bool(pdf))
             if pdf:
                 taken, failed = pdf_pages(path, pdf, scratch)
             for item in plain:
@@ -238,11 +289,16 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dry-run", action="store_true", help="list what would be downloaded; fetch nothing")
     ap.add_argument("--book", action="append", default=[], help="only this corpus-only book key (repeatable)")
-    ap.add_argument("--sources", type=Path, default=CORPUS_ROOT / "page-sources", help="where sources are kept")
+    ap.add_argument(
+        "--sources", type=Path, default=CORPUS_ROOT / "page-sources", help="where sources are kept"
+    )
     args = ap.parse_args()
     wanted = missing_pages(CORPUS_ROOT, OUT / "atlas.sqlite", args.book or None)
     stats = restore(wanted, args.sources, dry_run=args.dry_run)
-    print(f"{stats['pages']} pages from {stats['sources']} sources; {stats['registered']} registered", flush=True)
+    print(
+        f"{stats['pages']} pages from {stats['sources']} sources; {stats['registered']} registered",
+        flush=True,
+    )
     for line in stats["failed"]:
         print(f"  not restored: {line}", file=sys.stderr)
     if args.dry_run:
