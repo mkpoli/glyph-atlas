@@ -88,7 +88,7 @@
   const coded = $derived(deal === 'code' && !flagged && !picked && !grapheme && !work)
   // Whether the crops on show were listed in code-point order: until the listing asked for answers, the
   // crops of the order before stay, without headings.
-  let codedRows = $state(untrack(() => coded))
+  let codedRows = $state(first?.result?.order === 'code')
   let query = $state(asked?.q ?? opened?.picked.char ?? '')
   let choosing = $state(false), catalogueRequest = null
   // Search by image: open with the image the box was given, or none yet.
@@ -550,7 +550,7 @@
     text: book.document === 'unrecorded' ? t('explore.book.unrecorded') : book.title, date: item && book.document !== 'unrecorded' ? tileDate(item) : '' })
   const headingOf = item => {
     // In code-point order each character's crops stand under it, and characters of a few crops share a heading.
-    if (codedRows) return item.origin === 'run' ? null : (codeCounts.get(item.label) ?? 0) < FEW ? { key: 'few', code: true } : { key: 'char:' + item.label, text: item.label, code: true }
+    if (codedRows) return item.origin === 'run' ? null : (codeCounts.get(codeLabel(item)) ?? 0) < FEW ? { key: 'few', code: true } : { key: 'char:' + codeLabel(item), text: codeLabel(item), code: true }
     if (picked && byBook) {
       const book = galleryBooks[bookPlace.get(item.document)]
       if (!book) return null
@@ -561,7 +561,8 @@
     return { key: group.id, text: groupLabel(group) }
   }
   const FEW = 4
-  const codeCounts = $derived(codedRows ? display.reduce((counts, item) => counts.set(item.label, (counts.get(item.label) ?? 0) + 1), new Map()) : null)
+  const codeLabel = item => item.listedUnder ?? item.label
+  const codeCounts = $derived(codedRows ? display.reduce((counts, item) => counts.set(codeLabel(item), (counts.get(codeLabel(item)) ?? 0) + 1), new Map()) : null)
   const headings = $derived(picked && (byBook || byStructure) || display.some(headingOf))
   // The next page arrives as the reader nears the end of the gallery. While there is one to come, the
   // grid of squares shows whole rows only: the crops of a part-filled last row wait for the page that
@@ -654,7 +655,7 @@
       const placed = part.items.length ? collage(part.items.map(([item]) => tileAspect(item))) : { block: '', tiles: [] }
       // A heading in code-point order names its first and last characters.
       if (part.head?.code) {
-        const first = part.items[0][0].label, last = part.items.at(-1)[0].label
+        const first = codeLabel(part.items[0][0]), last = codeLabel(part.items.at(-1)[0])
         part = { ...part, key: part.key === 'few' ? 'few:' + first : part.key, heading: first === last ? first : `${first}–${last}`, head: { ...part.head, first, last } }
       }
       let key = part.key || 'all'
@@ -821,9 +822,12 @@
       previewing = false
       reach = append ? Math.min(reach, items.length) : 0
       // A crop a page before listed already is not listed again.
-      const held = new Set(items.map(item => item.id))
-      items = append ? [...items, ...result.items.filter(item => !held.has(item.id))] : result.items
-      codedRows = asCode
+      // A listing in code-point order says so; a backend without one deals from the seed. Each crop keeps the
+      // character it was listed under, which heads it wherever a save relabels it to.
+      const listedCode = asCode && result.order === 'code', held = new Set(items.map(item => item.id))
+      const rows = listedCode ? result.items.map(item => ({ ...item, listedUnder: item.label })) : result.items
+      items = append ? [...items, ...rows.filter(item => !held.has(item.id))] : rows
+      codedRows = listedCode
       if (light) readSummary()
       if (!append) {
         await showSample(id, sampled, result.items)
