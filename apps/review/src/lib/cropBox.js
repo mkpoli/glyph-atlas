@@ -117,3 +117,36 @@ export function canOpenPageOnDoubleClick({ disabled = false, editing = false, dr
   const recentDrag = Number.isFinite(lastDragAt) && now - lastDragAt < DOUBLE_CLICK_DRAG_GUARD_MS
   return Boolean(!disabled && !editing && !dragged && !recentDrag && !interactiveTarget && pageHref)
 }
+
+/** The crop viewer's zoom range, relative to the crop's opening frame. */
+export const ZOOM_MIN = .6
+export const ZOOM_MAX = 4
+
+/** Lines and pages of a wheel event, in pixels, so every mouse and trackpad turns the zoom alike. */
+const WHEEL_UNIT = [1, 16, 400]
+
+/**
+ * The zoom factor of one wheel event: a notch of a mouse wheel is about 1.25×, as the buttons step,
+ * and a trackpad pinch (which browsers send as a wheel with Ctrl held) follows the fingers.
+ */
+export function wheelFactor({ deltaY = 0, deltaMode = 0, ctrlKey = false }) {
+  const pixels = deltaY * (WHEEL_UNIT[deltaMode] ?? 1)
+  return Math.exp(-Math.max(-200, Math.min(200, pixels)) * (ctrlKey ? .01 : .0022))
+}
+
+/**
+ * Zoom and pan after zooming by `factor` about `point`, a point of the view, so the page under it
+ * stays under it. Pan is the offset from the view's centre, the zoom clamped to the viewer's range.
+ */
+export function zoomAbout({ zoom, pan, factor, point, size }) {
+  const next = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, zoom * factor))
+  const k = next / zoom
+  const at = point ?? { x: size.width / 2, y: size.height / 2 }
+  return {
+    zoom: next,
+    pan: {
+      x: k * pan.x + (1 - k) * (at.x - size.width / 2),
+      y: k * pan.y + (1 - k) * (at.y - size.height / 2),
+    },
+  }
+}

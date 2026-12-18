@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { boxInside, boxOverlaps, canOpenPageOnDoubleClick, displayedBox, DOUBLE_CLICK_DRAG_GUARD_MS, frameTargetBox, nextFrameState, pendingSourceBox, redrawable, sameBox } from '../src/lib/cropBox.js'
+import { boxInside, boxOverlaps, canOpenPageOnDoubleClick, displayedBox, DOUBLE_CLICK_DRAG_GUARD_MS, frameTargetBox, nextFrameState, pendingSourceBox, redrawable, sameBox, wheelFactor, ZOOM_MAX, ZOOM_MIN, zoomAbout } from '../src/lib/cropBox.js'
 import { cropPixels } from '../src/lib/identity.js'
 
 const box = { x: 10, y: 20, w: 30, h: 40 }
@@ -127,5 +127,33 @@ describe('double-clicking a crop image to open its full-page view', () => {
     expect(canOpenPageOnDoubleClick({ pageHref, dragged: false, lastDragAt: 1000, now: 1250 })).toBe(false)
     // After the double-click guard window expires, a fresh double-click opens the page view.
     expect(canOpenPageOnDoubleClick({ pageHref, dragged: false, lastDragAt: 1000, now: 1000 + DOUBLE_CLICK_DRAG_GUARD_MS })).toBe(true)
+  })
+})
+
+describe('crop viewer zoom', () => {
+  const size = { width: 400, height: 300 }
+
+  it('keeps the page under the pointer in place', () => {
+    const point = { x: 300, y: 60 }, pan = { x: 12, y: -8 }
+    const next = zoomAbout({ zoom: 1, pan, factor: 2, point, size })
+    // A page point sits at centre + pan + offset × zoom; the one under the pointer stays there.
+    const offset = { x: (point.x - size.width / 2 - pan.x) / 1, y: (point.y - size.height / 2 - pan.y) / 1 }
+    expect(next.zoom).toBe(2)
+    expect(size.width / 2 + next.pan.x + offset.x * 2).toBeCloseTo(point.x)
+    expect(size.height / 2 + next.pan.y + offset.y * 2).toBeCloseTo(point.y)
+  })
+
+  it('zooms about the centre without a point, and clamps to the range', () => {
+    expect(zoomAbout({ zoom: 1, pan: { x: 10, y: 4 }, factor: 1.25, size })).toEqual({ zoom: 1.25, pan: { x: 12.5, y: 5 } })
+    expect(zoomAbout({ zoom: 3.5, pan: { x: 0, y: 0 }, factor: 2, size }).zoom).toBe(ZOOM_MAX)
+    expect(zoomAbout({ zoom: .7, pan: { x: 0, y: 0 }, factor: .5, size }).zoom).toBe(ZOOM_MIN)
+  })
+
+  it('steps a mouse-wheel notch about as far as a button and follows a pinch finely', () => {
+    expect(wheelFactor({ deltaY: -100 })).toBeCloseTo(1.25, 1)
+    expect(wheelFactor({ deltaY: 100 })).toBeCloseTo(1 / 1.25, 1)
+    expect(wheelFactor({ deltaY: -3, deltaMode: 1 })).toBeGreaterThan(1)
+    expect(wheelFactor({ deltaY: -5, ctrlKey: true })).toBeCloseTo(Math.exp(.05))
+    expect(wheelFactor({ deltaY: 0 })).toBe(1)
   })
 })

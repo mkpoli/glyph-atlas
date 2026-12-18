@@ -8,7 +8,7 @@
   import { pageLink } from '../lib/licence.js'
   import { lineRubies } from '../lib/cropReadings.js'
   import ReadingRuby from './ReadingRuby.svelte'
-  import { boxInside, canOpenPageOnDoubleClick, displayedBox, frameTargetBox, nextFrameState, toSource } from '../lib/cropBox.js'
+  import { boxInside, canOpenPageOnDoubleClick, displayedBox, frameTargetBox, nextFrameState, toSource, wheelFactor, ZOOM_MAX, ZOOM_MIN, zoomAbout } from '../lib/cropBox.js'
   import { cropCut, isPaddedCrop } from '../lib/cropPaint.js'
   // `cropBox` is a box drawn over the crop (a redraw), in source pixels; while `editing` is active
   // the view stays pinned so dragging moves the outline and never the page, then frames on the
@@ -34,7 +34,12 @@
   let pageSize = $state({ width: 0, height: 0 }), size = $state({ width: 400, height: 380 })
   let zoom = $state(1), pan = $state({ x: 0, y: 0 }), dragging = $state(false)
   let cropReady = $state(false), cropFailed = $state(false), notified = $state(null)
-  let pointer = null, dragged = false, lastDragAt = -Infinity
+  // `pointer` pans with one finger or the mouse; a second finger turns it into a `pinch`.
+  let pointer = null, pinch = null, dragged = false, lastDragAt = -Infinity
+  const touches = new Map()
+  // A box drag in progress: zoom and pan wait for it, since the drag is measured at the scale it began.
+  let boxHeld = $state(false)
+  $effect(() => { if (!editing) boxHeld = false })
 
   let rendered = first
   $effect(() => {
@@ -55,7 +60,7 @@
     cropReady = false; cropFailed = false; notified = null
     pageSize = { width: 0, height: 0 }; zoom = 1; pan = { x: 0, y: 0 }
     pinnedFrame = null; settledFrame = null
-    pointer = null; dragged = false; lastDragAt = -Infinity; dragging = false
+    pointer = null; pinch = null; touches.clear(); dragged = false; lastDragAt = -Infinity; dragging = false
     if (supplied) {
       if (matches(supplied, { id, revision, image_sha256, source_revision })) data = supplied
       else detailFailed = true
@@ -81,6 +86,34 @@
     })
     observer.observe(viewport)
     return () => observer.disconnect()
+  })
+  // The wheel zooms about the pointer, a trackpad pinch too; it is bound here since it must stop the
+  // page scrolling, which a passive listener cannot.
+  $effect(() => {
+    if (!viewport) return
+    const wheel = event => {
+      if (!ready || disabled || !event.deltaY || event.target.closest('button, a')) return
+      event.preventDefault()
+      if (boxHeld) return
+      magnify(wheelFactor(event), at(event))
+    }
+    // Safari sends a trackpad pinch as gesture events; a touch pinch is the pointers' own.
+    let gesture = 1
+    const pinching = event => {
+      if (!ready || disabled || touches.size) return
+      event.preventDefault()
+      if (boxHeld) return
+      if (event.type === 'gesturestart') gesture = 1
+      else { magnify(event.scale / gesture, at(event)); gesture = event.scale }
+    }
+    viewport.addEventListener('wheel', wheel, { passive: false })
+    viewport.addEventListener('gesturestart', pinching)
+    viewport.addEventListener('gesturechange', pinching)
+    return () => {
+      viewport.removeEventListener('wheel', wheel)
+      viewport.removeEventListener('gesturestart', pinching)
+      viewport.removeEventListener('gesturechange', pinching)
+    }
   })
   const pageTarget = $derived(page === false ? null : (page ?? (data ? pageLink(data) : pageLink(item))))
   // The rubies of the crop's line: the one readers give its run, and those its transcription gives.
@@ -192,26 +225,55 @@
         Math.min(size.height / 2 - edge + (center.y - bounds.y) * scale, next.y)),
     }
   }
-  function magnify(factor) {
-    if (!ready || disabled) return
-    expandPage = true
-    const previous = zoom
-    zoom = Math.max(.6, Math.min(4, zoom * factor))
-    pan = limitPan({ x: pan.x * zoom / previous, y: pan.y * zoom / previous })
+  // A point of the view, from an event's place on the screen.
+  function at(event) {
+    const rect = viewport.getBoundingClientRect()
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top }
   }
+  // Zoom by `factor` about `point` of the view (its centre by default), keeping the page under it.
+  function magnify(factor, point = null, from = { zoom, pan }) {
+    if (!ready || disabled || boxHeld) return
+    expandPage = true
+    const next = zoomAbout({ ...from, factor, point, size })
+    zoom = next.zoom
+    pan = limitPan(next.pan)
+  }
+  const midpoint = ([a, b]) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
+  const spread = ([a, b]) => Math.hypot(a.x - b.x, a.y - b.y)
   function down(event) {
-    dragged = false
-    if (!ready || disabled || event.button !== 0 || event.target.closest('button, a')) return
+    if (!ready || disabled || boxHeld || event.button !== 0 || event.target.closest('button, a')) return
+    // A second finger on the view pinches: zoom follows the fingers' spread and pan their midpoint.
+    if (pointer && !pinch && event.pointerType === 'touch' && touches.size === 1 && !touches.has(event.pointerId)) {
+      event.preventDefault()
+      touches.set(event.pointerId, at(event))
+      viewport.setPointerCapture(event.pointerId)
+      const points = [...touches.values()]
+      pinch = { spread: Math.max(spread(points), 1), mid: midpoint(points), zoom, pan: { ...pan } }
+      dragged = true
+      return
+    }
     if (pointer) return
+    dragged = false
     expandPage = true
     event.preventDefault()
     viewport.focus({ preventScroll: true })
     // While editing, the box editor takes a drag on the box or its handles; anywhere else still pans.
     pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, pan: { ...pan } }
+    if (event.pointerType === 'touch') touches.set(event.pointerId, at(event))
     dragging = true
     viewport.setPointerCapture(event.pointerId)
   }
   function move(event) {
+    if (touches.has(event.pointerId)) touches.set(event.pointerId, at(event))
+    if (pinch && touches.has(event.pointerId)) {
+      lastDragAt = event.timeStamp
+      const points = [...touches.values()], mid = midpoint(points)
+      magnify(spread(points) / pinch.spread, mid, {
+        zoom: pinch.zoom,
+        pan: { x: pinch.pan.x + mid.x - pinch.mid.x, y: pinch.pan.y + mid.y - pinch.mid.y },
+      })
+      return
+    }
     if (!pointer || pointer.id !== event.pointerId) return
     if (Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > 6) {
       dragged = true
@@ -220,10 +282,28 @@
     pan = limitPan({ x: pointer.pan.x + event.clientX - pointer.x, y: pointer.pan.y + event.clientY - pointer.y })
   }
   function up(event) {
-    if (!pointer || pointer.id !== event.pointerId) return
+    if (!touches.has(event.pointerId) && (!pointer || pointer.id !== event.pointerId)) return
     if (dragged) lastDragAt = event.timeStamp
     if (viewport.hasPointerCapture(event.pointerId)) viewport.releasePointerCapture(event.pointerId)
+    release(event.pointerId)
+  }
+  function release(id) {
+    touches.delete(id)
+    if (pinch) {
+      // The finger left behind pans on from where the pinch left the page.
+      pinch = null
+      const [other, place] = [...touches][0] ?? []
+      const rect = viewport.getBoundingClientRect()
+      pointer = other === undefined ? null : { id: other, x: place.x + rect.left, y: place.y + rect.top, pan: { ...pan } }
+      dragging = Boolean(pointer)
+      return
+    }
+    if (pointer?.id !== id) return
+    touches.clear()
     pointer = null; dragging = false
+  }
+  function lost(event) {
+    if (touches.has(event.pointerId) || pointer?.id === event.pointerId) release(event.pointerId)
   }
   function dblclick(event) {
     if (!canOpenPageOnDoubleClick({
@@ -275,7 +355,7 @@
        role="application" aria-label={t('crop.viewer.label')} aria-describedby={editing ? describedby : undefined}
        aria-busy={loading} data-ready={ready} data-pan-x={pan.x} data-pan-y={pan.y} data-zoom={zoom}
        onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}
-       onlostpointercapture={() => { pointer = null; dragging = false }} ondblclick={dblclick} onkeydown={keydown}>
+       onlostpointercapture={lost} ondblclick={dblclick} onkeydown={keydown}>
     <!-- One crop image from the first paint: where the page will put it once the record is in, and by
          the same rule before then, so neither the record nor the page around it moves it. -->
     {#if !ready && item.image && !cropFailed}<Glyph {item} useWindow={false} class={known ? 'crop-early placed' : 'crop-early'} frame={early} eager
@@ -292,7 +372,7 @@
       </div>
       {#if ready}
         <svg class="context-shade" viewBox={`0 0 ${size.width} ${size.height}`} preserveAspectRatio="none" aria-hidden="true"><path d={shadePath} fill-rule="evenodd" />{#each run as box}<rect class="run-outline" x={origin.x + box.x * scale} y={origin.y + box.y * scale} width={box.w * scale} height={box.h * scale} />{/each}</svg>
-        {#if editing}<BoxEditor box={crop} {scale} {origin} {disabled} onedit={(box, mode) => onedit?.(box, mode)}
+        {#if editing}<BoxEditor bind:held={boxHeld} box={crop} {scale} {origin} {disabled} onedit={(box, mode) => onedit?.(box, mode)}
           onstart={() => { expandPage = true; viewport.focus({ preventScroll: true }) }} />
         {:else}<span class="crop-mask" style={mask} aria-hidden="true"></span>{/if}
       {/if}
@@ -302,9 +382,9 @@
     {#if pageTarget && !editing}<div class="crop-tools crop-page"><a href={pageTarget.href} draggable="false" aria-disabled={disabled || undefined}
       onclick={event => { if (disabled) event.preventDefault() }} aria-label={t('crop.wholePage')} title={t('crop.wholePage')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z M14 3v4h4"/><rect x="9" y="11" width="4" height="4"/></svg></a></div>{/if}
     <div class="crop-tools" aria-label={t('crop.tools.label')}>
-      <button type="button" class="zoom-out" aria-label={t('crop.zoomOut')} title={t('crop.zoomOut')} disabled={disabled || !ready || zoom <= .6} onclick={() => magnify(1 / 1.25)}>−</button>
+      <button type="button" class="zoom-out" aria-label={t('crop.zoomOut')} title={t('crop.zoomOut')} disabled={disabled || !ready || zoom <= ZOOM_MIN} onclick={() => magnify(1 / 1.25)}>−</button>
       <button type="button" class="reset-crop" aria-label={t('crop.returnToCrop')} title={t('crop.returnToCrop.title')} disabled={disabled || !ready} onclick={reset}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4M9 9h6v6H9z"/></svg></button>
-      <button type="button" class="zoom-in" aria-label={t('crop.zoomIn')} title={t('crop.zoomIn')} disabled={disabled || !ready || zoom >= 4} onclick={() => magnify(1.25)}>+</button>
+      <button type="button" class="zoom-in" aria-label={t('crop.zoomIn')} title={t('crop.zoomIn')} disabled={disabled || !ready || zoom >= ZOOM_MAX} onclick={() => magnify(1.25)}>+</button>
     </div>
   </div>
   {#if data?.text}<div class="context-text"><span>{t('crop.transcription')}</span><p lang="ja">{#if read}{#each read as part}{#if part.value}<ReadingRuby value={part.value} />{:else}{part.text}{/if}{/each}{:else}{data.text}{/if}</p></div>{/if}
