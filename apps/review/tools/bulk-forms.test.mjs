@@ -26,8 +26,8 @@ mock.module('../src/lib/client.js', () => ({ afterWrite: () => {} }))
 mock.module('../src/lib/cropForms.js', () => ({ cardBarForms: async card => {
   try {
     const found = await bar(card.grapheme?.char ?? card.char, [card.char])
-    return { chips: found.chips ?? [], shaped: found.shaped ?? [], retry: false }
-  } catch { return { chips: [], shaped: [], retry: true } }
+    return { chips: found.chips ?? [], shaped: found.shaped ?? [], owners: found.shaped ?? [], retry: false }
+  } catch { return { chips: [], shaped: [], owners: [], retry: true } }
 } }))
 mock.module('../src/lib/cropGraphemes.js', () => ({ graphemeOf: item => headOf(item) }))
 mock.module('../src/lib/structures.js', () => ({ cardStructures: async (char, names, grapheme, of) => {
@@ -54,9 +54,11 @@ describe('the forms the bulk bar offers', () => {
     bar = async () => { throw new Error('unavailable') }
     const found = await cardForms(cards.葛)
     expect(chars(found.targets)).toEqual(['葛'])
+    expect(found.retry).toBe(true)
     bar = async () => ({ chips: [{ char: '葛', code_point: 'U+845B', script: '' }, { char: '葛\u{E0102}', code_point: 'U+845B U+E0102', script: '' }] })
     const retried = await cardForms(cards.葛)
     expect(chars(retried.targets)).toEqual(['葛', '葛\u{E0102}'])
+    expect(retried.retry).toBe(false)
   })
   it('reads a selection\'s shared grapheme through the same forms', async () => {
     headOf = async () => ({ char: '器', code_point: 'U+5668' })

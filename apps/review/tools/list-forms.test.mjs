@@ -107,10 +107,10 @@ describe('a card bar read', () => {
   it('answers the grapheme bar chips and the characters whose regional shapes they include', async () => {
     const found = await cardBarForms({ char: '圖', grapheme: { char: '図', code_point: 'U+56F3' } })
     expect(chars(found.chips)).toEqual(['圖', '図'])
-    expect([found.shaped, found.retry]).toEqual([[], false])
+    expect([found.shaped, found.owners, found.retry]).toEqual([[], [], false])
   })
   it('answers no forms and asks to retry for a card with no grapheme', async () => {
-    expect(await cardBarForms(null)).toEqual({ chips: [], shaped: [], retry: false })
+    expect(await cardBarForms(null)).toEqual({ chips: [], shaped: [], owners: [], retry: false })
   })
 })
 

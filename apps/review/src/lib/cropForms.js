@@ -139,9 +139,13 @@ function readWhole(char) {
   const key = 'grapheme ' + char
   if (!cards.has(key)) {
     let partial = false
-    const loaded = readGrapheme(pointOf(char)).catch(error => error?.status === 404 ? loneGrapheme(char) : Promise.reject(error)).then(async found => [found, new Map(await Promise.all(found.members.filter(member => HAN.test(member.char)).map(async ({ char }) =>
-      [char, await figuresOf(char).then(async figures => (figures.length && await drawFigure(figures[0].char), figures)).catch(() => { partial = true; return [] })])))])
-    cards.set(key, loaded.then(whole => (partial && cards.delete(key), whole), error => { cards.delete(key); throw error }))
+    const loaded = readGrapheme(pointOf(char)).catch(error => error?.status === 404 ? loneGrapheme(char) : Promise.reject(error))
+      .then(async found => {
+        const figures = new Map(await Promise.all(found.members.filter(member => HAN.test(member.char)).map(async ({ char }) =>
+          [char, await figuresOf(char).then(async figures => (figures.length && await drawFigure(figures[0].char), figures)).catch(() => { partial = true; return [] })])))
+        return { found, figures, partial }
+      })
+    cards.set(key, loaded.then(whole => (whole.partial && cards.delete(key), whole), error => { cards.delete(key); throw error }))
   }
   return cards.get(key)
 }
@@ -149,19 +153,22 @@ function readWhole(char) {
  *  those of the whole grapheme (`graphemeChips`), the 構形 of the characters named (`focal`) first. A character the
  *  site does not hold offers itself alone. */
 export async function listGrapheme(char, focal = []) {
-  const [found, figures] = await readWhole(char)
-  return { members: [], variants: [], ...graphemeChips(found, figures, focal) }
+  const { found, figures, partial } = await readWhole(char)
+  // Every member with shapes is offered as a shape owner for 構形 lookups, so a shape shared by two
+  // members is still known to be shared where it is not among the bar's chips.
+  const owners = found.members.filter(member => (member.shapes ?? []).length).map(member => member.char)
+  return { members: [], variants: [], retry: partial, owners, ...graphemeChips(found, figures, focal) }
 }
 
 /** The forms of a card's grapheme that the form bar offers, with the characters whose regional shapes
- *  they include: `{ chips, shaped, retry }`. A failed read answers no chips and asks to be retried. */
+ *  they include: `{ chips, shaped, owners, retry }`. A failed read answers no chips and asks to be retried. */
 export async function cardBarForms(card) {
   const head = card?.grapheme?.char ?? card?.char
-  if (!head) return { chips: [], shaped: [], retry: false }
+  if (!head) return { chips: [], shaped: [], owners: [], retry: false }
   try {
     const found = await listGrapheme(head, [card.char])
-    return { chips: found.chips ?? [], shaped: found.shaped ?? [], retry: false }
-  } catch { return { chips: [], shaped: [], retry: true } }
+    return { chips: found.chips ?? [], shaped: found.shaped ?? [], owners: found.owners ?? [], retry: Boolean(found.retry) }
+  } catch { return { chips: [], shaped: [], owners: [], retry: true } }
 }
 
 /** The character choosing a form names: on a grapheme's bar the chip's own `base`, and on a character's

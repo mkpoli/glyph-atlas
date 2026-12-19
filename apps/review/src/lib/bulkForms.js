@@ -32,7 +32,8 @@ async function barForms(card) {
     char: chip.char, code_point: chip.code_point ?? null, script: chip.script ?? '',
     count: chip.count ?? 0, corpus_count: chip.corpus_count ?? 0,
   }))
-  return { targets: [...base, ...extra], of: bar.shaped.join(''), retry: bar.retry }
+  const owners = new Set([...bar.owners, ...(HAN.test(card.char) ? [card.char] : [])])
+  return { targets: [...base, ...extra], of: [...owners].join(''), retry: bar.retry }
 }
 
 function readForms(card) {
@@ -41,7 +42,7 @@ function readForms(card) {
     const names = targets.map(v => v.char).filter(char => HAN.test(char) || isDescription(char) || isFigure(char)).slice(0, 48).join('')
     const structures = names ? await cardStructures(card.char, names, card.grapheme?.char || card.char, of).catch(() => NONE) : NONE
     if (retry) cards.delete(card.code_point)
-    return { char: card.char, targets, structures }
+    return { char: card.char, targets, structures, retry }
   }).catch(error => { cards.delete(card.code_point); throw error })
 }
 

@@ -1323,17 +1323,27 @@
     const key = bulkFormsOf
     bulkForms = null
     if (!key) return
-    let live = true
-    sharedForms(key.split('\n')).then(found => { if (live) bulkForms = found }, () => { if (live) bulkForms = null })
-    return () => { live = false }
+    let live = true, timer = null, attempts = 0
+    const read = () => sharedForms(key.split('\n')).then(found => {
+      if (!live) return
+      bulkForms = found
+      if (found?.retry && attempts < 2) { attempts += 1; timer = setTimeout(read, 1500 * attempts) }
+    }, () => { if (live) bulkForms = null })
+    read()
+    return () => { live = false; clearTimeout(timer) }
   })
   // On a character's page, the forms the card's bar adds (registered figures and regional shapes) are read too.
   $effect(() => {
     const card = picked
     if (!card || !(selecting || bulkDone || bulkError || bulkReport.length)) { pickedForms = null; return }
-    let live = true
-    cardForms(card).then(found => { if (live) pickedForms = found ? { code_point: card.code_point, ...found } : null }, () => { if (live) pickedForms = null })
-    return () => { live = false }
+    let live = true, timer = null, attempts = 0
+    const read = () => cardForms(card).then(found => {
+      if (!live) return
+      pickedForms = found ? { code_point: card.code_point, ...found } : null
+      if (found?.retry && attempts < 2) { attempts += 1; timer = setTimeout(read, 1500 * attempts) }
+    }, () => { if (live) pickedForms = null })
+    read()
+    return () => { live = false; clearTimeout(timer) }
   })
   const pickedRead = $derived(pickedForms?.code_point === picked?.code_point ? pickedForms : null)
   const bulkChoices = $derived(bulkForms ? bulkForms.targets : picked ? pickedRead?.targets ?? cardTargets(picked) : [])

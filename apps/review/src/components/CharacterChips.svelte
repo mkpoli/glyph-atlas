@@ -44,17 +44,24 @@
   const hasHan = $derived(members.some(member => isHan(member.char)))
   // The forms the grapheme's bar offers beside the card's own, with the characters whose regional
   // shapes are among them: registered figures and shapes the card does not name.
-  let barRead = $state.raw({ card: null, chips: [], shaped: [] })
+  let barRead = $state.raw({ card: null, chips: [], shaped: [], owners: [] })
   $effect(() => {
     const current = card
-    if (!current || !hasHan) { barRead = { card: null, chips: [], shaped: [] }; return }
-    let live = true
-    cardBarForms(current).then(found => { if (live) barRead = { card: current, chips: found.chips, shaped: found.shaped } },
-      () => { if (live) barRead = { card: null, chips: [], shaped: [] } })
-    return () => { live = false }
+    if (!current || !hasHan) { barRead = { card: null, chips: [], shaped: [], owners: [] }; return }
+    let live = true, timer = null, attempts = 0
+    const read = () => cardBarForms(current).then(found => {
+      if (!live) return
+      barRead = { card: current, chips: found.chips, shaped: found.shaped, owners: found.owners }
+      if (found.retry && attempts < 2) { attempts += 1; timer = setTimeout(read, 1500 * attempts) }
+    }, () => {
+      if (live && attempts < 2) { attempts += 1; timer = setTimeout(read, 1500 * attempts) }
+    })
+    read()
+    return () => { live = false; clearTimeout(timer) }
   })
   const barChips = $derived(barRead.card === card ? barRead.chips : [])
   const barShaped = $derived(barRead.card === card ? barRead.shaped : [])
+  const barOwners = $derived(barRead.card === card ? barRead.owners : [])
   // What the gallery shows, cited: the grapheme, or the one form. A widening to variants has no address of
   // its own to cite.
   const entry = $derived(!structure && !form && card?.code_point && expand !== 'variants' ? characterEntry(whole ? 'grapheme' : 'form', card) : null)
@@ -112,10 +119,13 @@
   const extraDescribed = $derived(form && ![...described, ...figures].some(v => v.form === form.id)
     ? [{ char: form.form, code_point: null, form: form.id, scheme: form.scheme, count: 0, corpus_count: 0 }] : [])
   const extraForms = $derived.by(() => {
-    const seen = new Set([...members, ...seals, ...written, ...described, ...figures, ...extraDescribed].map(v => v.char))
-    return barChips.filter(chip => chip?.char && !seen.has(chip.char) && seen.add(chip.char)).map(chip => isFigure(chip.char)
-      ? { kind: 'figure', key: `f:${chip.char}`, item: { ...chip, count: chip.count ?? 0, corpus_count: chip.corpus_count ?? 0 } }
-      : { kind: 'described', key: `d:${chip.char}`, item: { ...chip, form: chip.form ?? null, count: chip.count ?? 0, corpus_count: chip.corpus_count ?? 0 } })
+    const seen = new Set([...members, ...seals, ...written, ...described, ...figures, ...extraDescribed, ...related, ...writes].map(v => v.char))
+    return barChips.filter(chip => chip?.char && !seen.has(chip.char) && seen.add(chip.char)).map(chip => {
+      const count = { count: chip.count ?? 0, corpus_count: chip.corpus_count ?? 0 }
+      if (isFigure(chip.char)) return { kind: 'figure', key: `f:${chip.char}`, item: { ...chip, ...count } }
+      if (isDescription(chip.char)) return { kind: 'described', key: `d:${chip.char}`, item: { ...chip, ...count, form: chip.form ?? null } }
+      return { kind: 'written', key: `w:${chip.code_point ?? chip.char}`, item: { ...chip, ...count, script: chip.script ?? '', relations: [], widens: false } }
+    })
   })
   const extraItems = $derived(extraForms.map(entry => entry.item))
   const forms = $derived([...structureForms({ members, written, figures, described, seals, related }), ...extraItems])
@@ -126,7 +136,7 @@
   // The row and its board read as a crop's form bar does: a regional shape of the card's character stands
   // under its 構形.
   const shapedOf = $derived(/^[\p{Script=Han}\u{323B0}-\u{3347F}]$/u.test(card?.char ?? '') ? card.char : '')
-  const shapeOwners = $derived([...new Set([...shapedOf, ...barShaped])].join(''))
+  const shapeOwners = $derived([...new Set([...shapedOf, ...barShaped, ...barOwners])].join(''))
   const arrangeRead = (names, known) => standing(names, known, shapeOwners, grapheme?.char || card?.char || '')
   const composedNames = $derived(composed.reduce((n, group) => n + group.chars.length, 0))
   function applyLiveStructures(liveKnown, liveOrder = null) {
