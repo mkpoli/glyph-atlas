@@ -40,7 +40,7 @@ FONT_OUT = ROOT / "apps/review/static/fonts/Plangothic-vi-Hani.woff2"
 
 LOCALE = {"name": "㗂越（𡨸漢喃）", "base": "vi", "matches": ["vi-hani"], "numerals": "hanzi"}
 # Abbreviations in vi.json, written out so the word table spells them: "tr." is trang (page), "s" giây.
-EXPAND = (("tr. {page}", "trang {page}"), ("{pages} tr.", "{pages} trang"), ("{seconds}s ", "{seconds} giây "))
+EXPAND = (("tr. {page}", "trang {page}"), ("{pages} tr.", "{pages} trang"), ("{seconds}s ", "{seconds} giây "), ("vd. ", "ví dụ "))
 SOURCES = {"wiktionary", "unihan", "joined", "reviewer"}
 # Latin words that are names, keys, file formats, licence codes or loanwords written in Latin letters
 # (email, PIN, the address you@example.org), and stay in Latin letters.
@@ -56,7 +56,7 @@ KEEP = {"CODH", "U", "Unicode", "HI", "Lab", "Minna", "de", "Honkoku", "JSON", "
         "kSEAL", "kZVariant", "len", "manifest", "MCJK", "Misura", "MJ", "Moji", "Myōgishō", "NDL", "NFC", "OIDC", "one",
         "PUA", "py", "Python", "roadmap", "Ruiju", "rulings", "shape", "shinjitai", "src", "SvelteKit", "ties", "Top", "TSV", "tsv",
         "two", "UCS", "UCV", "Unihan", "URL", "Wikidata", "Workshop", "yaml", "Yitizi", "ZIP",
-        "API", "Blog", "datasets", "hierarchy", "lr", "NUCV", "OpenAPI", "PR", "stemma", "v", "vd", "Phông", "phông"}
+        "API", "Blog", "datasets", "hierarchy", "lr", "NUCV", "OpenAPI", "PR", "stemma", "v", "Phông", "phông"}
 
 KAIKKI = "https://kaikki.org/dictionary/Vietnamese/kaikki.org-dictionary-Vietnamese.jsonl"
 UNIHAN = "https://www.unicode.org/Public/18.0.0/ucd/Unihan.zip"

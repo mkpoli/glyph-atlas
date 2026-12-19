@@ -25,7 +25,7 @@ def test_catalogue_is_up_to_date():
 
 def test_abbreviations_are_spelled_out():
     catalogue, _ = build_vi_hani.build()
-    assert not [v for v in catalogue.values() if isinstance(v, str) and ("tr." in v or "}s" in v)]
+    assert not [v for v in catalogue.values() if isinstance(v, str) and ("tr." in v or "}s" in v or "vd." in v)]
 
 
 def test_spelling_joins_han_and_keeps_names():

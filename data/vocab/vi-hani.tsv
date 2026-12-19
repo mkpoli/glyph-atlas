@@ -7,7 +7,7 @@
 # source:
 #   wiktionary  the English Wiktionary Vietnamese entries (CC BY-SA 4.0), through the kaikki.org
 #               extract (https://kaikki.org/dictionary/Vietnamese/, file of 2026-09-20): a "CJK"
-#               form of the word, a character glossed "chữ Nôm form of" it, or, for a Sino-Vietnamese
+#               or "Hán-Nôm" form of the word, a character glossed "chữ Nôm form of" it, or, for a Sino-Vietnamese
 #               word, the Han etymon its etymology names (note "etymology").
 #   unihan      the kVietnamese reading in Unihan 18.0.0 (Unicode, 2026-07-31).
 #   joined      a compound joined here from syllables each attested in one of those two; the whole
@@ -649,7 +649,7 @@ tổng	總	wiktionary	the sense "general; overall"
 kế hoạch	計畫	wiktionary	etymology
 dự kiến	預見	wiktionary	etymology
 khoa học	科學	wiktionary	etymology
-huấn cổ	訓詁	wiktionary	etymology
+huấn cổ	訓詁	wiktionary	Wiktionary's huấn hỗ entry gives the etymon 訓詁 and the alternative form huấn cổ; the interface writes huấn cổ
 địa phương chí	地方誌	wiktionary	etymology
 văn tập	文集	joined	văn 文 attested; tập 集 in Unihan
 tạp trứ	雜著	joined	each syllable in Unihan
@@ -900,14 +900,13 @@ dịch	譯	wiktionary	translation sense
 dọc	𤣡	wiktionary	vertical sense
 gọn	𦄣	wiktionary	
 hiểu	曉	wiktionary	
-hiệu năng	效能	reviewer	Sino-Vietnamese 效能
-hiệu đính	校訂	reviewer	Sino-Vietnamese 校訂
+hiệu năng	效能	wiktionary	etymology
+hiệu đính	校訂	wiktionary	etymology; Wiktionary calls it a non-Sino-Vietnamese reading of 校訂 (SV: giáo đính)
 hàn	韓	wiktionary	Korea; hàn lâm has its own row
 hòa	和	reviewer	Sino-Vietnamese etymon 和; Unihan reads 和 hoà, so hòa is the traditional tone placement spelling
 hư	虚	unihan	damaged/decayed sense
 hưng	興	unihan	
 hướng	向	unihan	
-hạ	下	wiktionary	
 hại	害	unihan	
 hẳn	罕	wiktionary	
 hỗ	互	unihan	
@@ -919,8 +918,8 @@ khố	庫	wiktionary
 kia	箕	wiktionary	that/other sense
 kinh	經	wiktionary	classics sense
 kiện	件	unihan	component sense
-kế thừa	繼承	reviewer	Sino-Vietnamese 繼承
-kề	倛	reviewer	vi.wiktionary.org/wiki/kề lists 寄, 𠀫, 掑, 倛, 稽, 繼, 期; chose 倛, which it glosses only kề; absent from the English extract and Unihan
+kế thừa	繼承	wiktionary	etymology
+kề	倛	wiktionary	the character 倛 has Hán-Nôm reading kề in Wiktionary; vi.wiktionary lists 寄, 𠀫, 掑, 倛, 稽, 繼, 期 and glosses 倛 only kề
 loài	𩑛	wiktionary	
 lòng	𢚸	wiktionary	
 lược	略	wiktionary	
@@ -928,7 +927,7 @@ lối	𡓃	wiktionary
 mong	蒙	wiktionary	hope/expect sense
 muôn	𨷈	wiktionary	
 mòn	𤷱	wiktionary	worn sense
-mạch lạc	脈絡	reviewer	Sino-Vietnamese 脈絡
+mạch lạc	脈絡	wiktionary	etymology
 mấy	買	wiktionary	
 mầu	牟	wiktionary	wondrous sense as in nhiệm mầu
 mọt	𧋶	wiktionary	
@@ -938,11 +937,11 @@ nhìn	𥆾	wiktionary
 nôm	喃	wiktionary	
 nông	農	wiktionary	
 nước	渃	wiktionary	country sense
-phiên thiết	反切	reviewer	Sino-Vietnamese 反切; Wiktionary gives 反切 as its etymon
-phong phú	豐富	joined	each syllable attested: phong 豐 and phú 富
-phong tục	風俗	joined	each syllable attested: phong 風 and tục 俗
+phiên thiết	反切	wiktionary	etymology
+phong phú	豐富	wiktionary	etymology
+phong tục	風俗	wiktionary	etymology
 pháp	法	wiktionary	
-phóng	放	wiktionary	zoom/enlarge sense
+phóng	放	unihan	Unihan reads 放 phóng; Wiktionary attests 放 for the throw/launch sense, not this zoom sense
 phồn	繁	unihan	
 phủ	府	unihan	
 quyết	決	unihan	decide sense
@@ -951,7 +950,7 @@ sinh	生	wiktionary	born/derive sense
 so	𨋤	wiktionary	compare sense
 sánh	聘	wiktionary	compare sense
 sót	率	wiktionary	
-thao	操	reviewer	Sino-Vietnamese reading of 操; Wiktionary gives it, neither source has a Nôm form
+thao	操	wiktionary	the character 操 has Hán-Nôm reading thao in Wiktionary; the entry also gives 操 as a Sino-Vietnamese reading
 thì	時	wiktionary	particle
 thương hiệt	倉頡	reviewer	Sino-Vietnamese name 倉頡
 thảy	𪨐	wiktionary	all/without exception sense
@@ -966,7 +965,7 @@ trân tự tập lãm	珍字集覽	reviewer	Rare Character Compendium name 珍�
 trì	持	unihan	maintain sense
 tròn	𧷺	wiktionary	
 tuyên	宣	unihan	
-tuyến	線	reviewer	Sino-Vietnamese etymon 線; Wiktionary gives 線 for the route/line sense
+tuyến	線	wiktionary	etymology; the route/line sense
 tác	作	wiktionary	
 tái	再	wiktionary	
 tích	蹟	unihan	trace/vestige sense; tích lũy has its own row
@@ -977,7 +976,7 @@ tường	詳	unihan	understand thoroughly sense
 tạp	雜	unihan	
 tận	盡	unihan	
 tập	集	wiktionary	
-tịch	籍	reviewer	Sino-Vietnamese etymon 籍, as in thư tịch 書籍; neither source reads 籍 tịch
+tịch	籍	wiktionary	the character 籍 has Hán-Nôm reading tịch in Wiktionary
 tỏ	𤍄	wiktionary	
 tống	宋	wiktionary	Song dynasty/typeface sense
 tục	俗	unihan	custom/vulgar sense; tiếp tục has its own row
@@ -991,15 +990,14 @@ ván	板	wiktionary	plank/printing block sense
 vô	無	wiktionary	
 vũ	武	wiktionary	
 vượt	𨅿	wiktionary	cross sense
-vạn	萬	wiktionary	
 vật	物	wiktionary	
-vế	𦟼	wiktionary	side sense; also calf
+vế	𦟼	reviewer	vi.wiktionary.org/wiki/vế lists 髀, 𦟼, 䏶 for vế, including the side sense; the English extract attests 𦟼 only for the calf sense
 vị	位	wiktionary	position sense
 xiết	掣	unihan	endlessly/exhaustively sense
 y	醫	unihan	medicine sense
 án	案	unihan	answer sense; dự án has its own row
 điện	殿	wiktionary	hall sense; điện thoại has its own row
-đại triện	大篆	reviewer	Sino-Vietnamese 大篆; đại is 大 here, not the table's 代
+đại triện	大篆	joined	đại 大 and triện 篆 each attested (Unihan kVietnamese); the Sino-Vietnamese name of large seal
 đạo	道	wiktionary	principle sense
 đậm	潭	wiktionary	thick/dark sense
 địa	地	wiktionary	
@@ -1011,3 +1009,7 @@ y	醫	unihan	medicine sense
 ước lượng	約量	reviewer	Sino-Vietnamese 約量
 ắt	𢖮	wiktionary	
 ứng	應	unihan	candidate/corresponding sense
+thiên biến vạn hóa	千變萬化	joined	each syllable attested: thiên 千, biến 變, vạn 萬, hóa 化
+thiên hạ	天下	joined	each syllable attested: thiên 天 and hạ 下
+thiên văn	天文	joined	each syllable attested: thiên 天 and văn 文
+trung hoa	中華	joined	each syllable attested: trung 中 and hoa 華
