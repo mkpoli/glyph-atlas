@@ -1,0 +1,23 @@
+id: irg-ws-archive
+name: IRG Working Sets Archive (WS2017 & WS2021)
+publisher: ISO/IEC JTC1/SC2/WG2/IRG
+holder: ISO/IEC JTC1/SC2/WG2/IRG submitters
+kind: character-dataset
+url: https://hc.jsecs.org/irg/
+licence: bespoke-free
+licence_evidence: https://hc.jsecs.org/irg/
+text_licence: CC0-1.0
+attribution: ISO/IEC JTC1/SC2/WG2/IRG Working Sets 2017 & 2021 (https://hc.jsecs.org/irg/)
+access:
+  tsv: https://rare.glyphatlas.org/irg-ws-archive.tsv
+  ort_page: https://hc.jsecs.org/irg/{ws}/app/index.php?id={serial}
+  evidence: https://hc.jsecs.org/irg/{ws}/data{path}
+  crop: https://hc.jsecs.org/irg/archive/crops/{path}
+format:
+  tsv: "irg-ws-archive.tsv: TSV of ws, serial, ids, radical, strokes, sources, status, unifiedTo"
+  ort: "ORT index.php?id=<serial>: embedded data-evidence JSON (WS2021 evidence[].path and WS2017 data filename fields)"
+  crops: "crops/{ws}_{serial}_{source_ref}_e{ev_no}_p{page}_b{box}_{hash}.webp: single-character cuts from IRG WS2017/WS2021 evidence scans"
+notes:
+  - Covers unified, pending, and withdrawn entries archived from IRG Working Sets 2017 and 2021.
+  - Reuses the IRG WS2024 red-box detector (with red-hue purity gate and pixel-budget downscaling) and PDF rasterizer; unboxed scans are kept as full-image fallbacks flagged for review per the keep-every-cut policy.
+  - Each unit is emitted as a standalone single-character crop with no full-page context window packed.

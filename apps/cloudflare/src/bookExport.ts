@@ -99,12 +99,12 @@ export const bookExportCropsQuery = () => `SELECT c.id,c.kind,g.text AS char,h.t
   WHERE c.book=? AND c.kind<2
   LIMIT ${EXPORT_MAX_CROPS + 1}`;
 
-/** Narrow a 7-part `catalogueKey` (`gen:import:event:submission:undos:ledger:decision`) to the stamps
- *  that can change `exportBook` (`gen:import:event:decision`), dropping `submission`, `undos`, and
+/** Narrow an 8-part `catalogueKey` (`gen:import:event:submission:undos:ledger:decision:damage`) to the stamps
+ *  that can change `exportBook` (`gen:import:event:decision`), dropping `submission`, `undos`, `damage` and
  *  `ledger` (exports do not read `current_claims`). */
 export function exportVersion(version: string): string {
   const parts = version.split(':');
-  return parts.length === 7 ? `${parts[0]}:${parts[1]}:${parts[2]}:${parts[6]}` : version;
+  return parts.length === 8 ? `${parts[0]}:${parts[1]}:${parts[2]}:${parts[6]}` : version;
 }
 
 const exportEdge = (origin: string, key: string, format: ExportFormat, version: string) =>

@@ -192,6 +192,30 @@ copies:
         end: 1470
         kind: publication
         evidence: 國立故宮博物院善本古籍著錄（故善012372–012376，明成化丁亥至庚寅金臺大隆福寺集資刊本）
+  - id: zinbun-zhengde
+    of: 京都大學人文科學研究所藏
+    printing: 明正德十年（1515）重刊本（十三冊）
+    title: 改併五音類聚四聲篇 十五卷（明正德十年重刊本，京都大學人文科學研究所藏，十三冊）
+    kind: local-images
+    edition: 正
+    repository: http://kanji.zinbun.kyoto-u.ac.jp/db-machine/toho/html/A040menu.html
+    url_prefix: http://kanji.zinbun.kyoto-u.ac.jp/db-machine/toho/L/
+    holder: 京都大學人文科學研究所
+    attribution: 京都大學人文科學研究所東方學デジタル圖書館藏明正德十年刊本《改併五音類聚四聲篇》
+    licence: PD
+    licence_evidence: http://kanji.zinbun.kyoto-u.ac.jp/db-machine/toho/html/A040menu.html
+    licence_note: The library posts no reuse terms (checked 2026-12-19); a flat reproduction of a 1515 woodblock print.
+    image_kind: flat-reproduction
+    boxes:
+      by: 玄晖allen
+      package: 篇海两版原书与切框数据
+      received: "2026-12-18"
+    dating:
+      - literal: 明正德十年（1515）重刊本
+        start: 1515
+        end: 1515
+        kind: publication
+        evidence: 京都大學人文科學研究所東方學デジタル圖書館《改併五音類聚四聲篇》正德十年刊本
 dating:
   - literal: 金泰和戊辰（1208）韓道昭改併序
     start: 1208

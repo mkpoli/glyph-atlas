@@ -11,8 +11,8 @@ published unit IDs through `out/mirror.sqlite` to emit:
 
 - `v3/corpus-pages/index.json.gz` — `{ bookKey: pageCount }` for `/atlas/books`
 - `v3/corpus-pages/map/<0..f>.json.gz` — FNV-1a sharded `{ pageKey: bookKey }` for `/atlas/pages/:key`
-- `v3/corpus-pages/books/<bookKey>.json.gz` — per-book page list, IIIF service URLs or hosted page
-  photographs (`/atlas/media/<sha256>.webp`), and unit boxes
+- `v3/corpus-pages/books/<bookKey>.json.gz` — per-book page list, IIIF service URLs, linked holder
+  page images, or hosted page photographs (`/atlas/media/<sha256>.webp`), and unit boxes
 """
 
 from __future__ import annotations
@@ -41,6 +41,7 @@ import pyarrow.parquet as pq
 from glyph_atlas import images, registry
 from glyph_atlas.corpus.api import PROXYABLE
 from glyph_atlas.corpus.crops import CropResolver
+from glyph_atlas.damage import damage_fields
 from glyph_atlas.review.media import MediaCache
 
 REPO = Path(__file__).resolve().parents[2]
@@ -76,7 +77,14 @@ def _read_parquet_rows(files: list[Path], wanted_cols: list[str]) -> list[dict[s
     cols = [c for c in wanted_cols if c in dataset.schema.names]
     if not cols:
         return []
-    return dataset.to_table(columns=cols).to_pylist()
+    # Read unit metadata in bounded batches. Only the damage note belongs in the page index.
+    rows = []
+    for batch in dataset.to_batches(columns=cols, batch_size=4096):
+        for row in batch.to_pylist():
+            if "meta" in row:
+                row.update(damage_fields(row.pop("meta")))
+            rows.append(row)
+    return rows
 
 
 def _load_corpus_only_books(atlas_path: Path) -> dict[str, str | None]:
@@ -141,6 +149,21 @@ def _clean_box(box: Any) -> list[int] | None:
 def _hosted_photo(value: Any) -> str | None:
     if isinstance(value, str) and _HOSTED_PHOTO_RE.match(value):
         return value
+    return None
+
+
+def _linked_page_image(
+    image: Any,
+    width: int | None,
+    height: int | None,
+    linked: bool,
+    service: str | None,
+) -> str | None:
+    """The holder's own whole-page image URL for a source that links its pages (`link_pages`)."""
+    if not linked or service is not None or width is None or height is None:
+        return None
+    if isinstance(image, str) and image.startswith("https://"):
+        return image
     return None
 
 
@@ -295,6 +318,7 @@ def build(
     mirror = sqlite3.connect(f"file:{mirror_path}?mode=ro", uri=True)
     unhosted_docs = registry.unhosted_documents() if unhosted is None else frozenset(unhosted)
     unhosted_srcs = registry.unhosted_sources() if unhosted_sources is None else frozenset(unhosted_sources)
+    linked_srcs = registry.linked_sources()
     img_root = images.images_root()
     url_to_sha = _load_image_index()
     resolver = CropResolver(corpus_root)
@@ -339,7 +363,7 @@ def build(
         units_by_page: dict[str, list[dict[str, Any]]] = defaultdict(list)
         all_unit_ids: list[str] = []
         if ufiles:
-            for urow in _read_parquet_rows(ufiles, ["id", "document_id", "page_id", "line_id", "seq", "box"]):
+            for urow in _read_parquet_rows(ufiles, ["id", "document_id", "page_id", "line_id", "seq", "box", "role", "meta"]):
                 doc_id = urow.get("document_id")
                 pid = urow.get("page_id")
                 uid = urow.get("id")
@@ -359,15 +383,19 @@ def build(
                 unhosted=unhosted_docs,
                 unhosted_source_ids=unhosted_srcs,
             )
-            can_host_photo = not opted_out and rights.get("licence") in PROXYABLE
+            linked = doc_id.split(":", 1)[0] in linked_srcs
+            can_host_photo = not opted_out and not linked and rights.get("licence") in PROXYABLE
             doc_pages.sort(key=lambda r: (r.get("seq") if isinstance(r.get("seq"), int) else 10**9, str(r["id"])))
             for idx, prow in enumerate(doc_pages):
                 pid = str(prow["id"])
                 seq = prow["seq"] if isinstance(prow.get("seq"), int) and prow["seq"] >= 0 else idx
                 img = prow.get("image")
                 service = images.service_of(str(img)) if img else None
+                width = int(prow["width"]) if isinstance(prow.get("width"), (int, float)) and prow["width"] > 0 else None
+                height = int(prow["height"]) if isinstance(prow.get("height"), (int, float)) and prow["height"] > 0 else None
+                link = _linked_page_image(img, width, height, linked, service)
                 photo: str | None = None
-                if service is None and not opted_out:
+                if service is None and not opted_out and not linked:
                     photo = _hosted_photo(prow.get("photo"))
                     if photo is None and can_host_photo:
                         path = _page_file(prow, entry.name, resolver, url_to_sha, img_root)
@@ -392,22 +420,26 @@ def build(
                     matched_units += 1
                     box = _clean_box(u.get("box"))
                     line_id = u.get("line_id") or None
-                    if box:
-                        packed_units.append([cid, box[0], box[1], box[2], box[3], line_id])
-                    else:
-                        packed_units.append([cid, None, None, None, None, line_id])
+                    packed = [cid, *(box or [None] * 4), line_id]
+                    if u.get("role") or u.get("source_damage"):
+                        packed.append(u.get("role"))
+                    if u.get("source_damage"):
+                        packed.append(u["source_damage"])
+                    packed_units.append(packed)
                 page_entry: dict[str, Any] = {
                     "id": pid,
                     "seq": seq,
                     "page_number": seq + 1,
-                    "width": int(prow["width"]) if isinstance(prow.get("width"), (int, float)) and prow["width"] > 0 else None,
-                    "height": int(prow["height"]) if isinstance(prow.get("height"), (int, float)) and prow["height"] > 0 else None,
+                    "width": width,
+                    "height": height,
                     "service": service,
                     "source_url": str(prow["canvas"]) if prow.get("canvas") else None,
                     "units": packed_units,
                 }
                 if photo:
                     page_entry["photo"] = photo
+                if link:
+                    page_entry["link"] = link
                 built_pages.append(page_entry)
             if not built_pages:
                 continue

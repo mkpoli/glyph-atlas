@@ -3,7 +3,6 @@ the glyphs to them.
 
     ATLAS3_DIR=work/atlas-v3 python3 scripts/atlas3/record_credits.py <folder> --books hl: --list   # the packs to fetch
     ATLAS3_DIR=work/atlas-v3 python3 scripts/atlas3/record_credits.py <folder> --books hl: --packs <dir>
-    rclone copy <folder>/packs r2:glyph-atlas/packs --immutable
     python3 scripts/atlas3/publish.py <folder>/records.sqlite --dry-run
     python3 scripts/atlas3/publish.py <folder>/records.sqlite
 

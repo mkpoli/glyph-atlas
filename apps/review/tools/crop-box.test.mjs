@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { boxInside, boxOverlaps, displayedBox, frameTargetBox, nextFrameState, pendingSourceBox, redrawable, sameBox } from '../src/lib/cropBox.js'
+import { boxInside, boxOverlaps, canOpenPageOnDoubleClick, displayedBox, DOUBLE_CLICK_DRAG_GUARD_MS, frameTargetBox, nextFrameState, pendingSourceBox, redrawable, sameBox, wheelFactor, ZOOM_MAX, ZOOM_MIN, zoomAbout, zoomFloor } from '../src/lib/cropBox.js'
 import { cropPixels } from '../src/lib/identity.js'
 
 const box = { x: 10, y: 20, w: 30, h: 40 }
@@ -104,5 +104,67 @@ describe('crop framing after moving a box', () => {
     expect(frameTargetBox({ crop: partial, fallback: cut, contextBox: ctx, contextual: true, fullPageAvailable: false })).toEqual(partial)
     expect(frameTargetBox({ crop: disjoint, fallback: cut, contextBox: ctx, contextual: false, fullPageAvailable: false })).toEqual(disjoint)
     expect(frameTargetBox({ crop: null, fallback: cut, contextBox: ctx, contextual: true, fullPageAvailable: false })).toEqual(cut)
+  })
+})
+
+describe('double-clicking a crop image to open its full-page view', () => {
+  const pageHref = '/en/pages/doc-1%3Ap1?crop=doc-1%3Ap1%3Al1%3Au0'
+
+  it('opens the page view for any crop with a page link when not editing or dragging', () => {
+    expect(canOpenPageOnDoubleClick({ pageHref })).toBe(true)
+  })
+
+  it('ignores double-clicks while disabled, editing, after a drag, on controls, or without a page link', () => {
+    expect(canOpenPageOnDoubleClick({ pageHref, disabled: true })).toBe(false)
+    expect(canOpenPageOnDoubleClick({ pageHref, editing: true })).toBe(false)
+    expect(canOpenPageOnDoubleClick({ pageHref, dragged: true })).toBe(false)
+    expect(canOpenPageOnDoubleClick({ pageHref, interactiveTarget: true })).toBe(false)
+    expect(canOpenPageOnDoubleClick({ pageHref: null })).toBe(false)
+  })
+
+  it('suppresses navigation when a drag on the first click is followed by a stationary second click, then allows later double-clicks', () => {
+    // Click 1 drags and releases at t=1000; click 2 is stationary at t=1250 (dragged reset on pointerdown).
+    expect(canOpenPageOnDoubleClick({ pageHref, dragged: false, lastDragAt: 1000, now: 1250 })).toBe(false)
+    // After the double-click guard window expires, a fresh double-click opens the page view.
+    expect(canOpenPageOnDoubleClick({ pageHref, dragged: false, lastDragAt: 1000, now: 1000 + DOUBLE_CLICK_DRAG_GUARD_MS })).toBe(true)
+  })
+})
+
+describe('crop viewer zoom', () => {
+  const size = { width: 400, height: 300 }
+
+  it('keeps the page under the pointer in place', () => {
+    const point = { x: 300, y: 60 }, pan = { x: 12, y: -8 }
+    const next = zoomAbout({ zoom: 1, pan, factor: 2, point, size })
+    // A page point sits at centre + pan + offset × zoom; the one under the pointer stays there.
+    const offset = { x: (point.x - size.width / 2 - pan.x) / 1, y: (point.y - size.height / 2 - pan.y) / 1 }
+    expect(next.zoom).toBe(2)
+    expect(size.width / 2 + next.pan.x + offset.x * 2).toBeCloseTo(point.x)
+    expect(size.height / 2 + next.pan.y + offset.y * 2).toBeCloseTo(point.y)
+  })
+
+  it('zooms about the centre without a point, and clamps to the range', () => {
+    expect(zoomAbout({ zoom: 1, pan: { x: 10, y: 4 }, factor: 1.25, size })).toEqual({ zoom: 1.25, pan: { x: 12.5, y: 5 } })
+    expect(zoomAbout({ zoom: 3.5, pan: { x: 0, y: 0 }, factor: 2, size }).zoom).toBe(ZOOM_MAX)
+    expect(zoomAbout({ zoom: .7, pan: { x: 0, y: 0 }, factor: .5, size }).zoom).toBe(ZOOM_MIN)
+  })
+
+  it('lets a loaded page zoom out until all of it shows', () => {
+    const view = { width: 600, height: 400 }
+    // A crop framed at 2 screen pixels a source pixel, on a 3000 × 2000 page: the page fits at 0.2.
+    expect(zoomFloor({ w: 3000, h: 2000 }, view, 2)).toBeCloseTo(.9 * .2 / 2)
+    expect(zoomFloor(null, view, 2)).toBe(ZOOM_MIN)
+    // A page already in view at the usual floor keeps it.
+    expect(zoomFloor({ w: 100, h: 100 }, view, 2)).toBe(ZOOM_MIN)
+    expect(zoomAbout({ zoom: .2, pan: { x: 0, y: 0 }, factor: .5, size: view, min: .09 }).zoom).toBe(.1)
+    expect(zoomAbout({ zoom: .1, pan: { x: 0, y: 0 }, factor: .5, size: view, min: .09 }).zoom).toBe(.09)
+  })
+
+  it('steps a mouse-wheel notch about as far as a button and follows a pinch finely', () => {
+    expect(wheelFactor({ deltaY: -100 })).toBeCloseTo(1.25, 1)
+    expect(wheelFactor({ deltaY: 100 })).toBeCloseTo(1 / 1.25, 1)
+    expect(wheelFactor({ deltaY: -3, deltaMode: 1 })).toBeGreaterThan(1)
+    expect(wheelFactor({ deltaY: -5, ctrlKey: true })).toBeCloseTo(Math.exp(.05))
+    expect(wheelFactor({ deltaY: 0 })).toBe(1)
   })
 })

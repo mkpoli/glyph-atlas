@@ -366,6 +366,35 @@ def read_stream(kind: str, table: Path, edition: str | None = None) -> list[Stre
                     },
                 ))
         return out
+    if kind == "xinxiu-yupian":
+        from glyph_atlas import yupian as _yupian
+        csv_path = table / "新修玉篇.csv" if table.is_dir() else table
+        by_page = _yupian.read(csv_path, edition=edition or "金刻本")
+        out = []
+        for page_no in sorted(by_page):
+            for entry in by_page[page_no]:
+                chars = entry.heads if entry.heads is not None else longkan.fields(entry)
+                gloss_len = longkan.length(entry.gloss)
+                for k, ch in enumerate(chars):
+                    text = ch or ""
+                    one = len(text) == 1
+                    cp = ord(text) if one else 0
+                    pua = (0xE000 <= cp <= 0xF8FF) or (0xF0000 <= cp <= 0xFFFFD) or (0x100000 <= cp <= 0x10FFFD)
+                    entry_id = f"xx-{entry.row:05d}" if len(chars) == 1 else f"xx-{entry.row:05d}-{k + 1}"
+                    out.append(StreamEntry(
+                        entry_id=entry_id,
+                        volume=entry.volume,
+                        char=text,
+                        gloss=gloss_len if k == len(chars) - 1 else 0,
+                        encoded=one and not pua,
+                        meta={
+                            "entry_id": entry_id,
+                            "volume": entry.volume,
+                            "radical": entry.section,
+                            "table_page": page_no,
+                        },
+                    ))
+        return out
     if kind == "syp":
         tsv = table / "SYP.tsv" if table.is_dir() else table
         out = []

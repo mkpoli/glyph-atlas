@@ -3,6 +3,7 @@
 // ids in the answer; times are ISO strings, as the journal kept them before.
 import { publicId } from '../atlas3';
 import { actorPeople, IN_LIST, people } from '../accounts';
+import { catalogueVersion } from '../atlas3Stamps';
 import { Problem } from '../busy';
 import { bookDating } from '../dating';
 import { graphemeKey, keyText } from '../ledger';
@@ -34,12 +35,10 @@ export type HistoryTools = {
 
 // A round's label, as `submission_label` indexes it.
 const ROUND_LABEL = `iif(json_valid(request), json_extract(request, '$.input.label'), NULL)`;
-// Events the history lists: verdicts, and the undos of verdicts. A mark (seen, hard), the undo that
-// clears one, and an admin's flag are no person's review. Codes are read with the query, so a code a
-// migration adds is seen at once.
-const VERDICTS = `(SELECT code FROM codes WHERE field='kind' AND key IN ('match','wrong','unsure'))`;
-const UNDO = `(SELECT code FROM codes WHERE field='kind' AND key='undo')`;
-const LISTED = `(kind IN ${VERDICTS} OR (kind=${UNDO} AND EXISTS(SELECT 1 FROM events p WHERE p.id=events.reverses AND p.kind IN ${VERDICTS})))`;
+// Events the history lists: verdicts (0=match, 1=wrong, 2=unsure) and undos (5) of verdicts.
+// A mark (seen, hard), the undo that clears one, style confirmations, and admin flags are omitted.
+// Literal kind codes match the partial indexes `event_listed_history` and `event_listed_actor_history`.
+const LISTED = `(kind IN (0,1,2,5) AND (kind IN (0,1,2) OR EXISTS(SELECT 1 FROM events p WHERE p.id=events.reverses AND p.kind IN (0,1,2))))`;
 // D1 takes at most five terms in a compound SELECT and each id is two arms (its reviews, its passed
 // rounds), so a user holding more ids than that is read two ids to a statement, in one batch, each
 // statement bounded by the LIMIT, and the statements' pages merged here.
@@ -73,7 +72,7 @@ export function historyQuery(actors: number[] | null, label: { text: string; sho
   const values: (string | number)[] = [];
   const bind = (value: string | number) => `?${values.push(value)}`;
   const events = [LISTED];
-  const rounds = ['undone=0', 'EXISTS(SELECT 1 FROM seen k WHERE k.submission=submissions.id)'];
+  const rounds = ['undone=0', 'passed>0'];
   if (label) {
     // A label no grapheme has was shown in no event.
     events.push(label.shown === null ? '0' : `shown=${bind(label.shown)}`);
@@ -85,19 +84,24 @@ export function historyQuery(actors: number[] | null, label: { text: string; sho
     events.push(cursor.src === 0 ? `(at,id)<(${at},${bind(cursor.id)})` : `at<=${at}`);
     rounds.push(cursor.src === 0 ? `at<${at}` : cursor.src === 1 ? `(at,id)<(${at},${bind(cursor.id)})` : `at<=${at}`);
   }
-  const event = (filter: string[]) => `SELECT 0 AS src,id,at,actor,crop,kind,issue,kept_issue,shown,named,text,reverses,submission,NULL AS passed,NULL AS label
-    FROM events WHERE ${filter.join(' AND ')}`;
-  const round = (filter: string[]) => `SELECT 1 AS src,id,at,actor,NULL AS crop,NULL AS kind,NULL AS issue,NULL AS kept_issue,NULL AS shown,NULL AS named,
-    NULL AS text,NULL AS reverses,id AS submission,(SELECT count(*) FROM seen k WHERE k.submission=submissions.id) AS passed,
-    ${ROUND_LABEL} AS label FROM submissions WHERE ${filter.join(' AND ')}`;
-  const arms = actors === null ? [event(events), round(rounds)]
-    : actors.flatMap(actor => { const a = bind(actor); return [event([...events, `actor=${a}`]), round([...rounds, `actor=${a}`])]; });
+  const actorParams = actors === null ? null : actors.map(bind);
+  const limitParam = `?${values.length + 1}`;
+  // Bound each arm individually in its index order `(at DESC, id DESC)` so SQLite never sorts
+  // full branches with a temp B-tree to satisfy the outer `(at DESC, src DESC, id DESC)` order.
+  const event = (filter: string[]) => `SELECT * FROM (SELECT 0 AS src,id,at,actor,crop,kind,issue,kept_issue,shown,named,text,reverses,submission,NULL AS passed,NULL AS label
+    FROM events WHERE ${filter.join(' AND ')} ORDER BY at DESC,id DESC LIMIT ${limitParam})`;
+  const roundFrom = actors !== null && !label ? 'submissions INDEXED BY submission_passed_actor' : 'submissions';
+  const round = (filter: string[]) => `SELECT * FROM (SELECT 1 AS src,id,at,actor,NULL AS crop,NULL AS kind,NULL AS issue,NULL AS kept_issue,NULL AS shown,NULL AS named,
+    NULL AS text,NULL AS reverses,id AS submission,passed,
+    ${ROUND_LABEL} AS label FROM ${roundFrom} WHERE ${filter.join(' AND ')} ORDER BY at DESC,id DESC LIMIT ${limitParam})`;
+  const arms = actorParams === null ? [event(events), round(rounds)]
+    : actorParams.flatMap(a => [event([...events, `actor=${a}`]), round([...rounds, `actor=${a}`])]);
   // Each row's request is read for its kind (round, batch or one crop) and id, its kind, issue and
   // labels by key, and its crop's book and kind by the ids they carry.
   const sql = `SELECT h.*,s.key,json_type(s.request,'$.target') AS target_type,json_extract(s.request,'$.target') AS target,
     json_extract(s.request,'$.input.id') AS request_id,kc.key AS kind_key,ic.key AS issue_key,kept.key AS kept_key,gs.text AS shown_text,
     gn.text AS named_text,pg.book,c.kind AS crop_kind
-    FROM (${arms.join(' UNION ALL ')} ORDER BY at DESC,src DESC,id DESC LIMIT ?${values.length + 1}) h
+    FROM (${arms.join(' UNION ALL ')} ORDER BY at DESC,src DESC,id DESC LIMIT ${limitParam}) h
     LEFT JOIN submissions s ON s.id=h.submission LEFT JOIN codes kc ON kc.field='kind' AND kc.code=h.kind
     LEFT JOIN codes ic ON ic.field='issue' AND ic.code=h.issue LEFT JOIN codes kept ON kept.field='issue' AND kept.code=h.kept_issue LEFT JOIN graphemes gs ON gs.id=h.shown
     LEFT JOIN graphemes gn ON gn.id=h.named LEFT JOIN pages pg ON pg.id=h.crop>>24 LEFT JOIN crops c ON c.id=h.crop ORDER BY h.at DESC,h.src DESC,h.id DESC`;
@@ -112,7 +116,7 @@ export type HistoryRow = { src: 0 | 1 | 2; id: number; at: number; actor: number
   issue: number | null; text: string | null; reverses: number | null; passed: number | null; label: string | null;
   key: string | null; target_type: string | null; target: string | null; request_id: string | null;
   kind_key: string | null; issue_key: string | null; kept_key: string | null; shown_text: string | null; named_text: string | null; book: number | null;
-  crop_kind: number | null; page_key?: string | null; crop_id?: string | null };
+  crop_kind: number | null; page_key?: string | null; crop_id?: string | null; document_id?: string | null };
 export type Reviewer = { user: string | null; name: string | null; image: string | null };
 
 /** Keyset-paged manual crops (`page_crops`) ordered by `(created_at DESC, rowid DESC)`. */
@@ -136,7 +140,7 @@ export function manualHistoryQuery(
   const sql = `SELECT 2 AS src,rowid AS id,created_at AS at,actor,NULL AS crop,NULL AS kind,NULL AS issue,NULL AS kept_issue,
     NULL AS shown,NULL AS named,NULL AS text,NULL AS reverses,NULL AS submission,NULL AS passed,character AS label,
     NULL AS key,NULL AS target_type,id AS target,NULL AS request_id,NULL AS kind_key,NULL AS issue_key,NULL AS kept_key,
-    character AS shown_text,character AS named_text,NULL AS book,NULL AS crop_kind,page_key,id AS crop_id
+    character AS shown_text,character AS named_text,NULL AS book,NULL AS crop_kind,page_key,id AS crop_id,document_id
     FROM page_crops WHERE ${where.join(' AND ')} ORDER BY created_at DESC,rowid DESC LIMIT ?${values.length + 1}`;
   return { sql, values };
 }
@@ -148,6 +152,7 @@ export function historyItem(row: HistoryRow, reviewer: Reviewer, me: string | nu
   const who = { ...reviewer, mine: Boolean(me && reviewer.user === me) };
   const at = new Date(row.at).toISOString();
   if (row.src === 2) return { id: row.crop_id ?? `mc:${row.id}`, at, target: row.crop_id ?? null, page: row.page_key ?? null,
+    ...(row.document_id ? { document_id: row.document_id } : {}),
     label: row.label, kind: 'manual', reviewer: who, actor: row.actor,
     verdict: null, issue: null, character: row.label, text: null, round: null, batch: null, undoes: null };
   if (row.src === 1) return { id: `r${row.id}`, at, target: null, label: row.label, kind: 'passed', reviewer: who, actor: row.actor,
@@ -304,6 +309,8 @@ export const historyStructureLabelsQuery = () => `SELECT s.id, s.label FROM json
   JOIN structures s ON s.id = j.value`;
 export const historyWordLabelsQuery = () => `SELECT w.id, w.reading FROM json_each(?) j
   JOIN words w ON w.id = j.value`;
+export const historyBookTitlesQuery = () => `SELECT b.key, b.title FROM json_each(?) j
+  JOIN books b ON b.key = j.value`;
 
 type EntityMaps = {
   crops: Map<number, string>;
@@ -543,14 +550,16 @@ export async function contributorSummary(env: Env, userId: string, me: string | 
   const person = profiles.get(userId);
   if (!row && !person) return null;
   let place: number | null = null;
+  let tied = false;
   const canShowPlace = Boolean(row && row.total > 0 && (!hidden.has(userId) || userId === me));
   if (canShowPlace && row) {
     const queries = standingPlaceQueries('all');
-    const [ahead, tied] = await env.ATLAS.batch<{ n: number }>([
+    const [ahead, tiedResult] = await env.ATLAS.batch<{ n: number }>([
       env.ATLAS.prepare(queries.ahead).bind(row.total),
       env.ATLAS.prepare(queries.tied).bind(row.total, row.key),
     ]);
-    place = (ahead.results[0]?.n ?? 0) + (tied.results[0]?.n ?? 0) + 1;
+    place = (ahead.results[0]?.n ?? 0) + 1;
+    tied = Boolean(tiedResult.results[0]?.n);
   }
   return {
     user: userId,
@@ -559,6 +568,7 @@ export async function contributorSummary(env: Env, userId: string, me: string | 
     anonymous: Boolean(person?.anonymous),
     mine: Boolean(me && userId === me),
     place,
+    ...(tied ? { tied: true } : {}),
     total: row?.total ?? 0,
     counts: {
       reviews: row?.reviews ?? 0,
@@ -613,19 +623,70 @@ export async function history(env: Env, q: URLSearchParams, me: string | null, t
   const rows = [...pages.flatMap(page => page.results), ...manualRows];
   if (pages.length > 1 || manualRows.length > 0) rows.sort((a, b) => b.at - a.at || b.src - a.src || b.id - a.id);
   const page = rows.slice(0, limit);
-  const [peopleMap, dating, contributor] = await Promise.all([
+  const manualDocIds = [...new Set(page.filter(row => row.src === 2 && row.document_id).map(row => row.document_id!))];
+  const [peopleMap, dating, bookTitles, contributor] = await Promise.all([
     actorPeople(env, page.map(row => row.actor)),
     bookDating(env, page.map(row => row.book)),
+    manualDocIds.length
+      ? env.ATLAS.prepare(historyBookTitlesQuery()).bind(JSON.stringify(manualDocIds)).all<{ key: string; title: string | null }>()
+          .then(res => new Map(res.results.filter(r => r.title).map(r => [r.key, r.title!])))
+          .catch(() => new Map<string, string>())
+      : Promise.resolve(new Map<string, string>()),
     summaryPromise,
   ]);
   const items = page.map(row => {
     const person = peopleMap.get(row.actor);
     // A reviewer id nobody holds is shown with no name: the id is all it takes to claim it.
     const reviewer = { user: person?.user ?? null, name: person?.user ? person.name ?? null : null, image: person?.image ?? null };
-    return { ...historyItem(row, reviewer, me), dating: (row.book !== null && dating.get(row.book)) || {} };
+    const bookTitle = row.src === 2 && row.document_id ? (bookTitles.get(row.document_id) ?? null) : null;
+    return {
+      ...historyItem(row, reviewer, me),
+      ...(bookTitle ? { book_title: bookTitle } : {}),
+      dating: (row.book !== null && dating.get(row.book)) || {},
+    };
   });
   // The cursor is the last row returned; the next page starts strictly after it.
   const last = rows.length > limit ? rows[limit - 1] : null;
   const result = { items, next: last ? encodeCursor({ at: last.at, src: last.src, id: last.id }) : null };
   return wantSummary ? { ...result, contributor } : result;
+}
+
+const HISTORY_EDGE_SECONDS = 60;
+
+/**
+ * Edge-cached `/atlas/history` handler for anonymous public reads.
+ * Signed-in requests, `mine=true`, and recent writers (`CATALOGUE_LAG=0`) bypass the cache so
+ * viewer-specific flags (`mine`) and freshly saved reviews stay immediate.
+ */
+export async function historyRoute(
+  env: Env,
+  url: URL,
+  me: string | null,
+  tools: HistoryTools,
+  ctx?: ExecutionContext,
+): Promise<Response> {
+  const q = url.searchParams;
+  const headers = { 'content-type': 'application/json', 'x-content-type-options': 'nosniff' };
+  const canCache = !me && q.get('mine') !== 'true' && Number(env.CATALOGUE_LAG) > 0 && typeof caches !== 'undefined';
+  if (!canCache) {
+    return new Response(JSON.stringify(await history(env, q, me, tools)), { headers });
+  }
+  const version = await catalogueVersion(env);
+  const canonical = new URLSearchParams();
+  for (const key of ['kind', 'user', 'label', 'before', 'limit', 'summary']) {
+    const val = q.get(key);
+    if (val !== null && val !== '') canonical.set(key, val);
+  }
+  canonical.set('v', version);
+  const cacheKey = new Request(`${url.origin}/_history?${canonical.toString()}`);
+  const cached = await caches.default.match(cacheKey).catch(() => null);
+  if (cached) return cached;
+  const body = await history(env, q, null, tools);
+  const response = new Response(JSON.stringify(body), {
+    headers: { ...headers, 'cache-control': `public, max-age=${HISTORY_EDGE_SECONDS}` },
+  });
+  const put = caches.default.put(cacheKey, response.clone()).catch(() => {});
+  if (ctx) ctx.waitUntil(put);
+  else await put;
+  return response;
 }

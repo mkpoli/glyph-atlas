@@ -10,6 +10,7 @@
   import { downloadBookImagesZip } from '../lib/bookZip.js'
   import { t, localize } from '../lib/i18n.svelte.js'
   import { useInspector } from '../lib/inspector.svelte.js'
+  import { showsCropContext } from '../lib/cropContextHover.svelte.js'
   // One book and its pages (or its crops directly when the book has standalone crops and no pages).
   let { bookId = '', initial = null } = $props()
   const inspector = useInspector()
@@ -80,9 +81,12 @@
     return () => { closed = true; zipController?.abort() }
   })
 
+  const hasPlacedPages = $derived(Boolean(book?.pages?.some(p => p.units > 0)))
+  const showCrops = $derived(Boolean(book && book.box_count > 0 && !hasPlacedPages))
+
   $effect(() => {
     const current = book
-    if (current && !current.pages.length && current.box_count > 0) {
+    if (current && current.box_count > 0 && !current.pages.some(p => p.units > 0)) {
       untrack(() => loadCrops(current.id))
     }
   })
@@ -101,19 +105,21 @@
         <span>{#if book.page_count > 0}{t('books.pages', { count: book.page_count })} · {/if}{t('pages.boxes.count', { count: book.box_count })}</span>
         <span class="copyable"><code>{book.id}</code><CopyValue value={book.id} /></span>
       </p>
-      {#if bookExportable(book)}
+      {#if bookExportable(book) || book.box_count > 0}
         <div class="book-actions">
-          <span class="book-export-label">{t('books.export')}</span>
-          <a class="export-link" href={bookExportUrl(book.id, 'tsv')} download rel="nofollow" title={t('books.export.tsv')} aria-label={t('books.export.tsv')}>↓ TSV</a>
-          <a class="export-link" href={bookExportUrl(book.id, 'json')} download rel="nofollow" title={t('books.export.json')} aria-label={t('books.export.json')}>↓ JSON</a>
-          {#if zipState}
-            <button type="button" class="export-link busy" onclick={cancelZip} title={t('books.export.cancel')} aria-label={t('books.export.cancel')}>
-              {zipState.total ? `${number(zipState.done)} / ${number(zipState.total)}` : '…'} ×
-            </button>
-          {:else}
-            <button type="button" class="export-link" onclick={startZip} title={t('books.export.zip')} aria-label={t('books.export.zip')}>↓ ZIP</button>
+          {#if bookExportable(book)}
+            <span class="book-export-label">{t('books.export')}</span>
+            <a class="export-link" href={bookExportUrl(book.id, 'tsv')} download rel="nofollow" title={t('books.export.tsv')} aria-label={t('books.export.tsv')}>↓ TSV</a>
+            <a class="export-link" href={bookExportUrl(book.id, 'json')} download rel="nofollow" title={t('books.export.json')} aria-label={t('books.export.json')}>↓ JSON</a>
+            {#if zipState}
+              <button type="button" class="export-link busy" onclick={cancelZip} title={t('books.export.cancel')} aria-label={t('books.export.cancel')}>
+                {zipState.total ? `${number(zipState.done)} / ${number(zipState.total)}` : '…'} ×
+              </button>
+            {:else}
+              <button type="button" class="export-link" onclick={startZip} title={t('books.export.zip')} aria-label={t('books.export.zip')}>↓ ZIP</button>
+            {/if}
           {/if}
-          {#if !book.pages.length}
+          {#if book.box_count > 0}
             <a class="export-link" href={localize('/') + '?' + new URLSearchParams({ work: book.id })}>{t('books.explore')} ↗</a>
           {/if}
           {#if zipError}<span class="export-error" role="alert">{zipError}</span>{/if}
@@ -121,7 +127,7 @@
       {/if}
       <SourceCredit item={book} />
     </header>
-    {#if book.pages.length}
+    {#if hasPlacedPages}
       <h2 class="book-pages-head">{t('books.pages.heading')}</h2>
       <!-- Every tile carries its box count, so the row keeps one rhythm; a page without boxes greys it. -->
       <ol class="book-pages">
@@ -135,12 +141,12 @@
           </a></li>
         {/each}
       </ol>
-    {:else if book.box_count > 0}
+    {:else if showCrops}
       {#if cropsError}<div class="error-message" role="alert">{cropsError}<button onclick={() => loadCrops(book.id, cropsCursor)}>{t('common.retry')}</button></div>{/if}
       {#if crops.length}
         <div class="book-crops">
           {#each crops as item, i (item.id)}
-            <button type="button" class="book-crop" onclick={() => inspector.inspect(item.id, crops)} aria-label={t('explore.tile.inspect', { label: item.label || item.id })}>
+            <button type="button" class="book-crop" use:showsCropContext={{ item }} onclick={() => inspector.inspect(item.id, crops)} aria-label={t('explore.tile.inspect', { label: item.label || item.id })}>
               <Glyph {item} class="book-crop-image" eager={i < 24} />
               <span class="book-crop-label" lang="ja">{item.label || '·'}</span>
             </button>
@@ -155,9 +161,38 @@
         {/if}
       {:else if cropsLoading}
         <p class="find-count" role="status">{t('books.loading')}</p>
-      {:else if !cropsError}
+      {:else if !cropsError && !book.pages.length}
         <div class="empty"><span class="empty-mark">∅</span><h2>{t('books.pages.empty')}</h2></div>
       {/if}
+      {#if book.pages.length}
+        <details class="book-pages-details">
+          <summary class="book-pages-summary">{t('books.pages.heading')} ({number(book.pages.length)})</summary>
+          <ol class="book-pages">
+            {#each book.pages as page (page.id)}
+              <li><a class:shapeless={!page.width || !page.height} href={localize('/pages/' + encodeURIComponent(page.id))}>
+                {#if page.thumb_url}<span class="page-photo" style={page.width && page.height ? `aspect-ratio:${page.width}/${page.height}` : ''}>
+                  <img src={page.thumb_url} alt="" loading="lazy" decoding="async" />
+                </span>{/if}
+                <span class="page-label"><span>{t('pages.pageNumber', { number: page.seq + 1 })}</span>
+                  <small class:zero={!page.units}>{page.units ? number(page.units) : 0}</small></span>
+              </a></li>
+            {/each}
+          </ol>
+        </details>
+      {/if}
+    {:else if book.pages.length}
+      <h2 class="book-pages-head">{t('books.pages.heading')}</h2>
+      <ol class="book-pages">
+        {#each book.pages as page (page.id)}
+          <li><a class:shapeless={!page.width || !page.height} href={localize('/pages/' + encodeURIComponent(page.id))}>
+            {#if page.thumb_url}<span class="page-photo" style={page.width && page.height ? `aspect-ratio:${page.width}/${page.height}` : ''}>
+              <img src={page.thumb_url} alt="" loading="lazy" decoding="async" />
+            </span>{/if}
+            <span class="page-label"><span>{t('pages.pageNumber', { number: page.seq + 1 })}</span>
+              <small class:zero={!page.units}>{page.units ? number(page.units) : 0}</small></span>
+          </a></li>
+        {/each}
+      </ol>
     {:else}
       <div class="empty"><span class="empty-mark">∅</span><h2>{t('books.pages.empty')}</h2></div>
     {/if}
@@ -195,4 +230,6 @@
   .book-crop :global(.book-crop-image img){width:100%;height:100%;object-fit:contain}
   .book-crop-label{font-size:13px;line-height:1.2;color:var(--ink-soft)}
   .book-crops-more{display:flex;justify-content:center;margin-top:16px}
+  .book-pages-details{margin-top:24px;border-top:1px solid var(--line);padding-top:14px}
+  .book-pages-summary{cursor:pointer;font-size:13px;font-weight:500;color:var(--ink-soft);margin-bottom:10px}
 </style>

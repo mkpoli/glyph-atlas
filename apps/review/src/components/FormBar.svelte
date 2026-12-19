@@ -10,6 +10,7 @@
   import { CROP_STYLES } from '../lib/cropStyle.js'
   import { groupForms } from '../lib/formOffers.js'
   import { isDescription } from '../lib/ids.js'
+  import { isFigure } from '../lib/mjFigures.js'
   import { jiboStructureMap } from '../lib/kanaJibo.js'
   import { composable, standing } from '../lib/structures.js'
   import { t } from '../lib/i18n.svelte.js'
@@ -45,7 +46,7 @@
     if (isDescription(char)) return { text: char, lang }
     if (!composable(char)) return null
     const stands = structureOf.get(char)
-    const text = (stands?.part ?? stands)?.label ?? ''
+    const text = form?.ids || (isFigure(char) ? '' : (stands?.part ?? stands)?.label ?? '')
     const meta = [form?.mj, form?.regions].filter(Boolean).join(' · ')
     return { text, char, script, lang, meta }
   }

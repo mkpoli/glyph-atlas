@@ -13,7 +13,7 @@ import { drawnHeads, formed } from '../forms';
 import { drawnForm } from '../representation';
 import { cropNow, filedRuns, planFormUndo, planReviewForm } from './claims';
 import { inspected } from './crop';
-import { FORM_COLUMNS, FORM_JOINS, STYLE_KIND, STYLE_TARGET, codePoints, foundCrop, formRow, recordQuery, redrawLimits, styleFields, type FormColumns, type RecordRow } from '../cropRecords';
+import { FORM_COLUMNS, FORM_JOINS, STYLE_KIND, STYLE_TARGET, codePoints, collectedScan, foundCrop, formRow, recordQuery, redrawLimits, resolveDerivedContext, styleFields, type FormColumns, type RecordRow } from '../cropRecords';
 import { resolveCrops } from '../ledger';
 import { body, canonical, compose, graphemeKey, graphemeText, text, unified, writtenCharacter } from '../input';
 import { readRecords, recordKey } from '../records';
@@ -162,8 +162,8 @@ async function pageBoundsFor(env: Env, row: Current): Promise<Box | null> {
   }
   const key = row.data.source?.page_id ?? row.data.page_id ?? null;
   if (typeof key !== 'string' || !key) return null;
-  const corpus = await corpusPageByKey(env, key);
-  const w = Number(corpus?.page?.width), h = Number(corpus?.page?.height);
+  const page = await collectedScan(env, row.data) ?? (await corpusPageByKey(env, key))?.page;
+  const w = Number(page?.width), h = Number(page?.height);
   return w > 0 && h > 0 ? { x: 0, y: 0, w, h } : null;
 }
 
@@ -436,6 +436,33 @@ async function redrawnSlots(env: Env, crops: number[], at: number): Promise<{ st
   } };
 }
 
+// A source condition has its own revision, independent of acceptance, style and the reading.
+// Check the last decision inside the insert, so concurrent editors cannot overwrite one another.
+async function setInsectDamage(env: Env, sent: Json, user: string, raw: string): Promise<Json> {
+  const id = text(sent.id, 64, 'submission id', true)!;
+  if (!/^[0-9a-f-]{36}$/i.test(id) || typeof sent.marked !== 'boolean' ||
+      !Number.isSafeInteger(sent.damage_revision) || sent.damage_revision < 0)
+    throw new Problem(422, 'Invalid damage decision.');
+  const crop = await cropNamed(env, raw, 'character id');
+  if (crop === null) throw new Problem(404, 'This character is not in the published collection.');
+  const found = await foundCrop(env, crop);
+  if (!found) throw await missing(env, crop);
+  const actor = await actorFor(env, user);
+  const saved = await env.ATLAS.prepare(`INSERT INTO crop_damage(crop,actor,request,previous,marked,at)
+    SELECT c.id,?2,?3,?4,?5,?6 FROM crops c WHERE c.id=?1 AND c.kind<2 AND c.cut=?7
+    AND coalesce((SELECT id FROM crop_damage WHERE crop=c.id ORDER BY id DESC LIMIT 1),0)=?4
+    ON CONFLICT(actor,request) DO NOTHING RETURNING id`)
+    .bind(crop, actor, id, sent.damage_revision, Number(sent.marked), Date.now(), found.row.cut).first();
+  if (!saved) {
+    const retry = await env.ATLAS.prepare(`SELECT 1 FROM crop_damage WHERE actor=? AND request=? AND crop=? AND previous=? AND marked=?`)
+      .bind(actor, id, crop, sent.damage_revision, Number(sent.marked)).first();
+    if (!retry) throw new Problem(409, 'This character changed. Reload it.');
+  }
+  const current = await foundCrop(env, crop);
+  if (!current) throw await missing(env, crop);
+  return inspected(env, current);
+}
+
 // --- A crop's style ---
 
 // The styles of `data/vocab/style.yaml` a reviewer may give a crop; `unassessed` takes it back to its publication's.
@@ -700,8 +727,25 @@ async function save(env: Env, sent: Json, address: string | null, user: string, 
   for (const answer of answers) {
     const found = rows.get(answer.id)!;
     if (found instanceof Problem) throw found;
-    const row = found, current = row.data, glyph = row.kind === 1;
-    const limits = answer.box !== undefined ? redrawLimits(current) : null;
+    const row = found, glyph = row.kind === 1;
+    let current = row.data;
+    let limits = answer.box !== undefined ? redrawLimits(current) : null;
+    if (answer.box !== undefined && limits === null && current.context !== false && current.proxyable !== false && current.crop_box) {
+      let page: Json | null = (await bundle(env, pageOf(row.id), row.pageRevision))?.page ?? null;
+      if (!page && glyph) {
+        const key = current.source?.page_id ?? current.page_id ?? null;
+        if (typeof key === 'string' && key) {
+          try { page = (await corpusPageByKey(env, key))?.page ?? null; }
+          catch { page = null; }
+        }
+      }
+      const derived = await resolveDerivedContext(env, current, page, current.page_id ?? null);
+      if (derived) {
+        current = { ...current, ...derived };
+        row.data = current;
+        limits = redrawLimits(current);
+      }
+    }
     const needsPageBounds = answer.box !== undefined && limits !== null &&
       typeof answer.box === 'object' && answer.box !== null &&
       ['x', 'y', 'w', 'h'].every(k => Number.isSafeInteger(answer.box[k])) &&
@@ -949,6 +993,8 @@ export async function reviewRoute(env: Env, request: Request, path: string, user
       if (!success) throw new Problem(429, 'Too many corrections at once. Wait a minute and try again.');
       return json(await setStyles(env, await body(request), user));
     }
+    const damage = path.match(/^\/atlas\/characters\/([^/]+)\/insect-damage$/);
+    if (damage) return json(await setInsectDamage(env, await body(request), user, decodeURIComponent(damage[1])));
     const styled = path.match(/^\/atlas\/characters\/([^/]+)\/style$/);
     if (styled) return json(await setStyle(env, await body(request), user, decodeURIComponent(styled[1])));
     const edit = path.match(/^\/(?:atlas\/characters|layers\/units)\/([^/]+)$/);

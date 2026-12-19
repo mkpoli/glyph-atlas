@@ -62,6 +62,8 @@ from .. import (
     visual_families,
     written_with,
 )
+from ..clusters import is_one_character
+from ..damage import damage_fields
 from ..production import production_info
 from ..representation import TEXT_LONGEST, written
 from ..schema import Box, Character, Document, Page, Unit
@@ -204,6 +206,8 @@ def _item(store: Store, unit: Unit, revision: int) -> dict[str, Any]:
     digest = _source_digest(store, unit)
     return {
         "id": unit.id,
+        **damage_fields(unit.meta),
+        **({"role": unit.role} if unit.role is not None else {}),
         "label": written_identity(unit) or transcription(unit),
         "script": str(unit.script),
         "jibo": refs.jibo_of_unit(unit.unicode),
@@ -393,6 +397,8 @@ class Layers:
         state = self.state(unit.id)
         return {
             "id": unit.id,
+            **damage_fields(unit.meta),
+            **({"role": unit.role} if unit.role is not None else {}),
             "label": written_identity(unit) or transcription(unit) or form,
             "written_character": written_identity(unit) or None,
             "code_point": form,
@@ -1451,7 +1457,7 @@ def router(store: Store) -> APIRouter:
 
         if edit.character is not None:
             identity = canonical_identity(edit.character)
-            if not single_character(identity_text(identity)):
+            if not is_one_character(identity_text(identity)):
                 raise BadRequest("A character correction is one character; a ligature is one code point too.")
             if identity != stored_identity(unit):
                 requests.append(ReviewRequest(
@@ -1497,7 +1503,7 @@ def router(store: Store) -> APIRouter:
             "character": identity_text(written) if written else None,
             "box": (edit.box.model_dump() if "crop" in changed else before["box"]),
             "jibo": refs.jibo_of(written),
-            "script": str(refs.script_of(identity_text(written))) if written else before["script"],
+            "script": script_of_identity(identity_text(written)) if written else before["script"],
         }
         requests.append(ReviewRequest(
             target_type="unit", target_id=unit_id, field="review",

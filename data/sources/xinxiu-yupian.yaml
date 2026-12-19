@@ -48,6 +48,31 @@ copies:
     heads: [1.5, 1.7, 1.9, 2.1, 2.3, 2.5]
     rows: [0.85, 0.95, 1.05, 1.15, 1.25]
     first: [2.0, 1.1]
+  - id: jin-nlc
+    title: 新修絫音引證群籍玉篇 三十卷 金刻本（中國國家圖書館藏，11540，十二冊）
+    printing: 金刻本（十二冊）
+    kind: local-images
+    url_prefix: https://guji.nlc.cn/local/11540
+    repository: https://guji.nlc.cn/
+    holder: 中國國家圖書館
+    shelfmark: "11540"
+    of: 中國國家圖書館藏
+    attribution: 中國國家圖書館藏金刻本《新修絫音引證群籍玉篇》（索書號 11540）
+    licence: PD
+    licence_evidence: https://guji.nlc.cn/
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 0.45
+    pitch: [95, 155]
+    heads: [1.5, 1.7, 1.9, 2.1, 2.3, 2.5]
+    rows: [0.85, 0.95, 1.05, 1.15, 1.25]
+    first: [2.0, 1.1]
+    dating:
+      - literal: 金刻本
+        start: 1188
+        end: 1234
+        kind: publication
+        evidence: 中國國家圖書館中華古籍資源庫著錄（索書號 11540，金刻本，三十卷十二冊）
 dating:
   - literal: 大定戊申秋七月望日序
     start: 1188
@@ -59,3 +84,4 @@ notes:
   - The table is roughly proofread (粗校, each row marked AI初校); its README says the origin of the first transcription of 新修玉篇 could not be traced. The table places and labels crops and is not republished.
   - A headword printed with several readings has a row for each; they share its place on the half-leaf (推导页内字序) and are read as one headword. A field the table fills with an editor's note (［口部開頭缺］, [=此处版面残缺=]) is a headword placed and not labelled.
   - The circles before some headwords mark the work each was taken from (舊字号樣 and 新字号樣, PDF page 10). They are not modelled; the tape absorbs their height.
+  - "The National Library of China (中國國家圖書館) original colour Jin woodblock print (索書號 11540, 30 vols., 12 fascicles, 1,066 portrait half-leaves at ~2858×4615 px, `enlarge: 1`, `scale: 0.45`, `pitch: [95, 155]`) was aligned as an ordered stream (`scripts/cut_stream_headwords.py --reader xinxiu-yupian`, 2026-12-15): 919 of 1,066 half-leaves used (123 `no grid`, 23 `no anchor chain`, 1 `page not borne out`), keeping 53,245 units (15,976 aligned, 5,547 backfilled, 31,722 unpaired)."

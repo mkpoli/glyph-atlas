@@ -5,13 +5,15 @@
 // radical, a stroke, a katakana letter standing for a component of that shape (コ in ⿱コ疋, which no
 // ideograph writes), a private-use character, ？ for a part no character names, or a part no code point
 // names written as its identifier (`&X-00087;`, the top of 合), and may carry a variation selector. A
-// description holding such a part has one spelling (`spelt`): ⿱{88}龴 and ⿱⿵𠆢一龴 are ⿱&X-00087;龴. The review app checks what a reader types by the same rules (`lib/ids.js`).
+// description holding such a part or a curated lossless component subtree (`data/vocab/ids-folds.tsv`)
+// has one spelling (`spelt`): ⿱{88}龴 and ⿱⿵𠆢一龴 are ⿱&X-00087;龴, and ⿱⿰口口命 is ⿱吅命. The review app checks what a reader types by the same rules (`lib/ids.js`).
 // A private-use character names a form only where the site's own mapping gives it: the drawn forms
 // (data/vocab/drawn-forms.yaml, docs/decisions/0014-drawn-forms.md).
 import { MOJI_JOHO } from './compatibilityData';
 import { customPart, spelt, unknownParts } from './customParts';
 import { DRAWN, DRAWN_NAMESPACE, DRAWN_VERSION } from './drawnFormsData';
-import { arity, units, yaoSpelling } from './idsOperators';
+import { arity, TIAN_ALIAS, units, yaoSpelling } from './idsOperators';
+import { compose } from './compose';
 
 export const FORM_LONGEST = 64;
 /** The longest text a request may name a form with: every component a part's identifier, nine code
@@ -112,11 +114,19 @@ export const drawnForm = (char: string): { for: string; script: string; name: st
 export const drawnForms = () => Object.keys(DRAWN).sort((a, b) => a.codePointAt(0)! - b.codePointAt(0)!);
 /** The drawn forms of a grapheme, named by its head, in code point order. */
 export const drawnFormsOf = (head: string) => drawnForms().filter(char => DRAWN[char].for === head);
+/** A form's text as it is stored: composed, with each compatibility ideograph as what it stands for
+ *  (`standsFor`), so 艹 U+FA5E in a description finds the form written with 艹 U+8279 U+E0104. */
+export const formText = (text: string) => standsFor(compose(text));
 /** What a reviewer typed or picked, as a representation, or why it is none. A private-use character
  *  is a drawn form where the site's mapping gives it; any other names nothing without its mapping,
  *  which a picker cannot give, so it is refused. A compatibility ideograph is what it stands for
  *  (`standsFor`). */
 export function typed(written: string): Representation | FormProblem | 'private' {
+  // The short 天 component alias names the plain character in stored forms.
+  if (written.includes(TIAN_ALIAS)) {
+    const parts = units(written);
+    written = parts.map((part, i) => part === TIAN_ALIAS && !selector(parts[i + 1]) ? '天' : part).join('');
+  }
   if (isSequence(written)) {
     if (unknownParts(written).length) return 'component';
     written = spelt(standsFor(written));
@@ -130,6 +140,9 @@ export function typed(written: string): Representation | FormProblem | 'private'
   if (selector(chars.at(-1))) return chars.length === 2 ? { scheme: 'ivs', value, namespace: null, version: null } : 'character';
   return { scheme: 'unicode', value, namespace: null, version: null };
 }
+/** Whether a text names a form: a character, a figure, a description or a drawn form. Every form can
+ *  stand under a 構形. */
+export const isForm = (text: unknown): text is string => typeof text === 'string' && typeof typed(text) === 'object';
 export async function digest(text: string) {
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
   return [...bytes].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 32);

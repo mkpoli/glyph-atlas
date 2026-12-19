@@ -1,0 +1,137 @@
+# The registered figures (IVD sequences) of the characters holding 曾 or 曽 (UCV 187) and 會 or 㑹 (UCV 188), each in the cell of its entry's grid (han-component-ucv-grid.tsv) it is drawn in; see src/glyph_atlas/ucv_grid.py.
+# source ivd: Ideographic Variation Database, IVD_Sequences.txt 2026-08-03 (Unicode, https://www.unicode.org/ivd/data/2026-08-03/); the sequences of the characters whose BabelStone description holds 曾 曽 會 or 㑹 within four components
+# read: measured where IPAmj Mincho 006.01 and Jigmo 20250912 draw the figure in the same cell (the marks or bars over the box, and the box), by eye from both drawn large otherwise.
+# mj: the sequence's Moji_Joho figure, which MJ Figures draws; others: its figures in other collections.
+# columns: sequence, entry, row, col, mj, others, read
+# rows: 130
+sequence	entry	row	col	mj	others	read
+㣒󠄀	187	八+一	曾		Hanyo-Denshi:IA1850	measured
+㣒󠄁	187	丷	曽		Hanyo-Denshi:TK01030370	measured
+㬝󠄀	187	八+一	曾	MJ001649	Hanyo-Denshi:IA0375	measured
+㬝󠄁	187	丷	曽	MJ001650	Hanyo-Denshi:IB2038	measured
+僧󠄀	187	丷	曽		Adobe-Japan1:CID+2768	measured
+僧󠄁	187	八+一	曾		Adobe-Japan1:CID+13360	measured
+僧󠄂	187	丷	曽	MJ007095	Hanyo-Denshi:JA3346	measured
+僧󠄃	187	八+一	曾	MJ007094	Hanyo-Denshi:KS012500	eye
+僧󠄄	187	丷	曾	MJ007096	Hanyo-Denshi:JTAD9C	measured
+僧󠄅	187	八+一	曾	MJ030245	Hanyo-Denshi:JC1441	eye
+噌󠄀	187	丷	曽		Adobe-Japan1:CID+2747	measured
+噌󠄁	187	八+一	曾		Adobe-Japan1:CID+7721	measured
+噌󠄂	187	丷	曽	MJ008656	Hanyo-Denshi:JA3325	measured
+噌󠄃	187	八+一	曾	MJ008657	Hanyo-Denshi:HG1641	eye
+囎󠄀	187	八+一	曾		Adobe-Japan1:CID+4456	eye
+囎󠄁	187	丷	曽		Adobe-Japan1:CID+20098	eye
+囎󠄂	187	八+一	曾	MJ008801	Hanyo-Denshi:JA5185	eye
+囎󠄃	187	丷	曽	MJ008802	Hanyo-Denshi:FT2124	eye
+囎󠄄	187	八	曾	MJ008803	Hanyo-Denshi:JTAF33	eye
+囎󠄅	187	八+二	曾	MJ059441		eye
+増󠄀	187	丷	曽		Adobe-Japan1:CID+2815	measured
+增󠄀	187	八+一	曾		Adobe-Japan1:CID+8423	measured
+增󠄁	187	八+一	曾	MJ009289	Hanyo-Denshi:JC1561	measured
+增󠄂	187	丷	曾	MJ009290	Hanyo-Denshi:JTAF8A	measured
+層󠄀	187	丷	曽		Adobe-Japan1:CID+2778	measured
+層󠄁	187	八+一	曾		Adobe-Japan1:CID+13361	measured
+層󠄂	187	丷	曽	MJ010378	Hanyo-Denshi:JA3356	measured
+層󠄃	187	八+一	曾	MJ030255	Hanyo-Denshi:JC4765	eye
+嶒󠄀	187	八+一	曾		Adobe-Japan1:CID+14490	measured
+嶒󠄁	187	八+一	曾	MJ010680	Hanyo-Denshi:JB2772	measured
+嶒󠄂	187	丷	曽	MJ010681	Hanyo-Denshi:IB1749	measured
+憎󠄀	187	八+一	曾		Adobe-Japan1:CID+13363	measured
+憎󠄁	187	丷	曽		Adobe-Japan1:CID+2816	measured
+憎󠄂	187	丷	曽	MJ011904	Hanyo-Denshi:JA3394	measured
+憎󠄃	187	八+一	曾	MJ030259	Hanyo-Denshi:JC8462	eye
+曽󠄀	187	丷	曽		Adobe-Japan1:CID+2752	measured
+曾󠄀	187	八+一	曾		Adobe-Japan1:CID+2751	measured
+曾󠄁	187	八+一	曾	MJ013501	Hanyo-Denshi:JA3329	measured
+曾󠄂	187	丷	曾	MJ013502	Hanyo-Denshi:IB0710	eye
+曾󠄃	187	八	曾	MJ013503	Hanyo-Denshi:FT2040	measured
+曾󠄄	187	八+二	曾		Hanyo-Denshi:TK01039940	measured
+橧󠄀	187	八+一	曾		Adobe-Japan1:CID+19468	measured
+橧󠄁	187	八+一	曾	MJ014531	Hanyo-Denshi:JB3718	eye
+橧󠄂	187	丷	曽	MJ014532	Hanyo-Denshi:JTB38F	measured
+橧󠄃	187	八+一	曾		Hanyo-Denshi:TK01045940	measured
+甑󠄀	187	丷	曽		Adobe-Japan1:CID+2059	measured
+甑󠄁	187	八	曽		Adobe-Japan1:CID+7684	measured
+甑󠄂	187	八+一	曾		Adobe-Japan1:CID+13778	measured
+甑󠄃	187	八+一	曾		Adobe-Japan1:CID+20284	measured
+甑󠄄	187	丷	曽	MJ017599	Hanyo-Denshi:JA2589	measured
+甑󠄅	187	八+一	曾	MJ017601	Hanyo-Denshi:HG1644	measured
+甑󠄆	187	八	曽	MJ017600	Hanyo-Denshi:FT1806	eye
+甑󠄇	187	八+一	曾	MJ017602		measured
+矰󠄀	187	八+一	曾		Adobe-Japan1:CID+14884	measured
+磳󠄀	187	八+一	曾		Adobe-Japan1:CID+22095	measured
+竲󠄀	187	八+一	曾		Hanyo-Denshi:IP7AF2	measured
+竲󠄁	187	丷	曽		Hanyo-Denshi:TK01069140	measured
+繒󠄀	187	八+一	曾		Adobe-Japan1:CID+8596	measured
+繒󠄁	187	八+一	曾	MJ020398	Hanyo-Denshi:JB5252	measured
+繒󠄂	187	丷	曽	MJ020399	Hanyo-Denshi:JTB855	measured
+罾󠄀	187	八+一	曾		Adobe-Japan1:CID+18391	eye
+譄󠄀	187	八+一	曾		Adobe-Japan1:CID+15146	measured
+譄󠄁	187	八+一	曾	MJ024745	Hanyo-Denshi:JB6238	measured
+譄󠄂	187	丷	曽	MJ024746	Hanyo-Denshi:JTBB8F	measured
+譄󠄃	187	丷	曽	MJ024747	Hanyo-Denshi:JTBB90	measured
+譄󠄄	187	八+一	曾		Hanyo-Denshi:TK01085790	measured
+譄󠄅	187	丷	曾		Hanyo-Denshi:TK01086040	measured
+譄󠄆	187	丷	曽	MJ068067		measured
+贈󠄀	187	丷	曽		Adobe-Japan1:CID+2819	measured
+贈󠄁	187	八+一	曾		Adobe-Japan1:CID+13364	measured
+贈󠄂	187	丷	曽	MJ025122	Hanyo-Denshi:JA3403	measured
+贈󠄃	187	八+一	曾	MJ030301	Hanyo-Denshi:JC9229	measured
+蹭󠄀	187	八+一	曾		Adobe-Japan1:CID+18739	measured
+鏳󠄀	187	八+一	曾	MJ027214	Hanyo-Denshi:IP93F3	measured
+鏳󠄁	187	丷	曽	MJ027215	Hanyo-Denshi:JTBE2F	measured
+鏳󠄂	187	丷	曾		Hanyo-Denshi:TK01094360	measured
+鬙󠄀	187	八+一	曾		Adobe-Japan1:CID+20009	eye
+鱛󠄀	187	八+一	曾		Adobe-Japan1:CID+19057	measured
+㑹󠄀	188	丁	㑹	MJ000089	Hanyo-Denshi:IA0128	measured
+㑹󠄁	188	亼	㑹	MJ013511	Hanyo-Denshi:JTAD8C	measured
+㑹󠄂	188	十	㑹	MJ057674	Hanyo-Denshi:KS158120	measured
+儈󠄀	188	亼	會		Adobe-Japan1:CID+14344	measured
+儈󠄁	188	亼	會	MJ007139	Hanyo-Denshi:JB1844	measured
+儈󠄂	188	亼	㑹	MJ059332	Hanyo-Denshi:JTAD9E	measured
+儈󠄃	188	丁	㑹	MJ056949	Hanyo-Denshi:KS013410	measured
+劊󠄀	188	亼	會		Adobe-Japan1:CID+19196	measured
+噲󠄀	188	亼	會		Adobe-Japan1:CID+14408	measured
+廥󠄀	188	亼	會		Adobe-Japan1:CID+21508	measured
+懀󠄀	188	亼	會		Adobe-Japan1:CID+21591	measured
+旝󠄀	188	丁	會	MJ013136	Hanyo-Denshi:KS154010	eye
+旝󠄁	188	亼	會	MJ013137	Hanyo-Denshi:KS154030	measured
+會󠄀	188	亼	會		Adobe-Japan1:CID+4171	measured
+會󠄁	188	亼	會	MJ013510	Hanyo-Denshi:JA4882	measured
+會󠄂	188	𠆢	會	MJ059330	Hanyo-Denshi:JTAD8D	measured
+會󠄃	188	丁	會	MJ013512	Hanyo-Denshi:JTAD98	measured
+朇󠄀	188	亼	會		Adobe-Japan1:CID+21731	measured
+朇󠄁	188	亼	會		Hanyo-Denshi:JB3479	measured
+朇󠄂	188	亼	㑹		Hanyo-Denshi:TK01040950	measured
+朇󠄃	188	亼	會		Hanyo-Denshi:TK01040980	measured
+檜󠄀	188	亼	會		Adobe-Japan1:CID+5179	measured
+檜󠄁	188	丁	㑹		Adobe-Japan1:CID+20150	measured
+檜󠄂	188	亼	會	MJ014590	Hanyo-Denshi:JA5956	measured
+檜󠄃	188	丁	會	MJ014592	Hanyo-Denshi:JTB3AD	measured
+檜󠄄	188	丁	㑹	MJ014589	Hanyo-Denshi:JTB398	measured
+檜󠄅	188	亼	㑹	MJ014591	Hanyo-Denshi:JTB399	measured
+澮󠄀	188	亼	會		Adobe-Japan1:CID+19509	measured
+燴󠄀	188	亼	會		Adobe-Japan1:CID+19520	measured
+獪󠄀	188	亼	會		Adobe-Japan1:CID+5647	measured
+璯󠄀	188	亼	會		Adobe-Japan1:CID+19544	measured
+癐󠄀	188	亼	會	MJ017932	Hanyo-Denshi:IP7650	measured
+癐󠄁	188	亼	會	MJ017933	Hanyo-Denshi:JTB614S	measured
+禬󠄀	188	亼	會	MJ018959	Hanyo-Denshi:IB0823	measured
+禬󠄁	188	亼	會	MJ018960	Hanyo-Denshi:IP79AC	measured
+糩󠄀	188	亼	會		Adobe-Japan1:CID+22193	measured
+繪󠄀	188	亼	會		Adobe-Japan1:CID+6136	measured
+繪󠄁	188	亼	會	MJ020427	Hanyo-Denshi:JA6973	measured
+繪󠄂	188	丁	㑹	MJ020428	Hanyo-Denshi:JTB860	measured
+膾󠄀	188	亼	會		Adobe-Japan1:CID+6277	measured
+薈󠄀	188	亼	會		Adobe-Japan1:CID+6446	measured
+薈󠄁	188	亼	會	MJ022900	Hanyo-Denshi:JA7307	measured
+薈󠄂	188	亼	會	MJ022901	Hanyo-Denshi:KS363940	measured
+譮󠄀	188	亼	會		Hanyo-Denshi:IP8B6E	measured
+譮󠄁	188	丁	會		Hanyo-Denshi:TK01086070	measured
+鄶󠄀	188	亼	會		Adobe-Japan1:CID+22692	measured
+鬠󠄀	188	亼	會		Adobe-Japan1:CID+15325	measured
+鱠󠄀	188	亼	會		Adobe-Japan1:CID+7355	measured
+鱠󠄁	188	亼	會		Hanyo-Denshi:JA8270	measured
+鱠󠄂	188	亼	㑹		Hanyo-Denshi:TK01100550	measured
+𡑭󠄁	188	亼	會	MJ033205	Hanyo-Denshi:JD0518	measured
+𡑭󠄂	188	丁	㑹	MJ033204	Hanyo-Denshi:JTAF86	measured

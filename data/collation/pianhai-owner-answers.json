@@ -1,0 +1,849 @@
+[
+  {
+    "id": "c0183-14-03|z0187-14-y1238",
+    "label": "ucv",
+    "style": false,
+    "wrong": null,
+    "t": 1797607277998
+  },
+  {
+    "id": "c0562-05-04|z0592-05-04",
+    "label": "diff",
+    "style": false,
+    "wrong": null,
+    "t": 1797607294933
+  },
+  {
+    "id": "c0194-19-06|z0198-19-y1402",
+    "label": "carve",
+    "style": false,
+    "wrong": null,
+    "t": 1797608879772
+  },
+  {
+    "id": "c0439-18-07|z0459-18-07",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797608908413
+  },
+  {
+    "id": "c0546-17-y1232|z0576-17-y1280",
+    "label": "stroke",
+    "style": false,
+    "wrong": null,
+    "t": 1797608920636
+  },
+  {
+    "id": "c0419-09-01|z0439-09-01",
+    "label": "stroke",
+    "style": false,
+    "wrong": null,
+    "t": 1797608929847
+  },
+  {
+    "id": "c0495-10-06|z0517-10-06",
+    "label": "stroke",
+    "style": false,
+    "wrong": null,
+    "t": 1797609090250
+  },
+  {
+    "id": "c0547-06-03|z0577-06-03",
+    "label": "diff",
+    "style": false,
+    "wrong": null,
+    "t": 1797609106946
+  },
+  {
+    "id": "c0183-13-03|z0187-13-y1139",
+    "label": "ucv",
+    "style": false,
+    "wrong": null,
+    "t": 1797609117480
+  },
+  {
+    "id": "c0540-14-07|z0570-14-07",
+    "label": "diff",
+    "style": false,
+    "wrong": null,
+    "t": 1797609124389
+  },
+  {
+    "id": "c0199-11-03|z0203-11-03",
+    "label": "wrongchar",
+    "style": false,
+    "wrong": null,
+    "t": 1797610373449
+  },
+  {
+    "id": "c0466-01-06|z0488-01-05",
+    "label": "added",
+    "style": false,
+    "wrong": null,
+    "t": 1797610538113
+  },
+  {
+    "id": "c0174-06-05|z0178-06-05",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797610549627
+  },
+  {
+    "id": "c0444-05-01|z0464-05-01",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797610573350
+  },
+  {
+    "id": "c0546-16-03|z0576-16-02",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797610573350
+  },
+  {
+    "id": "c0568-04-05|z0598-04-05",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797610573350
+  },
+  {
+    "id": "c0552-14-08|z0582-14-08",
+    "label": "stroke",
+    "style": false,
+    "wrong": null,
+    "t": 1797610609152
+  },
+  {
+    "id": "c0391-10-02|z0411-10-02",
+    "label": "repl",
+    "style": false,
+    "wrong": null,
+    "t": 1797610717473
+  },
+  {
+    "id": "c0093-09-01|z0087-09-01",
+    "label": "diff",
+    "style": false,
+    "wrong": null,
+    "t": 1797610886067
+  },
+  {
+    "id": "c0544-09-02|z0574-09-02",
+    "label": "diff",
+    "style": false,
+    "wrong": null,
+    "t": 1797610894473
+  },
+  {
+    "id": "c0510-20-02|z0532-20-y1324",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797610909307
+  },
+  {
+    "id": "c0554-04-02|z0584-04-02",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797610912994
+  },
+  {
+    "id": "c0201-19-02|z0205-19-02",
+    "label": "repl",
+    "style": false,
+    "wrong": null,
+    "t": 1797611116468
+  },
+  {
+    "id": "c0049-06-09|z0043-06-y1605",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611123417
+  },
+  {
+    "id": "c0468-07-05|z0490-07-02",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611129842
+  },
+  {
+    "id": "c0517-15-y1010|z0543-15-04",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611131489
+  },
+  {
+    "id": "c0376-11-05|z0392-11-04",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611133905
+  },
+  {
+    "id": "c0122-13-05|z0120-13-05",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611135194
+  },
+  {
+    "id": "c0211-04-06|z0215-04-06",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611137001
+  },
+  {
+    "id": "c0419-17-01|z0439-17-01",
+    "label": "stroke",
+    "style": false,
+    "wrong": null,
+    "t": 1797611192983
+  },
+  {
+    "id": "c0401-02-05|z0421-02-05",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611206365
+  },
+  {
+    "id": "c0402-06-05|z0422-06-05",
+    "label": "stroke",
+    "style": false,
+    "wrong": null,
+    "t": 1797611210040
+  },
+  {
+    "id": "c0430-10-01|z0450-10-01",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611307827
+  },
+  {
+    "id": "c0476-11-06|z0498-11-06",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611309864
+  },
+  {
+    "id": "c0410-20-02|z0430-20-02",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611311192
+  },
+  {
+    "id": "c0457-19-03|z0479-19-02",
+    "label": "diff",
+    "style": false,
+    "wrong": null,
+    "t": 1797611350179
+  },
+  {
+    "id": "c0271-11-04|z0280-19-01",
+    "label": "diff",
+    "style": false,
+    "wrong": null,
+    "t": 1797611371113
+  },
+  {
+    "id": "c0576-14-04|z0606-14-04",
+    "label": "diff",
+    "style": false,
+    "wrong": null,
+    "t": 1797611450342
+  },
+  {
+    "id": "c0514-19-05|z0536-19-y1019",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611452167
+  },
+  {
+    "id": "c0184-17-02|z0188-17-02",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611453608
+  },
+  {
+    "id": "c0224-02-02|z0232-02-01",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611454406
+  },
+  {
+    "id": "c0400-15-07|z0420-15-06",
+    "label": "crop",
+    "style": false,
+    "wrong": null,
+    "t": 1797611464037
+  },
+  {
+    "id": "c0215-07-06|z0223-07-06",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611472829
+  },
+  {
+    "id": "c0560-13-01|z0590-13-01",
+    "label": "stroke",
+    "style": false,
+    "wrong": null,
+    "t": 1797611475785
+  },
+  {
+    "id": "c0487-11-08|z0509-11-y1575",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611478483
+  },
+  {
+    "id": "c0167-13-05|z0167-13-07",
+    "label": "crop",
+    "style": false,
+    "wrong": null,
+    "t": 1797611481194
+  },
+  {
+    "id": "c0353-17-06|z0369-17-06",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611484035
+  },
+  {
+    "id": "c0183-01-05|z0187-01-05",
+    "label": "crop",
+    "style": false,
+    "wrong": null,
+    "t": 1797611487871
+  },
+  {
+    "id": "c0444-19-01|z0464-19-01",
+    "label": "diff",
+    "style": false,
+    "wrong": null,
+    "t": 1797611505237
+  },
+  {
+    "id": "c0568-20-y1076|z0598-20-03",
+    "label": "diff",
+    "style": false,
+    "wrong": null,
+    "t": 1797611528525
+  },
+  {
+    "id": "c0545-05-06|z0575-05-06",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611532642
+  },
+  {
+    "id": "c0373-18-06|z0389-18-06",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611536155
+  },
+  {
+    "id": "c0081-02-01|z0075-02-01",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611538842
+  },
+  {
+    "id": "c0520-07-07|z0546-07-07",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611539858
+  },
+  {
+    "id": "c0355-15-01|z0371-15-01",
+    "label": "repl",
+    "style": false,
+    "wrong": null,
+    "t": 1797611547773
+  },
+  {
+    "id": "c0160-03-04|z0160-03-04",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611649597
+  },
+  {
+    "id": "c0500-03-02|z0522-03-y1048",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611651573
+  },
+  {
+    "id": "c0060-15-04|z0054-15-04",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611653165
+  },
+  {
+    "id": "c0274-20-02|z0284-20-02",
+    "label": "ucv",
+    "style": false,
+    "wrong": null,
+    "t": 1797611667761
+  },
+  {
+    "id": "c0529-17-02|z0555-17-y0840",
+    "label": "added",
+    "style": false,
+    "wrong": null,
+    "t": 1797611675214
+  },
+  {
+    "id": "c0122-20-06|z0120-20-06",
+    "label": "ucv",
+    "style": false,
+    "wrong": null,
+    "t": 1797611698496
+  },
+  {
+    "id": "c0477-18-02|z0499-18-02",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611701190
+  },
+  {
+    "id": "c0156-08-04|z0156-08-y1008",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611702557
+  },
+  {
+    "id": "c0347-20-04|z0363-20-04",
+    "label": "crop",
+    "style": false,
+    "wrong": null,
+    "t": 1797611705047
+  },
+  {
+    "id": "c0066-11-05|z0060-11-05",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611706868
+  },
+  {
+    "id": "c0361-02-06|z0377-02-03",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611711062
+  },
+  {
+    "id": "c0164-14-02|z0164-14-02",
+    "label": "crop",
+    "style": false,
+    "wrong": null,
+    "t": 1797611714901
+  },
+  {
+    "id": "c0191-20-06|z0195-20-06",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611717789
+  },
+  {
+    "id": "c0484-02-05|z0506-02-05",
+    "label": "stroke",
+    "style": false,
+    "wrong": null,
+    "t": 1797611725117
+  },
+  {
+    "id": "c0520-06-05|z0546-06-04",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611727470
+  },
+  {
+    "id": "c0463-03-06|z0485-03-06",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611748151
+  },
+  {
+    "id": "c0436-09-y1259|z0456-09-y1324",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611751160
+  },
+  {
+    "id": "c0561-16-03|z0591-16-03",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611752409
+  },
+  {
+    "id": "c0566-02-02|z0596-02-02",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611753317
+  },
+  {
+    "id": "c0321-16-03|z0335-16-02",
+    "label": "diff",
+    "style": false,
+    "wrong": null,
+    "t": 1797611760984
+  },
+  {
+    "id": "c0146-06-06|z0146-06-y1498",
+    "label": "ucv",
+    "style": false,
+    "wrong": null,
+    "t": 1797611767478
+  },
+  {
+    "id": "c0042-11-y1447|z0036-11-07",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611772382
+  },
+  {
+    "id": "c0404-09-02|z0424-09-02",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611776998
+  },
+  {
+    "id": "c0227-11-03|z0235-11-03",
+    "label": "ucv",
+    "style": false,
+    "wrong": null,
+    "t": 1797611781462
+  },
+  {
+    "id": "c0161-16-01|z0161-16-01",
+    "label": "ucv",
+    "style": false,
+    "wrong": null,
+    "t": 1797611786198
+  },
+  {
+    "id": "c0399-20-06|z0419-20-05",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611789278
+  },
+  {
+    "id": "c0442-20-04|z0462-20-04",
+    "label": "stroke",
+    "style": false,
+    "wrong": null,
+    "t": 1797611792846
+  },
+  {
+    "id": "c0530-08-03|z0556-08-03",
+    "label": "ucv",
+    "style": false,
+    "wrong": null,
+    "t": 1797611867601
+  },
+  {
+    "id": "c0362-11-04|z0378-11-03",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611874872
+  },
+  {
+    "id": "c0101-19-03|z0095-19-02",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611876840
+  },
+  {
+    "id": "c0519-04-03|z0545-04-03",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611878001
+  },
+  {
+    "id": "c0272-10-05|z0282-01-03",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611879104
+  },
+  {
+    "id": "c0216-13-03|z0224-13-y0874",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611880769
+  },
+  {
+    "id": "c0183-17-02|z0187-17-y1231",
+    "label": "ucv",
+    "style": false,
+    "wrong": null,
+    "t": 1797611884856
+  },
+  {
+    "id": "c0161-07-04|z0161-07-04",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611886896
+  },
+  {
+    "id": "c0437-03-03|z0457-03-y0749",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611889752
+  },
+  {
+    "id": "c0450-15-02|z0470-15-02",
+    "label": "repl",
+    "style": false,
+    "wrong": null,
+    "t": 1797611922028
+  },
+  {
+    "id": "c0313-06-y1228|z0327-06-05",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611949185
+  },
+  {
+    "id": "c0202-02-01|z0206-02-01",
+    "label": "diff",
+    "style": false,
+    "wrong": null,
+    "t": 1797611956873
+  },
+  {
+    "id": "c0362-11-y1238|z0378-11-06",
+    "label": "stroke",
+    "style": false,
+    "wrong": null,
+    "t": 1797611961913
+  },
+  {
+    "id": "c0390-20-07|z0410-20-07",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611982466
+  },
+  {
+    "id": "c0373-06-07|z0389-06-07",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611984210
+  },
+  {
+    "id": "c0272-14-04|z0282-05-05",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797611989258
+  },
+  {
+    "id": "c0186-10-02|z0190-10-02",
+    "label": "ucv",
+    "style": false,
+    "wrong": null,
+    "t": 1797611999170
+  },
+  {
+    "id": "c0337-02-06|z0351-02-07",
+    "label": "ucv",
+    "style": false,
+    "wrong": null,
+    "t": 1797612012428
+  },
+  {
+    "id": "c0521-04-04|z0547-04-04",
+    "label": "stroke",
+    "style": false,
+    "wrong": null,
+    "t": 1797612016434
+  },
+  {
+    "id": "c0341-11-05|z0355-11-02",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797612018747
+  },
+  {
+    "id": "c0205-13-06|z0209-13-06",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797612030699
+  },
+  {
+    "id": "c0275-19-05|z0285-19-04",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797612032435
+  },
+  {
+    "id": "c0178-07-05|z0182-07-05",
+    "label": "crop",
+    "style": false,
+    "wrong": null,
+    "t": 1797612034754
+  },
+  {
+    "id": "c0401-11-06|z0421-11-y1042",
+    "label": "stroke",
+    "style": false,
+    "wrong": null,
+    "t": 1797612038891
+  },
+  {
+    "id": "c0488-18-08|z0510-18-07",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797612043883
+  },
+  {
+    "id": "c0224-13-07|z0232-13-y1536",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797612045066
+  },
+  {
+    "id": "c0506-07-01|z0528-07-01",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797612048466
+  },
+  {
+    "id": "c0108-19-07|z0106-19-07",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797612051914
+  },
+  {
+    "id": "c0541-02-05|z0571-02-05",
+    "label": "diff",
+    "style": false,
+    "wrong": null,
+    "t": 1797612066446
+  },
+  {
+    "id": "c0144-08-05|z0144-08-06",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797612068803
+  },
+  {
+    "id": "c0578-06-04|z0608-06-04",
+    "label": "stroke",
+    "style": false,
+    "wrong": null,
+    "t": 1797612074034
+  },
+  {
+    "id": "c0122-13-03|z0120-13-03",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797612077386
+  },
+  {
+    "id": "c0534-03-05|z0560-03-05",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797612079747
+  },
+  {
+    "id": "c0430-04-04|z0450-04-04",
+    "label": "crop",
+    "style": false,
+    "wrong": null,
+    "t": 1797612081926
+  },
+  {
+    "id": "c0449-01-06|z0469-01-06",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797612091776
+  },
+  {
+    "id": "c0224-01-07|z0232-01-y1585",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797612092926
+  },
+  {
+    "id": "c0218-08-02|z0226-08-01",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797612094137
+  },
+  {
+    "id": "c0056-01-01|z0050-01-01",
+    "label": "diff",
+    "style": false,
+    "wrong": null,
+    "t": 1797612106038
+  },
+  {
+    "id": "c0276-04-03|z0286-04-03",
+    "label": "none",
+    "style": false,
+    "wrong": null,
+    "t": 1797612109087
+  }
+]

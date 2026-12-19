@@ -6,6 +6,7 @@ import {
   canonicalizeManifestUrl,
   discoverManifestInHtml,
   extractNajdaVolumeIds,
+  extractNdlBranchVolumeIds,
   fetchIiifManifest,
   IiifError,
   parseIiifManifest,
@@ -238,12 +239,19 @@ describe('roadmap IIIF submissions API', () => {
     }, fakeFetch);
     expect(matched.credit).toEqual({ user: 'u1', name: 'Ada', image: null, anonymous: false });
 
-    // Unmatched chat contributor stores credit_name with submitted_by = null.
-    const chatOnly = await createRoadmapSubmission(env, null, {
+    // Known static alias (玄晖allen) links directly to its Glyph Atlas account ID.
+    const linkedAlias = await createRoadmapSubmission(env, null, {
       url: 'https://kokusho.nijl.ac.jp/biblio/222/manifest',
       credit_name: '玄晖allen',
     }, fakeFetch);
-    expect(chatOnly.credit).toEqual({ user: null, name: '玄晖allen', image: null, anonymous: false });
+    expect(linkedAlias.credit.user).toBe('8116c221-a74a-439d-9e02-b043c9c83ca6');
+
+    // Unmatched chat contributor stores credit_name with submitted_by = null.
+    const chatOnly = await createRoadmapSubmission(env, null, {
+      url: 'https://kokusho.nijl.ac.jp/biblio/223/manifest',
+      credit_name: 'UnmatchedGuest',
+    }, fakeFetch);
+    expect(chatOnly.credit).toEqual({ user: null, name: 'UnmatchedGuest', image: null, anonymous: false });
 
     // Ambiguous duplicate display name leaves submitted_by = null instead of guessing.
     const at = '2026-12-05T00:00:00.000Z';
@@ -504,5 +512,55 @@ describe('roadmap IIIF submissions API', () => {
     await expect(updateRoadmapSubmission(env, created.id, {})).rejects.toMatchObject({ status: 400 });
     await expect(updateRoadmapSubmission(env, created.id, { holder: 'https://example.org' })).rejects.toMatchObject({ status: 400 });
     await expect(updateRoadmapSubmission(env, 'missing-id', { edition: '明刊本' })).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('resolves NDL 全号まとめ parent PIDs via /api/item/kn/branch when parent manifest returns 404', async () => {
+    const branchPayload = {
+      totalHits: 2,
+      searchHits: [
+        { content: { pid: 'info:ndljp/pid/14902906', itemId: '14902906', type: 'leaf' } },
+        { content: { pid: 'info:ndljp/pid/14902907', itemId: '14902907', type: 'leaf' } },
+      ],
+    };
+    expect(extractNdlBranchVolumeIds(branchPayload)).toEqual(['14902906', '14902907']);
+
+    const fakeFetch = (async (input: RequestInfo | URL) => {
+      const u = String(input);
+      if (u === 'https://dl.ndl.go.jp/api/iiif/14902593/manifest.json') {
+        return new Response('{"itemId":"info:ndljp/pid/14902593","checkResult":"NG"}', { status: 404 });
+      }
+      if (u === 'https://dl.ndl.go.jp/api/item/kn/branch?pid=info:ndljp/pid/14902593&pageNum=0&size=100') {
+        return new Response(JSON.stringify(branchPayload), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      if (u === 'https://dl.ndl.go.jp/api/iiif/14902906/manifest.json') {
+        return new Response(JSON.stringify({
+          '@context': 'http://iiif.io/api/presentation/2/context.json',
+          '@type': 'sc:Manifest',
+          label: '新刻黄石齋先生彙輯辯疑正韻海篇犀照15卷首1卷. [1]',
+          attribution: '国立国会図書館',
+          sequences: [{ canvases: Array.from({ length: 225 }, (_, i) => ({ '@id': `c1-${i}` })) }],
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      if (u === 'https://dl.ndl.go.jp/api/iiif/14902907/manifest.json') {
+        return new Response(JSON.stringify({
+          '@context': 'http://iiif.io/api/presentation/2/context.json',
+          '@type': 'sc:Manifest',
+          label: '新刻黄石齋先生彙輯辯疑正韻海篇犀照15卷首1卷. [2]',
+          attribution: '国立国会図書館',
+          sequences: [{ canvases: Array.from({ length: 248 }, (_, i) => ({ '@id': `c2-${i}` })) }],
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      return new Response('not found', { status: 404 });
+    }) as typeof fetch;
+
+    const parsed = await fetchIiifManifest('https://dl.ndl.go.jp/pid/14902593', fakeFetch);
+    expect(parsed.title).toBe('新刻黄石齋先生彙輯辯疑正韻海篇犀照15卷首1卷');
+    expect(parsed.source_url).toBe('https://dl.ndl.go.jp/pid/14902593');
+    expect(parsed.manifest_url).toBe('https://dl.ndl.go.jp/api/iiif/14902906/manifest.json');
+    expect(parsed.page_count).toBe(473);
+    expect(parsed.volume_manifests).toEqual([
+      'https://dl.ndl.go.jp/api/iiif/14902906/manifest.json',
+      'https://dl.ndl.go.jp/api/iiif/14902907/manifest.json',
+    ]);
   });
 });

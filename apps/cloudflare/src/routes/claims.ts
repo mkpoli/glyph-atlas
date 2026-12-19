@@ -10,12 +10,15 @@ import { cropGraphemes, cropStructures, structureLabelsQuery, cropWords } from '
 import { cropReadings, READING_PREDICATES } from '../cropReadings';
 import { slotBacking, wordSlot } from '../cropWords';
 import { axisOf } from '../dating';
-import { actOnClaim, checkClaims, claimsOf, commitPlan, type CropNow, effectiveCut, graphemeKey, headKeys, keyHeads, keyText, ledgerPage, type LedgerTools, type Member,
-  ownedActors, planAction, planClaim, planSubjectClaim, PREDICATES, type Plan, resolveSlots, restsOn, retractOwn, RUN_MAX, sameVersion, savedSubmission, SQL_UUID, submissionId, withCrop, writeClaim } from '../ledger';
+import { actOnClaim, checkClaims, claimsOf, commitPlan, type CropNow, effectiveCut, ensureGraphemeStatement, graphemeKey, keyHeads, keyText, ledgerPage, type LedgerTools, type Member,
+  ownedActors, planAction, planClaim, planSubjectClaim, PREDICATES, type Plan, resolveGrapheme, resolveSlots, restsOn, retractOwn, RUN_MAX, sameVersion, savedSubmission, SQL_UUID, submissionId, withCrop, writeClaim } from '../ledger';
 import { canonical, literal } from '../input';
 import { readRecords, recordKey } from '../records';
 import { refileRuns } from './runs';
-import { FORM_TEXT_LONGEST, anchoredForm, representationId, structureKey, typed, written, type FormProblem, type Representation } from '../representation';
+import { structureId } from '../structureId';
+import { structureCanonMatches, structureOfDescription } from '../structureCanon';
+import { FORM_TEXT_LONGEST, anchoredForm, formText, isSequence, representationId, structureKey, typed, written, type FormProblem, type Representation } from '../representation';
+export { structureId };
 
 type Json = Record<string, any>;
 export type ClaimTools = {
@@ -297,12 +300,11 @@ async function namingId(form: string) {
 }
 
 /** The grapheme a new claim names: the head its key is filed under, so a claim made on a page read, or
- *  kept on a device, before its key joined another family is the head's. 422 for a character the site
- *  does not hold. */
-async function claimedHead(env: Env, key: unknown, tools: ClaimTools): Promise<string> {
-  if (!graphemeKey(key)) return tools.fail(422, 'Name a grapheme by its code points.');
-  const head = (await keyHeads(env, [key], { fresh: true })).get(key)!;
-  return (await headKeys(env, [head])).length ? head : tools.fail(422, 'No such character.');
+ *  kept on a device, before its key joined another family is the head's. A valid character the site
+ *  does not hold yet is flagged with `create: true` so the save inserts it into `graphemes`. */
+async function claimedHead(env: Env, key: unknown, tools: ClaimTools): Promise<{ head: string; create: boolean }> {
+  const resolved = await resolveGrapheme(env, key);
+  return resolved ?? tools.fail(422, 'Name a grapheme by its code points.');
 }
 /** Set the reader's grapheme for one crop, named by its key (`U+5F8C`), or take back their own claim
  *  with `grapheme: null`; answer with the crop's grapheme slot and the grapheme the save took back. */
@@ -318,12 +320,14 @@ export async function setGrapheme(env: Env, input: Json, named: string, actor: s
     return { id: publicId(crop), grapheme_claim: (await cropGraphemes(env, [crop])).get(crop) ?? null, replaced: saved.replaced ?? null };
   }
   let member: Member | null = null;
+  let createGrapheme: string | null = null;
   if (input.grapheme !== null) {
     if (typeof input.grapheme === 'string' && GRAPHEME_STATES.has(input.grapheme)) {
       member = { object: null, value: input.grapheme, confidence: null, confidence_scheme: null };
       checkClaims('has_grapheme', [member], {}, tools.fail);
     } else {
-      const grapheme = await claimedHead(env, input.grapheme, tools);
+      const { head: grapheme, create } = await claimedHead(env, input.grapheme, tools);
+      if (create) createGrapheme = grapheme;
       member = { object: grapheme, value: null, confidence: null, confidence_scheme: null };
       checkClaims('has_grapheme', [member], { [grapheme]: 'grapheme' }, tools.fail);
     }
@@ -335,6 +339,7 @@ export async function setGrapheme(env: Env, input: Json, named: string, actor: s
   const at = new Date().toISOString();
   const plan = member ? await planClaim(env, { key, actor, crop, predicate: 'has_grapheme', scope: '', members: [member], at, method: 'crop-page' }, ledger)
     : await planAction(env, { key, actor, target: own!.id, action: 'retract', reason: 'cleared', admin: false, at }, ledger);
+  if (createGrapheme) plan.statements.unshift(ensureGraphemeStatement(env, createGrapheme));
   const result = await commitPlan(env, { key, actor, signature, at }, plan, { submission: key, crop: crop.id, cut: crop.cut, replaced: own?.object ?? ownState(own) }, ledger);
   return { id: publicId(crop.id), grapheme_claim: (await cropGraphemes(env, [crop.id])).get(crop.id) ?? null, replaced: result.replaced ?? null };
 }
@@ -416,16 +421,18 @@ export async function setWrittenFor(env: Env, input: Json, form: string, actor: 
   const ledger = ledgerTools(env, tools, ctx);
   const id = submissionId(input, tools), key = actor + ':' + id, signature = tools.canonical({ form, input });
   const saved = await savedSubmission(env, key, signature, tools.fail);
-  if (saved) return { id: form, grapheme: (await keyHeads(env, [input.grapheme], { fresh: true })).get(input.grapheme), written_for: await writtenForOf(env, form), replaced: saved.replaced ?? null };
+  if (saved) return { id: form, grapheme: saved.grapheme ?? (await resolveGrapheme(env, input.grapheme))?.head ?? (await keyHeads(env, [input.grapheme], { fresh: true })).get(input.grapheme),
+    written_for: await writtenForOf(env, form), replaced: saved.replaced ?? null };
   if (!FORM_ID.test(form) || !await env.ATLAS.prepare('SELECT 1 FROM forms WHERE id=?').bind(form).first()) tools.fail(404, 'No such form.');
-  const named = input.grapheme == null ? null : tools.text(input.grapheme, 64, 'grapheme', true)!;
+  const named = input.grapheme == null ? null : tools.text(input.grapheme, FORM_TEXT_LONGEST, 'grapheme', true)!;
   if (!graphemeKey(named)) return tools.fail(422, 'Name a grapheme by its code points.');
   const remove = input.remove === true;
   const ownOf = (grapheme: string) => env.ATLAS.prepare(ownWrittenForQuery(ownedActors(actor))).bind(form, grapheme, actor).first<{ id: string }>();
-  // A claim is taken back by the key it was recorded under, or by one that key heads.
-  let grapheme = remove ? named : await claimedHead(env, named, tools), own = await ownOf(grapheme);
+  // A claim is taken back by the key it was recorded under, or by one that key heads (or a drawn form's head).
+  const resolved = remove ? null : await claimedHead(env, named, tools);
+  let grapheme = remove ? named : resolved!.head, own = await ownOf(grapheme);
   if (remove && !own) {
-    const head = (await keyHeads(env, [named], { fresh: true })).get(named)!;
+    const head = (await resolveGrapheme(env, named))?.head ?? (await keyHeads(env, [named], { fresh: true })).get(named)!;
     if (head !== named) { grapheme = head; own = await ownOf(head); }
   }
   const linked = (await writtenForOf(env, form)).some(value => value.grapheme === grapheme);
@@ -435,7 +442,7 @@ export async function setWrittenFor(env: Env, input: Json, form: string, actor: 
   // the answer is saved so a retry reads it.
   if (!remove && own && linked) {
     await env.ATLAS.prepare('INSERT OR IGNORE INTO ledger_submissions(id,actor,request,response,at) VALUES(?,?,?,?,?)')
-      .bind(key, actor, signature, JSON.stringify({ submission: key, subject: form, replaced: null }), at).run();
+      .bind(key, actor, signature, JSON.stringify({ submission: key, subject: form, grapheme, replaced: null }), at).run();
     return { id: form, grapheme, written_for: await writtenForOf(env, form), replaced: null };
   }
   const plan: Plan = { statements: [], keys: [] };
@@ -450,15 +457,16 @@ export async function setWrittenFor(env: Env, input: Json, form: string, actor: 
     const claim = await planSubjectClaim(env, { key, actor, subject: form, predicate: 'written_for', scope: '', members: [member],
       at, method: 'form-picker' }, ledger);
     plan.statements.push(...claim.statements); plan.keys.push(...claim.keys);
+    if (resolved?.create) plan.statements.unshift(ensureGraphemeStatement(env, grapheme));
   }
-  await commitPlan(env, { key, actor, signature, at }, plan, { submission: key, subject: form, replaced: remove ? grapheme : null }, ledger);
+  await commitPlan(env, { key, actor, signature, at }, plan, { submission: key, subject: form, grapheme, replaced: remove ? grapheme : null }, ledger);
   return { id: form, grapheme, written_for: await writtenForOf(env, form), replaced: remove ? grapheme : null };
 }
 
 // A form's `has_structure` claims: the 構形 the form is filed under (docs/decisions/0012-structure-layer.md).
-// A structure is named by a character that has it, or by a description the reference load read (a
-// form's own, when a reviewer typed one), since the Worker reads structures and derives none; one a
-// claim has already named is also named by its id.
+// A structure is named by a character that has it, or by a description the reference load read or the
+// Worker derives from its IDS (a form's own, when a reviewer typed one); one a claim has already
+// named is also named by its id.
 export const structuresQuery = () => `SELECT c.status,c.members,c.claims FROM current_claims c
   WHERE c.subject=? AND c.predicate='has_structure' AND c.scope=''`;
 export { structureLabelsQuery };
@@ -508,11 +516,6 @@ export async function claimedStructures(env: Env, names: string[]): Promise<Map<
 export const ownStructuresQuery = (owned: string) => `SELECT a.id,a.slot FROM assertions a WHERE a.subject=? AND a.predicate='has_structure'
   AND a.scope='' AND (a.asserted_by=? OR a.asserted_by IN ${owned})
   AND NOT EXISTS (SELECT 1 FROM assertion_actions x WHERE x.assertion=a.id AND x.action='retract') ORDER BY a.rowid DESC`;
-/** The id `glyph_atlas.structures` gives a label under a scheme and a policy. */
-export async function structureId(label: string, scheme: string, policy: string) {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`structure\n${label}\n${scheme}\n${policy}`));
-  return 'st:' + [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('').slice(0, 32);
-}
 const STRUCTURE_ID = /^st:[0-9a-f]{32}$/;
 const SELECTORS = /[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu;
 const UNSTRUCTURED = /[〾㇯]/u;
@@ -520,7 +523,8 @@ const UNSTRUCTURED = /[〾㇯]/u;
 export const CUSTOM_STRUCTURE = { scheme: 'custom-ids', version: '1', policy: 'custom-v1' } as const;
 type StructureSource = NonNullable<Awaited<ReturnType<typeof structureSource>>>;
 /** Validates and normalizes a reader-written 構形 label: variation selectors are dropped, custom
- *  parts and compatibility ideographs are normalized, and approximate/subtracting operators are refused. */
+ *  parts, compatibility ideographs and curated lossless component folds are normalized, and
+ *  approximate/subtracting operators are refused. */
 export function customStructureLabel(raw: string, fail: ClaimTools['fail']): string {
   const cleaned = raw.trim().normalize('NFC').replace(SELECTORS, '');
   const value = typed(cleaned);
@@ -557,7 +561,15 @@ async function namedStructure(env: Env, input: Json, tools: ClaimTools, ctx: Exe
   const source = read ?? tools.fail(503, 'The structures are being loaded.');
   // A regional shape is a spelling of its character's structure.
   if (of !== null && !(described?.shapes ?? []).some(one => one.text === char)) tools.fail(422, `${char} is no shape of ${of}.`);
-  const structure: { id: string; label: string } = described?.structure ?? tools.fail(422, `No structure is known for ${char}.`);
+  let structure: { id: string; label: string } | null = described?.structure ?? null;
+  if (!structure && of === null) {
+    const key = structureKey(char);
+    // A description absent from the shards when the bundled tables are from another reference load
+    // names no structure yet; the next load brings both together.
+    if (isSequence(key) && !structureCanonMatches(source)) tools.fail(503, 'The structures are being loaded.');
+    structure = await structureOfDescription(key, source);
+  }
+  if (!structure) tools.fail(422, `No structure is known for ${char}.`);
   // A shard and a policy from two loads would name a row its id does not describe.
   if (await structureId(structure.label, source.scheme, source.policy) !== structure.id) tools.fail(503, 'The structures are being loaded.');
   if (input.head !== true) return { structure, source };
@@ -577,6 +589,16 @@ const structureRow = (env: Env, structure: { id: string; label: string }, source
  *  are taken back in the same save, so the form moves. `replaced` lists the structures of the claims
  *  taken back. A structure's row is written with its first claim, under the version the policy object
  *  names at that moment. */
+/** Forms explicitly dissociated from their derived structure (`form_dissociations`). */
+export async function dissociatedFormsOf(env: Env, names: string[]): Promise<Set<string>> {
+  const unique = [...new Set(names.map(n => (n ?? '').trim().normalize('NFC')).filter(Boolean))];
+  if (!unique.length) return new Set();
+  const rows = (await env.ATLAS.prepare(
+    `SELECT form FROM form_dissociations WHERE form IN (SELECT value FROM json_each(?))`
+  ).bind(JSON.stringify(unique)).all<{ form: string }>()).results;
+  return new Set(rows.map(r => r.form));
+}
+
 export async function setStructure(env: Env, input: Json, named: string, actor: string, tools: ClaimTools, ctx?: ExecutionContext) {
   const ledger = ledgerTools(env, tools, ctx);
   const id = submissionId(input, tools), key = actor + ':' + id, signature = tools.canonical({ form: named, structure: input });
@@ -589,19 +611,37 @@ export async function setStructure(env: Env, input: Json, named: string, actor: 
   const form = representation ? await anchoredForm(await representationId(representation)) : named;
   const saved = await savedSubmission(env, key, signature, tools.fail);
   if (saved) return { id: form, structures: await structuresOf(env, form), replaced: saved.replaced ?? [] };
-  const remove = input.remove === true, replace = input.replace === true && !remove;
+  const dissociate = input.dissociate === true;
+  const remove = input.remove === true && !dissociate, replace = input.replace === true && !remove && !dissociate;
   const exists = Boolean(await env.ATLAS.prepare('SELECT 1 FROM forms WHERE id=?').bind(form).first());
   if (!exists && !representation) tools.fail(404, 'No such form.');
+  const at = new Date().toISOString();
+  if (dissociate) {
+    const rawForm = representation?.value ?? formText(named.trim());
+    const mine = exists ? (await env.ATLAS.prepare(ownStructuresQuery(ownedActors(actor))).bind(form, actor).all<{ id: string; slot: string }>()).results : [];
+    const plan: Plan = { statements: [], keys: [] };
+    for (const claim of mine) {
+      const retract = await planAction(env, { key: key + '/retract/' + claim.id, actor, target: claim.id, action: 'retract',
+        reason: 'dissociated', admin: false, at }, ledger);
+      plan.statements.push(...retract.statements); plan.keys.push(...retract.keys);
+    }
+    plan.statements.push(env.ATLAS.prepare(
+      `INSERT INTO form_dissociations (form, dissociated_by, dissociated_at) VALUES (?, ?, ?)
+       ON CONFLICT(form) DO UPDATE SET dissociated_by=excluded.dissociated_by, dissociated_at=excluded.dissociated_at`
+    ).bind(rawForm, actor, at));
+    await commitPlan(env, { key, actor, signature, at }, plan, { submission: key, subject: form, replaced: mine.map(c => c.slot), dissociated: true }, ledger);
+    return { id: form, structures: await structuresOf(env, form), replaced: mine.map(c => c.slot), dissociated: true };
+  }
   const { structure, source } = await namedStructure(env, input, tools, ctx, !remove);
   const mine = exists ? (await env.ATLAS.prepare(ownStructuresQuery(ownedActors(actor))).bind(form, actor).all<{ id: string; slot: string }>()).results : [];
   const own = mine.find(claim => claim.slot === structure.id);
   const others = replace ? mine.filter(claim => claim.slot !== structure.id) : [];
   const held = exists && (await structuresOf(env, form)).some(value => value.structure === structure.id);
   if (remove && !own) tools.fail(409, 'You have not said this form has this structure.');
-  const at = new Date().toISOString();
   if (!remove && own && held && !others.length) {
     await env.ATLAS.prepare('INSERT OR IGNORE INTO ledger_submissions(id,actor,request,response,at) VALUES(?,?,?,?,?)')
       .bind(key, actor, signature, JSON.stringify({ submission: key, subject: form, replaced: [] }), at).run();
+    if (representation?.value) await env.ATLAS.prepare('DELETE FROM form_dissociations WHERE form=?').bind(representation.value).run().catch(() => {});
     return { id: form, structures: await structuresOf(env, form), replaced: [] };
   }
   const plan: Plan = { statements: [], keys: [] };
@@ -620,10 +660,155 @@ export async function setStructure(env: Env, input: Json, named: string, actor: 
     const claim = await planSubjectClaim(env, { key, actor, subject: form, predicate: 'has_structure', scope: '', members: [member],
       at, method: 'form-picker' }, ledger);
     plan.statements.push(...claim.statements); plan.keys.push(...claim.keys);
+    if (representation?.value) {
+      plan.statements.push(env.ATLAS.prepare('DELETE FROM form_dissociations WHERE form=?').bind(representation.value));
+    }
   }
   const replaced = remove ? [structure.id] : [...new Set(others.map(claim => claim.slot))];
   await commitPlan(env, { key, actor, signature, at }, plan, { submission: key, subject: form, replaced }, ledger);
   return { id: form, structures: await structuresOf(env, form), replaced };
+}
+
+export const STRUCTURE_BATCH_MAX = 48;
+export const existingFormsQuery = () => 'SELECT f.id FROM json_each(?) j JOIN forms f ON f.id=j.value';
+export const ownStructuresBatchQuery = (owned: string) => `SELECT a.subject,a.id,a.slot FROM json_each(?1) j
+  JOIN assertions a ON a.subject=j.value AND a.predicate='has_structure' AND a.scope=''
+  WHERE (a.asserted_by=?2 OR a.asserted_by IN ${owned})
+    AND NOT EXISTS (SELECT 1 FROM assertion_actions x WHERE x.assertion=a.id AND x.action='retract')`;
+const retractOtherStructures = (env: Env, key: string, actor: string, at: string, form: string, keepSlot: string, reason: string) =>
+  env.ATLAS.prepare(`INSERT INTO assertion_actions(id,submission,assertion,action,actor,at,reason)
+    SELECT 'cf:'||${SQL_UUID},?1,a.id,'retract',?2,?3,?4 FROM assertions a
+    WHERE a.subject=?5 AND a.predicate='has_structure' AND a.scope='' AND a.slot!=?6
+      AND (a.asserted_by=?2 OR a.asserted_by IN ${ownedActors(actor)})
+      AND NOT EXISTS (SELECT 1 FROM assertion_actions x WHERE x.assertion=a.id AND x.action='retract')`)
+    .bind(key + '/retract', actor, at, reason, form, keepSlot);
+const retractOneStructure = (env: Env, key: string, actor: string, at: string, form: string, slot: string, reason: string) =>
+  env.ATLAS.prepare(`INSERT INTO assertion_actions(id,submission,assertion,action,actor,at,reason)
+    SELECT 'cf:'||${SQL_UUID},?1,a.id,'retract',?2,?3,?4 FROM assertions a
+    WHERE a.subject=?5 AND a.predicate='has_structure' AND a.scope='' AND a.slot=?6
+      AND (a.asserted_by=?2 OR a.asserted_by IN ${ownedActors(actor)})
+      AND NOT EXISTS (SELECT 1 FROM assertion_actions x WHERE x.assertion=a.id AND x.action='retract')`)
+    .bind(key + '/retract', actor, at, reason, form, slot);
+/** Move or clear `actor`'s `has_structure` claims on up to `STRUCTURE_BATCH_MAX` forms in one
+ *  atomic ledger submission (used when renaming or dissolving a 構形 folder). Each move names `form`
+ *  (id or written text), a target structure (as `setStructure` names one), and optionally `remove`
+ *  (to retract the reader's own filing on that form; forms the reader has not filed are skipped). */
+export async function setStructuresBatch(env: Env, input: Json, actor: string, tools: ClaimTools, ctx?: ExecutionContext) {
+  const ledger = ledgerTools(env, tools, ctx);
+  const id = submissionId(input, tools), key = actor + ':' + id, signature = tools.canonical({ structure_batch: input });
+  const saved = await savedSubmission(env, key, signature, tools.fail);
+  if (saved) return { id, moved: saved.moved ?? 0, removed: saved.removed ?? 0 };
+  const raw = input.moves;
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > STRUCTURE_BATCH_MAX) {
+    tools.fail(422, `A batch names 1–${STRUCTURE_BATCH_MAX} forms.`);
+  }
+  type ParsedMove = {
+    form: string;
+    representation: Representation | null;
+    remove: boolean;
+    replace: boolean;
+    targetKey: string;
+    entry: Json;
+  };
+  const parsed: ParsedMove[] = [];
+  const seenForms = new Set<string>();
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) tools.fail(422, 'Name a form and a structure.');
+    const named = tools.text((entry as Json).form, FORM_TEXT_LONGEST, 'form', true)!;
+    let representation: Representation | null = null;
+    if (!FORM_ID.test(named)) {
+      const value = typed(tools.literal(named));
+      if (typeof value === 'string') tools.fail(422, PROBLEMS[value]);
+      representation = value as Representation;
+    }
+    const form = representation ? await anchoredForm(await representationId(representation)) : named;
+    if (seenForms.has(form)) tools.fail(422, 'A batch names each form once.');
+    seenForms.add(form);
+    const remove = (entry as Json).remove === true;
+    const targetKey = tools.canonical({
+      structure: (entry as Json).structure ?? null,
+      label: (entry as Json).label ?? null,
+      char: (entry as Json).char ?? null,
+      of: (entry as Json).of ?? null,
+      head: (entry as Json).head === true,
+      known: !remove,
+    });
+    parsed.push({ form, representation, remove, replace: !remove, targetKey, entry: entry as Json });
+  }
+  const formIds = parsed.map(m => m.form);
+  const [existingRows, ownRows, currentRows] = await Promise.all([
+    env.ATLAS.prepare(existingFormsQuery()).bind(JSON.stringify(formIds)).all<{ id: string }>(),
+    env.ATLAS.prepare(ownStructuresBatchQuery(ownedActors(actor))).bind(JSON.stringify(formIds), actor).all<{ subject: string; id: string; slot: string }>(),
+    env.ATLAS.prepare(claimedStructuresQuery()).bind(JSON.stringify(formIds)).all<{ form: string; structure: string | null; status: string }>(),
+  ]);
+  const existing = new Set(existingRows.results.map(r => r.id));
+  for (const move of parsed) if (!existing.has(move.form) && !move.representation) tools.fail(404, 'No such form.');
+  const ownByForm = new Map<string, { id: string; slot: string }[]>();
+  for (const row of ownRows.results) {
+    const list = ownByForm.get(row.subject) ?? [];
+    list.push({ id: row.id, slot: row.slot });
+    ownByForm.set(row.subject, list);
+  }
+  const heldByForm = new Map<string, Set<string>>();
+  for (const row of currentRows.results) {
+    if (!FILED.has(row.status) || !row.structure) continue;
+    let set = heldByForm.get(row.form);
+    if (!set) heldByForm.set(row.form, set = new Set());
+    set.add(row.structure);
+  }
+  const resolvedTargets = new Map<string, Awaited<ReturnType<typeof namedStructure>>>();
+  for (const move of parsed) {
+    if (!resolvedTargets.has(move.targetKey)) {
+      resolvedTargets.set(move.targetKey, await namedStructure(env, move.entry, tools, ctx, !move.remove));
+    }
+  }
+  const at = new Date().toISOString();
+  const plan: Plan = { statements: [], keys: [] };
+  const namedForms = new Set<string>();
+  const writtenStructures = new Set<string>();
+  let moved = 0, removed = 0;
+  for (const move of parsed) {
+    const { structure, source } = resolvedTargets.get(move.targetKey)!;
+    const mine = ownByForm.get(move.form) ?? [];
+    const own = mine.find(claim => claim.slot === structure.id);
+    const others = move.replace ? mine.filter(claim => claim.slot !== structure.id) : [];
+    const held = heldByForm.get(move.form)?.has(structure.id) ?? false;
+    if (move.remove) {
+      if (!own) continue;
+      plan.statements.push(retractOneStructure(env, key, actor, at, move.form, structure.id, 'cleared'));
+      plan.keys.push([move.form, 'has_structure', '', structure.id]);
+      removed += 1;
+      continue;
+    }
+    // Atomically retract any other live has_structure claims by this actor inside the D1 batch
+    // so concurrent moves cannot leave conflicting filings for the same form.
+    plan.statements.push(retractOtherStructures(env, key, actor, at, move.form, structure.id, 'replaced'));
+    for (const claim of others) plan.keys.push([move.form, 'has_structure', '', claim.slot]);
+    if (own && held && !others.length) continue;
+    const again = Boolean(own) && !held;
+    if (again) {
+      plan.statements.push(retractOneStructure(env, key, actor, at, move.form, structure.id, 'replaced'));
+      plan.keys.push([move.form, 'has_structure', '', structure.id]);
+    }
+    if (!own || again) {
+      if (!existing.has(move.form) && !namedForms.has(move.form)) {
+        namedForms.add(move.form);
+        await planNaming(env, { key, actor, representation: move.representation!, at }, plan);
+      }
+      const member: Member = { object: structure.id, value: null, confidence: null, confidence_scheme: null };
+      checkClaims('has_structure', [member], { [structure.id]: 'structure' }, tools.fail);
+      if (source && !writtenStructures.has(structure.id)) {
+        writtenStructures.add(structure.id);
+        plan.statements.push(structureRow(env, structure, source, actor, at));
+      }
+      const claim = await planSubjectClaim(env, { key, actor, subject: move.form, predicate: 'has_structure', scope: '', members: [member],
+        at, method: 'form-picker' }, ledger);
+      plan.statements.push(...claim.statements); plan.keys.push(...claim.keys);
+    }
+    moved += 1;
+  }
+  await commitPlan(env, { key, actor, signature, at }, plan, { submission: key, moved, removed }, ledger);
+  return { id, moved, removed };
 }
 
 // A structure's `folds_into` claim: a reader's word that it is one 構形 with another and stands under
@@ -640,12 +825,8 @@ export const foldsQuery = () => `WITH RECURSIVE reach(id,depth) AS (SELECT j.val
 // A chain longer than one read follows is read on from where the read stopped, this many times.
 const FOLD_READS = 4;
 export type Fold = { head: { id: string; label: string }; by: string[]; path: string[] };
-/** Where each of these structures stands now: the structure at the end of its folds, with who folded
- *  it (its own fold, not the ones after it) and the structures its folds pass through, the end
- *  among them (`path`). A structure that folds nowhere is not in the answer; folds that lead round
- *  stop at the lowest id among them. */
-export async function foldsOf(env: Env, ids: string[]): Promise<Map<string, Fold>> {
-  const found = new Map<string, Fold>();
+export type FoldGraphEntry = Fold & { direct: { id: string; label: string } };
+async function readFoldRows(env: Env, ids: string[]) {
   type Row = { id: string; head: string; claims: string; label: string | null; depth: number };
   const rows = new Map<string, Row>();
   for (let from = [...new Set(ids)], read = 0; from.length && read < FOLD_READS; read++) {
@@ -655,6 +836,15 @@ export async function foldsOf(env: Env, ids: string[]): Promise<Map<string, Fold
     from = [...new Set(more.filter(row => row.depth >= FOLD_DEPTH && !rows.has(row.head)).map(row => row.head))];
   }
   const labels = new Map([...rows.values()].map(row => [row.head, row.label ?? '']));
+  return { rows, labels };
+}
+/** Where each of these structures stands now: the structure at the end of its folds, with who folded
+ *  it (its own fold, not the ones after it) and the structures its folds pass through, the end
+ *  among them (`path`). A structure that folds nowhere is not in the answer; folds that lead round
+ *  stop at the lowest id among them. */
+export async function foldsOf(env: Env, ids: string[]): Promise<Map<string, Fold>> {
+  const found = new Map<string, Fold>();
+  const { rows, labels } = await readFoldRows(env, ids);
   for (const id of new Set(ids)) {
     const first = rows.get(id);
     if (!first) continue;
@@ -668,15 +858,35 @@ export async function foldsOf(env: Env, ids: string[]): Promise<Map<string, Fold
   }
   return found;
 }
+/** Like `foldsOf`, but includes every intermediate structure met along each chain and each node's
+ *  immediate parent (`direct`) so multi-layer nested folds can be reconstructed faithfully. */
+export async function foldGraphOf(env: Env, ids: string[]): Promise<Map<string, FoldGraphEntry>> {
+  const found = new Map<string, FoldGraphEntry>();
+  const { rows, labels } = await readFoldRows(env, ids);
+  for (const id of new Set([...ids, ...rows.keys()])) {
+    const first = rows.get(id);
+    if (!first) continue;
+    const seen = [id];
+    while (rows.has(seen.at(-1)!) && !seen.includes(rows.get(seen.at(-1)!)!.head)) seen.push(rows.get(seen.at(-1)!)!.head);
+    const back = rows.get(seen.at(-1)!)?.head, end = back === undefined ? seen.at(-1)! : seen.slice(seen.indexOf(back)).sort()[0];
+    if (end === id) continue;
+    found.set(id, { head: { id: end, label: labels.get(end) ?? '' }, direct: { id: first.head, label: labels.get(first.head) ?? '' },
+      path: seen.slice(1), by: [...new Set((JSON.parse(first.claims) as Json[]).filter(c => c.standing).map(c => c.asserted_by as string))] });
+  }
+  return found;
+}
 // The label of the structure another layout of the same parts stands under: 辵 beside X (⿰辵禺) or
 // whole under it (⿺辵土) under ⿺辶X. `glyph_atlas.structures.head` answers the same.
 const headOf = (label: string) => /^[⿰⿺]辵/u.test(label) ? '⿺辶' + label.slice(2) : label.startsWith('⿲辵') ? '⿺辶⿰' + label.slice(2) : null;
 type Named = { id: string; label: string };
+export type StandingAncestor = { id: string; label: string; parent: string; by: string[] };
 /** Where each named structure stands, null for one that stands on its own: at the end of the readers'
- *  folds and of the layouts, a reader's fold first. A layout whose head a reader folded into it stands
- *  on its own. `source` gives what the structures were read under, without which no layout is known. */
-export async function standingOf(named: Named[], source: () => Promise<{ scheme: string; policy: string } | null>, folds: (ids: string[]) => Promise<Map<string, Fold>>) {
-  const heads = new Map<string, Named>(), folded = new Map<string, Fold>(), asked = new Set<string>();
+ *  folds and of the layouts, a reader's fold first. Also returns the immediate `parent` and any
+ *  intermediate `ancestors` between the structure and `head` so multi-layer nesting is preserved.
+ *  A layout whose head a reader folded into it stands on its own. `source` gives what the structures
+ *  were read under, without which no layout is known. */
+export async function standingOf(named: Named[], source: () => Promise<{ scheme: string; policy: string } | null>, folds: (ids: string[]) => Promise<Map<string, Fold & { direct?: { id: string; label: string } }>>) {
+  const heads = new Map<string, Named>(), folded = new Map<string, Fold & { direct?: { id: string; label: string } }>(), asked = new Set<string>();
   for (let reading = named; reading.length;) {
     for (const { id, label } of reading) {
       const head = heads.has(id) ? null : headOf(label), read = head && await source();
@@ -684,22 +894,35 @@ export async function standingOf(named: Named[], source: () => Promise<{ scheme:
     }
     const wanted = [...new Set(reading.flatMap(({ id }) => [id, heads.get(id)?.id ?? id]))].filter(id => !asked.has(id));
     for (const id of wanted) asked.add(id);
-    const more = wanted.length ? await folds(wanted) : new Map<string, Fold>();
+    const more = wanted.length ? await folds(wanted) : new Map<string, Fold & { direct?: { id: string; label: string } }>();
     for (const [id, fold] of more) folded.set(id, fold);
-    reading = [...more.values()].map(fold => fold.head).filter(head => !asked.has(head.id));
+    reading = [...more.values()].flatMap(fold => fold.direct ? [fold.direct, fold.head] : [fold.head]).filter(target => !asked.has(target.id));
   }
-  return (structure: Named): { head: Named; by: string[] } | null => {
+  return (structure: Named): { head: Named; parent: Named; by: string[]; ancestors: StandingAncestor[] } | null => {
     const path: Named[] = [structure];
     for (;;) {
       const at = path.at(-1)!.id, fold = folded.get(at), head = heads.get(at);
-      const next = fold?.head ?? (head && !folded.get(head.id)?.path.includes(at) ? head : null);
+      const next = fold ? (fold.direct ?? fold.head) : (head && !folded.get(head.id)?.path.includes(at) ? head : null);
       if (!next) break;
       const seen = path.findIndex(one => one.id === next.id);
-      if (seen >= 0) { path.push(path.slice(seen).sort((a, b) => a.id < b.id ? -1 : 1)[0]); break; }
+      if (seen >= 0) {
+        const end = path.slice(seen).sort((a, b) => a.id < b.id ? -1 : 1)[0]!;
+        return end.id === structure.id ? null : { head: { id: end.id, label: end.label }, parent: { id: end.id, label: end.label },
+          by: folded.get(structure.id)?.by ?? [], ancestors: [] };
+      }
       path.push(next);
     }
     const head = path.at(-1)!;
-    return head.id === structure.id ? null : { head: { id: head.id, label: head.label }, by: folded.get(structure.id)?.by ?? [] };
+    if (head.id === structure.id) return null;
+    const parent = path[1]!;
+    const ancestors: StandingAncestor[] = path.slice(1, -1).map((node, i) => ({
+      id: node.id,
+      label: node.label,
+      parent: path[i + 2]!.id,
+      by: folded.get(node.id)?.by ?? [],
+    }));
+    return { head: { id: head.id, label: head.label }, parent: { id: parent.id, label: parent.label },
+      by: folded.get(structure.id)?.by ?? [], ancestors };
   };
 }
 // The actor's own live fold of a structure: one range of `assertion_slot`.
@@ -877,12 +1100,372 @@ export async function bookDates(env: Env, book: number | null): Promise<Json> {
   return { dating, ...(dates.length ? { dates } : {}) };
 }
 
+const STRUCTURE_ORDER_MAX = 128;
+const STRUCTURE_ID_RE = /^st:[0-9a-f]{32}$/;
+
+/** The reader-defined display order of 構形 ids for `grapheme`, or an empty list when none is saved. */
+export async function structureOrderOf(env: Env, grapheme: string): Promise<string[]> {
+  const key = (grapheme ?? '').trim().normalize('NFC');
+  if (!key) return [];
+  const row = await env.ATLAS.prepare('SELECT order_json FROM structure_orders WHERE grapheme=?')
+    .bind(key).first<{ order_json: string }>();
+  if (!row?.order_json) return [];
+  try {
+    const parsed = JSON.parse(row.order_json);
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string' && STRUCTURE_ID_RE.test(id)) : [];
+  } catch { return []; }
+}
+
+/** Saves (or clears when `order` is empty) the display order of 構形 trays for a grapheme. */
+export async function setStructureOrder(env: Env, input: Json, actor: string, tools: ClaimTools) {
+  const grapheme = typeof input.grapheme === 'string' ? input.grapheme.trim().normalize('NFC') : '';
+  if (!grapheme || [...grapheme].length > 16) tools.fail(422, 'Name a grapheme.');
+  if (!Array.isArray(input.order)) tools.fail(422, 'Provide an order array.');
+  const seen = new Set<string>();
+  const order: string[] = [];
+  for (const item of input.order) {
+    if (typeof item !== 'string' || !STRUCTURE_ID_RE.test(item)) tools.fail(422, 'Invalid structure id.');
+    if (!seen.has(item)) { seen.add(item); order.push(item); }
+    if (order.length > STRUCTURE_ORDER_MAX) tools.fail(422, 'Too many structures in order.');
+  }
+  const now = new Date().toISOString();
+  if (!order.length) {
+    await env.ATLAS.prepare('DELETE FROM structure_orders WHERE grapheme=?').bind(grapheme).run();
+  } else {
+    await env.ATLAS.prepare(
+      `INSERT INTO structure_orders (grapheme, order_json, updated_by, updated_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(grapheme) DO UPDATE SET order_json=excluded.order_json, updated_by=excluded.updated_by, updated_at=excluded.updated_at`
+    ).bind(grapheme, JSON.stringify(order), actor, now).run();
+  }
+  return { grapheme, order };
+}
+
+export type FormLink = { a: string; b: string; by: string };
+
+/** Reads equivalence links touching any of `forms` (by indexed `form_a` and `form_b` lookups). */
+export async function formLinksOf(env: Env, forms: string[]): Promise<FormLink[]> {
+  const unique = [...new Set(forms.map(f => formText((f ?? '').trim())).filter(Boolean))];
+  if (!unique.length) return [];
+  const jsonList = JSON.stringify(unique);
+  const rows = (await env.ATLAS.prepare(
+    `SELECT form_a, form_b, created_by FROM form_links
+     WHERE form_a IN (SELECT value FROM json_each(?))
+     UNION
+     SELECT form_a, form_b, created_by FROM form_links
+     WHERE form_b IN (SELECT value FROM json_each(?))`
+  ).bind(jsonList, jsonList).all<{ form_a: string; form_b: string; created_by: string }>()).results;
+  return rows.map(r => ({ a: r.form_a, b: r.form_b, by: r.created_by }));
+}
+
+/** Links or unlinks two written forms as equivalent aliases (`POST /atlas/forms/links`). */
+export async function setFormLink(env: Env, input: Json, actor: string, tools: ClaimTools) {
+  const rawA = typeof input.a === 'string' ? input.a.trim().normalize('NFC') : '';
+  const rawB = typeof input.b === 'string' ? input.b.trim().normalize('NFC') : '';
+  if (!rawA || !rawB || [...rawA].length > 64 || [...rawB].length > 64) tools.fail(422, 'Name two forms.');
+  if (rawA === rawB) tools.fail(422, 'A form cannot link to itself.');
+  const [formA, formB] = rawA < rawB ? [rawA, rawB] : [rawB, rawA];
+  const grapheme = typeof input.grapheme === 'string' ? input.grapheme.trim().normalize('NFC').slice(0, 16) : '';
+  const remove = Boolean(input.remove);
+  if (remove) {
+    await env.ATLAS.prepare('DELETE FROM form_links WHERE form_a=? AND form_b=?').bind(formA, formB).run();
+    return { a: formA, b: formB, linked: false };
+  }
+  const now = new Date().toISOString();
+  await env.ATLAS.prepare(
+    `INSERT INTO form_links (form_a, form_b, grapheme, created_by, created_at)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(form_a, form_b) DO NOTHING`
+  ).bind(formA, formB, grapheme, actor, now).run();
+  return { a: formA, b: formB, linked: true, by: actor };
+}
+
+/** Extra forms added by readers to a grapheme's 構形 arrangement board (`structure_board_forms`). */
+export async function boardFormsOf(env: Env, grapheme: string): Promise<string[]> {
+  const key = (grapheme ?? '').trim().normalize('NFC');
+  if (!key) return [];
+  const rows = (await env.ATLAS.prepare(
+    `SELECT form FROM structure_board_forms WHERE grapheme=? ORDER BY added_at ASC, form ASC`
+  ).bind(key).all<{ form: string }>()).results;
+  return rows.map(r => r.form);
+}
+
+/** Adds or removes an extra form on a grapheme's 構形 board (`POST /atlas/structures/forms`). */
+export async function setStructureBoardForm(env: Env, input: Json, actor: string, tools: ClaimTools) {
+  const grapheme = typeof input.grapheme === 'string' ? input.grapheme.trim().normalize('NFC') : '';
+  const form = typeof input.form === 'string' ? formText(input.form.trim()) : '';
+  if (!grapheme || [...grapheme].length > 16) tools.fail(422, 'Name a grapheme.');
+  if (!form || [...form].length > 64) tools.fail(422, 'Name a form.');
+  const remove = Boolean(input.remove);
+  if (remove) {
+    await env.ATLAS.prepare('DELETE FROM structure_board_forms WHERE grapheme=? AND form=?').bind(grapheme, form).run();
+    return { grapheme, form, present: false };
+  }
+  const now = new Date().toISOString();
+  await env.ATLAS.prepare(
+    `INSERT INTO structure_board_forms (grapheme, form, added_by, added_at)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(grapheme, form) DO NOTHING`
+  ).bind(grapheme, form, actor, now).run();
+  return { grapheme, form, present: true };
+}
+
+export type SnapshotPlacement = { form: string; structure: string | null; label?: string; claimed?: boolean };
+export type StructureSnapshot = {
+  placements: SnapshotPlacement[];
+  folds: { part: string; head: string }[];
+  order: string[];
+  links: { a: string; b: string }[];
+  added: string[];
+};
+export type StructureHistoryEntry = {
+  id: number;
+  grapheme: string;
+  version: number;
+  action: string;
+  summary: string;
+  snapshot: StructureSnapshot;
+  actor: string;
+  created_at: string;
+};
+
+const HISTORY_ACTION_RE = /^[a-z0-9_-]{1,32}$/;
+
+function parseSnapshot(raw: unknown, fail: ClaimTools['fail']): StructureSnapshot {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail(422, 'Provide a snapshot object.');
+  const obj = raw as Record<string, unknown>;
+  const placements: SnapshotPlacement[] = [];
+  if (Array.isArray(obj.placements)) {
+    if (obj.placements.length > 128) fail(422, 'Too many placements in snapshot.');
+    for (const item of obj.placements) {
+      if (!item || typeof item !== 'object') continue;
+      const p = item as Record<string, unknown>;
+      const form = typeof p.form === 'string' ? formText(p.form.trim()) : '';
+      if (!form || [...form].length > 64) continue;
+      const structure = typeof p.structure === 'string' && STRUCTURE_ID_RE.test(p.structure) ? p.structure : null;
+      const label = typeof p.label === 'string' ? p.label.trim().normalize('NFC').slice(0, 64) : undefined;
+      const claimed = Boolean(p.claimed);
+      placements.push({ form, structure, ...(label ? { label } : {}), ...(claimed ? { claimed: true } : {}) });
+    }
+  }
+  const folds: { part: string; head: string }[] = [];
+  if (Array.isArray(obj.folds)) {
+    if (obj.folds.length > 64) fail(422, 'Too many folds in snapshot.');
+    for (const item of obj.folds) {
+      if (!item || typeof item !== 'object') continue;
+      const f = item as Record<string, unknown>;
+      if (typeof f.part === 'string' && typeof f.head === 'string' && STRUCTURE_ID_RE.test(f.part) && STRUCTURE_ID_RE.test(f.head) && f.part !== f.head) {
+        folds.push({ part: f.part, head: f.head });
+      }
+    }
+  }
+  const order: string[] = [];
+  if (Array.isArray(obj.order)) {
+    const seen = new Set<string>();
+    for (const id of obj.order) {
+      if (typeof id === 'string' && STRUCTURE_ID_RE.test(id) && !seen.has(id) && order.length < STRUCTURE_ORDER_MAX) {
+        seen.add(id);
+        order.push(id);
+      }
+    }
+  }
+  const links: { a: string; b: string }[] = [];
+  if (Array.isArray(obj.links)) {
+    const seen = new Set<string>();
+    for (const item of obj.links) {
+      if (!item || typeof item !== 'object' || links.length >= 128) continue;
+      const l = item as Record<string, unknown>;
+      const rawA = typeof l.a === 'string' ? l.a.trim().normalize('NFC') : '';
+      const rawB = typeof l.b === 'string' ? l.b.trim().normalize('NFC') : '';
+      if (!rawA || !rawB || rawA === rawB || [...rawA].length > 64 || [...rawB].length > 64) continue;
+      const [a, b] = rawA < rawB ? [rawA, rawB] : [rawB, rawA];
+      const k = `${a}\0${b}`;
+      if (!seen.has(k)) { seen.add(k); links.push({ a, b }); }
+    }
+  }
+  const added: string[] = [];
+  if (Array.isArray(obj.added)) {
+    const seen = new Set<string>();
+    for (const item of obj.added) {
+      if (typeof item !== 'string' || added.length >= 64) continue;
+      const form = formText(item.trim());
+      if (form && [...form].length <= 64 && !seen.has(form)) { seen.add(form); added.push(form); }
+    }
+  }
+  return { placements, folds, order, links, added };
+}
+
+/** Lists versioned structure board history snapshots for `grapheme`, newest first. */
+export async function structureHistoryOf(env: Env, grapheme: string, limit = 50): Promise<StructureHistoryEntry[]> {
+  const key = (grapheme ?? '').trim().normalize('NFC');
+  if (!key) return [];
+  const cap = Math.max(1, Math.min(100, Math.floor(limit) || 50));
+  const rows = (await env.ATLAS.prepare(
+    `SELECT id, grapheme, version, action, summary, snapshot_json, actor, created_at
+     FROM structure_history WHERE grapheme=? ORDER BY version DESC LIMIT ?`
+  ).bind(key, cap).all<{
+    id: number; grapheme: string; version: number; action: string; summary: string;
+    snapshot_json: string; actor: string; created_at: string;
+  }>()).results;
+  const out: StructureHistoryEntry[] = [];
+  for (const row of rows) {
+    try {
+      const snapshot = JSON.parse(row.snapshot_json) as StructureSnapshot;
+      out.push({ id: row.id, grapheme: row.grapheme, version: row.version, action: row.action,
+        summary: row.summary, snapshot, actor: row.actor, created_at: row.created_at });
+    } catch { /* skip malformed row */ }
+  }
+  return out;
+}
+
+/** Appends a versioned board snapshot (and optional v1 baseline on first edit) to `structure_history`. */
+export async function recordStructureHistory(env: Env, input: Json, actor: string, tools: ClaimTools) {
+  const grapheme = typeof input.grapheme === 'string' ? input.grapheme.trim().normalize('NFC') : '';
+  if (!grapheme || [...grapheme].length > 16) tools.fail(422, 'Name a grapheme.');
+  const action = typeof input.action === 'string' ? input.action.trim().toLowerCase() : '';
+  if (!HISTORY_ACTION_RE.test(action)) tools.fail(422, 'Name a valid action.');
+  const summary = typeof input.summary === 'string' ? input.summary.trim().slice(0, 200) : '';
+  const snapshot = parseSnapshot(input.snapshot, tools.fail);
+  const baseline = input.baseline != null ? parseSnapshot(input.baseline, tools.fail) : null;
+  const maxRow = await env.ATLAS.prepare('SELECT COALESCE(MAX(version), 0) AS max_v FROM structure_history WHERE grapheme=?')
+    .bind(grapheme).first<{ max_v: number }>();
+  let nextVersion = (maxRow?.max_v ?? 0) + 1;
+  const now = new Date().toISOString();
+  if (nextVersion === 1 && baseline) {
+    await env.ATLAS.prepare(
+      `INSERT INTO structure_history (grapheme, version, action, summary, snapshot_json, actor, created_at)
+       VALUES (?, 1, 'baseline', '', ?, ?, ?)`
+    ).bind(grapheme, JSON.stringify(baseline), actor, now).run();
+    nextVersion = 2;
+  }
+  await env.ATLAS.prepare(
+    `INSERT INTO structure_history (grapheme, version, action, summary, snapshot_json, actor, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  ).bind(grapheme, nextVersion, action, summary, JSON.stringify(snapshot), actor, now).run();
+  return { grapheme, version: nextVersion, items: await structureHistoryOf(env, grapheme) };
+}
+
+/** Restores a grapheme's 構形 board to a previously recorded `structure_history` version,
+ *  reconciling board forms, tray order, form links, dissociations, filings, and folds, and
+ *  appending a new versioned history entry so restores are never destructive. */
+export async function restoreStructureHistory(env: Env, input: Json, actor: string, tools: ClaimTools, ctx?: ExecutionContext) {
+  const grapheme = typeof input.grapheme === 'string' ? input.grapheme.trim().normalize('NFC') : '';
+  if (!grapheme || [...grapheme].length > 16) tools.fail(422, 'Name a grapheme.');
+  const version = typeof input.version === 'number' && Number.isInteger(input.version) && input.version > 0 ? input.version : 0;
+  if (!version) tools.fail(422, 'Name a valid version.');
+  const rawAction = typeof input.action === 'string' ? input.action.trim().toLowerCase() : 'restore';
+  const action = rawAction === 'undo' || rawAction === 'redo' ? rawAction : 'restore';
+  const summary = typeof input.summary === 'string' && input.summary.trim()
+    ? input.summary.trim().slice(0, 200)
+    : `v${version}`;
+
+  const row = await env.ATLAS.prepare(
+    'SELECT version, snapshot_json FROM structure_history WHERE grapheme=? AND version=?'
+  ).bind(grapheme, version).first<{ version: number; snapshot_json: string }>();
+  if (!row) tools.fail(404, `No history version v${version} for ${grapheme}.`);
+
+  const snapshot = parseSnapshot(JSON.parse(row.snapshot_json), tools.fail);
+  const now = new Date().toISOString();
+
+  // 1. Reconcile structure_board_forms
+  await env.ATLAS.prepare('DELETE FROM structure_board_forms WHERE grapheme=?').bind(grapheme).run();
+  for (const form of snapshot.added) {
+    await env.ATLAS.prepare(
+      `INSERT INTO structure_board_forms (grapheme, form, added_by, added_at)
+       VALUES (?, ?, ?, ?) ON CONFLICT(grapheme, form) DO NOTHING`
+    ).bind(grapheme, form, actor, now).run();
+  }
+
+  // 2. Reconcile structure_orders
+  if (snapshot.order.length) {
+    await env.ATLAS.prepare(
+      `INSERT INTO structure_orders (grapheme, order_json, updated_by, updated_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(grapheme) DO UPDATE SET order_json=excluded.order_json, updated_by=excluded.updated_by, updated_at=excluded.updated_at`
+    ).bind(grapheme, JSON.stringify(snapshot.order), actor, now).run();
+  } else {
+    await env.ATLAS.prepare('DELETE FROM structure_orders WHERE grapheme=?').bind(grapheme).run();
+  }
+
+  // 3. Reconcile form_links for this grapheme
+  await env.ATLAS.prepare('DELETE FROM form_links WHERE grapheme=?').bind(grapheme).run();
+  for (const link of snapshot.links) {
+    await env.ATLAS.prepare(
+      `INSERT INTO form_links (form_a, form_b, grapheme, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?) ON CONFLICT(form_a, form_b) DO NOTHING`
+    ).bind(link.a, link.b, grapheme, actor, now).run();
+  }
+
+  // 4. Reconcile form placements (dissociations & reader filings)
+  for (const p of snapshot.placements) {
+    if (p.structure === null) {
+      await setStructure(env, { id: crypto.randomUUID(), dissociate: true }, p.form, actor, tools, ctx).catch(() => {});
+    } else if (p.claimed) {
+      await env.ATLAS.prepare('DELETE FROM form_dissociations WHERE form=?').bind(p.form).run().catch(() => {});
+      const exists = await env.ATLAS.prepare('SELECT 1 FROM structures WHERE id=?').bind(p.structure).first();
+      const target = exists ? { structure: p.structure } : p.label ? { label: p.label } : null;
+      if (target) {
+        await setStructure(env, { id: crypto.randomUUID(), ...target, replace: true }, p.form, actor, tools, ctx).catch(() => {});
+      }
+    } else {
+      await env.ATLAS.prepare('DELETE FROM form_dissociations WHERE form=?').bind(p.form).run().catch(() => {});
+      const value = typed(p.form);
+      if (typeof value !== 'string') {
+        const formId = await anchoredForm(await representationId(value));
+        const mine = (await env.ATLAS.prepare(ownStructuresQuery(ownedActors(actor))).bind(formId, actor).all<{ id: string; slot: string }>()).results;
+        for (const claim of mine) {
+          await setStructure(env, { id: crypto.randomUUID(), structure: claim.slot, remove: true }, p.form, actor, tools, ctx).catch(() => {});
+        }
+      }
+    }
+  }
+
+  // 5. Reconcile folds on trays referenced in snapshot
+  const trayIds = [...new Set([
+    ...snapshot.order,
+    ...snapshot.placements.map(p => p.structure).filter((s): s is string => Boolean(s)),
+    ...snapshot.folds.flatMap(f => [f.part, f.head]),
+  ])];
+  if (trayIds.length) {
+    const currentFolds = await foldsOf(env, trayIds);
+    const desiredFolds = new Map(snapshot.folds.map(f => [f.part, f.head]));
+    for (const [part, cur] of currentFolds) {
+      if (cur.by.includes(actor) && desiredFolds.get(part) !== cur.head.id) {
+        await setFold(env, { id: crypto.randomUUID(), from: { structure: part }, into: { structure: cur.head.id }, remove: true }, actor, tools, ctx).catch(() => {});
+      }
+    }
+    for (const { part, head } of snapshot.folds) {
+      if (currentFolds.get(part)?.head.id !== head) {
+        await setFold(env, { id: crypto.randomUUID(), from: { structure: part }, into: { structure: head } }, actor, tools, ctx).catch(() => {});
+      }
+    }
+  }
+
+  // 6. Append new version entry so restore/undo/redo itself is versioned
+  const maxRow = await env.ATLAS.prepare('SELECT COALESCE(MAX(version), 0) AS max_v FROM structure_history WHERE grapheme=?')
+    .bind(grapheme).first<{ max_v: number }>();
+  const newVersion = (maxRow?.max_v ?? 0) + 1;
+  await env.ATLAS.prepare(
+    `INSERT INTO structure_history (grapheme, version, action, summary, snapshot_json, actor, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  ).bind(grapheme, newVersion, action, summary, row.snapshot_json, actor, now).run();
+
+  return {
+    ok: true,
+    grapheme,
+    restoredVersion: version,
+    version: newVersion,
+    snapshot,
+    items: await structureHistoryOf(env, grapheme),
+  };
+}
+
 /** A write to the ledger: a claim, an action on one, a crop's form, reading or grapheme, or a fold of a structure. `null` for another path. */
 export async function claimWrite(env: Env, request: Request, path: string, me: { id: string; admin: boolean }, tools: ClaimTools,
   limit: () => Promise<void>, ctx?: ExecutionContext): Promise<Json | Response | null> {
   const acted = path.match(/^\/atlas\/claims\/([^/]+)\/actions$/), picked = path.match(/^\/atlas\/characters\/([^/]+)\/(form|reading|grapheme|structure)$/),
     linked = path.match(/^\/atlas\/forms\/([^/]+)\/(written_for|structure)$/);
-  if (path !== '/atlas/claims' && path !== '/atlas/forms' && path !== '/atlas/structures/folds' && !acted && !picked && !linked) return null;
+  if (path !== '/atlas/claims' && path !== '/atlas/forms' && path !== '/atlas/forms/links' && path !== '/atlas/structures/folds' && path !== '/atlas/structures/batch' && path !== '/atlas/structures/order' && path !== '/atlas/structures/forms' && path !== '/atlas/structures/history' && path !== '/atlas/structures/restore' && !acted && !picked && !linked) return null;
   // A claim, an action or a crop's form is a few small rows, and one address is held to a rate.
   await limit();
   const input = await tools.body(request);
@@ -890,7 +1473,13 @@ export async function claimWrite(env: Env, request: Request, path: string, me: {
   try { target = decodeURIComponent((acted ?? picked ?? linked)?.[1] ?? '') } catch { tools.fail(404, acted ? 'No such claim.' : linked ? 'No such form.' : NOT_HERE) }
   try {
     if (path === '/atlas/forms') return await setForms(env, input, me.id, tools, ctx);
+    if (path === '/atlas/forms/links') return await setFormLink(env, input, me.id, tools);
     if (path === '/atlas/structures/folds') return await setFold(env, input, me.id, tools, ctx);
+    if (path === '/atlas/structures/batch') return await setStructuresBatch(env, input, me.id, tools, ctx);
+    if (path === '/atlas/structures/order') return await setStructureOrder(env, input, me.id, tools);
+    if (path === '/atlas/structures/forms') return await setStructureBoardForm(env, input, me.id, tools);
+    if (path === '/atlas/structures/history') return await recordStructureHistory(env, input, me.id, tools);
+    if (path === '/atlas/structures/restore') return await restoreStructureHistory(env, input, me.id, tools, ctx);
     if (linked) return linked[2] === 'structure' ? await setStructure(env, input, target, me.id, tools, ctx)
       : await setWrittenFor(env, input, target, me.id, tools, ctx);
     if (picked) return picked[2] === 'reading' ? await setReading(env, input, target, me.id, tools, ctx)
@@ -929,6 +1518,12 @@ export async function claimRead(env: Env, url: URL, tools: ClaimTools, ctx?: Exe
     const page = await ledgerPage(env, q, tools.integer);
     return Response.json(page, { headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
       ...(path.endsWith('.json') ? { 'content-disposition': 'attachment; filename="atlas-ledger.json"' } : {}) } });
+  }
+  if (path === '/atlas/structures/history') {
+    const grapheme = (q.get('grapheme') ?? '').trim().normalize('NFC');
+    if (!grapheme || [...grapheme].length > 16) tools.fail(422, 'Name a grapheme.');
+    const limit = tools.integer(q, 'limit', 50, 100);
+    return { grapheme, items: await structureHistoryOf(env, grapheme, limit) };
   }
   if (path === '/atlas/readings') {
     const named = (q.get('crops') ?? '').split(',').filter(Boolean);

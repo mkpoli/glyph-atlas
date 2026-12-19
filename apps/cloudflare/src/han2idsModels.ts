@@ -3,6 +3,7 @@
 
 const ALLOWED = new Set(['itos.json', 'encoder-int8.onnx', 'decoder-int8.onnx']);
 const UPSTREAM = 'https://ids.mkpo.li/ocr/models/';
+const VERSION = /^\d+\.\d+\.\d+$/;
 const CACHE_CONTROL = 'public, max-age=86400';
 
 export async function han2idsModelFile(
@@ -13,7 +14,11 @@ export async function han2idsModelFile(
 ): Promise<Response | null> {
   if (!ALLOWED.has(name)) return null;
   const cache = typeof caches !== 'undefined' ? caches.default : null;
-  const cacheKey = new Request(new URL(`/atlas/han2ids/models/${name}`, request.url).href, { method: 'GET' });
+  // Each release caches under its own key, so an encoder never pairs with another release's decoder.
+  const key = new URL(`/atlas/han2ids/models/${name}`, request.url);
+  const version = new URL(request.url).searchParams.get('v');
+  if (version && VERSION.test(version)) key.searchParams.set('v', version);
+  const cacheKey = new Request(key.href, { method: 'GET' });
   if (cache && request.method === 'GET') {
     const hit = await cache.match(cacheKey);
     if (hit) return hit;

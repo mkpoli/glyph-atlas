@@ -1,0 +1,11 @@
+id: mcpdict
+name: 漢字音典 (MCPDict) 異體字與開放漢字統一字表
+publisher: osfans/MCPDict
+kind: reference-table
+url: https://github.com/osfans/MCPDict
+licence: PD
+licence_evidence: https://github.com/mkpoli/han-variants
+attribution: 漢字音典 (MCPDict, osfans/MCPDict), 異體字與開放漢字統一字表
+notes:
+  - Encoded CJK variant pairs (covering Unicode Extensions A–J) imported via han-variants v0.6.0.
+  - Variant character relations are linguistic facts carrying no copyrightable expression.

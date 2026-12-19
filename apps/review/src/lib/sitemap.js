@@ -2,9 +2,9 @@ import { HREFLANG, LOCALES, localize } from './i18n.svelte.js'
 import { familyCodes } from './forms.js'
 import { graphemeCounts } from './client.js'
 import { hasCharacterPage, pointOf } from './issues.js'
-import { characterAddress, graphemeAddress } from './addresses.js'
+import { characterAddress, graphemeAddress, slug } from './addresses.js'
 import { keyText } from './codePoints.js'
-import { soleForms } from '../../../cloudflare/src/graphemeTotals.ts'
+import { BLOG_POSTS } from './blog/posts.js'
 
 const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
 const xml = body => new Response(`<?xml version="1.0" encoding="UTF-8"?>\n${body}\n`, {
@@ -44,19 +44,18 @@ ${paths.map(entry).join('\n')}
 
 /** Public landing pages and each character's forms; /forms itself redirects to a family. */
 export async function pagePaths(fetch) {
-  const paths = ['/', '/about', '/changelog', '/contact', '/datasets', '/hierarchy', '/privacy', '/ranking', '/roadmap', '/stemma', '/timeline']
-  paths.push(...((await familyCodes(fetch)) ?? []).map(code => '/forms/' + code))
+  const paths = ['/', '/about', '/blog', ...BLOG_POSTS.map(post => `/blog/${post.slug}`), '/changelog', '/contact', '/datasets', '/graphemes', '/hierarchy', '/privacy', '/ranking', '/roadmap', '/stemma', '/timeline']
+  paths.push(...((await familyCodes(fetch)) ?? []).map(code => '/forms/' + slug(code)))
   return paths
 }
 
-/** A page for every single character the collection holds crops of, and for every grapheme it holds crops
- *  of, but the one whose crops are all one character's: that character's page is kept for both. In the
+/** A page for every single form and every grapheme the collection holds crops of. In the
  *  order of their addresses as text, so the same collection is the same file. */
 export async function characterPaths(fetch) {
   const rows = (await graphemeCounts({ fetch })).map(([label, grapheme, collected, corpus, claimed]) => ({ label, grapheme, collected, corpus, claimed: claimed ? true : undefined }))
-  const sole = soleForms(rows), held = rows.filter(row => row.collected > 0)
+  const held = rows.filter(row => row.collected > 0)
   return [...new Set([
-    ...held.filter(({ grapheme }) => hasCharacterPage(keyText(grapheme) ?? '') && !sole.has(grapheme)).map(({ grapheme }) => graphemeAddress(grapheme, keyText(grapheme))),
+    ...held.filter(({ grapheme }) => hasCharacterPage(keyText(grapheme) ?? '')).map(({ grapheme }) => graphemeAddress(grapheme, keyText(grapheme))),
     ...held.filter(({ label }) => hasCharacterPage(label)).map(({ label }) => characterAddress(pointOf(label))),
   ])].sort()
 }

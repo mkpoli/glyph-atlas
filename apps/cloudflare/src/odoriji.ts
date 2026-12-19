@@ -1,7 +1,8 @@
 // Bidirectional iteration-mark (踊り字) association for multi-character sequences.
 //
 // Sequences in `ATLAS_RUNS` store folded grapheme heads (か/カ/𛀗 → か, が/ガ → が), while each
-// iteration mark keeps its own grapheme (ゝ, ヽ, ゞ, ヾ, 々, 〻, 〃, 〱, 〲, 〳, 〴, 〵, 𖿠, 𖿡, 𖿣).
+// iteration mark keeps its own grapheme (ゝ, ヽ, ゞ, ヾ, 々, 〻, 〃, 〱, 〲, 𖿠, 𖿡, 𖿣). The halves of the
+// vertical くの字点 are filed as the whole mark (〳〵 and 〳 or 〵 alone as 〱, 〴〵 and 〴 as 〲).
 // Given a sequence written either spelled out (かか, かが, 人人, つれづれ) or with any iteration mark
 // (かヽ, かゝ, かゞ, 人々, 人〻, つれ〲, つれ〴〵), this module derives the equivalent spellings in
 // both directions, bounded so D1 lookups stay small.
@@ -30,7 +31,16 @@ const NUSHU_MARK = '𖿡';
 
 const ALL_MARKS = new Set<string>([
   ...KANA_UNVOICED, ...KANA_VOICED, ...HAN_MARKS,
-  '〱', '〲', '〳', '〴', '〵', TANGUT_MARK, NUSHU_MARK,
+  '〱', '〲', TANGUT_MARK, NUSHU_MARK,
+]);
+const KUNOJI_HALVES: Record<string, string> = { '〳': '〱', '〴': '〲', '〵': '〱' };
+/** The category each iteration mark (踊り字) belongs to: the kana marks kana, the ideographic marks
+ * kanji, the Tangut mark Tangut; the Nüshu mark belongs to no group of its own. */
+export const ITERATION_MARK_CATEGORIES: ReadonlyMap<string, string> = new Map<string, string>([
+  ...[...KANA_UNVOICED, ...KANA_VOICED, '〱', '〲', ...Object.keys(KUNOJI_HALVES)].map(c => [c, 'kana'] as [string, string]),
+  ...HAN_MARKS.map(c => [c, 'kanji'] as [string, string]),
+  [TANGUT_MARK, 'tangut'] as [string, string],
+  [NUSHU_MARK, 'other'] as [string, string],
 ]);
 const KANA_UNVOICED_SET = new Set<string>(KANA_UNVOICED);
 const KANA_VOICED_SET = new Set<string>(KANA_VOICED);
@@ -48,10 +58,22 @@ const isTangut = (ch: string) => !isMark(ch) && TANGUT_RE.test(ch);
 const isNushu = (ch: string) => !isMark(ch) && NUSHU_RE.test(ch);
 const isKunojiBase = (ch: string) => isKana(ch) || isHan(ch);
 
-export const hasOdoriji = (parts: readonly string[]) => parts.some(isMark);
+/** The くの字点 as one mark: 〳〵 and a lone 〳 or 〵 are 〱, 〴〵 and 〴 are 〲. */
+export function foldKunoji(parts: readonly string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < parts.length; i++) {
+    const ch = parts[i];
+    if ((ch === '〳' || ch === '〴') && parts[i + 1] === '〵') i += 1;
+    out.push(KUNOJI_HALVES[ch] ?? ch);
+  }
+  return out;
+}
+
+export const hasOdoriji = (parts: readonly string[]) => foldKunoji(parts).some(isMark);
 
 /** Expand iteration marks in `parts` into their spelled-out character sequence(s). */
-export function expandOdoriji(parts: readonly string[], maxLength = 8, maxExpanded = 8): string[][] {
+export function expandOdoriji(written: readonly string[], maxLength = 8, maxExpanded = 8): string[][] {
+  const parts = foldKunoji(written);
   let states: string[][] = [[]];
   const pushAll = (branches: (seq: string[]) => string[][]) => {
     const next: string[][] = [];
@@ -74,11 +96,8 @@ export function expandOdoriji(parts: readonly string[], maxLength = 8, maxExpand
     const ch = parts[i];
     const nextCh = parts[i + 1];
 
-    // Split vertical kana repeat marks: 〳〵 (unvoiced) and 〴〵 (voiced).
-    const splitKunoji = (ch === '〳' || ch === '〴') && nextCh === '〵';
-    if (ch === '〱' || ch === '〲' || splitKunoji) {
-      const voiced = ch === '〲' || ch === '〴';
-      if (splitKunoji) i += 1;
+    if (ch === '〱' || ch === '〲') {
+      const voiced = ch === '〲';
       pushAll(seq => {
         const spans: number[] = [];
         if (seq.length >= 2) spans.push(2);
@@ -92,7 +111,7 @@ export function expandOdoriji(parts: readonly string[], maxLength = 8, maxExpand
           const first = voiced ? (VOICE.get(head) ?? head) : head;
           results.push([...seq, first, ...slice.slice(1)]);
         }
-        return results.length ? results : [[...seq, ch, ...(splitKunoji ? ['〵'] : [])]];
+        return results.length ? results : [[...seq, ch]];
       });
       continue;
     }
@@ -176,7 +195,7 @@ function contractOne(parts: readonly string[], maxVariants: number, maxLength: n
     results.push(seq);
   };
 
-  // Multi-character span contractions first (ABAB / AB voice(A) B → AB〱, AB〳〵, AB〲, AB〴〵, AB々々, AB〻〻).
+  // Multi-character span contractions first (ABAB / AB voice(A) B → AB〱, AB〲, AB々々, AB〻〻).
   for (const k of [2, 3]) {
     for (let i = k; i + k <= parts.length && results.length < maxVariants; i++) {
       const left = parts.slice(i - k, i), right = parts.slice(i, i + k);
@@ -191,12 +210,8 @@ function contractOne(parts: readonly string[], maxVariants: number, maxLength: n
       const before = parts.slice(0, i), after = parts.slice(i + k);
       if (voicedHead) {
         add([...before, '〲', ...after]);
-        add([...before, '〴', '〵', ...after]);
       } else {
-        if (left.some(isKana)) {
-          add([...before, '〱', ...after]);
-          add([...before, '〳', '〵', ...after]);
-        }
+        if (left.some(isKana)) add([...before, '〱', ...after]);
         if (k === 2 && left.every(isHan)) {
           add([...before, '々', '々', ...after]);
           add([...before, '〻', '〻', ...after]);
@@ -270,9 +285,9 @@ function contractOne(parts: readonly string[], maxVariants: number, maxLength: n
 /**
  * All iteration-mark equivalents of `parts` in both directions (excluding `parts` itself):
  * - Spelled-out → iteration marks (`かか` → `かゝ`, `かヽ`, `か〱`; `かが` → `かゞ`, `かヾ`, `か〲`;
- *   `人人` → `人々`, `人〻`, `人〃`, `人𖿣`; `つれづれ` → `つれ〲`, `つれ〴〵`)
+ *   `人人` → `人々`, `人〻`, `人〃`, `人𖿣`; `つれづれ` → `つれ〲`)
  * - Iteration marks → spelled-out and sibling marks (`かヽ` → `かか`, `かゝ`, `か〱`;
- *   `人々` → `人人`, `人〻`, `人〃`, `人𖿣`; `つれ〲` → `つれづれ`, `つれ〴〵`)
+ *   `人々` → `人人`, `人〻`, `人〃`, `人𖿣`; `つれ〲` and `つれ〴〵` → `つれづれ`, `つれ〲`)
  */
 export function odorijiVariants(parts: readonly string[], { maxVariants = 24, maxLength = 8 } = {}): string[] {
   if (parts.length < 2 || parts.length > maxLength) return [];

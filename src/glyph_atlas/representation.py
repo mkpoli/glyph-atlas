@@ -13,9 +13,10 @@ naming it, and never its identity. A scheme says how the value is read:
   them, each with its own number of operands; its components are ideographs, radicals, strokes,
   katakana letters standing for a component of that shape (コ in ⿱コ疋, which no ideograph writes),
   private-use characters, ？ for a part no character names, or a part no code point names written as
-  its identifier (`&X-00087;`, the top of 合). A description holding such a part has one spelling
-  (`custom_parts.spelt`): ⿱{88}龴, ⿱&CDP-…;龴 and ⿱⿵𠆢一龴 are all ⿱&X-00087;龴. Any other
-  description is kept as written.
+  its identifier (`&X-00087;`, the top of 合). A description holding such a part or a curated
+  lossless component subtree (`data/vocab/ids-folds.tsv`) has one spelling (`custom_parts.spelt`):
+  `⿱{88}龴`, `⿱&CDP-…;龴` and `⿱⿵𠆢一龴` are all `⿱&X-00087;龴`, and `⿱⿰口口命` is `⿱吅命`.
+  Any other description is kept as written.
 - `mj`: an MJ 文字図形名 (`MJ012345`), with the MJ文字情報一覧表 version it was read from when known.
 - `glyphwiki`: a GlyphWiki glyph name (`u2e7c3-j`), with its version when known.
 - `pua`: one private-use character, with the namespace of the mapping it belongs to and that
@@ -182,6 +183,22 @@ def compatibility(char: str) -> bool:
     ideographs of the compatibility block (﨑 U+FA11) stand for nothing."""
     return (len(char) == 1 and unicodedata.name(char, "").startswith("CJK COMPATIBILITY IDEOGRAPH")
             and unicodedata.normalize("NFC", char) != char)
+
+
+_COMPATIBILITY_RUNS = re.compile("[^\uF900-\uFAFF\U0002F800-\U0002FA1F]+")
+
+
+def compose(value: str) -> str:
+    """`value` in NFC with its CJK compatibility ideographs kept as written: in a description 艹
+    U+FA5E is the grass head split into 十十 and 艹 U+8279 the joined one, which NFC makes one. The
+    Worker's `compose` (apps/cloudflare/src/compose.ts) reads text the same way."""
+    return _COMPATIBILITY_RUNS.sub(lambda run: unicodedata.normalize("NFC", run.group()), value)
+
+
+def form_text(value: str) -> str:
+    """A form's text as it is stored: composed, with each compatibility ideograph as what it stands
+    for (`stands_for`), so 艹 U+FA5E in a description finds the form written with 艹 U+8279 U+E0104."""
+    return stands_for(compose(value))
 
 
 @cache

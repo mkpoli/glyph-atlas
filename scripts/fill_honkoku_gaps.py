@@ -26,7 +26,6 @@ import json
 import sqlite3
 import time
 from pathlib import Path
-from statistics import median
 
 import numpy as np
 from glyph_cutter import cut, models, segment
@@ -36,14 +35,14 @@ from glyph_cutter.schema import Box as CutterBox
 from glyph_cutter.schema import Detection, PageLayout
 from PIL import Image
 
-from glyph_atlas import cutter_meta, layout_profile, production, tables, type_ocr
+from glyph_atlas import cutter_meta, honkoku_align, layout_profile, production, tables, type_ocr
 from glyph_atlas.review.atlas import script_of_identity
 from glyph_atlas.schema import Box, Document, Licence, Line, Page, ReviewState, Rights, Script, Unit
 
 PROPOSER = "glyph-cutter-gapfill-v1"
 
 
-def _ink_density(gray: np.ndarray, box: CutterBox) -> float:
+def _ink_density(gray: np.ndarray, box: CutterBox, *, page_bg: float | None = None) -> float:
     h, w = gray.shape[:2]
     x1 = max(0, min(w, round(box.x)))
     y1 = max(0, min(h, round(box.y)))
@@ -53,6 +52,8 @@ def _ink_density(gray: np.ndarray, box: CutterBox) -> float:
         return 0.0
     patch = gray[y1:y2, x1:x2]
     bg = float(np.percentile(patch, 85))
+    if page_bg is not None:
+        bg = max(bg, page_bg)
     thresh = max(30.0, bg - 35.0)
     return float((patch < thresh).mean())
 
@@ -114,33 +115,26 @@ def select_gap_pieces(
     height: int,
     rgb: np.ndarray | None = None,
 ) -> list[Box]:
-    """Keep only on-page, inked, non-overlapping `glyph-cutter` pieces missing from `existing_boxes`."""
+    """Keep every on-page, inked, non-overlapping piece missing from `existing_boxes` (寧濫毋缺)."""
+    gutter = getattr(page_layout, "gutter_box", None)
     on_page = [
         p
         for p in pieces
-        if p.box.area > 0 and layout_profile.classify_zone(page_layout, p.box) not in ("outside", "gutter")
+        if p.box.area > 0
+        and layout_profile.classify_zone(page_layout, p.box) not in ("outside", "gutter")
+        and not (gutter is not None and p.box.intersection(gutter) / p.box.area >= 0.5)
     ]
     if not on_page:
         return []
 
-    ref_boxes = existing_boxes or [p.box for p in on_page]
-    ref_areas = [b.area for b in ref_boxes if b.area > 0]
-    med_area = float(median(ref_areas)) if ref_areas else 0.0
-    ref_ws = [b.w for b in ref_boxes if b.w > 0]
-    ref_hs = [b.h for b in ref_boxes if b.h > 0]
-    med_w = float(median(ref_ws)) if ref_ws else 40.0
-    med_h = float(median(ref_hs)) if ref_hs else 40.0
     page_bg = float(np.percentile(gray, 85)) if gray.size else 255.0
+    selected_cutter: list[CutterBox] = []
+    selected_boxes: list[Box] = []
 
-    # First pass: basic geometry, overlap, ink, chromatic stamp/map-block, and extreme sliver checks.
-    candidates: list[tuple[object, CutterBox, float]] = []
     for p in on_page:
         pb = p.box
-        if pb.w < 14 or pb.h < 14:
-            continue
-        if med_area > 0 and pb.area < 0.15 * med_area:
-            continue
-        if pb.h / max(1.0, pb.w) > 4.2 or pb.w / max(1.0, pb.h) > 5.0:
+        # Reject only sub-stroke pixel dust; keep thin/small glyphs like 一, く, し, り, ゝ.
+        if max(pb.w, pb.h) < 8 or min(pb.w, pb.h) < 4:
             continue
 
         # Never overlap any existing published crop.
@@ -157,55 +151,9 @@ def select_gap_pieces(
         if overlaps_existing:
             continue
 
-        ink_d = _ink_density(gray, pb)
-        if ink_d < 0.05:
+        ink_d = _ink_density(gray, pb, page_bg=page_bg)
+        if ink_d < 0.02:
             continue
-        if med_area > 0 and pb.area >= 6.0 * med_area and ink_d < 0.10:
-            continue
-        if _is_non_ink_chroma(rgb, gray, pb, page_bg=page_bg):
-            continue
-
-        candidates.append((p, pb, ink_d))
-
-    if not candidates:
-        return []
-
-    # Second pass: reject isolated non-column artifacts (illustration blobs, unconfirmed CC fallback,
-    # and top/bottom margin wormholes) while preserving every character aligned with a text line or column.
-    all_boxes = existing_boxes + [pb for _, pb, _ in candidates]
-    check_alignment = len(all_boxes) >= 6
-    ex_ymin = min((b.y for b in existing_boxes), default=0.0)
-    ex_ymax = max((b.y2 for b in existing_boxes), default=float(height))
-
-    selected_cutter: list[CutterBox] = []
-    selected_boxes: list[Box] = []
-
-    for p, pb, _ink_d in candidates:
-        if check_alignment:
-            cx, cy = pb.x + pb.w / 2.0, pb.y + pb.h / 2.0
-            v_nbrs = sum(
-                1
-                for o in all_boxes
-                if o is not pb
-                and abs((o.x + o.w / 2.0) - cx) <= max(16.0, 0.65 * med_w)
-                and abs((o.y + o.h / 2.0) - cy) <= max(60.0, 5.0 * med_h)
-            )
-            h_nbrs = sum(
-                1
-                for o in all_boxes
-                if o is not pb
-                and abs((o.y + o.h / 2.0) - cy) <= max(16.0, 0.65 * med_h)
-                and abs((o.x + o.w / 2.0) - cx) <= max(60.0, 5.0 * med_w)
-            )
-            if v_nbrs < 2 and h_nbrs < 2:
-                kind = getattr(p, "kind", None)
-                dets = getattr(p, "detections", None)
-                if kind == "ink" and not dets:
-                    continue
-                if med_area > 0 and pb.area > 3.0 * med_area:
-                    continue
-                if len(existing_boxes) >= 15 and (cy < ex_ymin - 0.5 * med_h or cy > ex_ymax + 0.5 * med_h):
-                    continue
 
         # Never overlap another newly selected piece.
         if any(pb.iou(sb) >= 0.30 for sb in selected_cutter):
@@ -273,15 +221,38 @@ def gap_unit_id(pkey: str, seq: int) -> str:
     return f"gap:{pkey}:{seq}"
 
 
+def next_gap_seq(pkey: str, existing_crops: list[dict]) -> int:
+    """Return the next non-colliding gapfill sequence number for `pkey`."""
+    prefix = gap_unit_id(pkey, 0).rsplit(":", 1)[0] + ":"
+    max_seq = -1
+    for c in existing_crops:
+        cid = str(c.get("id") or "")
+        if cid.startswith(prefix):
+            tail = cid[len(prefix) :]
+            if tail.isdigit():
+                max_seq = max(max_seq, int(tail))
+    return max_seq + 1
+
+
 def parse_seq_index(pkey: str, pmeta: dict) -> int:
+    if pmeta.get("page_number") is not None:
+        return max(0, int(pmeta["page_number"]) - 1)
     if pmeta.get("canvas_index") is not None:
         return int(pmeta["canvas_index"])
     tail = pkey.rsplit(":", 1)[-1]
     digits = "".join(ch for ch in tail if ch.isdigit())
+    if digits and pkey.startswith("ws:"):
+        return max(0, int(digits) - 1)
     return int(digits) if digits else 0
 
 
-def document_from_bundle(pkey: str, pmeta: dict, crops: list[dict]) -> Document:
+def document_from_bundle(
+    pkey: str,
+    pmeta: dict,
+    crops: list[dict],
+    *,
+    book_title: str | None = None,
+) -> Document:
     doc_id = pmeta.get("document") or pkey.rsplit(":", 1)[0]
     first_crop = next((c for c in crops if isinstance(c, dict)), {})
     lic = pmeta.get("licence") or first_crop.get("licence")
@@ -304,7 +275,7 @@ def document_from_bundle(pkey: str, pmeta: dict, crops: list[dict]) -> Document:
     prod_info = production.production_info({"id": doc_id, "source_refs": source_refs})
     return Document(
         id=doc_id,
-        title=pmeta.get("title") or first_crop.get("source") or doc_id,
+        title=book_title or pmeta.get("title") or first_crop.get("source") or doc_id,
         source_refs=source_refs,
         holder=pmeta.get("holder"),
         production=prod_info["production"],
@@ -325,7 +296,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-crops", type=int, default=120)
     parser.add_argument("--min-gap", type=float, default=0.14)
     parser.add_argument("--min-span", type=float, default=0.55)
-    parser.add_argument("--min-new", type=int, default=5, help="Skip pages with fewer than N new missing chars")
+    parser.add_argument("--min-new", type=int, default=1, help="Minimum new missing chars to emit a page (default: 1)")
     parser.add_argument("--script", default="han", help="Script for unread gap-fill units (default: han)")
     parser.add_argument("--limit-pages", type=int, default=None)
     parser.add_argument("--device", default="cuda", choices=("cuda", "cpu"))
@@ -336,6 +307,23 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--ndlocr-bin", default="ndlocr-lite", help="Path to ndlocr-lite binary for --ocr-type")
     parser.add_argument("--ndl-cache", type=Path, default=None, help="Cache dir for ndlocr-lite JSONs")
+    parser.add_argument(
+        "--honkoku-lines",
+        type=Path,
+        default=None,
+        help="Optional honkoku-lines Parquet directory to enrich OCR lines with koji 割書 transcriptions",
+    )
+    parser.add_argument(
+        "--honkoku-root",
+        type=Path,
+        default=honkoku_align.DEFAULT_HONKOKU_ROOT,
+        help="Honkoku collection root used to guard transcribed pages against blind OCR labeling",
+    )
+    parser.add_argument(
+        "--allow-transcribed-ocr",
+        action="store_true",
+        help="Allow --ocr-type to assign blind OCR labels on pages with Honkoku transcriptions (not recommended)",
+    )
     args = parser.parse_args(argv)
 
     t0 = time.monotonic()
@@ -343,18 +331,21 @@ def main(argv: list[str] | None = None) -> int:
     if args.pages:
         marks = ",".join("?" * len(args.pages))
         rows = conn.execute(
-            f"SELECT id, key, book, rev FROM pages WHERE key IN ({marks}) ORDER BY id", args.pages
+            f"SELECT p.id, p.key, p.book, p.rev, b.title FROM pages p JOIN books b ON b.id = p.book "
+            f"WHERE p.key IN ({marks}) ORDER BY p.id",
+            args.pages,
         ).fetchall()
     elif args.books:
         marks = ",".join("?" * len(args.books))
         rows = conn.execute(
-            f"SELECT p.id, p.key, p.book, p.rev FROM pages p JOIN books b ON b.id = p.book "
+            f"SELECT p.id, p.key, p.book, p.rev, b.title FROM pages p JOIN books b ON b.id = p.book "
             f"WHERE b.key IN ({marks}) ORDER BY p.id",
             args.books,
         ).fetchall()
     else:
         rows = conn.execute(
-            "SELECT id, key, book, rev FROM pages WHERE key LIKE ? ORDER BY id",
+            "SELECT p.id, p.key, p.book, p.rev, b.title FROM pages p JOIN books b ON b.id = p.book "
+            "WHERE p.key LIKE ? ORDER BY p.id",
             (f"{args.prefix}%",),
         ).fetchall()
     conn.close()
@@ -376,7 +367,7 @@ def main(argv: list[str] | None = None) -> int:
     gapped_checked = 0
     pages_filled = 0
 
-    for pid_num, pkey, _bid, rev in rows:
+    for pid_num, pkey, _bid, rev, book_title in rows:
         if args.limit_pages is not None and gapped_checked >= args.limit_pages:
             break
         pfile = args.pages_dir / f"{pid_num}-{rev}.json.gz"
@@ -397,11 +388,6 @@ def main(argv: list[str] | None = None) -> int:
             with Image.open(img_path) as im_head:
                 pw = im_head.size[0]
 
-        if not args.pages and not is_gapped_page(
-            crops, pw, max_crops=args.max_crops, min_gap=args.min_gap, min_span=args.min_span
-        ):
-            continue
-
         gapped_checked += 1
         existing_boxes: list[CutterBox] = []
         for c in crops:
@@ -412,6 +398,26 @@ def main(argv: list[str] | None = None) -> int:
             existing_boxes.append(
                 CutterBox(float(b["x"]) * float(sx), float(b["y"]) * float(sy), float(b["w"]) * float(sx), float(b["h"]) * float(sy))
             )
+
+        doc = document_from_bundle(pkey, pmeta, crops, book_title=book_title)
+        is_typeset = production.within(doc.production, "printed/type")
+        ndl_lines: list[type_ocr.OcrLine] = []
+        if args.ocr_type and is_typeset:
+            ndl_lines = type_ocr.run_ndlocr_lite_batch(
+                [img_path],
+                ndlocr_bin=args.ndlocr_bin,
+                cache_dir=args.ndl_cache,
+            ).get(img_path, [])
+            if args.honkoku_lines and args.honkoku_lines.exists():
+                import pyarrow.parquet as pq
+
+                hl_rows: list[dict] = []
+                for shard in sorted(args.honkoku_lines.glob("*.parquet")):
+                    tbl = pq.read_table(shard, filters=[("page_id", "=", pkey)])
+                    if tbl.num_rows > 0:
+                        hl_rows.extend(tbl.to_pylist())
+                if hl_rows:
+                    ndl_lines = type_ocr.enrich_lines_with_honkoku_koji(ndl_lines, hl_rows)
 
         with Image.open(img_path) as im:
             rgb = im.convert("RGB")
@@ -427,21 +433,33 @@ def main(argv: list[str] | None = None) -> int:
             pieces = segment.cut_page(dets, rgb, classifier, framing, style="auto")
             gray = np.asarray(rgb.convert("L"), dtype=np.uint8)
             rgb_arr = np.asarray(rgb, dtype=np.uint8)
-            new_boxes = select_gap_pieces(
-                pieces=pieces,
-                existing_boxes=existing_boxes,
-                page_layout=lay,
-                gray=gray,
-                rgb=rgb_arr,
-                width=iw,
-                height=ih,
+            new_boxes: list[Box] = []
+            # On typeset pages, run the warichū-aware 1D line-strip cutter FIRST so double-column
+            # inline annotations (於保｜加倍, 和地な｜らんか) are cut into individual glyphs before
+            # glyph-cutter can emit a merged multi-char box over them.
+            if ndl_lines:
+                occupied = [(b.x, b.y, b.w, b.h) for b in existing_boxes]
+                for bx, by, bw, bh in type_ocr.cut_typeset_page(rgb, ndl_lines, existing_boxes=occupied):
+                    new_boxes.append(Box(x=bx, y=by, w=bw, h=bh))
+            all_existing_for_cutter = existing_boxes + [
+                CutterBox(float(b.x), float(b.y), float(b.w), float(b.h)) for b in new_boxes
+            ]
+            new_boxes.extend(
+                select_gap_pieces(
+                    pieces=pieces,
+                    existing_boxes=all_existing_for_cutter,
+                    page_layout=lay,
+                    gray=gray,
+                    rgb=rgb_arr,
+                    width=iw,
+                    height=ih,
+                )
             )
 
         if len(new_boxes) < args.min_new:
             continue
 
         pages_filled += 1
-        doc = document_from_bundle(pkey, pmeta, crops)
         doc_id = doc.id
         if doc_id not in docs_by_id:
             docs_by_id[doc_id] = doc
@@ -472,12 +490,16 @@ def main(argv: list[str] | None = None) -> int:
                 meta={"proposer": PROPOSER, "style": style},
             )
         )
+        start_seq = next_gap_seq(pkey, crops)
         ocr_preds: dict[str, type_ocr.CropPrediction] = {}
-        if args.ocr_type and production.within(doc.production, "printed/type"):
+        if args.ocr_type and is_typeset and (
+            args.allow_transcribed_ocr
+            or not honkoku_align.has_ground_truth_transcription(pkey, honkoku_root=args.honkoku_root)
+        ):
             existing_items = type_ocr.crops_from_bundle(crops)
             new_items = [
                 type_ocr.CropItem(
-                    id=gap_unit_id(pkey, seq),
+                    id=gap_unit_id(pkey, start_seq + seq),
                     x=float(box.x),
                     y=float(box.y),
                     w=float(box.w),
@@ -487,17 +509,12 @@ def main(argv: list[str] | None = None) -> int:
                 for seq, box in enumerate(new_boxes)
             ]
             all_items = existing_items + new_items
-            lines = type_ocr.run_ndlocr_lite_batch(
-                [img_path],
-                ndlocr_bin=args.ndlocr_bin,
-                cache_dir=args.ndl_cache,
-            ).get(img_path, [])
             with Image.open(img_path) as im_ocr:
                 single_preds = crop_recognizer.recognize_crops(im_ocr, all_items) if crop_recognizer else {}
-            ocr_preds = type_ocr.align_page_crops(all_items, lines, single_preds, use_existing_anchors=True)
+            ocr_preds = type_ocr.align_page_crops(all_items, ndl_lines, single_preds, use_existing_anchors=True)
 
         for seq, box in enumerate(new_boxes):
-            uid = gap_unit_id(pkey, seq)
+            uid = gap_unit_id(pkey, start_seq + seq)
             pred = ocr_preds.get(uid)
             pred_char = pred.grapheme if pred else None
             unit_script = Script(script_of_identity(pred_char)) if pred_char else Script(args.script)
@@ -511,11 +528,11 @@ def main(argv: list[str] | None = None) -> int:
                     document_id=doc_id,
                     page_id=pkey,
                     line_id=line_id,
-                    seq=seq,
+                    seq=start_seq + seq,
                     box=box,
                     unicode=pred_char,
                     script=unit_script,
-                    method="ocr" if pred_char else "detect",
+                    method="detect-align" if pred_char else "detect",
                     review=ReviewState.MACHINE,
                     meta=unit_meta,
                 )

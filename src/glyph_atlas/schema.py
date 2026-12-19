@@ -37,10 +37,12 @@ class Licence(StrEnum):
     CC_BY_SA_2_1_JP = "CC-BY-SA-2.1-JP"
     CC_BY_NC_4 = "CC-BY-NC-4.0"
     CC_BY_ND_4 = "CC-BY-ND-4.0"
+    CC_BY_ND_3_TW = "CC-BY-ND-3.0-TW"
     CC_BY_NC_SA_4 = "CC-BY-NC-SA-4.0"
     CC_BY_NC_ND_4 = "CC-BY-NC-ND-4.0"
     KOGL_1 = "KOGL-1"
     UNICODE = "Unicode-3.0"
+    GLYPHWIKI = "GlyphWiki-License"
     APACHE_2 = "Apache-2.0"
     PUBLIC_DOMAIN = "PD"
     PDM = "PDM-1.0"
@@ -78,8 +80,8 @@ class Rights(BaseModel):
 #: Holder statements that restrict reuse of an image. On a faithful reproduction of a public-domain
 #: work they bind no one through copyright, since the reproduction has none of its own.
 RESTRICTING = frozenset({
-    Licence.CC_BY_NC_4, Licence.CC_BY_ND_4, Licence.CC_BY_NC_SA_4, Licence.CC_BY_NC_ND_4,
-    Licence.RS_NOC_CR, Licence.RESTRICTED, Licence.UNKNOWN,
+    Licence.CC_BY_NC_4, Licence.CC_BY_ND_4, Licence.CC_BY_ND_3_TW, Licence.CC_BY_NC_SA_4,
+    Licence.CC_BY_NC_ND_4, Licence.RS_NOC_CR, Licence.RESTRICTED, Licence.UNKNOWN,
 })
 
 #: A document dated after this year may be a work still in copyright, and keeps its holder's terms.
@@ -106,6 +108,11 @@ class Source(BaseModel):
         default_factory=list,
         description="ids of this source's documents opted out of hosted whole-page photographs "
         "(docs/licensing.md, Hosted page photographs)",
+    )
+    link_pages: bool = Field(
+        default=False,
+        description="whether a crop's context is its holder's own whole-page image, linked at the page's "
+        "HTTPS image URL, so that only the crop is hosted (docs/licensing.md, Linked page images)",
     )
 
 

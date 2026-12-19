@@ -132,6 +132,8 @@ UNIT_ID_PREFIXES = {
     "hng-kiridashi:": "hng-kiridashi",
     "daijiten:": "daijiten",
     "rare-compendium:": "rare-compendium",
+    "irg-ws2024:": "irg-ws2024",
+    "irg-ws-archive:": "irg-ws-archive",
     "nijl-kokusho:": "nijl-kokusho",
     "gl:": "glossary-headwords",
     "krm:": "hdic-krm",
@@ -205,15 +207,21 @@ UNIT_ID_PREFIXES = {
     "qyws-gugong:": "qieyun-wangsan-gugong",
     "dnqatv:": "dainam-quac-am-tu-vi",
     "yp-jin:": "yupian-jin",
+    "yp-jin-nlc:": "yupian-jin-nlc",
+    "yp-jin-nlc:": "yupian-jin-nlc",
     "ph-zhiyuan:": "pianhai-zhiyuan",
     "ph-taihe:": "pianhai-taihe",
     "ph-chenghua:": "pianhai-chenghua",
     "ph-npm-jin:": "pianhai-npm-jin",
     "ph-npm-chenghua:": "pianhai-npm-chenghua",
+    "ph-zinbun-zhengde:": "pianhai-zinbun-zhengde",
     "yayu-naj:": "yayu-zilanguan",
     "daio-ku:": "daio-kokushi-goroku",
     "hs-gzl:": "hanshu-guzilei",
     "nom-ocr:": "nom-ocr-data",
+    "og:": "open-guji",
+    "ad-cc:": "ancientdoc-chuci",
+    "ad-yj:": "ancientdoc-yijia",
     "gc:": "gunjin-chokuyu",
 }
 
@@ -236,6 +244,8 @@ ID_FAMILIES = {
     "hng-kiridashi": "hng-kiridashi",
     "daijiten": "daijiten",
     "rare-compendium": "rare-compendium",
+    "irg-ws2024": "irg-ws2024",
+    "irg-ws-archive": "irg-ws-archive",
     "nijl-kokusho": "nijl-kokusho",
     "glossary-headwords": "glossary-headwords",
     "hdic-krm": "hdic-krm",
@@ -307,15 +317,21 @@ ID_FAMILIES = {
     "qieyun-wangsan-gugong": "qieyun-wangsan-gugong",
     "dainam-quac-am-tu-vi": "dainam-quac-am-tu-vi",
     "yupian-jin": "yupian-jin",
+    "yupian-jin-nlc": "yupian-jin-nlc",
+    "yupian-jin-nlc": "yupian-jin-nlc",
     "pianhai-zhiyuan": "pianhai-zhiyuan",
     "pianhai-taihe": "pianhai-taihe",
     "pianhai-chenghua": "pianhai-chenghua",
     "pianhai-npm-jin": "pianhai-npm-jin",
     "pianhai-npm-chenghua": "pianhai-npm-chenghua",
+    "pianhai-zinbun-zhengde": "pianhai-zinbun-zhengde",
     "yayu-zilanguan": "yayu-zilanguan",
     "daio-kokushi-goroku": "daio-kokushi-goroku",
     "hanshu-guzilei": "hanshu-guzilei",
     "nom-ocr-data": "nom-ocr-data",
+    "open-guji": "open-guji",
+    "ancientdoc-chuci": "ancientdoc-chuci",
+    "ancientdoc-yijia": "ancientdoc-yijia",
     "gunjin-chokuyu": "gunjin-chokuyu",
     "codh-tensho": "codh-tensho",
     "nogeoldae-eonhae": "nogeoldae-eonhae",
@@ -374,6 +390,14 @@ KNOWN: tuple[dict[str, Any], ...] = (
     {
         "name": "rare-compendium",
         "note": "珍字集覽（Rare Character Compendium）sighting crops: single-character cuts from rare.glyphatlas.org.",
+    },
+    {
+        "name": "irg-ws2024",
+        "note": "IRG Working Set 2024 evidence crops: single-character cuts from hc.jsecs.org/irg/ws2024/.",
+    },
+    {
+        "name": "irg-ws-archive",
+        "note": "IRG Working Sets 2017 & 2021 archive evidence crops: single-character cuts from hc.jsecs.org/irg/.",
     },
     {
         "name": "nijl-kokusho",
@@ -607,7 +631,7 @@ KNOWN: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "kangxi-zidian-wul",
-        "note": "康熙字典（清道光七年 1827 奉旨重刊本，三十二冊，早稲田大学図書館藏 WUL-ho04_02491）headwords aligned against Unicode Unihan kKangXi "
+        "note": "康熙字典（清坊刻本，題道光七年 1827 重刊，三十二冊，早稲田大学図書館藏 WUL-ho04_02491）headwords aligned against Unicode Unihan kKangXi "
                 "(scripts/cut_stream_headwords.py --reader unihan-kangxi --mode sparse).",
     },
     {
@@ -704,6 +728,21 @@ KNOWN: tuple[dict[str, Any], ...] = (
                 "(glyph_atlas.importers.nom_ocr_data).",
     },
     {
+        "name": "open-guji",
+        "note": "開源古籍逐字書影（open-guji/book-text，CC-BY-SA-4.0）：四庫全書總目、全唐文、文淵閣本四史等十部書的逐字框與定字，"
+                "由 open-guji-cv 從書影切出，校對中的冊為機器定字 (glyph_atlas.importers.open_guji).",
+    },
+    {
+        "name": "ancientdoc-chuci",
+        "note": "AncientDoc古籍語料・楚辭類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本：《楚辭集註》《楚辭朱註》《楚辭新註》）"
+                "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
+    },
+    {
+        "name": "ancientdoc-yijia",
+        "note": "AncientDoc古籍語料・醫家類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本10種：《思濟堂方書》《温疫方論》《丹方彙編》《醫門法律》等）"
+                "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
+    },
+    {
         "name": "gunjin-chokuyu",
         "note": "陸海軍人へ勅諭寫（軍人勅諭，明治十五年 1882 一月四日勅諭・大阪鎮臺參謀部御用銅石版所水口臥龍舘石版，個人蔵・zeb寄贈）"
                 "detected and classified on GPU with keep-all-cuts (2,768 cuts: 2,319 labelled, 449 unlabelled).",
@@ -778,9 +817,24 @@ KNOWN: tuple[dict[str, Any], ...] = (
                 "headwords aligned against 《篇海字头索引》 (scripts/cut_stream_headwords.py --reader pianhai, keep-all-cuts).",
     },
     {
+        "name": "pianhai-zinbun-zhengde",
+        "note": "改併五音類聚四聲篇（明正德十年1515重刊本，京都大學人文科學研究所東方學デジタル圖書館）"
+                "headword boxes drawn by 玄晖allen (篇海两版原书与切框数据, 2026-12-18), labelled where both printings read alike.",
+    },
+    {
         "name": "yupian-jin",
         "note": "新修絫音引證群籍玉篇 headwords on the 金刻本 of the National Library of China (中華再造善本影印, Wikimedia Commons), "
                 "labelled from 青雀古籍's table of the book (scripts/cut_table_headwords.py). A label is the table's headword; the print may show a variant of it.",
+    },
+    {
+        "name": "yupian-jin-nlc",
+        "note": "新修絫音引證群籍玉篇（金刻本，三十卷十二冊，中國國家圖書館藏 11540）headwords aligned against 青雀古籍's "
+                "table of the book (scripts/cut_stream_headwords.py --reader yupian, keep-all-cuts).",
+    },
+    {
+        "name": "yupian-jin-nlc",
+        "note": "新修絫音引證群籍玉篇（金刻本，三十卷十二冊，中國國家圖書館藏 11540）headwords aligned against 青雀古籍's "
+                "table of the book (scripts/cut_stream_headwords.py --reader xinxiu-yupian, keep-all-cuts).",
     },
     {
         "name": "codh-tensho",

@@ -1,6 +1,5 @@
 <script>
   import { onMount, untrack } from 'svelte'
-  import { replaceState } from '$app/navigation'
   import { page } from '$app/state'
   import BookFilterBar from '../components/BookFilterBar.svelte'
   import DateMark from '../components/DateMark.svelte'
@@ -29,7 +28,9 @@
     sortPeriodKeys,
   } from '../lib/bookFilters.js'
   import { groupGenreHierarchy, roadmapWorkAnchor } from '../lib/bookHierarchy.js'
-  import { t, locale, localize } from '../lib/i18n.svelte.js'
+  import { t, locale, localize, delocalize } from '../lib/i18n.svelte.js'
+  import { rememberLastBrowse } from '../lib/cropReturn.js'
+  import { rewriteAddress } from '../lib/listAddress.js'
   const genreLabel = key => key === 'other' ? t('books.genre.other') : t(`roadmap.stage.${key}`)
   const tagLabel = id => KNOWN_BOOK_TAGS.has(id) ? t(`books.tag.${id}`) : id
   const itemHref = item => item.has_pages === false
@@ -257,7 +258,9 @@
   }
 
   function syncAddress(overrides = {}) {
-    replaceState(address(overrides), page.state)
+    const target = address(overrides)
+    rewriteAddress(target)
+    rememberLastBrowse(target, p => delocalize(p).path)
   }
 
   function setStyles(next) {
@@ -657,7 +660,7 @@
   .export-error{font-size:10px;color:var(--danger,#b42318)}
   .book-card :global(.source-credit){margin-top:2px}
   .book-group-item{border-bottom:1px solid var(--line)}
-  .genre-group-summary,.corpus-group-summary,.book-group-summary,.version-group-summary{list-style:none;display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none}
+  .genre-group-summary,.corpus-group-summary,.book-group-summary,.version-group-summary{list-style:none;display:flex;align-items:center;gap:10px;cursor:pointer}
   .genre-group-summary::-webkit-details-marker,.corpus-group-summary::-webkit-details-marker,.book-group-summary::-webkit-details-marker,.version-group-summary::-webkit-details-marker{display:none}
   .book-group-summary{padding:12px 10px}
   .book-group-summary:hover,.version-group-summary:hover{background:var(--surface-sunken)}
