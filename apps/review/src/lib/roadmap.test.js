@@ -370,6 +370,38 @@ describe('roadmap stats', () => {
       { label: '2', href: 'https://example.org/2' },
       { label: '3', href: 'https://example.org/3' },
     ])
+    expect(parseCommunityNote('Additional volumes (4 total): https://example.org/2, https://example.org/2, https://example.org/3').links).toEqual([
+      { label: '2', href: 'https://example.org/2' },
+      { label: '3', href: 'https://example.org/3' },
+    ])
+    expect(parseCommunityNote('2 volumes: https://example.org/a,b.pdf, https://example.org/c.pdf').links).toEqual([
+      { label: '1', href: 'https://example.org/a,b.pdf' },
+      { label: '2', href: 'https://example.org/c.pdf' },
+    ])
+
+    const matched = mergeSubmissions(STAGES, [
+      {
+        id: 'backfill-matched-note',
+        title: '集韻',
+        edition: '清影宋抄本',
+        source_key: 'jiyun-tianyige',
+        stage: 'dictionaries',
+        status: 'published',
+        note: 'Backfilled from static Roadmap credits',
+      },
+      {
+        id: 'community-matched-note',
+        title: '集韻',
+        edition: '清影宋抄本',
+        source_key: 'jiyun-tianyige',
+        stage: 'dictionaries',
+        status: 'published',
+        note: '附校記',
+      },
+    ])
+    const tianyige = matched.find(s => s.key === 'dictionaries').works.find(w => w.title === '集韻')
+      .editions.find(e => e.source === 'jiyun-tianyige')
+    expect(tianyige.note).toBe('附校記')
   })
 
   test('mergeSubmissions hydrates static contributor handles with linked accounts', () => {

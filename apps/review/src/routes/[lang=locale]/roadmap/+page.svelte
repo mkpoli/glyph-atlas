@@ -391,7 +391,7 @@
                                     <p class="edition-note">{note.text}</p>
                                   {/if}
                                   {#if note.links.length}
-                                    <p class="edition-note-links">{#each note.links as link (link.href)}<a class="edition-link" href={link.href} rel="noopener" target="_blank" title={link.href}>{link.label}<span aria-hidden="true"> ↗</span></a>{/each}</p>
+                                    <p class="edition-note-links">{#each note.links as link}<a class="edition-link" href={link.href} rel="noopener" target="_blank" title={link.href}>{link.label}<span aria-hidden="true"> ↗</span></a>{/each}</p>
                                   {/if}
                                 {/if}
                                 {#if volumesOpen}

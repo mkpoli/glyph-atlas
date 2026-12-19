@@ -1714,6 +1714,7 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
       if (!matched.creditImage && creditImage && (!matched.credit || matched.credit === creditName)) {
         matched.creditImage = creditImage
       }
+      if (!isBackfill && item.note && !matched.note) matched.note = item.note
       if (submittedAt && (!matched.submittedAt || submittedAt > matched.submittedAt)) {
         matched.submittedAt = submittedAt
       }
@@ -1778,9 +1779,10 @@ export function parseCommunityNote(raw) {
   for (const line of lines) {
     const match = line.match(/^(?:Additional volumes \((\d+) total\)|(\d+) volumes?):\s*(.+)$/)
     if (match) {
-      const urls = match[3].split(/,\s*/).map(url => url.trim()).filter(Boolean)
-      if (urls.length && urls.every(url => /^https?:\/\//i.test(url))) {
+      const parts = match[3].split(/,\s+/).map(url => url.trim()).filter(Boolean)
+      if (parts.length && parts.every(url => /^https?:\/\//i.test(url))) {
         const start = match[1] ? 2 : 1
+        const urls = [...new Set(parts)]
         urls.forEach((href, index) => links.push({ label: String(start + index), href }))
         continue
       }
