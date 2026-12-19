@@ -1140,7 +1140,7 @@
     choosing = Boolean(value.trim()) && !hasCharacterPage(value.trim()) && !/^(U\+[0-9a-f]{4,6})(\s+U\+[0-9a-f]{4,6})*$/i.test(value.trim())
     // The character that was on show is gone as soon as typing starts, and the address says so.
     showInAddress()
-    // The candidate list draws no gallery, so nothing chosen in it is left to act on.
+    // The candidate list draws no gallery; any remembered choices stay in the bar.
     if (choosing) { loading = false; return }
     // Typing one code point at a time would otherwise search the intermediate text, and a
     // supplementary character arrives as two UTF-16 units while it is being entered.
@@ -1369,9 +1369,9 @@
   const selectable = item => item.origin === 'run' ? Boolean(item.crops?.length) : item.origin !== 'corpus' || Boolean(item.proxyable && item.image)
   const galleryRows = () => new Map([...display, ...runTiles].map(item => [item.id, item]))
   /** Choose `next`, keeping each chosen tile's row so a filter that hides it does not forget the choice. */
-  function setSelection(next, rows = galleryRows()) {
+  function setSelection(next, rows = null) {
     selected = next instanceof Set ? next : new Set(next)
-    selectedRecords = rememberedRows(selected, selectedRecords, rows)
+    selectedRecords = rememberedRows(selected, selectedRecords, rows ?? (selected.size ? galleryRows() : new Map()))
   }
   // A row that stays selected and is read again takes the newer record; hidden rows keep the one they had.
   $effect(() => {
