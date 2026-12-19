@@ -222,6 +222,9 @@ def validate_catalogue_images(src, catalogue_dir, tables, media_placed, publishe
             # An unchanged corpus_units pointer keeps its already-published record; new or moved records must be verified.
             if table == "corpus_units" and published_place(row_id) == [obj, offset, size]:
                 continue
+            if not addressed(obj):
+                sys.exit(f"{row_id}'s record moves to {obj}, a numbered pack the bucket may hold with other bytes; "
+                         "name the catalogue's packs by their content first (address_packs.py); nothing published")
             by_pack[obj].append((row_id, offset, size))
         for obj, entries in by_pack.items():
             pack_path = (catalogue_dir / obj) if catalogue_dir is not None else None
@@ -747,22 +750,23 @@ def r2_pack_lengths():
     return lengths
 
 
-def verify_media_packs(ends):
-    """Check that R2 holds the byte ranges the image map will serve. One listing covers a whole catalogue."""
+def verify_media_packs(ends, held=None):
+    """Check that R2 holds the byte ranges the image map will serve. One listing covers a whole catalogue;
+    `held` is one already taken."""
     ends = ends.copy()
     media_map.queued_ranges(ends)
     if not ends:
         return
-    held = r2_pack_lengths()
+    held = r2_pack_lengths() if held is None else held
     missing = {obj for obj, end in ends.items() if held.get(obj, -1) < end}
     if missing:
         sys.exit(f"{len(missing)} image packs missing or too short in R2, for example {', '.join(sorted(missing)[:5])}. "
-                 "Upload the complete packs before publishing.")
+                 "Keep them beside the catalogue so the publish uploads them, or upload them first.")
 
 
 def unused_catalogue_packs(ends, catalogue_dir):
-    """The packs beside a catalogue that the publication serves nothing from: a page exported again
-    packs images the map already serves from their first pack."""
+    """The packs beside a catalogue that the publication reads nothing from: copies of images the map
+    already serves from their first pack, and records that stay where they were published."""
     folder = catalogue_dir / "packs" if catalogue_dir is not None else None
     if folder is None or not folder.is_dir():
         return []
@@ -771,23 +775,19 @@ def unused_catalogue_packs(ends, catalogue_dir):
 
 def send_catalogue_packs(ends, catalogue_dir):
     """Upload the packs beside a catalogue that the publication serves from and R2 lacks, and no other:
-    an unused pack would sit in the bucket with nothing pointing at it. Returns how many were sent."""
-    if catalogue_dir is None:
-        return 0
-    beside = {obj: end for obj, end in ends.items() if (catalogue_dir / obj).is_file()}
-    if not beside:
-        return 0
+    an unused pack would sit in the bucket with nothing pointing at it. Returns R2's pack lengths after."""
     held = r2_pack_lengths()
+    beside = {obj: end for obj, end in ends.items() if catalogue_dir is not None and (catalogue_dir / obj).is_file()}
     todo = sorted(obj for obj, end in beside.items() if held.get(obj, -1) < end)
     if not todo:
-        return 0
+        return held
     names = "".join(obj.removeprefix("packs/") + "\n" for obj in todo)
     done = subprocess.run(["rclone", "copy", str(catalogue_dir / "packs"), f"{R2_REMOTE}:{BUCKET}/packs", "--files-from-raw", "-",
                            "--immutable", "--transfers", "8", "--s3-no-check-bucket"], input=names, text=True, check=False)
     if done.returncode:
         sys.exit(f"uploading {len(todo)} packs to R2 failed; rerun to finish (a pack named by its content is sent again unchanged)")
     print(f"sent {len(todo)} packs the publication serves from", flush=True)
-    return len(todo)
+    return {**held, **{obj: (catalogue_dir / obj).stat().st_size for obj in todo}}
 
 
 def upload(files, prefix=BUNDLE_PREFIX):
@@ -1763,11 +1763,8 @@ def main():
                  "--replacements; nothing published")
     pack_ends = validate_catalogue_images(src, catalogue.parent if catalogue else None, tables, media, published_place)
     if unused := unused_catalogue_packs(pack_ends, catalogue.parent if catalogue else None):
-        print(f"{len(unused)} packs beside the catalogue ({sum(p.stat().st_size for p in unused) / 1e9:.2f} GB) hold only images "
-              "the map serves from other packs; they stay local", flush=True)
-    if not dry:
-        send_catalogue_packs(pack_ends, catalogue.parent if catalogue else None)
-        verify_media_packs(pack_ends)
+        print(f"{len(unused)} packs beside the catalogue ({sum(p.stat().st_size for p in unused) / 1e9:.2f} GB) hold nothing "
+              "this publication reads; they stay local", flush=True)
     # A live crop with another box or image on its own page is re-cut: it keeps its id and its cut
     # moves on, so claims and reviews made on the old cut stay with it.
     recut = set()
@@ -2624,6 +2621,12 @@ def main():
         mark(run, "styles not approved")
         sys.exit(f"{styled_crops} crops would change style; nothing sent. Send with --approve-styles {styled_crops} once the "
                  "owner has approved the dry run's figures")
+    try:
+        verify_media_packs(pack_ends, send_catalogue_packs(pack_ends, catalogue.parent if catalogue else None))
+    except SystemExit:
+        m.ids.rollback()
+        mark(run, "packs missing")
+        raise
     m.runs.execute(ANSWERS_OWED)
     owed = m.runs.execute("SELECT 1 FROM answers_owed LIMIT 1").fetchone()
     if not atlas_parts and not runs_parts and not voted and not withdraw_refused and not pending() and not owed:

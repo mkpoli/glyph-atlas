@@ -259,3 +259,29 @@ def test_a_publish_sends_the_packs_it_serves_from_and_leaves_the_rest(layout, mo
     remote.sent_packs = []
     run(publish, monkeypatch, path)
     assert remote.sent_packs == []
+
+
+def test_a_publish_stopped_after_its_checks_began_sends_no_pack(layout, monkeypatch, tmp_path):  # noqa: F811
+    from test_atlas3_publish import ids, media_url
+
+    root, publish, remote = layout
+    export = tmp_path / "export"
+    (export / "packs").mkdir(parents=True)
+    path = catalogue(export / "c.sqlite", [unit("ex:new", "hl:p3", {"x": 0, "y": 0, "w": 10, "h": 10})])
+    key = publish.hosted_media_key(media_url("ex:new"))
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE media(key, object, offset, size, content_type)")
+        db.execute("INSERT INTO media VALUES(?, ?, 0, 9, 'image/webp')", (key, C))
+    (export / C).write_bytes(b"w" * 9)
+
+    def stop(*args, **kwargs):
+        sys.exit("a later check stops the run")
+
+    # Writing the parts comes after the image checks and before the run is recorded; a check there that stops
+    # the run leaves the bucket as it was.
+    with monkeypatch.context() as patch:
+        patch.setattr(publish, "write_parts", stop)
+        with pytest.raises(SystemExit, match="later check"):
+            run(publish, patch, path)
+    assert not getattr(remote, "sent_packs", []) and C not in remote.packs
+    assert "ex:new" not in ids(root)
