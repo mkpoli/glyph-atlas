@@ -8,7 +8,7 @@ import { keyText } from './codePoints.js'
 import { hasCharacterPage, pointOf } from './issues.js'
 import { runsWith } from './frequentRuns.js'
 import { localize } from './i18n.svelte.js'
-import { isSequence } from '../../../cloudflare/src/representation.ts'
+import { isSequence, typed } from '../../../cloudflare/src/representation.ts'
 import { decodeGlyphSlug, isIvsText } from '../../../cloudflare/src/urlSlug.ts'
 
 /**
@@ -93,7 +93,7 @@ export function inferFormGrapheme(found) {
 /**
  * Server loader of a described form's page: reuses the same gallery shape as grapheme, character
  * and structure pages, keeping the grapheme header intact with the form highlighted while showing
- * only the crops carrying that form.
+ * only the crops carrying that form. A sequence that names no described form is shown as a character.
  */
 export async function loadFormGallery({ fetch, params, url }) {
   const decoded = decodeGlyphSlug(params.id)
@@ -103,7 +103,18 @@ export async function loadFormGallery({ fetch, params, url }) {
   const refused = e => error(e.status === 404 ? 404 : 503, { message: e.message, code: e.code === 'busy' ? 'busy' : undefined })
   const rawGrapheme = url.searchParams.get('grapheme') ?? ''
   const askedGrapheme = rawGrapheme ? (unslug(rawGrapheme) ?? rawGrapheme) : ''
-  const found = await formGlyphs(decoded ? decoded.text : params.id, { fetch }).catch(refused)
+  // A sequence with no described form is still a character of its own (an unencoded IDS with crops): its page is its gallery.
+  let found
+  try {
+    found = await formGlyphs(decoded ? decoded.text : params.id, { fetch })
+  } catch (e) {
+    if (e.status !== 404 || !decoded || !isSequence(decoded.text)) throw refused(e)
+    const spelled = typed(decoded.text)
+    if (typeof spelled === 'object' && spelled.scheme === 'ids' && spelled.value !== decoded.text) {
+      found = await formGlyphs(spelled.value, { fetch }).catch(err => (err.status === 404 ? null : refused(err)))
+    }
+  }
+  if (!found) return loadGallery('character', { fetch, params: { ...params, code: params.id }, url })
   if (/^fm:/i.test(params.id) && found.scheme !== 'unicode' && found.form) {
     const [path, query] = formAddress(found.id, rawGrapheme, {}, found.form).split('?')
     const extra = new URLSearchParams(url.searchParams)
