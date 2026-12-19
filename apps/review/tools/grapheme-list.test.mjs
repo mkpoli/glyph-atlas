@@ -6,6 +6,7 @@ import {
   matchesLength,
   pageWindow,
   parseGraphemeListParams,
+  sortOrderAfterChange,
 } from '../src/lib/graphemeList.js'
 
 const sampleCounts = [
@@ -27,7 +28,7 @@ const sampleCounts = [
   ['二', 'U+4E8C', 100, 50],
 ]
 
-// Default sort: member count descending, then crop count descending
+// Default sort: crop count descending, then member count descending
 {
   const result = buildGraphemePage(sampleCounts, {})
   assert.equal(result.total, 5)
@@ -39,11 +40,11 @@ const sampleCounts = [
   assert.deepEqual(
     result.items.map(g => [g.key, g.members.length, g.count]),
     [
+      ['U+4E00', 1, 500],
+      ['U+5047', 2, 300],
+      ['U+4E8C', 1, 150],
       ['U+306D', 4, 120],
       ['U+908A', 3, 90],
-      ['U+5047', 2, 300],
-      ['U+4E00', 1, 500],
-      ['U+4E8C', 1, 150],
     ],
   )
   assert.equal(result.lengthCounts.all, 5)
@@ -54,11 +55,38 @@ const sampleCounts = [
   assert.equal(result.lengthCounts['1'], 2)
 }
 
-// Ascending sort: member count ascending, then crop count descending
+// Crop order: fewest first
 {
   const result = buildGraphemePage(sampleCounts, { order: 'asc' })
   assert.deepEqual(
+    result.items.map(g => [g.key, g.count]),
+    [
+      ['U+908A', 90],
+      ['U+306D', 120],
+      ['U+4E8C', 150],
+      ['U+5047', 300],
+      ['U+4E00', 500],
+    ],
+  )
+}
+
+// Form count sort: most or fewest forms first, then attested crops descending
+{
+  const result = buildGraphemePage(sampleCounts, { sort: 'forms' })
+  assert.deepEqual(
     result.items.map(g => [g.key, g.members.length]),
+    [
+      ['U+306D', 4],
+      ['U+908A', 3],
+      ['U+5047', 2],
+      ['U+4E00', 1],
+      ['U+4E8C', 1],
+    ],
+  )
+
+  const ascending = buildGraphemePage(sampleCounts, { sort: 'forms', order: 'asc' })
+  assert.deepEqual(
+    ascending.items.map(g => [g.key, g.members.length]),
     [
       ['U+4E00', 1],
       ['U+4E8C', 1],
@@ -69,10 +97,21 @@ const sampleCounts = [
   )
 }
 
+// Unicode order: ascending code points regardless of the order parameter
+{
+  for (const params of [{ sort: 'code' }, { sort: 'code', order: 'desc' }]) {
+    const result = buildGraphemePage(sampleCounts, params)
+    assert.deepEqual(
+      result.items.map(g => g.key),
+      ['U+306D', 'U+4E00', 'U+4E8C', 'U+5047', 'U+908A'],
+    )
+  }
+}
+
 // Script + length filtering
 {
   const kanjiMulti = buildGraphemePage(sampleCounts, { group: 'kanji', length: '2-' })
-  assert.deepEqual(kanjiMulti.items.map(g => g.key), ['U+908A', 'U+5047'])
+  assert.deepEqual(kanjiMulti.items.map(g => g.key), ['U+5047', 'U+908A'])
   assert.equal(kanjiMulti.lengthCounts.all, 4)
   assert.equal(kanjiMulti.lengthCounts['2-'], 2)
   assert.equal(kanjiMulti.lengthCounts['4'], 0)
@@ -107,18 +146,35 @@ const sampleCounts = [
 // URL param parsing and serialization
 {
   const defaults = parseGraphemeListParams(new URLSearchParams())
-  assert.deepEqual(defaults, { group: 'all', length: 'all', order: 'desc', per: DEFAULT_PER, page: 1 })
+  assert.deepEqual(defaults, { group: 'all', length: 'all', sort: 'crops', order: 'desc', per: DEFAULT_PER, page: 1 })
   assert.equal(graphemeListHref('/graphemes', defaults), '/graphemes')
 
-  const invalid = parseGraphemeListParams(new URLSearchParams('group=bogus&length=0&order=sideways&per=13&page=-4'))
+  const invalid = parseGraphemeListParams(new URLSearchParams('group=bogus&length=0&sort=sideways&order=sideways&per=13&page=-4'))
   assert.deepEqual(invalid, defaults)
 
-  const parsed = parseGraphemeListParams(new URLSearchParams('group=kanji&length=2-&order=asc&per=25&page=3'))
-  assert.deepEqual(parsed, { group: 'kanji', length: '2-', order: 'asc', per: 25, page: 3 })
+  const parsed = parseGraphemeListParams(new URLSearchParams('group=kanji&length=2-&sort=forms&order=asc&per=25&page=3'))
+  assert.deepEqual(parsed, { group: 'kanji', length: '2-', sort: 'forms', order: 'asc', per: 25, page: 3 })
   assert.equal(
     graphemeListHref('/en/graphemes', parsed),
-    '/en/graphemes?group=kanji&length=2-&order=asc&per=25&page=3',
+    '/en/graphemes?group=kanji&length=2-&sort=forms&order=asc&per=25&page=3',
   )
+
+  const fewest = parseGraphemeListParams(new URLSearchParams('order=asc'))
+  assert.deepEqual(fewest, { ...defaults, order: 'asc' })
+  assert.equal(graphemeListHref('/graphemes', fewest), '/graphemes?order=asc')
+
+  const code = parseGraphemeListParams(new URLSearchParams('sort=code&order=desc'))
+  assert.deepEqual(code, { ...defaults, sort: 'code', order: 'asc' })
+  assert.equal(graphemeListHref('/graphemes', code), '/graphemes?sort=code')
+}
+
+// Switching sort controls keeps a counted sort's direction, and leaving Unicode restores most first
+{
+  assert.equal(sortOrderAfterChange('crops', 'code', 'desc'), 'asc')
+  assert.equal(sortOrderAfterChange('code', 'crops', 'asc'), 'desc')
+  assert.equal(sortOrderAfterChange('code', 'forms', 'asc'), 'desc')
+  assert.equal(sortOrderAfterChange('crops', 'forms', 'asc'), 'asc')
+  assert.equal(sortOrderAfterChange('forms', 'crops', 'bogus'), 'desc')
 }
 
 // matchesLength buckets
