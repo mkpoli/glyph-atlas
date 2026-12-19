@@ -944,17 +944,11 @@ export const STAGES = [
       { edition: '清乾隆間寫文溯閣四庫全書本（六卷）', holder: '九州大学附属図書館', href: commons('KUL202358674 瑟譜六卷 清乾隆間寫文溯閣四庫全書本.pdf'), credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], status: 'planned' }] },
     { title: '揚子法言', volumes: '10卷', credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], desc: '漢揚雄撰，十卷，仿《論語》體裁論學，文源閣四庫寫本存錄館閣楷書樣本。', editions: [
       { edition: '清乾隆間寫文源閣四庫全書本（十卷）', holder: 'Russian State Library', href: commons('RSL01008469722 揚子法言十卷 清乾隆間寫文源閣四庫全書本.pdf'), credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], status: 'planned' }] },
-    { title: '本草綱目', by: '李時珍', volumes: '52卷', credit: '千千结', sources: ['#2427 (千千结, 2026-12-15)'], desc: '明李時珍撰，五十二卷，明代藥學博物巨著，收錄大量名物專字。', editions: [] },
     { title: '群芳譜', by: '王象晉', volumes: '30卷', credit: '千千结', sources: ['#2428 (千千结, 2026-12-15)'], desc: '明王象晉撰，三十卷，全稱《二如亭群芳譜》，分類記述草木花果名物。', editions: [] },
     { title: '廣群芳譜', by: '汪灝等', volumes: '100卷', credit: '千千结', sources: ['#2428 (千千结, 2026-12-15)'], desc: '清康熙間汪灝等奉敕增修，一百卷，全稱《佩文齋廣群芳譜》。', editions: [] },
     { title: '抱朴子', by: '葛洪', volumes: '內篇20卷、外篇50卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '東晉葛洪撰，分內外篇，內篇論神仙丹藥養生，外篇論政治得失與世俗是非。', editions: [] },
     { title: '博物志', by: '舊題張華', volumes: '10卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '舊題西晉張華撰，十卷，輯錄山川地理、異域奇物、草木鳥獸與方術雜說。', editions: [] },
     { title: '夢溪筆談', by: '沈括', volumes: '26卷（附補筆談、續筆談）', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '北宋沈括撰筆記體雜著，涵蓋典制、象數、曆法、工藝與醫藥名物。', editions: [] },
-    { title: '農政全書', by: '徐光啟', volumes: '60卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '明徐光啟撰、陳子龍等編定，六十卷，集古代農學、水利、田制與草木物產之大成。', editions: [
-      { edition: '清道光二十三年（1843）上海曙海樓刊本', holder: '', href: commons('CADAL01021326 農政全書.djvu'), credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], status: 'planned' }] },
-    { title: '三農紀', by: '張宗法', volumes: '10卷', desc: '清乾隆間張宗法撰農書，收入《續修四庫全書》子部農家類。', sources: ['#2802 (千千结, 2026-12-19)'], credit: '千千结', editions: [
-      { edition: '九冊本（CADAL，版本未詳）', holder: '', href: commons('CADAL02092581 三農紀（一）.djvu'), aliases: [commons('CADAL02092582 三農紀（二）.djvu'), commons('CADAL02092583 三農紀（三）.djvu'), commons('CADAL02092584 三農紀（四）.djvu'), commons('CADAL02092585 三農紀（五）.djvu'), commons('CADAL02092586 三農紀（六）.djvu'), commons('CADAL02092587 三農紀（七）.djvu'), commons('CADAL02092588 三農紀（八）.djvu'), commons('CADAL02092589 三農紀（九）.djvu')], volumes: '9冊', pageCount: 1020, credit: '千千结', status: 'planned' },
-      { edition: '《續修四庫全書》第975冊影印清乾隆刻本', holder: '上海古籍出版社', href: commons('續修四庫全書第0975冊.pdf'), credit: '千千结', brief: '同冊另收農書十一種。', status: 'planned' }] },
     { title: '北夢瑣言', by: '孫光憲', volumes: '20卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '五代孫光憲撰筆記，二十卷，記錄唐代與五代朝野軼聞掌故。', editions: [] },
     { title: '酉陽雜俎', by: '段成式', volumes: '前集20卷、續集10卷', desc: '唐段成式撰筆記，記仙佛鬼怪、動植物產與異聞雜事。', sources: ['#2802 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '明萬曆間新都汪士賢校刊本（二十卷，四冊，NCL-08569）', holder: NCL, href: commons('NCL-08569 酉陽雜俎.pdf'), volumes: '4冊', pageCount: 255, credit: '千千结', status: 'planned' },
@@ -1018,13 +1012,29 @@ export const STAGES = [
     { title: '丹鉛總錄', by: '楊慎', volumes: '27卷', credit: 'Syzygy', sources: ['Syzygy (2026-12-16)'], desc: '明楊慎撰、梁佐類編，二十七卷，考證經史名物、字形音韻與訓詁異同，為明代考據筆記要籍。', editions: [
       { edition: '明嘉靖三十三年（1554）梁佐福建刊本（二十七卷，十二冊，NCL-07165）', holder: NCL, href: commons('NCL-07165 丹鉛總錄.pdf'), pageCount: 554, volumes: '12冊', credit: 'Syzygy', sources: ['Syzygy (2026-12-16)'], status: 'planned' }] },
   ] },
-  { key: 'technical', works: [
+  { key: 'medicine', works: [
     { title: '病名集', by: '田中尚房', lang: 'ja', desc: '江戸期の医書・病名語彙写本。近世医学用語の漢字表記を伝える。', credit: 'mkpoli', editions: [
       { edition: '田中叢書 第7冊（写本）', holder: NDL, href: ndl(2538234), status: 'underway' }] },
-    { title: '中國化學會歐洲支會記錄', volumes: '1冊', desc: '清光緒三十四年（1908）印行之近代早期化學術語與造字史料。', credit: 'MethylOrange', editions: [
-      { edition: '清光緒三十四年（1908）印本（一冊）', holder: NLC, href: commons('NLC416-13jh009201-62277 中國化學會歐洲支會記錄.pdf'), credit: 'allen', status: 'planned' }] },
     { title: '飲膳正要', by: '忽思慧', volumes: '3卷', desc: '元忽思慧撰宮廷飲食營養醫書，明景泰內府刊本為明代京式本代表。', sources: ['#2034 (Syzygy)'], credit: 'Syzygy', editions: [
       { edition: '民國十九年（1930）中華學藝社影印靜嘉堂藏明景泰七年（1456）內府刊本（三卷）', holder: '静嘉堂文庫', credit: 'Syzygy', brief: '明代京式本（內府刊本）代表樣本。', sources: ['#2034 (Syzygy)'], status: 'planned' }] },
+    { title: '本草綱目', by: '李時珍', volumes: '52卷', credit: '千千结', sources: ['#2427 (千千结, 2026-12-15)'], desc: '明李時珍撰，五十二卷，明代藥學博物巨著，收錄大量名物專字。', editions: [] },
+  ] },
+  { key: 'agriculture', works: [
+    { title: '農政全書', by: '徐光啟', volumes: '60卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '明徐光啟撰、陳子龍等編定，六十卷，集古代農學、水利、田制與草木物產之大成。', editions: [
+      { edition: '清道光二十三年（1843）上海曙海樓刊本', holder: '', href: commons('CADAL01021326 農政全書.djvu'), credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], status: 'planned' }] },
+    { title: '三農紀', by: '張宗法', volumes: '10卷', desc: '清乾隆間張宗法撰農書，收入《續修四庫全書》子部農家類。', sources: ['#2802 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '九冊本（CADAL，版本未詳）', holder: '', href: commons('CADAL02092581 三農紀（一）.djvu'), aliases: [commons('CADAL02092582 三農紀（二）.djvu'), commons('CADAL02092583 三農紀（三）.djvu'), commons('CADAL02092584 三農紀（四）.djvu'), commons('CADAL02092585 三農紀（五）.djvu'), commons('CADAL02092586 三農紀（六）.djvu'), commons('CADAL02092587 三農紀（七）.djvu'), commons('CADAL02092588 三農紀（八）.djvu'), commons('CADAL02092589 三農紀（九）.djvu')], volumes: '9冊', pageCount: 1020, credit: '千千结', status: 'planned' },
+      { edition: '《續修四庫全書》第975冊影印清乾隆刻本', holder: '上海古籍出版社', href: commons('續修四庫全書第0975冊.pdf'), credit: '千千结', brief: '同冊另收農書十一種。', status: 'planned' }] },
+  ] },
+  { key: 'astronomy', works: [
+  ] },
+  { key: 'mathematics', works: [
+  ] },
+  { key: 'engineering', works: [
+  ] },
+  { key: 'technical', works: [
+    { title: '中國化學會歐洲支會記錄', volumes: '1冊', desc: '清光緒三十四年（1908）印行之近代早期化學術語與造字史料。', credit: 'MethylOrange', editions: [
+      { edition: '清光緒三十四年（1908）印本（一冊）', holder: NLC, href: commons('NLC416-13jh009201-62277 中國化學會歐洲支會記錄.pdf'), credit: 'allen', status: 'planned' }] },
   ] },
   { key: 'classics', works: [
     { title: '開成石經', volumes: '十二經', desc: '唐開成二年（837）長安國子監刊刻之十二經標準楷書石經。', editions: [
@@ -1682,7 +1692,7 @@ export function editionVolumes(books = [], source = '', workTitle = '') {
 export const DIVISIONS = [
   { key: 'jing', stages: ['dictionaries', 'classics'], defaultOpen: true },
   { key: 'shi', stages: ['histories', 'geography', 'gazetteers', 'institutions'], defaultOpen: false },
-  { key: 'zi', stages: ['calligraphy', 'technical', 'miscellanies'], defaultOpen: false },
+  { key: 'zi', stages: ['calligraphy', 'medicine', 'agriculture', 'astronomy', 'mathematics', 'engineering', 'technical', 'miscellanies'], defaultOpen: false },
   { key: 'ji', stages: ['collections'], defaultOpen: false },
   { key: 'corpora', stages: ['corpora'], defaultOpen: false },
 ]

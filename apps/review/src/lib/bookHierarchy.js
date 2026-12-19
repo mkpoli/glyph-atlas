@@ -4,8 +4,8 @@
  * Works across both `/books` (`page_count`, `box_count`) and `Explore`'s `WorkFilter`
  * (`count` / `total`), without requiring backend schema changes:
  * - Genres follow `roadmap.js`'s `STAGES` (`dictionaries`, `calligraphy`, `collections`,
- *   `miscellanies`, `technical`, `classics`, `histories`, `geography`, `gazetteers`, `institutions`) plus
- *   `other` for uncategorized books.
+ *   `miscellanies`, `medicine`, `agriculture`, `astronomy`, `mathematics`, `engineering`, `technical`,
+ *   `classics`, `histories`, `geography`, `gazetteers`, `institutions`) plus `other` for uncategorized books.
  * - Trailing balanced `（…）` carries the edition/version label (e.g. `廣韻卷一　上平聲（宋乾道五年刻本，…）`).
  * - Mid-title `（…）` followed by a volume label splits directly (e.g. `類聚名義抄（観智院本）仏上`).
  * - Volumes sharing a document key prefix (e.g. `guangyun-jusong:1..5`) merge under one VERSION
@@ -601,7 +601,9 @@ const GENRE_TAG_MAP = new Map([
   ['calligraphy', 'calligraphy'], ['stele', 'calligraphy'], ['inscription', 'calligraphy'],
   ['collections', 'collections'], ['collection', 'collections'], ['literature', 'collections'],
   ['miscellanies', 'miscellanies'], ['miscellany', 'miscellanies'],
-  ['technical', 'technical'], ['science', 'technical'], ['medicine', 'technical'], ['agriculture', 'technical'],
+  ['medicine', 'medicine'], ['agriculture', 'agriculture'], ['astronomy', 'astronomy'], ['calendar', 'astronomy'],
+  ['mathematics', 'mathematics'], ['engineering', 'engineering'], ['crafts', 'engineering'],
+  ['technical', 'technical'], ['science', 'technical'],
   ['classics', 'classics'], ['classic', 'classics'], ['jing', 'classics'],
   ['histories', 'histories'], ['history', 'histories'],
   ['geography', 'geography'], ['gazetteers', 'gazetteers'], ['gazetteer', 'gazetteers'],
@@ -610,7 +612,8 @@ const GENRE_TAG_MAP = new Map([
 
 /**
  * Resolve a book node's roadmap genre key (`dictionaries`, `calligraphy`, `collections`,
- * `miscellanies`, `technical`, `classics`, `histories`, `geography`, `gazetteers`, `institutions`, or `other`).
+ * `miscellanies`, `medicine`, `agriculture`, `astronomy`, `mathematics`, `engineering`, `technical`, `classics`,
+ * `histories`, `geography`, `gazetteers`, `institutions`, or `other`).
  */
 export function classifyBookGenre(bookNode) {
   // 1. Exact or prefix match against roadmap `edition.source` keys.
