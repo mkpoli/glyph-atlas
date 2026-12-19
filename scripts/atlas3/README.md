@@ -565,8 +565,8 @@ a redeploy of the previous Worker. Steps marked *not built* must exist before th
            --input <dir>/reference-input.sqlite
        ATLAS3_DIR=<dir> .venv/bin/python scripts/atlas3/reference.py --only ids [--send]
 
-   A description typed on the site after a load has no 構形 there until the next: run these when the
-   described forms are drawn (`han-compose`), or when a reviewer asks for one.
+   A description typed on the site after a load is derived from its IDS by the Worker until the next;
+   include it in the next load when its shard entry or drawing is needed.
 
    The Python probe is looser than the Worker's search (it has no COMPONENT_SCAN cap), so `--check`
    on the live site is the authority. Every `--send`, full or `--only`, holds
