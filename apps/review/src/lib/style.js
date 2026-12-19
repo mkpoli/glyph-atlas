@@ -76,6 +76,11 @@ export function styleGroupsOf(value) {
   const groups = STYLE_GROUPS.filter(g => STYLES_IN[g].some(s => picked.includes(s)))
   return !groups.length || groups.length === STYLE_GROUPS.length ? '' : groups.join(',')
 }
+/** A `style` parameter widened to the whole groups its fine styles fall in: what a listing counted by group shows. */
+export function styleWholeGroups(value) {
+  const groups = styleGroupsOf(value)
+  return groups ? formatStyleParam(groups.split(',').flatMap(g => STYLES_IN[g])) : ''
+}
 /** Normalized fine-style parameter an address may name (`ming,regular`), or '' for all of them. */
 export const styleParam = value => formatStyleParam(parseStyleParam(value))
 /** Whether `item` matches a URL `style` filter (empty means all styles match). */

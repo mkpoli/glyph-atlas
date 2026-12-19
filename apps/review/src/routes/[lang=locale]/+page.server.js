@@ -5,7 +5,7 @@ import { keyText } from '$lib/codePoints.js'
 import { localize } from '$lib/i18n.svelte.js'
 import { hasCharacterPage, pointOf } from '$lib/issues.js'
 import { KEPT, frequent } from '$lib/frequentRuns.js'
-import { styleGroupsOf, styleParam } from '$lib/style.js'
+import { styleGroupsOf, styleParam, styleWholeGroups } from '$lib/style.js'
 
 const GROUPS = ['all', 'kana', 'kanji', 'hangul', 'gugyeol', 'tangut', 'seal']
 /** How long the homepage waits on one of its own reads before the view loads it itself. */
@@ -36,12 +36,14 @@ export async function load({ fetch, params, url }) {
       : graphemeAddress(point, written, { style, ...display })
     redirect(307, localize(target, params.lang))
   }
+  // The collection is listed by style group, so its address names whole groups (`regular` reads as every formal style).
+  const listed = styleWholeGroups(style)
   const seed = shuffleSeed()
-  const sampled = !q && !grapheme && !work, bare = sampled && group === 'all' && !style
+  const sampled = !q && !grapheme && !work, bare = sampled && group === 'all' && !listed
   const [result, collection, runs, groupStats] = await Promise.all([
     // The rows are on the path to the first byte, so a collection that stalls must not hold the page
     // open: the view loads and reports them itself, with the same filters.
-    sampled ? null : catalogue({ q, grapheme, document: work, group, style: styleGroupsOf(style) || null, state: 'all', withheld: withheldShown ? 'show' : null, seed, order: order && !grapheme ? order : null, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) }).catch(() => null),
+    sampled ? null : catalogue({ q, grapheme, document: work, group, style: styleGroupsOf(listed) || null, state: 'all', withheld: withheldShown ? 'show' : null, seed, order: order && !grapheme ? order : null, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) }).catch(() => null),
     request('/atlas/collection/status', undefined, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) }).catch(() => null),
     // The most frequent pairs, shown above the collection; the view reads them itself if they do not come.
     bare ? frequent('pair', { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) }).then(items => items.slice(0, KEPT)).catch(() => null) : null,
@@ -50,8 +52,8 @@ export async function load({ fetch, params, url }) {
   // A key of a grapheme's member leads to the grapheme, which the listing names.
   const named = grapheme && result?.head
   if (named && named !== grapheme) {
-    const [path, query] = collectionAddress({ q, grapheme: named, work, group, style, order, ...display }).split('?')
+    const [path, query] = collectionAddress({ q, grapheme: named, work, group, style: listed, order, ...display }).split('?')
     redirect(307, localize(path, params.lang) + (query ? '?' + query : ''))
   }
-  return { explore: { seed, order, q, grapheme, work, group, style, withheldShown, collection, result, runs, groupStats } }
+  return { explore: { seed, order, q, grapheme, work, group, style: listed, withheldShown, collection, result, runs, groupStats } }
 }

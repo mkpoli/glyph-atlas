@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { FINE_STYLES, fineStyleOf, formatStyleParam, matchesStyleFilter, parseStyleParam, styleGroupsOf, styleParam, toggleStyleGroup, toggleStyleParam } from './style.js'
+import { FINE_STYLES, fineStyleOf, formatStyleParam, matchesStyleFilter, parseStyleParam, styleGroupsOf, styleParam, styleWholeGroups, toggleStyleGroup, toggleStyleParam } from './style.js'
 
 describe('fine-grained multi-select style helpers', () => {
   it('parses single, comma-separated, and legacy alias values in canonical order', () => {
@@ -54,5 +54,8 @@ describe('fine-grained multi-select style helpers', () => {
     expect(styleGroupsOf('regular')).toBe('formal')
     expect(styleGroupsOf('ming,running')).toBe('cursive,formal')
     expect(styleGroupsOf('regular,cursive,unassessed')).toBe('')
+    expect(styleWholeGroups('regular')).toBe('regular,ming,gothic,clerical,seal')
+    expect(styleWholeGroups('running,unassessed')).toBe('running,cursive,unassessed')
+    expect(styleWholeGroups('')).toBe('')
   })
 })

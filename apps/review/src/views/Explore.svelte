@@ -11,7 +11,7 @@
   import { tileDate, datingLine, eventLabel } from '../lib/dating.js'
   import StyleFilter from '../components/StyleFilter.svelte'
   import PeriodFilter from '../components/PeriodFilter.svelte'
-  import { FINE_STYLES, fineStyleOf, matchesStyleFilter, parseStyleParam, styleGroupsOf, styleParam, styleRank } from '../lib/style.js'
+  import { FINE_STYLES, fineStyleOf, matchesStyleFilter, parseStyleParam, styleGroupsOf, styleRank, styleWholeGroups } from '../lib/style.js'
   import { isUnassigned, writtenLabel, visualGroup, matchesVisualGroup, graphemeChar, claimedGrapheme, kanaFolded, UNRESOLVED } from '../lib/identity.js'
   import { categoryOf } from '../../../cloudflare/src/category.ts'
   import Glyph from '../components/Glyph.svelte'
@@ -143,7 +143,7 @@
   $effect(() => { if (picked && !structure && !form && expand === 'grapheme' && !byBook && !byStructure) loadVisualGroups() })
   let filter = $state(asked?.group ?? 'all'), requestId = 0, closed = false
   // Set once the view runs in the browser: a page without scripts never loads its rows, so it is not busy.
-  let mounted = $state(false)
+  let mounted = $state(false), routed = false
   onMount(() => { mounted = true })
   const urlDisplay = untrack(() => readDisplayParams(page.url.searchParams))
   const bookFiltered = $derived(Boolean(work))
@@ -280,8 +280,9 @@
       // Text still being chosen from the candidate list is not a search yet.
       : collectionAddress({ q: choosing ? '' : query.trim(), grapheme, work, group: filter, style, order: deal, ...displayOptions() })
   function showInAddress() {
-    // While a crop is open the address is the crop's; the list's own entry keeps the list's.
-    if (page.state.inspect) return
+    // While a crop is open the address is the crop's; the list's own entry keeps the list's. Until the
+    // router is up it cannot be rewritten, and the view writes it once it is (`routed`).
+    if (page.state.inspect || !routed) return
     if (flagged) {
       const query = new URLSearchParams(Object.entries({
         reported: showReported ? 'show' : '',
@@ -760,6 +761,8 @@
     // A further page goes before the corpus glyphs shown after the collection's own crops, so the tiles
     // from the end of those crops on are drawn again, a slice at a time.
     if (!append) {
+      // The collection is listed by style group: a fine style the address names reads as its whole group.
+      if (!picked) style = styleWholeGroups(style)
       roleLoads = 0
       if (previewing && (!bare || showWithheld)) { items = []; sample = []; previewing = false }
       showInAddress(); clearSelection()
@@ -2011,7 +2014,7 @@
       if (widened !== expand) expand = widened
       else if (narrowed) { visual = asked('visual'); load() }
     } else if (path === '/') {
-      const q = wanted.get('q') ?? '', g = wanted.get('grapheme') ?? '', w = wanted.get('work') ?? '', group = wanted.get('group') ?? 'all', st = styleParam(wanted.get('style') ?? '')
+      const q = wanted.get('q') ?? '', g = wanted.get('grapheme') ?? '', w = wanted.get('work') ?? '', group = wanted.get('group') ?? 'all', st = styleWholeGroups(wanted.get('style') ?? '')
       const o = LISTING_ORDERS.includes(wanted.get('order')) ? wanted.get('order') : 'random'
       if (!withheldChanged && !picking() && !picked && q === query.trim() && g === grapheme && w === work && group === filter && st === style && o === deal) return
       clearTimeout(searchTimer); pickId += 1; choosing = false
@@ -2025,7 +2028,7 @@
     document.documentElement.dataset.gallery = layout
     if (urlDisplay.ink && urlDisplay.ink !== ink) onink(urlDisplay.ink)
     zoom = storedZoom()
-    tick().then(showInAddress)
+    tick().then(() => { routed = true; showInAddress() })
   })
   // Leaving, the view keeps what it shows (`lib/keptViews.js`); coming Back to that history entry, it
   // shows the same crops in the same places, and reads again only what had not arrived when it was left.
