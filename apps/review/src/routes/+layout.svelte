@@ -10,6 +10,7 @@
   import { noteArrival, noteNavigation } from '$lib/keptViews.js'
   import { page } from '$app/state'
   import DatabaseStatus from '$components/DatabaseStatus.svelte'
+  import CropContextTip from '$components/CropContextTip.svelte'
   import SiteSelect from '$components/SiteSelect.svelte'
   import SponsorButton from '$components/SponsorButton.svelte'
   import NotificationBell from '$components/NotificationBell.svelte'
@@ -340,6 +341,7 @@
 {#if shown && inspector.dialog}{@const Dialog = inspector.dialog}<Dialog id={shown.id} {preview} {changed} {reviewed} {skipped} {close} {saved} opening={inspector.opening} {previous} {next} {advanceNext} {position} {initial} {cited} />{/if}
 {#if savedNotice}<div class="save-toast" role="status">✓ {savedNotice}</div>{/if}
 <DatabaseStatus />
+<CropContextTip />
 {#if exporting}{#await import('$components/ExportReviews.svelte') then { default: ExportReviews }}<ExportReviews close={() => { exporting = false; menuButton?.focus() }} />{/await}{/if}
 {#if session.state.signingIn}{#await import('$components/SignInDialog.svelte') then { default: SignInDialog }}<SignInDialog close={() => session.state.signingIn = false} />{/await}{/if}
 {#if session.state.progress}{#await import('$components/CollectionProgress.svelte') then { default: CollectionProgress }}<CollectionProgress close={() => session.closeProgress(menuButton)} />{/await}{/if}

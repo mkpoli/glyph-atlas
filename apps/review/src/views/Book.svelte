@@ -10,6 +10,7 @@
   import { downloadBookImagesZip } from '../lib/bookZip.js'
   import { t, localize } from '../lib/i18n.svelte.js'
   import { useInspector } from '../lib/inspector.svelte.js'
+  import { showsCropContext } from '../lib/cropContextHover.svelte.js'
   // One book and its pages (or its crops directly when the book has standalone crops and no pages).
   let { bookId = '', initial = null } = $props()
   const inspector = useInspector()
@@ -145,7 +146,7 @@
       {#if crops.length}
         <div class="book-crops">
           {#each crops as item, i (item.id)}
-            <button type="button" class="book-crop" onclick={() => inspector.inspect(item.id, crops)} aria-label={t('explore.tile.inspect', { label: item.label || item.id })}>
+            <button type="button" class="book-crop" use:showsCropContext={{ item }} onclick={() => inspector.inspect(item.id, crops)} aria-label={t('explore.tile.inspect', { label: item.label || item.id })}>
               <Glyph {item} class="book-crop-image" eager={i < 24} />
               <span class="book-crop-label" lang="ja">{item.label || '·'}</span>
             </button>
