@@ -116,11 +116,13 @@
   })
   const carded = $derived(Boolean(groupOf))
   const visibleItems = $derived(graphemes ? dedupeGraphemeItems(items) : items)
-  // The forms the query found in each grapheme a row shows by its head (𭗐 under 𫶔), the head itself aside.
+  // The forms the query found in each grapheme a row shows by its head (𭗐 under 𫶔), the head itself aside;
+  // the members the service adds after them (rank 8) were not found.
   const foundForms = $derived.by(() => {
     const found = new Map()
     if (!graphemes) return found
     for (const item of items ?? []) {
+      if (item.rank === 8) continue
       const key = item.grapheme?.code_point ?? item.code_point, forms = found.get(key) ?? []
       if (item.char === (item.grapheme?.char ?? item.char) || forms.some(form => form.char === item.char)) continue
       found.set(key, [...forms, item])
