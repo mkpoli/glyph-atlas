@@ -305,10 +305,12 @@ const SUBSTITUTES_SHOWN = 24;
 const IDS_OPERATOR = /[⿰-⿿㇯〾]/u;
 // Answers that change only with the catalogue are kept at the edge an hour.
 const KEPT = 3600;
+// The shape of an answer: raised when it gains a field, so answers kept from before are not served.
+const IDS_SHAPE = 2;
 type Substitute = { char: string; count: number };
 export async function idsOf(env: Env, ctx: ExecutionContext, origin: string, char: string) {
   if (!char || [...char].length !== 1) throw new Problem(422, 'Name one character.');
-  const key = new Request(`${origin}/layers/ids?c=${encodeURIComponent(char)}&v=${encodeURIComponent(await catalogueVersion(env))}`);
+  const key = new Request(`${origin}/layers/ids?c=${encodeURIComponent(char)}&v=${encodeURIComponent(`${IDS_SHAPE}:${await catalogueVersion(env)}`)}`);
   const cached = await caches.default.match(key);
   if (cached) return await cached.json();
   const described = await characterIds(env, char, ctx);
@@ -338,6 +340,7 @@ export async function idsOf(env: Env, ctx: ExecutionContext, origin: string, cha
     shapes: shapes.map(shape => ({ ...shape, text: normaliseParts(shape.text) })),
     structure: described?.structure ? { ...described.structure, label: normaliseParts(described.structure.label) } : null,
     ucv: (described?.ucv ?? []).map(form => ({ ...form, text: normaliseParts(form.text) })),
+    grid: described?.grid ? { ...described.grid, cells: described.grid.cells.map(cell => ({ ...cell, forms: cell.forms.map(form => ({ ...form, text: normaliseParts(form.text) })) })) } : null,
     substitutes,
   };
   ctx.waitUntil(caches.default.put(key, Response.json(found, { headers: { 'cache-control': `public, max-age=${KEPT}` } })));

@@ -59,17 +59,24 @@ export async function readingKanji(env: Env, reading: string, ctx?: ExecutionCon
 }
 
 // A character's ideographic descriptions, regional shapes, 構形 (docs/decisions/0012) and UCV forms, or
-// null. A shard written before the structure layer holds no third value, and one before UCV forms no fourth. `shards` takes the shard read, whether or not it
+// null. A shard written before the structure layer holds no third value, one before UCV forms no fourth, and one before UCV grids no fifth. `shards` takes the shard read, whether or not it
 // holds the character.
 export type Structure = { id: string; label: string };
 // A UCV form: the description, the entry, the shape it changes and what that became (黑 → 黒 in 儻).
 export type UcvForm = { text: string; ucv: string; was: string; became: string };
-export async function characterIds(env: Env, char: string, ctx?: ExecutionContext, shards: (object | null)[] = []): Promise<{ sequences: string[]; shapes: Json[] | null; structure: Structure | null; ucv: UcvForm[] } | null> {
+// A character's UCV grid (曾 曽, 會 㑹): rows by what stands over the box, columns by the box, and in each
+// cell its forms, a registered figure (`figure`, with its Moji_Joho name), an encoded character or a description.
+export type UcvGridForm = { text: string; kind: 'figure' | 'char' | 'ids'; mj: string };
+export type UcvGrid = { ucv: string; rows: string[]; cols: string[]; cells: { row: string; col: string; forms: UcvGridForm[] }[] };
+const gridOf = (found: [string, string[], string[], [string, string, [string, UcvGridForm['kind'], string][]][]] | undefined): UcvGrid | null =>
+  found ? { ucv: found[0], rows: found[1], cols: found[2],
+    cells: found[3].map(([row, col, forms]) => ({ row, col, forms: forms.map(([text, kind, mj]) => ({ text, kind, mj })) })) } : null;
+export async function characterIds(env: Env, char: string, ctx?: ExecutionContext, shards: (object | null)[] = []): Promise<{ sequences: string[]; shapes: Json[] | null; structure: Structure | null; ucv: UcvForm[]; grid: UcvGrid | null } | null> {
   const shard = await readIds(env, `${PREFIX}ids/${await referenceShard(char, IDS_DIGITS)}.json.gz`, ctx);
   shards.push(shard);
   const found = shard && Object.hasOwn(shard, char) ? shard[char] : null;
   return found ? { sequences: found[0], shapes: found[1], structure: found[2] ? { id: found[2][0], label: found[2][1] } : null,
-    ucv: (found[3] ?? []).map(([text, ucv, was, became]: string[]) => ({ text, ucv, was, became })) } : null;
+    ucv: (found[3] ?? []).map(([text, ucv, was, became]: string[]) => ({ text, ucv, was, became })), grid: gridOf(found[4]) } : null;
 }
 
 // The scheme, source version and policy the shards' structures were read under, or null before a
