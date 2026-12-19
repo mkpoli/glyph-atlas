@@ -11631,7 +11631,9 @@ def test_gunzip_keeps_what_decodes_from_a_capped_body():
     head = fish_bot._gunzip(body[:200_000])
     assert head and page.startswith(head)
     assert fish_bot._gunzip(body) == page
-    with pytest.raises(ValueError):
+    assert fish_bot._gunzip(gz.compress(b"first ") + gz.compress(b"second")) == b"first second"
+    # Bad gzip stays an OSError, which read_page's fallbacks expect.
+    with pytest.raises(gz.BadGzipFile):
         fish_bot._gunzip(b"\x1f\x8b" + b"not gzip at all" * 4)
 
 

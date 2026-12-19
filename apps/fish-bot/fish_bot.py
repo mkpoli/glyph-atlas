@@ -1198,10 +1198,16 @@ def week_start(day: str) -> str:
 def _gunzip(raw: bytes) -> bytes:
     """A gzip response body as text bytes. Reads are capped, so a long page arrives cut off
     mid-stream; what decodes up to the cut is kept."""
+    out: list[bytes] = []
     try:
-        return zlib.decompressobj(wbits=31).decompress(raw)
+        while raw:
+            decoder = zlib.decompressobj(wbits=31)
+            out.append(decoder.decompress(raw))
+            # A body may hold several gzip members one after another.
+            raw = decoder.unused_data if decoder.eof else b""
     except zlib.error as error:
-        raise ValueError(f"the page's gzip body could not be read: {error}") from None
+        raise gzip.BadGzipFile(f"the page's gzip body could not be read: {error}") from None
+    return b"".join(out)
 
 
 def stamp(milliseconds: int) -> str:
