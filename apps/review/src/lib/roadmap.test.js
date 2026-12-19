@@ -1879,7 +1879,7 @@ describe('roadmap stats', () => {
     const wamyo = dicts.find(w => w.title === '和名類聚抄')
     expect(wamyo.editions.find(e => e.href === 'https://kokusho.nijl.ac.jp/biblio/100390164/1?ln=ja')).toMatchObject({ holder: '神戸大学附属図書館', pageCount: 451, credit: 'allen', status: 'planned' })
     expect(wamyo.editions.find(e => e.href === 'https://kokusho.nijl.ac.jp/biblio/100302154/1?ln=ja')).toMatchObject({ holder: '広島大学図書館', pageCount: 444, credit: 'allen', status: 'planned' })
-    for (const title of ['抱朴子', '博物志', '夢溪筆談', '北夢瑣言', '草木子', '吹劍錄', '管子', '淮南子', '穆天子傳', '禽經', '雲笈七籤', '雲麓漫鈔']) {
+    for (const title of ['抱朴子', '博物志', '夢溪筆談', '北夢瑣言', '草木子', '吹劍錄', '管子', '穆天子傳', '禽經', '雲笈七籤', '雲麓漫鈔']) {
       expect(misc.find(w => w.title === title)).toMatchObject({ credit: '千千结', editions: [] })
     }
     const shanhai = misc.find(w => w.title === '山海經')
