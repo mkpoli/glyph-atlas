@@ -1,64 +1,42 @@
-from glyph_atlas.ucv_forms import part_rows, ucv_forms
+import gzip
+import json
+import re
+from pathlib import Path
+
+from glyph_atlas import custom_parts, ucv_forms
 
 
-def texts(char: str) -> dict[str, str]:
-    return {form["text"]: form["ucv"] for form in ucv_forms(char)}
+def texts(char: str) -> set[str]:
+    return {form["text"] for form in ucv_forms.ucv_forms(char)}
 
 
-def test_a_unified_shape_is_written_at_any_depth():
-    # 儻 is ⿰亻黨 and 黨 is ⿱𫩠黑: UCV 184 writes 黑 as 黒 two components down.
-    assert texts("儻") == {"⿰亻⿱𫩠黒": "184"}
-    assert texts("嫼") == {"⿰女黒": "184"}
-    assert {"text": "⿰黒攵", "ucv": "184", "was": "黑", "became": "黒"} in ucv_forms("𪐫")
+def test_ids_input_forms_are_served():
+    # 乗 keeps the two UCV 303 shapes apart with the GlyphWiki glyph each names.
+    assert texts("乗") == {"⿻禾&GW-u5eff-03;", "⿻禾&GW-u9fb7-03;"}
+    # A single-shape entry's glyph variant is a form of its own (UCV 441).
+    assert "&GW-twedu-a04683-023;" in texts("鬼")
+    # The form of a character with a description-shaped entry (UCV 4) is the entry's form.
+    assert "⿱宀丯" in texts("害")
+    assert "⿳里八土" in texts("墨")
 
 
-def test_a_component_keeps_the_regional_shape_its_own_description_gives():
-    # 墨 is ⿱黑土 and in J ⿱黒土, so 嚜 is offered 墨 with 黒, spelt out.
-    assert texts("嚜") == {"⿰口⿱黒土": "184"}
-    assert texts("墨") == {}
+def test_every_form_names_a_drawn_part():
+    root = Path(__file__).resolve().parents[1]
+    data = json.load(gzip.open(root / "data/vocab/han-component-ucv-ids.json.gz", "rt", encoding="utf-8"))
+    outlines = json.load(gzip.open(root / "apps/review/src/lib/hostOutlines.json.gz", "rt", encoding="utf-8"))
+    assert data["source"]["project"] == "ids-input"
+    assert data["source"]["commit"]
+    for char, forms in data["forms"].items():
+        assert forms, char
+        for _, text in forms:
+            for reference in re.findall(r"&GW-[^;]+;", text):
+                assert reference in outlines["records"], (char, text, reference)
+            # Other named parts are the site's custom parts; they must all be known.
+            remainder = re.sub(r"&(?:GW-[^;]+|CDP-8DC1);", "", text)
+            assert custom_parts.unknown(remainder) == [], (char, text, custom_parts.unknown(remainder))
 
 
-def test_two_shapes_differing_in_one_part_give_that_part_in_its_frame():
-    assert ("184", "{68}", "里") in {row[:3] for row in part_rows()}
-    # 𭴬 is ⿱里火: 火 is 灬 written in full, so the top of 黑 stands for 里.
-    assert ucv_forms("𭴬") == ({"text": "⿱&X-00067;火", "ucv": "184", "was": "里", "became": "&X-00067;"},)
-    assert texts("㸃") == {"⿱⿰里占灬": "184"}
-
-
-def test_a_shape_beside_the_frame_is_left_alone():
-    # 里 in 理 stands in no ⿱⬚灬 frame.
-    assert texts("理") == {}
-    assert texts("野") == {}
-
-
-def test_a_level_2_entry_holds_only_in_the_characters_it_lists():
-    # UCV 186 unifies 東 and 柬 in 練 (and 欄, 煉, whose J shapes already write 東); 棟 and 楝 are
-    # encoded apart.
-    assert texts("練").get("⿰糹東") == "186"
-    assert "186" not in texts("棟").values()
-    assert "186" not in texts("凍").values()
-
-
-def test_a_form_already_among_the_shapes_or_another_characters_is_left_out():
-    # 練 is ⿰糸東 in J; 欄 with 東 is ⿰木䦨, which is 𣟬 and 欄's own J shape.
-    assert "⿰糸東" not in texts("練")
-    assert "186" not in texts("欄").values()
-    assert all(form["text"] != "⿰木東" for form in ucv_forms("楝"))
-
-
-def test_an_entry_stays_out_of_a_component_that_is_one_of_its_shapes():
-    # UCV 239 unifies 大 and 犬 in 臭; 犬 is ⿺大丶, and its 大 is no 犬.
-    assert texts("臭") == {}
-
-
-def test_an_entry_stays_out_of_a_character_it_lists_as_encoded_apart():
-    # UCV 149 lists 召 and 𠮥 (⿱⺈口) apart, and UCV 98 歃 and 㰱.
-    assert texts("召") == {}
-    assert "98" not in texts("歃").values() and "98" not in texts("㰱").values()
-
-
-def test_a_form_is_offered_once_however_its_parts_are_grouped_or_spelt():
-    # 契 is ⿱⿰⿻三丨刀大 in H and T; ⿻彡丨 is 丯, and 害's ⿱⿱宀丯口 is ⿳宀丯口.
-    assert texts("契")["⿱⿰丯刀大"] == "5"
-    assert "⿱⿰⿻彡丨刀大" not in texts("契")
-    assert texts("害") == {"⿳宀丯口": "5", "⿳宀主口": "201"}
+def test_forms_are_unique_per_character():
+    for char in ("乗", "害", "侮", "鬼"):
+        forms = [form["text"] for form in ucv_forms.ucv_forms(char)]
+        assert len(forms) == len(set(forms))

@@ -26,6 +26,9 @@ from fontTools.ttLib import TTCollection
 
 ROOT = Path(__file__).resolve().parents[1]
 HOST_OUTLINES = ROOT / "apps" / "review" / "src" / "lib" / "hostOutlines.json.gz"
+# GlyphWiki outlines of the IRG UCV and NUCV forms, from ids-input's UCV data; the composer reads
+# them as host outlines for the form references the UCV form data names.
+UCV_OUTLINES = ROOT / "apps" / "review" / "src" / "lib" / "ucvOutlines.json.gz"
 NOTO_TTC = Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc")
 NOTO_VF_TTC = Path.home() / ".nix-profile/share/fonts/opentype/noto-cjk/NotoSansCJK-VF.otf.ttc"
 # Face indices in NotoSansCJK-Regular.ttc / NotoSansCJK-VF.otf.ttc: 0=JP, 1=KR, 2=SC, 3=TC, 4=HK
@@ -332,9 +335,18 @@ def build_host_outlines(babelstone_bytes: bytes) -> dict[str, str]:
     records[mo_entity] = _swap_mo_mt(fonts["T"], vf_tc)
     forms[mo_form] = mo_entity
 
+    if UCV_OUTLINES.exists():
+        ucv = json.loads(gzip.decompress(UCV_OUTLINES.read_bytes()))
+        records.update(ucv.get("records", {}))
+        # The UCV forms name a few CHISE components by &CDP-…; their outlines are filed by the
+        # GlyphWiki name the UCV list gives them.
+        for reference, glyph in (("&CDP-8DC1;", "&GW-cdp-8dc1;"),):
+            if glyph in records:
+                records[reference] = records[glyph]
+
     payload = {
-        "license": "SIL OFL 1.1",
-        "source": "Noto Sans CJK Regular (JP/KR/SC/TC/HK)",
+        "license": "SIL OFL 1.1; GlyphWiki data and article licence",
+        "source": "Noto Sans CJK Regular (JP/KR/SC/TC/HK); GlyphWiki glyphs of the IRG UCV and NUCV forms",
         "records": dict(sorted(records.items())),
         "forms": dict(sorted(forms.items())),
     }

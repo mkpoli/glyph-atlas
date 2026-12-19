@@ -24,7 +24,7 @@ const entry = item => ({ char: item.char, code_point: item.code_point ?? pointOf
 // A derived form keeps whether it is encoded and how it was made, which the picker shows.
 const derivedEntry = item => ({ ...entry(item), code_point: item.code_point ?? null, encoded: item.encoded, routes: item.routes })
 const ucvEntry = form => ({ char: form.text, code_point: null, script: '', lang: '', encoded: false, ucv: form.ucv,
-  routes: [[{ was: form.was, became: form.became }]] })
+  routes: form.was || form.became ? [[{ was: form.was, became: form.became }]] : [] })
 // A form the grapheme's crops carry has no character of its own: its value, an IDS or a figure, is its
 // name, and no character page can be linked.
 const carriedEntry = item => ({ char: item.char, code_point: null, script: 'han', lang: '', form: item.form, count: item.count, corpus_count: item.corpus_count })

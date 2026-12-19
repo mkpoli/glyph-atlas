@@ -1,5 +1,5 @@
 import { TIAN_ALIAS, isTianComponent, units, yaoSpelling } from '../../../cloudflare/src/idsOperators.ts'
-import { customPart } from '../../../cloudflare/src/customParts.ts'
+import { customPart, isUcvPart } from '../../../cloudflare/src/customParts.ts'
 import { compose } from '../../../cloudflare/src/compose.ts'
 
 // Ideographic description sequences as the form picker reads and writes them, by the rules of the
@@ -47,7 +47,7 @@ export { isTianComponent }
 const namedPart = text => Boolean(text && (text === TIAN_ALIAS || yaoSpelling(text) || customPart(text)))
 const isSelector = char => char !== undefined && /^[︀-️\u{E0100}-\u{E01EF}]$/u.test(char)
 /** A part no code point names, as a saved form writes it. */
-export const isPart = unit => /^&X-[0-9]{5};$/.test(unit ?? '')
+export const isPart = unit => /^&X-[0-9]{5};$/.test(unit ?? '') || isUcvPart(unit ?? '')
 export { units }
 export const isComponent = char => {
   if (isPart(char)) return true

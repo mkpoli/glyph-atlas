@@ -1,7 +1,7 @@
 <script>
   import { scriptParts } from '../lib/identity.js'
   import { DRAWN_FONT, drawnForm } from '../lib/drawnForms.js'
-  import { drawn, isDescription, isTianComponent, loadDrawing } from '../lib/ids.js'
+  import { drawn, isDescription, isPart, isTianComponent, loadDrawing } from '../lib/ids.js'
   import { paintDrawing, paintedDrawing } from '../lib/composer/paint.js'
   import { isVariantSequence } from '../lib/figures.js'
   import { tokens } from '../lib/decompose.js'
@@ -31,14 +31,14 @@
   // `scriptParts` returns a fixed English `label` for use outside a Svelte context (it is also
   // called directly by a plain-Node check); the label shown here is looked up again from `key` so
   // it follows the interface language.
-  const parts = $derived([...scriptParts(text, script), ...scriptParts(simplified).map(part => ({ ...part, lang: 'zh-Hans' }))].map(part => ({ ...part, label: t(`script.${part.key}`), described: isDescription(part.text), composed: isDescription(part.text) || isTianComponent(part.text), figure: isVariantSequence(part.text) && !isTianComponent(part.text), drawn: Boolean(drawnForm(part.text)),
+  const parts = $derived([...scriptParts(text, script), ...scriptParts(simplified).map(part => ({ ...part, lang: 'zh-Hans' }))].map(part => ({ ...part, label: t(`script.${part.key}`), described: isDescription(part.text) || isPart(part.text), composed: isDescription(part.text) || isPart(part.text) || isTianComponent(part.text), figure: isVariantSequence(part.text) && !isTianComponent(part.text), drawn: Boolean(drawnForm(part.text)),
     // A drawn form is read out and titled by what it looks like: its code point says nothing.
     said: drawnForm(part.text)?.name ?? part.text })))
   const description = $derived(parts.map(part => `${part.said} · ${part.label}`).join(', '))
   // Bumped as a drawing loads, so the parts read the cache again.
   let loaded = $state(0)
   const drawings = $derived((void loaded, parts.map(part => part.composed ? drawn(part.text) || paintedDrawing(part.text) || null : null)))
-  const inlineDrawing = text => /^&X-[0-9]{5};$/.test(text) || isTianComponent(text)
+  const inlineDrawing = text => isPart(text) || isTianComponent(text)
   const pieces = part => part.described ? tokens(part.text) : [part.text]
   const partDrawing = token => (void loaded, inlineDrawing(token) ? paintedDrawing(token) : null)
   $effect(() => {
