@@ -51,8 +51,13 @@
   const rVal = $derived(wStr?.concordance?.mantel_combined_vs_visual ?? null)
   const edIds = $derived(wLex?.editions ?? [])
 
+  // A work whose glyphs could not be compared keeps its text measures; the glyph measures read as structural.
+  const VISUAL_METRICS = new Set(['combined', 'dino', 'struct'])
+  const shownMetric = $derived(!wVis && VISUAL_METRICS.has(workMetric) ? 'structural' : workMetric)
+
   const activeMatrix = $derived.by(() => {
-    if (!wLex || !wVis || !wStr) return []
+    if (!wLex || !wStr) return []
+    const workMetric = shownMetric
     if (workMetric === 'structural') return wStr.structural_combined
     if (workMetric === 'variant') return wStr.variant_sub_dist ?? wStr.structural_combined
     if (workMetric === 'order') return wStr.local_swap_rate
@@ -65,7 +70,8 @@
   })
 
   const activeTree = $derived.by(() => {
-    if (!wLex || !wVis || !wStr) return null
+    if (!wLex || !wStr) return null
+    const workMetric = shownMetric
     const nj = workTreeAlgo === 'nj'
     if (workMetric === 'structural') return nj ? wStr.nj_structural : wStr.upgma_structural
     if (workMetric === 'variant') return nj ? (wStr.nj_variant ?? wStr.nj_structural) : (wStr.upgma_variant ?? wStr.upgma_structural)
@@ -147,9 +153,11 @@
     void Promise.all(workers)
   })
 
-  function liveCropView(pid, fallbackImg) {
+  // `expected` is the headword the build compared; a crop relabelled since then shows its label now.
+  function liveCropView(pid, fallbackImg, expected = '') {
     const live = pid ? liveCrops[pid] : null
     const checked = live?.state === 'checked'
+    const relabel = expected && live?.char && live.char !== expected ? live.char : ''
     if (live?.revision > 0 && live.context_image && live.context_box && live.box) {
       const c = live.context_box
       const b = live.box
@@ -169,12 +177,13 @@
           mode: 'window',
           src: live.context_image,
           checked,
+          relabel,
           wrapStyle: `width:${wrapW.toFixed(2)}%;height:${wrapH.toFixed(2)}%`,
           imgStyle: `width:${(100 / rw).toFixed(2)}%;height:${(100 / rh).toFixed(2)}%;left:${((-rx / rw) * 100).toFixed(2)}%;top:${((-ry / rh) * 100).toFixed(2)}%`,
         }
       }
     }
-    return { mode: 'image', src: live?.image || fallbackImg, checked }
+    return { mode: 'image', src: live?.image || fallbackImg, checked, relabel }
   }
 
   function syncUrl() {
@@ -368,7 +377,7 @@
     if (qMetric) workMetric = qMetric
 
     try {
-      const res = await fetch('/data/edition-stemma.json', { headers: { accept: 'application/json' } })
+      const res = await fetch('/atlas/stemma/editions.json', { headers: { accept: 'application/json' } })
       if (!res.ok) throw new Error(String(res.status))
       const loaded = await res.json()
       data = loaded
@@ -397,8 +406,8 @@
   path="/stemma"
 />
 
-{#snippet cropPill(pid, label, cls, title)}
-  {@const v = liveCropView(pid, '')}
+{#snippet cropPill(pid, label, cls, title, expected = '')}
+  {@const v = liveCropView(pid, '', expected)}
   <a class={`pill-tag pill-crop ${cls}`} href={cropHref(pid)} {title}>
     {#if v.src}
       <span class="mini-crop">
@@ -416,7 +425,7 @@
         {/if}
       </span>
     {/if}
-    <span>{label}{#if v.checked} <span class="chk" title="Checked / fixed">✓</span>{/if}</span>
+    <span>{label}{#if v.checked} <span class="chk" title="Checked / fixed">✓</span>{/if}{#if v.relabel} <span class="relabel" title={`現標「${v.relabel}」`}>{v.relabel}</span>{/if}</span>
   </a>
 {/snippet}
 
@@ -470,9 +479,13 @@
       <span><strong>{formatNumber(totalCrops)}</strong> dictionary crops</span>
       <span class="meta-divider">·</span>
       <span><strong>{formatNumber(alignedTotal)}</strong> aligned collation crops</span>
+      {#if data.generated_at}
+        <span class="meta-divider">·</span>
+        <span>updated <time datetime={data.generated_at}>{data.generated_at.slice(0, 16).replace('T', ' ')} UTC</time></span>
+      {/if}
     </div>
 
-    {#if activeTab === 'editions' && wLex && wVis && wStr}
+    {#if activeTab === 'editions' && wLex && wStr}
       <div class="stemma-work-bar" role="group" aria-label="Dictionary works">
         {#each multiWorks as w (w.work_id)}
           <button class:active={w.work_id === currentWork} onclick={() => selectWork(w.work_id)}>
@@ -486,7 +499,7 @@
           <h2>
             {wLex.title}
             <span class="badge">
-              {edIds.length} editions · {formatNumber(wStr.informative_site_count)} parsimony sites · {wStr.critical_inversions.length} order inversions · {wVis.n_aligned_chars} visual headwords
+              {edIds.length} editions · {formatNumber(wStr.informative_site_count)} parsimony sites · {wStr.critical_inversions.length} order inversions{#if wVis} · {wVis.n_aligned_chars} visual headwords{/if}
             </span>
           </h2>
           <div class="controls">
@@ -496,9 +509,9 @@
                 <option value="variant">Orthographic Variant Substitutions (異體字替換 · Coverage-Immune)</option>
                 <option value="order">Headword Order Inversions (字頭顛倒 · Scan-Invariant)</option>
                 <option value="parsimony">Parsimony-Informative Splits (支序共有字頭 · Scan-Invariant)</option>
-                <option value="combined">Visual Woodblock (0.7 DINOv3 + 0.3 Ink · Physical)</option>
-                <option value="dino">Visual Style (DINOv3 ConvNeXt · Physical)</option>
-                <option value="struct">Structural Ink (覆刻・同版幾何 · Physical)</option>
+                <option value="combined" disabled={!wVis}>Visual Woodblock (0.7 DINOv3 + 0.3 Ink · Physical)</option>
+                <option value="dino" disabled={!wVis}>Visual Style (DINOv3 ConvNeXt · Physical)</option>
+                <option value="struct" disabled={!wVis}>Structural Ink (覆刻・同版幾何 · Physical)</option>
                 <option value="idf_cosine">Lexical IDF (字頭生僻字)</option>
                 <option value="overlap">Lexical Overlap (包含度)</option>
               </select>
@@ -615,7 +628,7 @@
                       <td>
                         {#each inv.a_before_b as id}
                           {#if inv.crops_a?.[id]}
-                            {@render cropPill(inv.crops_a[id], shortTag(id), 'pos', `檢視 ${edMap[id]?.label}「${inv.a}」切圖與書影`)}
+                            {@render cropPill(inv.crops_a[id], shortTag(id), 'pos', `檢視 ${edMap[id]?.label}「${inv.a}」切圖與書影`, inv.a)}
                           {:else}
                             <span class="pill-tag pos">{shortTag(id)}</span>
                           {/if}
@@ -624,7 +637,7 @@
                       <td>
                         {#each inv.b_before_a as id}
                           {#if inv.crops_a?.[id]}
-                            {@render cropPill(inv.crops_a[id], shortTag(id), 'neg', `檢視 ${edMap[id]?.label}「${inv.a}」切圖與書影`)}
+                            {@render cropPill(inv.crops_a[id], shortTag(id), 'neg', `檢視 ${edMap[id]?.label}「${inv.a}」切圖與書影`, inv.a)}
                           {:else}
                             <span class="pill-tag neg">{shortTag(id)}</span>
                           {/if}
@@ -676,7 +689,7 @@
                             <a class="var-ch" href={charHref(f.form)}>{f.form}</a>
                             {#each f.editions as id}
                               {#if f.crops?.[id]}
-                                {@render cropPill(f.crops[id], shortTag(id), fi === 0 ? 'pos' : 'neg', `檢視 ${edMap[id]?.label}「${f.form}」切圖與書影`)}
+                                {@render cropPill(f.crops[id], shortTag(id), fi === 0 ? 'pos' : 'neg', `檢視 ${edMap[id]?.label}「${f.form}」切圖與書影`, f.form)}
                               {:else}
                                 <span class="pill-tag" class:pos={fi === 0} class:neg={fi > 0}>{shortTag(id)}</span>
                               {/if}
@@ -732,7 +745,7 @@
             <div><strong>#{a + 1} {edMap[edIds[a]]?.label}</strong> vs <strong>#{b + 1} {edMap[edIds[b]]?.label}</strong></div>
             <div class="pair-stats">
               <span>Shared <strong>{formatNumber(wLex.shared[a][b])}</strong></span>
-              <span>Visual <strong>{wVis.combined_dist[a][b].toFixed(3)}</strong> (DINO {wVis.dino_dist[a][b].toFixed(3)} · Ink {wVis.struct_dist[a][b].toFixed(3)})</span>
+              {#if wVis}<span>Visual <strong>{wVis.combined_dist[a][b].toFixed(3)}</strong> (DINO {wVis.dino_dist[a][b].toFixed(3)} · Ink {wVis.struct_dist[a][b].toFixed(3)})</span>{/if}
               <span>Lexical IDF <strong>{wLex.idf_cosine[a][b].toFixed(3)}</strong></span>
             </div>
           </div>
@@ -740,8 +753,8 @@
           <p class="overline" style="margin:10px 0 8px;">差異最大字頭 · Most Visually Divergent (click glyph to open crop &amp; page scan)</p>
           <div class="diff-grid">
             {#each pairDiff.divergent as item}
-              {@const viewA = liveCropView(item.crop_a, item.img_a)}
-              {@const viewB = liveCropView(item.crop_b, item.img_b)}
+              {@const viewA = liveCropView(item.crop_a, item.img_a, item.char)}
+              {@const viewB = liveCropView(item.crop_b, item.img_b, item.char)}
               <div class="diff-card">
                 <div class="top">
                   <a class="ch" href={charHref(item.char)} title={`所有「${item.char}」字形`}>{item.char}</a>
@@ -764,8 +777,8 @@
                   </a>
                 </div>
                 <div class="lbls">
-                  <a href={cropHref(item.crop_a)}>#{a + 1}{#if viewA.checked} <span class="chk" title="Checked / fixed">✓</span>{/if} ↗</a>
-                  <a href={cropHref(item.crop_b)}>#{b + 1}{#if viewB.checked} <span class="chk" title="Checked / fixed">✓</span>{/if} ↗</a>
+                  <a href={cropHref(item.crop_a)}>#{a + 1}{#if viewA.checked} <span class="chk" title="Checked / fixed">✓</span>{/if}{#if viewA.relabel} <span class="relabel" title={`現標「${viewA.relabel}」`}>{viewA.relabel}</span>{/if} ↗</a>
+                  <a href={cropHref(item.crop_b)}>#{b + 1}{#if viewB.checked} <span class="chk" title="Checked / fixed">✓</span>{/if}{#if viewB.relabel} <span class="relabel" title={`現標「${viewB.relabel}」`}>{viewB.relabel}</span>{/if} ↗</a>
                 </div>
               </div>
             {/each}
@@ -774,8 +787,8 @@
           <p class="overline" style="margin:18px 0 8px;">字形最相近字頭 · Most Visually Identical</p>
           <div class="diff-grid">
             {#each pairDiff.similar as item}
-              {@const viewA = liveCropView(item.crop_a, item.img_a)}
-              {@const viewB = liveCropView(item.crop_b, item.img_b)}
+              {@const viewA = liveCropView(item.crop_a, item.img_a, item.char)}
+              {@const viewB = liveCropView(item.crop_b, item.img_b, item.char)}
               <div class="diff-card">
                 <div class="top">
                   <a class="ch" href={charHref(item.char)} title={`所有「${item.char}」字形`}>{item.char}</a>
@@ -798,8 +811,8 @@
                   </a>
                 </div>
                 <div class="lbls">
-                  <a href={cropHref(item.crop_a)}>#{a + 1}{#if viewA.checked} <span class="chk" title="Checked / fixed">✓</span>{/if} ↗</a>
-                  <a href={cropHref(item.crop_b)}>#{b + 1}{#if viewB.checked} <span class="chk" title="Checked / fixed">✓</span>{/if} ↗</a>
+                  <a href={cropHref(item.crop_a)}>#{a + 1}{#if viewA.checked} <span class="chk" title="Checked / fixed">✓</span>{/if}{#if viewA.relabel} <span class="relabel" title={`現標「${viewA.relabel}」`}>{viewA.relabel}</span>{/if} ↗</a>
+                  <a href={cropHref(item.crop_b)}>#{b + 1}{#if viewB.checked} <span class="chk" title="Checked / fixed">✓</span>{/if}{#if viewB.relabel} <span class="relabel" title={`現標「${viewB.relabel}」`}>{viewB.relabel}</span>{/if} ↗</a>
                 </div>
               </div>
             {/each}
@@ -818,9 +831,6 @@
                 <th>Edition</th>
                 <th>Witness</th>
                 <th class="num">Vols</th>
-                <th class="num">Pages</th>
-                <th class="num">Headwords/p</th>
-                <th class="num">Lines/p</th>
                 <th class="num">Unique Chars</th>
                 <th>Coverage</th>
                 <th class="num">Edition-Only</th>
@@ -831,7 +841,6 @@
               {#each edIds as id, i}
                 {@const e = edMap[id]}
                 {@const u = wLex.unique_per_edition[id]}
-                {@const lay = wStr.layout[id] ?? {}}
                 {@const pct = Math.round((e.coverage_pct ?? 0) * 100)}
                 <tr>
                   <td>
@@ -840,9 +849,6 @@
                   </td>
                   <td class="witness-cell">{e.witness_label && e.witness_kind !== 'composed' ? e.witness_label : '—'}</td>
                   <td class="num">{e.volumes}</td>
-                  <td class="num">{formatNumber(lay.pages ?? 0)}</td>
-                  <td class="num">{lay.median_headwords_per_page ?? '—'}</td>
-                  <td class="num">{lay.median_lines_per_page ?? '—'}</td>
                   <td class="num">{formatNumber(e.unique_chars)}</td>
                   <td>
                     <div class="cov-cell" title={`${formatNumber(e.unique_chars)} / ${formatNumber(workMap[wLex.work_id]?.unique_chars ?? 0)} work-union headwords`}>
@@ -1350,6 +1356,7 @@
   }
   .diff-card .lbls a:hover { color: var(--accent); }
   .chk { color: var(--good); font-weight: 700; }
+  .relabel { color: var(--uncertain); font-family: var(--char-font); font-weight: 600; }
   .legend {
     display: flex;
     gap: 16px;
